@@ -1,0 +1,43 @@
+# Khóa luận: Dự báo nhu cầu máu cho bệnh viện (MLOps)
+
+> Đề tài (tạm): **Xây dựng hệ thống MLOps dự báo nhu cầu sử dụng chế phẩm máu tại bệnh viện**
+> Hạn nộp: ~cuối tháng 12/2026 · Họp với thầy: tối thứ 4 và tối thứ 7 hằng tuần
+
+## Cấu trúc thư mục
+
+```
+thesis/
+├── README.md                 # File này — tổng quan dự án
+├── docs/
+│   ├── references/           # Tài liệu thầy đưa (PDF sách, luận văn mẫu, paper)
+│   ├── notes/                # Ghi chú / tóm tắt nhóm tự viết
+│   └── meetings/             # Biên bản + nội dung báo cáo từng buổi họp (YYYY-MM-DD-*.md)
+├── data/                     # KHÔNG commit lên git (xem .gitignore)
+│   ├── raw/                  # Dữ liệu gốc từ bệnh viện — chỉ đọc, không bao giờ sửa
+│   ├── interim/              # Dữ liệu đã làm sạch một phần
+│   ├── processed/            # Dữ liệu cuối cùng để train (đã có feature)
+│   └── external/             # Dữ liệu ngoài: lịch lễ Tết, thời tiết, dịch sốt xuất huyết...
+├── notebooks/                # Jupyter notebook khám phá dữ liệu (EDA), thử nghiệm nhanh
+├── src/                      # Code chính: pipeline dữ liệu, feature, train, serve
+├── configs/                  # File cấu hình (YAML) cho pipeline / model
+├── models/                   # Model đã train (không commit, dùng MLflow registry)
+├── tests/                    # Unit test cho code trong src/
+├── report/                   # Báo cáo khóa luận (LaTeX/Word)
+└── slides/                   # Slide báo cáo, bảo vệ
+```
+
+## Tài liệu chính
+
+| File | Nội dung |
+|---|---|
+| [docs/notes/00-thuat-ngu.md](docs/notes/00-thuat-ngu.md) | **Bảng thuật ngữ và viết tắt** dùng chung cho mọi tài liệu (chia theo chủ đề) |
+| [docs/notes/01-tom-tat-sach-DMLS-MLOps.md](docs/notes/01-tom-tat-sach-DMLS-MLOps.md) | Tóm tắt sách *Designing Machine Learning Systems* (Chip Huyen) theo từng chương |
+| [docs/notes/04-quy-trinh-mlops-chi-tiet.md](docs/notes/04-quy-trinh-mlops-chi-tiet.md) | **Quy trình MLOps chi tiết từng bước** (B1–B10): việc cần làm, artifact, khi nào xong, lỗi thường gặp, áp dụng cho đề tài máu |
+| [docs/notes/02-nhan-xet-luan-van-tham-khao.md](docs/notes/02-nhan-xet-luan-van-tham-khao.md) | Phân tích luận văn mẫu (churn bảo hiểm) — học được gì, tránh gì |
+| [docs/notes/03-huong-giai-quyet-du-bao-nhu-cau-mau.md](docs/notes/03-huong-giai-quyet-du-bao-nhu-cau-mau.md) | Hướng giải quyết bài toán, yêu cầu dữ liệu, nguồn tham khảo, kế hoạch 4 tuần |
+| [docs/meetings/2026-12-02-bao-cao-thu-4.md](docs/meetings/2026-12-02-bao-cao-thu-4.md) | Dàn ý báo cáo buổi họp thứ 4 (02/12) + câu hỏi cần hỏi thầy |
+
+## Quy ước
+
+- Tên file ghi chú: `NN-ten-khong-dau.md`; biên bản họp: `YYYY-MM-DD-noi-dung.md`.
+- Dữ liệu bệnh viện là dữ liệu y tế nhạy cảm: **không commit, không gửi lên dịch vụ ngoài**, chỉ dùng bản đã ẩn danh.

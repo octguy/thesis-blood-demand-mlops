@@ -1,0 +1,34 @@
+# --- OS / editor ---
+.DS_Store
+.vscode/
+.idea/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+.env
+
+# --- Dữ liệu: KHÔNG commit dữ liệu bệnh viện lên git (dữ liệu y tế nhạy cảm) ---
+# Dùng DVC hoặc lưu riêng; chỉ giữ lại .gitkeep để giữ cấu trúc thư mục
+data/**
+!data/**/
+!data/**/.gitkeep
+!data/README.md
+
+# --- Model artifacts / experiment tracking ---
+models/**
+!models/.gitkeep
+mlruns/
+mlartifacts/
+
+# --- LaTeX build ---
+report/**/*.aux
+report/**/*.log
+report/**/*.out
+report/**/*.toc
+report/**/*.synctex.gz
+report/**/*.fdb_latexmk
+report/**/*.fls
