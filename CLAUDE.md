@@ -54,6 +54,13 @@ exp(models): benchmark LightGBM against seasonal naive baseline
 chore(skill): track glossary per doc instead of a shared file
 ```
 
+## Nhật ký làm việc
+
+- Sau mỗi lần làm việc có thay đổi đáng kể, cập nhật [docs/nhat-ky-lam-viec.md](docs/nhat-ky-lam-viec.md): mục mới nhất ở trên cùng, theo ngày.
+- Mỗi mục ghi: **đã làm gì**, **phát hiện gì**, **sửa gì và vì sao**, điều gì **chưa chắc chắn**, kèm mã commit liên quan. Viết cho người mới học ML đọc hiểu.
+- Cập nhật bảng **"Việc đang chờ"** ở cuối file.
+- Commit nhật ký cùng với thay đổi mà nó mô tả (hoặc ngay sau đó).
+
 ## Tài liệu
 
 - Mỗi tài liệu trong `docs/` bắt đầu bằng mục `## 📖 Thuật ngữ trong tài liệu này`, chỉ giải thích từ **mới** (chưa có ở tài liệu trước). Làm theo skill `glossary-sync`.

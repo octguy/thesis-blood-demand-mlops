@@ -1,0 +1,109 @@
+# Nhật ký làm việc
+
+> Ghi lại **đã làm gì, phát hiện gì, sửa gì và vì sao**, để sau này đọc lại vẫn hiểu.
+> Mới nhất ở trên cùng. Mỗi mục ghi kèm commit liên quan (xem chi tiết bằng `git show <mã commit>`).
+> Claude cập nhật file này sau mỗi lần làm việc.
+
+---
+
+## 📖 Thuật ngữ trong tài liệu này
+
+> Chỉ gồm từ **mới**. Những từ đã giải thích ở tài liệu 01–05 và file báo cáo họp không nhắc lại.
+
+### Công cụ và hạ tầng — Khái niệm
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Claude Artifact | | Trang web riêng tư trên claude.ai do Claude tạo, dùng để lưu bộ slide; mở bằng link, tải về được PowerPoint/PDF |
+| Commit message | | Dòng mô tả đi kèm mỗi commit, cho biết commit đó thay đổi gì |
+| Conventional Commits | | Quy ước viết commit message dạng `loại(phạm vi): mô tả`, ví dụ `docs(notes): add guide` |
+| Force push | | Ghi đè lịch sử commit trên GitHub bằng lịch sử ở máy mình. Nguy hiểm nếu người khác đã lấy code về |
+| Private / Public repo | | Repo riêng tư (chỉ người được mời mới xem được) / công khai (ai cũng xem được) |
+| Skill | | Bộ hướng dẫn + script đóng gói sẵn để Claude làm một việc lặp lại theo cùng một cách |
+| Speaker notes | | Ghi chú lời nói đi kèm từng slide, chỉ người trình bày thấy |
+| Virtual environment / `.venv` | | Môi trường Python riêng của dự án, cài thư viện vào đây để không ảnh hưởng máy |
+
+### Công cụ và hạ tầng — Tên công cụ
+| Công cụ | Dùng để làm gì |
+|---|---|
+| matplotlib | Thư viện Python để vẽ biểu đồ |
+
+---
+
+## 29/11/2026 (Chủ nhật)
+
+### Viết hướng dẫn xin quyền MIMIC-IV — `80adcc3`
+- **Làm:** tài liệu [05](notes/05-huong-dan-xin-quyen-mimic-iv.md): 4 bước (tài khoản PhysioNet → khóa CITI → nộp đơn credentialing → ký DUA, tải dữ liệu), cách tính nhu cầu máu theo ngày từ bảng `inputevents`.
+- **Kiểm tra:** đọc trực tiếp trang PhysioNet: bản mới nhất là **MIMIC-IV v3.1** (10/2024), yêu cầu khóa CITI *Data or Specimens Only Research*, nộp completion report chứ không phải certificate.
+- **Chưa chắc chắn:** trang không ghi các trường của đơn credentialing và thời gian duyệt → trong tài liệu ghi là ước tính. Các `itemid` của chế phẩm máu lấy theo các nghiên cứu trước, phải đối chiếu lại với `d_items` khi có dữ liệu.
+- **Lưu ý quan trọng:** DUA cấm chia sẻ dữ liệu, nên không đưa dữ liệu MIMIC dạng từng dòng cho công cụ AI (kể cả Claude).
+
+### Tải và xem thử dữ liệu hiến máu Malaysia — `e0d0e45`
+- **Làm:** tải 2 file CSV từ data.gov.my về `data/external/malaysia/` (không commit), viết script [`notebooks/01_eda_malaysia_donations.py`](../notebooks/01_eda_malaysia_donations.py), vẽ [biểu đồ tổng quan](figures/malaysia_donations_overview.png). Tạo `.venv` và `requirements.txt` (pandas, matplotlib).
+- **Phát hiện:**
+  - Dữ liệu theo ngày từ 01/01/2006 đến 28/11/2026, không thiếu ngày nào; có bản theo 13 bang.
+  - Chủ nhật đông nhất (~2.100 lượt), thứ Hai và thứ Sáu thấp nhất (~870–900).
+  - 6 ngày bằng 0 đều là ngày lễ (Tết Nguyên Đán, bầu cử, Hari Raya) → giống hiệu ứng Tết ở Việt Nam.
+  - COVID-19 (3–5/2020) làm số lượt giảm mạnh → dùng thử phát hiện drift được.
+- **Hạn chế:** đây là số lượt **hiến** (nguồn cung), không phải số máu bệnh viện **dùng** (nhu cầu). Chỉ dùng để dựng và thử pipeline.
+
+### Tìm dataset nhu cầu máu công khai — `b417f16`
+- **Làm:** tìm trên web, Kaggle, GitHub, trang các bộ y tế; đọc phần công bố dữ liệu của các paper.
+- **Phát hiện:** **không có** bộ dữ liệu thật nào về nhu cầu máu của bệnh viện được công khai. Các nghiên cứu dùng dữ liệu thật (Stanford, Canada, Aachen) không công bố vì có thông tin bệnh nhân. Dùng được: dữ liệu hiến máu Malaysia (thật, mở), MIMIC-IV (thật, phải xin quyền), vài bộ trên Kaggle/GitHub (giả lập hoặc không rõ nguồn gốc).
+- **Quyết định:** dựng pipeline trên dữ liệu Malaysia + dữ liệu giả lập; đăng ký MIMIC-IV làm phương án dự phòng. Ghi vào tài liệu [03, mục 3.6](notes/03-huong-giai-quyet-du-bao-nhu-cau-mau.md).
+- **Không đọc được:** bài báo Ghana (Twumasi 2022), trang JMIR và MDPI chặn truy cập tự động → chưa kiểm tra được phần dữ liệu của các bài này.
+
+### Làm slide cho buổi báo cáo 02/12 — `e24da8c`
+- **Làm:** bộ 12 slide trên Claude Artifact: [MLOps dự báo nhu cầu máu — Báo cáo 02/12](https://claude.ai/artifact/SQHfx269Mqp8aFVz4EY5gn). Mỗi slide có speaker notes để đọc theo khi trình bày. Link được ghi trong [file báo cáo họp](meetings/2026-12-02-bao-cao-thu-4.md).
+- **Theo yêu cầu:** chỉ trình bày những gì đã tìm hiểu (bài toán + quy trình MLOps + hướng giải quyết + kế hoạch), không chuẩn bị phần đối đáp.
+- **Còn thiếu:** tên 2 sinh viên và tên thầy ở slide bìa đang để trống. Claude chưa xem được slide hiển thị thật (trình duyệt chưa đăng nhập claude.ai), nên cần mở xem lại một lượt.
+
+### Thêm CLAUDE.md và quy ước commit — `66e605c`
+- **Làm:** file [CLAUDE.md](../CLAUDE.md) ở gốc repo, Claude Code tự đọc mỗi lần mở dự án. Quy định: tự commit và push sau mỗi thay đổi, không hỏi lại; commit message tiếng Anh theo Conventional Commits; không force push hay xóa branch khi chưa hỏi; không commit dữ liệu.
+
+### Đổi cách giải thích thuật ngữ (lần cuối) — `f4fc336`, `4f3d539`
+- **Diễn biến:** cách trình bày thuật ngữ đã đổi 3 lần theo góp ý:
+  1. Mỗi tài liệu có bảng đầy đủ ở đầu → lặp lại nhiều.
+  2. Gom vào một file chung `00-thuat-ngu.md` → phải chuyển qua lại giữa các file, mất công.
+  3. **Hiện tại:** mỗi tài liệu có bảng ở đầu nhưng **chỉ gồm từ mới**, từ đã giải thích ở tài liệu trước không nhắc lại. Đã xóa file chung.
+- **Cách chia:** script tìm tài liệu đầu tiên có nhắc đến mỗi từ, đặt từ đó vào tài liệu ấy. Kết quả: 01 có 203 từ, 02 có 51, 03 có 49, 04 có 41, báo cáo họp có 2.
+- **Công cụ:** skill `glossary-sync` (trong `.claude/skills/`) với 2 script: `check_glossary.py` báo từ còn thiếu hoặc bị lặp, `sort_glossary.py` xếp bảng theo A–Z. Claude tự chạy, người dùng không cần làm gì.
+
+---
+
+## 28/11/2026 (Thứ 7)
+
+### Khởi tạo repo — `dc3e351`
+- **Làm:** tạo cấu trúc thư mục (xem [README](../README.md)), `.gitignore` chặn `data/` và `models/`, tạo repo **private** `octguy/thesis-blood-demand-mlops` trên GitHub.
+- **Sửa:** commit đầu tiên ban đầu viết bằng tiếng Việt → viết lại bằng tiếng Anh và force push (repo còn mới, chưa ai lấy code nên an toàn).
+- **Lưu ý:** repo có PDF sách O'Reilly và luận văn của người khác (có bản quyền) → **không được chuyển repo sang public**.
+
+### Kiểm tra lại bảng thuật ngữ
+- **Phát hiện và sửa:**
+  - 109 dòng sai thứ tự A–Z do lỗi chèn của script lần trước → viết script sắp xếp, xếp lại toàn bộ.
+  - Một số giải thích dùng từ chưa được giải thích (CSDL, server, attention, PyTorch, scikit-learn, HTML) → viết lại hoặc bổ sung từ đó.
+  - Script kiểm tra ban đầu cắt nhầm từ tiếng Việt có dấu ("thuyết" thành "thuy") và báo nhầm từ tiếng Việt không dấu ("giai", "doanh") → sửa cách tách từ, thêm danh sách bỏ qua.
+
+### Viết tài liệu quy trình MLOps chi tiết — tài liệu [04](notes/04-quy-trinh-mlops-chi-tiet.md)
+- **Lý do:** tài liệu 01 tóm tắt cả cuốn sách, nhưng yêu cầu là **quy trình** MLOps → viết riêng 10 bước (B1–B10), mỗi bước có việc cần làm, đầu ra, điều kiện hoàn thành, lỗi thường gặp, áp dụng cho đề tài máu.
+- **Kiểm tra:** đối chiếu số trang và nội dung với sách (6 bước vòng đời tr.34, 4 giai đoạn học liên tục tr.274–279, 8 loại thông tin cần lưu cùng model tr.322, các loại trigger tr.279).
+
+### Đọc tài liệu thầy đưa, viết tài liệu 01–03 và dàn ý báo cáo
+- **Làm:** đọc hết sách *Designing Machine Learning Systems* (Chip Huyen) và luận văn mẫu; viết [01](notes/01-tom-tat-sach-DMLS-MLOps.md) (tóm tắt sách), [02](notes/02-nhan-xet-luan-van-tham-khao.md) (nhận xét luận văn), [03](notes/03-huong-giai-quyet-du-bao-nhu-cau-mau.md) (hướng giải quyết, dữ liệu, kế hoạch 4 tuần), [dàn ý báo cáo 02/12](meetings/2026-12-02-bao-cao-thu-4.md).
+- **Phát hiện ở luận văn mẫu** (chi tiết ở tài liệu 02, mục 4):
+  - Mâu thuẫn về cách chia dữ liệu: nói chia theo thời gian nhưng code dùng `train_test_split` ngẫu nhiên → có thể bị data leakage.
+  - Chọn ngưỡng ngay trên tập test.
+  - Không có baseline đơn giản hoặc model dạng cây.
+  - Số liệu lệch giữa các chương (ngưỡng 0,70 và 0,79; kích thước model; Lift 1,1 không khớp Recall@10% = 0,53).
+- **Kiểm tra nguồn:** xác nhận trên mạng 5 paper chính về dự báo nhu cầu máu (Guan 2017, Motamedi 2024, Twumasi 2022, Shih & Rajendran 2019, Fanoodi 2019) có thật và đúng thông tin.
+
+---
+
+## Việc đang chờ
+
+| Việc | Ai làm | Ghi chú |
+|---|---|---|
+| Điền tên vào slide bìa, mở xem lại slide | Nhóm | Trước 02/12 |
+| Báo cáo thầy, hỏi về dữ liệu bệnh viện | Nhóm | Tối thứ 4, 02/12. Ghi câu trả lời vào cuối file báo cáo họp |
+| Đăng ký MIMIC-IV (mỗi người tự làm) | Nhóm | Theo tài liệu 05. Báo trước cho thầy về email xác nhận |
+| Mời bạn cùng nhóm vào repo GitHub | Nhóm | Settings → Collaborators |
+| Dựng khung code, dữ liệu giả lập, MLflow | Claude | Chờ đồng ý |
