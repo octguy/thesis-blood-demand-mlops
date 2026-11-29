@@ -35,8 +35,11 @@ def _file_sha256(path: str) -> str:
 
 
 def _git_commit() -> str:
+    """Commit gần nhất có thay đổi code hoặc cấu hình (không phải HEAD), để các commit chỉ sửa
+    tài liệu hay báo cáo không làm đổi dấu vết. Thêm '-dirty' nếu code đang có thay đổi chưa commit."""
     try:
-        sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+        sha = subprocess.run(["git", "log", "-1", "--format=%h", "--", "src", "configs", "pyproject.toml"],
+                             capture_output=True, text=True, check=True).stdout.strip()
         dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no", "--", "src", "configs"], capture_output=True, text=True).stdout.strip()
         return sha + ("-dirty" if dirty else "")
     except Exception:
