@@ -112,7 +112,7 @@ Hai kịch bản:
 - **`normal`**: dữ liệu thật.
 - **`demand_shift`**: từ 01/07/2019 nhu cầu tăng 40%. **Đây là giả lập**, dùng để kiểm tra hệ thống phản ứng khi dữ liệu thay đổi.
 
-> Số liệu tự sinh: [`reports/ops-zenodo/normal/summary.json`](../../reports/ops-zenodo/normal/summary.json), [`reports/ops-zenodo/demand_shift/summary.json`](../../reports/ops-zenodo/demand_shift/summary.json) (commit code `9c14b38`).
+> Số liệu tự sinh: [`reports/ops-zenodo/normal/summary.json`](../../reports/ops-zenodo/normal/summary.json), [`reports/ops-zenodo/demand_shift/summary.json`](../../reports/ops-zenodo/demand_shift/summary.json) (commit code `92b6c4e`).
 
 | | Bình thường | Nhu cầu tăng 40% |
 |---|---|---|
