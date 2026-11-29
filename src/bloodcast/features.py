@@ -60,7 +60,8 @@ def build_features(y: pd.Series, exog: pd.DataFrame | None, cfg: dict) -> pd.Dat
             f[f"exog_{c}"] = ex[c]
 
     first_complete = max(max(lags), max(windows) + 1)
-    return f.iloc[first_complete:].dropna()
+    # Chỉ bỏ dòng thiếu FEATURE. Dòng có y rỗng được giữ lại: đó là ngày cần dự báo (chưa biết y).
+    return f.iloc[first_complete:].dropna(subset=[c for c in f.columns if c != "y"])
 
 
 def holiday_features(idx: pd.DatetimeIndex, holidays: list[dict], window: int) -> pd.DataFrame:
