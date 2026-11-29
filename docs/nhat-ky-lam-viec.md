@@ -32,6 +32,13 @@
 
 ## 29/11/2026 (Chủ nhật)
 
+### Pipeline phiên bản 2: ngày lễ, đặt hàng theo phân vị, chạy thêm dữ liệu Malaysia
+- **Làm:** thêm feature ngày lễ (lịch nghỉ Trung Quốc trong `configs/holidays_cn.yaml`), model dự báo phân vị để đặt hàng, chọn phân vị trên năm validation 2018, chạy cùng pipeline trên dữ liệu Malaysia bằng `configs/malaysia.yaml`. Thêm 6 test (tổng 14). Mô tả cho báo cáo: [tài liệu 08](notes/08-pipeline-v2.md).
+- **Kết quả (năm 2019):** chi phí đặt hàng giảm **18,3%** so với phương án tốt nhất của v1 (5.612 → 4.583/ngày), số ngày thiếu giảm từ 172 xuống 113. Feature ngày lễ chỉ cải thiện sai số khoảng 2%. → Đổi chính sách đặt hàng quan trọng hơn đổi model.
+- **Phát hiện:** model phân vị bị "đặt hụt": nhắm 0,71 nhưng chỉ đủ hàng 62% số ngày; phân vị rẻ nhất trên năm 2018 là 0,80. Trên dữ liệu Malaysia, "cùng thứ tuần trước" mạnh hơn "hôm qua" (ngược với tiểu cầu), gradient boosting tốt nhất (MASE ~0,65).
+- **Kiểm tra:** chạy lại cấu hình v1 bằng code v2 cho kết quả giống hệt (lệch 0), nên giữ nguyên báo cáo v1. Báo cáo v2 nằm riêng ở `reports/zenodo-platelet-v2/`.
+- **Chưa chắc chắn:** lịch nghỉ lễ Trung Quốc là giả định, vì chưa xác nhận dữ liệu đến từ Trung Quốc; chi phí tính theo ngày, không mang tồn kho sang hôm sau.
+
 ### Dựng pipeline phiên bản 1 trên dữ liệu Zenodo
 - **Làm:** package `src/bloodcast/` gồm 6 bước: ingest → kiểm tra dữ liệu → feature → backtest → đánh giá → báo cáo. Cấu hình ở `configs/zenodo.yaml`, kết quả tự sinh ở `reports/zenodo-platelet/`, mọi lần chạy ghi lên MLflow (`mlflow.db`, không commit). 8 test tự động, trong đó 4 test chứng minh feature không dùng thông tin tương lai. Mô tả chi tiết cho báo cáo: [tài liệu 07](notes/07-pipeline-v1.md).
 - **Phát hiện về dữ liệu:** lần chạy đầu, pipeline **tự dừng** vì ngày dựng lại không khớp cột tháng. Nguyên nhân: cột thứ trong tuần trong file bị đặt tên lệch một ngày, và thiếu ngày 01/03/2019. Đã sửa cách dựng ngày (bắt đầu 01/01/2016), điền ngày thiếu và loại ngày đó khỏi đánh giá. Biểu đồ còn cho thấy nhu cầu tụt mạnh đúng dịp Tết Nguyên Đán 2019 → càng chắc dữ liệu từ Trung Quốc.
@@ -145,4 +152,4 @@
 | Đăng ký MIMIC-IV (mỗi người tự làm) | Nhóm | Theo tài liệu 05. Báo trước cho thầy về email xác nhận |
 | Mời bạn cùng nhóm vào repo GitHub | Nhóm | Settings → Collaborators |
 | Hỏi tác giả bộ dữ liệu Zenodo: bệnh viện nào, xin bản đầy đủ bài báo | Nhóm | Yusen Xia, Georgia State University |
-| Pipeline v2: đặt hàng theo phân vị, feature Tết, ETS/SARIMA, chạy dữ liệu Malaysia | Claude | Xem tài liệu 07, mục 7 |
+| Pipeline v3: model registry, dự báo mỗi đêm, API, dashboard, giám sát drift, train lại tự động | Claude | Xem tài liệu 08, mục 6 |

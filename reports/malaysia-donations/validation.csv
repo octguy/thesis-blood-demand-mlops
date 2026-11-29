@@ -1,0 +1,15 @@
+name,level,passed,detail
+schema,ERROR,True,"đủ cột date, series, y"
+series_present,ERROR,True,có đủ 3 chuỗi cần dự báo
+no_missing_values,ERROR,True,0 giá trị rỗng
+non_negative,ERROR,True,0 giá trị âm
+unique_series_date,ERROR,True,"0 dòng trùng (series, date)"
+continuous_dates[donations_all],ERROR,True,"2006-01-01 → 2026-11-28, thiếu 0 ngày (cho phép tối đa 0)"
+continuous_dates[donations_o],ERROR,True,"2006-01-01 → 2026-11-28, thiếu 0 ngày (cho phép tối đa 0)"
+continuous_dates[donations_ab],ERROR,True,"2006-01-01 → 2026-11-28, thiếu 0 ngày (cho phép tối đa 0)"
+zero_share[donations_all],WARNING,True,0.1% số ngày bằng 0
+extreme_values[donations_all],WARNING,True,0 ngày lớn hơn 3 lần phân vị 99%
+zero_share[donations_o],WARNING,True,0.1% số ngày bằng 0
+extreme_values[donations_o],WARNING,True,0 ngày lớn hơn 3 lần phân vị 99%
+zero_share[donations_ab],WARNING,True,0.3% số ngày bằng 0
+extreme_values[donations_ab],WARNING,True,0 ngày lớn hơn 3 lần phân vị 99%

@@ -1,0 +1,7 @@
+{
+  "data_sha256": "31bb59b343dd6d01cebfa683be6de87e9adb14b0ed59d0aade4806ed0d80b6d4",
+  "git_commit": "48a22a9",
+  "config": "configs/zenodo_v2.yaml",
+  "mlflow_run_id": "35a05fb1f7f74e37b6b5e5aca1cd9311",
+  "experiment": "zenodo-platelet-v2"
+}
