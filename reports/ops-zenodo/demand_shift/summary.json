@@ -1,0 +1,22 @@
+{
+  "cost_per_day_live_h1": 4769.444444444444,
+  "cost_per_day_static_h1": 4769.444444444444,
+  "cost_per_day_live_h2": 7543.606557377047,
+  "cost_per_day_static_h2": 10202.173913043476,
+  "days": 363,
+  "cost_per_day_live": 6167.988980716252,
+  "coverage_live": 0.6831955922865014,
+  "cost_per_day_static": 7515.659340659339,
+  "coverage_static": 0.5796703296703297,
+  "n_alerts_critical": 13,
+  "n_alerts_warning": 4,
+  "n_gate_pass": 5,
+  "n_gate_fail": 3,
+  "n_promote": 3,
+  "n_reject": 2,
+  "scenario": "demand_shift",
+  "quantile": 0.8,
+  "reference_cost_per_day": 4114.7945205479455,
+  "git_commit": "a16d612",
+  "data_sha256": "31bb59b343dd6d01cebfa683be6de87e9adb14b0ed59d0aade4806ed0d80b6d4"
+}

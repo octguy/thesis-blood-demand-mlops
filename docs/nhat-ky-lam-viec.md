@@ -32,6 +32,16 @@
 
 ## 29/11/2026 (Chủ nhật)
 
+### Phiên bản 3: vận hành hệ thống (registry, dự báo mỗi đêm, giám sát, tự train lại, API)
+- **Làm:** thư mục `src/bloodcast/ops/`: kho vận hành SQLite, model registry trên MLflow (alias champion/challenger), giám sát (chi phí, tỷ lệ đủ hàng, PSI), cảnh báo, train lại theo lịch hoặc khi hiệu suất xấu, quality gate, shadow 14 ngày, promote/reject. API FastAPI chỉ đọc. Mô phỏng vận hành cả năm 2019 cho 2 kịch bản: dữ liệu thật và nhu cầu tăng 40% từ tháng 7 (giả lập). Thêm 4 test (tổng 18). Mô tả cho báo cáo: [tài liệu 10](notes/10-van-hanh-v3.md).
+- **Kết quả:** năm bình thường, hệ thống không thay model (4 challenger đều bị reject) → đúng, vì không có lợi. Kịch bản nhu cầu tăng 40%: tự phát hiện sau 3 tuần, đổi model ngày 30/08, chi phí nửa cuối năm thấp hơn **26%** so với giữ model cũ.
+- **Phát hiện và sửa:**
+  - Lần chạy đầu bị **báo động giả quá nhiều**: 104 cảnh báo CRITICAL, train lại mỗi 2 tuần. Nguyên nhân: PSI 28 ngày quá nhiễu, cảnh báo lặp lại mỗi ngày, drift được phép kích hoạt train lại. Đã sửa: PSI 56 ngày; mỗi sự cố báo 1 lần; chỉ hiệu suất thật kích hoạt train lại. Còn 9 cảnh báo.
+  - MLflow 3 không lưu được model gradient boosting bằng định dạng mặc định `skops` → chuyển sang `cloudpickle`.
+  - Thiếu tên model trong cấu hình làm lỗi lần chạy đầu → đã thêm.
+  - Hàm tạo feature giờ giữ lại dòng chưa có nhu cầu (ngày cần dự báo); kết quả v1, v2 không đổi.
+- **Chưa chắc chắn:** độ trễ phản ứng khoảng 2 tháng, phụ thuộc ngưỡng và độ dài shadow (chọn theo kinh nghiệm); kịch bản drift là giả lập.
+
 ### Lộ trình học theo kết quả quiz — [tài liệu 09](notes/09-lo-trinh-hoc-ML-MLOps.md)
 - **Làm:** Thịnh làm quiz đầu vào 22 câu, được 13/22 (hạ tầng 9/10, dữ liệu và model 1/8). Viết tài liệu 09: kết quả từng module, phân vai, thứ tự học, và điều kiện hoàn thành gắn với code trong repo.
 - **Phát hiện:**
@@ -161,7 +171,7 @@
 | Đăng ký MIMIC-IV (mỗi người tự làm) | Nhóm | Theo tài liệu 05. Báo trước cho thầy về email xác nhận |
 | Mời bạn cùng nhóm vào repo GitHub | Nhóm | Settings → Collaborators |
 | Hỏi tác giả bộ dữ liệu Zenodo: bệnh viện nào, xin bản đầy đủ bài báo | Nhóm | Yusen Xia, Georgia State University |
-| Pipeline v3: model registry, dự báo mỗi đêm, API, dashboard, giám sát drift, train lại tự động | Claude | Xem tài liệu 08, mục 6 |
 | Thêm ETS và SARIMA (statsforecast) vào pipeline làm baseline | Claude | findings.md hứa nhưng chưa có. Xem tài liệu 09, mục 4 |
 | Bạn cùng nhóm làm quiz đầu vào, chốt phân vai 2A/2B | Nhóm | Ghi kết quả vào tài liệu 09, mục 1 |
 | Học M5 → M7 → M6 theo tài liệu 09 | Thịnh | Khoảng 20–30 giờ |
+| v4: Prefect lập lịch, Docker Compose, dashboard Streamlit, CI GitHub Actions | Claude | Xem tài liệu 10, mục 7 |
