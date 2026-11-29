@@ -1,35 +1,32 @@
 #!/usr/bin/env python3
-"""Sắp xếp lại các dòng trong MỖI bảng của docs/notes/00-thuat-ngu.md theo thứ tự A–Z.
+"""Sắp xếp A–Z các bảng trong phần "📖 Thuật ngữ trong tài liệu này" ở đầu tài liệu.
 
-- Chỉ đổi thứ tự dòng bên trong từng bảng; tiêu đề, mục lục, đoạn văn giữ nguyên.
+- Chỉ đổi thứ tự dòng bên trong từng bảng của phần thuật ngữ; phần còn lại của tài liệu giữ nguyên.
 - Khóa sắp xếp bỏ dấu tiếng Việt (Ẩn → An, đ → d) và bỏ ký tự định dạng (**, `, @).
-- Trùng khóa (cùng tên thuật ngữ) thì in cảnh báo để gộp tay.
+- Thuật ngữ trùng trong cùng một tài liệu thì in cảnh báo để gộp tay.
 
 Cách dùng (từ thư mục gốc repo):
-    python3 -I .claude/skills/glossary-sync/scripts/sort_glossary.py          # sửa file
-    python3 -I .claude/skills/glossary-sync/scripts/sort_glossary.py --check  # chỉ báo, không sửa
+    python3 -I .claude/skills/glossary-sync/scripts/sort_glossary.py                       # mọi tài liệu trong docs/
+    python3 -I .claude/skills/glossary-sync/scripts/sort_glossary.py docs/notes/05-abc.md  # một tài liệu
+    thêm --check để chỉ báo, không sửa
 """
 import sys
 import unicodedata
 from pathlib import Path
 
-GLOSSARY = Path("docs/notes/00-thuat-ngu.md")
+SECTION_TITLE = "## 📖 Thuật ngữ trong tài liệu này"
 
 
 def sort_key(row: str) -> str:
-    term = row.split("|")[1].strip()
-    term = term.replace("đ", "d").replace("Đ", "D")
+    term = row.split("|")[1].strip().replace("đ", "d").replace("Đ", "D")
     term = "".join(c for c in unicodedata.normalize("NFD", term) if unicodedata.category(c) != "Mn")
     return term.strip("*`@ ").lower()
 
 
-def main() -> int:
-    check_only = "--check" in sys.argv
-    lines = GLOSSARY.read_text(encoding="utf-8").split("\n")
+def sort_section(lines: list) -> tuple:
     out, i, changed, dupes = [], 0, 0, []
     while i < len(lines):
         out.append(lines[i])
-        # Dòng header bảng + dòng |---| → các dòng sau là thân bảng
         if lines[i].startswith("|") and i + 1 < len(lines) and lines[i + 1].startswith("|---"):
             out.append(lines[i + 1])
             j = i + 2
@@ -45,14 +42,32 @@ def main() -> int:
             i = j
             continue
         i += 1
-    for k in dupes:
-        print(f"⚠️  Trùng thuật ngữ, cần gộp tay: {k}")
-    if check_only:
-        print(f"{changed} dòng đang sai thứ tự." if changed else "Tất cả bảng đã đúng thứ tự A–Z.")
-        return 1 if changed or dupes else 0
-    GLOSSARY.write_text("\n".join(out), encoding="utf-8")
-    print(f"Đã sắp xếp lại {changed} dòng." if changed else "Tất cả bảng đã đúng thứ tự A–Z.")
-    return 0
+    return out, changed, dupes
+
+
+def main() -> int:
+    args = [a for a in sys.argv[1:] if a != "--check"]
+    check_only = "--check" in sys.argv
+    targets = [Path(a) for a in args] or sorted(Path("docs").rglob("*.md"))
+    bad = 0
+    for path in targets:
+        text = path.read_text(encoding="utf-8")
+        s = text.find(SECTION_TITLE)
+        if s < 0:
+            continue
+        e = text.find("\n---\n", s)
+        e = e if e > 0 else len(text)
+        lines, changed, dupes = sort_section(text[s:e].split("\n"))
+        for k in dupes:
+            print(f"⚠️  {path}: trùng thuật ngữ '{k}', cần gộp tay")
+        if changed:
+            bad += 1
+            print(f"{path}: {changed} dòng {'đang sai thứ tự' if check_only else 'đã được sắp xếp lại'}")
+            if not check_only:
+                path.write_text(text[:s] + "\n".join(lines) + text[e:], encoding="utf-8")
+    if not bad:
+        print("Tất cả bảng thuật ngữ đã đúng thứ tự A–Z.")
+    return 1 if (check_only and bad) else 0
 
 
 if __name__ == "__main__":

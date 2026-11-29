@@ -6,7 +6,87 @@
 
 ---
 
-> 📖 **Gặp từ viết tắt / thuật ngữ tiếng Anh chưa hiểu?** Tra trong [Bảng thuật ngữ](00-thuat-ngu.md).
+## 📖 Thuật ngữ trong tài liệu này
+
+> Chỉ gồm từ **mới**. Những từ đã giải thích ở tài liệu 01–03 không nhắc lại, xem lại phần đầu các tài liệu đó.
+
+### Khái niệm chung và quy trình
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Business analysis | | Đánh giá hệ thống có thật sự giúp ích cho công việc không |
+| Checklist | | Danh sách các việc cần kiểm tra, đánh dấu khi xong |
+| Problem statement | | Bản mô tả bài toán: giải quyết gì, cho ai, đo bằng gì |
+| Project | | Dự án |
+| Stakeholder | | Các bên liên quan: người dùng, người quản lý, phòng CNTT... |
+
+### Dữ liệu
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Data contract | | Bản "cam kết" dữ liệu phải có dạng thế nào, viết thành code để kiểm tra tự động |
+| Downsample / Upsample | | Bớt mẫu ở lớp nhiều / thêm mẫu ở lớp ít |
+| Feedback loop length | | Thời gian từ lúc dự đoán đến lúc biết kết quả thật |
+
+### Feature engineering
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Feature catalog | | Danh sách mô tả tất cả feature: tên, ý nghĩa, cách tính |
+
+### Bài toán và model
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Checkpoint | | Bản lưu trạng thái model giữa chừng để train tiếp |
+| Fine-tuning | | Train tiếp một model đã có trên dữ liệu mới |
+| Inference | | Dùng model đã train để dự đoán trên dữ liệu mới |
+| Seed | | Số khởi tạo cho phần ngẫu nhiên; cố định để chạy lại ra đúng kết quả cũ |
+
+### Đánh giá và metric — Cách chia dữ liệu và đánh giá
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Accuracy-related metrics | | Các metric đo độ chính xác thật, tính được khi đã có nhãn thật |
+| Champion / Challenger | | Model đang dùng / model mới đang thách đấu |
+| Error analysis | | Phân tích model sai ở đâu, vì sao |
+| Quality gate | | Bộ điều kiện bắt buộc model phải đạt mới được đưa vào sử dụng |
+| Validation scheme | | Cách chia dữ liệu để đánh giá model |
+
+
+### Triển khai (deployment)
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Dependencies | | Các thư viện và phiên bản mà code cần để chạy |
+| Model card | | Tài liệu mô tả model: làm gì, dữ liệu gì, giới hạn ở đâu |
+| Model definition / Model parameters | | Kiến trúc model / các trọng số model đã học |
+| Rollback | | Quay lại phiên bản model trước |
+| Signature | | Mô tả input/output của model (cột gì, kiểu gì) |
+
+### Giám sát và train lại
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Lineage | | Chuỗi truy vết: dự báo ← model ← run ← code + dữ liệu |
+
+### Công cụ và hạ tầng — Khái niệm
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Branch / Merge / Push / Pull | | Nhánh (bản sao riêng để sửa code mà không ảnh hưởng code chính) / gộp nhánh vào code chính / đẩy code lên GitHub / kéo code mới về — các thao tác Git |
+| Config / YAML | | File cấu hình / một định dạng file cấu hình dễ đọc |
+| CPU / GPU / RAM | Central Processing Unit / Graphics Processing Unit / Random Access Memory | Bộ xử lý chính / card đồ họa (train deep learning nhanh hơn) / bộ nhớ tạm |
+| CT | Continuous Training | Tự động train lại model (chỉ có trong ML) |
+| Docker image | | "Bản mẫu" đóng gói sẵn ứng dụng; chạy image thì ra container |
+| Framework | | Bộ khung / thư viện lớn để xây ứng dụng (ví dụ PyTorch, FastAPI) |
+| Hard-code | | Viết cứng giá trị trong code thay vì để trong file cấu hình |
+| Model generation code | | Code tạo ra model: cách chia dữ liệu, cách train, hyperparameter đã dùng |
+| Notebook / Jupyter notebook | | File code chạy từng ô, xen kẽ biểu đồ và ghi chú; hợp để khám phá dữ liệu |
+| Query | | Câu lệnh truy vấn lấy dữ liệu từ CSDL |
+| Remote | | Nơi lưu từ xa (ví dụ DVC remote: chỗ cất dữ liệu ngoài máy mình) |
+| Unit test / Integration test | | Test từng hàm nhỏ / test cả hệ thống chạy nối với nhau |
+| VM | Virtual Machine | Máy ảo |
+
+### Công cụ và hạ tầng — Tên công cụ
+| Công cụ | Dùng để làm gì |
+|---|---|
+| Optuna | Tự động tune hyperparameter |
+| pandas / polars | Xử lý dữ liệu dạng bảng trong Python |
+| PyTorch | Thư viện Python phổ biến nhất để xây và train mạng nơ-ron (deep learning) |
+| `requirements.txt` / `uv.lock` | File liệt kê thư viện Python cần cài và phiên bản cụ thể |
 
 ---
 

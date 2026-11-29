@@ -7,7 +7,264 @@
 
 ---
 
-> 📖 **Gặp từ viết tắt / thuật ngữ tiếng Anh chưa hiểu?** Tra trong [Bảng thuật ngữ](00-thuat-ngu.md).
+## 📖 Thuật ngữ trong tài liệu này
+
+> Giải thích các từ viết tắt và thuật ngữ tiếng Anh dùng trong tài liệu này. Các tài liệu sau chỉ giải thích từ **mới**, không nhắc lại những từ đã có ở đây.
+
+### Khái niệm chung và quy trình
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| AI | Artificial Intelligence | Trí tuệ nhân tạo, khái niệm rộng nhất. ML là một nhánh của AI |
+| Artifact | | "Sản phẩm" tạo ra ở mỗi bước: file dữ liệu, file model, báo cáo, cấu hình... |
+| Automated / Automation / Manual | | Tự động / sự tự động hóa / làm bằng tay |
+| Benchmark | | Bộ dữ liệu chuẩn dùng để so điểm các model với nhau |
+| Build vs Buy | | Tự xây công cụ hay dùng công cụ có sẵn |
+| Data / Training / Inference pipeline | | Pipeline xử lý dữ liệu / pipeline train model / pipeline dùng model để dự báo |
+| DevOps | Development + Operations | Cách làm phần mềm mà việc viết code và vận hành được tự động hóa, gắn liền nhau |
+| Framing | | Đóng khung bài toán: chọn input, output, loại bài toán |
+| Iterative process | | Quy trình lặp: làm xong một vòng lại quay lại cải thiện |
+| Mind vs Data | | Tranh luận: kiến trúc model thông minh hay nhiều dữ liệu tốt quan trọng hơn |
+| ML | Machine Learning | Học máy: máy tự học quy luật từ dữ liệu thay vì người viết luật |
+| ML system | | Toàn bộ hệ thống quanh model: dữ liệu, code, hạ tầng, giám sát. Model chỉ là một phần |
+| MLOps | Machine Learning Operations | DevOps áp dụng cho ML: thêm việc quản lý **dữ liệu** và **model** vì cả hai thay đổi theo thời gian. Mục tiêu: vận hành ML tự động, lặp lại được, truy vết được |
+| MLOps Level 0 / 1 / 2 | | Ba mức trưởng thành theo Google: làm tay / training pipeline tự động, có registry và monitoring / tự động cả CI/CD cho pipeline. Đề tài nhắm **Level 1** |
+| Model | | "Công thức" máy học được từ dữ liệu: đưa input vào, nhận dự đoán ra |
+| Paper | | Bài báo khoa học |
+| Pipeline | | Chuỗi bước xử lý chạy nối tiếp nhau một cách tự động |
+| Production | | Môi trường chạy thật, có người dùng thật (khác môi trường thử nghiệm trên máy mình) |
+| Reliability / Scalability / Maintainability / Adaptability | | Tin cậy / mở rộng được / dễ bảo trì / thích nghi với thay đổi — bốn yêu cầu của hệ thống ML |
+| Reproducibility / Reproducible | | Tái lập được: người khác chạy lại ra đúng kết quả đó |
+| Research | | Môi trường nghiên cứu: làm thí nghiệm, viết bài báo |
+| Responsible AI | | AI có trách nhiệm: công bằng, minh bạch, bảo vệ quyền riêng tư |
+| Scoping | | Xác định phạm vi dự án: làm gì, không làm gì, mục tiêu, ràng buộc |
+| SOTA | State-of-the-art | Model tốt nhất hiện tại trên các bài báo |
+| UX | User Experience | Trải nghiệm người dùng |
+
+### Nghiệp vụ máu và y tế
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| ABO / Rh | | Hệ nhóm máu: A, B, AB, O và Rh dương (+) / âm (−). Kết hợp lại có 8 nhóm |
+| Ẩn danh hóa | Anonymization | Bỏ các thông tin nhận diện bệnh nhân (tên, mã, ngày sinh) |
+| Censored demand | | Nhu cầu bị "cắt": khi kho thiếu, số liệu chỉ ghi được số đã dùng, thấp hơn nhu cầu thật |
+| Ethics approval | | Phê duyệt của hội đồng đạo đức khi dùng dữ liệu y tế |
+| HIS / LIS | Hospital / Laboratory Information System | Phần mềm quản lý bệnh viện / phòng xét nghiệm. Đây là nơi có dữ liệu |
+| Mô phỏng tồn kho | Inventory simulation | Giả lập đặt máu theo dự báo trên dữ liệu cũ, đếm số ngày thiếu và số đơn vị bị hủy |
+| Patient Blood Management | | Chương trình quản lý máu cho bệnh nhân nhằm giảm truyền máu không cần thiết |
+| Request / Phiếu dự trù | | Yêu cầu máu từ khoa lâm sàng, gần với "nhu cầu thật" hơn số đã xuất |
+
+### Dữ liệu
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Batch processing | | Xử lý dữ liệu theo lô, định kỳ (ví dụ mỗi đêm) |
+| Class imbalance / Mất cân bằng | | Một lớp chiếm tuyệt đại đa số (ví dụ 95% "không", 5% "có") |
+| Class weight | | Gán trọng số lớn hơn cho lớp hiếm để model chú ý đến nó |
+| CSV / JSON | Comma-Separated Values / JavaScript Object Notation | Hai định dạng file văn bản phổ biến, dễ đọc nhưng nặng |
+| Data augmentation | | Tạo thêm dữ liệu bằng cách biến đổi dữ liệu có sẵn (hay dùng cho ảnh) |
+| Data engineering | | Các việc thu thập, làm sạch, lưu trữ dữ liệu |
+| Data validation / Validate | | Kiểm tra dữ liệu: đủ cột, đúng kiểu, đúng khoảng giá trị, không trùng |
+| ETL | Extract – Transform – Load | Rút dữ liệu ra → biến đổi → nạp vào nơi lưu mới |
+| Hand label | | Nhãn do người gán thủ công (tốn công, tốn tiền) |
+| Ingest / Extract | | Lấy dữ liệu từ nguồn về hệ thống |
+| Label / Target | | Thứ cần dự đoán (ví dụ: số đơn vị máu dùng ngày mai) |
+| Natural label | | Nhãn tự xuất hiện theo thời gian: hôm sau biết thực tế dùng bao nhiêu máu |
+| OLAP | Online Analytical Processing | CSDL phục vụ phân tích, tổng hợp (tổng số túi máu theo ngày) |
+| OLTP | Online Transaction Processing | CSDL ghi từng giao dịch (mỗi lần xuất một túi máu) |
+| Parquet | | Định dạng file lưu theo cột, nén tốt, đọc nhanh khi phân tích |
+| Random / Stratified / Weighted / Reservoir sampling | | Lấy ngẫu nhiên / lấy theo tỷ lệ từng nhóm / lấy có trọng số / lấy mẫu từ luồng dữ liệu không biết trước kích thước |
+| Resampling | | Lấy mẫu lại để cân bằng các lớp |
+| Row-major / Column-major | | Lưu dữ liệu theo hàng / theo cột |
+| Sampling | | Lấy mẫu: chọn một phần dữ liệu để dùng |
+| Schema | | Cấu trúc bảng dữ liệu: có những cột nào, kiểu gì |
+| Stream processing | | Xử lý liên tục từng sự kiện ngay khi xảy ra |
+| Transform | | Biến đổi dữ liệu: làm sạch, đổi định dạng, tổng hợp |
+
+### Feature engineering
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Biến ngoại sinh | Exogenous variable | Biến từ bên ngoài chuỗi chính: số ca mổ, dịch bệnh, ngày lễ |
+| Calendar feature | | Feature về lịch: thứ, tháng, ngày lễ, Tết |
+| Categorical feature | | Biến dạng nhóm (nhóm máu, khoa) |
+| **Data leakage** | | **Rò rỉ dữ liệu**: thông tin tương lai lọt vào lúc train → kết quả thử nghiệm đẹp giả tạo, chạy thật thì hỏng |
+| Discretization | | Chia biến liên tục thành các khoảng (tuổi → nhóm tuổi) |
+| Encoding | | Đổi biến dạng chữ sang số để model hiểu |
+| Feature | | Biến đầu vào của model (ví dụ: thứ trong tuần, số ca mổ ngày mai) |
+| Feature crossing | | Ghép 2 feature thành 1 (thứ trong tuần × khoa) |
+| Feature engineering | | Tạo và chọn feature từ dữ liệu thô |
+| Feature generalization | | Feature còn có ích với dữ liệu mới, không chỉ với dữ liệu cũ |
+| Feature importance | | Mức độ quan trọng của từng feature với dự đoán |
+| Group leakage | | Các mẫu liên quan chặt với nhau (cùng một hợp đồng) bị chia vào cả train và test |
+| Lag feature | | Giá trị ở quá khứ. Lag 7 = giá trị của 7 ngày trước |
+| Median | | Trung vị: giá trị ở giữa khi sắp xếp, ít bị ảnh hưởng bởi ngoại lai |
+| Min-max / z-score / log scaling | | Đưa về [0,1] / trừ trung bình rồi chia độ lệch chuẩn / lấy logarit |
+| One-hot / Label / Hashing / Frequency encoding | | Mỗi giá trị thành một cột 0/1 / mỗi giá trị thành một số / băm thành số / thay bằng tần suất xuất hiện |
+| Positional embedding | | Cách mã hóa vị trí / thời điểm thành số |
+| Rolling feature / Rolling mean, std | | Thống kê trên cửa sổ trượt. Rolling mean 7 = trung bình 7 ngày gần nhất |
+| Scaling | | Đưa các biến về cùng thang đo |
+| `shift(1)` | | Lệnh pandas dịch dữ liệu lùi 1 bước, để khi tính rolling không dùng giá trị của chính thời điểm đang dự đoán |
+| Train-serving skew | | Feature lúc train và lúc dự báo thật được tính khác nhau → model chạy thật bị sai |
+
+### Bài toán và model
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| ARIMA / SARIMA / SARIMAX | (Seasonal) AutoRegressive Integrated Moving Average (+ eXogenous) | Model thống kê cổ điển cho chuỗi thời gian; S = có mùa vụ, X = có biến ngoại sinh |
+| Bagging / Boosting / Stacking | | Ba cách kết hợp model: train song song rồi lấy trung bình / train nối tiếp, model sau sửa lỗi model trước / dùng một model gộp kết quả các model khác |
+| Baseline | | Phương pháp đơn giản dùng làm mốc so sánh. Không có baseline thì con số không có ý nghĩa |
+| Classification | | Phân loại: dự đoán **một nhóm** (có/không, A/B/C) |
+| Ensemble | | Kết hợp nhiều model để ra kết quả tốt hơn |
+| Focal loss | | Hàm loss giúp model tập trung vào các mẫu khó |
+| Heuristic | | Quy tắc kinh nghiệm đơn giản, không cần ML |
+| Horizon (H) | | Dự báo trước bao nhiêu ngày. H = 3 nghĩa là dự báo 3 ngày tới |
+| Khoảng dự báo | Prediction interval | Một khoảng giá trị thay vì một con số ("10–16 đơn vị, chắc 80%") |
+| LightGBM / XGBoost | | Hai thư viện model dạng cây (boosting), rất mạnh với dữ liệu dạng bảng |
+| Loss function / Objective function | | Hàm đo model sai bao nhiêu; train là làm cho nó nhỏ nhất |
+| LSTM | Long Short-Term Memory | Một loại RNN nhớ được thông tin xa hơn, hay dùng cho chuỗi |
+| Multi-output | | Model dự đoán nhiều đầu ra cùng lúc |
+| Naive | | Dự báo "ngày mai = hôm nay" |
+| Overfit | | Xem *Overfitting* |
+| Overfitting | | Model "học thuộc lòng" dữ liệu train, dự đoán dữ liệu mới kém |
+| Pattern | | Quy luật / mẫu lặp lại trong dữ liệu (ví dụ cuối tuần dùng ít máu hơn) |
+| Quantile | | Phân vị. Dự báo phân vị 90% nghĩa là 90% khả năng thực tế thấp hơn số này |
+| Regression | | Hồi quy: dự đoán **một con số** |
+| Seasonal naive | | Dự báo "ngày mai = cùng thứ tuần trước" |
+| Stationary | | Chuỗi dừng: trung bình và độ biến động không đổi theo thời gian |
+| Train / Training | | Cho model học từ dữ liệu |
+| Tune | | Thử nhiều bộ hyperparameter để tìm bộ tốt nhất |
+| Variance | | Phương sai: mức độ dao động của dữ liệu quanh giá trị trung bình |
+| Zero rule | | Luôn dự đoán giá trị phổ biến nhất |
+
+### Đánh giá và metric — Cách chia dữ liệu và đánh giá
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Backtesting | | Giả lập: đứng ở một ngày trong quá khứ, dự báo, rồi so với thực tế đã biết |
+| Existing solution | | Cách đang làm hiện tại (Excel, kinh nghiệm), cũng là một baseline |
+| Human baseline | | Kết quả khi con người tự ước lượng, dùng làm mốc so sánh |
+| Slice / Slice-based evaluation | | Một nhóm con của dữ liệu (một nhóm máu, các ngày Tết) / đánh giá riêng từng nhóm |
+| Train / Validation / Test | | Dữ liệu để học / để chỉnh tham số, chọn model / để chấm điểm cuối cùng (chỉ dùng **1 lần**) |
+
+### Đánh giá và metric — Kiểm tra model ngoài metric
+| Thuật ngữ | Giải thích dễ hiểu |
+|---|---|
+| Calibration | Xác suất / khoảng dự báo của model khớp với thực tế đến đâu |
+| Confidence / Confidence measurement | Mức độ chắc chắn của model với một dự đoán / cách đo nó |
+| Directional expectation test | Đổi input theo hướng đã biết thì output phải đổi đúng hướng (lịch mổ tăng → dự báo không được giảm) |
+| Invariance test | Đổi thứ không liên quan thì kết quả phải giữ nguyên |
+| Perturbation test | Thêm nhiễu nhỏ vào input, kết quả phải ổn định |
+| SHAP (SHapley Additive exPlanations) | Phương pháp giải thích: mỗi feature đóng góp bao nhiêu vào một dự đoán |
+
+### Đánh giá và metric — Metric cho bài toán dự báo số (đề tài máu)
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| MAE | Mean Absolute Error | Trung bình sai số tuyệt đối. MAE = 3 nghĩa là trung bình lệch 3 đơn vị |
+| MASE | Mean Absolute Scaled Error | Sai số chia cho sai số của baseline naive. < 1 nghĩa là tốt hơn baseline |
+| Metric | | Chỉ số đo chất lượng |
+| MSE | Mean Squared Error | Trung bình bình phương sai số, phạt nặng lỗi lớn |
+| Pinball loss / Quantile loss | | Đo chất lượng dự báo phân vị (ví dụ mức 90%) |
+
+### Đánh giá và metric — Metric cho bài toán phân loại (luận văn mẫu)
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Accuracy | | Tỷ lệ dự đoán đúng. Dễ gây hiểu lầm: luôn đoán "không churn" cũng đạt 95% |
+| AUC-PR / PR-AUC | Area Under the Precision-Recall Curve | Giống AUC-ROC nhưng phù hợp hơn khi lớp cần tìm rất hiếm |
+| KS | Kolmogorov–Smirnov statistic | Độ tách biệt lớn nhất giữa điểm số của 2 nhóm |
+
+### Triển khai (deployment)
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| A/B testing | | Chia người dùng thành 2 nhóm, mỗi nhóm dùng một model, so sánh kết quả |
+| API | Application Programming Interface | "Cổng" để phần mềm khác gọi tới lấy kết quả |
+| Bandits | | Thuật toán tự dồn nhiều yêu cầu dự đoán hơn cho model đang tốt hơn |
+| Batch prediction | | Dự đoán theo lô, định kỳ (mỗi đêm), lưu sẵn kết quả vào DB |
+| Canary release | | Cho model mới chạy với một phần nhỏ trước, rồi tăng dần |
+| Candidate / Production / Archived | | Model đang chờ duyệt / đang dùng / đã ngừng dùng nhưng còn lưu |
+| Dashboard | | Màn hình hiển thị số liệu, biểu đồ |
+| Deployment / Deploy | | Triển khai: đưa model vào sử dụng thật |
+| Edge / Edge device | | Chạy model ngay trên thiết bị (điện thoại, camera) thay vì server |
+| Fallback / Smooth failing | | Khi model lỗi thì dùng phương án dự phòng (ví dụ seasonal naive), hệ thống không chết |
+| Featurize / Predict function | | Hàm biến input thành feature / hàm dùng model ra dự đoán |
+| Interleaving | | Trộn kết quả hai model trong cùng một lần hiển thị để so sánh |
+| Latency | | Độ trễ: thời gian từ lúc gửi yêu cầu đến lúc có kết quả |
+| ML in browser | | Chạy model ngay trong trình duyệt web |
+| Model compression | | Thu nhỏ model để chạy nhanh hơn |
+| Model registry / Model store | | "Kho" lưu các phiên bản model kèm thông tin đi kèm |
+| Offline | | Ngoài hệ thống chạy thật: thử nghiệm trên dữ liệu cũ. Ngược lại là online |
+| Online / Real-time prediction | | Dự đoán ngay khi có yêu cầu |
+| Prod | Production | Cách gọi tắt của môi trường chạy thật |
+| `@Production` / Alias | | Nhãn gắn với một phiên bản model, ví dụ đánh dấu phiên bản đang được dùng thật |
+| Quantization / Pruning / Distillation / Low-rank factorization | | Giảm độ chính xác số / cắt bớt phần thừa / dùng model lớn dạy model nhỏ / phân rã ma trận cho gọn |
+| Serving | | Phục vụ dự đoán cho người dùng / hệ thống khác |
+| Shadow deployment | | Model mới chạy song song, chỉ ghi lại kết quả, chưa ai dùng |
+| Test in production | | Thử model mới trong môi trường thật một cách an toàn |
+| Version / Tag | | Phiên bản / nhãn ghi chú |
+
+### Giám sát và train lại
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Alert | | Cảnh báo tự động (email, tin nhắn) |
+| Chi-square | | Kiểm định thống kê cho dữ liệu dạng nhóm |
+| Concept drift | | **Quan hệ** giữa input và output thay đổi |
+| Continual learning | | Học liên tục: model được cập nhật thường xuyên với dữ liệu mới |
+| Covariate shift | | Phân phối **input** thay đổi |
+| Data drift / Distribution shift / Drift | | Dữ liệu mới khác dữ liệu lúc train → model kém dần |
+| Degenerate feedback loop / Feedback loop | | Vòng lặp xấu: dự đoán của model ảnh hưởng ngược lại dữ liệu tương lai |
+| Edge case | | Trường hợp cực đoan, hiếm gặp, dễ làm model sai nặng |
+| KS test | Kolmogorov–Smirnov test | Kiểm định xem hai phân phối có khác nhau không |
+| Label shift | | Phân phối **output** thay đổi |
+| Log | | Bản ghi những gì hệ thống đã làm |
+| MMD | Maximum Mean Discrepancy | Một cách đo khác biệt giữa hai phân phối |
+| Monitoring | | Giám sát: đo và cảnh báo khi có vấn đề |
+| Observability | | Đủ log và thông tin để tìm ra **nguyên nhân** khi có vấn đề |
+| PSI | Population Stability Index | Chỉ số đo phân phối dữ liệu thay đổi bao nhiêu (hay dùng trong ngân hàng) |
+| Retrain / Retraining | | Train lại model với dữ liệu mới |
+| Stateful training | | Train tiếp từ model cũ, chỉ với dữ liệu mới |
+| Stateless retraining | | Train lại từ đầu trên toàn bộ dữ liệu |
+
+### Công cụ và hạ tầng — Khái niệm
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Built-in | | Có sẵn bên trong, không cần cài thêm |
+| CI | Continuous Integration | Tự động chạy test mỗi lần đẩy code lên |
+| Cloud | | Máy chủ thuê qua internet (AWS, Google Cloud...) |
+| Container | | Gói code + môi trường thành một khối chạy được ở mọi máy |
+| Crash | | Chương trình bị sập, dừng đột ngột |
+| DAG | Directed Acyclic Graph | Sơ đồ tác vụ nào chạy trước, tác vụ nào chạy sau |
+| DB / CSDL | Database / Cơ sở dữ liệu | Nơi lưu dữ liệu có cấu trúc, lấy ra được bằng query (ví dụ bảng các lần xuất máu) |
+| Debug | | Tìm và sửa lỗi trong code |
+| Dev environment / Environment | Development environment | Môi trường lập trình: máy, phiên bản Python, thư viện |
+| Experiment tracking | | Ghi lại mọi lần chạy thí nghiệm: tham số, kết quả, thời gian, version code và dữ liệu |
+| Feature store | | Kho lưu feature dùng chung cho train và dự báo |
+| Laptop / Local | | Chạy trên máy của mình, không phải server |
+| Loss curve | | Biểu đồ loss qua các bước train |
+| Metadata | | Dữ liệu mô tả dữ liệu: ai tạo, lúc nào, bằng gì, metric bao nhiêu |
+| ML platform | | Nền tảng dùng chung để deploy, lưu model, lưu feature cho nhiều model |
+| Module | | Một file / nhóm file code gom các hàm liên quan, import để dùng lại |
+| Orchestrator | | Công cụ điều phối nhiều tác vụ phụ thuộc nhau |
+| Resource management | | Quản lý tài nguyên tính toán: lập lịch, chia máy chạy các tác vụ |
+| Scale | | Mở rộng quy mô (nhiều dữ liệu, nhiều model hơn) — khác với *Scaling* trong feature |
+| Scheduler | | Công cụ lập lịch chạy tác vụ |
+| Script | | File code chạy một việc cụ thể từ đầu đến cuối (ví dụ `train.py`) |
+| Server / Máy chủ | | Máy tính chạy liên tục để phục vụ các phần mềm khác (khác với laptop cá nhân) |
+| Storage / Compute | | Nơi lưu dữ liệu / nơi chạy tính toán |
+| Versioning | | Quản lý phiên bản (code, dữ liệu, model) |
+
+### Công cụ và hạ tầng — Tên công cụ
+| Công cụ | Dùng để làm gì |
+|---|---|
+| Airflow / Dagster / Kubeflow / Metaflow | Các công cụ orchestration chạy pipeline (khó hơn Prefect) |
+| Cron | Công cụ có sẵn trên Linux/macOS chạy lệnh theo giờ |
+| Docker / Docker Compose | Đóng gói ứng dụng thành container / chạy nhiều container cùng lúc bằng một lệnh |
+| DVC (Data Version Control) | "Git cho dữ liệu": quản lý phiên bản dữ liệu lớn. *DVC hash* = mã định danh một phiên bản dữ liệu |
+| Evidently AI | Phát hiện data drift, sinh báo cáo dạng trang web |
+| FastAPI | Thư viện Python viết API |
+| Feast | Một feature store mã nguồn mở |
+| Git / GitHub | Quản lý phiên bản code / nơi lưu code trên mạng |
+| GitHub Actions | Dịch vụ chạy CI/CD của GitHub |
+| Grafana / Prometheus | Vẽ dashboard giám sát / thu thập số liệu vận hành |
+| Great Expectations / Pandera | Kiểm tra chất lượng dữ liệu |
+| Kaggle | Trang web tổ chức cuộc thi ML |
+| MLflow (Tracking / Model Registry) | Ghi lại thí nghiệm / kho lưu các phiên bản model |
+| Prefect | Lập lịch và chạy pipeline tự động (dễ học nhất trong nhóm orchestration) |
+| Streamlit | Thư viện Python làm dashboard nhanh |
+| W&B (Weights & Biases) | Công cụ theo dõi thí nghiệm (có bản miễn phí) |
 
 ---
 
@@ -298,8 +555,3 @@ Bốn tầng hạ tầng:
 
 **Mức trưởng thành mục tiêu**: MLOps level 1 theo cách phân loại của Google (pipeline train tự động + continual training), tương ứng **giai đoạn 2 (automated retraining)** theo Chip Huyen.
 
----
-
-## Từ điển nhanh
-
-Xem [Bảng thuật ngữ](00-thuat-ngu.md).

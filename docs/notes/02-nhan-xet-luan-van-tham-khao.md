@@ -5,7 +5,104 @@
 
 ---
 
-> 📖 **Gặp từ viết tắt / thuật ngữ tiếng Anh chưa hiểu?** Tra trong [Bảng thuật ngữ](00-thuat-ngu.md).
+## 📖 Thuật ngữ trong tài liệu này
+
+> Chỉ gồm từ **mới**. Những từ đã giải thích ở tài liệu 01 không nhắc lại, xem lại phần đầu các tài liệu đó.
+
+### Khái niệm chung và quy trình
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Demo | Demonstration | Trình diễn hệ thống chạy thật cho người xem |
+
+### Dữ liệu
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Chuỗi thưa | Sparse / intermittent series | Chuỗi có nhiều ngày bằng 0 (ví dụ nhóm máu AB−) |
+| Dataset | | Bộ dữ liệu |
+| EDA | Exploratory Data Analysis | Khám phá dữ liệu bằng thống kê, biểu đồ trước khi làm model |
+| SMOTE | Synthetic Minority Over-sampling Technique | Tạo thêm mẫu giả cho lớp hiếm |
+
+### Feature engineering
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Clipping | | Cắt ngưỡng: giá trị vượt giới hạn thì gán bằng giới hạn |
+| Delta | | Chênh lệch giữa hai thời điểm liên tiếp |
+| log1p | log(1 + x) | Lấy logarit để giảm ảnh hưởng của giá trị quá lớn, dùng được cả khi x = 0 |
+| Missing flag | | Cột 0/1 đánh dấu ô bị thiếu dữ liệu |
+| Sliding window | | Cửa sổ trượt: lấy N bước liên tiếp làm input, bước kế tiếp làm nhãn, rồi dịch cửa sổ lên |
+
+### Bài toán và model
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Batch size | | Số mẫu model xử lý trong một bước học |
+| Churn | Customer churn | Khách hàng rời bỏ (đề tài của luận văn mẫu) |
+| Classifier | | Model phân loại |
+| CNN1D | 1-D Convolutional Neural Network | Mạng tích chập một chiều, tìm các mẫu ngắn trong chuỗi |
+| Deep learning | | Học sâu: ML dùng mạng nơ-ron nhiều lớp, cần nhiều dữ liệu |
+| DLinear | | Model tuyến tính đơn giản cho chuỗi thời gian, tách xu hướng và phần dư |
+| Epoch | | Một lần model học qua toàn bộ dữ liệu train |
+| Forecasting / Time-series forecasting | | Dự báo chuỗi thời gian: đoán giá trị các ngày tới dựa trên lịch sử |
+| GRU | Gated Recurrent Unit | Phiên bản gọn hơn của LSTM |
+| Hyperparameter | | Tham số người đặt trước khi train (số cây, tốc độ học...) |
+| Learning rate | | Tốc độ học: mỗi bước model điều chỉnh nhiều hay ít |
+| Logistic Regression | | Model phân loại tuyến tính đơn giản, hay dùng làm baseline |
+| MA / MA7 | Moving Average | Trung bình trượt (MA7 = trung bình 7 ngày gần nhất) |
+| MLP | Multi-Layer Perceptron | Mạng nơ-ron cơ bản gồm nhiều lớp nối thẳng |
+| N-BEATS / N-HiTS | Neural Basis Expansion Analysis for Time Series | Các model deep learning chuyên cho dự báo chuỗi thời gian |
+| Phân loại nhị phân | Binary classification | Phân loại chỉ có 2 đáp án (churn = 1 / 0) |
+| RNN | Recurrent Neural Network | Mạng nơ-ron xử lý chuỗi, đọc lần lượt từng bước thời gian |
+| Threshold | | Ngưỡng: xác suất ≥ ngưỡng thì kết luận "có" |
+| Transformer | | Kiến trúc mạng nơ-ron hiện đại: mỗi bước trong chuỗi "nhìn" được mọi bước khác (cơ chế *attention*). Nền tảng của ChatGPT |
+| TSMixer | Time-Series Mixer | Model chuỗi thời gian của Google, chỉ dùng MLP |
+
+### Đánh giá và metric — Cách chia dữ liệu và đánh giá
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Control group | | Nhóm đối chứng: nhóm không được can thiệp, để biết hiệu quả thật |
+| Rolling-origin backtest | | Backtest lặp nhiều lần: train đến ngày T, dự báo vài ngày sau, rồi dịch T lên và lặp lại |
+| Stratify | | Chia dữ liệu sao cho tỷ lệ các lớp ở train và test giống nhau |
+| Time-based split | | Chia theo thời gian: dữ liệu cũ để train, dữ liệu mới để test. **Bắt buộc** với chuỗi thời gian |
+| `train_test_split` | | Hàm của scikit-learn chia dữ liệu **ngẫu nhiên** — không dùng cho chuỗi thời gian |
+
+### Đánh giá và metric — Kiểm tra model ngoài metric
+| Thuật ngữ | Giải thích dễ hiểu |
+|---|---|
+| Platt scaling / Isotonic | Hai phương pháp hiệu chỉnh xác suất sau khi train |
+
+### Đánh giá và metric — Metric cho bài toán dự báo số (đề tài máu)
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| RMSE | Root Mean Squared Error | Căn bậc hai của MSE, cùng đơn vị với dữ liệu |
+| sMAPE | symmetric MAPE | Sai số theo % dạng đối xứng |
+
+### Đánh giá và metric — Metric cho bài toán phân loại (luận văn mẫu)
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| AUC-ROC | Area Under the ROC Curve | Khả năng phân biệt 2 lớp (0,5 = đoán bừa, 1 = hoàn hảo) |
+| F1 | F1-score | Trung bình điều hòa của precision và recall |
+| Lift / Decile | | Tỷ lệ churn của một nhóm so với trung bình / nhóm 10% (chia thành 10 phần) |
+| Precision | | Trong số khách model bảo sẽ churn, bao nhiêu % churn thật |
+| Recall | | Trong số khách churn thật, model bắt được bao nhiêu % |
+| Recall@Top-K | | Chọn K% khách có điểm rủi ro cao nhất thì bắt được bao nhiêu % số churn |
+
+### Công cụ và hạ tầng — Khái niệm
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Commit | | Một lần lưu thay đổi code vào Git |
+| MB | Megabyte | Đơn vị dung lượng (1 MB ≈ 1 triệu byte) |
+| Run / Run ID | | Một lần chạy thí nghiệm / mã định danh của lần chạy đó |
+
+### Công cụ và hạ tầng — Tên công cụ
+| Công cụ | Dùng để làm gì |
+|---|---|
+| scikit-learn | Thư viện Python cơ bản cho ML: chia dữ liệu, model cổ điển, metric |
+
+### Học thuật và tài liệu tham khảo
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Customer 360 | | Màn hình xem toàn bộ thông tin một khách hàng (trong luận văn mẫu) |
+| GVHD | Giảng viên hướng dẫn | |
+| KHMT | Khoa học Máy tính | |
 
 ---
 
