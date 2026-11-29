@@ -32,6 +32,11 @@
 
 ## 29/11/2026 (Chủ nhật)
 
+### Lập danh sách dữ liệu cần xin bệnh viện
+- **Làm:** tài liệu [06](notes/06-danh-sach-du-lieu-can-xin.md): các trường dữ liệu cần xin, chia 3 mức ưu tiên (mức 1: ngày, chế phẩm, nhóm máu, số đơn vị xuất là đủ làm đề tài), kèm câu hỏi nên hỏi thêm và lưu ý pháp lý.
+- **Lý do:** nhóm có người quen làm ở khoa Máu của một bệnh viện, cần danh sách rõ ràng để hỏi.
+- **Lưu ý:** chỉ xin số liệu tổng hợp theo ngày, không xin thông tin bệnh nhân; vẫn cần bệnh viện đồng ý trước khi dùng cho khóa luận.
+
 ### Tìm dữ liệu máu cấp phát (blood issues)
 - **Làm:** tìm riêng dữ liệu số đơn vị máu **cấp phát** cho bệnh viện (gần với nhu cầu hơn số lượt hiến): web, GitHub, Zenodo, cơ quan máu của Anh, Úc, Hồng Kông, Việt Nam. Kết quả ghi ở [tài liệu 03, mục 3.6](notes/03-huong-giai-quyet-du-bao-nhu-cau-mau.md).
 - **Phát hiện:**
@@ -112,6 +117,7 @@
 | Việc | Ai làm | Ghi chú |
 |---|---|---|
 | Điền tên vào slide bìa, mở xem lại slide | Nhóm | Trước 02/12 |
+| Hỏi người quen ở khoa Máu theo danh sách tài liệu 06 | Nhóm | Hỏi cả phần mềm đang dùng và thủ tục xin phép |
 | Báo cáo thầy, hỏi về dữ liệu bệnh viện | Nhóm | Tối thứ 4, 02/12. Ghi câu trả lời vào cuối file báo cáo họp |
 | Đăng ký MIMIC-IV (mỗi người tự làm) | Nhóm | Theo tài liệu 05. Báo trước cho thầy về email xác nhận |
 | Mời bạn cùng nhóm vào repo GitHub | Nhóm | Settings → Collaborators |
