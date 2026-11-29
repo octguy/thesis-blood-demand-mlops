@@ -32,6 +32,12 @@
 
 ## 29/11/2026 (Chủ nhật)
 
+### Mở 2 file dữ liệu cấp phát máu
+- **Làm:** tải về `data/external/` (không commit) và kiểm tra file Excel Madhya Pradesh (GitHub) và file zip trên Zenodo. Kết quả chi tiết ở [tài liệu 03, mục 3.6](notes/03-huong-giai-quyet-du-bao-nhu-cau-mau.md).
+- **Phát hiện — file Madhya Pradesh:** dữ liệu thật, gộp được theo ngày (211 ngày, ~17 túi/ngày, gần hết là hồng cầu), **nhưng có họ tên và mã bệnh nhân thật** bị công khai trái phép → **không dùng**. Khi kiểm tra chỉ in số liệu tổng hợp, không ghi thông tin bệnh nhân vào tài liệu nào.
+- **Phát hiện — file Zenodo:** nhu cầu máu thật theo ngày, 1.460 ngày (2016–2019), có thời tiết và lịch, không có thông tin bệnh nhân, giấy phép CC BY 4.0 → **dùng được**. Chưa biết bệnh viện nào và 2 cột nhu cầu `D1`, `D2` là gì; không tìm thấy bài báo gốc.
+- **Thêm:** cài `openpyxl` vào `.venv` để đọc file Excel.
+
 ### Lập danh sách dữ liệu cần xin bệnh viện
 - **Làm:** tài liệu [06](notes/06-danh-sach-du-lieu-can-xin.md): các trường dữ liệu cần xin, chia 3 mức ưu tiên (mức 1: ngày, chế phẩm, nhóm máu, số đơn vị xuất là đủ làm đề tài), kèm câu hỏi nên hỏi thêm và lưu ý pháp lý.
 - **Lý do:** nhóm có người quen làm ở khoa Máu của một bệnh viện, cần danh sách rõ ràng để hỏi.
@@ -121,5 +127,6 @@
 | Báo cáo thầy, hỏi về dữ liệu bệnh viện | Nhóm | Tối thứ 4, 02/12. Ghi câu trả lời vào cuối file báo cáo họp |
 | Đăng ký MIMIC-IV (mỗi người tự làm) | Nhóm | Theo tài liệu 05. Báo trước cho thầy về email xác nhận |
 | Mời bạn cùng nhóm vào repo GitHub | Nhóm | Settings → Collaborators |
-| Tải và kiểm tra file Madhya Pradesh (GitHub) và file zip Zenodo | Claude | Chờ đồng ý tải |
+| Xóa file Madhya Pradesh trên máy (có thông tin bệnh nhân) | Claude | Chờ đồng ý |
+| Hỏi tác giả bộ dữ liệu Zenodo: bệnh viện nào, `D1`/`D2` là gì | Nhóm | Qua trang Zenodo hoặc email tác giả |
 | Dựng pipeline (trên dữ liệu Malaysia hoặc dữ liệu khác) | Claude | Chờ quyết định sau buổi 02/12 |

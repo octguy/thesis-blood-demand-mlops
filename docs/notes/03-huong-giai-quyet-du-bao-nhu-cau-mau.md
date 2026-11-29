@@ -28,6 +28,7 @@
 | ICU | Intensive Care Unit | Khoa hồi sức tích cực |
 | Issue | | Xuất máu ra khỏi kho để truyền |
 | PLT | Platelets | Tiểu cầu: hạn dùng rất ngắn (~5–7 ngày), biến động mạnh |
+| PRBC | Packed Red Blood Cells | Khối hồng cầu (cách ghi trong dữ liệu nước ngoài) |
 | RBC | Red Blood Cells | Hồng cầu lắng: chế phẩm dùng nhiều nhất |
 | Shortage | | Thiếu máu trong kho |
 | Wastage | | Máu bị hủy do hết hạn |
@@ -44,12 +45,16 @@
 ### Bài toán và model
 | Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
 |---|---|---|
+| CART | Classification And Regression Tree | Cây quyết định: chia dữ liệu bằng các câu hỏi có/không liên tiếp |
 | Chronos / TimesFM | | Foundation model chuỗi thời gian của Amazon / Google, dự báo được mà không cần train |
+| DNN | Deep Neural Network | Mạng nơ-ron nhiều lớp |
 | ETS / Holt-Winters | Error, Trend, Seasonality | Model làm trơn hàm mũ, có xu hướng và mùa vụ |
 | Foundation model | | Model rất lớn được train sẵn trên lượng dữ liệu khổng lồ, dùng được cho nhiều bài toán |
 | Hierarchical forecasting | | Dự báo theo cấp: tổng toàn viện và từng nhóm máu, sao cho các phần cộng lại khớp với tổng |
+| kNN | k-Nearest Neighbors | Dự đoán dựa trên k điểm dữ liệu giống nhất trong quá khứ |
 | Multivariate / Univariate | | Đa biến (dùng nhiều biến đầu vào) / đơn biến (chỉ dùng lịch sử của chính chuỗi đó) |
 | Prophet | | Thư viện dự báo của Facebook (Meta), dễ dùng |
+| Random Forest | | Nhiều cây quyết định cùng dự đoán rồi lấy trung bình |
 | TFT | Temporal Fusion Transformer | Model deep learning dự báo, có dùng biến ngoại sinh |
 | Time series | | Chuỗi thời gian: dữ liệu ghi theo thứ tự thời gian |
 | Zero-shot | | Dùng model có sẵn dự báo ngay, không cần train trên dữ liệu của mình |
@@ -78,6 +83,7 @@
 | KB | Kilobyte | Đơn vị dung lượng, 1 MB = 1.000 KB |
 | Lint | | Kiểm tra code có đúng quy ước viết không |
 | Repo | Repository | Kho chứa code của dự án (quản lý bằng Git) |
+| Sheet | | Một trang tính trong file Excel |
 
 ### Công cụ và hạ tầng — Tên công cụ
 | Công cụ | Dùng để làm gì |
@@ -224,6 +230,22 @@ Số đơn vị máu **cấp phát** cho bệnh viện gần với nhu cầu hơ
 | Hồng Kông, Viện Huyết học – Truyền máu Trung ương (Việt Nam) | Chỉ có số liệu rời rạc trên báo và trả lời chất vấn (theo năm, theo đợt Tết) | Không có bảng dữ liệu | Dùng để trích dẫn bối cảnh trong báo cáo |
 
 **Kết luận:** vẫn không có bộ dữ liệu cấp phát máu thật, đủ dài, theo ngày và có giấy phép rõ ràng. Hai file đáng mở ra kiểm tra là file Excel Madhya Pradesh và file zip trên Zenodo.
+
+#### Kết quả mở 2 file (29/11/2026)
+
+**1. File Excel Madhya Pradesh — ⛔ không dùng**
+- 2 sheet: `BOTS Master Data` (3.792 dòng, mỗi dòng là một túi máu được cấp) và `BOTS Details Data` (9.625 dòng, mỗi túi lặp lại theo các bước truyền máu).
+- 3 trung tâm máu, nhưng gần hết dữ liệu là của Ujjain (3.648/3.792 túi). Từ 09/12/2025 đến 14/07/2026: **211 ngày**, trung bình khoảng 17 túi/ngày. Gần như chỉ có hồng cầu (PRBC chiếm khoảng 98%), rất ít tiểu cầu và huyết tương.
+- Gộp thành số túi cấp phát theo ngày được, và trông là dữ liệu thật (giờ giấc lẻ, có sai lệch nhóm máu, có dữ liệu thiếu).
+- **Lý do không dùng:** file chứa **họ tên, mã bệnh nhân, tuổi, giới tính** của bệnh nhân thật, bị đưa công khai lên GitHub mà không có giấy phép hay xác nhận được phép. Dùng trong khóa luận là vi phạm đạo đức nghiên cứu và quyền riêng tư. Ngoài ra chỉ có 7 tháng, quá ngắn để học mùa vụ theo năm.
+
+**2. File zip Zenodo — ✅ dùng được, nhưng chưa rõ ý nghĩa cột**
+- Gồm các file CSV dữ liệu và code Python (CART, Random Forest, kNN, DNN) của bài nghiên cứu.
+- File chính `All16-19_feature+demand.csv`: **1.460 dòng = 1.460 ngày liên tục, 2016–2019** (không có cột ngày, nhưng dòng đầu là thứ Bảy tháng 1/2016 nên dựng lại được ngày: 02/01/2016 → 31/12/2019).
+- 28 cột: thứ trong tuần, tháng, năm (dạng 0/1), nhiệt độ cao nhất / thấp nhất, có mưa hay không, và **2 cột nhu cầu `D1` (trung bình 0,9/ngày, tối đa 12) và `D2` (trung bình 69/ngày, tối đa 207)**.
+- Không có thông tin bệnh nhân, giấy phép CC BY 4.0.
+- **Chưa biết:** bệnh viện nào, nước nào (nhiệt độ −1 đến 37°C gợi ý miền nam Trung Quốc nhưng chưa xác nhận), và `D1`, `D2` là chế phẩm / nhóm máu gì. Không tìm thấy bài báo gốc trên mạng. Có thể hỏi tác giả qua trang Zenodo.
+- **Ý nghĩa:** đây là **dữ liệu nhu cầu máu thật theo ngày, 4 năm, tải được, có giấy phép**, gần bài toán hơn dữ liệu Malaysia. Dùng được để dựng pipeline và thử model, nhưng trong báo cáo phải ghi rõ chưa biết nguồn gốc chi tiết.
 
 #### Xem thử dữ liệu Malaysia (tải ngày 29/11/2026)
 
