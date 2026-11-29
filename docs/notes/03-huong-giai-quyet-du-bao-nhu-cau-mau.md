@@ -241,7 +241,7 @@ Số đơn vị máu **cấp phát** cho bệnh viện gần với nhu cầu hơ
 
 **2. File zip Zenodo — ✅ dùng được, nhưng chưa rõ ý nghĩa cột**
 - Gồm các file CSV dữ liệu và code Python (CART, Random Forest, kNN, DNN) của bài nghiên cứu.
-- File chính `All16-19_feature+demand.csv`: **1.460 dòng = 1.460 ngày liên tục, 2016–2019** (không có cột ngày, nhưng dòng đầu là thứ Bảy tháng 1/2016 nên dựng lại được ngày: 02/01/2016 → 31/12/2019).
+- File chính `All16-19_feature+demand.csv`: **1.460 dòng, 01/01/2016 → 31/12/2019, thiếu đúng ngày 01/03/2019**. File không có cột ngày. *Sửa ngày 29/11/2026:* ban đầu tưởng dữ liệu bắt đầu từ 02/01/2016 và không thiếu ngày nào. Khi dựng pipeline, bước kiểm tra tự động phát hiện cột thứ trong tuần bị đặt tên lệch một ngày, chi tiết ở [tài liệu 07, mục 5](07-pipeline-v1.md).
 - 28 cột: thứ trong tuần, tháng, năm (dạng 0/1), nhiệt độ cao nhất / thấp nhất, có mưa hay không, và **2 cột nhu cầu `D1` (trung bình 0,9/ngày, tối đa 12) và `D2` (trung bình 69/ngày, tối đa 207)**.
 - Không có thông tin bệnh nhân, giấy phép CC BY 4.0.
 - **`D1`, `D2` là gì (đã xác định, 29/11/2026):**
