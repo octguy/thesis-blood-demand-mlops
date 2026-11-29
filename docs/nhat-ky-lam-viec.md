@@ -32,6 +32,13 @@
 
 ## 29/11/2026 (Chủ nhật)
 
+### Xác định ý nghĩa cột D1, D2 của bộ dữ liệu Zenodo
+- **Làm:** đọc metadata Zenodo (không có mô tả hay link bài báo), tìm tóm tắt bài báo trên mạng, đọc code đi kèm (chỉ đọc, không chạy).
+- **Phát hiện:** bài báo về đặt mua **tiểu cầu** với 2 loại nhu cầu: cấp cứu (ưu tiên) và thường. Code xác nhận `D1` được đáp ứng trước và bị phạt nặng hơn khi thiếu (1000 so với 500; dư bị phạt 200) → **`D1` = tiểu cầu cấp cứu, `D2` = tiểu cầu thường**.
+- **Ý nghĩa:** bộ Zenodo trở thành ứng viên **dữ liệu chính** trong lúc chờ dữ liệu bệnh viện: thật, theo ngày, 4 năm, đúng chế phẩm khó nhất, có sẵn chi phí để mô phỏng tồn kho.
+- **Chưa chắc chắn:** tên bệnh viện (nhiều khả năng ở Trung Quốc vì code chú thích tiếng Trung), tạp chí đăng bài; chưa đọc được bản đầy đủ của bài báo.
+- **Quyết định của người dùng:** giữ file Madhya Pradesh trên máy (đã nằm trong `data/`, không bị commit), không xóa.
+
 ### Mở 2 file dữ liệu cấp phát máu
 - **Làm:** tải về `data/external/` (không commit) và kiểm tra file Excel Madhya Pradesh (GitHub) và file zip trên Zenodo. Kết quả chi tiết ở [tài liệu 03, mục 3.6](notes/03-huong-giai-quyet-du-bao-nhu-cau-mau.md).
 - **Phát hiện — file Madhya Pradesh:** dữ liệu thật, gộp được theo ngày (211 ngày, ~17 túi/ngày, gần hết là hồng cầu), **nhưng có họ tên và mã bệnh nhân thật** bị công khai trái phép → **không dùng**. Khi kiểm tra chỉ in số liệu tổng hợp, không ghi thông tin bệnh nhân vào tài liệu nào.
@@ -127,6 +134,5 @@
 | Báo cáo thầy, hỏi về dữ liệu bệnh viện | Nhóm | Tối thứ 4, 02/12. Ghi câu trả lời vào cuối file báo cáo họp |
 | Đăng ký MIMIC-IV (mỗi người tự làm) | Nhóm | Theo tài liệu 05. Báo trước cho thầy về email xác nhận |
 | Mời bạn cùng nhóm vào repo GitHub | Nhóm | Settings → Collaborators |
-| Xóa file Madhya Pradesh trên máy (có thông tin bệnh nhân) | Claude | Chờ đồng ý |
-| Hỏi tác giả bộ dữ liệu Zenodo: bệnh viện nào, `D1`/`D2` là gì | Nhóm | Qua trang Zenodo hoặc email tác giả |
+| Hỏi tác giả bộ dữ liệu Zenodo: bệnh viện nào, xin bản đầy đủ bài báo | Nhóm | Yusen Xia, Georgia State University |
 | Dựng pipeline (trên dữ liệu Malaysia hoặc dữ liệu khác) | Claude | Chờ quyết định sau buổi 02/12 |
