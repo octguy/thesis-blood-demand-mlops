@@ -1,0 +1,85 @@
+"""Bước 2 — Data validation: kiểm tra dữ liệu dạng chuẩn TRƯỚC khi dùng.
+
+Nếu một kiểm tra bắt buộc (ERROR) không đạt thì pipeline dừng ngay, thay vì âm thầm
+train trên dữ liệu hỏng ("sai im lặng"). Kiểm tra mức WARNING chỉ ghi lại để người đọc xem.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import pandas as pd
+
+from .sources import SourceData
+
+
+@dataclass
+class Check:
+    name: str
+    level: str      # "ERROR" hoặc "WARNING"
+    passed: bool
+    detail: str
+
+
+class DataValidationError(Exception):
+    pass
+
+
+def validate(data: SourceData, series: list[str], max_missing_days: int = 0) -> list[Check]:
+    """max_missing_days: số ngày thiếu tối đa cho phép mỗi chuỗi (sẽ được điền ở bước sau).
+    Thiếu nhiều hơn mức này thì dừng."""
+    d = data.demand
+    checks: list[Check] = []
+
+    def add(name, level, passed, detail):
+        checks.append(Check(name, level, bool(passed), detail))
+
+    missing_cols = {"date", "series", "y"} - set(d.columns)
+    add("schema", "ERROR", not missing_cols, f"thiếu cột {sorted(missing_cols)}" if missing_cols else "đủ cột date, series, y")
+    if missing_cols:
+        raise DataValidationError(f"Sai schema: thiếu {missing_cols}")
+
+    absent = sorted(set(series) - set(d["series"].unique()))
+    add("series_present", "ERROR", not absent, f"thiếu chuỗi {absent}" if absent else f"có đủ {len(series)} chuỗi cần dự báo")
+
+    nulls = int(d["y"].isna().sum())
+    add("no_missing_values", "ERROR", nulls == 0, f"{nulls} giá trị rỗng")
+
+    negatives = int((d["y"] < 0).sum())
+    add("non_negative", "ERROR", negatives == 0, f"{negatives} giá trị âm")
+
+    dupes = int(d.duplicated(["series", "date"]).sum())
+    add("unique_series_date", "ERROR", dupes == 0, f"{dupes} dòng trùng (series, date)")
+
+    for s in series:
+        dates = d.loc[d["series"] == s, "date"].sort_values()
+        if dates.empty:
+            continue
+        full = pd.date_range(dates.iloc[0], dates.iloc[-1], freq="D")
+        gaps = len(full) - dates.nunique()
+        add(f"continuous_dates[{s}]", "ERROR", gaps <= max_missing_days,
+            f"{dates.iloc[0].date()} → {dates.iloc[-1].date()}, thiếu {gaps} ngày (cho phép tối đa {max_missing_days})")
+
+    for s in series:
+        y = d.loc[d["series"] == s, "y"]
+        if y.empty:
+            continue
+        zero_share = float((y == 0).mean())
+        add(f"zero_share[{s}]", "WARNING", zero_share < 0.5,
+            f"{zero_share:.1%} số ngày bằng 0" + (" (chuỗi thưa, MAPE không dùng được)" if zero_share >= 0.5 else ""))
+        q99 = y.quantile(0.99)
+        extreme = int((y > 3 * q99).sum()) if q99 > 0 else 0
+        add(f"extreme_values[{s}]", "WARNING", extreme == 0, f"{extreme} ngày lớn hơn 3 lần phân vị 99%")
+
+    if not data.exog.empty:
+        exog_nulls = int(data.exog.isna().sum().sum())
+        add("exog_no_missing", "ERROR", exog_nulls == 0, f"{exog_nulls} giá trị rỗng trong biến ngoại sinh")
+
+    failed = [c for c in checks if c.level == "ERROR" and not c.passed]
+    if failed:
+        lines = "\n".join(f"- {c.name}: {c.detail}" for c in failed)
+        raise DataValidationError(f"Dữ liệu không đạt kiểm tra:\n{lines}")
+    return checks
+
+
+def checks_to_frame(checks: list[Check]) -> pd.DataFrame:
+    return pd.DataFrame([c.__dict__ for c in checks])
