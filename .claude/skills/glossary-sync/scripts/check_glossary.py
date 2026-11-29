@@ -3,7 +3,7 @@
 
 Mỗi tài liệu chỉ giải thích từ MỚI. Một từ coi là "đã giải thích" nếu nằm trong phần thuật ngữ
 của chính tài liệu đó hoặc của một tài liệu đứng TRƯỚC nó theo thứ tự đọc
-(docs/notes/ theo tên file, rồi docs/meetings/ theo tên file).
+(docs/notes/ theo tên file, rồi docs/meetings/, rồi các file .md nằm thẳng trong docs/).
 
 Script báo 2 loại:
   - Ứng viên còn thiếu: từ viết tắt / tiếng Anh dùng trong tài liệu nhưng chưa được giải thích ở đâu.
@@ -50,6 +50,7 @@ IGNORE = {
     "view", "print", "view-print-share", "here", "submit", "citation", "form", "packed", "student",
     "undergraduate", "thesis", "supervision", "working", "daily", "aggregate", "de-identified",
     "events", "develop", "evaluate", "plan", "will", "used", "shared",
+    "collaborators", "jmir", "mdpi", "thuy",
     # Từ tiếng Việt không dấu (viết toàn chữ ASCII) và viết tắt tiếng Việt thông dụng
     "giai", "dung", "doanh", "thao", "ngang", "ban", "con", "tin", "hai", "ba", "bao", "cho", "cao",
     "tai", "sau", "theo", "trong", "ngoai", "nhanh", "chung", "hang", "mang", "tham", "khao",
@@ -100,7 +101,8 @@ def in_glossary(w: str, glossary: str) -> bool:
 
 
 def reading_order() -> list:
-    return sorted(Path("docs/notes").glob("*.md")) + sorted(Path("docs/meetings").glob("*.md"))
+    return (sorted(Path("docs/notes").glob("*.md")) + sorted(Path("docs/meetings").glob("*.md"))
+            + sorted(Path("docs").glob("*.md")))
 
 
 def glossary_section(text: str) -> str:
