@@ -35,6 +35,7 @@ thesis/
 | [docs/notes/03-huong-giai-quyet-du-bao-nhu-cau-mau.md](docs/notes/03-huong-giai-quyet-du-bao-nhu-cau-mau.md) | Hướng giải quyết bài toán, yêu cầu dữ liệu, nguồn tham khảo, kế hoạch 4 tuần |
 | [docs/notes/04-quy-trinh-mlops-chi-tiet.md](docs/notes/04-quy-trinh-mlops-chi-tiet.md) | **Quy trình MLOps chi tiết từng bước** (B1–B10): việc cần làm, artifact, khi nào xong, lỗi thường gặp, áp dụng cho đề tài máu |
 | [docs/notes/05-huong-dan-xin-quyen-mimic-iv.md](docs/notes/05-huong-dan-xin-quyen-mimic-iv.md) | Hướng dẫn từng bước xin quyền dùng dữ liệu MIMIC-IV (CITI, credentialing, tải dữ liệu) |
+| [docs/nhat-ky-lam-viec.md](docs/nhat-ky-lam-viec.md) | **Nhật ký làm việc**: đã làm gì, phát hiện gì, sửa gì; bảng việc đang chờ |
 | [docs/meetings/2026-12-02-bao-cao-thu-4.md](docs/meetings/2026-12-02-bao-cao-thu-4.md) | Dàn ý báo cáo buổi họp thứ 4 (02/12) + câu hỏi cần hỏi thầy |
 
 ## Quy ước
