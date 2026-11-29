@@ -44,6 +44,12 @@ IGNORE = {
     "covid", "pasteur", "otexts", "fpppy", "madewithml", "reilly", "it",
     "malaysia", "moh-malaysia", "data-darah-public", "bloodbank-ai", "aachen", "mcmaster", "powerpoint",
     "bang", "covid-19", "hari", "raya",
+    # Tên riêng, nhãn giao diện và đoạn văn mẫu tiếng Anh trong hướng dẫn MIMIC-IV
+    "beth", "israel", "deaconess", "boston", "claude", "citiprogram", "vnu-hcm", "university",
+    "conflicts", "interest", "specimens", "independent", "learner", "courses", "settings", "register",
+    "view", "print", "view-print-share", "here", "submit", "citation", "form", "packed", "student",
+    "undergraduate", "thesis", "supervision", "working", "daily", "aggregate", "de-identified",
+    "events", "develop", "evaluate", "plan", "will", "used", "shared",
     # Từ tiếng Việt không dấu (viết toàn chữ ASCII) và viết tắt tiếng Việt thông dụng
     "giai", "dung", "doanh", "thao", "ngang", "ban", "con", "tin", "hai", "ba", "bao", "cho", "cao",
     "tai", "sau", "theo", "trong", "ngoai", "nhanh", "chung", "hang", "mang", "tham", "khao",
