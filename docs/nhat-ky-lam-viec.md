@@ -32,6 +32,16 @@
 
 ## 29/11/2026 (Chủ nhật)
 
+### Dựng pipeline phiên bản 1 trên dữ liệu Zenodo
+- **Làm:** package `src/bloodcast/` gồm 6 bước: ingest → kiểm tra dữ liệu → feature → backtest → đánh giá → báo cáo. Cấu hình ở `configs/zenodo.yaml`, kết quả tự sinh ở `reports/zenodo-platelet/`, mọi lần chạy ghi lên MLflow (`mlflow.db`, không commit). 8 test tự động, trong đó 4 test chứng minh feature không dùng thông tin tương lai. Mô tả chi tiết cho báo cáo: [tài liệu 07](notes/07-pipeline-v1.md).
+- **Phát hiện về dữ liệu:** lần chạy đầu, pipeline **tự dừng** vì ngày dựng lại không khớp cột tháng. Nguyên nhân: cột thứ trong tuần trong file bị đặt tên lệch một ngày, và thiếu ngày 01/03/2019. Đã sửa cách dựng ngày (bắt đầu 01/01/2016), điền ngày thiếu và loại ngày đó khỏi đánh giá. Biểu đồ còn cho thấy nhu cầu tụt mạnh đúng dịp Tết Nguyên Đán 2019 → càng chắc dữ liệu từ Trung Quốc.
+- **Kết quả (năm 2019):** gradient boosting chính xác nhất (MAE 15,4, tốt hơn naive khoảng 9%), nhưng hay dự báo thấp nên chi phí đặt hàng lại cao hơn trung bình 7 ngày. Chuỗi cấp cứu (hơn nửa số ngày bằng 0) khó dự báo.
+- **Sửa:**
+  - Dùng gradient boosting của scikit-learn thay LightGBM, vì LightGBM trên macOS cần cài `libomp` vào hệ thống.
+  - Thời tiết của ngày thiếu làm mất thêm một ngày test → điền bằng thời tiết hôm trước.
+  - Sửa câu sai về ngày bắt đầu dữ liệu trong tài liệu 03.
+- **Việc tiếp theo đề xuất:** đặt hàng theo phân vị ~71% thay vì trung bình, thêm feature Tết, thêm ETS/SARIMA, chạy thử trên dữ liệu Malaysia.
+
 ### Xác định ý nghĩa cột D1, D2 của bộ dữ liệu Zenodo
 - **Làm:** đọc metadata Zenodo (không có mô tả hay link bài báo), tìm tóm tắt bài báo trên mạng, đọc code đi kèm (chỉ đọc, không chạy).
 - **Phát hiện:** bài báo về đặt mua **tiểu cầu** với 2 loại nhu cầu: cấp cứu (ưu tiên) và thường. Code xác nhận `D1` được đáp ứng trước và bị phạt nặng hơn khi thiếu (1000 so với 500; dư bị phạt 200) → **`D1` = tiểu cầu cấp cứu, `D2` = tiểu cầu thường**.
@@ -135,4 +145,4 @@
 | Đăng ký MIMIC-IV (mỗi người tự làm) | Nhóm | Theo tài liệu 05. Báo trước cho thầy về email xác nhận |
 | Mời bạn cùng nhóm vào repo GitHub | Nhóm | Settings → Collaborators |
 | Hỏi tác giả bộ dữ liệu Zenodo: bệnh viện nào, xin bản đầy đủ bài báo | Nhóm | Yusen Xia, Georgia State University |
-| Dựng pipeline (trên dữ liệu Malaysia hoặc dữ liệu khác) | Claude | Chờ quyết định sau buổi 02/12 |
+| Pipeline v2: đặt hàng theo phân vị, feature Tết, ETS/SARIMA, chạy dữ liệu Malaysia | Claude | Xem tài liệu 07, mục 7 |
