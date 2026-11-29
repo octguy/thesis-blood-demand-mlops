@@ -17,6 +17,6 @@
   "scenario": "normal",
   "quantile": 0.8,
   "reference_cost_per_day": 4114.7945205479455,
-  "git_commit": "a16d612",
+  "git_commit": "92b6c4e",
   "data_sha256": "31bb59b343dd6d01cebfa683be6de87e9adb14b0ed59d0aade4806ed0d80b6d4"
 }
