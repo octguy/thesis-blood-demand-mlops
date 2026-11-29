@@ -40,6 +40,8 @@
   - MLflow 3 không lưu được model gradient boosting bằng định dạng mặc định `skops` → chuyển sang `cloudpickle`.
   - Thiếu tên model trong cấu hình làm lỗi lần chạy đầu → đã thêm.
   - Hàm tạo feature giờ giữ lại dòng chưa có nhu cầu (ngày cần dự báo); kết quả v1, v2 không đổi.
+  - Khi push thì gặp commit mới của bạn cùng nhóm (tài liệu 09 lộ trình học) → đặt commit của mình lên sau, đổi tài liệu v3 thành số **10** để không trùng, gộp nhật ký giữ cả hai mục.
+  - Sau khi gộp, mã commit ghi trong báo cáo không còn tồn tại trên GitHub → sửa cách ghi vết: lấy **commit gần nhất có thay đổi code** thay vì commit hiện tại, chạy lại 2 kịch bản (kết quả giống hệt).
 - **Chưa chắc chắn:** độ trễ phản ứng khoảng 2 tháng, phụ thuộc ngưỡng và độ dài shadow (chọn theo kinh nghiệm); kịch bản drift là giả lập.
 
 ### Lộ trình học theo kết quả quiz — [tài liệu 09](notes/09-lo-trinh-hoc-ML-MLOps.md)
