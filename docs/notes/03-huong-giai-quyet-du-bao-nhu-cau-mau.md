@@ -35,6 +35,7 @@
 ### Dữ liệu
 | Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
 |---|---|---|
+| CC BY 4.0 | Creative Commons Attribution 4.0 | Giấy phép mở: được tải, dùng, sửa dữ liệu tự do, chỉ cần ghi rõ nguồn |
 | Date-shifted | | Ngày tháng trong dữ liệu bị dịch đi để ẩn danh (không phải ngày thật) |
 | Null / Missing values | | Giá trị rỗng / bị thiếu |
 | Synthetic data | | Dữ liệu giả lập do mình tự sinh ra, cùng cấu trúc và quy luật với dữ liệu thật |
@@ -186,6 +187,23 @@ Dữ liệu là **đường găng (critical path)** của cả đề tài. Nếu
 | **C. Dữ liệu công bố kèm paper** (một số paper có số liệu theo tháng/tuần trong phụ lục) | Thật | Thường quá ngắn / theo tháng |
 
 **Khuyến nghị:** làm song song — xây pipeline trên **dữ liệu synthetic có cùng schema** với dữ liệu bệnh viện dự kiến, khi có dữ liệu thật chỉ cần đổi nguồn. Đây cũng chính là điểm mạnh của MLOps để trình bày.
+
+### 3.6 Kết quả tìm dataset công khai trên mạng (29/11/2026)
+
+**Kết luận:** không tìm thấy bộ dữ liệu **thật** nào về **nhu cầu / sử dụng máu theo ngày của bệnh viện** được công khai để tải về. Các nghiên cứu dùng dữ liệu thật (Stanford, Canada, Aachen) đều không công bố dữ liệu vì có thông tin bệnh nhân. Những gì dùng được:
+
+| Nguồn | Nội dung | Thật / giả | Tải được? | Dùng vào việc gì |
+|---|---|---|---|---|
+| **Bộ Y tế Malaysia** — [data.moh.gov.my](https://data.moh.gov.my/data-catalogue/blood_donations), [GitHub MoH-Malaysia/data-darah-public](https://github.com/MoH-Malaysia/data-darah-public) | Số lượt **hiến máu** theo ngày, theo nhóm máu A/B/AB/O; có bản theo bang và theo cơ sở. Cập nhật hằng ngày | Thật | Có: [CSV](https://storage.data.gov.my/healthcare/blood_donations.csv), [Parquet](https://storage.data.gov.my/healthcare/blood_donations.parquet); giấy phép CC BY 4.0 | Chuỗi thời gian thật, dài, theo ngày để xây và thử pipeline. **Nhưng là nguồn cung (hiến), không phải nhu cầu (dùng)** |
+| **MIMIC-IV** (PhysioNet) | Từng lần truyền hồng cầu, tiểu cầu, huyết tương của bệnh nhân ICU (bảng `inputevents`) → tổng hợp được thành nhu cầu theo ngày | Thật | Phải xin quyền: học khóa CITI + đăng ký, mất khoảng 1–2 tuần | Gần với nhu cầu thật nhất. Hạn chế: chỉ ICU, ngày tháng bị dịch đi để ẩn danh |
+| Kaggle [Blood Demand Dataset](https://www.kaggle.com/datasets/rishi2003das/blood-demand-dataset) | Dữ liệu nhu cầu máu theo thời gian (chưa xem được chi tiết cột) | Giả lập | Có, cần tài khoản Kaggle | Tham khảo / thử nhanh |
+| GitHub [BloodBank-AI](https://github.com/JeeniaBasu/BloodBank-AI) | README mô tả CSV theo ngày, 5 ngân hàng máu ở Ấn Độ, 2024–2026, có tồn kho, nhu cầu, số xuất, số hết hạn | Không rõ nguồn gốc, tác giả ghi rõ "không phải dữ liệu thật đã kiểm chứng" | Có thể chưa có file CSV trong repo | Tham khảo cấu trúc cột |
+| Dữ liệu trong các paper (Stanford, McMaster/Canada, Aachen, Ghana) | Nhu cầu máu thật theo ngày | Thật | Không công khai; chỉ cấp cho nhà nghiên cứu qua hội đồng đạo đức | Không dùng được trong 1 tháng |
+
+**Đề xuất cách dùng:**
+1. **Ngay bây giờ:** dùng **dữ liệu Malaysia** (thật, tải được ngay) để xây và chạy thử toàn bộ pipeline MLOps, song song với **dữ liệu giả lập** có đúng cấu trúc dữ liệu bệnh viện dự kiến (theo chế phẩm, nhóm máu).
+2. **Đăng ký MIMIC-IV ngay tuần này** để có dữ liệu truyền máu thật làm phương án dự phòng nếu bệnh viện không kịp cấp dữ liệu.
+3. Khi có dữ liệu bệnh viện thật thì chỉ thay nguồn dữ liệu, pipeline giữ nguyên.
 
 ---
 
