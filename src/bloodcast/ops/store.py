@@ -1,0 +1,69 @@
+"""Kho dữ liệu vận hành (SQLite): nơi hệ thống ghi dự báo, số thực tế, kết quả giám sát, cảnh báo
+và lịch sử model. API và dashboard chỉ đọc từ đây.
+
+Bảng:
+- forecasts:     mỗi đêm, model dự báo cho ngày mai (vai trò champion = đang dùng thật, challenger = chạy thử)
+- actuals:       số thực tế của mỗi ngày (về sau một ngày)
+- monitoring:    so sánh dự báo của champion với thực tế, từng ngày
+- alerts:        cảnh báo sinh ra bởi các quy tắc giám sát
+- model_events:  train, quality gate, chạy shadow, promote, reject
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS forecasts (
+    target_date TEXT, series TEXT, role TEXT, model_version TEXT,
+    order_qty REAL, quantile REAL, created_for TEXT,
+    PRIMARY KEY (target_date, series, role)
+);
+CREATE TABLE IF NOT EXISTS actuals (
+    date TEXT, series TEXT, y REAL, PRIMARY KEY (date, series)
+);
+CREATE TABLE IF NOT EXISTS monitoring (
+    date TEXT PRIMARY KEY, model_version TEXT, order_qty REAL, actual REAL,
+    abs_error REAL, cost REAL, covered INTEGER,
+    rolling_cost_per_day REAL, rolling_coverage REAL
+);
+CREATE TABLE IF NOT EXISTS alerts (
+    date TEXT, rule TEXT, level TEXT, value REAL, threshold REAL, detail TEXT
+);
+CREATE TABLE IF NOT EXISTS model_events (
+    date TEXT, event TEXT, model_version TEXT, details TEXT
+);
+"""
+
+
+class Store:
+    def __init__(self, path: str | Path, reset: bool = False):
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if reset and path.exists():
+            path.unlink()
+        self.conn = sqlite3.connect(path)
+        self.conn.executescript(SCHEMA)
+
+    def insert(self, table: str, row: dict, replace: bool = False) -> None:
+        cols = ", ".join(row)
+        marks = ", ".join("?" for _ in row)
+        verb = "INSERT OR REPLACE" if replace else "INSERT"
+        self.conn.execute(f"{verb} INTO {table} ({cols}) VALUES ({marks})", list(row.values()))
+
+    def event(self, date, event: str, version, **details) -> None:
+        self.insert("model_events", {"date": str(date), "event": event, "model_version": str(version),
+                                     "details": json.dumps(details, ensure_ascii=False, default=str)})
+
+    def query(self, sql: str, params: tuple = ()) -> list[dict]:
+        cur = self.conn.execute(sql, params)
+        names = [d[0] for d in cur.description]
+        return [dict(zip(names, r)) for r in cur.fetchall()]
+
+    def commit(self) -> None:
+        self.conn.commit()
+
+    def close(self) -> None:
+        self.conn.commit()
+        self.conn.close()

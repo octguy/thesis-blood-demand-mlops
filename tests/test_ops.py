@@ -1,0 +1,54 @@
+"""Test cho phần vận hành (v3): PSI, quy tắc cảnh báo, kho vận hành, API."""
+import numpy as np
+from fastapi.testclient import TestClient
+
+from bloodcast.ops.monitor import evaluate_rules, psi
+from bloodcast.ops.store import Store
+
+RULES = {"reference_cost_per_day": 100.0, "cost_ratio_warning": 1.5, "target_coverage": 0.7,
+         "coverage_drop": 0.15, "psi_warning": 0.1, "psi_critical": 0.25}
+
+
+def test_psi_small_for_same_distribution_large_for_shift():
+    rng = np.random.default_rng(0)
+    ref = rng.normal(70, 15, 2000)
+    assert psi(ref, rng.normal(70, 15, 2000)) < 0.1
+    assert psi(ref, rng.normal(100, 15, 2000)) > 0.25
+
+
+def test_rules_fire_only_when_threshold_crossed():
+    ok = {"rolling_cost_per_day": 120, "rolling_coverage": 0.65, "psi_demand": 0.05}
+    assert evaluate_rules("2019-01-01", ok, RULES) == []
+    bad = {"rolling_cost_per_day": 200, "rolling_coverage": 0.4, "psi_demand": 0.3}
+    rules = {(a["rule"], a["level"]) for a in evaluate_rules("2019-01-01", bad, RULES)}
+    assert rules == {("cost_too_high", "CRITICAL"), ("coverage_too_low", "CRITICAL"), ("demand_drift", "CRITICAL")}
+
+
+def _seed(path):
+    s = Store(path, reset=True)
+    s.insert("forecasts", {"target_date": "2019-01-02", "series": "total", "role": "champion", "model_version": "1",
+                           "order_qty": 80.0, "quantile": 0.8, "created_for": "2019-01-02"})
+    s.insert("monitoring", {"date": "2019-01-01", "model_version": "1", "order_qty": 75.0, "actual": 70.0,
+                            "abs_error": 5.0, "cost": 1000.0, "covered": 1,
+                            "rolling_cost_per_day": None, "rolling_coverage": None})
+    s.event("2019-01-01", "promote", "1", reason="initial champion")
+    s.close()
+
+
+def test_api_reads_store(tmp_path, monkeypatch):
+    db = tmp_path / "ops.db"
+    _seed(db)
+    monkeypatch.setenv("BLOODCAST_DB", str(db))
+    from bloodcast.api import app
+    c = TestClient(app)
+    assert c.get("/health").json()["latest_forecast_date"] == "2019-01-02"
+    assert c.get("/forecasts/latest").json()["order_qty"] == 80.0
+    assert len(c.get("/forecasts", params={"start": "2019-01-01", "end": "2019-01-31"}).json()) == 1
+    assert c.get("/monitoring").json()[0]["covered"] == 1
+    assert c.get("/models/events").json()[0]["event"] == "promote"
+
+
+def test_api_reports_missing_store(tmp_path, monkeypatch):
+    monkeypatch.setenv("BLOODCAST_DB", str(tmp_path / "missing.db"))
+    from bloodcast.api import app
+    assert TestClient(app).get("/health").status_code == 503
