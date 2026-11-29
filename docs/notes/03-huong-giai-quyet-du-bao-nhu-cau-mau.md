@@ -205,6 +205,25 @@ Dữ liệu là **đường găng (critical path)** của cả đề tài. Nếu
 2. **Đăng ký MIMIC-IV ngay tuần này** để có dữ liệu truyền máu thật làm phương án dự phòng nếu bệnh viện không kịp cấp dữ liệu.
 3. Khi có dữ liệu bệnh viện thật thì chỉ thay nguồn dữ liệu, pipeline giữ nguyên.
 
+#### Xem thử dữ liệu Malaysia (tải ngày 29/11/2026)
+
+File đã tải về `data/external/malaysia/` (không commit). Script: [`notebooks/01_eda_malaysia_donations.py`](../../notebooks/01_eda_malaysia_donations.py).
+
+| File | Cột | Phạm vi |
+|---|---|---|
+| `blood_donations.csv` (0,7 MB) | `date`, `blood_type` (`all`, `a`, `b`, `ab`, `o`), `donations` | Toàn quốc, **01/01/2006 → 28/11/2026**, 7.637 ngày liên tục, không thiếu ngày nào |
+| `blood_donations_state.csv` (12,7 MB) | thêm cột `state` | 13 bang/lãnh thổ, cùng khoảng thời gian |
+
+![Tổng quan dữ liệu hiến máu Malaysia](../figures/malaysia_donations_overview.png)
+
+Nhận xét:
+- **Đủ dài để học mùa vụ:** gần 21 năm theo ngày, trung bình khoảng 1.300 lượt/ngày, tăng dần từ khoảng 600 (2006) lên khoảng 1.650 (2026).
+- **Mùa vụ trong tuần rất rõ:** Chủ nhật cao nhất (~2.100), thứ Hai và thứ Sáu thấp nhất (~870–900). Đây chính là loại pattern mà feature "thứ trong tuần" cần bắt được.
+- **Ngày lễ gần như bằng 0:** 6 ngày có 0 lượt hiến đều rơi vào Tết Nguyên Đán, ngày bầu cử hoặc lễ Hari Raya (lễ lớn của người Hồi giáo, ngày đổi theo âm lịch mỗi năm). Giống Tết ở Việt Nam, nên đây là dữ liệu tốt để thử feature ngày lễ.
+- **Có cú sốc bên ngoài:** COVID-19 (3–5/2020) làm số lượt giảm mạnh → dùng được để thử phát hiện drift.
+- Tỷ lệ nhóm máu: O 42%, B 27%, A 25%, AB 6%. Tổng các nhóm khớp cột `all` (lệch tối đa 9 lượt).
+- **Hạn chế:** đây là **nguồn cung** (lượt hiến), không phải nhu cầu sử dụng; không có Rh, không tách theo chế phẩm (hồng cầu, tiểu cầu...).
+
 ---
 
 ## 4. Phương pháp đề xuất
