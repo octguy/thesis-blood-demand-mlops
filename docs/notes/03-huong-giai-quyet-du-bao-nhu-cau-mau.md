@@ -35,6 +35,7 @@
 ### Dữ liệu
 | Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
 |---|---|---|
+| Blood issues | | Số đơn vị máu được **cấp phát** từ kho cho bệnh viện / bệnh nhân. Gần với nhu cầu hơn số lượt hiến |
 | CC BY 4.0 | Creative Commons Attribution 4.0 | Giấy phép mở: được tải, dùng, sửa dữ liệu tự do, chỉ cần ghi rõ nguồn |
 | Date-shifted | | Ngày tháng trong dữ liệu bị dịch đi để ẩn danh (không phải ngày thật) |
 | Null / Missing values | | Giá trị rỗng / bị thiếu |
@@ -73,6 +74,8 @@
 | Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
 |---|---|---|
 | CD | Continuous Delivery | Tự động đóng gói và triển khai bản mới |
+| DOCX | | Định dạng file Word |
+| KB | Kilobyte | Đơn vị dung lượng, 1 MB = 1.000 KB |
 | Lint | | Kiểm tra code có đúng quy ước viết không |
 | Repo | Repository | Kho chứa code của dự án (quản lý bằng Git) |
 
@@ -92,12 +95,14 @@
 | FPP3 | *Forecasting: Principles and Practice*, 3rd ed. | Sách miễn phí về dự báo của Hyndman |
 | Google Scholar | | Công cụ tìm bài báo khoa học |
 | MIMIC-IV | Medical Information Mart for Intensive Care | Bộ dữ liệu ICU công khai (Mỹ), cần đăng ký xin quyền |
+| NBA (Úc) | National Blood Authority | Cơ quan Máu quốc gia của Úc |
 | PhysioNet | | Trang web cung cấp MIMIC và các bộ dữ liệu y tế khác |
 | PLOS ONE | | Tạp chí khoa học truy cập mở |
 | PMC | PubMed Central | Kho bài báo y sinh miễn phí |
 | PNAS | Proceedings of the National Academy of Sciences | Tạp chí khoa học uy tín của Mỹ |
 | Preprint | | Bản bài báo chưa qua phản biện |
 | Scoping review / Systematic review | | Bài tổng quan các nghiên cứu về một chủ đề |
+| Zenodo | | Kho lưu trữ dữ liệu và code nghiên cứu miễn phí của CERN; mỗi bộ dữ liệu có DOI riêng |
 
 ---
 
@@ -204,6 +209,21 @@ Dữ liệu là **đường găng (critical path)** của cả đề tài. Nếu
 1. **Ngay bây giờ:** dùng **dữ liệu Malaysia** (thật, tải được ngay) để xây và chạy thử toàn bộ pipeline MLOps, song song với **dữ liệu giả lập** có đúng cấu trúc dữ liệu bệnh viện dự kiến (theo chế phẩm, nhóm máu).
 2. **Đăng ký MIMIC-IV ngay tuần này** để có dữ liệu truyền máu thật làm phương án dự phòng nếu bệnh viện không kịp cấp dữ liệu.
 3. Khi có dữ liệu bệnh viện thật thì chỉ thay nguồn dữ liệu, pipeline giữ nguyên.
+
+#### Tìm thêm dữ liệu máu cấp phát (blood issues), 29/11/2026
+
+Số đơn vị máu **cấp phát** cho bệnh viện gần với nhu cầu hơn số lượt hiến, nên tìm riêng loại này:
+
+| Nguồn | Nội dung | Tải được? | Đánh giá |
+|---|---|---|---|
+| GitHub [Blood-Transfusion-Analysis](https://github.com/Radhika-BhaleDA/Blood-Transfusion-Analysis) (file `MP_BOTS_Data_14072026.xlsx`) | Theo README: dữ liệu yêu cầu và cấp phát máu **thật** của nhiều bệnh viện ở bang Madhya Pradesh (Ấn Độ), 12/2025–7/2026; có nhóm máu, chế phẩm được cấp, bệnh viện, thời gian từ lúc yêu cầu đến lúc cấp | Có, file Excel trong repo | **Gần bài toán nhất trong các nguồn công khai.** Nhưng chỉ khoảng 8 tháng, là dự án của sinh viên, không ghi nguồn gốc, không có giấy phép. Chưa mở file để kiểm tra |
+| Zenodo [Blood Procurement with Prescriptive Analytics and Deep Learning](https://zenodo.org/records/14651033) | File `data+code.zip` (83 KB) kèm một bài nghiên cứu về đặt mua máu; trang không mô tả dữ liệu | Có, CC BY 4.0 | Chưa rõ là dữ liệu thật hay giả lập, cần mở file để biết |
+| Zenodo [Southampton Blood Storage](https://zenodo.org/records/12549281) | Vận chuyển máu giữa kho Southampton và các bệnh viện ở Anh, có 1 tuần hành trình xe | Có, CC BY 4.0 | Dữ liệu thật nhưng về vận chuyển, không dùng để dự báo được |
+| Cơ quan Máu quốc gia Úc (NBA) — [báo cáo chế phẩm máu hằng năm](https://www.blood.gov.au/report-fresh-blood-products) | Số hồng cầu, tiểu cầu cấp phát toàn quốc từ 2015–16 đến 2024–25 | PDF/DOCX; số liệu chi tiết hơn phải gửi đơn qua email `Data@blood.gov.au` | Chỉ theo năm, quá thô |
+| Paper NHS Anh ([PMC7079144](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7079144/)) | Hồng cầu cấp phát theo ngày toàn nước Anh 2005–2011 | Không công khai | Không dùng được |
+| Hồng Kông, Viện Huyết học – Truyền máu Trung ương (Việt Nam) | Chỉ có số liệu rời rạc trên báo và trả lời chất vấn (theo năm, theo đợt Tết) | Không có bảng dữ liệu | Dùng để trích dẫn bối cảnh trong báo cáo |
+
+**Kết luận:** vẫn không có bộ dữ liệu cấp phát máu thật, đủ dài, theo ngày và có giấy phép rõ ràng. Hai file đáng mở ra kiểm tra là file Excel Madhya Pradesh và file zip trên Zenodo.
 
 #### Xem thử dữ liệu Malaysia (tải ngày 29/11/2026)
 

@@ -20,6 +20,7 @@
 | Private / Public repo | | Repo riêng tư (chỉ người được mời mới xem được) / công khai (ai cũng xem được) |
 | Skill | | Bộ hướng dẫn + script đóng gói sẵn để Claude làm một việc lặp lại theo cùng một cách |
 | Speaker notes | | Ghi chú lời nói đi kèm từng slide, chỉ người trình bày thấy |
+| Timeout | | Trang web không trả lời trong thời gian chờ cho phép nên bị bỏ qua |
 | Virtual environment / `.venv` | | Môi trường Python riêng của dự án, cài thư viện vào đây để không ảnh hưởng máy |
 
 ### Công cụ và hạ tầng — Tên công cụ
@@ -30,6 +31,14 @@
 ---
 
 ## 29/11/2026 (Chủ nhật)
+
+### Tìm dữ liệu máu cấp phát (blood issues)
+- **Làm:** tìm riêng dữ liệu số đơn vị máu **cấp phát** cho bệnh viện (gần với nhu cầu hơn số lượt hiến): web, GitHub, Zenodo, cơ quan máu của Anh, Úc, Hồng Kông, Việt Nam. Kết quả ghi ở [tài liệu 03, mục 3.6](notes/03-huong-giai-quyet-du-bao-nhu-cau-mau.md).
+- **Phát hiện:**
+  - Gần bài toán nhất: file Excel trên GitHub về yêu cầu và cấp phát máu ở các bệnh viện bang Madhya Pradesh (Ấn Độ), 12/2025–7/2026. README nói là dữ liệu thật, nhưng là project sinh viên, không ghi nguồn gốc, không có giấy phép, chỉ khoảng 8 tháng.
+  - Một file zip trên Zenodo đi kèm nghiên cứu về đặt mua máu (CC BY 4.0), trang không mô tả nội dung.
+  - Úc chỉ công bố số liệu theo năm; Anh, Hồng Kông, Việt Nam không có bảng dữ liệu công khai.
+- **Chưa làm:** chưa tải và mở 2 file trên để kiểm tra, chờ người dùng đồng ý tải. Trang của Cơ quan Máu quốc gia Úc bị timeout khi đọc.
 
 ### Viết hướng dẫn xin quyền MIMIC-IV — `80adcc3`
 - **Làm:** tài liệu [05](notes/05-huong-dan-xin-quyen-mimic-iv.md): 4 bước (tài khoản PhysioNet → khóa CITI → nộp đơn credentialing → ký DUA, tải dữ liệu), cách tính nhu cầu máu theo ngày từ bảng `inputevents`.
@@ -106,4 +115,5 @@
 | Báo cáo thầy, hỏi về dữ liệu bệnh viện | Nhóm | Tối thứ 4, 02/12. Ghi câu trả lời vào cuối file báo cáo họp |
 | Đăng ký MIMIC-IV (mỗi người tự làm) | Nhóm | Theo tài liệu 05. Báo trước cho thầy về email xác nhận |
 | Mời bạn cùng nhóm vào repo GitHub | Nhóm | Settings → Collaborators |
-| Dựng khung code, dữ liệu giả lập, MLflow | Claude | Chờ đồng ý |
+| Tải và kiểm tra file Madhya Pradesh (GitHub) và file zip Zenodo | Claude | Chờ đồng ý tải |
+| Dựng pipeline (trên dữ liệu Malaysia hoặc dữ liệu khác) | Claude | Chờ quyết định sau buổi 02/12 |

@@ -51,6 +51,8 @@ IGNORE = {
     "undergraduate", "thesis", "supervision", "working", "daily", "aggregate", "de-identified",
     "events", "develop", "evaluate", "plan", "will", "used", "shared",
     "collaborators", "jmir", "mdpi", "thuy",
+    "madhya", "pradesh", "southampton", "analytics", "prescriptive", "procurement",
+    "blood-transfusion-analysis", "pmc7079144",
     # Từ tiếng Việt không dấu (viết toàn chữ ASCII) và viết tắt tiếng Việt thông dụng
     "giai", "dung", "doanh", "thao", "ngang", "ban", "con", "tin", "hai", "ba", "bao", "cho", "cao",
     "tai", "sau", "theo", "trong", "ngoai", "nhanh", "chung", "hang", "mang", "tham", "khao",
