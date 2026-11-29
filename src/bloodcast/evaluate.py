@@ -20,6 +20,21 @@ def accuracy_metrics(y_true: np.ndarray, y_pred: np.ndarray, mase_scale: float) 
     }
 
 
+def quantile_metrics(y_true: np.ndarray, y_pred: np.ndarray, q: float) -> dict:
+    """Pinball loss (sai số dành cho dự báo phân vị) và coverage (tỷ lệ ngày thực tế ≤ dự báo).
+
+    Dự báo phân vị q tốt khi coverage ≈ q và pinball loss nhỏ.
+    """
+    diff = y_true - y_pred
+    pinball = np.maximum(q * diff, (q - 1) * diff)
+    return {"pinball": float(pinball.mean()), "coverage": float(np.mean(y_true <= y_pred))}
+
+
+def critical_ratio(shortage_cost: float, excess_cost: float) -> float:
+    """Phân vị tối ưu của bài toán newsvendor: thiếu tốn cu, dư tốn co → đặt ở phân vị cu / (cu + co)."""
+    return shortage_cost / (shortage_cost + excess_cost)
+
+
 def order_cost(order: np.ndarray, emergency: np.ndarray, regular: np.ndarray,
                shortage_emergency: float, shortage_regular: float, excess: float) -> dict:
     """Chi phí khi đặt `order` đơn vị mỗi ngày, theo đúng công thức trong code của bài báo gốc.

@@ -1,0 +1,43 @@
+# Cùng pipeline, chạy trên dữ liệu hiến máu Malaysia — chỉ đổi file cấu hình, không sửa code.
+# Mục đích: chứng minh pipeline dùng lại được cho nguồn dữ liệu khác.
+# Lưu ý: đây là số lượt HIẾN máu (nguồn cung), không phải nhu cầu. Không có chi phí đặt hàng.
+# Tải dữ liệu trước: xem notebooks/01_eda_malaysia_donations.py
+# Chạy: .venv/bin/python -m bloodcast.pipeline --config configs/malaysia.yaml
+
+experiment: malaysia-donations
+
+source:
+  name: malaysia_donations
+  path: data/external/malaysia/blood_donations.csv
+
+validation:
+  max_missing_days: 0
+
+series:
+  - donations_all
+  - donations_o
+  - donations_ab
+
+features:
+  lags: [1, 2, 3, 7, 14, 28]
+  rolling_windows: [7, 28]
+
+backtest:
+  test_start: "2025-01-01"          # 2006–2024 để train, từ 2025 đến 28/11/2026 để test
+  refit_every_days: 30
+
+models:
+  - name: naive
+  - name: seasonal_naive
+  - name: moving_average_7
+  - name: gradient_boosting
+    params:
+      max_iter: 300
+      learning_rate: 0.05
+      max_leaf_nodes: 15
+      min_samples_leaf: 20
+      l2_regularization: 1.0
+      random_state: 42
+
+output_dir: reports/malaysia-donations
+mlflow_tracking_uri: sqlite:///mlflow.db

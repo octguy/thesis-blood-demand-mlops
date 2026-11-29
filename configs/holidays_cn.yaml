@@ -1,0 +1,19 @@
+# Các đợt nghỉ lễ dài ở Trung Quốc 2016–2019 (lịch nghỉ chính thức do Quốc vụ viện công bố).
+# Chỉ lấy 3 đợt nghỉ dài, ảnh hưởng mạnh nhất đến lịch mổ và nhu cầu máu.
+# Dùng cho bộ dữ liệu Zenodo (nhiều khả năng từ một bệnh viện ở Trung Quốc, xem docs/notes/07).
+holidays:
+  # Tết Nguyên Đán (Xuân Tiết): ngày mùng 1 Tết lần lượt là 08/02/2016, 28/01/2017, 16/02/2018, 05/02/2019
+  - {name: spring_festival, start: "2016-02-07", end: "2016-02-13"}
+  - {name: spring_festival, start: "2017-01-27", end: "2017-02-02"}
+  - {name: spring_festival, start: "2018-02-15", end: "2018-02-21"}
+  - {name: spring_festival, start: "2019-02-04", end: "2019-02-10"}
+  # Quốc khánh (tuần lễ vàng); năm 2017 gộp với Trung thu nên nghỉ đến 08/10
+  - {name: national_day, start: "2016-10-01", end: "2016-10-07"}
+  - {name: national_day, start: "2017-10-01", end: "2017-10-08"}
+  - {name: national_day, start: "2018-10-01", end: "2018-10-07"}
+  - {name: national_day, start: "2019-10-01", end: "2019-10-07"}
+  # Quốc tế Lao động
+  - {name: labour_day, start: "2016-04-30", end: "2016-05-02"}
+  - {name: labour_day, start: "2017-04-29", end: "2017-05-01"}
+  - {name: labour_day, start: "2018-04-29", end: "2018-05-01"}
+  - {name: labour_day, start: "2019-05-01", end: "2019-05-04"}

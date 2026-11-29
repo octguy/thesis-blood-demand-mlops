@@ -1,0 +1,85 @@
+# Pipeline v2 cho bộ dữ liệu nhu cầu tiểu cầu Zenodo.
+# So với v1 (configs/zenodo.yaml): thêm feature ngày lễ, thêm model dự báo phân vị để đặt hàng,
+# thêm phân tích độ nhạy phân vị trên năm validation 2018.
+# Chạy: .venv/bin/python -m bloodcast.pipeline --config configs/zenodo_v2.yaml
+
+experiment: zenodo-platelet-v2
+
+source:
+  name: zenodo_platelet
+  path: data/external/zenodo_procurement/extracted/data+code/All16-19_feature+demand.csv
+  start_date: "2016-01-01"
+
+validation:
+  max_missing_days: 1
+
+series:
+  - platelet_total
+  - platelet_regular
+  - platelet_emergency
+
+features:
+  lags: [1, 2, 3, 7, 14, 28]
+  rolling_windows: [7, 28]
+  exogenous: [max_temp, min_temp, rainy]
+  same_day_exogenous: false
+  holidays_file: configs/holidays_cn.yaml   # MỚI: Tết, Quốc khánh, Lao động (Trung Quốc)
+  holiday_window_days: 14                    # đếm ngày trước / sau đợt nghỉ, tối đa 14
+
+backtest:
+  test_start: "2019-01-01"
+  refit_every_days: 30
+
+# Hai loại model:
+# - dự báo điểm (như v1): đặt hàng bằng đúng con số dự báo
+# - dự báo phân vị (MỚI): đặt hàng ở phân vị q
+#     q = "auto"       → critical ratio tính từ chi phí bên dưới (lý thuyết)
+#     q = "validation" → phân vị rẻ nhất trên năm validation (mục ordering_sensitivity)
+models:
+  - name: naive
+  - name: seasonal_naive
+  - name: moving_average_7
+  - name: gradient_boosting
+    params: &gb
+      max_iter: 300
+      learning_rate: 0.05
+      max_leaf_nodes: 15
+      min_samples_leaf: 20
+      l2_regularization: 1.0
+      random_state: 42
+  - name: moving_average_7_q          # trung bình 7 ngày + phân vị q của sai số 365 ngày gần nhất
+    kind: residual_quantile
+    base: moving_average_7
+    quantile: auto
+  - name: gradient_boosting_q         # gradient boosting học trực tiếp phân vị q (quantile regression)
+    kind: gradient_boosting
+    params:
+      <<: *gb
+      loss: quantile
+      quantile: auto
+  - name: gradient_boosting_q_val     # như trên, nhưng q chọn trên năm validation 2018 (rẻ nhất)
+    kind: gradient_boosting
+    params:
+      <<: *gb
+      loss: quantile
+      quantile: validation
+
+cost:
+  order_series: platelet_total
+  emergency_series: platelet_emergency
+  regular_series: platelet_regular
+  shortage_emergency: 1000
+  shortage_regular: 500
+  excess: 200
+
+# Thử nhiều phân vị trên năm 2018 (chỉ dữ liệu trước tập test) để xem phân vị nào rẻ nhất
+ordering_sensitivity:
+  start: "2018-01-01"
+  end: "2018-12-31"
+  quantiles: [0.5, 0.6, 0.65, 0.7, 0.75, 0.8, 0.9]
+  model:
+    kind: gradient_boosting
+    params: *gb
+
+output_dir: reports/zenodo-platelet-v2
+mlflow_tracking_uri: sqlite:///mlflow.db

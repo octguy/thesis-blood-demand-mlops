@@ -46,6 +46,10 @@ def build_features(y: pd.Series, exog: pd.DataFrame | None, cfg: dict) -> pd.Dat
     f["doy_cos"] = np.cos(2 * np.pi * doy / 365.25)
     f["trend"] = (idx - idx[0]).days
 
+    holidays = cfg.get("holidays") or []
+    if holidays:
+        f = f.join(holiday_features(idx, holidays, cfg.get("holiday_window_days", 14)))
+
     if exog is not None and not exog.empty:
         cols = cfg.get("exogenous", list(exog.columns))
         # Ngày thiếu trong dữ liệu gốc: lấy thời tiết của ngày trước đó
@@ -57,6 +61,39 @@ def build_features(y: pd.Series, exog: pd.DataFrame | None, cfg: dict) -> pd.Dat
 
     first_complete = max(max(lags), max(windows) + 1)
     return f.iloc[first_complete:].dropna()
+
+
+def holiday_features(idx: pd.DatetimeIndex, holidays: list[dict], window: int) -> pd.DataFrame:
+    """Feature ngày lễ. Lịch nghỉ lễ biết trước nên được dùng cho ngày t mà không bị leakage.
+
+    holidays: danh sách {name, start, end} (đợt nghỉ, tính cả 2 đầu).
+    - in_holiday:              ngày t nằm trong một đợt nghỉ lễ (0/1)
+    - days_to_holiday:         còn bao nhiêu ngày nữa đến đợt nghỉ kế tiếp (tối đa `window`)
+    - days_after_holiday:      đã qua bao nhiêu ngày từ khi đợt nghỉ gần nhất kết thúc (tối đa `window`)
+    - in_holiday_<name> / days_to_<name>: như trên nhưng riêng cho từng loại lễ (ví dụ spring_festival)
+    """
+    periods = [(h["name"], pd.Timestamp(h["start"]), pd.Timestamp(h["end"])) for h in holidays]
+    out = pd.DataFrame(index=idx)
+    names = sorted({p[0] for p in periods})
+
+    def block(subset, suffix):
+        inside = np.zeros(len(idx), dtype=int)
+        to_next = np.full(len(idx), window, dtype=float)
+        after = np.full(len(idx), window, dtype=float)
+        for _, start, end in subset:
+            inside |= ((idx >= start) & (idx <= end)).astype(int)
+            before = (start - idx).days
+            to_next = np.where((before > 0) & (before < to_next), before, to_next)
+            since = (idx - end).days
+            after = np.where((since > 0) & (since < after), since, after)
+        out[f"in_holiday{suffix}"] = inside
+        out[f"days_to_holiday{suffix}"] = to_next
+        out[f"days_after_holiday{suffix}"] = after
+
+    block(periods, "")
+    for n in names:
+        block([p for p in periods if p[0] == n], f"_{n}")
+    return out
 
 
 def feature_columns(frame: pd.DataFrame) -> list[str]:

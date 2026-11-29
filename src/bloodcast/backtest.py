@@ -13,8 +13,12 @@ import pandas as pd
 from .models import make_model
 
 
-def rolling_origin(frame: pd.DataFrame, model_spec: dict, test_start: str, refit_every_days: int) -> pd.DataFrame:
+def rolling_origin(frame: pd.DataFrame, model_spec: dict, test_start: str, refit_every_days: int,
+                   test_end: str | None = None) -> pd.DataFrame:
+    """test_end (tùy chọn): ngày cuối được dự báo. Dùng để backtest trên một năm validation."""
     start = pd.Timestamp(test_start)
+    if test_end is not None:
+        frame = frame[frame.index <= pd.Timestamp(test_end)]
     test_dates = frame.index[frame.index >= start]
     if test_dates.empty:
         raise ValueError(f"Không có dữ liệu sau test_start={test_start}")
