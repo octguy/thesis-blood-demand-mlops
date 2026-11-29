@@ -244,8 +244,12 @@ Số đơn vị máu **cấp phát** cho bệnh viện gần với nhu cầu hơ
 - File chính `All16-19_feature+demand.csv`: **1.460 dòng = 1.460 ngày liên tục, 2016–2019** (không có cột ngày, nhưng dòng đầu là thứ Bảy tháng 1/2016 nên dựng lại được ngày: 02/01/2016 → 31/12/2019).
 - 28 cột: thứ trong tuần, tháng, năm (dạng 0/1), nhiệt độ cao nhất / thấp nhất, có mưa hay không, và **2 cột nhu cầu `D1` (trung bình 0,9/ngày, tối đa 12) và `D2` (trung bình 69/ngày, tối đa 207)**.
 - Không có thông tin bệnh nhân, giấy phép CC BY 4.0.
-- **Chưa biết:** bệnh viện nào, nước nào (nhiệt độ −1 đến 37°C gợi ý miền nam Trung Quốc nhưng chưa xác nhận), và `D1`, `D2` là chế phẩm / nhóm máu gì. Không tìm thấy bài báo gốc trên mạng. Có thể hỏi tác giả qua trang Zenodo.
-- **Ý nghĩa:** đây là **dữ liệu nhu cầu máu thật theo ngày, 4 năm, tải được, có giấy phép**, gần bài toán hơn dữ liệu Malaysia. Dùng được để dựng pipeline và thử model, nhưng trong báo cáo phải ghi rõ chưa biết nguồn gốc chi tiết.
+- **`D1`, `D2` là gì (đã xác định, 29/11/2026):**
+  - Theo tóm tắt bài báo (tác giả Liang, Xia, Wang, Luo, Chen; Yusen Xia ở Georgia State University): nghiên cứu về **đặt mua tiểu cầu** cho bệnh viện, nhu cầu chia **2 loại: cấp cứu (ưu tiên) và thường**.
+  - Kiểm chứng bằng code đi kèm: hàm chi phí luôn đáp ứng `D1` trước; thiếu `D1` bị phạt **1000**/đơn vị, thiếu `D2` bị phạt **500**/đơn vị, đặt dư bị phạt **200**/đơn vị.
+  - → **`D1` = nhu cầu tiểu cầu cấp cứu** (ít, trung bình ~0,9/ngày), **`D2` = nhu cầu tiểu cầu thường** (~69/ngày).
+- **Vẫn chưa biết:** bệnh viện nào. Code có chú thích tiếng Trung và nhiệt độ −1 đến 37°C, nên nhiều khả năng là một bệnh viện ở Trung Quốc, nhưng chưa xác nhận. Chưa tìm được bản đầy đủ của bài báo (chỉ có tóm tắt), cũng chưa biết bài đăng ở tạp chí nào.
+- **Ý nghĩa:** đây là **dữ liệu nhu cầu tiểu cầu thật theo ngày, 4 năm, tách cấp cứu / thường, có thời tiết và lịch, tải được, có giấy phép**. Rất sát bài toán (tiểu cầu là chế phẩm khó dự báo nhất), lại có sẵn cách tính chi phí thiếu / dư để mô phỏng tồn kho. Dùng được làm **dữ liệu chính trong lúc chờ dữ liệu bệnh viện**; báo cáo phải ghi rõ chưa biết tên bệnh viện.
 
 #### Xem thử dữ liệu Malaysia (tải ngày 29/11/2026)
 
