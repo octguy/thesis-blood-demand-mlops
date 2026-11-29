@@ -35,3 +35,4 @@ report/**/*.fls
 
 # MLflow (local tracking database)
 mlflow.db
+*.egg-info/
