@@ -1,0 +1,121 @@
+"""Bước 1 — Ingest: đọc dữ liệu từ từng nguồn và đưa về MỘT dạng chuẩn dùng chung.
+
+Dạng chuẩn (`SourceData`):
+- `demand`: bảng dài, mỗi dòng = (date, series, y). `series` là tên chuỗi, `y` là số đơn vị trong ngày.
+- `exog`: bảng biến ngoại sinh, index là ngày (thời tiết...). Có thể rỗng.
+
+Mỗi nguồn dữ liệu chỉ cần một hàm loader ở đây. Toàn bộ các bước sau (kiểm tra, feature,
+train, đánh giá) chỉ làm việc với dạng chuẩn, nên thêm nguồn mới không phải sửa phần còn lại.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+import pandas as pd
+
+
+@dataclass
+class SourceData:
+    demand: pd.DataFrame                      # cột: date, series, y
+    exog: pd.DataFrame = field(default_factory=pd.DataFrame)  # index: date
+    notes: list[str] = field(default_factory=list)            # ghi chú sinh ra khi đọc dữ liệu
+
+
+LOADERS: dict[str, Callable[[dict], SourceData]] = {}
+
+
+def register(name: str):
+    def deco(fn):
+        LOADERS[name] = fn
+        return fn
+    return deco
+
+
+def load(source_cfg: dict) -> SourceData:
+    name = source_cfg["name"]
+    if name not in LOADERS:
+        raise ValueError(f"Không có loader '{name}'. Các loader có sẵn: {sorted(LOADERS)}")
+    return LOADERS[name](source_cfg)
+
+
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August",
+          "September", "October", "November", "December"]
+
+
+@register("zenodo_platelet")
+def load_zenodo_platelet(cfg: dict) -> SourceData:
+    """Nhu cầu tiểu cầu theo ngày, 2016–2019 (Zenodo 10.5281/zenodo.14651033, CC BY 4.0).
+
+    File gốc không có cột ngày, nên phải dựng lại. Hai điều phát hiện khi dựng (29/11/2026):
+    - Các cột thứ trong tuần bị đặt tên lệch: cột tên "Monday" thật ra là Chủ nhật
+      (thứ tự cột thật: Chủ nhật → thứ Bảy). Dòng đầu tiên là thứ Sáu 01/01/2016.
+    - Thiếu 1 ngày (01/03/2019): tháng 3/2019 chỉ có 30 dòng.
+    Cách dựng: đi từ `start_date`, mỗi dòng tiến 1 ngày; nếu thứ trong tuần của dòng không khớp
+    thì coi như có ngày bị thiếu và tiến tiếp cho đến khi khớp. Sau đó đối chiếu tháng và năm
+    với các cột 0/1 trong file: lệch dù chỉ một dòng thì dừng.
+    D1 = nhu cầu cấp cứu, D2 = nhu cầu thường (xem docs/notes/03, mục 3.6).
+    """
+    raw = pd.read_csv(Path(cfg["path"]), encoding="utf-8-sig")
+
+    # Cột tên WEEKDAYS[i] thật ra là thứ (i - 1) mod 7 theo quy ước Thứ Hai = 0.
+    real_weekday = (raw[WEEKDAYS].to_numpy().argmax(axis=1) - 1) % 7
+    current = pd.Timestamp(cfg["start_date"])
+    dates, missing = [], []
+    for i, wd in enumerate(real_weekday):
+        if i > 0:
+            current += pd.Timedelta(days=1)
+        steps = 0
+        while current.day_of_week != wd:
+            if steps >= 6:
+                raise ValueError(f"Không dựng được ngày ở dòng {i}")
+            missing.append(current)
+            current += pd.Timedelta(days=1)
+            steps += 1
+        dates.append(current)
+    dates = pd.DatetimeIndex(dates)
+
+    month_from_file = raw[MONTHS].to_numpy().argmax(axis=1) + 1
+    year_cols = [c for c in raw.columns if c.startswith("Y20")]
+    year_from_file = pd.Index([int(year_cols[i][1:]) for i in raw[year_cols].to_numpy().argmax(axis=1)])
+    mismatch = (month_from_file != dates.month) | (year_from_file != dates.year)
+    if mismatch.any():
+        first = int(mismatch.argmax())
+        raise ValueError(f"Ngày dựng lại không khớp cột tháng/năm trong file ở dòng {first} ({dates[first].date()})")
+
+    emergency = raw["D1"].astype(float)
+    regular = raw["D2"].astype(float)
+    wide = pd.DataFrame({
+        "date": dates,
+        "platelet_emergency": emergency,
+        "platelet_regular": regular,
+        "platelet_total": emergency + regular,
+    })
+    demand = wide.melt(id_vars="date", var_name="series", value_name="y")
+
+    exog = pd.DataFrame({
+        "max_temp": raw["MaxTemp"].astype(float).to_numpy(),
+        "min_temp": raw["MinTemp"].astype(float).to_numpy(),
+        "rainy": raw["rainy"].astype(float).to_numpy(),
+    }, index=pd.DatetimeIndex(dates, name="date"))
+
+    notes = [f"Dựng lại ngày {dates[0].date()} → {dates[-1].date()} ({len(dates)} dòng), "
+             f"khớp 100% với cột thứ (đã sửa tên lệch), tháng, năm trong file.",
+             f"Ngày không có trong file: {[d.date().isoformat() for d in missing]}."]
+    return SourceData(demand=demand, exog=exog, notes=notes)
+
+
+@register("malaysia_donations")
+def load_malaysia_donations(cfg: dict) -> SourceData:
+    """Lượt hiến máu theo ngày toàn quốc Malaysia (data.moh.gov.my, CC BY 4.0).
+
+    Lưu ý: đây là nguồn CUNG (lượt hiến), không phải nhu cầu. Dùng để chứng minh pipeline
+    chạy được trên nguồn dữ liệu khác chỉ bằng cách đổi file cấu hình.
+    """
+    raw = pd.read_csv(Path(cfg["path"]), parse_dates=["date"])
+    demand = raw.rename(columns={"blood_type": "series", "donations": "y"})
+    demand["series"] = "donations_" + demand["series"].astype(str)
+    demand["y"] = demand["y"].astype(float)
+    return SourceData(demand=demand[["date", "series", "y"]])

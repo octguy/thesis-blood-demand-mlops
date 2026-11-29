@@ -32,3 +32,6 @@ report/**/*.toc
 report/**/*.synctex.gz
 report/**/*.fdb_latexmk
 report/**/*.fls
+
+# MLflow (local tracking database)
+mlflow.db
