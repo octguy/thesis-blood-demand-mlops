@@ -1,0 +1,7 @@
+{
+  "data_sha256": "f09e623054a24c16385f1e1e4e8deb135218570cfbf78717aa98c68a61b4e428",
+  "git_commit": "48a22a9",
+  "config": "configs/malaysia.yaml",
+  "mlflow_run_id": "bcfa5f91b8d3414ea8a6d693af1cf1a0",
+  "experiment": "malaysia-donations"
+}
