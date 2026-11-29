@@ -30,14 +30,14 @@ thesis/
 
 | File | Nội dung |
 |---|---|
-| [docs/notes/00-thuat-ngu.md](docs/notes/00-thuat-ngu.md) | **Bảng thuật ngữ và viết tắt** dùng chung cho mọi tài liệu (chia theo chủ đề) |
 | [docs/notes/01-tom-tat-sach-DMLS-MLOps.md](docs/notes/01-tom-tat-sach-DMLS-MLOps.md) | Tóm tắt sách *Designing Machine Learning Systems* (Chip Huyen) theo từng chương |
-| [docs/notes/04-quy-trinh-mlops-chi-tiet.md](docs/notes/04-quy-trinh-mlops-chi-tiet.md) | **Quy trình MLOps chi tiết từng bước** (B1–B10): việc cần làm, artifact, khi nào xong, lỗi thường gặp, áp dụng cho đề tài máu |
 | [docs/notes/02-nhan-xet-luan-van-tham-khao.md](docs/notes/02-nhan-xet-luan-van-tham-khao.md) | Phân tích luận văn mẫu (churn bảo hiểm) — học được gì, tránh gì |
 | [docs/notes/03-huong-giai-quyet-du-bao-nhu-cau-mau.md](docs/notes/03-huong-giai-quyet-du-bao-nhu-cau-mau.md) | Hướng giải quyết bài toán, yêu cầu dữ liệu, nguồn tham khảo, kế hoạch 4 tuần |
+| [docs/notes/04-quy-trinh-mlops-chi-tiet.md](docs/notes/04-quy-trinh-mlops-chi-tiet.md) | **Quy trình MLOps chi tiết từng bước** (B1–B10): việc cần làm, artifact, khi nào xong, lỗi thường gặp, áp dụng cho đề tài máu |
 | [docs/meetings/2026-12-02-bao-cao-thu-4.md](docs/meetings/2026-12-02-bao-cao-thu-4.md) | Dàn ý báo cáo buổi họp thứ 4 (02/12) + câu hỏi cần hỏi thầy |
 
 ## Quy ước
 
+- Mỗi tài liệu có phần **📖 Thuật ngữ trong tài liệu này** ở đầu, chỉ giải thích từ **mới** (chưa có ở các tài liệu trước). Nên đọc theo thứ tự 01 → 02 → 03 → 04.
 - Tên file ghi chú: `NN-ten-khong-dau.md`; biên bản họp: `YYYY-MM-DD-noi-dung.md`.
 - Dữ liệu bệnh viện là dữ liệu y tế nhạy cảm: **không commit, không gửi lên dịch vụ ngoài**, chỉ dùng bản đã ẩn danh.

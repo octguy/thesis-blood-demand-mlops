@@ -5,7 +5,98 @@
 
 ---
 
-> 📖 **Gặp từ viết tắt / thuật ngữ tiếng Anh chưa hiểu?** Tra trong [Bảng thuật ngữ](00-thuat-ngu.md).
+## 📖 Thuật ngữ trong tài liệu này
+
+> Chỉ gồm từ **mới**. Những từ đã giải thích ở tài liệu 01–02 không nhắc lại, xem lại phần đầu các tài liệu đó.
+
+### Khái niệm chung và quy trình
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Critical path | | Đường găng: việc mà nếu chậm thì cả dự án chậm theo |
+| End-to-end | | Từ đầu đến cuối: chạy trọn cả quy trình, không bỏ khâu nào |
+| Slide | | Trang trình chiếu khi báo cáo |
+
+### Nghiệp vụ máu và y tế
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Census | | Số bệnh nhân đang nằm viện tại một thời điểm |
+| Chế phẩm máu | Blood product / component | Máu sau khi tách thành các thành phần riêng |
+| Cryo | Cryoprecipitate | Tủa lạnh: chế phẩm chứa yếu tố đông máu |
+| EHR | Electronic Health Record | Hồ sơ bệnh án điện tử |
+| FFP | Fresh Frozen Plasma | Huyết tương tươi đông lạnh |
+| Hb | Hemoglobin | Chỉ số xét nghiệm; thấp thì có thể cần truyền hồng cầu |
+| ICU | Intensive Care Unit | Khoa hồi sức tích cực |
+| Issue | | Xuất máu ra khỏi kho để truyền |
+| PLT | Platelets | Tiểu cầu: hạn dùng rất ngắn (~5–7 ngày), biến động mạnh |
+| RBC | Red Blood Cells | Hồng cầu lắng: chế phẩm dùng nhiều nhất |
+| Shortage | | Thiếu máu trong kho |
+| Wastage | | Máu bị hủy do hết hạn |
+
+### Dữ liệu
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Date-shifted | | Ngày tháng trong dữ liệu bị dịch đi để ẩn danh (không phải ngày thật) |
+| Null / Missing values | | Giá trị rỗng / bị thiếu |
+| Synthetic data | | Dữ liệu giả lập do mình tự sinh ra, cùng cấu trúc và quy luật với dữ liệu thật |
+
+### Bài toán và model
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Chronos / TimesFM | | Foundation model chuỗi thời gian của Amazon / Google, dự báo được mà không cần train |
+| ETS / Holt-Winters | Error, Trend, Seasonality | Model làm trơn hàm mũ, có xu hướng và mùa vụ |
+| Foundation model | | Model rất lớn được train sẵn trên lượng dữ liệu khổng lồ, dùng được cho nhiều bài toán |
+| Hierarchical forecasting | | Dự báo theo cấp: tổng toàn viện và từng nhóm máu, sao cho các phần cộng lại khớp với tổng |
+| Multivariate / Univariate | | Đa biến (dùng nhiều biến đầu vào) / đơn biến (chỉ dùng lịch sử của chính chuỗi đó) |
+| Prophet | | Thư viện dự báo của Facebook (Meta), dễ dùng |
+| TFT | Temporal Fusion Transformer | Model deep learning dự báo, có dùng biến ngoại sinh |
+| Time series | | Chuỗi thời gian: dữ liệu ghi theo thứ tự thời gian |
+| Zero-shot | | Dùng model có sẵn dự báo ngay, không cần train trên dữ liệu của mình |
+
+### Đánh giá và metric — Cách chia dữ liệu và đánh giá
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Cross-validation | | Đánh giá model trên nhiều lần chia dữ liệu khác nhau để kết quả ổn định hơn |
+
+### Đánh giá và metric — Metric cho bài toán dự báo số (đề tài máu)
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Coverage | | Tỷ lệ số ngày giá trị thật nằm trong khoảng dự báo |
+| MAPE | Mean Absolute Percentage Error | Sai số theo %; không dùng được khi giá trị thật = 0 |
+
+### Giám sát và train lại
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Trigger / Retrain trigger | | Điều kiện kích hoạt train lại: theo thời gian, hiệu suất, khối lượng dữ liệu, drift |
+
+### Công cụ và hạ tầng — Khái niệm
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| CD | Continuous Delivery | Tự động đóng gói và triển khai bản mới |
+| Lint | | Kiểm tra code có đúng quy ước viết không |
+| Repo | Repository | Kho chứa code của dự án (quản lý bằng Git) |
+
+### Công cụ và hạ tầng — Tên công cụ
+| Công cụ | Dùng để làm gì |
+|---|---|
+| Darts / sktime | Thư viện Python cho chuỗi thời gian |
+| SQLite / PostgreSQL | Hệ quản trị CSDL (SQLite: một file, đơn giản; PostgreSQL: đầy đủ) |
+| statsforecast / mlforecast / neuralforecast | Ba thư viện Python của Nixtla: model thống kê / model ML (LightGBM) / model deep learning |
+
+### Học thuật và tài liệu tham khảo
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| arXiv | | Trang đăng bài báo trước khi được duyệt |
+| CITI | Collaborative Institutional Training Initiative | Khóa học online về đạo đức nghiên cứu, bắt buộc trước khi được cấp quyền MIMIC |
+| DOI | Digital Object Identifier | Mã định danh duy nhất của một bài báo |
+| FPP3 | *Forecasting: Principles and Practice*, 3rd ed. | Sách miễn phí về dự báo của Hyndman |
+| Google Scholar | | Công cụ tìm bài báo khoa học |
+| MIMIC-IV | Medical Information Mart for Intensive Care | Bộ dữ liệu ICU công khai (Mỹ), cần đăng ký xin quyền |
+| PhysioNet | | Trang web cung cấp MIMIC và các bộ dữ liệu y tế khác |
+| PLOS ONE | | Tạp chí khoa học truy cập mở |
+| PMC | PubMed Central | Kho bài báo y sinh miễn phí |
+| PNAS | Proceedings of the National Academy of Sciences | Tạp chí khoa học uy tín của Mỹ |
+| Preprint | | Bản bài báo chưa qua phản biện |
+| Scoping review / Systematic review | | Bài tổng quan các nghiên cứu về một chủ đề |
 
 ---
 

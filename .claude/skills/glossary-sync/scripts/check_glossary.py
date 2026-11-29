@@ -1,18 +1,25 @@
 #!/usr/bin/env python3
-"""Liệt kê các từ viết tắt / thuật ngữ tiếng Anh trong tài liệu mà CHƯA có trong bảng thuật ngữ.
+"""Kiểm tra phần "📖 Thuật ngữ trong tài liệu này" ở đầu mỗi tài liệu trong docs/.
+
+Mỗi tài liệu chỉ giải thích từ MỚI. Một từ coi là "đã giải thích" nếu nằm trong phần thuật ngữ
+của chính tài liệu đó hoặc của một tài liệu đứng TRƯỚC nó theo thứ tự đọc
+(docs/notes/ theo tên file, rồi docs/meetings/ theo tên file).
+
+Script báo 2 loại:
+  - Ứng viên còn thiếu: từ viết tắt / tiếng Anh dùng trong tài liệu nhưng chưa được giải thích ở đâu.
+  - Lặp lại: từ trong phần thuật ngữ của tài liệu này đã được giải thích ở tài liệu trước → nên xóa.
 
 Cách dùng (chạy từ thư mục gốc của repo):
-    python3 -I .claude/skills/glossary-sync/scripts/check_glossary.py               # quét mọi file .md trong docs/
-    python3 -I .claude/skills/glossary-sync/scripts/check_glossary.py docs/notes/05-abc.md   # quét file cụ thể
+    python3 -I .claude/skills/glossary-sync/scripts/check_glossary.py                      # mọi tài liệu
+    python3 -I .claude/skills/glossary-sync/scripts/check_glossary.py docs/notes/05-abc.md  # một tài liệu
 
-Kết quả chỉ là DANH SÁCH ỨNG VIÊN (heuristic): cần người/Claude đọc lại và quyết định từ nào
-thật sự là thuật ngữ cần giải thích. Từ nào cố ý không đưa vào bảng thì thêm vào IGNORE bên dưới.
+Kết quả chỉ là gợi ý theo heuristic, cần đọc lại để quyết định. Từ cố ý bỏ qua thì thêm vào IGNORE.
 """
 import re
 import sys
 from pathlib import Path
 
-GLOSSARY = Path("docs/notes/00-thuat-ngu.md")
+SECTION_TITLE = "## 📖 Thuật ngữ trong tài liệu này"
 DOCS_DIR = Path("docs")
 
 # Từ tiếng Anh thông dụng / tên riêng không cần giải thích. Bổ sung khi gặp báo động giả.
@@ -39,7 +46,7 @@ IGNORE = {
     "giai", "dung", "doanh", "thao", "ngang", "ban", "con", "tin", "hai", "ba", "bao", "cho", "cao",
     "tai", "sau", "theo", "trong", "ngoai", "nhanh", "chung", "hang", "mang", "tham", "khao",
     "start", "text", "cited", "meeting", "video", "forecasts", "model_version", "t+h",
-    "ts", "ths", "tb", "tp", "hcm", "tphcm", "cntt", "vn",
+    "sung", "ts", "ths", "tb", "tp", "hcm", "tphcm", "cntt", "vn",
 }
 
 # Lấy trọn từ kể cả chữ có dấu, để "thuyết" không bị cắt thành "thuy"
@@ -84,26 +91,58 @@ def in_glossary(w: str, glossary: str) -> bool:
     return any(re.search(rf"(?<![a-z0-9]){re.escape(f)}(?![a-z0-9])", glossary) for f in forms)
 
 
+def reading_order() -> list:
+    return sorted(Path("docs/notes").glob("*.md")) + sorted(Path("docs/meetings").glob("*.md"))
+
+
+def glossary_section(text: str) -> str:
+    """Phần thuật ngữ ở đầu tài liệu (từ tiêu đề 📖 đến dòng --- kế tiếp)."""
+    s = text.find(SECTION_TITLE)
+    if s < 0:
+        return ""
+    e = text.find("\n---\n", s)
+    return text[s:e if e > 0 else len(text)]
+
+
+def section_terms(section: str) -> list:
+    rows = [l for l in section.splitlines() if l.startswith("|") and not l.startswith("|---")]
+    terms = [l.split("|")[1].strip() for l in rows]
+    return [t for t in terms if t not in ("Thuật ngữ", "Công cụ")]
+
+
 def main() -> int:
-    if not GLOSSARY.exists():
-        print(f"Không tìm thấy {GLOSSARY}. Hãy chạy từ thư mục gốc của repo.")
+    order = reading_order()
+    if not order:
+        print("Không tìm thấy tài liệu trong docs/. Hãy chạy từ thư mục gốc của repo.")
         return 2
-    glossary = GLOSSARY.read_text(encoding="utf-8").lower()
-    targets = [Path(p) for p in sys.argv[1:]] or sorted(DOCS_DIR.rglob("*.md"))
-    targets = [p for p in targets if p.resolve() != GLOSSARY.resolve()]
+    index = {p.resolve(): i for i, p in enumerate(order)}
+    sections = [glossary_section(p.read_text(encoding="utf-8")) for p in order]
+    targets = [Path(p) for p in sys.argv[1:]] or order
 
     total = 0
     for path in targets:
-        found = candidates(path.read_text(encoding="utf-8"))
-        missing = sorted((w for w in found if not in_glossary(w, glossary)),
-                         key=lambda w: (-found[w], w))
-        if missing:
-            total += len(missing)
-            print(f"\n## {path}  ({len(missing)} ứng viên)")
-            print(", ".join(f"{w}×{found[w]}" if found[w] > 1 else w for w in missing))
-    print(f"\nTổng: {total} ứng viên chưa có trong {GLOSSARY}." if total else "\nKhông có ứng viên nào bị thiếu.")
-    return 0
+        text = path.read_text(encoding="utf-8")
+        i = index.get(path.resolve(), len(order))
+        own = glossary_section(text)
+        earlier = "\n".join(sections[:i]).lower()
+        known = earlier + "\n" + own.lower()
 
+        found = candidates(text.replace(own, ""))
+        missing = sorted((w for w in found if not in_glossary(w, known)), key=lambda w: (-found[w], w))
+        repeated = [t for t in section_terms(own) if f"| {t.lower()} |" in earlier]
+
+        if not own:
+            print(f"\n## {path}\n⚠️  Chưa có phần '{SECTION_TITLE[3:]}' ở đầu tài liệu.")
+        if missing or repeated:
+            print(f"\n## {path}")
+            if missing:
+                total += len(missing)
+                print(f"Còn thiếu ({len(missing)}): " + ", ".join(f"{w}×{found[w]}" if found[w] > 1 else w for w in missing))
+            if repeated:
+                total += len(repeated)
+                print(f"Lặp lại từ tài liệu trước ({len(repeated)}): " + ", ".join(repeated))
+    print(f"\nTổng: {total} vấn đề." if total else "\nKhông có vấn đề nào.")
+    return 0
 
 if __name__ == "__main__":
     sys.exit(main())

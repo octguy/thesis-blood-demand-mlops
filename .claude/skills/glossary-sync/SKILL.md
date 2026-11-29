@@ -1,56 +1,61 @@
 ---
 name: glossary-sync
-description: Use whenever you create a new Markdown doc under docs/ in this thesis repo (notes, meeting reports, summaries), before saying the doc is done. The doc must start with a short section explaining only the abbreviations and English terms that have NOT been explained in any earlier doc; docs/notes/00-thuat-ngu.md is the running record of terms already explained.
+description: Use whenever you create or edit a Markdown doc under docs/ in this thesis repo (notes, meeting reports, summaries), before saying the doc is done. Each doc starts with its own "📖 Thuật ngữ trong tài liệu này" section that explains only the abbreviations and English terms NOT already explained in an earlier doc. There is no shared glossary file.
 ---
 
 # Glossary sync
 
-Người đọc **mới học ML/AI**, nhưng không muốn đọc lại những từ đã được giải thích. Vì vậy mỗi tài liệu mới tự có phần thuật ngữ ở đầu, **chỉ gồm từ mới**. Người dùng không phải làm gì thêm, mọi bước dưới đây Claude tự làm.
+Người đọc **mới học ML/AI**. Mỗi tài liệu tự giải thích thuật ngữ ở phần đầu, nhưng **chỉ những từ mới**: từ nào đã giải thích ở tài liệu trước thì không ghi lại. **Không có file thuật ngữ dùng chung.** Người dùng không phải làm gì, Claude tự làm các bước dưới đây.
 
-## Quy ước
+## Thứ tự đọc
 
-- `docs/notes/00-thuat-ngu.md` là **sổ ghi những từ người dùng đã được giải thích**. Từ nào đã có trong đó thì coi như người dùng đã biết.
-- Mỗi tài liệu **mới** có một phần ở đầu, ngay sau khối tiêu đề:
+`docs/notes/` theo tên file (01 → 02 → 03 → ...), rồi `docs/meetings/` theo tên file. Tài liệu mới đứng cuối thứ tự này, nên "từ đã biết" = mọi từ trong phần thuật ngữ của tất cả tài liệu đang có.
 
-  ```markdown
-  ---
+## Mẫu phần thuật ngữ
 
-  ## 📖 Thuật ngữ mới trong tài liệu này
+Ngay sau khối tiêu đề (tiêu đề `#` và các dòng `>` mô tả):
 
-  > Chỉ liệt kê từ chưa giải thích ở các tài liệu trước. Từ cũ tra trong [Bảng thuật ngữ](00-thuat-ngu.md).
+```markdown
+---
 
-  | Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
-  |---|---|---|
-  | ... | ... | ... |
+## 📖 Thuật ngữ trong tài liệu này
 
-  ---
-  ```
+> Chỉ gồm từ **mới**. Những từ đã giải thích ở tài liệu 01–NN không nhắc lại, xem lại phần đầu các tài liệu đó.
 
-  File trong `docs/meetings/` thì link là `../notes/00-thuat-ngu.md`.
-- Không có từ mới nào thì chỉ để một dòng: `> 📖 Không có thuật ngữ mới. Từ cũ tra trong [Bảng thuật ngữ](00-thuat-ngu.md).`
-- Các tài liệu cũ (01–04, báo cáo 02/12) giữ nguyên như hiện tại, không cần sửa lại.
+### <Tên nhóm>
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| ... | ... | ... |
 
-## Các bước (khi viết xong một tài liệu mới)
+---
+```
 
-1. Tìm ứng viên chưa có trong sổ:
+- Tiêu đề phần phải đúng chữ `## 📖 Thuật ngữ trong tài liệu này`, vì script dựa vào đó.
+- Chia nhóm theo các tên đang dùng ở các tài liệu trước (Khái niệm chung và quy trình, Nghiệp vụ máu và y tế, Dữ liệu, Feature engineering, Bài toán và model, Đánh giá và metric — ..., Triển khai (deployment), Giám sát và train lại, Công cụ và hạ tầng — Khái niệm / Tên công cụ, Học thuật và tài liệu tham khảo). Chỉ giữ nhóm có từ.
+- Không có từ mới thì thay bảng bằng một dòng: `> 📖 Không có thuật ngữ mới. Các từ đã giải thích ở tài liệu 01–NN.`
+
+## Các bước
+
+1. Viết xong nội dung tài liệu.
+2. Tìm từ chưa được giải thích:
    ```bash
    python3 -I .claude/skills/glossary-sync/scripts/check_glossary.py docs/path/to/file.md
    ```
-   Script chỉ gợi ý theo heuristic. Tự đọc lướt thêm để bắt cụm từ nhiều chữ và thuật ngữ tiếng Việt chuyên ngành.
-2. Loại bỏ tên riêng, từ thông dụng, từ tiếng Việt không dấu (có thể thêm vào `IGNORE` trong script).
-3. Viết phần **"Thuật ngữ mới trong tài liệu này"** ở đầu tài liệu với các từ còn lại:
+   Script báo **"Còn thiếu"** (từ dùng trong tài liệu chưa giải thích ở tài liệu này lẫn các tài liệu trước) và **"Lặp lại"** (từ trong phần thuật ngữ đã có ở tài liệu trước → xóa đi). Script chỉ gợi ý theo heuristic: tự đọc lướt thêm để bắt cụm từ nhiều chữ và thuật ngữ tiếng Việt chuyên ngành; tên riêng / từ thông dụng / tiếng Việt không dấu thì thêm vào `IGNORE` trong script.
+3. Thêm các từ còn thiếu vào phần thuật ngữ của tài liệu:
    - tiếng Việt đơn giản, một câu; thêm ví dụ về bài toán máu nếu giúp dễ hiểu
    - không dùng từ chuyên môn chưa được giải thích để giải thích
-   - xếp A–Z
-4. Chép đúng các dòng đó vào nhóm phù hợp trong `00-thuat-ngu.md` để lần sau coi là "đã biết", rồi chạy:
+   - gộp từ cùng họ vào một dòng: `Naive / Seasonal naive`
+4. Sắp xếp và kiểm tra lại:
    ```bash
-   python3 -I .claude/skills/glossary-sync/scripts/sort_glossary.py
+   python3 -I .claude/skills/glossary-sync/scripts/sort_glossary.py docs/path/to/file.md
+   python3 -I .claude/skills/glossary-sync/scripts/check_glossary.py docs/path/to/file.md
    ```
-5. Chạy lại bước 1 để chắc không còn sót.
+   Mong muốn: `Không có vấn đề nào.`
 
-## Khi sửa một tài liệu đã có
-Nếu phần thêm vào có từ mới, thêm từ đó vào phần thuật ngữ ở đầu chính tài liệu đó (hoặc tạo phần này nếu tài liệu chưa có) và vào `00-thuat-ngu.md`.
+## Khi sửa tài liệu cũ
+Phần mới thêm có từ chưa giải thích ở tài liệu đó hay các tài liệu trước nó thì thêm vào phần thuật ngữ của chính tài liệu đó. Không chuyển hay xóa từ ở tài liệu khác. Chạy `check_glossary.py` không tham số để chắc các tài liệu sau không bị lặp.
 
-## Quy ước viết khác
+## Quy ước khác
 - Trong nội dung, **giữ nguyên thuật ngữ tiếng Anh** (drift, rollback, pipeline...), không dịch từng chữ.
 - Khi báo cáo xong việc, nói ngắn gọn đã giải thích những từ mới nào.
