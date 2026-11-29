@@ -32,6 +32,15 @@
 
 ## 29/11/2026 (Chủ nhật)
 
+### Lộ trình học theo kết quả quiz — [tài liệu 09](notes/09-lo-trinh-hoc-ML-MLOps.md)
+- **Làm:** Thịnh làm quiz đầu vào 22 câu, được 13/22 (hạ tầng 9/10, dữ liệu và model 1/8). Viết tài liệu 09: kết quả từng module, phân vai, thứ tự học, và điều kiện hoàn thành gắn với code trong repo.
+- **Phát hiện:**
+  - Hai câu trả lời sai (lag 12, cách chia train/test cho chuỗi thời gian) nguy hiểm hơn các câu "Chưa biết", vì mình tưởng là đúng. Câu chia train/test chính là lỗi đã chỉ ra ở luận văn tham khảo.
+  - Pipeline **chưa có ETS và SARIMA**, dù findings.md hứa dùng làm baseline.
+  - Đề cương `DC KLTN0127` là đề tài cũ (mạng xã hội học tập). Người dùng xác nhận đề tài đã chính thức đổi sang dự báo nhu cầu máu.
+- **Điều chỉnh so với lộ trình gốc:** nhóm chỉ cần **hiểu**, phần xây dựng do Claude làm. Vì vậy mọi điều kiện "Xong khi" đổi từ "tự làm được X" thành "giải thích được X trong repo".
+- **Chưa chắc chắn:** chưa có kết quả quiz của bạn cùng nhóm nên chưa chốt ai phụ trách dữ liệu và model. Không có Python trong môi trường lần này nên không chạy được script `check_glossary.py`; phần thuật ngữ được kiểm tra thủ công bằng grep.
+
 ### Pipeline phiên bản 2: ngày lễ, đặt hàng theo phân vị, chạy thêm dữ liệu Malaysia
 - **Làm:** thêm feature ngày lễ (lịch nghỉ Trung Quốc trong `configs/holidays_cn.yaml`), model dự báo phân vị để đặt hàng, chọn phân vị trên năm validation 2018, chạy cùng pipeline trên dữ liệu Malaysia bằng `configs/malaysia.yaml`. Thêm 6 test (tổng 14). Mô tả cho báo cáo: [tài liệu 08](notes/08-pipeline-v2.md).
 - **Kết quả (năm 2019):** chi phí đặt hàng giảm **18,3%** so với phương án tốt nhất của v1 (5.612 → 4.583/ngày), số ngày thiếu giảm từ 172 xuống 113. Feature ngày lễ chỉ cải thiện sai số khoảng 2%. → Đổi chính sách đặt hàng quan trọng hơn đổi model.
@@ -153,3 +162,6 @@
 | Mời bạn cùng nhóm vào repo GitHub | Nhóm | Settings → Collaborators |
 | Hỏi tác giả bộ dữ liệu Zenodo: bệnh viện nào, xin bản đầy đủ bài báo | Nhóm | Yusen Xia, Georgia State University |
 | Pipeline v3: model registry, dự báo mỗi đêm, API, dashboard, giám sát drift, train lại tự động | Claude | Xem tài liệu 08, mục 6 |
+| Thêm ETS và SARIMA (statsforecast) vào pipeline làm baseline | Claude | findings.md hứa nhưng chưa có. Xem tài liệu 09, mục 4 |
+| Bạn cùng nhóm làm quiz đầu vào, chốt phân vai 2A/2B | Nhóm | Ghi kết quả vào tài liệu 09, mục 1 |
+| Học M5 → M7 → M6 theo tài liệu 09 | Thịnh | Khoảng 20–30 giờ |
