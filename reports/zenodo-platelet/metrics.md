@@ -3,8 +3,8 @@
 > File này được pipeline sinh tự động, không sửa tay.
 
 - Nguồn dữ liệu: `zenodo_platelet` (sha256 `31bb59b343dd…`)
-- Code: commit `191b9e4-dirty` · cấu hình `configs/zenodo.yaml`
-- MLflow run: `e477573b725b45fdb9333f5c13fce89c`
+- Code: commit `1604d3f` · cấu hình `configs/zenodo.yaml`
+- MLflow run: `514ea06827ce4d3baa6f5553c58301f3`
 - Test từ 2019-01-01, train lại mỗi 30 ngày
 
 - Dựng lại ngày 2016-01-01 → 2019-12-31 (1460 dòng), khớp 100% với cột thứ (đã sửa tên lệch), tháng, năm trong file.
