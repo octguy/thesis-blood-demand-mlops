@@ -30,6 +30,21 @@
 
 ---
 
+## 01/12/2026 (thứ Ba)
+
+### Gộp ETS/SARIMA, khóa phiên bản thư viện, chặn kết quả bệnh viện, chạy lại v2
+- **Làm:** commit ETS/SARIMA ở nhánh `wip/ets-sarima` (`bd60528`), gộp vào `main` trên v3 (`d37f577`), gộp sạch. Cài môi trường trên Windows (Python 3.12.10), **39 test** đều đạt.
+- **Phát hiện và sửa:** test mới cho thấy `StatsModel` (ETS) âm thầm trả về giá trị rỗng cho mọi ngày sau một ngày chưa biết `y` → dùng chính dự báo của ngày đó thay cho `y`; bỏ dòng rỗng ở cuối tập train; báo lỗi nếu rỗng ở giữa hoặc hở ngày (`d13c3b9`).
+- **Làm:** khóa phiên bản chính xác trong `requirements.lock.txt` (`c41eac9`), vì `requirements.txt` chỉ ghi phiên bản tối thiểu.
+- **Làm:** báo cáo của pipeline chứa giá trị thật theo ngày, nên nguồn nào không nằm trong danh sách công khai chỉ được ghi vào `data/private_reports/`; code kiểm tra trước khi đọc dữ liệu (`773dff9`). Đổi quy tắc: hỏi trước mỗi lần push (`d682edd`).
+- **Chạy lại v2** trên đúng file Zenodo cũ (trùng sha256), kết quả ghi vào thư mục không commit:
+  - Baseline và kiểm tra dữ liệu giống hệt; chỉ gradient boosting lệch nhẹ. Phương án rẻ nhất: 4.582,69 → **4.589,29**/ngày (+0,14%); lệch chi phí lớn nhất 0,71% (`gradient_boosting_q`). Thứ hạng và phân vị chọn (0,80) không đổi.
+  - Code cũ `48a22a9` và code mới cho kết quả giống hệt nhau trên máy này → lệch do môi trường (thư viện hoặc hệ điều hành), không do code.
+- **ETS/SARIMA trên Zenodo 2019 (chuỗi tổng, dự báo điểm):** MAE 14,88 và **14,53**, so với gradient boosting 15,02. Chi phí đặt hàng 5.224 và 5.292/ngày: rẻ hơn các dự báo điểm khác, đắt hơn các cách đặt theo phân vị.
+- **Chưa chắc chắn:** chưa biết thư viện nào gây lệch; `requirements.lock.txt` chưa thử trên macOS/Linux; chưa chạy lại v3 và Malaysia; năm 2019 đã được dùng nhiều lần nên so sánh trên 2019 không còn là kiểm tra độc lập.
+
+---
+
 ## 29/11/2026 (Chủ nhật)
 
 ### Phiên bản 3: vận hành hệ thống (registry, dự báo mỗi đêm, giám sát, tự train lại, API)
@@ -173,7 +188,7 @@
 | Đăng ký MIMIC-IV (mỗi người tự làm) | Nhóm | Theo tài liệu 05. Báo trước cho thầy về email xác nhận |
 | Mời bạn cùng nhóm vào repo GitHub | Nhóm | Settings → Collaborators |
 | Hỏi tác giả bộ dữ liệu Zenodo: bệnh viện nào, xin bản đầy đủ bài báo | Nhóm | Yusen Xia, Georgia State University |
-| Thêm ETS và SARIMA (statsforecast) vào pipeline làm baseline | Claude | findings.md hứa nhưng chưa có. Xem tài liệu 09, mục 4 |
+| Chạy ETS/SARIMA trên dữ liệu Malaysia; quyết định có đưa kết quả ETS/SARIMA vào `reports/` không | Nhóm | Đã có code và kết quả Zenodo (01/12), chưa commit báo cáo |
 | Bạn cùng nhóm làm quiz đầu vào, chốt phân vai 2A/2B | Nhóm | Ghi kết quả vào tài liệu 09, mục 1 |
 | Học M5 → M7 → M6 theo tài liệu 09 | Thịnh | Khoảng 20–30 giờ |
 | v4: Prefect lập lịch, Docker Compose, dashboard Streamlit, CI GitHub Actions | Claude | Xem tài liệu 10, mục 7 |
