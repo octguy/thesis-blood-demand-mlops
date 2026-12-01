@@ -11,12 +11,14 @@ Model được chọn trong cấu hình bằng `kind` (mặc định = `name`):
 - naive / seasonal_naive / moving_average_7: baseline, dự báo chính là một cột feature
 - gradient_boosting: cây gradient boosting; đặt params.loss = "quantile" để dự báo phân vị
 - residual_quantile: lấy một baseline rồi cộng phân vị của sai số trên tập train
+- ets / arima: model thống kê cổ điển (statsforecast), chỉ dùng chính chuỗi y, không dùng feature
 """
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
+from statsforecast.models import AutoARIMA, AutoETS
 
 from .features import BASELINE_COLUMNS, feature_columns
 
@@ -79,10 +81,52 @@ class ResidualQuantileModel:
         return np.clip(self.base.predict(frame) + self.offset, 0, None)
 
 
+class StatsModel:
+    """ETS hoặc (S)ARIMA của statsforecast, dự báo 1 ngày tới giống các model khác.
+
+    - fit: ước lượng tham số (và tự chọn dạng model: AutoETS / AutoARIMA) trên tập train.
+    - predict: với mỗi ngày t trong `frame`, GIỮ NGUYÊN tham số đã ước lượng, chỉ cập nhật trạng thái
+      bằng giá trị thật đến ngày t-1 (hàm `forward` của statsforecast), rồi dự báo ngày t.
+      Giống lag_1 của các model khác: tối nay biết số hôm nay, dự báo ngày mai. Không dùng y(t) trở đi.
+
+    Nếu chỉ dự báo một lần cho cả đoạn 30 ngày (h = 1..30) thì ETS/ARIMA bị thiệt so với các model
+    khác vốn được dùng số liệu mới mỗi ngày, nên so sánh sẽ không công bằng.
+
+    Giả định: các dòng trong frame là các ngày liên tiếp (ngày thiếu đã được điền ở bước ingest).
+    params: truyền thẳng cho AutoETS / AutoARIMA, ví dụ season_length: 7 cho mùa vụ theo tuần.
+    """
+
+    CLASSES = {"ets": AutoETS, "arima": AutoARIMA}
+
+    def __init__(self, name: str, kind: str, params: dict | None = None):
+        self.name = name
+        self.model = self.CLASSES[kind](**(params or {}))
+        self.history = np.empty(0)
+        self.train_end: pd.Timestamp | None = None
+
+    def fit(self, train: pd.DataFrame) -> "StatsModel":
+        self.history = train["y"].to_numpy(dtype=float)
+        self.train_end = train.index[-1]
+        self.model.fit(self.history)
+        return self
+
+    def predict(self, frame: pd.DataFrame) -> np.ndarray:
+        if self.train_end is None or frame.index[0] <= self.train_end:
+            raise ValueError("StatsModel chỉ dự báo các ngày nằm sau tập train")
+        y = frame["y"].to_numpy(dtype=float)
+        preds = np.empty(len(y))
+        for i in range(len(y)):
+            past = np.concatenate([self.history, y[:i]])   # chỉ đến ngày t-1
+            preds[i] = self.model.forward(y=past, h=1)["mean"][0]
+        return np.clip(preds, 0, None)
+
+
 def make_model(spec: dict):
     kind = spec.get("kind", spec["name"])
     if kind in BASELINE_COLUMNS:
         return BaselineModel(kind)
+    if kind in StatsModel.CLASSES:
+        return StatsModel(spec["name"], kind, spec.get("params"))
     if kind == "gradient_boosting":
         return GradientBoostingModel(spec["name"], spec.get("params"))
     if kind == "residual_quantile":

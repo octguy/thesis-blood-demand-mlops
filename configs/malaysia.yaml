@@ -38,6 +38,13 @@ models:
       min_samples_leaf: 20
       l2_regularization: 1.0
       random_state: 42
+  - name: ets
+    kind: ets
+    params: &weekly
+      season_length: 7
+  - name: sarima
+    kind: arima
+    params: *weekly
 
 output_dir: reports/malaysia-donations
 mlflow_tracking_uri: sqlite:///mlflow.db

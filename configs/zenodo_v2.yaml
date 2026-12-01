@@ -47,7 +47,14 @@ models:
       min_samples_leaf: 20
       l2_regularization: 1.0
       random_state: 42
-  - name: moving_average_7_q          # trung bình 7 ngày + phân vị q của sai số 365 ngày gần nhất
+  - name: ets                         # MỚI: AutoETS (tự chọn dạng ETS), mùa vụ theo tuần
+    kind: ets
+    params: &weekly
+      season_length: 7
+  - name: sarima                      # MỚI: AutoARIMA có mùa vụ theo tuần (SARIMA)
+    kind: arima
+    params: *weekly
+  - name: moving_average_7_q         # trung bình 7 ngày + phân vị q của sai số 365 ngày gần nhất
     kind: residual_quantile
     base: moving_average_7
     quantile: auto
