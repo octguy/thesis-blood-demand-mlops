@@ -4,9 +4,10 @@ Khóa luận: hệ thống MLOps dự báo nhu cầu máu cho bệnh viện. Tà
 
 ## Git workflow
 
-- Làm xong một thay đổi thì **tự commit và push lên `origin main`, không cần hỏi**.
+- Làm xong một thay đổi thì commit ở máy. **Trước MỖI lần push phải hỏi người dùng và chờ đồng ý**; đồng ý lần trước không tính cho lần sau.
 - Mỗi commit là một thay đổi có ý nghĩa riêng. Nhiều việc không liên quan thì tách thành nhiều commit.
 - **Không** force push, rewrite history, xóa branch hay đổi visibility của repo khi chưa hỏi người dùng.
+- **Không bao giờ** commit bất cứ thứ gì sinh ra từ dữ liệu bệnh viện: báo cáo, dự báo, số liệu giám sát, biểu đồ, cấu hình, con số chép vào tài liệu. Kết quả chỉ ghi vào `data/private_reports/`, cấu hình đặt tên `configs/hospital*.yaml` (git bỏ qua cả hai; code từ chối ghi kết quả ra chỗ khác).
 - **Không bao giờ** commit dữ liệu bệnh viện (`data/`), model (`models/`), file `.env` hay secret. `.gitignore` đã chặn, nhưng vẫn kiểm tra `git status` trước khi commit.
 
 ## Commit convention
