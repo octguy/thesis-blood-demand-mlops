@@ -17,6 +17,9 @@ data/**
 !data/**/
 !data/**/.gitkeep
 !data/README.md
+# Kết quả và cấu hình từ dữ liệu bệnh viện (đặt sau các dòng ! ở trên để luôn có hiệu lực)
+data/private_reports/
+configs/hospital*.yaml
 
 # --- Model artifacts / experiment tracking ---
 models/**

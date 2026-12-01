@@ -23,6 +23,7 @@ from .backtest import rolling_origin
 from .evaluate import accuracy_metrics, critical_ratio, order_cost, quantile_metrics
 from .features import build_features
 from .models import model_quantile
+from .privacy import check_output_dir
 from .validate import checks_to_frame, validate
 
 
@@ -101,6 +102,7 @@ def _sensitivity(frames, cfg, truth, imputed_days) -> pd.DataFrame:
 def run(config_path: str) -> pd.DataFrame:
     cfg = _resolve_config(yaml.safe_load(Path(config_path).read_text(encoding="utf-8")))
     out = Path(cfg["output_dir"])
+    check_output_dir(out, cfg["source"], config_path)
     out.mkdir(parents=True, exist_ok=True)
 
     # 1. Ingest

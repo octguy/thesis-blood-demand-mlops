@@ -31,6 +31,7 @@ from ..backtest import rolling_origin
 from ..evaluate import order_cost
 from ..features import build_features
 from ..pipeline import _file_sha256, _git_commit, _resolve_config, _series_frame
+from ..privacy import check_output_dir
 from .monitor import evaluate_rules, psi
 from .registry import Registry
 from .store import Store
@@ -54,6 +55,7 @@ def run(config_path: str, scenario: str) -> dict:
     sim = ops["simulation"]
     sim_start, sim_end = pd.Timestamp(sim["start"]), pd.Timestamp(sim["end"])
     out = Path(ops["output_dir"]) / scenario
+    check_output_dir(out, pcfg["source"], config_path, ops["pipeline_config"])
     out.mkdir(parents=True, exist_ok=True)
 
     # --- Dữ liệu (áp kịch bản nếu có) ---
