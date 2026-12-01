@@ -93,6 +93,10 @@ class StatsModel:
     khác vốn được dùng số liệu mới mỗi ngày, nên so sánh sẽ không công bằng.
 
     Giả định: các dòng trong frame là các ngày liên tiếp (ngày thiếu đã được điền ở bước ingest).
+
+    Dòng có y rỗng (ngày chưa biết y, build_features giữ lại để dự báo):
+    - fit: bỏ các dòng rỗng ở CUỐI tập train; rỗng ở giữa thì báo lỗi (vì sẽ làm lệch chu kỳ tuần).
+    - predict: ngày sau một ngày chưa biết y dùng chính dự báo của ngày đó thay cho y (dự báo nhiều bước).
     params: truyền thẳng cho AutoETS / AutoARIMA, ví dụ season_length: 7 cho mùa vụ theo tuần.
     """
 
@@ -105,6 +109,9 @@ class StatsModel:
         self.train_end: pd.Timestamp | None = None
 
     def fit(self, train: pd.DataFrame) -> "StatsModel":
+        train = train.loc[:train["y"].last_valid_index()]     # bỏ các dòng y rỗng ở cuối
+        if train["y"].isna().any():
+            raise ValueError("StatsModel không nhận y rỗng ở giữa tập train")
         self.history = train["y"].to_numpy(dtype=float)
         self.train_end = train.index[-1]
         self.model.fit(self.history)
@@ -113,11 +120,15 @@ class StatsModel:
     def predict(self, frame: pd.DataFrame) -> np.ndarray:
         if self.train_end is None or frame.index[0] <= self.train_end:
             raise ValueError("StatsModel chỉ dự báo các ngày nằm sau tập train")
-        y = frame["y"].to_numpy(dtype=float)
+        if frame.index[0] - self.train_end != pd.Timedelta(days=1):
+            raise ValueError("StatsModel phải dự báo từ ngày ngay sau tập train (không hở ngày)")
+        y = frame["y"].to_numpy(dtype=float, copy=True)
         preds = np.empty(len(y))
         for i in range(len(y)):
             past = np.concatenate([self.history, y[:i]])   # chỉ đến ngày t-1
             preds[i] = self.model.forward(y=past, h=1)["mean"][0]
+            if np.isnan(y[i]):
+                y[i] = preds[i]
         return np.clip(preds, 0, None)
 
 

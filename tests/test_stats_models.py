@@ -51,3 +51,40 @@ def test_predict_rejects_dates_inside_train():
     model = StatsModel("ets", "ets", {"season_length": 7}).fit(frame.iloc[:180])
     with pytest.raises(ValueError):
         model.predict(frame.iloc[170:190])
+
+
+@pytest.mark.parametrize("kind", ["ets", "arima"])
+def test_rows_with_empty_y(kind):
+    # build_features giữ lại dòng có y rỗng (ngày cần dự báo, chưa biết y)
+    frame = _frame()
+    train, test = frame.iloc[:180], frame.iloc[180:190]
+    spec = {"season_length": 7}
+    model = StatsModel("m", kind, spec).fit(train)
+    base = model.predict(test)
+
+    # 1. Dòng cuối chưa biết y: dự báo giống hệt khi đã biết y (dự báo không dùng y của chính ngày đó)
+    one = test.copy()
+    one.iloc[-1, 0] = np.nan
+    np.testing.assert_allclose(model.predict(one), base)
+
+    # 2. Hai dòng cuối chưa biết y: vẫn ra số hữu hạn, các dòng trước không đổi
+    two = test.copy()
+    two.iloc[-2:, 0] = np.nan
+    pred = model.predict(two)
+    assert np.isfinite(pred).all()
+    np.testing.assert_allclose(pred[:-1], base[:-1])
+
+    # 3. y rỗng ở cuối tập train: bỏ dòng đó, kết quả giống hệt train không có nó
+    tail = frame.iloc[:181].copy()
+    tail.iloc[-1, 0] = np.nan
+    np.testing.assert_allclose(StatsModel("m", kind, spec).fit(tail).predict(test), base)
+
+    # Bỏ dòng cuối rồi dự báo từ ngày sau nó thì hở 1 ngày, lệch thứ trong tuần: phải báo lỗi
+    with pytest.raises(ValueError, match="hở"):
+        StatsModel("m", kind, spec).fit(tail).predict(frame.iloc[181:190])
+
+    # 4. y rỗng ở GIỮA tập train làm lệch chu kỳ tuần: phải báo lỗi rõ ràng
+    hole = train.copy()
+    hole.iloc[90, 0] = np.nan
+    with pytest.raises(ValueError, match="rỗng"):
+        StatsModel("m", kind, spec).fit(hole)
