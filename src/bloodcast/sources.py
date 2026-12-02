@@ -119,3 +119,18 @@ def load_malaysia_donations(cfg: dict) -> SourceData:
     demand["series"] = "donations_" + demand["series"].astype(str)
     demand["y"] = demand["y"].astype(float)
     return SourceData(demand=demand[["date", "series", "y"]])
+
+
+@register("hospital_daily")
+def load_hospital_daily(cfg: dict) -> SourceData:
+    """File xuất của bệnh viện theo data contract (src/bloodcast/hospital.py), dữ liệu thật hoặc giả.
+
+    Không có trong danh sách nguồn công khai, nên kết quả chỉ được ghi vào data/private_reports/.
+    cfg: path, metadata (khai báo của file xuất), measure (issued | returned | net, bắt buộc chọn).
+    """
+    from .hospital import read_export, to_demand
+
+    if "measure" not in cfg:
+        raise ValueError("Cấu hình nguồn hospital_daily phải chọn 'measure' (issued | returned | net)")
+    table, notes = read_export(cfg["path"], cfg.get("metadata"))
+    return SourceData(demand=to_demand(table, cfg["measure"]), notes=notes + [f"Giá trị dự báo: {cfg['measure']}."])
