@@ -30,6 +30,15 @@
 
 ---
 
+## 02/12/2026 (thứ Tư)
+
+### Data contract cho dữ liệu bệnh viện, dữ liệu giả, đề xuất target theo chu kỳ
+- **Làm:** đối chiếu tài liệu 06 với bảng dữ liệu trong kế hoạch, chốt danh sách trường và viết data contract 0.1 ([tài liệu 11](notes/11-hop-dong-du-lieu-benh-vien.md)); code kiểm tra contract, loader `hospital_daily` và bộ sinh dữ liệu giả (`0264aea`). Viết đề xuất target theo chu kỳ đặt máu và hàm chi phí, **chưa code** ([tài liệu 12](notes/12-de-xuat-target-chu-ky-dat-mau.md)).
+- **Quyết định trong contract:** ô trống = không biết, khác 0; thiếu dòng là lỗi (ngày không có hoạt động phải ghi 0); cột lạ bị từ chối; giờ chốt ngày và cách ghi ngày trả về phải khai báo; lệch cân bằng tồn kho chỉ cảnh báo.
+- **Phát hiện:** lượng ròng (xuất − trả về) theo ngày có thể âm, mà bước kiểm tra hiện tại dừng khi gặp số âm. Đây là một lý do để chuyển sang target theo chu kỳ.
+- **Kiểm tra:** 20 test mới, tổng **59 test** đạt. Ba kiểm tra ngược (cố tình cho code coi ô trống là 0, cho thiếu dòng, nhận cột lạ) đều bị test bắt. Pipeline chạy hết trên dữ liệu giả, kết quả chỉ nằm trong `data/private_reports/`.
+- **Chưa chắc chắn:** contract chưa được bệnh viện xem; mọi mô tả quy trình đặt máu đến từ phỏng vấn; MLflow vẫn chép báo cáo vào `mlruns/` (git bỏ qua nhưng nằm ngoài `data/private_reports/`).
+
 ## 01/12/2026 (thứ Ba)
 
 ### Gộp ETS/SARIMA, khóa phiên bản thư viện, chặn kết quả bệnh viện, chạy lại v2
@@ -189,6 +198,8 @@
 | Mời bạn cùng nhóm vào repo GitHub | Nhóm | Settings → Collaborators |
 | Hỏi tác giả bộ dữ liệu Zenodo: bệnh viện nào, xin bản đầy đủ bài báo | Nhóm | Yusen Xia, Georgia State University |
 | Chạy ETS/SARIMA trên dữ liệu Malaysia; quyết định có đưa kết quả ETS/SARIMA vào `reports/` không | Nhóm | Đã có code và kết quả Zenodo (01/12), chưa commit báo cáo |
+| Quyết định 6 điểm ở tài liệu 12 (target, cách báo cáo chi phí, tiểu cầu, mức chi tiết, mức bù, thời gian để riêng) | Nhóm + thầy | Chưa code target theo chu kỳ trước khi chốt |
+| Gửi bệnh viện các câu hỏi ở tài liệu 11, mục 4 (giờ chốt ngày, ô trống, ngày trả về, thể tích túi...) | Nhóm | Câu trả lời có thể đổi contract |
 | Bạn cùng nhóm làm quiz đầu vào, chốt phân vai 2A/2B | Nhóm | Ghi kết quả vào tài liệu 09, mục 1 |
 | Học M5 → M7 → M6 theo tài liệu 09 | Thịnh | Khoảng 20–30 giờ |
 | v4: Prefect lập lịch, Docker Compose, dashboard Streamlit, CI GitHub Actions | Claude | Xem tài liệu 10, mục 7 |
