@@ -13,6 +13,7 @@
 ### Nghiệp vụ máu và y tế
 | Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
 |---|---|---|
+| HGH / JH | Hamilton General Hospital / Juravinski Hospital | Hai bệnh viện ở Hamilton (Canada) trong bài B8; HGH nhỏ hơn, dùng khoảng 5 đơn vị tiểu cầu/ngày, JH khoảng 11 |
 | Substitution | | Dùng thay: khi thiếu loại này thì lấy loại khác phù hợp, ví dụ dùng tiểu cầu "trẻ" cho yêu cầu không đòi hỏi tuổi túi máu |
 | YUPR | Youngest Unit for Predicted Returns | Chính sách xuất kho: nếu model đoán yêu cầu sẽ trả túi về thì xuất túi trẻ nhất, ngược lại xuất túi già nhất |
 
@@ -23,6 +24,7 @@
 | Argmin | | "Giá trị làm cho biểu thức nhỏ nhất", ví dụ số lượng đặt làm chi phí trung bình nhỏ nhất |
 | Asymptotically optimal | | Tối ưu tiệm cận: khi dữ liệu càng nhiều thì quyết định càng gần quyết định tốt nhất có thể |
 | AUTO-N / AUTO-12 / AVG | | Hai cách gộp nhiều model ở bài Phần Lan: AUTO-N mỗi tuần chọn model có sai số thấp nhất trong N tuần trước (AUTO-12: 12 tuần); AVG lấy trung bình dự báo của mọi model |
+| Base-stock | | Cách đặt hàng "bù lên đủ một mức": mỗi ngày đặt thêm sao cho hàng có sẵn cộng hàng đặt bằng mức đã định; bài B8 cho mức này thay đổi theo feature |
 | Cluster | | Ở bài Oroojlooyjadid: nhóm các quan sát có cùng giá trị feature, ví dụ cùng thứ và cùng ngành hàng |
 | Coefficient of prescriptiveness (P) | | Giống R² nhưng cho quyết định: P = 1 là tốt như biết trước tương lai, P = 0 là không hơn gì việc bỏ qua feature |
 | Contextual optimization | | Tối ưu quyết định có dùng thông tin bối cảnh (feature) đi kèm, tên chung cho nhóm phương pháp như Bertsimas & Kallus |
@@ -40,6 +42,7 @@
 | Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
 |---|---|---|
 | AUROC | Area under the receiver operating characteristic curve | Thước đo model phân loại từ 0,5 (đoán ngẫu nhiên) đến 1 (hoàn hảo), ví dụ đoán yêu cầu có túi bị trả về hay không |
+| R² | Coefficient of determination | Tỷ lệ biến động của dữ liệu mà model giải thích được: 1 là đoán đúng hết, 0 là không hơn gì đoán bằng trung bình |
 
 ### Học thuật và tài liệu tham khảo
 | Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
@@ -47,6 +50,7 @@
 | BSD-3 / CC BY-NC / CC BY-NC-ND | | Các loại giấy phép: BSD-3 cho sửa và dùng lại code nhưng phải giữ dòng bản quyền; CC BY-NC cấm dùng thương mại; ND cấm cả việc sửa nội dung |
 | Crossref | | Cơ quan cấp mã DOI, có API trả về danh sách tài liệu tham khảo của bài báo |
 | JORS / IISE / POMS / IJF | J. of the Operational Research Society / IISE Transactions / Production and Operations Management / Int. J. of Forecasting | Tên viết tắt của các tạp chí trong tài liệu này |
+| PRISMA | Preferred Reporting Items for Systematic Reviews and Meta-Analyses | Quy trình chuẩn để làm và báo cáo một tổng quan hệ thống: tìm bài ở đâu, loại bài theo tiêu chí nào, còn lại bao nhiêu bài |
 | SSRN / SciELO | Social Science Research Network / Scientific Electronic Library Online | Kho bài báo trực tuyến: SSRN cho bản thảo kinh tế, quản trị; SciELO cho tạp chí Mỹ Latinh |
 
 ---
@@ -63,7 +67,8 @@
 5. **Bài mới đáng chú ý nhất cho phần MLOps:** Turkulainen et al. 2022 (Phần Lan, Hà Lan) **tự động chọn model** theo sai số gần đây trong một thư viện 14 model, hoặc lấy trung bình tất cả. Hai cách này ngang model tốt nhất, và khác biệt giữa các cách **không có ý nghĩa thống kê**. Gần với ý tưởng champion/challenger của repo.
 6. **Trả về máu:** Farrington et al. 2024 (UCLH, London) ghi nhận 8% số tiểu cầu xuất ra không được truyền. Họ dự báo yêu cầu nào sẽ có túi bị trả, rồi xuất túi "trẻ" cho yêu cầu đó, giảm hủy 14% (từ 0,91% xuống 0,78%) trong mô phỏng. Liên quan trực tiếp tới việc "khoảng một nửa máu dự trù cho mổ bị trả về" trong handoff.
 7. **Tổng quan tài liệu** (Maynard et al. 2023, 93 bài ML trong truyền máu): các bài về tồn kho đa số **chỉ một trung tâm, chưa kiểm định tiến cứu, hiếm khi công bố code và dữ liệu**. Đây là khoảng trống mà một pipeline MLOps có thể nhắm tới.
-8. **Chưa đọc được:** toàn văn bài Liang 2026, Luo & Chen 2020/2021, Abolghasemi 2023, Fanoodi 2019, Oliveira & Reis 2020, Abouee-Mehrizi et al. 2022 (POMS). Có tóm tắt thì dùng tóm tắt, còn lại ghi "chưa đọc".
+8. **Bổ sung 03/12/2026:** đọc được **bài POMS 2022** của nhóm Hamilton qua luận án tiến sĩ của Mirjalili (chương 4 chính là bài này, mục 4.B8): cách làm giống ý tưởng bài Liang (học thẳng mức tồn kho cần có từ feature, hàm loss là chi phí) nhưng **train 2015–2016, test 2017** theo thời gian. Đọc được **Oliveira & Reis 2020** (mục 4.B9).
+9. **Chưa đọc được:** toàn văn bài Liang 2026 (bản AAM có giấy phép CC BY nhưng trang tải chặn tải tự động, cần mở bằng trình duyệt), Luo & Chen 2020/2021, Abolghasemi 2023, Mirjalili et al. 2022 (Transfusion), Fanoodi 2019. Có tóm tắt thì dùng tóm tắt, còn lại ghi "chưa đọc".
 
 ---
 
@@ -84,6 +89,8 @@
 | B5 | Sun et al. (2021), *RBC Inventory-Management System Based on XGBoost Model* | Chỉ tóm tắt | Europe PMC (PMID 33707845) |
 | B6 | Fanoodi, Malmir, Jahantigh (2019), Computers in Biology and Medicine | Chỉ tóm tắt | Europe PMC (PMID 31536834) |
 | B7 | Xie et al. (2025), *…factors that influence clinical blood demand in the Suzhou area*, Scientific Reports | **Toàn văn** | Europe PMC (PMC12215892) |
+| B8 | Abouee-Mehrizi, Mirjalili, Sarhangian (2022), POMS: đặt hàng tiểu cầu theo dữ liệu khi tuổi túi máu không chắc chắn | **Toàn văn qua luận án** (chương 3–4, đọc phần dữ liệu và kết quả) | Mirjalili, *Data-driven Modelling and Control of Hospital Blood Inventory*, luận án tiến sĩ, ĐH Toronto 2022 (kho mở utoronto.scholaris.ca) |
+| B9 | Oliveira & Reis (2020), *What are the perspectives for blood donations and blood component transfusion worldwide? A systematic review of time series studies*, São Paulo Medical Journal | **Toàn văn** (CC BY) | Europe PMC (PMC9673854) |
 
 Các bài B lấy từ danh sách tài liệu 03 mục 6.1 (Fanoodi, scoping review) và từ những bài **trích dẫn Guan 2017** (OpenAlex, ưu tiên bài có toàn văn mở).
 
@@ -229,7 +236,7 @@ Chỉ đọc tóm tắt; không thấy dùng dữ liệu thật trong tóm tắt
 - **Bối cảnh:** mạng lưới bệnh viện ở **Hamilton (Canada)**, cùng nơi với bài Motamedi và Li ở tài liệu 13. Tiểu cầu chỉ còn 3–5 ngày sau xét nghiệm, và **hạn dùng còn lại khi nhận hàng không cố định**, có thể phụ thuộc vào số lượng đặt.
 - **Mô hình:** quyết định đặt hàng mỗi ngày được viết thành MDP với 4 loại chi phí: hết hạn, thiếu, tồn kho, phí đặt hàng. Vì không giải chính xác được, bài dùng **ADP** (xấp xỉ quy hoạch động).
 - **Kết quả** (theo bài, so với thực tế của bệnh viện): số ngày có đặt hàng giảm 35%, tổng lượng đặt giảm 5%, tồn kho trung bình giảm 33%, **hủy giảm 57%, thiếu giảm 66%**. Khoảng cách với lời giải tối ưu dưới 2%. **Bỏ qua sự không chắc chắn của hạn dùng có thể làm tệ hơn tới 32%.**
-- **Nhận xét:** hai bài cùng nhóm (bài POMS 2022 của cùng tác giả chưa đọc được; theo bảng của scoping review: hủy 4,01% → 2,54%, thiếu 0,44% → 0,05%) cho thấy phần "tồn kho" có thể quan trọng ngang phần "dự báo". Mô phỏng tồn kho của khóa luận nên ghi rõ giả định về tuổi túi máu khi nhận.
+- **Nhận xét:** cùng nhóm này còn bài POMS 2022 (mục 4.B8). Hai bài cho thấy phần "tồn kho" có thể quan trọng ngang phần "dự báo". *(Đính chính 03/12/2026: bản trước ghi con số "hủy 4,01% → 2,54%, thiếu 0,44% → 0,05%" là của bài POMS. Sai: scoping review lấy số này từ một bài khác, Mirjalili et al. 2022 trên tạp chí Transfusion, DOI 10.1111/trf.17080, chưa đọc được.)* Mô phỏng tồn kho của khóa luận nên ghi rõ giả định về tuổi túi máu khi nhận.
 
 ### 4.B4 Maynard et al. (2023): scoping review ML trong truyền máu
 
@@ -241,7 +248,7 @@ Chỉ đọc tóm tắt; không thấy dùng dữ liệu thật trong tóm tắt
 |---|---|---|
 | Guan 2017 | Dự báo tiểu cầu | Hủy 10,5% → 3,2% (mô phỏng) |
 | Li 2022 | STL + XGBoost, hồng cầu | Chi phí −43%, không thiếu (mô phỏng) |
-| Mirjalili 2022 | Tiểu cầu ngày tới | Hủy 4,01% → 2,54%, thiếu 0,44% → 0,05% (mô phỏng) |
+| Mirjalili 2022 (Transfusion, khác bài POMS) | Tiểu cầu ngày tới | Hủy 4,01% → 2,54%, thiếu 0,44% → 0,05% (mô phỏng) |
 | **Quinn 2019** | Đề xuất số hồng cầu cần đặt | **Đã đưa vào dùng thật:** hủy 1,72% → 0,72% trong 12 tháng sau so với 12 tháng trước |
 | Schilling 2022 | Tiểu cầu (Aachen) | Thiếu 6,5% → 2%, hủy 10% → 5% (mô phỏng) |
 | Sun 2021 | Hồng cầu theo nhóm ABO | XGBoost MAE 5,91–11,19 |
@@ -270,6 +277,36 @@ Chỉ đọc tóm tắt; không thấy dùng dữ liệu thật trong tóm tắt
 - Kết luận: nhóm "truyền máu" (gắn với số ca mổ) và "giường bệnh" là quan trọng nhất trong ngắn và trung hạn; nhóm thảm họa ít ảnh hưởng.
 - **Nhận xét:** đây là ý kiến chuyên gia, không phải đo từ dữ liệu, và không nói gì về Tết hay ngày lễ. Chỉ dùng được để biện minh việc hỏi bệnh viện về số ca mổ và số giường.
 
+### 4.B8 Abouee-Mehrizi, Mirjalili, Sarhangian (2022, POMS): đặt tiểu cầu thẳng từ feature
+
+Đọc qua luận án tiến sĩ của Mirjalili (ĐH Toronto, 2022). Luận án ghi rõ chương 4 dựa trên bài POMS này. Các số dưới đây lấy từ luận án; bản in trên tạp chí có thể khác chút ít.
+
+- **Dữ liệu:** 2 bệnh viện ở Hamilton (Canada), 2015–2017, đặt tiểu cầu từ Canadian Blood Services mỗi ngày. Bệnh viện nhỏ (HGH) dùng trung bình **5,4 đơn vị/ngày (SD 3,6)**, bệnh viện lớn (JH) **11,5 (SD 4,7)**. Cả hai đều **dao động mạnh hơn Poisson**, giống Zenodo (tài liệu 14, mục 1.1).
+- **Dự báo khó:** hồi quy tuyến tính với **52 feature** (thứ, tháng, ngày lễ, lượng dùng tuần trước, số bệnh nhân có tiểu cầu thấp, số ca nhập viện…) chỉ giải thích được **tối đa 17% (HGH) và 32% (JH)** biến động trên dữ liệu ngoài mẫu (R²). Tác giả kết luận: dự báo rồi mới đặt hàng thì kết quả kém, nên phải **tính chi phí đặt hàng ngay khi học**.
+- **Tuổi túi máu khi nhận không cố định:** túi đến bệnh viện còn 1–5 ngày dùng. Tuổi này phụ thuộc thứ trong tuần, tháng, và **cả số lượng đặt** (đặt nhiều thì dễ nhận túi cũ hơn).
+- **Cách làm:** mức tồn kho cần có mỗi ngày (base-stock) = một hàm tuyến tính của feature. Hệ số được chọn để **chi phí hủy + chi phí đặt khẩn cấp** trên dữ liệu train nhỏ nhất. Có thêm bản "robust" chống trường hợp tuổi túi máu xấu nhất. Đây là cùng ý tưởng "học thẳng ra quyết định" với bài Liang (tài liệu 13), nhưng mô hình tuyến tính, dễ giải thích.
+- **Đánh giá:** **train 2015–2016, test 2017**, theo thời gian. Dùng 25 feature. Mô phỏng lại cả tuổi túi máu khi đổi số lượng đặt.
+- **Kết quả** (so với thực tế năm 2017 của bệnh viện):
+  - HGH, tỷ lệ chi phí c = 2: số lượng đặt giảm 5%, **tỷ lệ đặt khẩn cấp 13,9% → 2,54%** (−82%), **tỷ lệ hủy 8,7% → 4,05%** (−53%).
+  - JH: đặt khẩn cấp giảm 99%, hủy giảm 93% (từ 8,48% và 2,28%).
+  - So với các cách khác ở HGH, c = 1: chi phí thấp hơn 20% so với base-stock cố định, 6% so với **dự báo bằng Lasso rồi mới đặt**, 9% so với quy hoạch động tốt nhất. Khi c = 6, hai cách sau lại tốt hơn (10% và 5%).
+  - **Thêm feature (52 thay vì 25) không chắc giúp** trên dữ liệu test. Chỉ dùng feature thứ trong tuần thì cách "dự báo rồi đặt" ngang cách của tác giả.
+  - Chi phí ngoài mẫu cao hơn trong mẫu rất nhiều (tới 87% khi c = 6): học trên quá khứ dễ "quá khớp".
+- **Nhận xét cho khóa luận:**
+  - Đây là bằng chứng gần nhất cho câu hỏi "dự báo rồi đặt" hay "học thẳng ra quyết định": thắng khi chi phí thiếu không quá cao, nhưng **không thắng chắc**, và khác biệt nhỏ khi ít feature.
+  - Bệnh viện nhỏ dùng khoảng 5 đơn vị/ngày mà R² chỉ 17%: dự báo tiểu cầu theo ngày ở quy mô một bệnh viện **khó về bản chất**, không phải do model kém.
+  - Tỷ lệ đặt khẩn cấp là một metric nên ghi lại nếu bệnh viện có dữ liệu.
+
+### 4.B9 Oliveira & Reis (2020): tổng quan hệ thống các chuỗi thời gian hiến và truyền máu
+
+- São Paulo Medical Journal 138(1). Tổng quan hệ thống theo PRISMA, bài đăng 2005–2018: từ 1.814 bài còn **13 bài**, phần lớn ở châu Âu và Bắc Mỹ, chuỗi dài 1–61 năm.
+- **Không phải bài về model dự báo:** các bài trong tổng quan chủ yếu mô tả xu hướng và đặc điểm người hiến/người nhận.
+- Kết quả chính:
+  - Xu hướng chung: **nhu cầu truyền tăng, lượng hiến giảm**, chủ yếu do dân số già. Người từ 65 tuổi trở lên nhận khoảng 43–59% số lần truyền (tùy nước).
+  - **Mùa vụ:** lượng hiến giảm vào tuần có ngày lễ (giống Malaysia, tài liệu 14). Các chuỗi truyền máu trong tổng quan **không thấy mùa vụ**.
+  - Nguyên nhân tăng nhu cầu hay được nêu: thêm ca mổ, bệnh tim mạch, ung thư.
+- **Nhận xét:** ít giá trị cho phần phương pháp. Dùng được ở phần mở đầu khóa luận (vì sao nhu cầu máu cần dự báo) và để nói rằng ngày lễ ảnh hưởng **phía cung** rõ hơn phía cầu, trong khi Zenodo cho thấy Tết ảnh hưởng cả phía cầu.
+
 ---
 
 ## 5. Bảng tổng hợp
@@ -286,6 +323,8 @@ Chỉ đọc tóm tắt; không thấy dùng dữ liệu thật trong tóm tắt
 | B5 Sun | Không rõ | Ngày, hồng cầu, 2014–2017 | XGBoost | Không rõ | MAE 5,9–11,2 |
 | B6 Fanoodi | Zahedan (Iran) | Ngày, 8 loại tiểu cầu | ANN, ARIMA | Không rõ | Tốt hơn cách đang dùng (không có số) |
 | B7 Xie | Tô Châu | Khảo sát 422 chuyên gia | Delphi + phân tích nhân tố | | 6 nhóm yếu tố |
+| B8 Abouee-Mehrizi (POMS) | Hamilton | Ngày, tiểu cầu, 2 bệnh viện | Base-stock tuyến tính học theo chi phí | **Train 2015–16, test 2017** | Hủy −53%, đặt khẩn cấp −82% (HGH); hơn Lasso-rồi-đặt 6% khi c = 1, thua khi c = 6 |
+| B9 Oliveira & Reis | Tổng quan | 13 bài | | | Nhu cầu tăng, hiến giảm; hiến giảm dịp lễ |
 
 ---
 
@@ -297,6 +336,7 @@ Chỉ đọc tóm tắt; không thấy dùng dữ liệu thật trong tóm tắt
 
 **Về dự báo và quyết định**
 - Lý thuyết (Elmachtoub & Grigas) và thực tế (Aachen, tài liệu 13) cùng cho thấy: model chính xác hơn chưa chắc ra quyết định tốt hơn. Khóa luận nên báo cáo **cả** sai số dự báo **lẫn** chi phí hoặc tỷ lệ hủy/thiếu trong mô phỏng.
+- Bài POMS 2022 (B8) là phép so trực tiếp "dự báo rồi đặt" với "học thẳng ra quyết định" trên dữ liệu tiểu cầu theo ngày, đánh giá theo thời gian: học thẳng thắng ít (6%) khi chi phí thiếu thấp, thua khi chi phí thiếu cao, và ngang nhau khi chỉ dùng feature thứ trong tuần. Nếu khóa luận làm phần quyết định thì nên dùng "dự báo rồi đặt" làm baseline bắt buộc.
 - Phía tồn kho có những yếu tố quan trọng ngang dự báo: tuổi túi máu khi nhận (B3), túi bị trả về (B2), dùng thay giữa các loại (P5).
 
 **Về MLOps**
@@ -307,10 +347,9 @@ Chỉ đọc tóm tắt; không thấy dùng dữ liệu thật trong tóm tắt
 
 ## 7. Chưa đọc được / chưa chắc chắn
 
-- **Toàn văn Liang 2026** vẫn chưa có (tài liệu 13, mục 6).
-- **Abolghasemi et al. 2023** (IJF): không có cả tóm tắt; nên tải qua thư viện trường.
-- **Oliveira & Reis 2020** (tổng quan hệ thống chuỗi thời gian về hiến và truyền máu): link PDF của SciELO trả về trang HTML, chưa đọc.
-- **Abouee-Mehrizi, Mirjalili, Sarhangian 2022** (POMS, tiểu cầu với hạn dùng không chắc chắn): SSRN chặn; số liệu ở trên lấy gián tiếp từ bảng của scoping review.
+- **Toàn văn Liang 2026** vẫn chưa có. Kho ĐH Birmingham có bản AAM (giấy phép CC BY), nhưng link tải PDF bị chặn bằng trang kiểm tra trình duyệt nên không tải tự động được (kiểm tra 03/12/2026); mở bằng trình duyệt thì tải được.
+- **Abolghasemi et al. 2023** (IJF), **Luo & Chen 2020, 2021** (JORS), **Mirjalili et al. 2022** (Transfusion, DOI 10.1111/trf.17080): OpenAlex ghi là bài đóng, không có bản mở nào (kiểm tra 03/12/2026). Cần tải qua thư viện trường.
+- **Bài POMS 2022:** đọc qua luận án, chưa đối chiếu với bản in trên tạp chí. Chưa đọc chương 5–6 của luận án (hồng cầu, quy hoạch động).
 - **Kopach et al. 2008**, **Blake 2009** và các bài tồn kho cổ điển trong danh sách tham khảo của Liang: chưa đọc.
 - **Bài B3:** chỉ đọc phần mở đầu và các con số kết quả chính; chưa kiểm tra bảng chi tiết.
 - **Bài P2:** con số chi phí của từng phương pháp trên dữ liệu thật không ghép chắc chắn được (đoạn văn có 5 số cho 4 tên).

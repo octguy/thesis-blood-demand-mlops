@@ -86,6 +86,8 @@ IGNORE = {
     "heterogeneous", "issuing", "linear", "making", "optimal", "optimization", "policies",
     "quantitative", "reducing", "replenishment", "satisficing", "service", "support", "through",
     "uncertainty", "unreliable", "waste",
+    "paulo", "toronto", "utoronto", "scholaris", "data-driven", "donations", "modelling",
+    "perspectives", "studies", "worldwide", "pmc9673854",
 }
 
 # Lấy trọn từ kể cả chữ có dấu, để "thuyết" không bị cắt thành "thuy"
