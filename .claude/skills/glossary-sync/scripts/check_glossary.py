@@ -72,6 +72,20 @@ IGNORE = {
     "pmc11037532", "maxtemp", "mintemp", "randomforest", "assumptions", "transplant",
     # Tên riêng (cơ sở, ngày lễ, nơi chốn) ở tài liệu 14
     "pusat", "darah", "negara", "aidilfitri", "al-fitr", "ramadan", "bengal", "chay",
+    # Tên tác giả, nơi chốn, chữ trong tên bài báo và mã định danh ở tài liệu 15
+    "elmachtoub", "grigas", "abolghasemi", "farrington", "abouee-mehrizi", "maynard", "turkulainen",
+    "mirjalili", "sarhangian", "oliveira", "reis", "abbasi", "hosseinifard", "alimam", "utley",
+    "wong", "arvas", "janssen", "wemelsfelder", "evans", "stanworth", "blake", "kopach", "quinn",
+    "fischer", "ayer", "belien", "jagannathan", "jahantigh", "malmir", "kort", "mandi", "nahmias",
+    "perakis", "pierskalla", "prastacos", "roach", "rudin", "vahn", "sadana", "thiele", "zhou",
+    "goodfellow", "wooldridge", "larry", "lawrence", "london", "suzhou", "zahedan", "uclh", "sanquin",
+    "finnish", "college", "indian", "hematol", "transfus", "mnsc", "pmc12215892", "pmc9325496",
+    "pentaho", "imdb", "rotten", "tomatoes", "dvd", "blu-ray", "link", "science", "smart",
+    "approximate", "autonomous", "chain", "clinical", "dynamic", "factors", "happy", "influence",
+    "inventory-management", "many", "returns", "banks", "classes", "collection", "emergency",
+    "heterogeneous", "issuing", "linear", "making", "optimal", "optimization", "policies",
+    "quantitative", "reducing", "replenishment", "satisficing", "service", "support", "through",
+    "uncertainty", "unreliable", "waste",
 }
 
 # Lấy trọn từ kể cả chữ có dấu, để "thuyết" không bị cắt thành "thuy"
