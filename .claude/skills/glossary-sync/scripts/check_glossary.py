@@ -58,7 +58,7 @@ IGNORE = {
     "tai", "sau", "theo", "trong", "ngoai", "nhanh", "chung", "hang", "mang", "tham", "khao",
     "start", "text", "cited", "meeting", "video", "forecasts", "model_version", "t+h",
     "sung", "ts", "ths", "tb", "tp", "hcm", "tphcm", "cntt", "vn",
-    "loan", "thai", "thua", "tq", "cn",
+    "loan", "thai", "thua", "tq", "cn", "nghe",
     # Tên tác giả, nơi chốn, chữ trong tên bài báo và mã định danh ở tài liệu 13
     "shiraz", "iran", "nandi", "roberts", "birmingham", "sarvestani", "schilling", "usd",
     "bertsimas", "kallus", "oroojlooyjadid", "snyder", "chiang", "down", "heddle", "bayati",

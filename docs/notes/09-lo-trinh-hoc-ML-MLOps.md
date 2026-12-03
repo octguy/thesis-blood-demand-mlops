@@ -16,6 +16,23 @@
 | Phân rã chuỗi | Time series decomposition | Tách một chuỗi thành ba phần cộng lại: xu hướng (đi lên/xuống dài hạn), mùa vụ (lặp lại theo chu kỳ) và phần dư (nhiễu còn lại) |
 | Resample | | Lệnh pandas gom dữ liệu theo khung thời gian mới, ví dụ cộng số đơn vị theo ngày thành tổng theo tháng. Chỉ chạy khi cột thời gian đã là kiểu ngày giờ và được đặt làm index |
 
+### Khái niệm chung và quy trình
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Findings | | Tên file ghi chú từ buổi phỏng vấn ban đầu (`findings.md`); có thông tin bệnh viện nên không đưa lên repo |
+| Quiz | | Bài kiểm tra ngắn, ở đây là bài kiểm tra đầu vào để biết cần học phần nào trước |
+
+### Triển khai (deployment)
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Serve / Batch serve | | Đưa model ra cho người khác dùng (xem Serving ở tài liệu 01). Batch serve là chạy dự báo theo lô định kỳ, ví dụ mỗi đêm, rồi lưu kết quả lại, thay vì trả lời từng yêu cầu ngay lập tức |
+
+### Công cụ và hạ tầng — Tên công cụ
+| Công cụ | Dùng để làm gì |
+|---|---|
+| ArgoCD | Công cụ tự động cập nhật ứng dụng trên một cụm máy chủ mỗi khi cấu hình lưu trong Git thay đổi; đề cương cũ dùng, đề tài này không dùng |
+| Terraform | Công cụ tạo máy chủ và hạ tầng đám mây bằng file cấu hình thay vì bấm tay; đề cương cũ dùng, đề tài này không dùng |
+
 ---
 
 ## 1. Kết quả quiz

@@ -29,12 +29,6 @@
 | grep | Lệnh tìm một chữ hay một mẫu chữ trong file |
 | matplotlib | Thư viện Python để vẽ biểu đồ |
 
-### Khái niệm chung và quy trình
-| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
-|---|---|---|
-| Findings | | Tên file ghi chú từ buổi phỏng vấn ban đầu (`findings.md`); có thông tin bệnh viện nên không đưa lên repo |
-| Quiz | | Bài kiểm tra ngắn, ở đây là bài kiểm tra đầu vào để biết cần học phần nào trước |
-
 ---
 
 ## 03/12/2026 (thứ Năm)
