@@ -33,6 +33,23 @@
 
 ## 03/12/2026 (thứ Năm)
 
+### Làm tiếp các việc còn mở của tài liệu 14, 15
+- **Làm:**
+  - Tìm bản mở của các bài còn thiếu qua OpenAlex và Europe PMC. Đọc được bài POMS 2022 (qua luận án tiến sĩ của Mirjalili, ĐH Toronto) và Oliveira & Reis 2020 (`467a355`).
+  - Kiểm định điểm gãy Zenodo, tìm lý do Malaysia lệch, đối chiếu Hari Raya với lịch nghỉ chính thức, kiểm tra giấy phép dữ liệu (`8c219ac`).
+  - Giải thích các thuật ngữ còn thiếu ở tài liệu 09 (`0e60327`). Sửa câu "không ghi nguồn" về code bài Zenodo: chỉ gói code không ghi, bài báo có trích dẫn (`e96fb69`).
+- **Phát hiện:**
+  - **Bài POMS 2022 (Hamilton, tiểu cầu theo ngày):** dự báo rất khó (bệnh viện nhỏ dùng khoảng 5 đơn vị/ngày, 52 feature chỉ giải thích được 17% biến động). "Học thẳng ra quyết định" chỉ hơn "dự báo bằng Lasso rồi đặt" 6% khi chi phí thiếu thấp, thua khi chi phí thiếu cao. Bài này đánh giá theo thời gian (train 2015–16, test 2017).
+  - **Zenodo:** điểm gãy 06/2018 không có ý nghĩa thống kê (p ≈ 0,86).
+  - **Malaysia:** phần lệch 10% số ngày là do 7 dòng không tên cơ sở có số liệu từ 13/06/2024, không được tính vào tổng toàn quốc. Ngày thấp nhất mỗi năm 2015–2025 rơi đúng ngày nghỉ Hari Raya Puasa ở 11/11 năm.
+  - **Giấy phép:** chỉ file trên data.gov.my có CC BY 4.0. File Malaysia lấy từ GitHub (theo cơ sở, theo bang đủ cột) và dữ liệu Ghana **không có văn bản cấp phép**.
+- **Sửa:** tài liệu 15 gán nhầm con số "hủy 4,01% → 2,54%" cho bài POMS; thật ra là của bài Mirjalili et al. 2022 trên tạp chí Transfusion, theo bảng của scoping review.
+- **Chưa chắc chắn:**
+  - Số liệu bài POMS lấy từ luận án, chưa so với bản in trên tạp chí.
+  - Lịch Hari Raya lấy từ thư viện `holidays`, chưa so với công báo.
+  - 7 dòng không tên ở Malaysia là cơ sở mới hay số trùng thì nguồn không nói.
+  - Bản AAM bài Liang có giấy phép CC BY, nhưng trang tải chặn tải tự động; mở bằng trình duyệt thì tải được.
+
 ### Phân tích sâu dataset công khai và các bài tiền thân (tài liệu 14, 15)
 - **Làm:**
   - Tải thêm dữ liệu công khai vào `data/external/` (không commit, có mã SHA-256): Malaysia theo bang và theo 22 cơ sở, dữ liệu tháng của bệnh viện Ghana; kiểm tra Kaggle và BloodBank-AI.
@@ -232,9 +249,9 @@
 | Đăng ký MIMIC-IV (mỗi người tự làm) | Nhóm | Theo tài liệu 05. Báo trước cho thầy về email xác nhận |
 | Mời bạn cùng nhóm vào repo GitHub | Nhóm | Settings → Collaborators |
 | Tải bản thảo (AAM) bài gốc Zenodo bằng trình duyệt; nếu không có thông tin về nơi lấy dữ liệu thì hỏi tác giả | Nhóm | Bài: IEEE TEM 2026, DOI 10.1109/TEM.2026.3695109; AAM trên kho ĐH Birmingham (link ở tài liệu 13, mục 6). Liên hệ: Xu Chen (tác giả liên hệ) hoặc Yusen Xia |
-| Tải bài Abolghasemi et al. 2023 (IJF, DOI 10.1016/j.ijforecast.2023.05.004) và Oliveira & Reis 2020 qua thư viện trường | Nhóm | Chưa có bản mở; xem tài liệu 15, mục 7 |
+| Tải qua thư viện trường: Abolghasemi et al. 2023 (DOI 10.1016/j.ijforecast.2023.05.004), Luo & Chen 2020 (10.1080/01605682.2019.1700181), Luo & Chen 2021 (10.1080/01605682.2021.1877577), Mirjalili et al. 2022 (10.1111/trf.17080) | Nhóm | Không có bản mở (kiểm tra 03/12). Bỏ PDF vào `data/external/papers/` (git bỏ qua), **không** bỏ vào `docs/references/` (thư mục này được commit) |
 | Hỏi khoa Máu có dự trữ máu trước Tết không | Nhóm | Zenodo cho thấy nhu cầu tăng mạnh 3–4 ngày trước Tết (tài liệu 14, mục 1.7) |
-| Quyết định có dùng Malaysia theo cơ sở / Ghana làm dữ liệu thử thêm không | Nhóm | Bằng chứng cho câu hỏi "tháng hay ngày" ở tài liệu 14, mục 6; giấy phép chưa rõ |
+| Quyết định có dùng Malaysia theo cơ sở / Ghana làm dữ liệu thử thêm không | Nhóm | Bằng chứng cho câu hỏi "tháng hay ngày" ở tài liệu 14, mục 6. Hai nguồn này **không có giấy phép**: muốn đưa số vào báo cáo thì phải hỏi chủ dữ liệu |
 | Quyết định có sửa các chỗ gọi nguồn Zenodo là "bệnh viện" (tài liệu 03, 07, 08, `configs/holidays_cn.yaml`) và câu về bài Đài Loan ở tài liệu 03, theo đính chính ở tài liệu 13 | Nhóm | Hiện chỉ ghi trong tài liệu 13 |
 | Chạy ETS/SARIMA trên dữ liệu Malaysia; quyết định có đưa kết quả ETS/SARIMA vào `reports/` không | Nhóm | Đã có code và kết quả Zenodo (01/12), chưa commit báo cáo |
 | Quyết định 6 điểm ở tài liệu 12 (target, cách báo cáo chi phí, tiểu cầu, mức chi tiết, mức bù, thời gian để riêng) | Nhóm + thầy | Chưa code target theo chu kỳ trước khi chốt |
