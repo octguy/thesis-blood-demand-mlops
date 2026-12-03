@@ -32,6 +32,7 @@
 |---|---|---|
 | Handoff | | File ghi chú bàn giao giữa hai phiên làm việc: trạng thái, quy tắc, việc còn dở |
 | LICENSE | | File trong repo ghi giấy phép: người khác được dùng code/dữ liệu đến đâu; repo không có file này thì chưa rõ có được dùng lại không |
+| MIT License | | Một loại giấy phép rất thoáng: được dùng, sửa và phân phối lại tự do, chỉ cần giữ dòng ghi bản quyền |
 | SHA-256 | | "Dấu vân tay" của một file: chỉ cần file đổi 1 byte là chuỗi này đổi, nên dùng để chắc chắn đang phân tích đúng file đã tải |
 | VPS / PC | Virtual private server / Personal computer | VPS là máy chủ thuê trên mạng (repo đang nằm ở đây); PC là máy tính cá nhân của người dùng |
 
@@ -196,7 +197,9 @@ Script: [`07_eda_malaysia_co_so.py`](../../notebooks/07_eda_malaysia_co_so.py). 
 - Giấy phép *(kiểm tra lại 03/12/2026)*:
   - Trang danh mục data.gov.my của `blood_donations` (toàn quốc) và `blood_donations_state` (theo bang, chỉ tách nhóm máu) ghi **CC BY 4.0**.
   - Repo GitHub `MoH-Malaysia/data-darah-public` chỉ có 4 file csv: **không có LICENSE, không có README**, GitHub không nhận ra giấy phép nào. data.gov.my **không có trang danh mục** cho file theo cơ sở.
-  - → Các file lấy từ GitHub (theo cơ sở, theo bang đủ cột, người hiến mới), **kể cả file bang dùng trong script 07**, **không có văn bản cấp phép**. Chưa nên đưa số liệu từ các file này vào báo cáo công khai khi chưa hỏi Bộ Y tế Malaysia; file data.gov.my thì dùng được, chỉ cần ghi nguồn.
+  - README của repo `MoH-Malaysia/kkmnow-data` (repo dữ liệu dashboard của Bộ Y tế, giấy phép MIT) liệt kê `data-darah-public` trong mục **"Open Data repos"**, nhưng không ghi giấy phép cụ thể. Trang KKMNOW (`kkmnow.gov.my`) không còn truy cập được.
+  - → Các file lấy từ GitHub (theo cơ sở, theo bang đủ cột, người hiến mới), **kể cả file bang dùng trong script 07**: Bộ Y tế gọi là dữ liệu mở, nhưng **không có văn bản cấp phép cụ thể**. Trước khi đưa số liệu từ các file này vào khóa luận nên hỏi Bộ Y tế Malaysia, hoặc chỉ dùng phần trùng với file data.gov.my (CC BY 4.0, chỉ cần ghi nguồn).
+  - Lưu ý: chính tài liệu này (ghi chú nội bộ) đã trích nhiều con số từ các file GitHub. Khi chép sang khóa luận thì phải xét lại theo điểm trên.
 - File GitHub cập nhật chậm hơn data.gov.my khoảng 5 tuần.
 - File cũ trên PC (tải 29/11) không có trên VPS nên đã tải lại; số mới có thể khác vài ngày cuối.
 
@@ -240,7 +243,7 @@ Toàn quốc *(tự tính)*:
 
 Ngày có tổng lượt hiến thấp nhất mỗi năm *(tự tính)*: 17/07/2015, 06/07/2016, 26/06/2017, 15/06/2018, 05/06/2019, 24/05/2020, 13/05/2021, 02/05/2022, 22/04/2023, 10/04/2024, 31/03/2025.
 
-**Đã đối chiếu với lịch nghỉ lễ chính thức** *(thêm 03/12/2026, dùng danh sách ngày lễ Malaysia trong thư viện Python `holidays`, chạy riêng, không thêm vào repo)*: **11/11 năm** ngày thấp nhất rơi đúng **ngày nghỉ đầu tiên của Hari Raya Puasa**, riêng 2017 rơi vào ngày nghỉ thứ hai (ngày đầu 25/06/2017 là Chủ nhật). Xét rộng hơn 2006–2014, ngày thấp nhất phần lớn cũng là Hari Raya Puasa; vài năm rơi vào Tết Nguyên đán (2006), Hari Raya Qurban (2007, 2009) hoặc ngày bầu cử 05/05/2013.
+**Đã đối chiếu với lịch nghỉ lễ chính thức** *(thêm 03/12/2026, dùng danh sách ngày lễ Malaysia trong thư viện Python `holidays`, chạy riêng, không thêm vào repo)*: **11/11 năm** ngày thấp nhất rơi đúng **ngày nghỉ đầu tiên của Hari Raya Puasa**, riêng 2017 rơi vào ngày nghỉ thứ hai (ngày đầu 25/06/2017 là Chủ nhật). Mỗi năm chỉ có đúng một ngày đạt mức thấp nhất, kể cả các năm bằng 0, nên không phải do chọn ngày đầu trong nhiều ngày bằng nhau. Kiểm tra thêm 2006–2014 (chạy riêng, không nằm trong script): 5/9 năm ngày thấp nhất cách ngày nghỉ Hari Raya Puasa không quá 1 ngày; 2006 rơi vào Tết Nguyên đán, 2007 và 2009 vào Hari Raya Qurban, 05/05/2013 (Chủ nhật) không trùng ngày lễ nào trong danh sách.
 
 **Nhận xét:** các ngày này trùng ngày **Hari Raya Aidilfitri** (lễ kết thúc tháng chay Ramadan). Ngày lễ này theo âm lịch Hồi giáo, mỗi năm sớm hơn khoảng 11 ngày. Tức là một model chỉ dùng "tháng" hoặc "ngày trong năm" sẽ không bắt được. Tết Nguyên Đán ở Việt Nam cũng trôi theo âm lịch, dù biên độ nhỏ hơn (trong khoảng cuối tháng 1 đến giữa tháng 2).
 

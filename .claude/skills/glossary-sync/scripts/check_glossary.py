@@ -71,7 +71,7 @@ IGNORE = {
     "e29978", "s41598-022-26461-y", "pmc5664553", "pmc6766103", "pmc8848235", "pmc9767396",
     "pmc11037532", "maxtemp", "mintemp", "randomforest", "assumptions", "transplant",
     # Tên riêng (cơ sở, ngày lễ, nơi chốn) ở tài liệu 14
-    "pusat", "darah", "negara", "aidilfitri", "al-fitr", "ramadan", "bengal", "chay", "puasa", "qurban",
+    "pusat", "darah", "negara", "aidilfitri", "al-fitr", "ramadan", "bengal", "chay", "puasa", "qurban", "kkmnow", "open",
     # Tên tác giả, nơi chốn, chữ trong tên bài báo và mã định danh ở tài liệu 15
     "elmachtoub", "grigas", "abolghasemi", "farrington", "abouee-mehrizi", "maynard", "turkulainen",
     "mirjalili", "sarhangian", "oliveira", "reis", "abbasi", "hosseinifard", "alimam", "utley",
