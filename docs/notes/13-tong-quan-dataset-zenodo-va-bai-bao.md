@@ -217,7 +217,7 @@ Tết làm nhu cầu **giảm 46–54%**, Quốc khánh giảm 10–24%, còn ng
 **Thời tiết:** tương quan với tổng nhu cầu −0,09 (nhiệt độ cao nhất), −0,08 (thấp nhất), +0,03 (mưa). Trung bình ngày mưa 70,3, ngày khô 69,1. **Thời tiết gần như không có giá trị dự báo** trong dữ liệu này.
 
 **Ngày bất thường:**
-- Thấp nhất: 17/06/2017 = **2** và 09/03/2019 = **4**. Cả hai không phải ngày lễ, có thể là lỗi ghi chép hoặc sự cố. Ngày 09/03/2019 cách ngày bị thiếu (01/03/2019) đúng 8 ngày. Các ngày 3–6 còn lại đều rơi vào Tết.
+- Thấp nhất: 23/06/2017 = **2** và 09/03/2019 = **4**. Cả hai không phải ngày lễ, có thể là lỗi ghi chép hoặc sự cố. Ngày 09/03/2019 cách ngày bị thiếu (01/03/2019) đúng 8 ngày. Các ngày 3–6 còn lại đều rơi vào Tết.
 - Cao nhất: 05/12/2019 = 208, 15/12/2019 = 207, 06/07/2017 = 205, gấp khoảng 3 lần trung bình. Tháng 12/2019 có nhiều ngày rất cao.
 - Tác giả không nói có làm sạch ngoại lai hay không.
 
