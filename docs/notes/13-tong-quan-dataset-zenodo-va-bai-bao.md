@@ -261,7 +261,7 @@ def compare(a, b, c, c1, c2, c3):      # a = D1, b = D2, c = số đặt Q
 
 #### 2.7.2 Prescriptive analytics: `CART.py`, `kNN.py`, `kR.py`, `RF.py`
 
-Ý tưởng chung (giống phương pháp của Bertsimas & Kallus, "From predictive to prescriptive analytics"; **phỏng đoán**, code không ghi nguồn):
+Ý tưởng chung (giống phương pháp của Bertsimas & Kallus, "From predictive to prescriptive analytics"; code không ghi nguồn, nhưng bài Liang có trích dẫn bài này và công thức trọng số trùng khớp, xem [tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 3.P1):
 1. Với mỗi ngày cần quyết định, tìm các **ngày trong quá khứ "giống" nó** theo feature (cùng thứ, cùng tháng, thời tiết gần giống…).
 2. Gán trọng số cho các ngày giống đó.
 3. Chọn `Q` sao cho **chi phí trung bình có trọng số** trên các ngày đó là nhỏ nhất (giải bằng `scipy.optimize.minimize`, phương pháp SLSQP, bắt đầu từ `Q = 1`).
@@ -281,7 +281,7 @@ Ví dụ dễ hiểu: hôm nay là thứ Năm tháng 12, trời khô, 20°C. L�
 
 - Mạng nhiều lớp ẩn, kích hoạt sigmoid (lớp đầu có thể dùng ReLU), **đầu ra là số lượng đặt `Q`**. Một số cấu hình kích thước có trong code: `[input, 5, 8, 3, 1]`, `[input, 10, 30, 10, 1]`, `[input, 25, 50, 15, 1]`.
 - **Loss = chính hàm chi phí ở 2.7.1** (trung bình trên batch) + L2 với hệ số 0,01. Optimizer Adam, learning rate 0,01 giảm 0,98 sau mỗi 10.000 bước, batch 128.
-- Kiểu "học thẳng ra quyết định" (end-to-end) này được gọi là **decision-focused learning**. Tên tham số trong code (`eil`, `rQ`, `clusters`, `larry_test`, `cp`/`ch`) giống code của Oroojlooyjadid, Snyder & Takáč, *Applying deep learning to the newsvendor problem*. Đây là **phỏng đoán**, code không ghi nguồn.
+- Kiểu "học thẳng ra quyết định" (end-to-end) này được gọi là **decision-focused learning**. Tên tham số trong code (`eil`, `rQ`, `clusters`, `larry_test`, `cp`/`ch`) giống code của Oroojlooyjadid, Snyder & Takáč, *Applying deep learning to the newsvendor problem*. Code không ghi nguồn, nhưng đã **xác nhận**: `DNN.py` sửa lại từ code công khai `oroojlooy/newsvendor`, xem [tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 3.P2.
 - Benchmark có trong file:
   - **`run_normal`: luôn đặt `Q = 78`** mỗi ngày. Nhiều khả năng mô phỏng "cách làm hiện tại", nhưng code không nói rõ.
   - **Predict-then-optimize:** RandomForest (200 cây), CART tăng cường (3 cây nối tiếp), KNN, Kernel Ridge dự báo `D1` và `D2` riêng, rồi **đặt đúng bằng tổng dự báo** (tức đặt bằng trung bình).
@@ -609,5 +609,5 @@ Ví dụ dễ hiểu: hôm nay là thứ Năm tháng 12, trời khô, 20°C. L�
 - **Toàn văn bài Liang 2026** (bài gốc Zenodo): chưa đọc được. Bản thảo (AAM, CC BY) trên kho [Birmingham](https://research.birmingham.ac.uk/en/publications/7ec158bc-9e54-4fe4-8dd2-37447c89edef) chặn tải tự động; mở bằng trình duyệt có thể tải được. Khi có, cần đối chiếu: nước và trung tâm máu, đơn vị của `D1`/`D2`, cách chia train/test mà bài mô tả, bảng chi phí, hạn dùng.
 - Bài Luo & Chen 2020: chỉ có tóm tắt.
 - Cách hiểu "4 cửa sổ dữ liệu" của Zenodo (2.6) là phỏng đoán.
-- Việc `DNN.py` dựa trên code của Oroojlooyjadid et al. và các script prescriptive dựa trên Bertsimas & Kallus là phỏng đoán từ cấu trúc code.
+- ~~Việc `DNN.py` dựa trên code của Oroojlooyjadid et al. và các script prescriptive dựa trên Bertsimas & Kallus là phỏng đoán từ cấu trúc code.~~ Đã xác nhận ở [tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 3.
 - Các bài khác trong danh sách tham khảo của doc 03 (Fanoodi 2019, scoping review UCL) chưa được tóm tắt ở đây.
