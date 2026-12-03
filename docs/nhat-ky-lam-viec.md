@@ -26,11 +26,31 @@
 ### Công cụ và hạ tầng — Tên công cụ
 | Công cụ | Dùng để làm gì |
 |---|---|
+| grep | Lệnh tìm một chữ hay một mẫu chữ trong file |
 | matplotlib | Thư viện Python để vẽ biểu đồ |
+
+### Khái niệm chung và quy trình
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Findings | | Tên file ghi chú từ buổi phỏng vấn ban đầu (`findings.md`); có thông tin bệnh viện nên không đưa lên repo |
+| Quiz | | Bài kiểm tra ngắn, ở đây là bài kiểm tra đầu vào để biết cần học phần nào trước |
 
 ---
 
 ## 03/12/2026 (thứ Năm)
+
+### Phân tích sâu dataset công khai và các bài tiền thân (tài liệu 14, 15)
+- **Làm:**
+  - Tải thêm dữ liệu công khai vào `data/external/` (không commit, có mã SHA-256): Malaysia theo bang và theo 22 cơ sở, dữ liệu tháng của bệnh viện Ghana; kiểm tra Kaggle và BloodBank-AI.
+  - Viết 3 script chỉ mô tả dữ liệu (`notebooks/06`–`08`) và [tài liệu 14](notes/14-phan-tich-dataset-cong-khai.md) (`04770ee`).
+  - Lấy danh sách tham khảo của bài gốc Zenodo qua Crossref, đọc các bài tiền thân và 7 bài dự báo/tồn kho máu khác, viết [tài liệu 15](notes/15-bai-bao-tien-than-va-lien-quan.md) (`e4382b2`). Thêm tên riêng vào danh sách bỏ qua của script kiểm tra thuật ngữ (`3383de3`, `58db92f`).
+- **Phát hiện:**
+  - Zenodo: mùa vụ theo tháng gần như không lặp lại giữa các năm; Tết làm nhu cầu gần bằng 0 vài ngày nhưng 3–4 ngày trước Tết tăng gấp 1,6–2,9 lần (dự trữ trước kỳ nghỉ). Tổng nhiều ngày dao động mạnh hơn mức "các ngày độc lập" 1,2–1,7 lần, còn cộng P95 từng ngày thì dư 5–10% so với P95 thật của cả chu kỳ: dự báo theo chu kỳ phải tính thẳng, không ghép từ ngày.
+  - Malaysia: tiểu cầu gạn tách gần như không thu vào Chủ nhật, tăng hẳn một mức từ 2020; ngày thấp nhất mỗi năm rơi vào lễ Hari Raya (lễ theo âm lịch, giống Tết).
+  - Ghana: số tháng thiếu khớp bài báo, nhưng không tái lập được ADF và kết luận "chuỗi dừng" đổi theo cách kiểm định. Có cột cung `QTY_SUPPLIED` bài báo không nhắc.
+  - Code của bài Zenodo: `DNN.py` sửa lại từ code công khai của Oroojlooyjadid (403/1.250 dòng trùng), không ghi nguồn; `RF.py` không phải random forest. Bài tiền thân Bertsimas & Kallus đánh giá theo thời gian và có feature lag, bài Zenodo thì không.
+- **Sửa:** tài liệu 13 ghi nhầm ngày thấp bất thường là 17/06/2017; đúng là **23/06/2017**, theo cột ngày gốc trong file (`d25a691`). Tài liệu 13 trỏ các chỗ "phỏng đoán" về nguồn gốc code sang bằng chứng ở tài liệu 15 (`e61f819`).
+- **Chưa chắc chắn:** giấy phép của file Malaysia theo cơ sở và dữ liệu Ghana (repo không có file giấy phép); ý nghĩa cột cung ở Ghana; đối chiếu Hari Raya dựa trên lịch Eid al-Fitr, chưa đối chiếu lịch nghỉ chính thức. Chưa đọc được Abolghasemi 2023, Oliveira & Reis 2020, toàn văn Liang 2026.
 
 ### Tổng quan dataset Zenodo và 9 bài báo liên quan (tài liệu 13)
 - **Làm:** viết [tài liệu 13](notes/13-tong-quan-dataset-zenodo-va-bai-bao.md) tóm tắt dataset Zenodo (hình dạng, cột, đặc điểm nhu cầu, giả định, code của tác giả) và 9 bài báo, có bảng so sánh. Script [`notebooks/05_eda_zenodo.py`](../notebooks/05_eda_zenodo.py) tính lại mọi con số về dataset từ file zip gốc, chỉ mô tả dữ liệu, không train model (`e4352db`). Thêm tên tác giả và chữ trong tên bài báo vào danh sách bỏ qua của script kiểm tra thuật ngữ (`4cdbffc`).
@@ -218,6 +238,9 @@
 | Đăng ký MIMIC-IV (mỗi người tự làm) | Nhóm | Theo tài liệu 05. Báo trước cho thầy về email xác nhận |
 | Mời bạn cùng nhóm vào repo GitHub | Nhóm | Settings → Collaborators |
 | Tải bản thảo (AAM) bài gốc Zenodo bằng trình duyệt; nếu không có thông tin về nơi lấy dữ liệu thì hỏi tác giả | Nhóm | Bài: IEEE TEM 2026, DOI 10.1109/TEM.2026.3695109; AAM trên kho ĐH Birmingham (link ở tài liệu 13, mục 6). Liên hệ: Xu Chen (tác giả liên hệ) hoặc Yusen Xia |
+| Tải bài Abolghasemi et al. 2023 (IJF, DOI 10.1016/j.ijforecast.2023.05.004) và Oliveira & Reis 2020 qua thư viện trường | Nhóm | Chưa có bản mở; xem tài liệu 15, mục 7 |
+| Hỏi khoa Máu có dự trữ máu trước Tết không | Nhóm | Zenodo cho thấy nhu cầu tăng mạnh 3–4 ngày trước Tết (tài liệu 14, mục 1.7) |
+| Quyết định có dùng Malaysia theo cơ sở / Ghana làm dữ liệu thử thêm không | Nhóm | Bằng chứng cho câu hỏi "tháng hay ngày" ở tài liệu 14, mục 6; giấy phép chưa rõ |
 | Quyết định có sửa các chỗ gọi nguồn Zenodo là "bệnh viện" (tài liệu 03, 07, 08, `configs/holidays_cn.yaml`) và câu về bài Đài Loan ở tài liệu 03, theo đính chính ở tài liệu 13 | Nhóm | Hiện chỉ ghi trong tài liệu 13 |
 | Chạy ETS/SARIMA trên dữ liệu Malaysia; quyết định có đưa kết quả ETS/SARIMA vào `reports/` không | Nhóm | Đã có code và kết quả Zenodo (01/12), chưa commit báo cáo |
 | Quyết định 6 điểm ở tài liệu 12 (target, cách báo cáo chi phí, tiểu cầu, mức chi tiết, mức bù, thời gian để riêng) | Nhóm + thầy | Chưa code target theo chu kỳ trước khi chốt |
