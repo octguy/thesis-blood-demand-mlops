@@ -70,6 +70,8 @@ IGNORE = {
     "weekly", "regional", "center", "deep-learning", "minimize", "healthc", "inform", "ijforecast",
     "e29978", "s41598-022-26461-y", "pmc5664553", "pmc6766103", "pmc8848235", "pmc9767396",
     "pmc11037532", "maxtemp", "mintemp", "randomforest", "assumptions", "transplant",
+    # Tên riêng (cơ sở, ngày lễ, nơi chốn) ở tài liệu 14
+    "pusat", "darah", "negara", "aidilfitri", "al-fitr", "ramadan", "bengal", "chay",
 }
 
 # Lấy trọn từ kể cả chữ có dấu, để "thuyết" không bị cắt thành "thuy"
