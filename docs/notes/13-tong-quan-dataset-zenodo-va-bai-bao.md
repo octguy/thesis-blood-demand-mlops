@@ -84,11 +84,11 @@
 2. **Hình dạng:** 1.460 ngày (01/01/2016 → 31/12/2019, thiếu đúng ngày 01/03/2019), 28 cột: 7 cột thứ, 3 cột thời tiết, 12 cột tháng, 4 cột năm (đều 0/1 trừ nhiệt độ), và 2 cột nhu cầu `D1` (cấp cứu) và `D2` (thường). Không có giá trị rỗng.
 3. **Cột thứ bị đặt tên lệch 1 ngày** (cột "Monday" thật ra là Chủ nhật). Đã xác nhận trực tiếp bằng cột ngày `日期` có sẵn trong 2 file phụ.
 4. **Nhu cầu:** tổng trung bình 69,6 đơn vị/ngày (SD 21,9). `D1` rất nhỏ (0,92/ngày, **56% số ngày bằng 0**, chỉ chiếm 1,3% tổng). **Tăng mạnh theo năm:** 57,9 (2016) → 82,6 (2019), tức +43%.
-5. **Gần như không có mùa vụ theo thứ** (65,8 đến 74,3/ngày; cuối tuần không thấp). Khác hẳn dữ liệu bệnh viện ở các bài khác, nơi cuối tuần giảm 25–40%. **Tết Nguyên Đán làm nhu cầu giảm khoảng một nửa.** Thời tiết gần như không liên quan (tương quan −0,09; ngày mưa và ngày khô như nhau).
+5. **Gần như không có mùa vụ theo thứ** (65,8 đến 74,3/ngày; cuối tuần không thấp). Khác hẳn dữ liệu bệnh viện ở các bài khác, nơi cuối tuần giảm 28–42%. **Tết Nguyên Đán làm nhu cầu giảm khoảng một nửa.** Thời tiết gần như không liên quan (tương quan −0,09; ngày mưa và ngày khô như nhau).
 6. **Tác giả chia train/test ngẫu nhiên 70/30, không theo thời gian:** ngày test rải khắp mọi tháng của mọi năm, xen giữa các ngày train. Đây không phải đánh giá dự báo đúng nghĩa (xem 2.6). Code cũng **không có feature lag** và dùng thời tiết **của chính ngày cần dự báo**.
 7. **Hàm chi phí** trong code: thiếu `D1` phạt 1.000/đơn vị, thiếu `D2` phạt 500, dư phạt 200. Đây là bài toán **newsvendor một kỳ**: không mang tồn kho sang hôm sau, không có hạn dùng.
 8. **Code đi kèm không tái lập được:** thiếu file đầu vào, chỉ số cột không khớp file, và có ít nhất 2 chỗ trông như lỗi (2.7.5).
-9. **Các bài báo khác:** những bài mạnh nhất (Stanford, Aachen, McMaster RBC) đều **đánh giá bằng mô phỏng tồn kho**, không chỉ bằng MAE. Kết quả: tỷ lệ hủy giảm từ khoảng 10–11% xuống 3–5%, thiếu giảm từ 7% xuống 2%. Ở Stanford và Aachen, **feature mạnh nhất là lượng dùng tuần trước**, kế đến là **thứ trong tuần**; Motamedi (Canada) cũng giữ lại cả hai.
+9. **Các bài báo khác:** những bài mạnh nhất (Stanford, Aachen, McMaster RBC) đều **đánh giá bằng mô phỏng tồn kho**, không chỉ bằng MAE. Kết quả: tỷ lệ hủy giảm từ khoảng 10–11% xuống 3–5%, thiếu giảm từ 7% xuống 2%. Ở Stanford và Aachen, **lượng dùng tuần trước** nằm trong nhóm feature mạnh nhất (Stanford: ngang với số bệnh nhân một khoa), cùng với **thứ trong tuần**; Motamedi (Canada) cũng giữ lại cả hai.
 10. **Model phức tạp không thắng chắc:** LSTM chỉ ngang LASSO (Aachen), ngang STL + XGBoost (McMaster), và có lúc thua Prophet (Motamedi). ARIMA thắng ANN ở 6/8 nhóm máu (Shiraz). KNN thắng trên chuỗi tháng ngắn (Ghana). **Model dự báo chính xác hơn chưa chắc cho chi phí tồn kho thấp hơn** (Aachen: RNN sai số lớn hơn LASSO nhưng chi phí thấp hơn).
 11. **Lỗi phương pháp hay gặp:** dùng tập test để chọn biến (McMaster RBC), không có tập test riêng (Taiwan, NHS Anh), chia ngẫu nhiên (Zenodo), bảng số tự mâu thuẫn (Motamedi, Shiraz). Khóa luận nên tránh và có thể chỉ ra các lỗi này.
 12. **Granularity:** 6 bài dùng dữ liệu ngày, 2 bài dùng tháng (Shiraz, Ghana), 1 bài dùng khối 4 tuần (NHS Anh). Xem bảng tổng hợp ở mục 4.
@@ -210,12 +210,14 @@ Tổng tăng khoảng 13%/năm. `D1` gần gấp đôi từ 2016 đến 2019. **
 
 Tết làm nhu cầu **giảm 46–54%**, Quốc khánh giảm 10–24%, còn nghỉ Lao động không có hướng rõ ràng. Dataset **không có cột ngày lễ**, nên model của tác giả không biết Tết (chỉ có cột tháng 2).
 
-**Tự tương quan (ACF) của tổng:** lag 1 = 0,55; lag 2 = 0,45; lag 7 = 0,32; lag 14 = 0,25; lag 28 = 0,15; lag 364 = 0,17. Hôm qua là thông tin mạnh nhất để đoán hôm nay. **Nhận xét:** code của tác giả không dùng feature lag nào (2.7), tức là bỏ qua tín hiệu mạnh nhất có trong dữ liệu.
+**Ngay trước Tết** (7 ngày trước kỳ nghỉ, so với trung bình cả năm theo cùng thứ): 2016 là 79,4 vs 57,8, có ngày 175 (04/02); 2019 là 98,9 vs 82,6, có ngày 188 (02/02); nhưng 2017 (70,9 vs 66,1) và 2018 (69,4 vs 72,1) không tăng rõ. Hai trong 8 ngày cao nhất cả 4 năm nằm ngay trước Tết. Có dấu hiệu dự trữ trước kỳ nghỉ dài, nhưng không đều giữa các năm.
+
+**Tự tương quan (ACF) của tổng:** lag 1 = 0,55; lag 2 = 0,45; lag 7 = 0,32; lag 14 = 0,25; lag 28 = 0,15; lag 364 = 0,17. Sau khi trừ trung bình từng năm (bỏ ảnh hưởng của xu hướng tăng): lag 1 = 0,46, lag 7 = 0,18, lag 364 = 0,08. Tức là con số 0,17 ở lag 364 chủ yếu do xu hướng, **không phải mùa vụ theo năm**; còn hôm qua vẫn là thông tin mạnh nhất để đoán hôm nay. **Nhận xét:** code của tác giả không dùng feature lag nào (2.7), tức là bỏ qua tín hiệu mạnh nhất có trong dữ liệu.
 
 **Thời tiết:** tương quan với tổng nhu cầu −0,09 (nhiệt độ cao nhất), −0,08 (thấp nhất), +0,03 (mưa). Trung bình ngày mưa 70,3, ngày khô 69,1. **Thời tiết gần như không có giá trị dự báo** trong dữ liệu này.
 
 **Ngày bất thường:**
-- Thấp nhất: 17/06/2017 = **2** (giữa tuần, không phải ngày lễ, có thể là lỗi ghi chép hoặc sự cố); các ngày 3–6 còn lại đều rơi vào Tết.
+- Thấp nhất: 17/06/2017 = **2** và 09/03/2019 = **4**. Cả hai không phải ngày lễ, có thể là lỗi ghi chép hoặc sự cố. Ngày 09/03/2019 cách ngày bị thiếu (01/03/2019) đúng 8 ngày. Các ngày 3–6 còn lại đều rơi vào Tết.
 - Cao nhất: 05/12/2019 = 208, 15/12/2019 = 207, 06/07/2017 = 205, gấp khoảng 3 lần trung bình. Tháng 12/2019 có nhiều ngày rất cao.
 - Tác giả không nói có làm sạch ngoại lai hay không.
 
@@ -230,7 +232,7 @@ Ghép từng dòng của các file `Year*Train/Test` về ngày thật bằng (t
 | 2018–2019 | 511 | 218 (29,9%) | 2018: 116 · 2019: 102 | 24/24 |
 | 2019 | 255 | 109 (29,9%) | 2019: 109 | 12/12 |
 
-- Đây là **chia ngẫu nhiên 70/30** (khớp với `train_test_split(test_size=0.3)` trong `feature selection.py`), không phải chia theo thời gian.
+- Đây là **chia ngẫu nhiên 70/30**, không phải chia theo thời gian. Bằng chứng: nếu chọn ngẫu nhiên 30% số ngày làm test thì khoảng 0,7² ≈ 49% ngày test sẽ có cả hôm trước và hôm sau thuộc train; dữ liệu cho đúng 214/438 = 48,9%. (Số dòng test là phần nguyên của 0,3·n, ví dụ 109 của 364, nên không phải đúng hàm `train_test_split` của scikit-learn, vốn làm tròn lên thành 110. Không rõ tác giả dùng công cụ gì.)
 - Khoảng một nửa số ngày test (214/438 ở cửa sổ 2016–2019) có **cả hôm trước lẫn hôm sau nằm trong tập train**.
 - **Nhận xét:** model được học trên những ngày ngay trước và ngay sau ngày cần đoán, và biết mức nhu cầu của từng năm qua cột năm. Trong thực tế, lúc đặt hàng không ai có những thông tin đó. Kết quả "ngoài mẫu" của bài vì vậy **lạc quan hơn** một dự báo thật. Đây chính là lỗi "chia ngẫu nhiên chuỗi thời gian" mà doc 03 (mục 4.1) dặn tránh.
 - "4 cửa sổ" (2016–19, 2017–19, 2018–19, 2019) nhiều khả năng dùng để trả lời câu "lịch sử dài hơn thì tốt hơn không" (khớp với câu "mạng neural tốt hơn khi lịch sử dài ra" trong tóm tắt). Đây là phỏng đoán.
@@ -393,7 +395,7 @@ Ví dụ dễ hiểu: hôm nay là thứ Năm tháng 12, trời khô, 20°C. L�
 - **Trích dẫn:** Li N., Chiang F., Down D.G., Heddle N.M. *A decision integration strategy for short-term demand forecasting and ordering for red blood cell components.* Oper. Res. Health Care 29: 100290 (2021). arXiv 2008.07486.
 - **Bối cảnh:** 4 bệnh viện ở Hamilton.
   - Nhân viên đếm kho thứ Hai–thứ Bảy lúc 16 giờ, so với **mức tồn cố định đặt theo kinh nghiệm**, rồi fax đơn tới CBS; hàng tới sáng hôm sau. Đơn khẩn (STAT) mất 2–3 giờ.
-  - Tổng mức tồn mục tiêu gấp **8 lần** nhu cầu trung bình ngày.
+  - Ở bệnh viện lớn nhất (MUMC), tổng mức tồn mục tiêu gấp **8 lần** nhu cầu trung bình ngày của bệnh viện đó.
   - 31,8% ngày giao có đơn STAT (2012–2015); số ngày tồn năm 2018 là 12,33.
 - **Dữ liệu:** CSDL TRUST, 2008–2018, 369.481 lượt truyền hồng cầu cho 60.141 bệnh nhân. Gộp theo ngày, hơn 200 biến (xét nghiệm bất thường, nhóm máu, tuổi máu, tỷ lệ hết hạn…). Trung bình **93 đơn vị/ngày** (SD 27). Train 2008–2017, test 2018.
   - Bỏ biến thiếu > 70%; xét nghiệm bị thiếu coi như bình thường.
@@ -424,7 +426,7 @@ Ví dụ dễ hiểu: hôm nay là thứ Năm tháng 12, trời khô, 20°C. L�
   - **Dùng chính tập test 2018 để chọn biến** (bài tự ghi), nên sai số test lạc quan.
   - LSTM có MAPE thấp hơn model đề xuất.
   - Chỉ 1 năm test, không có khoảng tin cậy, không phân tích độ nhạy theo bộ chi phí.
-- **Bài học:** gắn dự báo với **chính sách tồn kho (s, S)** và so với "mức tồn cố định theo kinh nghiệm". Cách đánh giá này rất gần với việc "đánh giá lại mức tồn cố định bằng mô phỏng". Chi phí được tách thành các khoản dễ giải thích.
+- **Bài học:** gắn dự báo với **chính sách tồn kho (s, S)**, và lấy chính cách làm hiện tại (mức tồn cố định đặt theo kinh nghiệm) làm baseline trong mô phỏng. Chi phí được tách thành các khoản dễ giải thích.
 
 ### 3.D Schilling et al. (2022), JMIR Medical Informatics: Aachen (Đức), tiểu cầu
 
@@ -471,7 +473,7 @@ Ví dụ dễ hiểu: hôm nay là thứ Năm tháng 12, trời khô, 20°C. L�
 ### 3.E Shih & Rajendran (2019), Journal of Healthcare Engineering: Đài Loan
 
 - **Trích dẫn:** Shih H., Rajendran S. *Comparison of Time Series Methods and Machine Learning Algorithms for Forecasting Taiwan Blood Services Foundation's Blood Supply.* J Healthc Eng 2019: 6123745. DOI 10.1155/2019/6123745. PMID 31636879 = PMC6766103 (cùng một bài).
-- **Bối cảnh:** dự báo **nguồn cung** hồng cầu (lượng máu thu được) của một trung tâm máu thuộc Taiwan Blood Services Foundation (trung tâm Tân Trúc). **Không phải nhu cầu.**
+- **Bối cảnh:** dự báo **nguồn cung** hồng cầu (lượng máu thu được) của một trung tâm máu thuộc Taiwan Blood Services Foundation (nhiều khả năng là trung tâm Tân Trúc, suy ra từ lời cảm ơn trong bài). **Không phải nhu cầu.**
 - **Dữ liệu:** theo ngày, 2013–2017 (5 năm). Mẫu hình theo thứ rất mạnh: thứ Hai khoảng 1.500, thứ Năm khoảng 1.300, thứ Bảy và Chủ nhật chỉ khoảng 150–200. Không có biến ngoại sinh, không nói về thiếu hay ngoại lai.
 - **Phương pháp:** AUTOREG, ARMA, ARIMA, Seasonal ARIMA, Seasonal ESM, Holt-Winters (cộng và nhân); ANN, hồi quy bội. Không báo cáo bậc hay tham số nào. Nhiều khả năng dùng SAS.
 - **Kết quả:**
@@ -580,7 +582,7 @@ Ví dụ dễ hiểu: hôm nay là thứ Năm tháng 12, trời khô, 20°C. L�
 
 **Về dữ liệu và feature**
 - **Lượng dùng gần đây** (hôm qua, tuần trước) là feature mạnh nhất ở A và D; ở B, LASSO cũng giữ lại (hệ số nhỏ hơn thứ trong tuần). Dataset Zenodo không có feature này sẵn, phải tự tạo từ chuỗi (repo đã làm ở doc 07–08).
-- **Thứ trong tuần** quan trọng ở bệnh viện (cuối tuần giảm 25–40% ở A, B), nhưng gần như không có ở trung tâm máu Zenodo.
+- **Thứ trong tuần** quan trọng ở bệnh viện (cuối tuần giảm 28–42% ở A, B), nhưng gần như không có ở trung tâm máu Zenodo.
 - Biến lâm sàng (xét nghiệm bất thường, census, ca mổ lên lịch) giúp ở A, B, C, D, nhưng cần EHR. Dữ liệu chỉ có lịch và thời tiết (Zenodo) thì yếu hơn nhiều.
 - Ngày lễ dài (Tết) là sự kiện lớn nhất trong năm ở dữ liệu châu Á, nhưng hầu hết các bài không mô hình hóa ngày lễ.
 

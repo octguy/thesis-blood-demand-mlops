@@ -169,6 +169,9 @@ section("5d. Tự tương quan (ACF) của tổng nhu cầu")
 s = full.set_index("date").total.asfreq("D")
 for lag in [1, 2, 7, 14, 28, 364]:
     print(f"lag {lag:3d}: {s.autocorr(lag):.3f}")
+# Trừ trung bình từng năm để xem phần nào của ACF chỉ do xu hướng tăng qua các năm
+r = (s - s.groupby(s.index.year).transform("mean"))
+print("sau khi trừ TB từng năm:", {lag: round(float(r.autocorr(lag)), 3) for lag in [1, 7, 364]})
 
 section("5e. Thời tiết")
 print(full[["MaxTemp", "MinTemp"]].describe().round(1).T.to_string())
@@ -187,6 +190,18 @@ for h in hol:
     ref = same_wd[same_wd.weekday.isin(full[mask].weekday)].total.mean()
     print(f"{h['name']:16s} {h['start']} → {h['end']}: TB {full[mask].total.mean():5.1f} "
           f"(cùng năm, ngày thường cùng thứ: {ref:5.1f})")
+
+print("\n7 ngày ngay trước Tết (có tăng vọt do chuẩn bị nghỉ dài không?):")
+yearly = full.set_index("date")
+for h in hol:
+    if h["name"] != "spring_festival":
+        continue
+    start = pd.Timestamp(h["start"])
+    pre = yearly.loc[start - pd.Timedelta(days=7): start - pd.Timedelta(days=1), "total"]
+    same_year = yearly[yearly.index.year == start.year]
+    ref = np.mean([same_year[same_year.weekday == w].total.mean() for w in pre.index.day_of_week])
+    print(f"  trước {start.date()}: TB {pre.mean():5.1f}, cao nhất {pre.max():.0f} ({pre.idxmax().date()}); "
+          f"TB cả năm theo cùng thứ: {ref:5.1f}")
 
 section("5g. Những ngày nhu cầu thấp nhất / cao nhất")
 print(full.nsmallest(8, "total")[["date", "D1", "D2", "total"]].to_string(index=False))

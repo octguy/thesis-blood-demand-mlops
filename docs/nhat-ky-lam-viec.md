@@ -38,9 +38,10 @@
   - Tìm được bài gốc của dataset: IEEE Transactions on Engineering Management (2026). Tóm tắt bài ghi dữ liệu của **một trung tâm máu khu vực**, không phải một bệnh viện như tài liệu 03 ghi. Chưa đọc được toàn văn.
   - Tác giả **chia train/test ngẫu nhiên 70/30**: ngày test nằm rải ở mọi tháng, xen giữa các ngày train. Kết quả trong bài vì vậy lạc quan hơn một dự báo thật.
   - Cột ngày có trong 2 file phụ xác nhận trực tiếp lỗi lệch tên cột thứ (+1 ngày) và ngày thiếu 01/03/2019.
-  - Nhu cầu tăng 43% từ 2016 đến 2019; Tết làm nhu cầu giảm khoảng một nửa; cuối tuần không giảm; thời tiết gần như không liên quan.
+  - Nhu cầu tăng 43% từ 2016 đến 2019; Tết làm nhu cầu giảm khoảng một nửa, và có năm tăng vọt ngay trước Tết; cuối tuần không giảm; thời tiết gần như không liên quan.
   - Code của tác giả không tái lập được (thiếu file, sai chỉ số cột) và có 2 chỗ trông như lỗi.
   - Câu "bài Đài Loan cho thấy ETS/ARIMA thắng ANN" trong tài liệu 03 nói quá: bài đó dự báo nguồn cung, ANN chỉ được đo bằng R², không có tập test riêng.
+- **Sửa ngay sau đó** (commit `fix(notes)` kế tiếp): thêm một ngày thấp bất thường (09/03/2019), bỏ câu gán cách chia cho `train_test_split` (số dòng test không khớp cách làm tròn của hàm này), ACF lag 364 chủ yếu do xu hướng, thêm phân tích 7 ngày trước Tết, sửa vài câu nói quá về các bài báo.
 - **Chưa chắc chắn:** nước và tên trung tâm máu; cách hiểu 4 cửa sổ dữ liệu của tác giả; nguồn gốc code (phỏng đoán từ cấu trúc). Chưa sửa tài liệu 03, chỉ ghi đính chính trong tài liệu 13.
 
 ### Sửa đầu vào: dữ liệu bệnh viện là nhật ký cấp phát, không phải bảng tổng theo ngày
@@ -217,7 +218,7 @@
 | Đăng ký MIMIC-IV (mỗi người tự làm) | Nhóm | Theo tài liệu 05. Báo trước cho thầy về email xác nhận |
 | Mời bạn cùng nhóm vào repo GitHub | Nhóm | Settings → Collaborators |
 | Tải bản thảo (AAM) bài gốc Zenodo bằng trình duyệt; nếu không có thông tin về nơi lấy dữ liệu thì hỏi tác giả | Nhóm | Bài: IEEE TEM 2026, DOI 10.1109/TEM.2026.3695109; AAM trên kho ĐH Birmingham (link ở tài liệu 13, mục 6). Liên hệ: Xu Chen (tác giả liên hệ) hoặc Yusen Xia |
-| Quyết định có sửa tài liệu 03 theo đính chính ở tài liệu 13 không (nguồn Zenodo là trung tâm máu khu vực; câu về bài Đài Loan) | Nhóm | Hiện chỉ ghi trong tài liệu 13 |
+| Quyết định có sửa các chỗ gọi nguồn Zenodo là "bệnh viện" (tài liệu 03, 07, 08, `configs/holidays_cn.yaml`) và câu về bài Đài Loan ở tài liệu 03, theo đính chính ở tài liệu 13 | Nhóm | Hiện chỉ ghi trong tài liệu 13 |
 | Chạy ETS/SARIMA trên dữ liệu Malaysia; quyết định có đưa kết quả ETS/SARIMA vào `reports/` không | Nhóm | Đã có code và kết quả Zenodo (01/12), chưa commit báo cáo |
 | Quyết định 6 điểm ở tài liệu 12 (target, cách báo cáo chi phí, tiểu cầu, mức chi tiết, mức bù, thời gian để riêng) | Nhóm + thầy | Chưa code target theo chu kỳ trước khi chốt |
 | Gửi bệnh viện các câu hỏi ở tài liệu 11, mục 4 (giờ chốt ngày, một dòng là một túi hay nhiều túi, dòng trả ghi thời điểm nào, có giờ từng sự kiện không...) | Nhóm | Câu trả lời có thể đổi contract |
