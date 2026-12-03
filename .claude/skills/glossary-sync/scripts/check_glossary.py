@@ -58,6 +58,18 @@ IGNORE = {
     "tai", "sau", "theo", "trong", "ngoai", "nhanh", "chung", "hang", "mang", "tham", "khao",
     "start", "text", "cited", "meeting", "video", "forecasts", "model_version", "t+h",
     "sung", "ts", "ths", "tb", "tp", "hcm", "tphcm", "cntt", "vn",
+    "loan", "thai", "thua", "tq", "cn",
+    # Tên tác giả, nơi chốn, chữ trong tên bài báo và mã định danh ở tài liệu 13
+    "shiraz", "iran", "nandi", "roberts", "birmingham", "sarvestani", "schilling", "usd",
+    "bertsimas", "kallus", "oroojlooyjadid", "snyder", "chiang", "down", "heddle", "bayati",
+    "edalat", "hatam", "seif", "kasraian", "sharifi", "lari", "gombar", "krishnan", "narasimhan",
+    "pham", "scott", "tian", "zemek", "rickmann", "hutschenreuter", "spreckelsen", "zhang", "uestc",
+    "algorithms", "applied", "applying", "approaches", "comparison", "different", "informatics",
+    "involving", "methods", "method", "modeling", "paradigm", "platelet", "predictive", "reduction",
+    "scientific", "society", "statistical", "supply", "tertiary", "total", "usage", "using",
+    "weekly", "regional", "center", "deep-learning", "minimize", "healthc", "inform", "ijforecast",
+    "e29978", "s41598-022-26461-y", "pmc5664553", "pmc6766103", "pmc8848235", "pmc9767396",
+    "pmc11037532", "maxtemp", "mintemp", "randomforest", "assumptions", "transplant",
 }
 
 # Lấy trọn từ kể cả chữ có dấu, để "thuyết" không bị cắt thành "thuy"
