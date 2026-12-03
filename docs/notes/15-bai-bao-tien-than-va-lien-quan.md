@@ -1,0 +1,317 @@
+# Các bài báo tiền thân của dataset Zenodo và các bài dự báo máu khác
+
+> Tiếp nối [tài liệu 13](13-tong-quan-dataset-zenodo-va-bai-bao.md) (đã tóm tắt 9 bài) và [tài liệu 14](14-phan-tich-dataset-cong-khai.md) (dataset) (03/12/2026).
+> Hai nhóm bài: (1) **bài tiền thân** của bài Liang 2026, tức là những bài nó trích dẫn và code của nó dựa vào; (2) **các bài về dự báo nhu cầu và tồn kho máu** chưa có trong tài liệu 13.
+> Quy ước như tài liệu 13: số không ghi chú là số bài báo công bố; *(tự tính)* là do mình tính; **Nhận xét:** là đánh giá của mình. Mỗi bài ghi rõ đọc được **toàn văn** hay **chỉ tóm tắt**.
+
+---
+
+## 📖 Thuật ngữ trong tài liệu này
+
+> Chỉ gồm từ **mới**. Những từ đã giải thích ở tài liệu 01–14 không nhắc lại, xem lại phần đầu các tài liệu đó.
+
+### Nghiệp vụ máu và y tế
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Substitution | | Dùng thay: khi thiếu loại này thì lấy loại khác phù hợp, ví dụ dùng tiểu cầu "trẻ" cho yêu cầu không đòi hỏi tuổi túi máu |
+| YUPR | Youngest Unit for Predicted Returns | Chính sách xuất kho: nếu model đoán yêu cầu sẽ trả túi về thì xuất túi trẻ nhất, ngược lại xuất túi già nhất |
+
+### Bài toán và model
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| (r, Q) / EIL | Expected-inventory-level | (r, Q): khi tồn kho xuống dưới r thì đặt thêm Q đơn vị; EIL là một cách tính gần đúng cổ điển để chọn r và Q |
+| Argmin | | "Giá trị làm cho biểu thức nhỏ nhất", ví dụ số lượng đặt làm chi phí trung bình nhỏ nhất |
+| Asymptotically optimal | | Tối ưu tiệm cận: khi dữ liệu càng nhiều thì quyết định càng gần quyết định tốt nhất có thể |
+| AUTO-N / AUTO-12 / AVG | | Hai cách gộp nhiều model ở bài Phần Lan: AUTO-N mỗi tuần chọn model có sai số thấp nhất trong N tuần trước (AUTO-12: 12 tuần); AVG lấy trung bình dự báo của mọi model |
+| Cluster | | Ở bài Oroojlooyjadid: nhóm các quan sát có cùng giá trị feature, ví dụ cùng thứ và cùng ngành hàng |
+| Coefficient of prescriptiveness (P) | | Giống R² nhưng cho quyết định: P = 1 là tốt như biết trước tương lai, P = 0 là không hơn gì việc bỏ qua feature |
+| Contextual optimization | | Tối ưu quyết định có dùng thông tin bối cảnh (feature) đi kèm, tên chung cho nhóm phương pháp như Bertsimas & Kallus |
+| Delphi / Phân tích nhân tố | | Delphi: hỏi ý kiến nhiều chuyên gia qua nhiều vòng để đi tới đồng thuận; phân tích nhân tố gom nhiều câu hỏi có liên quan thành vài nhóm yếu tố chung |
+| MDP / ADP | Markov decision process / Approximate dynamic programming | MDP mô tả bài toán ra quyết định lặp lại theo ngày, trạng thái hôm nay quyết định khả năng ngày mai; ADP là cách giải gần đúng khi MDP quá lớn để giải chính xác |
+| Misspecified | | Model chọn sai dạng: ví dụ dùng đường thẳng cho một quan hệ thực ra là đường cong |
+| Nadaraya–Watson / Epanechnikov / Tri-cubic | | Nadaraya–Watson là kernel regression lấy trung bình có trọng số; Epanechnikov và tri-cubic là hai hình dạng kernel cho điểm gần nặng hơn điểm xa |
+| OR | Operations research | Vận trù học: ngành dùng toán để ra quyết định tốt nhất, ví dụ chọn lượng đặt hàng và chính sách tồn kho |
+| SAA | Sample average approximation | Chọn quyết định có chi phí trung bình nhỏ nhất trên các nhu cầu đã xảy ra, không dùng feature nào |
+| SEO / EQ / LML / KR | Separated estimation and optimization / Empirical quantile / Linear machine learning / Kernel regression | Các cách so sánh trong bài Oroojlooyjadid: SEO ước lượng phân phối rồi dùng công thức; EQ lấy phân vị của dữ liệu cũ; LML và KR là hồi quy tuyến tính và kernel train theo chi phí |
+| SPO / SPO+ | Smart "Predict, then Optimize" | SPO loss đo quyết định tệ hơn bao nhiêu vì dự báo sai; SPO+ là bản thay thế dễ train hơn |
+| STLF / TBATS / ARIMAX / DYNREG | | Các model chuỗi thời gian trong gói `forecast` của R: STLF dự báo sau khi tách STL; TBATS xử lý nhiều mùa vụ; ARIMAX và DYNREG là ARIMA có thêm biến ngoài |
+
+### Đánh giá và metric
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| AUROC | Area under the receiver operating characteristic curve | Thước đo model phân loại từ 0,5 (đoán ngẫu nhiên) đến 1 (hoàn hảo), ví dụ đoán yêu cầu có túi bị trả về hay không |
+
+### Học thuật và tài liệu tham khảo
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| BSD-3 / CC BY-NC / CC BY-NC-ND | | Các loại giấy phép: BSD-3 cho sửa và dùng lại code nhưng phải giữ dòng bản quyền; CC BY-NC cấm dùng thương mại; ND cấm cả việc sửa nội dung |
+| Crossref | | Cơ quan cấp mã DOI, có API trả về danh sách tài liệu tham khảo của bài báo |
+| JORS / IISE / POMS / IJF | J. of the Operational Research Society / IISE Transactions / Production and Operations Management / Int. J. of Forecasting | Tên viết tắt của các tạp chí trong tài liệu này |
+| SSRN / SciELO | Social Science Research Network / Scientific Electronic Library Online | Kho bài báo trực tuyến: SSRN cho bản thảo kinh tế, quản trị; SciELO cho tạp chí Mỹ Latinh |
+
+---
+
+## 0. Đọc nhanh
+
+1. **Danh sách tham khảo của bài Liang 2026** (40 mục, lấy từ Crossref vì chưa có toàn văn) giải quyết câu hỏi "bài nào là tiền thân": có **Bertsimas & Kallus** (prescriptive analytics), **Oroojlooyjadid, Snyder & Takáč** (deep learning cho newsvendor), **Elmachtoub & Grigas** (SPO), hai bài của chính **Luo & Chen** (2020, 2021) về tiểu cầu, và **Abolghasemi et al. 2023** (ML cho chuỗi cung ứng máu).
+2. **Nguồn gốc code đã xác nhận, không còn là phỏng đoán:**
+   - Cách tính trọng số trong `CART.py`, `kNN.py`, `kR.py` trùng công thức (17), (12), (13) của Bertsimas & Kallus.
+   - `RF.py` **không phải** random forest theo bài đó: 7 cây cố định độ sâu 1–7, không lấy mẫu ngẫu nhiên.
+   - `DNN.py` sửa lại từ code công khai của Oroojlooyjadid (`github.com/oroojlooy/newsvendor`, giấy phép BSD-3): **403/1.250 dòng trùng nguyên văn**, cùng tên hàm (`get_eil_cost`, `set_rq_settings`, `knn_saa`…) *(tự tính)*. Gói Zenodo không có dòng ghi nguồn hay bản quyền.
+3. **Bài tiền thân đánh giá theo thời gian, bài Liang thì không.** Bertsimas & Kallus mô phỏng 150 tuần "như chạy thật": mỗi tuần chỉ train trên dữ liệu trước đó. Bài Liang chia ngẫu nhiên 70/30 (tài liệu 13). Bertsimas & Kallus cũng dùng **lượng bán 3 tuần trước** làm feature; code Liang không có feature lag nào.
+4. **Bài tiền thân cũng có lỗi đánh giá:** Oroojlooyjadid chọn kiến trúc mạng theo **kết quả trên tập test**. Mạng neural của họ chỉ hơn KNN/RF chút ít trên dữ liệu thật (chi phí của KNN và RF bằng 1,15–1,16 lần mạng neural).
+5. **Bài mới đáng chú ý nhất cho phần MLOps:** Turkulainen et al. 2022 (Phần Lan, Hà Lan) **tự động chọn model** theo sai số gần đây trong một thư viện 14 model, hoặc lấy trung bình tất cả. Hai cách này ngang model tốt nhất, và khác biệt giữa các cách **không có ý nghĩa thống kê**. Gần với ý tưởng champion/challenger của repo.
+6. **Trả về máu:** Farrington et al. 2024 (UCLH, London) ghi nhận 8% số tiểu cầu xuất ra không được truyền. Họ dự báo yêu cầu nào sẽ có túi bị trả, rồi xuất túi "trẻ" cho yêu cầu đó, giảm hủy 14% (từ 0,91% xuống 0,78%) trong mô phỏng. Liên quan trực tiếp tới việc "khoảng một nửa máu dự trù cho mổ bị trả về" trong handoff.
+7. **Tổng quan tài liệu** (Maynard et al. 2023, 93 bài ML trong truyền máu): các bài về tồn kho đa số **chỉ một trung tâm, chưa kiểm định tiến cứu, hiếm khi công bố code và dữ liệu**. Đây là khoảng trống mà một pipeline MLOps có thể nhắm tới.
+8. **Chưa đọc được:** toàn văn bài Liang 2026, Luo & Chen 2020/2021, Abolghasemi 2023, Fanoodi 2019, Oliveira & Reis 2020, Abouee-Mehrizi et al. 2022 (POMS). Có tóm tắt thì dùng tóm tắt, còn lại ghi "chưa đọc".
+
+---
+
+## 1. Đã đọc những gì
+
+| # | Bài | Đọc được | Nguồn |
+|---|---|---|---|
+| P1 | Bertsimas & Kallus (2020), *From Predictive to Prescriptive Analytics*, Management Science | **Toàn văn** | arXiv 1402.5481 |
+| P2 | Oroojlooyjadid, Snyder, Takáč (2020), *Applying deep learning to the newsvendor problem*, IISE Transactions | **Toàn văn** (arXiv) + code | arXiv 1607.02177; GitHub `oroojlooy/newsvendor` |
+| P3 | Elmachtoub & Grigas (2022), *Smart "Predict, then Optimize"*, Management Science | Tóm tắt + phần mở đầu | arXiv 1710.08005 |
+| P4 | Luo & Chen (2020), JORS | Chỉ tóm tắt | Semantic Scholar, OpenAlex |
+| P5 | Luo & Chen (2021), JORS | Chỉ tóm tắt | Semantic Scholar, OpenAlex |
+| P6 | Abolghasemi, Abbasi, Hosseinifard (2023), Int. J. of Forecasting | **Chỉ metadata**, không có tóm tắt | Semantic Scholar, OpenAlex |
+| B1 | Turkulainen et al. (2022), *A robust autonomous method for blood demand forecasting*, Transfusion | **Toàn văn** | Europe PMC (PMC9325496) |
+| B2 | Farrington et al. (2024), *Many happy returns…* | **Toàn văn** (arXiv) | arXiv 2411.14939 |
+| B3 | Abouee-Mehrizi, Mirjalili, Sarhangian (2025), *Platelet Inventory Management with Approximate Dynamic Programming* | Toàn văn (đọc phần mở đầu và kết quả chính) | arXiv 2307.09395 |
+| B4 | Maynard et al. (2023), *Machine learning in transfusion medicine: A scoping review*, Transfusion | **Toàn văn** | Kho UCL |
+| B5 | Sun et al. (2021), *RBC Inventory-Management System Based on XGBoost Model* | Chỉ tóm tắt | Europe PMC (PMID 33707845) |
+| B6 | Fanoodi, Malmir, Jahantigh (2019), Computers in Biology and Medicine | Chỉ tóm tắt | Europe PMC (PMID 31536834) |
+| B7 | Xie et al. (2025), *…factors that influence clinical blood demand in the Suzhou area*, Scientific Reports | **Toàn văn** | Europe PMC (PMC12215892) |
+
+Các bài B lấy từ danh sách tài liệu 03 mục 6.1 (Fanoodi, scoping review) và từ những bài **trích dẫn Guan 2017** (OpenAlex, ưu tiên bài có toàn văn mở).
+
+---
+
+## 2. Danh sách tham khảo của bài Liang 2026
+
+Chưa đọc được toàn văn bài Liang (tài liệu 13, mục 6), nhưng Crossref có đủ 40 mục tham khảo *(tự tra ngày 03/12/2026)*. Chia nhóm:
+
+| Nhóm | Bài (năm) |
+|---|---|
+| **Phương pháp: từ dự báo sang quyết định** | Bertsimas & Kallus (2020); Elmachtoub & Grigas (2022); Oroojlooyjadid et al. (2020); Lin et al. (2022, newsvendor có ràng buộc rủi ro); Sadana et al. (2024, tổng quan contextual optimization); Mandi et al. (2024, tổng quan decision-focused learning); Mišić & Perakis (2019) |
+| **Tồn kho máu, tiểu cầu** | Pierskalla & Roach (1972); Prastacos (1984); Nahmias (1982); Jagannathan & Sen (1991); Kopach et al. (2008, hồng cầu với 2 loại nhu cầu); Blake (2009); de Kort et al. (2011); Belien & Forcé (2012, tổng quan); Ayer et al. (2018); Chen, Li, Zhou (2019) |
+| **Của chính nhóm tác giả** | Luo & Chen (2020, 2021) |
+| **ML trong chuỗi cung ứng máu** | Abolghasemi et al. (2023) |
+| **Dự báo máu bằng chuỗi thời gian** | Oliveira & Reis (2020, tổng quan hệ thống) |
+| Khác | Tin báo về thiếu máu ở Mỹ, Anh; sách Wooldridge, Goodfellow; một số bài IEEE TEM về chuỗi cung ứng |
+
+**Nhận xét:** bài Liang **không trích dẫn bài dự báo nhu cầu máu nào ở tài liệu 13** (Guan, Motamedi, Li, Schilling…). Bài đứng về phía vận trù học (OR), không phải dự báo. Vì vậy so sánh của bài là với "các phương pháp truyền thống" của OR, không phải với các model dự báo máu đã công bố.
+
+---
+
+## 3. Bài tiền thân về phương pháp
+
+### 3.P1 Bertsimas & Kallus (2020): prescriptive analytics
+
+- **Trích dẫn:** Bertsimas D., Kallus N. *From Predictive to Prescriptive Analytics.* Management Science 66(3) (2020). DOI 10.1287/mnsc.2018.3253. arXiv 1402.5481.
+- **Ý tưởng:** cần chọn quyết định z (ví dụ số lượng đặt) khi nhu cầu Y chưa biết, nhưng đã biết feature X = x. Thay vì dự báo Y rồi tối ưu, lấy các quan sát cũ (xᵢ, yᵢ), gán **trọng số wᵢ(x)** cho từng quan sát theo mức "giống" với x, rồi chọn z có chi phí trung bình có trọng số nhỏ nhất: z(x) = argmin Σ wᵢ(x)·c(z; yᵢ). Nếu mọi trọng số bằng nhau thì đây là **SAA** (chỉ dùng phân phối của Y, bỏ qua X).
+- **Các cách tính trọng số** (bài công bố, đánh số như trong bài):
+
+| Cách | Trọng số wᵢ(x) |
+|---|---|
+| kNN (12) | 1/k nếu xᵢ thuộc k điểm gần x nhất, ngược lại 0 |
+| Kernel, Nadaraya–Watson (13) | K((xᵢ − x)/h) chia tổng; K là kernel "naive" (đều trong bán kính h), Epanechnikov hoặc tri-cubic |
+| Local linear (15–16) | Biến thể của kernel, sửa sai lệch ở rìa dữ liệu |
+| CART (17) | 1/(số điểm trong lá) nếu xᵢ cùng lá với x, ngược lại 0 |
+| Random forest (18) | Trung bình trọng số CART của T cây, **mỗi cây train trên một mẫu con ngẫu nhiên và một tập con feature ngẫu nhiên** |
+
+- **Lý thuyết:** chứng minh các cách trên tối ưu tiệm cận (asymptotically optimal) khi dữ liệu nhiều lên, kể cả khi dữ liệu không độc lập và bị censored.
+- **Thước đo mới, coefficient of prescriptiveness P** (giống R² nhưng cho quyết định):
+
+  P = 1 − (chi phí của cách đề xuất − chi phí khi biết trước tương lai) / (chi phí của SAA − chi phí khi biết trước tương lai).
+
+  P = 1 là hoàn hảo; P = 0 là không hơn gì việc bỏ qua feature.
+- **Ứng dụng:** phân phối DVD/Blu-ray cho gần 20.000 cửa hàng ở châu Âu của một tập đoàn truyền thông. 91 feature gồm **lượng bán 3 tuần trước của sản phẩm và của cửa hàng**, tuần thứ mấy kể từ khi phát hành, độ quan tâm trên công cụ tìm kiếm, dữ liệu IMDb và Rotten Tomatoes. Random forest 500 cây.
+- **Đánh giá:** mô phỏng **150 tuần (19/12/2011 → 09/11/2014)**: "mỗi tuần chỉ dùng dữ liệu trước tuần đó, train lại rồi áp dụng cho tuần hiện tại". Kết quả **P = 0,88**, tức đi được 88% quãng đường từ cách tốt nhất không dùng feature đến cách biết trước tương lai. Bài cũng xử lý nhu cầu bị censored khi chấm điểm (giảm sức chứa còn 1/4 để hiếm khi hết hàng).
+- **So với code Liang** *(tự tính, đối chiếu code trong gói Zenodo)*:
+
+| | Bertsimas & Kallus | Code Liang |
+|---|---|---|
+| kNN | Công thức (12) | `kNN.py`: K = 20, đúng (12) |
+| Kernel | Naive / Epanechnikov / tri-cubic | `kR.py`: kernel naive, h = 2,017 |
+| CART | Công thức (17) | `CART.py`: đúng (17), cây `DecisionTreeClassifier` gini độ sâu 5 |
+| Random forest | T cây, mỗi cây trên mẫu con và tập feature ngẫu nhiên | `RF.py`: **7 cây CART đầy đủ dữ liệu, độ sâu 1, 2, …, 7**, lấy trung bình. Không phải random forest |
+| Feature | Có lượng bán gần đây | Không có feature lag |
+| Đánh giá | Theo thời gian, chỉ dùng quá khứ | Chia ngẫu nhiên 70/30 |
+| Chi phí báo cáo | Ngoài mẫu (out-of-sample), theo thời gian | Code in ra chi phí có trọng số **trên tập train** (`optimal_cost`); phần chấm trên tập test bị tắt |
+
+- **Nhận xét:** code Liang làm đúng phần "tính trọng số" của bài gốc, nhưng bỏ hai điều làm nên kết quả của bài gốc: feature lịch sử nhu cầu và cách đánh giá theo thời gian. Một cách làm sát bài gốc hơn cho dataset này là: thêm lag (hôm qua, tuần trước), đánh giá rolling-origin, báo cáo P so với SAA.
+
+### 3.P2 Oroojlooyjadid, Snyder, Takáč (2020): deep learning cho newsvendor
+
+- **Trích dẫn:** Oroojlooyjadid A., Snyder L.V., Takáč M. *Applying deep learning to the newsvendor problem.* IISE Transactions 52(4) (2020). DOI 10.1080/24725854.2019.1632502. arXiv 1607.02177. Code: `github.com/oroojlooy/newsvendor` (BSD-3, 2020).
+- **Ý tưởng:** cho mạng neural **xuất thẳng số lượng đặt**, train với loss là chính chi phí newsvendor cp·(thiếu) + ch·(dư) ("DNN-ℓ1"). Có thêm bản bình phương chi phí ("DNN-ℓ2") cho dễ train vì loss trơn hơn.
+- **Các cách so sánh** (bài đặt tên):
+  - **SEO**: ước lượng trung bình và độ lệch chuẩn theo từng nhóm (cluster) rồi dùng công thức newsvendor với phân phối chuẩn.
+  - **EQ**: phân vị thực nghiệm trong từng nhóm (Bertsimas & Thiele 2005).
+  - **LML** và **KR**: hồi quy tuyến tính và kernel (Rudin & Vahn).
+  - **KNN** và **RF**: theo Bertsimas & Kallus.
+  - "Cluster" ở đây là tập các quan sát có cùng giá trị feature, ví dụ cùng thứ và cùng sản phẩm.
+- **Dữ liệu thật:** dữ liệu giỏ hàng của một nhà bán lẻ năm 1997–1998 (bộ dữ liệu mẫu của Pentaho), **13.170 dòng, 24 ngành hàng**, feature chỉ là thứ, tháng, ngành hàng (43 cột 0/1). 75% train và validation, 25% test. Bài **không nói** chia ngẫu nhiên hay theo thời gian.
+- **Kết quả trên dữ liệu thật** (100 tỷ lệ cp/ch, chi phí chia cho chi phí DNN-ℓ1): DNN-ℓ2 1,13, KNN 1,15, RF 1,16. Các cách còn lại (EQ, LML, KR, SEO) 1,16–1,53. Đoạn văn liệt kê 5 con số cho 4 tên, nên không ghép chính xác được từng số.
+- **Mở rộng (r, Q):** cùng mạng neural dự đoán cả điểm đặt hàng r và lượng đặt Q, so với **EIL** (expected-inventory-level, cách xấp xỉ cổ điển): chi phí 117.538 so với 121.772, tốt hơn 3,5%.
+- **Chọn mô hình:** sinh 100 mạng ngẫu nhiên (2–3 lớp ẩn), loại dần 10% mạng tệ nhất **dựa trên kết quả trên tập test** sau mỗi epoch. **Nhận xét:** đây là dùng tập test để chọn model, nên kết quả lạc quan.
+- **Code Liang so với code này** *(tự tính)*:
+  - `DNN.py` của Liang dùng lại các tên hàm `get_eil_cost`, `set_dnn_settings`, `set_rq_settings`, `set_network`, `knn_saa`, `run_simulator`, các biến `clusters`, `larry_test` (Larry = Lawrence Snyder, đồng tác giả), `l2lambda`, `decay_rate`.
+  - **403 trong 1.250 dòng** (dài trên 25 ký tự) trùng nguyên văn một dòng trong `rQ_dnn.py`.
+  - Phần do Liang thêm: hàm chi phí 2 loại nhu cầu (`compare`) và benchmark `run_normal` (đặt cố định). Không file nào trong gói Zenodo ghi nguồn hay dòng bản quyền.
+  - Giấy phép BSD-3 cho phép sửa và phân phối lại nhưng yêu cầu giữ thông báo bản quyền.
+- **Nhận xét:** điều này giải thích các tên biến lạ (`eil`, `rQ`, `larry_test`) mà tài liệu 13 nhắc tới, và vì sao `DNN.py` dài 2.020 dòng: phần lớn là code (r, Q) và mô phỏng không dùng cho bài toán máu.
+
+### 3.P3 Elmachtoub & Grigas (2022): Smart "Predict, then Optimize"
+
+- **Trích dẫn:** Elmachtoub A.N., Grigas P. *Smart "Predict, then Optimize".* Management Science 68(1) (2022). arXiv 1710.08005. **Đọc tóm tắt và phần mở đầu.**
+- **Ý tưởng:** model dự báo thường được train để giảm sai số dự báo, không quan tâm dự báo sẽ dùng vào quyết định nào. Bài đề xuất **SPO loss**, đo "quyết định tệ hơn bao nhiêu vì dự báo sai". Vì SPO loss khó train, bài dùng **SPO+**, một loss lồi thay thế, và chứng minh nó nhất quán thống kê với SPO loss.
+- **Kết quả (theo tóm tắt):** trên bài đường đi ngắn nhất và danh mục đầu tư, SPO có lợi rõ **khi model dự báo bị chọn sai dạng** (misspecified). Model tuyến tính train bằng SPO+ thường thắng random forest kể cả khi quan hệ thật phi tuyến.
+- **Nhận xét:** đây là cơ sở lý thuyết cho câu "model dự báo chính xác hơn chưa chắc cho quyết định tốt hơn" mà bài Aachen (tài liệu 13, mục 3.D) thấy trong thực tế.
+
+### 3.P4–P5 Luo & Chen (2020, 2021): hai bài trước của nhóm tác giả
+
+Chỉ đọc tóm tắt; không thấy dùng dữ liệu thật trong tóm tắt của cả hai bài.
+
+- **2020**, *Blood order and collection problems with two demand classes and emergency replenishment*, JORS 72(3): 501–518: đã tóm tắt ở tài liệu 13 (bài I).
+- **2021**, *Ordering policies for heterogeneous platelets demand with unreliable supply and substitution*, JORS 73(4): 919–935:
+  - Bệnh viện có hai loại nhu cầu tiểu cầu theo **tuổi túi máu**: một loại cần tiểu cầu "trẻ", một loại không đòi hỏi tuổi. Tiểu cầu trẻ dùng thay được cho loại kia (substitution).
+  - Nguồn cung tiểu cầu trẻ được mô hình là chắc chắn, không chắc chắn, hoặc chắc chắn với một xác suất.
+  - Theo tóm tắt: cho phép dùng thay giúp tăng mức đáp ứng và giảm chi phí kỳ vọng, **hơn 5%** khi nhu cầu tiểu cầu trẻ dao động vừa phải.
+- **Nhận xét:** cả hai bài là mô hình toán. Trong tóm tắt bài Liang 2026, `D1`/`D2` là "cấp cứu / thường" theo bài 2020, không phải "trẻ / không đòi hỏi tuổi" theo bài 2021.
+
+### 3.P6 Abolghasemi, Abbasi, Hosseinifard (2023)
+
+- *Machine learning for satisficing operational decision making: A case study in blood supply chain.* International Journal of Forecasting 41(1) (bản in 2025; có trên mạng từ 06/2023). DOI 10.1016/j.ijforecast.2023.05.004.
+- **Chưa đọc được gì ngoài tên bài và tạp chí:** Semantic Scholar và OpenAlex không có tóm tắt, không có bản mở; không tìm thấy trên arXiv. Đây là bài gần đề tài nhất trong danh sách tham khảo của Liang (cùng tạp chí dự báo với bài Ghana). **Nên tải bằng trình duyệt** qua thư viện trường.
+
+---
+
+## 4. Các bài dự báo và tồn kho máu khác
+
+### 4.B1 Turkulainen et al. (2022): tự động chọn model
+
+- **Trích dẫn:** Turkulainen E.V., Wemelsfelder M.L., Janssen M.P., Arvas M. *A robust autonomous method for blood demand forecasting.* Transfusion 62(6): 1261–1268 (2022). DOI 10.1111/trf.16870. CC BY-NC.
+- **Bối cảnh:** Finnish Red Cross Blood Service (Phần Lan) và Sanquin (Hà Lan). Nhu cầu = số đơn vị hồng cầu **giao cho bệnh viện mỗi tuần**: Phần Lan 2014–2021, Hà Lan 2009–2020. Không dùng biến lâm sàng, vì "đa số đơn vị cấp máu không có".
+- **Vấn đề:** chuỗi Phần Lan đổi hành vi khoảng 2018–2019. Một model tốt trước đó có thể tệ sau khi chuỗi đổi, và không ai ngồi theo dõi để đổi model.
+- **Cách làm:**
+  - Thư viện **14 model**: seasonal naive, trung bình trượt 5/7/9/12 tuần, ETS, STL, STLF, TBATS, ARIMAX, hồi quy động, 3 loại mạng neural (ANN, MLP, ELM), và **AVG** (trung bình tất cả).
+  - Mỗi model train trên **3 năm gần nhất**, dự báo tuần tới, rồi dịch cửa sổ thêm một tuần.
+  - **AUTO-N:** mỗi tuần chọn model có MAPE thấp nhất trong N tuần trước (N = 1, 3, 6, 12, 18, 24).
+  - Để thử tình huống "chuỗi đổi hẳn", họ kéo dài đoạn bất thường 2017–2019 thành **dữ liệu nửa giả lập** từ 07/2019.
+- **Kết quả (MAPE trên dữ liệu nửa giả lập):**
+  - Model đơn lẻ tốt nhất là DYNREG 4,46% và STLF 4,61%; seasonal naive 5,06%; MLP tệ nhất 7,06%.
+  - **AUTO-12 = 4,33%**, tốt nhất trong mọi cách.
+  - Trên dữ liệu thật không sửa: AUTO-12 và AVG tốt nhất ở Phần Lan; AVG tốt nhất ở Hà Lan (sai số nhỏ hơn nhiều vì quy mô lớn).
+  - **Khác biệt giữa các cách đều không có ý nghĩa thống kê ở mức 95%**, trừ MLP kém hơn có ý nghĩa.
+- **Nhận xét:**
+  - Đây là bài gần nhất với phần MLOps của khóa luận: tự động chọn model theo sai số gần đây chính là champion/challenger với cổng chất lượng (tài liệu 10).
+  - Kết quả cho thấy lợi ích của tự động chọn model **chỉ rõ khi chuỗi đổi hành vi kéo dài**; bình thường thì ngang chọn một model cố định. Kết luận này khớp với v3 của repo (train lại gần như không đổi chi phí trong năm bình thường, handoff mục 4.3).
+  - Bài dùng MAPE để chọn model; tác giả tự nhận nên dùng thước đo phạt nặng dự báo thấp, vì thiếu máu nguy hiểm hơn dư.
+
+### 4.B2 Farrington et al. (2024): dự báo túi tiểu cầu bị trả về
+
+- **Trích dẫn:** Farrington J., Alimam S., Utley M., Li K., Wong W.K. *Many happy returns: machine learning to support platelet issuing and waste reduction in hospital blood banks.* arXiv 2411.14939 (2024).
+- **Bối cảnh:** University College London Hospitals (UCLH, Anh). **8% số túi tiểu cầu xuất năm 2015–2016 không được truyền** và quay về kho. Túi đã ra khỏi kho thì tuổi tăng và dễ hết hạn hơn.
+- **Model:** XGBoost dự đoán một yêu cầu tiểu cầu **có ít nhất một túi không dùng tới** hay không. 23 feature như số lượng tiểu cầu gần nhất của bệnh nhân, yêu cầu đặt trước bao lâu, khoa, lịch sử truyền 30 ngày.
+- **Chia dữ liệu theo thời gian:** train 17.297 yêu cầu (02/2015–12/2016), test 9.353 yêu cầu (năm 2017). **AUROC 0,74.**
+- **Cách dùng:** chính sách **YUPR**: nếu model đoán yêu cầu này sẽ trả về thì xuất túi trẻ nhất (để khi quay về còn dùng được), ngược lại xuất túi già nhất. So với chính sách gốc xuất túi già nhất trước.
+- **Kết quả mô phỏng:** tỷ lệ hủy **giảm 14% (0,91% → 0,78%)**, không làm giảm mức đáp ứng. Nếu model đoán đúng hoàn toàn thì giảm tới 80%.
+- **Hạn chế** (bài nói): chỉ một loại tiểu cầu, giả định túi nào cũng dùng được cho bệnh nhân nào.
+- **Nhận xét:** handoff ghi "khoảng một nửa số máu dự trù cho mổ quay về chưa dùng". Bài này cho thấy lượng trả về **dự đoán được** và có giá trị để quyết định xuất kho. Đó cũng là lý do target nên là xuất trừ trả, giữ cả hai cột (tài liệu 11).
+
+### 4.B3 Abouee-Mehrizi, Mirjalili, Sarhangian (2025): tồn kho tiểu cầu với hạn dùng không chắc chắn
+
+- **Trích dẫn:** *Platelet Inventory Management with Approximate Dynamic Programming.* arXiv 2307.09395 (v2, 02/2025). **Đọc phần mở đầu và kết quả chính.**
+- **Bối cảnh:** mạng lưới bệnh viện ở **Hamilton (Canada)**, cùng nơi với bài Motamedi và Li ở tài liệu 13. Tiểu cầu chỉ còn 3–5 ngày sau xét nghiệm, và **hạn dùng còn lại khi nhận hàng không cố định**, có thể phụ thuộc vào số lượng đặt.
+- **Mô hình:** quyết định đặt hàng mỗi ngày được viết thành MDP với 4 loại chi phí: hết hạn, thiếu, tồn kho, phí đặt hàng. Vì không giải chính xác được, bài dùng **ADP** (xấp xỉ quy hoạch động).
+- **Kết quả** (theo bài, so với thực tế của bệnh viện): số ngày có đặt hàng giảm 35%, tổng lượng đặt giảm 5%, tồn kho trung bình giảm 33%, **hủy giảm 57%, thiếu giảm 66%**. Khoảng cách với lời giải tối ưu dưới 2%. **Bỏ qua sự không chắc chắn của hạn dùng có thể làm tệ hơn tới 32%.**
+- **Nhận xét:** hai bài cùng nhóm (bài POMS 2022 của cùng tác giả chưa đọc được; theo bảng của scoping review: hủy 4,01% → 2,54%, thiếu 0,44% → 0,05%) cho thấy phần "tồn kho" có thể quan trọng ngang phần "dự báo". Mô phỏng tồn kho của khóa luận nên ghi rõ giả định về tuổi túi máu khi nhận.
+
+### 4.B4 Maynard et al. (2023): scoping review ML trong truyền máu
+
+- **Trích dẫn:** Maynard S., Farrington J., Alimam S., Evans H., Li K., Wong W.K., Stanworth S.J. *Machine learning in transfusion medicine: A scoping review.* Transfusion (2023). DOI 10.1111/trf.17582.
+- **Phạm vi:** 93 bài. Phần lớn dự đoán cho **từng bệnh nhân** (có cần truyền không, có phản ứng không). Bài **loại các nghiên cứu chỉ dự báo từ lịch sử nhu cầu**, chỉ giữ bài dùng dữ liệu bệnh án điện tử.
+- **Nhóm tồn kho bệnh viện** (bảng 1 của bài, số do các bài gốc công bố):
+
+| Bài | Nội dung | Kết quả |
+|---|---|---|
+| Guan 2017 | Dự báo tiểu cầu | Hủy 10,5% → 3,2% (mô phỏng) |
+| Li 2022 | STL + XGBoost, hồng cầu | Chi phí −43%, không thiếu (mô phỏng) |
+| Mirjalili 2022 | Tiểu cầu ngày tới | Hủy 4,01% → 2,54%, thiếu 0,44% → 0,05% (mô phỏng) |
+| **Quinn 2019** | Đề xuất số hồng cầu cần đặt | **Đã đưa vào dùng thật:** hủy 1,72% → 0,72% trong 12 tháng sau so với 12 tháng trước |
+| Schilling 2022 | Tiểu cầu (Aachen) | Thiếu 6,5% → 2%, hủy 10% → 5% (mô phỏng) |
+| Sun 2021 | Hồng cầu theo nhóm ABO | XGBoost MAE 5,91–11,19 |
+| Fischer 2010 | Nhu cầu theo hoạt động y tế | Dự báo theo từng loại hoạt động tốt hơn dự báo tổng |
+
+- **Kết luận chung của bài:** đa số nghiên cứu **chỉ ở một trung tâm, chưa kiểm định tiến cứu hay đưa vào dùng**; code và dữ liệu hiếm khi công bố, nên khó kiểm định ngoài.
+- **Nhận xét:** trong nhóm tồn kho, chỉ Quinn 2019 có số liệu sau khi đưa vào dùng thật; các bài khác dừng ở mô phỏng hồi cứu. Một pipeline có giám sát, train lại và chạy "shadow" là bước giữa mô phỏng và dùng thật, đúng chỗ bài này nói còn thiếu. Bài Li 2022 trong bảng chính là bài Li 2021 ở tài liệu 13 (bản tạp chí). Tài liệu 13 ghi chi phí còn 57,7–60,2%, tức giảm 40–42%; scoping review ghi 43%.
+
+### 4.B5 Sun et al. (2021): XGBoost cho hồng cầu (chỉ tóm tắt)
+
+- *RBC Inventory-Management System Based on XGBoost Model.* Indian J Hematol Blood Transfus (2021). PMID 33707845.
+- Lượng dùng và tồn kho hồng cầu theo ngày, 05/2014–09/2017; dự báo 1–7 ngày tới theo nhóm máu. MAE: A 10,69, B 11,19, O 10,93, AB 5,91. Thêm "khoảng cảnh báo" cộng vào dự báo để phòng cấp cứu.
+- Tóm tắt **không nói nước, bệnh viện, cách chia train/test cụ thể** (chỉ ghi "chia thành tập train và tập test"), cũng không nói so với model nào.
+
+### 4.B6 Fanoodi et al. (2019): ANN và ARIMA cho tiểu cầu (chỉ tóm tắt)
+
+- *Reducing demand uncertainty in the platelet supply chain through artificial neural networks and ARIMA models.* Computers in Biology and Medicine 113: 103415. PMID 31536834.
+- Nhu cầu **theo ngày** của **8 loại tiểu cầu** (theo nhóm máu), 2013–2018, các bệnh viện ở Zahedan (Iran).
+- Theo tóm tắt: ANN và ARIMA đều chính xác hơn cách dự báo đang dùng ở trung tâm truyền máu Zahedan; cải thiện nhiều nhất ở O+ và ít nhất ở A+. Tác giả khuyên thay phương pháp thống kê truyền thống bằng ANN.
+- Tóm tắt **không có con số sai số nào**, không nói cách chia dữ liệu.
+
+### 4.B7 Xie et al. (2025): các yếu tố ảnh hưởng nhu cầu máu ở Tô Châu
+
+- *A quantitative analysis of the factors that influence clinical blood demand in the Suzhou area.* Scientific Reports (2025). Suzhou Blood Center, Trung Quốc. CC BY-NC-ND.
+- **Không có số liệu nhu cầu.** Bài khảo sát **422 chuyên gia** truyền máu bằng phương pháp Delphi (03–04/2023), rồi dùng phân tích nhân tố để xếp 18 yếu tố thành 6 nhóm: môi trường, dân số, nguồn lực y tế, giường bệnh, truyền máu, thảm họa.
+- Kết luận: nhóm "truyền máu" (gắn với số ca mổ) và "giường bệnh" là quan trọng nhất trong ngắn và trung hạn; nhóm thảm họa ít ảnh hưởng.
+- **Nhận xét:** đây là ý kiến chuyên gia, không phải đo từ dữ liệu, và không nói gì về Tết hay ngày lễ. Chỉ dùng được để biện minh việc hỏi bệnh viện về số ca mổ và số giường.
+
+---
+
+## 5. Bảng tổng hợp
+
+| Bài | Nơi | Dữ liệu | Model / phương pháp | Đánh giá | Kết quả chính |
+|---|---|---|---|---|---|
+| P1 Bertsimas & Kallus | Châu Âu (bán lẻ DVD) | Tuần, ~20.000 cửa hàng | Trọng số kNN / kernel / CART / RF | **150 tuần theo thời gian** | P = 0,88 |
+| P2 Oroojlooyjadid | Bán lẻ (Pentaho) | 13.170 dòng, 24 ngành | DNN loss = chi phí | 75/25, chọn mạng trên test | KNN, RF tệ hơn DNN 15–16% |
+| P3 Elmachtoub & Grigas | Giả lập | | SPO+ | | Có lợi khi model sai dạng |
+| B1 Turkulainen | Phần Lan, Hà Lan | Tuần, hồng cầu | 14 model + tự động chọn | Cửa sổ trượt 3 năm | AUTO-12 MAPE 4,33%; khác biệt không có ý nghĩa thống kê |
+| B2 Farrington | London | Yêu cầu tiểu cầu | XGBoost + chính sách xuất | Theo thời gian (test 2017) | AUROC 0,74; hủy −14% |
+| B3 Abouee-Mehrizi | Hamilton | Ngày, tiểu cầu | MDP + ADP | Ngoài mẫu 2017 | Hủy −57%, thiếu −66% |
+| B4 Maynard | Tổng quan | 93 bài | | | Hiếm bài dùng thật, hiếm công bố code |
+| B5 Sun | Không rõ | Ngày, hồng cầu, 2014–2017 | XGBoost | Không rõ | MAE 5,9–11,2 |
+| B6 Fanoodi | Zahedan (Iran) | Ngày, 8 loại tiểu cầu | ANN, ARIMA | Không rõ | Tốt hơn cách đang dùng (không có số) |
+| B7 Xie | Tô Châu | Khảo sát 422 chuyên gia | Delphi + phân tích nhân tố | | 6 nhóm yếu tố |
+
+---
+
+## 6. Những điều rút ra (thêm vào tài liệu 13, mục 5)
+
+**Về bài Liang và dataset Zenodo**
+- Phương pháp của bài Liang là **ghép hai phương pháp có sẵn** (Bertsimas & Kallus; Oroojlooyjadid et al.) với hàm chi phí 2 loại nhu cầu của chính nhóm tác giả. Phần đóng góp mới nằm ở hàm chi phí và ở việc áp dụng cho máu.
+- Hai bài gốc làm tốt hơn bài Liang ở chỗ có feature lịch sử nhu cầu, và (Bertsimas & Kallus) đánh giá theo thời gian. Khi dùng dataset Zenodo, khóa luận có thể **làm lại đúng cách** của bài gốc và giải thích vì sao.
+
+**Về dự báo và quyết định**
+- Lý thuyết (Elmachtoub & Grigas) và thực tế (Aachen, tài liệu 13) cùng cho thấy: model chính xác hơn chưa chắc ra quyết định tốt hơn. Khóa luận nên báo cáo **cả** sai số dự báo **lẫn** chi phí hoặc tỷ lệ hủy/thiếu trong mô phỏng.
+- Phía tồn kho có những yếu tố quan trọng ngang dự báo: tuổi túi máu khi nhận (B3), túi bị trả về (B2), dùng thay giữa các loại (P5).
+
+**Về MLOps**
+- Tự động chọn model theo sai số gần đây (B1) cho kết quả ngang model tốt nhất, và chỉ thắng rõ khi chuỗi đổi hành vi kéo dài. Đây là bằng chứng độc lập cho kết quả v3 của repo.
+- Scoping review (B4) xác nhận khoảng trống: rất ít hệ thống dự báo máu được đưa vào dùng, được giám sát, hay công bố code.
+
+---
+
+## 7. Chưa đọc được / chưa chắc chắn
+
+- **Toàn văn Liang 2026** vẫn chưa có (tài liệu 13, mục 6).
+- **Abolghasemi et al. 2023** (IJF): không có cả tóm tắt; nên tải qua thư viện trường.
+- **Oliveira & Reis 2020** (tổng quan hệ thống chuỗi thời gian về hiến và truyền máu): link PDF của SciELO trả về trang HTML, chưa đọc.
+- **Abouee-Mehrizi, Mirjalili, Sarhangian 2022** (POMS, tiểu cầu với hạn dùng không chắc chắn): SSRN chặn; số liệu ở trên lấy gián tiếp từ bảng của scoping review.
+- **Kopach et al. 2008**, **Blake 2009** và các bài tồn kho cổ điển trong danh sách tham khảo của Liang: chưa đọc.
+- **Bài B3:** chỉ đọc phần mở đầu và các con số kết quả chính; chưa kiểm tra bảng chi tiết.
+- **Bài P2:** con số chi phí của từng phương pháp trên dữ liệu thật không ghép chắc chắn được (đoạn văn có 5 số cho 4 tên).
+- Danh sách tham khảo của Liang lấy từ Crossref; chưa đối chiếu với bản in.
