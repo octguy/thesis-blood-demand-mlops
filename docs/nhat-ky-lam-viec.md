@@ -30,6 +30,15 @@
 
 ---
 
+## 03/12/2026 (thứ Năm)
+
+### Sửa đầu vào: dữ liệu bệnh viện là nhật ký cấp phát, không phải bảng tổng theo ngày
+- **Phát hiện:** contract 0.1 (`0264aea`) coi file bệnh viện là bảng tổng theo ngày có cả số nhận về và tồn kho. Thực tế đầu vào là **nhật ký cấp phát ở mức bệnh nhân, đã ẩn danh tại nguồn**; số nhận về, tồn kho, số hủy chưa chắc có.
+- **Sửa:** contract 0.2 cho nhật ký: mỗi dòng là một lần cấp phát (`ISSUE`) hoặc trả về (`RETURN`), có thời điểm. Khai báo mỗi dòng là một túi hay có cột `quantity` (số nguyên ≥ 1), giờ chốt ngày, cách ghi dòng trả, và khoảng thời gian file phủ (thay cho quy tắc "đủ dòng mỗi ngày"). Code tự gộp thành số xuất / trả theo ngày nghiệp vụ. Bỏ số nhận về, tồn kho, số hủy và kiểm tra cân bằng tồn kho. Loader đổi tên thành `hospital_log`.
+- **Kiểm tra:** 33 test cho dữ liệu bệnh viện, trong đó có một nhật ký viết tay để kiểm tra chính xác cách chia ngày theo giờ chốt. Bảy kiểm tra ngược đều bị test bắt.
+- **Tài liệu:** sửa [tài liệu 11](notes/11-hop-dong-du-lieu-benh-vien.md) và các chỗ trong [tài liệu 12](notes/12-de-xuat-target-chu-ky-dat-mau.md) dựa vào tồn kho và số nhận về. Mã bệnh nhân / mã yêu cầu đã ẩn danh ghi thành câu hỏi mở, chưa code. Hai câu lấy từ phỏng vấn trong tài liệu 11 và 12 giữ nguyên, chờ quyết định.
+- **Chưa chắc chắn:** nhật ký thật có ghi giờ từng sự kiện không; mỗi dòng là một túi hay một lần yêu cầu; mô phỏng tồn kho sẽ phải giả định tồn đầu kỳ và mức bù nếu bệnh viện không xuất riêng được.
+
 ## 02/12/2026 (thứ Tư)
 
 ### Data contract cho dữ liệu bệnh viện, dữ liệu giả, đề xuất target theo chu kỳ
@@ -199,7 +208,9 @@
 | Hỏi tác giả bộ dữ liệu Zenodo: bệnh viện nào, xin bản đầy đủ bài báo | Nhóm | Yusen Xia, Georgia State University |
 | Chạy ETS/SARIMA trên dữ liệu Malaysia; quyết định có đưa kết quả ETS/SARIMA vào `reports/` không | Nhóm | Đã có code và kết quả Zenodo (01/12), chưa commit báo cáo |
 | Quyết định 6 điểm ở tài liệu 12 (target, cách báo cáo chi phí, tiểu cầu, mức chi tiết, mức bù, thời gian để riêng) | Nhóm + thầy | Chưa code target theo chu kỳ trước khi chốt |
-| Gửi bệnh viện các câu hỏi ở tài liệu 11, mục 4 (giờ chốt ngày, ô trống, ngày trả về, thể tích túi...) | Nhóm | Câu trả lời có thể đổi contract |
+| Gửi bệnh viện các câu hỏi ở tài liệu 11, mục 4 (giờ chốt ngày, một dòng là một túi hay nhiều túi, dòng trả ghi thời điểm nào, có giờ từng sự kiện không...) | Nhóm | Câu trả lời có thể đổi contract |
+| Quyết định có giữ mã bệnh nhân / mã yêu cầu đã ẩn danh làm cột tùy chọn không (chỉ để nối dòng trả) | Nhóm | Câu hỏi mở ở tài liệu 11, mục 4; chưa code |
+| Quyết định hai câu lấy từ phỏng vấn trong tài liệu 11 (mục 1) và 12 (mục 3) | Nhóm | Quyết trước khi push |
 | Bạn cùng nhóm làm quiz đầu vào, chốt phân vai 2A/2B | Nhóm | Ghi kết quả vào tài liệu 09, mục 1 |
 | Học M5 → M7 → M6 theo tài liệu 09 | Thịnh | Khoảng 20–30 giờ |
 | v4: Prefect lập lịch, Docker Compose, dashboard Streamlit, CI GitHub Actions | Claude | Xem tài liệu 10, mục 7 |
