@@ -119,8 +119,41 @@ _, k, fits = best
 print(f"  Một điểm gãy tốt nhất (2 đoạn thẳng, mỗi đoạn ≥ 12 tháng): bắt đầu đoạn 2 = "
       f"{monthly.index[k]:%m/%Y}; độ dốc {fits[0][0]:+.2f} → {fits[1][0]:+.2f}/tháng; "
       f"SSE {sse1:.0f} → {best[0]:.0f}")
+
+
+def sup_f(y: np.ndarray) -> float:
+    """F lớn nhất qua mọi điểm gãy (mỗi đoạn ≥ 12 tháng): 1 đường thẳng so với 2 đường thẳng."""
+    tt = np.arange(len(y))
+    s1 = ((np.polyval(np.polyfit(tt, y, 1), tt) - y) ** 2).sum()
+    out = 0.0
+    for kk in range(12, len(y) - 12):
+        s2 = sum(((np.polyval(np.polyfit(a, b, 1), a) - b) ** 2).sum()
+                 for a, b in [(tt[:kk], y[:kk]), (tt[kk:], y[kk:])])
+        out = max(out, ((s1 - s2) / 2) / (s2 / (len(y) - 4)))
+    return out
+
+
+# Điểm gãy được chọn bằng cách dò mọi vị trí, nên không dùng được p-value Chow thông thường.
+# So F lớn nhất với phân phối của nó khi KHÔNG có gãy: mô phỏng đường thẳng + nhiễu AR(1)
+# có cùng độ lệch chuẩn và tự tương quan với phần dư thật.
+y = monthly.to_numpy()
+res = y - np.polyval([slope, icpt], t)
+phi = np.corrcoef(res[:-1], res[1:])[0, 1]
+sd_e = res.std(ddof=2) * np.sqrt(1 - phi**2)
+f_obs = sup_f(y)
+rng = np.random.default_rng(0)
+sims = []
+for _ in range(2000):
+    e = np.empty(len(y))
+    e[0] = rng.normal(0, res.std(ddof=2))
+    for i in range(1, len(y)):
+        e[i] = phi * e[i - 1] + rng.normal(0, sd_e)
+    sims.append(sup_f(np.polyval([slope, icpt], t) + e))
+sims = np.array(sims)
+print(f"  Kiểm định điểm gãy (sup-F, mô phỏng 2000 lần, phần dư AR(1) với hệ số {phi:.2f}): "
+      f"F lớn nhất = {f_obs:.2f}, ngưỡng 5% = {np.quantile(sims, 0.95):.2f}, p ≈ {(sims >= f_obs).mean():.2f}")
 q = df.tot.resample("QS").mean()
-yoy = (q / q.shift(4) - 1).dropna()
+yoy =(q / q.shift(4) - 1).dropna()
 print("  Tăng so với cùng quý năm trước: " + ", ".join(f"{i:%Y}Q{i.quarter} {v:+.0%}" for i, v in yoy.items()))
 
 # ------------------------------------------------------------------ 5. Mùa vụ ổn định không

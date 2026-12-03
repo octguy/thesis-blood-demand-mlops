@@ -25,6 +25,7 @@
 |---|---|---|
 | KPSS | Kwiatkowski–Phillips–Schmidt–Shin | Kiểm định tính dừng "ngược" với ADF: giả thuyết gốc là chuỗi **dừng**; dùng cùng ADF để kiểm tra chéo |
 | SSE | Sum of squared errors | Tổng bình phương sai số; dùng để so hai cách khớp đường xu hướng, càng nhỏ càng khớp |
+| Sup-F | | Cách kiểm định điểm gãy khi vị trí gãy được chọn bằng cách dò mọi tháng: lấy mức cải thiện lớn nhất (F) rồi so với mức cải thiện lớn nhất mà dữ liệu **không có gãy** vẫn tạo ra được do ngẫu nhiên (ước bằng mô phỏng) |
 
 ### Công cụ và hạ tầng — Khái niệm
 | Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
@@ -45,7 +46,7 @@
 5. **Đính chính tài liệu 13:** ngày thấp bất thường là **23/06/2017** (tổng = 2), không phải 17/06/2017. Cột ngày gốc trong file `All17-19` xác nhận.
 6. **Malaysia:** ngoài file toàn quốc đã xem ở tài liệu 03 còn có file **22 cơ sở** và **13 bang** từ 2006, mỗi ngày tách theo nhóm máu, địa điểm, loại hiến (có **tiểu cầu gạn tách**), đối tượng, người hiến mới/cũ. Các cột cộng khớp nhau gần như 100%. Đây vẫn là **nguồn cung**, không phải nhu cầu. Repo GitHub **không có file giấy phép**.
 7. **Malaysia, tiểu cầu gạn tách:** khoảng 17 lượt/ngày toàn quốc, **83% ở một cơ sở** (Pusat Darah Negara). Gần như **không thu vào Chủ nhật** (1,1 so với khoảng 20 ngày thường). Năm 2020 tăng vọt từ khoảng 10 lên 17 lượt/ngày rồi giữ nguyên, **đúng lúc tổng lượt hiến giảm 36% vì COVID-19**.
-8. **Malaysia, ngày lễ:** ngày thấp nhất của mỗi năm 2015–2025 đều rơi vào **Hari Raya Aidilfitri**, một ngày lễ theo âm lịch, mỗi năm sớm hơn khoảng 11 ngày. Đây là trường hợp tương tự Tết: ngày lễ trôi so với lịch dương.
+8. **Malaysia, ngày lễ:** ngày thấp nhất của mỗi năm 2015–2025 đều rơi vào **Hari Raya Aidilfitri** (đã đối chiếu lịch nghỉ chính thức: 11/11 năm), một ngày lễ theo âm lịch, mỗi năm sớm hơn khoảng 11 ngày. Đây là trường hợp tương tự Tết: ngày lễ trôi so với lịch dương.
 9. **Ghana:** **93 tháng**, khớp đúng bài báo về giá trị thiếu (13 tháng, 11 khoảng, trung bình 1,18). Có thêm cột **`QTY_SUPPLIED`** mà bài báo không nhắc tới; cột này cao hơn nhu cầu ở 86% số tháng. Không tái lập được ADF −4,305, và **kết luận "chuỗi dừng" đổi theo cách kiểm định**. Tự tương quan rất yếu (lag 1 = 0,25).
 10. **Kaggle "Blood Demand Dataset":** trang trả lỗi 404 ngày 03/12/2026. **BloodBank-AI:** repo không có file dữ liệu; README tự ghi dữ liệu "không phải dữ liệu thật đã kiểm chứng". Cả hai loại khỏi danh sách.
 
@@ -107,6 +108,7 @@ Tài liệu 13 tính var/mean của cả 4 năm = 6,86. Một phần là do xu h
 
 - Hồi quy trên 48 trung bình tháng: **+0,65 đơn vị/ngày mỗi tháng** (khoảng +7,8/năm) *(tự tính)*.
 - Thử một điểm gãy (2 đoạn thẳng, mỗi đoạn ≥ 12 tháng): tốt nhất ở **06/2018**, độ dốc tăng từ +0,59 lên +1,25/tháng. Nhưng SSE chỉ giảm từ 3.537 xuống 3.314 (6%), nên **bằng chứng cho điểm gãy yếu**.
+- Kiểm định sup-F *(tự tính, thêm 03/12/2026)*: F lớn nhất = 1,48; mô phỏng 2.000 chuỗi đường thẳng + nhiễu (có cùng độ lệch chuẩn và tự tương quan với phần dư thật, hệ số 0,07) cho ngưỡng 5% = 6,47, **p ≈ 0,86**. → **Không có bằng chứng điểm gãy**; một đường xu hướng tăng đều là đủ mô tả 2016–2019.
 - Tăng so với cùng quý năm trước dao động rất rộng, từ −0% (Q1/2018) đến +26% (Q4/2019).
 - **Nhận xét:** quý 4/2019 tăng 26%. Đây là cùng giai đoạn tháng 12/2019 có nhiều ngày rất cao (handoff mục 4.6 cũng thấy). Đoạn cuối chuỗi khó dự báo nhất vì xu hướng đang tăng nhanh lên.
 
@@ -191,7 +193,10 @@ Script: [`07_eda_malaysia_co_so.py`](../../notebooks/07_eda_malaysia_co_so.py). 
 | `donations_state.csv` | như trên | 106.484 × 19 | như trên |
 | `newdonors_state.csv`, `newdonors_facility.csv` | như trên | 106.484 × 13 (bang) | như trên |
 
-- Giấy phép: trang danh mục data.gov.my ghi **CC BY 4.0** cho file toàn quốc và theo bang (tài liệu 03). Repo GitHub **không có file LICENSE** hay README; giấy phép của file theo cơ sở **chưa xác nhận**.
+- Giấy phép *(kiểm tra lại 03/12/2026)*:
+  - Trang danh mục data.gov.my của `blood_donations` (toàn quốc) và `blood_donations_state` (theo bang, chỉ tách nhóm máu) ghi **CC BY 4.0**.
+  - Repo GitHub `MoH-Malaysia/data-darah-public` chỉ có 4 file csv: **không có LICENSE, không có README**, GitHub không nhận ra giấy phép nào. data.gov.my **không có trang danh mục** cho file theo cơ sở.
+  - → Các file lấy từ GitHub (theo cơ sở, theo bang đủ cột, người hiến mới), **kể cả file bang dùng trong script 07**, **không có văn bản cấp phép**. Chưa nên đưa số liệu từ các file này vào báo cáo công khai khi chưa hỏi Bộ Y tế Malaysia; file data.gov.my thì dùng được, chỉ cần ghi nguồn.
 - File GitHub cập nhật chậm hơn data.gov.my khoảng 5 tuần.
 - File cũ trên PC (tải 29/11) không có trên VPS nên đã tải lại; số mới có thể khác vài ngày cuối.
 
@@ -207,7 +212,8 @@ Script: [`07_eda_malaysia_co_so.py`](../../notebooks/07_eda_malaysia_co_so.py). 
 Mức khớp giữa các cột *(tự tính)*:
 - Mỗi cách chia cộng lại bằng `daily` ở **100%** số dòng, trừ nhóm máu (99,87%, lệch tối đa 4 lượt).
 - Tổng 13 bang = dòng "Malaysia" ở 100% số ngày. File data.gov.my và file GitHub khớp nhau ở 99,92% số ngày chung.
-- **Tổng 22 cơ sở chỉ khớp dòng "Malaysia" ở 90% số ngày** (lệch tối đa 155 lượt). Nhiều khả năng có lượt hiến không gán cho 22 cơ sở này; nguồn không giải thích.
+- **Tổng các dòng của file cơ sở chỉ khớp dòng "Malaysia" ở 90% số ngày** (lệch tối đa 155 lượt). **Đã tìm ra lý do** *(tự tính, thêm 03/12/2026)*: ngoài 22 cơ sở có tên, mỗi ngày còn **7 dòng không ghi tên cơ sở**. Các dòng này bằng 0 cho tới 12/06/2024, từ **13/06/2024** thì có số liệu, trung bình khoảng 40 lượt/ngày, 82% ở điểm hiến lưu động. Bỏ 7 dòng này thì tổng 22 cơ sở **khớp 100%** dòng "Malaysia"; phần lệch trước đó đúng bằng tổng các dòng không tên ở mọi ngày lệch.
+  - Nghĩa là tổng toàn quốc và theo bang **không tính** khoảng 40 lượt/ngày này từ giữa 2024. Nguồn không nói đó là cơ sở mới chưa đặt tên hay số liệu trùng. Ai dùng file cơ sở thì phải bỏ hoặc xử lý riêng 7 dòng này.
 - Mỗi cơ sở có đủ dòng cho mọi ngày; ngày không hoạt động ghi 0, không bỏ dòng. Cách ghi này giống quy tắc ở data contract của mình (tài liệu 11).
 
 ### 2.3 Các cơ sở
@@ -234,7 +240,9 @@ Toàn quốc *(tự tính)*:
 
 Ngày có tổng lượt hiến thấp nhất mỗi năm *(tự tính)*: 17/07/2015, 06/07/2016, 26/06/2017, 15/06/2018, 05/06/2019, 24/05/2020, 13/05/2021, 02/05/2022, 22/04/2023, 10/04/2024, 31/03/2025.
 
-**Nhận xét:** đối chiếu với lịch Eid al-Fitr, các ngày này trùng hoặc sát ngày **Hari Raya Aidilfitri** (lễ kết thúc tháng chay Ramadan). Ngày lễ này theo âm lịch Hồi giáo, mỗi năm sớm hơn khoảng 11 ngày. Tức là một model chỉ dùng "tháng" hoặc "ngày trong năm" sẽ không bắt được. Tết Nguyên Đán ở Việt Nam cũng trôi theo âm lịch, dù biên độ nhỏ hơn (trong khoảng cuối tháng 1 đến giữa tháng 2).
+**Đã đối chiếu với lịch nghỉ lễ chính thức** *(thêm 03/12/2026, dùng danh sách ngày lễ Malaysia trong thư viện Python `holidays`, chạy riêng, không thêm vào repo)*: **11/11 năm** ngày thấp nhất rơi đúng **ngày nghỉ đầu tiên của Hari Raya Puasa**, riêng 2017 rơi vào ngày nghỉ thứ hai (ngày đầu 25/06/2017 là Chủ nhật). Xét rộng hơn 2006–2014, ngày thấp nhất phần lớn cũng là Hari Raya Puasa; vài năm rơi vào Tết Nguyên đán (2006), Hari Raya Qurban (2007, 2009) hoặc ngày bầu cử 05/05/2013.
+
+**Nhận xét:** các ngày này trùng ngày **Hari Raya Aidilfitri** (lễ kết thúc tháng chay Ramadan). Ngày lễ này theo âm lịch Hồi giáo, mỗi năm sớm hơn khoảng 11 ngày. Tức là một model chỉ dùng "tháng" hoặc "ngày trong năm" sẽ không bắt được. Tết Nguyên Đán ở Việt Nam cũng trôi theo âm lịch, dù biên độ nhỏ hơn (trong khoảng cuối tháng 1 đến giữa tháng 2).
 
 ### 2.6 Người hiến mới
 
@@ -248,7 +256,7 @@ Script: [`08_eda_ghana.py`](../../notebooks/08_eda_ghana.py). Bài báo đi kèm
 
 ### 3.1 Nguồn
 
-- Repo GitHub `twumasiclement/TimeSeries-Forecasting`: file `Blood_data_Tema.csv` (1,9 KB) và 20 script R. **Không có file LICENSE.** README ghi dữ liệu dùng cho bài trên International Journal of Forecasting.
+- Repo GitHub `twumasiclement/TimeSeries-Forecasting`: file `Blood_data_Tema.csv` (1,9 KB) và 20 script R. **Không có file LICENSE**, GitHub không nhận ra giấy phép nào (kiểm tra lại 03/12/2026), README không nói gì về quyền dùng lại → **không có văn bản cấp phép**. README ghi dữ liệu dùng cho bài trên International Journal of Forecasting.
 - Không chạy code R (đúng quy tắc). Chỉ đọc `Main_Script_IJF.r` để biết tác giả làm gì: điền thiếu bằng `na_kalman(model = "StructTS")`, tìm ngoại lai bằng `tsoutliers::tso(types = c("AO","LS","TC"))`, rồi `adf.test(k = 0)`.
 
 ### 3.2 Hình dạng và giá trị thiếu
@@ -311,7 +319,7 @@ Không dùng cả hai.
 | Thiếu | 1 ngày | Không (ngày 0 ghi rõ) | 14% số tháng |
 | Mùa vụ chắc chắn | Tết (giảm và dời sớm); thứ yếu | Thứ rất mạnh; Hari Raya | Yếu |
 | Cú sốc thật | Tháng 12/2019 | COVID-19 (2020), tiểu cầu đổi mức | Ngoại lai 03/2017 |
-| Giấy phép | CC BY 4.0 | CC BY 4.0 (toàn quốc, bang); file cơ sở chưa rõ | Không ghi |
+| Giấy phép | CC BY 4.0 | CC BY 4.0 (file data.gov.my); file GitHub không có giấy phép | Không ghi |
 
 ---
 
@@ -328,9 +336,9 @@ Handoff ghi đây là quyết định của nhóm (ghi chú phỏng vấn chọn
 
 ## 7. Chưa chắc chắn
 
-- Giấy phép của file Malaysia theo cơ sở và của dữ liệu Ghana chưa xác nhận (repo không có file giấy phép).
-- Ý nghĩa cột `QTY_SUPPLIED` (Ghana) và lý do tổng 22 cơ sở Malaysia không khớp tổng toàn quốc ở 10% số ngày.
-- Đối chiếu ngày thấp nhất mỗi năm ở Malaysia với Hari Raya dựa trên lịch Eid al-Fitr mình biết, chưa đối chiếu với lịch nghỉ chính thức của Malaysia từng năm.
+- ~~Giấy phép file Malaysia theo cơ sở và Ghana~~ → đã kiểm tra: **không có văn bản cấp phép** (mục 2.1 và 3). Muốn dùng trong báo cáo thì phải hỏi chủ dữ liệu.
+- Ý nghĩa cột `QTY_SUPPLIED` (Ghana). (Lý do Malaysia lệch 10% số ngày đã tìm ra, xem mục 2.)
+- ~~Đối chiếu Hari Raya với lịch nghỉ chính thức~~ → đã đối chiếu, 11/11 năm khớp (mục 2). Lịch lấy từ thư viện `holidays`, chưa so với công báo của chính phủ Malaysia.
 - Không xác nhận được 3 ngoại lai mà bài Ghana đã sửa, và không tái lập được ADF −4,305.
-- Điểm gãy xu hướng 06/2018 ở Zenodo có bằng chứng yếu (SSE chỉ giảm 6%); không chạy kiểm định thống kê cho điểm gãy.
+- ~~Điểm gãy 06/2018 ở Zenodo~~ → đã kiểm định sup-F, p ≈ 0,86: không có bằng chứng điểm gãy (mục 1).
 - Lý do tháng 7/2016 của Zenodo thấp bất thường (0,58) chưa rõ.

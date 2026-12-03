@@ -58,6 +58,15 @@ nat = st[st.state == "Malaysia"].set_index("date")
 sum_fac = fac.groupby("date").daily.sum()
 d = (sum_fac - nat.daily).dropna()
 print(f"  Tổng các cơ sở vs dòng 'Malaysia' của file bang: khớp {(d == 0).mean():.2%} số ngày, lệch lớn nhất {d.abs().max()}")
+noname = fac[fac.hospital.isna()]
+nn_day = noname.groupby("date").daily.sum()
+nn_nz = noname[noname.daily > 0]
+print(f"  Lý do lệch: {noname.groupby('date').size().iloc[0]} dòng/ngày không có tên cơ sở; khác 0 từ "
+      f"{nn_nz.date.min():%d/%m/%Y}, TB {nn_nz.groupby('date').daily.sum().mean():.0f} lượt/ngày "
+      f"({nn_nz.location_mobile.sum() / nn_nz.daily.sum():.0%} ở điểm hiến lưu động)")
+d_named = (fac[fac.hospital.notna()].groupby("date").daily.sum() - nat.daily).dropna()
+print(f"  Bỏ các dòng không tên: tổng các cơ sở khớp 'Malaysia' {(d_named == 0).mean():.2%} số ngày; "
+      f"phần lệch trước đó = đúng tổng các dòng không tên ở {((d[d != 0]) == nn_day.reindex(d[d != 0].index)).mean():.0%} số ngày lệch")
 sum_states = st[st.state != "Malaysia"].groupby("date").daily.sum()
 d2 = (sum_states - nat.daily).dropna()
 print(f"  Tổng các bang vs 'Malaysia': khớp {(d2 == 0).mean():.2%} số ngày, lệch lớn nhất {d2.abs().max()}")
@@ -131,6 +140,15 @@ print(f"  Tiểu cầu gạn tách cùng giai đoạn: {pc['2020-03-18':'2020-05
 by_year_min = tot.groupby(tot.index.year).idxmin()
 print("  Ngày thấp nhất mỗi năm (2015–2025): " + ", ".join(
     f"{d.date()} ({tot[d]})" for y, d in by_year_min.items() if 2015 <= y <= 2025))
+# Ngày đầu nghỉ lễ Hari Raya Puasa (Aidilfitri) chính thức, chép từ thư viện Python `holidays` 0.110
+# (holidays.Malaysia), không thêm thư viện này vào dependency của repo.
+HARI_RAYA = {2015: "2015-07-17", 2016: "2016-07-06", 2017: "2017-06-25", 2018: "2018-06-15",
+             2019: "2019-06-05", 2020: "2020-05-24", 2021: "2021-05-13", 2022: "2022-05-02",
+             2023: "2023-04-22", 2024: "2024-04-10", 2025: "2025-03-31"}
+lag = {y: (by_year_min[y] - pd.Timestamp(d)).days for y, d in HARI_RAYA.items()}
+print("  Ngày thấp nhất trừ ngày đầu nghỉ Hari Raya chính thức (ngày): "
+      + ", ".join(f"{y} {v:+d}" for y, v in lag.items())
+      + f" → {sum(v in (0, 1) for v in lag.values())}/{len(lag)} năm rơi vào ngày nghỉ thứ 1 hoặc 2")
 
 # ------------------------------------------------------------------ 6. Người hiến mới
 section("6. File người hiến mới theo nhóm tuổi (newdonors_state)")
