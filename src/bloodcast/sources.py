@@ -121,16 +121,18 @@ def load_malaysia_donations(cfg: dict) -> SourceData:
     return SourceData(demand=demand[["date", "series", "y"]])
 
 
-@register("hospital_daily")
-def load_hospital_daily(cfg: dict) -> SourceData:
-    """File xuất của bệnh viện theo data contract (src/bloodcast/hospital.py), dữ liệu thật hoặc giả.
+@register("hospital_log")
+def load_hospital_log(cfg: dict) -> SourceData:
+    """Nhật ký cấp phát của bệnh viện theo data contract (src/bloodcast/hospital.py), thật hoặc giả.
 
+    Gộp nhật ký thành số xuất / trả theo ngày nghiệp vụ, rồi chọn giá trị cần dự báo (`measure`).
     Không có trong danh sách nguồn công khai, nên kết quả chỉ được ghi vào data/private_reports/.
-    cfg: path, metadata (khai báo của file xuất), measure (issued | returned | net, bắt buộc chọn).
+    cfg: path, metadata (khai báo của file), measure (issued | returned | net, bắt buộc chọn).
     """
-    from .hospital import read_export, to_demand
+    from .hospital import daily_counts, read_log, to_demand
 
     if "measure" not in cfg:
-        raise ValueError("Cấu hình nguồn hospital_daily phải chọn 'measure' (issued | returned | net)")
-    table, notes = read_export(cfg["path"], cfg.get("metadata"))
-    return SourceData(demand=to_demand(table, cfg["measure"]), notes=notes + [f"Giá trị dự báo: {cfg['measure']}."])
+        raise ValueError("Cấu hình nguồn hospital_log phải chọn 'measure' (issued | returned | net)")
+    events, notes = read_log(cfg["path"], cfg.get("metadata"))
+    demand = to_demand(daily_counts(events, cfg["metadata"]), cfg["measure"])
+    return SourceData(demand=demand, notes=notes + [f"Giá trị dự báo: {cfg['measure']}."])
