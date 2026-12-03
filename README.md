@@ -40,7 +40,7 @@ thesis/
 | [docs/notes/08-pipeline-v2.md](docs/notes/08-pipeline-v2.md) | **Pipeline phiên bản 2**: ngày lễ, đặt hàng theo phân vị (giảm 18% chi phí), chạy thêm dữ liệu Malaysia |
 | [docs/notes/09-lo-trinh-hoc-ML-MLOps.md](docs/notes/09-lo-trinh-hoc-ML-MLOps.md) | Lộ trình học ML và MLOps theo kết quả quiz đầu vào, phân vai trong nhóm |
 | [docs/notes/10-van-hanh-v3.md](docs/notes/10-van-hanh-v3.md) | **Vận hành v3**: registry, dự báo mỗi đêm, giám sát, tự train lại, API, mô phỏng năm 2019 |
-| [docs/notes/11-hop-dong-du-lieu-benh-vien.md](docs/notes/11-hop-dong-du-lieu-benh-vien.md) | **Dữ liệu bệnh viện**: danh sách trường cuối cùng, data contract, dữ liệu giả |
+| [docs/notes/11-hop-dong-du-lieu-benh-vien.md](docs/notes/11-hop-dong-du-lieu-benh-vien.md) | **Dữ liệu bệnh viện**: nhật ký cấp phát, danh sách trường cuối cùng, data contract, dữ liệu giả |
 | [docs/notes/12-de-xuat-target-chu-ky-dat-mau.md](docs/notes/12-de-xuat-target-chu-ky-dat-mau.md) | **Đề xuất (chưa chốt)**: target theo chu kỳ đặt máu, chi phí không cần tách cấp cứu / thường |
 | [docs/nhat-ky-lam-viec.md](docs/nhat-ky-lam-viec.md) | **Nhật ký làm việc**: đã làm gì, phát hiện gì, sửa gì; bảng việc đang chờ |
 | [docs/meetings/2026-12-02-bao-cao-thu-4.md](docs/meetings/2026-12-02-bao-cao-thu-4.md) | Dàn ý báo cáo buổi họp thứ 4 (02/12) + câu hỏi cần hỏi thầy |

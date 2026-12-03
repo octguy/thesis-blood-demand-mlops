@@ -1,8 +1,8 @@
 # Đề xuất: target theo chu kỳ đặt máu và hàm chi phí
 
-> **Đề xuất, chưa code, chưa được chốt.** Cần nhóm và thầy quyết định các điểm ở mục 7 trước khi viết code (02/12/2026).
+> **Đề xuất, chưa code, chưa được chốt.** Cần nhóm và thầy quyết định các điểm ở mục 7 trước khi viết code (02/12/2026, sửa 03/12/2026).
 > Thay cho cách hiện tại (dự báo 1 ngày tới, chi phí newsvendor theo ngày, tách cấp cứu / thường) vốn được thiết kế cho dữ liệu Zenodo, không khớp cách đặt máu được mô tả ở bệnh viện.
-> Dữ liệu đầu vào theo [tài liệu 11](11-hop-dong-du-lieu-benh-vien.md). Tài liệu này không ghi lịch giao, mức tồn hay con số nào của bệnh viện.
+> Dữ liệu đầu vào theo [tài liệu 11](11-hop-dong-du-lieu-benh-vien.md): **nhật ký cấp phát** đã ẩn danh; số xuất x_t và số trả r_t theo ngày do code tính từ nhật ký. Nhật ký chưa chắc có số nhận về, tồn kho hay số hủy. Tài liệu này không ghi lịch giao, mức tồn hay con số nào của bệnh viện.
 
 ---
 
@@ -52,8 +52,8 @@ Với chu kỳ k gồm các ngày t = 1…L_k (L_k thay đổi theo chu kỳ), g
 **Đề xuất: dùng C làm target cho quyết định đặt máu, báo cáo thêm A và B để mô tả.** Dự báo trực tiếp phân vị của P_k (không cộng từ các ngày), hoặc mô phỏng nhiều đường đi theo ngày rồi lấy phân vị của P_k.
 
 Ghi chú:
-- Theo ngày thì không thấy được đỉnh trong ngày. Giờ chốt ngày (tài liệu 11) quyết định một chu kỳ gồm những giờ nào.
-- C cần trả về được **ghi vào ngày trả** (`returns_booked_on: return_date`). Nếu bệnh viện ghi ngược về ngày xuất thì thứ tự bị mất, khi đó chỉ còn A hoặc B.
+- Nhật ký có thời điểm từng sự kiện, nên nếu cần có thể tính đỉnh theo giờ thay vì theo ngày. Giờ chốt ngày (tài liệu 11) quyết định một chu kỳ gồm những giờ nào.
+- C cần dòng trả ghi **thời điểm trả** (`returns_booked_on: return_date`). Nếu dòng trả ghi theo lần cấp phát gốc (`issue_date`) thì thứ tự bị mất, khi đó chỉ còn A hoặc B.
 - Ròng theo ngày có thể âm (dữ liệu giả có những ngày như vậy). Bước kiểm tra hiện tại dừng khi gặp số âm, nên dự báo theo ngày bằng `net` sẽ không chạy. Target C và A không âm nên không gặp vấn đề này.
 
 **Feature có sẵn lúc đặt:** độ dài chu kỳ, các thứ trong tuần mà chu kỳ phủ, ngày lễ trong chu kỳ, P của các chu kỳ trước (nhất là chu kỳ cùng vị trí trong tuần trước), lượng xuất và tỷ lệ trả về gần đây.
@@ -87,7 +87,7 @@ Liên hệ với cách cũ: nếu bỏ qua tồn mang sang, chi phí mỗi chu k
 
 ## 4. Baseline và cách đánh giá
 
-- **Baseline chính:** mức bù cố định, giống cách hiện tại. Chưa biết mức thật (không xin con số này vào tài liệu công khai). Ước lượng từ dữ liệu, ví dụ trung vị tồn ngay sau các lần giao theo lịch; hoặc bệnh viện cho trực tiếp, chỉ lưu ở chỗ riêng tư.
+- **Baseline chính:** mức bù cố định, giống cách hiện tại. Chưa biết mức thật (không xin con số này vào tài liệu công khai). Nhật ký cấp phát không có tồn kho nên không ước lượng được mức này từ nhật ký: cần bệnh viện cho trực tiếp (chỉ lưu ở chỗ riêng tư) hoặc một bảng tồn kho riêng; nếu không có thì báo kết quả với nhiều mức giả định.
 - Baseline phụ: P của chu kỳ cùng vị trí tuần trước; trung bình vài tuần.
 - Backtest theo chu kỳ (rolling-origin), chỉ dùng dữ liệu trước lúc đặt.
 - **12 tuần cuối để riêng, chỉ xem một lần** ở cuối. Không chọn gì trên đoạn này (rút kinh nghiệm từ việc dùng lại năm 2019 của Zenodo).
@@ -97,16 +97,16 @@ Liên hệ với cách cũ: nếu bỏ qua tồn mang sang, chi phí mỗi chu k
 
 Theo phỏng vấn, tiểu cầu không giữ tồn (hạn dùng ngắn) và lấy khi cần. Khi đó không có mức bù, nên target theo chu kỳ không áp dụng. Đề xuất: tách tiểu cầu ra, chỉ dự báo theo ngày để lên kế hoạch và đếm số lần phải lấy; không đưa vào mô phỏng mức bù. Cần kiểm tra bằng dữ liệu xem có đúng là không giữ tồn không.
 
-## 6. Cần thêm ngoài file theo ngày
+## 6. Cần thêm ngoài nhật ký cấp phát
 
 | Thông tin | Nguồn | Nếu không có |
 |---|---|---|
-| Ngày và giờ giao, giờ đặt, lead time | Hỏi bệnh viện; đối chiếu với `received_scheduled > 0` | Suy ra ngày giao từ dữ liệu; giả định lead time, ghi rõ là giả định |
+| Ngày và giờ giao, giờ đặt, lead time | Hỏi bệnh viện (nhật ký cấp phát không ghi lần nhận từ trung tâm máu) | Giả định lịch giao và lead time theo phỏng vấn, ghi rõ là giả định |
 | Hạn dùng từng chế phẩm | Quy định chuyên môn; hỏi bệnh viện | Dùng giá trị theo tài liệu chuyên môn, ghi rõ nguồn |
-| Mức bù cố định và có đổi không | Hỏi bệnh viện, hoặc ước lượng từ `closing_stock` | Ước lượng; báo kết quả với nhiều mức |
-| Tồn đầu kỳ | `closing_stock` | Không mô phỏng được ngày đầu; bỏ vài tuần đầu |
+| Mức bù cố định và có đổi không | Hỏi bệnh viện, hoặc bảng tồn kho riêng nếu xuất được | Báo kết quả với nhiều mức giả định |
+| Tồn đầu kỳ | Bảng tồn kho riêng nếu xuất được | Giả định bắt đầu ở mức bù; bỏ vài tuần đầu khi đánh giá |
 
-Ảnh hưởng tới code (để làm sau khi chốt): một bước dựng **bảng chu kỳ** từ dữ liệu ngày và lịch giao; một bước **mô phỏng tồn kho**; metric E, U, H, W và đường đánh đổi; backtest theo chu kỳ. Pipeline theo ngày hiện có được giữ làm baseline.
+Ảnh hưởng tới code (để làm sau khi chốt): một bước dựng **bảng chu kỳ** từ số theo ngày (tính từ nhật ký) và lịch giao; một bước **mô phỏng tồn kho**; metric E, U, H, W và đường đánh đổi; backtest theo chu kỳ. Pipeline theo ngày hiện có được giữ làm baseline.
 
 ## 7. Cần quyết định
 
@@ -116,7 +116,7 @@ Theo phỏng vấn, tiểu cầu không giữ tồn (hạn dùng ngắn) và l�
 | 2 | Báo cáo chi phí | Đường đánh đổi tồn kho theo số lần lấy khẩn; chi phí gộp chỉ để kiểm tra độ nhạy |
 | 3 | Tiểu cầu | Tách riêng, không mô phỏng mức bù |
 | 4 | Mức chi tiết | Chế phẩm × ABO × Rh; nhóm Rh âm rất ít túi, có thể phải gộp |
-| 5 | Lấy mức bù cố định ở đâu | Hỏi bệnh viện; nếu không có thì ước lượng từ dữ liệu |
+| 5 | Lấy mức bù cố định ở đâu | Hỏi bệnh viện; nếu không có thì thử nhiều mức giả định |
 | 6 | Thời gian để riêng | 12 tuần cuối, chỉ xem một lần |
 
 **Chưa kiểm chứng:** toàn bộ mô tả quy trình đặt máu đến từ phỏng vấn; chưa thử C trên dữ liệu (kể cả dữ liệu giả); chưa biết có đủ chu kỳ để model phân vị ổn định không.
