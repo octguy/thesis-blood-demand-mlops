@@ -281,7 +281,7 @@ Ví dụ dễ hiểu: hôm nay là thứ Năm tháng 12, trời khô, 20°C. L�
 
 - Mạng nhiều lớp ẩn, kích hoạt sigmoid (lớp đầu có thể dùng ReLU), **đầu ra là số lượng đặt `Q`**. Một số cấu hình kích thước có trong code: `[input, 5, 8, 3, 1]`, `[input, 10, 30, 10, 1]`, `[input, 25, 50, 15, 1]`.
 - **Loss = chính hàm chi phí ở 2.7.1** (trung bình trên batch) + L2 với hệ số 0,01. Optimizer Adam, learning rate 0,01 giảm 0,98 sau mỗi 10.000 bước, batch 128.
-- Kiểu "học thẳng ra quyết định" (end-to-end) này được gọi là **decision-focused learning**. Tên tham số trong code (`eil`, `rQ`, `clusters`, `larry_test`, `cp`/`ch`) giống code của Oroojlooyjadid, Snyder & Takáč, *Applying deep learning to the newsvendor problem*. Code không ghi nguồn, nhưng đã **xác nhận**: `DNN.py` sửa lại từ code công khai `oroojlooy/newsvendor`, xem [tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 3.P2.
+- Kiểu "học thẳng ra quyết định" (end-to-end) này được gọi là **decision-focused learning**. Tên tham số trong code (`eil`, `rQ`, `clusters`, `larry_test`, `cp`/`ch`) giống code của Oroojlooyjadid, Snyder & Takáč, *Applying deep learning to the newsvendor problem*. Gói code Zenodo không ghi nguồn (bài Liang có trích dẫn bài này trong danh sách tham khảo), nhưng đã **xác nhận**: `DNN.py` sửa lại từ code công khai `oroojlooy/newsvendor`, xem [tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 3.P2.
 - Benchmark có trong file:
   - **`run_normal`: luôn đặt `Q = 78`** mỗi ngày. Nhiều khả năng mô phỏng "cách làm hiện tại", nhưng code không nói rõ.
   - **Predict-then-optimize:** RandomForest (200 cây), CART tăng cường (3 cây nối tiếp), KNN, Kernel Ridge dự báo `D1` và `D2` riêng, rồi **đặt đúng bằng tổng dự báo** (tức đặt bằng trung bình).
