@@ -64,6 +64,7 @@
 | Công cụ | Dùng để làm gì |
 |---|---|
 | Gurobi | Phần mềm thương mại giải bài toán tối ưu (tìm số lượng đặt làm chi phí nhỏ nhất thỏa mọi ràng buộc) |
+| reCAPTCHA | Trang kiểm tra "bạn có phải người thật không" của Google; chặn tải file tự động |
 
 ---
 
@@ -84,7 +85,11 @@
    - ~~Gợi ý nguồn dữ liệu Zenodo là Trung tâm Máu Thành Đô / Bệnh viện Tây Hoa~~ (suy từ bài Luo & Chen 2021): **sai**, bản AAM bài Liang ghi dữ liệu của một bệnh viện ở Nam Ninh (mục 2.1, mục 3.P4–P5).
    - **Scoping review chép sai số liệu của Mirjalili 2022:** bài gốc ghi bệnh viện HGH giảm hủy 8,67% → 2,54% và thiếu 13,86% → 4,01%; bệnh viện JH giảm hủy 2,28% → 0,05% và thiếu 8,48% → 0,44%. Scoping review trộn số của hai bệnh viện thành "hủy 4,01% → 2,54%, thiếu 0,44% → 0,05%". Mục 4.B10.
    - **Abolghasemi 2023 không phải bài dự báo nhu cầu:** ML học bắt chước lời giải của một bài toán tối ưu (đặt và chuyển máu giữa 4 bệnh viện), trên dữ liệu mô phỏng. Mục 3.P6.
-10. **Chưa đọc được:** Fanoodi 2019; phụ lục điện tử (EC) của bài Liang.
+10. **Chưa đọc được:** Fanoodi 2019 (bài đóng, không có bản mở); phụ lục điện tử (EC) của bài Liang; phụ lục của Sun 2021.
+12. **Bổ sung 04/12/2026, đọc toàn văn thêm 3 bài:**
+   - **Sun 2021 (B5)** là Bệnh viện Đa khoa Quân giải phóng (Bắc Kinh), hồng cầu theo ngày 2014–2017. Đáng chú ý nhất: **77% đơn dự trù máu cho mổ không được dùng**, và lượng dự trù gửi trước được dùng làm feature. Bài không nói cách chia train/test, không có baseline trong bài chính.
+   - **Elmachtoub & Grigas (P3)** chỉ áp dụng cho bài toán có hàm mục tiêu tuyến tính, và chỉ thử trên dữ liệu giả lập. Newsvendor (bài toán của Zenodo) không thuộc dạng này.
+   - **B3 (Hamilton, ADP):** ngay cả chính sách (s, S) đơn giản cũng giảm thiếu và hủy rất nhiều so với thực tế; ADP chỉ hơn (s, S) vài phần trăm chi phí, có trường hợp thua.
 11. **Bổ sung 04/12/2026, toàn văn bài Liang (bản AAM)**, mục 2.1:
    - **Nguồn dữ liệu:** nhu cầu tiểu cầu của **một bệnh viện ở Nam Ninh** (tây nam Trung Quốc), lấy từ hồ sơ của trung tâm máu khu vực Nam Ninh (cấp máu cho 54 bệnh viện), 2016–2019, 1.460 ngày. Vậy tài liệu 03 gọi là "bệnh viện" là đúng; tài liệu 13 đính chính thành "trung tâm máu" theo tóm tắt là sai.
    - **Bài ghi chia train/test theo thời gian 80/20**, còn các file trong gói Zenodo là chia ngẫu nhiên 70/30. Bài và gói code không khớp nhau.
@@ -99,15 +104,15 @@
 | Z | Liang, Xia, Wang, Luo, Chen (2026), *Blood Procurement With Prescriptive Analytics and Deep-Learning Method*, IEEE TEM | **Toàn văn bản AAM** (từ 04/12; chưa có phụ lục EC) | PDF do nhóm cung cấp, lưu ở `data/external/papers/` (không commit) |
 | P1 | Bertsimas & Kallus (2020), *From Predictive to Prescriptive Analytics*, Management Science | **Toàn văn** | arXiv 1402.5481 |
 | P2 | Oroojlooyjadid, Snyder, Takáč (2020), *Applying deep learning to the newsvendor problem*, IISE Transactions | **Toàn văn** (arXiv) + code | arXiv 1607.02177; GitHub `oroojlooy/newsvendor` |
-| P3 | Elmachtoub & Grigas (2022), *Smart "Predict, then Optimize"*, Management Science | Tóm tắt + phần mở đầu | arXiv 1710.08005 |
+| P3 | Elmachtoub & Grigas (2022), *Smart "Predict, then Optimize"*, Management Science | **Toàn văn** (từ 04/12) | arXiv 1710.08005 (v5) |
 | P4 | Luo & Chen (2020), JORS | **Toàn văn** (từ 04/12) | PDF do nhóm cung cấp, lưu ở `data/external/papers/` (không commit) |
 | P5 | Luo & Chen (2021), JORS | **Toàn văn** (từ 04/12) | như trên |
 | P6 | Abolghasemi, Abbasi, Hosseinifard (2023), Int. J. of Forecasting | **Toàn văn** (từ 04/12) | như trên |
 | B1 | Turkulainen et al. (2022), *A robust autonomous method for blood demand forecasting*, Transfusion | **Toàn văn** | Europe PMC (PMC9325496) |
 | B2 | Farrington et al. (2024), *Many happy returns…* | **Toàn văn** (arXiv) | arXiv 2411.14939 |
-| B3 | Abouee-Mehrizi, Mirjalili, Sarhangian (2025), *Platelet Inventory Management with Approximate Dynamic Programming* | Toàn văn (đọc phần mở đầu và kết quả chính) | arXiv 2307.09395 |
+| B3 | Abouee-Mehrizi, Mirjalili, Sarhangian (2025), *Platelet Inventory Management with Approximate Dynamic Programming* | **Toàn văn** (từ 04/12; phần chứng minh chỉ đọc lướt) | arXiv 2307.09395 (v2) |
 | B4 | Maynard et al. (2023), *Machine learning in transfusion medicine: A scoping review*, Transfusion | **Toàn văn** | Kho UCL |
-| B5 | Sun et al. (2021), *RBC Inventory-Management System Based on XGBoost Model* | Chỉ tóm tắt | Europe PMC (PMID 33707845) |
+| B5 | Sun et al. (2021), *RBC Inventory-Management System Based on XGBoost Model* | **Toàn văn** (từ 04/12; chưa đọc được phụ lục) | Trang HTML trên PMC (PMC7900290); file PDF và phụ lục bị chặn bằng reCAPTCHA |
 | B6 | Fanoodi, Malmir, Jahantigh (2019), Computers in Biology and Medicine | Chỉ tóm tắt | Europe PMC (PMID 31536834) |
 | B7 | Xie et al. (2025), *…factors that influence clinical blood demand in the Suzhou area*, Scientific Reports | **Toàn văn** | Europe PMC (PMC12215892) |
 | B8 | Abouee-Mehrizi, Mirjalili, Sarhangian (2022), POMS: đặt hàng tiểu cầu theo dữ liệu khi tuổi túi máu không chắc chắn | **Toàn văn qua luận án** (chương 3–4, đọc phần dữ liệu và kết quả) | Mirjalili, *Data-driven Modelling and Control of Hospital Blood Inventory*, luận án tiến sĩ, ĐH Toronto 2022 (kho mở utoronto.scholaris.ca) |
@@ -257,10 +262,19 @@ Lấy từ Crossref, đủ 40 mục *(tự tra ngày 03/12/2026)*; chưa đối 
 
 ### 3.P3 Elmachtoub & Grigas (2022): Smart "Predict, then Optimize"
 
-- **Trích dẫn:** Elmachtoub A.N., Grigas P. *Smart "Predict, then Optimize".* Management Science 68(1) (2022). arXiv 1710.08005. **Đọc tóm tắt và phần mở đầu.**
+- **Trích dẫn:** Elmachtoub A.N., Grigas P. *Smart "Predict, then Optimize".* Management Science 68(1) (2022). arXiv 1710.08005 (v5, 46 trang). **Đọc toàn văn từ 04/12/2026** (phần chứng minh chỉ đọc lướt).
 - **Ý tưởng:** model dự báo thường được train để giảm sai số dự báo, không quan tâm dự báo sẽ dùng vào quyết định nào. Bài đề xuất **SPO loss**, đo "quyết định tệ hơn bao nhiêu vì dự báo sai". Vì SPO loss khó train, bài dùng **SPO+**, một loss lồi thay thế, và chứng minh nó nhất quán thống kê với SPO loss.
-- **Kết quả (theo tóm tắt):** trên bài đường đi ngắn nhất và danh mục đầu tư, SPO có lợi rõ **khi model dự báo bị chọn sai dạng** (misspecified). Model tuyến tính train bằng SPO+ thường thắng random forest kể cả khi quan hệ thật phi tuyến.
-- **Nhận xét:** đây là cơ sở lý thuyết cho câu "model dự báo chính xác hơn chưa chắc cho quyết định tốt hơn" mà bài Aachen (tài liệu 13, mục 3.D) thấy trong thực tế.
+- **Phạm vi:** chỉ cho bài toán tối ưu có **hàm mục tiêu tuyến tính** theo đại lượng cần dự báo, ví dụ đường đi ngắn nhất, danh mục đầu tư, một số bài lập kế hoạch tồn kho nhiều kỳ mà nhu cầu nằm tuyến tính trong hàm mục tiêu. Hàm mục tiêu phi tuyến là hướng nghiên cứu tiếp. Với newsvendor, bài dẫn sang Ban & Rudin 2019.
+- **Lý thuyết:** SPO+ nhất quán với SPO khi phân phối của đại lượng cần dự báo (biết feature) liên tục và đối xứng quanh trung bình. Bài cũng chỉ ra **least squares cũng nhất quán** theo nghĩa này, nên khi quan hệ thật gần tuyến tính thì least squares vẫn tốt.
+- **Thí nghiệm:** **chỉ dữ liệu giả lập**, không có dữ liệu thật hay chuỗi thời gian.
+  - Đường đi ngắn nhất trên lưới 5×5 (40 cạnh), 5 feature, n = 100 / 1.000 / 5.000 mẫu train, độ phi tuyến (bậc đa thức) 1–8, mỗi cấu hình 50 lần, tập test 10.000 mẫu.
+  - So 4 cách: SPO+, least squares, absolute loss (3 cách này cùng là model tuyến tính) và random forest.
+  - Bậc 1–2: ba model tuyến tính ngang nhau, least squares nhỉnh hơn khi có nhiễu. Bậc cao: SPO+ tốt nhất. Random forest kém nhất khi n ≤ 1.000, ngang SPO+ khi n = 5.000.
+  - Danh mục đầu tư: kết quả tương tự nhưng cần phi tuyến mạnh hơn SPO+ mới thắng rõ. Train SPO+ mất vài phút, các cách khác dưới 1 giây.
+- **Nhận xét:**
+  - Đây là cơ sở lý thuyết cho câu "model dự báo chính xác hơn chưa chắc cho quyết định tốt hơn" mà bài Aachen (tài liệu 13, mục 3.D) thấy trong thực tế.
+  - Nhưng **không dùng thẳng được cho bài toán Zenodo**: newsvendor có chi phí gấp khúc theo nhu cầu, không tuyến tính. Cách tương ứng cho newsvendor là train theo chính chi phí thiếu / dư, tức dự báo phân vị (tài liệu 13, mục 2.7.3).
+  - Lợi ích chỉ rõ khi model sai dạng; khi quan hệ gần tuyến tính thì least squares là đủ.
 
 ### 3.P4–P5 Luo & Chen (2020, 2021): hai bài trước của nhóm tác giả
 
@@ -328,11 +342,24 @@ Lấy từ Crossref, đủ 40 mục *(tự tra ngày 03/12/2026)*; chưa đối 
 
 ### 4.B3 Abouee-Mehrizi, Mirjalili, Sarhangian (2025): tồn kho tiểu cầu với hạn dùng không chắc chắn
 
-- **Trích dẫn:** *Platelet Inventory Management with Approximate Dynamic Programming.* arXiv 2307.09395 (v2, 02/2025). **Đọc phần mở đầu và kết quả chính.**
+- **Trích dẫn:** *Platelet Inventory Management with Approximate Dynamic Programming.* arXiv 2307.09395 (v2, 02/2025, 50 trang). **Đọc toàn văn từ 04/12/2026** (phần chứng minh chỉ đọc lướt).
 - **Bối cảnh:** mạng lưới bệnh viện ở **Hamilton (Canada)**, cùng nơi với bài Motamedi và Li ở tài liệu 13. Tiểu cầu chỉ còn 3–5 ngày sau xét nghiệm, và **hạn dùng còn lại khi nhận hàng không cố định**, có thể phụ thuộc vào số lượng đặt.
 - **Mô hình:** quyết định đặt hàng mỗi ngày được viết thành MDP với 4 loại chi phí: hết hạn, thiếu, tồn kho, phí đặt hàng. Vì không giải chính xác được, bài dùng **ADP** (xấp xỉ quy hoạch động).
-- **Kết quả** (theo bài, so với thực tế của bệnh viện): số ngày có đặt hàng giảm 35%, tổng lượng đặt giảm 5%, tồn kho trung bình giảm 33%, **hủy giảm 57%, thiếu giảm 66%**. Khoảng cách với lời giải tối ưu dưới 2%. **Bỏ qua sự không chắc chắn của hạn dùng có thể làm tệ hơn tới 32%.**
-- **Nhận xét:** cùng nhóm này còn bài POMS 2022 (mục 4.B8). Hai bài cho thấy phần "tồn kho" có thể quan trọng ngang phần "dự báo". *(Đính chính 03/12/2026: bản trước ghi con số "hủy 4,01% → 2,54%, thiếu 0,44% → 0,05%" là của bài POMS. Sai: scoping review lấy số này từ một bài khác, Mirjalili et al. 2022 trên tạp chí Transfusion, và còn chép sai, xem mục 4.B10.)* Mô phỏng tồn kho của khóa luận nên ghi rõ giả định về tuổi túi máu khi nhận.
+- **Thí nghiệm số** (dữ liệu giả lập, mục 6 của bài): khoảng cách tới lời giải tối ưu trung bình dưới 2%. Bỏ qua việc hạn dùng phụ thuộc lượng đặt có thể làm chi phí tệ hơn tới 32% khi sự phụ thuộc này mạnh và phí đặt hàng lớn.
+- **Dữ liệu (nghiên cứu tình huống, mục 7 của bài):**
+  - Bệnh viện HGH, cơ sở dữ liệu TRUST. Dùng 3.965 lượt truyền tiểu cầu 2015–2016 để ước lượng tham số; **đánh giá ngoài mẫu trên năm 2017**.
+  - Nhu cầu = số lượt truyền mỗi ngày, giả định không bị cắt (bệnh viện đáp ứng hết, có khi bằng đặt khẩn). Trung bình 5,4/ngày, phương sai 12,3, nên khớp negative binomial **riêng cho từng thứ**. Feature duy nhất là thứ trong tuần.
+  - Hạn dùng khi nhận: hồi quy theo lượng đặt. Khi đánh giá năm 2017, hạn dùng được **mô phỏng** từ model này, không phải hạn dùng thật.
+  - Dữ liệu không ghi đơn thường hay đơn khẩn, nên coi túi nhận ngoài 8h–16h là đơn khẩn (như B10), và lấy tỷ lệ đơn khẩn làm tỷ lệ thiếu.
+- **Kết quả:**
+  - Thực tế 2017: 82,7% số ngày có đặt hàng thường lệ, 2.099 đơn vị, tồn trung bình 9,9, **thiếu khoảng 13,9%, hủy 8,7%**.
+  - Chính sách ADP (phí đặt 10, phạt hủy 5, phạt thiếu 20): ngày có đặt hàng −34,8%, lượng đặt −4,7%, tồn kho −33,1%, **thiếu −66,3%, hủy −57,1%**.
+  - So với lời giải chính xác giả định hạn dùng cố định 5 ngày: khi phạt hủy bằng phạt thiếu, ADP hủy ít hơn 45,3% và chi phí thấp hơn 5,5%.
+- **Nhận xét** *(tự đọc bảng 4 của bài)*:
+  - Chính sách **(s, S) đơn giản** (khi tồn kho dưới s thì đặt lên đủ S, chọn s và S tốt nhất trên 2015–2016) cũng có thiếu 3,3–6,1% và hủy 2,8–8,1%, đều thấp hơn nhiều so với thực tế (13,9% / 8,7%). Tức **phần lớn lợi ích so với thực tế đến từ việc có một chính sách được tối ưu**, chưa cần tới ADP.
+  - Bài ghi cả hai chính sách ADP tốt hơn (s, S), nhưng trong bảng 4 có trường hợp (s, S) chi phí thấp hơn (phí đặt 10, phạt hủy 20: 329 so với 345), và trường hợp chính sách hạn dùng cố định thấp nhất (phí đặt 10, phạt hủy 2: 300 so với 304). Số đọc từ PDF đã chuyển thành văn bản, nên cần đối chiếu lại bảng gốc.
+  - Cùng nhóm này còn bài POMS 2022 (mục 4.B8). Hai bài cho thấy phần "tồn kho" có thể quan trọng ngang phần "dự báo". Mô phỏng tồn kho của khóa luận nên ghi rõ giả định về tuổi túi máu khi nhận, và **nên có (s, S) làm baseline**.
+  - *(Đính chính 03/12/2026: bản trước ghi con số "hủy 4,01% → 2,54%, thiếu 0,44% → 0,05%" là của bài POMS. Sai: scoping review lấy số này từ một bài khác, Mirjalili et al. 2022 trên tạp chí Transfusion, và còn chép sai, xem mục 4.B10.)*
 
 ### 4.B4 Maynard et al. (2023): scoping review ML trong truyền máu
 
@@ -353,11 +380,25 @@ Lấy từ Crossref, đủ 40 mục *(tự tra ngày 03/12/2026)*; chưa đối 
 - **Kết luận chung của bài:** đa số nghiên cứu **chỉ ở một trung tâm, chưa kiểm định tiến cứu hay đưa vào dùng**; code và dữ liệu hiếm khi công bố, nên khó kiểm định ngoài.
 - **Nhận xét:** trong nhóm tồn kho, chỉ Quinn 2019 có số liệu sau khi đưa vào dùng thật; các bài khác dừng ở mô phỏng hồi cứu. Một pipeline có giám sát, train lại và chạy "shadow" là bước giữa mô phỏng và dùng thật, đúng chỗ bài này nói còn thiếu. Bài Li 2022 trong bảng chính là bài Li 2021 ở tài liệu 13 (bản tạp chí). Tài liệu 13 ghi chi phí còn 57,7–60,2%, tức giảm 40–42%; scoping review ghi 43%.
 
-### 4.B5 Sun et al. (2021): XGBoost cho hồng cầu (chỉ tóm tắt)
+### 4.B5 Sun et al. (2021): XGBoost cho hồng cầu
 
-- *RBC Inventory-Management System Based on XGBoost Model.* Indian J Hematol Blood Transfus (2021). PMID 33707845.
-- Lượng dùng và tồn kho hồng cầu theo ngày, 05/2014–09/2017; dự báo 1–7 ngày tới theo nhóm máu. MAE: A 10,69, B 11,19, O 10,93, AB 5,91. Thêm "khoảng cảnh báo" cộng vào dự báo để phòng cấp cứu.
-- Tóm tắt **không nói nước, bệnh viện, cách chia train/test cụ thể** (chỉ ghi "chia thành tập train và tập test"), cũng không nói so với model nào.
+- *RBC Inventory-Management System Based on XGBoost Model.* Indian J Hematol Blood Transfus 37(1): 126–133 (2021). PMID 33707845, PMC7900290. **Đọc toàn văn từ 04/12/2026** (trang HTML trên PMC). Phụ lục, nơi để bảng so với các model khác, chưa đọc được vì bị chặn bằng reCAPTCHA.
+- **Nơi:** khoa Truyền máu, **Bệnh viện Đa khoa Quân giải phóng Trung Quốc** (Bắc Kinh), cùng một công ty phần mềm y tế. Có phê duyệt của hội đồng đạo đức.
+- **Dữ liệu:** lượng truyền và tồn kho hồng cầu mỗi ngày, 01/05/2014–25/09/2017, **1.243 ngày**, lấy từ hệ thống quản lý truyền máu nối với HIS và LIS của bệnh viện. Một đơn vị khoảng 150 ml (từ 200 ml máu toàn phần).
+- **Mô tả dữ liệu:**
+  - Truyền để **điều trị** ổn định khoảng 100 đơn vị/ngày, **kể cả cuối tuần**; truyền cho **mổ** dao động mạnh. Bài làm model riêng cho hai loại.
+  - Tách bằng Prophet: xu hướng giảm qua các năm, **cuối tuần thấp hơn rõ**, ngày lễ thấp hơn, xuân và thu cao hơn.
+  - **Đơn dự trù cho mổ: 77% không được dùng**; đơn cho điều trị: 34,3% không dùng. 92,6% đơn mổ và 69,4% đơn điều trị được gửi trước (đơn mổ thường gửi trước 1–3 ngày).
+- **Feature:** thứ, tháng, năm; ngày lễ (số ngày nghỉ, 1–3 ngày trước và sau lễ); lượng dùng trung bình theo khoa và theo thứ; mục đích (mổ / điều trị); ngày gửi đơn và **lượng dự trù trong đơn**; các thành phần Prophet.
+- **Kết quả:**
+  - MAE: A 10,69, B 11,19, O 10,93, AB 5,91 (đơn vị/ngày). Bài không nói MAE này ứng với dự báo trước mấy ngày.
+  - Chỉ ghi "chia thành tập train và tập test", không nói chia thế nào. Bài chính không có số của model so sánh (nằm ở phụ lục). Tác giả tự nhận "model chỉ cải thiện vừa phải" và không bắt được các ngày cao đột biến.
+  - **"Khoảng cảnh báo"**: cộng thêm một lượng cố định vào dự báo. Cộng 5 / 10 / 15 / 20 đơn vị thì đủ máu ở 72–83% / 83–93% / 90–98% / 94–99% số ngày, tùy nhóm máu. Phép tính "365 × 77,53%" trong bài gợi ý tập test dài 1 năm *(tự suy)*.
+- **Nhận xét:**
+  - **Lượng dự trù gửi trước** là feature có thật vào lúc dự báo, nếu dự báo không xa hơn thời gian gửi trước (1–3 ngày). Nếu dữ liệu bệnh viện có đơn dự trù thì nên thử.
+  - Con số 77% đơn mổ không dùng cùng hướng với ý "khoảng một nửa máu dự trù cho mổ bị trả về" trong handoff và với bài Farrington (mục 4.B2): **lượng dự trù không phải lượng dùng**.
+  - "Khoảng cảnh báo" cộng một số cố định chính là một cách thô để đặt theo phân vị; dự báo phân vị làm việc này có căn cứ hơn.
+  - Đánh giá yếu: không rõ cách chia, không có baseline trong bài chính, không có horizon.
 
 ### 4.B6 Fanoodi et al. (2019): ANN và ARIMA cho tiểu cầu (chỉ tóm tắt)
 
@@ -430,15 +471,15 @@ Lấy từ Crossref, đủ 40 mục *(tự tra ngày 03/12/2026)*; chưa đối 
 |---|---|---|---|---|---|
 | P1 Bertsimas & Kallus | Châu Âu (bán lẻ DVD) | Tuần, ~20.000 cửa hàng | Trọng số kNN / kernel / CART / RF | **150 tuần theo thời gian** | P = 0,88 |
 | P2 Oroojlooyjadid | Bán lẻ (Pentaho) | 13.170 dòng, 24 ngành | DNN loss = chi phí | 75/25, chọn mạng trên test | KNN, RF tệ hơn DNN 15–16% |
-| P3 Elmachtoub & Grigas | Giả lập | | SPO+ | | Có lợi khi model sai dạng |
+| P3 Elmachtoub & Grigas | Giả lập | Đường đi ngắn nhất, danh mục đầu tư | SPO+ (model tuyến tính) | Tập test giả lập 10.000 mẫu | Có lợi khi model sai dạng; chỉ cho hàm mục tiêu tuyến tính |
 | Z Liang 2026 | Nam Ninh (Trung Quốc) | Ngày, tiểu cầu một bệnh viện, 2016–2019 | kNN / KR / CART / RF theo trọng số; DNN loss = chi phí | Bài: 80/20 theo thời gian (gói code: ngẫu nhiên 70/30) | Chi phí thấp hơn SAA khoảng 5–19%, thấp hơn MD tới 53% |
 | P4–P5 Luo & Chen | Thành Đô (Trung Quốc) | 2020: giả định; 2021: lượng giao tiểu cầu cho Bệnh viện Tây Hoa 2010–2017 (chỉ để chọn phân phối) | Model tồn kho giải tích | Ví dụ số | Bổ sung khẩn cấp và dùng thay có lợi |
 | P6 Abolghasemi | 4 bệnh viện (không nêu nước) | Mô phỏng từ phân phối khớp dữ liệu thật | LightGBM / MLP học bắt chước lời giải tối ưu | 90/10 theo thời gian, rolling origin | Chi phí chỉ hơn tối ưu 2%, nhanh hơn khoảng 8.500 lần |
 | B1 Turkulainen | Phần Lan, Hà Lan | Tuần, hồng cầu | 14 model + tự động chọn | Cửa sổ trượt 3 năm | AUTO-12 MAPE 4,33%; khác biệt không có ý nghĩa thống kê |
 | B2 Farrington | London | Yêu cầu tiểu cầu | XGBoost + chính sách xuất | Theo thời gian (test 2017) | AUROC 0,74; hủy −14% |
-| B3 Abouee-Mehrizi | Hamilton | Ngày, tiểu cầu | MDP + ADP | Ngoài mẫu 2017 | Hủy −57%, thiếu −66% |
+| B3 Abouee-Mehrizi | Hamilton | Ngày, tiểu cầu, 1 bệnh viện | MDP + ADP, feature chỉ có thứ | Train 2015–16, test 2017 (hạn dùng mô phỏng) | So với thực tế: hủy −57%, thiếu −66%; (s, S) đơn giản cũng giảm phần lớn |
 | B4 Maynard | Tổng quan | 93 bài | | | Hiếm bài dùng thật, hiếm công bố code |
-| B5 Sun | Không rõ | Ngày, hồng cầu, 2014–2017 | XGBoost | Không rõ | MAE 5,9–11,2 |
+| B5 Sun | Bắc Kinh | Ngày, hồng cầu theo nhóm máu, 2014–2017 | XGBoost + Prophet, có lượng dự trù | Không rõ | MAE 5,9–11,2; 77% đơn mổ không dùng |
 | B6 Fanoodi | Zahedan (Iran) | Ngày, 8 loại tiểu cầu | ANN, ARIMA | Không rõ | Tốt hơn cách đang dùng (không có số) |
 | B7 Xie | Tô Châu | Khảo sát 422 chuyên gia | Delphi + phân tích nhân tố | | 6 nhóm yếu tố |
 | B8 Abouee-Mehrizi (POMS) | Hamilton | Ngày, tiểu cầu, 2 bệnh viện | Base-stock tuyến tính học theo chi phí | **Train 2015–16, test 2017** | Hủy −53%, đặt khẩn cấp −82% (HGH); hơn Lasso-rồi-đặt 6% khi c = 1, thua khi c = 6 |
@@ -473,6 +514,8 @@ Lấy từ Crossref, đủ 40 mục *(tự tra ngày 03/12/2026)*; chưa đối 
 - **Bài Mirjalili 2022 (Transfusion):** chưa đọc phụ lục (danh sách feature, cách chỉnh tham số).
 - **Bài POMS 2022:** đọc qua luận án, chưa đối chiếu với bản in trên tạp chí. Chưa đọc chương 5–6 của luận án (hồng cầu, quy hoạch động).
 - **Kopach et al. 2008**, **Blake 2009** và các bài tồn kho cổ điển trong danh sách tham khảo của Liang: chưa đọc.
-- **Bài B3:** chỉ đọc phần mở đầu và các con số kết quả chính; chưa kiểm tra bảng chi tiết.
+- **Bài B3:** bảng 4 đọc từ PDF chuyển thành văn bản; chỗ (s, S) có chi phí thấp hơn ADP cần đối chiếu lại bảng gốc.
+- **Bài B5 (Sun):** chưa đọc phụ lục (bảng so sánh model); không rõ cách chia và horizon.
+- **Bài B6 (Fanoodi):** bài đóng, không có bản mở (OpenAlex, 04/12/2026); cần nhóm tự lấy PDF.
 - **Bài P2:** con số chi phí của từng phương pháp trên dữ liệu thật không ghép chắc chắn được (đoạn văn có 5 số cho 4 tên).
 - Danh sách tham khảo của Liang lấy từ Crossref; chưa đối chiếu với bản in.
