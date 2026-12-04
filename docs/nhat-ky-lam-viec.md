@@ -38,6 +38,7 @@
 - **Phát hiện:**
   - **Nguồn dữ liệu:** nhu cầu tiểu cầu của **một bệnh viện ở Nam Ninh** (tây nam Trung Quốc), lấy từ hồ sơ trung tâm máu khu vực Nam Ninh, 2016–2019, có cho phép chính thức. Tóm tắt bài lại ghi "một trung tâm máu khu vực", nên bài tự mâu thuẫn.
   - **Bài ghi chia train/test theo thời gian 80/20**, nhưng các file trong gói Zenodo chia ngẫu nhiên 70/30 (đã đối chiếu từng dòng ở tài liệu 13). Model trong bài có phần cung bị hụt (θ), còn gói code không có. Vì vậy số trong bài không tái lập được từ gói Zenodo.
+  - Bài tự mâu thuẫn thêm một chỗ: mục 5.1 gọi cả 4 cách "truyền thống" là không dùng feature, nhưng LR, LLR thật ra hồi quy theo năm, tháng, thời tiết. Lần sửa đầu (`e8f7c86`) chép theo mục 5.1, đã sửa lại.
   - Chi phí trong bài là 10 / 5 / 2 nhân dân tệ (theo ý kiến người quản lý bệnh viện), cùng tỷ lệ với 1000 / 500 / 200 trong code.
   - "Giảm chi phí tới 53,25%" là so với cách tệ nhất (MD). So với SAA (không dùng feature) chỉ giảm khoảng 5% (1 năm) đến 19% (4 năm). Model thắng đổi qua từng bảng (RF, KR, RF, DNN) với chênh lệch nhỏ, mỗi bảng chỉ một lần chia, nên có thể là nhiễu.
 - **Sửa và vì sao:**

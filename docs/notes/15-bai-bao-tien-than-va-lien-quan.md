@@ -166,14 +166,14 @@ Bản AAM (bản thảo đã được chấp nhận, giấy phép CC BY) do nhó
 | RF | **1,0000** | 1,0449 | **1,0000** | 1,0809 |
 | DNN | 1,0763 | 1,0133 | 1,0033 | **1,0000** |
 
-- Bốn cách "truyền thống", không dùng feature: **MD** (model-driven) là cách "dự báo rồi tối ưu" lấy từ bài Luo & Chen 2020, giả định nhu cầu theo một phân phối cố định; **SAA** coi mọi ngày như nhau, chọn lượng đặt cho chi phí trung bình trên dữ liệu cũ thấp nhất; **LR**, **LLR** là hồi quy tuyến tính và log-tuyến tính. Năm cách của bài: kNN, KR, CART, RF là prescriptive analytics (trọng số theo Bertsimas & Kallus, mục 3.P1); DNN theo Oroojlooyjadid (mục 3.P2).
+- Bốn cách "truyền thống": **MD** (model-driven) là cách "dự báo rồi tối ưu" lấy từ bài Luo & Chen 2020, giả định nhu cầu theo một phân phối cố định, không dùng feature; **SAA** coi mọi ngày như nhau, chọn lượng đặt cho chi phí trung bình trên dữ liệu cũ thấp nhất, không dùng feature; **LR**, **LLR** hồi quy tuyến tính / log-tuyến tính tổng lượng cần đặt theo feature (năm, tháng, thời tiết), giả định sai số phân phối chuẩn, rồi chọn lượng đặt từ phân phối đó. Tức LR, LLR **có dùng feature**, dù mục 5.1 của bài gọi cả bốn cách là "không có feature" (bài tự mâu thuẫn). Năm cách của bài: kNN, KR, CART, RF là prescriptive analytics (trọng số theo Bertsimas & Kallus, mục 3.P1); DNN theo Oroojlooyjadid (mục 3.P2).
 - Service level cho nhu cầu cấp cứu là 100% ở mọi phương pháp, mọi bảng, vì nhu cầu này nhỏ và phạt thiếu cao nên mọi cách đều đặt dư. Cho nhu cầu thường: 91–99% ở các bảng 2–4 năm.
 - Bài kết luận: dữ liệu ít thì RF, KR tốt nhất; dữ liệu nhiều (4 năm) thì DNN tốt nhất.
 - SHAP: **tháng 12** là feature ảnh hưởng nhất trên dữ liệu 4 năm. Câu "mưa làm tăng, ngày lễ làm giảm nhu cầu" trong bài chỉ là ví dụ giải thích SHAP, không phải kết quả (dữ liệu không có cột ngày lễ).
 - Hạn chế bài tự nêu: chỉ một trung tâm máu; chưa thử khi có cú sốc lớn (dịch bệnh, thiên tai); một kỳ, hai loại nhu cầu; chưa xét nhóm máu.
 
 **Nhận xét** *(tự tính / tự đánh giá)*:
-- **"Giảm chi phí tới 53,25%"** là DNN so với MD trên dữ liệu 4 năm (1 − 1/2,1390). MD là phương pháp tệ nhất trong bảng, và là cách "dự báo rồi đặt" duy nhất mà bài so, lại không dùng feature nào. So với SAA (đặt theo phân vị của nhu cầu cũ, không dùng feature), mức giảm là khoảng 19% (4 năm) và khoảng 5% (1 năm). Đây mới là con số cho biết feature giúp được bao nhiêu.
+- **"Giảm chi phí tới 53,25%"** là DNN so với MD trên dữ liệu 4 năm (1 − 1/2,1390). MD là phương pháp tệ nhất trong bảng và không dùng feature. So với SAA (đặt theo phân vị của nhu cầu cũ, không dùng feature), mức giảm là khoảng 19% (4 năm) và khoảng 5% (1 năm). Đây mới là con số cho biết feature giúp được bao nhiêu.
 - Mỗi bảng chỉ dựa trên **một lần chia**, tập test khoảng 73 ngày (1 năm) đến 292 ngày (4 năm). Cả 4 tập test đều kết thúc 31/12/2019, dài khác nhau nên không cùng giai đoạn, và đều chứa tháng 12/2019, tháng có nhiều ngày rất cao (tài liệu 13, mục 2.5). Model thắng đổi qua từng bảng (RF, KR, RF, DNN) với chênh lệch nhiều chỗ dưới 1–2%, nên có thể chỉ là nhiễu.
 - Ở dữ liệu 1 năm, SAA, kNN và KR có **cùng chi phí** 1,0479, có thể vì ra cùng quyết định. Bài không giải thích.
 - Tháng 12 có nhu cầu trung bình cao nhất (tài liệu 13, mục 2.5), nhưng một phần là do xu hướng tăng trong năm; feature tháng 12 có thể đang thay cho xu hướng.
@@ -452,7 +452,7 @@ Lấy từ Crossref, đủ 40 mục *(tự tra ngày 03/12/2026)*; chưa đối 
 **Về bài Liang và dataset Zenodo**
 - Phương pháp của bài Liang là **ghép hai phương pháp có sẵn** (Bertsimas & Kallus; Oroojlooyjadid et al.) với hàm chi phí 2 loại nhu cầu của chính nhóm tác giả. Phần đóng góp mới nằm ở hàm chi phí và ở việc áp dụng cho máu.
 - Hai bài gốc làm tốt hơn bài Liang ở chỗ có feature lịch sử nhu cầu. Bài Liang ghi đánh giá theo thời gian (80/20), nhưng gói code Zenodo lại chia ngẫu nhiên, nên số trong bài không tái lập được. Khi dùng dataset Zenodo, khóa luận có thể **làm lại đúng cách**: thêm lag, rolling-origin, so với SAA và với "dự báo rồi đặt" có dùng feature.
-- Bài Liang chỉ so với một cách "dự báo rồi đặt" (MD), không dùng feature. Con số "giảm tới 53,25%" vì vậy nói quá lợi ích của cách làm mới (mục 2.1).
+- Các cách "dự báo rồi đặt" mà bài Liang so chỉ có MD (không feature) và hồi quy tuyến tính LR, LLR; không có cách dự báo phi tuyến (ví dụ random forest dự báo phân vị rồi đặt). Con số "giảm tới 53,25%" là so với MD, nên nói quá lợi ích của cách làm mới (mục 2.1).
 
 **Về dự báo và quyết định**
 - Lý thuyết (Elmachtoub & Grigas) và thực tế (Aachen, tài liệu 13) cùng cho thấy: model chính xác hơn chưa chắc ra quyết định tốt hơn. Khóa luận nên báo cáo **cả** sai số dự báo **lẫn** chi phí hoặc tỷ lệ hủy/thiếu trong mô phỏng.

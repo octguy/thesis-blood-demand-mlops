@@ -145,7 +145,7 @@ Tỷ số = nhu cầu ngày đó / trung vị cùng thứ cùng năm (1,00 = bì
 - **Ngày giáp Tết và mùng 1:** còn 5–25% mức bình thường.
 - **Sau Tết** hồi lại chậm: đến ngày +14 vẫn chỉ khoảng 0,7 ở 2017–2019.
 - Cộng phần hụt trong 26 ngày (−10 đến +15): 2016 là 0,4, 2017 là 3,2, 2018 là 6,3, 2019 là 4,8 "ngày bình thường". Phần lớn lượng giảm trong kỳ nghỉ được bù bằng đợt tăng trước Tết.
-- **Nhận xét:** đây là số **trung tâm máu ghi cho một bệnh viện** (tài liệu 15, mục 2.1), nên đợt tăng trước Tết nhiều khả năng là bệnh viện **dự trữ trước kỳ nghỉ**, không phải bệnh nhân dùng nhiều hơn. Một model chỉ có cờ "đang nghỉ Tết" sẽ bỏ sót đợt tăng này. Cần feature "số ngày đến Tết". Bệnh viện ở Việt Nam có Tết cùng thời điểm, nên đáng hỏi khoa Máu xem có dự trữ trước Tết không.
+- **Nhận xét:** đây là số **trung tâm máu ghi cho một bệnh viện** (tài liệu 15, mục 2.1). Nếu đây là lượng giao chứ không phải lượng truyền (chưa rõ), thì đợt tăng trước Tết nhiều khả năng là bệnh viện **dự trữ trước kỳ nghỉ**, không phải bệnh nhân dùng nhiều hơn. Một model chỉ có cờ "đang nghỉ Tết" sẽ bỏ sót đợt tăng này. Cần feature "số ngày đến Tết". Bệnh viện ở Việt Nam có Tết cùng thời điểm, nên đáng hỏi khoa Máu xem có dự trữ trước Tết không.
 
 ### 1.8 Ngoại lai
 
