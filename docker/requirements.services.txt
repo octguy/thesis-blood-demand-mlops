@@ -1,0 +1,4 @@
+# Thư viện chỉ dùng trong container dịch vụ (scheduler, dashboard), ngoài requirements.lock.txt.
+# Phiên bản đã thử cùng requirements.lock.txt (pip check không báo xung đột).
+prefect==3.9.6
+streamlit==1.68.0

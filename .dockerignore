@@ -1,0 +1,11 @@
+# Danh sách CHO PHÉP: chỉ những gì cần để chạy hệ thống mới vào image.
+# Dữ liệu (data/), model, MLflow cục bộ, cấu hình bệnh viện KHÔNG BAO GIỜ được vào image.
+*
+!src/
+!configs/
+configs/hospital*
+!pyproject.toml
+!requirements.lock.txt
+!docker/
+**/__pycache__
+**/*.egg-info

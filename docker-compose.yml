@@ -1,0 +1,133 @@
+# Toàn bộ hệ thống bằng một lệnh:  docker compose up -d --build
+# Chỉ dùng dữ liệu công khai Zenodo (tải trước vào data/external/zenodo_procurement/, xem tài liệu 03, mục 3.6).
+#
+# An toàn:
+# - Mọi cổng chỉ mở trên 127.0.0.1 (Docker bỏ qua firewall của máy khi mở cổng ra ngoài). Xem từ máy khác
+#   bằng SSH tunnel:  ssh -L 8501:127.0.0.1:8501 -L 4200:127.0.0.1:4200 -L 5000:127.0.0.1:5000 <máy chủ>
+# - Container chỉ thấy thư mục dữ liệu Zenodo (chỉ đọc), không thấy data/raw, mlruns/ hay mlflow.db của repo.
+#
+# Giao diện:  Dashboard http://127.0.0.1:8501 · MLflow http://127.0.0.1:5000 · Prefect http://127.0.0.1:4200
+#             API http://127.0.0.1:8000/docs · Grafana http://127.0.0.1:3300 · Prometheus http://127.0.0.1:9090
+# Trước lần đầu: cp .env.example .env và đặt GRAFANA_ADMIN_PASSWORD.
+
+x-app: &app
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+  image: ${BLOODCAST_IMAGE:-bloodcast:local}   # hoặc image từ GHCR (xem .github/workflows/docker.yml)
+  restart: unless-stopped
+  environment: &env
+    MLFLOW_TRACKING_URI: http://mlflow:5000
+    PREFECT_API_URL: http://prefect-server:4200/api
+    BLOODCAST_STORE_DIR: /ops
+    BLOODCAST_DB: /ops/zenodo_normal.db
+
+services:
+  mlflow:
+    <<: *app
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts
+      --allowed-hosts mlflow:5000,localhost:5000,127.0.0.1:5000
+    ports: ["127.0.0.1:5000:5000"]
+    volumes: [mlflow-data:/mlflow]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 10s
+      retries: 12
+
+  prefect-server:
+    <<: *app
+    command: prefect server start --host 0.0.0.0 --port 4200
+    environment:
+      PREFECT_HOME: /ops/prefect
+      PREFECT_UI_API_URL: http://127.0.0.1:4200/api
+    ports: ["127.0.0.1:4200:4200"]
+    volumes: [prefect-data:/ops]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4200/api/health')"]
+      interval: 10s
+      retries: 12
+
+  # Chạy một lần: chọn phân vị, train champion đầu tiên. Đã có trạng thái thì bỏ qua (an toàn khi up lại).
+  bootstrap:
+    <<: *app
+    command: python -m bloodcast.flows bootstrap --if-empty
+    restart: "no"
+    volumes: &ops_rw
+      - ops-data:/ops
+      - ./data/external/zenodo_procurement:/app/data/external/zenodo_procurement:ro
+    depends_on:
+      mlflow: {condition: service_healthy}
+      prefect-server: {condition: service_healthy}
+
+  # Scheduler: mỗi DEMO_SECONDS_PER_DAY giây là một "đêm" của năm 2019 (chế độ demo).
+  scheduler:
+    <<: *app
+    command: >
+      sh -c "python -m bloodcast.flows serve --mode demo --every-seconds $${DEMO_SECONDS_PER_DAY:-20}"
+    environment:
+      <<: *env
+      DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-20}
+    volumes: *ops_rw
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+
+  api:
+    <<: *app
+    command: uvicorn bloodcast.api:app --host 0.0.0.0 --port 8000
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["ops-data:/ops:ro"]
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      retries: 8
+
+  dashboard:
+    <<: *app
+    command: >
+      streamlit run src/bloodcast/dashboard.py --server.address 0.0.0.0 --server.port 8501
+      --server.headless true --browser.gatherUsageStats false --client.toolbarMode viewer
+    environment:
+      BLOODCAST_API_URL: http://api:8000
+    ports: ["127.0.0.1:8501:8501"]
+    depends_on:
+      api: {condition: service_started}
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./docker/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    depends_on: [api]
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Đặt GRAFANA_ADMIN_PASSWORD trong file .env (xem .env.example)}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"          # xem không cần đăng nhập (chỉ mở trên 127.0.0.1)
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/bloodcast.json
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3300}:3000"]
+    volumes:
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on: [prometheus]
+
+volumes:
+  prometheus-data:
+  grafana-data:
+  mlflow-data:
+  prefect-data:
+  ops-data:
