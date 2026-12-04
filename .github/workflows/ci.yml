@@ -31,7 +31,8 @@ jobs:
         with:
           fetch-depth: 0
       - name: Quét toàn bộ lịch sử commit
-        run: docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.18.4 detect --source /repo --no-banner --redact -v
+        # Chạy bằng uid của runner để git không báo "dubious ownership" với thư mục checkout.
+        run: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/repo zricethezav/gitleaks:v8.18.4 detect --source /repo --no-banner --redact -v
 
   lint:
     runs-on: ubuntu-latest
