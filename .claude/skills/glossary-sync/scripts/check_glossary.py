@@ -88,7 +88,7 @@ IGNORE = {
     "uncertainty", "unreliable", "waste",
     "paulo", "toronto", "utoronto", "scholaris", "data-driven", "donations", "modelling",
     "perspectives", "studies", "worldwide", "pmc9673854",
-    "approach", "china", "determine", "quantities", "west", "barty", "chengdu", "ninh",
+    "approach", "china", "determine", "quantities", "west", "barty", "chengdu", "ninh", "pmc7900290",
 }
 
 # Lấy trọn từ kể cả chữ có dấu, để "thuyết" không bị cắt thành "thuy"
