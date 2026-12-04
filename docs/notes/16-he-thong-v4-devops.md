@@ -219,6 +219,8 @@ Mỗi lần push và mỗi pull request, 4 job:
 | Chưa tự deploy | Quyết định của nhóm (cần khóa SSH trên GitHub) |
 | Chưa có nguồn dữ liệu bệnh viện thật trong chế độ `live` | Cần dữ liệu theo data contract (tài liệu 11) |
 | Ngưỡng `NightlyRunMissing` đặt cho demo | Đổi thành 26 giờ khi chạy thật |
+| Demo chạy hết 31/12/2019 thì scheduler vẫn tạo lần chạy rỗng mỗi 20 giây, và `NightlyRunMissing` bắt đầu báo | Đúng như thiết kế (không còn đêm nào). Dừng bằng `docker compose stop scheduler` hoặc `docker compose down` |
+| Lần chạy `bootstrap` trên giao diện Prefect mặc định không xóa gì (`if_empty=true`); đặt `false` sẽ **xóa** kho vận hành và registry của kịch bản | Chỉ dùng khi muốn demo lại từ đầu |
 
 ---
 

@@ -45,7 +45,7 @@
   - Image đầu tiên có 6 lỗ hổng HIGH trong gói hệ điều hành; thêm bước cập nhật gói thì còn 0.
   - Code sửa trên Windows mang ký tự xuống dòng CRLF; thêm `.gitattributes` để repo luôn lưu LF.
 - **Sửa và vì sao:** API trước đây mở kho vận hành ở chế độ ghi và không đóng kết nối; nay mở chỉ đọc theo từng request, để chạy được trên volume chỉ đọc và không rò kết nối khi chạy lâu.
-- **Chưa chắc chắn:** CI/CD chưa chạy lần nào vì các commit chưa push. Chưa tự deploy (cần nhóm quyết). Chưa làm phần thí nghiệm (model huấn luyện sẵn Chronos, ảnh hưởng Tết) vì cần cài PyTorch.
+- **Chưa chắc chắn:** CI/CD chưa chạy lần nào vì các commit chưa push. Chưa tự deploy (cần nhóm quyết). Chưa làm phần thí nghiệm: thử model huấn luyện sẵn Chronos cần cài PyTorch (chờ nhóm đồng ý); ảnh hưởng Tết lấy từ Zenodo và thử dự báo theo tháng trên Zenodo / Malaysia gộp tháng thì không bị chặn, làm tiếp.
 
 ### Đọc toàn văn thêm 3 bài (Sun 2021, Elmachtoub & Grigas, B3)
 - **Làm** (`66883f8`): tìm bản mở của các bài trong [tài liệu 15](notes/15-bai-bao-tien-than-va-lien-quan.md) trước đây chỉ đọc tóm tắt hoặc đọc một phần. Đọc toàn văn Sun 2021 (trang HTML trên PMC; file PDF và phụ lục bị chặn bằng reCAPTCHA nên không tải), Elmachtoub & Grigas và B3 (arXiv). Viết lại mục 3.P3, 4.B3, 4.B5 và các bảng.
