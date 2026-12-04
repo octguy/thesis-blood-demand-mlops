@@ -1,0 +1,27 @@
+# Cảnh báo VẬN HÀNH (khác cảnh báo mô hình trong kho vận hành): hệ thống có đang chạy đúng không.
+groups:
+  - name: bloodcast
+    rules:
+      - alert: ApiDown
+        expr: up{job="bloodcast-api"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "API không trả lời /metrics"}
+
+      - alert: OpsStoreUnreadable
+        expr: bloodcast_store_up == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "API không đọc được kho vận hành (chưa bootstrap hoặc volume lỗi)"}
+
+      # Chế độ demo: mỗi "đêm" vài chục giây, nên 15 phút không có đêm mới là scheduler đã dừng.
+      # Vận hành thật (mỗi tối một lần): đổi thành 26h.
+      - alert: NightlyRunMissing
+        expr: time() - bloodcast_last_run_timestamp_seconds > 15 * 60
+        labels: {severity: warning}
+        annotations: {summary: "Không có đêm vận hành mới trong {{ $value | humanizeDuration }}"}
+
+      - alert: OrderCostTooHigh
+        expr: bloodcast_rolling_cost_per_day > 1.5 * bloodcast_reference_cost_per_day
+        labels: {severity: warning}
+        annotations: {summary: "Chi phí trung bình 28 ngày vượt 1,5 lần mức tham chiếu"}
