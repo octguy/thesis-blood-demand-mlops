@@ -42,6 +42,7 @@ thesis/
 | [docs/notes/10-van-hanh-v3.md](docs/notes/10-van-hanh-v3.md) | **Vận hành v3**: registry, dự báo mỗi đêm, giám sát, tự train lại, API, mô phỏng năm 2019 |
 | [docs/notes/11-hop-dong-du-lieu-benh-vien.md](docs/notes/11-hop-dong-du-lieu-benh-vien.md) | **Dữ liệu bệnh viện**: nhật ký cấp phát, danh sách trường cuối cùng, data contract, dữ liệu giả |
 | [docs/notes/12-de-xuat-target-chu-ky-dat-mau.md](docs/notes/12-de-xuat-target-chu-ky-dat-mau.md) | **Đề xuất (chưa chốt)**: target theo chu kỳ đặt máu, chi phí không cần tách cấp cứu / thường |
+| [docs/notes/16-he-thong-v4-devops.md](docs/notes/16-he-thong-v4-devops.md) | **Hệ thống v4 (DevOps)**: chạy từng đêm, Prefect, Docker Compose, dashboard, Prometheus/Grafana, CI/CD |
 | [docs/nhat-ky-lam-viec.md](docs/nhat-ky-lam-viec.md) | **Nhật ký làm việc**: đã làm gì, phát hiện gì, sửa gì; bảng việc đang chờ |
 | [docs/meetings/2026-12-02-bao-cao-thu-4.md](docs/meetings/2026-12-02-bao-cao-thu-4.md) | Dàn ý báo cáo buổi họp thứ 4 (02/12) + câu hỏi cần hỏi thầy |
 
@@ -57,6 +58,27 @@ BLOODCAST_DB=data/ops/zenodo_normal.db .venv/bin/uvicorn bloodcast.api:app      
 .venv/bin/mlflow ui --backend-store-uri sqlite:///mlflow.db         # xem các lần chạy và model registry trên MLflow
 ```
 Dữ liệu Zenodo phải được tải trước vào `data/external/zenodo_procurement/` (xem tài liệu 03, mục 3.6).
+
+## Chạy toàn bộ hệ thống bằng Docker (v4)
+
+```bash
+cp .env.example .env            # đặt GRAFANA_ADMIN_PASSWORD
+docker compose up -d --build    # MLflow, Prefect, scheduler, API, dashboard, Prometheus, Grafana
+```
+
+Chế độ demo: scheduler chạy lại năm 2019 của Zenodo, mỗi 20 giây một "đêm" (đổi bằng `DEMO_SECONDS_PER_DAY`).
+Mọi cổng chỉ mở trên `127.0.0.1`; từ máy khác dùng SSH tunnel.
+
+| Giao diện | Địa chỉ |
+|---|---|
+| Dashboard ngân hàng máu | http://127.0.0.1:8501 |
+| API (tài liệu tự sinh) | http://127.0.0.1:8000/docs |
+| MLflow (thí nghiệm, model registry) | http://127.0.0.1:5000 |
+| Prefect (lịch chạy, từng đêm) | http://127.0.0.1:4200 |
+| Grafana (giám sát vận hành) | http://127.0.0.1:3300 |
+| Prometheus (chỉ số, cảnh báo vận hành) | http://127.0.0.1:9090 |
+
+Chạy một đêm không cần Docker: `.venv/bin/python -m bloodcast.flows bootstrap` rồi `.venv/bin/python -m bloodcast.flows night`.
 
 ## Quy ước
 

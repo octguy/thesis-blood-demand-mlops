@@ -33,6 +33,20 @@
 
 ## 04/12/2026 (thứ Sáu)
 
+### Hệ thống v4: bản chạy thử MLOps + DevOps trên dữ liệu công khai
+- **Làm** (`9fa3780` → `dcb0065`): làm mọi phần không cần dữ liệu bệnh viện, theo kế hoạch đã trình bày với nhóm. Chi tiết ở [tài liệu 16](notes/16-he-thong-v4-devops.md).
+  - CI trên GitHub Actions: test, lint, quét secret, và **privacy guard** chặn commit file dữ liệu / model / secret / bảng tính / ảnh. Cùng kiểm tra chạy ở máy trước mỗi commit (`git config core.hooksPath .githooks`).
+  - Tách vòng lặp v3 thành `run_day(T)`: mỗi đêm là một lần chạy độc lập, trạng thái lưu trong kho vận hành.
+  - Prefect lập lịch (chế độ demo: mỗi 20 giây một "đêm" của năm 2019), Docker Compose 8 dịch vụ, dashboard Streamlit, `/metrics` + Prometheus + Grafana, GitHub Actions build / quét lỗ hổng / đẩy image lên GHCR.
+- **Phát hiện:**
+  - Chạy lại năm 2019 bằng code mới cho kết quả **trùng khớp hoàn toàn** với v3 ở cả hai kịch bản. Dự báo do container sinh ra cũng trùng (31 đêm đầu).
+  - Docker mở cổng xuyên firewall của máy chủ. Một lần thử Streamlit ngoài Docker đã nghe trên IP công khai (chỉ dữ liệu công khai và dữ liệu giả, đã tắt ngay). Nay mọi cổng chỉ mở trên `127.0.0.1`.
+  - MLflow mặc định gửi telemetry ra ngoài; đã tắt ở MLflow, Prefect, Streamlit, Grafana.
+  - Image đầu tiên có 6 lỗ hổng HIGH trong gói hệ điều hành; thêm bước cập nhật gói thì còn 0.
+  - Code sửa trên Windows mang ký tự xuống dòng CRLF; thêm `.gitattributes` để repo luôn lưu LF.
+- **Sửa và vì sao:** API trước đây mở kho vận hành ở chế độ ghi và không đóng kết nối; nay mở chỉ đọc theo từng request, để chạy được trên volume chỉ đọc và không rò kết nối khi chạy lâu.
+- **Chưa chắc chắn:** CI/CD chưa chạy lần nào vì các commit chưa push. Chưa tự deploy (cần nhóm quyết). Chưa làm phần thí nghiệm (model huấn luyện sẵn Chronos, ảnh hưởng Tết) vì cần cài PyTorch.
+
 ### Đọc toàn văn thêm 3 bài (Sun 2021, Elmachtoub & Grigas, B3)
 - **Làm** (`66883f8`): tìm bản mở của các bài trong [tài liệu 15](notes/15-bai-bao-tien-than-va-lien-quan.md) trước đây chỉ đọc tóm tắt hoặc đọc một phần. Đọc toàn văn Sun 2021 (trang HTML trên PMC; file PDF và phụ lục bị chặn bằng reCAPTCHA nên không tải), Elmachtoub & Grigas và B3 (arXiv). Viết lại mục 3.P3, 4.B3, 4.B5 và các bảng.
 - **Phát hiện:**
@@ -292,4 +306,7 @@
 | Quyết định hai câu lấy từ phỏng vấn trong tài liệu 11 (mục 1) và 12 (mục 3) | Nhóm | Quyết trước khi push |
 | Bạn cùng nhóm làm quiz đầu vào, chốt phân vai 2A/2B | Nhóm | Ghi kết quả vào tài liệu 09, mục 1 |
 | Học M5 → M7 → M6 theo tài liệu 09 | Thịnh | Khoảng 20–30 giờ |
-| v4: Prefect lập lịch, Docker Compose, dashboard Streamlit, CI GitHub Actions | Claude | Xem tài liệu 10, mục 7 |
+| Đồng ý push để CI/CD chạy lần đầu | Nhóm | Các commit đang ở máy; CI chỉ chạy khi có trên GitHub |
+| Quyết định có tự deploy lên máy chủ không (cần khóa SSH lưu trên GitHub) | Nhóm | Hiện máy chủ tự kéo image: tài liệu 16, mục 3.8 |
+| Đồng ý cài PyTorch để thử model huấn luyện sẵn (Chronos) trên Zenodo | Nhóm | Khoảng 1–2 GB; phần thí nghiệm của kế hoạch v4 |
+| Quyết định có xóa file PDF sách Chip Huyen khỏi lịch sử git không | Nhóm | Đang được git theo dõi ở `docs/references/`; xóa khỏi lịch sử phải viết lại lịch sử |
