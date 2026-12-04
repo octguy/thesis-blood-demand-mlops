@@ -85,15 +85,15 @@
    - ~~Gợi ý nguồn dữ liệu Zenodo là Trung tâm Máu Thành Đô / Bệnh viện Tây Hoa~~ (suy từ bài Luo & Chen 2021): **sai**, bản AAM bài Liang ghi dữ liệu của một bệnh viện ở Nam Ninh (mục 2.1, mục 3.P4–P5).
    - **Scoping review chép sai số liệu của Mirjalili 2022:** bài gốc ghi bệnh viện HGH giảm hủy 8,67% → 2,54% và thiếu 13,86% → 4,01%; bệnh viện JH giảm hủy 2,28% → 0,05% và thiếu 8,48% → 0,44%. Scoping review trộn số của hai bệnh viện thành "hủy 4,01% → 2,54%, thiếu 0,44% → 0,05%". Mục 4.B10.
    - **Abolghasemi 2023 không phải bài dự báo nhu cầu:** ML học bắt chước lời giải của một bài toán tối ưu (đặt và chuyển máu giữa 4 bệnh viện), trên dữ liệu mô phỏng. Mục 3.P6.
-10. **Chưa đọc được:** Fanoodi 2019 (bài đóng, không có bản mở); phụ lục điện tử (EC) của bài Liang; phụ lục của Sun 2021.
-12. **Bổ sung 04/12/2026, đọc toàn văn thêm 3 bài:**
-   - **Sun 2021 (B5)** là Bệnh viện Đa khoa Quân giải phóng (Bắc Kinh), hồng cầu theo ngày 2014–2017. Đáng chú ý nhất: **77% đơn dự trù máu cho mổ không được dùng**, và lượng dự trù gửi trước được dùng làm feature. Bài không nói cách chia train/test, không có baseline trong bài chính.
-   - **Elmachtoub & Grigas (P3)** chỉ áp dụng cho bài toán có hàm mục tiêu tuyến tính, và chỉ thử trên dữ liệu giả lập. Newsvendor (bài toán của Zenodo) không thuộc dạng này.
-   - **B3 (Hamilton, ADP):** ngay cả chính sách (s, S) đơn giản cũng giảm thiếu và hủy rất nhiều so với thực tế; ADP chỉ hơn (s, S) vài phần trăm chi phí, có trường hợp thua.
-11. **Bổ sung 04/12/2026, toàn văn bài Liang (bản AAM)**, mục 2.1:
+10. **Bổ sung 04/12/2026, toàn văn bài Liang (bản AAM)**, mục 2.1:
    - **Nguồn dữ liệu:** nhu cầu tiểu cầu của **một bệnh viện ở Nam Ninh** (tây nam Trung Quốc), lấy từ hồ sơ của trung tâm máu khu vực Nam Ninh (cấp máu cho 54 bệnh viện), 2016–2019, 1.460 ngày. Vậy tài liệu 03 gọi là "bệnh viện" là đúng; tài liệu 13 đính chính thành "trung tâm máu" theo tóm tắt là sai.
    - **Bài ghi chia train/test theo thời gian 80/20**, còn các file trong gói Zenodo là chia ngẫu nhiên 70/30. Bài và gói code không khớp nhau.
    - Con số "giảm chi phí tới 53,25%" là so với phương pháp yếu nhất (MD). So với SAA, một baseline không dùng feature, mức giảm trên dữ liệu 4 năm khoảng 19% *(tự tính)*.
+11. **Bổ sung 04/12/2026, đọc toàn văn thêm 3 bài:**
+   - **Sun 2021 (B5)** là Bệnh viện Đa khoa Quân giải phóng (Bắc Kinh), hồng cầu theo ngày 2014–2017. Đáng chú ý nhất: **77% máu dự trù cho mổ không được dùng** (bài không rõ là tính theo số đơn hay số đơn vị), và lượng dự trù gửi trước được dùng làm feature. Bài không nói cách chia train/test, không có baseline trong bài chính.
+   - **Elmachtoub & Grigas (P3)** chỉ áp dụng cho bài toán có hàm mục tiêu tuyến tính, và chỉ thử trên dữ liệu giả lập. Newsvendor (bài toán của Zenodo) không thuộc dạng này.
+   - **B3 (Hamilton, ADP):** ngay cả chính sách (s, S) đơn giản cũng giảm thiếu và hủy rất nhiều so với thực tế; ADP chỉ hơn (s, S) vài phần trăm chi phí, có trường hợp thua.
+12. **Chưa đọc được:** Fanoodi 2019 (bài đóng, không có bản mở); phụ lục điện tử (EC) của bài Liang; phụ lục của Sun 2021.
 
 ---
 
@@ -354,10 +354,10 @@ Lấy từ Crossref, đủ 40 mục *(tự tra ngày 03/12/2026)*; chưa đối 
 - **Kết quả:**
   - Thực tế 2017: 82,7% số ngày có đặt hàng thường lệ, 2.099 đơn vị, tồn trung bình 9,9, **thiếu khoảng 13,9%, hủy 8,7%**.
   - Chính sách ADP (phí đặt 10, phạt hủy 5, phạt thiếu 20): ngày có đặt hàng −34,8%, lượng đặt −4,7%, tồn kho −33,1%, **thiếu −66,3%, hủy −57,1%**.
-  - So với lời giải chính xác giả định hạn dùng cố định 5 ngày: khi phạt hủy bằng phạt thiếu, ADP hủy ít hơn 45,3% và chi phí thấp hơn 5,5%.
+  - So với lời giải chính xác giả định hạn dùng cố định 5 ngày: khi phạt hủy bằng phạt thiếu và phí đặt 20, ADP hủy ít hơn 45,3% và chi phí thấp hơn 5,5%.
 - **Nhận xét** *(tự đọc bảng 4 của bài)*:
-  - Chính sách **(s, S) đơn giản** (khi tồn kho dưới s thì đặt lên đủ S, chọn s và S tốt nhất trên 2015–2016) cũng có thiếu 3,3–6,1% và hủy 2,8–8,1%, đều thấp hơn nhiều so với thực tế (13,9% / 8,7%). Tức **phần lớn lợi ích so với thực tế đến từ việc có một chính sách được tối ưu**, chưa cần tới ADP.
-  - Bài ghi cả hai chính sách ADP tốt hơn (s, S), nhưng trong bảng 4 có trường hợp (s, S) chi phí thấp hơn (phí đặt 10, phạt hủy 20: 329 so với 345), và trường hợp chính sách hạn dùng cố định thấp nhất (phí đặt 10, phạt hủy 2: 300 so với 304). Số đọc từ PDF đã chuyển thành văn bản, nên cần đối chiếu lại bảng gốc.
+  - Chính sách **(s, S) đơn giản** (khi tồn kho dưới s thì đặt lên đủ S, chọn s và S tốt nhất trên 2015–2016) cũng có thiếu 3,3–6,1% và hủy 2,8–8,1%, đều thấp hơn nhiều so với thực tế (13,9% / 8,7%). Tức **phần lớn lợi ích so với thực tế đến từ việc có một chính sách được tối ưu**, chưa cần tới ADP. Lưu ý: mọi chính sách được so với thực tế trong một mô phỏng (hạn dùng mô phỏng, thiếu ước theo giờ nhận túi), nên một phần chênh lệch có thể do chính mô phỏng.
+  - Bài ghi cả hai chính sách ADP tốt hơn (s, S), nhưng trong bảng 4 có trường hợp (s, S) chi phí thấp hơn (phí đặt 10, phạt hủy 20: 329 so với 345), và trường hợp chính sách hạn dùng cố định thấp nhất (phí đặt 10, phạt hủy 2: 300 so với 304). Bảng đọc từ PDF đã chuyển thành văn bản; các con số bài nêu trong phần chữ (thiếu −66,3%, hủy −57,1%, chi phí −5,5%) tính lại được từ bảng đã đọc, nên cách ghép cột nhiều khả năng đúng.
   - Cùng nhóm này còn bài POMS 2022 (mục 4.B8). Hai bài cho thấy phần "tồn kho" có thể quan trọng ngang phần "dự báo". Mô phỏng tồn kho của khóa luận nên ghi rõ giả định về tuổi túi máu khi nhận, và **nên có (s, S) làm baseline**.
   - *(Đính chính 03/12/2026: bản trước ghi con số "hủy 4,01% → 2,54%, thiếu 0,44% → 0,05%" là của bài POMS. Sai: scoping review lấy số này từ một bài khác, Mirjalili et al. 2022 trên tạp chí Transfusion, và còn chép sai, xem mục 4.B10.)*
 
@@ -388,7 +388,7 @@ Lấy từ Crossref, đủ 40 mục *(tự tra ngày 03/12/2026)*; chưa đối 
 - **Mô tả dữ liệu:**
   - Truyền để **điều trị** ổn định khoảng 100 đơn vị/ngày, **kể cả cuối tuần**; truyền cho **mổ** dao động mạnh. Bài làm model riêng cho hai loại.
   - Tách bằng Prophet: xu hướng giảm qua các năm, **cuối tuần thấp hơn rõ**, ngày lễ thấp hơn, xuân và thu cao hơn.
-  - **Đơn dự trù cho mổ: 77% không được dùng**; đơn cho điều trị: 34,3% không dùng. 92,6% đơn mổ và 69,4% đơn điều trị được gửi trước (đơn mổ thường gửi trước 1–3 ngày).
+  - **Dự trù cho mổ: 77% không được dùng**; dự trù cho điều trị: 34,3% không dùng. Bài chỉ ghi "dùng / không dùng", không rõ là tính theo số đơn hay số đơn vị. 92,6% đơn mổ và 69,4% đơn điều trị được gửi trước (đơn mổ thường gửi trước 1–3 ngày).
 - **Feature:** thứ, tháng, năm; ngày lễ (số ngày nghỉ, 1–3 ngày trước và sau lễ); lượng dùng trung bình theo khoa và theo thứ; mục đích (mổ / điều trị); ngày gửi đơn và **lượng dự trù trong đơn**; các thành phần Prophet.
 - **Kết quả:**
   - MAE: A 10,69, B 11,19, O 10,93, AB 5,91 (đơn vị/ngày). Bài không nói MAE này ứng với dự báo trước mấy ngày.
@@ -396,7 +396,7 @@ Lấy từ Crossref, đủ 40 mục *(tự tra ngày 03/12/2026)*; chưa đối 
   - **"Khoảng cảnh báo"**: cộng thêm một lượng cố định vào dự báo. Cộng 5 / 10 / 15 / 20 đơn vị thì đủ máu ở 72–83% / 83–93% / 90–98% / 94–99% số ngày, tùy nhóm máu. Phép tính "365 × 77,53%" trong bài gợi ý tập test dài 1 năm *(tự suy)*.
 - **Nhận xét:**
   - **Lượng dự trù gửi trước** là feature có thật vào lúc dự báo, nếu dự báo không xa hơn thời gian gửi trước (1–3 ngày). Nếu dữ liệu bệnh viện có đơn dự trù thì nên thử.
-  - Con số 77% đơn mổ không dùng cùng hướng với ý "khoảng một nửa máu dự trù cho mổ bị trả về" trong handoff và với bài Farrington (mục 4.B2): **lượng dự trù không phải lượng dùng**.
+  - Con số 77% dự trù cho mổ không dùng cùng hướng với bài Farrington (mục 4.B2): **lượng dự trù không phải lượng dùng**.
   - "Khoảng cảnh báo" cộng một số cố định chính là một cách thô để đặt theo phân vị; dự báo phân vị làm việc này có căn cứ hơn.
   - Đánh giá yếu: không rõ cách chia, không có baseline trong bài chính, không có horizon.
 
@@ -479,7 +479,7 @@ Lấy từ Crossref, đủ 40 mục *(tự tra ngày 03/12/2026)*; chưa đối 
 | B2 Farrington | London | Yêu cầu tiểu cầu | XGBoost + chính sách xuất | Theo thời gian (test 2017) | AUROC 0,74; hủy −14% |
 | B3 Abouee-Mehrizi | Hamilton | Ngày, tiểu cầu, 1 bệnh viện | MDP + ADP, feature chỉ có thứ | Train 2015–16, test 2017 (hạn dùng mô phỏng) | So với thực tế: hủy −57%, thiếu −66%; (s, S) đơn giản cũng giảm phần lớn |
 | B4 Maynard | Tổng quan | 93 bài | | | Hiếm bài dùng thật, hiếm công bố code |
-| B5 Sun | Bắc Kinh | Ngày, hồng cầu theo nhóm máu, 2014–2017 | XGBoost + Prophet, có lượng dự trù | Không rõ | MAE 5,9–11,2; 77% đơn mổ không dùng |
+| B5 Sun | Bắc Kinh | Ngày, hồng cầu theo nhóm máu, 2014–2017 | XGBoost + Prophet, có lượng dự trù | Không rõ | MAE 5,9–11,2; 77% dự trù cho mổ không dùng |
 | B6 Fanoodi | Zahedan (Iran) | Ngày, 8 loại tiểu cầu | ANN, ARIMA | Không rõ | Tốt hơn cách đang dùng (không có số) |
 | B7 Xie | Tô Châu | Khảo sát 422 chuyên gia | Delphi + phân tích nhân tố | | 6 nhóm yếu tố |
 | B8 Abouee-Mehrizi (POMS) | Hamilton | Ngày, tiểu cầu, 2 bệnh viện | Base-stock tuyến tính học theo chi phí | **Train 2015–16, test 2017** | Hủy −53%, đặt khẩn cấp −82% (HGH); hơn Lasso-rồi-đặt 6% khi c = 1, thua khi c = 6 |
@@ -514,7 +514,7 @@ Lấy từ Crossref, đủ 40 mục *(tự tra ngày 03/12/2026)*; chưa đối 
 - **Bài Mirjalili 2022 (Transfusion):** chưa đọc phụ lục (danh sách feature, cách chỉnh tham số).
 - **Bài POMS 2022:** đọc qua luận án, chưa đối chiếu với bản in trên tạp chí. Chưa đọc chương 5–6 của luận án (hồng cầu, quy hoạch động).
 - **Kopach et al. 2008**, **Blake 2009** và các bài tồn kho cổ điển trong danh sách tham khảo của Liang: chưa đọc.
-- **Bài B3:** bảng 4 đọc từ PDF chuyển thành văn bản; chỗ (s, S) có chi phí thấp hơn ADP cần đối chiếu lại bảng gốc.
+- **Bài B3:** bảng 4 đọc từ PDF chuyển thành văn bản (các số trong phần chữ của bài tính lại được từ bảng); chưa xem bảng gốc dạng ảnh.
 - **Bài B5 (Sun):** chưa đọc phụ lục (bảng so sánh model); không rõ cách chia và horizon.
 - **Bài B6 (Fanoodi):** bài đóng, không có bản mở (OpenAlex, 04/12/2026); cần nhóm tự lấy PDF.
 - **Bài P2:** con số chi phí của từng phương pháp trên dữ liệu thật không ghép chắc chắn được (đoạn văn có 5 số cho 4 tên).
