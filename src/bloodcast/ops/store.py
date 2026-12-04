@@ -7,6 +7,8 @@ Bảng:
 - monitoring:    so sánh dự báo của champion với thực tế, từng ngày
 - alerts:        cảnh báo sinh ra bởi các quy tắc giám sát
 - model_events:  train, quality gate, chạy shadow, promote, reject
+- state:         trạng thái vận hành giữa các đêm (champion, challenger, shadow, lần train cuối...),
+                 để mỗi đêm là một lần chạy độc lập do scheduler gọi
 """
 from __future__ import annotations
 
@@ -34,12 +36,19 @@ CREATE TABLE IF NOT EXISTS alerts (
 CREATE TABLE IF NOT EXISTS model_events (
     date TEXT, event TEXT, model_version TEXT, details TEXT
 );
+CREATE TABLE IF NOT EXISTS state (
+    key TEXT PRIMARY KEY, value TEXT
+);
 """
 
 
 class Store:
-    def __init__(self, path: str | Path, reset: bool = False):
+    def __init__(self, path: str | Path, reset: bool = False, readonly: bool = False):
         path = Path(path)
+        if readonly:
+            # API và dashboard chỉ đọc: mở ở chế độ read-only, không tạo bảng, không cần quyền ghi thư mục.
+            self.conn = sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True)
+            return
         path.parent.mkdir(parents=True, exist_ok=True)
         if reset and path.exists():
             path.unlink()
@@ -55,6 +64,13 @@ class Store:
     def event(self, date, event: str, version, **details) -> None:
         self.insert("model_events", {"date": str(date), "event": event, "model_version": str(version),
                                      "details": json.dumps(details, ensure_ascii=False, default=str)})
+
+    def get_state(self) -> dict:
+        return {r["key"]: json.loads(r["value"]) for r in self.query("SELECT key, value FROM state")}
+
+    def set_state(self, state: dict) -> None:
+        for k, v in state.items():
+            self.insert("state", {"key": k, "value": json.dumps(v, default=str)}, replace=True)
 
     def query(self, sql: str, params: tuple = ()) -> list[dict]:
         cur = self.conn.execute(sql, params)

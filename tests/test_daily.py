@@ -1,0 +1,111 @@
+"""Test v4: vòng lặp mỗi đêm (`ops/daily.py`) trên dữ liệu GIẢ cùng định dạng Zenodo.
+
+Điều quan trọng nhất cho scheduler: dừng tiến trình giữa chừng rồi chạy tiếp (context mới, registry không còn
+cache trong bộ nhớ) phải cho kết quả GIỐNG HỆT chạy liền một mạch.
+"""
+import mlflow
+import numpy as np
+import pandas as pd
+import pytest
+import yaml
+
+from bloodcast.ops.daily import bootstrap, catch_up, load_context, run_day
+from bloodcast.sources import MONTHS, WEEKDAYS
+
+TABLES = {"forecasts": "target_date, role", "monitoring": "date", "alerts": "date, rule",
+          "model_events": "rowid", "actuals": "date, series"}
+
+
+def _fake_zenodo(path, start="2017-01-01", end="2019-06-30", seed=0):
+    rng = np.random.default_rng(seed)
+    d = pd.date_range(start, end, freq="D")
+    base = 30 + 6 * np.sin(2 * np.pi * d.dayofyear / 365) - 8 * (d.day_of_week >= 5)
+    raw = pd.DataFrame({
+        **{w: ((d.day_of_week + 1) % 7 == i).astype(int) for i, w in enumerate(WEEKDAYS)},  # tên cột lệch như file gốc
+        **{m: (d.month == i + 1).astype(int) for i, m in enumerate(MONTHS)},
+        **{f"Y{y}": (d.year == y).astype(int) for y in range(d.year.min(), d.year.max() + 1)},
+        "MaxTemp": 25 + rng.normal(0, 3, len(d)), "MinTemp": 18 + rng.normal(0, 3, len(d)),
+        "rainy": rng.integers(0, 2, len(d)),
+        "D1": rng.poisson(0.3 * base), "D2": rng.poisson(0.7 * base)})
+    raw.to_csv(path, index=False)
+
+
+@pytest.fixture
+def ops_config(tmp_path):
+    _fake_zenodo(tmp_path / "fake.csv")
+    pipe = {"models": [], "source": {"name": "zenodo_platelet", "path": str(tmp_path / "fake.csv"), "start_date": "2017-01-01"},
+            "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], "same_day_exogenous": False},
+            "cost": {"order_series": "platelet_total", "emergency_series": "platelet_emergency",
+                     "regular_series": "platelet_regular", "shortage_emergency": 1000, "shortage_regular": 500,
+                     "excess": 200}}
+    (tmp_path / "pipe.yaml").write_text(yaml.safe_dump(pipe), encoding="utf-8")
+    ops = {"pipeline_config": str(tmp_path / "pipe.yaml"),
+           "model": {"kind": "gradient_boosting", "params": {"max_iter": 20, "random_state": 0, "loss": "quantile",
+                                                              "quantile": "validation"}},
+           "initial_validation": {"start": "2018-12-01", "end": "2018-12-31", "quantiles": [0.7, 0.8]},
+           "simulation": {"start": "2019-01-01", "end": "2019-02-28"},
+           "scenarios": {"normal": {}},
+           "monitoring": {"window_days": 14, "psi_window_days": 28, "psi_bins": 5, "psi_reference_days": 180,
+                          "psi_every_days": 7, "rules": {"cost_ratio_warning": 1.5, "coverage_drop": 0.15,
+                                                         "psi_warning": 0.1, "psi_critical": 0.25}},
+           # train lại thường xuyên để trong 59 ngày có cả gate, shadow và quyết định promote/reject
+           "retraining": {"schedule_days": 20, "min_days_between": 7, "trigger_rules": ["cost_too_high"],
+                          "gate": {"days": 14, "refit_days": 7, "tolerance": 0.5}, "shadow_days": 7},
+           "registered_model": "t_order", "store_dir": str(tmp_path / "ops"),
+           "mlflow_tracking_uri": f"sqlite:///{tmp_path / 'mlflow.db'}"}
+    path = tmp_path / "ops.yaml"
+    path.write_text(yaml.safe_dump(ops), encoding="utf-8")
+    old = mlflow.get_tracking_uri()
+    mlflow.set_tracking_uri(ops["mlflow_tracking_uri"])        # artifact vào tmp, không vào mlruns/ của repo
+    mlflow.create_experiment("ops-zenodo-normal", artifact_location=str(tmp_path / "artifacts"))
+    yield str(path), tmp_path
+    mlflow.set_tracking_uri(old)
+
+
+def _dump(store):
+    return {t: store.query(f"SELECT * FROM {t} ORDER BY {o}") for t, o in TABLES.items()}
+
+
+def test_restart_gives_identical_results(ops_config):
+    cfg, tmp = ops_config
+    days = pd.date_range("2019-01-01", "2019-02-28", freq="D")
+
+    a = load_context(cfg, reset=True, store_path=tmp / "a.db")
+    a.registry.name = "a_order"
+    bootstrap(a, days[0])
+    for T in days:
+        run_day(a, T)
+    one_go = _dump(a.store)
+
+    b = load_context(cfg, reset=True, store_path=tmp / "b.db")
+    b.registry.name = "b_order"
+    bootstrap(b, days[0])
+    for T in days[:30]:
+        run_day(b, T)
+    b.store.close()
+    b2 = load_context(cfg, store_path=tmp / "b.db")              # "tiến trình mới": không còn cache, đọc lại state
+    b2.registry.name = "b_order"
+    catch_up(b2, days[-1])
+    restarted = _dump(b2.store)
+
+    events = [e["event"] for e in one_go["model_events"]]
+    assert "gate_pass" in events and ({"promote", "reject"} & set(events[2:])), events   # đã đi qua shadow
+    for t in TABLES:
+        strip = (lambda rows: [{k: v for k, v in r.items() if k != "model_version"} for r in rows])
+        assert strip(restarted[t]) == strip(one_go[t]), t
+
+
+def test_run_day_refuses_skipped_or_repeated_days(ops_config):
+    cfg, tmp = ops_config
+    ctx = load_context(cfg, reset=True, store_path=tmp / "c.db")
+    with pytest.raises(RuntimeError):
+        run_day(ctx, "2019-01-01")                               # chưa bootstrap
+    bootstrap(ctx, "2019-01-01")
+    with pytest.raises(ValueError):
+        run_day(ctx, "2019-01-02")                               # bỏ qua ngày đầu
+    run_day(ctx, "2019-01-01")
+    with pytest.raises(ValueError):
+        run_day(ctx, "2019-01-01")                               # chạy lại cùng một đêm
+    with pytest.raises(RuntimeError):
+        bootstrap(ctx, "2019-01-01")                             # bootstrap hai lần
+    assert [r["date"] for r in catch_up(ctx, "2019-01-04")] == ["2019-01-02", "2019-01-03", "2019-01-04"]
