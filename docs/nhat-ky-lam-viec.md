@@ -33,6 +33,14 @@
 
 ## 04/12/2026 (thứ Sáu)
 
+### Đọc toàn văn thêm 3 bài (Sun 2021, Elmachtoub & Grigas, B3)
+- **Làm** (`66883f8`): tìm bản mở của các bài trong [tài liệu 15](notes/15-bai-bao-tien-than-va-lien-quan.md) trước đây chỉ đọc tóm tắt hoặc đọc một phần. Đọc toàn văn Sun 2021 (trang HTML trên PMC; file PDF và phụ lục bị chặn bằng reCAPTCHA nên không tải), Elmachtoub & Grigas và B3 (arXiv). Viết lại mục 3.P3, 4.B3, 4.B5 và các bảng.
+- **Phát hiện:**
+  - **Sun 2021** là một bệnh viện lớn ở Bắc Kinh. **77% đơn dự trù máu cho mổ không được dùng.** Lượng dự trù gửi trước 1–3 ngày được dùng làm feature, nên đáng hỏi bệnh viện có dữ liệu đơn dự trù không. Bài không nói cách chia train/test, và bài chính không có baseline.
+  - **Elmachtoub & Grigas** chỉ áp dụng cho bài toán có hàm mục tiêu tuyến tính, và chỉ thử trên dữ liệu giả lập. Bài toán newsvendor của Zenodo không thuộc dạng này; cách tương ứng là dự báo phân vị.
+  - **B3:** chính sách (s, S) đơn giản cũng giảm thiếu và hủy rất nhiều so với thực tế ở bệnh viện Hamilton; ADP chỉ hơn vài phần trăm chi phí, có trường hợp thua (theo bảng 4 của bài, cần đối chiếu lại bảng gốc). Nên dùng (s, S) làm baseline khi mô phỏng tồn kho.
+- **Chưa chắc chắn:** Fanoodi 2019 là bài đóng, không có bản mở, cần nhóm tự lấy. Chưa đọc phụ lục của Sun.
+
 ### Đọc toàn văn bài Liang 2026 (bài gốc Zenodo, bản AAM)
 - **Làm** (`e8f7c86`): nhóm tải được bản AAM (lưu ở `data/external/papers/`, không commit, có mã SHA-256). Đọc toàn văn, thêm [tài liệu 15](notes/15-bai-bao-tien-than-va-lien-quan.md) mục 2.1 (dữ liệu, model, cách đánh giá, bảng kết quả, chỗ bài và gói code khác nhau). Sửa các chỗ liên quan ở tài liệu 13, 14 và 15.
 - **Phát hiện:**
