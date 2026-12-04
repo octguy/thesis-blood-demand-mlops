@@ -80,17 +80,17 @@
 
 ## 0. Đọc nhanh (TL;DR)
 
-1. **Dataset Zenodo** là dữ liệu kèm bài báo *Blood Procurement With Prescriptive Analytics and Deep-Learning Method* (IEEE Transactions on Engineering Management, 2026). Theo tóm tắt bài báo, dữ liệu là nhu cầu tiểu cầu thật của **một trung tâm máu khu vực** (không phải một bệnh viện như doc 03 từng ghi). Tên trung tâm và nước không được công bố. Không đọc được toàn văn bài báo, chỉ có tóm tắt.
+1. **Dataset Zenodo** là dữ liệu kèm bài báo *Blood Procurement With Prescriptive Analytics and Deep-Learning Method* (IEEE Transactions on Engineering Management, 2026). *Sửa 04/12/2026 sau khi đọc toàn văn (bản AAM):* dữ liệu là nhu cầu tiểu cầu thật của **một bệnh viện ở Nam Ninh** (tây nam Trung Quốc), lấy từ hồ sơ của trung tâm máu khu vực Nam Ninh. Bản trước của mục này dựa vào tóm tắt bài báo nên ghi "một trung tâm máu khu vực, không phải một bệnh viện như doc 03 từng ghi"; doc 03 gọi là bệnh viện mới đúng. Tên bệnh viện không được công bố. Chi tiết toàn văn ở [tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 2.1.
 2. **Hình dạng:** 1.460 ngày (01/01/2016 → 31/12/2019, thiếu đúng ngày 01/03/2019), 28 cột: 7 cột thứ, 3 cột thời tiết, 12 cột tháng, 4 cột năm (đều 0/1 trừ nhiệt độ), và 2 cột nhu cầu `D1` (cấp cứu) và `D2` (thường). Không có giá trị rỗng.
 3. **Cột thứ bị đặt tên lệch 1 ngày** (cột "Monday" thật ra là Chủ nhật). Đã xác nhận trực tiếp bằng cột ngày `日期` có sẵn trong 2 file phụ.
 4. **Nhu cầu:** tổng trung bình 69,6 đơn vị/ngày (SD 21,9). `D1` rất nhỏ (0,92/ngày, **56% số ngày bằng 0**, chỉ chiếm 1,3% tổng). **Tăng mạnh theo năm:** 57,9 (2016) → 82,6 (2019), tức +43%.
-5. **Gần như không có mùa vụ theo thứ** (65,8 đến 74,3/ngày; cuối tuần không thấp). Khác hẳn dữ liệu bệnh viện ở các bài khác, nơi cuối tuần giảm 28–42%. **Tết Nguyên Đán làm nhu cầu giảm khoảng một nửa.** Thời tiết gần như không liên quan (tương quan −0,09; ngày mưa và ngày khô như nhau).
-6. **Tác giả chia train/test ngẫu nhiên 70/30, không theo thời gian:** ngày test rải khắp mọi tháng của mọi năm, xen giữa các ngày train. Đây không phải đánh giá dự báo đúng nghĩa (xem 2.6). Code cũng **không có feature lag** và dùng thời tiết **của chính ngày cần dự báo**.
+5. **Gần như không có mùa vụ theo thứ** (65,8 đến 74,3/ngày; cuối tuần không thấp). Khác hẳn dữ liệu bệnh viện ở các bài khác, nơi cuối tuần giảm 28–42%, dù đây cũng là một bệnh viện (lý do chưa rõ, xem 2.5). **Tết Nguyên Đán làm nhu cầu giảm khoảng một nửa.** Thời tiết gần như không liên quan (tương quan −0,09; ngày mưa và ngày khô như nhau).
+6. **Các file train/test trong gói Zenodo chia ngẫu nhiên 70/30, không theo thời gian:** ngày test rải khắp mọi tháng của mọi năm, xen giữa các ngày train (xem 2.6). *Sửa 04/12/2026:* **bài báo lại ghi chia theo thời gian 80/20** (20% cuối làm test); gói code và bài không khớp nhau. Code cũng **không có feature lag** và dùng thời tiết **của chính ngày cần dự báo**; bài báo cũng vậy.
 7. **Hàm chi phí** trong code: thiếu `D1` phạt 1.000/đơn vị, thiếu `D2` phạt 500, dư phạt 200. Đây là bài toán **newsvendor một kỳ**: không mang tồn kho sang hôm sau, không có hạn dùng.
 8. **Code đi kèm không tái lập được:** thiếu file đầu vào, chỉ số cột không khớp file, và có ít nhất 2 chỗ trông như lỗi (2.7.5).
 9. **Các bài báo khác:** những bài mạnh nhất (Stanford, Aachen, McMaster RBC) đều **đánh giá bằng mô phỏng tồn kho**, không chỉ bằng MAE. Kết quả: tỷ lệ hủy giảm từ khoảng 10–11% xuống 3–5%, thiếu giảm từ 7% xuống 2%. Ở Stanford và Aachen, **lượng dùng tuần trước** nằm trong nhóm feature mạnh nhất (Stanford: ngang với số bệnh nhân một khoa), cùng với **thứ trong tuần**; Motamedi (Canada) cũng giữ lại cả hai.
 10. **Model phức tạp không thắng chắc:** LSTM chỉ ngang LASSO (Aachen), ngang STL + XGBoost (McMaster), và có lúc thua Prophet (Motamedi). ARIMA thắng ANN ở 6/8 nhóm máu (Shiraz). KNN thắng trên chuỗi tháng ngắn (Ghana). **Model dự báo chính xác hơn chưa chắc cho chi phí tồn kho thấp hơn** (Aachen: RNN sai số lớn hơn LASSO nhưng chi phí thấp hơn).
-11. **Lỗi phương pháp hay gặp:** dùng tập test để chọn biến (McMaster RBC), không có tập test riêng (Taiwan, NHS Anh), chia ngẫu nhiên (Zenodo), bảng số tự mâu thuẫn (Motamedi, Shiraz). Khóa luận nên tránh và có thể chỉ ra các lỗi này.
+11. **Lỗi phương pháp hay gặp:** dùng tập test để chọn biến (McMaster RBC), không có tập test riêng (Taiwan, NHS Anh), chia ngẫu nhiên (gói code Zenodo), bảng số tự mâu thuẫn (Motamedi, Shiraz). Khóa luận nên tránh và có thể chỉ ra các lỗi này.
 12. **Granularity:** 6 bài dùng dữ liệu ngày, 2 bài dùng tháng (Shiraz, Ghana), 1 bài dùng khối 4 tuần (NHS Anh). Xem bảng tổng hợp ở mục 4.
 
 ---
@@ -99,7 +99,7 @@
 
 | # | Bài | Đọc được | Nguồn đã đọc |
 |---|---|---|---|
-| Z | Liang, Xia, Wang, Luo, Chen (2026), IEEE TEM: bài gốc của dataset Zenodo | **Chỉ tóm tắt và metadata.** Bản thảo (AAM) trên kho Birmingham và trang IEEE đều chặn tải tự động | OpenAlex, Semantic Scholar, trang Birmingham; file zip Zenodo |
+| Z | Liang, Xia, Wang, Luo, Chen (2026), IEEE TEM: bài gốc của dataset Zenodo | **Toàn văn bản AAM** (từ 04/12/2026, xem [tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 2.1). Trước đó chỉ có tóm tắt và metadata | AAM do nhóm tải từ kho Birmingham; OpenAlex, Semantic Scholar; file zip Zenodo |
 | A | Guan et al. (2017), PNAS: Stanford, tiểu cầu | Toàn văn | Europe PMC (PMC5664553) |
 | B | Motamedi et al. (2024), PLOS ONE: Canada, tiểu cầu | Toàn văn (arXiv v2 + bảng của bản PLOS) | arXiv 2101.02305, Europe PMC (PMC11037532) |
 | C | Li, Chiang, Down, Heddle (2021), Operations Research for Health Care: Canada, hồng cầu + đặt hàng | Toàn văn (arXiv) | arXiv 2008.07486 |
@@ -108,7 +108,7 @@
 | F | Sarvestani et al. (2022), Scientific Reports: Shiraz (Iran), theo nhóm máu | Toàn văn | Europe PMC (PMC9767396) |
 | G | Twumasi & Twumasi (2022), Int. J. of Forecasting: Ghana | Toàn văn (PDF) | Kho ORA của Oxford |
 | H | Nandi, Roberts, Nandi (2020), Transfusion: NHS Anh | Toàn văn | Europe PMC (PMC7079144) |
-| I | Luo & Chen (2020), J. Operational Research Society: 2 loại nhu cầu | **Chỉ tóm tắt** | OpenAlex, Semantic Scholar |
+| I | Luo & Chen (2020), J. Operational Research Society: 2 loại nhu cầu | Ở đây chỉ tóm tắt; **toàn văn đọc ở [tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md)**, mục 3.P4–P5 | OpenAlex, Semantic Scholar |
 
 Bài I được đưa vào vì là bài trước đó của 2 trong 5 tác giả bài Z, và bài Z có trích dẫn nó.
 
@@ -123,15 +123,15 @@ Bài I được đưa vào vì là bài trước đó của 2 trong 5 tác giả
 | Bản ghi Zenodo | *Blood Procurement with Prescriptive Analytics and Deep Learning Method*, đăng 15/01/2025, CC BY 4.0, 1 file `data+code.zip` (82.823 byte). Trang Zenodo không có mô tả, từ khóa hay liên kết tới bài báo |
 | Bài báo gốc | Liang X., Xia Y., Wang X., Luo Z., Chen X. (2026). *Blood Procurement With Prescriptive Analytics and Deep-Learning Method.* **IEEE Transactions on Engineering Management** 73: 3640–3653. DOI [10.1109/TEM.2026.3695109](https://doi.org/10.1109/TEM.2026.3695109). Có trên mạng từ 20/05/2026 |
 | Tác giả | Liang, Luo, Chen: ĐH Khoa học và Công nghệ Điện tử Trung Quốc (UESTC, Thành Đô). Xia: Georgia State University (Mỹ). Wang: University of Birmingham (Anh). Kinh phí: Quỹ Khoa học Xã hội Quốc gia Trung Quốc |
-| Dữ liệu từ đâu | Tóm tắt bài báo chỉ ghi "dữ liệu thật của một **trung tâm máu khu vực** (regional blood center)", không nêu tên hay nước. Code có chú thích tiếng Trung, tên cột gốc tiếng Trung (`星期一`, `最高温`, `是否有雨`...), nhiệt độ từ −1 đến 37°C. Nhiều khả năng ở miền nam Trung Quốc, nhưng **chưa xác nhận**. *Cập nhật 04/12/2026:* bài Luo & Chen 2021 của cùng nhóm dùng dữ liệu giao tiểu cầu từ **Trung tâm Máu Thành Đô cho Bệnh viện Tây Hoa** (Tứ Xuyên, tây nam Trung Quốc), 30–60 đơn vị/ngày năm 2014–2016, cùng cỡ với Zenodo. Đây là gợi ý mạnh nhất về nguồn dữ liệu, nhưng vẫn **chưa xác nhận**, xem [tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 3.P4–P5 |
+| Dữ liệu từ đâu | **Một bệnh viện ở Nam Ninh** (tây nam Trung Quốc), 2016–2019, 1.460 ngày, số liệu lấy từ hồ sơ của trung tâm máu khu vực Nam Ninh (trung tâm cấp máu cho 54 bệnh viện); có cho phép của trung tâm; chỉ dùng số tổng theo ngày. Tên bệnh viện không công bố. Nguồn: toàn văn bản AAM, đọc 04/12/2026 ([tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 2.1). *Lịch sử:* tóm tắt bài chỉ ghi "một trung tâm máu khu vực" nên bản đầu của tài liệu này ghi vậy; ngày 04/12 có gợi ý Thành Đô / Bệnh viện Tây Hoa từ bài Luo & Chen 2021, nay đã biết là **sai**. Code có chú thích và tên cột gốc tiếng Trung (`星期一`, `最高温`, `是否有雨`...), nhiệt độ từ −1 đến 37°C |
 
-**Bài báo nói gì (tóm tắt, diễn đạt lại):**
+**Bài báo nói gì (tóm tắt, diễn đạt lại; toàn văn xem [tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 2.1):**
 - Tiểu cầu là ví dụ điển hình cho tồn kho máu: nguồn cung thất thường, nhu cầu gồm 2 loại, **cấp cứu được ưu tiên hơn thường**.
 - Cách 1, **prescriptive analytics**: một model "học cục bộ" (local learning) kết hợp tối ưu hóa, **dự báo thẳng số lượng cần đặt** từ nhu cầu cũ và các feature, không qua bước dự báo nhu cầu.
 - Cách 2, **deep learning**: một mạng neural học từ nhu cầu cũ và feature, **xuất ra luôn số lượng đặt**.
 - Cả hai được so với "các phương pháp truyền thống" trên dữ liệu thật, đánh giá ngoài mẫu (out-of-sample) nhiều năm.
 - Kết luận (chỉ định tính, không có số): cả hai tốt hơn cách truyền thống. Prescriptive analytics bền hơn khi ít dữ liệu. Mạng neural tiết kiệm chi phí hơn khi lịch sử dài ra. Kết quả giữ nguyên khi đổi tham số chi phí. Chọn feature ảnh hưởng nhiều đến kết quả.
-- **Không đọc được:** giai đoạn dữ liệu trong bài, hạn dùng, lead time, bảng kết quả, tên các benchmark.
+- ~~Không đọc được: giai đoạn dữ liệu trong bài, hạn dùng, lead time, bảng kết quả, tên các benchmark.~~ Đã có trong toàn văn ([tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 2.1): một kỳ, không hạn dùng; 4 benchmark không dùng feature; bảng chi phí cho dữ liệu 1, 2, 3, 4 năm.
 
 **Bài trước đó (I) của Luo & Chen (2020):** mô hình toán (không dùng dữ liệu thật) cho bệnh viện đặt máu và trung tâm máu thu gom, với nhu cầu chia **cấp cứu (ngẫu nhiên, ưu tiên cao)** và **thường (xác định, ưu tiên thấp)**, có bổ sung khẩn giữa kỳ. Kết luận: khi nhu cầu cấp cứu ít biến động, bệnh viện nên đặt đủ từ trước; khi biến động mạnh, bổ sung khẩn cho cả hai loại có lợi cho bệnh viện. Phối hợp giữa hai bên giúp cả chuỗi cùng có lợi. Đây là nguồn gốc của cách chia `D1` / `D2` trong dataset.
 
@@ -196,7 +196,7 @@ Các file `Year*` không có dòng tiêu đề. Đếm bằng `wc -l` sẽ lệc
 
 Tổng tăng khoảng 13%/năm. `D1` gần gấp đôi từ 2016 đến 2019. **Nhận xét:** một model không bắt được xu hướng sẽ dự báo thấp có hệ thống ở năm cuối.
 
-**Theo thứ thật trong tuần** (đã sửa lệch): T2 65,8 · T3 67,4 · T4 69,6 · **T5 74,3** · T6 72,6 · T7 69,6 · CN 68,1. Chênh lệch giữa thứ cao nhất và thấp nhất chỉ khoảng 13%; **cuối tuần không thấp hơn ngày thường**. So với Stanford (ngày thường 38,4 vs cuối tuần 27,8) hay Hamilton (21,2 vs 12,4), mẫu hình này hợp với một trung tâm máu cấp cho nhiều bệnh viện hơn là một bệnh viện đơn lẻ. *(Lưu ý 04/12/2026: có gợi ý chưa xác nhận rằng Zenodo là lượng một trung tâm máu giao cho **một bệnh viện lớn**; nếu đúng thì nhận xét này cần xét lại, xem [tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 3.P4–P5.)*
+**Theo thứ thật trong tuần** (đã sửa lệch): T2 65,8 · T3 67,4 · T4 69,6 · **T5 74,3** · T6 72,6 · T7 69,6 · CN 68,1. Chênh lệch giữa thứ cao nhất và thấp nhất chỉ khoảng 13%; **cuối tuần không thấp hơn ngày thường**. So với Stanford (ngày thường 38,4 vs cuối tuần 27,8) hay Hamilton (21,2 vs 12,4), mẫu hình này khác hẳn. Bản đầu tài liệu này cho rằng vì vậy dữ liệu hợp với một trung tâm máu hơn là một bệnh viện. *Sửa 04/12/2026:* toàn văn bài ghi đây là **một bệnh viện**, nên lập luận đó sai. Vì sao bệnh viện này cuối tuần không giảm thì **chưa rõ**: có thể số liệu là lượng ghi ở trung tâm máu (lượng giao / lượng đặt), không phải lượng truyền; cũng có thể do cách vận hành bệnh viện ở Trung Quốc.
 
 **Theo tháng** (tổng TB): T1 69,4 · **T2 58,7** (thấp nhất, Tết) · T3 77,6 · T4 74,6 · T5 68,3 · T6 66,7 · **T7 62,8** · T8 69,2 · T9 67,5 · T10 67,4 · T11 74,1 · **T12 78,5** (cao nhất). Một phần chênh lệch giữa các tháng là do xu hướng tăng trong năm.
 
@@ -223,6 +223,8 @@ Tết làm nhu cầu **giảm 46–54%**, Quốc khánh giảm 10–24%, còn ng
 
 ### 2.6 Tác giả chia train/test thế nào
 
+> *Sửa 04/12/2026:* mục này nói về **các file train/test trong gói Zenodo**. Toàn văn bài báo ghi cách khác: **chia theo thời gian, 80% đầu train, 20% cuối test**, và 5-fold cross-validation trong tập train ([tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 2.1). Không rõ vì sao gói code khác bài.
+
 Ghép từng dòng của các file `Year*Train/Test` về ngày thật bằng (thứ, tháng, năm, thời tiết, `D1`, `D2`). Ghép được 100% dòng, train và test không trùng nhau, và gộp lại đúng bằng toàn bộ cửa sổ.
 
 | Cửa sổ | Train | Test | Ngày test thuộc các năm | Số tháng có ngày test |
@@ -235,7 +237,7 @@ Ghép từng dòng của các file `Year*Train/Test` về ngày thật bằng (t
 - Đây là **chia ngẫu nhiên 70/30**, không phải chia theo thời gian. Bằng chứng: nếu chọn ngẫu nhiên 30% số ngày làm test thì khoảng 0,7² ≈ 49% ngày test sẽ có cả hôm trước và hôm sau thuộc train; dữ liệu cho đúng 214/438 = 48,9%. (Số dòng test là phần nguyên của 0,3·n, ví dụ 109 của 364, nên không phải đúng hàm `train_test_split` của scikit-learn, vốn làm tròn lên thành 110. Không rõ tác giả dùng công cụ gì.)
 - Khoảng một nửa số ngày test (214/438 ở cửa sổ 2016–2019) có **cả hôm trước lẫn hôm sau nằm trong tập train**.
 - **Nhận xét:** model được học trên những ngày ngay trước và ngay sau ngày cần đoán, và biết mức nhu cầu của từng năm qua cột năm. Trong thực tế, lúc đặt hàng không ai có những thông tin đó. Kết quả "ngoài mẫu" của bài vì vậy **lạc quan hơn** một dự báo thật. Đây chính là lỗi "chia ngẫu nhiên chuỗi thời gian" mà doc 03 (mục 4.1) dặn tránh.
-- "4 cửa sổ" (2016–19, 2017–19, 2018–19, 2019) nhiều khả năng dùng để trả lời câu "lịch sử dài hơn thì tốt hơn không" (khớp với câu "mạng neural tốt hơn khi lịch sử dài ra" trong tóm tắt). Đây là phỏng đoán.
+- "4 cửa sổ" (2016–19, 2017–19, 2018–19, 2019) dùng để trả lời câu "lịch sử dài hơn thì tốt hơn không": **đã xác nhận** bằng toàn văn (bảng 4–7 của bài là dữ liệu 1, 2, 3, 4 năm).
 
 **5 cột thêm** trong `Year16-19` (tự tính):
 - 4 cột 0/1 là **quý**: tháng 1–3, 4–6, 7–9, 10–12. Đây là quý theo lịch, không phải mùa khí hậu.
@@ -310,18 +312,18 @@ Ví dụ dễ hiểu: hôm nay là thứ Năm tháng 12, trời khô, 20°C. L�
 |---|---|---|
 | Nhu cầu = số đã cấp (không có nhu cầu bị từ chối do hết hàng) | Ngầm | Nếu có ngày hết hàng thì số ghi được thấp hơn nhu cầu thật (censored demand, doc 08) |
 | Hai loại nhu cầu, cấp cứu được phục vụ trước | Nói rõ (tóm tắt + code) | Hợp lý về nghiệp vụ |
-| Mỗi ngày độc lập, không tồn kho, không hạn dùng | Ngầm (hàm chi phí) | Không thực tế với tiểu cầu (hạn 5–7 ngày); các bài A, C, D đều mô phỏng tồn kho nhiều ngày |
+| Mỗi ngày độc lập, không tồn kho, không hạn dùng | Nói rõ trong bài (newsvendor một kỳ; bài tự nêu là hạn chế) | Không thực tế với tiểu cầu (hạn 5–7 ngày); các bài A, C, D đều mô phỏng tồn kho nhiều ngày |
 | Thời tiết của ngày cần dự báo đã biết khi đặt hàng | Ngầm (feature dùng thời tiết thực tế cùng ngày) | Lúc đặt hàng chỉ có dự báo thời tiết; dù vậy thời tiết gần như không ảnh hưởng (2.5) |
-| Các ngày có thể xáo trộn (chia ngẫu nhiên) | Ngầm | Sai với chuỗi thời gian có xu hướng và tự tương quan 0,55 |
-| Chi phí 1000 / 500 / 200 | Nói rõ (code); bài nói đã thử nhiều bộ tham số | Không có nguồn cho các con số này; `RF.py` thử chi phí thiếu thường từ 360 đến 500 |
+| Các ngày có thể xáo trộn (chia ngẫu nhiên) | Ngầm, chỉ ở gói code (bài ghi chia theo thời gian) | Sai với chuỗi thời gian có xu hướng và tự tương quan 0,55 |
+| Chi phí 1000 / 500 / 200 | Nói rõ (code); bài dùng 10 / 5 / 2 nhân dân tệ, cùng tỷ lệ, và thử thêm nhiều bộ tham số | Bài ghi lấy từ ý kiến người quản lý bệnh viện; `RF.py` thử chi phí thiếu thường từ 360 đến 500 |
 | `D1 + D2` cộng được với nhau (cùng đơn vị) | Ngầm | Chưa kiểm chứng được |
 
 ### 2.9 Ý nghĩa cho khóa luận
 
 - Đây vẫn là **dữ liệu nhu cầu tiểu cầu thật, theo ngày, 4 năm, công khai, có giấy phép**: hiếm có. Phù hợp làm dữ liệu công khai để xây và kiểm thử pipeline.
-- Khi viết báo cáo nên ghi: (1) nguồn là trung tâm máu khu vực, có thể ở Thành Đô (Trung Quốc), chưa xác nhận (tài liệu 15, mục 3.P4–P5); (2) đã sửa tên cột thứ; (3) đã chia theo thời gian thay vì chia ngẫu nhiên như tác giả; (4) có xu hướng tăng mạnh và tác động lớn của Tết; (5) không so được trực tiếp với số trong bài gốc.
+- Khi viết báo cáo nên ghi: (1) nguồn là một bệnh viện ở Nam Ninh (Trung Quốc), số liệu từ hồ sơ trung tâm máu khu vực (tài liệu 15, mục 2.1); (2) đã sửa tên cột thứ; (3) đã chia theo thời gian (gói code của tác giả chia ngẫu nhiên, dù bài ghi chia theo thời gian); (4) có xu hướng tăng mạnh và tác động lớn của Tết; (5) không so được trực tiếp với số trong bài gốc.
 - Vì `D1` có 56% số ngày bằng 0 và chỉ chiếm 1,3% tổng, dự báo riêng `D1` khó và có thể không đáng công.
-- Dữ liệu này **khác dữ liệu bệnh viện** ở mấy điểm: cuối tuần không giảm, quy mô trung tâm máu. Kết luận rút ra từ nó (ví dụ "thứ trong tuần không quan trọng") chưa chắc đúng ở một bệnh viện. *(Lưu ý 04/12/2026: có gợi ý chưa xác nhận rằng Zenodo là lượng một trung tâm máu giao cho **một bệnh viện lớn**; nếu đúng thì nhận xét này cần xét lại, xem [tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 3.P4–P5.)*
+- Dù là dữ liệu một bệnh viện, nó **khác dữ liệu bệnh viện ở các bài khác**: cuối tuần không giảm. Kết luận rút ra từ nó (ví dụ "thứ trong tuần không quan trọng") chưa chắc đúng ở bệnh viện khác. *(Sửa 04/12/2026: bản đầu ghi khác biệt này là do "quy mô trung tâm máu"; toàn văn bài cho thấy đây là một bệnh viện, xem 2.5.)*
 
 ---
 
@@ -566,7 +568,7 @@ Ví dụ dễ hiểu: hôm nay là thứ Năm tháng 12, trời khô, 20°C. L�
 
 | Bài | Nơi | Chế phẩm | Granularity | Độ dài | Horizon | Model tốt nhất | Có mô phỏng tồn kho? | Hủy / thiếu |
 |---|---|---|---|---|---|---|---|---|
-| Z Liang 2026 | Trung tâm máu khu vực (TQ?) | Tiểu cầu, 2 loại nhu cầu | Ngày | 4 năm | Trong ngày (1 kỳ) | Prescriptive / DNN (theo tóm tắt) | Không (newsvendor 1 kỳ) | Không báo cáo được |
+| Z Liang 2026 | Một bệnh viện ở Nam Ninh (TQ) | Tiểu cầu, 2 loại nhu cầu | Ngày | 4 năm | Trong ngày (1 kỳ) | Đổi theo độ dài dữ liệu; với 4 năm là mạng neural | Không (newsvendor 1 kỳ) | Không thiếu cấp cứu; nhu cầu thường được đáp ứng 91–99% |
 | A Guan 2017 | Stanford (Mỹ) | Tiểu cầu | Ngày | 29 tháng | 3 ngày | Hồi quy L1 tối thiểu số hủy | **Có** | Hủy 10,5% → 3,2%; 0 ngày thiếu |
 | B Motamedi 2024 | Hamilton (Canada) | Tiểu cầu | Ngày | 9 năm | 1 ngày | Prophet / LASSO (tùy metric) | Không | – |
 | C Li 2021 | Hamilton (Canada) | Hồng cầu | Ngày (+2 lần/tuần) | 11 năm | 1 ngày | STL + XGBoost ≈ LSTM | **Có**, chính sách (s, S) | Tồn −41%, chi phí còn 60% |
@@ -582,7 +584,7 @@ Ví dụ dễ hiểu: hôm nay là thứ Năm tháng 12, trời khô, 20°C. L�
 
 **Về dữ liệu và feature**
 - **Lượng dùng gần đây** (hôm qua, tuần trước) là feature mạnh nhất ở A và D; ở B, LASSO cũng giữ lại (hệ số nhỏ hơn thứ trong tuần). Dataset Zenodo không có feature này sẵn, phải tự tạo từ chuỗi (repo đã làm ở doc 07–08).
-- **Thứ trong tuần** quan trọng ở bệnh viện (cuối tuần giảm 28–42% ở A, B), nhưng gần như không có ở trung tâm máu Zenodo. *(Lưu ý 04/12/2026: có gợi ý chưa xác nhận rằng Zenodo là lượng một trung tâm máu giao cho **một bệnh viện lớn**; nếu đúng thì nhận xét này cần xét lại, xem [tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 3.P4–P5.)*
+- **Thứ trong tuần** quan trọng ở bệnh viện A, B (cuối tuần giảm 28–42%), nhưng gần như không có ở bệnh viện Nam Ninh của Zenodo. *(Sửa 04/12/2026: bản đầu gọi Zenodo là "trung tâm máu"; chưa rõ vì sao bệnh viện này khác, xem 2.5.)*
 - Biến lâm sàng (xét nghiệm bất thường, census, ca mổ lên lịch) giúp ở A, B, C, D, nhưng cần EHR. Dữ liệu chỉ có lịch và thời tiết (Zenodo) thì yếu hơn nhiều.
 - Ngày lễ dài (Tết) là sự kiện lớn nhất trong năm ở dữ liệu châu Á, nhưng hầu hết các bài không mô hình hóa ngày lễ.
 
@@ -594,7 +596,7 @@ Ví dụ dễ hiểu: hôm nay là thứ Năm tháng 12, trời khô, 20°C. L�
 **Về đánh giá**
 - Các bài có ảnh hưởng thực tế (A, C, D) đều **đánh giá bằng mô phỏng tồn kho**: tỷ lệ hủy, tỷ lệ thiếu, tồn kho trung bình, chi phí. Sai số dự báo chỉ là phụ.
 - Model dự báo chính xác hơn **chưa chắc** cho kết quả tồn kho tốt hơn (D). Vì vậy có xu hướng **học thẳng theo chi phí** (A tối thiểu số hủy; Z học thẳng số lượng đặt).
-- **Rolling-origin** với train lại định kỳ là cách chuẩn (B, D, G). Các bài chia 1 lần (C, F) hoặc không chia (E, H) yếu hơn; chia ngẫu nhiên (Z) là sai.
+- **Rolling-origin** với train lại định kỳ là cách chuẩn (B, D, G). Các bài chia 1 lần (C, F) hoặc không chia (E, H) yếu hơn; chia ngẫu nhiên (gói code Z; bài Z ghi chia theo thời gian) là sai.
 - Lỗi rò rỉ thông tin hay gặp: dùng tập test để chọn biến (C), tối ưu tham số chính sách trên chính giai đoạn đánh giá (D), làm sạch dữ liệu trên toàn chuỗi (G).
 
 **Về granularity (để tham khảo, chưa phải đề xuất)**
@@ -606,8 +608,8 @@ Ví dụ dễ hiểu: hôm nay là thứ Năm tháng 12, trời khô, 20°C. L�
 
 ## 6. Chưa chắc chắn / chưa đọc được
 
-- **Toàn văn bài Liang 2026** (bài gốc Zenodo): chưa đọc được. Bản thảo (AAM, CC BY) trên kho [Birmingham](https://research.birmingham.ac.uk/en/publications/7ec158bc-9e54-4fe4-8dd2-37447c89edef) chặn tải tự động; mở bằng trình duyệt có thể tải được. Khi có, cần đối chiếu: nước và trung tâm máu, đơn vị của `D1`/`D2`, cách chia train/test mà bài mô tả, bảng chi phí, hạn dùng.
-- Bài Luo & Chen 2020: chỉ có tóm tắt.
-- Cách hiểu "4 cửa sổ dữ liệu" của Zenodo (2.6) là phỏng đoán.
+- ~~Toàn văn bài Liang 2026 chưa đọc được.~~ Đã đọc bản AAM ngày 04/12/2026 ([tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 2.1). Còn chưa rõ: đơn vị của `D1`/`D2` (túi hay đơn vị điều chế), số liệu là lượng truyền hay lượng giao / đặt ghi ở trung tâm máu, vì sao gói code chia ngẫu nhiên trong khi bài ghi chia theo thời gian. Chưa có phụ lục điện tử của bài.
+- ~~Bài Luo & Chen 2020: chỉ có tóm tắt.~~ Đã đọc toàn văn ([tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 3.P4–P5).
+- ~~Cách hiểu "4 cửa sổ dữ liệu" của Zenodo (2.6) là phỏng đoán.~~ Đã xác nhận bằng toàn văn.
 - ~~Việc `DNN.py` dựa trên code của Oroojlooyjadid et al. và các script prescriptive dựa trên Bertsimas & Kallus là phỏng đoán từ cấu trúc code.~~ Đã xác nhận ở [tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 3.
 - Các bài khác trong danh sách tham khảo của doc 03 (Fanoodi 2019, scoping review UCL) chưa được tóm tắt ở đây.

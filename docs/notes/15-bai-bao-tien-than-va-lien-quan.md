@@ -30,6 +30,8 @@
 | Coefficient of prescriptiveness (P) | | Giống R² nhưng cho quyết định: P = 1 là tốt như biết trước tương lai, P = 0 là không hơn gì việc bỏ qua feature |
 | Contextual optimization | | Tối ưu quyết định có dùng thông tin bối cảnh (feature) đi kèm, tên chung cho nhóm phương pháp như Bertsimas & Kallus |
 | Delphi / Phân tích nhân tố | | Delphi: hỏi ý kiến nhiều chuyên gia qua nhiều vòng để đi tới đồng thuận; phân tích nhân tố gom nhiều câu hỏi có liên quan thành vài nhóm yếu tố chung |
+| LR / LLR | Linear regression / Log-linear regression | Hồi quy tuyến tính / hồi quy trên log của nhu cầu; trong bài Liang là hai cách "truyền thống" để so sánh |
+| MD | Model-driven | Cách "dự báo rồi tối ưu" trong bài Liang: giả định nhu cầu theo một phân phối cố định, ước lượng phân phối từ dữ liệu cũ, rồi tính lượng đặt bằng công thức |
 | MDP / ADP | Markov decision process / Approximate dynamic programming | MDP mô tả bài toán ra quyết định lặp lại theo ngày, trạng thái hôm nay quyết định khả năng ngày mai; ADP là cách giải gần đúng khi MDP quá lớn để giải chính xác |
 | Misspecified | | Model chọn sai dạng: ví dụ dùng đường thẳng cho một quan hệ thực ra là đường cong |
 | Nadaraya–Watson / Epanechnikov / Tri-cubic | | Nadaraya–Watson là kernel regression lấy trung bình có trọng số; Epanechnikov và tri-cubic là hai hình dạng kernel cho điểm gần nặng hơn điểm xa |
@@ -53,6 +55,7 @@
 |---|---|---|
 | BSD-3 / CC BY-NC / CC BY-NC-ND | | Các loại giấy phép: BSD-3 cho sửa và dùng lại code nhưng phải giữ dòng bản quyền; CC BY-NC cấm dùng thương mại; ND cấm cả việc sửa nội dung |
 | Crossref | | Cơ quan cấp mã DOI, có API trả về danh sách tài liệu tham khảo của bài báo |
+| EC | Electronic companion | Phụ lục điện tử đăng kèm bài báo, chứa chứng minh và kết quả chi tiết; bản AAM bài Liang không kèm phần này |
 | JORS / IISE / POMS / IJF | J. of the Operational Research Society / IISE Transactions / Production and Operations Management / Int. J. of Forecasting | Tên viết tắt của các tạp chí trong tài liệu này |
 | PRISMA | Preferred Reporting Items for Systematic Reviews and Meta-Analyses | Quy trình chuẩn để làm và báo cáo một tổng quan hệ thống: tìm bài ở đâu, loại bài theo tiêu chí nào, còn lại bao nhiêu bài |
 | SSRN / SciELO | Social Science Research Network / Scientific Electronic Library Online | Kho bài báo trực tuyến: SSRN cho bản thảo kinh tế, quản trị; SciELO cho tạp chí Mỹ Latinh |
@@ -66,22 +69,26 @@
 
 ## 0. Đọc nhanh
 
-1. **Danh sách tham khảo của bài Liang 2026** (40 mục, lấy từ Crossref vì chưa có toàn văn) giải quyết câu hỏi "bài nào là tiền thân": có **Bertsimas & Kallus** (prescriptive analytics), **Oroojlooyjadid, Snyder & Takáč** (deep learning cho newsvendor), **Elmachtoub & Grigas** (SPO), hai bài của chính **Luo & Chen** (2020, 2021) về tiểu cầu, và **Abolghasemi et al. 2023** (ML cho chuỗi cung ứng máu).
+1. **Danh sách tham khảo của bài Liang 2026** (40 mục, lấy từ Crossref) giải quyết câu hỏi "bài nào là tiền thân": có **Bertsimas & Kallus** (prescriptive analytics), **Oroojlooyjadid, Snyder & Takáč** (deep learning cho newsvendor), **Elmachtoub & Grigas** (SPO), hai bài của chính **Luo & Chen** (2020, 2021) về tiểu cầu, và **Abolghasemi et al. 2023** (ML cho chuỗi cung ứng máu).
 2. **Nguồn gốc code đã xác nhận, không còn là phỏng đoán:**
    - Cách tính trọng số trong `CART.py`, `kNN.py`, `kR.py` trùng công thức (17), (12), (13) của Bertsimas & Kallus.
    - `RF.py` **không phải** random forest theo bài đó: 7 cây cố định độ sâu 1–7, không lấy mẫu ngẫu nhiên.
    - `DNN.py` sửa lại từ code công khai của Oroojlooyjadid (`github.com/oroojlooy/newsvendor`, giấy phép BSD-3): **403/1.250 dòng trùng nguyên văn**, cùng tên hàm (`get_eil_cost`, `set_rq_settings`, `knn_saa`…) *(tự tính)*. Gói Zenodo không có dòng ghi nguồn hay bản quyền, dù bài báo có trích dẫn bài của Oroojlooyjadid trong danh sách tham khảo.
-3. **Bài tiền thân đánh giá theo thời gian, bài Liang thì không.** Bertsimas & Kallus mô phỏng 150 tuần "như chạy thật": mỗi tuần chỉ train trên dữ liệu trước đó. Bài Liang chia ngẫu nhiên 70/30 (tài liệu 13). Bertsimas & Kallus cũng dùng **lượng bán 3 tuần trước** làm feature; code Liang không có feature lag nào.
+3. **Bài tiền thân đánh giá theo thời gian; gói code Zenodo thì không.** Bertsimas & Kallus mô phỏng 150 tuần "như chạy thật": mỗi tuần chỉ train trên dữ liệu trước đó. Các file train/test trong gói Zenodo chia ngẫu nhiên 70/30 (tài liệu 13, mục 2.6), nhưng **bài Liang (bản AAM) ghi chia theo thời gian 80/20** (mục 2.1). Bertsimas & Kallus cũng dùng **lượng bán 3 tuần trước** làm feature; cả bài lẫn code Liang đều không có feature lag nào.
 4. **Bài tiền thân cũng có lỗi đánh giá:** Oroojlooyjadid chọn kiến trúc mạng theo **kết quả trên tập test**. Mạng neural của họ chỉ hơn KNN/RF chút ít trên dữ liệu thật (chi phí của KNN và RF bằng 1,15–1,16 lần mạng neural).
 5. **Bài mới đáng chú ý nhất cho phần MLOps:** Turkulainen et al. 2022 (Phần Lan, Hà Lan) **tự động chọn model** theo sai số gần đây trong một thư viện 14 model, hoặc lấy trung bình tất cả. Hai cách này ngang model tốt nhất, và khác biệt giữa các cách **không có ý nghĩa thống kê**. Gần với ý tưởng champion/challenger của repo.
 6. **Trả về máu:** Farrington et al. 2024 (UCLH, London) ghi nhận 8% số tiểu cầu xuất ra không được truyền. Họ dự báo yêu cầu nào sẽ có túi bị trả, rồi xuất túi "trẻ" cho yêu cầu đó, giảm hủy 14% (từ 0,91% xuống 0,78%) trong mô phỏng. Liên quan trực tiếp tới việc "khoảng một nửa máu dự trù cho mổ bị trả về" trong handoff.
 7. **Tổng quan tài liệu** (Maynard et al. 2023, 93 bài ML trong truyền máu): các bài về tồn kho đa số **chỉ một trung tâm, chưa kiểm định tiến cứu, hiếm khi công bố code và dữ liệu**. Đây là khoảng trống mà một pipeline MLOps có thể nhắm tới.
 8. **Bổ sung 03/12/2026:** đọc được **bài POMS 2022** của nhóm Hamilton qua luận án tiến sĩ của Mirjalili (chương 4 chính là bài này, mục 4.B8): cách làm giống ý tưởng bài Liang (học thẳng mức tồn kho cần có từ feature, hàm loss là chi phí) nhưng **train 2015–2016, test 2017** theo thời gian. Đọc được **Oliveira & Reis 2020** (mục 4.B9).
 9. **Bổ sung 04/12/2026:** đọc toàn văn Luo & Chen 2020, 2021, Abolghasemi 2023 và Mirjalili et al. 2022 (Transfusion). Ba điểm mới:
-   - **Gợi ý về nguồn dữ liệu Zenodo** *(chưa xác nhận)*: bài Luo & Chen 2021, cùng nhóm tác giả với bài Liang, dùng dữ liệu thật về khoảng **150.000 lượt giao tiểu cầu từ Trung tâm Máu Thành Đô (Chengdu Blood Center) cho Bệnh viện Tây Hoa (West China Hospital)**, 08/2010–10/2017, thu năm 2018. Lượng giao 2014–2016 khoảng **30–60 đơn vị/ngày**; Zenodo năm 2016 trung bình 57,9. Tên `D1` (cấp cứu, ngẫu nhiên) và `D2` (thường) cũng lấy từ bài Luo & Chen 2020. Mục 3.P4–P5.
+   - ~~Gợi ý nguồn dữ liệu Zenodo là Trung tâm Máu Thành Đô / Bệnh viện Tây Hoa~~ (suy từ bài Luo & Chen 2021): **sai**, bản AAM bài Liang ghi dữ liệu của một bệnh viện ở Nam Ninh (mục 2.1, mục 3.P4–P5).
    - **Scoping review chép sai số liệu của Mirjalili 2022:** bài gốc ghi bệnh viện HGH giảm hủy 8,67% → 2,54% và thiếu 13,86% → 4,01%; bệnh viện JH giảm hủy 2,28% → 0,05% và thiếu 8,48% → 0,44%. Scoping review trộn số của hai bệnh viện thành "hủy 4,01% → 2,54%, thiếu 0,44% → 0,05%". Mục 4.B10.
    - **Abolghasemi 2023 không phải bài dự báo nhu cầu:** ML học bắt chước lời giải của một bài toán tối ưu (đặt và chuyển máu giữa 4 bệnh viện), trên dữ liệu mô phỏng. Mục 3.P6.
-10. **Chưa đọc được:** toàn văn bài Liang 2026 (bản AAM có giấy phép CC BY nhưng trang tải chặn tải tự động, cần mở bằng trình duyệt), Fanoodi 2019.
+10. **Chưa đọc được:** Fanoodi 2019; phụ lục điện tử (EC) của bài Liang.
+11. **Bổ sung 04/12/2026, toàn văn bài Liang (bản AAM)**, mục 2.1:
+   - **Nguồn dữ liệu:** nhu cầu tiểu cầu của **một bệnh viện ở Nam Ninh** (tây nam Trung Quốc), lấy từ hồ sơ của trung tâm máu khu vực Nam Ninh (cấp máu cho 54 bệnh viện), 2016–2019, 1.460 ngày. Vậy tài liệu 03 gọi là "bệnh viện" là đúng; tài liệu 13 đính chính thành "trung tâm máu" theo tóm tắt là sai.
+   - **Bài ghi chia train/test theo thời gian 80/20**, còn các file trong gói Zenodo là chia ngẫu nhiên 70/30. Bài và gói code không khớp nhau.
+   - Con số "giảm chi phí tới 53,25%" là so với phương pháp yếu nhất (MD). So với SAA, một baseline không dùng feature, mức giảm trên dữ liệu 4 năm khoảng 19% *(tự tính)*.
 
 ---
 
@@ -89,6 +96,7 @@
 
 | # | Bài | Đọc được | Nguồn |
 |---|---|---|---|
+| Z | Liang, Xia, Wang, Luo, Chen (2026), *Blood Procurement With Prescriptive Analytics and Deep-Learning Method*, IEEE TEM | **Toàn văn bản AAM** (từ 04/12; chưa có phụ lục EC) | PDF do nhóm cung cấp, lưu ở `data/external/papers/` (không commit) |
 | P1 | Bertsimas & Kallus (2020), *From Predictive to Prescriptive Analytics*, Management Science | **Toàn văn** | arXiv 1402.5481 |
 | P2 | Oroojlooyjadid, Snyder, Takáč (2020), *Applying deep learning to the newsvendor problem*, IISE Transactions | **Toàn văn** (arXiv) + code | arXiv 1607.02177; GitHub `oroojlooy/newsvendor` |
 | P3 | Elmachtoub & Grigas (2022), *Smart "Predict, then Optimize"*, Management Science | Tóm tắt + phần mở đầu | arXiv 1710.08005 |
@@ -110,9 +118,70 @@ Các bài B lấy từ danh sách tài liệu 03 mục 6.1 (Fanoodi, scoping rev
 
 ---
 
-## 2. Danh sách tham khảo của bài Liang 2026
+## 2. Bài Liang 2026: toàn văn và danh sách tham khảo
 
-Chưa đọc được toàn văn bài Liang (tài liệu 13, mục 6), nhưng Crossref có đủ 40 mục tham khảo *(tự tra ngày 03/12/2026)*. Chia nhóm:
+### 2.1 Toàn văn (bản AAM, đọc 04/12/2026)
+
+Bản AAM (bản thảo đã được chấp nhận, giấy phép CC BY) do nhóm tải về, lưu ở `data/external/papers/` (không commit). Bản này **không kèm phụ lục điện tử (EC)**, nơi bài để cách giải MD, chi tiết chọn tham số và kết quả SHAP đầy đủ.
+
+**Dữ liệu**
+- "Dữ liệu nhu cầu thật của **một bệnh viện ở Nam Ninh**, Trung Quốc", lấy từ hồ sơ của **trung tâm máu khu vực Nam Ninh** (thành phố lớn ở tây nam Trung Quốc, hơn 8 triệu dân; trung tâm là nơi cấp máu chính cho 54 bệnh viện trong thành phố). Bài chọn lịch sử đủ 4 năm 2016–2019 của bệnh viện này: **1.460 quan sát theo ngày**, "phản ánh trực tiếp nhu cầu tiểu cầu vận hành của bệnh viện". Có cho phép chính thức của trung tâm máu; chỉ dùng số tổng theo ngày nên không có dữ liệu bệnh nhân.
+- **Bài tự mâu thuẫn về cấp độ:** phần dữ liệu ghi một bệnh viện, nhưng tóm tắt và mục 5.1 ghi "dữ liệu của một trung tâm máu khu vực", còn phần hạn chế ghi framework "hỗ trợ quyết định ở cấp cơ sở máu trung tâm". Tài liệu 13 đọc tóm tắt nên đã ghi "trung tâm máu".
+- Nhu cầu cấp cứu dưới 10% tổng (Zenodo: `D1` chiếm 1,3%, tài liệu 13).
+
+**Model**
+- Newsvendor **một kỳ**: bệnh viện đặt q trước khi biết nhu cầu. Lượng nhận thật là q + θ, với θ ∈ [−q, 0] là phần cung bị hụt (cung không chắc chắn). Cấp cứu được phục vụ trước.
+- Chi phí: thiếu cấp cứu s1 = 10, thiếu thường s2 = 5, dư o = 2 (nhân dân tệ/đơn vị), lấy từ **ý kiến người quản lý bệnh viện**. Cùng tỷ lệ với 1000/500/200 trong code.
+- **Gói Zenodo không có cột cung và code không có θ** *(tự kiểm tra)*. Phần đã đọc của bài không nói θ trong thí nghiệm lấy từ đâu.
+
+**Feature và đánh giá**
+- Feature: năm, tháng, thứ, nhiệt độ cao nhất / thấp nhất, mưa: 26 cột (22 khi chỉ dùng năm 2019, bỏ cột năm). **Không có feature lag, không có ngày lễ.**
+- Chọn feature: 8 phương pháp chọn feature trong 5-fold cross-validation, lấy hợp các feature được chọn ở mỗi fold, giữ feature xuất hiện ở ít nhất 3/5 fold. Dữ liệu 2019 còn 17 feature.
+- **Chia theo thời gian: 80% đầu train, 20% cuối test**, "để mô phỏng tình huống dùng quá khứ đoán tương lai". Trong tập train dùng 5-fold cross-validation để chọn tham số và tập feature. Bài không nói các fold có xáo trộn ngày hay không.
+- Đo: chi phí tương đối (chi phí thấp nhất trong bảng = 1,0000), service level cho từng loại nhu cầu, số đơn vị hủy trung bình mỗi ngày.
+
+**Bài và gói code Zenodo không khớp**
+
+| | Bài (bản AAM) | Gói Zenodo |
+|---|---|---|
+| Chia train/test | Theo thời gian 80/20 | Ngẫu nhiên 70/30 (đối chiếu từng dòng, tài liệu 13, mục 2.6) |
+| Cung không chắc chắn θ | Có trong model | Không có cột, code không có |
+| Chọn feature | 8 phương pháp, bỏ phiếu qua 5 fold | `feature selection.py`: chỉ `SelectFromModel` với random forest |
+| Chi phí | 10 / 5 / 2 nhân dân tệ | 1000 / 500 / 200 (cùng tỷ lệ) |
+
+- Các file chia train/test có ngày sửa 01–02/2023 (riêng `Year16-19` là 01/2025), code 01/2025, bài 2026 *(theo thông tin file trong zip)*. **Có thể** gói Zenodo là phiên bản thí nghiệm cũ hơn bài; không xác nhận được.
+- **Nhận xét:** chê "chia ngẫu nhiên" ở tài liệu 13 chỉ đúng với **gói code**. Theo mô tả, cách đánh giá của bài là đúng hướng. Dù vậy, số trong bài vẫn **không tái lập được** từ gói Zenodo, vì cả cách chia lẫn model đều khác.
+
+**Kết quả (chi phí tương đối, thấp nhất = 1,0000)**
+
+| Phương pháp | 1 năm (2019) | 2 năm (2018–19) | 3 năm (2017–19) | 4 năm (2016–19) |
+|---|---|---|---|---|
+| MD | 1,1505 | 1,5728 | 1,9917 | 2,1390 |
+| SAA | 1,0479 | 1,0620 | 1,1203 | 1,2360 |
+| LR | 1,1648 | 1,1617 | 1,2953 | 1,6460 |
+| LLR | 1,2291 | 1,1480 | 1,0688 | 1,8709 |
+| kNN | 1,0479 | 1,0502 | 1,0078 | 1,1777 |
+| CART | 1,0192 | 1,0497 | 1,0220 | 1,1891 |
+| KR | 1,0479 | **1,0000** | 1,0243 | 1,0740 |
+| RF | **1,0000** | 1,0449 | **1,0000** | 1,0809 |
+| DNN | 1,0763 | 1,0133 | 1,0033 | **1,0000** |
+
+- Bốn cách "truyền thống", không dùng feature: **MD** (model-driven) là cách "dự báo rồi tối ưu" lấy từ bài Luo & Chen 2020, giả định nhu cầu theo một phân phối cố định; **SAA** coi mọi ngày như nhau, chọn lượng đặt cho chi phí trung bình trên dữ liệu cũ thấp nhất; **LR**, **LLR** là hồi quy tuyến tính và log-tuyến tính. Năm cách của bài: kNN, KR, CART, RF là prescriptive analytics (trọng số theo Bertsimas & Kallus, mục 3.P1); DNN theo Oroojlooyjadid (mục 3.P2).
+- Service level cho nhu cầu cấp cứu là 100% ở mọi phương pháp, mọi bảng, vì nhu cầu này nhỏ và phạt thiếu cao nên mọi cách đều đặt dư. Cho nhu cầu thường: 91–99% ở các bảng 2–4 năm.
+- Bài kết luận: dữ liệu ít thì RF, KR tốt nhất; dữ liệu nhiều (4 năm) thì DNN tốt nhất.
+- SHAP: **tháng 12** là feature ảnh hưởng nhất trên dữ liệu 4 năm. Câu "mưa làm tăng, ngày lễ làm giảm nhu cầu" trong bài chỉ là ví dụ giải thích SHAP, không phải kết quả (dữ liệu không có cột ngày lễ).
+- Hạn chế bài tự nêu: chỉ một trung tâm máu; chưa thử khi có cú sốc lớn (dịch bệnh, thiên tai); một kỳ, hai loại nhu cầu; chưa xét nhóm máu.
+
+**Nhận xét** *(tự tính / tự đánh giá)*:
+- **"Giảm chi phí tới 53,25%"** là DNN so với MD trên dữ liệu 4 năm (1 − 1/2,1390). MD là phương pháp tệ nhất trong bảng, và là cách "dự báo rồi đặt" duy nhất mà bài so, lại không dùng feature nào. So với SAA (đặt theo phân vị của nhu cầu cũ, không dùng feature), mức giảm là khoảng 19% (4 năm) và khoảng 5% (1 năm). Đây mới là con số cho biết feature giúp được bao nhiêu.
+- Mỗi bảng chỉ dựa trên **một lần chia**, tập test khoảng 73 ngày (1 năm) đến 292 ngày (4 năm). Cả 4 tập test đều kết thúc 31/12/2019, dài khác nhau nên không cùng giai đoạn, và đều chứa tháng 12/2019, tháng có nhiều ngày rất cao (tài liệu 13, mục 2.5). Model thắng đổi qua từng bảng (RF, KR, RF, DNN) với chênh lệch nhiều chỗ dưới 1–2%, nên có thể chỉ là nhiễu.
+- Ở dữ liệu 1 năm, SAA, kNN và KR có **cùng chi phí** 1,0479, có thể vì ra cùng quyết định. Bài không giải thích.
+- Tháng 12 có nhu cầu trung bình cao nhất (tài liệu 13, mục 2.5), nhưng một phần là do xu hướng tăng trong năm; feature tháng 12 có thể đang thay cho xu hướng.
+- **Bằng chứng ngược với lập luận cũ ở tài liệu 13:** đây là dữ liệu một bệnh viện, mà **cuối tuần không giảm**. Lý do chưa rõ. Có thể số liệu là lượng ghi ở trung tâm máu (lượng giao / lượng đặt), không phải lượng truyền ở bệnh viện; cũng có thể do cách vận hành bệnh viện ở Trung Quốc. Chưa xác nhận được.
+
+### 2.2 Danh sách tham khảo
+
+Lấy từ Crossref, đủ 40 mục *(tự tra ngày 03/12/2026)*; chưa đối chiếu với bản AAM. Chia nhóm:
 
 | Nhóm | Bài (năm) |
 |---|---|
@@ -207,12 +276,9 @@ Chưa đọc được toàn văn bài Liang (tài liệu 13, mục 6), nhưng Cr
   - **Có dữ liệu thật:** năm 2018 nhóm phỏng vấn người quản lý kho máu và thu **khoảng 150.000 lượt giao tiểu cầu hằng ngày từ Trung tâm Máu Thành Đô cho Bệnh viện Tây Hoa, 08/2010–10/2017**. Lấy 2014–2016: lượng giao **30–60 đơn vị/ngày**, xấp xỉ phân phối chuẩn. Tác giả coi lượng giao "phần nào phản ánh nhu cầu truyền".
   - Nhưng ví dụ số lại **giả định** hai loại nhu cầu ~ N(80, 50²) và N(40, 20²), tổng 120/ngày, gấp 2–4 lần mức 30–60 vừa nêu. Bài không giải thích.
   - Kết quả: cho phép dùng thay giảm chi phí kỳ vọng hơn 5% khi nhu cầu tiểu cầu trẻ dao động vừa phải.
-- **Nhận xét về nguồn dữ liệu Zenodo** *(suy luận, chưa xác nhận)*:
-  - Bài Liang ghi dữ liệu của "một trung tâm máu khu vực" và đặt tên `D1`/`D2` theo đúng cách chia "cấp cứu / thường" của bài 2020. Nhóm tác giả đã có quan hệ và dữ liệu với Trung tâm Máu Thành Đô và Bệnh viện Tây Hoa. Mức nhu cầu Zenodo 2016 (57,9/ngày) cùng cỡ với lượng giao 30–60/ngày cho Bệnh viện Tây Hoa 2014–2016.
-  - Vì vậy **có thể** dữ liệu Zenodo là lượng tiểu cầu Trung tâm Máu Thành Đô giao cho một bệnh viện (rất có thể Bệnh viện Tây Hoa), tức **lượng giao**, không phải lượng truyền thật.
-  - **Ủng hộ:** Trung tâm Máu Thành Đô cấp máu cho khoảng 350 cơ sở y tế; tiểu cầu của cả trung tâm sẽ lớn hơn nhiều so với 58–83 đơn vị/ngày của Zenodo. Quy mô Zenodo hợp với **một bệnh viện lớn** hơn là cả trung tâm như tóm tắt bài Liang mô tả.
-  - **Phản bác:** tài liệu 13 thấy Zenodo **cuối tuần không giảm**, trong khi các bệnh viện khác giảm 28–42%; điều này hợp với trung tâm máu hơn là một bệnh viện.
-  - **Kiểm tra được:** Zenodo (2016–2019) và dữ liệu Luo & Chen (08/2010–10/2017) **trùng nhau giai đoạn 2016 đến 10/2017**. Nếu có số giao hằng ngày của Luo & Chen thì so trực tiếp được. Bài Liang (theo tóm tắt) không nêu tên; cần đọc toàn văn hoặc hỏi tác giả.
+- **Đính chính 04/12/2026 về nguồn dữ liệu Zenodo:** bản trước của mục này suy luận rằng Zenodo có thể là lượng tiểu cầu Trung tâm Máu Thành Đô giao cho Bệnh viện Tây Hoa, dựa vào (1) cùng nhóm tác giả, (2) cùng cách chia "cấp cứu / thường", (3) mức 57,9/ngày năm 2016 cùng cỡ với 30–60/ngày của Luo & Chen 2021. **Suy luận này sai:** bản AAM bài Liang ghi dữ liệu là của một bệnh viện ở **Nam Ninh**, lấy từ hồ sơ trung tâm máu khu vực Nam Ninh (mục 2.1). Bài học: trùng tác giả và cùng cỡ số chỉ là gợi ý yếu, không thay được nguồn gốc.
+- Dữ liệu Thành Đô / Tây Hoa ở trên vẫn đúng là dữ liệu của **bài Luo & Chen 2021**.
+- Cách chia `D1`/`D2` (cấp cứu / thường) của bài Liang vẫn đúng là lấy từ bài 2020; phương pháp MD trong bài Liang cũng lấy từ bài này.
 
 ### 3.P6 Abolghasemi, Abbasi, Hosseinifard (2023)
 
@@ -365,6 +431,7 @@ Chưa đọc được toàn văn bài Liang (tài liệu 13, mục 6), nhưng Cr
 | P1 Bertsimas & Kallus | Châu Âu (bán lẻ DVD) | Tuần, ~20.000 cửa hàng | Trọng số kNN / kernel / CART / RF | **150 tuần theo thời gian** | P = 0,88 |
 | P2 Oroojlooyjadid | Bán lẻ (Pentaho) | 13.170 dòng, 24 ngành | DNN loss = chi phí | 75/25, chọn mạng trên test | KNN, RF tệ hơn DNN 15–16% |
 | P3 Elmachtoub & Grigas | Giả lập | | SPO+ | | Có lợi khi model sai dạng |
+| Z Liang 2026 | Nam Ninh (Trung Quốc) | Ngày, tiểu cầu một bệnh viện, 2016–2019 | kNN / KR / CART / RF theo trọng số; DNN loss = chi phí | Bài: 80/20 theo thời gian (gói code: ngẫu nhiên 70/30) | Chi phí thấp hơn SAA khoảng 5–19%, thấp hơn MD tới 53% |
 | P4–P5 Luo & Chen | Thành Đô (Trung Quốc) | 2020: giả định; 2021: lượng giao tiểu cầu cho Bệnh viện Tây Hoa 2010–2017 (chỉ để chọn phân phối) | Model tồn kho giải tích | Ví dụ số | Bổ sung khẩn cấp và dùng thay có lợi |
 | P6 Abolghasemi | 4 bệnh viện (không nêu nước) | Mô phỏng từ phân phối khớp dữ liệu thật | LightGBM / MLP học bắt chước lời giải tối ưu | 90/10 theo thời gian, rolling origin | Chi phí chỉ hơn tối ưu 2%, nhanh hơn khoảng 8.500 lần |
 | B1 Turkulainen | Phần Lan, Hà Lan | Tuần, hồng cầu | 14 model + tự động chọn | Cửa sổ trượt 3 năm | AUTO-12 MAPE 4,33%; khác biệt không có ý nghĩa thống kê |
@@ -384,7 +451,8 @@ Chưa đọc được toàn văn bài Liang (tài liệu 13, mục 6), nhưng Cr
 
 **Về bài Liang và dataset Zenodo**
 - Phương pháp của bài Liang là **ghép hai phương pháp có sẵn** (Bertsimas & Kallus; Oroojlooyjadid et al.) với hàm chi phí 2 loại nhu cầu của chính nhóm tác giả. Phần đóng góp mới nằm ở hàm chi phí và ở việc áp dụng cho máu.
-- Hai bài gốc làm tốt hơn bài Liang ở chỗ có feature lịch sử nhu cầu, và (Bertsimas & Kallus) đánh giá theo thời gian. Khi dùng dataset Zenodo, khóa luận có thể **làm lại đúng cách** của bài gốc và giải thích vì sao.
+- Hai bài gốc làm tốt hơn bài Liang ở chỗ có feature lịch sử nhu cầu. Bài Liang ghi đánh giá theo thời gian (80/20), nhưng gói code Zenodo lại chia ngẫu nhiên, nên số trong bài không tái lập được. Khi dùng dataset Zenodo, khóa luận có thể **làm lại đúng cách**: thêm lag, rolling-origin, so với SAA và với "dự báo rồi đặt" có dùng feature.
+- Bài Liang chỉ so với một cách "dự báo rồi đặt" (MD), không dùng feature. Con số "giảm tới 53,25%" vì vậy nói quá lợi ích của cách làm mới (mục 2.1).
 
 **Về dự báo và quyết định**
 - Lý thuyết (Elmachtoub & Grigas) và thực tế (Aachen, tài liệu 13) cùng cho thấy: model chính xác hơn chưa chắc ra quyết định tốt hơn. Khóa luận nên báo cáo **cả** sai số dự báo **lẫn** chi phí hoặc tỷ lệ hủy/thiếu trong mô phỏng.
@@ -399,8 +467,9 @@ Chưa đọc được toàn văn bài Liang (tài liệu 13, mục 6), nhưng Cr
 
 ## 7. Chưa đọc được / chưa chắc chắn
 
-- **Toàn văn Liang 2026** vẫn chưa có. Kho ĐH Birmingham có bản AAM (giấy phép CC BY), nhưng link tải PDF bị chặn bằng trang kiểm tra trình duyệt nên không tải tự động được (kiểm tra 03/12/2026); mở bằng trình duyệt thì tải được.
-- **Nguồn dữ liệu Zenodo** là Trung tâm Máu Thành Đô / Bệnh viện Tây Hoa: chỉ là suy luận từ bài Luo & Chen 2021 (mục 3.P4–P5), chưa xác nhận.
+- ~~Toàn văn Liang 2026 chưa có~~: đã đọc bản AAM (04/12/2026, mục 2.1). Chưa có phụ lục điện tử (EC): cách giải MD, chi tiết chọn tham số, SHAP đầy đủ.
+- ~~Nguồn dữ liệu Zenodo là Thành Đô / Tây Hoa~~: sai, bài ghi một bệnh viện ở Nam Ninh (mục 3.P4–P5).
+- **Bài Liang:** chưa rõ θ (cung bị hụt) trong thí nghiệm lấy từ đâu; các fold cross-validation có xáo trộn ngày không; vì sao gói code khác bài (chia ngẫu nhiên 70/30, không có θ); số liệu là lượng truyền hay lượng giao / lượng đặt ghi ở trung tâm máu; vì sao bệnh viện này cuối tuần không giảm.
 - **Bài Mirjalili 2022 (Transfusion):** chưa đọc phụ lục (danh sách feature, cách chỉnh tham số).
 - **Bài POMS 2022:** đọc qua luận án, chưa đối chiếu với bản in trên tạp chí. Chưa đọc chương 5–6 của luận án (hồng cầu, quy hoạch động).
 - **Kopach et al. 2008**, **Blake 2009** và các bài tồn kho cổ điển trong danh sách tham khảo của Liang: chưa đọc.

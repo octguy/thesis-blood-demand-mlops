@@ -145,7 +145,7 @@ Tỷ số = nhu cầu ngày đó / trung vị cùng thứ cùng năm (1,00 = bì
 - **Ngày giáp Tết và mùng 1:** còn 5–25% mức bình thường.
 - **Sau Tết** hồi lại chậm: đến ngày +14 vẫn chỉ khoảng 0,7 ở 2017–2019.
 - Cộng phần hụt trong 26 ngày (−10 đến +15): 2016 là 0,4, 2017 là 3,2, 2018 là 6,3, 2019 là 4,8 "ngày bình thường". Phần lớn lượng giảm trong kỳ nghỉ được bù bằng đợt tăng trước Tết.
-- **Nhận xét:** đây là số **trung tâm máu cấp cho bệnh viện**, nên đợt tăng trước Tết nhiều khả năng là bệnh viện **dự trữ trước kỳ nghỉ**, không phải bệnh nhân dùng nhiều hơn. Một model chỉ có cờ "đang nghỉ Tết" sẽ bỏ sót đợt tăng này. Cần feature "số ngày đến Tết". Bệnh viện ở Việt Nam có Tết cùng thời điểm, nên đáng hỏi khoa Máu xem có dự trữ trước Tết không.
+- **Nhận xét:** đây là số **trung tâm máu ghi cho một bệnh viện** (tài liệu 15, mục 2.1), nên đợt tăng trước Tết nhiều khả năng là bệnh viện **dự trữ trước kỳ nghỉ**, không phải bệnh nhân dùng nhiều hơn. Một model chỉ có cờ "đang nghỉ Tết" sẽ bỏ sót đợt tăng này. Cần feature "số ngày đến Tết". Bệnh viện ở Việt Nam có Tết cùng thời điểm, nên đáng hỏi khoa Máu xem có dự trữ trước Tết không.
 
 ### 1.8 Ngoại lai
 
@@ -315,7 +315,7 @@ Không dùng cả hai.
 | | Zenodo | Malaysia | Ghana |
 |---|---|---|---|
 | Đo cái gì | **Nhu cầu** tiểu cầu (số cấp phát) | **Nguồn cung** (lượt hiến) | **Nhu cầu** máu (tổng) |
-| Đơn vị tổ chức | Trung tâm máu khu vực (chưa rõ nước) | Toàn quốc, 13 bang, 22 cơ sở | 1 bệnh viện |
+| Đơn vị tổ chức | 1 bệnh viện ở Nam Ninh (Trung Quốc), số từ hồ sơ trung tâm máu khu vực (sửa 04/12/2026, tài liệu 15, mục 2.1) | Toàn quốc, 13 bang, 22 cơ sở | 1 bệnh viện |
 | Granularity | Ngày | Ngày | Tháng |
 | Độ dài | 4 năm (1.460 ngày) | 21 năm (7.606 ngày) | 93 tháng |
 | Tách theo | Cấp cứu / thường | Nhóm máu, loại hiến, địa điểm, đối tượng | Không |
