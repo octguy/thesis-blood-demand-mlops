@@ -78,7 +78,7 @@ Mọi cổng chỉ mở trên `127.0.0.1`; từ máy khác dùng SSH tunnel.
 | Grafana (giám sát vận hành) | http://127.0.0.1:3300 |
 | Prometheus (chỉ số, cảnh báo vận hành) | http://127.0.0.1:9090 |
 
-Chạy một đêm không cần Docker: `.venv/bin/python -m bloodcast.flows bootstrap` rồi `.venv/bin/python -m bloodcast.flows night`.
+Chạy không cần Docker: `.venv/bin/pip install -e ".[ops]"`, rồi `.venv/bin/python -m bloodcast.flows bootstrap` và `.venv/bin/python -m bloodcast.flows night`.
 
 ## Quy ước
 

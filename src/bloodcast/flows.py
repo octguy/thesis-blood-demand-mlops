@@ -128,7 +128,8 @@ def main() -> None:
         from prefect import serve
         sched = {"interval": a.every_seconds} if a.mode == "demo" else {"cron": a.cron}
         serve(nightly_flow.to_deployment(name=f"{a.scenario}-{a.mode}", parameters={**params, "mode": a.mode}, **sched),
-              bootstrap_flow.to_deployment(name=f"{a.scenario}-bootstrap", parameters=params),
+              # Bấm chạy trên giao diện Prefect mặc định KHÔNG xóa gì; muốn làm lại từ đầu thì đặt if_empty=false.
+              bootstrap_flow.to_deployment(name=f"{a.scenario}-bootstrap", parameters={**params, "if_empty": True}),
               limit=1)   # không bao giờ chạy hai đêm cùng lúc trên cùng một kho vận hành
 
 

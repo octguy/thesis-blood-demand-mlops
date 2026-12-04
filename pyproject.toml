@@ -23,6 +23,9 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "httpx>=0.27", "matplotlib>=3.10", "openpyxl>=3.1", "ruff>=0.17"]
 
+# Scheduler (Prefect) và dashboard (Streamlit): pip install -e ".[ops]". Cùng phiên bản với docker/requirements.services.txt.
+ops = ["prefect==3.9.6", "streamlit==1.68.0"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
