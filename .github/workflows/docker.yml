@@ -1,0 +1,70 @@
+# CD: build image, quét lỗ hổng bảo mật, đẩy lên GitHub Container Registry (GHCR, riêng tư như repo).
+# - Pull request: chỉ build + quét, không đẩy.
+# - Push lên main: build + quét + đẩy  ghcr.io/<owner>/<repo>:<commit> và :main
+# Không có bước deploy tự động lên máy chủ. Máy chủ tự kéo image mới:
+#   BLOODCAST_IMAGE=ghcr.io/<owner>/<repo>:main docker compose pull && docker compose up -d
+# Image chỉ chứa code và cấu hình công khai (.dockerignore là danh sách cho phép), không có dữ liệu.
+name: docker
+
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "configs/**", "docker/**", "pyproject.toml", "requirements.lock.txt", ".github/workflows/docker.yml"]
+  pull_request:
+    paths: ["src/**", "configs/**", "docker/**", "pyproject.toml", "requirements.lock.txt", ".github/workflows/docker.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Tên image (chữ thường, theo yêu cầu của GHCR)
+        id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          load: true
+          tags: ${{ steps.name.outputs.image }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Kiểm tra image không chứa dữ liệu
+        run: |
+          docker run --rm ${{ steps.name.outputs.image }}:${{ github.sha }} sh -c \
+            'test -z "$(ls -A /app/data/external)" && ! ls /app/configs | grep -i hospital'
+
+      - name: Quét lỗ hổng (CRITICAL/HIGH có bản vá thì fail)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.name.outputs.image }}:${{ github.sha }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Đăng nhập GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Đẩy image
+        if: github.event_name != 'pull_request'
+        run: |
+          img=${{ steps.name.outputs.image }}
+          docker tag $img:${{ github.sha }} $img:main
+          docker push $img:${{ github.sha }}
+          docker push $img:main
