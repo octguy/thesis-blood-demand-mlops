@@ -196,7 +196,7 @@ Các file `Year*` không có dòng tiêu đề. Đếm bằng `wc -l` sẽ lệc
 
 Tổng tăng khoảng 13%/năm. `D1` gần gấp đôi từ 2016 đến 2019. **Nhận xét:** một model không bắt được xu hướng sẽ dự báo thấp có hệ thống ở năm cuối.
 
-**Theo thứ thật trong tuần** (đã sửa lệch): T2 65,8 · T3 67,4 · T4 69,6 · **T5 74,3** · T6 72,6 · T7 69,6 · CN 68,1. Chênh lệch giữa thứ cao nhất và thấp nhất chỉ khoảng 13%; **cuối tuần không thấp hơn ngày thường**. So với Stanford (ngày thường 38,4 vs cuối tuần 27,8) hay Hamilton (21,2 vs 12,4), mẫu hình này hợp với một trung tâm máu cấp cho nhiều bệnh viện hơn là một bệnh viện đơn lẻ.
+**Theo thứ thật trong tuần** (đã sửa lệch): T2 65,8 · T3 67,4 · T4 69,6 · **T5 74,3** · T6 72,6 · T7 69,6 · CN 68,1. Chênh lệch giữa thứ cao nhất và thấp nhất chỉ khoảng 13%; **cuối tuần không thấp hơn ngày thường**. So với Stanford (ngày thường 38,4 vs cuối tuần 27,8) hay Hamilton (21,2 vs 12,4), mẫu hình này hợp với một trung tâm máu cấp cho nhiều bệnh viện hơn là một bệnh viện đơn lẻ. *(Lưu ý 04/12/2026: có gợi ý chưa xác nhận rằng Zenodo là lượng một trung tâm máu giao cho **một bệnh viện lớn**; nếu đúng thì nhận xét này cần xét lại, xem [tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 3.P4–P5.)*
 
 **Theo tháng** (tổng TB): T1 69,4 · **T2 58,7** (thấp nhất, Tết) · T3 77,6 · T4 74,6 · T5 68,3 · T6 66,7 · **T7 62,8** · T8 69,2 · T9 67,5 · T10 67,4 · T11 74,1 · **T12 78,5** (cao nhất). Một phần chênh lệch giữa các tháng là do xu hướng tăng trong năm.
 
@@ -319,9 +319,9 @@ Ví dụ dễ hiểu: hôm nay là thứ Năm tháng 12, trời khô, 20°C. L�
 ### 2.9 Ý nghĩa cho khóa luận
 
 - Đây vẫn là **dữ liệu nhu cầu tiểu cầu thật, theo ngày, 4 năm, công khai, có giấy phép**: hiếm có. Phù hợp làm dữ liệu công khai để xây và kiểm thử pipeline.
-- Khi viết báo cáo nên ghi: (1) nguồn là trung tâm máu khu vực, chưa rõ nước; (2) đã sửa tên cột thứ; (3) đã chia theo thời gian thay vì chia ngẫu nhiên như tác giả; (4) có xu hướng tăng mạnh và tác động lớn của Tết; (5) không so được trực tiếp với số trong bài gốc.
+- Khi viết báo cáo nên ghi: (1) nguồn là trung tâm máu khu vực, có thể ở Thành Đô (Trung Quốc), chưa xác nhận (tài liệu 15, mục 3.P4–P5); (2) đã sửa tên cột thứ; (3) đã chia theo thời gian thay vì chia ngẫu nhiên như tác giả; (4) có xu hướng tăng mạnh và tác động lớn của Tết; (5) không so được trực tiếp với số trong bài gốc.
 - Vì `D1` có 56% số ngày bằng 0 và chỉ chiếm 1,3% tổng, dự báo riêng `D1` khó và có thể không đáng công.
-- Dữ liệu này **khác dữ liệu bệnh viện** ở mấy điểm: cuối tuần không giảm, quy mô trung tâm máu. Kết luận rút ra từ nó (ví dụ "thứ trong tuần không quan trọng") chưa chắc đúng ở một bệnh viện.
+- Dữ liệu này **khác dữ liệu bệnh viện** ở mấy điểm: cuối tuần không giảm, quy mô trung tâm máu. Kết luận rút ra từ nó (ví dụ "thứ trong tuần không quan trọng") chưa chắc đúng ở một bệnh viện. *(Lưu ý 04/12/2026: có gợi ý chưa xác nhận rằng Zenodo là lượng một trung tâm máu giao cho **một bệnh viện lớn**; nếu đúng thì nhận xét này cần xét lại, xem [tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 3.P4–P5.)*
 
 ---
 
@@ -582,7 +582,7 @@ Ví dụ dễ hiểu: hôm nay là thứ Năm tháng 12, trời khô, 20°C. L�
 
 **Về dữ liệu và feature**
 - **Lượng dùng gần đây** (hôm qua, tuần trước) là feature mạnh nhất ở A và D; ở B, LASSO cũng giữ lại (hệ số nhỏ hơn thứ trong tuần). Dataset Zenodo không có feature này sẵn, phải tự tạo từ chuỗi (repo đã làm ở doc 07–08).
-- **Thứ trong tuần** quan trọng ở bệnh viện (cuối tuần giảm 28–42% ở A, B), nhưng gần như không có ở trung tâm máu Zenodo.
+- **Thứ trong tuần** quan trọng ở bệnh viện (cuối tuần giảm 28–42% ở A, B), nhưng gần như không có ở trung tâm máu Zenodo. *(Lưu ý 04/12/2026: có gợi ý chưa xác nhận rằng Zenodo là lượng một trung tâm máu giao cho **một bệnh viện lớn**; nếu đúng thì nhận xét này cần xét lại, xem [tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md), mục 3.P4–P5.)*
 - Biến lâm sàng (xét nghiệm bất thường, census, ca mổ lên lịch) giúp ở A, B, C, D, nhưng cần EHR. Dữ liệu chỉ có lịch và thời tiết (Zenodo) thì yếu hơn nhiều.
 - Ngày lễ dài (Tết) là sự kiện lớn nhất trong năm ở dữ liệu châu Á, nhưng hầu hết các bài không mô hình hóa ngày lễ.
 

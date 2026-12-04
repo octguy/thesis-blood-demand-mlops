@@ -41,7 +41,7 @@
   - Mirjalili 2022 coi túi giao ngoài 8h–16h là đơn khẩn cấp, và cờ "trước/sau ngày lễ" là feature mạnh ở bệnh viện nhỏ. Code mẫu công khai trên GitHub.
   - Abolghasemi 2023 không dự báo nhu cầu: ML học bắt chước lời giải tối ưu trên dữ liệu mô phỏng; dùng được ý "zero-inflated negative binomial cho ngày bằng 0" và "đổi hàm loss làm đổi quyết định".
 - **Sửa:** tài liệu 15 trước ghi Luo & Chen "không dùng dữ liệu thật" (theo tóm tắt); bài 2021 thật ra có dùng dữ liệu thật để chọn phân phối.
-- **Chưa chắc chắn:** nguồn Zenodo chỉ là suy luận (khoảng thời gian khác nhau, chưa đọc bài Liang). Ví dụ số của Luo & Chen 2021 giả định nhu cầu gấp đôi mức dữ liệu thật mà không giải thích. Chưa đọc phụ lục bài Mirjalili.
+- **Chưa chắc chắn:** nguồn Zenodo chỉ là suy luận. Có một điểm phản bác: Zenodo cuối tuần không giảm, giống trung tâm máu hơn bệnh viện. Hai bộ dữ liệu trùng nhau giai đoạn 2016–10/2017 nên kiểm tra được nếu có số liệu. Đã thêm lưu ý vào các nhận xét "trung tâm máu khác bệnh viện" ở tài liệu 13. Ví dụ số của Luo & Chen 2021 giả định nhu cầu gấp 2–4 lần mức dữ liệu thật mà không giải thích. Chưa đọc phụ lục bài Mirjalili.
 
 ## 03/12/2026 (thứ Năm)
 

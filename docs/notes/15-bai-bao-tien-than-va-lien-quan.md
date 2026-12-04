@@ -205,16 +205,19 @@ Chưa đọc được toàn văn bài Liang (tài liệu 13, mục 6), nhưng Cr
 - **2021**, *Ordering policies for heterogeneous platelets demand with unreliable supply and substitution*, JORS 73(4): 919–935 (đăng trên mạng 2021, bản in 2022):
   - Bệnh viện có hai loại nhu cầu tiểu cầu theo **tuổi túi máu**: một loại cần tiểu cầu "trẻ", một loại không đòi hỏi tuổi. Tiểu cầu trẻ dùng thay được cho loại kia (substitution). Nguồn cung tiểu cầu trẻ có thể không chắc chắn.
   - **Có dữ liệu thật:** năm 2018 nhóm phỏng vấn người quản lý kho máu và thu **khoảng 150.000 lượt giao tiểu cầu hằng ngày từ Trung tâm Máu Thành Đô cho Bệnh viện Tây Hoa, 08/2010–10/2017**. Lấy 2014–2016: lượng giao **30–60 đơn vị/ngày**, xấp xỉ phân phối chuẩn. Tác giả coi lượng giao "phần nào phản ánh nhu cầu truyền".
-  - Nhưng ví dụ số lại **giả định** hai loại nhu cầu ~ N(80, 50²) và N(40, 20²), tổng 120/ngày, gấp đôi mức 30–60 vừa nêu. Bài không giải thích.
+  - Nhưng ví dụ số lại **giả định** hai loại nhu cầu ~ N(80, 50²) và N(40, 20²), tổng 120/ngày, gấp 2–4 lần mức 30–60 vừa nêu. Bài không giải thích.
   - Kết quả: cho phép dùng thay giảm chi phí kỳ vọng hơn 5% khi nhu cầu tiểu cầu trẻ dao động vừa phải.
 - **Nhận xét về nguồn dữ liệu Zenodo** *(suy luận, chưa xác nhận)*:
   - Bài Liang ghi dữ liệu của "một trung tâm máu khu vực" và đặt tên `D1`/`D2` theo đúng cách chia "cấp cứu / thường" của bài 2020. Nhóm tác giả đã có quan hệ và dữ liệu với Trung tâm Máu Thành Đô và Bệnh viện Tây Hoa. Mức nhu cầu Zenodo 2016 (57,9/ngày) cùng cỡ với lượng giao 30–60/ngày cho Bệnh viện Tây Hoa 2014–2016.
-  - Vì vậy **có thể** dữ liệu Zenodo là lượng tiểu cầu Trung tâm Máu Thành Đô giao cho một bệnh viện (rất có thể Bệnh viện Tây Hoa), tức **lượng giao**, không phải lượng truyền thật. Chưa có bằng chứng trực tiếp: khoảng thời gian khác nhau (Zenodo 2016–2019) và bài Liang (theo tóm tắt) không nêu tên. Cần đọc toàn văn bài Liang hoặc hỏi tác giả để xác nhận.
+  - Vì vậy **có thể** dữ liệu Zenodo là lượng tiểu cầu Trung tâm Máu Thành Đô giao cho một bệnh viện (rất có thể Bệnh viện Tây Hoa), tức **lượng giao**, không phải lượng truyền thật.
+  - **Ủng hộ:** Trung tâm Máu Thành Đô cấp máu cho khoảng 350 cơ sở y tế; tiểu cầu của cả trung tâm sẽ lớn hơn nhiều so với 58–83 đơn vị/ngày của Zenodo. Quy mô Zenodo hợp với **một bệnh viện lớn** hơn là cả trung tâm như tóm tắt bài Liang mô tả.
+  - **Phản bác:** tài liệu 13 thấy Zenodo **cuối tuần không giảm**, trong khi các bệnh viện khác giảm 28–42%; điều này hợp với trung tâm máu hơn là một bệnh viện.
+  - **Kiểm tra được:** Zenodo (2016–2019) và dữ liệu Luo & Chen (08/2010–10/2017) **trùng nhau giai đoạn 2016 đến 10/2017**. Nếu có số giao hằng ngày của Luo & Chen thì so trực tiếp được. Bài Liang (theo tóm tắt) không nêu tên; cần đọc toàn văn hoặc hỏi tác giả.
 
 ### 3.P6 Abolghasemi, Abbasi, Hosseinifard (2023)
 
 - *Machine learning for satisficing operational decision making: A case study in blood supply chain.* International Journal of Forecasting 41(1): 3–19 (bản in 2025; có trên mạng từ 06/2023). DOI 10.1016/j.ijforecast.2023.05.004. Đọc toàn văn từ 04/12/2026.
-- **Bài toán:** 4 bệnh viện (Úc) và một ngân hàng máu trung tâm. Mỗi ngày, mỗi bệnh viện quyết định đặt bao nhiêu và chuyển bao nhiêu túi máu (theo 11 mức tuổi) sang bệnh viện khác. Lời giải tối ưu lấy từ một model tối ưu ngẫu nhiên hai giai đoạn, giải bằng Gurobi mất khoảng **1.200 giây mỗi ngày**.
+- **Bài toán:** 4 bệnh viện và một ngân hàng máu trung tâm (bài không nêu nước vì giữ bí mật; các tác giả ở Úc). Mỗi ngày, mỗi bệnh viện quyết định đặt bao nhiêu và chuyển bao nhiêu túi máu (theo 11 mức tuổi) sang bệnh viện khác. Lời giải tối ưu lấy từ một model tối ưu ngẫu nhiên hai giai đoạn, giải bằng Gurobi mất khoảng **1.200 giây mỗi ngày**.
 - **Cách làm:** cho ML (LightGBM, MLP, Ridge, SVR) **học bắt chước lời giải tối ưu**: đầu vào là tồn kho theo tuổi (44 biến), đầu ra là 136 quyết định. So 3 hàm loss: MSE, MAE, Huber.
 - **Dữ liệu:** bệnh viện **không cho dùng dữ liệu thật**, nên tác giả khớp phân phối **zero-inflated negative binomial** trên dữ liệu thật rồi mô phỏng. Dùng 1.850 ngày (khoảng 5 năm); train 90% đầu, test 10% cuối theo kiểu rolling origin (dự báo từng ngày kế tiếp).
 - **Kết quả:** LightGBM với loss MAE cho tổng chi phí chỉ cao hơn lời giải tối ưu **2%**, trong khoảng 0,14 giây thay vì 1.200 giây. So với cách làm thực tế (đặt khi tồn kho dưới 4 lần nhu cầu trung bình ngày), giảm chi phí chuyển máu 23% và chi phí thiếu 6%. Lời giải ML đôi khi **vi phạm ràng buộc** tồn kho (9–89 lần tùy model).
@@ -363,7 +366,7 @@ Chưa đọc được toàn văn bài Liang (tài liệu 13, mục 6), nhưng Cr
 | P2 Oroojlooyjadid | Bán lẻ (Pentaho) | 13.170 dòng, 24 ngành | DNN loss = chi phí | 75/25, chọn mạng trên test | KNN, RF tệ hơn DNN 15–16% |
 | P3 Elmachtoub & Grigas | Giả lập | | SPO+ | | Có lợi khi model sai dạng |
 | P4–P5 Luo & Chen | Thành Đô (Trung Quốc) | 2020: giả định; 2021: lượng giao tiểu cầu cho Bệnh viện Tây Hoa 2010–2017 (chỉ để chọn phân phối) | Model tồn kho giải tích | Ví dụ số | Bổ sung khẩn cấp và dùng thay có lợi |
-| P6 Abolghasemi | Úc, 4 bệnh viện | Mô phỏng từ phân phối khớp dữ liệu thật | LightGBM / MLP học bắt chước lời giải tối ưu | 90/10 theo thời gian, rolling origin | Chi phí chỉ hơn tối ưu 2%, nhanh hơn ~10.000 lần |
+| P6 Abolghasemi | 4 bệnh viện (không nêu nước) | Mô phỏng từ phân phối khớp dữ liệu thật | LightGBM / MLP học bắt chước lời giải tối ưu | 90/10 theo thời gian, rolling origin | Chi phí chỉ hơn tối ưu 2%, nhanh hơn khoảng 8.500 lần |
 | B1 Turkulainen | Phần Lan, Hà Lan | Tuần, hồng cầu | 14 model + tự động chọn | Cửa sổ trượt 3 năm | AUTO-12 MAPE 4,33%; khác biệt không có ý nghĩa thống kê |
 | B2 Farrington | London | Yêu cầu tiểu cầu | XGBoost + chính sách xuất | Theo thời gian (test 2017) | AUROC 0,74; hủy −14% |
 | B3 Abouee-Mehrizi | Hamilton | Ngày, tiểu cầu | MDP + ADP | Ngoài mẫu 2017 | Hủy −57%, thiếu −66% |
