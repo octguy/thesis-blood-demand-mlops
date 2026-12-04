@@ -52,3 +52,22 @@ def test_api_reports_missing_store(tmp_path, monkeypatch):
     monkeypatch.setenv("BLOODCAST_DB", str(tmp_path / "missing.db"))
     from bloodcast.api import app
     assert TestClient(app).get("/health").status_code == 503
+
+
+def test_metrics_expose_business_and_request_counters(tmp_path, monkeypatch):
+    db = tmp_path / "ops.db"
+    _seed(db)
+    monkeypatch.setenv("BLOODCAST_DB", str(db))
+    from bloodcast.api import app
+    c = TestClient(app)
+    c.get("/forecasts/latest")
+    text = c.get("/metrics").text
+    assert "bloodcast_store_up 1.0" in text
+    assert "bloodcast_order_qty 80.0" in text
+    assert 'bloodcast_http_requests_total{path="/forecasts/latest",status="200"}' in text
+
+
+def test_metrics_report_store_down(tmp_path, monkeypatch):
+    monkeypatch.setenv("BLOODCAST_DB", str(tmp_path / "missing.db"))
+    from bloodcast.api import app
+    assert "bloodcast_store_up 0.0" in TestClient(app).get("/metrics").text
