@@ -1,0 +1,62 @@
+# CI: chạy mỗi lần push và mỗi pull request.
+# Chỉ dùng dữ liệu sinh ra trong test (dữ liệu giả), KHÔNG tải dữ liệu nào và KHÔNG có dữ liệu bệnh viện.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  privacy:
+    name: privacy guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Không có dữ liệu, model, secret, ảnh sổ trong repo
+        run: python3 tools/check_privacy.py --tracked
+
+  secrets:
+    name: secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Quét toàn bộ lịch sử commit
+        run: docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.18.4 detect --source /repo --no-banner --redact -v
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ruff==0.17.6
+      # Chỉ lỗi thật (cú pháp, tên chưa định nghĩa, import thừa), không ép kiểu viết.
+      - run: ruff check --select E9,F src tests notebooks tools
+
+  test:
+    needs: [privacy]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.lock.txt
+      - name: Cài đúng phiên bản đã khóa
+        run: |
+          pip install -r requirements.lock.txt
+          pip install --no-deps -e .
+      - name: Unit + integration test (dữ liệu giả)
+        run: python -m pytest -q

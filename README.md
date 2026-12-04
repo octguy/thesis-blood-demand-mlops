@@ -50,6 +50,7 @@ thesis/
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/pip install -e .
 .venv/bin/python -m pytest                                          # chạy test
+git config core.hooksPath .githooks                                 # bật hook chặn commit dữ liệu / secret (mỗi bản clone một lần)
 .venv/bin/python -m bloodcast.pipeline --config configs/zenodo_v2.yaml # chạy pipeline (v2; v1: configs/zenodo.yaml)
 .venv/bin/python -m bloodcast.ops.simulate --config configs/ops_zenodo.yaml --scenario normal  # mô phỏng vận hành 2019
 BLOODCAST_DB=data/ops/zenodo_normal.db .venv/bin/uvicorn bloodcast.api:app             # API: http://127.0.0.1:8000/docs
