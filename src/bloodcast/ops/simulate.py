@@ -85,7 +85,7 @@ def run(config_path: str, scenario: str) -> dict:
     store = Store(Path(ops["store_dir"]) / f"zenodo_{scenario}.db", reset=True)
     mon, rules_cfg, rt = ops["monitoring"], dict(ops["monitoring"]["rules"]), ops["retraining"]
 
-    with mlflow.start_run(run_name=f"simulation/{scenario}") as parent:
+    with mlflow.start_run(run_name=f"simulation/{scenario}"):
         mlflow.log_params({"scenario": scenario, "scenario_detail": json.dumps(shift), "sim_start": sim["start"],
                            "sim_end": sim["end"], "registered_model": model_name})
 

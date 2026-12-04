@@ -15,7 +15,6 @@ Kết quả được tóm tắt trong docs/notes/14-phan-tich-dataset-cong-khai.
 """
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]

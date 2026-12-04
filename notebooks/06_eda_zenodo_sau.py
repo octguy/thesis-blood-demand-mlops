@@ -82,7 +82,7 @@ r1 = df.D1 - df.groupby(["year", "month"]).D1.transform("mean")
 r2 = df.D2 - df.groupby(["year", "month"]).D2.transform("mean")
 print(f"  Tương quan sau khi trừ TB (năm, tháng): {r1.corr(r2):.3f}")
 print(f"  D2 trung bình khi D1 = 0: {df.D2[df.D1 == 0].mean():.1f}; khi D1 > 0: {df.D2[df.D1 > 0].mean():.1f}")
-print(f"  Tỷ lệ D1/tổng theo năm: " + ", ".join(
+print("  Tỷ lệ D1/tổng theo năm: " + ", ".join(
     f"{y}: {g.D1.sum() / g.tot.sum():.2%}" for y, g in df.groupby("year")))
 
 # ------------------------------------------------------------------ 3. Tính dừng
