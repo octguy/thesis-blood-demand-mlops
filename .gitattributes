@@ -1,0 +1,5 @@
+# Lưu mọi file văn bản với LF, kể cả khi sửa trên Windows (tránh diff cả file chỉ vì đổi CRLF/LF).
+* text=auto eol=lf
+*.pdf binary
+*.png binary
+*.jpg binary
