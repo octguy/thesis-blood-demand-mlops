@@ -31,6 +31,18 @@
 
 ---
 
+## 04/12/2026 (thứ Sáu)
+
+### Đọc 4 bài đóng (Luo & Chen 2020, 2021; Abolghasemi 2023; Mirjalili 2022)
+- **Làm:** nhóm lấy được PDF 4 bài (lưu ở `data/external/papers/`, không commit, có mã SHA-256). Đọc toàn văn, cập nhật tài liệu 15 (mục 0, 3.P4–P6, 4.B10, bảng tổng hợp) và thêm ghi chú nguồn dữ liệu vào tài liệu 13.
+- **Phát hiện:**
+  - **Gợi ý nguồn dữ liệu Zenodo:** bài Luo & Chen 2021 (cùng nhóm tác giả bài Liang) dùng dữ liệu thật về lượng tiểu cầu **Trung tâm Máu Thành Đô giao cho Bệnh viện Tây Hoa**, 2010–2017, khoảng 30–60 đơn vị/ngày năm 2014–2016. Zenodo 2016 trung bình 57,9/ngày, và tên `D1`/`D2` (cấp cứu / thường) lấy từ bài Luo & Chen 2020. Nếu đúng thì Zenodo là **lượng giao từ trung tâm máu cho một bệnh viện**, không phải lượng truyền.
+  - **Scoping review chép sai số của Mirjalili 2022:** trộn số của hai bệnh viện. Số đúng: HGH hủy 8,67% → 2,54%, thiếu 13,86% → 4,01%.
+  - Mirjalili 2022 coi túi giao ngoài 8h–16h là đơn khẩn cấp, và cờ "trước/sau ngày lễ" là feature mạnh ở bệnh viện nhỏ. Code mẫu công khai trên GitHub.
+  - Abolghasemi 2023 không dự báo nhu cầu: ML học bắt chước lời giải tối ưu trên dữ liệu mô phỏng; dùng được ý "zero-inflated negative binomial cho ngày bằng 0" và "đổi hàm loss làm đổi quyết định".
+- **Sửa:** tài liệu 15 trước ghi Luo & Chen "không dùng dữ liệu thật" (theo tóm tắt); bài 2021 thật ra có dùng dữ liệu thật để chọn phân phối.
+- **Chưa chắc chắn:** nguồn Zenodo chỉ là suy luận (khoảng thời gian khác nhau, chưa đọc bài Liang). Ví dụ số của Luo & Chen 2021 giả định nhu cầu gấp đôi mức dữ liệu thật mà không giải thích. Chưa đọc phụ lục bài Mirjalili.
+
 ## 03/12/2026 (thứ Năm)
 
 ### Làm tiếp các việc còn mở của tài liệu 14, 15
@@ -248,11 +260,10 @@
 | Báo cáo thầy, hỏi về dữ liệu bệnh viện | Nhóm | Tối thứ 4, 02/12. Ghi câu trả lời vào cuối file báo cáo họp |
 | Đăng ký MIMIC-IV (mỗi người tự làm) | Nhóm | Theo tài liệu 05. Báo trước cho thầy về email xác nhận |
 | Mời bạn cùng nhóm vào repo GitHub | Nhóm | Settings → Collaborators |
-| Tải bản thảo (AAM) bài gốc Zenodo bằng trình duyệt; nếu không có thông tin về nơi lấy dữ liệu thì hỏi tác giả | Nhóm | Bài: IEEE TEM 2026, DOI 10.1109/TEM.2026.3695109; AAM trên kho ĐH Birmingham (link ở tài liệu 13, mục 6), giấy phép CC BY, nhưng trang tải chặn tải tự động nên phải mở bằng trình duyệt. Tải xong bỏ vào `data/external/papers/`. Liên hệ: Xu Chen (tác giả liên hệ) hoặc Yusen Xia |
-| Lấy 4 bài đóng: Abolghasemi et al. 2023 (DOI 10.1016/j.ijforecast.2023.05.004), Luo & Chen 2020 (10.1080/01605682.2019.1700181), Luo & Chen 2021 (10.1080/01605682.2021.1877577), Mirjalili et al. 2022 (10.1111/trf.17080) | Nhóm | Không có bản mở (kiểm tra 03/12). Không dùng tài khoản thư viện; 04/12 đã đăng nhờ người khác tải giúp, không được thì email xin tác giả. Bỏ PDF vào `data/external/papers/` (git bỏ qua), **không** bỏ vào `docs/references/` (thư mục này được commit). Không bài nào bắt buộc: tài liệu 15 đã có tóm tắt hoặc nguồn thay thế |
+| Tải bản thảo (AAM) bài gốc Zenodo bằng trình duyệt; nếu không có thông tin về nơi lấy dữ liệu thì hỏi tác giả | Nhóm | Bài: IEEE TEM 2026, DOI 10.1109/TEM.2026.3695109; AAM trên kho ĐH Birmingham (link ở tài liệu 13, mục 6), giấy phép CC BY, nhưng trang tải chặn tải tự động nên phải mở bằng trình duyệt. Tải xong bỏ vào `data/external/papers/`. Liên hệ: Xu Chen (tác giả liên hệ) hoặc Yusen Xia Khi hỏi tác giả, hỏi luôn dữ liệu có phải lượng tiểu cầu Trung tâm Máu Thành Đô giao cho Bệnh viện Tây Hoa không (tài liệu 15, mục 3.P4–P5) |
 | Hỏi khoa Máu có dự trữ máu trước Tết không | Nhóm | Zenodo cho thấy nhu cầu tăng mạnh 3–4 ngày trước Tết (tài liệu 14, mục 1.7) |
 | Quyết định có dùng Malaysia theo cơ sở / Ghana làm dữ liệu thử thêm không | Nhóm | Bằng chứng cho câu hỏi "tháng hay ngày" ở tài liệu 14, mục 6. Hai nguồn này **không có giấy phép**: muốn đưa số vào báo cáo thì phải hỏi chủ dữ liệu |
-| Quyết định có sửa các chỗ gọi nguồn Zenodo là "bệnh viện" (tài liệu 03, 07, 08, `configs/holidays_cn.yaml`) và câu về bài Đài Loan ở tài liệu 03, theo đính chính ở tài liệu 13 | Nhóm | Hiện chỉ ghi trong tài liệu 13 |
+| Quyết định có sửa các chỗ gọi nguồn Zenodo là "bệnh viện" (tài liệu 03, 07, 08, `configs/holidays_cn.yaml`) và câu về bài Đài Loan ở tài liệu 03, theo đính chính ở tài liệu 13 | Nhóm | Hiện chỉ ghi trong tài liệu 13 Bằng chứng mới 04/12 (chưa xác nhận): dữ liệu có thể là lượng trung tâm máu **giao cho một bệnh viện**, xem tài liệu 15, mục 3.P4–P5 |
 | Chạy ETS/SARIMA trên dữ liệu Malaysia; quyết định có đưa kết quả ETS/SARIMA vào `reports/` không | Nhóm | Đã có code và kết quả Zenodo (01/12), chưa commit báo cáo |
 | Quyết định 6 điểm ở tài liệu 12 (target, cách báo cáo chi phí, tiểu cầu, mức chi tiết, mức bù, thời gian để riêng) | Nhóm + thầy | Chưa code target theo chu kỳ trước khi chốt |
 | Gửi bệnh viện các câu hỏi ở tài liệu 11, mục 4 (giờ chốt ngày, một dòng là một túi hay nhiều túi, dòng trả ghi thời điểm nào, có giờ từng sự kiện không...) | Nhóm | Câu trả lời có thể đổi contract |
