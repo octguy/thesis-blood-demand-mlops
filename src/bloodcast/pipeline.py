@@ -130,7 +130,7 @@ def run(config_path: str) -> pd.DataFrame:
         mlflow.log_artifact(str(out / "validation.csv"))
 
         # 3. Features (một lần cho mỗi chuỗi, không phụ thuộc model)
-        frames, imputed_days = {}, set()
+        frames, imputed_days = {}, set(data.unscored)
         for s in cfg["series"]:
             y, imputed = _series_frame(data, s)
             imputed_days |= set(imputed)
