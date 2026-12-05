@@ -25,7 +25,8 @@ class DataValidationError(Exception):
 
 
 def validate(data: SourceData, series: list[str], max_missing_days: int = 0) -> list[Check]:
-    """max_missing_days: số ngày thiếu tối đa cho phép mỗi chuỗi (sẽ được điền ở bước sau).
+    """max_missing_days: số ngày thiếu tối đa cho phép mỗi chuỗi (sẽ được điền ở bước sau, không chấm điểm).
+    Ngày "không biết" (y rỗng, ví dụ ô số lượng trống khi chép sổ) được tính như ngày thiếu.
     Thiếu nhiều hơn mức này thì dừng."""
     d = data.demand
     checks: list[Check] = []
@@ -41,8 +42,9 @@ def validate(data: SourceData, series: list[str], max_missing_days: int = 0) -> 
     absent = sorted(set(series) - set(d["series"].unique()))
     add("series_present", "ERROR", not absent, f"thiếu chuỗi {absent}" if absent else f"có đủ {len(series)} chuỗi cần dự báo")
 
-    nulls = int(d["y"].isna().sum())
-    add("no_missing_values", "ERROR", nulls == 0, f"{nulls} giá trị rỗng")
+    nulls = int(d.loc[d["series"].isin(series), "y"].isna().sum())
+    add("unknown_values", "WARNING", nulls == 0,
+        f"{nulls} giá trị không biết (rỗng), tính như ngày thiếu ở kiểm tra continuous_dates")
 
     negatives = int((d["y"] < 0).sum())
     add("non_negative", "ERROR", negatives == 0, f"{negatives} giá trị âm")
@@ -51,13 +53,17 @@ def validate(data: SourceData, series: list[str], max_missing_days: int = 0) -> 
     add("unique_series_date", "ERROR", dupes == 0, f"{dupes} dòng trùng (series, date)")
 
     for s in series:
-        dates = d.loc[d["series"] == s, "date"].sort_values()
+        rows = d.loc[d["series"] == s]
+        dates = rows["date"].sort_values()
         if dates.empty:
             continue
         full = pd.date_range(dates.iloc[0], dates.iloc[-1], freq="D")
-        gaps = len(full) - dates.nunique()
+        unknown = int(rows["y"].isna().sum())
+        gaps = len(full) - dates.nunique() + unknown
         add(f"continuous_dates[{s}]", "ERROR", gaps <= max_missing_days,
-            f"{dates.iloc[0].date()} → {dates.iloc[-1].date()}, thiếu {gaps} ngày (cho phép tối đa {max_missing_days})")
+            f"{dates.iloc[0].date()} → {dates.iloc[-1].date()}, thiếu {gaps} ngày"
+            + (f" (trong đó {unknown} ngày không biết số)" if unknown else "")
+            + f" (cho phép tối đa {max_missing_days})")
 
     for s in series:
         y = d.loc[d["series"] == s, "y"]

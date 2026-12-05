@@ -13,6 +13,12 @@ Quy tắc chính:
   Sự kiện nằm ngoài khoảng đó là lỗi.
 - "Ngày" là ngày nghiệp vụ theo giờ chốt `day_cutoff_local` (giờ Việt Nam), bắt buộc khai báo.
 - Cột lạ bị từ chối (kể cả mã bệnh nhân / mã yêu cầu đã ẩn danh: chưa quyết, xem tài liệu 11 mục 4).
+
+Từ 0.3 (theo hình dạng sổ viết tay, tài liệu 17): nhóm máu và túi trả về là TÙY CHỌN, phải khai báo.
+- has_abo: false → không có cột abo/rh; chỉ dự báo được theo chế phẩm (`<chế phẩm>_ALL`).
+- has_returns: false → cột event_type không bắt buộc (mọi dòng là ISSUE), không cần returns_booked_on.
+- Ô còn dấu ditto ("//", nghĩa là "như dòng trên") là lỗi: phải thay bằng giá trị dòng trên khi chép sổ.
+File 0.2 vẫn đọc được (coi như has_abo và has_returns đều true).
 """
 from __future__ import annotations
 
@@ -22,7 +28,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-CONTRACT_VERSION = "0.2"
+CONTRACT_VERSION = "0.3"
+SUPPORTED_VERSIONS = ("0.2", "0.3")
 PRODUCTS = {
     "RBC": "Khối hồng cầu",
     "WB": "Máu toàn phần",
@@ -36,6 +43,9 @@ RH = ("POS", "NEG")
 EVENT_TYPES = ("ISSUE", "RETURN")
 GROUP = ["product", "abo", "rh"]
 BASE_COLUMNS = ["event_time", "event_type"] + GROUP          # + "quantity" khi row_unit = quantity
+BOOK_COLUMNS = ["event_time", "product"]                      # tối thiểu (has_abo, has_returns đều false)
+UNKNOWN_GROUP = "UNK"                                         # abo/rh khi file không ghi nhóm máu
+DITTO = re.compile(r"^\s*(//|〃|\"|'')\s*$")
 METADATA = {
     "contract_version": CONTRACT_VERSION,
     "day_cutoff_local": "HH:MM, giờ Việt Nam: ngày D = từ HH:MM ngày D đến HH:MM ngày D+1",
@@ -43,6 +53,8 @@ METADATA = {
     "row_unit": "bag (mỗi dòng một túi) hoặc quantity (có cột quantity, số nguyên ≥ 1)",
     "coverage_start": "YYYY-MM-DD, ngày nghiệp vụ đầu tiên file phủ đủ",
     "coverage_end": "YYYY-MM-DD, ngày nghiệp vụ cuối cùng file phủ đủ",
+    "has_abo": "true/false (từ 0.3): file có cột abo và rh không",
+    "has_returns": "true/false (từ 0.3): file có ghi túi trả về (event_type RETURN) không",
 }
 MEASURES = ("issued", "returned", "net")      # net = issued − returned
 _UNKNOWN = -1.0                                # đánh dấu tạm "không biết" khi gộp, đổi lại thành NaN ở cuối
@@ -59,14 +71,33 @@ def _date(value) -> pd.Timestamp | None:
     return pd.Timestamp(s) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s) and not pd.isna(pd.to_datetime(s, errors="coerce")) else None
 
 
+def flags(meta: dict) -> tuple[bool, bool]:
+    """(has_abo, has_returns). Contract 0.2 luôn có cả hai."""
+    if str(meta.get("contract_version")) == "0.2":
+        return True, True
+    return meta.get("has_abo") is True, meta.get("has_returns") is True
+
+
+def _required_metadata(meta: dict) -> dict:
+    keys = dict(METADATA)
+    if str(meta.get("contract_version")) == "0.2":
+        keys.pop("has_abo"), keys.pop("has_returns")
+    elif meta.get("has_returns") is False:
+        keys.pop("returns_booked_on")
+    return keys
+
+
 def _check_metadata(meta: dict | None) -> list[str]:
     meta = meta or {}
-    problems = [f"thiếu metadata '{k}' ({v})" for k, v in METADATA.items() if k not in meta]
-    if "contract_version" in meta and str(meta["contract_version"]) != CONTRACT_VERSION:
-        problems.append(f"contract_version {meta['contract_version']!r}, code hỗ trợ {CONTRACT_VERSION!r}")
+    problems = [f"thiếu metadata '{k}' ({v})" for k, v in _required_metadata(meta).items() if k not in meta]
+    if "contract_version" in meta and str(meta["contract_version"]) not in SUPPORTED_VERSIONS:
+        problems.append(f"contract_version {meta['contract_version']!r}, code hỗ trợ {list(SUPPORTED_VERSIONS)}")
+    for k in ("has_abo", "has_returns"):
+        if k in meta and not isinstance(meta[k], bool):
+            problems.append(f"{k} {meta[k]!r} phải là true hoặc false")
     if "day_cutoff_local" in meta and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(meta["day_cutoff_local"])):
         problems.append(f"day_cutoff_local {meta['day_cutoff_local']!r} không đúng dạng HH:MM")
-    if "returns_booked_on" in meta and meta["returns_booked_on"] not in ("return_date", "issue_date"):
+    if meta.get("returns_booked_on") is not None and meta["returns_booked_on"] not in ("return_date", "issue_date"):
         problems.append(f"returns_booked_on {meta['returns_booked_on']!r} không hợp lệ")
     if "row_unit" in meta and meta["row_unit"] not in ("bag", "quantity"):
         problems.append(f"row_unit {meta['row_unit']!r} không hợp lệ")
@@ -98,9 +129,11 @@ def read_log(path: str | Path, metadata: dict | None) -> tuple[pd.DataFrame, lis
     problems = _check_metadata(metadata)
     meta = metadata or {}
     unit = meta.get("row_unit")
+    has_abo, has_returns = flags(meta)
 
-    required = BASE_COLUMNS + (["quantity"] if unit == "quantity" else [])
-    allowed = BASE_COLUMNS + (["quantity"] if unit != "bag" else [])
+    required = (BOOK_COLUMNS + (["event_type"] if has_returns else []) + (["abo", "rh"] if has_abo else [])
+                + (["quantity"] if unit == "quantity" else []))
+    allowed = BOOK_COLUMNS + ["event_type"] + (["abo", "rh"] if has_abo else []) + (["quantity"] if unit != "bag" else [])
     missing = [c for c in required if c not in raw.columns]
     unknown = [c for c in raw.columns if c not in allowed]
     if missing:
@@ -111,6 +144,17 @@ def read_log(path: str | Path, metadata: dict | None) -> tuple[pd.DataFrame, lis
     if missing or unknown or problems:
         raise ContractError(problems)
 
+    ditto = raw.apply(lambda col: col.str.match(DITTO))
+    if ditto.any().any():
+        cols = [c for c in raw.columns if ditto[c].any()]
+        problems.append(f"{int(ditto.sum().sum())} ô còn dấu ditto (\"//\" = như dòng trên) ở cột {cols} "
+                        f"({_examples(ditto.any(axis=1), raw, cols[0])}); thay bằng giá trị dòng trên khi chép sổ")
+        raise ContractError(problems)
+    if "event_type" not in raw.columns:
+        raw["event_type"] = "ISSUE"
+    if not has_abo:
+        raw["abo"], raw["rh"] = UNKNOWN_GROUP, UNKNOWN_GROUP
+
     out = pd.DataFrame(index=raw.index)
     bad_time = ~raw["event_time"].str.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?")
     out["event_time"] = pd.to_datetime(raw["event_time"].where(~bad_time), format="mixed", errors="coerce")
@@ -118,7 +162,9 @@ def read_log(path: str | Path, metadata: dict | None) -> tuple[pd.DataFrame, lis
     if bad_time.any():
         problems.append(f"{int(bad_time.sum())} event_time không đúng dạng YYYY-MM-DD HH:MM[:SS] "
                         f"({_examples(bad_time, raw, 'event_time')})")
-    for col, values in (("event_type", EVENT_TYPES), ("product", PRODUCTS), ("abo", ABO), ("rh", RH)):
+    checked = [("event_type", EVENT_TYPES if has_returns else ("ISSUE",)), ("product", PRODUCTS)]
+    checked += [("abo", ABO), ("rh", RH)] if has_abo else [("abo", (UNKNOWN_GROUP,)), ("rh", (UNKNOWN_GROUP,))]
+    for col, values in checked:
         bad = ~raw[col].isin(list(values))
         if bad.any():
             problems.append(f"{int(bad.sum())} giá trị {col} không hợp lệ hoặc trống ({_examples(bad, raw, col)}); "
@@ -148,8 +194,10 @@ def read_log(path: str | Path, metadata: dict | None) -> tuple[pd.DataFrame, lis
 
     out = out.sort_values("event_time", kind="stable").reset_index(drop=True)
     dup = int(raw.duplicated(keep="first").sum())
-    notes = [f"Contract {CONTRACT_VERSION}: {len(out)} dòng nhật ký ({unit}), {start.date()} → {end.date()}, "
-             f"giờ chốt ngày {meta['day_cutoff_local']}, trả về ghi theo {meta['returns_booked_on']}.",
+    returns = f"trả về ghi theo {meta['returns_booked_on']}" if has_returns else "không ghi túi trả về"
+    notes = [f"Contract {meta['contract_version']}: {len(out)} dòng nhật ký ({unit}), {start.date()} → {end.date()}, "
+             f"giờ chốt ngày {meta['day_cutoff_local']}, {returns}, "
+             f"{'có' if has_abo else 'không có'} nhóm máu.",
              f"Ô quantity trống (= không biết): {n_blank}.",
              f"Dòng giống hệt nhau: {dup} (có thể đúng, ví dụ hai túi cùng phút; không kiểm được nếu không có mã nối).",
              _returns_note(out)]
@@ -198,7 +246,8 @@ def to_demand(table: pd.DataFrame, measure: str) -> pd.DataFrame:
                          f"xem docs/notes/12-de-xuat-target-chu-ky-dat-mau.md)")
     y = table["issued"] - table["returned"] if measure == "net" else table[measure]
     t = table.assign(y=y)
-    detail = t.assign(series=t["product"] + "_" + t["abo"] + "_" + t["rh"])[["date", "series", "y"]]
+    known = t[t["abo"] != UNKNOWN_GROUP]                       # không ghi nhóm máu thì chỉ có tổng theo chế phẩm
+    detail = known.assign(series=known["product"] + "_" + known["abo"] + "_" + known["rh"])[["date", "series", "y"]]
     total = (t.groupby(["date", "product"])["y"]
              .agg(lambda s: s.sum() if s.notna().all() else np.nan).reset_index())
     total["series"] = total["product"] + "_ALL"

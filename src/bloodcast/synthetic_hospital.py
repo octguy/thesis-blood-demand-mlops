@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .hospital import ABO, BASE_COLUMNS, RH, business_day
+from .hospital import ABO, BASE_COLUMNS, BOOK_COLUMNS, RH, business_day
 
 # Tất cả là số tự đặt
 MEAN_DAILY_BAGS = {"RBC": 40.0, "FFP": 15.0, "PLT_APH": 4.0, "PLT_POOL": 3.0, "CRYO": 2.0, "WB": 1.0}
@@ -158,6 +158,67 @@ def _product_shares() -> dict[str, float]:
     return {p: v / total for p, v in MEAN_DAILY_BAGS.items()}
 
 
+def to_book(log: pd.DataFrame) -> pd.DataFrame:
+    """Profile `book` (contract 0.3, has_abo/has_returns = false): chỉ giữ những gì sổ viết tay chép được
+    theo phạm vi OCR đã chốt (ngày giờ, chế phẩm, số lượng). Bỏ dòng trả về và cột nhóm máu."""
+    keep = BOOK_COLUMNS + (["quantity"] if "quantity" in log.columns else [])
+    return log.loc[log["event_type"] == "ISSUE", keep].reset_index(drop=True)
+
+
+NOISE_KINDS = {
+    "blank": "ô số lượng để trống (đọc không ra): ngày đó của chế phẩm đó thành không biết",
+    "dup": "một dòng bị chép hai lần: KHÔNG phát hiện được bằng contract, chỉ thấy trong ghi chú 'dòng giống hệt'",
+    "outside": "gõ sai năm, thời điểm nằm ngoài khoảng khai báo: contract dừng",
+    "product": "đọc sai mã chế phẩm: contract dừng",
+}
+
+
+def parse_noise(spec: str | None) -> dict[str, int]:
+    """'blank=20,dup=5' → {'blank': 20, 'dup': 5}. Số là số ô/dòng bị làm hỏng."""
+    out = {}
+    for part in filter(None, (spec or "").split(",")):
+        k, v = part.split("=")
+        if k.strip() not in NOISE_KINDS:
+            raise ValueError(f"loại nhiễu {k!r} không có; chọn trong {sorted(NOISE_KINDS)}")
+        out[k.strip()] = int(v)
+    return out
+
+
+def add_transcription_noise(log: pd.DataFrame, noise: dict[str, int], seed: int = 0) -> tuple[pd.DataFrame, list[str]]:
+    """Mô phỏng lỗi chép sổ (loại lỗi lấy từ thử nghiệm OCR, số lượng tự đặt). Trả về (nhật ký, mô tả lỗi đã cài)."""
+    rng = np.random.default_rng(seed + 1)
+    log = log.copy()
+    issues = log.index[log["event_type"] == "ISSUE"] if "event_type" in log else log.index
+    done = []
+    if noise.get("blank"):
+        if "quantity" not in log:
+            raise ValueError("nhiễu blank cần row_unit quantity")
+        rows = rng.choice(issues, noise["blank"], replace=False)
+        log.loc[rows, "quantity"] = ""
+        done.append(f"blank: {len(rows)} ô số lượng trống")
+    if noise.get("product"):
+        rows = rng.choice(issues, noise["product"], replace=False)
+        log.loc[rows, "product"] = log.loc[rows, "product"].map(_misread)
+        done.append(f"product: {len(rows)} mã chế phẩm đọc sai")
+    if noise.get("outside"):
+        rows = rng.choice(issues, noise["outside"], replace=False)
+        log.loc[rows, "event_time"] = "2099" + log.loc[rows, "event_time"].str[4:]
+        done.append(f"outside: {len(rows)} thời điểm sai năm")
+    if noise.get("dup"):
+        rows = rng.choice(issues, noise["dup"], replace=False)
+        log = pd.concat([log, log.loc[rows]]).sort_index(kind="stable").reset_index(drop=True)
+        done.append(f"dup: {len(rows)} dòng chép hai lần")
+    return log, done
+
+
+def _misread(code: str) -> str:
+    """Nhầm ký tự hay gặp khi đọc chữ viết tay / OCR: O→0, B→8, P→F; luôn làm đổi mã."""
+    for a, b in (("O", "0"), ("B", "8"), ("P", "F")):
+        if a in code:
+            return code.replace(a, b, 1)
+    return code + "?"
+
+
 def zenodo_daily(path: str, series: str = "platelet_total") -> tuple[pd.Series, list[str]]:
     """Chuỗi theo ngày của Zenodo, ngày thiếu được điền bằng cùng thứ tuần trước (như pipeline).
 
@@ -194,6 +255,9 @@ def main() -> None:
     p.add_argument("--anchor-zenodo", metavar="CSV",
                    help="lấy tổng số túi mỗi ngày từ nhu cầu tiểu cầu THẬT của Zenodo (bỏ qua --start/--days)")
     p.add_argument("--scale", type=float, default=1.0, help="nhân số túi mỗi ngày (chỉ dùng với --anchor-zenodo)")
+    p.add_argument("--profile", choices=["full", "book"], default="full",
+                   help="full: contract đủ cột (0.2); book: như sổ viết tay, không nhóm máu, không trả về (0.3)")
+    p.add_argument("--noise", default="", help=f"lỗi chép sổ cài vào, ví dụ blank=20,dup=5; loại: {sorted(NOISE_KINDS)}")
     a = p.parse_args()
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -206,10 +270,15 @@ def main() -> None:
     else:
         df = generate(a.start, a.days, a.seed, a.row_unit, a.day_cutoff, blank_rate=a.blank_rate)
         start, last, notes, unscored = a.start, (pd.Timestamp(a.start) + pd.Timedelta(days=a.days - 1)).date(), [], []
+    if a.profile == "book":
+        df = to_book(df)
+    df, injected = add_transcription_noise(df, parse_noise(a.noise), a.seed)
+    notes += [f"Lỗi chép sổ cài vào: {x}" for x in injected]
     df.to_csv(out, index=False, encoding="utf-8")
     side = write_provenance(out, {
         "generator": "bloodcast.synthetic_hospital", "anchor": "zenodo_platelet" if a.anchor_zenodo else None,
         "scale": a.scale, "seed": a.seed, "row_unit": a.row_unit, "day_cutoff_local": a.day_cutoff,
+        "profile": a.profile, "noise": parse_noise(a.noise),
         "coverage_start": str(start), "coverage_end": str(last), "unscored_days": unscored, "notes": notes})
     for n in notes:
         print("[synthetic]", n)

@@ -1,8 +1,8 @@
 # Dữ liệu bệnh viện: danh sách trường cuối cùng và data contract
 
-> Chốt **file bệnh viện xuất ra phải có dạng gì** trước khi có dữ liệu thật, để code, test và dữ liệu giả cùng theo một định nghĩa (02/12/2026, sửa 03/12/2026).
+> Chốt **file bệnh viện xuất ra phải có dạng gì** trước khi có dữ liệu thật, để code, test và dữ liệu giả cùng theo một định nghĩa (02/12/2026, sửa 03/12/2026; **0.3** ngày 05/12/2026 theo hình dạng sổ viết tay, xem mục 2.5).
 > Đầu vào là **nhật ký cấp phát** đã ẩn danh tại nguồn, không phải bảng tổng theo ngày. Số xuất và số trả theo ngày do code tính từ nhật ký. Đây là **đề xuất**, bệnh viện chưa xác nhận.
-> Code: [`src/bloodcast/hospital.py`](../../src/bloodcast/hospital.py) (contract + đọc file + gộp theo ngày), [`src/bloodcast/synthetic_hospital.py`](../../src/bloodcast/synthetic_hospital.py) (dữ liệu giả) · Test: [`tests/test_hospital_data.py`](../../tests/test_hospital_data.py)
+> Code: [`src/bloodcast/hospital.py`](../../src/bloodcast/hospital.py) (contract + đọc file + gộp theo ngày), [`src/bloodcast/synthetic_hospital.py`](../../src/bloodcast/synthetic_hospital.py) (dữ liệu giả) · Test: [`tests/test_hospital_data.py`](../../tests/test_hospital_data.py), [`tests/test_contract_v03.py`](../../tests/test_contract_v03.py)
 
 ---
 
@@ -13,6 +13,7 @@
 ### Dữ liệu
 | Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
 |---|---|---|
+| Dấu ditto | Ditto mark (`//`) | Ký hiệu viết tay nghĩa là "giống dòng trên". Khi chép sổ phải thay bằng giá trị thật của dòng trên |
 | Dữ liệu giả | Synthetic data | Dữ liệu do chương trình sinh ra, có cùng dạng với dữ liệu thật nhưng mọi con số là tự đặt |
 | Giờ chốt ngày | Day cutoff | Mốc giờ chia ngày nghiệp vụ, ví dụ 07:00: "ngày 15" = từ 07:00 ngày 15 đến 07:00 ngày 16 |
 | Mã ẩn danh | Pseudonym | Mã thay cho mã bệnh nhân hay mã yêu cầu thật, không suy ngược ra người được; vẫn cho biết hai dòng có cùng một người / một yêu cầu |
@@ -22,6 +23,7 @@
 ### Công cụ và hạ tầng — Khái niệm
 | Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
 |---|---|---|
+| OCR | Optical Character Recognition | Phần mềm đọc chữ trong ảnh chụp (ví dụ ảnh trang sổ) và chuyển thành chữ gõ được |
 | UTF-8 | | Cách mã hóa chữ trong file để máy đọc đúng tiếng Việt có dấu |
 
 ---
@@ -57,9 +59,9 @@ Bảng 1 (trong kế hoạch) là một bảng tổng theo ngày: `date, product
 
 Không có cột nào về bệnh nhân. Số theo ngày (`issued`, `returned`) do code tính ra.
 
-## 2. Data contract (phiên bản 0.2)
+## 2. Data contract (phiên bản 0.2, mở rộng thành 0.3)
 
-Phiên bản 0.1 (bảng tổng theo ngày) bị thay vì sai đầu vào.
+Phiên bản 0.1 (bảng tổng theo ngày) bị thay vì sai đầu vào. Mục 2.1–2.4 mô tả 0.2; mục 2.5 là phần 0.3 thêm vào. File 0.2 vẫn đọc được.
 
 ### 2.1 Cột
 
@@ -86,7 +88,7 @@ Ghi trong file cấu hình, mục `source.metadata`. Thiếu một mục thì co
 
 ### 2.3 Quy tắc
 
-1. **Ô trống khác 0.** Ô `quantity` trống thì số của nhóm máu đó trong ngày đó là "không biết". Bước kiểm tra dữ liệu dừng pipeline thay vì coi là 0. Tổng của một chế phẩm trong ngày cũng là "không biết" nếu một nhóm máu không biết.
+1. **Ô trống khác 0.** Ô `quantity` trống thì số của nhóm máu đó trong ngày đó là "không biết". Tổng của một chế phẩm trong ngày cũng là "không biết" nếu một nhóm máu không biết. *(Sửa ở 0.3)* Ngày "không biết" được tính như **ngày thiếu**: bước kiểm tra dừng pipeline nếu tổng số ngày thiếu vượt `max_missing_days`; trong giới hạn thì ngày đó được điền và **không chấm điểm**. Không bao giờ coi là 0.
 2. **Ngày không có sự kiện = 0**, chỉ vì `coverage_start`–`coverage_end` khai báo file phủ đủ. Sự kiện nằm ngoài khoảng đó (tính theo giờ chốt) là lỗi.
 3. **Chỉ dựng chuỗi cho nhóm có trong nhật ký.** Chế phẩm × nhóm máu không có dòng nào trong file thì không có chuỗi (không tự tạo chuỗi toàn 0). Trong dữ liệu giả, vài nhóm Rh âm hiếm không có sự kiện nào trong 60 ngày.
 4. **Không nhận cột lạ.** File có cột ngoài contract (ví dụ mã bệnh nhân) bị từ chối toàn bộ.
@@ -101,6 +103,19 @@ Mọi lỗi được gom lại và báo một lần, kèm số dòng ví dụ.
 - Nguồn `hospital_log` không nằm trong danh sách nguồn công khai, nên kết quả **chỉ được ghi vào `data/private_reports/`**; ghi chỗ khác thì code từ chối trước khi đọc dữ liệu.
 - Cấu hình phải chọn `measure` (`issued`, `returned` hoặc `net` = xuất − trả). Chưa có mặc định vì target chưa chốt ([tài liệu 12](12-de-xuat-target-chu-ky-dat-mau.md)).
 
+### 2.5 Phiên bản 0.3: theo hình dạng sổ viết tay
+
+Nguồn dữ liệu vận hành đầy đủ duy nhất của bệnh viện là **sổ viết tay** (khoảng 10 năm). Theo phạm vi OCR đã chốt (04/12/2026), sổ chỉ cho được ngày giờ, chế phẩm và số lượng; chưa biết có cột nhóm máu không, và túi trả về rất hiếm. Contract 0.3 vì vậy cho phép thiếu hai phần, nhưng phải **khai báo**:
+
+| Mục metadata mới | Giá trị | Khi `false` |
+|---|---|---|
+| `has_abo` | `true` / `false` | **Không được** có cột `abo`, `rh`. Chỉ dựng chuỗi theo chế phẩm (`RBC_ALL`...), không có chuỗi theo nhóm máu |
+| `has_returns` | `true` / `false` | Cột `event_type` không bắt buộc (mọi dòng là `ISSUE`; có dòng `RETURN` là lỗi). Không cần `returns_booked_on` |
+
+Cột tối thiểu: `event_time`, `product` (và `quantity` nếu `row_unit: quantity`).
+
+Quy tắc thêm: ô còn **dấu ditto** (`//`, nghĩa là "như dòng trên") bị từ chối. Người chép sổ (hoặc bước OCR) phải thay bằng giá trị dòng trên trước khi đưa vào; để nguyên thì không biết đó là số mấy.
+
 ## 3. Dữ liệu giả
 
 [`synthetic_hospital.py`](../../src/bloodcast/synthetic_hospital.py) sinh nhật ký đúng contract. **Mọi con số là tự đặt**, không lấy từ bệnh viện nào: số lần cấp phát, số túi mỗi lần (1–3), tỷ lệ nhóm máu, tỷ lệ và thời gian trả về. Thời điểm cấp phát rải ngẫu nhiên trong ngày nghiệp vụ; dòng trả ghi thời điểm trả (2–48 giờ sau). Sinh được cả hai kiểu `row_unit`; có thể chèn ô `quantity` trống (`--blank-rate`).
@@ -111,6 +126,11 @@ Mọi lỗi được gom lại và báo một lần, kèm số dòng ví dụ.
 ```
 
 Kết quả chạy thử không nói gì về bệnh viện: chỉ chứng minh đường đi của dữ liệu.
+
+**Thêm ngày 05/12/2026** (chi tiết ở tài liệu 17):
+- `--anchor-zenodo`: tổng số túi mỗi ngày lấy từ nhu cầu tiểu cầu **thật** của Zenodo, chỉ phần chia theo chế phẩm, nhóm máu, giờ là giả. File có kèm `.provenance.json` (sha256); nguồn công khai `simulated_log` chỉ nhận file có giấy này.
+- `--profile book`: chỉ còn các cột sổ viết tay cho được (contract 0.3, `has_abo` và `has_returns` là `false`).
+- `--noise blank=20,dup=5,outside=1,product=1`: cài lỗi chép sổ. Ô trống thành ngày "không biết"; dòng chép hai lần **không phát hiện được** bằng contract (chỉ thấy trong ghi chú số dòng giống hệt); sai năm và đọc sai mã chế phẩm làm contract dừng.
 
 **Test** (33 trường hợp):
 - Một nhật ký viết tay: đếm đúng từng ngày theo giờ chốt (06:59 ngày 02 thuộc ngày 01), ngày không có sự kiện là 0, ròng theo ngày có thể âm. Đổi giờ chốt thì số theo ngày đổi đúng.
