@@ -52,9 +52,9 @@ thesis/
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/pip install -e .
 .venv/bin/python -m pytest                                          # chạy test
 git config core.hooksPath .githooks                                 # bật hook chặn commit dữ liệu / secret (mỗi bản clone một lần)
-.venv/bin/python -m bloodcast.pipeline --config configs/zenodo_v2.yaml # chạy pipeline (v2; v1: configs/zenodo.yaml)
-.venv/bin/python -m bloodcast.ops.simulate --config configs/ops_zenodo.yaml --scenario normal  # mô phỏng vận hành 2019
-BLOODCAST_DB=data/ops/zenodo_normal.db .venv/bin/uvicorn bloodcast.api:app             # API: http://127.0.0.1:8000/docs
+.venv/bin/python -m bloodcast.pipeline --config configs/public/zenodo_daily.yaml       # backtest trên dữ liệu thật Zenodo
+.venv/bin/python -m bloodcast.ops.simulate --config configs/public/ops_zenodo_daily.yaml  # replay vận hành năm 2019
+BLOODCAST_DB=data/ops/public_zenodo.db .venv/bin/uvicorn bloodcast.api:app             # API: http://127.0.0.1:8000/docs
 .venv/bin/mlflow ui --backend-store-uri sqlite:///mlflow.db         # xem các lần chạy và model registry trên MLflow
 ```
 Dữ liệu Zenodo phải được tải trước vào `data/external/zenodo_procurement/` (xem tài liệu 03, mục 3.6).
