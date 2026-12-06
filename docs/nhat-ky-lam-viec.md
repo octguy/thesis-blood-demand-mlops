@@ -330,16 +330,16 @@
 | Quyết định có dùng Malaysia theo cơ sở / Ghana làm dữ liệu thử thêm không | Nhóm | Bằng chứng cho câu hỏi "tháng hay ngày" ở tài liệu 14, mục 6. Hai nguồn này **không có giấy phép**: muốn đưa số vào báo cáo thì phải hỏi chủ dữ liệu |
 | Quyết định có sửa tài liệu 03 về bài Đài Loan, và có ghi "Nam Ninh" vào các chỗ gọi nguồn Zenodo là "bệnh viện" (tài liệu 03, 07, 08, `configs/holidays_cn.yaml`) không | Nhóm | Toàn văn bài Liang (04/12) xác nhận nguồn là **một bệnh viện** ở Nam Ninh, nên cách gọi "bệnh viện" là đúng; đính chính "trung tâm máu" ở tài liệu 13 đã sửa lại. Câu về bài Đài Loan vẫn chỉ ghi trong tài liệu 13 |
 | Chạy ETS/SARIMA trên dữ liệu Malaysia; quyết định có đưa kết quả ETS/SARIMA vào `reports/` không | Nhóm | Đã có code và kết quả Zenodo (01/12), chưa commit báo cáo. Chạy lại 06/12: các dòng cũ trùng khớp, chưa ghi đè báo cáo đã commit |
-| Quyết định 6 điểm ở tài liệu 12 (target, cách báo cáo chi phí, tiểu cầu, mức chi tiết, mức bù, thời gian để riêng) | Nhóm + thầy | Chưa code target theo chu kỳ trước khi chốt |
+| Quyết định 6 điểm ở tài liệu 12 (target, cách báo cáo chi phí, tiểu cầu, mức chi tiết, mức bù, thời gian để riêng) | Nhóm + thầy | Chưa code target theo chu kỳ trước khi chốt 06/12: dự báo theo ngày hay theo chu kỳ chưa quyết, chờ có đủ dữ liệu. |
 | Gửi bệnh viện các câu hỏi ở tài liệu 11, mục 4 (giờ chốt ngày, một dòng là một túi hay nhiều túi, dòng trả ghi thời điểm nào, có giờ từng sự kiện không...) | Nhóm | Câu trả lời có thể đổi contract |
 | Quyết định có giữ mã bệnh nhân / mã yêu cầu đã ẩn danh làm cột tùy chọn không (chỉ để nối dòng trả) | Nhóm | Câu hỏi mở ở tài liệu 11, mục 4; chưa code |
 | Quyết định hai câu lấy từ phỏng vấn trong tài liệu 11 (mục 1) và 12 (mục 3) | Nhóm | Quyết trước khi push |
 | Bạn cùng nhóm làm quiz đầu vào, chốt phân vai 2A/2B | Nhóm | Ghi kết quả vào tài liệu 09, mục 1 |
 | Học M5 → M7 → M6 theo tài liệu 09 | Thịnh | Khoảng 20–30 giờ |
 | Đồng ý push để CI/CD chạy lần đầu | Nhóm | Hơn 60 commit đang ở máy; CI chỉ chạy khi có trên GitHub. Khóa GitHub trên máy chủ thiếu quyền sửa file GitHub Actions: chạy `gh auth refresh -h github.com -s workflow` hoặc push từ máy cá nhân |
-| Xin ảnh trang đầu sổ cấp phát thật và phép chụp sổ; xác nhận sổ có cột nhóm máu không | Nhóm | Bước chép sổ ra CSV (contract 0.3) chỉ làm sau khi có ảnh. Tài liệu 17, mục 6 |
+| Xin ảnh trang đầu sổ cấp phát thật và phép chụp sổ; xác nhận sổ có cột nhóm máu không | Nhóm | Bước chép sổ ra CSV (contract 0.3) chỉ làm sau khi có ảnh. Tài liệu 17, mục 6 06/12: có thể xin được nhưng có thể không kịp; chép bằng OCR. |
 | Tạo lịch nghỉ lễ Việt Nam `configs/holidays_vn.yaml` | Nhóm / Claude | Mẫu cấu hình dữ liệu thật đã trỏ tới file này; cần đúng ngày nghỉ chính thức từng năm |
-| Quyết định có thêm điều kiện về độ dư vào quality gate không | Nhóm | Pinball ở phân vị 0,9 để champion đặt dư mà vẫn thắng (tài liệu 17, mục 5.2) |
+| Quyết định có thêm điều kiện về độ dư vào quality gate không | Nhóm | Pinball ở phân vị 0,9 để champion đặt dư mà vẫn thắng (tài liệu 17, mục 5.2) 06/12: chưa thêm. Bệnh viện hiện chỉ mua máu để giữ tồn kho ở mức ngưỡng; cần hỏi mức ngưỡng từng chế phẩm. |
 | Build lại Docker với cấu hình mặc định mới | Claude | Các container đang chạy vẫn dùng cấu hình Zenodo cũ; `docker compose up -d --build` sẽ thay |
 | Quyết định có tự deploy lên máy chủ không (cần khóa SSH lưu trên GitHub) | Nhóm | Hiện máy chủ tự kéo image: tài liệu 16, mục 3.8 |
 | Đồng ý cài PyTorch để thử model huấn luyện sẵn (Chronos) trên Zenodo | Nhóm | Khoảng 1–2 GB; phần thí nghiệm của kế hoạch v4 |

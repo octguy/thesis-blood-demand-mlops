@@ -148,15 +148,22 @@ gantt
 ## 8. Câu hỏi cho thầy
 
 1. Không có dữ liệu bệnh viện thì kết quả chính là hệ thống trên dữ liệu công khai + đường chuyển đổi đã chạy thử bằng dữ liệu giả: có được không?
+   **Trả lời:** dùng dữ liệu giả là được.
 2. Có xin được ảnh sổ và phép chụp không? Chép bằng OCR hay gõ tay?
+   **Trả lời:** có thể xin được nhưng có thể không kịp. Chép bằng OCR.
 3. Dự báo theo ngày có đủ, hay cần theo chu kỳ đặt máu?
+   **Trả lời:** chưa quyết, chờ có đủ dữ liệu.
 4. Bệnh viện có quan tâm lượng đặt dư không? Nếu có, cần thêm điều kiện vào quality gate.
+   **Trả lời:** hiện bệnh viện chỉ mua máu để giữ tồn kho ở mức ngưỡng.
 
 Demo: dashboard replay năm 2019, khoảng 10 phút.
 
 ---
 
 ## Ghi chú buổi họp
-- Thầy trả lời:
-- Quyết định:
+- Trả lời: ghi dưới từng câu ở mục 8.
+- Quyết định: kết quả chính của khóa luận dùng dữ liệu công khai + dữ liệu giả. Giữ dự báo theo ngày cho đến khi có đủ dữ liệu để chọn ngày hay chu kỳ. Chưa thêm điều kiện về đặt dư vào quality gate.
 - Việc cần làm tiếp:
+  - Xin ảnh trang sổ; song song chuẩn bị bước OCR để không phụ thuộc vào thời điểm có ảnh.
+  - Hỏi bệnh viện mức ngưỡng tồn kho của từng chế phẩm và cách đặt ra mức đó.
+  - Tạo lịch nghỉ lễ Việt Nam.
