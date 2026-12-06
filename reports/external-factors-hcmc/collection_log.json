@@ -39,8 +39,8 @@
     "errors": 0
   },
   "build": {
-    "started": "2026-12-06T16:45:43",
-    "finished": "2026-12-06T16:45:43",
+    "started": "2026-12-06T17:05:31",
+    "finished": "2026-12-06T17:05:31",
     "news_days": 3993,
     "dengue_weeks_by_source": {
       "missing": 336,
@@ -60,6 +60,16 @@
       2026
     ],
     "daily_rows": 3993,
-    "daily_columns": 35
+    "daily_columns": 35,
+    "numeric_rows": 3993,
+    "numeric_columns": 81,
+    "numeric_types": {
+      "count": 23,
+      "binary": 18,
+      "normalized": 14,
+      "z-score": 14,
+      "continuous": 9,
+      "ordinal": 3
+    }
   }
 }

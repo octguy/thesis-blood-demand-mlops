@@ -66,3 +66,43 @@ def test_dengue_weekly_uses_median_and_cumulative_difference():
     w = _dengue_weekly(ext).set_index("report_week")
     assert w.loc[30, "dengue_cases_week"] == 105                  # trung vị 2 bài
     assert w.loc[31, "dengue_cases_week"] == 150                  # từ chênh lệch cộng dồn
+
+
+def test_numeric_table_is_all_numeric_and_leak_free():
+    import numpy as np
+
+    from bloodcast.external.numeric import to_numeric
+
+    idx = pd.date_range("2025-06-01", periods=400, freq="D", name="date")
+    rng = np.random.default_rng(0)
+    d = pd.DataFrame(index=idx)
+    d["holiday_name"] = None
+    d.loc["2025-09-02", "holiday_name"] = "Quốc khánh"
+    d.loc["2025-09-01", "holiday_name"] = "Quốc khánh (nghỉ bù)"
+    d["is_holiday"] = d["holiday_name"].notna().astype(int)
+    d["covid_restriction_level"] = 0
+    d["covid_restriction_event"] = None
+    d["weather_tavg"] = 28.0
+    d["weather_prcp"] = np.nan
+    d["weather_tsun"] = np.nan
+    d["news_dengue"] = rng.integers(0, 5, len(idx))
+    d["news_total_articles"] = 400
+    # Tuần bắt đầu 2025-06-02 có 100 ca → biết được từ 2025-06-09, dùng tối đa đến 2025-06-30
+    grid = pd.DataFrame({"week_start": [pd.Timestamp("2025-06-02")], "dengue_cases_week_best": [100.0],
+                         "source": ["observed"]})
+    n = to_numeric(d, grid)
+
+    assert all(pd.api.types.is_numeric_dtype(n[c]) for c in n.columns)
+    assert "weather_tsun" not in n and "holiday_name" not in n
+    assert n.loc["2025-09-02", "holiday_national_day"] == 1 and n.loc["2025-09-01", "holiday_compensatory"] == 1
+    assert n.loc["2025-06-30", "hcmc_merged_2025"] == 0 and n.loc["2025-07-01", "hcmc_merged_2025"] == 1
+    assert n["weather_prcp_missing"].eq(1).all()
+    assert np.isnan(n.loc["2025-06-08", "dengue_cases_last_week"]) and n.loc["2025-06-08", "dengue_missing"] == 1
+    assert n.loc["2025-06-09", "dengue_cases_last_week"] == 100 and n.loc["2025-06-09", "dengue_from_observed"] == 1
+    assert n.loc["2025-06-30", "dengue_value_age_days"] == 21 and n.loc["2025-07-01", "dengue_missing"] == 1
+    # Tỉ lệ trên 1.000 bài; z-score không đổi khi thay đổi dữ liệu TƯƠNG LAI
+    assert n["news_dengue_per1k_7d"].iloc[6] == round(1000 * d["news_dengue"].iloc[:7].sum() / 2800, 3)
+    d2 = d.copy()
+    d2.loc[d2.index[-1], "news_dengue"] = 500
+    n2 = to_numeric(d2, grid)
+    pd.testing.assert_series_equal(n["news_dengue_per1k_7d_z"].iloc[:-1], n2["news_dengue_per1k_7d_z"].iloc[:-1])

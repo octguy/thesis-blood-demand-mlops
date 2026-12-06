@@ -7,6 +7,7 @@ Bảng đầu ra chính:
 - dengue_hcmc_weekly.csv:      số ca sốt xuất huyết TP.HCM theo tuần (đồng thuận giữa nhiều bài)
 - dengue_hcmc_extractions.csv: từng con số trích ra + link bài (để kiểm tra lại)
 - traffic_hcmc_extractions.csv
+- factors_hcmc_daily_numeric.csv (+ _dictionary.csv): bản toàn số của bảng ngày, xem numeric.py
 Không có nội dung bài báo trong reports/ (chỉ link, ngày, con số).
 """
 from __future__ import annotations
@@ -141,5 +142,7 @@ def build(cfg: dict, log=print) -> dict:
 
     daily.to_csv(out / "factors_hcmc_daily.csv")
     info.update({"daily_rows": len(daily), "daily_columns": daily.shape[1]})
+    from .numeric import build_numeric                  # bảng toàn số + data dictionary
+    info.update(build_numeric(out, log))
     log(f"[build] {info}")
     return info

@@ -1,0 +1,82 @@
+column,type,unit,description,source,missing_rate,min,max
+day_of_week,ordinal,0–6,"Thứ trong tuần, 0 = thứ Hai",calendar,0.0,0.0,6.0
+month,ordinal,1–12,Tháng,calendar,0.0,1.0,12.0
+day_of_year_sin,continuous,-1…1,"sin(2π·ngày trong năm/365,25): mùa vụ dạng vòng tròn",calendar,0.0,-1.0,1.0
+day_of_year_cos,continuous,-1…1,"cos(2π·ngày trong năm/365,25)",calendar,0.0,-1.0,1.0
+is_holiday,binary,0/1,Ngày nghỉ lễ chính thức (kể cả nghỉ bù),holidays (python),0.0,0.0,1.0
+is_weekend,binary,0/1,Thứ Bảy hoặc Chủ nhật,calendar,0.0,0.0,1.0
+is_tet_period,binary,0/1,"Ngày nghỉ Tết Nguyên Đán (29 Tết, giao thừa, mùng 1–5)",holidays (python),0.0,0.0,1.0
+days_to_tet,count,ngày,Số ngày tới mùng 1 Tết kế tiếp,holidays (python),0.0,0.0,383.0
+days_since_tet,count,ngày,Số ngày kể từ mùng 1 Tết gần nhất (trống ở đầu chuỗi),holidays (python),0.01,0.0,383.0
+holiday_new_year,binary,0/1,Tết Dương lịch,holidays (python),0.0,0.0,1.0
+holiday_hung_kings,binary,0/1,Giỗ Tổ Hùng Vương,holidays (python),0.0,0.0,1.0
+holiday_reunification,binary,0/1,30/4,holidays (python),0.0,0.0,1.0
+holiday_labour_day,binary,0/1,1/5,holidays (python),0.0,0.0,1.0
+holiday_national_day,binary,0/1,Quốc khánh 2/9 (và ngày liền kề),holidays (python),0.0,0.0,1.0
+holiday_compensatory,binary,0/1,Ngày nghỉ bù / nghỉ thay,holidays (python),0.0,0.0,1.0
+weather_tavg,continuous,°C,Nhiệt độ trung bình ngày,"Meteostat, trạm Tân Sơn Nhất 48900",0.066,21.8,33.0
+weather_tmin,continuous,°C,Nhiệt độ thấp nhất,Meteostat 48900,0.068,18.0,30.0
+weather_tmax,continuous,°C,Nhiệt độ cao nhất,Meteostat 48900,0.068,25.0,39.0
+weather_prcp,continuous,mm,"Lượng mưa ngày (thiếu nhiều, xem weather_prcp_missing)",Meteostat 48900,0.662,0.0,56.1
+weather_wdir,continuous,độ (0–360),Hướng gió trung bình,Meteostat 48900,0.215,0.0,359.0
+weather_wspd,continuous,km/h,Tốc độ gió trung bình,Meteostat 48900,0.068,3.2,24.0
+weather_pres,continuous,hPa,Áp suất mực nước biển,Meteostat 48900,0.086,968.7,1016.3
+weather_missing,binary,0/1,1 = trạm không có số đo nhiệt độ ngày này,tính từ Meteostat,0.0,0.0,1.0
+weather_prcp_missing,binary,0/1,1 = không có số đo lượng mưa,tính từ Meteostat,0.0,0.0,1.0
+covid_restriction_level,ordinal,0–4,"Mức giãn cách ở TP.HCM: 0 không, 1 thấp, 2 trung bình, 3 cao, 4 rất cao","configs/external/hcmc_events.yaml (văn bản chỉ thị, có link)",0.0,0.0,4.0
+covid_restriction_any,binary,0/1,Có bất kỳ biện pháp giãn cách nào,hcmc_events.yaml,0.0,0.0,1.0
+covid_restriction_high,binary,0/1,Giãn cách mức cao trở lên (≥ 3),hcmc_events.yaml,0.0,0.0,1.0
+covid_vn_new_cases,count,ca,Ca COVID-19 mới toàn quốc (0 trước 04/01/2020; trống sau 01/12/2023),WHO,0.276,-24.0,454212.0
+covid_vn_new_cases_7d,count,ca/7 ngày,Tổng ca mới 7 ngày gần nhất (kể cả ngày t),WHO,0.277,0.0,1918177.0
+covid_vn_new_deaths,count,ca,Ca tử vong COVID-19 mới toàn quốc,WHO,0.276,0.0,804.0
+covid_vn_new_deaths_7d,count,ca/7 ngày,Tổng ca tử vong 7 ngày gần nhất,WHO,0.277,0.0,2865.0
+covid_vn_reported,binary,0/1,1 = WHO còn số liệu ngày này,WHO,0.0,0.0,1.0
+news_dengue,count,bài,Số bài về sốt xuất huyết trong ngày,"sitemap Tuổi Trẻ, Thanh Niên",0.0,0.0,7.0
+news_dengue_hcmc,count,bài,Số bài về sốt xuất huyết có nhắc TP.HCM trong ngày,"sitemap Tuổi Trẻ, Thanh Niên",0.0,0.0,5.0
+news_covid,count,bài,Số bài về COVID-19 trong ngày,"sitemap Tuổi Trẻ, Thanh Niên",0.0,0.0,208.0
+news_covid_hcmc,count,bài,Số bài về COVID-19 có nhắc TP.HCM trong ngày,"sitemap Tuổi Trẻ, Thanh Niên",0.0,0.0,68.0
+news_traffic_accident,count,bài,Số bài về tai nạn giao thông trong ngày,"sitemap Tuổi Trẻ, Thanh Niên",0.0,0.0,33.0
+news_traffic_accident_hcmc,count,bài,Số bài về tai nạn giao thông có nhắc TP.HCM trong ngày,"sitemap Tuổi Trẻ, Thanh Niên",0.0,0.0,6.0
+news_fire_explosion,count,bài,Số bài về cháy nổ trong ngày,"sitemap Tuổi Trẻ, Thanh Niên",0.0,0.0,47.0
+news_fire_explosion_hcmc,count,bài,Số bài về cháy nổ có nhắc TP.HCM trong ngày,"sitemap Tuổi Trẻ, Thanh Niên",0.0,0.0,12.0
+news_blood_supply,count,bài,Số bài về hiến máu / thiếu máu trong ngày,"sitemap Tuổi Trẻ, Thanh Niên",0.0,0.0,5.0
+news_blood_supply_hcmc,count,bài,Số bài về hiến máu / thiếu máu có nhắc TP.HCM trong ngày,"sitemap Tuổi Trẻ, Thanh Niên",0.0,0.0,2.0
+news_flood_storm,count,bài,"Số bài về ngập lụt, bão trong ngày","sitemap Tuổi Trẻ, Thanh Niên",0.0,0.0,74.0
+news_flood_storm_hcmc,count,bài,"Số bài về ngập lụt, bão có nhắc TP.HCM trong ngày","sitemap Tuổi Trẻ, Thanh Niên",0.0,0.0,18.0
+news_hand_foot_mouth,count,bài,Số bài về tay chân miệng trong ngày,"sitemap Tuổi Trẻ, Thanh Niên",0.0,0.0,10.0
+news_hand_foot_mouth_hcmc,count,bài,Số bài về tay chân miệng có nhắc TP.HCM trong ngày,"sitemap Tuổi Trẻ, Thanh Niên",0.0,0.0,4.0
+news_total_articles,count,bài,Tổng số bài Tuổi Trẻ + Thanh Niên đăng trong ngày,sitemap 2 báo,0.0,109.0,1505.0
+news_dengue_per1k_7d,normalized,bài / 1.000 bài,Số bài về sốt xuất huyết trên 1.000 bài của 7 ngày gần nhất,tính toán,0.002,0.0,9.437
+news_dengue_per1k_7d_z,z-score,độ lệch chuẩn,Tỉ lệ bài về sốt xuất huyết (7 ngày) so với trung bình 365 ngày trước đó: (x − mean) / std,tính toán,0.024,-1.24,8.088
+news_dengue_hcmc_per1k_7d,normalized,bài / 1.000 bài,Số bài về sốt xuất huyết có nhắc TP.HCM trên 1.000 bài của 7 ngày gần nhất,tính toán,0.002,0.0,5.73
+news_dengue_hcmc_per1k_7d_z,z-score,độ lệch chuẩn,Tỉ lệ bài về sốt xuất huyết có nhắc TP.HCM (7 ngày) so với trung bình 365 ngày trước đó: (x − mean) / std,tính toán,0.054,-0.721,14.517
+news_covid_per1k_7d,normalized,bài / 1.000 bài,Số bài về COVID-19 trên 1.000 bài của 7 ngày gần nhất,tính toán,0.002,0.0,364.242
+news_covid_per1k_7d_z,z-score,độ lệch chuẩn,Tỉ lệ bài về COVID-19 (7 ngày) so với trung bình 365 ngày trước đó: (x − mean) / std,tính toán,0.024,-1.842,26.138
+news_covid_hcmc_per1k_7d,normalized,bài / 1.000 bài,Số bài về COVID-19 có nhắc TP.HCM trên 1.000 bài của 7 ngày gần nhất,tính toán,0.002,0.0,96.973
+news_covid_hcmc_per1k_7d_z,z-score,độ lệch chuẩn,Tỉ lệ bài về COVID-19 có nhắc TP.HCM (7 ngày) so với trung bình 365 ngày trước đó: (x − mean) / std,tính toán,0.096,-1.171,23.765
+news_traffic_accident_per1k_7d,normalized,bài / 1.000 bài,Số bài về tai nạn giao thông trên 1.000 bài của 7 ngày gần nhất,tính toán,0.002,0.608,37.089
+news_traffic_accident_per1k_7d_z,z-score,độ lệch chuẩn,Tỉ lệ bài về tai nạn giao thông (7 ngày) so với trung bình 365 ngày trước đó: (x − mean) / std,tính toán,0.024,-2.424,7.976
+news_traffic_accident_hcmc_per1k_7d,normalized,bài / 1.000 bài,Số bài về tai nạn giao thông có nhắc TP.HCM trên 1.000 bài của 7 ngày gần nhất,tính toán,0.002,0.0,5.099
+news_traffic_accident_hcmc_per1k_7d_z,z-score,độ lệch chuẩn,Tỉ lệ bài về tai nạn giao thông có nhắc TP.HCM (7 ngày) so với trung bình 365 ngày trước đó: (x − mean) / std,tính toán,0.024,-1.837,6.426
+news_fire_explosion_per1k_7d,normalized,bài / 1.000 bài,Số bài về cháy nổ trên 1.000 bài của 7 ngày gần nhất,tính toán,0.002,0.0,48.826
+news_fire_explosion_per1k_7d_z,z-score,độ lệch chuẩn,Tỉ lệ bài về cháy nổ (7 ngày) so với trung bình 365 ngày trước đó: (x − mean) / std,tính toán,0.024,-1.786,14.628
+news_fire_explosion_hcmc_per1k_7d,normalized,bài / 1.000 bài,Số bài về cháy nổ có nhắc TP.HCM trên 1.000 bài của 7 ngày gần nhất,tính toán,0.002,0.0,6.213
+news_fire_explosion_hcmc_per1k_7d_z,z-score,độ lệch chuẩn,Tỉ lệ bài về cháy nổ có nhắc TP.HCM (7 ngày) so với trung bình 365 ngày trước đó: (x − mean) / std,tính toán,0.024,-1.281,8.54
+news_blood_supply_per1k_7d,normalized,bài / 1.000 bài,Số bài về hiến máu / thiếu máu trên 1.000 bài của 7 ngày gần nhất,tính toán,0.002,0.0,6.625
+news_blood_supply_per1k_7d_z,z-score,độ lệch chuẩn,Tỉ lệ bài về hiến máu / thiếu máu (7 ngày) so với trung bình 365 ngày trước đó: (x − mean) / std,tính toán,0.024,-1.283,10.8
+news_blood_supply_hcmc_per1k_7d,normalized,bài / 1.000 bài,Số bài về hiến máu / thiếu máu có nhắc TP.HCM trên 1.000 bài của 7 ngày gần nhất,tính toán,0.002,0.0,1.018
+news_blood_supply_hcmc_per1k_7d_z,z-score,độ lệch chuẩn,Tỉ lệ bài về hiến máu / thiếu máu có nhắc TP.HCM (7 ngày) so với trung bình 365 ngày trước đó: (x − mean) / std,tính toán,0.041,-0.505,12.441
+news_flood_storm_per1k_7d,normalized,bài / 1.000 bài,"Số bài về ngập lụt, bão trên 1.000 bài của 7 ngày gần nhất",tính toán,0.002,0.0,70.068
+news_flood_storm_per1k_7d_z,z-score,độ lệch chuẩn,"Tỉ lệ bài về ngập lụt, bão (7 ngày) so với trung bình 365 ngày trước đó: (x − mean) / std",tính toán,0.024,-1.033,11.822
+news_flood_storm_hcmc_per1k_7d,normalized,bài / 1.000 bài,"Số bài về ngập lụt, bão có nhắc TP.HCM trên 1.000 bài của 7 ngày gần nhất",tính toán,0.002,0.0,19.756
+news_flood_storm_hcmc_per1k_7d_z,z-score,độ lệch chuẩn,"Tỉ lệ bài về ngập lụt, bão có nhắc TP.HCM (7 ngày) so với trung bình 365 ngày trước đó: (x − mean) / std",tính toán,0.024,-0.827,18.318
+news_hand_foot_mouth_per1k_7d,normalized,bài / 1.000 bài,Số bài về tay chân miệng trên 1.000 bài của 7 ngày gần nhất,tính toán,0.002,0.0,8.217
+news_hand_foot_mouth_per1k_7d_z,z-score,độ lệch chuẩn,Tỉ lệ bài về tay chân miệng (7 ngày) so với trung bình 365 ngày trước đó: (x − mean) / std,tính toán,0.024,-1.036,11.59
+news_hand_foot_mouth_hcmc_per1k_7d,normalized,bài / 1.000 bài,Số bài về tay chân miệng có nhắc TP.HCM trên 1.000 bài của 7 ngày gần nhất,tính toán,0.002,0.0,4.404
+news_hand_foot_mouth_hcmc_per1k_7d_z,z-score,độ lệch chuẩn,Tỉ lệ bài về tay chân miệng có nhắc TP.HCM (7 ngày) so với trung bình 365 ngày trước đó: (x − mean) / std,tính toán,0.155,-0.691,18.873
+dengue_cases_last_week,count,ca/tuần,Số ca sốt xuất huyết TP.HCM của tuần gần nhất đã kết thúc và đã biết,trích từ bài báo (dengue_hcmc_weekly_full.csv),0.538,-29900.5,4142.0
+dengue_value_age_days,count,ngày,Số ngày từ lúc tuần đó được biết đến ngày t (0–21),tính toán,0.538,0.0,21.0
+dengue_from_observed,binary,0/1,Số ca lấy trực tiếp từ báo,tính toán,0.0,0.0,1.0
+dengue_from_interpolated,binary,0/1,Số ca nội suy từ số cộng dồn,tính toán,0.0,0.0,1.0
+dengue_missing,binary,0/1,1 = không có số ca nào trong 3 tuần gần nhất,tính toán,0.0,0.0,1.0
+hcmc_merged_2025,binary,0/1,"1 từ 01/07/2025: TP.HCM sáp nhập Bình Dương, Bà Rịa – Vũng Tàu",Nghị quyết 202/2025/QH15,0.0,0.0,1.0
