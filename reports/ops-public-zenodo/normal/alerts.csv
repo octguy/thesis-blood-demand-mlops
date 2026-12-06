@@ -1,0 +1,17 @@
+date,rule,level,value,threshold,detail
+2019-01-28,demand_drift,CRITICAL,0.6546620635355654,0.25,PSI nhu cầu 0.65: phân phối thay đổi lớn
+2019-02-02,error_too_high,CRITICAL,7.432142857142858,5.752602739726026,Sai số phân vị (pinball) TB 7.432 > 1.5× mức tham chiếu 3.835
+2019-02-18,demand_drift,WARNING,0.18537122402274092,0.1,PSI nhu cầu 0.19: phân phối thay đổi vừa
+2019-03-25,demand_drift,WARNING,0.15176131685472324,0.1,PSI nhu cầu 0.15: phân phối thay đổi vừa
+2019-04-15,demand_drift,CRITICAL,0.3415154249895304,0.25,PSI nhu cầu 0.34: phân phối thay đổi lớn
+2019-06-17,demand_drift,WARNING,0.17557209877174157,0.1,PSI nhu cầu 0.18: phân phối thay đổi vừa
+2019-07-29,demand_drift,WARNING,0.23983751111732118,0.1,PSI nhu cầu 0.24: phân phối thay đổi vừa
+2019-09-09,demand_drift,CRITICAL,0.3233295018811826,0.25,PSI nhu cầu 0.32: phân phối thay đổi lớn
+2019-09-16,demand_drift,WARNING,0.2131407249594796,0.1,PSI nhu cầu 0.21: phân phối thay đổi vừa
+2019-09-30,demand_drift,CRITICAL,0.32659286965834156,0.25,PSI nhu cầu 0.33: phân phối thay đổi lớn
+2019-10-14,demand_drift,WARNING,0.19939376475972348,0.1,PSI nhu cầu 0.20: phân phối thay đổi vừa
+2019-11-11,demand_drift,CRITICAL,0.32251202358247677,0.25,PSI nhu cầu 0.32: phân phối thay đổi lớn
+2019-12-05,error_too_high,CRITICAL,7.160714285714286,5.752602739726026,Sai số phân vị (pinball) TB 7.161 > 1.5× mức tham chiếu 3.835
+2019-12-13,coverage_too_low,CRITICAL,0.6071428571428571,0.6253424657534247,tỷ lệ ngày đủ hàng 28 ngày 0.61 < 0.63
+2019-12-15,coverage_too_low,CRITICAL,0.6071428571428571,0.6253424657534247,tỷ lệ ngày đủ hàng 28 ngày 0.61 < 0.63
+2019-12-19,coverage_too_low,CRITICAL,0.6071428571428571,0.6253424657534247,tỷ lệ ngày đủ hàng 28 ngày 0.61 < 0.63

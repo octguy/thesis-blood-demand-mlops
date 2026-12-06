@@ -1,0 +1,7 @@
+series,range,lower,upper,nominal,coverage,width,interval_score,crossed
+platelet_total,gradient_boosting_80,gradient_boosting_q10,gradient_boosting_q90,0.8,0.6895604395604396,34.089195069704914,74.24823187220214,0
+platelet_emergency,gradient_boosting_80,gradient_boosting_q10,gradient_boosting_q90,0.8,0.8571428571428571,2.8779236115226174,5.504464528540634,0
+platelet_regular,gradient_boosting_80,gradient_boosting_q10,gradient_boosting_q90,0.8,0.6703296703296703,33.17079020680117,73.73978003222878,0
+platelet_total,moving_average_7_80,moving_average_7_q10,moving_average_7_q90,0.8,0.760989010989011,45.40470957613815,82.96593406593408,0
+platelet_emergency,moving_average_7_80,moving_average_7_q10,moving_average_7_q90,0.8,0.8543956043956044,3.4997645211930934,5.382810047095761,0
+platelet_regular,moving_average_7_80,moving_average_7_q10,moving_average_7_q90,0.8,0.760989010989011,45.00839874411303,82.02959183673468,0
