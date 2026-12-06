@@ -1,6 +1,6 @@
 # Báo cáo tiến độ: bản chạy thử hệ thống MLOps dự báo nhu cầu máu
 
-> Phạm vi: 28/11–06/12/2026. Chỉ dùng dữ liệu công khai (Zenodo) và dữ liệu mô phỏng; chưa có dữ liệu bệnh viện.
+> Công việc từ 28/11 đến 06/12/2026. Dữ liệu dùng: Zenodo (công khai) và dữ liệu mô phỏng sinh từ Zenodo. Chưa dùng dữ liệu bệnh viện.
 > [Bản chia sẻ](https://claude.ai/artifact/RHcy18HxAZheSRYaH4s5WX) (sửa, bình luận, tải .docx/PDF được). Chi tiết kỹ thuật: tài liệu 07, 08, 10, 16, 17 trong `docs/notes/`.
 
 ---
@@ -11,20 +11,7 @@
 
 ---
 
-## 1. Trạng thái
-
-| Thành phần | Trạng thái |
-|---|---|
-| Pipeline train và đánh giá: 10 model (baseline, ETS, SARIMA, gradient boosting), backtest theo thời gian | Chạy được |
-| Vòng lặp vận hành mỗi đêm: dự báo, giám sát, train lại, quality gate, shadow | Chạy được; mới kiểm bằng replay năm 2019 |
-| Đóng gói: Docker, dashboard, Grafana | Chạy được trên máy chủ |
-| Định dạng file cho sổ cấp phát, dữ liệu giả cùng định dạng | Có; đường chuyển sang dữ liệu thật mới chạy thử bằng dữ liệu giả |
-| Chép sổ viết tay ra file | Chưa làm (chưa có ảnh sổ, chưa có phép) |
-| Chạy trên dữ liệu bệnh viện | Chưa |
-
-Bài toán: dự báo số túi cấp phát ngày mai, theo chế phẩm. Lượng đặt = phân vị 0,9 (mức đủ ở 9/10 ngày).
-
-Luồng dữ liệu và thành phần:
+## Hệ thống hiện có
 
 ```mermaid
 flowchart TD
@@ -38,39 +25,26 @@ flowchart TD
     O --> D["API + dashboard + Grafana"]
 ```
 
-## 2. Dữ liệu
+## 1. Pipeline dự báo trên Zenodo (29/11)
 
-- **Thật:** Zenodo, số túi tiểu cầu dùng mỗi ngày của một bệnh viện ở Nam Ninh (Trung Quốc), 2016–2019, khoảng 70 túi/ngày.
-- **Giả:** nhật ký dạng sổ sinh từ tổng ngày của Zenodo. Chế phẩm, giờ và số túi mỗi dòng là ngẫu nhiên, chia theo tỷ lệ cố định; có cài lỗi chép sổ (ô trống, dòng trùng, đọc nhầm mã).
-- Hệ quả: chuỗi "hồng cầu", "huyết tương" bên dưới thực chất là chuỗi tiểu cầu Zenodo nhân một hệ số cộng nhiễu. Kết quả theo chế phẩm không nói gì về chế phẩm thật.
-- Lỗi trong dữ liệu Zenodo: cột thứ trong tuần lệch một ngày; bước kiểm tra dữ liệu bắt được và pipeline dừng.
+- Dữ liệu: số túi tiểu cầu dùng mỗi ngày của một bệnh viện ở Nam Ninh (Trung Quốc), 2016–2019, khoảng 70 túi/ngày.
+- Viết pipeline: đọc dữ liệu → kiểm tra dữ liệu → tạo feature (lag, trung bình 7 và 28 ngày, thứ, tháng) → train → backtest → ghi kết quả vào MLflow.
+- Model: hôm qua, cùng thứ tuần trước, trung bình 7 ngày, gradient boosting.
+- Backtest theo thời gian: train 2016–2018, test 2019, train lại mỗi 30 ngày. Bài báo gốc chia train/test ngẫu nhiên; không làm theo vì như vậy model được train bằng dữ liệu tương lai.
+- Bước kiểm tra dữ liệu dừng pipeline vì cột thứ trong tuần của Zenodo lệch một ngày. Đã sửa ở bước đọc dữ liệu.
+- Kết quả: gradient boosting tốt nhất (MASE 0,88), chỉ hơn trung bình 7 ngày một chút.
 
-## 3. Lựa chọn thiết kế
+## 2. Ngày lễ, dự báo phân vị, thêm model (29/11–01/12)
 
-Nét liền: đã chọn. Nét đứt: đã bỏ, kèm lý do.
+- Thêm feature ngày lễ (lịch Trung Quốc): sai số giảm khoảng 2%.
+- Thêm dự báo phân vị 0,1 / 0,5 / 0,9; lượng đặt = phân vị 0,9.
+- Thêm ETS và SARIMA.
+- Chạy cùng pipeline trên dữ liệu Malaysia bằng một file cấu hình khác, không sửa code.
+- Lúc này vẫn chấm bằng công thức chi phí của bài báo gốc.
 
-```mermaid
-flowchart LR
-    Q1["Dữ liệu để xây hệ thống?"] --> C1["Zenodo chia thành nhật ký dạng sổ<br/>nhu cầu thật, đúng định dạng sổ"]
-    Q1 -.-> X1["Bỏ: báo cáo tháng của bệnh viện<br/>quá ngắn, không được bổ sung"]
-    Q2["Đo tốt / xấu bằng gì?"] --> C2["Sai số bằng túi + tỷ lệ ngày đủ máu<br/>WAPE, pinball, coverage"]
-    Q2 -.-> X2["Bỏ: chi phí theo bài báo gốc<br/>con số tác giả tự đặt"]
-    Q3["Chia train / test thế nào?"] --> C3["Theo thời gian<br/>train 2016–2018, test 2019"]
-    Q3 -.-> X3["Bỏ: ngẫu nhiên 70/30 như bài báo<br/>lộ tương lai, kết quả lạc quan giả"]
-    Q4["Khi nào train lại?"] --> C4["Lịch 90 ngày hoặc sai số thật xấu đi<br/>drift chỉ cảnh báo"]
-    Q4 -.-> X4["Bỏ: mỗi khi có drift<br/>hơn 100 cảnh báo nặng mỗi năm"]
-    Q5["Dự báo bao xa?"] --> C5["Ngày mai, chạy mỗi đêm<br/>có số thật ngay hôm sau để chấm"]
-    Q5 -.-> X5["Để sau: cộng thành chu kỳ đặt máu<br/>khoảng dự báo bị sai"]
-    Q6["Khi có dữ liệu bệnh viện?"] --> C6["Train lại từ đầu, cùng cấu hình<br/>một lệnh kiểm tra cấu hình"]
-    Q6 -.-> X6["Bỏ: mang model Zenodo sang<br/>quy mô khác, train lại chỉ vài phút"]
-```
+## 3. Vòng lặp vận hành mỗi đêm (29/11)
 
-## 4. Cách làm
-
-- Kiểm tra dữ liệu trước khi train; lỗi nặng thì dừng.
-- Feature: lag, trung bình 7 và 28 ngày, thứ, tháng, ngày lễ (lịch Trung Quốc).
-- Backtest: train 2016–2018, test 2019, train lại mỗi 30 ngày.
-- Vận hành mỗi đêm:
+Viết vòng lặp chạy mỗi đêm trên chuỗi dữ liệu, có lưu trạng thái giữa các đêm:
 
 ```mermaid
 flowchart TD
@@ -88,9 +62,28 @@ flowchart TD
     Q3 -->|có| PR["Thay champion<br/>dùng từ đêm sau"]
 ```
 
-- Chuyển sang dữ liệu thật: sao chép cấu hình mẫu, một lệnh kiểm tra cấu hình thật trùng bản công khai (cùng model, cùng thước đo), train lại từ đầu. Đã chạy thử bằng dữ liệu giả; chưa chạy với dữ liệu thật.
+- Kiểm bằng cách replay năm 2019 từng đêm, hai kịch bản: bình thường, và nhu cầu ×1,4 từ 01/07 (tự tạo).
 
-## 5. Kết quả
+## 4. Đọc tài liệu (03–04/12)
+
+- Phân tích dataset Zenodo, Malaysia, Ghana; đọc toàn văn 8 bài liên quan.
+- Xác nhận dữ liệu Zenodo là của một bệnh viện ở Nam Ninh và bài báo gốc chia train/test ngẫu nhiên.
+
+## 5. Đóng gói (04/12)
+
+- Docker Compose: bộ lập lịch chạy vòng lặp mỗi đêm, API, dashboard, MLflow, Prometheus và Grafana. Đang chạy trên máy chủ.
+- Đã viết cấu hình CI/CD, chưa chạy lần nào.
+
+## 6. Định dạng sổ cấp phát và dữ liệu mô phỏng (02–05/12)
+
+- Sổ cấp phát viết tay ghi ngày giờ, chế phẩm, số lượng. Viết định dạng file theo đúng các cột đó; nhóm máu và túi trả về là cột tùy chọn.
+- Viết bộ sinh dữ liệu mô phỏng: lấy tổng mỗi ngày thật của Zenodo, chia thành từng dòng như sổ. Chế phẩm, giờ, số túi mỗi dòng là ngẫu nhiên theo tỷ lệ cố định; có tùy chọn cài lỗi chép sổ (ô trống, dòng trùng, đọc nhầm mã).
+- Vì chia theo tỷ lệ cố định, chuỗi "hồng cầu", "huyết tương" chỉ là chuỗi tiểu cầu Zenodo nhân hệ số cộng nhiễu. Kết quả theo chế phẩm không nói gì về chế phẩm thật.
+
+## 7. Chạy lại toàn bộ trên dữ liệu dạng sổ, đổi thước đo (06/12)
+
+- Bỏ công thức chi phí của bài báo (con số do tác giả đặt). Đổi sang WAPE, pinball loss (tính bằng túi) và tỷ lệ ngày đủ máu.
+- Viết cấu hình mẫu cho dữ liệu thật và một lệnh kiểm tra cấu hình thật trùng bản công khai. Chạy thử bằng dữ liệu giả đặt ở chỗ của dữ liệu thật.
 
 **Backtest dự báo 1 ngày, chuỗi RBC_ALL (mô phỏng), năm 2019**
 
@@ -102,7 +95,7 @@ flowchart TD
 | Gradient boosting | 21% |
 
 - Gradient boosting không hơn ETS; hơn trung bình 7 ngày 1,3 điểm.
-- Khoảng dự báo 80% chỉ chứa số thật ở 66–73% số ngày (quá hẹp).
+- Khoảng dự báo 80% chỉ chứa số thật ở 66–73% số ngày.
 - Phân vị 0,9 chứa số thật ở 80–84% số ngày, dưới mức 90%.
 
 **Replay vận hành năm 2019**
@@ -128,36 +121,21 @@ gantt
     Thay champion lần 2               :milestone, m6, 2019-10-27, 0d
 ```
 
-- Năm bình thường: tự vận hành không tốt hơn giữ model cũ.
-- Kịch bản ×1,4 do mình tự tạo: chỉ cho thấy cơ chế phát hiện và thay model hoạt động, mất 6 tuần (01/07 → 14/08). Không nói gì về nhu cầu thật.
-- Tỷ lệ đủ máu 0,93 ở năm bình thường là do đặt dư (tháng 6: đặt 66 túi, dùng 46), không phải do dự báo tốt.
+- Năm bình thường: tự vận hành không tốt hơn giữ model cũ. Tỷ lệ đủ máu 0,93 là do đặt dư (tháng 6: đặt 66 túi, dùng 46).
+- Kịch bản ×1,4: model mới được dùng sau 6 tuần. Kịch bản do mình tự tạo nên chỉ cho thấy cơ chế chạy, không nói gì về nhu cầu thật.
 
-## 6. Hạn chế
+## Chưa làm
 
-- Chưa có dữ liệu bệnh viện; chưa chép sổ.
-- Một chuỗi thật duy nhất; các chế phẩm không độc lập với nhau.
-- Chỉ dự báo 1 ngày; chưa dự báo theo chu kỳ đặt máu.
-- Chưa có lịch lễ Việt Nam.
-
-## 7. Câu hỏi cho thầy
-
-1. Không có dữ liệu bệnh viện thì kết quả chính là hệ thống trên dữ liệu công khai + đường chuyển đổi đã chạy thử bằng dữ liệu giả: có được không?
-   **Trả lời:** dùng dữ liệu giả là được.
-2. Có xin được ảnh sổ và phép chụp không? Chép bằng OCR hay gõ tay?
-   **Trả lời:** có thể xin được nhưng có thể không kịp. Chép bằng OCR.
-3. Dự báo theo ngày có đủ, hay cần theo chu kỳ đặt máu?
-   **Trả lời:** chưa quyết, chờ có đủ dữ liệu.
-4. Bệnh viện có quan tâm lượng đặt dư không? Nếu có, cần thêm điều kiện vào quality gate.
-   **Trả lời:** hiện bệnh viện chỉ mua máu để giữ tồn kho ở mức ngưỡng.
-
-Demo: dashboard replay năm 2019, khoảng 10 phút.
+- Chép sổ viết tay ra file: chưa có ảnh sổ; sẽ dùng OCR.
+- Chạy trên dữ liệu bệnh viện.
+- Lịch nghỉ lễ Việt Nam.
+- Dự báo theo chu kỳ đặt máu.
 
 ---
 
 ## Ghi chú buổi họp
-- Trả lời: ghi dưới từng câu ở mục 7.
-- Quyết định: kết quả chính của khóa luận dùng dữ liệu công khai + dữ liệu giả. Giữ dự báo theo ngày cho đến khi có đủ dữ liệu để chọn ngày hay chu kỳ. Chưa thêm điều kiện về đặt dư vào quality gate.
-- Việc cần làm tiếp:
-  - Xin ảnh trang sổ; song song chuẩn bị bước OCR để không phụ thuộc vào thời điểm có ảnh.
-  - Hỏi bệnh viện mức ngưỡng tồn kho của từng chế phẩm và cách đặt ra mức đó.
-  - Tạo lịch nghỉ lễ Việt Nam.
+
+- Dùng dữ liệu công khai + dữ liệu mô phỏng làm kết quả chính là được.
+- Ảnh sổ có thể xin được nhưng có thể không kịp; chép sổ bằng OCR.
+- Dự báo theo ngày hay theo chu kỳ đặt máu: chưa quyết, chờ có đủ dữ liệu.
+- Bệnh viện hiện chỉ mua máu để giữ tồn kho ở mức ngưỡng. Chưa thêm điều kiện về đặt dư vào quality gate; cần hỏi mức ngưỡng của từng chế phẩm.
