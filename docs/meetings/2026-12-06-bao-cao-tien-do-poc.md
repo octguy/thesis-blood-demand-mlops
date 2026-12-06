@@ -1,6 +1,6 @@
 # Báo cáo tiến độ: bản chạy thử hệ thống MLOps dự báo nhu cầu máu
 
-> Công việc từ 28/11 đến 06/12/2026. Dữ liệu dùng: Zenodo (công khai) và dữ liệu mô phỏng sinh từ Zenodo. Chưa dùng dữ liệu bệnh viện.
+> Công việc từ 28/11 đến 06/12/2026. Dữ liệu dùng cho kết quả: Zenodo (công khai). Chưa dùng dữ liệu bệnh viện.
 > [Bản chia sẻ](https://claude.ai/artifact/RHcy18HxAZheSRYaH4s5WX) (sửa, bình luận, tải .docx/PDF được). Chi tiết kỹ thuật: tài liệu 07, 08, 10, 16, 17 trong `docs/notes/`.
 
 ---
@@ -15,13 +15,12 @@
 
 ```mermaid
 flowchart TD
-    Z["Zenodo (công khai, thật)<br/>tổng tiểu cầu mỗi ngày, 2016–2019"] --> S["Bộ mô phỏng<br/>chia tổng ngày thành từng dòng như sổ<br/>giờ, chế phẩm là giả · cài lỗi chép sổ"]
-    B["Sổ cấp phát viết tay<br/>chép ra file: chưa làm (nét đứt)"] -.->|khi có| L
-    S --> L["Nhật ký dạng sổ: một định dạng chung<br/>thời điểm, chế phẩm, số túi · nhóm máu tùy chọn"]
-    L --> V["Kiểm tra dữ liệu → số túi mỗi ngày theo chế phẩm<br/>lỗi nặng thì dừng"]
-    V --> P["Pipeline phát triển model<br/>feature, 10 model, backtest theo thời gian, MLflow"]
+    Z["Zenodo<br/>tiểu cầu mỗi ngày: cấp cứu (D1), thường (D2)<br/>thời tiết: nhiệt độ cao, thấp, mưa<br/>một bệnh viện ở Nam Ninh, 2016–2019"] --> V
+    B["Sổ cấp phát viết tay (nét đứt: chưa có dữ liệu)<br/>đã viết định dạng file theo cột của sổ<br/>chưa chép sổ: chờ ảnh, sẽ dùng OCR"] -.-> V
+    V["Kiểm tra dữ liệu → chuỗi số túi theo ngày<br/>lỗi nặng thì dừng · tổng, cấp cứu, thường"]
+    V --> P["Pipeline phát triển model<br/>feature: ngày trước, thứ, lễ, thời tiết<br/>10 model, backtest theo thời gian, MLflow"]
     V --> O["Vòng lặp mỗi đêm<br/>dự báo, giám sát, train lại, gate, shadow"]
-    P -->|model tốt nhất làm champion| O
+    P --> O
     O --> D["API + dashboard + Grafana"]
 ```
 
@@ -62,7 +61,7 @@ flowchart TD
     Q3 -->|có| PR["Thay champion<br/>dùng từ đêm sau"]
 ```
 
-- Kiểm bằng cách replay năm 2019 từng đêm, hai kịch bản: bình thường, và nhu cầu ×1,4 từ 01/07 (tự tạo).
+- Kiểm bằng cách replay năm 2019 từng đêm.
 
 ## 4. Đọc tài liệu (03–04/12)
 
@@ -77,52 +76,37 @@ flowchart TD
 ## 6. Định dạng sổ cấp phát và dữ liệu mô phỏng (02–05/12)
 
 - Sổ cấp phát viết tay ghi ngày giờ, chế phẩm, số lượng. Viết định dạng file theo đúng các cột đó; nhóm máu và túi trả về là cột tùy chọn.
-- Viết bộ sinh dữ liệu mô phỏng: lấy tổng mỗi ngày thật của Zenodo, chia thành từng dòng như sổ. Chế phẩm, giờ, số túi mỗi dòng là ngẫu nhiên theo tỷ lệ cố định; có tùy chọn cài lỗi chép sổ (ô trống, dòng trùng, đọc nhầm mã).
-- Vì chia theo tỷ lệ cố định, chuỗi "hồng cầu", "huyết tương" chỉ là chuỗi tiểu cầu Zenodo nhân hệ số cộng nhiễu. Kết quả theo chế phẩm không nói gì về chế phẩm thật.
+- Viết bộ sinh dữ liệu giả cùng định dạng để kiểm tra phần đọc file. Ngày 06/12 đã chạy cả pipeline trên dữ liệu giả này rồi bỏ kết quả: các chế phẩm trong đó chỉ là chuỗi Zenodo chia theo tỷ lệ cố định, không mang thông tin gì mới.
 
-## 7. Chạy lại toàn bộ trên dữ liệu dạng sổ, đổi thước đo (06/12)
+## 7. Đổi thước đo, chạy trên dữ liệu Zenodo (06/12)
 
 - Bỏ công thức chi phí của bài báo (con số do tác giả đặt). Đổi sang WAPE, pinball loss (tính bằng túi) và tỷ lệ ngày đủ máu.
-- Viết cấu hình mẫu cho dữ liệu thật và một lệnh kiểm tra cấu hình thật trùng bản công khai. Chạy thử bằng dữ liệu giả đặt ở chỗ của dữ liệu thật.
+- Chạy backtest trên ba chuỗi có sẵn trong file: tổng, cấp cứu, thường; thêm thời tiết của ngày hôm trước làm feature. Cấu hình: `configs/public/zenodo_daily.yaml`, kết quả: `reports/public-zenodo-daily/`.
 
-**Backtest dự báo 1 ngày, chuỗi RBC_ALL (mô phỏng), năm 2019**
+**Backtest dự báo 1 ngày, năm 2019 (WAPE)**
 
-| Model | WAPE |
-|---|---|
-| Hôm qua | 24% |
-| Trung bình 7 ngày | 22% |
-| ETS | 21% |
-| Gradient boosting | 21% |
+| Model | Tổng | Thường | Cấp cứu |
+|---|---|---|---|
+| Hôm qua | 20,5% | 20,4% | 123% |
+| Trung bình 7 ngày | 19,3% | 19,3% | 105% |
+| ETS | 18,0% | 18,0% | 102% |
+| Gradient boosting | 18,2% | 18,5% | 120% |
 
-- Gradient boosting không hơn ETS; hơn trung bình 7 ngày 1,3 điểm.
-- Khoảng dự báo 80% chỉ chứa số thật ở 66–73% số ngày.
-- Phân vị 0,9 chứa số thật ở 80–84% số ngày, dưới mức 90%.
+- Tổng nhu cầu khoảng 70 túi/ngày, gần như toàn bộ là nhu cầu thường.
+- Cấp cứu trung bình 0,9 túi/ngày, 56% số ngày bằng 0: không model nào dự báo được theo ngày.
+- Với tổng: ETS tốt nhất, gradient boosting ngang ETS, hơn trung bình 7 ngày 1,1–1,3 điểm.
+- Khoảng dự báo 80% của gradient boosting chứa số thật ở 69% số ngày. Phân vị 0,9 chứa số thật ở 81% số ngày.
 
-**Replay vận hành năm 2019**
+**Replay vận hành năm 2019, tổng nhu cầu, lượng đặt = phân vị 0,9** (`reports/ops-public-zenodo/normal/`)
 
-| | Bình thường | Nhu cầu ×1,4 từ 01/07 (giả lập) |
+| | Tự vận hành | Giữ model đầu năm |
 |---|---|---|
-| Pinball (túi/ngày): tự vận hành / giữ model cũ | 2,67 / 2,66 | 3,81 / 5,74 |
-| Tỷ lệ ngày đủ máu: tự vận hành / giữ model cũ | 0,93 / 0,93 | 0,82 / 0,72 |
-| Số lần thay model | 1 | 2 |
+| Pinball (túi/ngày) | 4,05 | 4,05 |
+| Tỷ lệ ngày đủ máu | 0,90 | 0,90 |
 
-```mermaid
-gantt
-    title Kịch bản giả lập: nhu cầu ×1,4 từ 01/07 (replay 2019)
-    dateFormat YYYY-MM-DD
-    axisFormat %d/%m
-    section Sự kiện
-    Nhu cầu ×1,4 (giả lập)            :milestone, m1, 2019-07-01, 0d
-    Drift được phát hiện (PSI)        :milestone, m2, 2019-07-22, 0d
-    Sai số, ngày đủ máu vượt ngưỡng   :milestone, m3, 2019-07-30, 0d
-    Challenger qua quality gate       :milestone, m4, 2019-07-31, 0d
-    Shadow chạy song song             :s1, 2019-07-31, 2019-08-14
-    Thay champion                     :crit, milestone, m5, 2019-08-14, 0d
-    Thay champion lần 2               :milestone, m6, 2019-10-27, 0d
-```
-
-- Năm bình thường: tự vận hành không tốt hơn giữ model cũ. Tỷ lệ đủ máu 0,93 là do đặt dư (tháng 6: đặt 66 túi, dùng 46).
-- Kịch bản ×1,4: model mới được dùng sau 6 tuần. Kịch bản do mình tự tạo nên chỉ cho thấy cơ chế chạy, không nói gì về nhu cầu thật.
+- 6 lần train model mới: 4 theo lịch 90 ngày, 2 do sai số tăng. 3 model trượt quality gate; 2 qua gate nhưng kém hơn trong shadow nên bị loại; model qua gate ngày 20/12 chưa hết shadow khi hết năm. Không lần nào thay model.
+- 16 cảnh báo (10 nghiêm trọng): 11 về drift (PSI), 2 sai số cao (02/02 trước Tết, 05/12), 3 tỷ lệ đủ máu thấp (tháng 12).
+- Trên năm 2019, train lại không cải thiện gì so với giữ model đầu năm.
 
 ## Chưa làm
 
