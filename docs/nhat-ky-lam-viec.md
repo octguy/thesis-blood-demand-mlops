@@ -30,6 +30,29 @@
 
 ---
 
+## 06/12/2026 (Thứ 7)
+
+### Thu thập dữ liệu yếu tố bên ngoài TP.HCM (branch `feat/external-factors-hcmc`)
+- **Làm:** theo đề xuất "pipeline thu thập tin tức" của nhóm, viết `src/bloodcast/external/` thu thập các yếu tố bên ngoài ảnh hưởng cung – cầu máu ở TP.HCM từ 2016:
+  - thời tiết (Meteostat, trạm Tân Sơn Nhất)
+  - ngày lễ, Tết
+  - COVID-19 (WHO toàn quốc, 6 mốc giãn cách TP.HCM đã đối chiếu nguồn)
+  - danh mục 1,67 triệu bài Tuổi Trẻ + Thanh Niên phân loại 7 chủ đề
+  - số ca sốt xuất huyết TP.HCM theo tuần trích từ 1.180 bài
+
+  Kết quả gộp thành `reports/external-factors-hcmc/factors_hcmc_daily.csv`. Mô tả đầy đủ cho báo cáo: [tài liệu 11](notes/11-yeu-to-ben-ngoai-tphcm.md).
+- **Phát hiện:**
+  - Không có nguồn mở nào có số ca sốt xuất huyết TP.HCM theo tuần cho 2016–2026 (OpenDengue chỉ đến 2010) → phải trích từ báo. Dù vậy vẫn **thiếu 59% số tuần**, vì báo chỉ đưa tin khi dịch tăng.
+  - Cách HCDC đánh số tuần không cố định giữa các năm.
+  - TP.HCM sáp nhập từ 01/07/2025 → điểm gãy trong số liệu.
+  - Số bài về sốt xuất huyết và COVID đạt đỉnh đúng các đợt dịch → chỉ số tin tức có ý nghĩa.
+- **Sửa:**
+  - Open-Meteo bị loại vì robots.txt của API cấm chương trình tự động. Định coi là API công khai để bỏ qua kiểm tra nhưng hệ thống không cho phép → hoàn tác, chuyển sang Meteostat.
+  - Mốc thời gian sitemap thiếu một phần múi giờ → đổi về giờ Việt Nam.
+  - Bộ trích số sốt xuất huyết qua 3 vòng chấm tay: **57% → 77% → 97%** (mẫu mới mỗi vòng).
+  - Lọc bài sốt xuất huyết theo từng câu thay vì theo tiêu đề.
+- **Chưa chắc chắn:** độ chính xác 97% chỉ trên 30 số; phân loại chủ đề chưa đo precision; số liệu tai nạn giao thông trích ra chưa dùng được (khoảng 50% sai); thời tiết thiếu 64% số ngày có lượng mưa.
+
 ## 29/11/2026 (Chủ nhật)
 
 ### Phiên bản 3: vận hành hệ thống (registry, dự báo mỗi đêm, giám sát, tự train lại, API)
@@ -177,3 +200,5 @@
 | Bạn cùng nhóm làm quiz đầu vào, chốt phân vai 2A/2B | Nhóm | Ghi kết quả vào tài liệu 09, mục 1 |
 | Học M5 → M7 → M6 theo tài liệu 09 | Thịnh | Khoảng 20–30 giờ |
 | v4: Prefect lập lịch, Docker Compose, dashboard Streamlit, CI GitHub Actions | Claude | Xem tài liệu 10, mục 7 |
+| Review và merge branch `feat/external-factors-hcmc` | Nhóm | Tài liệu 11 |
+| Thu báo cáo tuần chính thức của HCDC, đo precision phân loại chủ đề | Claude | Xem tài liệu 11, mục 7 |

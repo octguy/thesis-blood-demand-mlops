@@ -40,6 +40,7 @@ thesis/
 | [docs/notes/08-pipeline-v2.md](docs/notes/08-pipeline-v2.md) | **Pipeline phiên bản 2**: ngày lễ, đặt hàng theo phân vị (giảm 18% chi phí), chạy thêm dữ liệu Malaysia |
 | [docs/notes/09-lo-trinh-hoc-ML-MLOps.md](docs/notes/09-lo-trinh-hoc-ML-MLOps.md) | Lộ trình học ML và MLOps theo kết quả quiz đầu vào, phân vai trong nhóm |
 | [docs/notes/10-van-hanh-v3.md](docs/notes/10-van-hanh-v3.md) | **Vận hành v3**: registry, dự báo mỗi đêm, giám sát, tự train lại, API, mô phỏng năm 2019 |
+| [docs/notes/11-yeu-to-ben-ngoai-tphcm.md](docs/notes/11-yeu-to-ben-ngoai-tphcm.md) | **Dữ liệu yếu tố bên ngoài TP.HCM** 2016–2026: thời tiết, lễ Tết, COVID, tin tức 7 chủ đề, số ca sốt xuất huyết theo tuần |
 | [docs/nhat-ky-lam-viec.md](docs/nhat-ky-lam-viec.md) | **Nhật ký làm việc**: đã làm gì, phát hiện gì, sửa gì; bảng việc đang chờ |
 | [docs/meetings/2026-12-02-bao-cao-thu-4.md](docs/meetings/2026-12-02-bao-cao-thu-4.md) | Dàn ý báo cáo buổi họp thứ 4 (02/12) + câu hỏi cần hỏi thầy |
 
@@ -52,11 +53,12 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/
 .venv/bin/python -m bloodcast.ops.simulate --config configs/ops_zenodo.yaml --scenario normal  # mô phỏng vận hành 2019
 BLOODCAST_DB=data/ops/zenodo_normal.db .venv/bin/uvicorn bloodcast.api:app             # API: http://127.0.0.1:8000/docs
 .venv/bin/mlflow ui --backend-store-uri sqlite:///mlflow.db         # xem các lần chạy và model registry trên MLflow
+.venv/bin/python -m bloodcast.external.run --config configs/external_hcmc.yaml --step all  # thu thập yếu tố bên ngoài TP.HCM (~50 phút lần đầu)
 ```
 Dữ liệu Zenodo phải được tải trước vào `data/external/zenodo_procurement/` (xem tài liệu 03, mục 3.6).
 
 ## Quy ước
 
-- Mỗi tài liệu có phần **📖 Thuật ngữ trong tài liệu này** ở đầu, chỉ giải thích từ **mới** (chưa có ở các tài liệu trước). Nên đọc theo thứ tự 01 → 02 → … → 10.
+- Mỗi tài liệu có phần **📖 Thuật ngữ trong tài liệu này** ở đầu, chỉ giải thích từ **mới** (chưa có ở các tài liệu trước). Nên đọc theo thứ tự 01 → 02 → … → 11.
 - Tên file ghi chú: `NN-ten-khong-dau.md`; biên bản họp: `YYYY-MM-DD-noi-dung.md`.
 - Dữ liệu bệnh viện là dữ liệu y tế nhạy cảm: **không commit, không gửi lên dịch vụ ngoài**, chỉ dùng bản đã ẩn danh.
