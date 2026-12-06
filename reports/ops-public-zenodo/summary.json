@@ -6,8 +6,12 @@
   "mae_static": 14.618337858817991,
   "coverage_live": 0.8071625344352618,
   "coverage_static": 0.8126721763085399,
-  "n_alerts_critical": 7,
-  "n_alerts_warning": 6,
+  "mean_width_live": 44.98535247784198,
+  "served_coverage_live": 0.8154269972451791,
+  "served_mean_width": 49.00875277597006,
+  "served_pinball_per_day": 4.839570712105598,
+  "n_alerts_critical": 6,
+  "n_alerts_warning": 5,
   "n_gate_pass": 4,
   "n_gate_fail": 1,
   "n_promote": 1,
@@ -21,6 +25,6 @@
   "reference_pinball_per_day": 4.351289305757146,
   "reference_coverage": 0.6410958904109589,
   "nominal_coverage": 0.8,
-  "git_commit": "d38dc8f",
+  "git_commit": "ec71f52-dirty",
   "data_sha256": "31bb59b343dd6d01cebfa683be6de87e9adb14b0ed59d0aade4806ed0d80b6d4"
 }

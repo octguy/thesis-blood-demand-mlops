@@ -1,2 +1,2 @@
-start,end,days,pinball_per_day,coverage,nominal_coverage,mae_point
-2018-01-01,2018-12-31,365,4.351289305757146,0.6410958904109589,0.8,12.9982280703546
+start,end,days,pinball_per_day,coverage,nominal_coverage,mae_point,score_ratio_warning,score_ratio_critical,coverage_drop,coverage_drop_critical,served_coverage
+2018-01-01,2018-12-31,365,4.351289305757146,0.6410958904109589,0.8,12.9982280703546,1.5,1.9448104180252923,0.15,0.24823874755381609,0.7972602739726027

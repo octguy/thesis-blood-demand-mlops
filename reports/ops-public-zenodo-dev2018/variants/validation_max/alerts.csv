@@ -1,0 +1,8 @@
+date,rule,level,value,threshold,detail
+2018-02-11,demand_drift,WARNING,0.2152941399654579,0.1,PSI nhu cầu 0.22: phân phối thay đổi vừa
+2018-04-15,demand_drift,WARNING,0.23649845541489836,0.1,PSI nhu cầu 0.24: phân phối thay đổi vừa
+2018-04-22,demand_drift,CRITICAL,0.27927065134365125,0.25,PSI nhu cầu 0.28: phân phối thay đổi lớn
+2018-07-08,demand_drift,WARNING,0.24941854275309383,0.1,PSI nhu cầu 0.25: phân phối thay đổi vừa
+2018-10-07,demand_drift,WARNING,0.1268283024835741,0.1,PSI nhu cầu 0.13: phân phối thay đổi vừa
+2018-12-02,demand_drift,WARNING,0.1318732527919637,0.1,PSI nhu cầu 0.13: phân phối thay đổi vừa
+2018-12-20,error_too_high,CRITICAL,6.356900019907483,6.298156291399475,Pinball TB các phân vị TB 6.357 > 1.6× mức tham chiếu 3.925
