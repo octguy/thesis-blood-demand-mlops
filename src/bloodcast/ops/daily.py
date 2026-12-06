@@ -245,13 +245,17 @@ def run_day(ctx: Context, T) -> dict:
     if reason and challenger is None:
         g = rt["gate"]
         hist = ctx.frame[ctx.frame.index < T].dropna(subset=["y"])
-        cand = _backtest(ctx, hist, T - pd.Timedelta(days=g["days"]), g["refit_days"])[ctx.quantiles]
+        # Cửa sổ gate chỉ gồm các ngày champion CHƯA thấy lúc train. Ngay sau một lần promote, champion được train
+        # đến shadow_start, nên 28 ngày gần nhất có thể chứa dữ liệu train của nó: chấm ở đó thì champion được lợi
+        # (sai số trên dữ liệu đã học), còn ứng viên luôn bị chấm ngoài mẫu. Cửa sổ ngắn lại thay vì so không công bằng.
+        gate_start = max(T - pd.Timedelta(days=g["days"]), champion_trained_until)
+        cand = _backtest(ctx, hist, gate_start, g["refit_days"])[ctx.quantiles]
         champ_pred = pd.DataFrame(registry.predict(champion, hist.loc[cand.index]), index=cand.index, columns=ctx.quantiles)
         cand_s, champ_s = scorer.period(cand), scorer.period(champ_pred)
         passed = cand_s <= champ_s * (1 + g["tolerance"])
         store.event(T.date(), "gate_pass" if passed else "gate_fail", "candidate", reason=reason,
                     **{f"candidate_{scorer.key}": scorer.fmt(cand_s), f"champion_{scorer.key}": scorer.fmt(champ_s)},
-                    gate_days=g["days"])
+                    gate_days=len(cand))
         if passed:
             challenger = registry.train_and_register(_train(ctx, T), spec, T.date(), {"reason": reason})
             registry.set_alias("challenger", challenger)

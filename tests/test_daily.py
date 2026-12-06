@@ -3,6 +3,8 @@
 Điều quan trọng nhất cho scheduler: dừng tiến trình giữa chừng rồi chạy tiếp (context mới, registry không còn
 cache trong bộ nhớ) phải cho kết quả GIỐNG HỆT chạy liền một mạch.
 """
+import json
+
 import mlflow
 import numpy as np
 import pandas as pd
@@ -89,6 +91,21 @@ def test_restart_gives_identical_results(ops_config):
     for t in TABLES:
         strip = (lambda rows: [{k: v for k, v in r.items() if k != "model_version"} for r in rows])
         assert strip(restarted[t]) == strip(one_go[t]), t
+
+
+def test_gate_scores_only_days_the_champion_did_not_train_on(ops_config):
+    """Champion train đến 15/01 (như ngay sau một lần promote): gate ngày 21/01 chỉ được chấm 15–20/01,
+    không phải 14 ngày cấu hình, vì 07–14/01 nằm trong dữ liệu train của champion."""
+    cfg, tmp = ops_config
+    ctx = load_context(cfg, reset=True, store_path=tmp / "g.db")
+    ctx.registry.name = "g_model"
+    bootstrap(ctx, "2019-01-01")
+    catch_up(ctx, "2019-01-20")
+    ctx.store.set_state({"champion_trained_until": "2019-01-15"})
+    ctx.store.commit()
+    run_day(ctx, "2019-01-21")                                   # 20 ngày từ lần train đầu → train lại theo lịch
+    gate = ctx.store.query("SELECT details FROM model_events WHERE event LIKE 'gate_%'")
+    assert [json.loads(g["details"])["gate_days"] for g in gate] == [6]
 
 
 def test_run_day_refuses_skipped_or_repeated_days(ops_config):
