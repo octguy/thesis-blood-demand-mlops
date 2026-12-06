@@ -21,7 +21,7 @@ class SourceData:
     demand: pd.DataFrame                      # cột: date, series, y
     exog: pd.DataFrame = field(default_factory=pd.DataFrame)  # index: date
     notes: list[str] = field(default_factory=list)            # ghi chú sinh ra khi đọc dữ liệu
-    # Ngày có số liệu nhưng KHÔNG chấm điểm dự báo (ví dụ số do chính ta điền khi dựng dữ liệu mô phỏng).
+    # Ngày có số liệu nhưng KHÔNG chấm điểm dự báo (loader tự khai báo nếu có).
     unscored: set = field(default_factory=set)
 
 
@@ -125,7 +125,7 @@ def load_malaysia_donations(cfg: dict) -> SourceData:
 
 @register("hospital_log")
 def load_hospital_log(cfg: dict) -> SourceData:
-    """Nhật ký cấp phát của bệnh viện theo data contract (src/bloodcast/hospital.py), thật hoặc giả.
+    """Nhật ký cấp phát của bệnh viện theo data contract (src/bloodcast/hospital.py).
 
     Gộp nhật ký thành số xuất / trả theo ngày nghiệp vụ, rồi chọn giá trị cần dự báo (`measure`).
     Không có trong danh sách nguồn công khai, nên kết quả chỉ được ghi vào data/private_reports/.
@@ -139,28 +139,3 @@ def load_hospital_log(cfg: dict) -> SourceData:
     demand = to_demand(daily_counts(events, cfg["metadata"]), cfg["measure"])
     return SourceData(demand=demand, notes=notes + [f"Giá trị dự báo: {cfg['measure']}."])
 
-
-@register("simulated_log")
-def load_simulated_log(cfg: dict) -> SourceData:
-    """Như `hospital_log`, nhưng CHỈ cho nhật ký do bloodcast.synthetic_hospital sinh ra (công khai được).
-
-    Bắt buộc có file `<path>.provenance.json` với sha256 khớp nội dung file: nhật ký thật (không có giấy
-    này) bị từ chối, nên không thể vô tình đưa dữ liệu bệnh viện vào nguồn được ghi kết quả ra reports/.
-    """
-    import hashlib
-    import json
-
-    path = Path(cfg["path"])
-    side = Path(f"{path}.provenance.json")
-    if not side.exists():
-        raise ValueError(f"simulated_log: thiếu {side.name}. Chỉ nhận nhật ký do bloodcast.synthetic_hospital "
-                         f"sinh ra; nhật ký thật phải dùng nguồn hospital_log (kết quả vào data/private_reports/).")
-    info = json.loads(side.read_text(encoding="utf-8"))
-    if info.get("sha256") != hashlib.sha256(path.read_bytes()).hexdigest():
-        raise ValueError(f"simulated_log: sha256 của {path.name} không khớp {side.name} (file đã bị sửa hay thay)")
-    data = load_hospital_log({**cfg, "name": "hospital_log"})
-    anchor = info.get("anchor") or "không (số liệu tự đặt)"
-    return SourceData(demand=data.demand, exog=data.exog,
-                      notes=[f"Nhật ký mô phỏng: tổng mỗi ngày lấy từ {anchor}, scale {info.get('scale')}, "
-                             f"seed {info.get('seed')}."] + info.get("notes", []) + data.notes,
-                      unscored={pd.Timestamp(d) for d in info.get("unscored_days", [])})

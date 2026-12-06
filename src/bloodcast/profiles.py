@@ -1,7 +1,7 @@
 """Kiểm tra một cấu hình dữ liệu THẬT có "thay vào" được profile công khai không (tài liệu 17).
 
-    python -m bloodcast.profiles check configs/public/log_daily.yaml configs/hospital_log.yaml
-    python -m bloodcast.profiles check configs/public/ops_log_daily.yaml configs/hospital_ops.yaml
+    python -m bloodcast.profiles check configs/public/zenodo_daily.yaml configs/hospital_log.yaml
+    python -m bloodcast.profiles check configs/public/ops_zenodo_daily.yaml configs/hospital_ops.yaml
 
 Hai điều được kiểm tra:
 1. **Cùng một hệ thống**: mọi khối ngoài danh sách được phép khác (nguồn dữ liệu, khoảng thời gian, nơi ghi
@@ -23,9 +23,11 @@ import yaml
 from .privacy import PRIVATE_REPORTS, PUBLIC_SOURCES, ROOT
 
 # Khối được phép khác giữa profile công khai và profile thật. Khóa lồng nhau viết "cha.con".
+# Biến ngoại sinh (thời tiết...) đi theo nguồn dữ liệu: Zenodo có thời tiết, sổ bệnh viện thì không.
 PIPELINE_MAY_DIFFER = {"experiment", "source", "validation", "series", "features.holidays_file",
+                       "features.exogenous", "features.same_day_exogenous",
                        "backtest.test_start", "output_dir", "mlflow_tracking_uri"}
-OPS_MAY_DIFFER = {"pipeline_config", "initial_validation", "simulation", "scenarios", "experiment",
+OPS_MAY_DIFFER = {"pipeline_config", "target_series", "initial_validation", "simulation", "scenarios", "experiment",
                   "registered_model", "store_dir", "store_name", "output_dir", "mlflow_tracking_uri"}
 
 

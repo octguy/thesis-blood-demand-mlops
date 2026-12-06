@@ -3,7 +3,7 @@ import yaml
 
 from bloodcast.profiles import check
 
-PUB_LOG, PUB_OPS = "configs/public/log_daily.yaml", "configs/public/ops_log_daily.yaml"
+PUB_LOG, PUB_OPS = "configs/public/zenodo_daily.yaml", "configs/public/ops_zenodo_daily.yaml"
 
 
 def _copy(tmp_path, template, name, **changes):
@@ -30,7 +30,7 @@ def test_check_rejects_drift_and_leaks(tmp_path):
     assert any("'models'" in e for e in errors)                        # model khác → không so được
     assert any("output_dir" in e for e in errors)                      # ghi ra reports/ → lộ dữ liệu
     leak = _copy(tmp_path, "real_log.example.yaml", "real_log.yaml",
-                 source={"name": "simulated_log", "path": "x.csv"})
+                 source={"name": "zenodo_platelet", "path": "x.csv"})
     errors, _ = check(PUB_LOG, leak)
     assert any("'hospital'" in e for e in errors) and any("nguồn công khai" in e for e in errors)
     ops = _copy(tmp_path, "real_ops.example.yaml", "hospital_ops.yaml", pipeline_config=log,

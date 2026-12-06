@@ -1,6 +1,6 @@
 # MẪU cấu hình vòng lặp vận hành cho SỔ CẤP PHÁT THẬT (tài liệu 17). KHÔNG chạy trực tiếp file này.
 #   cp configs/templates/real_ops.example.yaml configs/hospital_ops.yaml   # git bỏ qua configs/hospital*.yaml
-#   .venv/bin/python -m bloodcast.profiles check configs/public/ops_log_daily.yaml configs/hospital_ops.yaml
+#   .venv/bin/python -m bloodcast.profiles check configs/public/ops_zenodo_daily.yaml configs/hospital_ops.yaml
 #   .venv/bin/python -m bloodcast.ops.simulate --config configs/hospital_ops.yaml --scenario normal
 #
 # Chỉ được khác profile công khai ở: pipeline_config, initial_validation, simulation, scenarios, experiment,

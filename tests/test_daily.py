@@ -113,17 +113,21 @@ def test_run_day_refuses_skipped_or_repeated_days(ops_config):
 
 @pytest.fixture
 def book_ops_config(tmp_path):
-    """Vòng lặp vận hành trên nhật ký dạng sổ (contract 0.3), chấm bằng pinball (tài liệu 17)."""
-    from bloodcast.synthetic_hospital import anchored, to_book, write_provenance
+    """Vòng lặp vận hành trên nhật ký dạng sổ (contract 0.3): đường đi của dữ liệu bệnh viện khi có sổ thật.
+
+    Sổ trong test: mỗi ngày một dòng RBC, số túi ngẫu nhiên có seed; ô số lượng ngày 10/01/2019 để trống
+    (= không biết), nên ngày đó phải được điền và không chấm điểm.
+    """
     rng = np.random.default_rng(0)
     d = pd.date_range("2018-01-01", "2019-03-31", freq="D")
-    daily = pd.Series(rng.poisson(40 + 10 * (d.day_of_week < 5)).astype(float), index=d)
+    qty = rng.poisson(40 + 10 * (d.day_of_week < 5)) + 1
     log = tmp_path / "book.csv"
-    to_book(anchored(daily, seed=0)).to_csv(log, index=False)
-    write_provenance(log, {"generator": "test", "anchor": "test_series", "unscored_days": ["2019-01-10"]})
+    pd.DataFrame({"event_time": [f"{x.date()} 10:00" for x in d], "product": "RBC",
+                  "quantity": ["" if x == pd.Timestamp("2019-01-10") else str(q) for x, q in zip(d, qty)]}
+                 ).to_csv(log, index=False)
     meta = {"contract_version": "0.3", "day_cutoff_local": "07:00", "row_unit": "quantity",
             "coverage_start": "2018-01-01", "coverage_end": "2019-03-31", "has_abo": False, "has_returns": False}
-    pipe = {"models": [], "source": {"name": "simulated_log", "path": str(log), "metadata": meta, "measure": "issued"},
+    pipe = {"models": [], "source": {"name": "hospital_log", "path": str(log), "metadata": meta, "measure": "issued"},
             "features": {"lags": [1, 7], "rolling_windows": [7]}}
     (tmp_path / "pipe.yaml").write_text(yaml.safe_dump(pipe), encoding="utf-8")
     ops = {"pipeline_config": str(tmp_path / "pipe.yaml"), "scorer": "pinball", "target_series": "RBC_ALL",

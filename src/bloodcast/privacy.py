@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PRIVATE_REPORTS = ROOT / "data" / "private_reports"
 HOSPITAL_RAW = ROOT / "data" / "raw"          # nơi đặt dữ liệu gốc của bệnh viện (xem README)
-PUBLIC_SOURCES = {"zenodo_platelet", "malaysia_donations", "simulated_log"}  # simulated_log: có kiểm giấy provenance
+PUBLIC_SOURCES = {"zenodo_platelet", "malaysia_donations"}
 
 
 class PrivacyError(Exception):

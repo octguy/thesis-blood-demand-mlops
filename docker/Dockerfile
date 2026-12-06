@@ -23,7 +23,7 @@ COPY src ./src
 COPY configs ./configs
 RUN pip install --no-deps . \
     && useradd --create-home --uid 1000 app \
-    && mkdir -p /ops /mlflow /app/data/external /app/data/simulated \
+    && mkdir -p /ops /mlflow /app/data/external \
     && chown -R app:app /ops /mlflow /app
 
 USER app
