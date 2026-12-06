@@ -1,0 +1,64 @@
+# MẪU cấu hình vòng lặp vận hành cho SỔ CẤP PHÁT THẬT (tài liệu 17). KHÔNG chạy trực tiếp file này.
+#   cp configs/templates/real_ops.example.yaml configs/hospital_ops.yaml   # git bỏ qua configs/hospital*.yaml
+#   .venv/bin/python -m bloodcast.profiles check configs/public/ops_log_daily.yaml configs/hospital_ops.yaml
+#   .venv/bin/python -m bloodcast.ops.simulate --config configs/hospital_ops.yaml --scenario normal
+#
+# Chỉ được khác profile công khai ở: pipeline_config, initial_validation, simulation, scenarios, experiment,
+# registered_model, store_dir, store_name, output_dir, mlflow_tracking_uri. Cách chấm, model, phân vị,
+# quy tắc giám sát và train lại phải giống hệt.
+
+pipeline_config: configs/hospital_log.yaml   # bản sao của real_log.example.yaml
+scorer: pinball
+target_series: RBC_ALL
+quantile: 0.9
+
+model:
+  kind: gradient_boosting
+  params:
+    max_iter: 300
+    learning_rate: 0.05
+    max_leaf_nodes: 15
+    min_samples_leaf: 20
+    l2_regularization: 1.0
+    random_state: 42
+    loss: quantile
+
+initial_validation:                # ĐIỀN: năm ngay trước khoảng chạy thử
+  start: "2024-01-01"
+  end: "2024-12-31"
+
+simulation:                        # ĐIỀN: khoảng replay (năm cuối của dữ liệu thật)
+  start: "2025-01-01"
+  end: "2025-12-31"
+
+scenarios:
+  normal: {}
+
+monitoring:
+  window_days: 28
+  psi_window_days: 56
+  psi_bins: 5
+  psi_reference_days: 365
+  psi_every_days: 7
+  rules:
+    score_ratio_warning: 1.5
+    coverage_drop: 0.15
+    psi_warning: 0.10
+    psi_critical: 0.25
+
+retraining:
+  schedule_days: 90
+  min_days_between: 14
+  trigger_rules: [error_too_high, coverage_too_low]
+  gate:
+    days: 28
+    refit_days: 7
+    tolerance: 0.05
+  shadow_days: 14
+
+experiment: ops-hospital
+registered_model: hospital_rbc_all_order
+store_dir: data/private_reports/ops      # kho vận hành chứa số thật theo ngày: chỉ ở đây
+store_name: hospital
+output_dir: data/private_reports/ops-log
+mlflow_tracking_uri: sqlite:///data/private_reports/mlflow.db

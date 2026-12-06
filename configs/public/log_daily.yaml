@@ -1,7 +1,7 @@
 # Profile CÔNG KHAI mặc định (tài liệu 17): nhật ký cấp phát mô phỏng có dạng như sổ viết tay
 # (contract 0.3: ngày giờ, chế phẩm, số lượng; không nhóm máu, không túi trả về).
 # Thật: tổng số túi mỗi ngày = nhu cầu tiểu cầu Zenodo 2016–2019. Giả: chia theo chế phẩm, giờ, cỡ mỗi lần.
-# Khi có sổ thật đã chép: copy configs/templates/hospital_log.example.yaml → configs/hospital_log.yaml,
+# Khi có sổ thật đã chép: copy configs/templates/real_log.example.yaml → configs/hospital_log.yaml,
 # chỉ khối source / output_dir / mlflow / test_start khác, rồi chạy lại (train lại từ đầu trên dữ liệu thật).
 #
 # Sinh dữ liệu (một lần):
