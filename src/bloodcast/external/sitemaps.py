@@ -68,8 +68,9 @@ def parse_sitemap(xml: str, site: str, window_start: date) -> list[dict]:
             except ValueError:
                 published = None
         if published is None and lastmod:
-            published = pd.to_datetime(lastmod.group(1)[:19], errors="coerce")
-            published = None if pd.isna(published) else published.to_pydatetime()
+            # lastmod có múi giờ (+07:00) và có thể thiếu giây: đổi về giờ Việt Nam, bỏ thông tin múi giờ
+            t = pd.to_datetime(lastmod.group(1), errors="coerce", utc=True)
+            published = None if pd.isna(t) else t.tz_convert("Asia/Ho_Chi_Minh").tz_localize(None).to_pydatetime()
         rows.append({"site": site, "url": url, "slug": urlparse(url).path.rsplit("/", 1)[-1],
                      "title": _clean_title(title.group(1)) if title else "",
                      "published": published or datetime.combine(window_start, datetime.min.time())})

@@ -51,8 +51,8 @@ news:
   # trên link + tiêu đề (đã bỏ dấu) để không phải tải hàng chục nghìn tin tai nạn đơn lẻ.
   fetch:
     dengue:
-      require_hcmc: true
-      require_any: []                                   # mọi bài sốt xuất huyết có TP.HCM
+      require_hcmc: false        # nhiều bài chỉ nhắc TP.HCM trong nội dung → tải hết, lọc TP.HCM ở từng câu
+      require_any: []
     traffic_accident:
       require_hcmc: true
       require_any: [tai nan giao thong]                 # bài tổng kết, không phải từng vụ va chạm
