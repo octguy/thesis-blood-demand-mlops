@@ -20,7 +20,7 @@ def _write(path, cfg):
 
 def _pipeline_config(source, output_dir):
     return {"source": source, "output_dir": str(output_dir), "experiment": "t", "features": {}, "models": [],
-            "series": [], "cost": {"shortage_regular": 500, "excess": 200}}
+            "series": []}
 
 
 @pytest.fixture
@@ -40,10 +40,10 @@ def test_pipeline_run_refuses_reports_for_hospital(tmp_path, no_reading, name, s
 def test_ops_run_refuses_reports_for_hospital(tmp_path, no_reading):
     inner = _write(tmp_path / "p.yaml", _pipeline_config(HOSPITAL, PRIVATE_REPORTS / "x"))
     ops = _write(tmp_path / "ops.yaml", {
-        "pipeline_config": inner, "output_dir": str(FORBIDDEN), "scenarios": {"normal": {}},
+        "pipeline_config": inner, "output_dir": str(FORBIDDEN),
         "simulation": {"start": "2019-01-01", "end": "2019-01-02"}})
     with pytest.raises(PrivacyError):
-        simulate.run(ops, "normal")
+        simulate.run(ops)
     assert not FORBIDDEN.exists()
 
 
@@ -61,7 +61,7 @@ def test_public_source_reading_hospital_folder_is_private():
 
 def test_allowed_cases():
     check_output_dir(PRIVATE_REPORTS / "run1", HOSPITAL, "configs/hospital_a.yaml")
-    check_output_dir(ROOT / "reports/zenodo-platelet-v2", ZENODO, "configs/zenodo_v2.yaml")
+    check_output_dir(ROOT / "reports/public-zenodo-daily", ZENODO, "configs/public/zenodo_daily.yaml")
 
 
 @pytest.mark.parametrize("path", ["data/private_reports/a/predictions.csv", "data/private_reports/.gitkeep",

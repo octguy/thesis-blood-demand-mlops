@@ -27,7 +27,7 @@ from .privacy import PRIVATE_REPORTS, PUBLIC_SOURCES, ROOT
 PIPELINE_MAY_DIFFER = {"experiment", "source", "validation", "series", "features.holidays_file",
                        "features.exogenous", "features.same_day_exogenous",
                        "backtest.test_start", "output_dir", "mlflow_tracking_uri"}
-OPS_MAY_DIFFER = {"pipeline_config", "target_series", "initial_validation", "simulation", "scenarios", "experiment",
+OPS_MAY_DIFFER = {"pipeline_config", "target_series", "initial_validation", "simulation", "experiment",
                   "registered_model", "store_dir", "store_name", "output_dir", "mlflow_tracking_uri"}
 
 

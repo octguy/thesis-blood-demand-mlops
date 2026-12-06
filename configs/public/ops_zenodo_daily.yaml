@@ -1,12 +1,22 @@
-# Vòng lặp vận hành trên dữ liệu THẬT của Zenodo: mỗi đêm dự báo tổng nhu cầu tiểu cầu ngày mai,
-# replay năm 2019. Lượng đặt = phân vị 0,9. Chấm bằng pinball loss (đơn vị túi).
-# Chạy:  .venv/bin/python -m bloodcast.ops.simulate --config configs/public/ops_zenodo_daily.yaml --scenario normal
+# Vòng lặp vận hành trên dữ liệu THẬT của Zenodo: mỗi đêm dự báo tổng nhu cầu tiểu cầu ngày mai
+# (trung vị + khoảng dự báo 80%), replay năm 2019. Không có dữ liệu mô phỏng hay kịch bản tự tạo.
+# Chạy:  .venv/bin/python -m bloodcast.ops.simulate --config configs/public/ops_zenodo_daily.yaml
+#
+# Mỗi thông số bên dưới ghi lý do. "CHƯA CÓ CĂN CỨ" = giá trị đặt tay, chưa có số liệu hay tài liệu nào chứng minh;
+# phải hiệu chỉnh (hoặc nêu là giới hạn) trước khi dùng cho bệnh viện.
 
-pipeline_config: configs/public/zenodo_daily.yaml   # nguồn dữ liệu, feature, ngày lễ
-scorer: pinball
-target_series: platelet_total
-quantile: 0.9
+pipeline_config: configs/public/zenodo_daily.yaml   # nguồn dữ liệu, feature, ngày lễ: dùng chung với backtest
+target_series: platelet_total     # Zenodo chỉ có tiểu cầu; tổng = cấp cứu (D1) + thường (D2)
 
+# [cận dưới, dự báo chính, cận trên]. Lý do:
+# - Người dùng cần thấy mức không chắc chắn của dự báo, không chỉ một con số.
+# - 80% thay vì 95%: phân vị 0,025 / 0,975 ước lượng từ đuôi phân phối; 3 năm train (~1.090 ngày) chỉ có ~27 ngày
+#   ở mỗi đuôi 2,5%, quá ít. Mỗi đuôi 10% có ~109 ngày. FPP3 (Hyndman & Athanasopoulos) cũng báo khoảng 80%.
+# - Trung vị làm dự báo chính: không bị kéo lệch bởi vài ngày dùng rất nhiều như trung bình.
+quantiles: [0.1, 0.5, 0.9]
+
+# Cùng loại model và tham số với gradient_boosting_q10/q50/q90 trong backtest (configs/public/zenodo_daily.yaml),
+# để kết quả vận hành so được với backtest. Tham số CHƯA ĐƯỢC TUNE (đặt tay, giữ cố định để không chọn theo năm test).
 model:
   kind: gradient_boosting
   params:
@@ -16,44 +26,41 @@ model:
     min_samples_leaf: 20
     l2_regularization: 1.0
     random_state: 42
-    loss: quantile                 # phân vị điền từ `quantile` ở trên
 
-initial_validation:                # trước khi vận hành: đo mức tham chiếu (pinball, tỷ lệ đủ hàng) trên năm 2018
+initial_validation:                # năm ngay trước khi vận hành: đo mức tham chiếu (điểm, độ phủ của khoảng dự báo)
   start: "2018-01-01"
   end: "2018-12-31"
+  refit_every_days: 30             # giống backtest
 
-simulation:
+simulation:                        # năm replay = năm test của backtest
   start: "2019-01-01"
   end: "2019-12-31"
 
-scenarios:
-  normal: {}                       # chỉ dữ liệu thật, không thêm kịch bản giả lập
-
 monitoring:
-  window_days: 28
-  psi_window_days: 56
-  psi_bins: 5
-  psi_reference_days: 365
+  window_days: 28                  # 4 tuần trọn: mỗi thứ trong tuần xuất hiện đúng 4 lần, trung bình không lệch theo thứ
+  psi_window_days: 56              # 8 tuần: với 5 thùng, mỗi thùng trung bình ~11 ngày (28 ngày chỉ ~6, quá nhiễu)
+  psi_bins: 5                      # chia theo phân vị của dữ liệu tham chiếu; 10 thùng thì mỗi thùng < 6 ngày
+  psi_reference_days: 365          # một năm trọn: phân phối tham chiếu chứa đủ các mùa
   psi_every_days: 7
   rules:
-    score_ratio_warning: 1.5       # pinball TB 28 ngày > 1,5× mức tham chiếu → CRITICAL (error_too_high)
-    coverage_drop: 0.15            # tỷ lệ ngày đủ hàng thấp hơn tham chiếu quá 0,15 → CRITICAL
-    psi_warning: 0.10
+    score_ratio_warning: 1.5       # CHƯA CÓ CĂN CỨ: điểm TB cửa sổ > 1,5 × mức tham chiếu → CRITICAL (error_too_high)
+    coverage_drop: 0.15            # CHƯA CÓ CĂN CỨ: độ phủ thấp hơn độ phủ năm validation quá 0,15 → CRITICAL
+    psi_warning: 0.10              # ngưỡng quy ước của PSI (Siddiqi 2006), không riêng cho nhu cầu máu
     psi_critical: 0.25
 
 retraining:
-  schedule_days: 90
-  min_days_between: 14
-  trigger_rules: [error_too_high, coverage_too_low]
+  schedule_days: 90                # CHƯA CÓ CĂN CỨ: train lại định kỳ mỗi quý
+  min_days_between: 14             # CHƯA CÓ CĂN CỨ: tránh train lại liên tục khi cảnh báo kéo dài
+  trigger_rules: [error_too_high, coverage_too_low]   # drift (PSI) chỉ cảnh báo: nhu cầu đổi chưa chắc làm dự báo tệ đi
   gate:
-    days: 28
+    days: 28                       # cùng lý do với window_days
     refit_days: 7
-    tolerance: 0.05
-  shadow_days: 14
+    tolerance: 0.05                # CHƯA CÓ CĂN CỨ: ứng viên được phép kém champion tối đa 5% trên cửa sổ gate
+  shadow_days: 14                  # 2 tuần trọn; CHƯA CÓ CĂN CỨ về độ dài đủ để phân biệt hai model
 
 experiment: ops-public-zenodo
-registered_model: platelet_total_order
+registered_model: platelet_total_forecast
 store_dir: data/ops
-store_name: public_zenodo          # kho vận hành: data/ops/public_zenodo_<kịch bản>.db
+store_name: public_zenodo          # kho vận hành: data/ops/public_zenodo.db
 output_dir: reports/ops-public-zenodo
 mlflow_tracking_uri: sqlite:///mlflow.db

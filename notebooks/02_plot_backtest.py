@@ -1,14 +1,14 @@
 """Vẽ kết quả backtest: nhu cầu tiểu cầu tổng thực tế vs dự báo, năm 2019.
 
 Chạy sau pipeline:  .venv/bin/python notebooks/02_plot_backtest.py
-Đọc reports/zenodo-platelet/predictions.csv, lưu docs/figures/zenodo_backtest_2019.png
+Đọc reports/public-zenodo-daily/predictions.csv, lưu docs/figures/zenodo_backtest_2019.png
 """
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pandas as pd
 
-PRED = Path("reports/zenodo-platelet/predictions.csv")
+PRED = Path("reports/public-zenodo-daily/predictions.csv")
 OUT = Path("docs/figures/zenodo_backtest_2019.png")
 INK, MUTED, GRID, ACTUAL, MODEL, SURFACE = "#1B1F2A", "#5B6170", "#E4E1DC", "#9AA0AA", "#2F5BB7", "#FBFAF7"
 

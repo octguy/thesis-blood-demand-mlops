@@ -1,17 +1,19 @@
 # MẪU cấu hình vòng lặp vận hành cho SỔ CẤP PHÁT THẬT (tài liệu 17). KHÔNG chạy trực tiếp file này.
 #   cp configs/templates/real_ops.example.yaml configs/hospital_ops.yaml   # git bỏ qua configs/hospital*.yaml
 #   .venv/bin/python -m bloodcast.profiles check configs/public/ops_zenodo_daily.yaml configs/hospital_ops.yaml
-#   .venv/bin/python -m bloodcast.ops.simulate --config configs/hospital_ops.yaml --scenario normal
+#   .venv/bin/python -m bloodcast.ops.simulate --config configs/hospital_ops.yaml
 #
-# Chỉ được khác profile công khai ở: pipeline_config, initial_validation, simulation, scenarios, experiment,
+# Chỉ được khác profile công khai ở: pipeline_config, target_series, initial_validation, simulation, experiment,
 # registered_model, store_dir, store_name, output_dir, mlflow_tracking_uri. Cách chấm, model, phân vị,
-# quy tắc giám sát và train lại phải giống hệt.
+# quy tắc giám sát và train lại phải giống hệt (lý do từng giá trị: xem configs/public/ops_zenodo_daily.yaml).
 
 pipeline_config: configs/hospital_log.yaml   # bản sao của real_log.example.yaml
-scorer: pinball
-target_series: RBC_ALL
-quantile: 0.9
+target_series: RBC_ALL                       # ĐIỀN: chuỗi cần dự báo (chế phẩm có trong sổ)
 
+quantiles: [0.1, 0.5, 0.9]
+
+# Cùng loại model và tham số với gradient_boosting_q10/q50/q90 trong backtest (configs/public/zenodo_daily.yaml),
+# để kết quả vận hành so được với backtest. Tham số CHƯA ĐƯỢC TUNE (đặt tay, giữ cố định để không chọn theo năm test).
 model:
   kind: gradient_boosting
   params:
@@ -21,43 +23,40 @@ model:
     min_samples_leaf: 20
     l2_regularization: 1.0
     random_state: 42
-    loss: quantile
 
 initial_validation:                # ĐIỀN: năm ngay trước khoảng chạy thử
   start: "2024-01-01"
   end: "2024-12-31"
+  refit_every_days: 30
 
 simulation:                        # ĐIỀN: khoảng replay (năm cuối của dữ liệu thật)
   start: "2025-01-01"
   end: "2025-12-31"
 
-scenarios:
-  normal: {}
-
 monitoring:
-  window_days: 28
-  psi_window_days: 56
-  psi_bins: 5
-  psi_reference_days: 365
+  window_days: 28                  # 4 tuần trọn: mỗi thứ trong tuần xuất hiện đúng 4 lần, trung bình không lệch theo thứ
+  psi_window_days: 56              # 8 tuần: với 5 thùng, mỗi thùng trung bình ~11 ngày (28 ngày chỉ ~6, quá nhiễu)
+  psi_bins: 5                      # chia theo phân vị của dữ liệu tham chiếu; 10 thùng thì mỗi thùng < 6 ngày
+  psi_reference_days: 365          # một năm trọn: phân phối tham chiếu chứa đủ các mùa
   psi_every_days: 7
   rules:
-    score_ratio_warning: 1.5
-    coverage_drop: 0.15
-    psi_warning: 0.10
+    score_ratio_warning: 1.5       # CHƯA CÓ CĂN CỨ: điểm TB cửa sổ > 1,5 × mức tham chiếu → CRITICAL (error_too_high)
+    coverage_drop: 0.15            # CHƯA CÓ CĂN CỨ: độ phủ thấp hơn độ phủ năm validation quá 0,15 → CRITICAL
+    psi_warning: 0.10              # ngưỡng quy ước của PSI (Siddiqi 2006), không riêng cho nhu cầu máu
     psi_critical: 0.25
 
 retraining:
-  schedule_days: 90
-  min_days_between: 14
-  trigger_rules: [error_too_high, coverage_too_low]
+  schedule_days: 90                # CHƯA CÓ CĂN CỨ: train lại định kỳ mỗi quý
+  min_days_between: 14             # CHƯA CÓ CĂN CỨ: tránh train lại liên tục khi cảnh báo kéo dài
+  trigger_rules: [error_too_high, coverage_too_low]   # drift (PSI) chỉ cảnh báo: nhu cầu đổi chưa chắc làm dự báo tệ đi
   gate:
-    days: 28
+    days: 28                       # cùng lý do với window_days
     refit_days: 7
-    tolerance: 0.05
-  shadow_days: 14
+    tolerance: 0.05                # CHƯA CÓ CĂN CỨ: ứng viên được phép kém champion tối đa 5% trên cửa sổ gate
+  shadow_days: 14                  # 2 tuần trọn; CHƯA CÓ CĂN CỨ về độ dài đủ để phân biệt hai model
 
 experiment: ops-hospital
-registered_model: hospital_rbc_all_order
+registered_model: hospital_rbc_all_forecast
 store_dir: data/private_reports/ops      # kho vận hành chứa số thật theo ngày: chỉ ở đây
 store_name: hospital
 output_dir: data/private_reports/ops-log

@@ -34,30 +34,26 @@ def _fake_zenodo(path, start="2017-01-01", end="2019-06-30", seed=0):
 def ops_config(tmp_path):
     _fake_zenodo(tmp_path / "fake.csv")
     pipe = {"models": [], "source": {"name": "zenodo_platelet", "path": str(tmp_path / "fake.csv"), "start_date": "2017-01-01"},
-            "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], "same_day_exogenous": False},
-            "cost": {"order_series": "platelet_total", "emergency_series": "platelet_emergency",
-                     "regular_series": "platelet_regular", "shortage_emergency": 1000, "shortage_regular": 500,
-                     "excess": 200}}
+            "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], "same_day_exogenous": False}}
     (tmp_path / "pipe.yaml").write_text(yaml.safe_dump(pipe), encoding="utf-8")
-    ops = {"pipeline_config": str(tmp_path / "pipe.yaml"),
-           "model": {"kind": "gradient_boosting", "params": {"max_iter": 20, "random_state": 0, "loss": "quantile",
-                                                              "quantile": "validation"}},
-           "initial_validation": {"start": "2018-12-01", "end": "2018-12-31", "quantiles": [0.7, 0.8]},
+    ops = {"pipeline_config": str(tmp_path / "pipe.yaml"), "target_series": "platelet_total",
+           "quantiles": [0.1, 0.5, 0.9], "experiment": "ops-test", "store_name": "t",
+           "model": {"kind": "gradient_boosting", "params": {"max_iter": 20, "random_state": 0}},
+           "initial_validation": {"start": "2018-12-01", "end": "2018-12-31"},
            "simulation": {"start": "2019-01-01", "end": "2019-02-28"},
-           "scenarios": {"normal": {}},
            "monitoring": {"window_days": 14, "psi_window_days": 28, "psi_bins": 5, "psi_reference_days": 180,
-                          "psi_every_days": 7, "rules": {"cost_ratio_warning": 1.5, "coverage_drop": 0.15,
+                          "psi_every_days": 7, "rules": {"score_ratio_warning": 1.5, "coverage_drop": 0.15,
                                                          "psi_warning": 0.1, "psi_critical": 0.25}},
            # train lại thường xuyên để trong 59 ngày có cả gate, shadow và quyết định promote/reject
-           "retraining": {"schedule_days": 20, "min_days_between": 7, "trigger_rules": ["cost_too_high"],
+           "retraining": {"schedule_days": 20, "min_days_between": 7, "trigger_rules": ["error_too_high"],
                           "gate": {"days": 14, "refit_days": 7, "tolerance": 0.5}, "shadow_days": 7},
-           "registered_model": "t_order", "store_dir": str(tmp_path / "ops"),
+           "registered_model": "t_forecast", "store_dir": str(tmp_path / "ops"),
            "mlflow_tracking_uri": f"sqlite:///{tmp_path / 'mlflow.db'}"}
     path = tmp_path / "ops.yaml"
     path.write_text(yaml.safe_dump(ops), encoding="utf-8")
     old = mlflow.get_tracking_uri()
     mlflow.set_tracking_uri(ops["mlflow_tracking_uri"])        # artifact vào tmp, không vào mlruns/ của repo
-    mlflow.create_experiment("ops-zenodo-normal", artifact_location=str(tmp_path / "artifacts"))
+    mlflow.create_experiment("ops-test", artifact_location=str(tmp_path / "artifacts"))
     yield str(path), tmp_path
     mlflow.set_tracking_uri(old)
 
@@ -71,20 +67,20 @@ def test_restart_gives_identical_results(ops_config):
     days = pd.date_range("2019-01-01", "2019-02-28", freq="D")
 
     a = load_context(cfg, reset=True, store_path=tmp / "a.db")
-    a.registry.name = "a_order"
+    a.registry.name = "a_model"
     bootstrap(a, days[0])
     for T in days:
         run_day(a, T)
     one_go = _dump(a.store)
 
     b = load_context(cfg, reset=True, store_path=tmp / "b.db")
-    b.registry.name = "b_order"
+    b.registry.name = "b_model"
     bootstrap(b, days[0])
     for T in days[:30]:
         run_day(b, T)
     b.store.close()
     b2 = load_context(cfg, store_path=tmp / "b.db")              # "tiến trình mới": không còn cache, đọc lại state
-    b2.registry.name = "b_order"
+    b2.registry.name = "b_model"
     catch_up(b2, days[-1])
     restarted = _dump(b2.store)
 
@@ -130,55 +126,56 @@ def book_ops_config(tmp_path):
     pipe = {"models": [], "source": {"name": "hospital_log", "path": str(log), "metadata": meta, "measure": "issued"},
             "features": {"lags": [1, 7], "rolling_windows": [7]}}
     (tmp_path / "pipe.yaml").write_text(yaml.safe_dump(pipe), encoding="utf-8")
-    ops = {"pipeline_config": str(tmp_path / "pipe.yaml"), "scorer": "pinball", "target_series": "RBC_ALL",
-           "quantile": 0.9, "experiment": "ops-book", "store_name": "book",
+    ops = {"pipeline_config": str(tmp_path / "pipe.yaml"), "target_series": "RBC_ALL",
+           "quantiles": [0.1, 0.5, 0.9], "experiment": "ops-book", "store_name": "book",
            "model": {"kind": "residual_quantile", "base": "moving_average_7", "lookback_days": 90},
            "initial_validation": {"start": "2018-12-01", "end": "2018-12-31"},
            "simulation": {"start": "2019-01-01", "end": "2019-02-28"},
-           "scenarios": {"normal": {}},
            "monitoring": {"window_days": 14, "psi_window_days": 28, "psi_bins": 5, "psi_reference_days": 180,
                           "psi_every_days": 7, "rules": {"score_ratio_warning": 1.5, "coverage_drop": 0.15,
                                                          "psi_warning": 0.1, "psi_critical": 0.25}},
            "retraining": {"schedule_days": 20, "min_days_between": 7, "trigger_rules": ["error_too_high"],
                           "gate": {"days": 14, "refit_days": 7, "tolerance": 0.5}, "shadow_days": 7},
-           "registered_model": "book_order", "store_dir": str(tmp_path / "ops"),
+           "registered_model": "book_forecast", "store_dir": str(tmp_path / "ops"),
            "mlflow_tracking_uri": f"sqlite:///{tmp_path / 'mlflow.db'}"}
     path = tmp_path / "ops.yaml"
     path.write_text(yaml.safe_dump(ops), encoding="utf-8")
     old = mlflow.get_tracking_uri()
     mlflow.set_tracking_uri(ops["mlflow_tracking_uri"])
-    mlflow.create_experiment("ops-book-normal", artifact_location=str(tmp_path / "artifacts"))
+    mlflow.create_experiment("ops-book", artifact_location=str(tmp_path / "artifacts"))
     yield str(path), tmp_path
     mlflow.set_tracking_uri(old)
 
 
-def test_book_log_loop_with_pinball_scorer_restarts_identically(book_ops_config):
+def test_book_log_loop_restarts_identically(book_ops_config):
     cfg, tmp = book_ops_config
     days = pd.date_range("2019-01-01", "2019-02-28", freq="D")
     a = load_context(cfg, reset=True, store_path=tmp / "a.db")
-    a.registry.name = "a_order"
+    a.registry.name = "a_model"
     bootstrap(a, days[0])
     st = a.store.get_state()
-    assert (st["scorer"], st["target_series"], st["quantile"], st["score_rule"]) == ("pinball", "RBC_ALL", 0.9, "error_too_high")
+    assert (st["scorer"], st["target_series"], st["quantiles"]) == ("mean_pinball", "RBC_ALL", [0.1, 0.5, 0.9])
     for T in days:
         run_day(a, T)
     one_go = _dump(a.store)
 
     b = load_context(cfg, reset=True, store_path=tmp / "b.db")
-    b.registry.name = "b_order"
+    b.registry.name = "b_model"
     bootstrap(b, days[0])
     for T in days[:25]:
         run_day(b, T)
     b.store.close()
     b2 = load_context(cfg, store_path=tmp / "b.db")              # tiến trình mới: model load lại từ registry (pyfunc)
-    b2.registry.name = "b_order"
+    b2.registry.name = "b_model"
     catch_up(b2, days[-1])
     restarted = _dump(b2.store)
 
     events = [e["event"] for e in one_go["model_events"]]
     assert "gate_pass" in events or "gate_fail" in events, events
     assert {r["series"] for r in one_go["forecasts"]} == {"RBC_ALL"}
-    assert "2019-01-10" not in {r["date"] for r in one_go["monitoring"]}      # ngày tự điền: không chấm điểm
+    assert "2019-01-10" not in {r["date"] for r in one_go["monitoring"]}      # ngày không biết số: không chấm điểm
+    assert "2019-01-10" not in {r["date"] for r in one_go["actuals"]}         # và không ghi số điền như số thật
+    assert all(r["lower"] <= r["forecast"] <= r["upper"] for r in one_go["forecasts"])
     for t in TABLES:
         strip = (lambda rows: [{k: v for k, v in r.items() if k != "model_version"} for r in rows])
         assert strip(restarted[t]) == strip(one_go[t]), t

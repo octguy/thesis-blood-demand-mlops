@@ -3,7 +3,7 @@
 API không chạy model. Dự báo đã được tính sẵn mỗi đêm (batch prediction) và lưu trong kho vận hành
 SQLite, nên API trả kết quả ngay và mọi người thấy cùng một con số cho cùng một ngày.
 
-Chạy:  BLOODCAST_DB=data/ops/zenodo_normal.db .venv/bin/uvicorn bloodcast.api:app --reload
+Chạy:  BLOODCAST_DB=data/ops/public_zenodo.db .venv/bin/uvicorn bloodcast.api:app --reload
 Tài liệu API tự sinh: http://127.0.0.1:8000/docs
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ from prometheus_client.core import GaugeMetricFamily
 
 from .ops.store import Store
 
-app = FastAPI(title="bloodcast API", description="Dự báo và đặt hàng tiểu cầu — kết quả tính sẵn mỗi đêm")
+app = FastAPI(title="bloodcast API", description="Dự báo nhu cầu (trung vị và khoảng dự báo 80%) — kết quả tính sẵn mỗi đêm")
 
 # --- Prometheus: chỉ số kỹ thuật (request) + chỉ số nghiệp vụ đọc từ kho vận hành mỗi lần Prometheus hỏi ---
 METRICS = CollectorRegistry()
@@ -41,7 +41,7 @@ async def _count(request: Request, call_next):
 
 
 def _db_path() -> Path:
-    return Path(os.environ.get("BLOODCAST_DB", "data/ops/zenodo_normal.db"))
+    return Path(os.environ.get("BLOODCAST_DB", "data/ops/public_zenodo.db"))
 
 
 def _query(sql: str, params: tuple = ()) -> list[dict]:
@@ -64,7 +64,7 @@ def health() -> dict:
 
 @app.get("/forecasts/latest")
 def latest_forecast() -> dict:
-    """Lượng đặt hàng cho ngày gần nhất mà hệ thống đã dự báo (model champion)."""
+    """Dự báo của champion cho ngày gần nhất: trung vị (`forecast`) và khoảng dự báo [`lower`, `upper`]."""
     rows = _query("SELECT * FROM forecasts WHERE role='champion' ORDER BY target_date DESC LIMIT 1")
     if not rows:
         raise HTTPException(404, "Chưa có dự báo")
@@ -80,7 +80,7 @@ def forecasts(start: str = Query(..., description="YYYY-MM-DD"), end: str = Quer
 
 @app.get("/monitoring")
 def monitoring(days: int = Query(28, ge=1, le=366)) -> list[dict]:
-    """Kết quả giám sát của `days` ngày gần nhất: lượng đặt, thực tế, chi phí, đủ hàng hay không."""
+    """Kết quả giám sát của `days` ngày gần nhất: dự báo, thực tế, điểm, thực tế có nằm trong khoảng dự báo không."""
     return _query("SELECT * FROM monitoring ORDER BY date DESC LIMIT ?", (days,))
 
 
@@ -119,7 +119,7 @@ class _OpsCollector:
         path = _db_path()
         try:
             mon = _query("SELECT * FROM monitoring WHERE rolling_score IS NOT NULL ORDER BY date DESC LIMIT 1")
-            fc = _query("SELECT order_qty FROM forecasts WHERE role='champion' ORDER BY target_date DESC LIMIT 1")
+            fc = _query("SELECT lower, forecast, upper FROM forecasts WHERE role='champion' ORDER BY target_date DESC LIMIT 1")
             al = _query("SELECT level, COUNT(*) AS n FROM alerts GROUP BY level")
             st = state()
         except Exception:
@@ -131,19 +131,23 @@ class _OpsCollector:
         # Thời điểm kho được ghi lần cuối = lúc đêm gần nhất chạy xong (dùng cho cảnh báo "lỡ một đêm").
         yield g("bloodcast_last_run_timestamp_seconds", "Thời điểm đêm gần nhất ghi vào kho (Unix)", path.stat().st_mtime)
         if fc:
-            yield g("bloodcast_order_qty", "Lượng đặt của champion cho ngày gần nhất", fc[0]["order_qty"])
+            yield g("bloodcast_forecast", "Dự báo (trung vị) của champion cho ngày gần nhất", fc[0]["forecast"])
+            yield g("bloodcast_forecast_lower", "Cận dưới khoảng dự báo", fc[0]["lower"])
+            yield g("bloodcast_forecast_upper", "Cận trên khoảng dự báo", fc[0]["upper"])
         if mon:
-            # Điểm theo scorer của cấu hình (pinball: túi; liang_cost: chi phí của bài báo). Nhỏ hơn là tốt hơn.
-            yield g("bloodcast_rolling_score", "Điểm trung bình cửa sổ giám sát (scorer trong bloodcast_info)",
-                    mon[0]["rolling_score"])
-            yield g("bloodcast_rolling_coverage", "Tỷ lệ ngày đủ hàng 28 ngày", mon[0]["rolling_coverage"])
+            # Pinball TB các phân vị, đơn vị túi (xem ops/scoring.py). Nhỏ hơn là tốt hơn.
+            yield g("bloodcast_rolling_score", "Điểm trung bình cửa sổ giám sát", mon[0]["rolling_score"])
+            yield g("bloodcast_rolling_coverage", "Tỷ lệ ngày thực tế nằm trong khoảng dự báo (cửa sổ giám sát)",
+                    mon[0]["rolling_coverage"])
         if st.get("reference_score"):
             yield g("bloodcast_reference_score", "Điểm tham chiếu (năm validation)", st["reference_score"])
-        if st.get("target_coverage") is not None:
-            yield g("bloodcast_target_coverage", "Tỷ lệ ngày đủ hàng tham chiếu (năm validation)", st["target_coverage"])
+        if st.get("reference_coverage") is not None:
+            yield g("bloodcast_reference_coverage", "Độ phủ khoảng dự báo tham chiếu (năm validation)",
+                    st["reference_coverage"])
         info = GaugeMetricFamily("bloodcast_info", "Cấu hình vận hành (giá trị luôn 1)",
-                                 labels=["scorer", "target_series", "quantile"])
-        info.add_metric([str(st.get("scorer", "")), str(st.get("target_series", "")), str(st.get("quantile", ""))], 1)
+                                 labels=["scorer", "target_series", "quantiles"])
+        info.add_metric([str(st.get("scorer", "")), str(st.get("target_series", "")),
+                         ",".join(str(q) for q in st.get("quantiles", []))], 1)
         yield info
         if st.get("champion"):
             yield g("bloodcast_champion_version", "Phiên bản model champion", st["champion"])

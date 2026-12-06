@@ -1,10 +1,11 @@
 """Monitoring: đo hiệu suất thật mỗi ngày, phát hiện drift, sinh cảnh báo.
 
 Ba tầng theo tài liệu 04 (bước B8):
-1. Hiệu suất thật (có ngay vì nhãn về sau 1 ngày): điểm (chi phí hoặc pinball, xem scoring.py) và tỷ lệ
-   đủ hàng trung bình 28 ngày.
-2. Phân phối dự báo / nhu cầu: PSI giữa 28 ngày gần nhất và 365 ngày dữ liệu lúc train.
-3. Quy tắc cảnh báo có ngưỡng trong file cấu hình.
+1. Hiệu suất thật (có ngay vì nhãn về sau 1 ngày): điểm (pinball TB các phân vị, xem scoring.py) và tỷ lệ
+   ngày số thực tế nằm trong khoảng dự báo, trung bình trên cửa sổ giám sát (window_days).
+2. Phân phối nhu cầu: PSI giữa psi_window_days ngày gần nhất và psi_reference_days ngày trước lần train của
+   champion.
+3. Quy tắc cảnh báo có ngưỡng trong file cấu hình (lý do của từng ngưỡng ghi ở file cấu hình).
 """
 from __future__ import annotations
 
@@ -12,7 +13,8 @@ import numpy as np
 
 
 def psi(reference: np.ndarray, current: np.ndarray, bins: int = 10) -> float:
-    """Population Stability Index. < 0,1 ổn định; 0,1–0,25 thay đổi vừa; > 0,25 thay đổi lớn.
+    """Population Stability Index. < 0,1 ổn định; 0,1–0,25 thay đổi vừa; > 0,25 thay đổi lớn
+    (ngưỡng quy ước trong chấm điểm tín dụng, Siddiqi 2006; không phải ngưỡng riêng cho nhu cầu máu).
 
     Chia thùng theo phân vị của dữ liệu tham chiếu, so tỷ lệ rơi vào từng thùng.
     """
@@ -31,9 +33,8 @@ def psi(reference: np.ndarray, current: np.ndarray, bins: int = 10) -> float:
 def evaluate_rules(date, stats: dict, rules: dict) -> list[dict]:
     """stats: rolling_score, rolling_coverage, psi_demand (có thể None nếu chưa đủ ngày).
 
-    rules (từ cấu hình): score_ratio_warning (tên cũ: cost_ratio_warning), coverage_drop, psi_warning, psi_critical,
-    và từ trạng thái vận hành: reference_score, target_coverage, score_rule (tên quy tắc, mặc định cost_too_high),
-    score_label (tên hiển thị).
+    rules (từ cấu hình): score_ratio_warning, coverage_drop, psi_warning, psi_critical,
+    và từ trạng thái vận hành: reference_score, reference_coverage (đo trên năm validation), score_label.
     """
     alerts = []
 
@@ -42,18 +43,18 @@ def evaluate_rules(date, stats: dict, rules: dict) -> list[dict]:
                        "threshold": float(threshold), "detail": detail})
 
     ref = rules["reference_score"]
-    ratio = rules.get("score_ratio_warning", rules.get("cost_ratio_warning"))
+    ratio = rules["score_ratio_warning"]
     score = stats.get("rolling_score")
     if score is not None and score > ratio * ref:
-        label = rules.get("score_label", "chi phí")
-        add(rules.get("score_rule", "cost_too_high"), "CRITICAL", score, ratio * ref,
+        label = rules.get("score_label", "điểm")
+        add("error_too_high", "CRITICAL", score, ratio * ref,
             f"{label} TB {score:.4g} > {ratio}× mức tham chiếu {ref:.4g}")
 
     cov = stats.get("rolling_coverage")
-    low = rules["target_coverage"] - rules["coverage_drop"]
+    low = rules["reference_coverage"] - rules["coverage_drop"]
     if cov is not None and cov < low:
         add("coverage_too_low", "CRITICAL", cov, low,
-            f"tỷ lệ ngày đủ hàng 28 ngày {cov:.2f} < {low:.2f}")
+            f"khoảng dự báo chỉ chứa số thực tế ở {cov:.0%} số ngày < {low:.0%}")
 
     p = stats.get("psi_demand")
     if p is not None:

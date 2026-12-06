@@ -21,7 +21,7 @@ x-app: &app
     MLFLOW_TRACKING_URI: http://mlflow:5000
     PREFECT_API_URL: http://prefect-server:4200/api
     BLOODCAST_STORE_DIR: /ops
-    BLOODCAST_DB: ${BLOODCAST_DB:-/ops/public_zenodo_normal.db}
+    BLOODCAST_DB: ${BLOODCAST_DB:-/ops/public_zenodo.db}
 
 services:
   mlflow:

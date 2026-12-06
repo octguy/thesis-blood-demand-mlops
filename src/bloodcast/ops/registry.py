@@ -1,7 +1,8 @@
 """Model registry trên MLflow: đăng ký phiên bản model và gắn alias.
 
-- Mỗi lần train tạo một phiên bản mới của registered model (ví dụ `platelet_total_order`).
-- Alias `champion`: phiên bản đang dùng thật để đặt hàng.
+- Mỗi lần train tạo một phiên bản mới của registered model (ví dụ `platelet_total_forecast`).
+  Một phiên bản gồm cả bộ model phân vị (trung vị + hai cận của khoảng dự báo), xem models.QuantileSetModel.
+- Alias `champion`: phiên bản đang dùng thật.
 - Alias `challenger`: phiên bản mới đang chạy shadow, chưa được dùng thật.
 Đổi model đang dùng = chuyển alias, không phải sửa code. Rollback = chuyển alias về phiên bản cũ.
 
@@ -21,7 +22,7 @@ from ..models import StatsModel, make_model
 
 
 class FeatureModel(mlflow.pyfunc.PythonModel):
-    """Bọc một model đã fit của bloodcast. Đầu vào: bảng feature; đầu ra: dự báo (không âm)."""
+    """Bọc một model đã fit của bloodcast. Đầu vào: bảng feature; đầu ra: dự báo (không âm), một cột mỗi phân vị."""
 
     def __init__(self, model):
         self.model = model
@@ -43,11 +44,13 @@ class Registry:
             raise ValueError(f"Model {spec.get('kind')} (ETS/ARIMA) chưa dùng được trong vòng lặp vận hành")
         model.fit(train)
         X = train[feature_columns(train)]
+        inner = spec.get("model", spec)               # quantile_set: tham số nằm ở model bên trong
         with mlflow.start_run(run_name=f"train/{self.name}/{as_of}", nested=mlflow.active_run() is not None):
             mlflow.log_params({"as_of": str(as_of), "train_start": str(train.index[0].date()),
                                "train_end": str(train.index[-1].date()), "n_train": len(train), **tags,
-                               "model_kind": spec.get("kind", spec["name"]),
-                               **{f"hp_{k}": v for k, v in (spec.get("params") or {}).items()}})
+                               "model_kind": inner.get("kind", inner.get("name")),
+                               "quantiles": ",".join(str(q) for q in spec.get("quantiles", [])),
+                               **{f"hp_{k}": v for k, v in (inner.get("params") or {}).items()}})
             # Lớp bọc được lưu bằng cloudpickle (mặc định của pyfunc). Chỉ load model do chính hệ thống này tạo ra.
             info = mlflow.pyfunc.log_model(name="model", python_model=FeatureModel(model),
                                            signature=infer_signature(X, model.predict(X)),

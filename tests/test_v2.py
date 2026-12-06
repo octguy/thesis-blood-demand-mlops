@@ -1,9 +1,8 @@
-"""Test cho các phần thêm ở v2: feature ngày lễ, dự báo phân vị, critical ratio."""
+"""Test cho các phần thêm ở v2: feature ngày lễ, dự báo phân vị."""
 import numpy as np
 import pandas as pd
-import pytest
 
-from bloodcast.evaluate import critical_ratio, quantile_metrics
+from bloodcast.evaluate import quantile_metrics
 from bloodcast.features import build_features, holiday_features
 from bloodcast.models import ResidualQuantileModel, make_model, model_quantile
 
@@ -28,10 +27,6 @@ def test_holiday_features_only_depend_on_calendar():
     b = build_features(pd.Series(np.arange(60.0) * 3, index=idx), None, cfg)
     cols = [c for c in a.columns if "holiday" in c]
     pd.testing.assert_frame_equal(a[cols], b[cols])
-
-
-def test_critical_ratio():
-    assert critical_ratio(500, 200) == pytest.approx(500 / 700)
 
 
 def test_quantile_metrics_coverage():

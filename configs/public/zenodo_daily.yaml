@@ -1,6 +1,7 @@
 # Profile CÔNG KHAI chính: dữ liệu THẬT của Zenodo, không mô phỏng gì thêm.
 # Ba chuỗi có sẵn trong file: nhu cầu tiểu cầu cấp cứu (D1), thường (D2) và tổng, 2016–2019,
-# cộng thời tiết mỗi ngày (nhiệt độ cao / thấp, mưa). Cùng model, cùng thước đo với profile dạng sổ.
+# cộng thời tiết mỗi ngày (nhiệt độ cao / thấp, mưa). Cấu hình dữ liệu bệnh viện phải dùng cùng model
+# (configs/templates/real_log.example.yaml, kiểm bằng bloodcast.profiles).
 # Chạy:  .venv/bin/python -m bloodcast.pipeline --config configs/public/zenodo_daily.yaml
 
 experiment: public-zenodo-daily

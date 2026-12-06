@@ -4,8 +4,8 @@
 
 Hai loại đầu ra:
 - Dự báo điểm (point): ước lượng giá trị trung tâm của nhu cầu ngày mai.
-- Dự báo phân vị (quantile q): mức mà nhu cầu ngày mai thấp hơn với xác suất q. Dùng làm
-  LƯỢNG ĐẶT HÀNG khi thiếu và dư có chi phí khác nhau (bài toán newsvendor).
+- Dự báo phân vị (quantile q): mức mà nhu cầu ngày mai thấp hơn với xác suất q. Cặp phân vị 0,1 và 0,9
+  cho khoảng dự báo 80%: người dùng thấy được mức không chắc chắn của dự báo, không chỉ một con số.
 
 Model được chọn trong cấu hình bằng `kind` (mặc định = `name`):
 - naive / seasonal_naive / moving_average_7: baseline, dự báo chính là một cột feature
@@ -60,8 +60,8 @@ class GradientBoostingModel:
 class ResidualQuantileModel:
     """Baseline + phân vị q của sai số (y − baseline) trên `lookback_days` ngày train gần nhất.
 
-    Cách đơn giản để biến một dự báo điểm thành lượng đặt hàng: "đặt bằng trung bình 7 ngày,
-    cộng thêm một khoản dự phòng sao cho q% số ngày đủ hàng".
+    Cách đơn giản nhất để có khoảng dự báo từ một baseline: "trung bình 7 ngày, cộng phân vị q của sai số
+    trong quá khứ". Dùng làm mốc so sánh cho khoảng dự báo của gradient boosting.
     """
 
     def __init__(self, name: str, base: str, quantile: float, lookback_days: int = 365):
@@ -132,8 +132,50 @@ class StatsModel:
         return np.clip(preds, 0, None)
 
 
+class QuantileSetModel:
+    """Nhiều model phân vị (ví dụ 0,1 / 0,5 / 0,9) trong MỘT phiên bản model của vòng lặp vận hành.
+
+    predict trả về ma trận (số ngày × số phân vị): cột giữa là dự báo chính (trung vị), hai cột ngoài là
+    khoảng dự báo. Mỗi model được train riêng nên có ngày dự báo bị "ngược" (phân vị 0,1 > 0,5). Sắp xếp lại
+    từng dòng (rearrangement, Chernozhukov, Fernández-Val & Galichon 2010) cho các phân vị đúng thứ tự và không
+    làm sai số của dự báo phân vị tăng lên, nên được dùng thay vì để khoảng dự báo ngược.
+    """
+
+    def __init__(self, name: str, quantiles: list[float], members: list):
+        if list(quantiles) != sorted(quantiles):
+            raise ValueError("quantiles phải tăng dần")
+        self.name, self.quantiles, self.members = name, list(quantiles), members
+
+    def fit(self, train: pd.DataFrame) -> "QuantileSetModel":
+        for m in self.members:
+            m.fit(train)
+        return self
+
+    def predict(self, frame: pd.DataFrame) -> np.ndarray:
+        return np.sort(np.column_stack([m.predict(frame) for m in self.members]), axis=1)
+
+
+def quantile_member_specs(base: dict, quantiles: list[float]) -> list[dict]:
+    """Một spec cho mỗi phân vị, từ spec gốc của vòng lặp vận hành (gradient_boosting hoặc residual_quantile)."""
+    out = []
+    for q in quantiles:
+        spec = {**base, "name": f"{base.get('name', 'model')}_q{q}"}
+        if base.get("kind") == "residual_quantile":
+            spec["quantile"] = q
+        elif base.get("kind") == "gradient_boosting":
+            spec["params"] = {**(base.get("params") or {}), "loss": "quantile", "quantile": q}
+        else:
+            raise ValueError(f"Vòng lặp vận hành cần model dự báo phân vị (gradient_boosting, residual_quantile), "
+                             f"không phải {base.get('kind')!r}")
+        out.append(spec)
+    return out
+
+
 def make_model(spec: dict):
     kind = spec.get("kind", spec["name"])
+    if kind == "quantile_set":
+        return QuantileSetModel(spec["name"], spec["quantiles"],
+                                [make_model(s) for s in quantile_member_specs(spec["model"], spec["quantiles"])])
     if kind in BASELINE_COLUMNS:
         return BaselineModel(kind)
     if kind in StatsModel.CLASSES:
