@@ -29,11 +29,49 @@
 | grep | Lệnh tìm một chữ hay một mẫu chữ trong file |
 | matplotlib | Thư viện Python để vẽ biểu đồ |
 
+### Đánh giá và metric — Metric cho bài toán dự báo số (đề tài máu)
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Proper scoring rule | | Cách chấm điểm mà model chỉ đạt điểm tốt nhất khi báo đúng điều nó thật sự ước lượng; không "ăn gian" được, ví dụ bằng cách báo khoảng dự báo thật rộng |
+| Rearrangement | | Sắp xếp lại các phân vị dự báo của cùng một ngày cho đúng thứ tự nhỏ → lớn, khi các model phân vị train riêng cho kết quả bị ngược |
+
 ---
 
 ## 06/12/2026 (Chủ nhật)
 
-### Cả hệ thống chạy trên nhật ký dạng sổ, sẵn sàng chuyển sang sổ thật
+### Bỏ dữ liệu mô phỏng và cách chấm theo chi phí; hệ thống chỉ chạy trên dữ liệu thật của Zenodo
+- **Làm** (`31ef7ab`, `e4387ad`, `d38dc8f`; báo cáo chạy lại: commit kèm mục này):
+  - Xóa bộ sinh nhật ký mô phỏng, nguồn `simulated_log`, các cấu hình và báo cáo dạng sổ. Test của data contract dùng vài dòng viết tay thay cho nhật ký sinh ngẫu nhiên.
+  - Xóa công thức chi phí của bài báo gốc (thiếu cấp cứu / thiếu thường / dư), critical ratio, việc chọn phân vị trên năm validation, cấu hình v1/v2/v3 và báo cáo của chúng.
+  - Xóa kịch bản "nhu cầu ×1,4 từ 01/07". Replay chỉ so vòng lặp với chính nó khi không bao giờ train lại, trên cùng các ngày thật.
+  - Vòng lặp mỗi đêm giờ dự báo **nhu cầu**, không phải lượng đặt hàng: trung vị (dự báo chính) và khoảng dự báo 80% (phân vị 0,1 và 0,9) của tổng tiểu cầu Zenodo. API, dashboard, Grafana đổi theo.
+  - Ngày được điền (01/03/2019, không có trong file gốc) không còn được dùng làm nhãn khi train. Trước đây nó vẫn được train như số thật.
+  - Sửa quality gate: chỉ chấm trên ngày champion chưa thấy lúc train.
+  - Mỗi thông số của cấu hình vận hành (`configs/public/ops_zenodo_daily.yaml`) ghi lý do, hoặc ghi rõ "CHƯA CÓ CĂN CỨ".
+- **Phát hiện:**
+  - Dữ liệu thật duy nhất có trong pipeline lúc này là Zenodo: 3 chuỗi tiểu cầu theo ngày (cấp cứu, thường, tổng) và thời tiết, 2016–2019. Đường đọc file Zenodo đã là "dữ liệu gốc + chuyển đổi tối thiểu": dựng lại ngày (file không có cột ngày, cột thứ bị đặt tên lệch), đổi tên cột. Không cần thêm lớp mô phỏng nào.
+  - Backtest năm 2019 trên tổng tiểu cầu (chạy lại bằng code mới): ETS sai 18,0% số túi (WAPE), gradient boosting 18,1%, trung vị gradient boosting 17,8%, trung bình 7 ngày 19,3%. Các baseline không đổi so với lần chạy trước (chúng không train nên không bị ảnh hưởng bởi việc bỏ ngày được điền).
+  - **Khoảng dự báo 80% quá hẹp:** chỉ chứa số thật ở 68% số ngày năm 2019 (gradient boosting), 76% (trung bình 7 ngày + phân vị sai số). Năm validation 2018 cũng chỉ 64%.
+  - Chuỗi cấp cứu năm 2019: 47% số ngày là 0 túi, trung vị 1 túi, cao nhất 8 túi. Model trung vị dự báo 0 túi mọi ngày (WAPE = 1,0), nên dự báo điểm theo ngày gần như không dùng được cho chuỗi này.
+  - **Replay vòng lặp mỗi đêm trên 363 ngày năm 2019** (`reports/ops-public-zenodo/`):
+    - Train lại **không giúp gì** so với giữ nguyên model đầu năm: pinball 4,81 túi/ngày ở cả hai, MAE của trung vị 14,59 so với 14,62 túi, độ phủ 81% so với 81%.
+    - Model chỉ được thay một lần (20/12, khi model mới thắng 14 ngày shadow). Ba lần khác (02/02, 04/05, 02/08) ứng viên qua quality gate nhưng thua champion trong 14 ngày shadow ngay sau đó; một lần (31/10) trượt gate. Nghĩa là thắng trên 28 ngày vừa qua không báo trước được ai thắng 14 ngày tới, nên cả hai cửa sổ có thể quá ngắn để phân biệt hai model gần như ngang nhau.
+    - Cảnh báo: 2 lần sai số cao (02/02, 05/12), 11 lần PSI báo phân bố nhu cầu đổi (5 mức nghiêm trọng). Không lần cảnh báo PSI nào kéo theo việc train lại, vì chỉ quy tắc sai số cao được cấu hình để kích hoạt train lại.
+    - Độ phủ khoảng 80% trong replay là 81%, cao hơn backtest (68%), vì khoảng trong replay rộng hơn: trung bình 45,0 túi so với 34,2 túi. Khác nhau rõ nhất từ tháng 5 đến tháng 11. Replay dùng gần như suốt năm một model train trên 2016–2018; backtest train lại mỗi 30 ngày với dữ liệu mới nhất. Chưa kiểm tra vì sao model train lại có khoảng hẹp hơn.
+    - Độ phủ trên năm validation 2018 chỉ 64%, nên quy tắc độ phủ lấy mốc 64% chứ không phải 80% danh nghĩa: chỉ cảnh báo khi độ phủ 28 ngày gần nhất dưới 49% (64% − 0,15).
+  - Quality gate cũ có lỗi: ngay sau một lần promote, 28 ngày gần nhất có thể nằm trong dữ liệu train của champion, nên champion được chấm trên dữ liệu đã học còn ứng viên thì không. Test mới tái hiện được lỗi (14 ngày thay vì 6).
+- **Sửa và vì sao:**
+  - Dữ liệu mô phỏng: các chuỗi hồng cầu, huyết tương chỉ là tổng tiểu cầu nhân tỷ lệ tự đặt cộng nhiễu, nên kết quả trên đó không nói gì về chế phẩm thật. Kết quả mô phỏng ở mục 06/12 bên dưới và tài liệu 17 coi như **rút lại**.
+  - Cách chấm: hệ số chi phí của bài báo do tác giả tự đặt, không đo được. Thay bằng **pinball loss trung bình trên 3 phân vị** (đơn vị túi): chấm cả trung vị lẫn khoảng dự báo, và là proper scoring rule (model chỉ được điểm tốt nhất khi báo đúng phân vị thật). Độ phủ của khoảng dự báo giám sát riêng.
+  - Khoảng 80% thay vì 95%: 3 năm train chỉ có khoảng 27 ngày ở mỗi đuôi 2,5%, quá ít để ước lượng; mỗi đuôi 10% có khoảng 109 ngày.
+  - Ba model phân vị train riêng có thể cho phân vị bị ngược (cận dưới > trung vị). Mỗi dòng được sắp xếp lại (rearrangement), cách này không làm sai số tăng.
+- **Chưa chắc chắn:**
+  - Các ngưỡng 1,5× điểm tham chiếu, giảm độ phủ 0,15, train lại mỗi 90 ngày, giãn cách 14 ngày, dung sai gate 5%, shadow 14 ngày đều **chưa có căn cứ**; đã ghi rõ trong cấu hình.
+  - Tham số gradient boosting chưa được tune.
+  - Chưa hiệu chỉnh khoảng dự báo cho đúng 80%; nếu làm thì chỉnh trên năm validation, không chỉnh theo năm test 2019.
+  - Zenodo là tiểu cầu của một bệnh viện ở Trung Quốc, nên kết quả chỉ cho thấy hệ thống MLOps chạy đúng trên dữ liệu thật, không phải lời giải cho bài toán của bệnh viện mình.
+
+### Cả hệ thống chạy trên nhật ký dạng sổ, sẵn sàng chuyển sang sổ thật (kết quả đã rút lại, xem mục trên)
 - **Làm** (`b3a005f`, `f0eb5ea`, `207d128`; báo cáo `1a95c40`, `40eb637`): làm tiếp kế hoạch đã duyệt hôm 05/12. Chi tiết cho báo cáo ở [tài liệu 17](notes/17-nhat-ky-dang-so-cap-phat.md).
   - Pipeline: thêm **WAPE** (sai bao nhiêu % số túi) và **khoảng dự báo 80%** (coverage, độ rộng, interval score). Hai profile công khai: `configs/public/log_daily.yaml` (nhật ký dạng sổ) và `log_daily_noisy.yaml` (có lỗi chép sổ).
   - Vòng lặp vận hành: chuỗi đặt hàng lấy từ cấu hình (mặc định `RBC_ALL`), cách chấm thay được (`scorer: pinball` mặc định; `liang_cost` cho cấu hình Zenodo cũ). Registry bọc mọi model dựa trên feature thành MLflow pyfunc. API, Grafana, Prometheus, dashboard đổi sang tên chỉ số chung. Docker Compose mặc định chạy cấu hình mới.
@@ -339,8 +377,11 @@
 | Đồng ý push để CI/CD chạy lần đầu | Nhóm | Hơn 60 commit đang ở máy; CI chỉ chạy khi có trên GitHub. Khóa GitHub trên máy chủ thiếu quyền sửa file GitHub Actions: chạy `gh auth refresh -h github.com -s workflow` hoặc push từ máy cá nhân |
 | Xin ảnh trang đầu sổ cấp phát thật và phép chụp sổ; xác nhận sổ có cột nhóm máu không | Nhóm | Bước chép sổ ra CSV (contract 0.3) chỉ làm sau khi có ảnh. Tài liệu 17, mục 6 06/12: có thể xin được nhưng có thể không kịp; chép bằng OCR. |
 | Tạo lịch nghỉ lễ Việt Nam `configs/holidays_vn.yaml` | Nhóm / Claude | Mẫu cấu hình dữ liệu thật đã trỏ tới file này; cần đúng ngày nghỉ chính thức từng năm |
-| Quyết định có thêm điều kiện về độ dư vào quality gate không | Nhóm | Pinball ở phân vị 0,9 để champion đặt dư mà vẫn thắng (tài liệu 17, mục 5.2) 06/12: chưa thêm. Bệnh viện hiện chỉ mua máu để giữ tồn kho ở mức ngưỡng; cần hỏi mức ngưỡng từng chế phẩm. |
-| Build lại Docker với cấu hình mặc định mới | Claude | Các container đang chạy vẫn dùng cấu hình Zenodo cũ; `docker compose up -d --build` sẽ thay |
+| Build lại Docker với cấu hình mặc định mới | Nhóm quyết, Claude làm | Các container đang chạy vẫn dùng cấu hình cũ. 06/12: cấu hình mặc định giờ là `configs/public/ops_zenodo_daily.yaml`; bảng của kho vận hành đã đổi (thêm cột cận dưới, cận trên của khoảng dự báo), nên phải bắt đầu với volume `ops-data` mới, không dùng lại kho cũ |
 | Quyết định có tự deploy lên máy chủ không (cần khóa SSH lưu trên GitHub) | Nhóm | Hiện máy chủ tự kéo image: tài liệu 16, mục 3.8 |
 | Đồng ý cài PyTorch để thử model huấn luyện sẵn (Chronos) trên Zenodo | Nhóm | Khoảng 1–2 GB; phần thí nghiệm của kế hoạch v4 |
 | Quyết định có xóa file PDF sách Chip Huyen khỏi lịch sử git không | Nhóm | Đang được git theo dõi ở `docs/references/`; xóa khỏi lịch sử phải viết lại lịch sử |
+| Sửa các tài liệu còn mô tả hệ thống mô phỏng / đặt hàng (tài liệu 08, 10, 16, 17, báo cáo 06/12, README, bản artifact đã chia sẻ) | Nhóm quyết, Claude làm | Code đã đổi 06/12 (mục đầu ngày 06/12); tài liệu chưa sửa |
+| Tìm căn cứ cho các ngưỡng ghi "CHƯA CÓ CĂN CỨ" trong `configs/public/ops_zenodo_daily.yaml`, hoặc nêu là giới hạn trong báo cáo | Nhóm | Gồm ngưỡng cảnh báo, chu kỳ train lại, dung sai gate, độ dài shadow |
+| Hiệu chỉnh khoảng dự báo 80% (đang chỉ phủ 64–68%) | Nhóm / Claude | Chỉnh trên năm validation, không chỉnh theo năm test 2019 |
+| Chọn thêm dữ liệu thật đưa vào pipeline | Nhóm | Ứng viên: chuỗi cấp cứu / thường của Zenodo trong vòng lặp, Ghana (nhu cầu theo tháng, không có giấy phép), bảng tổng hợp theo tháng của bệnh viện (riêng tư) |

@@ -1,7 +1,7 @@
 {
   "data_sha256": "31bb59b343dd6d01cebfa683be6de87e9adb14b0ed59d0aade4806ed0d80b6d4",
-  "git_commit": "207d128",
+  "git_commit": "d38dc8f",
   "config": "configs/public/zenodo_daily.yaml",
-  "mlflow_run_id": "7be9802554a148679a915bcd10e47f71",
+  "mlflow_run_id": "81119dd3973844ecb094f9d54251fbf6",
   "experiment": "public-zenodo-daily"
 }
