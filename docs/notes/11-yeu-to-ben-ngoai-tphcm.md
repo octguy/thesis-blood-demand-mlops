@@ -15,16 +15,20 @@
 |---|---|---|
 | Bulk data | | Dữ liệu được đóng gói thành file lớn để tải một lần, thay vì gọi API từng phần |
 | Crawl / crawler | | Thu thập dữ liệu tự động từ website / chương trình làm việc đó |
+| Data dictionary | | Bảng giải thích từng cột của một bảng dữ liệu: ý nghĩa, đơn vị, cách tính, nguồn |
 | Dengue | | Tên tiếng Anh của bệnh sốt xuất huyết (do virus Dengue) |
 | ERA5 | | Bộ dữ liệu thời tiết "tái phân tích" toàn cầu của châu Âu, tính lại thời tiết quá khứ cho mọi điểm trên bản đồ |
 | HCDC | Trung tâm Kiểm soát Bệnh tật TP.HCM | Cơ quan công bố số ca bệnh truyền nhiễm hằng tuần của TP.HCM |
 | Include / Exclude | | Từ khóa phải có / từ khóa có thì loại, dùng khi phân loại chủ đề |
 | ISO week | | Cách đánh số tuần quốc tế: tuần bắt đầu thứ Hai, tuần 1 là tuần có ngày thứ Năm đầu tiên của năm |
+| Missing indicator | | Cột 0/1 đi kèm một cột số, bằng 1 khi ô đó bị thiếu, để model biết "không có số" khác với "số bằng 0" |
 | Observed / Interpolated | | Giá trị đo được thật / giá trị ước tính bằng cách nối hai điểm có thật |
 | Regex | Regular expression | Biểu thức mẫu để tìm chuỗi ký tự theo quy tắc, ví dụ "một số đứng trước chữ ca" |
 | robots.txt | | File ở gốc mỗi website ghi những đường dẫn nào chương trình tự động được / không được tải |
 | Sitemap | | File XML website công bố danh sách bài viết (link, thời gian, tiêu đề) để công cụ tìm kiếm đọc |
+| Ordinal | | Thang thứ bậc: số có thứ tự nhưng khoảng cách giữa các mức không nhất thiết bằng nhau, ví dụ mức giãn cách 0–4 |
 | Slug | | Phần cuối của link bài viết, là tiêu đề viết không dấu nối bằng gạch ngang, ví dụ `tp-hcm-vao-mua-dich-sot-xuat-huyet` |
+| Structural break | | Điểm gãy cấu trúc: từ một ngày nào đó dữ liệu đổi bản chất (ví dụ TP.HCM mở rộng địa giới), số trước và sau không so trực tiếp được |
 | Trạm khí tượng | Weather station | Nơi đo thời tiết thật; trạm Tân Sơn Nhất mã WMO 48900 |
 
 ### Công cụ và hạ tầng — Khái niệm
@@ -196,6 +200,7 @@ Năm 2018 và 2021 gần như không có; các năm 2022, 2024, 2025 có nhiều
 | `dengue_hcmc_weekly.csv`, `dengue_hcmc_weekly_full.csv` | Số ca theo tuần (đủ mọi tuần, cột `source` = observed / interpolated / missing) | 571 |
 | `dengue_eval_sample_round3.csv` | Mẫu chấm tay | 30 |
 | `traffic_hcmc_extractions.csv` | Số liệu tai nạn (thử nghiệm) | 27 |
+| `factors_hcmc_daily_numeric.csv` + `_dictionary.csv` | **Bản toàn số** của bảng chính, dùng thẳng cho model (mục 5.1) | 3.993 |
 | `collection_log.json` | Thời điểm chạy và số lượng mỗi bước | |
 
 **Các cột chính của `factors_hcmc_daily.csv`:**
@@ -208,14 +213,47 @@ Năm 2018 và 2021 gần như không có; các năm 2022, 2024, 2025 có nhiều
 | Tin tức | `news_<chủ đề>`, `news_<chủ đề>_hcmc` cho 7 chủ đề, `news_total_articles` (dùng làm mẫu số) |
 | Sốt xuất huyết | `dengue_cases_last_week`: số ca của tuần **đã kết thúc** gần nhất. Tuần kết thúc Chủ nhật thì từ thứ Hai tuần sau mới có số, để tránh leakage |
 
+### 5.1 Bảng toàn số cho model: `factors_hcmc_daily_numeric.csv`
+
+Bảng chính ở trên còn cột chữ, số bài báo chưa chuẩn hóa và chỗ thiếu không được đánh dấu. Vì vậy `build` tạo thêm một bảng **mọi cột đều là số** (code: [`numeric.py`](../../src/bloodcast/external/numeric.py)), kèm [`factors_hcmc_daily_numeric_dictionary.csv`](../../reports/external-factors-hcmc/factors_hcmc_daily_numeric_dictionary.csv) giải thích từng cột: loại, đơn vị, cách tính, nguồn, tỉ lệ thiếu, min, max.
+
+3.993 dòng × 81 cột, chia theo loại số:
+
+| Loại | Số cột | Ví dụ |
+|---|---|---|
+| 0/1 (binary) | 18 | `is_holiday`, `holiday_national_day`, `covid_restriction_high`, `dengue_missing`, `hcmc_merged_2025` |
+| Thang thứ bậc (ordinal) | 3 | `covid_restriction_level` 0–4, `day_of_week`, `month` |
+| Số đo thực tế | 9 | `weather_tavg` (°C), `weather_prcp` (mm), `day_of_year_sin/cos` |
+| Số đếm thực tế | 23 | `news_dengue_hcmc` (bài), `covid_vn_new_cases_7d` (ca), `dengue_cases_last_week` (ca/tuần) |
+| Đã chuẩn hóa | 14 | `news_<chủ đề>_per1k_7d`: số bài trên 1.000 bài của 7 ngày gần nhất |
+| z-score | 14 | `news_<chủ đề>_per1k_7d_z`: tỉ lệ trên so với trung bình 365 ngày **trước đó** |
+
+**Đã xử lý những gì so với bảng chính:**
+
+| Vấn đề | Cách xử lý |
+|---|---|
+| Cột chữ `holiday_name` | Tách thành 6 cờ 0/1 theo loại lễ (Tết Dương lịch, Giỗ Tổ, 30/4, 1/5, 2/9, nghỉ bù). Tết Nguyên Đán đã có `is_tet_period` |
+| Cột chữ `covid_restriction_event` | Bỏ; giữ mức 0–4 và thêm cờ `covid_restriction_any` (≥ 1), `covid_restriction_high` (≥ 3) |
+| Số bài báo phụ thuộc tổng số bài trong ngày (109–1.505 bài) | Chia cho tổng số bài 7 ngày, nhân 1.000; thêm z-score để thấy lúc nào "nhiều bất thường" |
+| Số ca sốt xuất huyết thiếu mà không có dấu hiệu | Thêm `dengue_missing`, `dengue_from_observed`, `dengue_from_interpolated` và `dengue_value_age_days` (số đã cũ bao nhiêu ngày, 0–21) |
+| Thời tiết thiếu | Thêm `weather_missing`, `weather_prcp_missing`; bỏ `weather_wpgt`, `weather_tsun` vì trống 100% |
+| COVID trước 2020 để trống | Điền 0 trước 04/01/2020 (chưa có dịch, chắc chắn bằng 0); sau 01/12/2023 WHO không còn số theo ngày nên để trống, có cờ `covid_vn_reported`. Thêm tổng 7 ngày vì WHO hay báo 0 rồi dồn số sang ngày sau |
+| Gãy cấu trúc do sáp nhập | Cờ `hcmc_merged_2025` = 1 từ 01/07/2025 |
+
+**Hai nguyên tắc:**
+- **Không bịa số.** Chỗ thiếu thật vẫn để trống, kèm missing indicator; bước tạo feature của model tự chọn cách điền (ví dụ điền trung vị, hoặc để LightGBM tự xử lý ô trống).
+- **Không leakage.** Giá trị ở ngày t chỉ dùng thông tin có đến hết ngày t. Các cột 7 ngày và z-score chỉ nhìn về quá khứ; test `test_numeric_table_is_all_numeric_and_leak_free` kiểm tra rằng sửa số liệu của ngày cuối không làm đổi z-score các ngày trước. Khi dự báo cho ngày mai thì dùng giá trị của hôm nay.
+
+**Chưa làm ở bảng này** (để dành cho pipeline model, vì phải tính trên tập train): min-max scaling cho các cột số đo, và lag các cột theo đúng horizon dự báo.
+
 ## 6. Hạn chế (ghi vào báo cáo)
 
 1. **Số ca sốt xuất huyết thiếu 59% số tuần**, vì báo không đưa tin đều mỗi tuần (chỉ đưa khi dịch tăng). Nguồn chính thức là báo cáo tuần của HCDC chưa thu được.
 2. **Cách đánh số tuần của HCDC không cố định:** năm 2022 "tuần 42" là 10–16/10 (lệch 1 so với tuần ISO), năm 2026 thì khớp tuần ISO. Số tuần lấy theo câu trong bài nên có thể lệch 1 tuần.
-3. **TP.HCM sáp nhập với Bình Dương và Bà Rịa – Vũng Tàu từ 01/07/2025:** số liệu từ giữa 2025 là của "TP.HCM mới", lớn hơn trước. Đây là một điểm gãy cấu trúc; model cần thêm biến đánh dấu.
+3. **TP.HCM sáp nhập với Bình Dương và Bà Rịa – Vũng Tàu từ 01/07/2025:** số liệu từ giữa 2025 là của "TP.HCM mới", lớn hơn trước. Đây là một structural break; đã có cờ `hcmc_merged_2025` trong bảng toàn số.
 4. **COVID theo TP.HCM chỉ có mốc giãn cách và 23 ngày số ca;** số ca theo ngày là của toàn quốc.
 5. **Thời tiết:** lượng mưa thiếu 64% số ngày ở trạm Tân Sơn Nhất; dữ liệu trạm đến 19/03/2026.
-6. **Chỉ số tin tức** đo mức độ báo chí quan tâm, không phải số sự kiện thật. Tin COVID nhiều không có nghĩa nhiều ca bệnh. Nên chia cho `news_total_articles` khi dùng.
+6. **Chỉ số tin tức** đo mức độ báo chí quan tâm, không phải số sự kiện thật. Tin COVID nhiều không có nghĩa nhiều ca bệnh. Bảng toàn số đã chia cho tổng số bài (cột `_per1k_7d`).
 7. **Phân loại chủ đề bằng từ khóa** chưa được đo precision (mới đo cho phần trích số ca sốt xuất huyết).
 
 ## 7. Việc tiếp theo
@@ -224,7 +262,6 @@ Năm 2018 và 2021 gần như không có; các năm 2022, 2024, 2025 có nhiều
 |---|---|
 | Thu báo cáo tuần chính thức của HCDC (nếu website cho phép) | Lấp 59% số tuần còn thiếu, số liệu gốc chính xác hơn |
 | Đo precision của phân loại chủ đề (chấm tay 100 bài) | Biết chỉ số tin tức đáng tin đến đâu |
-| Thêm biến sáp nhập 01/07/2025 | Tránh model hiểu nhầm bước nhảy dữ liệu |
 | Ghép vào pipeline dự báo khi có dữ liệu bệnh viện TP.HCM | Trả lời câu hỏi của đề xuất: tin tức có giúp dự báo không |
 | Chạy định kỳ mỗi tuần (phần "live" của đề xuất) | Bằng chứng thật về thu thập, giám sát, lỗi và phục hồi |
 

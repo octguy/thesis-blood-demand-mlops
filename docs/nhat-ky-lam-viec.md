@@ -32,6 +32,18 @@
 
 ## 06/12/2026 (Thứ 7)
 
+### Bảng yếu tố bên ngoài toàn số cho model (branch `feat/external-factors-hcmc`)
+- **Làm:** nhóm yêu cầu dữ liệu cào về phải ở dạng định lượng (0/1, chuẩn hóa, hoặc số thực tế). Thêm `src/bloodcast/external/numeric.py`, chạy cuối bước `build`, tạo `factors_hcmc_daily_numeric.csv` (3.993 ngày × 81 cột, toàn số) và data dictionary giải thích từng cột.
+- **Phát hiện:** bảng chính còn 2 cột chữ; số bài báo phụ thuộc tổng số bài trong ngày (109–1.505); số ca sốt xuất huyết thiếu 54% số ngày mà không có cờ; 2 cột thời tiết trống 100%; chưa có cờ sáp nhập 2025.
+- **Sửa và vì sao:**
+  - Cột chữ → cờ 0/1 theo loại lễ và theo mức giãn cách.
+  - Số bài → số bài trên 1.000 bài (7 ngày) và z-score so với 365 ngày trước, để so sánh được giữa các thời kỳ.
+  - Chỗ thiếu vẫn để trống nhưng có missing indicator, không tự bịa số; chỉ điền 0 cho COVID trước 2020 (chắc chắn bằng 0).
+  - Thêm `hcmc_merged_2025`.
+  - Test kiểm tra mọi cột là số và không leakage (sửa ngày cuối không làm đổi các ngày trước). 25 test qua.
+- **Chưa chắc:** z-score cửa sổ 365 ngày và tỉ lệ 7 ngày là lựa chọn hợp lý nhưng chưa thử trên model; scaling và lag để dành cho pipeline model vì phải tính trên tập train.
+- **Commit:** `b6512a6`; tài liệu 11 mục 5.1.
+
 ### Thu thập dữ liệu yếu tố bên ngoài TP.HCM (branch `feat/external-factors-hcmc`)
 - **Làm:** theo đề xuất "pipeline thu thập tin tức" của nhóm, viết `src/bloodcast/external/` thu thập các yếu tố bên ngoài ảnh hưởng cung – cầu máu ở TP.HCM từ 2016:
   - thời tiết (Meteostat, trạm Tân Sơn Nhất)
