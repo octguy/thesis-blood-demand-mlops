@@ -43,6 +43,7 @@ flowchart TD
 - **Thật:** Zenodo, số túi tiểu cầu dùng mỗi ngày của một bệnh viện ở Nam Ninh (Trung Quốc), 2016–2019, khoảng 70 túi/ngày.
 - **Giả:** nhật ký dạng sổ sinh từ tổng ngày của Zenodo. Chế phẩm, giờ và số túi mỗi dòng là ngẫu nhiên, chia theo tỷ lệ cố định; có cài lỗi chép sổ (ô trống, dòng trùng, đọc nhầm mã).
 - Hệ quả: chuỗi "hồng cầu", "huyết tương" bên dưới thực chất là chuỗi tiểu cầu Zenodo nhân một hệ số cộng nhiễu. Kết quả theo chế phẩm không nói gì về chế phẩm thật.
+- Lỗi trong dữ liệu Zenodo: cột thứ trong tuần lệch một ngày; bước kiểm tra dữ liệu bắt được và pipeline dừng.
 
 ## 3. Lựa chọn thiết kế
 
@@ -131,21 +132,14 @@ gantt
 - Kịch bản ×1,4 do mình tự tạo: chỉ cho thấy cơ chế phát hiện và thay model hoạt động, mất 6 tuần (01/07 → 14/08). Không nói gì về nhu cầu thật.
 - Tỷ lệ đủ máu 0,93 ở năm bình thường là do đặt dư (tháng 6: đặt 66 túi, dùng 46), không phải do dự báo tốt.
 
-## 6. Vấn đề phát hiện
-
-- Zenodo: cột thứ trong tuần lệch một ngày; validation bắt được.
-- Bài báo gốc chia train/test ngẫu nhiên nên kết quả của họ lạc quan; không so trực tiếp được với số ở đây.
-- Cấu hình giám sát đầu tiên: 104 cảnh báo nặng/năm ở năm bình thường. Sau khi sửa cách tính PSI và chỉ cho sai số thật kích hoạt train lại: 9.
-- Pinball ở phân vị 0,9 phạt thiếu nặng gấp 9 lần dư, nên quality gate giữ lại model đặt dư.
-
-## 7. Hạn chế
+## 6. Hạn chế
 
 - Chưa có dữ liệu bệnh viện; chưa chép sổ.
 - Một chuỗi thật duy nhất; các chế phẩm không độc lập với nhau.
 - Chỉ dự báo 1 ngày; chưa dự báo theo chu kỳ đặt máu.
 - Chưa có lịch lễ Việt Nam.
 
-## 8. Câu hỏi cho thầy
+## 7. Câu hỏi cho thầy
 
 1. Không có dữ liệu bệnh viện thì kết quả chính là hệ thống trên dữ liệu công khai + đường chuyển đổi đã chạy thử bằng dữ liệu giả: có được không?
    **Trả lời:** dùng dữ liệu giả là được.
@@ -161,7 +155,7 @@ Demo: dashboard replay năm 2019, khoảng 10 phút.
 ---
 
 ## Ghi chú buổi họp
-- Trả lời: ghi dưới từng câu ở mục 8.
+- Trả lời: ghi dưới từng câu ở mục 7.
 - Quyết định: kết quả chính của khóa luận dùng dữ liệu công khai + dữ liệu giả. Giữ dự báo theo ngày cho đến khi có đủ dữ liệu để chọn ngày hay chu kỳ. Chưa thêm điều kiện về đặt dư vào quality gate.
 - Việc cần làm tiếp:
   - Xin ảnh trang sổ; song song chuẩn bị bước OCR để không phụ thuộc vào thời điểm có ảnh.
