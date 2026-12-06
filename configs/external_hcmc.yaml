@@ -1,0 +1,59 @@
+# Thu thập dữ liệu các YẾU TỐ BÊN NGOÀI ảnh hưởng đến cung – cầu máu ở TP.HCM, 2016 → nay.
+# Chạy toàn bộ:  .venv/bin/python -m bloodcast.external.run --config configs/external_hcmc.yaml --step all
+# Chạy từng bước: --step weather | calendar | covid | sitemaps | articles | build
+#
+# Dữ liệu thô (cache, HTML, XML) nằm ở data/raw/external/ — KHÔNG commit (bản quyền nội dung báo).
+# Bảng đã tổng hợp (chỉ số đếm, số liệu trích ra kèm link nguồn) nằm ở reports/external-factors-hcmc/.
+
+period:
+  start: "2016-01-01"
+  end: null                      # null = hôm nay
+
+location:                        # trung tâm TP.HCM (quận 1)
+  name: Ho Chi Minh City
+  latitude: 10.7769
+  longitude: 106.7009
+  timezone: Asia/Ho_Chi_Minh
+
+http:
+  user_agent: "bloodcast-research-crawler/0.1 (academic, non-commercial; respects robots.txt)"
+  min_interval_seconds: 1.0      # tối thiểu 1 giây giữa 2 request tới cùng một website
+  timeout_seconds: 60
+  max_retries: 4
+  cache_dir: data/raw/external/cache
+
+paths:
+  raw_dir: data/raw/external
+  out_dir: reports/external-factors-hcmc
+
+weather:                         # Meteostat bulk data — trạm Tân Sơn Nhất (WMO 48900), CC BY-NC 4.0
+  # (Open-Meteo bị loại vì robots.txt của host API cấm mọi trình thu thập.)
+  station_id: "48900"
+  url: https://bulk.meteostat.net/v2/daily/{station}.csv.gz
+  columns: [date, tavg, tmin, tmax, prcp, snow, wdir, wspd, wpgt, pres, tsun]
+
+covid:
+  who_daily_url: https://srhdpeuwpubsa.blob.core.windows.net/whdh/COVID/WHO-COVID-19-global-daily-data.csv
+  who_country: "Viet Nam"
+  odm_province_url: https://data.vietnam.opendevelopmentmekong.net/en/dataset/bd78ba42-c5e9-4b62-afe4-9d3e9077d976/resource/713b046b-6594-43bd-acff-7cb344b047c9/download/covid19-provinces_vn_vi_v2.csv
+  events_file: configs/external/hcmc_events.yaml
+
+news:
+  sites:
+    tuoitre:
+      index: https://tuoitre.vn/sitemaps/index.rss
+      sitemap_pattern: "StaticSitemaps/sitemaps-(\\d{4})-(\\d{1,2})-(\\d{1,2})-(\\d{1,2})\\.xml"
+    thanhnien:
+      index: https://thanhnien.vn/sitemap.xml
+      sitemap_pattern: "sitemaps/sitemaps-(\\d{4})-(\\d{1,2})-(\\d{1,2})-(\\d{1,2})\\.xml"
+  topics_file: configs/external/news_topics.yaml
+  # Bài nào sẽ được tải nội dung để trích số liệu (chỉ các chủ đề cần con số), kèm điều kiện lọc
+  # trên link + tiêu đề (đã bỏ dấu) để không phải tải hàng chục nghìn tin tai nạn đơn lẻ.
+  fetch:
+    dengue:
+      require_hcmc: true
+      require_any: []                                   # mọi bài sốt xuất huyết có TP.HCM
+    traffic_accident:
+      require_hcmc: true
+      require_any: [tai nan giao thong]                 # bài tổng kết, không phải từng vụ va chạm
+      require_any_2: [thang, nam, quy, so vu, giam, tang, nguoi chet, tu vong, kiem che]

@@ -1,0 +1,31 @@
+# Từ khóa phân loại bài báo theo chủ đề, dò trên LINK bài (slug không dấu) và TIÊU ĐỀ (đã bỏ dấu, viết thường).
+# Mỗi chủ đề: include = có ít nhất 1 cụm này; exclude = có cụm này thì loại (tránh nhầm nghĩa).
+# Cụm viết dạng không dấu, nối bằng dấu cách hoặc "-" đều được (so khớp sau khi chuẩn hóa).
+
+hcmc_markers: [tp hcm, tphcm, tp.hcm, thanh pho ho chi minh, ho chi minh, sai gon, thu duc, binh thanh, go vap,
+               tan binh, tan phu, binh tan, phu nhuan, cu chi, hoc mon, binh chanh, nha be, can gio,
+               quan 1, quan 3, quan 4, quan 5, quan 6, quan 7, quan 8, quan 10, quan 11, quan 12]
+
+topics:
+  dengue:                         # sốt xuất huyết → nhu cầu tiểu cầu
+    include: [sot xuat huyet, dengue, muoi van]
+    exclude: []
+  covid:                          # COVID-19, giãn cách → mổ phiên giảm, người hiến giảm
+    include: [covid, corona, sars-cov-2, ncov, gian cach, phong toa, chi thi 16, f0, omicron, delta]
+    exclude: [gian cach xa hoi tren mang]
+  traffic_accident:               # tai nạn giao thông → nhu cầu hồng cầu cấp cứu
+    include: [tai nan giao thong, tai nan lien hoan, tong xe, va cham, xe container, tai nan]
+    exclude: [tai nan lao dong, tai nan thuong tich tre em, bao hiem tai nan]
+  fire_explosion:                 # cháy, nổ có thương vong → nhu cầu máu đột biến
+    include: [chay nha, chay lon, vu chay, hoa hoan, no binh gas, phat no, chay quan karaoke, chay chung cu]
+    exclude: [chay hang, chay tour, chay bo, chay deadline, ban chay, chay may, chay quang cao]
+  blood_supply:                   # hiến máu, thiếu máu dự trữ → nguồn CUNG
+    include: [hien mau, khan hiem mau, thieu mau du tru, can mau, ngan hang mau, xuan hong, chu nhat do,
+              hanh trinh do, giot hong, truyen mau]
+    exclude: [hien mau cuong]
+  flood_storm:                    # ngập, bão, triều cường → người hiến khó đi lại, tai nạn
+    include: [ngap nuoc, trieu cuong, mua lon, bao so, ap thap nhiet doi, ngap nang]
+    exclude: []
+  hand_foot_mouth:                # tay chân miệng, sởi... (dịch khác gây quá tải bệnh viện)
+    include: [tay chan mieng, benh soi, dich soi, cum a]
+    exclude: []
