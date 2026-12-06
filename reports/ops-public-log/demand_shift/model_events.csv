@@ -1,0 +1,13 @@
+date,event,model_version,details
+2019-01-01,train,1,"{""reason"": ""initial"", ""quantile"": 0.9}"
+2019-01-01,promote,1,"{""reason"": ""initial champion""}"
+2019-02-03,gate_fail,candidate,"{""reason"": ""alert:error_too_high"", ""candidate_pinball"": 4.6, ""champion_pinball"": 4.332, ""gate_days"": 28}"
+2019-05-04,gate_fail,candidate,"{""reason"": ""schedule"", ""candidate_pinball"": 2.286, ""champion_pinball"": 2.036, ""gate_days"": 28}"
+2019-07-31,gate_pass,candidate,"{""reason"": ""alert:coverage_too_low,error_too_high"", ""candidate_pinball"": 3.841, ""champion_pinball"": 3.959, ""gate_days"": 28}"
+2019-07-31,train,2,"{""reason"": ""alert:coverage_too_low,error_too_high"", ""role"": ""challenger (shadow)""}"
+2019-08-14,promote,2,"{""shadow_days"": 14, ""champion_pinball"": 5.577, ""challenger_pinball"": 4.113, ""replaced"": ""1""}"
+2019-08-14,gate_fail,candidate,"{""reason"": ""alert:coverage_too_low"", ""candidate_pinball"": 4.715, ""champion_pinball"": 3.133, ""gate_days"": 28}"
+2019-10-13,gate_pass,candidate,"{""reason"": ""alert:error_too_high"", ""candidate_pinball"": 3.85, ""champion_pinball"": 3.857, ""gate_days"": 28}"
+2019-10-13,train,3,"{""reason"": ""alert:error_too_high"", ""role"": ""challenger (shadow)""}"
+2019-10-27,promote,3,"{""shadow_days"": 14, ""champion_pinball"": 3.417, ""challenger_pinball"": 2.989, ""replaced"": ""2""}"
+2019-11-17,gate_fail,candidate,"{""reason"": ""alert:error_too_high"", ""candidate_pinball"": 4.485, ""champion_pinball"": 4.128, ""gate_days"": 28}"

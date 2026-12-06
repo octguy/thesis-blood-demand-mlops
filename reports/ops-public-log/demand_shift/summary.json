@@ -1,0 +1,22 @@
+{
+  "pinball_per_day_live_h1": 2.5649999999999995,
+  "pinball_per_day_static_h1": 2.5649999999999995,
+  "pinball_per_day_live_h2": 5.031256830601092,
+  "pinball_per_day_static_h2": 8.845543478260868,
+  "days": 363,
+  "pinball_per_day_live": 3.8083195592286496,
+  "coverage_live": 0.8181818181818182,
+  "pinball_per_day_static": 5.739780219780218,
+  "coverage_static": 0.7225274725274725,
+  "n_alerts_critical": 12,
+  "n_alerts_warning": 4,
+  "n_gate_pass": 2,
+  "n_gate_fail": 4,
+  "n_promote": 2,
+  "n_reject": 0,
+  "scenario": "demand_shift",
+  "quantile": 0.9,
+  "reference_pinball_per_day": 2.5709589041095886,
+  "git_commit": "207d128",
+  "data_sha256": "5ea27971fe12b6ab58dbc54d7fdd2b4aa90007f9e4254c94de72aa9e875e1227"
+}
