@@ -34,6 +34,7 @@ from ..backtest import rolling_origin
 from ..features import build_features
 from ..models import quantile_member_specs
 from ..pipeline import _resolve_config, _series_frame
+from . import calibration
 from .monitor import evaluate_rules, psi
 from .registry import Registry
 from .scoring import QuantileScore
@@ -115,6 +116,28 @@ def _train(ctx: Context, before) -> pd.DataFrame:
     return f[(f.index < pd.Timestamp(before)) & ~f.index.isin(list(ctx.imputed))].dropna(subset=["y"])
 
 
+THRESHOLD_STATS = {"validation_max": lambda s: float(s.max()), "validation_p95": lambda s: float(s.quantile(0.95))}
+
+
+def _rule_thresholds(ctx: Context, preds: pd.DataFrame, y: np.ndarray, ref_score: float, ref_cov: float) -> dict:
+    """Ngưỡng score_ratio_warning / coverage_drop ghi là "validation_max" hoặc "validation_p95" trong cấu hình:
+    đo từ dao động của trung bình cửa sổ giám sát trong năm validation (lúc model được coi là bình thường),
+    giống giới hạn kiểm soát trong kiểm soát quá trình bằng thống kê. Giá trị số thì giữ nguyên."""
+    rules, w = ctx.ops["monitoring"]["rules"], ctx.ops["monitoring"]["window_days"]
+    day_score = pd.Series(ctx.scorer._loss(y, preds.to_numpy(dtype=float)), index=preds.index)
+    day_cov = pd.Series(((preds.iloc[:, 0] <= y) & (y <= preds.iloc[:, -1])).astype(float).to_numpy(), index=preds.index)
+    ratio = (day_score.rolling(w).mean() / ref_score).dropna()
+    drop = (ref_cov - day_cov.rolling(w).mean()).dropna()
+    series = {"score_ratio_warning": ratio, "score_ratio_critical": ratio,
+              "coverage_drop": drop, "coverage_drop_critical": drop}
+    out = {}
+    for key, s in series.items():
+        v = rules.get(key)
+        if v is not None:
+            out[key] = THRESHOLD_STATS[v](s) if isinstance(v, str) else float(v)
+    return out
+
+
 def bootstrap(ctx: Context, start) -> pd.DataFrame:
     """Trước khi vận hành: đo mức tham chiếu trên năm validation, train champion đầu tiên.
 
@@ -133,6 +156,22 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
                              "coverage": _coverage(ctx, preds),
                              "nominal_coverage": round(ctx.quantiles[-1] - ctx.quantiles[0], 4),
                              "mae_point": float(np.mean(np.abs(preds[ctx.quantiles[1]] - val["y_true"])))}])
+    thresholds = _rule_thresholds(ctx, preds, val["y_true"].to_numpy(dtype=float),
+                                  float(summary.loc[0, f"{ctx.scorer.key}_per_day"]), float(summary.loc[0, "coverage"]))
+    for k, v in thresholds.items():
+        summary[k] = v
+    cal_state = {"cal_alpha": None, "cal_scores": []}
+    cal = ctx.ops.get("calibration")
+    if cal:
+        # Khởi động hiệu chỉnh bằng năm validation (đi tuần tự từng ngày, như khi vận hành), rồi mang trạng thái
+        # (α, cửa sổ điểm lệch) sang đêm đầu tiên. Điểm lệch năm validation đến từ backtest train lại mỗi
+        # refit_every_days ngày, không phải từ đúng champion đầu tiên: xấp xỉ, chỉ dùng để khởi động.
+        target_alpha = 1 - float(summary.loc[0, "nominal_coverage"])
+        served, alpha_t, scores = calibration.run(preds.to_numpy(dtype=float), val["y_true"].to_numpy(dtype=float),
+                                                  target_alpha, cal["gamma"], cal["window_days"])
+        y = val["y_true"].to_numpy(dtype=float)
+        summary["served_coverage"] = float(np.mean((served[:, 0] <= y) & (y <= served[:, 1])))
+        cal_state = {"cal_alpha": alpha_t, "cal_scores": scores}
     row = summary.iloc[0]
 
     champion = ctx.registry.train_and_register(_train(ctx, start), model_spec(ctx), start.date(), {"reason": "initial"})
@@ -147,7 +186,7 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         "target_series": ctx.target, "display": ctx.ops.get("display", {}),
         "initial_version": champion, "champion": champion, "champion_trained_until": str(start.date()),
         "last_train": str(start.date()), "challenger": None, "shadow_start": None, "shadow_scores": [],
-        "active_alerts": []})
+        "active_alerts": [], "rule_thresholds": thresholds, **cal_state})
     ctx.store.commit()
     return summary
 
@@ -166,7 +205,7 @@ def run_day(ctx: Context, T) -> dict:
 
     total, scorer, store, registry = ctx.total, ctx.scorer, ctx.store, ctx.registry
     mon, rt = ctx.ops["monitoring"], ctx.ops["retraining"]
-    rules_cfg = {**mon["rules"], "reference_score": st["reference_score"],
+    rules_cfg = {**mon["rules"], **st.get("rule_thresholds", {}), "reference_score": st["reference_score"],
                  "reference_coverage": st["reference_coverage"], "score_label": scorer.label}
     spec = model_spec(ctx)
     champion, challenger = st["champion"], st["challenger"]
@@ -175,33 +214,46 @@ def run_day(ctx: Context, T) -> dict:
     champion_trained_until = pd.Timestamp(st["champion_trained_until"])
     last_train = pd.Timestamp(st["last_train"])
     active_alerts = {tuple(x) for x in st["active_alerts"]}
+    cal = ctx.ops.get("calibration")
+    cal_alpha, cal_scores = st.get("cal_alpha"), st.get("cal_scores", [])
     events_before = store.query("SELECT COUNT(*) AS n FROM model_events")[0]["n"]
 
     y_day = T - pd.Timedelta(days=1)
-    todays_alerts = []
+    todays_alerts, new_incidents = [], []
 
     # 1–2. Nhận số thực tế hôm qua và giám sát
     if y_day >= start:
         if y_day not in ctx.imputed:
             store.insert("actuals", {"date": str(y_day.date()), "series": ctx.target, "y": float(total[y_day])},
                          replace=True)
-        fc = store.query("SELECT role, model_version, lower, forecast, upper FROM forecasts WHERE target_date=?",
-                         (str(y_day.date()),))
+        fc = store.query("SELECT role, model_version, lower, forecast, upper, served_lower, served_upper "
+                         "FROM forecasts WHERE target_date=?", (str(y_day.date()),))
         by_role = {r["role"]: r for r in fc}
         if "champion" in by_role and y_day not in ctx.imputed:
             f = by_role["champion"]
             c = scorer.day([f["lower"], f["forecast"], f["upper"]], y_day)
             cov = scorer.covered(f["lower"], f["upper"], y_day)
-            recent = store.query("SELECT score, covered FROM monitoring ORDER BY date DESC LIMIT ?", (mon["window_days"] - 1,))
+            recent = store.query("SELECT score, covered, served_covered FROM monitoring ORDER BY date DESC LIMIT ?",
+                                 (mon["window_days"] - 1,))
             scores = [r["score"] for r in recent] + [c]
             covs = [r["covered"] for r in recent] + [cov]
             full = len(scores) >= mon["window_days"]
+            served_cov = served_roll = None
+            if f["served_lower"] is not None:
+                served_cov = scorer.covered(f["served_lower"], f["served_upper"], y_day)
+                sc = [r["served_covered"] for r in recent if r["served_covered"] is not None] + [served_cov]
+                served_roll = float(np.mean(sc)) if len(sc) >= mon["window_days"] else None
+                cal_alpha, cal_scores = calibration.update(
+                    cal_alpha, cal_scores, float(total[y_day]), f["lower"], f["upper"], f["served_lower"],
+                    f["served_upper"], 1 - st["nominal_coverage"], cal["gamma"], cal["window_days"])
             store.insert("monitoring", {
                 "date": str(y_day.date()), "model_version": f["model_version"],
                 "lower": f["lower"], "forecast": f["forecast"], "upper": f["upper"], "actual": float(total[y_day]),
                 "abs_error": float(abs(f["forecast"] - total[y_day])), "score": c, "covered": cov,
                 "rolling_score": float(np.mean(scores)) if full else None,
-                "rolling_coverage": float(np.mean(covs)) if full else None}, replace=True)
+                "rolling_coverage": float(np.mean(covs)) if full else None,
+                "served_lower": f["served_lower"], "served_upper": f["served_upper"],
+                "served_covered": served_cov, "served_rolling_coverage": served_roll}, replace=True)
             if challenger and "challenger" in by_role:
                 ch = by_role["challenger"]
                 shadow_scores.append((c, scorer.day([ch["lower"], ch["forecast"], ch["upper"]], y_day)))
@@ -215,12 +267,17 @@ def run_day(ctx: Context, T) -> dict:
             fired = evaluate_rules(y_day.date(), stats, rules_cfg)
             # Mỗi sự cố chỉ báo MỘT lần, lúc bắt đầu vượt ngưỡng (tránh báo động lặp mỗi ngày).
             # Quy tắc PSI chỉ được đánh giá mỗi psi_every_days ngày nên giữ nguyên trạng thái giữa các lần đo.
+            # Ghi cảnh báo khi một quy tắc bắt đầu vượt ngưỡng, hoặc nặng lên (WARNING → CRITICAL); giảm mức thì không.
             checked = {"error_too_high", "coverage_too_low"} | ({"demand_drift"} if stats["psi_demand"] is not None else set())
             now = {(a["rule"], a["level"]) for a in fired}
+            rank = {"WARNING": 1, "CRITICAL": 2}
+            prev = {r: max(rank[lv] for rr, lv in active_alerts if rr == r) for r, _ in active_alerts}
             for a in fired:
-                if (a["rule"], a["level"]) not in active_alerts:
+                if rank[a["level"]] > prev.get(a["rule"], 0):
                     store.insert("alerts", a)
                     todays_alerts.append(a)
+                    if a["rule"] not in prev:
+                        new_incidents.append(a["rule"])
             active_alerts = {k for k in active_alerts if k[0] not in checked} | now
 
     # 3. Kết thúc shadow: promote hoặc reject. Hòa thì promote: challenger được train trên dữ liệu mới hơn.
@@ -239,9 +296,10 @@ def run_day(ctx: Context, T) -> dict:
 
     # 4. Quyết định train lại
     since = (T - last_train).days
-    triggered = [a for a in todays_alerts if a["level"] == "CRITICAL" and a["rule"] in rt["trigger_rules"]]
+    # Train lại khi một quy tắc trong trigger_rules BẮT ĐẦU vượt ngưỡng (mọi mức); nặng lên thì không train lại lần nữa.
+    triggered = sorted({r for r in new_incidents if r in rt["trigger_rules"]})
     reason = "schedule" if since >= rt["schedule_days"] else (
-        "alert:" + ",".join(sorted({a["rule"] for a in triggered})) if triggered and since >= rt["min_days_between"] else None)
+        "alert:" + ",".join(triggered) if triggered and since >= rt["min_days_between"] else None)
     if reason and challenger is None:
         g = rt["gate"]
         hist = ctx.frame[ctx.frame.index < T].dropna(subset=["y"])
@@ -266,10 +324,13 @@ def run_day(ctx: Context, T) -> dict:
     # 5. Dự báo cho ngày T
     row = ctx.frame.loc[[T]]
     out = {}
+    q_cal = calibration.conformal_q(cal_scores, cal_alpha) if cal else None
     for role, version in (("champion", champion), ("challenger", challenger)):
         if version:
             lo, mid, hi = (float(v) for v in registry.predict(version, row)[0])
-            out[role] = {"lower": lo, "forecast": mid, "upper": hi}
+            out[role] = {"lower": lo, "forecast": mid, "upper": hi, "served_lower": None, "served_upper": None}
+            if cal:
+                out[role]["served_lower"], out[role]["served_upper"] = calibration.serve(lo, mid, hi, q_cal)
             store.insert("forecasts", {"target_date": str(T.date()), "series": ctx.target, "role": role,
                                        "model_version": version, **out[role], "created_for": str(T.date())},
                          replace=True)
@@ -278,7 +339,8 @@ def run_day(ctx: Context, T) -> dict:
         "last_run_day": str(T.date()), "champion": champion, "challenger": challenger,
         "champion_trained_until": str(champion_trained_until.date()), "last_train": str(last_train.date()),
         "shadow_start": str(shadow_start.date()) if shadow_start is not None else None,
-        "shadow_scores": [list(x) for x in shadow_scores], "active_alerts": sorted(list(k) for k in active_alerts)})
+        "shadow_scores": [list(x) for x in shadow_scores], "active_alerts": sorted(list(k) for k in active_alerts),
+        "cal_alpha": cal_alpha, "cal_scores": cal_scores})
     store.commit()   # một đêm = một giao dịch: lỗi giữa chừng thì đêm đó chưa được tính là đã chạy
     new_events = store.query("SELECT * FROM model_events WHERE rowid > ?", (events_before,))
     return {"date": str(T.date()), "forecasts": out, "alerts": todays_alerts, "events": new_events}

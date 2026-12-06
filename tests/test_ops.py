@@ -27,6 +27,16 @@ def test_rules_fire_only_when_threshold_crossed():
     assert [(a["rule"], a["threshold"]) for a in fired] == [("error_too_high", 120.0)]
 
 
+def test_two_level_rules_warn_then_escalate():
+    """Có ngưỡng critical: vượt ngưỡng thường → WARNING (kích hoạt train lại), vượt ngưỡng critical → CRITICAL."""
+    two = {**RULES, "score_ratio_critical": 1.8, "coverage_drop_critical": 0.3}
+    lvl = lambda st: {(a["rule"], a["level"]) for a in evaluate_rules("2019-01-01", st, two)}  # noqa: E731
+    assert lvl({"rolling_score": 160, "rolling_coverage": 0.5, "psi_demand": None}) == {
+        ("error_too_high", "WARNING"), ("coverage_too_low", "WARNING")}
+    assert lvl({"rolling_score": 190, "rolling_coverage": 0.3, "psi_demand": None}) == {
+        ("error_too_high", "CRITICAL"), ("coverage_too_low", "CRITICAL")}
+
+
 def _seed(path):
     s = Store(path, reset=True)
     s.insert("forecasts", {"target_date": "2019-01-02", "series": "platelet_total", "role": "champion",

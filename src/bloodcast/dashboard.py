@@ -42,6 +42,9 @@ def _mode() -> str:
 
 
 def forecast_vs_actual(mon: pd.DataFrame, c: dict, unit: str) -> alt.Chart:
+    """Dải = khoảng hiển thị cho người dùng: khoảng đã hiệu chỉnh nếu có, không thì khoảng của model."""
+    if "served_lower" in mon and mon["served_lower"].notna().all():
+        mon = mon.assign(lower=mon["served_lower"], upper=mon["served_upper"])
     x = alt.X("date:T", title=None, axis=alt.Axis(format="%d/%m", tickCount="day" if len(mon) < 21 else "week"))
     band = alt.Chart(mon).mark_area(opacity=0.18, color=c["forecast"]).encode(
         x=x, y=alt.Y("lower:Q", title=f"Số {unit}"), y2="upper:Q")
@@ -97,9 +100,14 @@ def page() -> None:
     st.caption(f"Chuỗi {target} · chấm điểm: {label}, tính bằng {unit} (nhỏ hơn là tốt hơn) · đêm gần nhất: "
                f"{state.get('last_run_day')} · champion v{state.get('champion')}{shadow}")
 
+    lo, hi = latest["lower"], latest["upper"]
+    calibrated = latest.get("served_lower") is not None
+    if calibrated:
+        lo, hi = latest["served_lower"], latest["served_upper"]
     k1, k2, k3, k4 = st.columns(4)
     k1.metric(f"Dự báo cho {latest['target_date']}", f"{latest['forecast']:.0f} {unit}",
-              help=f"Trung vị. Khoảng dự báo {nominal:.0%}: {latest['lower']:.0f}–{latest['upper']:.0f} {unit} "
+              help=f"Trung vị. Khoảng dự báo {nominal:.0%}{' (đã hiệu chỉnh)' if calibrated else ''}: "
+                   f"{lo:.0f}–{hi:.0f} {unit} "
                    f"(model v{latest['model_version']})")
     if len(mon):
         mon["date"] = pd.to_datetime(mon["date"])
@@ -110,18 +118,27 @@ def page() -> None:
             v = float(cur["rolling_score"].iloc[0])
             k2.metric(f"{label}, TB cửa sổ giám sát", f"{v:{fmt}}", f"{v - ref:+{fmt}} so với tham chiếu" if ref else None,
                       delta_color="inverse")
-            cov = float(cur["rolling_coverage"].iloc[0])
-            ref_cov = state.get("reference_coverage")
-            k3.metric("Thực tế nằm trong khoảng dự báo", f"{cov:.0%} số ngày",
-                      f"{cov - ref_cov:+.0%} so với năm validation" if ref_cov is not None else None,
-                      help=f"Danh nghĩa {nominal:.0%}; năm validation đạt {ref_cov:.0%}" if ref_cov is not None else None)
+            served = cur.get("served_rolling_coverage")
+            if calibrated and served is not None and pd.notna(served.iloc[0]):
+                cov = float(served.iloc[0])
+                k3.metric("Thực tế nằm trong khoảng dự báo", f"{cov:.0%} số ngày", f"{cov - nominal:+.0%} so với mục tiêu",
+                          help=f"Khoảng đã hiệu chỉnh, mục tiêu {nominal:.0%}. Khoảng gốc của model: "
+                               f"{float(cur['rolling_coverage'].iloc[0]):.0%}")
+            else:
+                cov = float(cur["rolling_coverage"].iloc[0])
+                ref_cov = state.get("reference_coverage")
+                k3.metric("Thực tế nằm trong khoảng dự báo", f"{cov:.0%} số ngày",
+                          f"{cov - ref_cov:+.0%} so với năm validation" if ref_cov is not None else None,
+                          help=f"Danh nghĩa {nominal:.0%}; năm validation đạt {ref_cov:.0%}" if ref_cov is not None else None)
     k4.metric("Cảnh báo (tổng)", len(alerts))
 
     if len(mon):
         st.subheader(f"Dự báo, khoảng dự báo {nominal:.0%} và thực tế")
         st.altair_chart(forecast_vs_actual(mon, c, unit), use_container_width=True)
         st.subheader(f"{label}: trung bình cửa sổ giám sát")
-        st.altair_chart(rolling_score(mon, state.get("reference_score"), 1.5, c, label, fmt), use_container_width=True)
+        ratio = (state.get("rule_thresholds") or {}).get("score_ratio_warning", 1.5)
+        st.altair_chart(rolling_score(mon, state.get("reference_score"), round(ratio, 2), c, label, fmt),
+                        use_container_width=True)
         with st.expander("Bảng số liệu giám sát"):
             st.dataframe(mon.sort_values("date", ascending=False), hide_index=True, use_container_width=True)
 

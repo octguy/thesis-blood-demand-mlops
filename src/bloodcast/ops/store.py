@@ -2,11 +2,12 @@
 và lịch sử model. API và dashboard chỉ đọc từ đây.
 
 Bảng:
-- forecasts:     mỗi đêm, dự báo cho ngày mai: trung vị và khoảng dự báo [lower, upper]
-                 (vai trò champion = đang dùng thật, challenger = chạy thử)
+- forecasts:     mỗi đêm, dự báo cho ngày mai: trung vị và khoảng dự báo [lower, upper] của model,
+                 cùng khoảng phục vụ đã hiệu chỉnh [served_lower, served_upper] (ops/calibration.py; trống nếu
+                 không bật hiệu chỉnh). Vai trò champion = đang dùng thật, challenger = chạy thử
 - actuals:       số thực tế của mỗi ngày (về sau một ngày)
 - monitoring:    so sánh dự báo của champion với thực tế, từng ngày (abs_error: |trung vị − thực tế|,
-                 covered: thực tế nằm trong khoảng dự báo)
+                 covered: thực tế nằm trong khoảng của model; served_covered: trong khoảng phục vụ)
 - alerts:        cảnh báo sinh ra bởi các quy tắc giám sát
 - model_events:  train, quality gate, chạy shadow, promote, reject
 - state:         trạng thái vận hành giữa các đêm (champion, challenger, shadow, lần train cuối...),
@@ -21,7 +22,7 @@ from pathlib import Path
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS forecasts (
     target_date TEXT, series TEXT, role TEXT, model_version TEXT,
-    lower REAL, forecast REAL, upper REAL, created_for TEXT,
+    lower REAL, forecast REAL, upper REAL, served_lower REAL, served_upper REAL, created_for TEXT,
     PRIMARY KEY (target_date, series, role)
 );
 CREATE TABLE IF NOT EXISTS actuals (
@@ -30,7 +31,8 @@ CREATE TABLE IF NOT EXISTS actuals (
 CREATE TABLE IF NOT EXISTS monitoring (
     date TEXT PRIMARY KEY, model_version TEXT, lower REAL, forecast REAL, upper REAL, actual REAL,
     abs_error REAL, score REAL, covered INTEGER,
-    rolling_score REAL, rolling_coverage REAL
+    rolling_score REAL, rolling_coverage REAL,
+    served_lower REAL, served_upper REAL, served_covered INTEGER, served_rolling_coverage REAL
 );
 CREATE TABLE IF NOT EXISTS alerts (
     date TEXT, rule TEXT, level TEXT, value REAL, threshold REAL, detail TEXT

@@ -86,6 +86,14 @@ def _summarize(ctx, initial_version, days, out) -> dict:
     static = pd.DataFrame(ctx.registry.predict(initial_version, ctx.frame.loc[eval_days]), index=eval_days, columns=q)
     actual = ctx.total.reindex(eval_days).to_numpy()
     covered = (static[q[0]].to_numpy() <= actual) & (actual <= static[q[-1]].to_numpy())
+    served = {}
+    if mon["served_covered"].notna().any():     # hiệu chỉnh khoảng phục vụ đang bật
+        served = {"served_coverage_live": float(mon["served_covered"].mean()),
+                  "served_mean_width": float((mon["served_upper"] - mon["served_lower"]).mean()),
+                  # điểm của khoảng phục vụ, cùng công thức pinball 3 phân vị (trung vị không đổi)
+                  f"served_{k}_per_day": ctx.scorer.period(pd.DataFrame(
+                      {q[0]: mon["served_lower"].to_numpy(), q[1]: mon["forecast"].to_numpy(),
+                       q[2]: mon["served_upper"].to_numpy()}, index=eval_days))}
     return {
         "days": len(mon),
         f"{k}_per_day_live": float(mon["score"].mean()),
@@ -94,6 +102,8 @@ def _summarize(ctx, initial_version, days, out) -> dict:
         "mae_static": float(np.mean(np.abs(static[q[1]].to_numpy() - actual))),
         "coverage_live": float(mon["covered"].mean()),
         "coverage_static": float(np.mean(covered)),
+        "mean_width_live": float((mon["upper"] - mon["lower"]).mean()),
+        **served,
         "n_alerts_critical": int((alerts["level"] == "CRITICAL").sum()) if len(alerts) else 0,
         "n_alerts_warning": int((alerts["level"] == "WARNING").sum()) if len(alerts) else 0,
         "n_gate_pass": int((events["event"] == "gate_pass").sum()),

@@ -35,6 +35,10 @@ def evaluate_rules(date, stats: dict, rules: dict) -> list[dict]:
 
     rules (từ cấu hình): score_ratio_warning, coverage_drop, psi_warning, psi_critical,
     và từ trạng thái vận hành: reference_score, reference_coverage (đo trên năm validation), score_label.
+
+    Hai mức cho sai số và độ phủ (tùy chọn): nếu cấu hình có score_ratio_critical / coverage_drop_critical thì
+    vượt ngưỡng thường là WARNING (đủ để kích hoạt train lại), vượt ngưỡng critical mới là CRITICAL (báo người).
+    Không có ngưỡng critical thì vượt ngưỡng thường là CRITICAL như trước.
     """
     alerts = []
 
@@ -43,18 +47,23 @@ def evaluate_rules(date, stats: dict, rules: dict) -> list[dict]:
                        "threshold": float(threshold), "detail": detail})
 
     ref = rules["reference_score"]
-    ratio = rules["score_ratio_warning"]
     score = stats.get("rolling_score")
-    if score is not None and score > ratio * ref:
-        label = rules.get("score_label", "điểm")
-        add("error_too_high", "CRITICAL", score, ratio * ref,
-            f"{label} TB {score:.4g} > {ratio}× mức tham chiếu {ref:.4g}")
+    crit = rules.get("score_ratio_critical")
+    for ratio, level in ((crit, "CRITICAL"), (rules["score_ratio_warning"], "WARNING" if crit is not None else "CRITICAL")):
+        if ratio is not None and score is not None and score > ratio * ref:
+            label = rules.get("score_label", "điểm")
+            add("error_too_high", level, score, ratio * ref,
+                f"{label} TB {score:.4g} > {ratio:.3g}× mức tham chiếu {ref:.4g}")
+            break
 
     cov = stats.get("rolling_coverage")
-    low = rules["reference_coverage"] - rules["coverage_drop"]
-    if cov is not None and cov < low:
-        add("coverage_too_low", "CRITICAL", cov, low,
-            f"khoảng dự báo chỉ chứa số thực tế ở {cov:.0%} số ngày < {low:.0%}")
+    crit = rules.get("coverage_drop_critical")
+    for drop, level in ((crit, "CRITICAL"), (rules["coverage_drop"], "WARNING" if crit is not None else "CRITICAL")):
+        low = None if drop is None else rules["reference_coverage"] - drop
+        if low is not None and cov is not None and cov < low:
+            add("coverage_too_low", level, cov, low,
+                f"khoảng dự báo chỉ chứa số thực tế ở {cov:.0%} số ngày < {low:.0%}")
+            break
 
     p = stats.get("psi_demand")
     if p is not None:

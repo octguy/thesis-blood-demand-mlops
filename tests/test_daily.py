@@ -49,6 +49,7 @@ def ops_config(tmp_path):
            # train lại thường xuyên để trong 59 ngày có cả gate, shadow và quyết định promote/reject
            "retraining": {"schedule_days": 20, "min_days_between": 7, "trigger_rules": ["error_too_high"],
                           "gate": {"days": 14, "refit_days": 7, "tolerance": 0.5}, "shadow_days": 7},
+           "calibration": {"window_days": 14, "gamma": 0.01},
            "registered_model": "t_forecast", "store_dir": str(tmp_path / "ops"),
            "mlflow_tracking_uri": f"sqlite:///{tmp_path / 'mlflow.db'}"}
     path = tmp_path / "ops.yaml"
@@ -91,6 +92,29 @@ def test_restart_gives_identical_results(ops_config):
     for t in TABLES:
         strip = (lambda rows: [{k: v for k, v in r.items() if k != "model_version"} for r in rows])
         assert strip(restarted[t]) == strip(one_go[t]), t
+
+
+def test_calibration_changes_only_the_served_range(ops_config):
+    """Hiệu chỉnh chỉ đổi khoảng phục vụ: mọi sự kiện model và phân vị gốc giống hệt khi tắt hiệu chỉnh."""
+    cfg, tmp = ops_config
+    plain = yaml.safe_load(open(cfg, encoding="utf-8"))
+    plain.pop("calibration")
+    (tmp / "plain.yaml").write_text(yaml.safe_dump(plain), encoding="utf-8")
+    runs = {}
+    for name, path in (("cal", cfg), ("plain", str(tmp / "plain.yaml"))):
+        ctx = load_context(path, reset=True, store_path=tmp / f"{name}.db")
+        ctx.registry.name = f"{name}_model"
+        bootstrap(ctx, "2019-01-01")
+        catch_up(ctx, "2019-02-28")
+        runs[name] = _dump(ctx.store)
+    ev = lambda r: [(e["date"], e["event"], e["details"]) for e in r["model_events"]]  # noqa: E731
+    assert ev(runs["cal"]) == ev(runs["plain"])
+    raw = lambda r: [(m["date"], m["lower"], m["forecast"], m["upper"]) for m in r["monitoring"]]  # noqa: E731
+    assert raw(runs["cal"]) == raw(runs["plain"])
+    served = [m for m in runs["cal"]["monitoring"]]
+    assert all(m["served_lower"] <= m["forecast"] <= m["served_upper"] for m in served)
+    assert any(m["served_lower"] != m["lower"] for m in served)                 # có hiệu chỉnh thật
+    assert all(m["served_lower"] is None for m in runs["plain"]["monitoring"])
 
 
 def test_gate_scores_only_days_the_champion_did_not_train_on(ops_config):

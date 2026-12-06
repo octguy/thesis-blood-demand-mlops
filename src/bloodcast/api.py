@@ -64,7 +64,8 @@ def health() -> dict:
 
 @app.get("/forecasts/latest")
 def latest_forecast() -> dict:
-    """Dự báo của champion cho ngày gần nhất: trung vị (`forecast`) và khoảng dự báo [`lower`, `upper`]."""
+    """Dự báo của champion cho ngày gần nhất: trung vị (`forecast`), khoảng của model [`lower`, `upper`] và khoảng
+    phục vụ đã hiệu chỉnh [`served_lower`, `served_upper`] (null nếu không bật hiệu chỉnh)."""
     rows = _query("SELECT * FROM forecasts WHERE role='champion' ORDER BY target_date DESC LIMIT 1")
     if not rows:
         raise HTTPException(404, "Chưa có dự báo")
@@ -119,7 +120,8 @@ class _OpsCollector:
         path = _db_path()
         try:
             mon = _query("SELECT * FROM monitoring WHERE rolling_score IS NOT NULL ORDER BY date DESC LIMIT 1")
-            fc = _query("SELECT lower, forecast, upper FROM forecasts WHERE role='champion' ORDER BY target_date DESC LIMIT 1")
+            fc = _query("SELECT lower, forecast, upper, served_lower, served_upper FROM forecasts "
+                        "WHERE role='champion' ORDER BY target_date DESC LIMIT 1")
             al = _query("SELECT level, COUNT(*) AS n FROM alerts GROUP BY level")
             st = state()
         except Exception:
@@ -134,11 +136,17 @@ class _OpsCollector:
             yield g("bloodcast_forecast", "Dự báo (trung vị) của champion cho ngày gần nhất", fc[0]["forecast"])
             yield g("bloodcast_forecast_lower", "Cận dưới khoảng dự báo", fc[0]["lower"])
             yield g("bloodcast_forecast_upper", "Cận trên khoảng dự báo", fc[0]["upper"])
+            if fc[0]["served_lower"] is not None:
+                yield g("bloodcast_served_lower", "Cận dưới khoảng phục vụ (đã hiệu chỉnh)", fc[0]["served_lower"])
+                yield g("bloodcast_served_upper", "Cận trên khoảng phục vụ (đã hiệu chỉnh)", fc[0]["served_upper"])
         if mon:
             # Pinball TB các phân vị, cùng đơn vị với dữ liệu (xem ops/scoring.py). Nhỏ hơn là tốt hơn.
             yield g("bloodcast_rolling_score", "Điểm trung bình cửa sổ giám sát", mon[0]["rolling_score"])
             yield g("bloodcast_rolling_coverage", "Tỷ lệ ngày thực tế nằm trong khoảng dự báo (cửa sổ giám sát)",
                     mon[0]["rolling_coverage"])
+            if mon[0].get("served_rolling_coverage") is not None:
+                yield g("bloodcast_served_rolling_coverage", "Độ phủ của khoảng phục vụ (cửa sổ giám sát)",
+                        mon[0]["served_rolling_coverage"])
         if st.get("reference_score"):
             yield g("bloodcast_reference_score", "Điểm tham chiếu (năm validation)", st["reference_score"])
         if st.get("reference_coverage") is not None:
