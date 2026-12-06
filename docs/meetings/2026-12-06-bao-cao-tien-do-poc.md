@@ -1,6 +1,7 @@
 # Báo cáo tiến độ: bản chạy thử hệ thống MLOps dự báo nhu cầu máu
 
 > Tổng hợp những gì đã làm từ 28/11 đến 06/12/2026, để báo cáo với thầy và nhóm. Chỉ dùng **dữ liệu công khai** (Zenodo, Malaysia) và dữ liệu giả; **không có số liệu nào của bệnh viện**.
+> Bản chia sẻ (sửa, bình luận, tải .docx/PDF được): [Báo cáo tiến độ PoC MLOps dự báo nhu cầu máu](https://claude.ai/artifact/RHcy18HxAZheSRYaH4s5WX).
 > Chi tiết kỹ thuật từng phần ở tài liệu 07, 08, 10, 11, 16, 17 trong `docs/notes/`. Nhật ký từng ngày: [`docs/nhat-ky-lam-viec.md`](../nhat-ky-lam-viec.md).
 
 ---
