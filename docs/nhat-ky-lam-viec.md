@@ -40,7 +40,7 @@
 ## 06/12/2026 (Chủ nhật)
 
 ### Bỏ dữ liệu mô phỏng và cách chấm theo chi phí; hệ thống chỉ chạy trên dữ liệu thật của Zenodo
-- **Làm** (`31ef7ab`, `e4387ad`, `d38dc8f`; báo cáo chạy lại: commit kèm mục này):
+- **Làm** (`31ef7ab`, `e4387ad`, `d38dc8f`; báo cáo chạy lại `2d40eee`):
   - Xóa bộ sinh nhật ký mô phỏng, nguồn `simulated_log`, các cấu hình và báo cáo dạng sổ. Test của data contract dùng vài dòng viết tay thay cho nhật ký sinh ngẫu nhiên.
   - Xóa công thức chi phí của bài báo gốc (thiếu cấp cứu / thiếu thường / dư), critical ratio, việc chọn phân vị trên năm validation, cấu hình v1/v2/v3 và báo cáo của chúng.
   - Xóa kịch bản "nhu cầu ×1,4 từ 01/07". Replay chỉ so vòng lặp với chính nó khi không bao giờ train lại, trên cùng các ngày thật.
@@ -54,8 +54,9 @@
   - **Khoảng dự báo 80% quá hẹp:** chỉ chứa số thật ở 68% số ngày năm 2019 (gradient boosting), 76% (trung bình 7 ngày + phân vị sai số). Năm validation 2018 cũng chỉ 64%.
   - Chuỗi cấp cứu năm 2019: 47% số ngày là 0 túi, trung vị 1 túi, cao nhất 8 túi. Model trung vị dự báo 0 túi mọi ngày (WAPE = 1,0), nên dự báo điểm theo ngày gần như không dùng được cho chuỗi này.
   - **Replay vòng lặp mỗi đêm trên 363 ngày năm 2019** (`reports/ops-public-zenodo/`):
-    - Train lại **không giúp gì** so với giữ nguyên model đầu năm: pinball 4,81 túi/ngày ở cả hai, MAE của trung vị 14,59 so với 14,62 túi, độ phủ 81% so với 81%.
-    - Model chỉ được thay một lần (20/12, khi model mới thắng 14 ngày shadow). Ba lần khác (02/02, 04/05, 02/08) ứng viên qua quality gate nhưng thua champion trong 14 ngày shadow ngay sau đó; một lần (31/10) trượt gate. Nghĩa là thắng trên 28 ngày vừa qua không báo trước được ai thắng 14 ngày tới, nên cả hai cửa sổ có thể quá ngắn để phân biệt hai model gần như ngang nhau.
+    - Vòng lặp giữ model đầu năm (train trên 2016–2018) suốt 353/363 ngày, nên so "có train lại" với "không bao giờ train lại" trong replay gần như là so một model với chính nó: pinball 4,81 túi/ngày ở cả hai, MAE của trung vị 14,59 so với 14,62 túi, độ phủ 81% so với 81%. Phép so này một mình không nói được train lại có ích hay không.
+    - Phép so độc lập: backtest train lại **mỗi 30 ngày** với dữ liệu mới nhất, chấm trên đúng 363 ngày đó, có pinball **4,92**, MAE 14,75, độ phủ 68%, đều kém hơn một chút so với model đầu năm (4,81 / 14,59 / 81%). Kém nhất ở phân vị 0,9 (4,30 so với 4,08): model train lại cho cận trên thấp hơn. Vậy trên chuỗi này, năm 2019, train lại thường xuyên không cải thiện dự báo; việc vòng lặp ít khi thay model là hợp với dữ liệu, không phải bằng chứng là quy tắc đã sai.
+    - Model chỉ được thay một lần (20/12, khi model mới thắng 14 ngày shadow). Ba lần khác (03/02, 04/05, 02/08) ứng viên qua quality gate (28 ngày trước đó) nhưng thua champion trong 14 ngày shadow ngay sau; một lần (31/10) trượt gate. Phỏng đoán từ 3 trường hợp, chưa kiểm định: với hai model gần như ngang nhau, cửa sổ 28 và 14 ngày có thể quá ngắn để phân biệt, nên kết quả gate và shadow phần lớn là ngẫu nhiên.
     - Cảnh báo: 2 lần sai số cao (02/02, 05/12), 11 lần PSI báo phân bố nhu cầu đổi (5 mức nghiêm trọng). Không lần cảnh báo PSI nào kéo theo việc train lại, vì chỉ quy tắc sai số cao được cấu hình để kích hoạt train lại.
     - Độ phủ khoảng 80% trong replay là 81%, cao hơn backtest (68%), vì khoảng trong replay rộng hơn: trung bình 45,0 túi so với 34,2 túi. Khác nhau rõ nhất từ tháng 5 đến tháng 11. Replay dùng gần như suốt năm một model train trên 2016–2018; backtest train lại mỗi 30 ngày với dữ liệu mới nhất. Chưa kiểm tra vì sao model train lại có khoảng hẹp hơn.
     - Độ phủ trên năm validation 2018 chỉ 64%, nên quy tắc độ phủ lấy mốc 64% chứ không phải 80% danh nghĩa: chỉ cảnh báo khi độ phủ 28 ngày gần nhất dưới 49% (64% − 0,15).
