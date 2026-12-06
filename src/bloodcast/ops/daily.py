@@ -81,8 +81,8 @@ def load_context(config_path: str, reset: bool = False, store_path: str | Path |
             pass
     store_dir = Path(os.environ.get("BLOODCAST_STORE_DIR", ops["store_dir"]))
     store = Store(store_path or store_dir / f"{ops['store_name']}.db", reset=reset)
-    return Context(ops, pcfg, QuantileScore(total, quantiles), quantiles, target, total, imputed, frame, store,
-                   Registry(model_name))
+    scorer = QuantileScore(total, quantiles, ops.get("display", {}).get("unit", "đơn vị"))
+    return Context(ops, pcfg, scorer, quantiles, target, total, imputed, frame, store, Registry(model_name))
 
 
 def model_spec(ctx: Context) -> dict:
@@ -144,7 +144,7 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         "reference_score": float(row[f"{ctx.scorer.key}_per_day"]), "reference_coverage": float(row["coverage"]),
         "nominal_coverage": float(row["nominal_coverage"]),
         "scorer": ctx.scorer.name, "score_label": ctx.scorer.label, "score_unit": ctx.scorer.unit,
-        "target_series": ctx.target,
+        "target_series": ctx.target, "display": ctx.ops.get("display", {}),
         "initial_version": champion, "champion": champion, "champion_trained_until": str(start.date()),
         "last_train": str(start.date()), "challenger": None, "shadow_start": None, "shadow_scores": [],
         "active_alerts": []})

@@ -114,6 +114,7 @@ def test_run_day_refuses_skipped_or_repeated_days(ops_config):
     with pytest.raises(RuntimeError):
         run_day(ctx, "2019-01-01")                               # chưa bootstrap
     bootstrap(ctx, "2019-01-01")
+    assert ctx.store.get_state()["score_unit"] == "đơn vị"      # không khai báo display: không mặc định là túi
     with pytest.raises(ValueError):
         run_day(ctx, "2019-01-02")                               # bỏ qua ngày đầu
     run_day(ctx, "2019-01-01")
@@ -144,6 +145,7 @@ def book_ops_config(tmp_path):
             "features": {"lags": [1, 7], "rolling_windows": [7]}}
     (tmp_path / "pipe.yaml").write_text(yaml.safe_dump(pipe), encoding="utf-8")
     ops = {"pipeline_config": str(tmp_path / "pipe.yaml"), "target_series": "RBC_ALL",
+           "display": {"series_label": "hồng cầu", "unit": "túi", "data_source": "sổ thử"},
            "quantiles": [0.1, 0.5, 0.9], "experiment": "ops-book", "store_name": "book",
            "model": {"kind": "residual_quantile", "base": "moving_average_7", "lookback_days": 90},
            "initial_validation": {"start": "2018-12-01", "end": "2018-12-31"},
@@ -172,6 +174,7 @@ def test_book_log_loop_restarts_identically(book_ops_config):
     bootstrap(a, days[0])
     st = a.store.get_state()
     assert (st["scorer"], st["target_series"], st["quantiles"]) == ("mean_pinball", "RBC_ALL", [0.1, 0.5, 0.9])
+    assert (st["score_unit"], st["display"]["series_label"]) == ("túi", "hồng cầu")    # dashboard đọc từ state
     for T in days:
         run_day(a, T)
     one_go = _dump(a.store)

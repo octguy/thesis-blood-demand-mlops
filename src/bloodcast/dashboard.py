@@ -22,9 +22,6 @@ PALETTE = {"light": {"forecast": "#257de0", "actual": "#f47230", "rule": "#66666
 LEVEL = {"CRITICAL": "🔴 Nghiêm trọng", "WARNING": "🟠 Cảnh báo"}
 RULE = {"error_too_high": "Sai số cao", "coverage_too_low": "Khoảng dự báo phủ ít",
         "demand_drift": "Nhu cầu thay đổi (PSI)"}
-SERIES = {"platelet_total": "tiểu cầu (tổng, Zenodo)", "platelet_emergency": "tiểu cầu cấp cứu (Zenodo)",
-          "platelet_regular": "tiểu cầu thường (Zenodo)", "RBC_ALL": "hồng cầu", "FFP_ALL": "huyết tương tươi đông lạnh",
-          "CRYO_ALL": "tủa lạnh", "PLT_APH_ALL": "tiểu cầu gạn tách", "PLT_POOL_ALL": "tiểu cầu pool"}
 EVENT = {"train": "Train", "gate_pass": "Qua quality gate", "gate_fail": "Trượt quality gate",
          "promote": "Promote (thành champion)", "reject": "Reject (giữ champion cũ)"}
 
@@ -44,10 +41,10 @@ def _mode() -> str:
         return "light"
 
 
-def forecast_vs_actual(mon: pd.DataFrame, c: dict) -> alt.Chart:
+def forecast_vs_actual(mon: pd.DataFrame, c: dict, unit: str) -> alt.Chart:
     x = alt.X("date:T", title=None, axis=alt.Axis(format="%d/%m", tickCount="day" if len(mon) < 21 else "week"))
     band = alt.Chart(mon).mark_area(opacity=0.18, color=c["forecast"]).encode(
-        x=x, y=alt.Y("lower:Q", title="Số túi"), y2="upper:Q")
+        x=x, y=alt.Y("lower:Q", title=f"Số {unit}"), y2="upper:Q")
     long = mon.melt(id_vars="date", value_vars=["forecast", "actual"], var_name="series", value_name="units")
     long["Chuỗi"] = long["series"].map({"forecast": "Dự báo (trung vị)", "actual": "Thực tế"})
     color = alt.Color("Chuỗi:N", scale=alt.Scale(domain=["Dự báo (trung vị)", "Thực tế"],
@@ -61,10 +58,6 @@ def forecast_vs_actual(mon: pd.DataFrame, c: dict) -> alt.Chart:
                  alt.Tooltip("forecast:Q", title="Dự báo", format=".1f"),
                  alt.Tooltip("lower:Q", title="Cận dưới", format=".1f"), alt.Tooltip("upper:Q", title="Cận trên", format=".1f")])
     return (band + lines + points).properties(height=280)
-
-
-def _series(name: str | None) -> str:
-    return SERIES.get(name, name or "máu")
 
 
 def rolling_score(mon: pd.DataFrame, ref: float | None, ratio: float, c: dict, label: str, fmt: str) -> alt.Chart:
@@ -95,14 +88,18 @@ def page() -> None:
 
     target, label, fmt = state.get("target_series"), state.get("score_label", "Điểm"), ".2f"
     nominal = state.get("nominal_coverage", 0.8)
-    st.title(f"Dự báo nhu cầu {_series(target)} mỗi đêm")
+    show = state.get("display") or {}
+    unit = show.get("unit") or state.get("score_unit", "đơn vị")
+    st.title(f"Dự báo nhu cầu {show.get('series_label') or target or 'máu'} mỗi đêm")
+    if show.get("data_source"):
+        st.info(show["data_source"])
     shadow = f" · challenger v{state['challenger']} đang chạy shadow" if state.get("challenger") else ""
-    st.caption(f"Chuỗi {target} · chấm điểm: {label}, đơn vị túi (nhỏ hơn là tốt hơn) · đêm gần nhất: "
+    st.caption(f"Chuỗi {target} · chấm điểm: {label}, tính bằng {unit} (nhỏ hơn là tốt hơn) · đêm gần nhất: "
                f"{state.get('last_run_day')} · champion v{state.get('champion')}{shadow}")
 
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric(f"Dự báo cho {latest['target_date']}", f"{latest['forecast']:.0f} túi",
-              help=f"Trung vị. Khoảng dự báo {nominal:.0%}: {latest['lower']:.0f}–{latest['upper']:.0f} túi "
+    k1.metric(f"Dự báo cho {latest['target_date']}", f"{latest['forecast']:.0f} {unit}",
+              help=f"Trung vị. Khoảng dự báo {nominal:.0%}: {latest['lower']:.0f}–{latest['upper']:.0f} {unit} "
                    f"(model v{latest['model_version']})")
     if len(mon):
         mon["date"] = pd.to_datetime(mon["date"])
@@ -122,7 +119,7 @@ def page() -> None:
 
     if len(mon):
         st.subheader(f"Dự báo, khoảng dự báo {nominal:.0%} và thực tế")
-        st.altair_chart(forecast_vs_actual(mon, c), use_container_width=True)
+        st.altair_chart(forecast_vs_actual(mon, c, unit), use_container_width=True)
         st.subheader(f"{label}: trung bình cửa sổ giám sát")
         st.altair_chart(rolling_score(mon, state.get("reference_score"), 1.5, c, label, fmt), use_container_width=True)
         with st.expander("Bảng số liệu giám sát"):

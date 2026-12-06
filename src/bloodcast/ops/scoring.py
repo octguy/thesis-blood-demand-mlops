@@ -10,7 +10,8 @@ Vì sao chọn điểm này:
 - Pinball loss là quy tắc chấm điểm đúng (proper scoring rule) cho dự báo phân vị: model chỉ đạt điểm tốt nhất
   khi báo đúng phân vị thật của nhu cầu (Gneiting & Raftery 2007). Trung bình trên nhiều phân vị tỷ lệ với một xấp xỉ của CRPS
   (CRPS = 2 × tích phân pinball loss trên mọi phân vị).
-- Ở phân vị 0,5, pinball loss bằng nửa sai số tuyệt đối của trung vị, nên điểm vẫn đọc được theo số túi.
+- Ở phân vị 0,5, pinball loss bằng nửa sai số tuyệt đối của trung vị, nên điểm đọc được theo đơn vị của dữ liệu
+  (túi với sổ bệnh viện; Zenodo không ghi đơn vị).
 - Không cần giả định chi phí thiếu / dư. Công thức chi phí của bài báo gốc trên Zenodo dùng hệ số do tác giả
   tự đặt, không đo được từ dữ liệu, nên không dùng để chọn model.
 Độ phủ của khoảng dự báo được giám sát riêng (quy tắc coverage_too_low), không gộp vào điểm.
@@ -22,11 +23,12 @@ import pandas as pd
 
 
 class QuantileScore:
-    name, key, label, unit, rule = "mean_pinball", "pinball", "Pinball TB các phân vị", "túi", "error_too_high"
+    name, key, label, rule = "mean_pinball", "pinball", "Pinball TB các phân vị", "error_too_high"
 
-    def __init__(self, actual: pd.Series, quantiles: list[float]):
+    def __init__(self, actual: pd.Series, quantiles: list[float], unit: str = "đơn vị"):
         self.actual = actual                       # số thực tế theo ngày
         self.q = np.asarray(quantiles, dtype=float)
+        self.unit = unit                           # chỉ để hiển thị
 
     def _loss(self, y: np.ndarray, preds: np.ndarray) -> np.ndarray:
         """y: (n,), preds: (n, số phân vị) → điểm mỗi ngày (n,)."""

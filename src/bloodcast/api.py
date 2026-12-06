@@ -135,7 +135,7 @@ class _OpsCollector:
             yield g("bloodcast_forecast_lower", "Cận dưới khoảng dự báo", fc[0]["lower"])
             yield g("bloodcast_forecast_upper", "Cận trên khoảng dự báo", fc[0]["upper"])
         if mon:
-            # Pinball TB các phân vị, đơn vị túi (xem ops/scoring.py). Nhỏ hơn là tốt hơn.
+            # Pinball TB các phân vị, cùng đơn vị với dữ liệu (xem ops/scoring.py). Nhỏ hơn là tốt hơn.
             yield g("bloodcast_rolling_score", "Điểm trung bình cửa sổ giám sát", mon[0]["rolling_score"])
             yield g("bloodcast_rolling_coverage", "Tỷ lệ ngày thực tế nằm trong khoảng dự báo (cửa sổ giám sát)",
                     mon[0]["rolling_coverage"])

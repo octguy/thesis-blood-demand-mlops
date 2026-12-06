@@ -53,7 +53,7 @@
   {
    "id": 2,
    "type": "stat",
-   "title": "Pinball TB cửa sổ giám sát (túi, nhỏ hơn là tốt)",
+   "title": "Pinball TB cửa sổ giám sát (đơn vị của dữ liệu, nhỏ hơn là tốt)",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -173,7 +173,7 @@
   {
    "id": 5,
    "type": "timeseries",
-   "title": "Pinball TB và mức tham chiếu (túi)",
+   "title": "Pinball TB và mức tham chiếu (đơn vị của dữ liệu)",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"

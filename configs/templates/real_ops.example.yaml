@@ -3,12 +3,17 @@
 #   .venv/bin/python -m bloodcast.profiles check configs/public/ops_zenodo_daily.yaml configs/hospital_ops.yaml
 #   .venv/bin/python -m bloodcast.ops.simulate --config configs/hospital_ops.yaml
 #
-# Chỉ được khác profile công khai ở: pipeline_config, target_series, initial_validation, simulation, experiment,
-# registered_model, store_dir, store_name, output_dir, mlflow_tracking_uri. Cách chấm, model, phân vị,
+# Chỉ được khác profile công khai ở: pipeline_config, target_series, display, initial_validation, simulation,
+# experiment, registered_model, store_dir, store_name, output_dir, mlflow_tracking_uri. Cách chấm, model, phân vị,
 # quy tắc giám sát và train lại phải giống hệt (lý do từng giá trị: xem configs/public/ops_zenodo_daily.yaml).
 
 pipeline_config: configs/hospital_log.yaml   # bản sao của real_log.example.yaml
 target_series: RBC_ALL                       # ĐIỀN: chuỗi cần dự báo (chế phẩm có trong sổ)
+
+display:                                     # chỉ để hiển thị
+  series_label: "hồng cầu"                   # ĐIỀN theo target_series
+  unit: "túi"                                # ĐIỀN: đơn vị của cột quantity trong sổ
+  data_source: "Sổ cấp phát của bệnh viện"   # ĐIỀN
 
 quantiles: [0.1, 0.5, 0.9]
 

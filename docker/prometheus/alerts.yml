@@ -21,7 +21,7 @@ groups:
         labels: {severity: warning}
         annotations: {summary: "Không có đêm vận hành mới trong {{ $value | humanizeDuration }}"}
 
-      # Pinball TB các phân vị (túi), cùng quy tắc error_too_high của vòng lặp; nhỏ hơn là tốt hơn.
+      # Pinball TB các phân vị (đơn vị của dữ liệu), cùng quy tắc error_too_high của vòng lặp; nhỏ hơn là tốt hơn.
       - alert: ForecastScoreTooHigh
         expr: bloodcast_rolling_score > 1.5 * bloodcast_reference_score
         labels: {severity: warning}
