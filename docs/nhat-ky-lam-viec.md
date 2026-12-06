@@ -31,6 +31,36 @@
 
 ---
 
+## 06/12/2026 (Chủ nhật)
+
+### Cả hệ thống chạy trên nhật ký dạng sổ, sẵn sàng chuyển sang sổ thật
+- **Làm** (`b3a005f`, `f0eb5ea`, `207d128`; báo cáo `1a95c40`, `40eb637`): làm tiếp kế hoạch đã duyệt hôm 05/12. Chi tiết cho báo cáo ở [tài liệu 17](notes/17-nhat-ky-dang-so-cap-phat.md).
+  - Pipeline: thêm **WAPE** (sai bao nhiêu % số túi) và **khoảng dự báo 80%** (coverage, độ rộng, interval score). Hai profile công khai: `configs/public/log_daily.yaml` (nhật ký dạng sổ) và `log_daily_noisy.yaml` (có lỗi chép sổ).
+  - Vòng lặp vận hành: chuỗi đặt hàng lấy từ cấu hình (mặc định `RBC_ALL`), cách chấm thay được (`scorer: pinball` mặc định; `liang_cost` cho cấu hình Zenodo cũ). Registry bọc mọi model dựa trên feature thành MLflow pyfunc. API, Grafana, Prometheus, dashboard đổi sang tên chỉ số chung. Docker Compose mặc định chạy cấu hình mới.
+  - Chuyển sang sổ thật: mẫu cấu hình `configs/templates/real_*.example.yaml` và lệnh `python -m bloodcast.profiles check` kiểm tra cấu hình thật giống profile công khai (trừ phần dữ liệu) và chỉ ghi vào `data/private_reports/`.
+  - Chạy thử chuyển đổi trên dữ liệu giả, theo đúng đường đi của dữ liệu thật: chạy hết, không có file mới nào ngoài `data/private_reports/`.
+- **Phát hiện:**
+  - Trên nhật ký dạng sổ (tổng mỗi ngày = Zenodo), ETS và gradient boosting sai khoảng **21% số túi** mỗi ngày (`RBC_ALL`, 2019); trung bình 7 ngày 22%.
+  - **Khoảng 80% của gradient boosting quá hẹp:** chỉ phủ 66–73% số ngày. Phân vị 0,9 thật ra chỉ phủ 0,80. Cùng hiện tượng "đặt hụt" đã thấy ở v2: phải đo coverage thật.
+  - Replay vận hành 2019 trên nhật ký dạng sổ (pinball, phân vị 0,9): khi nhu cầu tăng 40% từ 01/07, tự train lại giảm sai số nửa cuối năm **43%** so với giữ model cũ; model mới dùng thật từ 14/08 (6 tuần). Năm bình thường 4/5 ứng viên trượt gate.
+  - **Pinball ở phân vị 0,9 dễ dãi với đặt dư:** năm bình thường champion đặt dư nhiều (tháng 6: đặt 66 túi, dùng 46; đủ hàng 93%), mà ứng viên bám sát hơn vẫn không thắng ở gate. Cùng model trong backtest (train lại mỗi 30 ngày) đủ hàng 80%. Lúc đầu tưởng là lỗi; so từng ngày thì tháng 1 hai bên trùng nhau (69 túi), chỉ lệch từ khi backtest train lại.
+  - Chạy lại pipeline v2 và vận hành v3 (Zenodo) bằng code mới: mọi con số đã commit trùng khớp. Không ghi đè báo cáo cũ, để tài liệu 08, 10 khớp với dấu vết commit cũ.
+  - Lỗi chép sổ "chép một dòng hai lần" không phát hiện được bằng kiểm tra dữ liệu (hai túi cùng phút là chuyện có thật), chỉ thấy số dòng giống hệt tăng.
+- **Sửa và vì sao:**
+  - Chi phí của bài báo (thiếu 500, dư 200) không phải chi phí của bệnh viện mình, nên không dùng làm thước đo mặc định nữa; chấm bằng pinball loss tính bằng túi và tỷ lệ ngày đủ hàng.
+  - Ô số lượng trống trước đây làm pipeline dừng; nay là "không biết số", tính như ngày thiếu (giới hạn `max_missing_days`), được điền và không chấm điểm. Sổ chép tay chắc chắn có ô không đọc được.
+- **Chưa chắc chắn:** ba chuỗi chế phẩm đều là cùng một tổng Zenodo chia theo tỷ lệ tự đặt, nên không nói gì về sự khác nhau giữa chế phẩm thật. Chưa làm góc nhìn theo chu kỳ đặt hàng (cộng dự báo 1 ngày thành chu kỳ cho khoảng dự báo sai). ETS chưa làm champion được trong vòng lặp. Chưa có lịch lễ Việt Nam.
+
+## 05/12/2026 (thứ Bảy)
+
+### Nhật ký cấp phát mô phỏng và contract 0.3 theo hình dạng sổ viết tay
+- **Làm** (`73f5835`, `e77e4d4`):
+  - Thảo luận cách làm demo chuyển được sang dữ liệu thật. Nhóm chốt: thiết kế cho trường hợp **"không có gì thêm"**. Báo cáo tổng hợp theo tháng ngắn và không được bổ sung, nên không dựa vào; chỉ **sổ cấp phát viết tay** có đủ dữ liệu vận hành nhiều năm. Cột của sổ thật chỉ đặt trong `configs/hospital*.yaml` (git bỏ qua).
+  - Sinh nhật ký cấp phát từng lần **neo vào Zenodo**: tổng số túi mỗi ngày là nhu cầu tiểu cầu thật (khớp 100% cả 1.461 ngày), phần chia theo chế phẩm, giờ, cỡ mỗi lần là tự đặt. File có giấy provenance (sha256); nguồn công khai `simulated_log` từ chối file không có giấy này, nên sổ thật không thể đi nhầm đường công khai.
+  - Contract 0.3 ([tài liệu 11, mục 2.5](notes/11-hop-dong-du-lieu-benh-vien.md)): nhóm máu và túi trả về thành tùy chọn nhưng phải khai báo; ô còn dấu ditto bị từ chối. Bộ sinh dữ liệu có `--profile book` và `--noise` (ô trống, chép trùng, sai năm, đọc nhầm mã chế phẩm).
+- **Phát hiện:** ngày 01/03/2019 thiếu trong Zenodo phải ghi vào giấy provenance là "không chấm điểm", nếu không thì sau khi thành nhật ký nó trông như một ngày thật.
+- **Chưa chắc chắn:** sổ thật có cột nhóm máu không; bước chép sổ (OCR hay gõ tay) chưa làm, chờ ảnh trang đầu sổ và sự cho phép của bệnh viện.
+
 ## 04/12/2026 (thứ Sáu)
 
 ### Hệ thống v4: bản chạy thử MLOps + DevOps trên dữ liệu công khai
@@ -299,14 +329,18 @@
 | Hỏi khoa Máu có dự trữ máu trước Tết không | Nhóm | Zenodo cho thấy nhu cầu tăng mạnh 3–4 ngày trước Tết (tài liệu 14, mục 1.7) |
 | Quyết định có dùng Malaysia theo cơ sở / Ghana làm dữ liệu thử thêm không | Nhóm | Bằng chứng cho câu hỏi "tháng hay ngày" ở tài liệu 14, mục 6. Hai nguồn này **không có giấy phép**: muốn đưa số vào báo cáo thì phải hỏi chủ dữ liệu |
 | Quyết định có sửa tài liệu 03 về bài Đài Loan, và có ghi "Nam Ninh" vào các chỗ gọi nguồn Zenodo là "bệnh viện" (tài liệu 03, 07, 08, `configs/holidays_cn.yaml`) không | Nhóm | Toàn văn bài Liang (04/12) xác nhận nguồn là **một bệnh viện** ở Nam Ninh, nên cách gọi "bệnh viện" là đúng; đính chính "trung tâm máu" ở tài liệu 13 đã sửa lại. Câu về bài Đài Loan vẫn chỉ ghi trong tài liệu 13 |
-| Chạy ETS/SARIMA trên dữ liệu Malaysia; quyết định có đưa kết quả ETS/SARIMA vào `reports/` không | Nhóm | Đã có code và kết quả Zenodo (01/12), chưa commit báo cáo |
+| Chạy ETS/SARIMA trên dữ liệu Malaysia; quyết định có đưa kết quả ETS/SARIMA vào `reports/` không | Nhóm | Đã có code và kết quả Zenodo (01/12), chưa commit báo cáo. Chạy lại 06/12: các dòng cũ trùng khớp, chưa ghi đè báo cáo đã commit |
 | Quyết định 6 điểm ở tài liệu 12 (target, cách báo cáo chi phí, tiểu cầu, mức chi tiết, mức bù, thời gian để riêng) | Nhóm + thầy | Chưa code target theo chu kỳ trước khi chốt |
 | Gửi bệnh viện các câu hỏi ở tài liệu 11, mục 4 (giờ chốt ngày, một dòng là một túi hay nhiều túi, dòng trả ghi thời điểm nào, có giờ từng sự kiện không...) | Nhóm | Câu trả lời có thể đổi contract |
 | Quyết định có giữ mã bệnh nhân / mã yêu cầu đã ẩn danh làm cột tùy chọn không (chỉ để nối dòng trả) | Nhóm | Câu hỏi mở ở tài liệu 11, mục 4; chưa code |
 | Quyết định hai câu lấy từ phỏng vấn trong tài liệu 11 (mục 1) và 12 (mục 3) | Nhóm | Quyết trước khi push |
 | Bạn cùng nhóm làm quiz đầu vào, chốt phân vai 2A/2B | Nhóm | Ghi kết quả vào tài liệu 09, mục 1 |
 | Học M5 → M7 → M6 theo tài liệu 09 | Thịnh | Khoảng 20–30 giờ |
-| Đồng ý push để CI/CD chạy lần đầu | Nhóm | Các commit đang ở máy; CI chỉ chạy khi có trên GitHub |
+| Đồng ý push để CI/CD chạy lần đầu | Nhóm | Hơn 60 commit đang ở máy; CI chỉ chạy khi có trên GitHub. Khóa GitHub trên máy chủ thiếu quyền sửa file GitHub Actions: chạy `gh auth refresh -h github.com -s workflow` hoặc push từ máy cá nhân |
+| Xin ảnh trang đầu sổ cấp phát thật và phép chụp sổ; xác nhận sổ có cột nhóm máu không | Nhóm | Bước chép sổ ra CSV (contract 0.3) chỉ làm sau khi có ảnh. Tài liệu 17, mục 6 |
+| Tạo lịch nghỉ lễ Việt Nam `configs/holidays_vn.yaml` | Nhóm / Claude | Mẫu cấu hình dữ liệu thật đã trỏ tới file này; cần đúng ngày nghỉ chính thức từng năm |
+| Quyết định có thêm điều kiện về độ dư vào quality gate không | Nhóm | Pinball ở phân vị 0,9 để champion đặt dư mà vẫn thắng (tài liệu 17, mục 5.2) |
+| Build lại Docker với cấu hình mặc định mới | Claude | Các container đang chạy vẫn dùng cấu hình Zenodo cũ; `docker compose up -d --build` sẽ thay |
 | Quyết định có tự deploy lên máy chủ không (cần khóa SSH lưu trên GitHub) | Nhóm | Hiện máy chủ tự kéo image: tài liệu 16, mục 3.8 |
 | Đồng ý cài PyTorch để thử model huấn luyện sẵn (Chronos) trên Zenodo | Nhóm | Khoảng 1–2 GB; phần thí nghiệm của kế hoạch v4 |
 | Quyết định có xóa file PDF sách Chip Huyen khỏi lịch sử git không | Nhóm | Đang được git theo dõi ở `docs/references/`; xóa khỏi lịch sử phải viết lại lịch sử |

@@ -132,6 +132,8 @@ Mọi cổng chỉ mở trên `127.0.0.1` của máy chủ. Xem từ máy khác 
 | `bloodcast_order_qty`, `bloodcast_rolling_cost_per_day`, `bloodcast_rolling_coverage`, `bloodcast_reference_cost_per_day` | Chỉ số nghiệp vụ, đọc từ kho mỗi lần Prometheus hỏi |
 | `bloodcast_champion_version`, `bloodcast_challenger_in_shadow`, `bloodcast_alerts{level}` | Trạng thái model và số cảnh báo mô hình |
 
+> **Đổi tên từ 06/12/2026** ([tài liệu 17](17-nhat-ky-dang-so-cap-phat.md)): vòng lặp chấm được bằng nhiều cách (chi phí bài báo hoặc pinball), nên `bloodcast_rolling_cost_per_day` → `bloodcast_rolling_score`, `bloodcast_reference_cost_per_day` → `bloodcast_reference_score`, thêm `bloodcast_target_coverage` và `bloodcast_info{scorer,target_series,quantile}`. Quy tắc `OrderCostTooHigh` ở mục 3.6 thành `ForecastScoreTooHigh`. Cấu hình mặc định của Docker Compose cũng đổi sang nhật ký dạng sổ; cấu hình Zenodo cũ vẫn chạy được (xem `.env.example`).
+
 ### 3.5 Dashboard (`dashboard.py`)
 Streamlit, **chỉ đọc API** (không đọc kho, không chạy model), tự làm mới mỗi 10 giây:
 - Lượng đặt cho ngày mai, chi phí 28 ngày so với tham chiếu, tỷ lệ đủ hàng so với mục tiêu, số cảnh báo.

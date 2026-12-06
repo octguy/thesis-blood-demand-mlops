@@ -127,7 +127,7 @@ Quy tắc thêm: ô còn **dấu ditto** (`//`, nghĩa là "như dòng trên") b
 
 Kết quả chạy thử không nói gì về bệnh viện: chỉ chứng minh đường đi của dữ liệu.
 
-**Thêm ngày 05/12/2026** (chi tiết ở tài liệu 17):
+**Thêm ngày 05/12/2026** (chi tiết ở [tài liệu 17](17-nhat-ky-dang-so-cap-phat.md)):
 - `--anchor-zenodo`: tổng số túi mỗi ngày lấy từ nhu cầu tiểu cầu **thật** của Zenodo, chỉ phần chia theo chế phẩm, nhóm máu, giờ là giả. File có kèm `.provenance.json` (sha256); nguồn công khai `simulated_log` chỉ nhận file có giấy này.
 - `--profile book`: chỉ còn các cột sổ viết tay cho được (contract 0.3, `has_abo` và `has_returns` là `false`).
 - `--noise blank=20,dup=5,outside=1,product=1`: cài lỗi chép sổ. Ô trống thành ngày "không biết"; dòng chép hai lần **không phát hiện được** bằng contract (chỉ thấy trong ghi chú số dòng giống hệt); sai năm và đọc sai mã chế phẩm làm contract dừng.
