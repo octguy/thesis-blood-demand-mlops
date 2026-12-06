@@ -53,7 +53,7 @@
   {
    "id": 2,
    "type": "stat",
-   "title": "Chi phí TB 28 ngày",
+   "title": "Điểm TB cửa sổ giám sát (nhỏ hơn là tốt)",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -86,7 +86,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "bloodcast_rolling_cost_per_day"
+     "expr": "bloodcast_rolling_score"
     }
    ]
   },
@@ -173,7 +173,7 @@
   {
    "id": 5,
    "type": "timeseries",
-   "title": "Chi phí TB 28 ngày và mức tham chiếu",
+   "title": "Điểm TB và mức tham chiếu (scorer: xem bloodcast_info)",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -237,12 +237,12 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "bloodcast_rolling_cost_per_day",
-     "legendFormat": "Chi phí TB 28 ngày"
+     "expr": "bloodcast_rolling_score",
+     "legendFormat": "Điểm TB cửa sổ giám sát"
     },
     {
      "refId": "B",
-     "expr": "bloodcast_reference_cost_per_day",
+     "expr": "bloodcast_reference_score",
      "legendFormat": "Mức tham chiếu"
     }
    ]

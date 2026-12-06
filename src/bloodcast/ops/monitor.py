@@ -1,7 +1,8 @@
 """Monitoring: đo hiệu suất thật mỗi ngày, phát hiện drift, sinh cảnh báo.
 
 Ba tầng theo tài liệu 04 (bước B8):
-1. Hiệu suất thật (có ngay vì nhãn về sau 1 ngày): chi phí và tỷ lệ đủ hàng trung bình 28 ngày.
+1. Hiệu suất thật (có ngay vì nhãn về sau 1 ngày): điểm (chi phí hoặc pinball, xem scoring.py) và tỷ lệ
+   đủ hàng trung bình 28 ngày.
 2. Phân phối dự báo / nhu cầu: PSI giữa 28 ngày gần nhất và 365 ngày dữ liệu lúc train.
 3. Quy tắc cảnh báo có ngưỡng trong file cấu hình.
 """
@@ -28,10 +29,11 @@ def psi(reference: np.ndarray, current: np.ndarray, bins: int = 10) -> float:
 
 
 def evaluate_rules(date, stats: dict, rules: dict) -> list[dict]:
-    """stats: rolling_cost_per_day, rolling_coverage, psi_demand (có thể None nếu chưa đủ ngày).
+    """stats: rolling_score, rolling_coverage, psi_demand (có thể None nếu chưa đủ ngày).
 
-    rules (từ cấu hình): cost_ratio_warning, coverage_drop, psi_warning, psi_critical, reference_cost_per_day,
-    target_coverage.
+    rules (từ cấu hình): score_ratio_warning (tên cũ: cost_ratio_warning), coverage_drop, psi_warning, psi_critical,
+    và từ trạng thái vận hành: reference_score, target_coverage, score_rule (tên quy tắc, mặc định cost_too_high),
+    score_label (tên hiển thị).
     """
     alerts = []
 
@@ -39,11 +41,13 @@ def evaluate_rules(date, stats: dict, rules: dict) -> list[dict]:
         alerts.append({"date": str(date), "rule": rule, "level": level, "value": float(value),
                        "threshold": float(threshold), "detail": detail})
 
-    ref = rules["reference_cost_per_day"]
-    cost = stats.get("rolling_cost_per_day")
-    if cost is not None and cost > rules["cost_ratio_warning"] * ref:
-        add("cost_too_high", "CRITICAL", cost, rules["cost_ratio_warning"] * ref,
-            f"chi phí TB 28 ngày {cost:.0f} > {rules['cost_ratio_warning']}× mức tham chiếu {ref:.0f}")
+    ref = rules["reference_score"]
+    ratio = rules.get("score_ratio_warning", rules.get("cost_ratio_warning"))
+    score = stats.get("rolling_score")
+    if score is not None and score > ratio * ref:
+        label = rules.get("score_label", "chi phí")
+        add(rules.get("score_rule", "cost_too_high"), "CRITICAL", score, ratio * ref,
+            f"{label} TB {score:.4g} > {ratio}× mức tham chiếu {ref:.4g}")
 
     cov = stats.get("rolling_coverage")
     low = rules["target_coverage"] - rules["coverage_drop"]

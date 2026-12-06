@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from bloodcast.ops.monitor import evaluate_rules, psi
 from bloodcast.ops.store import Store
 
-RULES = {"reference_cost_per_day": 100.0, "cost_ratio_warning": 1.5, "target_coverage": 0.7,
+RULES = {"reference_score": 100.0, "cost_ratio_warning": 1.5, "target_coverage": 0.7,
          "coverage_drop": 0.15, "psi_warning": 0.1, "psi_critical": 0.25}
 
 
@@ -17,11 +17,14 @@ def test_psi_small_for_same_distribution_large_for_shift():
 
 
 def test_rules_fire_only_when_threshold_crossed():
-    ok = {"rolling_cost_per_day": 120, "rolling_coverage": 0.65, "psi_demand": 0.05}
+    ok = {"rolling_score": 120, "rolling_coverage": 0.65, "psi_demand": 0.05}
     assert evaluate_rules("2019-01-01", ok, RULES) == []
-    bad = {"rolling_cost_per_day": 200, "rolling_coverage": 0.4, "psi_demand": 0.3}
+    bad = {"rolling_score": 200, "rolling_coverage": 0.4, "psi_demand": 0.3}
     rules = {(a["rule"], a["level"]) for a in evaluate_rules("2019-01-01", bad, RULES)}
     assert rules == {("cost_too_high", "CRITICAL"), ("coverage_too_low", "CRITICAL"), ("demand_drift", "CRITICAL")}
+    generic = {**RULES, "score_ratio_warning": 1.2, "score_rule": "error_too_high", "score_label": "pinball"}
+    fired = evaluate_rules("2019-01-01", {"rolling_score": 125, "rolling_coverage": None, "psi_demand": None}, generic)
+    assert [(a["rule"], a["threshold"]) for a in fired] == [("error_too_high", 120.0)]   # ngưỡng mới thay tên cũ
 
 
 def _seed(path):
@@ -29,8 +32,8 @@ def _seed(path):
     s.insert("forecasts", {"target_date": "2019-01-02", "series": "total", "role": "champion", "model_version": "1",
                            "order_qty": 80.0, "quantile": 0.8, "created_for": "2019-01-02"})
     s.insert("monitoring", {"date": "2019-01-01", "model_version": "1", "order_qty": 75.0, "actual": 70.0,
-                            "abs_error": 5.0, "cost": 1000.0, "covered": 1,
-                            "rolling_cost_per_day": None, "rolling_coverage": None})
+                            "abs_error": 5.0, "score": 1000.0, "covered": 1,
+                            "rolling_score": None, "rolling_coverage": None})
     s.event("2019-01-01", "promote", "1", reason="initial champion")
     s.close()
 

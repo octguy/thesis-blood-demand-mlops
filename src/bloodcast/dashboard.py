@@ -20,11 +20,14 @@ REFRESH = os.environ.get("DASHBOARD_REFRESH", "10s")
 PALETTE = {"light": {"order": "#257de0", "actual": "#f47230", "rule": "#666666", "grid": "#e7e7e7"},
            "dark": {"order": "#338ced", "actual": "#e76624", "rule": "#9c9c9c", "grid": "#303030"}}
 LEVEL = {"CRITICAL": "🔴 Nghiêm trọng", "WARNING": "🟠 Cảnh báo"}
-RULE = {"cost_too_high": "Chi phí cao", "coverage_too_low": "Thiếu hàng nhiều", "demand_drift": "Nhu cầu thay đổi (PSI)"}
+RULE = {"cost_too_high": "Chi phí cao", "error_too_high": "Sai số cao", "coverage_too_low": "Thiếu hàng nhiều",
+        "demand_drift": "Nhu cầu thay đổi (PSI)"}
+PRODUCT = {"RBC": "hồng cầu", "FFP": "huyết tương tươi đông lạnh", "PLT_APH": "tiểu cầu gạn tách",
+           "PLT_POOL": "tiểu cầu pool", "CRYO": "tủa lạnh", "WB": "máu toàn phần", "total": "tiểu cầu (Zenodo)"}
 EVENT = {"train": "Train", "gate_pass": "Qua quality gate", "gate_fail": "Trượt quality gate",
          "promote": "Promote (thành champion)", "reject": "Reject (giữ champion cũ)"}
 
-st.set_page_config(page_title="Đặt tiểu cầu", page_icon="🩸", layout="wide")
+st.set_page_config(page_title="Dự báo nhu cầu máu", page_icon="🩸", layout="wide")
 
 
 def get(path: str, **params):
@@ -47,7 +50,7 @@ def order_vs_actual(mon: pd.DataFrame, c: dict) -> alt.Chart:
                                                   range=[c["order"], c["actual"]]),
                       legend=alt.Legend(orient="top", title=None))
     x = alt.X("date:T", title=None, axis=alt.Axis(format="%d/%m", tickCount="day" if len(mon) < 21 else "week"))
-    base = alt.Chart(long).encode(x=x, y=alt.Y("units:Q", title="Đơn vị tiểu cầu"), color=color)
+    base = alt.Chart(long).encode(x=x, y=alt.Y("units:Q", title="Số túi"), color=color)
     lines = base.mark_line(strokeWidth=2, interpolate="step-after").transform_filter("datum.series == 'order_qty'") + \
         base.mark_line(strokeWidth=2).transform_filter("datum.series == 'actual'")
     hover = alt.selection_point(fields=["date"], nearest=True, on="pointerover", empty=False)
@@ -64,11 +67,22 @@ def order_vs_actual(mon: pd.DataFrame, c: dict) -> alt.Chart:
     return (lines + points + labels).properties(height=280)
 
 
-def rolling_cost(mon: pd.DataFrame, ref: float | None, ratio: float, c: dict) -> alt.Chart:
-    d = mon.dropna(subset=["rolling_cost_per_day"])
+def _product(series: str | None) -> str:
+    if not series:
+        return "máu"
+    code = series[:-4] if series.endswith("_ALL") else series
+    return PRODUCT.get(code, series)
+
+
+def _fmt(state: dict) -> str:
+    return ",.0f" if state.get("scorer", "liang_cost") == "liang_cost" else ".2f"
+
+
+def rolling_score(mon: pd.DataFrame, ref: float | None, ratio: float, c: dict, label: str, fmt: str) -> alt.Chart:
+    d = mon.dropna(subset=["rolling_score"])
     chart = alt.Chart(d).mark_line(strokeWidth=2, color=c["order"]).encode(
-        x=alt.X("date:T", title=None, axis=alt.Axis(format="%d/%m")), y=alt.Y("rolling_cost_per_day:Q", title="Chi phí/ngày"),
-        tooltip=[alt.Tooltip("date:T", title="Ngày"), alt.Tooltip("rolling_cost_per_day:Q", title="Chi phí", format=",.0f")])
+        x=alt.X("date:T", title=None, axis=alt.Axis(format="%d/%m")), y=alt.Y("rolling_score:Q", title=label),
+        tooltip=[alt.Tooltip("date:T", title="Ngày"), alt.Tooltip("rolling_score:Q", title=label, format=fmt)])
     if ref:
         rules = pd.DataFrame({"y": [ref, ref * ratio], "label": ["Mức tham chiếu", f"Ngưỡng cảnh báo ({ratio}×)"]})
         chart += alt.Chart(rules).mark_rule(strokeWidth=1, color=c["rule"]).encode(y="y:Q")
@@ -90,22 +104,23 @@ def page() -> None:
         return
     c = PALETTE[_mode()]
 
-    st.title("Đặt tiểu cầu: dự báo mỗi đêm")
+    target, label, fmt = state.get("target_series"), state.get("score_label", "Chi phí"), _fmt(state)
+    st.title(f"Dự báo nhu cầu {_product(target)} mỗi đêm")
     shadow = f" · challenger v{state['challenger']} đang chạy shadow" if state.get("challenger") else ""
-    st.caption(f"Dữ liệu công khai Zenodo (replay năm 2019) · đêm gần nhất: {state.get('last_run_day')} · "
-               f"champion v{state.get('champion')}{shadow}")
+    st.caption(f"Chuỗi {target or 'total'} · chấm điểm: {label} (nhỏ hơn là tốt hơn) · đêm gần nhất: "
+               f"{state.get('last_run_day')} · champion v{state.get('champion')}{shadow}")
 
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric(f"Lượng đặt cho {latest['target_date']}", f"{latest['order_qty']:.0f} đơn vị",
+    k1.metric(f"Lượng đặt cho {latest['target_date']}", f"{latest['order_qty']:.0f} túi",
               help=f"Phân vị {latest['quantile']} của nhu cầu dự báo (model v{latest['model_version']})")
     if len(mon):
         mon["date"] = pd.to_datetime(mon["date"])
         mon = mon.sort_values("date")
-        cur = mon.dropna(subset=["rolling_cost_per_day"]).tail(1)
-        ref = state.get("reference_cost_per_day")
+        cur = mon.dropna(subset=["rolling_score"]).tail(1)
+        ref = state.get("reference_score")
         if len(cur):
-            v = float(cur["rolling_cost_per_day"].iloc[0])
-            k2.metric("Chi phí TB 28 ngày", f"{v:,.0f}", f"{v - ref:+,.0f} so với tham chiếu" if ref else None,
+            v = float(cur["rolling_score"].iloc[0])
+            k2.metric(f"{label}, TB cửa sổ giám sát", f"{v:{fmt}}", f"{v - ref:+{fmt}} so với tham chiếu" if ref else None,
                       delta_color="inverse")
             cov = float(cur["rolling_coverage"].iloc[0])
             k3.metric("Tỷ lệ ngày đủ hàng (28 ngày)", f"{cov:.0%}",
@@ -115,8 +130,8 @@ def page() -> None:
     if len(mon):
         st.subheader("Lượng đặt và nhu cầu thực tế")
         st.altair_chart(order_vs_actual(mon, c), use_container_width=True)
-        st.subheader("Chi phí trung bình 28 ngày")
-        st.altair_chart(rolling_cost(mon, state.get("reference_cost_per_day"), 1.5, c), use_container_width=True)
+        st.subheader(f"{label}: trung bình cửa sổ giám sát")
+        st.altair_chart(rolling_score(mon, state.get("reference_score"), 1.5, c, label, fmt), use_container_width=True)
         with st.expander("Bảng số liệu giám sát"):
             st.dataframe(mon.sort_values("date", ascending=False), hide_index=True, use_container_width=True)
 

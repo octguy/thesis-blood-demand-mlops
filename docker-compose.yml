@@ -1,5 +1,8 @@
 # Toàn bộ hệ thống bằng một lệnh:  docker compose up -d --build
 # Chỉ dùng dữ liệu công khai Zenodo (tải trước vào data/external/zenodo_procurement/, xem tài liệu 03, mục 3.6).
+# Mặc định (tài liệu 17): nhật ký dạng sổ viết tay mô phỏng từ Zenodo, dự báo hồng cầu (RBC_ALL), chấm bằng pinball.
+# Bản cũ v3/v4 (tiểu cầu Zenodo, chi phí của bài báo): đặt OPS_CONFIG=configs/ops_zenodo.yaml và
+# BLOODCAST_DB=/ops/zenodo_normal.db trong .env.
 #
 # An toàn:
 # - Mọi cổng chỉ mở trên 127.0.0.1 (Docker bỏ qua firewall của máy khi mở cổng ra ngoài). Xem từ máy khác
@@ -20,7 +23,7 @@ x-app: &app
     MLFLOW_TRACKING_URI: http://mlflow:5000
     PREFECT_API_URL: http://prefect-server:4200/api
     BLOODCAST_STORE_DIR: /ops
-    BLOODCAST_DB: /ops/zenodo_normal.db
+    BLOODCAST_DB: ${BLOODCAST_DB:-/ops/public_normal.db}
 
 services:
   mlflow:
@@ -50,13 +53,22 @@ services:
       interval: 10s
       retries: 12
 
-  # Chạy một lần: chọn phân vị, train champion đầu tiên. Đã có trạng thái thì bỏ qua (an toàn khi up lại).
+  # Chạy một lần: sinh nhật ký mô phỏng (nếu chưa có), đo mức tham chiếu, train champion đầu tiên.
+  # Đã có trạng thái thì bỏ qua (an toàn khi up lại).
   bootstrap:
     <<: *app
-    command: python -m bloodcast.flows bootstrap --if-empty
+    command: >
+      sh -c "test -f data/simulated/zenodo_book.csv ||
+      python -m bloodcast.synthetic_hospital --out data/simulated/zenodo_book.csv --profile book
+      --anchor-zenodo data/external/zenodo_procurement/extracted/data+code/All16-19_feature+demand.csv;
+      python -m bloodcast.flows bootstrap --config $${OPS_CONFIG} --if-empty"
+    environment: &env_ops
+      <<: *env
+      OPS_CONFIG: ${OPS_CONFIG:-configs/public/ops_log_daily.yaml}
     restart: "no"
-    volumes: &ops_rw
+    volumes:
       - ops-data:/ops
+      - simulated-data:/app/data/simulated
       - ./data/external/zenodo_procurement:/app/data/external/zenodo_procurement:ro
     depends_on:
       mlflow: {condition: service_healthy}
@@ -66,11 +78,14 @@ services:
   scheduler:
     <<: *app
     command: >
-      sh -c "python -m bloodcast.flows serve --mode demo --every-seconds $${DEMO_SECONDS_PER_DAY:-20}"
+      sh -c "python -m bloodcast.flows serve --config $${OPS_CONFIG} --mode demo --every-seconds $${DEMO_SECONDS_PER_DAY:-20}"
     environment:
-      <<: *env
+      <<: *env_ops
       DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-20}
-    volumes: *ops_rw
+    volumes:
+      - ops-data:/ops
+      - simulated-data:/app/data/simulated:ro
+      - ./data/external/zenodo_procurement:/app/data/external/zenodo_procurement:ro
     depends_on:
       bootstrap: {condition: service_completed_successfully}
 
@@ -131,3 +146,4 @@ volumes:
   mlflow-data:
   prefect-data:
   ops-data:
+  simulated-data:

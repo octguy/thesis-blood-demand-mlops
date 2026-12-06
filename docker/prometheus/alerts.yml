@@ -21,7 +21,8 @@ groups:
         labels: {severity: warning}
         annotations: {summary: "Không có đêm vận hành mới trong {{ $value | humanizeDuration }}"}
 
-      - alert: OrderCostTooHigh
-        expr: bloodcast_rolling_cost_per_day > 1.5 * bloodcast_reference_cost_per_day
+      # Điểm theo scorer của cấu hình vận hành (pinball hoặc chi phí của bài báo); nhỏ hơn là tốt hơn.
+      - alert: ForecastScoreTooHigh
+        expr: bloodcast_rolling_score > 1.5 * bloodcast_reference_score
         labels: {severity: warning}
-        annotations: {summary: "Chi phí trung bình 28 ngày vượt 1,5 lần mức tham chiếu"}
+        annotations: {summary: "Điểm trung bình cửa sổ giám sát vượt 1,5 lần mức tham chiếu"}

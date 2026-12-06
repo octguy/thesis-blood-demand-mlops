@@ -1,0 +1,66 @@
+# Vòng lặp vận hành MẶC ĐỊNH (tài liệu 17): mỗi đêm dự báo nhu cầu hồng cầu (RBC_ALL) ngày mai từ nhật ký
+# dạng sổ viết tay (mô phỏng, tổng mỗi ngày là nhu cầu thật của Zenodo), replay năm 2019.
+# Lượng đặt = phân vị 0,9: "đủ dùng ở 9/10 ngày". Chấm bằng pinball loss (đơn vị túi), không dùng chi phí giả định.
+# Khi có sổ thật: copy configs/templates/real_ops.example.yaml → configs/hospital_ops.yaml (xem tài liệu 17).
+# Chạy:
+#   .venv/bin/python -m bloodcast.ops.simulate --config configs/public/ops_log_daily.yaml --scenario normal
+#   docker compose up -d   (mặc định dùng cấu hình này)
+
+pipeline_config: configs/public/log_daily.yaml   # nguồn dữ liệu, feature, ngày lễ
+scorer: pinball
+target_series: RBC_ALL
+quantile: 0.9
+
+model:
+  kind: gradient_boosting
+  params:
+    max_iter: 300
+    learning_rate: 0.05
+    max_leaf_nodes: 15
+    min_samples_leaf: 20
+    l2_regularization: 1.0
+    random_state: 42
+    loss: quantile                 # phân vị điền từ `quantile` ở trên
+
+initial_validation:                # trước khi vận hành: đo mức tham chiếu (pinball, tỷ lệ đủ hàng) trên năm 2018
+  start: "2018-01-01"
+  end: "2018-12-31"
+
+simulation:
+  start: "2019-01-01"
+  end: "2019-12-31"
+
+scenarios:
+  normal: {}
+  demand_shift:                    # GIẢ LẬP: từ 01/07/2019 nhu cầu tăng 40%, để thử phát hiện drift
+    start: "2019-07-01"
+    multiplier: 1.4
+
+monitoring:
+  window_days: 28
+  psi_window_days: 56
+  psi_bins: 5
+  psi_reference_days: 365
+  psi_every_days: 7
+  rules:
+    score_ratio_warning: 1.5       # pinball TB 28 ngày > 1,5× mức tham chiếu → CRITICAL (error_too_high)
+    coverage_drop: 0.15            # tỷ lệ ngày đủ hàng thấp hơn tham chiếu quá 0,15 → CRITICAL
+    psi_warning: 0.10
+    psi_critical: 0.25
+
+retraining:
+  schedule_days: 90
+  min_days_between: 14
+  trigger_rules: [error_too_high, coverage_too_low]
+  gate:
+    days: 28
+    refit_days: 7
+    tolerance: 0.05
+  shadow_days: 14
+
+experiment: ops-public
+registered_model: rbc_all_order
+store_dir: data/ops
+store_name: public                 # kho vận hành: data/ops/public_<kịch bản>.db
+output_dir: reports/ops-public-log
+mlflow_tracking_uri: sqlite:///mlflow.db

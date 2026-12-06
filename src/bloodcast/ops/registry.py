@@ -4,6 +4,10 @@
 - Alias `champion`: phiên bản đang dùng thật để đặt hàng.
 - Alias `challenger`: phiên bản mới đang chạy shadow, chưa được dùng thật.
 Đổi model đang dùng = chuyển alias, không phải sửa code. Rollback = chuyển alias về phiên bản cũ.
+
+Mọi model dùng bảng feature (baseline, residual_quantile, gradient boosting) được bọc chung một lớp MLflow pyfunc,
+nên registry không phụ thuộc thư viện của model (tài liệu 17). ETS / ARIMA chưa dùng được ở đây: chúng cần cả
+chuỗi y từ lúc train tới ngày dự báo, không chỉ một dòng feature.
 """
 from __future__ import annotations
 
@@ -13,7 +17,17 @@ from mlflow import MlflowClient
 from mlflow.models import infer_signature
 
 from ..features import feature_columns
-from ..models import make_model
+from ..models import StatsModel, make_model
+
+
+class FeatureModel(mlflow.pyfunc.PythonModel):
+    """Bọc một model đã fit của bloodcast. Đầu vào: bảng feature; đầu ra: dự báo (không âm)."""
+
+    def __init__(self, model):
+        self.model = model
+
+    def predict(self, context, model_input, params=None):
+        return self.model.predict(model_input).clip(min=0)
 
 
 class Registry:
@@ -24,20 +38,23 @@ class Registry:
 
     def train_and_register(self, train: pd.DataFrame, spec: dict, as_of, tags: dict) -> str:
         """Train model trên `train` (đã bỏ dòng thiếu y), log lên MLflow, đăng ký phiên bản mới."""
-        model = make_model(spec).fit(train)
+        model = make_model(spec)
+        if isinstance(model, StatsModel):
+            raise ValueError(f"Model {spec.get('kind')} (ETS/ARIMA) chưa dùng được trong vòng lặp vận hành")
+        model.fit(train)
         X = train[feature_columns(train)]
         with mlflow.start_run(run_name=f"train/{self.name}/{as_of}", nested=mlflow.active_run() is not None):
             mlflow.log_params({"as_of": str(as_of), "train_start": str(train.index[0].date()),
                                "train_end": str(train.index[-1].date()), "n_train": len(train), **tags,
+                               "model_kind": spec.get("kind", spec["name"]),
                                **{f"hp_{k}": v for k, v in (spec.get("params") or {}).items()}})
-            # cloudpickle: định dạng skops mặc định của MLflow 3 không chấp nhận các kiểu bên trong
-            # HistGradientBoostingRegressor. Chỉ load model do chính hệ thống này tạo ra.
-            info = mlflow.sklearn.log_model(model.model, name="model", serialization_format="cloudpickle",
-                                            signature=infer_signature(X, model.model.predict(X)),
-                                            registered_model_name=self.name)
+            # Lớp bọc được lưu bằng cloudpickle (mặc định của pyfunc). Chỉ load model do chính hệ thống này tạo ra.
+            info = mlflow.pyfunc.log_model(name="model", python_model=FeatureModel(model),
+                                           signature=infer_signature(X, model.predict(X)),
+                                           registered_model_name=self.name)
         version = str(info.registered_model_version)
         self.client.set_model_version_tag(self.name, version, "as_of", str(as_of))
-        self._cache[version] = model.model
+        self._cache[version] = model
         return version
 
     def set_alias(self, alias: str, version: str) -> None:
@@ -58,6 +75,6 @@ class Registry:
     def predict(self, version: str, frame: pd.DataFrame):
         """Dự báo bằng một phiên bản cụ thể (load từ registry, có cache)."""
         if version not in self._cache:
-            self._cache[version] = mlflow.sklearn.load_model(f"models:/{self.name}/{version}")
-        est = self._cache[version]
-        return est.predict(frame[list(est.feature_names_in_)]).clip(min=0)
+            loaded = mlflow.pyfunc.load_model(f"models:/{self.name}/{version}")
+            self._cache[version] = loaded.unwrap_python_model().model
+        return self._cache[version].predict(frame).clip(min=0)

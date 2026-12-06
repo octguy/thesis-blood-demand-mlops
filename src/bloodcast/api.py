@@ -118,7 +118,7 @@ class _OpsCollector:
         up = GaugeMetricFamily("bloodcast_store_up", "Kho vận hành đọc được (1) hay không (0)")
         path = _db_path()
         try:
-            mon = _query("SELECT * FROM monitoring WHERE rolling_cost_per_day IS NOT NULL ORDER BY date DESC LIMIT 1")
+            mon = _query("SELECT * FROM monitoring WHERE rolling_score IS NOT NULL ORDER BY date DESC LIMIT 1")
             fc = _query("SELECT order_qty FROM forecasts WHERE role='champion' ORDER BY target_date DESC LIMIT 1")
             al = _query("SELECT level, COUNT(*) AS n FROM alerts GROUP BY level")
             st = state()
@@ -133,10 +133,18 @@ class _OpsCollector:
         if fc:
             yield g("bloodcast_order_qty", "Lượng đặt của champion cho ngày gần nhất", fc[0]["order_qty"])
         if mon:
-            yield g("bloodcast_rolling_cost_per_day", "Chi phí trung bình 28 ngày", mon[0]["rolling_cost_per_day"])
+            # Điểm theo scorer của cấu hình (pinball: túi; liang_cost: chi phí của bài báo). Nhỏ hơn là tốt hơn.
+            yield g("bloodcast_rolling_score", "Điểm trung bình cửa sổ giám sát (scorer trong bloodcast_info)",
+                    mon[0]["rolling_score"])
             yield g("bloodcast_rolling_coverage", "Tỷ lệ ngày đủ hàng 28 ngày", mon[0]["rolling_coverage"])
-        if st.get("reference_cost_per_day"):
-            yield g("bloodcast_reference_cost_per_day", "Chi phí tham chiếu (năm validation)", st["reference_cost_per_day"])
+        if st.get("reference_score"):
+            yield g("bloodcast_reference_score", "Điểm tham chiếu (năm validation)", st["reference_score"])
+        if st.get("target_coverage") is not None:
+            yield g("bloodcast_target_coverage", "Tỷ lệ ngày đủ hàng tham chiếu (năm validation)", st["target_coverage"])
+        info = GaugeMetricFamily("bloodcast_info", "Cấu hình vận hành (giá trị luôn 1)",
+                                 labels=["scorer", "target_series", "quantile"])
+        info.add_metric([str(st.get("scorer", "")), str(st.get("target_series", "")), str(st.get("quantile", ""))], 1)
+        yield info
         if st.get("champion"):
             yield g("bloodcast_champion_version", "Phiên bản model champion", st["champion"])
         yield g("bloodcast_challenger_in_shadow", "Có challenger đang chạy shadow (1/0)", 1 if st.get("challenger") else 0)

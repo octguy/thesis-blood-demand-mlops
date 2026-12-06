@@ -10,6 +10,10 @@ Trạng thái giữa các đêm (champion, challenger, shadow, lần train cuố
 dừng, khởi động lại hay chạy trong container khác mà kết quả không đổi.
 
 Logic giống hệt bản mô phỏng v3 (`simulate.py`), đã kiểm chứng: chạy lại năm 2019 cho kết quả trùng khớp.
+
+Từ tài liệu 17: chuỗi được dự báo (`target_series`) và cách chấm điểm (`scorer`, xem scoring.py) đọc từ cấu hình,
+nên cùng vòng lặp chạy được trên nhật ký dạng sổ (mô phỏng hay thật). Cấu hình cũ (không có `scorer`) vẫn là
+v3: chuỗi tổng Zenodo, chấm bằng công thức chi phí của bài báo.
 Không có thông tin tương lai nào được dùng: feature của ngày T chỉ chứa dữ liệu đến T−1, model chỉ train trên
 dữ liệu trước ngày quyết định.
 """
@@ -28,32 +32,21 @@ from mlflow import MlflowClient
 
 from .. import sources
 from ..backtest import rolling_origin
-from ..evaluate import order_cost
 from ..features import build_features
 from ..pipeline import _resolve_config, _series_frame
 from .monitor import evaluate_rules, psi
 from .registry import Registry
+from .scoring import LiangCost, Pinball, Scorer, day_cost, period_cost  # noqa: F401 (day_cost, period_cost: dùng lại)
 from .store import Store
-
-
-def day_cost(order, em, rg, c) -> float:
-    return order_cost(np.array([order]), np.array([em]), np.array([rg]),
-                      c["shortage_emergency"], c["shortage_regular"], c["excess"])["cost_total"]
-
-
-def period_cost(orders, em, rg, c) -> dict:
-    return order_cost(np.round(np.asarray(orders, dtype=float)), np.asarray(em), np.asarray(rg),
-                      c["shortage_emergency"], c["shortage_regular"], c["excess"])
 
 
 @dataclass
 class Context:
     ops: dict
     pcfg: dict
-    cost: dict
-    em: pd.Series
-    rg: pd.Series
-    total: pd.Series
+    scorer: Scorer
+    target: str                  # tên chuỗi được dự báo và đặt hàng
+    total: pd.Series             # số thực tế của chuỗi đó theo ngày
     imputed: set
     frame: pd.DataFrame
     store: Store
@@ -66,25 +59,38 @@ def load_context(config_path: str, scenario: str = "normal", reset: bool = False
     """Đọc cấu hình và dữ liệu. `reset=True` xóa kho vận hành và registered model để bắt đầu từ đầu."""
     ops = yaml.safe_load(Path(config_path).read_text(encoding="utf-8"))
     pcfg = _resolve_config(yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8")))
-    cost = pcfg["cost"]
     shift = ops["scenarios"][scenario]
 
+    def shifted(y: pd.Series) -> pd.Series:   # kịch bản giả lập: nhân nhu cầu từ một ngày trở đi
+        if not shift:
+            return y
+        y = y.copy()
+        y[y.index >= pd.Timestamp(shift["start"])] *= shift["multiplier"]
+        return y
+
     data = sources.load(pcfg["source"])
-    em, _ = _series_frame(data, cost["emergency_series"])
-    rg, imputed = _series_frame(data, cost["regular_series"])
-    if shift:  # kịch bản giả lập: nhân nhu cầu từ một ngày trở đi
-        mask = em.index >= pd.Timestamp(shift["start"])
-        em, rg = em.copy(), rg.copy()
-        em[mask] *= shift["multiplier"]
-        rg[mask] *= shift["multiplier"]
-    total = em + rg
+    if ops.get("scorer", "liang_cost") == "liang_cost":
+        cost = pcfg["cost"]
+        em = shifted(_series_frame(data, cost["emergency_series"])[0])
+        rg, imputed = _series_frame(data, cost["regular_series"])
+        rg = shifted(rg)
+        target, total = "total", em + rg          # tên chuỗi như v3
+        scorer = LiangCost(em, rg, cost)
+    elif ops["scorer"] == "pinball":
+        target = ops["target_series"]
+        total, imputed = _series_frame(data, target)
+        total = shifted(total)
+        scorer = Pinball(total, ops["quantile"])
+    else:
+        raise ValueError(f"scorer {ops['scorer']!r} không có (liang_cost | pinball)")
+    imputed = set(imputed) | set(data.unscored)
     # Feature của ngày T chỉ dùng dữ liệu trước T, nên tính một lần cho cả chuỗi là tương đương
     # với tính lại mỗi đêm (đã kiểm chứng bằng tests/test_features.py).
     frame = build_features(total, data.exog, pcfg["features"])
 
     # Trong Docker Compose, biến môi trường trỏ tới MLflow server và volume của kho vận hành.
     mlflow.set_tracking_uri(os.environ.get("MLFLOW_TRACKING_URI", ops["mlflow_tracking_uri"]))
-    mlflow.set_experiment(f"ops-zenodo-{scenario}")
+    mlflow.set_experiment(f"{ops.get('experiment', 'ops-zenodo')}-{scenario}")
     model_name = f"{ops['registered_model']}_{scenario}"
     if reset:
         try:
@@ -92,13 +98,17 @@ def load_context(config_path: str, scenario: str = "normal", reset: bool = False
         except Exception:
             pass
     store_dir = Path(os.environ.get("BLOODCAST_STORE_DIR", ops["store_dir"]))
-    store = Store(store_path or store_dir / f"zenodo_{scenario}.db", reset=reset)
-    return Context(ops, pcfg, cost, em, rg, total, set(imputed), frame, store, Registry(model_name), scenario)
+    store = Store(store_path or store_dir / f"{ops.get('store_name', 'zenodo')}_{scenario}.db", reset=reset)
+    return Context(ops, pcfg, scorer, target, total, imputed, frame, store, Registry(model_name), scenario)
 
 
-def _spec(ctx: Context, quantile: float) -> dict:
-    spec = {"name": "order_model", **json.loads(json.dumps(ctx.ops["model"]))}
-    spec["params"]["quantile"] = quantile
+def _spec(ctx: Context, quantile: float, name: str = "order_model") -> dict:
+    """Model đặt hàng trong cấu hình, với phân vị đã chọn (gradient boosting phân vị hoặc residual_quantile)."""
+    spec = {"name": name, **json.loads(json.dumps(ctx.ops["model"]))}
+    if spec.get("kind") == "residual_quantile":
+        spec["quantile"] = quantile
+    else:
+        spec["params"]["quantile"] = quantile
     return spec
 
 
@@ -108,17 +118,18 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         raise RuntimeError("Kho vận hành đã có trạng thái; dùng reset=True để bắt đầu lại.")
     start = pd.Timestamp(start)
     iv = ctx.ops["initial_validation"]
-    base = {"name": "order_model", **json.loads(json.dumps(ctx.ops["model"]))}
+    # Chấm bằng chi phí thì chọn phân vị rẻ nhất trên năm validation. Pinball ở các phân vị khác nhau không so được
+    # với nhau, nên phân vị cố định trong cấu hình; năm validation chỉ để đo mức tham chiếu.
+    quantiles = iv["quantiles"] if isinstance(ctx.scorer, LiangCost) else [ctx.ops["quantile"]]
+    key = f"{ctx.scorer.key}_per_day"
     rows = []
-    for q in iv["quantiles"]:
-        s = {**base, "name": f"q{q}", "params": {**base["params"], "quantile": q}}
-        pred = rolling_origin(ctx.frame[ctx.frame.index < start], s, iv["start"], 30, iv["end"])
+    for q in quantiles:
+        pred = rolling_origin(ctx.frame[ctx.frame.index < start], _spec(ctx, q, f"q{q}"), iv["start"], 30, iv["end"])
         pred = pred[~pred["date"].isin(ctx.imputed)].set_index("date")
-        c = period_cost(pred["y_pred"], ctx.em.reindex(pred.index), ctx.rg.reindex(pred.index), ctx.cost)
-        rows.append({"quantile": q, "cost_per_day": c["cost_per_day"],
+        rows.append({"quantile": q, key: ctx.scorer.period(pred["y_pred"]),
                      "coverage": float(np.mean(pred["y_true"] <= np.round(pred["y_pred"])))})
     val = pd.DataFrame(rows)
-    best = val.loc[val["cost_per_day"].idxmin()]
+    best = val.loc[val[key].idxmin()]
     q = float(best["quantile"])
 
     train0 = ctx.frame[ctx.frame.index < start].dropna(subset=["y"])
@@ -128,7 +139,9 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
     ctx.store.event(start.date(), "promote", champion, reason="initial champion")
     ctx.store.set_state({
         "ops_start": str(start.date()), "last_run_day": None, "quantile": q,
-        "reference_cost_per_day": float(best["cost_per_day"]), "target_coverage": float(best["coverage"]),
+        "reference_score": float(best[key]), "target_coverage": float(best["coverage"]),
+        "scorer": ctx.scorer.name, "score_label": ctx.scorer.label, "score_unit": ctx.scorer.unit,
+        "score_rule": ctx.scorer.rule, "target_series": ctx.target,
         "initial_version": champion, "champion": champion, "champion_trained_until": str(start.date()),
         "last_train": str(start.date()), "challenger": None, "shadow_start": None, "shadow_costs": [],
         "active_alerts": []})
@@ -148,10 +161,10 @@ def run_day(ctx: Context, T) -> dict:
         raise ValueError(f"Đêm tiếp theo phải là {expected.date()}, không phải {T.date()} "
                          "(mỗi ngày chạy đúng một lần, không bỏ ngày; dùng catch_up để chạy bù).")
 
-    em, rg, total, cost, store, registry = ctx.em, ctx.rg, ctx.total, ctx.cost, ctx.store, ctx.registry
+    total, scorer, store, registry = ctx.total, ctx.scorer, ctx.store, ctx.registry
     mon, rt = ctx.ops["monitoring"], ctx.ops["retraining"]
-    rules_cfg = {**ctx.ops["monitoring"]["rules"], "reference_cost_per_day": st["reference_cost_per_day"],
-                 "target_coverage": st["target_coverage"]}
+    rules_cfg = {**ctx.ops["monitoring"]["rules"], "reference_score": st["reference_score"],
+                 "target_coverage": st["target_coverage"], "score_rule": scorer.rule, "score_label": scorer.label}
     spec = _spec(ctx, st["quantile"])
     champion, challenger = st["champion"], st["challenger"]
     shadow_start = pd.Timestamp(st["shadow_start"]) if st["shadow_start"] else None
@@ -166,27 +179,29 @@ def run_day(ctx: Context, T) -> dict:
 
     # 1–2. Nhận số thực tế hôm qua và giám sát
     if y_day >= start:
-        for name, s in (("total", total), ("emergency", em), ("regular", rg)):
+        parts = (("total", total), ("emergency", scorer.em), ("regular", scorer.rg)) if isinstance(scorer, LiangCost) \
+            else ((ctx.target, total),)
+        for name, s in parts:
             store.insert("actuals", {"date": str(y_day.date()), "series": name, "y": float(s[y_day])}, replace=True)
         fc = store.query("SELECT role, model_version, order_qty FROM forecasts WHERE target_date=?", (str(y_day.date()),))
         by_role = {r["role"]: r for r in fc}
         if "champion" in by_role and y_day not in ctx.imputed:
             o = by_role["champion"]["order_qty"]
-            c = day_cost(o, em[y_day], rg[y_day], cost)
-            recent = store.query("SELECT cost, covered FROM monitoring ORDER BY date DESC LIMIT ?", (mon["window_days"] - 1,))
-            costs = [r["cost"] for r in recent] + [c]
-            covs = [r["covered"] for r in recent] + [int(total[y_day] <= o)]
+            c = scorer.day(o, y_day)
+            recent = store.query("SELECT score, covered FROM monitoring ORDER BY date DESC LIMIT ?", (mon["window_days"] - 1,))
+            costs = [r["score"] for r in recent] + [c]
+            covs = [r["covered"] for r in recent] + [scorer.covered(o, y_day)]
             full = len(costs) >= mon["window_days"]
             store.insert("monitoring", {
                 "date": str(y_day.date()), "model_version": by_role["champion"]["model_version"],
                 "order_qty": o, "actual": float(total[y_day]), "abs_error": float(abs(o - total[y_day])),
-                "cost": c, "covered": int(total[y_day] <= o),
-                "rolling_cost_per_day": float(np.mean(costs)) if full else None,
+                "score": c, "covered": scorer.covered(o, y_day),
+                "rolling_score": float(np.mean(costs)) if full else None,
                 "rolling_coverage": float(np.mean(covs)) if full else None}, replace=True)
             if challenger and "challenger" in by_role:
-                shadow_costs.append((c, day_cost(by_role["challenger"]["order_qty"], em[y_day], rg[y_day], cost)))
+                shadow_costs.append((c, scorer.day(by_role["challenger"]["order_qty"], y_day)))
 
-            stats = {"rolling_cost_per_day": float(np.mean(costs)) if full else None,
+            stats = {"rolling_score": float(np.mean(costs)) if full else None,
                      "rolling_coverage": float(np.mean(covs)) if full else None, "psi_demand": None}
             if (T - start).days % mon["psi_every_days"] == 0 and full:
                 ref = total[(total.index < champion_trained_until)].iloc[-mon["psi_reference_days"]:]
@@ -195,7 +210,7 @@ def run_day(ctx: Context, T) -> dict:
             fired = evaluate_rules(y_day.date(), stats, rules_cfg)
             # Mỗi sự cố chỉ báo MỘT lần, lúc bắt đầu vượt ngưỡng (tránh báo động lặp mỗi ngày).
             # Quy tắc PSI chỉ được đánh giá mỗi 7 ngày nên giữ nguyên trạng thái giữa các lần đo.
-            checked = {"cost_too_high", "coverage_too_low"} | ({"demand_drift"} if stats["psi_demand"] is not None else set())
+            checked = {scorer.rule, "coverage_too_low"} | ({"demand_drift"} if stats["psi_demand"] is not None else set())
             now = {(a["rule"], a["level"]) for a in fired}
             for a in fired:
                 if (a["rule"], a["level"]) not in active_alerts:
@@ -210,11 +225,11 @@ def run_day(ctx: Context, T) -> dict:
         if chall_c <= champ_c:
             registry.set_alias("champion", challenger)
             store.event(T.date(), "promote", challenger, shadow_days=len(shadow_costs),
-                        champion_cost=round(champ_c), challenger_cost=round(chall_c), replaced=champion)
+                        **{f"champion_{scorer.key}": scorer.fmt(champ_c), f"challenger_{scorer.key}": scorer.fmt(chall_c)}, replaced=champion)
             champion, champion_trained_until = challenger, shadow_start
         else:
             store.event(T.date(), "reject", challenger, shadow_days=len(shadow_costs),
-                        champion_cost=round(champ_c), challenger_cost=round(chall_c))
+                        **{f"champion_{scorer.key}": scorer.fmt(champ_c), f"challenger_{scorer.key}": scorer.fmt(chall_c)})
         registry.delete_alias("challenger")
         challenger, shadow_start, shadow_costs = None, None, []
 
@@ -230,11 +245,11 @@ def run_day(ctx: Context, T) -> dict:
         cand = rolling_origin(hist, spec, str(gate_start.date()), g["refit_days"])
         cand = cand[~cand["date"].isin(ctx.imputed)].set_index("date")
         champ_pred = registry.predict(champion, hist.loc[cand.index])
-        cand_cost = period_cost(cand["y_pred"], em.reindex(cand.index), rg.reindex(cand.index), cost)["cost_per_day"]
-        champ_cost = period_cost(champ_pred, em.reindex(cand.index), rg.reindex(cand.index), cost)["cost_per_day"]
+        cand_cost = scorer.period(cand["y_pred"])
+        champ_cost = scorer.period(pd.Series(champ_pred, index=cand.index))
         passed = cand_cost <= champ_cost * (1 + g["tolerance"])
         store.event(T.date(), "gate_pass" if passed else "gate_fail", "candidate", reason=reason,
-                    candidate_cost=round(cand_cost), champion_cost=round(champ_cost), gate_days=g["days"])
+                    **{f"candidate_{scorer.key}": scorer.fmt(cand_cost), f"champion_{scorer.key}": scorer.fmt(champ_cost)}, gate_days=g["days"])
         if passed:
             challenger = registry.train_and_register(hist, spec, T.date(), {"reason": reason})
             registry.set_alias("challenger", challenger)
@@ -248,9 +263,9 @@ def run_day(ctx: Context, T) -> dict:
     for role, version in (("champion", champion), ("challenger", challenger)):
         if version:
             orders[role] = float(np.round(registry.predict(version, row)[0]))
-            store.insert("forecasts", {"target_date": str(T.date()), "series": "total", "role": role,
+            store.insert("forecasts", {"target_date": str(T.date()), "series": ctx.target, "role": role,
                                        "model_version": version, "order_qty": orders[role],
-                                       "quantile": spec["params"]["quantile"], "created_for": str(T.date())}, replace=True)
+                                       "quantile": st["quantile"], "created_for": str(T.date())}, replace=True)
 
     store.set_state({
         "last_run_day": str(T.date()), "champion": champion, "challenger": challenger,

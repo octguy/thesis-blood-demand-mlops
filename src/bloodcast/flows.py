@@ -71,8 +71,8 @@ def bootstrap_flow(config: str = "configs/ops_zenodo.yaml", scenario: str = "nor
     val = bootstrap(ctx, start)
     st = ctx.store.get_state()
     ctx.store.close()
-    log.info("Champion v%s · phân vị %.2f · chi phí tham chiếu %.0f/ngày",
-             st["champion"], st["quantile"], st["reference_cost_per_day"])
+    log.info("Champion v%s · phân vị %.2f · %s tham chiếu %.4g/ngày",
+             st["champion"], st["quantile"], st["score_label"], st["reference_score"])
     create_markdown_artifact(key="initial-validation", markdown=val.to_markdown(index=False),
                              description="Chọn phân vị trên năm validation")
     return st

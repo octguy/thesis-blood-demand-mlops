@@ -29,9 +29,8 @@ import yaml
 
 from ..pipeline import _file_sha256, _git_commit, _resolve_config
 from ..privacy import check_output_dir
-from .daily import bootstrap, load_context, period_cost, run_day
+from .daily import bootstrap, load_context, run_day
 
-_period_cost = period_cost   # tên cũ, giữ cho _summarize
 
 
 def run(config_path: str, scenario: str) -> dict:
@@ -53,7 +52,7 @@ def run(config_path: str, scenario: str) -> dict:
         val = bootstrap(ctx, sim_start)
         val.to_csv(out / "initial_validation.csv", index=False)
         st = ctx.store.get_state()
-        print(f"[init] phân vị {st['quantile']} · chi phí tham chiếu {st['reference_cost_per_day']:.0f}/ngày · "
+        print(f"[init] phân vị {st['quantile']} · {st['score_label']} tham chiếu {st['reference_score']:.4g}/ngày · "
               f"tỷ lệ đủ hàng tham chiếu {st['target_coverage']:.2f}")
 
         # --- 1–5. Mỗi đêm ---
@@ -63,9 +62,9 @@ def run(config_path: str, scenario: str) -> dict:
 
         # --- Tổng kết ---
         summary = _summarize(ctx.store, ctx.registry, st["initial_version"], ctx.frame, days, ctx.imputed,
-                             ctx.em, ctx.rg, ctx.cost, out)
+                             ctx.scorer, out)
         summary.update({"scenario": scenario, "quantile": st["quantile"],
-                        "reference_cost_per_day": st["reference_cost_per_day"],
+                        f"reference_{ctx.scorer.key}_per_day": st["reference_score"],
                         "git_commit": _git_commit(), "data_sha256": _file_sha256(pcfg["source"]["path"])})
         mlflow.log_metrics({k: v for k, v in summary.items() if isinstance(v, (int, float))})
         (out / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -75,7 +74,9 @@ def run(config_path: str, scenario: str) -> dict:
     return summary
 
 
-def _summarize(store, registry, initial_version, frame, days, imputed, em, rg, cost_cfg, out) -> dict:
+def _summarize(store, registry, initial_version, frame, days, imputed, scorer, out) -> dict:
+    """Tên metric theo scorer: cost_per_day_* (liang_cost, như v3) hoặc pinball_per_day_*."""
+    k = scorer.key
     mon = pd.DataFrame(store.query("SELECT * FROM monitoring ORDER BY date"))
     events = pd.DataFrame(store.query("SELECT * FROM model_events ORDER BY date, rowid"))
     alerts = pd.DataFrame(store.query("SELECT * FROM alerts ORDER BY date"))
@@ -86,7 +87,7 @@ def _summarize(store, registry, initial_version, frame, days, imputed, em, rg, c
     # So sánh: nếu không bao giờ train lại (giữ nguyên champion đầu tiên)
     eval_days = [d for d in days if d not in imputed and d in frame.index]
     static = registry.predict(initial_version, frame.loc[eval_days])
-    static_cost = _period_cost(static, em.reindex(eval_days), rg.reindex(eval_days), cost_cfg)
+    static_cost = scorer.period(pd.Series(static, index=eval_days))
     actual = frame.loc[eval_days, "y"].to_numpy()
     mon_eval = mon[pd.to_datetime(mon["date"]).isin(eval_days)]
     # Tách nửa đầu / nửa sau năm (kịch bản demand_shift thay đổi nhu cầu từ 01/07)
@@ -95,13 +96,13 @@ def _summarize(store, registry, initial_version, frame, days, imputed, em, rg, c
     halves = {}
     for tag, sel in (("h1", [d for d in eval_days if d < mid]), ("h2", [d for d in eval_days if d >= mid])):
         live_h = mon_eval[pd.to_datetime(mon_eval["date"]).isin(sel)]
-        halves[f"cost_per_day_live_{tag}"] = float(live_h["cost"].mean())
-        halves[f"cost_per_day_static_{tag}"] = _period_cost(static_s[sel], em.reindex(sel), rg.reindex(sel), cost_cfg)["cost_per_day"]
+        halves[f"{k}_per_day_live_{tag}"] = float(live_h["score"].mean())
+        halves[f"{k}_per_day_static_{tag}"] = scorer.period(static_s[sel])
     return {**halves,
         "days": len(mon_eval),
-        "cost_per_day_live": float(mon_eval["cost"].mean()),
+        f"{k}_per_day_live": float(mon_eval["score"].mean()),
         "coverage_live": float(mon_eval["covered"].mean()),
-        "cost_per_day_static": static_cost["cost_per_day"],
+        f"{k}_per_day_static": static_cost,
         "coverage_static": float(np.mean(actual <= np.round(static))),
         "n_alerts_critical": int((alerts["level"] == "CRITICAL").sum()) if len(alerts) else 0,
         "n_alerts_warning": int((alerts["level"] == "WARNING").sum()) if len(alerts) else 0,

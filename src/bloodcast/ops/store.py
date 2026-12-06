@@ -27,8 +27,8 @@ CREATE TABLE IF NOT EXISTS actuals (
 );
 CREATE TABLE IF NOT EXISTS monitoring (
     date TEXT PRIMARY KEY, model_version TEXT, order_qty REAL, actual REAL,
-    abs_error REAL, cost REAL, covered INTEGER,
-    rolling_cost_per_day REAL, rolling_coverage REAL
+    abs_error REAL, score REAL, covered INTEGER,
+    rolling_score REAL, rolling_coverage REAL
 );
 CREATE TABLE IF NOT EXISTS alerts (
     date TEXT, rule TEXT, level TEXT, value REAL, threshold REAL, detail TEXT

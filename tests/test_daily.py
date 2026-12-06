@@ -109,3 +109,72 @@ def test_run_day_refuses_skipped_or_repeated_days(ops_config):
     with pytest.raises(RuntimeError):
         bootstrap(ctx, "2019-01-01")                             # bootstrap hai lần
     assert [r["date"] for r in catch_up(ctx, "2019-01-04")] == ["2019-01-02", "2019-01-03", "2019-01-04"]
+
+
+@pytest.fixture
+def book_ops_config(tmp_path):
+    """Vòng lặp vận hành trên nhật ký dạng sổ (contract 0.3), chấm bằng pinball (tài liệu 17)."""
+    from bloodcast.synthetic_hospital import anchored, to_book, write_provenance
+    rng = np.random.default_rng(0)
+    d = pd.date_range("2018-01-01", "2019-03-31", freq="D")
+    daily = pd.Series(rng.poisson(40 + 10 * (d.day_of_week < 5)).astype(float), index=d)
+    log = tmp_path / "book.csv"
+    to_book(anchored(daily, seed=0)).to_csv(log, index=False)
+    write_provenance(log, {"generator": "test", "anchor": "test_series", "unscored_days": ["2019-01-10"]})
+    meta = {"contract_version": "0.3", "day_cutoff_local": "07:00", "row_unit": "quantity",
+            "coverage_start": "2018-01-01", "coverage_end": "2019-03-31", "has_abo": False, "has_returns": False}
+    pipe = {"models": [], "source": {"name": "simulated_log", "path": str(log), "metadata": meta, "measure": "issued"},
+            "features": {"lags": [1, 7], "rolling_windows": [7]}}
+    (tmp_path / "pipe.yaml").write_text(yaml.safe_dump(pipe), encoding="utf-8")
+    ops = {"pipeline_config": str(tmp_path / "pipe.yaml"), "scorer": "pinball", "target_series": "RBC_ALL",
+           "quantile": 0.9, "experiment": "ops-book", "store_name": "book",
+           "model": {"kind": "residual_quantile", "base": "moving_average_7", "lookback_days": 90},
+           "initial_validation": {"start": "2018-12-01", "end": "2018-12-31"},
+           "simulation": {"start": "2019-01-01", "end": "2019-02-28"},
+           "scenarios": {"normal": {}},
+           "monitoring": {"window_days": 14, "psi_window_days": 28, "psi_bins": 5, "psi_reference_days": 180,
+                          "psi_every_days": 7, "rules": {"score_ratio_warning": 1.5, "coverage_drop": 0.15,
+                                                         "psi_warning": 0.1, "psi_critical": 0.25}},
+           "retraining": {"schedule_days": 20, "min_days_between": 7, "trigger_rules": ["error_too_high"],
+                          "gate": {"days": 14, "refit_days": 7, "tolerance": 0.5}, "shadow_days": 7},
+           "registered_model": "book_order", "store_dir": str(tmp_path / "ops"),
+           "mlflow_tracking_uri": f"sqlite:///{tmp_path / 'mlflow.db'}"}
+    path = tmp_path / "ops.yaml"
+    path.write_text(yaml.safe_dump(ops), encoding="utf-8")
+    old = mlflow.get_tracking_uri()
+    mlflow.set_tracking_uri(ops["mlflow_tracking_uri"])
+    mlflow.create_experiment("ops-book-normal", artifact_location=str(tmp_path / "artifacts"))
+    yield str(path), tmp_path
+    mlflow.set_tracking_uri(old)
+
+
+def test_book_log_loop_with_pinball_scorer_restarts_identically(book_ops_config):
+    cfg, tmp = book_ops_config
+    days = pd.date_range("2019-01-01", "2019-02-28", freq="D")
+    a = load_context(cfg, reset=True, store_path=tmp / "a.db")
+    a.registry.name = "a_order"
+    bootstrap(a, days[0])
+    st = a.store.get_state()
+    assert (st["scorer"], st["target_series"], st["quantile"], st["score_rule"]) == ("pinball", "RBC_ALL", 0.9, "error_too_high")
+    for T in days:
+        run_day(a, T)
+    one_go = _dump(a.store)
+
+    b = load_context(cfg, reset=True, store_path=tmp / "b.db")
+    b.registry.name = "b_order"
+    bootstrap(b, days[0])
+    for T in days[:25]:
+        run_day(b, T)
+    b.store.close()
+    b2 = load_context(cfg, store_path=tmp / "b.db")              # tiến trình mới: model load lại từ registry (pyfunc)
+    b2.registry.name = "b_order"
+    catch_up(b2, days[-1])
+    restarted = _dump(b2.store)
+
+    events = [e["event"] for e in one_go["model_events"]]
+    assert "gate_pass" in events or "gate_fail" in events, events
+    assert {r["series"] for r in one_go["forecasts"]} == {"RBC_ALL"}
+    assert "2019-01-10" not in {r["date"] for r in one_go["monitoring"]}      # ngày tự điền: không chấm điểm
+    for t in TABLES:
+        strip = (lambda rows: [{k: v for k, v in r.items() if k != "model_version"} for r in rows])
+        assert strip(restarted[t]) == strip(one_go[t]), t
