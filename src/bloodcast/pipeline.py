@@ -20,7 +20,7 @@ import yaml
 
 from . import sources
 from .backtest import rolling_origin
-from .evaluate import accuracy_metrics, critical_ratio, order_cost, quantile_metrics
+from .evaluate import accuracy_metrics, critical_ratio, interval_metrics, order_cost, quantile_metrics
 from .features import build_features
 from .models import model_quantile
 from .privacy import check_output_dir
@@ -179,6 +179,21 @@ def run(config_path: str) -> pd.DataFrame:
                     preds_by_key[(s, spec["name"])] = pred
                     all_preds.append(pred)
 
+        # Khoảng dự báo: ghép một model phân vị dưới và một model phân vị trên (cùng chuỗi, cùng ngày)
+        range_rows = []
+        for r in cfg.get("ranges", []):
+            for s in frames:
+                lo = preds_by_key[(s, r["lower"])].set_index("date")
+                hi = preds_by_key[(s, r["upper"])].set_index("date").reindex(lo.index)
+                nominal = round(model_quantile(_spec(cfg, r["upper"])) - model_quantile(_spec(cfg, r["lower"])), 4)
+                m = interval_metrics(lo["y_true"].to_numpy(), lo["y_pred"].to_numpy(), hi["y_pred"].to_numpy(), nominal)
+                with mlflow.start_run(run_name=f"range/{s}/{r['name']}", nested=True):
+                    mlflow.log_params({"series": s, "range": r["name"], "lower": r["lower"], "upper": r["upper"], **lineage})
+                    mlflow.log_metrics({k: v for k, v in m.items()})
+                range_rows.append({"series": s, "range": r["name"], "lower": r["lower"], "upper": r["upper"], **m})
+        if range_rows:
+            pd.DataFrame(range_rows).to_csv(out / "ranges.csv", index=False)
+
         # Metric nghiệp vụ: chi phí khi đặt hàng theo dự báo của chuỗi tổng
         if c:
             for spec in cfg["models"]:
@@ -207,6 +222,10 @@ def run(config_path: str) -> pd.DataFrame:
     return metrics_df
 
 
+def _spec(cfg: dict, name: str) -> dict:
+    return next(m for m in cfg["models"] if m["name"] == name)
+
+
 def _write_markdown(metrics_df, checks_df, notes, lineage, run_id, cfg, path: Path) -> None:
     def fmt(df, cols):
         df = df.copy()
@@ -216,8 +235,8 @@ def _write_markdown(metrics_df, checks_df, notes, lineage, run_id, cfg, path: Pa
         return df
 
     has_q = "pinball" in metrics_df
-    acc_cols = ["series", "model", "output", "n_test_days", "mae", "rmse", "bias", "mase"] + (["pinball", "coverage"] if has_q else [])
-    acc = fmt(metrics_df[[c for c in acc_cols if c in metrics_df]], ["mae", "rmse", "bias", "mase", "pinball", "coverage"])
+    acc_cols = ["series", "model", "output", "n_test_days", "mae", "rmse", "bias", "mase", "wape"] + (["pinball", "coverage"] if has_q else [])
+    acc = fmt(metrics_df[[c for c in acc_cols if c in metrics_df]], ["mae", "rmse", "bias", "mase", "wape", "pinball", "coverage"])
     lines = [f"# Kết quả backtest — {cfg['experiment']}", "",
              "> File này được pipeline sinh tự động, không sửa tay.", "",
              f"- Nguồn dữ liệu: `{cfg['source']['name']}` (sha256 `{lineage['data_sha256'][:12]}…`)",
@@ -242,6 +261,13 @@ def _write_markdown(metrics_df, checks_df, notes, lineage, run_id, cfg, path: Pa
         cost = cost.sort_values("cost_total")
         lines += ["## Chi phí đặt hàng theo dự báo tổng (công thức của bài báo gốc)", "",
                   "Xếp từ rẻ nhất đến đắt nhất.", "", cost.to_markdown(index=False), ""]
+    ranges_path = path.parent / "ranges.csv"
+    if cfg.get("ranges") and ranges_path.exists():
+        rg = fmt(pd.read_csv(ranges_path), ["nominal", "coverage", "width", "interval_score"])
+        lines += ["## Khoảng dự báo", "",
+                  "Khoảng [phân vị dưới, phân vị trên]. Tốt khi `coverage` gần `nominal` và `width` hẹp; "
+                  "`interval_score` (điểm Winkler) gộp cả hai, nhỏ hơn là tốt hơn. `crossed`: số ngày hai đầu bị ngược.", "",
+                  rg.to_markdown(index=False), ""]
     sens_path = path.parent / "ordering_sensitivity.csv"
     if cfg.get("ordering_sensitivity") and sens_path.exists():
         sens = fmt(pd.read_csv(sens_path), ["pinball", "coverage"])

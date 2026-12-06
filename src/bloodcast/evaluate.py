@@ -5,7 +5,7 @@ import numpy as np
 
 
 def accuracy_metrics(y_true: np.ndarray, y_pred: np.ndarray, mase_scale: float) -> dict:
-    """MAE, RMSE, bias, MASE.
+    """MAE, RMSE, bias, MASE, WAPE.
 
     mase_scale: MAE của seasonal naive (lag 7) tính trên tập TRAIN. MASE < 1 nghĩa là tốt hơn
     "dự báo bằng cùng thứ tuần trước".
@@ -17,6 +17,8 @@ def accuracy_metrics(y_true: np.ndarray, y_pred: np.ndarray, mase_scale: float) 
         "rmse": float(np.sqrt(np.mean(err ** 2))),
         "bias": float(np.mean(err)),             # > 0: dự báo dư, < 0: dự báo thiếu
         "mase": mae / mase_scale if mase_scale > 0 else float("nan"),
+        # WAPE = tổng |sai số| / tổng nhu cầu: "sai bao nhiêu % số túi", dùng được cả khi có ngày bằng 0
+        "wape": float(np.sum(np.abs(err)) / np.sum(np.abs(y_true))) if np.sum(np.abs(y_true)) > 0 else float("nan"),
     }
 
 
@@ -60,3 +62,19 @@ def order_cost(order: np.ndarray, emergency: np.ndarray, regular: np.ndarray,
         "units_short": float(np.clip(total - order, 0, None).sum()),
         "units_excess": float(np.clip(order - total, 0, None).sum()),
     }
+
+
+def interval_metrics(y_true: np.ndarray, lower: np.ndarray, upper: np.ndarray, nominal: float) -> dict:
+    """Khoảng dự báo [lower, upper] với độ phủ danh nghĩa `nominal` (ví dụ 0,8 cho phân vị 0,1–0,9).
+
+    - coverage: tỷ lệ ngày thực tế nằm trong khoảng (tốt khi ≈ nominal)
+    - width: độ rộng trung bình (hẹp hơn là tốt hơn, nếu coverage vẫn đạt)
+    - interval_score: điểm Winkler = độ rộng + phạt 2/α × phần nằm ngoài (α = 1 − nominal); nhỏ hơn là tốt hơn
+    - crossed: số ngày lower > upper (hai model phân vị dự báo ngược nhau)
+    """
+    lo, hi = np.minimum(lower, upper), np.maximum(lower, upper)
+    alpha = 1 - nominal
+    score = (hi - lo) + (2 / alpha) * (np.clip(lo - y_true, 0, None) + np.clip(y_true - hi, 0, None))
+    return {"nominal": nominal, "coverage": float(np.mean((y_true >= lo) & (y_true <= hi))),
+            "width": float(np.mean(hi - lo)), "interval_score": float(np.mean(score)),
+            "crossed": int(np.sum(lower > upper))}
