@@ -56,6 +56,35 @@ def _dengue_weekly(ext: pd.DataFrame) -> pd.DataFrame:
     return w
 
 
+def _dengue_full_grid(w: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
+    """Lưới đủ mọi tuần ISO trong giai đoạn. Mỗi tuần có:
+    - observed:      số ca tuần trích trực tiếp từ báo (trung vị nhiều bài) hoặc từ chênh lệch cộng dồn liền kề
+    - interpolated:  nội suy tuyến tính đường CỘNG DỒN giữa hai điểm cộng dồn có thật trong cùng năm rồi lấy chênh lệch
+                     (chỉ giữa hai điểm, không ngoại suy; bỏ điểm làm đường cộng dồn đi xuống)
+    - source:        observed / interpolated / missing
+    """
+    weeks = pd.date_range(start - pd.Timedelta(days=start.weekday()), end, freq="W-MON")
+    g = pd.DataFrame({"week_start": weeks})
+    iso = g["week_start"].dt.isocalendar()
+    g["report_year"], g["report_week"] = iso["year"].astype(int), iso["week"].astype(int)
+    g = g.merge(w[["report_year", "report_week", "dengue_cases_week", "cumulative_median"]],
+                on=["report_year", "report_week"], how="left")
+    g["interpolated"] = np.nan
+    for year, grp in g.groupby("report_year"):
+        cum = grp["cumulative_median"]
+        pts = cum.dropna()
+        pts = pts[pts.cummax() == pts]                     # giữ đường cộng dồn không giảm
+        if len(pts) < 2:
+            continue
+        lo, hi = pts.index.min(), pts.index.max()
+        curve = pts.reindex(range(lo, hi + 1)).interpolate()
+        g.loc[lo + 1:hi, "interpolated"] = curve.diff().loc[lo + 1:hi].round()
+    g = g.rename(columns={"dengue_cases_week": "observed"})
+    g["dengue_cases_week_best"] = g["observed"].fillna(g["interpolated"])
+    g["source"] = np.select([g["observed"].notna(), g["interpolated"].notna()], ["observed", "interpolated"], "missing")
+    return g
+
+
 def build(cfg: dict, log=print) -> dict:
     out = Path(cfg["paths"]["out_dir"])
     raw_dir = Path(cfg["paths"]["raw_dir"])
@@ -95,7 +124,10 @@ def build(cfg: dict, log=print) -> dict:
         wk = _dengue_weekly(ext)
         wk.to_csv(out / "dengue_hcmc_weekly.csv", index=False)
         if not wk.empty:
-            s = wk.set_index("week_start")["dengue_cases_week"].dropna()
+            full = _dengue_full_grid(wk, start, end)
+            full.to_csv(out / "dengue_hcmc_weekly_full.csv", index=False)
+            info["dengue_weeks_by_source"] = full["source"].value_counts().to_dict()
+            s = full.set_index("week_start")["dengue_cases_week_best"].dropna()
             # Gắn vào bảng ngày: mỗi ngày mang số ca của tuần báo cáo GẦN NHẤT ĐÃ KẾT THÚC trước ngày đó
             # (tuần bắt đầu thứ Hai, kết thúc Chủ nhật → biết được từ thứ Hai tuần sau), tránh leakage.
             known_from = s.copy()

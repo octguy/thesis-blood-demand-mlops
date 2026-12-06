@@ -53,6 +53,9 @@ IGNORE = {
     "collaborators", "jmir", "mdpi", "thuy",
     "madhya", "pradesh", "southampton", "analytics", "prescriptive", "procurement",
     "blood-transfusion-analysis", "pmc7079144", "quen", "ujjain", "chen", "georgia", "liang", "wang", "yusen", "monday", "mong",
+    "thanh", "vong", "mekong", "open", "open-meteo", "opendengue", "archive", "available", "clarke", "count",
+    "global", "library", "luatvietnam", "nasa", "ncei", "noaa", "organization", "plo", "power", "provinces",
+    "publicly", "scientific", "tw", "vietnam", "vnexpress", "world",
     # Từ tiếng Việt không dấu (viết toàn chữ ASCII) và viết tắt tiếng Việt thông dụng
     "giai", "dung", "doanh", "thao", "ngang", "ban", "con", "tin", "hai", "ba", "bao", "cho", "cao",
     "tai", "sau", "theo", "trong", "ngoai", "nhanh", "chung", "hang", "mang", "tham", "khao",

@@ -25,10 +25,15 @@ NUM = r"(\d{1,3}(?:\.\d{3})+|\d+)"
 SENT_SPLIT = re.compile(r"(?<=[.!?…])\s+(?=[A-ZĐÀ-Ỹ\"“(])")
 HCMC = [normalize(x) for x in ["TP.HCM", "TPHCM", "TP HCM", "thành phố Hồ Chí Minh", "Hồ Chí Minh", "thành phố"]]
 OTHER_SCOPE = [normalize(x) for x in ["cả nước", "toàn quốc", "phía Nam", "miền Nam", "các tỉnh", "khu vực",
-                                      "Hà Nội", "Đồng Nai", "Bình Dương", "Long An", "Cần Thơ", "Đà Nẵng"]]
+                                      "Hà Nội", "Đồng Nai", "Bình Dương", "Long An", "Cần Thơ", "Đà Nẵng",
+                                      # số của một quận / huyện / phường, không phải toàn thành phố
+                                      "quận", "huyện", "phường", "xã", "H.", "Q.", "P.", "TP Thủ Đức"]]
 CUMULATIVE = [normalize(x) for x in ["cộng dồn", "lũy kế", "luỹ kế", "tích lũy", "từ đầu năm", "đầu năm đến nay",
-                                     "tổng cộng", "tính chung"]]
-NOT_CASES = [normalize(x) for x in ["tử vong", "nặng", "nhập viện", "nội trú", "điều trị", "cấp cứu", "chết"]]
+                                     "tổng cộng", "tính chung", "tính đến", "tính tới", "tuần đầu năm", "tháng đầu năm", "tháng qua"]]
+NOT_CASES = [normalize(x) for x in ["tử vong", "nặng", "nhập viện", "nội trú", "điều trị", "cấp cứu", "chết",
+                                    "vi phạm", "xử phạt", "chuyển đến", "tỉnh khác", "ổ dịch"]]
+# Tên cơ quan có chữ TP.HCM nhưng không nói về phạm vi TP.HCM
+INSTITUTIONS = [normalize(x) for x in ["Viện Pasteur TP.HCM", "Viện Pasteur TP HCM", "Viện Pasteur Thành phố Hồ Chí Minh"]]
 
 
 def _int(s: str) -> int:
@@ -50,9 +55,13 @@ def _published(rec: dict) -> datetime | None:
 
 
 def _in_scope(sent_n: str, title_n: str) -> bool:
-    if any(h in sent_n for h in HCMC[:5]):
-        return True
-    return any(h in title_n for h in HCMC[:5]) and not any(o in sent_n for o in OTHER_SCOPE)
+    """Câu nói về TP.HCM: có nhắc TP.HCM (không tính tên cơ quan như Viện Pasteur TP.HCM) và không nhắc
+    phạm vi khác (cả nước, phía Nam, tỉnh khác); hoặc bài có TP.HCM trong tiêu đề và câu không nhắc phạm vi khác."""
+    for inst in INSTITUTIONS:
+        sent_n = sent_n.replace(inst, " ")
+    if any(o in sent_n for o in OTHER_SCOPE):
+        return False
+    return any(h in sent_n for h in HCMC[:5]) or any(h in title_n for h in HCMC[:5])
 
 
 def extract_dengue(records: list[dict]) -> pd.DataFrame:
@@ -66,21 +75,36 @@ def extract_dengue(records: list[dict]) -> pd.DataFrame:
                 continue
             if not _in_scope(sn, title_n):
                 continue
-            week = re.search(r"tuan (?:thu )?(\d{1,2})", sn)
+            weeks = [(w.start(), int(w.group(1))) for w in re.finditer(r"tuần (?:thứ )?(\d{1,2})", sent)]
             for m in re.finditer(NUM + r"\s*(ca|trường hợp|bệnh nhân)", sent):
                 before = normalize(sent[max(0, m.start() - 40):m.start()])
+                before_long = normalize(sent[max(0, m.start() - 90):m.start()])
                 after = normalize(sent[m.end():m.end() + 25])
+                after_long = normalize(sent[m.end():m.end() + 45])
                 if any(w in after or w in before[-15:] for w in NOT_CASES):
                     continue
+                if " tu vong " in before_long or " chet " in before_long:          # "tổng số ca tử vong ... là 18 ca"
+                    continue
+                if re.search(r"(tang|giam|hon|chenh lech)\s*$", before.rstrip()) and (" so voi " in after_long or "%" in sent[m.end():m.end() + 15]):
+                    continue                                                         # mức tăng/giảm, không phải số ca
+                if " cung ky " in before[-30:] or re.search(r"\(\s*$", sent[:m.start()]) and " cung ky " in before_long:
+                    continue                                                         # số của năm trước để so sánh
+                if any(x in before_long[-70:] for x in (" tay chan mieng ", " soi ", " covid ", " cum ")):
+                    continue                                                         # số của bệnh khác trong cùng câu
+                if " trung binh " in before[-30:]:
+                    continue                                                         # "trung bình 4 tuần trước là 467 ca"
                 if re.match(r"\s*%", sent[m.end(1):m.end(1) + 2]):
                     continue
+                if re.search(r"%\s*\(\s*$", sent[:m.start()]):
+                    continue                                                         # "tăng 159,4% (9.548 ca)"
+                week = min(weeks, key=lambda w: abs(w[0] - m.start()))[1] if weeks else None
                 value = _int(m.group(1))
                 if value < 5:                              # "1 ca" thường là ca bệnh cụ thể, không phải thống kê
                     continue
                 window = normalize(sent[max(0, m.start() - 120):m.end() + 20])
                 kind = "cumulative" if any(c in window for c in CUMULATIVE) else ("weekly" if " tuan " in sn else "unclear")
                 rows.append({"url": rec["url"], "site": rec.get("site"), "published": pub, "kind": kind,
-                             "value": value, "week_in_text": int(week.group(1)) if week else None,
+                             "value": value, "week_in_text": week,
                              "sentence": sent[:300]})
     df = pd.DataFrame(rows)
     if df.empty:
@@ -125,7 +149,13 @@ def extract_traffic(records: list[dict]) -> pd.DataFrame:
                 continue
             months = re.search(r"(\d{1,2})\s*tháng\s*(?:đầu năm|qua|năm)", sent)
             month = re.search(r"tháng\s*(\d{1,2})(?:\s*/\s*(\d{4}))?", sent)
-            first = lambda m: _int(next(g for g in m.groups() if g)) if m else None
+            def first(m):
+                """Bỏ số là mức tăng/giảm ("giảm 11 vụ", "giảm 1 người chết")."""
+                if not m or re.search(r"(tăng|giảm)\s*$", sent[max(0, m.start() - 8):m.start()]):
+                    return None
+                return _int(next(g for g in m.groups() if g))
+            if first(cases) is None and first(deaths) is None:
+                continue
             rows.append({"url": rec["url"], "site": rec.get("site"), "published": pub,
                          "period": "cumulative_months" if months else ("month" if month else "unclear"),
                          "n_months": int(months.group(1)) if months else None,
