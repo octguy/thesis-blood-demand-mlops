@@ -46,7 +46,7 @@ jobs:
             'test -z "$(ls -A /app/data/external)" && ! ls /app/configs | grep -i hospital'
 
       - name: Quét lỗ hổng (CRITICAL/HIGH có bản vá thì fail)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ steps.name.outputs.image }}:${{ github.sha }}
           severity: CRITICAL,HIGH
