@@ -221,12 +221,12 @@
 % ============================================================================
 % PHẦN 1 — Y VĂN DỰ BÁO NHU CẦU MÁU & KHOẢNG TRỐNG MLOPS (1 SLIDE / BÀI BÁO)
 % ============================================================================
-\section{1. Các nghiên cứu Dự báo Nhu cầu Máu\\\& Khoảng trống MLOps (23 Bài báo chi tiết)}
+\section{1. Các nghiên cứu Dự báo Nhu cầu Máu\\\& Khoảng trống MLOps (24 Bài báo chi tiết)}
 
 % ============================================================================
 % BẢN ĐỒ TỔNG QUAN 22 CÔNG TRÌNH
 % ============================================================================
-\begin{frame}{Bản đồ 23 Công trình Dự báo Nhu cầu Máu: Mạnh về ML/OR, Trống về MLOps}
+\begin{frame}{Bản đồ 24 Công trình Dự báo Nhu cầu Máu: Mạnh về ML/OR, Trống về MLOps}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.61\textwidth}
       \tiny
@@ -239,7 +239,7 @@
         \addlinespace[2pt]
         \textbf{B. Cấp tháng / 4 tuần / cung} (4 bài) & Shih 2019 · Sarvestani 2022 · Twumasi 2022 · Nandi 2020 & RBC, 8 ABO, Tổng máu & \textbf{Level 0 (Tĩnh):} chuỗi 84--96 điểm, train/test 1 lần; một số không tách test hoặc rò rỉ điền thiếu toàn chuỗi. \\
         \addlinespace[2pt]
-        \textbf{C. Target, Trả về, Tự chọn \& Review} (6 bài) & Sun 2021 · Farrington 2024 · Turkulainen 2022 · Maynard 2023 · Oliveira 2020 · Xie 2025 & RBC, PLT, Đa chế phẩm & \textbf{Turkulainen 2022} gần MLOps nhất (AUTO-N); \textbf{Maynard 2023}: chỉ \textbf{1/93 bài} (Quinn 2019) chạy thật! \\
+        \textbf{C. Target, Trả về, Tự chọn \& Review} (7 bài) & Sun 2021 · Farrington 2024 · Turkulainen 2022 · Maynard 2023 · Li 2023 · Oliveira 2020 · Xie 2025 & RBC, PLT, Đa chế phẩm & \textbf{Turkulainen 2022} gần MLOps nhất (AUTO-N); \textbf{Maynard 2023}: chỉ \textbf{1/93 bài} (Quinn 2019) chạy thật! \\
         \addlinespace[2pt]
         \textbf{D. Tiền thân OR/DFL \& Zenodo} (6 bài) & Bertsimas 2020 · Oroojlooyjadid 2020 · Elmachtoub 2022 · Luo 2020--21 · Abolghasemi 2023 · Liang 2026 & PLT, RBC, Đa viện & \textbf{Dưới Level 0 về tái lập:} Liang 2026 lộ 6 lỗi không chạy lại được, chia ngẫu nhiên 70/30, thiếu lockfile \& validation. \\
         \bottomrule
@@ -253,22 +253,22 @@
         \end{enumerate}
       \end{riskbox}
       \vspace{3pt}
-      \begin{neutralbox}{Cập nhật 07/12/2026 (Toàn văn \& Tóm tắt)}
-        Đã đọc bổ sung toàn văn \textbf{Fanoodi 2019}, phụ lục \textbf{Sun 2021}, bản in + phụ lục EC của \textbf{Liang 2026}, và tóm tắt \textbf{Quinn 2019} (xác nhận bài duy nhất chạy thật chỉ là script tự động trong EHR Cerner, chưa phải MLOps).
+      \begin{neutralbox}{Bối cảnh VN \& Nền tảng MLOps (Tài liệu 15 \& 17)}
+        Đã đọc bổ sung toàn văn \textbf{Fanoodi 2019, Li 2023, Liang EC, Sun phụ lục}, tóm tắt \textbf{Quinn 2019} (Cerner), \textbf{Nguyễn \& Nguyễn 2025} (IU-ĐHQG-HCM, GPR--SARIMA, tóm tắt) và \textbf{5 bài nền tảng MLOps} (Sculley 2015, Kreuzberger 2023, Feng 2022, CQR, ACI).
       \end{neutralbox}
     \end{column}
   \end{columns}
 
   \note{
     \textbf{Cách trình bày (1 phút):}
-    23 slide tiếp theo bóc tách từng bài báo đã đọc toàn văn trong 4 nhóm (A: bệnh viện theo ngày; B: tháng/4 tuần/cung; C: target, trả túi, tự chọn model \& tổng quan; D: tiền thân OR/DFL và bài gốc Zenodo). Mỗi slide đều soi trên cùng 4 trục thống nhất: (1) Bối cảnh/Dữ liệu, (2) Phương pháp/Kết quả, (3) Phản biện kỹ thuật, và (4) Khoảng trống \& Bài học cho hệ thống MLOps máu tổng quát.
+    24 slide tiếp theo bóc tách từng bài báo đã đọc toàn văn trong 4 nhóm (A: bệnh viện theo ngày; B: tháng/4 tuần/cung; C: target, trả túi, tự chọn model \& tổng quan; D: tiền thân OR/DFL và bài gốc Zenodo). Mỗi slide đều soi trên cùng 4 trục thống nhất: (1) Bối cảnh/Dữ liệu, (2) Phương pháp/Kết quả, (3) Phản biện kỹ thuật, và (4) Khoảng trống \& Bài học cho hệ thống MLOps máu tổng quát.
   }
 \end{frame}
 
 % ============================================================================
 % BÀI 1/22 — GUAN ET AL. (2017, PNAS) — STANFORD
 % ============================================================================
-\begin{frame}{[1/23] Guan et al. (2017, \emph{PNAS}) --- Stanford: Tối ưu thẳng Giảm hủy Tiểu cầu}
+\begin{frame}{[1/24] Guan et al. (2017, \emph{PNAS}) --- Stanford: Tối ưu thẳng Giảm hủy Tiểu cầu}
   \paperbar{Tiểu cầu · 2 BV Stanford (880 ngày)}{Train 200d, refit 7d (hồi cứu)}{Level 0 --- thiếu gate \& giám sát EHR}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -313,7 +313,7 @@
 % ============================================================================
 % BÀI 2/22 — SCHILLING ET AL. (2022, JMIR) — AACHEN
 % ============================================================================
-\begin{frame}{[2/23] Schilling et al. (2022, \emph{JMIR}) --- Aachen: RMSE thấp $\neq$ Tồn kho rẻ}
+\begin{frame}{[2/24] Schilling et al. (2022, \emph{JMIR}) --- Aachen: RMSE thấp $\neq$ Tồn kho rẻ}
   \paperbar{Tiểu cầu · BV ĐH Aachen (11 năm / 4.018d)}{Rolling 28d + blocked 5-fold CV}{Gần Level 1 --- thiếu gate, rò tham số kho}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -360,7 +360,7 @@
 % ============================================================================
 % BÀI 3/22 — MOTAMEDI ET AL. (2024, PLOS ONE) — HAMILTON TIỂU CẦU
 % ============================================================================
-\begin{frame}{[3/23] Motamedi et al. (2024, \emph{PLOS ONE}) --- Hamilton: Tần suất Refit 1/7/30/90d}
+\begin{frame}{[3/24] Motamedi et al. (2024, \emph{PLOS ONE}) --- Hamilton: Tần suất Refit 1/7/30/90d}
   \paperbar{Tiểu cầu · 4 BV Hamilton (9 năm)}{Rolling 2018 · refit 1/7/30/90d}{Level 0 --- refit mù, lỗi RMSE < MAE}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -404,7 +404,7 @@
 % ============================================================================
 % BÀI 4/22 — LI, CHIANG, DOWN, HEDDLE (2021, ORHC) — HAMILTON HỒNG CẦU
 % ============================================================================
-\begin{frame}{[4/23] Li et al. (2021, \emph{ORHC}) --- Hamilton: Hồng cầu (RBC) \& Chu kỳ đặt 2 lần/tuần}
+\begin{frame}{[4/24] Li et al. (2021, \emph{ORHC}) --- Hamilton: Hồng cầu (RBC) \& Chu kỳ đặt 2 lần/tuần}
   \paperbar{Hồng cầu RBC · Hamilton (11 năm)}{Train 2008--17 / Test 2018 (1 lần)}{Level 0 --- rò test vào chọn feature}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -448,7 +448,7 @@
 % ============================================================================
 % BÀI 5/22 — ABOUEE-MEHRIZI / MIRJALILI (2022, POMS & TRANSFUSION)
 % ============================================================================
-\begin{frame}{[5/23] Mirjalili / Abouee-Mehrizi (2022, \emph{POMS} \& \emph{Transfusion}): Học thẳng mức tồn}
+\begin{frame}{[5/24] Mirjalili / Abouee-Mehrizi (2022, \emph{POMS} \& \emph{Transfusion}): Học thẳng mức tồn}
   \paperbar{Tiểu cầu · 2 BV lẻ HGH \& JH (3 năm)}{Train 2015--16 / Test 2017}{Level 0 --- hệ số tĩnh, overfit +87\%}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -493,7 +493,7 @@
 % ============================================================================
 % BÀI 6/22 — ABOUEE-MEHRIZI, MIRJALILI, SARHANGIAN (2025, ARXIV)
 % ============================================================================
-\begin{frame}{[6/23] Abouee-Mehrizi et al. (2025, arXiv) --- MDP/ADP vs Chính sách \code{(s, S)} Đơn giản}
+\begin{frame}{[6/24] Abouee-Mehrizi et al. (2025, arXiv) --- MDP/ADP vs Chính sách \code{(s, S)} Đơn giản}
   \paperbar{Tiểu cầu · BV HGH (3.965 lượt)}{Train 2015--16 / Test 2017 (mô phỏng)}{Level 0 --- tham số tuổi túi tĩnh}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -537,7 +537,7 @@
 % ============================================================================
 % BÀI 7/23 — FANOODI, MALMIR, JAHANTIGH (2019, CBM) — ZAHEDAN 8 NHÓM TIỂU CẦU
 % ============================================================================
-\begin{frame}{[7/23] Fanoodi et al. (2019, \emph{CBM}) --- Zahedan: 8 Nhóm Tiểu cầu \& 4 Lỗi Rò rỉ Nghiêm trọng}
+\begin{frame}{[7/24] Fanoodi et al. (2019, \emph{CBM}) --- Zahedan: 8 Nhóm Tiểu cầu \& 4 Lỗi Rò rỉ Nghiêm trọng}
   \paperbar{8 nhóm Tiểu cầu ABO/Rh · Zahedan, Iran (1.826 ngày)}{Thử nhiều tỷ lệ $\to$ chọn 70/15/15 (MATLAB)}{Level 0 --- chọn tỷ lệ chia theo kết quả!}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -580,7 +580,7 @@
 % ============================================================================
 % BÀI 7/22 — SHIH & RAJENDRAN (2019, JHE) — ĐÀI LOAN
 % ============================================================================
-\begin{frame}{[8/23] Shih \& Rajendran (2019, \emph{JHE}) --- Đài Loan: Sức mạnh của Mùa vụ \& Lỗi Thước đo}
+\begin{frame}{[8/24] Shih \& Rajendran (2019, \emph{JHE}) --- Đài Loan: Sức mạnh của Mùa vụ \& Lỗi Thước đo}
   \paperbar{Nguồn cung RBC · Đài Loan (5 năm ngày)}{Không tách test · lệch thang đo}{Level 0 --- thiếu chuẩn đánh giá chung}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -628,7 +628,7 @@
 % ============================================================================
 % BÀI 8/22 — SARVESTANI ET AL. (2022, SCI. REP.) — SHIRAZ (IRAN)
 % ============================================================================
-\begin{frame}{[9/23] Sarvestani et al. (2022, \emph{Sci. Rep.}) --- Shiraz: 8 Nhóm máu theo Tháng}
+\begin{frame}{[9/24] Sarvestani et al. (2022, \emph{Sci. Rep.}) --- Shiraz: 8 Nhóm máu theo Tháng}
   \paperbar{8 nhóm máu ABO/Rh · Shiraz (96 tháng)}{84 tháng train / 12 tháng test}{Level 0 --- chuỗi tháng quá ngắn cho MLOps}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -676,7 +676,7 @@
 % ============================================================================
 % BÀI 9/22 — TWUMASI & TWUMASI (2022, IJF) — GHANA (CÔNG KHAI)
 % ============================================================================
-\begin{frame}{[10/23] Twumasi \& Twumasi (2022, \emph{IJF}) --- Ghana: Dữ liệu Tháng Bẩn \& Rò rỉ Tiền xử lý}
+\begin{frame}{[10/24] Twumasi \& Twumasi (2022, \emph{IJF}) --- Ghana: Dữ liệu Tháng Bẩn \& Rò rỉ Tiền xử lý}
   \paperbar{Nhu cầu tổng · Ghana (93 tháng, công khai)}{Rolling 17 gốc · rò tiền xử lý}{Level 0 --- dữ liệu tháng không chạy được Ops}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -720,7 +720,7 @@
 % ============================================================================
 % BÀI 10/22 — NANDI, ROBERTS, NANDI (2020, TRANSFUSION) — NHS ANH
 % ============================================================================
-\begin{frame}{[11/23] Nandi et al. (2020, \emph{Transfusion}) --- NHS Anh: Quy mô Quốc gia \& Luật Số lớn}
+\begin{frame}{[11/24] Nandi et al. (2020, \emph{Transfusion}) --- NHS Anh: Quy mô Quốc gia \& Luật Số lớn}
   \paperbar{Hồng cầu RBC · Toàn nước Anh (84 khối 4w)}{Không holdout · không baseline}{Level 0 --- lập kế hoạch quốc gia tĩnh}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -765,7 +765,7 @@
 % ============================================================================
 % BÀI 11/22 — SUN ET AL. (2021, IJHBT) — BẮC KINH
 % ============================================================================
-\begin{frame}{[12/23] Sun et al. (2021, \emph{IJHBT}) --- Bắc Kinh: Bẫy Phiếu Dự trù Hồng cầu}
+\begin{frame}{[12/24] Sun et al. (2021, \emph{IJHBT}) --- Bắc Kinh: Bẫy Phiếu Dự trù Hồng cầu}
   \paperbar{Hồng cầu RBC · BV Bắc Kinh (1.243 ngày)}{Không rõ chia · đã đọc phụ lục 8 model}{Level 0 --- nối HIS/LIS nhưng không giám sát}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -809,7 +809,7 @@
 % ============================================================================
 % BÀI 12/22 — FARRINGTON ET AL. (2024, ARXIV) — UCLH LONDON
 % ============================================================================
-\begin{frame}{[13/23] Farrington et al. (2024, arXiv) --- UCLH London: Dự báo Túi Tiểu cầu Trả về}
+\begin{frame}{[13/24] Farrington et al. (2024, arXiv) --- UCLH London: Dự báo Túi Tiểu cầu Trả về}
   \paperbar{Trả túi Tiểu cầu · UCLH London (26.650 đơn)}{Chia thời gian 2015--16 / 2017}{Level 0 --- chưa giám sát trượt AUROC}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -853,7 +853,7 @@
 % ============================================================================
 % BÀI 13/22 — TURKULAINEN ET AL. (2022, TRANSFUSION) — PHẦN LAN & HÀ LAN
 % ============================================================================
-\begin{frame}{[14/23] Turkulainen et al. (2022, \emph{Transfusion}) --- Gần MLOps nhất: Tự chọn Model AUTO-N}
+\begin{frame}{[14/24] Turkulainen et al. (2022, \emph{Transfusion}) --- Gần MLOps nhất: Tự chọn Model AUTO-N}
   \paperbar{Hồng cầu RBC · Phần Lan \& Hà Lan (tuần)}{Sliding 3 năm + chọn model AUTO-N}{Gần MLOps nhất --- thiếu gate/shadow/pinball}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -898,7 +898,7 @@
 % ============================================================================
 % BÀI 14/22 — MAYNARD ET AL. (2023, TRANSFUSION) — SCOPING REVIEW 93 BÀI
 % ============================================================================
-\begin{frame}{[15/23] Maynard et al. (2023, \emph{Transfusion}) --- Scoping Review 93 Bài: Bằng chứng Khoảng trống MLOps}
+\begin{frame}{[15/24] Maynard et al. (2023, \emph{Transfusion}) --- Scoping Review 93 Bài: Bằng chứng Khoảng trống MLOps}
   \paperbar{Scoping Review · 93 bài ML truyền máu}{Tổng quan hệ thống (Bảng 1: 7 bài kho)}{Bằng chứng cứng: chỉ 1/93 bài chạy thật}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -937,9 +937,51 @@
 \end{frame}
 
 % ============================================================================
+% BÀI 16/24 — LI ET AL. (2023, TRANSFUSION MEDICINE REVIEWS)
+% ============================================================================
+\begin{frame}{[16/24] Li et al. (2023, \emph{TMRV}) --- Tổng quan 7 Nghiên cứu: 5 Khoảng trống Chuẩn Lâm sàng}
+  \paperbar{Tổng quan 7 bài 2016--2023 (RBC, PLT, Huyết tương)}{Đa viện Bắc Mỹ (McMaster, Stanford, Dalhousie...)}{Xác nhận rào cản triển khai \& chi phí--lợi ích}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Phạm vi \& 7 công trình được chọn phân tích sâu}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Nhóm tác giả đầu ngành:} gồm chính Na Li (Hamilton RBC), Calvino Cheng (tác giả cuối bài Quinn 2019 trên Cerner), Stanford, Harvard, Johns Hopkins, Mayo Clinic, Canadian Blood Services.
+        \item \textbf{7 nghiên cứu đa chế phẩm:} Guan 2017 (PLT), Li/Arnold 2022 (RBC), Mirjalili 2022 (PLT), Turkulainen 2022 (RBC, tự chọn model), Schilling 2022 (PLT), \textbf{Elmir 2023} (Algeria, tăng thu 11\%, giảm hủy 20\%), và \textbf{Li/Zeller 2022} (huyết tương dưỡng bệnh COVID-19 đa trung tâm Canada dùng REDCap + MIP).
+      \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{So sánh kiến trúc 1 giai đoạn vs 2 giai đoạn \& 5 khoảng trống}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{1.8pt}
+        \item \textbf{Kiến trúc 2 giai đoạn linh hoạt hơn 1 giai đoạn:} tách dự báo nhu cầu khỏi tối ưu tồn kho giúp tái sử dụng dự báo cho nhiều chế phẩm và lập kế hoạch giường/nhân lực (1 giai đoạn chỉ hợp khi cầu ổn định, sai số nhỏ).
+        \item \textbf{5 khoảng trống toàn ngành:} (1) thiếu độ bền chuẩn lâm sàng (chất lượng dữ liệu, tích hợp hệ thống, nguồn lực IT); (2) \textbf{chi phí hạ tầng ML có thể không vượt lợi ích chuỗi thời gian đơn giản}; (3) cần thước đo bất đối xứng thay RMSE/MAPE; (4) cần mô hình hóa bất định trước cú sốc; (5) thiếu nhóm máu ABO/Rh \& bảo mật bệnh nhân.
+      \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[warnamber]{Phản biện phương pháp của chính bài Tổng quan}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Lệch mô tả nguồn tìm kiếm:} Tóm tắt ghi tìm trên PubMed \& Web of Science, nhưng mục Phương pháp lại ghi PubMed (78 bài) \& MDPI (3 bài) với toán tử \code{OR}.
+        \item \textbf{Chọn mẫu mang tính tường thuật:} 7 bài cuối do 2 tác giả (NL \& RG) chọn theo đồng thuận, trong đó có 2 bài của chính tác giả đầu.
+        \item \textbf{Không đi sâu kỹ nghệ MLOps:} chỉ ra đúng rào cản tích hợp, bảo trì và chi phí IT nhưng chưa đề xuất kiến trúc kỹ thuật cụ thể để giải quyết.
+      \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{Bổ sung hoàn hảo cho Maynard 2023: chứng nhận trực tiếp từ các chuyên gia truyền máu hàng đầu rằng \textbf{kiến trúc 2 giai đoạn gọn nhẹ (right-sized), thước đo bất đối xứng (Pinball + CQR), baseline thống kê bắt buộc, hỗ trợ ABO/Rh (Contract 0.3) và phòng thủ bảo mật 4 lớp} chính là con đường thực tế nhất đạt chuẩn lâm sàng!}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Li et al. (2023) trên \emph{Transfusion Medicine Reviews} là bài tổng quan chuyên sâu nhất đúng mảng dự báo nhu cầu và cung máu (bù chỗ Maynard 2023 bỏ qua các bài chuỗi thời gian thuần). Đáng chú ý nhất là cả 5 khoảng trống toàn ngành mà 14 chuyên gia truyền máu Bắc Mỹ chỉ ra đều khớp 1-1 với kiến trúc \code{bloodcast} của khóa luận: kiến trúc 2 giai đoạn tách biệt, chi phí--lợi ích gọn nhẹ chống over-engineering, thước đo bất đối xứng + bất định, mở rộng ABO/Rh và bảo mật dữ liệu bệnh nhân.
+  }
+\end{frame}
+
+% ============================================================================
 % BÀI 15/22 — OLIVEIRA & REIS (2020, SPMJ) — TỔNG QUAN PRISMA 13 BÀI
 % ============================================================================
-\begin{frame}{[16/23] Oliveira \& Reis (2020, \emph{SPMJ}) --- Tổng quan Chuỗi thời gian Cung \& Cầu Máu}
+\begin{frame}{[17/24] Oliveira \& Reis (2020, \emph{SPMJ}) --- Tổng quan Chuỗi thời gian Cung \& Cầu Máu}
   \paperbar{PRISMA Review · 13 nghiên cứu chuỗi máu}{Tổng hợp dịch tễ 1--61 năm (2005--18)}{Chứng minh non-stationarity dài hạn}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -982,7 +1024,7 @@
 % ============================================================================
 % BÀI 16/22 — XIE ET AL. (2025, SCI. REP.) — TÔ CHÂU (DELPHI 422 CHUYÊN GIA)
 % ============================================================================
-\begin{frame}{[17/23] Xie et al. (2025, \emph{Sci. Rep.}) --- Tô Châu: Khảo sát Delphi 422 Chuyên gia}
+\begin{frame}{[18/24] Xie et al. (2025, \emph{Sci. Rep.}) --- Tô Châu: Khảo sát Delphi 422 Chuyên gia}
   \paperbar{Khảo sát Delphi · 422 chuyên gia Tô Châu}{Phân tích nhân tố 18 yếu tố / 6 nhóm}{Định hướng mở rộng Feature Catalog HIS}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -1028,7 +1070,7 @@
 % ============================================================================
 % BÀI 17/22 — BERTSIMAS & KALLUS (2020, MS) — P1 PRESCRIPTIVE ANALYTICS
 % ============================================================================
-\begin{frame}{[18/23] Bertsimas \& Kallus (2020, \emph{Mgmt. Sci.}) --- [P1] Prescriptive Analytics}
+\begin{frame}{[19/24] Bertsimas \& Kallus (2020, \emph{Mgmt. Sci.}) --- [P1] Prescriptive Analytics}
   \paperbar{Prescriptive Analytics · 20.000 shop DVD}{Cuốn chiếu 150 tuần có lag ($P = 0{,}88$)}{Nền tảng chuẩn bị code Zenodo lược bỏ}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -1074,7 +1116,7 @@
 % ============================================================================
 % BÀI 18/22 — OROOJLOOYJADID ET AL. (2020, IISE) — P2 DNN CHO NEWSVENDOR
 % ============================================================================
-\begin{frame}{[19/23] Oroojlooyjadid et al. (2020, \emph{IISE}) --- [P2] Deep Learning cho Newsvendor}
+\begin{frame}{[20/24] Oroojlooyjadid et al. (2020, \emph{IISE}) --- [P2] Deep Learning cho Newsvendor}
   \paperbar{Newsvendor DNN · Bán lẻ Pentaho (13.170d)}{75/25 · lỗi chọn mạng trên tập test}{Nguồn 403 dòng \code{DNN.py} (thiếu BSD-3)}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -1120,7 +1162,7 @@
 % ============================================================================
 % BÀI 19/22 — ELMACHTOUB & GRIGAS (2022, MS) — P3 SMART PREDICT THEN OPTIMIZE
 % ============================================================================
-\begin{frame}{[20/23] Elmachtoub \& Grigas (2022, \emph{Mgmt. Sci.}) --- [P3] Smart "Predict, then Optimize" (SPO+)}
+\begin{frame}{[21/24] Elmachtoub \& Grigas (2022, \emph{Mgmt. Sci.}) --- [P3] Smart "Predict, then Optimize" (SPO+)}
   \paperbar{Smart Predict-then-Optimize (SPO+)}{Giả lập lưới 5$\times$5 \& danh mục (i.i.d.)}{Cơ sở lý thuyết cho Pinball/phân vị}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -1163,7 +1205,7 @@
 % ============================================================================
 % BÀI 20/22 — LUO & CHEN (2020, 2021, JORS) — P4–P5 TIỀN THÂN CÙNG NHÓM TÁC GIẢ
 % ============================================================================
-\begin{frame}{[21/23] Luo \& Chen (2020, 2021, \emph{JORS}) --- [P4--P5] Nguồn gốc \code{D1/D2} \& Đính chính Nam Ninh}
+\begin{frame}{[22/24] Luo \& Chen (2020, 2021, \emph{JORS}) --- [P4--P5] Nguồn gốc \code{D1/D2} \& Đính chính Nam Ninh}
   \paperbar{Tiểu cầu \& 2 lớp cầu · Thành Đô / Tây Hoa}{Giải tích + 150k lượt giao (30--60/d)}{Nguồn gốc \code{D1/D2} · đính chính Nam Ninh}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -1205,7 +1247,7 @@
 % ============================================================================
 % BÀI 21/22 — ABOLGHASEMI ET AL. (2023, IJF) — P6 LIGHTGBM THAY GUROBI
 % ============================================================================
-\begin{frame}{[22/23] Abolghasemi et al. (2023, \emph{IJF}) --- [P6] Surrogate ML thay Bộ giải Tối ưu Đa viện}
+\begin{frame}{[23/24] Abolghasemi et al. (2023, \emph{IJF}) --- [P6] Surrogate ML thay Bộ giải Tối ưu Đa viện}
   \paperbar{Đặt \& chuyển máu 4 BV · Surrogate ML}{1.850 ngày mô phỏng ZINB (90/10)}{Bài học Serving latency \& Guardrails}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.54\textwidth}
@@ -1249,7 +1291,7 @@
 % ============================================================================
 % BÀI 22/22 — LIANG ET AL. (2026, AAM + ZENODO) — CASE STUDY THIẾU MLOPS
 % ============================================================================
-\begin{frame}{[23/23] Liang et al. (2026, AAM + Zenodo) --- Case Study Sụp đổ khi Thiếu MLOps}
+\begin{frame}{[24/24] Liang et al. (2026, AAM + Zenodo) --- Case Study Sụp đổ khi Thiếu MLOps}
   \paperbar{Tiểu cầu Nam Ninh · AAM + Zenodo 14651033}{AAM 80/20 vs Code ngẫu nhiên 70/30}{Dưới Level 0 --- 6 lỗi không tái lập được}
   \begin{columns}[T,totalwidth=\textwidth]
     \begin{column}{0.53\textwidth}
@@ -1295,13 +1337,13 @@
 % ============================================================================
 % TỔNG KẾT PHẦN 1 — 6 KHOẢNG TRỐNG Y VĂN -> 6 YÊU CẦU KIẾN TRÚC MLOPS
 % ============================================================================
-\begin{frame}{Tổng kết Phần 1: Từ 23 Bài báo $\to$ 6 Yêu cầu Cốt lõi cho Hệ thống MLOps Máu}
+\begin{frame}{Tổng kết Phần 1: Từ 24 Bài báo $\to$ 6 Yêu cầu Cốt lõi cho Hệ thống MLOps Máu}
   \scriptsize
   \setlength{\tabcolsep}{4pt}
   \renewcommand{\arraystretch}{1.16}
   \begin{tabularx}{\textwidth}{L{2.85cm} L{4.25cm} Y}
     \toprule
-    \textbf{Bài học rút ra từ y văn} & \textbf{Bằng chứng xuyên suốt 23 bài báo} & \textbf{Yêu cầu thiết kế cho Nền tảng MLOps (\code{bloodcast})} \\
+    \textbf{Bài học rút ra từ y văn} & \textbf{Bằng chứng xuyên suốt 24 bài báo} & \textbf{Yêu cầu thiết kế cho Nền tảng MLOps (\code{bloodcast})} \\
     \midrule
     \textbf{1. Target = Xuất $-$ Trả}\\(cấm dùng phiếu dự trù) & Sun 2021 (77\% dự trù mổ không dùng); Farrington 2024 (8\% túi xuất quay về). & \code{Data Contract 0.3} (\code{hospital.py}) tách riêng cột xuất, trả, \code{return\_date}; sẵn sàng đưa đơn dự trù làm feature. \\
     \addlinespace[2pt]
@@ -1319,7 +1361,7 @@
 
   \note{
     \textbf{Cách trình bày (1 phút):}
-    Bảng tổng kết này khép lại Phần 1 và bắc cầu thẳng sang Phần 2: mọi mảnh ghép trong hệ thống MLOps \code{bloodcast} đều không phải "lắp ghép công cụ theo trào lưu", mà xuất phát trực tiếp từ những lỗ hổng và bằng chứng thực nghiệm đã kiểm chứng qua 23 bài báo dự báo nhu cầu máu.
+    Bảng tổng kết này khép lại Phần 1 và bắc cầu thẳng sang Phần 2: mọi mảnh ghép trong hệ thống MLOps \code{bloodcast} đều không phải "lắp ghép công cụ theo trào lưu", mà xuất phát trực tiếp từ những lỗ hổng và bằng chứng thực nghiệm đã kiểm chứng qua 24 bài báo dự báo nhu cầu máu.
   }
 \end{frame}
 

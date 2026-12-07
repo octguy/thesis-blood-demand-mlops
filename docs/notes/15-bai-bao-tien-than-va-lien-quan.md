@@ -32,6 +32,7 @@
 | Delphi / Phân tích nhân tố | | Delphi: hỏi ý kiến nhiều chuyên gia qua nhiều vòng để đi tới đồng thuận; phân tích nhân tố gom nhiều câu hỏi có liên quan thành vài nhóm yếu tố chung |
 | Early stopping | | Dừng sớm khi lỗi trên tập validation không giảm nữa sau một số bước (patience) để tránh overfit |
 | GBRT / HMM | Gradient boosted regression trees / Hidden Markov model | GBRT: cây tăng cường theo độ dốc (tương tự XGBoost/LightGBM); HMM: mô hình chuỗi trạng thái ẩn theo thời gian |
+| GPR | Gaussian process regression | Hồi quy quá trình Gauss: mô hình phi tham số vừa dự báo trung bình vừa xuất độ bất định tự nhiên |
 | Phillips–Perron | | Kiểm định tính dừng (giống ADF) nhưng hiệu chỉnh tốt hơn khi phần dư có tự tương quan |
 | LR / LLR | Linear regression / Log-linear regression | Hồi quy tuyến tính / hồi quy trên log của nhu cầu; trong bài Liang là hai cách "truyền thống" để so sánh |
 | Log-logistic | | Một phân phối xác suất lệch phải (giống log-normal nhưng đuôi dày hơn), dùng trong phụ lục EC bài Liang để khớp nhu cầu thường |
@@ -125,6 +126,8 @@
 | B8 | Abouee-Mehrizi, Mirjalili, Sarhangian (2022), POMS: đặt hàng tiểu cầu theo dữ liệu khi tuổi túi máu không chắc chắn | **Toàn văn qua luận án** (chương 3–4, đọc phần dữ liệu và kết quả) | Mirjalili, *Data-driven Modelling and Control of Hospital Blood Inventory*, luận án tiến sĩ, ĐH Toronto 2022 (kho mở utoronto.scholaris.ca) |
 | B10 | Mirjalili, Abouee-Mehrizi, Barty, Heddle, Sarhangian (2022), *A data-driven approach to determine daily platelet order quantities at hospitals*, Transfusion | **Toàn văn** (chưa đọc phụ lục) | như P4 |
 | B9 | Oliveira & Reis (2020), *What are the perspectives for blood donations and blood component transfusion worldwide? A systematic review of time series studies*, São Paulo Medical Journal | **Toàn văn** (CC BY) | Europe PMC (PMC9673854) |
+| B11 | Li et al. (2023), *Transfusion Medicine Reviews* 37: 150768 — tổng quan 7 bài dự báo & cung máu | **Toàn văn** (bổ sung 07/12) | `li2023_tmrv_review.pdf` (ScienceDirect) lưu ở `data/external/papers/` |
+| B12 | Nguyễn Lê Tường & Nguyễn Văn Hợp (2025), mô hình lai GPR–SARIMA (ĐH Quốc tế — ĐHQG-HCM) | Chỉ tóm tắt | Phiếu `NASATI` + trang `Springer` (`10.1007/978-3-031-90629-9_23`) |
 
 Các bài B lấy từ danh sách tài liệu 03 mục 6.1 (Fanoodi, scoping review) và từ những bài **trích dẫn Guan 2017** (OpenAlex, ưu tiên bài có toàn văn mở).
 
@@ -490,6 +493,27 @@ Lấy từ Crossref, đủ 40 mục *(tự tra ngày 03/12/2026)*; chưa đối 
 - **Đối chiếu với luận án:** con số khác chút ít giữa hai bản (ví dụ HGH, c = 1: luận án ghi khẩn cấp 4,21% và hủy 2,44%; bài này ghi 4,01% và 2,54%). Có thể do khác lần chạy mô phỏng; chưa rõ.
 - **Scoping review (mục 4.B4) chép sai:** ghi "hủy 4,01% → 2,54%, thiếu 0,44% → 0,05%". Thật ra 4,01% là mức thiếu của model ở HGH, 2,54% là mức hủy của model ở HGH, còn 0,44% và 0,05% là của JH. → Khi trích số liệu, phải đọc bài gốc, không chép từ bài tổng quan.
 - **Nhận xét cho khóa luận:** cách định nghĩa "đơn khẩn cấp" theo giờ giao, và cờ "trước/sau ngày lễ", có thể dùng lại nếu dữ liệu bệnh viện có giờ giao từng túi.
+
+### 4.B11 Li et al. (2023, Transfusion Medicine Reviews): tổng quan phân tích 7 nghiên cứu dự báo & cung máu *(đọc toàn văn 07/12/2026)*
+
+- `Li N., Pham T., Cheng C., …, Goel R. (2023), "Blood Demand Forecasting and Supply Management: An Analytical Assessment of Key Studies Utilizing Novel Computational Techniques", Transfusion Medicine Reviews 37: 150768, DOI 10.1016/j.tmrv.2023.150768.` Đồng tác giả gồm nhóm Hamilton (`Li 2021`), Stanford, và nhóm `Dalhousie` (`Quinn 2019`), `McGill`, `Harvard`, `Johns Hopkins`, `Mayo Clinic`.
+- **Phạm vi:** Rà soát các bài 2016–03/2023 về dự báo nhu cầu và quản lý tồn kho đa chế phẩm (hồng cầu, tiểu cầu, huyết tương), tuyển chọn **7 công trình tiêu biểu**: Guan 2017 (tiểu cầu), `Li/Arnold 2022` (hồng cầu), Mirjalili 2022 (tiểu cầu), Turkulainen 2022 (hồng cầu tự động chọn model), Schilling 2022 (tiểu cầu), `Elmir 2023` (chuỗi cung ứng ở `Algeria`, tăng thu máu 11%, giảm hủy 20%), và `Li/Zeller 2022` (huyết tương dưỡng bệnh COVID-19 đa trung tâm Canada dùng `REDCap` + quy hoạch nguyên hỗn hợp).
+- **So sánh kiến trúc 1 giai đoạn vs 2 giai đoạn:**
+  - **1 giai đoạn** (Guan, Mirjalili — học thẳng lượng đặt): chỉ phù hợp khi nhu cầu ổn định, sai số thấp, thời gian giao ngắn.
+  - **2 giai đoạn** (dự báo nhu cầu tách riêng khỏi tối ưu tồn kho): dễ mở rộng hơn, tái sử dụng được kết quả dự báo cho quy hoạch nguồn lực, giường bệnh và nhiều chế phẩm khác nhau (khớp kiến trúc tách tầng của `bloodcast`).
+- **Năm khoảng trống toàn ngành mà bài chỉ ra (khớp trực tiếp với khóa luận MLOps):**
+  1. **Thiếu độ bền chuẩn lâm sàng để triển khai thật:** rào cản nằm ở chất lượng dữ liệu, tích hợp hệ thống sẵn có, kháng cự tổ chức và nguồn lực CNTT — hầu hết chỉ thử trên 1 chế phẩm tại 1 bệnh viện.
+  2. **Bài toán chi phí–lợi ích so với chuỗi thời gian đơn giản:** tác giả cảnh báo chi phí hạ tầng dữ liệu/CNTT và nhân sự ML lớn có thể không vượt trội so với model chuỗi thời gian gọn nhẹ → **củng cố trực tiếp triết lý chọn bộ công cụ gọn đúng cỡ và luôn chạy baseline thống kê (ETS, MA7)**.
+  3. **Thiếu thước đo bất đối xứng đặc thù ngân hàng máu:** phê phán RMSE/MAPE và kêu gọi hàm phạt có trọng số theo hạn dùng, thiếu hụt và quá tồn → khớp Pinball loss + đường đánh đổi tồn kho của khóa luận.
+  4. **Cần mô hình hóa bất định trước cú sốc đột biến** (dịch bệnh, thảm họa) thay vì chỉ tin dữ liệu lịch sử tĩnh.
+  5. **Bỏ sót nhóm máu ABO/Rh, tương thích truyền chéo và bảo mật dữ liệu bệnh nhân.**
+- **Phản biện phương pháp của bài tổng quan:** Tóm tắt ghi tìm trên `PubMed` và `Web of Science`, nhưng mục Phương pháp lại ghi `PubMed` (78 bài) và `MDPI` (3 bài) dùng toán tử `OR`; 7 bài chọn cuối mang tính tường thuật theo đồng thuận 2 tác giả (trong đó có 2 bài của chính tác giả đầu).
+
+### 4.B12 Nguyễn Lê Tường & Nguyễn Văn Hợp (2025, `Springer` — Việt Nam): mô hình lai GPR–SARIMA *(chỉ đọc tóm tắt)*
+
+- `Nguyen L.-T., Nguyen V.-H. (2025), "Gaussian Process Regression and Seasonal Autoregressive Integrated Moving Average Approach for Dynamic Hybrid Blood Prediction Model", ICRESM 2024, EAI/Springer Innovations in Communication and Computing, pp. 375–392, DOI 10.1007/978-3-031-90629-9_23.` Tác giả tại ĐH Sư phạm Kỹ thuật TP.HCM và **ĐH Quốc tế — ĐHQG-HCM**.
+- **Tóm tắt:** Kết hợp GPR (xử lý phi tuyến) và SARIMA (xử lý mùa vụ) dự báo nhu cầu đặt chế phẩm máu từ bệnh viện, xuất kèm khoảng bất định; báo cáo **MAPE = 2,72%**. Tài liệu tham khảo dẫn thẳng Thông tư `26/2013/TT-BYT` và tình trạng thiếu hụt ngân hàng máu tại Việt Nam.
+- **Nhận xét:** Chỉ tiếp cận được tóm tắt (sách hội nghị ngoài gói thư viện), chưa rõ quy mô, độ hạt dữ liệu (ngày hay tháng/tổng vùng mà MAPE thấp tới 2,72%) và chưa thấy phần vận hành MLOps; dùng làm dẫn chứng bối cảnh nghiên cứu trong nước tại Chương 1–2.
 
 ---
 
