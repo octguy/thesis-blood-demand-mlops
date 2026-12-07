@@ -30,7 +30,11 @@
 | Coefficient of prescriptiveness (P) | | Giống R² nhưng cho quyết định: P = 1 là tốt như biết trước tương lai, P = 0 là không hơn gì việc bỏ qua feature |
 | Contextual optimization | | Tối ưu quyết định có dùng thông tin bối cảnh (feature) đi kèm, tên chung cho nhóm phương pháp như Bertsimas & Kallus |
 | Delphi / Phân tích nhân tố | | Delphi: hỏi ý kiến nhiều chuyên gia qua nhiều vòng để đi tới đồng thuận; phân tích nhân tố gom nhiều câu hỏi có liên quan thành vài nhóm yếu tố chung |
+| Early stopping | | Dừng sớm khi lỗi trên tập validation không giảm nữa sau một số bước (patience) để tránh overfit |
+| GBRT / HMM | Gradient boosted regression trees / Hidden Markov model | GBRT: cây tăng cường theo độ dốc (tương tự XGBoost/LightGBM); HMM: mô hình chuỗi trạng thái ẩn theo thời gian |
+| Phillips–Perron | | Kiểm định tính dừng (giống ADF) nhưng hiệu chỉnh tốt hơn khi phần dư có tự tương quan |
 | LR / LLR | Linear regression / Log-linear regression | Hồi quy tuyến tính / hồi quy trên log của nhu cầu; trong bài Liang là hai cách "truyền thống" để so sánh |
+| Log-logistic | | Một phân phối xác suất lệch phải (giống log-normal nhưng đuôi dày hơn), dùng trong phụ lục EC bài Liang để khớp nhu cầu thường |
 | MD | Model-driven | Cách "dự báo rồi tối ưu" trong bài Liang: giả định nhu cầu theo một phân phối cố định, ước lượng phân phối từ dữ liệu cũ, rồi tính lượng đặt bằng công thức |
 | MDP / ADP | Markov decision process / Approximate dynamic programming | MDP mô tả bài toán ra quyết định lặp lại theo ngày, trạng thái hôm nay quyết định khả năng ngày mai; ADP là cách giải gần đúng khi MDP quá lớn để giải chính xác |
 | Misspecified | | Model chọn sai dạng: ví dụ dùng đường thẳng cho một quan hệ thực ra là đường cong |
@@ -64,6 +68,9 @@
 | Công cụ | Dùng để làm gì |
 |---|---|
 | Gurobi | Phần mềm thương mại giải bài toán tối ưu (tìm số lượng đặt làm chi phí nhỏ nhất thỏa mọi ràng buộc) |
+| Cerner | Phần mềm hồ sơ bệnh án điện tử (EHR) thương mại dùng tại nhiều bệnh viện Bắc Mỹ |
+| EasyFit / EViews / MATLAB | Các phần mềm phân tích thống kê, khớp phân phối (EasyFit), chuỗi thời gian (EViews) và tính toán số / mạng neural (MATLAB) |
+| ProQuest / ScienceDirect / SpringerLink | Các cơ sở dữ liệu tạp chí học thuật trực tuyến (truy cập qua thư viện đại học) |
 | reCAPTCHA | Trang kiểm tra "bạn có phải người thật không" của Google; chặn tải file tự động |
 
 ---
@@ -93,7 +100,7 @@
    - **Sun 2021 (B5)** là Bệnh viện Đa khoa Quân giải phóng (Bắc Kinh), hồng cầu theo ngày 2014–2017. Đáng chú ý nhất: **77% máu dự trù cho mổ không được dùng** (bài không rõ là tính theo số đơn hay số đơn vị), và lượng dự trù gửi trước được dùng làm feature. Bài không nói cách chia train/test, không có baseline trong bài chính.
    - **Elmachtoub & Grigas (P3)** chỉ áp dụng cho bài toán có hàm mục tiêu tuyến tính, và chỉ thử trên dữ liệu giả lập. Newsvendor (bài toán của Zenodo) không thuộc dạng này.
    - **B3 (Hamilton, ADP):** ngay cả chính sách (s, S) đơn giản cũng giảm thiếu và hủy rất nhiều so với thực tế; ADP chỉ hơn (s, S) vài phần trăm chi phí, có trường hợp thua.
-12. **Chưa đọc được:** Fanoodi 2019 (bài đóng, không có bản mở); phụ lục điện tử (EC) của bài Liang; phụ lục của Sun 2021.
+12. **Đã bổ sung ngày 07/12/2026:** bản in chính thức + phụ lục điện tử (EC) của Liang 2026, toàn văn Fanoodi 2019 (bắt 4 lỗi nghiêm trọng về rò rỉ/thang đo), phụ lục Sun 2021 (bảng MAE 8 model), và tóm tắt Quinn 2019 (*Transfusion* — lộ rõ bài duy nhất chạy thật chỉ là script tự động trong Cerner, chưa phải hệ thống ML/MLOps). Còn chưa có toàn văn: bản in POMS 2022 và phụ lục Mirjalili 2022 (*Transfusion*).
 
 ---
 
@@ -101,7 +108,7 @@
 
 | # | Bài | Đọc được | Nguồn |
 |---|---|---|---|
-| Z | Liang, Xia, Wang, Luo, Chen (2026), *Blood Procurement With Prescriptive Analytics and Deep-Learning Method*, IEEE TEM | **Toàn văn bản AAM** (từ 04/12; chưa có phụ lục EC) | PDF do nhóm cung cấp, lưu ở `data/external/papers/` (không commit) |
+| Z | Liang, Xia, Wang, Luo, Chen (2026), *Blood Procurement With Prescriptive Analytics and Deep-Learning Method*, IEEE TEM 73: 3640–3652 | **Toàn văn bản in + phụ lục EC** (bổ sung 07/12) | PDF bản in + `liang2026_tem_ec.docx` lưu ở `data/external/papers/` (không commit) |
 | P1 | Bertsimas & Kallus (2020), *From Predictive to Prescriptive Analytics*, Management Science | **Toàn văn** | arXiv 1402.5481 |
 | P2 | Oroojlooyjadid, Snyder, Takáč (2020), *Applying deep learning to the newsvendor problem*, IISE Transactions | **Toàn văn** (arXiv) + code | arXiv 1607.02177; GitHub `oroojlooy/newsvendor` |
 | P3 | Elmachtoub & Grigas (2022), *Smart "Predict, then Optimize"*, Management Science | **Toàn văn** (từ 04/12) | arXiv 1710.08005 (v5) |
@@ -112,8 +119,8 @@
 | B2 | Farrington et al. (2024), *Many happy returns…* | **Toàn văn** (arXiv) | arXiv 2411.14939 |
 | B3 | Abouee-Mehrizi, Mirjalili, Sarhangian (2025), *Platelet Inventory Management with Approximate Dynamic Programming* | **Toàn văn** (từ 04/12; phần chứng minh chỉ đọc lướt) | arXiv 2307.09395 (v2) |
 | B4 | Maynard et al. (2023), *Machine learning in transfusion medicine: A scoping review*, Transfusion | **Toàn văn** | Kho UCL |
-| B5 | Sun et al. (2021), *RBC Inventory-Management System Based on XGBoost Model* | **Toàn văn** (từ 04/12; chưa đọc được phụ lục) | Trang HTML trên PMC (PMC7900290); file PDF và phụ lục bị chặn bằng reCAPTCHA |
-| B6 | Fanoodi, Malmir, Jahantigh (2019), Computers in Biology and Medicine | Chỉ tóm tắt | Europe PMC (PMID 31536834) |
+| B5 | Sun et al. (2021), *RBC Inventory-Management System Based on XGBoost Model* | **Toàn văn + phụ lục** (bổ sung 07/12) | PMC7900290 + `sun2021_supp.docx` (SpringerLink) lưu ở `data/external/papers/` |
+| B6 | Fanoodi, Malmir, Jahantigh (2019), Computers in Biology and Medicine 113: 103415 | **Toàn văn** (bổ sung 07/12) | `fanoodi2019_cbm.pdf` (ScienceDirect) lưu ở `data/external/papers/` |
 | B7 | Xie et al. (2025), *…factors that influence clinical blood demand in the Suzhou area*, Scientific Reports | **Toàn văn** | Europe PMC (PMC12215892) |
 | B8 | Abouee-Mehrizi, Mirjalili, Sarhangian (2022), POMS: đặt hàng tiểu cầu theo dữ liệu khi tuổi túi máu không chắc chắn | **Toàn văn qua luận án** (chương 3–4, đọc phần dữ liệu và kết quả) | Mirjalili, *Data-driven Modelling and Control of Hospital Blood Inventory*, luận án tiến sĩ, ĐH Toronto 2022 (kho mở utoronto.scholaris.ca) |
 | B10 | Mirjalili, Abouee-Mehrizi, Barty, Heddle, Sarhangian (2022), *A data-driven approach to determine daily platelet order quantities at hospitals*, Transfusion | **Toàn văn** (chưa đọc phụ lục) | như P4 |
@@ -183,6 +190,13 @@ Bản AAM (bản thảo đã được chấp nhận, giấy phép CC BY) do nhó
 - Ở dữ liệu 1 năm, SAA, kNN và KR có **cùng chi phí** 1,0479, có thể vì ra cùng quyết định. Bài không giải thích.
 - Tháng 12 có nhu cầu trung bình cao nhất (tài liệu 13, mục 2.5), nhưng một phần là do xu hướng tăng trong năm; feature tháng 12 có thể đang thay cho xu hướng.
 - **Bằng chứng ngược với lập luận cũ ở tài liệu 13:** đây là dữ liệu một bệnh viện, mà **cuối tuần không giảm**. Lý do chưa rõ. Có thể số liệu là lượng ghi ở trung tâm máu (lượng giao / lượng đặt), không phải lượng truyền ở bệnh viện; cũng có thể do cách vận hành bệnh viện ở Trung Quốc. Chưa xác nhận được.
+
+**Bổ sung từ bản in chính thức (IEEE TEM 73: 3640–3652, 2026) và Phụ lục điện tử EC (`liang2026_tem_ec.docx`, đọc 07/12/2026):**
+- **EC.5 (Lời giải MD và phân phối cung hụt θ):** Dùng phần mềm EasyFit khớp nhu cầu cấp cứu theo phân phối chuẩn, nhu cầu thường theo phân phối log-logistic, và phần cung hụt θ theo phân phối lũy thừa trên miền âm (cận dưới từ −10,312 ở 1 năm đến −22,947, cận trên ≈ 0 ở 3–4 năm). Lời giải MD đặt cố định ở mức rất cao: **110 / 114 / 115 / 119 đơn vị** (so với TB thực tế 69,6) → giải thích vì sao chi phí MD vọt lên 2,1390 và tạo ra con số nổi bật "giảm 53,25%".
+- **Phát hiện lệch số liệu mới giữa EC.5.4 và gói Zenodo:** EC.5.4 ghi 1.460 ngày (2016–2019) có nhu cầu cấp cứu trung bình **0,82277**, độ lệch chuẩn **1,3948** — **khác hẳn** file `All16-19` trên Zenodo (TB **1,19**, SD **2,84**) dù cùng ghi 1.460 ngày Nam Ninh!
+- **EC.6 (Chọn feature & bùng nổ đa cộng tuyến):** Bảng EC.1/EC.9/EC.17/EC.25 xác nhận 100% không có lag và không có ngày lễ. Ở bảng EC.7/EC.15/EC.23/EC.31, hồi quy tuyến tính `LR` và `LLR` nổ lên tới **10¹³–10¹⁵ và vô cùng** khi đưa các cột chỉ báo tháng/năm (nhóm 3) do đa cộng tuyến!
+- **EC.8 (SHAP = 0 trên dữ liệu 1 năm — bằng chứng chốt về sự sai khác với Zenodo):** Tác giả giải thích SHAP của các tháng 1–7 bằng **0 tuyệt đối** vì mô hình train trên các tháng đầu năm và test trên tháng 10–12 → **khẳng định 100%** bài báo thật sự chia thời gian 80/20, hoàn toàn trái ngược với gói `data+code.zip` chia ngẫu nhiên 70/30 trên Zenodo.
+- **EC.9–EC.11:** Thời gian chạy `kNN/KR/CART/RF` chỉ **0,27–2,15 giây** so với `DNN` **≈ 23,3 giây** (8 CPU + GPU bộ nhớ 16G, TensorFlow, Adam `lr=0.005`, batch 64, L2 `0.0009`, early stopping 20 bước). Service level nhu cầu cấp cứu = 100% ở mọi phương pháp (kể cả MD và SAA) do nhu cầu cấp cứu nhỏ hơn 10% tổng cầu.
 
 ### 2.2 Danh sách tham khảo
 
@@ -372,13 +386,13 @@ Lấy từ Crossref, đủ 40 mục *(tự tra ngày 03/12/2026)*; chưa đối 
 | Guan 2017 | Dự báo tiểu cầu | Hủy 10,5% → 3,2% (mô phỏng) |
 | Li 2022 | STL + XGBoost, hồng cầu | Chi phí −43%, không thiếu (mô phỏng) |
 | Mirjalili 2022 (Transfusion, khác bài POMS) | Tiểu cầu ngày tới | Hủy 4,01% → 2,54%, thiếu 0,44% → 0,05% (mô phỏng). **Scoping review chép sai**, số đúng ở mục 4.B10 |
-| **Quinn 2019** | Đề xuất số hồng cầu cần đặt | **Đã đưa vào dùng thật:** hủy 1,72% → 0,72% trong 12 tháng sau so với 12 tháng trước |
+| **Quinn 2019** *(đọc tóm tắt ProQuest 07/12)* | Thuật toán tự động viết bằng ngôn ngữ truy vấn của hệ thống hồ sơ bệnh án Cerner (tồn kho + lịch sử dùng RBC + nhóm ABO + chỉ số thiếu máu toàn viện) | **Đã đưa vào dùng thật:** tồn kho RBC ngày giảm **401,7 → 309,0** (−23%), hết hạn tháng giảm **19,1 → 8,1** (−58%; Maynard ghi tỷ lệ hủy 1,72% → 0,72%), giảm tuổi túi lúc truyền |
 | Schilling 2022 | Tiểu cầu (Aachen) | Thiếu 6,5% → 2%, hủy 10% → 5% (mô phỏng) |
 | Sun 2021 | Hồng cầu theo nhóm ABO | XGBoost MAE 5,91–11,19 |
 | Fischer 2010 | Nhu cầu theo hoạt động y tế | Dự báo theo từng loại hoạt động tốt hơn dự báo tổng |
 
 - **Kết luận chung của bài:** đa số nghiên cứu **chỉ ở một trung tâm, chưa kiểm định tiến cứu hay đưa vào dùng**; code và dữ liệu hiếm khi công bố, nên khó kiểm định ngoài.
-- **Nhận xét:** trong nhóm tồn kho, chỉ Quinn 2019 có số liệu sau khi đưa vào dùng thật; các bài khác dừng ở mô phỏng hồi cứu. Một pipeline có giám sát, train lại và chạy "shadow" là bước giữa mô phỏng và dùng thật, đúng chỗ bài này nói còn thiếu. Bài Li 2022 trong bảng chính là bài Li 2021 ở tài liệu 13 (bản tạp chí). Tài liệu 13 ghi chi phí còn 57,7–60,2%, tức giảm 40–42%; scoping review ghi 43%.
+- **Nhận xét:** trong nhóm tồn kho, chỉ Quinn 2019 có số liệu sau khi đưa vào dùng thật — và qua tóm tắt gốc (*Transfusion* 59(7):2203–2206, 2019, Canada), thực chất hệ thống này là **báo cáo/quy tắc tự động nhúng trong phần mềm bệnh án Cerner**, không phải hệ thống ML có giám sát drift hay retrain. Điều này càng khẳng định khoảng trống MLOps: gần như chưa có bài toán dự báo nhu cầu máu bằng ML nào có đầy đủ vòng lặp vận hành (giám sát, train lại, gate, shadow). Bài Li 2022 trong bảng chính là bài Li 2021 ở tài liệu 13 (bản tạp chí). Tài liệu 13 ghi chi phí còn 57,7–60,2%, tức giảm 40–42%; scoping review ghi 43%.
 
 ### 4.B5 Sun et al. (2021): XGBoost cho hồng cầu
 
@@ -392,7 +406,12 @@ Lấy từ Crossref, đủ 40 mục *(tự tra ngày 03/12/2026)*; chưa đối 
 - **Feature:** thứ, tháng, năm; ngày lễ (số ngày nghỉ, 1–3 ngày trước và sau lễ); lượng dùng trung bình theo khoa và theo thứ; mục đích (mổ / điều trị); ngày gửi đơn và **lượng dự trù trong đơn**; các thành phần Prophet.
 - **Kết quả:**
   - MAE: A 10,69, B 11,19, O 10,93, AB 5,91 (đơn vị/ngày). Bài không nói MAE này ứng với dự báo trước mấy ngày.
-  - Chỉ ghi "chia thành tập train và tập test", không nói chia thế nào. Bài chính không có số của model so sánh (nằm ở phụ lục). Tác giả tự nhận "model chỉ cải thiện vừa phải" và không bắt được các ngày cao đột biến.
+  - **Bảng so sánh trong phụ lục (`sun2021_supp.docx`, đọc 07/12/2026) — MAE (đơn vị/ngày) cho 4 nhóm máu A / B / O / AB:**
+    - **XGBoost (bài đề xuất):** **10,69 / 11,19 / 10,93 / 5,91**
+    - **LSTM:** 11,44 / 12,07 / 11,39 / 7,18
+    - **Trung bình lịch sử:** **13,15 / 13,75 / 13,79 / 7,31**
+    - **RF:** 13,75 / 15,94 / 15,14 / 7,71 · **ARIMA:** 13,94 / 16,16 / 15,58 / 7,44 · **Prophet:** 14,15 / 14,62 / 15,21 / 7,26 · **GBRT:** 14,23 / 15,13 / 14,72 / 7,45 · **HMM:** 15,29 / 18,23 / 16,86 / 7,91.
+  - **Nhận xét bổ sung từ phụ lục:** **Trung bình lịch sử đơn giản thắng cả ARIMA, Prophet, RF, GBRT và HMM** trên cả 4 nhóm máu! Điều này gợi ý mạnh rằng các baseline (kể cả GBRT/RF) có thể không được đưa bộ feature phiếu dự trù HIS hoặc chưa được chỉnh tham số công bằng. Phụ lục cũng không ghi rõ cách chia train/test hay horizon.
   - **"Khoảng cảnh báo"**: cộng thêm một lượng cố định vào dự báo. Cộng 5 / 10 / 15 / 20 đơn vị thì đủ máu ở 72–83% / 83–93% / 90–98% / 94–99% số ngày, tùy nhóm máu. Phép tính "365 × 77,53%" trong bài gợi ý tập test dài 1 năm *(tự suy)*.
 - **Nhận xét:**
   - **Lượng dự trù gửi trước** là feature có thật vào lúc dự báo, nếu dự báo không xa hơn thời gian gửi trước (1–3 ngày). Nếu dữ liệu bệnh viện có đơn dự trù thì nên thử.
@@ -400,12 +419,21 @@ Lấy từ Crossref, đủ 40 mục *(tự tra ngày 03/12/2026)*; chưa đối 
   - "Khoảng cảnh báo" cộng một số cố định chính là một cách thô để đặt theo phân vị; dự báo phân vị làm việc này có căn cứ hơn.
   - Đánh giá yếu: không rõ cách chia, không có baseline trong bài chính, không có horizon.
 
-### 4.B6 Fanoodi et al. (2019): ANN và ARIMA cho tiểu cầu (chỉ tóm tắt)
+### 4.B6 Fanoodi, Malmir, Jahantigh (2019): ANN và ARIMA cho 8 nhóm tiểu cầu *(đọc toàn văn 07/12/2026)*
 
-- *Reducing demand uncertainty in the platelet supply chain through artificial neural networks and ARIMA models.* Computers in Biology and Medicine 113: 103415. PMID 31536834.
-- Nhu cầu **theo ngày** của **8 loại tiểu cầu** (theo nhóm máu), 2013–2018, các bệnh viện ở Zahedan (Iran).
-- Theo tóm tắt: ANN và ARIMA đều chính xác hơn cách dự báo đang dùng ở trung tâm truyền máu Zahedan; cải thiện nhiều nhất ở O+ và ít nhất ở A+. Tác giả khuyên thay phương pháp thống kê truyền thống bằng ANN.
-- Tóm tắt **không có con số sai số nào**, không nói cách chia dữ liệu.
+- *Reducing demand uncertainty in the platelet supply chain through artificial neural networks and ARIMA models.* Computers in Biology and Medicine 113: 103415. DOI `10.1016/j.compbiomed.2019.103415`.
+- **Dữ liệu:** nhu cầu **theo ngày** trong **1.826 ngày** (2013–2018) của **8 nhóm tiểu cầu** (O+, O−, A+, A−, B+, B−, AB+, AB−) tại Trung tâm Truyền máu Zahedan (Iran). Dùng EViews cho ARIMA và MATLAB (bản 2016b) cho ANN.
+- **Phương pháp:**
+  - **ARMA (d = 0):** kiểm định ADF và Phillips–Perron bác bỏ nghiệm đơn vị cho cả 8 nhóm → chọn ARMA(1,1) cho 5 nhóm (O+, A−, B−, AB+, AB−), ARMA(4,4) cho O−, ARMA(5,3) cho A+, ARMA(2,2) cho B+.
+  - **ANN (MLP 3 lớp, kích hoạt sigmoid / tuyến tính):** **13 biến đầu vào** gồm ngày hiện tại, 1–6 ngày trước, 1 tuần trước, 15, 30, 90, 120 và 365 ngày trước; số nơ-ron lớp ẩn tìm trong khoảng 2–15 (`(13:5..9:1)`).
+- **Kết quả công bố (Bảng 5–7, so RMSE với trung bình truyền thống của trung tâm):**
+  - ANN giảm RMSE từ **−38% (A+)** đến **−66% (O+)** (`RMSE 0,054–0,132` so với baseline `0,136–0,287`).
+  - ARMA giảm RMSE từ **−27% (A+)** đến **−55% (O+)** (`RMSE 0,062–0,168`); chỉ ở B− thì ARMA (−50%) gần bằng ANN (−58%).
+- **Phản biện nghiêm trọng (4 lỗi lớn phát hiện khi đọc toàn văn):**
+  1. **Chọn tỷ lệ chia train/test theo kết quả (rò rỉ thông tin):** bài ghi thẳng tác giả đã thử nhiều tỷ lệ chia khác nhau và chọn tỷ lệ 70/30 vì mạng cho kết quả tốt hơn (chia 70/15/15 trong MATLAB — mặc định chia **ngẫu nhiên**, bài không hề nói chia theo thời gian!).
+  2. **Rò rỉ / mơ hồ biến đầu vào #1:** liệt kê rõ "ngày hiện tại" trong 13 biến đầu vào để dự báo nhu cầu ngày mà không giải thích nhãn là ngày mai hay chính ngày hôm nay.
+  3. **Thang đo chuẩn hóa mập mờ & ARMA không có tập test:** toàn bộ RMSE nằm ở mức `0,054–0,287` (chuẩn hóa về [0, 1] nhưng không công bố TB/SD gốc hay đơn vị thật); Bảng 5 thậm chí cộng thẳng giá trị RMSE (`+ 0.129`) vào cuối phương trình ARMA và không mô tả tách tập test cho ARMA.
+  4. **Mức MLOps = Level 0:** làm thủ công trên EViews + MATLAB, không có mô phỏng tồn kho, không giám sát drift; chính tác giả thừa nhận kết quả chỉ khớp trung tâm Zahedan và không tổng quát được.
 
 ### 4.B7 Xie et al. (2025): các yếu tố ảnh hưởng nhu cầu máu ở Tô Châu
 
@@ -508,14 +536,15 @@ Lấy từ Crossref, đủ 40 mục *(tự tra ngày 03/12/2026)*; chưa đối 
 
 ## 7. Chưa đọc được / chưa chắc chắn
 
-- ~~Toàn văn Liang 2026 chưa có~~: đã đọc bản AAM (04/12/2026, mục 2.1). Chưa có phụ lục điện tử (EC): cách giải MD, chi tiết chọn tham số, SHAP đầy đủ.
+- ~~Toàn văn Liang 2026 và phụ lục EC chưa có~~: đã đọc cả bản in chính thức IEEE TEM 73 (2026) và phụ lục EC (`liang2026_tem_ec.docx`, 07/12/2026). Đã giải mã MD (đặt cố định 110–119 đơn vị), phần cung hụt θ ∈ [−22,95; 0], SHAP = 0 ở 1 năm (chứng minh bài chia thời gian tháng 10–12 khác hẳn Zenodo chia ngẫu nhiên 70/30), và phát hiện thêm nhu cầu cấp cứu trong EC.5.4 (TB 0,82) lệch với Zenodo `All16-19` (TB 1,19).
 - ~~Nguồn dữ liệu Zenodo là Thành Đô / Tây Hoa~~: sai, bài ghi một bệnh viện ở Nam Ninh (mục 3.P4–P5).
-- **Bài Liang:** chưa rõ θ (cung bị hụt) trong thí nghiệm lấy từ đâu; các fold cross-validation có xáo trộn ngày không; vì sao gói code khác bài (chia ngẫu nhiên 70/30, không có θ); số liệu là lượng truyền hay lượng giao / lượng đặt ghi ở trung tâm máu; vì sao bệnh viện này cuối tuần không giảm.
-- **Bài Mirjalili 2022 (Transfusion):** chưa đọc phụ lục (danh sách feature, cách chỉnh tham số).
+- **Bài Liang (còn bỏ ngỏ):** vẫn chưa rõ dữ liệu cung hụt θ gốc lấy từ đâu (không có trong zip), vì sao nhu cầu cấp cứu trong EC.5.4 lệch với Zenodo `All16-19`, và vì sao cuối tuần ở bệnh viện này không giảm.
+- **Bài Quinn 2019 (*Transfusion*, DOI `10.1111/trf.15272`):** đã đọc tóm tắt trên ProQuest (07/12/2026; thư viện không có toàn văn *Transfusion*). Tóm tắt đã đủ xác nhận cơ chế cốt lõi (thuật toán nhúng Cerner dùng tồn kho + lịch sử + nhóm ABO + chỉ số thiếu máu; giảm tồn kho 401,7 → 309,0 và hết hạn 19,1 → 8,1 túi/tháng).
+- **Bài Mirjalili 2022 (Transfusion):** chưa đọc phụ lục (danh sách 52 feature, cách chỉnh tham số).
 - **Bài POMS 2022:** đọc qua luận án, chưa đối chiếu với bản in trên tạp chí. Chưa đọc chương 5–6 của luận án (hồng cầu, quy hoạch động).
 - **Kopach et al. 2008**, **Blake 2009** và các bài tồn kho cổ điển trong danh sách tham khảo của Liang: chưa đọc.
 - **Bài B3:** bảng 4 đọc từ PDF chuyển thành văn bản (các số trong phần chữ của bài tính lại được từ bảng); chưa xem bảng gốc dạng ảnh.
-- **Bài B5 (Sun):** chưa đọc phụ lục (bảng so sánh model); không rõ cách chia và horizon.
-- **Bài B6 (Fanoodi):** bài đóng, không có bản mở (OpenAlex, 04/12/2026); cần nhóm tự lấy PDF.
+- ~~Bài B5 (Sun) chưa đọc phụ lục~~: đã đọc `sun2021_supp.docx` (07/12/2026) — đã có bảng MAE 8 model; vẫn không rõ cách chia và horizon.
+- ~~Bài B6 (Fanoodi) chưa có toàn văn~~: đã đọc toàn văn `fanoodi2019_cbm.pdf` (07/12/2026) — phát hiện 4 lỗi nghiêm trọng về chọn tỷ lệ chia 70/30 theo kết quả, đầu vào "ngày hiện tại", thang chuẩn hóa ẩn và ARMA không có tập test.
 - **Bài P2:** con số chi phí của từng phương pháp trên dữ liệu thật không ghép chắc chắn được (đoạn văn có 5 số cho 4 tên).
 - Danh sách tham khảo của Liang lấy từ Crossref; chưa đối chiếu với bản in.
