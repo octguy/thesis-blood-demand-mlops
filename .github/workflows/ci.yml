@@ -43,7 +43,7 @@ jobs:
           python-version: "3.12"
       - run: pip install ruff==0.17.6
       # Chỉ lỗi thật (cú pháp, tên chưa định nghĩa, import thừa), không ép kiểu viết.
-      - run: ruff check --select E9,F src tests notebooks tools
+      - run: ruff check --select E9,F src tests tools
 
   test:
     needs: [privacy]

@@ -1,4 +1,0 @@
-candidate,score_ratio,coverage_drop,validation_days_over_ratio,validation_days_over_drop,replay_error_alerts,replay_error_days,replay_coverage_alerts,replay_coverage_days
-đặt tay (hiện tại),1.5,0.15,31,46,3,28,7,31
-lớn nhất năm validation,1.605,0.295,0,0,1,9,0,0
-"phân vị 0,95 năm validation",1.532,0.188,17,10,4,22,1,3

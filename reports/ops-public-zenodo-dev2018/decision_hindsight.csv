@@ -1,6 +1,0 @@
-date,decision,champion,challenger,shadow_champion,shadow_challenger,next90_champion,next90_challenger,days,right_in_hindsight
-2018-03-04,promote,1,2,3.64,3.213,4.656,4.955,90,False
-2018-04-05,promote,2,3,4.069,3.804,4.537,4.492,90,True
-2018-04-27,promote,3,4,5.384,4.991,4.266,3.856,90,True
-2018-05-14,promote,4,5,2.326,2.258,3.887,3.764,90,True
-2018-11-10,reject,5,6,3.243,3.437,6.967,7.139,90,True

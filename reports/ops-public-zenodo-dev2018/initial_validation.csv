@@ -1,2 +1,0 @@
-start,end,days,pinball_per_day,coverage,nominal_coverage,mae_point,score_ratio_warning,score_ratio_critical,coverage_drop,coverage_drop_critical,served_coverage
-2017-01-01,2017-12-31,365,3.924578719256802,0.6520547945205479,0.8,11.479005158549786,1.5,1.604798053991425,0.15,0.2949119373776908,0.8246575342465754

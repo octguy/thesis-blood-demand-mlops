@@ -42,6 +42,5 @@ report/**/*.fls
 mlflow.db
 *.egg-info/
 
-# --- Tài liệu tham khảo bản quyền & bộ tự kiểm tra cá nhân (chỉ lưu cục bộ) ---
+# --- Tài liệu tham khảo bản quyền (chỉ lưu cục bộ) ---
 docs/references/*.pdf
-.local-quiz/
