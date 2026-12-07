@@ -1,4 +1,4 @@
-"""Test data contract nhật ký cấp phát, bộ sinh dữ liệu giả và loader (chỉ dùng dữ liệu giả)."""
+"""Test data contract nhật ký cấp phát và loader. Chỉ dùng vài dòng viết tay trong test, không dùng dữ liệu bệnh viện."""
 import numpy as np
 import pandas as pd
 import pytest
@@ -7,7 +7,6 @@ import yaml
 from bloodcast import pipeline, privacy
 from bloodcast.hospital import ContractError, daily_counts, read_log, to_demand
 from bloodcast.sources import load
-from bloodcast.synthetic_hospital import generate
 from bloodcast.validate import DataValidationError, validate
 
 META = {"contract_version": "0.2", "day_cutoff_local": "07:00", "returns_booked_on": "return_date",
@@ -26,9 +25,18 @@ def _log(rows, quantity=True):
     return pd.DataFrame(rows, columns=cols).astype(str)
 
 
-@pytest.fixture(scope="module")
+# Nhật ký viết tay đủ mọi loại dòng: xuất / trả, nhiều chế phẩm và nhóm máu, trong khoảng 01/01–29/02/2024.
+SAMPLE = [("2024-01-01 08:00", "ISSUE", "RBC", "O", "POS", "2"),
+          ("2024-01-01 09:30", "ISSUE", "FFP", "A", "POS", "1"),
+          ("2024-01-02 14:00", "RETURN", "RBC", "O", "POS", "1"),
+          ("2024-01-15 10:00", "ISSUE", "PLT_APH", "B", "POS", "1"),
+          ("2024-02-01 07:00", "ISSUE", "RBC", "AB", "NEG", "3"),
+          ("2024-02-29 20:00", "ISSUE", "CRYO", "O", "POS", "2")]
+
+
+@pytest.fixture
 def fake():
-    return generate(days=60, seed=1)
+    return _log(SAMPLE)
 
 
 def _daily(path, meta):
@@ -63,21 +71,20 @@ def test_cutoff_changes_business_day(tmp_path, cutoff, expected):
     assert d["issued"].tolist() == expected
 
 
-def test_bag_and_quantity_rows_give_same_daily_counts(tmp_path):
-    q = generate(days=60, seed=3, row_unit="quantity")
-    b = generate(days=60, seed=3, row_unit="bag")
-    assert "quantity" not in b.columns and len(b) == q["quantity"].astype(int).sum()
+def test_bag_and_quantity_rows_give_same_daily_counts(tmp_path, fake):
+    q = fake
+    b = q.loc[q.index.repeat(q["quantity"].astype(int))].drop(columns="quantity").reset_index(drop=True)
+    assert len(b) == q["quantity"].astype(int).sum()
     dq, _ = _daily(_csv(tmp_path, q, "q.csv"), META)
     db, _ = _daily(_csv(tmp_path, b, "b.csv"), BAG)
     pd.testing.assert_frame_equal(dq, db)
 
 
-def test_generated_log_meets_contract(tmp_path, fake):
+def test_sample_log_meets_contract(tmp_path, fake):
     events, notes = read_log(_csv(tmp_path, fake), META)
     d = daily_counts(events, META)
     groups = fake[["product", "abo", "rh"]].drop_duplicates()
     assert d["date"].nunique() == 60 and len(d) == 60 * len(groups)     # chỉ nhóm có trong nhật ký
-    assert len(groups) < 6 * 4 * 2                                     # nhóm hiếm không có sự kiện nào thì vắng mặt
     assert d["issued"].sum() == fake.loc[fake["event_type"] == "ISSUE", "quantity"].astype(int).sum()
     assert (d[["issued", "returned"]] >= 0).all().all()
     assert "Ô quantity trống (= không biết): 0." in notes
@@ -162,7 +169,11 @@ def test_measure_must_be_chosen(tmp_path, fake):
 def test_pipeline_runs_on_fake_log_into_private_reports(tmp_path, monkeypatch):
     private = tmp_path / "private_reports"
     monkeypatch.setattr(privacy, "PRIVATE_REPORTS", private)
-    data = _csv(tmp_path, generate(start="2024-01-01", days=150, seed=2))
+    # 150 ngày, số túi theo một mẫu cố định (không ngẫu nhiên): chỉ để pipeline có đủ ngày mà chạy.
+    days = pd.date_range("2024-01-01", periods=150, freq="D")
+    rows = [(f"{d.date()} 10:00", "ISSUE", p, "O", "POS", str(1 + (i + k) % 5))
+            for i, d in enumerate(days) for k, p in enumerate(["RBC", "FFP"])]
+    data = _csv(tmp_path, _log(rows))
     meta = {**META, "coverage_end": "2024-05-29"}
     cfg = {"experiment": "t", "series": ["RBC_ALL", "FFP_O_POS"],
            "source": {"name": "hospital_log", "path": str(data), "metadata": meta, "measure": "issued"},

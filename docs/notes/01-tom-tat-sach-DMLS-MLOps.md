@@ -1,6 +1,6 @@
 # Tóm tắt: *Designing Machine Learning Systems* (Chip Huyen, O'Reilly 2022)
 
-> File gốc: [`docs/references/Designing Machine Learning Systems Oreilly Chip Huyen.pdf`](../references/Designing%20Machine%20Learning%20Systems%20Oreilly%20Chip%20Huyen.pdf) (389 trang, 11 chương)
+> File gốc: `docs/references/Designing Machine Learning Systems Oreilly Chip Huyen.pdf` (389 trang, 11 chương; lưu cục bộ, không đưa lên Git do bản quyền)
 > Mục đích: hiểu **quy trình MLOps** đủ để (1) báo cáo thầy, (2) thiết kế hệ thống dự báo nhu cầu máu, (3) viết chương lý thuyết của khóa luận.
 > Mỗi phần có mục **"→ Áp dụng cho đề tài máu"** để nối lý thuyết với bài toán thật.
 > Quy trình MLOps chi tiết từng bước (việc cần làm, artifact, điều kiện hoàn thành) nằm ở [04-quy-trinh-mlops-chi-tiet.md](04-quy-trinh-mlops-chi-tiet.md).

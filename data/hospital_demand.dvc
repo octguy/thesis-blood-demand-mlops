@@ -1,0 +1,6 @@
+outs:
+- md5: a43aad5ac5a9f9f2d5ecf0337b470a4d.dir
+  size: 93146
+  nfiles: 5
+  hash: md5
+  path: hospital_demand

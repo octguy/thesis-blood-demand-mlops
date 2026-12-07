@@ -1,8 +1,6 @@
 # Toàn bộ hệ thống bằng một lệnh:  docker compose up -d --build
 # Chỉ dùng dữ liệu công khai Zenodo (tải trước vào data/external/zenodo_procurement/, xem tài liệu 03, mục 3.6).
-# Mặc định (tài liệu 17): nhật ký dạng sổ viết tay mô phỏng từ Zenodo, dự báo hồng cầu (RBC_ALL), chấm bằng pinball.
-# Bản cũ v3/v4 (tiểu cầu Zenodo, chi phí của bài báo): đặt OPS_CONFIG=configs/ops_zenodo.yaml và
-# BLOODCAST_DB=/ops/zenodo_normal.db trong .env.
+# Mặc định: tổng nhu cầu tiểu cầu thật của Zenodo (configs/public/ops_zenodo_daily.yaml), replay năm 2019.
 #
 # An toàn:
 # - Mọi cổng chỉ mở trên 127.0.0.1 (Docker bỏ qua firewall của máy khi mở cổng ra ngoài). Xem từ máy khác
@@ -23,7 +21,7 @@ x-app: &app
     MLFLOW_TRACKING_URI: http://mlflow:5000
     PREFECT_API_URL: http://prefect-server:4200/api
     BLOODCAST_STORE_DIR: /ops
-    BLOODCAST_DB: ${BLOODCAST_DB:-/ops/public_normal.db}
+    BLOODCAST_DB: ${BLOODCAST_DB:-/ops/public_zenodo.db}
 
 services:
   mlflow:
@@ -31,8 +29,13 @@ services:
     command: >
       mlflow server --host 0.0.0.0 --port 5000
       --backend-store-uri sqlite:////mlflow/mlflow.db
-      --artifacts-destination /mlflow/artifacts
+      --artifacts-destination ${MLFLOW_ARTIFACTS_DEST:-/mlflow/artifacts}
       --allowed-hosts mlflow:5000,localhost:5000,127.0.0.1:5000
+    environment:
+      MLFLOW_S3_ENDPOINT_URL: ${MLFLOW_S3_ENDPOINT_URL:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-auto}
     ports: ["127.0.0.1:5000:5000"]
     volumes: [mlflow-data:/mlflow]
     healthcheck:
@@ -53,22 +56,17 @@ services:
       interval: 10s
       retries: 12
 
-  # Chạy một lần: sinh nhật ký mô phỏng (nếu chưa có), đo mức tham chiếu, train champion đầu tiên.
-  # Đã có trạng thái thì bỏ qua (an toàn khi up lại).
+  # Chạy một lần: đo mức tham chiếu, train champion đầu tiên. Đã có trạng thái thì bỏ qua (an toàn khi up lại).
   bootstrap:
     <<: *app
     command: >
-      sh -c "test -f data/simulated/zenodo_book.csv ||
-      python -m bloodcast.synthetic_hospital --out data/simulated/zenodo_book.csv --profile book
-      --anchor-zenodo data/external/zenodo_procurement/extracted/data+code/All16-19_feature+demand.csv;
-      python -m bloodcast.flows bootstrap --config $${OPS_CONFIG} --if-empty"
+      sh -c "python -m bloodcast.flows bootstrap --config $${OPS_CONFIG} --if-empty"
     environment: &env_ops
       <<: *env
-      OPS_CONFIG: ${OPS_CONFIG:-configs/public/ops_log_daily.yaml}
+      OPS_CONFIG: ${OPS_CONFIG:-configs/public/ops_zenodo_daily.yaml}
     restart: "no"
     volumes:
       - ops-data:/ops
-      - simulated-data:/app/data/simulated
       - ./data/external/zenodo_procurement:/app/data/external/zenodo_procurement:ro
     depends_on:
       mlflow: {condition: service_healthy}
@@ -84,7 +82,6 @@ services:
       DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-20}
     volumes:
       - ops-data:/ops
-      - simulated-data:/app/data/simulated:ro
       - ./data/external/zenodo_procurement:/app/data/external/zenodo_procurement:ro
     depends_on:
       bootstrap: {condition: service_completed_successfully}
@@ -146,4 +143,3 @@ volumes:
   mlflow-data:
   prefect-data:
   ops-data:
-  simulated-data:

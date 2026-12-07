@@ -2,12 +2,12 @@
 # KHÔNG chạy trực tiếp file này. Cách dùng:
 #   cp configs/templates/real_log.example.yaml configs/hospital_log.yaml   # git bỏ qua configs/hospital*.yaml
 #   sửa các chỗ đánh dấu ĐIỀN, rồi kiểm tra và chạy:
-#   .venv/bin/python -m bloodcast.profiles check configs/public/log_daily.yaml configs/hospital_log.yaml
+#   .venv/bin/python -m bloodcast.profiles check configs/public/zenodo_daily.yaml configs/hospital_log.yaml
 #   .venv/bin/python -m bloodcast.pipeline --config configs/hospital_log.yaml
 #
-# Chỉ những khối dưới đây được khác profile công khai configs/public/log_daily.yaml:
-# experiment, source, validation, series, features.holidays_file, backtest.test_start, output_dir,
-# mlflow_tracking_uri. Model, feature, khoảng dự báo phải GIỐNG HỆT, để kết quả thật so được với kết quả
+# Chỉ những khối dưới đây được khác profile công khai configs/public/zenodo_daily.yaml:
+# experiment, source, validation, series, features.holidays_file, features.exogenous (thời tiết: sổ không có),
+# backtest.test_start, output_dir, mlflow_tracking_uri. Model, feature, khoảng dự báo phải GIỐNG HỆT, để kết quả thật so được với kết quả
 # công khai (`profiles check` báo lỗi nếu khác). Model được train lại từ đầu trên dữ liệu thật.
 
 experiment: hospital-log-daily
@@ -43,7 +43,7 @@ backtest:
   test_start: "2025-01-01"           # ĐIỀN: năm cuối cùng của dữ liệu thật làm tập test
   refit_every_days: 30
 
-# ---- Từ đây trở xuống phải giống configs/public/log_daily.yaml ----
+# ---- Từ đây trở xuống phải giống configs/public/zenodo_daily.yaml ----
 models:
   - name: naive
   - name: seasonal_naive

@@ -13,7 +13,7 @@
   {
    "id": 1,
    "type": "stat",
-   "title": "Lượng đặt (champion, ngày gần nhất)",
+   "title": "Dự báo trung vị (champion, ngày gần nhất)",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -46,14 +46,14 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "bloodcast_order_qty"
+     "expr": "bloodcast_forecast"
     }
    ]
   },
   {
    "id": 2,
    "type": "stat",
-   "title": "Điểm TB cửa sổ giám sát (nhỏ hơn là tốt)",
+   "title": "Pinball TB cửa sổ giám sát (đơn vị của dữ liệu, nhỏ hơn là tốt)",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -93,7 +93,7 @@
   {
    "id": 3,
    "type": "stat",
-   "title": "Tỷ lệ ngày đủ hàng (28 ngày)",
+   "title": "Thực tế nằm trong khoảng dự báo (cửa sổ giám sát)",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -173,7 +173,7 @@
   {
    "id": 5,
    "type": "timeseries",
-   "title": "Điểm TB và mức tham chiếu (scorer: xem bloodcast_info)",
+   "title": "Pinball TB và mức tham chiếu (đơn vị của dữ liệu)",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"

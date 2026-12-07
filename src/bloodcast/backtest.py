@@ -5,17 +5,23 @@ Từ test_start, cắt thời gian thành các đoạn refit_every_days ngày. V
   2. dự báo từng ngày trong đoạn, mỗi ngày dùng feature chỉ chứa thông tin đến hôm trước.
 Cách này giả lập đúng việc vận hành thật: model được train lại định kỳ, mỗi tối dự báo ngày mai.
 Dữ liệu test KHÔNG bao giờ được dùng để train hay chỉnh tham số.
+
+Ngày được điền (không có trong dữ liệu gốc, `exclude_train`) bị bỏ khỏi tập train: giá trị điền là dự báo
+seasonal naive, không phải quan sát. Nếu train trên nó, model học lại chính quy tắc điền. Ngày đó vẫn nằm trong
+bảng feature để lag và trung bình trượt của các ngày sau không bị đứt. Ngoại lệ: ETS / ARIMA (StatsModel) cần
+chuỗi liên tục, ngày bị thiếu làm lệch chu kỳ tuần, nên vẫn giữ giá trị điền trong lịch sử của chúng.
 """
 from __future__ import annotations
 
 import pandas as pd
 
-from .models import make_model
+from .models import StatsModel, make_model
 
 
 def rolling_origin(frame: pd.DataFrame, model_spec: dict, test_start: str, refit_every_days: int,
-                   test_end: str | None = None) -> pd.DataFrame:
-    """test_end (tùy chọn): ngày cuối được dự báo. Dùng để backtest trên một năm validation."""
+                   test_end: str | None = None, exclude_train=frozenset()) -> pd.DataFrame:
+    """test_end (tùy chọn): ngày cuối được dự báo. Dùng để backtest trên một năm validation.
+    exclude_train: các ngày không được dùng làm nhãn khi train (ngày được điền)."""
     start = pd.Timestamp(test_start)
     if test_end is not None:
         frame = frame[frame.index <= pd.Timestamp(test_end)]
@@ -28,10 +34,14 @@ def rolling_origin(frame: pd.DataFrame, model_spec: dict, test_start: str, refit
     cursor = test_dates[0]
     while cursor <= test_dates[-1]:
         fold_end = cursor + pd.Timedelta(days=refit_every_days)
-        train = frame[frame.index < cursor]
+        model = make_model(model_spec)
+        keep = frame.index < cursor
+        if not isinstance(model, StatsModel):
+            keep &= ~frame.index.isin(list(exclude_train))
+        train = frame[keep]
         test = frame[(frame.index >= cursor) & (frame.index < fold_end)]
         if not test.empty:
-            model = make_model(model_spec).fit(train)
+            model.fit(train)
             outputs.append(pd.DataFrame({
                 "date": test.index,
                 "y_true": test["y"].to_numpy(),

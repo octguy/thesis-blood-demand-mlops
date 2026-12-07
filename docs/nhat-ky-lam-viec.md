@@ -8,16 +8,19 @@
 
 ## 📖 Thuật ngữ trong tài liệu này
 
-> Chỉ gồm từ **mới**. Những từ đã giải thích ở tài liệu 01–05 và file báo cáo họp không nhắc lại.
+> Chỉ gồm từ **mới**. Những từ đã giải thích ở `docs/notes/` và `docs/meetings/` không nhắc lại.
 
 ### Công cụ và hạ tầng — Khái niệm
 | Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
 |---|---|---|
+| Certificate / Completion report | | Giấy chứng nhận / bảng điểm chi tiết từng học phần của khóa CITI |
 | Claude Artifact | | Trang web riêng tư trên claude.ai do Claude tạo, dùng để lưu bộ slide; mở bằng link, tải về được PowerPoint/PDF |
 | Commit message | | Dòng mô tả đi kèm mỗi commit, cho biết commit đó thay đổi gì |
 | Conventional Commits | | Quy ước viết commit message dạng `loại(phạm vi): mô tả`, ví dụ `docs(notes): add guide` |
+| Findings | | Tên file ghi chú khảo sát bệnh viện cục bộ (không commit lên repo) |
 | Force push | | Ghi đè lịch sử commit trên GitHub bằng lịch sử ở máy mình. Nguy hiểm nếu người khác đã lấy code về |
 | Private / Public repo | | Repo riêng tư (chỉ người được mời mới xem được) / công khai (ai cũng xem được) |
+| Quiz | | Bài kiểm tra nhanh để rà soát lỗ hổng kiến thức |
 | Skill | | Bộ hướng dẫn + script đóng gói sẵn để Claude làm một việc lặp lại theo cùng một cách |
 | Speaker notes | | Ghi chú lời nói đi kèm từng slide, chỉ người trình bày thấy |
 | Timeout | | Trang web không trả lời trong thời gian chờ cho phép nên bị bỏ qua |
@@ -29,12 +32,97 @@
 | grep | Lệnh tìm một chữ hay một mẫu chữ trong file |
 | matplotlib | Thư viện Python để vẽ biểu đồ |
 
+### Đánh giá và metric — Metric cho bài toán dự báo số (đề tài máu)
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Rearrangement | | Sắp xếp lại các phân vị dự báo của cùng một ngày cho đúng thứ tự nhỏ → lớn, khi các model phân vị train riêng cho kết quả bị ngược |
+
 ---
+
+## 07/12/2026 (Thứ hai)
+
+### Cắt gọn tài liệu lỗi thời và sửa liên kết chéo
+- **Làm:**
+  - Xóa 4 tài liệu đã hết giá trị hoặc bị thay thế hoàn toàn: `docs/notes/05-huong-dan-xin-quyen-mimic-iv.md` (không còn dùng MIMIC-IV), `docs/notes/09-lo-trinh-hoc-ML-MLOps.md` (lộ trình quiz đầu vào 29/11 chứa số liệu v1/v2 đã rút lại), `docs/notes/18-demo-tieu-cau-zenodo.md` (trùng hoàn toàn với hai báo cáo 06/12 và còn trỏ tới tài liệu 17 đã xóa), và `docs/meetings/2026-12-02-bao-cao-thu-4.md` (dàn ý họp cũ chưa điền ghi chú, dùng công cụ cũ).
+  - Cắt gọn [tài liệu 03](notes/03-huong-giai-quyet-du-bao-nhu-cau-mau.md) (bỏ phần phương án synthetic/MIMIC, kiến trúc cũ Pandera/Evidently/LightGBM và kế hoạch 4 tuần 29/11; giữ khung nghiệp vụ, bảng chế phẩm, tổng quan Malaysia và tài liệu nền); đồng bộ [tài liệu 16](notes/16-he-thong-v4-devops.md) theo code hiện hành (bỏ tham chiếu tài liệu 10 và "lượng đặt", cập nhật 107 test); sửa các liên kết chéo trong `07`, `14`, `15`, hai báo cáo 06/12, [README](../README.md) và các mục nhật ký lịch sử.
+  - Dọn sạch lịch sử git: gộp các commit nháp trên nhánh `poc/zenodo-real-data`, xóa nhánh `wip/ets-sarima`, gỡ 2 file PDF bản quyền trong `docs/references/` và các báo cáo/biểu đồ cũ đã rút lại khỏi lịch sử git (giữ 2 file PDF cục bộ, thêm `docs/references/*.pdf` vào `.gitignore`).
 
 ## 06/12/2026 (Chủ nhật)
 
-### Cả hệ thống chạy trên nhật ký dạng sổ, sẵn sàng chuyển sang sổ thật
-- **Làm** (`b3a005f`, `f0eb5ea`, `207d128`; báo cáo `1a95c40`, `40eb637`): làm tiếp kế hoạch đã duyệt hôm 05/12. Chi tiết cho báo cáo ở [tài liệu 17](notes/17-nhat-ky-dang-so-cap-phat.md).
+### Dọn dẹp hình ảnh, tài liệu cũ và đồng bộ tài liệu 11, 16, README
+- **Làm:** xóa 2 biểu đồ đã rút lại (`zenodo_v2_ordering.png`, `ops_demand_shift_2019.png`), tài liệu cũ `06-danh-sach-du-lieu-can-xin.md` (đã có contract 0.3 trong tài liệu 11) và 4 file `.gitkeep` thừa ở thư mục đã có code; chạy lại `notebooks/02_plot_backtest.py` để cập nhật `zenodo_backtest_2019.png` từ số liệu hiện hành; đồng bộ tài liệu `11`, `16`, `03` và bảng mục lục [README](../README.md) theo code hiện tại.
+
+### Tổng hợp tài liệu kiến thức cốt lõi và dọn các ghi chú cũ đã rút lại
+- **Làm:** viết [tài liệu 07](notes/07-kien-thuc-he-thong-va-mlops.md) tổng hợp kiến thức cốt lõi ML + MLOps (bản đồ 3 tầng code, phân vị và pinball loss, hiệu chỉnh khoảng 56 ngày, giám sát 28 ngày / PSI 56 ngày, quality gate / shadow, lưu trọng số trên MLflow và trạng thái trên SQLite, 3 tiêu chí chấm điểm MLOps). Xóa 5 tài liệu lỗi thời / đã rút lại (`07-pipeline-v1.md`, `08-pipeline-v2.md`, `10-van-hanh-v3.md`, `17-nhat-ky-dang-so-cap-phat.md`, `2026-12-06-poc-chung-minh-duoc-gi.md`), cập nhật nhãn sơ đồ trong [báo cáo tổng hợp PoC Zenodo](meetings/2026-12-06-tong-hop-poc-zenodo.md) và sửa các liên kết trong [README](../README.md) cùng tài liệu `03`, `11`, `16`.
+
+### Viết báo cáo tổng hợp PoC trên Zenodo (dữ liệu, pipeline ML + MLOps, giả định)
+- **Làm:** viết lại [báo cáo tổng hợp PoC Zenodo](meetings/2026-12-06-tong-hop-poc-zenodo.md) theo bố cục 4 phần cho buổi trình bày giảng viên: (1) khảo sát 7 nguồn dữ liệu công khai và lý do chọn Zenodo, (2) phân tích bộ Zenodo 14651033, (3) kiến trúc và quy trình ML + MLOps minh họa bằng 3 sơ đồ kèm số liệu minh họa, (4) đối chiếu giả định PoC với kết quả khảo sát nghiệp vụ bệnh viện (đã ẩn danh). Cập nhật bảng tài liệu ở [README](../README.md).
+
+### Cải tiến vòng lặp bằng cách cho thời gian chạy qua từng đêm; báo cáo tiến độ lấy Zenodo làm trung tâm
+- **Làm** (commit kèm mục này):
+  - Thêm bản dev của cấu hình vận hành (`configs/public/ops_zenodo_dev2018.yaml`): giống hệt bản chính, chỉ lùi một năm (train 2016, validation 2017, replay 2018). Mọi thông số mới chọn trên 2018; năm 2019 chạy một lần để kiểm tra.
+  - Năm script trong `notebooks/06`–`10`: so khoảng train lại, chọn cách hiệu chỉnh khoảng, đo dao động của năm validation, chạy lại vòng lặp 2018 với các cách đặt ngưỡng, nhìn lại quyết định promote / reject sau 90 ngày.
+  - Code: lớp hiệu chỉnh khoảng khi phục vụ (`ops/calibration.py`, CQR cửa sổ trượt, có tùy chọn ACI). Ngưỡng cảnh báo hai mức (WARNING kích hoạt train lại, CRITICAL báo người), ngưỡng CRITICAL đo từ năm validation lúc bootstrap. API, dashboard, Prometheus hiển thị khoảng đã hiệu chỉnh.
+  - Viết lại [báo cáo tiến độ 06/12](meetings/2026-12-06-bao-cao-tien-do-poc.md): Zenodo làm trung tâm, hệ thống MLOps xây quanh nó, số liệu hiện hành, mục 5 về các cải tiến.
+- **Phát hiện:**
+  - Năm 2018, vòng lặp tốt hơn giữ nguyên model đầu năm 4,7% (pinball 4,21 so với 4,42); năm 2019 thì bằng nhau. Lợi ích của train lại thay đổi theo năm.
+  - Ngưỡng 1,5× / 0,15 nằm trong dao động bình thường (năm validation 2017 vượt 31 và 46 ngày), nhưng các lần train lại do nó kích hoạt lại làm model tốt hơn năm 2018 (4,21 so với 4,27–4,38 với ngưỡng cao hơn).
+  - Hiệu chỉnh khoảng: năm 2018 giảm pinball 4,21 → 4,11, độ phủ 67% → 80%. **Năm 2019 (test) kém 0,7%** (4,81 → 4,84): khoảng gốc năm 2019 đã gần đúng 80%, và khởi động bằng sai số năm validation làm khoảng tháng 1–2 quá rộng (độ phủ 92%). Từ tháng 3, độ phủ 79,6%, điểm ngang khoảng gốc.
+  - Nhìn lại 90 ngày sau: quyết định của shadow khớp 4/5 lần (2018), 3/4 lần (2019; một lần chỉ còn 12 ngày để so). Bằng chứng yếu (đoán ngẫu nhiên đạt từ 7/9 với xác suất ~9%), nhưng cho thấy shadow có vẻ có ích. Năm 2019 ba ứng viên qua gate đều bị shadow loại, shadow đúng 2/3: **sửa nhận định** ở mục 06/12 bên dưới, chỗ đáng nghi là cửa sổ gate 28 ngày, không phải cả gate lẫn shadow.
+  - Nguồn gốc số liệu: replay dev và test chạy bằng code đã commit ở `682cc50` / `b43d414` (`summary.json` ghi `ec71f52-dirty` vì lúc chạy code chưa commit; không sửa `src/` sau khi các lần chạy bắt đầu). Dòng `hand` trong `threshold_variants.csv` lấy từ lần chạy dev đầu tiên, trước khi có cảnh báo hai mức (13 cảnh báo nghiêm trọng); `summary.json` của dev hiện là lần chạy lại với cấu hình cuối (cùng lịch sử model, 4 cảnh báo nghiêm trọng).
+  - Dự báo luôn thấp hơn thực tế khi nhu cầu tăng đều (2,9–5,5 đơn vị/ngày tùy cách train lại).
+  - Khi nhiều tiến trình gradient boosting chạy cùng lúc trên máy 4 nhân, mỗi tiến trình mở 4 luồng nên chậm hàng chục lần. Chạy với `OMP_NUM_THREADS=1` cho kết quả giống hệt (đã kiểm tra), nhanh hơn nhiều.
+- **Sửa và vì sao:** lịch train lại giữ 90 ngày (30/90/180 chênh dưới 0,4% trên 2018). Ngưỡng kích hoạt giữ 1,5× / 0,15 (tốt nhất trên 2018), thêm mức CRITICAL để không báo động giả cho người. Bật hiệu chỉnh khoảng (tốt nhất trên 2018), dù trên 2019 không giúp. Chi tiết lý do ghi trong cấu hình.
+- **Chưa chắc chắn:** chỉ có một năm dev. Cách khởi động lớp hiệu chỉnh chưa thử phương án khác (thử trên 2019 rồi chọn là chọn theo năm test). Giãn cách 14 ngày và dung sai gate 5% vẫn chưa có căn cứ. Dòng cuối phần ghi chú buổi họp của báo cáo tiến độ nói về cách bệnh viện mua máu: cần nhóm quyết định có giữ trong file commit không.
+
+### Viết báo cáo PoC chứng minh được gì
+- **Làm:** viết lại báo cáo tiến độ PoC tập trung vào 6 nguyên lý MLOps đã kiểm chứng qua PoC (bài học rút ra + quyết định đi kèm), lấy số liệu làm minh họa và giảm nhẹ phần chi tiết công cụ hạ tầng, bỏ các câu hỏi giả định (nay đã gộp vào tài liệu 07).
+- **Chưa chắc chắn:** trạng thái chạy thực tế của CI/CD trên GitHub Actions chưa xác minh vì chưa push.
+
+### Chốt demo là dự báo tiểu cầu Zenodo; khóa luận là hệ thống MLOps
+- **Làm** (`ec71f52`, `572473c`): nhóm chọn cách trình bày: khóa luận là hệ thống MLOps dự báo nhu cầu máu, còn demo dùng tiểu cầu Zenodo làm trường hợp công khai. Lý do và giới hạn ghi ở tài liệu 18 (`notes/18-demo-tieu-cau-zenodo.md`, đã xóa).
+  - Cấu hình vận hành có thêm khối `display` (tên chuỗi, đơn vị, nguồn dữ liệu), chỉ dùng để hiển thị. Dashboard đọc khối này qua API: tiêu đề "tiểu cầu (tổng cấp cứu + thường)", ngay dưới là dòng ghi nguồn Zenodo, Nam Ninh, 2016–2019, không phải dữ liệu của bệnh viện trong khóa luận.
+  - Bỏ bảng tên chế phẩm mô phỏng (huyết tương, tủa lạnh, tiểu cầu gạn tách...) khỏi dashboard.
+  - Mẫu cấu hình cho sổ bệnh viện có khối `display` riêng (ví dụ "hồng cầu", "túi"); kiểm tra profile cho phép khối này khác bản công khai.
+- **Phát hiện:** dataset và bài báo gốc không ghi D1/D2 đếm theo túi hay đơn vị điều trị (tài liệu 13), nhưng dashboard, Grafana và cách chấm đều ghi "túi". Kiểm tra dashboard bằng chạy thật (không có trình duyệt trên máy chủ, nên dựng trang bằng bộ test của Streamlit trên 46 đêm đầu năm 2019): không lỗi, tiêu đề, dòng nguồn và đơn vị hiển thị đúng.
+- **Sửa và vì sao:** đổi thành "đơn vị" cho Zenodo, vì ghi "túi" là khẳng định điều dữ liệu không nói. Sổ bệnh viện thì khai đơn vị trong cấu hình. Không khai thì mặc định "đơn vị", không mặc định "túi".
+- **Chưa chắc chắn:** giảng viên hướng dẫn có chấp nhận cách trình bày này không (đánh giá hệ thống trên dữ liệu công khai, nghiệp vụ bệnh viện tách thành chương riêng).
+
+### Bỏ dữ liệu mô phỏng và cách chấm theo chi phí; hệ thống chỉ chạy trên dữ liệu thật của Zenodo
+- **Làm** (`31ef7ab`, `e4387ad`, `d38dc8f`; báo cáo chạy lại `2d40eee`):
+  - Xóa bộ sinh nhật ký mô phỏng, nguồn `simulated_log`, các cấu hình và báo cáo dạng sổ. Test của data contract dùng vài dòng viết tay thay cho nhật ký sinh ngẫu nhiên.
+  - Xóa công thức chi phí của bài báo gốc (thiếu cấp cứu / thiếu thường / dư), critical ratio, việc chọn phân vị trên năm validation, cấu hình v1/v2/v3 và báo cáo của chúng.
+  - Xóa kịch bản "nhu cầu ×1,4 từ 01/07". Replay chỉ so vòng lặp với chính nó khi không bao giờ train lại, trên cùng các ngày thật.
+  - Vòng lặp mỗi đêm giờ dự báo **nhu cầu**, không phải lượng đặt hàng: trung vị (dự báo chính) và khoảng dự báo 80% (phân vị 0,1 và 0,9) của tổng tiểu cầu Zenodo. API, dashboard, Grafana đổi theo.
+  - Ngày được điền (01/03/2019, không có trong file gốc) không còn được dùng làm nhãn khi train. Trước đây nó vẫn được train như số thật.
+  - Sửa quality gate: chỉ chấm trên ngày champion chưa thấy lúc train.
+  - Mỗi thông số của cấu hình vận hành (`configs/public/ops_zenodo_daily.yaml`) ghi lý do, hoặc ghi rõ "CHƯA CÓ CĂN CỨ".
+- **Phát hiện:**
+  - Dữ liệu thật duy nhất có trong pipeline lúc này là Zenodo: 3 chuỗi tiểu cầu theo ngày (cấp cứu, thường, tổng) và thời tiết, 2016–2019. Đường đọc file Zenodo đã là "dữ liệu gốc + chuyển đổi tối thiểu": dựng lại ngày (file không có cột ngày, cột thứ bị đặt tên lệch), đổi tên cột. Không cần thêm lớp mô phỏng nào.
+  - Backtest năm 2019 trên tổng tiểu cầu (chạy lại bằng code mới): ETS sai 18,0% số túi (WAPE), gradient boosting 18,1%, trung vị gradient boosting 17,8%, trung bình 7 ngày 19,3%. Các baseline không đổi so với lần chạy trước (chúng không train nên không bị ảnh hưởng bởi việc bỏ ngày được điền).
+  - **Khoảng dự báo 80% quá hẹp:** chỉ chứa số thật ở 68% số ngày năm 2019 (gradient boosting), 76% (trung bình 7 ngày + phân vị sai số). Năm validation 2018 cũng chỉ 64%.
+  - Chuỗi cấp cứu năm 2019: 47% số ngày là 0 túi, trung vị 1 túi, cao nhất 8 túi. Model trung vị dự báo 0 túi mọi ngày (WAPE = 1,0), nên dự báo điểm theo ngày gần như không dùng được cho chuỗi này.
+  - **Replay vòng lặp mỗi đêm trên 363 ngày năm 2019** (`reports/ops-public-zenodo/`):
+    - Vòng lặp giữ model đầu năm (train trên 2016–2018) suốt 353/363 ngày, nên so "có train lại" với "không bao giờ train lại" trong replay gần như là so một model với chính nó: pinball 4,81 túi/ngày ở cả hai, MAE của trung vị 14,59 so với 14,62 túi, độ phủ 81% so với 81%. Phép so này một mình không nói được train lại có ích hay không.
+    - Phép so độc lập: backtest train lại **mỗi 30 ngày** với dữ liệu mới nhất, chấm trên đúng 363 ngày đó, có pinball **4,92**, MAE 14,75, độ phủ 68%, đều kém hơn một chút so với model đầu năm (4,81 / 14,59 / 81%). Kém nhất ở phân vị 0,9 (4,30 so với 4,08): model train lại cho cận trên thấp hơn. Vậy trên chuỗi này, năm 2019, train lại thường xuyên không cải thiện dự báo; việc vòng lặp ít khi thay model là hợp với dữ liệu, không phải bằng chứng là quy tắc đã sai.
+    - Model chỉ được thay một lần (20/12, khi model mới thắng 14 ngày shadow). Ba lần khác (03/02, 04/05, 02/08) ứng viên qua quality gate (28 ngày trước đó) nhưng thua champion trong 14 ngày shadow ngay sau; một lần (31/10) trượt gate. Phỏng đoán từ 3 trường hợp, chưa kiểm định: với hai model gần như ngang nhau, cửa sổ 28 và 14 ngày có thể quá ngắn để phân biệt, nên kết quả gate và shadow phần lớn là ngẫu nhiên.
+    - Cảnh báo: 2 lần sai số cao (02/02, 05/12), 11 lần PSI báo phân bố nhu cầu đổi (5 mức nghiêm trọng). Không lần cảnh báo PSI nào kéo theo việc train lại, vì chỉ quy tắc sai số cao được cấu hình để kích hoạt train lại.
+    - Độ phủ khoảng 80% trong replay là 81%, cao hơn backtest (68%), vì khoảng trong replay rộng hơn: trung bình 45,0 túi so với 34,2 túi. Khác nhau rõ nhất từ tháng 5 đến tháng 11. Replay dùng gần như suốt năm một model train trên 2016–2018; backtest train lại mỗi 30 ngày với dữ liệu mới nhất. Chưa kiểm tra vì sao model train lại có khoảng hẹp hơn.
+    - Độ phủ trên năm validation 2018 chỉ 64%, nên quy tắc độ phủ lấy mốc 64% chứ không phải 80% danh nghĩa: chỉ cảnh báo khi độ phủ 28 ngày gần nhất dưới 49% (64% − 0,15).
+  - Quality gate cũ có lỗi: ngay sau một lần promote, 28 ngày gần nhất có thể nằm trong dữ liệu train của champion, nên champion được chấm trên dữ liệu đã học còn ứng viên thì không. Test mới tái hiện được lỗi (14 ngày thay vì 6).
+- **Sửa và vì sao:**
+  - Dữ liệu mô phỏng: các chuỗi hồng cầu, huyết tương chỉ là tổng tiểu cầu nhân tỷ lệ tự đặt cộng nhiễu, nên kết quả trên đó không nói gì về chế phẩm thật. Kết quả mô phỏng ở mục 06/12 bên dưới và tài liệu 17 coi như **rút lại**.
+  - Cách chấm: hệ số chi phí của bài báo do tác giả tự đặt, không đo được. Thay bằng **pinball loss trung bình trên 3 phân vị** (đơn vị túi): chấm cả trung vị lẫn khoảng dự báo, và là proper scoring rule (model chỉ được điểm tốt nhất khi báo đúng phân vị thật). Độ phủ của khoảng dự báo giám sát riêng.
+  - Khoảng 80% thay vì 95%: 3 năm train chỉ có khoảng 27 ngày ở mỗi đuôi 2,5%, quá ít để ước lượng; mỗi đuôi 10% có khoảng 109 ngày.
+  - Ba model phân vị train riêng có thể cho phân vị bị ngược (cận dưới > trung vị). Mỗi dòng được sắp xếp lại (rearrangement), cách này không làm sai số tăng.
+- **Chưa chắc chắn:**
+  - Các ngưỡng 1,5× điểm tham chiếu, giảm độ phủ 0,15, train lại mỗi 90 ngày, giãn cách 14 ngày, dung sai gate 5%, shadow 14 ngày đều **chưa có căn cứ**; đã ghi rõ trong cấu hình.
+  - Tham số gradient boosting chưa được tune.
+  - Chưa hiệu chỉnh khoảng dự báo cho đúng 80%; nếu làm thì chỉnh trên năm validation, không chỉnh theo năm test 2019.
+  - Zenodo là tiểu cầu của một bệnh viện ở Trung Quốc, nên kết quả chỉ cho thấy hệ thống MLOps chạy đúng trên dữ liệu thật, không phải lời giải cho bài toán của bệnh viện mình.
+
+### Cả hệ thống chạy trên nhật ký dạng sổ, sẵn sàng chuyển sang sổ thật (kết quả đã rút lại, xem mục trên)
+- **Làm** (`b3a005f`, `f0eb5ea`, `207d128`; báo cáo `1a95c40`, `40eb637`): làm tiếp kế hoạch đã duyệt hôm 05/12. Chi tiết cho báo cáo ở tài liệu 17 (`notes/17-nhat-ky-dang-so-cap-phat.md`, đã xóa).
   - Pipeline: thêm **WAPE** (sai bao nhiêu % số túi) và **khoảng dự báo 80%** (coverage, độ rộng, interval score). Hai profile công khai: `configs/public/log_daily.yaml` (nhật ký dạng sổ) và `log_daily_noisy.yaml` (có lỗi chép sổ).
   - Vòng lặp vận hành: chuỗi đặt hàng lấy từ cấu hình (mặc định `RBC_ALL`), cách chấm thay được (`scorer: pinball` mặc định; `liang_cost` cho cấu hình Zenodo cũ). Registry bọc mọi model dựa trên feature thành MLflow pyfunc. API, Grafana, Prometheus, dashboard đổi sang tên chỉ số chung. Docker Compose mặc định chạy cấu hình mới.
   - Chuyển sang sổ thật: mẫu cấu hình `configs/templates/real_*.example.yaml` và lệnh `python -m bloodcast.profiles check` kiểm tra cấu hình thật giống profile công khai (trừ phần dữ liệu) và chỉ ghi vào `data/private_reports/`.
@@ -187,7 +275,7 @@
 ## 29/11/2026 (Chủ nhật)
 
 ### Phiên bản 3: vận hành hệ thống (registry, dự báo mỗi đêm, giám sát, tự train lại, API)
-- **Làm:** thư mục `src/bloodcast/ops/`: kho vận hành SQLite, model registry trên MLflow (alias champion/challenger), giám sát (chi phí, tỷ lệ đủ hàng, PSI), cảnh báo, train lại theo lịch hoặc khi hiệu suất xấu, quality gate, shadow 14 ngày, promote/reject. API FastAPI chỉ đọc. Mô phỏng vận hành cả năm 2019 cho 2 kịch bản: dữ liệu thật và nhu cầu tăng 40% từ tháng 7 (giả lập). Thêm 4 test (tổng 18). Mô tả cho báo cáo: [tài liệu 10](notes/10-van-hanh-v3.md).
+- **Làm:** thư mục `src/bloodcast/ops/`: kho vận hành SQLite, model registry trên MLflow (alias champion/challenger), giám sát (chi phí, tỷ lệ đủ hàng, PSI), cảnh báo, train lại theo lịch hoặc khi hiệu suất xấu, quality gate, shadow 14 ngày, promote/reject. API FastAPI chỉ đọc. Mô phỏng vận hành cả năm 2019 cho 2 kịch bản: dữ liệu thật và nhu cầu tăng 40% từ tháng 7 (giả lập). Thêm 4 test (tổng 18). Mô tả cho báo cáo: tài liệu 10 (`notes/10-van-hanh-v3.md`, đã xóa).
 - **Kết quả:** năm bình thường, hệ thống không thay model (4 challenger đều bị reject) → đúng, vì không có lợi. Kịch bản nhu cầu tăng 40%: tự phát hiện sau 3 tuần, đổi model ngày 30/08, chi phí nửa cuối năm thấp hơn **26%** so với giữ model cũ.
 - **Phát hiện và sửa:**
   - Lần chạy đầu bị **báo động giả quá nhiều**: 104 cảnh báo CRITICAL, train lại mỗi 2 tuần. Nguyên nhân: PSI 28 ngày quá nhiễu, cảnh báo lặp lại mỗi ngày, drift được phép kích hoạt train lại. Đã sửa: PSI 56 ngày; mỗi sự cố báo 1 lần; chỉ hiệu suất thật kích hoạt train lại. Còn 9 cảnh báo.
@@ -198,7 +286,7 @@
   - Sau khi gộp, mã commit ghi trong báo cáo không còn tồn tại trên GitHub → sửa cách ghi vết: lấy **commit gần nhất có thay đổi code** thay vì commit hiện tại, chạy lại 2 kịch bản (kết quả giống hệt).
 - **Chưa chắc chắn:** độ trễ phản ứng khoảng 2 tháng, phụ thuộc ngưỡng và độ dài shadow (chọn theo kinh nghiệm); kịch bản drift là giả lập.
 
-### Lộ trình học theo kết quả quiz — [tài liệu 09](notes/09-lo-trinh-hoc-ML-MLOps.md)
+### Lộ trình học theo kết quả quiz — tài liệu 09 (`notes/09-lo-trinh-hoc-ML-MLOps.md`, đã xóa)
 - **Làm:** Thịnh làm quiz đầu vào 22 câu, được 13/22 (hạ tầng 9/10, dữ liệu và model 1/8). Viết tài liệu 09: kết quả từng module, phân vai, thứ tự học, và điều kiện hoàn thành gắn với code trong repo.
 - **Phát hiện:**
   - Hai câu trả lời sai (lag 12, cách chia train/test cho chuỗi thời gian) nguy hiểm hơn các câu "Chưa biết", vì mình tưởng là đúng. Câu chia train/test chính là lỗi đã chỉ ra ở luận văn tham khảo.
@@ -208,14 +296,14 @@
 - **Chưa chắc chắn:** chưa có kết quả quiz của bạn cùng nhóm nên chưa chốt ai phụ trách dữ liệu và model. Không có Python trong môi trường lần này nên không chạy được script `check_glossary.py`; phần thuật ngữ được kiểm tra thủ công bằng grep.
 
 ### Pipeline phiên bản 2: ngày lễ, đặt hàng theo phân vị, chạy thêm dữ liệu Malaysia
-- **Làm:** thêm feature ngày lễ (lịch nghỉ Trung Quốc trong `configs/holidays_cn.yaml`), model dự báo phân vị để đặt hàng, chọn phân vị trên năm validation 2018, chạy cùng pipeline trên dữ liệu Malaysia bằng `configs/malaysia.yaml`. Thêm 6 test (tổng 14). Mô tả cho báo cáo: [tài liệu 08](notes/08-pipeline-v2.md).
+- **Làm:** thêm feature ngày lễ (lịch nghỉ Trung Quốc trong `configs/holidays_cn.yaml`), model dự báo phân vị để đặt hàng, chọn phân vị trên năm validation 2018, chạy cùng pipeline trên dữ liệu Malaysia bằng `configs/malaysia.yaml`. Thêm 6 test (tổng 14). Mô tả cho báo cáo: tài liệu 08 (`notes/08-pipeline-v2.md`, đã xóa).
 - **Kết quả (năm 2019):** chi phí đặt hàng giảm **18,3%** so với phương án tốt nhất của v1 (5.612 → 4.583/ngày), số ngày thiếu giảm từ 172 xuống 113. Feature ngày lễ chỉ cải thiện sai số khoảng 2%. → Đổi chính sách đặt hàng quan trọng hơn đổi model.
 - **Phát hiện:** model phân vị bị "đặt hụt": nhắm 0,71 nhưng chỉ đủ hàng 62% số ngày; phân vị rẻ nhất trên năm 2018 là 0,80. Trên dữ liệu Malaysia, "cùng thứ tuần trước" mạnh hơn "hôm qua" (ngược với tiểu cầu), gradient boosting tốt nhất (MASE ~0,65).
 - **Kiểm tra:** chạy lại cấu hình v1 bằng code v2 cho kết quả giống hệt (lệch 0), nên giữ nguyên báo cáo v1. Báo cáo v2 nằm riêng ở `reports/zenodo-platelet-v2/`.
 - **Chưa chắc chắn:** lịch nghỉ lễ Trung Quốc là giả định, vì chưa xác nhận dữ liệu đến từ Trung Quốc; chi phí tính theo ngày, không mang tồn kho sang hôm sau.
 
 ### Dựng pipeline phiên bản 1 trên dữ liệu Zenodo
-- **Làm:** package `src/bloodcast/` gồm 6 bước: ingest → kiểm tra dữ liệu → feature → backtest → đánh giá → báo cáo. Cấu hình ở `configs/zenodo.yaml`, kết quả tự sinh ở `reports/zenodo-platelet/`, mọi lần chạy ghi lên MLflow (`mlflow.db`, không commit). 8 test tự động, trong đó 4 test chứng minh feature không dùng thông tin tương lai. Mô tả chi tiết cho báo cáo: [tài liệu 07](notes/07-pipeline-v1.md).
+- **Làm:** package `src/bloodcast/` gồm 6 bước: ingest → kiểm tra dữ liệu → feature → backtest → đánh giá → báo cáo. Cấu hình ở `configs/zenodo.yaml`, kết quả tự sinh ở `reports/zenodo-platelet/`, mọi lần chạy ghi lên MLflow (`mlflow.db`, không commit). 8 test tự động, trong đó 4 test chứng minh feature không dùng thông tin tương lai. Mô tả chi tiết cho báo cáo: tài liệu 07 (`notes/07-pipeline-v1.md`, đã xóa).
 - **Phát hiện về dữ liệu:** lần chạy đầu, pipeline **tự dừng** vì ngày dựng lại không khớp cột tháng. Nguyên nhân: cột thứ trong tuần trong file bị đặt tên lệch một ngày, và thiếu ngày 01/03/2019. Đã sửa cách dựng ngày (bắt đầu 01/01/2016), điền ngày thiếu và loại ngày đó khỏi đánh giá. Biểu đồ còn cho thấy nhu cầu tụt mạnh đúng dịp Tết Nguyên Đán 2019 → càng chắc dữ liệu từ Trung Quốc.
 - **Kết quả (năm 2019):** gradient boosting chính xác nhất (MAE 15,4, tốt hơn naive khoảng 9%), nhưng hay dự báo thấp nên chi phí đặt hàng lại cao hơn trung bình 7 ngày. Chuỗi cấp cứu (hơn nửa số ngày bằng 0) khó dự báo.
 - **Sửa:**
@@ -238,7 +326,7 @@
 - **Thêm:** cài `openpyxl` vào `.venv` để đọc file Excel.
 
 ### Lập danh sách dữ liệu cần xin bệnh viện
-- **Làm:** tài liệu [06](notes/06-danh-sach-du-lieu-can-xin.md): các trường dữ liệu cần xin, chia 3 mức ưu tiên (mức 1: ngày, chế phẩm, nhóm máu, số đơn vị xuất là đủ làm đề tài), kèm câu hỏi nên hỏi thêm và lưu ý pháp lý.
+- **Làm:** tài liệu 06 (`notes/06-danh-sach-du-lieu-can-xin.md`, đã xóa): các trường dữ liệu cần xin, chia 3 mức ưu tiên (mức 1: ngày, chế phẩm, nhóm máu, số đơn vị xuất là đủ làm đề tài), kèm câu hỏi nên hỏi thêm và lưu ý pháp lý.
 - **Lý do:** nhóm có người quen làm ở khoa Máu của một bệnh viện, cần danh sách rõ ràng để hỏi.
 - **Lưu ý:** chỉ xin số liệu tổng hợp theo ngày, không xin thông tin bệnh nhân; vẫn cần bệnh viện đồng ý trước khi dùng cho khóa luận.
 
@@ -251,7 +339,7 @@
 - **Chưa làm:** chưa tải và mở 2 file trên để kiểm tra, chờ người dùng đồng ý tải. Trang của Cơ quan Máu quốc gia Úc bị timeout khi đọc.
 
 ### Viết hướng dẫn xin quyền MIMIC-IV — `80adcc3`
-- **Làm:** tài liệu [05](notes/05-huong-dan-xin-quyen-mimic-iv.md): 4 bước (tài khoản PhysioNet → khóa CITI → nộp đơn credentialing → ký DUA, tải dữ liệu), cách tính nhu cầu máu theo ngày từ bảng `inputevents`.
+- **Làm:** tài liệu 05 (`notes/05-huong-dan-xin-quyen-mimic-iv.md`, đã xóa): 4 bước (tài khoản PhysioNet → khóa CITI → nộp đơn credentialing → ký DUA, tải dữ liệu), cách tính nhu cầu máu theo ngày từ bảng `inputevents`.
 - **Kiểm tra:** đọc trực tiếp trang PhysioNet: bản mới nhất là **MIMIC-IV v3.1** (10/2024), yêu cầu khóa CITI *Data or Specimens Only Research*, nộp completion report chứ không phải certificate.
 - **Chưa chắc chắn:** trang không ghi các trường của đơn credentialing và thời gian duyệt → trong tài liệu ghi là ước tính. Các `itemid` của chế phẩm máu lấy theo các nghiên cứu trước, phải đối chiếu lại với `d_items` khi có dữ liệu.
 - **Lưu ý quan trọng:** DUA cấm chia sẻ dữ liệu, nên không đưa dữ liệu MIMIC dạng từng dòng cho công cụ AI (kể cả Claude).
@@ -272,7 +360,7 @@
 - **Không đọc được:** bài báo Ghana (Twumasi 2022), trang JMIR và MDPI chặn truy cập tự động → chưa kiểm tra được phần dữ liệu của các bài này.
 
 ### Làm slide cho buổi báo cáo 02/12 — `e24da8c`
-- **Làm:** bộ 12 slide trên Claude Artifact: [MLOps dự báo nhu cầu máu — Báo cáo 02/12](https://claude.ai/artifact/SQHfx269Mqp8aFVz4EY5gn). Mỗi slide có speaker notes để đọc theo khi trình bày. Link được ghi trong [file báo cáo họp](meetings/2026-12-02-bao-cao-thu-4.md).
+- **Làm:** bộ 12 slide trên Claude Artifact: [MLOps dự báo nhu cầu máu — Báo cáo 02/12](https://claude.ai/artifact/SQHfx269Mqp8aFVz4EY5gn). Mỗi slide có speaker notes để đọc theo khi trình bày. Link được ghi trong file báo cáo họp (`meetings/2026-12-02-bao-cao-thu-4.md`, đã xóa).
 - **Theo yêu cầu:** chỉ trình bày những gì đã tìm hiểu (bài toán + quy trình MLOps + hướng giải quyết + kế hoạch), không chuẩn bị phần đối đáp.
 - **Còn thiếu:** tên 2 sinh viên và tên thầy ở slide bìa đang để trống. Claude chưa xem được slide hiển thị thật (trình duyệt chưa đăng nhập claude.ai), nên cần mở xem lại một lượt.
 
@@ -307,7 +395,7 @@
 - **Kiểm tra:** đối chiếu số trang và nội dung với sách (6 bước vòng đời tr.34, 4 giai đoạn học liên tục tr.274–279, 8 loại thông tin cần lưu cùng model tr.322, các loại trigger tr.279).
 
 ### Đọc tài liệu thầy đưa, viết tài liệu 01–03 và dàn ý báo cáo
-- **Làm:** đọc hết sách *Designing Machine Learning Systems* (Chip Huyen) và luận văn mẫu; viết [01](notes/01-tom-tat-sach-DMLS-MLOps.md) (tóm tắt sách), [02](notes/02-nhan-xet-luan-van-tham-khao.md) (nhận xét luận văn), [03](notes/03-huong-giai-quyet-du-bao-nhu-cau-mau.md) (hướng giải quyết, dữ liệu, kế hoạch 4 tuần), [dàn ý báo cáo 02/12](meetings/2026-12-02-bao-cao-thu-4.md).
+- **Làm:** đọc hết sách *Designing Machine Learning Systems* (Chip Huyen) và luận văn mẫu; viết [01](notes/01-tom-tat-sach-DMLS-MLOps.md) (tóm tắt sách), [02](notes/02-nhan-xet-luan-van-tham-khao.md) (nhận xét luận văn), [03](notes/03-huong-giai-quyet-du-bao-nhu-cau-mau.md) (hướng giải quyết, dữ liệu, kế hoạch 4 tuần), dàn ý báo cáo 02/12 (`meetings/2026-12-02-bao-cao-thu-4.md`, đã xóa).
 - **Phát hiện ở luận văn mẫu** (chi tiết ở tài liệu 02, mục 4):
   - Mâu thuẫn về cách chia dữ liệu: nói chia theo thời gian nhưng code dùng `train_test_split` ngẫu nhiên → có thể bị data leakage.
   - Chọn ngưỡng ngay trên tập test.
@@ -326,6 +414,8 @@
 | Báo cáo thầy, hỏi về dữ liệu bệnh viện | Nhóm | Tối thứ 4, 02/12. Ghi câu trả lời vào cuối file báo cáo họp |
 | Đăng ký MIMIC-IV (mỗi người tự làm) | Nhóm | Theo tài liệu 05. Báo trước cho thầy về email xác nhận |
 | Mời bạn cùng nhóm vào repo GitHub | Nhóm | Settings → Collaborators |
+| Hỏi thầy: khóa luận là hệ thống MLOps, demo trên tiểu cầu Zenodo, nghiệp vụ bệnh viện thành chương riêng, có được không | Nhóm | Tài liệu 18. Nhóm đã chọn cách này ngày 06/12 |
+| Hỏi tác giả bài Liang 2026: D1/D2 đếm theo túi hay đơn vị điều trị | Nhóm | Hiện ghi "đơn vị" trên dashboard (tài liệu 18, mục 6) |
 | Hỏi khoa Máu có dự trữ máu trước Tết không | Nhóm | Zenodo cho thấy nhu cầu tăng mạnh 3–4 ngày trước Tết (tài liệu 14, mục 1.7) |
 | Quyết định có dùng Malaysia theo cơ sở / Ghana làm dữ liệu thử thêm không | Nhóm | Bằng chứng cho câu hỏi "tháng hay ngày" ở tài liệu 14, mục 6. Hai nguồn này **không có giấy phép**: muốn đưa số vào báo cáo thì phải hỏi chủ dữ liệu |
 | Quyết định có sửa tài liệu 03 về bài Đài Loan, và có ghi "Nam Ninh" vào các chỗ gọi nguồn Zenodo là "bệnh viện" (tài liệu 03, 07, 08, `configs/holidays_cn.yaml`) không | Nhóm | Toàn văn bài Liang (04/12) xác nhận nguồn là **một bệnh viện** ở Nam Ninh, nên cách gọi "bệnh viện" là đúng; đính chính "trung tâm máu" ở tài liệu 13 đã sửa lại. Câu về bài Đài Loan vẫn chỉ ghi trong tài liệu 13 |
@@ -339,8 +429,12 @@
 | Đồng ý push để CI/CD chạy lần đầu | Nhóm | Hơn 60 commit đang ở máy; CI chỉ chạy khi có trên GitHub. Khóa GitHub trên máy chủ thiếu quyền sửa file GitHub Actions: chạy `gh auth refresh -h github.com -s workflow` hoặc push từ máy cá nhân |
 | Xin ảnh trang đầu sổ cấp phát thật và phép chụp sổ; xác nhận sổ có cột nhóm máu không | Nhóm | Bước chép sổ ra CSV (contract 0.3) chỉ làm sau khi có ảnh. Tài liệu 17, mục 6 06/12: có thể xin được nhưng có thể không kịp; chép bằng OCR. |
 | Tạo lịch nghỉ lễ Việt Nam `configs/holidays_vn.yaml` | Nhóm / Claude | Mẫu cấu hình dữ liệu thật đã trỏ tới file này; cần đúng ngày nghỉ chính thức từng năm |
-| Quyết định có thêm điều kiện về độ dư vào quality gate không | Nhóm | Pinball ở phân vị 0,9 để champion đặt dư mà vẫn thắng (tài liệu 17, mục 5.2) 06/12: chưa thêm. Bệnh viện hiện chỉ mua máu để giữ tồn kho ở mức ngưỡng; cần hỏi mức ngưỡng từng chế phẩm. |
-| Build lại Docker với cấu hình mặc định mới | Claude | Các container đang chạy vẫn dùng cấu hình Zenodo cũ; `docker compose up -d --build` sẽ thay |
+| Build lại Docker với cấu hình mặc định mới | Nhóm quyết, Claude làm | Các container đang chạy vẫn dùng cấu hình cũ. 06/12: cấu hình mặc định giờ là `configs/public/ops_zenodo_daily.yaml`; bảng của kho vận hành đã đổi (thêm cột cận dưới, cận trên của khoảng dự báo), nên phải bắt đầu với volume `ops-data` mới, không dùng lại kho cũ |
 | Quyết định có tự deploy lên máy chủ không (cần khóa SSH lưu trên GitHub) | Nhóm | Hiện máy chủ tự kéo image: tài liệu 16, mục 3.8 |
 | Đồng ý cài PyTorch để thử model huấn luyện sẵn (Chronos) trên Zenodo | Nhóm | Khoảng 1–2 GB; phần thí nghiệm của kế hoạch v4 |
 | Quyết định có xóa file PDF sách Chip Huyen khỏi lịch sử git không | Nhóm | Đang được git theo dõi ở `docs/references/`; xóa khỏi lịch sử phải viết lại lịch sử |
+| Sửa các tài liệu còn mô tả hệ thống mô phỏng / đặt hàng (tài liệu 08, 10, 16, 17, bản artifact đã chia sẻ; báo cáo 06/12 đã viết lại cùng ngày) | Nhóm quyết, Claude làm | Code đã đổi 06/12 (mục đầu ngày 06/12); tài liệu chưa sửa |
+| Tìm căn cứ cho giãn cách train lại 14 ngày và dung sai gate 5% (còn "CHƯA CÓ CĂN CỨ") | Nhóm / Claude | Ngưỡng cảnh báo, lịch train lại, shadow đã có căn cứ trên năm dev 2018 (báo cáo 06/12, mục 5) |
+| Thử cách khởi động khác cho lớp hiệu chỉnh khoảng dự báo | Nhóm / Claude | Năm 2019 khoảng tháng 1–2 bị nới quá rộng (báo cáo 06/12, mục 5.5). Không còn năm dev thứ hai để chọn: cần nhóm quyết cách đánh giá |
+| Sửa dự báo thấp hơn thực tế khi nhu cầu tăng đều | Nhóm / Claude | Ví dụ dự báo tỷ số so với trung bình 28 ngày thay vì số tuyệt đối; chọn trên năm dev |
+| Chọn thêm dữ liệu thật đưa vào pipeline | Nhóm | Ứng viên: chuỗi cấp cứu / thường của Zenodo trong vòng lặp, Ghana (nhu cầu theo tháng, không có giấy phép), bảng tổng hợp theo tháng của bệnh viện (riêng tư) |

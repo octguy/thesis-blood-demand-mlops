@@ -1,6 +1,6 @@
 # Nhận xét luận văn tham khảo
 
-> File: [`docs/references/230101044_Nguyễn Thị Huệ.pdf`](../references/230101044_Nguy%E1%BB%85n%20Th%E1%BB%8B%20Hu%E1%BB%87.pdf)
+> File: `docs/references/230101044_Nguyễn Thị Huệ.pdf` (lưu cục bộ, không đưa lên Git do bản quyền)
 > **"Phát hiện khách hàng rời bỏ trong lĩnh vực bảo hiểm nhân thọ sử dụng dữ liệu chuỗi thời gian"** — Luận văn Thạc sĩ KHMT, UIT, 2026 (104 trang). GVHD: TS. Võ Nguyễn Lê Duy.
 
 ---

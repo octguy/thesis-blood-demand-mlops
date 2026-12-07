@@ -1,6 +1,6 @@
 # Quy trình MLOps chi tiết, từng bước
 
-> Nguồn chính: *Designing Machine Learning Systems* (Chip Huyen, 2022). Số trang ghi theo bản PDF trong [`docs/references/`](../references/).
+> Nguồn chính: *Designing Machine Learning Systems* (Chip Huyen, 2022). Số trang ghi theo bản PDF lưu cục bộ trong `docs/references/`.
 > File này chỉ nói về **quy trình**: làm gì, theo thứ tự nào, mỗi bước cần đầu vào gì, tạo ra gì, khi nào được xem là xong. Phần tóm tắt cả cuốn sách nằm ở [01-tom-tat-sach-DMLS-MLOps.md](01-tom-tat-sach-DMLS-MLOps.md).
 > Mỗi bước có một mục **"Với đề tài máu"** để ráp vào bài toán dự báo nhu cầu máu.
 

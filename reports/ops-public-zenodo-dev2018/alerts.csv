@@ -1,0 +1,17 @@
+date,rule,level,value,threshold,detail
+2018-02-11,demand_drift,WARNING,0.2152941399654579,0.1,PSI nhu cầu 0.22: phân phối thay đổi vừa
+2018-02-17,error_too_high,WARNING,6.029291909755761,5.886868078885203,Pinball TB các phân vị TB 6.029 > 1.5× mức tham chiếu 3.925
+2018-02-28,error_too_high,WARNING,5.957031156990773,5.886868078885203,Pinball TB các phân vị TB 5.957 > 1.5× mức tham chiếu 3.925
+2018-03-07,coverage_too_low,WARNING,0.5,0.5020547945205479,khoảng dự báo chỉ chứa số thực tế ở 50% số ngày < 50%
+2018-03-11,demand_drift,CRITICAL,0.26471021458226796,0.25,PSI nhu cầu 0.26: phân phối thay đổi lớn
+2018-03-21,coverage_too_low,WARNING,0.5,0.5020547945205479,khoảng dự báo chỉ chứa số thực tế ở 50% số ngày < 50%
+2018-04-12,coverage_too_low,WARNING,0.5,0.5020547945205479,khoảng dự báo chỉ chứa số thực tế ở 50% số ngày < 50%
+2018-04-15,demand_drift,CRITICAL,0.3083985090803706,0.25,PSI nhu cầu 0.31: phân phối thay đổi lớn
+2018-04-20,coverage_too_low,WARNING,0.5,0.5020547945205479,khoảng dự báo chỉ chứa số thực tế ở 50% số ngày < 50%
+2018-04-29,coverage_too_low,WARNING,0.5,0.5020547945205479,khoảng dự báo chỉ chứa số thực tế ở 50% số ngày < 50%
+2018-10-07,demand_drift,WARNING,0.11737936274286835,0.1,PSI nhu cầu 0.12: phân phối thay đổi vừa
+2018-12-21,error_too_high,WARNING,6.005869631318385,5.886868078885203,Pinball TB các phân vị TB 6.006 > 1.5× mức tham chiếu 3.925
+2018-12-22,error_too_high,CRITICAL,6.369275719453299,6.298156291399475,Pinball TB các phân vị TB 6.369 > 1.6× mức tham chiếu 3.925
+2018-12-22,coverage_too_low,WARNING,0.5,0.5020547945205479,khoảng dự báo chỉ chứa số thực tế ở 50% số ngày < 50%
+2018-12-23,demand_drift,CRITICAL,0.25818342648382464,0.25,PSI nhu cầu 0.26: phân phối thay đổi lớn
+2018-12-27,coverage_too_low,WARNING,0.5,0.5020547945205479,khoảng dự báo chỉ chứa số thực tế ở 50% số ngày < 50%

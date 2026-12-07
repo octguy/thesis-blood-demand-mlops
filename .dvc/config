@@ -1,0 +1,7 @@
+[core]
+    analytics = false
+    autostage = false
+    remote = r2
+['remote "r2"']
+    url = s3://thesis-blood-demand-private/dvc
+    region = auto

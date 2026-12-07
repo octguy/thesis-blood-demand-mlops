@@ -16,14 +16,12 @@ import streamlit as st
 API = os.environ.get("BLOODCAST_API_URL", "http://127.0.0.1:8000")
 REFRESH = os.environ.get("DASHBOARD_REFRESH", "10s")
 
-# Bảng màu tham chiếu (đã kiểm tra mù màu, 2 chuỗi): xanh = lượng đặt, cam = nhu cầu thực tế.
-PALETTE = {"light": {"order": "#257de0", "actual": "#f47230", "rule": "#666666", "grid": "#e7e7e7"},
-           "dark": {"order": "#338ced", "actual": "#e76624", "rule": "#9c9c9c", "grid": "#303030"}}
+# Bảng màu tham chiếu (đã kiểm tra mù màu, 2 chuỗi): xanh = dự báo (dải nhạt = khoảng 80%), cam = thực tế.
+PALETTE = {"light": {"forecast": "#257de0", "actual": "#f47230", "rule": "#666666", "grid": "#e7e7e7"},
+           "dark": {"forecast": "#338ced", "actual": "#e76624", "rule": "#9c9c9c", "grid": "#303030"}}
 LEVEL = {"CRITICAL": "🔴 Nghiêm trọng", "WARNING": "🟠 Cảnh báo"}
-RULE = {"cost_too_high": "Chi phí cao", "error_too_high": "Sai số cao", "coverage_too_low": "Thiếu hàng nhiều",
+RULE = {"error_too_high": "Sai số cao", "coverage_too_low": "Khoảng dự báo phủ ít",
         "demand_drift": "Nhu cầu thay đổi (PSI)"}
-PRODUCT = {"RBC": "hồng cầu", "FFP": "huyết tương tươi đông lạnh", "PLT_APH": "tiểu cầu gạn tách",
-           "PLT_POOL": "tiểu cầu pool", "CRYO": "tủa lạnh", "WB": "máu toàn phần", "total": "tiểu cầu (Zenodo)"}
 EVENT = {"train": "Train", "gate_pass": "Qua quality gate", "gate_fail": "Trượt quality gate",
          "promote": "Promote (thành champion)", "reject": "Reject (giữ champion cũ)"}
 
@@ -43,44 +41,31 @@ def _mode() -> str:
         return "light"
 
 
-def order_vs_actual(mon: pd.DataFrame, c: dict) -> alt.Chart:
-    long = mon.melt(id_vars="date", value_vars=["order_qty", "actual"], var_name="series", value_name="units")
-    long["Chuỗi"] = long["series"].map({"order_qty": "Lượng đặt", "actual": "Nhu cầu thực tế"})
-    color = alt.Color("Chuỗi:N", scale=alt.Scale(domain=["Lượng đặt", "Nhu cầu thực tế"],
-                                                  range=[c["order"], c["actual"]]),
-                      legend=alt.Legend(orient="top", title=None))
+def forecast_vs_actual(mon: pd.DataFrame, c: dict, unit: str) -> alt.Chart:
+    """Dải = khoảng hiển thị cho người dùng: khoảng đã hiệu chỉnh nếu có, không thì khoảng của model."""
+    if "served_lower" in mon and mon["served_lower"].notna().all():
+        mon = mon.assign(lower=mon["served_lower"], upper=mon["served_upper"])
     x = alt.X("date:T", title=None, axis=alt.Axis(format="%d/%m", tickCount="day" if len(mon) < 21 else "week"))
-    base = alt.Chart(long).encode(x=x, y=alt.Y("units:Q", title="Số túi"), color=color)
-    lines = base.mark_line(strokeWidth=2, interpolate="step-after").transform_filter("datum.series == 'order_qty'") + \
-        base.mark_line(strokeWidth=2).transform_filter("datum.series == 'actual'")
+    band = alt.Chart(mon).mark_area(opacity=0.18, color=c["forecast"]).encode(
+        x=x, y=alt.Y("lower:Q", title=f"Số {unit}"), y2="upper:Q")
+    long = mon.melt(id_vars="date", value_vars=["forecast", "actual"], var_name="series", value_name="units")
+    long["Chuỗi"] = long["series"].map({"forecast": "Dự báo (trung vị)", "actual": "Thực tế"})
+    color = alt.Color("Chuỗi:N", scale=alt.Scale(domain=["Dự báo (trung vị)", "Thực tế"],
+                                                  range=[c["forecast"], c["actual"]]),
+                      legend=alt.Legend(orient="top", title=None))
+    lines = alt.Chart(long).mark_line(strokeWidth=2).encode(x=x, y="units:Q", color=color)
     hover = alt.selection_point(fields=["date"], nearest=True, on="pointerover", empty=False)
-    points = base.mark_point(size=70, filled=True, opacity=0).add_params(hover).encode(
-        opacity=alt.condition(hover, alt.value(1), alt.value(0)),
-        tooltip=[alt.Tooltip("date:T", title="Ngày"), alt.Tooltip("Chuỗi:N"), alt.Tooltip("units:Q", title="Đơn vị")])
-    # Nhãn trực tiếp ở cuối mỗi đường; đường nào cao hơn thì nhãn lệch lên, thấp hơn lệch xuống (không chồng nhau).
-    last = long[long["date"] == long["date"].max()].sort_values("units")
-    labels = None
-    for i, (_, r) in enumerate(last.iterrows()):
-        t = alt.Chart(pd.DataFrame([r])).mark_text(align="left", dx=6, dy=8 if i == 0 else -8, fontSize=12).encode(
-            x="date:T", y="units:Q", text="Chuỗi:N", color=alt.value(c["rule"]))
-        labels = t if labels is None else labels + t
-    return (lines + points + labels).properties(height=280)
-
-
-def _product(series: str | None) -> str:
-    if not series:
-        return "máu"
-    code = series[:-4] if series.endswith("_ALL") else series
-    return PRODUCT.get(code, series)
-
-
-def _fmt(state: dict) -> str:
-    return ",.0f" if state.get("scorer", "liang_cost") == "liang_cost" else ".2f"
+    points = alt.Chart(mon).mark_point(size=70, filled=True, opacity=0, color=c["actual"]).add_params(hover).encode(
+        x=x, y="actual:Q", opacity=alt.condition(hover, alt.value(1), alt.value(0)),
+        tooltip=[alt.Tooltip("date:T", title="Ngày"), alt.Tooltip("actual:Q", title="Thực tế", format=".0f"),
+                 alt.Tooltip("forecast:Q", title="Dự báo", format=".1f"),
+                 alt.Tooltip("lower:Q", title="Cận dưới", format=".1f"), alt.Tooltip("upper:Q", title="Cận trên", format=".1f")])
+    return (band + lines + points).properties(height=280)
 
 
 def rolling_score(mon: pd.DataFrame, ref: float | None, ratio: float, c: dict, label: str, fmt: str) -> alt.Chart:
     d = mon.dropna(subset=["rolling_score"])
-    chart = alt.Chart(d).mark_line(strokeWidth=2, color=c["order"]).encode(
+    chart = alt.Chart(d).mark_line(strokeWidth=2, color=c["forecast"]).encode(
         x=alt.X("date:T", title=None, axis=alt.Axis(format="%d/%m")), y=alt.Y("rolling_score:Q", title=label),
         tooltip=[alt.Tooltip("date:T", title="Ngày"), alt.Tooltip("rolling_score:Q", title=label, format=fmt)])
     if ref:
@@ -104,15 +89,26 @@ def page() -> None:
         return
     c = PALETTE[_mode()]
 
-    target, label, fmt = state.get("target_series"), state.get("score_label", "Chi phí"), _fmt(state)
-    st.title(f"Dự báo nhu cầu {_product(target)} mỗi đêm")
+    target, label, fmt = state.get("target_series"), state.get("score_label", "Điểm"), ".2f"
+    nominal = state.get("nominal_coverage", 0.8)
+    show = state.get("display") or {}
+    unit = show.get("unit") or state.get("score_unit", "đơn vị")
+    st.title(f"Dự báo nhu cầu {show.get('series_label') or target or 'máu'} mỗi đêm")
+    if show.get("data_source"):
+        st.info(show["data_source"])
     shadow = f" · challenger v{state['challenger']} đang chạy shadow" if state.get("challenger") else ""
-    st.caption(f"Chuỗi {target or 'total'} · chấm điểm: {label} (nhỏ hơn là tốt hơn) · đêm gần nhất: "
+    st.caption(f"Chuỗi {target} · chấm điểm: {label}, tính bằng {unit} (nhỏ hơn là tốt hơn) · đêm gần nhất: "
                f"{state.get('last_run_day')} · champion v{state.get('champion')}{shadow}")
 
+    lo, hi = latest["lower"], latest["upper"]
+    calibrated = latest.get("served_lower") is not None
+    if calibrated:
+        lo, hi = latest["served_lower"], latest["served_upper"]
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric(f"Lượng đặt cho {latest['target_date']}", f"{latest['order_qty']:.0f} túi",
-              help=f"Phân vị {latest['quantile']} của nhu cầu dự báo (model v{latest['model_version']})")
+    k1.metric(f"Dự báo cho {latest['target_date']}", f"{latest['forecast']:.0f} {unit}",
+              help=f"Trung vị. Khoảng dự báo {nominal:.0%}{' (đã hiệu chỉnh)' if calibrated else ''}: "
+                   f"{lo:.0f}–{hi:.0f} {unit} "
+                   f"(model v{latest['model_version']})")
     if len(mon):
         mon["date"] = pd.to_datetime(mon["date"])
         mon = mon.sort_values("date")
@@ -122,16 +118,27 @@ def page() -> None:
             v = float(cur["rolling_score"].iloc[0])
             k2.metric(f"{label}, TB cửa sổ giám sát", f"{v:{fmt}}", f"{v - ref:+{fmt}} so với tham chiếu" if ref else None,
                       delta_color="inverse")
-            cov = float(cur["rolling_coverage"].iloc[0])
-            k3.metric("Tỷ lệ ngày đủ hàng (28 ngày)", f"{cov:.0%}",
-                      f"{cov - state['target_coverage']:+.0%} so với mục tiêu" if state.get("target_coverage") else None)
+            served = cur.get("served_rolling_coverage")
+            if calibrated and served is not None and pd.notna(served.iloc[0]):
+                cov = float(served.iloc[0])
+                k3.metric("Thực tế nằm trong khoảng dự báo", f"{cov:.0%} số ngày", f"{cov - nominal:+.0%} so với mục tiêu",
+                          help=f"Khoảng đã hiệu chỉnh, mục tiêu {nominal:.0%}. Khoảng gốc của model: "
+                               f"{float(cur['rolling_coverage'].iloc[0]):.0%}")
+            else:
+                cov = float(cur["rolling_coverage"].iloc[0])
+                ref_cov = state.get("reference_coverage")
+                k3.metric("Thực tế nằm trong khoảng dự báo", f"{cov:.0%} số ngày",
+                          f"{cov - ref_cov:+.0%} so với năm validation" if ref_cov is not None else None,
+                          help=f"Danh nghĩa {nominal:.0%}; năm validation đạt {ref_cov:.0%}" if ref_cov is not None else None)
     k4.metric("Cảnh báo (tổng)", len(alerts))
 
     if len(mon):
-        st.subheader("Lượng đặt và nhu cầu thực tế")
-        st.altair_chart(order_vs_actual(mon, c), use_container_width=True)
+        st.subheader(f"Dự báo, khoảng dự báo {nominal:.0%} và thực tế")
+        st.altair_chart(forecast_vs_actual(mon, c, unit), use_container_width=True)
         st.subheader(f"{label}: trung bình cửa sổ giám sát")
-        st.altair_chart(rolling_score(mon, state.get("reference_score"), 1.5, c, label, fmt), use_container_width=True)
+        ratio = (state.get("rule_thresholds") or {}).get("score_ratio_warning", 1.5)
+        st.altair_chart(rolling_score(mon, state.get("reference_score"), round(ratio, 2), c, label, fmt),
+                        use_container_width=True)
         with st.expander("Bảng số liệu giám sát"):
             st.dataframe(mon.sort_values("date", ascending=False), hide_index=True, use_container_width=True)
 

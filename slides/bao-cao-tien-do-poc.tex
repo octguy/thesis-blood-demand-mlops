@@ -1,0 +1,2363 @@
+% !TEX program = xelatex
+\documentclass[aspectratio=169,8pt]{beamer}
+
+% ============================================================================
+% THEME & FONT (XeLaTeX + Tiếng Việt chuẩn xác)
+% ============================================================================
+\usetheme[progressbar=frametitle,numbering=fraction,sectionpage=progressbar]{metropolis}
+\usepackage{fontspec}
+\setsansfont{Liberation Sans}
+\setmonofont[Scale=0.84]{Noto Sans Mono}
+
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{colortbl}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+\usepackage[most]{tcolorbox}
+\usepackage{hyperref}
+
+% ============================================================================
+% MÀU SẮC CHỦ ĐẠO (KHOA HỌC — Y TẾ — KỸ THUẬT MLOPS)
+% ============================================================================
+\definecolor{navy}{HTML}{0F172A}
+\definecolor{cobalt}{HTML}{1D4ED8}
+\definecolor{cobaltsoft}{HTML}{EFF6FF}
+\definecolor{teal}{HTML}{0F766E}
+\definecolor{tealsoft}{HTML}{F0FDFA}
+\definecolor{ink}{HTML}{1E293B}
+\definecolor{inkmuted}{HTML}{475569}
+\definecolor{surface}{HTML}{F8FAFC}
+\definecolor{slatesoft}{HTML}{F1F5F9}
+\definecolor{slateborder}{HTML}{CBD5E1}
+\definecolor{okgreen}{HTML}{15803D}
+\definecolor{oksoft}{HTML}{F0FDF4}
+\definecolor{warnamber}{HTML}{B45309}
+\definecolor{warnsoft}{HTML}{FFFBEB}
+\definecolor{badred}{HTML}{B91C1C}
+\definecolor{badsoft}{HTML}{FEF2F2}
+
+\setbeamercolor{background canvas}{bg=surface}
+\setbeamercolor{normal text}{fg=ink}
+\setbeamercolor{frametitle}{bg=navy,fg=white}
+\setbeamercolor{title}{fg=navy}
+\setbeamercolor{subtitle}{fg=inkmuted}
+\setbeamercolor{section title}{fg=navy}
+\setbeamercolor{progress bar}{fg=cobalt,bg=slateborder}
+\setbeamercolor{alerted text}{fg=cobalt}
+\setbeamercolor{itemize item}{fg=cobalt}
+\setbeamercolor{itemize subitem}{fg=inkmuted}
+\setbeamercolor{enumerate item}{fg=cobalt}
+\setbeamercolor{footline}{fg=inkmuted}
+
+\setbeamerfont{frametitle}{size=\normalsize,series=\bfseries}
+\setbeamerfont{title}{size=\Large,series=\bfseries}
+\setbeamerfont{subtitle}{size=\small}
+
+% Bật speaker notes khi biên dịch bản sổ tay thuyết trình (\def\withnotes{1})
+\ifdefined\withnotes
+  \setbeameroption{show notes}
+  \setbeamertemplate{note page}{%
+    \begin{tcolorbox}[
+      colback=cobaltsoft,colframe=cobalt,boxrule=0.8pt,arc=3pt,
+      left=10pt,right=10pt,top=8pt,bottom=8pt,
+      title={\bfseries\small Ghi chú thuyết trình --- Slide \insertframenumber\ (\insertframetitle)},
+      coltitle=white,colbacktitle=cobalt
+    ]
+    \footnotesize\setlength{\parskip}{4pt}
+    \insertnote
+    \end{tcolorbox}
+  }
+\fi
+
+% ============================================================================
+% HỘP NỘI DUNG TÙY BIẾN (TCOLORBOX)
+% ============================================================================
+\newtcolorbox{principlebox}[1]{
+  colback=cobaltsoft,colframe=cobalt,boxrule=0.6pt,leftrule=3pt,arc=2.5pt,
+  left=6pt,right=6pt,top=3.5pt,bottom=3.5pt,
+  title={\textbf{#1}},fonttitle=\scriptsize\bfseries,coltitle=cobalt,
+  colbacktitle=cobaltsoft,boxed title style={empty},attach title to upper={\par\vspace{1.5pt}},
+  fontupper=\scriptsize
+}
+\newtcolorbox{okbox}[1]{
+  colback=oksoft,colframe=okgreen,boxrule=0.6pt,leftrule=3pt,arc=2.5pt,
+  left=6pt,right=6pt,top=3.5pt,bottom=3.5pt,
+  title={\textbf{#1}},fonttitle=\scriptsize\bfseries,coltitle=okgreen,
+  colbacktitle=oksoft,boxed title style={empty},attach title to upper={\par\vspace{1.5pt}},
+  fontupper=\scriptsize
+}
+\newtcolorbox{warnbox}[1]{
+  colback=warnsoft,colframe=warnamber,boxrule=0.6pt,leftrule=3pt,arc=2.5pt,
+  left=6pt,right=6pt,top=3.5pt,bottom=3.5pt,
+  title={\textbf{#1}},fonttitle=\scriptsize\bfseries,coltitle=warnamber,
+  colbacktitle=warnsoft,boxed title style={empty},attach title to upper={\par\vspace{1.5pt}},
+  fontupper=\scriptsize
+}
+\newtcolorbox{riskbox}[1]{
+  colback=badsoft,colframe=badred,boxrule=0.6pt,leftrule=3pt,arc=2.5pt,
+  left=6pt,right=6pt,top=3.5pt,bottom=3.5pt,
+  title={\textbf{#1}},fonttitle=\scriptsize\bfseries,coltitle=badred,
+  colbacktitle=badsoft,boxed title style={empty},attach title to upper={\par\vspace{1.5pt}},
+  fontupper=\scriptsize
+}
+\newtcolorbox{neutralbox}[1]{
+  colback=white,colframe=slateborder,boxrule=0.6pt,leftrule=2.5pt,arc=2.5pt,
+  left=6pt,right=6pt,top=3.5pt,bottom=3.5pt,
+  title={\textbf{#1}},fonttitle=\scriptsize\bfseries,coltitle=navy,
+  colbacktitle=white,boxed title style={empty},attach title to upper={\par\vspace{1.5pt}},
+  fontupper=\scriptsize
+}
+
+\newcommand{\code}[1]{\texttt{\color{navy}#1}}
+\newcommand{\tagpill}[2]{\colorbox{#1}{\textcolor{white}{\tiny\bfseries\,#2\,}}}
+\newcommand{\approxnum}{\ensuremath{\approx}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+
+% ============================================================================
+% KIỂU TRÌNH BÀY EDITORIAL CHO SLIDE PHÂN TÍCH SÂU (KHÔNG DÙNG CARD GRID / TABLE)
+% ============================================================================
+\newcommand{\divehead}[2][navy]{%
+  {\color{#1}\rule[-1.5pt]{2.2pt}{8.5pt}\hspace{4.5pt}\footnotesize\bfseries #2}\par\vspace{2.5pt}%
+}
+\newcommand{\diverule}{%
+  \vspace{4pt}{\color{slateborder}\hrule height 0.45pt}\vspace{4pt}%
+}
+\newcommand{\paperbar}[3]{%
+  {\scriptsize\color{inkmuted}%
+    \textbf{\color{navy}Phạm vi:} #1\quad\textcolor{slateborder}{|}\quad
+    \textbf{\color{navy}Đánh giá:} #2\quad\textcolor{slateborder}{|}\quad
+    \textbf{\color{cobalt}MLOps:} #3%
+  }\par\vspace{3pt}{\color{slateborder}\hrule height 0.5pt}\vspace{5pt}%
+}
+\newcommand{\mlopsstrip}[2]{%
+  \vspace{5pt}\noindent
+  \begin{tcolorbox}[
+    colback=cobaltsoft,colframe=cobalt,boxrule=0pt,leftrule=2.5pt,arc=0pt,
+    left=7pt,right=7pt,top=4pt,bottom=4pt,fontupper=\scriptsize
+  ]
+    \textbf{\color{cobalt}#1}\enspace #2
+  \end{tcolorbox}%
+}
+\newcommand{\warnstrip}[2]{%
+  \vspace{5pt}\noindent
+  \begin{tcolorbox}[
+    colback=warnsoft,colframe=warnamber,boxrule=0pt,leftrule=2.5pt,arc=0pt,
+    left=7pt,right=7pt,top=4pt,bottom=4pt,fontupper=\scriptsize
+  ]
+    \textbf{\color{warnamber}#1}\enspace #2
+  \end{tcolorbox}%
+}
+\newcommand{\kpibar}[1]{%
+  \vspace{3pt}\noindent
+  {\color{slateborder}\hrule height 0.45pt}\vspace{3pt}%
+  {\scriptsize #1}\par\vspace{3pt}%
+  {\color{slateborder}\hrule height 0.45pt}\vspace{4pt}%
+}
+
+% ============================================================================
+% THÔNG TIN TIÊU ĐỀ
+% ============================================================================
+\title{Xây dựng Hệ thống MLOps Dự báo Nhu cầu\\Sử dụng Chế phẩm Máu tại Bệnh viện}
+\subtitle{Báo cáo tiến độ PoC: Tổng quan bài toán máu nói chung, minh họa vận hành trên dữ liệu Tiểu cầu công khai (Zenodo) \& Đánh giá tính phù hợp cho trình diễn MLOps}
+\author{Nhóm Khóa luận Tốt nghiệp · Đề tài MLOps cho Ngân hàng Máu Bệnh viện}
+\institute{Nhánh mã nguồn: \code{poc/zenodo-real-data} · PoC chạy trên dữ liệu công khai (CC BY 4.0) · Kèm khảo sát ẩn danh 22 tháng phát máu thật (4 chế phẩm)}
+\date{Tháng 12 / 2026}
+
+\begin{document}
+
+% ============================================================================
+% SLIDE 1 — TRANG BÌA
+% ============================================================================
+\begin{frame}
+  \maketitle
+  \note{
+    \textbf{Định vị ngay trong 30 giây đầu:}\\
+    Đây là khóa luận \textbf{MLOps cho bài toán dự báo nhu cầu sử dụng chế phẩm máu nói chung} tại bệnh viện (hồng cầu, tiểu cầu, huyết tương, tủa lạnh) --- \textbf{KHÔNG phải} khóa luận chỉ tối ưu mô hình dự báo tiểu cầu.\\
+    Dữ liệu tiểu cầu công khai Zenodo chỉ là \textbf{bài toán mẫu (PoC demo workload)} đầu tiên để xây dựng, kiểm thử và chứng minh vòng lặp MLOps chạy thật end-to-end trong lúc tách biệt hoàn toàn với dữ liệu bệnh viện nhạy cảm. Toàn bộ báo cáo hôm nay nhìn mọi bài báo, mọi bộ dữ liệu và mọi quyết định kiến trúc qua \textbf{lăng kính MLOps}.
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 2 — ĐỊNH VỊ KHÓA LUẬN MLOPS & 4 CÂU HỎI TRỌNG TÂM
+% ============================================================================
+\begin{frame}{Định vị Khóa luận MLOps \& 4 Câu hỏi Trọng tâm Buổi Báo cáo}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.55\textwidth}
+      \begin{principlebox}{Trục cốt lõi: Khóa luận MLOps cho Nhu cầu Máu Tổng quát}
+        \begin{itemize}\setlength{\itemsep}{2.5pt}
+          \item \textbf{Đích đến:} Nền tảng MLOps tổng quát dự báo nhu cầu \textbf{các chế phẩm máu} tại bệnh viện (RBC, PLT, FFP, Cryo), vận hành bền bỉ theo vòng lặp hằng đêm (dữ liệu $\to$ dự báo $\to$ giám sát $\to$ tái huấn luyện $\to$ cổng nâng cấp $\to$ hiệu chỉnh).
+          \item \textbf{Vai trò của demo Tiểu cầu (Zenodo):} Là \textbf{bài thử tải công khai đầu tiên} (\code{configs/public/zenodo\_daily.yaml}) --- dùng để chứng minh kiến trúc MLOps chạy thật và \textbf{đánh giá trung thực xem bài toán mẫu này TỐT / DỞ ở điểm nào cho việc trình diễn MLOps}.
+          \item \textbf{Nguyên lý tách lớp:} \emph{Nguyên lý MLOps} giữ bất biến toàn hệ thống; \emph{triển khai trên tiểu cầu} chỉ là 1 cấu hình cụ thể, không trói buộc nền tảng.
+        \end{itemize}
+      \end{principlebox}
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \begin{neutralbox}{4 câu hỏi báo cáo hôm nay trả lời}
+        \begin{enumerate}\setlength{\itemsep}{3pt}
+          \item \textbf{Y văn máu nói chung \& Khoảng trống MLOps:} Các nghiên cứu dự báo nhu cầu máu (RBC, PLT, FFP, WB) đã làm gì --- và vì sao gần như chưa ai giải quyết lớp MLOps?
+          \item \textbf{Dữ liệu công khai \& Tính phù hợp cho Demo MLOps:} Khảo sát 7 nguồn; phân tích thẳng vì sao Zenodo (tiểu cầu), Malaysia, Ghana \textbf{TỐT} hay \textbf{DỞ} để làm demo MLOps?
+          \item \textbf{Mở rộng đa chế phẩm \& Dữ liệu BV thật (mới 07/12):} Từ demo tiểu cầu sang RBC/FFP/Cryo --- đối chiếu trực tiếp trên \textbf{22 tháng (668 ngày) phát máu 4 chế phẩm} đã số hóa \& kiểm định tổng 100\%!
+          \item \textbf{Chứng minh PoC (MLOps · DevOps · ML), Dealbreakers \& Bài học:} Đã chứng minh được gì, chưa chứng minh được gì, điểm tắc nghẽn ở đâu?
+        \end{enumerate}
+      \end{neutralbox}
+    \end{column}
+  \end{columns}
+
+  \note{
+    \textbf{Cách trình bày (1 phút):}
+    Làm rõ ngay ranh giới để hội đồng không hiểu nhầm đề tài thành "bài báo ML dự báo tiểu cầu":\\
+    - Nếu chỉ là bài toán ML dự báo tiểu cầu, ta sẽ dành 80\% thời gian để đua mô hình sâu hơn, giảm thêm 0,3\% MAE.\\
+    - Vì đây là \textbf{khóa luận MLOps cho nhu cầu máu nói chung}, câu hỏi quan trọng nhất là: \emph{làm sao xây dựng một nền tảng vận hành đáng tin cậy, đúng cỡ cho bệnh viện, tách biệt được lõi MLOps dùng chung với phần đặc thù chế phẩm --- và bản demo tiểu cầu hiện tại đã kiểm chứng được những phần nào của nền tảng đó, còn hở ở đâu?}
+  }
+\end{frame}
+
+% ============================================================================
+% PHẦN 1 — Y VĂN DỰ BÁO NHU CẦU MÁU & KHOẢNG TRỐNG MLOPS (1 SLIDE / BÀI BÁO)
+% ============================================================================
+\section{1. Các nghiên cứu Dự báo Nhu cầu Máu\\\& Khoảng trống MLOps (24 Bài báo chi tiết)}
+
+% ============================================================================
+% BẢN ĐỒ TỔNG QUAN 22 CÔNG TRÌNH
+% ============================================================================
+\begin{frame}{Bản đồ 24 Công trình Dự báo Nhu cầu Máu: Mạnh về ML/OR, Trống về MLOps}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.61\textwidth}
+      \tiny
+      \setlength{\tabcolsep}{3pt}
+      \begin{tabularx}{\textwidth}{L{1.85cm} L{2.4cm} L{1.35cm} Y}
+        \toprule
+        \textbf{Nhóm bài} & \textbf{Công trình (1 slide/bài sau đây)} & \textbf{Chế phẩm} & \textbf{Mức độ MLOps / Vận hành thực tế} \\
+        \midrule
+        \textbf{A. Theo ngày (BV / Trung tâm máu)} (7 bài) & Guan 2017 · Schilling 2022 · Motamedi 2024 · Li 2021 · Mirjalili 2022 · Abouee-Mehrizi 2025 · Fanoodi 2019 & PLT, RBC & \textbf{Level 0 (Offline):} có rolling refit 7/28d nhưng không có drift alert, promotion gate, shadow hay CI/CD. \\
+        \addlinespace[2pt]
+        \textbf{B. Cấp tháng / 4 tuần / cung} (4 bài) & Shih 2019 · Sarvestani 2022 · Twumasi 2022 · Nandi 2020 & RBC, 8 ABO, Tổng máu & \textbf{Level 0 (Tĩnh):} chuỗi 84--96 điểm, train/test 1 lần; một số không tách test hoặc rò rỉ điền thiếu toàn chuỗi. \\
+        \addlinespace[2pt]
+        \textbf{C. Target, Trả về, Tự chọn \& Review} (7 bài) & Sun 2021 · Farrington 2024 · Turkulainen 2022 · Maynard 2023 · Li 2023 · Oliveira 2020 · Xie 2025 & RBC, PLT, Đa chế phẩm & \textbf{Turkulainen 2022} gần MLOps nhất (AUTO-N); \textbf{Maynard 2023}: chỉ \textbf{1/93 bài} (Quinn 2019) chạy thật! \\
+        \addlinespace[2pt]
+        \textbf{D. Tiền thân OR/DFL \& Zenodo} (6 bài) & Bertsimas 2020 · Oroojlooyjadid 2020 · Elmachtoub 2022 · Luo 2020--21 · Abolghasemi 2023 · Liang 2026 & PLT, RBC, Đa viện & \textbf{Dưới Level 0 về tái lập:} Liang 2026 lộ 6 lỗi không chạy lại được, chia ngẫu nhiên 70/30, thiếu lockfile \& validation. \\
+        \bottomrule
+      \end{tabularx}
+    \end{column}
+    \begin{column}{0.37\textwidth}
+      \begin{riskbox}{2 đính chính khi tự đọc bài gốc}
+        \begin{enumerate}\setlength{\itemsep}{2pt}
+          \item \textbf{Maynard 2023 chép sai Mirjalili 2022:} gộp nhầm số 2 bệnh viện HGH \& JH (chi tiết ở Slide Bài 5 \& 14).
+          \item \textbf{Shih 2019 (Đài Loan):} là \emph{nguồn cung} RBC, không có tập test tách biệt, đo MAE vs $R^2$ không cùng thang (Slide Bài 7).
+        \end{enumerate}
+      \end{riskbox}
+      \vspace{3pt}
+      \begin{neutralbox}{Bối cảnh VN \& Nền tảng MLOps (Tài liệu 15 \& 17)}
+        Đã đọc bổ sung toàn văn \textbf{Fanoodi 2019, Li 2023, Liang EC, Sun phụ lục}, tóm tắt \textbf{Quinn 2019} (Cerner), \textbf{Nguyễn \& Nguyễn 2025} (IU-ĐHQG-HCM, GPR--SARIMA, tóm tắt) và \textbf{5 bài nền tảng MLOps} (Sculley 2015, Kreuzberger 2023, Feng 2022, CQR, ACI).
+      \end{neutralbox}
+    \end{column}
+  \end{columns}
+
+  \note{
+    \textbf{Cách trình bày (1 phút):}
+    24 slide tiếp theo bóc tách từng bài báo đã đọc toàn văn trong 4 nhóm (A: bệnh viện theo ngày; B: tháng/4 tuần/cung; C: target, trả túi, tự chọn model \& tổng quan; D: tiền thân OR/DFL và bài gốc Zenodo). Mỗi slide đều soi trên cùng 4 trục thống nhất: (1) Bối cảnh/Dữ liệu, (2) Phương pháp/Kết quả, (3) Phản biện kỹ thuật, và (4) Khoảng trống \& Bài học cho hệ thống MLOps máu tổng quát.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 1/22 — GUAN ET AL. (2017, PNAS) — STANFORD
+% ============================================================================
+\begin{frame}{[1/24] Guan et al. (2017, \emph{PNAS}) --- Stanford: Tối ưu thẳng Giảm hủy Tiểu cầu}
+  \paperbar{Tiểu cầu · 2 BV Stanford (880 ngày)}{Train 200d, refit 7d (hồi cứu)}{Level 0 --- thiếu gate \& giám sát EHR}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Bối cảnh, Dữ liệu \& Feature}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Nơi \& Chế phẩm:} 2 bệnh viện Stanford (Mỹ), tiểu cầu (mất 2 ngày xét nghiệm, còn \textbf{3 ngày} hạn dùng tại viện).
+          \item \textbf{Quy mô:} 29 tháng liên tiếp (\textbf{880 ngày}, \approxnum 30.000 lượt truyền). Trung bình \textbf{35,4 đơn vị/ngày} (ngày thường 38,4 vs cuối tuần 27,8; giảm \textbf{28\%}).
+          \item \textbf{43 feature từ EHR:} 9 xét nghiệm công thức máu bất thường (TB 7 ngày), số bệnh nhân (census) tại 26 khoa/phòng, \textbf{lượng dùng tuần trước}, thứ trong tuần.
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Phương pháp \& Kết quả chính}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Model:} Hồi quy L1 (dạng LASSO) đặt hàm mục tiêu trực tiếp là \textbf{tối thiểu số đơn vị hủy}, kèm ràng buộc cuối ngày còn $\ge 30$ đơn vị tươi.
+          \item \textbf{Đánh giá theo thời gian:} train 200 ngày đầu, \textbf{refit định kỳ mỗi 7 ngày} trên 680 ngày còn lại.
+          \item \textbf{Kết quả mô phỏng:} tỷ lệ hủy giảm từ \textbf{10,5\% $\to$ 3,2\%} (\approxnum 1.400 $\to$ 430 đơn vị/năm, tiết kiệm \approxnum 950 đơn vị/năm), \textbf{0 ngày thiếu}.
+          \item \textbf{Feature mạnh nhất:} census khoa H1 (trọng số 4,75) và \textbf{lượng dùng tuần trước (4,51)}.
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[warnamber]{Phản biện \& Giới hạn kỹ thuật}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Không báo sai số dự báo} (MAE, RMSE, Pinball) $\Rightarrow$ không tách được lợi ích đến từ dự báo tốt hay từ chính sách đặt mới.
+          \item \textbf{Thiếu baseline tồn kho đối chứng:} chỉ so với lịch sử vận hành cũ, không so với một chính sách \code{(s, S)} hay base-stock đơn giản.
+          \item \textbf{Sai lệch nhỏ trong bài:} con số tiết kiệm ghi hơi lệch nhau giữa các đoạn (950 vs 970 đơn vị/năm); toàn bộ là mô phỏng hồi cứu, chưa chạy tiến cứu.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Rủi ro schema EHR:} phụ thuộc tới 43 bảng lâm sàng rất dễ gãy pipeline khi bệnh viện đổi mã khoa/xét nghiệm. \textbf{Ứng dụng vào \code{bloodcast}:} Vì \emph{lượng dùng tuần trước \& thứ} vẫn nằm top feature ngay cả khi có 43 biến EHR, hệ thống MLOps máu nên \textbf{bắt đầu gọn từ nhật ký kho + lịch} trước khi nối thêm EHR.}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Guan 2017 trên \emph{PNAS} là bài đặt nền móng cho dự báo máu theo ngày gắn với EHR. Hai bài học lớn cho nền tảng MLOps của ta: (1) lượng dùng lịch sử và thứ trong tuần đã mang phần lớn tín hiệu, giúp ta xây vòng lặp MLOps gọn nhẹ không phụ thuộc ngay vào 43 cột EHR dễ gãy schema; (2) refit 7 ngày không có quality gate chặn lỗi là một rủi ro vận hành mà khóa luận đã xử lý.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 2/22 — SCHILLING ET AL. (2022, JMIR) — AACHEN
+% ============================================================================
+\begin{frame}{[2/24] Schilling et al. (2022, \emph{JMIR}) --- Aachen: RMSE thấp $\neq$ Tồn kho rẻ}
+  \paperbar{Tiểu cầu · BV ĐH Aachen (11 năm / 4.018d)}{Rolling 28d + blocked 5-fold CV}{Gần Level 1 --- thiếu gate, rò tham số kho}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Bối cảnh, Dữ liệu \& Feature}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Nơi \& Chế phẩm:} BV ĐH Aachen (Đức), tiểu cầu (hạn còn 4 ngày). Chỉ gọi người hiến T2--T6 (đơn T5 phải gánh 4 ngày); thiếu phải mua khẩn giá gần gấp đôi (\approxnum 350 USD).
+          \item \textbf{Quy mô:} \textbf{11 năm} (2008--2018, \textbf{4.018 ngày}, 46.205 truyền), TB \textbf{11,5/ngày} (SD 6,02).
+          \item \textbf{81 feature:} census nội/ngoại trú, \textbf{số ca mổ lên lịch ngày mai}, 7 khoảng xét nghiệm tiểu cầu, TB 7 ngày, thứ trong tuần.
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Phương pháp \& Kết quả chính}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Đánh giá cuốn chiếu:} train 500 ngày, dự báo 28 ngày, \textbf{refit + tune mỗi 28 ngày}, blocked 5-fold CV; gắn mô phỏng FIFO + mức tồn mục tiêu $\alpha$.
+          \item \textbf{Kết quả bất ngờ cực đắt giá:}
+            \begin{itemize}\setlength{\itemsep}{2pt}
+              \item \textbf{Về sai số điểm:} LASSO \textbf{thắng} LSTM (horizon 2d RMSE \textbf{6,77} vs 6,94; horizon 4d \textbf{10,78} vs 11,52).
+              \item \textbf{Về chi phí tồn kho:} \textbf{LSTM lại rẻ hơn LASSO} (\textbf{1,241 vs 1,33 triệu USD}; thiếu 1,68\% vs 2,11\%; hủy \approxnum 5\% vs lịch sử 11\%; tiết kiệm \approxnum 250.000 USD/năm).
+            \end{itemize}
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[warnamber]{Phản biện \& Giới hạn kỹ thuật}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Rò rỉ siêu tham số tồn kho:} các tham số chính sách tồn kho ($\alpha, \beta, \gamma$) được tìm bằng grid search \textbf{trên chính giai đoạn đánh giá} $\Rightarrow$ chi phí báo cáo có xu hướng lạc quan.
+          \item \textbf{Thước đo không phù hợp ngày = 0:} bài dùng MAPE dù bệnh viện quy mô TB 11,5/ngày có những ngày nhu cầu = 0 hoặc rất nhỏ.
+          \item \textbf{81 biến lâm sàng:} chưa đo xem mô hình xuống cấp ra sao khi 1 trong các nguồn HIS bị trễ đồng bộ.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Chuyển hóa vào \code{bloodcast}:} (1) Bỏ tư duy "chỉ tối ưu RMSE" $\to$ dùng \textbf{dự báo phân vị + pinball loss} và đánh giá theo đường đánh đổi kho $(E, U, H, W)$; (2) Giữ kỷ luật tách cứng \textbf{năm Dev 2018 (chọn ngưỡng) / Test 2019 (chạy 1 lần)} để tránh vết xe đổ tối ưu trên tập đánh giá.}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Aachen (Schilling 2022) là bài báo thuyết phục nhất giải thích tại sao hệ thống MLOps máu không được chỉ giám sát RMSE: LASSO có RMSE đẹp hơn LSTM nhưng lại gây mua khẩn nhiều hơn và đắt hơn gần 90.000 USD! Ngoài ra, lỗi dò tham số tồn kho ngay trên giai đoạn đánh giá là bài học trực tiếp cho kỷ luật tách Dev 2018 / Test 2019 của nhóm.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 3/22 — MOTAMEDI ET AL. (2024, PLOS ONE) — HAMILTON TIỂU CẦU
+% ============================================================================
+\begin{frame}{[3/24] Motamedi et al. (2024, \emph{PLOS ONE}) --- Hamilton: Tần suất Refit 1/7/30/90d}
+  \paperbar{Tiểu cầu · 4 BV Hamilton (9 năm)}{Rolling 2018 · refit 1/7/30/90d}{Level 0 --- refit mù, lỗi RMSE < MAE}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Bối cảnh, Dữ liệu \& Feature}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Nơi \& Chế phẩm:} 4 bệnh viện gộp tại Hamilton (Canada, CSDL TRUST), tiểu cầu.
+          \item \textbf{Quy mô:} \textbf{9 năm} (2010--2018, 61.377 lượt truyền), TB \textbf{17,9 đơn vị/ngày} (ngày thường 21,2 vs cuối tuần 12,4; giảm mạnh \textbf{42\%}).
+          \item \textbf{Feature:} Từ $>100$ biến ban đầu, LASSO chọn lọc còn \textbf{29 biến} (14 xét nghiệm, 5 census khoa, 7 cờ thứ, lag ngày trước \& tuần trước).
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Phương pháp \& Kết quả chính}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Thí nghiệm mang đậm chất MLOps:} đánh giá cuốn chiếu năm 2018 với 4 tần suất refit (\textbf{1 / 7 / 30 / 90 ngày}) và 2 độ dài cửa sổ train (\textbf{2 năm vs 8 năm}).
+          \item \textbf{Kết quả (refit mỗi ngày):} \textbf{Prophet} RMSE \textbf{4,20}, LSTM 4,31, Random Forest 4,59, LASSO 4,88, ARIMA 6,70.
+          \item \textbf{Tác động chu kỳ refit:} khi kéo giãn refit lên 7--90 ngày, MAPE vọt lên \textbf{26--37\%}; khi có đủ 8 năm dữ liệu, mô hình đơn biến đã rất mạnh.
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[warnamber]{Phản biện \& Lỗi phát hiện khi đọc kỹ}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Lỗi toán học ngay trên tạp chí \emph{PLOS ONE}:} ở Bảng 3, dòng ARIMA ghi \code{RMSE = 6,70 < MAE = 7,37} --- điều bất khả thi về toán học ($\text{RMSE} \ge \text{MAE}$ luôn đúng)!
+          \item \textbf{Gộp 4 bệnh viện:} làm chuỗi mượt hơn (TB 17,9/ngày) so với dự báo cho từng bệnh viện đơn lẻ; không có mô phỏng tồn kho.
+          \item \textbf{Refit mù quáng:} cứ đến lịch là thay model mới mà không kiểm tra xem bản mới có tệ hơn bản cũ không.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Chuyển hóa vào \code{bloodcast}:} (1) Trực tiếp truyền cảm hứng cho thí nghiệm so chu kỳ \textbf{30 / 90 / 180 ngày / không refit} trên Dev 2018 (tìm ra trên Zenodo 90 ngày là đủ và refit 30 ngày còn tệ hơn năm 2019!); (2) Nhấn mạnh giá trị của \textbf{unit test tự sinh báo cáo} để không bao giờ xuất ra chỉ số vô lý như $\text{RMSE} < \text{MAE}$.}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Motamedi 2024 là một trong số hiếm các bài đặt câu hỏi mang hơi hướng MLOps: \emph{"bao lâu nên train lại mô hình một lần và giữ cửa sổ lịch sử dài bao nhiêu?"}. Tuy nhiên họ dừng ở so sánh offline và thậm chí để lọt lỗi toán học \code{RMSE < MAE} vào bảng công bố --- điều mà pipeline tự động kèm 107 unit test trong repo của nhóm chặn triệt để.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 4/22 — LI, CHIANG, DOWN, HEDDLE (2021, ORHC) — HAMILTON HỒNG CẦU
+% ============================================================================
+\begin{frame}{[4/24] Li et al. (2021, \emph{ORHC}) --- Hamilton: Hồng cầu (RBC) \& Chu kỳ đặt 2 lần/tuần}
+  \paperbar{Hồng cầu RBC · Hamilton (11 năm)}{Train 2008--17 / Test 2018 (1 lần)}{Level 0 --- rò test vào chọn feature}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Bối cảnh, Dữ liệu \& Feature}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Nơi \& Chế phẩm:} Mạng lưới Hamilton (CSDL TRUST), \textbf{hồng cầu lắng (RBC)} --- chế phẩm chiếm tỷ trọng lớn nhất kho máu (hạn 35--42 ngày).
+          \item \textbf{Quy mô:} \textbf{11 năm} (2008--2018, \textbf{369.481 lượt truyền}), TB \textbf{93 đơn vị/ngày} (SD 27). Chia train 2008--2017, test 2018.
+          \item \textbf{Feature:} 22 biến gồm lịch sử truyền, yếu tố thời gian, đặc trưng bệnh viện \& xu hướng từ phân rã chuỗi.
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Phương pháp \& Kết quả chính}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Kiến trúc lai:} phân rã mùa vụ \textbf{STL + XGBoost} kết hợp chính sách tồn kho \code{(s, S)} cải tiến theo 2 chế độ đặt hàng: hằng ngày vs \textbf{2 lần/tuần}.
+          \item \textbf{Kết quả dự báo:} STL+XGBoost đạt RMSE \textbf{20,3} (MAPE 16,94\%; LSTM MAPE 16,50\% nhỉnh hơn nhẹ).
+          \item \textbf{Kết quả tồn kho:} giảm tồn kho TB \textbf{$-$41\%} (1.317 $\to$ 781 đơn vị), tỷ lệ hủy $\to \mathbf{0}$, tổng chi phí còn \textbf{57,7--60,2\%} --- đáng chú ý: \textbf{đặt 2 lần/tuần (57,7\%) còn rẻ hơn đặt hằng ngày (60,2\%)!}
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[warnamber]{Phản biện \& Lỗi quy trình nghiêm trọng}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Data leakage tự thừa nhận:} bài viết ghi rõ đã \textbf{sử dụng tập test năm 2018 trong bước chọn biến (feature selection)} $\Rightarrow$ đánh giá ngoài mẫu không còn sạch.
+          \item \textbf{Gộp tất cả nhóm máu ABO/Rh:} chưa tách riêng 8 nhóm máu (trong đó O$-$, AB$-$ rất thưa và có truyền chéo).
+          \item \textbf{Trích dẫn chênh nhẹ:} scoping review Maynard 2023 ghi bài này (bản tạp chí 2022) giảm 43\% chi phí, thực chất bản gốc là còn 57,7--60,2\% (giảm 40--42\%).
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Giá trị cho bài toán máu tổng quát:} Chứng minh \textbf{RBC vận hành theo chu kỳ đặt 2 lần/tuần} là tự nhiên và kinh tế hơn đặt hằng ngày $\Rightarrow$ cơ sở trực tiếp cho đề xuất \textbf{target đỉnh chu kỳ $P_k$} và tách lịch MLOps theo từng chế phẩm trong khóa luận!}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Bài Li 2021 là cột mốc quan trọng nhất của nhóm \textbf{hồng cầu (RBC)} trong bài toán máu nói chung. Nó cho ta hai bài học sắc nét: (1) khác với tiểu cầu đặt hằng ngày, hồng cầu nên dự báo và đặt theo chu kỳ 2 lần/tuần (giảm 41\% tồn kho, hủy về 0); (2) ngay cả bài đăng tạp chí uy tín vẫn dính lỗi dùng tập test để chọn feature --- minh chứng cho sự cần thiết của kiểm thử chống leakage tự động trong CI.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 5/22 — ABOUEE-MEHRIZI / MIRJALILI (2022, POMS & TRANSFUSION)
+% ============================================================================
+\begin{frame}{[5/24] Mirjalili / Abouee-Mehrizi (2022, \emph{POMS} \& \emph{Transfusion}): Học thẳng mức tồn}
+  \paperbar{Tiểu cầu · 2 BV lẻ HGH \& JH (3 năm)}{Train 2015--16 / Test 2017}{Level 0 --- hệ số tĩnh, overfit +87\%}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Bối cảnh, Dữ liệu \& Định nghĩa nghiệp vụ}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Nơi \& Chế phẩm:} 2 bệnh viện \textbf{đơn lẻ} ở Hamilton (CSDL TRUST, 2015--2017): \textbf{HGH} nhỏ (TB 5,4/ngày, SD 3,6) và \textbf{JH} lớn (TB 11,5/ngày, SD 4,7); cả hai đều \textbf{overdispersed} mạnh hơn Poisson.
+          \item \textbf{Định nghĩa sáng tạo:} dữ liệu không ghi đơn thường/khẩn $\Rightarrow$ coi \textbf{túi giao ngoài khung 8h--16h là đơn khẩn cấp}.
+          \item \textbf{52 feature (6 nhóm):} 23 cờ thứ/tháng/\textbf{trước 1 ngày \& sau 2 ngày lễ}, TB tuần trước, xét nghiệm tiểu cầu, census. Có công bố code mẫu Python trên GitHub.
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Phương pháp \& Kết quả (Train 2015--16 / Test 2017)}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Giới hạn vật lý của dự báo 1 BV:} hồi quy 52 biến chỉ đạt \textbf{$R^2 = 17\%$ (HGH) và $32\%$ (JH)} ngoài mẫu!
+          \item \textbf{Học thẳng mức tồn tuyến tính (base-stock):} tối thiểu hóa chi phí hủy + khẩn, có mô phỏng tuổi túi (1--5d) phụ thuộc lượng đặt.
+          \item \textbf{Kết quả bản \emph{Transfusion} ($c=1$):} \textbf{HGH} hủy 8,67\% $\to$ \textbf{2,54\%}, khẩn 13,86\% $\to$ \textbf{4,01\%}; \textbf{JH} hủy 2,28\% $\to$ \textbf{0,05\%}, khẩn 8,48\% $\to$ \textbf{0,44\%}.
+          \item \textbf{So "học thẳng" vs "Lasso-rồi-đặt":} thắng 6\% khi $c=1$, nhưng \textbf{thua 10\% khi $c=6$}.
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[badred]{Phản biện \& Đính chính lỗi trích dẫn của Maynard 2023}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Overfitting rất mạnh khi nhiều feature:} 52 biến làm chi phí ngoài mẫu vọt tới \textbf{+87\%} so với trong mẫu khi $c=6$; dùng ít feature (25 biến hoặc chỉ thứ) ổn định hơn nhiều!
+          \item \textbf{Tính mạnh yếu của feature:} thứ trong tuần + cờ trước/sau lễ + TB tuần trước mạnh nhất; biến từng bệnh nhân có sức dự báo thấp.
+          \item \textbf{Đính chính trích dẫn:} Review Maynard 2023 chép sai thành "hủy 4,01\% $\to$ 2,54\%, thiếu 0,44\% $\to$ 0,05\%" (trộn lẫn tỷ lệ thiếu của HGH với hủy của JH!).
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Chuyển hóa vào \code{bloodcast}:} (1) Chứng minh dự báo theo ngày ở 1 BV nhỏ \emph{khó về bản chất} ($R^2 = 17\%$), nên hệ thống MLOps phải ưu tiên \textbf{bộ feature gọn, ổn định} (cờ trước/sau lễ + lag); (2) Không vội chạy theo "học thẳng ra quyết định" vì không thắng chắc "dự báo rồi đặt" khi tỷ lệ phạt $c$ cao.}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Cặp bài POMS + Transfusion 2022 của nhóm Hamilton cực kỳ đáng giá cho góc nhìn thực tế của khóa luận: ở quy mô 1 bệnh viện nhỏ, 52 biến lâm sàng chỉ giải thích được 17\% phương sai và dễ overfit tới +87\% chi phí ngoài mẫu. Do đó chiến lược MLOps an toàn cho bệnh viện là giữ bộ feature ít nhưng bền (lịch, trước/sau lễ, lag) và kiểm soát chặt overfitting qua OOS gate.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 6/22 — ABOUEE-MEHRIZI, MIRJALILI, SARHANGIAN (2025, ARXIV)
+% ============================================================================
+\begin{frame}{[6/24] Abouee-Mehrizi et al. (2025, arXiv) --- MDP/ADP vs Chính sách \code{(s, S)} Đơn giản}
+  \paperbar{Tiểu cầu · BV HGH (3.965 lượt)}{Train 2015--16 / Test 2017 (mô phỏng)}{Level 0 --- tham số tuổi túi tĩnh}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Bối cảnh \& Bài toán}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Nơi \& Chế phẩm:} BV HGH (Hamilton, TRUST), tiểu cầu; dùng 3.965 lượt truyền 2015--2016 để ước lượng, đánh giá ngoài mẫu trên năm \textbf{2017}.
+          \item \textbf{Giả thuyết nghiên cứu:} Hạn dùng còn lại khi túi máu đến bệnh viện \textbf{không cố định} mà phụ thuộc ngược vào lượng đặt hàng (đặt nhiều $\Rightarrow$ trung tâm giao thêm túi cũ hơn).
+          \item \textbf{Feature duy nhất:} thứ trong tuần, khớp phân phối \textbf{negative binomial} (TB 5,4/ngày, phương sai 12,3).
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Phương pháp \& Kết quả chính}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Mô hình:} Viết bài toán tồn kho thành MDP 4 loại chi phí (hết hạn, thiếu, tồn, phí đặt) và giải bằng \textbf{Xấp xỉ Quy hoạch Động (ADP)} (sai lệch $<2\%$ so với nghiệm tối ưu trên dữ liệu giả lập).
+          \item \textbf{Kết quả so với thực tế HGH 2017} (thiếu 13,9\%, hủy 8,7\%): ADP giảm số ngày đặt \textbf{$-34{,}8\%$}, tồn kho \textbf{$-33{,}1\%$}, \textbf{thiếu $-66{,}3\%$}, \textbf{hủy $-57{,}1\%$}.
+          \item So với lời giải giả định hạn dùng cố định 5 ngày: ADP hủy ít hơn 45,3\% và giảm chi phí 5,5\%.
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[warnamber]{Phản biện sắc bén (khi tự đọc Bảng 4 bài gốc)}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Chính sách \code{(s, S)} đơn giản đã ăn gần hết lợi ích:} tối ưu $(s, S)$ trên 2015--16 đã kéo thiếu xuống \textbf{3,3--6,1\%} và hủy xuống \textbf{2,8--8,1\%} (so với 13,9\% / 8,7\% thực tế).
+          \item \textbf{Có trường hợp \code{(s, S)} còn rẻ hơn ADP:} ở cấu hình phí đặt 10, phạt hủy 20, $(s, S)$ có chi phí \textbf{329 vs 345} của ADP; ở phạt hủy 2, chính sách hạn cố định (300) còn thấp hơn ADP (304)!
+          \item \textbf{Hạn dùng năm 2017 là mô phỏng:} không dùng tuổi túi thật năm 2017 mà sinh từ mô hình hồi quy nên một phần chênh lệch có thể đến từ giả định mô phỏng.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Bài học Anti-over-engineering:} Phần lớn giá trị thực tiễn cho ngân hàng máu đến từ một \textbf{chính sách tồn kho gọn nhẹ có kỷ luật (như \code{(s, S)} kèm dự báo phân vị)} + hệ thống MLOps bền bỉ, chứ chưa cần dựng ADP phức tạp khó vận hành.}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Đọc kỹ Bảng 4 của bài ADP 2025 mang lại một luận cứ tuyệt vời cho triết lý hệ thống gọn nhẹ của khóa luận: chính sách \code{(s, S)} đơn giản đã giải quyết phần lớn mức giảm thiếu và giảm hủy, thậm chí rẻ hơn ADP ở một vài bộ tham số. Trong MLOps thực tế tại bệnh viện, mô hình đơn giản, minh bạch, dễ giám sát và có baseline \code{(s, S)} mạnh luôn là lựa chọn tối ưu trước khi nghĩ tới ADP.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 7/23 — FANOODI, MALMIR, JAHANTIGH (2019, CBM) — ZAHEDAN 8 NHÓM TIỂU CẦU
+% ============================================================================
+\begin{frame}{[7/24] Fanoodi et al. (2019, \emph{CBM}) --- Zahedan: 8 Nhóm Tiểu cầu \& 4 Lỗi Rò rỉ Nghiêm trọng}
+  \paperbar{8 nhóm Tiểu cầu ABO/Rh · Zahedan, Iran (1.826 ngày)}{Thử nhiều tỷ lệ $\to$ chọn 70/15/15 (MATLAB)}{Level 0 --- chọn tỷ lệ chia theo kết quả!}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Bối cảnh, Dữ liệu \& 13 biến đầu vào}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Nơi \& Chế phẩm:} Trung tâm Truyền máu Zahedan (Iran), nhu cầu \textbf{theo ngày} của \textbf{8 nhóm tiểu cầu} (O$\pm$, A$\pm$, B$\pm$, AB$\pm$), 2013--2018 (\textbf{1.826 ngày}). Chạy thủ công bằng EViews (ARMA) và MATLAB R2016b (MLP).
+        \item \textbf{Mô hình:} Kiểm định ADF/PP kết luận cả 8 chuỗi dừng ($d=0$) $\Rightarrow$ chọn \code{ARMA(1,1)} cho 5 nhóm, \code{ARMA(4,4)} (O$-$), \code{ARMA(5,3)} (A+), \code{ARMA(2,2)} (B+); so với MLP 3 lớp \code{(13:5..9:1)} dùng \textbf{13 lag đầu vào} (gồm cả \emph{"the current day"}, 1--7d, 15d, 30d, 90d, 120d, 365d).
+      \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Kết quả công bố (so RMSE với trung bình truyền thống)}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{ANN (MLP):} giảm RMSE từ \textbf{$-$38\% (A+)} đến \textbf{$-$66\% (O+)} (RMSE \textbf{0,054--0,132} vs baseline 0,136--0,287).
+        \item \textbf{ARMA:} giảm RMSE từ \textbf{$-$27\% (A+)} đến \textbf{$-$55\% (O+)} (RMSE 0,062--0,168); ở B$-$ ARMA ($-50\%$) gần ngang ANN ($-58\%$). Khuyên thay hoàn toàn thống kê bằng ANN.
+      \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[badred]{Phản biện: 4 lỗi nặng phát hiện khi đọc toàn văn}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{1. Tối ưu tỷ lệ chia train/test theo kết quả:} bài ghi thẳng \emph{"various ratios were examined. Eventually, with 70/30, the network showed better performance"} (70/15/15 trên MATLAB --- mặc định \code{dividerand} chia \textbf{ngẫu nhiên}, không ghi chia thời gian!).
+        \item \textbf{2. Đầu vào \#1 mơ hồ/rò rỉ:} liệt kê \emph{"the current day"} trong 13 đầu vào dự báo ngày mà không giải thích target là $t+1$ hay $t$.
+        \item \textbf{3. Thang đo ẩn \& ARMA thiếu tập test:} RMSE chỉ \code{0,054--0,287} (chuẩn hóa $[0,1]$ không nêu TB/SD gốc); Bảng 5 cộng thẳng RMSE (\code{+0.129}) vào cuối phương trình ARMA và không tách tập test cho ARMA.
+        \item \textbf{4. Không tồn kho, không tổng quát:} chính tác giả thừa nhận chỉ khớp trung tâm Zahedan.
+      \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{Bài học phản diện cực sắc cho hệ thống đa chuỗi ABO/Rh: \textbf{tuyệt đối không dùng random split (MATLAB \code{dividerand}), không tune tỷ lệ chia train/test}, luôn báo sai số trên \textbf{đơn vị thật} (WAPE/MAE) và bảo vệ biến đầu vào bằng \textbf{4 test bất biến chống leakage} trong CI!}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Đọc toàn văn Fanoodi 2019 (bài từng bị ẩn sau tường phí) phơi bày 4 lỗi phương pháp rất điển hình: tự chọn tỷ lệ chia 70/30 vì "cho kết quả tốt hơn", dùng MATLAB chia mặc định không nêu rõ theo thời gian, liệt kê "current day" vào danh sách 13 đầu vào, và báo RMSE ở thang chuẩn hóa 0,05--0,28 mà giấu đơn vị gốc. Đây là lý do sống còn khiến khóa luận phải khóa cứng chia thời gian và test bất biến chống rò rỉ trong CI.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 7/22 — SHIH & RAJENDRAN (2019, JHE) — ĐÀI LOAN
+% ============================================================================
+\begin{frame}{[8/24] Shih \& Rajendran (2019, \emph{JHE}) --- Đài Loan: Sức mạnh của Mùa vụ \& Lỗi Thước đo}
+  \paperbar{Nguồn cung RBC · Đài Loan (5 năm ngày)}{Không tách test · lệch thang đo}{Level 0 --- thiếu chuẩn đánh giá chung}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Bối cảnh \& Dữ liệu}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Nơi \& Đại lượng:} Trung tâm máu Đài Loan, \textbf{5 năm theo ngày} (2013--2017).
+          \item \textbf{Điểm quan trọng hay bị trích nhầm:} dữ liệu là \textbf{lượng máu thu được (nguồn cung / hiến máu RBC)}, \textbf{KHÔNG phải} nhu cầu sử dụng tại bệnh viện!
+          \item \textbf{Đặc trưng chuỗi:} Mùa vụ theo thứ cực mạnh --- Thứ 2 thu \approxnum \textbf{1.500 đơn vị}, Thứ 7/Chủ Nhật tụt xuống chỉ \approxnum \textbf{150--200 đơn vị}.
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Phương pháp \& Kết quả chính}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Các mô hình so sánh:} Seasonal ESM (Exponential Smoothing), Holt-Winters, Seasonal ARIMA, ARIMA không mùa vụ, và mạng ANN.
+          \item \textbf{Kết quả:}
+            \begin{itemize}\setlength{\itemsep}{2pt}
+              \item \textbf{Seasonal ESM} (MAE \textbf{158}) $\approx$ Holt-Winters (159) $\approx$ SARIMA (160).
+              \item Thắng áp đảo \textbf{ARIMA không mùa vụ} (MAE \textbf{600}, MAPE 224\%).
+              \item Mạng ANN được báo cáo $R^2 = 58{,}59\%$.
+            \end{itemize}
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[badred]{Phản biện \& Đính chính sai sót trích dẫn}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Không mô tả cách chia train/test:} không rõ các con số MAE là in-sample hay out-of-sample trên tập giữ lại.
+          \item \textbf{So sánh lệch thước đo:} ETS/SARIMA báo MAE/MAPE, trong khi ANN chỉ báo $R^2$ $\Rightarrow$ \textbf{không thể kết luận ETS thắng ANN} chỉ từ các số trong bài (nhiều nguồn thứ cấp trích dẫn quá tay!).
+          \item \textbf{MAPE \approxnum 80\% gây hiểu nhầm:} do mẫu số cuối tuần nhỏ (150--200) kéo MAPE vọt lên dù MAE hợp lý.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Chuyển hóa vào \code{bloodcast}:} (1) Ép mọi mô hình (thống kê lẫn ML) chạy qua \textbf{cùng 1 hàm đánh giá \code{evaluate.py}} (MAE, MASE, WAPE, Pinball) --- loại bỏ hoàn toàn kiểu so lệch thước đo; (2) Tránh MAPE trên chuỗi máu có ngày nhỏ/0 $\to$ dùng \textbf{WAPE và MASE}; (3) Bắt buộc đưa \textbf{ETS/mùa vụ} làm baseline chuẩn.}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Bài Đài Loan là ví dụ điển hình cho 2 sai lầm phổ biến trong y văn dự báo máu: (1) trộn lẫn dữ liệu nguồn cung (hiến máu) với nhu cầu sử dụng; (2) đánh giá hai họ mô hình bằng hai thước đo khác nhau (MAE vs $R^2$) và dùng MAPE vốn rất dễ nổ ở ngày cuối tuần. Hệ thống MLOps của ta khóa chặt hàm chấm điểm chuẩn hóa (WAPE, MASE, Pinball) cho mọi mô hình.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 8/22 — SARVESTANI ET AL. (2022, SCI. REP.) — SHIRAZ (IRAN)
+% ============================================================================
+\begin{frame}{[9/24] Sarvestani et al. (2022, \emph{Sci. Rep.}) --- Shiraz: 8 Nhóm máu theo Tháng}
+  \paperbar{8 nhóm máu ABO/Rh · Shiraz (96 tháng)}{84 tháng train / 12 tháng test}{Level 0 --- chuỗi tháng quá ngắn cho MLOps}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Bối cảnh \& Dữ liệu}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Nơi \& Chế phẩm:} Trung tâm máu Shiraz (Iran), tách riêng \textbf{8 nhóm máu} (A+, A$-$, B+, B$-$, AB+, AB$-$, O+, O$-$).
+          \item \textbf{Quy mô \& Độ hạt:} \textbf{96 tháng} (2012--2019); chia cố định \textbf{84 tháng train / 12 tháng test cuối}.
+          \item \textbf{Hạn chế mô tả:} Bài không định nghĩa rõ dữ liệu là lượng truyền hay lượng cấp phát, cũng không tách chế phẩm (RBC/PLT/FFP).
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Phương pháp \& Kết quả chính}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{3 hướng tiếp cận:} SARIMA đơn thuần, mạng ANN (dùng 24 lag), và mô hình lai \textbf{Hybrid SARIMA + ANN} (dùng ANN học phần dư của SARIMA).
+          \item \textbf{Kết quả trên 8 nhóm máu:}
+            \begin{itemize}\setlength{\itemsep}{2pt}
+              \item \textbf{SARIMA thắng ở 6/8 nhóm máu!}
+              \item ANN chỉ thắng ở 2 nhóm lớn nhất (O+, O$-$).
+              \item \textbf{Hybrid SARIMA+ANN không thắng SARIMA ở bất kỳ nhóm nào} (tỷ số MAE cao hơn từ 1,01$\times$ đến 1,39$\times$).
+            \end{itemize}
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[warnamber]{Phản biện \& Giới hạn kỹ thuật}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Chuỗi quá ngắn cho mạng neural:} với 84 tháng train và cửa sổ 24 lag, mạng ANN thực tế chỉ còn \textbf{\approxnum 60 mẫu huấn luyện} $\Rightarrow$ cực kỳ dễ overfit, nhất là trên nhóm hiếm (AB$-$).
+          \item \textbf{Tự mâu thuẫn thang đo:} Bảng 5 trong bài ghi MAE cỡ \code{0,09} (thang chuẩn hóa) nhưng MSE lại lên tới \code{50.000} (thang gốc) trên 12 điểm test.
+          \item \textbf{Không có độ bất định:} chỉ xuất dự báo điểm theo tháng, chưa gắn với quyết định đặt hàng hay tồn kho.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Bài học cho Multi-series Blood MLOps:} Khi hệ thống mở rộng sang \textbf{8 nhóm máu ABO/Rh}, \textbf{không được ép dùng 1 mô hình nặng cho cả 8 chuỗi} --- các nhóm nhỏ/ngắn cần mô hình thống kê gọn (ETS/SARIMA) và cần dữ liệu \textbf{theo ngày} thay vì tháng.}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Sarvestani 2022 là bằng chứng rất rõ về hai điều: (1) ở độ hạt tháng (96 điểm), mô hình phức tạp (ANN, Hybrid) dễ overfit và thua SARIMA ở 6/8 nhóm máu; (2) khi hệ thống MLOps mở rộng sang 8 nhóm ABO/Rh, phải cho phép chọn mô hình riêng hoặc giữ baseline thống kê thay vì ép dùng Deep Learning.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 9/22 — TWUMASI & TWUMASI (2022, IJF) — GHANA (CÔNG KHAI)
+% ============================================================================
+\begin{frame}{[10/24] Twumasi \& Twumasi (2022, \emph{IJF}) --- Ghana: Dữ liệu Tháng Bẩn \& Rò rỉ Tiền xử lý}
+  \paperbar{Nhu cầu tổng · Ghana (93 tháng, công khai)}{Rolling 17 gốc · rò tiền xử lý}{Level 0 --- dữ liệu tháng không chạy được Ops}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Bối cảnh \& Dữ liệu công khai}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Nơi \& Chế phẩm:} Tema General Hospital (Ghana), tổng nhu cầu máu bệnh viện --- \textbf{có công khai file CSV trên GitHub} (\code{Blood\_data\_Tema.csv}, không ghi \code{LICENSE}).
+          \item \textbf{Quy mô \& Độ bẩn:} \textbf{93 tháng} (01/2013--09/2020), \textbf{thiếu 14\%} (13 tháng, 11 khoảng trống dài nhất 3 tháng), ngoại lai cực lớn \code{03/2017 = 1.221} ($4\times$ trung vị).
+          \item \textbf{Tiền xử lý bài báo:} điền thiếu bằng Kalman smoothing (\code{StructTS}) và sửa 3 ngoại lai bằng \code{tsoutliers}.
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Phương pháp \& Kết quả chính}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Đánh giá:} rolling-origin với \textbf{17 gốc}, horizon 18 tháng, so cả \emph{forecasting} lẫn \emph{backcasting}.
+          \item \textbf{Mô hình so sánh:} ARIMA vs 6 mô hình ML (KNN, GRNN, NNAR, MLP, ELM, LSTM).
+          \item \textbf{Kết quả (trung vị MAPE):} chỉ \textbf{KNN (12,55\%)} tốt hơn ARIMA (18,40\%) có ý nghĩa thống kê; \textbf{LSTM (18,94\%)} và \textbf{MLP (22,18\%)} đều không thắng nổi ARIMA!
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[badred]{Phản biện \& Tái lập độc lập của nhóm}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Rò rỉ tương lai ở bước tiền xử lý:} cả điền thiếu (Kalman smoother 2 chiều) lẫn sửa ngoại lai đều chạy trên \textbf{toàn bộ chuỗi trước khi chia train/test} $\Rightarrow$ thông tin tương lai rò rỉ ngược vào quá khứ.
+          \item \textbf{Kiểm định dừng mong manh:} bài ghi ADF $-4{,}305$ ($p \le 0{,}01$) để biện minh chuỗi dừng \& backcasting, nhưng nhóm tự tái lập (\code{notebooks/08}) với lag AIC sau sửa ngoại lai cho $p = \mathbf{0{,}20}$!
+          \item \textbf{Bỏ qua cột \code{QTY\_SUPPLIED}:} file CSV có cột lượng cung (lớn hơn cầu 86\% tháng) nhưng bài báo không nhắc tới.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Chuyển hóa vào \code{bloodcast}:} Mọi phép điền thiếu (\code{is\_imputed}) và biến đổi feature phải đặt \textbf{chặt bên trong vòng lặp thời gian nhân quả} (chỉ dùng quá khứ, không bao giờ dùng smoother 2 chiều toàn chuỗi).}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Twumasi 2022 rất đáng chú ý vì họ công khai dữ liệu CSV cho ta tự kiểm chứng ở Phần 2. Qua kiểm chứng độc lập, ta rút ra 2 bài học MLOps cốt lõi: (1) tuyệt đối cấm điền thiếu hay sửa ngoại lai bằng thuật toán 2 chiều trên toàn chuỗi trước khi chia thời gian; (2) độ hạt tháng 93 điểm làm deep learning (LSTM/MLP) thua cả KNN/ARIMA và không đủ dữ liệu để chạy vòng lặp MLOps.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 10/22 — NANDI, ROBERTS, NANDI (2020, TRANSFUSION) — NHS ANH
+% ============================================================================
+\begin{frame}{[11/24] Nandi et al. (2020, \emph{Transfusion}) --- NHS Anh: Quy mô Quốc gia \& Luật Số lớn}
+  \paperbar{Hồng cầu RBC · Toàn nước Anh (84 khối 4w)}{Không holdout · không baseline}{Level 0 --- lập kế hoạch quốc gia tĩnh}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Bối cảnh \& Dữ liệu}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Nơi \& Chế phẩm:} Dịch vụ Máu Quốc gia Anh (NHS Blood and Transplant), toàn bộ lượng \textbf{hồng cầu (RBC)} cấp phát cho nước Anh.
+          \item \textbf{Quy mô cực lớn:} 2005--2011, trung bình \textbf{\approxnum 27.000 đơn vị/tuần}.
+          \item \textbf{Cách tổng hợp:} Gộp chuỗi thành \textbf{84 khối 4 tuần} để triệt tiêu hoàn toàn nhiễu cuối tuần và lệch ngày lễ ngắn hạn.
+          \item \textbf{Mục đích nghiệp vụ:} Lên kế hoạch gọi người hiến máu trung hạn (tầm nhìn \textbf{4 đến 24 tuần}).
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Phương pháp \& Kết quả chính}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Mô hình:} Mô hình chuỗi thời gian thống kê tuyến tính/mùa vụ trên chuỗi tổng hợp 4 tuần.
+          \item \textbf{Kết quả sai số cực thấp:} độ lệch chuẩn sai số chỉ \textbf{2,97\%} (horizon 4 tuần) và \textbf{4,02\%} (horizon 24 tuần).
+          \item \textbf{Nguyên nhân cốt lõi:} Hiệu ứng \textbf{luật số lớn} khi cộng gộp hàng trăm bệnh viện trên toàn quốc và gộp theo khối 4 tuần làm tỷ lệ nhiễu $CV$ giảm sâu.
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[warnamber]{Phản biện \& Giới hạn kỹ thuật}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Không có tập test độc lập (holdout):} thiếu kiểm định cuốn chiếu nghiêm ngặt ngoài mẫu.
+          \item \textbf{Không có baseline đối chứng:} không so sánh với \code{seasonal\_naive}, ETS hay ARIMA để biết mô hình thực sự cải thiện bao nhiêu so với quy tắc đơn giản.
+          \item \textbf{Không áp dụng trực tiếp được cho 1 bệnh viện:} bài toán lập lịch hiến máu quốc gia (4--24 tuần) hoàn toàn khác bài toán điều phối tồn kho từng ngày/chu kỳ tại 1 bệnh viện.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Bài học chống "So táo với cam" khi báo cáo MLOps:} Tuyệt đối \textbf{không so con số sai số 3\% cấp quốc gia 4 tuần} với WAPE \textbf{18\% cấp 1 bệnh viện theo ngày} --- và giải thích trực quan vì sao gộp chu kỳ $k$ ngày (như $k=3, 7$ ngày trên Zenodo) giúp giảm $CV$ từ 0,28 xuống 0,18!}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Nandi 2020 giúp ta phòng thủ trước một câu hỏi rất hay gặp của hội đồng: \emph{"Sao bài của NHS Anh sai số chỉ có 3\% mà hệ thống của em sai số tới 18\%?"}. Câu trả lời nằm hoàn toàn ở quy mô và độ hạt: 27.000 đơn vị/tuần trên toàn nước Anh gộp theo khối 4 tuần nhờ luật số lớn sẽ mượt hơn rất nhiều so với 1 bệnh viện lẻ theo từng ngày.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 11/22 — SUN ET AL. (2021, IJHBT) — BẮC KINH
+% ============================================================================
+\begin{frame}{[12/24] Sun et al. (2021, \emph{IJHBT}) --- Bắc Kinh: Bẫy Phiếu Dự trù Hồng cầu}
+  \paperbar{Hồng cầu RBC · BV Bắc Kinh (1.243 ngày)}{Không rõ chia · đã đọc phụ lục 8 model}{Level 0 --- nối HIS/LIS nhưng không giám sát}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Bối cảnh \& Dữ liệu nối HIS/LIS}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Nơi \& Chế phẩm:} BV Đa khoa Quân giải phóng TQ (Bắc Kinh), \textbf{hồng cầu (RBC)} (1 đơn vị \approxnum 150 ml), nối trực tiếp hệ thống truyền máu với HIS/LIS.
+          \item \textbf{Quy mô:} \textbf{1.243 ngày} (05/2014--09/2017), tách riêng 2 luồng nghiệp vụ: \textbf{điều trị} (ổn định \approxnum 100/ngày kể cả cuối tuần) vs \textbf{phẫu thuật} (dao động mạnh theo lịch mổ).
+          \item \textbf{Phát hiện nghiệp vụ chấn động:} \textbf{77\% máu dự trù cho mổ KHÔNG được dùng} (với điều trị là \textbf{34,3\%})! Tuy nhiên \textbf{92,6\% đơn mổ gửi trước 1--3 ngày}.
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Phương pháp \& Kết quả chính}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Cách tận dụng khéo léo:} Dùng \textbf{lượng dự trù gửi trước} làm \textbf{feature đầu vào} (cùng lịch, 1--3 ngày trước/sau lễ, thành phần Prophet) cho \textbf{XGBoost} theo 4 nhóm máu.
+          \item \textbf{Bảng MAE phụ lục (A / B / O / AB):} \textbf{XGBoost} (\textbf{10,69 / 11,19 / 10,93 / 5,91}) $>$ LSTM (11,44 / 12,07 / 11,39 / 7,18) $>$ \textbf{Historical Mean (13,15 / 13,75 / 13,79 / 7,31)} $>$ RF (13,75--15,94) / ARIMA (13,94--16,16) / Prophet (14,15--15,21) / GBRT (14,23--15,13) / HMM.
+          \item \textbf{"Khoảng cảnh báo":} cộng hằng số 5 / 10 / 15 / 20 đơn vị để đủ máu 72--83\% $\to$ 94--99\%.
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[warnamber]{Phản biện \& Giới hạn đánh giá}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Bất thường lộ ra từ phụ lục:} \textbf{Historical Mean đơn giản thắng cả ARIMA, Prophet, RF, GBRT lẫn HMM} trên cả 4 nhóm máu $\Rightarrow$ nhiều khả năng các baseline không được nạp feature dự trù HIS hoặc chưa tinh chỉnh công bằng; ngay cả phụ lục vẫn không ghi cách chia hay horizon!
+          \item \textbf{Không bắt được ngày đỉnh đột biến:} chính tác giả thừa nhận mô hình "chỉ cải thiện vừa phải".
+          \item \textbf{"Cộng hằng số" còn thô:} cộng cố định 10--20 đơn vị không thích nghi được khi phương sai nhu cầu thay đổi theo mùa hoặc theo nhóm máu.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Chuyển hóa trực tiếp vào \code{bloodcast}:} (1) \textbf{Luật vàng cho Data Contract 0.3:} tuyệt đối không lấy phiếu dự trù làm target (77\% không dùng); nếu bệnh viện có số phiếu gửi trước 1--3 ngày thì đưa vào làm \textbf{feature}; (2) Thay "cộng hằng số" bằng \textbf{dự báo phân vị \code{q10/q50/q90} + hiệu chỉnh CQR}.}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Sun 2021 là câu trả lời thực nghiệm tuyệt vời cho hai quyết định thiết kế nền tảng của ta: (1) tại sao \code{hospital.py} cấm dùng phiếu dự trù làm target mà chỉ lấy lượng xuất trừ trả (77\% dự trù mổ không dùng!), và (2) tại sao dự báo phân vị + CQR vượt trội cách cộng biên cố định 5--20 đơn vị.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 12/22 — FARRINGTON ET AL. (2024, ARXIV) — UCLH LONDON
+% ============================================================================
+\begin{frame}{[13/24] Farrington et al. (2024, arXiv) --- UCLH London: Dự báo Túi Tiểu cầu Trả về}
+  \paperbar{Trả túi Tiểu cầu · UCLH London (26.650 đơn)}{Chia thời gian 2015--16 / 2017}{Level 0 --- chưa giám sát trượt AUROC}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Bối cảnh \& Dữ liệu thực tế}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Nơi \& Chế phẩm:} University College London Hospitals (UCLH, Anh), tiểu cầu.
+          \item \textbf{Thực trạng kho máu:} Ngay cả máu \textbf{đã xuất khỏi kho}, vẫn có \textbf{8\% số túi tiểu cầu không được truyền} và quay về kho! Mỗi lần đi--về làm tuổi túi tăng và đẩy rủi ro hết hạn lên cao.
+          \item \textbf{Quy mô \& Chia thời gian sạch:} Train \textbf{17.297 yêu cầu} (02/2015--12/2016), test \textbf{9.353 yêu cầu} (năm 2017); \textbf{23 feature} (xét nghiệm tiểu cầu gần nhất, thời gian đặt trước, khoa, lịch sử truyền 30 ngày).
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Phương pháp \& Kết quả chính}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Mô hình phân loại:} XGBoost dự đoán xác suất một yêu cầu xuất kho sẽ có ít nhất 1 túi quay về $\Rightarrow$ đạt \textbf{AUROC = 0,74} trên năm test 2017.
+          \item \textbf{Chính sách xuất kho YUPR:} nếu model đoán đơn dễ trả về thì xuất \textbf{túi trẻ nhất} (để lúc quay về vẫn còn hạn dùng cho ca khác); ngược lại xuất túi già nhất (FIFO/FEFO).
+          \item \textbf{Kết quả mô phỏng:} tỷ lệ hủy \textbf{giảm 14\%} (0,91\% $\to$ 0,78\%) mà không giảm mức đáp ứng (nếu oracle đoán đúng 100\% thì giảm tới 80\%).
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[warnamber]{Phản biện \& Giới hạn kỹ thuật}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Giả định đơn giản hóa:} chỉ xét 1 loại tiểu cầu và giả định mọi túi đều truyền thay thế được cho mọi bệnh nhân (bỏ qua tương thích ABO/HLA/chiếu xạ).
+          \item \textbf{Cần dữ liệu sâu mức từng yêu cầu:} đòi hỏi nối dữ liệu xét nghiệm từng bệnh nhân (LIS) theo thời gian thực ngay lúc xuất kho.
+          \item \textbf{Dừng ở mô phỏng 2017:} chưa đánh giá hiệu ứng phản hồi (feedback loop) khi bác sĩ hoặc kho thay đổi thói quen sau khi triển khai YUPR.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Chuyển hóa trực tiếp vào \code{bloodcast}:} (1) Củng cố định nghĩa \textbf{Target = Xuất $-$ Trả} và giữ riêng cả 2 cột \code{issued}, \code{returned}, \code{return\_date} trong \code{Data Contract 0.3}; (2) Cảnh báo một thách thức MLOps lớn cho bệnh viện: \textbf{độ trễ nhãn trả túi (delayed labels)} cần được tính đến khi thiết kế chu kỳ khóa nhãn hằng đêm!}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Farrington 2024 cho thấy bức tranh thực tế rất quan trọng của kho máu bệnh viện: 8\% túi đã xuất vẫn quay về. Với hệ thống MLOps máu tổng quát, điều này kéo theo 2 hệ quả trực tiếp: phải lưu tách cột xuất và trả theo ngày trả (\code{return\_date}), và phải ý thức rằng nhãn nhu cầu ròng thực sự chỉ chốt xong sau khi các túi không dùng đã quay về kho (delayed feedback loop).
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 13/22 — TURKULAINEN ET AL. (2022, TRANSFUSION) — PHẦN LAN & HÀ LAN
+% ============================================================================
+\begin{frame}{[14/24] Turkulainen et al. (2022, \emph{Transfusion}) --- Gần MLOps nhất: Tự chọn Model AUTO-N}
+  \paperbar{Hồng cầu RBC · Phần Lan \& Hà Lan (tuần)}{Sliding 3 năm + chọn model AUTO-N}{Gần MLOps nhất --- thiếu gate/shadow/pinball}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Bối cảnh \& Động lực MLOps thực tế}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Nơi \& Chế phẩm:} Dịch vụ Máu Chữ Thập Đỏ Phần Lan (2014--2021) \& Sanquin Hà Lan (2009--2020), \textbf{hồng cầu (RBC)} cấp phát theo tuần.
+          \item \textbf{Không dùng biến lâm sàng:} tác giả chỉ ra đa số đơn vị cấp máu không có dữ liệu EHR $\Rightarrow$ dự báo thuần từ chuỗi lịch sử.
+          \item \textbf{Vấn đề vận hành thật:} chuỗi Phần Lan đổi hành vi (2018--2019), làm model từng tốt nhất bị xuống cấp trong khi \textbf{không có chuyên gia ML ngồi theo dõi để đổi model bằng tay}!
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Phương pháp \& Kết quả chính}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Thư viện 14 model:} seasonal naive, MA 5/7/9/12w, ETS, STL, STLF, TBATS, ARIMAX, hồi quy động, ANN, MLP, ELM và AVG; train sliding window 3 năm.
+          \item \textbf{Cơ chế \code{AUTO-N}:} mỗi tuần tự động chọn model có MAPE thấp nhất trong $N$ tuần gần nhất ($N \in \{1,3,6,12,18,24\}$).
+          \item \textbf{Kết quả (đoạn đổi hành vi kéo dài):} \textbf{AUTO-12 đạt 4,33\%} tốt nhất (hơn DYNREG 4,46\%, STLF 4,61\%, naive 5,06\%, MLP tệ nhất 7,06\%).
+          \item \textbf{Trên dữ liệu bình thường:} khác biệt giữa các phương pháp \textbf{không có ý nghĩa thống kê ở mức 95\%} (trừ MLP tệ hơn rõ).
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[warnamber]{Phản biện \& Giới hạn kỹ thuật}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Chọn model bằng MAPE đối xứng:} chính tác giả tự thừa nhận nên dùng thước đo phạt nặng dự báo thấp vì thiếu máu nguy hiểm hơn dư.
+          \item \textbf{Chưa có dự báo phân vị / hiệu chỉnh độ phủ:} chỉ xuất dự báo điểm theo tuần.
+          \item \textbf{Chưa có lớp vận hành hoàn chỉnh:} thiếu data validation, registry/rollback, cảnh báo hạ tầng hay tách shadow mode trước khi chuyển model.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Khớp độc lập với phát hiện PoC của nhóm:} Tự động cập nhật/đổi model chỉ tạo chênh lệch rõ khi chuỗi thật sự \textbf{đổi chế độ kéo dài} (như năm 2018 của Zenodo: giảm $-4{,}7\%$ pinball), còn năm bình thường (2019) thì hòa với giữ 1 model tốt!}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Turkulainen 2022 là người bạn đồng hành học thuật gần gũi nhất với khóa luận của chúng ta: họ xuất phát từ đúng nỗi đau vận hành là \emph{"không ai ngồi canh model khi dữ liệu máu drift"}. Phát hiện của họ trên dữ liệu RBC Phần Lan/Hà Lan khớp một cách đáng kinh ngạc với kết quả replay 2018 vs 2019 của nhóm, đồng thời cho thấy bước tiến của khóa luận ta: thay MAPE bằng Pinball + bổ sung CQR, Shadow mode, MLflow Registry và giám sát DevOps.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 14/22 — MAYNARD ET AL. (2023, TRANSFUSION) — SCOPING REVIEW 93 BÀI
+% ============================================================================
+\begin{frame}{[15/24] Maynard et al. (2023, \emph{Transfusion}) --- Scoping Review 93 Bài: Bằng chứng Khoảng trống MLOps}
+  \paperbar{Scoping Review · 93 bài ML truyền máu}{Tổng quan hệ thống (Bảng 1: 7 bài kho)}{Bằng chứng cứng: chỉ 1/93 bài chạy thật}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Phạm vi \& Phân loại 93 nghiên cứu}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Quy mô:} Tổng quan phạm vi (\emph{scoping review}) gồm \textbf{93 bài báo} ứng dụng ML trong y học truyền máu (tập trung các bài có dùng EHR, loại bài chỉ dự báo đơn thuần từ lịch sử).
+          \item \textbf{Nhóm tồn kho bệnh viện (Bảng 1):} gồm 7 công trình tiêu biểu: Guan 2017 (PLT), Li 2021/2022 (RBC), Mirjalili 2022 (PLT), \textbf{Quinn 2019 (RBC)}, Schilling 2022 (PLT), Sun 2021 (RBC), Fischer 2010.
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Phát hiện trọng tâm của Tổng quan}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Khoảng trống triển khai khổng lồ:} Trong toàn bộ 93 bài, \textbf{chỉ duy nhất Quinn et al. (2019)} đưa vào dùng thật (giảm tồn RBC ngày \textbf{401,7 $\to$ 309,0} [$-23\%$], hết hạn tháng \textbf{19,1 $\to$ 8,1} [$-58\%$, hủy 1,72\% $\to$ 0,72\%], $p < 0{,}05$) --- và theo tóm tắt gốc (\emph{Transfusion} 59(7)), đó chỉ là \textbf{script tự động viết bằng Cerner Command Language} (tồn + lịch sử + ABO + chỉ số thiếu máu), \textbf{chưa phải hệ thống ML/MLOps}!
+          \item Toàn bộ 92 bài còn lại dừng ở \textbf{mô phỏng hồi cứu tại 1 trung tâm}; code và dữ liệu hiếm khi công bố $\Rightarrow$ khó kiểm định ngoài.
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[badred]{Phản biện: Phát hiện lỗi chép sai ngay trong Tổng quan}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Lỗi sai nghiêm trọng ở dòng Mirjalili 2022:} Maynard ghi "hủy 4,01\% $\to$ 2,54\%, thiếu 0,44\% $\to$ 0,05\%". Đối chiếu bản gốc \emph{Transfusion}: \textbf{4,01\% là tỷ lệ THIẾU sau model ở HGH} (từ 13,86\%), 2,54\% là hủy ở HGH (từ 8,67\%); còn 0,44\% \& 0,05\% là của bệnh viện JH!
+          \item \textbf{Bỏ sót nhánh chuỗi thời gian thuần:} do tiêu chí loại bài không dùng EHR nên không bao quát nhóm Turkulainen, Twumasi hay các bệnh viện chưa số hóa EHR sâu.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Chứng nhận học thuật cho đề tài:} Maynard 2023 xác nhận trực tiếp rằng \textbf{nút thắt hiện nay của ngành truyền máu không phải thiếu thuật toán ML mới, mà là thiếu cầu nối kỹ nghệ MLOps} (giám sát, retrain có gate, shadow mode, đóng gói tái lập \& bảo mật dữ liệu y tế) để đi từ mô phỏng hồi cứu ra vận hành thật!}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Maynard 2023 là trích dẫn "đinh" cho chương Đặt vấn đề của khóa luận: 92/93 bài dừng ở nghiên cứu offline, còn bài duy nhất chạy thật (Quinn 2019) thực chất chỉ là báo cáo tự động nhúng trong EHR Cerner (không phải ML có giám sát drift hay retrain) nhưng vẫn kéo giảm tồn kho RBC 23\% (401,7 $\to$ 309,0) và hết hạn 58\% (19,1 $\to$ 8,1 túi/tháng). Điều đó càng chứng minh 2 luận điểm của khóa luận: (1) chưa có hệ thống ML nhu cầu máu nào khép kín vòng đời MLOps thật sự, và (2) tự động hóa gọn nhẹ gắn vào quy trình kho máu mang lại giá trị lớn hơn nhiều so với mô hình nặng nằm trong notebook.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 16/24 — LI ET AL. (2023, TRANSFUSION MEDICINE REVIEWS)
+% ============================================================================
+\begin{frame}{[16/24] Li et al. (2023, \emph{TMRV}) --- Tổng quan 7 Nghiên cứu: 5 Khoảng trống Chuẩn Lâm sàng}
+  \paperbar{Tổng quan 7 bài 2016--2023 (RBC, PLT, Huyết tương)}{Đa viện Bắc Mỹ (McMaster, Stanford, Dalhousie...)}{Xác nhận rào cản triển khai \& chi phí--lợi ích}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Phạm vi \& 7 công trình được chọn phân tích sâu}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Nhóm tác giả đầu ngành:} gồm chính Na Li (Hamilton RBC), Calvino Cheng (tác giả cuối bài Quinn 2019 trên Cerner), Stanford, Harvard, Johns Hopkins, Mayo Clinic, Canadian Blood Services.
+        \item \textbf{7 nghiên cứu đa chế phẩm:} Guan 2017 (PLT), Li/Arnold 2022 (RBC), Mirjalili 2022 (PLT), Turkulainen 2022 (RBC, tự chọn model), Schilling 2022 (PLT), \textbf{Elmir 2023} (Algeria, tăng thu 11\%, giảm hủy 20\%), và \textbf{Li/Zeller 2022} (huyết tương dưỡng bệnh COVID-19 đa trung tâm Canada dùng REDCap + MIP).
+      \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{So sánh kiến trúc 1 giai đoạn vs 2 giai đoạn \& 5 khoảng trống}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{1.8pt}
+        \item \textbf{Kiến trúc 2 giai đoạn linh hoạt hơn 1 giai đoạn:} tách dự báo nhu cầu khỏi tối ưu tồn kho giúp tái sử dụng dự báo cho nhiều chế phẩm và lập kế hoạch giường/nhân lực (1 giai đoạn chỉ hợp khi cầu ổn định, sai số nhỏ).
+        \item \textbf{5 khoảng trống toàn ngành:} (1) thiếu độ bền chuẩn lâm sàng (chất lượng dữ liệu, tích hợp hệ thống, nguồn lực IT); (2) \textbf{chi phí hạ tầng ML có thể không vượt lợi ích chuỗi thời gian đơn giản}; (3) cần thước đo bất đối xứng thay RMSE/MAPE; (4) cần mô hình hóa bất định trước cú sốc; (5) thiếu nhóm máu ABO/Rh \& bảo mật bệnh nhân.
+      \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[warnamber]{Phản biện phương pháp của chính bài Tổng quan}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Lệch mô tả nguồn tìm kiếm:} Tóm tắt ghi tìm trên PubMed \& Web of Science, nhưng mục Phương pháp lại ghi PubMed (78 bài) \& MDPI (3 bài) với toán tử \code{OR}.
+        \item \textbf{Chọn mẫu mang tính tường thuật:} 7 bài cuối do 2 tác giả (NL \& RG) chọn theo đồng thuận, trong đó có 2 bài của chính tác giả đầu.
+        \item \textbf{Không đi sâu kỹ nghệ MLOps:} chỉ ra đúng rào cản tích hợp, bảo trì và chi phí IT nhưng chưa đề xuất kiến trúc kỹ thuật cụ thể để giải quyết.
+      \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{Bổ sung hoàn hảo cho Maynard 2023: chứng nhận trực tiếp từ các chuyên gia truyền máu hàng đầu rằng \textbf{kiến trúc 2 giai đoạn gọn nhẹ (right-sized), thước đo bất đối xứng (Pinball + CQR), baseline thống kê bắt buộc, hỗ trợ ABO/Rh (Contract 0.3) và phòng thủ bảo mật 4 lớp} chính là con đường thực tế nhất đạt chuẩn lâm sàng!}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Li et al. (2023) trên \emph{Transfusion Medicine Reviews} là bài tổng quan chuyên sâu nhất đúng mảng dự báo nhu cầu và cung máu (bù chỗ Maynard 2023 bỏ qua các bài chuỗi thời gian thuần). Đáng chú ý nhất là cả 5 khoảng trống toàn ngành mà 14 chuyên gia truyền máu Bắc Mỹ chỉ ra đều khớp 1-1 với kiến trúc \code{bloodcast} của khóa luận: kiến trúc 2 giai đoạn tách biệt, chi phí--lợi ích gọn nhẹ chống over-engineering, thước đo bất đối xứng + bất định, mở rộng ABO/Rh và bảo mật dữ liệu bệnh nhân.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 15/22 — OLIVEIRA & REIS (2020, SPMJ) — TỔNG QUAN PRISMA 13 BÀI
+% ============================================================================
+\begin{frame}{[17/24] Oliveira \& Reis (2020, \emph{SPMJ}) --- Tổng quan Chuỗi thời gian Cung \& Cầu Máu}
+  \paperbar{PRISMA Review · 13 nghiên cứu chuỗi máu}{Tổng hợp dịch tễ 1--61 năm (2005--18)}{Chứng minh non-stationarity dài hạn}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Bối cảnh \& Phạm vi tổng quan}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Phương pháp:} Tổng quan hệ thống chuẩn \textbf{PRISMA} các bài báo chuỗi thời gian hiến và truyền máu giai đoạn 2005--2018.
+          \item \textbf{Sàng lọc:} Từ 1.814 bài ban đầu, chọn lọc còn \textbf{13 nghiên cứu đạt chuẩn} (phần lớn tại châu Âu và Bắc Mỹ, độ dài chuỗi từ 1 đến 61 năm).
+          \item \textbf{Tính chất:} Tập trung mô tả xu hướng vĩ mô dài hạn và đặc điểm nhân khẩu học của người hiến/người nhận máu (không phải tổng quan thuật toán ML).
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Các phát hiện dịch tễ \& chuỗi thời gian chính}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Gọng kìm cung--cầu dài hạn:} Nhu cầu truyền máu \textbf{tăng liên tục} trong khi lượng hiến \textbf{giảm} do già hóa dân số.
+          \item \textbf{Nhóm tuổi sử dụng chính:} Người từ \textbf{65 tuổi trở lên} tiêu thụ tới \textbf{43--59\%} tổng số lượt truyền máu (tùy quốc gia); động lực chính là tăng ca mổ, bệnh tim mạch và ung thư.
+          \item \textbf{Khác biệt mùa vụ cung vs cầu:} Lượng \textbf{hiến máu giảm rõ vào tuần có ngày lễ}, trong khi các chuỗi \textbf{truyền máu} ở châu Âu/Bắc Mỹ ít thấy mùa vụ năm rõ rệt.
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[warnamber]{Phản biện \& So sánh với bối cảnh Châu Á}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Không có đóng góp về mô hình/thuật toán:} chỉ dùng làm bối cảnh nghiệp vụ và giả thuyết dữ liệu.
+          \item \textbf{Khác biệt văn hóa lễ Tết:} Nhận xét "lễ chỉ ảnh hưởng phía cung" đúng với dữ liệu hiến máu Malaysia (Hari Raya) và các nước Âu--Mỹ, nhưng \textbf{không đúng hoàn toàn với Tết Âm lịch ở châu Á} --- trên Zenodo, Tết tác động cực mạnh lên \textbf{cả phía cầu} (tăng 1,6--2,9$\times$ trước Tết, tụt 50\% trong Tết!).
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Chứng minh bản chất không dừng (Non-stationarity):} Già hóa dân số và mở rộng phẫu thuật tạo ra \textbf{xu hướng trôi dài hạn (concept/target drift)} --- đây chính là lý do \textbf{mọi mô hình dự báo máu tĩnh đều sẽ lỗi thời} nếu thiếu vòng lặp MLOps giám sát và tái huấn luyện định kỳ! \textbf{Tách cấu hình lịch lễ theo địa phương:} Nền tảng cần file lịch lễ cấu hình ngoài (\code{holidays\_cn.yaml} $\to$ \code{holidays\_vn.yaml}).}
+
+  \note{
+    \textbf{Cách trình bày (40 giây):}
+    Oliveira \& Reis 2020 bổ sung bức tranh vĩ mô cho lý do tồn tại của hệ thống MLOps: vì nhân khẩu học và cơ cấu bệnh tật thay đổi liên tục, chuỗi nhu cầu máu về bản chất là chuỗi không dừng (non-stationary). Một mô hình train một lần rồi bỏ đó chắc chắn sẽ lạc hậu.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 16/22 — XIE ET AL. (2025, SCI. REP.) — TÔ CHÂU (DELPHI 422 CHUYÊN GIA)
+% ============================================================================
+\begin{frame}{[18/24] Xie et al. (2025, \emph{Sci. Rep.}) --- Tô Châu: Khảo sát Delphi 422 Chuyên gia}
+  \paperbar{Khảo sát Delphi · 422 chuyên gia Tô Châu}{Phân tích nhân tố 18 yếu tố / 6 nhóm}{Định hướng mở rộng Feature Catalog HIS}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Bối cảnh \& Phương pháp khảo sát}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Nơi thực hiện:} Trung tâm Máu Tô Châu (Trung Quốc), công bố trên \emph{Scientific Reports} (CC BY-NC-ND).
+          \item \textbf{Phương pháp:} \textbf{Không sử dụng số liệu truyền máu thực tế}, mà tiến hành khảo sát \textbf{422 chuyên gia truyền máu} theo phương pháp \textbf{Delphi} (03--04/2023).
+          \item \textbf{Kỹ thuật phân tích:} Dùng phân tích nhân tố (\emph{factor analysis}) để gom \textbf{18 yếu tố ảnh hưởng} thành 6 nhóm lớn: môi trường, dân số, nguồn lực y tế, giường bệnh, hoạt động truyền máu, và thảm họa.
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Kết quả xếp hạng yếu tố ảnh hưởng}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Quan trọng nhất trong ngắn và trung hạn:}
+            (1) Nhóm \textbf{"hoạt động truyền máu"} (gắn chặt với \textbf{số ca phẫu thuật}) và
+            (2) Nhóm \textbf{"giường bệnh"} (quy mô nội trú/census).
+          \item \textbf{Ít tác động định kỳ nhất:} nhóm yếu tố thảm họa (hiếm gặp, không dự báo được bằng chuỗi định kỳ).
+          \item Đồng thuận với phát hiện thực nghiệm của Stanford (census khoa) và Aachen (lịch mổ ngày mai).
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[warnamber]{Phản biện \& Giới hạn bằng chứng}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Chỉ là ý kiến chuyên gia, không phải bằng chứng đo đạc từ dữ liệu:} không định lượng được mức cải thiện MAE/WAPE hay tương quan $r$.
+          \item \textbf{Bỏ sót yếu tố lịch Tết/ngày lễ:} không phân tích tác động đột biến quanh kỳ nghỉ dài (dù thực hiện ngay tại Trung Quốc, nơi Zenodo ghi nhận biến động Tết tới 2,9$\times$).
+          \item \textbf{Không có khía cạnh kỹ nghệ dữ liệu:} không đánh giá chi phí thu thập hay độ trễ cập nhật các biến này từ hệ thống bệnh viện.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Lộ trình mở rộng Feature Catalog (Phase 2):} Khi hệ thống đã chạy ổn định trên nhật ký kho máu cơ bản và bệnh viện sẵn sàng chia sẻ thêm dữ liệu HIS, \textbf{2 nhóm feature ưu tiên tích hợp đầu tiên} là \emph{lịch phẫu thuật} và \emph{số giường/census nội trú} --- thay vì gom hàng chục biến thời tiết vô dụng (như Zenodo, $|r| \le 0{,}09$).}
+
+  \note{
+    \textbf{Cách trình bày (40 giây):}
+    Xie 2025 được tách thành slide riêng và đánh giá rất tỉnh táo: nó không thay thế được thực nghiệm dữ liệu, nhưng cung cấp căn cứ đồng thuận chuyên gia (422 người) cho thứ tự ưu tiên mở rộng Feature Catalog khi kết nối HIS bệnh viện (lịch mổ và giường bệnh trước tiên).
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 17/22 — BERTSIMAS & KALLUS (2020, MS) — P1 PRESCRIPTIVE ANALYTICS
+% ============================================================================
+\begin{frame}{[19/24] Bertsimas \& Kallus (2020, \emph{Mgmt. Sci.}) --- [P1] Prescriptive Analytics}
+  \paperbar{Prescriptive Analytics · 20.000 shop DVD}{Cuốn chiếu 150 tuần có lag ($P = 0{,}88$)}{Nền tảng chuẩn bị code Zenodo lược bỏ}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Ý tưởng gốc \& Công thức}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Bài toán:} Chọn quyết định $z(x)$ khi nhu cầu $Y$ chưa biết nhưng đã biết feature $X=x$. Thay vì dự báo rồi tối ưu, gán \textbf{trọng số $w_i(x)$} cho từng ngày quá khứ theo độ giống với $x$: $z(x) = \arg\min \sum w_i(x) c(z; y_i)$ (nếu mọi $w_i$ bằng nhau $\Rightarrow$ SAA).
+          \item \textbf{5 cách tính $w_i(x)$:} kNN (12), Kernel Nadaraya--Watson (13), Local linear (15--16), CART (17), Random Forest (18: mỗi cây train trên mẫu con \& tập feature con ngẫu nhiên).
+          \item \textbf{Thước đo $P$ (\emph{coefficient of prescriptiveness}):} $P = 1 - \frac{\text{cost} - \text{oracle}}{\text{SAA} - \text{oracle}}$ ($P=1$ hoàn hảo; $P=0$ không hơn SAA).
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Thực nghiệm gốc (Đúng chuẩn chuỗi thời gian!)}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Dữ liệu:} Phân phối DVD/Blu-ray cho \approxnum 20.000 cửa hàng châu Âu; 91 feature gồm \textbf{lượng bán 3 tuần trước (lag)}, tuổi phát hành, IMDb/Rotten Tomatoes; RF 500 cây.
+          \item \textbf{Đánh giá sạch:} mô phỏng cuốn chiếu \textbf{150 tuần} (2011--2014), mỗi tuần chỉ dùng quá khứ để train lại $\Rightarrow$ đạt \textbf{$P = 0{,}88$} (xử lý cả \emph{censored demand}).
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[badred]{Đối chiếu trực tiếp với gói code Zenodo (Liang 2026)}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Giữ công thức trọng số:} \code{kNN.py} ($K=20$), \code{kR.py} (naive kernel $h=2{,}017$), \code{CART.py} (độ sâu 5) bám đúng công thức (12, 13, 17).
+          \item \textbf{Nhưng làm sai bản chất ở 4 chỗ chí mạng:}
+            (1) \code{RF.py} chỉ chạy \textbf{7 cây CART trên toàn dữ liệu} (độ sâu 1..7), không phải Random Forest;
+            (2) \textbf{Bỏ sạch feature lag} (dù bài gốc có lag 3 tuần!);
+            (3) \textbf{Đổi từ chia thời gian sang chia ngẫu nhiên 70/30};
+            (4) Tắt phần chấm test, chỉ in chi phí có trọng số \textbf{trên tập train}.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Cảnh giác "sao chép công thức nhưng đánh mất kỷ luật đánh giá":} Khi triển khai phương pháp từ bài gốc vào hệ thống MLOps, yếu tố sống còn là giữ đúng \textbf{feature lịch sử (lag)} và \textbf{đánh giá cuốn chiếu ngoài mẫu (rolling-origin)}. Thước đo $P$ so với baseline không dùng feature (SAA) là chuẩn mực hay để định lượng giá trị tăng thêm của feature.}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Bertsimas \& Kallus 2020 là bài nền tảng của nhánh Prescriptive Analytics. Điểm thú vị khi ta đọc cả bài gốc lẫn mã Zenodo của Liang 2026 là phát hiện ra bài gốc làm rất chuẩn (có lag 3 tuần, chạy cuốn chiếu 150 tuần theo thời gian), nhưng khi được mang sang gói code Zenodo thì cả hai yếu tố sống còn đó lại bị bỏ mất.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 18/22 — OROOJLOOYJADID ET AL. (2020, IISE) — P2 DNN CHO NEWSVENDOR
+% ============================================================================
+\begin{frame}{[20/24] Oroojlooyjadid et al. (2020, \emph{IISE}) --- [P2] Deep Learning cho Newsvendor}
+  \paperbar{Newsvendor DNN · Bán lẻ Pentaho (13.170d)}{75/25 · lỗi chọn mạng trên tập test}{Nguồn 403 dòng \code{DNN.py} (thiếu BSD-3)}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Ý tưởng \& Thực nghiệm gốc}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Ý tưởng:} Huấn luyện mạng neural \textbf{xuất thẳng lượng đặt hàng} với hàm loss là chính chi phí newsvendor $c_p(\text{thiếu}) + c_h(\text{dư})$ (\code{DNN-$\ell_1$}, kèm bản bình phương \code{DNN-$\ell_2$}). Mở rộng thêm cho bài toán $(r, Q)$.
+          \item \textbf{Dữ liệu thật:} Bộ giỏ hàng bán lẻ Pentaho (1997--1998), \textbf{13.170 dòng, 24 ngành hàng}, 43 cột 0/1 (thứ, tháng, ngành hàng); chia 75\% train+val / 25\% test.
+          \item \textbf{Code công khai:} \code{github.com/oroojlooy/newsvendor} (giấy phép \textbf{BSD-3}).
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Kết quả chính công bố}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item Trên 100 tỷ lệ $c_p/c_h$ (tỷ số chi phí so với \code{DNN-$\ell_1$}): \code{DNN-$\ell_2$} = 1,13 · KNN = 1,15 · RF = 1,16 · các cách còn lại (EQ, LML, KR, SEO) = 1,16--1,53.
+          \item Bài toán mở rộng $(r, Q)$: mạng DNN cho chi phí \textbf{117.538} so với xấp xỉ cổ điển EIL (\textbf{121.772}), giảm \textbf{3,5\%}.
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[badred]{Phản biện \& Truy vết 403 dòng code trong Zenodo}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Lỗi rò rỉ chọn model ngay ở bài gốc:} sinh 100 mạng ngẫu nhiên rồi loại dần 10\% mạng tệ nhất \textbf{dựa trên kết quả tập test} sau mỗi epoch $\Rightarrow$ kết quả lạc quan; cũng không ghi chia ngẫu nhiên hay theo thời gian.
+          \item \textbf{Truy vết pháp lý/kỹ thuật trên \code{DNN.py} của Zenodo:}
+            \begin{itemize}\setlength{\itemsep}{2pt}
+              \item \textbf{403 / 1.250 dòng} ($>25$ ký tự) trùng nguyên văn \code{rQ\_dnn.py} (còn nguyên tên biến \code{larry\_test} = Lawrence Snyder, \code{eil}, \code{rQ} dài 2.020 dòng chứa đầy code thừa không dùng cho máu!).
+              \item \textbf{Không giữ thông báo bản quyền BSD-3} như giấy phép yêu cầu.
+            \end{itemize}
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Hàm mất mát Pinball = Newsvendor tổng quát:} Dự báo phân vị với \code{loss="quantile"} chính là dạng toán học sạch, gọn và giải thích được của \code{DNN-$\ell_1$} mà không cần mạng neural nặng nề. \textbf{Kỷ luật bản quyền \& sạch mã nguồn (DevOps):} Tuân thủ nghiêm ngặt giấy phép thư viện/dữ liệu và kiểm soát bằng \code{requirements.lock.txt} + \code{gitleaks}/CI.}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Đọc đến bài P2 giúp ta giải mã hoàn toàn bí ẩn của file \code{DNN.py} dài 2.020 dòng trong gói Zenodo: 403 dòng được chép nguyên văn từ kho GitHub BSD-3 của Oroojlooyjadid (kể cả tên biến \code{larry\_test} của đồng tác giả Lawrence Snyder). Về mặt toán học, loss newsvendor bất đối xứng này tương đương trực tiếp với pinball loss (dự báo phân vị) mà ta triển khai gọn sạch bằng \code{HistGradientBoostingRegressor}.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 19/22 — ELMACHTOUB & GRIGAS (2022, MS) — P3 SMART PREDICT THEN OPTIMIZE
+% ============================================================================
+\begin{frame}{[21/24] Elmachtoub \& Grigas (2022, \emph{Mgmt. Sci.}) --- [P3] Smart "Predict, then Optimize" (SPO+)}
+  \paperbar{Smart Predict-then-Optimize (SPO+)}{Giả lập lưới 5$\times$5 \& danh mục (i.i.d.)}{Cơ sở lý thuyết cho Pinball/phân vị}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Ý tưởng lý thuyết cốt lõi}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Đặt vấn đề:} Mô hình ML thường train để giảm sai số dự báo (MSE/MAE) mà bỏ qua việc dự báo sẽ được nạp vào bài toán tối ưu phía sau.
+          \item \textbf{Đề xuất SPO / SPO+ loss:} \textbf{SPO loss} đo mức thiệt hại của quyết định gây ra do sai số dự báo; vì không lồi/khó tối ưu, bài đề xuất \textbf{SPO+} (hàm mất mát lồi thay thế) và chứng minh tính nhất quán thống kê.
+          \item \textbf{Phạm vi toán học:} \textbf{Chỉ áp dụng cho bài toán tối ưu có hàm mục tiêu tuyến tính} theo đại lượng dự báo (đường đi ngắn nhất, danh mục đầu tư).
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Thực nghiệm (Dữ liệu giả lập)}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Thiết lập:} Đường đi ngắn nhất lưới 5$\times$5 (40 cạnh) \& danh mục đầu tư; độ phi tuyến bậc 1--8; $n = 100 / 1.000 / 5.000$ mẫu train, 10.000 mẫu test.
+          \item \textbf{Kết quả:} Khi mô hình gần đúng dạng (bậc 1--2), \textbf{least squares ngang hoặc nhỉnh hơn SPO+}; chỉ khi mô hình \textbf{sai dạng mạnh (phi tuyến bậc cao)}, SPO+ mới thắng rõ. Random Forest kém khi $n \le 1.000$, ngang SPO+ khi $n = 5.000$.
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[warnamber]{Phản biện \& Ranh giới áp dụng cho bài toán máu}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Không có dữ liệu thật hay chuỗi thời gian:} 100\% thí nghiệm là dữ liệu giả lập độc lập (i.i.d.).
+          \item \textbf{Không áp thẳng được cho Newsvendor kho máu:} chi phí thiếu/dư máu là hàm \textbf{gấp khúc phi tuyến} theo nhu cầu chứ không tuyến tính (chính bài cũng dẫn sang Ban \& Rudin 2019 cho newsvendor).
+          \item \textbf{Chi phí huấn luyện cao:} train SPO+ mất vài phút trong khi các mô hình thường dưới 1 giây --- rào cản nếu cần retrain hằng đêm nhiều chuỗi.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Bệ đỡ lý thuyết cho thiết kế phân vị:} Giải thích chặt chẽ về mặt toán học vì sao "RMSE thấp $\neq$ tồn kho rẻ" (Aachen 2022) và tại sao ta phải dùng \textbf{proper scoring rule bất đối xứng (Pinball loss)} thay vì chỉ theo dõi MSE. \textbf{Tư duy thực dụng MLOps:} Không cố ép dùng SPO+ cho bài toán kho máu gấp khúc; tách tầng \textbf{dự báo phân vị + CQR} khỏi tầng \textbf{chính sách tồn kho $(E,U,H,W)$} giúp hệ thống vừa linh hoạt, vừa retrain nhanh.}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Elmachtoub \& Grigas 2022 là bài lý thuyết nền nổi tiếng nhất của Decision-Focused Learning (SPO+). Việc đọc toàn văn giúp ta trả lời rành mạch nếu hội đồng hỏi \emph{"sao không dùng SPO+?"}: vì SPO+ chỉ áp dụng cho mục tiêu tuyến tính, còn tồn kho máu có chi phí gấp khúc (newsvendor) mà công cụ tương ứng chính là dự báo phân vị (pinball loss).
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 20/22 — LUO & CHEN (2020, 2021, JORS) — P4–P5 TIỀN THÂN CÙNG NHÓM TÁC GIẢ
+% ============================================================================
+\begin{frame}{[22/24] Luo \& Chen (2020, 2021, \emph{JORS}) --- [P4--P5] Nguồn gốc \code{D1/D2} \& Đính chính Nam Ninh}
+  \paperbar{Tiểu cầu \& 2 lớp cầu · Thành Đô / Tây Hoa}{Giải tích + 150k lượt giao (30--60/d)}{Nguồn gốc \code{D1/D2} · đính chính Nam Ninh}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Hai bài tiền thân của chính nhóm tác giả UESTC}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Bài 2020 (JORS 72(3)):} Mô hình giải tích 2 lớp nhu cầu: \textbf{cấp cứu} (ngẫu nhiên, ưu tiên cao) và \textbf{thường} (xác định, ưu tiên thấp). So 3 chính sách bổ sung khẩn; \textbf{không dùng dữ liệu thật} (giả định cấp cứu $\sim \mathcal{N}(50,\sigma^2)$, thường $=20$). Kết luận: bổ sung khẩn cho cả 2 lớp là tốt nhất.
+          \item \textbf{Bài 2021 (JORS 73(4)):} Mô hình đặt tiểu cầu với \textbf{2 lớp tuổi túi} ("trẻ" có thể thay thế cho "không đòi hỏi tuổi") và cung bất định.
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Dữ liệu Thành Đô / Tây Hoa \& Kết quả}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item Bài 2021 thu thập \textbf{\approxnum 150.000 lượt giao tiểu cầu hằng ngày} từ Trung tâm Máu Thành Đô cho \textbf{BV Tây Hoa} (08/2010--10/2017); giai đoạn 2014--2016 ở mức \textbf{30--60 đơn vị/ngày}.
+          \item Cho phép dùng tiểu cầu trẻ thay thế giảm chi phí kỳ vọng \textbf{$>5\%$} khi nhu cầu tiểu cầu trẻ dao động vừa phải.
+          \item Đây là nguồn gốc trực tiếp của cách tách \code{D1/D2} và benchmark MD trong bài Liang 2026.
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[badred]{Phản biện \& Đính chính quan trọng về nguồn Zenodo}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Mâu thuẫn số liệu ngay trong bài 2021:} dù vừa khảo sát BV Tây Hoa ở mức 30--60/ngày, ví dụ số lại giả định 2 lớp cầu $\mathcal{N}(80,50^2) + \mathcal{N}(40,20^2) = 120$/ngày (gấp 2--4$\times$) mà không giải thích!
+          \item \textbf{Đính chính tự kiểm chứng của nhóm (04/12/2026):} ban đầu từng suy đoán Zenodo là dữ liệu BV Tây Hoa vì cùng tác giả, cùng cách tách \code{D1/D2}, cùng cỡ số (57,9/ngày). \textbf{Suy đoán đó SAI:} bản thảo AAM của Liang 2026 ghi rõ dữ liệu Zenodo đến từ một bệnh viện ở \textbf{Nam Ninh}.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Không bao giờ suy đoán nguồn gốc dữ liệu (Data Provenance):} trùng tác giả và cùng cỡ số chỉ là gợi ý yếu; mọi dataset trong hệ thống MLOps phải ghi rõ nguồn gốc, giấy phép và mã băm \code{SHA-256}. \textbf{Tách \code{D1/D2} trong thực tế bệnh viện:} tách cấp cứu cực thưa (\code{D1} 71\%=0) dễ gây WAPE 100\%; cần kiểm chứng dữ liệu trước khi tách chuỗi trong cấu hình MLOps.}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Hai bài của Luo \& Chen giải thích lịch sử ra đời của cách tách \code{D1/D2} trên bộ Zenodo, đồng thời ghi nhận một bài học rất thật về liêm chính khoa học: nhóm đã tự đính chính suy đoán cũ (Tây Hoa $\to$ Nam Ninh) ngay khi đọc được toàn văn bản thảo AAM của Liang 2026.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 21/22 — ABOLGHASEMI ET AL. (2023, IJF) — P6 LIGHTGBM THAY GUROBI
+% ============================================================================
+\begin{frame}{[23/24] Abolghasemi et al. (2023, \emph{IJF}) --- [P6] Surrogate ML thay Bộ giải Tối ưu Đa viện}
+  \paperbar{Đặt \& chuyển máu 4 BV · Surrogate ML}{1.850 ngày mô phỏng ZINB (90/10)}{Bài học Serving latency \& Guardrails}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.54\textwidth}
+      \divehead[navy]{Bối cảnh \& Bài toán Đa bệnh viện}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Bài toán:} 4 bệnh viện + 1 ngân hàng máu trung tâm (các tác giả tại Úc, giấu tên nước). Mỗi ngày quyết định lượng đặt \& lượng chuyển chéo túi máu theo \textbf{11 mức tuổi túi} (136 biến quyết định).
+          \item \textbf{Nút thắt tính toán:} Bài toán tối ưu ngẫu nhiên 2 giai đoạn giải bằng \textbf{Gurobi tốn \approxnum 1.200 giây (20 phút)/ngày}.
+          \item \textbf{Dữ liệu:} Do bệnh viện không cho dùng dữ liệu thật, bài khớp phân phối \textbf{zero-inflated negative binomial} rồi mô phỏng \textbf{1.850 ngày} (train 90\%, test 10\% rolling-origin).
+        \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Phương pháp \& Kết quả chính}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Cách làm (Imitation / Surrogate):} Cho ML (LightGBM, MLP, Ridge, SVR) nhận 44 biến tồn kho theo tuổi và học bắt chước 136 quyết định của Gurobi; so 3 hàm loss: MSE, MAE, Huber.
+          \item \textbf{Kết quả:} \textbf{LightGBM (loss MAE)} có tổng chi phí chỉ cao hơn nghiệm tối ưu Gurobi \textbf{+2\%}, nhưng chạy trong \textbf{0,14 giây thay vì 1.200 giây} (nhanh hơn \textbf{8.500 lần})!
+          \item So với quy tắc đặt thực tế (tồn $< 4\times$ TB ngày): giảm 23\% chi phí chuyển máu \& 6\% chi phí thiếu.
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \divehead[warnamber]{Phản biện \& Giới hạn thực tế}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Không phải bài dự báo nhu cầu:} là mô hình thay thế (surrogate) cho bộ giải tối ưu trên dữ liệu mô phỏng hoàn toàn.
+          \item \textbf{Vi phạm ràng buộc vật lý:} lời giải sinh ra bởi ML thỉnh thoảng \textbf{vi phạm ràng buộc tồn kho} (9--89 lần tùy model) $\Rightarrow$ không thể đưa thẳng ra vận hành nếu thiếu lớp hậu kiểm (post-processing guardrail).
+          \item \textbf{Chưa kiểm thử khi phân phối nhu cầu drift:} nếu phân phối cầu đổi, surrogate học từ Gurobi cũ có nguy cơ sai lệch nặng.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Khoảng trống MLOps \& Bài học cho \code{bloodcast}:}{\textbf{Xác nhận 2 đặc trưng chung của máu bệnh viện:} (1) cần phân phối \emph{zero-inflated negative binomial} do có ngày bằng 0; (2) \textbf{đổi hàm loss (MAE vs MSE) làm đổi trực tiếp chất lượng quyết định}. \textbf{Bài học MLOps Guardrail:} Mọi đầu ra ML (kể cả phân vị hay lượng đặt) bắt buộc qua lớp \textbf{chốt an toàn vật lý} (như \code{serve()} kẹp $\text{lower} \ge 0$ và \emph{rearrangement} giữ \code{q10 <= q50 <= q90} trong \code{bloodcast}).}
+
+  \note{
+    \textbf{Cách trình bày (45 giây):}
+    Abolghasemi 2023 cho thấy một góc nhìn rất hay về MLOps tầng phục vụ (serving): LightGBM tăng tốc gấp 8.500 lần so với Gurobi, nhưng vì là ML nên thỉnh thoảng vi phạm ràng buộc vật lý (9--89 lần). Điều đó khẳng định tầm quan trọng của lớp chốt an toàn hậu xử lý (\emph{guardrails}) mà ta cài sẵn trong tầng phục vụ dự báo.
+  }
+\end{frame}
+
+% ============================================================================
+% BÀI 22/22 — LIANG ET AL. (2026, AAM + ZENODO) — CASE STUDY THIẾU MLOPS
+% ============================================================================
+\begin{frame}{[24/24] Liang et al. (2026, AAM + Zenodo) --- Case Study Sụp đổ khi Thiếu MLOps}
+  \paperbar{Tiểu cầu Nam Ninh · AAM + Zenodo 14651033}{AAM 80/20 vs Code ngẫu nhiên 70/30}{Dưới Level 0 --- 6 lỗi không tái lập được}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.53\textwidth}
+      \divehead[navy]{4 mâu thuẫn giữa bản thảo AAM (2026) và gói code Zenodo}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Cách chia train/test:} AAM ghi chia thời gian \textbf{80/20}, nhưng \code{data+code.zip} \textbf{chia ngẫu nhiên 70/30} --- 48/48 tháng đều có test và \textbf{214/438 = 48,9\%} ngày test kẹp giữa 2 ngày train (khớp xác suất $0{,}7^2 = 49\%$).
+        \item \textbf{Chốt từ Phụ lục EC (\emph{IEEE TEM 73: 3640--3652}):} EC.8 xác nhận SHAP tháng 1--7 = \textbf{0} do bài thật sự \textbf{test tháng 10--12} (chốt 100\% zip chia ngẫu nhiên 70/30 khác bài!); EC.5.4 ghi $D_E$ có $\mu = \mathbf{0{,}82}$ ($\sigma = 1{,}39$) \textbf{lệch hẳn} Zenodo \code{All16-19} ($\mu = 1{,}19, \sigma = 2{,}84$)!
+        \item \textbf{Cung hụt $\theta$, Đa cộng tuyến \& Thời gian:} EC.5 khớp $\theta \in [-22{,}95, 0]$ đẩy $q_{\text{MD}}^* = \mathbf{110\text{--}119}$ (gây quá tồn nặng $\to$ làm DNN có vẻ "giảm 53,25\%"!); EC.6 để \code{LR/LLR} nổ lên $10^{13}\text{--}10^{15}$ / \code{inf} do đa cộng tuyến dummy; DNN tốn \approxnum 23,3s vs local ML 0,27--2,15s.
+      \end{itemize}
+      }
+      \diverule
+      \divehead[warnamber]{Phản biện con số "Giảm tới 53,25\% chi phí"}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{1.8pt}
+        \item Mức 53,25\% chỉ là so DNN (1,0000) với \textbf{MD tệ nhất (2,1390)} không dùng feature; so với \textbf{SAA} thực chất chỉ giảm \textbf{5\% (1 năm) đến 19\% (4 năm)}.
+        \item Cả bài lẫn code \textbf{thiếu sạch feature lag và ngày lễ}; newsvendor 1 kỳ không tồn kho, không hạn dùng.
+      \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \divehead[badred]{6 lỗi khiến gói code KHÔNG tái lập được}
+      {\scriptsize
+      \begin{enumerate}\setlength{\itemsep}{2pt}
+        \item \code{kNN.py}, \code{kR.py} đọc file Excel khoảng cách \textbf{không có trong zip}.
+        \item \code{DNN.py} hardcode \code{C:\textbackslash Users\textbackslash lenovo\textbackslash Desktop\textbackslash ...}.
+        \item \code{CART.py} trỏ sai cột nhãn (cột 25, 26 = \code{Y2019} \& quý 1 thay vì 31, 32 = \code{D1, D2}).
+        \item \code{RF.py} đặt \code{w\_final} ngoài vòng lặp $\Rightarrow$ cộng dồn trọng số mọi ngày test trước.
+        \item \code{DNN.py} lấy \code{val = train[1000:]} nằm ngay trong tập train.
+        \item Phần chấm test ở CART/kNN/kR/RF bị tắt (comment), chỉ in chi phí có trọng số trên tập train.
+      \end{enumerate}
+      }
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Ý nghĩa sống còn cho Khóa luận MLOps:}{Minh chứng trực quan vì sao thiếu validation, khóa môi trường, CI test và data lineage làm sụp đổ khả năng tái lập. Nhóm \textbf{chỉ lấy dữ liệu thô} (\code{All16-19}, tự dựng lại ngày thật) làm bài thử tải MLOps, tuyệt đối không kế thừa code hay so số với bài báo.}
+
+  \note{
+    \textbf{Cách trình bày (1 phút):}
+    Slide cuối của chuỗi 22 bài báo là Liang 2026 --- nguồn gốc trực tiếp của bộ dữ liệu Zenodo. Ta chứng minh bằng xác suất sơ cấp ($0{,}7^2 = 49\%$ khớp $214/438 = 48{,}9\%$) rằng gói code chia ngẫu nhiên 70/30 trái ngược với mô tả bài báo, và chỉ ra 6 lỗi khiến code hoàn toàn không tái lập được. Đây là lý do thực tế nhất giải thích vì sao khóa luận đầu tư mạnh vào chuẩn MLOps, Docker, lockfile và 107 test tự động.
+  }
+\end{frame}
+
+% ============================================================================
+% TỔNG KẾT PHẦN 1 — 6 KHOẢNG TRỐNG Y VĂN -> 6 YÊU CẦU KIẾN TRÚC MLOPS
+% ============================================================================
+\begin{frame}{Tổng kết Phần 1: Từ 24 Bài báo $\to$ 6 Yêu cầu Cốt lõi cho Hệ thống MLOps Máu}
+  \scriptsize
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{1.16}
+  \begin{tabularx}{\textwidth}{L{2.85cm} L{4.25cm} Y}
+    \toprule
+    \textbf{Bài học rút ra từ y văn} & \textbf{Bằng chứng xuyên suốt 24 bài báo} & \textbf{Yêu cầu thiết kế cho Nền tảng MLOps (\code{bloodcast})} \\
+    \midrule
+    \textbf{1. Target = Xuất $-$ Trả}\\(cấm dùng phiếu dự trù) & Sun 2021 (77\% dự trù mổ không dùng); Farrington 2024 (8\% túi xuất quay về). & \code{Data Contract 0.3} (\code{hospital.py}) tách riêng cột xuất, trả, \code{return\_date}; sẵn sàng đưa đơn dự trù làm feature. \\
+    \addlinespace[2pt]
+    \textbf{2. Dự báo phân vị \& Proper scoring} & Aachen 2022 (RMSE thấp $\neq$ kho rẻ); Elmachtoub 2022 (SPO+); Oroojlooyjadid 2020 (newsvendor); Abolghasemi 2023 (loss). & Xuất \code{q10/q50/q90} + chốt an toàn (\code{lower >= 0}, rearrangement); chấm bằng \code{pinball} \& \code{interval\_score} + đường đánh đổi $(E,U,H,W)$. \\
+    \addlinespace[2pt]
+    \textbf{3. Baseline thống kê là bắt buộc} & Shih 2019 (mùa vụ thắng xa); Sarvestani 2022 (ARIMA thắng 6/8); Twumasi 2022 (LSTM thua ARIMA); Abouee-Mehrizi 2025 (\code{(s, S)} ngang ADP). & Chạy song song \code{naive / MA-7 / ETS} trong mọi profile; báo cáo trung thực khi ML ngang ETS; tránh over-engineering. \\
+    \addlinespace[2pt]
+    \textbf{4. Lag + Lễ là lõi, chống leakage tuyệt đối} & Stanford, Aachen, Mirjalili (lag tuần trước \& lễ mạnh nhất); Li 2021 \& Twumasi 2022 (lộ rò rỉ); Liang 2026 (bỏ lag \& lễ). & Một hàm \code{build\_features()} duy nhất dùng chung train/serve + 4 test bất biến chống rò rỉ trong CI; lịch lễ cấu hình ngoài. \\
+    \addlinespace[2pt]
+    \textbf{5. Vòng lặp MLOps thích nghi drift} & Oliveira 2020 (xu hướng tăng dài hạn); Motamedi 2024 (refit); Turkulainen 2022 (AUTO-N); Maynard 2023 (92/93 bài chưa chạy thật). & Vòng lặp hằng đêm: SPC 2 tầng + PSI $\to$ retrain $\to$ OOS gate $\to$ shadow 14d $\to$ CQR/ACI $\to$ rollback 1 bước; kỷ luật Dev/Test. \\
+    \addlinespace[2pt]
+    \textbf{6. Tái lập 100\% \& Bảo mật y tế} & Liang 2026 (6 lỗi không chạy lại được); Motamedi 2024 (lỗi \code{RMSE < MAE}); Maynard 2023 (hiếm công bố code). & \code{requirements.lock.txt}, Docker Compose, SHA-256 + \code{git\_commit} trên MLflow, 107 test tự động, phòng thủ bảo mật 4 lớp. \\
+    \bottomrule
+  \end{tabularx}
+
+  \note{
+    \textbf{Cách trình bày (1 phút):}
+    Bảng tổng kết này khép lại Phần 1 và bắc cầu thẳng sang Phần 2: mọi mảnh ghép trong hệ thống MLOps \code{bloodcast} đều không phải "lắp ghép công cụ theo trào lưu", mà xuất phát trực tiếp từ những lỗ hổng và bằng chứng thực nghiệm đã kiểm chứng qua 24 bài báo dự báo nhu cầu máu.
+  }
+\end{frame}
+
+% ============================================================================
+% PHẦN 2 — DỮ LIỆU CÔNG KHAI & ĐÁNH GIÁ TỐT / DỞ CHO DEMO MLOPS
+% ============================================================================
+\section{2. Khảo sát 7 Nguồn Dữ liệu Công khai\\\& Đánh giá Tốt / Dở cho Trình diễn MLOps}
+
+% ============================================================================
+% SLIDE 12 — KHẢO SÁT 7 NGUỒN & BỘ TIÊU CHÍ CHỌN DEMO MLOPS
+% ============================================================================
+\begin{frame}{Khảo sát 7 Nguồn Công khai dưới 6 Tiêu chí Chọn Bài toán Mẫu cho MLOps}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.60\textwidth}
+      \tiny
+      \setlength{\tabcolsep}{3pt}
+      \begin{tabularx}{\textwidth}{L{2.05cm} L{1.55cm} Y}
+        \toprule
+        \textbf{Nguồn khảo sát} & \textbf{Vai trò MLOps} & \textbf{Đánh giá theo tiêu chí Demo MLOps} \\
+        \midrule
+        \rowcolor{oksoft}
+        \textbf{1. Zenodo 14651033}\\(Tiểu cầu, Nam Ninh) & \textbf{Demo PoC chính} & 1.460 ngày thật, CC BY 4.0, có drift +43\%, cú sốc T12/19 \& lỗi bẩn thật. \emph{Nhược: đơn chế phẩm/đơn chuỗi.} \\
+        \addlinespace[1.5pt]
+        \rowcolor{cobaltsoft}
+        \textbf{2. Malaysia MoH}\\(Hiến máu, 22 cơ sở) & \textbf{Demo phụ / Multi-series} & 7.600+ ngày $\times$ 4 nhóm ABO $\times$ 22 cơ sở + cú sốc COVID. \emph{Nhược: là nguồn cung, file cơ sở chưa rõ CC BY 4.0.} \\
+        \addlinespace[1.5pt]
+        \rowcolor{warnsoft}
+        \textbf{3. Ghana (Tema)}\\(Nhu cầu tổng) & \textbf{Phản ví dụ độ hạt tháng} & 93 tháng, thiếu 14\%, ngoại lai $z=19$. \emph{Chứng minh dữ liệu tháng quá ngắn để vận hành vòng lặp MLOps.} \\
+        \addlinespace[1.5pt]
+        \textbf{4. Madhya Pradesh}\\(\code{MP\_BOTS\_Data}) & \textbf{LOẠI NGAY} & \textbf{Vi phạm Privacy-by-Design:} lộ họ tên, mã BN, tuổi, giới tính thật; lại chỉ dài 7 tháng (211 ngày). \\
+        \addlinespace[1.5pt]
+        \textbf{5. MIMIC-IV}\\(ICU, Mỹ) & \textbf{LOẠI} & \textbf{Sai Data Contract kho máu:} chỉ có truyền trong khoa ICU, thiếu cấp phát các khoa khác/trả túi/hủy kho. \\
+        \addlinespace[1.5pt]
+        \textbf{6–7. Kaggle / BloodBank-AI} & \textbf{LOẠI} & \textbf{Dữ liệu tổng hợp (synthetic):} không có drift thật, không có lỗi nghiệp vụ thật $\Rightarrow$ vô nghĩa để kiểm thử MLOps. \\
+        \bottomrule
+      \end{tabularx}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \begin{principlebox}{6 tiêu chí một bộ dữ liệu Demo MLOps cần có}
+        \begin{enumerate}\setlength{\itemsep}{2pt}
+          \item \textbf{Có drift / cú sốc thật:} chuỗi phẳng/giả không bao giờ kích hoạt được cảnh báo drift, retrain hay ACI.
+          \item \textbf{Đủ dài \& độ hạt ngày:} tách sạch Train / Dev (chọn ngưỡng) / Test (replay ops hằng đêm).
+          \item \textbf{Có lỗi dữ liệu thật:} kiểm chứng data contract \& logic xử lý ngày thiếu/ngoại lai.
+          \item \textbf{Đa chế phẩm / đa chuỗi (lý tưởng):} thử routing registry \& giám sát nhiều chuỗi.
+          \item \textbf{Có phản hồi tồn kho thật (lý tưởng):} khép kín giám sát Business KPI (thiếu/hủy).
+          \item \textbf{Pháp lý sạch \& 0 PII:} chạy CI/CD, Docker demo và công bố tái lập công khai được.
+        \end{enumerate}
+      \end{principlebox}
+      \vspace{3pt}
+      \begin{warnbox}{Thực tế nghiệt ngã của dữ liệu công khai}
+        \textbf{Không có bộ dữ liệu công khai nào đạt cả 6/6 tiêu chí!} Zenodo đạt mạnh (1, 2, 3, 6) nhưng hụt (4, 5) $\Rightarrow$ cần phân tích rõ Tốt/Dở khi dùng làm demo.
+      \end{warnbox}
+    \end{column}
+  \end{columns}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Thay vì chỉ kể "em tìm thấy 7 dataset nên chọn Zenodo", ta đặt ra \textbf{6 tiêu chí kỹ thuật của một bộ dữ liệu làm demo MLOps}. Nhìn vào 6 tiêu chí đó sẽ thấy ngay tại sao dữ liệu tổng hợp (Kaggle) vô dụng cho MLOps (không có drift thật), tại sao Madhya Pradesh bị loại tức khắc vì lộ PII, và tại sao ta chọn Zenodo làm demo chính đồng thời nhìn thẳng 2 tiêu chí nó bị thiếu (đa chế phẩm và phản hồi tồn kho).
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 13 — DATASET #1 ZENODO (1/2): CẤU TRÚC, LỖI BẨN & PHÂN PHỐI
+% ============================================================================
+\begin{frame}{Dataset \#1 --- Zenodo Tiểu cầu (1/2): Lỗi Dữ liệu Thật \& Đặc trưng Phân phối}
+  \paperbar{Zenodo \code{14651033} · BV Nam Ninh (CC BY 4.0)}{1.460 ngày thật (01/2016--12/2019)}{Bài thử tải Data Contract \& CQR}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.53\textwidth}
+      \divehead[navy]{Hồ sơ nguồn \& 2 lỗi dữ liệu thật (đã tồn tại trên bản xuất bản)}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Cấu trúc:} 1.460 dòng (thiếu 1 ngày trong 1.461 ngày lịch), 26 cột lịch + thời tiết cùng ngày và 2 cột mục tiêu \code{D1} (cấp cứu) + \code{D2} (thường). Không có cột tồn kho, không tách nhóm ABO/Rh, chưa rõ quy ước 1 đơn vị.
+        \item \textbf{Lỗi \#1 --- Thiếu ngày \code{01/03/2019}:} nhảy cóc từ 28/02 sang 02/03/2019 (tác giả không hề đề cập trong bài báo).
+        \item \textbf{Lỗi \#2 --- Lệch cột thứ +1 ngày:} cột \code{Monday} trong Excel gốc đánh dấu trúng vào \textbf{Chủ Nhật} (bắt đầu lệch từ \code{2016/2/7}); cả file gốc lẫn gói code tác giả đều bỏ sót.
+      \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \divehead[warnamber]{Đặc trưng phân phối gây áp lực cho ML \& MLOps}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Overdispersion cực mạnh:} $\text{Var}/\text{Mean} = 488 / 69{,}6 \approx \mathbf{7{,}0}$ (vượt xa Poisson); đuôi dày (\textbf{kurtosis = 6,99}, skewness $+0{,}84$).
+        \item \textbf{Hiệu ứng cuối tuần rất yếu:} ngày thường 70,5 vs cuối tuần 67,5 (chỉ $-4\%$, khác hẳn Stanford $-28\%$ hay Hamilton $-42\%$).
+        \item \textbf{\code{D1} cấp cứu quá thưa:} 71\% số ngày $= 0$, WAPE $= 100\%$ --- minh họa đúng bài toán \textbf{chuỗi thưa} sẽ gặp với nhóm máu hiếm (AB$-$, O$-$).
+      \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \kpibar{\textbf{\color{navy}Thống kê 1.460 ngày thật:} \quad \textbf{Tổng (\code{D1+D2}):} TB \textbf{69,6} · SD 22,1 · Trung vị 68,0 · Min--Max 2--208 \quad\textcolor{slateborder}{|}\quad \textbf{\code{D2} thường:} TB 68,5 · SD 21,9 \quad\textcolor{slateborder}{|}\quad \textbf{\code{D1} cấp cứu:} TB 1,19 · 71\% = 0}
+  \mlopsstrip{Giá trị trực tiếp cho Demo MLOps:}{Chứng minh tầng \code{validate.py} không phải viết hình thức --- nó tự động bắt được lỗi ngay trên bộ dữ liệu đã qua phản biện, đồng thời buộc pipeline tự dựng lại toàn bộ cột lịch từ ngày chuẩn.}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Đọc từng đặc tính của Zenodo dưới góc nhìn kỹ sư MLOps:\\
+    - Hai lỗi bẩn thật (thiếu \code{01/03/2019} và cột \code{Monday} lệch +1 ngày) là tình huống vàng để chứng minh \textbf{tại sao phải xây tầng Data Validation tự động và tự dựng lại cột lịch từ ngày thật} thay vì tin file xuất từ hệ thống ngoài.\\
+    - Phân phối đuôi dày (kurtosis 6,99, Var/Mean = 7) cùng \code{D1} 71\% bằng 0 biến Zenodo thành một bài thử tải cực khó cho dự báo khoảng phân vị và hiệu chỉnh CQR.
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 14 — DATASET #1 ZENODO (2/2): DRIFT +43%, TẾT, ACF & CHU KỲ K NGÀY
+% ============================================================================
+\begin{frame}{Dataset \#1 --- Zenodo (2/2): Drift Thật (+43\%), Tết Từng Ngày, ACF \& Gộp Chu kỳ}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.50\textwidth}
+      \divehead[navy]{Drift thật +43\%, Tính dừng \& Tự tương quan (ACF)}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Target drift liên tục:} 57,9 (2016) $\to$ 66,1 $\to$ 72,1 $\to$ \textbf{82,6 (2019)} (\approxnum $+13\%$/năm; riêng Q4/2019 tăng $+26\%$ YoY). Kiểm định Sup-F bác bỏ điểm gãy đơn ($F = 1{,}48, p \approx 0{,}86$).
+        \item \textbf{Trend-stationary:} chuỗi thô ADF $-4{,}38$ vs KPSS $3{,}22$; trừ xu hướng năm thì dừng (KPSS $0{,}06$) $\Rightarrow$ mô hình phải thích nghi liên tục với mức nền đi lên.
+        \item \textbf{Không có mùa vụ năm:} sau khi trừ TB năm, ACF lag 1 = \textbf{0,46}, lag 7 = 0,18, lag 364 = \textbf{0,08}; tương quan tháng giữa các năm chỉ 0,22. Thời tiết gần như nhiễu ($|r| \le 0{,}09$; mưa 70,3 vs khô 69,1).
+      \end{itemize}
+      }
+      \diverule
+      \divehead[badred]{Ngoại lai nghiệp vụ: Cấm cắt bỏ (clip) máy móc}
+      {\scriptsize
+      16 ngày $|z| > 4$ (MAD), trong đó \textbf{10/16 nằm quanh Tết} (02/02/2019 = 188). Ngoại lai phi-lễ: thấp 23/06/2017 = 2, 09/03/2019 = 4; cao 05/12/2019 = 208, 15/12/2019 = 207. Clip máy móc sẽ xóa sổ hiệu ứng Tết!
+      }
+    \end{column}
+    \begin{column}{0.47\textwidth}
+      \divehead[cobalt]{Hiệu ứng Tết từng ngày (ngày 0 = Mùng 1 Tết)}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Trước Tết 3--4 ngày:} vọt lên \textbf{1,6--2,9 lần} ở cả 4 năm (2016: 2,87$\times$; 2019: 2,25$\times$) --- bệnh viện dự trữ trước kỳ nghỉ.
+        \item \textbf{Giáp Tết \& Mùng 1:} rơi xuống còn \textbf{5--25\%} (TB 7 ngày nghỉ giảm 46--54\%); sau Tết hồi rất chậm (+14 ngày vẫn quanh 0,73$\times$).
+        \item Cờ nhị phân "đang nghỉ Tết" là chưa đủ $\Rightarrow$ cần feature \textbf{khoảng cách tới Tết} và lịch lễ động theo năm.
+      \end{itemize}
+      }
+      \diverule
+      \divehead[okgreen]{Hiệu ứng gộp chu kỳ $k$ ngày liên tiếp (bài học cho RBC/FFP)}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{1.8pt}
+        \item \textbf{Nhiễu giảm rõ khi gộp:} \code{CV} tụt từ \textbf{0,28} ($k=1$, TB 69,6) $\to$ \textbf{0,24} ($k=2$) $\to$ \textbf{0,22} ($k=3$) $\to$ \textbf{0,18} ($k=7$, TB 488,3).
+        \item \textbf{Hai sai lệch khi suy diễn từ ngày lên chu kỳ:} do ACF lag 1 = 0,46, cộng phương sai độc lập \textbf{thiếu rủi ro 1,20--1,66$\times$} ($\text{SD}_k / (\sqrt{k}\cdot\text{SD}_1)$); ngược lại cộng thẳng P95 ngày \textbf{dư 4,6--9,5\%} (703,1 vs 642,1 ở $k=7$) $\Rightarrow$ phải dự báo trực tiếp tổng/đỉnh chu kỳ.
+      \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Slide này giải thích tại sao chuỗi Zenodo lại "sống động" đến vậy khi đưa vào hệ thống MLOps: xu hướng tăng liên tục +43\% trong 4 năm (riêng cuối 2019 tăng vọt +26\% YoY) kèm 2 đỉnh đột biến tháng 12/2019 (\code{208} và \code{207}) tạo ra đúng kịch bản \textbf{target drift + đột biến} mà bất kỳ hệ thống MLOps sản xuất nào cũng phải đối mặt.
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 15 — PHẢN BIỆN TRỌNG TÂM: VÌ SAO DEMO TIỂU CẦU ZENODO TỐT CHO MLOPS?
+% ============================================================================
+\begin{frame}{Đánh giá Demo Tiểu cầu Zenodo (1/2): Vì sao TỐT cho Trình diễn MLOps?}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.48\textwidth}
+      \divehead[okgreen]{1. Có Drift \& Cú sốc thật --- kích hoạt thật vòng lặp}
+      {\scriptsize Một chuỗi phẳng hay dữ liệu tổng hợp sẽ làm mọi bộ giám sát drift "ngủ yên". Zenodo tăng \textbf{+43\% trong 4 năm} (Q4/2019 +26\% YoY, 2 đỉnh $>200$ tháng 12/2019), buộc PSI, SPC 2 tầng, retrain, gate, shadow và CQR/ACI phải kích hoạt thật sự.\par}
+      \diverule
+      \divehead[okgreen]{2. Có Dữ liệu bẩn thật --- thử Data Contract}
+      {\scriptsize Ngày thiếu \code{01/03/2019}, cột \code{Monday} lệch +1 ngày và 10/16 ngoại lai quanh Tết là các lỗi thực tế 100\% --- chứng minh ngay giá trị của validation 2 tầng (\code{ERROR}/\code{WARNING}), cờ \code{is\_imputed} chống rò rỉ và quy tắc cấm clip máy móc.\par}
+      \diverule
+      \divehead[okgreen]{3. Đủ dài theo ngày (1.460d) --- tách sạch 3 pha MLOps}
+      {\scriptsize Cho phép tách kỷ luật \textbf{Train gốc (2016--17)} $\to$ \textbf{Dev chọn ngưỡng MLOps (2018)} $\to$ \textbf{Replay vận hành từng đêm (2019, 365 đêm)} --- điều dữ liệu tháng (Ghana) hoàn toàn không làm được.\par}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \divehead[okgreen]{4. Tiểu cầu là "Bài thử tải khắc nghiệt nhất" của kho máu}
+      {\scriptsize Trong 4 chế phẩm máu, tiểu cầu có hạn dùng ngắn nhất (5 ngày), nhiễu cao (\code{CV 0,28}, kurtosis 6,99) và bất đối xứng thiếu/hủy gay gắt nhất. Nếu xương sống MLOps (phân vị + CQR + gate + shadow + SPC) đứng vững trên bài toán ồn và drift mạnh này, nền tảng đủ sức gánh các chế phẩm ổn định hơn như RBC hay FFP.\par}
+      \diverule
+      \divehead[okgreen]{5. Pháp lý sạch (CC BY 4.0) \& 0 PII --- tái lập công khai}
+      {\scriptsize Khác với sổ bệnh viện nhạy cảm (cấm đẩy lên GitHub/CI), Zenodo cho phép chạy \textbf{Docker Compose replay live 20s/đêm}, kiểm thử CI/CD và báo cáo đầy đủ trước hội đồng mà không vi phạm bảo mật y tế.\par}
+    \end{column}
+  \end{columns}
+  \mlopsstrip{Kết luận vai trò demo:}{Zenodo là \textbf{bộ stress-test đơn chuỗi tối ưu nhất hiện có công khai} để chứng minh \emph{xương sống vận hành MLOps cốt lõi} hoạt động đúng cơ chế trước khi nối vào dữ liệu bệnh viện.}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Đây là nửa đầu của câu trả lời cốt lõi cho hội đồng: \emph{"Là khóa luận MLOps cho nhu cầu máu nói chung, vì sao chọn tiểu cầu Zenodo làm ví dụ minh họa?"}\\
+    Nhấn 5 điểm: (1) có drift +43\% và cú sốc T12/2019 thật để các bánh răng MLOps quay thật; (2) có dữ liệu bẩn thật để chứng minh data contract có ích ngay từ ngày đầu; (3) có 1.460 ngày đủ tách sạch Train/Dev/Ops; (4) tiểu cầu là bài thử tải khắc nghiệt nhất về độ nhiễu và bất đối xứng; (5) giấy phép CC BY 4.0 sạch PII cho phép trình diễn live và tái lập hoàn toàn.
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 16 — PHẢN BIỆN TRỌNG TÂM: VÌ SAO DEMO TIỂU CẦU ZENODO DỞ / THIẾU CHO MLOPS?
+% ============================================================================
+\begin{frame}{Đánh giá Demo Tiểu cầu Zenodo (2/2): Vì sao DỞ / CÒN THIẾU cho Trình diễn MLOps?}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.48\textwidth}
+      \divehead[badred]{1. Đơn chế phẩm, đơn chuỗi --- chưa thử Multi-Series MLOps}
+      {\scriptsize Chỉ có 1 chuỗi tổng tiểu cầu toàn viện (không có RBC/FFP/Cryo, không tách 8 nhóm ABO/Rh) $\Rightarrow$ \textbf{CHƯA chứng minh được} quản trị hàng chục model/chế phẩm song song trong Registry, lịch chạy lệch nhau hay giám sát nhóm máu hiếm.\par}
+      \diverule
+      \divehead[badred]{2. Chỉ 1 năm Ops (2019) --- thiếu công suất thống kê}
+      {\scriptsize Chỉ có 9--12 chu kỳ đánh giá trong 1 năm test: shadow đúng \textbf{7/9 lần} có $p \approx \mathbf{8{,}98\%}$ (chưa đạt ngưỡng ý nghĩa 5\%) $\Rightarrow$ chưa đủ lực thống kê để khẳng định độ bền của ngưỡng gate/shadow qua nhiều năm.\par}
+      \diverule
+      \divehead[badred]{3. Replay tĩnh $\neq$ Luồng Live --- thiếu Delayed Labels}
+      {\scriptsize Replay 2019 luôn có nhãn $y_{T-1}$ sạch ngay tối hôm sau; trong khi bệnh viện thật (sổ giấy, trả túi trễ 1--3 ngày, HIS đồng bộ theo ca) có \textbf{delayed feedback loop} mà demo này chưa mô phỏng.\par}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \divehead[badred]{4. Thiếu Tồn kho / Xuất--Trả / Hủy --- chưa khép Business KPI}
+      {\scriptsize Chỉ có tổng cầu \code{D1+D2}, không có trả túi, tồn đầu ngày, tuổi túi hay \emph{censored demand}. MLOps mới giám sát được \textbf{metric thống kê trung gian} (Pinball, Coverage, PSI), chưa khép kín được chỉ số kho thật ($E, U, H, W$).\par}
+      \diverule
+      \divehead[warnamber]{5. Thiếu Feature lâm sàng --- chưa thử Upstream EHR Drift}
+      {\scriptsize Ngoài ngày lịch chỉ có thời tiết (nhiễu) $\Rightarrow$ chưa kiểm thử được bài toán rất thực ở bệnh viện: covariate drift hay vỡ schema từ các bảng HIS/LIS (lịch mổ, xét nghiệm, census).\par}
+      \diverule
+      \divehead[warnamber]{6. Cỡ dữ liệu nhỏ (1.460 dòng) --- không thử tải phân tán}
+      {\scriptsize Không stress-test được Spark, Feature Store hay GPU cluster. \emph{Ngược lại:} vì quy mô kho máu 1 bệnh viện thật sự chỉ cỡ này, đây lại là bằng chứng ủng hộ stack gọn nhẹ (anti-over-engineering).\par}
+    \end{column}
+  \end{columns}
+  \warnstrip{Nhận định trung thực:}{Nhìn thẳng 6 giới hạn trên là lý do nhóm đề xuất \textbf{kết hợp thêm kiểm thử multi-series nhiều năm trên Malaysia} và \textbf{mô phỏng kho đa chế phẩm theo Contract 0.3} thay vì chỉ dừng ở Zenodo.}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Đây là nửa thứ hai khiến bài trình bày của ta khác hẳn một báo cáo tô hồng: \textbf{chỉ thẳng 6 lý do vì sao demo tiểu cầu Zenodo KHÔNG ĐỦ để đại diện trọn vẹn cho một hệ thống MLOps máu đa chế phẩm}.\\
+    Nếu hội đồng hỏi \emph{"Thế PoC của em còn thiếu gì để gọi là MLOps bệnh viện hoàn chỉnh?"}, 6 điểm trên chính là câu trả lời minh bạch và khoa học nhất: thiếu multi-series/multi-product, thiếu công suất thống kê nhiều năm, thiếu delayed label từ HIS, thiếu vòng khép kín Business KPI (tồn kho/hủy) và thiếu upstream EHR drift.
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 17 — DATASET #2 MALAYSIA: PHÂN TÍCH & TỐT/DỞ CHO DEMO MLOPS
+% ============================================================================
+\begin{frame}{Dataset \#2 --- Malaysia (Hiến máu Toàn quốc): Đánh giá Tốt / Dở cho Demo MLOps}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.53\textwidth}
+      \centering
+      \includegraphics[width=0.98\textwidth]{../docs/figures/malaysia_donations_overview.png}
+      \vspace{2pt}
+      {\tiny\color{inkmuted} \code{notebooks/07\_eda\_malaysia\_donations.ipynb}: 7.600+ ngày (2006--2026), 11/11 năm sụt Hari Raya, tiểu cầu gạn tách nhảy bậc sau COVID-19 (2020--2021).}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \divehead[okgreen]{Vì sao Malaysia RẤT TỐT để bổ sung cho Demo MLOps?}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Bù đúng 2 điểm yếu lớn nhất của Zenodo:} có \textbf{đa chuỗi thật} (4 nhóm máu A/B/AB/O $\times$ 22 cơ sở) và \textbf{21 năm theo ngày} (7.600+ ngày $\Rightarrow$ đủ công suất thống kê nhiều năm cho gate \& shadow!).
+        \item \textbf{Cú sốc cấu trúc thật cực mạnh:} dịch COVID-19 (2020) và \textbf{level shift tiểu cầu gạn tách} $\Rightarrow$ bài kiểm tra vàng cho khả năng hồi phục sau drift (\emph{drift recovery}).
+        \item \textbf{Đã kiểm chứng tính tổng quát pipeline ML:} repo chạy trọn 5 chuỗi ABO Malaysia không cần sửa code.
+      \end{itemize}
+      }
+      \diverule
+      \divehead[badred]{Vì sao KHÔNG THỂ thay Zenodo làm Demo chính?}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Đo NGUỒN CUNG (lượt hiến máu), KHÔNG phải NHU CẦU sử dụng:} mùa vụ thứ cực mạnh (cuối tuần tăng tổ chức hiến máu), 11/11 năm sụt Hari Raya khác hẳn tiêu thụ trong viện.
+        \item \textbf{Sắc thái giấy phép \& dữ liệu ẩn:} file toàn quốc ghi \textbf{CC BY 4.0}, nhưng file cấp cơ sở chưa nêu rõ giấy phép và có 7 bệnh viện không ghi tên.
+      \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Đặt Malaysia vào đúng vai trò trong hệ sinh thái MLOps của khóa luận: nó không thể là demo chính vì là dữ liệu \textbf{nguồn cung (hiến máu)}, nhưng nó lại là \textbf{bài kiểm tra bổ trợ cực giá trị} để bù chính xác 2 điểm yếu của Zenodo là \emph{multi-series} (nhiều nhóm máu/cơ sở) và \emph{độ dài nhiều năm có cú sốc cấu trúc COVID-19} --- đó là lý do nhóm đề xuất chạy kiểm thử vòng lặp MLOps trên Malaysia ở giai đoạn tiếp theo.
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 18 — DATASET #3 GHANA & MA TRẬN CHẤM ĐIỂM MLOPS 3 NGUỒN THẬT
+% ============================================================================
+\begin{frame}{Dataset \#3 --- Ghana (Tema) \& Ma trận Tốt / Dở cho Demo MLOps của 3 Nguồn Thật}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.43\textwidth}
+      \divehead[badred]{Ghana (\code{Blood\_data\_Tema.csv}) --- Vì sao DỞ cho MLOps?}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Quá ngắn (93 tháng, 01/2013--09/2020):} chia test 12 tháng cuối = chỉ 12 điểm $\Rightarrow$ \textbf{bất khả thi} để chạy cửa sổ giám sát 28/56 ngày, PSI, SPC, shadow 14 ngày hay hiệu chỉnh CQR!
+        \item \textbf{Dữ liệu bẩn nặng:} \code{QTY\_DEMANDED} thiếu \textbf{13 tháng (14\%)}, 11 khoảng trống (dài nhất 3 tháng); \code{QTY\_SUPPLIED} thiếu 9 tháng (cung $>$ cầu 86\% tháng).
+        \item \textbf{Ngoại lai cực đoan \& ADF mong manh:} \code{03/2017 = 1.221} ($4\times$ trung vị, $z=19$). Bài báo ghi ADF $-4{,}305$ ($p \le 0{,}01$), nhưng tái lập với lag AIC sau sửa ngoại lai ra $p = 0{,}20$.
+        \item \textbf{Pháp lý:} không có \code{LICENSE} trên GitHub.
+      \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.55\textwidth}
+      \tiny
+      \setlength{\tabcolsep}{3pt}
+      \textbf{Ma trận tổng kết Demo MLOps cho 3 nguồn dữ liệu thật công khai:}
+      \vspace{2pt}
+      \begin{tabularx}{\textwidth}{L{2.05cm} L{1.75cm} L{1.65cm} Y}
+        \toprule
+        \textbf{Tiêu chí MLOps} & \textbf{Zenodo (CHÍNH)} & \textbf{Malaysia (PHỤ)} & \textbf{Ghana (THÁNG)} \\
+        \midrule
+        Đúng bài toán cầu? & \textbf{Đúng} (nhu cầu PLT) & Sai (nguồn cung) & Đúng (cầu tổng) \\
+        Độ hạt \& Độ dài & \textbf{Ngày (1.460d)} & \textbf{Ngày (7.600+d)} & Tháng (93 điểm) \\
+        Drift / Cú sốc thật & \textbf{Tốt} (+43\%, T12/19) & \textbf{Rất tốt} (COVID) & Kém (ngoại lai đơn) \\
+        Lỗi bẩn thử Contract & \textbf{Tốt} (2 lỗi thật) & Vừa (7 BV ẩn tên) & Quá bẩn (thiếu 14\%) \\
+        Đa chuỗi / Đa chế phẩm & \textbf{Dở} (1 chuỗi) & \textbf{Rất tốt} (4 ABO, 22 BV) & \textbf{Dở} (1 chuỗi) \\
+        Vòng lặp tồn kho thật & \textbf{Dở} (không có) & \textbf{Dở} (không có) & \textbf{Dở} (không có) \\
+        Pháp lý (CI/CD) & \textbf{CC BY 4.0} & CC BY 4.0 (file tổng) & Không LICENSE \\
+        \bottomrule
+      \end{tabularx}
+      \mlopsstrip{Chiến lược dữ liệu:}{Dữ liệu \textbf{theo ngày là nền bắt buộc} (gộp lên chu kỳ/tháng từ ngày được, không thể đi ngược). Dùng \textbf{Zenodo} cho vòng lặp cốt lõi, \textbf{Malaysia} cho kiểm thử multi-series nhiều năm, và \textbf{Contract 0.3} đón dữ liệu bệnh viện thật.}
+    \end{column}
+  \end{columns}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Bảng ma trận bên phải gom trọn toàn bộ Phần 2 vào một cái nhìn duy nhất: không có bộ dữ liệu công khai nào hoàn hảo cho MLOps máu, nên ta dùng từng bộ đúng sở trường của nó --- Zenodo chứng minh vòng lặp MLOps trên cầu thật theo ngày, Malaysia bổ sung kiểm thử multi-series và độ dài nhiều năm, còn Ghana làm phản chứng khoa học vì sao dữ liệu tháng không chạy được MLOps hiện đại.
+  }
+\end{frame}
+
+% ============================================================================
+% PHẦN 3 — TỪ DEMO TIỂU CẦU SANG HỆ THỐNG MLOPS MÁU TỔNG QUÁT
+% ============================================================================
+\section{3. Mở rộng sang các Chế phẩm Máu khác:\\Đổi Cấu hình hay Thiết kế lại?}
+
+% ============================================================================
+% SLIDE 20 — TÁCH 3 TẦNG: LÕI MLOPS BẤT BIẾN VS CONFIG VS THIẾT KẾ LẠI
+% ============================================================================
+\begin{frame}{Trả lời trực diện: Nền tảng MLOps là Tổng quát --- Demo Tiểu cầu chỉ là Profile \#1}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.32\textwidth}
+      \begin{okbox}{A. Giữ nguyên 100\% (Lõi MLOps/DevOps)}
+        \begin{itemize}\setlength{\itemsep}{2pt}
+          \item Điều phối hằng đêm \code{Prefect} (\code{limit=1}, transaction nguyên tử).
+          \item Kiến trúc 2 kho tách biệt: \code{MLflow} (model bất biến) + \code{SQLite} (trạng thái vận hành).
+          \item Cơ chế giám sát SPC 2 tầng (\code{WARNING}/\code{CRITICAL}), PSI, cổng OOS, shadow, rollback 1 bước.
+          \item Lớp hiệu chỉnh CQR/ACI độc lập với chọn model.
+          \item Phòng thủ bảo mật 4 lớp, API chỉ đọc \code{mode=ro}, Prometheus/Grafana, CI/CD.
+        \end{itemize}
+      \end{okbox}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{principlebox}{B. Đổi công tắc YAML (Config Switch)}
+        \begin{itemize}\setlength{\itemsep}{2pt}
+          \item Hồ sơ nguồn \& cột (\code{real\_log.example.yaml} vs \code{zenodo\_daily.yaml}).
+          \item Danh sách chuỗi \code{series\_id} (RBC, PLT, FFP, Cryo $\times$ nhóm máu).
+          \item Khối hiển thị \code{display} (đơn vị túi/đơn vị, tên nguồn) và nơi xuất báo cáo cách ly.
+          \item Lịch lễ Việt Nam (\code{holidays\_vn.yaml}), danh sách lag/rolling cơ bản.
+          \item Bộ phân vị mục tiêu (\code{q10/q50/q90} hay \code{q80/q95} tùy độ bất đối xứng chi phí).
+        \end{itemize}
+      \end{principlebox}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{riskbox}{C. Phải Thiết kế lại (ML \& Tồn kho)}
+        \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \textbf{Target \& Horizon:} từ tổng ngày sang \textbf{đỉnh cộng dồn chu kỳ đặt $P_k$} (tính theo ngày trả).
+          \item \textbf{Họ mô hình cho chuỗi thưa:} nhóm máu hiếm (AB$-$, O$-$) \& Cryo nhiều ngày = 0 $\Rightarrow$ cần Croston / Tweedie / Zero-inflated hoặc gom nhóm.
+          \item \textbf{Giao diện Champion tổng quát:} mở khóa để \code{ETS}/thống kê chạy được làm champion (không trói vào \code{FeatureModel}).
+          \item \textbf{Mô phỏng tồn kho Business KPI:} hạn dùng (5d vs 35--42d vs 1 năm), tương thích ABO, tồn mang sang.
+        \end{itemize}
+      \end{riskbox}
+    \end{column}
+  \end{columns}
+  \vspace{5pt}
+  \begin{neutralbox}{Kết luận kiến trúc}
+    \textbf{Không phải "đổi 1 công tắc" cũng không phải "đập đi xây lại":} \textbf{\approxnum 70--80\% khối lượng kỹ nghệ MLOps/DevOps giữ nguyên} vì hệ thống được thiết kế từ đầu theo kiến trúc \emph{profile-driven} (\code{profiles.py}, \code{hospital.py}); phần cần thiết kế lại khu trú rõ ở tầng định nghĩa bài toán ML \& mô phỏng kho máu.
+  \end{neutralbox}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Slide này trả lời sắc bén câu hỏi \#2 của hội đồng ("mở rộng từ tiểu cầu sang chế phẩm máu khác là công tắc đơn giản hay thiết kế lại toàn bộ?") theo đúng tinh thần của một khóa luận MLOps: ta tách rạch ròi 3 lớp. Tầng MLOps/DevOps là sản phẩm kỹ nghệ cốt lõi của luận văn nên được thiết kế tổng quát ngay từ đầu (giữ nguyên); cấu hình chuyển đổi chế phẩm nằm ở file YAML; chỉ tầng đặc thù vật lý máu (target theo chu kỳ, xử lý chuỗi thưa ABO/Rh, mô phỏng tồn kho) là phải thiết kế chuyên biệt.
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 21 — VẬT LÝ 4 CHẾ PHẨM MÁU & HỆ QUẢ TRỰC TIẾP LÊN THIẾT KẾ MLOPS
+% ============================================================================
+\begin{frame}{Đặc tính 4 Chế phẩm Máu (RBC, PLT, FFP, Cryo) \& Hệ quả lên Vận hành MLOps}
+  \scriptsize
+  \setlength{\tabcolsep}{3.5pt}
+  \renewcommand{\arraystretch}{1.15}
+  \begin{tabularx}{\textwidth}{L{1.75cm} L{1.45cm} L{2.35cm} L{2.6cm} Y}
+    \toprule
+    \textbf{Chế phẩm} & \textbf{Hạn dùng} & \textbf{Hình thái nhu cầu} & \textbf{Thiết kế ML / Tồn kho} & \textbf{Thay đổi bắt buộc ở tầng MLOps} \\
+    \midrule
+    \rowcolor{cobaltsoft}
+    \textbf{Tiểu cầu (PLT)}\\ \emph{(Demo PoC)} & \textbf{5 ngày} (nhạy nhiệt, lắc liên tục) & TB thấp--vừa, nhiễu cao (\code{CV 0,28}), ít chịu truyền chéo nhóm. & Dự báo \textbf{hằng ngày} hoặc 1--2d; hàm mất mát rất bất đối xứng (thiếu khẩn vs hủy). & \textbf{Nhịp MLOps nhanh nhất:} chạy mỗi đêm, cảnh báo SPC nhạy, CQR/ACI cửa sổ ngắn 56d. \\
+    \addlinespace[2pt]
+    \textbf{Hồng cầu lắng (RBC)} & \textbf{35--42 ngày} (2--6$^\circ$C) & Chiếm tỷ trọng lớn nhất; tách \textbf{8 nhóm ABO/Rh}; có quy tắc truyền chéo O$-$/O+. & Dự báo theo \textbf{chu kỳ đặt 2--3 lần/tuần} (khớp Li 2021); cần tồn kho \code{(s, S)} theo tuổi túi. & \textbf{Multi-series MLOps:} quản lý 8 chuỗi song song; \textbf{delayed feedback} (trả túi sau 1--3 ngày); giám sát tồn kho $H$ \& lấy khẩn $E$. \\
+    \addlinespace[2pt]
+    \textbf{Huyết tương tươi (FFP)} & \textbf{1 năm} (đông lạnh; rã đông 24h) & Nhu cầu vừa, gắn phẫu thuật lớn / rối loạn đông máu; ít rủi ro hết hạn kho. & Không cần đặt từng ngày; gộp chu kỳ tuần/tháng giảm mạnh nhiễu; chi phí rã đông hủy là chính. & \textbf{Nhịp MLOps thưa hơn:} chạy hàng tuần, chu kỳ retrain dài hơn (90--180d), ưu tiên cảnh báo tăng đột biến theo lịch mổ. \\
+    \addlinespace[2pt]
+    \textbf{Tủa lạnh (Cryo)} & \textbf{1 năm} (đông lạnh) & \textbf{Chuỗi cực thưa} (nhiều ngày = 0, đột biến theo ca xuất huyết/hemophilia). & Mô hình đếm thưa (Croston/Tweedie) hoặc quy tắc tồn tối thiểu cố định thay vì ML phức tạp. & \textbf{Không ép dùng ML nặng:} MLOps cho phép profile chọn baseline thống kê/rule-based thay vì ép chạy Gradient Boosting. \\
+    \bottomrule
+  \end{tabularx}
+  \vspace{4pt}
+  \begin{warnbox}{Hệ quả MLOps quan trọng nhất khi mở rộng đa chế phẩm}
+    Một hệ thống MLOps máu tốt \textbf{KHÔNG ép mọi chế phẩm chạy cùng 1 thuật toán và cùng 1 lịch chạy}, mà cho phép cấu hình độc lập \emph{tần suất chạy, độ trễ khóa nhãn, họ mô hình và bộ ngưỡng cảnh báo} theo từng profile chế phẩm.
+  \end{warnbox}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Điểm mấu chốt của slide này là cột ngoài cùng bên phải: \textbf{khác biệt vật lý giữa 4 chế phẩm máu không chỉ thay đổi mô hình ML, mà còn thay đổi trực tiếp cấu trúc vận hành MLOps}. Ví dụ: tiểu cầu cần vòng lặp hằng đêm và CQR nhạy; hồng cầu cần quản trị 8 chuỗi ABO song song và xử lý độ trễ trả túi; huyết tương chạy theo tuần; còn tủa lạnh quá thưa nên nền tảng MLOps phải đủ linh hoạt để cho phép dùng baseline/quy tắc đơn giản thay vì cố nhồi ML.
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 22 — 6 GIẢ ĐỊNH CỦA DEMO ZENODO VS THỰC TẾ & DATA CONTRACT 0.3
+% ============================================================================
+\begin{frame}{6 Giả định của Demo Zenodo vs Bệnh viện Đa chế phẩm \& Data Contract 0.3}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.53\textwidth}
+      \tiny
+      \setlength{\tabcolsep}{3pt}
+      \textbf{6 giả định riêng của PoC Zenodo cần tháo bỏ khi vào bệnh viện:}
+      \vspace{2pt}
+      \begin{tabularx}{\textwidth}{L{1.85cm} L{2.2cm} Y}
+        \toprule
+        \textbf{Khía cạnh} & \textbf{Giả định Demo Zenodo} & \textbf{Thực tế Bệnh viện Đa chế phẩm} \\
+        \midrule
+        1. Chế phẩm \& Nhóm máu & 1 chuỗi tiểu cầu gộp toàn viện & 4 chế phẩm $\times$ 8 nhóm ABO/Rh + truyền chéo tương thích. \\
+        2. Định nghĩa nhu cầu & \code{D1+D2} (không có cột trả túi) & \textbf{Xuất $-$ Trả} theo ngày trả; có \emph{censored demand} khi kho cạn. \\
+        3. Chu kỳ đặt hàng & Hàng ngày ($k=1$) & Đặt theo chu kỳ $k$ ngày (2--3 lần/tuần với RBC; đặt đột xuất với PLT). \\
+        4. Độ trễ nhãn & Biết ngay tối hôm sau ($T-1$) & Trả túi trễ 1--3 ngày; sổ giấy có thể số hóa trễ theo tuần. \\
+        5. Tồn kho \& Hạn dùng & Không có tồn kho/tuổi túi & Tồn mang sang nhiều ngày, FIFO/FEFO, chính sách trả về. \\
+        6. Biến giải thích & Lịch + thời tiết (vô dụng) & Lịch mổ, census khoa, dịch bệnh (sốt xuất huyết) --- rủi ro schema drift. \\
+        \bottomrule
+      \end{tabularx}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \begin{principlebox}{Đã thiết kế sẵn: Data Contract 0.3 (\code{hospital.py})}
+        \begin{itemize}\setlength{\itemsep}{1.6pt}
+          \item Nhận nhật ký cấp phát thô tổng quát cho \textbf{mọi chế phẩm}: \code{date}, \code{product\_type}, \code{blood\_group}, \code{issued}, \code{returned}, \code{return\_date} (đã có test tự động trên dữ liệu giả lập).
+          \item Tách riêng xuất \& trả để không bao giờ trộn lẫn với phiếu dự trù (học từ Sun 2021 \& Farrington 2024).
+        \end{itemize}
+      \end{principlebox}
+      \vspace{3.5pt}
+      \begin{okbox}{Đề xuất Target Chu kỳ $P_k$ \& Đường đánh đổi $(E, U, H, W)$}
+        \begin{itemize}\setlength{\itemsep}{1.6pt}
+          \item Trong chu kỳ đặt $k$ ngày, tổng ròng $N_k = \sum(x_s - r_s)$ bỏ sót đỉnh thiếu giữa chu kỳ $\Rightarrow$ đề xuất \textbf{đỉnh nhu cầu ròng cộng dồn $P_k = \max_{1 \le j \le k} \sum_{s=1}^{j} (x_s - r_s)$} tính theo \code{return\_date}.
+          \item \emph{Ví dụ 3 ngày:} $x=(6,9,2), r=(0,1,8) \Rightarrow X_k=17, N_k=8$, cộng dồn $(6,\mathbf{14},8) \Rightarrow P_k = \mathbf{14}$ (nếu gán nhầm theo \code{issue\_date} thì $P_k$ tụt về 8, thiếu 6 túi!).
+          \item Đánh giá nghiệp vụ bằng 4 chỉ số thật: \textbf{$E$} (ngày lấy khẩn), \textbf{$U$} (túi khẩn), \textbf{$H$} (tồn TB), \textbf{$W$} (túi hủy) --- báo cáo \textbf{đường đánh đổi $H$ theo $E$} thay vì cố định 1 bộ giá tiền đặt tay.
+        \end{itemize}
+      \end{okbox}
+    \end{column}
+  \end{columns}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Slide này chứng minh tính nghiêm túc của hệ thống cho bài toán máu nói chung: ta không giấu 6 giả định giới hạn của bản demo Zenodo, mà đã chuyển hóa chúng trực tiếp thành \code{Data Contract 0.3} trong \code{src/bloodcast/hospital.py} và đề xuất mục tiêu chu kỳ $P_k$ cùng 4 chỉ số kho $(E, U, H, W)$ sẵn sàng để gắn vào vòng giám sát MLOps khi có dữ liệu bệnh viện thật.
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 22B — CẬP NHẬT MỚI (07/12): SỐ HÓA & KIỂM ĐỊNH 22 THÁNG DỮ LIỆU THẬT
+% ============================================================================
+\begin{frame}{Cập nhật Mới (07/12): Số hóa \& Kiểm định 22 Tháng Dữ liệu Thật (4 Chế phẩm)}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.43\textwidth}
+      \begin{principlebox}{Quy trình OCR Cục bộ \& Kiểm định Toán học 100\%}
+        \begin{itemize}\setlength{\itemsep}{1.8pt}
+          \item \textbf{Nguồn đầu vào:} 25 ảnh chụp bảng in \emph{"Phát máu tháng"} (bệnh viện đối tác VN, \textbf{ẩn danh tuyệt đối}, 0 thông tin bệnh nhân, xử lý cục bộ 100\% trong thư mục \code{data/} bị \code{.gitignore}).
+          \item \textbf{Checksum toán học 100\%:} Mỗi trang có dòng tổng in cuối bảng cho cả 12 cột $\Rightarrow$ viết trình kiểm định đối chiếu \code{sum(ngày) == tổng\_in}: \textbf{ĐẠT 25/25 trang (0 sai số trên $\sim$9.150 ô)}.
+          \item \textbf{Làm sạch \& Kiểm toán:} Khử \textbf{3 ảnh chụp trùng} (\code{03/2025}, \code{07/2025}, \code{09/2026}); ghi nhận \textbf{khuyết \code{10/2025}} (giữa chuỗi) và \code{12/2026} (chưa hết tháng) $\Rightarrow$ \textbf{22 tháng = 668 ngày} (\code{01/2025--11/2026}).
+          \item \textbf{Xử lý gập góc giấy:} Ô bị mép giấy che ở đầu trang được \textbf{chứng minh toán học = 0} vì tổng các ô nhìn thấy đã khớp tuyệt đối tổng in cuối cột.
+        \end{itemize}
+      \end{principlebox}
+    \end{column}
+    \begin{column}{0.55\textwidth}
+      \scriptsize
+      \setlength{\tabcolsep}{3pt}
+      \renewcommand{\arraystretch}{1.18}
+      \textbf{Hồ sơ thống kê 4 chế phẩm thật (668 ngày, ẩn danh):}
+      \vspace{3pt}
+      \begin{tabularx}{\textwidth}{Y R{1.0cm} R{0.85cm} R{0.6cm} R{0.78cm} R{0.78cm} R{0.85cm}}
+        \toprule
+        \textbf{Chế phẩm} & \textbf{Tổng túi} & \textbf{TB/ngày} & \textbf{CV} & \textbf{\% = 0} & \textbf{ACF(7)} & \textbf{YoY*} \\
+        \midrule
+        \rowcolor{cobaltsoft}
+        \textbf{Hồng cầu (KHC)} & 18.011 & 27,0 & 0,39 & 0,0\% & \textbf{+0,47} & \textbf{+13,7\%} \\
+        \textbf{Tiểu cầu (TC)} & 2.115 & 3,17 & 0,84 & 21,1\% & +0,06 & $-$12,4\% \\
+        \textbf{Huyết tương (HTT)} & 6.934 & 10,4 & 1,13 & 20,2\% & +0,08 & \textbf{+22,1\%} \\
+        \textbf{Tủa lạnh (TL 50)} & 82 & 0,12 & 6,97 & \textbf{97,2\%} & $-$0,01 & +325\% \\
+        \bottomrule
+      \end{tabularx}
+      \vspace{2pt}
+      {\tiny\color{inkmuted} *YoY so khớp đúng 10 tháng có mặt ở cả hai năm (T1--T9 \& T11). KHC gồm \code{KHC 350} (18.006), \code{250} (3), \code{450} (2); TC gồm \code{TC 250} (1.715), \code{TC 120} (396), \code{TC 8ĐV} (4).}
+      \vspace{5pt}
+      \begin{okbox}{Kiểm chứng thực nghiệm ngay lập tức cho thiết kế Phần 3}
+        Cả 4 chế phẩm rơi đúng vào \textbf{4 chế độ thống kê tách biệt} vừa phân tích ở Slide trước: \textbf{KHC} mùa vụ tuần rất mạnh (\code{ACF7=+0,47}), \textbf{TC} cỡ nhỏ nhiễu cao (\code{CV=0,84}), \textbf{HTT} nặng đuôi (\code{max=59}), và \textbf{TL 50} siêu thưa (\code{97,2\%} ngày = 0 $\Rightarrow$ dùng rule/baseline thay vì ép ML nặng).
+      \end{okbox}
+    \end{column}
+  \end{columns}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Đây là cột mốc cực kỳ quan trọng vừa hoàn tất ngày 07/12: nhóm đã tiếp nhận 25 trang ảnh bảng phát máu theo tháng (ẩn danh) của bệnh viện đối tác Việt Nam, số hóa cục bộ (tuyệt đối không đẩy lên dịch vụ OCR bên ngoài) và viết bộ kiểm định tự động đối chiếu \code{sum(ngày) == tổng\_in} cho cả 12 cột $\times$ 25 trang --- đạt 100\% (0 sai lệch).\\
+    Chỉ cần nhìn 4 dòng bảng bên phải, toàn bộ luận điểm ở Slide 21 đã được xác nhận bằng dữ liệu thật: không thể dùng 1 model hay 1 lịch MLOps cho cả 4 chế phẩm máu!
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 22C — KHÁM PHÁ ĐẶC THÙ BỆNH VIỆN VN & 4 HỆ QUẢ TRỰC TIẾP LÊN MLOPS
+% ============================================================================
+\begin{frame}{Khám phá Đặc thù Bệnh viện VN \& 4 Hệ quả Trực tiếp lên Thiết kế MLOps}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.56\textwidth}
+      \centering
+      \includegraphics[width=0.99\textwidth]{figures/hospital_demand_overview.png}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{riskbox}{1. Schema Drift \& Đổi bộ kit thật (\code{TC 250} $\leftrightarrow$ \code{120})}
+        4 tháng (\code{02/25}, \code{12/25}, \code{03/26}, \code{10/26}) dùng \textbf{100\% \code{TC 120}} thay \code{TC 250}; cột 3 đổi nhãn \code{KHC 250} $\leftrightarrow$ \code{450}. Thiếu tầng \emph{canonicalization} sẽ làm chuỗi rơi về 0 âm thầm suốt cả tháng!
+      \end{riskbox}
+      \vspace{1.2pt}
+      \begin{warnbox}{2. Tiểu cầu VN $\neq$ Zenodo (nhỏ hơn 11$\times$, nhiễu 3$\times$)}
+        \textbf{3,17} vs 35 túi/ngày; \code{CV=0,84} vs 0,28; \code{21\%} ngày = 0; \code{ACF(1)=$-$0,14} (đỉnh T3/T5) $\Rightarrow$ cấm suy diễn số Zenodo; cần hàm mất mát đếm/quantile riêng cho quy mô nhỏ.
+      \end{warnbox}
+      \vspace{1.2pt}
+      \begin{principlebox}{3. Drift thật (+13,7\% KHC, +22,1\% HTT) \& Tết}
+        KHC tăng mạnh YoY + rớt \textbf{$-$30\%} dịp Tết \code{02/2026} (610 túi) \& \textbf{$-$53\%} cuối tuần $\Rightarrow$ bài toán \emph{cây lệch thấp khi xu hướng tăng} là rủi ro thật tại BV VN, phải mở khóa \code{ETS}/hybrid!
+      \end{principlebox}
+      \vspace{1.2pt}
+      \begin{neutralbox}{4. Khoảng cách trung thực tới Contract 0.3}
+        Sổ hiện tại là \textbf{tổng viện theo chế phẩm}: chưa tách \textbf{8 nhóm ABO/Rh}, chưa có cột \textbf{trả túi/tồn kho}, và \textbf{khuyết \code{10/2025}} (31 ngày) $\Rightarrow$ MLOps phải xử lý \emph{missing block} không rò rỉ.
+      \end{neutralbox}
+    \end{column}
+  \end{columns}
+
+  \note{
+    \textbf{Cách trình bày (2 phút):}
+    Slide này trình bày 4 phát hiện MLOps "đắt giá" nhất từ dữ liệu thật mà nếu chỉ dùng Zenodo sẽ không bao giờ thấy:\\
+    1) \textbf{Schema drift \& đổi mã bộ kit thật:} Bệnh viện đổi qua lại hoàn toàn giữa \code{TC 250} và \code{TC 120} theo tháng, và đổi tiêu đề cột \code{KHC 250/450}. Nếu không có lớp chuẩn hóa schema (canonicalization) + data validation kiểm tổng sản phẩm, mô hình sẽ âm thầm đọc chuỗi toàn số 0 trong suốt tháng 3 và tháng 10!\\
+    2) \textbf{Quy mô tiểu cầu:} Chỉ 3,17 túi/ngày (nhỏ hơn Zenodo 11 lần) với 21\% ngày bằng 0 và đỉnh rơi vào Thứ 3, Thứ 5 --- khẳng định tuyệt đối không mang mô hình hay siêu tham số từ Zenodo áp máy móc sang Việt Nam.\\
+    3) \textbf{Xu hướng tăng thật (+13,7\% KHC, +22,1\% HTT) và cú sốc Tết 02/2026:} Chứng minh bài toán cây quyết định bị lệch thấp khi có xu hướng tăng không phải chuyện lý thuyết trên Zenodo, mà xảy ra ngay tại bệnh viện Việt Nam.\\
+    4) \textbf{Trung thực về khoảng trống dữ liệu:} Ta mới có bảng tổng hợp phát máu toàn viện (chưa có ABO, chưa có trả túi/tồn kho, khuyết tháng 10/2025) --- cần hỏi thêm phía bệnh viện xem có trích xuất được tháng 10/2025 và sổ chi tiết ABO/trả túi hay không, đồng thời thiết kế pipeline chống gãy lag trên khối ngày khuyết.
+  }
+\end{frame}
+
+% ============================================================================
+% PHẦN 4 — POC CHỨNG MINH ĐƯỢC GÌ Ở MLOPS, DEVOPS & ML
+% ============================================================================
+\section{4. PoC đã chứng minh được gì?\\(MLOps · DevOps · ML — Đúng công cụ, đúng cỡ, đúng ranh giới)}
+
+% ============================================================================
+% SLIDE 24 — KIẾN TRÚC 3 LỚP PROFILE-DRIVEN & RIGHT-SIZED STACK
+% ============================================================================
+\begin{frame}{Kiến trúc Hệ thống MLOps Dự báo Nhu cầu Máu \& Lựa chọn Stack Đúng cỡ}
+  \centering
+  \resizebox{0.93\textwidth}{!}{%
+  \begin{tikzpicture}[
+    node distance=0.45cm and 0.55cm,
+    box/.style={rectangle,rounded corners=3pt,draw=slateborder,fill=surface,thick,align=center,font=\scriptsize,inner sep=5pt,minimum height=1.0cm},
+    accentbox/.style={box,draw=cobalt,fill=cobaltsoft,text=ink},
+    opsbox/.style={box,draw=okgreen,fill=oksoft,text=ink},
+    monbox/.style={box,draw=warnamber,fill=warnsoft,text=ink},
+    dashedbox/.style={box,dashed,draw=inkmuted,fill=slatesoft,text=inkmuted},
+    arr/.style={-{Stealth[length=2.1mm]},thick,draw=ink},
+    biarr/.style={{Stealth[length=2.0mm]}-{Stealth[length=2.0mm]},thick,draw=cobalt},
+    darr/.style={-{Stealth[length=2.1mm]},thick,dashed,draw=inkmuted}
+  ]
+    \node[box,minimum width=2.8cm] (zen) {\textbf{Profile Demo \#1 (Public)}\\Zenodo Tiểu cầu (\code{zenodo\_daily.yaml})\\\code{read-only volume}};
+    \node[dashedbox,below=0.45cm of zen,minimum width=2.8cm] (hosp) {\textbf{Profile Bệnh viện (Tổng quát)}\\RBC/PLT/FFP (\code{hospital.py})\\\code{real\_ops.example.yaml}};
+
+    \node[box,right=0.55cm of zen,minimum width=2.55cm] (prep) {\textbf{Ingest \& Validate}\\SHA-256 + Schema\\Lỗi nặng $\to$ dừng\\\code{build\_features()}};
+
+    \node[accentbox,right=0.6cm of prep,yshift=0.95cm,minimum width=3.25cm] (ml) {\textbf{Pipeline ML Offline}\\Rolling-origin backtest\\Baselines · ETS · GB \code{q10/50/90}\\WAPE · Pinball · Coverage};
+    \node[opsbox,right=0.6cm of prep,yshift=-0.95cm,minimum width=3.25cm] (ops) {\textbf{Vòng lặp MLOps mỗi đêm}\\Prefect (\code{limit=1}, transaction)\\Giám sát 28d · PSI 56d · Gate\\Shadow 14d · CQR 56d};
+
+    \node[accentbox,right=0.75cm of ml,minimum width=2.65cm] (mlflow) {\textbf{MLflow :5000}\\Thí nghiệm + Registry\\\code{@champion}/\code{@challenger}\\Rollback 1 thao tác};
+    \node[opsbox,right=0.75cm of ops,minimum width=2.65cm] (sqlite) {\textbf{Kho SQLite}\\6 bảng trạng thái\\Forecasts · Alerts\\Monitoring · Events};
+
+    \node[box,below=0.65cm of sqlite,minimum width=2.65cm] (api) {\textbf{FastAPI :8000}\\Mở SQLite \code{mode=ro}\\Không chạy model\\\code{/forecasts} · \code{/metrics}};
+    \node[accentbox,left=0.65cm of api,minimum width=3.25cm] (ui) {\textbf{Streamlit :8501}\\Giao diện Ngân hàng máu\\Dự báo + khoảng 80\%\\Cảnh báo \& lịch sử model};
+    \node[monbox,left=0.65cm of ui,minimum width=3.45cm] (prom) {\textbf{Prometheus :9090 + Grafana :3300}\\Giám sát \emph{sức sống bên ngoài}\\\code{ApiDown} · \code{NightlyRunMissing}\\Bắt lỗi im lặng khi scheduler dừng};
+
+    \draw[arr] (zen) -- (prep);
+    \draw[darr] (hosp.east) -| (prep.south);
+    \draw[arr] (prep.east) -- ++(0.28,0) |- (ml.west);
+    \draw[arr] (prep.east) -- ++(0.28,0) |- (ops.west);
+    \draw[arr] (ml) -- (mlflow);
+    \draw[biarr] (ops.north east) -- ([xshift=0.3cm]ops.north east) |- ([yshift=-0.22cm]mlflow.west);
+    \draw[arr] (ops) -- (sqlite);
+    \draw[arr] (sqlite) -- node[right,font=\tiny\color{inkmuted}]{\code{:ro}} (api);
+    \draw[arr] (api) -- (ui);
+    \draw[arr] (api.south) -- ++(0,-0.28) -| (prom.south);
+  \end{tikzpicture}%
+  }
+  \vspace{4pt}
+  \tiny
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabularx}{\textwidth}{L{2.2cm} L{3.6cm} L{3.5cm} Y}
+    \toprule
+    \textbf{Lớp hệ thống} & \textbf{Công cụ đã chọn (Right-sized)} & \textbf{Công cụ cố tình KHÔNG dùng} & \textbf{Lý do chọn theo đặc thù kho máu bệnh viện} \\
+    \midrule
+    Điều phối & \code{Prefect} (1 máy, Python thuần) & Apache Airflow / Kubeflow & Nhẹ, không cần cụm Celery/K8s, đủ cron + concurrency \code{limit=1} + retry. \\
+    Lưu trạng thái & \code{SQLite} (1 transaction/đêm) + \code{MLflow} & PostgreSQL cụm + Feast Feature Store & 1 bệnh viện chỉ \approxnum 365--3.000 dòng/năm; zero-ops; chỉ đổi PostgreSQL khi nhiều viện ghi đồng thời. \\
+    Triển khai & \code{Docker Compose} (8 dịch vụ, \code{127.0.0.1}) & Kubernetes / Cloud Managed MLOps & Dữ liệu y tế bắt buộc chạy on-premise tại bệnh viện; đội ngũ IT viện nhỏ, ưu tiên dễ vận hành. \\
+    \bottomrule
+  \end{tabularx}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Slide này chứng minh tư duy kiến trúc \textbf{Right-sized MLOps (đúng cỡ bài toán, chống over-engineering)} --- một tiêu chí chấm điểm cực quan trọng của khóa luận MLOps. Ở quy mô 1 bệnh viện (vài trăm đến vài nghìn dòng cấp phát mỗi năm, chạy batch ban đêm, yêu cầu bảo mật on-premise), dựng Kubernetes + Kubeflow + Feast là thừa tải và khó bảo trì; ngược lại tổ hợp \code{Prefect + MLflow + SQLite + FastAPI + Streamlit + Prometheus/Grafana} trong 1 file \code{docker-compose.yml} đáp ứng trọn vẹn mọi nguyên lý MLOps mà chỉ cần 1 máy chủ đơn lẻ.
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 25 — MLOPS (1/3): VÒNG LẶP 5 BƯỚC, SQLITE VS MLFLOW & GIỚI HẠN CHAMPION
+% ============================================================================
+\begin{frame}{MLOps (1/3): Vòng lặp Vận hành 5 Bước, Hai Kho Tách biệt \& Giới hạn Giao diện}
+  \centering
+  \resizebox{0.98\textwidth}{!}{%
+  \begin{tikzpicture}[
+    node distance=0.3cm,
+    stepbox/.style={rectangle,rounded corners=3pt,draw=cobalt,fill=cobaltsoft,thick,align=center,font=\scriptsize\bfseries,inner sep=5pt,minimum width=2.75cm,minimum height=0.85cm},
+    arr/.style={-{Stealth[length=2.2mm]},thick,draw=cobalt}
+  ]
+    \node[stepbox] (s1) {1. Nhận số thật $T-1$\\Chấm \code{QuantileScore}};
+    \node[stepbox,right=of s1] (s2) {2. Giám sát 28d \& PSI 56d\\WARNING vs CRITICAL (SPC)};
+    \node[stepbox,right=of s2] (s3) {3. Train ứng viên\\(90d hoặc WARNING)};
+    \node[stepbox,right=of s3] (s4) {4. Gate 28d ngoài train\\$\to$ Shadow 14 ngày};
+    \node[stepbox,right=of s4] (s5) {5. Dự báo $T$ + CQR 56d\\Lưu SQLite (1 transaction)};
+    \draw[arr] (s1) -- (s2);
+    \draw[arr] (s2) -- (s3);
+    \draw[arr] (s3) -- (s4);
+    \draw[arr] (s4) -- (s5);
+  \end{tikzpicture}%
+  }
+  \vspace{8pt}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.48\textwidth}
+      \divehead[okgreen]{Nguyên lý MLOps đã chứng minh hoạt động ổn định}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2.2pt}
+        \item \textbf{Tách kho bất biến vs kho vận hành:} \code{MLflow Registry} (\code{ops/registry.py}) đóng gói \code{FeatureModel} qua \code{mlflow.pyfunc} (trọng số 3 phân vị + danh sách feature + SHA-256 + \code{git\_commit}), chuyển bản bằng alias \code{@champion}/\code{@challenger} $\Rightarrow$ \textbf{rollback trong 1 thao tác}.
+        \item \textbf{Giao dịch nguyên tử (\code{ops/store.py}):} 6 bảng SQLite (\code{actuals, forecasts, monitoring, alerts, model\_events, state}); mỗi đêm \code{run\_day(T)} ghi gọn trong \textbf{1 transaction}.
+        \item \textbf{Bất biến dừng--chạy tiếp (Crash Recovery):} test tự động chứng minh dừng giữa chừng (kể cả đang shadow) rồi chạy lại khớp tuyệt đối cả 5 bảng.
+      \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \divehead[warnamber]{Ranh giới trung thực giữa "Nguyên lý" và "Bản PoC hiện tại"}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2.2pt}
+        \item \textbf{Vì sao \code{limit=1} \& cấm nhảy/trùng đêm?} Do \textbf{phụ thuộc nhân quả thời gian} (trạng thái shadow, cảnh báo đang mở và cửa sổ CQR đêm $T$ phụ thuộc kết quả đêm $T-1$), không chỉ vì giới hạn 1 writer của SQLite.
+        \item \textbf{Giới hạn giao diện Champion (\code{ETS}):} \code{FeatureModel} hiện đòi \code{predict(X)} theo bảng feature, trong khi \code{StatsModel} cần chuỗi liên tục $\Rightarrow$ \code{ETS} chưa tham gia vòng champion tự động được (nợ kỹ thuật ưu tiên xử lý khi mở rộng đa chế phẩm!).
+        \item \textbf{Lỗ hổng phân tán nhỏ:} đăng ký model lên MLflow nằm ngoài transaction SQLite (crash đúng thời điểm đó chỉ để lại 1 version thừa không gắn alias, \textbf{không làm hỏng champion}).
+      \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Nhấn mạnh 2 điểm thể hiện tư duy kỹ thuật MLOps chín chắn: (1) kiểm thử \textbf{crash-recovery / idempotency} đảm bảo dừng container giữa chừng không bao giờ làm sai lệch trạng thái shadow hay cửa sổ giám sát; (2) tự bóc tách thẳng nợ kỹ thuật của bản PoC (interface champion hiện đang khóa vào \code{FeatureModel} nên chưa cắm \code{ETS} vào vòng tự động nâng cấp được --- điều bắt buộc phải mở khóa cho bài toán máu đa chế phẩm).
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 26 — MLOPS (2/3): DEV 2018 / TEST 2019, PSI, SPC, GATE & SHADOW
+% ============================================================================
+\begin{frame}{MLOps (2/3): Kiểm chứng trên Demo Zenodo --- Dev 2018 vs Test 2019, SPC, Gate \& Shadow}
+  \kpibar{%
+    \textbf{\color{navy}Dev 2018 (chọn ngưỡng):} Pinball gốc \textbf{4,21} vs cố định 4,42 (\textbf{$-4{,}7\%$}) · CQR 56d \textbf{4,11} (phủ 67,0\% $\to$ \textbf{79,7\%}) · Promote/Reject/Fail \textbf{4/1/3} · Shadow đúng \textbf{4/5} · CRITICAL 10 $\to$ \textbf{1}\\[2pt]
+    \textbf{\color{cobalt}Test 2019 (chạy đúng 1 lần):} Pinball gốc \textbf{4,81} vs cố định 4,81 (refit 30d: 4,92) · CQR \textbf{4,84} (+0,7\%; T3--12: 4,55 vs 4,54; phủ 79,6\%) · Events \textbf{1/3/1} · Shadow đúng \textbf{3/4} · CRITICAL 2 $\to$ \textbf{1} (13/12)%
+  }
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.48\textwidth}
+      \divehead[okgreen]{Điều Demo Zenodo ĐÃ chứng minh thuyết phục về MLOps}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Diệt nạn báo động giả (Alert Fatigue):} bản v3 cho PSI 28d kích retrain nổ \textbf{104 cảnh báo CRITICAL}. Sau khi tách \textbf{PSI 56d chỉ cảnh báo} + \textbf{SPC 2 tầng} (\code{WARNING} kích train rẻ có gate chặn; \code{CRITICAL} vượt đỉnh 28d bootstrap 1,94$\times$ mới gọi người) $\Rightarrow$ còn đúng \textbf{1 CRITICAL/năm}, bắt trúng cú sốc T12/2019!
+        \item \textbf{Sửa rò rỉ Quality Gate:} chấm cả champion lẫn challenger trên đúng cửa sổ 28 ngày \textbf{ngoài tập train} của cả hai.
+        \item \textbf{Kỷ luật tách Dev/Test:} chọn chu kỳ 90d (trên 2018 chênh $<0{,}4\%$ so với 30d/180d) và mọi ngưỡng trên 2018, giữ nguyên khi mở Test 2019.
+      \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \divehead[warnamber]{Điều Demo Zenodo CHƯA đủ lực chứng minh (nói thẳng)}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Lợi ích retrain phụ thuộc chế độ drift:} giảm $-4{,}7\%$ ở 2018 nhưng hòa ở 2019 (refit 30d còn tệ hơn: 4,92) --- khớp độc lập kết quả Turkulainen 2022.
+        \item \textbf{Shadow 7/9 chưa đủ ý nghĩa thống kê:} xác suất tung đồng xu đúng $\ge 7/9$ là $\frac{36+9+1}{512} \approx \mathbf{8{,}98\%}$ (hạn chế cố hữu của mẫu test 1 năm; ca 20/12 chỉ còn 12 ngày đối chiếu).
+        \item \textbf{Gate 28 ngày còn yếu:} năm 2019 cả 3 ứng viên qua gate đều bị shadow bác bỏ (shadow đúng 2/3 lần).
+        \item \textbf{3 tham số còn đặt tay ("chưa có căn cứ"):} \code{min\_days\_between=14}, \code{gate.tolerance=5\%}, cửa sổ gate 28 ngày.
+      \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+
+  \note{
+    \textbf{Cách trình bày (2 phút):}
+    Đây là slide trọng tâm chứng minh chất lượng thực nghiệm MLOps. Điểm thuyết phục nhất trước hội đồng là sự \textbf{cân bằng tuyệt đối}:\\
+    - Demo Zenodo đã giúp ta phát hiện và giải quyết những lỗi MLOps cực thực tế (như việc để PSI kích retrain gây 104 cảnh báo giả, hay lỗi quality gate chấm in-sample).\\
+    - Nhưng ta cũng tự tính xác suất nhị thức cho con số 7/9 của shadow ($\approx 9\%$) và chỉ thẳng 3 tham số đặt tay --- chứng tỏ không bao giờ "thổi phồng" kết quả trên mẫu 1 năm.
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 27 — MLOPS (3/3): HIỆU CHỈNH TRỰC TUYẾN (CQR & ACI)
+% ============================================================================
+\begin{frame}{MLOps (3/3): Hiệu chỉnh Bất định Trực tuyến (CQR \& ACI) trong Vòng lặp}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.51\textwidth}
+      \divehead[cobalt]{Cơ chế Conformalized Quantile Regression (\code{calibration.py})}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2.2pt}
+        \item \textbf{Vai trò MLOps:} khi chuỗi drift, khoảng dự báo gốc của model cây nhanh chóng bị hẹp (2018 chỉ phủ 67\% thay vì 80\%). CQR/ACI cung cấp lớp \textbf{tự hiệu chỉnh nhẹ hằng đêm} không cần retrain nặng.
+        \item \textbf{Điểm lệch không tương thích:} $s_t = \max(\text{lower}_t - y_t,\ y_t - \text{upper}_t)$ tính trên \textbf{khoảng gốc}; trên cửa sổ trượt $n=56$ ngày gần nhất, lấy phân vị hữu hạn mẫu thứ $k = \lceil (n+1)(1-\alpha) \rceil = 46$ làm lượng nới $Q$.
+        \item \textbf{Chốt an toàn \code{serve()}:} nới $[\text{lower}-Q,\ \text{upper}+Q]$, kẹp $\text{lower} \ge 0$, giữ trung vị nằm trong khoảng, bỏ qua ngày \code{NaN}/\code{is\_imputed}.
+        \item \textbf{Biến thể ACI (Gibbs \& Candès 2021):} cập nhật $\alpha \leftarrow \alpha + \gamma(\alpha_{\text{mục tiêu}} - \text{err})$ đo trên khoảng phục vụ nhưng lưu $s_t$ trên khoảng gốc (tránh cộng dồn $Q$).
+        \item \textbf{Nguyên lý tách lớp:} CQR \textbf{chỉ chạm đầu ra phục vụ}, không can thiệp gate/shadow/giám sát gốc (có unit test bảo vệ).
+      \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \divehead[navy]{Thực nghiệm lưới 25 cấu hình (Dev 2018 vs Test 2019)}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2.2pt}
+        \item \textbf{Dev 2018:} quét 25 cấu hình (cửa sổ 28--365 ngày $\times$ $\gamma \in \{0, 0{,}005, \dots\}$). Mọi cấu hình đều cải thiện pinball (4,21 $\to$ 4,11--4,20); tối ưu nhất là \textbf{CQR 56d, $\gamma=0$} (\textbf{4,11}, độ phủ \textbf{67,0\% $\to$ 79,7\%}).
+        \item \textbf{Test 2019:} kém hơn gốc \textbf{0,7\%} (4,81 $\to$ 4,84; độ phủ 80,7\% $\to$ 81,5\%).
+        \item \textbf{Chẩn đoán gốc rễ:} khoảng gốc 2019 vốn đã sát 80\%, trong khi \textbf{warm start} mượn sai số backtest 2018 (refit 30d nên khoảng hẹp hơn champion) khiến T1--T2 bị nới lên \textbf{92\%}; từ T3--T12 ổn định ở \textbf{79,6\%} và pinball ngang gốc (4,55 vs 4,54).
+      \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \warnstrip{2 bài học MLOps đắt giá từ CQR/ACI:}{(1) \textbf{Kỷ luật tập Test:} không quay lại sửa warm-start theo 2019 mà giữ nguyên để cải tiến trên tập độc lập; (2) \textbf{Ranh giới năng lực:} nới đối xứng $Q$ \textbf{không sửa được lệch trung vị} ($-2{,}9$ đến $-5{,}5$ đơn vị/ngày) của model cây trên xu hướng tăng.}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Đặt CQR/ACI vào đúng vai trò kỹ nghệ MLOps: đây là cơ chế \emph{post-processing adaptation} giúp giữ lời hứa độ phủ 80\% trước drift mà không làm xáo trộn lịch sử chọn model. Kết quả chẩn đoán lỗi warm-start trên 2019 và việc giữ nguyên không sửa ngược trên tập test thể hiện kỷ luật khoa học rất cao.
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 28 — TẦNG DỮ LIỆU & ML NỀN (VALIDATION, LEAKAGE & BACKTEST 2019)
+% ============================================================================
+\begin{frame}{Tầng Dữ liệu \& ML Nền: Chống Leakage Tuyệt đối \& Kết quả Backtest Trung thực}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.47\textwidth}
+      \divehead[okgreen]{Kỷ luật Dữ liệu \& Feature (chống Training--Serving Skew)}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Validation 2 tầng (\code{validate.py}):} \code{ERROR} dừng pipeline ngay (thiếu cột, trùng khóa, giá trị âm); \code{WARNING} ghi nhận \& chạy tiếp (ngày thiếu \code{01/03/2019} điền cùng thứ tuần trước \textbf{chỉ để giữ mạch lag}, gắn \code{is\_imputed=True} loại khỏi nhãn train \& chấm điểm).
+        \item \textbf{1 hàm \code{build\_features()} duy nhất} dùng chung cho offline backtest và chạy đêm; mọi rolling/thời tiết đều \code{shift(1)}.
+        \item \textbf{4 test chống leakage (\code{test\_features.py}):} gồm \textbf{test bất biến} --- đổi đột ngột $y(t)$ rồi khẳng định vector feature ngày $t$ không đổi dù 1 bit.
+      \end{itemize}
+      }
+      \diverule
+      \divehead[warnamber]{Đọc kết quả ML dưới góc nhìn Khóa luận MLOps}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{1.8pt}
+        \item \textbf{Không tô hồng ML:} \code{gb\_q50} (\textbf{17,8\%}) \textbf{ngang ngửa} \code{ETS} (\textbf{18,0\%}), cả hai hơn MA-7 khoảng 1,3--1,5 điểm \%. Dùng GB trong vòng lặp vì xuất trực tiếp \code{q10/q50/q90} + \emph{rearrangement} (\code{crossed=0}).
+        \item \textbf{Hạn chế thật:} model cây \textbf{lệch thấp 2,9--5,5 đơn vị/ngày} trên xu hướng +43\% và khoảng 80\% gốc chỉ phủ \textbf{68\%} $\Rightarrow$ động lực trực tiếp cho CQR; cùng pipeline chạy trọn 5 chuỗi ABO Malaysia không sửa code.
+      \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.51\textwidth}
+      \centering
+      \includegraphics[width=0.96\textwidth]{../docs/figures/zenodo_backtest_2019.png}
+      \vspace{3pt}
+      \kpibar{%
+        \textbf{\color{navy}Backtest cuốn chiếu 2019 (refit 30d, 364 ngày --- MAE / MASE / WAPE):}\\[1.5pt]
+        \code{naive} 16,91 / 0,96 / 20,5\% · \code{s\_naive} 21,74 / 1,24 / 26,3\% · \code{MA-7} 15,94 / 0,91 / 19,3\%\\[1pt]
+        \code{ETS} \textbf{14,88 / 0,85 / 18,0\%} · \code{gb} 14,95 / 0,85 / 18,1\% · \textbf{\color{cobalt}\code{gb\_q50} 14,74 / 0,84 / 17,8\%} · \code{D1} \textbf{WAPE 100\%}%
+      }
+    \end{column}
+  \end{columns}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Đặt phần ML về đúng vị trí của nó trong khóa luận MLOps: ta không khoe "ML thắng tuyệt đối", mà chứng minh (1) quy trình dữ liệu \& feature chống leakage tuyệt đối (4 test bất biến + 1 hàm dùng chung chống training-serving skew), (2) bộ đánh giá công bằng theo thời gian với proper scoring rule, và (3) phát hiện trung thực điểm yếu cố hữu của model cây trên xu hướng tăng (lệch thấp 2,9--5,5 đơn vị/ngày).
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 29 — DEVOPS (1/2): PREFECT, DOCKER COMPOSE & BẮT LỖI IM LẶNG
+% ============================================================================
+\begin{frame}{DevOps (1/2): Lập lịch Prefect, Đóng gói 8 Dịch vụ \& Bắt Lỗi Im lặng}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.48\textwidth}
+      \divehead[okgreen]{Lập lịch (\code{flows.py}) \& Đóng gói (\code{docker-compose.yml})}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2.2pt}
+        \item \textbf{8 dịch vụ chạy bằng 1 lệnh \code{docker compose up -d --build}:} \code{mlflow} (:5000), \code{prefect-server} (:4200), \code{bootstrap}, \code{scheduler}, \code{api} (:8000), \code{dashboard} (:8501), \code{prometheus} (:9090), \code{grafana} (:3300 --- đổi từ 3000 tránh trùng cổng).
+        \item \textbf{Tối ưu build:} 6 dịch vụ dùng chung 1 image (\code{x-app} trên \code{python:3.12-slim}), volume tách hẳn khỏi \code{mlruns/} của repo.
+        \item \textbf{2 chế độ chạy:} \code{demo} (replay năm 2019, 1 đêm mỗi 20s; tua 3s hết 365 đêm trong \approxnum 18 phút) và \code{live} (cron 20:00 hằng ngày, tự chạy bù sau tắt máy); \code{bootstrap --if-empty} bảo toàn kho khi restart.
+        \item \textbf{Xử lý nút thắt CPU thật:} chạy song song nhiều tiến trình GB gây tranh chấp luồng $\Rightarrow$ cố định \code{OMP\_NUM\_THREADS=1}.
+      \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \divehead[cobalt]{Hai giao diện \& Hai lớp giám sát --- Tại sao không gộp làm 1?}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2.2pt}
+        \item \textbf{FastAPI (:8000) chỉ đọc tuyệt đối:} mỗi request mở SQLite \code{mode=ro} trên volume \code{:ro} rồi đóng ngay (vá lỗi rò kết nối bản cũ); API \textbf{không bao giờ chạy inference} (mọi người dùng thấy cùng 1 dự báo batch); nhãn \code{path} của \code{/metrics} dùng template route tránh nổ \emph{label cardinality}.
+        \item \textbf{Streamlit (:8501) --- Nghiệp vụ kho máu \& ML:} dự báo trung vị + khoảng 80\%, pinball 28d vs tham chiếu, cảnh báo drift/SPC, lịch sử promote/reject (màu thân thiện người mù màu).
+        \item \textbf{Prometheus + Grafana (:3300) --- Bắt \emph{Silent Failure}:} khi \code{scheduler} chết, giám sát bên trong vòng lặp im bặt và Streamlit vẫn hiện số đêm cuối! Lớp giám sát \textbf{bên ngoài} đọc \code{mtime} SQLite mới kích được \code{NightlyRunMissing} (15p demo / 26h live), cùng \code{ApiDown} \& \code{OpsStoreUnreadable}.
+      \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Nhấn mạnh kịch bản \textbf{Silent Failure} (lỗi im lặng): trong thực tế bệnh viện, rủi ro đáng sợ nhất không phải là model sai thêm 1\% MAE, mà là \textbf{hệ thống ngừng cập nhật từ 3 ngày trước nhưng nhân viên ngân hàng máu vẫn nhìn vào bảng dự báo cũ trên màn hình}. Việc tách hẳn tầng giám sát hạ tầng bên ngoài (Prometheus + Grafana + cảnh báo \code{NightlyRunMissing}) khỏi dashboard nghiệp vụ (Streamlit) chứng minh tư duy vận hành hệ thống thật sự.
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 30 — DEVOPS (2/2): BẢO MẬT 4 LỚP, PROFILES CHECK & CI/CD
+% ============================================================================
+\begin{frame}{DevOps (2/2): Bảo mật Y tế 4 Lớp, \code{profiles check} \& CI/CD Trung thực}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.48\textwidth}
+      \divehead[okgreen]{Phòng thủ 4 lớp cho dữ liệu bệnh viện (Defense-in-Depth)}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{2.2pt}
+        \item \textbf{Lớp 1 (\code{.gitignore}):} chặn \code{data/}, \code{configs/hospital*}, \code{models/}, \code{*.db}, \code{.env}, \code{docs/references/*.pdf}. \emph{Bị vượt qua bởi \code{git add -f}.}
+        \item \textbf{Lớp 2 (\code{tools/check\_privacy.py}):} chạy ở pre-commit hook (\code{.githooks/}) \& CI; quét trực tiếp danh sách \code{staged}/\code{tracked} (chặn cả \code{.xlsx}, \code{.heic}, ảnh ngoài thư mục cho phép).
+        \item \textbf{Lớp 3 (\code{check\_output\_dir()} trong \code{privacy.py}):} chặn ngay lúc chạy trước khi đọc file --- nguồn ngoài \code{PUBLIC\_SOURCES} chỉ được xuất vào \code{data/private\_reports/} (dùng \code{resolve().is\_relative\_to} chống path traversal \code{..}).
+        \item \textbf{Lớp 4 (Container \& Mạng):} \code{.dockerignore} dạng \textbf{allow-list}, user non-root, mọi cổng bind \code{127.0.0.1} (tránh Docker mở xuyên firewall), \textbf{tắt telemetry} ở cả 4 công cụ, bắt buộc đặt \code{GRAFANA\_ADMIN\_PASSWORD}.
+      \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \divehead[cobalt]{\code{bloodcast.profiles check} --- Chống "Sửa luật cho dữ liệu thật"}
+      {\scriptsize
+      Khi tạo \code{configs/hospital\_ops.yaml} từ template, lệnh đối chiếu tự động với bản công khai:
+      \begin{itemize}\setlength{\itemsep}{1.8pt}
+        \item \textbf{Được phép khác:} đường dẫn dữ liệu, danh sách chuỗi/chế phẩm, nhãn \code{display}, thư mục đầu ra riêng tư.
+        \item \textbf{Bắt buộc giống hệt:} họ model, phân vị, proper scoring, cửa sổ giám sát/PSI, luật retrain/gate/shadow/CQR $\Rightarrow$ bảo toàn tính liêm chính khi chuyển sang bệnh viện thật.
+      \end{itemize}
+      }
+      \diverule
+      \divehead[navy]{CI/CD trung thực (\code{.github/workflows/ci.yml, docker.yml})}
+      {\scriptsize
+      \begin{itemize}\setlength{\itemsep}{1.8pt}
+        \item \textbf{CI (4 job):} \code{privacy guard} · \code{gitleaks --redact} (quét toàn lịch sử git) · \code{ruff --select E9,F} · \code{pytest} (\textbf{107 test} dữ liệu tổng hợp, khóa \code{requirements.lock.txt}).
+        \item \textbf{CD:} build image + quét \code{Trivy} (đã vá 6 CVE PAM/zlib/zstd $\to$ \textbf{0 CVE HIGH/CRITICAL có bản vá}; ghi nhận trung thực CVE chưa có bản vá) $\to$ GHCR. \textbf{Không auto-deploy} để tránh lưu SSH key trên GitHub.
+      \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Trong bài toán y tế tại Việt Nam, \textbf{bảo mật không phải tính năng phụ mà là điều kiện để bệnh viện đồng ý bàn giao dữ liệu}. Phòng thủ 4 lớp + \code{profiles check} + 107 test tự động + tắt toàn bộ telemetry chứng minh hệ thống sẵn sàng vận hành trong môi trường bệnh viện thực tế.
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 31 — BẢNG TỔNG KẾT: POC ĐÃ CHỨNG MINH ĐƯỢC GÌ VS CHƯA CHỨNG MINH ĐƯỢC GÌ
+% ============================================================================
+\begin{frame}{Tổng kết Minh bạch: Demo Tiểu cầu ĐÃ Chứng minh vs CHƯA Chứng minh được gì?}
+  \scriptsize
+  \setlength{\tabcolsep}{3.5pt}
+  \renewcommand{\arraystretch}{1.15}
+  \begin{tabularx}{\textwidth}{L{1.7cm} L{6.1cm} Y}
+    \toprule
+    \textbf{Trụ cột} & \textbf{ĐÃ chứng minh vững chắc qua PoC Zenodo} & \textbf{CHƯA chứng minh được (do giới hạn Demo Zenodo / PoC)} \\
+    \midrule
+    \textbf{MLOps} &
+      Vòng lặp hằng đêm 5 bước nguyên tử + crash recovery; tách MLflow/SQLite; diệt báo động giả (104 $\to$ 1 CRITICAL/năm); sửa rò rỉ quality gate OOS; CQR kéo độ phủ 67\% $\to$ 79,7\% (2018); kỷ luật tách Dev 2018 / Test 2019. &
+      Multi-series / multi-product routing (RBC/FFP/Cryo $\times$ 8 ABO); độ trễ nhãn thật từ HIS/trả túi; công suất thống kê cho shadow (7/9 mới $p \approx 9\%$); vòng khép kín giám sát Business KPI $(E, U, H, W)$; giao diện champion cho \code{ETS}. \\
+    \addlinespace[2pt]
+    \textbf{DevOps} &
+      Stack gọn nhẹ đúng cỡ bệnh viện (Docker Compose 8 dịch vụ, \code{127.0.0.1}); bắt lỗi im lặng \code{NightlyRunMissing}; phòng thủ bảo mật y tế 4 lớp + tắt telemetry; \code{profiles check}; 107 test CI + Trivy 0 CVE có bản vá. &
+      Vận hành thực tế nhiều tháng trên máy chủ bệnh viện (on-premise); CI/CD chưa kích chạy thực trên tab GitHub Actions (nhánh còn ở local); sao lưu/khôi phục định kỳ DB thực tế; đa bệnh viện ghi đồng thời (SQLite $\to$ PostgreSQL). \\
+    \addlinespace[2pt]
+    \textbf{ML \& Dữ liệu} &
+      Validation 2 tầng bắt 2 lỗi bẩn thật trên Zenodo; 1 hàm \code{build\_features()} + 4 test bất biến chống leakage; đánh giá cuốn chiếu + proper scoring; chạy lại được sang 5 chuỗi Malaysia không sửa code. &
+      Chưa giải quyết độ lệch thấp ($-2{,}9$ đến $-5{,}5$ đơn vị/ngày) của model cây trên xu hướng tăng; chưa thử mô hình chuỗi thưa (AB$-$/Cryo); chưa tích hợp feature lâm sàng (lịch mổ, xét nghiệm) từ bệnh viện. \\
+    \bottomrule
+  \end{tabularx}
+  \vspace{4pt}
+  \begin{principlebox}{Thông điệp cốt lõi gửi Hội đồng}
+    PoC trên tiểu cầu Zenodo \textbf{đã chứng minh trọn vẹn tính đúng đắn của xương sống MLOps \& DevOps} cho bài toán dự báo nhu cầu máu, đồng thời \textbf{vẽ ra bản đồ chính xác từng khoảng trống còn lại} để giải quyết có trọng tâm ở giai đoạn hoàn thiện khóa luận.
+  \end{principlebox}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Đây là slide chốt hạ toàn bộ Phần 4. Bảng đối chiếu 2 cột "Đã chứng minh" vs "Chưa chứng minh" cho thấy nhóm hoàn toàn làm chủ phạm vi khóa luận MLOps: không đánh đồng demo tiểu cầu đơn chuỗi với toàn bộ bài toán bệnh viện đa chế phẩm, và nhìn thẳng mọi giới hạn còn cần xử lý tiếp.
+  }
+\end{frame}
+
+% ============================================================================
+% PHẦN 5 — DEALBREAKERS, BÀI HỌC & LỘ TRÌNH TIẾP THEO
+% ============================================================================
+\section{5. Dealbreakers, Bài học Thực chiến\\\& Lộ trình Hoàn thiện Khóa luận MLOps}
+
+% ============================================================================
+% SLIDE 33 — 4 DEALBREAKERS XẾP THEO RỦI RO MLOPS
+% ============================================================================
+\begin{frame}{4 Điểm nghẽn (Dealbreakers) khi Chuyển từ Demo Tiểu cầu sang Hệ thống Bệnh viện}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.49\textwidth}
+      \begin{riskbox}{1. Khoảng trống Dữ liệu BV thật \& Missing Block \hfill \tagpill{badred}{CAO NHẤT}}
+        \begin{itemize}\setlength{\itemsep}{1.8pt}
+          \item \textbf{Rủi ro MLOps:} Đã số hóa xong \textbf{22 tháng (668 ngày)} bảng phát máu tổng viện 4 chế phẩm, nhưng còn \textbf{khuyết \code{10/2025}} (31 ngày), \textbf{chưa có tách 8 nhóm ABO}, \textbf{chưa có cột trả túi/tồn kho}, và có \textbf{đổi mã kit (\code{TC 250/120})}.
+          \item \textbf{Hướng xử lý:} Bổ sung adapter chuẩn hóa sản phẩm + xử lý \emph{missing block} không rò rỉ lag; đối chiếu xin thêm \code{10/2025} \& nhật ký ABO/trả túi nếu bệnh viện hỗ trợ.
+        \end{itemize}
+      \end{riskbox}
+      \vspace{4pt}
+      \begin{riskbox}{2. Champion khóa vào \code{FeatureModel} \& Cây lệch thấp \hfill \tagpill{badred}{MỨC CAO}}
+        \begin{itemize}\setlength{\itemsep}{1.8pt}
+          \item \textbf{Rủi ro MLOps + ML:} GB lệch thấp 2,9--5,5 đơn vị/ngày trên xu hướng tăng (lệch về phía gây thiếu máu) mà CQR không sửa được trung vị; trong khi \code{ETS} lại chưa gắn được vào vòng champion tự động do giới hạn interface!
+          \item \textbf{Hướng xử lý:} Tái cấu trúc giao diện champion nhận cả \code{FeatureModel} lẫn \code{StatsModel}/hybrid khử xu hướng --- mở khóa cho cả RBC/FFP/Cryo.
+        \end{itemize}
+      \end{riskbox}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{warnbox}{3. Đơn chuỗi + 1 năm Dev $\Rightarrow$ Gate/Shadow yếu \hfill \tagpill{warnamber}{TRUNG BÌNH}}
+        \begin{itemize}\setlength{\itemsep}{1.8pt}
+          \item \textbf{Rủi ro MLOps:} Toàn bộ ngưỡng mới chọn trên 1 năm dev (2018); năm 2019 shadow lật 3/3 ca qua gate 28d; 3 tham số còn đặt tay; chưa stress-test vòng lặp cho đa chế phẩm/nhiều chuỗi song song.
+          \item \textbf{Hướng xử lý:} Chạy kiểm thử vòng lặp MLOps trên \textbf{Malaysia 21 năm (multi-series + cú sốc COVID)} để có nhiều năm dev/test độc lập và kiểm chứng multi-series registry.
+        \end{itemize}
+      \end{warnbox}
+      \vspace{4pt}
+      \begin{neutralbox}{4. Ranh giới khoa học \& Nợ kỹ thuật DevOps \hfill \tagpill{inkmuted}{KIỂM SOÁT}}
+        \begin{itemize}\setlength{\itemsep}{1.8pt}
+          \item \textbf{Ranh giới khoa học:} Tuyệt đối không suy diễn số Zenodo Nam Ninh sang bệnh viện Việt Nam.
+          \item \textbf{Nợ DevOps:} đăng ký MLflow ngoài transaction SQLite; SQLite 1 writer (nhiều viện $\to$ PostgreSQL); image \approxnum 1,9 GB; CI/CD cần kích chạy thực trên GitHub Actions sau khi push.
+        \end{itemize}
+      \end{neutralbox}
+    \end{column}
+  \end{columns}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Đặt thẳng 4 dealbreakers theo thứ tự nghiêm trọng từ cao đến thấp --- toàn bộ đều là các vấn đề cốt lõi của một hệ thống MLOps khi bước ra khỏi demo đơn chuỗi sang bài toán bệnh viện đa chế phẩm.
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 34 — 7 BÀI HỌC THỰC CHIẾN VỀ MLOPS CHO DỰ BÁO NHU CẦU MÁU
+% ============================================================================
+\begin{frame}{7 Bài học Thực chiến Đắt giá nhất từ Toàn bộ Quá trình Xây dựng PoC}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.49\textwidth}
+      \begin{neutralbox}{1. Data Validation trả vốn ngay từ ngày đầu}
+        Kiểm tra tự động bắt ngay cột \code{Monday} lệch +1 ngày và ngày thiếu \code{01/03/2019} trên bộ dữ liệu đã xuất bản --- không bao giờ tin mù quáng dữ liệu hay mã kèm bài báo.
+      \end{neutralbox}
+      \vspace{2.5pt}
+      \begin{neutralbox}{2. Lỗi âm thầm nguy hiểm hơn crash}
+        Hai lỗi rò rỉ (train trên ngày điền; gate chấm in-sample), lỗi \code{NaN} của \code{StatsModel} và scheduler chết im lặng đều không gây crash --- chỉ phát hiện được bằng test bất biến và giám sát bên ngoài.
+      \end{neutralbox}
+      \vspace{2.5pt}
+      \begin{neutralbox}{3. Chọn công cụ Đúng cỡ thắng công cụ "hoành tráng"}
+        Với kho máu bệnh viện (vài nghìn dòng/năm, on-premise), \code{Prefect + SQLite + MLflow + Docker Compose} chạy gọn, dễ kiểm toán và dễ bảo trì hơn hẳn Kubernetes/Kubeflow/Feast.
+      \end{neutralbox}
+      \vspace{2.5pt}
+      \begin{neutralbox}{4. Đừng nhầm bài toán Demo với bài toán Luận văn}
+        Tiểu cầu Zenodo chỉ là \emph{bài thử tải công khai}; tách rõ phần lõi MLOps tổng quát khỏi giả định riêng của demo giúp nền tảng sẵn sàng mở rộng cho mọi chế phẩm máu.
+      \end{neutralbox}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{neutralbox}{5. Giữ kỷ luật Dev/Test quan trọng hơn làm đẹp số}
+        Chủ động \textbf{rút lại 3 nhóm kết quả} ngày 06/12 (mô phỏng nhân tỷ lệ, chi phí đặt tay, số trước sửa rò rỉ) và giữ nguyên kết quả CQR kém 0,7\% trên 2019 thay vì sửa ngược trên tập test.
+      \end{neutralbox}
+      \vspace{2.5pt}
+      \begin{neutralbox}{6. Cảnh báo phải thiết kế để con người hành động}
+        Giảm từ 104 cảnh báo \code{CRITICAL} (bản v3 dùng PSI kích retrain) xuống còn 1 \code{CRITICAL}/năm bằng tách PSI cảnh báo + SPC 2 tầng; báo động quá nhiều khiến bác sĩ/kỹ sư bỏ qua cả hệ thống.
+      \end{neutralbox}
+      \vspace{2.5pt}
+      \begin{neutralbox}{7. Bảo mật \& Kiểm chứng gốc là nền của nghiên cứu y tế}
+        Phòng thủ 4 lớp + \code{profiles check} bảo vệ dữ liệu bệnh viện từ lúc viết code; đọc thẳng bài gốc sửa 3 hiểu nhầm trích dẫn (Nam Ninh vs Tây Hoa, Maynard/Mirjalili, Shih 2019).
+      \end{neutralbox}
+    \end{column}
+  \end{columns}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Đây là 7 bài học mang tính kỹ nghệ MLOps đích thực mà không cuốn sách nào dạy đầy đủ nếu không tự tay chạy replay và va vào lỗi thật. Đặc biệt nhấn mạnh Bài học \#3 (Right-sized stack), \#4 (không nhầm demo với luận văn), và \#6 (diệt alert fatigue).
+  }
+\end{frame}
+
+% ============================================================================
+% SLIDE 35 — TỰ CHẤM ĐIỂM MLOPS LEVEL 1, LỘ TRÌNH & 3 CÂU HỎI GVHD
+% ============================================================================
+\begin{frame}{Tự đánh giá MLOps Level 1, Lộ trình Tiếp theo \& 3 Câu hỏi Xin ý kiến GVHD}
+  \begin{columns}[T,totalwidth=\textwidth]
+    \begin{column}{0.49\textwidth}
+      \begin{okbox}{Tự chấm điểm trưởng thành MLOps (theo 3 câu hỏi gốc)}
+        \begin{enumerate}\setlength{\itemsep}{2pt}
+          \item \textbf{Dữ liệu mới vào có tự tạo dự báo không?} \textbf{ĐẠT} --- Prefect chạy hằng đêm, validation $\to$ feature $\to$ dự báo + CQR $\to$ SQLite $\to$ FastAPI/Streamlit.
+          \item \textbf{Mô hình xuống cấp có tự phát hiện \& nâng cấp an toàn không?} \textbf{ĐẠT CƠ BẢN} --- SPC 2 tầng + PSI 56d $\to$ retrain $\to$ gate OOS $\to$ shadow 14d $\to$ rollback MLflow (còn nợ: tổng quát hóa champion \code{ETS}, cổng gate 28d).
+          \item \textbf{Hệ thống dừng chạy có biết ngay không?} \textbf{ĐẠT} --- Prometheus/Grafana bắn \code{NightlyRunMissing} \& \code{ApiDown}.
+        \end{enumerate}
+      \end{okbox}
+      \vspace{4pt}
+      \begin{neutralbox}{Checklist MLOps Level 1 (Google / Chip Huyen)}
+        \begin{itemize}\setlength{\itemsep}{1.2pt}
+          \item[\textcolor{okgreen}{$\checkmark$}] Pipeline tái lập + Validation + Lineage (SHA-256, \code{git\_commit}) + Registry.
+          \item[\textcolor{okgreen}{$\checkmark$}] Giám sát hiệu năng/drift + Tự động retrain + Gate + Shadow + CI 107 test.
+          \item[\textcolor{warnamber}{$\triangle$}] Chưa có: Multi-series orchestration, Delayed-label handling, Business KPI closed-loop $(E,U,H,W)$, chạy thực on-premise.
+        \end{itemize}
+      \end{neutralbox}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{principlebox}{Lộ trình 3 bước tiếp theo (Ưu tiên theo giá trị MLOps)}
+        \begin{enumerate}\setlength{\itemsep}{1.2pt}
+          \item \textbf{Lấp điểm yếu Demo Zenodo:} mở khóa champion cho \code{ETS}/hybrid khử xu hướng; kiểm thử \textbf{multi-series nhiều năm} trên \textbf{Malaysia} (4 ABO + COVID) để đánh giá lại gate/shadow.
+          \item \textbf{Khép kín Business KPI trong MLOps:} gắn mô phỏng tồn kho $(E, U, H, W)$ và target chu kỳ $P_k$ vào dữ liệu tổng hợp theo \code{Contract 0.3} để trình diễn giám sát nghiệp vụ đa chế phẩm.
+          \item \textbf{Triển khai trên 668 ngày dữ liệu thật (ẩn danh):} viết adapter chuẩn hóa \code{TC 250/120} \& \code{KHC 450/250}, xử lý khối khuyết \code{10/2025}, nạp 4 profile vào lõi MLOps (cách ly tại \code{data/private\_reports/}); đẩy nhánh kích CI/CD.
+        \end{enumerate}
+      \end{principlebox}
+      \vspace{2.5pt}
+      \begin{warnbox}{3 câu hỏi xin định hướng GVHD}
+        \begin{enumerate}\setlength{\itemsep}{1pt}
+          \item Có nên chạy thêm benchmark \textbf{Malaysia (21 năm)} song song với 22 tháng dữ liệu thật BV VN để kiểm định gate/shadow trên chuỗi dài có cú sốc COVID không?
+          \item Với 22 tháng dữ liệu thật hiện có (\textbf{tổng viện, 4 chế phẩm, chưa có ABO/trả túi}): ta triển khai MLOps đa chế phẩm + mô phỏng $(E,U,H,W)$ ngay hay cần chờ thêm sổ ABO/trả túi?
+          \item Có chốt hướng target chu kỳ $P_k$ \& đường đánh đổi $(E, U, H, W)$ làm chuẩn đánh giá nghiệp vụ trong vòng lặp MLOps không?
+        \end{enumerate}
+      \end{warnbox}
+    \end{column}
+  \end{columns}
+
+  \note{
+    \textbf{Cách trình bày (1,5 phút):}
+    Kết thúc buổi báo cáo bằng tự chấm điểm MLOps Level 1 trung thực, lộ trình 3 bước giải quyết trực tiếp những điểm yếu vừa tự chỉ ra ở Phần 2 và Phần 4, và 3 câu hỏi cụ thể xin GVHD chốt phạm vi để tăng tốc giai đoạn tiếp theo.
+  }
+\end{frame}
+
+\end{document}
