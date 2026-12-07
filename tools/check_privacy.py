@@ -25,7 +25,7 @@ FORBIDDEN = [
     ("*.xls", "bảng tính: dữ liệu bệnh viện đến ở dạng này"),
     ("*.heic", "ảnh điện thoại (có thể là ảnh sổ bệnh viện)"),
 ]
-ALLOWED = ["data/README.md", "*/.gitkeep", ".env.example"]
+ALLOWED = ["data/README.md", "data/*.dvc", "data/**/*.dvc", "*/.gitkeep", ".env.example"]
 # Ảnh chỉ được nằm ở các thư mục hình minh họa của tài liệu.
 IMAGE_EXT = ("*.png", "*.jpg", "*.jpeg", "*.webp", "*.tif", "*.tiff")
 IMAGE_DIRS = ("docs/figures/*", "slides/*", "report/*")
