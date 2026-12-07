@@ -325,7 +325,7 @@ Lấy từ Crossref, đủ 40 mục *(tự tra ngày 03/12/2026)*; chưa đối 
   - Trên dữ liệu thật không sửa: AUTO-12 và AVG tốt nhất ở Phần Lan; AVG tốt nhất ở Hà Lan (sai số nhỏ hơn nhiều vì quy mô lớn).
   - **Khác biệt giữa các cách đều không có ý nghĩa thống kê ở mức 95%**, trừ MLP kém hơn có ý nghĩa.
 - **Nhận xét:**
-  - Đây là bài gần nhất với phần MLOps của khóa luận: tự động chọn model theo sai số gần đây chính là champion/challenger với cổng chất lượng (tài liệu 10).
+  - Đây là bài gần nhất với phần MLOps của khóa luận: tự động chọn model theo sai số gần đây chính là champion/challenger với cổng chất lượng ([tài liệu 07](07-kien-thuc-he-thong-va-mlops.md)).
   - Kết quả cho thấy lợi ích của tự động chọn model **chỉ rõ khi chuỗi đổi hành vi kéo dài**; bình thường thì ngang chọn một model cố định. Kết luận này khớp với v3 của repo (train lại gần như không đổi chi phí trong năm bình thường, handoff mục 4.3).
   - Bài dùng MAPE để chọn model; tác giả tự nhận nên dùng thước đo phạt nặng dự báo thấp, vì thiếu máu nguy hiểm hơn dư.
 

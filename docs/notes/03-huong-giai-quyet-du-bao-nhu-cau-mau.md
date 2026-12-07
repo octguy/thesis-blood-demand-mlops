@@ -1,6 +1,7 @@
 # Hướng giải quyết: Dự báo nhu cầu máu cho bệnh viện
 
-> Tài liệu làm việc của nhóm — cập nhật khi có thông tin mới từ thầy / bệnh viện.
+> Khung nghiệp vụ bài toán dự báo nhu cầu máu, dữ liệu cần thu thập, tổng quan dữ liệu hiến máu Malaysia và tài liệu học nền tảng.
+> Phân tích Zenodo hiện hành, kiến trúc ML + MLOps và kết quả chạy thử xem tại [tài liệu 07](07-kien-thuc-he-thong-va-mlops.md), [13](13-tong-quan-dataset-zenodo-va-bai-bao.md), [14](14-phan-tich-dataset-cong-khai.md), [16](16-he-thong-v4-devops.md) và [báo cáo tổng hợp chạy thử Zenodo](../meetings/2026-12-06-tong-hop-poc-zenodo.md).
 > Đọc kèm: [01 — Tóm tắt sách MLOps](01-tom-tat-sach-DMLS-MLOps.md), [02 — Nhận xét luận văn mẫu](02-nhan-xet-luan-van-tham-khao.md)
 
 ---
@@ -138,8 +139,9 @@ Mỗi chế phẩm × **8 nhóm máu** (A/B/AB/O × Rh+/−) → có thể có t
 - **Dịch bệnh**: **sốt xuất huyết** (mùa mưa) → nhu cầu tiểu cầu tăng mạnh — đặc thù Việt Nam, đáng khai thác
 - **Bệnh lý**: khoa huyết học, ung bướu (hóa trị), sản khoa, chấn thương
 
-### 1.4 Bẫy quan trọng: "đã dùng" ≠ "nhu cầu"
-Dữ liệu chỉ ghi số đơn vị *đã xuất/truyền*. Ngày thiếu máu, bác sĩ phải hạn chế truyền → số liệu thấp hơn nhu cầu thật (**censored demand**). Đồng thời có thể có **feedback loop** (sách Ch.8). → Nêu rõ trong phần hạn chế; nếu có dữ liệu *yêu cầu dự trù* (request) thì nên dùng làm target thay vì *số đã xuất*.
+### 1.4 Bẫy quan trọng: "đã dùng" ≠ "nhu cầu" và vì sao không lấy phiếu dự trù làm target
+- Dữ liệu sổ kho chỉ ghi số đơn vị *đã xuất/truyền*. Ngày thiếu máu, bác sĩ phải hạn chế truyền → số liệu thấp hơn nhu cầu thật (**censored demand**), kèm nguy cơ **feedback loop** (sách Ch.8). Cần nêu rõ đây là hạn chế của dữ liệu.
+- Tuy nhiên **không lấy phiếu dự trù làm target**: các nghiên cứu thực tế (Sun 2021: 77% máu dự trù mổ không được dùng; Farrington 2024: 8% tiểu cầu xuất ra không truyền — xem [tài liệu 15](15-bai-bao-tien-than-va-lien-quan.md)) cho thấy lượng dự trù cao hơn nhiều lượng dùng thật. Target chuẩn là **lượng xuất trừ lượng trả** (giữ riêng cả hai cột trong [tài liệu 11](11-hop-dong-du-lieu-benh-vien.md)); phiếu dự trù gửi trước chỉ nên dùng làm **feature**.
 
 ---
 
@@ -188,72 +190,13 @@ Một bảng giao dịch xuất máu, mỗi dòng = 1 đơn vị máu được x
 - Chỉ nhận dữ liệu **đã ẩn danh** (không mã bệnh nhân, không họ tên). Với bài toán này, **dữ liệu tổng hợp theo ngày là đủ** — dễ xin hơn nhiều
 - Không commit dữ liệu lên GitHub (đã cấu hình `.gitignore`)
 
-### 3.5 Phương án dự phòng nếu chưa có dữ liệu bệnh viện
-Dữ liệu là **đường găng (critical path)** của cả đề tài. Nếu đến ~09/12 vẫn chưa có:
+### 3.5 Dữ liệu công khai hiện đang dùng
 
-| Phương án | Ưu | Nhược |
-|---|---|---|
-| **A. Dữ liệu tổng hợp giả lập (synthetic)** dựa trên thống kê từ paper (mức TB, mùa vụ theo thứ, Tết, sốt xuất huyết) | Làm được ngay, xây trọn pipeline MLOps | Kết quả model không có ý nghĩa thực tế |
-| **B. MIMIC-IV** (PhysioNet) — CSDL ICU công khai có ghi nhận truyền máu → tổng hợp thành chuỗi nhu cầu theo ngày | Dữ liệu thật, có trích dẫn | Phải hoàn thành khóa CITI + xin cấp quyền (có thể mất 1–2 tuần); thời gian bị dịch chuyển ngày (date-shifted); chỉ ICU |
-| **C. Dữ liệu công bố kèm paper** (một số paper có số liệu theo tháng/tuần trong phụ lục) | Thật | Thường quá ngắn / theo tháng |
+Khảo sát đầy đủ 7 nguồn công khai xem tại [báo cáo tổng hợp chạy thử Zenodo](../meetings/2026-12-06-tong-hop-poc-zenodo.md) và [tài liệu 14](14-phan-tich-dataset-cong-khai.md). Hai nguồn thật có giấy phép mở (`CC BY 4.0`) mà repo đang đọc:
+- **Zenodo 14651033** (dữ liệu chạy thử chính): nhu cầu tiểu cầu theo ngày của một bệnh viện ở Nam Ninh, 2016–2019 (`1.460` ngày). Chi tiết ở [tài liệu 13](13-tong-quan-dataset-zenodo-va-bai-bao.md) và [14](14-phan-tich-dataset-cong-khai.md).
+- **Bộ Y tế Malaysia** (`data.moh.gov.my`, chỉ dùng kiểm tra độ tổng quát vì là nguồn cung — số lượt hiến máu, không phải nhu cầu):
 
-**Khuyến nghị:** làm song song — xây pipeline trên **dữ liệu synthetic có cùng schema** với dữ liệu bệnh viện dự kiến, khi có dữ liệu thật chỉ cần đổi nguồn. Đây cũng chính là điểm mạnh của MLOps để trình bày.
-
-### 3.6 Kết quả tìm dataset công khai trên mạng (29/11/2026)
-
-**Kết luận:** không tìm thấy bộ dữ liệu **thật** nào về **nhu cầu / sử dụng máu theo ngày của bệnh viện** được công khai để tải về. Các nghiên cứu dùng dữ liệu thật (Stanford, Canada, Aachen) đều không công bố dữ liệu vì có thông tin bệnh nhân. Những gì dùng được:
-
-| Nguồn | Nội dung | Thật / giả | Tải được? | Dùng vào việc gì |
-|---|---|---|---|---|
-| **Bộ Y tế Malaysia** — [data.moh.gov.my](https://data.moh.gov.my/data-catalogue/blood_donations), [GitHub MoH-Malaysia/data-darah-public](https://github.com/MoH-Malaysia/data-darah-public) | Số lượt **hiến máu** theo ngày, theo nhóm máu A/B/AB/O; có bản theo bang và theo cơ sở. Cập nhật hằng ngày | Thật | Có: [CSV](https://storage.data.gov.my/healthcare/blood_donations.csv), [Parquet](https://storage.data.gov.my/healthcare/blood_donations.parquet); giấy phép CC BY 4.0 | Chuỗi thời gian thật, dài, theo ngày để xây và thử pipeline. **Nhưng là nguồn cung (hiến), không phải nhu cầu (dùng)** |
-| **MIMIC-IV** (PhysioNet) | Từng lần truyền hồng cầu, tiểu cầu, huyết tương của bệnh nhân ICU (bảng `inputevents`) → tổng hợp được thành nhu cầu theo ngày | Thật | Phải xin quyền: học khóa CITI + đăng ký, mất khoảng 1–2 tuần | Gần với nhu cầu thật nhất. Hạn chế: chỉ ICU, ngày tháng bị dịch đi để ẩn danh |
-| Kaggle [Blood Demand Dataset](https://www.kaggle.com/datasets/rishi2003das/blood-demand-dataset) | Dữ liệu nhu cầu máu theo thời gian (chưa xem được chi tiết cột) | Giả lập | Có, cần tài khoản Kaggle | Tham khảo / thử nhanh |
-| GitHub [BloodBank-AI](https://github.com/JeeniaBasu/BloodBank-AI) | README mô tả CSV theo ngày, 5 ngân hàng máu ở Ấn Độ, 2024–2026, có tồn kho, nhu cầu, số xuất, số hết hạn | Không rõ nguồn gốc, tác giả ghi rõ "không phải dữ liệu thật đã kiểm chứng" | Có thể chưa có file CSV trong repo | Tham khảo cấu trúc cột |
-| Dữ liệu trong các paper (Stanford, McMaster/Canada, Aachen, Ghana) | Nhu cầu máu thật theo ngày | Thật | Không công khai; chỉ cấp cho nhà nghiên cứu qua hội đồng đạo đức | Không dùng được trong 1 tháng |
-
-**Đề xuất cách dùng:**
-1. **Ngay bây giờ:** dùng **dữ liệu Malaysia** (thật, tải được ngay) để xây và chạy thử toàn bộ pipeline MLOps, song song với **dữ liệu giả lập** có đúng cấu trúc dữ liệu bệnh viện dự kiến (theo chế phẩm, nhóm máu).
-2. **Đăng ký MIMIC-IV ngay tuần này** để có dữ liệu truyền máu thật làm phương án dự phòng nếu bệnh viện không kịp cấp dữ liệu.
-3. Khi có dữ liệu bệnh viện thật thì chỉ thay nguồn dữ liệu, pipeline giữ nguyên.
-
-#### Tìm thêm dữ liệu máu cấp phát (blood issues), 29/11/2026
-
-Số đơn vị máu **cấp phát** cho bệnh viện gần với nhu cầu hơn số lượt hiến, nên tìm riêng loại này:
-
-| Nguồn | Nội dung | Tải được? | Đánh giá |
-|---|---|---|---|
-| GitHub [Blood-Transfusion-Analysis](https://github.com/Radhika-BhaleDA/Blood-Transfusion-Analysis) (file `MP_BOTS_Data_14072026.xlsx`) | Theo README: dữ liệu yêu cầu và cấp phát máu **thật** của nhiều bệnh viện ở bang Madhya Pradesh (Ấn Độ), 12/2025–7/2026; có nhóm máu, chế phẩm được cấp, bệnh viện, thời gian từ lúc yêu cầu đến lúc cấp | Có, file Excel trong repo | **Gần bài toán nhất trong các nguồn công khai.** Nhưng chỉ khoảng 8 tháng, là dự án của sinh viên, không ghi nguồn gốc, không có giấy phép. Chưa mở file để kiểm tra |
-| Zenodo [Blood Procurement with Prescriptive Analytics and Deep Learning](https://zenodo.org/records/14651033) | File `data+code.zip` (83 KB) kèm một bài nghiên cứu về đặt mua máu; trang không mô tả dữ liệu | Có, CC BY 4.0 | Chưa rõ là dữ liệu thật hay giả lập, cần mở file để biết |
-| Zenodo [Southampton Blood Storage](https://zenodo.org/records/12549281) | Vận chuyển máu giữa kho Southampton và các bệnh viện ở Anh, có 1 tuần hành trình xe | Có, CC BY 4.0 | Dữ liệu thật nhưng về vận chuyển, không dùng để dự báo được |
-| Cơ quan Máu quốc gia Úc (NBA) — [báo cáo chế phẩm máu hằng năm](https://www.blood.gov.au/report-fresh-blood-products) | Số hồng cầu, tiểu cầu cấp phát toàn quốc từ 2015–16 đến 2024–25 | PDF/DOCX; số liệu chi tiết hơn phải gửi đơn qua email `Data@blood.gov.au` | Chỉ theo năm, quá thô |
-| Paper NHS Anh ([PMC7079144](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7079144/)) | Hồng cầu cấp phát theo ngày toàn nước Anh 2005–2011 | Không công khai | Không dùng được |
-| Hồng Kông, Viện Huyết học – Truyền máu Trung ương (Việt Nam) | Chỉ có số liệu rời rạc trên báo và trả lời chất vấn (theo năm, theo đợt Tết) | Không có bảng dữ liệu | Dùng để trích dẫn bối cảnh trong báo cáo |
-
-**Kết luận:** vẫn không có bộ dữ liệu cấp phát máu thật, đủ dài, theo ngày và có giấy phép rõ ràng. Hai file đáng mở ra kiểm tra là file Excel Madhya Pradesh và file zip trên Zenodo.
-
-#### Kết quả mở 2 file (29/11/2026)
-
-**1. File Excel Madhya Pradesh — ⛔ không dùng**
-- 2 sheet: `BOTS Master Data` (3.792 dòng, mỗi dòng là một túi máu được cấp) và `BOTS Details Data` (9.625 dòng, mỗi túi lặp lại theo các bước truyền máu).
-- 3 trung tâm máu, nhưng gần hết dữ liệu là của Ujjain (3.648/3.792 túi). Từ 09/12/2025 đến 14/07/2026: **211 ngày**, trung bình khoảng 17 túi/ngày. Gần như chỉ có hồng cầu (PRBC chiếm khoảng 98%), rất ít tiểu cầu và huyết tương.
-- Gộp thành số túi cấp phát theo ngày được, và trông là dữ liệu thật (giờ giấc lẻ, có sai lệch nhóm máu, có dữ liệu thiếu).
-- **Lý do không dùng:** file chứa **họ tên, mã bệnh nhân, tuổi, giới tính** của bệnh nhân thật, bị đưa công khai lên GitHub mà không có giấy phép hay xác nhận được phép. Dùng trong khóa luận là vi phạm đạo đức nghiên cứu và quyền riêng tư. Ngoài ra chỉ có 7 tháng, quá ngắn để học mùa vụ theo năm.
-
-**2. File zip Zenodo — ✅ dùng được, nhưng chưa rõ ý nghĩa cột**
-- Gồm các file CSV dữ liệu và code Python (CART, Random Forest, kNN, DNN) của bài nghiên cứu.
-- File chính `All16-19_feature+demand.csv`: **1.460 dòng, 01/01/2016 → 31/12/2019, thiếu đúng ngày 01/03/2019**. File không có cột ngày. *Sửa ngày 29/11/2026:* ban đầu tưởng dữ liệu bắt đầu từ 02/01/2016 và không thiếu ngày nào. Khi dựng pipeline, bước kiểm tra tự động phát hiện cột thứ trong tuần bị đặt tên lệch một ngày, chi tiết ở [tài liệu 07, mục 5](07-pipeline-v1.md).
-- 28 cột: thứ trong tuần, tháng, năm (dạng 0/1), nhiệt độ cao nhất / thấp nhất, có mưa hay không, và **2 cột nhu cầu `D1` (trung bình 0,9/ngày, tối đa 12) và `D2` (trung bình 69/ngày, tối đa 207)**.
-- Không có thông tin bệnh nhân, giấy phép CC BY 4.0.
-- **`D1`, `D2` là gì (đã xác định, 29/11/2026):**
-  - Theo tóm tắt bài báo (tác giả Liang, Xia, Wang, Luo, Chen; Yusen Xia ở Georgia State University): nghiên cứu về **đặt mua tiểu cầu** cho bệnh viện, nhu cầu chia **2 loại: cấp cứu (ưu tiên) và thường**.
-  - Kiểm chứng bằng code đi kèm: hàm chi phí luôn đáp ứng `D1` trước; thiếu `D1` bị phạt **1000**/đơn vị, thiếu `D2` bị phạt **500**/đơn vị, đặt dư bị phạt **200**/đơn vị.
-  - → **`D1` = nhu cầu tiểu cầu cấp cứu** (ít, trung bình ~0,9/ngày), **`D2` = nhu cầu tiểu cầu thường** (~69/ngày).
-- **Vẫn chưa biết:** bệnh viện nào. Code có chú thích tiếng Trung và nhiệt độ −1 đến 37°C, nên nhiều khả năng là một bệnh viện ở Trung Quốc, nhưng chưa xác nhận. Chưa tìm được bản đầy đủ của bài báo (chỉ có tóm tắt), cũng chưa biết bài đăng ở tạp chí nào.
-- **Ý nghĩa:** đây là **dữ liệu nhu cầu tiểu cầu thật theo ngày, 4 năm, tách cấp cứu / thường, có thời tiết và lịch, tải được, có giấy phép**. Rất sát bài toán (tiểu cầu là chế phẩm khó dự báo nhất), lại có sẵn cách tính chi phí thiếu / dư để mô phỏng tồn kho. Dùng được làm **dữ liệu chính trong lúc chờ dữ liệu bệnh viện**; báo cáo phải ghi rõ chưa biết tên bệnh viện.
-
-#### Xem thử dữ liệu Malaysia (tải ngày 29/11/2026)
-
-File đã tải về `data/external/malaysia/` (không commit). Script: [`notebooks/01_eda_malaysia_donations.py`](../../notebooks/01_eda_malaysia_donations.py).
+File lưu cục bộ tại `data/external/malaysia/` (không commit). Script: [`notebooks/01_eda_malaysia_donations.py`](../../notebooks/01_eda_malaysia_donations.py).
 
 | File | Cột | Phạm vi |
 |---|---|---|
@@ -264,114 +207,33 @@ File đã tải về `data/external/malaysia/` (không commit). Script: [`notebo
 
 Nhận xét:
 - **Đủ dài để học mùa vụ:** gần 21 năm theo ngày, trung bình khoảng 1.300 lượt/ngày, tăng dần từ khoảng 600 (2006) lên khoảng 1.650 (2026).
-- **Mùa vụ trong tuần rất rõ:** Chủ nhật cao nhất (~2.100), thứ Hai và thứ Sáu thấp nhất (~870–900). Đây chính là loại pattern mà feature "thứ trong tuần" cần bắt được.
-- **Ngày lễ gần như bằng 0:** 6 ngày có 0 lượt hiến đều rơi vào Tết Nguyên Đán, ngày bầu cử hoặc lễ Hari Raya (lễ lớn của người Hồi giáo, ngày đổi theo âm lịch mỗi năm). Giống Tết ở Việt Nam, nên đây là dữ liệu tốt để thử feature ngày lễ.
-- **Có cú sốc bên ngoài:** COVID-19 (3–5/2020) làm số lượt giảm mạnh → dùng được để thử phát hiện drift.
+- **Mùa vụ trong tuần rất rõ:** Chủ nhật cao nhất (~2.100), thứ Hai và thứ Sáu thấp nhất (~870–900).
+- **Ngày lễ gần như bằng 0:** 6 ngày có 0 lượt hiến đều rơi vào Tết Nguyên Đán, ngày bầu cử hoặc lễ Hari Raya (đổi theo âm lịch mỗi năm).
+- **Có cú sốc bên ngoài:** COVID-19 (3–5/2020) làm số lượt giảm mạnh → ví dụ thực tế để kiểm tra drift.
 - Tỷ lệ nhóm máu: O 42%, B 27%, A 25%, AB 6%. Tổng các nhóm khớp cột `all` (lệch tối đa 9 lượt).
-- **Hạn chế:** đây là **nguồn cung** (lượt hiến), không phải nhu cầu sử dụng; không có Rh, không tách theo chế phẩm (hồng cầu, tiểu cầu...).
+- **Hạn chế:** đây là **nguồn cung** (lượt hiến), không phải nhu cầu sử dụng; không có Rh, không tách theo chế phẩm.
 
 ---
 
-## 4. Phương pháp đề xuất
+## 4. Phương pháp và kiến trúc hiện hành
 
-### 4.1 Chia dữ liệu & đánh giá — làm đúng từ đầu
-- **Chia theo thời gian**: ví dụ train đến 30/06/2024, validation 07–12/2024, test 2025 (tùy độ dài dữ liệu)
-- **Rolling-origin backtest** (cross-validation chuỗi thời gian): lặp lại "train đến ngày T → dự báo T+1…T+H → dịch T lên" nhiều lần → kết quả ổn định hơn 1 lần chia
-- Tham số scale / điền thiếu **chỉ tính trên train**; feature lag/rolling luôn `shift` để không dùng dữ liệu tương lai
-
-### 4.2 Lộ trình model — từ đơn giản đến phức tạp
-| Bậc | Model | Thư viện | Vai trò |
-|---|---|---|---|
-| 0 | Naive (= hôm qua), Seasonal naive (= cùng thứ tuần trước), Moving average 7/28 ngày | tự code / `statsforecast` | **Baseline bắt buộc** |
-| 1 | ETS (Holt-Winters), SARIMA/SARIMAX, Prophet | `statsforecast`, `prophet` | Thống kê cổ điển — paper Taiwan cho thấy thường rất mạnh |
-| 2 | **LightGBM / XGBoost** với feature lag, rolling, lịch, ngoại sinh | `mlforecast`, `lightgbm` | **Ứng viên chính** — thường tốt nhất với dữ liệu bảng, có SHAP, nhanh |
-| 3 | LSTM, N-BEATS/N-HiTS, TFT, TSMixer | `neuralforecast`, `darts` | Deep learning — chỉ làm nếu còn thời gian; cần nhiều dữ liệu |
-| 4 (tùy) | Foundation model zero-shot: Chronos, TimesFM | `chronos-forecasting`, `timesfm` | Điểm mới lạ: dự báo không cần train, so sánh với model tự train |
-
-> Mục tiêu khóa luận **không phải** tìm model mới nhất, mà là **so sánh công bằng + hệ thống MLOps chạy được**.
-
-### 4.3 Metric
-- **Độ chính xác**: MAE, RMSE, **MASE** (so với seasonal naive — dễ diễn giải: <1 là tốt hơn baseline), sMAPE (cẩn thận MAPE khi có ngày = 0)
-- **Khoảng dự báo**: pinball (quantile) loss, coverage (khoảng 80% có chứa thực tế ~80% số ngày không)
-- **Nghiệp vụ** (điểm cộng lớn): mô phỏng chính sách đặt hàng "đặt = dự báo phân vị q − tồn kho" trên dữ liệu test → **số ngày thiếu**, **số đơn vị hủy do hết hạn**, so với cách làm hiện tại / baseline (paper Stanford làm đúng kiểu này)
-- **Slice**: theo chế phẩm, nhóm máu, ngày thường vs lễ Tết, mùa sốt xuất huyết vs không
-
-### 4.4 Giải thích
-SHAP cho LightGBM → feature nào quan trọng (ví dụ: số ca mổ lên lịch, thứ trong tuần). Dùng để thuyết phục bác sĩ / ngân hàng máu và phát hiện leakage.
+Pipeline, tập model (`naive`, `seasonal_naive`, `moving_average_7`, `ets`, `HistGradientBoostingRegressor` phân vị 0,1/0,5/0,9), backtest cuốn chiếu, vòng lặp vận hành mỗi đêm (SQLite, MLflow, hiệu chỉnh khoảng 56 ngày, PSI 56 ngày, cổng chất lượng, shadow) và hạ tầng Docker/Prefect/FastAPI/Streamlit/Prometheus/Grafana đã được hiện thực hóa và ghi chi tiết tại:
+- [07 — Kiến thức cốt lõi ML & MLOps](07-kien-thuc-he-thong-va-mlops.md)
+- [16 — Hệ thống v4 (DevOps & CI/CD)](16-he-thong-v4-devops.md)
+- [Báo cáo tổng hợp chạy thử Zenodo](../meetings/2026-12-06-tong-hop-poc-zenodo.md)
 
 ---
 
-## 5. Kiến trúc MLOps đề xuất (vừa sức 1 tháng)
+## 5. Nguồn tham khảo
 
-```
-                 ┌──────────── Git (code) + DVC (data) + GitHub Actions (CI: lint, test) ─────────────┐
-                 │                                                                                    │
- data/raw ──► [1. Ingest + Validate] ──► [2. Aggregate daily + Features] ──► data/processed (Parquet)
-                 (Pandera: schema,           (cùng 1 module dùng cho                │
-                  thiếu, ngoại lai)            train và predict)                     │
-                                                       ┌─────────────────────────────┴───────────┐
-                                                       ▼                                         ▼
-                                        [3. Train + Backtest]                       [4. Batch predict mỗi đêm]
-                                         log → MLflow Tracking                       load model @Production
-                                         best → MLflow Registry ─────────────────►   ghi bảng forecasts (SQLite/Postgres)
-                                                       ▲                                         │
-                                                       │                                         ▼
-                                        [6. Retrain trigger] ◄── [5. Monitor] ◄──── FastAPI ──► Streamlit dashboard
-                                         (định kỳ / drift /       MAE thực tế hôm qua,
-                                          MAE vượt ngưỡng)        drift (Evidently), pipeline health
+### 5.1 Bài báo về dự báo nhu cầu và tồn kho máu
+Danh sách đầy đủ và phân tích phê bình từng bài báo (Liang 2026, Guan 2017 / Stanford, Motamedi 2024 / Hamilton, Twumasi 2022 / Ghana, Shih & Rajendran 2019 / Đài Loan, NHS Anh, Sun 2021, Farrington 2024, Abolghasemi…) được tổng hợp tập trung tại:
+- [13 — Tổng quan dataset Zenodo và 10 bài báo liên quan](13-tong-quan-dataset-zenodo-va-bai-bao.md)
+- [15 — Các bài báo tiền thân và nghiên cứu dự báo / tồn kho máu khác](15-bai-bao-tien-than-va-lien-quan.md)
 
- Orchestration: Prefect (flow ingest→features→predict→monitor hằng ngày; flow train hằng tuần/khi trigger)
- Đóng gói: Docker Compose (mlflow, api, dashboard, prefect)
-```
-
-Điểm "đáng giá" để nhấn mạnh với thầy:
-- **Natural label mỗi ngày** → có thể giám sát **hiệu suất thật** (không chỉ drift) — điều mà luận văn churn phải chờ 3–6 tháng
-- **Shadow deployment**: model mới chạy song song model cũ, so MAE trên dữ liệu thật trước khi chuyển
-- **Fallback**: pipeline lỗi / dữ liệu thiếu → tự động dùng seasonal naive và cảnh báo (smooth failing)
-- **Thí nghiệm "model cũ nhanh cỡ nào"** để chọn tần suất retrain có căn cứ (sách Ch.9)
-
----
-
-## 6. Nguồn tham khảo
-
-### 6.1 Paper về dự báo nhu cầu máu (đã kiểm tra tồn tại)
-| Paper | Vì sao nên đọc |
-|---|---|
-| Guan L. et al. (2017). *Big data modeling to predict platelet usage and minimize wastage in a tertiary care system.* **PNAS** 114(43). [PMC5664553](https://pmc.ncbi.nlm.nih.gov/articles/PMC5664553) | Stanford, dữ liệu bệnh viện thật, dùng feature từ EHR (xét nghiệm, census theo khoa), dự báo trước 3 ngày, **đánh giá bằng mô phỏng tồn kho** (giảm ~950 đơn vị hủy/năm). **Paper mẫu nhất cho đề tài.** |
-| Motamedi M. et al. (2024). *Demand forecasting for platelet usage: From univariate time series to multivariable models.* **PLOS ONE** 19(4). [PMC11037532](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11037532/) · [arXiv 2101.02305](https://arxiv.org/abs/2101.02305) | So sánh ARIMA, Prophet, Lasso, Random Forest, LSTM bằng rolling window trên 4 bệnh viện Canada 2010–2018. Có phần tổng quan tài liệu tốt. |
-| Twumasi C., Twumasi J. (2022). *Machine learning algorithms for forecasting and backcasting blood demand data with missing values and outliers: A study of Tema General Hospital of Ghana.* **Int. J. of Forecasting** 38(3). [PDF mở](https://orca.cardiff.ac.uk/146317/8/1-s2.0-S0169207021001710-main.pdf) | Bệnh viện ở nước đang phát triển, **dữ liệu thiếu và ngoại lai** (rất giống tình huống thực tế VN), rolling-origin |
-| Shih H., Rajendran S. (2019). *Comparison of Time Series Methods and Machine Learning Algorithms for Forecasting Taiwan Blood Services Foundation's Blood Supply.* **J. Healthcare Engineering**. [PMC6766103](https://pmc.ncbi.nlm.nih.gov/articles/PMC6766103) | Châu Á; kết quả: **ETS mùa vụ và ARIMA thắng ANN** → lý do bắt buộc có baseline thống kê |
-| Fanoodi B., Malmir B., Jahantigh F.F. (2019). *Reducing demand uncertainty in the platelet supply chain through artificial neural networks and ARIMA models.* **Computers in Biology and Medicine** 113 | ANN vs ARIMA cho 8 loại tiểu cầu theo ngày |
-| *Prediction paradigm involving time series applied to total blood issues data from England* — [PMC7079144](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7079144/) | Dữ liệu cấp quốc gia (NHS Anh) |
-| Scoping review: *Machine learning in transfusion medicine* — [UCL PDF](https://discovery.ucl.ac.uk/10182002/1/Machine%20learning%20in%20transfusion%20medicine%20%20A%20scoping%20review.pdf) | Tổng quan để viết phần nghiên cứu liên quan |
-
-> Gợi ý tìm thêm: Google Scholar với từ khóa `blood demand forecasting`, `platelet demand forecasting`, `blood inventory management machine learning`, `transfusion demand prediction`; xem mục "Cited by" của paper Guan 2017.
-
-### 6.2 Sách / khóa học
+### 5.2 Sách / khóa học
 - **Chip Huyen — Designing Machine Learning Systems** (đã có, xem [tóm tắt](01-tom-tat-sach-DMLS-MLOps.md))
-- **Hyndman & Athanasopoulos — *Forecasting: Principles and Practice*** (miễn phí: otexts.com/fpp3, bản Python: otexts.com/fpppy) — **đọc chương 1, 2, 3, 5, 9 (ARIMA)** là đủ nền tảng dự báo. Cực kỳ phù hợp cho người mới.
-- **Made With ML** (madewithml.com) — khóa MLOps miễn phí, thực hành
-- **DataTalksClub MLOps Zoomcamp** (GitHub) — MLflow, Prefect, Evidently: đúng bộ công cụ đề xuất
-- Google Cloud — *MLOps: Continuous delivery and automation pipelines in machine learning* (định nghĩa MLOps level 0/1/2 — nên trích dẫn)
-
-### 6.3 Tài liệu thư viện
-- Nixtla: `statsforecast`, `mlforecast`, `neuralforecast` (cùng một API, có sẵn backtest `cross_validation`)
-- MLflow docs (Tracking + Model Registry), Prefect docs, Evidently docs, FastAPI docs
-
----
-
-## 7. Kế hoạch 4 tuần (dự kiến nộp ~28/12/2026)
-
-| Tuần | Thời gian | Việc chính | Đầu ra | Họp |
-|---|---|---|---|---|
-| 1 | 29/11 – 05/12 | Chốt đề tài + phạm vi với thầy; **xin dữ liệu**; đọc FPP3 ch.1–3; dựng repo, môi trường, MLflow; sinh dữ liệu synthetic cùng schema | Đề cương, repo chạy được, dữ liệu synthetic | T4 02/12: báo cáo quy trình MLOps (file meeting) · T7 05/12 |
-| 2 | 06/12 – 12/12 | EDA dữ liệu thật (hoặc synthetic/MIMIC); pipeline ingest → validate → feature; baseline + SARIMA + LightGBM với backtest | Bảng kết quả v1 trên MLflow | T4 09/12 · T7 12/12 |
-| 3 | 13/12 – 19/12 | Batch predict + FastAPI + dashboard; monitoring (Evidently); Prefect lịch chạy; retrain trigger; Docker Compose; (tùy) LSTM/Chronos | Hệ thống demo end-to-end | T4 16/12 · T7 19/12 |
-| 4 | 20/12 – 28/12 | Mô phỏng tồn kho, SHAP, slice; **viết báo cáo**; slide; quay video demo phòng sự cố | Báo cáo hoàn chỉnh + slide | T4 23/12 · T7 26/12 |
-
-> ⚠️ Rủi ro lớn nhất: **không có dữ liệu đúng hạn** và **viết báo cáo dồn cuối**. Nên viết song song: tuần 1 viết Ch.1–2, tuần 2 viết Ch.3, tuần 3 viết Ch.4–5.
-
-### Phân công gợi ý cho 2 người
-- **Người A — Data & Model**: EDA, feature, backtest, các model, SHAP, mô phỏng tồn kho
-- **Người B — MLOps & Hệ thống**: repo, MLflow, Prefect, FastAPI, dashboard, monitoring, Docker, CI
-- Cả hai: viết báo cáo (mỗi người viết phần mình làm), họp nội bộ trước mỗi buổi với thầy
+- **Hyndman & Athanasopoulos — *Forecasting: Principles and Practice*** (miễn phí: otexts.com/fpp3, bản Python: otexts.com/fpppy)
+- **Made With ML** (madewithml.com)
+- **DataTalksClub MLOps Zoomcamp** (GitHub)
+- Google Cloud — *MLOps: Continuous delivery and automation pipelines in machine learning* (định nghĩa MLOps level 0/1/2)

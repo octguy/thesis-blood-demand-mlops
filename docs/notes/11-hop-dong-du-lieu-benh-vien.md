@@ -2,7 +2,7 @@
 
 > Chốt **file bệnh viện xuất ra phải có dạng gì** trước khi có dữ liệu thật, để code, test và dữ liệu giả cùng theo một định nghĩa (02/12/2026, sửa 03/12/2026; **0.3** ngày 05/12/2026 theo hình dạng sổ viết tay, xem mục 2.5).
 > Đầu vào là **nhật ký cấp phát** đã ẩn danh tại nguồn, không phải bảng tổng theo ngày. Số xuất và số trả theo ngày do code tính từ nhật ký. Đây là **đề xuất**, bệnh viện chưa xác nhận.
-> Code: [`src/bloodcast/hospital.py`](../../src/bloodcast/hospital.py) (contract + đọc file + gộp theo ngày), [`src/bloodcast/synthetic_hospital.py`](../../src/bloodcast/synthetic_hospital.py) (dữ liệu giả) · Test: [`tests/test_hospital_data.py`](../../tests/test_hospital_data.py), [`tests/test_contract_v03.py`](../../tests/test_contract_v03.py)
+> Code: [`src/bloodcast/hospital.py`](../../src/bloodcast/hospital.py) (contract + đọc file + gộp theo ngày) · Test: [`tests/test_hospital_data.py`](../../tests/test_hospital_data.py), [`tests/test_contract_v03.py`](../../tests/test_contract_v03.py)
 
 ---
 
@@ -116,23 +116,11 @@ Cột tối thiểu: `event_time`, `product` (và `quantity` nếu `row_unit: qu
 
 Quy tắc thêm: ô còn **dấu ditto** (`//`, nghĩa là "như dòng trên") bị từ chối. Người chép sổ (hoặc bước OCR) phải thay bằng giá trị dòng trên trước khi đưa vào; để nguyên thì không biết đó là số mấy.
 
-## 3. Dữ liệu giả
+## 3. Dữ liệu kiểm thử và test contract
 
-[`synthetic_hospital.py`](../../src/bloodcast/synthetic_hospital.py) sinh nhật ký đúng contract. **Mọi con số là tự đặt**, không lấy từ bệnh viện nào: số lần cấp phát, số túi mỗi lần (1–3), tỷ lệ nhóm máu, tỷ lệ và thời gian trả về. Thời điểm cấp phát rải ngẫu nhiên trong ngày nghiệp vụ; dòng trả ghi thời điểm trả (2–48 giờ sau). Sinh được cả hai kiểu `row_unit`; có thể chèn ô `quantity` trống (`--blank-rate`).
+Bộ sinh nhật ký mô phỏng độc lập (`synthetic_hospital.py` và nguồn `simulated_log`) đã được gỡ bỏ ngày 06/12/2026 để kết quả PoC chỉ chạy trên dữ liệu thật Zenodo. Phần kiểm tra contract 0.2 và 0.3 hiện dùng các mẫu dữ liệu viết tay tối thiểu trực tiếp trong [`tests/test_hospital_data.py`](../../tests/test_hospital_data.py) và [`tests/test_contract_v03.py`](../../tests/test_contract_v03.py):
 
-```bash
-.venv/bin/python -m bloodcast.synthetic_hospital --out data/synthetic/hospital_log.csv
-.venv/bin/python -m bloodcast.pipeline --config configs/synthetic_hospital.yaml
-```
-
-Kết quả chạy thử không nói gì về bệnh viện: chỉ chứng minh đường đi của dữ liệu.
-
-**Thêm ngày 05/12/2026** (chi tiết ở [tài liệu 17](17-nhat-ky-dang-so-cap-phat.md)):
-- `--anchor-zenodo`: tổng số túi mỗi ngày lấy từ nhu cầu tiểu cầu **thật** của Zenodo, chỉ phần chia theo chế phẩm, nhóm máu, giờ là giả. File có kèm `.provenance.json` (sha256); nguồn công khai `simulated_log` chỉ nhận file có giấy này.
-- `--profile book`: chỉ còn các cột sổ viết tay cho được (contract 0.3, `has_abo` và `has_returns` là `false`).
-- `--noise blank=20,dup=5,outside=1,product=1`: cài lỗi chép sổ. Ô trống thành ngày "không biết"; dòng chép hai lần **không phát hiện được** bằng contract (chỉ thấy trong ghi chú số dòng giống hệt); sai năm và đọc sai mã chế phẩm làm contract dừng.
-
-**Test** (33 trường hợp):
+**Test** (33 trường hợp cho contract 0.2 + 14 trường hợp cho contract 0.3):
 - Một nhật ký viết tay: đếm đúng từng ngày theo giờ chốt (06:59 ngày 02 thuộc ngày 01), ngày không có sự kiện là 0, ròng theo ngày có thể âm. Đổi giờ chốt thì số theo ngày đổi đúng.
 - Kiểu `bag` và kiểu `quantity` cho cùng số theo ngày.
 - Ô `quantity` trống thành "không biết", tổng chế phẩm cũng "không biết", pipeline dừng.

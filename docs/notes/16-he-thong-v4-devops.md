@@ -1,6 +1,6 @@
 # Hệ thống phiên bản 4: lập lịch, đóng gói, giám sát vận hành, CI/CD
 
-> Phần **DevOps** của khóa luận: đưa vòng lặp vận hành v3 ([tài liệu 10](10-van-hanh-v3.md)) lên một scheduler thật, đóng gói cả hệ thống bằng Docker Compose, thêm dashboard, giám sát vận hành (Prometheus, Grafana) và CI/CD trên GitHub Actions.
+> Phần **DevOps** của khóa luận: đưa vòng lặp vận hành ([tài liệu 07](07-kien-thuc-he-thong-va-mlops.md)) lên một scheduler thật, đóng gói cả hệ thống bằng Docker Compose, thêm dashboard, giám sát vận hành (Prometheus, Grafana) và CI/CD trên GitHub Actions.
 > Viết để đưa vào báo cáo khóa luận (chương triển khai). Ngày 04/12/2026. Chỉ dùng dữ liệu công khai Zenodo.
 > Code: [`src/bloodcast/ops/daily.py`](../../src/bloodcast/ops/daily.py), [`src/bloodcast/flows.py`](../../src/bloodcast/flows.py), [`src/bloodcast/api.py`](../../src/bloodcast/api.py), [`src/bloodcast/dashboard.py`](../../src/bloodcast/dashboard.py) · Hạ tầng: [`docker-compose.yml`](../../docker-compose.yml), [`docker/`](../../docker/), [`.github/workflows/`](../../.github/workflows/)
 
@@ -19,6 +19,7 @@
 | Docker Compose | | Một file mô tả nhiều container chạy cùng nhau (cổng, volume, thứ tự khởi động); một lệnh bật / tắt cả hệ thống |
 | Dockerfile / Image | | Image là bản đóng gói sẵn code và thư viện, từ đó chạy ra container. Dockerfile là file ghi các bước tạo image |
 | Firewall / IP | Internet Protocol address | IP là địa chỉ của máy trên mạng; IP công khai thì ai trên Internet cũng gọi tới được. Firewall chặn kết nối từ ngoài vào |
+| GB | Gigabyte | Đơn vị dung lượng, 1 GB = 1.000 MB |
 | Healthcheck | | Lệnh Docker chạy định kỳ để biết một dịch vụ đã sẵn sàng chưa; dịch vụ khác chờ dịch vụ này "khỏe" rồi mới khởi động |
 | Lỗ hổng HIGH / CRITICAL | | Mức nghiêm trọng của một lỗ hổng bảo mật đã công bố; CRITICAL nặng nhất |
 | Pre-commit hook | | Script git tự chạy trước mỗi lần commit; ở đây chặn commit file dữ liệu và secret |
@@ -45,9 +46,9 @@
 
 1. **Một lệnh chạy cả hệ thống:** `docker compose up -d --build` khởi động 8 dịch vụ: MLflow, Prefect server, bootstrap (chạy một lần), scheduler, API, dashboard, Prometheus, Grafana.
 2. **Vòng lặp mỗi đêm giờ chạy được từng ngày một** (`run_day`), trạng thái lưu trong kho vận hành chứ không nằm trong bộ nhớ. Tắt máy, khởi động lại container thì hệ thống chạy tiếp đúng đêm kế tiếp.
-3. **Kết quả không đổi:** chạy lại năm 2019 bằng code mới cho kết quả **trùng khớp hoàn toàn** với v3 ở cả hai kịch bản. Dự báo do container sinh ra cũng trùng với v3.
+3. **Kết quả lặp lại được:** chạy lại từng đêm năm 2019 (`run_day`) cho kết quả trùng khớp giữa chạy liền một mạch, chạy lại sau khi dừng giữa chừng và chạy trong container.
 4. **Chế độ demo:** scheduler chạy lại năm 2019, mỗi 20 giây một "đêm", để trong buổi bảo vệ thấy cảnh báo, train lại, shadow, promote xảy ra trực tiếp trên dashboard.
-5. **Hai loại giám sát tách riêng:** cảnh báo **mô hình** (chi phí, đủ hàng, PSI; đã có từ v3, nằm trong kho vận hành) và cảnh báo **vận hành** (API sập, lỡ một đêm, kho không đọc được; mới, nằm ở Prometheus).
+5. **Hai loại giám sát tách riêng:** cảnh báo **mô hình** (pinball, độ phủ, PSI; nằm trong kho vận hành) và cảnh báo **vận hành** (API sập, lỡ một đêm, kho không đọc được; nằm ở Prometheus).
 6. **CI/CD:** mỗi lần push chạy test, lint, kiểm tra quyền riêng tư, quét secret. Push lên `main` thì build image, quét lỗ hổng, đẩy lên GHCR. **Không tự deploy** lên máy chủ.
 7. **An toàn:** image không thể chứa dữ liệu (danh sách cho phép), mọi cổng chỉ mở trên `127.0.0.1`, tắt gửi thống kê sử dụng của mọi công cụ.
 
@@ -55,9 +56,9 @@
 
 ## 1. Mục tiêu
 
-Tài liệu 10 (mục 7) và checklist ở tài liệu 04 (phần F) còn thiếu các phần sau. v4 làm đủ các phần này:
+Checklist ở tài liệu 04 (phần F) cần đủ các thành phần vận hành sau (bổ sung trên nền vòng lặp ở [tài liệu 07](07-kien-thuc-he-thong-va-mlops.md)):
 
-| Còn thiếu ở v3 | v4 |
+| Trước khi đóng gói | Hệ thống v4 |
 |---|---|
 | Vòng lặp chỉ chạy bên trong chương trình mô phỏng cả năm | `run_day(T)` chạy một đêm; flow Prefect gọi theo lịch |
 | Chưa đóng gói để chạy trên máy khác | Một Dockerfile, một `docker-compose.yml` |
@@ -95,16 +96,16 @@ Mọi cổng chỉ mở trên `127.0.0.1` của máy chủ. Xem từ máy khác 
 ## 3. Chi tiết các thành phần
 
 ### 3.1 Một đêm là một lần chạy độc lập (`ops/daily.py`)
-- `bootstrap`: chạy **một lần** trước khi vận hành: chọn phân vị trên năm validation, đo mức tham chiếu, train champion đầu tiên (giống v3, mục 3.3).
-- `run_day(T)`: tối ngày T−1 làm đúng 5 bước của v3 (tài liệu 10, mục 2).
-- **Trạng thái giữa các đêm** (champion, challenger, ngày bắt đầu shadow, chi phí trong shadow, cảnh báo đang mở, lần train cuối...) lưu trong bảng mới `state` của kho vận hành. Mỗi đêm đọc trạng thái, xử lý, ghi lại.
+- `bootstrap`: chạy **một lần** trước khi vận hành: đo mức tham chiếu (pinball, độ phủ, giới hạn cửa sổ 28 ngày) trên năm validation, khởi động lớp hiệu chỉnh khoảng và train champion đầu tiên.
+- `run_day(T)`: tối ngày T−1 thực hiện đủ 5 bước của vòng lặp mỗi đêm ([tài liệu 07](07-kien-thuc-he-thong-va-mlops.md), mục 3).
+- **Trạng thái giữa các đêm** (champion, challenger, ngày bắt đầu shadow, điểm trong shadow, trạng thái lớp hiệu chỉnh, cảnh báo đang mở, lần train cuối...) lưu trong bảng `state` của kho vận hành. Mỗi đêm đọc trạng thái, xử lý, ghi lại.
 - **Một đêm là một transaction:** chỉ khi xong cả 5 bước mới ghi vào kho. Lỗi giữa chừng thì như chưa chạy, chạy lại an toàn.
 - **Không bỏ đêm, không chạy trùng:** `run_day` từ chối nếu ngày không phải đêm kế tiếp. Máy tắt vài ngày thì `catch_up` chạy bù lần lượt từng đêm.
-- Chương trình mô phỏng v3 (`simulate.py`) nay chỉ còn là: bootstrap rồi gọi `run_day` cho từng ngày của năm 2019.
+- Chương trình chạy lại từng đêm (`simulate.py`) chỉ là: bootstrap rồi gọi `run_day` cho từng ngày của năm cần phát lại.
 
 ### 3.2 Lập lịch bằng Prefect (`flows.py`)
 - `bootstrap_flow`: tham số `--if-empty` giữ nguyên kho đã có trạng thái, nên `docker compose up` lại không xóa gì.
-- `nightly_flow`: mỗi đêm còn thiếu là một **task** có retry (2 lần, cách 10 giây). Sau mỗi lần chạy ghi một bảng tóm tắt (lượng đặt, cảnh báo, sự kiện model) lên giao diện Prefect.
+- `nightly_flow`: mỗi đêm còn thiếu là một **task** có retry (2 lần, cách 10 giây). Sau mỗi lần chạy ghi một bảng tóm tắt (dự báo trung vị + khoảng 80%, shadow, cảnh báo, sự kiện model) lên giao diện Prefect.
 - Hai chế độ:
   - `live`: tối ngày D (đã có số thực tế ngày D) dự báo cho ngày D+1, lịch cron 20:00. Dùng khi có dữ liệu bệnh viện.
   - `demo`: mỗi lần chạy tiến một ngày của năm 2019, lịch mỗi `DEMO_SECONDS_PER_DAY` giây (mặc định 20, cả năm ít nhất 2 giờ).
@@ -129,15 +130,13 @@ Mọi cổng chỉ mở trên `127.0.0.1` của máy chủ. Xem từ máy khác 
 | `bloodcast_http_requests_total`, `bloodcast_http_request_seconds` | Số request và thời gian xử lý, theo endpoint |
 | `bloodcast_store_up` | Kho vận hành đọc được hay không |
 | `bloodcast_last_run_timestamp_seconds` | Lúc đêm gần nhất ghi vào kho |
-| `bloodcast_order_qty`, `bloodcast_rolling_cost_per_day`, `bloodcast_rolling_coverage`, `bloodcast_reference_cost_per_day` | Chỉ số nghiệp vụ, đọc từ kho mỗi lần Prometheus hỏi |
+| `bloodcast_forecast`, `bloodcast_forecast_lower`, `bloodcast_forecast_upper`, `bloodcast_served_lower`, `bloodcast_served_upper`, `bloodcast_rolling_score`, `bloodcast_rolling_coverage`, `bloodcast_served_rolling_coverage`, `bloodcast_reference_score`, `bloodcast_reference_coverage`, `bloodcast_info` | Chỉ số dự báo, khoảng gốc/phục vụ và đánh giá, đọc từ kho mỗi lần Prometheus hỏi |
 | `bloodcast_champion_version`, `bloodcast_challenger_in_shadow`, `bloodcast_alerts{level}` | Trạng thái model và số cảnh báo mô hình |
-
-> **Đổi tên từ 06/12/2026** ([tài liệu 17](17-nhat-ky-dang-so-cap-phat.md)): vòng lặp chấm được bằng nhiều cách (chi phí bài báo hoặc pinball), nên `bloodcast_rolling_cost_per_day` → `bloodcast_rolling_score`, `bloodcast_reference_cost_per_day` → `bloodcast_reference_score`, thêm `bloodcast_target_coverage` và `bloodcast_info{scorer,target_series,quantile}`. Quy tắc `OrderCostTooHigh` ở mục 3.6 thành `ForecastScoreTooHigh`. Cấu hình mặc định của Docker Compose cũng đổi sang nhật ký dạng sổ; cấu hình Zenodo cũ vẫn chạy được (xem `.env.example`).
 
 ### 3.5 Dashboard (`dashboard.py`)
 Streamlit, **chỉ đọc API** (không đọc kho, không chạy model), tự làm mới mỗi 10 giây:
-- Lượng đặt cho ngày mai, chi phí 28 ngày so với tham chiếu, tỷ lệ đủ hàng so với mục tiêu, số cảnh báo.
-- Biểu đồ lượng đặt (bậc thang) và nhu cầu thực tế; biểu đồ chi phí 28 ngày với mức tham chiếu và ngưỡng cảnh báo.
+- Dự báo trung vị và khoảng 80% (khoảng phục vụ) cho ngày mai, điểm pinball 28 ngày so với tham chiếu, độ phủ khoảng dự báo, số cảnh báo.
+- Biểu đồ khoảng dự báo kết hợp nhu cầu thực tế và biểu đồ điểm pinball 28 ngày với mức tham chiếu và ngưỡng cảnh báo.
 - Bảng cảnh báo và lịch sử model (train, gate, promote, reject).
 - Bảng màu hai chuỗi đã kiểm tra cho người mù màu; mỗi đường có nhãn trực tiếp và có bảng số liệu, nên không phụ thuộc vào màu.
 
@@ -148,7 +147,7 @@ Streamlit, **chỉ đọc API** (không đọc kho, không chạy model), tự l
 | `ApiDown` | API không trả lời `/metrics` trong 2 phút |
 | `OpsStoreUnreadable` | API không đọc được kho vận hành trong 2 phút |
 | `NightlyRunMissing` | Quá 15 phút không có đêm mới (demo). Vận hành thật: đổi thành 26 giờ |
-| `OrderCostTooHigh` | Chi phí 28 ngày vượt 1,5 lần mức tham chiếu (lặp lại quy tắc mô hình, để thấy trên cùng một chỗ) |
+| `ForecastScoreTooHigh` | Điểm pinball 28 ngày vượt 1,5 lần mức tham chiếu (lặp lại quy tắc mô hình, để thấy trên cùng một chỗ) |
 
 Grafana có sẵn một dashboard: chỉ số nghiệp vụ, thời gian từ đêm gần nhất, số request/giây và độ trễ p95 theo endpoint.
 
@@ -157,7 +156,7 @@ Mỗi lần push và mỗi pull request, 4 job:
 1. **privacy guard** (`tools/check_privacy.py`): fail nếu git đang theo dõi file trong `data/`, `models/`, `mlruns/`, cấu hình `configs/hospital*`, file `.env`, cơ sở dữ liệu `.db`, bảng tính `.xlsx`, hay ảnh nằm ngoài thư mục hình của tài liệu. Cùng kiểm tra này chạy ở máy mỗi lần commit (pre-commit hook trong `.githooks/`, bật bằng `git config core.hooksPath .githooks`). Đây là lớp thứ hai sau `.gitignore`, vì `git add -f` bỏ qua được `.gitignore`.
 2. **secret scan** (gitleaks): quét toàn bộ lịch sử commit.
 3. **lint** (ruff): chỉ bắt lỗi thật (cú pháp, tên chưa định nghĩa, import thừa).
-4. **test** (pytest): cài đúng phiên bản trong file khóa, chạy 79 test trên **dữ liệu giả**. CI không tải dữ liệu nào.
+4. **test** (pytest): cài đúng phiên bản trong file khóa, chạy toàn bộ bộ test tự động trên **dữ liệu giả** (107 test). CI không tải dữ liệu nào.
 
 ### 3.8 CD (`.github/workflows/docker.yml`)
 - Pull request: build image và quét lỗ hổng. Push lên `main`: thêm bước đẩy image lên GHCR (riêng tư như repo), gắn tên theo commit và `main`.
@@ -175,7 +174,7 @@ Mỗi lần push và mỗi pull request, 4 job:
 | `run_day` khi chưa bootstrap, bỏ đêm, chạy trùng đêm, bootstrap hai lần | Đều bị từ chối (test tự động) |
 | Dự báo do container sinh ra so với v3 | Trùng khớp ở cả 31 đêm đầu đã so |
 | `docker compose restart` scheduler, rồi `docker compose up` lại | Bootstrap bỏ qua vì kho đã có trạng thái; scheduler chạy tiếp đúng đêm kế tiếp |
-| Toàn bộ test | 79 test đạt, khoảng 1 phút |
+| Toàn bộ test | 107 test đạt |
 | Image | Không có dữ liệu, không có cấu hình bệnh viện, chạy bằng user thường; Trivy: 0 lỗ hổng HIGH/CRITICAL có bản vá |
 | Lịch sử git | gitleaks: không có secret; privacy guard: không có file bị cấm |
 
@@ -196,7 +195,7 @@ Mỗi lần push và mỗi pull request, 4 job:
 
 | Mục | Trạng thái |
 |---|---|
-| Bài toán, metric, baseline (B1) | Có (tài liệu 03, 07, 08) |
+| Bài toán, metric, baseline (B1) | Có (tài liệu 03, 07) |
 | Dữ liệu xử lý bằng code, có validation, có version (B2) | Có validation và mã SHA-256 của file dữ liệu; **chưa dùng DVC** |
 | Chia theo thời gian, kiểm tra leakage, một module feature (B3) | Có |
 | Thí nghiệm ghi trên MLflow kèm commit và data version (B4) | Có |
@@ -205,7 +204,7 @@ Mỗi lần push và mỗi pull request, 4 job:
 | Chạy theo lịch, chạy lại khi lỗi, shadow deployment (B7) | **Có từ v4** (Prefect, retry, chạy bù) |
 | Theo dõi sai số, drift, **tình trạng pipeline**, cảnh báo (B8) | **Đủ từ v4** (thêm Prometheus) |
 | Train lại theo lịch và theo trigger, champion/challenger (B9) | Có |
-| Hiệu quả nghiệp vụ (B10) | Có (chi phí đặt hàng) |
+| Hiệu quả nghiệp vụ (B10) | Chuyển sang WAPE, pinball và độ phủ khoảng 80% (bỏ công thức chi phí đặt tay) |
 | CI mỗi lần push; cả hệ thống chạy bằng `docker compose up` | **Có từ v4.** CI chỉ chạy khi code được push lên GitHub |
 
 ---
@@ -230,7 +229,7 @@ Mỗi lần push và mỗi pull request, 4 job:
 
 1. `docker compose up -d` (đã build sẵn). Mở dashboard, Prefect, MLflow, Grafana.
 2. Trên Prefect: mỗi 20 giây một flow `nightly` chạy; mở một lần chạy xem bảng tóm tắt đêm đó.
-3. Trên dashboard: lượng đặt và nhu cầu thực tế tăng dần theo từng đêm.
+3. Trên dashboard: dự báo trung vị, khoảng 80% và nhu cầu thực tế tăng dần theo từng đêm.
 4. Tua nhanh bằng `DEMO_SECONDS_PER_DAY=3 docker compose up -d scheduler` (tạo lại container scheduler, trạng thái vẫn giữ): thấy quality gate, challenger chạy shadow, reject hoặc promote (bảng "Lịch sử model"), và phiên bản mới trên MLflow.
 5. `docker compose stop scheduler`: sau 15 phút Prometheus báo `NightlyRunMissing` (giám sát hệ thống), trong khi kho vận hành không có cảnh báo nào (giám sát mô hình im lặng).
 6. `docker compose start scheduler`: hệ thống chạy tiếp đúng đêm kế tiếp, không mất trạng thái.

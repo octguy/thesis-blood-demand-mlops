@@ -237,7 +237,7 @@ Toàn quốc *(tự tính)*:
 - **Theo thứ (từ 2023):** thứ Hai–thứ Sáu 19,7–22,5; thứ Bảy 15,3; **Chủ nhật 1,1**. ACF lag 7 = 0,73 nhưng lag 1 chỉ 0,18. Đây là chuỗi do **lịch làm việc** quyết định.
 - **Tập trung:** 18/22 cơ sở từng thu tiểu cầu gạn tách, nhưng Pusat Darah Negara chiếm **83%** tổng, 3 cơ sở lớn nhất chiếm 93%. Cơ sở lớn nhất từ 2023: 11,3 lượt/ngày, var/mean 2,48, 15% số ngày bằng 0 (gần như toàn Chủ nhật). Các cơ sở nhỏ chỉ 0,6–2 lượt/ngày, 36–54% số ngày bằng 0.
 - **Điểm gãy 2020:** trong đợt hạn chế đi lại đầu tiên (18/03–03/05/2020), tổng lượt hiến giảm **36%** (1.012 so với 1.572/ngày cùng kỳ 2019), nhưng tiểu cầu gạn tách lại **tăng gần gấp đôi** (19,1 so với 10,2). Mức cao giữ nguyên tới 2026. Nguồn không giải thích; có thể do đổi chính sách thu gom.
-- **Nhận xét:** đây là ví dụ thật về **chuỗi đổi hẳn mức** (level shift). Dùng được để thử phần giám sát drift và train lại của pipeline (tài liệu 10). Nhưng đây là số **thu gom**, không phải số bệnh viện dùng.
+- **Nhận xét:** đây là ví dụ thật về **chuỗi đổi hẳn mức** (level shift). Dùng được để thử phần giám sát drift và train lại của pipeline ([tài liệu 07](07-kien-thuc-he-thong-va-mlops.md)). Nhưng đây là số **thu gom**, không phải số bệnh viện dùng.
 
 ### 2.5 Ngày lễ và cú sốc
 
