@@ -41,6 +41,7 @@ thesis/
 | [docs/notes/14-phan-tich-dataset-cong-khai.md](docs/notes/14-phan-tich-dataset-cong-khai.md) | Phân tích sâu Zenodo, Malaysia, Ghana và các nguồn công khai khác |
 | [docs/notes/15-bai-bao-tien-than-va-lien-quan.md](docs/notes/15-bai-bao-tien-than-va-lien-quan.md) | Các bài báo tiền thân của Zenodo và nghiên cứu dự báo / tồn kho máu liên quan |
 | [docs/notes/16-he-thong-v4-devops.md](docs/notes/16-he-thong-v4-devops.md) | **Hệ thống v4 (DevOps)**: chạy từng đêm, Prefect, Docker Compose, dashboard, Prometheus/Grafana, CI/CD |
+| [docs/notes/17-tai-lieu-nen-tang-mlops.md](docs/notes/17-tai-lieu-nen-tang-mlops.md) | **Tài liệu nền tảng MLOps**: 5 bài báo bình duyệt (Sculley 2015, Kreuzberger 2023, Feng 2022, CQR, ACI) ánh xạ vào hệ thống |
 | [docs/meetings/2026-12-06-bao-cao-tien-do-poc.md](docs/meetings/2026-12-06-bao-cao-tien-do-poc.md) | **Báo cáo tiến độ 06/12**: kết quả chạy thử Zenodo (2018 dev / 2019 test), cải tiến vòng lặp |
 | [docs/meetings/2026-12-06-tong-hop-poc-zenodo.md](docs/meetings/2026-12-06-tong-hop-poc-zenodo.md) | **Tổng hợp PoC Zenodo**: khảo sát dữ liệu, phân tích Zenodo, kiến trúc ML + MLOps và các giả định |
 | [docs/nhat-ky-lam-viec.md](docs/nhat-ky-lam-viec.md) | **Nhật ký làm việc**: đã làm gì, phát hiện gì, sửa gì; bảng việc đang chờ |
