@@ -5,6 +5,8 @@ k3s_cluster:
       hosts:
         control:
           ansible_host: "{{ lookup('ansible.builtin.env', 'K3S_SERVER_SSH', default=undef()) }}"
+          server_config_yaml: |
+            advertise-address: "{{ api_endpoint }}"
     agent:
       hosts:
         worker1:
