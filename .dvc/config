@@ -5,3 +5,4 @@
 ['remote "r2"']
     url = s3://thesis-blood-demand-private/dvc
     region = auto
+    endpointurl = https://8adcea835380a196a99c49b079313e45.r2.cloudflarestorage.com
