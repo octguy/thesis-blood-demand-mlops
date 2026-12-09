@@ -1,0 +1,56 @@
+# Lịch nghỉ lễ, Tết Việt Nam 2022–2026 theo lịch công chức, viên chức nghỉ hằng tuần thứ Bảy và Chủ nhật.
+# Khoảng start–end tính cả hai đầu và gồm ngày nghỉ cuối tuần liền kề theo lịch công bố.
+# Dùng làm lịch tham chiếu. Cần đối chiếu với lịch trực và lịch làm việc thực tế của bệnh viện.
+holidays:
+  # Năm 2022
+  # Tết Dương lịch https://cttdt.danangportal.gov.vn/vi/web/dng/w/nghi-le-treo-co-va-khau-hieu-nhan-dip-tet-duong-lich-nam-2022-i
+  - {name: new_year, start: "2022-01-01", end: "2022-01-03"}
+  # Tết Âm lịch và Quốc khánh https://baochinhphu.vn/nghi-tet-nham-dan-tu-31-01-2022-den-het-ngay-04-02-2022-102220112154637865.htm
+  - {name: spring_festival, start: "2022-01-29", end: "2022-02-06"}
+  # Giỗ Tổ và 30/4–1/5 https://moj.gov.vn/qt/thongbao/Lists/ThongBao/Attachments/2089/Thong%20bao%20nghi%20le.pdf
+  - {name: hung_kings_day, start: "2022-04-09", end: "2022-04-11"}
+  - {name: reunification_labour_day, start: "2022-04-30", end: "2022-05-03"}
+  - {name: national_day, start: "2022-09-01", end: "2022-09-04"}
+
+  # Năm 2023
+  # Tết Dương lịch, Tết Âm lịch và Quốc khánh https://en.baochinhphu.vn/ministry-announces-length-of-public-holidays-in-2023-111221227083008472.htm
+  - {name: new_year, start: "2022-12-31", end: "2023-01-02"}
+  - {name: spring_festival, start: "2023-01-20", end: "2023-01-26"}
+  # Kỳ nghỉ 29/4–3/5 gồm ngày 2/5 nghỉ bù Giỗ Tổ và ngày 3/5 nghỉ bù 30/4.
+  # Thông báo 1542/TB-BTP https://moj.gov.vn/qt/thongbao/Lists/ThongBao/Attachments/2328/TH%C3%B4ng%20b%C3%A1o%20ngh%E1%BB%89%20l%E1%BB%85%2030-4%201-5%20Gi%E1%BB%97%20t%E1%BB%95%20H%C3%B9ng%20V%C6%B0%C6%A1ng.pdf
+  - {name: hung_kings_day, start: "2023-04-29", end: "2023-04-29"}
+  - {name: reunification_labour_day, start: "2023-04-30", end: "2023-05-01"}
+  - {name: hung_kings_day, start: "2023-05-02", end: "2023-05-02"}
+  - {name: reunification_labour_day, start: "2023-05-03", end: "2023-05-03"}
+  - {name: national_day, start: "2023-09-01", end: "2023-09-04"}
+
+  # Năm 2024
+  # Tết Dương lịch https://baochinhphu.vn/tngt-3-ngay-nghi-le-155-vu-tngt-56-nguoi-chet-131-nguoi-bi-thuong-102240101150228159.htm
+  - {name: new_year, start: "2023-12-30", end: "2024-01-01"}
+  # Tết Âm lịch và Quốc khánh https://baochinhphu.vn/thu-tuong-chot-phuong-an-nghi-tet-am-lich-7-ngay-nghi-le-quoc-khanh-4-ngay-102231103172155357.htm
+  - {name: spring_festival, start: "2024-02-08", end: "2024-02-14"}
+  # Giỗ Tổ và 30/4–1/5 https://bdttg.gov.vn/thong-bao/thong-bao-lich-truc-dip-nghi-le-gio-to-hung-vuong-le-chien-thang-30-4-va-quoc-te-lao-dong-01-5-nam-2024.htm
+  - {name: hung_kings_day, start: "2024-04-18", end: "2024-04-18"}
+  - {name: reunification_labour_day, start: "2024-04-27", end: "2024-05-01"}
+  - {name: national_day, start: "2024-08-31", end: "2024-09-03"}
+
+  # Năm 2025
+  # Tết Dương lịch https://angiang.gov.vn/vi/thong-bao-nghi-tet-duong-lich-nam-2025
+  # Các kỳ nghỉ còn lại https://en.baochinhphu.vn/govt-announces-22-days-off-on-holidays-in-2025-1112411281610584.htm
+  - {name: new_year, start: "2025-01-01", end: "2025-01-01"}
+  - {name: spring_festival, start: "2025-01-25", end: "2025-02-02"}
+  - {name: hung_kings_day, start: "2025-04-05", end: "2025-04-07"}
+  - {name: reunification_labour_day, start: "2025-04-30", end: "2025-05-04"}
+  - {name: national_day, start: "2025-08-30", end: "2025-09-02"}
+
+  # Năm 2026
+  # Tết Dương lịch https://baochinhphu.vn/cong-chuc-vien-chuc-duoc-nghi-4-ngay-dip-tet-duong-lich-2026-102251225111845247.htm
+  - {name: new_year, start: "2026-01-01", end: "2026-01-04"}
+  # Tết Âm lịch và Quốc khánh https://en.baochinhphu.vn/ministry-of-home-affairs-announces-2026-holiday-schedule-111251017163421877.htm
+  - {name: spring_festival, start: "2026-02-14", end: "2026-02-22"}
+  # Giỗ Tổ và 30/4–1/5 https://baochinhphu.vn/chinh-thuc-bo-noi-vu-ra-thong-bao-lich-nghi-gio-to-hung-vuong-le-30-4-1-5-102260410213402453.htm
+  - {name: hung_kings_day, start: "2026-04-25", end: "2026-04-27"}
+  - {name: reunification_labour_day, start: "2026-04-30", end: "2026-05-03"}
+  - {name: national_day, start: "2026-08-29", end: "2026-09-02"}
+  # Ngày Văn hóa Việt Nam https://moha.gov.vn/tin-tuc/infographics-lich-nghi-ngay-van-hoa-viet-nam---id19711
+  - {name: vietnam_culture_day, start: "2026-11-24", end: "2026-11-24"}
