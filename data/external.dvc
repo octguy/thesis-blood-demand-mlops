@@ -1,0 +1,6 @@
+outs:
+- md5: a3bf643ace785c68f205602a09e70adc.dir
+  size: 87735
+  nfiles: 2
+  hash: md5
+  path: external
