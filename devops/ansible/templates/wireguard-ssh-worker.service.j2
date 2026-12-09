@@ -1,0 +1,13 @@
+[Unit]
+Description=SSH transport for the K3s WireGuard tunnel
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/ssh -F /dev/null -N -T -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/wireguard/thesis-ssh-known-hosts -o IdentitiesOnly=yes -i /etc/wireguard/thesis-ssh-key -w {{ wireguard_links.ssh[inventory_hostname].id }}:{{ wireguard_links.ssh[inventory_hostname].id }} -p {{ wireguard_ssh_port }} thesis-wg-ssh@{{ wireguard_endpoint }}
+ExecStartPost=/etc/wireguard/thesis-ssh-worker
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

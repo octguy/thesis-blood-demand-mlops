@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+source ./.env
+exec ./.venv/bin/ansible-playbook -i "${K3S_INVENTORY:-inventory.yml}" bootstrap.yml "$@"

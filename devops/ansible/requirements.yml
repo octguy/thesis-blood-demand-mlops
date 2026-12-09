@@ -1,6 +1,15 @@
-# devops/ansible/requirements.yml
+---
 collections:
   - name: https://github.com/k3s-io/k3s-ansible.git
     type: git
-    version: 35b8e149906f6c6aff503c51c9d18eeaba629591 # pinned latest HEAD at the point of writing this file
-
+    version: 35b8e149906f6c6aff503c51c9d18eeaba629591
+  - name: oracle.oci
+    version: '5.5.0'
+  - name: amazon.aws
+    version: '11.5.1'
+  - name: ansible.posix
+    version: '2.2.2'
+  - name: ansible.utils
+    version: '6.1.1'
+  - name: community.general
+    version: '13.5.2'

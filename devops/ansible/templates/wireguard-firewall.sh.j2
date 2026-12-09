@@ -1,0 +1,56 @@
+#!/bin/sh
+set -eu
+
+action=$1
+interface=$2
+
+remove_jump() {
+    if iptables -w -C "$1" -j "$2" 2>/dev/null; then
+        iptables -w -D "$1" -j "$2"
+    fi
+}
+
+if [ "$action" = down ]; then
+    remove_jump INPUT THESIS-WG-INPUT
+{% if inventory_hostname == cluster_server %}
+    remove_jump FORWARD THESIS-WG-FORWARD
+{% endif %}
+    exit 0
+fi
+
+# Replace only the deployment's chains. OCI images can reject packets near
+# the end of INPUT, so install the jump before the image's default rules.
+iptables-restore --wait --noflush <<RULES
+*filter
+:THESIS-WG-INPUT - [0:0]
+{% for peer in vpn_peers %}
+-A THESIS-WG-INPUT -i $interface -s {{ hostvars[peer].wireguard_ip }}/32 -p icmp -j ACCEPT
+-A THESIS-WG-INPUT -i $interface -s {{ hostvars[peer].wireguard_ip }}/32 -p udp --dport 8472 -j ACCEPT
+-A THESIS-WG-INPUT -i $interface -s {{ hostvars[peer].wireguard_ip }}/32 -p tcp --dport 10250 -j ACCEPT
+{% if inventory_hostname == cluster_server %}
+-A THESIS-WG-INPUT -i $interface -s {{ hostvars[peer].wireguard_ip }}/32 -p tcp --dport {{ api_port }} -j ACCEPT
+{% endif %}
+{% endfor %}
+{% if inventory_hostname == cluster_server %}
+{% for link in wireguard_links.ssh.values() | sort(attribute='id') %}
+-A THESIS-WG-INPUT -i tun{{ link.id }} -j RETURN
+{% endfor %}
+{% for cidr in worker_egress_cidrs | unique %}
+-A THESIS-WG-INPUT -s {{ cidr }} -p udp --dport {{ wireguard_port }} -j ACCEPT
+{% endfor %}
+:THESIS-WG-FORWARD - [0:0]
+{% for source in groups['agent'] | sort %}
+{% for destination in groups['agent'] | reject('equalto', source) | sort %}
+-A THESIS-WG-FORWARD -i $interface -o $interface -s {{ hostvars[source].wireguard_ip }}/32 -d {{ hostvars[destination].wireguard_ip }}/32 -j ACCEPT
+{% endfor %}
+{% endfor %}
+{% endif %}
+COMMIT
+RULES
+
+remove_jump INPUT THESIS-WG-INPUT
+iptables -w -I INPUT 1 -j THESIS-WG-INPUT
+{% if inventory_hostname == cluster_server %}
+remove_jump FORWARD THESIS-WG-FORWARD
+iptables -w -I FORWARD 1 -j THESIS-WG-FORWARD
+{% endif %}

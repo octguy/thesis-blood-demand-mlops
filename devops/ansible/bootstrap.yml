@@ -1,13 +1,42 @@
 ---
-- name: Prepare nodes for Flannel WireGuard
+- name: Configure cloud firewall rules
+  ansible.builtin.import_playbook: cloud.yml
+
+- name: Set up unattended SSH access
   hosts: k3s_cluster
+  gather_facts: false
   become: true
   any_errors_fatal: true
+  vars:
+    ansible_user: "{{ admin_user }}"
+    ansible_ssh_private_key_file: ""
+    deploy_key_path: "{{ lookup('ansible.builtin.env', 'K3S_DEPLOY_KEY') }}"
   tasks:
-    - name: Load the WireGuard kernel module
-      community.general.modprobe:
-        name: wireguard
-        state: present
+    - name: Create the deploy account
+      ansible.builtin.user:
+        name: deploy
+        shell: /bin/bash
+        create_home: true
+
+    - name: Authorize the WSL deployment key
+      ansible.posix.authorized_key:
+        user: deploy
+        key: "{{ lookup('ansible.builtin.file', deploy_key_path + '.pub') }}"
+
+    - name: Allow unattended sudo for deploy
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/90-k3s-deploy
+        content: "deploy ALL=(ALL:ALL) NOPASSWD: ALL\n"
+        owner: root
+        group: root
+        mode: "0440"
+        validate: /usr/sbin/visudo -cf %s
+
+- name: Configure the WireGuard network
+  ansible.builtin.import_playbook: wireguard.yml
 
 - name: Configure K3s
   ansible.builtin.import_playbook: k3s.orchestration.site
+
+- name: Verify the running cluster
+  ansible.builtin.import_playbook: verify.yml

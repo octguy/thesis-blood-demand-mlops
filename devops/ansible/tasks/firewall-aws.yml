@@ -1,0 +1,60 @@
+---
+- name: Configure the AWS firewall for this node
+  module_defaults:
+    amazon.aws.ec2_security_group_info:
+      profile: "{{ node.aws_profile }}"
+      region: "{{ node.aws_region }}"
+    amazon.aws.ec2_security_group:
+      profile: "{{ node.aws_profile }}"
+      region: "{{ node.aws_region }}"
+  block:
+    - name: Read the AWS security group by ID
+      amazon.aws.ec2_security_group_info:
+        filters:
+          group-id: "{{ node.aws_group_id }}"
+      register: aws_groups
+
+    - name: Require the AWS security group to exist
+      ansible.builtin.assert:
+        that: aws_groups.security_groups | length == 1
+
+    - name: Reset the list of AWS rules already covered for this node
+      ansible.builtin.set_fact:
+        aws_covered_cidrs: []
+
+    - name: Identify existing AWS rules that cover the tunnel
+      ansible.builtin.set_fact:
+        aws_covered_cidrs: "{{ aws_covered_cidrs + [cidr] }}"
+      loop: "{{ permissions | subelements('ip_ranges', skip_missing=true) | product(tunnel_cidrs) | list }}"
+      loop_control:
+        label: "{{ item.0.1.cidr_ip }} -> {{ item.1 }}"
+      vars:
+        group: "{{ aws_groups.security_groups[0] }}"
+        permissions: "{{ group.ip_permissions if hub_ingress else group.ip_permissions_egress }}"
+        permission: "{{ item.0.0 }}"
+        cidr: "{{ item.1 }}"
+      when:
+        - permission.ip_protocol == '-1' or (permission.ip_protocol in ['udp', '17'] and
+          (permission.from_port | int) <= (wireguard_port | int) <= (permission.to_port | int))
+        - (cidr | ansible.utils.ipv4('address')) is ansible.utils.in_network item.0.1.cidr_ip
+
+    - name: Merge missing WireGuard rules into the AWS security group
+      amazon.aws.ec2_security_group:
+        name: "{{ group.group_name }}"
+        description: "{{ group.description }}"
+        vpc_id: "{{ group.vpc_id }}"
+        purge_rules: false
+        purge_rules_egress: false
+        purge_tags: false
+        rules: "{{ [wireguard_rule] if hub_ingress else [] }}"
+        rules_egress: "{{ [] if hub_ingress else [wireguard_rule] }}"
+      vars:
+        group: "{{ aws_groups.security_groups[0] }}"
+        missing_cidrs: "{{ tunnel_cidrs | difference(aws_covered_cidrs) | sort }}"
+        wireguard_rule:
+          proto: udp
+          ports:
+            - "{{ wireguard_port | string }}"
+          cidr_ip: "{{ missing_cidrs }}"
+          rule_desc: Thesis K3s WireGuard
+      when: missing_cidrs | length > 0

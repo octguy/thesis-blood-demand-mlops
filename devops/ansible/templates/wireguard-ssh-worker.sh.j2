@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+
+device=tun{{ wireguard_links.ssh[inventory_hostname].id }}
+for _ in $(seq 1 20); do
+    if ip link show dev "$device" >/dev/null 2>&1; then
+        ip address replace {{ wireguard_links.ssh[inventory_hostname].worker }}/30 dev "$device"
+        ip link set dev "$device" up
+        exit 0
+    fi
+    sleep 1
+done
+echo "SSH did not create $device" >&2
+exit 1

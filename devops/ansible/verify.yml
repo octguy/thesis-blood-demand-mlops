@@ -1,0 +1,145 @@
+---
+- name: Verify Kubernetes readiness and networking
+  hosts: server
+  become: true
+  gather_facts: false
+  vars:
+    expected_nodes: "{{ groups['k3s_cluster'] | map('extract', hostvars, ['ansible_facts', 'nodename']) | list }}"
+  tasks:
+    - name: Wait for each expected node to be Ready on its VPN address
+      ansible.builtin.command:
+        argv:
+          - k3s
+          - kubectl
+          - --request-timeout=15s
+          - get
+          - node
+          - "{{ hostvars[item].ansible_facts.nodename }}"
+          - '-o=jsonpath={.status.conditions[?(@.type=="Ready")].status} {.status.addresses[?(@.type=="InternalIP")].address}'
+      loop: "{{ groups['k3s_cluster'] }}"
+      register: node_ready
+      until: node_ready.rc == 0 and node_ready.stdout == ('True ' + hostvars[item].wireguard_ip)
+      retries: 36
+      delay: 5
+      changed_when: false
+
+    - name: Check DNS and pod traffic between the providers
+      block:
+        - name: Create an isolated namespace for temporary probes
+          ansible.builtin.command:
+            argv:
+              - k3s
+              - kubectl
+              - create
+              - -f
+              - "-"
+              - -o
+              - jsonpath={.metadata.name}
+            stdin: |
+              apiVersion: v1
+              kind: Namespace
+              metadata:
+                generateName: thesis-k3s-network-check-
+          register: probe_namespace
+
+        - name: Place a temporary HTTP probe pod on every node
+          ansible.builtin.command:
+            argv:
+              - k3s
+              - kubectl
+              - --namespace
+              - "{{ probe_namespace.stdout }}"
+              - create
+              - -f
+              - "-"
+            stdin: "{{ lookup('ansible.builtin.template', 'probe-pods.yml.j2') }}"
+
+        - name: Wait for the probe pods to start
+          ansible.builtin.command:
+            argv:
+              - k3s
+              - kubectl
+              - --namespace
+              - "{{ probe_namespace.stdout }}"
+              - wait
+              - --for=condition=Ready
+              - pod
+              - --all
+              - --timeout=180s
+          changed_when: false
+
+        - name: Get the IP of each probe
+          ansible.builtin.command:
+            argv:
+              - k3s
+              - kubectl
+              - --namespace
+              - "{{ probe_namespace.stdout }}"
+              - get
+              - pods
+              - -o
+              - json
+          register: probe_pods
+          changed_when: false
+
+        - name: Resolve the Kubernetes service from each node
+          ansible.builtin.command:
+            argv:
+              - k3s
+              - kubectl
+              - --namespace
+              - "{{ probe_namespace.stdout }}"
+              - exec
+              - "{{ item.metadata.name }}"
+              - --
+              - nslookup
+              - kubernetes.default.svc.cluster.local
+          loop: "{{ (probe_pods.stdout | from_json)['items'] }}"
+          loop_control:
+            label: "{{ item.spec.nodeName }}"
+          register: dns_check
+          until: dns_check.rc == 0
+          retries: 6
+          delay: 5
+          changed_when: false
+
+        - name: Send HTTP traffic from every node to every other node
+          ansible.builtin.command:
+            argv:
+              - k3s
+              - kubectl
+              - --namespace
+              - "{{ probe_namespace.stdout }}"
+              - exec
+              - "{{ item.0.metadata.name }}"
+              - --
+              - wget
+              - -qO
+              - "-"
+              - -T
+              - "5"
+              - "http://{{ item.1.status.podIP }}:8080/"
+          vars:
+            pods: "{{ (probe_pods.stdout | from_json)['items'] }}"
+          loop: "{{ pods | product(pods) | list }}"
+          loop_control:
+            label: "{{ item.0.spec.nodeName }} -> {{ item.1.spec.nodeName }}"
+          when: item.0.spec.nodeName != item.1.spec.nodeName
+          register: http_check
+          until: http_check.rc == 0 and http_check.stdout == item.1.metadata.name
+          retries: 3
+          delay: 3
+          changed_when: false
+
+      always:
+        - name: Remove the temporary namespace and probes
+          ansible.builtin.command:
+            argv:
+              - k3s
+              - kubectl
+              - delete
+              - namespace
+              - "{{ probe_namespace.stdout }}"
+              - --ignore-not-found
+              - --timeout=60s
+          when: probe_namespace is defined and probe_namespace.rc == 0

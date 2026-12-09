@@ -1,0 +1,53 @@
+#!/bin/sh
+set -eu
+
+state=/run/thesis-wg-ssh-links
+input_chain=THESIS-SSH-TUN-IN
+forward_chain=THESIS-SSH-TUN-FWD
+
+remove_jump() {
+    if iptables -w -C "$1" -j "$2" 2>/dev/null; then
+        iptables -w -D "$1" -j "$2"
+    fi
+}
+
+if [ "$1" = down ]; then
+    if [ -f "$state" ]; then
+        while IFS= read -r device; do
+            ip tuntap del dev "$device" mode tun || true
+        done < "$state"
+        rm -f "$state"
+    fi
+    remove_jump INPUT "$input_chain"
+    remove_jump FORWARD "$forward_chain"
+    exit 0
+fi
+
+# Limit packets arriving on the SSH links to the local WireGuard listener.
+# Install these rules before making the TUN devices available to SSH clients.
+iptables-restore --wait --noflush <<RULES
+*filter
+:$input_chain - [0:0]
+:$forward_chain - [0:0]
+{% for link in wireguard_links.ssh.values() | sort(attribute='id') %}
+-A $input_chain -i tun{{ link.id }} -s {{ link.worker }}/32 -d {{ link.hub }}/32 -p udp --dport {{ wireguard_port }} -j ACCEPT
+-A $input_chain -i tun{{ link.id }} -j DROP
+-A $forward_chain -i tun{{ link.id }} -j DROP
+{% endfor %}
+COMMIT
+RULES
+remove_jump INPUT "$input_chain"
+iptables -w -I INPUT 1 -j "$input_chain"
+remove_jump FORWARD "$forward_chain"
+iptables -w -I FORWARD 1 -j "$forward_chain"
+
+: > "$state"
+{% for link in wireguard_links.ssh.values() | sort(attribute='id') %}
+ip tuntap add dev tun{{ link.id }} mode tun user thesis-wg-ssh
+printf '%s\n' tun{{ link.id }} >> "$state"
+if [ -e /proc/sys/net/ipv6/conf/tun{{ link.id }}/disable_ipv6 ]; then
+    sysctl -qw net.ipv6.conf.tun{{ link.id }}.disable_ipv6=1
+fi
+ip address add {{ link.hub }}/30 dev tun{{ link.id }}
+ip link set dev tun{{ link.id }} up
+{% endfor %}

@@ -1,0 +1,9 @@
+---
+ansible_user: deploy
+ansible_port: 22
+ansible_ssh_private_key_file: "{{ lookup('ansible.builtin.env', 'K3S_DEPLOY_KEY', default=undef()) }}"
+k3s_version: v1.36.3+k3s1
+api_endpoint: "{{ hostvars[cluster_server].wireguard_ip }}"
+api_port: 6443
+manage_firewall: false
+k3s_server_config_mode: "0600"
