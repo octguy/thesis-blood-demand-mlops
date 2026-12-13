@@ -4,9 +4,9 @@ ansible_ssh_private_key_file: "{{ lookup('ansible.builtin.env', 'K3S_SSH_KEY', d
 
 k3s_version: v1.36.3+k3s1
 
-# API server chỉ dùng qua 127.0.0.1: kubectl trên máy chủ, hoặc từ laptop qua SSH tunnel
+# Kubeconfig dùng 127.0.0.1: kubectl trên máy chủ, hoặc từ laptop qua SSH tunnel
 #   ssh -L 6443:127.0.0.1:6443 <admin>@<máy chủ>
-# Vì vậy không cần mở cổng 6443 ra Internet.
+# K3s vẫn lắng nghe trên interface của node để phục vụ pod; chặn truy cập từ ngoài ở firewall upstream.
 api_endpoint: 127.0.0.1
 api_port: 6443
 

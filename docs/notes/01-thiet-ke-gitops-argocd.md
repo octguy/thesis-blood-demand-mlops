@@ -214,8 +214,9 @@ kéo image). Không có gì từ bên ngoài phải kết nối vào, nên khôn
 1. Code đổi (`src/**`, `configs/**`, `docker/**`...) → `docker.yml` build, quét lỗ hổng, đẩy image.
 2. Job `promote` (tắt mặc định, bật bằng biến repo `GITOPS_PROMOTE=true`) sửa dòng
    `digest:` trong `deploy/k8s/overlays/demo/kustomization.yaml` và commit
-   `chore(infra): deploy image <sha> to demo`. Push bằng `GITHUB_TOKEN` không kích hoạt
-   workflow khác nên không lặp vô hạn.
+   `chore(infra): deploy image <sha> to demo`. Job bỏ qua build nếu `main` đã có thay đổi mới
+   ảnh hưởng đến image. Nếu `main` đổi sau khi kiểm tra, Git từ chối push và có thể chạy lại job.
+   Push bằng `GITHUB_TOKEN` không kích hoạt workflow khác nên không lặp vô hạn.
 3. Argo CD thấy commit mới, render Kustomize, áp vào namespace `bloodcast`.
 4. Đổi manifest (thêm tài nguyên, sửa RAM...) cũng chỉ là một PR sửa `deploy/`; job
    `deploy-config` trong `ci.yml` render Kustomize, kiểm tra schema bằng kubeconform và
@@ -254,7 +255,7 @@ deploy/
 | `mlflow`, `prefect-server` | Deployment + Service + PVC, sync-wave 0 | `strategy: Recreate` vì SQLite không chịu hai tiến trình cùng ghi |
 | `bootstrap` (`restart: "no"`) | Job, Argo CD hook `Sync`, sync-wave 1 | Chạy sau khi wave 0 Healthy, trước wave 2; lệnh có `--if-empty` nên idempotent |
 | `scheduler`, `api`, `dashboard` | Deployment, sync-wave 2 | Thay cho `depends_on: service_completed_successfully` |
-| volume `ops-data` | PVC `ops-data` (ReadWriteOnce, local-path) | Trên một node, scheduler (ghi) và api (chỉ đọc) gắn chung được |
+| volume `ops-data` | PVC `ops-data` (ReadWriteOnce, local-path), sync-wave 1 | PVC tạo cùng Job bootstrap để `local-path` cấp volume khi pod đầu tiên được lên lịch. Scheduler (ghi) và API (chỉ đọc) gắn chung trên một node. |
 | `./data/external/zenodo_procurement:ro` | `hostPath` `/srv/bloodcast/zenodo_procurement` | Dữ liệu không vào image (privacy guard); chép lên node một lần |
 | `127.0.0.1:<port>` | Service ClusterIP + `kubectl port-forward` | Không có gì lộ ra Internet, giống cách compose chỉ bind 127.0.0.1 |
 | `GRAFANA_ADMIN_PASSWORD` trong `.env` | Secret `grafana-admin` | Xem mục 5 |
@@ -273,6 +274,7 @@ lưu trữ dùng chung hoặc tải dữ liệu bằng init container (mục 9).
   duy nhất được tạo là `Namespace`. Các app nền tảng (argocd, sealed-secrets) dùng project
   `default` vì cần CRD và ClusterRole.
 - **`automated: prune + selfHeal`** cho `bloodcast`: Git là nguồn duy nhất; sửa tay sẽ bị đưa về.
+  Namespace và PVC dùng `Prune=false,Delete=false` để giữ dữ liệu và Secret khi gỡ Application.
 - **`kustomize.buildOptions: --load-restrictor LoadRestrictionsNone`** trong `argocd-cm`: cho phép
   base đọc file trong `docker/`. CI render với cùng tham số.
 - Polling mỗi 180 s thay cho webhook GitHub → không cần mở cổng vào cho Argo CD.
@@ -373,16 +375,16 @@ kubectl -n bloodcast port-forward svc/mlflow 5000:5000
 | Ai đó sửa tay bằng kubectl | selfHeal đưa về như Git; muốn thay đổi thật thì sửa Git |
 | Nâng Argo CD | Sửa phiên bản trong `deploy/argocd/install/kustomization.yaml` |
 
-Trước khi job promote bật, overlay dùng tag `:main`. Tag này bị ghi đè sau mỗi lần build, và
-với tag khác `latest` Kubernetes mặc định không kéo lại image đã có. Vì vậy nên bật
-`GITOPS_PROMOTE=true` ngay khi cluster chạy.
+Overlay demo bắt đầu với digest từ lần build thành công trên `main` tại commit `8f983a4`.
+Khi bật `GITOPS_PROMOTE=true`, lần deploy đầu tiên cũng có thể rollback bằng `git revert`
+về digest đã được ghim trước đó.
 
 ## 8. Rút gọn Ansible: chỉ cài K3s single node
 
 Bản trên `main` (commit `a66fad3`) cài cluster 1 control plane + 2 worker trên OCI, AWS và một
 VPS Việt Nam, nối bằng WireGuard. Bản mới giữ đúng phần lõi:
 
-1. Play kiểm tra: đúng một host trong `server`, không có `agent`; dừng nếu ufw/firewalld đang chạy.
+1. Play kiểm tra đúng một host trong `server`, không có `agent`, rồi kiểm tra trạng thái UFW/firewalld.
 2. `k3s.orchestration.site` (role chính thức k3s-ansible, giữ nguyên commit đã ghim) với
    `manage_firewall: false`, `api_endpoint: 127.0.0.1`.
 3. Chờ node `Ready`.
@@ -393,14 +395,11 @@ iptables cho cổng K3s trên interface VPN, `verify.yml` kiểm tra DNS/HTTP gi
 play tạo tài khoản `deploy` có sudo không mật khẩu, biến `node-ip`/`flannel-iface`, collection
 `oracle.oci`/`amazon.aws`.
 
-**Vì sao bỏ cả việc mở cổng.** Trên một node, API server, kubelet, flannel và mọi pod nói
-chuyện với nhau trong chính máy đó. Các cổng mà bản nhiều node phải mở (6443 để agent join,
-8472/UDP VXLAN, 10250 kubelet, 51820/UDP WireGuard) không còn ai từ ngoài dùng. Người dùng vào
-API qua SSH tunnel tới `127.0.0.1:6443`, Argo CD và kubelet chỉ kết nối đi ra. Vì thế không cần
-luật firewall nào cho K3s hoạt động. Ngoại lệ là khi máy **đã bật** host firewall: luật mặc định
-của ufw/firewalld chặn traffic từ pod vào chính host (ví dụ CoreDNS gọi API server). Thay vì để
-Ansible tự mở lỗ, playbook dừng và chỉ cách xử lý (tắt firewall hoặc cho phép `10.42.0.0/16`,
-`10.43.0.0/16`), để quyết định đó thuộc về người quản trị máy.
+**Lọc lưu lượng từ bên ngoài.** Firewall upstream chỉ cho mạng quản trị truy cập SSH. Người
+dùng vào API qua SSH tunnel tới `127.0.0.1:6443`. K3s vẫn lắng nghe cổng 6443 trên các interface
+của node để phục vụ pod. Playbook dừng khi phát hiện UFW hoặc firewalld đang hoạt động vì luật
+host firewall có thể chặn lưu lượng từ pod vào host, ví dụ CoreDNS gọi API server. Thiết lập
+firewall upstream trước khi tắt host firewall và chạy lại playbook.
 
 **Vì sao bỏ tài khoản `deploy`.** Nó tiện khi quản lý nhiều máy, nhưng không cần để cài K3s:
 Ansible SSH thẳng bằng tài khoản admin có sudo. Bớt một tài khoản `NOPASSWD: ALL` trên máy chủ

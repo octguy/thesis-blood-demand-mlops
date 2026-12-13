@@ -15,16 +15,26 @@
     - name: Read the state of host services
       ansible.builtin.service_facts:
 
+    # ufw.service thường là active (exited), nên kiểm tra luật hiện hành bằng ufw status.
+    - name: Read UFW firewall status
+      ansible.builtin.command: ufw status
+      environment:
+        LC_ALL: C
+      register: ufw_status
+      changed_when: false
+      check_mode: false
+      when: "'ufw.service' in ansible_facts.services or 'ufw' in ansible_facts.services"
+
     # Không mở cổng nào. Nếu máy có host firewall đang bật thì K3s cần luật cho dải pod/service
     # (10.42.0.0/16, 10.43.0.0/16), nên dừng sớm để người dùng tự quyết thay vì cài ra cluster hỏng.
     - name: Stop if a host firewall is active
       ansible.builtin.assert:
         that:
-          - ansible_facts.services['ufw.service'].state | default('stopped') != 'running'
+          - "ufw_status is skipped or 'Status: inactive' in ufw_status.stdout_lines"
           - ansible_facts.services['firewalld.service'].state | default('stopped') != 'running'
         fail_msg: >-
-          ufw or firewalld is running. Disable it, or allow 10.42.0.0/16 and 10.43.0.0/16
-          as described in devops/ansible/README.md, then rerun.
+          UFW or firewalld is active. Set up upstream ingress filtering before disabling the host
+          firewall and rerunning, as described in devops/ansible/README.md.
 
 - name: Install K3s
   ansible.builtin.import_playbook: k3s.orchestration.site

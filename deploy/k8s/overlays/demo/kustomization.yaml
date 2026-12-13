@@ -11,4 +11,4 @@ resources:
 images:
   - name: bloodcast
     newName: ghcr.io/octguy/thesis-blood-demand-mlops
-    newTag: main
+    digest: sha256:c74ce4cbc6bf1eb1c920ddd9e2830978718bc3aa8cd43e982027987526b238fa
