@@ -1,0 +1,48 @@
+# Toàn bộ hệ thống bloodcast trên Kubernetes: tương đương docker-compose.yml ở gốc repo.
+# Render thử:  kubectl kustomize --load-restrictor LoadRestrictionsNone deploy/k8s/overlays/demo
+# (cần LoadRestrictionsNone vì cấu hình Prometheus/Grafana dùng chung file trong docker/, không chép đôi.)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: bloodcast
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: bloodcast
+    includeSelectors: false
+
+resources:
+  - namespace.yaml
+  - storage.yaml
+  - mlflow.yaml
+  - prefect.yaml
+  - bootstrap-job.yaml
+  - scheduler.yaml
+  - api.yaml
+  - dashboard.yaml
+  - prometheus.yaml
+  - grafana.yaml
+
+configMapGenerator:
+  - name: bloodcast-env
+    literals:
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+      - PREFECT_API_URL=http://prefect-server:4200/api
+      - BLOODCAST_STORE_DIR=/ops
+      - BLOODCAST_DB=/ops/public_zenodo.db
+      - OPS_CONFIG=configs/public/ops_zenodo_daily.yaml
+      - DEMO_SECONDS_PER_DAY=20
+  - name: prometheus-config
+    files:
+      - ../../../docker/prometheus/prometheus.yml
+      - ../../../docker/prometheus/alerts.yml
+  - name: grafana-datasources
+    files:
+      - ../../../docker/grafana/provisioning/datasources/prometheus.yml
+  - name: grafana-dashboard-provider
+    files:
+      - ../../../docker/grafana/provisioning/dashboards/bloodcast.yml
+  - name: grafana-dashboards
+    files:
+      - ../../../docker/grafana/dashboards/bloodcast.json
+
+# Image để tên "bloodcast" làm chỗ giữ: overlay (overlays/demo) thay bằng image thật, ghim digest.

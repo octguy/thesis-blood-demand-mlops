@@ -1,2 +1,3 @@
 /inventory.local.yml
-/aws_deploy_credentials.csv
+/kubeconfig
+/.venv/

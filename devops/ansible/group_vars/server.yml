@@ -1,7 +1,0 @@
----
-server_config_yaml: |
-  node-ip: "{{ wireguard_ip }}"
-  node-name: "{{ ansible_facts.nodename }}"
-  advertise-address: "{{ wireguard_ip }}"
-  flannel-backend: vxlan
-  flannel-iface: "{{ wireguard_interface }}"

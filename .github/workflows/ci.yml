@@ -61,3 +61,38 @@ jobs:
           pip install --no-deps -e .
       - name: Unit + integration test (dữ liệu giả)
         run: python -m pytest -q
+
+  deploy-config:
+    name: deploy manifests + ansible
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render kustomize (cùng cách Argo CD render)
+        run: |
+          mkdir -p /tmp/render
+          kubectl kustomize --load-restrictor LoadRestrictionsNone deploy/k8s/overlays/demo > /tmp/render/bloodcast.yaml
+          kubectl kustomize deploy/argocd/install > /tmp/render/argocd-install.yaml
+          cp deploy/argocd/root.yaml deploy/argocd/apps/*.yaml /tmp/render/
+      # Bỏ qua kind CustomResourceDefinition (CRD gốc của Argo CD, kubeconform không có schema cho nó);
+      # các Application/AppProject vẫn được kiểm tra theo schema CRD từ CRDs-catalog.
+      - name: Kiểm tra schema Kubernetes và CRD Argo CD (kubeconform)
+        run: |
+          docker run --rm -v /tmp/render:/render:ro ghcr.io/yannh/kubeconform:v0.8.0 \
+            -strict -summary \
+            -skip CustomResourceDefinition \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            /render
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Ansible syntax check + lint
+        working-directory: devops/ansible
+        env:
+          K3S_SERVER_SSH: 192.0.2.10
+          K3S_SERVER_ADMIN: ubuntu
+        run: |
+          pip install 'ansible-core==2.21.7' 'ansible-lint==26.*' netaddr
+          ansible-galaxy collection install -r requirements.yml
+          ansible-playbook -i inventory.yml bootstrap.yml --syntax-check
+          ansible-lint bootstrap.yml inventory.yml group_vars requirements.yml

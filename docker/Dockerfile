@@ -1,5 +1,12 @@
 # Một image cho mọi dịch vụ (MLflow, Prefect, scheduler, API, dashboard): cùng phiên bản thư viện ở mọi nơi.
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim-bookworm AS os-patches
+
+# CI chạy lại stage này mỗi lần build để lấy bản vá mới nhất từ Debian.
+RUN apt-get -o APT::Update::Error-Mode=any update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM os-patches
 
 # Tắt mọi gửi thống kê sử dụng ra ngoài (MLflow, Prefect; Streamlit tắt bằng tham số lúc chạy).
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -10,9 +17,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     MLFLOW_DISABLE_TELEMETRY=true \
     DO_NOT_TRACK=1 \
     PREFECT_SERVER_ANALYTICS_ENABLED=false
-
-# Cập nhật bản vá bảo mật của hệ điều hành (trivy trong CI fail nếu còn lỗ hổng HIGH/CRITICAL đã có bản vá).
-RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY requirements.lock.txt docker/requirements.services.txt ./

@@ -1,32 +1,12 @@
 ---
+# Một máy chủ duy nhất: vừa là control plane vừa chạy workload (K3s single node).
+# Nhóm agent để trống vì playbook k3s.orchestration.site luôn có một play cho "agent".
 k3s_cluster:
   children:
     server:
       hosts:
-        control:
-          provider: oci
+        node1:
           ansible_host: "{{ lookup('ansible.builtin.env', 'K3S_SERVER_SSH', default=undef()) }}"
-          admin_user: "{{ lookup('ansible.builtin.env', 'K3S_SERVER_ADMIN', default=undef()) }}"
-          wireguard_ip: "{{ lookup('ansible.builtin.env', 'K3S_SERVER_VPN_IP', default=undef()) }}"
-          wireguard_public_endpoint: "{{ lookup('ansible.builtin.env', 'K3S_ORACLE_PUBLIC_IP', default=undef()) }}"
-          oci_profile: "{{ lookup('ansible.builtin.env', 'K3S_OCI_PROFILE', default=undef()) }}"
-          oci_nsg_id: "{{ lookup('ansible.builtin.env', 'K3S_OCI_NSG_ID') }}"
-          oci_security_list_id: "{{ lookup('ansible.builtin.env', 'K3S_OCI_SECURITY_LIST_ID') }}"
+          ansible_user: "{{ lookup('ansible.builtin.env', 'K3S_SERVER_ADMIN', default=undef()) }}"
     agent:
-      hosts:
-        worker1:
-          provider: aws
-          ansible_host: "{{ lookup('ansible.builtin.env', 'K3S_WORKER1_SSH', default=undef()) }}"
-          admin_user: "{{ lookup('ansible.builtin.env', 'K3S_WORKER1_ADMIN', default=undef()) }}"
-          wireguard_ip: "{{ lookup('ansible.builtin.env', 'K3S_WORKER1_VPN_IP', default=undef()) }}"
-          wireguard_egress_cidr: "{{ lookup('ansible.builtin.env', 'K3S_AWS_EGRESS_CIDR', default=undef()) }}"
-          aws_profile: "{{ lookup('ansible.builtin.env', 'K3S_AWS_PROFILE', default=undef()) }}"
-          aws_region: "{{ lookup('ansible.builtin.env', 'K3S_AWS_REGION', default=undef()) }}"
-          aws_group_id: "{{ lookup('ansible.builtin.env', 'K3S_AWS_GROUP_ID', default=undef()) }}"
-        worker2:
-          provider: self_managed
-          wireguard_transport: "{{ lookup('ansible.builtin.env', 'K3S_VPS_WIREGUARD_TRANSPORT', default='udp') }}"
-          ansible_host: "{{ lookup('ansible.builtin.env', 'K3S_WORKER2_SSH', default=undef()) }}"
-          admin_user: "{{ lookup('ansible.builtin.env', 'K3S_WORKER2_ADMIN', default=undef()) }}"
-          wireguard_ip: "{{ lookup('ansible.builtin.env', 'K3S_WORKER2_VPN_IP', default=undef()) }}"
-          wireguard_egress_cidr: "{{ lookup('ansible.builtin.env', 'K3S_VPS_EGRESS_CIDR', default=undef()) }}"
+      hosts: {}

@@ -1,42 +1,50 @@
 ---
-- name: Configure cloud firewall rules
-  ansible.builtin.import_playbook: cloud.yml
-
-- name: Set up unattended SSH access
+- name: Check the target before installing K3s
   hosts: k3s_cluster
   gather_facts: false
   become: true
   any_errors_fatal: true
-  vars:
-    ansible_user: "{{ admin_user }}"
-    ansible_ssh_private_key_file: ""
-    deploy_key_path: "{{ lookup('ansible.builtin.env', 'K3S_DEPLOY_KEY') }}"
   tasks:
-    - name: Create the deploy account
-      ansible.builtin.user:
-        name: deploy
-        shell: /bin/bash
-        create_home: true
+    - name: Require exactly one server and no agents
+      ansible.builtin.assert:
+        that:
+          - groups.get('server', []) | length == 1
+          - groups.get('agent', []) | length == 0
+        fail_msg: This playbook installs a single-node K3s cluster. Put exactly one host under server.
 
-    - name: Authorize the WSL deployment key
-      ansible.posix.authorized_key:
-        user: deploy
-        key: "{{ lookup('ansible.builtin.file', deploy_key_path + '.pub') }}"
+    - name: Read the state of host services
+      ansible.builtin.service_facts:
 
-    - name: Allow unattended sudo for deploy
-      ansible.builtin.copy:
-        dest: /etc/sudoers.d/90-k3s-deploy
-        content: "deploy ALL=(ALL:ALL) NOPASSWD: ALL\n"
-        owner: root
-        group: root
-        mode: "0440"
-        validate: /usr/sbin/visudo -cf %s
+    # ufw.service thường là active (exited), nên kiểm tra luật hiện hành bằng ufw status.
+    - name: Read UFW firewall status
+      ansible.builtin.command: ufw status
+      environment:
+        LC_ALL: C
+      register: ufw_status
+      changed_when: false
+      check_mode: false
+      when: "'ufw.service' in ansible_facts.services or 'ufw' in ansible_facts.services"
 
-- name: Configure the WireGuard network
-  ansible.builtin.import_playbook: wireguard.yml
+    # Không mở cổng nào. Nếu máy có host firewall đang bật thì K3s cần luật cho dải pod/service
+    # (10.42.0.0/16, 10.43.0.0/16), nên dừng sớm để người dùng tự quyết thay vì cài ra cluster hỏng.
+    - name: Stop if a host firewall is active
+      ansible.builtin.assert:
+        that:
+          - "ufw_status is skipped or 'Status: inactive' in ufw_status.stdout_lines"
+          - ansible_facts.services['firewalld.service'].state | default('stopped') != 'running'
+        fail_msg: >-
+          UFW or firewalld is active. Set up upstream ingress filtering before disabling the host
+          firewall and rerunning, as described in devops/ansible/README.md.
 
-- name: Configure K3s
+- name: Install K3s
   ansible.builtin.import_playbook: k3s.orchestration.site
 
-- name: Verify the running cluster
-  ansible.builtin.import_playbook: verify.yml
+- name: Wait until the node is Ready
+  hosts: server
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Wait for the node to report Ready
+      ansible.builtin.command:
+        argv: [k3s, kubectl, wait, --for=condition=Ready, node, --all, --timeout=180s]
+      changed_when: false

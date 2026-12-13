@@ -1,9 +1,20 @@
 ---
-ansible_user: deploy
-ansible_port: 22
-ansible_ssh_private_key_file: "{{ lookup('ansible.builtin.env', 'K3S_DEPLOY_KEY', default=undef()) }}"
+# Khóa SSH để đăng nhập tài khoản admin (để trống thì dùng ssh-agent / ~/.ssh/config).
+ansible_ssh_private_key_file: "{{ lookup('ansible.builtin.env', 'K3S_SSH_KEY', default='') }}"
+
 k3s_version: v1.36.3+k3s1
-api_endpoint: "{{ hostvars[cluster_server].wireguard_ip }}"
+
+# Kubeconfig dùng 127.0.0.1: kubectl trên máy chủ, hoặc từ laptop qua SSH tunnel
+#   ssh -L 6443:127.0.0.1:6443 <admin>@<máy chủ>
+# K3s vẫn lắng nghe trên interface của node để phục vụ pod; chặn truy cập từ ngoài ở firewall upstream.
+api_endpoint: 127.0.0.1
 api_port: 6443
+
+# Single node không có lưu lượng giữa các node, nên role không cần mở cổng ufw/firewalld.
 manage_firewall: false
+
+# /etc/rancher/k3s/config.yaml có thể chứa token của cluster: chỉ root đọc được.
 k3s_server_config_mode: "0600"
+
+# Kubeconfig tải về máy chạy Ansible: để cạnh inventory (git bỏ qua), không ghi đè ~/.kube/config.
+kubeconfig: "{{ inventory_dir }}/kubeconfig"

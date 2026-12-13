@@ -1,7 +1,12 @@
 # CD: build image, quét lỗ hổng bảo mật, đẩy lên GitHub Container Registry (GHCR, riêng tư như repo).
-# - Pull request: chỉ build + quét, không đẩy.
-# - Push lên main: build + quét + đẩy  ghcr.io/<owner>/<repo>:<commit> và :main
-# Không có bước deploy tự động lên máy chủ. Máy chủ tự kéo image mới:
+# Image có bản amd64 và arm64, mỗi bản build trên runner đúng loại CPU (không giả lập).
+# - Pull request: chỉ build + quét cả hai bản, không đẩy.
+# - Push lên main: build + quét + đẩy từng bản, rồi job manifest gộp thành
+#   ghcr.io/<owner>/<repo>:<commit> và :main (máy chủ tự kéo đúng bản theo CPU).
+# Deploy theo GitOps (docs/notes/01): job promote ghi digest image mới vào
+#   deploy/k8s/overlays/demo/kustomization.yaml rồi commit; Argo CD trên K3s tự kéo về.
+#   Job này TẮT mặc định: bật bằng biến repo  GITOPS_PROMOTE=true  (Settings → Variables).
+# Docker compose vẫn dùng được như cũ:
 #   BLOODCAST_IMAGE=ghcr.io/<owner>/<repo>:main docker compose pull && docker compose up -d
 # Image chỉ chứa code và cấu hình công khai (.dockerignore là danh sách cho phép), không có dữ liệu.
 name: docker
@@ -9,9 +14,9 @@ name: docker
 on:
   push:
     branches: [main]
-    paths: ["src/**", "configs/**", "docker/**", "pyproject.toml", "requirements.lock.txt", ".github/workflows/docker.yml"]
+    paths: ["src/**", "configs/**", "docker/**", ".dockerignore", "pyproject.toml", "requirements.lock.txt", ".github/workflows/docker.yml"]
   pull_request:
-    paths: ["src/**", "configs/**", "docker/**", "pyproject.toml", "requirements.lock.txt", ".github/workflows/docker.yml"]
+    paths: ["src/**", "configs/**", "docker/**", ".dockerignore", "pyproject.toml", "requirements.lock.txt", ".github/workflows/docker.yml"]
   workflow_dispatch:
 
 permissions:
@@ -20,7 +25,15 @@ permissions:
 
 jobs:
   image:
-    runs-on: ubuntu-latest
+    name: image (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
@@ -36,19 +49,21 @@ jobs:
           context: .
           file: docker/Dockerfile
           load: true
-          tags: ${{ steps.name.outputs.image }}:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          pull: true
+          no-cache-filters: os-patches
+          tags: ${{ steps.name.outputs.image }}:${{ github.sha }}-${{ matrix.arch }}
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
 
       - name: Kiểm tra image không chứa dữ liệu
         run: |
-          docker run --rm ${{ steps.name.outputs.image }}:${{ github.sha }} sh -c \
+          docker run --rm ${{ steps.name.outputs.image }}:${{ github.sha }}-${{ matrix.arch }} sh -c \
             'test -z "$(ls -A /app/data/external)" && ! ls /app/configs | grep -i hospital'
 
       - name: Quét lỗ hổng (CRITICAL/HIGH có bản vá thì fail)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: ${{ steps.name.outputs.image }}:${{ github.sha }}
+          image-ref: ${{ steps.name.outputs.image }}:${{ github.sha }}-${{ matrix.arch }}
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: "1"
@@ -61,10 +76,83 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Đẩy image
+      - name: Đẩy image của từng loại CPU
         if: github.event_name != 'pull_request'
+        run: docker push "${{ steps.name.outputs.image }}:$GITHUB_SHA-${{ matrix.arch }}"
+
+  manifest:
+    # Chỉ chạy khi cả hai bản đã build và quét xong: gộp thành một tag và một digest cho mọi loại CPU.
+    needs: [image]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.merge.outputs.digest }}
+    steps:
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Đăng nhập GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Gộp amd64 và arm64
+        id: merge
         run: |
-          img=${{ steps.name.outputs.image }}
-          docker tag $img:${{ github.sha }} $img:main
-          docker push $img:${{ github.sha }}
-          docker push $img:main
+          set -euo pipefail
+          img="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tags=(-t "$img:$GITHUB_SHA")
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then tags+=(-t "$img:main"); fi
+          docker buildx imagetools create "${tags[@]}" "$img:$GITHUB_SHA-amd64" "$img:$GITHUB_SHA-arm64"
+
+          manifest=$(docker buildx imagetools inspect "$img:$GITHUB_SHA" --format '{{json .Manifest}}')
+          platforms=$(jq -r '[.manifests[].platform | "\(.os)/\(.architecture)"] | sort | join(",")' <<< "$manifest")
+          [[ "$platforms" == "linux/amd64,linux/arm64" ]] || { echo "Thiếu bản cho một loại CPU: $platforms"; exit 1; }
+          # Digest (sha256:...) là định danh bất biến của image: tag có thể bị ghi đè, digest thì không.
+          echo "digest=$(jq -r .digest <<< "$manifest")" >> "$GITHUB_OUTPUT"
+
+  promote:
+    # GitOps: CI không chạm vào cluster. CI chỉ sửa Git; Argo CD đọc Git rồi tự deploy.
+    needs: [manifest]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GITOPS_PROMOTE == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: gitops-promote
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Ghim và commit digest mới vào overlay demo
+        env:
+          DIGEST: ${{ needs.manifest.outputs.digest }}
+        run: |
+          set -euo pipefail
+          # So sánh commit gần nhất đổi đầu vào build, kể cả khi main có thêm commit tài liệu hoặc digest.
+          image_inputs=(src configs docker .dockerignore pyproject.toml requirements.lock.txt .github/workflows/docker.yml)
+          built_source=$(git log --first-parent -1 --format=%H "$GITHUB_SHA" -- "${image_inputs[@]}")
+          current_source=$(git log --first-parent -1 --format=%H HEAD -- "${image_inputs[@]}")
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" HEAD || [[ "$built_source" != "$current_source" ]]; then
+            echo "Bỏ qua build cũ: $GITHUB_SHA (đầu vào hiện tại: $current_source)"
+            exit 0
+          fi
+
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Digest không hợp lệ: '$DIGEST'"; exit 1; }
+          f=deploy/k8s/overlays/demo/kustomization.yaml
+          sed -i -E "s/^    digest: sha256:[0-9a-f]{64}$/    digest: $DIGEST/" "$f"
+          grep -Fxq "    digest: $DIGEST" "$f"
+          rendered=$(kubectl kustomize --load-restrictor LoadRestrictionsNone deploy/k8s/overlays/demo)
+          grep -Fq "@$DIGEST" <<< "$rendered"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$f"
+          git diff --cached --quiet && { echo "Digest không đổi"; exit 0; }
+          git commit -m "chore(infra): deploy image ${GITHUB_SHA::7} to demo" \
+            -m "Digest: $DIGEST"
+          # Nếu main đổi sau khi kiểm tra, push bị từ chối và lần chạy lại kiểm tra từ đầu.
+          git push origin HEAD:main
