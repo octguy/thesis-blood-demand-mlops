@@ -1,0 +1,23 @@
+# App of Apps: Application gốc, apply bằng tay MỘT lần sau khi cài Argo CD:
+#   kubectl apply -n argocd -f deploy/argocd/root.yaml
+# Từ đó mọi Application khác được khai báo trong deploy/argocd/apps/ và Argo CD tự tạo.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/octguy/thesis-blood-demand-mlops.git
+    targetRevision: main
+    path: deploy/argocd/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

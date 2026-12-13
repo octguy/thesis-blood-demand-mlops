@@ -1,0 +1,14 @@
+# Môi trường "demo" trên cluster K3s single node. Argo CD Application "bloodcast" trỏ vào đây.
+#
+# Dòng digest bên dưới là "công tắc deploy" của GitOps: CI (job promote trong
+# .github/workflows/docker.yml) ghi digest của image mới vào đây bằng một commit;
+# Argo CD thấy Git đổi thì kéo về. Rollback = git revert commit đó.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+
+images:
+  - name: bloodcast
+    newName: ghcr.io/octguy/thesis-blood-demand-mlops
+    newTag: main

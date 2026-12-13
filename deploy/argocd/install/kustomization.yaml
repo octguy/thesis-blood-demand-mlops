@@ -1,0 +1,25 @@
+# Argo CD tự quản lý chính nó: lần đầu cài bằng tay (docs/notes/01, mục 4.2), sau đó
+# Application "argocd" (apps/argocd.yaml) trỏ vào thư mục này. Nâng cấp = sửa phiên bản dưới đây.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+
+resources:
+  - namespace.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.6/manifests/install.yaml
+
+patches:
+  # base/ dùng chung file cấu hình Prometheus/Grafana trong docker/ (ngoài thư mục kustomization),
+  # nên repo-server cần tắt giới hạn đường dẫn của kustomize.
+  - target:
+      kind: ConfigMap
+      name: argocd-cm
+    patch: |
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: argocd-cm
+      data:
+        kustomize.buildOptions: --load-restrictor LoadRestrictionsNone
+        # Kiểm tra Git mỗi 3 phút (mặc định). Không cần webhook nên không cần mở cổng vào.
+        timeout.reconciliation: 180s

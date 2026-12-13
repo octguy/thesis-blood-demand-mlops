@@ -1,0 +1,20 @@
+# AppProject giới hạn Application "bloodcast": chỉ lấy từ repo này, chỉ deploy vào namespace
+# bloodcast, và chỉ được tạo một loại tài nguyên cấp cluster là Namespace.
+# Nhờ vậy một manifest viết nhầm trong deploy/k8s không thể sửa RBAC hay CRD của cả cluster.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: bloodcast
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: Blood demand forecasting MLOps system
+  sourceRepos:
+    - https://github.com/octguy/thesis-blood-demand-mlops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: bloodcast
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace

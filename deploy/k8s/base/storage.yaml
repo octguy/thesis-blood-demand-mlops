@@ -1,0 +1,52 @@
+# K3s có sẵn StorageClass "local-path": mỗi PVC là một thư mục trên đĩa của node.
+# ReadWriteOnce nghĩa là "gắn được trên MỘT node", không phải một pod: trên single node,
+# bootstrap/scheduler (ghi) và api (chỉ đọc) dùng chung ops-data giống volume trong docker compose.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ops-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mlflow-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prefect-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prometheus-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: grafana-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
