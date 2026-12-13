@@ -1,0 +1,19 @@
+# Cấu hình thu thập thời tiết theo ngày (Open-Meteo, CC BY 4.0, không cần API key).
+# Tự động nối Archive API (ERA5 lịch sử) + Forecast API (những ngày gần đây, hôm nay, dự báo).
+location_id: hcmc
+latitude: 10.8231
+longitude: 106.6297
+timezone: Asia/Ho_Chi_Minh
+
+# Lưu trong data/external/ (git bỏ qua; có thể tái tạo bất kỳ lúc nào qua CLI).
+output_path: data/external/weather/hcmc_daily.csv
+
+# ERA5 archive thường trễ ~5 ngày; ngày trong cửa sổ này lấy từ Forecast API (recent/forecast)
+# và tự động nâng cấp sang "archive" khi chạy lệnh `update` các đêm sau.
+archive_lag_days: 5
+update_lookback_days: 14
+forecast_days: 7
+
+# Ngưỡng suy diễn cờ nhị phân từ lượng mưa liên tục (mm).
+rain_threshold_mm: 1.0
+heavy_rain_threshold_mm: 20.0

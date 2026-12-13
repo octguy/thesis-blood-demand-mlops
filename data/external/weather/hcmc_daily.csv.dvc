@@ -1,0 +1,5 @@
+outs:
+- md5: 034ea9e410c1c1712c6da88cd417ac4a
+  size: 183773
+  hash: md5
+  path: hcmc_daily.csv
