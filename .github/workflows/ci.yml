@@ -73,10 +73,13 @@ jobs:
           kubectl kustomize --load-restrictor LoadRestrictionsNone deploy/k8s/overlays/demo > /tmp/render/bloodcast.yaml
           kubectl kustomize deploy/argocd/install > /tmp/render/argocd-install.yaml
           cp deploy/argocd/root.yaml deploy/argocd/apps/*.yaml /tmp/render/
+      # Bỏ qua kind CustomResourceDefinition (CRD gốc của Argo CD, kubeconform không có schema cho nó);
+      # các Application/AppProject vẫn được kiểm tra theo schema CRD từ CRDs-catalog.
       - name: Kiểm tra schema Kubernetes và CRD Argo CD (kubeconform)
         run: |
           docker run --rm -v /tmp/render:/render:ro ghcr.io/yannh/kubeconform:v0.8.0 \
             -strict -summary \
+            -skip CustomResourceDefinition \
             -schema-location default \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
             /render
