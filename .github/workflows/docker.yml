@@ -1,7 +1,10 @@
 # CD: build image, quét lỗ hổng bảo mật, đẩy lên GitHub Container Registry (GHCR, riêng tư như repo).
 # - Pull request: chỉ build + quét, không đẩy.
 # - Push lên main: build + quét + đẩy  ghcr.io/<owner>/<repo>:<commit> và :main
-# Không có bước deploy tự động lên máy chủ. Máy chủ tự kéo image mới:
+# Deploy theo GitOps (docs/notes/01): job promote ghi digest image mới vào
+#   deploy/k8s/overlays/demo/kustomization.yaml rồi commit; Argo CD trên K3s tự kéo về.
+#   Job này TẮT mặc định: bật bằng biến repo  GITOPS_PROMOTE=true  (Settings → Variables).
+# Docker compose vẫn dùng được như cũ:
 #   BLOODCAST_IMAGE=ghcr.io/<owner>/<repo>:main docker compose pull && docker compose up -d
 # Image chỉ chứa code và cấu hình công khai (.dockerignore là danh sách cho phép), không có dữ liệu.
 name: docker
@@ -21,6 +24,8 @@ permissions:
 jobs:
   image:
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
 
@@ -62,9 +67,48 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Đẩy image
+        id: push
         if: github.event_name != 'pull_request'
         run: |
           img=${{ steps.name.outputs.image }}
           docker tag $img:${{ github.sha }} $img:main
           docker push $img:${{ github.sha }}
           docker push $img:main
+          # Digest (sha256:...) là định danh bất biến của image: tag có thể bị ghi đè, digest thì không.
+          echo "digest=$(docker inspect --format '{{index .RepoDigests 0}}' $img:${{ github.sha }} | cut -d@ -f2)" >> "$GITHUB_OUTPUT"
+
+  promote:
+    # GitOps: CI không chạm vào cluster. CI chỉ sửa Git; Argo CD đọc Git rồi tự deploy.
+    needs: [image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GITOPS_PROMOTE == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: gitops-promote
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Ghim digest mới vào overlay demo
+        env:
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Digest không hợp lệ: '$DIGEST'"; exit 1; }
+          f=deploy/k8s/overlays/demo/kustomization.yaml
+          sed -i -E "s#^    (newTag|digest): .*#    digest: $DIGEST#" "$f"
+          grep -q "digest: $DIGEST" "$f"
+          kubectl kustomize --load-restrictor LoadRestrictionsNone deploy/k8s/overlays/demo | grep -q "@$DIGEST"
+      - name: Commit (push bằng GITHUB_TOKEN không kích hoạt workflow khác, nên không lặp)
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/k8s/overlays/demo/kustomization.yaml
+          git diff --cached --quiet && { echo "Digest không đổi"; exit 0; }
+          git commit -m "chore(infra): deploy image ${GITHUB_SHA::7} to demo" \
+            -m "Digest: ${{ needs.image.outputs.digest }}"
+          git pull --rebase origin main
+          git push origin HEAD:main
