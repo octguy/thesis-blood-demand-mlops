@@ -179,7 +179,7 @@ mã hóa trong Git, quyền tối thiểu theo namespace, và bài học "đừn
 
 | zalord | bloodcast (thiết kế này) | Lý do |
 | --- | --- | --- |
-| CI build theo service có đổi, multi-arch | Giữ CI hiện có (`docker.yml`): **một** image amd64 cho mọi service | Repo chỉ có một codebase Python, một Dockerfile; máy chủ mục tiêu là amd64 |
+| CI build theo service có đổi, multi-arch | **Một** image cho mọi service (`docker.yml`), có bản amd64 và arm64, build trên runner của GitHub | Repo chỉ có một codebase Python, một Dockerfile; máy chủ Oracle là arm64, các máy khác là amd64 |
 | Tag SHA + kênh, deploy theo digest | Giữ: push `:<sha>` + `:main`; **Git ghim digest** trong `overlays/demo` | Digest bất biến; ghi trong Git nên rollback = `git revert` |
 | Image manifest artifact | Bỏ: chính file `kustomization.yaml` trong Git là "image manifest" | Một nơi duy nhất, xem được bằng `git log` |
 | `envsubst`/`sed` trên YAML | Kustomize (base + overlay), Argo CD tự render | Không cần template shell; `kubectl kustomize` cho ra đúng thứ Argo CD thấy |
@@ -211,7 +211,8 @@ flowchart LR
 Mọi mũi tên vào máy chủ đều là kết nối **đi ra** từ máy chủ (Argo CD kéo Git, kubelet
 kéo image). Không có gì từ bên ngoài phải kết nối vào, nên không cần mở cổng.
 
-1. Code đổi (`src/**`, `configs/**`, `docker/**`...) → `docker.yml` build, quét lỗ hổng, đẩy image.
+1. Code đổi (`src/**`, `configs/**`, `docker/**`...) → `docker.yml` build và quét lỗ hổng cho amd64 và
+   arm64, rồi gộp hai bản thành một image có một digest chung.
 2. Job `promote` (tắt mặc định, bật bằng biến repo `GITOPS_PROMOTE=true`) sửa dòng
    `digest:` trong `deploy/k8s/overlays/demo/kustomization.yaml` và commit
    `chore(infra): deploy image <sha> to demo`. Job bỏ qua build nếu `main` đã có thay đổi mới
@@ -374,7 +375,9 @@ kubectl -n bloodcast port-forward svc/mlflow 5000:5000
 | Ai đó sửa tay bằng kubectl | selfHeal đưa về như Git; muốn thay đổi thật thì sửa Git |
 | Nâng Argo CD | Sửa phiên bản trong `deploy/argocd/install/kustomization.yaml` |
 
-Overlay demo bắt đầu với digest từ lần build thành công trên `main` tại commit `8f983a4`.
+Overlay demo bắt đầu với digest từ lần build thành công trên `main` tại commit `8f983a4`. Image đó
+**chỉ có bản amd64**: trên máy chủ arm64, phải đổi sang digest của lần build đầu tiên có cả hai bản
+(job `manifest` trong `docker.yml`) trước khi apply `root.yaml`.
 Khi bật `GITOPS_PROMOTE=true`, lần deploy đầu tiên cũng có thể rollback bằng `git revert`
 về digest đã được ghim trước đó.
 
