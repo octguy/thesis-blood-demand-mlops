@@ -1,5 +1,0 @@
----
-agent_config_yaml: |
-  node-ip: "{{ wireguard_ip }}"
-  node-name: "{{ ansible_facts.nodename }}"
-  flannel-iface: "{{ wireguard_interface }}"
