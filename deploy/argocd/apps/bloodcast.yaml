@@ -8,7 +8,7 @@ metadata:
 spec:
   project: bloodcast
   source:
-    repoURL: https://github.com/octguy/thesis-blood-demand-mlops.git
+    repoURL: git@github.com:octguy/thesis-blood-demand-mlops.git
     targetRevision: main
     path: deploy/k8s/overlays/demo
   destination:

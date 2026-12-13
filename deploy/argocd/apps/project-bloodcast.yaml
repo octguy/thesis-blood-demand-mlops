@@ -11,7 +11,7 @@ metadata:
 spec:
   description: Blood demand forecasting MLOps system
   sourceRepos:
-    - https://github.com/octguy/thesis-blood-demand-mlops.git
+    - git@github.com:octguy/thesis-blood-demand-mlops.git
   destinations:
     - server: https://kubernetes.default.svc
       namespace: bloodcast

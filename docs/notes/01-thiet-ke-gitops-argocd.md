@@ -204,7 +204,7 @@ flowchart LR
   subgraph server[Máy chủ: K3s single node]
     argo[Argo CD] -->|mỗi 3 phút: so sánh + sync| ns[namespace bloodcast]
   end
-  argo -->|pull HTTPS| git
+  argo -->|pull SSH| git
   ns -->|pull image| ghcr
 ```
 
@@ -338,10 +338,9 @@ kubectl -n argocd create secret generic repo-thesis \
 kubectl -n argocd label secret repo-thesis argocd.argoproj.io/secret-type=repository
 ```
 
-Lưu ý: với deploy key, `repoURL` trong các Application phải là dạng SSH
-`git@github.com:octguy/thesis-blood-demand-mlops.git`. Manifest hiện ghi dạng HTTPS; nếu dùng
-deploy key thì sửa `repoURL` (và `sourceRepos` của AppProject) cho khớp, hoặc dùng fine-grained
-PAT chỉ đọc với URL HTTPS (`--from-literal=username=... --from-literal=password=<PAT>`).
+Thêm `/tmp/argocd-deploy-key.pub` vào Deploy keys của repo, không bật quyền ghi. `url` trong Secret
+phải khớp `repoURL` của các Application và `sourceRepos` của AppProject; tất cả dùng dạng SSH
+`git@github.com:octguy/thesis-blood-demand-mlops.git`.
 
 ```bash
 # 4. Secret ứng dụng (tạm thời, trước khi có SealedSecret).
@@ -414,7 +413,6 @@ cũng là bớt một rủi ro.
   Nếu muốn bỏ tùy chọn này, chuyển cấu hình Prometheus/Grafana vào `deploy/k8s/base/` và cho
   docker-compose đọc từ đó.
 - **Branch protection**: nếu `main` chặn push trực tiếp, job promote phải mở PR thay vì push.
-- **repoURL HTTPS vs SSH**: phụ thuộc cách cấp quyền đọc repo (mục 6).
 - **RAM**: các pod chạy lâu dài có tổng `requests` khoảng 2 GiB, `limits` khoảng 6,5 GiB (Job bootstrap thêm tới 2 GiB lúc chạy); Argo CD thêm khoảng 0,5–1 GiB.
   Máy 4 GB là sát, 8 GB thoải mái. Chưa đo thật.
 - Mở rộng sau: thêm overlay `staging` (namespace riêng, theo dõi nhánh khác) như zalord; ingress
