@@ -29,20 +29,23 @@
 
 ---
 
-## 0. Tóm tắt nhanh các bài báo Đợt 1 (Ngày 1 — Đã xác nhận)
+## 0. Tóm tắt nhanh & Bảng đối chiếu xếp hạng SCImago / ICORE (Ngày 1 — Đã xác nhận)
 
-| Mã | Bài báo | Nơi công bố | Xếp hạng & Chuyên ngành xác thực | Đóng góp cốt lõi | Dùng ở đâu trong khóa luận |
+> **Lưu ý về hệ thống xếp hạng:** SCImago (SJR) chỉ gán phân vị **Q1–Q4** cho **tạp chí** (*Journals*); với **hội nghị Khoa học Máy tính** (*Conferences and Proceedings*), chuẩn quốc tế tương đương là **ICORE / CORE** (**A\*** = hạng cao nhất, hội nghị đầu ngành), đi kèm chỉ số SJR / H-index của kỷ yếu hội nghị trên Scopus/SCImago.
+
+| Mã | Bài báo | Nơi công bố | Xếp hạng & Chỉ số xác thực (đúng chuyên ngành) | Liên kết đối chiếu chính thức | Dùng ở đâu trong khóa luận |
 |---|---|---|---|---|---|
-| **M1** | Sculley et al. (2015) | *NeurIPS 28*, pp. 2503–2511 | **CORE A\*** (*Machine Learning / AI*) | Phân loại **nợ kỹ thuật ẩn** ở cấp hệ thống ML; mã mô hình chỉ là một phần rất nhỏ của hệ thống vận hành thật | Chương 1–3, 5: biện minh lý do cần MLOps, kiểm thử dữ liệu, chống *pipeline jungle* và nợ cấu hình |
-| **M2** | Paleyes, Urma, & Lawrence (2022) | *ACM Computing Surveys* 55(6), Art. 118, pp. 1–29 | **SCImago Q1** (*Computer Science*) — [DOI](https://doi.org/10.1145/3533378) | Tổng quan thách thức triển khai ML từ hàng loạt **nghiên cứu tình huống thực tế** theo 4 giai đoạn vòng đời + yếu tố xuyên suốt | Chương 2–3: chứng minh các điểm gãy phổ biến khi đưa ML ra thực tế (dữ liệu, xác minh, tin cậy, giám sát, bảo mật) khớp trực diện kiến trúc `bloodcast` |
-| **M3** | Amershi et al. (2019) | *ICSE-SEIP 2019*, pp. 291–300 | **CORE A\*** (*Software Engineering*) — [DOI](https://doi.org/10.1109/ICSE-SEIP.2019.00042) | Nghiên cứu thực nghiệm tại Microsoft (~551 kỹ sư): **quy trình ML 9 giai đoạn** và **3 khác biệt căn bản** giữa kỹ nghệ AI và kỹ nghệ phần mềm/DevOps truyền thống | Chương 1–2: nền tảng trực tiếp cho tên đề tài (*DevOps + MLOps*), giải thích vì sao CI/CD thuần túy chưa đủ cho vòng đời AI |
-| **M4** | Polyzotis et al. (2017 / 2018) *(bổ trợ)* | *ACM SIGMOD 2017*, pp. 1723–1726; *SIGMOD Record* 47(2), pp. 17–28 | **CORE A\*** (*Data Systems*) — [SIGMOD](https://doi.org/10.1145/3035918.3054782) · [Survey](https://doi.org/10.1145/3299887.3299891) | Vòng đời dữ liệu trong ML vận hành: hiểu dữ liệu, xác thực lược đồ (schema validation), làm sạch và chống *training-serving skew* | Chương 2–3: cơ sở cho `validate.py`, hợp đồng dữ liệu, dùng chung 1 bộ tạo feature và thiết kế sẵn cho việc bổ sung dữ liệu lâm sàng sau này |
+| **M1** | Sculley et al. (2015) | *NeurIPS 28*, pp. 2503–2511 | **CORE / ICORE A\*** (*AI / Machine Learning*) · SCImago Proceedings: **SJR ≈ 2.15**, **H-index = 479** · ISSN `1049-5258` | [ICORE Portal](https://portal.core.edu.au/conf-ranks/?search=NeurIPS&by=all&source=CORE2023&sort=atitle&page=1) · [SCImago](https://www.scimagojr.com/journalsearch.php?q=1049-5258) | Chương 1–3, 5: nợ kỹ thuật ẩn, CACE, kiểm thử dữ liệu, chống *pipeline jungle* và nợ cấu hình |
+| **M2** | Paleyes, Urma, & Lawrence (2022) | *ACM Computing Surveys* 55(6), Art. 118, pp. 1–29 | **SCImago Q1** (*Computer Science (miscellaneous)* & *Theoretical Computer Science*) · **SJR ≈ 5.99**, **H-index ≥ 260** · ISSN `0360-0300` / `1557-7341` | [SCImago](https://www.scimagojr.com/journalsearch.php?q=0360-0300) · [DOI](https://doi.org/10.1145/3533378) | Chương 2–3: thách thức triển khai thực tế theo 4 giai đoạn vòng đời + tin cậy, giải thích & bảo mật |
+| **M3** | Amershi et al. (2019) | *ICSE-SEIP 2019*, pp. 291–300 | **CORE / ICORE A\*** (*Software Engineering*) · SCImago Proceedings: **SJR ≈ 1.61** · Google Scholar h5-index ≈ 98 (*Software Systems*) | [ICORE Portal](https://portal.core.edu.au/conf-ranks/?search=ICSE&by=all&source=CORE2023&sort=atitle&page=1) · [SCImago](https://www.scimagojr.com/journalsearch.php?q=Proceedings+-+International+Conference+on+Software+Engineering) · [DOI](https://doi.org/10.1109/ICSE-SEIP.2019.00042) | Chương 1–2: quy trình ML 9 giai đoạn & 3 khác biệt căn bản giữa DevOps phần mềm và MLOps |
+| **M4** | Polyzotis et al. (2017) *(bổ trợ)* | *ACM SIGMOD 2017*, pp. 1723–1726 *(bản mở rộng 2018 ở SIGMOD Record)* | **Bản chính (SIGMOD 2017): CORE / ICORE A\*** (*Data Management / Databases*). *(Lưu ý: bản survey mở rộng trên SIGMOD Record 2018, ISSN `0163-5808`, xếp **SCImago Q2** — SJR ≈ 0.63, H-index ≥ 151 — chỉ dùng đọc thêm, ưu tiên trích bản SIGMOD 2017 hạng A\*)* | [ICORE Portal](https://portal.core.edu.au/conf-ranks/?search=SIGMOD&by=all&source=CORE2023&sort=atitle&page=1) · [DOI SIGMOD '17](https://doi.org/10.1145/3035918.3054782) · [SCImago SIGMOD Record](https://www.scimagojr.com/journalsearch.php?q=0163-5808) | Chương 2–3: vòng đời dữ liệu sản xuất, xác thực lược đồ, chống *training-serving skew* và tiến hóa lược đồ |
 
 ---
 
 ## 1. [M1] Sculley et al. (2015) — Nợ kỹ thuật ẩn trong hệ thống Học máy
 
 - **Trích dẫn:** Sculley, D., Holt, G., Golovin, D., Davydov, E., Phillips, T., Ebner, D., Chaudhary, V., Young, M., Crespo, J.-F., & Dennison, D. (2015). *Hidden Technical Debt in Machine Learning Systems*. Advances in Neural Information Processing Systems (NeurIPS), 28, pp. 2503–2511.
+- **Độ uy tín xác thực:** **CORE / ICORE A\*** (hội nghị hàng đầu về AI/ML) · SCImago Proceedings: **SJR ≈ 2.15**, **H-index = 479**, ISSN `1049-5258` ([ICORE](https://portal.core.edu.au/conf-ranks/?search=NeurIPS&by=all&source=CORE2023&sort=atitle&page=1) · [SCImago](https://www.scimagojr.com/journalsearch.php?q=1049-5258)).
 - **Luận điểm trung tâm:** Trong một hệ thống ML chạy thực tế, phần mã huấn luyện mô hình chỉ là một hộp đen rất nhỏ; phần lớn độ phức tạp nằm ở thu thập dữ liệu, xác thực dữ liệu, tạo đặc trưng, quản lý cấu hình, giám sát và hạ tầng phục vụ. Đưa một mô hình lên chạy thử rất nhanh, nhưng **nợ kỹ thuật ở cấp hệ thống** mới là nguyên nhân gây hỏng hóc im lặng và đội chi phí bảo trì về lâu dài.
 
 ### Các nguồn nợ kỹ thuật trọng yếu & Ánh xạ thẳng vào `bloodcast`
@@ -62,6 +65,7 @@
 ## 2. [M2] Paleyes, Urma, & Lawrence (2022) — Thách thức triển khai ML từ các nghiên cứu tình huống thực tế
 
 - **Trích dẫn:** Paleyes, A., Urma, R.-G., & Lawrence, N. D. (2022). *Challenges in Deploying Machine Learning: A Survey of Case Studies*. ACM Computing Surveys, 55(6), Article 118, pp. 1–29. DOI: [10.1145/3533378](https://doi.org/10.1145/3533378).
+- **Độ uy tín xác thực:** **SCImago Q1** trong cả hai lĩnh vực *Computer Science (miscellaneous)* và *Theoretical Computer Science* · **SJR ≈ 5.99**, **H-index ≥ 260**, ISSN `0360-0300` / `1557-7341` ([SCImago](https://www.scimagojr.com/journalsearch.php?q=0360-0300)).
 - **Giá trị học thuật đặc biệt:** Khác với các bài chỉ mô tả lý thuyết công cụ, bài này tổng hợp **kinh nghiệm triển khai ML thực tế** từ các tổ chức công nghiệp và y tế, phân loại các điểm thất bại theo đúng **4 giai đoạn của quy trình triển khai** cộng với **các thách thức xuyên suốt**.
 
 ### Khung 4 giai đoạn triển khai + Thách thức xuyên suốt & Ánh xạ vào `bloodcast`
@@ -79,6 +83,7 @@
 ## 3. [M3] Amershi et al. (2019) — Kỹ nghệ phần mềm cho Học máy (Nghiên cứu thực nghiệm tại Microsoft)
 
 - **Trích dẫn:** Amershi, S., Begel, A., Bird, C., DeLine, R., Gall, H., Kamar, E., Nagappan, N., Nushi, B., & Zimmermann, T. (2019). *Software Engineering for Machine Learning: A Case Study*. In Proceedings of the 41st International Conference on Software Engineering: Software Engineering in Practice (ICSE-SEIP '19), pp. 291–300. DOI: [10.1109/ICSE-SEIP.2019.00042](https://doi.org/10.1109/ICSE-SEIP.2019.00042).
+- **Độ uy tín xác thực:** **CORE / ICORE A\*** (hội nghị đầu ngành về Kỹ nghệ phần mềm — *Software Engineering*) · SCImago Proceedings: **SJR ≈ 1.61** · Google Scholar h5-index ≈ 98 ([ICORE](https://portal.core.edu.au/conf-ranks/?search=ICSE&by=all&source=CORE2023&sort=atitle&page=1) · [SCImago](https://www.scimagojr.com/journalsearch.php?q=Proceedings+-+International+Conference+on+Software+Engineering)).
 - **Quy mô nghiên cứu:** Khảo sát và phỏng vấn **551 kỹ sư phần mềm và nhà khoa học dữ liệu** làm các sản phẩm AI thực tế tại Microsoft — là bài gốc chuẩn mực nhất để liên kết **DevOps (Software Engineering)** với **MLOps (AI Lifecycle Management)**.
 
 ### Hai trụ cột lý thuyết dùng trực tiếp trong khóa luận
@@ -99,8 +104,9 @@
 ## 4. [M4 — Bổ trợ Ngày 1] Polyzotis et al. (2017 / 2018) — Quản trị vòng đời dữ liệu trong ML vận hành
 
 - **Trích dẫn:**
-  - Polyzotis, N., Roy, S., Whang, S. E., & Zinkevich, M. (2017). *Data Management Challenges in Production Machine Learning*. In Proceedings of the 2017 ACM International Conference on Management of Data (SIGMOD '17), pp. 1723–1726. DOI: [10.1145/3035918.3054782](https://doi.org/10.1145/3035918.3054782).
-  - Polyzotis, N., Roy, S., Whang, S. E., & Zinkevich, M. (2018). *Data Lifecycle Challenges in Production Machine Learning: A Survey*. ACM SIGMOD Record, 47(2), pp. 17–28. DOI: [10.1145/3299887.3299891](https://doi.org/10.1145/3299887.3299891).
+  - **Bản chính (ưu tiên trích trong khóa luận):** Polyzotis, N., Roy, S., Whang, S. E., & Zinkevich, M. (2017). *Data Management Challenges in Production Machine Learning*. In Proceedings of the 2017 ACM International Conference on Management of Data (SIGMOD '17), pp. 1723–1726. DOI: [10.1145/3035918.3054782](https://doi.org/10.1145/3035918.3054782).
+  - **Bản mở rộng (đọc thêm chi tiết):** Polyzotis, N., Roy, S., Whang, S. E., & Zinkevich, M. (2018). *Data Lifecycle Challenges in Production Machine Learning: A Survey*. ACM SIGMOD Record, 47(2), pp. 17–28. DOI: [10.1145/3299887.3299891](https://doi.org/10.1145/3299887.3299891).
+- **Độ uy tín xác thực:** **ACM SIGMOD 2017** đạt **CORE / ICORE A\*** (hội nghị đầu ngành về Cơ sở dữ liệu & Hệ thống dữ liệu — [ICORE](https://portal.core.edu.au/conf-ranks/?search=SIGMOD&by=all&source=CORE2023&sort=atitle&page=1)). Riêng tạp chí *ACM SIGMOD Record* (bản 2018, ISSN `0163-5808`) hiện xếp **SCImago Q2** trong *Information Systems* và *Software* (**SJR ≈ 0.63**, **H-index ≥ 151** — [SCImago](https://www.scimagojr.com/journalsearch.php?q=0163-5808)), nên chỉ dùng làm tài liệu đọc mở rộng còn khi trích dẫn chuẩn Q1/A\* trong khóa luận ưu tiên bản **SIGMOD 2017**.
 - **Trọng tâm:** Dữ liệu trong ML sản xuất là một tài sản sống và thay đổi liên tục; bài báo hệ thống hóa 3 nhiệm vụ cốt lõi: **Hiểu dữ liệu** (*Data Understanding*), **Xác thực dữ liệu theo lược đồ/bất biến** (*Data Validation*), và **Làm sạch dữ liệu** (*Data Cleaning*), đặc biệt nhấn mạnh cơ chế phát hiện sớm **training-serving skew** và **schema evolution** khi thêm đặc trưng mới.
 - **Ánh xạ trực tiếp vào `bloodcast`:**
   - `notebooks/motamedi_eda.ipynb` đáp ứng bước *Data Understanding* (phát hiện khoảng trống ngày, phân bố 0 dày ở tủa lạnh để không ép chạy ML).
