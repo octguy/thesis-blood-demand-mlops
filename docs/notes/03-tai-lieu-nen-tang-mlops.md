@@ -1,0 +1,191 @@
+# 03 — Cơ sở học thuật nền tảng về MLOps & Vòng đời Mô hình AI (Knowledge Base)
+
+> Tổng hợp các bài báo bình duyệt chuẩn **SCImago Q1 (đúng chuyên ngành)** hoặc **CORE A\*** phục vụ Chương 1 (Đặt vấn đề), Chương 2 (Cơ sở lý thuyết), Chương 3 (Kiến trúc hệ thống DevOps/MLOps) và Chương 5 (Đánh giá & Hạn chế) của khóa luận.
+> Tài liệu này được cập nhật cuốn chiếu theo tiến độ đọc. **Đợt 1 (Ngày 1 — đã đọc & xác nhận):** 3 bài trụ cột về DevOps/MLOps (`Sculley et al. 2015`, `Paleyes et al. 2022`, `Amershi et al. 2019`) kèm 1 bài bổ trợ về vòng đời dữ liệu (`Polyzotis et al. 2017/2018`).
+> **Bảo mật:** tài liệu chỉ chứa kiến thức học thuật và ánh xạ kiến trúc mã nguồn, không ghi bất kỳ số liệu nào sinh ra từ dữ liệu bệnh viện.
+
+---
+
+## 📖 Thuật ngữ trong tài liệu này
+
+> Chỉ gồm các từ **mới** chưa được giải thích ở [tài liệu 01](01-thiet-ke-gitops-argocd.md).
+
+| Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
+|---|---|---|
+| Abstraction debt | Nợ trừu tượng hóa | Thiếu giao diện chung rõ ràng giữa các họ mô hình (ví dụ mô hình dùng bảng feature và mô hình chuỗi thời gian `StatsModel`), làm khó thay thế linh kiện |
+| CACE | Changing Anything Changes Everything | Nguyên lý "đổi một thứ kéo đổi mọi thứ": thay đổi một đặc trưng đầu vào hoặc siêu tham số làm thay đổi hành vi toàn bộ mô hình |
+| Configuration debt | Nợ cấu hình | Lỗi âm thầm tích tụ khi file cấu hình phình to nhưng thiếu kiểm tra tự động và so sánh giữa các môi trường |
+| CORE A\* | Computing Research and Education Association — Hạng A\* | Hạng cao nhất của hội nghị khoa học máy tính (ví dụ NeurIPS, ICSE, SIGMOD) |
+| Data schema / Invariant | Lược đồ dữ liệu / Bất biến dữ liệu | Tập quy tắc bắt buộc dữ liệu đầu vào phải thỏa (kiểu dữ liệu, không âm, ngày liên tục, tỷ lệ thiếu trong ngưỡng) |
+| Entanglement | Ràng buộc chéo (vướng víu) | Trong ML, các đặc trưng không tách biệt hoàn toàn như hàm phần mềm; thêm/bỏ một đặc trưng ảnh hưởng tới trọng số của mọi đặc trưng khác |
+| Feedback loop | Vòng hồi tiếp | Đầu ra của mô hình hôm nay ảnh hưởng tới dữ liệu thu thập ngày mai (ví dụ đặt máu theo dự báo có thể làm thay đổi lượng cấp phát quan sát được) |
+| Glue code / Pipeline jungle | Mã keo dính / Rừng đường ống | Quá nhiều đoạn script chắp vá để nối dữ liệu giữa các thư viện rời rạc, khó kiểm thử toàn trình và dễ lệch giữa train và phục vụ |
+| Model lineage / Provenance | Phả hệ mô hình | Khả năng truy ngược một phiên bản mô hình đang chạy về đúng commit code, mã băm dữ liệu huấn luyện, cấu hình và bộ chỉ số đánh giá |
+| SCImago Q1 | SCImago Journal Rank — Quartile 1 | Nhóm 25% tạp chí có ảnh hưởng cao nhất trong đúng chuyên ngành học thuật đó (ví dụ *Computer Science*, *Statistics and Probability*) |
+| Shadow deployment | Triển khai chạy bóng | Cho mô hình ứng viên dự báo song song với mô hình đang chạy thật trên dữ liệu thực tế nhưng chưa đưa ra cho người dùng, nhằm chấm điểm công bằng trước khi thay thế |
+| Technical debt | Nợ kỹ thuật | Chi phí bảo trì tăng dần về sau do các giải pháp làm nhanh, thiếu chuẩn hóa hoặc thiếu kiểm thử ở hiện tại |
+| Training-serving skew | Lệch giữa lúc huấn luyện và lúc phục vụ | Khác biệt trong cách biến đổi đặc trưng hoặc phân phối dữ liệu giữa môi trường huấn luyện offline và môi trường dự báo thực tế |
+| Undeclared consumer | Bên tiêu thụ không khai báo | Hệ thống khác đọc trực tiếp file/bảng nội bộ của mô hình thay vì qua API có hợp đồng, gây hỏng dây chuyền khi đổi cấu trúc |
+
+---
+
+## 0. Tóm tắt nhanh các bài báo Đợt 1 (Ngày 1 — Đã xác nhận)
+
+| Mã | Bài báo | Nơi công bố | Xếp hạng & Chuyên ngành xác thực | Đóng góp cốt lõi | Dùng ở đâu trong khóa luận |
+|---|---|---|---|---|---|
+| **M1** | Sculley et al. (2015) | *NeurIPS 28*, pp. 2503–2511 | **CORE A\*** (*Machine Learning / AI*) | Phân loại **nợ kỹ thuật ẩn** ở cấp hệ thống ML; mã mô hình chỉ là một phần rất nhỏ của hệ thống vận hành thật | Chương 1–3, 5: biện minh lý do cần MLOps, kiểm thử dữ liệu, chống *pipeline jungle* và nợ cấu hình |
+| **M2** | Paleyes, Urma, & Lawrence (2022) | *ACM Computing Surveys* 55(6), Art. 118, pp. 1–29 | **SCImago Q1** (*Computer Science*) — [DOI](https://doi.org/10.1145/3533378) | Tổng quan thách thức triển khai ML từ hàng loạt **nghiên cứu tình huống thực tế** theo 4 giai đoạn vòng đời + yếu tố xuyên suốt | Chương 2–3: chứng minh các điểm gãy phổ biến khi đưa ML ra thực tế (dữ liệu, xác minh, tin cậy, giám sát, bảo mật) khớp trực diện kiến trúc `bloodcast` |
+| **M3** | Amershi et al. (2019) | *ICSE-SEIP 2019*, pp. 291–300 | **CORE A\*** (*Software Engineering*) — [DOI](https://doi.org/10.1109/ICSE-SEIP.2019.00042) | Nghiên cứu thực nghiệm tại Microsoft (~551 kỹ sư): **quy trình ML 9 giai đoạn** và **3 khác biệt căn bản** giữa kỹ nghệ AI và kỹ nghệ phần mềm/DevOps truyền thống | Chương 1–2: nền tảng trực tiếp cho tên đề tài (*DevOps + MLOps*), giải thích vì sao CI/CD thuần túy chưa đủ cho vòng đời AI |
+| **M4** | Polyzotis et al. (2017 / 2018) *(bổ trợ)* | *ACM SIGMOD 2017*, pp. 1723–1726; *SIGMOD Record* 47(2), pp. 17–28 | **CORE A\*** (*Data Systems*) — [SIGMOD](https://doi.org/10.1145/3035918.3054782) · [Survey](https://doi.org/10.1145/3299887.3299891) | Vòng đời dữ liệu trong ML vận hành: hiểu dữ liệu, xác thực lược đồ (schema validation), làm sạch và chống *training-serving skew* | Chương 2–3: cơ sở cho `validate.py`, hợp đồng dữ liệu, dùng chung 1 bộ tạo feature và thiết kế sẵn cho việc bổ sung dữ liệu lâm sàng sau này |
+
+---
+
+## 1. [M1] Sculley et al. (2015) — Nợ kỹ thuật ẩn trong hệ thống Học máy
+
+- **Trích dẫn:** Sculley, D., Holt, G., Golovin, D., Davydov, E., Phillips, T., Ebner, D., Chaudhary, V., Young, M., Crespo, J.-F., & Dennison, D. (2015). *Hidden Technical Debt in Machine Learning Systems*. Advances in Neural Information Processing Systems (NeurIPS), 28, pp. 2503–2511.
+- **Luận điểm trung tâm:** Trong một hệ thống ML chạy thực tế, phần mã huấn luyện mô hình chỉ là một hộp đen rất nhỏ; phần lớn độ phức tạp nằm ở thu thập dữ liệu, xác thực dữ liệu, tạo đặc trưng, quản lý cấu hình, giám sát và hạ tầng phục vụ. Đưa một mô hình lên chạy thử rất nhanh, nhưng **nợ kỹ thuật ở cấp hệ thống** mới là nguyên nhân gây hỏng hóc im lặng và đội chi phí bảo trì về lâu dài.
+
+### Các nguồn nợ kỹ thuật trọng yếu & Ánh xạ thẳng vào `bloodcast`
+
+| Nguồn nợ kỹ thuật (`Sculley et al., 2015`) | Rủi ro cụ thể trong bài toán dự báo nhu cầu máu | Cách `bloodcast` xử lý (hoặc tự nhận diện hạn chế) |
+|---|---|---|
+| **1. Ràng buộc ranh giới & Nguyên lý CACE** (*Entanglement*) | Nhồi thêm biến nhiễu (như thời tiết không liên quan) làm thay đổi hành vi toàn bộ mô hình và tăng bề mặt lỗi mà không cải thiện dự báo | Tách nhóm đặc trưng tường minh trong `src/bloodcast/selection.py`; kiểm chứng từng nhóm bằng ablation có khoảng tin cậy và tự động loại nguồn nhiễu qua cổng chất lượng |
+| **2. Rối phụ thuộc dữ liệu** (*Unstable / Underutilized data dependencies*) | Nguồn dữ liệu ngoại sinh bên ngoài (API thời tiết, hệ thống bệnh viện) có thể ngắt quãng, đổi đơn vị hoặc thiếu cả tháng | Đóng băng phiên bản dữ liệu bằng DVC + SHA-256; không lấp ghép giả qua khoảng trống dữ liệu; tách bảng 7 ngày và 28 ngày để không lãng phí dữ liệu vì lag không sinh lợi |
+| **3. Mã keo dính & Rừng đường ống** (*Glue code & Pipeline jungle*) | Viết riêng 1 bộ tạo feature trong notebook huấn luyện và 1 bộ khác ở API phục vụ dễ gây *training-serving skew* | Dùng duy nhất một bộ tạo feature chuẩn hóa (`src/bloodcast/features.py` & `src/bloodcast/selection.py`) cho cả backtest, huấn luyện và phục vụ hằng đêm |
+| **4. Bên tiêu thụ không khai báo** (*Undeclared consumers*) | Ứng dụng khác đọc trực tiếp file CSV/SQLite nội bộ, gây lỗi dây chuyền khi đổi cấu trúc lưu trữ | Tách rạch ròi bằng `FastAPI` chỉ đọc (`mode=ro`, `src/bloodcast/api.py`); dashboard Streamlit chỉ đọc qua HTTP API chuẩn |
+| **5. Nợ cấu hình** (*Configuration debt*) | Sửa tay YAML giữa môi trường công khai và môi trường bệnh viện làm lệch siêu tham số hoặc quy tắc chấm điểm | Kiểm tra cấu hình tự động bằng `bloodcast.profiles check` + kiểm thử đơn vị (`tests/test_profiles.py`) + GitOps Argo CD khóa trạng thái triển khai theo Git |
+| **6. Ngưỡng cố định trong thế giới biến đổi & Thiếu giám sát** | Đặt ngưỡng cảnh báo cứng theo cảm tính gây báo động giả liên tục hoặc bỏ sót suy giảm mô hình | Ngưỡng `CRITICAL` hiệu chỉnh từ dao động năm validation (`validation_max`); theo dõi `pinball loss`, độ phủ 80%, PSI và xuất cảnh báo qua Prometheus/Grafana |
+| **7. Nợ kiểm thử dữ liệu & Hạn chế tự nhận diện** | Nếu dữ liệu quyết định hành vi như mã nguồn thì dữ liệu bắt buộc phải có kiểm thử tự động | *Đã làm:* `validate.py` + hơn 115 test tự động (gồm chống rò rỉ tương lai và quyền riêng tư). *Hạn chế ghi rõ ở Chương 5:* **nợ trừu tượng hóa** (interface `FeatureModel` trong registry chưa ôm trực tiếp `StatsModel` như ETS/ARIMA) và **nợ quản lý quy trình** khi mở rộng đồng thời sang nhiều chế phẩm/nhóm máu |
+
+---
+
+## 2. [M2] Paleyes, Urma, & Lawrence (2022) — Thách thức triển khai ML từ các nghiên cứu tình huống thực tế
+
+- **Trích dẫn:** Paleyes, A., Urma, R.-G., & Lawrence, N. D. (2022). *Challenges in Deploying Machine Learning: A Survey of Case Studies*. ACM Computing Surveys, 55(6), Article 118, pp. 1–29. DOI: [10.1145/3533378](https://doi.org/10.1145/3533378).
+- **Giá trị học thuật đặc biệt:** Khác với các bài chỉ mô tả lý thuyết công cụ, bài này tổng hợp **kinh nghiệm triển khai ML thực tế** từ các tổ chức công nghiệp và y tế, phân loại các điểm thất bại theo đúng **4 giai đoạn của quy trình triển khai** cộng với **các thách thức xuyên suốt**.
+
+### Khung 4 giai đoạn triển khai + Thách thức xuyên suốt & Ánh xạ vào `bloodcast`
+
+| Giai đoạn (`Paleyes et al., 2022`) | Thách thức thực tế bài báo chỉ ra | Hiện thực hóa trong `bloodcast` |
+|---|---|---|
+| **1. Quản lý dữ liệu** (*Data Management*) | Phát hiện dữ liệu khó khăn, dữ liệu bẩn/thiếu hụt theo giai đoạn, khó tái lập bộ dữ liệu đúng thời điểm huấn luyện, yêu cầu bảo mật dữ liệu nhạy cảm | Quản lý phiên bản dữ liệu bằng DVC (remote R2 riêng tư), kiểm tra đầu vào bằng `validate.py`, bảo vệ quyền riêng tư đa lớp (`.gitignore`, `.githooks`, `tools/check_privacy.py`, CI `gitleaks`), và xử lý khoảng trống ngày tường minh trong `selection.py` |
+| **2. Huấn luyện mô hình** (*Model Learning*) | Lựa chọn mô hình thường thiên về độ phức tạp thay vì tính ổn định/diễn giải; chi phí huấn luyện lại cao; siêu tham số mặc định dễ quá khớp trên dữ liệu thực tế cỡ nhỏ | So sánh minh bạch mô hình tuyến tính chuẩn hóa (`Lasso + ResQ`) với mô hình cây (`GBDT regularized` và `GBDT untuned V1`) cùng baseline đơn giản (`WeekdayAvg`, `MA7`), chứng minh mô hình đơn giản/chính quy hóa tốt vừa nhanh vừa chính xác hơn mô hình phức tạp chưa tinh chỉnh |
+| **3. Xác minh mô hình** (*Model Verification*) | Điểm đánh giá offline chưa đủ đảm bảo an toàn vận hành; cần kiểm thử yêu cầu nghiệp vụ (ví dụ khoảng dự báo có phủ thực tế không, không âm, có vượt baseline không) trước khi thay thế | Quy trình xác minh 2 tầng tự động trong `daily.py` & `selection.py`: **Quality Gate** trên cửa sổ ngoài mẫu (không bao giờ chấm trên dữ liệu champion đã học) + **Shadow Deployment 14 ngày** song song trước khi promote |
+| **4. Triển khai & Vận hành** (*Model Deployment*) | Tích hợp vào quy trình làm việc của người dùng cuối, giám sát liên tục sau triển khai, cập nhật không gián đoạn dịch vụ, khả năng rollback tức thì khi bản mới suy giảm | Phục vụ dự báo theo lô hằng đêm (`Prefect`), API đọc nhanh (`FastAPI`), giao diện trực quan cho ngân hàng máu (`Streamlit`), chuyển mô hình bằng alias `@champion`/`@challenger` trên `MLflow` (rollback trong 1 thao tác), và hạ tầng kéo tự động bằng `Argo CD` trên K3s |
+| **Xuyên suốt: Tin cậy, Giải thích & Bảo mật** (*Trust, Explainability, Ethics & Privacy*) | Trong lĩnh vực y tế, người vận hành không tin một con số đơn lẻ kiểu hộp đen; cần thấy mức độ bất định, danh sách đặc trưng đang dùng và đảm bảo dữ liệu bệnh nhân không rò rỉ | Xuất khoảng dự báo 80% đã hiệu chỉnh (`CQR`), ghi nhật ký quyết định minh bạch (ngày retrain, nhóm đặc trưng được chọn, điểm gate/shadow), và khóa cứng dữ liệu bệnh viện chỉ xử lý cục bộ (`data/private_reports/`) |
+
+---
+
+## 3. [M3] Amershi et al. (2019) — Kỹ nghệ phần mềm cho Học máy (Nghiên cứu thực nghiệm tại Microsoft)
+
+- **Trích dẫn:** Amershi, S., Begel, A., Bird, C., DeLine, R., Gall, H., Kamar, E., Nagappan, N., Nushi, B., & Zimmermann, T. (2019). *Software Engineering for Machine Learning: A Case Study*. In Proceedings of the 41st International Conference on Software Engineering: Software Engineering in Practice (ICSE-SEIP '19), pp. 291–300. DOI: [10.1109/ICSE-SEIP.2019.00042](https://doi.org/10.1109/ICSE-SEIP.2019.00042).
+- **Quy mô nghiên cứu:** Khảo sát và phỏng vấn **551 kỹ sư phần mềm và nhà khoa học dữ liệu** làm các sản phẩm AI thực tế tại Microsoft — là bài gốc chuẩn mực nhất để liên kết **DevOps (Software Engineering)** với **MLOps (AI Lifecycle Management)**.
+
+### Hai trụ cột lý thuyết dùng trực tiếp trong khóa luận
+
+1. **Quy trình vòng đời ML gồm 9 giai đoạn có vòng hồi tiếp** *(không tuyến tính như thác nước)*:
+   `Model Requirements` → `Data Collection` → `Data Cleaning` → `Data Labeling` → `Feature Engineering` → `Model Training` → `Model Evaluation` → `Model Deployment` → `Model Monitoring` (với vòng phản hồi từ `Evaluation` và `Monitoring` quay ngược lại `Feature Engineering`, `Data Collection` và `Requirements`).
+   - *Ánh xạ vào khóa luận:* Cấu trúc 2 vòng lặp của `bloodcast` phản ánh đúng sơ đồ 9 giai đoạn này:
+     - **Vòng trong tự động (Inner MLOps loop):** `Data Cleaning/Validation` → `Feature Engineering` → `Training` → `Gate/Shadow Evaluation` → `Deployment (alias)` → `Monitoring` chạy tự động hằng đêm.
+     - **Vòng ngoài tái thiết kế (Outer redesign loop):** Khi `Monitoring` hoặc `Discovery` phát hiện thiếu tín hiệu đầu vào (như dữ liệu lâm sàng) hay mô hình V1 yếu hơn baseline, vòng hồi tiếp đưa về cập nhật `Requirements / Feature Engineering / Model Training` để nâng cấp an toàn `V1 → V2`.
+
+2. **Ba khác biệt căn bản giải thích vì sao DevOps thuần túy chưa đủ và phải mở rộng sang MLOps:**
+   - **Khác biệt 1 — Dữ liệu khó khám phá, quản lý và đánh phiên bản hơn mã nguồn nhiều lần:** DevOps chỉ cần Git quản lý code; hệ thống AI phải quản lý song song *Code + Data + Model + Config*, xử lý dữ liệu khuyết/nhiễu và bảo mật dữ liệu y tế (`Git + DVC + MLflow + Privacy Guard`).
+   - **Khác biệt 2 — Tùy biến và tái sử dụng mô hình đòi hỏi quy trình khác biệt với tái sử dụng thư viện phần mềm:** Không thể "copy-paste" một mô hình dự báo nhu cầu máu từ bệnh viện khác (ví dụ bài Motamedi et al. có 19 biến xét nghiệm/khoa phòng) sang bệnh viện của mình mà không thiết kế lại đặc trưng, sàng lọc sản phẩm phù hợp và đánh giá lại trên dữ liệu cục bộ.
+   - **Khác biệt 3 — Thành phần AI rất khó cô lập hoàn toàn thành module độc lập:** Khác với microservice phần mềm có đầu vào/đầu ra tất định, đổi dữ liệu hoặc siêu tham số làm đổi hành vi thống kê toàn cục; do đó kiểm thử đơn vị (unit test kiểu DevOps) phải đi kèm **kiểm thử thống kê trên dữ liệu thật** (backtest rolling-origin, quality gate, shadow test và giám sát hậu triển khai).
+
+---
+
+## 4. [M4 — Bổ trợ Ngày 1] Polyzotis et al. (2017 / 2018) — Quản trị vòng đời dữ liệu trong ML vận hành
+
+- **Trích dẫn:**
+  - Polyzotis, N., Roy, S., Whang, S. E., & Zinkevich, M. (2017). *Data Management Challenges in Production Machine Learning*. In Proceedings of the 2017 ACM International Conference on Management of Data (SIGMOD '17), pp. 1723–1726. DOI: [10.1145/3035918.3054782](https://doi.org/10.1145/3035918.3054782).
+  - Polyzotis, N., Roy, S., Whang, S. E., & Zinkevich, M. (2018). *Data Lifecycle Challenges in Production Machine Learning: A Survey*. ACM SIGMOD Record, 47(2), pp. 17–28. DOI: [10.1145/3299887.3299891](https://doi.org/10.1145/3299887.3299891).
+- **Trọng tâm:** Dữ liệu trong ML sản xuất là một tài sản sống và thay đổi liên tục; bài báo hệ thống hóa 3 nhiệm vụ cốt lõi: **Hiểu dữ liệu** (*Data Understanding*), **Xác thực dữ liệu theo lược đồ/bất biến** (*Data Validation*), và **Làm sạch dữ liệu** (*Data Cleaning*), đặc biệt nhấn mạnh cơ chế phát hiện sớm **training-serving skew** và **schema evolution** khi thêm đặc trưng mới.
+- **Ánh xạ trực tiếp vào `bloodcast`:**
+  - `notebooks/motamedi_eda.ipynb` đáp ứng bước *Data Understanding* (phát hiện khoảng trống ngày, phân bố 0 dày ở tủa lạnh để không ép chạy ML).
+  - `src/bloodcast/validate.py` và các bất biến trong `tests/test_features.py`, `tests/test_selection.py` đáp ứng *Data Validation* (không âm, không trùng ngày, không rò rỉ dữ liệu tương lai).
+  - Việc tách bảng đặc trưng 7 ngày / 28 ngày và mở cổng `exog` trong `build_features` / `build_candidate_table` cho phép tiến hóa lược đồ (*schema evolution*) an toàn khi bệnh viện bổ sung dữ liệu lâm sàng (xét nghiệm, số bệnh nhân nội trú) trong tương lai mà không phá vỡ champion cũ đang chạy.
+
+---
+
+## 5. Hướng dẫn sử dụng khi viết báo cáo & Trả lời hội đồng bảo vệ
+
+### Ánh xạ theo chương khóa luận
+- **Chương 1 (Đặt vấn đề):** Trích **Sculley et al. (2015)** (mã ML chỉ là phần nhỏ; hệ thống thất bại vì nợ kỹ thuật vận hành) kết hợp **Amershi et al. (2019)** (3 khác biệt giữa kỹ nghệ AI và phần mềm truyền thống) để đặt bài toán *tích hợp DevOps và MLOps quản lý trọn vòng đời mô hình AI*.
+- **Chương 2 (Cơ sở lý thuyết):**
+  - Trình bày sơ đồ **vòng đời ML 9 giai đoạn** từ **Amershi et al. (2019)**.
+  - Trình bày **4 nhóm thách thức triển khai thực tế** (dữ liệu, huấn luyện, xác minh, triển khai + tin cậy/bảo mật) từ **Paleyes et al. (2022)** và **3 trụ cột vòng đời dữ liệu** từ **Polyzotis et al. (2017/2018)**.
+  - Dùng phân loại **nợ kỹ thuật ẩn** của **Sculley et al. (2015)** làm tiêu chuẩn đánh giá chất lượng thiết kế hệ thống.
+- **Chương 3 (Thiết kế & Triển khai hệ thống):** Đối chiếu trực tiếp từng tầng của `bloodcast` (DevOps GitOps/Argo CD + MLOps DVC/Prefect/MLflow/Gate/Shadow/Prometheus/Privacy Guard) với các thách thức mà **Sculley (2015)**, **Paleyes (2022)** và **Polyzotis (2018)** đã chỉ ra.
+- **Chương 5 (Thảo luận & Hạn chế):** Trích lại **Sculley et al. (2015)** để tự phân tích trung thực 2 khoản nợ còn lại (*abstraction debt* với `StatsModel`, *process management debt* khi mở rộng đa chế phẩm) và **Paleyes et al. (2022)** cho bài toán *feedback loop* khi dự báo nhu cầu máu gắn vào quyết định đặt hàng thật.
+
+### Câu hỏi hội đồng hay gặp & Câu trả lời nhanh
+- *"Em đã có DevOps (CI/CD, Docker, GitOps Argo CD) rồi, tại sao lại cần thêm MLOps?"*
+  → Trích **Amershi et al. (ICSE 2019)** và **Sculley et al. (NeurIPS 2015)**: DevOps quản lý mã nguồn và hạ tầng tất định; còn AI chịu chi phối bởi dữ liệu biến động theo thời gian, ràng buộc chéo giữa đặc trưng và mô hình (CACE), nên bắt buộc phải có quản lý phiên bản dữ liệu/mô hình, kiểm thử thống kê ngoài mẫu (gate/shadow) và giám sát suy giảm sau triển khai.
+- *"Làm sao đảm bảo hệ thống vẫn chịu được khi tương lai bệnh viện bổ sung thêm dữ liệu xét nghiệm/lâm sàng mới?"*
+  → Trích **Polyzotis et al. (SIGMOD 2017/2018)** và **Paleyes et al. (ACM CSUR 2022)**: tách lớp xác thực lược đồ + bộ tạo đặc trưng dùng chung + cơ chế Champion/Challenger theo phiên bản. Mô hình V2 dùng tập đầu vào mở rộng sẽ chạy shadow song song với V1 trên cùng ngày đánh giá; nếu nguồn dữ liệu mới gây nhiễu hoặc lỗi, cổng chất lượng và shadow tự chặn và giữ nguyên V1.
+
+---
+
+## 6. Trích dẫn BibTeX chuẩn (Đã đối chiếu DOI & trang)
+
+```bibtex
+@inproceedings{sculley2015hidden,
+  author    = {Sculley, D. and Holt, Gary and Golovin, Daniel and Davydov, Eugene and Phillips, Todd and Ebner, Dietmar and Chaudhary, Vinay and Young, Michael and Crespo, Jean-Fran{\c{c}}ois and Dennison, Dan},
+  title     = {Hidden Technical Debt in Machine Learning Systems},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {28},
+  pages     = {2503--2511},
+  year      = {2015}
+}
+
+@article{paleyes2022challenges,
+  author    = {Paleyes, Andrei and Urma, Raoul-Gabriel and Lawrence, Neil D.},
+  title     = {Challenges in Deploying Machine Learning: A Survey of Case Studies},
+  journal   = {ACM Computing Surveys},
+  volume    = {55},
+  number    = {6},
+  articleno = {118},
+  pages     = {1--29},
+  year      = {2022},
+  doi       = {10.1145/3533378}
+}
+
+@inproceedings{amershi2019software,
+  author    = {Amershi, Saleema and Begel, Andrew and Bird, Christian and DeLine, Robert and Gall, Harald and Kamar, Ece and Nagappan, Nachiappan and Nushi, Besmira and Zimmermann, Thomas},
+  title     = {Software Engineering for Machine Learning: A Case Study},
+  booktitle = {Proceedings of the 41st International Conference on Software Engineering: Software Engineering in Practice (ICSE-SEIP)},
+  pages     = {291--300},
+  year      = {2019},
+  doi       = {10.1109/ICSE-SEIP.2019.00042}
+}
+
+@inproceedings{polyzotis2017data,
+  author    = {Polyzotis, Neoklis and Roy, Sudip and Whang, Steven Euijong and Zinkevich, Martin},
+  title     = {Data Management Challenges in Production Machine Learning},
+  booktitle = {Proceedings of the 2017 ACM International Conference on Management of Data (SIGMOD)},
+  pages     = {1723--1726},
+  year      = {2017},
+  doi       = {10.1145/3035918.3054782}
+}
+
+@article{polyzotis2018data,
+  author    = {Polyzotis, Neoklis and Roy, Sudip and Whang, Steven Euijong and Zinkevich, Martin},
+  title     = {Data Lifecycle Challenges in Production Machine Learning: A Survey},
+  journal   = {ACM SIGMOD Record},
+  volume    = {47},
+  number    = {2},
+  pages     = {17--28},
+  year      = {2018},
+  doi       = {10.1145/3299887.3299891}
+}
+```
+
+---
+
+## 7. Tiến độ cập nhật Knowledge Base
+
+- [x] **Ngày 1 — Nền tảng DevOps & MLOps (đã hoàn tất):** Sculley et al. (2015, NeurIPS A\*), Paleyes et al. (2022, ACM CSUR Q1), Amershi et al. (2019, ICSE A\*), Polyzotis et al. (2017/2018, SIGMOD A\*).
+- [ ] **Ngày 2 — Chọn đặc trưng & Đánh giá chuỗi thời gian (chờ đọc & bổ sung):** Meinshausen & Bühlmann (2010, JRSS-B Q1), Zou & Hastie (2005, JRSS-B Q1), Bergmeir et al. (2018, CSDA Q1), Tashman (2000, IJF Q1), Künsch (1989, Annals of Statistics Q1).
+- [ ] **Ngày 3 — Dự báo phân vị, Hiệu chỉnh trực tuyến & Miền nhu cầu máu (chờ đọc & bổ sung):** Gneiting & Raftery (2007, JASA Q1), Romano et al. (2019, NeurIPS A\*), Gibbs & Candès (2021, NeurIPS A\*), Makridakis et al. (2022, IJF Q1), Motamedi, Li, & Down (2025, EJOR Q1 / ABDC A\*).
