@@ -1,9 +1,10 @@
 # 03 — Cơ sở học thuật nền tảng về MLOps & Vòng đời Mô hình AI (Knowledge Base)
 
 > Tổng hợp các bài báo bình duyệt chuẩn **SCImago Q1 (đúng chuyên ngành)** hoặc **CORE A\*** phục vụ Chương 1 (Đặt vấn đề), Chương 2 (Cơ sở lý thuyết), Chương 3 (Kiến trúc hệ thống DevOps/MLOps), Chương 4 (Thực nghiệm ML) và Chương 5 (Đánh giá & Hạn chế) của khóa luận.
-> Tài liệu này được cập nhật cuốn chiếu theo tiến độ đọc:
-> - **Đợt 1 (Ngày 1 — đã đọc & xác nhận):** 3 bài trụ cột DevOps/MLOps (`Sculley et al. 2015`, `Paleyes et al. 2022`, `Amershi et al. 2019`) + 1 bài bổ trợ quản trị dữ liệu (`Polyzotis et al. 2017`).
-> - **Đợt 2 (Ngày 2 — đã đọc & xác nhận):** 5 bài Q1 về chọn đặc trưng, đa cộng tuyến và đánh giá chuỗi thời gian (`Meinshausen & Bühlmann 2010`, `Zou & Hastie 2005`, `Bergmeir et al. 2018`, `Tashman 2000`, `Künsch 1989`).
+> Tài liệu này tổng hợp trọn bộ 3 đợt tài liệu đã đọc & xác nhận (15 bài báo chuẩn **SCImago Q1 đúng chuyên ngành** hoặc **CORE / ICORE A\***):
+> - **Đợt 1 (Ngày 1 — đã hoàn tất):** 3 bài trụ cột DevOps/MLOps (`Sculley et al. 2015`, `Paleyes et al. 2022`, `Amershi et al. 2019`) + 1 bài bổ trợ quản trị dữ liệu (`Polyzotis et al. 2017`).
+> - **Đợt 2 (Ngày 2 — đã hoàn tất):** 5 bài Q1 về chọn đặc trưng, đa cộng tuyến và đánh giá chuỗi thời gian (`Meinshausen & Bühlmann 2010`, `Zou & Hastie 2005`, `Bergmeir et al. 2018`, `Tashman 2000`, `Künsch 1989`).
+> - **Đợt 3 (Ngày 3 — đã hoàn tất):** 6 bài Q1/A\* về chấm điểm xác suất, hiệu chỉnh trực tuyến, benchmark dự báo bất định và miền nhu cầu máu (`Gneiting & Raftery 2007`, `Romano et al. 2019`, `Gibbs & Candès 2021`, `Chernozhukov et al. 2010`, `Makridakis et al. 2022`, `Motamedi et al. 2025`).
 >
 > **Bảo mật:** tài liệu chỉ chứa kiến thức học thuật và ánh xạ kiến trúc mã nguồn, không ghi bất kỳ số liệu nào sinh ra từ dữ liệu bệnh viện.
 
@@ -37,10 +38,19 @@
 | Rolling-origin evaluation | Đánh giá trượt gốc thời gian | Lặp lại việc huấn luyện trên quá khứ và dự báo tương lai ở nhiều mốc thời gian kế tiếp nhau (cửa sổ mở rộng hoặc cửa sổ trượt) thay vì chỉ chia 1 lần |
 | Stability selection | Chọn biến dựa trên độ ổn định | Chạy thuật toán chọn biến lặp lại trên nhiều mẫu con/bootstrap và chỉ giữ những biến xuất hiện ổn định nhằm kiểm soát số biến nhiễu chọn nhầm |
 | Support recovery | Khôi phục tập biến thật | Khả năng xác định đúng tập biến thực sự có hệ số khác 0 (khác với tối ưu thuần sai số dự báo) |
+| ACI | Adaptive Conformal Inference | Hiệu chỉnh conformal thích nghi trực tuyến: tự điều chỉnh mức lỗi mục tiêu $\alpha_t$ hằng ngày khi chuỗi dữ liệu bị drift |
+| Base-stock policy | Chính sách tồn kho chuẩn (đặt bù lên mức trần) | Mỗi kỳ đặt hàng đủ để đưa tồn kho hiện có lên một ngưỡng mục tiêu $S$; khi kết hợp dự báo, ngưỡng này thay đổi động theo trạng thái |
+| Calibration vs. Sharpness | Độ chuẩn xác (hiệu chỉnh) vs. Độ sắc nét | Calibration: khoảng 80% thực sự chứa ~80% số ngày thật. Sharpness: khoảng dự báo đủ hẹp để hữu ích ra quyết định |
+| CQR | Conformalized Quantile Regression | Kết hợp hồi quy phân vị (độ rộng thích nghi) với hiệu chỉnh conformal trên điểm lệch khoảng (đảm bảo độ phủ hữu hạn mẫu) |
+| Distribution-free | Không phụ thuộc phân phối | Bảo chứng toán học đúng mà không cần giả định dữ liệu tuân theo phân phối chuẩn hay bất kỳ họ phân phối tham số nào |
+| Exchangeability | Tính hoán đổi được | Giả định các điểm dữ liệu hiệu chỉnh và điểm mới có cùng phân phối bất kể thứ tự (bị vi phạm khi chuỗi thời gian drift) |
+| Interval score / Pinball loss | Điểm khoảng / Hàm mất mát phân vị | Quy tắc chấm điểm đúng (*strictly proper*): phạt cả độ rộng khoảng lẫn khoảng cách trượt ra ngoài biên theo hệ số $2/\alpha$ |
+| Quantile crossing / Rearrangement | Giao cắt phân vị / Sắp xếp lại | Khi huấn luyện riêng $q_{0.1}, q_{0.5}, q_{0.9}$, đôi khi $q_{0.1} > q_{0.5}$; sắp xếp tăng dần từng dòng loại giao cắt mà không làm tăng sai số |
+| Strictly proper scoring rule | Quy tắc chấm điểm đúng nghiêm ngặt | Thước đo mà dự báo chỉ đạt điểm kỳ vọng tốt nhất khi báo đúng phân phối/phân vị thật, không thể "lách luật" |
 
 ---
 
-## 0. Tóm tắt nhanh & Bảng đối chiếu xếp hạng SCImago / ICORE (Ngày 1 & Ngày 2 — Đã xác nhận)
+## 0. Tóm tắt nhanh & Bảng đối chiếu xếp hạng SCImago / ICORE (Trọn bộ Ngày 1–3)
 
 > **Lưu ý về hệ thống xếp hạng:** SCImago (SJR) chỉ gán phân vị **Q1–Q4** cho **tạp chí** (*Journals*); với **hội nghị Khoa học Máy tính** (*Conferences and Proceedings*), chuẩn quốc tế tương đương là **ICORE / CORE** (**A\*** = hạng cao nhất, hội nghị đầu ngành), đi kèm chỉ số SJR / H-index của kỷ yếu hội nghị trên Scopus/SCImago.
 
@@ -60,6 +70,16 @@
 | **S3** | Bergmeir, Hyndman, & Koo (2018) | *CSDA* 120, pp. 70–83 | **SCImago Q1** (*Statistics and Probability*, *Computational Mathematics*) · **SJR ≈ 0.93**, **H-index = 177** · ISSN `0167-9473` | [SCImago](https://www.scimagojr.com/journalsearch.php?q=0167-9473) · [DOI](https://doi.org/10.1016/j.csda.2017.11.003) | Chương 2, 4: biện minh ranh giới hợp lệ của K-fold CV trên chuỗi tự hồi quy và lý do dùng `TimeSeriesSplit` trong `Pipeline` + khối theo ngày lịch |
 | **S4** | Tashman (2000) | *International Journal of Forecasting* 16(4), pp. 437–450 | **SCImago Q1** (*Decision Sciences* / *Business, Management & Accounting*) · **SJR ≈ 2.27**, **H-index = 135** · ISSN `0169-2070` | [SCImago](https://www.scimagojr.com/journalsearch.php?q=0169-2070) · [DOI](https://doi.org/10.1016/s0169-2070(00)00065-0) | Chương 2, 4: chuẩn đánh giá trượt gốc thời gian (*rolling-origin*) đa mốc thay vì chia 1 tập kiểm thử cố định |
 | **S5** | Künsch (1989) | *The Annals of Statistics* 17(3), pp. 1217–1241 | **SCImago Q1** (*Statistics and Probability*; *Statistics, Probability & Uncertainty*) · **SJR ≈ 3.70**, **H-index = 213** · ISSN `0090-5364` / `2168-8966` | [SCImago](https://www.scimagojr.com/journalsearch.php?q=0090-5364) · [DOI](https://doi.org/10.1214/aos/1176347265) | Chương 2, 4: nền tảng *moving-block bootstrap* cho chuỗi phụ thuộc theo thời gian (`contiguous_block_indices`, `paired_metric_gain`) |
+
+### Đợt 3 — Chấm điểm Xác suất, Hiệu chỉnh Trực tuyến & Miền Nhu cầu Máu
+| Mã | Bài báo | Nơi công bố | Xếp hạng & Chỉ số xác thực (đúng chuyên ngành) | Liên kết đối chiếu chính thức | Dùng ở đâu trong khóa luận |
+|---|---|---|---|---|---|
+| **P1** | Gneiting & Raftery (2007) | *JASA* 102(477), pp. 359–378 | **SCImago Q1** (*Statistics and Probability*) · **SJR ≈ 3.79–4.10**, **H-index ≥ 241** · ISSN `0162-1459` | [SCImago](https://www.scimagojr.com/journalsearch.php?q=0162-1459) · [DOI](https://doi.org/10.1198/016214506000001437) | Chương 2–4: cơ sở toán học của `pinball loss` & `Interval Score` (`src/bloodcast/ops/scoring.py`) |
+| **P2** | Romano, Patterson, & Candès (2019) | *NeurIPS 32* | **CORE / ICORE A\*** (*AI / Machine Learning*) · SCImago Proceedings: **SJR ≈ 2.15**, **H-index = 479** · ISSN `1049-5258` | [ICORE Portal](https://portal.core.edu.au/conf-ranks/?search=NeurIPS&by=all&source=CORE2023&sort=atitle&page=1) · [SCImago](https://www.scimagojr.com/journalsearch.php?q=1049-5258) · [arXiv](https://arxiv.org/abs/1905.03222) | Chương 2–4: cơ sở **CQR** khắc phục khoảng phân vị quá hẹp nhưng giữ độ rộng thích nghi (`calibration.py`) |
+| **P3** | Gibbs & Candès (2021) | *NeurIPS 34*, pp. 1660–1672 | **CORE / ICORE A\*** (*AI / Machine Learning*) · SCImago Proceedings: **SJR ≈ 2.15**, **H-index = 479** · ISSN `1049-5258` | [ICORE Portal](https://portal.core.edu.au/conf-ranks/?search=NeurIPS&by=all&source=CORE2023&sort=atitle&page=1) · [SCImago](https://www.scimagojr.com/journalsearch.php?q=1049-5258) · [arXiv](https://arxiv.org/abs/2106.00170) | Chương 2–4: cơ sở **ACI** thích nghi mức lỗi $\alpha_t$ trực tuyến khi chuỗi nhu cầu drift (`calibration.py`) |
+| **P4** | Chernozhukov, Fernández-Val, & Galichon (2010) *(bổ trợ)* | *Econometrica* 78(3), pp. 1093–1125 | **SCImago Q1** (*Economics and Econometrics*) · **SJR ≈ 19.94**, **H-index ≈ 242** · ISSN `0012-9682` | [SCImago](https://www.scimagojr.com/journalsearch.php?q=0012-9682) · [DOI](https://doi.org/10.3982/ECTA7880) | Chương 3–4: biện minh sắp xếp lại phân vị chống giao cắt (`QuantileSetModel`, `clean_quantiles`) |
+| **P5** | Makridakis et al. (2022) | *International Journal of Forecasting* 38(4), pp. 1365–1385 | **SCImago Q1** (*Decision Sciences* / *Business, Management & Accounting*) · **SJR ≈ 2.27**, **H-index = 135** · ISSN `0169-2070` | [SCImago](https://www.scimagojr.com/journalsearch.php?q=0169-2070) · [DOI](https://doi.org/10.1016/j.ijforecast.2021.10.009) | Chương 2, 4: benchmark M5 Uncertainty — chuẩn pinball loss, vai trò chính quy hóa, hiệu chỉnh hậu kỳ và độ khó chuỗi thưa |
+| **P6** | Motamedi, Li, & Down (2025) | *European Journal of Operational Research* 329(1), pp. 124–137 | **SCImago Q1** (*Management Science and Operations Research*) · **ABDC A\*** · **SJR ≈ 2.37**, **H-index ≈ 333** · ISSN `0377-2217` | [SCImago](https://www.scimagojr.com/journalsearch.php?q=0377-2217) · [DOI](https://doi.org/10.1016/j.ejor.2025.07.009) | Chương 1, 3, 5: neo miền ứng dụng máu chuẩn Q1 OR — liên kết dự báo ML với tồn kho hạn dùng ngắn và giải thích ranh giới phạm vi khóa luận |
 
 ---
 
@@ -186,16 +206,68 @@
 
 ---
 
-## 9. Hướng dẫn sử dụng khi viết báo cáo & Trả lời hội đồng bảo vệ
+## 9. [P1] Gneiting & Raftery (2007) — Quy tắc chấm điểm đúng cho dự báo xác suất & khoảng dự báo
+
+- **Trích dẫn:** Gneiting, T., & Raftery, A. E. (2007). *Strictly Proper Scoring Rules, Prediction, and Estimation*. Journal of the American Statistical Association (JASA), 102(477), pp. 359–378. DOI: [10.1198/016214506000001437](https://doi.org/10.1198/016214506000001437).
+- **Độ uy tín xác thực:** **SCImago Q1** (*Statistics and Probability*) · **SJR ≈ 3.79–4.10**, **H-index ≥ 241**, ISSN `0162-1459` ([SCImago](https://www.scimagojr.com/journalsearch.php?q=0162-1459)).
+- **Luận điểm trung tâm:**
+  - Dự báo xác suất phải tối đa hóa **độ sắc nét** (*sharpness* — khoảng đủ hẹp) dưới ràng buộc **độ chuẩn xác** (*calibration* — tần suất thực tế khớp mức danh nghĩa).
+  - Một **quy tắc chấm điểm đúng nghiêm ngặt** (*strictly proper scoring rule*) đảm bảo mô hình chỉ đạt điểm kỳ vọng tối ưu khi báo trung thực phân phối/phân vị thật — khác với **độ phủ đơn thuần** (*coverage*), vốn có thể bị gian lận bằng cách dự báo khoảng thật rộng.
+  - **Interval Score (§6.2):** với khoảng dự báo mức $(1 - \alpha)$ là $[l, u]$ (tại 80% thì $\alpha = 0{,}2$, $[l, u] = [q_{0{,}1}, q_{0{,}9}]$):
+    $$S_{\alpha}^{\text{int}}(l, u; y) = (u - l) + \frac{2}{\alpha}(l - y)\,\mathbb{I}\{y < l\} + \frac{2}{\alpha}(y - u)\,\mathbb{I}\{y > u\}$$
+    Trong khoảng vẫn bị phạt theo **độ rộng** $(u - l)$; rơi ra ngoài bị phạt **nặng hơn** theo tuyến tính của khoảng cách trượt ($2/\alpha = 10\times$ ở mức 80%), nhờ đó trượt nhẹ 1 túi không bị coi tệ ngang trượt 15 túi.
+- **Cầu nối đại số trực tiếp vào `bloodcast` (`src/bloodcast/ops/scoring.py` & `src/bloodcast/selection.py`):**
+  - Tổng hai hàm pinball tại $q_{0{,}1}$ và $q_{0{,}9}$ bằng đúng $\frac{\alpha}{2} S_{\alpha}^{\text{int}} = 0{,}1 \cdot S_{0{,}2}^{\text{int}}$, nên **Pinball trung bình trên `[0.1, 0.5, 0.9]`** bằng chính xác:
+    $$\text{Mean Pinball}(q_{0{,}1}, q_{0{,}5}, q_{0{,}9}; y) = \frac{1}{3}\Big(0{,}1 \cdot S_{0{,}2}^{\text{int}}(q_{0{,}1}, q_{0{,}9}; y) + 0{,}5\,|y - q_{0{,}5}|\Big)$$
+  - Nhờ đó, một thước đo duy nhất (đọc được trực tiếp theo đơn vị túi máu) đánh giá đồng thời **Interval Score chuẩn 80%** và **sai số tuyệt đối của trung vị $q_{0{,}5}$**.
+
+---
+
+## 10. [P2] Romano et al. (2019), [P3] Gibbs & Candès (2021) & [P4] Chernozhukov et al. (2010) — Hiệu chỉnh khoảng dự báo trực tuyến
+
+- **[P2] Romano, Y., Patterson, E., & Candès, E. J. (2019).** *Conformalized Quantile Regression*. Advances in Neural Information Processing Systems (NeurIPS), 32. ([arXiv:1905.03222](https://arxiv.org/abs/1905.03222)).
+  - **Độ uy tín xác thực:** **CORE / ICORE A\*** (*AI / ML*) · SCImago Proceedings **SJR ≈ 2.15**, **H-index = 479**, ISSN `1049-5258` ([ICORE](https://portal.core.edu.au/conf-ranks/?search=NeurIPS&by=all&source=CORE2023&sort=atitle&page=1) · [SCImago](https://www.scimagojr.com/journalsearch.php?q=1049-5258)).
+  - **Vấn đề giải quyết:** Hồi quy phân vị (`QR`) có độ rộng thích nghi theo từng ngày nhưng thường phủ thiếu ngoài mẫu; ngược lại, *split conformal regression* truyền thống đảm bảo độ phủ 80% nhờ lấy phân vị 80% của sai số tuyệt đối $|y - \hat{\mu}|$ trên tập hiệu chỉnh, nhưng lại cho **độ rộng cố định** mọi ngày.
+  - **Cơ chế CQR:** trên các ngày hiệu chỉnh chưa thấy nhãn, tính điểm lệch có dấu so với hai vách dự báo thô $[\hat{q}_{0{,}1}, \hat{q}_{0{,}9}]$:
+    $$E_i = \max(\hat{q}_{0{,}1}(x_i) - y_i,\;\; y_i - \hat{q}_{0{,}9}(x_i))$$
+    ($E_i > 0$: khoảng trượt bao nhiêu túi cần nới ra; $E_i \le 0$: lọt bên trong và còn dư bao nhiêu tới vách gần nhất). Lấy $Q$ ở vị trí $\lceil (n + 1)(1 - \alpha) \rceil$ rồi xuất $[\hat{q}_{0{,}1} - Q,\; \hat{q}_{0{,}9} + Q]$. Đạt bảo chứng độ phủ $\ge 1 - \alpha$ **không phụ thuộc phân phối** trong hữu hạn mẫu dưới giả định *exchangeability* mà vẫn giữ được độ rộng thích nghi.
+- **[P3] Gibbs, I., & Candès, E. J. (2021).** *Adaptive Conformal Inference Under Distribution Shift*. Advances in Neural Information Processing Systems (NeurIPS), 34, pp. 1660–1672. ([arXiv:2106.00170](https://arxiv.org/abs/2106.00170)).
+  - **Độ uy tín xác thực:** **CORE / ICORE A\*** (*AI / ML*) · SCImago Proceedings **SJR ≈ 2.15**, **H-index = 479**, ISSN `1049-5258`.
+  - **Cơ chế ACI:** vì dữ liệu nhu cầu máu theo thời gian có thể drift (vi phạm *exchangeability* của CQR tĩnh), ACI cập nhật trực tuyến mức lỗi mục tiêu theo sai sót vừa quan sát: $\alpha_{t+1} = \alpha_t + \gamma(\alpha_{\text{mục tiêu}} - \text{err}_t)$ (trượt liên tiếp thì $\alpha_t$ giảm → $Q$ nới rộng tự động; trúng liên tiếp thì thu gọn lại), đảm bảo tỷ lệ phủ dài hạn hội tụ đúng về $1 - \alpha_{\text{mục tiêu}}$ dưới phân phối dịch chuyển tùy ý.
+- **[P4 — Bổ trợ] Chernozhukov, V., Fernández-Val, I., & Galichon, A. (2010).** *Quantile and Probability Curves Without Crossing*. Econometrica, 78(3), pp. 1093–1125. DOI: [10.3982/ECTA7880](https://doi.org/10.3982/ECTA7880).
+  - **Độ uy tín xác thực:** **SCImago Q1** (*Economics and Econometrics*) · **SJR ≈ 19.94**, **H-index ≈ 242**, ISSN `0012-9682` ([SCImago](https://www.scimagojr.com/journalsearch.php?q=0012-9682)).
+  - **Đóng góp & ánh xạ:** chứng minh việc sắp xếp tăng dần các ước lượng phân vị riêng lẻ (*monotonic rearrangement*) loại bỏ giao cắt phân vị ($q_{0{,}1} > q_{0{,}5}$) đồng thời không làm tăng sai số — hiện thực trực tiếp trong `QuantileSetModel` (`models.py`) và `clean_quantiles` (`selection.py`).
+- **Ánh xạ tổng thể vào `src/bloodcast/ops/calibration.py`:** hiện thực CQR cửa sổ trượt 56 ngày (`gamma = 0` mặc định, có sẵn tùy chọn `gamma > 0` của ACI), **tách lớp hoàn toàn** với cổng chọn model (chỉ điều chỉnh khoảng hiển thị cho người dùng, không làm lệch việc so sánh mô hình ở gate/shadow).
+
+---
+
+## 11. [P5] Makridakis et al. (2022) & [P6] Motamedi, Li, & Down (2025) — Benchmark dự báo bất định & Miền ứng dụng ngân hàng máu
+
+- **[P5] Makridakis, S., Spiliotis, E., Assimakopoulos, V., Chen, Z., Gaba, A., Tsetlin, I., & Winkler, R. L. (2022).** *The M5 uncertainty competition: Results, findings and conclusions*. International Journal of Forecasting, 38(4), pp. 1365–1385. DOI: [10.1016/j.ijforecast.2021.10.009](https://doi.org/10.1016/j.ijforecast.2021.10.009).
+  - **Độ uy tín xác thực:** **SCImago Q1** (*Decision Sciences* / *Business, Management and Accounting*) · **SJR ≈ 2.27**, **H-index = 135**, ISSN `0169-2070` ([SCImago](https://www.scimagojr.com/journalsearch.php?q=0169-2070)).
+  - **Bốn bài học thực nghiệm khớp trực diện với `bloodcast`:**
+    1. Chuẩn hóa đánh giá dự báo bất định theo **Scaled Pinball Loss (SPL / WSPL)** trên 42.840 chuỗi nhu cầu ngày.
+    2. Cây gradient boosting (`LightGBM`) thống trị khi có **dữ liệu lớn xuyên chuỗi + kỹ nghệ đặc trưng + tinh chỉnh kỹ**; ngược lại, thiếu tinh chỉnh trên chuỗi đơn cỡ nhỏ dễ quá khớp — giải thích trực tiếp vì sao trong thực nghiệm của khóa luận, mô hình tuyến tính chính quy hóa (`Lasso + ResQ`) và `GBDT regularized` đều vượt xa `GBDT untuned V1`.
+    3. Hồi quy phân vị ML thô thường **lệch hiệu chỉnh ở đuôi** và cần tầng **hiệu chỉnh thống kê / phân phối phần dư hậu kỳ** (khớp cả `Lasso + ResQ` lẫn `CQR/ACI`).
+    4. Các chuỗi thưa, nhiều ngày bằng 0 (*intermittent demand*) vẫn rất khó với ML — củng cố quyết định sàng lọc sản phẩm (không ép chạy ML ngày cho chế phẩm thưa).
+- **[P6] Motamedi, M., Li, N., & Down, D. G. (2025).** *Optimal ordering policy for perishable products by incorporating demand forecasts*. European Journal of Operational Research (EJOR), 329(1), pp. 124–137. DOI: [10.1016/j.ejor.2025.07.009](https://doi.org/10.1016/j.ejor.2025.07.009).
+  - **Độ uy tín xác thực:** **SCImago Q1** (*Management Science and Operations Research*) · **ABDC A\*** · **SJR ≈ 2.37**, **H-index ≈ 333**, ISSN `0377-2217` ([SCImago](https://www.scimagojr.com/journalsearch.php?q=0377-2217)).
+  - **Đóng góp cốt lõi:** Cùng nhóm tác giả với bài benchmark Motamedi et al. (2024, *PLOS ONE* — Q1 *Multidisciplinary*), nghiên cứu này chứng minh trong bài toán tồn kho sản phẩm hạn dùng ngắn (đặc biệt là **tiểu cầu**), khi tích hợp dự báo nhu cầu ML trượt gốc vào tối ưu tồn kho, chính sách tối ưu là **base-stock phụ thuộc trạng thái** (có thể xấp xỉ thực tế bằng *affine heuristic*), giúp đồng thời giảm cả **thiếu máu** (*shortage*) lẫn **hết hạn hủy bỏ** (*wastage*).
+  - **Ánh xạ & ranh giới phạm vi khóa luận:** khẳng định giá trị nghiệp vụ thực tế của hệ thống MLOps giữ dự báo nhu cầu máu luôn chính xác và hiệu chỉnh tốt; đồng thời giải thích vì sao `bloodcast` xuất **dự báo nhu cầu phân vị `[q10, q50, q90]`** qua API chuẩn thay vì áp đặt công thức đặt hàng cố định (vốn cần chi phí thiếu/hủy, tồn kho theo tuổi túi và thời gian giao hàng riêng từng bệnh viện).
+
+---
+
+## 12. Hướng dẫn sử dụng khi viết báo cáo & Trả lời hội đồng bảo vệ
 
 ### Ánh xạ theo chương khóa luận
-- **Chương 1 (Đặt vấn đề):** Trích **Sculley et al. (2015)** (mã ML chỉ là phần nhỏ; hệ thống thất bại vì nợ kỹ thuật vận hành) kết hợp **Amershi et al. (2019)** (3 khác biệt giữa kỹ nghệ AI và phần mềm truyền thống) để đặt bài toán *tích hợp DevOps và MLOps quản lý trọn vòng đời mô hình AI*.
+- **Chương 1 (Đặt vấn đề):** Trích **Sculley et al. (2015)** (mã ML chỉ là phần nhỏ; nợ kỹ thuật tích tụ chi phí bảo trì), **Amershi et al. (2019)** (3 khác biệt giữa DevOps và MLOps), và **Motamedi et al. (2025, EJOR)** (giá trị thực tế của dự báo nhu cầu trong giảm thiếu/hủy chế phẩm máu).
 - **Chương 2 (Cơ sở lý thuyết):**
-  - *Phần DevOps & MLOps:* sơ đồ **vòng đời ML 9 giai đoạn** (**Amershi et al., 2019**), **4 nhóm thách thức triển khai thực tế** (**Paleyes et al., 2022**), **3 trụ cột vòng đời dữ liệu** (**Polyzotis et al., 2017**), và khung phân loại **nợ kỹ thuật ẩn** (**Sculley et al., 2015**).
-  - *Phần Chọn đặc trưng & Đánh giá chuỗi thời gian:* **Stability Selection** (**Meinshausen & Bühlmann, 2010**), giới hạn đa cộng tuyến của Lasso (**Zou & Hastie, 2005**), cross-validation chuỗi thời gian (**Bergmeir et al., 2018**), đánh giá **rolling-origin** (**Tashman, 2000**), và **moving-block bootstrap** (**Künsch, 1989**).
-- **Chương 3 (Thiết kế & Triển khai hệ thống):** Đối chiếu trực tiếp từng tầng của `bloodcast` (DevOps GitOps/Argo CD + MLOps DVC/Prefect/MLflow/Gate/Shadow/Prometheus/Privacy Guard + module `bloodcast/selection.py`) với các thách thức mà **Sculley (2015)**, **Paleyes (2022)** và **Polyzotis (2017)** đã chỉ ra.
-- **Chương 4 (Thực nghiệm ML & Tự động chọn đặc trưng):** Dùng **Meinshausen & Bühlmann (2010)** và **Zou & Hastie (2005)** để giải thích kết quả kiểm định nhiễu vs. tín hiệu cộng tuyến; dùng **Bergmeir et al. (2018)**, **Tashman (2000)** và **Künsch (1989)** để bảo vệ quy trình `TimeSeriesSplit`, đánh giá đa gốc mở rộng và khoảng tin cậy ghép cặp theo khối liên tục.
-- **Chương 5 (Thảo luận & Hạn chế):** Trích lại **Sculley et al. (2015)** (*abstraction debt*, *process management debt*), **Paleyes et al. (2022)** (*feedback loop* khi gắn vào đặt hàng thật), và **Zou & Hastie (2005)** (định hướng Elastic Net / chọn theo nhóm khi tương lai có dữ liệu xét nghiệm lâm sàng tương quan cao).
+  - *DevOps & MLOps:* **Amershi et al. (2019)** (9 giai đoạn), **Paleyes et al. (2022)** (4 giai đoạn triển khai + yếu tố tin cậy/bảo mật), **Polyzotis et al. (2017)** (vòng đời dữ liệu), **Sculley et al. (2015)** (nợ kỹ thuật).
+  - *Chọn đặc trưng & Đánh giá chuỗi thời gian:* **Meinshausen & Bühlmann (2010)**, **Zou & Hastie (2005)**, **Bergmeir et al. (2018)**, **Tashman (2000)**, **Künsch (1989)**.
+  - *Dự báo xác suất & Hiệu chỉnh:* **Gneiting & Raftery (2007)** (Proper Scoring / Interval Score), **Romano et al. (2019)** (CQR), **Gibbs & Candès (2021)** (ACI), **Chernozhukov et al. (2010)** (chống giao cắt phân vị), **Makridakis et al. (2022)** (M5 Uncertainty).
+- **Chương 3 (Thiết kế & Triển khai hệ thống):** Ánh xạ từng thành phần `bloodcast` vào khung của **Sculley (2015)**, **Paleyes (2022)**, **Polyzotis (2017)**, **Gneiting & Raftery (2007)** (`scoring.py`), **Romano (2019) / Gibbs (2021)** (`calibration.py`), **Chernozhukov (2010)** (`models.py`), và giải thích ranh giới tách rời *dự báo* với *chính sách đặt hàng* theo **Motamedi et al. (2025)**.
+- **Chương 4 (Thực nghiệm ML & Tự động chọn đặc trưng):** Dùng **Meinshausen & Bühlmann (2010)**, **Zou & Hastie (2005)**, **Bergmeir et al. (2018)**, **Tashman (2000)**, **Künsch (1989)** và **Makridakis et al. (2022)** để giải thích kết quả chọn đặc trưng, sự vượt trội của `Lasso + ResQ` / `GBDT regularized` so với `GBDT untuned V1`, và quyết định sàng lọc sản phẩm thưa.
+- **Chương 5 (Thảo luận & Hạn chế):** Trích **Sculley et al. (2015)** (*abstraction debt*, *process management debt*), **Paleyes et al. (2022)** (*feedback loop*, ngoại lệ không dùng *data augmentation* nhân tạo để tránh méo phân phối lâm sàng), **Zou & Hastie (2005)** (hướng mở rộng Elastic Net khi có biến lâm sàng tương quan), và **Motamedi et al. (2025)** (hướng ghép tầng tối ưu tồn kho ở bước phát triển tiếp theo).
 
 ### Câu hỏi hội đồng hay gặp & Câu trả lời nhanh
 - *"Em đã có DevOps (CI/CD, Docker, GitOps Argo CD) rồi, tại sao lại cần thêm MLOps?"*
@@ -208,10 +280,16 @@
   → Trích **Zou & Hastie (JRSS-B 2005)**: dưới đa cộng tuyến giữa các lag gần nhau, phạt $L_1$ thuần chia trọng số bất ổn giữa các cột tương quan khiến khoảng tin cậy từng cột vắt qua 0. Vì vậy khóa luận đối chiếu song song **chọn theo nhóm đặc trưng** (`select_group_tscv`) cho mô hình cây và ghi nhận rõ đánh đổi này.
 - *"Tại sao dùng khoảng tin cậy block-bootstrap 14 ngày thay vì t-test hoặc bootstrap từng ngày?"*
   → Trích **Künsch (Annals of Statistics 1989)** và **Tashman (IJF 2000)**: sai số dự báo theo ngày có tự tương quan theo tuần/đợt lễ nên bootstrap từng ngày làm hẹp giả tạo khoảng tin cậy, còn t-test trên trung bình phần dư chỉ kiểm định độ lệch (*bias*) chứ không so sánh độ chính xác (*pinball / RMSE*).
+- *"Tại sao chấm điểm chính bằng mean pinball loss thay vì RMSE hay độ phủ (coverage)?"*
+  → Trích **Gneiting & Raftery (JASA 2007)** và **Makridakis et al. (IJF 2022)**: RMSE chỉ đo điểm trung bình, còn coverage đơn thuần có thể gian lận bằng khoảng cực rộng. Mean pinball trên `[0.1, 0.5, 0.9]` tương đương đại số với tổ hợp **Interval Score 80%** (phạt độ rộng + $10\times$ khoảng cách trượt ngoài biên) cộng **MAE trung vị** — là quy tắc chấm điểm đúng nghiêm ngặt.
+- *"Vì sao phải thêm tầng CQR/ACI ở lúc phục vụ thay vì tin luôn khoảng phân vị của GBDT?"*
+  → Trích **Romano et al. (NeurIPS 2019)**, **Gibbs & Candès (NeurIPS 2021)** và **Makridakis et al. (IJF 2022)**: hồi quy phân vị cây trên dữ liệu cỡ nhỏ thường quá khớp và phủ thiếu ngoài mẫu; CQR dùng phân vị 80% của điểm lệch có dấu $E_i = \max(\hat{q}_{0{,}1} - y_i,\; y_i - \hat{q}_{0{,}9})$ để hiệu chỉnh về đúng độ phủ 80% mà vẫn giữ độ rộng thích nghi, còn ACI giữ ổn định độ phủ ngay cả khi chuỗi nhu cầu drift.
+- *"Tại sao hệ thống chỉ dự báo nhu cầu mà không tính luôn số túi máu cần đặt?"*
+  → Trích **Motamedi, Li, & Down (EJOR 2025)**: chính sách đặt máu tối ưu cho sản phẩm hạn dùng ngắn phụ thuộc thêm vào tồn kho hiện tại theo tuổi túi, thời gian giao hàng và tỷ lệ chi phí thiếu/hủy riêng từng bệnh viện. Khóa luận tách bạch lớp MLOps dự báo phân vị chuẩn hóa để có thể ghép vào bất kỳ chính sách đặt hàng nào ở tầng nghiệp vụ.
 
 ---
 
-## 10. Trích dẫn BibTeX chuẩn (Đã đối chiếu DOI & trang)
+## 13. Trích dẫn BibTeX chuẩn (Đã đối chiếu DOI & trang)
 
 ```bibtex
 % --- Ngày 1: DevOps, MLOps & Vòng đời dữ liệu ---
@@ -319,12 +397,76 @@
   year      = {1989},
   doi       = {10.1214/aos/1176347265}
 }
+
+% --- Ngày 3: Chấm điểm xác suất, Hiệu chỉnh trực tuyến & Miền nhu cầu máu ---
+@article{gneiting2007strictly,
+  author    = {Gneiting, Tilmann and Raftery, Adrian E.},
+  title     = {Strictly Proper Scoring Rules, Prediction, and Estimation},
+  journal   = {Journal of the American Statistical Association},
+  volume    = {102},
+  number    = {477},
+  pages     = {359--378},
+  year      = {2007},
+  doi       = {10.1198/016214506000001437}
+}
+
+@inproceedings{romano2019conformalized,
+  author    = {Romano, Yaniv and Patterson, Evan and Cand{\`e}s, Emmanuel J.},
+  title     = {Conformalized Quantile Regression},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {32},
+  year      = {2019},
+  url       = {https://arxiv.org/abs/1905.03222}
+}
+
+@inproceedings{gibbs2021adaptive,
+  author    = {Gibbs, Isaac and Cand{\`e}s, Emmanuel J.},
+  title     = {Adaptive Conformal Inference Under Distribution Shift},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {34},
+  pages     = {1660--1672},
+  year      = {2021},
+  url       = {https://arxiv.org/abs/2106.00170}
+}
+
+@article{chernozhukov2010quantile,
+  author    = {Chernozhukov, Victor and Fern{\'a}ndez-Val, Iv{\'a}n and Galichon, Alfred},
+  title     = {Quantile and Probability Curves Without Crossing},
+  journal   = {Econometrica},
+  volume    = {78},
+  number    = {3},
+  pages     = {1093--1125},
+  year      = {2010},
+  doi       = {10.3982/ECTA7880}
+}
+
+@article{makridakis2022m5,
+  author    = {Makridakis, Spyros and Spiliotis, Evangelos and Assimakopoulos, Vassilios and Chen, Zhi and Gaba, Anil and Tsetlin, Ilia and Winkler, Robert L.},
+  title     = {The M5 uncertainty competition: Results, findings and conclusions},
+  journal   = {International Journal of Forecasting},
+  volume    = {38},
+  number    = {4},
+  pages     = {1365--1385},
+  year      = {2022},
+  doi       = {10.1016/j.ijforecast.2021.10.009}
+}
+
+@article{motamedi2025optimal,
+  author    = {Motamedi, Maryam and Li, Na and Down, Douglas G.},
+  title     = {Optimal ordering policy for perishable products by incorporating demand forecasts},
+  journal   = {European Journal of Operational Research},
+  volume    = {329},
+  number    = {1},
+  pages     = {124--137},
+  year      = {2025},
+  doi       = {10.1016/j.ejor.2025.07.009}
+}
 ```
 
 ---
 
-## 11. Tiến độ cập nhật Knowledge Base
+## 14. Tiến độ cập nhật Knowledge Base
 
 - [x] **Ngày 1 — Nền tảng DevOps & MLOps (đã hoàn tất):** Sculley et al. (2015, NeurIPS A\*), Paleyes et al. (2022, ACM CSUR Q1), Amershi et al. (2019, ICSE A\*), Polyzotis et al. (2017, SIGMOD A\*).
 - [x] **Ngày 2 — Chọn đặc trưng & Đánh giá chuỗi thời gian (đã hoàn tất):** Meinshausen & Bühlmann (2010, JRSS-B Q1), Zou & Hastie (2005, JRSS-B Q1), Bergmeir et al. (2018, CSDA Q1), Tashman (2000, IJF Q1), Künsch (1989, Annals of Statistics Q1).
-- [ ] **Ngày 3 — Dự báo phân vị, Hiệu chỉnh trực tuyến & Miền nhu cầu máu (chờ đọc & bổ sung):** Gneiting & Raftery (2007, JASA Q1), Romano et al. (2019, NeurIPS A\*), Gibbs & Candès (2021, NeurIPS A\*), Makridakis et al. (2022, IJF Q1), Motamedi, Li, & Down (2025, EJOR Q1 / ABDC A\*).
+- [x] **Ngày 3 — Dự báo phân vị, Hiệu chỉnh trực tuyến & Miền nhu cầu máu (đã hoàn tất):** Gneiting & Raftery (2007, JASA Q1), Romano et al. (2019, NeurIPS A\*), Gibbs & Candès (2021, NeurIPS A\*), Chernozhukov et al. (2010, Econometrica Q1), Makridakis et al. (2022, IJF Q1), Motamedi, Li, & Down (2025, EJOR Q1 / ABDC A\*).
