@@ -1,7 +1,10 @@
 # 03 — Cơ sở học thuật nền tảng về MLOps & Vòng đời Mô hình AI (Knowledge Base)
 
-> Tổng hợp các bài báo bình duyệt chuẩn **SCImago Q1 (đúng chuyên ngành)** hoặc **CORE A\*** phục vụ Chương 1 (Đặt vấn đề), Chương 2 (Cơ sở lý thuyết), Chương 3 (Kiến trúc hệ thống DevOps/MLOps) và Chương 5 (Đánh giá & Hạn chế) của khóa luận.
-> Tài liệu này được cập nhật cuốn chiếu theo tiến độ đọc. **Đợt 1 (Ngày 1 — đã đọc & xác nhận):** 3 bài trụ cột về DevOps/MLOps (`Sculley et al. 2015`, `Paleyes et al. 2022`, `Amershi et al. 2019`) kèm 1 bài bổ trợ về vòng đời dữ liệu (`Polyzotis et al. 2017/2018`).
+> Tổng hợp các bài báo bình duyệt chuẩn **SCImago Q1 (đúng chuyên ngành)** hoặc **CORE A\*** phục vụ Chương 1 (Đặt vấn đề), Chương 2 (Cơ sở lý thuyết), Chương 3 (Kiến trúc hệ thống DevOps/MLOps), Chương 4 (Thực nghiệm ML) và Chương 5 (Đánh giá & Hạn chế) của khóa luận.
+> Tài liệu này được cập nhật cuốn chiếu theo tiến độ đọc:
+> - **Đợt 1 (Ngày 1 — đã đọc & xác nhận):** 3 bài trụ cột DevOps/MLOps (`Sculley et al. 2015`, `Paleyes et al. 2022`, `Amershi et al. 2019`) + 1 bài bổ trợ quản trị dữ liệu (`Polyzotis et al. 2017`).
+> - **Đợt 2 (Ngày 2 — đã đọc & xác nhận):** 5 bài Q1 về chọn đặc trưng, đa cộng tuyến và đánh giá chuỗi thời gian (`Meinshausen & Bühlmann 2010`, `Zou & Hastie 2005`, `Bergmeir et al. 2018`, `Tashman 2000`, `Künsch 1989`).
+>
 > **Bảo mật:** tài liệu chỉ chứa kiến thức học thuật và ánh xạ kiến trúc mã nguồn, không ghi bất kỳ số liệu nào sinh ra từ dữ liệu bệnh viện.
 
 ---
@@ -26,19 +29,37 @@
 | Technical debt | Nợ kỹ thuật | Chi phí bảo trì tăng dần về sau do các giải pháp làm nhanh, thiếu chuẩn hóa hoặc thiếu kiểm thử ở hiện tại |
 | Training-serving skew | Lệch giữa lúc huấn luyện và lúc phục vụ | Khác biệt trong cách biến đổi đặc trưng hoặc phân phối dữ liệu giữa môi trường huấn luyện offline và môi trường dự báo thực tế |
 | Undeclared consumer | Bên tiêu thụ không khai báo | Hệ thống khác đọc trực tiếp file/bảng nội bộ của mô hình thay vì qua API có hợp đồng, gây hỏng dây chuyền khi đổi cấu trúc |
+| Autocorrelation | Tự tương quan | Giá trị chuỗi thời gian ở các ngày gần nhau phụ thuộc lẫn nhau (ví dụ nhu cầu hôm nay liên hệ với hôm qua hoặc cùng thứ tuần trước) |
+| Collinearity / Multicollinearity | Cộng tuyến / Đa cộng tuyến | Nhiều biến đầu vào tương quan mạnh với nhau (ví dụ `yesterday_Usage`, `lastWeek_Usage` và các lag), khiến hồi quy tuyến tính khó tách công trạng từng biến |
+| Elastic Net | Chính quy hóa tổ hợp L1 + L2 | Kết hợp phạt `L1` (Lasso, tạo thưa) và phạt `L2` (Ridge, gom nhóm biến tương quan) để giữ ổn định khi có đa cộng tuyến |
+| False discovery / False positive | Chọn nhầm biến nhiễu | Quy tắc chọn đặc trưng giữ lại một biến thực chất không có quan hệ gì với mục tiêu |
+| Moving-block bootstrap | Lấy mẫu lặp theo khối trượt | Lấy mẫu lại từng khối liên tiếp nhiều ngày (ví dụ 14 ngày) thay vì từng ngày đơn lẻ để bảo toàn tự tương quan khi ước lượng khoảng tin cậy |
+| Rolling-origin evaluation | Đánh giá trượt gốc thời gian | Lặp lại việc huấn luyện trên quá khứ và dự báo tương lai ở nhiều mốc thời gian kế tiếp nhau (cửa sổ mở rộng hoặc cửa sổ trượt) thay vì chỉ chia 1 lần |
+| Stability selection | Chọn biến dựa trên độ ổn định | Chạy thuật toán chọn biến lặp lại trên nhiều mẫu con/bootstrap và chỉ giữ những biến xuất hiện ổn định nhằm kiểm soát số biến nhiễu chọn nhầm |
+| Support recovery | Khôi phục tập biến thật | Khả năng xác định đúng tập biến thực sự có hệ số khác 0 (khác với tối ưu thuần sai số dự báo) |
 
 ---
 
-## 0. Tóm tắt nhanh & Bảng đối chiếu xếp hạng SCImago / ICORE (Ngày 1 — Đã xác nhận)
+## 0. Tóm tắt nhanh & Bảng đối chiếu xếp hạng SCImago / ICORE (Ngày 1 & Ngày 2 — Đã xác nhận)
 
 > **Lưu ý về hệ thống xếp hạng:** SCImago (SJR) chỉ gán phân vị **Q1–Q4** cho **tạp chí** (*Journals*); với **hội nghị Khoa học Máy tính** (*Conferences and Proceedings*), chuẩn quốc tế tương đương là **ICORE / CORE** (**A\*** = hạng cao nhất, hội nghị đầu ngành), đi kèm chỉ số SJR / H-index của kỷ yếu hội nghị trên Scopus/SCImago.
 
+### Đợt 1 — DevOps, MLOps & Vòng đời Dữ liệu
 | Mã | Bài báo | Nơi công bố | Xếp hạng & Chỉ số xác thực (đúng chuyên ngành) | Liên kết đối chiếu chính thức | Dùng ở đâu trong khóa luận |
 |---|---|---|---|---|---|
 | **M1** | Sculley et al. (2015) | *NeurIPS 28*, pp. 2503–2511 | **CORE / ICORE A\*** (*AI / Machine Learning*) · SCImago Proceedings: **SJR ≈ 2.15**, **H-index = 479** · ISSN `1049-5258` | [ICORE Portal](https://portal.core.edu.au/conf-ranks/?search=NeurIPS&by=all&source=CORE2023&sort=atitle&page=1) · [SCImago](https://www.scimagojr.com/journalsearch.php?q=1049-5258) | Chương 1–3, 5: nợ kỹ thuật ẩn, CACE, kiểm thử dữ liệu, chống *pipeline jungle* và nợ cấu hình |
 | **M2** | Paleyes, Urma, & Lawrence (2022) | *ACM Computing Surveys* 55(6), Art. 118, pp. 1–29 | **SCImago Q1** (*Computer Science (miscellaneous)* & *Theoretical Computer Science*) · **SJR ≈ 5.99**, **H-index ≥ 260** · ISSN `0360-0300` / `1557-7341` | [SCImago](https://www.scimagojr.com/journalsearch.php?q=0360-0300) · [DOI](https://doi.org/10.1145/3533378) | Chương 2–3: thách thức triển khai thực tế theo 4 giai đoạn vòng đời + tin cậy, giải thích & bảo mật |
 | **M3** | Amershi et al. (2019) | *ICSE-SEIP 2019*, pp. 291–300 | **CORE / ICORE A\*** (*Software Engineering*) · SCImago Proceedings: **SJR ≈ 1.61** · Google Scholar h5-index ≈ 98 (*Software Systems*) | [ICORE Portal](https://portal.core.edu.au/conf-ranks/?search=ICSE&by=all&source=CORE2023&sort=atitle&page=1) · [SCImago](https://www.scimagojr.com/journalsearch.php?q=Proceedings+-+International+Conference+on+Software+Engineering) · [DOI](https://doi.org/10.1109/ICSE-SEIP.2019.00042) | Chương 1–2: quy trình ML 9 giai đoạn & 3 khác biệt căn bản giữa DevOps phần mềm và MLOps |
 | **M4** | Polyzotis et al. (2017) *(bổ trợ)* | *ACM SIGMOD 2017*, pp. 1723–1726 *(bản mở rộng 2018 ở SIGMOD Record)* | **Bản chính (SIGMOD 2017): CORE / ICORE A\*** (*Data Management / Databases*). *(Lưu ý: bản survey mở rộng trên SIGMOD Record 2018, ISSN `0163-5808`, xếp **SCImago Q2** — SJR ≈ 0.63, H-index ≥ 151 — chỉ dùng đọc thêm, ưu tiên trích bản SIGMOD 2017 hạng A\*)* | [ICORE Portal](https://portal.core.edu.au/conf-ranks/?search=SIGMOD&by=all&source=CORE2023&sort=atitle&page=1) · [DOI SIGMOD '17](https://doi.org/10.1145/3035918.3054782) · [SCImago SIGMOD Record](https://www.scimagojr.com/journalsearch.php?q=0163-5808) | Chương 2–3: vòng đời dữ liệu sản xuất, xác thực lược đồ, chống *training-serving skew* và tiến hóa lược đồ |
+
+### Đợt 2 — Chọn Đặc trưng, Đa cộng tuyến & Đánh giá Chuỗi thời gian
+| Mã | Bài báo | Nơi công bố | Xếp hạng & Chỉ số xác thực (đúng chuyên ngành) | Liên kết đối chiếu chính thức | Dùng ở đâu trong khóa luận |
+|---|---|---|---|---|---|
+| **S1** | Meinshausen & Bühlmann (2010) | *JRSS-B* 72(4), pp. 417–473 | **SCImago Q1** (*Statistics and Probability*) · **SJR ≈ 3.73**, **H-index = 165** · ISSN `1369-7412` / `1467-9868` | [SCImago](https://www.scimagojr.com/journalsearch.php?q=1369-7412) · [DOI](https://doi.org/10.1111/j.1467-9868.2010.00740.x) | Chương 2, 4: giải thích vì sao `LassoCV` thuần chọn nhầm nhiễu và cơ sở kiểm soát dương tính giả bằng độ ổn định lặp mẫu |
+| **S2** | Zou & Hastie (2005) | *JRSS-B* 67(2), pp. 301–320 | **SCImago Q1** (*Statistics and Probability*) · **SJR ≈ 3.73**, **H-index = 165** · ISSN `1369-7412` / `1467-9868` | [SCImago](https://www.scimagojr.com/journalsearch.php?q=1369-7412) · [DOI](https://doi.org/10.1111/j.1467-9868.2005.00503.x) | Chương 2, 4–5: giải thích vì sao Lasso đơn lẻ bất ổn dưới đa cộng tuyến (các lag / biến lâm sàng tương quan) và hướng chọn theo nhóm / Elastic Net |
+| **S3** | Bergmeir, Hyndman, & Koo (2018) | *CSDA* 120, pp. 70–83 | **SCImago Q1** (*Statistics and Probability*, *Computational Mathematics*) · **SJR ≈ 0.93**, **H-index = 177** · ISSN `0167-9473` | [SCImago](https://www.scimagojr.com/journalsearch.php?q=0167-9473) · [DOI](https://doi.org/10.1016/j.csda.2017.11.003) | Chương 2, 4: biện minh ranh giới hợp lệ của K-fold CV trên chuỗi tự hồi quy và lý do dùng `TimeSeriesSplit` trong `Pipeline` + khối theo ngày lịch |
+| **S4** | Tashman (2000) | *International Journal of Forecasting* 16(4), pp. 437–450 | **SCImago Q1** (*Decision Sciences* / *Business, Management & Accounting*) · **SJR ≈ 2.27**, **H-index = 135** · ISSN `0169-2070` | [SCImago](https://www.scimagojr.com/journalsearch.php?q=0169-2070) · [DOI](https://doi.org/10.1016/s0169-2070(00)00065-0) | Chương 2, 4: chuẩn đánh giá trượt gốc thời gian (*rolling-origin*) đa mốc thay vì chia 1 tập kiểm thử cố định |
+| **S5** | Künsch (1989) | *The Annals of Statistics* 17(3), pp. 1217–1241 | **SCImago Q1** (*Statistics and Probability*; *Statistics, Probability & Uncertainty*) · **SJR ≈ 3.70**, **H-index = 213** · ISSN `0090-5364` / `2168-8966` | [SCImago](https://www.scimagojr.com/journalsearch.php?q=0090-5364) · [DOI](https://doi.org/10.1214/aos/1176347265) | Chương 2, 4: nền tảng *moving-block bootstrap* cho chuỗi phụ thuộc theo thời gian (`contiguous_block_indices`, `paired_metric_gain`) |
 
 ---
 
@@ -115,28 +136,85 @@
 
 ---
 
-## 5. Hướng dẫn sử dụng khi viết báo cáo & Trả lời hội đồng bảo vệ
+## 5. [S1] Meinshausen & Bühlmann (2010) — Stability Selection (Kiểm soát biến nhiễu trong chọn đặc trưng)
+
+- **Trích dẫn:** Meinshausen, N., & Bühlmann, P. (2010). *Stability Selection*. Journal of the Royal Statistical Society: Series B (Statistical Methodology), 72(4), pp. 417–473. DOI: [10.1111/j.1467-9868.2010.00740.x](https://doi.org/10.1111/j.1467-9868.2010.00740.x).
+- **Độ uy tín xác thực:** **SCImago Q1** (*Statistics and Probability*) · **SJR ≈ 3.73**, **H-index = 165**, ISSN `1369-7412` / `1467-9868` ([SCImago](https://www.scimagojr.com/journalsearch.php?q=1369-7412)).
+- **Luận điểm trung tâm:**
+  - Việc chọn tham số phạt $\lambda$ của Lasso bằng cross-validation tối ưu hóa **sai số dự báo**, không tối ưu hóa **khôi phục tập biến thật** (*support recovery*). Hệ quả là `LassoCV` thuần thường chọn $\lambda$ quá nhỏ và giữ lại nhiều **biến nhiễu** (*false positives*).
+  - **Stability selection** khắc phục bằng cách lặp lại quá trình chọn biến trên nhiều mẫu con (*subsampling / resampling*) và chỉ giữ những biến có xác suất được chọn vượt ngưỡng ổn định $\pi_{\text{thr}}$ — qua đó thiết lập **cận trên hữu hạn mẫu cho số biến nhiễu chọn nhầm kỳ vọng** (*expected number of falsely selected variables*) và giảm hẳn độ nhạy với việc chọn đúng một giá trị $\lambda$ duy nhất.
+- **Ánh xạ thẳng vào `bloodcast`:**
+  - Là cơ sở trực tiếp để phản biện quy tắc "hệ số `LassoCV` khác 0 là biến quan trọng" trong bài benchmark Motamedi et al. (2024): thực nghiệm hiệu chuẩn nhiễu (`run_noise_calibration` trong `src/bloodcast/selection.py`) chứng minh `LassoCV` thuần giữ tỷ lệ cao các cột nhiễu dịch thời gian, trong khi kết hợp lọc độ ổn định bằng khoảng tin cậy 95% block-bootstrap (`select_lasso_bootstrap`) triệt tiêu gần như hoàn toàn dương tính giả.
+
+---
+
+## 6. [S2] Zou & Hastie (2005) — Elastic Net & Giới hạn của Lasso khi có đa cộng tuyến
+
+- **Trích dẫn:** Zou, H., & Hastie, T. (2005). *Regularization and Variable Selection via the Elastic Net*. Journal of the Royal Statistical Society: Series B (Statistical Methodology), 67(2), pp. 301–320. DOI: [10.1111/j.1467-9868.2005.00503.x](https://doi.org/10.1111/j.1467-9868.2005.00503.x).
+- **Độ uy tín xác thực:** **SCImago Q1** (*Statistics and Probability*) · **SJR ≈ 3.73**, **H-index = 165**, ISSN `1369-7412` / `1467-9868` ([SCImago](https://www.scimagojr.com/journalsearch.php?q=1369-7412)).
+- **Luận điểm trung tâm:**
+  - Bài báo chỉ ra điểm yếu cấu trúc của phạt $L_1$ thuần (Lasso): khi tồn tại một **nhóm biến tương quan mạnh** (*correlated predictors*), Lasso có xu hướng chọn gần như tùy ý **một biến đại diện** và triệt tiêu các biến còn lại — khiến kết quả chọn từng cột đơn lẻ trở nên bất ổn giữa các lần lấy mẫu.
+  - Phạt tổ hợp **Elastic Net** ($\lambda_1 \|\beta\|_1 + \lambda_2 \|\beta\|_2^2$) tạo ra **hiệu ứng gom nhóm** (*grouping effect*), giữ các biến tương quan mạnh cùng vào hoặc cùng ra thay vì tự triệt tiêu lẫn nhau.
+- **Ánh xạ thẳng vào `bloodcast`:**
+  - Giải thích rõ ràng hiện tượng thực nghiệm quan sát thấy trong `notebooks/lasso_predictor_selection.ipynb` và `notebooks/automated_selection_cycle.ipynb`: khi các biến lịch sử (`yesterday_Usage`, `lastWeek_Usage`, các lag) hoặc biến thời tiết (`temp_max`, `temp_min`) tương quan với nhau, bộ lọc từng cột bằng Lasso + bootstrap có thể bị suy giảm độ nhạy (**false negatives** — được đo minh bạch qua chế độ `mode="collinear"` trong `run_planted_signal_calibration`).
+  - Lý giải trực tiếp quyết định kiến trúc dùng **chọn theo nhóm đặc trưng (`select_group_tscv`)** cho mô hình cây (`GBDT regularized`), đồng thời vạch sẵn lộ trình dùng Elastic Net bên trong nhóm nếu tương lai bệnh viện bổ sung hàng chục chỉ số xét nghiệm/khoa phòng tương quan cao.
+
+---
+
+## 7. [S3] Bergmeir, Hyndman, & Koo (2018) — Tính hợp lệ của Cross-Validation trên chuỗi thời gian tự hồi quy
+
+- **Trích dẫn:** Bergmeir, C., Hyndman, R. J., & Koo, B. (2018). *A Note on the Validity of Cross-Validation for Evaluating Autoregressive Time Series Prediction*. Computational Statistics & Data Analysis, 120, pp. 70–83. DOI: [10.1016/j.csda.2017.11.003](https://doi.org/10.1016/j.csda.2017.11.003).
+- **Độ uy tín xác thực:** **SCImago Q1** (*Statistics and Probability*, *Computational Mathematics*, *Computational Theory and Mathematics*) · **SJR ≈ 0.93**, **H-index = 177**, ISSN `0167-9473` ([SCImago](https://www.scimagojr.com/journalsearch.php?q=0167-9473)).
+- **Luận điểm trung tâm:**
+  - Bài báo chứng minh rằng với các mô hình **thuần tự hồi quy** (*purely autoregressive*) đã đặc tả đủ lag sao cho **phần dư không còn tự tương quan**, K-fold CV tiêu chuẩn có thể hợp lệ về mặt thống kê và cho phương sai thấp hơn chia một lần.
+  - Tuy nhiên, giả định này **không còn tự động đúng** khi chuỗi có phần dư vẫn còn tự tương quan, có xu hướng/biến đổi phân phối, có khoảng trống thời gian hoặc khi bước tiền xử lý (như chuẩn hóa `StandardScaler`) được khớp trên toàn bộ tập dữ liệu trước khi chia fold.
+- **Ánh xạ thẳng vào `bloodcast`:**
+  - Cho câu trả lời cân bằng, chặt chẽ trước hội đồng: không bác bỏ cực đoan K-fold của Motamedi et al. (2024), nhưng chọn thiết kế **an toàn hơn về nhân quả thời gian** trong `src/bloodcast/selection.py` — đặt `StandardScaler` vào bên trong `Pipeline` kèm `TimeSeriesSplit(5)` cho `LassoResQModel`, và dùng **khối kiểm định theo ranh giới ngày lịch (`calendar_cv_blocks`)** cho `select_group_tscv` để không bao giờ kéo giãn một fold vượt qua tháng bị thiếu dữ liệu.
+
+---
+
+## 8. [S4] Tashman (2000) & [S5] Künsch (1989) — Đánh giá Rolling-Origin và Block Bootstrap cho chuỗi phụ thuộc
+
+- **[S4] Tashman, L. J. (2000).** *Out-of-sample tests of forecasting accuracy: an analysis and review*. International Journal of Forecasting, 16(4), pp. 437–450. DOI: [10.1016/s0169-2070(00)00065-0](https://doi.org/10.1016/s0169-2070(00)00065-0).
+  - **Độ uy tín xác thực:** **SCImago Q1** (*Decision Sciences* / *Business, Management and Accounting*) · **SJR ≈ 2.27**, **H-index = 135**, ISSN `0169-2070` ([SCImago](https://www.scimagojr.com/journalsearch.php?q=0169-2070)).
+  - **Đóng góp cốt lõi:** Khẳng định việc đánh giá trên một gốc chia duy nhất (*fixed-origin split*) dễ bị chi phối bởi biến cố cục bộ của đúng giai đoạn đó; chuẩn mực cho dự báo là **đánh giá trượt gốc thời gian** (*rolling-origin / recalibration evaluation*) cập nhật mốc dự báo liên tiếp theo cửa sổ mở rộng (*expanding*) hoặc cửa sổ trượt (*sliding*) để phản ánh đúng vận hành thực tế.
+  - **Ánh xạ vào `bloodcast`:** Nền tảng của `src/bloodcast/backtest.py`, `expanding_origins` trong `notebooks/lasso_predictor_selection.ipynb` và chu trình `replay_selection_cycle` trong `src/bloodcast/selection.py` (cửa sổ mở rộng bảo toàn đầy đủ mùa lễ/Tết khi lịch sử còn ngắn).
+- **[S5] Künsch, H. R. (1989).** *The Jackknife and the Bootstrap for General Stationary Observations*. The Annals of Statistics, 17(3), pp. 1217–1241. DOI: [10.1214/aos/1176347265](https://doi.org/10.1214/aos/1176347265).
+  - **Độ uy tín xác thực:** **SCImago Q1** (*Statistics and Probability*; *Statistics, Probability and Uncertainty*) · **SJR ≈ 3.70**, **H-index = 213**, ISSN `0090-5364` / `2168-8966` ([SCImago](https://www.scimagojr.com/journalsearch.php?q=0090-5364)).
+  - **Đóng góp cốt lõi:** Đề xuất **moving-block bootstrap**: thay vì lấy mẫu lặp từng quan sát độc lập (làm vỡ cấu trúc tự tương quan và khiến khoảng tin cậy bị hẹp giả tạo), ta lấy mẫu lặp các **khối liên tiếp độ dài $l$** để bảo toàn cấu trúc phụ thuộc ngắn hạn của chuỗi thời gian.
+  - **Ánh xạ vào `bloodcast`:** Nền tảng toán học trực tiếp của `contiguous_block_indices` và `paired_metric_gain` (`src/bloodcast/selection.py`) — lấy mẫu lặp theo cặp các khối 14 ngày liên tục **nằm trọn bên trong từng đoạn ngày không đứt quãng** (không vòng nối cuối-về-đầu và không bắc cầu qua tháng bị thiếu dữ liệu), thay thế cho kiểm định t-test trên phần dư trung bình vốn chỉ đo độ lệch (*bias*) chứ không đo độ chính xác.
+
+---
+
+## 9. Hướng dẫn sử dụng khi viết báo cáo & Trả lời hội đồng bảo vệ
 
 ### Ánh xạ theo chương khóa luận
 - **Chương 1 (Đặt vấn đề):** Trích **Sculley et al. (2015)** (mã ML chỉ là phần nhỏ; hệ thống thất bại vì nợ kỹ thuật vận hành) kết hợp **Amershi et al. (2019)** (3 khác biệt giữa kỹ nghệ AI và phần mềm truyền thống) để đặt bài toán *tích hợp DevOps và MLOps quản lý trọn vòng đời mô hình AI*.
 - **Chương 2 (Cơ sở lý thuyết):**
-  - Trình bày sơ đồ **vòng đời ML 9 giai đoạn** từ **Amershi et al. (2019)**.
-  - Trình bày **4 nhóm thách thức triển khai thực tế** (dữ liệu, huấn luyện, xác minh, triển khai + tin cậy/bảo mật) từ **Paleyes et al. (2022)** và **3 trụ cột vòng đời dữ liệu** từ **Polyzotis et al. (2017/2018)**.
-  - Dùng phân loại **nợ kỹ thuật ẩn** của **Sculley et al. (2015)** làm tiêu chuẩn đánh giá chất lượng thiết kế hệ thống.
-- **Chương 3 (Thiết kế & Triển khai hệ thống):** Đối chiếu trực tiếp từng tầng của `bloodcast` (DevOps GitOps/Argo CD + MLOps DVC/Prefect/MLflow/Gate/Shadow/Prometheus/Privacy Guard) với các thách thức mà **Sculley (2015)**, **Paleyes (2022)** và **Polyzotis (2018)** đã chỉ ra.
-- **Chương 5 (Thảo luận & Hạn chế):** Trích lại **Sculley et al. (2015)** để tự phân tích trung thực 2 khoản nợ còn lại (*abstraction debt* với `StatsModel`, *process management debt* khi mở rộng đa chế phẩm) và **Paleyes et al. (2022)** cho bài toán *feedback loop* khi dự báo nhu cầu máu gắn vào quyết định đặt hàng thật.
+  - *Phần DevOps & MLOps:* sơ đồ **vòng đời ML 9 giai đoạn** (**Amershi et al., 2019**), **4 nhóm thách thức triển khai thực tế** (**Paleyes et al., 2022**), **3 trụ cột vòng đời dữ liệu** (**Polyzotis et al., 2017**), và khung phân loại **nợ kỹ thuật ẩn** (**Sculley et al., 2015**).
+  - *Phần Chọn đặc trưng & Đánh giá chuỗi thời gian:* **Stability Selection** (**Meinshausen & Bühlmann, 2010**), giới hạn đa cộng tuyến của Lasso (**Zou & Hastie, 2005**), cross-validation chuỗi thời gian (**Bergmeir et al., 2018**), đánh giá **rolling-origin** (**Tashman, 2000**), và **moving-block bootstrap** (**Künsch, 1989**).
+- **Chương 3 (Thiết kế & Triển khai hệ thống):** Đối chiếu trực tiếp từng tầng của `bloodcast` (DevOps GitOps/Argo CD + MLOps DVC/Prefect/MLflow/Gate/Shadow/Prometheus/Privacy Guard + module `bloodcast/selection.py`) với các thách thức mà **Sculley (2015)**, **Paleyes (2022)** và **Polyzotis (2017)** đã chỉ ra.
+- **Chương 4 (Thực nghiệm ML & Tự động chọn đặc trưng):** Dùng **Meinshausen & Bühlmann (2010)** và **Zou & Hastie (2005)** để giải thích kết quả kiểm định nhiễu vs. tín hiệu cộng tuyến; dùng **Bergmeir et al. (2018)**, **Tashman (2000)** và **Künsch (1989)** để bảo vệ quy trình `TimeSeriesSplit`, đánh giá đa gốc mở rộng và khoảng tin cậy ghép cặp theo khối liên tục.
+- **Chương 5 (Thảo luận & Hạn chế):** Trích lại **Sculley et al. (2015)** (*abstraction debt*, *process management debt*), **Paleyes et al. (2022)** (*feedback loop* khi gắn vào đặt hàng thật), và **Zou & Hastie (2005)** (định hướng Elastic Net / chọn theo nhóm khi tương lai có dữ liệu xét nghiệm lâm sàng tương quan cao).
 
 ### Câu hỏi hội đồng hay gặp & Câu trả lời nhanh
 - *"Em đã có DevOps (CI/CD, Docker, GitOps Argo CD) rồi, tại sao lại cần thêm MLOps?"*
   → Trích **Amershi et al. (ICSE 2019)** và **Sculley et al. (NeurIPS 2015)**: DevOps quản lý mã nguồn và hạ tầng tất định; còn AI chịu chi phối bởi dữ liệu biến động theo thời gian, ràng buộc chéo giữa đặc trưng và mô hình (CACE), nên bắt buộc phải có quản lý phiên bản dữ liệu/mô hình, kiểm thử thống kê ngoài mẫu (gate/shadow) và giám sát suy giảm sau triển khai.
 - *"Làm sao đảm bảo hệ thống vẫn chịu được khi tương lai bệnh viện bổ sung thêm dữ liệu xét nghiệm/lâm sàng mới?"*
-  → Trích **Polyzotis et al. (SIGMOD 2017/2018)** và **Paleyes et al. (ACM CSUR 2022)**: tách lớp xác thực lược đồ + bộ tạo đặc trưng dùng chung + cơ chế Champion/Challenger theo phiên bản. Mô hình V2 dùng tập đầu vào mở rộng sẽ chạy shadow song song với V1 trên cùng ngày đánh giá; nếu nguồn dữ liệu mới gây nhiễu hoặc lỗi, cổng chất lượng và shadow tự chặn và giữ nguyên V1.
+  → Trích **Polyzotis et al. (SIGMOD 2017)** và **Paleyes et al. (ACM CSUR 2022)**: tách lớp xác thực lược đồ + bộ tạo đặc trưng dùng chung + cơ chế Champion/Challenger theo phiên bản. Mô hình V2 dùng tập đầu vào mở rộng sẽ chạy shadow song song với V1 trên cùng ngày đánh giá; nếu nguồn dữ liệu mới gây nhiễu hoặc lỗi, cổng chất lượng và shadow tự chặn và giữ nguyên V1.
+- *"Tại sao không lấy luôn mọi biến có hệ số khác 0 của `LassoCV` như bài Motamedi (2024)?"*
+  → Trích **Meinshausen & Bühlmann (JRSS-B 2010)**: `LassoCV` tối ưu sai số dự báo nên thường giữ nhiều biến nhiễu (kiểm chứng trực tiếp qua phép thử cột nhiễu dịch thời gian); kết hợp kiểm tra độ ổn định bằng bootstrap kiểm soát chặt dương tính giả.
+- *"Tại sao khi chạy chọn tự động, Lasso + bootstrap đôi lúc bỏ sót biến lag quan trọng?"*
+  → Trích **Zou & Hastie (JRSS-B 2005)**: dưới đa cộng tuyến giữa các lag gần nhau, phạt $L_1$ thuần chia trọng số bất ổn giữa các cột tương quan khiến khoảng tin cậy từng cột vắt qua 0. Vì vậy khóa luận đối chiếu song song **chọn theo nhóm đặc trưng** (`select_group_tscv`) cho mô hình cây và ghi nhận rõ đánh đổi này.
+- *"Tại sao dùng khoảng tin cậy block-bootstrap 14 ngày thay vì t-test hoặc bootstrap từng ngày?"*
+  → Trích **Künsch (Annals of Statistics 1989)** và **Tashman (IJF 2000)**: sai số dự báo theo ngày có tự tương quan theo tuần/đợt lễ nên bootstrap từng ngày làm hẹp giả tạo khoảng tin cậy, còn t-test trên trung bình phần dư chỉ kiểm định độ lệch (*bias*) chứ không so sánh độ chính xác (*pinball / RMSE*).
 
 ---
 
-## 6. Trích dẫn BibTeX chuẩn (Đã đối chiếu DOI & trang)
+## 10. Trích dẫn BibTeX chuẩn (Đã đối chiếu DOI & trang)
 
 ```bibtex
+% --- Ngày 1: DevOps, MLOps & Vòng đời dữ liệu ---
 @inproceedings{sculley2015hidden,
   author    = {Sculley, D. and Holt, Gary and Golovin, Daniel and Davydov, Eugene and Phillips, Todd and Ebner, Dietmar and Chaudhary, Vinay and Young, Michael and Crespo, Jean-Fran{\c{c}}ois and Dennison, Dan},
   title     = {Hidden Technical Debt in Machine Learning Systems},
@@ -186,12 +264,67 @@
   year      = {2018},
   doi       = {10.1145/3299887.3299891}
 }
+
+% --- Ngày 2: Chọn đặc trưng, Đa cộng tuyến & Đánh giá chuỗi thời gian ---
+@article{meinshausen2010stability,
+  author    = {Meinshausen, Nicolai and B{\"u}hlmann, Peter},
+  title     = {Stability Selection},
+  journal   = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  volume    = {72},
+  number    = {4},
+  pages     = {417--473},
+  year      = {2010},
+  doi       = {10.1111/j.1467-9868.2010.00740.x}
+}
+
+@article{zou2005regularization,
+  author    = {Zou, Hui and Hastie, Trevor},
+  title     = {Regularization and Variable Selection via the Elastic Net},
+  journal   = {Journal of the Royal Statistical Society: Series B (Statistical Methodology)},
+  volume    = {67},
+  number    = {2},
+  pages     = {301--320},
+  year      = {2005},
+  doi       = {10.1111/j.1467-9868.2005.00503.x}
+}
+
+@article{bergmeir2018note,
+  author    = {Bergmeir, Christoph and Hyndman, Rob J. and Koo, Bonsoo},
+  title     = {A Note on the Validity of Cross-Validation for Evaluating Autoregressive Time Series Prediction},
+  journal   = {Computational Statistics \& Data Analysis},
+  volume    = {120},
+  pages     = {70--83},
+  year      = {2018},
+  doi       = {10.1016/j.csda.2017.11.003}
+}
+
+@article{tashman2000out,
+  author    = {Tashman, Leonard J.},
+  title     = {Out-of-sample tests of forecasting accuracy: an analysis and review},
+  journal   = {International Journal of Forecasting},
+  volume    = {16},
+  number    = {4},
+  pages     = {437--450},
+  year      = {2000},
+  doi       = {10.1016/S0169-2070(00)00065-0}
+}
+
+@article{kunsch1989jackknife,
+  author    = {K{\"u}nsch, Hans R.},
+  title     = {The Jackknife and the Bootstrap for General Stationary Observations},
+  journal   = {The Annals of Statistics},
+  volume    = {17},
+  number    = {3},
+  pages     = {1217--1241},
+  year      = {1989},
+  doi       = {10.1214/aos/1176347265}
+}
 ```
 
 ---
 
-## 7. Tiến độ cập nhật Knowledge Base
+## 11. Tiến độ cập nhật Knowledge Base
 
-- [x] **Ngày 1 — Nền tảng DevOps & MLOps (đã hoàn tất):** Sculley et al. (2015, NeurIPS A\*), Paleyes et al. (2022, ACM CSUR Q1), Amershi et al. (2019, ICSE A\*), Polyzotis et al. (2017/2018, SIGMOD A\*).
-- [ ] **Ngày 2 — Chọn đặc trưng & Đánh giá chuỗi thời gian (chờ đọc & bổ sung):** Meinshausen & Bühlmann (2010, JRSS-B Q1), Zou & Hastie (2005, JRSS-B Q1), Bergmeir et al. (2018, CSDA Q1), Tashman (2000, IJF Q1), Künsch (1989, Annals of Statistics Q1).
+- [x] **Ngày 1 — Nền tảng DevOps & MLOps (đã hoàn tất):** Sculley et al. (2015, NeurIPS A\*), Paleyes et al. (2022, ACM CSUR Q1), Amershi et al. (2019, ICSE A\*), Polyzotis et al. (2017, SIGMOD A\*).
+- [x] **Ngày 2 — Chọn đặc trưng & Đánh giá chuỗi thời gian (đã hoàn tất):** Meinshausen & Bühlmann (2010, JRSS-B Q1), Zou & Hastie (2005, JRSS-B Q1), Bergmeir et al. (2018, CSDA Q1), Tashman (2000, IJF Q1), Künsch (1989, Annals of Statistics Q1).
 - [ ] **Ngày 3 — Dự báo phân vị, Hiệu chỉnh trực tuyến & Miền nhu cầu máu (chờ đọc & bổ sung):** Gneiting & Raftery (2007, JASA Q1), Romano et al. (2019, NeurIPS A\*), Gibbs & Candès (2021, NeurIPS A\*), Makridakis et al. (2022, IJF Q1), Motamedi, Li, & Down (2025, EJOR Q1 / ABDC A\*).
