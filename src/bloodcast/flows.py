@@ -24,7 +24,7 @@ from prefect import flow, get_run_logger, task
 from prefect.artifacts import create_markdown_artifact
 from prefect.cache_policies import NO_CACHE
 
-from .ops.daily import bootstrap, load_context, run_day
+from .ops.daily import bootstrap, load_context, propose_challenger, run_day
 
 
 @task(cache_policy=NO_CACHE)
@@ -111,10 +111,50 @@ def nightly_flow(config: str = "configs/public/ops_zenodo_daily.yaml", mode: str
     return results
 
 
+@flow(name="challenger")
+def challenger_flow(
+    config: str = "configs/public/ops_zenodo_daily.yaml",
+    candidate_config: str = "",
+    reason: str = "proposal",
+) -> dict:
+    """Đề xuất một Challenger mới (khác model/tập feature) vào đúng quality gate → shadow."""
+    if not candidate_config:
+        raise ValueError("Cần truyền --candidate-config trỏ tới file YAML chứa spec model ứng viên.")
+    log = get_run_logger()
+    raw = yaml.safe_load(open(candidate_config, encoding="utf-8"))
+    candidate_model = raw["model"] if isinstance(raw, dict) and "model" in raw else raw
+    ctx = _load(config)
+    try:
+        res = propose_challenger(ctx, candidate_model, reason=reason)
+    finally:
+        ctx.store.close()
+    log.info(
+        "Challenger (%s) · %s · candidate=%.4g vs champion=%.4g (%d gate days) · version=%s",
+        candidate_model.get("kind"),
+        "PASS" if res["passed"] else "FAIL",
+        res["candidate_score"],
+        res["champion_score"],
+        res["gate_days"],
+        res["challenger"],
+    )
+    status = "PASS → shadow" if res["passed"] else "FAIL"
+    md = (
+        f"| Ngày | Model ứng viên | Kết quả gate | Candidate | Champion | Số ngày gate | Phiên bản |\n"
+        f"|---|---|---|---|---|---|---|\n"
+        f"| {res['date']} | `{candidate_model.get('kind')}` | {status} | "
+        f"{res['candidate_score']:.4g} | {res['champion_score']:.4g} | {res['gate_days']} | "
+        f"{res['challenger'] or '–'} |"
+    )
+    create_markdown_artifact(key="challenger-proposal", markdown=md, description="Đánh giá quality gate cho challenger")
+    return res
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description="Chạy hoặc lập lịch vòng lặp vận hành bằng Prefect")
-    p.add_argument("command", choices=["bootstrap", "night", "serve"])
+    p.add_argument("command", choices=["bootstrap", "night", "challenger", "serve"])
     p.add_argument("--config", default="configs/public/ops_zenodo_daily.yaml")
+    p.add_argument("--candidate-config", default="", help="challenger: file YAML mô tả model ứng viên")
+    p.add_argument("--reason", default="proposal", help="challenger: lý do đề xuất")
     p.add_argument("--mode", choices=["demo", "live"], default="demo")
     p.add_argument("--every-seconds", type=int, default=30, help="demo: mỗi bao nhiêu giây chạy một 'đêm'")
     p.add_argument("--cron", default="0 20 * * *", help="live: giờ chạy mỗi tối (mặc định 20:00)")
@@ -125,6 +165,8 @@ def main() -> None:
         bootstrap_flow(**params, if_empty=a.if_empty)
     elif a.command == "night":
         nightly_flow(**params, mode=a.mode)
+    elif a.command == "challenger":
+        challenger_flow(**params, candidate_config=a.candidate_config, reason=a.reason)
     else:
         from prefect import serve
         sched = {"interval": a.every_seconds} if a.mode == "demo" else {"cron": a.cron}
