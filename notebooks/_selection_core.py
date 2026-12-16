@@ -19,13 +19,13 @@ from typing import Any, Callable
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
-from sklearn.linear_model import Lasso, LassoCV
-from sklearn.model_selection import TimeSeriesSplit
+from sklearn.linear_model import Lasso
+from sklearn.model_selection import GridSearchCV, TimeSeriesSplit
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from .features import build_features
-from .sources import WEEKDAYS
+from bloodcast.features import build_features
+from bloodcast.sources import WEEKDAYS
 
 QUANTILES: tuple[float, float, float] = (0.1, 0.5, 0.9)
 
@@ -466,16 +466,18 @@ class LassoResQModel:
             return self
 
         n_splits = min(self.cv_splits, max(2, len(y_arr) // 20))
-        self.pipe_ = Pipeline(
-            [
-                ("scaler", StandardScaler()),
-                ("lasso", LassoCV(cv=TimeSeriesSplit(n_splits=n_splits), max_iter=self.max_iter)),
-            ]
-        )
         X_arr = X[self.columns_].to_numpy(dtype=float)
-        self.pipe_.fit(X_arr, y_arr)
-        lasso: LassoCV = self.pipe_.named_steps["lasso"]
-        self.alpha_ = float(lasso.alpha_)
+        # Cross-validate the entire pipeline so each scaler sees only its training prefix.
+        search = GridSearchCV(
+            Pipeline([("scaler", StandardScaler()), ("lasso", Lasso(max_iter=self.max_iter))]),
+            {"lasso__alpha": np.geomspace(100, 0.001, 31)},
+            cv=TimeSeriesSplit(n_splits=n_splits),
+            scoring="neg_mean_squared_error",
+            error_score="raise",
+        ).fit(X_arr, y_arr)
+        self.pipe_ = search.best_estimator_
+        lasso = self.pipe_.named_steps["lasso"]
+        self.alpha_ = float(lasso.alpha)
         self.coef_ = pd.Series(lasso.coef_, index=self.columns_, dtype=float)
         yhat = self.pipe_.predict(X_arr)
         self.offsets_ = _residual_offsets(y_arr, yhat, self.quantiles, self.res_window)

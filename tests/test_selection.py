@@ -1,10 +1,18 @@
-"""Unit tests for bloodcast.selection (synthetic data only, no hospital data)."""
+"""Unit tests for notebook selection helpers (synthetic data only, no hospital data)."""
 from __future__ import annotations
+
+from pathlib import Path
+import sys
 
 import numpy as np
 import pandas as pd
+from sklearn.preprocessing import StandardScaler
 
-from bloodcast.selection import (
+_NOTEBOOKS_DIR = str(Path(__file__).resolve().parents[1] / "notebooks")
+if _NOTEBOOKS_DIR not in sys.path:
+    sys.path.insert(0, _NOTEBOOKS_DIR)
+
+from _selection_core import (
     CycleConfig,
     GBDTQuantileModel,
     LassoResQModel,
@@ -101,6 +109,23 @@ def test_calendar_cv_blocks_skip_missing_month():
         assert len(va_pos) >= 14
 
 
+def test_lasso_scaler_fits_each_training_prefix_before_full_refit(monkeypatch):
+    dates = pd.date_range("2024-01-01", periods=60)
+    X = pd.DataFrame({"trend": np.arange(60.0)}, index=dates)
+    fitted = []
+    original = StandardScaler.fit
+
+    def record_fit(self, values, *args, **kwargs):
+        fitted.append(tuple(np.asarray(values)[:, 0]))
+        return original(self, values, *args, **kwargs)
+
+    monkeypatch.setattr(StandardScaler, "fit", record_fit)
+    model = LassoResQModel(cv_splits=2).fit(X, X["trend"] + 3)
+    assert set(fitted[:-1]) == {tuple(range(20)), tuple(range(40))}
+    assert fitted[-1] == tuple(range(60))
+    np.testing.assert_allclose(model.pipe_.named_steps["scaler"].mean_, [29.5])
+
+
 def test_forecasters_non_crossing_and_nonnegative():
     counts, weather, holidays = _synthetic_daily(240)
     X, y = build_candidate_table(counts, "2024-08-20", weather, holidays, horizon="7d")
@@ -179,4 +204,102 @@ def test_noise_and_planted_calibration_smoke():
     )
     assert 0.0 <= g_noise["any_noise_rate"] <= 1.0
     assert len(g_power) == 2
+
+
+def test_study_runner_cache_privacy_and_hit_consistency(tmp_path):
+    import pytest
+
+    from _selection_study import (
+        StudyRunner,
+        holiday_passes,
+        review_action,
+        run_backward_verification,
+        run_combinations,
+        run_individual_core,
+        run_stage1_solo,
+        solo_role,
+    )
+
+    # Privacy guard: refuse cache paths inside repo outside data/private_reports/
+    fake_repo = tmp_path / "repo"
+    (fake_repo / "data/private_reports").mkdir(parents=True)
+    (fake_repo / "src").mkdir()
+    counts, weather, holidays = _synthetic_daily(300)
+    sources = {"Synthetic": (counts, weather, holidays, "2024-07-01", "2024-10-20")}
+
+    with pytest.raises(ValueError, match="private_reports"):
+        StudyRunner.from_sources(
+            sources,
+            models={"lasso_resq": "Lasso + ResQ"},
+            workers=1,
+            n_boot=40,
+            cache_dir=fake_repo / "src/bad_cache",
+            repo=fake_repo,
+        )
+
+    cache_dir = fake_repo / "data/private_reports/.selection_cache"
+    runner1 = StudyRunner.from_sources(
+        sources,
+        models={"lasso_resq": "Lasso + ResQ"},
+        refit_days=60,
+        workers=2,
+        n_boot=40,
+        cache_dir=cache_dir,
+        repo=fake_repo,
+    )
+    computed1 = runner1.fit_many([("Synthetic", "lasso_resq", ()), ("Synthetic", "lasso_resq", ("yesterday_Usage",))])
+    assert computed1 == 2
+    assert len(list(cache_dir.glob("*.npy"))) == 2
+
+    # Second runner reuses disk cache with zero recomputation and identical arrays.
+    runner2 = StudyRunner.from_sources(
+        sources,
+        models={"lasso_resq": "Lasso + ResQ"},
+        refit_days=60,
+        workers=2,
+        n_boot=40,
+        cache_dir=cache_dir,
+        repo=fake_repo,
+    )
+    computed2 = runner2.fit_many([("Synthetic", "lasso_resq", ()), ("Synthetic", "lasso_resq", ("yesterday_Usage",))])
+    assert computed2 == 0
+    np.testing.assert_array_equal(
+        runner1.forecast("Synthetic", "lasso_resq", ("yesterday_Usage",)),
+        runner2.forecast("Synthetic", "lasso_resq", ("yesterday_Usage",)),
+    )
+
+    # Pure helper checks: solo_role floor, holiday_passes, Superseded vs Substitution
+    assert solo_role({"Decision": "Below target", "Family": "Weekday", "Gain %": 0.01}) == "Not promising"
+    assert solo_role({"Decision": "Below target", "Family": "Weekday", "Gain %": 0.12}) == "Weak positive"
+    trial = {"weekday": 16.0, "ordinary": -4.9, "overall": -1.0, "leave_one_out": 1.0}
+    assert holiday_passes(trial) and not holiday_passes({**trial, "weekday": 15.0})
+    assert not holiday_passes({**trial, "ordinary": -5.0})
+
+    membership = {("P", "M"): ("weekday_Sunday",)}
+    fam_of = {("P", "lag_7"): "Extended lags", ("P", "lag_2"): "Extended lags", ("P", "weekday_Sunday"): "Weekday"}
+    assert (
+        review_action(
+            pd.Series({"Product": "P", "Model": "M", "Family": "Extended lags", "Column": "lag_7", "In shortlist": False, "Solo": "Pass", "Conditional": "Harm"}),
+            membership,
+            fam_of,
+        )
+        == "Superseded"
+    )
+    assert (
+        review_action(
+            pd.Series({"Product": "P", "Model": "M", "Family": "Extended lags", "Column": "lag_2", "In shortlist": False, "Solo": "Pass", "Conditional": "Below target"}),
+            membership,
+            fam_of,
+        )
+        == "Substitution"
+    )
+
+    # End-to-end synthetic smoke through Stage 1 -> core -> combinations -> backward verification
+    solo, summary = run_stage1_solo(runner2)
+    assert len(solo) == len(runner2.columns["Synthetic"])
+    assert set(summary.columns) == {"Relevant", "Unstable", "Weak positive", "Not promising", "Harm"}
+    core, _ = run_individual_core(runner2, solo)
+    _, _, general_stage, _ = run_combinations(runner2, solo, core)
+    verified = run_backward_verification(runner2, solo, general_stage)
+    assert ("Synthetic", "lasso_resq") in verified["selected"]
 
