@@ -182,16 +182,21 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
 
     champion = ctx.registry.train_and_register(_train(ctx, start), model_spec(ctx), start.date(), {"reason": "initial"})
     ctx.registry.set_alias("champion", champion)
-    ctx.store.event(start.date(), "train", champion, reason="initial")
-    ctx.store.event(start.date(), "promote", champion, reason="initial champion")
+    champ_kind = ctx.ops["model"].get("kind")
+    ctx.store.event(start.date(), "train", champion, reason="initial", model_kind=champ_kind)
+    ctx.store.event(start.date(), "promote", champion, reason="initial champion", model_kind=champ_kind)
+    available_features = [c for c in ctx.frame.columns if c != "y"]
+    ops_end = (ctx.ops.get("simulation") or {}).get("end")
     ctx.store.set_state({
-        "ops_start": str(start.date()), "last_run_day": None, "quantiles": ctx.quantiles,
+        "ops_start": str(start.date()), "ops_end": str(ops_end) if ops_end else None,
+        "last_run_day": None, "quantiles": ctx.quantiles,
         "reference_score": float(row[f"{ctx.scorer.key}_per_day"]), "reference_coverage": float(row["coverage"]),
         "nominal_coverage": float(row["nominal_coverage"]),
         "scorer": ctx.scorer.name, "score_label": ctx.scorer.label, "score_unit": ctx.scorer.unit,
         "target_series": ctx.target, "display": ctx.ops.get("display", {}),
         "initial_version": champion, "champion": champion, "champion_trained_until": str(start.date()),
         "champion_spec": ctx.ops["model"], "challenger_spec": None,
+        "available_features": available_features, "shadow_days": int(ctx.ops["retraining"]["shadow_days"]),
         "last_train": str(start.date()), "challenger": None, "shadow_start": None, "shadow_scores": [],
         "active_alerts": [], "rule_thresholds": thresholds, **cal_state})
     ctx.store.commit()
@@ -292,7 +297,9 @@ def run_day(ctx: Context, T) -> dict:
     if challenger and (T - shadow_start).days >= rt["shadow_days"] and shadow_scores:
         champ_s = float(np.mean([x[0] for x in shadow_scores]))
         chall_s = float(np.mean([x[1] for x in shadow_scores]))
-        detail = {f"champion_{scorer.key}": scorer.fmt(champ_s), f"challenger_{scorer.key}": scorer.fmt(chall_s)}
+        chall_kind = (challenger_spec or champion_spec).get("kind")
+        detail = {f"champion_{scorer.key}": scorer.fmt(champ_s), f"challenger_{scorer.key}": scorer.fmt(chall_s),
+                  "model_kind": chall_kind}
         if chall_s <= champ_s:
             registry.set_alias("champion", challenger)
             store.event(T.date(), "promote", challenger, shadow_days=len(shadow_scores), **detail, replaced=champion)
@@ -322,13 +329,15 @@ def run_day(ctx: Context, T) -> dict:
         cand_s, champ_s = scorer.period(cand), scorer.period(champ_pred)
         passed = cand_s <= champ_s * (1 + g["tolerance"])
         store.event(T.date(), "gate_pass" if passed else "gate_fail", "candidate", reason=reason,
+                    model_kind=champion_spec.get("kind"),
                     **{f"candidate_{scorer.key}": scorer.fmt(cand_s), f"champion_{scorer.key}": scorer.fmt(champ_s)},
                     gate_days=len(cand))
         if passed:
             spec = model_spec(ctx, champion_spec)
             challenger = registry.train_and_register(_train(ctx, T), spec, T.date(), {"reason": reason})
             registry.set_alias("challenger", challenger)
-            store.event(T.date(), "train", challenger, reason=reason, role="challenger (shadow)")
+            store.event(T.date(), "train", challenger, reason=reason, role="challenger (shadow)",
+                        model_kind=champion_spec.get("kind"))
             challenger_spec = champion_spec
             shadow_start, shadow_scores = T, []
         last_train = T

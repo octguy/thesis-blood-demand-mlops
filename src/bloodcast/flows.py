@@ -1,22 +1,24 @@
-"""Lập lịch bằng Prefect (v4): đưa vòng lặp mỗi đêm (`ops/daily.py`) lên một scheduler thật.
+"""Prefect orchestration for the nightly blood-demand MLOps loop (`ops/daily.py`).
 
-Hai flow:
-- `bootstrap_flow`: chạy MỘT lần trước khi vận hành (đo mức tham chiếu, train champion đầu tiên).
-- `nightly_flow`:   mỗi tối. Chạy bù mọi đêm còn thiếu đến ngày cần dự báo, mỗi đêm là một task có retry.
-    * mode="live": tối ngày D đã có số thực tế ngày D → chuẩn bị cho ngày D+1 (dùng khi có dữ liệu thật).
-    * mode="demo": mỗi lần chạy tiến MỘT ngày trong khoảng mô phỏng. Lập lịch mỗi vài chục giây để xem
-      hệ thống "sống" qua cả năm 2019 (cảnh báo, train lại, shadow, promote) ngay trong buổi bảo vệ.
+Flows:
+- `bootstrap_flow`:  runs once before operations (computes validation reference, trains initial champion).
+- `nightly_flow`:    runs nightly; catches up any missed days, each day as a retried transactional task.
+    * mode="live":   evening of day D has actuals for D -> prepares forecast for D+1.
+    * mode="demo":   advances one day per run across the replay window (e.g., Zenodo 2019).
+- `challenger_flow`: evaluates a candidate model/feature contract through the quality gate -> shadow.
 
-Chạy thử không cần Prefect server (Prefect tự mở server tạm):
+Local run (ephemeral Prefect server):
     python -m bloodcast.flows bootstrap --config configs/public/ops_zenodo_daily.yaml
     python -m bloodcast.flows night --config configs/public/ops_zenodo_daily.yaml --mode demo
-Chạy như dịch vụ (scheduler giữ lịch, xem trên giao diện Prefect):
+    python -m bloodcast.flows challenger --config configs/public/ops_zenodo_daily.yaml --candidate-config candidate.yaml
+Serve deployments to Prefect UI:
     python -m bloodcast.flows serve --config configs/public/ops_zenodo_daily.yaml --mode demo --every-seconds 20
 """
 from __future__ import annotations
 
 import argparse
 from datetime import date, timedelta
+from typing import Any
 
 import pandas as pd
 import yaml
@@ -34,12 +36,12 @@ def _load(config: str, reset: bool = False):
 
 @task(cache_policy=NO_CACHE, retries=2, retry_delay_seconds=10)
 def night(ctx, day: str) -> dict:
-    """Một đêm. Lỗi giữa chừng thì kho vận hành không ghi gì (một đêm = một giao dịch) nên chạy lại an toàn."""
+    """Execute one transactional operational night (safe to retry on transient failure)."""
     return run_day(ctx, day)
 
 
 def _report(results: list[dict]) -> str:
-    lines = ["| Ngày dự báo | Dự báo champion [khoảng 80%] | Shadow (challenger) | Cảnh báo mới | Sự kiện model |",
+    lines = ["| Forecast Date | Champion Forecast [80% Interval] | Shadow Challenger | New Alerts | Model Events |",
              "|---|---|---|---|---|"]
 
     def fmt(f):
@@ -55,9 +57,9 @@ def _report(results: list[dict]) -> str:
 @flow(name="bootstrap")
 def bootstrap_flow(config: str = "configs/public/ops_zenodo_daily.yaml", start: str | None = None,
                    if_empty: bool = False) -> dict:
-    """Bắt đầu vận hành từ đầu: XÓA kho vận hành và registry của cấu hình này.
+    """Initialize operational state: resets the SQLite store and MLflow model registry for this config.
 
-    if_empty=True: kho đã có trạng thái thì giữ nguyên, không làm gì (dùng khi container khởi động lại).
+    With if_empty=True, keeps existing state untouched (safe on container restarts).
     """
     log = get_run_logger()
     ops = yaml.safe_load(open(config, encoding="utf-8"))
@@ -67,47 +69,69 @@ def bootstrap_flow(config: str = "configs/public/ops_zenodo_daily.yaml", start: 
         st = ctx.store.get_state()
         ctx.store.close()
         if st:
-            log.info("Kho vận hành đã có trạng thái (đêm gần nhất %s): bỏ qua bootstrap.", st["last_run_day"])
+            log.info("Operational store already initialized (last_run_day=%s): skipping bootstrap.", st["last_run_day"])
             return st
     ctx = _load(config, reset=True)
     val = bootstrap(ctx, start)
     st = ctx.store.get_state()
     ctx.store.close()
-    log.info("Champion v%s · %s tham chiếu %.4g/ngày · độ phủ tham chiếu %.2f",
-             st["champion"], st["score_label"], st["reference_score"], st["reference_coverage"])
+    log.info("Champion v%s (%s) · reference pinball=%.4g/day · reference coverage=%.2f",
+             st["champion"], (st.get("champion_spec") or {}).get("kind", "unknown"),
+             st["reference_score"], st["reference_coverage"])
     create_markdown_artifact(key="initial-validation", markdown=val.to_markdown(index=False),
-                             description="Mức tham chiếu đo trên năm validation")
+                             description="Initial validation reference metrics")
     return st
 
 
 @flow(name="nightly")
 def nightly_flow(config: str = "configs/public/ops_zenodo_daily.yaml", mode: str = "demo",
                  until: str | None = None) -> list[dict]:
+    """Run one operational night (demo mode) or catch up to tomorrow (live mode)."""
     log = get_run_logger()
     ctx = _load(config)
     st = ctx.store.get_state()
     if not st:
-        raise RuntimeError("Kho vận hành chưa bootstrap: chạy bootstrap_flow trước.")
+        ctx.store.close()
+        raise RuntimeError("Operational store is not bootstrapped: run bootstrap_flow first.")
     nxt = (pd.Timestamp(st["ops_start"]) if st["last_run_day"] is None
            else pd.Timestamp(st["last_run_day"]) + pd.Timedelta(days=1))
+    sim_end = (ctx.ops.get("simulation") or {}).get("end")
+    # Backfill schema metadata on pre-contract stores without overwriting promoted champion_spec.
+    backfill: dict[str, Any] = {}
+    if "champion_spec" not in st:
+        backfill["champion_spec"] = ctx.ops["model"]
+    if "available_features" not in st:
+        backfill["available_features"] = [c for c in ctx.frame.columns if c != "y"]
+    if "shadow_days" not in st:
+        backfill["shadow_days"] = int(ctx.ops["retraining"]["shadow_days"])
+    if "ops_end" not in st:
+        backfill["ops_end"] = str(sim_end) if sim_end else None
+
     if until is None:
         if mode == "demo":
-            end = pd.Timestamp(ctx.ops["simulation"]["end"])
+            end = pd.Timestamp(sim_end)
             until = str(min(nxt, end).date()) if nxt <= end else None
         else:
             until = str(date.today() + timedelta(days=1))
     if until is None or pd.Timestamp(until) < nxt:
-        log.info("Không còn đêm nào cần chạy (đêm gần nhất: %s).", st["last_run_day"])
+        replay_done = mode == "demo"
+        if backfill or st.get("run_mode") != mode or st.get("replay_completed") != replay_done:
+            ctx.store.set_state({**backfill, "run_mode": mode, "replay_completed": replay_done})
+            ctx.store.commit()
+        log.info("No remaining nights to run (last_run_day=%s, mode=%s).", st["last_run_day"], mode)
         ctx.store.close()
         return []
 
     results = [night(ctx, str(d.date())) for d in pd.date_range(nxt, pd.Timestamp(until), freq="D")]
+    replay_done = bool(mode == "demo" and sim_end and results[-1]["date"] >= str(pd.Timestamp(sim_end).date()))
+    ctx.store.set_state({**backfill, "run_mode": mode, "replay_completed": replay_done})
+    ctx.store.commit()
     ctx.store.close()
     for r in results:
-        log.info("%s · dự báo %s · cảnh báo %d · sự kiện %s", r["date"], r["forecasts"], len(r["alerts"]),
+        log.info("%s · forecasts=%s · alerts=%d · events=%s", r["date"], r["forecasts"], len(r["alerts"]),
                  [e["event"] for e in r["events"]])
     create_markdown_artifact(key="nightly", markdown=_report(results),
-                             description=f"Kết quả các đêm {results[0]['date']} → {results[-1]['date']}")
+                             description=f"Nightly results {results[0]['date']} -> {results[-1]['date']}")
     return results
 
 
@@ -115,50 +139,61 @@ def nightly_flow(config: str = "configs/public/ops_zenodo_daily.yaml", mode: str
 def challenger_flow(
     config: str = "configs/public/ops_zenodo_daily.yaml",
     candidate_config: str = "",
+    candidate_model: dict[str, Any] | None = None,
     reason: str = "proposal",
 ) -> dict:
-    """Đề xuất một Challenger mới (khác model/tập feature) vào đúng quality gate → shadow."""
-    if not candidate_config:
-        raise ValueError("Cần truyền --candidate-config trỏ tới file YAML chứa spec model ứng viên.")
+    """Submit a candidate model/feature contract into the quality gate -> shadow lifecycle.
+
+    Pass either `candidate_config` (path to a YAML file) or inline `candidate_model` dict
+    (e.g. from Prefect UI Custom Run).
+    """
+    if candidate_model is not None:
+        spec = candidate_model["model"] if "model" in candidate_model else candidate_model
+    elif candidate_config:
+        raw = yaml.safe_load(open(candidate_config, encoding="utf-8"))
+        spec = raw["model"] if isinstance(raw, dict) and "model" in raw else raw
+    else:
+        raise ValueError("Provide either candidate_config (YAML path) or inline candidate_model dict.")
+
     log = get_run_logger()
-    raw = yaml.safe_load(open(candidate_config, encoding="utf-8"))
-    candidate_model = raw["model"] if isinstance(raw, dict) and "model" in raw else raw
     ctx = _load(config)
     try:
-        res = propose_challenger(ctx, candidate_model, reason=reason)
+        res = propose_challenger(ctx, spec, reason=reason)
     finally:
         ctx.store.close()
     log.info(
         "Challenger (%s) · %s · candidate=%.4g vs champion=%.4g (%d gate days) · version=%s",
-        candidate_model.get("kind"),
+        spec.get("kind"),
         "PASS" if res["passed"] else "FAIL",
         res["candidate_score"],
         res["champion_score"],
         res["gate_days"],
         res["challenger"],
     )
-    status = "PASS → shadow" if res["passed"] else "FAIL"
+    status = "PASS -> shadow" if res["passed"] else "FAIL"
+    cols = spec.get("columns")
+    feat_desc = f"{len(cols)} selected" if isinstance(cols, list) else "all pipeline features"
     md = (
-        f"| Ngày | Model ứng viên | Kết quả gate | Candidate | Champion | Số ngày gate | Phiên bản |\n"
-        f"|---|---|---|---|---|---|---|\n"
-        f"| {res['date']} | `{candidate_model.get('kind')}` | {status} | "
+        "| Date | Candidate Model | Features | Gate Result | Candidate | Champion | Gate Days | Version |\n"
+        "|---|---|---|---|---|---|---|---|\n"
+        f"| {res['date']} | `{spec.get('kind')}` | {feat_desc} | {status} | "
         f"{res['candidate_score']:.4g} | {res['champion_score']:.4g} | {res['gate_days']} | "
         f"{res['challenger'] or '–'} |"
     )
-    create_markdown_artifact(key="challenger-proposal", markdown=md, description="Đánh giá quality gate cho challenger")
+    create_markdown_artifact(key="challenger-proposal", markdown=md, description="Challenger quality gate evaluation")
     return res
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="Chạy hoặc lập lịch vòng lặp vận hành bằng Prefect")
+    p = argparse.ArgumentParser(description="Run or schedule the bloodcast operational loop with Prefect")
     p.add_argument("command", choices=["bootstrap", "night", "challenger", "serve"])
     p.add_argument("--config", default="configs/public/ops_zenodo_daily.yaml")
-    p.add_argument("--candidate-config", default="", help="challenger: file YAML mô tả model ứng viên")
-    p.add_argument("--reason", default="proposal", help="challenger: lý do đề xuất")
+    p.add_argument("--candidate-config", default="", help="challenger: YAML file describing the candidate model spec")
+    p.add_argument("--reason", default="proposal", help="challenger: proposal reason recorded in model events")
     p.add_argument("--mode", choices=["demo", "live"], default="demo")
-    p.add_argument("--every-seconds", type=int, default=30, help="demo: mỗi bao nhiêu giây chạy một 'đêm'")
-    p.add_argument("--cron", default="0 20 * * *", help="live: giờ chạy mỗi tối (mặc định 20:00)")
-    p.add_argument("--if-empty", action="store_true", help="bootstrap: bỏ qua nếu kho vận hành đã có trạng thái")
+    p.add_argument("--every-seconds", type=int, default=30, help="demo: interval in seconds between simulated nights")
+    p.add_argument("--cron", default="0 20 * * *", help="live: nightly cron schedule (default 20:00)")
+    p.add_argument("--if-empty", action="store_true", help="bootstrap: skip if the operational store already has state")
     a = p.parse_args()
     params = {"config": a.config}
     if a.command == "bootstrap":
@@ -170,10 +205,16 @@ def main() -> None:
     else:
         from prefect import serve
         sched = {"interval": a.every_seconds} if a.mode == "demo" else {"cron": a.cron}
-        serve(nightly_flow.to_deployment(name=f"nightly-{a.mode}", parameters={**params, "mode": a.mode}, **sched),
-              # Bấm chạy trên giao diện Prefect mặc định KHÔNG xóa gì; muốn làm lại từ đầu thì đặt if_empty=false.
-              bootstrap_flow.to_deployment(name="bootstrap", parameters={**params, "if_empty": True}),
-              limit=1)   # không bao giờ chạy hai đêm cùng lúc trên cùng một kho vận hành
+        serve(
+            nightly_flow.to_deployment(name=f"nightly-{a.mode}", parameters={**params, "mode": a.mode}, **sched),
+            # Running bootstrap from Prefect UI keeps existing state by default; set if_empty=false to reset.
+            bootstrap_flow.to_deployment(name="bootstrap", parameters={**params, "if_empty": True}),
+            challenger_flow.to_deployment(
+                name="challenger",
+                parameters={**params, "candidate_config": "", "candidate_model": None, "reason": "proposal"},
+            ),
+            limit=1,   # never run two operational mutations concurrently on the same SQLite store
+        )
 
 
 if __name__ == "__main__":
