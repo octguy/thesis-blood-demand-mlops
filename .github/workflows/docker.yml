@@ -50,7 +50,7 @@ jobs:
           file: docker/Dockerfile
           load: true
           pull: true
-          no-cache-filters: os-patches
+          no-cache-filters: runtime
           tags: ${{ steps.name.outputs.image }}:${{ github.sha }}-${{ matrix.arch }}
           cache-from: type=gha,scope=${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
