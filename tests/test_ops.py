@@ -86,3 +86,91 @@ def test_metrics_report_store_down(tmp_path, monkeypatch):
     monkeypatch.setenv("BLOODCAST_DB", str(tmp_path / "missing.db"))
     from bloodcast.api import app
     assert "bloodcast_store_up 0.0" in TestClient(app).get("/metrics").text
+
+
+def test_metrics_expose_model_contract_shadow_and_replay_state(tmp_path, monkeypatch):
+    db = tmp_path / "ops_state.db"
+    _seed(db)
+    s = Store(db)
+    s.set_state({
+        "scorer": "pinball",
+        "target_series": "platelet_total",
+        "quantiles": [0.1, 0.5, 0.9],
+        "champion": "2",
+        "champion_spec": {"kind": "lasso_resq", "columns": ["lastWeek_Usage", "holiday_x_weekday"]},
+        "challenger": "3",
+        "challenger_spec": {"kind": "gradient_boosting"},
+        "available_features": ["f1", "f2", "f3", "f4", "f5"],
+        "shadow_days": 14,
+        "shadow_scores": [[2.0, 1.8], [2.1, 1.9]],
+        "reference_score": 4.0,
+        "nominal_coverage": 0.8,
+        "rule_thresholds": {"score_ratio_warning": 1.5},
+        "ops_start": "2019-01-01",
+        "ops_end": "2019-12-31",
+        "last_run_day": "2019-12-31",
+        "run_mode": "demo",
+    })
+    s.commit()
+    s.close()
+
+    monkeypatch.setenv("BLOODCAST_DB", str(db))
+    from bloodcast.api import app
+    text = TestClient(app).get("/metrics").text
+    assert 'champion_kind="lasso_resq"' in text
+    assert 'champion_features="2"' in text
+    assert 'challenger_kind="gradient_boosting"' in text
+    assert 'run_mode="demo"' in text
+    assert "bloodcast_champion_features 2.0" in text
+    assert "bloodcast_shadow_days_completed 2.0" in text
+    assert "bloodcast_shadow_days_required 14.0" in text
+    assert "bloodcast_score_warning_threshold 6.0" in text
+    assert "bloodcast_nominal_coverage 0.8" in text
+    assert "bloodcast_replay_completed 1.0" in text
+
+    s = Store(db)
+    s.set_state({"run_mode": "live", "replay_completed": False})
+    s.commit()
+    s.close()
+    live_text = TestClient(app).get("/metrics").text
+    assert "bloodcast_replay_completed 0.0" in live_text
+
+
+def test_grafana_prometheus_and_english_ops_ui_consistency():
+    import json
+    import re
+    from pathlib import Path
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    dash = json.loads((root / "docker/grafana/dashboards/bloodcast.json").read_text(encoding="utf-8"))
+    alerts = yaml.safe_load((root / "docker/prometheus/alerts.yml").read_text(encoding="utf-8"))
+
+    # Every byName override in Grafana must match an actual target legendFormat in the same panel.
+    all_exprs = []
+    for panel in dash["panels"]:
+        legends = {t.get("legendFormat") for t in panel.get("targets", []) if t.get("legendFormat")}
+        all_exprs.extend(t.get("expr", "") for t in panel.get("targets", []))
+        for ov in panel.get("fieldConfig", {}).get("overrides", []):
+            matcher = ov.get("matcher", {})
+            if matcher.get("id") == "byName":
+                assert matcher["options"] in legends, f"Panel {panel['id']} override {matcher['options']} not in {legends}"
+
+    joined = "\n".join(all_exprs)
+    assert "bloodcast_served_rolling_coverage" in joined
+    assert "bloodcast_rolling_coverage" in joined
+    assert "bloodcast_score_warning_threshold" in joined
+
+    rules = {r["alert"]: r for r in alerts["groups"][0]["rules"]}
+    assert "bloodcast_replay_completed == 0" in rules["NightlyRunMissing"]["expr"]
+
+    # Non-Streamlit operational UIs/configs (Grafana, Prometheus, API, Prefect) stay English.
+    vn_chars = re.compile(r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]", re.IGNORECASE)
+    for rel in [
+        "docker/grafana/dashboards/bloodcast.json",
+        "docker/prometheus/alerts.yml",
+        "src/bloodcast/api.py",
+        "src/bloodcast/flows.py",
+    ]:
+        text = (root / rel).read_text(encoding="utf-8")
+        assert not vn_chars.search(text), f"Unexpected Vietnamese text in English ops file: {rel}"

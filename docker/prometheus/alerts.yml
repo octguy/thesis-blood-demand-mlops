@@ -1,4 +1,4 @@
-# Cảnh báo VẬN HÀNH (khác cảnh báo mô hình trong kho vận hành): hệ thống có đang chạy đúng không.
+# Operational alerts (distinct from model monitoring alerts stored in SQLite).
 groups:
   - name: bloodcast
     rules:
@@ -6,23 +6,24 @@ groups:
         expr: up{job="bloodcast-api"} == 0
         for: 2m
         labels: {severity: critical}
-        annotations: {summary: "API không trả lời /metrics"}
+        annotations: {summary: "Bloodcast API is not responding on /metrics"}
 
       - alert: OpsStoreUnreadable
         expr: bloodcast_store_up == 0
         for: 2m
         labels: {severity: critical}
-        annotations: {summary: "API không đọc được kho vận hành (chưa bootstrap hoặc volume lỗi)"}
+        annotations: {summary: "API cannot read operational SQLite store (not bootstrapped or volume error)"}
 
-      # Chế độ demo: mỗi "đêm" vài chục giây, nên 15 phút không có đêm mới là scheduler đã dừng.
-      # Vận hành thật (mỗi tối một lần): đổi thành 26h.
+      # Demo mode: each simulated night runs every few seconds, so >15m without a write indicates a stalled scheduler
+      # while replay is still active. Completed bounded demo replays (bloodcast_replay_completed == 1) do not fire.
+      # For live daily production, change 15 * 60 to 26 * 3600.
       - alert: NightlyRunMissing
-        expr: time() - bloodcast_last_run_timestamp_seconds > 15 * 60
+        expr: bloodcast_replay_completed == 0 and (time() - bloodcast_last_run_timestamp_seconds > 15 * 60)
         labels: {severity: warning}
-        annotations: {summary: "Không có đêm vận hành mới trong {{ $value | humanizeDuration }}"}
+        annotations: {summary: "No new operational night recorded for {{ $value | humanizeDuration }}"}
 
-      # Pinball TB các phân vị (đơn vị của dữ liệu), cùng quy tắc error_too_high của vòng lặp; nhỏ hơn là tốt hơn.
+      # Rolling mean pinball loss over the monitoring window (matches error_too_high warning threshold; lower is better).
       - alert: ForecastScoreTooHigh
-        expr: bloodcast_rolling_score > 1.5 * bloodcast_reference_score
+        expr: bloodcast_rolling_score > (bloodcast_score_warning_threshold or (1.5 * bloodcast_reference_score))
         labels: {severity: warning}
-        annotations: {summary: "Điểm trung bình cửa sổ giám sát vượt 1,5 lần mức tham chiếu"}
+        annotations: {summary: "Rolling mean pinball loss exceeded warning threshold"}

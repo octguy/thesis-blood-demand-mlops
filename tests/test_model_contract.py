@@ -260,7 +260,11 @@ def test_heterogeneous_challenger_shadow_promotion_and_restart(tmp_path):
     try:
         ctx = load_context(str(cfg_path), reset=True, store_path=tmp_path / "h.db")
         bootstrap(ctx, "2019-01-01")
-        assert ctx.store.get_state()["champion_spec"] == champion_cfg
+        st0 = ctx.store.get_state()
+        assert st0["champion_spec"] == champion_cfg
+        assert st0["ops_end"] == "2019-02-10"
+        assert st0["shadow_days"] == 7
+        assert set(champion_cfg["columns"]).issubset(set(st0["available_features"]))
 
         # Run 10 days so out-of-sample gate dates exist after champion_trained_until (2019-01-01).
         catch_up(ctx, "2019-01-10")

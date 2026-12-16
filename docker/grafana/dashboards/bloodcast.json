@@ -1,9 +1,9 @@
 {
  "uid": "bloodcast",
- "title": "bloodcast: vận hành",
+ "title": "Bloodcast: MLOps Operations",
  "timezone": "browser",
  "schemaVersion": 39,
- "version": 1,
+ "version": 2,
  "refresh": "10s",
  "time": {
   "from": "now-30m",
@@ -13,7 +13,7 @@
   {
    "id": 1,
    "type": "stat",
-   "title": "Dự báo trung vị (champion, ngày gần nhất)",
+   "title": "Next-Day Forecast (Median)",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -21,7 +21,7 @@
    "gridPos": {
     "x": 0,
     "y": 0,
-    "w": 6,
+    "w": 4,
     "h": 4
    },
    "fieldConfig": {
@@ -53,20 +53,21 @@
   {
    "id": 2,
    "type": "stat",
-   "title": "Pinball TB cửa sổ giám sát (đơn vị của dữ liệu, nhỏ hơn là tốt)",
+   "title": "Rolling Pinball Loss",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
-    "x": 6,
+    "x": 4,
     "y": 0,
-    "w": 6,
+    "w": 4,
     "h": 4
    },
    "fieldConfig": {
     "defaults": {
      "unit": "short",
+     "decimals": 2,
      "color": {
       "mode": "fixed",
       "fixedColor": "text"
@@ -93,7 +94,47 @@
   {
    "id": 3,
    "type": "stat",
-   "title": "Thực tế nằm trong khoảng dự báo (cửa sổ giám sát)",
+   "title": "Served Coverage (Calibrated)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "text"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "none",
+    "graphMode": "none",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "bloodcast_served_rolling_coverage or bloodcast_rolling_coverage"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Raw Model Coverage",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -101,7 +142,7 @@
    "gridPos": {
     "x": 12,
     "y": 0,
-    "w": 6,
+    "w": 4,
     "h": 4
    },
    "fieldConfig": {
@@ -131,17 +172,58 @@
    ]
   },
   {
-   "id": 4,
+   "id": 5,
    "type": "stat",
-   "title": "Thời gian từ đêm gần nhất",
+   "title": "Active Champion Version",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
-    "x": 18,
+    "x": 16,
     "y": 0,
-    "w": 6,
+    "w": 4,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "decimals": 0,
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "text"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "none",
+    "graphMode": "none",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "bloodcast_champion_version"
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "type": "stat",
+   "title": "Time Since Last Store Write",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 0,
+    "w": 4,
     "h": 4
    },
    "fieldConfig": {
@@ -171,9 +253,9 @@
    ]
   },
   {
-   "id": 5,
+   "id": 7,
    "type": "timeseries",
-   "title": "Pinball TB và mức tham chiếu (đơn vị của dữ liệu)",
+   "title": "Rolling Pinball Loss vs Reference & Warning Threshold",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -196,7 +278,7 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "Chi phí TB 28 ngày"
+       "options": "Rolling Pinball Loss"
       },
       "properties": [
        {
@@ -211,7 +293,22 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "Mức tham chiếu"
+       "options": "Validation Reference"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#8c8c8c"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Warning Threshold"
       },
       "properties": [
        {
@@ -238,19 +335,24 @@
     {
      "refId": "A",
      "expr": "bloodcast_rolling_score",
-     "legendFormat": "Điểm TB cửa sổ giám sát"
+     "legendFormat": "Rolling Pinball Loss"
     },
     {
      "refId": "B",
      "expr": "bloodcast_reference_score",
-     "legendFormat": "Mức tham chiếu"
+     "legendFormat": "Validation Reference"
+    },
+    {
+     "refId": "C",
+     "expr": "bloodcast_score_warning_threshold",
+     "legendFormat": "Warning Threshold"
     }
    ]
   },
   {
-   "id": 6,
+   "id": 8,
    "type": "timeseries",
-   "title": "Cảnh báo mô hình đã sinh (tích lũy)",
+   "title": "Interval Coverage (Served vs Raw vs Target)",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -259,6 +361,105 @@
     "x": 12,
     "y": 4,
     "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "min": 0,
+     "max": 1,
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Served Coverage (Calibrated)"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#257de0"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Raw Model Coverage"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#f47230"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Target Coverage"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#2ea043"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "bloodcast_served_rolling_coverage",
+     "legendFormat": "Served Coverage (Calibrated)"
+    },
+    {
+     "refId": "B",
+     "expr": "bloodcast_rolling_coverage",
+     "legendFormat": "Raw Model Coverage"
+    },
+    {
+     "refId": "C",
+     "expr": "bloodcast_nominal_coverage",
+     "legendFormat": "Target Coverage"
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "type": "timeseries",
+   "title": "Cumulative Model Alerts",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 12,
+    "w": 8,
     "h": 8
    },
    "fieldConfig": {
@@ -280,7 +481,7 @@
         "id": "color",
         "value": {
          "mode": "fixed",
-         "fixedColor": "#257de0"
+         "fixedColor": "#e02f44"
         }
        }
       ]
@@ -325,22 +526,22 @@
    ]
   },
   {
-   "id": 7,
+   "id": 10,
    "type": "timeseries",
-   "title": "Request/giây theo route",
+   "title": "API Requests / sec by Route",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
-    "x": 0,
+    "x": 8,
     "y": 12,
-    "w": 12,
+    "w": 8,
     "h": 8
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short",
+     "unit": "reqps",
      "custom": {
       "lineWidth": 2,
       "fillOpacity": 0
@@ -366,17 +567,17 @@
    ]
   },
   {
-   "id": 8,
+   "id": 11,
    "type": "timeseries",
-   "title": "Độ trễ p95 (giây)",
+   "title": "API p95 Latency (s)",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
-    "x": 12,
+    "x": 16,
     "y": 12,
-    "w": 12,
+    "w": 8,
     "h": 8
    },
    "fieldConfig": {
