@@ -22,20 +22,32 @@ from ..models import StatsModel, make_model
 
 
 class FeatureModel(mlflow.pyfunc.PythonModel):
-    """Bọc một model đã fit của bloodcast. Đầu vào: bảng feature; đầu ra: dự báo (không âm), một cột mỗi phân vị."""
+    """Bọc một model đã fit của bloodcast kèm hợp đồng cột feature bắt buộc.
 
-    def __init__(self, model):
+    Đầu vào: bảng feature (có thể chứa thêm cột thừa); đầu ra: dự báo (không âm), một cột mỗi phân vị.
+    """
+
+    def __init__(self, model, columns: list[str] | None = None):
         self.model = model
+        self.columns = list(columns) if columns is not None else list(getattr(model, "required_columns", []))
+
+    def _prepare(self, model_input: pd.DataFrame) -> pd.DataFrame:
+        if not self.columns:
+            return model_input
+        missing = [c for c in self.columns if c not in model_input.columns]
+        if missing:
+            raise ValueError(f"Thiếu cột feature bắt buộc theo hợp đồng model: {missing}")
+        return model_input[self.columns]
 
     def predict(self, context, model_input, params=None):
-        return self.model.predict(model_input).clip(min=0)
+        return self.model.predict(self._prepare(model_input)).clip(min=0)
 
 
 class Registry:
     def __init__(self, model_name: str):
         self.name = model_name
         self.client = MlflowClient()
-        self._cache: dict[str, object] = {}
+        self._cache: dict[str, FeatureModel] = {}
 
     def train_and_register(self, train: pd.DataFrame, spec: dict, as_of, tags: dict) -> str:
         """Train model trên `train` (đã bỏ dòng thiếu y), log lên MLflow, đăng ký phiên bản mới."""
@@ -43,21 +55,29 @@ class Registry:
         if isinstance(model, StatsModel):
             raise ValueError(f"Model {spec.get('kind')} (ETS/ARIMA) chưa dùng được trong vòng lặp vận hành")
         model.fit(train)
-        X = train[feature_columns(train)]
+        used_cols = list(getattr(model, "required_columns", feature_columns(train)))
+        wrapper = FeatureModel(model, columns=used_cols)
+        sig_X = train[used_cols] if used_cols else train[feature_columns(train)]
         inner = spec.get("model", spec)               # quantile_set: tham số nằm ở model bên trong
+        model_kind = str(inner.get("kind", inner.get("name", spec.get("kind"))))
+        cols_tag = ",".join(used_cols) if used_cols else "(none)"
         with mlflow.start_run(run_name=f"train/{self.name}/{as_of}", nested=mlflow.active_run() is not None):
             mlflow.log_params({"as_of": str(as_of), "train_start": str(train.index[0].date()),
                                "train_end": str(train.index[-1].date()), "n_train": len(train), **tags,
-                               "model_kind": inner.get("kind", inner.get("name")),
+                               "model_kind": model_kind,
+                               "n_features": len(used_cols),
+                               "selected_columns": cols_tag,
                                "quantiles": ",".join(str(q) for q in spec.get("quantiles", [])),
                                **{f"hp_{k}": v for k, v in (inner.get("params") or {}).items()}})
             # Lớp bọc được lưu bằng cloudpickle (mặc định của pyfunc). Chỉ load model do chính hệ thống này tạo ra.
-            info = mlflow.pyfunc.log_model(name="model", python_model=FeatureModel(model),
-                                           signature=infer_signature(X, model.predict(X)),
+            info = mlflow.pyfunc.log_model(name="model", python_model=wrapper,
+                                           signature=infer_signature(sig_X, wrapper.predict(None, sig_X)),
                                            registered_model_name=self.name)
         version = str(info.registered_model_version)
         self.client.set_model_version_tag(self.name, version, "as_of", str(as_of))
-        self._cache[version] = model
+        self.client.set_model_version_tag(self.name, version, "model_kind", model_kind)
+        self.client.set_model_version_tag(self.name, version, "selected_columns", cols_tag)
+        self._cache[version] = wrapper
         return version
 
     def set_alias(self, alias: str, version: str) -> None:
@@ -76,8 +96,8 @@ class Registry:
             return None
 
     def predict(self, version: str, frame: pd.DataFrame):
-        """Dự báo bằng một phiên bản cụ thể (load từ registry, có cache)."""
+        """Dự báo bằng một phiên bản cụ thể (load từ registry, có cache), kiểm tra hợp đồng cột."""
         if version not in self._cache:
             loaded = mlflow.pyfunc.load_model(f"models:/{self.name}/{version}")
-            self._cache[version] = loaded.unwrap_python_model().model
-        return self._cache[version].predict(frame).clip(min=0)
+            self._cache[version] = loaded.unwrap_python_model()
+        return self._cache[version].predict(None, frame)

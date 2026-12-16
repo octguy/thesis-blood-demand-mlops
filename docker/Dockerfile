@@ -1,15 +1,31 @@
 # Một image cho mọi dịch vụ (MLflow, Prefect, scheduler, API, dashboard): cùng phiên bản thư viện ở mọi nơi.
-FROM python:3.12-slim-bookworm AS os-patches
+# Tách cài thư viện Python (deps) khỏi runtime để CI giữ cache pip install mà vẫn luôn lấy bản vá OS mới nhất.
+FROM python:3.12-slim-bookworm AS deps
 
-# CI chạy lại stage này mỗi lần build để lấy bản vá mới nhất từ Debian.
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:$PATH"
+
+RUN python -m venv /opt/venv
+
+WORKDIR /app
+COPY requirements.lock.txt docker/requirements.services.txt ./
+RUN pip install -r requirements.lock.txt -r requirements.services.txt && pip check
+
+FROM python:3.12-slim-bookworm AS runtime
+
+# CI chạy lại toàn bộ stage cuối này (--no-cache-filter runtime) để luôn lấy bản vá mới nhất từ Debian
+# mà không bị cache của stage sau khôi phục lớp OS cũ.
 RUN apt-get -o APT::Update::Error-Mode=any update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
-FROM os-patches
-
 # Tắt mọi gửi thống kê sử dụng ra ngoài (MLflow, Prefect; Streamlit tắt bằng tham số lúc chạy).
-ENV PYTHONDONTWRITEBYTECODE=1 \
+ENV VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:$PATH" \
+    PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
@@ -18,10 +34,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DO_NOT_TRACK=1 \
     PREFECT_SERVER_ANALYTICS_ENABLED=false
 
-WORKDIR /app
-COPY requirements.lock.txt docker/requirements.services.txt ./
-RUN pip install -r requirements.lock.txt -r requirements.services.txt && pip check
+COPY --from=deps /opt/venv /opt/venv
 
+WORKDIR /app
 COPY pyproject.toml ./
 COPY src ./src
 COPY configs ./configs

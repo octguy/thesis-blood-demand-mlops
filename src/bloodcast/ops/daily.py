@@ -30,9 +30,9 @@ import yaml
 from mlflow import MlflowClient
 
 from .. import sources
-from ..backtest import rolling_origin
+from ..backtest import rolling_origin_quantiles
 from ..features import build_features
-from ..models import quantile_member_specs
+from ..models import quantile_model_spec
 from ..pipeline import _resolve_config, _series_frame
 from . import calibration
 from .monitor import evaluate_rules, psi
@@ -86,22 +86,28 @@ def load_context(config_path: str, reset: bool = False, store_path: str | Path |
     return Context(ops, pcfg, scorer, quantiles, target, total, imputed, frame, store, Registry(model_name))
 
 
-def model_spec(ctx: Context) -> dict:
-    """Spec của một phiên bản model: các model phân vị cùng loại, gói chung (models.QuantileSetModel)."""
-    return {"name": "forecast_model", "kind": "quantile_set", "quantiles": ctx.quantiles, "model": ctx.ops["model"]}
+def model_spec(ctx: Context, model_cfg: dict | None = None) -> dict:
+    """Spec thống nhất cho mọi model phân vị trong vòng lặp vận hành (GBDT, Lasso+ResQ, residual_quantile)."""
+    return quantile_model_spec(model_cfg or ctx.ops["model"], ctx.quantiles)
 
 
-def _backtest(ctx: Context, hist: pd.DataFrame, start, refit_days: int, end=None) -> pd.DataFrame:
-    """Backtest rolling-origin cho cả bộ phân vị. Trả về bảng index ngày, mỗi cột một phân vị (đã sắp xếp như
-    QuantileSetModel), bỏ ngày được điền; kèm cột y_true."""
-    cols = []
-    for spec in quantile_member_specs(ctx.ops["model"], ctx.quantiles):
-        pred = rolling_origin(hist, spec, str(pd.Timestamp(start).date()), refit_days,
-                              None if end is None else str(pd.Timestamp(end).date()), exclude_train=ctx.imputed)
-        cols.append(pred.set_index("date"))
-    out = pd.DataFrame(np.sort(np.column_stack([c["y_pred"] for c in cols]), axis=1),
-                       index=cols[0].index, columns=ctx.quantiles)
-    out["y_true"] = cols[0]["y_true"]
+def _backtest(
+    ctx: Context,
+    hist: pd.DataFrame,
+    start,
+    refit_days: int,
+    end=None,
+    model_cfg: dict | None = None,
+) -> pd.DataFrame:
+    """Backtest rolling-origin cho cả bộ phân vị (độc lập loại model), bỏ ngày được điền; kèm cột y_true."""
+    out = rolling_origin_quantiles(
+        hist,
+        model_spec(ctx, model_cfg),
+        str(pd.Timestamp(start).date()),
+        refit_days,
+        None if end is None else str(pd.Timestamp(end).date()),
+        exclude_train=ctx.imputed,
+    )
     return out[~out.index.isin(list(ctx.imputed))]
 
 
@@ -185,6 +191,7 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         "scorer": ctx.scorer.name, "score_label": ctx.scorer.label, "score_unit": ctx.scorer.unit,
         "target_series": ctx.target, "display": ctx.ops.get("display", {}),
         "initial_version": champion, "champion": champion, "champion_trained_until": str(start.date()),
+        "champion_spec": ctx.ops["model"], "challenger_spec": None,
         "last_train": str(start.date()), "challenger": None, "shadow_start": None, "shadow_scores": [],
         "active_alerts": [], "rule_thresholds": thresholds, **cal_state})
     ctx.store.commit()
@@ -207,7 +214,8 @@ def run_day(ctx: Context, T) -> dict:
     mon, rt = ctx.ops["monitoring"], ctx.ops["retraining"]
     rules_cfg = {**mon["rules"], **st.get("rule_thresholds", {}), "reference_score": st["reference_score"],
                  "reference_coverage": st["reference_coverage"], "score_label": scorer.label}
-    spec = model_spec(ctx)
+    champion_spec = st.get("champion_spec") or ctx.ops["model"]
+    challenger_spec = st.get("challenger_spec")
     champion, challenger = st["champion"], st["challenger"]
     shadow_start = pd.Timestamp(st["shadow_start"]) if st["shadow_start"] else None
     shadow_scores = [tuple(x) for x in st["shadow_scores"]]
@@ -289,10 +297,12 @@ def run_day(ctx: Context, T) -> dict:
             registry.set_alias("champion", challenger)
             store.event(T.date(), "promote", challenger, shadow_days=len(shadow_scores), **detail, replaced=champion)
             champion, champion_trained_until = challenger, shadow_start
+            if challenger_spec is not None:
+                champion_spec = challenger_spec
         else:
             store.event(T.date(), "reject", challenger, shadow_days=len(shadow_scores), **detail)
         registry.delete_alias("challenger")
-        challenger, shadow_start, shadow_scores = None, None, []
+        challenger, challenger_spec, shadow_start, shadow_scores = None, None, None, []
 
     # 4. Quyết định train lại
     since = (T - last_train).days
@@ -307,7 +317,7 @@ def run_day(ctx: Context, T) -> dict:
         # đến shadow_start, nên 28 ngày gần nhất có thể chứa dữ liệu train của nó: chấm ở đó thì champion được lợi
         # (sai số trên dữ liệu đã học), còn ứng viên luôn bị chấm ngoài mẫu. Cửa sổ ngắn lại thay vì so không công bằng.
         gate_start = max(T - pd.Timedelta(days=g["days"]), champion_trained_until)
-        cand = _backtest(ctx, hist, gate_start, g["refit_days"])[ctx.quantiles]
+        cand = _backtest(ctx, hist, gate_start, g["refit_days"], model_cfg=champion_spec)[ctx.quantiles]
         champ_pred = pd.DataFrame(registry.predict(champion, hist.loc[cand.index]), index=cand.index, columns=ctx.quantiles)
         cand_s, champ_s = scorer.period(cand), scorer.period(champ_pred)
         passed = cand_s <= champ_s * (1 + g["tolerance"])
@@ -315,9 +325,11 @@ def run_day(ctx: Context, T) -> dict:
                     **{f"candidate_{scorer.key}": scorer.fmt(cand_s), f"champion_{scorer.key}": scorer.fmt(champ_s)},
                     gate_days=len(cand))
         if passed:
+            spec = model_spec(ctx, champion_spec)
             challenger = registry.train_and_register(_train(ctx, T), spec, T.date(), {"reason": reason})
             registry.set_alias("challenger", challenger)
             store.event(T.date(), "train", challenger, reason=reason, role="challenger (shadow)")
+            challenger_spec = champion_spec
             shadow_start, shadow_scores = T, []
         last_train = T
 
@@ -337,6 +349,7 @@ def run_day(ctx: Context, T) -> dict:
 
     store.set_state({
         "last_run_day": str(T.date()), "champion": champion, "challenger": challenger,
+        "champion_spec": champion_spec, "challenger_spec": challenger_spec,
         "champion_trained_until": str(champion_trained_until.date()), "last_train": str(last_train.date()),
         "shadow_start": str(shadow_start.date()) if shadow_start is not None else None,
         "shadow_scores": [list(x) for x in shadow_scores], "active_alerts": sorted(list(k) for k in active_alerts),
@@ -344,6 +357,75 @@ def run_day(ctx: Context, T) -> dict:
     store.commit()   # một đêm = một giao dịch: lỗi giữa chừng thì đêm đó chưa được tính là đã chạy
     new_events = store.query("SELECT * FROM model_events WHERE rowid > ?", (events_before,))
     return {"date": str(T.date()), "forecasts": out, "alerts": todays_alerts, "events": new_events}
+
+
+def propose_challenger(ctx: Context, candidate_model: dict, as_of=None, reason: str = "proposal") -> dict:
+    """Đề xuất một Challenger khác họ model hoặc khác tập cột qua đúng quality gate → shadow → promote/reject.
+
+    Không thay đổi logic giám sát hay hiệu chỉnh: nếu ứng viên vượt gate, nó được đăng ký alias `challenger`
+    và chạy shadow song song với champion trong các đêm `run_day` tiếp theo; nếu thắng shadow, `champion_spec`
+    tự động cập nhật sang cấu hình mới.
+    """
+    st = ctx.store.get_state()
+    if not st:
+        raise RuntimeError("Chưa bootstrap: chạy bootstrap() trước khi đề xuất challenger.")
+    if st.get("challenger"):
+        raise RuntimeError(f"Đang có challenger v{st['challenger']} chạy shadow; chờ kết thúc trước khi đề xuất mới.")
+
+    T = pd.Timestamp(as_of) if as_of is not None else (
+        pd.Timestamp(st["ops_start"]) if st["last_run_day"] is None
+        else pd.Timestamp(st["last_run_day"]) + pd.Timedelta(days=1)
+    )
+    champion = st["champion"]
+    champion_trained_until = pd.Timestamp(st["champion_trained_until"])
+    g = ctx.ops["retraining"]["gate"]
+    hist = ctx.frame[ctx.frame.index < T].dropna(subset=["y"])
+    gate_start = max(T - pd.Timedelta(days=g["days"]), champion_trained_until)
+    if hist.index[hist.index >= gate_start].empty:
+        raise ValueError(
+            f"Chưa có ngày ngoài mẫu nào trong khoảng [{gate_start.date()}, {T.date()}) để chấm quality gate."
+        )
+
+    cand = _backtest(ctx, hist, gate_start, g["refit_days"], model_cfg=candidate_model)[ctx.quantiles]
+    champ_pred = pd.DataFrame(
+        ctx.registry.predict(champion, hist.loc[cand.index]),
+        index=cand.index,
+        columns=ctx.quantiles,
+    )
+    cand_s, champ_s = ctx.scorer.period(cand), ctx.scorer.period(champ_pred)
+    passed = cand_s <= champ_s * (1 + g["tolerance"])
+    ctx.store.event(
+        T.date(),
+        "gate_pass" if passed else "gate_fail",
+        "candidate",
+        reason=reason,
+        model_kind=candidate_model.get("kind"),
+        **{f"candidate_{ctx.scorer.key}": ctx.scorer.fmt(cand_s), f"champion_{ctx.scorer.key}": ctx.scorer.fmt(champ_s)},
+        gate_days=len(cand),
+    )
+    version = None
+    if passed:
+        spec = model_spec(ctx, candidate_model)
+        version = ctx.registry.train_and_register(_train(ctx, T), spec, T.date(), {"reason": reason})
+        ctx.registry.set_alias("challenger", version)
+        ctx.store.event(
+            T.date(), "train", version, reason=reason, role="challenger (shadow)", model_kind=candidate_model.get("kind")
+        )
+        ctx.store.set_state({
+            "challenger": version,
+            "challenger_spec": candidate_model,
+            "shadow_start": str(T.date()),
+            "shadow_scores": [],
+        })
+    ctx.store.commit()
+    return {
+        "date": str(T.date()),
+        "passed": bool(passed),
+        "challenger": version,
+        "candidate_score": float(cand_s),
+        "champion_score": float(champ_s),
+        "gate_days": len(cand),
+    }
 
 
 def catch_up(ctx: Context, until) -> list[dict]:

@@ -18,9 +18,26 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
+from sklearn.linear_model import Lasso
+from sklearn.model_selection import GridSearchCV, TimeSeriesSplit
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
 from statsforecast.models import AutoARIMA, AutoETS
 
 from .features import BASELINE_COLUMNS, feature_columns
+
+
+def _resolve_columns(frame: pd.DataFrame, requested: list[str] | None) -> list[str]:
+    """Trả về danh sách cột feature theo hợp đồng của model (None = mọi cột trừ 'y')."""
+    if requested is None:
+        return feature_columns(frame)
+    cols = list(requested)
+    if "y" in cols:
+        raise ValueError("Hợp đồng cột feature không được chứa cột mục tiêu 'y'")
+    missing = [c for c in cols if c not in frame.columns]
+    if missing:
+        raise ValueError(f"Thiếu cột feature bắt buộc: {missing}")
+    return cols
 
 
 class BaselineModel:
@@ -28,10 +45,16 @@ class BaselineModel:
         self.name = name
         self.column = BASELINE_COLUMNS[name]
 
+    @property
+    def required_columns(self) -> list[str]:
+        return [self.column]
+
     def fit(self, train: pd.DataFrame) -> "BaselineModel":
+        _resolve_columns(train, [self.column])
         return self
 
     def predict(self, frame: pd.DataFrame) -> np.ndarray:
+        _resolve_columns(frame, [self.column])
         return frame[self.column].to_numpy(dtype=float)
 
 
@@ -39,20 +62,27 @@ class GradientBoostingModel:
     """Cây gradient boosting (HistGradientBoostingRegressor của scikit-learn, cùng họ với LightGBM).
 
     params.loss = "quantile" và params.quantile = q → học trực tiếp phân vị q (quantile regression).
+    `columns`: danh sách cột feature riêng của model (None = dùng tất cả cột feature của bảng).
     """
 
-    def __init__(self, name: str, params: dict | None = None):
+    def __init__(self, name: str, params: dict | None = None, columns: list[str] | None = None):
         self.name = name
         self.params = params or {}
+        self.requested_columns = list(columns) if columns is not None else None
         self.model = HistGradientBoostingRegressor(**self.params)
         self.columns: list[str] = []
 
+    @property
+    def required_columns(self) -> list[str]:
+        return list(self.columns)
+
     def fit(self, train: pd.DataFrame) -> "GradientBoostingModel":
-        self.columns = feature_columns(train)
+        self.columns = _resolve_columns(train, self.requested_columns)
         self.model.fit(train[self.columns], train["y"])
         return self
 
     def predict(self, frame: pd.DataFrame) -> np.ndarray:
+        _resolve_columns(frame, self.columns)
         # Nhu cầu không thể âm
         return np.clip(self.model.predict(frame[self.columns]), 0, None)
 
@@ -71,7 +101,12 @@ class ResidualQuantileModel:
         self.lookback_days = lookback_days
         self.offset = 0.0
 
+    @property
+    def required_columns(self) -> list[str]:
+        return self.base.required_columns
+
     def fit(self, train: pd.DataFrame) -> "ResidualQuantileModel":
+        self.base.fit(train)
         recent = train.iloc[-self.lookback_days:]
         residuals = recent["y"].to_numpy() - self.base.predict(recent)
         self.offset = float(np.quantile(residuals, self.quantile))
@@ -79,6 +114,83 @@ class ResidualQuantileModel:
 
     def predict(self, frame: pd.DataFrame) -> np.ndarray:
         return np.clip(self.base.predict(frame) + self.offset, 0, None)
+
+
+class LassoResidualQuantileModel:
+    """Lasso với cross-validation theo thời gian (chuẩn hóa nằm trong từng fold) + phân vị sai số gần nhất.
+
+    Trả về ma trận (số ngày × số phân vị) đã sắp xếp không giao nhau và không âm, cùng giao diện với
+    `QuantileSetModel` nên vòng lặp vận hành và registry dùng được trực tiếp mà không phân biệt loại model.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        quantiles: list[float],
+        params: dict | None = None,
+        columns: list[str] | None = None,
+        lookback_days: int = 365,
+    ):
+        if list(quantiles) != sorted(quantiles):
+            raise ValueError("quantiles phải tăng dần")
+        self.name = name
+        self.quantiles = [float(q) for q in quantiles]
+        self.params = dict(params or {})
+        self.requested_columns = list(columns) if columns is not None else None
+        self.lookback_days = int(lookback_days)
+        self.columns: list[str] = []
+        self.pipe_: Pipeline | None = None
+        self.mean_: float = 0.0
+        self.offsets_: np.ndarray = np.zeros(len(self.quantiles), dtype=float)
+        self.alpha_: float = float("nan")
+        self.coef_: pd.Series = pd.Series(dtype=float)
+
+    @property
+    def required_columns(self) -> list[str]:
+        return list(self.columns)
+
+    def fit(self, train: pd.DataFrame) -> "LassoResidualQuantileModel":
+        self.columns = _resolve_columns(train, self.requested_columns)
+        y_arr = train["y"].to_numpy(dtype=float)
+        self.mean_ = float(np.mean(y_arr))
+        if len(self.columns) == 0:
+            self.pipe_ = None
+            self.alpha_ = float("nan")
+            self.coef_ = pd.Series(dtype=float)
+            yhat = np.full(len(y_arr), self.mean_, dtype=float)
+        else:
+            cv_splits = int(self.params.get("cv_splits", 5))
+            max_iter = int(self.params.get("max_iter", 100_000))
+            n_alphas = int(self.params.get("n_alphas", 31))
+            alpha_min = float(self.params.get("alpha_min", 0.001))
+            alpha_max = float(self.params.get("alpha_max", 100.0))
+            n_splits = min(cv_splits, max(2, len(y_arr) // 20))
+            X_arr = train[self.columns].to_numpy(dtype=float)
+            # Chuẩn hóa đặt trong Pipeline để mỗi fold CV chỉ fit scaler trên phần quá khứ của chính fold đó.
+            search = GridSearchCV(
+                Pipeline([("scaler", StandardScaler()), ("lasso", Lasso(max_iter=max_iter))]),
+                {"lasso__alpha": np.geomspace(alpha_max, alpha_min, n_alphas)},
+                cv=TimeSeriesSplit(n_splits=n_splits),
+                scoring="neg_mean_squared_error",
+                error_score="raise",
+            ).fit(X_arr, y_arr)
+            self.pipe_ = search.best_estimator_
+            lasso = self.pipe_.named_steps["lasso"]
+            self.alpha_ = float(lasso.alpha)
+            self.coef_ = pd.Series(lasso.coef_, index=self.columns, dtype=float)
+            yhat = self.pipe_.predict(X_arr)
+        residuals = (y_arr - yhat)[-self.lookback_days:]
+        self.offsets_ = np.quantile(residuals, self.quantiles).astype(float)
+        return self
+
+    def predict(self, frame: pd.DataFrame) -> np.ndarray:
+        if len(self.columns) == 0 or self.pipe_ is None:
+            base = np.full(len(frame), self.mean_, dtype=float)
+        else:
+            _resolve_columns(frame, self.columns)
+            base = self.pipe_.predict(frame[self.columns].to_numpy(dtype=float))
+        raw = base[:, None] + self.offsets_[None, :]
+        return np.sort(np.clip(raw, 0.0, None), axis=1)
 
 
 class StatsModel:
@@ -146,6 +258,15 @@ class QuantileSetModel:
             raise ValueError("quantiles phải tăng dần")
         self.name, self.quantiles, self.members = name, list(quantiles), members
 
+    @property
+    def required_columns(self) -> list[str]:
+        cols: list[str] = []
+        for m in self.members:
+            for c in getattr(m, "required_columns", []):
+                if c not in cols:
+                    cols.append(c)
+        return cols
+
     def fit(self, train: pd.DataFrame) -> "QuantileSetModel":
         for m in self.members:
             m.fit(train)
@@ -171,17 +292,45 @@ def quantile_member_specs(base: dict, quantiles: list[float]) -> list[dict]:
     return out
 
 
+def quantile_model_spec(base: dict, quantiles: list[float]) -> dict:
+    """Chuẩn hóa mọi cấu hình model phân vị về một spec thống nhất cho backtest và vòng lặp vận hành."""
+    kind = base.get("kind")
+    if kind == "lasso_resq":
+        return {
+            "name": base.get("name", "forecast_model"),
+            "kind": "lasso_resq",
+            "quantiles": list(quantiles),
+            "params": base.get("params"),
+            "columns": base.get("columns"),
+            "lookback_days": base.get("lookback_days", 365),
+        }
+    return {
+        "name": base.get("name", "forecast_model"),
+        "kind": "quantile_set",
+        "quantiles": list(quantiles),
+        "model": base,
+    }
+
+
 def make_model(spec: dict):
     kind = spec.get("kind", spec["name"])
     if kind == "quantile_set":
         return QuantileSetModel(spec["name"], spec["quantiles"],
                                 [make_model(s) for s in quantile_member_specs(spec["model"], spec["quantiles"])])
+    if kind == "lasso_resq":
+        return LassoResidualQuantileModel(
+            spec.get("name", "lasso_resq"),
+            spec["quantiles"],
+            params=spec.get("params"),
+            columns=spec.get("columns"),
+            lookback_days=spec.get("lookback_days", 365),
+        )
     if kind in BASELINE_COLUMNS:
         return BaselineModel(kind)
     if kind in StatsModel.CLASSES:
         return StatsModel(spec["name"], kind, spec.get("params"))
     if kind == "gradient_boosting":
-        return GradientBoostingModel(spec["name"], spec.get("params"))
+        return GradientBoostingModel(spec["name"], spec.get("params"), columns=spec.get("columns"))
     if kind == "residual_quantile":
         return ResidualQuantileModel(spec["name"], spec["base"], float(spec["quantile"]),
                                      spec.get("lookback_days", 365))
