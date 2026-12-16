@@ -44,3 +44,48 @@ def test_exogenous_is_lagged_by_default():
     f = build_features(y, exog, CFG)
     t = f.index[0]
     assert f.loc[t, "exog_temp"] == exog.loc[t - pd.Timedelta(days=1), "temp"]
+
+
+def test_optional_calendar_and_rolling_sum_features_are_opt_in_and_leak_free():
+    y = _series(90)
+    holidays = [{"name": "tet", "start": "2020-02-10", "end": "2020-02-16"}]  # Mon..Sun
+    legacy = build_features(y, None, {**CFG, "holidays": holidays})
+    assert "weekday_Saturday" not in legacy.columns
+    assert "roll_sum_7" not in legacy.columns
+    assert "holiday_x_weekday" not in legacy.columns
+
+    extended = build_features(
+        y,
+        None,
+        {
+            **CFG,
+            "holidays": holidays,
+            "rolling_sums": [7],
+            "weekday_indicators": True,
+            "holiday_indicators": True,
+        },
+    )
+    # 7-day rolling sum uses strictly past days T-7..T-1
+    t = pd.Timestamp("2020-02-12")  # Wednesday inside holiday
+    assert extended.loc[t, "roll_sum_7"] == y[t - pd.Timedelta(days=7): t - pd.Timedelta(days=1)].sum()
+    assert extended.loc[t, "weekday_Wednesday"] == 1
+    assert extended.loc[t, "weekday_Sunday"] == 0
+    assert extended.loc[t, "holiday"] == 1
+    assert extended.loc[t, "holiday_x_weekday"] == 1
+    # Holiday weekend: holiday=1, holiday_x_weekday=0
+    sat = pd.Timestamp("2020-02-15")
+    assert extended.loc[sat, "holiday"] == 1
+    assert extended.loc[sat, "holiday_x_weekday"] == 0
+    assert extended.loc[sat, "weekday_Saturday"] == 1
+    # Adjacent weeks
+    assert extended.loc[pd.Timestamp("2020-02-05"), "week_before_holiday"] == 1
+    assert extended.loc[pd.Timestamp("2020-02-19"), "week_after_holiday"] == 1
+    # Mutating today's y does not change today's extended features
+    y2 = y.copy()
+    y2[t] = 9999.0
+    extended2 = build_features(
+        y2,
+        None,
+        {**CFG, "holidays": holidays, "rolling_sums": [7], "weekday_indicators": True, "holiday_indicators": True},
+    )
+    pd.testing.assert_series_equal(extended.loc[t].drop("y"), extended2.loc[t].drop("y"))
