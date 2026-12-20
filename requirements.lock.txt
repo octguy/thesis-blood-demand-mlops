@@ -52,6 +52,7 @@ Jinja2==3.1.6
 joblib==1.6.0
 kiwisolver==1.5.1
 lazy-importer==0.1.0
+lightgbm==4.7.0
 llvmlite==0.50.0
 Mako==1.4.3
 MarkupSafe==3.0.4
@@ -115,6 +116,8 @@ waitress==3.0.2
 wcwidth==0.9.5
 Werkzeug==3.1.9
 wrapt==2.5.2
+xgboost-cpu==3.4.1 ; sys_platform != "darwin"
+xgboost==3.4.1 ; sys_platform == "darwin"
 yarl==1.25.1
 zipp==4.1.2
 prometheus_client==0.26.0

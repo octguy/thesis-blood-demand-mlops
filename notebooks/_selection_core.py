@@ -10,6 +10,7 @@ Design rules:
 - Stateless `select_features` contract and in-memory day-by-day MLOps cycle replay
   mirroring `bloodcast.ops.daily` without mutating the production nightly loop.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -18,20 +19,31 @@ from typing import Any, Callable
 
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.linear_model import Lasso
-from sklearn.model_selection import GridSearchCV, TimeSeriesSplit
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
 
-from bloodcast.features import build_features
-from bloodcast.sources import WEEKDAYS
+from bloodcast.evaluate import pinball_daily as mean_pinball_by_day
+from bloodcast.features import WEEKDAY_NAMES, build_features
+from bloodcast.models import LINEAR_RESQ_KINDS, make_model, quantile_model_spec
 
 QUANTILES: tuple[float, float, float] = (0.1, 0.5, 0.9)
 
+STUDY_FEATURES = {
+    "weekday_indicators": True,
+    "holiday_indicators": True,
+    "allow_holiday_window_overlap": True,
+    "holiday_window_days": 8,
+    "same_day_exogenous": False,
+}
+
 PAPER_GROUPS: tuple[str, ...] = ("Weekday", "Recent usage")
 SEVEN_DAY_GROUPS: tuple[str, ...] = ("Weekday", "Recent usage", "Holidays", "Weather")
-ALL_GROUPS: tuple[str, ...] = ("Weekday", "Recent usage", "Holidays", "Extended lags", "Weather")
+ALL_GROUPS: tuple[str, ...] = (
+    "Weekday",
+    "Recent usage",
+    "Holidays",
+    "Extended lags",
+    "Weather",
+)
 
 # Exact hyperparameters from configs/public/ops_zenodo_daily.yaml (untuned V1 baseline).
 GBDT_UNTUNED_PARAMS: dict[str, Any] = {
@@ -52,6 +64,29 @@ GBDT_REG_PARAMS: dict[str, Any] = {
     "min_samples_leaf": 5,
     "l2_regularization": 5.0,
     "random_state": 42,
+}
+
+# Match the existing boosting budget. XGBoost 3.4's smooth single-Newton-step
+# reg:quantileerror takes smaller tail steps and measures min_child_weight in
+# smooth Hessian units rather than sample counts, so it uses 300 rounds and
+# min_child_weight=1 at the same learning rate, leaf cap, and L2 penalty.
+BOOSTING_PARAMS = {
+    "n_estimators": 100,
+    "learning_rate": 0.05,
+    "reg_lambda": 5.0,
+    "random_state": 42,
+    "n_jobs": 1,
+}
+TREE_PRESETS = {
+    "lightgbm": {**BOOSTING_PARAMS, "num_leaves": 7, "min_child_samples": 5},
+    "xgboost": {
+        **BOOSTING_PARAMS,
+        "n_estimators": 300,
+        "tree_method": "hist",
+        "max_leaves": 7,
+        "grow_policy": "lossguide",
+        "min_child_weight": 1,
+    },
 }
 
 _GROUP_PREFIXES: tuple[tuple[str, str], ...] = (
@@ -137,15 +172,14 @@ def build_candidate_table(
         "lags": lags,
         "rolling_windows": windows,
         "holidays": holidays or [],
-        "holiday_window_days": 8,
-        "same_day_exogenous": False,
+        **STUDY_FEATURES,
     }
     frame = build_features(y_raw.asfreq("D"), exog, cfg).dropna(subset=["y"])
     if not frame.empty and frame.index.max() >= cutoff:
         raise AssertionError("Holdout leakage detected in build_candidate_table.")
 
     cols: dict[str, pd.Series] = {
-        f"weekday_{name}": frame["dow"].eq(day) for day, name in enumerate(WEEKDAYS)
+        f"weekday_{name}": frame[f"weekday_{name}"] for name in WEEKDAY_NAMES
     }
     cols["yesterday_Usage"] = frame["lag_1"]
     cols["lastWeek_Usage"] = 7.0 * frame["roll_mean_7"]
@@ -157,12 +191,12 @@ def build_candidate_table(
         if "roll_mean_28" in frame.columns:
             cols["roll_mean_28"] = frame["roll_mean_28"]
 
-    if "in_holiday" in frame.columns:
-        cols["holiday"] = frame["in_holiday"]
+    if "holiday" in frame.columns:
+        cols["holiday"] = frame["holiday"]
         if include_holiday_interaction:
-            cols["holiday_x_weekday"] = frame["in_holiday"] * (frame["dow"] < 5).astype(float)
-        cols["week_before_holiday"] = frame["days_to_holiday"].between(1, 7)
-        cols["week_after_holiday"] = frame["days_after_holiday"].between(1, 7)
+            cols["holiday_x_weekday"] = frame["holiday_x_weekday"]
+        cols["week_before_holiday"] = frame["week_before_holiday"]
+        cols["week_after_holiday"] = frame["week_after_holiday"]
 
     for c in frame.columns:
         if c.startswith("exog_"):
@@ -276,11 +310,7 @@ def pinball_daily(
     quantiles: tuple[float, float, float] = QUANTILES,
 ) -> np.ndarray:
     """Mean pinball loss across `quantiles` for each day (proper scoring rule)."""
-    y_arr = np.asarray(y, dtype=float)
-    p = clean_quantiles(preds)
-    q = np.asarray(quantiles, dtype=float)[None, :]
-    diff = y_arr[:, None] - p
-    return np.maximum(q * diff, (q - 1.0) * diff).mean(axis=1)
+    return mean_pinball_by_day(y, clean_quantiles(preds), quantiles)
 
 
 def score_predictions(
@@ -291,7 +321,7 @@ def score_predictions(
     """Compute pinball loss, median RMSE/MAE, raw 80% coverage, and interval width."""
     y_arr = np.asarray(y, dtype=float)
     p = clean_quantiles(preds)
-    pb = pinball_daily(y_arr, p, quantiles)
+    pb = mean_pinball_by_day(y_arr, p, quantiles)
     err = y_arr - p[:, 1]
     cov = (p[:, 0] <= y_arr) & (y_arr <= p[:, 2])
     return {
@@ -325,17 +355,31 @@ def paired_metric_gain(
         old = pinball_daily(y_arr, before_preds)
         new = pinball_daily(y_arr, after_preds)
         point = 100.0 * (1.0 - new.mean() / old.mean()) if old.mean() > 0 else 0.0
-        rows = contiguous_block_indices(index, block_days, n_boot, np.random.default_rng(seed))
+        rows = contiguous_block_indices(
+            index, block_days, n_boot, np.random.default_rng(seed)
+        )
         old_b = old[rows].mean(axis=1)
         new_b = new[rows].mean(axis=1)
         samples = 100.0 * (1.0 - new_b / np.where(old_b > 0, old_b, np.nan))
     elif metric == "rmse":
-        b_pt = before_preds[:, 1] if np.ndim(before_preds) == 2 else np.asarray(before_preds, dtype=float)
-        a_pt = after_preds[:, 1] if np.ndim(after_preds) == 2 else np.asarray(after_preds, dtype=float)
+        b_pt = (
+            before_preds[:, 1]
+            if np.ndim(before_preds) == 2
+            else np.asarray(before_preds, dtype=float)
+        )
+        a_pt = (
+            after_preds[:, 1]
+            if np.ndim(after_preds) == 2
+            else np.asarray(after_preds, dtype=float)
+        )
         old = (y_arr - b_pt) ** 2
         new = (y_arr - a_pt) ** 2
-        point = 100.0 * (1.0 - np.sqrt(new.mean() / old.mean())) if old.mean() > 0 else 0.0
-        rows = contiguous_block_indices(index, block_days, n_boot, np.random.default_rng(seed))
+        point = (
+            100.0 * (1.0 - np.sqrt(new.mean() / old.mean())) if old.mean() > 0 else 0.0
+        )
+        rows = contiguous_block_indices(
+            index, block_days, n_boot, np.random.default_rng(seed)
+        )
         old_b = old[rows].mean(axis=1)
         new_b = new[rows].mean(axis=1)
         samples = 100.0 * (1.0 - np.sqrt(new_b / np.where(old_b > 0, old_b, np.nan)))
@@ -362,7 +406,11 @@ def holiday_window_summary(
     """Compare two forecasts separately across holiday and ordinary calendar windows."""
     idx = y.index
     y_arr = y.to_numpy(dtype=float)
-    hol = X.loc[idx, "holiday"].to_numpy() > 0.5 if "holiday" in X.columns else np.zeros(len(idx), dtype=bool)
+    hol = (
+        X.loc[idx, "holiday"].to_numpy() > 0.5
+        if "holiday" in X.columns
+        else np.zeros(len(idx), dtype=bool)
+    )
     before_hol = (
         X.loc[idx, "week_before_holiday"].to_numpy() > 0.5
         if "week_before_holiday" in X.columns
@@ -403,8 +451,14 @@ def holiday_window_summary(
             b_val = float(pinball_daily(y_arr[mask], before_preds[mask]).mean())
             a_val = float(pinball_daily(y_arr[mask], after_preds[mask]).mean())
         else:
-            b_pt = before_preds[mask, 1] if np.ndim(before_preds) == 2 else before_preds[mask]
-            a_pt = after_preds[mask, 1] if np.ndim(after_preds) == 2 else after_preds[mask]
+            b_pt = (
+                before_preds[mask, 1]
+                if np.ndim(before_preds) == 2
+                else before_preds[mask]
+            )
+            a_pt = (
+                after_preds[mask, 1] if np.ndim(after_preds) == 2 else after_preds[mask]
+            )
             b_val = float(np.sqrt(np.mean((y_arr[mask] - b_pt) ** 2)))
             a_val = float(np.sqrt(np.mean((y_arr[mask] - a_pt) ** 2)))
         gain = 100.0 * (1.0 - a_val / b_val) if b_val > 0 else 0.0
@@ -415,7 +469,9 @@ def holiday_window_summary(
                 "Before": round(b_val, 3),
                 "After": round(a_val, 3),
                 "Gain (%)": round(gain, 2),
-                "Evidence": "ok" if n >= min_event_days else "insufficient event evidence",
+                "Evidence": "ok"
+                if n >= min_event_days
+                else "insufficient event evidence",
             }
         )
     return pd.DataFrame(rows).set_index("Window")
@@ -426,166 +482,113 @@ def holiday_window_summary(
 # ---------------------------------------------------------------------------
 
 
-def _residual_offsets(y: np.ndarray, yhat: np.ndarray, quantiles: tuple[float, float, float], window: int) -> np.ndarray:
-    res = (y - yhat)[-window:]
-    return np.quantile(res, quantiles)
+class _StudyForecaster:
+    """Keep the notebooks' X/y interface around the same model specs used by operations."""
+
+    def __init__(self, base, quantiles):
+        self.quantiles = quantiles
+        self.base = base
+
+    def spec_for(self, X):
+        base = self.base
+        if base["kind"] != "residual_quantile":
+            base = {**base, "columns": list(X.columns)}
+        return quantile_model_spec(base, list(self.quantiles))
+
+    def features(self, X):
+        return X
+
+    def fit(self, X, y):
+        self.model = make_model(self.spec_for(X)).fit(self.features(X).assign(y=y))
+        return self
+
+    def predict_quantiles(self, X):
+        return self.model.predict(self.features(X))
+
+    def predict_point(self, X):
+        return self.predict_quantiles(X)[:, 1]
 
 
-class LassoResQModel:
-    """Chronological-CV Lasso with scaling inside the pipeline + residual quantiles."""
-
+class LinearResQModel(_StudyForecaster):
     def __init__(
-        self,
-        *,
-        cv_splits: int = 5,
-        max_iter: int = 5000,
-        res_window: int = 365,
-        quantiles: tuple[float, float, float] = QUANTILES,
+        self, *, kind="lasso_resq", res_window=365, quantiles=QUANTILES, **params
     ):
-        self.cv_splits = cv_splits
-        self.max_iter = max_iter
-        self.res_window = res_window
-        self.quantiles = quantiles
-        self.columns_: list[str] = []
-        self.pipe_: Pipeline | None = None
-        self.mean_: float = 0.0
-        self.offsets_: np.ndarray = np.zeros(len(quantiles))
-        self.alpha_: float = np.nan
-        self.coef_: pd.Series = pd.Series(dtype=float)
+        super().__init__(
+            {
+                "kind": kind,
+                "params": params,
+                "lookback_days": res_window,
+            },
+            quantiles,
+        )
 
-    def fit(self, X: pd.DataFrame, y: pd.Series) -> "LassoResQModel":
-        self.columns_ = list(X.columns)
-        y_arr = y.to_numpy(dtype=float)
-        self.mean_ = float(np.mean(y_arr))
-        if len(self.columns_) == 0:
-            self.pipe_ = None
-            self.coef_ = pd.Series(dtype=float)
-            self.alpha_ = np.nan
-            yhat = np.full(len(y_arr), self.mean_)
-            self.offsets_ = _residual_offsets(y_arr, yhat, self.quantiles, self.res_window)
-            return self
-
-        n_splits = min(self.cv_splits, max(2, len(y_arr) // 20))
-        X_arr = X[self.columns_].to_numpy(dtype=float)
-        # Cross-validate the entire pipeline so each scaler sees only its training prefix.
-        search = GridSearchCV(
-            Pipeline([("scaler", StandardScaler()), ("lasso", Lasso(max_iter=self.max_iter))]),
-            {"lasso__alpha": np.geomspace(100, 0.001, 31)},
-            cv=TimeSeriesSplit(n_splits=n_splits),
-            scoring="neg_mean_squared_error",
-            error_score="raise",
-        ).fit(X_arr, y_arr)
-        self.pipe_ = search.best_estimator_
-        lasso = self.pipe_.named_steps["lasso"]
-        self.alpha_ = float(lasso.alpha)
-        self.coef_ = pd.Series(lasso.coef_, index=self.columns_, dtype=float)
-        yhat = self.pipe_.predict(X_arr)
-        self.offsets_ = _residual_offsets(y_arr, yhat, self.quantiles, self.res_window)
+    def fit(self, X, y):
+        super().fit(X, y)
+        self.pipe_ = self.model.pipe_
+        self.alpha_ = self.model.alpha_
+        self.coef_ = self.model.coef_
         return self
 
-    def predict_point(self, X: pd.DataFrame) -> np.ndarray:
-        if self.pipe_ is None or len(self.columns_) == 0:
-            return np.full(len(X), max(0.0, self.mean_))
-        return np.clip(self.pipe_.predict(X[self.columns_].to_numpy(dtype=float)), 0.0, None)
-
-    def predict_quantiles(self, X: pd.DataFrame) -> np.ndarray:
-        if self.pipe_ is None or len(self.columns_) == 0:
-            base = np.full(len(X), self.mean_)
-        else:
-            base = self.pipe_.predict(X[self.columns_].to_numpy(dtype=float))
-        return clean_quantiles(base[:, None] + self.offsets_[None, :])
+    def predict_point(self, X):
+        return np.clip(self.model.predict_base(X), 0.0, None)
 
 
-class GBDTQuantileModel:
-    """Three-quantile HistGradientBoostingRegressor set (non-crossing, nonnegative)."""
-
-    def __init__(
-        self,
-        params: dict[str, Any] | None = None,
-        *,
-        quantiles: tuple[float, float, float] = QUANTILES,
-    ):
-        self.params = dict(GBDT_REG_PARAMS if params is None else params)
-        self.quantiles = quantiles
-        self.columns_: list[str] = []
-        self.models_: list[HistGradientBoostingRegressor] = []
-        self.fallback_q_: np.ndarray = np.zeros(len(quantiles))
-
-    def fit(self, X: pd.DataFrame, y: pd.Series) -> "GBDTQuantileModel":
-        self.columns_ = list(X.columns)
-        y_arr = y.to_numpy(dtype=float)
-        self.fallback_q_ = np.quantile(y_arr, self.quantiles)
-        if len(self.columns_) == 0:
-            self.models_ = []
-            return self
-        X_arr = X[self.columns_].to_numpy(dtype=float)
-        self.models_ = [
-            HistGradientBoostingRegressor(**self.params, loss="quantile", quantile=float(q)).fit(X_arr, y_arr)
-            for q in self.quantiles
-        ]
-        return self
-
-    def predict_quantiles(self, X: pd.DataFrame) -> np.ndarray:
-        if not self.models_:
-            return clean_quantiles(np.tile(self.fallback_q_, (len(X), 1)))
-        X_arr = X[self.columns_].to_numpy(dtype=float)
-        raw = np.column_stack([m.predict(X_arr) for m in self.models_])
-        return clean_quantiles(raw)
-
-    def predict_point(self, X: pd.DataFrame) -> np.ndarray:
-        return self.predict_quantiles(X)[:, 1]
+class LassoResQModel(LinearResQModel):
+    def __init__(self, *, max_iter=5000, **params):
+        super().__init__(max_iter=max_iter, **params)
 
 
-class WeekdayAvgResQModel:
-    """Per-weekday training mean + trailing residual quantiles."""
-
-    def __init__(self, *, res_window: int = 365, quantiles: tuple[float, float, float] = QUANTILES):
-        self.res_window = res_window
-        self.quantiles = quantiles
-        self.means_: pd.Series = pd.Series(dtype=float)
-        self.global_mean_: float = 0.0
-        self.offsets_: np.ndarray = np.zeros(len(quantiles))
-
-    def fit(self, X: pd.DataFrame, y: pd.Series) -> "WeekdayAvgResQModel":
-        self.global_mean_ = float(y.mean())
-        self.means_ = y.groupby(y.index.day_of_week).mean()
-        yhat = self.means_.reindex(y.index.day_of_week).fillna(self.global_mean_).to_numpy(dtype=float)
-        self.offsets_ = _residual_offsets(y.to_numpy(dtype=float), yhat, self.quantiles, self.res_window)
-        return self
-
-    def predict_quantiles(self, X: pd.DataFrame) -> np.ndarray:
-        base = self.means_.reindex(X.index.day_of_week).fillna(self.global_mean_).to_numpy(dtype=float)
-        return clean_quantiles(base[:, None] + self.offsets_[None, :])
-
-    def predict_point(self, X: pd.DataFrame) -> np.ndarray:
-        return self.predict_quantiles(X)[:, 1]
+class GBDTQuantileModel(_StudyForecaster):
+    def __init__(self, params=None, *, quantiles=QUANTILES):
+        super().__init__(
+            {
+                "kind": "gradient_boosting",
+                "params": dict(GBDT_REG_PARAMS if params is None else params),
+            },
+            quantiles,
+        )
 
 
-class MA7ResQModel:
-    """7-day trailing moving average (`lastWeek_Usage / 7`) + trailing residual quantiles."""
+class WeekdayAvgResQModel(_StudyForecaster):
+    def __init__(self, *, res_window=365, quantiles=QUANTILES):
+        super().__init__(
+            {
+                "kind": "residual_quantile",
+                "base": "weekday_avg",
+                "lookback_days": res_window,
+            },
+            quantiles,
+        )
 
-    def __init__(self, *, res_window: int = 365, quantiles: tuple[float, float, float] = QUANTILES):
-        self.res_window = res_window
-        self.quantiles = quantiles
-        self.offsets_: np.ndarray = np.zeros(len(quantiles))
 
-    def fit(self, X: pd.DataFrame, y: pd.Series) -> "MA7ResQModel":
-        yhat = (X["lastWeek_Usage"] / 7.0).to_numpy(dtype=float)
-        self.offsets_ = _residual_offsets(y.to_numpy(dtype=float), yhat, self.quantiles, self.res_window)
-        return self
+class MA7ResQModel(_StudyForecaster):
+    def __init__(self, *, res_window=365, quantiles=QUANTILES):
+        super().__init__(
+            {
+                "kind": "residual_quantile",
+                "base": "moving_average_7",
+                "lookback_days": res_window,
+            },
+            quantiles,
+        )
 
-    def predict_quantiles(self, X: pd.DataFrame) -> np.ndarray:
-        base = (X["lastWeek_Usage"] / 7.0).to_numpy(dtype=float)
-        return clean_quantiles(base[:, None] + self.offsets_[None, :])
-
-    def predict_point(self, X: pd.DataFrame) -> np.ndarray:
-        return self.predict_quantiles(X)[:, 1]
+    def features(self, X):
+        return X.assign(roll_mean_7=X["lastWeek_Usage"] / 7.0)
 
 
 def make_forecaster(kind: str, params: dict[str, Any] | None = None):
     """Instantiate one of the standard probabilistic forecasters."""
     if kind == "lasso_resq":
         return LassoResQModel(**(params or {}))
+    if kind in LINEAR_RESQ_KINDS:
+        return LinearResQModel(kind=kind, **(params or {}))
+    if kind == "quantile_regression":
+        return _StudyForecaster(
+            {"kind": kind, "params": {"alpha": 0.0, **(params or {})}}, QUANTILES
+        )
+    if kind in TREE_PRESETS:
+        merged = {**TREE_PRESETS[kind], **(params or {})}
+        return _StudyForecaster({"kind": kind, "params": merged}, QUANTILES)
     if kind == "gbdt_reg":
         merged = {**GBDT_REG_PARAMS, **(params or {})}
         return GBDTQuantileModel(merged)
@@ -636,7 +639,9 @@ def select_lasso_bootstrap(
 
     X_arr = X.to_numpy(dtype=float)
     y_arr = y.to_numpy(dtype=float)
-    boot_idx = contiguous_block_indices(X.index, block_days, n_boot, np.random.default_rng(seed))
+    boot_idx = contiguous_block_indices(
+        X.index, block_days, n_boot, np.random.default_rng(seed)
+    )
     draws = np.empty((n_boot, X.shape[1]), dtype=float)
     lasso = Lasso(alpha=model.alpha_, max_iter=max_iter)
     for b in range(n_boot):
@@ -652,7 +657,9 @@ def select_lasso_bootstrap(
     coef = model.coef_.to_numpy()
     supported = (coef != 0.0) & ((low > 0.0) | (high < 0.0))
     selected_cols = tuple(c for c, ok in zip(X.columns, supported) if ok)
-    selected_groups = tuple(g for g in groups_map if any(c in selected_cols for c in groups_map[g]))
+    selected_groups = tuple(
+        g for g in groups_map if any(c in selected_cols for c in groups_map[g])
+    )
 
     table = pd.DataFrame(
         {
@@ -754,7 +761,8 @@ def select_group_tscv(
                 continue
             gain = 100.0 * (1.0 - sc / base_score) if base_score > 0 else 0.0
             if gain >= min_gain_pct and (
-                gain > best_gain + 1e-9 or (abs(gain - best_gain) <= 1e-9 and len(combo) < len(best_combo))
+                gain > best_gain + 1e-9
+                or (abs(gain - best_gain) <= 1e-9 and len(combo) < len(best_combo))
             ):
                 best_combo, best_gain = combo, gain
     else:
@@ -862,7 +870,9 @@ def _metric_value(y_arr: np.ndarray, preds: np.ndarray, metric: str) -> float:
     raise ValueError(f"Unsupported metric {metric!r}")
 
 
-def _window_slice(X: pd.DataFrame, y: pd.Series, before: pd.Timestamp, cfg: CycleConfig) -> tuple[pd.DataFrame, pd.Series]:
+def _window_slice(
+    X: pd.DataFrame, y: pd.Series, before: pd.Timestamp, cfg: CycleConfig
+) -> tuple[pd.DataFrame, pd.Series]:
     mask = X.index < before
     if not cfg.expanding_window:
         mask &= X.index >= (before - pd.Timedelta(days=cfg.sliding_window_days))
@@ -888,11 +898,15 @@ def _compute_reference_score(
     )
     if not splits:
         mod = make_forecaster(cfg.model_kind).fit(pre_X[cols], pre_y)
-        return _metric_value(pre_y.to_numpy(dtype=float), mod.predict_quantiles(pre_X[cols]), cfg.metric)
+        return _metric_value(
+            pre_y.to_numpy(dtype=float), mod.predict_quantiles(pre_X[cols]), cfg.metric
+        )
 
     ys, ps = [], []
     for tr_pos, va_pos in splits:
-        mod = make_forecaster(cfg.model_kind).fit(pre_X.iloc[tr_pos][cols], pre_y.iloc[tr_pos])
+        mod = make_forecaster(cfg.model_kind).fit(
+            pre_X.iloc[tr_pos][cols], pre_y.iloc[tr_pos]
+        )
         ys.append(pre_y.iloc[va_pos].to_numpy(dtype=float))
         ps.append(mod.predict_quantiles(pre_X.iloc[va_pos][cols]))
     return _metric_value(np.concatenate(ys), np.vstack(ps), cfg.metric)
@@ -930,7 +944,9 @@ def replay_selection_cycle(
             )
         if cfg.selection_mode == "all":
             return select_features(X_tr, y_tr, method="all")
-        return select_features(X_tr, y_tr, method=cfg.selection_method, **cfg.selection_kwargs)
+        return select_features(
+            X_tr, y_tr, method=cfg.selection_method, **cfg.selection_kwargs
+        )
 
     # 0. Bootstrap strictly before replay_start
     X0, y0 = _window_slice(X, y, start_ts, cfg)
@@ -964,7 +980,9 @@ def replay_selection_cycle(
     daily_rows: list[dict[str, Any]] = []
     decision_rows: list[dict[str, Any]] = []
     # Keep model snapshots for post-hoc hindsight evaluation (dev replay only).
-    shadow_snapshots: list[tuple[int, Any, list[str], Any, list[str], pd.Timestamp]] = []
+    shadow_snapshots: list[
+        tuple[int, Any, list[str], Any, list[str], pd.Timestamp]
+    ] = []
 
     prev_champ_pred: tuple[pd.Timestamp, np.ndarray] | None = None
     prev_chall_pred: tuple[pd.Timestamp, np.ndarray] | None = None
@@ -987,20 +1005,31 @@ def replay_selection_cycle(
                 recent_preds.pop(0)
                 recent_actuals.pop(0)
 
-            if challenger_model is not None and prev_chall_pred is not None and prev_chall_pred[0] == d_prev:
+            if (
+                challenger_model is not None
+                and prev_chall_pred is not None
+                and prev_chall_pred[0] == d_prev
+            ):
                 shadow_dates.append(d_prev)
                 shadow_champ_preds.append(p_champ)
                 shadow_chall_preds.append(prev_chall_pred[1])
 
             if len(recent_actuals) >= cfg.min_gate_obs:
-                roll_score = _metric_value(np.array(recent_actuals), np.vstack(recent_preds), cfg.metric)
+                roll_score = _metric_value(
+                    np.array(recent_actuals), np.vstack(recent_preds), cfg.metric
+                )
                 over = roll_score > cfg.alert_ratio * ref_score
                 if over and not alert_active:
                     new_alert = True
                 alert_active = over
 
         # 2. Resolve shadow if >= shadow_days elapsed
-        if challenger_model is not None and shadow_start is not None and (T - shadow_start).days >= cfg.shadow_days and shadow_dates:
+        if (
+            challenger_model is not None
+            and shadow_start is not None
+            and (T - shadow_start).days >= cfg.shadow_days
+            and shadow_dates
+        ):
             y_sh = y.loc[shadow_dates].to_numpy(dtype=float)
             p_ch = np.vstack(shadow_champ_preds)
             p_cl = np.vstack(shadow_chall_preds)
@@ -1027,7 +1056,14 @@ def replay_selection_cycle(
                 }
             )
             shadow_snapshots.append(
-                (row_idx, champion_model, list(champion_cols), challenger_model, list(challenger_cols), T)
+                (
+                    row_idx,
+                    champion_model,
+                    list(champion_cols),
+                    challenger_model,
+                    list(challenger_cols),
+                    T,
+                )
             )
             if promoted:
                 champion_model = challenger_model
@@ -1053,9 +1089,15 @@ def replay_selection_cycle(
             reason = "alert:error_too_high"
 
         if reason is not None and challenger_model is None:
-            gate_start = max(T - pd.Timedelta(days=cfg.gate_days), champion_trained_until)
+            gate_start = max(
+                T - pd.Timedelta(days=cfg.gate_days), champion_trained_until
+            )
             gate_idx = X.index[(X.index >= gate_start) & (X.index < T)]
-            n_gate_hol = int((X.loc[gate_idx, "holiday"] > 0.5).sum()) if ("holiday" in X.columns and len(gate_idx)) else 0
+            n_gate_hol = (
+                int((X.loc[gate_idx, "holiday"] > 0.5).sum())
+                if ("holiday" in X.columns and len(gate_idx))
+                else 0
+            )
 
             if len(gate_idx) < cfg.min_gate_obs:
                 if short_gate_logged_for != last_train:
@@ -1067,10 +1109,14 @@ def replay_selection_cycle(
                             "trigger": reason,
                             "challenger_id": None,
                             "champion_id": champion_id,
-                            "n_train_select": len(_window_slice(X, y, gate_start, cfg)[0]),
+                            "n_train_select": len(
+                                _window_slice(X, y, gate_start, cfg)[0]
+                            ),
                             "gate_days": len(gate_idx),
                             "gate_holiday_days": n_gate_hol,
-                            "gate_event_evidence": "insufficient event evidence" if n_gate_hol == 0 else "ok",
+                            "gate_event_evidence": "insufficient event evidence"
+                            if n_gate_hol == 0
+                            else "ok",
                             "gate_champion": np.nan,
                             "gate_candidate": np.nan,
                             "shadow_days": 0,
@@ -1093,10 +1139,16 @@ def replay_selection_cycle(
                     cand_cols = list(sel.selected_columns)
                     cand_groups = sel.selected_groups
 
-                cand_gate_model = make_forecaster(cfg.model_kind).fit(X_sel[cand_cols], y_sel)
+                cand_gate_model = make_forecaster(cfg.model_kind).fit(
+                    X_sel[cand_cols], y_sel
+                )
                 y_gate = y.loc[gate_idx].to_numpy(dtype=float)
-                p_gate_cand = cand_gate_model.predict_quantiles(X.loc[gate_idx, cand_cols])
-                p_gate_champ = champion_model.predict_quantiles(X.loc[gate_idx, champion_cols])
+                p_gate_cand = cand_gate_model.predict_quantiles(
+                    X.loc[gate_idx, cand_cols]
+                )
+                p_gate_champ = champion_model.predict_quantiles(
+                    X.loc[gate_idx, champion_cols]
+                )
                 g_cand = _metric_value(y_gate, p_gate_cand, cfg.metric)
                 g_champ = _metric_value(y_gate, p_gate_champ, cfg.metric)
                 gate_pass = g_cand <= g_champ * (1.0 + cfg.gate_tolerance)
@@ -1105,13 +1157,17 @@ def replay_selection_cycle(
                     "n_train_select": len(X_sel),
                     "gate_days": len(gate_idx),
                     "gate_holiday_days": n_gate_hol,
-                    "gate_event_evidence": "insufficient event evidence" if n_gate_hol == 0 else "ok",
+                    "gate_event_evidence": "insufficient event evidence"
+                    if n_gate_hol == 0
+                    else "ok",
                     "gate_champion": round(g_champ, 4),
                     "gate_candidate": round(g_cand, 4),
                 }
                 if gate_pass:
                     X_full, y_full = _window_slice(X, y, T, cfg)
-                    challenger_model = make_forecaster(cfg.model_kind).fit(X_full[cand_cols], y_full)
+                    challenger_model = make_forecaster(cfg.model_kind).fit(
+                        X_full[cand_cols], y_full
+                    )
                     challenger_cols = list(cand_cols)
                     challenger_groups = cand_groups
                     challenger_id = next_version
@@ -1184,28 +1240,42 @@ def replay_selection_cycle(
             if len(hs_idx) < 7:
                 continue
             y_hs = y.loc[hs_idx].to_numpy(dtype=float)
-            s_champ = _metric_value(y_hs, m_champ.predict_quantiles(X.loc[hs_idx, c_champ]), cfg.metric)
-            s_chall = _metric_value(y_hs, m_chall.predict_quantiles(X.loc[hs_idx, c_chall]), cfg.metric)
+            s_champ = _metric_value(
+                y_hs, m_champ.predict_quantiles(X.loc[hs_idx, c_champ]), cfg.metric
+            )
+            s_chall = _metric_value(
+                y_hs, m_chall.predict_quantiles(X.loc[hs_idx, c_chall]), cfg.metric
+            )
             decisions.loc[row_idx, "hindsight_days"] = len(hs_idx)
             decisions.loc[row_idx, "hindsight_champion"] = round(s_champ, 4)
             decisions.loc[row_idx, "hindsight_challenger"] = round(s_chall, 4)
             was_promoted = decisions.loc[row_idx, "decision"] == "promote"
             chall_actually_better = s_chall <= s_champ
-            decisions.loc[row_idx, "hindsight_correct"] = bool(was_promoted == chall_actually_better)
+            decisions.loc[row_idx, "hindsight_correct"] = bool(
+                was_promoted == chall_actually_better
+            )
 
-    summary = score_predictions(daily["actual"], daily[["q10", "q50", "q90"]].to_numpy())
+    summary = score_predictions(
+        daily["actual"], daily[["q10", "q50", "q90"]].to_numpy()
+    )
     if len(decisions) > 0:
         summary["n_promote"] = float((decisions["decision"] == "promote").sum())
         summary["n_reject"] = float((decisions["decision"] == "reject").sum())
         summary["n_gate_fail"] = float((decisions["decision"] == "gate_fail").sum())
-        summary["n_gate_short"] = float((decisions["decision"] == "gate_too_short").sum())
+        summary["n_gate_short"] = float(
+            (decisions["decision"] == "gate_too_short").sum()
+        )
         hs = decisions["hindsight_correct"].dropna()
         summary["hindsight_accuracy"] = float(hs.mean()) if len(hs) else np.nan
     else:
-        summary["n_promote"] = summary["n_reject"] = summary["n_gate_fail"] = summary["n_gate_short"] = 0.0
+        summary["n_promote"] = summary["n_reject"] = summary["n_gate_fail"] = summary[
+            "n_gate_short"
+        ] = 0.0
         summary["hindsight_accuracy"] = np.nan
 
-    return ReplayResult(daily=daily, decisions=decisions, summary=summary, reference_score=ref_score)
+    return ReplayResult(
+        daily=daily, decisions=decisions, summary=summary, reference_score=ref_score
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1213,12 +1283,17 @@ def replay_selection_cycle(
 # ---------------------------------------------------------------------------
 
 
-def make_shifted_noise_columns(X: pd.DataFrame, rng: np.random.Generator, min_shift: int = 60) -> pd.DataFrame:
+def make_shifted_noise_columns(
+    X: pd.DataFrame, rng: np.random.Generator, min_shift: int = 60
+) -> pd.DataFrame:
     """Create realistic autocorrelated pure-noise columns by circularly shifting non-weekdays."""
     cols = [c for c in X.columns if group_of(c) != "Weekday"]
     hi = max(min_shift + 1, len(X) - min_shift)
     return pd.DataFrame(
-        {f"noise_{c}": np.roll(X[c].to_numpy(), int(rng.integers(min_shift, hi))) for c in cols},
+        {
+            f"noise_{c}": np.roll(X[c].to_numpy(), int(rng.integers(min_shift, hi)))
+            for c in cols
+        },
         index=X.index,
     )
 
@@ -1319,14 +1394,20 @@ def run_group_addition_calibration(
     for _ in range(n_noise_runs):
         noise_df = make_shifted_noise_columns(X, rng)
         X_aug = X.join(noise_df)
-        sc = _score_group_combo_cv(X_aug, y, base_groups + ("Noise",), splits, model_kind, metric)
+        sc = _score_group_combo_cv(
+            X_aug, y, base_groups + ("Noise",), splits, model_kind, metric
+        )
         gain = 100.0 * (1.0 - sc / base_score) if base_score > 0 else 0.0
         noise_picked.append(float(gain >= min_gain_pct))
     noise_rate = float(np.mean(noise_picked))
     noise_summary = {"any_noise_rate": noise_rate, "mean_noise_col_rate": noise_rate}
 
     y_sd = float(y.std(ddof=0))
-    ref = X["yesterday_Usage"].to_numpy(dtype=float) if "yesterday_Usage" in X.columns else np.zeros(len(X))
+    ref = (
+        X["yesterday_Usage"].to_numpy(dtype=float)
+        if "yesterday_Usage" in X.columns
+        else np.zeros(len(X))
+    )
     ref_std = (ref - ref.mean()) / (ref.std(ddof=0) if ref.std(ddof=0) > 0 else 1.0)
 
     power_rows = []
@@ -1338,13 +1419,25 @@ def run_group_addition_calibration(
                 sig = eps if mode == "independent" else (0.8 * ref_std + 0.6 * eps)
                 sig = (sig - sig.mean()) / sig.std(ddof=0)
                 X_aug = X.assign(planted_signal=sig)
-                y_aug = pd.Series(y.to_numpy(dtype=float) + eff * y_sd * sig, index=y.index)
+                y_aug = pd.Series(
+                    y.to_numpy(dtype=float) + eff * y_sd * sig, index=y.index
+                )
                 # Base score on y_aug (without planted_signal) vs with planted_signal
-                sc_base = _score_group_combo_cv(X_aug, y_aug, base_groups, splits, model_kind, metric)
-                sc_with = _score_group_combo_cv(X_aug, y_aug, base_groups + ("Planted",), splits, model_kind, metric)
+                sc_base = _score_group_combo_cv(
+                    X_aug, y_aug, base_groups, splits, model_kind, metric
+                )
+                sc_with = _score_group_combo_cv(
+                    X_aug, y_aug, base_groups + ("Planted",), splits, model_kind, metric
+                )
                 gain = 100.0 * (1.0 - sc_with / sc_base) if sc_base > 0 else 0.0
                 hits.append(float(gain >= min_gain_pct))
-            power_rows.append({"Effect (y SD)": eff, "Mode": mode, "Detection rate": float(np.mean(hits))})
+            power_rows.append(
+                {
+                    "Effect (y SD)": eff,
+                    "Mode": mode,
+                    "Detection rate": float(np.mean(hits)),
+                }
+            )
 
     return noise_summary, pd.DataFrame(power_rows)
 
@@ -1367,7 +1460,11 @@ def run_planted_signal_calibration(
     """
     rng = np.random.default_rng(seed)
     y_sd = float(y.std(ddof=0))
-    ref = X["yesterday_Usage"].to_numpy(dtype=float) if "yesterday_Usage" in X.columns else np.zeros(len(X))
+    ref = (
+        X["yesterday_Usage"].to_numpy(dtype=float)
+        if "yesterday_Usage" in X.columns
+        else np.zeros(len(X))
+    )
     ref_std = (ref - ref.mean()) / (ref.std(ddof=0) if ref.std(ddof=0) > 0 else 1.0)
 
     rows = []
@@ -1381,5 +1478,11 @@ def run_planted_signal_calibration(
             y_aug = pd.Series(y.to_numpy(dtype=float) + eff * y_sd * sig, index=y.index)
             res = selector_fn(X_aug, y_aug)
             detected.append(float("planted_signal" in res.selected_columns))
-        rows.append({"Effect (y SD)": eff, "Mode": mode, "Detection rate": float(np.mean(detected))})
+        rows.append(
+            {
+                "Effect (y SD)": eff,
+                "Mode": mode,
+                "Detection rate": float(np.mean(detected)),
+            }
+        )
     return pd.DataFrame(rows)

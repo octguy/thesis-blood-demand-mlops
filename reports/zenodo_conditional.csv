@@ -1,0 +1,155 @@
+Model,Family,Column,Solo gain,Solo,Solo role,Conditional gain,Conditional,Months won,Lower 14d %,Lower 28d %,In shortlist,Action,Feature
+Lasso + ResQ,Weekday,weekday_Monday,"-0.02% [-0.33, +0.29]",Below target,Not promising,"-0.06% [-0.74, +0.62]",Below target,6/12,-0.739857,-0.864350,False,Set aside,weekday_Monday
+Lasso + ResQ,Weekday,weekday_Tuesday,"+0.00% [+0.00, +0.00]",Below target,Not promising,"-0.38% [-0.87, +0.21]",Below target,3/12,-0.802500,-0.739739,False,Set aside,weekday_Tuesday
+Lasso + ResQ,Weekday,weekday_Wednesday,"+0.00% [+0.00, +0.00]",Below target,Not promising,"-0.38% [-0.93, +0.16]",Below target,7/12,-0.904857,-0.968644,False,Set aside,weekday_Wednesday
+Lasso + ResQ,Weekday,weekday_Thursday,"-0.03% [-0.83, +0.72]",Below target,Not promising,"+0.13% [-1.02, +1.16]",Below target,6/12,-1.010016,-0.950616,False,Set aside,weekday_Thursday
+Lasso + ResQ,Weekday,weekday_Friday,"+0.01% [-0.15, +0.16]",Below target,Not promising,"+0.07% [-0.64, +0.84]",Below target,5/12,-0.655969,-0.672270,False,Set aside,weekday_Friday
+Lasso + ResQ,Weekday,weekday_Saturday,"+0.00% [+0.00, +0.00]",Below target,Not promising,"-0.37% [-0.96, +0.19]",Below target,7/12,-0.930033,-0.973694,False,Set aside,weekday_Saturday
+Lasso + ResQ,Weekday,weekday_Sunday,"+0.38% [-0.04, +0.82]",Below target,Weak positive,"+0.14% [-0.66, +0.99]",Below target,6/12,-0.670605,-0.631842,False,Set aside,weekday_Sunday
+Lasso + ResQ,Recent usage,yesterday_Usage,"+12.44% [+4.25, +20.14]",Pass,Relevant,"+3.11% [-0.12, +6.46]",Uncertain,7/12,-0.239108,-0.716782,False,Watchlist,lag_1
+Lasso + ResQ,Recent usage,lastWeek_Usage,"+12.49% [+5.03, +20.25]",Pass,Relevant,"+12.33% [+5.20, +19.76]",Pass,9/12,4.503632,2.939594,True,Retain,roll_sum_7
+Lasso + ResQ,Extended lags,lag_2,"+7.56% [+2.01, +13.21]",Pass,Relevant,"+0.16% [-0.99, +1.28]",Below target,6/12,-0.911293,-0.928294,False,Substitution,lag_2
+Lasso + ResQ,Extended lags,lag_3,"+5.69% [+1.02, +10.18]",Pass,Relevant,"-0.12% [-0.56, +0.29]",Below target,5/12,-0.567731,-0.418144,False,Substitution,lag_3
+Lasso + ResQ,Extended lags,lag_7,"+4.19% [+1.15, +7.31]",Pass,Relevant,"-0.25% [-0.69, +0.13]",Below target,6/12,-0.710432,-0.698741,False,Substitution,lag_7
+Lasso + ResQ,Extended lags,lag_14,"+0.89% [-0.24, +1.80]",Uncertain,Unstable,"-0.11% [-0.46, +0.32]",Below target,7/12,-0.432304,-0.356638,False,Watchlist,lag_14
+Lasso + ResQ,Extended lags,lag_28,"+0.00% [+0.00, +0.00]",Below target,Not promising,"-0.34% [-1.10, +0.33]",Below target,8/12,-1.103613,-0.922477,False,Set aside,lag_28
+Lasso + ResQ,Extended lags,roll_mean_28,"+5.49% [+1.10, +9.47]",Pass,Relevant,"-0.59% [-1.69, +0.34]",Below target,8/12,-1.711215,-1.375249,False,Substitution,roll_mean_28
+Lasso + ResQ,Holidays,holiday,"+2.30% [-0.75, +5.21]",Uncertain,Unstable,"-0.25% [-0.98, +0.38]",Below target,6/12,-1.010035,-1.044580,False,Watchlist,holiday
+Lasso + ResQ,Holidays,holiday_x_weekday,"+2.12% [-0.32, +4.75]",Uncertain,Unstable,"+1.93% [+0.08, +4.09]",Pass,8/12,0.266317,0.277378,True,Retain,holiday_x_weekday
+Lasso + ResQ,Holidays,week_before_holiday,"+0.02% [-0.35, +0.43]",Below target,Weak positive,"-0.27% [-1.29, +0.65]",Below target,6/12,-1.295294,-1.109739,False,Set aside,week_before_holiday
+Lasso + ResQ,Holidays,week_after_holiday,"+0.00% [+0.00, +0.00]",Below target,Not promising,"-0.38% [-0.92, +0.15]",Below target,7/12,-0.905279,-0.965700,False,Set aside,week_after_holiday
+Lasso + ResQ,Weather,weather_max_temp,"-1.31% [-3.46, +0.72]",Below target,Not promising,"-0.21% [-0.95, +0.66]",Below target,6/12,-0.972626,-0.949361,False,Set aside,exog_max_temp
+Lasso + ResQ,Weather,weather_min_temp,"-0.66% [-1.36, -0.16]",Harm,Harm,"+0.02% [-0.66, +0.88]",Below target,7/12,-0.711797,-0.766846,False,Set aside,exog_min_temp
+Lasso + ResQ,Weather,weather_rainy,"-0.31% [-1.41, +0.58]",Below target,Not promising,"-0.28% [-0.54, -0.04]",Harm,3/12,-0.539059,-0.538878,False,Set aside,exog_rainy
+Ridge + ResQ,Weekday,weekday_Monday,"+0.11% [-0.59, +0.73]",Below target,Weak positive,"-0.11% [-0.86, +0.62]",Below target,6/12,-0.860005,-1.003843,False,Set aside,weekday_Monday
+Ridge + ResQ,Weekday,weekday_Tuesday,"+0.16% [-0.37, +0.70]",Below target,Weak positive,"-0.49% [-1.08, +0.21]",Below target,4/12,-1.121126,-1.168349,False,Set aside,weekday_Tuesday
+Ridge + ResQ,Weekday,weekday_Wednesday,"-0.03% [-0.09, +0.03]",Below target,Not promising,"-0.10% [-0.21, +0.01]",Below target,3/12,-0.232025,-0.218075,False,Set aside,weekday_Wednesday
+Ridge + ResQ,Weekday,weekday_Thursday,"+0.03% [-0.89, +0.88]",Below target,Not promising,"-0.04% [-1.28, +1.14]",Below target,6/12,-1.363854,-1.366394,False,Set aside,weekday_Thursday
+Ridge + ResQ,Weekday,weekday_Friday,"+0.45% [-0.34, +1.13]",Below target,Weak positive,"-0.00% [-0.92, +0.89]",Below target,5/12,-0.910393,-0.939155,False,Set aside,weekday_Friday
+Ridge + ResQ,Weekday,weekday_Saturday,"-0.11% [-0.27, +0.02]",Below target,Not promising,"-0.07% [-0.19, +0.03]",Below target,5/12,-0.219766,-0.216833,False,Set aside,weekday_Saturday
+Ridge + ResQ,Weekday,weekday_Sunday,"+0.38% [-0.04, +0.82]",Below target,Weak positive,"-0.03% [-0.79, +0.77]",Below target,6/12,-0.821437,-0.682538,False,Set aside,weekday_Sunday
+Ridge + ResQ,Recent usage,yesterday_Usage,"+12.44% [+4.24, +20.14]",Pass,Relevant,"+2.89% [-0.34, +6.32]",Uncertain,7/12,-0.617636,-0.981476,False,Watchlist,lag_1
+Ridge + ResQ,Recent usage,lastWeek_Usage,"+12.49% [+5.03, +20.25]",Pass,Relevant,"+12.14% [+4.67, +19.78]",Pass,9/12,4.220545,2.642570,True,Retain,roll_sum_7
+Ridge + ResQ,Extended lags,lag_2,"+7.83% [+2.06, +13.72]",Pass,Relevant,"+0.13% [-1.11, +1.33]",Below target,6/12,-1.077162,-1.112057,False,Substitution,lag_2
+Ridge + ResQ,Extended lags,lag_3,"+5.69% [+1.01, +10.18]",Pass,Relevant,"-0.25% [-0.93, +0.38]",Below target,6/12,-0.842586,-0.644690,False,Substitution,lag_3
+Ridge + ResQ,Extended lags,lag_7,"+4.27% [+1.19, +7.41]",Pass,Relevant,"-0.08% [-0.46, +0.24]",Below target,6/12,-0.524576,-0.564331,False,Substitution,lag_7
+Ridge + ResQ,Extended lags,lag_14,"+1.17% [-0.06, +2.22]",Uncertain,Unstable,"+0.04% [-0.32, +0.47]",Below target,6/12,-0.248099,-0.165263,False,Watchlist,lag_14
+Ridge + ResQ,Extended lags,lag_28,"-0.07% [-0.31, +0.17]",Below target,Not promising,"-0.18% [-0.57, +0.09]",Below target,5/12,-0.580810,-0.457064,False,Set aside,lag_28
+Ridge + ResQ,Extended lags,roll_mean_28,"+5.37% [+1.07, +9.28]",Pass,Relevant,"-0.40% [-1.04, +0.18]",Below target,7/12,-1.016286,-0.972803,False,Substitution,roll_mean_28
+Ridge + ResQ,Holidays,holiday,"+2.57% [-0.49, +5.67]",Pass,Relevant,"-0.30% [-1.05, +0.35]",Below target,7/12,-1.121601,-1.121439,False,Substitution,holiday
+Ridge + ResQ,Holidays,holiday_x_weekday,"+2.70% [-0.19, +6.16]",Uncertain,Unstable,"+2.31% [+0.27, +4.94]",Pass,9/12,0.377738,0.475954,True,Retain,holiday_x_weekday
+Ridge + ResQ,Holidays,week_before_holiday,"-0.07% [-1.53, +1.77]",Below target,Weak positive,"-0.30% [-1.33, +0.70]",Below target,4/12,-1.348523,-1.197668,False,Set aside,week_before_holiday
+Ridge + ResQ,Holidays,week_after_holiday,"+0.80% [+0.12, +1.53]",Below target,Weak positive,"-0.11% [-0.27, +0.02]",Below target,4/12,-0.252616,-0.226566,False,Set aside,week_after_holiday
+Ridge + ResQ,Weather,weather_max_temp,"-0.86% [-3.35, +1.48]",Below target,Not promising,"-0.37% [-1.19, +0.65]",Below target,7/12,-1.201282,-1.306830,False,Set aside,exog_max_temp
+Ridge + ResQ,Weather,weather_min_temp,"-0.50% [-2.13, +0.95]",Below target,Not promising,"-0.22% [-0.90, +0.59]",Below target,7/12,-0.905043,-1.091692,False,Set aside,exog_min_temp
+Ridge + ResQ,Weather,weather_rainy,"-0.27% [-1.37, +0.62]",Below target,Not promising,"-0.34% [-0.69, -0.03]",Harm,3/12,-0.690652,-0.730748,False,Set aside,exog_rainy
+ElasticNet + ResQ,Weekday,weekday_Monday,"+0.34% [-0.06, +0.74]",Below target,Weak positive,"-0.16% [-0.88, +0.54]",Below target,6/12,-0.893321,-0.960125,False,Set aside,weekday_Monday
+ElasticNet + ResQ,Weekday,weekday_Tuesday,"+0.21% [+0.00, +0.48]",Below target,Weak positive,"-0.52% [-1.13, +0.18]",Below target,4/12,-1.109369,-1.135680,False,Set aside,weekday_Tuesday
+ElasticNet + ResQ,Weekday,weekday_Wednesday,"+0.00% [+0.00, +0.00]",Below target,Not promising,"-0.26% [-0.63, +0.07]",Below target,6/12,-0.585082,-0.656070,False,Set aside,weekday_Wednesday
+ElasticNet + ResQ,Weekday,weekday_Thursday,"-0.05% [-0.84, +0.70]",Below target,Not promising,"-0.04% [-1.27, +1.10]",Below target,6/12,-1.287052,-1.322660,False,Set aside,weekday_Thursday
+ElasticNet + ResQ,Weekday,weekday_Friday,"+0.17% [-0.11, +0.40]",Below target,Weak positive,"-0.02% [-0.95, +0.92]",Below target,6/12,-0.931472,-1.008521,False,Set aside,weekday_Friday
+ElasticNet + ResQ,Weekday,weekday_Saturday,"+0.00% [+0.00, +0.00]",Below target,Not promising,"-0.16% [-0.41, +0.06]",Below target,7/12,-0.437348,-0.468945,False,Set aside,weekday_Saturday
+ElasticNet + ResQ,Weekday,weekday_Sunday,"+0.38% [-0.04, +0.82]",Below target,Weak positive,"-0.08% [-0.81, +0.71]",Below target,6/12,-0.836388,-0.670681,False,Set aside,weekday_Sunday
+ElasticNet + ResQ,Recent usage,yesterday_Usage,"+12.41% [+4.23, +20.10]",Pass,Relevant,"+2.95% [-0.26, +6.29]",Uncertain,7/12,-0.526447,-0.929720,False,Watchlist,lag_1
+ElasticNet + ResQ,Recent usage,lastWeek_Usage,"+12.49% [+5.04, +20.25]",Pass,Relevant,"+12.38% [+5.33, +19.75]",Pass,8/12,4.550255,2.916757,True,Retain,roll_sum_7
+ElasticNet + ResQ,Extended lags,lag_2,"+7.52% [+2.19, +13.06]",Pass,Relevant,"+0.03% [-1.33, +1.27]",Below target,6/12,-1.362454,-1.358252,False,Substitution,lag_2
+ElasticNet + ResQ,Extended lags,lag_3,"+5.55% [+0.89, +10.01]",Pass,Relevant,"-0.10% [-0.59, +0.36]",Below target,7/12,-0.595766,-0.427719,False,Substitution,lag_3
+ElasticNet + ResQ,Extended lags,lag_7,"+4.20% [+1.19, +7.32]",Pass,Relevant,"-0.06% [-0.42, +0.21]",Below target,7/12,-0.439114,-0.479102,False,Substitution,lag_7
+ElasticNet + ResQ,Extended lags,lag_14,"+0.91% [-0.18, +1.80]",Uncertain,Unstable,"-0.16% [-0.57, +0.37]",Below target,6/12,-0.566603,-0.515591,False,Watchlist,lag_14
+ElasticNet + ResQ,Extended lags,lag_28,"+0.00% [+0.00, +0.00]",Below target,Not promising,"-0.30% [-1.14, +0.32]",Below target,8/12,-1.182176,-0.862498,False,Set aside,lag_28
+ElasticNet + ResQ,Extended lags,roll_mean_28,"+5.35% [+1.06, +9.20]",Pass,Relevant,"-0.74% [-1.87, +0.28]",Below target,7/12,-1.881623,-1.585145,False,Substitution,roll_mean_28
+ElasticNet + ResQ,Holidays,holiday,"+2.31% [-0.35, +4.82]",Pass,Relevant,"-0.24% [-1.02, +0.41]",Below target,6/12,-1.031375,-1.097467,False,Substitution,holiday
+ElasticNet + ResQ,Holidays,holiday_x_weekday,"+2.15% [+0.14, +4.33]",Uncertain,Unstable,"+2.03% [-0.01, +4.51]",Pass,8/12,0.174690,0.184212,True,Retain,holiday_x_weekday
+ElasticNet + ResQ,Holidays,week_before_holiday,"-0.01% [-0.61, +0.74]",Below target,Weak positive,"-0.24% [-1.30, +0.75]",Below target,5/12,-1.297237,-1.134463,False,Set aside,week_before_holiday
+ElasticNet + ResQ,Holidays,week_after_holiday,"+0.00% [+0.00, +0.00]",Below target,Not promising,"-0.25% [-0.55, +0.02]",Below target,5/12,-0.545589,-0.577981,False,Set aside,week_after_holiday
+ElasticNet + ResQ,Weather,weather_max_temp,"-0.90% [-2.91, +0.95]",Below target,Not promising,"-0.35% [-1.18, +0.67]",Below target,7/12,-1.207696,-1.344495,False,Set aside,exog_max_temp
+ElasticNet + ResQ,Weather,weather_min_temp,"-0.18% [-0.82, +0.35]",Below target,Not promising,"-0.03% [-0.72, +0.80]",Below target,7/12,-0.763158,-0.906865,False,Set aside,exog_min_temp
+ElasticNet + ResQ,Weather,weather_rainy,"-0.26% [-1.27, +0.58]",Below target,Not promising,"-0.36% [-0.69, -0.06]",Harm,3/12,-0.689249,-0.714712,False,Set aside,exog_rainy
+Quantile regression,Weekday,weekday_Monday,"+0.04% [-0.73, +0.77]",Below target,Not promising,"+0.41% [-0.42, +1.10]",Below target,7/12,-0.422280,-0.447742,False,Set aside,weekday_Monday
+Quantile regression,Weekday,weekday_Tuesday,"-0.36% [-1.20, +0.41]",Below target,Not promising,"-0.35% [-1.06, +0.41]",Below target,5/12,-1.059339,-1.075015,False,Set aside,weekday_Tuesday
+Quantile regression,Weekday,weekday_Wednesday,"-0.06% [-0.34, +0.17]",Below target,Not promising,"+0.14% [-0.22, +0.49]",Below target,8/12,-0.239101,-0.245774,False,Set aside,weekday_Wednesday
+Quantile regression,Weekday,weekday_Thursday,"-0.38% [-1.01, +0.25]",Below target,Not promising,"+0.54% [-0.35, +1.48]",Uncertain,7/12,-0.380072,-0.390219,False,Watchlist,weekday_Thursday
+Quantile regression,Weekday,weekday_Friday,"-0.11% [-1.00, +0.76]",Below target,Not promising,"-0.10% [-1.27, +0.98]",Below target,5/12,-1.049707,-1.070268,False,Set aside,weekday_Friday
+Quantile regression,Weekday,weekday_Saturday,"-0.45% [-0.79, -0.12]",Harm,Harm,"-0.22% [-0.40, -0.05]",Harm,4/12,-0.422842,-0.429871,False,Set aside,weekday_Saturday
+Quantile regression,Weekday,weekday_Sunday,"-0.12% [-0.46, +0.26]",Below target,Not promising,"+0.15% [-0.53, +0.83]",Below target,7/12,-0.503425,-0.489640,False,Set aside,weekday_Sunday
+Quantile regression,Recent usage,yesterday_Usage,"+15.61% [+7.01, +23.67]",Pass,Relevant,"+1.89% [-2.30, +5.97]",Uncertain,7/12,-2.647443,-3.034570,False,Watchlist,lag_1
+Quantile regression,Recent usage,lastWeek_Usage,"+17.41% [+9.19, +25.55]",Pass,Relevant,"+17.22% [+9.07, +25.11]",Pass,8/12,7.830080,6.129117,True,Retain,roll_sum_7
+Quantile regression,Extended lags,lag_2,"+10.95% [+3.81, +17.70]",Pass,Relevant,"+0.10% [-1.55, +1.58]",Below target,5/12,-1.632582,-1.640641,False,Substitution,lag_2
+Quantile regression,Extended lags,lag_3,"+8.01% [+2.02, +13.60]",Pass,Relevant,"+0.02% [-0.55, +0.70]",Below target,7/12,-0.471694,-0.331757,False,Substitution,lag_3
+Quantile regression,Extended lags,lag_7,"+5.32% [+1.76, +8.75]",Pass,Relevant,"+0.05% [-0.50, +0.56]",Below target,7/12,-0.518304,-0.556356,False,Substitution,lag_7
+Quantile regression,Extended lags,lag_14,"+1.83% [+0.43, +2.93]",Pass,Relevant,"-0.17% [-0.72, +0.51]",Below target,7/12,-0.680793,-0.654427,False,Substitution,lag_14
+Quantile regression,Extended lags,lag_28,"+0.30% [-0.44, +1.03]",Below target,Weak positive,"-0.04% [-0.35, +0.26]",Below target,5/12,-0.349484,-0.366054,False,Set aside,lag_28
+Quantile regression,Extended lags,roll_mean_28,"+9.51% [+4.94, +13.31]",Pass,Relevant,"-1.01% [-2.21, +0.02]",Below target,6/12,-2.337630,-2.757883,False,Substitution,roll_mean_28
+Quantile regression,Holidays,holiday,"+2.32% [-0.76, +5.37]",Uncertain,Unstable,"-0.52% [-1.36, +0.06]",Below target,6/12,-1.325230,-1.305070,False,Watchlist,holiday
+Quantile regression,Holidays,holiday_x_weekday,"+2.64% [-0.49, +6.39]",Uncertain,Unstable,"+2.40% [-0.07, +5.90]",Pass,10/12,0.053876,0.081779,True,Retain,holiday_x_weekday
+Quantile regression,Holidays,week_before_holiday,"-0.52% [-1.64, +1.22]",Below target,Weak positive,"-0.07% [-0.45, +0.40]",Below target,5/12,-0.439399,-0.383075,False,Set aside,week_before_holiday
+Quantile regression,Holidays,week_after_holiday,"+0.36% [-0.56, +1.07]",Below target,Not promising,"-0.25% [-0.76, +0.10]",Below target,5/12,-0.738925,-0.678178,False,Set aside,week_after_holiday
+Quantile regression,Weather,weather_max_temp,"-1.32% [-3.88, +0.87]",Below target,Not promising,"-0.55% [-1.17, +0.20]",Below target,2/12,-1.205364,-1.208946,False,Set aside,exog_max_temp
+Quantile regression,Weather,weather_min_temp,"-1.12% [-3.48, +0.96]",Below target,Not promising,"-0.75% [-1.36, +0.01]",Below target,4/12,-1.436534,-1.629570,False,Set aside,exog_min_temp
+Quantile regression,Weather,weather_rainy,"-0.23% [-0.92, +0.38]",Below target,Not promising,"+0.11% [-0.52, +0.77]",Below target,5/12,-0.451355,-0.355201,False,Set aside,exog_rainy
+GBDT reg V2,Weekday,weekday_Monday,"-0.00% [-0.77, +0.73]",Below target,Not promising,"+0.24% [-0.56, +0.96]",Below target,7/12,-0.629019,-0.649013,False,Set aside,weekday_Monday
+GBDT reg V2,Weekday,weekday_Tuesday,"-0.39% [-1.26, +0.41]",Below target,Not promising,"+0.08% [-0.68, +0.93]",Below target,5/12,-0.658119,-0.515197,False,Set aside,weekday_Tuesday
+GBDT reg V2,Weekday,weekday_Wednesday,"-0.11% [-0.31, +0.06]",Below target,Not promising,"+0.75% [+0.14, +1.32]",Pass,11/12,0.152900,0.247402,False,Challenger,weekday_Wednesday
+GBDT reg V2,Weekday,weekday_Thursday,"-0.37% [-0.98, +0.25]",Below target,Not promising,"+0.16% [-1.09, +1.21]",Below target,8/12,-1.048493,-0.946605,False,Set aside,weekday_Thursday
+GBDT reg V2,Weekday,weekday_Friday,"-0.16% [-1.06, +0.75]",Below target,Not promising,"+0.55% [-0.57, +1.61]",Uncertain,7/12,-0.766673,-0.949916,False,Watchlist,weekday_Friday
+GBDT reg V2,Weekday,weekday_Saturday,"-0.25% [-0.58, +0.07]",Below target,Not promising,"+0.15% [-0.93, +1.12]",Below target,5/12,-1.027552,-1.068960,False,Set aside,weekday_Saturday
+GBDT reg V2,Weekday,weekday_Sunday,"-0.03% [-0.37, +0.33]",Below target,Not promising,"+0.23% [-0.63, +1.03]",Below target,6/12,-0.699468,-0.783213,False,Set aside,weekday_Sunday
+GBDT reg V2,Recent usage,yesterday_Usage,"+10.63% [+4.15, +16.52]",Pass,Relevant,"+7.46% [+1.37, +12.76]",Pass,7/12,0.612237,-0.941095,True,Retain,lag_1
+GBDT reg V2,Recent usage,lastWeek_Usage,"+10.14% [+5.14, +14.19]",Pass,Relevant,"-0.42% [-2.75, +1.93]",Below target,6/12,-2.831859,-2.229003,False,Substitution,roll_sum_7
+GBDT reg V2,Extended lags,lag_2,"+6.52% [+2.51, +10.21]",Pass,Relevant,"+0.19% [-2.13, +2.33]",Below target,6/12,-2.159314,-2.273004,False,Substitution,lag_2
+GBDT reg V2,Extended lags,lag_3,"+2.87% [-0.82, +5.87]",Uncertain,Unstable,"+0.52% [-0.93, +1.96]",Uncertain,8/12,-0.909379,-0.831190,False,Watchlist,lag_3
+GBDT reg V2,Extended lags,lag_7,"+3.34% [+0.98, +5.31]",Pass,Relevant,"+0.25% [-1.57, +1.98]",Below target,8/12,-1.324650,-1.425004,False,Substitution,lag_7
+GBDT reg V2,Extended lags,lag_14,"-0.72% [-3.24, +1.63]",Below target,Not promising,"-0.54% [-2.39, +1.15]",Below target,7/12,-2.402231,-2.156874,False,Set aside,lag_14
+GBDT reg V2,Extended lags,lag_28,"-2.14% [-3.77, -0.50]",Harm,Harm,"-2.08% [-4.35, -0.13]",Harm,2/12,-4.460867,-4.558394,False,Set aside,lag_28
+GBDT reg V2,Extended lags,roll_mean_28,"+5.01% [+1.11, +8.45]",Pass,Relevant,"+3.13% [+1.07, +4.95]",Pass,10/12,0.990761,1.332765,True,Retain,roll_mean_28
+GBDT reg V2,Holidays,holiday,"+2.32% [-0.70, +5.31]",Uncertain,Unstable,"+0.21% [-0.61, +1.02]",Below target,8/12,-0.666996,-0.809521,True,In encoding,holiday
+GBDT reg V2,Holidays,holiday_x_weekday,"+2.62% [-0.47, +6.20]",Uncertain,Unstable,"-0.25% [-1.03, +0.63]",Below target,3/12,-1.047777,-1.081353,True,In encoding,holiday_x_weekday
+GBDT reg V2,Holidays,week_before_holiday,"-0.67% [-1.66, +0.90]",Below target,Weak positive,"-0.04% [-0.92, +0.89]",Below target,6/12,-0.927739,-0.815714,True,In encoding,week_before_holiday
+GBDT reg V2,Holidays,week_after_holiday,"+0.57% [-0.32, +1.27]",Below target,Not promising,"-0.25% [-0.87, +0.36]",Below target,5/12,-0.880179,-0.850831,True,In encoding,week_after_holiday
+GBDT reg V2,Weather,weather_max_temp,"-2.02% [-5.27, +0.75]",Below target,Not promising,"-0.87% [-2.69, +0.97]",Below target,6/12,-3.107291,-3.632070,False,Set aside,exog_max_temp
+GBDT reg V2,Weather,weather_min_temp,"-2.86% [-5.95, +0.71]",Below target,Not promising,"-3.05% [-5.82, -0.48]",Harm,3/12,-6.092185,-7.048592,False,Set aside,exog_min_temp
+GBDT reg V2,Weather,weather_rainy,"-0.20% [-0.89, +0.42]",Below target,Not promising,"-0.11% [-0.77, +0.52]",Below target,5/12,-0.785259,-0.722003,False,Set aside,exog_rainy
+LightGBM,Weekday,weekday_Monday,"+0.01% [-0.75, +0.75]",Below target,Not promising,"-0.25% [-0.96, +0.35]",Below target,4/12,-0.886628,-0.815609,False,Set aside,weekday_Monday
+LightGBM,Weekday,weekday_Tuesday,"-0.35% [-1.21, +0.44]",Below target,Not promising,"+0.09% [-0.62, +0.83]",Below target,5/12,-0.695940,-0.616118,False,Set aside,weekday_Tuesday
+LightGBM,Weekday,weekday_Wednesday,"-0.09% [-0.26, +0.07]",Below target,Not promising,"-0.20% [-0.77, +0.33]",Below target,4/12,-0.781880,-0.686614,False,Set aside,weekday_Wednesday
+LightGBM,Weekday,weekday_Thursday,"-0.35% [-0.96, +0.26]",Below target,Not promising,"+0.20% [-0.64, +1.08]",Below target,6/12,-0.677166,-0.519909,False,Set aside,weekday_Thursday
+LightGBM,Weekday,weekday_Friday,"-0.15% [-1.05, +0.76]",Below target,Not promising,"+0.27% [-0.53, +0.96]",Below target,9/12,-0.592312,-0.698874,False,Set aside,weekday_Friday
+LightGBM,Weekday,weekday_Saturday,"-0.16% [-0.49, +0.16]",Below target,Not promising,"+0.36% [-0.33, +1.11]",Below target,7/12,-0.386023,-0.455352,False,Set aside,weekday_Saturday
+LightGBM,Weekday,weekday_Sunday,"-0.03% [-0.37, +0.33]",Below target,Not promising,"-0.40% [-1.00, +0.12]",Below target,3/12,-1.019872,-0.974443,False,Set aside,weekday_Sunday
+LightGBM,Recent usage,yesterday_Usage,"+11.31% [+4.26, +17.86]",Pass,Relevant,"+10.78% [+5.18, +16.14]",Pass,10/12,4.556606,2.904985,True,Retain,lag_1
+LightGBM,Recent usage,lastWeek_Usage,"+10.06% [+4.82, +14.15]",Pass,Relevant,"-0.35% [-3.41, +2.24]",Below target,6/12,-3.275107,-3.218165,False,Substitution,roll_sum_7
+LightGBM,Extended lags,lag_2,"+6.51% [+2.35, +10.28]",Pass,Relevant,"-0.29% [-2.78, +1.89]",Below target,5/12,-2.866890,-2.583880,False,Substitution,lag_2
+LightGBM,Extended lags,lag_3,"+2.94% [-0.80, +5.97]",Uncertain,Unstable,"+0.58% [-1.12, +1.92]",Uncertain,7/12,-0.806426,-0.666538,False,Watchlist,lag_3
+LightGBM,Extended lags,lag_7,"+3.25% [+0.74, +5.28]",Pass,Relevant,"+2.68% [+0.26, +4.88]",Pass,8/12,0.271728,0.341804,True,Retain,lag_7
+LightGBM,Extended lags,lag_14,"-0.41% [-3.04, +2.02]",Below target,Not promising,"-0.88% [-2.87, +0.63]",Below target,4/12,-2.530304,-2.176953,False,Set aside,lag_14
+LightGBM,Extended lags,lag_28,"-2.56% [-4.58, -0.71]",Harm,Harm,"-0.99% [-2.56, +0.33]",Below target,4/12,-2.590427,-2.625934,False,Set aside,lag_28
+LightGBM,Extended lags,roll_mean_28,"+4.69% [+0.72, +8.86]",Pass,Relevant,"+0.00% [-1.92, +2.01]",Below target,5/12,-2.073377,-2.160357,False,Substitution,roll_mean_28
+LightGBM,Holidays,holiday,"+2.36% [-0.66, +5.35]",Uncertain,Unstable,"+1.01% [-0.26, +2.21]",Below target,9/12,-0.196534,-0.272154,False,Watchlist,holiday
+LightGBM,Holidays,holiday_x_weekday,"+2.63% [-0.45, +6.20]",Uncertain,Unstable,"+1.14% [+0.25, +2.20]",Uncertain,10/12,0.289004,0.258507,False,Watchlist,holiday_x_weekday
+LightGBM,Holidays,week_before_holiday,"-0.67% [-1.66, +0.90]",Below target,Weak positive,"-0.50% [-1.17, +0.07]",Below target,3/12,-1.131469,-1.085880,False,Set aside,week_before_holiday
+LightGBM,Holidays,week_after_holiday,"+0.55% [-0.35, +1.25]",Below target,Not promising,"+0.17% [-0.23, +0.59]",Below target,7/12,-0.209280,-0.180548,False,Set aside,week_after_holiday
+LightGBM,Weather,weather_max_temp,"-1.90% [-5.20, +0.92]",Below target,Not promising,"-0.52% [-1.76, +0.64]",Below target,7/12,-1.873116,-1.933146,False,Set aside,exog_max_temp
+LightGBM,Weather,weather_min_temp,"-2.43% [-5.48, +1.04]",Below target,Not promising,"-0.56% [-1.95, +0.92]",Below target,5/12,-1.793246,-1.780690,False,Set aside,exog_min_temp
+LightGBM,Weather,weather_rainy,"-0.10% [-0.76, +0.49]",Below target,Not promising,"+0.00% [-0.77, +0.83]",Below target,4/12,-0.717667,-0.717270,False,Set aside,exog_rainy
+XGBoost,Weekday,weekday_Monday,"+0.07% [-0.63, +0.74]",Below target,Weak positive,"+0.01% [-0.59, +0.52]",Below target,7/12,-0.603835,-0.762480,False,Set aside,weekday_Monday
+XGBoost,Weekday,weekday_Tuesday,"-0.15% [-0.92, +0.55]",Below target,Not promising,"-0.27% [-0.80, +0.23]",Below target,4/12,-0.772837,-0.794791,False,Set aside,weekday_Tuesday
+XGBoost,Weekday,weekday_Wednesday,"-0.22% [-0.45, -0.02]",Harm,Harm,"-0.30% [-0.72, +0.10]",Below target,3/12,-0.698402,-0.647632,False,Set aside,weekday_Wednesday
+XGBoost,Weekday,weekday_Thursday,"-0.17% [-0.73, +0.38]",Below target,Not promising,"+0.23% [-0.36, +0.92]",Below target,8/12,-0.324772,-0.226622,False,Set aside,weekday_Thursday
+XGBoost,Weekday,weekday_Friday,"-0.16% [-1.03, +0.66]",Below target,Not promising,"+0.14% [-0.49, +0.71]",Below target,8/12,-0.543437,-0.622100,False,Set aside,weekday_Friday
+XGBoost,Weekday,weekday_Saturday,"-0.20% [-0.48, +0.06]",Below target,Not promising,"-0.14% [-0.71, +0.43]",Below target,6/12,-0.749377,-0.754506,False,Set aside,weekday_Saturday
+XGBoost,Weekday,weekday_Sunday,"-0.09% [-0.37, +0.19]",Below target,Not promising,"+0.03% [-0.43, +0.43]",Below target,4/12,-0.414136,-0.359518,False,Set aside,weekday_Sunday
+XGBoost,Recent usage,yesterday_Usage,"+11.87% [+4.97, +18.02]",Pass,Relevant,"+9.95% [+4.25, +15.35]",Pass,10/12,3.685637,1.862084,True,Retain,lag_1
+XGBoost,Recent usage,lastWeek_Usage,"+10.64% [+5.50, +14.71]",Pass,Relevant,"+0.30% [-1.88, +2.33]",Below target,6/12,-1.935998,-2.157314,False,Substitution,roll_sum_7
+XGBoost,Extended lags,lag_2,"+6.52% [+2.34, +10.22]",Pass,Relevant,"+0.36% [-1.70, +2.22]",Below target,7/12,-1.790555,-1.690978,False,Substitution,lag_2
+XGBoost,Extended lags,lag_3,"+4.14% [+0.54, +6.97]",Pass,Relevant,"+0.25% [-1.11, +1.41]",Below target,7/12,-1.159557,-1.281538,False,Substitution,lag_3
+XGBoost,Extended lags,lag_7,"+4.40% [+1.72, +6.43]",Pass,Relevant,"+2.32% [+0.29, +4.09]",Pass,9/12,0.487815,0.659854,True,Retain,lag_7
+XGBoost,Extended lags,lag_14,"-0.16% [-2.59, +2.11]",Below target,Not promising,"-0.42% [-2.14, +1.04]",Below target,5/12,-1.978591,-1.568457,False,Set aside,lag_14
+XGBoost,Extended lags,lag_28,"-1.73% [-3.32, -0.18]",Harm,Harm,"-0.46% [-1.71, +0.69]",Below target,3/12,-1.761295,-1.817792,False,Set aside,lag_28
+XGBoost,Extended lags,roll_mean_28,"+5.34% [+1.02, +9.50]",Pass,Relevant,"+0.26% [-1.37, +1.69]",Below target,6/12,-1.395277,-1.164747,False,Substitution,roll_mean_28
+XGBoost,Holidays,holiday,"+2.25% [-0.01, +4.61]",Uncertain,Unstable,"+1.43% [+0.50, +2.35]",Below target,10/12,0.513363,0.484792,False,Watchlist,holiday
+XGBoost,Holidays,holiday_x_weekday,"+2.03% [-0.41, +4.54]",Below target,Weak positive,"+1.09% [+0.27, +2.05]",Uncertain,11/12,0.255566,0.349996,False,Watchlist,holiday_x_weekday
+XGBoost,Holidays,week_before_holiday,"-0.48% [-1.38, +0.96]",Below target,Weak positive,"-0.07% [-0.46, +0.30]",Below target,6/12,-0.466456,-0.391919,False,Set aside,week_before_holiday
+XGBoost,Holidays,week_after_holiday,"+0.56% [-0.28, +1.22]",Below target,Not promising,"-0.15% [-0.49, +0.20]",Below target,6/12,-0.501839,-0.420781,False,Set aside,week_after_holiday
+XGBoost,Weather,weather_max_temp,"-1.77% [-5.15, +1.08]",Below target,Not promising,"-0.90% [-2.07, +0.27]",Below target,4/12,-2.211173,-2.232913,False,Set aside,exog_max_temp
+XGBoost,Weather,weather_min_temp,"-1.88% [-4.74, +1.35]",Below target,Not promising,"-0.76% [-1.92, +0.62]",Below target,3/12,-1.941946,-2.006777,False,Set aside,exog_min_temp
+XGBoost,Weather,weather_rainy,"-0.14% [-0.78, +0.43]",Below target,Not promising,"-0.31% [-1.01, +0.31]",Below target,3/12,-0.982102,-0.896221,False,Set aside,exog_rainy

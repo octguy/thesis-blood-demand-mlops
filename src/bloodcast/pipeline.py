@@ -5,6 +5,7 @@
 Các bước: ingest → validate → features → backtest từng (chuỗi × model) → metric
 → ghi MLflow → xuất báo cáo vào output_dir. Mọi thông số nằm trong file cấu hình.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -39,15 +40,43 @@ def _git_commit() -> str:
     """Commit gần nhất có thay đổi code hoặc cấu hình (không phải HEAD), để các commit chỉ sửa
     tài liệu hay báo cáo không làm đổi dấu vết. Thêm '-dirty' nếu code đang có thay đổi chưa commit."""
     try:
-        sha = subprocess.run(["git", "log", "-1", "--format=%h", "--", "src", "configs", "pyproject.toml"],
-                             capture_output=True, text=True, check=True).stdout.strip()
-        dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no", "--", "src", "configs"], capture_output=True, text=True).stdout.strip()
+        sha = subprocess.run(
+            [
+                "git",
+                "log",
+                "-1",
+                "--format=%h",
+                "--",
+                "src",
+                "configs",
+                "pyproject.toml",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+
+        dirty = subprocess.run(
+            [
+                "git",
+                "status",
+                "--porcelain",
+                "--untracked-files=no",
+                "--",
+                "src",
+                "configs",
+            ],
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
         return sha + ("-dirty" if dirty else "")
     except Exception:
         return "unknown"
 
 
-def _series_frame(data: sources.SourceData, name: str) -> tuple[pd.Series, pd.DatetimeIndex]:
+def _series_frame(
+    data: sources.SourceData, name: str
+) -> tuple[pd.Series, pd.DatetimeIndex]:
     """Trả về chuỗi theo ngày liên tục và danh sách ngày đã được điền (do thiếu trong dữ liệu gốc).
 
     Ngày thiếu được điền bằng giá trị cùng thứ tuần trước (seasonal naive) để lag/rolling của
@@ -65,7 +94,9 @@ def _resolve_config(cfg: dict) -> dict:
     """Điền các giá trị suy ra được: lịch lễ đọc từ file."""
     feats = cfg["features"]
     if feats.get("holidays_file"):
-        feats["holidays"] = yaml.safe_load(Path(feats["holidays_file"]).read_text(encoding="utf-8"))["holidays"]
+        feats["holidays"] = yaml.safe_load(
+            Path(feats["holidays_file"]).read_text(encoding="utf-8")
+        )["holidays"]
     return cfg
 
 
@@ -81,7 +112,9 @@ def run(config_path: str) -> pd.DataFrame:
         print("[ingest]", note)
 
     # 2. Validate (dừng nếu có lỗi mức ERROR)
-    checks = validate(data, cfg["series"], cfg.get("validation", {}).get("max_missing_days", 0))
+    checks = validate(
+        data, cfg["series"], cfg.get("validation", {}).get("max_missing_days", 0)
+    )
     checks_df = checks_to_frame(checks)
     checks_df.to_csv(out / "validation.csv", index=False)
     print(f"[validate] {int(checks_df['passed'].sum())}/{len(checks_df)} kiểm tra đạt")
@@ -89,13 +122,22 @@ def run(config_path: str) -> pd.DataFrame:
     mlflow.set_tracking_uri(cfg.get("mlflow_tracking_uri", "sqlite:///mlflow.db"))
     mlflow.set_experiment(cfg["experiment"])
     bt = cfg["backtest"]
-    lineage = {"data_sha256": _file_sha256(cfg["source"]["path"]), "git_commit": _git_commit(),
-               "config": config_path}
+    lineage = {
+        "data_sha256": _file_sha256(cfg["source"]["path"]),
+        "git_commit": _git_commit(),
+        "config": config_path,
+    }
 
     rows, all_preds = [], []
     with mlflow.start_run(run_name="pipeline") as parent:
-        mlflow.log_params({**lineage, "source": cfg["source"]["name"], "test_start": bt["test_start"],
-                           "refit_every_days": bt["refit_every_days"]})
+        mlflow.log_params(
+            {
+                **lineage,
+                "source": cfg["source"]["name"],
+                "test_start": bt["test_start"],
+                "refit_every_days": bt["refit_every_days"],
+            }
+        )
         mlflow.log_artifact(config_path)
         mlflow.log_artifact(str(out / "validation.csv"))
 
@@ -106,30 +148,71 @@ def run(config_path: str) -> pd.DataFrame:
             imputed_days |= set(imputed)
             frames[s] = build_features(y, data.exog, cfg["features"])
         if imputed_days:
-            print(f"[features] đã điền {len(imputed_days)} ngày thiếu (loại khỏi đánh giá): "
-                  f"{sorted(d.date().isoformat() for d in imputed_days)}")
-            mlflow.log_param("imputed_days", ",".join(sorted(d.date().isoformat() for d in imputed_days)))
+            print(
+                f"[features] đã điền {len(imputed_days)} ngày thiếu (loại khỏi đánh giá): "
+                f"{sorted(d.date().isoformat() for d in imputed_days)}"
+            )
+            mlflow.log_param(
+                "imputed_days",
+                ",".join(sorted(d.date().isoformat() for d in imputed_days)),
+            )
 
         # 4–5. Backtest từng (chuỗi × model) và đánh giá
         preds_by_key = {}
         for s, frame in frames.items():
-            train_part = frame[(frame.index < pd.Timestamp(bt["test_start"])) & ~frame.index.isin(imputed_days)]
+            train_part = frame[
+                (frame.index < pd.Timestamp(bt["test_start"]))
+                & ~frame.index.isin(imputed_days)
+            ]
             mase_scale = float(np.mean(np.abs(train_part["y"] - train_part["lag_7"])))
+
             for spec in cfg["models"]:
                 with mlflow.start_run(run_name=f"{s}/{spec['name']}", nested=True):
-                    pred = rolling_origin(frame, spec, bt["test_start"], bt["refit_every_days"],
-                                          exclude_train=imputed_days)
+                    pred = rolling_origin(
+                        frame,
+                        spec,
+                        bt["test_start"],
+                        bt["refit_every_days"],
+                        exclude_train=imputed_days,
+                    )
                     pred = pred[~pred["date"].isin(imputed_days)].reset_index(drop=True)
-                    metrics = accuracy_metrics(pred["y_true"].to_numpy(), pred["y_pred"].to_numpy(), mase_scale)
+
+                    metrics = accuracy_metrics(
+                        pred["y_true"].to_numpy(), pred["y_pred"].to_numpy(), mase_scale
+                    )
                     q = model_quantile(spec)
                     if q is not None:
-                        metrics.update(quantile_metrics(pred["y_true"].to_numpy(), pred["y_pred"].to_numpy(), q))
-                    mlflow.log_params({"series": s, "model": spec["name"], **lineage, "quantile": q,
-                                       "n_features": frame.shape[1] - 1, "n_test_days": len(pred),
-                                       **{f"hp_{k}": v for k, v in (spec.get("params") or {}).items()}})
+                        metrics.update(
+                            quantile_metrics(
+                                pred["y_true"].to_numpy(), pred["y_pred"].to_numpy(), q
+                            )
+                        )
+
+                    mlflow.log_params(
+                        {
+                            "series": s,
+                            "model": spec["name"],
+                            **lineage,
+                            "quantile": q,
+                            "n_features": frame.shape[1] - 1,
+                            "n_test_days": len(pred),
+                            **{
+                                f"hp_{k}": v
+                                for k, v in (spec.get("params") or {}).items()
+                            },
+                        }
+                    )
                     mlflow.log_metrics(metrics)
-                    rows.append({"series": s, "model": spec["name"], "output": "point" if q is None else f"q{q:.2f}",
-                                 "n_test_days": len(pred), **metrics})
+
+                    rows.append(
+                        {
+                            "series": s,
+                            "model": spec["name"],
+                            "output": "point" if q is None else f"q{q:.2f}",
+                            "n_test_days": len(pred),
+                            **metrics,
+                        }
+                    )
                     pred = pred.assign(series=s, model=spec["name"])
                     preds_by_key[(s, spec["name"])] = pred
                     all_preds.append(pred)
@@ -140,12 +223,40 @@ def run(config_path: str) -> pd.DataFrame:
             for s in frames:
                 lo = preds_by_key[(s, r["lower"])].set_index("date")
                 hi = preds_by_key[(s, r["upper"])].set_index("date").reindex(lo.index)
-                nominal = round(model_quantile(_spec(cfg, r["upper"])) - model_quantile(_spec(cfg, r["lower"])), 4)
-                m = interval_metrics(lo["y_true"].to_numpy(), lo["y_pred"].to_numpy(), hi["y_pred"].to_numpy(), nominal)
+                nominal = round(
+                    model_quantile(_spec(cfg, r["upper"]))
+                    - model_quantile(_spec(cfg, r["lower"])),
+                    4,
+                )
+                m = interval_metrics(
+                    lo["y_true"].to_numpy(),
+                    lo["y_pred"].to_numpy(),
+                    hi["y_pred"].to_numpy(),
+                    nominal,
+                )
+
                 with mlflow.start_run(run_name=f"range/{s}/{r['name']}", nested=True):
-                    mlflow.log_params({"series": s, "range": r["name"], "lower": r["lower"], "upper": r["upper"], **lineage})
+                    mlflow.log_params(
+                        {
+                            "series": s,
+                            "range": r["name"],
+                            "lower": r["lower"],
+                            "upper": r["upper"],
+                            **lineage,
+                        }
+                    )
                     mlflow.log_metrics({k: v for k, v in m.items()})
-                range_rows.append({"series": s, "range": r["name"], "lower": r["lower"], "upper": r["upper"], **m})
+
+                range_rows.append(
+                    {
+                        "series": s,
+                        "range": r["name"],
+                        "lower": r["lower"],
+                        "upper": r["upper"],
+                        **m,
+                    }
+                )
+
         if range_rows:
             pd.DataFrame(range_rows).to_csv(out / "ranges.csv", index=False)
 
@@ -153,9 +264,27 @@ def run(config_path: str) -> pd.DataFrame:
         metrics_df = pd.DataFrame(rows)
         metrics_df.to_csv(out / "metrics.csv", index=False)
         pd.concat(all_preds).to_csv(out / "predictions.csv", index=False)
-        (out / "run_info.json").write_text(json.dumps(
-            {**lineage, "mlflow_run_id": parent.info.run_id, "experiment": cfg["experiment"]}, indent=2), encoding="utf-8")
-        _write_markdown(metrics_df, checks_df, data.notes, lineage, parent.info.run_id, cfg, out / "metrics.md")
+        (out / "run_info.json").write_text(
+            json.dumps(
+                {
+                    **lineage,
+                    "mlflow_run_id": parent.info.run_id,
+                    "experiment": cfg["experiment"],
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+
+        _write_markdown(
+            metrics_df,
+            checks_df,
+            data.notes,
+            lineage,
+            parent.info.run_id,
+            cfg,
+            out / "metrics.md",
+        )
         mlflow.log_artifacts(str(out))
     print(f"[done] kết quả ở {out}/ — MLflow run {parent.info.run_id}")
     return metrics_df
@@ -165,7 +294,9 @@ def _spec(cfg: dict, name: str) -> dict:
     return next(m for m in cfg["models"] if m["name"] == name)
 
 
-def _write_markdown(metrics_df, checks_df, notes, lineage, run_id, cfg, path: Path) -> None:
+def _write_markdown(
+    metrics_df, checks_df, notes, lineage, run_id, cfg, path: Path
+) -> None:
     def fmt(df, cols):
         df = df.copy()
         for col in cols:
@@ -174,27 +305,67 @@ def _write_markdown(metrics_df, checks_df, notes, lineage, run_id, cfg, path: Pa
         return df
 
     has_q = "pinball" in metrics_df
-    acc_cols = ["series", "model", "output", "n_test_days", "mae", "rmse", "bias", "mase", "wape"] + (["pinball", "coverage"] if has_q else [])
-    acc = fmt(metrics_df[[c for c in acc_cols if c in metrics_df]], ["mae", "rmse", "bias", "mase", "wape", "pinball", "coverage"])
-    lines = [f"# Kết quả backtest — {cfg['experiment']}", "",
-             "> File này được pipeline sinh tự động, không sửa tay.", "",
-             f"- Nguồn dữ liệu: `{cfg['source']['name']}` (sha256 `{lineage['data_sha256'][:12]}…`)",
-             f"- Code: commit `{lineage['git_commit']}` · cấu hình `{lineage['config']}`",
-             f"- MLflow run: `{run_id}`",
-             f"- Test từ {cfg['backtest']['test_start']}, train lại mỗi {cfg['backtest']['refit_every_days']} ngày"]
+    acc_cols = [
+        "series",
+        "model",
+        "output",
+        "n_test_days",
+        "mae",
+        "rmse",
+        "bias",
+        "mase",
+        "wape",
+    ] + (["pinball", "coverage"] if has_q else [])
+    acc = fmt(
+        metrics_df[[c for c in acc_cols if c in metrics_df]],
+        ["mae", "rmse", "bias", "mase", "wape", "pinball", "coverage"],
+    )
+
+    lines = [
+        f"# Kết quả backtest — {cfg['experiment']}",
+        "",
+        "> File này được pipeline sinh tự động, không sửa tay.",
+        "",
+        f"- Nguồn dữ liệu: `{cfg['source']['name']}` (sha256 `{lineage['data_sha256'][:12]}…`)",
+        f"- Code: commit `{lineage['git_commit']}` · cấu hình `{lineage['config']}`",
+        f"- MLflow run: `{run_id}`",
+        f"- Test từ {cfg['backtest']['test_start']}, train lại mỗi {cfg['backtest']['refit_every_days']} ngày",
+    ]
     if cfg["features"].get("holidays"):
-        lines.append(f"- Feature ngày lễ: {len(cfg['features']['holidays'])} đợt nghỉ từ `{cfg['features'].get('holidays_file')}`")
-    lines += [""] + [f"- {n}" for n in notes] + ["", "## Độ chính xác (dự báo 1 ngày tới)", "",
-              "`output`: `point` = dự báo điểm; `qX` = dự báo phân vị X (cận của khoảng dự báo). "
-              "Với dự báo phân vị, MAE/bias không phải thước đo chính: xem pinball và coverage.", "",
-              acc.to_markdown(index=False), ""]
+        lines.append(
+            f"- Feature ngày lễ: {len(cfg['features']['holidays'])} đợt nghỉ từ `{cfg['features'].get('holidays_file')}`"
+        )
+
+    lines += (
+        [""]
+        + [f"- {n}" for n in notes]
+        + [
+            "",
+            "## Độ chính xác (dự báo 1 ngày tới)",
+            "",
+            "`output`: `point` = dự báo điểm; `qX` = dự báo phân vị X (cận của khoảng dự báo). "
+            "Với dự báo phân vị, MAE/bias không phải thước đo chính: xem pinball và coverage.",
+            "",
+            acc.to_markdown(index=False),
+            "",
+        ]
+    )
+
     ranges_path = path.parent / "ranges.csv"
     if cfg.get("ranges") and ranges_path.exists():
-        rg = fmt(pd.read_csv(ranges_path), ["nominal", "coverage", "width", "interval_score"])
-        lines += ["## Khoảng dự báo", "",
-                  "Khoảng [phân vị dưới, phân vị trên]. Tốt khi `coverage` gần `nominal` và `width` hẹp; "
-                  "`interval_score` (điểm Winkler) gộp cả hai, nhỏ hơn là tốt hơn. `crossed`: số ngày hai đầu bị ngược.", "",
-                  rg.to_markdown(index=False), ""]
+        rg = fmt(
+            pd.read_csv(ranges_path), ["nominal", "coverage", "width", "interval_score"]
+        )
+        lines += [
+            "## Khoảng dự báo",
+            "",
+            "Khoảng [phân vị dưới, phân vị trên]. Tốt khi `coverage` gần `nominal` và `width` hẹp; "
+            "`interval_score` (điểm Winkler) gộp cả hai, nhỏ hơn là tốt hơn. `crossed`: số ngày hai đầu bị ngược.",
+            "",
+            rg.to_markdown(index=False),
+            "",
+        ]
+
     lines += ["## Kiểm tra dữ liệu", "", checks_df.to_markdown(index=False), ""]
     path.write_text("\n".join(lines), encoding="utf-8")
 

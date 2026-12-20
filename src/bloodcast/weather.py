@@ -11,6 +11,7 @@ Nguyên tắc MLOps:
   Khi upsert idempotent, thứ tự ưu tiên luôn là `archive > recent > forecast` (không bao giờ hạ cấp).
 - `load_weather_exog(..., include_forecast=False)` chặn lẫn dữ liệu dự báo tương lai khi train/backtest.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -60,7 +61,13 @@ NUMERIC_WEATHER_COLS: list[str] = [
     "weather_code",
 ]
 
-STORE_COLUMNS: list[str] = ["date", *NUMERIC_WEATHER_COLS, "record_type", "location_id", "fetched_at"]
+STORE_COLUMNS: list[str] = [
+    "date",
+    *NUMERIC_WEATHER_COLS,
+    "record_type",
+    "location_id",
+    "fetched_at",
+]
 
 RECORD_PRIORITY: dict[str, int] = {"forecast": 0, "recent": 1, "archive": 2}
 
@@ -70,7 +77,9 @@ Fetcher = Callable[[str], dict]
 def _default_fetch_json(url: str, *, retries: int = 3, timeout: float = 20.0) -> dict:
     last_err: Exception | None = None
     for attempt in range(retries):
-        req = urllib.request.Request(url, headers={"User-Agent": "bloodcast-weather/0.1"})
+        req = urllib.request.Request(
+            url, headers={"User-Agent": "bloodcast-weather/0.1"}
+        )
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
@@ -78,7 +87,9 @@ def _default_fetch_json(url: str, *, retries: int = 3, timeout: float = 20.0) ->
             last_err = exc
             if attempt < retries - 1:
                 time.sleep(1.0 * (2**attempt))
-    raise RuntimeError(f"Không gọi được Open-Meteo sau {retries} lần thử: {last_err}") from last_err
+    raise RuntimeError(
+        f"Không gọi được Open-Meteo sau {retries} lần thử: {last_err}"
+    ) from last_err
 
 
 def _to_date(val: str | date | pd.Timestamp) -> date:
@@ -129,8 +140,12 @@ def _parse_daily_payload(
     heavy_thr = float(cfg.get("heavy_rain_threshold_mm", 20.0))
 
     df["temp_range"] = (df["temp_max"] - df["temp_min"]).round(3)
-    df["is_rainy"] = np.where(df["precip_mm"].notna(), (df["precip_mm"] >= rain_thr).astype(float), np.nan)
-    df["is_heavy_rain"] = np.where(df["precip_mm"].notna(), (df["precip_mm"] >= heavy_thr).astype(float), np.nan)
+    df["is_rainy"] = np.where(
+        df["precip_mm"].notna(), (df["precip_mm"] >= rain_thr).astype(float), np.nan
+    )
+    df["is_heavy_rain"] = np.where(
+        df["precip_mm"].notna(), (df["precip_mm"] >= heavy_thr).astype(float), np.nan
+    )
     df["record_type"] = [record_type_fn(date.fromisoformat(d)) for d in df["date"]]
     df["location_id"] = str(cfg.get("location_id", "unknown"))
     df["fetched_at"] = fetched_at
@@ -184,7 +199,9 @@ def fetch_archive(
     non_empty = [f for f in frames if not f.empty]
     if not non_empty:
         return pd.DataFrame(columns=STORE_COLUMNS)
-    return pd.concat(non_empty, ignore_index=True).drop_duplicates(subset=["date"], keep="last")
+    return pd.concat(non_empty, ignore_index=True).drop_duplicates(
+        subset=["date"], keep="last"
+    )
 
 
 def fetch_current(
@@ -197,7 +214,9 @@ def fetch_current(
 ) -> pd.DataFrame:
     """Lấy thời tiết các ngày gần đây (`past_days`), hôm nay và dự báo (`forecast_days`)."""
     ref_today = today or date.today()
-    f_days = int(cfg.get("forecast_days", 7) if forecast_days is None else forecast_days)
+    f_days = int(
+        cfg.get("forecast_days", 7) if forecast_days is None else forecast_days
+    )
     p_days = max(0, min(int(past_days), 92))
     f_days = max(1, min(f_days, 16))
 
@@ -230,9 +249,15 @@ def merge_weather_frames(*frames: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame(columns=STORE_COLUMNS)
 
     combined = pd.concat(valid, ignore_index=True)
-    combined["_prio"] = combined["record_type"].map(RECORD_PRIORITY).fillna(-1).astype(int)
-    combined = combined.sort_values(["date", "_prio", "fetched_at"], ascending=[True, True, True])
-    combined = combined.drop_duplicates(subset=["date"], keep="last").drop(columns=["_prio"])
+    combined["_prio"] = (
+        combined["record_type"].map(RECORD_PRIORITY).fillna(-1).astype(int)
+    )
+    combined = combined.sort_values(
+        ["date", "_prio", "fetched_at"], ascending=[True, True, True]
+    )
+    combined = combined.drop_duplicates(subset=["date"], keep="last").drop(
+        columns=["_prio"]
+    )
     return combined.sort_values("date").reset_index(drop=True)
 
 
@@ -250,7 +275,11 @@ def fetch_range(
     f_days = int(cfg.get("forecast_days", 7))
 
     start = _to_date(start_date)
-    end = _to_date(end_date) if end_date is not None else (ref_today + timedelta(days=f_days))
+    end = (
+        _to_date(end_date)
+        if end_date is not None
+        else (ref_today + timedelta(days=f_days))
+    )
     if start > end:
         raise ValueError(f"start_date ({start}) không được lớn hơn end_date ({end}).")
 
@@ -263,7 +292,9 @@ def fetch_range(
 
     if end > archive_cutoff:
         # Kéo phủ qua đường nối archive_cutoff để không bao giờ rỗng ngày biên.
-        needed_past = max(lag + 2, (ref_today - max(start, archive_cutoff - timedelta(days=2))).days)
+        needed_past = max(
+            lag + 2, (ref_today - max(start, archive_cutoff - timedelta(days=2))).days
+        )
         needed_forecast = max(1, (end - ref_today).days + 1)
         cur_df = fetch_current(
             cfg,
@@ -272,7 +303,9 @@ def fetch_range(
             today=ref_today,
             fetcher=fetcher,
         )
-        cur_df = cur_df[(cur_df["date"] >= start.isoformat()) & (cur_df["date"] <= end.isoformat())]
+        cur_df = cur_df[
+            (cur_df["date"] >= start.isoformat()) & (cur_df["date"] <= end.isoformat())
+        ]
         frames.append(cur_df)
 
     return merge_weather_frames(*frames)
@@ -281,11 +314,15 @@ def fetch_range(
 def upsert_weather_store(path: str | Path, new_df: pd.DataFrame) -> pd.DataFrame:
     """Ghi gộp idempotent vào file CSV (ghi file tạm rồi đổi tên nguyên tử)."""
     target = Path(path)
-    existing = pd.read_csv(target) if target.exists() else pd.DataFrame(columns=STORE_COLUMNS)
+    existing = (
+        pd.read_csv(target) if target.exists() else pd.DataFrame(columns=STORE_COLUMNS)
+    )
     merged = merge_weather_frames(existing, new_df)
 
     target.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=".weather_", suffix=".csv", dir=str(target.parent))
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=".weather_", suffix=".csv", dir=str(target.parent)
+    )
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
             merged.to_csv(f, index=False)
@@ -324,7 +361,9 @@ def sync_weather(
             arch = existing[existing["record_type"] == "archive"]
             if not arch.empty:
                 last_arch = date.fromisoformat(str(arch["date"].max()))
-                auto_start = min(last_arch + timedelta(days=1), ref_today - timedelta(days=lookback))
+                auto_start = min(
+                    last_arch + timedelta(days=1), ref_today - timedelta(days=lookback)
+                )
             elif not existing.empty:
                 auto_start = date.fromisoformat(str(existing["date"].min()))
             else:
@@ -333,11 +372,17 @@ def sync_weather(
             auto_start = ref_today - timedelta(days=lookback)
 
         eff_start = _to_date(start_date) if start_date is not None else auto_start
-        eff_end = _to_date(end_date) if end_date is not None else (ref_today + timedelta(days=f_days))
+        eff_end = (
+            _to_date(end_date)
+            if end_date is not None
+            else (ref_today + timedelta(days=f_days))
+        )
         df = fetch_range(cfg, eff_start, eff_end, today=ref_today, fetcher=fetcher)
         return upsert_weather_store(out_path, df)
 
-    raise ValueError(f"mode không hợp lệ: '{mode}' (chỉ hỗ trợ 'backfill' hoặc 'update').")
+    raise ValueError(
+        f"mode không hợp lệ: '{mode}' (chỉ hỗ trợ 'backfill' hoặc 'update')."
+    )
 
 
 def load_weather_exog(
@@ -362,21 +407,42 @@ def load_weather_exog(
 
 
 def _cli() -> int:
-    parser = argparse.ArgumentParser(description="Thu thập và đồng bộ thời tiết theo ngày (Open-Meteo).")
-    parser.add_argument("--config", required=True, help="Đường dẫn file YAML cấu hình (vd: configs/weather_hcmc.yaml)")
+    parser = argparse.ArgumentParser(
+        description="Thu thập và đồng bộ thời tiết theo ngày (Open-Meteo)."
+    )
+    parser.add_argument(
+        "--config",
+        required=True,
+        help="Đường dẫn file YAML cấu hình (vd: configs/weather_hcmc.yaml)",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_back = sub.add_parser("backfill", help="Kéo dữ liệu lịch sử + hiện tại từ ngày bắt đầu.")
+    p_back = sub.add_parser(
+        "backfill", help="Kéo dữ liệu lịch sử + hiện tại từ ngày bắt đầu."
+    )
     p_back.add_argument("--start", required=True, help="Ngày bắt đầu YYYY-MM-DD")
-    p_back.add_argument("--end", default=None, help="Ngày kết thúc YYYY-MM-DD (mặc định: hôm nay + forecast_days)")
+    p_back.add_argument(
+        "--end",
+        default=None,
+        help="Ngày kết thúc YYYY-MM-DD (mặc định: hôm nay + forecast_days)",
+    )
 
-    p_upd = sub.add_parser("update", help="Cập nhật hằng đêm: nâng cấp archive + làm mới hiện tại & dự báo.")
-    p_upd.add_argument("--start", default=None, help="Ghi đè ngày bắt đầu YYYY-MM-DD (tùy chọn)")
-    p_upd.add_argument("--end", default=None, help="Ghi đè ngày kết thúc YYYY-MM-DD (tùy chọn)")
+    p_upd = sub.add_parser(
+        "update",
+        help="Cập nhật hằng đêm: nâng cấp archive + làm mới hiện tại & dự báo.",
+    )
+    p_upd.add_argument(
+        "--start", default=None, help="Ghi đè ngày bắt đầu YYYY-MM-DD (tùy chọn)"
+    )
+    p_upd.add_argument(
+        "--end", default=None, help="Ghi đè ngày kết thúc YYYY-MM-DD (tùy chọn)"
+    )
 
     args = parser.parse_args()
     cfg = yaml.safe_load(Path(args.config).read_text(encoding="utf-8"))
-    merged = sync_weather(cfg, mode=args.command, start_date=args.start, end_date=args.end)
+    merged = sync_weather(
+        cfg, mode=args.command, start_date=args.start, end_date=args.end
+    )
     counts = merged["record_type"].value_counts().to_dict() if not merged.empty else {}
     print(
         f"weather sync ({args.command}) -> {cfg['output_path']} | "

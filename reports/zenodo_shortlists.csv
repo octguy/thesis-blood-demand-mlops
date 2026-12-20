@@ -1,0 +1,8 @@
+Model,Cols,Primary predictors,Conditional additions to track
+Lasso + ResQ,2,"lastWeek_Usage, holiday_x_weekday",Watchlist: yesterday_Usage
+Ridge + ResQ,2,"lastWeek_Usage, holiday_x_weekday",Watchlist: yesterday_Usage
+ElasticNet + ResQ,2,"lastWeek_Usage, holiday_x_weekday",Watchlist: yesterday_Usage
+Quantile regression,2,"lastWeek_Usage, holiday_x_weekday","Watchlist: weekday_Thursday, yesterday_Usage"
+GBDT reg V2,6,"yesterday_Usage, roll_mean_28, holiday, holiday_x_weekday, week_before_holiday, week_after_holiday","Challenger: weekday_Wednesday; Watchlist: weekday_Friday, lag_3"
+LightGBM,2,"yesterday_Usage, lag_7","Watchlist: lag_3, holiday_x_weekday"
+XGBoost,2,"yesterday_Usage, lag_7",Watchlist: holiday_x_weekday
