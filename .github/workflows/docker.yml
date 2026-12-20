@@ -3,9 +3,6 @@
 # - Pull request: chỉ build + quét cả hai bản, không đẩy.
 # - Push lên main: build + quét + đẩy từng bản, rồi job manifest gộp thành
 #   ghcr.io/<owner>/<repo>:<commit> và :main (máy chủ tự kéo đúng bản theo CPU).
-# Deploy theo GitOps (docs/notes/01): job promote ghi digest image mới vào
-#   deploy/k8s/overlays/demo/kustomization.yaml rồi commit; Argo CD trên K3s tự kéo về.
-#   Job này TẮT mặc định: bật bằng biến repo  GITOPS_PROMOTE=true  (Settings → Variables).
 # Docker compose vẫn dùng được như cũ:
 #   BLOODCAST_IMAGE=ghcr.io/<owner>/<repo>:main docker compose pull && docker compose up -d
 # Image chỉ chứa code và cấu hình công khai (.dockerignore là danh sách cho phép), không có dữ liệu.
@@ -111,48 +108,3 @@ jobs:
           [[ "$platforms" == "linux/amd64,linux/arm64" ]] || { echo "Thiếu bản cho một loại CPU: $platforms"; exit 1; }
           # Digest (sha256:...) là định danh bất biến của image: tag có thể bị ghi đè, digest thì không.
           echo "digest=$(jq -r .digest <<< "$manifest")" >> "$GITHUB_OUTPUT"
-
-  promote:
-    # GitOps: CI không chạm vào cluster. CI chỉ sửa Git; Argo CD đọc Git rồi tự deploy.
-    needs: [manifest]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GITOPS_PROMOTE == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    concurrency:
-      group: gitops-promote
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
-      - name: Ghim và commit digest mới vào overlay demo
-        env:
-          DIGEST: ${{ needs.manifest.outputs.digest }}
-        run: |
-          set -euo pipefail
-          # So sánh commit gần nhất đổi đầu vào build, kể cả khi main có thêm commit tài liệu hoặc digest.
-          image_inputs=(src configs docker .dockerignore pyproject.toml requirements.lock.txt .github/workflows/docker.yml)
-          built_source=$(git log --first-parent -1 --format=%H "$GITHUB_SHA" -- "${image_inputs[@]}")
-          current_source=$(git log --first-parent -1 --format=%H HEAD -- "${image_inputs[@]}")
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" HEAD || [[ "$built_source" != "$current_source" ]]; then
-            echo "Bỏ qua build cũ: $GITHUB_SHA (đầu vào hiện tại: $current_source)"
-            exit 0
-          fi
-
-          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Digest không hợp lệ: '$DIGEST'"; exit 1; }
-          f=deploy/k8s/overlays/demo/kustomization.yaml
-          sed -i -E "s/^    digest: sha256:[0-9a-f]{64}$/    digest: $DIGEST/" "$f"
-          grep -Fxq "    digest: $DIGEST" "$f"
-          rendered=$(kubectl kustomize --load-restrictor LoadRestrictionsNone deploy/k8s/overlays/demo)
-          grep -Fq "@$DIGEST" <<< "$rendered"
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$f"
-          git diff --cached --quiet && { echo "Digest không đổi"; exit 0; }
-          git commit -m "chore(infra): deploy image ${GITHUB_SHA::7} to demo" \
-            -m "Digest: $DIGEST"
-          # Nếu main đổi sau khi kiểm tra, push bị từ chối và lần chạy lại kiểm tra từ đầu.
-          git push origin HEAD:main
