@@ -14,6 +14,7 @@ Local run (ephemeral Prefect server):
 Serve deployments to Prefect UI:
     python -m bloodcast.flows serve --config configs/public/ops_zenodo_daily.yaml --mode demo --every-seconds 20
 """
+
 from __future__ import annotations
 
 import argparse
@@ -26,6 +27,7 @@ from prefect import flow, get_run_logger, task
 from prefect.artifacts import create_markdown_artifact
 from prefect.cache_policies import NO_CACHE
 
+from .ops.candidates import candidate_from_config
 from .ops.daily import bootstrap, load_context, propose_challenger, run_day
 
 
@@ -41,22 +43,36 @@ def night(ctx, day: str) -> dict:
 
 
 def _report(results: list[dict]) -> str:
-    lines = ["| Forecast Date | Champion Forecast [80% Interval] | Shadow Challenger | New Alerts | Model Events |",
-             "|---|---|---|---|---|"]
+    lines = [
+        "| Forecast Date | Champion Forecast [80% Interval] | Shadow Challenger | New Alerts | Model Events |",
+        "|---|---|---|---|---|",
+    ]
 
     def fmt(f):
-        return "–" if f is None else f"{f['forecast']:.1f} [{f['lower']:.1f}; {f['upper']:.1f}]"
+        return (
+            "–"
+            if f is None
+            else f"{f['forecast']:.1f} [{f['lower']:.1f}; {f['upper']:.1f}]"
+        )
+
     for r in results:
         alerts = ", ".join(f"{a['level']} {a['rule']}" for a in r["alerts"]) or "–"
-        events = ", ".join(f"{e['event']} v{e['model_version']}" for e in r["events"]) or "–"
-        lines.append(f"| {r['date']} | {fmt(r['forecasts'].get('champion'))} | {fmt(r['forecasts'].get('challenger'))} | "
-                     f"{alerts} | {events} |")
+        events = (
+            ", ".join(f"{e['event']} v{e['model_version']}" for e in r["events"]) or "–"
+        )
+        lines.append(
+            f"| {r['date']} | {fmt(r['forecasts'].get('champion'))} | {fmt(r['forecasts'].get('challenger'))} | "
+            f"{alerts} | {events} |"
+        )
     return "\n".join(lines)
 
 
 @flow(name="bootstrap")
-def bootstrap_flow(config: str = "configs/public/ops_zenodo_daily.yaml", start: str | None = None,
-                   if_empty: bool = False) -> dict:
+def bootstrap_flow(
+    config: str = "configs/public/ops_zenodo_daily.yaml",
+    start: str | None = None,
+    if_empty: bool = False,
+) -> dict:
     """Initialize operational state: resets the SQLite store and MLflow model registry for this config.
 
     With if_empty=True, keeps existing state untouched (safe on container restarts).
@@ -64,38 +80,61 @@ def bootstrap_flow(config: str = "configs/public/ops_zenodo_daily.yaml", start: 
     log = get_run_logger()
     ops = yaml.safe_load(open(config, encoding="utf-8"))
     start = start or ops["simulation"]["start"]
+
     if if_empty:
         ctx = _load(config)
         st = ctx.store.get_state()
         ctx.store.close()
         if st:
-            log.info("Operational store already initialized (last_run_day=%s): skipping bootstrap.", st["last_run_day"])
+            log.info(
+                "Operational store already initialized (last_run_day=%s): skipping bootstrap.",
+                st["last_run_day"],
+            )
             return st
+
     ctx = _load(config, reset=True)
     val = bootstrap(ctx, start)
     st = ctx.store.get_state()
     ctx.store.close()
-    log.info("Champion v%s (%s) · reference pinball=%.4g/day · reference coverage=%.2f",
-             st["champion"], (st.get("champion_spec") or {}).get("kind", "unknown"),
-             st["reference_score"], st["reference_coverage"])
-    create_markdown_artifact(key="initial-validation", markdown=val.to_markdown(index=False),
-                             description="Initial validation reference metrics")
+    log.info(
+        "Champion v%s (%s) · reference pinball=%.4g/day · reference coverage=%.2f",
+        st["champion"],
+        (st.get("champion_spec") or {}).get("kind", "unknown"),
+        st["reference_score"],
+        st["reference_coverage"],
+    )
+
+    create_markdown_artifact(
+        key="initial-validation",
+        markdown=val.to_markdown(index=False),
+        description="Initial validation reference metrics",
+    )
     return st
 
 
 @flow(name="nightly")
-def nightly_flow(config: str = "configs/public/ops_zenodo_daily.yaml", mode: str = "demo",
-                 until: str | None = None) -> list[dict]:
+def nightly_flow(
+    config: str = "configs/public/ops_zenodo_daily.yaml",
+    mode: str = "demo",
+    until: str | None = None,
+) -> list[dict]:
     """Run one operational night (demo mode) or catch up to tomorrow (live mode)."""
     log = get_run_logger()
     ctx = _load(config)
     st = ctx.store.get_state()
     if not st:
         ctx.store.close()
-        raise RuntimeError("Operational store is not bootstrapped: run bootstrap_flow first.")
-    nxt = (pd.Timestamp(st["ops_start"]) if st["last_run_day"] is None
-           else pd.Timestamp(st["last_run_day"]) + pd.Timedelta(days=1))
+        raise RuntimeError(
+            "Operational store is not bootstrapped: run bootstrap_flow first."
+        )
+
+    nxt = (
+        pd.Timestamp(st["ops_start"])
+        if st["last_run_day"] is None
+        else pd.Timestamp(st["last_run_day"]) + pd.Timedelta(days=1)
+    )
     sim_end = (ctx.ops.get("simulation") or {}).get("end")
+
     # Backfill schema metadata on pre-contract stores without overwriting promoted champion_spec.
     backfill: dict[str, Any] = {}
     if "champion_spec" not in st:
@@ -113,25 +152,54 @@ def nightly_flow(config: str = "configs/public/ops_zenodo_daily.yaml", mode: str
             until = str(min(nxt, end).date()) if nxt <= end else None
         else:
             until = str(date.today() + timedelta(days=1))
+
     if until is None or pd.Timestamp(until) < nxt:
         replay_done = mode == "demo"
-        if backfill or st.get("run_mode") != mode or st.get("replay_completed") != replay_done:
-            ctx.store.set_state({**backfill, "run_mode": mode, "replay_completed": replay_done})
+        if (
+            backfill
+            or st.get("run_mode") != mode
+            or st.get("replay_completed") != replay_done
+        ):
+            ctx.store.set_state(
+                {**backfill, "run_mode": mode, "replay_completed": replay_done}
+            )
             ctx.store.commit()
-        log.info("No remaining nights to run (last_run_day=%s, mode=%s).", st["last_run_day"], mode)
+        log.info(
+            "No remaining nights to run (last_run_day=%s, mode=%s).",
+            st["last_run_day"],
+            mode,
+        )
         ctx.store.close()
         return []
 
-    results = [night(ctx, str(d.date())) for d in pd.date_range(nxt, pd.Timestamp(until), freq="D")]
-    replay_done = bool(mode == "demo" and sim_end and results[-1]["date"] >= str(pd.Timestamp(sim_end).date()))
+    results = [
+        night(ctx, str(d.date()))
+        for d in pd.date_range(nxt, pd.Timestamp(until), freq="D")
+    ]
+
+    replay_done = bool(
+        mode == "demo"
+        and sim_end
+        and results[-1]["date"] >= str(pd.Timestamp(sim_end).date())
+    )
     ctx.store.set_state({**backfill, "run_mode": mode, "replay_completed": replay_done})
     ctx.store.commit()
     ctx.store.close()
+
     for r in results:
-        log.info("%s · forecasts=%s · alerts=%d · events=%s", r["date"], r["forecasts"], len(r["alerts"]),
-                 [e["event"] for e in r["events"]])
-    create_markdown_artifact(key="nightly", markdown=_report(results),
-                             description=f"Nightly results {results[0]['date']} -> {results[-1]['date']}")
+        log.info(
+            "%s · forecasts=%s · alerts=%d · events=%s",
+            r["date"],
+            r["forecasts"],
+            len(r["alerts"]),
+            [e["event"] for e in r["events"]],
+        )
+
+    create_markdown_artifact(
+        key="nightly",
+        markdown=_report(results),
+        description=f"Nightly results {results[0]['date']} -> {results[-1]['date']}",
+    )
     return results
 
 
@@ -141,26 +209,32 @@ def challenger_flow(
     candidate_config: str = "",
     candidate_model: dict[str, Any] | None = None,
     reason: str = "proposal",
+    candidate_name: str = "",
 ) -> dict:
     """Submit a candidate model/feature contract into the quality gate -> shadow lifecycle.
 
     Pass either `candidate_config` (path to a YAML file) or inline `candidate_model` dict
-    (e.g. from Prefect UI Custom Run).
+    (e.g. from Prefect UI Custom Run). For a catalog, select an approved candidate_name.
     """
     if candidate_model is not None:
-        spec = candidate_model["model"] if "model" in candidate_model else candidate_model
+        raw = candidate_model
     elif candidate_config:
-        raw = yaml.safe_load(open(candidate_config, encoding="utf-8"))
-        spec = raw["model"] if isinstance(raw, dict) and "model" in raw else raw
+        with open(candidate_config, encoding="utf-8") as stream:
+            raw = yaml.safe_load(stream)
     else:
-        raise ValueError("Provide either candidate_config (YAML path) or inline candidate_model dict.")
+        raise ValueError(
+            "Provide either candidate_config (YAML path) or inline candidate_model dict."
+        )
 
+    spec = candidate_from_config(raw, candidate_name)
     log = get_run_logger()
     ctx = _load(config)
     try:
-        res = propose_challenger(ctx, spec, reason=reason)
+        with ctx.store.conn:
+            res = propose_challenger(ctx, spec, reason=reason)
     finally:
         ctx.store.close()
+
     log.info(
         "Challenger (%s) · %s · candidate=%.4g vs champion=%.4g (%d gate days) · version=%s",
         spec.get("kind"),
@@ -170,9 +244,12 @@ def challenger_flow(
         res["gate_days"],
         res["challenger"],
     )
+
     status = "PASS -> shadow" if res["passed"] else "FAIL"
     cols = spec.get("columns")
-    feat_desc = f"{len(cols)} selected" if isinstance(cols, list) else "all pipeline features"
+    feat_desc = (
+        f"{len(cols)} selected" if isinstance(cols, list) else "all pipeline features"
+    )
     md = (
         "| Date | Candidate Model | Features | Gate Result | Candidate | Champion | Gate Days | Version |\n"
         "|---|---|---|---|---|---|---|---|\n"
@@ -180,20 +257,52 @@ def challenger_flow(
         f"{res['candidate_score']:.4g} | {res['champion_score']:.4g} | {res['gate_days']} | "
         f"{res['challenger'] or '–'} |"
     )
-    create_markdown_artifact(key="challenger-proposal", markdown=md, description="Challenger quality gate evaluation")
+
+    create_markdown_artifact(
+        key="challenger-proposal",
+        markdown=md,
+        description="Challenger quality gate evaluation",
+    )
     return res
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="Run or schedule the bloodcast operational loop with Prefect")
+    p = argparse.ArgumentParser(
+        description="Run or schedule the bloodcast operational loop with Prefect"
+    )
     p.add_argument("command", choices=["bootstrap", "night", "challenger", "serve"])
     p.add_argument("--config", default="configs/public/ops_zenodo_daily.yaml")
-    p.add_argument("--candidate-config", default="", help="challenger: YAML file describing the candidate model spec")
-    p.add_argument("--reason", default="proposal", help="challenger: proposal reason recorded in model events")
+    p.add_argument(
+        "--candidate-config",
+        default="",
+        help="challenger: YAML file describing the candidate model spec",
+    )
+    p.add_argument(
+        "--reason",
+        default="proposal",
+        help="challenger: proposal reason recorded in model events",
+    )
+    p.add_argument(
+        "--candidate-name", default="", help="Approved entry in a candidate catalog"
+    )
     p.add_argument("--mode", choices=["demo", "live"], default="demo")
-    p.add_argument("--every-seconds", type=int, default=30, help="demo: interval in seconds between simulated nights")
-    p.add_argument("--cron", default="0 20 * * *", help="live: nightly cron schedule (default 20:00)")
-    p.add_argument("--if-empty", action="store_true", help="bootstrap: skip if the operational store already has state")
+    p.add_argument(
+        "--every-seconds",
+        type=int,
+        default=30,
+        help="demo: interval in seconds between simulated nights",
+    )
+    p.add_argument(
+        "--cron",
+        default="0 20 * * *",
+        help="live: nightly cron schedule (default 20:00)",
+    )
+    p.add_argument(
+        "--if-empty",
+        action="store_true",
+        help="bootstrap: skip if the operational store already has state",
+    )
+
     a = p.parse_args()
     params = {"config": a.config}
     if a.command == "bootstrap":
@@ -201,19 +310,35 @@ def main() -> None:
     elif a.command == "night":
         nightly_flow(**params, mode=a.mode)
     elif a.command == "challenger":
-        challenger_flow(**params, candidate_config=a.candidate_config, reason=a.reason)
+        challenger_flow(
+            **params,
+            candidate_config=a.candidate_config,
+            candidate_name=a.candidate_name,
+            reason=a.reason,
+        )
     else:
         from prefect import serve
+
         sched = {"interval": a.every_seconds} if a.mode == "demo" else {"cron": a.cron}
         serve(
-            nightly_flow.to_deployment(name=f"nightly-{a.mode}", parameters={**params, "mode": a.mode}, **sched),
+            nightly_flow.to_deployment(
+                name=f"nightly-{a.mode}", parameters={**params, "mode": a.mode}, **sched
+            ),
             # Running bootstrap from Prefect UI keeps existing state by default; set if_empty=false to reset.
-            bootstrap_flow.to_deployment(name="bootstrap", parameters={**params, "if_empty": True}),
+            bootstrap_flow.to_deployment(
+                name="bootstrap", parameters={**params, "if_empty": True}
+            ),
             challenger_flow.to_deployment(
                 name="challenger",
-                parameters={**params, "candidate_config": "", "candidate_model": None, "reason": "proposal"},
+                parameters={
+                    **params,
+                    "candidate_config": "",
+                    "candidate_name": "",
+                    "candidate_model": None,
+                    "reason": "proposal",
+                },
             ),
-            limit=1,   # never run two operational mutations concurrently on the same SQLite store
+            limit=1,  # never run two operational mutations concurrently on the same SQLite store
         )
 
 

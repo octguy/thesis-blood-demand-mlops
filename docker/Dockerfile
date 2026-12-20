@@ -20,6 +20,7 @@ FROM python:3.12-slim-bookworm AS runtime
 # mà không bị cache của stage sau khôi phục lớp OS cũ.
 RUN apt-get -o APT::Update::Error-Mode=any update \
     && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Tắt mọi gửi thống kê sử dụng ra ngoài (MLflow, Prefect; Streamlit tắt bằng tham số lúc chạy).
@@ -32,7 +33,8 @@ ENV VIRTUAL_ENV=/opt/venv \
     MLFLOW_DISABLE_AGENT_HINT=1 \
     MLFLOW_DISABLE_TELEMETRY=true \
     DO_NOT_TRACK=1 \
-    PREFECT_SERVER_ANALYTICS_ENABLED=false
+    PREFECT_SERVER_ANALYTICS_ENABLED=false \
+    PREFECT_UI_STATIC_DIRECTORY=/tmp/prefect-ui
 
 COPY --from=deps /opt/venv /opt/venv
 
@@ -41,6 +43,8 @@ COPY pyproject.toml ./
 COPY src ./src
 COPY configs ./configs
 RUN pip install --no-deps . \
+    && pip check \
+    && python -c "import lightgbm, xgboost" \
     && useradd --create-home --uid 1000 app \
     && mkdir -p /ops /mlflow /app/data/external \
     && chown -R app:app /ops /mlflow /app

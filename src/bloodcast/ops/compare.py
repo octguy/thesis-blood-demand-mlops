@@ -1,0 +1,169 @@
+"""Replay the public Zenodo development year under matched retraining policies."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from copy import deepcopy
+from pathlib import Path
+
+import mlflow
+import pandas as pd
+import yaml
+
+from ..evaluate import pinball_daily
+from ..pipeline import _file_sha256, _git_commit
+from ..privacy import is_private
+from .daily import bootstrap, load_context, run_day
+
+PROFILE = Path("configs/public/ops_zenodo_dev2018.yaml")
+
+
+def _score(ctx, days, out):
+    # Score after replay so the final observed target is included without issuing a
+    # forecast outside the experiment or feeding a future actual back to the model.
+    issued = pd.DataFrame(
+        ctx.store.query("SELECT * FROM forecasts ORDER BY target_date, role")
+    )
+    issued.to_csv(out / "forecasts.csv", index=False)
+    rows = issued.loc[issued.role == "champion"].set_index("target_date")
+    rows.index = pd.to_datetime(rows.index)
+    if not rows.index.equals(days):
+        raise ValueError("Expected one champion forecast on every replay date")
+    rows = rows.loc[~rows.index.isin(ctx.imputed)].copy()
+    rows["actual"] = ctx.total.loc[rows.index]
+    if rows.empty or rows.actual.isna().any():
+        raise ValueError("No matched observations or missing final actual")
+    rows["raw_pinball"] = pinball_daily(
+        rows.actual, rows[["lower", "forecast", "upper"]], ctx.quantiles
+    )
+    lo = rows.served_lower.fillna(rows.lower)
+    hi = rows.served_upper.fillna(rows.upper)
+    rows["pinball"] = pinball_daily(
+        rows.actual, pd.concat([lo, rows.forecast, hi], axis=1), ctx.quantiles
+    )
+    rows["covered"] = rows.actual.between(lo, hi)
+    rows["width"] = hi - lo
+    rows["upper_miss"] = (rows.actual - hi).clip(lower=0)
+    rows.to_csv(out / "scores.csv")
+    return rows
+
+
+def _replay(config, days, out):
+    ctx = load_context(str(config))
+    try:
+        with mlflow.start_run(run_name=out.name):
+            mlflow.log_artifact(str(config))
+            bootstrap(ctx, days[0]).to_csv(out / "initial_validation.csv", index=False)
+            for day in days:
+                run_day(ctx, day)
+            rows = _score(ctx, days, out)
+            events = pd.DataFrame(
+                ctx.store.query("SELECT * FROM model_events ORDER BY rowid")
+            )
+            events.to_csv(out / "events.csv", index=False)
+            gates = events[events.event.isin(["gate_pass", "gate_fail"])]
+            scheduled = sum(
+                json.loads(d)["reason"] == "schedule" for d in gates.details
+            )
+            metrics = {
+                "days": len(rows),
+                "raw_pinball": rows.raw_pinball.mean(),
+                "served_pinball": rows.pinball.mean(),
+                "coverage": rows.covered.mean(),
+                "mean_width": rows.width.mean(),
+                "upper_misses": (rows.upper_miss > 0).sum(),
+                "worst_upper_miss": rows.upper_miss.max(),
+                "scheduled_searches": scheduled,
+                "alert_searches": len(gates) - scheduled,
+                "challengers": (events.event == "gate_pass").sum(),
+                "promotions": (events.event == "promote").sum() - 1,
+                "rejections": (events.event == "reject").sum(),
+                "pending": int(ctx.store.get_state()["challenger"] is not None),
+            }
+            mlflow.log_metrics(metrics)
+            mlflow.log_artifacts(str(out))
+            return metrics, rows
+    finally:
+        ctx.store.conn.close()
+
+
+def compare(output: Path):
+    """Use a fresh local registry and separate operational stores for every run."""
+    if any(
+        os.getenv(k)
+        for k in ("MLFLOW_TRACKING_URI", "MLFLOW_REGISTRY_URI", "BLOODCAST_STORE_DIR")
+    ):
+        raise ValueError(
+            "Unset MLflow and store overrides for the isolated development replay"
+        )
+    root = output.resolve()
+    base = yaml.safe_load(PROFILE.read_text())
+    pipe_path = base["pipeline_config"]
+    pipe = yaml.safe_load(Path(pipe_path).read_text())
+    source = pipe["source"]
+    if source["name"] != "zenodo_platelet" or is_private(source, pipe_path):
+        raise ValueError("This comparison is for public Zenodo data only")
+    days = pd.date_range(base["simulation"]["start"], base["simulation"]["end"])
+    if days[0].year != 2018 or days[-1].year != 2018:
+        raise ValueError("Use the 2018 development profile")
+    root.mkdir(parents=True, exist_ok=False)
+    source["nrows"] = (days[-1] - pd.Timestamp(source["start_date"])).days + 1
+    (root / "pipeline.yaml").write_text(yaml.safe_dump(pipe, allow_unicode=True))
+    uri = f"sqlite:///{root / 'mlflow.db'}"
+    mlflow.set_tracking_uri(uri)
+    experiment = base["experiment"]
+    mlflow.create_experiment(experiment, artifact_location=str(root / "artifacts"))
+    metadata = {
+        "git_commit": _git_commit(),
+        "source_sha256": _file_sha256(source["path"]),
+    }
+    (root / "lineage.json").write_text(json.dumps(metadata, indent=2))
+    results = {}
+    for policy, threshold in (
+        ("fixed", None),
+        ("scheduled", None),
+        ("adaptive_4", 4),
+        ("adaptive_6", 6),
+    ):
+        out = root / policy
+        out.mkdir()
+        ops = deepcopy(base)
+        ops.update(
+            pipeline_config=str(root / "pipeline.yaml"),
+            store_dir=str(root),
+            store_name=policy,
+            output_dir=str(out),
+            mlflow_tracking_uri=uri,
+            registered_model=f"{base['registered_model']}_{policy}",
+        )
+        ops["display"]["data_source"] = "Zenodo 14651033 · 2018 development replay"
+        rt = ops["retraining"]
+        rt["trigger_rules"] = ["upper_misses"] if threshold else []
+        if policy == "fixed":
+            rt["schedule_days"] = None
+        if threshold:
+            ops["monitoring"]["rules"]["upper_misses"] = threshold
+        config = root / f"{policy}.yaml"
+        config.write_text(yaml.safe_dump(ops, allow_unicode=True))
+        metrics, rows = _replay(config, days, out)
+        if policy == "fixed":
+            baseline = rows
+        elif not rows.actual.equals(baseline.actual) or not rows.iloc[0].equals(
+            baseline.iloc[0]
+        ):
+            raise ValueError(
+                "Mismatched evaluation dates, observations or initial forecast"
+            )
+        results[policy] = metrics
+        print(policy, metrics, flush=True)
+    summary = pd.DataFrame.from_dict(results, orient="index").rename_axis("policy")
+    summary.to_csv(root / "comparison.csv")
+    return summary
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", required=True, type=Path)
+    compare(parser.parse_args().output)

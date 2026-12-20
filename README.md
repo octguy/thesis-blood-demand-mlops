@@ -46,7 +46,61 @@ git config core.hooksPath .githooks              # bật hook chặn commit dữ
 .venv/bin/dvc pull
 ```
 
+## Chọn biến ngoại tuyến trước khi đăng ký mô hình
+
+[Notebook sàng lọc](notebooks/predictor_screening.ipynb) thử từng biến và tổ hợp. [Notebook lựa chọn](notebooks/predictor_selection.ipynb) loại ngược, kiểm tra đóng góp có điều kiện và so sánh với các mốc đơn giản. Chạy từ thư mục gốc để lấy cùng bằng chứng mà không cần mở notebook. Hai lệnh đầu tạo đề xuất, hai lệnh sau kiểm tra hợp đồng trên dữ liệu giả lập.
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+.venv/bin/python notebooks/freeze_predictors.py
+.venv/bin/python notebooks/freeze_predictors.py --hospital
+.venv/bin/python notebooks/freeze_predictors.py --validate
+.venv/bin/python notebooks/freeze_predictors.py --hospital --validate
+```
+
+- Zenodo chỉ chấm các ngày năm 2018. Đọc [điểm phát triển](reports/zenodo_selection.csv), [danh sách đề xuất](reports/zenodo_shortlists.csv), [sổ kiểm tra từng biến](reports/zenodo_conditional.csv) và [kết quả thêm nhóm biến](reports/zenodo_enrichment.csv). Cột `Feature` là tên dùng trong YAML.
+- Bệnh viện chỉ chấm tháng 1–8/2026. Giữ `configs/hospital_candidates.yaml`, các báo cáo `data/private_reports/hospital_*.csv`, cache và kết quả chạy notebook ở kho riêng cục bộ. Không đưa chúng vào Git công khai.
+
+### Từ đề xuất đến vận hành
+
+1. Xem [YAML đề xuất](configs/public/zenodo_candidates.yaml) và bằng chứng giai đoạn 3. Nhãn `Challenger` trong bảng chỉ đánh dấu biến vượt kiểm tra có điều kiện. `Watchlist` là giả thuyết còn bất định. Ví dụ, thêm `yesterday_Usage` (`lag_1`) vào Ridge giảm pinball 2,89% nhưng khoảng tin cậy 95% từ −0,34% đến +6,32% vẫn chứa 0. Với LightGBM và XGBoost, cân nhắc `holiday_x_weekday`.
+2. Giữ phương án tối giản hoặc sao chép trọn mục dưới tên mới như `ridge_lag1`. Khai báo `kind`, `params`, danh sách `columns` có thứ tự và lý do trong `notes`. Đồng bộ khối `features` của pipeline với các biến cần dùng, kể cả cửa sổ trượt, lịch lễ và độ trễ thời tiết. Giữ các biến champion vẫn cần. Chạy `--validate --candidate-name ridge_lag1` để thử fit và dự báo qua `FeatureModel` mà không ghi vào registry.
+3. Người phát triển đổi riêng mục đã duyệt từ `status: proposed` sang `status: approved`, review và commit hợp đồng công khai qua Git trước khi đề xuất. Hợp đồng bệnh viện phải được duyệt trong môi trường riêng. Khi tệp ứng viên đã được chỉnh sửa, CLI ghi đề xuất mới vào `*_proposals.yaml`. Chỉ chỉnh sửa `*_candidates.yaml`.
+4. Khi đủ dữ liệu ngoài mẫu, truyền `--candidate-config configs/public/zenodo_candidates.yaml --candidate-name ridge_lag1` cho lệnh `challenger` của `bloodcast.flows`. Pipeline kiểm tra các cột trước khi chấm gate. Vượt gate mới được đăng ký chạy shadow với lịch sử hiệu chỉnh riêng. MLflow dùng `required_columns` để loại cột thừa và báo lỗi nếu thiếu cột. Chỉ thăng hạng khi có đủ `shadow_days` ngày có cả hai dự báo và số thực, với pinball trung bình của challenger không cao hơn champion. Vòng lặp hằng đêm không tự chọn lại biến.
+
+### Diễn giải kết quả phát triển
+
+Pinball trung bình Q10, Q50 và Q90 trước hiệu chỉnh là tiêu chí chính. Lasso, Ridge và ElasticNet chọn mức phạt bằng MSE trên các lần chia theo thời gian rồi ước lượng phân vị phần dư. Hồi quy phân vị tuyến tính và ba mô hình cây dự báo trực tiếp từng phân vị.
+
+- Cả ba mô hình cây dùng tốc độ học 0,05, phạt L2 bằng 5 và tối đa 7 lá. HistGBDT và LightGBM dùng 100 vòng, tối thiểu 5 mẫu mỗi lá. [XGBoost 3.4.1](https://github.com/dmlc/xgboost/blob/v3.4.1/src/objective/quantile_obj.cu#L37-L69) làm trơn pinball bằng tích chập logistic và cập nhật một bước kiểu Newton trên hàm xấp xỉ bậc hai MM mỗi vòng. Nghiên cứu dùng 300 vòng để bù bước cập nhật nhỏ ở đuôi và [`min_child_weight=1`](https://xgboost.readthedocs.io/en/stable/parameter.html#parameters-for-tree-booster) vì ngưỡng này tính theo tổng trọng số Hessian, không đếm số quan sát.
+- Trên Zenodo, độ chênh giữa ba mô hình cây chỉ 0,40% so với cây tốt nhất. Pinball trung bình của nhóm cây cao hơn nhóm tuyến tính 6,95%. Nhu cầu năm 2018 cao hơn 15,6% so với trung bình các dòng huấn luyện trước 2018 trong bảng 7 ngày. Lá cây dự báo hằng số ngoài miền đã chia, nên khó ngoại suy xu hướng tăng. Với các bộ biến đã chọn, nhóm ngày có `lastWeek_Usage` trên phân vị 75 đóng góp 36,6% chênh lệch ròng. Khi cả bảy mô hình chỉ dùng tổng tuần, tỷ lệ là 76,8%, và khi thêm tương tác ngày lễ là 82,6%. Các so sánh này chưa chứng minh nguyên nhân.
+- Với hồng cầu, các mô hình cho kết quả gần nhau vì cả mô hình tuyến tính lẫn cây đều biểu diễn được từng nhóm ngày từ các cờ loại trừ nhau và nhóm tham chiếu. Thêm toàn bộ biến có thể khiến cây học nhiễu. Phần cuối notebook lựa chọn tính độ chênh và mức suy giảm trên dữ liệu riêng.
+
 ## Chạy pipeline & hệ thống Docker
+
+### So sánh chính sách trên năm phát triển 2018
+
+Từ thư mục gốc, dùng tệp Zenodo đã giải nén tại đường dẫn trong [cấu hình nguồn](configs/public/zenodo_daily.yaml). Chọn thư mục kết quả **chưa tồn tại**. Lệnh này tạo kho MLflow cục bộ và một cơ sở dữ liệu SQLite riêng cho từng chính sách. Không đặt biến môi trường ghi đè kho MLflow hoặc thư mục vận hành.
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+export RUN_DIR="$HOME/Documents/Bloodcast-$(date +%Y%m%d-%H%M%S)"
+.venv/bin/python -m bloodcast.ops.compare --output "$RUN_DIR"
+cat "$RUN_DIR/comparison.csv"
+```
+
+Mỗi lượt dùng cùng cấu hình khởi tạo, lấy năm 2017 làm tham chiếu và phát lại năm 2018 theo ngày. Mô hình cố định vẫn cập nhật đầu vào và hiệu chỉnh khoảng. Chính sách định kỳ xét ứng viên sau 90 ngày kể từ lần xét trước. Hai phương án thích ứng còn xét khi số lần nhu cầu vượt cận trên đã hiển thị trong 28 ngày có điểm lần đầu đạt ngưỡng 4 hoặc 6. Các lượt xét do cảnh báo cách lần xét trước ít nhất 14 ngày và chỉ chạy khi không có ứng viên đang so sánh. Cả ba phương án cập nhật dùng chung gate và 14 cặp dự báo trước quyết định. Các ngưỡng này phục vụ thí nghiệm phát triển.
+
+Trong mỗi thư mục con, `forecasts.csv` lưu các dự báo đã phát hành và dự báo thử, `events.csv` ghi quyết định, `scores.csv` đối chiếu dự báo chính với số thực sau khi kết thúc. Báo cáo tính cả ngày cuối nếu có số thực. Giám sát trực tuyến chỉ biết số thực đến ngày trước đó. Gate và shadow dùng pinball gốc. Cột `served_pinball`, độ phủ, độ rộng và số lần vượt cận trên dùng khoảng sau hiệu chỉnh.
+
+Để xem một lượt chạy, mở API rồi chạy dashboard ở cửa sổ khác.
+
+```bash
+BLOODCAST_DB="$RUN_DIR/adaptive_4.db" .venv/bin/python -m uvicorn bloodcast.api:app --host 127.0.0.1 --port 8000
+.venv/bin/python -m streamlit run src/bloodcast/dashboard.py --server.address 127.0.0.1
+```
+
+### Backtest và phát lại theo cấu hình chính
 
 ```bash
 .venv/bin/python -m bloodcast.pipeline --config configs/public/zenodo_daily.yaml

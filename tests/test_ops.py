@@ -1,12 +1,19 @@
 """Test cho phần vận hành (v3): PSI, quy tắc cảnh báo, kho vận hành, API."""
+
 import numpy as np
 from fastapi.testclient import TestClient
 
 from bloodcast.ops.monitor import evaluate_rules, psi
 from bloodcast.ops.store import Store
 
-RULES = {"reference_score": 100.0, "score_ratio_warning": 1.5, "reference_coverage": 0.7,
-         "coverage_drop": 0.15, "psi_warning": 0.1, "psi_critical": 0.25}
+RULES = {
+    "reference_score": 100.0,
+    "score_ratio_warning": 1.5,
+    "reference_coverage": 0.7,
+    "coverage_drop": 0.15,
+    "psi_warning": 0.1,
+    "psi_critical": 0.25,
+}
 
 
 def test_psi_small_for_same_distribution_large_for_shift():
@@ -21,30 +28,76 @@ def test_rules_fire_only_when_threshold_crossed():
     assert evaluate_rules("2019-01-01", ok, RULES) == []
     bad = {"rolling_score": 200, "rolling_coverage": 0.4, "psi_demand": 0.3}
     rules = {(a["rule"], a["level"]) for a in evaluate_rules("2019-01-01", bad, RULES)}
-    assert rules == {("error_too_high", "CRITICAL"), ("coverage_too_low", "CRITICAL"), ("demand_drift", "CRITICAL")}
+    assert rules == {
+        ("error_too_high", "CRITICAL"),
+        ("coverage_too_low", "CRITICAL"),
+        ("demand_drift", "CRITICAL"),
+    }
     tighter = {**RULES, "score_ratio_warning": 1.2}
-    fired = evaluate_rules("2019-01-01", {"rolling_score": 125, "rolling_coverage": None, "psi_demand": None}, tighter)
+    fired = evaluate_rules(
+        "2019-01-01",
+        {"rolling_score": 125, "rolling_coverage": None, "psi_demand": None},
+        tighter,
+    )
     assert [(a["rule"], a["threshold"]) for a in fired] == [("error_too_high", 120.0)]
+
+
+def test_upper_miss_threshold_is_inclusive_and_requires_a_full_window():
+    rules = {**RULES, "upper_misses": 4}
+    for misses in (None, 3, 4, 5):
+        fired = evaluate_rules("2018-01-28", {"upper_misses": misses}, rules)
+        assert [a["rule"] for a in fired] == (
+            ["upper_misses"] if misses in (4, 5) else []
+        )
 
 
 def test_two_level_rules_warn_then_escalate():
     """Có ngưỡng critical: vượt ngưỡng thường → WARNING (kích hoạt train lại), vượt ngưỡng critical → CRITICAL."""
     two = {**RULES, "score_ratio_critical": 1.8, "coverage_drop_critical": 0.3}
-    lvl = lambda st: {(a["rule"], a["level"]) for a in evaluate_rules("2019-01-01", st, two)}  # noqa: E731
+    lvl = lambda st: {
+        (a["rule"], a["level"]) for a in evaluate_rules("2019-01-01", st, two)
+    }  # noqa: E731
     assert lvl({"rolling_score": 160, "rolling_coverage": 0.5, "psi_demand": None}) == {
-        ("error_too_high", "WARNING"), ("coverage_too_low", "WARNING")}
+        ("error_too_high", "WARNING"),
+        ("coverage_too_low", "WARNING"),
+    }
     assert lvl({"rolling_score": 190, "rolling_coverage": 0.3, "psi_demand": None}) == {
-        ("error_too_high", "CRITICAL"), ("coverage_too_low", "CRITICAL")}
+        ("error_too_high", "CRITICAL"),
+        ("coverage_too_low", "CRITICAL"),
+    }
 
 
 def _seed(path):
     s = Store(path, reset=True)
-    s.insert("forecasts", {"target_date": "2019-01-02", "series": "platelet_total", "role": "champion",
-                           "model_version": "1", "lower": 60.0, "forecast": 72.0, "upper": 85.0,
-                           "created_for": "2019-01-02"})
-    s.insert("monitoring", {"date": "2019-01-01", "model_version": "1", "lower": 58.0, "forecast": 71.0, "upper": 83.0,
-                            "actual": 70.0, "abs_error": 1.0, "score": 2.5, "covered": 1,
-                            "rolling_score": None, "rolling_coverage": None})
+    s.insert(
+        "forecasts",
+        {
+            "target_date": "2019-01-02",
+            "series": "platelet_total",
+            "role": "champion",
+            "model_version": "1",
+            "lower": 60.0,
+            "forecast": 72.0,
+            "upper": 85.0,
+            "created_for": "2019-01-02",
+        },
+    )
+    s.insert(
+        "monitoring",
+        {
+            "date": "2019-01-01",
+            "model_version": "1",
+            "lower": 58.0,
+            "forecast": 71.0,
+            "upper": 83.0,
+            "actual": 70.0,
+            "abs_error": 1.0,
+            "score": 2.5,
+            "covered": 1,
+            "rolling_score": None,
+            "rolling_coverage": None,
+        },
+    )
     s.event("2019-01-01", "promote", "1", reason="initial champion")
     s.close()
 
@@ -54,11 +107,19 @@ def test_api_reads_store(tmp_path, monkeypatch):
     _seed(db)
     monkeypatch.setenv("BLOODCAST_DB", str(db))
     from bloodcast.api import app
+
     c = TestClient(app)
     assert c.get("/health").json()["latest_forecast_date"] == "2019-01-02"
     latest = c.get("/forecasts/latest").json()
     assert (latest["lower"], latest["forecast"], latest["upper"]) == (60.0, 72.0, 85.0)
-    assert len(c.get("/forecasts", params={"start": "2019-01-01", "end": "2019-01-31"}).json()) == 1
+    assert (
+        len(
+            c.get(
+                "/forecasts", params={"start": "2019-01-01", "end": "2019-01-31"}
+            ).json()
+        )
+        == 1
+    )
     assert c.get("/monitoring").json()[0]["covered"] == 1
     assert c.get("/models/events").json()[0]["event"] == "promote"
 
@@ -66,6 +127,7 @@ def test_api_reads_store(tmp_path, monkeypatch):
 def test_api_reports_missing_store(tmp_path, monkeypatch):
     monkeypatch.setenv("BLOODCAST_DB", str(tmp_path / "missing.db"))
     from bloodcast.api import app
+
     assert TestClient(app).get("/health").status_code == 503
 
 
@@ -74,17 +136,21 @@ def test_metrics_expose_business_and_request_counters(tmp_path, monkeypatch):
     _seed(db)
     monkeypatch.setenv("BLOODCAST_DB", str(db))
     from bloodcast.api import app
+
     c = TestClient(app)
     c.get("/forecasts/latest")
     text = c.get("/metrics").text
     assert "bloodcast_store_up 1.0" in text
     assert "bloodcast_forecast 72.0" in text and "bloodcast_forecast_upper 85.0" in text
-    assert 'bloodcast_http_requests_total{path="/forecasts/latest",status="200"}' in text
+    assert (
+        'bloodcast_http_requests_total{path="/forecasts/latest",status="200"}' in text
+    )
 
 
 def test_metrics_report_store_down(tmp_path, monkeypatch):
     monkeypatch.setenv("BLOODCAST_DB", str(tmp_path / "missing.db"))
     from bloodcast.api import app
+
     assert "bloodcast_store_up 0.0" in TestClient(app).get("/metrics").text
 
 
@@ -92,30 +158,36 @@ def test_metrics_expose_model_contract_shadow_and_replay_state(tmp_path, monkeyp
     db = tmp_path / "ops_state.db"
     _seed(db)
     s = Store(db)
-    s.set_state({
-        "scorer": "pinball",
-        "target_series": "platelet_total",
-        "quantiles": [0.1, 0.5, 0.9],
-        "champion": "2",
-        "champion_spec": {"kind": "lasso_resq", "columns": ["lastWeek_Usage", "holiday_x_weekday"]},
-        "challenger": "3",
-        "challenger_spec": {"kind": "gradient_boosting"},
-        "available_features": ["f1", "f2", "f3", "f4", "f5"],
-        "shadow_days": 14,
-        "shadow_scores": [[2.0, 1.8], [2.1, 1.9]],
-        "reference_score": 4.0,
-        "nominal_coverage": 0.8,
-        "rule_thresholds": {"score_ratio_warning": 1.5},
-        "ops_start": "2019-01-01",
-        "ops_end": "2019-12-31",
-        "last_run_day": "2019-12-31",
-        "run_mode": "demo",
-    })
+    s.set_state(
+        {
+            "scorer": "pinball",
+            "target_series": "platelet_total",
+            "quantiles": [0.1, 0.5, 0.9],
+            "champion": "2",
+            "champion_spec": {
+                "kind": "lasso_resq",
+                "columns": ["lastWeek_Usage", "holiday_x_weekday"],
+            },
+            "challenger": "3",
+            "challenger_spec": {"kind": "gradient_boosting"},
+            "available_features": ["f1", "f2", "f3", "f4", "f5"],
+            "shadow_days": 14,
+            "shadow_scores": [[2.0, 1.8], [2.1, 1.9]],
+            "reference_score": 4.0,
+            "nominal_coverage": 0.8,
+            "rule_thresholds": {"score_ratio_warning": 1.5},
+            "ops_start": "2019-01-01",
+            "ops_end": "2019-12-31",
+            "last_run_day": "2019-12-31",
+            "run_mode": "demo",
+        }
+    )
     s.commit()
     s.close()
 
     monkeypatch.setenv("BLOODCAST_DB", str(db))
     from bloodcast.api import app
+
     text = TestClient(app).get("/metrics").text
     assert 'champion_kind="lasso_resq"' in text
     assert 'champion_features="2"' in text
@@ -143,18 +215,28 @@ def test_grafana_prometheus_and_english_ops_ui_consistency():
     import yaml
 
     root = Path(__file__).resolve().parents[1]
-    dash = json.loads((root / "docker/grafana/dashboards/bloodcast.json").read_text(encoding="utf-8"))
-    alerts = yaml.safe_load((root / "docker/prometheus/alerts.yml").read_text(encoding="utf-8"))
+    dash = json.loads(
+        (root / "docker/grafana/dashboards/bloodcast.json").read_text(encoding="utf-8")
+    )
+    alerts = yaml.safe_load(
+        (root / "docker/prometheus/alerts.yml").read_text(encoding="utf-8")
+    )
 
     # Every byName override in Grafana must match an actual target legendFormat in the same panel.
     all_exprs = []
     for panel in dash["panels"]:
-        legends = {t.get("legendFormat") for t in panel.get("targets", []) if t.get("legendFormat")}
+        legends = {
+            t.get("legendFormat")
+            for t in panel.get("targets", [])
+            if t.get("legendFormat")
+        }
         all_exprs.extend(t.get("expr", "") for t in panel.get("targets", []))
         for ov in panel.get("fieldConfig", {}).get("overrides", []):
             matcher = ov.get("matcher", {})
             if matcher.get("id") == "byName":
-                assert matcher["options"] in legends, f"Panel {panel['id']} override {matcher['options']} not in {legends}"
+                assert matcher["options"] in legends, (
+                    f"Panel {panel['id']} override {matcher['options']} not in {legends}"
+                )
 
     joined = "\n".join(all_exprs)
     assert "bloodcast_served_rolling_coverage" in joined
@@ -165,7 +247,10 @@ def test_grafana_prometheus_and_english_ops_ui_consistency():
     assert "bloodcast_replay_completed == 0" in rules["NightlyRunMissing"]["expr"]
 
     # Non-Streamlit operational UIs/configs (Grafana, Prometheus, API, Prefect) stay English.
-    vn_chars = re.compile(r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]", re.IGNORECASE)
+    vn_chars = re.compile(
+        r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]",
+        re.IGNORECASE,
+    )
     for rel in [
         "docker/grafana/dashboards/bloodcast.json",
         "docker/prometheus/alerts.yml",
@@ -173,4 +258,6 @@ def test_grafana_prometheus_and_english_ops_ui_consistency():
         "src/bloodcast/flows.py",
     ]:
         text = (root / rel).read_text(encoding="utf-8")
-        assert not vn_chars.search(text), f"Unexpected Vietnamese text in English ops file: {rel}"
+        assert not vn_chars.search(text), (
+            f"Unexpected Vietnamese text in English ops file: {rel}"
+        )

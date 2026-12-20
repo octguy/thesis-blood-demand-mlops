@@ -13,6 +13,7 @@ Bảng:
 - state:         trạng thái vận hành giữa các đêm (champion, challenger, shadow, lần train cuối...),
                  để mỗi đêm là một lần chạy độc lập do scheduler gọi
 """
+
 from __future__ import annotations
 
 import json
@@ -63,18 +64,32 @@ class Store:
         cols = ", ".join(row)
         marks = ", ".join("?" for _ in row)
         verb = "INSERT OR REPLACE" if replace else "INSERT"
-        self.conn.execute(f"{verb} INTO {table} ({cols}) VALUES ({marks})", list(row.values()))
+        self.conn.execute(
+            f"{verb} INTO {table} ({cols}) VALUES ({marks})", list(row.values())
+        )
 
     def event(self, date, event: str, version, **details) -> None:
-        self.insert("model_events", {"date": str(date), "event": event, "model_version": str(version),
-                                     "details": json.dumps(details, ensure_ascii=False, default=str)})
+        self.insert(
+            "model_events",
+            {
+                "date": str(date),
+                "event": event,
+                "model_version": str(version),
+                "details": json.dumps(details, ensure_ascii=False, default=str),
+            },
+        )
 
     def get_state(self) -> dict:
-        return {r["key"]: json.loads(r["value"]) for r in self.query("SELECT key, value FROM state")}
+        return {
+            r["key"]: json.loads(r["value"])
+            for r in self.query("SELECT key, value FROM state")
+        }
 
     def set_state(self, state: dict) -> None:
         for k, v in state.items():
-            self.insert("state", {"key": k, "value": json.dumps(v, default=str)}, replace=True)
+            self.insert(
+                "state", {"key": k, "value": json.dumps(v, default=str)}, replace=True
+            )
 
     def query(self, sql: str, params: tuple = ()) -> list[dict]:
         cur = self.conn.execute(sql, params)
