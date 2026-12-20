@@ -100,6 +100,10 @@ BLOODCAST_DB="$RUN_DIR/adaptive_4.db" .venv/bin/python -m uvicorn bloodcast.api:
 .venv/bin/python -m streamlit run src/bloodcast/dashboard.py --server.address 127.0.0.1
 ```
 
+Dashboard mặc định kiểm tra dữ liệu mới mỗi 10 giây (`DASHBOARD_REFRESH`). Biểu đồ giữ nguyên khi dữ liệu và ngày hiện tại không đổi. Nếu nguồn là một lượt mô phỏng đã hoàn tất, dashboard vẫn hiển thị ngày lịch sử của lượt đó.
+
+Khi API có thêm môi trường Dev, chọn **Demo · Phát lại theo ngày** để xem bản ghi Production hoặc Dev. **Phát** chạy một ngày mỗi giây. **Tua lùi** và **Tua nhanh** chạy liên tục theo tốc độ đã chọn đến khi tạm dừng hoặc chạm đầu, cuối bản ghi. Dùng **−1 ngày** và **+1 ngày** để xem từng ngày. Phát lại chỉ dùng bản ghi trong trình duyệt. Các thao tác chạy mô hình và ghi dữ liệu Dev nằm riêng trong **Dev · MLflow Lab**.
+
 ### Backtest và phát lại theo cấu hình chính
 
 ```bash

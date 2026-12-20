@@ -1,0 +1,647 @@
+"""Unit tests for dual-DB API routing and interactive Dev replay controls (synthetic data only)."""
+
+from __future__ import annotations
+
+import hashlib
+import shutil
+
+import mlflow
+import numpy as np
+import pandas as pd
+import pytest
+import yaml
+from fastapi.testclient import TestClient
+
+from bloodcast import api as api_mod
+from bloodcast.ops.daily import bootstrap, load_context, run_day
+from bloodcast.sources import MONTHS, WEEKDAYS
+
+
+def _fake_zenodo(path, start="2017-01-01", end="2019-03-31", seed=7):
+    rng = np.random.default_rng(seed)
+    d = pd.date_range(start, end, freq="D")
+    base = 30 + 6 * np.sin(2 * np.pi * d.day_of_year / 365) - 8 * (d.day_of_week >= 5)
+    raw = pd.DataFrame(
+        {
+            **{
+                w: ((d.day_of_week + 1) % 7 == i).astype(int)
+                for i, w in enumerate(WEEKDAYS)
+            },
+            **{m: (d.month == i + 1).astype(int) for i, m in enumerate(MONTHS)},
+            **{
+                f"Y{y}": (d.year == y).astype(int)
+                for y in range(d.year.min(), d.year.max() + 1)
+            },
+            "MaxTemp": 25 + rng.normal(0, 3, len(d)),
+            "MinTemp": 18 + rng.normal(0, 3, len(d)),
+            "rainy": rng.integers(0, 2, len(d)),
+            "D1": rng.poisson(0.3 * base),
+            "D2": rng.poisson(0.7 * base),
+        }
+    )
+    raw.to_csv(path, index=False)
+
+
+def _sha256(path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+@pytest.fixture
+def dual_env(tmp_path, monkeypatch):
+    _fake_zenodo(tmp_path / "fake.csv")
+    pipe = {
+        "models": [],
+        "source": {
+            "name": "zenodo_platelet",
+            "path": str(tmp_path / "fake.csv"),
+            "start_date": "2017-01-01",
+        },
+        "features": {
+            "lags": [1, 7],
+            "rolling_windows": [7],
+            "weekday_indicators": True,
+            "exogenous": [],
+            "same_day_exogenous": False,
+        },
+    }
+    (tmp_path / "pipe.yaml").write_text(yaml.safe_dump(pipe), encoding="utf-8")
+
+    mlflow_uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
+    ops = {
+        "pipeline_config": str(tmp_path / "pipe.yaml"),
+        "target_series": "platelet_total",
+        "quantiles": [0.1, 0.5, 0.9],
+        "experiment": "demo-ctrl-test",
+        "store_name": "dev",
+        "model": {
+            "kind": "gradient_boosting",
+            "params": {"max_iter": 15, "random_state": 0},
+        },
+        "initial_validation": {"start": "2018-12-01", "end": "2018-12-31"},
+        "simulation": {"start": "2019-01-01", "end": "2019-02-28"},
+        "monitoring": {
+            "window_days": 14,
+            "psi_window_days": 28,
+            "psi_bins": 5,
+            "psi_reference_days": 180,
+            "psi_every_days": 7,
+            "rules": {
+                "score_ratio_warning": 1.5,
+                "coverage_drop": 0.15,
+                "psi_warning": 0.1,
+                "psi_critical": 0.25,
+            },
+        },
+        "retraining": {
+            "schedule_days": 25,
+            "min_days_between": 7,
+            "trigger_rules": ["error_too_high"],
+            "gate": {"days": 14, "refit_days": 7, "tolerance": 0.5},
+            "shadow_days": 7,
+        },
+        "calibration": {"window_days": 14, "gamma": 0.01},
+        "registered_model": "demo_ctrl_forecast",
+        "store_dir": str(tmp_path / "ops"),
+        "mlflow_tracking_uri": mlflow_uri,
+    }
+    cfg_path = tmp_path / "ops.yaml"
+    cfg_path.write_text(yaml.safe_dump(ops), encoding="utf-8")
+
+    old_uri = mlflow.get_tracking_uri()
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", mlflow_uri)
+    monkeypatch.setenv("BLOODCAST_STORE_DIR", str(tmp_path / "ops"))
+    mlflow.set_tracking_uri(mlflow_uri)
+
+    seed_db = tmp_path / "ops" / "seed.db"
+    dev_db = tmp_path / "ops" / "dev.db"
+    prod_db = tmp_path / "ops" / "prod.db"
+
+    # Bootstrap once into seed.db, clone into dev.db and prod.db (prod advanced 3 days)
+    ctx = load_context(str(cfg_path), reset=True, store_path=seed_db)
+    bootstrap(ctx, "2019-01-01")
+    ctx.store.close()
+
+    shutil.copy2(seed_db, dev_db)
+    shutil.copy2(seed_db, prod_db)
+    pctx = load_context(str(cfg_path), store_path=prod_db)
+    for d in ("2019-01-01", "2019-01-02", "2019-01-03"):
+        run_day(pctx, d)
+    pctx.store.set_state({"run_mode": "demo", "ops_end": "2019-02-28", "replay_completed": True})
+    pctx.store.close()
+
+    api_mod._DEMO_CONTROLLERS.clear()
+    try:
+        yield {
+            "cfg": cfg_path,
+            "seed_db": seed_db,
+            "dev_db": dev_db,
+            "prod_db": prod_db,
+        }
+    finally:
+        for ctrl in api_mod._DEMO_CONTROLLERS.values():
+            ctrl._close_unlocked()
+        api_mod._DEMO_CONTROLLERS.clear()
+        mlflow.set_tracking_uri(old_uri)
+
+
+def test_demo_controls_disabled_by_default(dual_env, monkeypatch):
+    monkeypatch.setenv("BLOODCAST_DB", str(dual_env["prod_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_DB", str(dual_env["dev_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_CONFIG", str(dual_env["cfg"]))
+    monkeypatch.delenv("BLOODCAST_DEMO_CONTROLS", raising=False)
+
+    client = TestClient(api_mod.app)
+    envs = client.get("/envs").json()
+    assert envs["demo_controls"] is False
+    assert [e["id"] for e in envs["environments"]] == ["prod", "dev"]
+    assert client.post("/demo/step", json={"days": 1}).status_code == 403
+    assert client.post("/demo/next-event", json={"max_days": 5}).status_code == 403
+    assert client.post("/demo/reset", json={}).status_code == 403
+    assert client.get("/demo/presets").status_code == 403
+
+
+def test_dual_db_isolation_step_propose_and_reset(dual_env, monkeypatch):
+    monkeypatch.setenv("BLOODCAST_DB", str(dual_env["prod_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_DB", str(dual_env["dev_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_SEED_DB", str(dual_env["seed_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_CONFIG", str(dual_env["cfg"]))
+    monkeypatch.setenv("BLOODCAST_DEMO_CONTROLS", "1")
+
+    prod_hash_before = _sha256(dual_env["prod_db"])
+    client = TestClient(api_mod.app)
+
+    # Read isolation: prod is at 2019-01-03 (completed), dev is freshly bootstrapped
+    assert client.get("/state", params={"env": "prod"}).json()["last_run_day"] == "2019-01-03"
+    assert client.get("/state", params={"env": "dev"}).json()["last_run_day"] is None
+    assert client.get("/state", params={"env": "unknown"}).status_code == 400
+
+    # Step dev forward by 3 days
+    r_step = client.post("/demo/step", json={"days": 3})
+    assert r_step.status_code == 200
+    assert r_step.json()["days_stepped"] == 3
+    assert r_step.json()["to_date"] == "2019-01-03"
+    assert client.get("/state", params={"env": "dev"}).json()["last_run_day"] == "2019-01-03"
+
+    # Next-event fast-forwards cleanly until an alert or lifecycle event
+    r_ev = client.post("/demo/next-event", json={"max_days": 40})
+    assert r_ev.status_code == 200
+    assert r_ev.json()["days_stepped"] >= 1
+    assert r_ev.json()["alerts"] or r_ev.json()["events"]
+
+    # Reset dev to 2019-01-10 using fast seed clone
+    r_reset = client.post("/demo/reset", json={"fast_forward_to": "2019-01-10"})
+    assert r_reset.status_code == 200
+    assert r_reset.json()["last_run_day"] == "2019-01-10"
+    assert client.get("/state", params={"env": "dev"}).json()["challenger"] is None
+
+    # Propose a valid cross-family candidate (ridge_resq) on dev
+    r_prop = client.post(
+        "/demo/propose",
+        json={
+            "candidate_model": {
+                "kind": "ridge_resq",
+                "status": "approved",
+                "lookback_days": 365,
+                "params": {"cv_splits": 3, "n_alphas": 7, "alpha_min": 0.01, "alpha_max": 10.0},
+                "columns": ["roll_mean_7", "lag_1"],
+            },
+            "reason": "test_ridge",
+        },
+    )
+    assert r_prop.status_code == 200, r_prop.text
+    assert r_prop.json()["gate_days"] >= 1
+
+    # Production SQLite database must remain byte-for-byte untouched
+    assert _sha256(dual_env["prod_db"]) == prod_hash_before
+
+
+# ---------------------------------------------------------------------------
+# Pure dashboard helper & chart serialization unit tests
+# ---------------------------------------------------------------------------
+
+
+def _sample_monitoring(n: int = 35, shift_upper: float = 0.0) -> pd.DataFrame:
+    dates = pd.date_range("2018-11-26", periods=n, freq="D")
+    rows = []
+    for i, dt in enumerate(dates):
+        actual = 70.0 + (20.0 if i % 4 == 0 else 0.0) + shift_upper
+        fc = 68.0
+        lo, hi = 58.0, 78.0
+        slo, shi = 52.0, 84.0
+        rows.append(
+            {
+                "date": dt.strftime("%Y-%m-%d"),
+                "model_version": "2",
+                "lower": lo,
+                "forecast": fc,
+                "upper": hi,
+                "actual": actual,
+                "abs_error": abs(actual - fc),
+                "score": 3.5 + 0.05 * i,
+                "covered": int(lo <= actual <= hi),
+                "rolling_score": 4.2 + 0.04 * i if i >= 27 else None,
+                "rolling_coverage": 0.65 if i >= 27 else None,
+                "served_lower": slo,
+                "served_upper": shi,
+                "served_covered": int(slo <= actual <= shi),
+                "served_rolling_coverage": 0.78 if i >= 27 else None,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def test_operational_summary_and_cold_start():
+    from bloodcast import dashboard as dash
+
+    latest = {
+        "target_date": "2018-12-31",
+        "created_for": "2018-12-31",
+        "lower": 60.0,
+        "forecast": 70.0,
+        "upper": 80.0,
+        "served_lower": 54.0,
+        "served_upper": 86.0,
+    }
+    state = {"nominal_coverage": 0.8}
+
+    # Day-1 cold start with empty monitoring DataFrame
+    empty_sum = dash.compute_operational_summary(pd.DataFrame(), latest, state)
+    assert empty_sum["n_days"] == 0
+    assert empty_sum["calibrated"] is True
+    assert empty_sum["buffer_units"] == pytest.approx(16.0)
+    assert empty_sum["cqr_shift"] == pytest.approx(6.0)
+    assert empty_sum["mae"] is None
+    assert empty_sum["mean_7d"] is None
+    assert dash.assess_operational_trust(empty_sum, state)["level"] == "info"
+
+    # Full 28-day window with elevated demand causing upper misses
+    mon = _sample_monitoring(n=35, shift_upper=5.0)
+    s = dash.compute_operational_summary(mon, latest, state, window_days=28)
+    assert s["n_days"] == 28
+    assert s["upper_misses"] == 7  # every 4th day: actual=95 > served_upper=84
+    assert s["raw_upper_misses"] == 7
+    assert s["max_shortfall"] == pytest.approx(11.0)
+    assert s["lower_misses"] == 0
+    assert s["mae"] > 0
+    assert s["mean_7d"] is not None
+    assert s["same_dow_count"] >= 1
+
+
+def test_assess_trust_levels_and_threshold_inference():
+    from bloodcast import dashboard as dash
+
+    alerts_df = pd.DataFrame(
+        [
+            {"date": "2018-12-10", "rule": "upper_misses", "threshold": 6.0},
+            {"date": "2018-12-20", "rule": "demand_drift", "threshold": 0.25},
+        ]
+    )
+    assert dash.infer_upper_miss_threshold({"rule_thresholds": {"upper_misses": 4}}, alerts_df) == 4
+    assert dash.infer_upper_miss_threshold({}, alerts_df) == 6
+    assert dash.infer_upper_miss_threshold({}, pd.DataFrame()) is None
+
+    base = {"n_days": 28, "upper_misses": 2, "served_coverage": 0.82, "max_shortfall": 3.0}
+    assert dash.assess_operational_trust(base, {"active_alerts": []}, 6)["level"] == "ok"
+    assert (
+        dash.assess_operational_trust({**base, "upper_misses": 4}, {"active_alerts": []}, 6)["level"]
+        == "warning"
+    )
+    assert (
+        dash.assess_operational_trust({**base, "upper_misses": 6}, {"active_alerts": []}, 6)["level"]
+        == "critical"
+    )
+    assert (
+        dash.assess_operational_trust(
+            base, {"active_alerts": [["error_too_high", "CRITICAL"]]}, 6
+        )["level"]
+        == "critical"
+    )
+
+
+def test_ledger_lifecycle_and_shadow_duel_charts():
+    from bloodcast import dashboard as dash
+
+    mon = _sample_monitoring(n=35, shift_upper=5.0)
+    ledger = dash.build_operational_ledger(mon, days=14)
+    assert len(ledger) == 14
+    assert any("🔴 Vượt cận trên" in s for s in ledger["Đánh giá"])
+    assert any("✅ Trong khoảng" in s for s in ledger["Đánh giá"])
+
+    events = pd.DataFrame(
+        [
+            {
+                "date": "2018-01-01",
+                "event": "train",
+                "model_version": "1",
+                "details": '{"reason": "initial", "model_kind": "gradient_boosting"}',
+            },
+            {
+                "date": "2018-04-01",
+                "event": "gate_fail",
+                "model_version": "candidate",
+                "details": '{"reason": "schedule", "model_kind": "gradient_boosting", "candidate_pinball": 4.0, "champion_pinball": 3.8, "gate_days": 28}',
+            },
+            {
+                "date": "2018-04-30",
+                "event": "gate_pass",
+                "model_version": "candidate",
+                "details": '{"reason": "alert:upper_misses", "model_kind": "gradient_boosting", "candidate_pinball": 5.5, "champion_pinball": 5.6, "gate_days": 28}',
+            },
+            {
+                "date": "2018-05-14",
+                "event": "promote",
+                "model_version": "2",
+                "details": '{"shadow_days": 14, "champion_pinball": 2.4, "challenger_pinball": 2.2, "model_kind": "gradient_boosting", "replaced": "1"}',
+            },
+        ]
+    )
+    lt = dash.build_lifecycle_table(events)
+    assert list(lt["Ngày"]) == ["2018-05-14", "2018-04-30", "2018-04-01", "2018-01-01"]
+    assert "thay v1" in lt.iloc[0]["Version"]
+    assert "14n" in lt.iloc[0]["So sánh Pinball"]
+    assert "Cảnh báo vượt cận trên" in lt.iloc[1]["Nguồn kích hoạt"]
+    assert "Lịch định kỳ" in lt.iloc[2]["Nguồn kích hoạt"]
+
+    champ_fc = [
+        {"target_date": "2018-12-29", "forecast": 70.0, "lower": 60.0, "upper": 80.0, "served_lower": 55.0, "served_upper": 85.0},
+        {"target_date": "2018-12-30", "forecast": 72.0, "lower": 61.0, "upper": 82.0, "served_lower": 56.0, "served_upper": 87.0},
+    ]
+    chall_fc = [
+        {"target_date": "2018-12-29", "forecast": 71.0, "lower": 62.0, "upper": 81.0, "served_lower": 58.0, "served_upper": 84.0},
+        {"target_date": "2018-12-30", "forecast": 73.0, "lower": 63.0, "upper": 83.0, "served_lower": 59.0, "served_upper": 86.0},
+    ]
+    duel = dash.build_shadow_duel_df(champ_fc, chall_fc, mon)
+    assert len(duel) == 2
+    assert duel["actual"].notna().all()
+
+    c = dash.PALETTE["light"]
+    latest = {
+        "target_date": "2018-12-31",
+        "forecast": 75.0,
+        "lower": 64.0,
+        "upper": 88.0,
+        "served_lower": 58.0,
+        "served_upper": 94.0,
+    }
+    prom = pd.DataFrame([{"date": pd.to_datetime("2018-12-25"), "tag": "Promote v2"}])
+
+    # Smoke-test Altair Vega-Lite JSON serialization for every chart
+    assert dash.forecast_vs_actual(mon, c, "đơn vị").to_dict()
+    assert dash.forecast_vs_actual(mon, c, "đơn vị", next_forecast=latest).to_dict()
+    assert dash.rolling_score(mon, 3.9, 1.5, c, "Pinball", ".2f", promotions=prom).to_dict()
+    assert dash.shadow_duel_chart(duel, c, "đơn vị").to_dict()
+    assert dash.coverage_comparison_chart(mon, 0.8, c, promotions=prom).to_dict()
+    assert dash.upper_misses_chart(mon, 6, c, window_days=28, promotions=prom).to_dict()
+
+
+def test_snapshot_replay_bundle_and_smooth_player(dual_env, monkeypatch):
+    from bloodcast.replay_player import render_smooth_replay_html
+
+    monkeypatch.setenv("BLOODCAST_DB", str(dual_env["prod_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_DB", str(dual_env["dev_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_SEED_DB", str(dual_env["seed_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_CONFIG", str(dual_env["cfg"]))
+    monkeypatch.setenv("BLOODCAST_DEMO_CONTROLS", "1")
+
+    api_mod._SNAPSHOT_CACHE.clear()
+    api_mod._BUNDLE_CACHE.clear()
+    client = TestClient(api_mod.app)
+
+    # Snapshot structure + caching on prod
+    s1 = client.get("/snapshot", params={"env": "prod", "days": 30})
+    assert s1.status_code == 200
+    d1 = s1.json()
+    for key in (
+        "env",
+        "state",
+        "latest",
+        "monitoring",
+        "alerts",
+        "events",
+        "shadow_champion",
+        "shadow_challenger",
+    ):
+        assert key in d1
+    assert d1["state"]["last_run_day"] == "2019-01-03"
+    s2 = client.get("/snapshot", params={"env": "prod", "days": 30})
+    assert s2.status_code == 200
+    assert s2.json()["state"]["last_run_day"] == "2019-01-03"
+
+    # Dev cache auto-invalidates immediately after POST /demo/step
+    dev_snap_before = client.get("/snapshot", params={"env": "dev"}).json()
+    assert dev_snap_before["state"]["last_run_day"] is None
+    dev_bundle_before = client.get("/replay/bundle", params={"env": "dev"}).json()
+    assert len(dev_bundle_before["monitoring"]) == 0
+
+    r_step = client.post("/demo/step", json={"days": 2})
+    assert r_step.status_code == 200
+    dev_snap_after = client.get("/snapshot", params={"env": "dev"}).json()
+    assert dev_snap_after["state"]["last_run_day"] == "2019-01-02"
+    dev_bundle_after = client.get("/replay/bundle", params={"env": "dev"}).json()
+    assert len(dev_bundle_after["monitoring"]) == 1  # day 1 actual observed on day 2
+    assert len(dev_bundle_after["forecasts"]) >= 2
+
+    # Replay bundle on prod + HTML player escaping & zero external CDN check
+    bundle = client.get("/replay/bundle", params={"env": "prod"}).json()
+    assert "meta" in bundle and len(bundle["forecasts"]) >= 3
+    bundle["alerts"].append(
+        {"d": "2019-01-02", "r": "upper_misses", "lvl": "WARNING", "val": 6, "th": 6, "txt": "</script><img src=x>"}
+    )
+    html_light = render_smooth_replay_html(bundle, dark=False)
+    html_dark = render_smooth_replay_html(bundle, dark=True)
+    assert "class=\"light\"" in html_light
+    assert "class=\"dark\"" in html_dark
+    for needle in (
+        "Kế hoạch hằng ngày (Daily Usage)",
+        "Giám sát &amp; Vòng đời MLOps (Operator Monitoring)",
+        'id="btnRewind"',
+        'id="btnPrev"',
+        'id="btnPlay"',
+        'id="btnNext"',
+        'id="btnForward"',
+        'aria-label="Ngày phát lại"',
+        "id=\"mainCanvas\"",
+        "id=\"shadowCanvas\"",
+        "id=\"pinballCanvas\"",
+        "id=\"covCanvas\"",
+        "id=\"missCanvas\"",
+    ):
+        assert needle in html_light
+    assert "</script><img" not in html_light
+    assert "<\\/script>" in html_light
+    assert "<script src=\"http" not in html_light
+    assert "fetch(" not in html_light and "/demo/" not in html_light
+
+
+def test_audit_path_isolation_and_forced_alias_reset(dual_env, monkeypatch):
+    from bloodcast.ops import demo_controller as dc_mod
+
+    # Direct DemoController path-overlap checks
+    with pytest.raises(ValueError, match="prod_db_path"):
+        dc_mod.DemoController(
+            dual_env["cfg"], dual_env["prod_db"], dual_env["seed_db"], prod_db_path=dual_env["prod_db"]
+        )
+    with pytest.raises(ValueError, match="prod_db_path"):
+        dc_mod.DemoController(
+            dual_env["cfg"], dual_env["dev_db"], dual_env["prod_db"], prod_db_path=dual_env["prod_db"]
+        )
+    with pytest.raises(ValueError, match="dev_db_path"):
+        dc_mod.DemoController(
+            dual_env["cfg"], dual_env["dev_db"], dual_env["dev_db"], prod_db_path=dual_env["prod_db"]
+        )
+
+    # API rejects overlapping BLOODCAST_DEV_DB == BLOODCAST_DB
+    monkeypatch.setenv("BLOODCAST_DB", str(dual_env["prod_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_DB", str(dual_env["prod_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_SEED_DB", str(dual_env["seed_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_CONFIG", str(dual_env["cfg"]))
+    monkeypatch.setenv("BLOODCAST_DEMO_CONTROLS", "1")
+    api_mod._DEMO_CONTROLLERS.clear()
+    client = TestClient(api_mod.app)
+    r_bad = client.post("/demo/reset", json={})
+    assert r_bad.status_code == 400
+    assert "must not resolve to the same file" in r_bad.json()["detail"]
+
+    # Reset from clean seed with aliases_pending=False MUST force MLflow alias reconciliation
+    from bloodcast.ops.store import Store
+
+    seed_store = Store(dual_env["seed_db"])
+    try:
+        seed_store.set_state({"aliases_pending": False})
+        seed_store.commit()
+    finally:
+        seed_store.close()
+
+    ctrl = dc_mod.DemoController(
+        dual_env["cfg"],
+        dual_env["dev_db"],
+        dual_env["seed_db"],
+        prod_db_path=dual_env["prod_db"],
+    )
+    spy_calls: list[tuple[str, str]] = []
+    orig_load = dc_mod.load_context
+
+    def _wrapped_load(cfg_path, reset=False, store_path=None):
+        ctx = orig_load(cfg_path, reset=reset, store_path=store_path)
+        orig_set = ctx.registry.set_alias
+
+        def _spy_set(alias, version):
+            spy_calls.append((alias, str(version)))
+            return orig_set(alias, version)
+
+        monkeypatch.setattr(ctx.registry, "set_alias", _spy_set)
+        return ctx
+
+    monkeypatch.setattr(dc_mod, "load_context", _wrapped_load)
+    res = ctrl.reset()
+    assert res["reset"] is True
+    assert any(alias == "champion" for alias, _ in spy_calls), (
+        f"Expected forced alias reconciliation on seed reset, got {spy_calls}"
+    )
+    assert not dual_env["dev_db"].with_name(f".{dual_env['dev_db'].name}.restore.tmp").exists()
+
+
+def test_audit_planner_framing_and_replay_player_fixes():
+    from pathlib import Path
+
+    from bloodcast.replay_player import render_smooth_replay_html
+
+    dash_src = Path("src/bloodcast/dashboard.py").read_text(encoding="utf-8")
+    player_src = Path("src/bloodcast/replay_player.py").read_text(encoding="utf-8")
+
+    for forbidden in ("rủi ro thiếu", "Mức dự trữ an toàn", "đệm an toàn", "Dự báo ngày mai"):
+        assert forbidden not in dash_src, f"Unsafe/stale string left in dashboard.py: {forbidden}"
+        assert forbidden not in player_src, f"Unsafe/stale string left in replay_player.py: {forbidden}"
+
+    assert "không phải số lượng cần đặt hàng" in dash_src
+    assert "không phải số lượng cần đặt hàng" in player_src
+
+    html = render_smooth_replay_html({"meta": {}, "forecasts": [], "monitoring": [], "alerts": [], "events": []})
+    # Decision day ends active shadow status (strict <) and shows closed shadow summary
+    assert "ds < w.end" in html
+    assert "closedShadowOn(ds)" in html
+    assert "Kết quả Shadow vừa chốt (đã đóng)" in html
+    # True even-length median averaging matching pandas
+    assert "(aeArr[n28 / 2 - 1] + aeArr[n28 / 2]) / 2" in html
+
+
+
+
+
+def test_live_run_with_simulation_cutoff_still_checks_freshness():
+    from bloodcast.dashboard import describe_run_status
+
+    state = {"last_run_day": "2018-12-31", "ops_end": "2018-12-31"}
+    assert describe_run_status({**state, "run_mode": "live"})[0] == "live"
+    assert describe_run_status({**state, "run_mode": "demo"})[0] == "completed"
+
+
+def test_live_poll_only_redraws_when_snapshot_changes(monkeypatch):
+    from unittest.mock import Mock
+
+    import httpx
+
+    from bloodcast import dashboard
+
+    timers = []
+
+    def register(fn):
+        timers.append(fn)
+        return fn
+
+    snap = {"latest": {"target_date": "2018-01-01"}, "alerts": []}
+    fetch = Mock(side_effect=[snap, dict(snap), {**snap, "alerts": [{"level": "WARNING"}]}])
+    render, rerun = Mock(), Mock()
+    monkeypatch.setattr(dashboard.st, "fragment", lambda run_every: register)
+    monkeypatch.setattr(dashboard.st, "rerun", rerun)
+    monkeypatch.setattr(dashboard, "get", fetch)
+    monkeypatch.setattr(dashboard, "_render_dashboard_body", render)
+    dashboard._render_live("prod", 120)
+    poll, = timers
+    poll()
+    render.assert_called_once_with("prod", 120, snap)
+    rerun.assert_not_called()
+    poll()
+    rerun.assert_called_once()
+
+    warning = Mock()
+    monkeypatch.setattr(dashboard.st, "warning", warning)
+    fetch.side_effect = [httpx.ConnectError("offline"), snap]
+    dashboard._render_live("prod", 120)
+    warning.assert_called_once()
+    timers[-1]()
+    assert rerun.call_count == 2
+
+
+def test_dashboard_defaults_to_live_and_isolates_recorded_demo(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    from bloodcast import dashboard
+
+    requests = []
+
+    def get(path, *, env, **kwargs):
+        requests.append((path, env))
+        if path == "/snapshot":
+            return {"latest": None}
+        assert path == "/replay/bundle"
+        return {"forecasts": [{"d": "2018-01-01"}]}
+
+    info = {"environments": [{"id": "prod"}], "demo_controls": False}
+    monkeypatch.setattr(dashboard, "_fetch_envs", lambda: info)
+    monkeypatch.setattr(dashboard, "get", get)
+    app = AppTest.from_string("from bloodcast.dashboard import page\npage()").run()
+    assert not app.exception and not app.sidebar.radio
+    info["environments"].append({"id": "dev"})
+    app.run()
+    assert app.sidebar.radio[0].value == "live"
+    assert requests == [("/snapshot", "prod")] * 2
+    app.sidebar.radio[0].set_value("replay").run()
+    assert not app.exception and len(app.get("iframe")) == 1
+    assert requests[2:] == [("/replay/bundle", "prod")]
+    assert [b.label for b in app.sidebar.button] == ["Tải lại bản ghi"]
+    app.sidebar.selectbox[0].set_value("dev").run()
+    assert requests[3:] == [("/replay/bundle", "dev")]
+    app.sidebar.radio[0].set_value("live").run()
+    assert not app.exception and not app.get("iframe")
+    assert requests[4:] == [("/snapshot", "prod")]

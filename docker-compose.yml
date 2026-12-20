@@ -1,6 +1,7 @@
 # Toàn bộ hệ thống bằng một lệnh:  docker compose up -d --build
 # Chỉ dùng dữ liệu công khai Zenodo (tải trước vào data/external/zenodo_procurement/, xem tài liệu 03, mục 3.6).
-# Mặc định: tổng nhu cầu tiểu cầu thật của Zenodo (configs/public/ops_zenodo_daily.yaml), replay năm 2019.
+# Mặc định: năm phát triển 2018 (configs/public/ops_zenodo_dev2018.yaml).
+# Muốn đánh giá lại năm 2019 phải truyền tường minh: OPS_CONFIG=configs/public/ops_zenodo_daily.yaml
 #
 # An toàn:
 # - Mọi cổng chỉ mở trên 127.0.0.1 (Docker bỏ qua firewall của máy khi mở cổng ra ngoài). Xem từ máy khác
@@ -63,7 +64,7 @@ services:
       sh -c "python -m bloodcast.flows bootstrap --config $${OPS_CONFIG} --if-empty"
     environment: &env_ops
       <<: *env
-      OPS_CONFIG: ${OPS_CONFIG:-configs/public/ops_zenodo_daily.yaml}
+      OPS_CONFIG: ${OPS_CONFIG:-configs/public/ops_zenodo_dev2018.yaml}
     restart: "no"
     volumes:
       - ops-data:/ops

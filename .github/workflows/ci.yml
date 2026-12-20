@@ -54,10 +54,12 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements.lock.txt
-      - name: Cài đúng phiên bản đã khóa
+          cache-dependency-path: |
+            requirements.lock.txt
+            docker/requirements.services.txt
+      - name: Cài đúng phiên bản đã khóa (kèm phụ thuộc giao diện/dịch vụ)
         run: |
-          pip install -r requirements.lock.txt
+          pip install -r requirements.lock.txt -r docker/requirements.services.txt
           pip install --no-deps -e .
       - name: Unit + integration test (dữ liệu giả)
         run: python -m pytest -q

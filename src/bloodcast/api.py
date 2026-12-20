@@ -12,10 +12,13 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import threading
 import time
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
+from pydantic import BaseModel, Field
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     CollectorRegistry,
@@ -61,23 +64,155 @@ async def _count(request: Request, call_next):
     return response
 
 
-def _db_path() -> Path:
-    return Path(os.environ.get("BLOODCAST_DB", "data/ops/public_zenodo.db"))
+def _db_path(env: str = "prod") -> Path:
+    if env == "prod":
+        return Path(os.environ.get("BLOODCAST_DB", "data/ops/public_zenodo.db"))
+    if env == "dev":
+        raw = os.environ.get("BLOODCAST_DEV_DB", "").strip()
+        if not raw:
+            raise HTTPException(404, "Dev sandbox store is not configured.")
+        return Path(raw)
+    raise HTTPException(400, f"Unknown environment {env!r}; expected 'prod' or 'dev'.")
 
 
-def _query(sql: str, params: tuple = ()) -> list[dict]:
-    """Open the SQLite store read-only per request so the scheduler can safely write from another container."""
-    path = _db_path()
+def _demo_enabled() -> bool:
+    return os.environ.get("BLOODCAST_DEMO_CONTROLS", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+
+
+_DEMO_CONTROLLERS: dict[tuple[str, str, str, str], Any] = {}
+
+
+def _demo_controller():
+    if not _demo_enabled():
+        raise HTTPException(
+            403, "Interactive demo controls are disabled (set BLOODCAST_DEMO_CONTROLS=1)."
+        )
+    dev_db = os.environ.get("BLOODCAST_DEV_DB", "").strip()
+    dev_cfg = os.environ.get("BLOODCAST_DEV_CONFIG", "").strip()
+    seed_db = os.environ.get("BLOODCAST_DEV_SEED_DB", "").strip()
+    if not dev_db or not dev_cfg:
+        raise HTTPException(
+            503,
+            "Demo controller requires BLOODCAST_DEV_DB and BLOODCAST_DEV_CONFIG.",
+        )
+    prod_resolved = _db_path("prod").resolve()
+    dev_resolved = Path(dev_db).resolve()
+    seed_resolved = Path(seed_db).resolve() if seed_db else None
+    if dev_resolved == prod_resolved:
+        raise HTTPException(
+            400,
+            "BLOODCAST_DEV_DB must not resolve to the same file as BLOODCAST_DB (prod).",
+        )
+    if seed_resolved is not None:
+        if seed_resolved == prod_resolved:
+            raise HTTPException(
+                400,
+                "BLOODCAST_DEV_SEED_DB must not resolve to the same file as BLOODCAST_DB (prod).",
+            )
+        if seed_resolved == dev_resolved:
+            raise HTTPException(
+                400,
+                "BLOODCAST_DEV_SEED_DB must not resolve to the same file as BLOODCAST_DEV_DB.",
+            )
+    key = (
+        dev_cfg,
+        str(dev_resolved),
+        str(seed_resolved) if seed_resolved else "",
+        str(prod_resolved),
+    )
+    ctrl = _DEMO_CONTROLLERS.get(key)
+    if ctrl is None:
+        from .ops.demo_controller import DemoController
+
+        ctrl = DemoController(
+            dev_cfg,
+            dev_resolved,
+            seed_resolved,
+            prod_db_path=prod_resolved,
+        )
+        _DEMO_CONTROLLERS[key] = ctrl
+    return ctrl
+
+
+def _query(sql: str, params: tuple = (), env: str = "prod") -> list[dict]:
+    """Open the SQLite store read-only per request so writes from another process stay isolated."""
+    path = _db_path(env)
     if not path.exists():
         raise HTTPException(
             503,
-            f"Operational store not found: {path}. Run bootstrap or bloodcast.ops.simulate first.",
+            f"Operational store ({env}) not found: {path}. Run bootstrap or bloodcast.ops.simulate first.",
         )
     s = Store(path, readonly=True)
     try:
         return s.query(sql, params)
     finally:
         s.conn.close()
+
+
+def _read_state(env: str = "prod") -> dict:
+    try:
+        rows = _query("SELECT key, value FROM state", env=env)
+    except sqlite3.OperationalError:  # pre-v4 stores without a state table
+        rows = []
+    return {r["key"]: json.loads(r["value"]) for r in rows}
+
+
+_CACHE_LOCK = threading.Lock()
+_SNAPSHOT_CACHE: dict[tuple[str, int], tuple[tuple[int, int, int, int], dict]] = {}
+_BUNDLE_CACHE: dict[str, tuple[tuple[int, int, int, int], dict]] = {}
+
+
+def _db_sig(env: str) -> tuple[Path, tuple[int, int, int, int]]:
+    """Return `(path, (mtime_ns, size, wal_mtime_ns, wal_size))` for cache invalidation."""
+    path = _db_path(env)
+    if not path.exists():
+        raise HTTPException(
+            503,
+            f"Operational store ({env}) not found: {path}. Run bootstrap or bloodcast.ops.simulate first.",
+        )
+    st = path.stat()
+    wal = Path(f"{path}-wal")
+    if wal.exists():
+        wst = wal.stat()
+        sig = (st.st_mtime_ns, st.st_size, wst.st_mtime_ns, wst.st_size)
+    else:
+        sig = (st.st_mtime_ns, st.st_size, 0, 0)
+    return path, sig
+
+
+def _round_opt(val: Any, nd: int = 2) -> float | None:
+    if val is None:
+        return None
+    try:
+        return round(float(val), nd)
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_json_obj(raw: Any) -> dict[str, Any]:
+    if isinstance(raw, dict):
+        return raw
+    if not isinstance(raw, str):
+        return {}
+    try:
+        data = json.loads(raw)
+    except Exception:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _infer_upper_miss_threshold(st: dict[str, Any], alerts: list[dict]) -> int | None:
+    th = (st.get("rule_thresholds") or {}).get("upper_misses")
+    if th is not None:
+        return int(round(float(th)))
+    for row in reversed(alerts):
+        if row.get("rule") == "upper_misses" and row.get("threshold") is not None:
+            return int(round(float(row["threshold"])))
+    return None
 
 
 def _spec_summary(
@@ -105,19 +240,47 @@ def _is_replay_completed(st: dict) -> bool:
     return bool(ops_end and last_run and str(last_run) >= str(ops_end))
 
 
+@app.get("/envs")
+def environments() -> dict:
+    """List configured operational environments (`prod` read-only, optional `dev` interactive sandbox)."""
+    prod_path = _db_path("prod")
+    envs = [
+        {
+            "id": "prod",
+            "label": "Production (Steady-State · Read-Only)",
+            "readonly": True,
+            "available": prod_path.exists(),
+        }
+    ]
+    dev_raw = os.environ.get("BLOODCAST_DEV_DB", "").strip()
+    if dev_raw:
+        envs.append(
+            {
+                "id": "dev",
+                "label": "Dev Sandbox (Interactive Replay)",
+                "readonly": not _demo_enabled(),
+                "available": Path(dev_raw).exists() or _demo_enabled(),
+            }
+        )
+    return {"default": "prod", "demo_controls": _demo_enabled(), "environments": envs}
+
+
 @app.get("/health")
-def health() -> dict:
+def health(env: str = Query("prod", description="Environment: prod or dev")) -> dict:
     """Service health and latest forecast target date."""
-    last = _query("SELECT MAX(target_date) AS d FROM forecasts")[0]["d"]
-    return {"status": "ok", "latest_forecast_date": last}
+    last = _query("SELECT MAX(target_date) AS d FROM forecasts", env=env)[0]["d"]
+    return {"status": "ok", "env": env, "latest_forecast_date": last}
 
 
 @app.get("/forecasts/latest")
-def latest_forecast() -> dict:
+def latest_forecast(
+    env: str = Query("prod", description="Environment: prod or dev"),
+) -> dict:
     """Latest champion forecast: median (`forecast`), raw model interval [`lower`, `upper`], and calibrated
     serving interval [`served_lower`, `served_upper`] (null when calibration is disabled)."""
     rows = _query(
-        "SELECT * FROM forecasts WHERE role='champion' ORDER BY target_date DESC LIMIT 1"
+        "SELECT * FROM forecasts WHERE role='champion' ORDER BY target_date DESC LIMIT 1",
+        env=env,
     )
     if not rows:
         raise HTTPException(404, "No forecasts available")
@@ -129,40 +292,336 @@ def forecasts(
     start: str = Query(..., description="YYYY-MM-DD"),
     end: str = Query(..., description="YYYY-MM-DD"),
     role: str = "champion",
+    env: str = Query("prod", description="Environment: prod or dev"),
 ) -> list[dict]:
     """Forecasts within [start, end] for a given role (`champion` or `challenger`)."""
     return _query(
         "SELECT * FROM forecasts WHERE target_date BETWEEN ? AND ? AND role=? ORDER BY target_date",
         (start, end, role),
+        env=env,
     )
 
 
 @app.get("/monitoring")
-def monitoring(days: int = Query(28, ge=1, le=366)) -> list[dict]:
+def monitoring(
+    days: int = Query(28, ge=1, le=366),
+    env: str = Query("prod", description="Environment: prod or dev"),
+) -> list[dict]:
     """Monitoring records for the most recent `days`: forecast, actual, pinball score, and interval coverage."""
-    return _query("SELECT * FROM monitoring ORDER BY date DESC LIMIT ?", (days,))
+    return _query(
+        "SELECT * FROM monitoring ORDER BY date DESC LIMIT ?", (days,), env=env
+    )
 
 
 @app.get("/alerts")
-def alerts(limit: int = Query(50, ge=1, le=1000)) -> list[dict]:
+def alerts(
+    limit: int = Query(50, ge=1, le=1000),
+    env: str = Query("prod", description="Environment: prod or dev"),
+) -> list[dict]:
     """Most recent model monitoring alerts."""
-    return _query("SELECT * FROM alerts ORDER BY date DESC LIMIT ?", (limit,))
+    return _query("SELECT * FROM alerts ORDER BY date DESC LIMIT ?", (limit,), env=env)
 
 
 @app.get("/models/events")
-def model_events() -> list[dict]:
+def model_events(
+    env: str = Query("prod", description="Environment: prod or dev"),
+) -> list[dict]:
     """Model lifecycle history: train, quality gate, shadow promote, and reject events."""
-    return _query("SELECT * FROM model_events ORDER BY date, rowid")
+    return _query("SELECT * FROM model_events ORDER BY date, rowid", env=env)
 
 
 @app.get("/state")
-def state() -> dict:
+def state(
+    env: str = Query("prod", description="Environment: prod or dev"),
+) -> dict:
     """Current operational state: champion/challenger specs, shadow progress, thresholds, and replay status."""
+    return _read_state(env)
+
+
+@app.get("/snapshot")
+def snapshot(
+    env: str = Query("prod", description="Environment: prod or dev"),
+    days: int = Query(366, ge=1, le=366),
+) -> dict:
+    """Batched read-only dashboard snapshot (single SQLite open, auto-invalidated on DB/WAL write)."""
+    path, sig = _db_sig(env)
+    key = (env, int(days))
+    with _CACHE_LOCK:
+        hit = _SNAPSHOT_CACHE.get(key)
+        if hit is not None and hit[0] == sig:
+            return hit[1]
+
+    s = Store(path, readonly=True)
     try:
-        rows = _query("SELECT key, value FROM state")
-    except sqlite3.OperationalError:  # pre-v4 stores without a state table
-        rows = []
-    return {r["key"]: json.loads(r["value"]) for r in rows}
+        try:
+            st_rows = s.query("SELECT key, value FROM state")
+        except sqlite3.OperationalError:
+            st_rows = []
+        st = {r["key"]: json.loads(r["value"]) for r in st_rows}
+
+        latest_rows = s.query(
+            "SELECT * FROM forecasts WHERE role='champion' ORDER BY target_date DESC LIMIT 1"
+        )
+        latest = latest_rows[0] if latest_rows else None
+
+        n_forecasts = int(
+            s.query("SELECT COUNT(*) AS n FROM forecasts WHERE role='champion'")[0]["n"]
+        )
+        scored_info = s.query(
+            "SELECT COUNT(*) AS n, MAX(date) AS last_d FROM monitoring"
+        )[0]
+        n_scored = int(scored_info["n"])
+        last_scored_date = scored_info["last_d"]
+
+        mon_desc = s.query("SELECT * FROM monitoring ORDER BY date DESC LIMIT ?", (days,))
+        mon = list(reversed(mon_desc))
+
+        alerts_rows = s.query("SELECT * FROM alerts ORDER BY date DESC LIMIT 200")
+        events_rows = s.query("SELECT * FROM model_events ORDER BY date, rowid")
+
+        shadow_champ: list[dict] = []
+        shadow_chall: list[dict] = []
+        if st.get("challenger") and latest is not None:
+            s_start = str(st.get("shadow_start") or latest["target_date"])
+            s_end = str(latest["target_date"])
+            shadow_champ = s.query(
+                "SELECT * FROM forecasts WHERE target_date BETWEEN ? AND ? AND role='champion' ORDER BY target_date",
+                (s_start, s_end),
+            )
+            shadow_chall = s.query(
+                "SELECT * FROM forecasts WHERE target_date BETWEEN ? AND ? AND role='challenger' ORDER BY target_date",
+                (s_start, s_end),
+            )
+    finally:
+        s.conn.close()
+
+    payload = {
+        "env": env,
+        "state": st,
+        "latest": latest,
+        "last_scored_date": last_scored_date,
+        "n_forecasts": n_forecasts,
+        "n_scored": n_scored,
+        "monitoring": mon,
+        "alerts": alerts_rows,
+        "events": events_rows,
+        "shadow_champion": shadow_champ,
+        "shadow_challenger": shadow_chall,
+    }
+    with _CACHE_LOCK:
+        _SNAPSHOT_CACHE[key] = (sig, payload)
+    return payload
+
+
+@app.get("/replay/bundle")
+def replay_bundle(
+    env: str = Query("prod", description="Environment: prod or dev"),
+) -> dict:
+    """Compact full-history JSON bundle for zero-reload 60 FPS client-side replay playback."""
+    path, sig = _db_sig(env)
+    with _CACHE_LOCK:
+        hit = _BUNDLE_CACHE.get(env)
+        if hit is not None and hit[0] == sig:
+            return hit[1]
+
+    s = Store(path, readonly=True)
+    try:
+        try:
+            st_rows = s.query("SELECT key, value FROM state")
+        except sqlite3.OperationalError:
+            st_rows = []
+        st = {r["key"]: json.loads(r["value"]) for r in st_rows}
+
+        fc_champ_rows = s.query(
+            "SELECT target_date, model_version, forecast, lower, upper, served_lower, served_upper "
+            "FROM forecasts WHERE role='champion' ORDER BY target_date"
+        )
+        fc_chall_rows = s.query(
+            "SELECT target_date, model_version, forecast, lower, upper, served_lower, served_upper "
+            "FROM forecasts WHERE role='challenger' ORDER BY target_date"
+        )
+        mon_rows = s.query(
+            "SELECT date, model_version, forecast, lower, upper, served_lower, served_upper, "
+            "actual, abs_error, score, covered, served_covered, "
+            "rolling_score, rolling_coverage, served_rolling_coverage "
+            "FROM monitoring ORDER BY date"
+        )
+        alerts_rows = s.query(
+            "SELECT date, rule, level, value, threshold, detail FROM alerts ORDER BY date, rowid"
+        )
+        events_rows = s.query(
+            "SELECT date, event, model_version, details FROM model_events ORDER BY date, rowid"
+        )
+    finally:
+        s.conn.close()
+
+    display = st.get("display") or {}
+    champ_spec = st.get("champion_spec") or {}
+    rules = st.get("rule_thresholds") or {}
+    upper_th = _infer_upper_miss_threshold(st, alerts_rows)
+
+    bundle = {
+        "env": env,
+        "meta": {
+            "series_label": str(display.get("series_label") or st.get("target_series") or "blood"),
+            "unit": str(display.get("unit") or st.get("score_unit") or "units"),
+            "data_source": str(display.get("data_source") or ""),
+            "target_series": str(st.get("target_series") or ""),
+            "nominal_coverage": _round_opt(st.get("nominal_coverage", 0.8), 3) or 0.8,
+            "reference_score": _round_opt(st.get("reference_score"), 3),
+            "reference_coverage": _round_opt(st.get("reference_coverage"), 3),
+            "score_ratio_warning": _round_opt(rules.get("score_ratio_warning", 1.5), 2) or 1.5,
+            "upper_miss_threshold": upper_th,
+            "shadow_days": int(st.get("shadow_days") or 14),
+            "ops_start": str(st.get("ops_start") or ""),
+            "ops_end": str(st.get("ops_end") or ""),
+            "champion_kind": str(champ_spec.get("kind") or "-"),
+            "last_scored_date": mon_rows[-1]["date"] if mon_rows else None,
+            "n_forecasts": len(fc_champ_rows),
+            "n_scored": len(mon_rows),
+        },
+        "forecasts": [
+            {
+                "d": r["target_date"],
+                "v": str(r["model_version"]),
+                "f": _round_opt(r["forecast"], 2),
+                "lo": _round_opt(r["lower"], 2),
+                "hi": _round_opt(r["upper"], 2),
+                "slo": _round_opt(r["served_lower"], 2),
+                "shi": _round_opt(r["served_upper"], 2),
+            }
+            for r in fc_champ_rows
+        ],
+        "challenger_forecasts": {
+            r["target_date"]: {
+                "v": str(r["model_version"]),
+                "f": _round_opt(r["forecast"], 2),
+                "lo": _round_opt(r["lower"], 2),
+                "hi": _round_opt(r["upper"], 2),
+                "slo": _round_opt(r["served_lower"], 2),
+                "shi": _round_opt(r["served_upper"], 2),
+            }
+            for r in fc_chall_rows
+        },
+        "monitoring": [
+            {
+                "d": r["date"],
+                "v": str(r["model_version"]),
+                "f": _round_opt(r["forecast"], 2),
+                "lo": _round_opt(r["lower"], 2),
+                "hi": _round_opt(r["upper"], 2),
+                "slo": _round_opt(r["served_lower"], 2),
+                "shi": _round_opt(r["served_upper"], 2),
+                "a": _round_opt(r["actual"], 1),
+                "ae": _round_opt(r["abs_error"], 2),
+                "s": _round_opt(r["score"], 3),
+                "c": int(r["covered"]) if r["covered"] is not None else None,
+                "sc": int(r["served_covered"]) if r["served_covered"] is not None else None,
+                "rs": _round_opt(r["rolling_score"], 3),
+                "rc": _round_opt(r["rolling_coverage"], 3),
+                "src": _round_opt(r["served_rolling_coverage"], 3),
+            }
+            for r in mon_rows
+        ],
+        "alerts": [
+            {
+                "d": r["date"],
+                "r": str(r["rule"]),
+                "lvl": str(r["level"]),
+                "val": _round_opt(r["value"], 3),
+                "th": _round_opt(r["threshold"], 3),
+                "txt": str(r.get("detail") or ""),
+            }
+            for r in alerts_rows
+        ],
+        "events": [
+            {
+                "d": r["date"],
+                "ev": str(r["event"]),
+                "v": str(r["model_version"]),
+                "det": _parse_json_obj(r.get("details")),
+            }
+            for r in events_rows
+        ],
+    }
+    with _CACHE_LOCK:
+        _BUNDLE_CACHE[env] = (sig, bundle)
+    return bundle
+
+
+class _StepBody(BaseModel):
+    days: int = Field(1, ge=1, le=60)
+
+
+class _NextEventBody(BaseModel):
+    max_days: int = Field(120, ge=1, le=366)
+
+
+class _ProposeBody(BaseModel):
+    preset_id: str | None = None
+    candidate_model: dict[str, Any] | None = None
+    reason: str = "demo_proposal"
+
+
+class _ResetBody(BaseModel):
+    fast_forward_to: str | None = None
+
+
+@app.get("/demo/presets")
+def demo_presets() -> list[dict]:
+    """List pre-approved cross-family candidates available for live Dev challenger proposals."""
+    return _demo_controller().presets()
+
+
+@app.post("/demo/step")
+def demo_step(body: _StepBody | None = None) -> dict:
+    """Advance the Dev interactive replay by `days` nights (never touches Production)."""
+    req = body or _StepBody()
+    try:
+        return _demo_controller().step(req.days)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/demo/next-event")
+def demo_next_event(body: _NextEventBody | None = None) -> dict:
+    """Fast-forward the Dev replay until the next alert or model lifecycle event."""
+    req = body or _NextEventBody()
+    try:
+        return _demo_controller().next_event(req.max_days)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/demo/propose")
+def demo_propose(body: _ProposeBody) -> dict:
+    """Submit a cross-family candidate through Contract Guard + 28d Quality Gate -> Shadow on Dev."""
+    try:
+        return _demo_controller().propose(
+            preset_id=body.preset_id,
+            candidate_model=body.candidate_model,
+            reason=body.reason,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/demo/reset")
+def demo_reset(body: _ResetBody | None = None) -> dict:
+    """Reset the Dev replay back to day 1 (or jump cleanly to a preset milestone date)."""
+    req = body or _ResetBody()
+    try:
+        return _demo_controller().reset(req.fast_forward_to)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 def g(name: str, doc: str, value) -> GaugeMetricFamily:
@@ -182,14 +641,18 @@ class _OpsCollector:
 
         try:
             mon = _query(
-                "SELECT * FROM monitoring WHERE rolling_score IS NOT NULL ORDER BY date DESC LIMIT 1"
+                "SELECT * FROM monitoring WHERE rolling_score IS NOT NULL ORDER BY date DESC LIMIT 1",
+                env="prod",
             )
             fc = _query(
                 "SELECT lower, forecast, upper, served_lower, served_upper FROM forecasts "
-                "WHERE role='champion' ORDER BY target_date DESC LIMIT 1"
+                "WHERE role='champion' ORDER BY target_date DESC LIMIT 1",
+                env="prod",
             )
-            al = _query("SELECT level, COUNT(*) AS n FROM alerts GROUP BY level")
-            st = state()
+            al = _query(
+                "SELECT level, COUNT(*) AS n FROM alerts GROUP BY level", env="prod"
+            )
+            st = _read_state("prod")
         except Exception:
             up.add_metric([], 0)
             yield up

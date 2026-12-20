@@ -76,6 +76,7 @@ def test_dev_config_differs_only_in_years_and_names():
     load = lambda p: yaml.safe_load(open(p, encoding="utf-8"))  # noqa: E731
     diff = _diff(load(PUB_OPS), load("configs/public/ops_zenodo_dev2018.yaml"), set())
     assert set(diff) == {
+        "display.data_source",
         "initial_validation.start",
         "initial_validation.end",
         "simulation.start",
