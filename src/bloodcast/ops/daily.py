@@ -343,6 +343,7 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
             "score_unit": ctx.scorer.unit,
             "target_series": ctx.target,
             "display": ctx.ops.get("display", {}),
+            "registered_model": ctx.registry.name,
             "initial_version": champion,
             "champion": champion,
             "champion_trained_until": str(start.date()),

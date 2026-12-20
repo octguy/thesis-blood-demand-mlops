@@ -749,7 +749,9 @@ def test_p1_init_demo_refuses_occupied_registry_and_missing_seed_fails_closed(du
     fresh_out = tmp_path / "empty_demo_out"
 
     with pytest.raises(FileExistsError, match="MLflow registered model"):
-        init_mod.init_demo_env(dual_env["cfg"], fresh_out, force=False)
+        init_mod.init_demo_env(
+            dual_env["cfg"], fresh_out, dev_milestone="2019-01-02", force=False
+        )
 
     assert not fresh_out.exists()
     versions_after = [v.version for v in client.search_model_versions("name='demo_ctrl_forecast'")]
@@ -934,3 +936,307 @@ def test_p2_replay_bundle_version_kinds_and_causal_next_event(dual_env, monkeypa
     assert "meta.version_kinds[curFc.v]" in html
     assert "fc.findIndex(f => f.d > a.d)" in html
     assert "Mốc nhanh (điều hướng lịch sử):" in html
+
+
+def test_p1_reset_post_swap_mlflow_outage_returns_committed_state_and_recovers(dual_env, monkeypatch):
+    from mlflow.exceptions import MlflowException
+    from mlflow.tracking import MlflowClient
+
+    from bloodcast.ops import demo_controller as dc_mod
+
+    monkeypatch.setenv("BLOODCAST_DB", str(dual_env["prod_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_DB", str(dual_env["dev_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_SEED_DB", str(dual_env["seed_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_CONFIG", str(dual_env["cfg"]))
+    monkeypatch.setenv("BLOODCAST_DEMO_CONTROLS", "1")
+    api_mod._DEMO_CONTROLLERS.clear()
+
+    client = TestClient(api_mod.app)
+    assert client.post("/demo/step", json={"days": 5}).status_code == 200
+    assert client.get("/state", params={"env": "dev"}).json()["last_run_day"] == "2019-01-05"
+
+    mc = MlflowClient()
+    dev_hash_before = _sha256(dual_env["dev_db"])
+    alias_before = mc.get_model_version_by_alias("demo_ctrl_forecast", "champion").version
+
+    # (a) Pre-swap tracking failure returns HTTP 400 and leaves Dev DB & aliases intact
+    orig_load = dc_mod.load_context
+
+    def _fail_load(*args, **kwargs):
+        raise RuntimeError("pre-swap tracking unavailable")
+
+    monkeypatch.setattr(dc_mod, "load_context", _fail_load)
+    r_pre = client.post("/demo/reset", json={"fast_forward_to": "2019-01-02"})
+    assert r_pre.status_code == 400
+    assert _sha256(dual_env["dev_db"]) == dev_hash_before
+    assert mc.get_model_version_by_alias("demo_ctrl_forecast", "champion").version == alias_before
+
+    # (b) Post-swap MLflow outage must NOT re-call load_context/set_experiment and must return HTTP 200
+    # with committed state + explicit pending reconciliation status.
+    exp_calls = {"n": 0}
+    orig_set_exp = mlflow.set_experiment
+
+    def _counting_set_exp(*args, **kwargs):
+        exp_calls["n"] += 1
+        if exp_calls["n"] > 1:
+            raise MlflowException("post-swap set_experiment outage")
+        return orig_set_exp(*args, **kwargs)
+
+    fail_alias = {"on": True}
+
+    def _wrapped_load(cfg_path, reset=False, store_path=None, sync_aliases=True):
+        ctx = orig_load(
+            cfg_path, reset=reset, store_path=store_path, sync_aliases=sync_aliases
+        )
+        orig_set_alias = ctx.registry.set_alias
+
+        def _maybe_fail_alias(alias, version):
+            if fail_alias["on"]:
+                raise MlflowException("post-swap alias sync outage")
+            return orig_set_alias(alias, version)
+
+        ctx.registry.set_alias = _maybe_fail_alias
+        return ctx
+
+    monkeypatch.setattr(mlflow, "set_experiment", _counting_set_exp)
+    monkeypatch.setattr(dc_mod, "load_context", _wrapped_load)
+
+    r_post = client.post("/demo/reset", json={"fast_forward_to": "2019-01-02"})
+    assert r_post.status_code == 200, r_post.text
+    body = r_post.json()
+    assert body["reset"] is True
+    assert body["last_run_day"] == "2019-01-02"
+    assert body["aliases_pending"] is True
+    assert body["alias_sync_status"] == "pending"
+    assert exp_calls["n"] == 1
+
+    st_pending = client.get("/state", params={"env": "dev"}).json()
+    assert st_pending["last_run_day"] == "2019-01-02"
+    assert st_pending["aliases_pending"] is True
+
+    # After MLflow recovers, the next Dev operation reconciles pending aliases cleanly.
+    fail_alias["on"] = False
+    r_recover = client.post("/demo/step", json={"days": 1})
+    assert r_recover.status_code == 200
+    st_recovered = client.get("/state", params={"env": "dev"}).json()
+    assert st_recovered["last_run_day"] == "2019-01-03"
+    assert st_recovered["aliases_pending"] is False
+    assert (
+        str(mc.get_model_version_by_alias("demo_ctrl_forecast", "champion").version)
+        == str(st_recovered["champion"])
+    )
+
+
+def test_p1_init_demo_never_deletes_concurrent_registration_without_force(
+    dual_env, tmp_path, monkeypatch
+):
+    import importlib.util
+
+    from mlflow.tracking import MlflowClient
+
+    spec = importlib.util.spec_from_file_location("init_demo_env", "tools/init_demo_env.py")
+    assert spec is not None and spec.loader is not None
+    init_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(init_mod)
+
+    mc = MlflowClient()
+    v1 = mc.get_model_version("demo_ctrl_forecast", "1")
+    delete_calls: list[str] = []
+    orig_delete = MlflowClient.delete_registered_model
+
+    def _spy_delete(self, name):
+        delete_calls.append(name)
+        return orig_delete(self, name)
+
+    monkeypatch.setattr(MlflowClient, "delete_registered_model", _spy_delete)
+
+    def _make_cfg(model_name: str, subdir: str):
+        ops = yaml.safe_load(dual_env["cfg"].read_text(encoding="utf-8"))
+        ops["registered_model"] = model_name
+        ops["experiment"] = f"exp-{model_name}"
+        d = tmp_path / subdir
+        d.mkdir(parents=True, exist_ok=True)
+        cfg_p = d / "ops.yaml"
+        cfg_p.write_text(yaml.safe_dump(ops), encoding="utf-8")
+        return cfg_p
+
+    # (a) Invalid CLI milestones fail before creating out_dir or touching MLflow.
+    bad_cfg = _make_cfg("init_bad_milestone", "cfg_bad")
+    bad_out = tmp_path / "out_bad_milestone"
+    for bad in ("", "   ", "not-a-date", "2018-12-31", "2019-03-01"):
+        with pytest.raises(ValueError, match="dev-milestone|calendar"):
+            init_mod.init_demo_env(bad_cfg, bad_out, dev_milestone=bad, force=False)
+        assert not bad_out.exists()
+    assert not delete_calls
+
+    # (b) Concurrent registration immediately after _check_registry_clear survives intact.
+    cfg_b = _make_cfg("init_race_before_reserve", "cfg_b")
+    out_b = tmp_path / "out_race_b"
+    orig_check = init_mod._check_registry_clear
+    target_b = "init_race_before_reserve_prod_adaptive6"
+
+    def _inject_before_reserve(tracking_uri, model_names, force):
+        orig_check(tracking_uri, model_names, force)
+        c = MlflowClient(tracking_uri=tracking_uri)
+        c.create_registered_model(target_b)
+        mv = c.create_model_version(target_b, source=v1.source, run_id=v1.run_id)
+        c.set_registered_model_alias(target_b, "champion", mv.version)
+
+    monkeypatch.setattr(init_mod, "_check_registry_clear", _inject_before_reserve)
+    with pytest.raises(FileExistsError, match="MLflow registered model"):
+        init_mod.init_demo_env(cfg_b, out_b, dev_milestone="2019-01-02", force=False)
+
+    assert not out_b.exists()
+    assert not delete_calls
+    assert str(mc.get_model_version_by_alias(target_b, "champion").version) == "1"
+    monkeypatch.setattr(init_mod, "_check_registry_clear", orig_check)
+
+    # (c) Concurrent version + alias created AFTER reservation (before Dev bootstrap) survives intact.
+    cfg_c = _make_cfg("init_race_after_reserve", "cfg_c")
+    out_c = tmp_path / "out_race_c"
+    target_c = "init_race_after_reserve"
+    orig_assert = init_mod._assert_model_unpopulated
+
+    def _inject_before_dev_bootstrap(tracking_uri, model_name, token):
+        if model_name == target_c:
+            c = MlflowClient(tracking_uri=tracking_uri)
+            mv = c.create_model_version(target_c, source=v1.source, run_id=v1.run_id)
+            c.set_registered_model_alias(target_c, "champion", mv.version)
+        return orig_assert(tracking_uri, model_name, token)
+
+    monkeypatch.setattr(init_mod, "_assert_model_unpopulated", _inject_before_dev_bootstrap)
+    with pytest.raises(FileExistsError, match="concurrent versions"):
+        init_mod.init_demo_env(cfg_c, out_c, dev_milestone="2019-01-02", force=False)
+
+    assert not delete_calls
+    assert str(mc.get_model_version_by_alias(target_c, "champion").version) == "1"
+    assert [str(v.version) for v in mc.search_model_versions(f"name='{target_c}'")] == ["1"]
+
+
+def test_p2_cold_start_seed_recovery_reconciles_stale_aliases_and_preserves_pending_on_outage(
+    dual_env, monkeypatch
+):
+    from mlflow.exceptions import MlflowException
+    from mlflow.tracking import MlflowClient
+
+    from bloodcast.ops import demo_controller as dc_mod
+    from bloodcast.ops.store import Store
+
+    # Ensure seed has aliases_pending=False while MLflow points both aliases at a newer v2.
+    s = Store(dual_env["seed_db"])
+    s.set_state({"aliases_pending": False})
+    s.commit()
+    s.close()
+
+    mc = MlflowClient()
+    v1 = mc.get_model_version("demo_ctrl_forecast", "1")
+    v2 = mc.create_model_version("demo_ctrl_forecast", source=v1.source, run_id=v1.run_id)
+
+    # (a) MLflow available: cold-start recovery restores seed, reconciles champion=v1, deletes challenger.
+    mc.set_registered_model_alias("demo_ctrl_forecast", "champion", v2.version)
+    mc.set_registered_model_alias("demo_ctrl_forecast", "challenger", v2.version)
+    dual_env["dev_db"].unlink()
+
+    ctrl = dc_mod.DemoController(
+        dual_env["cfg"], dual_env["dev_db"], dual_env["seed_db"], prod_db_path=dual_env["prod_db"]
+    )
+    res = ctrl.step(1)
+    assert res["to_date"] == "2019-01-01"
+    assert str(mc.get_model_version_by_alias("demo_ctrl_forecast", "champion").version) == "1"
+    with pytest.raises(MlflowException):
+        mc.get_model_version_by_alias("demo_ctrl_forecast", "challenger")
+    s = Store(dual_env["dev_db"], readonly=True)
+    assert s.get_state()["aliases_pending"] is False
+    s.conn.close()
+
+    # (b) MLflow outage during cold-start: aliases_pending MUST remain True until recovery.
+    mc.set_registered_model_alias("demo_ctrl_forecast", "champion", v2.version)
+    mc.set_registered_model_alias("demo_ctrl_forecast", "challenger", v2.version)
+    dual_env["dev_db"].unlink()
+
+    orig_set_alias = MlflowClient.set_registered_model_alias
+    outage = {"on": True}
+
+    def _maybe_fail_alias(self, name, alias, version):
+        if outage["on"]:
+            raise MlflowException("cold-start tracking outage")
+        return orig_set_alias(self, name, alias, version)
+
+    monkeypatch.setattr(MlflowClient, "set_registered_model_alias", _maybe_fail_alias)
+
+    ctrl2 = dc_mod.DemoController(
+        dual_env["cfg"], dual_env["dev_db"], dual_env["seed_db"], prod_db_path=dual_env["prod_db"]
+    )
+    ctrl2.step(1)
+    s = Store(dual_env["dev_db"], readonly=True)
+    assert s.get_state()["aliases_pending"] is True
+    s.conn.close()
+    assert str(mc.get_model_version_by_alias("demo_ctrl_forecast", "champion").version) == str(v2.version)
+
+    # Restore MLflow: next step clears aliases_pending and reconciles both aliases.
+    outage["on"] = False
+    ctrl2.step(1)
+    s = Store(dual_env["dev_db"], readonly=True)
+    assert s.get_state()["aliases_pending"] is False
+    s.conn.close()
+    assert str(mc.get_model_version_by_alias("demo_ctrl_forecast", "champion").version) == "1"
+    with pytest.raises(MlflowException):
+        mc.get_model_version_by_alias("demo_ctrl_forecast", "challenger")
+
+
+def test_p2_reset_validates_seed_and_rejects_whitespace_target(dual_env, tmp_path, monkeypatch):
+    from mlflow.tracking import MlflowClient
+
+    from bloodcast.ops.store import Store
+
+    monkeypatch.setenv("BLOODCAST_DB", str(dual_env["prod_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_DB", str(dual_env["dev_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_SEED_DB", str(dual_env["seed_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_CONFIG", str(dual_env["cfg"]))
+    monkeypatch.setenv("BLOODCAST_DEMO_CONTROLS", "1")
+    api_mod._DEMO_CONTROLLERS.clear()
+
+    client = TestClient(api_mod.app)
+    assert client.post("/demo/step", json={"days": 5}).status_code == 200
+    dev_hash_before = _sha256(dual_env["dev_db"])
+    mc = MlflowClient()
+    alias_before = mc.get_model_version_by_alias("demo_ctrl_forecast", "champion").version
+
+    # Empty and whitespace-only strings must be rejected (only JSON null means day 1).
+    for bad in ("", "   "):
+        r = client.post("/demo/reset", json={"fast_forward_to": bad})
+        assert r.status_code == 400, f"Expected 400 for {bad!r}, got {r.status_code}"
+        assert _sha256(dual_env["dev_db"]) == dev_hash_before
+        assert mc.get_model_version_by_alias("demo_ctrl_forecast", "champion").version == alias_before
+
+    # Advanced seed (prod_db ending on day 3) must be rejected before swap.
+    monkeypatch.setenv("BLOODCAST_DEV_SEED_DB", str(dual_env["prod_db"]))
+    api_mod._DEMO_CONTROLLERS.clear()
+    for target in (None, "2019-01-01"):
+        r = client.post("/demo/reset", json={"fast_forward_to": target})
+        assert r.status_code == 400
+        assert _sha256(dual_env["dev_db"]) == dev_hash_before
+        assert mc.get_model_version_by_alias("demo_ctrl_forecast", "champion").version == alias_before
+
+    # Mismatched target_series or registered_model must be rejected.
+    bad_series = tmp_path / "bad_series_seed.db"
+    shutil.copy2(dual_env["seed_db"], bad_series)
+    s = Store(bad_series)
+    s.set_state({"target_series": "other_series"})
+    s.commit()
+    s.close()
+
+    bad_model = tmp_path / "bad_model_seed.db"
+    shutil.copy2(dual_env["seed_db"], bad_model)
+    s = Store(bad_model)
+    s.set_state({"registered_model": "other_model"})
+    s.commit()
+    s.close()
+
+    for bad_seed in (bad_series, bad_model):
+        monkeypatch.setenv("BLOODCAST_DEV_SEED_DB", str(bad_seed))
+        api_mod._DEMO_CONTROLLERS.clear()
+        r = client.post("/demo/reset", json={"fast_forward_to": "2019-01-01"})
+        assert r.status_code == 400
+        assert _sha256(dual_env["dev_db"]) == dev_hash_before
+        assert mc.get_model_version_by_alias("demo_ctrl_forecast", "champion").version == alias_before

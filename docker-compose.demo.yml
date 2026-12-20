@@ -4,8 +4,10 @@
 # Single-writer rule: the background `scheduler` service is disabled in this overlay so
 # `DemoController` (inside `api`) is the sole writer to `/ops/dev_replay_2018.db`.
 #
-# Fresh-volume initialization (run in a disposable Compose project or against a new store dir):
-#   python tools/init_demo_env.py --config configs/public/ops_zenodo_dev2018.yaml \
+# Fresh-volume initialization (run inside a one-off `api` container so it writes to the named
+# `ops-data` volume and uses the Compose MLflow service; a host `/ops` directory does not populate it):
+#   docker compose -f docker-compose.yml -f docker-compose.demo.yml run --rm --no-deps api \
+#     python tools/init_demo_env.py --config configs/public/ops_zenodo_dev2018.yaml \
 #     --out-dir /ops --dev-milestone 2018-04-25
 #
 # Run:

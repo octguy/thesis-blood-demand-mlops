@@ -8,9 +8,11 @@ challenger proposals stay fast and responsive.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
+import sqlite3
 import threading
 from contextlib import contextmanager
 from pathlib import Path
@@ -28,6 +30,8 @@ from .daily import (
     run_day,
 )
 from .store import Store
+
+_LOG = logging.getLogger(__name__)
 
 # Pre-approved cross-family demo presets using standard pipeline columns.
 # Each entry explicitly declares `columns` and `status: approved` per `ops/candidates.py`.
@@ -155,6 +159,7 @@ class DemoController:
         prev_store = ctx.store
         ctx.store = store
         try:
+            _publish_aliases(ctx)
             yield ctx
         finally:
             try:
@@ -175,26 +180,100 @@ class DemoController:
             )
         return self.seed_db_path
 
+    def _validate_seed_db(self, seed_path: Path, ops: dict[str, Any]) -> None:
+        """Verify that a Dev seed DB matches the configured profile and clean bootstrap state."""
+        try:
+            s = Store(seed_path, readonly=True)
+        except sqlite3.Error as exc:
+            raise ValueError(f"Invalid Dev seed database {seed_path}: {exc}") from exc
+        try:
+            try:
+                st = s.get_state()
+                fc_count = int(s.query("SELECT COUNT(*) AS n FROM forecasts")[0]["n"])
+            except sqlite3.Error as exc:
+                raise ValueError(f"Invalid Dev seed database {seed_path}: {exc}") from exc
+        finally:
+            s.conn.close()
+
+        if not st:
+            raise ValueError(f"Dev seed database {seed_path} has empty state.")
+        if st.get("target_series") != ops["target_series"]:
+            raise ValueError(
+                f"Dev seed target_series {st.get('target_series')!r} does not match "
+                f"config {ops['target_series']!r}."
+            )
+        sim_start = str(pd.Timestamp(ops["simulation"]["start"]).date())
+        sim_end = str(pd.Timestamp(ops["simulation"]["end"]).date())
+        if st.get("ops_start") != sim_start:
+            raise ValueError(
+                f"Dev seed ops_start {st.get('ops_start')!r} does not match config {sim_start!r}."
+            )
+        if st.get("ops_end") is not None and str(st.get("ops_end")) != sim_end:
+            raise ValueError(
+                f"Dev seed ops_end {st.get('ops_end')!r} does not match config {sim_end!r}."
+            )
+        seed_q = [float(q) for q in (st.get("quantiles") or [])]
+        cfg_q = [float(q) for q in ops["quantiles"]]
+        if seed_q != cfg_q:
+            raise ValueError(
+                f"Dev seed quantiles {seed_q!r} do not match config {cfg_q!r}."
+            )
+        if (
+            st.get("registered_model") is not None
+            and st.get("registered_model") != ops["registered_model"]
+        ):
+            raise ValueError(
+                f"Dev seed registered_model {st.get('registered_model')!r} does not match "
+                f"config {ops['registered_model']!r}."
+            )
+        champion = st.get("champion")
+        if not champion:
+            raise ValueError("Dev seed database is missing a bootstrapped champion version.")
+        if st.get("challenger") is not None:
+            raise ValueError(
+                f"Dev seed database must not have an active challenger ({st.get('challenger')!r})."
+            )
+        if (
+            st.get("initial_version") is not None
+            and str(st.get("initial_version")) != str(champion)
+        ):
+            raise ValueError(
+                f"Dev seed champion {champion!r} does not match initial_version "
+                f"{st.get('initial_version')!r}."
+            )
+        if st.get("champion_spec") != ops["model"]:
+            raise ValueError("Dev seed champion_spec does not match configured model spec.")
+        if st.get("last_run_day") is not None:
+            raise ValueError(
+                f"Dev seed database must be at clean bootstrap state (last_run_day=None), "
+                f"got {st.get('last_run_day')!r}."
+            )
+        if fc_count != 0:
+            raise ValueError(
+                f"Dev seed database must have 0 forecasts, got {fc_count}."
+            )
+
     def _parse_reset_target(
         self, fast_forward_to: str | None
     ) -> tuple[pd.Timestamp, pd.Timestamp, pd.Timestamp]:
         ops = yaml.safe_load(Path(self.config_path).read_text(encoding="utf-8"))
         sim_start = pd.Timestamp(ops["simulation"]["start"])
         sim_end = pd.Timestamp(ops["simulation"]["end"])
-        if fast_forward_to is None or str(fast_forward_to).strip() == "":
+        if fast_forward_to is None:
             return sim_start, sim_start, sim_end
-        raw = str(fast_forward_to).strip()
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+        if not isinstance(fast_forward_to, str) or not re.fullmatch(
+            r"\d{4}-\d{2}-\d{2}", fast_forward_to
+        ):
             raise ValueError(
-                f"Invalid reset date {fast_forward_to!r}; expected strict YYYY-MM-DD format."
+                f"Invalid reset date {fast_forward_to!r}; expected strict YYYY-MM-DD format or null."
             )
         try:
-            target = pd.Timestamp(raw)
+            target = pd.Timestamp(fast_forward_to)
         except ValueError as exc:
             raise ValueError(f"Invalid calendar date {fast_forward_to!r}: {exc}") from exc
         if target < sim_start or target > sim_end:
             raise ValueError(
-                f"Reset date {raw} is outside simulation bounds "
+                f"Reset date {fast_forward_to} is outside simulation bounds "
                 f"[{sim_start.date()}, {sim_end.date()}]."
             )
         return target, sim_start, sim_end
@@ -205,11 +284,39 @@ class DemoController:
 
         # Restore from seed if dev DB does not exist yet (fail closed when seed is configured but missing).
         if not self.dev_db_path.exists() and self.seed_db_path is not None:
+            ops = yaml.safe_load(Path(self.config_path).read_text(encoding="utf-8"))
             seed = self._require_seed_exists()
+            self._validate_seed_db(seed, ops)
             self.dev_db_path.parent.mkdir(parents=True, exist_ok=True)
             tmp_path = self.dev_db_path.with_name(f".{self.dev_db_path.name}.init.tmp")
-            shutil.copy2(seed, tmp_path)
-            os.replace(tmp_path, self.dev_db_path)
+            for p in (tmp_path, Path(f"{tmp_path}-wal"), Path(f"{tmp_path}-shm")):
+                if p.exists():
+                    p.unlink()
+            try:
+                shutil.copy2(seed, tmp_path)
+                sim_end = (ops.get("simulation") or {}).get("end")
+                tmp_store = Store(tmp_path)
+                try:
+                    updates: dict[str, Any] = {
+                        "aliases_pending": True,
+                        "run_mode": "demo",
+                    }
+                    if sim_end:
+                        updates["ops_end"] = str(sim_end)
+                    tmp_store.set_state(updates)
+                    tmp_store.commit()
+                finally:
+                    tmp_store.close()
+                for suffix in ("-wal", "-shm"):
+                    side = Path(f"{tmp_path}{suffix}")
+                    if side.exists():
+                        side.unlink()
+                os.replace(tmp_path, self.dev_db_path)
+            except Exception:
+                for p in (tmp_path, Path(f"{tmp_path}-wal"), Path(f"{tmp_path}-shm")):
+                    if p.exists():
+                        p.unlink()
+                raise
 
         ctx = load_context(self.config_path, store_path=self.dev_db_path)
         try:
@@ -377,8 +484,10 @@ class DemoController:
         """Atomically reset the Dev DB from its configured seed snapshot and optionally
         fast-forward to a validated milestone date (zero side effects on failure)."""
         with self._lock:
+            ops = yaml.safe_load(Path(self.config_path).read_text(encoding="utf-8"))
             self._validate_paths()
             seed = self._require_seed_exists()
+            self._validate_seed_db(seed, ops)
             target, _sim_start, sim_end = self._parse_reset_target(fast_forward_to)
 
             # Stage and fast-forward completely in a sibling temp DB before touching live Dev or aliases.
@@ -419,6 +528,10 @@ class DemoController:
                     stage_ctx.store.set_state({"aliases_pending": True})
                     stage_ctx.store.commit()
                     st = stage_ctx.store.get_state()
+                    if st.get("last_run_day") != str(target.date()):
+                        raise ValueError(
+                            f"Staged reset ended on {st.get('last_run_day')!r}, expected {target.date()}."
+                        )
                 finally:
                     stage_ctx.registry.set_alias = orig_set_alias
                     stage_ctx.registry.delete_alias = orig_del_alias
@@ -429,7 +542,8 @@ class DemoController:
                         p.unlink()
                 raise
 
-            # Staging succeeded completely: atomically swap DB file and reconcile MLflow aliases.
+            # Staging succeeded completely: atomically swap DB file and reconcile MLflow aliases
+            # without calling load_context() again (avoids a redundant remote tracking call post-swap).
             self._close_unlocked()
             for suffix in ("-wal", "-shm"):
                 side = Path(f"{self.dev_db_path}{suffix}")
@@ -437,20 +551,27 @@ class DemoController:
                     side.unlink()
             os.replace(stage_db, self.dev_db_path)
 
-            live_ctx = load_context(
-                self.config_path, store_path=self.dev_db_path, sync_aliases=False
-            )
+            live_store = Store(self.dev_db_path)
+            stage_ctx.store = live_store
             try:
-                _publish_aliases(live_ctx)
-                st = live_ctx.store.get_state()
+                try:
+                    _publish_aliases(stage_ctx)
+                except Exception:
+                    _LOG.exception(
+                        "MLflow alias sync failed after committed Dev reset; leaving aliases_pending=True"
+                    )
+                st = stage_ctx.store.get_state()
             finally:
-                live_ctx.store.close()
-            self._ctx = live_ctx
+                live_store.close()
+            self._ctx = stage_ctx
 
+            pending = bool(st.get("aliases_pending", False))
             return {
                 "reset": True,
                 "days_stepped": stepped,
                 "last_run_day": st.get("last_run_day"),
                 "champion": st.get("champion"),
                 "challenger": st.get("challenger"),
+                "aliases_pending": pending,
+                "alias_sync_status": "pending" if pending else "synced",
             }
