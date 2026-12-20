@@ -12,7 +12,7 @@
 
 ## 📖 Thuật ngữ trong tài liệu này
 
-> Chỉ gồm các từ **mới** chưa được giải thích ở [tài liệu 01](01-thiet-ke-gitops-argocd.md).
+> Chỉ gồm các từ **mới** chưa được giải thích ở các tài liệu trước.
 
 | Thuật ngữ | Viết đầy đủ | Giải thích dễ hiểu |
 |---|---|---|
