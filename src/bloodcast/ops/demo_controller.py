@@ -9,6 +9,7 @@ challenger proposals stay fast and responsive.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import threading
 from contextlib import contextmanager
@@ -16,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
+import yaml
 
 from .daily import (
     Context,
@@ -160,18 +162,54 @@ class DemoController:
             finally:
                 ctx.store = prev_store
 
+    def _require_seed_exists(self) -> Path:
+        if self.seed_db_path is None:
+            raise ValueError(
+                "Reset requires a configured seed_db_path (BLOODCAST_DEV_SEED_DB) "
+                "so existing MLflow models are never deleted unexpectedly."
+            )
+        if not self.seed_db_path.exists():
+            raise FileNotFoundError(
+                f"Configured Dev seed store does not exist: {self.seed_db_path}. "
+                "Refusing to recreate or delete MLflow models."
+            )
+        return self.seed_db_path
+
+    def _parse_reset_target(
+        self, fast_forward_to: str | None
+    ) -> tuple[pd.Timestamp, pd.Timestamp, pd.Timestamp]:
+        ops = yaml.safe_load(Path(self.config_path).read_text(encoding="utf-8"))
+        sim_start = pd.Timestamp(ops["simulation"]["start"])
+        sim_end = pd.Timestamp(ops["simulation"]["end"])
+        if fast_forward_to is None or str(fast_forward_to).strip() == "":
+            return sim_start, sim_start, sim_end
+        raw = str(fast_forward_to).strip()
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+            raise ValueError(
+                f"Invalid reset date {fast_forward_to!r}; expected strict YYYY-MM-DD format."
+            )
+        try:
+            target = pd.Timestamp(raw)
+        except ValueError as exc:
+            raise ValueError(f"Invalid calendar date {fast_forward_to!r}: {exc}") from exc
+        if target < sim_start or target > sim_end:
+            raise ValueError(
+                f"Reset date {raw} is outside simulation bounds "
+                f"[{sim_start.date()}, {sim_end.date()}]."
+            )
+        return target, sim_start, sim_end
+
     def _ensure_ctx_unlocked(self) -> Context:
         if self._ctx is not None:
             return self._ctx
 
-        # Restore from seed if dev DB does not exist yet
-        if (
-            not self.dev_db_path.exists()
-            and self.seed_db_path is not None
-            and self.seed_db_path.exists()
-        ):
+        # Restore from seed if dev DB does not exist yet (fail closed when seed is configured but missing).
+        if not self.dev_db_path.exists() and self.seed_db_path is not None:
+            seed = self._require_seed_exists()
             self.dev_db_path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(self.seed_db_path, self.dev_db_path)
+            tmp_path = self.dev_db_path.with_name(f".{self.dev_db_path.name}.init.tmp")
+            shutil.copy2(seed, tmp_path)
+            os.replace(tmp_path, self.dev_db_path)
 
         ctx = load_context(self.config_path, store_path=self.dev_db_path)
         try:
@@ -179,9 +217,6 @@ class DemoController:
             if not st:
                 start = ctx.ops["simulation"]["start"]
                 bootstrap(ctx, start)
-                if self.seed_db_path is not None and not self.seed_db_path.exists():
-                    self.seed_db_path.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(self.dev_db_path, self.seed_db_path)
             else:
                 sim_end = (ctx.ops.get("simulation") or {}).get("end")
                 updates: dict[str, Any] = {}
@@ -339,79 +374,83 @@ class DemoController:
                 return propose_challenger(ctx, spec, reason=reason)
 
     def reset(self, fast_forward_to: str | None = None) -> dict[str, Any]:
-        """Reset the Dev DB cleanly (sub-second from seed snapshot if available) and optionally
-        fast-forward to a milestone date (e.g. `2018-04-28`)."""
+        """Atomically reset the Dev DB from its configured seed snapshot and optionally
+        fast-forward to a validated milestone date (zero side effects on failure)."""
         with self._lock:
             self._validate_paths()
-            self._close_unlocked()
-            if self.seed_db_path is not None and self.seed_db_path.exists():
-                self.dev_db_path.parent.mkdir(parents=True, exist_ok=True)
-                tmp_path = self.dev_db_path.with_name(
-                    f".{self.dev_db_path.name}.restore.tmp"
+            seed = self._require_seed_exists()
+            target, _sim_start, sim_end = self._parse_reset_target(fast_forward_to)
+
+            # Stage and fast-forward completely in a sibling temp DB before touching live Dev or aliases.
+            self.dev_db_path.parent.mkdir(parents=True, exist_ok=True)
+            stage_db = self.dev_db_path.with_name(f".{self.dev_db_path.name}.stage.tmp")
+            for p in (stage_db, Path(f"{stage_db}-wal"), Path(f"{stage_db}-shm")):
+                if p.exists():
+                    p.unlink()
+
+            shutil.copy2(seed, stage_db)
+            stage_ctx = None
+            stepped = 0
+            try:
+                stage_ctx = load_context(
+                    self.config_path, store_path=stage_db, sync_aliases=False
                 )
-                shutil.copy2(self.seed_db_path, tmp_path)
-                # Remove stale WAL/SHM files before atomically replacing the DB file.
-                for suffix in ("-wal", "-shm"):
-                    p = Path(f"{self.dev_db_path}{suffix}")
-                    if p.exists():
-                        p.unlink()
-                os.replace(tmp_path, self.dev_db_path)
-                ctx = load_context(self.config_path, store_path=self.dev_db_path)
+                orig_set_alias = stage_ctx.registry.set_alias
+                orig_del_alias = stage_ctx.registry.delete_alias
+                # Suppress live MLflow alias writes while staging so a mid-reset error leaves aliases untouched.
+                stage_ctx.registry.set_alias = lambda _alias, _ver: None
+                stage_ctx.registry.delete_alias = lambda _alias: None
                 try:
-                    ctx.store.set_state(
+                    stage_ctx.store.set_state(
                         {
                             "run_mode": "demo",
-                            "ops_end": str(ctx.ops["simulation"]["end"]),
+                            "ops_end": str(sim_end.date()),
                             "replay_completed": False,
                             "aliases_pending": True,
                         }
                     )
-                    ctx.store.commit()
-                    _publish_aliases(ctx)
+                    stage_ctx.store.commit()
+                    while True:
+                        nxt, end = self._next_day_unlocked(stage_ctx)
+                        if nxt is None or nxt > target:
+                            break
+                        self._run_one_unlocked(stage_ctx, nxt, end)
+                        stepped += 1
+                    stage_ctx.store.set_state({"aliases_pending": True})
+                    stage_ctx.store.commit()
+                    st = stage_ctx.store.get_state()
                 finally:
-                    ctx.store.close()
-                self._ctx = ctx
-            else:
-                ctx = load_context(
-                    self.config_path, reset=True, store_path=self.dev_db_path
-                )
-                try:
-                    bootstrap(ctx, ctx.ops["simulation"]["start"])
-                    ctx.store.set_state(
-                        {
-                            "run_mode": "demo",
-                            "ops_end": str(ctx.ops["simulation"]["end"]),
-                            "replay_completed": False,
-                        }
-                    )
-                    ctx.store.commit()
-                finally:
-                    ctx.store.close()
-                if self.seed_db_path is not None:
-                    self.seed_db_path.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(self.dev_db_path, self.seed_db_path)
-                self._ctx = ctx
+                    stage_ctx.registry.set_alias = orig_set_alias
+                    stage_ctx.registry.delete_alias = orig_del_alias
+                    stage_ctx.store.close()
+            except Exception:
+                for p in (stage_db, Path(f"{stage_db}-wal"), Path(f"{stage_db}-shm")):
+                    if p.exists():
+                        p.unlink()
+                raise
 
-            # Always run at least day 1 so Streamlit has a forecast immediately after reset
-            with self._borrow_ctx_unlocked() as bctx:
-                target = (
-                    pd.Timestamp(fast_forward_to)
-                    if fast_forward_to
-                    else pd.Timestamp(bctx.ops["simulation"]["start"])
-                )
-                stepped = 0
-                while True:
-                    nxt, end = self._next_day_unlocked(bctx)
-                    if nxt is None or nxt > target:
-                        break
-                    self._run_one_unlocked(bctx, nxt, end)
-                    stepped += 1
+            # Staging succeeded completely: atomically swap DB file and reconcile MLflow aliases.
+            self._close_unlocked()
+            for suffix in ("-wal", "-shm"):
+                side = Path(f"{self.dev_db_path}{suffix}")
+                if side.exists():
+                    side.unlink()
+            os.replace(stage_db, self.dev_db_path)
 
-                st = bctx.store.get_state()
-                return {
-                    "reset": True,
-                    "days_stepped": stepped,
-                    "last_run_day": st.get("last_run_day"),
-                    "champion": st.get("champion"),
-                    "challenger": st.get("challenger"),
-                }
+            live_ctx = load_context(
+                self.config_path, store_path=self.dev_db_path, sync_aliases=False
+            )
+            try:
+                _publish_aliases(live_ctx)
+                st = live_ctx.store.get_state()
+            finally:
+                live_ctx.store.close()
+            self._ctx = live_ctx
+
+            return {
+                "reset": True,
+                "days_stepped": stepped,
+                "last_run_day": st.get("last_run_day"),
+                "champion": st.get("champion"),
+                "challenger": st.get("challenger"),
+            }

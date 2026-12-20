@@ -15,14 +15,35 @@ Example (disposable directory):
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import tempfile
 from pathlib import Path
 
+from mlflow.exceptions import MlflowException
+from mlflow.tracking import MlflowClient
 import pandas as pd
 import yaml
 
 from bloodcast.ops.daily import bootstrap, load_context, run_day
+
+
+def _check_registry_clear(tracking_uri: str, model_names: list[str], force: bool) -> None:
+    """Refuse to overwrite occupied MLflow registered models unless `force=True`."""
+    if force:
+        return
+    client = MlflowClient(tracking_uri=tracking_uri)
+    for name in model_names:
+        try:
+            client.get_registered_model(name)
+        except MlflowException as exc:
+            if getattr(exc, "error_code", None) == "RESOURCE_DOES_NOT_EXIST":
+                continue
+            raise
+        raise FileExistsError(
+            f"Refusing to overwrite existing MLflow registered model {name!r} at {tracking_uri}. "
+            "Pass --force or use an isolated tracking URI / model namespace."
+        )
 
 
 def _build_prod_adaptive6_config(base_cfg: Path, tmp_dir: Path) -> Path:
@@ -57,7 +78,6 @@ def init_demo_env(
 ) -> dict[str, Path]:
     cfg = Path(config_path).resolve()
     out = Path(out_dir).resolve()
-    out.mkdir(parents=True, exist_ok=True)
 
     prod_db = out / "prod_zenodo_2018.db"
     seed_db = out / "dev_replay_2018_seed.db"
@@ -72,6 +92,15 @@ def init_demo_env(
     base_ops = yaml.safe_load(cfg.read_text(encoding="utf-8"))
     sim_start = str(base_ops["simulation"]["start"])
     sim_end = str(base_ops["simulation"]["end"])
+    tracking_uri = os.environ.get("MLFLOW_TRACKING_URI") or str(base_ops["mlflow_tracking_uri"])
+    dev_model_name = str(base_ops.get("registered_model", "bloodcast"))
+    prod_model_name = f"{dev_model_name}_prod_adaptive6"
+    if dev_model_name == prod_model_name:
+        raise ValueError("Production and Dev registered model names must differ.")
+
+    # Fail closed BEFORE creating output dirs or calling reset=True (which deletes MLflow models).
+    _check_registry_clear(tracking_uri, [prod_model_name, dev_model_name], force=force)
+    out.mkdir(parents=True, exist_ok=True)
 
     # 1. Production completed snapshot (Adaptive 6, isolated registered model name)
     with tempfile.TemporaryDirectory() as tmp:

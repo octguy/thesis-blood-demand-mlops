@@ -44,6 +44,7 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY src ./src
 COPY configs ./configs
+COPY tools/init_demo_env.py ./tools/init_demo_env.py
 RUN pip install --no-deps . \
     && pip check \
     && python -c "import lightgbm, xgboost" \

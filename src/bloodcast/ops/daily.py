@@ -89,7 +89,11 @@ def _commit(ctx: Context, aliases_changed: bool) -> None:
 
 
 def load_context(
-    config_path: str, reset: bool = False, store_path: str | Path | None = None
+    config_path: str,
+    reset: bool = False,
+    store_path: str | Path | None = None,
+    *,
+    sync_aliases: bool = True,
 ) -> Context:
     """Đọc cấu hình và dữ liệu. `reset=True` xóa kho vận hành và registered model để bắt đầu từ đầu."""
     ops = yaml.safe_load(Path(config_path).read_text(encoding="utf-8"))
@@ -152,7 +156,8 @@ def load_context(
         store,
         Registry(model_name),
     )
-    _publish_aliases(ctx)
+    if sync_aliases:
+        _publish_aliases(ctx)
     return ctx
 
 

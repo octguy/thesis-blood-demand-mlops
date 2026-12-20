@@ -434,7 +434,7 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
       <input type="range" class="scrubber" id="scrubber" aria-label="Ngày phát lại" min="0" max="0" value="0" />
       <canvas id="markerCanvas"></canvas>
     </div>
-    <div class="chips" id="milestoneChips"><span class="chips-lbl">Mốc nhanh:</span></div>
+    <div class="chips" id="milestoneChips"><span class="chips-lbl">Mốc nhanh (điều hướng lịch sử):</span></div>
   </div>
 
   <div class="tabs">
@@ -897,8 +897,9 @@ const BUNDLE = {safe_json};
     const aHist = alerts.slice(0, aEnd);
     const eHist = events.slice(0, eEnd);
 
+    const curKind = (meta.version_kinds && meta.version_kinds[curFc.v]) || meta.champion_kind || "—";
     $("pillDate").textContent = dowName + ", " + fmtDMY(ds);
-    $("pillChamp").textContent = "Champion v" + curFc.v + " (" + (meta.champion_kind || "—") + ")";
+    $("pillChamp").textContent = "Champion v" + curFc.v + " (" + curKind + ")";
     scrubber.value = idx;
     scrubber.setAttribute("aria-valuetext", fmtDMY(ds));
     $("btnPrev").disabled = $("btnRewind").disabled = $("btnReset").disabled = idx === 0;
@@ -1531,8 +1532,9 @@ const BUNDLE = {safe_json};
       if (ti != null && e.d > curD && ti < best) best = ti;
     }});
     alerts.forEach(a => {{
-      const ti = fcDateIdx.get(a.d);
-      if (ti != null && a.d > curD && ti < best) best = ti;
+      // Alerts on date a.d become knowable/visible starting on the first forecast day strictly after a.d.
+      const ti = fc.findIndex(f => f.d > a.d);
+      if (ti >= 0 && ti > idx && ti < best) best = ti;
     }});
     setIdx(best);
   }};

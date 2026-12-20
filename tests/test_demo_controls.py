@@ -521,8 +521,10 @@ def test_audit_path_isolation_and_forced_alias_reset(dual_env, monkeypatch):
     spy_calls: list[tuple[str, str]] = []
     orig_load = dc_mod.load_context
 
-    def _wrapped_load(cfg_path, reset=False, store_path=None):
-        ctx = orig_load(cfg_path, reset=reset, store_path=store_path)
+    def _wrapped_load(cfg_path, reset=False, store_path=None, sync_aliases=True):
+        ctx = orig_load(
+            cfg_path, reset=reset, store_path=store_path, sync_aliases=sync_aliases
+        )
         orig_set = ctx.registry.set_alias
 
         def _spy_set(alias, version):
@@ -538,7 +540,7 @@ def test_audit_path_isolation_and_forced_alias_reset(dual_env, monkeypatch):
     assert any(alias == "champion" for alias, _ in spy_calls), (
         f"Expected forced alias reconciliation on seed reset, got {spy_calls}"
     )
-    assert not dual_env["dev_db"].with_name(f".{dual_env['dev_db'].name}.restore.tmp").exists()
+    assert not dual_env["dev_db"].with_name(f".{dual_env['dev_db'].name}.stage.tmp").exists()
 
 
 def test_audit_planner_framing_and_replay_player_fixes():
@@ -645,3 +647,290 @@ def test_dashboard_defaults_to_live_and_isolates_recorded_demo(monkeypatch):
     app.sidebar.radio[0].set_value("live").run()
     assert not app.exception and not app.get("iframe")
     assert requests[4:] == [("/snapshot", "prod")]
+
+
+# ---------------------------------------------------------------------------
+# Post-audit acceptance tests (P1 blockers + P2 concurrency & fidelity)
+# ---------------------------------------------------------------------------
+
+
+def test_p1_base_compose_profile_routing_and_stale_sibling(tmp_path, monkeypatch):
+    # Profile mapping check when BLOODCAST_DB is unset/blank
+    monkeypatch.delenv("BLOODCAST_DB", raising=False)
+    monkeypatch.setenv("BLOODCAST_STORE_DIR", "/ops")
+    monkeypatch.setenv("OPS_CONFIG", "configs/public/ops_zenodo_dev2018.yaml")
+    assert api_mod._db_path("prod") == api_mod.Path("/ops/public_zenodo_dev2018.db")
+    monkeypatch.setenv("OPS_CONFIG", "configs/public/ops_zenodo_daily.yaml")
+    assert api_mod._db_path("prod") == api_mod.Path("/ops/public_zenodo.db")
+
+    # End-to-end writer/API routing with a stale sibling under public_zenodo.db
+    store_dir = tmp_path / "ops"
+    store_dir.mkdir()
+    _fake_zenodo(tmp_path / "fake.csv")
+    pipe = {
+        "models": [],
+        "source": {"name": "zenodo_platelet", "path": str(tmp_path / "fake.csv"), "start_date": "2017-01-01"},
+        "features": {"lags": [1, 7], "rolling_windows": [7], "weekday_indicators": True, "exogenous": [], "same_day_exogenous": False},
+    }
+    (tmp_path / "pipe.yaml").write_text(yaml.safe_dump(pipe), encoding="utf-8")
+    mlflow_uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
+    ops = {
+        "pipeline_config": str(tmp_path / "pipe.yaml"),
+        "target_series": "platelet_total",
+        "quantiles": [0.1, 0.5, 0.9],
+        "experiment": "routing-test",
+        "store_name": "public_zenodo_dev2018",
+        "model": {"kind": "gradient_boosting", "params": {"max_iter": 10, "random_state": 0}},
+        "initial_validation": {"start": "2018-12-01", "end": "2018-12-31"},
+        "simulation": {"start": "2019-01-01", "end": "2019-01-31"},
+        "monitoring": {"window_days": 14, "psi_window_days": 28, "psi_bins": 5, "psi_reference_days": 180, "psi_every_days": 7, "rules": {"score_ratio_warning": 1.5, "coverage_drop": 0.15, "psi_warning": 0.1, "psi_critical": 0.25}},
+        "retraining": {"schedule_days": 25, "min_days_between": 7, "trigger_rules": ["error_too_high"], "gate": {"days": 14, "refit_days": 7, "tolerance": 0.5}, "shadow_days": 7},
+        "calibration": {"window_days": 14, "gamma": 0.01},
+        "registered_model": "routing_test_model",
+        "store_dir": str(store_dir),
+        "mlflow_tracking_uri": mlflow_uri,
+    }
+    cfg_path = tmp_path / "ops.yaml"
+    cfg_path.write_text(yaml.safe_dump(ops), encoding="utf-8")
+
+    # Seed a stale sibling DB at public_zenodo.db with a bogus old date
+    from bloodcast.ops.store import Store
+
+    stale = Store(store_dir / "public_zenodo.db")
+    stale.set_state({"champion": "999", "last_run_day": "2017-01-01"})
+    stale.insert(
+        "forecasts",
+        {"target_date": "2017-01-01", "series": "platelet_total", "role": "champion", "model_version": "999", "lower": 1.0, "forecast": 2.0, "upper": 3.0, "served_lower": None, "served_upper": None, "created_for": "2017-01-01"},
+        replace=True,
+    )
+    stale.close()
+
+    old_uri = mlflow.get_tracking_uri()
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", mlflow_uri)
+    monkeypatch.setenv("BLOODCAST_STORE_DIR", str(store_dir))
+    monkeypatch.setenv("OPS_CONFIG", str(cfg_path))
+    monkeypatch.setenv("BLOODCAST_DB", "")
+    mlflow.set_tracking_uri(mlflow_uri)
+    api_mod._SNAPSHOT_CACHE.clear()
+    api_mod._BUNDLE_CACHE.clear()
+    try:
+        ctx = load_context(str(cfg_path), reset=True)
+        bootstrap(ctx, "2019-01-01")
+        run_day(ctx, "2019-01-01")
+        ctx.store.close()
+
+        client = TestClient(api_mod.app)
+        h = client.get("/health")
+        s = client.get("/snapshot")
+        b = client.get("/replay/bundle")
+        assert h.status_code == 200 and s.status_code == 200 and b.status_code == 200
+        assert h.json()["latest_forecast_date"] == "2019-01-01"
+        assert s.json()["state"]["champion"] == "1"
+        assert s.json()["latest"]["target_date"] == "2019-01-01"
+        assert b.json()["forecasts"][-1]["d"] == "2019-01-01"
+    finally:
+        mlflow.set_tracking_uri(old_uri)
+
+
+def test_p1_init_demo_refuses_occupied_registry_and_missing_seed_fails_closed(dual_env, tmp_path, monkeypatch):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("init_demo_env", "tools/init_demo_env.py")
+    assert spec is not None and spec.loader is not None
+    init_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(init_mod)
+
+    from mlflow.tracking import MlflowClient
+
+    # Dual_env already populated registered model `demo_ctrl_forecast` v1.
+    client = MlflowClient()
+    versions_before = [v.version for v in client.search_model_versions("name='demo_ctrl_forecast'")]
+    assert versions_before
+    fresh_out = tmp_path / "empty_demo_out"
+
+    with pytest.raises(FileExistsError, match="MLflow registered model"):
+        init_mod.init_demo_env(dual_env["cfg"], fresh_out, force=False)
+
+    assert not fresh_out.exists()
+    versions_after = [v.version for v in client.search_model_versions("name='demo_ctrl_forecast'")]
+    assert versions_after == versions_before
+
+    # Missing seed fails closed in DemoController.reset without deleting MLflow models or Dev DB
+    from bloodcast.ops import demo_controller as dc_mod
+
+    missing_seed = tmp_path / "nonexistent_seed.db"
+    dev_hash_before = _sha256(dual_env["dev_db"])
+    ctrl = dc_mod.DemoController(
+        dual_env["cfg"], dual_env["dev_db"], missing_seed, prod_db_path=dual_env["prod_db"]
+    )
+    with pytest.raises(FileNotFoundError, match="seed"):
+        ctrl.reset()
+    assert _sha256(dual_env["dev_db"]) == dev_hash_before
+    assert [v.version for v in client.search_model_versions("name='demo_ctrl_forecast'")] == versions_before
+
+
+def test_p1_failed_reset_preserves_dev_history_and_aliases(dual_env, monkeypatch):
+    from mlflow.tracking import MlflowClient
+
+    from bloodcast.ops import demo_controller as dc_mod
+    from bloodcast.ops.store import Store
+
+    monkeypatch.setenv("BLOODCAST_DB", str(dual_env["prod_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_DB", str(dual_env["dev_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_SEED_DB", str(dual_env["seed_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_CONFIG", str(dual_env["cfg"]))
+    monkeypatch.setenv("BLOODCAST_DEMO_CONTROLS", "1")
+    api_mod._DEMO_CONTROLLERS.clear()
+
+    client = TestClient(api_mod.app)
+    assert client.post("/demo/step", json={"days": 5}).status_code == 200
+    assert client.get("/state", params={"env": "dev"}).json()["last_run_day"] == "2019-01-05"
+
+    # Stamp a distinguishable sentinel alias version check
+    mc = MlflowClient()
+    alias_before = mc.get_model_version_by_alias("demo_ctrl_forecast", "champion").version
+    dev_hash_before = _sha256(dual_env["dev_db"])
+    s = Store(dual_env["dev_db"], readonly=True)
+    fc_before = s.query("SELECT COUNT(*) AS n FROM forecasts")[0]["n"]
+    s.conn.close()
+
+    # (a) Malformed date + (b) out-of-range dates
+    for bad in ("not-a-date", "2019/01/03", "2018-12-31", "2025-01-01"):
+        r = client.post("/demo/reset", json={"fast_forward_to": bad})
+        assert r.status_code == 400, f"Expected 400 for {bad!r}, got {r.status_code}"
+        assert _sha256(dual_env["dev_db"]) == dev_hash_before
+        assert mc.get_model_version_by_alias("demo_ctrl_forecast", "champion").version == alias_before
+
+    # (c) Failure mid-fast-forward during staging leaves live Dev DB & aliases untouched
+    orig_run_day = dc_mod.run_day
+    calls = {"n": 0}
+
+    def _boom_on_second(ctx, day):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise RuntimeError("simulated fast-forward failure")
+        return orig_run_day(ctx, day)
+
+    monkeypatch.setattr(dc_mod, "run_day", _boom_on_second)
+    r_fail = client.post("/demo/reset", json={"fast_forward_to": "2019-01-04"})
+    assert r_fail.status_code == 400
+    assert "simulated fast-forward failure" in r_fail.json()["detail"]
+    assert _sha256(dual_env["dev_db"]) == dev_hash_before
+    assert mc.get_model_version_by_alias("demo_ctrl_forecast", "champion").version == alias_before
+    s = Store(dual_env["dev_db"], readonly=True)
+    assert s.query("SELECT COUNT(*) AS n FROM forecasts")[0]["n"] == fc_before
+    s.conn.close()
+    assert not dual_env["dev_db"].with_name(f".{dual_env['dev_db'].name}.stage.tmp").exists()
+
+
+def test_p2_controller_creation_serialization_and_consistent_snapshot_reads(dual_env, monkeypatch):
+    import threading
+
+    from bloodcast.ops import demo_controller as dc_mod
+    from bloodcast.ops.store import Store
+
+    monkeypatch.setenv("BLOODCAST_DB", str(dual_env["prod_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_DB", str(dual_env["dev_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_SEED_DB", str(dual_env["seed_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_CONFIG", str(dual_env["cfg"]))
+    monkeypatch.setenv("BLOODCAST_DEMO_CONTROLS", "1")
+    api_mod._DEMO_CONTROLLERS.clear()
+
+    # Race two simultaneous first callers through _demo_controller()
+    created: list[object] = []
+
+    class _FakeCtrl:
+        def __init__(self, *args, **kwargs):
+            created.append(self)
+
+        def _close_unlocked(self):
+            pass
+
+    monkeypatch.setattr(dc_mod, "DemoController", _FakeCtrl)
+    barrier = threading.Barrier(2)
+    results: list[object] = []
+
+    def _get_ctrl():
+        barrier.wait()
+        results.append(api_mod._demo_controller())
+
+    t1 = threading.Thread(target=_get_ctrl)
+    t2 = threading.Thread(target=_get_ctrl)
+    t1.start()
+    t2.start()
+    t1.join()
+    t2.join()
+    assert len(results) == 2 and results[0] is results[1]
+    assert len(created) == 1
+
+    # Read consistency: commit a new day on a second WAL connection right after state is read
+    prod_db = dual_env["prod_db"]
+    w = Store(prod_db)
+    w.conn.execute("PRAGMA journal_mode=WAL")
+    w.commit()
+    w.conn.close()
+
+    api_mod._SNAPSHOT_CACHE.clear()
+    api_mod._BUNDLE_CACHE.clear()
+    orig_store_cls = api_mod.Store
+    injected = {"done": False, "target_date": "2019-01-04", "ver": "77"}
+
+    class _InterleavingStore(orig_store_cls):
+        def query(self, sql: str, params: tuple = ()) -> list[dict]:
+            rows = super().query(sql, params)
+            if not injected["done"] and "FROM state" in sql:
+                injected["done"] = True
+                td, ver = injected["target_date"], injected["ver"]
+                w2 = orig_store_cls(prod_db)
+                w2.set_state({"last_run_day": td, "champion": ver})
+                w2.insert(
+                    "forecasts",
+                    {"target_date": td, "series": "platelet_total", "role": "champion", "model_version": ver, "lower": 10.0, "forecast": 20.0, "upper": 30.0, "served_lower": None, "served_upper": None, "created_for": td},
+                    replace=True,
+                )
+                w2.commit()
+                w2.conn.close()
+            return rows
+
+    monkeypatch.setattr(api_mod, "Store", _InterleavingStore)
+    client = TestClient(api_mod.app)
+    snap = client.get("/snapshot", params={"env": "prod"}).json()
+    assert injected["done"] is True
+    # Because BEGIN holds one read snapshot, state AND latest MUST both be the old commit (2019-01-03).
+    assert snap["state"]["last_run_day"] == "2019-01-03"
+    assert snap["latest"]["target_date"] == "2019-01-03"
+    assert snap["latest"]["model_version"] == snap["state"]["champion"]
+
+    injected["done"] = False
+    injected["target_date"] = "2019-01-05"
+    injected["ver"] = "88"
+    api_mod._BUNDLE_CACHE.clear()
+    bundle = client.get("/replay/bundle", params={"env": "prod"}).json()
+    assert injected["done"] is True
+    # Because BEGIN holds one read snapshot, replay/bundle sees all-old 2019-01-04/v77 (not mixed with 2019-01-05/v88).
+    assert bundle["forecasts"][-1]["d"] == "2019-01-04"
+    assert bundle["forecasts"][-1]["v"] == "77"
+    assert all(f["d"] != "2019-01-05" for f in bundle["forecasts"])
+
+
+def test_p2_replay_bundle_version_kinds_and_causal_next_event(dual_env, monkeypatch):
+    from bloodcast.ops.store import Store
+    from bloodcast.replay_player import render_smooth_replay_html
+
+    s = Store(dual_env["prod_db"])
+    s.event("2019-01-02", "train", "2", reason="demo:ridge_resq", role="challenger (shadow)", model_kind="ridge_resq")
+    s.event("2019-01-03", "promote", "2", shadow_days=1, model_kind="ridge_resq")
+    s.close()
+
+    monkeypatch.setenv("BLOODCAST_DB", str(dual_env["prod_db"]))
+    api_mod._BUNDLE_CACHE.clear()
+    client = TestClient(api_mod.app)
+    bundle = client.get("/replay/bundle", params={"env": "prod"}).json()
+    vk = bundle["meta"]["version_kinds"]
+    assert vk["1"] == "gradient_boosting"
+    assert vk["2"] == "ridge_resq"
+
+    html = render_smooth_replay_html(bundle)
+    assert "meta.version_kinds[curFc.v]" in html
+    assert "fc.findIndex(f => f.d > a.d)" in html
+    assert "Mốc nhanh (điều hướng lịch sử):" in html

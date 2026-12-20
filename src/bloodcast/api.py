@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+import yaml
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from prometheus_client import (
@@ -66,7 +67,24 @@ async def _count(request: Request, call_next):
 
 def _db_path(env: str = "prod") -> Path:
     if env == "prod":
-        return Path(os.environ.get("BLOODCAST_DB", "data/ops/public_zenodo.db"))
+        raw = os.environ.get("BLOODCAST_DB", "").strip()
+        if raw:
+            return Path(raw)
+        ops_cfg = os.environ.get("OPS_CONFIG", "").strip()
+        if ops_cfg:
+            cfg_path = Path(ops_cfg)
+            if cfg_path.is_file():
+                ops = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+                store_name = ops.get("store_name")
+                if store_name:
+                    store_dir = Path(
+                        os.environ.get(
+                            "BLOODCAST_STORE_DIR", ops.get("store_dir", "data/ops")
+                        )
+                    )
+                    return store_dir / f"{store_name}.db"
+        store_dir = Path(os.environ.get("BLOODCAST_STORE_DIR", "data/ops"))
+        return store_dir / "public_zenodo_dev2018.db"
     if env == "dev":
         raw = os.environ.get("BLOODCAST_DEV_DB", "").strip()
         if not raw:
@@ -83,6 +101,7 @@ def _demo_enabled() -> bool:
     }
 
 
+_CTRL_LOCK = threading.Lock()
 _DEMO_CONTROLLERS: dict[tuple[str, str, str, str], Any] = {}
 
 
@@ -124,18 +143,19 @@ def _demo_controller():
         str(seed_resolved) if seed_resolved else "",
         str(prod_resolved),
     )
-    ctrl = _DEMO_CONTROLLERS.get(key)
-    if ctrl is None:
-        from .ops.demo_controller import DemoController
+    with _CTRL_LOCK:
+        ctrl = _DEMO_CONTROLLERS.get(key)
+        if ctrl is None:
+            from .ops.demo_controller import DemoController
 
-        ctrl = DemoController(
-            dev_cfg,
-            dev_resolved,
-            seed_resolved,
-            prod_db_path=prod_resolved,
-        )
-        _DEMO_CONTROLLERS[key] = ctrl
-    return ctrl
+            ctrl = DemoController(
+                dev_cfg,
+                dev_resolved,
+                seed_resolved,
+                prod_db_path=prod_resolved,
+            )
+            _DEMO_CONTROLLERS[key] = ctrl
+        return ctrl
 
 
 def _query(sql: str, params: tuple = (), env: str = "prod") -> list[dict]:
@@ -343,16 +363,18 @@ def snapshot(
     env: str = Query("prod", description="Environment: prod or dev"),
     days: int = Query(366, ge=1, le=366),
 ) -> dict:
-    """Batched read-only dashboard snapshot (single SQLite open, auto-invalidated on DB/WAL write)."""
-    path, sig = _db_sig(env)
+    """Batched read-only dashboard snapshot (single SQLite read transaction, DB/WAL-invalidated cache)."""
+    path, sig_before = _db_sig(env)
     key = (env, int(days))
     with _CACHE_LOCK:
         hit = _SNAPSHOT_CACHE.get(key)
-        if hit is not None and hit[0] == sig:
+        if hit is not None and hit[0] == sig_before:
             return hit[1]
 
     s = Store(path, readonly=True)
     try:
+        # Hold one deferred read transaction so all tables observe the same commit snapshot.
+        s.conn.execute("BEGIN")
         try:
             st_rows = s.query("SELECT key, value FROM state")
         except sqlite3.OperationalError:
@@ -393,7 +415,10 @@ def snapshot(
                 (s_start, s_end),
             )
     finally:
-        s.conn.close()
+        try:
+            s.conn.rollback()
+        finally:
+            s.conn.close()
 
     payload = {
         "env": env,
@@ -408,8 +433,10 @@ def snapshot(
         "shadow_champion": shadow_champ,
         "shadow_challenger": shadow_chall,
     }
-    with _CACHE_LOCK:
-        _SNAPSHOT_CACHE[key] = (sig, payload)
+    _, sig_after = _db_sig(env)
+    if sig_before == sig_after:
+        with _CACHE_LOCK:
+            _SNAPSHOT_CACHE[key] = (sig_after, payload)
     return payload
 
 
@@ -418,14 +445,16 @@ def replay_bundle(
     env: str = Query("prod", description="Environment: prod or dev"),
 ) -> dict:
     """Compact full-history JSON bundle for zero-reload 60 FPS client-side replay playback."""
-    path, sig = _db_sig(env)
+    path, sig_before = _db_sig(env)
     with _CACHE_LOCK:
         hit = _BUNDLE_CACHE.get(env)
-        if hit is not None and hit[0] == sig:
+        if hit is not None and hit[0] == sig_before:
             return hit[1]
 
     s = Store(path, readonly=True)
     try:
+        # Hold one deferred read transaction so all tables observe the same commit snapshot.
+        s.conn.execute("BEGIN")
         try:
             st_rows = s.query("SELECT key, value FROM state")
         except sqlite3.OperationalError:
@@ -453,12 +482,32 @@ def replay_bundle(
             "SELECT date, event, model_version, details FROM model_events ORDER BY date, rowid"
         )
     finally:
-        s.conn.close()
+        try:
+            s.conn.rollback()
+        finally:
+            s.conn.close()
 
     display = st.get("display") or {}
     champ_spec = st.get("champion_spec") or {}
     rules = st.get("rule_thresholds") or {}
     upper_th = _infer_upper_miss_threshold(st, alerts_rows)
+    parsed_events = [
+        {
+            "d": r["date"],
+            "ev": str(r["event"]),
+            "v": str(r["model_version"]),
+            "det": _parse_json_obj(r.get("details")),
+        }
+        for r in events_rows
+    ]
+    version_kinds: dict[str, str] = {}
+    for ev in parsed_events:
+        mk = ev["det"].get("model_kind")
+        if mk and ev["v"] and ev["v"] != "candidate":
+            version_kinds[ev["v"]] = str(mk)
+    active_champ = st.get("champion")
+    if active_champ is not None and champ_spec.get("kind"):
+        version_kinds.setdefault(str(active_champ), str(champ_spec["kind"]))
 
     bundle = {
         "env": env,
@@ -476,6 +525,7 @@ def replay_bundle(
             "ops_start": str(st.get("ops_start") or ""),
             "ops_end": str(st.get("ops_end") or ""),
             "champion_kind": str(champ_spec.get("kind") or "-"),
+            "version_kinds": version_kinds,
             "last_scored_date": mon_rows[-1]["date"] if mon_rows else None,
             "n_forecasts": len(fc_champ_rows),
             "n_scored": len(mon_rows),
@@ -534,18 +584,12 @@ def replay_bundle(
             }
             for r in alerts_rows
         ],
-        "events": [
-            {
-                "d": r["date"],
-                "ev": str(r["event"]),
-                "v": str(r["model_version"]),
-                "det": _parse_json_obj(r.get("details")),
-            }
-            for r in events_rows
-        ],
+        "events": parsed_events,
     }
-    with _CACHE_LOCK:
-        _BUNDLE_CACHE[env] = (sig, bundle)
+    _, sig_after = _db_sig(env)
+    if sig_before == sig_after:
+        with _CACHE_LOCK:
+            _BUNDLE_CACHE[env] = (sig_after, bundle)
     return bundle
 
 
