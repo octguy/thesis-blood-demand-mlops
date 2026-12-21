@@ -596,14 +596,14 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
       <div class="sub" id="planSub"></div>
       <div class="grid-3">
         <div class="kpi">
-          <div class="lbl">Cận dưới</div>
-          <div class="val" id="planLo">—</div>
-          <div class="delta" id="planLoDelta">—</div>
-        </div>
-        <div class="kpi">
           <div class="lbl">Dự báo trung vị</div>
           <div class="val" id="planMed">—</div>
           <div class="delta" id="planMedDelta">—</div>
+        </div>
+        <div class="kpi">
+          <div class="lbl">Cận dưới</div>
+          <div class="val" id="planLo">—</div>
+          <div class="delta" id="planLoDelta">—</div>
         </div>
         <div class="kpi">
           <div class="lbl">Cận trên</div>

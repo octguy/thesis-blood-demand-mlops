@@ -1444,25 +1444,13 @@ def _render_planning_view(
         )
         st.caption(f"Thực tế đến {cutoff} · Độ phủ mục tiêu {summary['nominal_coverage']:.0%}")
         lo, mid, hi = (round(summary[key], 1) for key in ("served_lower", "forecast", "served_upper"))
-        p1, p2, p3 = st.columns(3)
-        p1.metric(
-            "Cận dưới",
-            f"{lo:.1f} {unit}",
-        )
+        estimate, interval = st.columns(2)
         delta_q50 = None
         if summary["mean_7d"] is not None:
             mean = round(summary["mean_7d"], 1)
             delta_q50 = f"{mid - mean:+.1f} so với TB {min(7, summary['n_days'])} ngày ({mean:.1f} {unit})"
-        p2.metric(
-            "Dự báo trung vị",
-            f"{mid:.1f} {unit}",
-            delta_q50,
-            delta_color="off",
-        )
-        p3.metric(
-            "Cận trên",
-            f"{hi:.1f} {unit}",
-        )
+        estimate.metric("Dự báo trung vị", f"{mid:.1f} {unit}", delta_q50, delta_color="off")
+        interval.metric("Khoảng dự báo", f"{lo:.1f}–{hi:.1f} {unit}")
 
         cap_parts = []
         if summary["same_dow_mean"] is not None and summary["same_dow_count"] > 0:
@@ -1915,9 +1903,12 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
     access = "Prod" if env == "prod" else "Dev"
     if env == "prod" or not st.session_state.get("presenter"):
         access += " · Chỉ đọc"
-    st.header(f"Dự báo nhu cầu {show.get('series_label') or target or 'máu'}")
+    title = "tiểu cầu" if target == "platelet_total" else show.get("series_label") or target or "máu"
+    st.header(f"Dự báo nhu cầu {title}")
     data_source = show.get("data_source", "")
     source_label = "Zenodo 14651033" if "Zenodo" in data_source else data_source
+    if target == "platelet_total":
+        source_label = f"{source_label} · Tổng cấp cứu và thường" if source_label else "Tổng cấp cứu và thường"
     st.caption(" · ".join(part for part in (access, status_msg, source_label) if part))
 
     # True native 2-tab layout (0 ms client-side switch, zero rerun)
