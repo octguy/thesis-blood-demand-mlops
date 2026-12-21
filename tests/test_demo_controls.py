@@ -1027,6 +1027,80 @@ def test_p1_reset_post_swap_mlflow_outage_returns_committed_state_and_recovers(d
     )
 
 
+@pytest.mark.parametrize("fault", ["lock", "read", "close"])
+def test_p1_committed_reset_survives_sqlite_failure(dual_env, monkeypatch, fault):
+    import sqlite3
+
+    from bloodcast.ops import demo_controller as dc
+
+    monkeypatch.setenv("BLOODCAST_DB", str(dual_env["prod_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_DB", str(dual_env["dev_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_SEED_DB", str(dual_env["seed_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_CONFIG", str(dual_env["cfg"]))
+    monkeypatch.setenv("BLOODCAST_DEMO_CONTROLS", "1")
+    client = TestClient(api_mod.app)
+    assert client.post("/demo/step", json={"days": 5}).status_code == 200
+    dev = dual_env["dev_db"]
+    replace = dc.os.replace
+    lock = None
+    triggered = False
+
+    def fail():
+        nonlocal triggered
+        triggered = True
+        raise sqlite3.OperationalError(f"post-swap {fault} failure")
+
+    read, close = dc.Store.get_state, dc.Store.close
+
+    def confirm(store):
+        state = read(store)
+        if not state["aliases_pending"]:
+            fail()
+        return state
+
+    def fail_close(store):
+        close(store)
+        fail()
+
+    def swap(src, dst):
+        nonlocal lock, triggered
+        replace(src, dst)
+        if dst != dev:
+            return
+        if fault == "lock":
+            lock = sqlite3.connect(dev, check_same_thread=False)
+            lock.execute("BEGIN EXCLUSIVE")
+            triggered = True
+        elif fault == "read":
+            patch.setattr(dc.Store, "get_state", confirm)
+        else:
+            patch.setattr(dc.Store, "close", fail_close)
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(dc.os, "replace", swap)
+            result = client.post("/demo/reset", json={"fast_forward_to": "2019-01-02"})
+    finally:
+        if lock is not None:
+            lock.close()
+
+    assert triggered
+    assert result.status_code == 200, result.text
+    body = result.json()
+    assert body["reset"] and body["days_stepped"] == 2
+    assert body["last_run_day"] == "2019-01-02"
+    assert body["alias_sync_status"] == "unconfirmed"
+    assert body["aliases_pending"] is True
+    snapshot = client.get("/snapshot", params={"env": "dev"}).json()
+    assert snapshot["n_forecasts"] == 2
+    assert snapshot["state"]["champion"] == body["champion"]
+    assert snapshot["state"]["aliases_pending"] is (fault == "lock")
+    assert client.post("/demo/step", json={"days": 1}).status_code == 200
+    recovered = client.get("/state", params={"env": "dev"}).json()
+    assert recovered["last_run_day"] == "2019-01-03"
+    assert recovered["aliases_pending"] is False
+
+
 def test_p1_init_demo_never_deletes_concurrent_registration_without_force(
     dual_env, tmp_path, monkeypatch
 ):
@@ -1054,6 +1128,7 @@ def test_p1_init_demo_never_deletes_concurrent_registration_without_force(
         ops = yaml.safe_load(dual_env["cfg"].read_text(encoding="utf-8"))
         ops["registered_model"] = model_name
         ops["experiment"] = f"exp-{model_name}"
+        ops["simulation"]["end"] = "2019-01-03"
         d = tmp_path / subdir
         d.mkdir(parents=True, exist_ok=True)
         cfg_p = d / "ops.yaml"
@@ -1069,48 +1144,127 @@ def test_p1_init_demo_never_deletes_concurrent_registration_without_force(
         assert not bad_out.exists()
     assert not delete_calls
 
-    # (b) Concurrent registration immediately after _check_registry_clear survives intact.
-    cfg_b = _make_cfg("init_race_before_reserve", "cfg_b")
-    out_b = tmp_path / "out_race_b"
-    orig_check = init_mod._check_registry_clear
-    target_b = "init_race_before_reserve_prod_adaptive6"
+    def publish_external(name):
+        writer = MlflowClient()
+        if not any(m.name == name for m in writer.search_registered_models()):
+            writer.create_registered_model(name)
+        version = writer.create_model_version(name, source=v1.source, run_id=v1.run_id)
+        writer.set_registered_model_alias(name, "champion", version.version)
+        return str(version.version)
 
-    def _inject_before_reserve(tracking_uri, model_names, force):
-        orig_check(tracking_uri, model_names, force)
-        c = MlflowClient(tracking_uri=tracking_uri)
-        c.create_registered_model(target_b)
-        mv = c.create_model_version(target_b, source=v1.source, run_id=v1.run_id)
-        c.set_registered_model_alias(target_b, "champion", mv.version)
+    def assert_external(name, version):
+        champion = mc.get_model_version_by_alias(name, "champion")
+        assert str(champion.version) == version
+        assert champion.run_id == v1.run_id
 
-    monkeypatch.setattr(init_mod, "_check_registry_clear", _inject_before_reserve)
-    with pytest.raises(FileExistsError, match="MLflow registered model"):
-        init_mod.init_demo_env(cfg_b, out_b, dev_milestone="2019-01-02", force=False)
+    # A setup failure must never attempt even an "empty" model deletion. Simulate
+    # a writer arriving between the last empty check and the destructive call.
+    prod = "init_failure_prod_adaptive6"
+    failure_cfg = _make_cfg("init_failure", "cfg_failure")
+    ops = yaml.safe_load(failure_cfg.read_text())
+    ops["pipeline_config"] = str(tmp_path / "missing-pipeline.yaml")
+    failure_cfg.write_text(yaml.safe_dump(ops))
+    original_load = init_mod.load_context
 
-    assert not out_b.exists()
+    def on_failure(*args, **kwargs):
+        publish_external("init_failure")
+        return original_load(*args, **kwargs)
+
+    def late_delete(self, name):
+        if name == prod:
+            publish_external(name)
+        return _spy_delete(self, name)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(init_mod, "load_context", on_failure)
+        patch.setattr(MlflowClient, "delete_registered_model", late_delete)
+        with pytest.raises(FileNotFoundError, match="missing-pipeline"):
+            init_mod.init_demo_env(failure_cfg, tmp_path / "failure", dev_milestone=None)
+    assert_external("init_failure", "1")
     assert not delete_calls
-    assert str(mc.get_model_version_by_alias(target_b, "champion").version) == "1"
-    monkeypatch.setattr(init_mod, "_check_registry_clear", orig_check)
 
-    # (c) Concurrent version + alias created AFTER reservation (before Dev bootstrap) survives intact.
-    cfg_c = _make_cfg("init_race_after_reserve", "cfg_c")
-    out_c = tmp_path / "out_race_c"
-    target_c = "init_race_after_reserve"
-    orig_assert = init_mod._assert_model_unpopulated
+    # Publish after preflight, precisely when training starts. Neither production
+    # nor Dev may adopt the writer's v1 or move its alias during replay.
+    original_bootstrap = init_mod.bootstrap
+    for name, suffix in [("late_prod", "_prod_adaptive6"), ("late_dev", "")]:
+        target = name + suffix
+        cfg = _make_cfg(name, f"cfg_{name}")
+        out = tmp_path / name
 
-    def _inject_before_dev_bootstrap(tracking_uri, model_name, token):
-        if model_name == target_c:
-            c = MlflowClient(tracking_uri=tracking_uri)
-            mv = c.create_model_version(target_c, source=v1.source, run_id=v1.run_id)
-            c.set_registered_model_alias(target_c, "champion", mv.version)
-        return orig_assert(tracking_uri, model_name, token)
+        def race_bootstrap(ctx, start, suffix=suffix, target=target):
+            if ctx.ops["experiment"].endswith("-prod-adaptive6") == bool(suffix):
+                publish_external(target)
+            return original_bootstrap(ctx, start)
 
-    monkeypatch.setattr(init_mod, "_assert_model_unpopulated", _inject_before_dev_bootstrap)
-    with pytest.raises(FileExistsError, match="concurrent versions"):
-        init_mod.init_demo_env(cfg_c, out_c, dev_milestone="2019-01-02", force=False)
+        with monkeypatch.context() as patch:
+            patch.setattr(init_mod, "bootstrap", race_bootstrap)
+            with pytest.raises(FileExistsError, match="MLflow registered model"):
+                init_mod.init_demo_env(cfg, out, dev_milestone="2019-01-02")
+        assert not list(out.glob("*.db"))
+        assert_external(target, "1")
+        assert [str(v.version) for v in mc.search_model_versions(f"name='{target}'")] == ["1"]
+        assert not delete_calls
 
-    assert not delete_calls
-    assert str(mc.get_model_version_by_alias(target_c, "champion").version) == "1"
-    assert [str(v.version) for v in mc.search_model_versions(f"name='{target_c}'")] == ["1"]
+
+@pytest.mark.parametrize("conflict", [True, False])
+def test_p1_init_preserves_writer_at_publication(dual_env, tmp_path, monkeypatch, conflict):
+    import importlib.util
+
+    from mlflow.tracking import MlflowClient
+
+    from bloodcast.ops.store import Store
+
+    spec = importlib.util.spec_from_file_location("init_demo_env", "tools/init_demo_env.py")
+    assert spec is not None and spec.loader is not None
+    init_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(init_mod)
+    ops = yaml.safe_load(dual_env["cfg"].read_text())
+    ops["simulation"]["end"] = "2019-01-03"
+    ops["registered_model"] = "published"
+    cfg = tmp_path / "publish.yaml"
+    cfg.write_text(yaml.safe_dump(ops))
+    writer = MlflowClient()
+    source = writer.get_model_version("demo_ctrl_forecast", "1")
+    rename = MlflowClient.rename_registered_model
+    published = {}
+
+    def publish_then_race(self, name, new_name):
+        if conflict and new_name == "published":
+            # The second name is claimed after preflight, just before the rename.
+            writer.create_registered_model(new_name)
+            version = writer.create_model_version(new_name, source=source.source, run_id=source.run_id)
+            writer.set_registered_model_alias(new_name, "champion", version.version)
+            return rename(self, name, new_name)
+        result = rename(self, name, new_name)
+        assert str(writer.get_model_version_by_alias(new_name, "champion").version) == "1"
+        version = writer.create_model_version(new_name, source=source.source, run_id=source.run_id)
+        writer.set_registered_model_alias(new_name, "champion", version.version)
+        published[new_name] = str(version.version)
+        return result
+
+    monkeypatch.setattr(MlflowClient, "rename_registered_model", publish_then_race)
+    out = tmp_path / "published"
+    if conflict:
+        with pytest.raises(FileExistsError, match="MLflow registered model"):
+            init_mod.init_demo_env(cfg, out, dev_milestone="2019-01-02")
+        assert not list(out.glob("*.db"))
+        assert published == {"published_prod_adaptive6": "2"}
+        published["published"] = "1"
+        paths = {}
+    else:
+        paths = init_mod.init_demo_env(cfg, out, dev_milestone="2019-01-02")
+        assert published == {"published": "2", "published_prod_adaptive6": "2"}
+    for name, version in published.items():
+        assert str(writer.get_model_version_by_alias(name, "champion").version) == version
+        assert writer.get_model_version(name, version).run_id == source.run_id
+    for key, path in paths.items():
+        store = Store(path, readonly=True)
+        try:
+            state = store.get_state()
+            assert state["registered_model"] == ("published_prod_adaptive6" if key == "prod_db" else "published")
+            assert str(state["champion"]) == "1"
+        finally:
+            store.close()
 
 
 def test_p2_cold_start_seed_recovery_reconciles_stale_aliases_and_preserves_pending_on_outage(
@@ -1210,11 +1364,14 @@ def test_p2_reset_validates_seed_and_rejects_whitespace_target(dual_env, tmp_pat
         assert mc.get_model_version_by_alias("demo_ctrl_forecast", "champion").version == alias_before
 
     # Advanced seed (prod_db ending on day 3) must be rejected before swap.
-    monkeypatch.setenv("BLOODCAST_DEV_SEED_DB", str(dual_env["prod_db"]))
+    advanced = tmp_path / "advanced_seed.db"
+    shutil.copy2(dual_env["prod_db"], advanced)
+    monkeypatch.setenv("BLOODCAST_DEV_SEED_DB", str(advanced))
     api_mod._DEMO_CONTROLLERS.clear()
     for target in (None, "2019-01-01"):
         r = client.post("/demo/reset", json={"fast_forward_to": target})
         assert r.status_code == 400
+        assert "clean bootstrap state" in r.json()["detail"]
         assert _sha256(dual_env["dev_db"]) == dev_hash_before
         assert mc.get_model_version_by_alias("demo_ctrl_forecast", "champion").version == alias_before
 

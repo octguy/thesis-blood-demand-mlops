@@ -14,7 +14,7 @@ import re
 import shutil
 import sqlite3
 import threading
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +31,7 @@ from .daily import (
 )
 from .store import Store
 
-_LOG = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)
 
 # Pre-approved cross-family demo presets using standard pipeline columns.
 # Each entry explicitly declares `columns` and `status: approved` per `ops/candidates.py`.
@@ -148,7 +148,7 @@ class DemoController:
             try:
                 self._ctx.store.close()
             except Exception:
-                pass
+                logger.debug("Could not close previous Dev store before reset", exc_info=True)
             self._ctx = None
 
     @contextmanager
@@ -551,27 +551,26 @@ class DemoController:
                     side.unlink()
             os.replace(stage_db, self.dev_db_path)
 
-            live_store = Store(self.dev_db_path)
-            stage_ctx.store = live_store
+            # The swap committed the validated state above. Even a failed close
+            # can only make reconciliation uncertain, never undo the reset.
             try:
-                try:
+                with closing(Store(self.dev_db_path)) as live_store:
+                    stage_ctx.store = live_store
                     _publish_aliases(stage_ctx)
-                except Exception:
-                    _LOG.exception(
-                        "MLflow alias sync failed after committed Dev reset; leaving aliases_pending=True"
-                    )
-                st = stage_ctx.store.get_state()
-            finally:
-                live_store.close()
-            self._ctx = stage_ctx
+                    pending = live_store.get_state()["aliases_pending"]
+            except Exception:
+                logger.exception("Dev reset committed, alias reconciliation unconfirmed")
+                status = "unconfirmed"
+            else:
+                self._ctx = stage_ctx
+                status = "pending" if pending else "synced"
 
-            pending = bool(st.get("aliases_pending", False))
             return {
                 "reset": True,
                 "days_stepped": stepped,
                 "last_run_day": st.get("last_run_day"),
                 "champion": st.get("champion"),
                 "challenger": st.get("challenger"),
-                "aliases_pending": pending,
-                "alias_sync_status": "pending" if pending else "synced",
+                "aliases_pending": status != "synced",
+                "alias_sync_status": status,
             }

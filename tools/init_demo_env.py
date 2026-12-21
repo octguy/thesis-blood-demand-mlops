@@ -20,12 +20,13 @@ import re
 import shutil
 import tempfile
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
-from mlflow.exceptions import MlflowException
-from mlflow.tracking import MlflowClient
 import pandas as pd
 import yaml
+from mlflow.exceptions import MlflowException
+from mlflow.tracking import MlflowClient
 
 from bloodcast.ops.daily import bootstrap, load_context, run_day
 
@@ -74,57 +75,32 @@ def _check_registry_clear(tracking_uri: str, model_names: list[str], force: bool
         )
 
 
-def _release_empty_reservations(
-    tracking_uri: str, model_names: list[str], token: str
-) -> None:
-    """Best-effort cleanup of empty registered models created by this invocation."""
-    client = MlflowClient(tracking_uri=tracking_uri)
-    for name in model_names:
-        try:
-            rm = client.get_registered_model(name)
-            if (rm.tags or {}).get("bloodcast.init_token") != token:
-                continue
-            if rm.aliases:
-                continue
-            if list(client.search_model_versions(f"name='{name}'")):
-                continue
-            client.delete_registered_model(name)
-        except Exception:
-            pass
+@contextmanager
+def _reserve_stores(paths: tuple[Path, ...], force: bool):
+    reserved = []
+    try:
+        if not force:
+            for path in paths:
+                path.touch(exist_ok=False)
+                reserved.append(path)
+        yield
+    finally:
+        for path in reserved:
+            if path.exists() and path.stat().st_size == 0:
+                path.unlink()
 
 
-def _reserve_registry_models(
-    tracking_uri: str, model_names: list[str], token: str
-) -> list[str]:
-    """Atomically reserve fresh MLflow registered model names with an owner tag."""
-    client = MlflowClient(tracking_uri=tracking_uri)
-    reserved: list[str] = []
-    for name in model_names:
-        try:
-            client.create_registered_model(name, tags={"bloodcast.init_token": token})
-            reserved.append(name)
-        except MlflowException as exc:
-            if getattr(exc, "error_code", None) == "RESOURCE_ALREADY_EXISTS":
-                _release_empty_reservations(tracking_uri, reserved, token)
-                raise FileExistsError(
-                    f"Refusing to overwrite existing MLflow registered model {name!r} at {tracking_uri}. "
-                    "Pass --force or use an isolated tracking URI / model namespace."
-                ) from exc
-            _release_empty_reservations(tracking_uri, reserved, token)
-            raise
-    return reserved
-
-
-def _assert_model_unpopulated(tracking_uri: str, model_name: str, token: str) -> None:
-    """Ensure a reserved model still belongs to this run and has no concurrent versions/aliases."""
-    client = MlflowClient(tracking_uri=tracking_uri)
-    rm = client.get_registered_model(model_name)
-    versions = list(client.search_model_versions(f"name='{model_name}'"))
-    if (rm.tags or {}).get("bloodcast.init_token") != token or rm.aliases or versions:
-        raise FileExistsError(
-            f"Refusing to adopt or overwrite MLflow registered model {model_name!r}: "
-            "found concurrent versions, aliases, or external owner."
-        )
+def _publish_model(client: MlflowClient, staged: str, destination: str) -> None:
+    # SQL-backed MLflow enforces destination uniqueness in the rename transaction.
+    # Never try to roll back by deleting a name another writer may now be using.
+    try:
+        client.rename_registered_model(staged, destination)
+    except MlflowException as exc:
+        if exc.error_code == "RESOURCE_ALREADY_EXISTS":
+            raise FileExistsError(
+                f"Refusing to overwrite existing MLflow registered model {destination!r}."
+            ) from exc
+        raise
 
 
 def _build_prod_adaptive6_config(base_cfg: Path, tmp_dir: Path) -> Path:
@@ -180,62 +156,55 @@ def init_demo_env(
     if dev_model_name == prod_model_name:
         raise ValueError("Production and Dev registered model names must differ.")
 
-    token = uuid.uuid4().hex
-    reserved_models: list[str] = []
-    reserved_files: list[Path] = []
-    try:
+    destinations = (prod_db, seed_db, dev_db)
+    names = [prod_model_name, dev_model_name]
+    _check_registry_clear(tracking_uri, names, force)
+    out.mkdir(parents=True, exist_ok=True)
+    with _reserve_stores(destinations, force), tempfile.TemporaryDirectory(dir=out) as tmp:
+        work = Path(tmp)
         if not force:
-            # Fail closed and atomically reserve identities BEFORE creating directories or stores.
-            # On the ordinary path we NEVER pass reset=True (which deletes MLflow registered models).
-            _check_registry_clear(tracking_uri, [prod_model_name, dev_model_name], force=False)
-            reserved_models = _reserve_registry_models(
-                tracking_uri, [prod_model_name, dev_model_name], token
+            # All training, replay and alias writes stay private until publication.
+            # Keep SQLite private too, so a collision cannot expose a mismatched DB.
+            staged_dev = f"bloodcast_init_{uuid.uuid4().hex}"
+            staged_prod = f"{staged_dev}_prod_adaptive6"
+            client = MlflowClient(tracking_uri=tracking_uri)
+            for name in (staged_prod, staged_dev):
+                client.create_registered_model(name)
+            cfg = work / f"{cfg.name}.stage.yaml"
+            cfg.write_text(
+                yaml.safe_dump({**base_ops, "registered_model": staged_dev}), encoding="utf-8"
             )
-            out.mkdir(parents=True, exist_ok=True)
-            for p in (prod_db, seed_db, dev_db):
-                try:
-                    fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                except FileExistsError as exc:
-                    raise FileExistsError(
-                        f"Refusing to overwrite existing store {p}. Pass --force or choose a fresh --out-dir."
-                    ) from exc
-                os.close(fd)
-                reserved_files.append(p)
-        else:
-            out.mkdir(parents=True, exist_ok=True)
+            prod_db, seed_db, dev_db = (work / path.name for path in destinations)
 
         # 1. Production completed snapshot (Adaptive 6, isolated registered model name)
-        with tempfile.TemporaryDirectory() as tmp:
-            prod_cfg = _build_prod_adaptive6_config(cfg, Path(tmp))
-            pctx = load_context(str(prod_cfg), reset=force, store_path=prod_db)
-            try:
-                if not force:
-                    _assert_model_unpopulated(tracking_uri, prod_model_name, token)
-                bootstrap(pctx, sim_start)
-                for day in pd.date_range(sim_start, sim_end, freq="D"):
-                    run_day(pctx, str(day.date()))
-                pctx.store.set_state(
-                    {
-                        "run_mode": "demo",
-                        "ops_end": sim_end,
-                        "replay_completed": True,
-                    }
-                )
-                pctx.store.commit()
-            finally:
-                pctx.store.close()
+        prod_cfg = _build_prod_adaptive6_config(cfg, work)
+        pctx = load_context(str(prod_cfg), reset=force, store_path=prod_db)
+        try:
+            bootstrap(pctx, sim_start)
+            for day in pd.date_range(sim_start, sim_end, freq="D"):
+                run_day(pctx, str(day.date()))
+            pctx.store.set_state(
+                {
+                    "run_mode": "demo",
+                    "ops_end": sim_end,
+                    "replay_completed": True,
+                    "registered_model": prod_model_name,
+                }
+            )
+            pctx.store.commit()
+        finally:
+            pctx.store.close()
 
         # 2. Dev clean seed (day-1 bootstrap)
         dctx = load_context(str(cfg), reset=force, store_path=seed_db)
         try:
-            if not force:
-                _assert_model_unpopulated(tracking_uri, dev_model_name, token)
             bootstrap(dctx, sim_start)
             dctx.store.set_state(
                 {
                     "run_mode": "demo",
                     "ops_end": sim_end,
                     "replay_completed": False,
+                    "registered_model": dev_model_name,
                 }
             )
             dctx.store.commit()
@@ -258,17 +227,17 @@ def init_demo_env(
             rctx.store.commit()
         finally:
             rctx.store.close()
-    except Exception:
-        if not force:
-            for p in reserved_files:
-                try:
-                    if p.exists() and p.stat().st_size == 0:
-                        p.unlink()
-                except OSError:
-                    pass
-            _release_empty_reservations(tracking_uri, reserved_models, token)
-        raise
 
+        if not force:
+            # Avoid partial publication on known conflicts. The renames themselves
+            # arbitrate writers arriving after this check.
+            _check_registry_clear(tracking_uri, names, force=False)
+            _publish_model(client, staged_prod, prod_model_name)
+            _publish_model(client, staged_dev, dev_model_name)
+            for staged, dest in zip((prod_db, seed_db, dev_db), destinations):
+                os.replace(staged, dest)
+
+    prod_db, seed_db, dev_db = destinations
     return {"prod_db": prod_db, "seed_db": seed_db, "dev_db": dev_db}
 
 
