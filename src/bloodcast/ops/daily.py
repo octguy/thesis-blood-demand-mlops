@@ -198,8 +198,8 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
                 "platelet_total_forecast_dev2018": "dev",
                 "platelet_total_forecast_dev2018_prod_adaptive6": "prod",
             }.get(state.get("registered_model"))
-            source = ctx.pcfg["source"]
-            if env and source["name"] == "zenodo_platelet" and not is_private(source, ctx.ops["pipeline_config"]):
+            if (env and ctx.pcfg["source"]["name"] == "zenodo_platelet"
+                    and not is_private(ctx.pcfg["source"], ctx.ops["pipeline_config"])):
                 gates = ctx.store.query(
                     """SELECT rowid, date, event, details FROM model_events
                        WHERE rowid > ? AND event IN ('gate_pass','gate_fail') ORDER BY rowid""",
@@ -859,6 +859,7 @@ def _run_day(ctx: Context, T) -> dict:
                 f"candidate_{scorer.key}": scorer.fmt(cand_s),
                 f"champion_{scorer.key}": scorer.fmt(champ_s),
             },
+            candidate_spec=champion_spec,
             gate_days=len(cand),
             gate_start=str(cand.index.min().date()),
             gate_end=str(cand.index.max().date()),
@@ -1027,6 +1028,7 @@ def propose_challenger(
             f"candidate_{ctx.scorer.key}": ctx.scorer.fmt(cand_s),
             f"champion_{ctx.scorer.key}": ctx.scorer.fmt(champ_s),
         },
+        candidate_spec=candidate_model,
         gate_days=len(cand),
         gate_start=str(cand.index.min().date()),
         gate_end=str(cand.index.max().date()),

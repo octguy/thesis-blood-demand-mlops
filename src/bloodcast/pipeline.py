@@ -26,6 +26,7 @@ from .features import build_features
 from .models import model_quantile
 from .privacy import check_output_dir
 from .validate import checks_to_frame, validate
+from .tracking import runtime
 
 
 def _file_sha256(path: str) -> str:
@@ -49,6 +50,7 @@ def _git_commit() -> str:
                 "--",
                 "src",
                 "configs",
+                "notebooks",
                 "pyproject.toml",
             ],
             capture_output=True,
@@ -65,6 +67,7 @@ def _git_commit() -> str:
                 "--",
                 "src",
                 "configs",
+                "notebooks",
             ],
             capture_output=True,
             text=True,
@@ -125,11 +128,13 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
     lineage = {
         "data_sha256": _file_sha256(cfg["source"]["path"]),
         "git_commit": _git_commit(),
+        "runtime": runtime(),
         "config": config_path,
     }
 
     rows, all_preds = [], []
-    tags = {"origin": "backtest"}
+    tags = {"origin": "backtest", "mlflow.note.content":
+            "Rolling one-day forecasts. The parent contains the input configuration, checks, predictions and scores."}
     with mlflow.start_run(run_name="pipeline", tags=tags) as parent:
         mlflow.log_params(
             {
@@ -193,6 +198,9 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
                         {
                             "series": s,
                             "model": spec["name"],
+                            "model_spec": json.dumps(spec, sort_keys=True),
+                            "refit_every_days": bt["refit_every_days"],
+                            "feature_scope": "available in input frame",
                             **lineage,
                             "quantile": q,
                             "n_features": frame.shape[1] - 1,
@@ -247,6 +255,8 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
                             "evaluation_end": str(lo.index.max().date()),
                             "lower": r["lower"],
                             "upper": r["upper"],
+                            "nominal_coverage": nominal,
+                            "refit_every_days": bt["refit_every_days"],
                             **lineage,
                         }
                     )

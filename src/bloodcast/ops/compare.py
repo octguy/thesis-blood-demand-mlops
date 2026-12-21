@@ -15,6 +15,7 @@ import yaml
 from ..evaluate import pinball_daily
 from ..pipeline import _file_sha256, _git_commit
 from ..privacy import is_private
+from ..tracking import runtime
 from .daily import bootstrap, load_context, run_day
 
 PROFILE = Path("configs/public/ops_zenodo_dev2018.yaml")
@@ -55,6 +56,9 @@ def _replay(config, days, out):
     try:
         with mlflow.start_run(run_name=out.name):
             mlflow.log_artifact(str(config))
+            mlflow.log_params({"policy": out.name, "evaluation_start": str(days[0].date()),
+                               "evaluation_end": str(days[-1].date()), "runtime": runtime(),
+                               "retraining": json.dumps(ctx.ops["retraining"], sort_keys=True)})
             bootstrap(ctx, days[0]).to_csv(out / "initial_validation.csv", index=False)
             for day in days:
                 run_day(ctx, day)
@@ -117,6 +121,7 @@ def compare(output: Path):
     mlflow.create_experiment(experiment, artifact_location=str(root / "artifacts"))
     metadata = {
         "git_commit": _git_commit(),
+        "runtime": runtime(),
         "source_sha256": _file_sha256(source["path"]),
     }
     (root / "lineage.json").write_text(json.dumps(metadata, indent=2))

@@ -71,12 +71,11 @@ def _read_holidays(repo: Path, name: str) -> list[dict[str, Any]]:
     ]
 
 
-def zenodo_source(root: Path):
-    """Public development split shared by the notebooks and standalone screening."""
+def zenodo_config(root: Path):
     profile = yaml.safe_load(
         (root / "configs/public/zenodo_daily.yaml").read_text(encoding="utf-8")
     )
-    zenodo_path = next(
+    path = next(
         (
             p
             for p in (
@@ -87,10 +86,15 @@ def zenodo_source(root: Path):
         ),
         root / profile["source"]["path"],
     )
-    # The public series has one row per day up to this boundary.
+    return {**profile["source"], "path":path}
+
+
+def zenodo_source(root: Path):
+    """Public development split shared by the notebooks and standalone screening."""
+    source = zenodo_config(root)
     cutoff = "2019-01-01"
-    days = (pd.Timestamp(cutoff) - pd.Timestamp(profile["source"]["start_date"])).days
-    zenodo = load({**profile["source"], "path": zenodo_path, "nrows": days})
+    days = (pd.Timestamp(cutoff) - pd.Timestamp(source["start_date"])).days
+    zenodo = load({**source, "nrows": days})
     if zenodo.demand["date"].max() >= pd.Timestamp(cutoff):
         raise ValueError("Unexpected gap in Zenodo development history")
     zenodo_counts = zenodo.demand.query("series == 'platelet_total'").set_index("date")[

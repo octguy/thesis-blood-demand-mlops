@@ -2023,7 +2023,7 @@ def _study_links() -> list[str]:
     try:
         response = httpx.post(
             f"{uri}/api/2.0/mlflow/experiments/search",
-            json={"filter": "name LIKE 'zenodo-2018-%'"}, timeout=1.5,
+            json={"max_results": len(VIEWS), "filter": "name LIKE 'zenodo-2018-%'"}, timeout=1.5,
         )
         response.raise_for_status()
         ids = {e["name"]: int(e["experiment_id"]) for e in response.json().get("experiments", [])}

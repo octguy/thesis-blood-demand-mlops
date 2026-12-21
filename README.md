@@ -102,7 +102,33 @@ BLOODCAST_DB="$RUN_DIR/adaptive_4.db" .venv/bin/python -m uvicorn bloodcast.api:
 
 Dashboard mặc định kiểm tra dữ liệu mới mỗi 10 giây (`DASHBOARD_REFRESH`). Biểu đồ giữ nguyên khi dữ liệu và ngày hiện tại không đổi. Nếu nguồn là một lượt mô phỏng đã hoàn tất, dashboard vẫn hiển thị ngày lịch sử của lượt đó.
 
-Khi API có thêm môi trường Dev, chọn **Demo · Phát lại theo ngày** để xem bản ghi Production hoặc Dev. **Phát** chạy một ngày mỗi giây. **Tua lùi** và **Tua nhanh** chạy liên tục theo tốc độ đã chọn đến khi tạm dừng hoặc chạm đầu, cuối bản ghi. Dùng **−1 ngày** và **+1 ngày** để xem từng ngày. Phát lại chỉ dùng bản ghi trong trình duyệt. Các thao tác chạy mô hình và ghi dữ liệu Dev nằm riêng trong **Dev · MLflow Lab**.
+Khi có cả hai môi trường, mở biểu tượng đồng hồ, chọn **Prod** hoặc **Dev**, rồi chọn **Mới nhất** hoặc **Phát lại**. Tua nhanh, tua lùi và bước từng ngày chỉ thay đổi vị trí xem trong trình duyệt. Chỉ **Dev → Mới nhất** có thể mở khóa thao tác ghi. Đổi môi trường hoặc phát lại sẽ khóa thao tác này.
+
+### Theo dõi nghiên cứu Zenodo 2018
+
+Dùng bản mã sạch và các thư viện trong `requirements.lock.txt`. Đặt `TRACKING` trỏ tới MLflow nội bộ có quyền ghi. Lệnh so sánh chính sách cần thư mục mới và không cho phép ghi đè kho vận hành. Chỉ lệnh xuất kết quả mới kết nối kho đích.
+
+```bash
+TRACKING=http://127.0.0.1:5000
+STUDY=$(mktemp -d)
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+.venv/bin/python tools/track_zenodo.py --tracking-uri "$TRACKING" --backtest
+.venv/bin/python notebooks/freeze_predictors.py --tracking-uri "$TRACKING"
+env -u MLFLOW_TRACKING_URI -u MLFLOW_REGISTRY_URI -u BLOODCAST_STORE_DIR \
+  .venv/bin/python -m bloodcast.ops.compare --output "$STUDY/policies"
+.venv/bin/python tools/track_zenodo.py --tracking-uri "$TRACKING" --policies "$STUDY/policies"
+```
+
+Trong thanh bên, **MLflow · Nghiên cứu 2018** mở các nhóm `zenodo-2018-*`. Hai môi trường vận hành vẫn có thí nghiệm và registry riêng.
+
+| Nhóm | Đơn vị so sánh |
+|---|---|
+| `backtest` | Một lần chạy tổng hợp chứa cấu hình, dự báo, bảng điểm và các lần đánh giá theo chuỗi, mô hình hoặc khoảng. |
+| `screening`, `selection`, `enrichment` | Mỗi tổ hợp mô hình và đầu vào được tính một lần trong mỗi lượt nghiên cứu. Chạy với `--tracking-uri` bỏ qua bộ nhớ đệm, giữ nguyên báo cáo và danh sách ứng viên. Xem kiểm tra có điều kiện và khoảng bootstrap trong `evidence.json` của kết quả tương ứng. |
+| `policies`, `versions` | So sánh chính sách và phiên bản theo ngày thực tế. Chấm ngoại tuyến cả ngày cuối cùng. Đối chiếu shadow trên cùng ngày với champion. Xuất lại cùng kết quả không tạo thêm lần chạy. |
+| `gates` | Mỗi lần kiểm tra đã ghi nhận trong Prod hoặc Dev, kể cả lần bị loại trước khi đăng ký. Tỷ lệ chênh lệch dùng điểm đã làm tròn trong nhật ký. |
+
+Pinball càng thấp càng tốt. Coverage là tỷ lệ từ 0 đến 1. Điểm thô dùng các phân vị gốc, điểm phục vụ dùng cận đã hiệu chỉnh. Các lần chạy lại trên cùng dữ liệu chỉ kiểm tra khả năng tái lập. Không gộp chúng thành nhiều mẫu độc lập.
 
 ### Backtest và phát lại theo cấu hình chính
 

@@ -33,7 +33,7 @@ def feature_name(column: str) -> str:
     )
 
 
-def analyze_candidates(runner: StudyRunner, product: str):
+def analyze_candidates(runner: StudyRunner, product: str, *, benchmarks=False):
     solo, _ = run_stage1_solo(runner)
     core, _ = run_individual_core(runner, solo)
     bundles, _, general, _ = run_combinations(runner, solo, core)
@@ -41,6 +41,11 @@ def analyze_candidates(runner: StudyRunner, product: str):
     ledger = run_extensive_audit(runner, solo, selected, bundles)["ledger"]
     enriched, challengers, promising = run_enrichment_tests(runner, selected, ledger)
     catalog, scores, _ = run_baseline_scores(runner, selected, challengers, promising)
+    if benchmarks:
+        from _selection_study import run_group_first_benchmarks
+        from _study_sources import GROUP_FIRST_BENCHMARKS
+
+        run_group_first_benchmarks(runner, selected, GROUP_FIRST_BENCHMARKS)
     ledger["Feature"] = ledger["Column"].map(feature_name)
     candidates = {}
     for kind in runner.models:
@@ -157,7 +162,12 @@ def main():
     parser.add_argument(
         "--candidate-name", default="", help="Check just this named entry"
     )
+    parser.add_argument(
+        "--tracking-uri", help="Track fresh public Zenodo development fits in MLflow"
+    )
     args = parser.parse_args()
+    if args.tracking_uri and (args.hospital or args.validate is not None):
+        parser.error("Tracking requires a public Zenodo study")
     root = find_repo_root()
     if args.hospital:
         product, prefix = "Hospital red cells", "hospital"
@@ -179,16 +189,73 @@ def main():
         return
     if args.candidate_name:
         parser.error("--candidate-name requires --validate")
+    if args.tracking_uri:
+        from _study_sources import zenodo_config
+        from bloodcast.privacy import is_private
+        from bloodcast.pipeline import _file_sha256, _git_commit
+
+        cfg = zenodo_config(root)
+        revision = _git_commit()
+        if (
+            is_private(cfg)
+            or cfg["name"] != "zenodo_platelet"
+            or revision.endswith("-dirty")
+            or revision == "unknown"
+        ):
+            parser.error(
+                "Use a clean checkout and public Zenodo source for tracked fits"
+            )
     source = hospital_source(root) if args.hospital else zenodo_source(root)
     runner = StudyRunner.from_sources(
         {product: source},
-        cache_dir=root / "data/private_reports/.selection_cache",
+        cache_dir=None
+        if args.tracking_uri
+        else root / "data/private_reports/.selection_cache",
         repo=root,
     )
-    proposed, reports = analyze_candidates(runner, product)
+    proposed, reports = analyze_candidates(
+        runner, product, benchmarks=bool(args.tracking_uri)
+    )
     proposed["features"]["holidays_file"] = (
         "configs/holidays_vn.yaml" if args.hospital else "configs/holidays_cn.yaml"
     )
+    if args.tracking_uri:
+        import mlflow
+        from uuid import uuid4
+        from _selection_core import score_predictions
+        from bloodcast.tracking import publish_selection
+
+        labels = {
+            **runner.models,
+            "weekday_avg": "WeekdayAvg + ResQ",
+            "ma7": "MA7 + ResQ",
+        }
+        fits = [
+            (labels[k], cols, score_predictions(runner.targets[p], pred))
+            for (p, k, cols), pred in runner.predictions_by_columns.items()
+        ]
+        mlflow.set_tracking_uri(args.tracking_uri)
+        publish_selection(
+            mlflow.MlflowClient(),
+            reports,
+            {
+                "origin": "rerun",
+                "study_id": uuid4().hex,
+                "git_commit": revision,
+                "source_sha256": _file_sha256(cfg["path"]),
+            },
+            {label: study_forecaster(k).base for k, label in labels.items()},
+            fits,
+            {
+                "evaluation_start": source[3],
+                "evaluation_end": str(runner.targets[product].index[-1].date()),
+                "refit_every_days": runner.refit_days,
+                "bootstrap_seed": runner.seed,
+                "bootstrap_samples": runner.n_boot,
+                "block_days": runner.block_days,
+            },
+        )
+        return
     print(write_proposal(config, proposed))
     output.mkdir(parents=True, exist_ok=True)
     for label, table in reports.items():
