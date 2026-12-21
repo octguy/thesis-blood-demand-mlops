@@ -374,7 +374,7 @@ def test_ledger_lifecycle_and_shadow_duel_charts():
     lt = dash.build_lifecycle_table(events)
     assert list(lt["Ngày"]) == ["2018-05-14", "2018-04-30", "2018-04-01", "2018-01-01"]
     assert "thay v1" in lt.iloc[0]["Version"]
-    assert "14n" in lt.iloc[0]["So sánh Pinball"]
+    assert lt.iloc[0]["So sánh Pinball"] == "2.200 vs 2.400 (-8.3%) (14 ngày)"
     assert "Cảnh báo vượt cận trên" in lt.iloc[1]["Nguồn kích hoạt"]
     assert "Lịch định kỳ" in lt.iloc[2]["Nguồn kích hoạt"]
 
@@ -1302,7 +1302,9 @@ def test_p1_init_preserves_writer_at_publication(dual_env, tmp_path, monkeypatch
                 assert all(not link["name"].startswith("bloodcast_init_") for link in links)
                 assert run.tags["operational_status"] == "champion"
                 view = writer.get_experiment(state["runs"]["1"]["experiment_id"]).tags
-                assert "shadow_champion_pinball" in view["mlflow.sharedViewState.bloodcast"]
+                comparison = json.loads(view["mlflow.sharedViewState.bloodcast"])
+                assert "tags.`model_version`" in comparison["selectedColumns"]
+                assert comparison["columnWidths"]["metrics.`shadow_champion_pinball`"] > 100
                 assert run.metrics["replay_champion_days"] == len(days)
                 assert run.tags["replay_champion_end"] == days[-1]["date"]
                 assert "shadow_pinball" not in run.metrics

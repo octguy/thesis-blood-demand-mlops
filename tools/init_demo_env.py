@@ -96,17 +96,26 @@ def _publish_comparison(ctx) -> None:
     state = ctx.store.get_state()
     experiment = state["runs"][state["champion"]]["experiment_id"]
     client = ctx.registry.client
-    columns = [
-        "tags.`operational_status`", "tags.`shadow_decision`",
-        "metrics.`shadow_pinball`", "metrics.`shadow_champion_pinball`",
-        "metrics.`shadow_days`", "tags.`shadow_start`", "tags.`shadow_end`",
-        "tags.`outcome_as_of`", "metrics.`replay_champion_coverage`",
-        "metrics.`replay_champion_days`", "attributes.`Models`",
-    ]
+    # The default 100px clips the two pinball headers into ambiguous labels.
+    widths = {
+        "tags.`model_version`": 115,
+        "tags.`operational_status`": 144,
+        "tags.`shadow_decision`": 129,
+        "metrics.`shadow_pinball`": 120,
+        "metrics.`shadow_champion_pinball`": 186,
+        "metrics.`shadow_days`": 106,
+        "tags.`shadow_start`": 110,
+        "tags.`shadow_end`": 108,
+        "tags.`outcome_as_of`": 118,
+        "metrics.`replay_champion_coverage`": 195,
+        "metrics.`replay_champion_days`": 168,
+        "attributes.`Models`": 380,
+    }
+    columns = list(widths)
     client.set_experiment_tag(experiment, "mlflow.experimentKind", "custom_model_development")
     client.set_experiment_tag(
         experiment, "mlflow.sharedViewState.bloodcast",
-        json.dumps({"selectedColumns": columns, "columnOrder": columns}),
+        json.dumps({"selectedColumns": columns, "columnOrder": columns, "columnWidths": widths}),
     )
 
 
