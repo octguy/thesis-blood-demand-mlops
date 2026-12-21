@@ -19,15 +19,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import mlflow
 import numpy as np
 import pandas as pd
 import yaml
 
+from ..artifacts import configuration, csv_bytes, json_bytes, publish
 from ..pipeline import _file_sha256, _git_commit, _resolve_config
-from ..privacy import check_output_dir
+from ..privacy import PrivacyError, check_output_dir, is_private
 from .daily import bootstrap, load_context, run_day
 
 
@@ -41,12 +44,19 @@ def run(config_path: str) -> dict:
     sim_start, sim_end = pd.Timestamp(sim["start"]), pd.Timestamp(sim["end"])
     out = Path(ops["output_dir"])
     check_output_dir(out, pcfg["source"], config_path, ops["pipeline_config"])
+    uri = os.getenv("MLFLOW_TRACKING_URI") or ops.get(
+        "mlflow_tracking_uri", "sqlite:///mlflow.db"
+    )
+    if is_private(pcfg["source"], config_path, ops["pipeline_config"]) and urlsplit(
+        uri
+    ).scheme not in ("", "file", "sqlite"):
+        raise PrivacyError("Private inputs require a local MLflow store")
     out.mkdir(parents=True, exist_ok=True)
 
     ctx = load_context(
         config_path, reset=True
     )  # mỗi lần replay bắt đầu từ kho và registry trống
-    with mlflow.start_run(run_name="replay"):
+    with mlflow.start_run(run_name="replay") as replay:
         mlflow.log_params(
             {
                 "sim_start": sim["start"],
@@ -90,7 +100,36 @@ def run(config_path: str) -> dict:
         (out / "summary.json").write_text(
             json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8"
         )
-        mlflow.log_artifacts(str(out))
+        publish(
+            ctx.registry.client,
+            replay.info.run_id,
+            {
+                "configuration.json": json_bytes(
+                    {
+                        "operations": configuration(ctx.ops),
+                        "pipeline": configuration(ctx.pcfg),
+                    }
+                ),
+                "forecasts.csv": csv_bytes(
+                    pd.DataFrame(
+                        ctx.store.query(
+                            "SELECT * FROM forecasts ORDER BY target_date, role"
+                        )
+                    )
+                ),
+                "version-runs.json": json_bytes(ctx.store.get_state()["runs"]),
+                **{
+                    name: out / name
+                    for name in (
+                        "initial_validation.csv",
+                        "summary.json",
+                        "predictions.csv",
+                        "model_events.csv",
+                        "alerts.csv",
+                    )
+                },
+            },
+        )
     ctx.store.close()
     print(f"[done] {json.dumps(summary, ensure_ascii=False)}")
     return summary
@@ -116,6 +155,12 @@ def _summarize(ctx, initial_version, days, out) -> dict:
     )
     actual = ctx.total.reindex(eval_days).to_numpy()
     covered = (static[q[0]].to_numpy() <= actual) & (actual <= static[q[-1]].to_numpy())
+    mon.assign(
+        static_lower=static[q[0]].to_numpy(),
+        static_median=static[q[1]].to_numpy(),
+        static_upper=static[q[-1]].to_numpy(),
+        static_covered=covered,
+    ).to_csv(out / "predictions.csv", index=False)
 
     served = {}
     if mon["served_covered"].notna().any():  # hiệu chỉnh khoảng phục vụ đang bật

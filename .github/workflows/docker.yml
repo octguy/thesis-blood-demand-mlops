@@ -48,6 +48,7 @@ jobs:
           load: true
           pull: true
           no-cache-filters: runtime
+          build-args: BLOODCAST_SOURCE_REVISION=${{ github.sha }}
           tags: ${{ steps.name.outputs.image }}:${{ github.sha }}-${{ matrix.arch }}
           cache-from: type=gha,scope=${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.arch }}

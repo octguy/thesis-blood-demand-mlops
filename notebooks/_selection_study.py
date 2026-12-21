@@ -8,6 +8,7 @@ with optional gitignored local prediction caching under ``data/private_reports/`
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 import hashlib
 import json
@@ -20,6 +21,7 @@ import numpy as np
 import pandas as pd
 from threadpoolctl import threadpool_limits
 
+from bloodcast.artifacts import FoldArchive
 from bloodcast.backtest import rolling_origin_quantiles
 from bloodcast.models import LINEAR_CV_DEFAULTS, LINEAR_RESQ_KINDS
 
@@ -233,13 +235,22 @@ def _predict_single(
     dates: pd.DatetimeIndex,
     kind: str,
     refit_days: int,
+    archive: Path | None = None,
 ) -> np.ndarray:
     forecaster = study_forecaster(kind)
     X = X[cols]
     frame = forecaster.features(X).assign(y=y)
-    with threadpool_limits(limits=1):
+    with (
+        threadpool_limits(limits=1),
+        FoldArchive(archive) if archive else nullcontext() as capture,
+    ):
         predictions = rolling_origin_quantiles(
-            frame, forecaster.spec_for(X), start, refit_days, evaluation_dates=dates
+            frame,
+            forecaster.spec_for(X),
+            start,
+            refit_days,
+            evaluation_dates=dates,
+            capture=capture,
         )[list(forecaster.quantiles)]
     assert predictions.index.equals(dates) and np.isfinite(predictions.values).all()
     return predictions.to_numpy()
@@ -265,6 +276,7 @@ class StudyRunner:
     seed: int = SEED
     workers: int = 4
     cache_dir: Path | None = None
+    archive_dir: Path | None = None
     predictions_by_columns: dict[tuple[str, str, tuple[str, ...]], np.ndarray] = field(
         default_factory=dict
     )
@@ -442,6 +454,12 @@ class StudyRunner:
         np.save(tmp, arr)
         tmp.replace(path)
 
+    def fold_archive(self, product, kind, cols):
+        if self.archive_dir is None:
+            return None
+        key = json.dumps([product, kind, cols])
+        return self.archive_dir / (hashlib.sha256(key.encode()).hexdigest() + ".zip")
+
     def predict_columns(
         self, product: str, kind: str, columns: tuple[str, ...]
     ) -> np.ndarray:
@@ -454,6 +472,7 @@ class StudyRunner:
             self.targets[product].index,
             kind,
             self.refit_days,
+            self.fold_archive(product, kind, cols),
         )
 
     def forecast(
@@ -495,6 +514,7 @@ class StudyRunner:
                             self.targets[p].index,
                             k,
                             self.refit_days,
+                            self.fold_archive(p, k, col_list),
                         )
                     )
                 with parallel_config(backend="loky", inner_max_num_threads=1):

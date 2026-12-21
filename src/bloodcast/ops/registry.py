@@ -21,6 +21,7 @@ from mlflow import MlflowClient
 from mlflow.models import infer_signature
 from mlflow.utils.mlflow_tags import MLFLOW_MODEL_VERSIONS
 
+from ..artifacts import csv_bytes, json_bytes, publish
 from ..features import feature_columns
 from ..tracking import runtime
 from ..models import GradientBoostingModel, StatsModel, make_model
@@ -125,6 +126,7 @@ class Registry:
         as_of,
         tags: dict,
         metrics: dict[str, float] | None = None,
+        evidence=None,
     ) -> str:
         """Train model trên `train` (đã bỏ dòng thiếu y), log lên MLflow, đăng ký phiên bản mới."""
         model = make_model(spec)
@@ -167,15 +169,23 @@ class Registry:
             )
 
             # Lớp bọc được lưu bằng cloudpickle (mặc định của pyfunc). Chỉ load model do chính hệ thống này tạo ra.
+            signature = infer_signature(sig_X, wrapper.predict(None, sig_X))
             info = mlflow.pyfunc.log_model(
                 name="model",
                 python_model=wrapper,
-                signature=infer_signature(sig_X, wrapper.predict(None, sig_X)),
+                signature=signature,
+                input_example=sig_X.head(1) if evidence else None,
                 registered_model_name=self.name,
             )
             if metrics:
                 mlflow.log_metrics(metrics, model_id=info.model_id)
             mlflow.set_tag("model_version", str(info.registered_model_version))
+            if evidence:
+                publish(self.client, run.info.run_id, {
+                    **evidence, "training.csv": csv_bytes(train.rename_axis("date"), index=True),
+                    "model.json": json_bytes({"model_id": info.model_id, "uri":f"models:/{info.model_id}",
+                                               "signature":signature.to_dict(), "specification":spec}),
+                })
 
         version = str(info.registered_model_version)
         self.client.set_model_version_tag(self.name, version, "as_of", str(as_of))

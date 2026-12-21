@@ -3,9 +3,11 @@
 import argparse
 import json
 import sqlite3
+import re
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import unquote, urlsplit
 
 import mlflow
 import numpy as np
@@ -13,6 +15,7 @@ import pandas as pd
 import yaml
 
 from bloodcast import pipeline, sources
+from bloodcast.artifacts import archive_package, configuration, csv_bytes, json_bytes
 from bloodcast.privacy import is_private
 from bloodcast.evaluate import pinball_daily
 from bloodcast.tracking import experiment, record
@@ -79,7 +82,7 @@ def version_scores(frame, actual):
         yield version, metrics, spans
 
 
-def publish_policies(client, root):
+def policy_batches(root):
     cfg = development_config()
     lineage = json.loads((root / "lineage.json").read_text())
     if lineage["source_sha256"] != pipeline._file_sha256(cfg["source"]["path"]):
@@ -207,10 +210,48 @@ def publish_policies(client, root):
                     )
                 )
             origin = "policy_replay"
+            policy_files = {
+                "configuration.json": json_bytes(
+                    {
+                        "ops": configuration(config),
+                        "pipeline": configuration(cfg),
+                        "lineage": lineage,
+                    }
+                ),
+                "events.csv": folder / "events.csv",
+                "forecasts.csv": folder / "forecasts.csv",
+                "predictions.csv": folder / "scores.csv",
+                "initial_validation.csv": folder / "initial_validation.csv",
+                "comparison.csv": root / "comparison.csv",
+                "version-runs.json": json_bytes(
+                    {x[0]: x[3]["source_run_id"] for x in versions}
+                ),
+            }
             batches.append(
-                ("policies", policy, params, metrics, {**tags, "origin": origin})
+                (
+                    "policies",
+                    policy,
+                    params,
+                    metrics,
+                    {**tags, "origin": origin},
+                    policy_files,
+                    None,
+                )
             )
             for name, parameters, measured, version_tags in versions:
+                run_id = version_tags["source_run_id"]
+                version = parameters["version"]
+                source, location = db.execute(
+                    "SELECT source, storage_location FROM model_versions WHERE run_id=?",
+                    (run_id,),
+                ).fetchone()
+                if not re.fullmatch(r"models:/m-[0-9a-f]{32}", source):
+                    raise ValueError("Unsupported study model location")
+                package = local_artifacts(root, location)
+                (artifact_uri,) = db.execute(
+                    "SELECT artifact_uri FROM runs WHERE run_uuid=?", (run_id,)
+                ).fetchone()
+                train_files = local_artifacts(root, artifact_uri)
                 batches.append(
                     (
                         "versions",
@@ -218,16 +259,66 @@ def publish_policies(client, root):
                         parameters,
                         measured,
                         {**version_tags, "origin": origin},
+                        {
+                            "configuration.json": policy_files["configuration.json"],
+                            "events.csv": csv_bytes(events),
+                            "replay-forecasts.csv": csv_bytes(
+                                forecasts[forecasts.model_version == version]
+                            ),
+                            "served-scores.csv": csv_bytes(
+                                scores[scores.model_version == version], index=True
+                            ),
+                            "initial_validation.csv": policy_files[
+                                "initial_validation.csv"
+                            ],
+                            "model.json": json_bytes(
+                                {
+                                    "original_model_id": source.split("/")[-1],
+                                    "source_run_id": run_id,
+                                }
+                            ),
+                            **{
+                                key: train_files / key
+                                for key in (
+                                    "inputs.csv",
+                                    "predictions.csv",
+                                    "training.csv",
+                                    "fold-models.zip",
+                                )
+                                if (train_files / key).is_file()
+                            },
+                        },
+                        package,
                     )
                 )
+    return batches
+
+
+def local_artifacts(root, location):
+    parsed = urlsplit(location)
+    if parsed.scheme not in ("", "file") or parsed.netloc:
+        raise ValueError("Policy evidence must be from an isolated local store")
+    folder = Path(unquote(parsed.path)).resolve()
+    if not folder.is_relative_to(root.resolve()):
+        raise ValueError("Policy artifact path escapes the study directory")
+    return folder
+
+
+def publish_policies(client, root):
     ids = {g: experiment(client, g) for g in ("policies", "versions")}
-    for group, *args in batches:
-        name, params, metrics, tags = args
+    for group, name, params, metrics, tags, files, package in policy_batches(root):
         tags["mlflow.note.content"] = (
             "Offline replay including the final actual. Raw pinball uses Q10/Q50/Q90. "
             "Served pinball uses calibrated limits. Shadow comparisons use matching dates."
         )
-        record(client, ids[group], name, params, metrics, tags)
+        with TemporaryDirectory() as tmp:
+            if package is not None:
+                if not (package / "MLmodel").is_file():
+                    raise ValueError("Missing fitted study model")
+                model = Path(tmp) / "model.zip"
+                archive_package(package, model)
+                files["model.zip"] = model
+            record(client, ids[group], name, params, metrics, tags, artifacts=files)
 
 
 if __name__ == "__main__":

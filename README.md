@@ -128,6 +128,10 @@ Trong thanh bên, **MLflow · Nghiên cứu 2018** mở các nhóm `zenodo-2018-
 | `policies`, `versions` | So sánh chính sách và phiên bản theo ngày thực tế. Chấm ngoại tuyến cả ngày cuối cùng. Đối chiếu shadow trên cùng ngày với champion. Xuất lại cùng kết quả không tạo thêm lần chạy. |
 | `gates` | Mỗi lần kiểm tra đã ghi nhận trong Prod hoặc Dev, kể cả lần bị loại trước khi đăng ký. Tỷ lệ chênh lệch dùng điểm đã làm tròn trong nhật ký. |
 
+Trong **Artifacts**, mở `manifest.json` để kiểm tra SHA-256 của từng tệp. Mỗi lần đánh giá lưu cấu hình, dự báo theo ngày, số liệu, tham số và biểu đồ sai số nếu có dự báo điểm. `fold-models.zip` chứa mô hình đã fit và dữ liệu chấm điểm của từng mốc huấn luyện. `inputs.csv` lưu các biến và nhãn dùng để tạo các fold. Bản ghi khoảng dự báo dẫn tới hai lần chạy thành phần qua `component-runs.json`. Bản ghi huấn luyện vận hành dẫn tới gói mô hình MLflow qua `model.json`.
+
+Mở `folds.json` trong gói ZIP để xác định mốc cắt, phạm vi dữ liệu và kiểu cột. Cài đúng phiên bản thư viện trước khi nạp mô hình. Chỉ giải tuần tự hóa các tệp pickle do lượt chạy tin cậy tạo ra. Kết quả chi tiết của nguồn riêng tư chỉ được ghi vào kho MLflow cục bộ hoặc tiếp tục theo luồng đã cấu hình riêng của bệnh viện.
+
 Pinball càng thấp càng tốt. Coverage là tỷ lệ từ 0 đến 1. Điểm thô dùng các phân vị gốc, điểm phục vụ dùng cận đã hiệu chỉnh. Các lần chạy lại trên cùng dữ liệu chỉ kiểm tra khả năng tái lập. Không gộp chúng thành nhiều mẫu độc lập.
 
 ### Backtest và phát lại theo cấu hình chính

@@ -58,6 +58,9 @@ def runtime():
         "xgboost",
         "xgboost-cpu",
         "statsforecast",
+        "cloudpickle",
+        "joblib",
+        "threadpoolctl",
     ):
         try:
             versions[package] = version(package)
@@ -103,9 +106,11 @@ def experiment(client, group):
     return existing.experiment_id
 
 
-def record(client, experiment_id, name, params, metrics, tags, *, evidence=None):
+def record(client, experiment_id, name, params, metrics, tags, *, evidence=None, artifacts=None):
     """Retry a report import or committed gate without duplicating finished evidence."""
     from mlflow.entities import Metric, Param, RunTag
+
+    from .artifacts import json_bytes, publish
 
     if not params or not metrics or not all(math.isfinite(v) for v in metrics.values()):
         raise ValueError(f"Missing or invalid metrics for {name}")
@@ -124,8 +129,13 @@ def record(client, experiment_id, name, params, metrics, tags, *, evidence=None)
         f"tags.evidence_sha256 = '{digest}' AND attributes.status = 'FINISHED'",
         max_results=1,
     )
+    if artifacts is not None and evidence is not None:
+        artifacts = {**artifacts, "evidence.json": json_bytes(evidence)}
     if found:
-        return found[0].info.run_id
+        run_id = found[0].info.run_id
+        if artifacts:
+            publish(client, run_id, artifacts)
+        return run_id
     run = client.create_run(
         experiment_id, run_name=name, tags={"evidence_sha256": digest}
     )
@@ -138,7 +148,9 @@ def record(client, experiment_id, name, params, metrics, tags, *, evidence=None)
             metrics=[Metric(k, float(v), now, 0) for k, v in metrics.items()],
             tags=[RunTag(k, str(v)) for k, v in tags.items()],
         )
-        if evidence is not None:
+        if artifacts:
+            publish(client, run_id, artifacts)
+        elif evidence is not None:
             client.log_dict(run_id, evidence, "evidence.json")
     except Exception:
         client.set_terminated(run_id, "FAILED")
@@ -147,7 +159,7 @@ def record(client, experiment_id, name, params, metrics, tags, *, evidence=None)
     return run_id
 
 
-def publish_gates(client, environment, state, events):
+def publish_gates(client, environment, state, events, *, files=None):
     """Record the observed comparison separately from any registered training run."""
     gates = [
         e
@@ -194,10 +206,11 @@ def publish_gates(client, environment, state, events):
                 "mlflow.note.content": "Committed rolling gate. Lower pinball wins. Delta uses rounded event scores. A pass only authorizes shadow evaluation.",
                 "initial_run": state["runs"][state["initial_version"]]["run_id"],
             },
+            artifacts=files(event) if files else None,
         )
 
 
-def publish_selection(client, reports, tags, specs, fits, protocol):
+def publish_selection(client, reports, tags, specs, fits, protocol, *, files=None):
     """Log each fitted model/input set once, with the relevant comparison evidence."""
     groups = {
         g: experiment(client, g) for g in ("selection", "enrichment", "screening")
@@ -267,4 +280,5 @@ def publish_selection(client, reports, tags, specs, fits, protocol):
                 "mlflow.note.content": "Rolling development study. Lower pinball is better. Coverage is a fraction for Q10–Q90. Inputs are study column names.",
             },
             evidence=evidence,
+            artifacts=files(model, cols) if files else None,
         )

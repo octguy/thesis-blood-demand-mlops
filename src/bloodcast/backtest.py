@@ -27,6 +27,7 @@ def _rolling_predictions(
     test_end,
     exclude_train,
     evaluation_dates=None,
+    capture=None,
 ):
     """Fit on the expanding history, keeping the evaluation calendar separate from training."""
     if not frame.index.is_unique or not frame.index.is_monotonic_increasing:
@@ -69,7 +70,10 @@ def _rolling_predictions(
             raise ValueError(f"No training observations before {origin.date()}")
         model.fit(frame[keep])
         test = frame.loc[block]
-        yield fold, origin, test, model.predict(test)
+        preds = model.predict(test)
+        if capture is not None:
+            capture(model, fold, origin, frame[keep], test, preds)
+        yield fold, origin, test, preds
 
 
 def rolling_origin(
@@ -79,12 +83,20 @@ def rolling_origin(
     refit_every_days: int,
     test_end: str | None = None,
     exclude_train=frozenset(),
+    *,
+    capture=None,
 ) -> pd.DataFrame:
     """test_end (tùy chọn): ngày cuối được dự báo. Dùng để backtest trên một năm validation.
     exclude_train: các ngày không được dùng làm nhãn khi train (ngày được điền)."""
     outputs = []
     for fold, origin, test, preds in _rolling_predictions(
-        frame, model_spec, test_start, refit_every_days, test_end, exclude_train
+        frame,
+        model_spec,
+        test_start,
+        refit_every_days,
+        test_end,
+        exclude_train,
+        capture=capture,
     ):
         outputs.append(
             pd.DataFrame(
@@ -109,6 +121,7 @@ def rolling_origin_quantiles(
     exclude_train=frozenset(),
     *,
     evaluation_dates: pd.DatetimeIndex | None = None,
+    capture=None,
 ) -> pd.DataFrame:
     """Return quantiles and y_true by date. Explicit dates anchor refits to test_start,
     even across gaps, without removing other observations from subsequent training.
@@ -122,6 +135,7 @@ def rolling_origin_quantiles(
         test_end,
         exclude_train,
         evaluation_dates,
+        capture,
     ):
         part = pd.DataFrame(preds, index=test.index, columns=model_spec["quantiles"])
         part["y_true"] = test["y"].to_numpy()

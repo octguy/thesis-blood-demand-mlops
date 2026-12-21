@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import pandas as pd
@@ -145,6 +146,70 @@ def check_catalog(config: dict, root: Path, name: str = "") -> int:
     return 1 if name else len(entries)
 
 
+def track_study(uri, runner, reports, product, revision, data_sha256):
+    from uuid import uuid4
+
+    import mlflow
+    from _selection_core import score_predictions
+    from bloodcast.artifacts import csv_bytes, json_bytes
+    from bloodcast.tracking import publish_selection
+
+    labels = {**runner.models, "weekday_avg": "WeekdayAvg + ResQ", "ma7": "MA7 + ResQ"}
+    kinds = {label: kind for kind, label in labels.items()}
+    y = runner.targets[product]
+    protocol = {
+        "evaluation_start": str(y.index[0].date()),
+        "evaluation_end": str(y.index[-1].date()),
+        "refit_every_days": runner.refit_days,
+        "bootstrap_seed": runner.seed,
+        "bootstrap_samples": runner.n_boot,
+        "block_days": runner.block_days,
+    }
+    fits = [
+        (labels[k], cols, score_predictions(y, pred))
+        for (_, k, cols), pred in runner.predictions_by_columns.items()
+    ]
+
+    def files(label, cols):
+        kind = kinds[label]
+        X, history, names = runner.design(product, cols)
+        forecaster = study_forecaster(kind)
+        frame = forecaster.features(X[names]).assign(y=history).loc[: y.index[-1]]
+        pred = runner.predictions_by_columns[product, kind, tuple(names)]
+        scored = pd.DataFrame(
+            pred, index=y.index, columns=["lower", "forecast", "upper"]
+        ).assign(actual=y)
+        return {
+            "configuration.json": json_bytes(
+                {
+                    **protocol,
+                    "product": product,
+                    "data_sha256": data_sha256,
+                    "model": forecaster.spec_for(X[names]),
+                }
+            ),
+            "fold-models.zip": runner.fold_archive(product, kind, names),
+            "inputs.csv": csv_bytes(frame.rename_axis("date"), index=True),
+            "predictions.csv": csv_bytes(scored.rename_axis("date"), index=True),
+        }
+
+    mlflow.set_tracking_uri(uri)
+    publish_selection(
+        mlflow.MlflowClient(),
+        reports,
+        {
+            "origin": "rerun",
+            "study_id": uuid4().hex,
+            "git_commit": revision,
+            "source_sha256": data_sha256,
+        },
+        {label: study_forecaster(k).base for k, label in labels.items()},
+        fits,
+        protocol,
+        files=files,
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -213,49 +278,25 @@ def main():
         else root / "data/private_reports/.selection_cache",
         repo=root,
     )
-    proposed, reports = analyze_candidates(
-        runner, product, benchmarks=bool(args.tracking_uri)
-    )
-    proposed["features"]["holidays_file"] = (
-        "configs/holidays_vn.yaml" if args.hospital else "configs/holidays_cn.yaml"
-    )
-    if args.tracking_uri:
-        import mlflow
-        from uuid import uuid4
-        from _selection_core import score_predictions
-        from bloodcast.tracking import publish_selection
-
-        labels = {
-            **runner.models,
-            "weekday_avg": "WeekdayAvg + ResQ",
-            "ma7": "MA7 + ResQ",
-        }
-        fits = [
-            (labels[k], cols, score_predictions(runner.targets[p], pred))
-            for (p, k, cols), pred in runner.predictions_by_columns.items()
-        ]
-        mlflow.set_tracking_uri(args.tracking_uri)
-        publish_selection(
-            mlflow.MlflowClient(),
-            reports,
-            {
-                "origin": "rerun",
-                "study_id": uuid4().hex,
-                "git_commit": revision,
-                "source_sha256": _file_sha256(cfg["path"]),
-            },
-            {label: study_forecaster(k).base for k, label in labels.items()},
-            fits,
-            {
-                "evaluation_start": source[3],
-                "evaluation_end": str(runner.targets[product].index[-1].date()),
-                "refit_every_days": runner.refit_days,
-                "bootstrap_seed": runner.seed,
-                "bootstrap_samples": runner.n_boot,
-                "block_days": runner.block_days,
-            },
+    with TemporaryDirectory() as tmp:
+        if args.tracking_uri:
+            runner.archive_dir = Path(tmp)
+        proposed, reports = analyze_candidates(
+            runner, product, benchmarks=bool(args.tracking_uri)
         )
-        return
+        proposed["features"]["holidays_file"] = (
+            "configs/holidays_vn.yaml" if args.hospital else "configs/holidays_cn.yaml"
+        )
+        if args.tracking_uri:
+            track_study(
+                args.tracking_uri,
+                runner,
+                reports,
+                product,
+                revision,
+                _file_sha256(cfg["path"]),
+            )
+            return
     print(write_proposal(config, proposed))
     output.mkdir(parents=True, exist_ok=True)
     for label, table in reports.items():

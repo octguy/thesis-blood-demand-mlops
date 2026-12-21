@@ -11,8 +11,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import re
 import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 
 import mlflow
 import numpy as np
@@ -20,11 +24,12 @@ import pandas as pd
 import yaml
 
 from . import sources
+from .artifacts import FoldArchive, configuration, csv_bytes, json_bytes, publish
 from .backtest import rolling_origin
 from .evaluate import accuracy_metrics, interval_metrics, quantile_metrics
 from .features import BASELINE_COLUMNS, build_features
 from .models import model_quantile
-from .privacy import check_output_dir
+from .privacy import PrivacyError, check_output_dir, is_private
 from .validate import checks_to_frame, validate
 from .tracking import runtime
 
@@ -73,8 +78,9 @@ def _git_commit() -> str:
             text=True,
         ).stdout.strip()
         return sha + ("-dirty" if dirty else "")
-    except Exception:
-        return "unknown"
+    except (OSError, subprocess.CalledProcessError):
+        revision = os.environ.get("BLOODCAST_SOURCE_REVISION", "")
+        return revision if re.fullmatch(r"[0-9a-f]{40}", revision) else "unknown"
 
 
 def _series_frame(
@@ -107,6 +113,9 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
     cfg = _resolve_config(yaml.safe_load(Path(config_path).read_text(encoding="utf-8")))
     out = Path(cfg["output_dir"])
     check_output_dir(out, cfg["source"], config_path)
+    uri = tracking_uri or cfg.get("mlflow_tracking_uri", "sqlite:///mlflow.db")
+    if is_private(cfg["source"], config_path) and urlsplit(uri).scheme not in ("", "file", "sqlite"):
+        raise PrivacyError("Private inputs require a local MLflow store")
     out.mkdir(parents=True, exist_ok=True)
 
     # 1. Ingest
@@ -122,7 +131,7 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
     checks_df.to_csv(out / "validation.csv", index=False)
     print(f"[validate] {int(checks_df['passed'].sum())}/{len(checks_df)} kiểm tra đạt")
 
-    mlflow.set_tracking_uri(tracking_uri or cfg.get("mlflow_tracking_uri", "sqlite:///mlflow.db"))
+    mlflow.set_tracking_uri(uri)
     mlflow.set_experiment(cfg["experiment"])
     bt = cfg["backtest"]
     lineage = {
@@ -132,10 +141,12 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
         "config": config_path,
     }
 
-    rows, all_preds = [], []
+    rows, all_preds, run_ids = [], [], {}
+    client = mlflow.MlflowClient()
     tags = {"origin": "backtest", "mlflow.note.content":
             "Rolling one-day forecasts. The parent contains the input configuration, checks, predictions and scores."}
-    with mlflow.start_run(run_name="pipeline", tags=tags) as parent:
+    with TemporaryDirectory() as tmp, mlflow.start_run(run_name="pipeline", tags=tags) as parent:
+        archive = Path(tmp) / "fold-models.zip"
         mlflow.log_params(
             {
                 **lineage,
@@ -144,8 +155,7 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
                 "refit_every_days": bt["refit_every_days"],
             }
         )
-        mlflow.log_artifact(config_path)
-        mlflow.log_artifact(str(out / "validation.csv"))
+
 
         # 3. Features (một lần cho mỗi chuỗi, không phụ thuộc model)
         frames, imputed_days = {}, set(data.unscored)
@@ -173,14 +183,18 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
             mase_scale = float(np.mean(np.abs(train_part["y"] - train_part["lag_7"])))
 
             for spec in cfg["models"]:
-                with mlflow.start_run(run_name=f"{s}/{spec['name']}", nested=True, tags=tags):
-                    pred = rolling_origin(
-                        frame,
-                        spec,
-                        bt["test_start"],
-                        bt["refit_every_days"],
-                        exclude_train=imputed_days,
-                    )
+                name = f"{s}/{spec['name']}"
+                with mlflow.start_run(run_name=name, nested=True, tags=tags) as child:
+                    run_ids[name] = child.info.run_id
+                    with FoldArchive(archive) as capture:
+                        pred = rolling_origin(
+                            frame,
+                            spec,
+                            bt["test_start"],
+                            bt["refit_every_days"],
+                            exclude_train=imputed_days,
+                            capture=capture,
+                        )
                     pred = pred[~pred["date"].isin(imputed_days)].reset_index(drop=True)
 
                     metrics = accuracy_metrics(
@@ -232,6 +246,8 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
                     pred = pred.assign(series=s, model=spec["name"])
                     preds_by_key[(s, spec["name"])] = pred
                     all_preds.append(pred)
+                    publish(client, child.info.run_id,
+                            model_artifacts(cfg, spec, frame, pred, archive))
 
         # Khoảng dự báo: ghép một model phân vị dưới và một model phân vị trên (cùng chuỗi, cùng ngày)
         range_rows = []
@@ -251,7 +267,9 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
                     nominal,
                 )
 
-                with mlflow.start_run(run_name=f"range/{s}/{r['name']}", nested=True, tags=tags):
+                name = f"range/{s}/{r['name']}"
+                with mlflow.start_run(run_name=name, nested=True, tags=tags) as child:
+                    run_ids[name] = child.info.run_id
                     mlflow.log_params(
                         {
                             "series": s,
@@ -265,7 +283,8 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
                             **lineage,
                         }
                     )
-                    mlflow.log_metrics({k: v for k, v in m.items()})
+                    mlflow.log_metrics(m)
+                    publish(client, child.info.run_id, interval_artifacts(cfg, s, r, lo, hi, run_ids))
 
                 range_rows.append(
                     {
@@ -306,9 +325,40 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
             out / "metrics.md",
         )
         mlflow.log_metrics({"model_evaluations": len(rows), "interval_evaluations": len(range_rows)})
-        mlflow.log_artifacts(str(out))
+        files = {name: out / name for name in ("metrics.csv", "validation.csv", "predictions.csv", "metrics.md", "run_info.json")}
+        if range_rows:
+            files["ranges.csv"] = out / "ranges.csv"
+        publish(client, parent.info.run_id, {**files, **summary_artifacts(cfg, run_ids)})
     print(f"[done] kết quả ở {out}/ — MLflow run {parent.info.run_id}")
     return metrics_df
+
+
+def summary_artifacts(cfg, run_ids):
+    return {"configuration.json": json_bytes(configuration(cfg)),
+            "child-runs.json": json_bytes(run_ids)}
+
+
+def model_artifacts(cfg, spec, frame, pred, archive):
+    return {
+        "configuration.json": json_bytes({**configuration(cfg), "fit": spec}),
+        "inputs.csv": csv_bytes(frame.rename_axis("date"), index=True),
+        "predictions.csv": csv_bytes(pred),
+        "fold-models.zip": archive,
+    }
+
+
+def interval_artifacts(cfg, series, spec, lo, hi, run_ids):
+    table = pd.DataFrame({"actual":lo["y_true"], "lower":lo["y_pred"], "upper":hi["y_pred"],
+                          "lower_fold":lo["fold"], "upper_fold":hi["fold"],
+                          "lower_train_end": lo["train_end"], "upper_train_end": hi["train_end"]})
+    table["crossed"] = table.lower > table.upper
+    table[["lower", "upper"]] = np.sort(table[["lower", "upper"]].to_numpy(), axis=1)
+    table["covered"] = table.actual.between(table.lower, table.upper)
+    return {
+        "configuration.json": json_bytes({**configuration(cfg), "series":series, "interval":spec}),
+        "predictions.csv": csv_bytes(table, index=True),
+        "component-runs.json": json_bytes({k: run_ids[f"{series}/{spec[k]}"] for k in ("lower","upper")}),
+    }
 
 
 def _spec(cfg: dict, name: str) -> dict:

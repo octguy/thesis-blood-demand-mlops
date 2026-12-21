@@ -38,11 +38,11 @@ from .. import sources
 from ..backtest import rolling_origin_quantiles
 from ..features import build_features
 from ..models import quantile_model_spec
-from ..pipeline import _resolve_config, _series_frame
+from ..pipeline import _git_commit, _resolve_config, _series_frame
 from ..privacy import check_output_dir, is_private
 from ..tracking import publish_gates
 from ..validate import validate
-from . import calibration
+from . import calibration, evidence
 from .candidates import validate_candidate
 from .monitor import evaluate_rules, psi
 from .registry import Registry
@@ -201,12 +201,14 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
             if (env and ctx.pcfg["source"]["name"] == "zenodo_platelet"
                     and not is_private(ctx.pcfg["source"], ctx.ops["pipeline_config"])):
                 gates = ctx.store.query(
-                    """SELECT rowid, date, event, details FROM model_events
-                       WHERE rowid > ? AND event IN ('gate_pass','gate_fail') ORDER BY rowid""",
+                    """SELECT e.rowid, e.date, e.event, e.details, a.files FROM model_events e
+                       LEFT JOIN gate_evidence a ON e.rowid = a.event_row
+                       WHERE e.rowid > ? AND e.event IN ('gate_pass','gate_fail') ORDER BY e.rowid""",
                     (state.get("last_gate_row", 0),),
                 )
                 if gates:
-                    publish_gates(ctx.registry.client, env, state, gates)
+                    publish_gates(ctx.registry.client, env, state, gates, files=evidence.gate_files)
+                    ctx.store.conn.execute("DELETE FROM gate_evidence WHERE event_row <= ?", (gates[-1]["rowid"],))
                     ctx.store.set_state({"last_gate_row": gates[-1]["rowid"]})
             ctx.store.set_state({"outcomes_pending": [], "retired_runs_pending": []})
             ctx.store.commit()
@@ -319,6 +321,7 @@ def _backtest(
     refit_days: int,
     end=None,
     model_cfg: dict | None = None,
+    *, capture=None,
 ) -> pd.DataFrame:
     """Backtest rolling-origin cho cả bộ phân vị (độc lập loại model), bỏ ngày được điền; kèm cột y_true."""
     out = rolling_origin_quantiles(
@@ -328,8 +331,17 @@ def _backtest(
         refit_days,
         None if end is None else str(pd.Timestamp(end).date()),
         exclude_train=ctx.imputed,
+        capture=capture,
     )
     return out[~out.index.isin(list(ctx.imputed))]
+
+
+def _stage_gate(ctx, files, champion, cand, incumbent, passed):
+    if ctx.ops.get("experiment") in ("ops-public-zenodo-dev2018", "ops-public-zenodo-dev2018-prod-adaptive6") and (
+        ctx.registry.name in ("platelet_total_forecast_dev2018", "platelet_total_forecast_dev2018_prod_adaptive6")
+        or ctx.registry.name.startswith("bloodcast_init_")
+    ):
+        evidence.stage_gate(ctx, files, champion, cand, incumbent, passed)
 
 
 def _coverage(ctx: Context, preds: pd.DataFrame) -> float:
@@ -348,7 +360,7 @@ def _train(ctx: Context, before) -> pd.DataFrame:
 
 
 def _register_evaluated(
-    ctx, day, spec, reason, preds, score, champion_score=None, served=None
+    ctx, day, spec, reason, preds, score, champion_score=None, served=None, files=None
 ):
     """Log the rolling backtest that justified fitting this version, never in-sample scores."""
     actual = ctx.total.reindex(preds.index)
@@ -375,6 +387,7 @@ def _register_evaluated(
         day.date(),
         {
             "reason": reason,
+            **({"git_commit": _git_commit()} if files else {}),
             "evaluation": "initial_validation"
             if champion_score is None
             else "quality_gate",
@@ -382,6 +395,7 @@ def _register_evaluated(
             "evaluation_end": str(preds.index.max().date()),
         },
         metrics,
+        files,
     )
     metadata = ctx.registry.run_metadata.get(version)
     if metadata:
@@ -442,8 +456,8 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
 
     start = pd.Timestamp(start)
     iv = ctx.ops["initial_validation"]
-    val = _backtest(
-        ctx,
+    val, files = evidence.evaluate(
+        ctx, _backtest,
         ctx.frame[ctx.frame.index < start],
         iv["start"],
         iv.get("refit_every_days", 30),
@@ -477,6 +491,7 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
     for k, v in thresholds.items():
         summary[k] = v
 
+    served = None
     cal_state = {"cal_alpha": None, "cal_scores": []}
     cal = ctx.ops.get("calibration")
     if cal:
@@ -506,6 +521,7 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         preds,
         row[f"{ctx.scorer.key}_per_day"],
         served=row.get("served_coverage"),
+        files={**files, "predictions.csv": evidence.scores(ctx, preds, served=served)} if files else None,
     )
     champ_kind = ctx.ops["model"].get("kind")
     ctx.store.event(
@@ -838,9 +854,10 @@ def _run_day(ctx: Context, T) -> dict:
         # đến shadow_start, nên 28 ngày gần nhất có thể chứa dữ liệu train của nó: chấm ở đó thì champion được lợi
         # (sai số trên dữ liệu đã học), còn ứng viên luôn bị chấm ngoài mẫu. Cửa sổ ngắn lại thay vì so không công bằng.
         gate_start = max(T - pd.Timedelta(days=g["days"]), champion_trained_until)
-        cand = _backtest(
-            ctx, hist, gate_start, g["refit_days"], model_cfg=champion_spec
-        )[ctx.quantiles]
+        candidate, files = evidence.evaluate(
+            ctx, _backtest, hist, gate_start, g["refit_days"], model_cfg=champion_spec
+        )
+        cand = candidate[ctx.quantiles]
         champ_pred = pd.DataFrame(
             registry.predict(champion, hist.loc[cand.index]),
             index=cand.index,
@@ -865,10 +882,12 @@ def _run_day(ctx: Context, T) -> dict:
             gate_end=str(cand.index.max().date()),
         )
 
+        _stage_gate(ctx, files, champion, cand, champ_pred, passed)
         if passed:
             spec = model_spec(ctx, champion_spec)
             challenger = _register_evaluated(
-                ctx, T, spec, reason, cand, cand_s, champ_s
+                ctx, T, spec, reason, cand, cand_s, champ_s,
+                files={**files, "predictions.csv": evidence.scores(ctx, cand, champion=champ_pred)} if files else None,
             )
             store.event(
                 T.date(),
@@ -1007,9 +1026,8 @@ def propose_challenger(
             f"Chưa có ngày ngoài mẫu nào trong khoảng [{gate_start.date()}, {T.date()}) để chấm quality gate."
         )
 
-    cand = _backtest(ctx, hist, gate_start, g["refit_days"], model_cfg=candidate_model)[
-        ctx.quantiles
-    ]
+    candidate, files = evidence.evaluate(ctx, _backtest, hist, gate_start, g["refit_days"], model_cfg=candidate_model)
+    cand = candidate[ctx.quantiles]
     champ_pred = pd.DataFrame(
         ctx.registry.predict(champion, hist.loc[cand.index]),
         index=cand.index,
@@ -1034,10 +1052,14 @@ def propose_challenger(
         gate_end=str(cand.index.max().date()),
     )
 
+    _stage_gate(ctx, files, champion, cand, champ_pred, passed)
     version = None
     if passed:
         spec = model_spec(ctx, candidate_model)
-        version = _register_evaluated(ctx, T, spec, reason, cand, cand_s, champ_s)
+        version = _register_evaluated(
+            ctx, T, spec, reason, cand, cand_s, champ_s,
+            files={**files, "predictions.csv": evidence.scores(ctx, cand, champion=champ_pred)} if files else None,
+        )
         ctx.store.event(
             T.date(),
             "train",

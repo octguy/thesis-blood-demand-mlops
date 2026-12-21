@@ -12,6 +12,7 @@ import mlflow
 import pandas as pd
 import yaml
 
+from ..artifacts import configuration, json_bytes, publish
 from ..evaluate import pinball_daily
 from ..pipeline import _file_sha256, _git_commit
 from ..privacy import is_private
@@ -54,8 +55,7 @@ def _score(ctx, days, out):
 def _replay(config, days, out):
     ctx = load_context(str(config))
     try:
-        with mlflow.start_run(run_name=out.name):
-            mlflow.log_artifact(str(config))
+        with mlflow.start_run(run_name=out.name) as trial:
             mlflow.log_params({"policy": out.name, "evaluation_start": str(days[0].date()),
                                "evaluation_end": str(days[-1].date()), "runtime": runtime(),
                                "retraining": json.dumps(ctx.ops["retraining"], sort_keys=True)})
@@ -87,7 +87,12 @@ def _replay(config, days, out):
                 "pending": int(ctx.store.get_state()["challenger"] is not None),
             }
             mlflow.log_metrics(metrics)
-            mlflow.log_artifacts(str(out))
+            publish(ctx.registry.client, trial.info.run_id, {
+                "configuration.json": json_bytes({"ops": configuration(ctx.ops), "pipeline": configuration(ctx.pcfg)}),
+                "predictions.csv": out / "scores.csv", "events.csv": out / "events.csv",
+                "forecasts.csv": out / "forecasts.csv", "initial_validation.csv": out / "initial_validation.csv",
+                "version-runs.json": json_bytes(ctx.store.get_state()["runs"]),
+            })
             return metrics, rows
     finally:
         ctx.store.conn.close()

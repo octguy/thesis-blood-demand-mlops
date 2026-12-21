@@ -45,6 +45,9 @@ CREATE TABLE IF NOT EXISTS incident_history (
 CREATE TABLE IF NOT EXISTS model_events (
     date TEXT, event TEXT, model_version TEXT, details TEXT
 );
+CREATE TABLE IF NOT EXISTS gate_evidence (
+    event_row INTEGER PRIMARY KEY, files BLOB NOT NULL
+);
 CREATE TABLE IF NOT EXISTS state (
     key TEXT PRIMARY KEY, value TEXT
 );
