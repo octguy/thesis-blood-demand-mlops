@@ -38,9 +38,6 @@ ENV VIRTUAL_ENV=/opt/venv \
     PREFECT_SERVER_ANALYTICS_ENABLED=false \
     PREFECT_UI_STATIC_DIRECTORY=/tmp/prefect-ui
 
-ARG BLOODCAST_SOURCE_REVISION
-ENV BLOODCAST_SOURCE_REVISION=$BLOODCAST_SOURCE_REVISION
-
 COPY --from=deps /opt/venv /opt/venv
 
 WORKDIR /app
@@ -54,5 +51,8 @@ RUN pip install --no-deps . \
     && useradd --create-home --uid 1000 app \
     && mkdir -p /ops /mlflow /app/data/external \
     && chown -R app:app /ops /mlflow /app
+
+ARG BLOODCAST_SOURCE_REVISION
+ENV BLOODCAST_SOURCE_REVISION=$BLOODCAST_SOURCE_REVISION
 
 USER app
