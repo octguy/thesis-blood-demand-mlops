@@ -119,7 +119,7 @@ env -u MLFLOW_TRACKING_URI -u MLFLOW_REGISTRY_URI -u BLOODCAST_STORE_DIR \
 .venv/bin/python tools/track_zenodo.py --tracking-uri "$TRACKING" --policies "$STUDY/policies"
 ```
 
-Trong thanh bên, **MLflow · Nghiên cứu 2018** mở các nhóm `zenodo-2018-*`. Hai môi trường vận hành vẫn có thí nghiệm và registry riêng.
+Trong **Giám sát mô hình**, mở **Tổng quan thí nghiệm MLflow** để xem số lần chạy hoàn tất, số gói tái lập và liên kết của từng thí nghiệm. Hai môi trường vận hành vẫn có thí nghiệm và registry riêng.
 
 | Nhóm | Đơn vị so sánh |
 |---|---|

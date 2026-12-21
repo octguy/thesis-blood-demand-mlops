@@ -1942,6 +1942,7 @@ def _render_dashboard_body(env: str, window_days: int, snap: dict[str, Any]) -> 
             last_scored_date=last_scored_date,
         )
     with tab_ops:
+        _render_experiment_overview()
         _render_mlops_view(
             env,
             state,
@@ -2010,6 +2011,45 @@ def _time_panel(info: dict) -> tuple[str, str]:
             st.caption("Bản ghi mới nhất · Chỉ đọc")
     st.html(TIME_PANEL, unsafe_allow_javascript=True)
     return source, mode
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def _experiment_overview() -> list[dict]:
+    from bloodcast.tracking import experiment_overview
+
+    uri = os.getenv("MLFLOW_TRACKING_URI", "http://127.0.0.1:5000").rstrip("/")
+    root = os.getenv("BLOODCAST_MLFLOW_URL", "http://127.0.0.1:5000").rstrip("/")
+    if not root.startswith(("https://", "http://")):
+        return []
+    with httpx.Client(timeout=5.0) as client:
+        def post(path, payload):
+            response = client.post(f"{uri}/api/2.0/mlflow/{path}", json=payload)
+            response.raise_for_status()
+            return response.json()
+
+        return experiment_overview(post, root)
+
+
+def _render_experiment_overview():
+    box = st.expander("Tổng quan thí nghiệm MLflow", icon=":material/science:",
+                      key="bc_experiment_overview", on_change="rerun")
+    if not box.open:
+        return
+    with box:
+        try:
+            rows = _experiment_overview()
+        except (httpx.HTTPError, KeyError, TypeError, ValueError):
+            st.warning("Không tải được danh sách thí nghiệm MLflow.")
+            return
+        if not rows:
+            st.info("Chưa có thí nghiệm Zenodo 2018.")
+            return
+        st.caption(f"{len(rows)} thí nghiệm · {sum(r['runs'] for r in rows):,} lần chạy hoàn tất · Zenodo 2018")
+        lines = ["| Thí nghiệm | Lần chạy | Có gói tái lập |", "|:---|---:|---:|"]
+        for r in rows:
+            lines.append(f"| [{r['label']}]({r['url']}) | {r['runs']:,} | {r['bundles']:,} |")
+        st.markdown("\n".join(lines))
+        st.caption("Trong Backtest, mở dòng pipeline để xem điểm theo chuỗi và mô hình.")
 
 
 @st.cache_data(ttl=60, show_spinner=False)

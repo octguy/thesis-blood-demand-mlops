@@ -305,8 +305,17 @@ def local_artifacts(root, location):
 
 
 def publish_policies(client, root):
+    batches = policy_batches(root)
+    required = {"training.csv", "inputs.csv", "predictions.csv", "fold-models.zip"}
+    if any(
+        package is not None and not required <= files.keys()
+        for *_, files, package in batches
+    ):
+        raise ValueError(
+            "Missing fitted validation folds. Rerun ops.compare before publishing."
+        )
     ids = {g: experiment(client, g) for g in ("policies", "versions")}
-    for group, name, params, metrics, tags, files, package in policy_batches(root):
+    for group, name, params, metrics, tags, files, package in batches:
         tags["mlflow.note.content"] = (
             "Offline replay including the final actual. Raw pinball uses Q10/Q50/Q90. "
             "Served pinball uses calibrated limits. Shadow comparisons use matching dates."

@@ -44,6 +44,61 @@ VIEWS = {
 }
 
 
+ARTIFACT_TAG = "bloodcast.artifact_manifest"
+
+
+def experiment_overview(post, public_url):
+    """Read the two operating experiments and the public studies in display order."""
+    names = {
+        "ops-public-zenodo-dev2018-prod-adaptive6": "Huấn luyện Prod",
+        "ops-public-zenodo-dev2018": "Huấn luyện Dev",
+        **{f"zenodo-2018-{group}": label for group, (label, _) in VIEWS.items()},
+    }
+    experiments = {}
+    params = {"max_results": 100}
+    while True:
+        page = post("experiments/search", params)
+        experiments.update(
+            {
+                exp["name"]: str(int(exp["experiment_id"]))
+                for exp in page.get("experiments", [])
+                if exp["name"] in names
+            }
+        )
+        if set(experiments) == set(names) or not page.get("next_page_token"):
+            break
+        params["page_token"] = page["next_page_token"]
+    rows = {
+        experiments[name]: {
+            "label": label,
+            "runs": 0,
+            "bundles": 0,
+            "url": f"{public_url}/#/experiments/{experiments[name]}/runs?viewStateShareKey=bloodcast&workflowType=machine_learning",
+        }
+        for name, label in names.items()
+        if name in experiments
+    }
+    if not rows:
+        return []
+    params = {
+        "experiment_ids": list(rows),
+        "max_results": 1000,
+        "filter": "attributes.status = 'FINISHED'",
+    }
+    while True:
+        page = post("runs/search", params)
+        for run in page.get("runs", []):
+            row = rows[run["info"]["experiment_id"]]
+            row["runs"] += 1
+            row["bundles"] += any(
+                t["key"] == ARTIFACT_TAG and t["value"] == "1"
+                for t in run["data"].get("tags", [])
+            )
+        if not page.get("next_page_token"):
+            return list(rows.values())
+        params["page_token"] = page["next_page_token"]
+
+
 @lru_cache
 def runtime():
     """Only numerical dependencies and the platform, never arbitrary environment values."""
@@ -106,7 +161,9 @@ def experiment(client, group):
     return existing.experiment_id
 
 
-def record(client, experiment_id, name, params, metrics, tags, *, evidence=None, artifacts=None):
+def record(
+    client, experiment_id, name, params, metrics, tags, *, evidence=None, artifacts=None
+):
     """Retry a report import or committed gate without duplicating finished evidence."""
     from mlflow.entities import Metric, Param, RunTag
 

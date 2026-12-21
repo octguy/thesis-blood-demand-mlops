@@ -177,7 +177,7 @@ def evaluation_plot(data):
 
 def publish(client, run_id, files):
     """Upload a checksummed bundle to the existing run. The manifest is the last write."""
-    from .tracking import runtime
+    from .tracking import ARTIFACT_TAG, runtime
 
     run = client.get_run(run_id)
     files = {
@@ -233,3 +233,4 @@ def publish(client, run_id, files):
             },
             "manifest.json",
         )
+    client.set_tag(run_id, ARTIFACT_TAG, "1")

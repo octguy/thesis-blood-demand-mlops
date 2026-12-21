@@ -183,3 +183,38 @@ def test_pipeline_populates_parent_children_and_interval(tmp_path, monkeypatch):
             assert needed | {"predictions.csv", "manifest.json"} <= actual
     finally:
         mlflow.set_tracking_uri(prior_uri)
+
+
+def test_overview_counts_finished_runs_and_artifact_bundles_after_pagination():
+    from bloodcast.tracking import ARTIFACT_TAG, experiment_overview
+
+    calls = []
+
+    def post(path, params):
+        calls.append((path, dict(params)))
+        if path == "experiments/search":
+            return {
+                "experiments": [
+                    {"name": "ops-public-zenodo-dev2018", "experiment_id": "2"},
+                    {"name": "zenodo-2018-screening", "experiment_id": "9"},
+                    {"name": "separate-study", "experiment_id": "11"},
+                ]
+            }
+        assert params["experiment_ids"] == ["2", "9"]
+        if "page_token" not in params:
+            return {
+                "next_page_token": "rest",
+                "runs": [
+                    {
+                        "info": {"experiment_id": "9"},
+                        "data": {"tags": [{"key": ARTIFACT_TAG, "value": "1"}]},
+                    },
+                    {"info": {"experiment_id": "2"}, "data": {}},
+                ],
+            }
+        return {"runs": [{"info": {"experiment_id": "9"}, "data": {}}]}
+
+    overview = experiment_overview(post, "https://mlflow.example")
+    assert calls[-1][1]["page_token"] == "rest"
+    assert [(r["runs"], r["bundles"]) for r in overview] == [(1, 0), (2, 1)]
+    assert "/experiments/9/runs" in overview[1]["url"]
