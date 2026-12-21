@@ -3,8 +3,8 @@
 # năm 2019 (bản chính) chỉ dùng để kiểm tra cuối, không dùng để chọn. tests/test_profiles.py kiểm tra hai bản
 # chỉ khác ở năm, giới hạn nguồn và tên kho / model / thư mục kết quả.
 # Vòng lặp vận hành trên dữ liệu THẬT của Zenodo: mỗi đêm dự báo tổng nhu cầu tiểu cầu ngày mai
-# (trung vị + khoảng dự báo 80%), replay năm 2019. Không có dữ liệu mô phỏng hay kịch bản tự tạo.
-# Chạy:  .venv/bin/python -m bloodcast.ops.simulate --config configs/public/ops_zenodo_daily.yaml
+# (trung vị + khoảng dự báo 80%), replay trên các ngày đã ghi nhận trong năm 2018.
+# Chạy:  .venv/bin/python -m bloodcast.ops.simulate --config configs/public/ops_zenodo_dev2018.yaml
 #
 # Mỗi thông số bên dưới ghi lý do. "CHƯA CÓ CĂN CỨ" = giá trị đặt tay, chưa có số liệu hay tài liệu nào chứng minh;
 # phải hiệu chỉnh (hoặc nêu là giới hạn) trước khi dùng cho bệnh viện.

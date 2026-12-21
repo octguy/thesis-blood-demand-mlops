@@ -65,13 +65,13 @@ from bloodcast.dashboard import PALETTE, _render_planning_view
 latest = {"target_date": "2018-12-31", "lower": 52.6684, "forecast": 75.0998, "upper": 104.9313}
 _render_planning_view(
     "prod", {"run_mode": "demo"}, latest, pd.DataFrame(), pd.DataFrame(),
-    28, PALETTE["light"], "đơn vị",
+    c=PALETTE["light"], unit="đơn vị",
 )
 """
     ).run()
     assert not app.exception
     assert app.number_input[0].value is None
-    assert [m.value for m in app.metric] == ["52.7 đơn vị", "75.1 đơn vị", "104.9 đơn vị"]
+    assert [m.value for m in app.metric] == ["75.1 đơn vị", "52.7–104.9 đơn vị"]
     app.number_input[0].set_value(75.0).run()
     assert not app.exception
     assert any("Tồn kho − trung vị  **-0.1 đơn vị**" in m.value for m in app.markdown)
