@@ -1,7 +1,7 @@
-# BẢN DEV của configs/public/ops_zenodo_daily.yaml: giống hệt mọi thông số, chỉ lùi một năm.
+# Bản Dev giữ nguyên các thông số của vòng lặp và dùng dữ liệu đến hết năm 2018.
 # Train 2016, đo mức tham chiếu trên 2017, replay 2018. Mọi thông số mới của vòng lặp được CHỌN trên bản này;
 # năm 2019 (bản chính) chỉ dùng để kiểm tra cuối, không dùng để chọn. tests/test_profiles.py kiểm tra hai bản
-# chỉ khác ở năm và tên kho / model / thư mục kết quả.
+# chỉ khác ở năm, giới hạn nguồn và tên kho / model / thư mục kết quả.
 # Vòng lặp vận hành trên dữ liệu THẬT của Zenodo: mỗi đêm dự báo tổng nhu cầu tiểu cầu ngày mai
 # (trung vị + khoảng dự báo 80%), replay năm 2019. Không có dữ liệu mô phỏng hay kịch bản tự tạo.
 # Chạy:  .venv/bin/python -m bloodcast.ops.simulate --config configs/public/ops_zenodo_daily.yaml
@@ -10,6 +10,7 @@
 # phải hiệu chỉnh (hoặc nêu là giới hạn) trước khi dùng cho bệnh viện.
 
 pipeline_config: configs/public/zenodo_daily.yaml   # nguồn dữ liệu, feature, ngày lễ: dùng chung với backtest
+source_nrows: 1096                  # 01/01/2016–31/12/2018; không nạp holdout
 target_series: platelet_total     # Zenodo chỉ có tiểu cầu; tổng = cấp cứu (D1) + thường (D2)
 # Chuỗi cấp cứu (D1) không đưa vào demo: năm 2019 có 47% số ngày bằng 0, trung vị dự báo 0 mọi ngày (tài liệu 18).
 

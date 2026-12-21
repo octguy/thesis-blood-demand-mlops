@@ -81,8 +81,29 @@ def test_dev_config_differs_only_in_years_and_names():
         "initial_validation.end",
         "simulation.start",
         "simulation.end",
+        "source_nrows",
         "experiment",
         "registered_model",
         "store_name",
         "output_dir",
     }, diff
+
+
+def test_dev_demo_loads_only_public_rows_through_2018(monkeypatch):
+    import pytest
+
+    from bloodcast import sources
+    from bloodcast.ops.daily import load_context
+
+    class ObservedSource(Exception):
+        pass
+
+    def inspect(cfg):
+        assert cfg["name"] == "zenodo_platelet"
+        assert cfg["start_date"] == "2016-01-01"
+        assert cfg["nrows"] == 1096
+        raise ObservedSource
+
+    monkeypatch.setattr(sources, "load", inspect)
+    with pytest.raises(ObservedSource):
+        load_context("configs/public/ops_zenodo_dev2018.yaml")

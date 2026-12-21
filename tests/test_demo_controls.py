@@ -624,10 +624,10 @@ def test_live_poll_only_redraws_when_snapshot_changes(monkeypatch):
     monkeypatch.setattr(dashboard.st, "rerun", rerun)
     monkeypatch.setattr(dashboard, "get", fetch)
     monkeypatch.setattr(dashboard, "_render_dashboard_body", render)
-    dashboard._render_live("prod", 120)
+    dashboard._render_live("prod")
     poll, = timers
     poll()
-    render.assert_called_once_with("prod", 120, snap)
+    render.assert_called_once_with("prod", snap)
     rerun.assert_not_called()
     poll()
     rerun.assert_called_once()
@@ -635,7 +635,7 @@ def test_live_poll_only_redraws_when_snapshot_changes(monkeypatch):
     warning = Mock()
     monkeypatch.setattr(dashboard.st, "warning", warning)
     fetch.side_effect = [httpx.ConnectError("offline"), snap]
-    dashboard._render_live("prod", 120)
+    dashboard._render_live("prod")
     warning.assert_called_once()
     timers[-1]()
     assert rerun.call_count == 2
@@ -660,7 +660,6 @@ def test_dashboard_defaults_to_live_and_isolates_recorded_demo(monkeypatch):
 
     info = {"environments": [{"id": "prod"}], "demo_controls": False}
     monkeypatch.setattr(dashboard, "_fetch_envs", lambda: info)
-    monkeypatch.setattr(dashboard, "_study_links", lambda: [])
     monkeypatch.setattr(dashboard, "get", get)
     monkeypatch.setattr(dashboard, "post", lambda *a, **kw: pytest.fail("Unexpected write"))
     app = AppTest.from_string("from bloodcast.dashboard import page\npage()").run()
@@ -1486,3 +1485,19 @@ def test_open_incidents_keep_onset_and_last_measurement_until_checked():
     policy = {"schedule_days": 90, "min_days_between": 14, "trigger_rules": ["upper_misses"]}
     upcoming = next_gate(policy, "2018-04-30", "2018-05-14")
     assert "15/05/2018" in upcoming and "29/07/2018" in upcoming
+
+
+def test_public_research_page_keeps_operational_endpoints_out(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    from bloodcast import dashboard
+
+    monkeypatch.setattr(dashboard, "_fetch_envs", lambda: pytest.fail("Unexpected operations fetch"))
+    monkeypatch.setattr(dashboard, "_experiment_overview", lambda: [])
+    app = AppTest.from_string("from bloodcast.dashboard import page\npage()")
+    app.query_params["view"] = "research"
+    app.run()
+    assert not app.exception
+    assert not app.radio
+    assert [tab.label for tab in app.tabs] == ["Chính sách", "Lựa chọn mô hình", "Thí nghiệm MLflow"]
+    assert [len(df.value) for df in app.dataframe] == [4, 9]

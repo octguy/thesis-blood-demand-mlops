@@ -1,20 +1,14 @@
 # Báo cáo tiến độ 07/12 – 20/12/2026
 
-> **Phạm vi:** Dữ liệu, mô hình dự báo và vòng đời MLOps giai đoạn 07/12 – 20/12/2026 (tiếp theo báo cáo 06/12). Phần hạ tầng triển khai (chuyển từ thử nghiệm k3s/Argo CD sang Docker Compose nội bộ và AWS) do thành viên phụ trách hạ tầng thực hiện và tách riêng khỏi báo cáo này.
-> **Dữ liệu:** Mọi kết quả thực nghiệm trong báo cáo này sử dụng bộ dữ liệu công khai Zenodo 14651033 (nhu cầu tiểu cầu tại Nam Ninh), không chứa số liệu bệnh viện. Các phiên bản trước của hệ thống đã được đánh giá trên dữ liệu năm 2019 (chẳng hạn [commit `7d37a41`](https://github.com/octguy/thesis-blood-demand-mlops/commit/7d37a414a893c1cf570c880d24ca1b6feae7b8d0) ngày 07/12 có bảng monitoring 363 ngày từ `01/01` đến `30/12/2019`). Trong đợt này, nhóm sử dụng dữ liệu năm 2018 để phát triển và so sánh chính sách; lần chạy kế tiếp trên năm 2019 sẽ là **đánh giá lại theo thời gian sau khi cố định quy tắc (frozen temporal re-evaluation)**, không phải kiểm chứng hoàn toàn chưa từng quan sát.
-> **Thuật ngữ chính:** *pinball loss* là hàm mất mát đo sai số dự báo phân vị (trung bình trên Q10, Q50, Q90; phân biệt *raw pinball* trước hiệu chỉnh và *served pinball* sau hiệu chỉnh CQR); *champion* là mô hình đang phục vụ; *challenger* là mô hình mới được đề xuất; *quality gate* là bước kiểm tra đầu vào ngoài mẫu trước khi đưa mô hình mới vào thử nghiệm; *shadow* là giai đoạn chạy song song challenger với champion mà chưa phát hành dự báo của challenger ra giao diện.
+## Minh họa khi bảo vệ
 
----
+Bản trình diễn dùng dữ liệu nhu cầu tiểu cầu công khai Zenodo 14651033. Năm 2018 là giai đoạn phát triển. Hai môi trường mô phỏng quy trình vận hành trên dữ liệu lịch sử. Dự báo chỉ dùng để tham khảo nhu cầu.
 
-## Tóm tắt kết quả chính
-
-Trong hai tuần qua, nhóm đã hoàn thiện quản lý phiên bản dữ liệu/thời tiết bằng DVC trên Cloudflare R2, mở rộng sang 7 họ mô hình kèm ràng buộc `columns` tường minh, chuyển trạng thái vận hành sang mô hình SQLite-first (đồng bộ alias MLflow sau khi commit) và xây dựng công cụ replay so sánh 4 chính sách huấn luyện lại trên năm 2018.
-
-- **Lựa chọn mô hình & đặc trưng (Mục 3.2, refit mỗi 30 ngày, raw pinball):** Nhóm 4 mô hình tuyến tính đạt raw pinball thấp hơn khoảng **7%** so với 3 mô hình cây (**3,98–3,99** so với **4,26–4,27**) và tốt hơn baseline `MA7 + ResQ` **5,6–6,0%**; các biến thời tiết bị loại ở cả **7/7** mô hình.
-- **So sánh chính sách huấn luyện lại (Mục 3.3, HistGBDT, served pinball):** So với `Schedule-only` (4,216), `Adaptive 6` đạt **4,095** (**+2,87%** tốt hơn), nhưng khoảng tin cậy 95% block bootstrap 14 ngày vẫn cắt qua 0 (**−0,02% đến +5,47%**; độ nhạy 7 ngày: **+0,27% đến +5,26%**, 28 ngày: **−0,26% đến +5,41%**) và **91,65%** phần cải thiện tập trung vào hai đợt ngắn (`14–31/05` và tháng 12; 316 ngày còn lại chỉ **0,30%**).
-- **Minh bạch lịch sử đánh giá & giới hạn hiện tại:** Các phiên bản cũ đã từng chạy trên dữ liệu 2019 (commit `7d37a41`). Đường chạy tự động hiện vẫn huấn luyện lại theo `champion_spec` cũ (`HistGBDT`), trong khi chọn mô hình đa họ nằm ở đường đề xuất riêng. Nhóm cần cố định giao thức thí nghiệm, hợp nhất tập đặc trưng và chạy lại bản 2018 sạch (không `dirty`) trước khi thực hiện đánh giá lại trên năm 2019.
-
----
+| Trong giao diện | Nội dung cần xem |
+|---|---|
+| **Dự báo ngày** | Prod ở ngày 31/12. Xem nhu cầu dự báo, khoảng dự báo và số thực tế đến 30/12. |
+| **Giám sát mô hình** | Ở Prod, bật **Phát lại** trong **Nguồn và thời gian**. Xem lần promote v2 ngày 14/05 và lần giữ v2 ngày 10/11. |
+| **Kết quả nghiên cứu** | Đối chiếu kết quả 365 ngày của bốn chính sách với Bảng 3.3. Chọn **Thí nghiệm MLflow** để xem lần chạy và tải bằng chứng. |
 
 ## 1. Tiến độ thực hiện
 
@@ -70,7 +64,9 @@ Các thí nghiệm trên năm phát triển 2018 (365 ngày) được chia thàn
 
 Do khác biệt về tần suất huấn luyện lại và lớp hiệu chỉnh CQR, giá trị pinball ở Mục 3.2 (chẳng hạn `Ridge + ResQ = 3,976`) và Mục 3.3 (`Adaptive 6 = 4,095`) **không so sánh trực tiếp với nhau**. Ngoài ra, trong code hiện hành, đường chạy tự động hằng đêm (`daily.py`) vẫn huấn luyện lại đúng cấu hình `champion_spec` đang phục vụ (`HistGBDT`), còn việc đề xuất mô hình khác họ đi qua đường riêng (`propose_challenger`). Do đó thí nghiệm replay ở Mục 3.3 đánh giá cơ chế kích hoạt huấn luyện lại cùng họ trước khi hợp nhất tập mô hình ứng viên đa họ.
 
-*(Ghi chú truy vết: kết quả lưu trữ của lần chạy 2018 hiện gắn nhãn `e99d3e3-dirty` dù mã băm dữ liệu nguồn khớp với file Zenodo cục bộ; nhóm cần chạy lại trên một commit sạch, cố định cấu hình và lưu đầy đủ bảng điểm từng ngày trước khi bảo vệ.)*
+Kết quả replay trên commit sạch khớp từng ngày với bản lưu trước đó (`e99d3e3-dirty`). Bảng 3.3 dùng [bảng đối chiếu bốn chính sách](../../reports/zenodo_policy_comparison.csv) và các lần chạy trong `zenodo-2018-policies`. Phụ lục A dùng [bảng chọn mô hình](../../reports/zenodo_selection.csv) và `zenodo-2018-selection`. Điểm shadow ở Phụ lục B đối chiếu với `zenodo-2018-versions`. Các cột 28/56 ngày là phân tích hậu kiểm sau quyết định.
+
+Bảng chính sách tính đủ 365 số thực tế, kể cả ngày 31/12. Bản ghi Prod có 365 dự báo và 364 ngày đã chấm vì dừng ngay sau khi phát hành dự báo cuối. Bản ghi Dev dừng tại mốc 25/04 và áp dụng quy tắc cảnh báo riêng.
 
 ### 3.2. Lựa chọn đặc trưng và mô hình
 
@@ -119,6 +115,8 @@ Bốn chính sách đều khởi đầu từ cùng bản HistGBDT ban đầu (m�
 
 > *Cột cuối ghi nhận kết quả sau 14 ngày shadow: số lần challenger thắng và được promote làm champion mới / số lần challenger thua nên giữ nguyên champion hiện tại. Ở Schedule-only, đợt shadow mở ngày 27/12 chưa kịp kết thúc vào cuối năm nên chỉ ghi nhận 1 / 0 trong tổng 2 lần vào shadow.*
 
+Thí nghiệm `zenodo-2018-versions` trên MLflow ghi nhận **16 phiên bản** theo chính sách (Fixed 1, Schedule-only 3, Adaptive 4 có 9, Adaptive 6 có 3). Cả bốn chính sách bắt đầu với cùng mô hình `v1` và ghi riêng phiên bản này. Khi gộp bốn bản ghi `v1`, có **13 mô hình đã huấn luyện khác nhau**, gồm `v1` và 12 challenger.
+
 So sánh served pinball trên cùng 365 ngày (giá trị dương thể hiện chính sách đứng trước tốt hơn; khoảng tin cậy 95% tính bằng block bootstrap 14 ngày):
 
 | Cặp so sánh | Chênh lệch (95% CI, block 14 ngày) |
@@ -136,11 +134,11 @@ So sánh served pinball trên cùng 365 ngày (giá trị dương thể hiện c
 
 ### 3.4. Phân tích sai số tháng 12
 
-Nhu cầu tiểu cầu tháng 12/2018 tăng mạnh lên trung bình **87,8 đơn vị/ngày** so với **70,6 đơn vị/ngày** trong 11 tháng đầu năm; trung bình trượt 28 ngày đạt **89,6** vào `28/12`, vượt mức cao nhất **78,9** trong tập huấn luyện ban đầu của mô hình v1. Trong giai đoạn này, toàn bộ 11 phiên bản HistGBDT sinh ra trong quá trình replay đều dự báo thấp hơn thực tế **15–22 đơn vị/ngày** — phù hợp với hạn chế ngoại suy của nhóm mô hình cây. Đồng thời, lớp hiệu chỉnh CQR phản ứng chậm trong tuần đầu (`q` giữ ở mức 4,0–4,2 trong `09–16/12` và chỉ tăng lên 13,1 từ `23/12`), khiến độ phủ tháng 12 giảm xuống **58–61%**.
+Nhu cầu tiểu cầu tháng 12/2018 tăng mạnh lên trung bình **87,8 đơn vị/ngày** so với **70,6 đơn vị/ngày** trong 11 tháng đầu năm; trung bình trượt 28 ngày đạt **89,6** vào `28/12`, vượt mức cao nhất **78,9** trong tập huấn luyện ban đầu của mô hình v1. Hình 5 dùng **11 mô hình HistGBDT có sẵn vào ngày 01/12/2018**, gồm `v1` dùng chung và 10 challenger. Hai challenger huấn luyện ngày 16/12 và 27/12 nằm sau mốc này. Trong tháng 12, mức dự báo thiếu trung bình của 11 mô hình nằm trong khoảng **15–22 đơn vị/ngày**, phù hợp với hạn chế ngoại suy của nhóm mô hình cây. Đồng thời, lớp hiệu chỉnh CQR phản ứng chậm trong tuần đầu (`q` giữ ở mức 4,0–4,2 trong `09–16/12` và chỉ tăng lên 13,1 từ `23/12`), khiến độ phủ tháng 12 giảm xuống **58–61%**.
 
 ![Nhu cầu và dự báo tháng 12/2018](../figures/2026-12-20-fig2-december.png)
 
-*Hình 5. Nhu cầu thực tế tháng 12/2018 so với dải giá trị dự báo trung vị Q50 của 11 phiên bản HistGBDT (đây là độ trải giữa các phiên bản mô hình, không phải khoảng dự báo; đường cận trên vẽ trên hình là cận trên của `Fixed v1`) và mức nới biên `q` của hiệu chỉnh CQR (dưới).*
+*Hình 5. Nhu cầu thực tế từ 26/11 đến 31/12/2018 và dải hồi cứu từ Q50 thấp nhất đến Q50 cao nhất của 11 mô hình có sẵn vào ngày 01/12/2018. Đường cận trên là Q90 sau hiệu chỉnh của `Fixed v1`. Biểu đồ dưới thể hiện mức nới biên `q` của CQR.*
 
 ### 3.5. Hạn chế của kết quả hiện tại
 

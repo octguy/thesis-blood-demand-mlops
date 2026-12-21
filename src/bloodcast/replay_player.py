@@ -25,18 +25,18 @@ TIME_PANEL = """
   box-shadow: 0 4px 20px #10233c18;
 }
 #bc-clock {
-  top: 76px; width: 42px; height: 42px; border-radius: 50%;
-  display: grid; place-items: center; cursor: pointer;
+  top: 76px; min-height: 42px; border-radius: 20px; padding: 0 11px;
+  display: flex; align-items: center; gap: 7px; cursor: pointer; font-size: 13px;
 }
-#bc-clock span {
+#bc-clock .clock-icon {
   position: relative; width: 20px; height: 20px;
   border: 2px solid currentColor; border-radius: 50%;
 }
-#bc-clock span::before, #bc-clock span::after {
+#bc-clock .clock-icon::before, #bc-clock .clock-icon::after {
   content: ""; position: absolute; left: 7px; bottom: 7px;
   height: 7px; width: 2px; border-radius: 2px; background: currentColor;
 }
-#bc-clock span::after { height: 6px; transform-origin: 1px 5px; transform: rotate(120deg); }
+#bc-clock .clock-icon::after { height: 6px; transform-origin: 1px 5px; transform: rotate(120deg); }
 #bc-clock:hover, #bc-clock[aria-expanded=true] { color: #257de0; border-color: currentColor; }
 .st-key-bc_time {
   top: 126px; width: min(348px, calc(100vw - 28px)); padding: 14px;
@@ -47,9 +47,9 @@ TIME_PANEL = """
 .st-key-bc_time.open { opacity: 1; visibility: visible; transform: none; }
 @media (prefers-reduced-motion: reduce) { .st-key-bc_time { transition: none; } }
 </style>
-<button id="bc-clock" aria-label="Điều khiển thời gian" title="Điều khiển thời gian"
+<button id="bc-clock" aria-label="Nguồn và thời gian"
         aria-expanded="false" aria-controls="bc-panel">
-  <span aria-hidden="true"></span>
+  <span class="clock-icon" aria-hidden="true"></span><span id="bc-clock-text">Nguồn và thời gian</span>
 </button>
 <script>
 (() => {
@@ -60,7 +60,7 @@ TIME_PANEL = """
   const idle = () => {
     clearTimeout(panel.hideTimer);
     panel.hideTimer = setTimeout(() => {
-      if (panel.matches(":active") || panel.querySelector('[role="combobox"][aria-expanded="true"], :focus-visible')
+      if (panel.matches(":active, :hover") || panel.querySelector('[role="combobox"][aria-expanded="true"], :focus-visible')
           || panel.querySelector("#bc-transport")?.shadowRoot?.querySelector(":focus-visible")) {
         idle();
       } else close();
@@ -71,6 +71,8 @@ TIME_PANEL = """
     panel.listeners?.abort();
     panel.classList.remove("open");
     button.setAttribute("aria-expanded", "false");
+    document.getElementById("bc-clock-text").textContent = "Nguồn và thời gian";
+    button.setAttribute("aria-label", "Nguồn và thời gian");
   };
   const open = () => {
     panel.listeners?.abort();
@@ -78,6 +80,8 @@ TIME_PANEL = """
     const options = {signal: panel.listeners.signal};
     panel.classList.add("open");
     button.setAttribute("aria-expanded", "true");
+    document.getElementById("bc-clock-text").textContent = "Đóng điều khiển";
+    button.setAttribute("aria-label", "Đóng điều khiển");
     for (const event of ["pointermove", "keydown", "input", "click", "scroll"])
       panel.addEventListener(event, idle, options);
     document.addEventListener("pointerdown", e => {
@@ -97,7 +101,11 @@ TIME_PANEL = """
     open();
     if (!e.detail) panel.querySelector("input:checked")?.focus();
   };
-  if (panel.classList.contains("open")) open();
+  const mode = document.getElementById("bc-view-state")?.dataset.mode;
+  if (mode === "live" && panel.dataset.mode === "replay") close();
+  else if (panel.classList.contains("open")) open();
+  panel.dataset.mode = mode || "";
+
 })();
 </script>
 """
@@ -122,7 +130,7 @@ def show_replay(get, *, source: str, dark: bool) -> None:
     st.session_state["mlflow_runs_url"] = model_links(meta, rows[-1].get("v")).get("runs", "")
     label = meta.get("series_label") or meta.get("target_series") or "máu"
     st.header(f"Dự báo nhu cầu {label}")
-    origin = "Zenodo · " if "Zenodo" in meta.get("data_source", "") else ""
+    origin = "Zenodo 14651033 · " if "Zenodo" in meta.get("data_source", "") else ""
     end = " · Đã kết thúc" if meta.get("replay_completed") else ""
     st.caption(f"{environment} · Phát lại · {origin}{rows[0]['d']} – {rows[-1]['d']}{end} · Chỉ đọc")
     if meta.get("data_source"):
@@ -582,18 +590,6 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
 
   <!-- TAB 1: DAILY USAGE -->
   <div class="panel active" id="panel-daily">
-    <div class="banner info" id="trustBanner"></div>
-    <details class="card" id="missReview" hidden>
-      <summary style="cursor:pointer">Xem các ngày vượt cận trên</summary>
-      <div class="sub">Đối chiếu cùng phụ trách ca · Chỉ tham khảo nhu cầu</div>
-      <div class="tbl-wrap">
-        <table>
-          <thead><tr><th>Ngày</th><th>Thực tế</th><th>Cận trên</th><th>Mức vượt</th></tr></thead>
-          <tbody id="missRows"></tbody>
-        </table>
-      </div>
-    </details>
-
     <div class="card">
       <h3><span id="planHeading"></span> <button class="spd" id="planInfo" aria-label="Ý nghĩa dự báo" aria-expanded="false" aria-controls="planNote">ⓘ</button></h3>
       <div class="sub" id="planNote" hidden>Dự báo nhu cầu, không phải số lượng cần đặt hàng.</div>
@@ -640,6 +636,18 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
         <div class="delta" id="dSubCov">—</div>
       </div>
     </div>
+
+    <div class="banner info" id="trustBanner"></div>
+    <details class="card" id="missReview" hidden>
+      <summary style="cursor:pointer">Xem các ngày vượt cận trên</summary>
+      <div class="sub">Đối chiếu cùng phụ trách ca · Chỉ tham khảo nhu cầu</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Ngày</th><th>Thực tế</th><th>Cận trên</th><th>Mức vượt</th></tr></thead>
+          <tbody id="missRows"></tbody>
+        </table>
+      </div>
+    </details>
 
     <div class="card">
       <div class="chart-head">

@@ -244,6 +244,12 @@ def load_context(
     pcfg = _resolve_config(
         yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))
     )
+    if (source_nrows := ops.get("source_nrows")) is not None:
+        source = pcfg["source"]
+        if source["name"] != "zenodo_platelet" or type(source_nrows) is not int or source_nrows < 1:
+            raise ValueError("source_nrows requires a positive Zenodo row count")
+        source["nrows"] = min(source.get("nrows") or source_nrows, source_nrows)
+
     quantiles = [float(q) for q in ops["quantiles"]]
     if len(quantiles) != 3 or quantiles != sorted(quantiles):
         raise ValueError(

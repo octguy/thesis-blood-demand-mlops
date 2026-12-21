@@ -104,6 +104,18 @@ Dashboard mặc định kiểm tra dữ liệu mới mỗi 10 giây (`DASHBOARD_
 
 Khi có cả hai môi trường, mở biểu tượng đồng hồ, chọn **Prod** hoặc **Dev**, rồi chọn **Mới nhất** hoặc **Phát lại**. Tua nhanh, tua lùi và bước từng ngày chỉ thay đổi vị trí xem trong trình duyệt. Chỉ **Dev → Mới nhất** có thể mở khóa thao tác ghi. Đổi môi trường hoặc phát lại sẽ khóa thao tác này.
 
+### Kiểm tra trước khi bảo vệ
+
+Mở **Dự báo ngày** để xem số dự báo và dữ liệu thực tế gần nhất. Mở **Giám sát mô hình** để xem phiên bản đang phục vụ, cảnh báo và quyết định. Khi dùng kho lịch sử, chọn **Nguồn và thời gian → Prod → Phát lại** để xem promote ngày 14/05 hoặc giữ champion ngày 10/11. Các thao tác điều khiển giữ trong bảng thời gian.
+
+Đối chiếu các bảng trong [báo cáo tiến độ](docs/meetings/2026-12-20-bao-cao-tien-do.md) với MLflow và xác nhận mốc của các kho vận hành bằng lệnh chỉ đọc sau:
+
+```bash
+.venv/bin/python tools/check_demo.py --dashboard http://127.0.0.1:8501
+```
+
+Truyền `--api`, `--mlflow` và `--dashboard` khi kiểm tra qua máy chủ khác. Cấu hình Dev chỉ nạp 1.096 dòng Zenodo đến 31/12/2018.
+
 ### Theo dõi nghiên cứu Zenodo 2018
 
 Dùng bản mã sạch và các thư viện trong `requirements.lock.txt`. Đặt `TRACKING` trỏ tới MLflow nội bộ có quyền ghi. Lệnh so sánh chính sách cần thư mục mới và không cho phép ghi đè kho vận hành. Chỉ lệnh xuất kết quả mới kết nối kho đích.
@@ -119,7 +131,7 @@ env -u MLFLOW_TRACKING_URI -u MLFLOW_REGISTRY_URI -u BLOODCAST_STORE_DIR \
 .venv/bin/python tools/track_zenodo.py --tracking-uri "$TRACKING" --policies "$STUDY/policies"
 ```
 
-Trong **Giám sát mô hình**, mở **Tổng quan thí nghiệm MLflow** để xem số lần chạy hoàn tất, số gói tái lập và liên kết của từng thí nghiệm. Hai môi trường vận hành vẫn có thí nghiệm và registry riêng.
+**Kết quả nghiên cứu** mở trang đọc riêng với hai bảng tổng hợp dùng trong báo cáo. Tab **Thí nghiệm MLflow** hiển thị số lần chạy hoàn tất, số gói tái lập và liên kết từng thí nghiệm. Hai môi trường vận hành có registry riêng.
 
 | Nhóm | Đơn vị so sánh |
 |---|---|

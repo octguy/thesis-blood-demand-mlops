@@ -44,6 +44,7 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY src ./src
 COPY configs ./configs
+COPY reports/zenodo_selection.csv reports/zenodo_policy_comparison.csv ./reports/
 COPY tools/init_demo_env.py ./tools/init_demo_env.py
 RUN pip install --no-deps . \
     && pip check \

@@ -200,16 +200,11 @@ def describe_run_status(state: dict) -> tuple[str, str]:
     if completed:
         return (
             "completed",
-            "Lịch sử · " + ("Zenodo · " if "Zenodo" in (state.get("display") or {}).get("data_source", "") else "") + "Đã kết thúc",
+            "Bản ghi lịch sử đã kết thúc",
         )
     # A live run can retain the simulation cutoff from its bootstrap config.
     if run_mode == "demo" or (run_mode != "live" and ops_end):
-        origin = "Zenodo · " if "Zenodo" in (state.get("display") or {}).get("data_source", "") else ""
-        tail = f" / {ops_end}" if ops_end else ""
-        return (
-            "running_demo",
-            f"Lịch sử · {origin}{last_run or 'chưa chạy'}{tail}",
-        )
+        return ("running_demo", "Bản ghi lịch sử")
     return ("live", f"Cập nhật {last_run or '–'}")
 
 
@@ -1411,7 +1406,6 @@ def _render_planning_view(
     latest: dict,
     mon_full: pd.DataFrame,
     alerts: pd.DataFrame,
-    window_days: int,
     c: dict,
     unit: str,
     last_scored_date: str | None = None,
@@ -1441,28 +1435,7 @@ def _render_planning_view(
                 f"`{dt_txt}` (hôm nay `{today.strftime('%d/%m/%Y')}`). Kiểm tra lại scheduler trước khi tham khảo."
             )
 
-    # 1. Observed Reliability Banner
-    msg = f"**{trust['title']}** · {trust['message']}"
-    if trust["level"] == "critical":
-        st.error(msg)
-    elif trust["level"] == "warning":
-        st.warning(msg)
-    elif trust["level"] == "ok":
-        st.success(msg)
-    else:
-        st.info(msg)
-
-    if trust["level"] in {"warning", "critical"}:
-        if not is_replay:
-            st.caption("Đối chiếu số liệu với phụ trách ca theo quy trình của đơn vị.")
-        if summary["upper_misses"]:
-            with st.expander("Xem các ngày vượt cận trên"):
-                if is_replay:
-                    st.caption("Đối chiếu cùng phụ trách ca · Chỉ tham khảo nhu cầu")
-                misses = build_operational_ledger(mon_full, days=28, upper_only=True)
-                st.dataframe(misses, hide_index=True, width="stretch")
-
-    # 2. Target-date Demand Forecast Card (no replenishment/safety guarantee)
+    # Target-date demand forecast.
     cutoff = pd.Timestamp(data_cutoff).strftime("%d/%m/%Y") if data_cutoff else "—"
     with st.container(border=True):
         st.subheader(
@@ -1475,8 +1448,6 @@ def _render_planning_view(
         p1.metric(
             "Cận dưới",
             f"{lo:.1f} {unit}",
-            f"{lo - mid:+.1f} {unit} so với trung vị",
-            delta_color="off",
         )
         delta_q50 = None
         if summary["mean_7d"] is not None:
@@ -1491,8 +1462,6 @@ def _render_planning_view(
         p3.metric(
             "Cận trên",
             f"{hi:.1f} {unit}",
-            f"{hi - mid:+.1f} {unit} so với trung vị",
-            delta_color="off",
         )
 
         cap_parts = []
@@ -1518,6 +1487,26 @@ def _render_planning_view(
                 for label, value in (("cận dưới", lo), ("trung vị", mid), ("cận trên", hi)):
                     st.write(f"Tồn kho − {label}  **{round(stock, 1) - value:+.1f} {unit}**")
             st.caption("Chênh lệch tham khảo · Chưa tính hạn dùng và lịch cung ứng.")
+
+    # Check the last scored dates after showing the forecast.
+    msg = f"**{trust['title']}** · {trust['message']}"
+    if trust["level"] == "critical":
+        st.error(msg)
+    elif trust["level"] == "warning":
+        st.warning(msg)
+    elif trust["level"] == "ok":
+        st.success(msg)
+    else:
+        st.info(msg)
+
+    if trust["level"] in {"warning", "critical"}:
+        st.caption("Đối chiếu sổ xuất và trao đổi với phụ trách ca.")
+        if summary["upper_misses"]:
+            with st.expander("Xem các ngày vượt cận trên"):
+                if is_replay:
+                    st.caption("Đối chiếu cùng phụ trách ca · Chỉ tham khảo nhu cầu")
+                misses = build_operational_ledger(mon_full, days=28, upper_only=True)
+                st.dataframe(misses, hide_index=True, width="stretch")
 
     # 3. 28-day Observed Forecast Reliability (plain real units)
     st.markdown("#### Đối chiếu gần đây")
@@ -1611,7 +1600,6 @@ def _render_mlops_view(
     state: dict,
     latest: dict,
     mon_full: pd.DataFrame,
-    mon_win: pd.DataFrame,
     alerts: pd.DataFrame,
     events: pd.DataFrame,
     c: dict,
@@ -1640,6 +1628,24 @@ def _render_mlops_view(
     critical = (sum(i["level"] == "CRITICAL" for i in incidents)
                 if "incidents" in state else sum(i[1] == "CRITICAL" for i in active))
     status = describe_run_status(state)[0]
+    # 2. Equal-height Champion vs Shadow Challenger cards
+    _render_model_cards(
+        state,
+        latest,
+        unit,
+        env=env,
+        events=events,
+        chall_forecasts=shadow_challenger,
+    )
+
+    if policy:
+        st.caption(policy_label(policy, state.get("shadow_days")))
+        if status != "completed":
+            if state.get("challenger"):
+                st.caption("Chờ chốt shadow trước khi xét ứng viên mới.")
+            elif due := next_gate(policy, state.get("last_train"), state.get("last_run_day")):
+                st.caption(due)
+
     if total:
         st.markdown(f"**Đang mở · {critical} nghiêm trọng · {total - critical} cảnh báo**")
         if incidents:
@@ -1705,28 +1711,10 @@ def _render_mlops_view(
     else:
         k4.metric("Độ phủ khi phục vụ", "—")
 
-    # 2. Equal-height Champion vs Shadow Challenger cards
-    _render_model_cards(
-        state,
-        latest,
-        unit,
-        env=env,
-        events=events,
-        chall_forecasts=shadow_challenger,
-    )
-
-    if policy:
-        st.caption(policy_label(policy, state.get("shadow_days")))
-        if status != "completed":
-            if state.get("challenger"):
-                st.caption("Chờ chốt shadow trước khi xét ứng viên mới.")
-            elif due := next_gate(policy, state.get("last_train"), state.get("last_run_day")):
-                st.caption(due)
-
     # 3. Shadow Duel Section (only when a challenger is running shadow)
     if state.get("challenger"):
         st.subheader(
-            f"Shadow Duel — Champion `v{state.get('champion')}` vs Challenger `v{state.get('challenger')}`"
+            f"So sánh song song · Champion v{state.get('champion')} và Challenger v{state.get('challenger')}"
         )
         s_start = state.get("shadow_start") or latest["target_date"]
         try:
@@ -1780,82 +1768,6 @@ def _render_mlops_view(
         except httpx.HTTPError as exc:
             st.warning(f"Không tải được dữ liệu Shadow Duel: {exc}")
 
-    # Promotions markers for longitudinal diagnostic charts
-    promotions_df = None
-    if len(events):
-        prom = events[events["event"] == "promote"].copy()
-        if len(prom):
-            prom["date"] = pd.to_datetime(prom["date"])
-            prom["tag"] = prom["model_version"].map(lambda v: f"Promote v{v}")
-            promotions_df = prom[["date", "tag"]]
-
-    # 4. Rolling Raw Pinball Loss
-    if len(mon_win) and mon_win["rolling_score"].notna().any():
-        st.subheader("Raw Pinball loss trung bình cuộn 28 ngày (kèm mốc Promote)")
-        ratio = (state.get("rule_thresholds") or {}).get("score_ratio_warning", 1.5)
-        st.altair_chart(
-            rolling_score(
-                mon_win,
-                state.get("reference_score"),
-                round(ratio, 2),
-                c,
-                f"Raw Pinball loss ({unit})",
-                fmt,
-                promotions=promotions_df,
-            ),
-            width="stretch",
-        )
-    else:
-        st.info("Chưa đủ 28 ngày dữ liệu để vẽ biểu đồ Raw Pinball loss cuộn.")
-
-    # 5. Coverage CQR vs Raw + Rolling Upper Misses vs Adaptive k
-    diag_l, diag_r = st.columns(2)
-    with diag_l:
-        st.subheader("Coverage 28 ngày: CQR vs Raw model")
-        has_cov = len(mon_win) and (
-            mon_win["rolling_coverage"].notna().any()
-            or (
-                "served_rolling_coverage" in mon_win.columns
-                and mon_win["served_rolling_coverage"].notna().any()
-            )
-        )
-        if has_cov:
-            st.caption(
-                "Đường xanh liền = khoảng phục vụ sau hiệu chỉnh CQR · nét đứt xám = khoảng gốc của model."
-            )
-            st.altair_chart(
-                coverage_comparison_chart(mon_win, nominal, c, promotions=promotions_df),
-                width="stretch",
-            )
-        else:
-            st.caption("Chưa đủ 28 ngày dữ liệu để vẽ Coverage.")
-
-    with diag_r:
-        st.subheader("Số ngày vượt Q90 (cuộn 28 ngày)")
-        if len(mon_full.dropna(subset=["actual"])) >= 28:
-            th_desc = (
-                f"Ngưỡng kích hoạt Adaptive = {upper_th} ngày / 28 ngày"
-                if upper_th is not None
-                else "Chưa cấu hình ngưỡng kích hoạt k"
-            )
-            st.caption(f"{th_desc} · Kỳ vọng chuẩn ở phân vị 90% là ~2,8 ngày.")
-            # Compute rolling on full history first so left edge of window stays accurate
-            miss_df = upper_misses_chart(
-                mon_full, upper_th, c, window_days=28, promotions=promotions_df
-            )
-            if len(mon_win) and len(mon_win) < len(mon_full):
-                dmin = pd.to_datetime(mon_win["date"].min())
-                mon_ctx = mon_full[
-                    pd.to_datetime(mon_full["date"]) >= dmin - pd.Timedelta(days=27)
-                ]
-                miss_df = upper_misses_chart(
-                    mon_ctx, upper_th, c, window_days=28, promotions=promotions_df
-                )
-            st.altair_chart(miss_df, width="stretch")
-        else:
-            st.caption("Chưa đủ 28 ngày dữ liệu để tính bộ đếm vượt Q90.")
-
-    # 6. Full-width stacked Audit Tables (no cramped 50/50 split)
     st.subheader("Lịch sử quyết định", anchor="quyet-dinh")
     if len(events):
         st.dataframe(
@@ -1866,6 +1778,90 @@ def _render_mlops_view(
         )
     else:
         st.caption("Chưa có sự kiện vòng đời mô hình.")
+
+    with st.expander("Biểu đồ hiệu năng"):
+        selected_days = st.select_slider(
+            "Cửa sổ phân tích",
+            options=[30, 60, 120, 180, 365],
+            value=120 if env == "dev" else 365,
+            format_func=lambda days: f"{days} ngày",
+            key=f"bc_history_{env}",
+        )
+        mon_win = mon_full.tail(selected_days)
+        # Promotions markers for longitudinal diagnostic charts
+        promotions_df = None
+        if len(events):
+            prom = events[events["event"] == "promote"].copy()
+            if len(prom):
+                prom["date"] = pd.to_datetime(prom["date"])
+                prom["tag"] = prom["model_version"].map(lambda v: f"Promote v{v}")
+                promotions_df = prom[["date", "tag"]]
+
+        # 4. Rolling Raw Pinball Loss
+        if len(mon_win) and mon_win["rolling_score"].notna().any():
+            st.subheader("Raw Pinball loss trung bình cuộn 28 ngày (kèm mốc Promote)")
+            ratio = (state.get("rule_thresholds") or {}).get("score_ratio_warning", 1.5)
+            st.altair_chart(
+                rolling_score(
+                    mon_win,
+                    state.get("reference_score"),
+                    round(ratio, 2),
+                    c,
+                    f"Raw Pinball loss ({unit})",
+                    fmt,
+                    promotions=promotions_df,
+                ),
+                width="stretch",
+            )
+        else:
+            st.info("Chưa đủ 28 ngày dữ liệu để vẽ biểu đồ Raw Pinball loss cuộn.")
+
+        # 5. Coverage CQR vs Raw + Rolling Upper Misses vs Adaptive k
+        diag_l, diag_r = st.columns(2)
+        with diag_l:
+            st.subheader("Coverage 28 ngày: CQR vs Raw model")
+            has_cov = len(mon_win) and (
+                mon_win["rolling_coverage"].notna().any()
+                or (
+                    "served_rolling_coverage" in mon_win.columns
+                    and mon_win["served_rolling_coverage"].notna().any()
+                )
+            )
+            if has_cov:
+                st.caption(
+                    "Đường xanh liền = khoảng phục vụ sau hiệu chỉnh CQR · nét đứt xám = khoảng gốc của model."
+                )
+                st.altair_chart(
+                    coverage_comparison_chart(mon_win, nominal, c, promotions=promotions_df),
+                    width="stretch",
+                )
+            else:
+                st.caption("Chưa đủ 28 ngày dữ liệu để vẽ Coverage.")
+
+        with diag_r:
+            st.subheader("Số ngày vượt Q90 (cuộn 28 ngày)")
+            if len(mon_full.dropna(subset=["actual"])) >= 28:
+                th_desc = (
+                    f"Ngưỡng kích hoạt Adaptive = {upper_th} ngày / 28 ngày"
+                    if upper_th is not None
+                    else "Chưa cấu hình ngưỡng kích hoạt k"
+                )
+                st.caption(f"{th_desc} · Kỳ vọng chuẩn ở phân vị 90% là ~2,8 ngày.")
+                # Compute rolling on full history first so left edge of window stays accurate
+                miss_df = upper_misses_chart(
+                    mon_full, upper_th, c, window_days=28, promotions=promotions_df
+                )
+                if len(mon_win) and len(mon_win) < len(mon_full):
+                    dmin = pd.to_datetime(mon_win["date"].min())
+                    mon_ctx = mon_full[
+                        pd.to_datetime(mon_full["date"]) >= dmin - pd.Timedelta(days=27)
+                    ]
+                    miss_df = upper_misses_chart(
+                        mon_ctx, upper_th, c, window_days=28, promotions=promotions_df
+                    )
+                st.altair_chart(miss_df, width="stretch")
+            else:
+                st.caption("Chưa đủ 28 ngày dữ liệu để tính bộ đếm vượt Q90.")
 
     st.subheader("Lịch sử cảnh báo")
     if len(alerts):
@@ -1891,7 +1887,7 @@ def _render_mlops_view(
             st.dataframe(raw_desc, hide_index=True, width="stretch")
 
 
-def _render_dashboard_body(env: str, window_days: int, snap: dict[str, Any]) -> None:
+def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
     state = snap.get("state") or {}
     latest = snap.get("latest")
     if not latest:
@@ -1909,9 +1905,6 @@ def _render_dashboard_body(env: str, window_days: int, snap: dict[str, Any]) -> 
     if len(mon_full):
         mon_full["date"] = pd.to_datetime(mon_full["date"])
         mon_full = mon_full.sort_values("date").reset_index(drop=True)
-        mon_win = mon_full.tail(window_days).reset_index(drop=True)
-    else:
-        mon_win = mon_full
 
     c = PALETTE[_mode()]
     target = state.get("target_series")
@@ -1923,9 +1916,9 @@ def _render_dashboard_body(env: str, window_days: int, snap: dict[str, Any]) -> 
     if env == "prod" or not st.session_state.get("presenter"):
         access += " · Chỉ đọc"
     st.header(f"Dự báo nhu cầu {show.get('series_label') or target or 'máu'}")
-    st.caption(f"{status_msg} · {access}")
-    if show.get("data_source"):
-        st.sidebar.caption(show["data_source"])
+    data_source = show.get("data_source", "")
+    source_label = "Zenodo 14651033" if "Zenodo" in data_source else data_source
+    st.caption(" · ".join(part for part in (access, status_msg, source_label) if part))
 
     # True native 2-tab layout (0 ms client-side switch, zero rerun)
     tab_daily, tab_ops = st.tabs([TAB_DAILY, TAB_OPS])
@@ -1936,19 +1929,16 @@ def _render_dashboard_body(env: str, window_days: int, snap: dict[str, Any]) -> 
             latest,
             mon_full,
             alerts,
-            window_days,
             c,
             unit,
             last_scored_date=last_scored_date,
         )
     with tab_ops:
-        _render_experiment_overview()
         _render_mlops_view(
             env,
             state,
             latest,
             mon_full,
-            mon_win,
             alerts,
             events,
             c,
@@ -1961,7 +1951,7 @@ def _render_dashboard_body(env: str, window_days: int, snap: dict[str, Any]) -> 
         )
 
 
-def _render_live(env: str, window_days: int) -> None:
+def _render_live(env: str) -> None:
     # Only this small fragment runs on a timer. Keep charts and widgets mounted
     # until the snapshot changes or the date rolls over (freshness warning).
     displayed = None
@@ -1981,7 +1971,7 @@ def _render_live(env: str, window_days: int) -> None:
 
     poll()
     if displayed is not None and displayed[1] is not None:
-        _render_dashboard_body(env, window_days, displayed[1])
+        _render_dashboard_body(env, displayed[1])
 
 
 def _time_panel(info: dict) -> tuple[str, str]:
@@ -2009,7 +1999,10 @@ def _time_panel(info: dict) -> tuple[str, str]:
             _render_lab_controls(bool(info.get("demo_controls")))
         else:
             st.caption("Bản ghi mới nhất · Chỉ đọc")
-    st.html(TIME_PANEL, unsafe_allow_javascript=True)
+    st.html(
+        f'<span id="bc-view-state" data-mode="{mode}" hidden></span>' + TIME_PANEL,
+        unsafe_allow_javascript=True,
+    )
     return source, mode
 
 
@@ -2030,12 +2023,59 @@ def _experiment_overview() -> list[dict]:
         return experiment_overview(post, root)
 
 
-def _render_experiment_overview():
-    box = st.expander("Tổng quan thí nghiệm MLflow", icon=":material/science:",
-                      key="bc_experiment_overview", on_change="rerun")
-    if not box.open:
+def _render_research_page():
+    from pathlib import Path
+
+    st.button("Về bảng vận hành", icon=":material/arrow_back:",
+              on_click=lambda: st.query_params.pop("view", None))
+    st.header("Kết quả nghiên cứu 2018")
+    st.caption("Zenodo 14651033 · Nhu cầu tiểu cầu · 01/01–31/12/2018")
+    reports = Path(__file__).resolve().parents[2] / "reports"
+    # The image contains only the two public aggregate tables.
+    if not reports.is_dir():
+        reports = Path("reports")
+    try:
+        policy = pd.read_csv(reports / "zenodo_policy_comparison.csv")
+        selection = pd.read_csv(reports / "zenodo_selection.csv")
+    except (OSError, pd.errors.ParserError, pd.errors.EmptyDataError):
+        st.info("Chưa có bảng kết quả nghiên cứu trong bản cài đặt này.")
         return
-    with box:
+    policy["policy"] = policy["policy"].replace({
+        "fixed": "Fixed", "scheduled": "Schedule-only",
+        "adaptive_4": "Adaptive 4", "adaptive_6": "Adaptive 6",
+    })
+    selection["Model"] = selection["Model"].replace({"GBDT reg V2": "HistGBDT"})
+    pop, models, runs = st.tabs(["Chính sách", "Lựa chọn mô hình", "Thí nghiệm MLflow"])
+    with pop:
+        st.caption("365 ngày đã chấm · Pinball càng thấp càng tốt · Độ phủ khoảng phục vụ")
+        st.dataframe(
+            policy.assign(coverage=policy.coverage * 100)[
+                ["policy", "served_pinball", "raw_pinball", "coverage", "upper_misses"]
+            ],
+            column_config={
+                "policy": "Chính sách",
+                "served_pinball": st.column_config.NumberColumn("Pinball đã hiệu chỉnh", format="%.3f"),
+                "raw_pinball": st.column_config.NumberColumn("Pinball gốc", format="%.3f"),
+                "coverage": st.column_config.NumberColumn("Độ phủ", format="%.1f%%"),
+                "upper_misses": "Ngày vượt cận trên",
+            },
+            hide_index=True, width="stretch",
+        )
+        st.caption("16 bản ghi phiên bản · 13 mô hình khác nhau · 11 mô hình có sẵn ngày 01/12")
+    with models:
+        st.caption("7 họ mô hình và 2 baseline · Huấn luyện lại mỗi 30 ngày · Điểm trước hiệu chỉnh")
+        st.caption("HistGBDT xuất hiện dưới tên GBDT reg V2 trong MLflow.")
+        st.dataframe(
+            selection[["Model", "Pinball", "MAE", "Coverage %"]],
+            column_config={
+                "Model": "Mô hình",
+                "Pinball": st.column_config.NumberColumn("Pinball gốc", format="%.3f"),
+                "MAE": st.column_config.NumberColumn("Sai số tuyệt đối TB", format="%.2f"),
+                "Coverage %": st.column_config.NumberColumn("Độ phủ", format="%.1f%%"),
+            },
+            hide_index=True, width="stretch",
+        )
+    with runs:
         try:
             rows = _experiment_overview()
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
@@ -2044,7 +2084,7 @@ def _render_experiment_overview():
         if not rows:
             st.info("Chưa có thí nghiệm Zenodo 2018.")
             return
-        st.caption(f"{len(rows)} thí nghiệm · {sum(r['runs'] for r in rows):,} lần chạy hoàn tất · Zenodo 2018")
+        st.caption(f"{len(rows)} thí nghiệm · {sum(r['runs'] for r in rows):,} lần chạy hoàn tất")
         lines = ["| Thí nghiệm | Lần chạy | Có gói tái lập |", "|:---|---:|---:|"]
         for r in rows:
             lines.append(f"| [{r['label']}]({r['url']}) | {r['runs']:,} | {r['bundles']:,} |")
@@ -2052,30 +2092,10 @@ def _render_experiment_overview():
         st.caption("Trong Backtest, mở dòng pipeline để xem điểm theo chuỗi và mô hình.")
 
 
-@st.cache_data(ttl=60, show_spinner=False)
-def _study_links() -> list[str]:
-    from bloodcast.tracking import VIEWS
-
-    uri = os.getenv("MLFLOW_TRACKING_URI", "http://127.0.0.1:5000").rstrip("/")
-    root = os.getenv("BLOODCAST_MLFLOW_URL", "http://127.0.0.1:5000").rstrip("/")
-    if not root.startswith(("https://", "http://")):
-        return []
-    try:
-        response = httpx.post(
-            f"{uri}/api/2.0/mlflow/experiments/search",
-            json={"max_results": len(VIEWS), "filter": "name LIKE 'zenodo-2018-%'"}, timeout=1.5,
-        )
-        response.raise_for_status()
-        ids = {e["name"]: int(e["experiment_id"]) for e in response.json().get("experiments", [])}
-    except (httpx.HTTPError, KeyError, ValueError, TypeError):
-        return []
-    return [
-        f"[{label}]({root}/#/experiments/{ids[name]}/runs?viewStateShareKey=bloodcast&workflowType=machine_learning)"
-        for group, (label, _) in VIEWS.items() if (name := f"zenodo-2018-{group}") in ids
-    ]
-
-
 def page() -> None:
+    if st.query_params.get("view") == "research":
+        _render_research_page()
+        return
     try:
         info = _fetch_envs()
     except httpx.HTTPError:
@@ -2083,6 +2103,7 @@ def page() -> None:
     source, mode = "prod", "live"
     if any(e["id"] == "dev" for e in info.get("environments", [])):
         source, mode = _time_panel(info)
+        st.link_button("Kết quả nghiên cứu", "?view=research", icon=":material/science:")
 
     if source != "dev" or mode != "live" or not info.get("demo_controls"):
         for key in ("presenter", "demo_notice", "demo_error"):
@@ -2095,18 +2116,9 @@ def page() -> None:
 
         show_replay(get, source=source, dark=_mode() == "dark")
     else:
-        window_days = st.sidebar.select_slider(
-            "Cửa sổ biểu đồ MLOps",
-            options=[30, 60, 120, 180, 365],
-            value=120 if source == "dev" else 365,
-            format_func=lambda d: f"{d} ngày gần nhất",
-        )
-        _render_live(source, window_days)
+        _render_live(source)
 
     st.sidebar.divider()
-    if info.get("environments") and (links := _study_links()):
-        with st.sidebar.expander("MLflow · Nghiên cứu 2018"):
-            st.markdown("  \n".join(links))
     services = {
         "MLflow": st.session_state.get("mlflow_runs_url", os.getenv("BLOODCAST_MLFLOW_URL", "http://127.0.0.1:5000")),
         "Prefect": os.getenv("BLOODCAST_PREFECT_URL", "http://127.0.0.1:4200"),
