@@ -108,6 +108,7 @@ services:
       --server.headless true --browser.gatherUsageStats false --client.toolbarMode viewer
     environment:
       BLOODCAST_API_URL: http://api:8000
+      MLFLOW_TRACKING_URI: http://mlflow:5000
     ports: ["127.0.0.1:8501:8501"]
     depends_on:
       api: {condition: service_started}

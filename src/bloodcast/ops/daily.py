@@ -39,7 +39,8 @@ from ..backtest import rolling_origin_quantiles
 from ..features import build_features
 from ..models import quantile_model_spec
 from ..pipeline import _resolve_config, _series_frame
-from ..privacy import check_output_dir
+from ..privacy import check_output_dir, is_private
+from ..tracking import publish_gates
 from ..validate import validate
 from . import calibration
 from .candidates import validate_candidate
@@ -192,6 +193,21 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
             for run_id in retired:
                 ctx.registry.client.set_tag(run_id, "operational_status", "previous_replay")
             sync_run_outcomes(ctx, pending)
+            # Only the public demo stores share the gate experiment. Ignore staged models.
+            env = {
+                "platelet_total_forecast_dev2018": "dev",
+                "platelet_total_forecast_dev2018_prod_adaptive6": "prod",
+            }.get(state.get("registered_model"))
+            source = ctx.pcfg["source"]
+            if env and source["name"] == "zenodo_platelet" and not is_private(source, ctx.ops["pipeline_config"]):
+                gates = ctx.store.query(
+                    """SELECT rowid, date, event, details FROM model_events
+                       WHERE rowid > ? AND event IN ('gate_pass','gate_fail') ORDER BY rowid""",
+                    (state.get("last_gate_row", 0),),
+                )
+                if gates:
+                    publish_gates(ctx.registry.client, env, state, gates)
+                    ctx.store.set_state({"last_gate_row": gates[-1]["rowid"]})
             ctx.store.set_state({"outcomes_pending": [], "retired_runs_pending": []})
             ctx.store.commit()
     except Exception:

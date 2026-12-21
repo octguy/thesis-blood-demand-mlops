@@ -108,15 +108,15 @@ def show_replay(get, *, source: str, dark: bool) -> None:
     import httpx
     import streamlit as st
 
-    sources = {"prod": "Production", "dev": "Dev Sandbox"}
+    environment = source.title()
     try:
         bundle = get("/replay/bundle", env=source, timeout=15.0)
     except httpx.HTTPError as exc:
-        st.warning(f"Chưa tải được bản ghi từ {sources[source]} ({exc}).")
+        st.warning(f"Chưa tải được bản ghi từ {environment} ({exc}).")
         return
     rows = bundle.get("forecasts") or []
     if not rows:
-        st.info("Chưa có dự báo để phát lại.")
+        st.info(f"{environment} · Chưa có dự báo để phát lại.")
         return
     meta = bundle.get("meta") or {}
     st.session_state["mlflow_runs_url"] = model_links(meta, rows[-1].get("v")).get("runs", "")
@@ -124,7 +124,7 @@ def show_replay(get, *, source: str, dark: bool) -> None:
     st.header(f"Dự báo nhu cầu {label}")
     origin = "Zenodo · " if "Zenodo" in meta.get("data_source", "") else ""
     end = " · Đã kết thúc" if meta.get("replay_completed") else ""
-    st.caption(f"Lịch sử · {origin}{rows[0]['d']} – {rows[-1]['d']} · {sources[source]}{end} · Chỉ đọc")
+    st.caption(f"{environment} · Phát lại · {origin}{rows[0]['d']} – {rows[-1]['d']}{end} · Chỉ đọc")
     if meta.get("data_source"):
         st.sidebar.caption(meta["data_source"])
     st.iframe(render_smooth_replay_html(bundle, dark=dark), height="content", alt="Phát lại theo ngày")

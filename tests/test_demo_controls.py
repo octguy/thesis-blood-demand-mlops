@@ -653,29 +653,54 @@ def test_dashboard_defaults_to_live_and_isolates_recorded_demo(monkeypatch):
         if path == "/snapshot":
             return {"latest": None}
         assert path == "/replay/bundle"
-        return {"forecasts": [{"d": "2018-01-01"}]}
+        return {
+            "forecasts": [{"d": "2018-01-01", "v": "1"}],
+            "meta": {"runs": {"1": {"experiment_id": env, "run_id": "run"}}},
+        }
 
     info = {"environments": [{"id": "prod"}], "demo_controls": False}
     monkeypatch.setattr(dashboard, "_fetch_envs", lambda: info)
+    monkeypatch.setattr(dashboard, "_study_links", lambda: [])
     monkeypatch.setattr(dashboard, "get", get)
+    monkeypatch.setattr(dashboard, "post", lambda *a, **kw: pytest.fail("Unexpected write"))
     app = AppTest.from_string("from bloodcast.dashboard import page\npage()").run()
     assert not app.exception and not app.radio
     info["environments"].append({"id": "dev"})
+    info["demo_controls"] = True
     app.run()
-    assert app.radio[0].value == "live"
-    assert not app.sidebar.radio and not app.sidebar.button
-    assert app.radio[0].options == ["Mới nhất", "Phát lại", "Dev Lab"]
+    assert [r.value for r in app.radio] == ["prod", "live"]
+    assert [r.options for r in app.radio] == [["Prod", "Dev"], ["Mới nhất", "Phát lại"]]
+    assert not app.sidebar.radio and not app.sidebar.button and not app.text_input
     assert requests == [("/snapshot", "prod")] * 2
-    app.radio[0].set_value("replay").run()
+    app.radio(key="bc_view").set_value("replay").run()
     assert not app.exception and len(app.get("iframe")) == 1
     assert requests[2:] == [("/replay/bundle", "prod")]
+    assert "/experiments/prod/runs" in app.session_state["mlflow_runs_url"]
     assert not app.sidebar.selectbox and not app.sidebar.button
     assert [b.label for b in app.button] == ["Tải lại"]
-    app.selectbox[0].set_value("dev").run()
+
+    app.radio(key="bc_env").set_value("dev").run()
     assert requests[3:] == [("/replay/bundle", "dev")]
-    app.radio[0].set_value("live").run()
+    assert "/experiments/dev/runs" in app.session_state["mlflow_runs_url"]
+    assert any(c.value.startswith("Dev · Phát lại") for c in app.caption)
+    assert not app.text_input
+    app.radio(key="bc_view").set_value("live").run()
     assert not app.exception and not app.get("iframe")
-    assert requests[4:] == [("/snapshot", "prod")]
+    assert requests[4:] == [("/snapshot", "dev")]
+    assert "mlflow_runs_url" not in app.session_state
+    assert [t.label for t in app.text_input] == ["Khóa điều khiển"]
+
+    # Changing either selector must drop Dev credentials and transient messages.
+    for key, value in [("bc_view", "replay"), ("bc_env", "prod")]:
+        app.session_state["presenter"] = "test"
+        app.session_state["demo_notice"] = "Dev only"
+        app.radio(key=key).set_value(value).run()
+        assert not app.exception and not app.text_input
+        assert "presenter" not in app.session_state and "demo_notice" not in app.session_state
+        if key == "bc_view":
+            app.radio(key=key).set_value("live").run()
+            assert app.text_input
+    assert requests[5:] == [("/replay/bundle", "dev"), ("/snapshot", "dev"), ("/snapshot", "prod")]
 
 
 # ---------------------------------------------------------------------------

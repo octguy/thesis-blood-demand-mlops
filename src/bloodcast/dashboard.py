@@ -9,7 +9,7 @@ Thiết kế tách hai góc nhìn rõ rệt theo `thesis-decisions.md` §2:
   và bảng quyết định Model Lifecycle / cảnh báo đầy đủ.
 
 Mặc định theo dõi ảnh chụp mới nhất của API. Khi có Dev, tách bản ghi chỉ đọc
-trong trình duyệt khỏi MLflow Lab có quyền thay đổi trạng thái Dev.
+trong trình duyệt khỏi các thao tác có quyền thay đổi trạng thái Dev.
 """
 
 from __future__ import annotations
@@ -1919,8 +1919,8 @@ def _render_dashboard_body(env: str, window_days: int, snap: dict[str, Any]) -> 
     unit = show.get("unit") or state.get("score_unit", "đơn vị")
     _, status_msg = describe_run_status(state)
     st.session_state["mlflow_runs_url"] = model_links(state, state.get("champion")).get("runs", "")
-    access = "Chỉ đọc" if env == "prod" else "Dev Sandbox"
-    if env == "dev" and not st.session_state.get("presenter"):
+    access = "Prod" if env == "prod" else "Dev"
+    if env == "prod" or not st.session_state.get("presenter"):
         access += " · Chỉ đọc"
     st.header(f"Dự báo nhu cầu {show.get('series_label') or target or 'máu'}")
     st.caption(f"{status_msg} · {access}")
@@ -1987,23 +1987,20 @@ def _time_panel(info: dict) -> tuple[str, str]:
     """Keep playback and Dev actions out of the production dashboard."""
     from bloodcast.replay_player import TIME_PANEL
 
-    source = "prod"
     with st.container(key="bc_time", gap="small"):
-        labels = {"live": "Mới nhất", "replay": "Phát lại", "lab": "Dev Lab"}
+        source = st.radio(
+            "Môi trường", ["prod", "dev"], format_func=str.title, horizontal=True,
+            label_visibility="collapsed", key="bc_env",
+        )
+        labels = {"live": "Mới nhất", "replay": "Phát lại"}
         mode = st.radio(
             "Thời gian", list(labels), format_func=labels.get, horizontal=True,
             label_visibility="collapsed", key="bc_view",
         )
         if mode == "replay":
-            sources = {"prod": "Production", "dev": "Dev Sandbox"}
-            with st.container(horizontal=True, vertical_alignment="bottom", gap="small"):
-                source = st.selectbox(
-                    "Nguồn bản ghi", list(sources), format_func=sources.get,
-                    label_visibility="collapsed",
-                )
-                st.button("Tải lại", icon=":material/refresh:")
-            st.html('<div id="bc-transport"></div>')
-        elif mode == "lab":
+            st.button("Tải lại", icon=":material/refresh:")
+            st.html(f'<div id="bc-transport" data-source="{source}"></div>')
+        elif source == "dev":
             if st.session_state.get("demo_error"):
                 st.error(st.session_state.pop("demo_error"))
             elif st.session_state.get("demo_notice"):
@@ -2012,7 +2009,30 @@ def _time_panel(info: dict) -> tuple[str, str]:
         else:
             st.caption("Bản ghi mới nhất · Chỉ đọc")
     st.html(TIME_PANEL, unsafe_allow_javascript=True)
-    return mode, source
+    return source, mode
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def _study_links() -> list[str]:
+    from bloodcast.tracking import VIEWS
+
+    uri = os.getenv("MLFLOW_TRACKING_URI", "http://127.0.0.1:5000").rstrip("/")
+    root = os.getenv("BLOODCAST_MLFLOW_URL", "http://127.0.0.1:5000").rstrip("/")
+    if not root.startswith(("https://", "http://")):
+        return []
+    try:
+        response = httpx.post(
+            f"{uri}/api/2.0/mlflow/experiments/search",
+            json={"filter": "name LIKE 'zenodo-2018-%'"}, timeout=1.5,
+        )
+        response.raise_for_status()
+        ids = {e["name"]: int(e["experiment_id"]) for e in response.json().get("experiments", [])}
+    except (httpx.HTTPError, KeyError, ValueError, TypeError):
+        return []
+    return [
+        f"[{label}]({root}/#/experiments/{ids[name]}/runs?viewStateShareKey=bloodcast&workflowType=machine_learning)"
+        for group, (label, _) in VIEWS.items() if (name := f"zenodo-2018-{group}") in ids
+    ]
 
 
 def page() -> None:
@@ -2020,9 +2040,15 @@ def page() -> None:
         info = _fetch_envs()
     except httpx.HTTPError:
         info = {}
-    mode, source = "live", "prod"
+    source, mode = "prod", "live"
     if any(e["id"] == "dev" for e in info.get("environments", [])):
-        mode, source = _time_panel(info)
+        source, mode = _time_panel(info)
+
+    if source != "dev" or mode != "live" or not info.get("demo_controls"):
+        for key in ("presenter", "demo_notice", "demo_error"):
+            st.session_state.pop(key, None)
+    # A failed or empty fetch must never leave links to the previous environment.
+    st.session_state.pop("mlflow_runs_url", None)
 
     if mode == "replay":
         from bloodcast.replay_player import show_replay
@@ -2032,12 +2058,15 @@ def page() -> None:
         window_days = st.sidebar.select_slider(
             "Cửa sổ biểu đồ MLOps",
             options=[30, 60, 120, 180, 365],
-            value=120 if mode == "lab" else 365,
+            value=120 if source == "dev" else 365,
             format_func=lambda d: f"{d} ngày gần nhất",
         )
-        _render_live("dev" if mode == "lab" else "prod", window_days)
+        _render_live(source, window_days)
 
     st.sidebar.divider()
+    if info.get("environments") and (links := _study_links()):
+        with st.sidebar.expander("MLflow · Nghiên cứu 2018"):
+            st.markdown("  \n".join(links))
     services = {
         "MLflow": st.session_state.get("mlflow_runs_url", os.getenv("BLOODCAST_MLFLOW_URL", "http://127.0.0.1:5000")),
         "Prefect": os.getenv("BLOODCAST_PREFECT_URL", "http://127.0.0.1:4200"),

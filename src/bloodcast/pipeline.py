@@ -100,7 +100,7 @@ def _resolve_config(cfg: dict) -> dict:
     return cfg
 
 
-def run(config_path: str) -> pd.DataFrame:
+def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
     cfg = _resolve_config(yaml.safe_load(Path(config_path).read_text(encoding="utf-8")))
     out = Path(cfg["output_dir"])
     check_output_dir(out, cfg["source"], config_path)
@@ -119,7 +119,7 @@ def run(config_path: str) -> pd.DataFrame:
     checks_df.to_csv(out / "validation.csv", index=False)
     print(f"[validate] {int(checks_df['passed'].sum())}/{len(checks_df)} kiểm tra đạt")
 
-    mlflow.set_tracking_uri(cfg.get("mlflow_tracking_uri", "sqlite:///mlflow.db"))
+    mlflow.set_tracking_uri(tracking_uri or cfg.get("mlflow_tracking_uri", "sqlite:///mlflow.db"))
     mlflow.set_experiment(cfg["experiment"])
     bt = cfg["backtest"]
     lineage = {
@@ -129,7 +129,8 @@ def run(config_path: str) -> pd.DataFrame:
     }
 
     rows, all_preds = [], []
-    with mlflow.start_run(run_name="pipeline") as parent:
+    tags = {"origin": "backtest"}
+    with mlflow.start_run(run_name="pipeline", tags=tags) as parent:
         mlflow.log_params(
             {
                 **lineage,
@@ -167,7 +168,7 @@ def run(config_path: str) -> pd.DataFrame:
             mase_scale = float(np.mean(np.abs(train_part["y"] - train_part["lag_7"])))
 
             for spec in cfg["models"]:
-                with mlflow.start_run(run_name=f"{s}/{spec['name']}", nested=True):
+                with mlflow.start_run(run_name=f"{s}/{spec['name']}", nested=True, tags=tags):
                     pred = rolling_origin(
                         frame,
                         spec,
@@ -196,6 +197,8 @@ def run(config_path: str) -> pd.DataFrame:
                             "quantile": q,
                             "n_features": frame.shape[1] - 1,
                             "n_test_days": len(pred),
+                            "evaluation_start": str(pred["date"].min().date()),
+                            "evaluation_end": str(pred["date"].max().date()),
                             **{
                                 f"hp_{k}": v
                                 for k, v in (spec.get("params") or {}).items()
@@ -235,11 +238,13 @@ def run(config_path: str) -> pd.DataFrame:
                     nominal,
                 )
 
-                with mlflow.start_run(run_name=f"range/{s}/{r['name']}", nested=True):
+                with mlflow.start_run(run_name=f"range/{s}/{r['name']}", nested=True, tags=tags):
                     mlflow.log_params(
                         {
                             "series": s,
                             "range": r["name"],
+                            "evaluation_start": str(lo.index.min().date()),
+                            "evaluation_end": str(lo.index.max().date()),
                             "lower": r["lower"],
                             "upper": r["upper"],
                             **lineage,
@@ -285,6 +290,7 @@ def run(config_path: str) -> pd.DataFrame:
             cfg,
             out / "metrics.md",
         )
+        mlflow.log_metrics({"model_evaluations": len(rows), "interval_evaluations": len(range_rows)})
         mlflow.log_artifacts(str(out))
     print(f"[done] kết quả ở {out}/ — MLflow run {parent.info.run_id}")
     return metrics_df
