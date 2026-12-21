@@ -9,6 +9,7 @@ Interactive docs: http://127.0.0.1:8000/docs
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import sqlite3
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
@@ -93,8 +94,25 @@ def _db_path(env: str = "prod") -> Path:
     raise HTTPException(400, f"Unknown environment {env!r}; expected 'prod' or 'dev'.")
 
 
+def _presenter_key() -> str:
+    path = os.getenv("BLOODCAST_PRESENTER_KEY_FILE")
+    if path:
+        try:
+            return Path(path).read_text().strip()
+        except OSError:
+            return ""
+    return os.getenv("BLOODCAST_PRESENTER_KEY", "").strip()
+
+
+def _require_presenter(request: Request) -> None:
+    key = _presenter_key()
+    supplied = request.headers.get("authorization", "")
+    if not key or not hmac.compare_digest(supplied.encode(), f"Bearer {key}".encode()):
+        raise HTTPException(403, "Presenter access required.")
+
+
 def _demo_enabled() -> bool:
-    return os.environ.get("BLOODCAST_DEMO_CONTROLS", "").strip().lower() in {
+    return bool(_presenter_key()) and os.environ.get("BLOODCAST_DEMO_CONTROLS", "").strip().lower() in {
         "1",
         "true",
         "yes",
@@ -226,7 +244,7 @@ def _parse_json_obj(raw: Any) -> dict[str, Any]:
 
 
 def _infer_upper_miss_threshold(st: dict[str, Any], alerts: list[dict]) -> int | None:
-    th = (st.get("rule_thresholds") or {}).get("upper_misses")
+    th = (st.get("policy") or {}).get("upper_misses") or (st.get("rule_thresholds") or {}).get("upper_misses")
     if th is not None:
         return int(round(float(th)))
     for row in reversed(alerts):
@@ -278,7 +296,7 @@ def environments() -> dict:
             {
                 "id": "dev",
                 "label": "Dev Sandbox (Interactive Replay)",
-                "readonly": not _demo_enabled(),
+                "readonly": True,
                 "available": Path(dev_raw).exists() or _demo_enabled(),
             }
         )
@@ -461,6 +479,12 @@ def replay_bundle(
             st_rows = []
         st = {r["key"]: json.loads(r["value"]) for r in st_rows}
 
+        history = {}
+        if s.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='incident_history'"):
+            history = {
+                row["forecast_date"]: json.loads(row["incidents"])
+                for row in s.query("SELECT forecast_date, incidents FROM incident_history")
+            }
         fc_champ_rows = s.query(
             "SELECT target_date, model_version, forecast, lower, upper, served_lower, served_upper "
             "FROM forecasts WHERE role='champion' ORDER BY target_date"
@@ -511,7 +535,12 @@ def replay_bundle(
 
     bundle = {
         "env": env,
+        "incidents": history,
         "meta": {
+            "runs": st.get("runs") or {},
+            "policy": st.get("policy") or {},
+            "registered_model": st.get("registered_model"),
+            "replay_completed": _is_replay_completed(st),
             "series_label": str(display.get("series_label") or st.get("target_series") or "blood"),
             "unit": str(display.get("unit") or st.get("score_unit") or "units"),
             "data_source": str(display.get("data_source") or ""),
@@ -534,22 +563,22 @@ def replay_bundle(
             {
                 "d": r["target_date"],
                 "v": str(r["model_version"]),
-                "f": _round_opt(r["forecast"], 2),
-                "lo": _round_opt(r["lower"], 2),
-                "hi": _round_opt(r["upper"], 2),
-                "slo": _round_opt(r["served_lower"], 2),
-                "shi": _round_opt(r["served_upper"], 2),
+                "f": r["forecast"],
+                "lo": r["lower"],
+                "hi": r["upper"],
+                "slo": r["served_lower"],
+                "shi": r["served_upper"],
             }
             for r in fc_champ_rows
         ],
         "challenger_forecasts": {
             r["target_date"]: {
                 "v": str(r["model_version"]),
-                "f": _round_opt(r["forecast"], 2),
-                "lo": _round_opt(r["lower"], 2),
-                "hi": _round_opt(r["upper"], 2),
-                "slo": _round_opt(r["served_lower"], 2),
-                "shi": _round_opt(r["served_upper"], 2),
+                "f": r["forecast"],
+                "lo": r["lower"],
+                "hi": r["upper"],
+                "slo": r["served_lower"],
+                "shi": r["served_upper"],
             }
             for r in fc_chall_rows
         },
@@ -557,13 +586,13 @@ def replay_bundle(
             {
                 "d": r["date"],
                 "v": str(r["model_version"]),
-                "f": _round_opt(r["forecast"], 2),
-                "lo": _round_opt(r["lower"], 2),
-                "hi": _round_opt(r["upper"], 2),
-                "slo": _round_opt(r["served_lower"], 2),
-                "shi": _round_opt(r["served_upper"], 2),
-                "a": _round_opt(r["actual"], 1),
-                "ae": _round_opt(r["abs_error"], 2),
+                "f": r["forecast"],
+                "lo": r["lower"],
+                "hi": r["upper"],
+                "slo": r["served_lower"],
+                "shi": r["served_upper"],
+                "a": r["actual"],
+                "ae": r["abs_error"],
                 "s": _round_opt(r["score"], 3),
                 "c": int(r["covered"]) if r["covered"] is not None else None,
                 "sc": int(r["served_covered"]) if r["served_covered"] is not None else None,
@@ -578,8 +607,8 @@ def replay_bundle(
                 "d": r["date"],
                 "r": str(r["rule"]),
                 "lvl": str(r["level"]),
-                "val": _round_opt(r["value"], 3),
-                "th": _round_opt(r["threshold"], 3),
+                "val": r["value"],
+                "th": r["threshold"],
                 "txt": str(r.get("detail") or ""),
             }
             for r in alerts_rows
@@ -611,13 +640,13 @@ class _ResetBody(BaseModel):
     fast_forward_to: str | None = None
 
 
-@app.get("/demo/presets")
+@app.get("/demo/presets", dependencies=[Depends(_require_presenter)])
 def demo_presets() -> list[dict]:
     """List pre-approved cross-family candidates available for live Dev challenger proposals."""
     return _demo_controller().presets()
 
 
-@app.post("/demo/step")
+@app.post("/demo/step", dependencies=[Depends(_require_presenter)])
 def demo_step(body: _StepBody | None = None) -> dict:
     """Advance the Dev interactive replay by `days` nights (never touches Production)."""
     req = body or _StepBody()
@@ -629,7 +658,7 @@ def demo_step(body: _StepBody | None = None) -> dict:
         raise HTTPException(400, str(exc)) from exc
 
 
-@app.post("/demo/next-event")
+@app.post("/demo/next-event", dependencies=[Depends(_require_presenter)])
 def demo_next_event(body: _NextEventBody | None = None) -> dict:
     """Fast-forward the Dev replay until the next alert or model lifecycle event."""
     req = body or _NextEventBody()
@@ -641,7 +670,7 @@ def demo_next_event(body: _NextEventBody | None = None) -> dict:
         raise HTTPException(400, str(exc)) from exc
 
 
-@app.post("/demo/propose")
+@app.post("/demo/propose", dependencies=[Depends(_require_presenter)])
 def demo_propose(body: _ProposeBody) -> dict:
     """Submit a cross-family candidate through Contract Guard + 28d Quality Gate -> Shadow on Dev."""
     try:
@@ -656,7 +685,7 @@ def demo_propose(body: _ProposeBody) -> dict:
         raise HTTPException(400, str(exc)) from exc
 
 
-@app.post("/demo/reset")
+@app.post("/demo/reset", dependencies=[Depends(_require_presenter)])
 def demo_reset(body: _ResetBody | None = None) -> dict:
     """Reset the Dev replay back to day 1 (or jump cleanly to a preset milestone date)."""
     req = body or _ResetBody()

@@ -24,13 +24,12 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-import mlflow
 import pandas as pd
 import yaml
 from mlflow.exceptions import MlflowException
 from mlflow.tracking import MlflowClient
 
-from bloodcast.ops.daily import bootstrap, load_context, run_day
+from bloodcast.ops.daily import bootstrap, flush_run_outcomes, load_context, run_day
 
 
 def _parse_milestone(
@@ -92,9 +91,31 @@ def _reserve_stores(paths: tuple[Path, ...], force: bool):
                 path.unlink()
 
 
+def _publish_comparison(ctx) -> None:
+    """Use MLflow's shared training view so new browsers need no column setup."""
+    state = ctx.store.get_state()
+    experiment = state["runs"][state["champion"]]["experiment_id"]
+    client = ctx.registry.client
+    columns = [
+        "tags.`operational_status`", "tags.`shadow_decision`",
+        "metrics.`shadow_pinball`", "metrics.`shadow_champion_pinball`",
+        "metrics.`shadow_days`", "tags.`shadow_start`", "tags.`shadow_end`",
+        "tags.`outcome_as_of`", "metrics.`replay_champion_coverage`",
+        "metrics.`replay_champion_days`", "attributes.`Models`",
+    ]
+    client.set_experiment_tag(experiment, "mlflow.experimentKind", "custom_model_development")
+    client.set_experiment_tag(
+        experiment, "mlflow.sharedViewState.bloodcast",
+        json.dumps({"selectedColumns": columns, "columnOrder": columns}),
+    )
+
+
 def _publish_model(client: MlflowClient, staged: str, destination: str) -> None:
     # SQL-backed MLflow enforces destination uniqueness in the rename transaction.
     # Never try to roll back by deleting a name another writer may now be using.
+    from bloodcast.ops.registry import publish_run_links
+
+    versions = client.search_model_versions(f"name='{staged}'")
     try:
         client.rename_registered_model(staged, destination)
     except MlflowException as exc:
@@ -103,6 +124,7 @@ def _publish_model(client: MlflowClient, staged: str, destination: str) -> None:
                 f"Refusing to overwrite existing MLflow registered model {destination!r}."
             ) from exc
         raise
+    publish_run_links(client, staged, destination, versions)
 
 
 def _build_prod_adaptive6_config(base_cfg: Path, tmp_dir: Path) -> Path:
@@ -126,42 +148,6 @@ def _build_prod_adaptive6_config(base_cfg: Path, tmp_dir: Path) -> Path:
     out = tmp_dir / "ops_prod_adaptive6.yaml"
     out.write_text(yaml.safe_dump(ops, allow_unicode=True), encoding="utf-8")
     return out
-
-
-def _log_replay_results(ctx) -> None:
-    """Attach only observed outcomes at this replay cutoff to the corresponding runs."""
-    client = ctx.registry.client
-    for row in ctx.store.query(
-        """SELECT model_version, MIN(date) AS first, MAX(date) AS last,
-                  COUNT(*) AS days, AVG(score) AS pinball, AVG(abs_error) AS mae,
-                  AVG(COALESCE(served_covered, covered)) AS coverage
-           FROM monitoring WHERE actual IS NOT NULL GROUP BY model_version"""
-    ):
-        run_id = client.get_model_version(ctx.registry.name, row["model_version"]).run_id
-        mlflow.log_metrics(
-            {f"replay_champion_{k}": row[k] for k in ("days", "pinball", "mae", "coverage")},
-            run_id=run_id,
-        )
-        client.set_tag(run_id, "replay_champion_start", row["first"])
-        client.set_tag(run_id, "replay_champion_end", row["last"])
-
-    for event in ctx.store.query(
-        "SELECT * FROM model_events WHERE event IN ('promote', 'reject')"
-    ):
-        detail = json.loads(event["details"])
-        if "shadow_days" not in detail:
-            continue
-        run_id = client.get_model_version(ctx.registry.name, event["model_version"]).run_id
-        mlflow.log_metrics(
-            {
-                "shadow_days": detail["shadow_days"],
-                "shadow_pinball": detail["challenger_pinball"],
-                "shadow_champion_pinball": detail["champion_pinball"],
-            },
-            run_id=run_id,
-        )
-        client.set_tag(run_id, "shadow_decision", event["event"])
-        client.set_tag(run_id, "shadow_decision_date", event["date"])
 
 
 def init_demo_env(
@@ -218,10 +204,12 @@ def init_demo_env(
         prod_cfg = _build_prod_adaptive6_config(cfg, work)
         pctx = load_context(str(prod_cfg), reset=force, store_path=prod_db)
         try:
+            pctx.defer_outcomes = True
             bootstrap(pctx, sim_start)
             for day in pd.date_range(sim_start, sim_end, freq="D"):
                 run_day(pctx, str(day.date()))
-            _log_replay_results(pctx)
+            flush_run_outcomes(pctx, strict=True)
+            _publish_comparison(pctx)
             pctx.store.set_state(
                 {
                     "run_mode": "demo",
@@ -254,9 +242,11 @@ def init_demo_env(
         shutil.copy2(seed_db, dev_db)
         rctx = load_context(str(cfg), store_path=dev_db)
         try:
+            rctx.defer_outcomes = True
             for day in pd.date_range(sim_start, target, freq="D"):
                 run_day(rctx, str(day.date()))
-            _log_replay_results(rctx)
+            flush_run_outcomes(rctx, strict=True)
+            _publish_comparison(rctx)
             rctx.store.set_state(
                 {
                     "run_mode": "demo",

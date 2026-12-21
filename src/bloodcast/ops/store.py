@@ -9,6 +9,7 @@ Bảng:
 - monitoring:    so sánh dự báo của champion với thực tế, từng ngày (abs_error: |trung vị − thực tế|,
                  covered: thực tế nằm trong khoảng của model; served_covered: trong khoảng phục vụ)
 - alerts:        cảnh báo sinh ra bởi các quy tắc giám sát
+- incident_history: trạng thái cảnh báo đang mở tại thời điểm phát hành từng dự báo
 - model_events:  train, quality gate, chạy shadow, promote, reject
 - state:         trạng thái vận hành giữa các đêm (champion, challenger, shadow, lần train cuối...),
                  để mỗi đêm là một lần chạy độc lập do scheduler gọi
@@ -37,6 +38,9 @@ CREATE TABLE IF NOT EXISTS monitoring (
 );
 CREATE TABLE IF NOT EXISTS alerts (
     date TEXT, rule TEXT, level TEXT, value REAL, threshold REAL, detail TEXT
+);
+CREATE TABLE IF NOT EXISTS incident_history (
+    forecast_date TEXT PRIMARY KEY, incidents TEXT, psi_demand REAL, psi_checked_date TEXT
 );
 CREATE TABLE IF NOT EXISTS model_events (
     date TEXT, event TEXT, model_version TEXT, details TEXT

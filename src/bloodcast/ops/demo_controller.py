@@ -25,6 +25,7 @@ from .daily import (
     Context,
     _publish_aliases,
     bootstrap,
+    flush_run_outcomes,
     load_context,
     propose_challenger,
     run_day,
@@ -158,9 +159,11 @@ class DemoController:
         store = Store(self.dev_db_path)
         prev_store = ctx.store
         ctx.store = store
+        ctx.defer_outcomes = True
         try:
             _publish_aliases(ctx)
             yield ctx
+            flush_run_outcomes(ctx)
         finally:
             try:
                 store.close()
@@ -504,6 +507,7 @@ class DemoController:
                 stage_ctx = load_context(
                     self.config_path, store_path=stage_db, sync_aliases=False
                 )
+                stage_ctx.defer_outcomes = True
                 orig_set_alias = stage_ctx.registry.set_alias
                 orig_del_alias = stage_ctx.registry.delete_alias
                 # Suppress live MLflow alias writes while staging so a mid-reset error leaves aliases untouched.
@@ -525,7 +529,22 @@ class DemoController:
                             break
                         self._run_one_unlocked(stage_ctx, nxt, end)
                         stepped += 1
-                    stage_ctx.store.set_state({"aliases_pending": True})
+                    # Only retire runs that belonged to the replaced Dev history, after swap.
+                    retired = set()
+                    if self.dev_db_path.exists():
+                        previous = Store(self.dev_db_path, readonly=True)
+                        try:
+                            old = previous.get_state()
+                        finally:
+                            previous.close()
+                        retired.update(old.get("retired_runs_pending", []))
+                        retired.update(item["run_id"] for item in old.get("runs", {}).values())
+                        retired.difference_update(
+                            item["run_id"] for item in stage_ctx.store.get_state().get("runs", {}).values()
+                        )
+                    stage_ctx.store.set_state({
+                        "aliases_pending": True, "retired_runs_pending": sorted(retired)
+                    })
                     stage_ctx.store.commit()
                     st = stage_ctx.store.get_state()
                     if st.get("last_run_day") != str(target.date()):
@@ -558,6 +577,7 @@ class DemoController:
                     stage_ctx.store = live_store
                     _publish_aliases(stage_ctx)
                     pending = live_store.get_state()["aliases_pending"]
+                    flush_run_outcomes(stage_ctx)
             except Exception:
                 logger.exception("Dev reset committed, alias reconciliation unconfirmed")
                 status = "unconfirmed"

@@ -20,8 +20,10 @@ và không được chấm điểm.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -30,6 +32,7 @@ import numpy as np
 import pandas as pd
 import yaml
 from mlflow import MlflowClient
+from mlflow.entities import Metric, RunTag
 
 from .. import sources
 from ..backtest import rolling_origin_quantiles
@@ -58,6 +61,20 @@ class Context:
     frame: pd.DataFrame
     store: Store
     registry: Registry
+    defer_outcomes: bool = False
+
+
+def refresh_incidents(incidents, fired, checked, observed_date) -> list[dict]:
+    """Retain the original start through severity changes and unchecked PSI days."""
+    first = {a["rule"]: a["first_seen"] for a in incidents}
+    return [a for a in incidents if a["rule"] not in checked] + [
+        {
+            **{k: a[k] for k in ("rule", "level", "value", "threshold")},
+            "first_seen": first.get(a["rule"], str(observed_date)),
+            "last_checked": str(observed_date),
+        }
+        for a in fired
+    ]
 
 
 def _publish_aliases(ctx: Context) -> None:
@@ -80,12 +97,121 @@ def _publish_aliases(ctx: Context) -> None:
     ctx.store.commit()
 
 
-def _commit(ctx: Context, aliases_changed: bool) -> None:
+def sync_run_outcomes(ctx: Context, versions) -> None:
+    """Publish dated evidence from committed observations, including partial shadows."""
+    if ctx.store.conn.in_transaction:
+        raise RuntimeError("Cannot publish uncommitted outcomes")
+    state = ctx.store.get_state()
+    client = ctx.registry.client
+    runs = state.get("runs", {})
+    for version in versions:
+        run_id = runs.get(version, {}).get("run_id")
+        if not run_id:
+            # Older stores predate the persisted run mapping.
+            run_id = client.get_model_version(ctx.registry.name, version).run_id
+        if not run_id:
+            raise ValueError(f"No MLflow run for {ctx.registry.name} v{version}")
+
+        tags = {"outcome_as_of": state["last_run_day"] or state["ops_start"]}
+        metrics = {}
+        served = ctx.store.query(
+            """SELECT MIN(date) AS first, MAX(date) AS last, COUNT(*) AS days,
+                      AVG(score) AS pinball, AVG(abs_error) AS mae,
+                      AVG(COALESCE(served_covered, covered)) AS coverage
+               FROM monitoring WHERE actual IS NOT NULL AND model_version=?""",
+            (version,),
+        )[0]
+        if served["days"]:
+            metrics.update({
+                f"replay_champion_{key}": served[key]
+                for key in ("days", "pinball", "mae", "coverage")
+            })
+            tags.update(replay_champion_start=served["first"], replay_champion_end=served["last"])
+
+        elif version == state["champion"]:
+            # The seed run can have observations from a previous replay. Retain their dates.
+            metrics["replay_champion_days"] = 0
+
+        active = version == state.get("challenger")
+        decisions = ctx.store.query(
+            """SELECT date, event, details FROM model_events
+               WHERE model_version=? AND event IN ('promote','reject') ORDER BY rowid DESC LIMIT 1""",
+            (version,),
+        )
+        decision = decisions[0] if decisions else {}
+        detail = json.loads(decision.get("details", "{}"))
+        if active or "shadow_days" in detail:
+            tags.update(
+                shadow_required_days=state["shadow_days"],
+                shadow_decision="pending" if active else decision["event"],
+            )
+            if active:
+                pairs = state["shadow_scores"]
+                metrics["shadow_days"] = len(pairs)
+                if pairs:
+                    metrics["shadow_champion_pinball"], metrics["shadow_pinball"] = np.mean(pairs, axis=0)
+            else:
+                tags["shadow_decision_date"] = decision["date"]
+                metrics.update(
+                    shadow_days=detail["shadow_days"],
+                    shadow_pinball=detail["challenger_pinball"],
+                    shadow_champion_pinball=detail["champion_pinball"],
+                )
+            if metrics["shadow_days"]:
+                span = ctx.store.query(
+                    """SELECT MIN(date) AS first, MAX(date) AS last
+                       FROM forecasts f JOIN monitoring m ON f.target_date=m.date
+                       WHERE f.role='challenger' AND f.model_version=? AND m.actual IS NOT NULL""",
+                    (version,),
+                )[0]
+                tags.update(shadow_start=span["first"], shadow_end=span["last"])
+
+        if active:
+            status = "shadow"
+        elif version == state["champion"]:
+            status = "champion" if served["days"] else "champion_awaiting_actuals"
+        else:
+            status = "rejected" if decision.get("event") == "reject" else "replaced"
+        tags["operational_status"] = status
+        # Step zero keeps the latest timestamp authoritative even after a Dev rewind.
+        now = time.time_ns() // 1_000_000
+        client.log_batch(
+            run_id,
+            metrics=[Metric(k, float(v), now, 0) for k, v in metrics.items()],
+            tags=[RunTag(k, str(v)) for k, v in tags.items()],
+        )
+
+
+def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
+    """Batch replay writes and retry missed updates after a tracking outage."""
+    try:
+        state = ctx.store.get_state()
+        pending = state.get("outcomes_pending", [])
+        retired = state.get("retired_runs_pending", [])
+        if pending or retired:
+            for run_id in retired:
+                ctx.registry.client.set_tag(run_id, "operational_status", "previous_replay")
+            sync_run_outcomes(ctx, pending)
+            ctx.store.set_state({"outcomes_pending": [], "retired_runs_pending": []})
+            ctx.store.commit()
+    except Exception:
+        if strict:
+            raise
+        logging.getLogger(__name__).exception("MLflow outcomes pending, SQLite committed")
+
+
+def _commit(ctx: Context, aliases_changed: bool, previous=()) -> None:
+    state = ctx.store.get_state()
+    pending = set(state.get("outcomes_pending", []))
+    pending.update(v for v in (*previous, state["champion"], state["challenger"]) if v)
+    ctx.store.set_state({"outcomes_pending": sorted(pending)})
     if aliases_changed:
         ctx.store.set_state({"aliases_pending": True})
     ctx.store.commit()
     if aliases_changed:
         _publish_aliases(ctx)
+    if not ctx.defer_outcomes:
+        flush_run_outcomes(ctx)
 
 
 def load_context(
@@ -158,6 +284,7 @@ def load_context(
     )
     if sync_aliases:
         _publish_aliases(ctx)
+        flush_run_outcomes(ctx)
     return ctx
 
 
@@ -226,7 +353,7 @@ def _register_evaluated(
         metrics[f"gate_champion_{key}"] = champion_score
     if served is not None:
         metrics["backtest_served_coverage"] = served
-    return ctx.registry.train_and_register(
+    version = ctx.registry.train_and_register(
         _train(ctx, day),
         spec,
         day.date(),
@@ -240,6 +367,11 @@ def _register_evaluated(
         },
         metrics,
     )
+    metadata = ctx.registry.run_metadata.get(version)
+    if metadata:
+        runs = ctx.store.get_state().get("runs", {})
+        ctx.store.set_state({"runs": {**runs, version: metadata}})
+    return version
 
 
 THRESHOLD_STATS = {
@@ -400,6 +532,14 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
             "shadow_start": None,
             "shadow_scores": [],
             "active_alerts": [],
+            "policy": {
+                **ctx.ops["retraining"],
+                "upper_misses": ctx.ops["monitoring"]["rules"].get("upper_misses"),
+                "psi_every_days": ctx.ops["monitoring"]["psi_every_days"],
+            },
+            "incidents": [],
+            "psi_demand": None,
+            "psi_checked_date": None,
             "rule_thresholds": thresholds,
             **cal_state,
         }
@@ -470,6 +610,8 @@ def _run_day(ctx: Context, T) -> dict:
     champion_trained_until = pd.Timestamp(st["champion_trained_until"])
     last_train = pd.Timestamp(st["last_train"])
     active_alerts = {tuple(x) for x in st["active_alerts"]}
+    incidents = st.get("incidents", [])
+    last_psi, psi_date = st.get("psi_demand"), st.get("psi_checked_date")
 
     cal = ctx.ops.get("calibration")
     target_alpha = 1 - st["nominal_coverage"]
@@ -598,6 +740,7 @@ def _run_day(ctx: Context, T) -> dict:
                 stats["psi_demand"] = psi(
                     ref.to_numpy(), cur.to_numpy(), mon["psi_bins"]
                 )
+                last_psi, psi_date = stats["psi_demand"], str(y_day.date())
 
             fired = evaluate_rules(y_day.date(), stats, rules_cfg)
 
@@ -621,6 +764,7 @@ def _run_day(ctx: Context, T) -> dict:
                     if a["rule"] not in prev:
                         new_incidents.append(a["rule"])
             active_alerts = {k for k in active_alerts if k[0] not in checked} | now
+            incidents = refresh_incidents(incidents, fired, checked, y_day.date())
 
     # 3. Kết thúc shadow: promote hoặc reject. Hòa thì promote: challenger được train trên dữ liệu mới hơn.
     if challenger and shadow_scores and len(shadow_scores) >= rt["shadow_days"]:
@@ -631,6 +775,8 @@ def _run_day(ctx: Context, T) -> dict:
             f"champion_{scorer.key}": scorer.fmt(champ_s),
             f"challenger_{scorer.key}": scorer.fmt(chall_s),
             "model_kind": chall_kind,
+            "shadow_start": str(shadow_start.date()),
+            "shadow_end": str(y_day.date()),
         }
 
         if chall_s <= champ_s:
@@ -698,6 +844,8 @@ def _run_day(ctx: Context, T) -> dict:
                 f"champion_{scorer.key}": scorer.fmt(champ_s),
             },
             gate_days=len(cand),
+            gate_start=str(cand.index.min().date()),
+            gate_end=str(cand.index.max().date()),
         )
 
         if passed:
@@ -752,6 +900,15 @@ def _run_day(ctx: Context, T) -> dict:
                 replace=True,
             )
 
+    store.insert(
+        "incident_history",
+        {
+            "forecast_date": str(T.date()),
+            "incidents": json.dumps(incidents),
+            "psi_demand": last_psi,
+            "psi_checked_date": psi_date,
+        },
+    )
     store.set_state(
         {
             "last_run_day": str(T.date()),
@@ -766,6 +923,9 @@ def _run_day(ctx: Context, T) -> dict:
             else None,
             "shadow_scores": [list(x) for x in shadow_scores],
             "active_alerts": sorted(list(k) for k in active_alerts),
+            "incidents": incidents,
+            "psi_demand": last_psi,
+            "psi_checked_date": psi_date,
             "cal_alpha": cal_state["champion"][0],
             "cal_scores": cal_state["champion"][1],
             "challenger_cal_alpha": cal_state["challenger"][0],
@@ -776,6 +936,7 @@ def _run_day(ctx: Context, T) -> dict:
         ctx,
         st.get("aliases_pending", False)
         or (champion, challenger) != (st["champion"], st["challenger"]),
+        previous=(st["champion"], st["challenger"]),
     )
 
     new_events = store.query(
@@ -851,6 +1012,8 @@ def propose_challenger(
             f"champion_{ctx.scorer.key}": ctx.scorer.fmt(champ_s),
         },
         gate_days=len(cand),
+        gate_start=str(cand.index.min().date()),
+        gate_end=str(cand.index.max().date()),
     )
 
     version = None

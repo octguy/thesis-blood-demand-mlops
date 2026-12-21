@@ -472,6 +472,14 @@ def test_heterogeneous_challenger_shadow_promotion_and_restart(tmp_path, kind):
         # Seven calendar days have elapsed but only six outcomes are paired.
         assert shadow["challenger"] == res["challenger"]
         assert len(shadow["shadow_scores"]) == 6
+        run_id = shadow["runs"][res["challenger"]]["run_id"]
+        partial = ctx2.registry.client.get_run(run_id).data
+        assert partial.tags["operational_status"] == "shadow"
+        assert partial.tags["shadow_decision"] == "pending"
+        assert partial.metrics["shadow_days"] == 6
+        assert partial.metrics["shadow_pinball"] == pytest.approx(
+            sum(pair[1] for pair in shadow["shadow_scores"]) / 6
+        )
         assert len(shadow["challenger_cal_scores"]) == res["gate_days"] + 6
         assert shadow["cal_scores"] != shadow["challenger_cal_scores"]
         run_day(ctx2, "2019-01-19")
@@ -480,6 +488,11 @@ def test_heterogeneous_challenger_shadow_promotion_and_restart(tmp_path, kind):
         assert st["challenger"] is None
         assert st["champion"] == res["challenger"]
         assert st["champion_spec"] == challenger_cfg
+        decided = ctx2.registry.client.get_run(run_id).data
+        assert decided.tags["shadow_decision"] == "promote"
+        assert decided.tags["shadow_decision_date"] == "2019-01-19"
+        assert decided.tags["shadow_end"] == "2019-01-18"
+        assert decided.metrics["shadow_days"] == 7
         assert st["cal_scores"][:-1] == shadow["challenger_cal_scores"]
         assert not st["challenger_cal_scores"]
         assert ctx2.registry.version_of("champion") == res["challenger"]

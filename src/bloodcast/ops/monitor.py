@@ -86,7 +86,7 @@ def evaluate_rules(date, stats: dict, rules: dict) -> list[dict]:
                 level,
                 cov,
                 low,
-                f"khoảng dự báo chỉ chứa số thực tế ở {cov:.0%} số ngày < {low:.0%}",
+                f"khoảng dự báo chỉ chứa số thực tế ở {cov:.1%} số ngày < {low:.1%}",
             )
             break
 

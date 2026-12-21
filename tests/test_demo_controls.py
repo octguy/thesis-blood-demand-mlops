@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import shutil
 
 import mlflow
@@ -48,6 +49,7 @@ def _sha256(path) -> str:
 
 @pytest.fixture
 def dual_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("BLOODCAST_PRESENTER_KEY", "test-presenter")
     _fake_zenodo(tmp_path / "fake.csv")
     pipe = {
         "models": [],
@@ -150,7 +152,7 @@ def test_demo_controls_disabled_by_default(dual_env, monkeypatch):
     monkeypatch.setenv("BLOODCAST_DEV_CONFIG", str(dual_env["cfg"]))
     monkeypatch.delenv("BLOODCAST_DEMO_CONTROLS", raising=False)
 
-    client = TestClient(api_mod.app)
+    client = TestClient(api_mod.app, headers={"Authorization": "Bearer test-presenter"})
     envs = client.get("/envs").json()
     assert envs["demo_controls"] is False
     assert [e["id"] for e in envs["environments"]] == ["prod", "dev"]
@@ -158,6 +160,20 @@ def test_demo_controls_disabled_by_default(dual_env, monkeypatch):
     assert client.post("/demo/next-event", json={"max_days": 5}).status_code == 403
     assert client.post("/demo/reset", json={}).status_code == 403
     assert client.get("/demo/presets").status_code == 403
+
+
+def test_public_cannot_control_demo(monkeypatch):
+    monkeypatch.setenv("BLOODCAST_DEMO_CONTROLS", "1")
+    monkeypatch.delenv("BLOODCAST_PRESENTER_KEY_FILE", raising=False)
+    monkeypatch.delenv("BLOODCAST_PRESENTER_KEY", raising=False)
+    client = TestClient(api_mod.app)
+    assert not client.get("/envs").json()["demo_controls"]
+    monkeypatch.setenv("BLOODCAST_PRESENTER_KEY", "presenter-only")
+    for headers in ({}, {"Authorization": "Bearer invalid"}):
+        for action in ("step", "reset", "propose", "next-event"):
+            assert client.post(f"/demo/{action}", json={}, headers=headers).status_code == 403
+        assert client.get("/demo/presets", headers=headers).status_code == 403
+    assert "presenter-only" not in client.get("/envs").text
 
 
 def test_dual_db_isolation_step_propose_and_reset(dual_env, monkeypatch):
@@ -168,7 +184,7 @@ def test_dual_db_isolation_step_propose_and_reset(dual_env, monkeypatch):
     monkeypatch.setenv("BLOODCAST_DEMO_CONTROLS", "1")
 
     prod_hash_before = _sha256(dual_env["prod_db"])
-    client = TestClient(api_mod.app)
+    client = TestClient(api_mod.app, headers={"Authorization": "Bearer test-presenter"})
 
     # Read isolation: prod is at 2019-01-03 (completed), dev is freshly bootstrapped
     assert client.get("/state", params={"env": "prod"}).json()["last_run_day"] == "2019-01-03"
@@ -405,7 +421,7 @@ def test_snapshot_replay_bundle_and_smooth_player(dual_env, monkeypatch):
 
     api_mod._SNAPSHOT_CACHE.clear()
     api_mod._BUNDLE_CACHE.clear()
-    client = TestClient(api_mod.app)
+    client = TestClient(api_mod.app, headers={"Authorization": "Bearer test-presenter"})
 
     # Snapshot structure + caching on prod
     s1 = client.get("/snapshot", params={"env": "prod", "days": 30})
@@ -440,6 +456,13 @@ def test_snapshot_replay_bundle_and_smooth_player(dual_env, monkeypatch):
     dev_bundle_after = client.get("/replay/bundle", params={"env": "dev"}).json()
     assert len(dev_bundle_after["monitoring"]) == 1  # day 1 actual observed on day 2
     assert len(dev_bundle_after["forecasts"]) >= 2
+    assert dev_bundle_after["incidents"]["2019-01-02"] == []
+    state = dev_snap_after["state"]
+    assert state["policy"]["gate"]["tolerance"] == 0.5
+    assert state["outcomes_pending"] == []
+    run = mlflow.get_run(state["runs"]["1"]["run_id"]).data
+    assert run.tags["outcome_as_of"] == "2019-01-02"
+    assert run.metrics["replay_champion_days"] == 1
 
     # Replay bundle on prod + HTML player escaping & zero external CDN check
     bundle = client.get("/replay/bundle", params={"env": "prod"}).json()
@@ -500,7 +523,7 @@ def test_audit_path_isolation_and_forced_alias_reset(dual_env, monkeypatch):
     monkeypatch.setenv("BLOODCAST_DEV_CONFIG", str(dual_env["cfg"]))
     monkeypatch.setenv("BLOODCAST_DEMO_CONTROLS", "1")
     api_mod._DEMO_CONTROLLERS.clear()
-    client = TestClient(api_mod.app)
+    client = TestClient(api_mod.app, headers={"Authorization": "Bearer test-presenter"})
     r_bad = client.post("/demo/reset", json={})
     assert r_bad.status_code == 400
     assert "must not resolve to the same file" in r_bad.json()["detail"]
@@ -725,7 +748,7 @@ def test_p1_base_compose_profile_routing_and_stale_sibling(tmp_path, monkeypatch
         run_day(ctx, "2019-01-01")
         ctx.store.close()
 
-        client = TestClient(api_mod.app)
+        client = TestClient(api_mod.app, headers={"Authorization": "Bearer test-presenter"})
         h = client.get("/health")
         s = client.get("/snapshot")
         b = client.get("/replay/bundle")
@@ -790,7 +813,7 @@ def test_p1_failed_reset_preserves_dev_history_and_aliases(dual_env, monkeypatch
     monkeypatch.setenv("BLOODCAST_DEMO_CONTROLS", "1")
     api_mod._DEMO_CONTROLLERS.clear()
 
-    client = TestClient(api_mod.app)
+    client = TestClient(api_mod.app, headers={"Authorization": "Bearer test-presenter"})
     assert client.post("/demo/step", json={"days": 5}).status_code == 200
     assert client.get("/state", params={"env": "dev"}).json()["last_run_day"] == "2019-01-05"
 
@@ -901,7 +924,7 @@ def test_p2_controller_creation_serialization_and_consistent_snapshot_reads(dual
             return rows
 
     monkeypatch.setattr(api_mod, "Store", _InterleavingStore)
-    client = TestClient(api_mod.app)
+    client = TestClient(api_mod.app, headers={"Authorization": "Bearer test-presenter"})
     snap = client.get("/snapshot", params={"env": "prod"}).json()
     assert injected["done"] is True
     # Because BEGIN holds one read snapshot, state AND latest MUST both be the old commit (2019-01-03).
@@ -932,7 +955,7 @@ def test_p2_replay_bundle_version_kinds_and_causal_next_event(dual_env, monkeypa
 
     monkeypatch.setenv("BLOODCAST_DB", str(dual_env["prod_db"]))
     api_mod._BUNDLE_CACHE.clear()
-    client = TestClient(api_mod.app)
+    client = TestClient(api_mod.app, headers={"Authorization": "Bearer test-presenter"})
     bundle = client.get("/replay/bundle", params={"env": "prod"}).json()
     vk = bundle["meta"]["version_kinds"]
     assert vk["1"] == "gradient_boosting"
@@ -957,7 +980,7 @@ def test_p1_reset_post_swap_mlflow_outage_returns_committed_state_and_recovers(d
     monkeypatch.setenv("BLOODCAST_DEMO_CONTROLS", "1")
     api_mod._DEMO_CONTROLLERS.clear()
 
-    client = TestClient(api_mod.app)
+    client = TestClient(api_mod.app, headers={"Authorization": "Bearer test-presenter"})
     assert client.post("/demo/step", json={"days": 5}).status_code == 200
     assert client.get("/state", params={"env": "dev"}).json()["last_run_day"] == "2019-01-05"
 
@@ -1044,7 +1067,7 @@ def test_p1_committed_reset_survives_sqlite_failure(dual_env, monkeypatch, fault
     monkeypatch.setenv("BLOODCAST_DEV_SEED_DB", str(dual_env["seed_db"]))
     monkeypatch.setenv("BLOODCAST_DEV_CONFIG", str(dual_env["cfg"]))
     monkeypatch.setenv("BLOODCAST_DEMO_CONTROLS", "1")
-    client = TestClient(api_mod.app)
+    client = TestClient(api_mod.app, headers={"Authorization": "Bearer test-presenter"})
     assert client.post("/demo/step", json={"days": 5}).status_code == 200
     dev = dual_env["dev_db"]
     replace = dc.os.replace
@@ -1273,6 +1296,13 @@ def test_p1_init_preserves_writer_at_publication(dual_env, tmp_path, monkeypatch
                 version = writer.get_model_version(state["registered_model"], "1")
                 run = writer.get_run(version.run_id).data
                 days = store.query("SELECT * FROM monitoring ORDER BY date")
+                logged = writer.get_logged_model(version.source.removeprefix("models:/"))
+                links = json.loads(logged.tags["mlflow.modelVersions"])
+                assert {"name": state["registered_model"], "version": "1"} in links
+                assert all(not link["name"].startswith("bloodcast_init_") for link in links)
+                assert run.tags["operational_status"] == "champion"
+                view = writer.get_experiment(state["runs"]["1"]["experiment_id"]).tags
+                assert "shadow_champion_pinball" in view["mlflow.sharedViewState.bloodcast"]
                 assert run.metrics["replay_champion_days"] == len(days)
                 assert run.tags["replay_champion_end"] == days[-1]["date"]
                 assert "shadow_pinball" not in run.metrics
@@ -1363,7 +1393,7 @@ def test_p2_reset_validates_seed_and_rejects_whitespace_target(dual_env, tmp_pat
     monkeypatch.setenv("BLOODCAST_DEMO_CONTROLS", "1")
     api_mod._DEMO_CONTROLLERS.clear()
 
-    client = TestClient(api_mod.app)
+    client = TestClient(api_mod.app, headers={"Authorization": "Bearer test-presenter"})
     assert client.post("/demo/step", json={"days": 5}).status_code == 200
     dev_hash_before = _sha256(dual_env["dev_db"])
     mc = MlflowClient()
@@ -1410,3 +1440,22 @@ def test_p2_reset_validates_seed_and_rejects_whitespace_target(dual_env, tmp_pat
         assert r.status_code == 400
         assert _sha256(dual_env["dev_db"]) == dev_hash_before
         assert mc.get_model_version_by_alias("demo_ctrl_forecast", "champion").version == alias_before
+
+
+def test_open_incidents_keep_onset_and_last_measurement_until_checked():
+    from bloodcast.operator_view import incident_rows, next_gate, reading
+    from bloodcast.ops.daily import refresh_incidents
+
+    psi = {"rule": "demand_drift", "level": "WARNING", "value": 0.15, "threshold": 0.1}
+    opened = refresh_incidents([], [psi], {"demand_drift"}, "2018-12-16")
+    critical = dict(psi, level="CRITICAL", value=0.258, threshold=0.25)
+    escalated = refresh_incidents(opened, [critical], {"demand_drift"}, "2018-12-23")
+    still_open = refresh_incidents(escalated, [], {"error_too_high"}, "2018-12-24")
+    row, = incident_rows(still_open, {"trigger_rules": ["upper_misses"]})
+    assert row["Mở từ"] == "2018-12-16" and row["Đo gần nhất"] == "2018-12-23"
+    assert row["Đo / ngưỡng"] == "0.258 > 0.250" and row["Tự động"] == "Theo dõi"
+    assert refresh_incidents(still_open, [], {"demand_drift"}, "2018-12-30") == []
+    assert reading("coverage_too_low", 0.5, 0.50205) == "50.0% < 50.2%"
+    policy = {"schedule_days": 90, "min_days_between": 14, "trigger_rules": ["upper_misses"]}
+    upcoming = next_gate(policy, "2018-04-30", "2018-05-14")
+    assert "15/05/2018" in upcoming and "29/07/2018" in upcoming

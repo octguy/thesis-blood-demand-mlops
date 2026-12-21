@@ -1,6 +1,7 @@
 # Demo overlay: mounts dual SQLite DBs (Production read-only snapshot + Dev interactive replay)
 # and enables Streamlit playback/fast-forward controls against Dev ONLY.
 #
+# Dev writes require BLOODCAST_PRESENTER_KEY in the API environment (private env_file override).
 # Single-writer rule: the background `scheduler` service is disabled in this overlay so
 # `DemoController` (inside `api`) is the sole writer to `/ops/dev_replay_2018.db`.
 #

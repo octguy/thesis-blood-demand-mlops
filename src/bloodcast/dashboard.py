@@ -23,6 +23,10 @@ import httpx
 import pandas as pd
 import streamlit as st
 
+from bloodcast.operator_view import (
+    comparison, feature_label, incident_rows, model_links, next_gate, policy_label, reading,
+)
+
 API = os.environ.get("BLOODCAST_API_URL", "http://127.0.0.1:8000")
 REFRESH = os.environ.get("DASHBOARD_REFRESH", "10s")
 
@@ -58,8 +62,8 @@ PALETTE = {
 LEVEL = {"CRITICAL": "🔴 CRITICAL", "WARNING": "🟠 WARNING"}
 RULE = {
     "error_too_high": "Pinball loss cao",
-    "coverage_too_low": "Coverage thấp",
-    "upper_misses": "Nhu cầu vượt cận trên",
+    "coverage_too_low": "Độ phủ gốc thấp",
+    "upper_misses": "Vượt cận trên đã hiệu chỉnh",
     "demand_drift": "PSI drift nhu cầu",
 }
 EVENT = {
@@ -181,7 +185,6 @@ def describe_model_spec(
 def describe_run_status(state: dict) -> tuple[str, str]:
     """Trả về (trạng thái, mô tả) phản ánh trung thực demo replay đang chạy / đã xong hay live mode."""
     last_run = state.get("last_run_day")
-    ops_start = state.get("ops_start")
     ops_end = state.get("ops_end")
     run_mode = state.get("run_mode")
     completed = bool(
@@ -197,14 +200,15 @@ def describe_run_status(state: dict) -> tuple[str, str]:
     if completed:
         return (
             "completed",
-            f"Lịch sử · {ops_start} – {ops_end}",
+            "Lịch sử · " + ("Zenodo · " if "Zenodo" in (state.get("display") or {}).get("data_source", "") else "") + "Đã kết thúc",
         )
     # A live run can retain the simulation cutoff from its bootstrap config.
     if run_mode == "demo" or (run_mode != "live" and ops_end):
-        tail = f" / kết thúc: {ops_end}" if ops_end else ""
+        origin = "Zenodo · " if "Zenodo" in (state.get("display") or {}).get("data_source", "") else ""
+        tail = f" / {ops_end}" if ops_end else ""
         return (
             "running_demo",
-            f"Lịch sử · {last_run or 'chưa chạy'}{tail}",
+            f"Lịch sử · {origin}{last_run or 'chưa chạy'}{tail}",
         )
     return ("live", f"Cập nhật {last_run or '–'}")
 
@@ -228,7 +232,7 @@ def infer_upper_miss_threshold(
     state: dict, alerts: pd.DataFrame | None = None
 ) -> int | None:
     """Suy ra ngưỡng cảnh báo `upper_misses` từ state hoặc lịch sử alert; trả về None nếu không có."""
-    th = (state.get("rule_thresholds") or {}).get("upper_misses")
+    th = (state.get("policy") or {}).get("upper_misses") or (state.get("rule_thresholds") or {}).get("upper_misses")
     if th is not None:
         return int(round(float(th)))
     if alerts is not None and len(alerts) and "rule" in alerts.columns:
@@ -390,16 +394,37 @@ def assess_operational_trust(
     else:
         level, title = "ok", "Độ tin cậy ổn định"
 
-    coverage = f"{cov:.0%}" if cov is not None else "—"
+    coverage = f"{cov:.0%} ({round(cov * n)}/{n} ngày)" if cov is not None else "—"
+    target = summary.get("nominal_coverage", 0.8)
     return {
         "level": level,
         "title": title,
-        "message": f"Trong khoảng {coverage} · Vượt cận trên {misses}/{n} ngày",
+        "message": f"Mục tiêu {target:.0%} · Thực tế {coverage} · Vượt cận trên {misses}/{n} ngày",
     }
 
 
-def build_operational_ledger(mon: pd.DataFrame, days: int = 14) -> pd.DataFrame:
-    """Bảng đối chiếu 14 ngày gần nhất bằng ngôn ngữ vận hành (không dùng thuật ngữ ML)."""
+def _display_interval(actual: float, lo: float, hi: float, unit: str) -> tuple[str, str, str]:
+    """Keep the full-precision verdict visible even for a miss smaller than 0.05."""
+    digits = 1
+    if pd.isna(actual):
+        status = "Chưa có thực tế"
+    elif actual > hi or actual < lo:
+        upper = actual > hi
+        bound = hi if upper else lo
+        while digits < 16 and round(actual, digits) == round(bound, digits):
+            digits += 1
+        gap = abs(round(actual, digits) - round(bound, digits))
+        label = "🔴 Vượt cận trên (+" if upper else "🔵 Dưới cận dưới (−"
+        status = f"{label}{gap:.{digits}f} {unit})"
+    else:
+        status = "✅ Trong khoảng"
+    return f"{lo:.{digits}f}", f"{hi:.{digits}f}", status
+
+
+def build_operational_ledger(
+    mon: pd.DataFrame, days: int = 14, *, upper_only: bool = False
+) -> pd.DataFrame:
+    """Filter after selecting the most recent scored days, as in the warning."""
     cols = [
         "Ngày",
         "Thực tế",
@@ -425,19 +450,16 @@ def build_operational_ledger(mon: pd.DataFrame, days: int = 14) -> pd.DataFrame:
         fc = float(r["forecast"])
         lo = float(eff_lo.loc[idx])
         hi = float(eff_hi.loc[idx])
-        diff = actual - fc
-        if actual > hi:
-            status = f"🔴 Vượt cận trên (+{actual - hi:.1f} đv)"
-        elif actual < lo:
-            status = f"🔵 Dưới cận dưới (−{lo - actual:.1f} đv)"
-        else:
-            status = "✅ Trong khoảng"
+        if upper_only and actual <= hi:
+            continue
+        lo_text, hi_text, status = _display_interval(actual, lo, hi, "đv")
+        diff = actual - round(fc, 1)
         rows.append(
             {
                 "Ngày": f"{_VN_WEEKDAYS_SHORT[int(dt.day_of_week)]} · {dt.strftime('%d/%m/%Y')}",
-                "Thực tế": round(actual, 0),
+                "Thực tế": actual,
                 "Dự báo": round(fc, 1),
-                "Khoảng dự báo": f"{lo:.0f}–{hi:.0f}",
+                "Khoảng dự báo": f"{lo_text}–{hi_text}",
                 "Thực tế − dự báo": f"{diff:+.1f}",
                 "Đánh giá": status,
             }
@@ -445,7 +467,7 @@ def build_operational_ledger(mon: pd.DataFrame, days: int = 14) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=cols)
 
 
-def build_lifecycle_table(events: pd.DataFrame) -> pd.DataFrame:
+def build_lifecycle_table(events: pd.DataFrame, state: dict | None = None) -> pd.DataFrame:
     """Chuyển JSON `model_events` thành bảng lịch sử quyết định gọn gàng, dễ đọc toàn chiều ngang."""
     cols = [
         "Ngày",
@@ -465,25 +487,12 @@ def build_lifecycle_table(events: pd.DataFrame) -> pd.DataFrame:
         model_kind = str(data.get("model_kind") or "—")
         reason_txt = _humanize_reason(data)
 
-        comp = "—"
-        champ_p = data.get("champion_pinball")
-        if ev_code in {"gate_pass", "gate_fail"} and champ_p is not None:
-            cand_p = data.get("candidate_pinball")
-            gdays = data.get("gate_days")
-            if cand_p is not None and float(champ_p) > 0:
-                pct = (float(cand_p) - float(champ_p)) / float(champ_p) * 100
-                tail = f" ({int(gdays)}n)" if gdays is not None else ""
-                comp = f"Cand {float(cand_p):.2f} vs Champ {float(champ_p):.2f} ({pct:+.1f}%){tail}"
-        elif ev_code in {"promote", "reject"} and champ_p is not None:
-            chall_p = data.get("challenger_pinball")
-            sdays = data.get("shadow_days")
-            if chall_p is not None and float(champ_p) > 0:
-                pct = (float(chall_p) - float(champ_p)) / float(champ_p) * 100
-                tail = f" ({int(sdays)}n)" if sdays is not None else ""
-                comp = f"Chall {float(chall_p):.2f} vs Champ {float(champ_p):.2f} ({pct:+.1f}%){tail}"
-
         ver = str(r.get("model_version") or "—")
         ver_fmt = f"v{ver}" if ver.isdigit() else ver
+        if ev_code == "gate_fail":
+            ver_fmt = "Chưa đăng ký"
+        elif ev_code == "gate_pass":
+            ver_fmt = "Ứng viên"
         if ev_code == "promote" and data.get("replaced"):
             ver_fmt = f"{ver_fmt} (thay v{data['replaced']})"
 
@@ -494,10 +503,12 @@ def build_lifecycle_table(events: pd.DataFrame) -> pd.DataFrame:
                 "Version": ver_fmt,
                 "Họ model": model_kind,
                 "Nguồn kích hoạt": reason_txt,
-                "So sánh Pinball": comp,
+                "So sánh Pinball": comparison(data),
             }
         )
-    return pd.DataFrame(rows, columns=cols)
+        if state and ver.isdigit():
+            rows[-1]["MLflow"] = model_links(state, ver).get("run")
+    return pd.DataFrame(rows, columns=cols + (["MLflow"] if state else []))
 
 
 def build_shadow_duel_df(
@@ -568,7 +579,16 @@ def get(path: str, timeout: float = 5.0, **params):
 
 
 def post(path: str, payload: dict[str, Any] | None = None, timeout: float = 60.0):
-    r = _http_client().post(path, json=payload or {}, timeout=timeout)
+    token = st.session_state.get("presenter")
+    if not token:
+        raise RuntimeError("Cần quyền điều khiển Dev.")
+    r = _http_client().post(
+        path, json=payload or {}, timeout=timeout,
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    if r.status_code == 403:
+        st.session_state.pop("presenter", None)
+        raise RuntimeError("Phiên điều khiển hết hiệu lực.")
     if r.status_code >= 400:
         try:
             detail = r.json().get("detail", r.text)
@@ -583,9 +603,13 @@ def _fetch_envs() -> dict[str, Any]:
     return get("/envs", timeout=3.0)
 
 
-@st.cache_data(ttl=30, show_spinner=False)
-def _fetch_presets() -> list[dict[str, Any]]:
-    return get("/demo/presets", timeout=5.0)
+def _fetch_presets(token: str) -> list[dict[str, Any]]:
+    # Authorization belongs to this session, never the shared HTTP client or cache.
+    response = _http_client().get(
+        "/demo/presets", headers={"Authorization": f"Bearer {token}"}, timeout=30
+    )
+    response.raise_for_status()
+    return response.json()
 
 
 def _mode() -> str:
@@ -617,17 +641,10 @@ def forecast_vs_actual(
     df["upper"] = eff_hi
     df["actual_f"] = df["actual"].astype(float)
 
-    def _status_txt(row: pd.Series) -> str:
-        a, lo, hi = row["actual_f"], row["lower"], row["upper"]
-        if pd.isna(a):
-            return "Chưa có thực tế"
-        if a > hi:
-            return f"Vượt cận trên (+{a - hi:.1f} {unit})"
-        if a < lo:
-            return f"Dưới cận dưới (−{lo - a:.1f} {unit})"
-        return "Trong khoảng kế hoạch"
-
-    df["status_txt"] = df.apply(_status_txt, axis=1)
+    df[["lo_text", "hi_text", "status_txt"]] = [
+        _display_interval(a, lo, hi, unit)
+        for a, lo, hi in zip(df["actual_f"], eff_lo, eff_hi)
+    ]
 
     tick_count = "day" if len(df) < 21 else "week"
     x = alt.X("date:T", title=None, axis=alt.Axis(format="%d/%m", tickCount=tick_count))
@@ -669,8 +686,8 @@ def forecast_vs_actual(
                 y="actual_f:Q",
                 tooltip=[
                     alt.Tooltip("date:T", title="Ngày", format="%d/%m/%Y"),
-                    alt.Tooltip("actual_f:Q", title="Thực tế", format=".0f"),
-                    alt.Tooltip("upper:Q", title="Cận trên", format=".1f"),
+                    alt.Tooltip("actual_f:Q", title="Thực tế"),
+                    alt.Tooltip("hi_text:N", title="Cận trên"),
                     alt.Tooltip("status_txt:N", title="Cảnh báo"),
                 ],
             )
@@ -686,8 +703,8 @@ def forecast_vs_actual(
                 y="actual_f:Q",
                 tooltip=[
                     alt.Tooltip("date:T", title="Ngày", format="%d/%m/%Y"),
-                    alt.Tooltip("actual_f:Q", title="Thực tế", format=".0f"),
-                    alt.Tooltip("lower:Q", title="Cận dưới", format=".1f"),
+                    alt.Tooltip("actual_f:Q", title="Thực tế"),
+                    alt.Tooltip("lo_text:N", title="Cận dưới"),
                     alt.Tooltip("status_txt:N", title="Ghi chú"),
                 ],
             )
@@ -706,10 +723,10 @@ def forecast_vs_actual(
             opacity=alt.condition(hover, alt.value(1), alt.value(0)),
             tooltip=[
                 alt.Tooltip("date:T", title="Ngày", format="%d/%m/%Y"),
-                alt.Tooltip("actual_f:Q", title="Thực tế", format=".0f"),
+                alt.Tooltip("actual_f:Q", title="Thực tế"),
                 alt.Tooltip("forecast:Q", title="Dự báo", format=".1f"),
-                alt.Tooltip("lower:Q", title="Cận dưới", format=".1f"),
-                alt.Tooltip("upper:Q", title="Cận trên", format=".1f"),
+                alt.Tooltip("lo_text:N", title="Cận dưới"),
+                alt.Tooltip("hi_text:N", title="Cận trên"),
                 alt.Tooltip("status_txt:N", title="Đánh giá"),
             ],
         )
@@ -1142,27 +1159,20 @@ def upper_misses_chart(
 # ---------------------------------------------------------------------------
 
 
-def _render_features(info: dict) -> None:
-    cols = info["columns"]
-    n = info["n_features"]
-    if not cols:
-        st.caption(
-            "Features: chưa có metadata trong state (kho tạo trước khi ghi danh sách features)."
-        )
-        return
-    scope = (
-        "tập chọn lọc theo model contract"
-        if info["explicit"]
-        else "toàn bộ features từ pipeline"
-    )
-    st.markdown(f"**{n} biến đầu vào** · {scope}")
-    formatted = ", ".join(f"`{col}`" for col in cols)
-    if len(cols) <= 8:
-        st.markdown(formatted)
-    else:
-        with st.expander(f"Xem {n} biến đầu vào"):
-            st.caption("MLflow · selected_columns là đầu vào. Với cây gradient boosting, n_split_features đếm biến đã dùng để chia nhánh.")
-            st.markdown(formatted)
+def _render_features(state: dict, version, spec: dict | None) -> None:
+    run = (state.get("runs") or {}).get(str(version), {})
+    info = describe_model_spec(spec, state.get("available_features"))
+    links = model_links(state, version)
+    if links:
+        names = {"model": f"MLflow · v{version}", "run": "Lần huấn luyện", "runs": "So sánh"}
+        st.markdown(" · ".join(f"[{names[key]}]({url})" for key, url in links.items()))
+    label = feature_label(run, info["n_features"] if info["columns"] else None)
+    if label and info["columns"]:
+        with st.expander(label):
+            st.caption("Các cột đầu vào · số biến chia nhánh tính chung cho các cây.")
+            st.markdown(", ".join(f"`{col}`" for col in info["columns"]))
+    elif label:
+        st.caption(label)
 
 
 def _render_model_cards(
@@ -1173,116 +1183,65 @@ def _render_model_cards(
     events: pd.DataFrame | None = None,
     chall_forecasts: list[dict] | None = None,
 ) -> None:
-    avail = state.get("available_features")
-    champ_info = describe_model_spec(state.get("champion_spec"), avail)
-    calibrated = (
-        latest.get("served_lower") is not None
-        and latest.get("served_upper") is not None
-    )
-    cqr_shift = (
-        float(latest["served_upper"]) - float(latest["upper"]) if calibrated else None
-    )
-    ref_score = state.get("reference_score")
-    ref_cov = state.get("reference_coverage")
+    champion, challenger = state.get("champion"), state.get("challenger")
+    spec = state.get("champion_spec") or {}
+    policy = state.get("policy") or {}
+    left, right = st.columns(2)
+    with left, st.container(border=True, height="stretch"):
+        st.markdown(f"#### Đang phục vụ · Champion v{champion}")
+        st.caption(
+            f"{spec.get('kind') or '—'} · Huấn luyện với dữ liệu trước "
+            f"{state.get('champion_trained_until') or '—'}"
+        )
+        if latest.get("served_upper") is not None:
+            shift = float(latest["served_upper"]) - float(latest["upper"])
+            st.caption(f"Hiệu chỉnh cận trên CQR {shift:+.1f} {unit}")
+        _render_features(state, champion, spec)
 
-    col_champ, col_chall = st.columns(2)
-    with col_champ:
-        with st.container(border=True, height="stretch"):
-            st.markdown(f"#### Champion đang phục vụ — `v{state.get('champion')}`")
-            st.markdown(
-                f"**Model kind:** `{champ_info['kind']}` · "
-                f"**Huấn luyện với dữ liệu trước** `{state.get('champion_trained_until') or '–'}`"
-            )
-            ref_parts = []
-            if ref_score is not None:
-                ref_parts.append(f"Pinball ban đầu `{float(ref_score):.2f}`")
-            if ref_cov is not None:
-                ref_parts.append(f"Độ phủ gốc ban đầu `{float(ref_cov):.0%}`")
-            if cqr_shift is not None:
-                ref_parts.append(f"Độ nới CQR hiện tại `{cqr_shift:+.1f}` {unit}")
-            if ref_parts:
-                st.caption(" · ".join(ref_parts))
-            if state.get("registered_model"):
-                st.caption(f"MLflow · `{state['registered_model']}` · v{state['champion']}")
-            _render_features(champ_info)
-
-    with col_chall:
-        with st.container(border=True, height="stretch"):
-            chall = state.get("challenger")
-            if not chall:
-                st.markdown("#### Shadow Challenger")
-                st.caption("Hiện không có Challenger nào đang chạy shadow song song.")
-                if events is not None and len(events):
-                    lt = build_lifecycle_table(events)
-                    dec = lt[
-                        lt["Quyết định"].isin(
-                            [
-                                EVENT["promote"],
-                                EVENT["reject"],
-                                EVENT["gate_fail"],
-                                EVENT["gate_pass"],
-                            ]
-                        )
-                    ]
-                    if len(dec):
-                        last = dec.iloc[0]
-                        st.markdown(
-                            f"**Quyết định gần nhất ({last['Ngày']}):** "
-                            f"{last['Quyết định']} — `{last['Version']}`"
-                        )
-                        if last["So sánh Pinball"] != "—":
-                            st.caption(
-                                f"{last['Nguồn kích hoạt']} · {last['So sánh Pinball']}"
-                            )
-                        else:
-                            st.caption(f"Nguồn: {last['Nguồn kích hoạt']}")
-                return
-
-            chall_info = describe_model_spec(state.get("challenger_spec"), avail)
+    with right, st.container(border=True, height="stretch"):
+        if challenger:
             scores = state.get("shadow_scores") or []
-            req_days = state.get("shadow_days") or 14
-            progress = f"{len(scores)} / {req_days} ngày"
-
-            st.markdown(f"#### Shadow Challenger — `v{chall}`")
-            st.markdown(
-                f"**Model kind:** `{chall_info['kind']}` · "
-                f"**Shadow progress:** {progress} (từ `{state.get('shadow_start') or '–'}`)"
+            req = int(state.get("shadow_days") or 14)
+            remaining = max(0, req - len(scores))
+            st.markdown(f"#### Shadow v{challenger} · {len(scores)}/{req} ngày")
+            st.caption(
+                f"{(state.get('challenger_spec') or {}).get('kind', '—')} · "
+                f"Từ {state.get('shadow_start') or '—'} · Chờ thêm {remaining} ngày có thực tế"
             )
-            st.progress(min(1.0, len(scores) / max(1, int(req_days))))
+            st.progress(min(1.0, len(scores) / max(1, req)))
             if scores:
-                mean_champ = sum(float(x[0]) for x in scores) / len(scores)
-                mean_chall = sum(float(x[1]) for x in scores) / len(scores)
-                diff_pct = (
-                    (mean_chall - mean_champ) / mean_champ * 100
-                    if mean_champ > 0
-                    else 0.0
-                )
-                verdict = "đang tốt hơn" if mean_chall < mean_champ else "đang kém hơn"
-                st.markdown(
-                    f"**Shadow Raw Pinball:** Challenger `{mean_chall:.2f}` vs "
-                    f"Champion `{mean_champ:.2f}` (`{diff_pct:+.1f}%`, {verdict})"
-                )
-
-            if chall_forecasts is not None:
-                ch_fc = chall_forecasts
-            else:
-                try:
-                    ch_fc = get(
-                        "/forecasts",
-                        env=env,
-                        start=state.get("shadow_start") or latest["target_date"],
-                        end=latest["target_date"],
-                        role="challenger",
-                    )
-                except httpx.HTTPError:
-                    ch_fc = []
-            if ch_fc:
-                last_ch = ch_fc[-1]
+                old, new = (sum(col) / len(scores) for col in zip(*scores))
+                st.markdown(f"Pinball · v{challenger} **{new:.3f}** vs v{champion} **{old:.3f}**")
+            if chall_forecasts:
+                last = chall_forecasts[-1]
                 st.caption(
-                    f"Shadow forecast gần nhất ({last_ch['target_date']}): "
-                    f"{last_ch['forecast']:.1f} [{last_ch['lower']:.1f}–{last_ch['upper']:.1f}] {unit}"
+                    f"Dự báo gốc {last['target_date']} · {last['forecast']:.1f} "
+                    f"[{last['lower']:.1f}–{last['upper']:.1f}] {unit}"
                 )
-            _render_features(chall_info)
+            _render_features(state, challenger, state.get("challenger_spec"))
+        else:
+            decisions = events[events["event"] != "train"] if events is not None and len(events) else None
+            if decisions is None or decisions.empty:
+                st.markdown("#### Chưa có quyết định")
+            else:
+                last = decisions.iloc[-1]
+                detail = _parse_details(last["details"])
+                ev, version = last["event"], last["model_version"]
+                label = {
+                    "gate_fail": f"Giữ v{champion} · Gate không đạt",
+                    "reject": f"Giữ v{champion} · Loại v{version} sau shadow",
+                    "promote": f"Đưa v{version} vào phục vụ",
+                }.get(ev, EVENT.get(ev, ev))
+                st.markdown(f"#### {label}")
+                st.caption(f"{last['date']} · {_humanize_reason(detail)}")
+                if comparison(detail) != "—":
+                    st.write(f"Ứng viên vs champion · {comparison(detail)}")
+                if ev == "gate_fail":
+                    threshold = policy.get("gate", {}).get("tolerance")
+                    limit = f"Giới hạn +{threshold:.1%} · " if threshold is not None else ""
+                    st.caption(f"{limit}Dừng trước đăng ký · Không có lần huấn luyện mới")
+                st.markdown("[Lịch sử quyết định](#quyet-dinh)")
+            st.caption("Không có shadow đang chạy.")
 
 
 def _summarize_step_feedback(res: dict[str, Any]) -> str:
@@ -1309,14 +1268,39 @@ def _summarize_step_feedback(res: dict[str, Any]) -> str:
 def _render_lab_controls(demo_controls: bool) -> None:
     with st.container(gap="small"):
         if not demo_controls:
-            st.caption(
-                "Dev Sandbox ở chế độ chỉ đọc (chưa bật `BLOODCAST_DEMO_CONTROLS=1`)."
-            )
+            st.caption("Dev · Chỉ đọc")
             return
 
-        st.divider()
-        st.caption("Dev Sandbox · Thao tác thay đổi dữ liệu Dev")
+        if not st.session_state.get("presenter"):
+            st.caption("Dev · Chỉ đọc")
+            with st.form("presenter_login", clear_on_submit=True):
+                token = st.text_input("Khóa điều khiển", type="password")
+                if st.form_submit_button("Mở điều khiển"):
+                    if not token or not token.isascii() or not token.isprintable():
+                        st.error("Khóa không hợp lệ.")
+                        return
+                    try:
+                        _fetch_presets(token)
+                    except httpx.HTTPStatusError as exc:
+                        st.error("Khóa không hợp lệ." if exc.response.status_code == 403 else "Dev chưa sẵn sàng.")
+                    except httpx.HTTPError:
+                        st.error("Mất kết nối API.")
+                    else:
+                        st.session_state["presenter"] = token
+                        st.rerun()
+            return
 
+        if st.button("Khóa điều khiển"):
+            st.session_state.pop("presenter", None)
+            st.rerun()
+        try:
+            presets = _fetch_presets(st.session_state["presenter"])
+            state = get("/state", env="dev")
+        except httpx.HTTPError:
+            st.session_state.pop("presenter", None)
+            st.error("Không xác nhận được quyền điều khiển.")
+            return
+        st.caption("Thao tác thay đổi dữ liệu Dev")
         c_step, c_w = st.columns(2)
         with c_step:
             if st.button("+1 ngày", width="stretch", type="primary"):
@@ -1368,10 +1352,11 @@ def _render_lab_controls(demo_controls: bool) -> None:
 
         st.divider()
         st.markdown("**Thử nghiệm Challenger**")
-        try:
-            presets = _fetch_presets()
-        except Exception:
-            presets = []
+        if state.get("challenger"):
+            remaining = max(0, state["shadow_days"] - len(state.get("shadow_scores") or []))
+            st.caption(f"v{state['challenger']} đang chạy shadow · Chờ thêm {remaining} ngày có thực tế")
+            st.button("Đề xuất ứng viên", disabled=True, width="stretch")
+            return
 
         if presets:
             preset_map = {p["id"]: p for p in presets}
@@ -1384,10 +1369,13 @@ def _render_lab_controls(demo_controls: bool) -> None:
             chosen = preset_map[pid]
             st.caption(
                 f"{chosen['description']}  \n"
-                f"Columns: {', '.join(f'`{c}`' for c in chosen['columns'])}"
+                f"{len(chosen['columns'])} biến đầu vào"
             )
+            if chosen["columns"]:
+                with st.expander("Xem biến đầu vào"):
+                    st.write(", ".join(chosen["columns"]))
             if st.button(
-                "🚀 Quality Gate & Mở Shadow",
+                "Chạy gate và mở shadow",
                 width="stretch",
             ):
                 try:
@@ -1464,6 +1452,16 @@ def _render_planning_view(
     else:
         st.info(msg)
 
+    if trust["level"] in {"warning", "critical"}:
+        if not is_replay:
+            st.caption("Đối chiếu số liệu với phụ trách ca theo quy trình của đơn vị.")
+        if summary["upper_misses"]:
+            with st.expander("Xem các ngày vượt cận trên"):
+                if is_replay:
+                    st.caption("Đối chiếu cùng phụ trách ca · Chỉ tham khảo nhu cầu")
+                misses = build_operational_ledger(mon_full, days=28, upper_only=True)
+                st.dataframe(misses, hide_index=True, width="stretch")
+
     # 2. Target-date Demand Forecast Card (no replenishment/safety guarantee)
     cutoff = pd.Timestamp(data_cutoff).strftime("%d/%m/%Y") if data_cutoff else "—"
     with st.container(border=True):
@@ -1471,28 +1469,29 @@ def _render_planning_view(
             f"{summary['target_weekday']}, {dt_txt}",
             help="Dự báo nhu cầu, không phải số lượng cần đặt hàng.",
         )
-        st.caption(f"Thực tế đến {cutoff} · Khoảng dự báo {summary['nominal_coverage']:.0%}")
+        st.caption(f"Thực tế đến {cutoff} · Độ phủ mục tiêu {summary['nominal_coverage']:.0%}")
+        lo, mid, hi = (round(summary[key], 1) for key in ("served_lower", "forecast", "served_upper"))
         p1, p2, p3 = st.columns(3)
         p1.metric(
             "Cận dưới",
-            f"{summary['served_lower']:.0f} {unit}",
-            f"{summary['served_lower'] - summary['forecast']:+.0f} {unit} so với trung vị",
+            f"{lo:.1f} {unit}",
+            f"{lo - mid:+.1f} {unit} so với trung vị",
             delta_color="off",
         )
         delta_q50 = None
         if summary["mean_7d"] is not None:
-            d7 = summary["forecast"] - summary["mean_7d"]
-            delta_q50 = f"{d7:+.1f} so với TB 7 ngày ({summary['mean_7d']:.0f} {unit})"
+            mean = round(summary["mean_7d"], 1)
+            delta_q50 = f"{mid - mean:+.1f} so với TB {min(7, summary['n_days'])} ngày ({mean:.1f} {unit})"
         p2.metric(
             "Dự báo trung vị",
-            f"{summary['forecast']:.0f} {unit}",
+            f"{mid:.1f} {unit}",
             delta_q50,
             delta_color="off",
         )
         p3.metric(
             "Cận trên",
-            f"{summary['served_upper']:.0f} {unit}",
-            f"+{summary['buffer_units']:.0f} {unit} trên trung vị",
+            f"{hi:.1f} {unit}",
+            f"{hi - mid:+.1f} {unit} so với trung vị",
             delta_color="off",
         )
 
@@ -1502,9 +1501,7 @@ def _render_planning_view(
                 f"TB {summary['same_dow_count']} {summary['target_weekday']} gần nhất: "
                 f"**{summary['same_dow_mean']:.0f} {unit}**"
             )
-        cap_parts.append(
-            f"Độ rộng **{summary['band_width']:.0f} {unit}**"
-        )
+        cap_parts.append(f"Độ rộng **{hi - lo:.1f} {unit}**")
         st.caption(" · ".join(cap_parts))
 
         with st.expander("Đối chiếu số liệu với tồn kho hiện có (tham khảo)"):
@@ -1514,15 +1511,13 @@ def _render_planning_view(
                 value=None,
                 placeholder="Nhập tồn kho thực tế",
                 step=1.0,
+                format="%.1f",
                 key=f"stock_input_{env}_{dt_txt}",
             )
             if stock is not None:
-                for label, key in (("Cận dưới", "served_lower"), ("Trung vị", "forecast"), ("Cận trên", "served_upper")):
-                    st.write(f"Tồn kho − {label.lower()}  **{stock - summary[key]:+.1f} {unit}**")
-            st.caption(
-                "Phép trừ số học tham khảo. Số lượng cần đặt hàng phụ thuộc tồn kho khả dụng theo hạn dùng, "
-                "lịch cung ứng và quyết định của nhân sự ngân hàng máu."
-            )
+                for label, value in (("cận dưới", lo), ("trung vị", mid), ("cận trên", hi)):
+                    st.write(f"Tồn kho − {label}  **{round(stock, 1) - value:+.1f} {unit}**")
+            st.caption("Chênh lệch tham khảo · Chưa tính hạn dùng và lịch cung ứng.")
 
     # 3. 28-day Observed Forecast Reliability (plain real units)
     st.markdown("#### Đối chiếu gần đây")
@@ -1538,7 +1533,7 @@ def _render_planning_view(
         r2.metric(
             "Vượt cận trên",
             f"{summary['upper_misses']} / {n} ngày",
-            f"Vượt cao nhất: +{summary['max_shortfall']:.0f} {unit}"
+            f"Vượt cao nhất +{summary['max_shortfall']:.1f} {unit}"
             if summary["upper_misses"] > 0
             else "Không có ngày vượt",
             delta_color="inverse" if summary["upper_misses"] > 3 else "off",
@@ -1638,76 +1633,77 @@ def _render_mlops_view(
         last_scored_date
         or (mon_full["date"].max().strftime("%Y-%m-%d") if len(mon_full) else "–")
     )
-    reconcile_txt = (
-        f"Đã đối chiếu {n_scored}/{n_forecasts} dự báo đến `{cutoff_txt}`."
-        if n_forecasts is not None and n_scored is not None
-        else f"Dữ liệu đã chấm đến `{cutoff_txt}`."
-    )
-    st.caption(f"{reconcile_txt} Pinball trước hiệu chỉnh CQR · điểm thấp hơn tốt hơn.")
+    policy = state.get("policy") or {}
+    incidents = state.get("incidents") or []
+    active = state.get("active_alerts") or []
+    total = len(incidents) if "incidents" in state else len(active)
+    critical = (sum(i["level"] == "CRITICAL" for i in incidents)
+                if "incidents" in state else sum(i[1] == "CRITICAL" for i in active))
+    status = describe_run_status(state)[0]
+    if total:
+        st.markdown(f"**Đang mở · {critical} nghiêm trọng · {total - critical} cảnh báo**")
+        if incidents:
+            st.dataframe(incident_rows(incidents, policy), hide_index=True, width="stretch")
+        else:
+            st.caption(" · ".join(f"{level} {RULE.get(rule, rule)}" for rule, level in active))
+    else:
+        st.caption("Không có cảnh báo đang mở.")
+    next_check = "Đã kết thúc · Không còn bước tự động"
+    if status != "completed":
+        cadence = policy.get("psi_every_days")
+        next_check = "Kiểm tra lại khi có số thực tế tiếp theo"
+        if cadence:
+            next_check += f" · PSI mỗi {cadence} ngày"
+    count = f"{n_scored}/{n_forecasts} dự báo · " if n_scored is not None and n_forecasts is not None else ""
+    st.caption(f"{count}Đã chấm đến {cutoff_txt} · {next_check}")
+    if state.get("outcomes_pending") or state.get("retired_runs_pending"):
+        st.warning("MLflow chưa cập nhật đủ chỉ số.")
     if state.get("aliases_pending"):
         st.warning("Chưa xác nhận đồng bộ alias MLflow. Phiên bản phục vụ lấy từ kho vận hành.")
 
-    # 1. MLOps KPIs
+    # Use the last scored window and the actual serving dates of the active version.
+    recent = mon_full.tail(28)
+    if len(recent):
+        st.caption(
+            f"{recent.iloc[0]['date']:%d/%m/%Y} – {recent.iloc[-1]['date']:%d/%m/%Y} "
+            f"· {len(recent)} ngày · Pinball gốc càng thấp càng tốt"
+        )
     k1, k2, k3, k4 = st.columns(4)
-    cur = (
-        mon_full.dropna(subset=["rolling_score"]).tail(1)
-        if len(mon_full) and "rolling_score" in mon_full.columns
-        else pd.DataFrame()
-    )
     ref = state.get("reference_score")
-    if len(cur):
-        v = float(cur["rolling_score"].iloc[0])
+    score = recent["rolling_score"].iloc[-1] if len(recent) and "rolling_score" in recent else None
+    if pd.notna(score):
         k1.metric(
-            "Raw Pinball loss (28 ngày)",
-            f"{v:{fmt}}",
-            f"{v - ref:+{fmt}} vs validation ({ref:{fmt}})" if ref else None,
+            "Pinball gốc", f"{score:.2f}",
+            f"{score - ref:+.2f} so với ban đầu ({ref:.2f})" if ref is not None else None,
             delta_color="inverse",
         )
     else:
-        k1.metric("Raw Pinball loss (28 ngày)", "—", "Đang chờ đủ 28 ngày")
-
-    if len(cur):
-        raw_cov = float(cur["rolling_coverage"].iloc[0])
-        served = cur.get("served_rolling_coverage")
-        if calibrated and served is not None and pd.notna(served.iloc[0]):
-            scov = float(served.iloc[0])
-            k2.metric(
-                "Coverage CQR vs Raw (28n)",
-                f"{scov:.0%}",
-                f"Raw: {raw_cov:.0%} · Nới: {scov - raw_cov:+.0%}",
-                delta_color="off",
-                help=f"Mục tiêu danh nghĩa: {nominal:.0%}. CQR điều chỉnh khoảng dựa trên sai số thực tế gần đây.",
-            )
-        else:
-            ref_cov = state.get("reference_coverage")
-            k2.metric(
-                "Coverage thực tế (raw)",
-                f"{raw_cov:.0%}",
-                f"{raw_cov - ref_cov:+.0%} vs val" if ref_cov is not None else None,
-            )
+        k1.metric("Pinball gốc", "—", "Chờ đủ 28 ngày", delta_color="off")
+    raw, served = summary["raw_coverage"], summary["served_coverage"]
+    if calibrated and raw is not None and served is not None:
+        k2.metric("Độ phủ CQR", f"{served:.1%}", f"Gốc {raw:.1%} · {(served - raw) * 100:+.1f} điểm %", delta_color="off")
     else:
-        k2.metric("Coverage (28 ngày)", "—", f"Mục tiêu {nominal:.0%}")
-
-    if summary["n_days"] > 0:
-        th_txt = f"Ngưỡng kích hoạt k = {upper_th}" if upper_th is not None else "Chưa đặt ngưỡng k"
-        k3.metric(
-            f"Upper misses ({summary['n_days']} ngày)",
-            f"{summary['upper_misses']} ngày",
-            f"{th_txt} · Raw: {summary['raw_upper_misses']}",
-            delta_color="inverse"
-            if upper_th is not None and summary["upper_misses"] >= upper_th
-            else "off",
+        k2.metric("Độ phủ gốc", f"{raw:.1%}" if raw is not None else "—", f"Mục tiêu {nominal:.0%}", delta_color="off")
+    n = summary["n_days"]
+    k3.metric(
+        "Vượt cận trên", f"{summary['upper_misses']}/{n} ngày" if n else "—",
+        f"Ngưỡng {upper_th} · Gốc {summary['raw_upper_misses']}" if upper_th is not None and n else None,
+        delta_color="off",
+    )
+    served_rows = (mon_full[mon_full["model_version"].astype(str) == str(state.get("champion"))]
+                   if len(mon_full) and "model_version" in mon_full else pd.DataFrame())
+    if len(served_rows):
+        coverage = served_rows["covered"]
+        if "served_covered" in served_rows:
+            coverage = served_rows["served_covered"].fillna(coverage)
+        k4.metric(
+            f"Độ phủ v{state['champion']} · {len(served_rows)} ngày",
+            f"{coverage.mean():.1%}",
+            f"{served_rows.iloc[0]['date']:%d/%m/%Y} – {served_rows.iloc[-1]['date']:%d/%m/%Y}",
+            delta_color="off",
         )
     else:
-        k3.metric("Upper misses (28 ngày)", "—", "Chưa có dữ liệu")
-
-    active_n = len(state.get("active_alerts") or [])
-    k4.metric(
-        "Cảnh báo (tổng lịch sử)",
-        len(alerts),
-        f"{active_n} đang kích hoạt" if active_n else "Không có alert đang mở",
-        delta_color="inverse" if active_n else "off",
-    )
+        k4.metric("Độ phủ khi phục vụ", "—")
 
     # 2. Equal-height Champion vs Shadow Challenger cards
     _render_model_cards(
@@ -1718,6 +1714,14 @@ def _render_mlops_view(
         events=events,
         chall_forecasts=shadow_challenger,
     )
+
+    if policy:
+        st.caption(policy_label(policy, state.get("shadow_days")))
+        if status != "completed":
+            if state.get("challenger"):
+                st.caption("Chờ chốt shadow trước khi xét ứng viên mới.")
+            elif due := next_gate(policy, state.get("last_train"), state.get("last_run_day")):
+                st.caption(due)
 
     # 3. Shadow Duel Section (only when a challenger is running shadow)
     if state.get("challenger"):
@@ -1852,37 +1856,25 @@ def _render_mlops_view(
             st.caption("Chưa đủ 28 ngày dữ liệu để tính bộ đếm vượt Q90.")
 
     # 6. Full-width stacked Audit Tables (no cramped 50/50 split)
-    st.subheader("Lịch sử quyết định Model Lifecycle")
+    st.subheader("Lịch sử quyết định", anchor="quyet-dinh")
     if len(events):
         st.dataframe(
-            build_lifecycle_table(events),
+            build_lifecycle_table(events, state),
+            column_config={"MLflow": st.column_config.LinkColumn(display_text="Mở run")},
             hide_index=True,
             width="stretch",
         )
     else:
         st.caption("Chưa có sự kiện vòng đời mô hình.")
 
-    st.subheader("Lịch sử cảnh báo giám sát")
+    st.subheader("Lịch sử cảnh báo")
     if len(alerts):
-        a = alerts.assign(
-            Mức=alerts["level"].map(LEVEL).fillna(alerts["level"]),
-            Quy_tắc=alerts["rule"].map(RULE).fillna(alerts["rule"]),
-            Giá_trị=alerts["value"].map(lambda x: f"{float(x):.3g}" if pd.notna(x) else "—"),
-            Ngưỡng=alerts["threshold"].map(lambda x: f"{float(x):.3g}" if pd.notna(x) else "—"),
-            Diễn_giải=alerts["detail"] if "detail" in alerts.columns else "",
-        )
         st.dataframe(
-            a[["date", "Mức", "Quy_tắc", "Giá_trị", "Ngưỡng", "Diễn_giải"]].rename(
-                columns={
-                    "date": "Ngày",
-                    "Mức": "Mức độ",
-                    "Quy_tắc": "Quy tắc",
-                    "Giá_trị": "Giá trị",
-                    "Diễn_giải": "Diễn giải",
-                }
-            ),
-            hide_index=True,
-            width="stretch",
+            [{"Ngày": a["date"], "Mức độ": LEVEL.get(a["level"], a["level"]),
+              "Quy tắc": RULE.get(a["rule"], a["rule"]),
+              "Khi phát cảnh báo": reading(a["rule"], a.get("value"), a.get("threshold"))}
+             for a in alerts.to_dict("records")],
+            hide_index=True, width="stretch",
         )
     else:
         st.caption("Chưa có cảnh báo nào được ghi nhận.")
@@ -1926,7 +1918,10 @@ def _render_dashboard_body(env: str, window_days: int, snap: dict[str, Any]) -> 
     show = state.get("display") or {}
     unit = show.get("unit") or state.get("score_unit", "đơn vị")
     _, status_msg = describe_run_status(state)
+    st.session_state["mlflow_runs_url"] = model_links(state, state.get("champion")).get("runs", "")
     access = "Chỉ đọc" if env == "prod" else "Dev Sandbox"
+    if env == "dev" and not st.session_state.get("presenter"):
+        access += " · Chỉ đọc"
     st.header(f"Dự báo nhu cầu {show.get('series_label') or target or 'máu'}")
     st.caption(f"{status_msg} · {access}")
     if show.get("data_source"):
@@ -2015,7 +2010,7 @@ def _time_panel(info: dict) -> tuple[str, str]:
                 st.success(st.session_state.pop("demo_notice"))
             _render_lab_controls(bool(info.get("demo_controls")))
         else:
-            st.caption(f"Production · Tự cập nhật mỗi {REFRESH}")
+            st.caption("Bản ghi mới nhất · Chỉ đọc")
     st.html(TIME_PANEL, unsafe_allow_javascript=True)
     return mode, source
 
@@ -2044,7 +2039,7 @@ def page() -> None:
 
     st.sidebar.divider()
     services = {
-        "MLflow": os.getenv("BLOODCAST_MLFLOW_URL", "http://127.0.0.1:5000"),
+        "MLflow": st.session_state.get("mlflow_runs_url", os.getenv("BLOODCAST_MLFLOW_URL", "http://127.0.0.1:5000")),
         "Prefect": os.getenv("BLOODCAST_PREFECT_URL", "http://127.0.0.1:4200"),
         "Grafana": os.getenv("BLOODCAST_GRAFANA_URL", "http://127.0.0.1:3300"),
         "API Docs": os.getenv("BLOODCAST_DOCS_URL", "http://127.0.0.1:8000/docs"),

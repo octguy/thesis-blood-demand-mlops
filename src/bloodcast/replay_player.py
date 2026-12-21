@@ -11,6 +11,10 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from bloodcast.operator_view import (
+    comparison, feature_label, incident_rows, model_links, next_gate, policy_label, reading,
+)
+
 # Static markup only. Widget state stays in Streamlit, playback stays in the browser.
 TIME_PANEL = """
 <style>
@@ -115,9 +119,12 @@ def show_replay(get, *, source: str, dark: bool) -> None:
         st.info("Chưa có dự báo để phát lại.")
         return
     meta = bundle.get("meta") or {}
+    st.session_state["mlflow_runs_url"] = model_links(meta, rows[-1].get("v")).get("runs", "")
     label = meta.get("series_label") or meta.get("target_series") or "máu"
     st.header(f"Dự báo nhu cầu {label}")
-    st.caption(f"Lịch sử · {rows[0]['d']} – {rows[-1]['d']} · {sources[source]} · Chỉ đọc")
+    origin = "Zenodo · " if "Zenodo" in meta.get("data_source", "") else ""
+    end = " · Đã kết thúc" if meta.get("replay_completed") else ""
+    st.caption(f"Lịch sử · {origin}{rows[0]['d']} – {rows[-1]['d']} · {sources[source]}{end} · Chỉ đọc")
     if meta.get("data_source"):
         st.sidebar.caption(meta["data_source"])
     st.iframe(render_smooth_replay_html(bundle, dark=dark), height="content", alt="Phát lại theo ngày")
@@ -125,6 +132,39 @@ def show_replay(get, *, source: str, dark: bool) -> None:
 
 def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str:
     """Return a self-contained HTML document implementing the cached 2-tab smooth replay player."""
+    meta = bundle.get("meta") or {}
+    policy = meta.get("policy") or {}
+    last_train = meta.get("ops_start")
+    checks = {}
+    events = iter(bundle.get("events", []))
+    event = next(events, None)
+    for forecast in bundle.get("forecasts", []):
+        day = forecast["d"]
+        while event and event["d"] <= day:
+            if event["ev"] in ("gate_pass", "gate_fail") and (
+                event["det"].get("reason", "").startswith("alert:")
+                or event["det"].get("reason") == "schedule"
+            ):
+                last_train = event["d"]
+            event = next(events, None)
+        checks[day] = next_gate(policy, last_train, day)
+    bundle = {
+        **bundle,
+        "checks": checks,
+        "policyLabel": policy_label(policy, meta.get("shadow_days")),
+        "incidentRows": {
+            day: incident_rows(items, policy) for day, items in bundle.get("incidents", {}).items()
+        },
+        "evidence": {
+            v: {**model_links(meta, v), "features": feature_label(run)}
+            for v, run in meta.get("runs", {}).items()
+        },
+        "events": [{**e, "score": comparison(e["det"])} for e in bundle.get("events", [])],
+        "alerts": [
+            {**a, "reading": reading(a["r"], a.get("val"), a.get("th"))}
+            for a in bundle.get("alerts", [])
+        ],
+    }
     safe_json = json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/")
     theme_cls = "dark" if dark else "light"
 
@@ -543,6 +583,16 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
   <!-- TAB 1: DAILY USAGE -->
   <div class="panel active" id="panel-daily">
     <div class="banner info" id="trustBanner"></div>
+    <details class="card" id="missReview" hidden>
+      <summary style="cursor:pointer">Xem các ngày vượt cận trên</summary>
+      <div class="sub">Đối chiếu cùng phụ trách ca · Chỉ tham khảo nhu cầu</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Ngày</th><th>Thực tế</th><th>Cận trên</th><th>Mức vượt</th></tr></thead>
+          <tbody id="missRows"></tbody>
+        </table>
+      </div>
+    </details>
 
     <div class="card">
       <h3><span id="planHeading"></span> <button class="spd" id="planInfo" aria-label="Ý nghĩa dự báo" aria-expanded="false" aria-controls="planNote">ⓘ</button></h3>
@@ -628,6 +678,13 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
   <!-- TAB 2: OPERATOR MONITORING -->
   <div class="panel" id="panel-ops">
     <div class="sub" id="opsDate"></div>
+    <div class="card">
+      <strong id="openCount"></strong>
+      <div class="tbl-wrap"><table id="openRows"></table></div>
+      <div style="margin:10px 0 4px" id="decision"></div>
+      <div class="sub" id="policy"></div>
+      <div id="evidence"></div>
+    </div>
     <div class="grid-4">
       <div class="kpi">
         <div class="lbl">Raw Pinball loss (28 ngày)</div>
@@ -635,12 +692,12 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
         <div class="delta" id="mSubPin">—</div>
       </div>
       <div class="kpi">
-        <div class="lbl">Coverage CQR vs Raw (28n)</div>
+        <div class="lbl">Độ phủ CQR (28 ngày)</div>
         <div class="val" id="mValCov">—</div>
         <div class="delta" id="mSubCov">—</div>
       </div>
       <div class="kpi">
-        <div class="lbl">Upper misses / 28 ngày</div>
+        <div class="lbl">Vượt cận trên / 28 ngày</div>
         <div class="val" id="mValMiss">—</div>
         <div class="delta" id="mSubMiss">—</div>
       </div>
@@ -669,7 +726,7 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
 
     <div class="card">
       <div class="chart-title">Raw Pinball loss cuộn 28 ngày (kèm mốc Promote)</div>
-      <div class="sub">Raw pinball trước hiệu chỉnh CQR. Đường tham chiếu validation và ngưỡng cảnh báo đặt bên phải để không đè lên dữ liệu đầu năm.</div>
+      <div class="sub">Trước hiệu chỉnh CQR · Đường xám là mức ban đầu.</div>
       <div class="chart-box">
         <canvas class="plot" id="pinballCanvas" height="215"></canvas>
       </div>
@@ -697,7 +754,7 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
     </div>
 
     <div class="card" style="margin-top:10px;">
-      <div class="chart-title" style="margin-bottom:6px;">Lịch sử quyết định Model Lifecycle (tới ngày đang xem)</div>
+      <div class="chart-title" style="margin-bottom:6px;">Lịch sử quyết định</div>
       <div class="tbl-wrap">
         <table>
           <thead><tr>
@@ -710,11 +767,11 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
     </div>
 
     <div class="card">
-      <div class="chart-title" style="margin-bottom:6px;">Lịch sử cảnh báo giám sát (tới ngày đang xem)</div>
+      <div class="chart-title" style="margin-bottom:6px;">Lịch sử cảnh báo</div>
       <div class="tbl-wrap">
         <table>
           <thead><tr>
-            <th>Ngày</th><th>Mức độ</th><th>Quy tắc</th><th>Giá trị</th><th>Ngưỡng</th><th>Diễn giải</th>
+            <th>Ngày</th><th>Mức độ</th><th>Quy tắc</th><th>Khi phát cảnh báo</th>
           </tr></thead>
           <tbody id="alertsBody"></tbody>
         </table>
@@ -787,6 +844,17 @@ const BUNDLE = {safe_json};
   }}
   function effLo(r) {{ return r.slo != null ? r.slo : r.lo; }}
   function effHi(r) {{ return r.shi != null ? r.shi : r.hi; }}
+
+  function displayInterval(r) {{
+    const lo = effLo(r), hi = effHi(r);
+    const bound = r.a > hi ? hi : lo;
+    let digits = 1;
+    if (r.a != null && (r.a > hi || r.a < lo)) {{
+      while (digits < 16 && r.a.toFixed(digits) === bound.toFixed(digits)) digits++;
+    }}
+    const gap = r.a == null ? null : Math.abs(r.a.toFixed(digits) - bound.toFixed(digits)).toFixed(digits);
+    return {{lo:lo.toFixed(digits), hi:hi.toFixed(digits), gap}};
+  }}
 
   // Precompute rolling 28d upper misses on monitoring
   const rollMisses = new Array(mon.length).fill(null);
@@ -1077,12 +1145,12 @@ const BUNDLE = {safe_json};
     const sameDow = mHist.filter(r => parseDay(r.d).getDay() === dt.getDay()).slice(-4);
     const dowMean = sameDow.length ? sameDow.reduce((s, r) => s + r.a, 0) / sameDow.length : null;
 
-    // Latest alert level within last 7 days for trust light
-    const recentCritical = aHist.some(a => {{
+    const incidents = BUNDLE.incidents?.[ds];
+    const recentCritical = incidents ? incidents.some(a => a.rule === "error_too_high" && a.level === "CRITICAL") : aHist.some(a => {{
       const diff = (dt - parseDay(a.d)) / 86400000;
       return diff >= 0 && diff <= 14 && a.r === "error_too_high" && a.lvl === "CRITICAL";
     }});
-    const recentAny = aHist.some(a => {{
+    const recentAny = incidents ? incidents.length > 0 : aHist.some(a => {{
       const diff = (dt - parseDay(a.d)) / 86400000;
       return diff >= 0 && diff <= 7;
     }});
@@ -1103,29 +1171,35 @@ const BUNDLE = {safe_json};
       const titles = {{info:"Chưa đủ dữ liệu", critical:"Độ tin cậy thấp", warning:"Cần theo dõi", ok:"Độ tin cậy ổn định"}};
       tb.className = "banner " + level;
       const stats = n28 < 7 ? `Đã đối chiếu ${{n28}}/7 ngày`
-        : `Trong khoảng ${{Math.round(cov28 * 100)}}% · Vượt cận trên ${{over28}}/${{n28}} ngày`;
+        : `Mục tiêu ${{Math.round(nominal * 100)}}% · Thực tế ${{Math.round(cov28 * 100)}}% (${{in28}}/${{n28}} ngày) · Vượt cận trên ${{over28}}/${{n28}} ngày`;
       tb.innerHTML = `<strong>${{titles[level]}}</strong> · ${{stats}}`;
+      $("missReview").hidden = !(over28 && (level === "warning" || level === "critical"));
+      $("missRows").innerHTML = tail.filter(r => r.a > effHi(r)).reverse().map(r => {{
+        const shown = displayInterval(r);
+        return `<tr><td>${{fmtDMY(r.d)}}</td><td>${{r.a}}</td><td>${{shown.hi}}</td><td>+${{shown.gap}}</td></tr>`;
+      }}).join("");
 
-      const loT = effLo(curFc), hiT = effHi(curFc);
+      const loT = fmtNum(effLo(curFc)), hiT = fmtNum(effHi(curFc)), mid = fmtNum(curFc.f);
       const lastDataD = mHist.length ? fmtDMY(mHist[mHist.length - 1].d) : "—";
       $("planHeading").textContent = dowName + ", " + fmtDMY(ds);
-      $("planSub").textContent = `Thực tế đến ${{lastDataD}} · Khoảng dự báo ${{Math.round(nominal * 100)}}%`;
-      $("planLo").textContent = Math.round(loT) + " " + unit;
-      $("planLoDelta").textContent = Math.round(loT - curFc.f) + " " + unit + " so với trung vị";
-      $("planMed").textContent = Math.round(curFc.f) + " " + unit;
+      $("planSub").textContent = `Thực tế đến ${{lastDataD}} · Độ phủ mục tiêu ${{Math.round(nominal * 100)}}%`;
+      $("planLo").textContent = loT + " " + unit;
+      $("planLoDelta").textContent = fmtNum(loT - mid) + " " + unit + " so với trung vị";
+      $("planMed").textContent = mid + " " + unit;
+      const diff7 = mid - fmtNum(mean7);
       $("planMedDelta").textContent = mean7 != null
-        ? ((curFc.f - mean7) >= 0 ? "+" : "") + (curFc.f - mean7).toFixed(1) + " so với TB 7 ngày (" + Math.round(mean7) + " " + unit + ")"
-        : "Chưa có TB 7 ngày";
-      $("planHi").textContent = Math.round(hiT) + " " + unit;
-      $("planHiDelta").textContent = "+" + Math.round(hiT - curFc.f) + " " + unit + " trên trung vị";
+        ? (diff7 >= 0 ? "+" : "") + fmtNum(diff7) + " so với TB " + tail7.length + " ngày (" + fmtNum(mean7) + " " + unit + ")"
+        : "Chưa có thực tế";
+      $("planHi").textContent = hiT + " " + unit;
+      $("planHiDelta").textContent = "+" + fmtNum(hiT - mid) + " " + unit + " so với trung vị";
       $("planFoot").textContent = (dowMean != null ? "TB " + sameDow.length + " " + dowName + " gần nhất: " + Math.round(dowMean) + " " + unit + " · " : "") +
-        "Độ rộng " + Math.round(hiT - loT) + " " + unit;
+        "Độ rộng " + fmtNum(hiT - loT) + " " + unit;
 
       $("dLblMae").textContent = "Sai số tuyệt đối TB (" + n28 + " ngày)";
       $("dValMae").textContent = mae != null ? mae.toFixed(1) + " " + unit : "—";
       $("dSubMae").textContent = medAE != null ? "Trung vị sai số: " + medAE.toFixed(1) + " " + unit : "Đang chờ thực tế";
       $("dValOver").textContent = n28 ? over28 + " / " + n28 + " ngày" : "—";
-      $("dSubOver").textContent = over28 > 0 ? "Vượt cao nhất: +" + Math.round(maxSf) + " " + unit : (n28 ? "Không có ngày vượt" : "—");
+      $("dSubOver").textContent = over28 > 0 ? "Vượt cao nhất: +" + fmtNum(maxSf) + " " + unit : (n28 ? "Không có ngày vượt" : "—");
       $("dSubOver").className = "delta" + (over28 > 3 ? " bad" : "");
       $("dValUnder").textContent = n28 ? under28 + " / " + n28 + " ngày" : "—";
       $("dSubUnder").textContent = n28 ? "Mức dự kiến " + Math.round((1 - nominal) * 50) + "%" : "—";
@@ -1138,16 +1212,17 @@ const BUNDLE = {safe_json};
       const ledRows = mHist.slice(-14).reverse();
       $("ledgerBody").innerHTML = ledRows.length ? ledRows.map(r => {{
         const lo = effLo(r), hi = effHi(r);
-        const diff = r.a - r.f;
+        const shown = displayInterval(r);
+        const diff = r.a - fmtNum(r.f);
         let badge = `<span class="tag-ok">✅ Trong khoảng</span>`;
-        if (r.a > hi) badge = `<span class="tag-bad">🔴 Vượt cận trên (+${{(r.a - hi).toFixed(1)}} đv)</span>`;
-        else if (r.a < lo) badge = `<span class="tag-low">🔵 Dưới cận dưới (−${{(lo - r.a).toFixed(1)}} đv)</span>`;
+        if (r.a > hi) badge = `<span class="tag-bad">🔴 Vượt cận trên (+${{shown.gap}} đv)</span>`;
+        else if (r.a < lo) badge = `<span class="tag-low">🔵 Dưới cận dưới (−${{shown.gap}} đv)</span>`;
         const dw = VN_DOW_S[parseDay(r.d).getDay()];
         return `<tr>
           <td>${{dw}} · ${{fmtDMY(r.d)}}</td>
-          <td><b>${{Math.round(r.a)}}</b></td>
+          <td><b>${{r.a}}</b></td>
           <td>${{r.f.toFixed(1)}}</td>
-          <td>${{Math.round(lo)}}–${{Math.round(hi)}}</td>
+          <td>${{shown.lo}}–${{shown.hi}}</td>
           <td>${{diff >= 0 ? "+" : ""}}${{diff.toFixed(1)}}</td>
           <td>${{badge}}</td>
         </tr>`;
@@ -1156,6 +1231,32 @@ const BUNDLE = {safe_json};
 
     // ---------- TAB 2: OPERATOR MONITORING ----------
     if (activeTab === "ops") {{
+
+      const rows = BUNDLE.incidentRows[ds];
+      const critical = incidents?.filter(a => a.level === "CRITICAL").length;
+      $("openCount").textContent = rows
+        ? `Đang mở · ${{critical}} nghiêm trọng · ${{rows.length - critical}} cảnh báo`
+        : "Chưa có bản ghi sự cố";
+      $("openRows").innerHTML = rows?.length
+        ? "<thead><tr>" + Object.keys(rows[0]).map(k => "<th>" + esc(k) + "</th>").join("") + "</tr></thead><tbody>" +
+          rows.map(row => "<tr>" + Object.values(row).map(v => "<td>" + esc(v) + "</td>").join("") + "</tr>").join("") + "</tbody>" : "";
+      const finished = meta.replay_completed && idx === fc.length - 1;
+      const next = finished ? "Đã kết thúc · Không còn bước tự động"
+        : sh ? "Chờ chốt shadow trước khi xét ứng viên mới" : BUNDLE.checks[ds];
+      const verdict = eHist.findLast(e => e.ev !== "train");
+      const why = verdict?.ev === "gate_fail"
+        ? "Giữ v" + curFc.v + " · Gate không đạt · Dừng trước đăng ký"
+        : verdict ? EV_LBL[verdict.ev] : "";
+      $("decision").textContent = verdict
+        ? [fmtDMY(verdict.d), why, humanizeReason(verdict.det), verdict.score].join(" · ") : "";
+      $("policy").textContent = [BUNDLE.policyLabel, next].filter(Boolean).join(" · ");
+      const proof = BUNDLE.evidence[curFc.v];
+      const link = (url, label) => url ? `<a style="color:var(--info)" target="_blank" rel="noopener" href="${{esc(url)}}">${{esc(label)}}</a>` : "";
+      $("evidence").innerHTML = [esc(proof?.features), link(proof?.model, "MLflow v" + curFc.v),
+        link(proof?.run, "Lần huấn luyện"), link(proof?.runs, "So sánh"),
+        sh && link(BUNDLE.evidence[sh.version]?.run, "Shadow v" + sh.version)].filter(Boolean).join(" · ");
+      $("opsDate").textContent = [fmtDMY(ds), "Champion v" + curFc.v,
+        n28 && `Pinball gốc càng thấp càng tốt · ${{fmtDMY(tail[0].d)}} – ${{fmtDMY(lastM.d)}} (${{n28}} ngày)`].filter(Boolean).join(" · ");
       $("mValPin").textContent = curPin != null ? curPin.toFixed(2) : "—";
       if (curPin != null && refScore != null) {{
         const diff = curPin - refScore;
@@ -1166,9 +1267,9 @@ const BUNDLE = {safe_json};
         $("mSubPin").className = "delta";
       }}
 
-      $("mValCov").textContent = curServedCov != null ? Math.round(curServedCov * 100) + "%" : "—";
+      $("mValCov").textContent = curServedCov != null ? (curServedCov * 100).toFixed(1) + "%" : "—";
       $("mSubCov").textContent = curRawCov != null && curServedCov != null
-        ? "Raw: " + Math.round(curRawCov * 100) + "% · Nới: " + ((curServedCov - curRawCov) >= 0 ? "+" : "") + Math.round((curServedCov - curRawCov) * 100) + "%"
+        ? "Raw: " + (curRawCov * 100).toFixed(1) + "% · " + ((curServedCov - curRawCov) >= 0 ? "+" : "") + ((curServedCov - curRawCov) * 100).toFixed(1) + " điểm %"
         : "Mục tiêu " + Math.round(nominal * 100) + "%";
 
       $("mValMiss").textContent = n28 ? over28 + " ngày" : "—";
@@ -1182,7 +1283,7 @@ const BUNDLE = {safe_json};
           if (mHist[i].d >= sh.start && challMap[mHist[i].d]) scored++;
         }}
         const prog = Math.min(scored, shadowReq);
-        $("mSubChamp").textContent = "Shadow v" + sh.version + ": " + prog + "/" + shadowReq + " ngày";
+        $("mSubChamp").textContent = "Shadow v" + sh.version + ": " + prog + "/" + shadowReq + " ngày · Chờ thêm " + (shadowReq - prog) + " ngày có thực tế";
         $("mShadowBarWrap").style.display = "block";
         $("mShadowBar").style.width = Math.min(100, (prog / Math.max(1, shadowReq)) * 100) + "%";
         drawShadowDuel(sh, mHist, ds, false);
@@ -1204,16 +1305,9 @@ const BUNDLE = {safe_json};
       // Events table
       $("eventsBody").innerHTML = eHist.length ? eHist.slice().reverse().map(e => {{
         const d = e.det || {{}};
-        let comp = "—";
-        if ((e.ev === "gate_pass" || e.ev === "gate_fail") && d.champion_pinball != null && d.candidate_pinball != null) {{
-          const pct = (d.candidate_pinball - d.champion_pinball) / d.champion_pinball * 100;
-          comp = `Cand ${{Number(d.candidate_pinball).toFixed(2)}} vs Champ ${{Number(d.champion_pinball).toFixed(2)}} (${{pct >= 0 ? "+" : ""}}${{pct.toFixed(1)}}%)`;
-        }} else if ((e.ev === "promote" || e.ev === "reject") && d.champion_pinball != null && d.challenger_pinball != null) {{
-          const pct = (d.challenger_pinball - d.champion_pinball) / d.champion_pinball * 100;
-          comp = `Chall ${{Number(d.challenger_pinball).toFixed(2)}} vs Champ ${{Number(d.champion_pinball).toFixed(2)}} (${{pct >= 0 ? "+" : ""}}${{pct.toFixed(1)}}%)`;
-        }}
+        const comp = e.score;
         const ver = /^\\d+$/.test(e.v) ? "v" + e.v : e.v;
-        const verTxt = e.ev === "promote" && d.replaced ? ver + " (thay v" + d.replaced + ")" : ver;
+        const verTxt = e.ev === "gate_fail" ? "Chưa đăng ký" : e.ev === "promote" && d.replaced ? ver + " (thay v" + d.replaced + ")" : ver;
         return `<tr>
           <td>${{esc(e.d)}}</td>
           <td><b>${{esc(EV_LBL[e.ev] || e.ev)}}</b></td>
@@ -1232,11 +1326,9 @@ const BUNDLE = {safe_json};
           <td>${{esc(a.d)}}</td>
           <td class="${{lvlCls}}">${{lvlTxt}}</td>
           <td>${{esc(RULE_LBL[a.r] || a.r)}}</td>
-          <td>${{a.val != null ? Number(a.val).toPrecision(3) : "—"}}</td>
-          <td>${{a.th != null ? Number(a.th).toPrecision(3) : "—"}}</td>
-          <td class="wrap-col">${{esc(a.txt)}}</td>
+          <td>${{esc(a.reading)}}</td>
         </tr>`;
-      }}).join("") : `<tr><td colspan="6" style="color:var(--muted);">Chưa có cảnh báo nào tới ngày đang xem.</td></tr>`;
+      }}).join("") : `<tr><td colspan="4" style="color:var(--muted);">Chưa có cảnh báo nào tới ngày đang xem.</td></tr>`;
     }}
   }}
 
@@ -1676,13 +1768,14 @@ const BUNDLE = {safe_json};
     const p = mainGeom.pts[pi];
     const lo = effLo(p), hi = effHi(p);
     const tip = $("mainTip");
+    const shown = displayInterval(p);
     if (p.isNext) {{
-      tip.innerHTML = `<b>${{fmtDMY(p.d)}} (Dự báo mục tiêu)</b><br/>Dự báo: ${{fmtNum(p.f)}} · Khoảng: ${{Math.round(lo)}}–${{Math.round(hi)}}`;
+      tip.innerHTML = `<b>${{fmtDMY(p.d)}} (Dự báo mục tiêu)</b><br/>Dự báo: ${{fmtNum(p.f)}} · Khoảng: ${{shown.lo}}–${{shown.hi}}`;
     }} else {{
       let stTxt = "✅ Trong khoảng";
-      if (p.a > hi) stTxt = `<span class="tag-bad">🔴 Vượt cận trên (+${{(p.a - hi).toFixed(1)}})</span>`;
-      else if (p.a < lo) stTxt = `<span class="tag-low">🔵 Dưới cận dưới (−${{(lo - p.a).toFixed(1)}})</span>`;
-      tip.innerHTML = `<b>${{fmtDMY(p.d)}}</b><br/>Thực tế: <b>${{Math.round(p.a)}}</b> · Dự báo: ${{fmtNum(p.f)}}<br/>Khoảng: ${{Math.round(lo)}}–${{Math.round(hi)}}<br/>${{stTxt}}`;
+      if (p.a > hi) stTxt = `<span class="tag-bad">🔴 Vượt cận trên (+${{shown.gap}})</span>`;
+      else if (p.a < lo) stTxt = `<span class="tag-low">🔵 Dưới cận dưới (−${{shown.gap}})</span>`;
+      tip.innerHTML = `<b>${{fmtDMY(p.d)}}</b><br/>Thực tế: <b>${{p.a}}</b> · Dự báo: ${{fmtNum(p.f)}}<br/>Khoảng: ${{shown.lo}}–${{shown.hi}}<br/>${{stTxt}}`;
     }}
     tip.style.display = "block";
     const leftPx = Math.min(rect.width - 190, Math.max(8, mainGeom.xOf(pi) + 12));

@@ -13,10 +13,13 @@ chuỗi y từ lúc train tới ngày dự báo, không chỉ một dòng featur
 
 from __future__ import annotations
 
+import json
+
 import mlflow
 import pandas as pd
 from mlflow import MlflowClient
 from mlflow.models import infer_signature
+from mlflow.utils.mlflow_tags import MLFLOW_MODEL_VERSIONS
 
 from ..features import feature_columns
 from ..models import GradientBoostingModel, StatsModel, make_model
@@ -87,11 +90,32 @@ class FeatureModel(mlflow.pyfunc.PythonModel):
         return self.model.predict(self._prepare(model_input)).clip(min=0)
 
 
+def publish_run_links(client, staged: str, published: str, versions) -> None:
+    """MLflow renames registry rows but leaves the logged model's UI links unchanged."""
+    for version in versions:
+        model_id = version.source.removeprefix("models:/")
+        if not model_id.startswith("m-") or "/" in model_id:
+            continue
+        model = client.get_logged_model(model_id)
+        if model.source_run_id != version.run_id:
+            continue
+        links = json.loads(model.tags.get(MLFLOW_MODEL_VERSIONS, "[]"))
+        updated = []
+        for link in links:
+            if link["name"] in (staged, published) and str(link["version"]) == str(version.version):
+                link = {"name": published, "version": str(version.version)}
+            if link not in updated:
+                updated.append(link)
+        if updated != links:
+            client.set_logged_model_tags(model_id, {MLFLOW_MODEL_VERSIONS: json.dumps(updated)})
+
+
 class Registry:
     def __init__(self, model_name: str):
         self.name = model_name
         self.client = MlflowClient()
         self._cache: dict[str, FeatureModel] = {}
+        self.run_metadata: dict[str, dict] = {}
 
     def train_and_register(
         self,
@@ -117,10 +141,11 @@ class Registry:
         model_kind = str(inner.get("kind", inner.get("name", spec.get("kind"))))
         cols_tag = ",".join(used_cols) if used_cols else "(none)"
 
+        usage = _split_usage(model)
         with mlflow.start_run(
             run_name=f"{as_of} · {model_kind} · {tags.get('reason', 'train')}",
             nested=mlflow.active_run() is not None,
-        ):
+        ) as run:
             mlflow.log_params(
                 {
                     "as_of": str(as_of),
@@ -131,7 +156,7 @@ class Registry:
                     "model_kind": model_kind,
                     "n_features": len(used_cols),
                     "selected_columns": cols_tag,
-                    **_split_usage(model),
+                    **usage,
                     "quantiles": ",".join(str(q) for q in spec.get("quantiles", [])),
                     **{f"hp_{k}": v for k, v in (inner.get("params") or {}).items()},
                 }
@@ -155,6 +180,13 @@ class Registry:
             self.name, version, "selected_columns", cols_tag
         )
 
+        self.run_metadata[version] = {
+            "experiment_id": run.info.experiment_id,
+            "run_id": run.info.run_id,
+            "n_features": len(used_cols),
+            "n_split_features": usage.get("n_split_features"),
+            "as_of": str(as_of),
+        }
         self._cache[version] = wrapper
         return version
 
