@@ -193,7 +193,7 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
             for run_id in retired:
                 ctx.registry.client.set_tag(run_id, "operational_status", "previous_replay")
             sync_run_outcomes(ctx, pending)
-            # Only the public demo stores share the gate experiment. Ignore staged models.
+            # Only the two public demo stores share the gate experiment.
             env = {
                 "platelet_total_forecast_dev2018": "dev",
                 "platelet_total_forecast_dev2018_prod_adaptive6": "prod",

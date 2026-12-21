@@ -22,7 +22,7 @@ import yaml
 from . import sources
 from .backtest import rolling_origin
 from .evaluate import accuracy_metrics, interval_metrics, quantile_metrics
-from .features import build_features
+from .features import BASELINE_COLUMNS, build_features
 from .models import model_quantile
 from .privacy import check_output_dir
 from .validate import checks_to_frame, validate
@@ -201,6 +201,11 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
                             "model_spec": json.dumps(spec, sort_keys=True),
                             "refit_every_days": bt["refit_every_days"],
                             "feature_scope": "available in input frame",
+                            "predictor_inputs": BASELINE_COLUMNS.get(
+                                spec.get("base", spec["name"]),
+                                "demand history" if spec.get("kind") in ("ets", "arima")
+                                else spec.get("columns", "all predictors in configured feature frame"),
+                            ),
                             **lineage,
                             "quantile": q,
                             "n_features": frame.shape[1] - 1,

@@ -15,7 +15,7 @@ from functools import lru_cache
 VIEWS = {
     "backtest": (
         "Backtest",
-        "params.series params.model metrics.mae metrics.rmse metrics.pinball params.range metrics.interval_score metrics.coverage",
+        "params.git_commit metrics.model_evaluations metrics.interval_evaluations metrics.mae metrics.rmse metrics.pinball metrics.interval_score metrics.coverage",
     ),
     "screening": (
         "Sàng lọc biến",
@@ -71,13 +71,16 @@ def experiment(client, group):
 
     label, fields = VIEWS[group]
     name = f"zenodo-2018-{group}"
-    columns = {"tags.`origin`": 150}
+    columns = {}
     for field in fields.split():
         namespace, key = field.split(".")
         columns[f"{namespace}.`{key}`"] = max(110, len(key) * 8 + 24)
+    description = f"{label} · Zenodo 14651033 · Development 2018"
+    if group == "backtest":
+        description += " · Mở từng dòng pipeline để xem điểm theo chuỗi và mô hình."
     tags = {
         "mlflow.experimentKind": "custom_model_development",
-        "mlflow.note.content": f"{label} · Zenodo 14651033 · Development 2018",
+        "mlflow.note.content": description,
         "mlflow.sharedViewState.bloodcast": json.dumps(
             {
                 "selectedColumns": list(columns),

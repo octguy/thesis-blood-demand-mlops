@@ -217,8 +217,6 @@ def init_demo_env(
             bootstrap(pctx, sim_start)
             for day in pd.date_range(sim_start, sim_end, freq="D"):
                 run_day(pctx, str(day.date()))
-            flush_run_outcomes(pctx, strict=True)
-            _publish_comparison(pctx)
             pctx.store.set_state(
                 {
                     "run_mode": "demo",
@@ -228,6 +226,9 @@ def init_demo_env(
                 }
             )
             pctx.store.commit()
+            # Publish gate evidence using the final environment name, even when staging.
+            flush_run_outcomes(pctx, strict=True)
+            _publish_comparison(pctx)
         finally:
             pctx.store.close()
 

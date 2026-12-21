@@ -113,3 +113,19 @@ def test_fit_published_once_per_input_set(monkeypatch):
     assert [g for g, _, _ in logs] == ["selection", "enrichment", "screening"]
     assert all(p["hp_seed"] == 42 and p["refit_every_days"] == 30 for _, p, _ in logs)
     assert logs[1][2]["gain_pct"] == 50
+
+
+def test_shared_backtest_view_shows_parent_counts_and_child_scores(tmp_path):
+    from bloodcast.tracking import experiment
+
+    client = mlflow.MlflowClient(tracking_uri=f"sqlite:///{tmp_path}/tracking.db")
+    exp = client.get_experiment(experiment(client, "backtest"))
+    columns = json.loads(exp.tags["mlflow.sharedViewState.bloodcast"])[
+        "selectedColumns"
+    ]
+    assert {
+        "params.`git_commit`",
+        "metrics.`model_evaluations`",
+        "metrics.`interval_evaluations`",
+        "metrics.`pinball`",
+    } <= set(columns)
