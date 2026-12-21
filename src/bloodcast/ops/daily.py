@@ -204,6 +204,44 @@ def _train(ctx: Context, before) -> pd.DataFrame:
     ].dropna(subset=["y"])
 
 
+def _register_evaluated(
+    ctx, day, spec, reason, preds, score, champion_score=None, served=None
+):
+    """Log the rolling backtest that justified fitting this version, never in-sample scores."""
+    actual = ctx.total.reindex(preds.index)
+    if (
+        preds.empty
+        or not np.isfinite(actual).all()
+        or not np.isfinite(preds).all().all()
+    ):
+        raise ValueError("Missing or invalid backtest observations")
+    key = ctx.scorer.key
+    metrics = {
+        "backtest_days": len(preds),
+        f"backtest_{key}": score,
+        "backtest_mae": float((preds[ctx.quantiles[1]] - actual).abs().mean()),
+        "backtest_raw_coverage": _coverage(ctx, preds),
+    }
+    if champion_score is not None:
+        metrics[f"gate_champion_{key}"] = champion_score
+    if served is not None:
+        metrics["backtest_served_coverage"] = served
+    return ctx.registry.train_and_register(
+        _train(ctx, day),
+        spec,
+        day.date(),
+        {
+            "reason": reason,
+            "evaluation": "initial_validation"
+            if champion_score is None
+            else "quality_gate",
+            "evaluation_start": str(preds.index.min().date()),
+            "evaluation_end": str(preds.index.max().date()),
+        },
+        metrics,
+    )
+
+
 THRESHOLD_STATS = {
     "validation_max": lambda s: float(s.max()),
     "validation_p95": lambda s: float(s.quantile(0.95)),
@@ -312,8 +350,14 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         cal_state = {"cal_alpha": alpha_t, "cal_scores": scores}
     row = summary.iloc[0]
 
-    champion = ctx.registry.train_and_register(
-        _train(ctx, start), model_spec(ctx), start.date(), {"reason": "initial"}
+    champion = _register_evaluated(
+        ctx,
+        start,
+        model_spec(ctx),
+        "initial",
+        preds,
+        row[f"{ctx.scorer.key}_per_day"],
+        served=row.get("served_coverage"),
     )
     champ_kind = ctx.ops["model"].get("kind")
     ctx.store.event(
@@ -658,8 +702,8 @@ def _run_day(ctx: Context, T) -> dict:
 
         if passed:
             spec = model_spec(ctx, champion_spec)
-            challenger = registry.train_and_register(
-                _train(ctx, T), spec, T.date(), {"reason": reason}
+            challenger = _register_evaluated(
+                ctx, T, spec, reason, cand, cand_s, champ_s
             )
             store.event(
                 T.date(),
@@ -812,9 +856,7 @@ def propose_challenger(
     version = None
     if passed:
         spec = model_spec(ctx, candidate_model)
-        version = ctx.registry.train_and_register(
-            _train(ctx, T), spec, T.date(), {"reason": reason}
-        )
+        version = _register_evaluated(ctx, T, spec, reason, cand, cand_s, champ_s)
         ctx.store.event(
             T.date(),
             "train",

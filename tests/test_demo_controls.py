@@ -452,8 +452,8 @@ def test_snapshot_replay_bundle_and_smooth_player(dual_env, monkeypatch):
     assert "class=\"light\"" in html_light
     assert "class=\"dark\"" in html_dark
     for needle in (
-        "Kế hoạch hằng ngày (Daily Usage)",
-        "Giám sát &amp; Vòng đời MLOps (Operator Monitoring)",
+        "Dự báo ngày",
+        "Giám sát mô hình",
         'id="btnRewind"',
         'id="btnPrev"',
         'id="btnPlay"',
@@ -467,6 +467,9 @@ def test_snapshot_replay_bundle_and_smooth_player(dual_env, monkeypatch):
         "id=\"missCanvas\"",
     ):
         assert needle in html_light
+    assert "Mô phỏng ngày" not in html_light
+    assert "Thực tế đến" in html_light
+    assert "bc-transport" in html_light
     assert "</script><img" not in html_light
     assert "<\\/script>" in html_light
     assert "<script src=\"http" not in html_light
@@ -633,18 +636,21 @@ def test_dashboard_defaults_to_live_and_isolates_recorded_demo(monkeypatch):
     monkeypatch.setattr(dashboard, "_fetch_envs", lambda: info)
     monkeypatch.setattr(dashboard, "get", get)
     app = AppTest.from_string("from bloodcast.dashboard import page\npage()").run()
-    assert not app.exception and not app.sidebar.radio
+    assert not app.exception and not app.radio
     info["environments"].append({"id": "dev"})
     app.run()
-    assert app.sidebar.radio[0].value == "live"
+    assert app.radio[0].value == "live"
+    assert not app.sidebar.radio and not app.sidebar.button
+    assert app.radio[0].options == ["Mới nhất", "Phát lại", "Dev Lab"]
     assert requests == [("/snapshot", "prod")] * 2
-    app.sidebar.radio[0].set_value("replay").run()
+    app.radio[0].set_value("replay").run()
     assert not app.exception and len(app.get("iframe")) == 1
     assert requests[2:] == [("/replay/bundle", "prod")]
-    assert [b.label for b in app.sidebar.button] == ["Tải lại bản ghi"]
-    app.sidebar.selectbox[0].set_value("dev").run()
+    assert not app.sidebar.selectbox and not app.sidebar.button
+    assert [b.label for b in app.button] == ["Tải lại"]
+    app.selectbox[0].set_value("dev").run()
     assert requests[3:] == [("/replay/bundle", "dev")]
-    app.sidebar.radio[0].set_value("live").run()
+    app.radio[0].set_value("live").run()
     assert not app.exception and not app.get("iframe")
     assert requests[4:] == [("/snapshot", "prod")]
 
@@ -935,7 +941,7 @@ def test_p2_replay_bundle_version_kinds_and_causal_next_event(dual_env, monkeypa
     html = render_smooth_replay_html(bundle)
     assert "meta.version_kinds[curFc.v]" in html
     assert "fc.findIndex(f => f.d > a.d)" in html
-    assert "Mốc nhanh (điều hướng lịch sử):" in html
+    assert "Mốc thời gian và sự kiện" in html
 
 
 def test_p1_reset_post_swap_mlflow_outage_returns_committed_state_and_recovers(dual_env, monkeypatch):
@@ -1263,6 +1269,13 @@ def test_p1_init_preserves_writer_at_publication(dual_env, tmp_path, monkeypatch
             state = store.get_state()
             assert state["registered_model"] == ("published_prod_adaptive6" if key == "prod_db" else "published")
             assert str(state["champion"]) == "1"
+            if key != "seed_db":
+                version = writer.get_model_version(state["registered_model"], "1")
+                run = writer.get_run(version.run_id).data
+                days = store.query("SELECT * FROM monitoring ORDER BY date")
+                assert run.metrics["replay_champion_days"] == len(days)
+                assert run.tags["replay_champion_end"] == days[-1]["date"]
+                assert "shadow_pinball" not in run.metrics
         finally:
             store.close()
 

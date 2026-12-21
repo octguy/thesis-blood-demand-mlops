@@ -11,16 +11,100 @@ from __future__ import annotations
 import json
 from typing import Any
 
+# Static markup only. Widget state stays in Streamlit, playback stays in the browser.
+TIME_PANEL = """
+<style>
+.st-key-bc_time, #bc-clock {
+  position: fixed; right: 14px; z-index: 1000;
+  background: var(--st-background-color, Canvas); color: var(--st-text-color, CanvasText);
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  box-shadow: 0 4px 20px #10233c18;
+}
+#bc-clock {
+  top: 76px; width: 42px; height: 42px; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer;
+}
+#bc-clock span {
+  position: relative; width: 20px; height: 20px;
+  border: 2px solid currentColor; border-radius: 50%;
+}
+#bc-clock span::before, #bc-clock span::after {
+  content: ""; position: absolute; left: 7px; bottom: 7px;
+  height: 7px; width: 2px; border-radius: 2px; background: currentColor;
+}
+#bc-clock span::after { height: 6px; transform-origin: 1px 5px; transform: rotate(120deg); }
+#bc-clock:hover, #bc-clock[aria-expanded=true] { color: #257de0; border-color: currentColor; }
+.st-key-bc_time {
+  top: 126px; width: min(348px, calc(100vw - 28px)); padding: 14px;
+  max-height: calc(100dvh - 146px); overflow: auto; border-radius: 14px;
+  opacity: 0; visibility: hidden; transform: translateX(8px);
+  transition: opacity .16s, transform .16s, visibility .16s;
+}
+.st-key-bc_time.open { opacity: 1; visibility: visible; transform: none; }
+@media (prefers-reduced-motion: reduce) { .st-key-bc_time { transition: none; } }
+</style>
+<button id="bc-clock" aria-label="Điều khiển thời gian" title="Điều khiển thời gian"
+        aria-expanded="false" aria-controls="bc-panel">
+  <span aria-hidden="true"></span>
+</button>
+<script>
+(() => {
+  const button = document.getElementById("bc-clock");
+  const panel = document.querySelector(".st-key-bc_time");
+  if (!panel || !button) return;
+  panel.id = "bc-panel";
+  const idle = () => {
+    clearTimeout(panel.hideTimer);
+    panel.hideTimer = setTimeout(() => {
+      if (panel.matches(":active") || panel.querySelector('[role="combobox"][aria-expanded="true"], :focus-visible')
+          || panel.querySelector("#bc-transport")?.shadowRoot?.querySelector(":focus-visible")) {
+        idle();
+      } else close();
+    }, 4000);
+  };
+  const close = () => {
+    clearTimeout(panel.hideTimer);
+    panel.listeners?.abort();
+    panel.classList.remove("open");
+    button.setAttribute("aria-expanded", "false");
+  };
+  const open = () => {
+    panel.listeners?.abort();
+    panel.listeners = new AbortController();
+    const options = {signal: panel.listeners.signal};
+    panel.classList.add("open");
+    button.setAttribute("aria-expanded", "true");
+    for (const event of ["pointermove", "keydown", "input", "click", "scroll"])
+      panel.addEventListener(event, idle, options);
+    document.addEventListener("pointerdown", e => {
+      if (!panel.contains(e.target) && !button.contains(e.target) &&
+          !e.target.closest('[role="listbox"], [data-baseweb="popover"]')) close();
+    }, options);
+    window.addEventListener("blur", () => {
+      if (document.activeElement?.tagName === "IFRAME") close();
+    }, options);
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") { close(); button.focus(); }
+    }, options);
+    idle();
+  };
+  button.onclick = e => {
+    if (panel.classList.contains("open")) return close();
+    open();
+    if (!e.detail) panel.querySelector("input:checked")?.focus();
+  };
+  if (panel.classList.contains("open")) open();
+})();
+</script>
+"""
 
-def show_replay(get, *, dark: bool) -> None:
+
+def show_replay(get, *, source: str, dark: bool) -> None:
     """Mount the read-only demo. Only entering or reloading it requests a bundle."""
     import httpx
     import streamlit as st
 
     sources = {"prod": "Production", "dev": "Dev Sandbox"}
-    source = st.sidebar.selectbox("Nguồn bản ghi", list(sources), format_func=sources.get)
-    st.sidebar.caption("Tua trong trình duyệt. Không chạy mô hình hay thay đổi dữ liệu.")
-    st.sidebar.button("Tải lại bản ghi")
     try:
         bundle = get("/replay/bundle", env=source, timeout=15.0)
     except httpx.HTTPError as exc:
@@ -32,14 +116,11 @@ def show_replay(get, *, dark: bool) -> None:
         return
     meta = bundle.get("meta") or {}
     label = meta.get("series_label") or meta.get("target_series") or "máu"
-    st.subheader(f"Phát lại dự báo nhu cầu {label}")
-    st.caption(
-        f"Bản ghi lịch sử · {sources[source]} · {rows[0]['d']} → {rows[-1]['d']} · "
-        f"{len(rows)} ngày · Chỉ đọc"
-    )
+    st.header(f"Dự báo nhu cầu {label}")
+    st.caption(f"Lịch sử · {rows[0]['d']} – {rows[-1]['d']} · {sources[source]} · Chỉ đọc")
     if meta.get("data_source"):
         st.sidebar.caption(meta["data_source"])
-    st.iframe(render_smooth_replay_html(bundle, dark=dark), height=1060, alt="Phát lại theo ngày")
+    st.iframe(render_smooth_replay_html(bundle, dark=dark), height="content", alt="Phát lại theo ngày")
 
 
 def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str:
@@ -53,7 +134,7 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <style>
-  :root {{
+  :root, :host {{
     --bg: #ffffff;
     --surface: #f8fafc;
     --surface-2: #f1f5f9;
@@ -81,7 +162,7 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
     --grid: #e2e8f0;
     --shadow: 0 1px 2px rgba(15,23,42,0.05);
   }}
-  body.dark {{
+  body.dark, :host(.dark) {{
     --bg: #0e1117;
     --surface: #161b22;
     --surface-2: #1f2937;
@@ -252,7 +333,6 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
     gap: 5px;
     margin-top: 4px;
   }}
-  .chips-lbl {{ font-size: 11px; color: var(--muted); margin-right: 2px; }}
   button.chip {{
     background: var(--bg);
     color: var(--muted);
@@ -266,6 +346,21 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
   button.chip.promote {{ color: var(--promote); border-color: var(--ok-bd); }}
   button.chip.alert {{ color: var(--stockout); border-color: var(--stockout-bd); }}
 
+  :host .deck {{ padding: 0; margin: 0; border: 0; background: none; box-shadow: none; }}
+  :host .btn-group {{ justify-content: space-between; width: 100%; }}
+  :host .long {{ display: none; }}
+  :host .transport button.ctrl {{ padding: 4px; flex: 1; min-width: 38px; }}
+  :host button.ctrl.primary {{ flex: 2; min-width: 88px; }}
+  :host .rate {{ display: flex; width: 100%; justify-content: space-between; align-items: center; margin: 3px 0; }}
+  :host .rate span {{ display: inline; }}
+  :host select.ctrl {{ min-height: 30px; }}
+  :host .status-row {{ flex-wrap: wrap; }}
+  :host .pill.date {{ width: 100%; padding: 2px 0; background: none; border: 0; font-size: 14px; }}
+  :host button.ctrl {{ font-size: 12px; padding: 5px 8px; }}
+  :host details {{ margin-top: 6px; }}
+  :host summary {{ cursor: pointer; font-size: 12px; color: var(--muted); }}
+  :host details .btn-group, :host .status-row {{ margin: 8px 0; }}
+  :host .deck {{ font: 13px/1.4 system-ui, sans-serif; color: var(--text); }}
   /* Tabs */
   .tabs {{
     display: flex;
@@ -301,7 +396,7 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
   .banner.warning {{ background: var(--warn-bg); border-color: var(--warn-bd); }}
   .banner.critical {{ background: var(--stockout-bg); border-color: var(--stockout-bd); }}
   .banner.info {{ background: var(--info-bg); border-color: var(--info-bd); }}
-  .banner strong.title {{ display: block; margin-bottom: 2px; font-size: 13.5px; }}
+  .banner.critical {{ color: var(--stockout); }}
 
   .card {{
     background: var(--surface);
@@ -310,8 +405,8 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
     padding: 12px 14px;
     margin-bottom: 10px;
   }}
-  .card h3 {{ margin: 0 0 2px; font-size: 15px; font-weight: 700; }}
-  .sub {{ color: var(--muted); font-size: 11.5px; margin-bottom: 8px; }}
+  .card h3 {{ margin: 0 0 4px; font-size: 20px; font-weight: 700; }}
+  .sub {{ color: var(--muted); font-size: 12.5px; margin-bottom: 8px; }}
 
   .grid-3 {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }}
   .grid-4 {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }}
@@ -331,7 +426,7 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
     padding: 9px 11px;
   }}
   .kpi .lbl {{ font-size: 11.5px; color: var(--muted); margin-bottom: 3px; }}
-  .kpi .val {{ font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }}
+  .kpi .val {{ font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }}
   .kpi .delta {{ font-size: 11.5px; color: var(--muted); margin-top: 2px; }}
   .kpi .delta.bad {{ color: var(--stockout); font-weight: 600; }}
   .kpi .delta.good {{ color: var(--ok); font-weight: 600; }}
@@ -402,6 +497,7 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
 <div class="wrap">
   <div class="deck">
     <div class="deck-top">
+      <span class="pill date" id="pillDate">—</span>
       <div class="btn-group transport" role="group" aria-label="Điều khiển phát lại">
         <button class="ctrl" id="btnRewind" aria-label="Tua lùi" title="Tua lùi liên tục">◀◀<span class="long"> Tua lùi</span></button>
         <button class="ctrl" id="btnPrev" aria-label="Lùi một ngày">−1<span class="long"> ngày</span></button>
@@ -418,28 +514,30 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
           </select>
         </label>
       </div>
+    </div>
+    <div class="scrub-wrap">
+      <input type="range" class="scrubber" id="scrubber" aria-label="Ngày phát lại" min="0" max="0" value="0" />
+      <canvas id="markerCanvas"></canvas>
+    </div>
+    <details>
+      <summary>Mốc thời gian và sự kiện</summary>
       <div class="btn-group">
         <button class="ctrl" id="btnReset">↺ Về đầu</button>
         <button class="ctrl" id="btnWeek">+7 ngày</button>
         <button class="ctrl" id="btnNextEv">Sự kiện kế →</button>
       </div>
       <div class="status-row">
-        <span class="pill date" id="pillDate">—</span>
         <span class="pill champ" id="pillChamp">—</span>
         <span class="pill shadow" id="pillShadow" style="display:none;"></span>
         <span class="pill toast" id="pillToast" style="display:none;"></span>
       </div>
-    </div>
-    <div class="scrub-wrap">
-      <input type="range" class="scrubber" id="scrubber" aria-label="Ngày phát lại" min="0" max="0" value="0" />
-      <canvas id="markerCanvas"></canvas>
-    </div>
-    <div class="chips" id="milestoneChips"><span class="chips-lbl">Mốc nhanh (điều hướng lịch sử):</span></div>
+      <div class="chips" id="milestoneChips"></div>
+    </details>
   </div>
 
   <div class="tabs">
-    <button class="tab active" data-tab="daily">🏥 Kế hoạch hằng ngày (Daily Usage)</button>
-    <button class="tab" data-tab="ops">⚙️ Giám sát &amp; Vòng đời MLOps (Operator Monitoring)</button>
+    <button class="tab active" data-tab="daily">Dự báo ngày</button>
+    <button class="tab" data-tab="ops">Giám sát mô hình</button>
   </div>
 
   <!-- TAB 1: DAILY USAGE -->
@@ -447,21 +545,22 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
     <div class="banner info" id="trustBanner"></div>
 
     <div class="card">
-      <h3 id="planHeading">Kế hoạch chuẩn bị</h3>
+      <h3><span id="planHeading"></span> <button class="spd" id="planInfo" aria-label="Ý nghĩa dự báo" aria-expanded="false" aria-controls="planNote">ⓘ</button></h3>
+      <div class="sub" id="planNote" hidden>Dự báo nhu cầu, không phải số lượng cần đặt hàng.</div>
       <div class="sub" id="planSub"></div>
       <div class="grid-3">
         <div class="kpi">
-          <div class="lbl">Cận dưới 10% (Q10)</div>
+          <div class="lbl">Cận dưới</div>
           <div class="val" id="planLo">—</div>
           <div class="delta" id="planLoDelta">—</div>
         </div>
         <div class="kpi">
-          <div class="lbl">Dự báo trung vị (Q50)</div>
+          <div class="lbl">Dự báo trung vị</div>
           <div class="val" id="planMed">—</div>
           <div class="delta" id="planMedDelta">—</div>
         </div>
         <div class="kpi">
-          <div class="lbl">Cận trên 90% (Q90)</div>
+          <div class="lbl">Cận trên</div>
           <div class="val" id="planHi">—</div>
           <div class="delta" id="planHiDelta">—</div>
         </div>
@@ -476,17 +575,17 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
         <div class="delta" id="dSubMae">—</div>
       </div>
       <div class="kpi">
-        <div class="lbl">Ngày thực tế &gt; Q90</div>
+        <div class="lbl">Vượt cận trên</div>
         <div class="val" id="dValOver">—</div>
         <div class="delta" id="dSubOver">—</div>
       </div>
       <div class="kpi">
-        <div class="lbl">Ngày thực tế &lt; Q10</div>
+        <div class="lbl">Dưới cận dưới</div>
         <div class="val" id="dValUnder">—</div>
         <div class="delta" id="dSubUnder">—</div>
       </div>
       <div class="kpi">
-        <div class="lbl">Nằm trong khoảng [Q10–Q90]</div>
+        <div class="lbl">Trong khoảng dự báo</div>
         <div class="val" id="dValCov">—</div>
         <div class="delta" id="dSubCov">—</div>
       </div>
@@ -501,10 +600,10 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
         </div>
       </div>
       <div class="legend">
-        <span class="leg-item"><span class="swatch" style="background:var(--forecast);"></span>Dự báo Q50 (+ dải Q10–Q90)</span>
+        <span class="leg-item"><span class="swatch" style="background:var(--forecast);"></span>Dự báo và khoảng dự báo</span>
         <span class="leg-item"><span class="swatch" style="background:var(--actual);"></span>Thực tế</span>
-        <span class="leg-item"><span class="dot-sw" style="background:var(--stockout);"></span>Vượt Q90</span>
-        <span class="leg-item"><span class="dot-sw" style="background:var(--raw);"></span>Dưới Q10</span>
+        <span class="leg-item"><span class="dot-sw" style="background:var(--stockout);"></span>Vượt cận trên</span>
+        <span class="leg-item"><span class="dot-sw" style="background:var(--raw);"></span>Dưới cận dưới</span>
       </div>
       <div class="chart-box">
         <canvas class="plot" id="mainCanvas" height="270"></canvas>
@@ -517,8 +616,8 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
       <div class="tbl-wrap">
         <table>
           <thead><tr>
-            <th>Ngày</th><th>Thực tế</th><th>Kế hoạch (Q50)</th>
-            <th>Khoảng [Q10–Q90]</th><th>Chênh lệch</th><th>Đánh giá</th>
+            <th>Ngày</th><th>Thực tế</th><th>Dự báo</th>
+            <th>Khoảng dự báo</th><th>Chênh lệch</th><th>Đánh giá</th>
           </tr></thead>
           <tbody id="ledgerBody"></tbody>
         </table>
@@ -528,6 +627,7 @@ def render_smooth_replay_html(bundle: dict[str, Any], dark: bool = False) -> str
 
   <!-- TAB 2: OPERATOR MONITORING -->
   <div class="panel" id="panel-ops">
+    <div class="sub" id="opsDate"></div>
     <div class="grid-4">
       <div class="kpi">
         <div class="lbl">Raw Pinball loss (28 ngày)</div>
@@ -744,7 +844,15 @@ const BUNDLE = {safe_json};
   let frac = 0;
   let mainGeom = null;
 
-  const $ = id => document.getElementById(id);
+  // The Streamlit host provides one slot. Keep the same controls and event
+  // handlers in the standalone document when the slot is absent.
+  const slot = window.frameElement && parent.document.getElementById("bc-transport");
+  const dock = slot && (slot.shadowRoot || slot.attachShadow({{mode:"open"}}));
+  if (dock) {{
+    slot.classList.toggle("dark", document.body.classList.contains("dark"));
+    dock.replaceChildren(document.querySelector("style").cloneNode(true), document.querySelector(".deck"));
+  }}
+  const $ = id => document.getElementById(id) || dock?.getElementById(id);
   const scrubber = $("scrubber");
   scrubber.max = Math.max(0, fc.length - 1);
   scrubber.value = idx;
@@ -899,6 +1007,7 @@ const BUNDLE = {safe_json};
 
     const curKind = (meta.version_kinds && meta.version_kinds[curFc.v]) || meta.champion_kind || "—";
     $("pillDate").textContent = dowName + ", " + fmtDMY(ds);
+    $("opsDate").textContent = fmtDMY(ds) + " · Champion v" + curFc.v;
     $("pillChamp").textContent = "Champion v" + curFc.v + " (" + curKind + ")";
     scrubber.value = idx;
     scrubber.setAttribute("aria-valuetext", fmtDMY(ds));
@@ -988,46 +1097,40 @@ const BUNDLE = {safe_json};
     // ---------- TAB 1: DAILY USAGE ----------
     if (activeTab === "daily") {{
       const tb = $("trustBanner");
-      if (n28 < 7) {{
-        tb.className = "banner info";
-        tb.innerHTML = `<strong class="title">ℹ️ Chưa đủ lịch sử đối chiếu (dưới 7 ngày)</strong>Mới đối chiếu được ${{n28}} ngày thực tế. Đây là bản ghi mô phỏng lịch sử — theo dõi thận trọng khi số liệu còn ít.`;
-      }} else if (over28 >= kCrit || (cov28 != null && cov28 < 0.65) || recentCritical) {{
-        tb.className = "banner critical";
-        tb.innerHTML = `<strong class="title">🔴 Độ tin cậy dự báo gần đây thấp</strong>Trong ${{n28}} ngày gần nhất, nhu cầu thực tế vượt cận trên Q90 <b>${{over28}}/${{n28}} ngày</b> (vượt cao nhất <b>+${{Math.round(maxSf)}} ${{esc(unit)}}</b>) và chỉ <b>${{Math.round(cov28 * 100)}}%</b> số ngày nằm trong khoảng dự báo danh nghĩa 80%. <b>Đây là dự báo nhu cầu, không phải số lượng cần đặt hàng.</b>`;
-      }} else if (over28 >= kWarn || (cov28 != null && cov28 < 0.72) || recentAny) {{
-        tb.className = "banner warning";
-        tb.innerHTML = `<strong class="title">🟠 Biến động nhu cầu gần đây đang tăng</strong>Trong ${{n28}} ngày gần nhất, nhu cầu thực tế vượt cận trên Q90 <b>${{over28}}/${{n28}} ngày</b> (vượt cao nhất <b>+${{Math.round(maxSf)}} ${{esc(unit)}}</b>), độ phủ khoảng dự báo đạt <b>${{Math.round(cov28 * 100)}}%</b>. <b>Đây là dự báo nhu cầu, không phải số lượng cần đặt hàng.</b>`;
-      }} else {{
-        tb.className = "banner ok";
-        tb.innerHTML = `<strong class="title">🟢 Độ tin cậy dự báo gần đây ổn định</strong>Trong ${{n28}} ngày gần nhất, khoảng dự báo phủ <b>${{Math.round(cov28 * 100)}}%</b> số ngày (<b>${{over28}}/${{n28}} ngày</b> vượt Q90). Đây là dự báo nhu cầu tham khảo, không phải số lượng cần đặt hàng.`;
-      }}
+      const critical = over28 >= kCrit || (cov28 != null && cov28 < 0.65) || recentCritical;
+      const warning = over28 >= kWarn || (cov28 != null && cov28 < 0.72) || recentAny;
+      const level = n28 < 7 ? "info" : critical ? "critical" : warning ? "warning" : "ok";
+      const titles = {{info:"Chưa đủ dữ liệu", critical:"Độ tin cậy thấp", warning:"Cần theo dõi", ok:"Độ tin cậy ổn định"}};
+      tb.className = "banner " + level;
+      const stats = n28 < 7 ? `Đã đối chiếu ${{n28}}/7 ngày`
+        : `Trong khoảng ${{Math.round(cov28 * 100)}}% · Vượt cận trên ${{over28}}/${{n28}} ngày`;
+      tb.innerHTML = `<strong>${{titles[level]}}</strong> · ${{stats}}`;
 
       const loT = effLo(curFc), hiT = effHi(curFc);
-      const isCal = curFc.slo != null && curFc.shi != null;
       const lastDataD = mHist.length ? fmtDMY(mHist[mHist.length - 1].d) : "—";
-      $("planHeading").textContent = "Mô phỏng ngày " + dowName + ", " + fmtDMY(ds);
-      $("planSub").textContent = "Dữ liệu thực tế đến " + lastDataD + " · " + (isCal ? "Khoảng danh nghĩa 80% đã hiệu chỉnh CQR" : "Khoảng dự báo danh nghĩa 80% gốc") + " · Đây là dự báo nhu cầu, không phải số lượng cần đặt hàng.";
+      $("planHeading").textContent = dowName + ", " + fmtDMY(ds);
+      $("planSub").textContent = `Thực tế đến ${{lastDataD}} · Khoảng dự báo ${{Math.round(nominal * 100)}}%`;
       $("planLo").textContent = Math.round(loT) + " " + unit;
-      $("planLoDelta").textContent = Math.round(loT - curFc.f) + " " + unit + " so với Q50";
+      $("planLoDelta").textContent = Math.round(loT - curFc.f) + " " + unit + " so với trung vị";
       $("planMed").textContent = Math.round(curFc.f) + " " + unit;
       $("planMedDelta").textContent = mean7 != null
         ? ((curFc.f - mean7) >= 0 ? "+" : "") + (curFc.f - mean7).toFixed(1) + " so với TB 7 ngày (" + Math.round(mean7) + " " + unit + ")"
         : "Chưa có TB 7 ngày";
       $("planHi").textContent = Math.round(hiT) + " " + unit;
-      $("planHiDelta").textContent = "+" + Math.round(hiT - curFc.f) + " " + unit + " trên Q50";
+      $("planHiDelta").textContent = "+" + Math.round(hiT - curFc.f) + " " + unit + " trên trung vị";
       $("planFoot").textContent = (dowMean != null ? "TB " + sameDow.length + " " + dowName + " gần nhất: " + Math.round(dowMean) + " " + unit + " · " : "") +
-        "Độ rộng khoảng dự báo: " + Math.round(hiT - loT) + " " + unit + " (không phản ánh tồn kho hay lịch cung ứng)";
+        "Độ rộng " + Math.round(hiT - loT) + " " + unit;
 
       $("dLblMae").textContent = "Sai số tuyệt đối TB (" + n28 + " ngày)";
-      $("dValMae").textContent = mae != null ? "±" + mae.toFixed(1) + " " + unit : "—";
+      $("dValMae").textContent = mae != null ? mae.toFixed(1) + " " + unit : "—";
       $("dSubMae").textContent = medAE != null ? "Trung vị sai số: " + medAE.toFixed(1) + " " + unit : "Đang chờ thực tế";
       $("dValOver").textContent = n28 ? over28 + " / " + n28 + " ngày" : "—";
       $("dSubOver").textContent = over28 > 0 ? "Vượt cao nhất: +" + Math.round(maxSf) + " " + unit : (n28 ? "Không có ngày vượt" : "—");
       $("dSubOver").className = "delta" + (over28 > 3 ? " bad" : "");
       $("dValUnder").textContent = n28 ? under28 + " / " + n28 + " ngày" : "—";
-      $("dSubUnder").textContent = n28 ? "Danh nghĩa ~10% (~" + Math.round(0.1 * n28) + " ngày)" : "—";
+      $("dSubUnder").textContent = n28 ? "Mức dự kiến " + Math.round((1 - nominal) * 50) + "%" : "—";
       $("dValCov").textContent = cov28 != null ? Math.round(cov28 * 100) + "%" : "—";
-      $("dSubCov").textContent = cov28 != null ? ((cov28 - nominal) >= 0 ? "+" : "") + Math.round((cov28 - nominal) * 100) + "% vs danh nghĩa " + Math.round(nominal * 100) + "%" + (avgW != null ? " · rộng " + avgW.toFixed(0) : "") : "—";
+      $("dSubCov").textContent = cov28 != null ? ((cov28 - nominal) >= 0 ? "+" : "") + Math.round((cov28 - nominal) * 100) + " điểm % so với mục tiêu " + Math.round(nominal * 100) + "%" + (avgW != null ? " · rộng " + avgW.toFixed(0) : "") : "—";
 
       drawMainChart(mHist, curFc);
 
@@ -1512,6 +1615,10 @@ const BUNDLE = {safe_json};
     rafId = requestAnimationFrame(tick);
   }}
 
+  $("planInfo").onclick = () => {{
+    $("planNote").hidden = !$("planNote").hidden;
+    $("planInfo").setAttribute("aria-expanded", !$("planNote").hidden);
+  }};
   $("btnPlay").onclick = () => {{
     if (direction) return stopPlay();
     if (idx === fc.length - 1) setIdx(0);
@@ -1570,12 +1677,12 @@ const BUNDLE = {safe_json};
     const lo = effLo(p), hi = effHi(p);
     const tip = $("mainTip");
     if (p.isNext) {{
-      tip.innerHTML = `<b>${{fmtDMY(p.d)}} (Dự báo mục tiêu)</b><br/>Q50: ${{fmtNum(p.f)}} · [Q10–Q90]: ${{Math.round(lo)}}–${{Math.round(hi)}}`;
+      tip.innerHTML = `<b>${{fmtDMY(p.d)}} (Dự báo mục tiêu)</b><br/>Dự báo: ${{fmtNum(p.f)}} · Khoảng: ${{Math.round(lo)}}–${{Math.round(hi)}}`;
     }} else {{
       let stTxt = "✅ Trong khoảng";
-      if (p.a > hi) stTxt = `<span class="tag-bad">🔴 Vượt Q90 (+${{(p.a - hi).toFixed(1)}})</span>`;
-      else if (p.a < lo) stTxt = `<span class="tag-low">🔵 Dưới Q10 (−${{(lo - p.a).toFixed(1)}})</span>`;
-      tip.innerHTML = `<b>${{fmtDMY(p.d)}}</b><br/>Thực tế: <b>${{Math.round(p.a)}}</b> · Q50: ${{fmtNum(p.f)}}<br/>[Q10–Q90]: ${{Math.round(lo)}}–${{Math.round(hi)}}<br/>${{stTxt}}`;
+      if (p.a > hi) stTxt = `<span class="tag-bad">🔴 Vượt cận trên (+${{(p.a - hi).toFixed(1)}})</span>`;
+      else if (p.a < lo) stTxt = `<span class="tag-low">🔵 Dưới cận dưới (−${{(lo - p.a).toFixed(1)}})</span>`;
+      tip.innerHTML = `<b>${{fmtDMY(p.d)}}</b><br/>Thực tế: <b>${{Math.round(p.a)}}</b> · Dự báo: ${{fmtNum(p.f)}}<br/>Khoảng: ${{Math.round(lo)}}–${{Math.round(hi)}}<br/>${{stTxt}}`;
     }}
     tip.style.display = "block";
     const leftPx = Math.min(rect.width - 190, Math.max(8, mainGeom.xOf(pi) + 12));

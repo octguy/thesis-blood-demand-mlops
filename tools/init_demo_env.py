@@ -15,6 +15,7 @@ Example (disposable directory):
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -23,6 +24,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
+import mlflow
 import pandas as pd
 import yaml
 from mlflow.exceptions import MlflowException
@@ -126,6 +128,42 @@ def _build_prod_adaptive6_config(base_cfg: Path, tmp_dir: Path) -> Path:
     return out
 
 
+def _log_replay_results(ctx) -> None:
+    """Attach only observed outcomes at this replay cutoff to the corresponding runs."""
+    client = ctx.registry.client
+    for row in ctx.store.query(
+        """SELECT model_version, MIN(date) AS first, MAX(date) AS last,
+                  COUNT(*) AS days, AVG(score) AS pinball, AVG(abs_error) AS mae,
+                  AVG(COALESCE(served_covered, covered)) AS coverage
+           FROM monitoring WHERE actual IS NOT NULL GROUP BY model_version"""
+    ):
+        run_id = client.get_model_version(ctx.registry.name, row["model_version"]).run_id
+        mlflow.log_metrics(
+            {f"replay_champion_{k}": row[k] for k in ("days", "pinball", "mae", "coverage")},
+            run_id=run_id,
+        )
+        client.set_tag(run_id, "replay_champion_start", row["first"])
+        client.set_tag(run_id, "replay_champion_end", row["last"])
+
+    for event in ctx.store.query(
+        "SELECT * FROM model_events WHERE event IN ('promote', 'reject')"
+    ):
+        detail = json.loads(event["details"])
+        if "shadow_days" not in detail:
+            continue
+        run_id = client.get_model_version(ctx.registry.name, event["model_version"]).run_id
+        mlflow.log_metrics(
+            {
+                "shadow_days": detail["shadow_days"],
+                "shadow_pinball": detail["challenger_pinball"],
+                "shadow_champion_pinball": detail["champion_pinball"],
+            },
+            run_id=run_id,
+        )
+        client.set_tag(run_id, "shadow_decision", event["event"])
+        client.set_tag(run_id, "shadow_decision_date", event["date"])
+
+
 def init_demo_env(
     config_path: str | Path,
     out_dir: str | Path,
@@ -183,6 +221,7 @@ def init_demo_env(
             bootstrap(pctx, sim_start)
             for day in pd.date_range(sim_start, sim_end, freq="D"):
                 run_day(pctx, str(day.date()))
+            _log_replay_results(pctx)
             pctx.store.set_state(
                 {
                     "run_mode": "demo",
@@ -217,6 +256,7 @@ def init_demo_env(
         try:
             for day in pd.date_range(sim_start, target, freq="D"):
                 run_day(rctx, str(day.date()))
+            _log_replay_results(rctx)
             rctx.store.set_state(
                 {
                     "run_mode": "demo",

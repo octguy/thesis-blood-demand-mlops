@@ -290,12 +290,36 @@ def test_gate_scores_only_days_the_champion_did_not_train_on(ops_config):
     ctx = load_context(cfg, reset=True, store_path=tmp / "g.db")
     ctx.registry.name = "g_model"
     bootstrap(ctx, "2019-01-01")
+    def run_data(version):
+        client = ctx.registry.client
+        model = client.get_model_version(ctx.registry.name, version)
+        return client.get_run(model.run_id).data
+
+    initial = run_data("1")
+    assert initial.params["evaluation"] == "initial_validation"
+    assert initial.metrics["backtest_days"] == 31
+    assert initial.metrics["backtest_pinball"] == pytest.approx(ctx.store.get_state()["reference_score"])
+    assert 0 <= initial.metrics["backtest_served_coverage"] <= 1
+    inputs = set(initial.params["selected_columns"].split(","))
+    unused = initial.params["unused_in_splits"]
+    assert int(initial.params["n_split_features"]) == len(inputs) - (
+        0 if unused == "(none)" else len(unused.split(","))
+    )
     catch_up(ctx, "2019-01-20")
     ctx.store.set_state({"champion_trained_until": "2019-01-15"})
     ctx.store.commit()
     run_day(ctx, "2019-01-21")  # 20 ngày từ lần train đầu → train lại theo lịch
     gate = ctx.store.query("SELECT details FROM model_events WHERE event LIKE 'gate_%'")
     assert [json.loads(g["details"])["gate_days"] for g in gate] == [6]
+    details = json.loads(gate[0]["details"])
+    candidate = run_data("2")
+    assert candidate.params["evaluation"] == "quality_gate"
+    assert candidate.params["evaluation_start"] == "2019-01-15"
+    assert candidate.params["evaluation_end"] == "2019-01-20"
+    assert candidate.metrics["backtest_days"] == 6
+    assert round(candidate.metrics["backtest_pinball"], 3) == details["candidate_pinball"]
+    assert round(candidate.metrics["gate_champion_pinball"], 3) == details["champion_pinball"]
+    assert "backtest_served_coverage" not in candidate.metrics
 
 
 def test_run_day_refuses_skipped_or_repeated_days(ops_config):

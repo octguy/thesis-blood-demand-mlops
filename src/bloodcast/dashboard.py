@@ -26,8 +26,8 @@ import streamlit as st
 API = os.environ.get("BLOODCAST_API_URL", "http://127.0.0.1:8000")
 REFRESH = os.environ.get("DASHBOARD_REFRESH", "10s")
 
-TAB_DAILY = "🏥 Kế hoạch hằng ngày (Daily Usage)"
-TAB_OPS = "⚙️ Giám sát & Vòng đời MLOps (Operator Monitoring)"
+TAB_DAILY = "Dự báo ngày"
+TAB_OPS = "Giám sát mô hình"
 
 # Bảng màu tham chiếu (thân thiện người mù màu) + màu nhấn tiết chế cho cảnh báo & Challenger.
 PALETTE = {
@@ -197,16 +197,16 @@ def describe_run_status(state: dict) -> tuple[str, str]:
     if completed:
         return (
             "completed",
-            f"Chế độ demo replay — đã hoàn tất ({ops_start} → {ops_end}).",
+            f"Lịch sử · {ops_start} – {ops_end}",
         )
     # A live run can retain the simulation cutoff from its bootstrap config.
     if run_mode == "demo" or (run_mode != "live" and ops_end):
         tail = f" / kết thúc: {ops_end}" if ops_end else ""
         return (
             "running_demo",
-            f"Chế độ demo replay — đang chạy (đêm gần nhất: {last_run or 'chưa chạy'}{tail}).",
+            f"Lịch sử · {last_run or 'chưa chạy'}{tail}",
         )
-    return ("live", f"Chế độ live — đêm gần nhất: {last_run or 'chưa chạy'}.")
+    return ("live", f"Cập nhật {last_run or '–'}")
 
 
 def format_event_details(details_json: str) -> str:
@@ -364,11 +364,8 @@ def assess_operational_trust(
     if n < 7:
         return {
             "level": "info",
-            "title": "ℹ️ Chưa đủ lịch sử đối chiếu (dưới 7 ngày)",
-            "message": (
-                f"Hệ thống mới đối chiếu được {n} ngày thực tế. "
-                "Nên theo dõi thận trọng và ưu tiên chuẩn bị gần cận trên (Q90) trong giai đoạn khởi động."
-            ),
+            "title": "Chưa đủ dữ liệu",
+            "message": f"Đã đối chiếu {n}/7 ngày",
         }
 
     active_alerts = {
@@ -378,7 +375,6 @@ def assess_operational_trust(
     }
     misses = int(summary.get("upper_misses") or 0)
     cov = summary.get("served_coverage")
-    max_sf = float(summary.get("max_shortfall") or 0.0)
     k_crit = upper_miss_threshold if upper_miss_threshold is not None else 6
     k_warn = max(4, k_crit - 2)
 
@@ -388,46 +384,17 @@ def assess_operational_trust(
         or ("error_too_high", "CRITICAL") in active_alerts
     )
     if is_critical:
-        cov_txt = f"{cov:.0%}" if cov is not None else "—"
-        return {
-            "level": "critical",
-            "title": "🔴 Độ tin cậy dự báo gần đây thấp",
-            "message": (
-                f"Trong {n} ngày gần nhất, nhu cầu thực tế vượt cận trên Q90 **{misses}/{n} ngày** "
-                f"(vượt cao nhất **+{max_sf:.0f} đơn vị**); khoảng dự báo danh nghĩa chỉ phủ **{cov_txt}** số ngày. "
-                "Đây là dự báo nhu cầu, không phải số lượng cần đặt hàng — lưu ý đọc kỹ mức sai số gần đây "
-                "và dùng quy trình đánh giá của nhân viên khi quyết định tồn kho. "
-                "*(Đèn độ tin cậy hiển thị tách biệt với luật kích hoạt huấn luyện lại tự động.)*"
-            ),
-        }
+        level, title = "critical", "Độ tin cậy thấp"
+    elif misses >= k_warn or (cov is not None and cov < 0.72) or active_alerts:
+        level, title = "warning", "Cần theo dõi"
+    else:
+        level, title = "ok", "Độ tin cậy ổn định"
 
-    is_warning = (
-        misses >= k_warn
-        or (cov is not None and cov < 0.72)
-        or bool(active_alerts)
-    )
-    if is_warning:
-        cov_txt = f"{cov:.0%}" if cov is not None else "—"
-        return {
-            "level": "warning",
-            "title": "🟠 Biến động nhu cầu gần đây đang tăng",
-            "message": (
-                f"Trong {n} ngày gần nhất, nhu cầu thực tế vượt cận trên Q90 **{misses}/{n} ngày** "
-                f"(vượt cao nhất **+{max_sf:.0f} đơn vị**); khoảng dự báo phủ **{cov_txt}** số ngày. "
-                "Đây là dự báo nhu cầu, không phải số lượng cần đặt hàng — cần cân nhắc độ bất định cao hơn bình thường. "
-                "*(Đèn độ tin cậy hiển thị tách biệt với luật kích hoạt huấn luyện lại tự động.)*"
-            ),
-        }
-
-    cov_txt = f"{cov:.0%}" if cov is not None else "—"
+    coverage = f"{cov:.0%}" if cov is not None else "—"
     return {
-        "level": "ok",
-        "title": "🟢 Độ tin cậy dự báo gần đây ổn định",
-        "message": (
-            f"Trong {n} ngày gần nhất, khoảng dự báo phủ **{cov_txt}** số ngày "
-            f"(**{misses}/{n} ngày** vượt cận trên Q90). "
-            "Đây là dự báo nhu cầu tham khảo, không phải số lượng cần đặt hàng."
-        ),
+        "level": level,
+        "title": title,
+        "message": f"Trong khoảng {coverage} · Vượt cận trên {misses}/{n} ngày",
     }
 
 
@@ -436,9 +403,9 @@ def build_operational_ledger(mon: pd.DataFrame, days: int = 14) -> pd.DataFrame:
     cols = [
         "Ngày",
         "Thực tế",
-        "Kế hoạch (Q50)",
-        "Khoảng kế hoạch [Q10–Q90]",
-        "Chênh lệch (TT − Q50)",
+        "Dự báo",
+        "Khoảng dự báo",
+        "Thực tế − dự báo",
         "Đánh giá",
     ]
     if mon is None or len(mon) == 0:
@@ -469,9 +436,9 @@ def build_operational_ledger(mon: pd.DataFrame, days: int = 14) -> pd.DataFrame:
             {
                 "Ngày": f"{_VN_WEEKDAYS_SHORT[int(dt.day_of_week)]} · {dt.strftime('%d/%m/%Y')}",
                 "Thực tế": round(actual, 0),
-                "Kế hoạch (Q50)": round(fc, 1),
-                "Khoảng kế hoạch [Q10–Q90]": f"{lo:.0f}–{hi:.0f}",
-                "Chênh lệch (TT − Q50)": f"{diff:+.1f}",
+                "Dự báo": round(fc, 1),
+                "Khoảng dự báo": f"{lo:.0f}–{hi:.0f}",
+                "Thực tế − dự báo": f"{diff:+.1f}",
                 "Đánh giá": status,
             }
         )
@@ -677,12 +644,12 @@ def forecast_vs_actual(
         value_name="units",
     )
     long["Chuỗi"] = long["series"].map(
-        {"forecast": "Dự báo (Q50)", "actual": "Thực tế"}
+        {"forecast": "Dự báo", "actual": "Thực tế"}
     )
     color = alt.Color(
         "Chuỗi:N",
         scale=alt.Scale(
-            domain=["Dự báo (Q50)", "Thực tế"], range=[c["forecast"], c["actual"]]
+            domain=["Dự báo", "Thực tế"], range=[c["forecast"], c["actual"]]
         ),
         legend=alt.Legend(orient="top", title=None),
     )
@@ -703,7 +670,7 @@ def forecast_vs_actual(
                 tooltip=[
                     alt.Tooltip("date:T", title="Ngày", format="%d/%m/%Y"),
                     alt.Tooltip("actual_f:Q", title="Thực tế", format=".0f"),
-                    alt.Tooltip("upper:Q", title="Cận trên (Q90)", format=".1f"),
+                    alt.Tooltip("upper:Q", title="Cận trên", format=".1f"),
                     alt.Tooltip("status_txt:N", title="Cảnh báo"),
                 ],
             )
@@ -720,7 +687,7 @@ def forecast_vs_actual(
                 tooltip=[
                     alt.Tooltip("date:T", title="Ngày", format="%d/%m/%Y"),
                     alt.Tooltip("actual_f:Q", title="Thực tế", format=".0f"),
-                    alt.Tooltip("lower:Q", title="Cận dưới (Q10)", format=".1f"),
+                    alt.Tooltip("lower:Q", title="Cận dưới", format=".1f"),
                     alt.Tooltip("status_txt:N", title="Ghi chú"),
                 ],
             )
@@ -740,9 +707,9 @@ def forecast_vs_actual(
             tooltip=[
                 alt.Tooltip("date:T", title="Ngày", format="%d/%m/%Y"),
                 alt.Tooltip("actual_f:Q", title="Thực tế", format=".0f"),
-                alt.Tooltip("forecast:Q", title="Dự báo (Q50)", format=".1f"),
-                alt.Tooltip("lower:Q", title="Cận dưới (Q10)", format=".1f"),
-                alt.Tooltip("upper:Q", title="Cận trên (Q90)", format=".1f"),
+                alt.Tooltip("forecast:Q", title="Dự báo", format=".1f"),
+                alt.Tooltip("lower:Q", title="Cận dưới", format=".1f"),
+                alt.Tooltip("upper:Q", title="Cận trên", format=".1f"),
                 alt.Tooltip("status_txt:N", title="Đánh giá"),
             ],
         )
@@ -787,9 +754,9 @@ def forecast_vs_actual(
                 tooltip=[
                     alt.Tooltip("label:N", title="Mốc"),
                     alt.Tooltip("date:T", title="Ngày", format="%d/%m/%Y"),
-                    alt.Tooltip("forecast:Q", title="Kế hoạch (Q50)", format=".1f"),
-                    alt.Tooltip("lower:Q", title="Tối thiểu (Q10)", format=".1f"),
-                    alt.Tooltip("upper:Q", title="An toàn (Q90)", format=".1f"),
+                    alt.Tooltip("forecast:Q", title="Dự báo", format=".1f"),
+                    alt.Tooltip("lower:Q", title="Cận dưới", format=".1f"),
+                    alt.Tooltip("upper:Q", title="Cận trên", format=".1f"),
                 ],
             )
         )
@@ -1188,12 +1155,13 @@ def _render_features(info: dict) -> None:
         if info["explicit"]
         else "toàn bộ features từ pipeline"
     )
-    st.markdown(f"**Features ({n}):** {scope}")
+    st.markdown(f"**{n} biến đầu vào** · {scope}")
     formatted = ", ".join(f"`{col}`" for col in cols)
     if len(cols) <= 8:
         st.markdown(formatted)
     else:
-        with st.expander(f"Xem danh sách {n} features"):
+        with st.expander(f"Xem {n} biến đầu vào"):
+            st.caption("MLflow · selected_columns là đầu vào. Với cây gradient boosting, n_split_features đếm biến đã dùng để chia nhánh.")
             st.markdown(formatted)
 
 
@@ -1223,17 +1191,19 @@ def _render_model_cards(
             st.markdown(f"#### Champion đang phục vụ — `v{state.get('champion')}`")
             st.markdown(
                 f"**Model kind:** `{champ_info['kind']}` · "
-                f"**Dữ liệu huấn luyện:** trước `{state.get('champion_trained_until') or '–'}` (exclusive)"
+                f"**Huấn luyện với dữ liệu trước** `{state.get('champion_trained_until') or '–'}`"
             )
             ref_parts = []
             if ref_score is not None:
-                ref_parts.append(f"Pinball val `{float(ref_score):.2f}`")
+                ref_parts.append(f"Pinball ban đầu `{float(ref_score):.2f}`")
             if ref_cov is not None:
-                ref_parts.append(f"Raw cov val `{float(ref_cov):.0%}`")
+                ref_parts.append(f"Độ phủ gốc ban đầu `{float(ref_cov):.0%}`")
             if cqr_shift is not None:
                 ref_parts.append(f"Độ nới CQR hiện tại `{cqr_shift:+.1f}` {unit}")
             if ref_parts:
                 st.caption(" · ".join(ref_parts))
+            if state.get("registered_model"):
+                st.caption(f"MLflow · `{state['registered_model']}` · v{state['champion']}")
             _render_features(champ_info)
 
     with col_chall:
@@ -1337,7 +1307,7 @@ def _summarize_step_feedback(res: dict[str, Any]) -> str:
 
 
 def _render_lab_controls(demo_controls: bool) -> None:
-    with st.sidebar:
+    with st.container(gap="small"):
         if not demo_controls:
             st.caption(
                 "Dev Sandbox ở chế độ chỉ đọc (chưa bật `BLOODCAST_DEMO_CONTROLS=1`)."
@@ -1345,7 +1315,7 @@ def _render_lab_controls(demo_controls: bool) -> None:
             return
 
         st.divider()
-        st.subheader("Điều khiển Live (SQLite + MLflow)")
+        st.caption("Dev Sandbox · Thao tác thay đổi dữ liệu Dev")
 
         c_step, c_w = st.columns(2)
         with c_step:
@@ -1397,7 +1367,7 @@ def _render_lab_controls(demo_controls: bool) -> None:
                 st.rerun()
 
         st.divider()
-        st.subheader("Thử nghiệm Challenger")
+        st.markdown("**Thử nghiệm Challenger**")
         try:
             presets = _fetch_presets()
         except Exception:
@@ -1457,8 +1427,6 @@ def _render_planning_view(
     c: dict,
     unit: str,
     last_scored_date: str | None = None,
-    n_forecasts: int | None = None,
-    n_scored: int | None = None,
 ) -> None:
     """View 1: Góc nhìn tham khảo nhu cầu hằng ngày (không đưa ra cam kết tồn kho / đặt hàng)."""
     upper_th = infer_upper_miss_threshold(state, alerts)
@@ -1486,7 +1454,7 @@ def _render_planning_view(
             )
 
     # 1. Observed Reliability Banner
-    msg = f"**{trust['title']}**\n\n{trust['message']}"
+    msg = f"**{trust['title']}** · {trust['message']}"
     if trust["level"] == "critical":
         st.error(msg)
     elif trust["level"] == "warning":
@@ -1497,29 +1465,18 @@ def _render_planning_view(
         st.info(msg)
 
     # 2. Target-date Demand Forecast Card (no replenishment/safety guarantee)
-    cal_note = (
-        "khoảng dự báo danh nghĩa 80% đã hiệu chỉnh CQR"
-        if summary["calibrated"]
-        else "khoảng dự báo danh nghĩa 80% gốc từ mô hình"
-    )
-    heading_prefix = "Mô phỏng ngày" if is_replay else "Dự báo nhu cầu ngày"
-    counts_txt = ""
-    if n_forecasts is not None and n_scored is not None:
-        counts_txt = f" · Đã chấm `{n_scored}/{n_forecasts}` ngày dự báo"
+    cutoff = pd.Timestamp(data_cutoff).strftime("%d/%m/%Y") if data_cutoff else "—"
     with st.container(border=True):
         st.subheader(
-            f"{heading_prefix} {summary['target_weekday']}, {dt_txt}"
+            f"{summary['target_weekday']}, {dt_txt}",
+            help="Dự báo nhu cầu, không phải số lượng cần đặt hàng.",
         )
-        st.caption(
-            f"Dữ liệu thực tế đến: `{data_cutoff or '–'}`{counts_txt} · "
-            f"Ngày mục tiêu dự báo: `{summary['target_date']}` · "
-            f"Hiển thị {cal_note}. **Đây là dự báo nhu cầu, không phải số lượng cần đặt hàng.**"
-        )
+        st.caption(f"Thực tế đến {cutoff} · Khoảng dự báo {summary['nominal_coverage']:.0%}")
         p1, p2, p3 = st.columns(3)
         p1.metric(
-            "Cận dưới 10% (Q10)",
+            "Cận dưới",
             f"{summary['served_lower']:.0f} {unit}",
-            f"{summary['served_lower'] - summary['forecast']:+.0f} {unit} so với Q50",
+            f"{summary['served_lower'] - summary['forecast']:+.0f} {unit} so với trung vị",
             delta_color="off",
         )
         delta_q50 = None
@@ -1527,15 +1484,15 @@ def _render_planning_view(
             d7 = summary["forecast"] - summary["mean_7d"]
             delta_q50 = f"{d7:+.1f} so với TB 7 ngày ({summary['mean_7d']:.0f} {unit})"
         p2.metric(
-            "Dự báo trung vị (Q50)",
+            "Dự báo trung vị",
             f"{summary['forecast']:.0f} {unit}",
             delta_q50,
             delta_color="off",
         )
         p3.metric(
-            "Cận trên 90% (Q90)",
+            "Cận trên",
             f"{summary['served_upper']:.0f} {unit}",
-            f"+{summary['buffer_units']:.0f} {unit} trên Q50",
+            f"+{summary['buffer_units']:.0f} {unit} trên trung vị",
             delta_color="off",
         )
 
@@ -1546,45 +1503,40 @@ def _render_planning_view(
                 f"**{summary['same_dow_mean']:.0f} {unit}**"
             )
         cap_parts.append(
-            f"Độ rộng khoảng dự báo: **{summary['band_width']:.0f} {unit}** "
-            f"(phân vị danh nghĩa Q10–Q90, không phản ánh tồn kho hay lịch cung ứng)"
+            f"Độ rộng **{summary['band_width']:.0f} {unit}**"
         )
         st.caption(" · ".join(cap_parts))
 
         with st.expander("Đối chiếu số liệu với tồn kho hiện có (tham khảo)"):
             stock = st.number_input(
-                f"Số {unit} tiểu cầu khả dụng hiện tại:",
+                f"Tồn kho khả dụng ({unit})",
                 min_value=0.0,
-                value=float(round(summary["forecast"])),
+                value=None,
+                placeholder="Nhập tồn kho thực tế",
                 step=1.0,
-                key=f"stock_input_{env}",
+                key=f"stock_input_{env}_{dt_txt}",
             )
-            gap_q10 = stock - summary["served_lower"]
-            gap_q50 = stock - summary["forecast"]
-            gap_q90 = stock - summary["served_upper"]
-            st.markdown(
-                f"- So với **Q10** (`{summary['served_lower']:.0f} {unit}`): `{gap_q10:+.0f} {unit}`\n"
-                f"- So với **Q50** (`{summary['forecast']:.0f} {unit}`): `{gap_q50:+.0f} {unit}`\n"
-                f"- So với **Q90** (`{summary['served_upper']:.0f} {unit}`): `{gap_q90:+.0f} {unit}`"
-            )
+            if stock is not None:
+                for label, key in (("Cận dưới", "served_lower"), ("Trung vị", "forecast"), ("Cận trên", "served_upper")):
+                    st.write(f"Tồn kho − {label.lower()}  **{stock - summary[key]:+.1f} {unit}**")
             st.caption(
                 "Phép trừ số học tham khảo. Số lượng cần đặt hàng phụ thuộc tồn kho khả dụng theo hạn dùng, "
                 "lịch cung ứng và quyết định của nhân sự ngân hàng máu."
             )
 
     # 3. 28-day Observed Forecast Reliability (plain real units)
-    st.markdown("#### Độ tin cậy quan sát được (28 ngày gần nhất)")
+    st.markdown("#### Đối chiếu gần đây")
     if summary["n_days"] > 0:
         r1, r2, r3, r4 = st.columns(4)
         n = summary["n_days"]
         r1.metric(
             f"Sai số tuyệt đối TB ({n} ngày)",
-            f"±{summary['mae']:.1f} {unit}",
+            f"{summary['mae']:.1f} {unit}",
             f"Trung vị sai số: {summary['median_ae']:.1f} {unit}",
             delta_color="off",
         )
         r2.metric(
-            "Ngày thực tế > Q90",
+            "Vượt cận trên",
             f"{summary['upper_misses']} / {n} ngày",
             f"Vượt cao nhất: +{summary['max_shortfall']:.0f} {unit}"
             if summary["upper_misses"] > 0
@@ -1592,17 +1544,17 @@ def _render_planning_view(
             delta_color="inverse" if summary["upper_misses"] > 3 else "off",
         )
         r3.metric(
-            "Ngày thực tế < Q10",
+            "Dưới cận dưới",
             f"{summary['lower_misses']} / {n} ngày",
-            f"Danh nghĩa ~10% (~{0.1 * n:.0f} ngày)",
+            f"Mức dự kiến {(1 - summary['nominal_coverage']) / 2:.0%}",
             delta_color="off",
         )
         cov = summary["served_coverage"]
         nom = summary["nominal_coverage"]
         r4.metric(
-            "Nằm trong khoảng [Q10–Q90]",
+            "Trong khoảng dự báo",
             f"{cov:.0%}",
-            f"{cov - nom:+.0%} so với danh nghĩa {nom:.0%}",
+            f"{(cov - nom) * 100:+.0f} điểm % so với mục tiêu {nom:.0%}",
             help=f"Độ rộng khoảng dự báo trung bình: {summary['avg_served_width']:.1f} {unit}/ngày.",
         )
     else:
@@ -1631,8 +1583,8 @@ def _render_planning_view(
         zoom_days = zoom_opts[zoom_choice]
         mon_zoom = mon_full.tail(zoom_days)
         st.caption(
-            "Chấm **đỏ** = ngày thực tế vượt cận trên Q90 · "
-            "Chấm **xám** = dưới cận dưới Q10 · Thanh dọc xanh ở mép phải = "
+            "Chấm **đỏ** = ngày thực tế vượt cận trên · "
+            "Chấm **xám** = dưới cận dưới · Thanh dọc xanh ở mép phải = "
             f"dự báo cho ngày mục tiêu `{dt_txt}`."
         )
         st.altair_chart(
@@ -1687,14 +1639,13 @@ def _render_mlops_view(
         or (mon_full["date"].max().strftime("%Y-%m-%d") if len(mon_full) else "–")
     )
     reconcile_txt = (
-        f"Dữ liệu đã chấm đến `{cutoff_txt}` ({n_scored} ngày monitoring / {n_forecasts} ngày dự báo)."
+        f"Đã đối chiếu {n_scored}/{n_forecasts} dự báo đến `{cutoff_txt}`."
         if n_forecasts is not None and n_scored is not None
         else f"Dữ liệu đã chấm đến `{cutoff_txt}`."
     )
-    st.caption(
-        f"{reconcile_txt} Pinball loss dưới đây là **raw pinball** (trước hiệu chỉnh CQR); "
-        "coverage hiển thị cả **calibrated (CQR)** và **raw**."
-    )
+    st.caption(f"{reconcile_txt} Pinball trước hiệu chỉnh CQR · điểm thấp hơn tốt hơn.")
+    if state.get("aliases_pending"):
+        st.warning("Chưa xác nhận đồng bộ alias MLflow. Phiên bản phục vụ lấy từ kho vận hành.")
 
     # 1. MLOps KPIs
     k1, k2, k3, k4 = st.columns(4)
@@ -1974,33 +1925,12 @@ def _render_dashboard_body(env: str, window_days: int, snap: dict[str, Any]) -> 
     target = state.get("target_series")
     show = state.get("display") or {}
     unit = show.get("unit") or state.get("score_unit", "đơn vị")
-    champ_info = describe_model_spec(
-        state.get("champion_spec"), state.get("available_features")
-    )
-    status_kind, status_msg = describe_run_status(state)
-
-    env_badge = (
-        "🟢 HISTORICAL REPLAY SNAPSHOT · CHỈ ĐỌC"
-        if env == "prod" and status_kind != "live"
-        else ("🟢 PRODUCTION · CHỈ ĐỌC" if env == "prod" else "🧪 DEV · LIVE MLFLOW LAB")
-    )
-    shadow_tag = (
-        f" · Challenger `v{state['challenger']}` đang shadow"
-        if state.get("challenger")
-        else ""
-    )
-    st.caption(
-        f"{env_badge}  |  {status_msg}  |  Champion `v{state.get('champion')}` (`{champ_info['kind']}`){shadow_tag}"
-    )
-    st.title(f"Dự báo nhu cầu {show.get('series_label') or target or 'máu'}")
+    _, status_msg = describe_run_status(state)
+    access = "Chỉ đọc" if env == "prod" else "Dev Sandbox"
+    st.header(f"Dự báo nhu cầu {show.get('series_label') or target or 'máu'}")
+    st.caption(f"{status_msg} · {access}")
     if show.get("data_source"):
-        st.caption(show["data_source"])
-
-    if env == "dev":
-        if st.session_state.get("demo_error"):
-            st.error(st.session_state.pop("demo_error"))
-        if st.session_state.get("demo_notice"):
-            st.success(st.session_state["demo_notice"])
+        st.sidebar.caption(show["data_source"])
 
     # True native 2-tab layout (0 ms client-side switch, zero rerun)
     tab_daily, tab_ops = st.tabs([TAB_DAILY, TAB_OPS])
@@ -2015,8 +1945,6 @@ def _render_dashboard_body(env: str, window_days: int, snap: dict[str, Any]) -> 
             c,
             unit,
             last_scored_date=last_scored_date,
-            n_forecasts=n_forecasts,
-            n_scored=n_scored,
         )
     with tab_ops:
         _render_mlops_view(
@@ -2060,47 +1988,73 @@ def _render_live(env: str, window_days: int) -> None:
         _render_dashboard_body(env, window_days, displayed[1])
 
 
+def _time_panel(info: dict) -> tuple[str, str]:
+    """Keep playback and Dev actions out of the production dashboard."""
+    from bloodcast.replay_player import TIME_PANEL
+
+    source = "prod"
+    with st.container(key="bc_time", gap="small"):
+        labels = {"live": "Mới nhất", "replay": "Phát lại", "lab": "Dev Lab"}
+        mode = st.radio(
+            "Thời gian", list(labels), format_func=labels.get, horizontal=True,
+            label_visibility="collapsed", key="bc_view",
+        )
+        if mode == "replay":
+            sources = {"prod": "Production", "dev": "Dev Sandbox"}
+            with st.container(horizontal=True, vertical_alignment="bottom", gap="small"):
+                source = st.selectbox(
+                    "Nguồn bản ghi", list(sources), format_func=sources.get,
+                    label_visibility="collapsed",
+                )
+                st.button("Tải lại", icon=":material/refresh:")
+            st.html('<div id="bc-transport"></div>')
+        elif mode == "lab":
+            if st.session_state.get("demo_error"):
+                st.error(st.session_state.pop("demo_error"))
+            elif st.session_state.get("demo_notice"):
+                st.success(st.session_state.pop("demo_notice"))
+            _render_lab_controls(bool(info.get("demo_controls")))
+        else:
+            st.caption(f"Production · Tự cập nhật mỗi {REFRESH}")
+    st.html(TIME_PANEL, unsafe_allow_javascript=True)
+    return mode, source
+
+
 def page() -> None:
     try:
         info = _fetch_envs()
     except httpx.HTTPError:
         info = {}
-    has_dev = any(e["id"] == "dev" for e in info.get("environments", []))
-    mode = "live"
-    with st.sidebar:
-        st.header("Theo dõi vận hành")
-        if has_dev:
-            labels = {
-                "live": "Theo dõi trực tiếp",
-                "replay": "Demo · Phát lại theo ngày",
-                "lab": "Dev · MLflow Lab",
-            }
-            mode = st.radio("Chế độ", list(labels), format_func=labels.get)
-        if mode != "replay":
-            st.caption(f"Tự kiểm tra dữ liệu mỗi {REFRESH}.")
-            window_days = st.select_slider(
-                "Cửa sổ biểu đồ MLOps",
-                options=[30, 60, 120, 180, 365],
-                value=120 if mode == "lab" else 365,
-                format_func=lambda d: f"{d} ngày gần nhất",
-            )
+    mode, source = "live", "prod"
+    if any(e["id"] == "dev" for e in info.get("environments", [])):
+        mode, source = _time_panel(info)
 
     if mode == "replay":
         from bloodcast.replay_player import show_replay
 
-        show_replay(get, dark=_mode() == "dark")
+        show_replay(get, source=source, dark=_mode() == "dark")
     else:
-        if mode == "lab":
-            _render_lab_controls(bool(info.get("demo_controls")))
+        window_days = st.sidebar.select_slider(
+            "Cửa sổ biểu đồ MLOps",
+            options=[30, 60, 120, 180, 365],
+            value=120 if mode == "lab" else 365,
+            format_func=lambda d: f"{d} ngày gần nhất",
+        )
         _render_live("dev" if mode == "lab" else "prod", window_days)
 
     st.sidebar.divider()
-    st.sidebar.caption(
-        "[MLflow](http://127.0.0.1:5000) · [Prefect](http://127.0.0.1:4200) · "
-        "[Grafana](http://127.0.0.1:3300) · [API Docs](http://127.0.0.1:8000/docs)"
-    )
+    services = {
+        "MLflow": os.getenv("BLOODCAST_MLFLOW_URL", "http://127.0.0.1:5000"),
+        "Prefect": os.getenv("BLOODCAST_PREFECT_URL", "http://127.0.0.1:4200"),
+        "Grafana": os.getenv("BLOODCAST_GRAFANA_URL", "http://127.0.0.1:3300"),
+        "API Docs": os.getenv("BLOODCAST_DOCS_URL", "http://127.0.0.1:8000/docs"),
+    }
+    st.sidebar.caption(" · ".join(f"[{name}]({url})" for name, url in services.items() if url))
 
 
 if __name__ == "__main__":
-    st.set_page_config(page_title="Dự báo nhu cầu máu", page_icon="🩸", layout="wide")
+    st.set_page_config(
+        page_title="Dự báo nhu cầu máu", page_icon="🩸",
+        layout="wide", initial_sidebar_state="collapsed",
+    )
     page()

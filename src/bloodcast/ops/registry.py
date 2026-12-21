@@ -19,7 +19,44 @@ from mlflow import MlflowClient
 from mlflow.models import infer_signature
 
 from ..features import feature_columns
-from ..models import StatsModel, make_model
+from ..models import GradientBoostingModel, StatsModel, make_model
+
+
+def _split_usage(model) -> dict:
+    """Count distinct inputs used in fitted trees, separate from the serving schema."""
+    used = set()
+    counts = {}
+    for q, member in zip(
+        getattr(model, "quantiles", []), getattr(model, "members", [])
+    ):
+        if not isinstance(member, GradientBoostingModel):
+            return {}
+        # sklearn exposes split indices only through its internal tree representation.
+        trees = getattr(member.model, "_predictors", None)
+        if not trees:
+            return {}
+        columns = set()
+        for stage in trees:
+            for tree in stage:
+                nodes = getattr(tree, "nodes", None)
+                if nodes is None or not {"is_leaf", "feature_idx"} <= set(
+                    nodes.dtype.names or ()
+                ):
+                    return {}
+                columns.update(
+                    member.columns[i]
+                    for i in nodes["feature_idx"][nodes["is_leaf"] == 0]
+                )
+        counts[f"n_split_features_q{q:g}"] = len(columns)
+        used.update(columns)
+    if not counts:
+        return {}
+    return {
+        **counts,
+        "n_split_features": len(used),
+        "unused_in_splits": ",".join(sorted(set(model.required_columns) - used))
+        or "(none)",
+    }
 
 
 class FeatureModel(mlflow.pyfunc.PythonModel):
@@ -57,7 +94,12 @@ class Registry:
         self._cache: dict[str, FeatureModel] = {}
 
     def train_and_register(
-        self, train: pd.DataFrame, spec: dict, as_of, tags: dict
+        self,
+        train: pd.DataFrame,
+        spec: dict,
+        as_of,
+        tags: dict,
+        metrics: dict[str, float] | None = None,
     ) -> str:
         """Train model trên `train` (đã bỏ dòng thiếu y), log lên MLflow, đăng ký phiên bản mới."""
         model = make_model(spec)
@@ -76,7 +118,7 @@ class Registry:
         cols_tag = ",".join(used_cols) if used_cols else "(none)"
 
         with mlflow.start_run(
-            run_name=f"train/{self.name}/{as_of}",
+            run_name=f"{as_of} · {model_kind} · {tags.get('reason', 'train')}",
             nested=mlflow.active_run() is not None,
         ):
             mlflow.log_params(
@@ -89,6 +131,7 @@ class Registry:
                     "model_kind": model_kind,
                     "n_features": len(used_cols),
                     "selected_columns": cols_tag,
+                    **_split_usage(model),
                     "quantiles": ",".join(str(q) for q in spec.get("quantiles", [])),
                     **{f"hp_{k}": v for k, v in (inner.get("params") or {}).items()},
                 }
@@ -101,6 +144,9 @@ class Registry:
                 signature=infer_signature(sig_X, wrapper.predict(None, sig_X)),
                 registered_model_name=self.name,
             )
+            if metrics:
+                mlflow.log_metrics(metrics, model_id=info.model_id)
+            mlflow.set_tag("model_version", str(info.registered_model_version))
 
         version = str(info.registered_model_version)
         self.client.set_model_version_tag(self.name, version, "as_of", str(as_of))
