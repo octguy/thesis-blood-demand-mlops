@@ -1,0 +1,75 @@
+% Biên dịch: xelatex kich-ban.tex (chạy 2 lần)
+\documentclass[a4paper,12pt]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{fontspec,xcolor,setspace,booktabs,tabularx,enumitem}
+\setmainfont{Liberation Serif}
+\onehalfspacing\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}\emergencystretch=3em
+\newcommand{\todo}[1]{{\color{red!75!black}\textbf{[TODO]} #1}}
+\newcommand{\trang}[3]{\par\vspace{8pt}\pagebreak[2]{\large\bfseries Slide #1. #2}\hfill{\small #3}\par\nopagebreak}
+\newcommand{\lam}[1]{{\small\color{black!60}\textit{(#1)}}\par}
+\begin{document}
+{\LARGE\bfseries Kịch bản thuyết trình Bloodcast}\par
+Đi kèm \texttt{slides.pdf}, 13 slide. Thời gian ghi ở mỗi slide là ước tính, tổng khoảng 11 phút. Cần đọc thử và chỉnh lại. \todo{thời lượng do hội đồng quy định.}
+
+\textbf{Chuẩn bị.} Mở sẵn trang web và Grafana trên hai tab. Nếu demo trực tiếp, chỉ xem, không bấm ``Phát lại''.
+
+\trang{1}{Mở đầu}{30 giây}
+Kính chào hội đồng. Em là \todo{họ tên}. Hôm nay em trình bày Bloodcast, hệ thống dự báo nhu cầu tiểu cầu cho ngày kế tiếp. Ngoài con số dự báo, sản phẩm còn cho người dùng biết khi nào không nên tin con số đó.
+
+\trang{2}{Ngày mai cần bao nhiêu tiểu cầu?}{60 giây}
+Đây là màn hình đầu tiên người dùng thấy. Cho ngày 31 tháng 12 năm 2018, hệ thống dự báo trung vị 75,1 đơn vị. Khoảng dự báo 80 phần trăm là từ 52,7 đến 104,9.
+\lam{chỉ vào dải đỏ}
+Ngay bên dưới là cảnh báo độ tin cậy thấp. Em sẽ quay lại lý do ở phần sau. Đây là dự báo nhu cầu, không phải số lượng cần đặt.
+
+\trang{3}{Đối chiếu tồn kho}{45 giây}
+Người dùng nhập tồn kho đang có. Ví dụ với 80 đơn vị, kho cao hơn mức trung vị 4,9 đơn vị. Nhưng nếu nhu cầu chạm cận trên, kho sẽ thiếu 24,9. Hệ thống chưa tính hạn dùng và lịch cung ứng, nên đây là số tham khảo.
+
+\trang{4}{Sổ đối chiếu}{40 giây}
+Mỗi ngày đã qua đều được ghi lại: thực tế bao nhiêu, dự báo bao nhiêu, có nằm trong khoảng hay không. Ngày 23 tháng 12, thực tế 127 đơn vị, vượt cận trên 17,1. Hệ thống không giấu những ngày sai.
+
+\trang{5}{Mốc chia dữ liệu}{45 giây}
+Dữ liệu công khai Zenodo được chia làm hai tập. Đến hết 31 tháng 12 năm 2018 là phần phát triển: chọn biến, chọn mô hình, chạy thử. Từ 1 tháng 1 năm 2019 là production. Các kết quả tiếp theo thuộc phần phát triển.
+
+\trang{6}{Chọn mô hình}{75 giây}
+Em so bảy họ mô hình với hai cách làm đơn giản. Điểm pinball càng thấp càng tốt. Bốn mô hình tuyến tính tốt hơn cả hai cơ sở, và Ridge tốt nhất, thấp hơn trung bình bảy ngày 6 phần trăm. Ba mô hình cây không thắng được trung bình bảy ngày.
+\lam{dừng một nhịp}
+Có một điểm em cần nói rõ: bản đang chạy là gradient boosting với tập biến khác, không phải Ridge. \todo{lý do và kết quả so trực tiếp.}
+
+\trang{7}{Chính sách huấn luyện lại}{60 giây}
+Mô hình cần được cập nhật khi nào? Em so bốn chính sách, mỗi chính sách 365 ngày. adaptive\_6 có pinball thấp nhất, thấp hơn 3,8 phần trăm so với giữ nguyên mô hình. Độ phủ đạt 79,7 phần trăm, sát mục tiêu 80. Tuy vậy lần vượt lớn nhất giống nhau ở cả bốn, nên trường hợp xấu nhất chưa được cải thiện.
+
+\trang{8}{Hai vòng kiểm tra}{75 giây}
+Một mô hình mới phải qua hai vòng. Vòng một so trên 28 ngày, cho phép kém tối đa 5 phần trăm. Vòng hai chạy song song 14 ngày với mô hình hiện tại, và phải không kém hơn.
+Phiên bản 3 cho thấy vì sao cần vòng hai. Ở vòng một nó tốt hơn 8,5 phần trăm. Khi chạy song song nó kém 6 phần trăm, và bị loại.
+
+\trang{9}{Tháng 12 năm 2018}{75 giây}
+Đây là giai đoạn khó nhất.
+\lam{chỉ vào cụm chấm đỏ}
+Từ 13 tháng 12 nhu cầu tăng mạnh, trong khi dự báo vẫn quanh 70 đến 80 đơn vị. Độ phủ 28 ngày cuối chỉ còn 57 phần trăm. Cảnh báo mở sau bốn ngày. Hệ thống thử một ứng viên mới ngày 18, nhưng ứng viên kém hơn 8,3 phần trăm nên bị chặn. Con số 79,7 phần trăm cả năm vì vậy chưa nói hết câu chuyện.
+
+\trang{10}{Cảnh báo}{45 giây}
+Bảng vận hành cho thấy bốn cảnh báo còn mở, hai ở mức nghiêm trọng. Hệ thống phát hiện được vấn đề. Hệ thống chưa tự khắc phục được.
+
+\trang{11}{Production 2019}{60 giây}
+Yêu cầu của em là một năm vận hành trên dữ liệu 2019. Khi kiểm tra ngày 22 tháng 12 năm 2026, bảng vận hành của năm 2019 trống. Lịch chạy vẫn là bản demo, và một thí nghiệm ghi nhãn production 2019 chỉ chứa dữ liệu 2018. Vì vậy mục tiêu này chưa đạt, và em chưa kết luận gì về hiệu quả production.
+\lam{thay đoạn này bằng kết quả thật sau khi chạy 2019}
+\todo{kết quả vận hành 2019.}
+
+\trang{12}{Đã chứng minh được gì}{45 giây}
+Trên tập phát triển, hệ thống phát hiện được suy giảm và kiểm soát được việc thay mô hình. Độ phủ đạt một phần. Vận hành 2019 chưa đạt. Em cũng chưa có đánh giá từ người dùng.
+
+\trang{13}{Việc tiếp theo}{30 giây}
+Việc đầu tiên là chạy trọn năm 2019. Sau đó là sửa nhãn và lịch chạy, so trực tiếp Ridge, và tìm tín hiệu sớm cho các đợt tăng. Em cảm ơn hội đồng và xin nhận câu hỏi.
+
+\vspace{12pt}{\Large\bfseries Câu hỏi có thể gặp}\par
+Các câu dưới đây dựa trên những ý thường xuất hiện trong các phiếu phản biện cũ.
+\begin{description}[style=nextline,leftmargin=.6cm]
+\item[Vì sao không dùng mô hình tốt nhất?] Bảng so sánh cho thấy Ridge đứng đầu. \todo{lý do chọn gradient boosting.}
+\item[Điểm mới so với giải pháp hiện có là gì?] \todo{đóng góp và so sánh với công trình liên quan.}
+\item[Đã có người dùng thật đánh giá chưa?] Chưa có trong tài liệu hiện tại. \todo{khảo sát người dùng.}
+\item[Đã chứng minh chạy được ở production chưa?] Chưa. Bằng chứng hiện có dừng ở 31/12/2018.
+\item[Vì sao tháng 12 nhu cầu tăng?] \todo{nguyên nhân.} Dữ liệu trên giao diện chỉ cho thấy mức tăng, không cho biết lý do.
+\item[Nếu mô hình mới gây lỗi thì sao?] Có chức năng khôi phục mô hình trước và tạm dừng thay đổi tự động, theo mô tả trên Prefect. \todo{kết quả chạy thử chức năng khôi phục.}
+\item[Người dùng có thể tin dự báo lúc này không?] Tại mốc 31/12/2018 thì không nên chỉ dựa vào nó. Chính trang web báo độ tin cậy thấp và khuyên đối chiếu sổ xuất, trao đổi với phụ trách ca.
+\end{description}
+\end{document}

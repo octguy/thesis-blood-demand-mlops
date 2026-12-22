@@ -1,0 +1,414 @@
+% Biên dịch: xelatex bao-cao.tex (chạy 3 lần)
+\documentclass[a4paper,13pt]{extreport}
+\usepackage[top=3cm,bottom=3.5cm,left=3.5cm,right=2cm]{geometry}
+\usepackage{fontspec}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{Liberation Serif}}
+\usepackage{amsmath,graphicx,booktabs,tabularx,longtable,array,xcolor,enumitem,setspace,titlesec,caption,float,tikz,xurl}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks,unicode]{hyperref}
+\graphicspath{{figures/}}
+\onehalfspacing
+\setlength{\parindent}{1cm}\setlength{\parskip}{4pt}
+\setlist{nosep,leftmargin=1.2cm}
+\emergencystretch=3em
+\titleformat{\chapter}{\bfseries\fontsize{14}{18}\selectfont\centering}{Chương \thechapter.}{0.4em}{\MakeUppercase}
+\titlespacing*{\chapter}{0pt}{-10pt}{14pt}
+\titleformat{\section}{\bfseries\fontsize{13}{17}\selectfont}{\thesection.}{0.4em}{}
+\titleformat{\subsection}{\bfseries\itshape\fontsize{13}{17}\selectfont}{\thesubsection.}{0.4em}{}
+\renewcommand{\contentsname}{Mục lục}
+\renewcommand{\listfigurename}{Danh mục hình}
+\renewcommand{\listtablename}{Danh mục bảng}
+\renewcommand{\figurename}{Hình}\renewcommand{\tablename}{Bảng}
+\renewcommand{\bibname}{Tài liệu tham khảo}
+\captionsetup{font=small,labelfont=bf,labelsep=period}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{R}{>{\raggedleft\arraybackslash}r}
+% [TODO]: in đỏ trong bài và tự gom vào Phụ lục A
+\makeatletter
+\DeclareRobustCommand{\todo}[1]{\leavevmode{\color{red!75!black}\bfseries[TODO]\mdseries\ #1}\addcontentsline{tdo}{todo}{#1}}
+\newcommand{\l@todo}[2]{\par\noindent\hangindent=1.2cm\makebox[1.2cm][l]{$\square$}#1\ \if\relax\detokenize{#2}\relax(phần đầu)\else(trang #2)\fi\par\vspace{3pt}}
+\newcommand{\khongghi}{\let\addcontentsline\@gobblethree}
+\providecommand{\@gobblethree}[3]{}
+\newcommand{\listoftodos}{\@starttoc{tdo}}
+\makeatother
+\usepackage{amssymb}
+\newcommand{\hinh}[4][0.95]{\begin{figure}[H]\centering
+  \fcolorbox{black!20}{white}{\includegraphics[width=#1\linewidth]{#2}}
+  \caption{#3}\label{fig:#2}\par{\footnotesize\itshape Nguồn: #4}\end{figure}}
+\newcommand{\nguon}[1]{\par\vspace{2pt}{\footnotesize\itshape Nguồn: #1}}
+\newcommand{\code}[1]{{\small\ttfamily #1}}
+\begin{document}
+\pagenumbering{gobble}
+
+% ---------- Bìa ----------
+\newcommand{\bia}[1]{\begin{titlepage}\centering
+{\fontsize{14}{18}\selectfont ĐẠI HỌC QUỐC GIA TP. HỒ CHÍ MINH\par}
+{\bfseries\fontsize{16}{20}\selectfont TRƯỜNG ĐẠI HỌC CÔNG NGHỆ THÔNG TIN\par
+KHOA \todo{tên khoa}\par}
+\vspace{2.6cm}{\bfseries\fontsize{14}{18}\selectfont \todo{họ tên sinh viên#1}\par}
+\vspace{2cm}{\bfseries\fontsize{16}{20}\selectfont KHÓA LUẬN TỐT NGHIỆP\par}
+\vspace{.6cm}{\bfseries\fontsize{16}{22}\selectfont \todo{tên đề tài tiếng Việt chính thức}\par}
+\vspace{.4cm}{\bfseries\fontsize{14}{20}\selectfont \todo{tên đề tài tiếng Anh chính thức}\par}
+\vspace{1cm}{\fontsize{14}{18}\selectfont \todo{Kỹ sư hay Cử nhân, tên ngành}\par}
+\ifx\relax#1\relax\else\vspace{1cm}{\bfseries GIẢNG VIÊN HƯỚNG DẪN\par}\todo{học vị, họ tên giảng viên}\par\fi
+\vfill{\bfseries TP. HỒ CHÍ MINH, \todo{năm bảo vệ}\par}\end{titlepage}}
+{\khongghi\bia{}}
+\bia{\ -- MSSV}
+
+\chapter*{Thông tin hội đồng chấm khóa luận}
+\todo{số và ngày quyết định thành lập hội đồng, danh sách thành viên.}
+\chapter*{Lời cảm ơn}
+\todo{nội dung do sinh viên tự viết.}
+
+{\singlespacing\tableofcontents\listoffigures\listoftables}
+
+\chapter*{Danh mục từ viết tắt và thuật ngữ}
+{\small\begin{tabularx}{\linewidth}{@{}l Y@{}}\toprule
+Thuật ngữ & Nghĩa dùng trong báo cáo\\\midrule
+API & Giao diện lập trình ứng dụng\\
+Champion & Phiên bản mô hình đang phục vụ dự báo\\
+Challenger & Phiên bản mô hình ứng viên, đang được so với champion\\
+Coverage & Độ phủ: tỷ lệ ngày thực tế nằm trong khoảng dự báo\\
+Gate & Cổng chất lượng: phép so ứng viên với champion trước khi chạy song song\\
+GBDT & Cây quyết định tăng cường gradient\\
+MAE, RMSE & Sai số tuyệt đối trung bình, căn sai số bình phương trung bình\\
+MLOps & Vận hành mô hình học máy\\
+Pinball & Hàm mất mát phân vị, càng thấp càng tốt\\
+PSI & Chỉ số ổn định phân phối\\
+ResQ & Phân vị phần dư (residual quantiles)\\
+Shadow & Chạy song song: ứng viên dự báo cùng ngày với champion nhưng không phục vụ\\\bottomrule
+\end{tabularx}}
+
+% ---------- Tóm tắt ----------
+\clearpage\pagenumbering{arabic}
+\chapter*{Tóm tắt}\addcontentsline{toc}{chapter}{Tóm tắt}
+Bloodcast dự báo nhu cầu tiểu cầu cho ngày kế tiếp, kèm khoảng dự báo 80\%, và theo dõi chất lượng dự báo qua từng ngày. Hệ thống gồm trang web cho người dùng, API chỉ đọc, bảng giám sát Grafana, bộ điều phối Prefect và kho theo dõi mô hình MLflow.
+
+Dữ liệu là bộ công khai Zenodo 14651033, chia làm hai tập theo thời gian. Mọi thí nghiệm và phát triển dùng dữ liệu đến hết 31/12/2018. Vận hành production bắt đầu từ 01/01/2019.
+
+Trên tập phát triển, bảy họ mô hình và hai mô hình cơ sở được so sánh. Ridge kèm phân vị phần dư có pinball thấp nhất (3.976), so với 4.228 của trung bình trượt bảy ngày. Bốn chính sách huấn luyện lại được chấm trên 365 ngày. Chính sách \code{adaptive\_6} có pinball thấp nhất (4.095, so với 4.256 khi giữ nguyên mô hình) và đạt độ phủ 79.7\% so với mục tiêu 80\%.
+
+Hai kết quả cần nêu rõ. Thứ nhất, trong 28 ngày cuối năm 2018 độ phủ chỉ còn 57\%, và bốn cảnh báo vẫn mở tại thời điểm chuyển sang production. Thứ hai, \textbf{không giao diện nào được kiểm tra có bản ghi vận hành của năm 2019}. Hệ thống vì vậy chưa đạt yêu cầu có một năm vận hành thực tế, và báo cáo chưa thể kết luận về hiệu quả production.
+
+\noindent\textbf{Từ khóa:} dự báo nhu cầu tiểu cầu, khoảng dự báo, MLOps, giám sát mô hình, champion--challenger.
+
+\chapter*{Abstract}\addcontentsline{toc}{chapter}{Abstract}
+Bloodcast forecasts next-day platelet demand with an 80\% prediction interval and tracks forecast quality day by day. It consists of a web page, a read-only API, Grafana dashboards, Prefect orchestration and MLflow tracking.
+
+The public Zenodo 14651033 dataset is split by time. All experiments and development use data up to 31 December 2018. Production operation starts on 1 January 2019.
+
+On the development set, seven model families and two baselines were compared. Ridge with residual quantiles had the lowest pinball loss (3.976, against 4.228 for a seven-day moving average). Four retraining policies were scored over 365 days. The \code{adaptive\_6} policy had the lowest loss (4.095, against 4.256 for a fixed model) and 79.7\% coverage against the 80\% target.
+
+Two results limit these findings. Coverage fell to 57\% over the last 28 days of 2018, with four alerts still open at the cutoff. No inspected interface holds any 2019 operating record, so the required year of production operation has not been demonstrated.
+
+\noindent\textbf{Keywords:} platelet demand forecasting, prediction intervals, MLOps, model monitoring, champion--challenger.
+
+% ---------- 1 ----------
+\chapter{Giới thiệu đề tài}
+\section{Bài toán}
+Người dùng cần biết ngày mai có thể cần bao nhiêu đơn vị tiểu cầu. Sản phẩm trả lời bằng một con số trung vị và một khoảng dự báo, rồi cho biết thời gian gần đây khoảng đó có đáng tin hay không. Trang web ghi rõ: ``Dự báo nhu cầu, không phải số lượng cần đặt hàng.''
+
+\todo{thực trạng quản lý tiểu cầu tại bệnh viện, số liệu và nguồn chứng minh nhu cầu thực tế.}
+
+\section{Mục tiêu}
+\todo{mục tiêu chính thức theo đề cương đã duyệt.} Các tiêu chí dưới đây lấy từ giao diện và yêu cầu của đề tài, dùng để đánh giá trong báo cáo này:
+\begin{enumerate}
+\item Dự báo nhu cầu ngày kế tiếp, kèm khoảng dự báo có độ phủ mục tiêu 80\%.
+\item Phát hiện khi chất lượng dự báo giảm và báo cho người dùng.
+\item Chỉ thay mô hình khi ứng viên đã qua cổng chất lượng và chạy song song.
+\item Vận hành production liên tục trong năm 2019, sau mốc cắt dữ liệu.
+\end{enumerate}
+
+\section{Phạm vi}
+\begin{itemize}
+\item \textbf{Dữ liệu:} chuỗi tiểu cầu ``Tổng cấp cứu và thường'' của bộ Zenodo 14651033 \cite{zenodo}. Dữ liệu bệnh viện nằm ngoài báo cáo này. \todo{có đưa kết quả trên dữ liệu bệnh viện vào khóa luận hay không, và ở dạng nào.}
+\item \textbf{Mốc cắt:} phát triển đến hết 31/12/2018, production từ 01/01/2019.
+\item \textbf{Ngoài phạm vi:} số lượng đặt hàng, hạn dùng và lịch cung ứng. Giao diện ghi rõ các yếu tố này chưa được tính.
+\end{itemize}
+
+\section{Nguồn bằng chứng}
+Báo cáo chỉ ghi những gì thấy được trên giao diện đang chạy ngày 22/12/2026 và trong phần diễn giải của các notebook. Không đọc mã nguồn. Phần thiếu được đánh dấu \textbf{[TODO]} và gom ở Phụ lục~\ref{app:todo}. Số liệu giữ dấu chấm thập phân như trên giao diện để tiện đối chiếu.
+
+\section{Đóng góp}
+\todo{đóng góp và điểm mới so với giải pháp hiện có. Các phiếu phản biện trước đây thường yêu cầu nêu rõ mục này.}
+
+% ---------- 2 ----------
+\chapter{Cơ sở lý thuyết và công trình liên quan}
+\section{Dự báo phân vị và hàm pinball}
+Mô hình ước lượng ba phân vị 0.1, 0.5 và 0.9. Phân vị 0.5 là dự báo trung vị. Hai phân vị còn lại tạo khoảng dự báo 80\%. Với phân vị $\tau$, giá trị thực $y$ và dự báo $\hat q$, hàm mất mát là
+\begin{equation}
+L_\tau(y,\hat q)=\max\bigl(\tau(y-\hat q),\,(\tau-1)(y-\hat q)\bigr).
+\end{equation}
+Giá trị càng thấp càng tốt. \todo{tài liệu gốc về hồi quy phân vị và cách hệ thống gộp ba phân vị thành một điểm số.}
+
+\section{Độ phủ và hiệu chỉnh}
+Độ phủ là tỷ lệ ngày mà giá trị thực nằm trong khoảng dự báo. Giao diện tách hai loại: độ phủ \emph{gốc} của mô hình và độ phủ \emph{phục vụ} sau hiệu chỉnh. \todo{phương pháp hiệu chỉnh, tham số và tài liệu tham khảo.}
+
+\section{Trôi dạt nhu cầu}
+PSI so phân phối gần đây với phân phối tham chiếu. Với $p_i$ và $r_i$ là tỷ lệ quan sát ở khoảng $i$ của hai phân phối,
+\begin{equation}
+\mathrm{PSI}=\sum_i (p_i-r_i)\ln\frac{p_i}{r_i}.
+\end{equation}
+Giao diện dùng cửa sổ 56 ngày và ngưỡng nghiêm trọng 0.250. \todo{cách chia khoảng, kỳ tham chiếu và cơ sở chọn ngưỡng PSI.}
+
+\section{Công trình liên quan}
+Nghiên cứu của Motamedi và cộng sự \cite{motamedi} là điểm xuất phát cho phần khám phá dữ liệu và chín biến ban đầu trong notebook. \todo{khảo sát các công trình và sản phẩm khác, kèm bảng so sánh với Bloodcast.}
+
+% ---------- 3 ----------
+\chapter{Phân tích và thiết kế hệ thống}
+\section{Yêu cầu}
+\todo{yêu cầu chức năng, phi chức năng và sơ đồ use case chính thức.} Bảng~\ref{tab:chucnang} liệt kê chức năng đã thấy hoạt động hoặc được mô tả trên giao diện.
+\begin{table}[H]\caption{Chức năng quan sát được}\label{tab:chucnang}\small
+\begin{tabularx}{\linewidth}{@{}l Y l@{}}\toprule
+Người dùng & Chức năng & Nơi thực hiện\\\midrule
+Người xem dự báo & Xem trung vị và khoảng dự báo ngày kế tiếp & Trang web\\
+ & Nhập tồn kho để xem chênh lệch tham khảo & Trang web\\
+ & Xem diễn biến và sổ đối chiếu 14 ngày, tải CSV & Trang web\\
+Người vận hành & Xem cảnh báo, chỉ số và quyết định mô hình & Grafana\\
+ & Tạm dừng, chạy lại, khôi phục champion trước & Prefect\\
+ & Kiểm chứng độc lập lịch sử production & Prefect\\
+Kỹ sư mô hình & So sánh thí nghiệm và phiên bản mô hình & MLflow\\
+Hệ thống khác & Đọc dự báo, giám sát, trạng thái & API\\\bottomrule
+\end{tabularx}\end{table}
+Tên nhóm người dùng trong bảng là cách gọi của báo cáo. \todo{vai trò người dùng chính thức và phân quyền.}
+
+\section{Thành phần}
+\begin{table}[H]\caption{Thành phần đang chạy}\label{tab:thanhphan}\small
+\begin{tabularx}{\linewidth}{@{}l Y@{}}\toprule
+Thành phần & Vai trò thấy trên giao diện\\\midrule
+Trang web & Dự báo, đối chiếu tồn kho, độ tin cậy. Có liên kết sang Grafana\\
+API 0.1.0 & Mười đường dẫn \code{GET}. Mô tả: chỉ đọc dự báo, giám sát và vòng đời mô hình\\
+Grafana & Ba bảng: Operations Prod, Operations Dev, Service. Liên kết sang nhật ký Prefect và bản ghi MLflow\\
+Prefect & Bảy deployment, đều ở trạng thái Ready\\
+MLflow 3.18.0 & Bản ghi huấn luyện, đánh giá, quyết định và kho phiên bản mô hình\\
+Prometheus & Đang chạy, chưa khảo sát nội dung\\\bottomrule
+\end{tabularx}\end{table}
+\todo{sơ đồ kiến trúc, luồng dữ liệu giữa các thành phần và thiết kế lưu trữ.}
+
+\hinh[0.8]{api}{Tài liệu API}{ảnh chụp trang \code{/docs}, 22/12/2026}
+
+\section{Vòng đời mô hình}\label{sec:vongdoi}
+Hình~\ref{fig:vongdoi} tóm tắt quy trình theo mô tả trên Prefect và MLflow.
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=.55cm,every node/.style={font=\small},
+ b/.style={draw,rounded corners=2pt,align=center,minimum height=1.35cm,text width=2.75cm,fill=blue!4},>={Latex}]
+\node[b](a){Ứng viên đã duyệt\\trong danh mục};
+\node[b,right=of a](g){Cổng chất lượng\\28 ngày\\dung sai 5\%};
+\node[b,right=of g](s){Chạy song song\\14 ngày};
+\node[b,right=of s,fill=green!8](p){Thay champion};
+\node[b,below=.8cm of g,fill=red!6](f){Dừng\\(Gate fail)};
+\node[b,below=.8cm of s,fill=red!6](r){Loại\\(Reject)};
+\draw[->](a)--(g);\draw[->](g)--(s);\draw[->](s)--(p);\draw[->](g)--(f);\draw[->](s)--(r);
+\end{tikzpicture}
+\caption{Quy trình đưa ứng viên vào phục vụ}\label{fig:vongdoi}\nguon{tổng hợp từ mô tả deployment trên Prefect và bản ghi MLflow}
+\end{figure}
+\begin{itemize}
+\item \textbf{Cổng chất lượng} so pinball của ứng viên và champion trên 28 ngày. Qua cổng chỉ cho phép chạy song song, chưa cho phép thay thế.
+\item \textbf{Chạy song song} 14 ngày. Ứng viên được thay champion khi pinball trung bình không cao hơn champion trên cùng các ngày.
+\item \textbf{Kích hoạt} theo lịch hoặc theo cảnh báo \code{upper\_misses} (thực tế vượt cận trên quá nhiều ngày).
+\item \textbf{Can thiệp:} \code{pause} dừng tự động huấn luyện và thay mô hình, dự báo hằng đêm vẫn chạy. \code{rollback} khôi phục champion trước từ dự báo kế tiếp và tạm dừng thay đổi tự động. Đây là mô tả trên giao diện, chưa được chạy thử trong báo cáo này.
+\end{itemize}
+\todo{quy tắc đầy đủ của cổng chất lượng, thời gian chờ giữa hai lần thử và lịch xét định kỳ.}
+
+% ---------- 4 ----------
+\chapter{Xây dựng sản phẩm}
+\section{Trang dự báo}
+\hinh{web-du-bao}{Dự báo cho ngày 31/12/2018}{ảnh chụp trang web, 22/12/2026}
+Trang mở đầu bằng ngày cần dự báo. Ở Hình~\ref{fig:web-du-bao}, trung vị là 75.1 đơn vị, khoảng dự báo từ 52.7 đến 104.9. Trang đặt con số này cạnh trung bình 7 ngày (83.7) và trung bình bốn thứ Hai gần nhất (86). Dải đỏ báo độ tin cậy thấp cùng lý do.
+
+\section{Đối chiếu tồn kho}
+\hinh{web-ton-kho}{Đối chiếu với mức tồn kho giả định 80 đơn vị}{ảnh chụp trang web, 22/12/2026. Số 80 do người viết nhập để minh họa}
+Người dùng nhập tồn kho khả dụng và nhận ba chênh lệch. Với 80 đơn vị, tồn kho cao hơn trung vị 4.9 nhưng thấp hơn cận trên 24.9. Đây chỉ là số tham khảo.
+
+\section{Theo dõi và sổ đối chiếu}
+\hinh{web-dien-bien}{Chất lượng 28 ngày và diễn biến 60 ngày}{ảnh chụp trang web, 22/12/2026}
+\hinh{web-so-doi-chieu}{Sổ đối chiếu 14 ngày gần nhất}{ảnh chụp trang web, 22/12/2026}
+Sổ đối chiếu ghi thực tế, dự báo, khoảng dự báo và đánh giá cho từng ngày. Bảng tải được dưới dạng CSV.
+
+\section{Bảng vận hành}
+\hinh{grafana-hien-tai}{Trạng thái và cảnh báo đang mở tại mốc cắt}{ảnh chụp Grafana, Operations Prod, 22/12/2026}
+\hinh{grafana-service}{Bảng Service: chỉ số dự báo và API}{ảnh chụp Grafana, 22/12/2026}
+
+\section{Điều phối công việc}
+\hinh[0.85]{prefect-deployments}{Bảy deployment trên Prefect}{ảnh chụp Prefect, 22/12/2026}
+\begin{table}[H]\caption{Chức năng của từng deployment}\small
+\begin{tabularx}{\linewidth}{@{}l Y@{}}\toprule
+Tên & Mô tả trên giao diện\\\midrule
+\code{nightly-demo} & Chạy một đêm vận hành (chế độ demo) hoặc chạy bù đến ngày mai (chế độ live). Lịch hiện tại: mỗi 2 giây\\
+\code{challenger} & Đưa ứng viên đã duyệt trong danh mục vào quy trình ở Mục~\ref{sec:vongdoi}\\
+\code{pause}, \code{resume} & Dừng và cho phép lại việc tự động huấn luyện, thay mô hình\\
+\code{rollback} & Khôi phục champion trước\\
+\code{trace-retention} & Xóa dấu vết suy luận cũ hơn 30 ngày, chạy lúc 03:30\\
+\code{verify} & Kiểm chứng độc lập lịch sử production công khai và xuất báo cáo chỉ đọc\\\bottomrule
+\end{tabularx}\end{table}
+
+\section{Truy vết mô hình}
+\hinh[0.62]{mlflow-v2}{Bản ghi huấn luyện của phiên bản 2}{ảnh chụp MLflow, 22/12/2026}
+Mỗi bản ghi huấn luyện lưu khoảng dữ liệu, siêu tham số, danh sách biến, phiên bản thư viện, mã commit và mã băm của dữ liệu, cấu hình. Mô hình đang phục vụ là \code{gradient\_boosting} với 31 biến: độ trễ, trung bình và độ lệch trượt, lịch, ngày lễ và thời tiết. Tham số chính: 300 vòng lặp, tốc độ học 0.05, tối đa 15 lá.
+
+\todo{kiểm thử, CI/CD, hướng dẫn cài đặt và yêu cầu phần cứng.}
+
+% ---------- 5 ----------
+\chapter{Thực nghiệm và đánh giá trên tập phát triển}
+Mọi kết quả trong chương này dùng dữ liệu đến hết 31/12/2018. Một số giao diện gắn nhãn ``Prod'' cho các lượt chạy năm 2018. Theo mốc cắt dữ liệu, báo cáo xem chúng là \textbf{thí nghiệm phát triển}.
+
+\section{Cách chia dữ liệu}
+\begin{table}[H]\caption{Hai tập dữ liệu theo thời gian}\small
+\begin{tabularx}{\linewidth}{@{}l l Y@{}}\toprule
+Tập & Thời gian & Mục đích\\\midrule
+Phát triển & Đến hết 31/12/2018 & Chọn biến, chọn mô hình, chọn chính sách, chạy thử vận hành\\
+Production & Từ 01/01/2019 & Vận hành cuốn chiếu theo ngày\\\bottomrule
+\end{tabularx}\end{table}
+Dự báo cho ngày $T$ chỉ dùng thông tin đến $T-1$ và lịch đã công bố. Dữ liệu huấn luyện của phiên bản 1 bắt đầu từ 30/01/2016. \todo{mô tả bộ dữ liệu: nơi thu thập, số dòng, ngày bắt đầu, ngày kết thúc, cách xử lý thiếu.}
+
+\section{Chọn mô hình}
+\begin{table}[H]\caption{So sánh mô hình trên tập phát triển 2018, trước hiệu chỉnh}\label{tab:model}\small\centering
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Mô hình & Pinball & MAE & Độ phủ (\%) & Độ rộng TB\\\midrule
+\textbf{Ridge + ResQ} & \textbf{3.976} & 12.37 & 75.3 & 35.96\\
+ElasticNet + ResQ & 3.987 & 12.39 & 75.6 & 35.79\\
+Hồi quy phân vị tuyến tính & 3.990 & 12.37 & 78.9 & 39.66\\
+Lasso + ResQ & 3.991 & 12.40 & 75.6 & 35.81\\
+\emph{MA7 + ResQ (cơ sở)} & 4.228 & 13.17 & 77.3 & 38.50\\
+GBDT reg V2 & 4.256 & 13.19 & 71.5 & 33.78\\
+XGBoost & 4.261 & 12.99 & 72.1 & 35.73\\
+LightGBM & 4.273 & 13.13 & 72.3 & 34.96\\
+\emph{WeekdayAvg + ResQ (cơ sở)} & 4.648 & 14.00 & 74.5 & 38.47\\\bottomrule
+\end{tabular}\nguon{MLflow, \code{zenodo-2018-selection}. Dự báo trước một ngày, huấn luyện lại mỗi 30 ngày}\end{table}
+Bốn mô hình tuyến tính có pinball thấp hơn cả hai mô hình cơ sở. Ridge thấp hơn MA7 khoảng 6.0\%. Ba mô hình cây có pinball cao hơn MA7. Không mô hình nào đạt độ phủ 80\% trước hiệu chỉnh.
+
+Thêm biến cho Ridge (\code{yesterday\_Usage}) giảm pinball từ 3.976 xuống 3.861, tức 2.89\%. Notebook ghi khoảng tin cậy 95\% từ $-0.34\%$ đến $+6.32\%$, có chứa 0, nên biến này ở nhóm theo dõi thêm.
+
+\textbf{Điểm chưa khớp.} Ridge đứng đầu bảng, nhưng mô hình đang chạy là \code{gradient\_boosting}. Bản đang chạy dùng 31 biến, khác tập biến của GBDT trong bảng, nên không thể suy ra chênh lệch giữa hai bản từ bảng này. \todo{lý do chọn gradient boosting thay cho Ridge, và kết quả so trực tiếp hai mô hình trong cùng quy trình.}
+
+\section{Chọn chính sách huấn luyện lại}
+\begin{table}[H]\caption{Bốn chính sách trên 365 ngày của tập phát triển}\label{tab:policy}\small\centering
+\begin{tabular}{@{}lrrrrr@{}}\toprule
+Chính sách & Pinball & Độ phủ (\%) & Độ rộng TB & Vượt cận trên & Ứng viên\\\midrule
+\textbf{adaptive\_6} & \textbf{4.095} & 79.7 & 40.53 & 44 ngày & 2\\
+scheduled & 4.216 & 78.4 & 40.23 & 54 ngày & 2\\
+adaptive\_4 & 4.220 & 78.6 & 40.12 & 50 ngày & 8\\
+fixed & 4.256 & 79.7 & 41.09 & 53 ngày & 0\\\bottomrule
+\end{tabular}\nguon{MLflow, \code{zenodo-2018-policies}. Pinball và độ phủ của khoảng phục vụ}\end{table}
+\code{adaptive\_6} có pinball thấp hơn \code{fixed} khoảng 3.8\% với độ phủ bằng nhau, và ít hơn 9 ngày vượt cận trên. Lần vượt lớn nhất là 63.1 đơn vị ở cả bốn chính sách, nên huấn luyện lại không giảm được trường hợp xấu nhất. \todo{khoảng tin cậy cho chênh lệch giữa các chính sách, và định nghĩa chính xác của adaptive\_4, adaptive\_6.}
+
+\section{Chạy thử vận hành năm 2018}
+\hinh{web-ca-nam}{Thực tế và khoảng dự báo trong 364 ngày}{ảnh chụp trang web, 22/12/2026}
+\begin{table}[H]\caption{Quyết định mô hình trong lượt chạy thử}\label{tab:decision}\small
+\begin{tabularx}{\linewidth}{@{}l Y rrr l@{}}\toprule
+Ngày & Kết quả & Ứng viên & Champion & Chênh & Kích hoạt\\\midrule
+01/01 & Phục vụ v1 & -- & -- & -- & khởi tạo\\
+01/04 & Không qua cổng & 3.996 & 3.720 & +7.4\% & lịch\\
+30/04 & v2 qua cổng & 5.658 & 5.560 & +1.8\% & vượt cận trên\\
+14/05 & \textbf{v2 thay v1} & 2.258 & 2.329 & $-$3.0\% & vượt cận trên\\
+29/07 & Không qua cổng & 4.568 & 3.970 & +15.1\% & lịch\\
+27/10 & v3 qua cổng & 3.517 & 3.845 & $-$8.5\% & lịch\\
+10/11 & \textbf{Loại v3} & 3.437 & 3.243 & +6.0\% & lịch\\
+18/12 & Không qua cổng & 4.803 & 4.436 & +8.3\% & vượt cận trên\\\bottomrule
+\end{tabularx}\nguon{Grafana, Operations Prod. Hai cột giữa là pinball}\end{table}
+Trường hợp v3 cho thấy vai trò của bước chạy song song. Ứng viên tốt hơn 8.5\% ở cổng chất lượng nhưng kém hơn 6.0\% khi chạy song song, nên bị loại.
+
+\begin{table}[H]\caption{Kết quả của từng phiên bản khi làm champion}\small\centering
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Giai đoạn & Số ngày & Pinball & MAE & Độ phủ (\%)\\\midrule
+v1, kiểm định 2017 & 365 & 3.925 & 11.48 & 82.5\\
+v1, 01/01--13/05/2018 & 133 & 4.361 & 13.34 & 81.2\\
+v2, 14/05--30/12/2018 & 231 & 4.094 & 12.58 & 78.8\\\bottomrule
+\end{tabular}\nguon{MLflow, bản ghi huấn luyện v1 và v2}\end{table}
+
+\section{Đợt tăng tháng 12/2018}\label{sec:thang12}
+\hinh{grafana-chi-so}{Chỉ số theo thời gian trong năm 2018}{ảnh chụp Grafana, 22/12/2026}
+Từ 13/12 nhu cầu tăng mạnh, có ngày đạt 127 đơn vị (23/12), trong khi trung vị dự báo vẫn quanh 70--80. Trong 28 ngày cuối, độ phủ còn 57\% (16/28 ngày), 11 ngày vượt cận trên và MAE lên 19.9.
+
+\begin{table}[H]\caption{Cảnh báo còn mở tại mốc cắt 31/12/2018}\label{tab:alert}\small
+\begin{tabularx}{\linewidth}{@{}Y l l l l@{}}\toprule
+Cảnh báo & Giá trị & Mức & Mở từ & Hành động\\\midrule
+Trôi dạt nhu cầu (PSI) & 0.307 > 0.250 & nghiêm trọng & 07/10 & chỉ theo dõi\\
+Sai số cao (pinball) & 7.036 > 6.298 & nghiêm trọng & 21/12 & chỉ theo dõi\\
+Vượt cận trên & 11 $\geq$ 6 & cảnh báo & 17/12 & huấn luyện lại 01/01/2019\\
+Độ phủ gốc thấp & 50.0\% < 50.2\% & cảnh báo & 27/12 & chỉ theo dõi\\\bottomrule
+\end{tabularx}\nguon{Grafana, Operations Prod}\end{table}
+Hệ thống phát hiện được sự cố: cảnh báo vượt cận trên mở ngày 17/12, bốn ngày sau khi đợt tăng bắt đầu. Hệ thống không khắc phục được: ứng viên ngày 18/12 kém champion 8.3\% và bị chặn. Độ phủ cả năm 79.7\% vì vậy che khuất một giai đoạn dự báo kém. \todo{nguyên nhân đợt tăng tháng 12.}
+
+% ---------- 6 ----------
+\chapter{Tình trạng vận hành production năm 2019}
+\section{Yêu cầu và kết quả kiểm tra}
+Sau mốc 31/12/2018, hệ thống phải vận hành cuốn chiếu trên dữ liệu 2019 và lịch sử chạy phải phản ánh một năm vận hành. Kết quả kiểm tra ngày 22/12/2026: \textbf{chưa đạt}. Khi đặt khoảng thời gian 01/01--31/12/2019, các biểu đồ đều trống và bảng lượt chạy không có dòng nào.
+\hinh[0.9]{grafana-2019-trong}{Bảng Operations Prod với khoảng thời gian cả năm 2019}{ảnh chụp Grafana, 22/12/2026}
+
+\clearpage
+\section{Các điểm không đạt}
+{\small\begin{longtable}{@{}p{.7cm}p{8.1cm}p{5.6cm}@{}}
+\caption{Sai lệch so với một hệ thống production thực}\label{tab:gap}\\\toprule
+STT & Quan sát & Hệ quả\\\midrule\endfirsthead
+\toprule STT & Quan sát & Hệ quả\\\midrule\endhead\bottomrule\endfoot
+1 & Không có dự báo, chỉ số hay lượt chạy nào của năm 2019. Bản ghi mới nhất là 31/12/2018 & Không có bằng chứng về hiệu quả production\\
+2 & Thí nghiệm MLflow \code{…-production} có mô tả ``Production year 2019'' nhưng chỉ chứa lượt chạy năm 2018 & Nhãn sai so với dữ liệu, dễ gây hiểu nhầm\\
+3 & Trạng thái pipeline là ``finished''. Lần xét kế tiếp ``2019-01-01 · retry'' chưa chạy & Hệ thống dừng đúng tại mốc cần bắt đầu\\
+4 & Trang web báo ``Đã chạy hết dữ liệu 2018'' và có nút ``Demo · Phát lại'' & Giao diện là bản phát lại, không phải vận hành\\
+5 & Lịch chạy đêm tên \code{nightly-demo}, lặp mỗi 2 giây & Không phải nhịp vận hành theo ngày\\
+6 & Bốn cảnh báo còn mở tại mốc cắt, độ phủ 28 ngày là 57\% & Production bắt đầu trong tình trạng độ tin cậy thấp\\
+7 & Hai bản Grafana khác (cổng 13300 và 3300) không có dữ liệu ở bảng Operations Prod & Người vận hành mở nhầm bản sẽ không thấy gì\\
+8 & Thí nghiệm MLflow \code{…-inference} không có bản ghi lượt chạy & Chưa thấy dấu vết suy luận của production\\
+9 & Đêm 04/04/2018 bị ngắt. Prefect ghi 3 lượt \code{nightly} thất bại trong ngày kiểm tra & Chưa rõ nguyên nhân và cách khắc phục\\
+10 & Trang web có hai phiên bản giao diện khác nhau giữa các bản triển khai & Chưa rõ bản nào là chính thức\\
+\end{longtable}}
+\hinh[0.85]{mlflow-quyet-dinh}{Thí nghiệm mô tả là production 2019 nhưng chứa lượt chạy 2018}{ảnh chụp MLflow, 22/12/2026}
+
+\todo{nguyên nhân 3 lượt nightly thất bại và lượt bị ngắt 04/04/2018.}
+
+\todo{phiên bản giao diện chính thức dùng khi bảo vệ.}
+
+\section{Kết quả cần bổ sung sau khi vận hành 2019}
+\begin{table}[H]\caption{Kết quả production 2019}\label{tab:prod}\small
+\begin{tabularx}{\linewidth}{@{}l Y@{}}\toprule
+Chỉ tiêu & Giá trị\\\midrule
+Số đêm chạy thành công trên tổng số đêm & \todo{số đêm chạy năm 2019}\\
+Pinball và MAE cả năm & \todo{pinball và MAE năm 2019}\\
+Độ phủ phục vụ và độ phủ gốc & \todo{độ phủ năm 2019 so với mục tiêu 80\%}\\
+So với MA7 và mô hình cố định & \todo{so sánh với mô hình cơ sở trên cùng các ngày năm 2019}\\
+Cảnh báo và quyết định mô hình & \todo{danh sách cảnh báo, qua cổng, thay, loại năm 2019}\\
+Kiểm chứng độc lập & \todo{kết quả của deployment verify trên năm 2019}\\\bottomrule
+\end{tabularx}\end{table}
+Thời điểm ghi nhận cần giữ nguyên thời gian thật khi chạy. Ngày vận hành 2019 là ngày của dữ liệu, không phải ngày máy chạy.
+
+% ---------- 7 ----------
+\chapter{Kết luận và hướng phát triển}
+\section{Kết quả đối chiếu với mục tiêu}
+\begin{table}[H]\caption{Mức độ đạt mục tiêu}\small
+\begin{tabularx}{\linewidth}{@{}Y l Y@{}}\toprule
+Mục tiêu & Kết quả & Bằng chứng\\\midrule
+Khoảng dự báo có độ phủ 80\% & Đạt một phần & 79.7\% cả năm 2018, 57\% trong 28 ngày cuối\\
+Phát hiện suy giảm & Đạt trên tập phát triển & Bốn cảnh báo mở, dải đỏ trên trang web\\
+Kiểm soát việc thay mô hình & Đạt trên tập phát triển & v2 được thay, v3 bị loại, ba lần bị chặn ở cổng\\
+Vận hành năm 2019 & \textbf{Chưa đạt} & Không có bản ghi nào\\\bottomrule
+\end{tabularx}\end{table}
+
+\section{Hạn chế}
+\begin{itemize}
+\item Chưa có kết quả production, nên mọi kết luận chỉ đúng cho tập phát triển.
+\item Mô hình đang chạy khác mô hình đứng đầu ở bước chọn, và chưa có giải thích.
+\item Huấn luyện lại không theo kịp đợt tăng đột ngột tháng 12/2018.
+\item Chưa có đánh giá của người dùng. \todo{khảo sát hoặc phỏng vấn người dùng tại bệnh viện.}
+\end{itemize}
+
+\section{Hướng phát triển}
+\begin{enumerate}
+\item Chạy trọn năm 2019 và điền Bảng~\ref{tab:prod}. Đây là việc cần làm trước tiên.
+\item Sửa các sai lệch trong Bảng~\ref{tab:gap}, trước hết là nhãn và lịch chạy.
+\item So trực tiếp Ridge với gradient boosting trong cùng quy trình.
+\item Xét thêm tín hiệu giúp phản ứng sớm với đợt tăng nhu cầu.
+\end{enumerate}
+
+\begin{thebibliography}{9}\addcontentsline{toc}{chapter}{Tài liệu tham khảo}
+\bibitem{motamedi} Motamedi và cộng sự, \textit{PLOS ONE}, 2024. doi: \url{10.1371/journal.pone.0297391}. \todo{tên bài, danh sách tác giả, tập và số theo chuẩn IEEE.}
+\bibitem{zenodo} Bộ dữ liệu Zenodo 14651033. doi: \url{10.5281/zenodo.14651033}. \todo{tác giả, tên và năm công bố bộ dữ liệu.}
+\end{thebibliography}
+\noindent\todo{tài liệu tham khảo tiếng Việt và tài liệu cho phần lý thuyết, MLOps, công cụ.}
+
+\appendix
+\titleformat{\chapter}{\bfseries\fontsize{14}{18}\selectfont\centering}{Phụ lục \thechapter.}{0.4em}{\MakeUppercase}
+\chapter{Danh sách phần còn thiếu}\label{app:todo}
+Danh sách tự sinh từ các dấu \textbf{[TODO]} trong bài.
+\par\vspace{6pt}{\small\singlespacing\setlength{\parindent}{0pt}\listoftodos}
+\end{document}
