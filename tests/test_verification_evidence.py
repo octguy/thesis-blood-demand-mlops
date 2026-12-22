@@ -812,7 +812,7 @@ def test_the_registry_is_read_the_same_way_over_http(monkeypatch):
 
 
 def test_a_commit_the_store_never_recorded_as_a_release_fails(clean):
-    other = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD~1"], capture_output=True, text=True).stdout.strip()
+    other = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "-q", "HEAD~1"], capture_output=True, text=True).stdout.strip()
     if not other:
         pytest.skip("shallow clone")
     with sqlite3.connect(clean.db) as con:
