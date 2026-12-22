@@ -839,3 +839,12 @@ def test_export_of_an_unknown_or_missing_store_fails_cleanly(tmp_path, monkeypat
     assert client.get("/export.zip", params={"env": "other"}).status_code == 400
 
 
+
+
+def test_production_dashboard_links_straight_to_the_maintenance_jobs(tmp_path):
+    dash, _ = render(tmp_path, BLOODCAST_PREFECT_URL="https://prefect.example/", BLOODCAST_DEV_DASHBOARD="1")
+    assert [(x["title"], x["url"]) for x in dash["links"]] == [("Maintenance", "https://prefect.example/deployments")]
+    dev = json.loads((tmp_path / "out" / "operations-dev.json").read_text(encoding="utf-8"))
+    assert dev["links"] == []  # Prefect runs Production only
+    dash, _ = render(tmp_path / "b")
+    assert dash["links"] == []

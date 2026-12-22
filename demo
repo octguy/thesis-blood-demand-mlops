@@ -88,6 +88,7 @@ compose() {
     -u PROD_CONFIG -u DEMO_SECONDS_PER_DAY \
     BLOODCAST_PERIOD_START="$(period start)" BLOODCAST_PERIOD_END="$(period end)" \
     BLOODCAST_STORE_NAME="$(store_name)" \
+    BLOODCAST_GIT_DIR="$(cd "$(git rev-parse --git-common-dir)" && pwd)" \
     docker compose --project-name "$PROJECT" --env-file "$SETTINGS" \
     -f docker-compose.yml -f docker-compose.demo.yml -f docker/compose.presenter.yml "$@"
 }
@@ -634,7 +635,7 @@ if n not in c or c[n].get('status') != 'approved':
     [ -f "$FILE" ] || fail "Không có tệp $FILE"
     # Chạy bằng service scheduler vì chỉ nó thấy được MLflow Production. Mã thoát: 0 đủ và đúng, 1 có lỗi, 3 chưa đủ (chưa chạy hết kỳ hoặc có mục bị bỏ qua).
     compose run --rm --no-deps -T -v "$(cd "$(dirname "$FILE")" && pwd):/exports:ro" \
-      -v "$(cd "$(git rev-parse --git-common-dir)" && pwd):/release.git:ro" scheduler \
+      scheduler \
       python tools/verify_production.py --export "/exports/$(basename "$FILE")" \
       --source "$CSV_IN_CONTAINER" --config "$(prod_config)" \
       --mlflow-uri http://mlflow:5000 --git-dir /release.git --refit

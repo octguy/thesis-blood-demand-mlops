@@ -37,7 +37,7 @@ Mọi thông số được chọn trên 2018. Năm 2019 **không phải tập ki
 | Biết Production chạy bản phát hành nào | `./demo status` |
 | Xem sai số, độ phủ, thời gian chạy từng đêm, lỗi theo thời gian | Grafana (Vận hành) |
 | Lấy toàn bộ dữ liệu thô của Production | `./demo export` |
-| Kiểm tra bản xuất khớp nguồn và cấu hình | `./demo verify` |
+| Tính lại độc lập toàn bộ lịch sử từ dữ liệu gốc | Prefect: việc `verify`, hoặc `./demo verify` |
 | Chạy lại các nghiên cứu Dev 2018 | `./demo study` |
 | Điều khiển Dev khi trình bày | `./demo key`, rồi nhập khóa ở dashboard |
 | Sao lưu, khôi phục | `./demo backup`, `./demo restore TỆP` (hỏi xác nhận) |

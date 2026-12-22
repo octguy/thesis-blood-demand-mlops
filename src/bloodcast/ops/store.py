@@ -19,13 +19,16 @@ Bảng:
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
+import io
 import json
 import shutil
 import sqlite3
 import sys
 import tarfile
 import tempfile
+import zipfile
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -233,6 +236,57 @@ BACKUP_FORMAT = 1
 SQLITE_SUFFIXES = (".db", ".sqlite", ".sqlite3")
 SIDECARS = ("-wal", "-shm", "-journal")
 RESTORE_NEW, RESTORE_OLD = ".restore-new", ".restore-old"
+
+
+EXPORT_TABLES = ("forecasts", "actuals", "monitoring", "alerts", "incident_history", "model_events", "night_runs")
+
+
+def export_zip(path: str | Path) -> bytes:
+    """Every table as stored (one CSV each), the state and a manifest, read in one transaction.
+
+    Written without timestamps, so identical store content gives identical bytes.
+    """
+    s = Store(path, readonly=True)
+    files: dict[str, tuple[bytes, int]] = {}
+    try:
+        s.conn.execute("BEGIN")
+        for table in EXPORT_TABLES:
+            try:
+                cur = s.conn.execute(f"SELECT * FROM {table} ORDER BY rowid")
+            except sqlite3.OperationalError:  # older stores lack some tables
+                continue
+            out = io.StringIO()
+            writer = csv.writer(out, lineterminator="\n")
+            writer.writerow(d[0] for d in cur.description)
+            rows = cur.fetchall()
+            writer.writerows(rows)
+            files[f"{table}.csv"] = (out.getvalue().encode(), len(rows))
+        try:
+            state = {r["key"]: json.loads(r["value"]) for r in s.query("SELECT key, value FROM state")}
+        except sqlite3.OperationalError:
+            state = {}
+    finally:
+        try:
+            s.conn.rollback()
+        finally:
+            s.conn.close()
+    files["state.json"] = (json.dumps(state, sort_keys=True, indent=2, ensure_ascii=False).encode(), len(state))
+    manifest = {
+        "last_run_day": state.get("last_run_day"),
+        "registered_model": state.get("registered_model"),
+        "files": {
+            name: {"rows": rows, "sha256": hashlib.sha256(data).hexdigest()}
+            for name, (data, rows) in files.items()
+        },
+    }
+    files["manifest.json"] = (json.dumps(manifest, sort_keys=True, indent=2, ensure_ascii=False).encode(), 0)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, (data, _) in files.items():
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type, info.external_attr = zipfile.ZIP_DEFLATED, 0o644 << 16
+            z.writestr(info, data)
+    return buf.getvalue()
 
 
 class BackupError(Exception):

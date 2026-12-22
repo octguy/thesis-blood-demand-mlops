@@ -14,6 +14,7 @@
  },
  "graphTooltip": 1,
  "editable": false,
+ "links": [],
  "templating": {
   "list": [
    {

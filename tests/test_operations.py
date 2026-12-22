@@ -547,7 +547,7 @@ def test_the_scheduler_offers_no_job_that_can_reset_the_store(monkeypatch):
     monkeypatch.setattr(flows, "_store_schedule", lambda *_: None)
     monkeypatch.setattr("sys.argv", ["flows", "serve", "--config", str(PROD), "--mode", "demo"])
     flows.main()
-    assert {d.name for d in served} == {"nightly-demo", "challenger", "rollback", "pause", "resume", "trace-retention"}
+    assert {d.name for d in served} == {"nightly-demo", "challenger", "rollback", "pause", "resume", "verify", "trace-retention"}
     assert "bootstrap" not in flows.DEPLOYMENTS
 
 
@@ -684,3 +684,58 @@ def test_an_operator_command_waits_for_one_night_not_for_every_overdue_tick(monk
     monkeypatch.setattr(flows.time, "sleep", wait)
     assert flows.submit("rollback", {}, "demo", timeout=60) == 0
     assert {r.name for r in client.runs} == {"night", "late59", "pause", "tomorrow", "rollback"}
+
+
+@pytest.mark.parametrize("status, line, name", [
+    (0, "RESULT: COMPLETE: 18 passed", "Completed"),
+    (3, "RESULT: INCOMPLETE: 18 passed", "Incomplete"),
+    (1, "RESULT: FAILED: 17 passed, 1 failed", None),
+    (2, "cannot read the Production MLflow", None),
+])
+def test_verify_runs_the_independent_checker_and_publishes_its_report(monkeypatch, tmp_path, status, line, name):
+    """The job only starts the checker (which shares no code with the system) and never turns its verdict into a pass."""
+    from bloodcast.ops.store import Store
+
+    ops = _load(PROD.with_name("ops_zenodo_rehearsal2018.yaml"))
+    store = Store(tmp_path / f"{ops['store_name']}.db")
+    with store.write():
+        store.set_state({"last_run_day": "2018-05-18"})
+    store.close()
+    checker = tmp_path / "checker.py"
+    checker.write_text(
+        "import sys, zipfile, json\n"
+        "a = dict(zip(sys.argv[1::2], sys.argv[2::2]))\n"
+        "print(json.loads(zipfile.ZipFile(a['--export']).read('state.json'))['last_run_day'], a['--mlflow-uri'],\n"
+        "      a['--source'], a['--git-dir'], '--refit' in sys.argv)\n"
+        f"print({line!r})\nsys.exit({status})\n"
+    )
+    reports, logged = [], []
+    monkeypatch.setenv("BLOODCAST_STORE_DIR", str(tmp_path))
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
+    monkeypatch.setattr(flows, "VERIFIER", str(checker))
+    monkeypatch.setattr(flows, "RELEASE_GIT_DIR", str(tmp_path))
+    monkeypatch.setattr(flows, "create_markdown_artifact", lambda **kw: reports.append(kw))
+    monkeypatch.setattr(flows, "get_run_logger", lambda: SimpleNamespace(
+        info=lambda msg, *a: logged.append(msg % a if a else msg)))
+    config = str(PROD.with_name("ops_zenodo_rehearsal2018.yaml"))
+    if name is None:
+        with pytest.raises(RuntimeError, match=re.escape(line)):
+            flows.verify_flow.fn(config)
+    else:
+        state = flows.verify_flow.fn(config)
+        assert state.is_completed() and state.name == name
+    assert reports[0]["key"] == "verification" and line in reports[0]["markdown"]
+    source = _load(ROOT / ops["pipeline_config"])["source"]["path"]
+    assert f"2018-05-18 http://mlflow:5000 {source} {tmp_path} True" in reports[0]["markdown"]
+
+
+def test_the_scheduler_can_look_up_release_commits():
+    overlay = _load(ROOT / "docker-compose.demo.yml")["services"]["scheduler"]
+    assert "${BLOODCAST_GIT_DIR:-./.git}:/release.git:ro" in overlay["volumes"]
+    assert flows.RELEASE_GIT_DIR == "/release.git"
+
+
+def test_the_image_has_git_for_the_release_check():
+    """Without git the checker skips the release check, and a full, correct year could never be COMPLETE."""
+    runtime = (ROOT / "docker/Dockerfile").read_text(encoding="utf-8").rsplit("\nFROM ", 1)[1]
+    assert re.search(r"apt-get install [^&]*\bgit\b", runtime)

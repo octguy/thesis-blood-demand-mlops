@@ -383,7 +383,7 @@ QUERY_VAR = lambda name, sql: {"name": name, "type": "query", "hide": 2, "dataso
 dashboard = {
     "uid": "bloodcast-operations", "title": "Operations · Prod", "tags": ["bloodcast"], "timezone": "utc", "schemaVersion": 39, "version": 1,
     "refresh": "10s", "time": {"from": "__TIME_FROM__", "to": "__TIME_TO__"},
-    "graphTooltip": 1, "editable": False,
+    "graphTooltip": 1, "editable": False, "links": ["@@MAINTENANCE@@"],
     "templating": {"list": [
         ENV_VAR,
         QUERY_VAR("window", f"SELECT COALESCE(', ' || {WINDOW_DAYS} || 'd', '')"),
@@ -403,7 +403,7 @@ SCHEDULE_ONLY = ("Pipeline" + LATEST, "Last run" + LATEST, "Night duration (s)",
 
 def dev_board():
     board = copy.deepcopy(dashboard)
-    board.update(uid="bloodcast-operations-dev", title="Operations · Dev")
+    board.update(uid="bloodcast-operations-dev", title="Operations · Dev", links=[])  # Prefect runs Production only
     env = board["templating"]["list"][0]
     env.update(regex="/^Development store$/", current={"text": "Development store", "value": "bloodcast-dev"})
     night = next(p for p in board["panels"] if p["title"] == "Night duration (s)")["gridPos"]
@@ -426,8 +426,10 @@ if __name__ == "__main__":
     # configured (Production MLflow: `"title": "MLflow"`; Prefect: `"title": "Prefect"`).
     links = json.dumps({"id": "links", "value": [{"title": "MLflow", "url": "${__data.fields.link}", "targetBlank": True}]})
     prefect = json.dumps({"id": "links", "value": [{"title": "Prefect", "url": "${__data.fields.link}", "targetBlank": True}]})
+    maintenance = json.dumps({"title": "Maintenance", "type": "link", "icon": "external link", "url": "__PREFECT_URL__/deployments",
+                              "tooltip": "Prefect jobs: verify, pause, resume, rollback, challenger", "targetBlank": True})
     for name, board in (("operations.json", dashboard), ("operations-dev.json", dev_board())):
         out = Path(__file__).parent / "dashboards" / name
-        text = json.dumps(board, indent=1, ensure_ascii=False).replace('"@@LINKS@@"', links).replace('"@@PREFECT@@"', prefect)
+        text = json.dumps(board, indent=1, ensure_ascii=False).replace('"@@LINKS@@"', links).replace('"@@PREFECT@@"', prefect).replace('"@@MAINTENANCE@@"', maintenance)
         out.write_text(text + "\n", encoding="utf-8")
         print(out, len(board["panels"]), "panels")

@@ -9,16 +9,12 @@ Interactive docs: http://127.0.0.1:8000/docs
 
 from __future__ import annotations
 
-import csv
-import hashlib
 import hmac
-import io
 import json
 import os
 import sqlite3
 import threading
 import time
-import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +30,7 @@ from prometheus_client import (
 )
 from prometheus_client.core import GaugeMetricFamily
 
-from .ops.store import Store
+from .ops.store import Store, export_zip
 
 app = FastAPI(
     title="bloodcast API",
@@ -380,9 +376,6 @@ def state(
     return _read_state(env)
 
 
-_EXPORT_TABLES = ("forecasts", "actuals", "monitoring", "alerts", "incident_history", "model_events", "night_runs")
-
-
 @app.get("/export.zip")
 def export(env: str = Query("prod", description="Environment: prod or dev")) -> Response:
     """Every table as stored (one CSV each), the state and a manifest with row counts and SHA-256.
@@ -391,48 +384,8 @@ def export(env: str = Query("prod", description="Environment: prod or dev")) -> 
     Gate evidence is left out.
     """
     path, _ = _db_sig(env)
-    s = Store(path, readonly=True)
-    files: dict[str, tuple[bytes, int]] = {}
-    try:
-        s.conn.execute("BEGIN")
-        for table in _EXPORT_TABLES:
-            try:
-                cur = s.conn.execute(f"SELECT * FROM {table} ORDER BY rowid")
-            except sqlite3.OperationalError:  # older stores lack some tables
-                continue
-            out = io.StringIO()
-            writer = csv.writer(out, lineterminator="\n")
-            writer.writerow(d[0] for d in cur.description)
-            rows = cur.fetchall()
-            writer.writerows(rows)
-            files[f"{table}.csv"] = (out.getvalue().encode(), len(rows))
-        try:
-            state = {r["key"]: json.loads(r["value"]) for r in s.query("SELECT key, value FROM state")}
-        except sqlite3.OperationalError:
-            state = {}
-    finally:
-        try:
-            s.conn.rollback()
-        finally:
-            s.conn.close()
-    files["state.json"] = (json.dumps(state, sort_keys=True, indent=2, ensure_ascii=False).encode(), len(state))
-    manifest = {
-        "last_run_day": state.get("last_run_day"),
-        "registered_model": state.get("registered_model"),
-        "files": {
-            name: {"rows": rows, "sha256": hashlib.sha256(data).hexdigest()}
-            for name, (data, rows) in files.items()
-        },
-    }
-    files["manifest.json"] = (json.dumps(manifest, sort_keys=True, indent=2, ensure_ascii=False).encode(), 0)
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for name, (data, _) in files.items():
-            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
-            info.compress_type, info.external_attr = zipfile.ZIP_DEFLATED, 0o644 << 16
-            z.writestr(info, data)
     return Response(
-        buf.getvalue(),
+        export_zip(path),
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="bloodcast-{env}.zip"'},
     )

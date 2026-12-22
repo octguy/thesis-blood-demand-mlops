@@ -20,9 +20,9 @@ RUN pip install --require-hashes --no-deps -r requirements.lock.txt && pip check
 
 FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS runtime
 
-# Chỉ thêm libgomp1 (LightGBM và XGBoost cần). Không nâng cấp các gói hệ điều hành khác.
+# Chỉ thêm libgomp1 (LightGBM và XGBoost cần) và git (bộ kiểm tra độc lập tra commit của bản phát hành). Không nâng cấp các gói hệ điều hành khác.
 RUN apt-get -o APT::Update::Error-Mode=any update \
-    && apt-get install -y --no-install-recommends libgomp1 \
+    && apt-get install -y --no-install-recommends libgomp1 git \
     && rm -rf /var/lib/apt/lists/*
 
 # Tắt mọi gửi thống kê sử dụng ra ngoài (MLflow, Prefect; Streamlit tắt bằng tham số lúc chạy).

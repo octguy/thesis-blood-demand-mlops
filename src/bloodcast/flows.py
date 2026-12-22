@@ -7,6 +7,7 @@ Flows:
     * mode="demo":   advances one day per run across the replay window (e.g., Zenodo 2018).
 - `challenger_flow`: evaluates a candidate model/feature contract through the quality gate -> shadow.
 - `retention_flow`:  deletes sampled inference traces older than 30 days.
+- `verify_flow`:     recalculates the whole history from the raw data with `tools/verify_production.py`.
 - `rollback_flow`, `pause_flow`, `resume_flow`: manual operator controls (`ops/controls.py`).
 
 Local run (ephemeral Prefect server):
@@ -33,7 +34,9 @@ import contextlib
 import hashlib
 import json
 import os
+import subprocess
 import sys
+import tempfile
 import time
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -44,11 +47,12 @@ from mlflow import MlflowClient
 from prefect import flow, get_run_logger, task
 from prefect.artifacts import create_markdown_artifact
 from prefect.cache_policies import NO_CACHE
+from prefect.states import Completed
 
 from .ops import controls
 from .ops.candidates import candidate_from_config
 from .ops.daily import bootstrap, load_context, propose_challenger, run_day
-from .ops.store import night_finished, night_started
+from .ops.store import export_zip, night_finished, night_started
 from .tracking import prune_inference_traces
 
 
@@ -452,6 +456,49 @@ def resume_flow(config: str, operator: str) -> dict:
     return _control(config, controls.resume, operator=operator)
 
 
+VERIFIER = "tools/verify_production.py"
+RELEASE_GIT_DIR = "/release.git"  # mounted read-only by docker-compose.demo.yml
+
+
+@flow(name="verify")
+def verify_flow(config: str):
+    """Recalculate the whole Production history from the raw data and publish the report. Changes nothing.
+
+    Runs tools/verify_production.py, which shares no code with this package, as a separate process: scores, alerts,
+    decisions, MLflow evidence and release commits, and every model retrained. Nights wait until it ends.
+    Completed: every check passed on every planned night. Incomplete: nothing failed, but nights or checks are
+    missing. Failed: a check failed, or the checker could not run.
+    """
+    with open(config, encoding="utf-8") as stream:
+        ops = yaml.safe_load(stream)
+    with open(ops["pipeline_config"], encoding="utf-8") as stream:
+        source = yaml.safe_load(stream)["source"]["path"]
+    store = os.path.join(os.environ.get("BLOODCAST_STORE_DIR", ops["store_dir"]), f"{ops['store_name']}.db")
+    with tempfile.TemporaryDirectory() as tmp:
+        history = os.path.join(tmp, "export.zip")
+        with open(history, "wb") as out:
+            out.write(export_zip(store))
+        done = subprocess.run(
+            [sys.executable, VERIFIER, "--export", history, "--source", source, "--config", config,
+             "--mlflow-uri", os.environ.get("MLFLOW_TRACKING_URI", ops["mlflow_tracking_uri"]),
+             "--git-dir", RELEASE_GIT_DIR if os.path.isdir(RELEASE_GIT_DIR) else "", "--refit"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False,
+        )
+    report = done.stdout.strip()
+    verdict = report.splitlines()[-1] if report else f"The checker printed nothing (exit status {done.returncode})"
+    create_markdown_artifact(
+        key="verification", markdown=f"**{verdict}**\n\n```text\n{report}\n```", description=verdict
+    )
+    log = get_run_logger()
+    log.info("%s", report)
+    log.info("RESULT %s", json.dumps({"verdict": verdict, "exit_status": done.returncode}))
+    if done.returncode == 0:
+        return Completed(message=verdict)
+    if done.returncode == 3:
+        return Completed(name="Incomplete", message=verdict)
+    raise RuntimeError(verdict)
+
+
 @flow(name="trace-retention")
 def retention_flow(config: str = "configs/public/ops_zenodo_dev2018.yaml") -> int | None:
     """Delete sampled inference traces older than 30 days. Returns None when tracing never ran."""
@@ -474,6 +521,7 @@ DEPLOYMENTS = {
     "pause": "pause/pause",
     "resume": "resume/resume",
     "challenger": "challenger/challenger",
+    "verify": "verify/verify",
     "trace-retention": "trace-retention/trace-retention",
 }
 BUSY = ("RUNNING", "PENDING", "CANCELLING")
@@ -767,6 +815,7 @@ def deployments(config: str, mode: str, stored: dict) -> list:
         rollback_flow.to_deployment(name="rollback", parameters=params, **module),
         pause_flow.to_deployment(name="pause", parameters=params, **module),
         resume_flow.to_deployment(name="resume", parameters=params, **module),
+        verify_flow.to_deployment(name="verify", parameters=params, **module),
         retention_flow.to_deployment(name="trace-retention", parameters=params, cron="30 3 * * *", **module),
     ]
 

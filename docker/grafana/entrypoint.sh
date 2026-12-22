@@ -18,10 +18,10 @@ if date_ok "${BLOODCAST_PERIOD_START:-}" && date_ok "${BLOODCAST_PERIOD_END:-}";
 else
   from="now-1y"; to="now"
 fi
-# Without an address the links (each one line, marked "title": "MLflow" and "title": "Prefect") are dropped.
+# Without an address the links (each one line, marked "title": "MLflow", "Prefect" and "Maintenance") are dropped.
 drop='/^$/d'
 [ -n "$mlflow" ] || drop="$drop; "'/"title": "MLflow"/d'
-[ -n "$prefect" ] || drop="$drop; "'/"title": "Prefect"/d'
+[ -n "$prefect" ] || drop="$drop; "'/"title": "Prefect"/d; /"title": "Maintenance"/d'
 for file in "$src"/*.json; do
   case "$file" in *-dev.json) [ -n "${BLOODCAST_DEV_DASHBOARD:-}" ] || continue ;; esac  # only where the Dev store is mounted
   sed "$drop; s|__MLFLOW_URL__|$mlflow|g; s|__PREFECT_URL__|$prefect|g; s|__TIME_FROM__|$from|g; s|__TIME_TO__|$to|g" "$file" > "$out/$(basename "$file")"

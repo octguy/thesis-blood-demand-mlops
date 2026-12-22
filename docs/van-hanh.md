@@ -65,7 +65,7 @@ Liên kết Grafana trên trang dự báo mở đúng dashboard (**Operations ·
 | Biết Production đang chạy bản phát hành nào | `./demo status` (dòng "Bản phát hành") |
 | Xem sai số, độ phủ, thời gian chạy từng đêm, lỗi theo thời gian | Grafana (Vận hành) |
 | Lấy toàn bộ dữ liệu thô của Production | `./demo export` |
-| Kiểm tra bản xuất khớp nguồn và cấu hình | `./demo verify` |
+| Tính lại độc lập toàn bộ lịch sử từ dữ liệu gốc | Grafana → **Maintenance** → Prefect: `verify` → Quick run; báo cáo ở tab Artifacts của lượt chạy. Hoặc `./demo verify` |
 | Chạy lại các nghiên cứu Dev 2018 | `./demo study` |
 | Điều khiển Dev khi trình bày | `./demo key`, rồi nhập khóa ở dashboard |
 | Sao lưu, khôi phục | `./demo backup`, `./demo restore TỆP` (hỏi xác nhận) |
@@ -116,7 +116,7 @@ Production chạy theo lịch mỗi đêm; không có nút chạy tay và ngư�
 | Tạm dừng / bật lại tự động | `./demo pause "lý do" "tên"` · `./demo resume "tên"` |
 | Quay về model trước | `./demo rollback "lý do" "tên"` |
 | Sao lưu / khôi phục | `./demo backup` · `./demo restore TỆP` |
-| Kiểm tra bản xuất khớp nguồn và cấu hình | `./demo verify` |
+| Tính lại độc lập toàn bộ lịch sử từ dữ liệu gốc | Grafana → **Maintenance** → Prefect: `verify` → Quick run; báo cáo ở tab Artifacts của lượt chạy. Hoặc `./demo verify` |
 | Nhật ký một đêm lỗi | Grafana, bảng **Flow runs** (đêm lỗi xếp đầu), cột `logs` mở thẳng lượt Prefect đó; hoặc `./demo open` → Prefect → Runs → lượt `nightly` → tab Logs |
 | Nhật ký dòng lệnh của scheduler | `./demo logs scheduler` |
 
@@ -153,6 +153,8 @@ Không sửa alias trực tiếp trên MLflow. SQLite quyết định model đan
 `backup` tạm dừng lịch, chờ đêm đang chạy xong, dừng scheduler, API, dashboard, MLflow và Prefect để chép **một thời điểm duy nhất** các kho SQLite (Production, Dev), `mlflow.db` cùng artifact và cơ sở dữ liệu của Prefect, ghi `MANIFEST.json` với SHA-256 từng tệp, rồi **luôn khởi động lại dịch vụ, kể cả khi lỗi**.
 
 `restore` kiểm tra SHA-256 của tệp và của từng phần bên trong **trước khi dừng bất cứ gì**, hỏi xác nhận, rồi thay cả ba phần hoặc không phần nào (nếu lỗi giữa chừng, dữ liệu hiện có được trả lại). Bản sao lưu hỏng thì lệnh dừng và không đổi gì.
+
+**Việc `verify`** chỉ đọc, nhưng các đêm chờ nó xong (khoảng một đến vài phút). `Completed`: đủ mọi đêm, mọi mục đạt. `Incomplete`: không có mục nào sai nhưng còn thiếu đêm hoặc có mục bị bỏ qua. `Failed`: có mục sai, hoặc không chạy được bộ kiểm tra.
 
 **Lưu ý truy cập:** `GET /export.zip` của API đọc được bởi bất kỳ ai tới được cổng API (mặc định chỉ `127.0.0.1`); đừng mở cổng này ra ngoài khi dữ liệu không công khai. Liên kết tới Prefect (trên dashboard và trong bảng Flow runs của Grafana) chỉ bật trong demo (`BLOODCAST_PREFECT_URL`), mặc định tắt ở `docker-compose.yml`.
 
