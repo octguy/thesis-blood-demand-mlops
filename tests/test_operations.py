@@ -30,6 +30,7 @@ from bloodcast.ops.store import (
     verify_backup,
 )
 from bloodcast.profiles import _diff
+from bloodcast.tracking import environment_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
 DEV = ROOT / "configs/public/ops_zenodo_dev2018.yaml"
@@ -397,6 +398,12 @@ def test_release_gate_records_new_commits_and_refuses_unrecorded_changes(tmp_pat
     assert [r["commit"] for r in state["releases"]] == ["a" * 40, "b" * 40]
     flows._release_gate(ctx, state, str(cfg))  # same release again: nothing new
     assert len(state["releases"]) == 2
+    assert len(state["release"]["environment_sha256"]) == 64
+    monkeypatch.setenv("BLOODCAST_IMAGE_ID", "sha256:" + "c" * 64)
+    environment_snapshot.cache_clear()
+    flows._release_gate(ctx, state, str(cfg))  # the same commit in another image is another release
+    environment_snapshot.cache_clear()
+    assert state["releases"].pop()["image_id"] == "sha256:" + "c" * 64
     cfg.write_text(yaml.safe_dump({"pipeline_config": str(pipe), "changed": True}))
     with pytest.raises(RuntimeError, match="differs"):
         flows._release_gate(ctx, state, str(cfg))

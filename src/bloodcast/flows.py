@@ -54,12 +54,13 @@ from prefect.cache_policies import NO_CACHE
 from prefect.states import Completed
 
 from . import privacy
+from .artifacts import json_bytes
 from .ops import controls
 from .ops.candidates import candidate_from_config
 from .ops.daily import bootstrap, load_context, propose_challenger, run_day
 from .ops.evidence import trace_policy
 from .ops.store import close_stale_attempts, export_zip, night_finished, night_started
-from .tracking import prune_inference_traces
+from .tracking import environment_snapshot, prune_inference_traces
 
 
 @task(cache_policy=NO_CACHE)
@@ -166,7 +167,7 @@ def _sha256(*paths: str) -> str | None:
 
 
 def current_release(config: str) -> dict:
-    """What this image and configuration are: commit, hash of the configuration, hash of the source data."""
+    """What this image and configuration are: commit, configuration, source data, image and environment."""
     with open(config, encoding="utf-8") as stream:
         ops = yaml.safe_load(stream)
     with open(ops["pipeline_config"], encoding="utf-8") as stream:
@@ -177,6 +178,9 @@ def current_release(config: str) -> dict:
         "dirty": revision.endswith("-dirty") or revision == "unknown",
         "config_bundle_sha256": _sha256(config, ops["pipeline_config"]),
         "data_sha256": _sha256(source) if source else None,
+        "image_id": os.environ.get("BLOODCAST_IMAGE_ID") or None,
+        # SHA-256 of environment.json as every training and gate run of this release stores it.
+        "environment_sha256": hashlib.sha256(json_bytes(environment_snapshot())).hexdigest(),
     }
 
 

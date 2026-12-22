@@ -1,0 +1,196 @@
+"""./demo với lệnh docker giả: kiểm tra lệnh nào được gọi, không cần Docker và không đụng bản đang chạy."""
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+APP, GRAFANA = "sha256:" + "a" * 64, "sha256:" + "b" * 64
+
+# Đọc trạng thái từ world.json, ghi mọi lời gọi vào calls.log. Chỉ trả lời những câu hỏi mà ./demo hỏi.
+FAKE_DOCKER = r'''#!/usr/bin/env python3
+import json, os, sys
+home = os.environ["FAKE_DOCKER"]
+path = home + "/world.json"
+world = json.load(open(path))
+args = sys.argv[1:]
+with open(home + "/calls.log", "a") as log:
+    log.write(json.dumps(args) + "\n")
+
+def save():
+    json.dump(world, open(path, "w"))
+
+line = " ".join(args)
+for pattern in world.get("fail", []):
+    if pattern in line:
+        sys.exit("fake failure: " + pattern)
+if args[:1] == ["compose"]:
+    rest = args[1:]
+    while rest and rest[0].startswith("-"):
+        rest = rest[2:]
+    if not rest:
+        sys.exit(0)
+    cmd, rest = rest[0], rest[1:]
+    services = world["services"]
+    if cmd == "ps":
+        names = [a for a in rest if a in services]
+        only_running = "running" in rest
+        for name in names or services:
+            if services[name] == "running" or not only_running:
+                print(world["ids"][name])
+    elif cmd == "stop":
+        for name in rest:
+            services[name] = "exited"
+        if "scheduler" in rest:  # Prefect's serve() pauses its schedules when it stops and never resumes them
+            world["paused"] = True
+        save()
+    elif cmd in ("start", "up"):
+        for name in [a for a in rest if a in services] or list(services):
+            services[name] = "running"
+        save()
+    elif cmd == "exec":
+        if "quiesce" in rest:
+            world["paused"] = True
+            save()
+        elif "--resume" in rest:
+            world["paused"] = False
+            save()
+        elif "schedule" in rest:
+            print(json.dumps({"paused": world["paused"], "every_seconds": 60.0}))
+    elif cmd == "run" and "outdated" in line:
+        sys.exit(1)
+    elif cmd == "run" and "test -s /ops/prod_zenodo_2018.db" in line:
+        sys.exit(1)
+elif args[:1] == ["start"]:
+    for name, ident in world["ids"].items():
+        if ident in args[1:]:
+            world["services"][name] = "running"
+    save()
+elif args[:2] == ["image", "inspect"]:
+    image = world["images"].get(args[-1])
+    if image is None:
+        sys.exit("No such image")
+    template = args[args.index("--format") + 1]
+    print(image["id"] if ".Id" in template else "\n".join(image["env"]))
+elif args[:1] == ["tag"]:
+    world["images"][args[2]] = world["images"][args[1]]
+    save()
+elif args[:1] == ["inspect"]:
+    print("healthy")
+elif args[:1] == ["version"]:
+    print("29.0.0")
+'''
+
+
+class Demo:
+    def __init__(self, tmp: Path):
+        self.root, self.home = tmp / "repo", tmp / "fake"
+        self.root.mkdir()
+        (self.home / "bin").mkdir(parents=True)
+        script = (ROOT / "demo").read_text(encoding="utf-8")
+        csv = self.root / "data/external/zenodo_procurement/extracted/data+code/All16-19_feature+demand.csv"
+        csv.parent.mkdir(parents=True)
+        csv.write_text("fake")
+        script = re.sub(r"^CSV_SHA256=.*$", "CSV_SHA256=" + hashlib.sha256(b"fake").hexdigest(), script, flags=re.M)
+        (self.root / "demo").write_text(script, encoding="utf-8")
+        shutil.copytree(ROOT / "configs/public", self.root / "configs/public")
+        (self.root / ".gitignore").write_text("data/\n.env*\n")
+        for cmd in (["init", "-q"], ["add", "."], ["-c", "user.email=t@example.org", "-c", "user.name=t", "commit", "-qm", "x"]):
+            subprocess.run(["git", "-C", str(self.root), *cmd], check=True)
+        self.head = subprocess.run(["git", "-C", str(self.root), "rev-parse", "HEAD"], capture_output=True, text=True,
+                                   check=True).stdout.strip()
+        docker = self.home / "bin/docker"
+        docker.write_text(FAKE_DOCKER)
+        docker.chmod(0o755)
+        sleep = self.home / "bin/sleep"  # no waiting in tests
+        sleep.write_text("#!/bin/sh\n")
+        sleep.chmod(0o755)
+        names = ["dashboard", "api", "scheduler", "verifier", "mlflow", "mlflow-dev", "prefect-server", "grafana", "prometheus"]
+        self.write({"services": {n: "running" for n in names}, "ids": {n: f"id-{n}" for n in names}, "paused": False,
+                    "images": {APP: {"id": APP, "env": [f"BLOODCAST_SOURCE_REVISION={self.head}"]},
+                               GRAFANA: {"id": GRAFANA, "env": []}}, "fail": []})
+
+    def write(self, world):
+        (self.home / "world.json").write_text(json.dumps(world))
+
+    @property
+    def world(self):
+        return json.loads((self.home / "world.json").read_text())
+
+    def settings(self, **values):
+        defaults = {"BLOODCAST_IMAGE": "bloodcast:demo", "BLOODCAST_GRAFANA_IMAGE": "bloodcast-grafana:demo",
+                    "PROD_CONFIG": "configs/public/ops_zenodo_prod2019.yaml", "MLFLOW_PORT": "5000", "MLFLOW_DEV_PORT": "5001",
+                    "API_PORT": "8000", "DEMO_SECONDS_PER_DAY": "60"}
+        (self.root / ".env.demo").write_text("".join(f"{k}={v}\n" for k, v in {**defaults, **values}.items()))
+
+    def setting(self, key):
+        return dict(x.split("=", 1) for x in (self.root / ".env.demo").read_text().splitlines() if "=" in x).get(key)
+
+    def run(self, *args):
+        env = {**os.environ, "PATH": f"{self.home / 'bin'}:{os.environ['PATH']}", "FAKE_DOCKER": str(self.home)}
+        return subprocess.run(["bash", str(self.root / "demo"), *args], capture_output=True, text=True, env=env,
+                              stdin=subprocess.DEVNULL, check=False)
+
+    @property
+    def calls(self):
+        log = self.home / "calls.log"
+        return [" ".join(json.loads(x)) for x in log.read_text().splitlines()] if log.exists() else []
+
+
+@pytest.fixture
+def demo(tmp_path):
+    return Demo(tmp_path)
+
+
+def test_up_with_an_image_starts_that_image_without_building(demo):
+    demo.settings()
+    r = demo.run("up", "--image", APP, "--grafana-image", GRAFANA, "--seconds", "20")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not [c for c in demo.calls if " build" in c and "--no-build" not in c]
+    assert demo.world["images"]["bloodcast:demo"]["id"] == APP
+    assert demo.world["images"]["bloodcast-grafana:demo"]["id"] == GRAFANA
+    assert demo.setting("BLOODCAST_IMAGE_ID") == APP and demo.setting("BLOODCAST_DOCKER_SERVER") == "29.0.0"
+    assert demo.setting("DEMO_SECONDS_PER_DAY") == "20"
+    assert [c for c in demo.calls if c.endswith("up -d --no-build")]
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"env": ["BLOODCAST_SOURCE_REVISION=" + "0" * 40]}, "commit"),
+    ({"env": []}, "commit"),
+    ({"id": "sha256:" + "c" * 64}, "ID"),
+    (None, "image"),
+])
+def test_up_refuses_an_image_that_is_not_this_release(demo, change, message):
+    demo.settings()
+    world = demo.world
+    if change is None:
+        del world["images"][APP]
+    else:
+        world["images"][APP].update(change)
+    demo.write(world)
+    r = demo.run("up", "--image", APP, "--grafana-image", GRAFANA)
+    assert r.returncode == 1 and message in r.stderr
+    assert not [c for c in demo.calls if " up " in c or "bootstrap" in c or " run " in c or c.startswith("tag")]
+
+
+def test_up_with_one_image_only_is_refused(demo):
+    demo.settings()
+    r = demo.run("up", "--image", APP)
+    assert r.returncode == 1 and "--grafana-image" in r.stderr
+    assert not [c for c in demo.calls if " up " in c]
+
+
+def test_up_records_the_image_it_built(demo):
+    demo.settings()
+    world = demo.world
+    world["images"]["bloodcast:demo"] = {"id": APP, "env": []}
+    demo.write(world)
+    assert demo.run("up").returncode == 0
+    assert demo.setting("BLOODCAST_IMAGE_ID") == APP
+    assert [c for c in demo.calls if " build" in c]

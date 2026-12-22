@@ -1,7 +1,7 @@
 # Grafana with the SQLite data source baked in: nothing is downloaded when the container starts.
 # The pinned digest is the one in docker-compose.yml; keep the two in step. Plain Dockerfile features only, so it
 # builds with or without BuildKit.
-FROM alpine:3.20 AS plugin
+FROM alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc AS plugin
 # One zip holds the binaries of every platform (identical for arm64 and amd64, same checksum). The checksum is
 # verified here; Grafana also checks the plugin's own signed manifest, so the extracted files are left untouched.
 ARG PLUGIN_VERSION=4.1.3

@@ -98,6 +98,8 @@ services:
       sh -c "python -m bloodcast.flows bootstrap --config $${OPS_CONFIG} --if-empty"
     environment: &env_ops
       <<: *env
+      BLOODCAST_IMAGE_ID: ${BLOODCAST_IMAGE_ID:-}            # ./demo up điền; container không tự biết image của mình
+      BLOODCAST_DOCKER_SERVER: ${BLOODCAST_DOCKER_SERVER:-}
       PREFECT_LOGGING_EXTRA_LOGGERS: bloodcast  # số giây từng bước của mỗi đêm vào nhật ký lượt chạy Prefect
     restart: "no"
     volumes:

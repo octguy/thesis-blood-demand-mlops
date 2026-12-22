@@ -570,3 +570,28 @@ def test_apply_study_views_preserves_runs_notes_and_other_views(tmp_path):
     assert client.get_experiment(exp).tags == tags
     for run in (older, newest, failed):
         assert client.get_run(run.info.run_id).data.tags == run.data.tags
+
+
+def test_environment_snapshot_is_complete_stable_and_holds_no_secret(monkeypatch):
+    from bloodcast.tracking import environment_snapshot
+
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "xyz-secret")
+    monkeypatch.setenv("OMP_NUM_THREADS", "1")
+    monkeypatch.setenv("BLOODCAST_IMAGE_ID", "sha256:abc")
+    monkeypatch.setenv("BLOODCAST_DOCKER_SERVER", "29.0.0")
+    environment_snapshot.cache_clear()
+    try:
+        snap = environment_snapshot()
+        assert {"packages", "python", "platform", "machine", "cpu_model", "libc", "threads", "blas", "os_packages",
+                "image_id", "docker_server"} == snap.keys()
+        assert snap["packages"]["mlflow"] == mlflow.__version__ and len(snap["packages"]) > 50
+        assert snap["threads"]["OMP_NUM_THREADS"] == "1" and set(snap["threads"]) == {"OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"}
+        assert snap["image_id"] == "sha256:abc" and snap["docker_server"] == "29.0.0"
+        assert snap["cpu_model"] and snap["blas"] and set(snap["os_packages"]) == {"libgomp1", "git"}
+        assert "xyz-secret" not in json.dumps(snap)
+        environment_snapshot.cache_clear()
+        import lightgbm  # noqa: F401  (a library loaded later must not change the record)
+
+        assert environment_snapshot() == snap
+    finally:
+        environment_snapshot.cache_clear()

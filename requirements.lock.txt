@@ -2,7 +2,7 @@
 # Linux, Python 3.12, hợp lệ cho cả x86_64 và aarch64 (glibc, manylinux). Mỗi gói có các hash của wheel cho cả hai kiến trúc.
 # Phiên bản lấy từ `docker run --rm --entrypoint pip bloodcast:demo freeze` (image đã chạy thử), không nâng bản nào.
 # Cài đặt: pip install --require-hashes --no-deps -r requirements.lock.txt && pip install --no-deps -e .
-# Sinh lại: chưa có công cụ trong repo. Hash được lấy từ API JSON của PyPI theo đúng phiên bản, rồi kiểm bằng
+# Kiểm tra lại hash: python tools/lock_hashes.py (thêm --write để ghi). Hash lấy từ API JSON của PyPI theo đúng phiên bản, rồi kiểm bằng
 # `pip download --require-hashes --only-binary=:all: --platform manylinux2014_<arch> --python-version 3.12` cho cả hai kiến trúc.
 # Bản Windows cũ của tệp này nằm trong lịch sử git (commit trước khi có dòng này).
 adagio==0.2.6 \

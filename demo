@@ -40,10 +40,11 @@ Dùng: ./demo LỆNH [đối số]
       ./demo staging LỆNH [đối số]   cùng lệnh trên bản diễn tập 2018 riêng, không đụng Production
 
 Bắt đầu và theo dõi
-  up [--dirty] [--release "lý do"]
+  up [--dirty] [--release "lý do"] [--seconds GIÂY] [--image ID --grafana-image ID]
                          tải dữ liệu nếu thiếu, build, khởi động, tự kiểm tra, in địa chỉ
                          (từ chối image build từ thay đổi chưa commit, và cấu hình/dữ liệu khác với lịch sử
-                         Production đã có; --dirty để diễn tập từ working tree, --release để ghi một bản phát hành có chủ ý)
+                         Production đã có; --dirty để diễn tập từ working tree, --release để ghi một bản phát hành có chủ ý;
+                         --seconds: số giây cho một đêm; --image: chạy đúng hai image đã có, không build)
   open                   in địa chỉ các giao diện (dashboard đầu tiên)
   status                 một màn hình: đêm gần nhất, model, shadow, cảnh báo, lịch, dịch vụ
   check                  kiểm tra lại dịch vụ và số liệu
@@ -85,7 +86,7 @@ store_name() { sed -n 's/^store_name: *\([A-Za-z0-9_-]*\).*/\1/p' "$(prod_config
 # Shell variables would override the settings file, for example a tracking URI from another deployment.
 compose() {
   env -u COMPOSE_FILE -u COMPOSE_PROFILES -u OPS_CONFIG -u OPS_MODE -u BLOODCAST_DB -u MLFLOW_ARTIFACTS_DEST \
-    -u PROD_CONFIG -u DEMO_SECONDS_PER_DAY \
+    -u PROD_CONFIG -u DEMO_SECONDS_PER_DAY -u BLOODCAST_IMAGE_ID -u BLOODCAST_DOCKER_SERVER \
     BLOODCAST_PERIOD_START="$(period start)" BLOODCAST_PERIOD_END="$(period end)" \
     BLOODCAST_STORE_NAME="$(store_name)" \
     BLOODCAST_GIT_DIR="$(cd "$(git rev-parse --git-common-dir)" && pwd)" \
@@ -116,6 +117,20 @@ need_docker() {
   docker info >/dev/null 2>&1 || fail "Docker chưa chạy hoặc tài khoản này không có quyền dùng Docker."
   docker compose version >/dev/null 2>&1 || fail "Chưa có Docker Compose v2."
   command -v python3 >/dev/null || fail "Chưa cài Python 3."
+}
+
+image_field() { docker image inspect --format "$1" "$2" 2>/dev/null; }
+
+# Hai image đã qua tổng duyệt: đúng ID, và image ứng dụng được build từ đúng commit đang checkout.
+check_images() {  # check_images APP_ID GRAFANA_ID REVISION
+  local id built
+  for id in "$1" "$2"; do
+    [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "ID image phải ở dạng sha256:<64 ký tự> (đang là '$id')."
+    [ -n "$(image_field '{{.Id}}' "$id")" ] || fail "Máy này không có image $id."
+    [ "$(image_field '{{.Id}}' "$id")" = "$id" ] || fail "Image $id có ID khác: $(image_field '{{.Id}}' "$id")."
+  done
+  built=$(image_field '{{range .Config.Env}}{{println .}}{{end}}' "$1" | sed -n 's/^BLOODCAST_SOURCE_REVISION=//p')
+  [ "$built" = "$3" ] || fail "Image $1 build từ commit '${built:-không rõ}', còn thư mục này ở commit $3."
 }
 
 need_settings() { [ -f "$SETTINGS" ] || fail "Chưa có bản demo nào. Chạy ./demo up trước."; }
@@ -371,6 +386,8 @@ else:
     if rel:
         mark = " · DIRTY (diễn tập từ working tree)" if rel.get("dirty") else ""
         print(f"  Bản phát hành  commit {str(rel.get('commit'))[:12]}{mark} · cấu hình {str(rel.get('config_bundle_sha256') or rel.get('config_sha256'))[:10]} · dữ liệu {str(rel.get('data_sha256'))[:10]}")
+        if rel.get("image_id"):
+            print(f"  Image          {rel['image_id'].removeprefix('sha256:')[:12]} · môi trường {str(rel.get('environment_sha256'))[:10]}")
     alerts = st.get("active_alerts") or []
     pairs = [(a[0], a[1]) if isinstance(a, list) else (a.get("rule", ""), a.get("level", "")) for a in alerts]
     names = ", ".join(f"{level} {rule}".strip() for rule, level in pairs) or "không"
@@ -517,31 +534,45 @@ case "$CMD" in
   "") usage ;;
   up)
     need_docker
-    DIRTY=0; NOTE=""
+    DIRTY=0; NOTE=""; IMAGE=""; GRAFANA=""; PACE=""
     while [ $# -gt 0 ]; do
       case "$1" in
         --dirty) DIRTY=1 ;;
         --release) shift; NOTE=${1:-}; [ -n "${NOTE// /}" ] || fail "--release cần một lý do." ;;
-        *) fail "Không hiểu '$1'. Dùng: ./demo up [--dirty] [--release \"lý do\"]" ;;
+        --image) shift; IMAGE=${1:-}; [ -n "$IMAGE" ] || fail "--image cần một ID." ;;
+        --grafana-image) shift; GRAFANA=${1:-}; [ -n "$GRAFANA" ] || fail "--grafana-image cần một ID." ;;
+        --seconds) shift; PACE=${1:-}
+          [[ "$PACE" =~ ^[0-9]+$ ]] && [ "$PACE" -ge 1 ] && [ "$PACE" -lt 900 ] || fail "--seconds cần số nguyên từ 1 đến 899." ;;
+        *) fail "Không hiểu '$1'. Dùng: ./demo up [--dirty] [--release \"lý do\"] [--seconds GIÂY] [--image ID --grafana-image ID]" ;;
       esac
       shift
     done
-    fetch_data
-    write_settings
-    check_prod_config
+    [ -n "$IMAGE" ] && [ -z "$GRAFANA" ] && fail "--image cần đi cùng --grafana-image."
+    [ -z "$IMAGE" ] && [ -n "$GRAFANA" ] && fail "--grafana-image cần đi cùng --image."
     revision=$(git rev-parse HEAD 2>/dev/null || echo unknown)
     if [ "$revision" = unknown ] || ! git diff --quiet HEAD 2>/dev/null; then revision="${revision}-dirty"; fi
     if [[ "$revision" == *-dirty ]]; then
       [ "$DIRTY" = 1 ] || fail "Image sẽ build từ thay đổi chưa commit, nên không thể nói Production chạy bản phát hành nào.
 Commit trước (code và cấu hình), rồi chạy lại ./demo up. Để diễn tập từ working tree: ./demo up --dirty (các lượt chạy được đánh dấu dirty)."
-      set_setting ALLOW_DIRTY 1
-    else
-      set_setting ALLOW_DIRTY ""
     fi
+    [ -z "$IMAGE" ] || check_images "$IMAGE" "$GRAFANA" "$revision"
+    fetch_data
+    write_settings
+    check_prod_config
+    set_setting ALLOW_DIRTY "$([ "$DIRTY" = 1 ] && echo 1 || true)"
+    [ -z "$PACE" ] || set_setting DEMO_SECONDS_PER_DAY "$PACE"
     export BLOODCAST_RELEASE_NOTE="$NOTE"
-    say "Build image ($revision)"
-    compose build --build-arg "BLOODCAST_SOURCE_REVISION=$revision" api
-    compose build grafana
+    if [ -n "$IMAGE" ]; then
+      say "Dùng image đã có ($revision), không build"
+      docker tag "$IMAGE" "$(setting BLOODCAST_IMAGE)"
+      docker tag "$GRAFANA" "$(setting BLOODCAST_GRAFANA_IMAGE)"
+    else
+      say "Build image ($revision)"
+      compose build --build-arg "BLOODCAST_SOURCE_REVISION=$revision" api
+      compose build grafana
+    fi
+    set_setting BLOODCAST_IMAGE_ID "$(image_field '{{.Id}}' "$(setting BLOODCAST_IMAGE)")"
+    set_setting BLOODCAST_DOCKER_SERVER "$(docker version --format '{{.Server.Version}}')"
     if outdated; then
       fail "Dữ liệu demo thuộc phiên bản cũ (Production dựng sẵn lịch sử). Chạy ./demo reset rồi ./demo up."
     fi
@@ -552,7 +583,7 @@ Commit trước (code và cấu hình), rồi chạy lại ./demo up. Để di�
         --config "$DEV_CONFIG" --out-dir /ops --dev-milestone 2018-04-25
     fi
     say "Khởi động dịch vụ. Production bắt đầu từ kho trống: bootstrap đo mức tham chiếu rồi mỗi đêm là một lượt Prefect (vài phút)"
-    compose up -d
+    compose up -d --no-build
     for _ in $(seq 60); do
       [ "$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -q api)" 2>/dev/null)" = healthy ] && break
       sleep 2

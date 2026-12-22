@@ -19,7 +19,7 @@ from ..artifacts import (
 )
 from ..pipeline import _file_sha256, _git_commit
 from .. import privacy
-from ..tracking import log_dataset, trace_work
+from ..tracking import environment_snapshot, log_dataset, trace_work
 
 
 def public(ctx):
@@ -131,6 +131,7 @@ def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None, *
         "evaluation-attempt.json": json_bytes({"run_id": attempt_id, "phase": phase}),
         **({"gate-id.json": json_bytes(attempt_id)} if phase == "quality_gate" else {}),
         "fold-models.zip": stream.getvalue(),
+        "environment.json": json_bytes(environment_snapshot()),
         "configuration.json": json_bytes(
             {
                 "pipeline": configuration(ctx.pcfg),

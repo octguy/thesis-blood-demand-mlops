@@ -5,11 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import platform
+import subprocess
 import time
 from contextlib import contextmanager, suppress
 from functools import lru_cache
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import PackageNotFoundError, distributions, version
+from pathlib import Path
 
 # Keep comparable units together. A gate is an evaluation, even when training stops.
 VIEWS = {
@@ -440,6 +443,60 @@ def runtime():
         except PackageNotFoundError:
             continue
     return json.dumps(versions, sort_keys=True)
+
+
+def _cpu_model():
+    """Name from the kernel; ARM kernels give only numbers, which lscpu turns into a name."""
+    try:
+        info = Path("/proc/cpuinfo").read_text()
+        for line in info.splitlines():
+            if line.startswith("model name"):
+                return line.split(":", 1)[1].strip()
+        listed = subprocess.run(
+            ["lscpu"], capture_output=True, text=True, check=False, env={"LC_ALL": "C", "PATH": os.environ.get("PATH", "")}
+        ).stdout
+        for line in listed.splitlines():
+            if line.startswith("Model name:"):
+                return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return platform.processor() or platform.machine()
+
+
+def _os_package(name):
+    try:
+        out = subprocess.run(
+            ["dpkg-query", "-W", "-f=${Version}", name], capture_output=True, text=True, check=False
+        )
+    except OSError:
+        return None
+    return out.stdout.strip() or None
+
+
+@lru_cache
+def environment_snapshot() -> dict:
+    """Everything numerical results may depend on. Named settings only, never the whole environment."""
+    import scipy.linalg  # noqa: F401  (loads the BLAS of SciPy, so the record is the same at any moment)
+    from threadpoolctl import threadpool_info
+
+    blas = [
+        {k: x.get(k) for k in ("internal_api", "version", "architecture", "threading_layer", "num_threads", "prefix")}
+        for x in threadpool_info() if x["user_api"] == "blas"
+    ]
+    return {
+        "packages": {d.metadata["Name"].lower(): d.version for d in sorted(distributions(), key=lambda d: d.metadata["Name"].lower())},
+        "python": platform.python_version(),
+        "platform": platform.platform(),
+        "machine": platform.machine(),
+        "cpu_model": _cpu_model(),
+        "libc": " ".join(platform.libc_ver()),
+        "threads": {k: os.environ.get(k) for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS")},
+        "blas": sorted(blas, key=lambda x: json.dumps(x, sort_keys=True)),
+        "os_packages": {name: _os_package(name) for name in ("libgomp1", "git")},
+        # A container cannot see these two: ./demo passes them in.
+        "image_id": os.environ.get("BLOODCAST_IMAGE_ID") or None,
+        "docker_server": os.environ.get("BLOODCAST_DOCKER_SERVER") or None,
+    }
 
 
 def experiment(client, group):

@@ -279,6 +279,17 @@ def test_a_long_outage_is_caught_up_in_batches_mlflow_accepts(tmp_path):
     assert len(client.get_metric_history(run.info.run_id, "daily_open_alerts")) == 365
 
 
+def test_every_training_and_gate_run_keeps_its_environment(history, tmp_path):
+    from bloodcast.tracking import environment_snapshot
+
+    client = history["client"]
+    train = client.search_runs([client.get_experiment_by_name("ops-prod-test").experiment_id], "tags.origin = 'training'")
+    assert train
+    for run in [*train, *_production_runs(history, "committed_gate")]:
+        got = json.loads(Path(client.download_artifacts(run.info.run_id, "environment.json", str(tmp_path))).read_text())
+        assert got == json.loads(json.dumps(environment_snapshot()))
+
+
 def test_dirty_rule_counts_tracked_changes_in_the_listed_paths_only(tmp_path, monkeypatch):
     import bloodcast.pipeline as pipeline
 
