@@ -434,18 +434,51 @@ stamp() { date +%Y%m%d-%H%M%S; }
 
 # Sao lưu: dừng mọi tiến trình ghi (scheduler, API, MLflow, Prefect), chép một thời điểm duy nhất, luôn khởi động lại.
 STOPPED=()
+SCHEDULE_WAS=none
+# Ghi lại dịch vụ nào đang chạy (kèm ID container) và lịch đang bật hay tắt, trước khi dừng bất cứ thứ gì.
+remember_running() {
+  local svc id state
+  STOPPED=(); SCHEDULE_WAS=none
+  for svc in prefect-server mlflow mlflow-dev scheduler verifier api dashboard; do
+    id=$(compose ps --status running -q "$svc" 2>/dev/null || true)
+    [ -z "$id" ] || STOPPED+=("$svc=$id")
+  done
+  if running scheduler; then
+    state=$(compose exec -T scheduler python -m bloodcast.flows schedule 2>/dev/null | tail -n 1 || true)
+    case "$state" in
+      *'"paused": true'*) SCHEDULE_WAS=paused ;;
+      *'"paused": false'*) SCHEDULE_WAS=active ;;
+      *) fail "Không đọc được trạng thái lịch nightly từ Prefect. Chưa dừng gì." ;;
+    esac
+  fi
+}
+
+stop_running() {
+  local item names=()
+  for item in ${STOPPED[@]+"${STOPPED[@]}"}; do names=("${item%%=*}" ${names[@]+"${names[@]}"}); done
+  [ ${#names[@]} -eq 0 ] || compose stop "${names[@]}" >/dev/null
+}
+
+# Trả về đúng trạng thái đã ghi: chỉ khởi động lại các container đó (docker start), không tạo container mới, và chỉ bật
+# lịch khi trước đó lịch đang bật. Prefect tự tạm dừng lịch khi scheduler dừng, nên lịch đang bật phải được bật lại.
 restart_stopped() {
-  local rc=$?
+  local rc=$? item svc bad=()
   trap - EXIT INT TERM HUP
   if [ ${#STOPPED[@]} -gt 0 ]; then
-    say "Khởi động lại các dịch vụ đã dừng"
-    compose start prefect-server mlflow mlflow-dev >/dev/null 2>&1 || compose up -d --no-build prefect-server mlflow mlflow-dev >/dev/null 2>&1 || true
-    wait_healthy prefect-server 60 || true
-    wait_healthy mlflow 60 || true
-    wait_healthy mlflow-dev 60 || true
-    compose start scheduler verifier api dashboard >/dev/null 2>&1 || compose up -d --no-build scheduler verifier api dashboard >/dev/null 2>&1 || true
-    wait_healthy api 60 || true
-    resume_schedule || echo "Cảnh báo: chưa bật lại được lịch nightly. Mở Prefect và bật lại lịch nightly-demo." >&2
+    say "Khởi động lại đúng các dịch vụ đã dừng"
+    for item in "${STOPPED[@]}"; do
+      docker start "${item#*=}" >/dev/null || bad+=("${item%%=*}")
+      case "$item" in prefect-server=*|mlflow=*|mlflow-dev=*) wait_healthy "${item%%=*}" 60 || bad+=("${item%%=*}") ;; esac
+    done
+    case " ${STOPPED[*]}" in *" api="*) wait_healthy api 60 || bad+=(api) ;; esac
+  fi
+  case "$SCHEDULE_WAS" in
+    active) resume_schedule || { echo "Cảnh báo: chưa bật lại được lịch nightly. Mở Prefect và bật lại lịch nightly." >&2; [ "$rc" -ne 0 ] || rc=1; } ;;
+    paused) compose exec -T scheduler python -m bloodcast.flows schedule --pause >/dev/null 2>&1 || true ;;
+  esac
+  if [ ${#bad[@]} -gt 0 ]; then
+    echo "Lỗi: không khởi động lại được: ${bad[*]}. Không tạo container mới. Xem ./demo logs, rồi docker start container đó." >&2
+    [ "$rc" -ne 0 ] || rc=1
   fi
   exit "$rc"
 }
@@ -464,19 +497,16 @@ do_backup() {
   [ ! -e "$out" ] || fail "$out đã có. Chọn tên khác."
   mkdir -p "$(dirname "$out")"
   need_settings
-  if running scheduler; then
-    say "Tạm dừng lịch và chờ đêm đang chạy xong"
-    compose exec -T scheduler python -m bloodcast.flows quiesce --timeout 900 >/dev/null 2>&1 \
-      || { resume_schedule || true; fail "Đêm đang chạy chưa xong sau 15 phút. Chưa sao lưu, lịch đã bật lại."; }
-  fi
-  local svc
-  for svc in dashboard api scheduler verifier mlflow mlflow-dev prefect-server; do
-    if running "$svc"; then STOPPED+=("$svc"); fi
-  done
+  remember_running
   trap restart_stopped EXIT
   trap 'exit 143' INT TERM HUP
+  if [ "$SCHEDULE_WAS" != none ]; then
+    say "Tạm dừng lịch và chờ đêm đang chạy xong"
+    compose exec -T scheduler python -m bloodcast.flows quiesce --timeout 900 >/dev/null 2>&1 \
+      || fail "Đêm đang chạy chưa xong sau 15 phút. Chưa sao lưu."
+  fi
   say "Dừng dịch vụ để chép một thời điểm duy nhất"
-  [ ${#STOPPED[@]} -eq 0 ] || compose stop "${STOPPED[@]}" >/dev/null
+  stop_running
   compose run --rm --no-deps -T maintenance python -m bloodcast.ops.store backup \
     --part ops=/ops --part mlflow=/mlflow --part mlflow-dev=/mlflow-dev --part prefect=/prefect >"$out.part" \
     || { rm -f "$out.part"; fail "Sao lưu thất bại. Chưa có tệp nào được ghi."; }
@@ -500,18 +530,15 @@ do_restore() {
     || fail "Bản sao lưu không hợp lệ. Chưa thay đổi gì."
   confirm co "Sẽ DỪNG mọi dịch vụ rồi THAY toàn bộ Production, Dev, MLflow và Prefect bằng bản sao lưu này.
 Dữ liệu hiện có bị ghi đè (muốn giữ thì chạy ./demo backup trước). Nếu bước thay thế lỗi, dữ liệu hiện có được giữ nguyên."
-  local svc
-  for svc in dashboard api scheduler verifier mlflow mlflow-dev prefect-server; do
-    if running "$svc"; then STOPPED+=("$svc"); fi
-  done
+  remember_running
   trap restart_stopped EXIT
   trap 'exit 143' INT TERM HUP
-  [ ${#STOPPED[@]} -eq 0 ] || compose stop "${STOPPED[@]}" >/dev/null
+  stop_running
   compose run --rm --no-deps -T maintenance python -m bloodcast.ops.store restore \
     --part ops=/ops --part mlflow=/mlflow --part mlflow-dev=/mlflow-dev --part prefect=/prefect <"$file" \
     || fail "Khôi phục thất bại. Dữ liệu hiện có được giữ nguyên."
   say "Đã khôi phục. Khởi động lại"
-  STOPPED=()
+  STOPPED=(); SCHEDULE_WAS=none
   trap - EXIT INT TERM HUP
   compose up -d --no-build
   wait_healthy api 90 || true

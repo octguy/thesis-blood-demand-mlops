@@ -194,3 +194,79 @@ def test_up_records_the_image_it_built(demo):
     assert demo.run("up").returncode == 0
     assert demo.setting("BLOODCAST_IMAGE_ID") == APP
     assert [c for c in demo.calls if " build" in c]
+
+
+# --- Sao lưu ------------------------------------------------------------------------------------------------------
+
+
+def _stopped(demo, *names, paused=False):
+    demo.settings()
+    world = demo.world
+    for name in names:
+        world["services"][name] = "exited"
+    world["paused"] = paused
+    demo.write(world)
+    return world["services"], paused
+
+
+def _unchanged(demo, before):
+    assert demo.world["services"] == before[0]
+    assert demo.world["paused"] == before[1]
+    assert not [c for c in demo.calls if c.startswith("compose") and " up " in f"{c} "]
+
+
+def test_backup_leaves_a_stopped_scheduler_stopped(demo):
+    before = _stopped(demo, "scheduler", "verifier")
+    r = demo.run("backup")
+    assert r.returncode == 0, r.stdout + r.stderr
+    _unchanged(demo, before)
+    assert not [c for c in demo.calls if "--resume" in c]
+    assert len(list((demo.root / "data/backups").glob("*.tar"))) == 1
+
+
+def test_backup_leaves_a_paused_schedule_paused(demo):
+    before = _stopped(demo, paused=True)
+    assert demo.run("backup").returncode == 0
+    _unchanged(demo, before)
+    assert not [c for c in demo.calls if "--resume" in c]
+
+
+def test_backup_resumes_a_schedule_that_was_running(demo):
+    before = _stopped(demo)
+    assert demo.run("backup").returncode == 0
+    _unchanged(demo, before)
+    assert [c for c in demo.calls if "--resume" in c]
+
+
+@pytest.mark.parametrize("stopped, paused", [((), False), ((), True), (("scheduler",), False)])
+def test_a_failed_backup_puts_everything_back(demo, stopped, paused):
+    before = _stopped(demo, *stopped, paused=paused)
+    world = demo.world
+    world["fail"] = ["bloodcast.ops.store backup"]
+    demo.write(world)
+    r = demo.run("backup")
+    assert r.returncode == 1 and "Sao lưu thất bại" in r.stderr
+    _unchanged(demo, before)
+    assert not list((demo.root / "data/backups").glob("*"))
+
+
+def test_a_container_that_does_not_come_back_is_reported_not_recreated(demo):
+    _stopped(demo)
+    world = demo.world
+    world["fail"] = ["start id-scheduler"]
+    demo.write(world)
+    r = demo.run("backup")
+    assert r.returncode != 0 and "scheduler" in r.stderr
+    assert not [c for c in demo.calls if c.startswith("compose") and " up " in f"{c} "]
+
+
+def test_a_failed_restore_puts_back_only_what_was_running(demo):
+    before = _stopped(demo, "scheduler")
+    world = demo.world
+    world["fail"] = ["bloodcast.ops.store restore"]
+    demo.write(world)
+    file = demo.root / "old.tar"
+    file.write_text("x")
+    r = demo.run("restore", str(file), "--yes")
+    assert r.returncode == 1 and "Khôi phục thất bại" in r.stderr
+    _unchanged(demo, before)
