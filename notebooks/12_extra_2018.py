@@ -20,6 +20,7 @@ from bloodcast import sources
 from bloodcast.backtest import rolling_origin_quantiles
 from bloodcast.evaluate import contiguous_block_indices, pinball_daily
 from bloodcast.features import build_features
+from bloodcast.models import quantile_model_spec
 from bloodcast.ops import calibration
 from bloodcast.pipeline import _resolve_config, _series_frame, source_identity
 
@@ -108,7 +109,7 @@ class Study:
 
     def backtest(self, start, end, every, state=(None, None)):
         """Expanding-window forecasts, then the served range with Production's calibration."""
-        spec = {**self.ops["model"], "quantiles": self.quantiles}
+        spec = quantile_model_spec(self.ops["model"], self.quantiles)
         raw = rolling_origin_quantiles(self.frame, spec, start, every, end, exclude_train=self.imputed)
         y = raw.y_true.where(~raw.index.isin(self.imputed)).to_numpy(dtype=float)
         served, alpha, scores = calibration.run(

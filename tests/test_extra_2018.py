@@ -68,3 +68,18 @@ def test_paired_difference_has_the_planned_blocks():
     rows = study.paired("a - b", a, b)
     assert [r["block_days"] for r in rows] == [14, 7, 28]
     assert all((r["mean_difference"], r["low"], r["high"]) == (-1.0, -1.0, -1.0) for r in rows)
+
+
+def test_the_backtest_runs_the_production_model_with_its_calibration():
+    days = pd.date_range("2016-01-01", "2017-12-31")
+    demand = pd.Series(60.0 + np.random.default_rng(1).normal(0, 10, len(days)) - 15 * (days.dayofweek >= 5), index=days, name="y")
+    run = object.__new__(study.Study)
+    run.ops = study.yaml.safe_load((ROOT / study.CONFIG).read_text(encoding="utf-8"))
+    pipe = study._resolve_config(study.yaml.safe_load((ROOT / run.ops["pipeline_config"]).read_text(encoding="utf-8")))
+    run.frame, run.imputed = study.build_features(demand, pd.DataFrame(index=days), pipe["features"]), {days[-3]}
+    run.quantiles = [float(q) for q in run.ops["quantiles"]]
+    rows, state = run.backtest("2017-09-01", "2017-12-31", 30)
+    assert len(rows) == 121 and days[-3] not in rows.index  # the filled day is not scored
+    assert (rows.lower <= rows.forecast).all() and (rows.forecast <= rows.upper).all()
+    assert (rows.served_lower != rows.lower).any() and state[1]
+    assert np.isfinite(rows[["raw_pinball", "pinball"]].to_numpy()).all()
