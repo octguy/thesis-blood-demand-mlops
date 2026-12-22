@@ -350,6 +350,24 @@ def trace_work(name, *, enabled, run_id=None, attributes=None, destination=None)
             span_context.__exit__(None, None, None)
 
 
+def trace_gaps(client, forecasts):
+    """(day, role) of every committed forecast whose trace cannot be read back from MLflow. Opening a span proves
+    nothing: `trace_work` drops errors, so only the stored trace counts."""
+    import mlflow
+
+    with suppress(Exception):
+        mlflow.flush_trace_async_logging()
+    gaps = []
+    for row in forecasts:
+        try:
+            found = bool(row["trace_id"]) and client.get_trace(row["trace_id"], display=False) is not None
+        except Exception:  # noqa: BLE001 - missing or unreadable is the same gap
+            found = False
+        if not found:
+            gaps.append((row["target_date"], row["role"]))
+    return gaps
+
+
 @contextmanager
 def tracked_attempt(**kwargs):
     """Identify an interrupted study separately from a failed fit."""
@@ -368,8 +386,12 @@ TRACE_RETENTION_MILLIS = 30 * 24 * 60 * 60 * 1000
 
 
 def prune_inference_traces(client, name, *, apply=False):
-    """Delete sampled forecast traces older than 30 days. Study traces are never eligible."""
+    """Delete sampled forecast traces older than 30 days. Study traces are never eligible.
+
+    Returns (None, 0) for an experiment tagged `keep`: nothing is deleted."""
     experiment = client.get_experiment_by_name(name)
+    if experiment is not None and experiment.tags.get("bloodcast.trace_retention") == "keep":
+        return None, 0
     if (
         not name.endswith("-inference")
         or experiment is None

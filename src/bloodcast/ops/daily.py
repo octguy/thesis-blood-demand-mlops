@@ -50,6 +50,7 @@ from ..tracking import (
     publish_gates,
     publish_shadow_decisions,
     publish_version_days,
+    trace_gaps,
     trace_work,
 )
 from ..validate import validate
@@ -779,7 +780,29 @@ def run_day(ctx: Context, T) -> dict:
     """Một đêm vận hành, chuẩn bị cho ngày T. Trả về tóm tắt: dự báo, cảnh báo mới, sự kiện model."""
     # Prefect can retry on the same connection after an inference or training error.
     with ctx.store.write():
-        return _run_day(ctx, T)
+        out = _run_day(ctx, T)
+    _warn_missing_traces(ctx, T)
+    return out
+
+
+def _warn_missing_traces(ctx: Context, T) -> None:
+    """After the night is committed: say which of its forecasts have no trace. Never fails the night."""
+    if ctx.inference_trace_destination is None:
+        return
+    try:
+        rows = ctx.store.query(
+            "SELECT target_date, role, trace_id FROM forecasts WHERE target_date = ?", (str(pd.Timestamp(T).date()),)
+        )
+        if evidence.trace_policy(ctx.ops)[0] < 1:  # not sampled is not missing
+            rows = [r for r in rows if r["trace_id"]]
+        gaps = trace_gaps(ctx.registry.client, rows)
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).warning("Could not check the forecast traces of %s", T, exc_info=True)
+        return
+    if gaps:
+        logging.getLogger(__name__).warning(
+            "MLflow has no trace of these forecasts: %s", ", ".join(f"{day} {role}" for day, role in gaps)
+        )
 
 
 def _run_day(ctx: Context, T) -> dict:
@@ -1116,15 +1139,19 @@ def _run_day(ctx: Context, T) -> dict:
     step("forecast")
     row = ctx.frame.loc[[T]]
     out, used_calibration = {}, {}
+    sample_rate = evidence.trace_policy(ctx.ops)[0]
 
     for role, version in (("champion", champion), ("challenger", challenger)):
         if version:
             with trace_work(
                 "forecast inference",
-                enabled=ctx.inference_trace_destination is not None and random() < 0.05,
+                enabled=ctx.inference_trace_destination is not None and random() < sample_rate,
                 destination=ctx.inference_trace_destination,
-                attributes={"model_version": version, "role": role},
-            ):
+                attributes={
+                    "model_version": version, "role": role, "target_date": str(T.date()),
+                    "flow_run_id": ctx.flow_run_id or "",
+                },
+            ) as span:
                 lo, mid, hi = (float(v) for v in registry.predict(version, row)[0])
             out[role] = {
                 "lower": lo,
@@ -1154,6 +1181,7 @@ def _run_day(ctx: Context, T) -> dict:
                     "git_head": (ctx.identity or {}).get("git_head"),
                     "config_sha256": (ctx.identity or {}).get("config_sha256"),
                     "flow_run_id": ctx.flow_run_id,
+                    "trace_id": getattr(span, "trace_id", None),
                 },
                 replace=True,
             )

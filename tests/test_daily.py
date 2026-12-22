@@ -126,7 +126,7 @@ def ops_config(tmp_path):
     mlflow.set_tracking_uri(old)
 
 
-WHEN = {"issued_at", "recorded_at", "flow_run_id"}  # real clock times and run names differ between two equal runs
+WHEN = {"issued_at", "recorded_at", "flow_run_id", "trace_id"}  # real clock times and run names differ between two equal runs
 
 
 def _dump(store):
@@ -189,6 +189,133 @@ def test_a_night_keeps_its_inputs(ops_config, caplog):
     assert set(json.loads(d["step_seconds"])) == STEPS and d["recorded_at"]
     logged = [json.loads(r.message) for r in caplog.records if r.name == "bloodcast.night"]
     assert {x["step"] for x in logged if x["night"] == "2019-01-02"} == STEPS
+    ctx.store.close()
+
+
+def _traced(cfg, monkeypatch, **tracing):
+    monkeypatch.setenv("BLOODCAST_TRACE_PUBLIC", "1")
+    ops = yaml.safe_load(open(cfg, encoding="utf-8"))
+    if tracing:
+        ops["tracing"] = tracing
+    ops["retraining"]["gate"]["tolerance"] = 50.0  # these tests need a shadow, not a good candidate
+    with open(cfg, "w", encoding="utf-8") as stream:
+        yaml.safe_dump(ops, stream)
+    return load_context(cfg)
+
+
+def _shadow(ctx, day):
+    """Register a challenger, so the next night issues two forecasts."""
+    propose_challenger(ctx, {**ctx.ops["model"], "columns": ["lag_1", "lag_7", "dow"]}, as_of=day)
+    assert ctx.store.get_state()["challenger"] is not None
+
+
+def test_every_forecast_has_a_trace_that_can_be_read_back(ops_config, monkeypatch):
+    from bloodcast.tracking import trace_gaps
+
+    ctx = _traced(ops_config[0], monkeypatch, inference_sample_rate=1.0, retention_days=None)
+    bootstrap(ctx, "2019-01-01")
+    ctx.flow_run_id = "flow-1"
+    run_day(ctx, "2019-01-01")
+    _shadow(ctx, "2019-01-02")
+    run_day(ctx, "2019-01-02")
+    rows = ctx.store.query("SELECT * FROM forecasts ORDER BY target_date, role")
+    assert [r["role"] for r in rows] == ["champion", "challenger", "champion"]
+    assert len({r["trace_id"] for r in rows}) == 3 and trace_gaps(ctx.registry.client, rows) == []
+    trace = ctx.registry.client.get_trace(rows[0]["trace_id"], display=False)
+    assert trace.data.spans[0].attributes["flow_run_id"] == "flow-1"
+    experiment = ctx.registry.client.get_experiment_by_name("ops-test-inference")
+    assert experiment.tags["bloodcast.trace_retention"] == "keep"
+    lost = [{**rows[0], "trace_id": "tr-" + "0" * 32}, {**rows[1], "trace_id": None}, rows[2]]
+    assert trace_gaps(ctx.registry.client, lost) == [("2019-01-01", "champion"), ("2019-01-02", "challenger")]
+    ctx.store.close()
+
+
+@pytest.mark.parametrize("broken", ["open", "close"])
+def test_a_lost_trace_is_reported_and_the_night_still_ends(ops_config, monkeypatch, caplog, broken):
+    ctx = _traced(ops_config[0], monkeypatch, inference_sample_rate=1.0, retention_days=None)
+    bootstrap(ctx, "2019-01-01")
+    start = mlflow.start_span
+
+    class Lost:
+        def __init__(self, *args, **kwargs):
+            if broken == "open":
+                raise OSError("tracing is down")
+
+        def __enter__(self):
+            from types import SimpleNamespace
+
+            return SimpleNamespace(trace_id="tr-" + "1" * 32, set_status=lambda *_: None)
+
+        def __exit__(self, *exc):
+            raise OSError("the trace was not written")
+
+    monkeypatch.setattr(mlflow, "start_span",
+                        lambda name, **kw: Lost() if name == "forecast inference" else start(name, **kw))
+    with caplog.at_level("WARNING"):
+        run_day(ctx, "2019-01-01")
+    assert ctx.store.get_state()["last_run_day"] == "2019-01-01"
+    warned = [r for r in caplog.records if "no trace" in r.getMessage()]
+    assert len(warned) == 1 and "2019-01-01 champion" in warned[0].getMessage()
+    ctx.store.close()
+
+
+def test_a_retried_night_names_the_trace_of_the_successful_attempt(ops_config, monkeypatch):
+    from bloodcast.ops import calibration
+    from bloodcast.tracking import trace_gaps
+
+    ctx = _traced(ops_config[0], monkeypatch, inference_sample_rate=1.0, retention_days=None)
+    bootstrap(ctx, "2019-01-01")
+    serve, failed = calibration.serve, []
+
+    def once(*args):  # the forecast was made and traced, then the night fails
+        if not failed:
+            failed.append(1)
+            raise RuntimeError("after inference")
+        return serve(*args)
+
+    monkeypatch.setattr(calibration, "serve", once)
+    with pytest.raises(RuntimeError, match="after inference"):
+        run_day(ctx, "2019-01-01")
+    run_day(ctx, "2019-01-01")
+    rows = ctx.store.query("SELECT * FROM forecasts")
+    client = ctx.registry.client
+    mlflow.flush_trace_async_logging()
+    traces = client.search_traces(locations=[client.get_experiment_by_name("ops-test-inference").experiment_id],
+                                  order_by=["timestamp_ms ASC"])
+    assert len(traces) == 2 and len(rows) == 1
+    assert rows[0]["trace_id"] == traces[-1].info.trace_id and trace_gaps(client, rows) == []
+    ctx.store.close()
+
+
+def test_a_model_that_cannot_be_loaded_fails_the_night(ops_config, monkeypatch):
+    ctx = _traced(ops_config[0], monkeypatch, inference_sample_rate=1.0, retention_days=None)
+    bootstrap(ctx, "2019-01-01")
+
+    def missing(*args, **kwargs):
+        raise OSError("model artifact is gone")
+
+    monkeypatch.setattr(ctx.registry, "predict", missing)
+    with pytest.raises(OSError, match="model artifact is gone"):
+        run_day(ctx, "2019-01-01")
+    assert ctx.store.query("SELECT * FROM forecasts") == [] and ctx.store.get_state()["last_run_day"] is None
+    ctx.store.close()
+
+
+def test_without_the_key_five_percent_are_sampled_and_kept_thirty_days(ops_config, monkeypatch, caplog):
+    from bloodcast.ops import daily
+
+    ctx = _traced(ops_config[0], monkeypatch)
+    bootstrap(ctx, "2019-01-01")
+    draws = iter([0.0499, 0.0501])
+    monkeypatch.setattr(daily, "random", lambda: next(draws))
+    with caplog.at_level("WARNING"):
+        run_day(ctx, "2019-01-01")
+        run_day(ctx, "2019-01-02")
+    rows = ctx.store.query("SELECT trace_id FROM forecasts ORDER BY target_date")
+    assert rows[0]["trace_id"] and rows[1]["trace_id"] is None
+    assert not [r for r in caplog.records if "no trace" in r.getMessage()]  # not sampled is not lost
+    experiment = ctx.registry.client.get_experiment_by_name("ops-test-inference")
+    assert experiment.tags["bloodcast.trace_retention"] == "inference-30d"
     ctx.store.close()
 
 

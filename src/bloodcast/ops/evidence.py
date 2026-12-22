@@ -53,12 +53,30 @@ def _stored_privately(uri):
     )
 
 
+RETENTION_TAG = "bloodcast.trace_retention"
+
+
+def trace_policy(ops):
+    """(share of forecasts traced, retention tag). Without the `tracing` key: 5 %, deleted after 30 days."""
+    cfg = ops.get("tracing") or {}
+    days = cfg.get("retention_days", 30)
+    if days not in (None, 30):
+        raise ValueError("tracing.retention_days must be 30, or null to keep every trace")
+    rate = float(cfg.get("inference_sample_rate", 0.05))
+    if not 0 <= rate <= 1:
+        raise ValueError("tracing.inference_sample_rate must be between 0 and 1")
+    return rate, "keep" if days is None else "inference-30d"
+
+
 def auxiliary_experiment(ctx, suffix):
     client = ctx.registry.client
+    tags = {RETENTION_TAG: trace_policy(ctx.ops)[1]} if suffix == "inference" else None
     base = ctx.ops["experiment"]
     name = f"{base}-{suffix}"
     experiment = client.get_experiment_by_name(name)
     if experiment is not None:
+        if tags and experiment.tags.get(RETENTION_TAG) != tags[RETENTION_TAG]:
+            client.set_experiment_tag(experiment.experiment_id, RETENTION_TAG, tags[RETENTION_TAG])
         return experiment.experiment_id
     parent = client.get_experiment_by_name(base)
     uri = parent.artifact_location
@@ -66,7 +84,7 @@ def auxiliary_experiment(ctx, suffix):
     try:
         return client.create_experiment(
             name, artifact_location=location,
-            tags={"bloodcast.trace_retention": "inference-30d"} if suffix == "inference" else None,
+            tags=tags,
         )
     except mlflow.exceptions.MlflowException:
         experiment = client.get_experiment_by_name(name)

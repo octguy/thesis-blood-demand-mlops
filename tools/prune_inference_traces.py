@@ -16,6 +16,9 @@ def main():
     cutoff, count = prune_inference_traces(
         MlflowClient(tracking_uri=options.tracking_uri), options.experiment, apply=options.apply
     )
+    if cutoff is None:
+        print(f"Traces of {options.experiment} are kept: nothing deleted")
+        return
     print(f"Retention cutoff (Unix ms) {cutoff}")
     print("Dry run" if count is None else f"Deleted {count} inference traces")
 

@@ -344,6 +344,29 @@ def test_trace_retention_requires_the_sampled_inference_marker():
         prune(client, "pilot", apply=True)
 
 
+def test_kept_traces_are_never_deleted(tmp_path, monkeypatch, capsys):
+    import yaml
+
+    from bloodcast import flows
+
+    client = Mock()
+    client.get_experiment_by_name.return_value = SimpleNamespace(
+        experiment_id="9", tags={"bloodcast.trace_retention": "keep"})
+    monkeypatch.setattr(flows, "MlflowClient", lambda *_: client)
+    log = Mock()
+    monkeypatch.setattr(flows, "get_run_logger", lambda: log)
+    config = tmp_path / "ops.yaml"
+    config.write_text(yaml.safe_dump({"experiment": "prod", "mlflow_tracking_uri": "sqlite:///unused.db"}))
+    assert flows.retention_flow.fn(str(config)) == 0
+    assert "kept" in str(log.info.call_args)
+    tool = runpy.run_path("tools/prune_inference_traces.py")
+    tool["main"].__globals__["MlflowClient"] = lambda **_: client
+    monkeypatch.setattr("sys.argv", ["prune", "--tracking-uri", "x", "--experiment", "prod-inference", "--apply"])
+    tool["main"]()
+    assert "kept" in capsys.readouterr().out
+    client.delete_traces.assert_not_called()
+
+
 def test_scheduled_retention_targets_only_the_configured_inference_experiment(tmp_path, monkeypatch):
     import yaml
     from mlflow import MlflowClient

@@ -58,6 +58,7 @@ def test_prod_config_differs_from_dev_only_in_the_intended_keys():
         "retraining.trigger_rules",  # Adaptive 6
         "experiment",
         "tracking_role",  # selects the Production records; absent in Dev
+        "tracing",  # every Production forecast is traced and the traces are kept; Dev samples 5 % for 30 days
         "registered_model",
         "store_name",
         "output_dir",
@@ -72,6 +73,7 @@ def test_prod_config_differs_from_dev_only_in_the_intended_keys():
     assert prod["simulation"] == {"start": "2019-01-01", "end": "2019-12-31"}
     assert prod["registered_model"] == "platelet_total_forecast_prod"
     assert prod["experiment"] == "ops-public-zenodo-prod"
+    assert prod["tracing"] == {"inference_sample_rate": 1.0, "retention_days": None}
     assert prod["tracking_role"] == "production" and "tracking_role" not in _load(DEV)
     assert prod["store_name"] == "prod_zenodo_2019"
     assert prod["mlflow_tracking_uri"] == "sqlite:///mlflow-prod.db" != _load(DEV)["mlflow_tracking_uri"]

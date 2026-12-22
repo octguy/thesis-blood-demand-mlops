@@ -58,6 +58,9 @@ retraining:
   shadow_days: 14
 experiment: ops-public-zenodo-rehearsal2018
 tracking_role: production
+tracing:
+  inference_sample_rate: 1.0
+  retention_days: null
 registered_model: platelet_total_forecast_rehearsal2018
 store_dir: data/ops
 store_name: rehearsal_zenodo_2018

@@ -541,7 +541,8 @@ def verify_flow():
 
 @flow(name="trace-retention")
 def retention_flow(config: str = "configs/public/ops_zenodo_dev2018.yaml") -> int | None:
-    """Delete sampled inference traces older than 30 days. Returns None when tracing never ran."""
+    """Delete sampled inference traces older than 30 days, unless the experiment keeps them (tracing.retention_days:
+    null). Returns None when tracing never ran."""
     with open(config, encoding="utf-8") as stream:
         ops = yaml.safe_load(stream)
     client = MlflowClient(os.environ.get("MLFLOW_TRACKING_URI", ops["mlflow_tracking_uri"]))
@@ -549,7 +550,10 @@ def retention_flow(config: str = "configs/public/ops_zenodo_dev2018.yaml") -> in
     if client.get_experiment_by_name(name) is None:
         get_run_logger().info("No inference traces to prune: %s does not exist.", name)
         return None
-    _, count = prune_inference_traces(client, name, apply=True)
+    cutoff, count = prune_inference_traces(client, name, apply=True)
+    if cutoff is None:
+        get_run_logger().info("Traces of %s are kept: nothing deleted.", name)
+        return count
     get_run_logger().info("Deleted %d inference traces older than 30 days from %s.", count, name)
     return count
 

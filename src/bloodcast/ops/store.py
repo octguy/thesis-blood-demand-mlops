@@ -5,7 +5,8 @@ Bảng:
 - forecasts:     mỗi đêm, dự báo cho ngày mai: trung vị và khoảng dự báo [lower, upper] của model,
                  cùng khoảng phục vụ đã hiệu chỉnh [served_lower, served_upper] (ops/calibration.py; trống nếu
                  không bật hiệu chỉnh). Vai trò champion = đang dùng thật, challenger = chạy thử
-                 issued_at, git_head, config_sha256, flow_run_id: giờ thật (UTC) và bản phát hành đã tạo ra dòng đó
+                 issued_at, git_head, config_sha256, flow_run_id: giờ thật (UTC) và bản phát hành đã tạo ra dòng đó;
+                 trace_id: trace MLflow của lần suy luận (trống nếu không lấy mẫu)
 - actuals:       số thực tế của mỗi ngày (về sau một ngày)
 - monitoring:    so sánh dự báo của champion với thực tế, từng ngày (abs_error: |trung vị − thực tế|,
                  covered: thực tế nằm trong khoảng của model; served_covered: trong khoảng phục vụ)
@@ -45,7 +46,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS forecasts (
     target_date TEXT, series TEXT, role TEXT, model_version TEXT,
     lower REAL, forecast REAL, upper REAL, served_lower REAL, served_upper REAL, created_for TEXT,
-    issued_at TEXT, git_head TEXT, config_sha256 TEXT, flow_run_id TEXT,
+    issued_at TEXT, git_head TEXT, config_sha256 TEXT, flow_run_id TEXT, trace_id TEXT,
     PRIMARY KEY (target_date, series, role)
 );
 CREATE TABLE IF NOT EXISTS actuals (
@@ -89,7 +90,7 @@ CREATE TABLE IF NOT EXISTS night_runs (
 # Rows already there stay empty in these columns; nothing is guessed.
 RECORDED = ("actuals", "monitoring", "alerts", "incident_history", "model_events", "night_details")
 ADDED_COLUMNS = {
-    "forecasts": ("issued_at", "git_head", "config_sha256", "flow_run_id"),
+    "forecasts": ("issued_at", "git_head", "config_sha256", "flow_run_id", "trace_id"),
     **{table: ("recorded_at",) for table in RECORDED},
 }
 

@@ -178,7 +178,12 @@ Chỉ cấu hình Production (`ops_zenodo_prod2019.yaml`) có `source_nrows` đ�
 
 ## Lưu giữ trace
 
-Lượt train và đánh giá giữ trace lâu dài. Trace dự báo chỉ lấy mẫu 5% và được xóa sau 30 ngày bởi tác vụ Prefect `trace-retention`, chạy lúc 03:30 mỗi ngày. Để xóa thủ công trên một máy chủ MLflow, bỏ `--apply` để xem trước:
+Lượt train và đánh giá giữ trace lâu dài. Trace dự báo theo khóa `tracing` của cấu hình vận hành:
+
+- **Production và diễn tập 2018:** mỗi dự báo có một trace, giữ mãi (`inference_sample_rate: 1.0`, `retention_days: null`). Cột `forecasts.trace_id` ghi trace của từng dự báo. Sau mỗi đêm hệ thống đọc lại các trace từ MLflow; thiếu trace nào thì log có một dòng cảnh báo, đêm vẫn tính là xong.
+- **Dev (không có khóa):** lấy mẫu 5% và xóa sau 30 ngày bởi tác vụ Prefect `trace-retention`, chạy lúc 03:30 mỗi ngày.
+
+Để xóa thủ công trên một máy chủ MLflow, bỏ `--apply` để xem trước (thí nghiệm có nhãn giữ mãi thì không xóa gì):
 
 ```bash
 .venv/bin/python tools/prune_inference_traces.py \

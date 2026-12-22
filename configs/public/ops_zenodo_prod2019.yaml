@@ -120,6 +120,9 @@ retraining:
 
 experiment: ops-public-zenodo-prod
 tracking_role: production         # ghi điểm từng ngày, quyết định và shadow vào thí nghiệm Production; bản Dev không có khóa này
+tracing:                          # mỗi dự báo Production có một trace đọc lại được, và không bao giờ bị xóa
+  inference_sample_rate: 1.0      # không có khóa `tracing` (bản Dev): lấy mẫu 5%, xóa sau 30 ngày
+  retention_days: null
 registered_model: platelet_total_forecast_prod
 store_dir: data/ops
 store_name: prod_zenodo_2019       # kho vận hành: prod_zenodo_2019.db
