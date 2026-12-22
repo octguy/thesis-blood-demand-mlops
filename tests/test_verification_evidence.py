@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from test_production_2019 import _verify, history  # noqa: F401  (module fixture: one synthetic Production history)
+from test_production_2019 import _csv, _verify, history  # noqa: F401  (module fixture: one synthetic Production history)
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = "release: every decision"
@@ -176,6 +176,61 @@ def test_mlflow_evidence_must_cover_and_match_the_history(clean, name, sql, says
     r = clean.check()
     line = _line(r, RELEASE)
     assert r.returncode == 1 and line.startswith("FAIL") and says in line, (name, line)
+
+
+def _rewrite(clean, name, edit):
+    """A copy of the clean export with one table changed and its hash corrected, as a careful forger would."""
+    with zipfile.ZipFile(clean.export) as z:
+        files = {n: z.read(n) for n in z.namelist()}
+    frame = edit(_csv(files, name))
+    files[name] = frame.to_csv(index=False).encode()
+    manifest = json.loads(files["manifest.json"])
+    manifest["files"][name] = {"sha256": sha256(files[name]).hexdigest(), "rows": len(frame)}
+    files["manifest.json"] = json.dumps(manifest).encode()
+    out = clean.export.with_name("rewritten.zip")
+    with zipfile.ZipFile(out, "w") as z:
+        for n, b in files.items():
+            z.writestr(n, b)
+    return out
+
+
+def _drop_detail(clean, event, key, value=None):
+    """Remove `key` from the first gate or shadow decision, or set it to `value`."""
+    kinds = {"gate": ("gate_pass", "gate_fail"), "shadow": ("promote", "reject")}[event]
+
+    def edit(frame):
+        for i, row in frame.iterrows():
+            details = json.loads(row.details) if isinstance(row.details, str) else {}
+            if row.event in kinds and (event == "gate" or "shadow_days" in details):
+                del details[key]
+                if value is not None:
+                    details[key] = value
+                frame.loc[i, "details"] = json.dumps(details)
+                return frame
+        raise AssertionError(f"the history has no {event} decision")
+
+    return _rewrite(clean, "model_events.csv", edit)
+
+
+@pytest.mark.parametrize("value", [None, float("nan"), float("inf")])
+@pytest.mark.parametrize("event, key, check", [
+    ("shadow", "challenger_pinball", "shadow decisions"),
+    ("shadow", "champion_pinball", "shadow decisions"),
+    ("gate", "candidate_pinball", "gate verdicts"),
+    ("gate", "champion_pinball", "gate verdicts"),
+])
+def test_a_missing_decision_score_fails(clean, event, key, check, value):
+    r = clean.check("--refit", export=_drop_detail(clean, event, key, value))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "Traceback" not in r.stderr
+    assert _line(r, check).startswith("FAIL") and key in _line(r, check)
+    assert _line(r, RELEASE).startswith("FAIL") and key in _line(r, RELEASE)
+
+
+@pytest.mark.parametrize("stored, ok", [(4.0, True), (4.0004, True), (4.001, False), (None, False), ("4.0", False),
+                                        (True, False), (float("nan"), False), (float("inf"), False)])
+def test_only_a_finite_number_within_the_margin_matches(stored, ok):
+    assert _load("verify_production").matches(stored, 4.0, 0.0005) is ok
 
 
 def test_a_commit_the_store_never_recorded_as_a_release_fails(clean):

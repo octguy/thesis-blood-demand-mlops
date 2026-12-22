@@ -123,6 +123,16 @@ def close(a, b, tol=TOL):
     return abs(float(a) - float(b)) <= tol * max(1.0, abs(float(a)), abs(float(b)))
 
 
+def finite(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def matches(stored, want: float, tol: float) -> bool:
+    """A stored decision number is evidence only when it is there, finite and within `tol`. NaN compares as neither
+    near nor far, so `abs(stored - want) > tol` would let it through."""
+    return finite(stored) and abs(stored - want) <= tol
+
+
 def nn(v):
     """None for NaN / missing."""
     return None if v is None or (isinstance(v, float) and math.isnan(v)) else v
@@ -431,6 +441,13 @@ def check_release(R, runs, names, data, state, cfg_files, source, commits):
         for r in found:
             used[r["run_id"]] = (what, r, need_hashes)
 
+    def decision_scores(what, det, keys, required):
+        """The scores to look up in MLflow. A decision that was taken on scores must have them."""
+        for k in keys:
+            if (required or det.get(k) is not None) and not finite(det.get(k)):
+                fail(f"{what}: the history has no usable {k} (stored {det.get(k)!r})")
+        return [(k, det[k]) for k in keys if finite(det.get(k))]
+
     events = [dict(e, det=json.loads(e["details"]) if isinstance(e["details"], str) and e["details"] else {})
               for e in data["model_events"].to_dict("records")]
     find("initial validation", names[1], True, phase="initial_validation", registered_model=model)
@@ -444,13 +461,15 @@ def check_release(R, runs, names, data, state, cfg_files, source, commits):
     for e in events:
         kind, day, version = e["event"], e["date"], str(e["model_version"])
         if kind in ("gate_pass", "gate_fail"):
-            scores = [(k, e["det"][k]) for k in ("candidate_pinball", "champion_pinball")]
+            scores = decision_scores(f"{day} gate record", e["det"], ("candidate_pinball", "champion_pinball"), True)
             find(f"{day} gate evaluation", names[1], True, phase="quality_gate", gate_outcome=kind, simulated_date=day)
             find(f"{day} gate record", names[2], False, scores, origin="committed_gate",
                  verdict=kind.removeprefix("gate_"), decision_date=day)
         elif kind in ("promote", "reject", "shadow_abort", "rollback"):
-            scores = [(k, e["det"][k]) for k in ("challenger_pinball", "champion_pinball")
-                      if isinstance(e["det"].get(k), (int, float))]
+            # An operator may stop a shadow before it has any score; the first champion never had a rival.
+            required = kind in ("promote", "reject") and e["det"].get("reason") != "initial champion"
+            scores = decision_scores(f"{day} {kind} decision on v{version}", e["det"],
+                                     ("challenger_pinball", "champion_pinball"), required)
             find(f"{day} {kind} decision on v{version}", names[2], False, scores, origin="shadow_decision",
                  verdict=kind, decision_date=day, model_version=version)
 
@@ -826,7 +845,7 @@ class Replay:
                         R.fail(CHECKS[10], f"{ts}: v{challenger} recorded as {e['event']}; shadow scores "
                                f"challenger {hs:.4f} vs champion {cs:.4f} give {kind}")
                     for key, val in (("champion_pinball", cs), ("challenger_pinball", hs)):
-                        if abs(float(d.get(key, "nan")) - val) > 0.0005 + 1e-9:
+                        if not matches(d.get(key), val, 0.0005 + 1e-9):
                             R.fail(CHECKS[10], f"{ts}: {key} stored {d.get(key)}, recomputed {val:.4f}")
                     if d.get("shadow_days") != len(pairs):
                         R.fail(CHECKS[10], f"{ts}: shadow_days stored {d.get('shadow_days')}, counted {len(pairs)}")
@@ -984,9 +1003,10 @@ class Replay:
                 R.fail(CHECKS[8], f"{ts}: gate window stored {got}, expected {want} "
                        f"(champion trained until {trained_until.date()})")
         cand, champ = d.get("candidate_pinball"), d.get("champion_pinball")
-        if cand is None or champ is None:
-            R.fail(CHECKS[9], f"{ts}: gate without scores")
-            return
+        for key in ("candidate_pinball", "champion_pinball"):
+            if not finite(d.get(key)):
+                R.fail(CHECKS[9], f"{ts}: gate without a usable {key} (stored {d.get(key)!r})")
+                return
         limit = champ * (1 + self.tol_gate)
         want_pass = cand <= limit
         slack = 0.0005 * (1 + self.tol_gate) + 0.0005  # both numbers are stored rounded to 3 decimals
@@ -1103,7 +1123,7 @@ class RefitReplay(Replay):
         hs = self.period(champ, cand["y"])
         d = g["det"]
         for key, val in (("candidate_pinball", cs), ("champion_pinball", hs)):
-            if abs(d[key] - val) > 0.0005 + 1e-9:
+            if not matches(d.get(key), val, 0.0005 + 1e-9):
                 self.R.fail(CHECKS[15], f"{ts}: gate {key} stored {d[key]}, retrained {val:.6f}")
         want = cs <= hs * (1 + self.tol_gate)
         if (g["event"] == "gate_pass") != want:
@@ -1355,7 +1375,7 @@ def refit_forecasts(R, rep, refit, fc, state):
         for r in rows.itertuples(index=False):
             mine = refit.predict_day(version, r.target_date)
             for name, got, want in zip(("lower", "forecast", "upper"), (r.lower, r.forecast, r.upper), mine):
-                if abs(got - want) > REFIT_TOL * max(1.0, abs(want)):
+                if not matches(got, want, REFIT_TOL * max(1.0, abs(want))):
                     R.fail(CHECKS[14], f"{r.target_date}: v{version} {r.role} {name} stored {got!r}, retrained {want!r} "
                            f"(trained on rows before {info['cutoff'].date()})")
                     break
