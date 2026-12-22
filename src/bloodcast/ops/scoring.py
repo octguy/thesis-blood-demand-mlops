@@ -58,7 +58,3 @@ class QuantileScore:
     def covered(self, lower: float, upper: float, date) -> int:
         """1 nếu số thực tế nằm trong khoảng dự báo [lower, upper]."""
         return int(lower <= float(self.actual[date]) <= upper)
-
-    @staticmethod
-    def fmt(value: float) -> float:
-        return round(value, 3)

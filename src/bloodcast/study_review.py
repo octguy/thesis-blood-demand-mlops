@@ -252,7 +252,7 @@ def _matching_gate(run, gates, initial_run):
             if not gate.data.params.get("gate_id")
             and gate.data.tags.get("initial_run") == initial_run
             and all(gate.data.params.get(key) == value for key, value in fields.items())
-            and all(gate.data.metrics.get(key) == round(value, 3) for key, value in scores.items())
+            and all(gate.data.metrics.get(key) in (value, round(value, 3)) for key, value in scores.items())
         ]
     return matches[0] if len(matches) == 1 else None
 

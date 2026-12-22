@@ -134,6 +134,13 @@ def matches(stored, want: float, tol: float) -> bool:
     return finite(stored) and abs(stored - want) <= tol
 
 
+def score_matches(stored, want: float, state) -> bool:
+    """A gate or shadow score. Stores that say so keep it unrounded; older ones kept 3 decimals."""
+    if state.get("score_precision") == "full":
+        return finite(stored) and matches(stored, want, 1e-8 * max(1.0, abs(stored), abs(want)))
+    return matches(stored, want, 0.0005 + 1e-9)
+
+
 def nn(v):
     """None for NaN / missing."""
     return None if v is None or (isinstance(v, float) and math.isnan(v)) else v
@@ -676,9 +683,10 @@ def check_release(R, runs, registry, names, data, state, cfg_files, source, comm
                  and all({**r["params"], **r["tags"]}.get(k) == v for k, v in keys.items())]
         if not found:
             return fail(f"{what}: no matching run in {experiment}")
-        for key, value in metrics:
-            if not any(close(r["metrics"].get(key), value, 0.0005) for r in found):
-                return fail(f"{what}: {key} is {value} in the history, {found[0]['metrics'].get(key)} in MLflow")
+        off = [[k for k, v in metrics if not score_matches(r["metrics"].get(k), v, state)] for r in found]
+        if all(off):  # one run must hold every score of the decision
+            key = off[0][0]
+            return fail(f"{what}: {key} is {dict(metrics)[key]} in the history, {found[0]['metrics'].get(key)} in MLflow")
         for r in found:
             used[r["run_id"]] = (what, r, need_hashes)
 
@@ -1099,8 +1107,8 @@ class Replay:
                         R.fail(CHECKS[10], f"{ts}: v{challenger} recorded as {e['event']}; shadow scores "
                                f"challenger {hs:.4f} vs champion {cs:.4f} give {kind}")
                     for key, val in (("champion_pinball", cs), ("challenger_pinball", hs)):
-                        if not matches(d.get(key), val, 0.0005 + 1e-9):
-                            R.fail(CHECKS[10], f"{ts}: {key} stored {d.get(key)}, recomputed {val:.4f}")
+                        if not score_matches(d.get(key), val, st):
+                            R.fail(CHECKS[10], f"{ts}: {key} stored {d.get(key)}, recomputed {val:.10g}")
                     if d.get("shadow_days") != len(pairs):
                         R.fail(CHECKS[10], f"{ts}: shadow_days stored {d.get('shadow_days')}, counted {len(pairs)}")
                     if d.get("shadow_start") != str(shadow_start.date()) or d.get("shadow_end") != yd:
@@ -1293,8 +1301,9 @@ class Replay:
             return
         limit = champ * (1 + self.tol_gate)
         want_pass = cand <= limit
-        slack = 0.0005 * (1 + self.tol_gate) + 0.0005  # both numbers are stored rounded to 3 decimals
-        if abs(cand - limit) <= slack:
+        # Older stores rounded both numbers to 3 decimals, so near the limit they cannot show the verdict.
+        slack = 0 if self.state.get("score_precision") == "full" else 0.0005 * (1 + self.tol_gate) + 0.0005
+        if slack and abs(cand - limit) <= slack:
             self.R.note(CHECKS[9], f"{ts}: verdict within rounding of the limit; --refit decides")
             if not hasattr(self, "ambiguous"):
                 self.ambiguous = []
@@ -1416,8 +1425,8 @@ class RefitReplay(Replay):
         hs = self.period(champ, cand["y"])
         d = g["det"]
         for key, val in (("candidate_pinball", cs), ("champion_pinball", hs)):
-            if not matches(d.get(key), val, 0.0005 + 1e-9):
-                self.R.fail(CHECKS[15], f"{ts}: gate {key} stored {d[key]}, retrained {val:.6f}")
+            if not score_matches(d.get(key), val, self.state):
+                self.R.fail(CHECKS[15], f"{ts}: gate {key} stored {d.get(key)}, retrained {val:.10g}")
         want = cs <= hs * (1 + self.tol_gate)
         if (g["event"] == "gate_pass") != want:
             self.R.fail(CHECKS[9], f"{ts}: gate verdict {g['event']} but retrained scores {cs:.6f} vs {hs:.6f} give "

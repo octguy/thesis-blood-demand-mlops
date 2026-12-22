@@ -82,6 +82,14 @@ def test_reproduction_without_any_metric_to_compare_is_not_a_success(gate_folder
     assert tool.reproduce_evaluation_run(_run({"unrelated": 1.0}), folder) is False
 
 
+@pytest.mark.parametrize("params, ok", [({}, True), ({"score_precision": "full"}, False)])
+def test_a_gate_run_is_reproduced_at_the_precision_it_was_logged_with(gate_folder, params, ok):
+    tool, folder, score = gate_folder
+    run = SimpleNamespace(data=SimpleNamespace(metrics={"candidate_pinball": score + 0.0004}, params=params),
+                          info=SimpleNamespace(run_id="r"))
+    assert tool.reproduce_evaluation_run(run, folder) is ok
+
+
 # ------------------------------------------------------------------------------------------- verify_production.py
 HEAD = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
 
@@ -444,6 +452,67 @@ def test_mlflow_evidence_must_cover_and_match_the_history(clean, name, sql, says
     r = clean.check()
     line = _line(r, RELEASE)
     assert r.returncode == 1 and line.startswith("FAIL") and says in line, (name, line)
+
+
+@pytest.mark.parametrize("origin, key", [("committed_gate", "candidate_pinball"), ("shadow_decision", "champion_pinball")])
+@pytest.mark.parametrize("value", ["9e999", "value + 0.001", "value + 0.0004"])
+def test_a_score_in_mlflow_must_be_the_stored_one(clean, origin, key, value):
+    with sqlite3.connect(clean.db) as con:
+        assert con.execute(f"UPDATE latest_metrics SET value = {value} WHERE key = ? AND run_uuid IN "
+                           "(SELECT run_uuid FROM tags WHERE key = 'origin' AND value = ?)", (key, origin)).rowcount > 0
+    line = _line(clean.check(), RELEASE)
+    assert line.startswith("FAIL") and key in line, line
+
+
+def test_one_mlflow_run_must_match_every_score_of_a_decision(clean):
+    """Two runs that each match one of the two scores are not a record of the decision."""
+    with sqlite3.connect(clean.db) as con:
+        (rid,) = con.execute("SELECT run_uuid FROM tags WHERE key = 'origin' AND value = 'committed_gate'").fetchone()
+        for table in ("runs", "params", "tags", "latest_metrics"):
+            columns = [c[1] for c in con.execute(f"PRAGMA table_info({table})")]
+            picked = ", ".join("'copy'" if c == "run_uuid" else c for c in columns)
+            con.execute(f"INSERT INTO {table} ({', '.join(columns)}) SELECT {picked} FROM {table} WHERE run_uuid = ?", (rid,))
+    assert _line(clean.check(), RELEASE).startswith("PASS")  # a faithful second record is harmless
+    with sqlite3.connect(clean.db) as con:
+        for run, key in ((rid, "candidate_pinball"), ("copy", "champion_pinball")):
+            con.execute("UPDATE latest_metrics SET value = value + 1 WHERE run_uuid = ? AND key = ?", (run, key))
+    line = _line(clean.check(), RELEASE)
+    assert line.startswith("FAIL") and "gate" in line, line
+
+
+def _shifted(clean, event, key):
+    """The first decision of this kind with one score moved by less than the old rounding."""
+    def edit(frame):
+        for i, row in frame.iterrows():
+            details = json.loads(row.details) if isinstance(row.details, str) else {}
+            if row.event in event and key in details:
+                frame.loc[i, "details"] = json.dumps({**details, key: details[key] + 0.0004})
+                return frame
+        raise AssertionError(f"no {event} with {key}")
+
+    return _rewrite(clean, "model_events.csv", edit)
+
+
+@pytest.mark.parametrize("event, key, check", [
+    (("promote", "reject"), "challenger_pinball", "shadow decisions"),
+    (("gate_pass", "gate_fail"), "candidate_pinball", "refit: gate scores"),
+])
+def test_full_precision_scores_are_compared_at_full_precision(clean, event, key, check):
+    line = _line(clean.check("--refit", export=_shifted(clean, event, key)), check)
+    assert line.startswith("FAIL") and key in line, line
+
+
+def test_an_export_with_rounded_scores_is_still_checked_at_its_own_precision(clean, tmp_path):
+    def rounded(frame):
+        for i, row in frame.iterrows():
+            details = json.loads(row.details) if isinstance(row.details, str) else {}
+            frame.loc[i, "details"] = json.dumps(
+                {k: round(v, 3) if k.endswith("_pinball") else v for k, v in details.items()})
+        return frame
+
+    old = _edit_state(_rewrite(clean, "model_events.csv", rounded), tmp_path / "old.zip", lambda s: s.pop("score_precision"))
+    r = clean.check("--refit", export=old)
+    assert r.returncode == 0, r.stdout + r.stderr
 
 
 def _rewrite(clean, name, edit):

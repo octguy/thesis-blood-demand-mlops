@@ -86,7 +86,7 @@ def rollback(ctx: Context, *, reason: str, operator: str) -> dict:
         if challenger:
             pairs = pd.DataFrame(state["shadow_scores"], columns=["champion", "challenger"])
             means = (
-                {f"{role}_{ctx.scorer.key}": ctx.scorer.fmt(float(pairs[role].mean())) for role in pairs}
+                {f"{role}_{ctx.scorer.key}": float(pairs[role].mean()) for role in pairs}
                 if len(pairs) else {}
             )
             ctx.store.event(

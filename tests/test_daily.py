@@ -728,8 +728,8 @@ def test_gate_scores_only_days_the_champion_did_not_train_on(ops_config):
     assert candidate.params["evaluation_start"] == "2019-01-15"
     assert candidate.params["evaluation_end"] == "2019-01-20"
     assert candidate.metrics["backtest_days"] == 6
-    assert round(candidate.metrics["backtest_pinball"], 3) == details["candidate_pinball"]
-    assert round(candidate.metrics["gate_champion_pinball"], 3) == details["champion_pinball"]
+    assert candidate.metrics["backtest_pinball"] == details["candidate_pinball"]
+    assert candidate.metrics["gate_champion_pinball"] == details["champion_pinball"]
     assert "backtest_served_coverage" not in candidate.metrics
 
 

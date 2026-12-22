@@ -720,6 +720,8 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
             "reference_coverage": float(row["coverage"]),
             "nominal_coverage": float(row["nominal_coverage"]),
             "scorer": ctx.scorer.name,
+            # Điểm trong model_events là số dùng để quyết định, không làm tròn; kho cũ không có khóa này.
+            "score_precision": "full",
             "score_label": ctx.scorer.label,
             "score_unit": ctx.scorer.unit,
             "target_series": ctx.target,
@@ -1024,8 +1026,8 @@ def _run_day(ctx: Context, T) -> dict:
         chall_s = float(np.mean([x[1] for x in shadow_scores]))
         chall_kind = (challenger_spec or champion_spec).get("kind")
         detail = {
-            f"champion_{scorer.key}": scorer.fmt(champ_s),
-            f"challenger_{scorer.key}": scorer.fmt(chall_s),
+            f"champion_{scorer.key}": champ_s,
+            f"challenger_{scorer.key}": chall_s,
             "model_kind": chall_kind,
             "shadow_start": str(shadow_start.date()),
             "shadow_end": str(y_day.date()),
@@ -1109,8 +1111,8 @@ def _run_day(ctx: Context, T) -> dict:
             champion_version=champion,
             **({"retry": retry} if rt.get("retry_while_open", False) else {}),
             **{
-                f"candidate_{scorer.key}": scorer.fmt(cand_s),
-                f"champion_{scorer.key}": scorer.fmt(champ_s),
+                f"candidate_{scorer.key}": cand_s,
+                f"champion_{scorer.key}": champ_s,
             },
             candidate_spec=champion_spec,
             gate_days=len(cand),
@@ -1317,8 +1319,8 @@ def propose_challenger(
         model_kind=candidate_model.get("kind"),
         champion_version=champion,
         **{
-            f"candidate_{ctx.scorer.key}": ctx.scorer.fmt(cand_s),
-            f"champion_{ctx.scorer.key}": ctx.scorer.fmt(champ_s),
+            f"candidate_{ctx.scorer.key}": cand_s,
+            f"champion_{ctx.scorer.key}": champ_s,
         },
         candidate_spec=candidate_model,
         gate_days=len(cand),

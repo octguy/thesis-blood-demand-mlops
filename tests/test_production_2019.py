@@ -13,6 +13,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import mlflow
+import numpy as np
 import pandas as pd
 import pytest
 import yaml
@@ -145,6 +146,32 @@ def test_identity_is_recorded_on_training_and_gate_evaluations(history):
     gate_runs = client.search_runs(
         [client.get_experiment_by_name("ops-prod-test-evaluations").experiment_id], "tags.phase = 'quality_gate'")
     assert gate_runs and all(r.data.params.get("champion_version") for r in gate_runs)
+
+
+def test_decision_scores_are_stored_unrounded(history):
+    """The stored gate and shadow scores are the numbers the decision was taken on, not a 3-decimal display."""
+    con = sqlite3.connect(history["tmp"] / "ops" / "t.db")
+    con.row_factory = sqlite3.Row
+    assert history["state"]["score_precision"] == "full"
+    client = history["client"]
+    exp = client.get_experiment_by_name("ops-prod-test-evaluations")
+    evaluated = {(r.data.tags.get("simulated_date"), r.data.metrics["pinball"])
+                 for r in client.search_runs([exp.experiment_id], max_results=500)}
+    gates = con.execute("SELECT date, details FROM model_events WHERE event LIKE 'gate_%'").fetchall()
+    assert gates and all((g["date"], json.loads(g["details"])["candidate_pinball"]) in evaluated for g in gates)
+    actual = dict(con.execute("SELECT date, y FROM actuals").fetchall())
+    decisions = [(e, json.loads(e["details"])) for e in con.execute(
+        "SELECT * FROM model_events WHERE event IN ('promote', 'reject')")]
+    decisions = [(e, d) for e, d in decisions if d.get("shadow_days")]
+    assert decisions
+    for e, d in decisions:
+        for role in ("champion", "challenger"):
+            rows = con.execute("SELECT * FROM forecasts WHERE role = ? AND target_date BETWEEN ? AND ?",
+                               (role, d["shadow_start"], d["shadow_end"])).fetchall()
+            rows = [r for r in rows if actual.get(r["target_date"]) is not None]
+            loss = [np.mean([max(q * (actual[r["target_date"]] - v), (q - 1) * (actual[r["target_date"]] - v))
+                             for q, v in zip((0.1, 0.5, 0.9), (r["lower"], r["forecast"], r["upper"]))]) for r in rows]
+            assert d[f"{role}_pinball"] == pytest.approx(np.mean(loss), abs=1e-12)
 
 
 def test_dirty_rule_counts_tracked_changes_in_the_listed_paths_only(tmp_path, monkeypatch):

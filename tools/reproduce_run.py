@@ -92,6 +92,8 @@ def recompute_metrics(run, preds, quantiles):
 
     True only when at least one logged metric was compared and every comparison held."""
     metrics = run.data.metrics
+    # Older gate runs logged scores rounded to 3 decimals; newer ones say that they did not.
+    gate_tol = TOLERANCE if run.data.params.get("score_precision") == "full" else 5e-4
     checks, compared = [], 0
     cols = set(preds.columns)
     if {"actual", "lower", "forecast", "upper"} <= cols:
@@ -110,13 +112,13 @@ def recompute_metrics(run, preds, quantiles):
         for name, value in got.items():
             if name in metrics:
                 logged = metrics[name]
-                tol = 5e-4 if name in ("candidate_pinball",) else TOLERANCE  # gate scores are logged rounded to 3 decimals
+                tol = gate_tol if name == "candidate_pinball" else TOLERANCE
                 checks.append(say(abs(value - logged) <= tol, f"metric {name}: logged {logged:.10g}, recomputed {value:.10g}"))
                 compared += 1
         if "champion_pinball" in preds and "champion_pinball" in metrics:
             value, logged = preds["champion_pinball"].mean(), metrics["champion_pinball"]
-            checks.append(say(abs(value - logged) <= 5e-4,
-                              f"metric champion_pinball: logged {logged:.6g}, recomputed {value:.6g}"))
+            checks.append(say(abs(value - logged) <= gate_tol,
+                              f"metric champion_pinball: logged {logged:.10g}, recomputed {value:.10g}"))
             compared += 1
     if not compared:
         checks.append(say(False, "no logged metric could be recomputed from predictions.csv"))
