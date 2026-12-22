@@ -21,6 +21,7 @@ from bloodcast.ops.daily import (
     propose_challenger,
     run_day,
 )
+from bloodcast.privacy import PrivacyError
 from bloodcast.sources import MONTHS, WEEKDAYS
 from bloodcast.validate import DataValidationError
 
@@ -516,3 +517,73 @@ def test_book_log_loop_restarts_identically(book_ops_config):
             {k: v for k, v in r.items() if k != "model_version"} for r in rows
         ]
         assert strip(restarted[t]) == strip(one_go[t]), t
+
+
+def test_private_evaluations_stay_in_the_local_store_without_traces(book_ops_config, monkeypatch):
+    cfg, tmp = book_ops_config
+    monkeypatch.setenv("BLOODCAST_TRACE_PUBLIC", "1")
+    ops = yaml.safe_load(open(cfg, encoding="utf-8"))
+    ops["experiment"] = "ops-book-new"
+    open(cfg, "w", encoding="utf-8").write(yaml.safe_dump(ops))
+    ctx = load_context(cfg)
+    try:
+        bootstrap(ctx, "2019-01-01")
+        propose_challenger(ctx, ctx.ops["model"], as_of="2019-01-08")
+        client = ctx.registry.client
+        training = client.get_experiment_by_name("ops-book-new")
+        evaluations = client.get_experiment_by_name("ops-book-new-evaluations")
+        for experiment in (training, evaluations):
+            assert str(tmp) in experiment.artifact_location  # PRIVATE_REPORTS in this test
+        runs = client.search_runs([evaluations.experiment_id])
+        assert {r.data.tags["phase"] for r in runs} == {"initial_validation", "quality_gate"}
+        gate = next(r for r in runs if r.data.tags["phase"] == "quality_gate")
+        assert {"predictions.csv", "fold-models.zip", "manifest.json"} <= {
+            a.path for a in client.list_artifacts(gate.info.run_id)
+        }
+        mlflow.flush_trace_async_logging()
+        ids = [e.experiment_id for e in client.search_experiments()]
+        assert not client.search_traces(locations=ids)
+        assert client.get_experiment_by_name("zenodo-2018-gates") is None
+    finally:
+        ctx.store.close()
+
+
+def test_private_bundles_are_skipped_outside_private_storage(book_ops_config, tmp_path_factory):
+    cfg, _ = book_ops_config
+    outside = tmp_path_factory.mktemp("elsewhere")
+    ops = yaml.safe_load(open(cfg, encoding="utf-8"))
+    ops["experiment"] = "ops-book-outside"
+    open(cfg, "w", encoding="utf-8").write(yaml.safe_dump(ops))
+    mlflow.create_experiment("ops-book-outside", artifact_location=str(outside))
+    ctx = load_context(cfg)
+    try:
+        bootstrap(ctx, "2019-01-01")
+        client = ctx.registry.client
+        run = client.search_runs(
+            [client.get_experiment_by_name("ops-book-outside-evaluations").experiment_id]
+        )[0]
+        assert run.data.metrics["days"] > 0
+        assert not list(outside.rglob("inputs.csv")) and not list(outside.rglob("training.csv"))
+    finally:
+        ctx.store.close()
+
+
+def test_private_operations_refuse_a_remote_mlflow_server(book_ops_config, monkeypatch):
+    cfg, _ = book_ops_config
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://mlflow.example:5000")
+    with pytest.raises(PrivacyError, match="local MLflow"):
+        load_context(cfg)
+
+
+def test_every_registered_version_records_its_source_and_code(ops_config):
+    ctx = load_context(ops_config[0])
+    try:
+        bootstrap(ctx, "2019-01-01")
+        run_id = ctx.registry.client.get_model_version("t_forecast", "1").run_id
+        params = ctx.registry.client.get_run(run_id).data.params
+        assert len(params["source_sha256"]) == len(params["code_sha256"]) == 64
+        assert params["git_commit"]
+        # Evaluations are recorded whether or not tracing is switched on.
+        assert ctx.registry.client.get_experiment_by_name("ops-test-evaluations") is not None
+    finally:
+        ctx.store.close()

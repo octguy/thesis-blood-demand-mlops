@@ -1,9 +1,9 @@
 """Evidence from the actual training and gate evaluations."""
 
 import json
-from contextlib import nullcontext
 from io import BytesIO
-from uuid import uuid4
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import mlflow
@@ -18,13 +18,32 @@ from ..artifacts import (
     publish,
 )
 from ..pipeline import _file_sha256, _git_commit
-from ..privacy import is_private
+from .. import privacy
 from ..tracking import trace_work
 
 
 def public(ctx):
-    return ctx.pcfg["source"]["name"] == "zenodo_platelet" and not is_private(
+    return ctx.pcfg["source"]["name"] == "zenodo_platelet" and not privacy.is_private(
         ctx.pcfg["source"], ctx.ops["pipeline_config"]
+    )
+
+
+def training_experiment(name, private):
+    """Select the training experiment. Private artifacts may only be written to PRIVATE_REPORTS.
+
+    Return False when an existing private experiment stores artifacts elsewhere: its runs still
+    record parameters and scores, but no bundle containing daily values.
+    """
+    client = mlflow.MlflowClient()
+    if private and client.get_experiment_by_name(name) is None:
+        location = privacy.PRIVATE_REPORTS / "mlflow-artifacts" / name
+        client.create_experiment(name, artifact_location=location.as_uri())
+    experiment = mlflow.set_experiment(name)
+    if not private:
+        return True
+    parsed = urlsplit(experiment.artifact_location)
+    return parsed.scheme in ("", "file") and Path(unquote(parsed.path)).resolve().is_relative_to(
+        privacy.PRIVATE_REPORTS
     )
 
 
@@ -51,32 +70,30 @@ def auxiliary_experiment(ctx, suffix):
 
 
 def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None, *, phase="quality_gate"):
-    if not public(ctx):
-        return backtest(ctx, hist, start, refit_days, end, model_cfg), {}
+    """Record every rolling evaluation as its own MLflow run, including candidates that fail."""
     stream = BytesIO()
-    tracked = getattr(ctx.registry, "trace_enabled", False)
-    attempt = None
-    if tracked:
-        attempt = mlflow.start_run(
+    with (
+        mlflow.start_run(
             experiment_id=auxiliary_experiment(ctx, "evaluations"), run_name=phase,
             nested=mlflow.active_run() is not None, tags={"phase": phase},
-        )
-    with attempt or nullcontext() as run, FoldArchive(stream) as capture:
-        attempt_id = run.info.run_id if run else None
-        if tracked:
-            mlflow.log_params({
-                "evaluation_start": str(pd.Timestamp(start).date()),
-                "refit_days": refit_days,
-                "model_spec": json_bytes(model_cfg or ctx.ops["model"]).decode(),
-                "registered_model": ctx.registry.name,
-            })
-        with trace_work(phase, enabled=tracked, run_id=attempt_id):
+        ) as run,
+        FoldArchive(stream) as capture,
+    ):
+        attempt_id = run.info.run_id
+        mlflow.log_params({
+            "evaluation_start": str(pd.Timestamp(start).date()),
+            "refit_days": refit_days,
+            "model_spec": json_bytes(model_cfg or ctx.ops["model"]).decode(),
+            "registered_model": ctx.registry.name,
+        })
+        with trace_work(phase, enabled=ctx.registry.trace_enabled, run_id=attempt_id):
             preds = backtest(ctx, hist, start, refit_days, end, model_cfg, capture=capture)
-        if tracked:
-            mlflow.log_metrics({"pinball": ctx.scorer.period(preds[ctx.quantiles]), "days": len(preds)})
+        mlflow.log_metrics({"pinball": ctx.scorer.period(preds[ctx.quantiles]), "days": len(preds)})
+    if not ctx.save_bundles:
+        return preds, {}
     return preds, {
-        **({"evaluation-attempt.json": json_bytes({"run_id": attempt_id, "phase": phase})} if tracked else {}),
-        **({"gate-id.json": json_bytes(attempt_id or uuid4().hex)} if phase == "quality_gate" else {}),
+        "evaluation-attempt.json": json_bytes({"run_id": attempt_id, "phase": phase}),
+        **({"gate-id.json": json_bytes(attempt_id)} if phase == "quality_gate" else {}),
         "fold-models.zip": stream.getvalue(),
         "configuration.json": json_bytes(
             {

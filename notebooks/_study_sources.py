@@ -7,6 +7,7 @@ from typing import Any
 
 import pandas as pd
 import yaml
+from _fit_tracking import track_local_fits
 from _selection_study import StudyRunner
 
 from bloodcast.sources import load
@@ -167,6 +168,8 @@ def load_thesis_runner(
         "Hospital red cells": hospital_source(root),
     }
     cache_dir = (root / "data/private_reports/.selection_cache") if use_cache else None
-    return StudyRunner.from_sources(
-        sources, workers=workers, cache_dir=cache_dir, repo=root
+    return track_local_fits(
+        StudyRunner.from_sources(sources, workers=workers, cache_dir=cache_dir, repo=root),
+        root,
+        "notebook",
     )

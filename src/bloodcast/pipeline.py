@@ -16,7 +16,6 @@ import re
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from urllib.parse import urlsplit
 
 import mlflow
 import numpy as np
@@ -29,7 +28,7 @@ from .backtest import rolling_origin
 from .evaluate import accuracy_metrics, interval_metrics, quantile_metrics
 from .features import BASELINE_COLUMNS, build_features
 from .models import model_quantile
-from .privacy import PrivacyError, check_output_dir, is_private
+from .privacy import check_output_dir, check_tracking_uri, is_private
 from .tracking import runtime, trace_work
 from .validate import checks_to_frame, validate
 
@@ -80,7 +79,7 @@ def _git_commit() -> str:
         return sha + ("-dirty" if dirty else "")
     except (OSError, subprocess.CalledProcessError):
         revision = os.environ.get("BLOODCAST_SOURCE_REVISION", "")
-        return revision if re.fullmatch(r"[0-9a-f]{40}", revision) else "unknown"
+        return revision if re.fullmatch(r"[0-9a-f]{40}(-dirty)?", revision) else "unknown"
 
 
 def _series_frame(
@@ -114,8 +113,7 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
     out = Path(cfg["output_dir"])
     check_output_dir(out, cfg["source"], config_path)
     uri = tracking_uri or cfg.get("mlflow_tracking_uri", "sqlite:///mlflow.db")
-    if is_private(cfg["source"], config_path) and urlsplit(uri).scheme not in ("", "file", "sqlite"):
-        raise PrivacyError("Private inputs require a local MLflow store")
+    check_tracking_uri(uri, cfg["source"], config_path)
     out.mkdir(parents=True, exist_ok=True)
 
     mlflow.set_tracking_uri(uri)

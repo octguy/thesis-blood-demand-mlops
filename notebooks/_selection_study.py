@@ -278,6 +278,7 @@ class StudyRunner:
     cache_dir: Path | None = None
     archive_dir: Path | None = None
     track_fit: Callable | None = None
+    record_fit: Callable | None = None
     predictions_by_columns: dict[tuple[str, str, tuple[str, ...]], np.ndarray] = field(
         default_factory=dict
     )
@@ -413,11 +414,8 @@ class StudyRunner:
         assert set(cols) == wanted and wanted <= set(X)
         return X, y, cols
 
-    def _cache_file(
-        self, product: str, kind: str, cols: tuple[str, ...]
-    ) -> Path | None:
-        if self.cache_dir is None:
-            return None
+    def fingerprint(self, product: str, kind: str, cols: tuple[str, ...]) -> str:
+        """Identify the exact inputs, dates and model settings of one rolling fit."""
         X, y, col_list = self.design(product, cols)
         start, cutoff = self.sources[product][3], self.sources[product][4]
         dates = self.targets[product].index
@@ -434,7 +432,20 @@ class StudyRunner:
             h.update(
                 np.ascontiguousarray(X[col_list].to_numpy(dtype=np.float64)).tobytes()
             )
-        return self.cache_dir / f"{h.hexdigest()}.npy"
+        return h.hexdigest()
+
+    def _cache_file(
+        self, product: str, kind: str, cols: tuple[str, ...]
+    ) -> Path | None:
+        if self.cache_dir is None:
+            return None
+        return self.cache_dir / f"{self.fingerprint(product, kind, cols)}.npy"
+
+    def _keep_fit(self, key: tuple[str, str, tuple[str, ...]], arr: np.ndarray) -> None:
+        self.predictions_by_columns[key] = arr
+        if self.record_fit:
+            self.record_fit(*key, arr)
+        self._save_cached(key, arr)
 
     def _load_cached(self, key: tuple[str, str, tuple[str, ...]]) -> np.ndarray | None:
         path = self._cache_file(*key)
@@ -489,9 +500,7 @@ class StudyRunner:
             if cached is not None:
                 self.predictions_by_columns[key] = cached
             else:
-                arr = self.predict_columns(*key)
-                self.predictions_by_columns[key] = arr
-                self._save_cached(key, arr)
+                self._keep_fit(key, self.predict_columns(*key))
         return self.predictions_by_columns[key]
 
     def fit_many(self, specs: Any) -> int:
@@ -528,8 +537,7 @@ class StudyRunner:
             else:
                 fitted = [self.predict_columns(*key) for key in pending]
             for key, arr in zip(pending, fitted, strict=True):
-                self.predictions_by_columns[key] = arr
-                self._save_cached(key, arr)
+                self._keep_fit(key, arr)
         assert needed <= self.predictions_by_columns.keys()
         return len(pending)
 

@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import pandas as pd
 import yaml
+from _fit_tracking import BASELINE_LABELS, fit_params, local_store, log_result, track_local_fits
 from _selection_core import QUANTILES, STUDY_FEATURES
 from _selection_study import (
     StudyRunner,
@@ -152,7 +153,7 @@ def track_study(uri, runner, reports, product, revision, data_sha256, study_id, 
     from bloodcast.artifacts import csv_bytes, json_bytes
     from bloodcast.tracking import publish_selection, study_inventory
 
-    labels = {**runner.models, "weekday_avg": "WeekdayAvg + ResQ", "ma7": "MA7 + ResQ"}
+    labels = {**runner.models, **BASELINE_LABELS}
     kinds = {label: kind for kind, label in labels.items()}
     y = runner.targets[product]
     protocol = {
@@ -214,7 +215,6 @@ def track_study(uri, runner, reports, product, revision, data_sha256, study_id, 
 def run_tracked_study(uri, root, product, revision, source_path, *, artifact_location=None):
     """Track original data preparation and every fit before classifying its use."""
     import mlflow
-    from _selection_core import clean_quantiles, score_predictions
 
     from bloodcast.pipeline import _file_sha256
     from bloodcast.tracking import trace_work, tracked_attempt
@@ -235,25 +235,15 @@ def run_tracked_study(uri, root, product, revision, source_path, *, artifact_loc
             mlflow.log_params({"git_commit": revision, "source_sha256": source_sha})
             runner = StudyRunner.from_sources({product: zenodo_source(root)}, repo=root)
         runner.archive_dir = Path(tmp)
-        labels = {**runner.models, "weekday_avg": "WeekdayAvg + ResQ", "ma7": "MA7 + ResQ"}
 
         def track_fit(target, kind, cols, compute):
-            label = labels[kind]
+            params = fit_params(runner, kind, cols)
+            label = params["model"]
             with tracked_attempt(run_name=label, nested=True, tags={"study_role": "fit"}) as run:
-                mlflow.log_params({
-                    "model": label, "features": ", ".join(cols),
-                    "refit_every_days": runner.refit_days,
-                    **{f"hp_{k}": v for k, v in study_forecaster(kind).base.get("params", {}).items()},
-                })
+                mlflow.log_params(params)
                 with trace_work("predictor fit", enabled=True, run_id=run.info.run_id):
                     predicted = compute()
-                actual = runner.targets[target]
-                scored = pd.DataFrame(
-                    clean_quantiles(predicted), columns=["lower", "forecast", "upper"],
-                    index=actual.index.rename("date"),
-                ).assign(actual=actual)
-                mlflow.log_metrics(score_predictions(actual, predicted))
-                mlflow.log_text(scored.to_csv(float_format="%.17g"), "predictions.csv")
+                log_result(client, run.info.run_id, runner.targets[target], predicted)
                 fit_runs[label, tuple(cols)] = run.info.run_id
                 return predicted
 
@@ -324,13 +314,10 @@ def main():
             parser.error(
                 "Use a clean checkout and public Zenodo source for tracked fits"
             )
-        local = root / "data/private_reports/.selection_tracking"
-        if not args.tracking_uri:
-            local.mkdir(parents=True, exist_ok=True)
+        uri, artifacts = (args.tracking_uri, None) if args.tracking_uri else local_store(root)
         proposed, reports = run_tracked_study(
-            args.tracking_uri or f"sqlite:///{local / 'mlflow.db'}",
-            root, product, revision, public_zenodo_path(root, cfg),
-            artifact_location=None if args.tracking_uri else (local / "artifacts").as_uri(),
+            uri, root, product, revision, public_zenodo_path(root, cfg),
+            artifact_location=artifacts,
         )
         if args.tracking_uri:
             return
@@ -340,6 +327,7 @@ def main():
             cache_dir=root / "data/private_reports/.selection_cache",
             repo=root,
         )
+        track_local_fits(runner, root, "freeze_predictors --hospital")
         proposed, reports = analyze_candidates(runner, product)
     proposed["features"]["holidays_file"] = (
         "configs/holidays_vn.yaml" if args.hospital else "configs/holidays_cn.yaml"

@@ -37,11 +37,12 @@ from mlflow import MlflowClient
 from mlflow.entities import Metric, MlflowExperimentLocation, RunTag
 
 from .. import sources
+from ..artifacts import code_sha256
 from ..backtest import rolling_origin_quantiles
 from ..features import build_features
 from ..models import quantile_model_spec
-from ..pipeline import _git_commit, _resolve_config, _series_frame
-from ..privacy import check_output_dir
+from ..pipeline import _file_sha256, _git_commit, _resolve_config, _series_frame
+from ..privacy import check_output_dir, check_tracking_uri, is_private
 from ..tracking import publish_gates, trace_work
 from ..validate import validate
 from . import calibration, evidence
@@ -65,6 +66,7 @@ class Context:
     store: Store
     registry: Registry
     defer_outcomes: bool = False
+    save_bundles: bool = True  # False: chỉ ghi tham số và điểm, không ghi tệp có số liệu theo ngày
     inference_trace_destination: MlflowExperimentLocation | None = None
 
 
@@ -214,7 +216,7 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
                 "platelet_total_forecast_dev2018": "dev",
                 "platelet_total_forecast_dev2018_prod_adaptive6": "prod",
             }.get(state.get("registered_model"))
-            if (env or ctx.registry.trace_enabled) and evidence.public(ctx):
+            if ctx.save_bundles:
                 gates = ctx.store.query(
                     """SELECT e.rowid, e.date, e.event, e.details, a.files FROM model_events e
                        LEFT JOIN gate_evidence a ON e.rowid = a.event_row
@@ -222,10 +224,9 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
                     (state.get("last_gate_row", 0),),
                 )
                 if gates:
-                    if env:
+                    if env and evidence.public(ctx):
                         publish_gates(ctx.registry.client, env, state, gates, files=evidence.gate_files)
-                    if ctx.registry.trace_enabled:
-                        evidence.publish_gate_attempts(ctx, gates)
+                    evidence.publish_gate_attempts(ctx, gates)
                     ctx.store.conn.execute("DELETE FROM gate_evidence WHERE event_row <= ?", (gates[-1]["rowid"],))
                     ctx.store.set_state({"last_gate_row": gates[-1]["rowid"]})
             ctx.store.set_state({"outcomes_pending": [], "retired_runs_pending": []})
@@ -279,6 +280,10 @@ def load_context(
     check_output_dir(
         db.resolve().parent, pcfg["source"], config_path, ops["pipeline_config"]
     )
+    # Trong Docker Compose, biến môi trường trỏ tới MLflow server và volume của kho vận hành.
+    tracking_uri = os.environ.get("MLFLOW_TRACKING_URI", ops["mlflow_tracking_uri"])
+    configs = (config_path, ops["pipeline_config"])
+    check_tracking_uri(tracking_uri, pcfg["source"], *configs)
     data = sources.load(pcfg["source"])
     target = ops["target_series"]
     validate(data, [target], pcfg.get("validation", {}).get("max_missing_days", 0))
@@ -293,11 +298,10 @@ def load_context(
     history.loc[tomorrow] = np.nan
     frame = build_features(history, data.exog, pcfg["features"])
 
-    # Trong Docker Compose, biến môi trường trỏ tới MLflow server và volume của kho vận hành.
-    mlflow.set_tracking_uri(
-        os.environ.get("MLFLOW_TRACKING_URI", ops["mlflow_tracking_uri"])
+    mlflow.set_tracking_uri(tracking_uri)
+    save_bundles = evidence.training_experiment(
+        ops["experiment"], is_private(pcfg["source"], *configs)
     )
-    mlflow.set_experiment(ops["experiment"])
     model_name = ops["registered_model"]
     if reset:
         try:
@@ -323,6 +327,7 @@ def load_context(
         frame,
         store,
         Registry(model_name),
+        save_bundles=save_bundles,
     )
     if os.getenv("BLOODCAST_TRACE_PUBLIC") == "1" and evidence.public(ctx):
         ctx.registry.trace_enabled = True
@@ -364,21 +369,6 @@ def _backtest(
         capture=capture,
     )
     return out[~out.index.isin(list(ctx.imputed))]
-
-
-def _stage_gate(ctx, files, champion, cand, incumbent, passed):
-    if (ctx.registry.trace_enabled and evidence.public(ctx)) or (
-        ctx.ops.get("experiment") in (
-            "ops-public-zenodo-dev2018", "ops-public-zenodo-dev2018-prod-adaptive6"
-        )
-        and (
-            ctx.registry.name in (
-                "platelet_total_forecast_dev2018", "platelet_total_forecast_dev2018_prod_adaptive6"
-            )
-            or ctx.registry.name.startswith("bloodcast_init_")
-        )
-    ):
-        evidence.stage_gate(ctx, files, champion, cand, incumbent, passed)
 
 
 def _coverage(ctx: Context, preds: pd.DataFrame) -> float:
@@ -428,7 +418,9 @@ def _register_evaluated(
         {
             "reason": reason,
             **({"gate_id": gate_id} if gate_id else {}),
-            **({"git_commit": _git_commit()} if files else {}),
+            "source_sha256": _file_sha256(ctx.pcfg["source"]["path"]),
+            "git_commit": _git_commit(),
+            "code_sha256": code_sha256(),
             "evaluation": "initial_validation"
             if champion_score is None
             else "quality_gate",
@@ -927,7 +919,7 @@ def _run_day(ctx: Context, T) -> dict:
             gate_end=str(cand.index.max().date()),
         )
 
-        _stage_gate(ctx, files, champion, cand, champ_pred, passed)
+        evidence.stage_gate(ctx, files, champion, cand, champ_pred, passed)
         if passed:
             spec = model_spec(ctx, champion_spec)
             challenger = _register_evaluated(
@@ -1103,7 +1095,7 @@ def propose_challenger(
         gate_end=str(cand.index.max().date()),
     )
 
-    _stage_gate(ctx, files, champion, cand, champ_pred, passed)
+    evidence.stage_gate(ctx, files, champion, cand, champ_pred, passed)
     version = None
     if passed:
         spec = model_spec(ctx, candidate_model)

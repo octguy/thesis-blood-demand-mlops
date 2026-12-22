@@ -10,6 +10,7 @@ Mặc định là RIÊNG TƯ: chỉ các nguồn trong PUBLIC_SOURCES được g
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 PRIVATE_REPORTS = ROOT / "data" / "private_reports"
@@ -42,3 +43,9 @@ def check_output_dir(
             f"Dữ liệu riêng tư (nguồn '{source_cfg.get('name')}') chỉ được ghi vào "
             f"data/private_reports/, không được ghi vào '{output_dir}'"
         )
+
+
+def check_tracking_uri(uri: str, source_cfg: dict, *config_paths: str) -> None:
+    """Private runs may only go to an MLflow store on this machine."""
+    if is_private(source_cfg, *config_paths) and urlsplit(uri).scheme not in ("", "file", "sqlite"):
+        raise PrivacyError("Private inputs require a local MLflow store")

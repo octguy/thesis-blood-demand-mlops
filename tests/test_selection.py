@@ -508,3 +508,61 @@ def test_study_runner_cache_key_changes_when_model_preset_changes(
     )
     after = runner._cache_file("Synthetic", "xgboost", ("yesterday_Usage",))
     assert before is not None and after is not None and before != after
+
+
+def test_notebook_fits_are_recorded_in_the_local_store(tmp_path):
+    import mlflow
+    from _fit_tracking import track_local_fits
+    from _selection_study import StudyRunner
+
+    counts, weather, holidays = _synthetic_daily(300)
+
+    def runner():
+        study = StudyRunner.from_sources(
+            {"Synthetic": (counts, weather, holidays, "2024-07-01", "2024-10-20")},
+            models={"lasso_resq": "Lasso + ResQ"},
+            refit_days=60,
+            workers=2,
+            cache_dir=tmp_path / "data/private_reports/.selection_cache",
+            repo=tmp_path,
+        )
+        track_local_fits(study, tmp_path, "notebook")
+        return study
+
+    specs = [("Synthetic", "lasso_resq", ()), ("Synthetic", "lasso_resq", ("yesterday_Usage",))]
+    before = mlflow.get_tracking_uri()
+    first = runner()
+    assert first.fit_many(specs) == 2  # still fitted in parallel
+    assert runner().fit_many(specs) == 0  # a cache hit is not a new experiment
+    assert mlflow.get_tracking_uri() == before
+
+    client = mlflow.MlflowClient(
+        f"sqlite:///{tmp_path / 'data/private_reports/.selection_tracking/mlflow.db'}"
+    )
+    experiment = client.get_experiment_by_name("notebook-predictor-fits")
+    assert "data/private_reports" in experiment.artifact_location
+    runs = client.search_runs([experiment.experiment_id])
+    assert {r.data.params["features"] for r in runs} == {"", "yesterday_Usage"}
+    for run in runs:
+        assert run.info.status == "FINISHED"
+        assert run.data.metrics["pinball"] > 0
+        assert len(run.data.params["inputs_sha256"]) == 64
+        assert {"git_commit", "runtime"} <= set(run.data.params)
+        assert [a.path for a in client.list_artifacts(run.info.run_id)] == ["predictions.csv"]
+
+
+def test_exploratory_fit_is_recorded_without_predictions(tmp_path):
+    import mlflow
+    from _fit_tracking import record_exploratory_fit
+
+    history = pd.DataFrame({"ds": pd.date_range("2024-01-01", periods=3), "y": [1.0, 2.0, 3.0]})
+    run_id = record_exploratory_fit(
+        tmp_path, "Prophet", "Synthetic", history, {"weekly_seasonality": "auto"}, {"in_sample_mae": 0.5}
+    )
+    client = mlflow.MlflowClient(
+        f"sqlite:///{tmp_path / 'data/private_reports/.selection_tracking/mlflow.db'}"
+    )
+    run = client.get_run(run_id)
+    assert run.data.params["series"] == "Synthetic" and run.data.params["n_days"] == "3"
+    assert run.data.tags["study_role"] == "exploration"
+    assert run.data.metrics["in_sample_mae"] == 0.5
