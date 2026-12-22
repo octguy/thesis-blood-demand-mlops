@@ -17,17 +17,18 @@ display:                                     # chỉ để hiển thị
 
 quantiles: [0.1, 0.5, 0.9]
 
-# Cùng loại model và tham số với gradient_boosting_q10/q50/q90 trong backtest (configs/public/zenodo_daily.yaml),
-# để kết quả vận hành so được với backtest. Tham số CHƯA ĐƯỢC TUNE (đặt tay, giữ cố định để không chọn theo năm test).
+# Ridge + phân vị phần dư (ResQ), đúng mục ridge_resq của configs/public/zenodo_candidates.yaml. Model khởi đầu trước
+# 22/12/2026 là gradient boosting: một lựa chọn chủ quan, và kết quả chọn model trên 2018 cho thấy Ridge tốt hơn.
 model:
-  kind: gradient_boosting
+  status: approved
+  kind: ridge_resq
   params:
-    max_iter: 300
-    learning_rate: 0.05
-    max_leaf_nodes: 15
-    min_samples_leaf: 20
-    l2_regularization: 1.0
-    random_state: 42
+    cv_splits: 5
+    n_alphas: 31
+    alpha_min: 0.001
+    alpha_max: 100.0
+  lookback_days: 365
+  columns: [roll_sum_7, holiday_x_weekday]
 
 initial_validation:                # ĐIỀN: năm ngay trước khoảng chạy thử
   start: "2024-01-01"

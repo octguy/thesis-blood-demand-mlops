@@ -22,10 +22,7 @@ features:
   allow_holiday_window_overlap: true
   holiday_window_days: 8
   same_day_exogenous: false
-  exogenous:
-  - max_temp
-  - min_temp
-  - rainy
+  exogenous: []
   holidays_file: configs/holidays_cn.yaml
 candidates:
   lasso_resq:
@@ -42,7 +39,7 @@ candidates:
     - roll_sum_7
     - holiday_x_weekday
   ridge_resq:
-    status: proposed
+    status: approved
     kind: ridge_resq
     params:
       cv_splits: 5

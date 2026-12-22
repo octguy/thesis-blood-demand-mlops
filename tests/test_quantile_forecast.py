@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from bloodcast.backtest import rolling_origin
-from bloodcast.models import QuantileSetModel, make_model, quantile_member_specs
+from bloodcast.models import QuantileSetModel, make_model, model_quantile, quantile_member_specs
 from bloodcast.ops.scoring import QuantileScore
 
 
@@ -79,3 +79,19 @@ def test_imputed_days_are_not_training_labels():
     )
     assert with_fill["y_pred"].iloc[0] == 100.0  # học theo giá trị điền
     assert without["y_pred"].iloc[0] == 10.0
+
+
+@pytest.mark.parametrize("q, column", [(0.1, 0), (0.5, 1), (0.9, 2)])
+def test_one_ridge_quantile_equals_that_column_of_the_production_model(q, column):
+    """The backtest scores each quantile as a model of its own; it must be the model Production trains."""
+    days = pd.date_range("2018-01-01", periods=120)
+    rng = np.random.default_rng(3)
+    frame = pd.DataFrame({"x": rng.normal(size=120)}, index=days)
+    frame["y"] = 20 + 3 * frame.x + rng.normal(size=120)
+    base = {"kind": "ridge_resq", "columns": ["x"], "lookback_days": 60}
+    whole = make_model({**base, "name": "all", "quantiles": [0.1, 0.5, 0.9]}).fit(frame[:100]).predict(frame[100:])
+    spec = {**base, "name": "one", "quantile": q}
+    one = make_model(spec).fit(frame[:100]).predict(frame[100:])
+    assert one.shape == (20,) and np.array_equal(one, whole[:, column])
+    assert model_quantile(spec) == q
+    assert len(rolling_origin(frame, spec, "2018-04-11", 10)) == 20

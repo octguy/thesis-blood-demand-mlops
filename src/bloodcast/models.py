@@ -271,6 +271,13 @@ class LinearResidualQuantileModel:
         return np.sort(np.clip(raw, 0.0, None), axis=1)
 
 
+class LinearResidualSingleQuantileModel(LinearResidualQuantileModel):
+    """Một phân vị của model trên, trả về vector: backtest chấm từng phân vị như một model riêng."""
+
+    def predict(self, frame: pd.DataFrame) -> np.ndarray:
+        return super().predict(frame)[:, 0]
+
+
 # Keep existing imports and serialized Lasso models loadable.
 LassoResidualQuantileModel = LinearResidualQuantileModel
 
@@ -376,7 +383,7 @@ def quantile_member_specs(base: dict, quantiles: list[float]) -> list[dict]:
     out = []
     for q in quantiles:
         spec = {**base, "name": f"{base.get('name', 'model')}_q{q}"}
-        if base.get("kind") in QUANTILE_MEMBER_KINDS:
+        if base.get("kind") in QUANTILE_MEMBER_KINDS | LINEAR_RESQ_KINDS:
             spec["quantile"] = q
         elif base.get("kind") == "gradient_boosting":
             spec["params"] = {
@@ -426,9 +433,11 @@ def make_model(spec: dict):
         )
 
     if kind in LINEAR_RESQ_KINDS:
-        return LinearResidualQuantileModel(
+        single = "quantile" in spec
+        model = LinearResidualSingleQuantileModel if single else LinearResidualQuantileModel
+        return model(
             spec.get("name", kind),
-            spec["quantiles"],
+            [spec["quantile"]] if single else spec["quantiles"],
             kind=kind,
             params=spec.get("params"),
             columns=spec.get("columns"),
@@ -482,7 +491,7 @@ def make_model(spec: dict):
 
 def model_quantile(spec: dict) -> float | None:
     """Phân vị mà model dự báo (None nếu là dự báo điểm)."""
-    if spec.get("kind") in QUANTILE_MEMBER_KINDS:
+    if spec.get("kind") in QUANTILE_MEMBER_KINDS or (spec.get("kind") in LINEAR_RESQ_KINDS and "quantile" in spec):
         return float(spec["quantile"])
     params = spec.get("params") or {}
     if params.get("loss") == "quantile":

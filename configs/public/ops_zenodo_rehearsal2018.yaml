@@ -13,14 +13,15 @@ display:
   data_source: "Dữ liệu thật công khai Zenodo 14651033 (CC BY 4.0): một bệnh viện ở Nam Ninh, Trung Quốc, 2016–2019, diễn tập từng đêm năm 2018 (chính sách Adaptive 6). Không phải dữ liệu của bệnh viện trong khóa luận."
 quantiles: [0.1, 0.5, 0.9]
 model:
-  kind: gradient_boosting
+  status: approved
+  kind: ridge_resq
   params:
-    max_iter: 300
-    learning_rate: 0.05
-    max_leaf_nodes: 15
-    min_samples_leaf: 20
-    l2_regularization: 1.0
-    random_state: 42
+    cv_splits: 5
+    n_alphas: 31
+    alpha_min: 0.001
+    alpha_max: 100.0
+  lookback_days: 365
+  columns: [roll_sum_7, holiday_x_weekday]
 initial_validation:
   start: "2017-01-01"
   end: "2017-12-31"

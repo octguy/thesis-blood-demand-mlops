@@ -84,6 +84,38 @@ def test_prod_config_differs_from_dev_only_in_the_intended_keys():
         assert prod[key] != dev[key]
 
 
+def test_every_public_run_starts_from_the_approved_ridge_without_weather():
+    public = ROOT / "configs/public"
+    catalog = _load(public / "zenodo_candidates.yaml")
+    ridge = catalog["candidates"]["ridge_resq"]
+    assert ridge["status"] == "approved" and ridge["columns"] == ["roll_sum_7", "holiday_x_weekday"]
+    for path in public.glob("ops_*.yaml"):
+        assert _load(path)["model"] == ridge, path.name
+    pipeline = _load(public / "zenodo_daily.yaml")
+    for features in (pipeline["features"], catalog["features"]):
+        assert features["exogenous"] == []
+        assert features["rolling_sums"] == [7] and features["holiday_indicators"] is True
+    used = {c for spec in catalog["candidates"].values() for c in spec["columns"]}
+    assert not [c for c in used if c.startswith("exog_")]
+    backtest = {m["name"]: m for m in pipeline["models"]}
+    for q in (10, 50, 90):
+        spec = backtest[f"ridge_q{q}"]
+        assert spec["quantile"] == q / 100
+        assert all(spec[k] == ridge[k] for k in ("kind", "params", "lookback_days", "columns"))
+
+
+def test_the_selection_study_reads_no_weather(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(ROOT / "notebooks"))
+    import _study_sources
+    from bloodcast.sources import SourceData
+
+    days = pd.date_range("2016-01-01", "2018-12-31")
+    demand = pd.DataFrame({"date": days, "series": "platelet_total", "y": 1.0})
+    weather = pd.DataFrame({"max_temp": 1.0}, index=days)
+    monkeypatch.setattr(_study_sources, "load", lambda cfg: SourceData(demand=demand, exog=weather))
+    assert _study_sources.zenodo_source(ROOT)[1] is None
+
+
 def test_prod_config_header_states_the_2019_history_honestly():
     header = PROD.read_text(encoding="utf-8").split("pipeline_config:")[0]
     for commit in ("bebdd04", "bb19072", "7d37a41"):
