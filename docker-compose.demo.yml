@@ -30,7 +30,13 @@ services:
       OPS_MODE: demo
       DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-60}
     volumes:
-      - ${BLOODCAST_GIT_DIR:-./.git}:/release.git:ro   # việc `verify` tra commit của từng bản phát hành
+      - ${BLOODCAST_GIT_DIR:-./.git}:/release.git:ro   # ./demo verify tra commit của từng bản phát hành
+
+  verifier:
+    environment:
+      OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}
+    volumes:
+      - ${BLOODCAST_GIT_DIR:-./.git}:/release.git:ro
 
   api:
     environment:

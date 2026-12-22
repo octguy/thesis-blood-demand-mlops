@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import csv
 import hashlib
 import json
 import os
@@ -39,7 +40,10 @@ import sys
 import tempfile
 import time
 from datetime import UTC, date, datetime, timedelta
+from io import BytesIO, StringIO
+from pathlib import Path
 from typing import Any
+from zipfile import ZipFile
 
 import pandas as pd
 import yaml
@@ -49,6 +53,7 @@ from prefect.artifacts import create_markdown_artifact
 from prefect.cache_policies import NO_CACHE
 from prefect.states import Completed
 
+from . import privacy
 from .ops import controls
 from .ops.candidates import candidate_from_config
 from .ops.daily import bootstrap, load_context, propose_challenger, run_day
@@ -460,43 +465,74 @@ VERIFIER = "tools/verify_production.py"
 RELEASE_GIT_DIR = "/release.git"  # mounted read-only by docker-compose.demo.yml
 
 
-@flow(name="verify")
-def verify_flow(config: str):
-    """Recalculate the whole Production history from the raw data and publish the report. Changes nothing.
+def _verification_snapshot(store: str) -> bytes:
+    # A night commits SQLite before publishing its MLflow evidence and recording the finished attempt.
+    deadline = time.monotonic() + 60
+    while True:
+        history = export_zip(store)
+        with ZipFile(BytesIO(history)) as archive:
+            state = json.loads(archive.read("state.json"))
+            day = state.get("last_run_day")
+            attempts = (
+                csv.DictReader(StringIO(archive.read("night_runs.csv").decode()))
+                if "night_runs.csv" in archive.namelist() else ()
+            )
+            statuses = {row["status"] for row in attempts if row["forecast_date"] == day}
+        if not state.get("outcomes_pending") and ("started" not in statuses or "ok" in statuses):
+            return history
+        if time.monotonic() >= deadline:
+            raise RuntimeError("The exported history still has unfinished night or MLflow evidence.")
+        time.sleep(2)
 
-    Runs tools/verify_production.py, which shares no code with this package, as a separate process: scores, alerts,
-    decisions, MLflow evidence and release commits, and every model retrained. Nights wait until it ends.
-    Completed: every check passed on every planned night. Incomplete: nothing failed, but nights or checks are
-    missing. Failed: a check failed, or the checker could not run.
-    """
-    with open(config, encoding="utf-8") as stream:
-        ops = yaml.safe_load(stream)
-    with open(ops["pipeline_config"], encoding="utf-8") as stream:
-        source = yaml.safe_load(stream)["source"]["path"]
-    store = os.path.join(os.environ.get("BLOODCAST_STORE_DIR", ops["store_dir"]), f"{ops['store_name']}.db")
-    with tempfile.TemporaryDirectory() as tmp:
-        history = os.path.join(tmp, "export.zip")
-        with open(history, "wb") as out:
-            out.write(export_zip(store))
-        done = subprocess.run(
-            [sys.executable, VERIFIER, "--export", history, "--source", source, "--config", config,
-             "--mlflow-uri", os.environ.get("MLFLOW_TRACKING_URI", ops["mlflow_tracking_uri"]),
-             "--git-dir", RELEASE_GIT_DIR if os.path.isdir(RELEASE_GIT_DIR) else "", "--refit"],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False,
-        )
-    report = done.stdout.strip()
-    verdict = report.splitlines()[-1] if report else f"The checker printed nothing (exit status {done.returncode})"
+
+@flow(name="verify")
+def verify_flow():
+    """Independently verify the configured public Production history and publish the read-only report."""
+    status, partial = 2, False
+    try:
+        config = os.environ["OPS_CONFIG"]
+        ops = yaml.safe_load(Path(config).read_text(encoding="utf-8"))
+        pipeline = ops["pipeline_config"]
+        source = yaml.safe_load(Path(pipeline).read_text(encoding="utf-8"))["source"]
+        if (ops.get("tracking_role") != "production" or source["name"] != "zenodo_platelet"
+                or privacy.is_private(source, pipeline, config)):
+            raise RuntimeError("Verification requires a public Zenodo Production configuration.")
+        store = os.path.join(os.environ["BLOODCAST_STORE_DIR"], f"{ops['store_name']}.db")
+        with tempfile.TemporaryDirectory() as tmp:
+            history = Path(tmp) / "export.zip"
+            history.write_bytes(_verification_snapshot(store))
+            summary = Path(tmp) / "summary.json"
+            done = subprocess.run(
+                [sys.executable, VERIFIER, "--export", str(history), "--source", source["path"], "--config", config,
+                 "--mlflow-uri", os.environ["MLFLOW_TRACKING_URI"], "--git-dir", RELEASE_GIT_DIR,
+                 "--refit", "--report-json", str(summary)],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False, timeout=1800,
+            )
+            status, report = done.returncode, done.stdout.strip()
+            if status == 3:
+                result = json.loads(summary.read_text(encoding="utf-8"))
+                partial = not result["skipped"] and result["nights"] < result["planned"]
+                if not partial:
+                    status = 1
+    except Exception as exc:  # noqa: BLE001 - publish an artifact even when preparation or the checker fails
+        status = 2
+        report = f"Verification could not finish ({type(exc).__name__})."
+        if isinstance(exc, RuntimeError):
+            report = str(exc)
+
+    verdict = report.splitlines()[-1] if report else "The checker printed no results."
+    summary = verdict if status == 0 or partial else f"FAILED · {verdict}"
     create_markdown_artifact(
-        key="verification", markdown=f"**{verdict}**\n\n```text\n{report}\n```", description=verdict
+        key="verification", markdown=f"**{summary}**\n\n```text\n{report}\n```", description=summary
     )
     log = get_run_logger()
     log.info("%s", report)
-    log.info("RESULT %s", json.dumps({"verdict": verdict, "exit_status": done.returncode}))
-    if done.returncode == 0:
+    log.info("RESULT %s", json.dumps({"verdict": summary, "exit_status": status}))
+    if status == 0:
         return Completed(message=verdict)
-    if done.returncode == 3:
+    if partial:
         return Completed(name="Incomplete", message=verdict)
-    raise RuntimeError(verdict)
+    raise RuntimeError(summary)
 
 
 @flow(name="trace-retention")
@@ -566,15 +602,14 @@ def _flow_run_logs(client, run) -> list[str]:
 def submit(deployment: str, parameters: dict, mode: str, timeout: float) -> int:
     """Queue a run of a deployment, wait until it ends and print its outcome as JSON.
 
-    The run waits behind any run in progress (the scheduler serves one flow run at a time), so a manual control
-    never writes to the SQLite store while a night does. An operator's run does not wait for overdue nights.
+    Mutating operator runs wait for the active night and can pass overdue ticks. Verification has its own runner.
     """
     name = _deployment_name(deployment, mode)
     with _client() as client:
         target = client.read_deployment_by_name(name)
         run = client.create_flow_run_from_deployment(target.id, parameters=parameters)
         _say(f"Submitted {name} as run {run.name}")
-        nightly = None if deployment == "nightly" else _nightly(client, mode)
+        nightly = None if deployment in ("nightly", "verify") else _nightly(client, mode)
         deadline = time.monotonic() + timeout
         seen = None
         while True:
@@ -594,6 +629,13 @@ def submit(deployment: str, parameters: dict, mode: str, timeout: float) -> int:
     result = next(
         (json.loads(m.removeprefix("RESULT ")) for m in reversed(messages) if m.startswith("RESULT ")), None
     )
+    status = 0 if run.state.is_completed() else 1
+    if deployment == "verify":
+        if run.state.name == "Incomplete":
+            status = 3
+        # The state and artifact can be visible before Prefect flushes the flow logs.
+        if result is None:
+            result = {"verdict": run.state.message, "exit_status": status}
     out = {
         "deployment": name,
         "run": run.name,
@@ -604,7 +646,7 @@ def submit(deployment: str, parameters: dict, mode: str, timeout: float) -> int:
         "error": None if run.state.is_completed() else run.state.message,
     }
     print(json.dumps(out, default=str))
-    return 0 if run.state.is_completed() else 1
+    return status
 
 
 def _nightly(client, mode: str):
@@ -815,7 +857,6 @@ def deployments(config: str, mode: str, stored: dict) -> list:
         rollback_flow.to_deployment(name="rollback", parameters=params, **module),
         pause_flow.to_deployment(name="pause", parameters=params, **module),
         resume_flow.to_deployment(name="resume", parameters=params, **module),
-        verify_flow.to_deployment(name="verify", parameters=params, **module),
         retention_flow.to_deployment(name="trace-retention", parameters=params, cron="30 3 * * *", **module),
     ]
 
@@ -825,7 +866,7 @@ def main() -> None:
         description="Run or schedule the bloodcast operational loop with Prefect"
     )
     p.add_argument("command", choices=[
-        "bootstrap", "night", "challenger", "rollback", "pause", "resume", "serve",
+        "bootstrap", "night", "challenger", "rollback", "pause", "resume", "serve", "serve-verify",
         "submit", "status", "quiesce", "schedule",
     ])
     p.add_argument("target", nargs="?", help="submit: deployment name (nightly, rollback, pause, resume, challenger...)")
@@ -894,6 +935,12 @@ def main() -> None:
         pause_flow(**params, reason=a.reason, operator=a.by)
     elif a.command == "resume":
         resume_flow(**params, operator=a.by)
+    elif a.command == "serve-verify":
+        from prefect.deployments.runner import EntrypointType
+
+        from bloodcast.flows import verify_flow as installed_verify
+
+        installed_verify.serve(name="verify", entrypoint_type=EntrypointType.MODULE_PATH, limit=1)
     else:
         from prefect import serve
 

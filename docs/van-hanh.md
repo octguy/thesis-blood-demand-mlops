@@ -154,7 +154,7 @@ Không sửa alias trực tiếp trên MLflow. SQLite quyết định model đan
 
 `restore` kiểm tra SHA-256 của tệp và của từng phần bên trong **trước khi dừng bất cứ gì**, hỏi xác nhận, rồi thay cả ba phần hoặc không phần nào (nếu lỗi giữa chừng, dữ liệu hiện có được trả lại). Bản sao lưu hỏng thì lệnh dừng và không đổi gì.
 
-**Việc `verify`** chỉ đọc, nhưng các đêm chờ nó xong (khoảng một đến vài phút). `Completed`: đủ mọi đêm, mọi mục đạt. `Incomplete`: không có mục nào sai nhưng còn thiếu đêm hoặc có mục bị bỏ qua. `Failed`: có mục sai, hoặc không chạy được bộ kiểm tra.
+**Việc `verify`** chỉ đọc kho vận hành và MLflow Production. Runner riêng kiểm tra bản xuất nhất quán từ cấu hình triển khai trong khi lịch đêm tiếp tục. Xem báo cáo ở tab Artifacts. `Completed`: đủ mọi đêm, mọi mục đạt. `Incomplete`: mọi mục đạt trên phần lịch sử hiện có và kỳ vận hành vẫn đang diễn ra. `Failed`: có mục sai, bị bỏ qua hoặc không chạy được. Ngoài lớp phủ demo, gắn kho Git chứa các commit phát hành vào `/release.git` (chỉ đọc) cho dịch vụ `verifier` và dùng cấu hình Zenodo có vai trò Production.
 
 **Lưu ý truy cập:** `GET /export.zip` của API đọc được bởi bất kỳ ai tới được cổng API (mặc định chỉ `127.0.0.1`); đừng mở cổng này ra ngoài khi dữ liệu không công khai. Liên kết tới Prefect (trên dashboard và trong bảng Flow runs của Grafana) chỉ bật trong demo (`BLOODCAST_PREFECT_URL`), mặc định tắt ở `docker-compose.yml`.
 

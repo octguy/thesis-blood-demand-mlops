@@ -426,7 +426,7 @@ restart_stopped() {
     wait_healthy prefect-server 60 || true
     wait_healthy mlflow 60 || true
     wait_healthy mlflow-dev 60 || true
-    compose start scheduler api dashboard >/dev/null 2>&1 || compose up -d --no-build scheduler api dashboard >/dev/null 2>&1 || true
+    compose start scheduler verifier api dashboard >/dev/null 2>&1 || compose up -d --no-build scheduler verifier api dashboard >/dev/null 2>&1 || true
     wait_healthy api 60 || true
     resume_schedule || echo "Cảnh báo: chưa bật lại được lịch nightly. Mở Prefect và bật lại lịch nightly-demo." >&2
   fi
@@ -453,7 +453,7 @@ do_backup() {
       || { resume_schedule || true; fail "Đêm đang chạy chưa xong sau 15 phút. Chưa sao lưu, lịch đã bật lại."; }
   fi
   local svc
-  for svc in dashboard api scheduler mlflow mlflow-dev prefect-server; do
+  for svc in dashboard api scheduler verifier mlflow mlflow-dev prefect-server; do
     if running "$svc"; then STOPPED+=("$svc"); fi
   done
   trap restart_stopped EXIT
@@ -484,7 +484,7 @@ do_restore() {
   confirm co "Sẽ DỪNG mọi dịch vụ rồi THAY toàn bộ Production, Dev, MLflow và Prefect bằng bản sao lưu này.
 Dữ liệu hiện có bị ghi đè (muốn giữ thì chạy ./demo backup trước). Nếu bước thay thế lỗi, dữ liệu hiện có được giữ nguyên."
   local svc
-  for svc in dashboard api scheduler mlflow mlflow-dev prefect-server; do
+  for svc in dashboard api scheduler verifier mlflow mlflow-dev prefect-server; do
     if running "$svc"; then STOPPED+=("$svc"); fi
   done
   trap restart_stopped EXIT

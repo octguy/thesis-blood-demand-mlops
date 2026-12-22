@@ -79,7 +79,7 @@ class Report:
         if row[1] == "PASS":
             row[2] = text
 
-    def show(self, nights, planned, last_day):
+    def show(self, nights, planned, last_day, summary=None):
         """Print every check and the verdict. Returns the exit status: 0 complete, 1 failed, 3 incomplete."""
         for name, status, detail in self.rows:
             print(f"{status:4}  {name}" + (f"\n        {detail}" if detail else ""))
@@ -88,6 +88,9 @@ class Report:
         verdict = "FAILED" if count["FAIL"] else "INCOMPLETE" if count["SKIP"] or partial else "COMPLETE"
         print(f"\nRESULT: {verdict}: {count['PASS']} passed, {count['FAIL']} failed, {count['SKIP']} skipped "
               f"of {len(self.rows)} checks; history covers {nights} of {planned} nights (to {last_day})")
+        if summary:
+            summary.write_text(json.dumps({"skipped": count["SKIP"], "nights": nights, "planned": planned}),
+                               encoding="utf-8")
         return {"FAILED": 1, "INCOMPLETE": 3, "COMPLETE": 0}[verdict]
 
 
@@ -1138,6 +1141,7 @@ def main():
     ap.add_argument("--mlflow-uri", default="", help="the PRODUCTION MLflow (http URL or sqlite:///file.db); never the workbench")
     ap.add_argument("--git-dir", default="", help="git directory with the release commits (default: the repository of this script)")
     ap.add_argument("--refit", action="store_true", help="retrain every registered model from raw data and compare")
+    ap.add_argument("--report-json", type=Path, help="write skip count and coverage for automation")
     args = ap.parse_args()
 
     R = Report()
@@ -1329,7 +1333,7 @@ def main():
             R.note(CHECKS[14], "checkout is the release that made the history; " + R.rows[R._index[CHECKS[14]]][2])
 
     planned = (pd.Timestamp(str(ops["simulation"]["end"])) - ops_start).days + 1
-    return R.show((last_run - ops_start).days + 1, planned, last_run.date())
+    return R.show((last_run - ops_start).days + 1, planned, last_run.date(), args.report_json)
 
 
 def refit_forecasts(R, rep, refit, fc, state):

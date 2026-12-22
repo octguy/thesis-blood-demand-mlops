@@ -123,6 +123,18 @@ services:
       bootstrap: {condition: service_completed_successfully}
     networks: [prod]
 
+  # Kiểm tra độc lập bằng runner riêng để các đêm tiếp tục chạy. Kho vận hành chỉ đọc.
+  verifier:
+    <<: *app
+    command: ["python", "-m", "bloodcast.flows", "serve-verify"]
+    volumes:
+      - ops-data:/ops:ro
+      - ./data/external/zenodo_procurement:/app/data/external/zenodo_procurement:ro
+    depends_on:
+      mlflow: {condition: service_healthy}
+      prefect-server: {condition: service_healthy}
+    networks: [prod]
+
   api:
     <<: *app
     command: uvicorn bloodcast.api:app --host 0.0.0.0 --port 8000

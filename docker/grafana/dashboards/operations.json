@@ -15,7 +15,7 @@
  "graphTooltip": 1,
  "editable": false,
  "links": [
-  {"title": "Maintenance", "type": "link", "icon": "external link", "url": "__PREFECT_URL__/deployments", "tooltip": "Prefect jobs: verify, pause, resume, rollback, challenger", "targetBlank": true}
+  {"title": "Maintenance", "type": "link", "icon": "external link", "url": "__PREFECT_URL__/deployments", "tooltip": "Open Prefect Deployments", "targetBlank": true}
  ],
  "templating": {
   "list": [

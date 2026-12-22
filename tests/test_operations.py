@@ -4,6 +4,7 @@ CLI and the demo script. Synthetic data only; nothing here reads the Zenodo file
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+import contextlib
 import json
 import re
 import shutil
@@ -547,8 +548,15 @@ def test_the_scheduler_offers_no_job_that_can_reset_the_store(monkeypatch):
     monkeypatch.setattr(flows, "_store_schedule", lambda *_: None)
     monkeypatch.setattr("sys.argv", ["flows", "serve", "--config", str(PROD), "--mode", "demo"])
     flows.main()
-    assert {d.name for d in served} == {"nightly-demo", "challenger", "rollback", "pause", "resume", "verify", "trace-retention"}
+    assert {d.name for d in served} == {"nightly-demo", "challenger", "rollback", "pause", "resume", "trace-retention"}
     assert "bootstrap" not in flows.DEPLOYMENTS
+
+    calls = []
+    monkeypatch.setattr(flows.verify_flow, "serve", lambda **kwargs: calls.append(kwargs))
+    monkeypatch.setattr("sys.argv", ["flows", "serve-verify"])
+    flows.main()
+    assert len(calls) == 1 and calls[0]["name"] == "verify" and calls[0]["limit"] == 1
+    assert not flows.verify_flow.parameters.properties
 
 
 def test_the_rehearsal_is_production_on_another_year():
@@ -686,13 +694,14 @@ def test_an_operator_command_waits_for_one_night_not_for_every_overdue_tick(monk
     assert {r.name for r in client.runs} == {"night", "late59", "pause", "tomorrow", "rollback"}
 
 
-@pytest.mark.parametrize("status, line, name", [
-    (0, "RESULT: COMPLETE: 18 passed", "Completed"),
-    (3, "RESULT: INCOMPLETE: 18 passed", "Incomplete"),
-    (1, "RESULT: FAILED: 17 passed, 1 failed", None),
-    (2, "cannot read the Production MLflow", None),
+@pytest.mark.parametrize("status, skipped, line, name", [
+    (0, 0, "RESULT: COMPLETE: 18 passed", "Completed"),
+    (3, 0, "RESULT: INCOMPLETE: 18 passed", "Incomplete"),
+    (3, 1, "RESULT: INCOMPLETE: 1 skipped", None),
+    (1, 0, "RESULT: FAILED: 17 passed, 1 failed", None),
+    (2, 0, "cannot read the Production MLflow", None),
 ])
-def test_verify_runs_the_independent_checker_and_publishes_its_report(monkeypatch, tmp_path, status, line, name):
+def test_verify_runs_the_independent_checker_and_publishes_its_report(monkeypatch, tmp_path, status, skipped, line, name):
     """The job only starts the checker (which shares no code with the system) and never turns its verdict into a pass."""
     from bloodcast.ops.store import Store
 
@@ -703,10 +712,12 @@ def test_verify_runs_the_independent_checker_and_publishes_its_report(monkeypatc
     store.close()
     checker = tmp_path / "checker.py"
     checker.write_text(
-        "import sys, zipfile, json\n"
-        "a = dict(zip(sys.argv[1::2], sys.argv[2::2]))\n"
+        "import sys, zipfile, json, pathlib\n"
+        "args = [arg for arg in sys.argv[1:] if arg != '--refit']\n"
+        "a = dict(zip(args[::2], args[1::2]))\n"
         "print(json.loads(zipfile.ZipFile(a['--export']).read('state.json'))['last_run_day'], a['--mlflow-uri'],\n"
         "      a['--source'], a['--git-dir'], '--refit' in sys.argv)\n"
+        f"pathlib.Path(a['--report-json']).write_text(json.dumps(dict(skipped={skipped}, nights=1, planned=365)))\n"
         f"print({line!r})\nsys.exit({status})\n"
     )
     reports, logged = [], []
@@ -717,21 +728,77 @@ def test_verify_runs_the_independent_checker_and_publishes_its_report(monkeypatc
     monkeypatch.setattr(flows, "create_markdown_artifact", lambda **kw: reports.append(kw))
     monkeypatch.setattr(flows, "get_run_logger", lambda: SimpleNamespace(
         info=lambda msg, *a: logged.append(msg % a if a else msg)))
-    config = str(PROD.with_name("ops_zenodo_rehearsal2018.yaml"))
+    monkeypatch.setenv("OPS_CONFIG", str(PROD.with_name("ops_zenodo_rehearsal2018.yaml")))
     if name is None:
         with pytest.raises(RuntimeError, match=re.escape(line)):
-            flows.verify_flow.fn(config)
+            flows.verify_flow.fn()
     else:
-        state = flows.verify_flow.fn(config)
+        state = flows.verify_flow.fn()
         assert state.is_completed() and state.name == name
     assert reports[0]["key"] == "verification" and line in reports[0]["markdown"]
     source = _load(ROOT / ops["pipeline_config"])["source"]["path"]
     assert f"2018-05-18 http://mlflow:5000 {source} {tmp_path} True" in reports[0]["markdown"]
 
 
-def test_the_scheduler_can_look_up_release_commits():
-    overlay = _load(ROOT / "docker-compose.demo.yml")["services"]["scheduler"]
-    assert "${BLOODCAST_GIT_DIR:-./.git}:/release.git:ro" in overlay["volumes"]
+@pytest.mark.parametrize("finishes", [True, False])
+def test_verify_snapshot_waits_for_published_evidence(monkeypatch, tmp_path, finishes):
+    from bloodcast.ops.store import Store, night_finished, night_started
+
+    path = tmp_path / "ops.db"
+    store = Store(path)
+    day = "2018-05-18"
+    with store.write():
+        store.set_state({"last_run_day": day, "outcomes_pending": ["1"]})
+    attempt = night_started(path, day)
+    clock = iter([0, 60] if not finishes else [0, 0, 10])
+    waits = []
+
+    def wait(seconds):
+        waits.append(seconds)
+        if len(waits) == 1:
+            with store.write():
+                store.set_state({"outcomes_pending": []})
+        else:
+            night_finished(path, attempt)
+
+    monkeypatch.setattr(flows, "time", SimpleNamespace(monotonic=lambda: next(clock), sleep=wait))
+    if finishes:
+        assert flows._verification_snapshot(str(path)) == flows.export_zip(path)
+        assert waits == [2, 2]
+    else:
+        with pytest.raises(RuntimeError, match="unfinished night or MLflow evidence"):
+            flows._verification_snapshot(str(path))
+        assert not waits
+    store.close()
+
+
+def test_verify_submit_returns_incomplete_before_prefect_flushes_logs(monkeypatch, capsys):
+    from prefect.states import Completed
+
+    state = Completed(name="Incomplete", message="18 passed; 207 of 365 nights")
+    run = SimpleNamespace(id="run", state=state, name="verify-run", start_time=None, end_time=None)
+    client = SimpleNamespace(
+        read_deployment_by_name=lambda name: SimpleNamespace(id=name),
+        create_flow_run_from_deployment=lambda deployment_id, parameters: run,
+        read_flow_run=lambda id: run,
+    )
+    monkeypatch.setattr(flows, "_client", lambda: contextlib.nullcontext(client))
+    monkeypatch.setattr(flows, "_flow_run_logs", lambda *_: [])
+    monkeypatch.setattr(flows, "_nightly", lambda *_: pytest.fail("verify must leave the nightly queue alone"))
+    assert flows.submit("verify", {}, "demo", timeout=60) == 3
+    out = json.loads(capsys.readouterr().out)
+    assert out["deployment"] == "verify/verify"
+    assert out["state"] == "Incomplete"
+    assert out["result"] == {"verdict": state.message, "exit_status": 3}
+
+
+def test_the_verifier_can_look_up_release_commits_from_a_read_only_runner():
+    overlay = _load(ROOT / "docker-compose.demo.yml")["services"]
+    for service in ("scheduler", "verifier"):
+        assert "${BLOODCAST_GIT_DIR:-./.git}:/release.git:ro" in overlay[service]["volumes"]
+    verifier = _load(ROOT / "docker-compose.yml")["services"]["verifier"]
+    assert "ops-data:/ops:ro" in verifier["volumes"]
+    assert verifier["networks"] == ["prod"]
     assert flows.RELEASE_GIT_DIR == "/release.git"
 
 

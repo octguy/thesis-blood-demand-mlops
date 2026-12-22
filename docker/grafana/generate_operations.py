@@ -427,7 +427,7 @@ if __name__ == "__main__":
     links = json.dumps({"id": "links", "value": [{"title": "MLflow", "url": "${__data.fields.link}", "targetBlank": True}]})
     prefect = json.dumps({"id": "links", "value": [{"title": "Prefect", "url": "${__data.fields.link}", "targetBlank": True}]})
     maintenance = json.dumps({"title": "Maintenance", "type": "link", "icon": "external link", "url": "__PREFECT_URL__/deployments",
-                              "tooltip": "Prefect jobs: verify, pause, resume, rollback, challenger", "targetBlank": True})
+                              "tooltip": "Open Prefect Deployments", "targetBlank": True})
     for name, board in (("operations.json", dashboard), ("operations-dev.json", dev_board())):
         out = Path(__file__).parent / "dashboards" / name
         text = json.dumps(board, indent=1, ensure_ascii=False).replace('"@@LINKS@@"', links).replace('"@@PREFECT@@"', prefect).replace('"@@MAINTENANCE@@"', maintenance)
