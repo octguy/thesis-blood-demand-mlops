@@ -27,10 +27,14 @@ ROOT = Path(__file__).resolve().parents[1]
 TABLES = ["forecasts", "actuals", "monitoring", "alerts", "incident_history", "model_events", "night_details"]
 
 
-def _config(tmp: Path, model=None, features=None) -> str:
+def _config(tmp: Path, model=None, features=None, missing_day=None) -> str:
     _fake_zenodo(tmp / "fake.csv")
+    if missing_day:
+        raw = pd.read_csv(tmp / "fake.csv")
+        raw.drop(index=(pd.Timestamp(missing_day) - pd.Timestamp("2017-01-01")).days).to_csv(tmp / "fake.csv", index=False)
     pipe = {
         "models": [],
+        "validation": {"max_missing_days": 1 if missing_day else 0},
         "source": {"name": "zenodo_platelet", "path": str(tmp / "fake.csv"), "start_date": "2017-01-01"},
         "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], "same_day_exogenous": False, **(features or {})},
     }

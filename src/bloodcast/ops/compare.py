@@ -23,6 +23,24 @@ from .daily import bootstrap, load_context, run_day
 PROFILE = Path("configs/public/ops_zenodo_dev2018.yaml")
 
 
+def score_issued(issued: pd.DataFrame, actual: pd.Series, imputed: set, quantiles: list[float]) -> pd.DataFrame:
+    """Score stored champion forecasts on every day with a real observation: raw quantiles, and the range as served."""
+    rows = issued.loc[issued.role == "champion"].set_index("target_date")
+    rows.index = pd.to_datetime(rows.index)
+    rows = rows.loc[~rows.index.isin(imputed)].copy()
+    rows["actual"] = actual.reindex(rows.index)
+    if rows.empty or rows.actual.isna().any():
+        raise ValueError("No matched observations or missing final actual")
+    rows["raw_pinball"] = pinball_daily(rows.actual, rows[["lower", "forecast", "upper"]], quantiles)
+    lo = rows.served_lower.fillna(rows.lower)
+    hi = rows.served_upper.fillna(rows.upper)
+    rows["pinball"] = pinball_daily(rows.actual, pd.concat([lo, rows.forecast, hi], axis=1), quantiles)
+    rows["covered"] = rows.actual.between(lo, hi)
+    rows["width"] = hi - lo
+    rows["upper_miss"] = (rows.actual - hi).clip(lower=0)
+    return rows
+
+
 def _score(ctx, days, out):
     # Score after replay so the final observed target is included without issuing a
     # forecast outside the experiment or feeding a future actual back to the model.
@@ -30,25 +48,10 @@ def _score(ctx, days, out):
         ctx.store.query("SELECT * FROM forecasts ORDER BY target_date, role")
     )
     issued.to_csv(out / "forecasts.csv", index=False)
-    rows = issued.loc[issued.role == "champion"].set_index("target_date")
-    rows.index = pd.to_datetime(rows.index)
-    if not rows.index.equals(days):
+    champions = issued.loc[issued.role == "champion", "target_date"]
+    if not pd.DatetimeIndex(champions).equals(days):
         raise ValueError("Expected one champion forecast on every replay date")
-    rows = rows.loc[~rows.index.isin(ctx.imputed)].copy()
-    rows["actual"] = ctx.total.loc[rows.index]
-    if rows.empty or rows.actual.isna().any():
-        raise ValueError("No matched observations or missing final actual")
-    rows["raw_pinball"] = pinball_daily(
-        rows.actual, rows[["lower", "forecast", "upper"]], ctx.quantiles
-    )
-    lo = rows.served_lower.fillna(rows.lower)
-    hi = rows.served_upper.fillna(rows.upper)
-    rows["pinball"] = pinball_daily(
-        rows.actual, pd.concat([lo, rows.forecast, hi], axis=1), ctx.quantiles
-    )
-    rows["covered"] = rows.actual.between(lo, hi)
-    rows["width"] = hi - lo
-    rows["upper_miss"] = (rows.actual - hi).clip(lower=0)
+    rows = score_issued(issued, ctx.total, ctx.imputed, ctx.quantiles)
     rows.to_csv(out / "scores.csv")
     return rows
 

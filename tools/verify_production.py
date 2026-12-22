@@ -79,7 +79,7 @@ class Report:
         if row[1] == "PASS":
             row[2] = text
 
-    def show(self, nights, planned, last_day, summary=None):
+    def show(self, nights, planned, last_day, summary=None, inputs=None):
         """Print every check and the verdict. Returns the exit status: 0 complete, 1 failed, 3 incomplete."""
         for name, status, detail in self.rows:
             print(f"{status:4}  {name}" + (f"\n        {detail}" if detail else ""))
@@ -89,7 +89,8 @@ class Report:
         print(f"\nRESULT: {verdict}: {count['PASS']} passed, {count['FAIL']} failed, {count['SKIP']} skipped "
               f"of {len(self.rows)} checks; history covers {nights} of {planned} nights (to {last_day})")
         if summary:
-            summary.write_text(json.dumps({"skipped": count["SKIP"], "nights": nights, "planned": planned}),
+            summary.write_text(json.dumps({"verdict": verdict, "skipped": count["SKIP"], "nights": nights,
+                                           "planned": planned, **(inputs or {})}, indent=1),
                                encoding="utf-8")
         return {"FAILED": 1, "INCOMPLETE": 3, "COMPLETE": 0}[verdict]
 
@@ -1527,7 +1528,7 @@ def main():
     ap.add_argument("--mlflow-uri", default="", help="the PRODUCTION MLflow (http URL or sqlite:///file.db); never the workbench")
     ap.add_argument("--git-dir", default="", help="git directory with the release commits (default: the repository of this script)")
     ap.add_argument("--refit", action="store_true", help="retrain every registered model from raw data and compare")
-    ap.add_argument("--report-json", type=Path, help="write skip count and coverage for automation")
+    ap.add_argument("--report-json", type=Path, help="write the verdict, the skip count, the coverage and the hashes of the checked files")
     args = ap.parse_args()
 
     R = Report()
@@ -1743,7 +1744,13 @@ def main():
             R.note(CHECKS[14], "checkout is the release that made the history; " + R.rows[R._index[CHECKS[14]]][2])
 
     planned = (end - begin).days + 1
-    return R.show((last_run - ops_start).days + 1, planned, last_run.date(), args.report_json)
+    pipeline_path = find_file(ops["pipeline_config"], cfg_path)
+    inputs = {  # what was checked, so that a later tool can refuse anything else
+        "export_sha256": hashlib.sha256(Path(args.export).read_bytes()).hexdigest(),
+        "config_sha256": hashlib.sha256(cfg_path.read_bytes() + Path(pipeline_path).read_bytes()).hexdigest(),
+        "data_sha256": hashlib.sha256(Path(args.source).read_bytes()).hexdigest(),
+    }
+    return R.show((last_run - ops_start).days + 1, planned, last_run.date(), args.report_json, inputs)
 
 
 def refit_forecasts(R, rep, refit, fc, state):
