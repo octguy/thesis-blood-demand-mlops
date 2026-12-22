@@ -83,6 +83,8 @@ MLFLOW_PORT=$((5000 + shift))
 PREFECT_PORT=$((4200 + shift))
 GRAFANA_PORT=$((3300 + shift))
 PROMETHEUS_PORT=$((9090 + shift))
+# Số giây thực ứng với một ngày của Prod. Đổi xong chạy lại ./demo up.
+DEMO_SECONDS_PER_DAY=300
 GRAFANA_ADMIN_PASSWORD=$(secret)
 BLOODCAST_PRESENTER_KEY=$(secret)
 ENV
@@ -90,15 +92,22 @@ ENV
 }
 
 initialized() {
-  compose run --rm --no-deps -T api sh -c 'test -s /ops/prod_zenodo_2018.db && test -s /ops/dev_replay_2018.db' >/dev/null 2>&1
+  compose run --rm --no-deps -T api sh -c 'test -s /ops/prod_zenodo_2018.yaml && test -s /ops/dev_replay_2018.db' >/dev/null 2>&1
+}
+
+# Stores from before Production ran on its own schedule have a database but no configuration.
+outdated() {
+  compose run --rm --no-deps -T api sh -c 'test -s /ops/prod_zenodo_2018.db && test ! -s /ops/prod_zenodo_2018.yaml' >/dev/null 2>&1
 }
 
 check() {
   local base=http://127.0.0.1
   compose exec -T api python tools/check_demo.py --operations-only \
-    --api http://localhost:8000 --mlflow http://mlflow:5000 --dashboard http://dashboard:8501
+    --api http://localhost:8000 --mlflow http://mlflow:5000 --dashboard http://dashboard:8501 \
+    --prefect http://prefect-server:4200
   say "Dashboard  $base:$(setting DASHBOARD_PORT)
-MLflow     $base:$(setting MLFLOW_PORT)
+MLflow     $base:$(setting MLFLOW_PORT)/#/models?workflowType=machine_learning
+Prefect    $base:$(setting PREFECT_PORT)/runs
 Grafana    $base:$(setting GRAFANA_PORT)
 API        $base:$(setting API_PORT)/docs
 Khóa điều khiển Dev: ./demo key"
@@ -113,11 +122,15 @@ case "${1:-}" in
     revision=$(git rev-parse HEAD 2>/dev/null || echo unknown)
     git diff --quiet HEAD 2>/dev/null || revision="$revision-dirty"
     compose build --build-arg "BLOODCAST_SOURCE_REVISION=$revision" api
+    if outdated; then
+      fail "Dữ liệu demo thuộc phiên bản cũ. Chạy ./demo reset rồi ./demo up."
+    fi
     if ! initialized; then
-      say "Khởi tạo: phát lại năm 2018 và ghi mọi lần train vào MLflow (chỉ lần đầu, mất vài phút)"
+      say "Khởi tạo: dựng lịch sử vận hành đến 30/09/2018 và ghi mọi lần train vào MLflow (chỉ lần đầu, mất vài phút)"
       compose up -d --wait mlflow
       compose run --rm --no-deps -T api python tools/init_demo_env.py \
-        --config "$CONFIG" --out-dir /ops --dev-milestone 2018-04-25
+        --config "$CONFIG" --out-dir /ops \
+        --prod-milestone 2018-09-30 --dev-milestone 2018-04-25
     fi
     say "Khởi động dịch vụ"
     # Compose --wait treats the finished one-off services as failures, so wait on the API instead.

@@ -10,7 +10,7 @@ import httpx
 import pandas as pd
 import streamlit as st
 
-from bloodcast.operator_view import incident_rows, reading
+from bloodcast.operator_view import incident_rows, model_links, reading
 
 API = os.environ.get("BLOODCAST_API_URL", "http://127.0.0.1:8000")
 REFRESH = os.environ.get("DASHBOARD_REFRESH", "10s")
@@ -67,30 +67,11 @@ def _effective_bounds(df: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
     return lo, hi
 
 
-def describe_run_status(state: dict) -> tuple[str, str]:
-    """Trả về (trạng thái, mô tả) phản ánh trung thực demo replay đang chạy / đã xong hay live mode."""
-    last_run = state.get("last_run_day")
-    ops_end = state.get("ops_end")
-    run_mode = state.get("run_mode")
-    completed = bool(
-        state.get("replay_completed")
-        or (
-            run_mode != "live"
-            and ops_end
-            and last_run
-            and str(last_run) >= str(ops_end)
-        )
-    )
-
-    if completed:
-        return (
-            "completed",
-            "Bản ghi lịch sử đã kết thúc",
-        )
+def follows_calendar(state: dict) -> bool:
+    """Whether forecast dates can be compared with today's date."""
     # A live run can retain the simulation cutoff from its bootstrap config.
-    if run_mode == "demo" or (run_mode != "live" and ops_end):
-        return ("running_demo", "Bản ghi lịch sử")
-    return ("live", f"Cập nhật {last_run or '–'}")
+    mode = state.get("run_mode")
+    return mode == "live" or (mode is None and not state.get("ops_end"))
 
 
 def infer_upper_miss_threshold(
@@ -261,10 +242,13 @@ def assess_operational_trust(
 
     coverage = f"{cov:.0%} ({round(cov * n)}/{n} ngày)" if cov is not None else "—"
     target = summary.get("nominal_coverage", 0.8)
+    message = f"Mục tiêu {target:.0%} · Thực tế {coverage} · Vượt cận trên {misses}/{n} ngày"
+    if active_alerts:
+        message += " · Cảnh báo đang mở: " + ", ".join(sorted(RULE.get(rule, rule) for rule, _ in active_alerts))
     return {
         "level": level,
         "title": title,
-        "message": f"Mục tiêu {target:.0%} · Thực tế {coverage} · Vượt cận trên {misses}/{n} ngày",
+        "message": message,
     }
 
 
@@ -527,8 +511,6 @@ def _render_planning_view(
     upper_th = infer_upper_miss_threshold(state, alerts)
     summary = compute_operational_summary(mon_full, latest, state, window_days=28)
     trust = assess_operational_trust(summary, state, upper_miss_threshold=upper_th)
-    status_kind, _ = describe_run_status(state)
-    is_replay = status_kind != "live"
     data_cutoff = (
         last_scored_date
         or (
@@ -539,8 +521,7 @@ def _render_planning_view(
     )
     dt_txt = summary["target_dt"].strftime("%d/%m/%Y")
 
-    # Live staleness check (only meaningful in live mode)
-    if not is_replay:
+    if follows_calendar(state):
         today = pd.Timestamp.today().normalize()
         if summary["target_dt"].normalize() < today:
             st.warning(
@@ -689,7 +670,23 @@ def _render_planning_view(
         st.caption("Chưa có ngày nào có số thực tế để đối chiếu.")
 
 
+def _render_system(state: dict) -> None:
+    parts = []
+    if champion := state.get("champion"):
+        link = model_links(state, champion).get("model")
+        parts.append(f"Model đang dùng: **[v{champion}]({link})**" if link else f"Model đang dùng: **v{champion}**")
+    if challenger := state.get("challenger"):
+        done, total = len(state.get("shadow_scores") or []), state.get("shadow_days")
+        parts.append(f"Đang thử song song: **v{challenger}** ({done}/{total} ngày)")
+    if last_run := state.get("last_run_at"):
+        local = pd.Timestamp(last_run).tz_convert("Asia/Ho_Chi_Minh")
+        parts.append(f"Lần chạy gần nhất: **{local:%H:%M %d/%m/%Y}**")
+    if parts:
+        st.markdown(" · ".join(parts))
+
+
 def _render_alerts(state: dict, alerts: pd.DataFrame) -> None:
+    _render_system(state)
     if paused := state.get("automation_paused"):
         st.info(
             f"Việc tự động đổi model đang tạm dừng từ {pd.Timestamp(paused['since']):%d/%m/%Y} "
@@ -750,15 +747,14 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
     target = state.get("target_series")
     show = state.get("display") or {}
     unit = show.get("unit") or state.get("score_unit", "đơn vị")
-    _, status_msg = describe_run_status(state)
-    access = f"{env.title()} · Chỉ đọc"
     title = "tiểu cầu" if target == "platelet_total" else show.get("series_label") or target or "máu"
     st.header(f"Dự báo nhu cầu {title}")
     data_source = show.get("data_source", "")
     source_label = "Zenodo 14651033" if "Zenodo" in data_source else data_source
     if target == "platelet_total":
         source_label = f"{source_label} · Tổng cấp cứu và thường" if source_label else "Tổng cấp cứu và thường"
-    st.caption(" · ".join(part for part in (access, status_msg, source_label) if part))
+    if source_label:
+        st.caption(source_label)
     _render_tour()
 
     # True native 2-tab layout (0 ms client-side switch, zero rerun)

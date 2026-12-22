@@ -368,6 +368,16 @@ def test_assess_trust_levels_and_threshold_inference():
     )
 
 
+def test_trust_message_names_the_open_alert():
+    from bloodcast.dashboard import assess_operational_trust
+
+    good = {"n_days": 28, "upper_misses": 1, "served_coverage": 0.89}
+    trust = assess_operational_trust(good, {"active_alerts": [["demand_drift", "WARNING"]]}, 6)
+    assert trust["level"] == "warning"
+    assert "Cảnh báo đang mở: PSI drift nhu cầu" in trust["message"]
+    assert "Cảnh báo" not in assess_operational_trust(good, {"active_alerts": []}, 6)["message"]
+
+
 def test_ledger_and_forecast_chart():
     from bloodcast import dashboard as dash
 
@@ -544,11 +554,53 @@ def test_planner_keeps_forecast_framing():
 
 
 def test_live_run_with_simulation_cutoff_still_checks_freshness():
-    from bloodcast.dashboard import describe_run_status
+    from bloodcast.dashboard import follows_calendar
 
     state = {"last_run_day": "2018-12-31", "ops_end": "2018-12-31"}
-    assert describe_run_status({**state, "run_mode": "live"})[0] == "live"
-    assert describe_run_status({**state, "run_mode": "demo"})[0] == "completed"
+    assert follows_calendar({**state, "run_mode": "live"})
+    assert not follows_calendar({**state, "run_mode": "demo"})
+
+
+def _page_text(app):
+    return " ".join(
+        str(e.value) for kind in ("header", "caption", "info", "warning", "markdown", "subheader")
+        for e in getattr(app, kind)
+    )
+
+
+def test_replay_wording_exists_only_in_the_overlay(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    from bloodcast import dashboard, replay_player
+
+    forecast = {"target_date": "2018-10-01", "forecast": 70, "lower": 60, "upper": 80}
+    state = {
+        "target_series": "platelet_total", "run_mode": "demo", "ops_end": "2018-12-31",
+        "last_run_day": "2018-10-01", "last_run_at": "2026-12-22T07:05:00+00:00",
+        "champion": "2", "registered_model": "platelets",
+    }
+    monkeypatch.setattr(
+        dashboard, "get",
+        lambda path, **kw: state if path == "/state" else {"state": state, "latest": forecast},
+    )
+    monkeypatch.setattr(replay_player, "_fetch_envs", lambda get: {
+        "environments": [{"id": "prod"}, {"id": "dev"}], "demo_controls": True,
+    })
+    monkeypatch.delenv("BLOODCAST_DEMO_OVERLAY", raising=False)
+    app = AppTest.from_string("from bloodcast.dashboard import page\npage()").run()
+    product = _page_text(app)
+    assert not app.exception and not app.radio
+    for word in ("Prod", "Dev", "Phát lại", "phát lại", "Bản ghi", "Demo", "demo"):
+        assert word not in product
+    assert "v2" in product and "14:05 22/12/2026" in product
+
+    monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
+    monkeypatch.setenv("DEMO_SECONDS_PER_DAY", "300")
+    app.run()
+    assert not app.exception
+    assert "5 phút" in _page_text(app)
+    app.radio(key="bc_env").set_value("dev").run()
+    assert "Dev" in " ".join(i.value for i in app.info)
 
 
 def test_live_poll_only_redraws_when_snapshot_changes(monkeypatch):
@@ -793,6 +845,69 @@ def test_p1_init_demo_refuses_occupied_registry_and_missing_seed_fails_closed(du
         ctrl.reset()
     assert _sha256(dual_env["dev_db"]) == dev_hash_before
     assert [v.version for v in client.search_model_versions("name='demo_ctrl_forecast'")] == versions_before
+
+
+def test_init_demo_leaves_production_running_for_the_scheduler(dual_env, tmp_path, monkeypatch):
+    from bloodcast import flows
+    from bloodcast.ops.store import Store
+
+    ops = yaml.safe_load(dual_env["cfg"].read_text())
+    ops["registered_model"] = "running_dev2018"
+    ops["simulation"]["end"] = "2019-01-04"
+    cfg = tmp_path / "running.yaml"
+    cfg.write_text(yaml.safe_dump(ops))
+    out = tmp_path / "running"
+    init = runpy.run_path("tools/init_demo_env.py")["init_demo_env"]
+    with pytest.raises(ValueError, match="prod-milestone"):
+        init(cfg, out, dev_milestone=None, prod_milestone="2019-03-01")
+    paths = init(cfg, out, dev_milestone=None, prod_milestone="2019-01-02")
+
+    def prod_state():
+        store = Store(paths["prod_db"], readonly=True)
+        try:
+            return store.get_state()
+        finally:
+            store.conn.close()
+
+    state = prod_state()
+    assert state["last_run_day"] == "2019-01-02" and not state["replay_completed"]
+    assert state["registered_model"] == "running_prod"
+
+    # The scheduler runs the ordinary nightly flow with the published configuration.
+    monkeypatch.setenv("BLOODCAST_STORE_DIR", str(out))
+    monkeypatch.setattr(flows, "get_run_logger", lambda: SimpleNamespace(info=lambda *a: None))
+    monkeypatch.setattr(flows, "create_markdown_artifact", lambda **kw: None)
+    monkeypatch.setattr(flows, "_load", flows._load.fn)
+    monkeypatch.setattr(flows, "night", flows.night.fn)
+    config = str(out / "prod_zenodo_2018.yaml")
+    assert flows.nightly_flow.fn(config, "demo")[0]["date"] == "2019-01-03"
+    state = prod_state()
+    assert state["last_run_day"] == "2019-01-03" and state["last_run_at"]
+    assert not state["replay_completed"]
+    flows.nightly_flow.fn(config, "demo")
+    assert prod_state()["replay_completed"]
+
+
+def test_demo_check_accepts_running_production_and_requires_its_schedule():
+    checks = runpy.run_path("tools/check_demo.py")
+    rows = [{"date": str(d.date()), "score": 4.0} for d in pd.date_range("2018-01-01", "2018-10-01")]
+    snapshot = {
+        "env": "prod", "monitoring": rows, "n_scored": len(rows), "n_forecasts": len(rows) + 1,
+        "last_scored_date": "2018-10-01", "latest": {"target_date": "2018-10-02"},
+        "state": {"aliases_pending": None, "replay_completed": False, "policy": {"upper_misses": 6}},
+    }
+    checks["verify_snapshot"]("prod", snapshot)
+    active = {"name": "nightly-demo", "paused": False, "status": "READY", "schedules": [{"active": True}]}
+    assert checks["nightly_is_scheduled"]([active])
+    for broken in ({"paused": True}, {"status": "NOT_READY"}, {"schedules": []}, {"name": "bootstrap"}):
+        assert not checks["nightly_is_scheduled"]([{**active, **broken}])
+
+
+def test_demo_overlay_keeps_the_product_scheduler():
+    overlay = yaml.safe_load(Path("docker-compose.demo.yml").read_text(encoding="utf-8"))["services"]
+    for name in ("bootstrap", "scheduler"):
+        assert "entrypoint" not in overlay.get(name, {})
+        assert overlay[name]["environment"]["OPS_CONFIG"] == "/ops/prod_zenodo_2018.yaml"
 
 
 def test_init_demo_force_refreshes_mlflow_inventory(tmp_path, monkeypatch):
@@ -1233,7 +1348,7 @@ def test_p1_init_demo_never_deletes_concurrent_registration_without_force(
 
     # A setup failure must never attempt even an "empty" model deletion. Simulate
     # a writer arriving between the last empty check and the destructive call.
-    prod = "init_failure_prod_adaptive6"
+    prod = "init_failure_prod"
     failure_cfg = _make_cfg("init_failure", "cfg_failure")
     ops = yaml.safe_load(failure_cfg.read_text())
     ops["pipeline_config"] = str(tmp_path / "missing-pipeline.yaml")
@@ -1260,13 +1375,13 @@ def test_p1_init_demo_never_deletes_concurrent_registration_without_force(
     # Publish after preflight, precisely when training starts. Neither production
     # nor Dev may adopt the writer's v1 or move its alias during replay.
     original_bootstrap = init_mod.bootstrap
-    for name, suffix in [("late_prod", "_prod_adaptive6"), ("late_dev", "")]:
+    for name, suffix in [("late_prod", "_prod"), ("late_dev", "")]:
         target = name + suffix
         cfg = _make_cfg(name, f"cfg_{name}")
         out = tmp_path / name
 
         def race_bootstrap(ctx, start, suffix=suffix, target=target):
-            if ctx.ops["experiment"].endswith("-prod-adaptive6") == bool(suffix):
+            if ctx.ops["experiment"].endswith("-prod") == bool(suffix):
                 publish_external(target)
             return original_bootstrap(ctx, start)
 
@@ -1322,12 +1437,12 @@ def test_p1_init_preserves_writer_at_publication(dual_env, tmp_path, monkeypatch
         with pytest.raises(FileExistsError, match="MLflow registered model"):
             init_mod.init_demo_env(cfg, out, dev_milestone="2019-01-02")
         assert not list(out.glob("*.db"))
-        assert published == {"published_prod_adaptive6": "2"}
+        assert published == {"published_prod": "2"}
         published["published"] = "1"
         paths = {}
     else:
         paths = init_mod.init_demo_env(cfg, out, dev_milestone="2019-01-02")
-        assert published == {"published": "2", "published_prod_adaptive6": "2"}
+        assert published == {"published": "2", "published_prod": "2"}
     for name, version in published.items():
         assert str(writer.get_model_version_by_alias(name, "champion").version) == version
         assert writer.get_model_version(name, version).run_id == source.run_id
@@ -1335,7 +1450,7 @@ def test_p1_init_preserves_writer_at_publication(dual_env, tmp_path, monkeypatch
         store = Store(path, readonly=True)
         try:
             state = store.get_state()
-            assert state["registered_model"] == ("published_prod_adaptive6" if key == "prod_db" else "published")
+            assert state["registered_model"] == ("published_prod" if key == "prod_db" else "published")
             assert str(state["champion"]) == "1"
             if key != "seed_db":
                 version = writer.get_model_version(state["registered_model"], "1")

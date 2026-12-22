@@ -50,14 +50,16 @@ PILOT_VIEW_KEY = "bloodcast-pilot"
 
 
 OPERATING_EXPERIMENTS = {
-    "ops-public-zenodo-dev2018-prod-adaptive6": "Huấn luyện Prod",
+    "ops-public-zenodo-prod": "Huấn luyện Prod",
+    "ops-public-zenodo-dev2018-prod-adaptive6": "Huấn luyện Prod",  # earlier stores
     "ops-public-zenodo-dev2018": "Huấn luyện Dev",
 }
 WORKFLOWS = {
     "zenodo-2018-selection": "Model selection",
     "zenodo-2018-policies": "Policy comparison",
     "ops-public-zenodo-dev2018": "Dev operations",
-    "ops-public-zenodo-dev2018-prod-adaptive6": "Prod operations",
+    "ops-public-zenodo-prod": "Prod operations",
+    "ops-public-zenodo-dev2018-prod-adaptive6": "Prod operations",  # earlier stores
 }
 FINISHED = "attributes.status = 'FINISHED'"
 

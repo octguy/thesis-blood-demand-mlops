@@ -6,10 +6,13 @@ Tài liệu dành cho người trình bày demo và người trực hệ thống
 
 1. Chạy `./demo check` trước buổi trình bày. Mọi mục phải báo đạt.
 2. Mở dashboard. **Dự báo ngày** cho thấy dự báo ngày kế tiếp và số thực tế gần nhất. **Cảnh báo vận hành** cho thấy sự cố đang mở và lịch sử cảnh báo.
-3. Để xem lại theo ngày, chọn **Nguồn và thời gian → Prod → Phát lại**. Thao tác này chỉ đọc.
-4. Để điều khiển trực tiếp, chọn **Dev → Mới nhất** rồi nhập khóa từ `./demo key`. Có thể tiến 1 ngày, 7 ngày hoặc tới sự kiện kế tiếp, đề xuất ứng viên và quay về phiên bản trước.
-5. Mở MLflow ở địa chỉ do `./demo check` in ra và chọn **Model training → Experiments**. Thí nghiệm có tên chứa `prod` lưu các lần train và quyết định của kho Prod, trong đó có lần thay phiên bản ngày 14/05/2018 và lần giữ champion ngày 10/11/2018. `zenodo-2018-gates` lưu mọi lần xét quality gate. **Model Registry** cho biết phiên bản đang chạy.
-6. Để làm lại phần trình bày, dùng **Reset / Mốc kịch bản**. Chỉ kho Dev thay đổi.
+3. Mở Prefect để xem các lượt `nightly`. Prod bắt đầu từ lịch sử đến 30/09/2018 và tự chạy tiếp, mỗi 5 phút là một ngày. Đổi tốc độ bằng `DEMO_SECONDS_PER_DAY` trong `.env.demo` rồi chạy lại `./demo up`. Giữ dưới 900 giây để `NightlyRunMissing` không báo nhầm.
+4. Để xem lại theo ngày, chọn **Demo · Phát lại 2018 → Prod → Phát lại**. Thao tác này chỉ đọc.
+5. Để điều khiển trực tiếp, chọn **Dev → Mới nhất** rồi nhập khóa từ `./demo key`. Có thể tiến 1 ngày, 7 ngày hoặc tới sự kiện kế tiếp, đề xuất ứng viên và quay về phiên bản trước.
+6. Mở MLflow ở địa chỉ do `./demo check` in ra và chọn **Model training → Experiments**. Thí nghiệm `ops-public-zenodo-prod` lưu các lần train và quyết định của kho Prod, trong đó có lần thay phiên bản ngày 14/05/2018. `zenodo-2018-gates` lưu mọi lần xét quality gate. **Model Registry** cho biết phiên bản đang chạy.
+7. Để làm lại phần trình bày trên Dev, dùng **Reset / Mốc kịch bản**. Prod không đổi.
+
+Prod dừng khi hết dữ liệu ngày 31/12/2018, tức khoảng 7,5 giờ ở tốc độ mặc định. `./demo down` dừng đồng hồ và giữ nguyên trạng thái. Để Prod quay lại 30/09/2018, chạy `./demo reset` rồi `./demo up`.
 
 ## Vận hành hằng ngày
 
@@ -44,7 +47,7 @@ Lý do và người thực hiện được lưu trong nhật ký sự kiện. Kh
 
 ## Lưu giữ trace
 
-Lượt train và đánh giá giữ trace lâu dài. Trace dự báo chỉ lấy mẫu 5% và được xóa sau 30 ngày bởi tác vụ Prefect `trace-retention`, chạy lúc 03:30 mỗi ngày. Bản demo tắt bộ lập lịch, nên chỉ xóa khi chạy lệnh sau. Bỏ `--apply` để xem trước.
+Lượt train và đánh giá giữ trace lâu dài. Trace dự báo chỉ lấy mẫu 5% và được xóa sau 30 ngày bởi tác vụ Prefect `trace-retention`, chạy lúc 03:30 mỗi ngày. Để xóa thủ công, chạy lệnh sau. Bỏ `--apply` để xem trước.
 
 ```bash
 .venv/bin/python tools/prune_inference_traces.py \

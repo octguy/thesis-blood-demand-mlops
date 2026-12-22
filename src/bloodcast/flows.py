@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import argparse
 import os
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pandas as pd
@@ -189,7 +189,14 @@ def nightly_flow(
         and sim_end
         and results[-1]["date"] >= str(pd.Timestamp(sim_end).date())
     )
-    ctx.store.set_state({**backfill, "run_mode": mode, "replay_completed": replay_done})
+    ctx.store.set_state(
+        {
+            **backfill,
+            "run_mode": mode,
+            "replay_completed": replay_done,
+            "last_run_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        }
+    )
     ctx.store.commit()
     ctx.store.close()
 

@@ -214,7 +214,8 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
             # Only the two public demo stores share the gate experiment.
             env = {
                 "platelet_total_forecast_dev2018": "dev",
-                "platelet_total_forecast_dev2018_prod_adaptive6": "prod",
+                "platelet_total_forecast_prod": "prod",
+                "platelet_total_forecast_dev2018_prod_adaptive6": "prod",  # earlier stores
             }.get(state.get("registered_model"))
             if ctx.save_bundles:
                 gates = ctx.store.query(

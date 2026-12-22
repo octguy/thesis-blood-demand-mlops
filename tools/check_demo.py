@@ -7,6 +7,7 @@ import csv
 import hashlib
 import json
 import math
+import time
 from pathlib import Path
 from statistics import mean
 
@@ -73,24 +74,43 @@ def verify_snapshot(environment, snapshot):
         or snapshot["state"]["aliases_pending"]
     ):
         raise ValueError(f"{environment} snapshot dates, counts or aliases disagree")
-    if environment == "prod" and (
-        snapshot["n_forecasts"] != 365
-        or not snapshot["state"]["replay_completed"]
-        or snapshot["state"]["policy"]["upper_misses"] != 6
-    ):
-        raise ValueError("Expected a completed Prod Adaptive 6 replay")
+    if environment == "prod" and snapshot["state"]["policy"]["upper_misses"] != 6:
+        raise ValueError("Expected Prod to run the Adaptive 6 policy")
     print(
         f"{environment.title()} · {last_forecast} · {len(scored)} scored days · raw pinball {mean(row['score'] for row in scored):.3f}"
     )
 
 
-def check(api, mlflow, dashboard=None, source=None, *, studies=True):
+def nightly_is_scheduled(deployments):
+    return any(
+        item["name"].startswith("nightly-")
+        and not item.get("paused")
+        and item.get("status") == "READY"
+        and any(schedule["active"] for schedule in item.get("schedules") or [])
+        for item in deployments
+    )
+
+
+def wait_for_schedule(client, prefect, attempts=45):
+    for attempt in range(attempts):
+        response = client.post(f"{prefect.rstrip('/')}/api/deployments/filter", json={})
+        if nightly_is_scheduled(response.raise_for_status().json()):
+            print("Prefect · nightly schedule active")
+            return
+        if attempt + 1 < attempts:
+            time.sleep(2)
+    raise ValueError("Prefect has no active nightly schedule. Check the scheduler service")
+
+
+def check(api, mlflow, dashboard=None, source=None, *, studies=True, prefect=None):
     source_sha256 = hashlib.sha256(source.read_bytes()).hexdigest() if source else None
     if source_sha256:
         print(f"Zenodo source SHA-256 · {source_sha256}")
     with httpx.Client(timeout=15.0) as client:
         if dashboard:
             client.get(f"{dashboard.rstrip('/')}/_stcore/health").raise_for_status()
+        if prefect:
+            wait_for_schedule(client, prefect)
         root = f"{mlflow.rstrip('/')}/api/2.0/mlflow"
         tables = (
             (
@@ -163,6 +183,7 @@ def main():
     parser.add_argument("--api", default="http://127.0.0.1:8000")
     parser.add_argument("--mlflow", default="http://127.0.0.1:5000")
     parser.add_argument("--dashboard")
+    parser.add_argument("--prefect", help="Also require an active nightly schedule at this Prefect server")
     parser.add_argument(
         "--source",
         type=Path,
@@ -174,7 +195,7 @@ def main():
         help="Skip the study tables, for a new store that holds only the operational replay",
     )
     args = parser.parse_args()
-    check(args.api, args.mlflow, args.dashboard, args.source, studies=not args.operations_only)
+    check(args.api, args.mlflow, args.dashboard, args.source, studies=not args.operations_only, prefect=args.prefect)
 
 
 if __name__ == "__main__":

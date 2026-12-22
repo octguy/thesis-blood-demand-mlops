@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from bisect import bisect_right
 from time import monotonic
 from typing import Any
@@ -453,6 +454,14 @@ def _transport_controls(bundle, frame, direction):
         st.rerun()
 
 
+def _describe_clock(state) -> str:
+    if state.get("replay_completed"):
+        return "Đã chạy hết dữ liệu 2018. Chạy `./demo reset` rồi `./demo up` để làm lại."
+    seconds = int(os.getenv("DEMO_SECONDS_PER_DAY", "300"))
+    pace = f"{seconds // 60} phút" if seconds % 60 == 0 else f"{seconds} giây"
+    return f"Hệ thống tự chạy trên dữ liệu thật năm 2018. Mỗi {pace} tương ứng một ngày."
+
+
 def show_overlay(get, render_live, render_snapshot, client, rules):
     st.html(_TIMELINE_STYLE)
     try:
@@ -492,14 +501,17 @@ def show_overlay(get, render_live, render_snapshot, client, rules):
                 if (direction < 0 and frame == 0) or (direction > 0 and frame == last):
                     state.pop("bc_transport", None)
                     st.rerun()
-            render_snapshot(
-                state.get("bc_env", "prod"), recorded_snapshot(bundle, frame)
+            snapshot = recorded_snapshot(bundle, frame)
+            st.info(
+                f"Demo · Đang xem lại {state.get('bc_env', 'prod').title()} tại dự báo ngày "
+                f"{snapshot['latest']['target_date']}."
             )
+            render_snapshot(state.get("bc_env", "prod"), snapshot)
 
         with (
             st.container(key="bc_overlay"),
             st.popover(
-                "Nguồn và thời gian",
+                "Demo · Phát lại 2018",
                 icon=":material/schedule:",
                 key="bc_clock",
                 on_change="rerun",
@@ -522,6 +534,11 @@ def show_overlay(get, render_live, render_snapshot, client, rules):
             if state.get("bc_view_env", "prod") != env:
                 state["bc_view_env"] = env
                 st.rerun()
+            if env == "prod" and not bundle:
+                try:
+                    st.caption(_describe_clock(get("/state", env="prod")))
+                except httpx.HTTPError:
+                    st.caption("Mất kết nối API.")
             if bundle:
                 if st.button("Mới nhất"):
                     _clear_timeline()
@@ -551,4 +568,6 @@ def show_overlay(get, render_live, render_snapshot, client, rules):
 
     overlay()
     if not state.get("bc_bundle"):
+        if state.get("bc_env") == "dev":
+            st.info("Demo · Đang xem môi trường Dev. Thao tác tại đây không ảnh hưởng Prod.")
         render_live(state.get("bc_env", "prod"))

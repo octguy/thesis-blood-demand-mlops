@@ -285,7 +285,7 @@ def environments() -> dict:
     envs = [
         {
             "id": "prod",
-            "label": "Production (Steady-State · Read-Only)",
+            "label": "Production",
             "readonly": True,
             "available": prod_path.exists(),
         }
@@ -295,7 +295,7 @@ def environments() -> dict:
         envs.append(
             {
                 "id": "dev",
-                "label": "Dev Sandbox (Interactive Replay)",
+                "label": "Dev sandbox",
                 "readonly": True,
                 "available": Path(dev_raw).exists() or _demo_enabled(),
             }

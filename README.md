@@ -10,7 +10,9 @@ Cần Docker (kèm Compose v2), Python 3 và kết nối mạng trong lần ch�
 ./demo up
 ```
 
-Lệnh này tải dữ liệu, kiểm tra mã SHA-256, build, phát lại năm 2018 với các lượt train ghi vào MLflow, khởi động dịch vụ, tự kiểm tra rồi in địa chỉ các giao diện. Từ lần sau, lệnh giữ nguyên dữ liệu đã có. Demo dùng tên, image và volume riêng, và tự đổi cổng nếu cổng mặc định đang bận.
+Lệnh này tải dữ liệu, kiểm tra mã SHA-256, build, dựng lịch sử vận hành đến 30/09/2018 với các lượt train ghi vào MLflow, khởi động dịch vụ, tự kiểm tra rồi in địa chỉ các giao diện. Từ lần sau, lệnh giữ nguyên dữ liệu đã có. Demo dùng tên, image và volume riêng, và tự đổi cổng nếu cổng mặc định đang bận.
+
+Sau đó Prod **tự chạy** qua lịch Prefect như khi triển khai thật: nạp số thực, chấm điểm, cảnh báo, train lại khi cần rồi phát hành dự báo mới. Phần dành riêng cho demo chỉ là một lớp phủ (`docker-compose.demo.yml`), gồm đồng hồ chạy nhanh, môi trường Dev và nút **Demo · Phát lại 2018** trên dashboard. Bỏ lớp phủ thì còn lại đúng giao diện sản phẩm.
 
 | Lệnh | Tác dụng |
 |---|---|

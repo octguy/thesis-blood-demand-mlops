@@ -1,14 +1,16 @@
-"""Initialize isolated Production snapshot, Dev seed, and Dev replay SQLite stores.
+"""Initialize the isolated Production store, Dev seed, and Dev replay SQLite stores.
 
 Designed for clean-volume demo reproduction without ever overwriting existing stores unless
 `--force` is explicitly passed. Uses Adaptive 6 (`upper_misses = 6`, `min_days_between = 14`,
-`schedule_days = 90`, `trigger_rules = ["upper_misses"]`) for the completed Production snapshot
-while keeping Dev bootstrapped from the supplied profile config.
+`schedule_days = 90`, `trigger_rules = ["upper_misses"]`) for Production while keeping Dev
+bootstrapped from the supplied profile config. Production history is built up to `--prod-milestone`.
+The ordinary scheduler continues from there with the configuration published next to the store.
 
 Example (disposable directory):
     python tools/init_demo_env.py \\
         --config configs/public/ops_zenodo_dev2018.yaml \\
         --out-dir /tmp/bloodcast-demo-ops \\
+        --prod-milestone 2018-09-30 \\
         --dev-milestone 2018-04-25
 """
 
@@ -39,26 +41,26 @@ from bloodcast.tracking import (
 
 
 def _parse_milestone(
-    dev_milestone: str | None, sim_start: str, sim_end: str
+    milestone: str | None, sim_start: str, sim_end: str, option: str = "--dev-milestone"
 ) -> pd.Timestamp:
     """Validate CLI milestone date strictly before touching stores or MLflow."""
     start = pd.Timestamp(sim_start)
     end = pd.Timestamp(sim_end)
-    if dev_milestone is None:
+    if milestone is None:
         return start
-    if not isinstance(dev_milestone, str) or not re.fullmatch(
-        r"\d{4}-\d{2}-\d{2}", dev_milestone
+    if not isinstance(milestone, str) or not re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}", milestone
     ):
         raise ValueError(
-            f"Invalid --dev-milestone {dev_milestone!r}; expected strict YYYY-MM-DD format."
+            f"Invalid {option} {milestone!r}; expected strict YYYY-MM-DD format."
         )
     try:
-        target = pd.Timestamp(dev_milestone)
+        target = pd.Timestamp(milestone)
     except ValueError as exc:
-        raise ValueError(f"Invalid calendar date {dev_milestone!r}: {exc}") from exc
+        raise ValueError(f"Invalid calendar date {milestone!r}: {exc}") from exc
     if target < start or target > end:
         raise ValueError(
-            f"--dev-milestone {dev_milestone} is outside simulation bounds "
+            f"{option} {milestone} is outside simulation bounds "
             f"[{start.date()}, {end.date()}]."
         )
     return target
@@ -121,10 +123,15 @@ def _publish_model(client: MlflowClient, staged: str, destination: str) -> None:
     publish_run_links(client, staged, destination, versions)
 
 
-def _build_prod_adaptive6_config(base_cfg: Path, tmp_dir: Path) -> Path:
+def _prod_name(name: str, dev_suffix: str, suffix: str) -> str:
+    return name.removesuffix(dev_suffix) + suffix
+
+
+def _build_prod_config(base_cfg: Path, tmp_dir: Path) -> Path:
     ops = yaml.safe_load(base_cfg.read_text(encoding="utf-8"))
-    ops["registered_model"] = f"{ops.get('registered_model', 'bloodcast')}_prod_adaptive6"
-    ops["experiment"] = f"{ops.get('experiment', 'bloodcast')}-prod-adaptive6"
+    ops["registered_model"] = _prod_name(ops.get("registered_model", "bloodcast"), "_dev2018", "_prod")
+    ops["experiment"] = _prod_name(ops.get("experiment", "bloodcast"), "-dev2018", "-prod")
+    ops["store_name"] = "prod_zenodo_2018"
     mon_rules = dict((ops.get("monitoring") or {}).get("rules") or {})
     mon_rules["upper_misses"] = 6
     ops.setdefault("monitoring", {})["rules"] = mon_rules
@@ -135,11 +142,10 @@ def _build_prod_adaptive6_config(base_cfg: Path, tmp_dir: Path) -> Path:
     ops["retraining"] = ret
     disp = dict(ops.get("display") or {})
     disp["data_source"] = (
-        "Production Ops Snapshot (chỉ đọc) · Dữ liệu công khai Zenodo 14651033 "
-        "(tiểu cầu, 2016–2018) · Chính sách Adaptive 6 (365 ngày tiến hóa đầy đủ)."
+        "Dữ liệu công khai Zenodo 14651033 (tiểu cầu, 2016–2018) · Chính sách Adaptive 6."
     )
     ops["display"] = disp
-    out = tmp_dir / "ops_prod_adaptive6.yaml"
+    out = tmp_dir / "prod_zenodo_2018.yaml"
     out.write_text(yaml.safe_dump(ops, allow_unicode=True), encoding="utf-8")
     return out
 
@@ -149,6 +155,7 @@ def init_demo_env(
     out_dir: str | Path,
     *,
     dev_milestone: str | None = "2018-04-25",
+    prod_milestone: str | None = None,
     force: bool = False,
 ) -> dict[str, Path]:
     cfg = Path(config_path).resolve()
@@ -168,9 +175,10 @@ def init_demo_env(
     sim_start = str(base_ops["simulation"]["start"])
     sim_end = str(base_ops["simulation"]["end"])
     target = _parse_milestone(dev_milestone, sim_start, sim_end)
+    prod_target = _parse_milestone(prod_milestone or sim_end, sim_start, sim_end, "--prod-milestone")
     tracking_uri = os.environ.get("MLFLOW_TRACKING_URI") or str(base_ops["mlflow_tracking_uri"])
     dev_model_name = str(base_ops.get("registered_model", "bloodcast"))
-    prod_model_name = f"{dev_model_name}_prod_adaptive6"
+    prod_model_name = _prod_name(dev_model_name, "_dev2018", "_prod")
     if dev_model_name == prod_model_name:
         raise ValueError("Production and Dev registered model names must differ.")
 
@@ -185,7 +193,7 @@ def init_demo_env(
             # All training, replay and alias writes stay private until publication.
             # Keep SQLite private too, so a collision cannot expose a mismatched DB.
             staged_dev = f"bloodcast_init_{uuid.uuid4().hex}"
-            staged_prod = f"{staged_dev}_prod_adaptive6"
+            staged_prod = f"{staged_dev}_prod"
             for name in (staged_prod, staged_dev):
                 client.create_registered_model(name)
             cfg = work / f"{cfg.name}.stage.yaml"
@@ -194,19 +202,19 @@ def init_demo_env(
             )
             prod_db, seed_db, dev_db = (work / path.name for path in destinations)
 
-        # 1. Production completed snapshot (Adaptive 6, isolated registered model name)
-        prod_cfg = _build_prod_adaptive6_config(cfg, work)
+        # 1. Production history (Adaptive 6, isolated registered model name)
+        prod_cfg = _build_prod_config(cfg, work)
         pctx = load_context(str(prod_cfg), reset=force, store_path=prod_db)
         try:
             pctx.defer_outcomes = True
             bootstrap(pctx, sim_start)
-            for day in pd.date_range(sim_start, sim_end, freq="D"):
+            for day in pd.date_range(sim_start, prod_target, freq="D"):
                 run_day(pctx, str(day.date()))
             pctx.store.set_state(
                 {
                     "run_mode": "demo",
                     "ops_end": sim_end,
-                    "replay_completed": True,
+                    "replay_completed": prod_target >= pd.Timestamp(sim_end),
                     "registered_model": prod_model_name,
                 }
             )
@@ -262,6 +270,13 @@ def init_demo_env(
             for staged, dest in zip((prod_db, seed_db, dev_db), destinations):
                 os.replace(staged, dest)
 
+        # The scheduler reads the final names, never the staged ones.
+        published = yaml.safe_load(prod_cfg.read_text(encoding="utf-8"))
+        published["registered_model"] = prod_model_name
+        (out / "prod_zenodo_2018.yaml").write_text(
+            yaml.safe_dump(published, allow_unicode=True), encoding="utf-8"
+        )
+
     try:
         study_inventory(client, apply=True)
     except MlflowException as exc:
@@ -279,12 +294,16 @@ def main() -> None:
     parser.add_argument("--config", required=True, help="Dev YAML ops profile (e.g. configs/public/ops_zenodo_dev2018.yaml)")
     parser.add_argument("--out-dir", required=True, help="Target directory for prod/seed/dev SQLite DBs")
     parser.add_argument("--dev-milestone", default="2018-04-25", help="YYYY-MM-DD to advance the dev DB to")
+    parser.add_argument(
+        "--prod-milestone", help="YYYY-MM-DD of the last night in the Production history (default: simulation end)"
+    )
     parser.add_argument("--force", action="store_true", help="Overwrite existing DB files")
     args = parser.parse_args()
     paths = init_demo_env(
         args.config,
         args.out_dir,
         dev_milestone=args.dev_milestone,
+        prod_milestone=args.prod_milestone,
         force=args.force,
     )
     for k, v in paths.items():
