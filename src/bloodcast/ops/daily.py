@@ -148,7 +148,7 @@ def refresh_incidents(incidents, fired, checked, observed_date) -> list[dict]:
     ]
 
 
-def _publish_aliases(ctx: Context) -> None:
+def publish_aliases(ctx: Context) -> None:
     """Retry only committed changes. Alias writes are safe to repeat after a crash."""
     state = ctx.store.get_state()
     if not state.get("aliases_pending"):
@@ -389,7 +389,7 @@ def _commit(ctx: Context, aliases_changed: bool, previous=()) -> None:
         ctx.store.set_state({"aliases_pending": True})
     ctx.store.commit()
     if aliases_changed:
-        _publish_aliases(ctx)
+        publish_aliases(ctx)
     if not ctx.defer_outcomes:
         flush_run_outcomes(ctx)
 
@@ -485,7 +485,7 @@ def load_context(
         except (mlflow.exceptions.MlflowException, OSError):  # each night then reports its missing traces
             logging.getLogger(__name__).warning("Forecast traces have no destination on MLflow", exc_info=True)
     if sync_aliases:
-        _publish_aliases(ctx)
+        publish_aliases(ctx)
         flush_run_outcomes(ctx)
     return ctx
 

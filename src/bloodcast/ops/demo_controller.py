@@ -24,7 +24,7 @@ import yaml
 from . import controls
 from .daily import (
     Context,
-    _publish_aliases,
+    publish_aliases,
     bootstrap,
     flush_run_outcomes,
     load_context,
@@ -162,7 +162,7 @@ class DemoController:
         ctx.store = store
         ctx.defer_outcomes = True
         try:
-            _publish_aliases(ctx)
+            publish_aliases(ctx)
             yield ctx
             flush_run_outcomes(ctx)
         finally:
@@ -303,7 +303,7 @@ class DemoController:
                 try:
                     updates: dict[str, Any] = {
                         "aliases_pending": True,
-                        "run_mode": "demo",
+                        "run_mode": "replay",
                     }
                     if sim_end:
                         updates["ops_end"] = str(sim_end)
@@ -331,8 +331,8 @@ class DemoController:
             else:
                 sim_end = (ctx.ops.get("simulation") or {}).get("end")
                 updates: dict[str, Any] = {}
-                if st.get("run_mode") != "demo":
-                    updates["run_mode"] = "demo"
+                if st.get("run_mode") != "replay":
+                    updates["run_mode"] = "replay"
                 if "ops_end" not in st and sim_end:
                     updates["ops_end"] = str(sim_end)
                 if updates:
@@ -363,7 +363,7 @@ class DemoController:
         res = run_day(ctx, str(day.date()))
         ctx.store.set_state(
             {
-                "run_mode": "demo",
+                "run_mode": "replay",
                 "ops_end": str(end.date()),
                 "replay_completed": day >= end,
             }
@@ -526,7 +526,7 @@ class DemoController:
                 try:
                     stage_ctx.store.set_state(
                         {
-                            "run_mode": "demo",
+                            "run_mode": "replay",
                             "ops_end": str(sim_end.date()),
                             "replay_completed": False,
                             "aliases_pending": True,
@@ -585,7 +585,7 @@ class DemoController:
             try:
                 with closing(Store(self.dev_db_path)) as live_store:
                     stage_ctx.store = live_store
-                    _publish_aliases(stage_ctx)
+                    publish_aliases(stage_ctx)
                     pending = live_store.get_state()["aliases_pending"]
                     flush_run_outcomes(stage_ctx)
             except Exception:

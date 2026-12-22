@@ -40,37 +40,47 @@ if args[:1] == ["compose"]:
     services = world["services"]
     if cmd == "ps":
         names = [a for a in rest if a in services]
-        only_running = "running" in rest
+        only_running = "running" in rest and "-a" not in rest
+        if "--services" in rest:
+            print("\n".join(n for n in services if services[n] != "gone"))
+            sys.exit(0)
         for name in names or services:
-            if services[name] == "running" or not only_running:
+            if services[name] == "running" or (not only_running and services[name] != "gone"):
                 print(world["ids"][name])
     elif cmd == "stop":
         for name in rest:
             services[name] = "exited"
-        if "scheduler" in rest:  # Prefect's serve() pauses its schedules when it stops and never resumes them
+        if "scheduler" in rest:  # Prefect's serve() pauses its schedules when it stops...
             world["paused"] = True
         save()
     elif cmd in ("start", "up"):
         for name in [a for a in rest if a in services] or list(services):
             services[name] = "running"
+        world["paused"] = world.get("held", False)
         save()
     elif cmd == "exec":
-        if "quiesce" in rest:
-            world["paused"] = True
+        if "quiesce" in rest or "--pause" in rest:
+            world["paused"] = world["held"] = True
             save()
         elif "--resume" in rest:
-            world["paused"] = False
+            world["paused"] = world["held"] = False
             save()
         elif "schedule" in rest:
             print(json.dumps({"paused": world["paused"], "every_seconds": 60.0}))
-    elif cmd == "run" and "outdated" in line:
-        sys.exit(1)
+    elif cmd == "logs":
+        print("log of " + rest[-1])
+    elif cmd == "down":
+        for name in services:
+            services[name] = "gone"
+        save()
     elif cmd == "run" and "test -s /ops/prod_zenodo_2018.db" in line:
         sys.exit(1)
 elif args[:1] == ["start"]:
     for name, ident in world["ids"].items():
         if ident in args[1:]:
             world["services"][name] = "running"
+            if name == "scheduler":  # ... and registers them as active again, unless the pause is on record
+                world["paused"] = world.get("held", False)
     save()
 elif args[:2] == ["image", "inspect"]:
     image = world["images"].get(args[-1])
@@ -82,7 +92,7 @@ elif args[:1] == ["tag"]:
     world["images"][args[2]] = world["images"][args[1]]
     save()
 elif args[:1] == ["inspect"]:
-    print("healthy")
+    print("0 false 2026-12-22T00:00:00Z 2026-12-22T01:00:00Z" if "ExitCode" in line else "healthy")
 elif args[:1] == ["version"]:
     print("29.0.0")
 '''
@@ -270,3 +280,49 @@ def test_a_failed_restore_puts_back_only_what_was_running(demo):
     r = demo.run("restore", str(file), "--yes")
     assert r.returncode == 1 and "Khôi phục thất bại" in r.stderr
     _unchanged(demo, before)
+
+
+# --- Nhật ký -----------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("args, before", [
+    (("up",), " build"), (("speed", "20"), "up -d --no-build --no-deps"), (("down",), "compose|down"),
+    (("reset", "--yes"), "down --volumes"),
+])
+def test_logs_are_saved_before_containers_are_replaced(demo, args, before):
+    demo.settings()
+    r = demo.run(*args)
+    assert r.returncode == 0, r.stdout + r.stderr
+    saved = list((demo.root / "data/exports/logs").glob("bloodcast-demo-*"))
+    assert len(saved) == 1
+    assert "log of scheduler" in (saved[0] / "scheduler.log").read_text()
+    assert (saved[0] / "containers.txt").read_text().count("2026-12-22T01:00:00Z") == 9  # every service of the project
+    logs = [i for i, c in enumerate(demo.calls) if " logs " in c]
+    replaced = [i for i, c in enumerate(demo.calls) if all(x in c for x in before.split("|"))]
+    assert max(logs) < min(replaced)
+    assert all("--no-color --timestamps" in demo.calls[i] and "--tail" not in demo.calls[i] for i in logs)
+
+
+def test_the_first_start_has_no_logs_to_save(demo):
+    demo.settings()
+    world = demo.world
+    world["services"] = {k: "gone" for k in world["services"]}
+    demo.write(world)
+    assert demo.run("up").returncode == 0
+    assert not (demo.root / "data/exports/logs").exists()
+
+
+def test_containers_keep_enough_log():
+    import yaml
+
+    base = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
+    for name, service in base["services"].items():
+        assert service["logging"] == {"driver": "json-file", "options": {"max-size": "50m", "max-file": "10"}}, name
+
+
+def test_up_clears_a_pause_left_by_an_interrupted_stop(demo):
+    demo.settings()
+    demo.write({**demo.world, "paused": True, "held": True})
+    r = demo.run("up", "--image", APP, "--grafana-image", GRAFANA)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not demo.world["paused"] and not demo.world["held"]

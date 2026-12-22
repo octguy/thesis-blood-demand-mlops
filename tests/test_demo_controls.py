@@ -962,10 +962,32 @@ def test_demo_check_accepts_running_and_empty_production_and_requires_its_schedu
     verify("prod", fresh, "2019-01-01", "2019-12-31", 6)
     with pytest.raises(ValueError):
         verify("dev", {**fresh, "env": "dev"}, "2018-01-01", "2018-12-31")  # Dev is never empty
-    active = {"name": "nightly-demo", "paused": False, "status": "READY", "schedules": [{"active": True}]}
+    active = {"name": "nightly-replay", "paused": False, "status": "READY", "schedules": [{"active": True}]}
     assert checks["nightly_is_scheduled"]([active])
     for broken in ({"paused": True}, {"status": "NOT_READY"}, {"schedules": []}, {"name": "bootstrap"}):
         assert not checks["nightly_is_scheduled"]([{**active, **broken}])
+
+
+def test_the_check_accepts_a_stopped_schedule_only_once_the_replay_is_finished():
+    checks = runpy.run_path("tools/check_demo.py")
+    paused = [{"name": "nightly-replay", "paused": True, "status": "READY", "schedules": [{"active": True}]}]
+
+    class Client:
+        def __init__(self, finished):
+            self.finished = finished
+
+        def _reply(self, body):
+            return SimpleNamespace(raise_for_status=lambda: SimpleNamespace(json=lambda: body))
+
+        def post(self, *_, **__):
+            return self._reply(paused)
+
+        def get(self, *_, **__):
+            return self._reply({"replay_completed": self.finished})
+
+    checks["wait_for_schedule"](Client(True), "http://prefect", "http://api", attempts=1)
+    with pytest.raises(ValueError, match="no active nightly schedule"):
+        checks["wait_for_schedule"](Client(False), "http://prefect", "http://api", attempts=1)
 
 
 def test_demo_overlay_keeps_the_product_scheduler_and_selects_production_by_prod_config():

@@ -12,7 +12,7 @@ Dành cho người trình bày demo và người trực hệ thống. Mọi thao
 Ví dụ `./demo status` (giá trị minh họa):
 
 ```
-Production prod_zenodo_2019.db · chế độ demo
+Production prod_zenodo_2019.db · chế độ replay
   Đêm gần nhất   2019-03-14 (ghi lúc 2026-12-23 09:12:03 UTC) · sai số ngày gần nhất 3.912
   Model          champion v2 · shadow v3 ngày 5/14
   Cảnh báo mở    không
@@ -102,7 +102,7 @@ Người giám sát chỉ quan sát; kỹ sư chỉ can thiệp khi có cảnh b
 |---|---|---|
 | `ApiDown` | API không trả lời quá 2 phút | `./demo logs api`, rồi khởi động lại dịch vụ |
 | `OpsStoreUnreadable` | API không đọc được kho SQLite | Kiểm tra volume và quyền ghi; kiểm tra bootstrap đã chạy (`./demo logs bootstrap`) |
-| `NightlyRunMissing` | Chưa ghi nhận đêm mới trong 15 phút (chế độ demo; 26 giờ khi chạy thật) | Mở Prefect, xem lượt `nightly` bị lỗi. Lượt chạy sau tự bù những ngày còn thiếu. Giữ `./demo speed` dưới 900 giây |
+| `NightlyRunMissing` | Chưa ghi nhận đêm mới trong 15 phút (chế độ replay; 26 giờ khi chạy thật) | Mở Prefect, xem lượt `nightly` bị lỗi. Lượt chạy sau tự bù những ngày còn thiếu. Giữ `./demo speed` dưới 900 giây |
 | `ForecastScoreTooHigh` | Sai số trung bình vượt ngưỡng | Đối chiếu số thực trước. Nếu dữ liệu đúng, xem quyết định gần nhất của gate và báo kỹ sư cân nhắc `./demo rollback` |
 
 Prometheus chỉ hiển thị cảnh báo; hệ thống chưa gửi email hay tin nhắn.

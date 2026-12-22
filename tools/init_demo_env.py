@@ -192,7 +192,7 @@ def init_demo_env(
             bootstrap(dctx, sim_start)
             dctx.store.set_state(
                 {
-                    "run_mode": "demo",
+                    "run_mode": "replay",
                     "ops_end": sim_end,
                     "replay_completed": False,
                     "registered_model": dev_model_name,
@@ -213,7 +213,7 @@ def init_demo_env(
             _publish_comparison(rctx)
             rctx.store.set_state(
                 {
-                    "run_mode": "demo",
+                    "run_mode": "replay",
                     "ops_end": sim_end,
                     "replay_completed": target >= pd.Timestamp(sim_end),
                 }

@@ -106,11 +106,16 @@ def nightly_is_scheduled(deployments):
     )
 
 
-def wait_for_schedule(client, prefect, attempts=45):
+def wait_for_schedule(client, prefect, api, attempts=45):
+    """An active nightly schedule, or a replay that is finished: that one stops its own schedule."""
     for attempt in range(attempts):
         response = client.post(f"{prefect.rstrip('/')}/api/deployments/filter", json={})
         if nightly_is_scheduled(response.raise_for_status().json()):
             print("Prefect · nightly schedule active")
+            return
+        state = client.get(f"{api.rstrip('/')}/state", params={"env": "prod"}).raise_for_status().json()
+        if state.get("replay_completed"):
+            print("Prefect · replay finished, nightly schedule stopped")
             return
         if attempt + 1 < attempts:
             time.sleep(2)
@@ -205,7 +210,7 @@ def check(api, mlflow, dashboard=None, source=None, *, studies=True, prefect=Non
         if dashboard:
             client.get(f"{dashboard.rstrip('/')}/_stcore/health").raise_for_status()
         if prefect:
-            wait_for_schedule(client, prefect)
+            wait_for_schedule(client, prefect, api)
         root = f"{(mlflow_dev or mlflow).rstrip('/')}/api/2.0/mlflow"  # the studies live on the workbench
         tables = (
             (

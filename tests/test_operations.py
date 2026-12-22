@@ -306,17 +306,17 @@ def test_backup_cli_streams_a_tar_that_verifies_and_restores(tmp_path):
 
 def test_mode_defaults_to_ops_mode_and_rejects_anything_else(monkeypatch):
     monkeypatch.delenv("OPS_MODE", raising=False)
-    assert flows._mode() == "demo"
+    assert flows._mode() == "replay"
     monkeypatch.setenv("OPS_MODE", "live")
     assert flows._mode() == "live"
-    assert flows._mode("demo") == "demo"
+    assert flows._mode("demo") == flows._mode("replay") == "replay"  # the old name keeps working
     monkeypatch.setenv("OPS_MODE", "weekly")
     with pytest.raises(SystemExit, match="OPS_MODE"):
         flows._mode()
     assert flows._deployment_name("nightly", "live") == "nightly/nightly-live"
-    assert flows._deployment_name("rollback", "demo") == "rollback/rollback"
+    assert flows._deployment_name("rollback", "replay") == "rollback/rollback"
     with pytest.raises(SystemExit):
-        flows._deployment_name("delete-everything", "demo")
+        flows._deployment_name("delete-everything", "replay")
 
 
 def test_controls_and_challenger_log_a_result_the_cli_can_print(monkeypatch, tmp_path):
@@ -596,9 +596,11 @@ def test_the_scheduler_offers_no_job_that_can_reset_the_store(monkeypatch):
     served = []
     monkeypatch.setattr(prefect, "serve", lambda *deployments, **_: served.extend(deployments))
     monkeypatch.setattr(flows, "_store_schedule", lambda *_: None)
+    monkeypatch.setattr(flows, "_before_serving", lambda: True)
     monkeypatch.setattr("sys.argv", ["flows", "serve", "--config", str(PROD), "--mode", "demo"])
     flows.main()
-    assert {d.name for d in served} == {"nightly-demo", "challenger", "rollback", "pause", "resume", "trace-retention"}
+    assert {d.name for d in served} == {"nightly-replay", "challenger", "rollback", "pause", "resume", "trace-retention"}
+    assert {d.name: d.paused for d in served}["nightly-replay"] is True
     assert "bootstrap" not in flows.DEPLOYMENTS
 
     calls = []
@@ -665,6 +667,10 @@ def test_pausing_drops_overdue_ticks_but_waits_for_real_work(monkeypatch):
         def pause_deployment(self, _):
             self.paused = True
 
+        def create_variable(self, variable):
+            assert not self.paused and variable.name == flows.HOLD  # a restart must find the pause on record
+            self.held = True
+
         def read_flow_runs(self, **_):
             return list(self.runs)
 
@@ -681,9 +687,11 @@ def test_pausing_drops_overdue_ticks_but_waits_for_real_work(monkeypatch):
         client.runs = client.runs[1:]
 
     monkeypatch.setattr(flows.time, "sleep", finish_one)
-    assert flows.quiesce("demo", timeout=0) == 2
+    assert flows.quiesce("replay", timeout=0) == 2
+    assert client.held
     assert [r.name for r in client.runs] == ["night", "rollback", "submitted"]
-    assert flows.quiesce("demo", timeout=60) == 0 and client.runs == []
+    client.paused = False
+    assert flows.quiesce("replay", timeout=60) == 0 and client.runs == []
 
 
 def test_an_operator_command_waits_for_one_night_not_for_every_overdue_tick(monkeypatch):

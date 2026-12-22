@@ -446,7 +446,11 @@ remember_running() {
   if running scheduler; then
     state=$(compose exec -T scheduler python -m bloodcast.flows schedule 2>/dev/null | tail -n 1 || true)
     case "$state" in
-      *'"paused": true'*) SCHEDULE_WAS=paused ;;
+      *'"paused": true'*)
+        SCHEDULE_WAS=paused
+        # Ghi việc tạm dừng vào Prefect (người ta có thể đã bấm trên giao diện), để scheduler khởi động lại vẫn tạm dừng.
+        compose exec -T scheduler python -m bloodcast.flows schedule --pause >/dev/null 2>&1 \
+          || fail "Không ghi được trạng thái tạm dừng vào Prefect. Chưa dừng gì." ;;
       *'"paused": false'*) SCHEDULE_WAS=active ;;
       *) fail "Không đọc được trạng thái lịch nightly từ Prefect. Chưa dừng gì." ;;
     esac
@@ -460,7 +464,7 @@ stop_running() {
 }
 
 # Trả về đúng trạng thái đã ghi: chỉ khởi động lại các container đó (docker start), không tạo container mới, và chỉ bật
-# lịch khi trước đó lịch đang bật. Prefect tự tạm dừng lịch khi scheduler dừng, nên lịch đang bật phải được bật lại.
+# lịch khi trước đó lịch đang bật.
 restart_stopped() {
   local rc=$? item svc bad=()
   trap - EXIT INT TERM HUP
@@ -472,10 +476,10 @@ restart_stopped() {
     done
     case " ${STOPPED[*]}" in *" api="*) wait_healthy api 60 || bad+=(api) ;; esac
   fi
-  case "$SCHEDULE_WAS" in
-    active) resume_schedule || { echo "Cảnh báo: chưa bật lại được lịch nightly. Mở Prefect và bật lại lịch nightly." >&2; [ "$rc" -ne 0 ] || rc=1; } ;;
-    paused) compose exec -T scheduler python -m bloodcast.flows schedule --pause >/dev/null 2>&1 || true ;;
-  esac
+  if [ "$SCHEDULE_WAS" = active ] && ! resume_schedule; then
+    echo "Cảnh báo: chưa bật lại được lịch nightly. Mở Prefect và bật lại lịch nightly." >&2
+    [ "$rc" -ne 0 ] || rc=1
+  fi
   if [ ${#bad[@]} -gt 0 ]; then
     echo "Lỗi: không khởi động lại được: ${bad[*]}. Không tạo container mới. Xem ./demo logs, rồi docker start container đó." >&2
     [ "$rc" -ne 0 ] || rc=1
@@ -483,13 +487,36 @@ restart_stopped() {
   exit "$rc"
 }
 
-resume_schedule() {  # the scheduler registers its deployments a few seconds after it starts
+# Scheduler đăng ký lịch vài giây sau khi khởi động và có thể đọc trạng thái cũ, nên bật rồi kiểm tra lại.
+resume_schedule() {
   local _
   for _ in $(seq 30); do
-    compose exec -T scheduler python -m bloodcast.flows schedule --resume >/dev/null 2>&1 && return 0
+    if compose exec -T scheduler python -m bloodcast.flows schedule --resume >/dev/null 2>&1; then
+      sleep 6
+      case "$(compose exec -T scheduler python -m bloodcast.flows schedule 2>/dev/null | tail -n 1)" in
+        *'"paused": false'*) return 0 ;;
+      esac
+    fi
     sleep 2
   done
   return 1
+}
+
+# Nhật ký nằm trong container: thay hoặc xóa container là mất. Chép ra trước, kèm mã thoát và thời điểm của container.
+save_logs() {
+  local services svc id dir
+  services=$(compose ps -a --services 2>/dev/null || true)
+  [ -n "$services" ] || return 0
+  dir="data/exports/logs/$PROJECT-$(stamp)"
+  mkdir -p "$dir"
+  for svc in $services; do
+    compose logs --no-color --timestamps --no-log-prefix "$svc" >"$dir/$svc.log" 2>&1 || fail "Không chép được nhật ký của $svc. Chưa thay đổi gì."
+    for id in $(compose ps -a -q "$svc"); do
+      printf '%s %s ' "$svc" "$id"
+      docker inspect -f 'ExitCode={{.State.ExitCode}} OOMKilled={{.State.OOMKilled}} StartedAt={{.State.StartedAt}} FinishedAt={{.State.FinishedAt}} Image={{.Image}}' "$id"
+    done >>"$dir/containers.txt"
+  done
+  echo "Nhật ký: $dir"
 }
 
 do_backup() {
@@ -530,6 +557,7 @@ do_restore() {
     || fail "Bản sao lưu không hợp lệ. Chưa thay đổi gì."
   confirm co "Sẽ DỪNG mọi dịch vụ rồi THAY toàn bộ Production, Dev, MLflow và Prefect bằng bản sao lưu này.
 Dữ liệu hiện có bị ghi đè (muốn giữ thì chạy ./demo backup trước). Nếu bước thay thế lỗi, dữ liệu hiện có được giữ nguyên."
+  save_logs
   remember_running
   trap restart_stopped EXIT
   trap 'exit 143' INT TERM HUP
@@ -586,6 +614,7 @@ Commit trước (code và cấu hình), rồi chạy lại ./demo up. Để di�
     fetch_data
     write_settings
     check_prod_config
+    save_logs
     set_setting ALLOW_DIRTY "$([ "$DIRTY" = 1 ] && echo 1 || true)"
     [ -z "$PACE" ] || set_setting DEMO_SECONDS_PER_DAY "$PACE"
     export BLOODCAST_RELEASE_NOTE="$NOTE"
@@ -615,6 +644,8 @@ Commit trước (code và cấu hình), rồi chạy lại ./demo up. Để di�
       [ "$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -q api)" 2>/dev/null)" = healthy ] && break
       sleep 2
     done
+    # Khởi động có chủ ý thì lịch phải chạy, kể cả khi lần dừng trước bị ngắt và để lại dấu tạm dừng.
+    resume_schedule || echo "Cảnh báo: chưa bật được lịch nightly. Xem ./demo logs scheduler." >&2
     check
     say "$(addresses)"
     ;;
@@ -667,6 +698,7 @@ if n not in c or c[n].get('status') != 'approved':
     SECONDS_PER_DAY=${1:-}
     [[ "$SECONDS_PER_DAY" =~ ^[0-9]+$ ]] && [ "$SECONDS_PER_DAY" -ge 1 ] && [ "$SECONDS_PER_DAY" -lt 900 ] \
       || fail "Dùng: ./demo speed GIÂY (số nguyên từ 1 đến 899; từ 900 trở lên cảnh báo NightlyRunMissing báo nhầm)."
+    save_logs
     set_setting DEMO_SECONDS_PER_DAY "$SECONDS_PER_DAY"
     if running scheduler; then
       say "Chờ đêm đang chạy xong rồi áp dụng (không build lại)"
@@ -704,11 +736,12 @@ if n not in c or c[n].get('status') != 'approved':
     ;;
   backup) need_docker; need_settings; do_backup "${1:-}" ;;
   restore) need_docker; need_settings; do_restore "${1:-}" ;;
-  down) need_docker; need_settings; compose down ;;
+  down) need_docker; need_settings; save_logs; compose down ;;
   reset)
     need_docker; need_settings
     confirm xoa "Sẽ XÓA toàn bộ dữ liệu demo trên máy này: Production, Dev, MLflow, Prefect, Grafana và khóa.
 Các bản sao lưu trong $BACKUPS và bản xuất trong $EXPORTS được giữ."
+    save_logs
     compose down --volumes
     rm -f "$SETTINGS"
     ;;

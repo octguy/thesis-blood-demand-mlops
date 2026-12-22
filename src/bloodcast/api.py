@@ -885,7 +885,7 @@ class _OpsCollector:
             if st.get("challenger")
             else ("", 0)
         )
-        run_mode = str(st.get("run_mode") or ("demo" if st.get("ops_end") else ""))
+        run_mode = str(st.get("run_mode") or ("replay" if st.get("ops_end") else ""))
 
         info = GaugeMetricFamily(
             "bloodcast_info",

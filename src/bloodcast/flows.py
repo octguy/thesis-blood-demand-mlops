@@ -4,7 +4,7 @@ Flows:
 - `bootstrap_flow`:  runs once before operations (computes validation reference, trains initial champion).
 - `nightly_flow`:    runs nightly; catches up any missed days, each day as a retried transactional task.
     * mode="live":   evening of day D has actuals for D -> prepares forecast for D+1.
-    * mode="demo":   advances one day per run across the replay window (e.g., Zenodo 2018).
+    * mode="replay": advances one day per run across the replay window (e.g., Zenodo 2018).
 - `challenger_flow`: evaluates a candidate model/feature contract through the quality gate -> shadow.
 - `retention_flow`:  deletes sampled inference traces older than 30 days.
 - `verify_flow`:     recalculates the whole history from the raw data with `tools/verify_production.py`.
@@ -57,7 +57,7 @@ from . import privacy
 from .artifacts import json_bytes
 from .ops import controls
 from .ops.candidates import candidate_from_config
-from .ops.daily import bootstrap, load_context, propose_challenger, run_day
+from .ops.daily import bootstrap, flush_run_outcomes, load_context, propose_challenger, publish_aliases, run_day
 from .ops.evidence import trace_policy
 from .ops.store import close_stale_attempts, export_zip, night_finished, night_started
 from .tracking import environment_snapshot, prune_inference_traces
@@ -271,16 +271,17 @@ def bootstrap_flow(
 @flow(name="nightly")
 def nightly_flow(
     config: str = "configs/public/ops_zenodo_dev2018.yaml",
-    mode: str = "demo",
+    mode: str = "replay",
     until: str | None = None,
     schedule: dict | None = None,
 ) -> list[dict]:
-    """Run one operational night (demo mode) or catch up to tomorrow (live mode).
+    """Run one operational night (replay mode) or catch up to tomorrow (live mode).
 
     `schedule` ({"every_seconds": N} or {"cron": "..."}) is the schedule this deployment runs on. It is stored in
     the state as `schedule`, next to `last_run_at`, so readers can tell whether the pipeline is on time.
     """
     log = get_run_logger()
+    mode = _mode(mode)  # a deployment stored in Prefect can still carry the old name
     ctx = _load(config)
     close_stale_attempts(ctx.store.path)  # also after the last night, when no new attempt would settle them
     st = ctx.store.get_state()
@@ -314,14 +315,19 @@ def nightly_flow(
         backfill["ops_end"] = str(sim_end) if sim_end else None
 
     if until is None:
-        if mode == "demo":
+        if mode == "replay":
             end = pd.Timestamp(sim_end)
             until = str(min(nxt, end).date()) if nxt <= end else None
         else:
             until = str(date.today() + timedelta(days=1))
 
     if until is None or pd.Timestamp(until) < nxt:
-        replay_done = mode == "demo"
+        finished = until is None and mode == "replay"
+        if finished:  # an outage on the last night leaves MLflow behind, and no later night would catch it up
+            publish_aliases(ctx)
+            flush_run_outcomes(ctx)
+            st = ctx.store.get_state()
+        replay_done = mode == "replay"
         if (
             backfill
             or st.get("run_mode") != mode
@@ -339,6 +345,8 @@ def nightly_flow(
         )
         log.info("RESULT %s", json.dumps({"nights": [], "last_run_day": st["last_run_day"]}))
         ctx.store.close()
+        if finished and not any(st.get(k) for k in ("outcomes_pending", "retired_runs_pending", "aliases_pending")):
+            _stop_own_schedule(log)
         return []
 
     results = [
@@ -347,7 +355,7 @@ def nightly_flow(
     ]
 
     replay_done = bool(
-        mode == "demo"
+        mode == "replay"
         and sim_end
         and results[-1]["date"] >= str(pd.Timestamp(sim_end).date())
     )
@@ -583,11 +591,11 @@ BUSY = ("RUNNING", "PENDING", "CANCELLING")
 
 
 def _mode(value: str | None = None) -> str:
-    """The run mode: the argument, else OPS_MODE, else demo. Anything but demo or live is an error."""
-    mode = (value or os.environ.get("OPS_MODE") or "demo").strip()
-    if mode not in ("demo", "live"):
-        raise SystemExit(f"OPS_MODE must be demo or live, not {mode!r}")
-    return mode
+    """The run mode: the argument, else OPS_MODE, else replay. `demo` is the old name of replay."""
+    mode = (value or os.environ.get("OPS_MODE") or "replay").strip()
+    if mode not in ("replay", "demo", "live"):
+        raise SystemExit(f"OPS_MODE must be replay or live, not {mode!r}")
+    return "replay" if mode == "demo" else mode
 
 
 def _deployment_name(name: str, mode: str) -> str:
@@ -602,6 +610,50 @@ def _client():
     from prefect.client.orchestration import get_client
 
     return get_client(sync_client=True)
+
+
+# Prefect variable that records a deliberate pause. serve() registers its deployments as active each time it starts, so
+# without this record a restart (a backup, a new image) would quietly turn a paused schedule back on.
+HOLD = "nightly_hold"
+
+
+def _set_hold(client, held: bool) -> None:
+    from prefect.client.schemas.actions import VariableCreate
+    from prefect.exceptions import ObjectAlreadyExists, ObjectNotFound
+
+    if held:
+        with contextlib.suppress(ObjectAlreadyExists):
+            client.create_variable(VariableCreate(name=HOLD, value=True))
+    else:
+        with contextlib.suppress(ObjectNotFound):
+            client.delete_variable_by_name(HOLD)
+
+
+def _before_serving() -> bool:
+    """Remove the nightly deployment under its old name, so two schedules never run; return whether nights are on hold."""
+    from prefect.exceptions import ObjectNotFound
+
+    with _client() as client:
+        with contextlib.suppress(ObjectNotFound):
+            client.delete_deployment(client.read_deployment_by_name("nightly/nightly-demo").id)
+        return client.read_variable_by_name(HOLD) is not None
+
+
+def _own_deployment() -> str | None:
+    from prefect.runtime import deployment
+
+    return deployment.id
+
+
+def _stop_own_schedule(log) -> None:
+    """The year is over and MLflow has all of it: no more ticks. A failure here never fails the night."""
+    try:
+        if own := _own_deployment():
+            with _client() as client:
+                client.pause_deployment(own)
+            log.info("Replay finished and published: nightly schedule stopped.")
+    except Exception as exc:  # noqa: BLE001 - the next tick tries again
+        log.warning("The replay is finished but its schedule could not be stopped: %s", exc)
 
 
 def _say(message: str) -> None:
@@ -757,6 +809,7 @@ def quiesce(mode: str, timeout: float) -> int:
     with _client() as client:
         deployment = _nightly(client, mode)
         if deployment is not None:
+            _set_hold(client, True)
             client.pause_deployment(deployment.id)
         deadline = time.monotonic() + timeout
         while (busy := _drop_overdue_ticks(client, deployment, _busy_runs(client))) and time.monotonic() < deadline:
@@ -773,8 +826,10 @@ def schedule(mode: str, pause: bool, resume: bool) -> int:
             print(json.dumps({"error": "nightly deployment is not registered"}))
             return 1
         if pause:
+            _set_hold(client, True)
             client.pause_deployment(deployment.id)
         if resume:
+            _set_hold(client, False)
             client.resume_deployment(deployment.id)
         deployment = client.read_deployment(deployment.id)
         print(json.dumps({"paused": deployment.paused, "every_seconds": _interval(deployment)}))
@@ -854,7 +909,7 @@ def status(config: str, mode: str) -> int:
     return 0
 
 
-def deployments(config: str, mode: str, stored: dict) -> list:
+def deployments(config: str, mode: str, stored: dict, paused: bool = False) -> list:
     """What the scheduler serves. MODULE_PATH makes each run import `bloodcast.flows`. The default, FILE_PATH, imports
     this file again as a package named `flows`, and every model trained there would be pickled under that name and
     could not be loaded outside a Prefect run.
@@ -863,10 +918,11 @@ def deployments(config: str, mode: str, stored: dict) -> list:
 
     params = {"config": config}
     module = {"entrypoint_type": EntrypointType.MODULE_PATH}
-    sched = {"interval": stored["every_seconds"]} if mode == "demo" else {"cron": stored["cron"]}
+    sched = {"interval": stored["every_seconds"]} if mode == "replay" else {"cron": stored["cron"]}
     return [
         nightly_flow.to_deployment(
-            name=f"nightly-{mode}", parameters={**params, "mode": mode, "schedule": stored}, **sched, **module
+            name=f"nightly-{mode}", parameters={**params, "mode": mode, "schedule": stored},
+            paused=paused, **sched, **module
         ),
         # No bootstrap here: it can reset the store. It runs only as the one-off `bootstrap` service.
         challenger_flow.to_deployment(
@@ -908,12 +964,12 @@ def main() -> None:
     p.add_argument(
         "--candidate-name", default="", help="Approved entry in a candidate catalog"
     )
-    p.add_argument("--mode", choices=["demo", "live"], default=None, help="default: OPS_MODE, else demo")
+    p.add_argument("--mode", choices=["replay", "demo", "live"], default=None, help="default: OPS_MODE, else replay (demo: its old name)")
     p.add_argument(
         "--every-seconds",
         type=int,
         default=int(os.environ.get("DEMO_SECONDS_PER_DAY") or 30),
-        help="demo: interval in seconds between simulated nights",
+        help="replay: interval in seconds between simulated nights",
     )
     p.add_argument(
         "--cron",
@@ -966,10 +1022,10 @@ def main() -> None:
         # The installed module, not this script run as __main__: see deployments().
         from bloodcast.flows import deployments as installed_deployments
 
-        stored = {"every_seconds": a.every_seconds} if a.mode == "demo" else {"cron": a.cron}
+        stored = {"every_seconds": a.every_seconds} if a.mode == "replay" else {"cron": a.cron}
         _store_schedule(a.config, stored)
         # limit=1: never run two operational mutations concurrently on the same SQLite store
-        serve(*installed_deployments(a.config, a.mode, stored), limit=1)
+        serve(*installed_deployments(a.config, a.mode, stored, paused=_before_serving()), limit=1)
 
 
 if __name__ == "__main__":
