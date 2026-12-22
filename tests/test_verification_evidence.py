@@ -1,0 +1,192 @@
+"""The checking tools themselves must not report success on missing, unrelated or wrong evidence.
+
+Synthetic data only.
+"""
+
+import importlib.util
+import json
+import shutil
+import sqlite3
+import subprocess
+import zipfile
+from hashlib import sha256
+from pathlib import Path
+from types import SimpleNamespace
+
+import mlflow
+import numpy as np
+import pandas as pd
+import pytest
+
+from test_production_2019 import _verify, history  # noqa: F401  (module fixture: one synthetic Production history)
+
+ROOT = Path(__file__).resolve().parents[1]
+RELEASE = "release: every decision"
+
+
+def _load(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "tools" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# ------------------------------------------------------------------------------------------- reproduce_run.py
+@pytest.fixture(scope="module")
+def gate_folder(tmp_path_factory):
+    tool = _load("reproduce_run")
+    folder = tmp_path_factory.mktemp("gate")
+    days = pd.date_range("2018-01-01", periods=80, name="date")
+    rng = np.random.default_rng(0)
+    frame = pd.DataFrame({"x": rng.normal(size=80)}, index=days)
+    frame["y"] = 20 + 3 * frame.x + rng.normal(size=80)
+    frame.to_csv(folder / "inputs.csv", float_format="%.17g")
+    params = {"max_iter": 10, "random_state": 0}
+    start = days[66]
+    (folder / "configuration.json").write_text(json.dumps({
+        "model": {"kind": "gradient_boosting", "params": params, "columns": ["x"]},
+        "refit_every_days": 7, "evaluation_start": str(start.date()), "operations": {"quantiles": [0.1, 0.5, 0.9]}}))
+    rows = []
+    for fold in (start, start + pd.Timedelta(days=7)):
+        test = frame[(frame.index >= fold) & (frame.index < fold + pd.Timedelta(days=7))]
+        q = tool.predict_set(frame[frame.index < fold], test, ["x"], "y", params, [0.1, 0.5, 0.9])
+        rows.append(pd.DataFrame(q, index=test.index, columns=["lower", "forecast", "upper"]).assign(actual=test.y))
+    preds = pd.concat(rows)
+    preds.to_csv(folder / "predictions.csv", float_format="%.17g")
+    score = float(tool.pinball(preds.actual, preds[["lower", "forecast", "upper"]], [0.1, 0.5, 0.9]).mean())
+    return tool, folder, score
+
+
+def _run(metrics):
+    return SimpleNamespace(data=SimpleNamespace(metrics=metrics, params={}), info=SimpleNamespace(run_id="r"))
+
+
+def test_reproduction_succeeds_only_when_predictions_and_metrics_both_match(gate_folder, capsys):
+    tool, folder, score = gate_folder
+    assert tool.reproduce_evaluation_run(_run({"pinball": score}), folder) is True
+    assert tool.reproduce_evaluation_run(_run({"pinball": 999.0}), folder) is False
+    out = capsys.readouterr().out
+    assert "PASS  2 folds" in out and "FAIL  metric pinball: logged 999" in out
+
+
+def test_reproduction_without_any_metric_to_compare_is_not_a_success(gate_folder):
+    tool, folder, _ = gate_folder
+    assert tool.reproduce_evaluation_run(_run({"unrelated": 1.0}), folder) is False
+
+
+# ------------------------------------------------------------------------------------------- verify_production.py
+HEAD = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+
+
+@pytest.fixture
+def clean(history, tmp_path):  # noqa: F811
+    """The history as a clean release would have left it: real commit, recorded release, one night log row per night."""
+    db = tmp_path / "mlflow.db"
+    shutil.copy(history["tmp"] / "mlflow.db", db)
+    with sqlite3.connect(db) as con:
+        con.execute("UPDATE params SET value = 'false' WHERE key = 'git_dirty'")
+        con.execute("UPDATE params SET value = ? WHERE key = 'git_head'", (HEAD,))
+    with zipfile.ZipFile(history["tmp"] / "export.zip") as z:
+        files = {n: z.read(n) for n in z.namelist()}
+    state = json.loads(files["state.json"])
+    config = Path(history["cfg"]).read_bytes() + (history["tmp"] / "pipe.yaml").read_bytes()
+    state["releases"] = [{"commit": HEAD, "dirty": False, "config_sha256": sha256(config).hexdigest(),
+                          "data_sha256": sha256((history["tmp"] / "fake.csv").read_bytes()).hexdigest()}]
+    files["state.json"] = json.dumps(state).encode()
+    nights = pd.DataFrame({"forecast_date": pd.date_range("2019-01-01", "2019-03-15").strftime("%Y-%m-%d"), "status": "ok"})
+    files["night_runs.csv"] = nights.to_csv(index=False).encode()
+    manifest = json.loads(files["manifest.json"])
+    manifest["files"]["state.json"]["sha256"] = sha256(files["state.json"]).hexdigest()
+    manifest["files"]["night_runs.csv"] = {"sha256": sha256(files["night_runs.csv"]).hexdigest(), "rows": len(nights)}
+    files["manifest.json"] = json.dumps(manifest).encode()
+    out = tmp_path / "export.zip"
+    with zipfile.ZipFile(out, "w") as z:
+        for n, b in files.items():
+            z.writestr(n, b)
+    return SimpleNamespace(history=history, db=db, export=out,
+                           check=lambda *extra, export=out: _verify(history, export, "--mlflow-uri", f"sqlite:///{db}", *extra))
+
+
+def _line(result, start):
+    lines = result.stdout.splitlines()
+    i = next(i for i, line in enumerate(lines) if line[6:].startswith(start))
+    return " ".join(lines[i:i + 2])
+
+
+def test_only_a_full_check_of_a_full_history_says_complete(clean):
+    full = clean.check("--refit")
+    assert full.returncode == 0, full.stdout + full.stderr
+    assert "RESULT: COMPLETE" in full.stdout and "0 skipped" in full.stdout
+
+
+def test_skipped_checks_are_incomplete_not_success(clean):
+    part = clean.check()
+    assert part.returncode == 3, part.stdout
+    assert "RESULT: INCOMPLETE" in part.stdout and "without failure" not in part.stdout
+
+
+def test_a_history_that_stops_early_is_partial(clean, tmp_path):
+    """Checked without MLflow: the longer configuration is a different file, which the release check would refuse."""
+    import yaml
+
+    ops = yaml.safe_load(Path(clean.history["cfg"]).read_text())
+    ops["simulation"]["end"] = "2019-12-31"
+    cfg = tmp_path / "longer.yaml"
+    cfg.write_text(yaml.safe_dump(ops))
+    r = _verify({**clean.history, "cfg": str(cfg)}, clean.export, "--refit")
+    assert r.returncode == 3, r.stdout
+    assert "RESULT: INCOMPLETE" in r.stdout and "74 of 365 nights" in r.stdout
+
+
+def test_one_unrelated_run_with_an_invented_commit_is_not_evidence(clean, tmp_path):
+    """The audit's counter-example: it used to pass."""
+    uri = f"sqlite:///{tmp_path / 'fake.db'}"
+    client = mlflow.MlflowClient(uri, registry_uri=uri)
+    exp = client.create_experiment("ops-prod-test-production", artifact_location=str(tmp_path / "a"))
+    run = client.create_run(exp)
+    client.log_param(run.info.run_id, "git_head", "a" * 40)
+    client.log_param(run.info.run_id, "git_dirty", "false")
+    r = _verify(clean.history, clean.export, "--mlflow-uri", uri)
+    assert r.returncode == 1 and _line(r, RELEASE).startswith("FAIL"), r.stdout
+
+
+@pytest.mark.parametrize("name, sql, says", [
+    ("invented commit", "UPDATE params SET value = '" + "a" * 40 + "' WHERE key = 'git_head'", "commit"),
+    ("missing data hash", "DELETE FROM params WHERE key = 'data_sha256'", "data_sha256"),
+    ("missing configuration hash", "DELETE FROM params WHERE key = 'config_sha256'", "config_sha256"),
+    ("deleted training run", "UPDATE runs SET lifecycle_stage = 'deleted' WHERE run_uuid IN "
+     "(SELECT run_uuid FROM tags WHERE key = 'origin' AND value = 'training')", "training run"),
+    ("deleted gate record", "UPDATE runs SET lifecycle_stage = 'deleted' WHERE run_uuid IN "
+     "(SELECT run_uuid FROM tags WHERE key = 'origin' AND value = 'committed_gate')", "gate"),
+    ("deleted shadow record", "UPDATE runs SET lifecycle_stage = 'deleted' WHERE run_uuid IN "
+     "(SELECT run_uuid FROM tags WHERE key = 'origin' AND value = 'shadow_decision')", "decision"),
+    ("altered gate score", "UPDATE latest_metrics SET value = value + 1 WHERE key = 'candidate_pinball'", "candidate_pinball"),
+])
+def test_mlflow_evidence_must_cover_and_match_the_history(clean, name, sql, says):
+    with sqlite3.connect(clean.db) as con:
+        assert con.execute(sql).rowcount > 0
+    r = clean.check()
+    line = _line(r, RELEASE)
+    assert r.returncode == 1 and line.startswith("FAIL") and says in line, (name, line)
+
+
+def test_a_commit_the_store_never_recorded_as_a_release_fails(clean):
+    other = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD~1"], capture_output=True, text=True).stdout.strip()
+    if not other:
+        pytest.skip("shallow clone")
+    with sqlite3.connect(clean.db) as con:
+        con.execute("UPDATE params SET value = ? WHERE key = 'git_head'", (other,))
+    r = clean.check()
+    assert r.returncode == 1 and "not a recorded release" in _line(r, RELEASE)
+
+
+def test_an_unreachable_mlflow_is_reported_as_such(clean):
+    r = _verify(clean.history, clean.export, "--mlflow-uri", "http://127.0.0.1:9")
+    assert r.returncode == 2 and "cannot read the Production MLflow" in r.stderr, (r.returncode, r.stdout, r.stderr)
+
+
+def test_demo_verify_runs_every_check():
+    text = (ROOT / "demo").read_text()
+    body = text[text.index("\n  verify)"):text.index("\n  study)")]
+    assert "scheduler \\\n      python tools/verify_production.py" in body  # the API container cannot reach Production MLflow
+    assert "--mlflow-uri http://mlflow:5000" in body and "--refit" in body and "--git-dir" in body

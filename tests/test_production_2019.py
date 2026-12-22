@@ -1,0 +1,348 @@
+"""Sản xuất 2019: nhật ký quyết định lên MLflow, điểm pinball theo ngày vận hành, và bộ kiểm tra độc lập.
+
+Dữ liệu GIẢ có ngày năm 2019, không dùng dòng 2019 của file Zenodo thật.
+"""
+
+import json
+import sqlite3
+import subprocess
+import sys
+import time
+import zipfile
+from hashlib import sha256
+from pathlib import Path
+
+import mlflow
+import pandas as pd
+import pytest
+import yaml
+
+from bloodcast.ops.daily import bootstrap, load_context, run_day
+from bloodcast.pipeline import DIRTY_PATHS, source_identity
+PRODUCTION_EXPERIMENT = "ops-prod-test-production"  # derived from the configuration: experiment + "-production"
+from test_daily import _fake_zenodo
+
+ROOT = Path(__file__).resolve().parents[1]
+TABLES = ["forecasts", "actuals", "monitoring", "alerts", "incident_history", "model_events"]
+
+
+def _config(tmp: Path) -> str:
+    _fake_zenodo(tmp / "fake.csv")
+    pipe = {
+        "models": [],
+        "source": {"name": "zenodo_platelet", "path": str(tmp / "fake.csv"), "start_date": "2017-01-01"},
+        "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], "same_day_exogenous": False},
+    }
+    (tmp / "pipe.yaml").write_text(yaml.safe_dump(pipe), encoding="utf-8")
+    ops = {
+        "pipeline_config": str(tmp / "pipe.yaml"), "target_series": "platelet_total", "quantiles": [0.1, 0.5, 0.9],
+        "experiment": "ops-prod-test", "store_name": "t",
+        "model": {"kind": "gradient_boosting", "params": {"max_iter": 20, "random_state": 0}},
+        "initial_validation": {"start": "2018-12-01", "end": "2018-12-31"},
+        "simulation": {"start": "2019-01-01", "end": "2019-03-15"},
+        "monitoring": {
+            "window_days": 14, "psi_window_days": 28, "psi_bins": 5, "psi_reference_days": 180, "psi_every_days": 7,
+            "rules": {"score_ratio_warning": 1.5, "coverage_drop": 0.15, "psi_warning": 0.1, "psi_critical": 0.25},
+        },
+        "retraining": {
+            "schedule_days": 20, "min_days_between": 7, "trigger_rules": ["error_too_high"],
+            "gate": {"days": 14, "refit_days": 7, "tolerance": 0.5}, "shadow_days": 7,
+        },
+        "calibration": {"window_days": 14, "gamma": 0.0},
+        "tracking_role": "production",  # the role, not the year or the model name, selects Production records
+        "registered_model": "platelet_total_forecast_x",
+        "store_dir": str(tmp / "ops"),
+        "mlflow_tracking_uri": f"sqlite:///{tmp / 'mlflow.db'}",
+    }
+    path = tmp / "ops.yaml"
+    path.write_text(yaml.safe_dump(ops), encoding="utf-8")
+    return str(path)
+
+
+def _export(db: Path, out: Path) -> None:
+    conn = sqlite3.connect(db)
+    files = {}
+    for table in TABLES:
+        files[f"{table}.csv"] = (pd.read_sql(f"SELECT * FROM {table} ORDER BY rowid", conn)
+                                 .to_csv(index=False, float_format="%.17g").encode(), table)
+    state = {k: json.loads(v) for k, v in conn.execute("SELECT key, value FROM state")}
+    files["state.json"] = (json.dumps(state, sort_keys=True).encode(), None)
+    manifest = {
+        "files": {n: {"sha256": sha256(b).hexdigest(),
+                      "rows": int(pd.read_sql(f"SELECT COUNT(*) AS n FROM {t}", conn).n[0]) if t else len(state)}
+                  for n, (b, t) in files.items()},
+        "last_run_day": state["last_run_day"], "registered_model": state["registered_model"],
+    }
+    with zipfile.ZipFile(out, "w") as z:
+        for n, (b, _) in files.items():
+            z.writestr(n, b)
+        z.writestr("manifest.json", json.dumps(manifest))
+
+
+@pytest.fixture(scope="module")
+def history(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("prod2019")
+    cfg = _config(tmp)
+    old = mlflow.get_tracking_uri()
+    mlflow.set_tracking_uri(f"sqlite:///{tmp / 'mlflow.db'}")
+    mlflow.create_experiment("ops-prod-test", artifact_location=str(tmp / "artifacts"))
+    started = time.time()
+    ctx = load_context(cfg)
+    bootstrap(ctx, "2019-01-01")
+    for day in pd.date_range("2019-01-01", "2019-03-15"):
+        run_day(ctx, day)
+    finished = time.time()
+    state = ctx.store.get_state()
+    client = ctx.registry.client
+    ctx.store.close()
+    _export(tmp / "ops" / "t.db", tmp / "export.zip")
+    yield {"cfg": cfg, "tmp": tmp, "client": client, "state": state, "window": (started, finished)}
+    mlflow.set_tracking_uri(old)
+
+
+def test_2019_production_decisions_reach_mlflow_with_daily_steps(history):
+    client, (started, finished) = history["client"], history["window"]
+    names = {e.name for e in client.search_experiments()}
+    assert PRODUCTION_EXPERIMENT in names
+    assert "zenodo-2018-gates" not in names  # a Production decision is never filed in the development gates
+    exp = client.get_experiment_by_name(PRODUCTION_EXPERIMENT)
+    runs = client.search_runs([exp.experiment_id], max_results=500)
+    origins = {r.data.tags.get("origin") for r in runs}
+    assert {"committed_gate", "shadow_decision", "version_daily"} <= origins
+    gate = next(r for r in runs if r.data.tags.get("origin") == "committed_gate")
+    assert gate.data.params["champion_version"] and gate.data.params["environment"] == "production"
+    assert len(gate.data.params["git_head"]) in (40, 7) or gate.data.params["git_head"] == "unknown"
+    version = next(r for r in runs if r.data.tags.get("origin") == "version_daily"
+                   and r.data.tags["production_version"] == history["state"]["initial_version"])
+    points = client.get_metric_history(version.info.run_id, "daily_pinball")
+    assert len(points) > 20
+    start = pd.Timestamp("2019-01-01")
+    steps = sorted(p.step for p in points)
+    assert steps[0] >= 0 and steps == sorted(set(steps))
+    # The timestamp is the real time of writing, never a 2019 data date.
+    assert all(started * 1000 - 5000 <= p.timestamp <= finished * 1000 + 5000 for p in points)
+    # The step is the operating day: the monitored day's index since the first night.
+    monitored = sqlite3.connect(history["tmp"] / "ops" / "t.db").execute(
+        "SELECT date FROM monitoring WHERE model_version = ? ORDER BY date", (history["state"]["initial_version"],)
+    ).fetchall()
+    assert steps == [(pd.Timestamp(d) - start).days for (d,) in monitored]
+    shadow = [r for r in runs if client.get_metric_history(r.info.run_id, "daily_shadow_pinball_challenger")]
+    assert shadow, "a shadow ran, so some version has matched shadow steps"
+    one = shadow[0]
+    a = client.get_metric_history(one.info.run_id, "daily_shadow_pinball_challenger")
+    b = client.get_metric_history(one.info.run_id, "daily_shadow_pinball_champion")
+    assert [m.step for m in a] == [m.step for m in b]
+
+
+def test_identity_is_recorded_on_training_and_gate_evaluations(history):
+    client = history["client"]
+    train = client.search_runs([client.get_experiment_by_name("ops-prod-test").experiment_id], "tags.origin = 'training'")
+    assert train
+    for run in train:
+        params = run.data.params
+        assert {"git_head", "git_dirty", "code_sha256", "config_sha256", "data_sha256", "git_commit"} <= params.keys()
+        assert params["config_sha256"] == sha256(Path(history["cfg"]).read_bytes()).hexdigest()
+    gate_runs = client.search_runs(
+        [client.get_experiment_by_name("ops-prod-test-evaluations").experiment_id], "tags.phase = 'quality_gate'")
+    assert gate_runs and all(r.data.params.get("champion_version") for r in gate_runs)
+
+
+def test_dirty_rule_counts_tracked_changes_in_the_listed_paths_only(tmp_path, monkeypatch):
+    import bloodcast.pipeline as pipeline
+
+    def git(*args):
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "t@example.org")
+    git("config", "user.name", "t")
+    for folder in ("src", "docs"):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "a.txt").write_text("1")
+    git("add", ".")
+    git("commit", "-qm", "init")
+    monkeypatch.setattr(pipeline, "_repo_root", lambda: tmp_path)
+    assert pipeline._git_dirty() is False
+    (tmp_path / "docs" / "a.txt").write_text("2")  # not a listed path
+    (tmp_path / "src" / "new.txt").write_text("x")  # untracked
+    assert pipeline._git_dirty() is False
+    (tmp_path / "src" / "a.txt").write_text("2")
+    assert pipeline._git_dirty() is True
+    assert pipeline._git_commit().endswith("-dirty")
+    assert len(pipeline._git_head()) == 40
+    assert {"src", "configs", "tools", "notebooks", "docker", "pyproject.toml", "requirements.lock.txt"} == set(DIRTY_PATHS)
+
+
+def test_identity_without_git_uses_the_image_revision(tmp_path, monkeypatch):
+    import bloodcast.pipeline as pipeline
+
+    monkeypatch.setattr(pipeline, "_repo_root", lambda: None)
+    monkeypatch.setenv("BLOODCAST_SOURCE_REVISION", "a" * 40 + "-dirty")
+    cfg, data = tmp_path / "c.yaml", tmp_path / "d.csv"
+    cfg.write_text("a: 1")
+    data.write_text("x")
+    ident = source_identity(str(cfg), data=str(data))
+    assert ident["git_head"] == "a" * 40 and ident["git_dirty"] == "true"
+    assert ident["config_sha256"] == sha256(b"a: 1").hexdigest() and ident["data_sha256"] == sha256(b"x").hexdigest()
+    monkeypatch.delenv("BLOODCAST_SOURCE_REVISION")
+    assert source_identity()["git_dirty"] == "unknown" and source_identity()["git_head"] == "unknown"
+
+
+def _verify(history, export, *extra):
+    return subprocess.run(
+        [sys.executable, str(ROOT / "tools/verify_production.py"), "--export", str(export), "--source",
+         str(history["tmp"] / "fake.csv"), "--config", history["cfg"], *extra],
+        capture_output=True, text=True,
+    )
+
+
+def _tamper(history, name, edit):
+    src = history["tmp"] / "export.zip"
+    out = history["tmp"] / f"tampered-{name}.zip"
+    with zipfile.ZipFile(src) as z:
+        files = {n: z.read(n) for n in z.namelist()}
+    key, frame = edit(files)
+    if frame is not None:
+        files[key] = frame
+    manifest = json.loads(files["manifest.json"])  # a careful forger also fixes the hashes
+    manifest["files"][key]["sha256"] = sha256(files[key]).hexdigest()
+    files["manifest.json"] = json.dumps(manifest).encode()
+    with zipfile.ZipFile(out, "w") as z:
+        for n, b in files.items():
+            z.writestr(n, b)
+    return out
+
+
+def _csv(files, name):
+    import io
+
+    return pd.read_csv(io.BytesIO(files[name]), dtype={"model_version": str})
+
+
+def test_verifier_has_no_bloodcast_import():
+    text = (ROOT / "tools/verify_production.py").read_text()
+    assert "import bloodcast" not in text and "from bloodcast" not in text
+
+
+def test_verifier_passes_a_true_history_and_catches_tampering(history):
+    ok = _verify(history, history["tmp"] / "export.zip", "--refit")
+    assert ok.returncode == 3, ok.stdout + ok.stderr  # no failure, but incomplete: checked without MLflow and night log
+    assert "FAIL" not in ok.stdout
+
+    def actual(files):
+        frame = _csv(files, "actuals.csv")
+        frame.loc[10, "y"] += 1
+        return "actuals.csv", frame.to_csv(index=False, float_format="%.17g").encode()
+
+    def forecast(files):
+        frame = _csv(files, "forecasts.csv")
+        i = frame.index[(frame.role == "champion") & (frame.target_date == "2019-03-15")][0]
+        frame.loc[i, ["lower", "forecast", "upper"]] += 0.01
+        return "forecasts.csv", frame.to_csv(index=False, float_format="%.17g").encode()
+
+    def missing_alert(files):
+        frame = _csv(files, "alerts.csv")
+        return "alerts.csv", frame.iloc[1:].to_csv(index=False, float_format="%.17g").encode()
+
+    def promotion(files):
+        frame = _csv(files, "model_events.csv")
+        i = frame.index[(frame.event == "reject")][0] if (frame.event == "reject").any() else \
+            frame.index[(frame.event == "promote") & (frame.details.str.contains("replaced"))][0]
+        frame.loc[i, "event"] = "promote" if frame.loc[i, "event"] == "reject" else "reject"
+        return "model_events.csv", frame.to_csv(index=False).encode()
+
+    expected = {
+        "actual": (actual, "actuals equal the raw source"),
+        "forecast": (forecast, "refit"),
+        "promotion": (promotion, "shadow decisions"),
+    }
+    if len(_csv(zipfile.ZipFile(history["tmp"] / "export.zip") and {n: zipfile.ZipFile(history["tmp"] / "export.zip").read(n)
+                                                                     for n in ("alerts.csv",)}, "alerts.csv")):
+        expected["missing alert"] = (missing_alert, "alerts recomputed")
+    for name, (edit, check) in expected.items():
+        out = _tamper(history, name.replace(" ", "-"), edit)
+        bad = _verify(history, out, "--refit")
+        assert bad.returncode == 1, (name, bad.stdout)
+        failing = [line for line in bad.stdout.splitlines() if line.startswith("FAIL")]
+        assert any(check in line for line in failing), (name, failing)
+
+
+def test_verifier_catches_a_stale_manifest(history):
+    out = history["tmp"] / "stale.zip"
+    with zipfile.ZipFile(history["tmp"] / "export.zip") as z:
+        files = {n: z.read(n) for n in z.namelist()}
+    files["actuals.csv"] = files["actuals.csv"].replace(b"2019-01-02,platelet_total,", b"2019-01-02,platelet_total,9")
+    with zipfile.ZipFile(out, "w") as z:
+        for n, b in files.items():
+            z.writestr(n, b)
+    bad = _verify(history, out)
+    assert bad.returncode == 1 and "FAIL  manifest" in bad.stdout
+
+
+@pytest.fixture(scope="module")
+def retry_history(tmp_path_factory):
+    """A 2019 history in which an alert stays open, so the loop reviews again (retry_while_open) and counts lower misses."""
+    tmp = tmp_path_factory.mktemp("retry2019")
+    cfg = _config(tmp)
+    ops = yaml.safe_load(Path(cfg).read_text())
+    ops["monitoring"]["rules"].update(score_ratio_warning=0.01, lower_misses=3)
+    ops["retraining"].update(schedule_days=None, min_days_between=7, retry_while_open=True, shadow_days=3)
+    ops["retraining"]["gate"]["tolerance"] = 50.0
+    ops["simulation"]["end"] = "2019-02-25"
+    ops["experiment"] = "ops-retry-test"
+    Path(cfg).write_text(yaml.safe_dump(ops))
+    old = mlflow.get_tracking_uri()
+    mlflow.set_tracking_uri(f"sqlite:///{tmp / 'mlflow.db'}")
+    mlflow.create_experiment("ops-retry-test", artifact_location=str(tmp / "artifacts"))
+    ctx = load_context(cfg)
+    bootstrap(ctx, "2019-01-01")
+    for day in pd.date_range("2019-01-01", "2019-02-25"):
+        run_day(ctx, day)
+    ctx.store.close()
+    _export(tmp / "ops" / "t.db", tmp / "export.zip")
+    yield {"cfg": cfg, "tmp": tmp}
+    mlflow.set_tracking_uri(old)
+
+
+def test_verifier_checks_retries_and_lower_misses(retry_history):
+    h = retry_history
+    ok = _verify(h, h["tmp"] / "export.zip", "--refit")
+    assert ok.returncode == 3 and "0 failed" in ok.stdout, ok.stdout  # incomplete: no MLflow or night log given
+    events = pd.read_csv(h["tmp"] / "export.zip" if False else zipfile.ZipFile(h["tmp"] / "export.zip").open("model_events.csv"))
+    gates = events[events.event.isin(["gate_pass", "gate_fail"])]
+    assert len(gates) >= 3 and gates.details.str.contains('"retry": true').any()
+
+    def drop_retry(files):
+        frame = _csv(files, "model_events.csv")
+        first = frame.index[frame.details.str.contains('"retry": true') & frame.event.isin(["gate_pass", "gate_fail"])][0]
+        return "model_events.csv", frame.drop(index=[first, first + 1]).to_csv(index=False).encode()
+
+    out = _tamper(h, "retry", drop_retry)
+    bad = _verify(h, out)
+    assert bad.returncode == 1 and "FAIL  retraining" in bad.stdout
+
+
+def test_a_2018_rehearsal_with_the_production_role_makes_the_same_kinds_of_records(tmp_path):
+    """The staging test: the role in the configuration, not the year, selects Production records."""
+    cfg = _config(tmp_path)
+    ops = yaml.safe_load(Path(cfg).read_text())
+    ops["initial_validation"] = {"start": "2018-05-01", "end": "2018-05-31"}
+    ops["simulation"] = {"start": "2018-06-01", "end": "2018-07-31"}
+    Path(cfg).write_text(yaml.safe_dump(ops))
+    old = mlflow.get_tracking_uri()
+    mlflow.set_tracking_uri(f"sqlite:///{tmp_path / 'mlflow.db'}")
+    try:
+        mlflow.create_experiment("ops-prod-test", artifact_location=str(tmp_path / "artifacts"))
+        ctx = load_context(cfg)
+        bootstrap(ctx, "2018-06-01")
+        for day in pd.date_range("2018-06-01", "2018-07-31"):
+            run_day(ctx, day)
+        client = ctx.registry.client
+        names = {e.name for e in client.search_experiments()}
+        assert PRODUCTION_EXPERIMENT in names and "zenodo-2018-gates" not in names
+        exp = client.get_experiment_by_name(PRODUCTION_EXPERIMENT)
+        origins = {r.data.tags.get("origin") for r in client.search_runs([exp.experiment_id], max_results=500)}
+        assert {"committed_gate", "shadow_decision", "version_daily"} <= origins
+        ctx.store.close()
+    finally:
+        mlflow.set_tracking_uri(old)

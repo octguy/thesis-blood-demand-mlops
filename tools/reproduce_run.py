@@ -1,0 +1,236 @@
+"""Reproduce one MLflow run on its own: retrain from what the run logged and compare at 1e-8.
+
+    python tools/reproduce_run.py --tracking-uri URI --run-id ID
+    python tools/reproduce_run.py --tracking-uri URI --model NAME --version N
+
+Independent of bloodcast: standard library, numpy, pandas, scikit-learn and mlflow. Works the same on the
+workbench and on Production. It only reads: artifacts are downloaded into a temporary folder, nothing is written
+to the server.
+
+Two kinds of run are understood.
+- Model run (a registered version, training.csv and hp_* params): retrain on training.csv, compare with the
+  logged model's predictions, and recompute the logged backtest metrics from predictions.csv.
+- Evaluation or gate run (inputs.csv, configuration.json, predictions.csv): rebuild every refit fold from
+  inputs.csv, retrain on rows before the fold, compare the candidate predictions, recompute the pinball.
+
+Column types are lost in CSV; for a registered model they are taken from the model signature. A run that lacks
+what is needed gets a clear message and exit code 2. Exit code 1 means any difference above the tolerance, in the
+predictions or in a logged metric, or that no logged metric could be compared.
+"""
+
+from __future__ import annotations
+
+import os
+
+os.environ.setdefault("OMP_NUM_THREADS", "1")  # as in the Docker image; more threads are far slower on small data
+
+import argparse
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+TOLERANCE = 1e-8
+
+
+def say(ok, text):
+    print(("PASS  " if ok else "FAIL  ") + text)
+    return ok
+
+
+def need(condition, message):
+    if not condition:
+        print("CANNOT REPRODUCE: " + message)
+        sys.exit(2)
+
+
+def quantile_models(params, quantiles):
+    from sklearn.ensemble import HistGradientBoostingRegressor as H
+
+    return [H(loss="quantile", quantile=q, **params) for q in quantiles]
+
+
+def predict_set(train, test, cols, target, params, quantiles):
+    fitted = [m.fit(train[cols], train[target]) for m in quantile_models(params, quantiles)]
+    raw = np.column_stack([m.predict(test[cols]) for m in fitted])
+    return np.sort(np.clip(raw, 0.0, None), axis=1)
+
+
+def pinball(y, q, quantiles):
+    y = np.asarray(y, float)[:, None]
+    q = np.asarray(q, float)
+    t = np.asarray(quantiles, float)[None, :]
+    d = y - q
+    return np.mean(np.maximum(t * d, (t - 1) * d), axis=1)
+
+
+def parse_columns(text):
+    text = text.strip()
+    cols = json.loads(text) if text.startswith("[") else text.split(",")
+    return [c.strip() for c in cols]
+
+
+def parse_params(params):
+    out = {}
+    for key, value in params.items():
+        if key.startswith("hp_"):
+            try:
+                out[key[3:]] = int(value)
+            except ValueError:
+                try:
+                    out[key[3:]] = float(value)
+                except ValueError:
+                    out[key[3:]] = value
+    return out
+
+
+def recompute_metrics(run, preds, quantiles):
+    """Metrics that follow from predictions.csv alone; a logged value that is absent is not invented.
+
+    True only when at least one logged metric was compared and every comparison held."""
+    metrics = run.data.metrics
+    checks, compared = [], 0
+    cols = set(preds.columns)
+    if {"actual", "lower", "forecast", "upper"} <= cols:
+        q = preds[["lower", "forecast", "upper"]].to_numpy()
+        loss = pinball(preds["actual"], q, quantiles)
+        if "pinball" in preds:
+            checks.append(say(np.allclose(loss, preds["pinball"], atol=TOLERANCE, rtol=0),
+                              "predictions.csv: pinball column recomputed per day"))
+        got = {
+            "backtest_pinball": loss.mean(),
+            "backtest_mae": np.abs(preds["actual"] - preds["forecast"]).mean(),
+            "backtest_raw_coverage": ((preds["actual"] >= preds["lower"]) & (preds["actual"] <= preds["upper"])).mean(),
+            "pinball": loss.mean(),
+            "candidate_pinball": loss.mean(),
+        }
+        for name, value in got.items():
+            if name in metrics:
+                logged = metrics[name]
+                tol = 5e-4 if name in ("candidate_pinball",) else TOLERANCE  # gate scores are logged rounded to 3 decimals
+                checks.append(say(abs(value - logged) <= tol, f"metric {name}: logged {logged:.10g}, recomputed {value:.10g}"))
+                compared += 1
+        if "champion_pinball" in preds and "champion_pinball" in metrics:
+            value, logged = preds["champion_pinball"].mean(), metrics["champion_pinball"]
+            checks.append(say(abs(value - logged) <= 5e-4,
+                              f"metric champion_pinball: logged {logged:.6g}, recomputed {value:.6g}"))
+            compared += 1
+    if not compared:
+        checks.append(say(False, "no logged metric could be recomputed from predictions.csv"))
+    return bool(all(checks))
+
+
+def reproduce_model_run(client, run, folder, uri, name=None, version=None):
+    import mlflow
+
+    p = run.data.params
+    train_path = folder / "training.csv"
+    need(train_path.exists(), "the run has no training.csv")
+    need("selected_columns" in p and "quantiles" in p, "the run lacks selected_columns or quantiles params")
+    train = pd.read_csv(train_path)
+    cols = parse_columns(p["selected_columns"])
+    need(set(cols) <= set(train.columns), f"training.csv lacks columns {sorted(set(cols) - set(train.columns))[:5]}")
+    target = next((c for c in ("y", "actual", "target") if c in train), None)
+    need(target, "training.csv has no target column (y)")
+    params = parse_params(p)
+    need(params, "no hp_* params: only gradient-boosting runs can be reproduced here")
+    quantiles = [float(q) for q in p["quantiles"].strip("[]").split(",")]
+    rows_ok = say(len(train) == int(p.get("n_train", len(train))), f"training rows: {len(train)} (run says {p.get('n_train', 'n/a')})")
+    uri_model = f"models:/{name}/{version}" if name else f"runs:/{run.info.run_id}/model"
+    try:
+        model = mlflow.pyfunc.load_model(uri_model)
+    except Exception as exc:  # noqa: BLE001
+        need(False, f"the logged model cannot be loaded ({type(exc).__name__}: {str(exc)[:120]})")
+    schema = model.metadata.get_input_schema()
+    X = train[cols]
+    if schema is not None:
+        X = X.astype({c.name: c.type.to_numpy() for c in schema.inputs if c.name in X})
+    mine = predict_set(train.assign(**{c: X[c] for c in cols}), train.assign(**{c: X[c] for c in cols}), cols, target, params, quantiles)
+    served = np.asarray(model.predict(X), float)
+    diff = float(np.abs(mine - served).max())
+    ok = say(diff <= TOLERANCE, f"retrained model equals the logged model on {len(train)} training rows: max difference {diff:.3g}")
+    pred_path = folder / "predictions.csv"
+    need(pred_path.exists(), "the run has no predictions.csv, so its logged metrics cannot be recomputed")
+    metrics_ok = recompute_metrics(run, pd.read_csv(pred_path), quantiles)
+    return bool(rows_ok and ok and metrics_ok)
+
+
+def reproduce_evaluation_run(run, folder):
+    for f in ("inputs.csv", "configuration.json", "predictions.csv"):
+        need((folder / f).exists(), f"the run has no {f}")
+    cfg = json.loads((folder / "configuration.json").read_text())
+    spec = cfg.get("model") or {}
+    need(spec.get("kind") == "gradient_boosting", f"model kind {spec.get('kind')!r}: only gradient_boosting is rebuilt here")
+    params = {k: v for k, v in spec.get("params", {}).items() if k != "loss"}
+    quantiles = cfg.get("operations", {}).get("quantiles") or cfg.get("pipeline", {}).get("quantiles") or [0.1, 0.5, 0.9]
+    refit = int(cfg.get("refit_every_days") or run.data.params.get("refit_days", 0))
+    need(refit > 0 and cfg.get("evaluation_start"), "no refit_every_days or evaluation_start recorded")
+    frame = pd.read_csv(folder / "inputs.csv", parse_dates=["date"]).set_index("date")
+    cols = spec.get("columns") or [c for c in frame.columns if c != "y"]
+    excluded = {pd.Timestamp(d) for d in cfg.get("excluded_dates", [])}
+    preds = pd.read_csv(folder / "predictions.csv", parse_dates=["date"]).set_index("date")
+    start = pd.Timestamp(cfg["evaluation_start"])
+    end = preds.index.max()
+    rows, fold, folds = [], start, 0
+    while fold <= end:
+        stop = fold + pd.Timedelta(days=refit)
+        test = frame[(frame.index >= fold) & (frame.index < stop) & (frame.index <= end)]
+        test = test[~test.index.isin(excluded)]
+        train = frame[(frame.index < fold) & ~frame.index.isin(excluded)].dropna(subset=["y"])
+        if len(test):
+            q = predict_set(train, test, cols, "y", params, quantiles)
+            rows.append(pd.DataFrame(q, index=test.index, columns=["lower", "forecast", "upper"]))
+            folds += 1
+        fold = stop
+    mine = pd.concat(rows)
+    need(set(mine.index) == set(preds.index), f"fold dates differ: rebuilt {len(mine)} days, logged {len(preds)}")
+    diff = float(np.abs(mine.loc[preds.index, ["lower", "forecast", "upper"]].to_numpy()
+                        - preds[["lower", "forecast", "upper"]].to_numpy()).max())
+    ok = say(diff <= TOLERANCE, f"{folds} folds retrained from inputs.csv; max difference to predictions.csv {diff:.3g}")
+    return bool(recompute_metrics(run, preds, quantiles) and ok)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--tracking-uri", required=True)
+    ap.add_argument("--run-id")
+    ap.add_argument("--model")
+    ap.add_argument("--version")
+    args = ap.parse_args()
+    import mlflow
+    from mlflow import MlflowClient
+
+    mlflow.set_tracking_uri(args.tracking_uri)
+    client = MlflowClient(args.tracking_uri, registry_uri=args.tracking_uri)
+    if args.model:
+        need(args.version, "give --version with --model")
+        mv = client.get_model_version(args.model, args.version)
+        run_id = mv.run_id
+    else:
+        need(args.run_id, "give --run-id, or --model and --version")
+        run_id = args.run_id
+    run = client.get_run(run_id)
+    print(f"run {run_id} ({run.info.run_name}) status {run.info.status}")
+    p = run.data.params
+    if p.get("git_head"):
+        print(f"release {p['git_head'][:12]} dirty={p.get('git_dirty')} config {str(p.get('config_sha256'))[:12]} data {str(p.get('data_sha256'))[:12]}")
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            folder = Path(client.download_artifacts(run_id, "", tmp))
+        except Exception as exc:  # noqa: BLE001
+            need(False, f"artifacts cannot be downloaded ({type(exc).__name__})")
+        if (folder / "training.csv").exists():
+            ok = reproduce_model_run(client, run, folder, args.tracking_uri, args.model, args.version)
+        elif (folder / "inputs.csv").exists():
+            ok = reproduce_evaluation_run(run, folder)
+        else:
+            need(False, "the run has neither training.csv nor inputs.csv; this kind of run is not reproducible from MLflow")
+    print("RESULT: " + ("REPRODUCED" if ok else "NOT REPRODUCED"))
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()
