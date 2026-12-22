@@ -23,6 +23,7 @@ drop='/^$/d'
 [ -n "$mlflow" ] || drop="$drop; "'/"title": "MLflow"/d'
 [ -n "$prefect" ] || drop="$drop; "'/"title": "Prefect"/d'
 for file in "$src"/*.json; do
+  case "$file" in *-dev.json) [ -n "${BLOODCAST_DEV_DASHBOARD:-}" ] || continue ;; esac  # only where the Dev store is mounted
   sed "$drop; s|__MLFLOW_URL__|$mlflow|g; s|__PREFECT_URL__|$prefect|g; s|__TIME_FROM__|$from|g; s|__TIME_TO__|$to|g" "$file" > "$out/$(basename "$file")"
 done
 [ -n "${BLOODCAST_RENDER_ONLY:-}" ] && exit 0

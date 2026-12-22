@@ -1,4 +1,4 @@
-# Mount over /etc/grafana/provisioning/datasources/ in the presenter overlay only. No dashboard reads this source.
+# Mount over /etc/grafana/provisioning/datasources/ in the presenter overlay only. Read by operations-dev.json.
 apiVersion: 1
 datasources:
   - name: Development store

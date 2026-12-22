@@ -61,5 +61,6 @@ services:
   grafana:
     environment:
       BLOODCAST_PREFECT_URL: http://127.0.0.1:${PREFECT_PORT:-4200}
+      BLOODCAST_DEV_DASHBOARD: "1"
     volumes:
       - ./docker/grafana/presenter/datasources/bloodcast-dev.yml:/etc/grafana/provisioning/datasources/bloodcast-dev.yml:ro

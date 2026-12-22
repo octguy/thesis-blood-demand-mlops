@@ -643,7 +643,9 @@ def _render_planning_view(
     st.subheader("Sổ đối chiếu 14 ngày gần nhất")
     ledger = build_operational_ledger(mon_full, days=14)
     if len(ledger):
-        st.dataframe(ledger, hide_index=True, width="stretch")  # the table's own toolbar downloads it as CSV
+        st.dataframe(ledger, hide_index=True, width="stretch")
+        st.download_button("Tải CSV", ledger.to_csv(index=False).encode("utf-8-sig"), mime="text/csv",
+                           file_name=f"bloodcast_doi_chieu_{env}_{str(latest['target_date'])[:10]}.csv")
     else:
         st.caption("Chưa có ngày nào có số thực tế để đối chiếu.")
 
@@ -658,7 +660,8 @@ def grafana_link(base: str, env: str, target_date: str, first_date: str | None =
         return int(stamp.tz_localize("UTC").timestamp() * 1000)
 
     end = ms(day + pd.Timedelta(days=1)) - 1
-    return (f"{base.rstrip('/')}/d/bloodcast-operations/operations?orgId=1"
+    board = "bloodcast-operations-dev" if env == "dev" else "bloodcast-operations"
+    return (f"{base.rstrip('/')}/d/{board}/operations?orgId=1"
             f"&var-env=bloodcast-{env}&from={ms(start)}&to={end}")
 
 

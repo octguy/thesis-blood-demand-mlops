@@ -1,10 +1,11 @@
-"""Writes dashboards/operations.json. Run: python docker/grafana/generate_operations.py
+"""Writes dashboards/operations.json (Production) and operations-dev.json. Run: python docker/grafana/generate_operations.py
 
-The dashboard reads one store at a time, chosen by the `env` data source variable (default `bloodcast-prod`; a link
-from the forecast page sets `var-env`, `from` and `to`). Everything shown comes from the stored rows and the stored
+Each dashboard reads one store, named by its hidden `env` data source variable; a link from the forecast page sets
+`from` and `to`. Dev is stepped by hand, so its dashboard leaves out what only the nightly schedule records. Everything shown comes from the stored rows and the stored
 `state`; no limit, window or date is typed in here. The time axis is the forecast date, and the end of the time range is
 the day viewed: the tiles and tables that can be computed for a day follow it, the others are titled "latest".
 """
+import copy
 import json
 from pathlib import Path
 
@@ -60,9 +61,9 @@ SELECT CASE
 """
 LAST_RUN = f"SELECT CAST(strftime('%s', json_extract({state('last_run_at')}, '$')) AS INTEGER) * 1000 AS value"
 ENVIRONMENT = f"""
-SELECT CASE {ENV} WHEN 'bloodcast-prod' THEN 'Prod' WHEN 'bloodcast-dev' THEN 'Dev' ELSE {ENV} END || ' · ' || {ASOF} AS value
+SELECT CASE {ENV} WHEN 'bloodcast-prod' THEN 'Prod' WHEN 'bloodcast-dev' THEN 'Dev' ELSE {ENV} END || ' · ' ||
+  COALESCE((SELECT MAX(target_date) FROM forecasts WHERE role = 'champion' AND target_date <= {ASOF}), '—') AS value
 """
-FORECAST_DATE = f"SELECT MAX(target_date) AS value FROM forecasts WHERE role = 'champion' AND target_date <= {ASOF}"
 CHAMPION = f"""
 SELECT (SELECT 'v' || f.model_version || COALESCE(' since ' || (
   SELECT MAX(date) FROM model_events WHERE event IN ('promote', 'rollback') AND model_version = f.model_version AND date <= {ASOF}), '')
@@ -152,7 +153,7 @@ WITH r AS (
 ), n AS (SELECT {WINDOW_DAYS} AS n)
 SELECT {epoch('a.date')} AS time,
   CASE WHEN COUNT(*) = n.n THEN SUM(b.above) END AS above,
-  CASE WHEN COUNT(*) = n.n AND {policy('lower_misses')} IS NOT NULL THEN SUM(b.below) END AS below,
+  CASE WHEN COUNT(*) = n.n THEN SUM(b.below) END AS below,
   {policy('upper_misses')} AS "limit above", {policy('lower_misses')} AS "limit below"
 FROM r a JOIN r b ON b.rn BETWEEN a.rn - (SELECT n FROM n) + 1 AND a.rn, n
 WHERE {within('a.date')} GROUP BY a.rn ORDER BY a.date
@@ -252,6 +253,10 @@ def target(sql, kind="table", columns=("time",)):
     return {"refId": "A", "datasource": DS, "queryType": kind, "rawQueryText": sql, "queryText": sql, "timeColumns": list(columns)}
 
 
+def row(title, y):
+    return {"id": next(_id), "type": "row", "title": title, "collapsed": False, "gridPos": {"x": 0, "y": y, "w": 24, "h": 1}, "panels": []}
+
+
 def stat(title, description, sql, x, w, y=0, unit=None, mappings=None, size=16):
     config = {"noValue": "—", "color": {"mode": "thresholds"}, "thresholds": {"mode": "absolute", "steps": [{"color": "text", "value": None}]}, "mappings": mappings or []}
     if unit:
@@ -311,42 +316,43 @@ P_PIN, P_COV, P_MIS, P_PSI, P_NIGHT = 8, 9, 10, 11, 12
 _id = iter(range(1, 100))  # ids: stats 1-7, alerts 8.. are assigned in order below
 
 panels = [
-    stat("Environment", "Store shown and the last day shown (the end of the time range). The tiles below and the tables follow that day, except those titled latest.", ENVIRONMENT, 0, 8, size=22),
-    stat("Target", "Latest forecast target date of the champion up to the day shown.", FORECAST_DATE, 8, 8),
-    stat("Champion", "Version serving the forecast on the day shown, and the date it started serving.", CHAMPION, 16, 8),
-    stat("Pipeline" + LATEST, "State of the nightly run, now. late: no night for 15 minutes or 3 intervals (26 h for a cron schedule), the NightlyRunMissing rule; failed: the last attempt failed; finished: the configured period is done.", PIPELINE, 0, 4, y=3,
+    row("Now", 0),
+    row("Days in the time range", 4),
+    stat("Environment", "Store shown and the last forecast day in the time range. The tiles, tables and charts below follow that day.", ENVIRONMENT, 0, 12, y=5, size=22),
+    stat("Champion", "Version serving the forecast on the day shown, and the date it started serving.", CHAMPION, 12, 12, y=5),
+    stat("Pipeline" + LATEST, "State of the nightly run, now. late: no night for 15 minutes or 3 intervals (26 h for a cron schedule), the NightlyRunMissing rule; failed: the last attempt failed; finished: the configured period is done.", PIPELINE, 0, 4, y=1,
          mappings=colors(**{"on time": GREEN, "late": ORANGE, "failed": RED, "finished": BLUE, "unknown": GRAY})),
-    stat("Last run" + LATEST, "When the last night finished (real clock).", LAST_RUN, 4, 5, y=3, unit="dateTimeAsIso"),
-    stat("Challenger" + LATEST, "Shadow progress now: version, days scored / shadow days, running mean pinball of challenger / champion.", CHALLENGER, 9, 5, y=3),
-    stat("Next review" + LATEST, "Next scheduled quality-gate review, and the first day a new alert may start one (alert:); not a date while automation is paused or a shadow runs.", NEXT_REVIEW, 14, 6, y=3),
-    stat("Auto" + LATEST, "Whether the system may change models by itself, now.", AUTOMATION, 20, 4, y=3,
+    stat("Last run" + LATEST, "When the last night finished (real clock).", LAST_RUN, 4, 5, y=1, unit="dateTimeAsIso"),
+    stat("Challenger" + LATEST, "Shadow progress now: version, days scored / shadow days, running mean pinball of challenger / champion.", CHALLENGER, 9, 5, y=1),
+    stat("Next review" + LATEST, "Next scheduled quality-gate review, and the first day a new alert may start one (alert:); not a date while automation is paused or a shadow runs.", NEXT_REVIEW, 14, 6, y=1),
+    stat("Auto" + LATEST, "Whether the system may change models by itself, now.", AUTOMATION, 20, 4, y=1,
          mappings=colors(on=GREEN)),
 ]
 panels += [
-    table("Open alerts", "Open incidents on the last night up to the day shown. value / limit is the measurement that night; since is the first day it crossed the limit; action is what the system will do about it, known only for the last night (a dash before).", ALERTS, 6, 24, 6, overrides=[
+    table("Open alerts", "Open incidents on the last night up to the day shown. value / limit is the measurement that night; since is the first day it crossed the limit; action is what the system will do about it, known only for the last night (a dash before).", ALERTS, 8, 24, 6, overrides=[
         {"matcher": {"id": "byName", "options": "severity"}, "properties": [
             {"id": "custom.cellOptions", "value": {"type": "color-text"}},
             {"id": "mappings", "value": colors(critical=RED, warning=ORANGE)}]}]),
     timeseries(f"Pinball loss{W}", "Mean pinball loss of the champion over the last window of scored nights (line), each day (points), the reference measured at validation and the warning / critical limits. Symmetric log scale. A window not yet full has no value.",
-               PINBALL, 0, 12, 12, 8, symlog=True, overrides=[
+               PINBALL, 0, 14, 12, 8, symlog=True, overrides=[
                    line("daily", GRAY, points=True, hidden_line=True), line("rolling", BLUE), line("reference", GRAY, dash=True, width=1),
                    line("warning", ORANGE, dash=True, width=1), line("critical", RED, dash=True, width=1)]),
     timeseries(f"Coverage{W}", "Share of days the actual lay inside the interval, over the last window of scored nights: served (calibrated) and raw (model) interval, the target, and the raw-interval limits.",
-               COVERAGE, 12, 12, 12, 8, unit="percentunit", overrides=[
+               COVERAGE, 12, 14, 12, 8, unit="percentunit", overrides=[
                    line("served", BLUE), line("raw", GRAY), line("target", GRAY, dash=True, width=1),
                    line("warning (raw)", ORANGE, dash=True, width=1), line("critical (raw)", RED, dash=True, width=1)]),
     timeseries(f"Miss above / below{W}", "Days in the last window of scored nights with the actual above the served upper bound or below the lower bound, and the alert limits. A window not yet full has no value.",
-               MISSES, 0, 20, 12, 7, unit="none", minimum=0, overrides=[
+               MISSES, 0, 22, 12, 7, unit="none", minimum=0, overrides=[
                    line("above", PURPLE, points=True), line("below", TEAL, dash=True, points=True),
                    line("limit above", ORANGE, dash=True, width=1), line("limit below", ORANGE, dash=True, width=1)]),
     timeseries("PSI demand${psi_window}", "Population stability index of the last window of demand against the training reference, at each weekly check, and the warning / critical limits.",
-               PSI, 12, 20, 12, 7, span=None, overrides=[
+               PSI, 12, 22, 12, 7, span=None, overrides=[
                    line("psi", BLUE, points=True), line("warning", ORANGE, dash=True, width=1), line("critical", RED, dash=True, width=1)]),
     timeseries("Night duration (s)", "Seconds each nightly run took, by forecast date. Crosses are failed attempts (at the time they ran) and interrupted attempts (at 0).",
-               NIGHTS, 0, 27, 24, 6, unit="suffix: s", minimum=0, span=None, overrides=[
+               NIGHTS, 0, 29, 24, 6, unit="suffix: s", minimum=0, span=None, overrides=[
                    line("ok", BLUE, points=True, hidden_line=True), line("failed", RED, points=True, hidden_line=True), line("interrupted", ORANGE, points=True, hidden_line=True)]),
     table("Decisions", "Model decisions up to the day shown, newest first. candidate / champion are mean pinball over the days scored; delta is the candidate against the champion (negative is better). trigger is what started the candidate (alert rule, schedule) or the manual reason.",
-          DECISIONS, 33, 24, 10, overrides=[
+          DECISIONS, 35, 24, 10, overrides=[
               hide("link"),
               *({"matcher": {"id": "byName", "options": name}, "properties": [{"id": "custom.width", "value": width}]}
                 for name, width in (("date", 105), ("event", 130), ("version", 90), ("mlflow", 70), ("delta", 75), ("candidate", 90), ("champion", 90), ("days", 60), ("operator", 90))),
@@ -355,7 +361,7 @@ panels += [
               {"matcher": {"id": "byName", "options": "candidate"}, "properties": [{"id": "decimals", "value": 3}]},
               {"matcher": {"id": "byName", "options": "champion"}, "properties": [{"id": "decimals", "value": 3}]}]),
     table("Flow runs", "Nightly flow runs in the time range, failed first, then interrupted, then newest. logs opens the Prefect run with its log (Production only, when the run has an id).",
-          FLOW_RUNS, 43, 24, 8, overrides=[
+          FLOW_RUNS, 45, 24, 8, overrides=[
               hide("link"),
               *({"matcher": {"id": "byName", "options": name}, "properties": [{"id": "custom.width", "value": width}]}
                 for name, width in (("date", 105), ("status", 100), ("seconds", 80), ("prefect", 70))),
@@ -370,12 +376,12 @@ for p, (i, _) in zip(panels, enumerate(panels)):
 ids = {p["title"]: p["id"] for p in panels}
 charts = [ids[t] for t in ids if "Pinball" in t or "Coverage" in t or "Miss" in t or "PSI" in t or "Night" in t]
 
-ENV_VAR = {"name": "env", "label": "Store", "type": "datasource", "query": "frser-sqlite-datasource", "hide": 0, "includeAll": False, "multi": False,
-           "refresh": 1, "regex": "", "current": {"text": "Production store", "value": "bloodcast-prod"}, "options": []}
+ENV_VAR = {"name": "env", "label": "Store", "type": "datasource", "query": "frser-sqlite-datasource", "hide": 2, "includeAll": False, "multi": False,
+           "refresh": 1, "regex": "/^Production store$/", "current": {"text": "Production store", "value": "bloodcast-prod"}, "options": []}
 QUERY_VAR = lambda name, sql: {"name": name, "type": "query", "hide": 2, "datasource": DS, "refresh": 2, "query": " ".join(sql.split()),
                                "current": {}, "options": [], "definition": " ".join(sql.split())}
 dashboard = {
-    "uid": "bloodcast-operations", "title": "Operations", "tags": ["bloodcast"], "timezone": "utc", "schemaVersion": 39, "version": 1,
+    "uid": "bloodcast-operations", "title": "Operations · Prod", "tags": ["bloodcast"], "timezone": "utc", "schemaVersion": 39, "version": 1,
     "refresh": "10s", "time": {"from": "__TIME_FROM__", "to": "__TIME_TO__"},
     "graphTooltip": 1, "editable": False,
     "templating": {"list": [
@@ -391,12 +397,37 @@ dashboard = {
     ]},
     "panels": panels,
 }
+# Recorded only by the nightly schedule, which Dev does not have.
+SCHEDULE_ONLY = ("Pipeline" + LATEST, "Last run" + LATEST, "Night duration (s)", "Flow runs")
+
+
+def dev_board():
+    board = copy.deepcopy(dashboard)
+    board.update(uid="bloodcast-operations-dev", title="Operations · Dev")
+    env = board["templating"]["list"][0]
+    env.update(regex="/^Development store$/", current={"text": "Development store", "value": "bloodcast-dev"})
+    night = next(p for p in board["panels"] if p["title"] == "Night duration (s)")["gridPos"]
+    board["panels"] = [p for p in board["panels"] if p["title"] not in SCHEDULE_ONLY]
+    for n, tile in enumerate(p for p in board["panels"] if p["title"].endswith(LATEST)):
+        tile["gridPos"].update(x=8 * n, w=8)
+    for panel in board["panels"]:
+        if panel["gridPos"]["y"] > night["y"]:
+            panel["gridPos"]["y"] -= night["h"]
+        if panel["title"] == "Decisions":  # Dev models are not in the Production MLflow
+            panel["fieldConfig"]["overrides"] = [o for o in panel["fieldConfig"]["overrides"] if o["matcher"]["options"] != "mlflow"] + [hide("mlflow")]
+    kept = {p["id"] for p in board["panels"]}
+    for note in board["annotations"]["list"]:
+        note["filter"]["ids"] = [i for i in note["filter"]["ids"] if i in kept]
+    return board
+
+
 if __name__ == "__main__":
-    out = Path(__file__).parent / "dashboards" / "operations.json"
     # Each links property sits alone on one line, so the image's entrypoint can drop it when its address is not
     # configured (Production MLflow: `"title": "MLflow"`; Prefect: `"title": "Prefect"`).
     links = json.dumps({"id": "links", "value": [{"title": "MLflow", "url": "${__data.fields.link}", "targetBlank": True}]})
     prefect = json.dumps({"id": "links", "value": [{"title": "Prefect", "url": "${__data.fields.link}", "targetBlank": True}]})
-    text = json.dumps(dashboard, indent=1, ensure_ascii=False).replace('"@@LINKS@@"', links).replace('"@@PREFECT@@"', prefect)
-    out.write_text(text + "\n", encoding="utf-8")
-    print(out, len(dashboard["panels"]), "panels")
+    for name, board in (("operations.json", dashboard), ("operations-dev.json", dev_board())):
+        out = Path(__file__).parent / "dashboards" / name
+        text = json.dumps(board, indent=1, ensure_ascii=False).replace('"@@LINKS@@"', links).replace('"@@PREFECT@@"', prefect)
+        out.write_text(text + "\n", encoding="utf-8")
+        print(out, len(board["panels"]), "panels")

@@ -34,7 +34,14 @@ from test_daily import _fake_zenodo  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 GRAFANA = ROOT / "docker" / "grafana"
-OPS = json.loads((GRAFANA / "dashboards" / "operations.json").read_text(encoding="utf-8"))
+def _load(name):
+    board = json.loads((GRAFANA / "dashboards" / name).read_text(encoding="utf-8"))
+    board["rows"] = [p for p in board["panels"] if p["type"] == "row"]
+    board["panels"] = [p for p in board["panels"] if p["type"] != "row"]
+    return board
+
+
+OPS = _load("operations.json")
 WINDOW = 7
 NIGHTS = 45
 
@@ -291,10 +298,9 @@ def test_pipeline_state_follows_the_clock_the_schedule_and_the_last_attempt(stor
 def test_champion_forecast_date_and_last_run(store):
     st_ = state_of(store)
     assert value(store, "Champion").startswith(f"v{st_['champion']}")
-    assert value(store, "Target") == monitoring(store)["date"].max().strftime("%Y-%m-%d") or value(store, "Target") > "2019-01-01"
     with connect(store) as conn:
         newest = conn.execute("SELECT MAX(target_date) FROM forecasts WHERE role = 'champion'").fetchone()[0]
-    assert value(store, "Target") == newest
+    assert value(store, "Environment") == f"Prod · {newest}"  # the range ends later: the tile names the last forecast day
 
 
 def test_challenger_shows_day_count_and_both_running_pinballs(store, tmp_path):
@@ -374,30 +380,59 @@ def test_decision_log_is_newest_first_with_numbers_trigger_and_operator(store, t
 
 # ---------------------------------------------------------------- which store, which date
 
-def test_the_first_tile_says_which_environment_and_up_to_which_day(store):
-    first = min(OPS["panels"], key=lambda p: (p["gridPos"]["y"], p["gridPos"]["x"]))
-    assert first["title"] == "Environment" and first["type"] == "stat"
-    assert value(store, "Environment") == "Prod · 2019-12-31"
-    assert value(store, "Environment", env="bloodcast-dev", last="2019-02-03") == "Dev · 2019-02-03"
+def test_one_tile_says_which_environment_and_which_day(store):
+    assert "Target" not in {p["title"] for p in OPS["panels"]}  # it repeated the date of this tile
+    assert value(store, "Environment", env="bloodcast-dev", last="2019-01-03") == "Dev · 2019-01-03"
     assert value(store, "Environment", env="bloodcast-other").startswith("bloodcast-other")  # an unknown store is named, never called Prod
+
+
+def test_the_current_status_has_its_own_row_apart_from_the_days_viewed():
+    now, viewed = sorted(OPS["rows"], key=lambda r: r["gridPos"]["y"])
+    assert now["title"].startswith("Now") and viewed["title"].startswith("Days in the time range")
+    for panel in OPS["panels"]:
+        assert (panel["gridPos"]["y"] < viewed["gridPos"]["y"]) == panel["title"].endswith(LATEST), panel["title"]
+
+
+def test_dev_has_its_own_dashboard_without_the_panels_it_cannot_fill():
+    dev = _load("operations-dev.json")
+    prod_titles, dev_titles = [{p["title"] for p in d["panels"]} for d in (OPS, dev)]
+    assert prod_titles - dev_titles == {"Pipeline" + LATEST, "Last run" + LATEST, "Night duration (s)", "Flow runs"} and dev_titles < prod_titles
+    env = next(v for v in dev["templating"]["list"] if v["name"] == "env")
+    assert env["current"]["value"] == "bloodcast-dev" and re.fullmatch(env["regex"].strip("/"), "Development store")
+    decisions = next(p for p in dev["panels"] if p["title"] == "Decisions")
+    assert any(o["matcher"]["options"] == "mlflow" and {"id": "custom.hidden", "value": True} in o["properties"] for o in decisions["fieldConfig"]["overrides"])
+    cells = [(x, y) for p in dev["panels"] + dev["rows"] for g in [p["gridPos"]]
+             for x in range(g["x"], g["x"] + g["w"]) for y in range(g["y"], g["y"] + g["h"])]
+    assert len(cells) == len(set(cells)) and max(x for x, _ in cells) == 23
+    ids = {p["id"] for p in dev["panels"]}
+    assert all(set(a["filter"]["ids"]) <= ids for a in dev["annotations"]["list"])
+
+
+def test_the_dev_dashboard_exists_only_where_the_dev_store_is_shown(tmp_path):
+    render(tmp_path)
+    assert not (tmp_path / "out" / "operations-dev.json").exists()
+    render(tmp_path / "d", BLOODCAST_DEV_DASHBOARD="1")
+    assert (tmp_path / "d" / "out" / "operations-dev.json").exists()
+    demo = yaml.safe_load((ROOT / "docker-compose.demo.yml").read_text())["services"]["grafana"]["environment"]
+    assert demo["BLOODCAST_DEV_DASHBOARD"] == "1"
 
 
 def test_tiles_that_know_only_the_last_night_say_so_and_the_others_follow_the_range_end():
     titles = {p["title"] for p in OPS["panels"] if p["type"] == "stat"}
     assert {"Pipeline" + LATEST, "Last run" + LATEST, "Challenger" + LATEST, "Next review" + LATEST, "Auto" + LATEST} <= titles
-    assert {"Environment", "Target", "Champion"} <= titles
+    assert {"Environment", "Champion"} <= titles
     for title in titles:
         assert ("$__to" in sql_of(title.removesuffix(LATEST))) == (not title.endswith(LATEST)), title  # exactly the tiles not marked latest follow the range
 
 
-def test_target_champion_alerts_and_decisions_follow_the_day_viewed(store):
+def test_day_champion_alerts_and_decisions_follow_the_day_viewed(store):
     mon = monitoring(store)
     day = mon["date"].iloc[12].strftime("%Y-%m-%d")
     with connect(store) as conn:
         served = conn.execute("SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date = ?", (day,)).fetchone()[0]
         seen = conn.execute("SELECT incidents FROM incident_history WHERE forecast_date = ?", (day,)).fetchone()[0]
         newest_decision = conn.execute("SELECT MAX(date) FROM model_events WHERE event != 'train' AND date <= ?", (day,)).fetchone()[0]
-    assert value(store, "Target", last=day) == day and value(store, "Target") > day
+    assert value(store, "Environment", last=day) == f"Prod · {day}" and value(store, "Environment") > f"Prod · {day}"
     assert value(store, "Champion", last=day).startswith(f"v{served}")
     alerts = run(store, sql_of("Open alerts"), last=day)
     assert list(alerts["rule"]) == [i["rule"] for i in sorted(json.loads(seen), key=lambda i: (i["level"] != "CRITICAL", i["first_seen"]))]
@@ -486,9 +521,10 @@ def test_every_query_reads_only_and_leaves_the_store_directory_untouched(store):
     assert {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in store.parent.iterdir()} == before
 
 
-def test_the_dashboard_reads_the_store_chosen_in_the_url_and_defaults_to_production():
+def test_the_production_dashboard_reads_only_the_production_store():
     env = next(v for v in OPS["templating"]["list"] if v["name"] == "env")
-    assert env["type"] == "datasource" and env["query"] == "frser-sqlite-datasource" and env["hide"] == 0  # a link can set it; it is shown
+    assert env["type"] == "datasource" and env["query"] == "frser-sqlite-datasource" and env["hide"] == 2
+    assert re.fullmatch(env["regex"].strip("/"), "Production store") and not re.fullmatch(env["regex"].strip("/"), "Development store")
     assert env["current"]["value"] == "bloodcast-prod"
     text = (GRAFANA / "dashboards" / "operations.json").read_text(encoding="utf-8")
     assert '"uid": "bloodcast-dev"' not in text  # no Dev source is named here: without the presenter overlay there is none to offer
@@ -659,7 +695,8 @@ def test_grafana_link_appears_only_when_configured_and_carries_environment_and_d
         (link,) = links(page(env))
         url = re.fullmatch(r"\[Vận hành \(Grafana\)\]\((.+)\)", link)[1]
         parts = urlsplit(url)
-        assert (parts.scheme, parts.netloc, parts.path) == ("https", "grafana.example", "/d/bloodcast-operations/operations")
+        board = {"prod": "bloodcast-operations", "dev": "bloodcast-operations-dev"}[env]
+        assert (parts.scheme, parts.netloc, parts.path) == ("https", "grafana.example", f"/d/{board}/operations")
         query = parse_qs(parts.query)
         assert query["var-env"] == [f"bloodcast-{env}"]
         assert query["to"] == [str(int(pd.Timestamp("2019-03-02 23:59:59.999", tz="UTC").timestamp() * 1000))]
@@ -671,7 +708,7 @@ def test_grafana_link_range_starts_with_the_data_and_ends_with_the_viewed_day():
 
     ms = lambda text: str(int(pd.Timestamp(text, tz="UTC").timestamp() * 1000))
     url = grafana_link("https://g.example/", "dev", "2018-04-25", "2018-01-01")
-    assert url == f"https://g.example/d/bloodcast-operations/operations?orgId=1&var-env=bloodcast-dev&from={ms('2018-01-01')}&to={ms('2018-04-25 23:59:59.999')}"
+    assert url == f"https://g.example/d/bloodcast-operations-dev/operations?orgId=1&var-env=bloodcast-dev&from={ms('2018-01-01')}&to={ms('2018-04-25 23:59:59.999')}"
     assert f"from={ms('2018-01-25')}&" in grafana_link("https://g.example", "prod", "2018-04-25", None)  # no scored night yet: 90 days back
 
 
@@ -712,7 +749,8 @@ def test_the_page_offers_the_ledger_csv_once_and_repeats_no_metric():
 
     app = AppTest.from_string(_ledger_page()).run(timeout=60)
     assert not app.exception
-    assert not app.get("download_button")  # the table's own toolbar already downloads it
+    # One visible button. The table's own toolbar opens the browser's save dialog, which fails in embedded browsers.
+    assert [b.proto.label for b in app.get("download_button")] == ["Tải CSV"]
     assert len(app.dataframe) >= 1
     labels = [m.label for m in app.metric]
     assert labels == ["Dự báo trung vị", "Khoảng dự báo", "Sai số tuyệt đối TB (28 ngày)", "Vượt cận trên", "Dưới cận dưới"]

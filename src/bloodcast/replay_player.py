@@ -406,8 +406,6 @@ def _transport_controls(bundle, frame, direction):
 
     if direction:
         st.progress(frame / last, text=days[frame])
-    else:
-        st.caption(days[frame])
     if last:
         st.select_slider(
             "Ngày phát lại",
@@ -422,35 +420,19 @@ def _transport_controls(bundle, frame, direction):
         if direction:
             seek(frame)
         else:
-            state["bc_transport"] = (0 if frame == last else frame, monotonic(), 1)
+            state["bc_transport"] = (0 if frame == last else frame, monotonic(), state.get("bc_speed", 1))
         st.rerun()
 
     with st.expander("Thêm điều khiển"):
-        speed = st.selectbox(
-            "Tốc độ tua", _SPEEDS, index=2, format_func=lambda n: f"{n} ngày/s"
+        def change_speed():
+            if direction:
+                state["bc_transport"] = (frame, monotonic(), state["bc_speed"])
+
+        st.selectbox(
+            "Tốc độ", _SPEEDS, key="bc_speed", on_change=change_speed,
+            format_func=lambda n: f"{n} ngày/s",
         )
-        rewind, forward = st.columns(2)
-        if rewind.button("Tua lùi", disabled=not frame):
-            state["bc_transport"] = (frame, monotonic(), -speed)
-            st.rerun()
-        if forward.button("Tua nhanh", disabled=frame == last):
-            state["bc_transport"] = (frame, monotonic(), speed)
-            st.rerun()
-        prev, next_, week = st.columns(3)
-        if prev.button("−1 ngày", disabled=not frame):
-            seek(frame - 1)
-            st.rerun()
-        if next_.button("+1 ngày", disabled=frame == last):
-            seek(frame + 1)
-            st.rerun()
-        if week.button("+7 ngày", disabled=frame == last):
-            seek(frame + 7)
-            st.rerun()
-        reset, event = st.columns(2)
-        if reset.button("Về đầu", disabled=not frame):
-            seek(0)
-            st.rerun()
-        if event.button("Sự kiện kế", disabled=frame == last):
+        if st.button("Sự kiện kế", disabled=frame == last):
             seek(_next_event(bundle, frame))
             st.rerun()
 

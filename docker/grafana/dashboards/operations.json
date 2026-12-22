@@ -1,6 +1,6 @@
 {
  "uid": "bloodcast-operations",
- "title": "Operations",
+ "title": "Operations · Prod",
  "tags": [
   "bloodcast"
  ],
@@ -21,11 +21,11 @@
     "label": "Store",
     "type": "datasource",
     "query": "frser-sqlite-datasource",
-    "hide": 0,
+    "hide": 2,
     "includeAll": false,
     "multi": false,
     "refresh": 1,
-    "regex": "",
+    "regex": "/^Production store$/",
     "current": {
      "text": "Production store",
      "value": "bloodcast-prod"
@@ -85,7 +85,7 @@
     "filter": {
      "exclude": false,
      "ids": [
-      10
+      11
      ]
     }
    },
@@ -110,7 +110,7 @@
     "filter": {
      "exclude": false,
      "ids": [
-      11
+      12
      ]
     }
    },
@@ -135,7 +135,7 @@
     "filter": {
      "exclude": false,
      "ids": [
-      12
+      13
      ]
     }
    },
@@ -160,7 +160,7 @@
     "filter": {
      "exclude": false,
      "ids": [
-      13
+      14
      ]
     }
    },
@@ -184,11 +184,11 @@
     "filter": {
      "exclude": false,
      "ids": [
-      10,
       11,
       12,
       13,
-      14
+      14,
+      15
      ]
     }
    }
@@ -197,17 +197,43 @@
  "panels": [
   {
    "id": 1,
+   "type": "row",
+   "title": "Now",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 2,
+   "type": "row",
+   "title": "Days in the time range",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 3,
    "type": "stat",
    "title": "Environment",
-   "description": "Store shown and the last day shown (the end of the time range). The tiles below and the tables follow that day, except those titled latest.",
+   "description": "Store shown and the last forecast day in the time range. The tiles, tables and charts below follow that day.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
    },
    "gridPos": {
     "x": 0,
-    "y": 0,
-    "w": 8,
+    "y": 5,
+    "w": 12,
     "h": 3
    },
    "targets": [
@@ -218,8 +244,8 @@
       "uid": "${env}"
      },
      "queryType": "table",
-     "rawQueryText": "SELECT CASE '${env}' WHEN 'bloodcast-prod' THEN 'Prod' WHEN 'bloodcast-dev' THEN 'Dev' ELSE '${env}' END || ' · ' || date($__to / 1000, 'unixepoch') AS value",
-     "queryText": "SELECT CASE '${env}' WHEN 'bloodcast-prod' THEN 'Prod' WHEN 'bloodcast-dev' THEN 'Dev' ELSE '${env}' END || ' · ' || date($__to / 1000, 'unixepoch') AS value",
+     "rawQueryText": "SELECT CASE '${env}' WHEN 'bloodcast-prod' THEN 'Prod' WHEN 'bloodcast-dev' THEN 'Dev' ELSE '${env}' END || ' · ' || COALESCE((SELECT MAX(target_date) FROM forecasts WHERE role = 'champion' AND target_date <= date($__to / 1000, 'unixepoch')), '—') AS value",
+     "queryText": "SELECT CASE '${env}' WHEN 'bloodcast-prod' THEN 'Prod' WHEN 'bloodcast-dev' THEN 'Dev' ELSE '${env}' END || ' · ' || COALESCE((SELECT MAX(target_date) FROM forecasts WHERE role = 'champion' AND target_date <= date($__to / 1000, 'unixepoch')), '—') AS value",
      "timeColumns": []
     }
    ],
@@ -259,70 +285,7 @@
    }
   },
   {
-   "id": 2,
-   "type": "stat",
-   "title": "Target",
-   "description": "Latest forecast target date of the champion up to the day shown.",
-   "datasource": {
-    "type": "frser-sqlite-datasource",
-    "uid": "${env}"
-   },
-   "gridPos": {
-    "x": 8,
-    "y": 0,
-    "w": 8,
-    "h": 3
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "datasource": {
-      "type": "frser-sqlite-datasource",
-      "uid": "${env}"
-     },
-     "queryType": "table",
-     "rawQueryText": "SELECT MAX(target_date) AS value FROM forecasts WHERE role = 'champion' AND target_date <= date($__to / 1000, 'unixepoch')",
-     "queryText": "SELECT MAX(target_date) AS value FROM forecasts WHERE role = 'champion' AND target_date <= date($__to / 1000, 'unixepoch')",
-     "timeColumns": []
-    }
-   ],
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "fields": "/^value$/"
-    },
-    "textMode": "value",
-    "colorMode": "value",
-    "graphMode": "none",
-    "wideLayout": true,
-    "text": {
-     "valueSize": 16
-    }
-   },
-   "fieldConfig": {
-    "defaults": {
-     "noValue": "—",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "text",
-        "value": null
-       }
-      ]
-     },
-     "mappings": []
-    },
-    "overrides": []
-   }
-  },
-  {
-   "id": 3,
+   "id": 4,
    "type": "stat",
    "title": "Champion",
    "description": "Version serving the forecast on the day shown, and the date it started serving.",
@@ -331,9 +294,9 @@
     "uid": "${env}"
    },
    "gridPos": {
-    "x": 16,
-    "y": 0,
-    "w": 8,
+    "x": 12,
+    "y": 5,
+    "w": 12,
     "h": 3
    },
    "targets": [
@@ -385,7 +348,7 @@
    }
   },
   {
-   "id": 4,
+   "id": 5,
    "type": "stat",
    "title": "Pipeline · latest",
    "description": "State of the nightly run, now. late: no night for 15 minutes or 3 intervals (26 h for a cron schedule), the NightlyRunMissing rule; failed: the last attempt failed; finished: the configured period is done.",
@@ -395,7 +358,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 3,
+    "y": 1,
     "w": 4,
     "h": 3
    },
@@ -474,7 +437,7 @@
    }
   },
   {
-   "id": 5,
+   "id": 6,
    "type": "stat",
    "title": "Last run · latest",
    "description": "When the last night finished (real clock).",
@@ -484,7 +447,7 @@
    },
    "gridPos": {
     "x": 4,
-    "y": 3,
+    "y": 1,
     "w": 5,
     "h": 3
    },
@@ -538,7 +501,7 @@
    }
   },
   {
-   "id": 6,
+   "id": 7,
    "type": "stat",
    "title": "Challenger · latest",
    "description": "Shadow progress now: version, days scored / shadow days, running mean pinball of challenger / champion.",
@@ -548,7 +511,7 @@
    },
    "gridPos": {
     "x": 9,
-    "y": 3,
+    "y": 1,
     "w": 5,
     "h": 3
    },
@@ -601,7 +564,7 @@
    }
   },
   {
-   "id": 7,
+   "id": 8,
    "type": "stat",
    "title": "Next review · latest",
    "description": "Next scheduled quality-gate review, and the first day a new alert may start one (alert:); not a date while automation is paused or a shadow runs.",
@@ -611,7 +574,7 @@
    },
    "gridPos": {
     "x": 14,
-    "y": 3,
+    "y": 1,
     "w": 6,
     "h": 3
    },
@@ -664,7 +627,7 @@
    }
   },
   {
-   "id": 8,
+   "id": 9,
    "type": "stat",
    "title": "Auto · latest",
    "description": "Whether the system may change models by itself, now.",
@@ -674,7 +637,7 @@
    },
    "gridPos": {
     "x": 20,
-    "y": 3,
+    "y": 1,
     "w": 4,
     "h": 3
    },
@@ -737,7 +700,7 @@
    }
   },
   {
-   "id": 9,
+   "id": 10,
    "type": "table",
    "title": "Open alerts",
    "description": "Open incidents on the last night up to the day shown. value / limit is the measurement that night; since is the first day it crossed the limit; action is what the system will do about it, known only for the last night (a dash before).",
@@ -747,7 +710,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 6,
+    "y": 8,
     "w": 24,
     "h": 6
    },
@@ -817,7 +780,7 @@
    }
   },
   {
-   "id": 10,
+   "id": 11,
    "type": "timeseries",
    "title": "Pinball loss${window}",
    "description": "Mean pinball loss of the champion over the last window of scored nights (line), each day (points), the reference measured at validation and the warning / critical limits. Symmetric log scale. A window not yet full has no value.",
@@ -827,7 +790,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 12,
+    "y": 14,
     "w": 12,
     "h": 8
    },
@@ -1011,7 +974,7 @@
    }
   },
   {
-   "id": 11,
+   "id": 12,
    "type": "timeseries",
    "title": "Coverage${window}",
    "description": "Share of days the actual lay inside the interval, over the last window of scored nights: served (calibrated) and raw (model) interval, the target, and the raw-interval limits.",
@@ -1021,7 +984,7 @@
    },
    "gridPos": {
     "x": 12,
-    "y": 12,
+    "y": 14,
     "w": 12,
     "h": 8
    },
@@ -1193,7 +1156,7 @@
    }
   },
   {
-   "id": 12,
+   "id": 13,
    "type": "timeseries",
    "title": "Miss above / below${window}",
    "description": "Days in the last window of scored nights with the actual above the served upper bound or below the lower bound, and the alert limits. A window not yet full has no value.",
@@ -1203,7 +1166,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 20,
+    "y": 22,
     "w": 12,
     "h": 7
    },
@@ -1215,8 +1178,8 @@
       "uid": "${env}"
      },
      "queryType": "time series",
-     "rawQueryText": "WITH r AS ( SELECT date, actual > COALESCE(served_upper, upper) AS above, actual < COALESCE(served_lower, lower) AS below, ROW_NUMBER() OVER (ORDER BY date) AS rn FROM monitoring ), n AS (SELECT COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) AS n) SELECT CAST(strftime('%s', a.date) AS INTEGER) AS time, CASE WHEN COUNT(*) = n.n THEN SUM(b.above) END AS above, CASE WHEN COUNT(*) = n.n AND json_extract((SELECT value FROM state WHERE key = 'policy'), '$.lower_misses') IS NOT NULL THEN SUM(b.below) END AS below, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.upper_misses') AS \"limit above\", json_extract((SELECT value FROM state WHERE key = 'policy'), '$.lower_misses') AS \"limit below\" FROM r a JOIN r b ON b.rn BETWEEN a.rn - (SELECT n FROM n) + 1 AND a.rn, n WHERE CAST(strftime('%s', a.date) AS INTEGER) BETWEEN $__from / 1000 AND $__to / 1000 GROUP BY a.rn ORDER BY a.date",
-     "queryText": "WITH r AS ( SELECT date, actual > COALESCE(served_upper, upper) AS above, actual < COALESCE(served_lower, lower) AS below, ROW_NUMBER() OVER (ORDER BY date) AS rn FROM monitoring ), n AS (SELECT COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) AS n) SELECT CAST(strftime('%s', a.date) AS INTEGER) AS time, CASE WHEN COUNT(*) = n.n THEN SUM(b.above) END AS above, CASE WHEN COUNT(*) = n.n AND json_extract((SELECT value FROM state WHERE key = 'policy'), '$.lower_misses') IS NOT NULL THEN SUM(b.below) END AS below, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.upper_misses') AS \"limit above\", json_extract((SELECT value FROM state WHERE key = 'policy'), '$.lower_misses') AS \"limit below\" FROM r a JOIN r b ON b.rn BETWEEN a.rn - (SELECT n FROM n) + 1 AND a.rn, n WHERE CAST(strftime('%s', a.date) AS INTEGER) BETWEEN $__from / 1000 AND $__to / 1000 GROUP BY a.rn ORDER BY a.date",
+     "rawQueryText": "WITH r AS ( SELECT date, actual > COALESCE(served_upper, upper) AS above, actual < COALESCE(served_lower, lower) AS below, ROW_NUMBER() OVER (ORDER BY date) AS rn FROM monitoring ), n AS (SELECT COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) AS n) SELECT CAST(strftime('%s', a.date) AS INTEGER) AS time, CASE WHEN COUNT(*) = n.n THEN SUM(b.above) END AS above, CASE WHEN COUNT(*) = n.n THEN SUM(b.below) END AS below, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.upper_misses') AS \"limit above\", json_extract((SELECT value FROM state WHERE key = 'policy'), '$.lower_misses') AS \"limit below\" FROM r a JOIN r b ON b.rn BETWEEN a.rn - (SELECT n FROM n) + 1 AND a.rn, n WHERE CAST(strftime('%s', a.date) AS INTEGER) BETWEEN $__from / 1000 AND $__to / 1000 GROUP BY a.rn ORDER BY a.date",
+     "queryText": "WITH r AS ( SELECT date, actual > COALESCE(served_upper, upper) AS above, actual < COALESCE(served_lower, lower) AS below, ROW_NUMBER() OVER (ORDER BY date) AS rn FROM monitoring ), n AS (SELECT COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) AS n) SELECT CAST(strftime('%s', a.date) AS INTEGER) AS time, CASE WHEN COUNT(*) = n.n THEN SUM(b.above) END AS above, CASE WHEN COUNT(*) = n.n THEN SUM(b.below) END AS below, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.upper_misses') AS \"limit above\", json_extract((SELECT value FROM state WHERE key = 'policy'), '$.lower_misses') AS \"limit below\" FROM r a JOIN r b ON b.rn BETWEEN a.rn - (SELECT n FROM n) + 1 AND a.rn, n WHERE CAST(strftime('%s', a.date) AS INTEGER) BETWEEN $__from / 1000 AND $__to / 1000 GROUP BY a.rn ORDER BY a.date",
      "timeColumns": [
       "time"
      ]
@@ -1372,7 +1335,7 @@
    }
   },
   {
-   "id": 13,
+   "id": 14,
    "type": "timeseries",
    "title": "PSI demand${psi_window}",
    "description": "Population stability index of the last window of demand against the training reference, at each weekly check, and the warning / critical limits.",
@@ -1382,7 +1345,7 @@
    },
    "gridPos": {
     "x": 12,
-    "y": 20,
+    "y": 22,
     "w": 12,
     "h": 7
    },
@@ -1513,7 +1476,7 @@
    }
   },
   {
-   "id": 14,
+   "id": 15,
    "type": "timeseries",
    "title": "Night duration (s)",
    "description": "Seconds each nightly run took, by forecast date. Crosses are failed attempts (at the time they ran) and interrupted attempts (at 0).",
@@ -1523,7 +1486,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 27,
+    "y": 29,
     "w": 24,
     "h": 6
    },
@@ -1651,7 +1614,7 @@
    }
   },
   {
-   "id": 15,
+   "id": 16,
    "type": "table",
    "title": "Decisions",
    "description": "Model decisions up to the day shown, newest first. candidate / champion are mean pinball over the days scored; delta is the candidate against the champion (negative is better). trigger is what started the candidate (alert rule, schedule) or the manual reason.",
@@ -1661,7 +1624,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 33,
+    "y": 35,
     "w": 24,
     "h": 10
    },
@@ -1868,7 +1831,7 @@
    }
   },
   {
-   "id": 16,
+   "id": 17,
    "type": "table",
    "title": "Flow runs",
    "description": "Nightly flow runs in the time range, failed first, then interrupted, then newest. logs opens the Prefect run with its log (Production only, when the run has an id).",
@@ -1878,7 +1841,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 43,
+    "y": 45,
     "w": 24,
     "h": 8
    },

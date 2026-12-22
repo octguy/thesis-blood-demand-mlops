@@ -720,11 +720,12 @@ def test_replay_shows_date_play_and_latest_and_tucks_the_rest_away(monkeypatch):
     assert not app.exception
     shown, tucked = controls(app)
     assert shown == ["Môi trường", "Mới nhất", "Ngày phát lại", "Phát"]  # environment, Latest, Date, Play
-    assert set(tucked) == {"Tốc độ tua", "Tua lùi", "Tua nhanh", "−1 ngày", "+1 ngày", "+7 ngày", "Về đầu", "Sự kiện kế"}
+    assert tucked == ["Tốc độ", "Sự kiện kế"]  # the timeline already goes to any day
     assert "Hướng dẫn phát lại" not in [e.label for e in app.expander]  # no tutorial text
     next(b for b in app.button if b.label == "Phát").click().run()
     assert controls(app)[0][-1] == "Tạm dừng"
-    next(b for b in app.button if b.label == "+1 ngày").click().run()  # still reachable behind the expander
+    app.selectbox[0].set_value(5).run()  # changing the speed while playing takes effect at once
+    assert app.session_state["bc_transport"][2] == 5
     assert not app.exception
 
 

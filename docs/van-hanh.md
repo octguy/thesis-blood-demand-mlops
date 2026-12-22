@@ -47,7 +47,7 @@ Mọi thông số (hiệu chỉnh khoảng, ngưỡng giám sát, lịch train l
 | MLflow bàn làm việc | thí nghiệm, nghiên cứu, Dev 2018 | kỹ sư ML |
 | Prefect | từng lượt chạy đêm và nhật ký | kỹ sư |
 
-Liên kết Grafana trên trang dự báo mở đúng kho (biến `Store`) và đúng khoảng ngày đang xem. Các ô trạng thái có `latest` ở tiêu đề luôn là trạng thái hiện tại, không theo ngày.
+Liên kết Grafana trên trang dự báo mở đúng dashboard (**Operations · Prod** hoặc **Operations · Dev**) và đúng khoảng ngày đang xem. Hàng **Now** (các ô có `latest` ở tiêu đề) luôn là trạng thái hiện tại, không theo ngày.
 
 **Cảnh báo bảo mật:** các máy chủ này không có đăng nhập và chỉ nghe trên `127.0.0.1`. Ai mở được Grafana đều truy vấn được toàn bộ kho vận hành (chỉ đọc), và ai tới được cổng API đều đọc được `/export.zip`. Giữ chúng ở `127.0.0.1`, hoặc đặt sau một lớp đăng nhập nếu mở ra ngoài.
 
@@ -120,7 +120,7 @@ Production chạy theo lịch mỗi đêm; không có nút chạy tay và ngư�
 | Nhật ký một đêm lỗi | Grafana, bảng **Flow runs** (đêm lỗi xếp đầu), cột `logs` mở thẳng lượt Prefect đó; hoặc `./demo open` → Prefect → Runs → lượt `nightly` → tab Logs |
 | Nhật ký dòng lệnh của scheduler | `./demo logs scheduler` |
 
-Cột `logs` chỉ có cho Production và khi có `BLOODCAST_PREFECT_URL` (lớp phủ demo đã đặt); lượt Dev hoặc lượt không có mã lượt chạy thì không có liên kết.
+Cột `logs` chỉ có cho Production và khi có `BLOODCAST_PREFECT_URL` (lớp phủ demo đã đặt); lượt không có mã lượt chạy thì không có liên kết. Dashboard Dev không có bảng này vì Dev không chạy theo lịch.
 
 Chi tiết ba lệnh đầu:
 
