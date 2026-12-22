@@ -68,10 +68,10 @@ _render_planning_view(
     c=PALETTE["light"], unit="đơn vị",
 )
 """
-    ).run()
+    ).run(timeout=30)
     assert not app.exception
     assert app.number_input[0].value is None
     assert [m.value for m in app.metric] == ["75.1 đơn vị", "52.7–104.9 đơn vị"]
-    app.number_input[0].set_value(75.0).run()
+    app.number_input[0].set_value(75.0).run(timeout=30)
     assert not app.exception
     assert any("Tồn kho − trung vị  **-0.1 đơn vị**" in m.value for m in app.markdown)

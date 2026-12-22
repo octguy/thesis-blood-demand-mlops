@@ -175,7 +175,7 @@ def test_alias_failure_is_recovered_from_committed_state(ops_config, monkeypatch
     cfg, tmp = ops_config
     db = tmp / "recovery.db"
     ctx = load_context(cfg, store_path=db)
-    monkeypatch.setattr(ctx.registry, "train_and_register", lambda *args: "1")
+    monkeypatch.setattr(ctx.registry, "train_and_register", lambda *args, **kwargs: "1")
 
     def fail(alias, version):
         # The external write may fail even after the operating state is durable.
@@ -210,7 +210,7 @@ def test_replay_uses_served_bounds_and_retries_without_partial_writes(
     ctx.ops["monitoring"]["window_days"] = 2
     ctx.ops["monitoring"]["rules"]["upper_misses"] = 2
     ctx.ops["retraining"].update(schedule_days=None, trigger_rules=[])
-    monkeypatch.setattr(ctx.registry, "train_and_register", lambda *args: "1")
+    monkeypatch.setattr(ctx.registry, "train_and_register", lambda *args, **kwargs: "1")
     monkeypatch.setattr(ctx.registry, "set_alias", lambda *args: None)
     monkeypatch.setattr(ctx.registry, "delete_alias", lambda *args: None)
     days = pd.date_range("2019-01-01", periods=5)
