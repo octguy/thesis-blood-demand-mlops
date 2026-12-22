@@ -1,0 +1,11 @@
+# Mount over /etc/grafana/provisioning/datasources/ in the presenter overlay only. No dashboard reads this source.
+apiVersion: 1
+datasources:
+  - name: Development store
+    uid: bloodcast-dev
+    type: frser-sqlite-datasource
+    access: proxy
+    jsonData:
+      path: /ops/dev_replay_2018.db
+      pathPrefix: "file:"
+      pathOptions: mode=ro&_busy_timeout=5000

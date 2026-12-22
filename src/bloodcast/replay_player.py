@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from datetime import date
 from bisect import bisect_right
 from time import monotonic
 from typing import Any
@@ -64,7 +65,7 @@ def _fetch_presets(client, token: str) -> list[dict[str, Any]]:
 def _summarize_step_feedback(res: dict[str, Any], rules) -> str:
     n = res.get("days_stepped", 0)
     if n == 0:
-        return "Replay đã tới ngày cuối cùng của năm 2018."
+        return "Replay đã tới ngày cuối cùng."
     parts = [f"Đã chạy **+{n} ngày** (tới `{res.get('to_date')}`)."]
     evs = res.get("events") or []
     als = res.get("alerts") or []
@@ -417,49 +418,50 @@ def _transport_controls(bundle, frame, direction):
         )
         if state.pop("bc_seek_changed", False):
             st.rerun()
-    speed = st.selectbox(
-        "Tốc độ tua", _SPEEDS, index=2, format_func=lambda n: f"{n} ngày/s"
-    )
-
-    rewind, play, forward = st.columns(3)
-    if rewind.button("Tua lùi", disabled=not frame):
-        state["bc_transport"] = (frame, monotonic(), -speed)
-        st.rerun()
-    if play.button("Tạm dừng" if direction else "Phát", disabled=not last):
+    if st.button("Tạm dừng" if direction else "Phát", disabled=not last):
         if direction:
             seek(frame)
         else:
             state["bc_transport"] = (0 if frame == last else frame, monotonic(), 1)
         st.rerun()
-    if forward.button("Tua nhanh", disabled=frame == last):
-        state["bc_transport"] = (frame, monotonic(), speed)
-        st.rerun()
 
-    prev, next_, week = st.columns(3)
-    if prev.button("−1 ngày", disabled=not frame):
-        seek(frame - 1)
-        st.rerun()
-    if next_.button("+1 ngày", disabled=frame == last):
-        seek(frame + 1)
-        st.rerun()
-    if week.button("+7 ngày", disabled=frame == last):
-        seek(frame + 7)
-        st.rerun()
-    reset, event = st.columns(2)
-    if reset.button("Về đầu", disabled=not frame):
-        seek(0)
-        st.rerun()
-    if event.button("Sự kiện kế", disabled=frame == last):
-        seek(_next_event(bundle, frame))
-        st.rerun()
+    with st.expander("Thêm điều khiển"):
+        speed = st.selectbox(
+            "Tốc độ tua", _SPEEDS, index=2, format_func=lambda n: f"{n} ngày/s"
+        )
+        rewind, forward = st.columns(2)
+        if rewind.button("Tua lùi", disabled=not frame):
+            state["bc_transport"] = (frame, monotonic(), -speed)
+            st.rerun()
+        if forward.button("Tua nhanh", disabled=frame == last):
+            state["bc_transport"] = (frame, monotonic(), speed)
+            st.rerun()
+        prev, next_, week = st.columns(3)
+        if prev.button("−1 ngày", disabled=not frame):
+            seek(frame - 1)
+            st.rerun()
+        if next_.button("+1 ngày", disabled=frame == last):
+            seek(frame + 1)
+            st.rerun()
+        if week.button("+7 ngày", disabled=frame == last):
+            seek(frame + 7)
+            st.rerun()
+        reset, event = st.columns(2)
+        if reset.button("Về đầu", disabled=not frame):
+            seek(0)
+            st.rerun()
+        if event.button("Sự kiện kế", disabled=frame == last):
+            seek(_next_event(bundle, frame))
+            st.rerun()
 
 
 def _describe_clock(state) -> str:
+    year = str(state.get("last_run_day") or state.get("ops_start") or "")[:4]
     if state.get("replay_completed"):
-        return "Đã chạy hết dữ liệu 2018. Chạy `./demo reset` rồi `./demo up` để làm lại."
+        return f"Đã chạy hết dữ liệu {year}. Chạy `./demo reset` rồi `./demo up` để làm lại."
     seconds = int(os.getenv("DEMO_SECONDS_PER_DAY", "300"))
     pace = f"{seconds // 60} phút" if seconds % 60 == 0 else f"{seconds} giây"
-    return f"Hệ thống tự chạy trên dữ liệu thật năm 2018. Mỗi {pace} tương ứng một ngày."
+    return f"Hệ thống tự chạy trên dữ liệu thật năm {year}. Mỗi {pace} tương ứng một ngày."
 
 
 def show_overlay(get, render_live, render_snapshot, client, rules):
@@ -504,25 +506,19 @@ def show_overlay(get, render_live, render_snapshot, client, rules):
             snapshot = recorded_snapshot(bundle, frame)
             st.info(
                 f"Demo · Đang xem lại {state.get('bc_env', 'prod').title()} tại dự báo ngày "
-                f"{snapshot['latest']['target_date']}."
+                f"{date.fromisoformat(str(snapshot['latest']['target_date'])[:10]):%d/%m/%Y}."
             )
             render_snapshot(state.get("bc_env", "prod"), snapshot)
 
         with (
             st.container(key="bc_overlay"),
             st.popover(
-                "Demo · Phát lại 2018",
+                "Demo · Phát lại",
                 icon=":material/schedule:",
                 key="bc_clock",
                 on_change="rerun",
             ),
         ):
-            with st.expander("Hướng dẫn phát lại"):
-                st.markdown(
-                    "**Bước 5 · Phát lại.** Chọn môi trường, rồi chọn **Phát lại** "
-                    "để tạm dừng hoặc tua đến ngày cần xem. Chọn **Mới nhất** "
-                    "để trở về dữ liệu hiện tại."
-                )
             env = st.radio(
                 "Môi trường",
                 options,

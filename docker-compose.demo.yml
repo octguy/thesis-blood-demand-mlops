@@ -1,49 +1,65 @@
-# Demo overlay. The base file is the whole product and runs without this one. The overlay adds
-# only what a real deployment does not have: a faster clock over recorded 2018 data, a Dev store
-# to experiment on, and the presenter panel on top of the same web page.
+# Lớp phủ demo. Tệp gốc là toàn bộ sản phẩm và chạy được khi không có tệp này. Lớp phủ chỉ thêm những thứ mà một bản
+# triển khai thật không có: đồng hồ chạy nhanh, môi trường Dev để thử, và bảng điều khiển người trình bày trên cùng
+# trang web.
 #
-# Dev writes require BLOODCAST_PRESENTER_KEY in the API environment (private env_file override).
-# Each store has one writer: the product scheduler writes Production, `DemoController` (inside
-# `api`) writes `/ops/dev_replay_2018.db`.
+# Production bắt đầu từ kho TRỐNG: dịch vụ bootstrap đo mức tham chiếu rồi scheduler chạy mỗi đêm một lượt `nightly`
+# của Prefect, mỗi DEMO_SECONDS_PER_DAY giây một đêm. Cấu hình Production là PROD_CONFIG (mặc định
+# configs/public/ops_zenodo_prod2019.yaml, file có trong image). Không có lịch sử dựng sẵn.
 #
-# On a personal machine, run `./demo up`. It creates the presenter key and the stores, starts
-# this overlay in its own Compose project and checks the result.
+# Mỗi kho có một nơi ghi: scheduler (qua Prefect) ghi Production; `DemoController` (trong `api`) ghi Dev
+# `/ops/dev_replay_2018.db`. Ghi vào Dev cần BLOODCAST_PRESENTER_KEY.
 #
-# Manual equivalent for another project name or image:
+# Trên máy này chạy ./demo up: nó tạo khóa, kho Dev, khởi động lớp phủ trong project Compose riêng và kiểm tra.
+# Cách thủ công tương đương với project và image khác:
 #   docker compose -f docker-compose.yml -f docker-compose.demo.yml run --rm --no-deps api \
 #     python tools/init_demo_env.py --config configs/public/ops_zenodo_dev2018.yaml \
-#     --out-dir /ops --prod-milestone 2018-09-30 --dev-milestone 2018-04-25
+#     --out-dir /ops --dev-milestone 2018-04-25
 #   docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --no-build
 
 services:
   bootstrap:
     environment:
-      OPS_CONFIG: /ops/prod_zenodo_2018.yaml
+      BLOODCAST_ALLOW_DIRTY: ${ALLOW_DIRTY:-}
+      BLOODCAST_RELEASE_NOTE: ${BLOODCAST_RELEASE_NOTE:-}
+      OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}
 
   scheduler:
     environment:
-      OPS_CONFIG: /ops/prod_zenodo_2018.yaml
+      BLOODCAST_ALLOW_DIRTY: ${ALLOW_DIRTY:-}
+      OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}
       OPS_MODE: demo
-      DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-300}
+      DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-60}
 
   api:
     environment:
-      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_TRACKING_URI: http://mlflow-dev:5000   # Dev ghi vào bàn làm việc, không bao giờ vào MLflow Production
       BLOODCAST_STORE_DIR: /ops
-      BLOODCAST_DB: /ops/prod_zenodo_2018.db
+      # API chọn kho Production theo store_name của cấu hình này, nên đổi PROD_CONFIG là đổi cả kho.
+      OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}
+      BLOODCAST_DB: ""
       BLOODCAST_DEV_DB: /ops/dev_replay_2018.db
       BLOODCAST_DEV_SEED_DB: /ops/dev_replay_2018_seed.db
       BLOODCAST_DEV_CONFIG: configs/public/ops_zenodo_dev2018.yaml
+      BLOODCAST_PREFECT_URL: http://127.0.0.1:${PREFECT_PORT:-4200}
       BLOODCAST_DEMO_CONTROLS: "1"
       BLOODCAST_DEMO_OVERLAY: "1"
     volumes:
       - ops-data:/ops
       - ./data/external/zenodo_procurement:/app/data/external/zenodo_procurement:ro
     depends_on:
-      mlflow: {condition: service_healthy}
+      mlflow-dev: {condition: service_healthy}
       bootstrap: {condition: service_completed_successfully}
 
   dashboard:
     environment:
+      BLOODCAST_PREFECT_URL: http://127.0.0.1:${PREFECT_PORT:-4200}
+      OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}
       BLOODCAST_DEMO_OVERLAY: "1"
-      DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-300}
+      DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-60}
+
+  # Nguồn dữ liệu Dev của Grafana chỉ có ở lớp phủ: kho Dev không tồn tại ngoài demo.
+  grafana:
+    environment:
+      BLOODCAST_PREFECT_URL: http://127.0.0.1:${PREFECT_PORT:-4200}
+    volumes:
+      - ./docker/grafana/presenter/datasources/bloodcast-dev.yml:/etc/grafana/provisioning/datasources/bloodcast-dev.yml:ro

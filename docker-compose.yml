@@ -1,8 +1,12 @@
-# Chỉ muốn xem demo: chạy ./demo up (tự tải dữ liệu, tạo khóa và kiểm tra).
-# Chạy từng bước:    docker compose up -d --build
-# Chỉ dùng dữ liệu công khai Zenodo (tải trước vào data/external/zenodo_procurement/, xem tài liệu 03, mục 3.6).
-# Mặc định: năm phát triển 2018 (configs/public/ops_zenodo_dev2018.yaml).
-# Muốn đánh giá lại năm 2019 phải truyền tường minh: OPS_CONFIG=configs/public/ops_zenodo_daily.yaml
+# Hệ thống đầy đủ của sản phẩm: MLflow, Prefect, bootstrap, scheduler, API, dashboard, Prometheus, Grafana.
+# Chỉ muốn xem bản demo trên máy này: chạy ./demo up (tên project, image, volume và cổng riêng, tự tải dữ liệu,
+# tự kiểm tra). Tệp này không cần lớp phủ docker-compose.demo.yml để chạy.
+#
+# Triển khai bằng tay (tên project do Compose lấy từ tên thư mục, hoặc đặt bằng --project-name):
+#   cp .env.example .env              # đặt GRAFANA_ADMIN_PASSWORD
+#   docker compose up -d --build
+# Dữ liệu: chỉ nguồn công khai Zenodo (tải trước vào data/external/zenodo_procurement/, xem ./demo up). Mặc định
+# OPS_CONFIG là năm Dev 2018; muốn chạy năm khác phải đặt OPS_CONFIG tường minh.
 #
 # An toàn:
 # - Mọi cổng chỉ mở trên 127.0.0.1 (Docker bỏ qua firewall của máy khi mở cổng ra ngoài). Xem từ máy khác
@@ -10,8 +14,10 @@
 # - Container chỉ thấy thư mục dữ liệu Zenodo (chỉ đọc), không thấy data/raw, mlruns/ hay mlflow.db của repo.
 #
 # Giao diện:  Dashboard http://127.0.0.1:8501 · MLflow http://127.0.0.1:5000 · Prefect http://127.0.0.1:4200
+#             MLflow bàn làm việc http://127.0.0.1:5001 (Production dùng MLflow riêng ở :5000; cả hai không đăng nhập)
 #             API http://127.0.0.1:8000/docs · Grafana http://127.0.0.1:3300 · Prometheus http://127.0.0.1:9090
-# Trước lần đầu: cp .env.example .env và đặt GRAFANA_ADMIN_PASSWORD.
+#             (đổi cổng bằng các biến *_PORT; các liên kết trên dashboard theo đúng các cổng đó)
+# Image bên thứ ba (Prometheus, Grafana) ghim theo digest để chạy lại ra đúng phiên bản đã thử.
 
 x-app: &app
   build:
@@ -29,6 +35,7 @@ x-app: &app
     BLOODCAST_TRACE_PUBLIC: ${BLOODCAST_TRACE_PUBLIC:-1}
 
 services:
+  # Production: mọi lần chạy thật (bootstrap, scheduler, các lệnh bảo trì). Tên dịch vụ giữ nguyên cho bản đã triển khai.
   mlflow:
     <<: *app
     command: >
@@ -43,6 +50,28 @@ services:
       AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-auto}
     ports: ["127.0.0.1:${MLFLOW_PORT:-5000}:5000"]
     volumes: [mlflow-data:/mlflow]
+    networks: [prod]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 10s
+      retries: 12
+
+  # Bàn làm việc của kỹ sư ML: thí nghiệm, nghiên cứu Dev 2018, môi trường Dev. Không dùng chung kho với Production.
+  mlflow-dev:
+    <<: *app
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination ${MLFLOW_DEV_ARTIFACTS_DEST:-/mlflow/artifacts}
+      --allowed-hosts localhost:5000,localhost:${MLFLOW_DEV_PORT:-5001},127.0.0.1:${MLFLOW_DEV_PORT:-5001},mlflow-dev:5000
+    environment:
+      MLFLOW_S3_ENDPOINT_URL: ${MLFLOW_S3_ENDPOINT_URL:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-auto}
+    ports: ["127.0.0.1:${MLFLOW_DEV_PORT:-5001}:5000"]
+    volumes: [mlflow-dev-data:/mlflow]
+    networks: [bench]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
       interval: 10s
@@ -60,6 +89,7 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4200/api/health')"]
       interval: 10s
       retries: 12
+    networks: [prod]
 
   # Chạy một lần: đo mức tham chiếu, train champion đầu tiên. Đã có trạng thái thì bỏ qua (an toàn khi up lại).
   bootstrap:
@@ -75,6 +105,7 @@ services:
     depends_on:
       mlflow: {condition: service_healthy}
       prefect-server: {condition: service_healthy}
+    networks: [prod]
 
   # Scheduler: mỗi DEMO_SECONDS_PER_DAY giây là một "đêm" của năm cấu hình trong OPS_CONFIG (chế độ demo).
   scheduler:
@@ -90,10 +121,20 @@ services:
       - ./data/external/zenodo_procurement:/app/data/external/zenodo_procurement:ro
     depends_on:
       bootstrap: {condition: service_completed_successfully}
+    networks: [prod]
 
   api:
     <<: *app
     command: uvicorn bloodcast.api:app --host 0.0.0.0 --port 8000
+    environment:
+      <<: *env
+      MLFLOW_TRACKING_URI: http://mlflow-dev:5000   # API không bao giờ cần MLflow Production (chỉ đọc kho SQLite)
+      BLOODCAST_MLFLOW_DEV_URL: ${BLOODCAST_MLFLOW_DEV_URL:-http://127.0.0.1:${MLFLOW_DEV_PORT:-5001}}
+      # Địa chỉ mà trình duyệt mở được, dùng cho các liên kết trên dashboard. Liên kết Prefect (thao tác vận hành) mặc định tắt
+      # vì bản triển khai gốc có thể công khai; lớp phủ demo bật nó.
+      BLOODCAST_PREFECT_URL: ${BLOODCAST_PREFECT_URL:-}
+      BLOODCAST_GRAFANA_URL: ${BLOODCAST_GRAFANA_URL:-http://127.0.0.1:${GRAFANA_PORT:-3300}}
+      BLOODCAST_MLFLOW_URL: ${BLOODCAST_MLFLOW_URL:-http://127.0.0.1:${MLFLOW_PORT:-5000}}
     ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
     volumes:
       - ops-data:/ops:ro
@@ -104,22 +145,29 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 15s
       retries: 8
+    networks: [front, bench]
 
   dashboard:
     <<: *app
     command: >
       streamlit run src/bloodcast/dashboard.py --server.address 0.0.0.0 --server.port 8501
-      --server.headless true --browser.gatherUsageStats false --client.toolbarMode viewer
+      --server.headless true --browser.gatherUsageStats false --client.toolbarMode minimal
     environment:
+      <<: *env
+      MLFLOW_TRACKING_URI: http://mlflow-dev:5000
+      BLOODCAST_MLFLOW_DEV_URL: ${BLOODCAST_MLFLOW_DEV_URL:-http://127.0.0.1:${MLFLOW_DEV_PORT:-5001}}
       BLOODCAST_API_URL: http://api:8000
-      # Địa chỉ mà trình duyệt mở được, dùng cho các liên kết trên dashboard.
+      # Địa chỉ mà trình duyệt mở được (theo các cổng *_PORT), dùng cho các liên kết trên dashboard.
+      BLOODCAST_PREFECT_URL: ${BLOODCAST_PREFECT_URL:-}
+      BLOODCAST_GRAFANA_URL: ${BLOODCAST_GRAFANA_URL:-http://127.0.0.1:${GRAFANA_PORT:-3300}}
       BLOODCAST_MLFLOW_URL: ${BLOODCAST_MLFLOW_URL:-http://127.0.0.1:${MLFLOW_PORT:-5000}}
     ports: ["127.0.0.1:${DASHBOARD_PORT:-8501}:8501"]
     depends_on:
       api: {condition: service_started}
+    networks: [front]
 
   prometheus:
-    image: prom/prometheus:v2.55.1
+    image: prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3
     restart: unless-stopped
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
     ports: ["127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"]
@@ -128,9 +176,14 @@ services:
       - ./docker/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
     depends_on: [api]
+    networks: [front]
 
+  # Grafana: giám sát vận hành. Image dựng từ docker/grafana (Grafana ghim digest + plugin SQLite đã kiểm tra SHA-256), đọc kho
+  # vận hành ở chế độ chỉ đọc. Ai mở được Grafana đều truy vấn được toàn bộ kho vận hành: giữ ở 127.0.0.1 hoặc sau đăng nhập.
   grafana:
-    image: grafana/grafana:11.3.1
+    build:
+      context: docker/grafana
+    image: ${BLOODCAST_GRAFANA_IMAGE:-bloodcast-grafana:local}
     restart: unless-stopped
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Đặt GRAFANA_ADMIN_PASSWORD trong file .env (xem .env.example)}
@@ -138,17 +191,54 @@ services:
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/bloodcast.json
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /tmp/dashboards/operations.json
+      BLOODCAST_MLFLOW_URL: ${BLOODCAST_MLFLOW_URL:-http://127.0.0.1:${MLFLOW_PORT:-5000}}
+      # Liên kết từ bảng lượt chạy sang Prefect: mặc định tắt như trên dashboard; lớp phủ demo bật.
+      BLOODCAST_PREFECT_URL: ${BLOODCAST_PREFECT_URL:-}
+      # Khoảng thời gian mặc định của dashboard (năm vận hành trong cấu hình; ./demo tự điền). Trống: một năm gần nhất.
+      # `store_name` của cấu hình vận hành (./demo tự điền); mặc định khớp với OPS_CONFIG mặc định.
+      BLOODCAST_STORE_NAME: ${BLOODCAST_STORE_NAME:-public_zenodo_dev2018}
+      BLOODCAST_PERIOD_START: ${BLOODCAST_PERIOD_START:-}
+      BLOODCAST_PERIOD_END: ${BLOODCAST_PERIOD_END:-}
     ports: ["127.0.0.1:${GRAFANA_PORT:-3300}:3000"]
     volumes:
-      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      # Từng tệp một, để lớp phủ thêm nguồn dữ liệu Dev bên cạnh mà không phải ghi vào thư mục của repo.
+      - ./docker/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./docker/grafana/provisioning/datasources/prometheus.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ./docker/grafana/provisioning/datasources/bloodcast-prod.yml:/etc/grafana/provisioning/datasources/bloodcast-prod.yml:ro
+      - ./docker/grafana/dashboards:/etc/bloodcast/dashboards:ro
       - grafana-data:/var/lib/grafana
+      - ops-data:/ops:ro
     depends_on: [prometheus]
+    networks: [front]
+
+  # Sao lưu và khôi phục (./demo backup, ./demo restore): chạy một lần, thấy cả ba volume dữ liệu. Không thuộc `up`.
+  maintenance:
+    <<: *app
+    profiles: ["maintenance"]
+    restart: "no"
+    command: ["python", "-m", "bloodcast.ops.store", "verify"]
+    volumes:
+      - ops-data:/ops
+      - mlflow-data:/mlflow
+      - prefect-data:/prefect
+      - mlflow-dev-data:/mlflow-dev
+    environment:
+      <<: *env
+      GRAFANA_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+    networks: [prod, bench, front]
+
+# prod: Production (MLflow, Prefect, scheduler). bench: bàn làm việc ML. front: API, dashboard, giám sát. API không
+# thấy MLflow Production; scheduler không thấy bàn làm việc.
+networks:
+  prod:
+  bench:
+  front:
 
 volumes:
   prometheus-data:
   grafana-data:
   mlflow-data:
+  mlflow-dev-data:
   prefect-data:
   ops-data:

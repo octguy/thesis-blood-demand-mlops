@@ -1,0 +1,13 @@
+# The Production store, read-only. `mode=ro` plus a read-only volume: Grafana cannot create a file, a journal or a lock
+# file in the store directory. The store uses SQLite's default rollback journal: a read takes a short shared lock, the
+# nightly commit waits for it, and a reader never sees half of a night.
+apiVersion: 1
+datasources:
+  - name: Production store
+    uid: bloodcast-prod
+    type: frser-sqlite-datasource
+    access: proxy
+    jsonData:
+      path: /ops/$BLOODCAST_STORE_NAME.db
+      pathPrefix: "file:"
+      pathOptions: mode=ro&_busy_timeout=5000

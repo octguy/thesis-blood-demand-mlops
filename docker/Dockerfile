@@ -1,6 +1,9 @@
 # Một image cho mọi dịch vụ (MLflow, Prefect, scheduler, API, dashboard): cùng phiên bản thư viện ở mọi nơi.
-# Tách cài thư viện Python (deps) khỏi runtime để CI giữ cache pip install mà vẫn luôn lấy bản vá OS mới nhất.
-FROM python:3.12-slim-bookworm AS deps
+# Image gốc ghim theo digest của danh sách manifest (dùng được cho cả amd64 và arm64) và thư viện cài bằng
+# requirements.lock.txt kèm hash, nên cùng commit dựng ra cùng nội dung Python và hệ điều hành.
+# Đánh đổi: không còn `apt-get upgrade`, nên bản vá bảo mật Debian chỉ vào khi đổi digest (kiểm tra mỗi tháng,
+# lấy digest mới bằng `docker buildx imagetools inspect python:3.12-slim-bookworm`).
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS deps
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -11,15 +14,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN python -m venv /opt/venv
 
 WORKDIR /app
-COPY requirements.lock.txt docker/requirements.services.txt ./
-RUN pip install -r requirements.lock.txt -r requirements.services.txt && pip check
+# Khóa có hash cho mọi gói, kể cả prefect và streamlit: pip từ chối tệp không khớp hash hoặc gói không có trong khóa.
+COPY requirements.lock.txt ./
+RUN pip install --require-hashes --no-deps -r requirements.lock.txt && pip check
 
-FROM python:3.12-slim-bookworm AS runtime
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS runtime
 
-# CI chạy lại toàn bộ stage cuối này (--no-cache-filter runtime) để luôn lấy bản vá mới nhất từ Debian
-# mà không bị cache của stage sau khôi phục lớp OS cũ.
+# Chỉ thêm libgomp1 (LightGBM và XGBoost cần). Không nâng cấp các gói hệ điều hành khác.
 RUN apt-get -o APT::Update::Error-Mode=any update \
-    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
@@ -44,7 +46,13 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY src ./src
 COPY configs ./configs
-COPY tools/init_demo_env.py tools/check_demo.py ./tools/
+COPY tools/init_demo_env.py tools/check_demo.py tools/track_zenodo.py tools/run_development_studies.py \
+     tools/verify_production.py tools/reproduce_run.py tools/compare_servers.py ./tools/
+# Nghiên cứu 2018 (tools/run_development_studies.py) cần các script chọn biến; không đưa notebook .ipynb vào image.
+COPY notebooks/freeze_predictors.py notebooks/_fit_tracking.py notebooks/_selection_core.py \
+     notebooks/_selection_study.py notebooks/_study_sources.py notebooks/_recovered.py \
+     notebooks/06_retrain_schedule.py notebooks/07_calibration.py notebooks/08_alert_thresholds.py \
+     notebooks/09_threshold_variants.py notebooks/10_decision_hindsight.py ./notebooks/
 RUN pip install --no-deps . \
     && pip check \
     && python -c "import lightgbm, xgboost" \

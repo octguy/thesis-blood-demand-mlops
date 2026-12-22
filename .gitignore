@@ -11,6 +11,7 @@ venv/
 .ipynb_checkpoints/
 .env
 .env.demo
+.env.staging
 
 # --- Dữ liệu: KHÔNG commit dữ liệu bệnh viện lên git (dữ liệu y tế nhạy cảm) ---
 # Dùng DVC hoặc lưu riêng; chỉ giữ lại .gitkeep để giữ cấu trúc thư mục

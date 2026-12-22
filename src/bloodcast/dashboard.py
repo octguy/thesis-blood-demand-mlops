@@ -10,13 +10,9 @@ import httpx
 import pandas as pd
 import streamlit as st
 
-from bloodcast.operator_view import incident_rows, model_links, reading
-
 API = os.environ.get("BLOODCAST_API_URL", "http://127.0.0.1:8000")
 REFRESH = os.environ.get("DASHBOARD_REFRESH", "10s")
 
-TAB_DAILY = "Dự báo ngày"
-TAB_OPS = "Cảnh báo vận hành"
 
 # Màu dự báo, thực tế và các quan sát nằm ngoài khoảng.
 PALETTE = {
@@ -25,20 +21,22 @@ PALETTE = {
         "actual": "#f47230",
         "stockout": "#dc2626",
         "overstock": "#64748b",
+        "warning": "#b45309",
     },
     "dark": {
         "forecast": "#338ced",
         "actual": "#e76624",
         "stockout": "#f87171",
         "overstock": "#94a3b8",
+        "warning": "#fbbf24",
     },
 }
 
-LEVEL = {"CRITICAL": "🔴 CRITICAL", "WARNING": "🟠 WARNING"}
 RULE = {
     "error_too_high": "Pinball loss cao",
     "coverage_too_low": "Độ phủ gốc thấp",
     "upper_misses": "Vượt cận trên đã hiệu chỉnh",
+    "lower_misses": "Nhu cầu thấp hơn khoảng dự báo",
     "demand_drift": "PSI drift nhu cầu",
 }
 _VN_WEEKDAYS = [
@@ -242,7 +240,8 @@ def assess_operational_trust(
 
     coverage = f"{cov:.0%} ({round(cov * n)}/{n} ngày)" if cov is not None else "—"
     target = summary.get("nominal_coverage", 0.8)
-    message = f"Mục tiêu {target:.0%} · Thực tế {coverage} · Vượt cận trên {misses}/{n} ngày"
+    lows = int(summary.get("lower_misses") or 0)
+    message = f"Mục tiêu {target:.0%} · Thực tế {coverage} · Vượt cận trên {misses}/{n} · dưới cận dưới {lows}/{n} ngày"
     if active_alerts:
         message += " · Cảnh báo đang mở: " + ", ".join(sorted(RULE.get(rule, rule) for rule, _ in active_alerts))
     return {
@@ -526,7 +525,7 @@ def _render_planning_view(
         if summary["target_dt"].normalize() < today:
             st.warning(
                 f"**Dữ liệu dự báo chưa cập nhật đến hôm nay:** ngày mục tiêu gần nhất là "
-                f"`{dt_txt}` (hôm nay `{today.strftime('%d/%m/%Y')}`). Kiểm tra lại scheduler trước khi tham khảo."
+                f"`{dt_txt}` (hôm nay `{today.strftime('%d/%m/%Y')}`). Lần chạy đêm đang chậm nên số liệu có thể chưa phải bản mới nhất."
             )
 
     # Target-date demand forecast.
@@ -544,14 +543,11 @@ def _render_planning_view(
         estimate.metric("Dự báo trung vị", f"{mid:.1f} {unit}", delta_q50, delta_color="off")
         interval.metric("Khoảng dự báo", f"{lo:.1f}–{hi:.1f} {unit}")
 
-        cap_parts = []
         if summary["same_dow_mean"] is not None and summary["same_dow_count"] > 0:
-            cap_parts.append(
+            st.caption(
                 f"TB {summary['same_dow_count']} {summary['target_weekday']} gần nhất: "
                 f"**{summary['same_dow_mean']:.0f} {unit}**"
             )
-        cap_parts.append(f"Độ rộng **{hi - lo:.1f} {unit}**")
-        st.caption(" · ".join(cap_parts))
 
         with st.expander("Đối chiếu số liệu với tồn kho hiện có (tham khảo)"):
             stock = st.number_input(
@@ -589,7 +585,7 @@ def _render_planning_view(
     # 3. 28-day Observed Forecast Reliability (plain real units)
     st.markdown("#### Đối chiếu gần đây")
     if summary["n_days"] > 0:
-        r1, r2, r3, r4 = st.columns(4)
+        r1, r2, r3 = st.columns(3)
         n = summary["n_days"]
         r1.metric(
             f"Sai số tuyệt đối TB ({n} ngày)",
@@ -610,14 +606,6 @@ def _render_planning_view(
             f"{summary['lower_misses']} / {n} ngày",
             f"Mức dự kiến {(1 - summary['nominal_coverage']) / 2:.0%}",
             delta_color="off",
-        )
-        cov = summary["served_coverage"]
-        nom = summary["nominal_coverage"]
-        r4.metric(
-            "Trong khoảng dự báo",
-            f"{cov:.0%}",
-            f"{(cov - nom) * 100:+.0f} điểm % so với mục tiêu {nom:.0%}",
-            help=f"Độ rộng khoảng dự báo trung bình: {summary['avg_served_width']:.1f} {unit}/ngày.",
         )
     else:
         st.caption("Chưa có dữ liệu thực tế đối chiếu để tính độ tin cậy 28 ngày.")
@@ -652,81 +640,26 @@ def _render_planning_view(
         )
 
     # 5. 14-day Operational Reconciliation Ledger
-    lh1, lh2 = st.columns([4, 1])
-    with lh1:
-        st.subheader("Sổ đối chiếu 14 ngày gần nhất")
+    st.subheader("Sổ đối chiếu 14 ngày gần nhất")
     ledger = build_operational_ledger(mon_full, days=14)
     if len(ledger):
-        with lh2:
-            st.download_button(
-                "⬇ Xuất CSV",
-                data=ledger.to_csv(index=False).encode("utf-8-sig"),
-                file_name=f"bloodcast_doi_chieu_{env}_{latest['target_date']}.csv",
-                mime="text/csv",
-                width="stretch",
-            )
-        st.dataframe(ledger, hide_index=True, width="stretch")
+        st.dataframe(ledger, hide_index=True, width="stretch")  # the table's own toolbar downloads it as CSV
     else:
         st.caption("Chưa có ngày nào có số thực tế để đối chiếu.")
 
 
-def _render_system(state: dict) -> None:
-    parts = []
-    if champion := state.get("champion"):
-        link = model_links(state, champion).get("model")
-        parts.append(f"Model đang dùng: **[v{champion}]({link})**" if link else f"Model đang dùng: **v{champion}**")
-    if challenger := state.get("challenger"):
-        done, total = len(state.get("shadow_scores") or []), state.get("shadow_days")
-        parts.append(f"Đang thử song song: **v{challenger}** ({done}/{total} ngày)")
-    if last_run := state.get("last_run_at"):
-        local = pd.Timestamp(last_run).tz_convert("Asia/Ho_Chi_Minh")
-        parts.append(f"Lần chạy gần nhất: **{local:%H:%M %d/%m/%Y}**")
-    if parts:
-        st.markdown(" · ".join(parts))
+def grafana_link(base: str, env: str, target_date: str, first_date: str | None = None) -> str:
+    """Link to the operations dashboard showing the same store and the same days as the page: the store of `env`, from the
+    first scored day (90 days before the target when there is none) to the end of the target day, UTC."""
+    day = pd.Timestamp(str(target_date)[:10])
+    start = pd.Timestamp(first_date) if first_date else day - pd.Timedelta(days=90)
 
+    def ms(stamp: pd.Timestamp) -> int:
+        return int(stamp.tz_localize("UTC").timestamp() * 1000)
 
-def _render_alerts(state: dict, alerts: pd.DataFrame) -> None:
-    _render_system(state)
-    if paused := state.get("automation_paused"):
-        st.info(
-            f"Việc tự động đổi model đang tạm dừng từ {pd.Timestamp(paused['since']):%d/%m/%Y} "
-            f"({paused['operator']}: {paused['reason']}). Dự báo vẫn chạy mỗi ngày."
-        )
-    st.subheader("Cảnh báo đang mở")
-    incidents = state.get("incidents") or []
-    active = state.get("active_alerts") or []
-    if incidents:
-        st.dataframe(incident_rows(incidents, state.get("policy") or {}), hide_index=True, width="stretch")
-    elif active:
-        st.caption(" · ".join(f"{level} {RULE.get(rule, rule)}" for rule, level in active))
-    else:
-        st.caption("Không có cảnh báo đang mở.")
-
-    st.subheader("Lịch sử cảnh báo")
-    if len(alerts):
-        st.dataframe(
-            [{"Ngày": a["date"], "Mức độ": LEVEL.get(a["level"], a["level"]),
-              "Quy tắc": RULE.get(a["rule"], a["rule"]),
-              "Khi phát cảnh báo": reading(a["rule"], a.get("value"), a.get("threshold"))}
-             for a in alerts.to_dict("records")],
-            hide_index=True, width="stretch",
-        )
-    else:
-        st.caption("Chưa có cảnh báo nào được ghi nhận.")
-
-
-def _render_tour() -> None:
-    with st.popover("Hướng dẫn sử dụng", icon=":material/help:"):
-        st.markdown(
-            "1. **Dự báo ngày.** Xem ngày mục tiêu, trung vị, khoảng dự báo "
-            "và ngày cuối có số thực tế. Đọc cảnh báo độ tin cậy trước khi tham khảo.\n"
-            "2. **Đối chiếu tồn kho.** Mở phần đối chiếu và nhập tồn kho khả dụng "
-            "để xem chênh lệch với trung vị và hai cận.\n"
-            "3. **Xem diễn biến.** Chọn khoảng ngày trên biểu đồ và dùng sổ đối chiếu "
-            "để kiểm tra số thực tế từng ngày.\n"
-            "4. **Kiểm tra cảnh báo.** Mở tab Cảnh báo vận hành để xem "
-            "sự cố đang mở và lịch sử."
-        )
+    end = ms(day + pd.Timedelta(days=1)) - 1
+    return (f"{base.rstrip('/')}/d/bloodcast-operations/operations?orgId=1"
+            f"&var-env=bloodcast-{env}&from={ms(start)}&to={end}")
 
 
 def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
@@ -755,23 +688,11 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
         source_label = f"{source_label} · Tổng cấp cứu và thường" if source_label else "Tổng cấp cứu và thường"
     if source_label:
         st.caption(source_label)
-    _render_tour()
-
-    # True native 2-tab layout (0 ms client-side switch, zero rerun)
-    tab_daily, tab_ops = st.tabs([TAB_DAILY, TAB_OPS])
-    with tab_daily:
-        _render_planning_view(
-            env,
-            state,
-            latest,
-            mon_full,
-            alerts,
-            c,
-            unit,
-            last_scored_date=last_scored_date,
-        )
-    with tab_ops:
-        _render_alerts(state, alerts)
+    grafana = os.environ.get("BLOODCAST_GRAFANA_URL", "").strip()
+    if grafana.startswith(("https://", "http://")):
+        first = mon_full["date"].min().strftime("%Y-%m-%d") if len(mon_full) else None
+        st.markdown(f"[Vận hành (Grafana)]({grafana_link(grafana, env, latest['target_date'], first)})")
+    _render_planning_view(env, state, latest, mon_full, alerts, c, unit, last_scored_date=last_scored_date)
 
 
 def _render_live(env: str) -> None:
