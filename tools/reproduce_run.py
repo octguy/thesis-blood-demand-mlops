@@ -12,6 +12,7 @@ Two kinds of run are understood.
   logged model's predictions, and recompute the logged backtest metrics from predictions.csv.
 - Evaluation or gate run (inputs.csv, configuration.json, predictions.csv): rebuild every refit fold from
   inputs.csv, retrain on rows before the fold, compare the candidate predictions, recompute the pinball.
+  The initial validation run names the training run that holds these files (tag evidence_run_id).
 
 Column types are lost in CSV; for a registered model they are taken from the model signature. A run that lacks
 what is needed gets a clear message and exit code 2. Exit code 1 means any difference above the tolerance, in the
@@ -216,6 +217,11 @@ def main():
         run_id = args.run_id
     run = client.get_run(run_id)
     print(f"run {run_id} ({run.info.run_name}) status {run.info.status}")
+    evaluation, evidence_id = None, run.data.tags.get("evidence_run_id")
+    if evidence_id and evidence_id != run_id:  # the initial validation keeps its files in the training run it led to
+        print(f"evidence is in run {evidence_id}")
+        evaluation, run_id = run, evidence_id
+        run = client.get_run(run_id)
     p = run.data.params
     if p.get("git_head"):
         print(f"release {p['git_head'][:12]} dirty={p.get('git_dirty')} config {str(p.get('config_sha256'))[:12]} data {str(p.get('data_sha256'))[:12]}")
@@ -224,7 +230,9 @@ def main():
             folder = Path(client.download_artifacts(run_id, "", tmp))
         except Exception as exc:  # noqa: BLE001
             need(False, f"artifacts cannot be downloaded ({type(exc).__name__})")
-        if (folder / "training.csv").exists():
+        if evaluation is not None:
+            ok = reproduce_evaluation_run(evaluation, folder)
+        elif (folder / "training.csv").exists():
             ok = reproduce_model_run(client, run, folder, args.tracking_uri, args.model, args.version)
         elif (folder / "inputs.csv").exists():
             ok = reproduce_evaluation_run(run, folder)

@@ -174,6 +174,111 @@ def test_decision_scores_are_stored_unrounded(history):
             assert d[f"{role}_pinball"] == pytest.approx(np.mean(loss), abs=1e-12)
 
 
+def _production_runs(history, origin):
+    client = history["client"]
+    exp = client.get_experiment_by_name(PRODUCTION_EXPERIMENT)
+    runs = client.search_runs([exp.experiment_id], f"tags.origin = '{origin}'", max_results=500)
+    assert runs
+    return runs
+
+
+def test_daily_record_of_a_version_holds_every_night_measure(history):
+    client = history["client"]
+    con = sqlite3.connect(history["tmp"] / "ops" / "t.db")
+    con.row_factory = sqlite3.Row
+    start, seen = pd.Timestamp("2019-01-01"), {k: 0 for k in ("daily_psi", "daily_open_alerts")}
+    for run in _production_runs(history, "version_daily"):
+        def points(name):
+            return {p.step: p.value for p in client.get_metric_history(run.info.run_id, name)}
+
+        rows = con.execute("SELECT * FROM monitoring WHERE model_version = ? AND actual IS NOT NULL",
+                           (run.data.tags["production_version"],)).fetchall()
+        step = {r["date"]: (pd.Timestamp(r["date"]) - start).days for r in rows}
+        for metric, column in (("daily_pinball", "score"), ("daily_abs_error", "abs_error"),
+                               ("daily_covered", "covered"), ("daily_served_covered", "served_covered")):
+            assert points(metric) == {step[r["date"]]: r[column] for r in rows}, metric
+        nights = {r["forecast_date"]: json.loads(r["calibration"])
+                  for r in con.execute("SELECT forecast_date, calibration FROM night_details")}
+        assert points("daily_calibration_offset") == {n: nights[d]["champion"]["q"] for d, n in step.items()}
+        psi = {r["psi_checked_date"]: r["psi_demand"] for r in con.execute(
+            "SELECT * FROM incident_history WHERE psi_demand IS NOT NULL")}
+        assert points("daily_psi") == {n: psi[d] for d, n in step.items() if d in psi}
+        alerts = {str((pd.Timestamp(r["forecast_date"]) - pd.Timedelta(days=1)).date()): len(json.loads(r["incidents"]))
+                  for r in con.execute("SELECT * FROM incident_history")}
+        assert points("daily_open_alerts") == {n: alerts[d] for d, n in step.items()}
+        for name in seen:
+            seen[name] += len(points(name))
+    assert all(seen.values()), seen
+
+
+def test_shadow_decision_keeps_the_days_it_was_taken_on(history, tmp_path):
+    client = history["client"]
+    checked = 0
+    for run in _production_runs(history, "shadow_decision"):
+        for key, path in (("data_sha256", history["tmp"] / "fake.csv"), ("config_sha256", history["cfg"])):
+            assert run.data.params[key] == sha256(Path(path).read_bytes()).hexdigest()
+        if not run.data.metrics["shadow_days"]:
+            continue
+        days = pd.read_csv(client.download_artifacts(run.info.run_id, "shadow_days.csv", str(tmp_path)))
+        assert len(days) == run.data.metrics["shadow_days"]
+        for role in ("champion", "challenger"):
+            loss = [np.mean([max(q * (r.actual - v), (q - 1) * (r.actual - v)) for q, v in zip(
+                (0.1, 0.5, 0.9), (r[f"{role}_lower"], r[f"{role}_forecast"], r[f"{role}_upper"]))])
+                for _, r in days.iterrows()]
+            assert days[f"{role}_pinball"].to_numpy() == pytest.approx(np.array(loss), abs=1e-9)
+            assert run.data.metrics[f"{role}_pinball"] == pytest.approx(np.mean(loss), abs=1e-9)
+        checked += 1
+    assert checked
+
+
+def test_production_runs_declare_their_source(history):
+    digest = sha256((history["tmp"] / "fake.csv").read_bytes()).hexdigest()
+    for origin in ("version_daily", "shadow_decision", "committed_gate"):
+        for run in _production_runs(history, origin):
+            (item,) = run.inputs.dataset_inputs
+            assert digest.startswith(item.dataset.digest) and len(item.dataset.digest) >= 32
+            assert "zenodo.14651033" in item.dataset.source
+
+
+def test_initial_validation_is_reproduced_through_its_training_run(history):
+    client = history["client"]
+    exp = client.get_experiment_by_name("ops-prod-test-evaluations")
+    (run,) = client.search_runs([exp.experiment_id], "tags.phase = 'initial_validation'")
+    state = history["state"]
+    assert run.data.tags["evidence_run_id"] == state["runs"][state["initial_version"]]["run_id"]
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "tools/reproduce_run.py"), "--tracking-uri",
+         f"sqlite:///{history['tmp'] / 'mlflow.db'}", "--run-id", run.info.run_id], capture_output=True, text=True)
+    assert r.returncode == 0 and "RESULT: REPRODUCED" in r.stdout, r.stdout + r.stderr
+    assert "folds retrained" in r.stdout and "metric pinball" in r.stdout
+
+
+@pytest.mark.parametrize("start, end, year", [
+    ("2018-01-01", "2018-12-31", "2018"), ("2019-01-01", "2019-12-31", "2019"), ("2018-07-01", "2019-06-30", "2018–2019")])
+def test_production_view_names_the_configured_year(start, end, year):
+    from bloodcast.tracking import production_view_tags
+
+    text = json.dumps(production_view_tags(start, end), ensure_ascii=False)
+    assert f"Production {year}" in text
+    assert ("2019" in text) == ("2019" in year)
+
+
+def test_a_long_outage_is_caught_up_in_batches_mlflow_accepts(tmp_path):
+    from mlflow import MlflowClient
+
+    from bloodcast.tracking import publish_version_days
+
+    client = MlflowClient(f"sqlite:///{tmp_path / 'm.db'}")
+    names = ("pinball", "abs_error", "covered", "served_covered", "calibration_offset", "open_alerts")
+    days = [{"version": "1", "role": "champion", "date": str(d.date()), **{k: 1.0 for k in names}}
+            for d in pd.date_range("2018-01-01", "2018-12-31")]
+    state = {"ops_start": "2018-01-01", "ops_end": "2018-12-31", "registered_model": "m"}
+    for _ in range(2):  # the second call must add nothing
+        publish_version_days(client, state, days, production="p")
+    (run,) = client.search_runs([client.get_experiment_by_name("p").experiment_id])
+    assert len(client.get_metric_history(run.info.run_id, "daily_open_alerts")) == 365
+
+
 def test_dirty_rule_counts_tracked_changes_in_the_listed_paths_only(tmp_path, monkeypatch):
     import bloodcast.pipeline as pipeline
 
