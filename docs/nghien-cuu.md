@@ -28,7 +28,7 @@ docker run --rm -v "$PWD/data/external:/app/data/external:ro" --network host --e
 
 Lệnh chạy lần lượt `backtest`, `selection`, `policies`, `recovered`, `views`, in thời gian dự kiến và thực tế, và ghi mỗi nghiên cứu xong vào thí nghiệm `development-studies-ledger` kèm khóa SHA-256 của code, cấu hình và dữ liệu. Chạy lại với cùng khóa thì bỏ qua; `--force` bỏ qua sổ này. Nó so băm `reports/` và `configs/` trước và sau mỗi nghiên cứu và dừng nếu có thay đổi. Mỗi lần chạy gắn HEAD đầy đủ, cờ dirty, băm code, cấu hình và dữ liệu.
 
-Thời gian đo ngày 22/12/2026 trên máy 4 nhân dùng chung, một việc một lúc: `backtest` 3,0 phút. `selection` (479 lần fit) chưa chạy xong, chạy hơn 2 giờ dưới tải cao; `policies`, `recovered`, `views` chưa chạy (trong `EXPECTED` còn là 0).
+Thời gian đo ngày 22/12/2026 trên máy ARM 4 nhân dùng chung, khi máy còn chạy việc khác: `backtest` 6,3 phút, `policies` 15,2 phút, `recovered` 14,0 phút. `selection` (479 lần fit) chạy trên một máy x86-64 riêng.
 
 ## Lệnh của từng kết quả 2018 đã công bố
 
@@ -40,6 +40,9 @@ Thời gian đo ngày 22/12/2026 trên máy 4 nhân dùng chung, một việc m�
 | So sánh chính sách (`reports/zenodo_policy_comparison.csv`) | `env -u MLFLOW_TRACKING_URI -u BLOODCAST_STORE_DIR .venv/bin/python -m bloodcast.ops.compare --output "$RUN_DIR"` rồi `tools/track_zenodo.py --tracking-uri "$TRACKING" --policies "$RUN_DIR"` |
 | Views và danh mục thí nghiệm | `tools/track_zenodo.py --tracking-uri "$TRACKING" --views --apply-views` |
 | Năm nghiên cứu khôi phục (lịch train lại, hiệu chỉnh, ngưỡng, biến thể ngưỡng, nhìn lại quyết định) | `tools/run_development_studies.py --only recovered`, hoặc từng script `notebooks/06_…` đến `10_…` (xem mục dưới) |
+| Ảnh hưởng của cách điền ngày thiếu (`reports/zenodo_imputation_sensitivity.csv`) | `.venv/bin/python tools/imputation_sensitivity.py` |
+| Điểm đổi mức (`reports/zenodo_change_points/`) | `.venv/bin/python notebooks/11_change_points.py --tracking-uri "$TRACKING" --out reports/zenodo_change_points` |
+| Nhịp huấn luyện lại 1/7/90 ngày, chỉnh trung vị, cảnh báo theo độ lớn (`reports/zenodo_extra_2018/`) | `.venv/bin/python notebooks/12_extra_2018.py --tracking-uri "$TRACKING" --out reports/zenodo_extra_2018` |
 | Mô hình thí điểm chín ứng viên | `notebooks/track_model_pilot.py --wheelhouse ... --workspace ...` (xem [mlflow-study-inventory.md](mlflow-study-inventory.md)) |
 
 Mỗi lần chạy ở `mlflow-dev` ghi tham số `candidate_spec`: JSON đầy đủ của ứng viên (loại model, tham số, cột đầu vào, các phân vị). Kỹ sư chép nó vào tệp cấu hình rồi commit; Production không đọc `mlflow-dev` và không nhận model hay run từ đó (D20 trong [mlflow-plan.md](mlflow-plan.md)).
@@ -48,22 +51,24 @@ Mỗi lần chạy ở `mlflow-dev` ghi tham số `candidate_spec`: JSON đầy 
 
 Cập nhật 22/12/2026: năm script `notebooks/06_retrain_schedule.py`, `07_calibration.py`, `08_alert_thresholds.py`, `09_threshold_variants.py`, `10_decision_hindsight.py` được khôi phục từ commit `8f983a4`, giữ nguyên quy trình, lưới tham số và tiêu chí. Mỗi script có phần đầu ghi rõ chỗ đã sửa (nhận cấu hình dẫn xuất, ghi từng thử nghiệm lên `mlflow-dev`, `09` dùng một tiến trình thay vì ba). Các run mang tag `protocol_status=recovered_from_8f983a4`. Đầu vào của `07`, `08`, `10` là kết quả một replay 2018 do code HIỆN TẠI chạy (bản replay gốc không còn), nên đây là tái lập bằng code hiện tại, không phải bản gốc. Kết quả được so với số trong `configs/public/ops_zenodo_dev2018.yaml` ở báo cáo của lần chạy; không cài đặt đóng băng nào được đổi.
 
-Kết quả chạy lại ngày 22/12/2026 (chỉ dữ liệu đến 31/12/2018) khớp với các con số đã ghi trong cấu hình:
+Hai lần chạy lại ngày 22/12/2026, chỉ dùng dữ liệu đến 31/12/2018. Cột giữa dùng gradient boosting, là model khởi đầu cũ, và khớp với các số trong cấu hình lúc đó. Cột phải dùng Ridge, là model khởi đầu hiện nay (commit `db74250`).
 
-| Nghiên cứu | Ghi trong cấu hình | Chạy lại |
+| Nghiên cứu | Gradient boosting | Ridge |
 |---|---|---|
-| Lịch train lại: không bao giờ / 180 / 90 / 30 ngày (pinball) | 4,41 / 4,37 / 4,37 / 4,35 | 4,412 / 4,369 / 4,366 / 4,351 |
-| Hiệu chỉnh khoảng: tốt nhất trong 25 cách | cửa sổ 56, γ 0: 4,110, độ phủ 79,7% | cửa sổ 56, γ 0: 4,110, độ phủ 79,7% |
-| Ngưỡng 1,5 và 0,15: số ngày vượt trong năm validation | 31 và 46 | 31 và 46 |
-| Bốn cách đặt ngưỡng kích hoạt (pinball) | 4,21 / 4,27 / 4,38 / 4,38 | 4,212 / 4,266 / 4,382 / 4,382 |
-| Nhìn lại quyết định promote / reject | 4/5 đúng | 4/5 đúng, nhưng quyết định 10/11 chỉ có 52 ngày để so |
+| Lịch train lại: không bao giờ / 180 / 90 / 30 ngày (pinball) | 4,412 / 4,369 / 4,366 / 4,351 | 4,004 / 3,985 / 3,978 / 3,979 |
+| Hiệu chỉnh khoảng, cửa sổ 56, γ 0 (pinball, độ phủ) | 4,110, 79,7%: thấp nhất trong 25 cách | 3,990, 79,7%; để nguyên 3,984, 76,4%; thấp nhất là cửa sổ 182: 3,979, 77,2% |
+| Ngưỡng 1,5 và 0,15: số ngày vượt trong năm validation | 31 và 46 | 47 và 33 |
+| Bốn cách đặt ngưỡng kích hoạt (pinball) | 4,212 / 4,266 / 4,382 / 4,382 | 3,984 / 3,983 / 3,988 / 3,988 |
+| Nhìn lại quyết định promote / reject | 4/5 đúng, một quyết định chỉ có 52 ngày để so | 1/4 đúng trên đủ 90 ngày; quyết định thứ năm (01/12) chỉ có 31 ngày và sai |
+
+Với Ridge, huấn luyện lại và hiệu chỉnh khoảng đổi kết quả ít hơn nhiều so với gradient boosting. Hiệu chỉnh không còn giảm pinball; nó chỉ đưa độ phủ từ 76% lên gần 80%. Ở dòng cuối, chênh lệch giữa hai bản trong 90 ngày sau mỗi quyết định rất nhỏ (tối đa 0,02 đơn vị), nên đúng hay sai gần như ngẫu nhiên. Không thông số nào đạt mức đặt trước để đổi (`docs/giao-thuc-2019.md`).
 
 Bản gốc của nghiên cứu cuối so quyết định 10/11/2018 trên 90 ngày, tức là đã đọc dữ liệu tháng 1 và 2 năm 2019. Bản hiện tại chỉ chấm ngày có số thực trong 2018 và ghi `full_window = False` cho quyết định đó.
 
 ### Giới hạn thiết kế đã đo (2018, thực)
 
-- Thử lại khi cảnh báo còn mở (`adaptive_6_retry`) chưa bao giờ kích hoạt năm 2018: cả năm giống hệt `adaptive_6` (5 gate, `retry=false`, điểm phục vụ giống từng ngày). Cảnh báo `upper_misses` chỉ mở 1 ngày (30/04, đúng ngày xét) và từ 18/12 đến 31/12; lần thử lại sớm nhất là 01/01/2019 (cách 14 ngày). Kết quả giống nhau KHÔNG phải bằng chứng retry tốt hay xấu.
-- Cửa sổ gate: ở 7 gate có dữ liệu của `adaptive_4` và 5 gate của `adaptive_6_retry`, cửa sổ luôn 28 ngày; chỉ gate đầu tiên (bootstrap) có 7 ngày dự báo trùng champion. Thử cơ chế retry trên 2018 với ngưỡng hạ xuống 2 lần vượt (chỉ để buộc quy tắc chạy, không phải nghiên cứu): retry kích hoạt 13 lần, đúng khoảng cách 14 ngày và không lần nào chen vào shadow; bộ kiểm tra độc lập dựng lại lịch sử này không lỗi. Cửa sổ gate là 28 ngày ở 12 lần và 15 ngày ở 1 lần (ngay sau khi champion vừa đổi). Khi cửa sổ ngắn, gate sàng lọc yếu và quyết định nằm ở 14 ngày shadow.
+- Thử lại khi cảnh báo còn mở (`adaptive_6_retry`) chưa bao giờ kích hoạt năm 2018: cả năm giống hệt `adaptive_6` (5 gate, `retry=false`, điểm phục vụ giống từng ngày). Với Ridge, `upper_misses` mở từ 28/01 đến 01/02, ngày 04/04, từ 10/04 đến 17/04 và từ 17/12 đến 31/12. Lần nào cũng có ứng viên đang chạy shadow, hoặc chưa đủ 14 ngày kể từ lần xét trước; lần thử lại sớm nhất là 01/01/2019. Kết quả giống nhau KHÔNG phải bằng chứng retry tốt hay xấu.
+- Cửa sổ gate (đo với gradient boosting): ở 7 gate có dữ liệu của `adaptive_4` và 5 gate của `adaptive_6_retry`, cửa sổ luôn 28 ngày; chỉ gate đầu tiên (bootstrap) có 7 ngày dự báo trùng champion. Thử cơ chế retry trên 2018 với ngưỡng hạ xuống 2 lần vượt (chỉ để buộc quy tắc chạy, không phải nghiên cứu): retry kích hoạt 13 lần, đúng khoảng cách 14 ngày và không lần nào chen vào shadow; bộ kiểm tra độc lập dựng lại lịch sử này không lỗi. Cửa sổ gate là 28 ngày ở 12 lần và 15 ngày ở 1 lần (ngay sau khi champion vừa đổi). Khi cửa sổ ngắn, gate sàng lọc yếu và quyết định nằm ở 14 ngày shadow.
 
 ## Điều không chạy lại được từ code hiện tại
 
@@ -99,7 +104,7 @@ Mỗi dòng dữ liệu công khai được ghi vào run bằng dataset input g�
 
 `export.zip` lấy từ API của Production. `--mlflow-uri` là MLflow Production (không bao giờ là `mlflow-dev`). `./demo verify` chạy đúng lệnh này với đủ tham số. Dòng cuối là kết luận: `COMPLETE` (mã thoát 0) chỉ khi mọi kiểm tra đều chạy, đều đúng và lịch sử đủ số đêm đã định; `FAILED` (1) khi có kiểm tra sai; `INCOMPLETE` (3) khi có kiểm tra bị bỏ qua hoặc lịch sử dừng trước ngày cuối kỳ. Các kiểm tra: băm tệp trong manifest; số thực tế bằng tệp gốc; mỗi ngày đúng một dự báo champion, không thiếu, không trùng; điểm pinball, sai số, độ phủ và giá trị trượt tính lại; khoảng phục vụ tính lại chỉ từ điểm quá khứ; cảnh báo và lịch sử sự cố tính lại, không thiếu, không thừa (kể cả `upper_misses` và `lower_misses`); khoảng cách và lịch train lại, cơ chế thử lại khi cảnh báo còn mở, cửa sổ gate; kết luận gate theo ngưỡng; quyết định shadow, promote, reject; can thiệp thủ công (rollback, pause, resume, đề xuất); trạng thái cuối; mỗi lần train, gate và quyết định trong lịch sử có đúng run MLflow của nó (theo ngày, phiên bản, kết quả và điểm), run không khớp sự kiện nào thì không tính là bằng chứng; commit của các run có thật trong git, sạch, là bản phát hành kho đã ghi, và chứa đúng các tệp cấu hình đang dùng; thiếu băm cấu hình hoặc dữ liệu là lỗi. `--refit` train lại từng model từ dữ liệu thô đến mốc cắt của nó và so dự báo ở 1e-8; việc này cũng chứng minh không rò rỉ dữ liệu tương lai. Nếu mã đang checkout khác mã của bản phát hành đã tạo lịch sử, báo cáo nói rõ thay vì kết luận model sai.
 
-Điều bộ kiểm tra không chứng minh được: kho không ghi giờ phát hành dự báo, nên "phát hành trước ngày đích" chỉ suy ra từ ngày train, từ phát lại và từ `--refit`; các gate gần ngưỡng cần `--refit` để biết kết luận (điểm trong sự kiện được làm tròn ba chữ số); cách dựng ngày từ tệp Zenodo (cột thứ lệch một ngày) dùng cùng suy luận với hệ thống và chỉ được đối chiếu với cột tháng và năm.
+Điều bộ kiểm tra không chứng minh được: giờ phát hành trong kho là giờ của lần phát lại, nên nó cho thấy thứ tự các đêm chứ không cho thấy dự báo có từ trước ngày thật; cách dựng ngày từ tệp Zenodo (cột thứ lệch một ngày) dùng cùng suy luận với hệ thống và chỉ được đối chiếu với cột tháng và năm.
 
 ## Chọn biến ngoại tuyến trước khi đăng ký mô hình
 

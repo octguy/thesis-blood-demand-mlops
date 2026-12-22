@@ -52,12 +52,10 @@ simulation:                        # năm dev: chọn thông số trên năm nà
   end: "2018-12-31"
 
 # Hiệu chỉnh khoảng dự báo khi phục vụ (ops/calibration.py). Chỉ đổi khoảng hiển thị; model, gate, shadow, giám sát
-# vẫn dùng phân vị gốc. Lý do: khoảng 80% của model chỉ phủ 65% (validation 2017), 64% (validation 2018).
-# Chọn trên năm dev 2018 (notebooks/07_calibration.py, reports/ops-public-zenodo-dev2018/calibration_grid.csv):
-# 25 cách (cửa sổ 28/56/91/182/365 ngày × γ 0/0,005/0,01/0,02/0,05) đều giảm pinball từ 4,21 xuống 4,11–4,20 và đưa
-# độ phủ từ 67% lên 78–82%. Thấp nhất: cửa sổ 56 ngày, γ = 0 (CQR cửa sổ trượt, Romano và cộng sự 2019), pinball
-# 4,110, độ phủ 79,7%. Cách đứng sau (ACI γ 0,02 cửa sổ 365) chênh dưới 0,001: bật hiệu chỉnh quan trọng hơn chọn
-# thông số nào.
+# vẫn dùng phân vị gốc. Lý do: khoảng 80% của Ridge phủ 81% năm tham chiếu 2017 nhưng chỉ 76% năm 2018.
+# Chạy lại với Ridge trên năm dev 2018 (notebooks/07_calibration.py, 24 cách và để nguyên): cửa sổ 56 ngày, γ = 0
+# (CQR cửa sổ trượt, Romano và cộng sự 2019) đưa độ phủ lên 79,7%, pinball 3,990 so với 3,984 khi để nguyên. Cách có
+# pinball thấp nhất (cửa sổ 182, 3,979) chỉ hơn 0,3% và phủ 77,2%, dưới mức 1% đặt trước để đổi: giữ 56 ngày.
 calibration:
   window_days: 56
   gamma: 0.0
@@ -71,23 +69,22 @@ monitoring:
   rules:
     # Hai mức (chọn trên năm dev 2018, notebooks/08 và 09, reports/ops-public-zenodo-dev2018/):
     # - WARNING + kích hoạt train lại: điểm TB cửa sổ > 1,5 × tham chiếu, hoặc độ phủ < tham chiếu − 0,15.
-    #   Trên 2018, so 4 cách đặt ngưỡng kích hoạt (1,5/0,15; phân vị 0,95 và lớn nhất của dao động năm validation;
-    #   chỉ train lại theo lịch), mức này cho pinball thấp nhất: 4,21 so với 4,27 / 4,38 / 4,38 (không train lại:
-    #   4,42). Train lại sớm rẻ vì quality gate và shadow chặn model kém.
+    #   Chạy lại với Ridge trên 2018, 4 cách đặt ngưỡng (1,5/0,15; phân vị 0,95 và lớn nhất của dao động năm
+    #   validation; chỉ train lại theo lịch) gần như bằng nhau: pinball 3,984 / 3,983 / 3,988 / 3,988.
+    #   Ở Production, upper_misses kích hoạt train lại; hai mức này chỉ để cảnh báo.
     # - CRITICAL (báo người): vượt mọi cửa sổ 28 ngày của năm validation ("validation_max", đo lúc bootstrap),
     #   như giới hạn kiểm soát trong kiểm soát quá trình bằng thống kê. Mức 1,5/0,15 nằm TRONG dao động bình
-    #   thường (năm validation 2017 vượt 31 và 46 ngày), nên dùng nó để báo người là báo động giả.
+    #   thường (với Ridge, năm validation 2017 vượt 47 và 33 ngày), nên dùng nó để báo người là báo động giả.
     score_ratio_warning: 1.5
     score_ratio_critical: validation_max
     coverage_drop: 0.15
     coverage_drop_critical: validation_max
-    psi_warning: 0.10              # ngưỡng quy ước của PSI (Siddiqi 2006), không riêng cho nhu cầu máu
+    psi_warning: 0.10              # ngưỡng quy ước, không xét cỡ mẫu (Potgieter và cộng sự 2023, arXiv 2307.11878), không riêng cho nhu cầu máu
     psi_critical: 0.25
 
 retraining:
-  # Train lại định kỳ. Trên năm dev 2018 (notebooks/06_retrain_schedule.py, backtest cùng model): không bao giờ
-  # train lại 4,41; mỗi 180 / 90 / 30 ngày: 4,37 / 4,37 / 4,35. Có lịch thì tốt hơn không có; giữa các độ dài
-  # chênh dưới 0,4%, nên giữ 90 ngày (ít lần train hơn 30 ngày).
+  # Train lại định kỳ. Chạy lại với Ridge trên năm dev 2018 (notebooks/06_retrain_schedule.py): không bao giờ
+  # train lại 4,004; mỗi 180 / 90 / 30 ngày: 3,985 / 3,978 / 3,979. Chênh tối đa 0,6%, giữ 90 ngày.
   schedule_days: 90
   min_days_between: 14             # CHƯA CÓ CĂN CỨ: tránh train lại liên tục khi cảnh báo kéo dài
   trigger_rules: [error_too_high, coverage_too_low]   # drift (PSI) chỉ cảnh báo: nhu cầu đổi chưa chắc làm dự báo tệ đi

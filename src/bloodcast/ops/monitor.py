@@ -15,7 +15,7 @@ import numpy as np
 
 def psi(reference: np.ndarray, current: np.ndarray, bins: int = 10) -> float:
     """Population Stability Index. < 0,1 ổn định; 0,1–0,25 thay đổi vừa; > 0,25 thay đổi lớn
-    (ngưỡng quy ước trong chấm điểm tín dụng, Siddiqi 2006; không phải ngưỡng riêng cho nhu cầu máu).
+    (ngưỡng quy ước, không xét cỡ mẫu: Potgieter và cộng sự 2023, arXiv 2307.11878; không riêng cho nhu cầu máu).
 
     Chia thùng theo phân vị của dữ liệu tham chiếu, so tỷ lệ rơi vào từng thùng.
     """

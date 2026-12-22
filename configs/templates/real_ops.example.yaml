@@ -69,7 +69,7 @@ monitoring:
     score_ratio_critical: validation_max
     coverage_drop: 0.15
     coverage_drop_critical: validation_max
-    psi_warning: 0.10              # ngưỡng quy ước của PSI (Siddiqi 2006), không riêng cho nhu cầu máu
+    psi_warning: 0.10              # ngưỡng quy ước, không xét cỡ mẫu (Potgieter và cộng sự 2023, arXiv 2307.11878), không riêng cho nhu cầu máu
     psi_critical: 0.25
 
 retraining:
