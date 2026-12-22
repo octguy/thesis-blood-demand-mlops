@@ -31,8 +31,8 @@ def public(ctx):
 def training_experiment(name, private):
     """Select the training experiment. Private artifacts may only be written to PRIVATE_REPORTS.
 
-    Return False when an existing private experiment stores artifacts elsewhere: its runs still
-    record parameters and scores, but no bundle containing daily values.
+    Return False when an existing private experiment (training or evaluations) stores artifacts elsewhere: its
+    runs still record parameters and scores, but no bundle containing daily values.
     """
     client = mlflow.MlflowClient()
     if private and client.get_experiment_by_name(name) is None:
@@ -41,7 +41,13 @@ def training_experiment(name, private):
     experiment = mlflow.set_experiment(name)
     if not private:
         return True
-    parsed = urlsplit(experiment.artifact_location)
+    # A missing evaluations experiment is created next to this one, see auxiliary_experiment.
+    evaluations = client.get_experiment_by_name(f"{name}-evaluations")
+    return all(_stored_privately(e.artifact_location) for e in (experiment, evaluations) if e is not None)
+
+
+def _stored_privately(uri):
+    parsed = urlsplit(uri)
     return parsed.scheme in ("", "file") and Path(unquote(parsed.path)).resolve().is_relative_to(
         privacy.PRIVATE_REPORTS
     )

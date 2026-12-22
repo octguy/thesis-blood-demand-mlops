@@ -568,6 +568,31 @@ def test_private_bundles_are_skipped_outside_private_storage(book_ops_config, tm
         ctx.store.close()
 
 
+def test_private_bundles_are_skipped_when_only_evaluations_are_outside(book_ops_config, tmp_path_factory):
+    outside = tmp_path_factory.mktemp("elsewhere")
+    mlflow.create_experiment("ops-book-evaluations", artifact_location=outside.as_uri())
+    ctx = load_context(book_ops_config[0])
+    try:
+        assert not ctx.save_bundles
+        bootstrap(ctx, "2019-01-01")
+        assert not list(outside.rglob("inputs.csv"))
+    finally:
+        ctx.store.close()
+
+
+@pytest.mark.parametrize("fixture, sources", [("book_ops_config", 0), ("ops_config", 1)])
+def test_only_zenodo_training_names_the_zenodo_dataset(request, fixture, sources):
+    ctx = load_context(request.getfixturevalue(fixture)[0])
+    try:
+        bootstrap(ctx, "2019-01-01")
+        client = ctx.registry.client
+        run = client.get_run(client.get_model_version(ctx.registry.name, "1").run_id)
+        assert len(run.inputs.dataset_inputs) == sources
+        assert "training.csv" in {a.path for a in client.list_artifacts(run.info.run_id)}
+    finally:
+        ctx.store.close()
+
+
 def test_private_operations_refuse_a_remote_mlflow_server(book_ops_config, monkeypatch):
     cfg, _ = book_ops_config
     monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://mlflow.example:5000")

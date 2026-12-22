@@ -480,6 +480,7 @@ def _register_evaluated(
         },
         metrics,
         files,
+        dataset_input=evidence.public(ctx),
     )
     metadata = ctx.registry.run_metadata.get(version)
     if metadata:
