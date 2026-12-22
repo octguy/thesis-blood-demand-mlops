@@ -1,0 +1,5 @@
+forecasts,rule,episodes,days_open,after_opening,source_run_id
+fixed,count,7,72,0.3846028998500364,fe4a5c8b469c4303867729d7af137af0
+fixed,size,0,0,,fe4a5c8b469c4303867729d7af137af0
+scheduled,count,4,60,0.7233665642641015,8245ad800ef94319984ce2894fb3abcc
+scheduled,size,0,0,,8245ad800ef94319984ce2894fb3abcc

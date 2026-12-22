@@ -47,3 +47,30 @@ Quy tắc đang dùng đếm số ngày vượt cận trên đã phục vụ tro
 - **Ngưỡng** *(đề xuất)*: giá trị lớn nhất của S trong năm tham chiếu 2017, tức là mức không báo động lần nào trong năm được coi là bình thường. Báo kèm quy tắc đếm báo mấy lần trong cùng năm đó. Không chọn ngưỡng theo 2018.
 - **So sánh trên 2018**, dùng dự báo của `fixed` và `scheduled` (hai chính sách không bị quy tắc cảnh báo làm đổi dự báo): ngày mở của từng đợt, số đợt, số ngày mở, và 28 ngày sau khi mở có pinball cao hơn trung bình năm tham chiếu bao nhiêu.
 - **Giới hạn:** chỉ so lúc cảnh báo mở. Chưa đo được huấn luyện lại theo quy tắc mới có làm dự báo tốt hơn không, vì việc đó cần đổi vòng lặp hằng đêm.
+
+## Kết quả trên dữ liệu đến hết 2018
+
+Chạy ngày 22/12/2026, sau khi phần phương pháp ở trên đã commit (`f75413f`). Số liệu nằm trong `reports/zenodo_change_points/`, `reports/zenodo_extra_2018/` và MLflow bàn làm việc. Khoảng trong ngoặc vuông là khoảng tin cậy 95%, khối 14 ngày; độ dài khối 7 và 28 ngày cho cùng kết luận.
+
+**1. Điểm thay đổi.** Penalty được chọn là c = 8 (báo nhầm 4,2% số chuỗi mô phỏng). PELT tìm thấy một mốc: tuần 09/01/2017, mức trung bình tăng từ 409 lên 489 đơn vị mỗi tuần. Với nửa penalty, mốc này vẫn còn; với gấp đôi penalty, không còn mốc nào. Không có mốc nào trong năm 2018, nên PELT bỏ sót đợt tăng mùa xuân 2018 và không báo gì cho tháng 12.
+
+**2. Tần suất huấn luyện lại.** Không phân biệt được ba tần suất trên năm 2018, trong khi mỗi ngày một lần tốn 365 lần huấn luyện thay vì 5.
+
+| Huấn luyện lại mỗi | Số lần | Pinball gốc | Pinball sau hiệu chỉnh | MAE | Độ phủ | Số ngày vượt Q90 |
+|---|---|---|---|---|---|---|
+| 1 ngày | 365 | 3,971 | 3,975 | 12,37 | 79,5% | 42 |
+| 7 ngày | 53 | 3,987 | 3,989 | 12,41 | 80,0% | 41 |
+| 90 ngày | 5 | 3,978 | 3,983 | 12,36 | 78,9% | 47 |
+
+Chênh lệch pinball gốc so với 90 ngày: 7 ngày +0,008 [−0,018; 0,030]; 1 ngày −0,008 [−0,036; 0,015].
+
+**3. Cộng trung vị 14 ngày vào Q50: làm dự báo kém đi.** Sai lệch trung bình giảm từ 2,8 xuống 0,3–0,4 đơn vị, nhưng sai số tăng ở cả hai chính sách, nhiều nhất trong tháng 12.
+
+| Chính sách | MAE trước → sau | MAE tháng 12 | Chênh pinball Q50 | Chênh pinball ba phân vị |
+|---|---|---|---|---|
+| `fixed` | 12,34 → 13,18 | 15,7 → 18,6 | +0,42 [0,10; 0,58] | +0,14 [0,03; 0,19] |
+| `adaptive_6_retry` | 12,36 → 13,24 | 15,6 → 19,1 | +0,44 [0,10; 0,60] | +0,15 [0,03; 0,20] |
+
+**4. Cảnh báo có xét độ lớn: không mở lần nào trong năm 2018**, vì tổng mức vượt không lần nào cao hơn mức lớn nhất của năm 2017. Quy tắc đếm đang dùng mở 7 đợt (72 ngày) trên `fixed` và 4 đợt (60 ngày) trên `scheduled`; trong năm tham chiếu 2017 nó cũng mở 3 đợt. Trong 28 ngày sau khi quy tắc đếm mở, pinball cao hơn mức tham chiếu trung bình 0,38 (`fixed`) và 0,72 (`scheduled`). Với ngưỡng này, quy tắc độ lớn bỏ qua cả đợt tháng 12.
+
+Không kết quả nào cho lý do đổi model, chính sách hay tham số của lần chạy 2019. "Ngày đột biến" và "tốt hơn sớm hơn" chưa được định nghĩa, nên chưa đo.
