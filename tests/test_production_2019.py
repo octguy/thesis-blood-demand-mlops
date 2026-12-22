@@ -23,7 +23,7 @@ PRODUCTION_EXPERIMENT = "ops-prod-test-production"  # derived from the configura
 from test_daily import _fake_zenodo
 
 ROOT = Path(__file__).resolve().parents[1]
-TABLES = ["forecasts", "actuals", "monitoring", "alerts", "incident_history", "model_events"]
+TABLES = ["forecasts", "actuals", "monitoring", "alerts", "incident_history", "model_events", "night_details"]
 
 
 def _config(tmp: Path) -> str:

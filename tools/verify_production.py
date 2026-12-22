@@ -9,7 +9,7 @@ Every rule below is written again from its definition (the docs in src/bloodcast
 so a design error in the system shows up as a mismatch instead of being reproduced by the checker.
 
 The export is a zip with one CSV per SQLite table (forecasts, actuals, monitoring, alerts, incident_history,
-model_events), state.json and manifest.json. The raw CSV is the Zenodo file; the config is the operations YAML,
+model_events, night_runs, night_details), state.json and manifest.json. The raw CSV is the Zenodo file; the config is the operations YAML,
 which points to the pipeline YAML (source, features, holidays). Rows of the raw file are read only up to the
 `source_nrows` / `source.nrows` of the configs, so a development config never loads 2019.
 
@@ -113,6 +113,7 @@ CHECKS = [
     "refit: gate scores, reference, thresholds and calibration seeds reproduced",
     "release: every decision has its MLflow run, from a clean known commit with the expected configuration and data",
     "night runs: every forecast day has exactly one successful attempt (times are never compared)",
+    "night details: inputs, imputation and features equal the raw source",
 ]
 
 
@@ -457,6 +458,60 @@ def check_issue(R, fc, nights, state, config_sha256):
            + (f"; {old} older rows have no issue time" if old else ""))
 
 
+def check_details(R, details, refit, start, last):
+    """Rebuild what every night knew from the raw source: the rows before it, the day it received, its features."""
+    name = CHECKS[18]
+    if details is None:
+        return R.skip(name, "the export holds no night details")
+    if refit is None:
+        return R.skip(name, "give --refit to rebuild the features")
+    dup = details[details.duplicated("forecast_date")]
+    if len(dup):
+        return R.fail(name, f"{dup.iloc[0].forecast_date}: more than one row")
+    days = [str(d.date()) for d in pd.date_range(start, last)]
+    extra = sorted(set(details.forecast_date) - set(days))
+    if extra:
+        return R.fail(name, f"{extra[0]}: details of a night outside the history")
+    if details.empty:
+        return R.skip(name, "no night has details")
+    first = details.forecast_date.min()  # an upgraded store has older nights without a row
+    stored = {r["forecast_date"]: r for r in details.to_dict("records")}
+    exogenous = refit.f_cfg.get("exogenous") or []
+    raw = refit.raw[["y", *exogenous]]
+    digest, taken = hashlib.sha256(), 0
+    for day in days:
+        T, before = pd.Timestamp(day), pd.Timestamp(day) - pd.Timedelta(days=1)
+        rows = raw.loc[raw.index < T]
+        for when, *values in rows.iloc[taken:].itertuples():
+            digest.update((",".join([str(when.date()), *(f"{float(v):.17g}" for v in values)]) + "\n").encode())
+        taken = len(rows)
+        if day < first:
+            continue
+        if day not in stored:
+            return R.fail(name, f"{day}: no details for this night")
+        listed = before in rows.index
+        filled = None if listed else float(make_series(refit.raw, before)[0].loc[before])
+        want = {"rows_seen": len(rows), "rows_new": int(listed), "observed_date": str(before.date()),
+                "observed_value": float(rows.at[before, "y"]) if listed else None, "data_seen_sha256": digest.hexdigest(),
+                "imputed": int(not listed), "imputed_value": filled,
+                "impute_rule": None if listed else "same weekday last week, else previous day",
+                "impute_reason": None if listed else "missing in source"}
+        for key, value in want.items():
+            got = nn(stored[day].get(key))
+            if (got != value) if value is None or isinstance(value, str) else not matches(got, value, 0):
+                return R.fail(name, f"{day}: {key} stored {got!r}, raw source {value!r}")
+        mine = refit.frame(before).loc[T].drop("y")
+        got = json.loads(stored[day]["features"])
+        if set(got) != set(mine.index):
+            return R.fail(name, f"{day}: features differ: {sorted(set(got) ^ set(mine.index))[:5]}")
+        for key, value in mine.items():
+            if not matches(got[key], float(value), 1e-9 * max(1.0, abs(float(value)))):
+                return R.fail(name, f"{day}: feature {key} stored {got[key]!r}, raw source {float(value)!r}")
+    if first > days[0]:
+        return R.skip(name, f"nights before {first} have no details")
+    R.note(name, f"{len(stored)} nights, {len(mine)} features each")
+
+
 def check_release(R, runs, names, data, state, cfg_files, source, commits):
     """Every decision of the history must have its own Production run, and every such run a real, clean release.
 
@@ -593,6 +648,8 @@ def read_export(path):
         data[t] = pd.read_csv(io.BytesIO(z.read(f"{t}.csv")), dtype={"model_version": str}) if f"{t}.csv" in names else None
     if "night_runs.csv" in names:
         data["night_runs"] = pd.read_csv(io.BytesIO(z.read("night_runs.csv")), dtype=str)
+    if "night_details.csv" in names:
+        data["night_details"] = pd.read_csv(io.BytesIO(z.read("night_details.csv")))
     state = json.loads(z.read("state.json"))
     manifest = json.loads(z.read("manifest.json"))
     raw = {n: z.read(n) for n in names}
@@ -1425,6 +1482,7 @@ def main():
         heads = check_release(R, runs, names, data, state, cfg_files, Path(args.source), Commits(args.git_dir))
     else:
         R.skip(CHECKS[16], "give --mlflow-uri (the Production MLflow) to check releases")
+    check_details(R, data.get("night_details"), refit, ops_start, last_run)
     if args.refit:
         refit_forecasts(R, rep, refit, fc, state)
         refit_reference(R, rep, refit, state)

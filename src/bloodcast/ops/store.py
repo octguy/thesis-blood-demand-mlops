@@ -13,6 +13,8 @@ Bảng:
 - incident_history: trạng thái cảnh báo đang mở tại thời điểm phát hành từng dự báo
 - model_events:  train, quality gate, chạy shadow, promote, reject, và can thiệp thủ công (rollback, pause, resume)
 - night_runs:    siêu dữ liệu vận hành: mỗi lần chạy một đêm (giờ thật, số giây, ok / failed, lớp lỗi); không ảnh hưởng quyết định nào
+- night_details: đầu vào của mỗi đêm (số dòng nguồn đã thấy, SHA-256 của chúng, ngày vừa nhận, có phải điền không,
+                 toàn bộ đặc trưng), hiệu chỉnh và số giây từng bước; ghi trong cùng giao dịch của đêm
 - state:         trạng thái vận hành giữa các đêm (champion, challenger, shadow, lần train cuối...),
                  để mỗi đêm là một lần chạy độc lập do scheduler gọi
 recorded_at: giờ thật (UTC) lúc ghi dòng. Dòng có từ trước khi thêm các cột này để trống, không đoán giá trị.
@@ -71,6 +73,12 @@ CREATE TABLE IF NOT EXISTS gate_evidence (
 CREATE TABLE IF NOT EXISTS state (
     key TEXT PRIMARY KEY, value TEXT
 );
+CREATE TABLE IF NOT EXISTS night_details (
+    forecast_date TEXT PRIMARY KEY, flow_run_id TEXT,
+    rows_seen INTEGER, rows_new INTEGER, observed_date TEXT, observed_value REAL, data_seen_sha256 TEXT,
+    imputed INTEGER, imputed_value REAL, impute_rule TEXT, impute_reason TEXT,
+    features TEXT, calibration TEXT, step_seconds TEXT, recorded_at TEXT
+);
 CREATE TABLE IF NOT EXISTS night_runs (
     attempt_id TEXT PRIMARY KEY, forecast_date TEXT, started_at TEXT, finished_at TEXT, seconds REAL,
     status TEXT, error_class TEXT, error_message TEXT, flow_run_id TEXT
@@ -79,7 +87,7 @@ CREATE TABLE IF NOT EXISTS night_runs (
 
 # Columns added after the first release: a store made before them gets them when it is next opened for writing.
 # Rows already there stay empty in these columns; nothing is guessed.
-RECORDED = ("actuals", "monitoring", "alerts", "incident_history", "model_events")
+RECORDED = ("actuals", "monitoring", "alerts", "incident_history", "model_events", "night_details")
 ADDED_COLUMNS = {
     "forecasts": ("issued_at", "git_head", "config_sha256", "flow_run_id"),
     **{table: ("recorded_at",) for table in RECORDED},
@@ -309,7 +317,8 @@ SIDECARS = ("-wal", "-shm", "-journal")
 RESTORE_NEW, RESTORE_OLD = ".restore-new", ".restore-old"
 
 
-EXPORT_TABLES = ("forecasts", "actuals", "monitoring", "alerts", "incident_history", "model_events", "night_runs")
+EXPORT_TABLES = ("forecasts", "actuals", "monitoring", "alerts", "incident_history", "model_events", "night_runs",
+                 "night_details")
 
 
 def export_zip(path: str | Path) -> bytes:

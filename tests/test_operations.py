@@ -453,6 +453,8 @@ def test_base_compose_works_without_the_overlay_and_pins_third_party_images():
     assert "prod" not in base["api"]["networks"] and "bench" not in base["scheduler"]["networks"]
     assert base["api"]["environment"]["MLFLOW_TRACKING_URI"] == "http://mlflow-dev:5000"
     assert base["scheduler"]["environment"]["MLFLOW_TRACKING_URI"] == "http://mlflow:5000"
+    for name in ("bootstrap", "scheduler"):  # step timings of each night reach the Prefect run log
+        assert base[name]["environment"]["PREFECT_LOGGING_EXTRA_LOGGERS"] == "bloodcast"
     # Nothing the base file needs comes from the overlay.
     assert "BLOODCAST_DEMO_CONTROLS" not in json.dumps(base)
 

@@ -98,6 +98,7 @@ services:
       sh -c "python -m bloodcast.flows bootstrap --config $${OPS_CONFIG} --if-empty"
     environment: &env_ops
       <<: *env
+      PREFECT_LOGGING_EXTRA_LOGGERS: bloodcast  # số giây từng bước của mỗi đêm vào nhật ký lượt chạy Prefect
     restart: "no"
     volumes:
       - ops-data:/ops

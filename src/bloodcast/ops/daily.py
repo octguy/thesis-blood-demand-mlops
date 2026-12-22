@@ -20,6 +20,7 @@ và không được chấm điểm.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -77,7 +78,60 @@ class Context:
     identity: dict | None = None
     save_bundles: bool = True  # False: chỉ ghi tham số và điểm, không ghi tệp có số liệu theo ngày
     inference_trace_destination: MlflowExperimentLocation | None = None
+    # Dòng nguồn như đã nhận (ngày, nhu cầu, cột ngoại sinh đang dùng), chưa điền ngày thiếu.
+    source_rows: pd.DataFrame | None = None
     flow_run_id: str | None = None  # lượt chạy Prefect của đêm này, do task `night` gán
+
+
+IMPUTE_RULE = "same weekday last week, else previous day"  # pipeline._series_frame
+NIGHT_STEPS = ("ingest", "score", "alerts", "gate_train", "forecast", "write")
+night_log = logging.getLogger("bloodcast.night")
+
+
+class StepTimer:
+    """Real seconds spent in each step of a night. Calling it with a name ends the current step and starts that one;
+    each finished step is one JSON log line. Loading the data and committing are outside these steps."""
+
+    def __init__(self, night):
+        self.night, self.seconds = str(night), dict.fromkeys(NIGHT_STEPS, 0.0)
+        self.step, self.since = None, 0.0
+
+    def __call__(self, step: str | None) -> None:
+        now = time.perf_counter()
+        if self.step is not None:
+            spent = now - self.since
+            self.seconds[self.step] = round(self.seconds[self.step] + spent, 6)
+            night_log.info(json.dumps({"night": self.night, "step": self.step, "seconds": round(spent, 6)}))
+        self.step, self.since = step, now
+
+
+def _source_rows(data, target: str, exogenous: list[str]) -> pd.DataFrame:
+    """The rows of the source for this series, one per listed day, before any missing day is filled."""
+    rows = data.demand[data.demand["series"] == target].set_index("date")[["y"]].dropna().sort_index()
+    return rows.join(data.exog[exogenous]) if exogenous else rows
+
+
+def _night_inputs(ctx: Context, T, y_day) -> dict:
+    """What this night knew: every source row before T, and what became of the day just received."""
+    if ctx.source_rows is None:
+        return {}
+    seen = ctx.source_rows.loc[ctx.source_rows.index < T]
+    listed = y_day in seen.index
+    text = "".join(
+        ",".join([str(day.date()), *(f"{float(v):.17g}" for v in values)]) + "\n"
+        for day, *values in seen.itertuples()
+    )
+    return {
+        "rows_seen": len(seen),
+        "rows_new": int((seen.index >= y_day).sum()),
+        "observed_date": str(y_day.date()),
+        "observed_value": float(seen.at[y_day, "y"]) if listed else None,
+        "data_seen_sha256": hashlib.sha256(text.encode()).hexdigest(),
+        "imputed": int(not listed),
+        "imputed_value": None if listed else float(ctx.total[y_day]),
+        "impute_rule": None if listed else IMPUTE_RULE,
+        "impute_reason": None if listed else "missing in source",
+    }
 
 
 def refresh_incidents(incidents, fired, checked, observed_date) -> list[dict]:
@@ -373,6 +427,7 @@ def load_context(
         frame,
         store,
         Registry(model_name),
+        source_rows=_source_rows(data, target, pcfg["features"].get("exogenous") or []),
         save_bundles=save_bundles,
         identity=source_identity(
             config_path, ops["pipeline_config"], data=pcfg["source"]["path"]
@@ -790,6 +845,9 @@ def _run_day(ctx: Context, T) -> dict:
     shadow_decided = False
 
     # 1–2. Nhận số thực tế hôm qua và giám sát
+    step = StepTimer(T.date())
+    step("ingest")
+    inputs = _night_inputs(ctx, T, y_day)
     if y_day >= start:
         if y_day not in ctx.imputed:
             store.insert(
@@ -802,6 +860,7 @@ def _run_day(ctx: Context, T) -> dict:
                 replace=True,
             )
 
+        step("score")
         fc = store.query(
             "SELECT role, model_version, lower, forecast, upper, served_lower, served_upper "
             "FROM forecasts WHERE target_date=?",
@@ -905,6 +964,7 @@ def _run_day(ctx: Context, T) -> dict:
                 )
                 last_psi, psi_date = stats["psi_demand"], str(y_day.date())
 
+            step("alerts")
             fired = evaluate_rules(y_day.date(), stats, rules_cfg)
 
             # Mỗi sự cố chỉ báo MỘT lần, lúc bắt đầu vượt ngưỡng (tránh báo động lặp mỗi ngày).
@@ -930,6 +990,7 @@ def _run_day(ctx: Context, T) -> dict:
             active_alerts = {k for k in active_alerts if k[0] not in checked} | now
             incidents = refresh_incidents(incidents, fired, checked, y_day.date())
 
+    step("gate_train")
     # 3. Kết thúc shadow: promote hoặc reject. Hòa thì promote: challenger được train trên dữ liệu mới hơn.
     if not paused and challenger and shadow_scores and len(shadow_scores) >= rt["shadow_days"]:
         champ_s = float(np.mean([x[0] for x in shadow_scores]))
@@ -1052,8 +1113,9 @@ def _run_day(ctx: Context, T) -> dict:
         last_train = T
 
     # 5. Dự báo cho ngày T
+    step("forecast")
     row = ctx.frame.loc[[T]]
-    out = {}
+    out, used_calibration = {}, {}
 
     for role, version in (("champion", champion), ("challenger", challenger)):
         if version:
@@ -1074,6 +1136,7 @@ def _run_day(ctx: Context, T) -> dict:
             if cal:
                 alpha, scores = cal_state[role]
                 q_cal = calibration.conformal_q(scores, alpha)
+                used_calibration[role] = {"alpha": alpha, "q": q_cal, "scores": len(scores)}
                 out[role]["served_lower"], out[role]["served_upper"] = (
                     calibration.serve(lo, mid, hi, q_cal)
                 )
@@ -1095,6 +1158,7 @@ def _run_day(ctx: Context, T) -> dict:
                 replace=True,
             )
 
+    step("write")
     store.insert(
         "incident_history",
         {
@@ -1126,6 +1190,19 @@ def _run_day(ctx: Context, T) -> dict:
             "challenger_cal_alpha": cal_state["challenger"][0],
             "challenger_cal_scores": cal_state["challenger"][1],
         }
+    )
+    step(None)
+    store.insert(
+        "night_details",
+        {
+            "forecast_date": str(T.date()),
+            "flow_run_id": ctx.flow_run_id,
+            **inputs,
+            "features": json.dumps({k: float(v) for k, v in row.iloc[0].drop("y").items()}),
+            "calibration": json.dumps({k: {n: float(v) if n != "scores" else v for n, v in c.items()}
+                                       for k, c in used_calibration.items()}),
+            "step_seconds": json.dumps(step.seconds),
+        },
     )
     _commit(
         ctx,

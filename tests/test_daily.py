@@ -159,6 +159,81 @@ def test_each_forecast_says_when_and_by_what_it_was_issued(ops_config, monkeypat
     ctx.store.close()
 
 
+STEPS = {"ingest", "score", "alerts", "gate_train", "forecast", "write"}
+
+
+def test_a_night_keeps_its_inputs(ops_config, caplog):
+    import hashlib
+
+    cfg, tmp = ops_config
+    ctx = load_context(cfg)
+    bootstrap(ctx, "2019-01-01")
+    with caplog.at_level("INFO", logger="bloodcast.night"):
+        run_day(ctx, "2019-01-01")
+        run_day(ctx, "2019-01-02")
+    rows = ctx.store.query("SELECT * FROM night_details ORDER BY forecast_date")
+    assert [r["forecast_date"] for r in rows] == ["2019-01-01", "2019-01-02"]
+    d, T = rows[1], pd.Timestamp("2019-01-02")
+    raw = pd.read_csv(tmp / "fake.csv")
+    seen = pd.Series((raw.D1 + raw.D2).to_numpy(float), pd.date_range("2017-01-01", periods=len(raw)))[: T - pd.Timedelta(days=1)]
+    assert (d["rows_seen"], d["rows_new"]) == (len(seen), 1) == (731, 1)
+    assert (d["observed_date"], d["observed_value"]) == ("2019-01-01", seen.iloc[-1])
+    lines = "".join(f"{day.date()},{y:.17g}\n" for day, y in seen.items())
+    assert d["data_seen_sha256"] == hashlib.sha256(lines.encode()).hexdigest()
+    assert (d["imputed"], d["imputed_value"], d["impute_rule"], d["impute_reason"]) == (0, None, None, None)
+    assert json.loads(d["features"]) == pytest.approx(ctx.frame.loc[T].drop("y").to_dict())
+    champion = json.loads(d["calibration"])["champion"]
+    assert set(champion) == {"alpha", "q", "scores"} and champion["scores"] > 0
+    served = ctx.store.query("SELECT upper, served_upper FROM forecasts WHERE target_date='2019-01-02' AND role='champion'")[0]
+    assert served["served_upper"] == pytest.approx(served["upper"] + champion["q"])
+    assert set(json.loads(d["step_seconds"])) == STEPS and d["recorded_at"]
+    logged = [json.loads(r.message) for r in caplog.records if r.name == "bloodcast.night"]
+    assert {x["step"] for x in logged if x["night"] == "2019-01-02"} == STEPS
+    ctx.store.close()
+
+
+def test_an_imputed_day_is_marked(ops_config):
+    cfg, tmp = ops_config
+    raw = pd.read_csv(tmp / "fake.csv")
+    gone = (pd.Timestamp("2019-01-02") - pd.Timestamp("2017-01-01")).days
+    week_before = float(raw.D1[gone - 7] + raw.D2[gone - 7])
+    raw.drop(index=gone).to_csv(tmp / "fake.csv", index=False)
+    pipe = yaml.safe_load((tmp / "pipe.yaml").read_text())
+    pipe["validation"] = {"max_missing_days": 1}
+    (tmp / "pipe.yaml").write_text(yaml.safe_dump(pipe))
+    ctx = load_context(cfg)
+    bootstrap(ctx, "2019-01-01")
+    for day in ("2019-01-01", "2019-01-02", "2019-01-03"):
+        run_day(ctx, day)
+    d = ctx.store.query("SELECT * FROM night_details WHERE forecast_date='2019-01-03'")[0]
+    assert (d["imputed"], d["imputed_value"]) == (1, week_before)
+    assert (d["impute_rule"], d["impute_reason"]) == ("same weekday last week, else previous day", "missing in source")
+    assert (d["observed_date"], d["observed_value"], d["rows_new"], d["rows_seen"]) == ("2019-01-02", None, 0, 731)
+    ctx.store.close()
+
+
+def test_a_failed_then_retried_night_keeps_one_detail_row(ops_config, monkeypatch):
+    ctx = load_context(ops_config[0])
+    bootstrap(ctx, "2019-01-01")
+    run_day(ctx, "2019-01-01")
+    predict, broken = ctx.registry.predict, []
+
+    def once(*args, **kwargs):
+        if not broken:
+            broken.append(1)
+            raise RuntimeError("inference failed")
+        return predict(*args, **kwargs)
+
+    monkeypatch.setattr(ctx.registry, "predict", once)
+    with pytest.raises(RuntimeError, match="inference failed"):
+        run_day(ctx, "2019-01-02")
+    count = "SELECT COUNT(*) AS n FROM night_details WHERE forecast_date='2019-01-02'"
+    assert ctx.store.query(count)[0]["n"] == 0
+    run_day(ctx, "2019-01-02")
+    assert ctx.store.query(count)[0]["n"] == 1
+    ctx.store.close()
+
+
 def test_an_older_store_gains_the_columns_and_keeps_its_rows(ops_config):
     cfg, tmp = ops_config
     ctx = load_context(cfg)

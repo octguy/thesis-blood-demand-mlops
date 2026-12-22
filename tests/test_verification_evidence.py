@@ -105,11 +105,10 @@ def clean(history, tmp_path):  # noqa: F811
     fc["flow_run_id"] = "flow-" + fc.target_date
     fc["git_head"] = HEAD
     files["forecasts.csv"] = fc.to_csv(index=False, float_format="%.17g").encode()
-    champion = fc[fc.role == "champion"].sort_values("target_date")
-    nights = pd.DataFrame({
-        "attempt_id": [f"attempt-{i}" for i in range(len(champion))], "forecast_date": champion.target_date.values,
-        "started_at": champion.issued_at.values, "finished_at": champion.issued_at.values, "status": "ok",
-        "flow_run_id": champion.flow_run_id.values})
+    night = fc.groupby("target_date")  # a night with a shadow issues two forecasts, maybe a second apart
+    nights = night.agg(started_at=("issued_at", "min"), finished_at=("issued_at", "max"),
+                       flow_run_id=("flow_run_id", "first")).rename_axis("forecast_date").reset_index()
+    nights = nights.assign(status="ok", attempt_id=[f"attempt-{i}" for i in range(len(nights))])
     files["night_runs.csv"] = nights.to_csv(index=False).encode()
     manifest = json.loads(files["manifest.json"])
     manifest["files"]["state.json"]["sha256"] = sha256(files["state.json"]).hexdigest()
@@ -142,6 +141,12 @@ def test_skipped_checks_are_incomplete_not_success(clean):
     assert "RESULT: INCOMPLETE" in part.stdout and "without failure" not in part.stdout
 
 
+def _issued_under(clean, cfg):
+    """The export as a run under this configuration file would have written it."""
+    digest = sha256(Path(cfg).read_bytes()).hexdigest()
+    return _rewrite(clean, "forecasts.csv", lambda f: f.assign(config_sha256=digest))
+
+
 def test_a_history_that_stops_early_is_partial(clean, tmp_path):
     """Checked without MLflow: the longer configuration is a different file, which the release check would refuse."""
     import yaml
@@ -150,7 +155,7 @@ def test_a_history_that_stops_early_is_partial(clean, tmp_path):
     ops["simulation"]["end"] = "2019-12-31"
     cfg = tmp_path / "longer.yaml"
     cfg.write_text(yaml.safe_dump(ops))
-    r = _verify({**clean.history, "cfg": str(cfg)}, clean.export, "--refit")
+    r = _verify({**clean.history, "cfg": str(cfg)}, _issued_under(clean, cfg), "--refit")
     assert r.returncode == 3, r.stdout
     assert "RESULT: INCOMPLETE" in r.stdout and "74 of 365 nights" in r.stdout
 
@@ -163,7 +168,7 @@ def _with_simulation(clean, tmp_path, start, end):
     ops["simulation"] = {"start": start, "end": end}
     cfg = tmp_path / "other_period.yaml"
     cfg.write_text(yaml.safe_dump(ops))
-    return _verify({**clean.history, "cfg": str(cfg)}, clean.export, "--refit")
+    return _verify({**clean.history, "cfg": str(cfg)}, _issued_under(clean, cfg), "--refit")
 
 
 ISSUED = "forecasts: each issued"
@@ -201,6 +206,68 @@ def test_an_export_from_before_the_columns_keeps_the_note(clean):
     old = _rewrite(clean, "forecasts.csv", lambda f: f.drop(columns=["issued_at", "git_head", "config_sha256", "flow_run_id"]))
     line = _line(clean.check(export=old), ISSUED)
     assert line.startswith("PASS") and "no issue time" in line
+
+
+DETAILS = "night details"
+
+
+def _change_feature(frame):
+    row = frame.forecast_date == "2019-02-01"
+    features = json.loads(frame.loc[row, "features"].iloc[0])
+    features["lag_7"] += 1e-3
+    frame.loc[row, "features"] = json.dumps(features)
+    return frame
+
+
+def _details_check(clean, export):
+    import yaml
+
+    tool = _load("verify_production")
+    ops = yaml.safe_load(Path(clean.history["cfg"]).read_text())
+    pcfg = yaml.safe_load(Path(ops["pipeline_config"]).read_text())
+    raw = tool.load_raw(Path(pcfg["source"]["path"]), pcfg["source"]["start_date"], None)
+    refit = tool.Refit(raw, pcfg, [], ops, tool.make_series(raw)[2])
+    report = tool.Report()
+    for name in tool.CHECKS:
+        report.declare(name)
+    data, state, *_ = tool.read_export(export)
+    tool.check_details(report, data.get("night_details"), refit, state["ops_start"], state["last_run_day"])
+    return tuple(report.rows[18][1:])
+
+
+@pytest.mark.parametrize("edit, says", [
+    (_change_feature, "lag_7"),
+    (lambda f: f.assign(rows_seen=f.rows_seen + (f.forecast_date == "2019-02-01")), "rows_seen"),
+    (lambda f: f.assign(observed_value=f.observed_value + (f.forecast_date == "2019-02-01")), "observed_value"),
+    (lambda f: f.assign(data_seen_sha256=f.data_seen_sha256.where(f.forecast_date != "2019-02-01", "0" * 64)), "data_seen_sha256"),
+    (lambda f: f.assign(imputed=f.imputed + (f.forecast_date == "2019-02-01")), "imputed"),
+    (lambda f: f[f.forecast_date != "2019-02-01"], "no details"),
+])
+def test_verifier_compares_night_details_with_the_raw_source(clean, edit, says):
+    """The check itself, without retraining any model: the command line runs it with --refit (the full check above)."""
+    status, detail = _details_check(clean, _rewrite(clean, "night_details.csv", edit))
+    assert status == "FAIL" and "2019-02-01" in detail and says in detail, detail
+
+
+def test_untouched_night_details_pass_and_older_nights_are_not_guessed(clean):
+    assert _details_check(clean, clean.export)[0] == "PASS"
+    upgraded = _rewrite(clean, "night_details.csv", lambda f: f[f.forecast_date >= "2019-02-01"])
+    assert _details_check(clean, upgraded) == ("SKIP", "nights before 2019-02-01 have no details")
+
+
+def test_an_export_without_night_details_is_not_complete(clean, tmp_path):
+    out = tmp_path / "old.zip"
+    with zipfile.ZipFile(clean.export) as z, zipfile.ZipFile(out, "w") as w:
+        for name in z.namelist():
+            data = z.read(name)
+            if name == "manifest.json":
+                manifest = json.loads(data)
+                del manifest["files"]["night_details.csv"]
+                data = json.dumps(manifest).encode()
+            if name != "night_details.csv":
+                w.writestr(name, data)
+    r = clean.check(export=out)
+    assert r.returncode == 3 and _line(r, DETAILS).startswith("SKIP"), r.stdout
 
 
 FORECASTS = "forecasts: one champion per day"
