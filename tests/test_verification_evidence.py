@@ -147,6 +147,33 @@ def test_a_history_that_stops_early_is_partial(clean, tmp_path):
     assert "RESULT: INCOMPLETE" in r.stdout and "74 of 365 nights" in r.stdout
 
 
+def _with_simulation(clean, tmp_path, start, end):
+    """Checked without MLflow: the edited configuration is a different file, which the release check would refuse."""
+    import yaml
+
+    ops = yaml.safe_load(Path(clean.history["cfg"]).read_text())
+    ops["simulation"] = {"start": start, "end": end}
+    cfg = tmp_path / "other_period.yaml"
+    cfg.write_text(yaml.safe_dump(ops))
+    return _verify({**clean.history, "cfg": str(cfg)}, clean.export, "--refit")
+
+
+FORECASTS = "forecasts: one champion per day"
+
+
+def test_a_history_that_starts_late_fails(clean, tmp_path):
+    r = _with_simulation(clean, tmp_path, "2018-12-01", "2019-03-15")
+    assert r.returncode == 1, r.stdout
+    assert "starts 2019-01-01, configuration says 2018-12-01" in _line(r, FORECASTS)
+    assert "74 of 105 nights" in r.stdout
+
+
+def test_a_history_that_runs_past_the_configured_end_fails(clean, tmp_path):
+    r = _with_simulation(clean, tmp_path, "2019-01-01", "2019-03-10")
+    assert r.returncode == 1, r.stdout
+    assert "ends 2019-03-15, configuration says 2019-03-10" in _line(r, FORECASTS)
+
+
 def test_one_unrelated_run_with_an_invented_commit_is_not_evidence(clean, tmp_path):
     """The audit's counter-example: it used to pass."""
     uri = f"sqlite:///{tmp_path / 'fake.db'}"

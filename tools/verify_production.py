@@ -1260,6 +1260,11 @@ def main():
     if len(dup):
         r = dup.iloc[0]
         R.fail(CHECKS[2], f"{r.target_date}: duplicate {r.role} forecast")
+    begin, end = (pd.Timestamp(str(ops["simulation"][k])) for k in ("start", "end"))
+    if ops_start != begin:
+        R.fail(CHECKS[2], f"the history starts {ops_start.date()}, configuration says {begin.date()}")
+    if last_run > end:
+        R.fail(CHECKS[2], f"the history ends {last_run.date()}, configuration says {end.date()}")
     champ = fc[fc.role == "champion"]
     want_days = [str(d.date()) for d in pd.date_range(ops_start, last_run)]
     have = set(champ["target_date"])
@@ -1391,7 +1396,7 @@ def main():
         elif heads:
             R.note(CHECKS[14], "checkout is the release that made the history; " + R.rows[R._index[CHECKS[14]]][2])
 
-    planned = (pd.Timestamp(str(ops["simulation"]["end"])) - ops_start).days + 1
+    planned = (end - begin).days + 1
     return R.show((last_run - ops_start).days + 1, planned, last_run.date(), args.report_json)
 
 
