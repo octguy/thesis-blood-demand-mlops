@@ -8,6 +8,7 @@ import json
 import shutil
 import sqlite3
 import subprocess
+import sys
 import zipfile
 from hashlib import sha256
 from pathlib import Path
@@ -18,7 +19,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from test_production_2019 import _csv, _verify, history  # noqa: F401  (module fixture: one synthetic Production history)
+from test_production_2019 import _csv, _verify, history, ridge_history  # noqa: F401  (module fixture: one synthetic Production history)
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = "release: every decision"
@@ -96,6 +97,15 @@ HEAD = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_out
 
 @pytest.fixture
 def clean(history, tmp_path):  # noqa: F811
+    return _clean(history, tmp_path)
+
+
+@pytest.fixture
+def clean_ridge(ridge_history, tmp_path):  # noqa: F811
+    return _clean(ridge_history, tmp_path)
+
+
+def _clean(history, tmp_path):  # noqa: F811
     """The history as a clean release would have left it: real commit, recorded release, one night log row per night."""
     db = tmp_path / "mlflow.db"
     shutil.copy(history["tmp"] / "mlflow.db", db)
@@ -131,6 +141,11 @@ def clean(history, tmp_path):  # noqa: F811
                            check=lambda *extra, export=out: _verify(history, export, "--mlflow-uri", f"sqlite:///{db}", *extra))
 
 
+def _files(export):
+    with zipfile.ZipFile(export) as z:
+        return {n: z.read(n) for n in z.namelist()}
+
+
 def _line(result, start):
     lines = result.stdout.splitlines()
     i = next(i for i, line in enumerate(lines) if line[6:].startswith(start))
@@ -141,6 +156,35 @@ def test_only_a_full_check_of_a_full_history_says_complete(clean):
     full = clean.check("--refit")
     assert full.returncode == 0, full.stdout + full.stderr
     assert "RESULT: COMPLETE" in full.stdout and "0 skipped" in full.stdout
+
+
+def test_a_ridge_history_is_retrained_and_checked_in_full(clean_ridge):
+    full = clean_ridge.check("--refit")
+    assert full.returncode == 0, full.stdout + full.stderr
+    assert "RESULT: COMPLETE" in full.stdout and "0 skipped" in full.stdout
+    events = _csv(dict(_files(clean_ridge.export)), "model_events.csv")
+    assert {"gate_pass", "gate_fail"} & set(events.event) and (events.event == "train").sum() >= 2  # more than the first model
+
+
+def test_a_changed_ridge_forecast_fails_the_retraining_check(clean_ridge):
+    def edit(frame):
+        frame.loc[frame.target_date == "2019-02-01", "forecast"] += 1e-4
+        return frame
+
+    r = clean_ridge.check("--refit", export=_rewrite(clean_ridge, "forecasts.csv", edit))
+    assert r.returncode == 1 and _line(r, "refit: ").startswith("FAIL") and "2019-02-01" in _line(r, "refit: "), r.stdout
+
+
+def test_ridge_runs_are_reproduced_from_mlflow_alone(clean_ridge):
+    uri = f"sqlite:///{clean_ridge.history['tmp'] / 'mlflow.db'}"
+    tool = [sys.executable, str(ROOT / "tools/reproduce_run.py"), "--tracking-uri", uri]
+    client = clean_ridge.history["client"]
+    exp = client.get_experiment_by_name("ops-prod-test-evaluations")
+    gate = client.search_runs([exp.experiment_id], "tags.phase = 'quality_gate'")[0]
+    for args in (["--model", "platelet_total_forecast_x", "--version", clean_ridge.history["state"]["initial_version"]],
+                 ["--run-id", gate.info.run_id]):
+        r = subprocess.run([*tool, *args], capture_output=True, text=True)
+        assert r.returncode == 0 and "RESULT: REPRODUCED" in r.stdout, r.stdout + r.stderr
 
 
 def test_skipped_checks_are_incomplete_not_success(clean):

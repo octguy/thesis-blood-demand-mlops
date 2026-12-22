@@ -158,6 +158,7 @@ class Registry:
                     "model_kind": model_kind,
                     "quantiles": ",".join(str(q) for q in spec.get("quantiles", [])),
                     **{f"hp_{k}": v for k, v in (inner.get("params") or {}).items()},
+                    **({"lookback_days": spec["lookback_days"]} if "lookback_days" in spec else {}),
                 }
             )
             with trace_work("operational training", enabled=self.trace_enabled, run_id=run.info.run_id):

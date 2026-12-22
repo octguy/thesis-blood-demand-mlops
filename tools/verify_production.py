@@ -294,6 +294,7 @@ def build_features(y: pd.Series, exog: pd.DataFrame, cfg: dict, holidays: list) 
     """Features of day t use only days before t (calendar columns excepted, they are known in advance)."""
     lags = sorted(set(cfg.get("lags", [])) | {1, 7})
     windows = sorted(set(cfg.get("rolling_windows", [])) | {7})
+    sums = sorted(set(cfg.get("rolling_sums", [])))
     f = pd.DataFrame(index=y.index)
     f["y"] = y
     for k in lags:
@@ -302,9 +303,14 @@ def build_features(y: pd.Series, exog: pd.DataFrame, cfg: dict, holidays: list) 
     for w in windows:
         f[f"roll_mean_{w}"] = past.rolling(w).mean()
         f[f"roll_std_{w}"] = past.rolling(w).std()
+    for w in sums:
+        f[f"roll_sum_{w}"] = past.rolling(w).sum()
     idx = y.index
     f["dow"] = idx.day_of_week
     f["is_weekend"] = (idx.day_of_week >= 5).astype(int)
+    if cfg.get("weekday_indicators", False):
+        for i, day in enumerate(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]):
+            f[f"weekday_{day}"] = (idx.day_of_week == i).astype(int)
     f["month"] = idx.month
     doy = idx.day_of_year
     f["doy_sin"] = np.sin(2 * np.pi * doy / 365.25)
@@ -317,6 +323,13 @@ def build_features(y: pd.Series, exog: pd.DataFrame, cfg: dict, holidays: list) 
                                                   for n in sorted({p[0] for p in periods})]:
             a, b, c = holiday_block(idx, [(s, e) for _, s, e in subset], window)
             f[f"in_holiday{suffix}"], f[f"days_to_holiday{suffix}"], f[f"days_after_holiday{suffix}"] = a, b, c
+        if cfg.get("holiday_indicators", False):
+            inside, to_next, after = holiday_block(idx, [(s, e) for _, s, e in periods], max(window, 8))
+            free = np.ones(len(idx), dtype=bool) if cfg.get("allow_holiday_window_overlap", False) else inside == 0
+            f["holiday"] = inside
+            f["holiday_x_weekday"] = inside * (idx.day_of_week < 5).astype(int)
+            f["week_before_holiday"] = ((to_next >= 1) & (to_next <= 7) & free).astype(int)
+            f["week_after_holiday"] = ((after >= 1) & (after <= 7) & free).astype(int)
     cols = cfg.get("exogenous", [])
     if cols:
         ex = exog[cols].reindex(idx).ffill()
@@ -324,7 +337,7 @@ def build_features(y: pd.Series, exog: pd.DataFrame, cfg: dict, holidays: list) 
             ex = ex.shift(1)
         for c in cols:
             f[f"exog_{c}"] = ex[c]
-    first = max(max(lags), max(windows) + 1)
+    first = max(max(lags), max(windows + sums) + 1)
     return f.iloc[first:].dropna(subset=[c for c in f.columns if c != "y"])
 
 
@@ -819,9 +832,52 @@ def manifest_hashes(manifest):
     return out
 
 
+def ridge_fit(X, y, alpha):
+    """Standardize on these rows (constant column: scale 1), then ridge with a free intercept."""
+    mean, scale = X.mean(axis=0), X.std(axis=0)
+    scale = np.where(scale > 10 * np.finfo(float).eps * np.maximum(np.abs(mean), 1e-300), scale, 1.0)
+    Z = (X - mean) / scale
+    w = np.linalg.solve(Z.T @ Z + alpha * np.eye(X.shape[1]), Z.T @ (y - y.mean()))
+    return mean, scale, w, y.mean()
+
+
+def ridge_point(model, X):
+    mean, scale, w, intercept = model
+    return (X - mean) / scale @ w + intercept
+
+
+def ridge_quantiles(X, y, params, lookback, quantiles):
+    """Ridge with alpha chosen on expanding time folds, plus quantiles of the last `lookback` training errors.
+
+    Returns a function from feature rows to sorted, non-negative quantiles."""
+    p = {"cv_splits": 5, "n_alphas": 31, "alpha_min": 0.001, "alpha_max": 100.0, **(params or {})}
+    n = len(y)
+    if X.shape[1] == 0:
+        model = None
+        fitted = np.full(n, y.mean())
+    else:
+        splits = min(int(p["cv_splits"]), max(2, n // 20))
+        size = n // (splits + 1)
+        alphas = np.geomspace(float(p["alpha_max"]), float(p["alpha_min"]), int(p["n_alphas"]))
+        errors = np.zeros(len(alphas))
+        for start in range(n - splits * size, n, size):
+            for i, alpha in enumerate(alphas):
+                part = ridge_fit(X[:start], y[:start], alpha)
+                errors[i] += np.mean((y[start:start + size] - ridge_point(part, X[start:start + size])) ** 2) / splits
+        model = ridge_fit(X, y, alphas[int(np.argmin(errors))])  # a tie goes to the strongest penalty
+        fitted = ridge_point(model, X)
+    offsets = np.quantile((y - fitted)[-int(lookback):], quantiles)
+
+    def predict(rows):
+        base = np.full(len(rows), y.mean()) if model is None else ridge_point(model, rows)
+        return np.sort(np.clip(base[:, None] + offsets[None, :], 0.0, None), axis=1)
+
+    return predict
+
+
 # ----------------------------------------------------------------------------------------------- refit models
 class Refit:
-    """Retrain models from raw data and recompute forecasts. Gradient boosting quantile sets only."""
+    """Retrain models from raw data and recompute forecasts. Gradient boosting quantile sets and ridge with residual quantiles."""
 
     def __init__(self, raw, pcfg, holidays, ops, imputed):
         from sklearn.ensemble import HistGradientBoostingRegressor  # noqa: F401  (fail early if missing)
@@ -843,12 +899,15 @@ class Refit:
         return self._frames[upto]
 
     def supported(self, spec):
-        return isinstance(spec, dict) and spec.get("kind") == "gradient_boosting"
+        return isinstance(spec, dict) and spec.get("kind") in ("gradient_boosting", "ridge_resq")
 
     def fit(self, spec, train: pd.DataFrame):
         from sklearn.ensemble import HistGradientBoostingRegressor
 
         cols = [c for c in train.columns if c != "y"] if spec.get("columns") is None else list(spec["columns"])
+        if spec["kind"] == "ridge_resq":
+            return cols, ridge_quantiles(train[cols].to_numpy(float), train["y"].to_numpy(float), spec.get("params"),
+                                         spec.get("lookback_days", 365), self.q)
         members = []
         for q in self.q:
             params = {**(spec.get("params") or {}), "loss": "quantile", "quantile": q}
@@ -858,6 +917,8 @@ class Refit:
     @staticmethod
     def predict(model, frame: pd.DataFrame) -> np.ndarray:
         cols, members = model
+        if callable(members):
+            return members(frame[cols].to_numpy(float))
         out = np.column_stack([np.clip(m.predict(frame[cols]), 0, None) for m in members])
         return np.clip(np.sort(out, axis=1), 0, None)
 

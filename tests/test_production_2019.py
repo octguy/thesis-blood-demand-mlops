@@ -27,18 +27,18 @@ ROOT = Path(__file__).resolve().parents[1]
 TABLES = ["forecasts", "actuals", "monitoring", "alerts", "incident_history", "model_events", "night_details"]
 
 
-def _config(tmp: Path) -> str:
+def _config(tmp: Path, model=None, features=None) -> str:
     _fake_zenodo(tmp / "fake.csv")
     pipe = {
         "models": [],
         "source": {"name": "zenodo_platelet", "path": str(tmp / "fake.csv"), "start_date": "2017-01-01"},
-        "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], "same_day_exogenous": False},
+        "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], "same_day_exogenous": False, **(features or {})},
     }
     (tmp / "pipe.yaml").write_text(yaml.safe_dump(pipe), encoding="utf-8")
     ops = {
         "pipeline_config": str(tmp / "pipe.yaml"), "target_series": "platelet_total", "quantiles": [0.1, 0.5, 0.9],
         "experiment": "ops-prod-test", "store_name": "t",
-        "model": {"kind": "gradient_boosting", "params": {"max_iter": 20, "random_state": 0}},
+        "model": model or {"kind": "gradient_boosting", "params": {"max_iter": 20, "random_state": 0}},
         "initial_validation": {"start": "2018-12-01", "end": "2018-12-31"},
         "simulation": {"start": "2019-01-01", "end": "2019-03-15"},
         "monitoring": {
@@ -80,10 +80,8 @@ def _export(db: Path, out: Path) -> None:
         z.writestr("manifest.json", json.dumps(manifest))
 
 
-@pytest.fixture(scope="module")
-def history(tmp_path_factory):
-    tmp = tmp_path_factory.mktemp("prod2019")
-    cfg = _config(tmp)
+def _history(tmp, **config):
+    cfg = _config(tmp, **config)
     old = mlflow.get_tracking_uri()
     mlflow.set_tracking_uri(f"sqlite:///{tmp / 'mlflow.db'}")
     mlflow.create_experiment("ops-prod-test", artifact_location=str(tmp / "artifacts"))
@@ -97,8 +95,27 @@ def history(tmp_path_factory):
     client = ctx.registry.client
     ctx.store.close()
     _export(tmp / "ops" / "t.db", tmp / "export.zip")
-    yield {"cfg": cfg, "tmp": tmp, "client": client, "state": state, "window": (started, finished)}
     mlflow.set_tracking_uri(old)
+    return {"cfg": cfg, "tmp": tmp, "client": client, "state": state, "window": (started, finished)}
+
+
+@pytest.fixture(scope="module")
+def history(tmp_path_factory):
+    made = _history(tmp_path_factory.mktemp("prod2019"))
+    old = mlflow.get_tracking_uri()
+    mlflow.set_tracking_uri(f"sqlite:///{made['tmp'] / 'mlflow.db'}")
+    yield made
+    mlflow.set_tracking_uri(old)
+
+
+@pytest.fixture(scope="module")
+def ridge_history(tmp_path_factory):
+    """The same nights with the model Production starts from: the catalogue entry, as it is."""
+    spec = yaml.safe_load((ROOT / "configs/public/zenodo_candidates.yaml").read_text(encoding="utf-8"))["candidates"]["ridge_resq"]
+    spec["status"] = "approved"
+    return _history(tmp_path_factory.mktemp("ridge2019"), model=spec, features={
+        "rolling_sums": [7], "weekday_indicators": True, "holiday_indicators": True, "allow_holiday_window_overlap": True,
+        "holidays_file": str(ROOT / "configs/holidays_cn.yaml")})
 
 
 def test_2019_production_decisions_reach_mlflow_with_daily_steps(history):

@@ -35,6 +35,7 @@ import numpy as np
 import pandas as pd
 
 TOLERANCE = 1e-8
+KINDS = ("gradient_boosting", "ridge_resq")
 
 
 def say(ok, text):
@@ -54,7 +55,53 @@ def quantile_models(params, quantiles):
     return [H(loss="quantile", quantile=q, **params) for q in quantiles]
 
 
-def predict_set(train, test, cols, target, params, quantiles):
+def ridge_fit(X, y, alpha):
+    """Standardize on these rows (constant column: scale 1), then ridge with a free intercept."""
+    mean, scale = X.mean(axis=0), X.std(axis=0)
+    scale = np.where(scale > 10 * np.finfo(float).eps * np.maximum(np.abs(mean), 1e-300), scale, 1.0)
+    Z = (X - mean) / scale
+    w = np.linalg.solve(Z.T @ Z + alpha * np.eye(X.shape[1]), Z.T @ (y - y.mean()))
+    return mean, scale, w, y.mean()
+
+
+def ridge_point(model, X):
+    mean, scale, w, intercept = model
+    return (X - mean) / scale @ w + intercept
+
+
+def ridge_quantiles(X, y, params, lookback, quantiles):
+    """Ridge with alpha chosen on expanding time folds, plus quantiles of the last `lookback` training errors.
+
+    Returns a function from feature rows to sorted, non-negative quantiles."""
+    p = {"cv_splits": 5, "n_alphas": 31, "alpha_min": 0.001, "alpha_max": 100.0, **(params or {})}
+    n = len(y)
+    if X.shape[1] == 0:
+        model = None
+        fitted = np.full(n, y.mean())
+    else:
+        splits = min(int(p["cv_splits"]), max(2, n // 20))
+        size = n // (splits + 1)
+        alphas = np.geomspace(float(p["alpha_max"]), float(p["alpha_min"]), int(p["n_alphas"]))
+        errors = np.zeros(len(alphas))
+        for start in range(n - splits * size, n, size):
+            for i, alpha in enumerate(alphas):
+                part = ridge_fit(X[:start], y[:start], alpha)
+                errors[i] += np.mean((y[start:start + size] - ridge_point(part, X[start:start + size])) ** 2) / splits
+        model = ridge_fit(X, y, alphas[int(np.argmin(errors))])  # a tie goes to the strongest penalty
+        fitted = ridge_point(model, X)
+    offsets = np.quantile((y - fitted)[-int(lookback):], quantiles)
+
+    def predict(rows):
+        base = np.full(len(rows), y.mean()) if model is None else ridge_point(model, rows)
+        return np.sort(np.clip(base[:, None] + offsets[None, :], 0.0, None), axis=1)
+
+    return predict
+
+
+def predict_set(train, test, cols, target, params, quantiles, kind="gradient_boosting", lookback=365):
+    if kind == "ridge_resq":
+        fit = ridge_quantiles(train[cols].to_numpy(float), train[target].to_numpy(float), params, lookback, quantiles)
+        return fit(test[cols].to_numpy(float))
     fitted = [m.fit(train[cols], train[target]) for m in quantile_models(params, quantiles)]
     raw = np.column_stack([m.predict(test[cols]) for m in fitted])
     return np.sort(np.clip(raw, 0.0, None), axis=1)
@@ -139,7 +186,10 @@ def reproduce_model_run(client, run, folder, uri, name=None, version=None):
     target = next((c for c in ("y", "actual", "target") if c in train), None)
     need(target, "training.csv has no target column (y)")
     params = parse_params(p)
-    need(params, "no hp_* params: only gradient-boosting runs can be reproduced here")
+    kind = p.get("model_kind", "gradient_boosting")
+    need(kind in KINDS, f"model kind {kind!r}: only {' and '.join(KINDS)} are rebuilt here")
+    need(params, "the run has no hp_* params")
+    need(kind != "ridge_resq" or "lookback_days" in p, "the run lacks the lookback_days param")
     quantiles = [float(q) for q in p["quantiles"].strip("[]").split(",")]
     rows_ok = say(len(train) == int(p.get("n_train", len(train))), f"training rows: {len(train)} (run says {p.get('n_train', 'n/a')})")
     uri_model = f"models:/{name}/{version}" if name else f"runs:/{run.info.run_id}/model"
@@ -151,7 +201,8 @@ def reproduce_model_run(client, run, folder, uri, name=None, version=None):
     X = train[cols]
     if schema is not None:
         X = X.astype({c.name: c.type.to_numpy() for c in schema.inputs if c.name in X})
-    mine = predict_set(train.assign(**{c: X[c] for c in cols}), train.assign(**{c: X[c] for c in cols}), cols, target, params, quantiles)
+    mine = predict_set(train.assign(**{c: X[c] for c in cols}), train.assign(**{c: X[c] for c in cols}), cols, target, params, quantiles,
+                       kind, int(p.get("lookback_days", 365)))
     served = np.asarray(model.predict(X), float)
     diff = float(np.abs(mine - served).max())
     ok = say(diff <= TOLERANCE, f"retrained model equals the logged model on {len(train)} training rows: max difference {diff:.3g}")
@@ -166,8 +217,9 @@ def reproduce_evaluation_run(run, folder):
         need((folder / f).exists(), f"the run has no {f}")
     cfg = json.loads((folder / "configuration.json").read_text())
     spec = cfg.get("model") or {}
-    need(spec.get("kind") == "gradient_boosting", f"model kind {spec.get('kind')!r}: only gradient_boosting is rebuilt here")
-    params = {k: v for k, v in spec.get("params", {}).items() if k != "loss"}
+    kind = spec.get("kind")
+    need(kind in KINDS, f"model kind {kind!r}: only {' and '.join(KINDS)} are rebuilt here")
+    params = {k: v for k, v in (spec.get("params") or {}).items() if k != "loss"}
     quantiles = cfg.get("operations", {}).get("quantiles") or cfg.get("pipeline", {}).get("quantiles") or [0.1, 0.5, 0.9]
     refit = int(cfg.get("refit_every_days") or run.data.params.get("refit_days", 0))
     need(refit > 0 and cfg.get("evaluation_start"), "no refit_every_days or evaluation_start recorded")
@@ -184,7 +236,7 @@ def reproduce_evaluation_run(run, folder):
         test = test[~test.index.isin(excluded)]
         train = frame[(frame.index < fold) & ~frame.index.isin(excluded)].dropna(subset=["y"])
         if len(test):
-            q = predict_set(train, test, cols, "y", params, quantiles)
+            q = predict_set(train, test, cols, "y", params, quantiles, kind, spec.get("lookback_days", 365))
             rows.append(pd.DataFrame(q, index=test.index, columns=["lower", "forecast", "upper"]))
             folds += 1
         fold = stop
