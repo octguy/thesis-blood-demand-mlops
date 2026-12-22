@@ -814,7 +814,7 @@ def test_export_is_one_deterministic_read_only_zip(tmp_path, monkeypatch):
     z = zipfile.ZipFile(io.BytesIO(first.content))
     assert z.namelist() == [
         "forecasts.csv", "actuals.csv", "monitoring.csv", "alerts.csv", "incident_history.csv",
-        "model_events.csv", "night_runs.csv", "state.json", "manifest.json",
+        "model_events.csv", "night_runs.csv", "night_details.csv", "state.json", "manifest.json",
     ]
     assert all(i.date_time == (1980, 1, 1, 0, 0, 0) for i in z.infolist())
     assert not any("gate_evidence" in n for n in z.namelist())
