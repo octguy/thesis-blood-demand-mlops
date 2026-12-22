@@ -182,3 +182,24 @@ def test_control_flow_updates_the_store(ops_config, monkeypatch):  # noqa: F811
     ctx = load_context(cfg)
     assert ctx.store.get_state()["automation_paused"] is None
     ctx.store.close()
+
+
+def test_operations_default_to_the_development_year(monkeypatch):
+    """The 2019 holdout must be requested by name, never by omitting --config."""
+    import inspect
+
+    import yaml
+
+    from bloodcast import flows
+
+    seen = {}
+    monkeypatch.setattr(flows, "nightly_flow", lambda **kwargs: seen.update(kwargs))
+    monkeypatch.setattr(sys, "argv", ["flows", "night"])
+    flows.main()
+    defaults = {seen["config"]} | {
+        inspect.signature(f.fn).parameters["config"].default
+        for f in (flows.bootstrap_flow, flows.challenger_flow, flows.retention_flow)
+    }
+    for path in defaults:
+        with open(path, encoding="utf-8") as stream:
+            assert yaml.safe_load(stream)["simulation"]["end"] == "2018-12-31"

@@ -4,18 +4,18 @@ Flows:
 - `bootstrap_flow`:  runs once before operations (computes validation reference, trains initial champion).
 - `nightly_flow`:    runs nightly; catches up any missed days, each day as a retried transactional task.
     * mode="live":   evening of day D has actuals for D -> prepares forecast for D+1.
-    * mode="demo":   advances one day per run across the replay window (e.g., Zenodo 2019).
+    * mode="demo":   advances one day per run across the replay window (e.g., Zenodo 2018).
 - `challenger_flow`: evaluates a candidate model/feature contract through the quality gate -> shadow.
 - `retention_flow`:  deletes sampled inference traces older than 30 days.
 - `rollback_flow`, `pause_flow`, `resume_flow`: manual operator controls (`ops/controls.py`).
 
 Local run (ephemeral Prefect server):
-    python -m bloodcast.flows bootstrap --config configs/public/ops_zenodo_daily.yaml
-    python -m bloodcast.flows night --config configs/public/ops_zenodo_daily.yaml --mode demo
-    python -m bloodcast.flows challenger --config configs/public/ops_zenodo_daily.yaml --candidate-config candidate.yaml
-    python -m bloodcast.flows rollback --config configs/public/ops_zenodo_daily.yaml --reason "..." --by "..."
+    python -m bloodcast.flows bootstrap --config configs/public/ops_zenodo_dev2018.yaml
+    python -m bloodcast.flows night --config configs/public/ops_zenodo_dev2018.yaml --mode demo
+    python -m bloodcast.flows challenger --config configs/public/ops_zenodo_dev2018.yaml --candidate-config candidate.yaml
+    python -m bloodcast.flows rollback --config configs/public/ops_zenodo_dev2018.yaml --reason "..." --by "..."
 Serve deployments to Prefect UI:
-    python -m bloodcast.flows serve --config configs/public/ops_zenodo_daily.yaml --mode demo --every-seconds 20
+    python -m bloodcast.flows serve --config configs/public/ops_zenodo_dev2018.yaml --mode demo --every-seconds 20
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ def _report(results: list[dict]) -> str:
 
 @flow(name="bootstrap")
 def bootstrap_flow(
-    config: str = "configs/public/ops_zenodo_daily.yaml",
+    config: str = "configs/public/ops_zenodo_dev2018.yaml",
     start: str | None = None,
     if_empty: bool = False,
 ) -> dict:
@@ -121,7 +121,7 @@ def bootstrap_flow(
 
 @flow(name="nightly")
 def nightly_flow(
-    config: str = "configs/public/ops_zenodo_daily.yaml",
+    config: str = "configs/public/ops_zenodo_dev2018.yaml",
     mode: str = "demo",
     until: str | None = None,
 ) -> list[dict]:
@@ -212,7 +212,7 @@ def nightly_flow(
 
 @flow(name="challenger")
 def challenger_flow(
-    config: str = "configs/public/ops_zenodo_daily.yaml",
+    config: str = "configs/public/ops_zenodo_dev2018.yaml",
     candidate_config: str = "",
     candidate_model: dict[str, Any] | None = None,
     reason: str = "proposal",
@@ -302,7 +302,7 @@ def resume_flow(config: str, operator: str) -> dict:
 
 
 @flow(name="trace-retention")
-def retention_flow(config: str = "configs/public/ops_zenodo_daily.yaml") -> int | None:
+def retention_flow(config: str = "configs/public/ops_zenodo_dev2018.yaml") -> int | None:
     """Delete sampled inference traces older than 30 days. Returns None when tracing never ran."""
     with open(config, encoding="utf-8") as stream:
         ops = yaml.safe_load(stream)
@@ -323,7 +323,7 @@ def main() -> None:
     p.add_argument("command", choices=[
         "bootstrap", "night", "challenger", "rollback", "pause", "resume", "serve",
     ])
-    p.add_argument("--config", default="configs/public/ops_zenodo_daily.yaml")
+    p.add_argument("--config", default="configs/public/ops_zenodo_dev2018.yaml")
     p.add_argument(
         "--candidate-config",
         default="",
