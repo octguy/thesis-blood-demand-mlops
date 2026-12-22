@@ -178,15 +178,22 @@ FROM n WHERE status != 'started' AND {within('forecast_date')} ORDER BY forecast
 # Flow runs, failed first, then interrupted, then newest. `link` opens the Prefect run (its logs) and is empty unless a
 # Prefect address is configured, the store is Production, and the attempt has a flow run id: `prefect` is then empty
 # too, so no row offers a link that leads nowhere. (No SQL comments in a query: the dashboard stores it on one line.)
+# commit and config are the ones written with the forecast this attempt made; data is the source file of the release
+# that was running when it was issued. An attempt that made no forecast shows none of the three.
 FLOW_RUNS = f"""
-SELECT date, status, seconds, error, CASE WHEN link != '' THEN 'logs' END AS prefect, link FROM (
+SELECT date, status, seconds, error, CASE WHEN link != '' THEN 'logs' END AS prefect, substr(n.flow_run_id, 1, 8) AS run,
+  substr(f.git_head, 1, 7) AS "commit", substr(f.config_sha256, 1, 8) AS config,
+  (SELECT substr(json_extract(r.value, '$.data_sha256'), 1, 8) FROM json_each({state('releases')}) r
+    WHERE json_extract(r.value, '$.at') <= f.issued_at ORDER BY json_extract(r.value, '$.at') DESC LIMIT 1) AS data, link FROM (
   SELECT forecast_date AS date, status_now AS status, seconds, COALESCE(error_class || ': ' || error_message, error_class, '') AS error,
     CASE WHEN '__PREFECT_URL__' = '' OR NOT {PROD} OR flow_run_id IS NULL OR flow_run_id = '' THEN ''
-         ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS link, id, forecast_date
+         ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS link, id, forecast_date, flow_run_id
   FROM (SELECT *, rowid AS id,
           CASE WHEN status = 'started' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.rowid > night_runs.rowid) THEN 'interrupted'
                WHEN status = 'started' THEN 'running' ELSE status END AS status_now FROM night_runs)
-  WHERE {within('forecast_date')})
+  WHERE {within('forecast_date')}) n
+LEFT JOIN (SELECT DISTINCT target_date, git_head, config_sha256, issued_at, flow_run_id FROM forecasts WHERE role = 'champion') f
+  ON f.target_date = n.forecast_date AND n.status = 'ok' AND f.flow_run_id IS n.flow_run_id
 ORDER BY CASE status WHEN 'failed' THEN 0 WHEN 'interrupted' THEN 1 ELSE 2 END, forecast_date DESC, id DESC
 """
 # One row per decision up to the day viewed. A passed gate carries the version trained the same night; that training, and
@@ -360,11 +367,11 @@ panels += [
               {"matcher": {"id": "byName", "options": "delta"}, "properties": [{"id": "unit", "value": "percentunit"}, {"id": "decimals", "value": 1}]},
               {"matcher": {"id": "byName", "options": "candidate"}, "properties": [{"id": "decimals", "value": 3}]},
               {"matcher": {"id": "byName", "options": "champion"}, "properties": [{"id": "decimals", "value": 3}]}]),
-    table("Flow runs", "Nightly flow runs in the time range, failed first, then interrupted, then newest. logs opens the Prefect run with its log (Production only, when the run has an id).",
+    table("Flow runs", "Nightly flow runs in the time range, failed first, then interrupted, then newest. logs opens the Prefect run with its log (Production only, when the run has an id). commit, config and data are the code, configuration and source file (SHA-256) behind the forecast of that run.",
           FLOW_RUNS, 45, 24, 8, overrides=[
               hide("link"),
               *({"matcher": {"id": "byName", "options": name}, "properties": [{"id": "custom.width", "value": width}]}
-                for name, width in (("date", 105), ("status", 100), ("seconds", 80), ("prefect", 70))),
+                for name, width in (("date", 105), ("status", 100), ("seconds", 80), ("prefect", 70), ("run", 90), ("commit", 85), ("config", 90), ("data", 90))),
               {"matcher": {"id": "byName", "options": "prefect"}, "properties": ["@@PREFECT@@"]},
               {"matcher": {"id": "byName", "options": "seconds"}, "properties": [{"id": "decimals", "value": 1}]},
               {"matcher": {"id": "byName", "options": "status"}, "properties": [

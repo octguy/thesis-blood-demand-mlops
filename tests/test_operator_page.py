@@ -509,6 +509,22 @@ def test_flow_runs_open_the_prefect_run_only_when_there_is_one(store, tmp_path):
                if o["matcher"]["options"] == "prefect" for p in o["properties"] if isinstance(p, dict))
 
 
+def test_flow_runs_say_what_produced_the_forecast(store, tmp_path):
+    db = edited(store, tmp_path, releases=[
+        {"at": "2020-01-01T00:00:00+00:00", "data_sha256": "d" * 64}, {"at": "2020-06-01T00:00:00+00:00", "data_sha256": "e" * 64}])
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE night_runs SET flow_run_id = '0123456789ab-' || rowid")
+        ok = {d: i for d, i in conn.execute("SELECT forecast_date, flow_run_id FROM night_runs WHERE status = 'ok'")}
+        for day, issued in (("2019-02-10", "2020-02-01T00:00:00+00:00"), ("2019-02-12", "2020-07-01T00:00:00+00:00")):
+            conn.execute("UPDATE forecasts SET flow_run_id = ?, git_head = ?, config_sha256 = ?, issued_at = ? WHERE target_date = ?",
+                         (ok[day], "a" * 40, "c" * 64, issued, day))
+    rows = run(db, sql_of("Flow runs"), first="2019-02-01", last="2019-02-28").set_index("date")
+    assert rows.loc["2019-02-10", ["run", "commit", "config", "data"]].tolist() == ["01234567", "a" * 7, "c" * 8, "d" * 8]
+    assert rows.loc["2019-02-12", "data"] == "e" * 8  # the data of the release that was running then
+    failed = rows[rows["status"] == "failed"].iloc[0]
+    assert failed["run"] == "01234567" and failed[["commit", "config", "data"]].isna().all()  # it made no forecast
+
+
 # ---------------------------------------------------------------- the dashboard cannot write or read the wrong store
 
 def test_every_query_reads_only_and_leaves_the_store_directory_untouched(store):

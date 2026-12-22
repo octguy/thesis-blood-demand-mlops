@@ -1837,7 +1837,7 @@
    "id": 17,
    "type": "table",
    "title": "Flow runs",
-   "description": "Nightly flow runs in the time range, failed first, then interrupted, then newest. logs opens the Prefect run with its log (Production only, when the run has an id).",
+   "description": "Nightly flow runs in the time range, failed first, then interrupted, then newest. logs opens the Prefect run with its log (Production only, when the run has an id). commit, config and data are the code, configuration and source file (SHA-256) behind the forecast of that run.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
@@ -1856,8 +1856,8 @@
       "uid": "${env}"
      },
      "queryType": "table",
-     "rawQueryText": "SELECT date, status, seconds, error, CASE WHEN link != '' THEN 'logs' END AS prefect, link FROM ( SELECT forecast_date AS date, status_now AS status, seconds, COALESCE(error_class || ': ' || error_message, error_class, '') AS error, CASE WHEN '__PREFECT_URL__' = '' OR NOT '${env}' = 'bloodcast-prod' OR flow_run_id IS NULL OR flow_run_id = '' THEN '' ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS link, id, forecast_date FROM (SELECT *, rowid AS id, CASE WHEN status = 'started' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.rowid > night_runs.rowid) THEN 'interrupted' WHEN status = 'started' THEN 'running' ELSE status END AS status_now FROM night_runs) WHERE CAST(strftime('%s', forecast_date) AS INTEGER) BETWEEN $__from / 1000 AND $__to / 1000) ORDER BY CASE status WHEN 'failed' THEN 0 WHEN 'interrupted' THEN 1 ELSE 2 END, forecast_date DESC, id DESC",
-     "queryText": "SELECT date, status, seconds, error, CASE WHEN link != '' THEN 'logs' END AS prefect, link FROM ( SELECT forecast_date AS date, status_now AS status, seconds, COALESCE(error_class || ': ' || error_message, error_class, '') AS error, CASE WHEN '__PREFECT_URL__' = '' OR NOT '${env}' = 'bloodcast-prod' OR flow_run_id IS NULL OR flow_run_id = '' THEN '' ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS link, id, forecast_date FROM (SELECT *, rowid AS id, CASE WHEN status = 'started' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.rowid > night_runs.rowid) THEN 'interrupted' WHEN status = 'started' THEN 'running' ELSE status END AS status_now FROM night_runs) WHERE CAST(strftime('%s', forecast_date) AS INTEGER) BETWEEN $__from / 1000 AND $__to / 1000) ORDER BY CASE status WHEN 'failed' THEN 0 WHEN 'interrupted' THEN 1 ELSE 2 END, forecast_date DESC, id DESC",
+     "rawQueryText": "SELECT date, status, seconds, error, CASE WHEN link != '' THEN 'logs' END AS prefect, substr(n.flow_run_id, 1, 8) AS run, substr(f.git_head, 1, 7) AS \"commit\", substr(f.config_sha256, 1, 8) AS config, (SELECT substr(json_extract(r.value, '$.data_sha256'), 1, 8) FROM json_each((SELECT value FROM state WHERE key = 'releases')) r WHERE json_extract(r.value, '$.at') <= f.issued_at ORDER BY json_extract(r.value, '$.at') DESC LIMIT 1) AS data, link FROM ( SELECT forecast_date AS date, status_now AS status, seconds, COALESCE(error_class || ': ' || error_message, error_class, '') AS error, CASE WHEN '__PREFECT_URL__' = '' OR NOT '${env}' = 'bloodcast-prod' OR flow_run_id IS NULL OR flow_run_id = '' THEN '' ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS link, id, forecast_date, flow_run_id FROM (SELECT *, rowid AS id, CASE WHEN status = 'started' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.rowid > night_runs.rowid) THEN 'interrupted' WHEN status = 'started' THEN 'running' ELSE status END AS status_now FROM night_runs) WHERE CAST(strftime('%s', forecast_date) AS INTEGER) BETWEEN $__from / 1000 AND $__to / 1000) n LEFT JOIN (SELECT DISTINCT target_date, git_head, config_sha256, issued_at, flow_run_id FROM forecasts WHERE role = 'champion') f ON f.target_date = n.forecast_date AND n.status = 'ok' AND f.flow_run_id IS n.flow_run_id ORDER BY CASE status WHEN 'failed' THEN 0 WHEN 'interrupted' THEN 1 ELSE 2 END, forecast_date DESC, id DESC",
+     "queryText": "SELECT date, status, seconds, error, CASE WHEN link != '' THEN 'logs' END AS prefect, substr(n.flow_run_id, 1, 8) AS run, substr(f.git_head, 1, 7) AS \"commit\", substr(f.config_sha256, 1, 8) AS config, (SELECT substr(json_extract(r.value, '$.data_sha256'), 1, 8) FROM json_each((SELECT value FROM state WHERE key = 'releases')) r WHERE json_extract(r.value, '$.at') <= f.issued_at ORDER BY json_extract(r.value, '$.at') DESC LIMIT 1) AS data, link FROM ( SELECT forecast_date AS date, status_now AS status, seconds, COALESCE(error_class || ': ' || error_message, error_class, '') AS error, CASE WHEN '__PREFECT_URL__' = '' OR NOT '${env}' = 'bloodcast-prod' OR flow_run_id IS NULL OR flow_run_id = '' THEN '' ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS link, id, forecast_date, flow_run_id FROM (SELECT *, rowid AS id, CASE WHEN status = 'started' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.rowid > night_runs.rowid) THEN 'interrupted' WHEN status = 'started' THEN 'running' ELSE status END AS status_now FROM night_runs) WHERE CAST(strftime('%s', forecast_date) AS INTEGER) BETWEEN $__from / 1000 AND $__to / 1000) n LEFT JOIN (SELECT DISTINCT target_date, git_head, config_sha256, issued_at, flow_run_id FROM forecasts WHERE role = 'champion') f ON f.target_date = n.forecast_date AND n.status = 'ok' AND f.flow_run_id IS n.flow_run_id ORDER BY CASE status WHEN 'failed' THEN 0 WHEN 'interrupted' THEN 1 ELSE 2 END, forecast_date DESC, id DESC",
      "timeColumns": [
       "time"
      ]
@@ -1935,6 +1935,54 @@
        {
         "id": "custom.width",
         "value": 70
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "run"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 90
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "commit"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 85
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "config"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 90
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "data"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 90
        }
       ]
      },
