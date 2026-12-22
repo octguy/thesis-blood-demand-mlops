@@ -31,6 +31,14 @@ def _load(name):
     return module
 
 
+def test_a_missing_day_that_is_the_last_one_known_keeps_its_place_in_the_calendar():
+    days = pd.date_range("2018-03-01", "2018-03-20", name="date").drop(pd.Timestamp("2018-03-15"))
+    raw = pd.DataFrame({"y": np.arange(19.0), "max_temp": 1.0, "min_temp": 0.0, "rainy": 0.0}, index=days)
+    y, _, imputed = _load("verify_production").make_series(raw, "2018-03-15")
+    assert y.index[-1] == pd.Timestamp("2018-03-15") and imputed == {y.index[-1]}
+    assert y.iloc[-1] == y.loc["2018-03-08"]  # filled by the value a week earlier, as the pipeline does
+
+
 # ------------------------------------------------------------------------------------------- reproduce_run.py
 @pytest.fixture(scope="module")
 def gate_folder(tmp_path_factory):

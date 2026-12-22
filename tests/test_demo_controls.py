@@ -947,6 +947,15 @@ def test_demo_check_accepts_running_and_empty_production_and_requires_its_schedu
         verify("prod", snapshot, "2018-01-01", "2018-12-31", 6)  # a 2019 night in a 2018 run
     with pytest.raises(ValueError, match="upper_misses"):
         verify("prod", snapshot, "2019-01-01", "2019-12-31", 3)
+    # A day the source lacks is forecast but never scored: allowed only as often as the configuration says.
+    gap = {**snapshot, "n_forecasts": len(rows) + 2, "latest": {"target_date": "2019-03-03"}}
+    verify("prod", gap, "2019-01-01", "2019-12-31", 6, 1)
+    with pytest.raises(ValueError):
+        verify("prod", gap, "2019-01-01", "2019-12-31", 6)
+    with pytest.raises(ValueError):
+        verify("prod", {**gap, "n_forecasts": len(rows) + 3}, "2019-01-01", "2019-12-31", 6, 1)
+    production = yaml.safe_load(Path("configs/public/ops_zenodo_prod2019.yaml").read_text())
+    assert checks["missing_days_allowed"](production) == 1
     # Right after the bootstrap: nothing scored yet, at most the first forecast.
     fresh = {**snapshot, "monitoring": [], "n_scored": 0, "n_forecasts": 1, "last_scored_date": None,
              "latest": {"target_date": "2019-01-01"}}

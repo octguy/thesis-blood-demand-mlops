@@ -15,6 +15,7 @@ import os
 import sqlite3
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -747,6 +748,20 @@ def g(name: str, doc: str, value) -> GaugeMetricFamily:
     return m
 
 
+def _last_success_timestamp(path) -> float:
+    """When the last night succeeded. Failed attempts also write to the store, so its file time cannot tell."""
+    try:
+        row = _query(
+            "SELECT MAX(CASE WHEN status='ok' THEN finished_at END) AS ok, MIN(started_at) AS first FROM night_runs",
+            env="prod",
+        )[0]
+    except sqlite3.OperationalError:  # a store from before the night log
+        row = {"ok": None, "first": None}
+    # No success yet: count from the first attempt, so a pipeline that never succeeds goes stale too.
+    since = row["ok"] or row["first"]
+    return datetime.fromisoformat(since).timestamp() if since else path.stat().st_mtime
+
+
 class _OpsCollector:
     """Reads operational SQLite state on each Prometheus scrape; reports bloodcast_store_up = 0 if unavailable."""
 
@@ -770,6 +785,7 @@ class _OpsCollector:
                 "SELECT level, COUNT(*) AS n FROM alerts GROUP BY level", env="prod"
             )
             st = _read_state("prod")
+            last_success = _last_success_timestamp(path)
         except Exception:
             up.add_metric([], 0)
             yield up
@@ -779,8 +795,8 @@ class _OpsCollector:
         yield up
         yield g(
             "bloodcast_last_run_timestamp_seconds",
-            "Unix timestamp of last write to operational store",
-            path.stat().st_mtime,
+            "Unix timestamp of the last successful night",
+            last_success,
         )
         yield g(
             "bloodcast_replay_completed",

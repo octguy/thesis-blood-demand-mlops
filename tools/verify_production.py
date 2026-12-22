@@ -184,9 +184,12 @@ def make_series(raw: pd.DataFrame, upto=None):
 
     Returns (y, exog, imputed dates). Only rows dated <= upto are used.
     """
+    end = raw.index[-1]
     if upto is not None:
-        raw = raw.loc[:pd.Timestamp(upto)]
-    y = raw["y"].asfreq("D")
+        end = min(end, pd.Timestamp(upto))
+        raw = raw.loc[:end]
+    # Up to `end`, not to the last listed row: a missing day can be the last one known, and dropping it shifts all lags.
+    y = raw["y"].reindex(pd.date_range(raw.index[0], end, freq="D", name="date"))
     imputed = y.index[y.isna()]
     y = y.fillna(y.shift(7)).ffill()
     return y, raw[["max_temp", "min_temp", "rainy"]], set(imputed)

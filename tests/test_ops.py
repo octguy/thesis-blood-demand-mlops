@@ -1,5 +1,7 @@
 """Test cho phần vận hành (v3): PSI, quy tắc cảnh báo, kho vận hành, API."""
 
+from datetime import UTC
+
 import numpy as np
 from fastapi.testclient import TestClient
 
@@ -145,6 +147,32 @@ def test_metrics_expose_business_and_request_counters(tmp_path, monkeypatch):
     assert (
         'bloodcast_http_requests_total{path="/forecasts/latest",status="200"}' in text
     )
+
+
+def test_a_failing_pipeline_goes_stale(tmp_path, monkeypatch):
+    from datetime import datetime
+
+    from bloodcast.api import app
+    from bloodcast.ops.store import night_finished, night_started
+
+    db = tmp_path / "ops.db"
+    _seed(db)
+    monkeypatch.setenv("BLOODCAST_DB", str(db))
+    clock = iter(f"2026-01-0{day}T00:00:00+00:00" for day in range(1, 9))
+    monkeypatch.setattr("bloodcast.ops.store._now", lambda: next(clock))
+
+    def last_success():
+        line = next(x for x in TestClient(app).get("/metrics").text.splitlines()
+                    if x.startswith("bloodcast_last_run_timestamp_seconds"))
+        return datetime.fromtimestamp(float(line.split()[1])).astimezone(UTC).day
+
+    night_finished(db, night_started(db, "2019-01-01"), RuntimeError("boom"))
+    night_finished(db, night_started(db, "2019-01-01"), RuntimeError("boom"))
+    assert last_success() == 1  # never succeeded: counted from the first attempt
+    night_finished(db, night_started(db, "2019-01-01"))
+    assert last_success() == 6
+    night_finished(db, night_started(db, "2019-01-02"), RuntimeError("boom"))
+    assert last_success() == 6
 
 
 def test_metrics_report_store_down(tmp_path, monkeypatch):

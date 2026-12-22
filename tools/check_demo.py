@@ -17,7 +17,8 @@ import yaml
 
 from bloodcast.tracking import ARTIFACT_TAG, view_url
 
-REPORTS = Path(__file__).resolve().parents[1] / "reports"
+ROOT = Path(__file__).resolve().parents[1]
+REPORTS = ROOT / "reports"
 STUDIES = ("zenodo-2018-policies", "zenodo-2018-selection")
 
 
@@ -56,8 +57,10 @@ def verify_table(expected, runs, *, name, columns, source_sha256=None):
             raise ValueError(f"No complete MLflow run matches the report row {label!r}")
 
 
-def verify_snapshot(environment, snapshot, first="2018-01-01", last="2018-12-31", upper_misses=None):
-    """Dates and counts must agree. Production may have no scored day yet, right after its bootstrap."""
+def verify_snapshot(environment, snapshot, first="2018-01-01", last="2018-12-31", upper_misses=None, max_missing=0):
+    """Dates and counts must agree. Production may have no scored day yet, right after its bootstrap.
+
+    The newest forecast has no actual yet. Up to `max_missing` days the source lacks are forecast but never scored."""
     scored = snapshot["monitoring"]
     latest = (snapshot.get("latest") or {}).get("target_date")
     bad = (
@@ -68,7 +71,7 @@ def verify_snapshot(environment, snapshot, first="2018-01-01", last="2018-12-31"
     if scored:
         last_scored = snapshot["last_scored_date"]
         bad = bad or (
-            len(scored) + 1 != snapshot["n_forecasts"]
+            not 0 <= snapshot["n_forecasts"] - 1 - len(scored) <= max_missing
             or not (first <= scored[0]["date"] <= last_scored < (latest or "") <= last)
             or scored[-1]["date"] != last_scored
         )
@@ -86,6 +89,11 @@ def verify_snapshot(environment, snapshot, first="2018-01-01", last="2018-12-31"
     print(
         f"{environment.title()} · {latest} · {len(scored)} scored days · raw pinball {mean(row['score'] for row in scored):.3f}"
     )
+
+
+def missing_days_allowed(ops):
+    pipeline = yaml.safe_load((ROOT / ops["pipeline_config"]).read_text(encoding="utf-8"))
+    return (pipeline.get("validation") or {}).get("max_missing_days", 0)
 
 
 def nightly_is_scheduled(deployments):
@@ -188,6 +196,7 @@ def check(api, mlflow, dashboard=None, source=None, *, studies=True, prefect=Non
             str(simulation["start"]),
             str(simulation["end"]),
             ops["monitoring"]["rules"].get("upper_misses"),
+            missing_days_allowed(ops),
         )
     source_sha256 = hashlib.sha256(source.read_bytes()).hexdigest() if source else None
     if source_sha256:
