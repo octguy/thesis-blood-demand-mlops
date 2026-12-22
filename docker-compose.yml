@@ -77,9 +77,10 @@ services:
   scheduler:
     <<: *app
     command: >
-      sh -c "python -m bloodcast.flows serve --config $${OPS_CONFIG} --mode demo --every-seconds $${DEMO_SECONDS_PER_DAY:-20}"
+      sh -c "python -m bloodcast.flows serve --config $${OPS_CONFIG} --mode $${OPS_MODE:-demo} --every-seconds $${DEMO_SECONDS_PER_DAY:-20}"
     environment:
       <<: *env_ops
+      OPS_MODE: ${OPS_MODE:-demo}
       DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-20}
     volumes:
       - ops-data:/ops
@@ -108,7 +109,6 @@ services:
       --server.headless true --browser.gatherUsageStats false --client.toolbarMode viewer
     environment:
       BLOODCAST_API_URL: http://api:8000
-      MLFLOW_TRACKING_URI: http://mlflow:5000
     ports: ["127.0.0.1:8501:8501"]
     depends_on:
       api: {condition: service_started}

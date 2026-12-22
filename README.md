@@ -102,11 +102,13 @@ BLOODCAST_DB="$RUN_DIR/adaptive_4.db" .venv/bin/python -m uvicorn bloodcast.api:
 
 Dashboard mặc định kiểm tra dữ liệu mới mỗi 10 giây (`DASHBOARD_REFRESH`). Biểu đồ giữ nguyên khi dữ liệu và ngày hiện tại không đổi. Nếu nguồn là một lượt mô phỏng đã hoàn tất, dashboard vẫn hiển thị ngày lịch sử của lượt đó.
 
-Khi có cả hai môi trường, mở biểu tượng đồng hồ, chọn **Prod** hoặc **Dev**, rồi chọn **Mới nhất** hoặc **Phát lại**. Tua nhanh, tua lùi và bước từng ngày chỉ thay đổi vị trí xem trong trình duyệt. Chỉ **Dev → Mới nhất** có thể mở khóa thao tác ghi. Đổi môi trường hoặc phát lại sẽ khóa thao tác này.
+Bảng vận hành mặc định chỉ đọc. Bản demo bật riêng bằng lớp phủ Compose, hoặc đặt `BLOODCAST_DEMO_OVERLAY=1` cho cả API và Streamlit. Trong **Nguồn và thời gian**, chọn **Prod** hoặc **Dev** và **Phát lại** để tua trên cùng bảng vận hành. **Mới nhất** quay lại dữ liệu hiện tại. Chỉ người trình bày đã xác thực ở **Dev → Mới nhất** có thể thay đổi kho Dev. Đổi môi trường hoặc phát lại sẽ khóa thao tác ghi.
+
+Mở **Hướng dẫn sử dụng** trên bảng vận hành để xem cách đọc dự báo, đối chiếu tồn kho, xem diễn biến và kiểm tra cảnh báo. Trong lớp phủ demo, mục **Hướng dẫn phát lại** giải thích cách tua và quay về dữ liệu mới nhất.
 
 ### Kiểm tra trước khi bảo vệ
 
-Mở **Dự báo ngày** để xem số dự báo và dữ liệu thực tế gần nhất. Mở **Giám sát mô hình** để xem phiên bản đang phục vụ, cảnh báo và quyết định. Khi dùng kho lịch sử, chọn **Nguồn và thời gian → Prod → Phát lại** để xem promote ngày 14/05 hoặc giữ champion ngày 10/11. Các thao tác điều khiển giữ trong bảng thời gian.
+Mở **Dự báo ngày** để xem dự báo và số thực tế gần nhất, rồi mở **Cảnh báo vận hành** để xem sự cố đang mở và lịch sử cảnh báo. Trong bản demo, chọn **Nguồn và thời gian → Prod → Phát lại** để xem theo ngày. Mở MLflow để xem quyết định thay phiên bản ngày 14/05 và giữ champion ngày 10/11.
 
 Đối chiếu các bảng trong [báo cáo tiến độ](docs/meetings/2026-12-20-bao-cao-tien-do.md) với MLflow và xác nhận mốc của các kho vận hành bằng lệnh chỉ đọc sau:
 
@@ -131,7 +133,15 @@ env -u MLFLOW_TRACKING_URI -u MLFLOW_REGISTRY_URI -u BLOODCAST_STORE_DIR \
 .venv/bin/python tools/track_zenodo.py --tracking-uri "$TRACKING" --policies "$STUDY/policies"
 ```
 
-**Kết quả nghiên cứu** mở trang đọc riêng với hai bảng tổng hợp dùng trong báo cáo. Tab **Thí nghiệm MLflow** hiển thị số lần chạy hoàn tất, số gói tái lập và liên kết từng thí nghiệm. Hai môi trường vận hành có registry riêng.
+Trong MLflow, chọn **Model training** rồi mở **Experiments → zenodo-2018-policies → Runs → Views → Chính sách** hoặc **zenodo-2018-selection → Runs → Views → Chọn mô hình**. Chọn **Chart view** để so sánh điểm Pinball, độ phủ và độ rộng khoảng dự báo. Phần mô tả thí nghiệm có liên kết các thí nghiệm liên quan và số lần chạy hoàn tất, số lần có manifest. Dùng **Models** và **Model Registry** để xem bằng chứng huấn luyện, phiên bản và quyết định shadow theo từng môi trường.
+
+Mục **Engineering workflows** trong mô tả thí nghiệm liên kết chọn mô hình, so sánh chính sách, vận hành Dev và vận hành Prod. Trong một lượt chạy, phần nhận xét liên kết phiên bản, quality gate và quyết định shadow khi có bằng chứng. **Chart view** hiển thị các chuỗi theo ngày. **Artifacts** có bảng ngày thực tế và sai số theo thứ trong tuần.
+
+Mở MLflow tại `http://127.0.0.1:5000` để xem các đường theo ngày. Nếu truy cập từ máy khác, dùng cổng SSH chuyển tiếp ở trên.
+
+Với kho đã có dữ liệu, xem trước cập nhật metadata bằng `.venv/bin/python tools/track_zenodo.py --tracking-uri "$TRACKING" --views`. Sau khi được duyệt, thêm `--apply-views` vào lệnh để cập nhật Views và mô tả thí nghiệm. Bước này giữ nguyên các lượt chạy, artifact và alias.
+
+Lệnh tạo đề xuất Zenodo mặc định ghi các lần fit vào MLflow cục bộ tại `data/private_reports/.selection_tracking`. Chế độ `--validate` chỉ kiểm tra trên dữ liệu giả. Quy trình [thử nghiệm chín mô hình và tái lập từ MLflow](docs/mlflow-study-inventory.md) dùng kho riêng và giữ năm 2019 cho đánh giá cuối.
 
 | Nhóm | Đơn vị so sánh |
 |---|---|
@@ -160,7 +170,7 @@ cp .env.example .env            # đặt GRAFANA_ADMIN_PASSWORD (và tùy chọn
 docker compose up -d --build
 ```
 
-Mọi cổng chỉ bind trên `127.0.0.1` (dùng SSH tunnel khi xem từ xa):
+Cấu hình mẫu Zenodo chạy lại 2018. Khi triển khai với nguồn vận hành hiện hành, đặt `OPS_MODE=live` và cấu hình nguồn bằng `OPS_CONFIG`. Mọi cổng chỉ bind trên `127.0.0.1` (dùng SSH tunnel khi xem từ xa):
 
 | Giao diện | Địa chỉ |
 |---|---|

@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import runpy
 import shutil
+from pathlib import Path
+from types import SimpleNamespace
 
 import mlflow
 import numpy as np
@@ -334,7 +337,7 @@ def test_assess_trust_levels_and_threshold_inference():
     )
 
 
-def test_ledger_lifecycle_and_shadow_duel_charts():
+def test_ledger_and_forecast_chart():
     from bloodcast import dashboard as dash
 
     mon = _sample_monitoring(n=35, shift_upper=5.0)
@@ -342,53 +345,6 @@ def test_ledger_lifecycle_and_shadow_duel_charts():
     assert len(ledger) == 14
     assert any("🔴 Vượt cận trên" in s for s in ledger["Đánh giá"])
     assert any("✅ Trong khoảng" in s for s in ledger["Đánh giá"])
-
-    events = pd.DataFrame(
-        [
-            {
-                "date": "2018-01-01",
-                "event": "train",
-                "model_version": "1",
-                "details": '{"reason": "initial", "model_kind": "gradient_boosting"}',
-            },
-            {
-                "date": "2018-04-01",
-                "event": "gate_fail",
-                "model_version": "candidate",
-                "details": '{"reason": "schedule", "model_kind": "gradient_boosting", "candidate_pinball": 4.0, "champion_pinball": 3.8, "gate_days": 28}',
-            },
-            {
-                "date": "2018-04-30",
-                "event": "gate_pass",
-                "model_version": "candidate",
-                "details": '{"reason": "alert:upper_misses", "model_kind": "gradient_boosting", "candidate_pinball": 5.5, "champion_pinball": 5.6, "gate_days": 28}',
-            },
-            {
-                "date": "2018-05-14",
-                "event": "promote",
-                "model_version": "2",
-                "details": '{"shadow_days": 14, "champion_pinball": 2.4, "challenger_pinball": 2.2, "model_kind": "gradient_boosting", "replaced": "1"}',
-            },
-        ]
-    )
-    lt = dash.build_lifecycle_table(events)
-    assert list(lt["Ngày"]) == ["2018-05-14", "2018-04-30", "2018-04-01", "2018-01-01"]
-    assert "thay v1" in lt.iloc[0]["Version"]
-    assert lt.iloc[0]["So sánh Pinball"] == "2.200 vs 2.400 (-8.3%) (14 ngày)"
-    assert "Cảnh báo vượt cận trên" in lt.iloc[1]["Nguồn kích hoạt"]
-    assert "Lịch định kỳ" in lt.iloc[2]["Nguồn kích hoạt"]
-
-    champ_fc = [
-        {"target_date": "2018-12-29", "forecast": 70.0, "lower": 60.0, "upper": 80.0, "served_lower": 55.0, "served_upper": 85.0},
-        {"target_date": "2018-12-30", "forecast": 72.0, "lower": 61.0, "upper": 82.0, "served_lower": 56.0, "served_upper": 87.0},
-    ]
-    chall_fc = [
-        {"target_date": "2018-12-29", "forecast": 71.0, "lower": 62.0, "upper": 81.0, "served_lower": 58.0, "served_upper": 84.0},
-        {"target_date": "2018-12-30", "forecast": 73.0, "lower": 63.0, "upper": 83.0, "served_lower": 59.0, "served_upper": 86.0},
-    ]
-    duel = dash.build_shadow_duel_df(champ_fc, chall_fc, mon)
-    assert len(duel) == 2
-    assert duel["actual"].notna().all()
 
     c = dash.PALETTE["light"]
     latest = {
@@ -399,19 +355,14 @@ def test_ledger_lifecycle_and_shadow_duel_charts():
         "served_lower": 58.0,
         "served_upper": 94.0,
     }
-    prom = pd.DataFrame([{"date": pd.to_datetime("2018-12-25"), "tag": "Promote v2"}])
-
-    # Smoke-test Altair Vega-Lite JSON serialization for every chart
     assert dash.forecast_vs_actual(mon, c, "đơn vị").to_dict()
     assert dash.forecast_vs_actual(mon, c, "đơn vị", next_forecast=latest).to_dict()
-    assert dash.rolling_score(mon, 3.9, 1.5, c, "Pinball", ".2f", promotions=prom).to_dict()
-    assert dash.shadow_duel_chart(duel, c, "đơn vị").to_dict()
-    assert dash.coverage_comparison_chart(mon, 0.8, c, promotions=prom).to_dict()
-    assert dash.upper_misses_chart(mon, 6, c, window_days=28, promotions=prom).to_dict()
 
 
-def test_snapshot_replay_bundle_and_smooth_player(dual_env, monkeypatch):
-    from bloodcast.replay_player import render_smooth_replay_html
+def test_snapshot_replay_bundle_keeps_only_known_observations(dual_env, monkeypatch):
+    from bloodcast.replay_player import recorded_snapshot
+
+    monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
 
     monkeypatch.setenv("BLOODCAST_DB", str(dual_env["prod_db"]))
     monkeypatch.setenv("BLOODCAST_DEV_DB", str(dual_env["dev_db"]))
@@ -464,39 +415,22 @@ def test_snapshot_replay_bundle_and_smooth_player(dual_env, monkeypatch):
     assert run.tags["outcome_as_of"] == "2019-01-02"
     assert run.metrics["replay_champion_days"] == 1
 
-    # Replay bundle on prod + HTML player escaping & zero external CDN check
     bundle = client.get("/replay/bundle", params={"env": "prod"}).json()
-    assert "meta" in bundle and len(bundle["forecasts"]) >= 3
+    assert len(bundle["forecasts"]) >= 3
     bundle["alerts"].append(
-        {"d": "2019-01-02", "r": "upper_misses", "lvl": "WARNING", "val": 6, "th": 6, "txt": "</script><img src=x>"}
+        {"d": "2019-01-02", "r": "upper_misses", "lvl": "WARNING", "val": 6, "th": 6}
     )
-    html_light = render_smooth_replay_html(bundle, dark=False)
-    html_dark = render_smooth_replay_html(bundle, dark=True)
-    assert "class=\"light\"" in html_light
-    assert "class=\"dark\"" in html_dark
-    for needle in (
-        "Dự báo ngày",
-        "Giám sát mô hình",
-        'id="btnRewind"',
-        'id="btnPrev"',
-        'id="btnPlay"',
-        'id="btnNext"',
-        'id="btnForward"',
-        'aria-label="Ngày phát lại"',
-        "id=\"mainCanvas\"",
-        "id=\"shadowCanvas\"",
-        "id=\"pinballCanvas\"",
-        "id=\"covCanvas\"",
-        "id=\"missCanvas\"",
-    ):
-        assert needle in html_light
-    assert "Mô phỏng ngày" not in html_light
-    assert "Thực tế đến" in html_light
-    assert "bc-transport" in html_light
-    assert "</script><img" not in html_light
-    assert "<\\/script>" in html_light
-    assert "<script src=\"http" not in html_light
-    assert "fetch(" not in html_light and "/demo/" not in html_light
+    first = recorded_snapshot(bundle, 0)
+    assert not first["monitoring"] and not first["alerts"]
+    second = recorded_snapshot(bundle, 1)
+    assert second["latest"]["target_date"] == "2019-01-02"
+    assert [r["date"] for r in second["monitoring"]] == ["2019-01-01"]
+    assert not second["alerts"]
+    latest = recorded_snapshot(bundle, 2)
+    assert latest["last_scored_date"] == "2019-01-02"
+    assert latest["alerts"][0]["date"] == "2019-01-02"
+    for key in ("target_date", "forecast", "lower", "upper", "served_lower", "served_upper"):
+        assert latest["latest"][key] == d1["latest"][key]
 
 
 def test_audit_path_isolation_and_forced_alias_reset(dual_env, monkeypatch):
@@ -569,31 +503,13 @@ def test_audit_path_isolation_and_forced_alias_reset(dual_env, monkeypatch):
     assert not dual_env["dev_db"].with_name(f".{dual_env['dev_db'].name}.stage.tmp").exists()
 
 
-def test_audit_planner_framing_and_replay_player_fixes():
+def test_planner_keeps_forecast_framing():
     from pathlib import Path
 
-    from bloodcast.replay_player import render_smooth_replay_html
-
     dash_src = Path("src/bloodcast/dashboard.py").read_text(encoding="utf-8")
-    player_src = Path("src/bloodcast/replay_player.py").read_text(encoding="utf-8")
-
     for forbidden in ("rủi ro thiếu", "Mức dự trữ an toàn", "đệm an toàn", "Dự báo ngày mai"):
-        assert forbidden not in dash_src, f"Unsafe/stale string left in dashboard.py: {forbidden}"
-        assert forbidden not in player_src, f"Unsafe/stale string left in replay_player.py: {forbidden}"
-
+        assert forbidden not in dash_src
     assert "không phải số lượng cần đặt hàng" in dash_src
-    assert "không phải số lượng cần đặt hàng" in player_src
-
-    html = render_smooth_replay_html({"meta": {}, "forecasts": [], "monitoring": [], "alerts": [], "events": []})
-    # Decision day ends active shadow status (strict <) and shows closed shadow summary
-    assert "ds < w.end" in html
-    assert "closedShadowOn(ds)" in html
-    assert "Kết quả Shadow vừa chốt (đã đóng)" in html
-    # True even-length median averaging matching pandas
-    assert "(aeArr[n28 / 2 - 1] + aeArr[n28 / 2]) / 2" in html
-
-
-
 
 
 def test_live_run_with_simulation_cutoff_still_checks_freshness():
@@ -644,62 +560,69 @@ def test_live_poll_only_redraws_when_snapshot_changes(monkeypatch):
 def test_dashboard_defaults_to_live_and_isolates_recorded_demo(monkeypatch):
     from streamlit.testing.v1 import AppTest
 
-    from bloodcast import dashboard
+    from bloodcast import dashboard, replay_player
 
     requests = []
+    renders = []
+    bundle = {
+        "forecasts": [{"d": "2018-01-01", "v": "1"}],
+        "meta": {},
+        "monitoring": [],
+        "alerts": [],
+    }
 
     def get(path, *, env, **kwargs):
         requests.append((path, env))
-        if path == "/snapshot":
-            return {"latest": None}
-        assert path == "/replay/bundle"
-        return {
-            "forecasts": [{"d": "2018-01-01", "v": "1"}],
-            "meta": {"runs": {"1": {"experiment_id": env, "run_id": "run"}}},
-        }
+        return bundle if path == "/replay/bundle" else {"latest": None}
 
-    info = {"environments": [{"id": "prod"}], "demo_controls": False}
-    monkeypatch.setattr(dashboard, "_fetch_envs", lambda: info)
+    info = {"environments": [{"id": "prod"}, {"id": "dev"}], "demo_controls": True}
+    monkeypatch.setattr(replay_player, "_fetch_envs", lambda get: info)
     monkeypatch.setattr(dashboard, "get", get)
-    monkeypatch.setattr(dashboard, "post", lambda *a, **kw: pytest.fail("Unexpected write"))
-    app = AppTest.from_string("from bloodcast.dashboard import page\npage()").run()
-    assert not app.exception and not app.radio
-    info["environments"].append({"id": "dev"})
-    info["demo_controls"] = True
+    monkeypatch.setattr(dashboard, "_render_dashboard_body", lambda *args: renders.append(args))
+    monkeypatch.setattr(replay_player, "post", lambda *a, **kw: pytest.fail("Unexpected write"))
+    monkeypatch.delenv("BLOODCAST_DEMO_OVERLAY", raising=False)
+    app = AppTest.from_string("from bloodcast.dashboard import page\npage()")
+    app.query_params["view"] = "research"
     app.run()
-    assert [r.value for r in app.radio] == ["prod", "live"]
-    assert [r.options for r in app.radio] == [["Prod", "Dev"], ["Mới nhất", "Phát lại"]]
-    assert not app.sidebar.radio and not app.sidebar.button and not app.text_input
-    assert requests == [("/snapshot", "prod")] * 2
-    app.radio(key="bc_view").set_value("replay").run()
-    assert not app.exception and len(app.get("iframe")) == 1
-    assert requests[2:] == [("/replay/bundle", "prod")]
-    assert "/experiments/prod/runs" in app.session_state["mlflow_runs_url"]
-    assert not app.sidebar.selectbox and not app.sidebar.button
-    assert [b.label for b in app.button] == ["Tải lại"]
+    assert not app.exception and not app.radio
+    assert requests == [("/snapshot", "prod")]
+
+    monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
+    app.run()
+    assert app.radio(key="bc_env").value == "prod"
+    assert not app.text_input
+    next(b for b in app.button if b.label == "Phát lại").click().run()
+    assert not app.exception and not app.get("iframe")
+    assert requests[-1] == ("/replay/bundle", "prod")
+    assert renders[-1][0] == "prod" and renders[-1][1]["latest"]["target_date"] == "2018-01-01"
 
     app.radio(key="bc_env").set_value("dev").run()
-    assert requests[3:] == [("/replay/bundle", "dev")]
-    assert "/experiments/dev/runs" in app.session_state["mlflow_runs_url"]
-    assert any(c.value.startswith("Dev · Phát lại") for c in app.caption)
-    assert not app.text_input
-    app.radio(key="bc_view").set_value("live").run()
-    assert not app.exception and not app.get("iframe")
-    assert requests[4:] == [("/snapshot", "dev")]
-    assert "mlflow_runs_url" not in app.session_state
+    assert requests[-1] == ("/snapshot", "dev")
     assert [t.label for t in app.text_input] == ["Khóa điều khiển"]
+    app.session_state["presenter"] = "test"
+    next(b for b in app.button if b.label == "Phát lại").click().run()
+    assert "presenter" not in app.session_state
+    assert requests[-1] == ("/replay/bundle", "dev")
+    next(b for b in app.button if b.label == "Mới nhất").click().run()
+    assert requests[-1] == ("/snapshot", "dev")
+    assert not app.exception
 
-    # Changing either selector must drop Dev credentials and transient messages.
-    for key, value in [("bc_view", "replay"), ("bc_env", "prod")]:
-        app.session_state["presenter"] = "test"
-        app.session_state["demo_notice"] = "Dev only"
-        app.radio(key=key).set_value(value).run()
-        assert not app.exception and not app.text_input
-        assert "presenter" not in app.session_state and "demo_notice" not in app.session_state
-        if key == "bc_view":
-            app.radio(key=key).set_value("live").run()
-            assert app.text_input
-    assert requests[5:] == [("/replay/bundle", "dev"), ("/snapshot", "dev"), ("/snapshot", "prod")]
+
+def test_running_timeline_leaves_seek_widget_stable():
+    from streamlit.testing.v1 import AppTest
+
+    app = AppTest.from_string(
+        "import streamlit as st\n"
+        "from bloodcast.replay_player import _transport_controls\n"
+        "bundle = {'forecasts': [{'d': f'2018-01-0{i}'} for i in range(1, 5)]}\n"
+        "_transport_controls(bundle, st.session_state['frame'], 15)\n"
+    )
+    app.session_state["bc_seek_origin"] = 0
+    for frame in (1, 2):
+        app.session_state["frame"] = frame
+        app.run()
+        assert not app.exception
+        assert app.select_slider[0].value == "2018-01-01"
 
 
 # ---------------------------------------------------------------------------
@@ -775,6 +698,8 @@ def test_p1_base_compose_profile_routing_and_stale_sibling(tmp_path, monkeypatch
         client = TestClient(api_mod.app, headers={"Authorization": "Bearer test-presenter"})
         h = client.get("/health")
         s = client.get("/snapshot")
+        assert client.get("/replay/bundle").status_code == 404
+        monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
         b = client.get("/replay/bundle")
         assert h.status_code == 200 and s.status_code == 200 and b.status_code == 200
         assert h.json()["latest_forecast_date"] == "2019-01-01"
@@ -822,6 +747,56 @@ def test_p1_init_demo_refuses_occupied_registry_and_missing_seed_fails_closed(du
         ctrl.reset()
     assert _sha256(dual_env["dev_db"]) == dev_hash_before
     assert [v.version for v in client.search_model_versions("name='demo_ctrl_forecast'")] == versions_before
+
+
+def test_init_demo_force_refreshes_mlflow_inventory(tmp_path, monkeypatch):
+    from bloodcast.ops.store import Store
+
+    monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
+    monkeypatch.delenv("MLFLOW_REGISTRY_URI", raising=False)
+    uri = f"sqlite:///{tmp_path / 'tracking.db'}"
+    client = mlflow.MlflowClient(tracking_uri=uri)
+    init = runpy.run_path("tools/init_demo_env.py")["init_demo_env"]
+    exp = client.create_experiment("zenodo-2018-gates")
+    config = tmp_path / "ops.yaml"
+    config.write_text(yaml.safe_dump({
+        "mlflow_tracking_uri": uri,
+        "experiment": "synthetic-demo",
+        "registered_model": "synthetic_demo",
+        "simulation": {"start": "2018-03-01", "end": "2018-03-01"},
+    }))
+
+    def load_fixture(path, reset=False, store_path=None):
+        ops = yaml.safe_load(Path(path).read_text())
+        if client.get_experiment_by_name(ops["experiment"]) is None:
+            client.create_experiment(ops["experiment"])
+        return SimpleNamespace(store=Store(store_path, reset=reset), ops=ops,
+                               registry=SimpleNamespace(client=client))
+
+    monkeypatch.setitem(init.__globals__, "load_context", load_fixture)
+    monkeypatch.setitem(init.__globals__, "bootstrap", lambda ctx, day: ctx.store.set_state({"seeded": day}))
+    monkeypatch.setitem(init.__globals__, "run_day", lambda ctx, day: None)
+    monkeypatch.setitem(init.__globals__, "flush_run_outcomes", lambda ctx, strict: None)
+    out = tmp_path / "demo"
+    out.mkdir()
+    existing = out / "prod_zenodo_2018.db"
+    existing.write_text("existing store")
+
+    with pytest.raises(FileExistsError, match="Refusing to overwrite existing store"):
+        init(config, out, force=False, dev_milestone=None)
+    assert existing.read_text() == "existing store"
+    assert "bloodcast.study_inventory" not in client.get_experiment(exp).tags
+
+    paths = init(config, out, force=True, dev_milestone=None)
+    assert paths["prod_db"] == existing
+    assert set(paths) == {"prod_db", "seed_db", "dev_db"}
+    for path in paths.values():
+        store = Store(path, readonly=True)
+        try:
+            assert store.get_state()["seeded"] == "2018-03-01"
+        finally:
+            store.close()
+    assert "bloodcast.study_inventory" in client.get_experiment(exp).tags
 
 
 def test_p1_failed_reset_preserves_dev_history_and_aliases(dual_env, monkeypatch):
@@ -960,6 +935,7 @@ def test_p2_controller_creation_serialization_and_consistent_snapshot_reads(dual
     injected["target_date"] = "2019-01-05"
     injected["ver"] = "88"
     api_mod._BUNDLE_CACHE.clear()
+    monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
     bundle = client.get("/replay/bundle", params={"env": "prod"}).json()
     assert injected["done"] is True
     # Because BEGIN holds one read snapshot, replay/bundle sees all-old 2019-01-04/v77 (not mixed with 2019-01-05/v88).
@@ -970,7 +946,9 @@ def test_p2_controller_creation_serialization_and_consistent_snapshot_reads(dual
 
 def test_p2_replay_bundle_version_kinds_and_causal_next_event(dual_env, monkeypatch):
     from bloodcast.ops.store import Store
-    from bloodcast.replay_player import render_smooth_replay_html
+    from bloodcast.replay_player import _next_event
+
+    monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
 
     s = Store(dual_env["prod_db"])
     s.event("2019-01-02", "train", "2", reason="demo:ridge_resq", role="challenger (shadow)", model_kind="ridge_resq")
@@ -985,10 +963,7 @@ def test_p2_replay_bundle_version_kinds_and_causal_next_event(dual_env, monkeypa
     assert vk["1"] == "gradient_boosting"
     assert vk["2"] == "ridge_resq"
 
-    html = render_smooth_replay_html(bundle)
-    assert "meta.version_kinds[curFc.v]" in html
-    assert "fc.findIndex(f => f.d > a.d)" in html
-    assert "Mốc thời gian và sự kiện" in html
+    assert _next_event(bundle, 0) == 1
 
 
 def test_p1_reset_post_swap_mlflow_outage_returns_committed_state_and_recovers(dual_env, monkeypatch):
@@ -1326,7 +1301,7 @@ def test_p1_init_preserves_writer_at_publication(dual_env, tmp_path, monkeypatch
                 assert all(not link["name"].startswith("bloodcast_init_") for link in links)
                 assert run.tags["operational_status"] == "champion"
                 view = writer.get_experiment(state["runs"]["1"]["experiment_id"]).tags
-                comparison = json.loads(view["mlflow.sharedViewState.bloodcast"])
+                comparison = json.loads(json.loads(view["mlflow.sharedViewState.bloodcast"])["state"])
                 assert "tags.`model_version`" in comparison["selectedColumns"]
                 assert comparison["columnWidths"]["metrics.`shadow_champion_pinball`"] > 100
                 assert run.metrics["replay_champion_days"] == len(days)
@@ -1485,19 +1460,3 @@ def test_open_incidents_keep_onset_and_last_measurement_until_checked():
     policy = {"schedule_days": 90, "min_days_between": 14, "trigger_rules": ["upper_misses"]}
     upcoming = next_gate(policy, "2018-04-30", "2018-05-14")
     assert "15/05/2018" in upcoming and "29/07/2018" in upcoming
-
-
-def test_public_research_page_keeps_operational_endpoints_out(monkeypatch):
-    from streamlit.testing.v1 import AppTest
-
-    from bloodcast import dashboard
-
-    monkeypatch.setattr(dashboard, "_fetch_envs", lambda: pytest.fail("Unexpected operations fetch"))
-    monkeypatch.setattr(dashboard, "_experiment_overview", lambda: [])
-    app = AppTest.from_string("from bloodcast.dashboard import page\npage()")
-    app.query_params["view"] = "research"
-    app.run()
-    assert not app.exception
-    assert not app.radio
-    assert [tab.label for tab in app.tabs] == ["Chính sách", "Lựa chọn mô hình", "Thí nghiệm MLflow"]
-    assert [len(df.value) for df in app.dataframe] == [4, 9]

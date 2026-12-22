@@ -416,7 +416,7 @@ def snapshot(
         mon_desc = s.query("SELECT * FROM monitoring ORDER BY date DESC LIMIT ?", (days,))
         mon = list(reversed(mon_desc))
 
-        alerts_rows = s.query("SELECT * FROM alerts ORDER BY date DESC LIMIT 200")
+        alerts_rows = s.query("SELECT * FROM alerts ORDER BY date DESC, rowid DESC LIMIT 200")
         events_rows = s.query("SELECT * FROM model_events ORDER BY date, rowid")
 
         shadow_champ: list[dict] = []
@@ -458,11 +458,13 @@ def snapshot(
     return payload
 
 
-@app.get("/replay/bundle")
+@app.get("/replay/bundle", include_in_schema=False)
 def replay_bundle(
     env: str = Query("prod", description="Environment: prod or dev"),
 ) -> dict:
-    """Compact full-history JSON bundle for zero-reload 60 FPS client-side replay playback."""
+    """Read recorded forecasts for the opt-in presenter timeline."""
+    if os.getenv("BLOODCAST_DEMO_OVERLAY") != "1":
+        raise HTTPException(404, "Recorded timeline is disabled.")
     path, sig_before = _db_sig(env)
     with _CACHE_LOCK:
         hit = _BUNDLE_CACHE.get(env)
@@ -486,7 +488,7 @@ def replay_bundle(
                 for row in s.query("SELECT forecast_date, incidents FROM incident_history")
             }
         fc_champ_rows = s.query(
-            "SELECT target_date, model_version, forecast, lower, upper, served_lower, served_upper "
+            "SELECT target_date, created_for, model_version, forecast, lower, upper, served_lower, served_upper "
             "FROM forecasts WHERE role='champion' ORDER BY target_date"
         )
         fc_chall_rows = s.query(
@@ -541,11 +543,15 @@ def replay_bundle(
             "policy": st.get("policy") or {},
             "registered_model": st.get("registered_model"),
             "replay_completed": _is_replay_completed(st),
+            "run_mode": st.get("run_mode"),
+            "rule_thresholds": rules,
+            "latest_incidents": st.get("incidents") or [],
+            "latest_active_alerts": st.get("active_alerts") or [],
             "series_label": str(display.get("series_label") or st.get("target_series") or "blood"),
-            "unit": str(display.get("unit") or st.get("score_unit") or "units"),
+            "unit": str(display.get("unit") or st.get("score_unit", "units")),
             "data_source": str(display.get("data_source") or ""),
             "target_series": str(st.get("target_series") or ""),
-            "nominal_coverage": _round_opt(st.get("nominal_coverage", 0.8), 3) or 0.8,
+            "nominal_coverage": float(st.get("nominal_coverage") or 0.8),
             "reference_score": _round_opt(st.get("reference_score"), 3),
             "reference_coverage": _round_opt(st.get("reference_coverage"), 3),
             "score_ratio_warning": _round_opt(rules.get("score_ratio_warning", 1.5), 2) or 1.5,
@@ -562,6 +568,7 @@ def replay_bundle(
         "forecasts": [
             {
                 "d": r["target_date"],
+                "issued": r["created_for"],
                 "v": str(r["model_version"]),
                 "f": r["forecast"],
                 "lo": r["lower"],
@@ -640,13 +647,13 @@ class _ResetBody(BaseModel):
     fast_forward_to: str | None = None
 
 
-@app.get("/demo/presets", dependencies=[Depends(_require_presenter)])
+@app.get("/demo/presets", include_in_schema=False, dependencies=[Depends(_require_presenter)])
 def demo_presets() -> list[dict]:
     """List pre-approved cross-family candidates available for live Dev challenger proposals."""
     return _demo_controller().presets()
 
 
-@app.post("/demo/step", dependencies=[Depends(_require_presenter)])
+@app.post("/demo/step", include_in_schema=False, dependencies=[Depends(_require_presenter)])
 def demo_step(body: _StepBody | None = None) -> dict:
     """Advance the Dev interactive replay by `days` nights (never touches Production)."""
     req = body or _StepBody()
@@ -658,7 +665,7 @@ def demo_step(body: _StepBody | None = None) -> dict:
         raise HTTPException(400, str(exc)) from exc
 
 
-@app.post("/demo/next-event", dependencies=[Depends(_require_presenter)])
+@app.post("/demo/next-event", include_in_schema=False, dependencies=[Depends(_require_presenter)])
 def demo_next_event(body: _NextEventBody | None = None) -> dict:
     """Fast-forward the Dev replay until the next alert or model lifecycle event."""
     req = body or _NextEventBody()
@@ -670,7 +677,7 @@ def demo_next_event(body: _NextEventBody | None = None) -> dict:
         raise HTTPException(400, str(exc)) from exc
 
 
-@app.post("/demo/propose", dependencies=[Depends(_require_presenter)])
+@app.post("/demo/propose", include_in_schema=False, dependencies=[Depends(_require_presenter)])
 def demo_propose(body: _ProposeBody) -> dict:
     """Submit a cross-family candidate through Contract Guard + 28d Quality Gate -> Shadow on Dev."""
     try:
@@ -685,7 +692,7 @@ def demo_propose(body: _ProposeBody) -> dict:
         raise HTTPException(400, str(exc)) from exc
 
 
-@app.post("/demo/reset", dependencies=[Depends(_require_presenter)])
+@app.post("/demo/reset", include_in_schema=False, dependencies=[Depends(_require_presenter)])
 def demo_reset(body: _ResetBody | None = None) -> dict:
     """Reset the Dev replay back to day 1 (or jump cleanly to a preset milestone date)."""
     req = body or _ResetBody()

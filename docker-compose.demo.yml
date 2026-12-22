@@ -33,9 +33,14 @@ services:
       BLOODCAST_DEV_SEED_DB: /ops/dev_replay_2018_seed.db
       BLOODCAST_DEV_CONFIG: configs/public/ops_zenodo_dev2018.yaml
       BLOODCAST_DEMO_CONTROLS: "1"
+      BLOODCAST_DEMO_OVERLAY: "1"
     volumes:
       - ops-data:/ops
       - ./data/external/zenodo_procurement:/app/data/external/zenodo_procurement:ro
     depends_on:
       mlflow: {condition: service_healthy}
       bootstrap: {condition: service_completed_successfully}
+
+  dashboard:
+    environment:
+      BLOODCAST_DEMO_OVERLAY: "1"

@@ -7,8 +7,8 @@ Bản trình diễn dùng dữ liệu nhu cầu tiểu cầu công khai Zenodo 1
 | Trong giao diện | Nội dung cần xem |
 |---|---|
 | **Dự báo ngày** | Prod ở ngày 31/12. Xem nhu cầu dự báo, khoảng dự báo và số thực tế đến 30/12. |
-| **Giám sát mô hình** | Ở Prod, bật **Phát lại** trong **Nguồn và thời gian**. Xem lần promote v2 ngày 14/05 và lần giữ v2 ngày 10/11. |
-| **Kết quả nghiên cứu** | Đối chiếu kết quả 365 ngày của bốn chính sách với Bảng 3.3. Chọn **Thí nghiệm MLflow** để xem lần chạy và tải bằng chứng. |
+| **Cảnh báo vận hành** | Ở Prod, bật **Phát lại** trong **Nguồn và thời gian** để xem dự báo và cảnh báo theo ngày trên cùng bảng vận hành. |
+| **MLflow** | Trong `zenodo-2018-policies`, chọn **Views → Chính sách** để đối chiếu Bảng 3.3. Mở thí nghiệm huấn luyện Prod và registry để xem lần promote v2 ngày 14/05 và lần giữ v2 ngày 10/11. |
 
 ## 1. Tiến độ thực hiện
 
