@@ -145,8 +145,8 @@ class Store:
 # --- Nhật ký các lần chạy đêm (night_runs) --------------------------------------------------------------------
 # Mỗi lần thử chạy một đêm có một dòng, ghi bằng kết nối riêng ngoài giao dịch của đêm: dòng "started" được ghi
 # trước khi chạy, rồi cập nhật thành "ok" hoặc "failed" sau khi đêm đã commit hoặc rollback. Tiến trình bị giết đột
-# ngột để lại dòng "started" không bao giờ hoàn tất: dòng đó là "interrupted" khi đã có lần thử mới hơn, và là
-# "started" (đang chạy hoặc vừa bị giết) khi chưa có. Ghi nhật ký lỗi không bao giờ che lỗi gốc hay làm hỏng đêm tốt.
+# ngột để lại dòng "started" không bao giờ hoàn tất; `close_stale_attempts` đóng nó trước đêm kế tiếp, không bịa giờ
+# kết thúc. Mỗi ngày dự báo có đúng một dòng "ok". Ghi nhật ký lỗi không bao giờ che lỗi gốc hay làm hỏng đêm tốt.
 
 NIGHT_LOG_TIMEOUT_SECONDS = 10  # the start row must not hold a night back
 NIGHT_LOG_END_TIMEOUT_SECONDS = BUSY_TIMEOUT_SECONDS  # the end row may wait: the night is already over
@@ -154,6 +154,45 @@ NIGHT_LOG_END_TIMEOUT_SECONDS = BUSY_TIMEOUT_SECONDS  # the end row may wait: th
 
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def _close_stale(conn) -> int:
+    """Close every row still "started". The night was committed if its champion forecast exists: the newest such
+    attempt is the one that issued it, unless another attempt already counts as the successful one."""
+    rows = conn.execute(
+        "SELECT rowid, forecast_date FROM night_runs WHERE status = 'started' ORDER BY rowid DESC"
+    ).fetchall()
+    for rowid, day in rows:
+        issued = conn.execute(
+            "SELECT EXISTS (SELECT 1 FROM forecasts WHERE target_date = :day AND role = 'champion')"
+            " AND NOT EXISTS (SELECT 1 FROM night_runs WHERE forecast_date = :day AND status = 'ok')", {"day": day},
+        ).fetchone()[0]
+        conn.execute(
+            "UPDATE night_runs SET status = ?, error_class = ?, error_message = ? WHERE rowid = ?",
+            ("ok", None, "forecast committed; end not recorded", rowid) if issued
+            else ("interrupted", "ProcessEnded", "the process ended before the night finished", rowid),
+        )
+    return len(rows)
+
+
+def close_stale_attempts(path: str | Path) -> int:
+    """Settle attempts whose process died, before a new night starts. Returns how many rows were changed.
+
+    An attempt that is in fact still running corrects its own row when it ends (`night_finished`).
+    """
+    import logging
+
+    try:
+        conn = sqlite3.connect(path, timeout=NIGHT_LOG_TIMEOUT_SECONDS)
+        try:
+            conn.executescript(SCHEMA)
+            with conn:
+                return _close_stale(conn)
+        finally:
+            conn.close()
+    except Exception:
+        logging.getLogger(__name__).warning("Could not close stale attempts in %s", path, exc_info=True)
+        return 0
 
 
 def night_started(path: str | Path, forecast_date: str, flow_run_id: str | None = None) -> tuple:
@@ -169,6 +208,7 @@ def night_started(path: str | Path, forecast_date: str, flow_run_id: str | None 
         try:
             conn.executescript(SCHEMA)  # also upgrades a store from before this table
             with conn:
+                _close_stale(conn)
                 conn.execute(
                     "INSERT INTO night_runs (attempt_id, forecast_date, started_at, status, flow_run_id)"
                     " VALUES (?, ?, ?, 'started', ?)",

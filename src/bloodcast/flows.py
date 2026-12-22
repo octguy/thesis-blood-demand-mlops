@@ -57,7 +57,7 @@ from . import privacy
 from .ops import controls
 from .ops.candidates import candidate_from_config
 from .ops.daily import bootstrap, load_context, propose_challenger, run_day
-from .ops.store import export_zip, night_finished, night_started
+from .ops.store import close_stale_attempts, export_zip, night_finished, night_started
 from .tracking import prune_inference_traces
 
 
@@ -271,6 +271,7 @@ def nightly_flow(
     """
     log = get_run_logger()
     ctx = _load(config)
+    close_stale_attempts(ctx.store.path)  # also after the last night, when no new attempt would settle them
     st = ctx.store.get_state()
     if not st:
         ctx.store.close()

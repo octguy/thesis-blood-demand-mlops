@@ -112,7 +112,7 @@ CHECKS = [
     "refit: every stored forecast reproduced by retraining from raw data",
     "refit: gate scores, reference, thresholds and calibration seeds reproduced",
     "release: every decision has its MLflow run, from a clean known commit with the expected configuration and data",
-    "night runs: every forecast day has a successful attempt (information only: times are never compared)",
+    "night runs: every forecast day has exactly one successful attempt (times are never compared)",
 ]
 
 
@@ -1320,11 +1320,17 @@ def main():
         if day_col is None or status_col is None:
             R.fail(CHECKS[17], f"night_runs has columns {list(nr.columns)}; need a day and a status column")
         else:
+            if "attempt_id" in nr.columns and nr["attempt_id"].duplicated().any():
+                R.fail(CHECKS[17], f"attempt {nr['attempt_id'][nr['attempt_id'].duplicated()].iloc[0]} is recorded twice")
             ok = nr[nr[status_col].str.lower().isin(["ok", "success", "succeeded", "completed", "complete", "finished", "done"])]
             for d in want_days:
                 if d not in set(ok[day_col]):
                     R.fail(CHECKS[17], f"{d}: forecast exists but no successful night attempt is recorded")
                     break
+            twice = ok[ok.duplicated(day_col, keep=False)]
+            if len(twice):
+                day = twice.iloc[0][day_col]
+                R.fail(CHECKS[17], f"{day}: {(ok[day_col] == day).sum()} successful attempts for one night")
             bad = nr[~nr.index.isin(ok.index)]
             R.note(CHECKS[17], f"{len(nr)} attempts, {len(bad)} failed or interrupted"
                    + (f" (first: {bad.iloc[0][day_col]} {bad.iloc[0][status_col]})" if len(bad) else ""))

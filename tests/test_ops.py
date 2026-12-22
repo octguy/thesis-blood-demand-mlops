@@ -298,3 +298,41 @@ def test_lower_misses_rule_is_inclusive_optional_and_needs_a_full_window():
     assert fired["level"] == "WARNING" and fired["threshold"] == 6
     assert not evaluate_rules("2018-01-28", {"lower_misses": 99}, RULES)  # absent setting: off
     assert not evaluate_rules("2018-01-28", {"lower_misses": None}, rules)  # window not full
+
+
+def test_attempts_whose_process_died_are_closed_without_inventing_an_end(tmp_path):
+    from bloodcast.ops.store import close_stale_attempts
+
+    db = tmp_path / "ops.db"
+    store = Store(db)
+    done, lost, retried = "2019-01-01", "2019-01-02", "2019-01-03"
+    for day in (done, retried):
+        store.insert("forecasts", {"target_date": day, "series": "s", "role": "champion", "model_version": "1",
+                                   "forecast": 1.0, "created_for": day})
+    for attempt, day, status in (("a", done, "started"), ("b", lost, "started"), ("c1", retried, "started"),
+                                 ("c2", retried, "ok")):
+        store.insert("night_runs", {"attempt_id": attempt, "forecast_date": day, "started_at": "t", "status": status})
+    store.commit()
+    assert close_stale_attempts(db) == 3
+    rows = {r["attempt_id"]: r for r in store.query("SELECT * FROM night_runs")}
+    assert rows["a"]["status"] == "ok" and "end not recorded" in rows["a"]["error_message"]
+    assert rows["b"]["status"] == "interrupted" and rows["b"]["error_class"] == "ProcessEnded"
+    assert rows["c1"]["status"] == "interrupted" and rows["c2"]["status"] == "ok"  # never a second ok for a day
+    assert all(rows[k]["finished_at"] is None for k in ("a", "b", "c1"))
+    assert close_stale_attempts(db) == 0
+    store.close()
+
+
+def test_of_several_dead_attempts_at_an_issued_night_only_the_newest_counts(tmp_path):
+    from bloodcast.ops.store import night_started
+
+    db = tmp_path / "ops.db"
+    store = Store(db)
+    store.insert("forecasts", {"target_date": "2019-01-01", "series": "s", "role": "champion", "model_version": "1"})
+    for attempt in ("a", "b"):
+        store.insert("night_runs", {"attempt_id": attempt, "forecast_date": "2019-01-01", "status": "started"})
+    store.commit()
+    night_started(db, "2019-01-02")  # the next night closes them
+    assert [r["status"] for r in store.query("SELECT status FROM night_runs ORDER BY rowid")] == [
+        "interrupted", "ok", "started"]
+    store.close()

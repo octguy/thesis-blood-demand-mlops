@@ -102,6 +102,7 @@ def clean(history, tmp_path):  # noqa: F811
                           "data_sha256": sha256((history["tmp"] / "fake.csv").read_bytes()).hexdigest()}]
     files["state.json"] = json.dumps(state).encode()
     nights = pd.DataFrame({"forecast_date": pd.date_range("2019-01-01", "2019-03-15").strftime("%Y-%m-%d"), "status": "ok"})
+    nights.insert(0, "attempt_id", [f"attempt-{i}" for i in range(len(nights))])
     files["night_runs.csv"] = nights.to_csv(index=False).encode()
     manifest = json.loads(files["manifest.json"])
     manifest["files"]["state.json"]["sha256"] = sha256(files["state.json"]).hexdigest()
@@ -231,6 +232,29 @@ def test_a_missing_decision_score_fails(clean, event, key, check, value):
                                         (True, False), (float("nan"), False), (float("inf"), False)])
 def test_only_a_finite_number_within_the_margin_matches(stored, ok):
     assert _load("verify_production").matches(stored, 4.0, 0.0005) is ok
+
+
+def _nights(clean, *, copy_ok_row=False, second_ok_same_day=False, failed_before_ok=False):
+    def edit(frame):
+        extra = frame.iloc[[5]].copy()
+        if second_ok_same_day or failed_before_ok:
+            extra["attempt_id"] = "another"
+        if failed_before_ok:
+            extra["status"] = "failed"
+        return pd.concat([frame.iloc[:5], extra, frame.iloc[5:]])
+
+    return _rewrite(clean, "night_runs.csv", edit)
+
+
+NIGHTS = "night runs: "
+
+
+def test_duplicate_nights_fail_but_retries_pass(clean):
+    copied = clean.check("--refit", export=_nights(clean, copy_ok_row=True))
+    second = clean.check("--refit", export=_nights(clean, second_ok_same_day=True))
+    retried = clean.check("--refit", export=_nights(clean, failed_before_ok=True))
+    assert (copied.returncode, second.returncode, retried.returncode) == (1, 1, 0), retried.stdout
+    assert "attempt-5" in _line(copied, NIGHTS) and "2 successful attempts" in _line(second, NIGHTS)
 
 
 def test_a_commit_the_store_never_recorded_as_a_release_fails(clean):
