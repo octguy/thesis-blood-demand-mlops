@@ -9,7 +9,6 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import pandas as pd
 import yaml
-
 from _selection_core import QUANTILES, STUDY_FEATURES
 from _selection_study import (
     StudyRunner,
@@ -146,13 +145,12 @@ def check_catalog(config: dict, root: Path, name: str = "") -> int:
     return 1 if name else len(entries)
 
 
-def track_study(uri, runner, reports, product, revision, data_sha256):
-    from uuid import uuid4
-
+def track_study(uri, runner, reports, product, revision, data_sha256, study_id, fit_runs):
     import mlflow
     from _selection_core import score_predictions
+
     from bloodcast.artifacts import csv_bytes, json_bytes
-    from bloodcast.tracking import publish_selection
+    from bloodcast.tracking import publish_selection, study_inventory
 
     labels = {**runner.models, "weekday_avg": "WeekdayAvg + ResQ", "ma7": "MA7 + ResQ"}
     kinds = {label: kind for kind, label in labels.items()}
@@ -194,12 +192,13 @@ def track_study(uri, runner, reports, product, revision, data_sha256):
         }
 
     mlflow.set_tracking_uri(uri)
+    client = mlflow.MlflowClient()
     publish_selection(
-        mlflow.MlflowClient(),
+        client,
         reports,
         {
             "origin": "rerun",
-            "study_id": uuid4().hex,
+            "study_id": study_id,
             "git_commit": revision,
             "source_sha256": data_sha256,
         },
@@ -207,7 +206,61 @@ def track_study(uri, runner, reports, product, revision, data_sha256):
         fits,
         protocol,
         files=files,
+        fit_runs=fit_runs,
     )
+    study_inventory(client, apply=True)
+
+
+def run_tracked_study(uri, root, product, revision, source_path, *, artifact_location=None):
+    """Track original data preparation and every fit before classifying its use."""
+    import mlflow
+    from _selection_core import clean_quantiles, score_predictions
+
+    from bloodcast.pipeline import _file_sha256
+    from bloodcast.tracking import trace_work, tracked_attempt
+
+    mlflow.set_tracking_uri(uri)
+    name = "zenodo-2018-predictor-fit-attempts"
+    client = mlflow.MlflowClient()
+    experiment = client.get_experiment_by_name(name)
+    experiment_id = (
+        experiment.experiment_id if experiment else client.create_experiment(name, artifact_location=artifact_location)
+    )
+    mlflow.set_experiment(experiment_id=experiment_id)
+    fit_runs = {}
+    with TemporaryDirectory() as tmp, tracked_attempt(run_name="Predictor study") as parent:
+        study_id = parent.info.run_id
+        with trace_work("predictor study inputs", enabled=True, run_id=study_id):
+            source_sha = _file_sha256(source_path)
+            mlflow.log_params({"git_commit": revision, "source_sha256": source_sha})
+            runner = StudyRunner.from_sources({product: zenodo_source(root)}, repo=root)
+        runner.archive_dir = Path(tmp)
+        labels = {**runner.models, "weekday_avg": "WeekdayAvg + ResQ", "ma7": "MA7 + ResQ"}
+
+        def track_fit(target, kind, cols, compute):
+            label = labels[kind]
+            with tracked_attempt(run_name=label, nested=True, tags={"study_role": "fit"}) as run:
+                mlflow.log_params({
+                    "model": label, "features": ", ".join(cols),
+                    "refit_every_days": runner.refit_days,
+                    **{f"hp_{k}": v for k, v in study_forecaster(kind).base.get("params", {}).items()},
+                })
+                with trace_work("predictor fit", enabled=True, run_id=run.info.run_id):
+                    predicted = compute()
+                actual = runner.targets[target]
+                scored = pd.DataFrame(
+                    clean_quantiles(predicted), columns=["lower", "forecast", "upper"],
+                    index=actual.index.rename("date"),
+                ).assign(actual=actual)
+                mlflow.log_metrics(score_predictions(actual, predicted))
+                mlflow.log_text(scored.to_csv(float_format="%.17g"), "predictions.csv")
+                fit_runs[label, tuple(cols)] = run.info.run_id
+                return predicted
+
+        runner.track_fit = track_fit
+        proposed, reports = analyze_candidates(runner, product, benchmarks=True)
+        track_study(uri, runner, reports, product, revision, source_sha, study_id, fit_runs)
+        return proposed, reports
 
 
 def main():
@@ -254,10 +307,11 @@ def main():
         return
     if args.candidate_name:
         parser.error("--candidate-name requires --validate")
-    if args.tracking_uri:
-        from _study_sources import zenodo_config
+    if not args.hospital:
+        from _study_sources import public_zenodo_path, zenodo_config
+
+        from bloodcast.pipeline import _git_commit
         from bloodcast.privacy import is_private
-        from bloodcast.pipeline import _file_sha256, _git_commit
 
         cfg = zenodo_config(root)
         revision = _git_commit()
@@ -270,33 +324,26 @@ def main():
             parser.error(
                 "Use a clean checkout and public Zenodo source for tracked fits"
             )
-    source = hospital_source(root) if args.hospital else zenodo_source(root)
-    runner = StudyRunner.from_sources(
-        {product: source},
-        cache_dir=None
-        if args.tracking_uri
-        else root / "data/private_reports/.selection_cache",
-        repo=root,
-    )
-    with TemporaryDirectory() as tmp:
-        if args.tracking_uri:
-            runner.archive_dir = Path(tmp)
-        proposed, reports = analyze_candidates(
-            runner, product, benchmarks=bool(args.tracking_uri)
-        )
-        proposed["features"]["holidays_file"] = (
-            "configs/holidays_vn.yaml" if args.hospital else "configs/holidays_cn.yaml"
+        local = root / "data/private_reports/.selection_tracking"
+        if not args.tracking_uri:
+            local.mkdir(parents=True, exist_ok=True)
+        proposed, reports = run_tracked_study(
+            args.tracking_uri or f"sqlite:///{local / 'mlflow.db'}",
+            root, product, revision, public_zenodo_path(root, cfg),
+            artifact_location=None if args.tracking_uri else (local / "artifacts").as_uri(),
         )
         if args.tracking_uri:
-            track_study(
-                args.tracking_uri,
-                runner,
-                reports,
-                product,
-                revision,
-                _file_sha256(cfg["path"]),
-            )
             return
+    else:
+        runner = StudyRunner.from_sources(
+            {product: hospital_source(root)},
+            cache_dir=root / "data/private_reports/.selection_cache",
+            repo=root,
+        )
+        proposed, reports = analyze_candidates(runner, product)
+    proposed["features"]["holidays_file"] = (
+        "configs/holidays_vn.yaml" if args.hospital else "configs/holidays_cn.yaml"
+    )
     print(write_proposal(config, proposed))
     output.mkdir(parents=True, exist_ok=True)
     for label, table in reports.items():

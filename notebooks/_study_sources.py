@@ -7,11 +7,12 @@ from typing import Any
 
 import pandas as pd
 import yaml
-
 from _selection_study import StudyRunner
+
 from bloodcast.sources import load
 
 HOSPITAL_WEATHER = ["temp_max", "temp_min", "humidity_mean", "precip_mm", "is_rainy"]
+ZENODO_FILE = "All16-19_feature+demand.csv"
 
 GROUP_FIRST_BENCHMARKS: list[tuple[str, dict[tuple[str, str], tuple[str, ...]]]] = [
     (
@@ -79,7 +80,7 @@ def zenodo_config(root: Path):
         (
             p
             for p in (
-                root / "data/external/All16-19_feature+demand.csv",
+                root / "data/external" / ZENODO_FILE,
                 root / profile["source"]["path"],
             )
             if p.is_file()
@@ -87,6 +88,18 @@ def zenodo_config(root: Path):
         root / profile["source"]["path"],
     )
     return {**profile["source"], "path":path}
+
+
+def public_zenodo_path(root: Path, config: dict) -> Path:
+    path = Path(config["path"])
+    external = root.resolve() / "data/external"
+    allowed = {
+        external / ZENODO_FILE,
+        external / "zenodo_procurement/extracted/data+code" / ZENODO_FILE,
+    }
+    if config["name"] != "zenodo_platelet" or path not in allowed or path.resolve() != path:
+        raise ValueError("Expected a public Zenodo snapshot at an approved path without symlinks")
+    return path
 
 
 def zenodo_source(root: Path):

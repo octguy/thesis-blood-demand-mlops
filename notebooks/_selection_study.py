@@ -8,23 +8,17 @@ with optional gitignored local prediction caching under ``data/private_reports/`
 
 from __future__ import annotations
 
-from contextlib import nullcontext
-from dataclasses import dataclass, field
 import hashlib
 import json
 import os
+from collections.abc import Callable
+from contextlib import nullcontext
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from joblib import Parallel, delayed, parallel_config
 import numpy as np
 import pandas as pd
-from threadpoolctl import threadpool_limits
-
-from bloodcast.artifacts import FoldArchive
-from bloodcast.backtest import rolling_origin_quantiles
-from bloodcast.models import LINEAR_CV_DEFAULTS, LINEAR_RESQ_KINDS
-
 from _selection_core import (
     build_candidate_table,
     group_columns_map,
@@ -33,6 +27,12 @@ from _selection_core import (
     pinball_daily,
     score_predictions,
 )
+from joblib import Parallel, delayed, parallel_config
+from threadpoolctl import threadpool_limits
+
+from bloodcast.artifacts import FoldArchive
+from bloodcast.backtest import rolling_origin_quantiles
+from bloodcast.models import LINEAR_CV_DEFAULTS, LINEAR_RESQ_KINDS
 
 CACHE_VERSION = "v2"
 REFIT_DAYS = 30
@@ -277,6 +277,7 @@ class StudyRunner:
     workers: int = 4
     cache_dir: Path | None = None
     archive_dir: Path | None = None
+    track_fit: Callable | None = None
     predictions_by_columns: dict[tuple[str, str, tuple[str, ...]], np.ndarray] = field(
         default_factory=dict
     )
@@ -464,16 +465,19 @@ class StudyRunner:
         self, product: str, kind: str, columns: tuple[str, ...]
     ) -> np.ndarray:
         X, y, cols = self.design(product, columns)
-        return _predict_single(
-            X,
-            y,
-            cols,
-            self.sources[product][3],
-            self.targets[product].index,
-            kind,
-            self.refit_days,
-            self.fold_archive(product, kind, cols),
-        )
+        def fit():
+            return _predict_single(
+                X,
+                y,
+                cols,
+                self.sources[product][3],
+                self.targets[product].index,
+                kind,
+                self.refit_days,
+                self.fold_archive(product, kind, cols),
+            )
+
+        return self.track_fit(product, kind, cols, fit) if self.track_fit else fit()
 
     def forecast(
         self, product: str, kind: str, names: tuple[str, ...] | list[str]
@@ -501,7 +505,7 @@ class StudyRunner:
             else:
                 pending.append(key)
         if pending:
-            if self.workers > 1 and len(pending) > 1:
+            if self.track_fit is None and self.workers > 1 and len(pending) > 1:
                 jobs = []
                 for p, k, cols in pending:
                     X, y, col_list = self.design(p, cols)
