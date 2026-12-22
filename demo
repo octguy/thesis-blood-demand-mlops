@@ -370,7 +370,7 @@ else:
     rel = st.get("release") or {}
     if rel:
         mark = " · DIRTY (diễn tập từ working tree)" if rel.get("dirty") else ""
-        print(f"  Bản phát hành  commit {str(rel.get('commit'))[:12]}{mark} · cấu hình {str(rel.get('config_sha256'))[:10]} · dữ liệu {str(rel.get('data_sha256'))[:10]}")
+        print(f"  Bản phát hành  commit {str(rel.get('commit'))[:12]}{mark} · cấu hình {str(rel.get('config_bundle_sha256') or rel.get('config_sha256'))[:10]} · dữ liệu {str(rel.get('data_sha256'))[:10]}")
     alerts = st.get("active_alerts") or []
     pairs = [(a[0], a[1]) if isinstance(a, list) else (a.get("rule", ""), a.get("level", "")) for a in alerts]
     names = ", ".join(f"{level} {rule}".strip() for rule, level in pairs) or "không"

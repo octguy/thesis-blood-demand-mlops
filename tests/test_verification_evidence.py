@@ -98,14 +98,22 @@ def clean(history, tmp_path):  # noqa: F811
         files = {n: z.read(n) for n in z.namelist()}
     state = json.loads(files["state.json"])
     config = Path(history["cfg"]).read_bytes() + (history["tmp"] / "pipe.yaml").read_bytes()
-    state["releases"] = [{"commit": HEAD, "dirty": False, "config_sha256": sha256(config).hexdigest(),
+    state["releases"] = [{"commit": HEAD, "dirty": False, "config_bundle_sha256": sha256(config).hexdigest(),
                           "data_sha256": sha256((history["tmp"] / "fake.csv").read_bytes()).hexdigest()}]
     files["state.json"] = json.dumps(state).encode()
-    nights = pd.DataFrame({"forecast_date": pd.date_range("2019-01-01", "2019-03-15").strftime("%Y-%m-%d"), "status": "ok"})
-    nights.insert(0, "attempt_id", [f"attempt-{i}" for i in range(len(nights))])
+    fc = _csv(files, "forecasts.csv")
+    fc["flow_run_id"] = "flow-" + fc.target_date
+    fc["git_head"] = HEAD
+    files["forecasts.csv"] = fc.to_csv(index=False, float_format="%.17g").encode()
+    champion = fc[fc.role == "champion"].sort_values("target_date")
+    nights = pd.DataFrame({
+        "attempt_id": [f"attempt-{i}" for i in range(len(champion))], "forecast_date": champion.target_date.values,
+        "started_at": champion.issued_at.values, "finished_at": champion.issued_at.values, "status": "ok",
+        "flow_run_id": champion.flow_run_id.values})
     files["night_runs.csv"] = nights.to_csv(index=False).encode()
     manifest = json.loads(files["manifest.json"])
     manifest["files"]["state.json"]["sha256"] = sha256(files["state.json"]).hexdigest()
+    manifest["files"]["forecasts.csv"]["sha256"] = sha256(files["forecasts.csv"]).hexdigest()
     manifest["files"]["night_runs.csv"] = {"sha256": sha256(files["night_runs.csv"]).hexdigest(), "rows": len(nights)}
     files["manifest.json"] = json.dumps(manifest).encode()
     out = tmp_path / "export.zip"
@@ -156,6 +164,43 @@ def _with_simulation(clean, tmp_path, start, end):
     cfg = tmp_path / "other_period.yaml"
     cfg.write_text(yaml.safe_dump(ops))
     return _verify({**clean.history, "cfg": str(cfg)}, clean.export, "--refit")
+
+
+ISSUED = "forecasts: each issued"
+
+
+@pytest.mark.parametrize("column, value, says", [
+    ("git_head", "b" * 40, "not a recorded release"),
+    ("config_sha256", "c" * 64, "configuration"),
+    ("flow_run_id", "another-flow", "flow run"),
+    ("issued_at", None, "no issue time"),
+    ("issued_at", "2001-01-01T00:00:00+00:00", "outside"),
+])
+def test_verifier_checks_who_issued_each_forecast(clean, column, value, says):
+    def edit(frame):
+        frame.loc[frame.target_date == "2019-02-01", column] = value
+        return frame
+
+    r = clean.check(export=_rewrite(clean, "forecasts.csv", edit))
+    line = _line(r, ISSUED)
+    assert r.returncode == 1 and line.startswith("FAIL") and "2019-02-01" in line and says in line, line
+
+
+def test_issue_times_must_follow_the_simulated_days(clean):
+    early = "2001-01-01T00:00:00+00:00"
+    forecasts = _rewrite(clean, "forecasts.csv", lambda f: f.assign(
+        issued_at=f.issued_at.where(f.target_date != "2019-02-01", early)))
+    moved = SimpleNamespace(export=forecasts)
+    both = _rewrite(moved, "night_runs.csv", lambda n: n.assign(
+        started_at=n.started_at.where(n.forecast_date != "2019-02-01", early)))
+    r = clean.check(export=both)
+    assert r.returncode == 1 and "before the forecast of an earlier day" in _line(r, ISSUED)
+
+
+def test_an_export_from_before_the_columns_keeps_the_note(clean):
+    old = _rewrite(clean, "forecasts.csv", lambda f: f.drop(columns=["issued_at", "git_head", "config_sha256", "flow_run_id"]))
+    line = _line(clean.check(export=old), ISSUED)
+    assert line.startswith("PASS") and "no issue time" in line
 
 
 FORECASTS = "forecasts: one champion per day"
@@ -211,7 +256,7 @@ def _rewrite(clean, name, edit):
     with zipfile.ZipFile(clean.export) as z:
         files = {n: z.read(n) for n in z.namelist()}
     frame = edit(_csv(files, name))
-    files[name] = frame.to_csv(index=False).encode()
+    files[name] = frame.to_csv(index=False, float_format="%.17g").encode()
     manifest = json.loads(files["manifest.json"])
     manifest["files"][name] = {"sha256": sha256(files[name]).hexdigest(), "rows": len(frame)}
     files["manifest.json"] = json.dumps(manifest).encode()

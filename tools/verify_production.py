@@ -415,6 +415,48 @@ class Commits:
         return "" if committed == Path(path).read_bytes() else f"{name} differs from the one in commit {commit[:12]}"
 
 
+def check_issue(R, fc, nights, state, config_sha256):
+    """When and by what each forecast was issued. Real times are compared with each other and with the attempt that
+    wrote the row, never with the simulated calendar."""
+    name = CHECKS[3]
+    said = lambda v: isinstance(v, str) and v != ""  # noqa: E731
+    if "issued_at" not in fc or not fc["issued_at"].map(said).any():
+        R.note(name, "the store has no issue time; order is shown by training date, by the replay and by --refit")
+        return
+    fc = fc.sort_values("target_date", kind="stable")
+    first = fc.loc[fc["issued_at"].map(said), "target_date"].iloc[0]  # an upgraded store has older rows without one
+    releases = {rel["commit"] for rel in state.get("releases") or []}
+    attempts = {}
+    if nights is not None and {"started_at", "finished_at", "flow_run_id"} <= set(nights):
+        attempts = {n.forecast_date: n for n in nights[nights.status == "ok"].itertuples(index=False)}
+    parse = lambda v: pd.Timestamp(v) if said(v) else None  # noqa: E731
+    latest, latest_day, day_last, day = None, None, None, None
+    for r in fc[fc.target_date >= first].itertuples(index=False):
+        where = f"{r.target_date}: {r.role} forecast"
+        if not said(r.issued_at):
+            return R.fail(name, f"{where} has no issue time")
+        if releases and r.git_head not in releases:
+            return R.fail(name, f"{where} was issued by {r.git_head}, not a recorded release")
+        if r.config_sha256 != config_sha256:
+            return R.fail(name, f"{where} was issued under configuration {str(r.config_sha256)[:12]}, the file given here is {config_sha256[:12]}")
+        at = parse(r.issued_at)
+        n = attempts.get(r.target_date)
+        if n is not None:
+            if (said(n.flow_run_id) or said(r.flow_run_id)) and n.flow_run_id != r.flow_run_id:
+                return R.fail(name, f"{where} names flow run {r.flow_run_id}, the successful attempt was {n.flow_run_id}")
+            began, ended = parse(n.started_at), parse(n.finished_at)
+            if began is not None and at < began or ended is not None and at > ended:
+                return R.fail(name, f"{where} was issued at {r.issued_at}, outside its attempt {n.started_at}..{n.finished_at}")
+        if r.target_date != day:
+            latest, latest_day, day, day_last = day_last, day, r.target_date, None
+        if latest is not None and at < latest:
+            return R.fail(name, f"{where} was issued at {r.issued_at}, before the forecast of an earlier day ({latest_day})")
+        day_last = at if day_last is None else max(day_last, at)
+    old = int((fc.target_date < first).sum())
+    R.note(name, "issue times rise with the simulated days and fall inside the attempt that wrote each row"
+           + (f"; {old} older rows have no issue time" if old else ""))
+
+
 def check_release(R, runs, names, data, state, cfg_files, source, commits):
     """Every decision of the history must have its own Production run, and every such run a real, clean release.
 
@@ -502,7 +544,7 @@ def check_release(R, runs, names, data, state, cfg_files, source, commits):
         for rel in releases:
             if rel.get("dirty"):
                 fail(f"recorded release {rel['commit'][:12]} was built from uncommitted changes")
-            if rel.get("config_sha256") != both or rel.get("data_sha256") != want["data_sha256"]:
+            if rel.get("config_bundle_sha256", rel.get("config_sha256")) != both or rel.get("data_sha256") != want["data_sha256"]:
                 fail(f"recorded release {rel['commit'][:12]}: configuration or data hash differs from the files given here")
         for head in sorted(set(heads) - {rel["commit"] for rel in releases}):
             fail(f"commit {head[:12]} made runs but is not a recorded release of this history")
@@ -1285,7 +1327,7 @@ def main():
         if str(r.role) not in ("champion", "challenger"):
             R.fail(CHECKS[3], f"{r.target_date}: unknown role {r.role}")
             break
-    R.note(CHECKS[3], "the store has no issue timestamp; order is shown by training date, by the replay and by --refit")
+    check_issue(R, fc, data.get("night_runs"), state, hashlib.sha256(cfg_path.read_bytes()).hexdigest())
 
     # replay (checks 5-14)
     holidays = []

@@ -53,6 +53,13 @@ def _score(ctx, days, out):
     return rows
 
 
+def _same_start(rows, baseline) -> bool:
+    """Two policies are comparable when they saw the same days and observations and issued the same first forecast.
+    When and by which run a row was made is not part of the comparison."""
+    columns = ["actual", "lower", "forecast", "upper", "served_lower", "served_upper"]
+    return rows.actual.equals(baseline.actual) and rows[columns].iloc[0].equals(baseline[columns].iloc[0])
+
+
 def _replay(config, days, out):
     with ExitStack() as cleanup, mlflow.start_run(run_name=out.name) as trial:
         with trace_work("policy inputs", enabled=True, run_id=trial.info.run_id):
@@ -171,9 +178,7 @@ def compare(output: Path):
         metrics, rows = _replay(config, days, out)
         if policy == "fixed":
             baseline = rows
-        elif not rows.actual.equals(baseline.actual) or not rows.iloc[0].equals(
-            baseline.iloc[0]
-        ):
+        elif not _same_start(rows, baseline):
             raise ValueError(
                 "Mismatched evaluation dates, observations or initial forecast"
             )

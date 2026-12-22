@@ -74,13 +74,14 @@ def night(ctx, day: str) -> dict:
     """
     path = getattr(ctx.store, "path", None)
     attempt = None
-    if path is not None:
-        try:
-            from prefect.runtime import flow_run
+    try:
+        from prefect.runtime import flow_run
 
-            run_id = flow_run.id
-        except Exception:  # noqa: BLE001
-            run_id = None
+        run_id = flow_run.id
+    except Exception:  # noqa: BLE001
+        run_id = None
+    ctx.flow_run_id = run_id
+    if path is not None:
         attempt = night_started(path, day, run_id)
     try:
         result = run_day(ctx, day)
@@ -170,7 +171,7 @@ def current_release(config: str) -> dict:
     return {
         "commit": revision.removesuffix("-dirty"),
         "dirty": revision.endswith("-dirty") or revision == "unknown",
-        "config_sha256": _sha256(config, ops["pipeline_config"]),
+        "config_bundle_sha256": _sha256(config, ops["pipeline_config"]),
         "data_sha256": _sha256(source) if source else None,
     }
 
@@ -189,13 +190,15 @@ def _release_gate(ctx, state: dict, config: str, bootstrapping: bool = False) ->
             "BLOODCAST_ALLOW_DIRTY=1 for a rehearsal (./demo up --dirty)."
         )
     stored = state.get("release")
+    if stored is not None and "config_sha256" in stored:  # the name of this hash before 22/12/2026
+        stored = {("config_bundle_sha256" if k == "config_sha256" else k): v for k, v in stored.items()}
     note = os.environ.get("BLOODCAST_RELEASE_NOTE", "").strip()
     if stored is not None and not note and (
-        stored["config_sha256"] != now["config_sha256"] or stored["data_sha256"] != now["data_sha256"]
+        stored["config_bundle_sha256"] != now["config_bundle_sha256"] or stored["data_sha256"] != now["data_sha256"]
     ):
         raise RuntimeError(
             "The configuration or the data differs from the ones this Production history started with "
-            f"(stored config {str(stored['config_sha256'])[:12]}, now {str(now['config_sha256'])[:12]}). "
+            f"(stored config {str(stored['config_bundle_sha256'])[:12]}, now {str(now['config_bundle_sha256'])[:12]}). "
             "If this is a deliberate release, run ./demo up --release \"reason\"."
         )
     if stored is None or stored != now:

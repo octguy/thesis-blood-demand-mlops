@@ -5,6 +5,7 @@ Bảng:
 - forecasts:     mỗi đêm, dự báo cho ngày mai: trung vị và khoảng dự báo [lower, upper] của model,
                  cùng khoảng phục vụ đã hiệu chỉnh [served_lower, served_upper] (ops/calibration.py; trống nếu
                  không bật hiệu chỉnh). Vai trò champion = đang dùng thật, challenger = chạy thử
+                 issued_at, git_head, config_sha256, flow_run_id: giờ thật (UTC) và bản phát hành đã tạo ra dòng đó
 - actuals:       số thực tế của mỗi ngày (về sau một ngày)
 - monitoring:    so sánh dự báo của champion với thực tế, từng ngày (abs_error: |trung vị − thực tế|,
                  covered: thực tế nằm trong khoảng của model; served_covered: trong khoảng phục vụ)
@@ -14,6 +15,7 @@ Bảng:
 - night_runs:    siêu dữ liệu vận hành: mỗi lần chạy một đêm (giờ thật, số giây, ok / failed, lớp lỗi); không ảnh hưởng quyết định nào
 - state:         trạng thái vận hành giữa các đêm (champion, challenger, shadow, lần train cuối...),
                  để mỗi đêm là một lần chạy độc lập do scheduler gọi
+recorded_at: giờ thật (UTC) lúc ghi dòng. Dòng có từ trước khi thêm các cột này để trống, không đoán giá trị.
 """
 
 from __future__ import annotations
@@ -41,25 +43,27 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS forecasts (
     target_date TEXT, series TEXT, role TEXT, model_version TEXT,
     lower REAL, forecast REAL, upper REAL, served_lower REAL, served_upper REAL, created_for TEXT,
+    issued_at TEXT, git_head TEXT, config_sha256 TEXT, flow_run_id TEXT,
     PRIMARY KEY (target_date, series, role)
 );
 CREATE TABLE IF NOT EXISTS actuals (
-    date TEXT, series TEXT, y REAL, PRIMARY KEY (date, series)
+    date TEXT, series TEXT, y REAL, recorded_at TEXT, PRIMARY KEY (date, series)
 );
 CREATE TABLE IF NOT EXISTS monitoring (
     date TEXT PRIMARY KEY, model_version TEXT, lower REAL, forecast REAL, upper REAL, actual REAL,
     abs_error REAL, score REAL, covered INTEGER,
     rolling_score REAL, rolling_coverage REAL,
-    served_lower REAL, served_upper REAL, served_covered INTEGER, served_rolling_coverage REAL
+    served_lower REAL, served_upper REAL, served_covered INTEGER, served_rolling_coverage REAL,
+    recorded_at TEXT
 );
 CREATE TABLE IF NOT EXISTS alerts (
-    date TEXT, rule TEXT, level TEXT, value REAL, threshold REAL, detail TEXT
+    date TEXT, rule TEXT, level TEXT, value REAL, threshold REAL, detail TEXT, recorded_at TEXT
 );
 CREATE TABLE IF NOT EXISTS incident_history (
-    forecast_date TEXT PRIMARY KEY, incidents TEXT, psi_demand REAL, psi_checked_date TEXT
+    forecast_date TEXT PRIMARY KEY, incidents TEXT, psi_demand REAL, psi_checked_date TEXT, recorded_at TEXT
 );
 CREATE TABLE IF NOT EXISTS model_events (
-    date TEXT, event TEXT, model_version TEXT, details TEXT
+    date TEXT, event TEXT, model_version TEXT, details TEXT, recorded_at TEXT
 );
 CREATE TABLE IF NOT EXISTS gate_evidence (
     event_row INTEGER PRIMARY KEY, files BLOB NOT NULL
@@ -72,6 +76,35 @@ CREATE TABLE IF NOT EXISTS night_runs (
     status TEXT, error_class TEXT, error_message TEXT, flow_run_id TEXT
 );
 """
+
+# Columns added after the first release: a store made before them gets them when it is next opened for writing.
+# Rows already there stay empty in these columns; nothing is guessed.
+RECORDED = ("actuals", "monitoring", "alerts", "incident_history", "model_events")
+ADDED_COLUMNS = {
+    "forecasts": ("issued_at", "git_head", "config_sha256", "flow_run_id"),
+    **{table: ("recorded_at",) for table in RECORDED},
+}
+
+
+def _missing_columns(conn) -> list[tuple[str, str]]:
+    return [
+        (table, column) for table, columns in ADDED_COLUMNS.items()
+        for column in columns if column not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+    ]
+
+
+def _ensure_schema(conn) -> None:
+    """Create missing tables and add missing columns."""
+    conn.executescript(SCHEMA)
+    if _missing_columns(conn):
+        conn.execute("BEGIN IMMEDIATE")
+        with conn:
+            for table, column in _missing_columns(conn):  # again under the lock: another process may have done it
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class Store:
@@ -88,7 +121,7 @@ class Store:
         if reset and path.exists():
             path.unlink()
         self.conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT_SECONDS)
-        self.conn.executescript(SCHEMA)
+        _ensure_schema(self.conn)
 
     @contextmanager
     def write(self):
@@ -99,6 +132,8 @@ class Store:
             yield
 
     def insert(self, table: str, row: dict, replace: bool = False) -> None:
+        if table in RECORDED:
+            row = {**row, "recorded_at": _now()}
         cols = ", ".join(row)
         marks = ", ".join("?" for _ in row)
         verb = "INSERT OR REPLACE" if replace else "INSERT"
@@ -152,10 +187,6 @@ NIGHT_LOG_TIMEOUT_SECONDS = 10  # the start row must not hold a night back
 NIGHT_LOG_END_TIMEOUT_SECONDS = BUSY_TIMEOUT_SECONDS  # the end row may wait: the night is already over
 
 
-def _now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
-
-
 def _close_stale(conn) -> int:
     """Close every row still "started". The night was committed if its champion forecast exists: the newest such
     attempt is the one that issued it, unless another attempt already counts as the successful one."""
@@ -185,7 +216,7 @@ def close_stale_attempts(path: str | Path) -> int:
     try:
         conn = sqlite3.connect(path, timeout=NIGHT_LOG_TIMEOUT_SECONDS)
         try:
-            conn.executescript(SCHEMA)
+            _ensure_schema(conn)
             with conn:
                 return _close_stale(conn)
         finally:
@@ -206,7 +237,7 @@ def night_started(path: str | Path, forecast_date: str, flow_run_id: str | None 
     try:
         conn = sqlite3.connect(path, timeout=NIGHT_LOG_TIMEOUT_SECONDS)
         try:
-            conn.executescript(SCHEMA)  # also upgrades a store from before this table
+            _ensure_schema(conn)  # also upgrades a store from before this table
             with conn:
                 _close_stale(conn)
                 conn.execute(

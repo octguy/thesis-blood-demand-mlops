@@ -366,9 +366,9 @@ def test_decision_log_is_newest_first_with_numbers_trigger_and_operator(store, t
         assert row["delta"] == pytest.approx(row["candidate"] / row["champion"] - 1)
     manual = edited(store, tmp_path)
     with sqlite3.connect(manual) as conn:
-        conn.execute("INSERT INTO model_events VALUES ('2019-12-30', 'rollback', '1', ?)",
+        conn.execute("INSERT INTO model_events (date, event, model_version, details) VALUES ('2019-12-30', 'rollback', '1', ?)",
                      (json.dumps({"replaced": "3", "reason": "bad data", "operator": "Minh"}),))
-        conn.execute("INSERT INTO model_events VALUES ('2019-12-31', 'gate_fail', 'candidate', ?)",
+        conn.execute("INSERT INTO model_events (date, event, model_version, details) VALUES ('2019-12-31', 'gate_fail', 'candidate', ?)",
                      (json.dumps({"reason": "alert:upper_misses", "retry": True, "candidate_pinball": 4.2, "champion_pinball": 4.0, "gate_days": 28}),))
     log = run(manual, sql_of("Decisions"))
     fail, rollback = log.iloc[0], log.iloc[1]
@@ -461,7 +461,7 @@ def test_a_promotion_states_the_trigger_that_started_the_candidate(store, tmp_pa
             ("2019-12-20", "train", "8", {"reason": "schedule", "role": "challenger (shadow)"}),
             ("2019-12-31", "reject", "8", {"shadow_days": 14, "challenger_pinball": 4.5, "champion_pinball": 4.1}),
         ):
-            conn.execute("INSERT INTO model_events VALUES (?, ?, ?, ?)", (day, event, version, json.dumps(details)))
+            conn.execute("INSERT INTO model_events (date, event, model_version, details) VALUES (?, ?, ?, ?)", (day, event, version, json.dumps(details)))
     log = run(db, sql_of("Decisions"))
     promote = log[log["version"] == "v7 ← v6"].iloc[0]
     assert (promote["event"], promote["trigger"], promote["days"]) == ("Promote", "upper_misses", 14)

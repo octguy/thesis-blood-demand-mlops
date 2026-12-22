@@ -403,6 +403,26 @@ def test_release_gate_records_new_commits_and_refuses_unrecorded_changes(tmp_pat
     assert state["releases"][-1]["note"] == "decided on 2026-12-23" and len(state["releases"]) == 3
 
 
+def test_release_gate_reads_a_store_with_the_old_name_of_the_configuration_hash(tmp_path, monkeypatch):
+    data, pipe, cfg = tmp_path / "data.csv", tmp_path / "pipe.yaml", tmp_path / "ops.yaml"
+    data.write_text("a\n1\n")
+    pipe.write_text(yaml.safe_dump({"source": {"path": str(data)}}))
+    cfg.write_text(yaml.safe_dump({"pipeline_config": str(pipe)}))
+    monkeypatch.setenv("BLOODCAST_SOURCE_REVISION", "a" * 40)
+    monkeypatch.delenv("BLOODCAST_RELEASE_NOTE", raising=False)
+    now = flows.current_release(str(cfg))
+    assert "config_sha256" not in now and len(now["config_bundle_sha256"]) == 64
+    old = {**now, "config_sha256": now["config_bundle_sha256"]}
+    del old["config_bundle_sha256"]
+    state = {"release": old, "releases": [old]}
+    ctx = SimpleNamespace(store=SimpleNamespace(set_state=lambda new: state.update(new), commit=lambda: None))
+    flows._release_gate(ctx, state, str(cfg))
+    assert len(state["releases"]) == 1  # the same release under the old name is not a new one
+    cfg.write_text(yaml.safe_dump({"pipeline_config": str(pipe), "changed": True}))
+    with pytest.raises(RuntimeError, match="differs"):
+        flows._release_gate(ctx, state, str(cfg))
+
+
 # --- Compose files and the demo script ---------------------------------------------------------------------------
 
 

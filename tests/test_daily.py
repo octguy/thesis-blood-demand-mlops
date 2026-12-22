@@ -126,10 +126,75 @@ def ops_config(tmp_path):
     mlflow.set_tracking_uri(old)
 
 
+WHEN = {"issued_at", "recorded_at", "flow_run_id"}  # real clock times and run names differ between two equal runs
+
+
 def _dump(store):
     return {
-        t: store.query(f"SELECT * FROM {t} ORDER BY {o}") for t, o in TABLES.items()
+        t: [{k: v for k, v in r.items() if k not in WHEN} for r in store.query(f"SELECT * FROM {t} ORDER BY {o}")]
+        for t, o in TABLES.items()
     }
+
+
+def test_each_forecast_says_when_and_by_what_it_was_issued(ops_config, monkeypatch):
+    from types import SimpleNamespace
+
+    from bloodcast import flows
+    from bloodcast.ops.store import _now
+
+    ctx = load_context(ops_config[0])
+    bootstrap(ctx, "2019-01-01")
+    before = _now()
+    monkeypatch.setattr("prefect.runtime.flow_run", SimpleNamespace(id="flow-1"))
+    for day in ("2019-01-01", "2019-01-02"):
+        flows.night.fn(ctx, day)
+    rows = ctx.store.query("SELECT * FROM forecasts")
+    assert len(rows) == 2
+    for row in rows:
+        assert before <= row["issued_at"] <= _now() and row["flow_run_id"] == "flow-1"
+        assert row["git_head"] == ctx.identity["git_head"]
+        assert row["config_sha256"] == ctx.identity["config_sha256"]
+    for table in ("actuals", "monitoring", "incident_history", "model_events"):
+        assert all(r["recorded_at"] for r in ctx.store.query(f"SELECT recorded_at FROM {table}")), table
+    ctx.store.close()
+
+
+def test_an_older_store_gains_the_columns_and_keeps_its_rows(ops_config):
+    cfg, tmp = ops_config
+    ctx = load_context(cfg)
+    bootstrap(ctx, "2019-01-01")
+    for day in ("2019-01-01", "2019-01-02"):
+        run_day(ctx, day)
+    ctx.store.close()
+    db = tmp / "ops" / "t.db"
+    added = {"forecasts": ("issued_at", "git_head", "config_sha256", "flow_run_id"),
+             **{t: ("recorded_at",) for t in ("actuals", "monitoring", "alerts", "incident_history", "model_events")}}
+    with sqlite3.connect(db) as con:  # the store as the previous release left it
+        for table, columns in added.items():
+            for column in columns:
+                con.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
+        old = {t: con.execute(f"SELECT * FROM {t} ORDER BY rowid").fetchall() for t in added}
+    ctx = load_context(cfg)
+    for table, columns in added.items():
+        rows = [tuple(r.values()) for r in ctx.store.query(f"SELECT * FROM {table} ORDER BY rowid")]
+        assert [r[: len(r) - len(columns)] for r in rows] == old[table]
+        assert all(set(r[len(r) - len(columns):]) == {None} for r in rows)  # what was not recorded is not guessed
+    run_day(ctx, "2019-01-03")
+    assert ctx.store.query("SELECT issued_at FROM forecasts WHERE target_date='2019-01-03'")[0]["issued_at"]
+    assert ctx.store.query("SELECT recorded_at FROM actuals WHERE date='2019-01-02'")[0]["recorded_at"]
+    ctx.store.close()
+
+
+def test_two_policies_must_start_from_the_same_forecast():
+    from bloodcast.ops.compare import _same_start
+
+    def rows(forecast, issued):
+        return pd.DataFrame({"actual": [5.0], "lower": 1.0, "forecast": forecast, "upper": 9.0, "served_lower": None,
+                             "served_upper": None, "issued_at": issued}, index=pd.DatetimeIndex(["2018-01-01"]))
+
+    assert _same_start(rows(4.0, "08:00"), rows(4.0, "09:00"))
+    assert not _same_start(rows(4.0, "08:00"), rows(4.1, "08:00"))
+    assert not _same_start(rows(4.0, "08:00"), rows(4.0, "08:00").assign(actual=6.0))
 
 
 def test_traced_validation_and_gate_have_distinct_linked_runs(ops_config, monkeypatch):

@@ -57,7 +57,7 @@ from .candidates import validate_candidate
 from .monitor import evaluate_rules, psi
 from .registry import Registry
 from .scoring import QuantileScore
-from .store import Store
+from .store import Store, _now
 
 
 @dataclass
@@ -77,6 +77,7 @@ class Context:
     identity: dict | None = None
     save_bundles: bool = True  # False: chỉ ghi tham số và điểm, không ghi tệp có số liệu theo ngày
     inference_trace_destination: MlflowExperimentLocation | None = None
+    flow_run_id: str | None = None  # lượt chạy Prefect của đêm này, do task `night` gán
 
 
 def refresh_incidents(incidents, fired, checked, observed_date) -> list[dict]:
@@ -1086,6 +1087,10 @@ def _run_day(ctx: Context, T) -> dict:
                     "model_version": version,
                     **out[role],
                     "created_for": str(T.date()),
+                    "issued_at": _now(),
+                    "git_head": (ctx.identity or {}).get("git_head"),
+                    "config_sha256": (ctx.identity or {}).get("config_sha256"),
+                    "flow_run_id": ctx.flow_run_id,
                 },
                 replace=True,
             )
