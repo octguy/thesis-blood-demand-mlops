@@ -61,6 +61,7 @@ Xem và kiểm tra
   logs [DỊCH VỤ]         nhật ký (thêm -f để theo dõi)
   export [TỆP]           lưu bản xuất Production (export.zip của API)
   verify [TỆP]           xuất (nếu chưa có TỆP) rồi kiểm tra độc lập: dữ liệu gốc, MLflow, train lại
+  seal [THƯ MỤC]         niêm phong lịch sử đã chạy xong: một bản sao lưu, kiểm chứng, so sánh, khôi phục thử, gói tái lập
   study                  chạy lại các nghiên cứu Dev 2018 vào MLflow bàn làm việc
 
 Dữ liệu
@@ -508,6 +509,7 @@ save_logs() {
   services=$(compose ps -a --services 2>/dev/null || true)
   [ -n "$services" ] || return 0
   dir="data/exports/logs/$PROJECT-$(stamp)"
+  LOGS=$dir
   mkdir -p "$dir"
   for svc in $services; do
     compose logs --no-color --timestamps --no-log-prefix "$svc" >"$dir/$svc.log" 2>&1 || fail "Không chép được nhật ký của $svc. Chưa thay đổi gì."
@@ -541,6 +543,38 @@ do_backup() {
   (cd "$(dirname "$out")" && python3 -I -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest(), sys.argv[1])' "$(basename "$out")") >"$out.sha256"
   printf 'Đã sao lưu %s (%s byte)\nSHA-256 tệp: %s\nBên trong có MANIFEST.json ghi SHA-256 từng tệp.\n' \
     "$out" "$(wc -c <"$out" | tr -d ' ')" "$(cut -d' ' -f1 "$out.sha256")"
+}
+
+# Niêm phong một lịch sử đã chạy hết: mọi thứ trong gói lấy từ đúng một bản sao lưu. Bản sao lưu là riêng tư, ở ngoài gói.
+do_seal() {
+  local out=${1:-$EXPORTS/bundle-$(stamp)} app grafana missing tar LOGS=""
+  [ ! -e "$out" ] || fail "$out đã có. Chọn tên khác."
+  app=$(image_field '{{.Id}}' "$(setting BLOODCAST_IMAGE)"); grafana=$(image_field '{{.Id}}' "$(setting BLOODCAST_GRAFANA_IMAGE)")
+  check_images "$app" "$grafana" "$(git rev-parse HEAD)"
+  need_running scheduler
+  say "Kiểm tra lịch sử đã đủ chưa"
+  missing=$(compose exec -T scheduler python -m bloodcast.flows ready) \
+    || fail "Lịch sử chưa đủ để niêm phong. Chưa dừng và chưa sao lưu gì. Còn thiếu:
+$(printf '%s' "$missing" | tail -n 1 | python3 -I -c 'import json,sys; [print("  -", m) for m in json.load(sys.stdin)["missing"]]' 2>/dev/null || echo "  không đọc được kết quả, xem ./demo logs scheduler")"
+  save_logs
+  tar=$BACKUPS/bloodcast-$(stamp).tar
+  (do_backup "$tar")
+  mkdir -p "$out/logs" "$out/images"
+  cp "$LOGS"/* "$out/logs/"
+  say "Chép mã nguồn và image"
+  # Đúng một commit, giữ nguyên mã commit và tag. Không kèm lịch sử: commit cũ có tệp không được chia sẻ ra ngoài.
+  git clone -q --bare --depth 1 "file://$PWD" "$out/source.git"
+  git -C "$out/source.git" remote remove origin
+  docker save "$(setting BLOODCAST_IMAGE)" | gzip >"$out/images/bloodcast.tar.gz"
+  docker save "$(setting BLOODCAST_GRAFANA_IMAGE)" | gzip >"$out/images/bloodcast-grafana.tar.gz"
+  printf 'bloodcast.tar.gz %s\nbloodcast-grafana.tar.gz %s\n' "$app" "$grafana" >"$out/images/images.txt"
+  say "Kiểm chứng, so sánh, khôi phục thử và đóng gói (trong image đã chạy, không có mạng)"
+  sed -n 's/^[A-Z_]*\(KEY\|PASSWORD\|SECRET\|TOKEN\)=//p' "$SETTINGS" \
+    | docker run --rm -i --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
+        -v "$(realpath "$tar"):/backup/$(basename "$tar"):ro" -v "$(realpath "$out"):/bundle" -v "$PWD/$DATA:/app/$DATA:ro" "$app" \
+        python tools/make_bundle.py --backup "/backup/$(basename "$tar")" --config "$(prod_config)" --out /bundle \
+    || fail "KHÔNG ĐỦ BẰNG CHỨNG. Không gắn tag kết quả. Xem $out/README.md. Bản sao lưu: $tar"
+  printf 'Gói: %s\nBản sao lưu gốc (riêng tư, không gửi kèm): %s\n' "$out" "$tar"
 }
 
 do_restore() {
@@ -735,6 +769,7 @@ if n not in c or c[n].get('status') != 'approved':
     compose run --rm --no-deps -T api python tools/run_development_studies.py --tracking-uri http://mlflow-dev:5000
     ;;
   backup) need_docker; need_settings; do_backup "${1:-}" ;;
+  seal) need_docker; need_settings; do_seal "${1:-}" ;;
   restore) need_docker; need_settings; do_restore "${1:-}" ;;
   down) need_docker; need_settings; save_logs; compose down ;;
   reset)

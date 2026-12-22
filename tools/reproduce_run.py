@@ -2,6 +2,9 @@
 
     python tools/reproduce_run.py --tracking-uri URI --run-id ID
     python tools/reproduce_run.py --tracking-uri URI --model NAME --version N
+    python tools/reproduce_run.py --bundle DIR (--run-id ID | --model NAME --version N)
+
+`--bundle` reads a sealed bundle instead of a server, wherever its folder was moved to.
 
 Independent of bloodcast: standard library, numpy, pandas, scikit-learn and mlflow. Works the same on the
 workbench and on Production. It only reads: artifacts are downloaded into a temporary folder, nothing is written
@@ -27,9 +30,11 @@ os.environ.setdefault("OMP_NUM_THREADS", "1")  # as in the Docker image; more th
 
 import argparse
 import json
+import shutil
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 import numpy as np
 import pandas as pd
@@ -47,6 +52,15 @@ def need(condition, message):
     if not condition:
         print("CANNOT REPRODUCE: " + message)
         sys.exit(2)
+
+
+def local_artifacts(location: str, root: Path) -> Path:
+    """The folder under `root` of an artifact address recorded elsewhere: its longest tail that exists here."""
+    parts = [p for p in unquote(urlparse(location).path).split("/") if p not in ("", "..")]
+    for i in range(len(parts) - 1):  # one name alone, such as `artifacts`, says nothing
+        if (here := root.joinpath(*parts[i:])).is_dir():
+            return here
+    raise FileNotFoundError(f"{'/'.join(parts[-3:])} not found in the bundle")
 
 
 def quantile_models(params, quantiles):
@@ -173,12 +187,28 @@ def recompute_metrics(run, preds, quantiles):
     return bool(all(checks))
 
 
-def reproduce_model_run(client, run, folder, uri, name=None, version=None):
+def listed(folder, name, bundle):
+    """A file the run logged. A bundle must hold everything the server held, so there its absence is damage."""
+    where = "not found in the bundle" if bundle else "was not logged by this run"
+    need((folder / name).exists(), f"{name} {where}")
+    return folder / name
+
+
+def model_address(client, run, name, version, bundle):
+    if not bundle:
+        return f"models:/{name}/{version}" if name else f"runs:/{run.info.run_id}/model"
+    if name:
+        model_id = client.get_model_version(name, version).source.removeprefix("models:/")
+    else:
+        model_id = run.outputs.model_outputs[0].model_id
+    return str(local_artifacts(client.get_logged_model(model_id).artifact_location, bundle / "mlflow/artifacts"))
+
+
+def reproduce_model_run(client, run, folder, name=None, version=None, bundle=None):
     import mlflow
 
     p = run.data.params
-    train_path = folder / "training.csv"
-    need(train_path.exists(), "the run has no training.csv")
+    train_path = listed(folder, "training.csv", bundle)
     need("selected_columns" in p and "quantiles" in p, "the run lacks selected_columns or quantiles params")
     train = pd.read_csv(train_path)
     cols = parse_columns(p["selected_columns"])
@@ -192,9 +222,8 @@ def reproduce_model_run(client, run, folder, uri, name=None, version=None):
     need(kind != "ridge_resq" or "lookback_days" in p, "the run lacks the lookback_days param")
     quantiles = [float(q) for q in p["quantiles"].strip("[]").split(",")]
     rows_ok = say(len(train) == int(p.get("n_train", len(train))), f"training rows: {len(train)} (run says {p.get('n_train', 'n/a')})")
-    uri_model = f"models:/{name}/{version}" if name else f"runs:/{run.info.run_id}/model"
     try:
-        model = mlflow.pyfunc.load_model(uri_model)
+        model = mlflow.pyfunc.load_model(model_address(client, run, name, version, bundle))
     except Exception as exc:  # noqa: BLE001
         need(False, f"the logged model cannot be loaded ({type(exc).__name__}: {str(exc)[:120]})")
     schema = model.metadata.get_input_schema()
@@ -206,15 +235,13 @@ def reproduce_model_run(client, run, folder, uri, name=None, version=None):
     served = np.asarray(model.predict(X), float)
     diff = float(np.abs(mine - served).max())
     ok = say(diff <= TOLERANCE, f"retrained model equals the logged model on {len(train)} training rows: max difference {diff:.3g}")
-    pred_path = folder / "predictions.csv"
-    need(pred_path.exists(), "the run has no predictions.csv, so its logged metrics cannot be recomputed")
-    metrics_ok = recompute_metrics(run, pd.read_csv(pred_path), quantiles)
+    metrics_ok = recompute_metrics(run, pd.read_csv(listed(folder, "predictions.csv", bundle)), quantiles)
     return bool(rows_ok and ok and metrics_ok)
 
 
-def reproduce_evaluation_run(run, folder):
+def reproduce_evaluation_run(run, folder, bundle=None):
     for f in ("inputs.csv", "configuration.json", "predictions.csv"):
-        need((folder / f).exists(), f"the run has no {f}")
+        listed(folder, f, bundle)
     cfg = json.loads((folder / "configuration.json").read_text())
     spec = cfg.get("model") or {}
     kind = spec.get("kind")
@@ -250,11 +277,24 @@ def reproduce_evaluation_run(run, folder):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--tracking-uri", required=True)
+    where = ap.add_mutually_exclusive_group(required=True)
+    where.add_argument("--tracking-uri", help="an MLflow server or sqlite:///file.db")
+    where.add_argument("--bundle", type=Path, help="a sealed bundle folder")
     ap.add_argument("--run-id")
     ap.add_argument("--model")
     ap.add_argument("--version")
     args = ap.parse_args()
+    with tempfile.TemporaryDirectory() as tmp:
+        if args.bundle:  # MLflow works on a copy, so that a sealed file never changes
+            need((args.bundle / "mlflow/mlflow.db").is_file(), "mlflow/mlflow.db not found in the bundle")
+            shutil.copyfile(args.bundle / "mlflow/mlflow.db", Path(tmp, "mlflow.db"))
+            args.tracking_uri = f"sqlite:///{tmp}/mlflow.db"
+        ok = reproduce(args, Path(tmp, "artifacts"))
+    print("RESULT: " + ("REPRODUCED" if ok else "NOT REPRODUCED"))
+    sys.exit(0 if ok else 1)
+
+
+def reproduce(args, tmp):
     import mlflow
     from mlflow import MlflowClient
 
@@ -277,21 +317,23 @@ def main():
     p = run.data.params
     if p.get("git_head"):
         print(f"release {p['git_head'][:12]} dirty={p.get('git_dirty')} config {str(p.get('config_sha256'))[:12]} data {str(p.get('data_sha256'))[:12]}")
-    with tempfile.TemporaryDirectory() as tmp:
-        try:
-            folder = Path(client.download_artifacts(run_id, "", tmp))
-        except Exception as exc:  # noqa: BLE001
-            need(False, f"artifacts cannot be downloaded ({type(exc).__name__})")
-        if evaluation is not None:
-            ok = reproduce_evaluation_run(evaluation, folder)
-        elif (folder / "training.csv").exists():
-            ok = reproduce_model_run(client, run, folder, args.tracking_uri, args.model, args.version)
-        elif (folder / "inputs.csv").exists():
-            ok = reproduce_evaluation_run(run, folder)
+    try:
+        if args.bundle:
+            folder = local_artifacts(run.info.artifact_uri, args.bundle / "mlflow/artifacts")
         else:
-            need(False, "the run has neither training.csv nor inputs.csv; this kind of run is not reproducible from MLflow")
-    print("RESULT: " + ("REPRODUCED" if ok else "NOT REPRODUCED"))
-    sys.exit(0 if ok else 1)
+            tmp.mkdir()
+            folder = Path(client.download_artifacts(run_id, "", str(tmp)))
+    except FileNotFoundError as exc:
+        need(False, str(exc))
+    except Exception as exc:  # noqa: BLE001
+        need(False, f"artifacts cannot be downloaded ({type(exc).__name__})")
+    if evaluation is not None:
+        return reproduce_evaluation_run(evaluation, folder, args.bundle)
+    if (folder / "training.csv").exists() or (args.bundle and args.model):
+        return reproduce_model_run(client, run, folder, args.model, args.version, args.bundle)
+    if (folder / "inputs.csv").exists():
+        return reproduce_evaluation_run(run, folder, args.bundle)
+    need(False, "the run has neither training.csv nor inputs.csv; this kind of run is not reproducible from MLflow")
 
 
 if __name__ == "__main__":
