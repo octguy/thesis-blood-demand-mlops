@@ -738,11 +738,10 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         served=row.get("served_coverage"),
         files={**files, "predictions.csv": evidence.scores(ctx, preds, served=served)} if files else None,
     )
-    if files:  # the evaluation run keeps no inputs of its own: they are in the training run it led to
+    trained = ctx.registry.run_metadata.get(champion)
+    if files and trained:  # the evaluation run keeps no inputs of its own: they are in the training run it led to
         attempt = json.loads(files["evaluation-attempt.json"])["run_id"]
-        ctx.registry.client.set_tag(
-            attempt, "evidence_run_id", ctx.store.get_state()["runs"][champion]["run_id"]
-        )
+        ctx.registry.client.set_tag(attempt, "evidence_run_id", trained["run_id"])
     champ_kind = ctx.ops["model"].get("kind")
     ctx.store.event(
         start.date(), "train", champion, reason="initial", model_kind=champ_kind
