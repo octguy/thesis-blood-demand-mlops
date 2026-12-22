@@ -15,10 +15,10 @@ Example (disposable directory):
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 import uuid
 from contextlib import contextmanager
@@ -30,6 +30,12 @@ from mlflow.exceptions import MlflowException
 from mlflow.tracking import MlflowClient
 
 from bloodcast.ops.daily import bootstrap, flush_run_outcomes, load_context, run_day
+from bloodcast.tracking import (
+    OPERATING_EXPERIMENTS,
+    apply_view_tags,
+    study_inventory,
+    training_view_tags,
+)
 
 
 def _parse_milestone(
@@ -92,31 +98,10 @@ def _reserve_stores(paths: tuple[Path, ...], force: bool):
 
 
 def _publish_comparison(ctx) -> None:
-    """Use MLflow's shared training view so new browsers need no column setup."""
-    state = ctx.store.get_state()
-    experiment = state["runs"][state["champion"]]["experiment_id"]
     client = ctx.registry.client
-    # The default 100px clips the two pinball headers into ambiguous labels.
-    widths = {
-        "tags.`model_version`": 115,
-        "tags.`operational_status`": 144,
-        "tags.`shadow_decision`": 129,
-        "metrics.`shadow_pinball`": 120,
-        "metrics.`shadow_champion_pinball`": 186,
-        "metrics.`shadow_days`": 106,
-        "tags.`shadow_start`": 110,
-        "tags.`shadow_end`": 108,
-        "tags.`outcome_as_of`": 118,
-        "metrics.`replay_champion_coverage`": 195,
-        "metrics.`replay_champion_days`": 168,
-        "attributes.`Models`": 380,
-    }
-    columns = list(widths)
-    client.set_experiment_tag(experiment, "mlflow.experimentKind", "custom_model_development")
-    client.set_experiment_tag(
-        experiment, "mlflow.sharedViewState.bloodcast",
-        json.dumps({"selectedColumns": columns, "columnOrder": columns, "columnWidths": widths}),
-    )
+    experiment = client.get_experiment_by_name(ctx.ops["experiment"])
+    label = OPERATING_EXPERIMENTS.get(experiment.name, "Huấn luyện")
+    apply_view_tags(client, experiment, training_view_tags(label))
 
 
 def _publish_model(client: MlflowClient, staged: str, destination: str) -> None:
@@ -192,6 +177,7 @@ def init_demo_env(
     destinations = (prod_db, seed_db, dev_db)
     names = [prod_model_name, dev_model_name]
     _check_registry_clear(tracking_uri, names, force)
+    client = MlflowClient(tracking_uri=tracking_uri)
     out.mkdir(parents=True, exist_ok=True)
     with _reserve_stores(destinations, force), tempfile.TemporaryDirectory(dir=out) as tmp:
         work = Path(tmp)
@@ -200,7 +186,6 @@ def init_demo_env(
             # Keep SQLite private too, so a collision cannot expose a mismatched DB.
             staged_dev = f"bloodcast_init_{uuid.uuid4().hex}"
             staged_prod = f"{staged_dev}_prod_adaptive6"
-            client = MlflowClient(tracking_uri=tracking_uri)
             for name in (staged_prod, staged_dev):
                 client.create_registered_model(name)
             cfg = work / f"{cfg.name}.stage.yaml"
@@ -277,6 +262,14 @@ def init_demo_env(
             for staged, dest in zip((prod_db, seed_db, dev_db), destinations):
                 os.replace(staged, dest)
 
+    try:
+        study_inventory(client, apply=True)
+    except MlflowException as exc:
+        print(
+            f"Demo stores are ready. MLflow inventory refresh failed ({exc}). "
+            "Retry with tools/track_zenodo.py --views --apply-views after approval.",
+            file=sys.stderr,
+        )
     prod_db, seed_db, dev_db = destinations
     return {"prod_db": prod_db, "seed_db": seed_db, "dev_db": dev_db}
 

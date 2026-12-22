@@ -5,11 +5,14 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import json
 import math
 from pathlib import Path
 from statistics import mean
 
 import httpx
+
+from bloodcast.tracking import ARTIFACT_TAG, view_url
 
 REPORTS = Path(__file__).resolve().parents[1] / "reports"
 STUDIES = ("zenodo-2018-policies", "zenodo-2018-selection")
@@ -30,7 +33,7 @@ def verify_table(expected, runs, *, name, columns, source_sha256=None):
             if (
                 params.get("evaluation_start") == "2018-01-01"
                 and params.get("evaluation_end") == "2018-12-31"
-                and tags.get("bloodcast.artifact_manifest") == "1"
+                and tags.get(ARTIFACT_TAG) == "1"
                 and (
                     source_sha256 is None or tags.get("source_sha256") == source_sha256
                 )
@@ -89,12 +92,6 @@ def check(api, mlflow, dashboard=None, source=None):
         if dashboard:
             client.get(f"{dashboard.rstrip('/')}/_stcore/health").raise_for_status()
         root = f"{mlflow.rstrip('/')}/api/2.0/mlflow"
-        experiments = (
-            client.post(f"{root}/experiments/search", json={"max_results": 100})
-            .raise_for_status()
-            .json()["experiments"]
-        )
-        ids = {item["name"]: item["experiment_id"] for item in experiments}
         tables = (
             (
                 "zenodo_policy_comparison.csv",
@@ -107,6 +104,7 @@ def check(api, mlflow, dashboard=None, source=None):
                     "upper_misses": ("upper_misses", 1),
                     "promotions": ("promotions", 1),
                     "rejections": ("rejections", 1),
+                    "mean_width": ("mean_width", 1),
                 },
             ),
             (
@@ -117,15 +115,24 @@ def check(api, mlflow, dashboard=None, source=None):
                     "MAE": ("mae", 1),
                     "RMSE": ("rmse", 1),
                     "Coverage %": ("coverage_80", 0.01),
+                    "Width": ("mean_width", 1),
                 },
             ),
         )
         for group, (file, name, columns) in zip(STUDIES, tables, strict=True):
+            experiment = client.get(
+                f"{root}/experiments/get-by-name", params={"experiment_name": group}
+            ).raise_for_status().json()["experiment"]
+            tags = {tag["key"]: tag["value"] for tag in experiment.get("tags", [])}
+            view = json.loads(tags["mlflow.sharedViewState.bloodcast"])
+            state = json.loads(view["state"])
+            if not view["name"] or not state["compareRunCharts"] or not tags.get("bloodcast.study_inventory"):
+                raise ValueError(f"Missing native study view or inventory for {group}")
             runs = []
             query = {
-                "experiment_ids": [ids[group]],
+                "experiment_ids": [experiment["experiment_id"]],
                 "max_results": 100,
-                "filter": "attributes.status = 'FINISHED'",
+                "filter": state["searchFilter"],
             }
             while True:
                 page = (
@@ -142,7 +149,8 @@ def check(api, mlflow, dashboard=None, source=None):
             verify_table(
                 rows, runs, name=name, columns=columns, source_sha256=source_sha256
             )
-            print(f"{group} · {len(rows)} matching report rows with artifacts")
+            chart_url = view_url(mlflow, experiment["experiment_id"], charts=True)
+            print(f"{group} · {len(rows)} matching report rows with artifacts · {chart_url}")
         for env in ("prod", "dev"):
             response = client.get(
                 f"{api.rstrip('/')}/snapshot", params={"env": env, "days": 366}

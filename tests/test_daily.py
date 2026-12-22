@@ -13,8 +13,14 @@ import pandas as pd
 import pytest
 import yaml
 
-from bloodcast.ops.daily import bootstrap, catch_up, load_context, run_day
 from bloodcast.ops.compare import _score
+from bloodcast.ops.daily import (
+    bootstrap,
+    catch_up,
+    load_context,
+    propose_challenger,
+    run_day,
+)
 from bloodcast.sources import MONTHS, WEEKDAYS
 from bloodcast.validate import DataValidationError
 
@@ -123,6 +129,33 @@ def _dump(store):
     return {
         t: store.query(f"SELECT * FROM {t} ORDER BY {o}") for t, o in TABLES.items()
     }
+
+
+def test_traced_validation_and_gate_have_distinct_linked_runs(ops_config, monkeypatch):
+    cfg, _ = ops_config
+    monkeypatch.setenv("BLOODCAST_TRACE_PUBLIC", "1")
+    ctx = load_context(cfg)
+    try:
+        bootstrap(ctx, "2019-01-01")
+        propose_challenger(ctx, {**ctx.ops["model"], "columns": ["lag_1"]}, as_of="2019-01-08")
+        client = ctx.registry.client
+        evaluations = client.get_experiment_by_name("ops-test-evaluations")
+        runs = client.search_runs([evaluations.experiment_id])
+        assert {run.data.tags["phase"] for run in runs} == {"initial_validation", "quality_gate"}
+        assert all(run.info.status == "FINISHED" and run.data.metrics["days"] > 0 for run in runs)
+        gate = next(run for run in runs if run.data.tags["phase"] == "quality_gate")
+        assert gate.data.params["registered_model"] == "t_forecast"
+        assert gate.data.tags["gate_outcome"] in {"gate_pass", "gate_fail"}
+        assert gate.data.tags["simulated_date"] == "2019-01-08"
+        assert {
+            "decision.json", "fold-models.zip", "predictions.csv", "manifest.json"
+        } <= {artifact.path for artifact in client.list_artifacts(gate.info.run_id)}
+        assert ctx.store.query("SELECT * FROM gate_evidence") == []
+        mlflow.flush_trace_async_logging()
+        traces = client.search_traces(locations=[evaluations.experiment_id])
+        assert all(any(run.info.run_id in trace.to_json() for trace in traces) for run in runs)
+    finally:
+        ctx.store.conn.close()
 
 
 def test_invalid_batch_stops_before_reset(ops_config):

@@ -1,13 +1,25 @@
 """Evidence from the actual training and gate evaluations."""
 
+import json
+from contextlib import nullcontext
 from io import BytesIO
+from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
+import mlflow
 import pandas as pd
 
-from ..artifacts import FoldArchive, code_sha256, configuration, csv_bytes, json_bytes
+from ..artifacts import (
+    FoldArchive,
+    code_sha256,
+    configuration,
+    csv_bytes,
+    json_bytes,
+    publish,
+)
 from ..pipeline import _file_sha256, _git_commit
 from ..privacy import is_private
+from ..tracking import trace_work
 
 
 def public(ctx):
@@ -16,13 +28,55 @@ def public(ctx):
     )
 
 
-def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None):
+def auxiliary_experiment(ctx, suffix):
+    client = ctx.registry.client
+    base = ctx.ops["experiment"]
+    name = f"{base}-{suffix}"
+    experiment = client.get_experiment_by_name(name)
+    if experiment is not None:
+        return experiment.experiment_id
+    parent = client.get_experiment_by_name(base)
+    uri = parent.artifact_location
+    location = None if uri.startswith("mlflow-artifacts:") else f"{uri.rstrip('/')}-{suffix}"
+    try:
+        return client.create_experiment(
+            name, artifact_location=location,
+            tags={"bloodcast.trace_retention": "inference-30d"} if suffix == "inference" else None,
+        )
+    except mlflow.exceptions.MlflowException:
+        experiment = client.get_experiment_by_name(name)
+        if experiment is None:
+            raise
+        return experiment.experiment_id
+
+
+def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None, *, phase="quality_gate"):
     if not public(ctx):
         return backtest(ctx, hist, start, refit_days, end, model_cfg), {}
     stream = BytesIO()
-    with FoldArchive(stream) as capture:
-        preds = backtest(ctx, hist, start, refit_days, end, model_cfg, capture=capture)
+    tracked = getattr(ctx.registry, "trace_enabled", False)
+    attempt = None
+    if tracked:
+        attempt = mlflow.start_run(
+            experiment_id=auxiliary_experiment(ctx, "evaluations"), run_name=phase,
+            nested=mlflow.active_run() is not None, tags={"phase": phase},
+        )
+    with attempt or nullcontext() as run, FoldArchive(stream) as capture:
+        attempt_id = run.info.run_id if run else None
+        if tracked:
+            mlflow.log_params({
+                "evaluation_start": str(pd.Timestamp(start).date()),
+                "refit_days": refit_days,
+                "model_spec": json_bytes(model_cfg or ctx.ops["model"]).decode(),
+                "registered_model": ctx.registry.name,
+            })
+        with trace_work(phase, enabled=tracked, run_id=attempt_id):
+            preds = backtest(ctx, hist, start, refit_days, end, model_cfg, capture=capture)
+        if tracked:
+            mlflow.log_metrics({"pinball": ctx.scorer.period(preds[ctx.quantiles]), "days": len(preds)})
     return preds, {
+        **({"evaluation-attempt.json": json_bytes({"run_id": attempt_id, "phase": phase})} if tracked else {}),
+        **({"gate-id.json": json_bytes(attempt_id or uuid4().hex)} if phase == "quality_gate" else {}),
         "fold-models.zip": stream.getvalue(),
         "configuration.json": json_bytes(
             {
@@ -93,3 +147,15 @@ def gate_files(row):
         return None
     with ZipFile(BytesIO(row["files"])) as archive:
         return {f: archive.read(f) for f in archive.namelist()}
+
+
+def publish_gate_attempts(ctx, gates):
+    """Attach committed decisions and fold evidence to the actual evaluation runs."""
+    for gate in gates:
+        files = gate_files(gate)
+        if files is None or "evaluation-attempt.json" not in files:
+            continue
+        run_id = json.loads(files["evaluation-attempt.json"])["run_id"]
+        ctx.registry.client.set_tag(run_id, "gate_outcome", gate["event"])
+        ctx.registry.client.set_tag(run_id, "simulated_date", gate["date"])
+        publish(ctx.registry.client, run_id, files)

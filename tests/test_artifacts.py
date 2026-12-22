@@ -185,36 +185,43 @@ def test_pipeline_populates_parent_children_and_interval(tmp_path, monkeypatch):
         mlflow.set_tracking_uri(prior_uri)
 
 
-def test_overview_counts_finished_runs_and_artifact_bundles_after_pagination():
-    from bloodcast.tracking import ARTIFACT_TAG, experiment_overview
+def test_study_inventory_counts_finished_runs_and_manifests_after_pagination():
+    from types import SimpleNamespace
 
-    calls = []
+    from bloodcast.tracking import ARTIFACT_TAG, FINISHED, study_inventory
 
-    def post(path, params):
-        calls.append((path, dict(params)))
-        if path == "experiments/search":
-            return {
-                "experiments": [
-                    {"name": "ops-public-zenodo-dev2018", "experiment_id": "2"},
-                    {"name": "zenodo-2018-screening", "experiment_id": "9"},
-                    {"name": "separate-study", "experiment_id": "11"},
-                ]
-            }
-        assert params["experiment_ids"] == ["2", "9"]
-        if "page_token" not in params:
-            return {
-                "next_page_token": "rest",
-                "runs": [
-                    {
-                        "info": {"experiment_id": "9"},
-                        "data": {"tags": [{"key": ARTIFACT_TAG, "value": "1"}]},
-                    },
-                    {"info": {"experiment_id": "2"}, "data": {}},
-                ],
-            }
-        return {"runs": [{"info": {"experiment_id": "9"}, "data": {}}]}
+    names = {
+        "ops-public-zenodo-dev2018": "2",
+        "zenodo-2018-screening": "9",
+        "separate-study": "11",
+    }
 
-    overview = experiment_overview(post, "https://mlflow.example")
-    assert calls[-1][1]["page_token"] == "rest"
-    assert [(r["runs"], r["bundles"]) for r in overview] == [(1, 0), (2, 1)]
+    class Page(list):
+        def __init__(self, tag_sets, token=None):
+            super().__init__(
+                SimpleNamespace(data=SimpleNamespace(tags=tags)) for tags in tag_sets
+            )
+            self.token = token
+
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        def get_experiment_by_name(self, name):
+            if name in names:
+                return SimpleNamespace(name=name, experiment_id=names[name], lifecycle_stage="active")
+            return None
+
+        def search_runs(self, experiment_ids, filter_string, max_results, page_token):
+            assert filter_string == FINISHED
+            assert max_results == 1000
+            self.calls.append((experiment_ids, page_token))
+            if experiment_ids == ["9"] and page_token is None:
+                return Page([{ARTIFACT_TAG: "1"}], token="rest")
+            return Page([{}])
+
+    client = Client()
+    overview = study_inventory(client, public_url="https://mlflow.example")
+    assert client.calls == [(["2"], None), (["9"], None), (["9"], "rest")]
+    assert [(r["finished"], r["manifests"]) for r in overview] == [(1, 0), (2, 1)]
     assert "/experiments/9/runs" in overview[1]["url"]

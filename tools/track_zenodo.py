@@ -1,9 +1,10 @@
 """Publish development evaluations without connecting research training to the live registry."""
 
 import argparse
+import hashlib
 import json
-import sqlite3
 import re
+import sqlite3
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,9 +17,9 @@ import yaml
 
 from bloodcast import pipeline, sources
 from bloodcast.artifacts import archive_package, configuration, csv_bytes, json_bytes
-from bloodcast.privacy import is_private
 from bloodcast.evaluate import pinball_daily
-from bloodcast.tracking import experiment, record
+from bloodcast.privacy import is_private
+from bloodcast.tracking import experiment, record, study_inventory
 
 
 def development_config():
@@ -47,6 +48,7 @@ def backtest(uri):
         config = Path(tmp) / "development.yaml"
         config.write_text(yaml.safe_dump(cfg))
         pipeline.run(str(config), tracking_uri=uri)
+    study_inventory(mlflow.MlflowClient(tracking_uri=uri), apply=True)
 
 
 def version_scores(frame, actual):
@@ -315,6 +317,10 @@ def publish_policies(client, root):
             "Missing fitted validation folds. Rerun ops.compare before publishing."
         )
     ids = {g: experiment(client, g) for g in ("policies", "versions")}
+    policy_run_ids = []
+    study_id = hashlib.sha256(
+        "|".join(batch[4]["source_run_id"] for batch in batches if batch[0] == "policies").encode()
+    ).hexdigest()
     for group, name, params, metrics, tags, files, package in batches:
         tags["mlflow.note.content"] = (
             "Offline replay including the final actual. Raw pinball uses Q10/Q50/Q90. "
@@ -327,7 +333,12 @@ def publish_policies(client, root):
                 model = Path(tmp) / "model.zip"
                 archive_package(package, model)
                 files["model.zip"] = model
-            record(client, ids[group], name, params, metrics, tags, artifacts=files)
+            run_id = record(client, ids[group], name, params, metrics, tags, artifacts=files)
+            if group == "policies":
+                policy_run_ids.append(run_id)
+    for run_id in policy_run_ids:
+        client.set_tag(run_id, "study_id", study_id)
+    study_inventory(client, apply=True)
 
 
 if __name__ == "__main__":
@@ -338,9 +349,33 @@ if __name__ == "__main__":
     mode.add_argument(
         "--policies", type=Path, help="Completed public ops.compare directory"
     )
+    mode.add_argument("--views", action="store_true", help="Preview native views for existing studies")
+    mode.add_argument("--engineer-review", action="store_true", help="Publish verdicts, daily curves and diagnostics from recorded evidence")
+    parser.add_argument("--ops-snapshot", type=Path, action="append", default=[], help="Read-only 2018 operational evidence JSON")
+    parser.add_argument("--apply-views", action="store_true", help="Apply the previewed metadata to the existing store")
+    parser.add_argument("--mlflow-url", default="", help="Optional browser base URL for cross-study links")
     args = parser.parse_args()
+    if args.apply_views and not args.views:
+        parser.error("--apply-views requires --views")
     if args.backtest:
         backtest(args.tracking_uri)
+    elif args.views or args.engineer_review:
+        if args.tracking_uri.startswith("sqlite:"):
+            from sqlalchemy.engine import make_url
+
+            database = make_url(args.tracking_uri).database
+            if not database or not Path(database).is_file():
+                parser.error("--views needs an existing SQLite tracking database")
+        client = mlflow.MlflowClient(tracking_uri=args.tracking_uri)
+        for row in study_inventory(client, apply=args.apply_views or args.engineer_review, public_url=args.mlflow_url):
+            print(
+                f"{row['experiment'].name} · {row['finished']} finished · "
+                f"{row['manifests']} with artifact manifests · {row['url']}"
+            )
+        if args.engineer_review:
+            from bloodcast.study_review import publish_review
+
+            publish_review(client, args.mlflow_url, args.ops_snapshot)
     else:
         publish_policies(
             mlflow.MlflowClient(tracking_uri=args.tracking_uri), args.policies

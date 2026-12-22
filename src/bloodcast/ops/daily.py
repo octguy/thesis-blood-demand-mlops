@@ -24,23 +24,25 @@ import json
 import logging
 import os
 import time
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
+from random import random
 
 import mlflow
 import numpy as np
 import pandas as pd
 import yaml
 from mlflow import MlflowClient
-from mlflow.entities import Metric, RunTag
+from mlflow.entities import Metric, MlflowExperimentLocation, RunTag
 
 from .. import sources
 from ..backtest import rolling_origin_quantiles
 from ..features import build_features
 from ..models import quantile_model_spec
 from ..pipeline import _git_commit, _resolve_config, _series_frame
-from ..privacy import check_output_dir, is_private
-from ..tracking import publish_gates
+from ..privacy import check_output_dir
+from ..tracking import publish_gates, trace_work
 from ..validate import validate
 from . import calibration, evidence
 from .candidates import validate_candidate
@@ -63,6 +65,7 @@ class Context:
     store: Store
     registry: Registry
     defer_outcomes: bool = False
+    inference_trace_destination: MlflowExperimentLocation | None = None
 
 
 def refresh_incidents(incidents, fired, checked, observed_date) -> list[dict]:
@@ -84,11 +87,16 @@ def _publish_aliases(ctx: Context) -> None:
     if not state.get("aliases_pending"):
         return
     try:
-        ctx.registry.set_alias("champion", state["champion"])
-        if state["challenger"]:
-            ctx.registry.set_alias("challenger", state["challenger"])
-        else:
-            ctx.registry.delete_alias("challenger")
+        with trace_work(
+            "publish committed registry aliases", enabled=ctx.registry.trace_enabled,
+            run_id=state.get("runs", {}).get(state["champion"], {}).get("run_id"),
+            attributes={"champion": state["champion"], "challenger": state["challenger"]},
+        ):
+            ctx.registry.set_alias("champion", state["champion"])
+            if state["challenger"]:
+                ctx.registry.set_alias("challenger", state["challenger"])
+            else:
+                ctx.registry.delete_alias("challenger")
     except (mlflow.exceptions.MlflowException, OSError):
         logging.getLogger(__name__).exception(
             "MLflow alias sync pending, SQLite committed"
@@ -198,8 +206,7 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
                 "platelet_total_forecast_dev2018": "dev",
                 "platelet_total_forecast_dev2018_prod_adaptive6": "prod",
             }.get(state.get("registered_model"))
-            if (env and ctx.pcfg["source"]["name"] == "zenodo_platelet"
-                    and not is_private(ctx.pcfg["source"], ctx.ops["pipeline_config"])):
+            if (env or ctx.registry.trace_enabled) and evidence.public(ctx):
                 gates = ctx.store.query(
                     """SELECT e.rowid, e.date, e.event, e.details, a.files FROM model_events e
                        LEFT JOIN gate_evidence a ON e.rowid = a.event_row
@@ -207,7 +214,10 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
                     (state.get("last_gate_row", 0),),
                 )
                 if gates:
-                    publish_gates(ctx.registry.client, env, state, gates, files=evidence.gate_files)
+                    if env:
+                        publish_gates(ctx.registry.client, env, state, gates, files=evidence.gate_files)
+                    if ctx.registry.trace_enabled:
+                        evidence.publish_gate_attempts(ctx, gates)
                     ctx.store.conn.execute("DELETE FROM gate_evidence WHERE event_row <= ?", (gates[-1]["rowid"],))
                     ctx.store.set_state({"last_gate_row": gates[-1]["rowid"]})
             ctx.store.set_state({"outcomes_pending": [], "retired_runs_pending": []})
@@ -306,6 +316,12 @@ def load_context(
         store,
         Registry(model_name),
     )
+    if os.getenv("BLOODCAST_TRACE_PUBLIC") == "1" and evidence.public(ctx):
+        ctx.registry.trace_enabled = True
+        with suppress(mlflow.exceptions.MlflowException, OSError):
+            ctx.inference_trace_destination = MlflowExperimentLocation(
+                experiment_id=evidence.auxiliary_experiment(ctx, "inference")
+            )
     if sync_aliases:
         _publish_aliases(ctx)
         flush_run_outcomes(ctx)
@@ -343,9 +359,16 @@ def _backtest(
 
 
 def _stage_gate(ctx, files, champion, cand, incumbent, passed):
-    if ctx.ops.get("experiment") in ("ops-public-zenodo-dev2018", "ops-public-zenodo-dev2018-prod-adaptive6") and (
-        ctx.registry.name in ("platelet_total_forecast_dev2018", "platelet_total_forecast_dev2018_prod_adaptive6")
-        or ctx.registry.name.startswith("bloodcast_init_")
+    if (ctx.registry.trace_enabled and evidence.public(ctx)) or (
+        ctx.ops.get("experiment") in (
+            "ops-public-zenodo-dev2018", "ops-public-zenodo-dev2018-prod-adaptive6"
+        )
+        and (
+            ctx.registry.name in (
+                "platelet_total_forecast_dev2018", "platelet_total_forecast_dev2018_prod_adaptive6"
+            )
+            or ctx.registry.name.startswith("bloodcast_init_")
+        )
     ):
         evidence.stage_gate(ctx, files, champion, cand, incumbent, passed)
 
@@ -387,12 +410,16 @@ def _register_evaluated(
         metrics[f"gate_champion_{key}"] = champion_score
     if served is not None:
         metrics["backtest_served_coverage"] = served
+    gate_id = (
+        json.loads(files["gate-id.json"]) if files and "gate-id.json" in files else None
+    )
     version = ctx.registry.train_and_register(
         _train(ctx, day),
         spec,
         day.date(),
         {
             "reason": reason,
+            **({"gate_id": gate_id} if gate_id else {}),
             **({"git_commit": _git_commit()} if files else {}),
             "evaluation": "initial_validation"
             if champion_score is None
@@ -468,6 +495,7 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         iv["start"],
         iv.get("refit_every_days", 30),
         iv["end"],
+        phase="initial_validation",
     )
     preds = val[ctx.quantiles]
 
@@ -914,7 +942,13 @@ def _run_day(ctx: Context, T) -> dict:
 
     for role, version in (("champion", champion), ("challenger", challenger)):
         if version:
-            lo, mid, hi = (float(v) for v in registry.predict(version, row)[0])
+            with trace_work(
+                "forecast inference",
+                enabled=ctx.inference_trace_destination is not None and random() < 0.05,
+                destination=ctx.inference_trace_destination,
+                attributes={"model_version": version, "role": role},
+            ):
+                lo, mid, hi = (float(v) for v in registry.predict(version, row)[0])
             out[role] = {
                 "lower": lo,
                 "forecast": mid,

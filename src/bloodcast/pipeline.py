@@ -30,8 +30,8 @@ from .evaluate import accuracy_metrics, interval_metrics, quantile_metrics
 from .features import BASELINE_COLUMNS, build_features
 from .models import model_quantile
 from .privacy import PrivacyError, check_output_dir, is_private
+from .tracking import runtime, trace_work
 from .validate import checks_to_frame, validate
-from .tracking import runtime
 
 
 def _file_sha256(path: str) -> str:
@@ -118,34 +118,34 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
         raise PrivacyError("Private inputs require a local MLflow store")
     out.mkdir(parents=True, exist_ok=True)
 
-    # 1. Ingest
-    data = sources.load(cfg["source"])
-    for note in data.notes:
-        print("[ingest]", note)
-
-    # 2. Validate (dừng nếu có lỗi mức ERROR)
-    checks = validate(
-        data, cfg["series"], cfg.get("validation", {}).get("max_missing_days", 0)
-    )
-    checks_df = checks_to_frame(checks)
-    checks_df.to_csv(out / "validation.csv", index=False)
-    print(f"[validate] {int(checks_df['passed'].sum())}/{len(checks_df)} kiểm tra đạt")
-
     mlflow.set_tracking_uri(uri)
     mlflow.set_experiment(cfg["experiment"])
     bt = cfg["backtest"]
-    lineage = {
-        "data_sha256": _file_sha256(cfg["source"]["path"]),
-        "git_commit": _git_commit(),
-        "runtime": runtime(),
-        "config": config_path,
-    }
+    tracing = os.getenv("BLOODCAST_TRACE_PUBLIC") == "1" and not is_private(
+        cfg["source"], config_path
+    )
 
     rows, all_preds, run_ids = [], [], {}
     client = mlflow.MlflowClient()
     tags = {"origin": "backtest", "mlflow.note.content":
             "Rolling one-day forecasts. The parent contains the input configuration, checks, predictions and scores."}
     with TemporaryDirectory() as tmp, mlflow.start_run(run_name="pipeline", tags=tags) as parent:
+        with trace_work("backtest inputs", enabled=tracing, run_id=parent.info.run_id):
+            data = sources.load(cfg["source"])
+            for note in data.notes:
+                print("[ingest]", note)
+            checks = validate(
+                data, cfg["series"], cfg.get("validation", {}).get("max_missing_days", 0)
+            )
+            checks_df = checks_to_frame(checks)
+            checks_df.to_csv(out / "validation.csv", index=False)
+            print(f"[validate] {int(checks_df['passed'].sum())}/{len(checks_df)} kiểm tra đạt")
+        lineage = {
+            "data_sha256": _file_sha256(cfg["source"]["path"]),
+            "git_commit": _git_commit(),
+            "runtime": runtime(),
+            "config": config_path,
+        }
         archive = Path(tmp) / "fold-models.zip"
         mlflow.log_params(
             {
@@ -186,7 +186,10 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
                 name = f"{s}/{spec['name']}"
                 with mlflow.start_run(run_name=name, nested=True, tags=tags) as child:
                     run_ids[name] = child.info.run_id
-                    with FoldArchive(archive) as capture:
+                    with (
+                        trace_work("rolling backtest", enabled=tracing, run_id=child.info.run_id),
+                        FoldArchive(archive) as capture,
+                    ):
                         pred = rolling_origin(
                             frame,
                             spec,

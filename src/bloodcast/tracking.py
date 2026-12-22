@@ -5,11 +5,11 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import time
 import platform
-from importlib.metadata import PackageNotFoundError, version
+import time
+from contextlib import contextmanager, suppress
 from functools import lru_cache
-
+from importlib.metadata import PackageNotFoundError, version
 
 # Keep comparable units together. A gate is an evaluation, even when training stops.
 VIEWS = {
@@ -23,7 +23,7 @@ VIEWS = {
     ),
     "selection": (
         "Chọn mô hình",
-        "metrics.pinball metrics.mae metrics.rmse metrics.coverage_80 metrics.mean_width params.features",
+        "params.model params.features metrics.pinball metrics.mae metrics.rmse metrics.coverage_80 metrics.mean_width metrics.below_q10_pct metrics.above_q90_pct",
     ),
     "enrichment": (
         "Bổ sung biến",
@@ -31,72 +31,336 @@ VIEWS = {
     ),
     "policies": (
         "Chính sách",
-        "metrics.served_pinball metrics.raw_pinball metrics.coverage metrics.mean_width metrics.upper_misses metrics.promotions",
+        "params.policy metrics.days metrics.served_pinball metrics.raw_pinball metrics.coverage metrics.mean_width metrics.upper_misses metrics.worst_upper_miss metrics.scheduled_searches metrics.alert_searches metrics.challengers metrics.promotions metrics.rejections metrics.pending",
     ),
     "versions": (
         "Phiên bản nghiên cứu",
-        "params.policy params.version tags.outcome metrics.served_days metrics.raw_pinball metrics.shadow_days metrics.shadow_pinball metrics.champion_pinball",
+        "params.policy params.version tags.outcome params.model_kind params.selected_columns params.as_of params.reason metrics.backtest_pinball metrics.served_days metrics.raw_pinball metrics.shadow_days metrics.shadow_pinball metrics.champion_pinball",
     ),
     "gates": (
         "Quality gate",
-        "params.environment tags.verdict metrics.candidate_pinball metrics.champion_pinball metrics.delta_pct metrics.tolerance_pct params.reason params.gate_start params.gate_end",
+        "params.environment tags.verdict params.model_kind metrics.gate_days metrics.candidate_pinball metrics.champion_pinball metrics.delta_pct metrics.tolerance_pct params.reason params.gate_start params.gate_end",
     ),
 }
 
 
 ARTIFACT_TAG = "bloodcast.artifact_manifest"
+PILOT_EXPERIMENT = "zenodo-2018-platelet-total-model-comparison"
+PILOT_VIEW_KEY = "bloodcast-pilot"
 
 
-def experiment_overview(post, public_url):
-    """Read the two operating experiments and the public studies in display order."""
-    names = {
-        "ops-public-zenodo-dev2018-prod-adaptive6": "Huấn luyện Prod",
-        "ops-public-zenodo-dev2018": "Huấn luyện Dev",
-        **{f"zenodo-2018-{group}": label for group, (label, _) in VIEWS.items()},
+OPERATING_EXPERIMENTS = {
+    "ops-public-zenodo-dev2018-prod-adaptive6": "Huấn luyện Prod",
+    "ops-public-zenodo-dev2018": "Huấn luyện Dev",
+}
+WORKFLOWS = {
+    "zenodo-2018-selection": "Model selection",
+    "zenodo-2018-policies": "Policy comparison",
+    "ops-public-zenodo-dev2018": "Dev operations",
+    "ops-public-zenodo-dev2018-prod-adaptive6": "Prod operations",
+}
+FINISHED = "attributes.status = 'FINISHED'"
+
+
+def _view_tags(label, fields, note, *, key="bloodcast", order=None, charts=(),
+               search_filter=FINISHED):
+    columns = {}
+    for field in fields.split():
+        namespace, name = field.split(".")
+        width = {"model": 160, "features": 280, "selected_columns": 280}.get(name)
+        columns[f"{namespace}.`{name}`"] = width or max(110, len(name) * 8 + 24)
+    state = {
+        "selectedColumns": list(columns),
+        "columnOrder": list(columns),
+        "columnWidths": columns,
+        "searchFilter": search_filter,
+        "runsHiddenMode": "SHOW_ALL",
     }
-    experiments = {}
-    params = {"max_results": 100}
-    while True:
-        page = post("experiments/search", params)
-        experiments.update(
-            {
-                exp["name"]: str(int(exp["experiment_id"]))
-                for exp in page.get("experiments", [])
-                if exp["name"] in names
-            }
+    if order:
+        state.update(orderByKey=f"metrics.`{order}`", orderByAsc=True)
+    if charts:
+        sections = {}
+        cards = []
+        for i, chart in enumerate(charts):
+            group = "Daily evidence" if chart["type"] == "LINE" else label
+            if chart.get("metricKey", "").startswith("daily_shadow_"):
+                group = "Shadow evidence"
+            section = sections.setdefault(group, f"{key}-section-{len(sections)}")
+            cards.append({
+                **chart, "uuid": f"{key}-chart-{i}", "metricSectionId": section,
+                "runsCountToCompare": 20, "deleted": False, "isGenerated": False,
+            })
+        state.update(
+            isAccordionReordered=True,
+            compareRunSections=[{
+                "uuid": section, "name": group, "display": True, "isReordered": True,
+                "deleted": False, "isGenerated": False,
+            } for group, section in sections.items()],
+            compareRunCharts=cards,
         )
-        if set(experiments) == set(names) or not page.get("next_page_token"):
-            break
-        params["page_token"] = page["next_page_token"]
-    rows = {
-        experiments[name]: {
-            "label": label,
-            "runs": 0,
-            "bundles": 0,
-            "url": f"{public_url}/#/experiments/{experiments[name]}/runs?viewStateShareKey=bloodcast&workflowType=machine_learning",
-        }
-        for name, label in names.items()
-        if name in experiments
+    return {
+        "mlflow.experimentKind": "custom_model_development",
+        "mlflow.note.content": f"{note}\n\nOpen **Views → {label}**."
+        + (" Switch to **Chart view** for the charts." if charts else ""),
+        f"mlflow.sharedViewState.{key}": json.dumps(
+            {"name": label, "createdAt": 0, "state": json.dumps(state)}
+        ),
     }
-    if not rows:
-        return []
-    params = {
-        "experiment_ids": list(rows),
-        "max_results": 1000,
-        "filter": "attributes.status = 'FINISHED'",
+
+
+def _bar(metric):
+    return {"type": "BAR", "metricKey": metric}
+
+
+def _scatter(x, y):
+    return {
+        "type": "SCATTER",
+        "xaxis": {"key": x, "type": "METRIC"},
+        "yaxis": {"key": y, "type": "METRIC"},
     }
-    while True:
-        page = post("runs/search", params)
-        for run in page.get("runs", []):
-            row = rows[run["info"]["experiment_id"]]
-            row["runs"] += 1
-            row["bundles"] += any(
-                t["key"] == ARTIFACT_TAG and t["value"] == "1"
-                for t in run["data"].get("tags", [])
-            )
-        if not page.get("next_page_token"):
-            return list(rows.values())
-        params["page_token"] = page["next_page_token"]
+
+
+def _line(metric, *additional, title=None):
+    return {
+        "type": "LINE", "metricKey": metric, "selectedMetricKeys": [metric, *additional],
+        "xAxisKey": "step", "displayName": title or metric,
+    }
+
+
+def pilot_view_tags():
+    return _view_tags(
+        "Pilot comparison",
+        "params.model params.features metrics.pinball metrics.mae metrics.rmse metrics.coverage_80 metrics.mean_width",
+        "Platelet total, Zenodo 14651033, calendar year 2018. "
+        "One-day-ahead Q10/Q50/Q90 and 30-day refits. Lower pinball is better. "
+        "Target coverage is 0.80. See the protocol run for the reproduction bundle.",
+        key=PILOT_VIEW_KEY, order="pinball",
+        charts=(_bar("pinball"), _scatter("mean_width", "coverage_80"), _line("daily_pinball")),
+        search_filter=f"tags.study_role = 'candidate' AND {FINISHED}",
+    )
+
+
+def view_url(public_url, experiment_id, *, key="bloodcast", charts=False):
+    mode = "&compareRunsMode=CHART" if charts else ""
+    return (
+        f"{public_url.rstrip('/')}/#/experiments/{experiment_id}/runs"
+        f"?viewStateShareKey={key}&workflowType=machine_learning{mode}"
+    )
+
+
+def pilot_view_url(public_url, experiment_id, *, charts=False):
+    return view_url(public_url, experiment_id, key=PILOT_VIEW_KEY, charts=charts)
+
+
+def study_view_tags(group):
+    label, fields = VIEWS[group]
+    notes = {
+        "backtest": "Open pipeline rows for the series and component run links. Compare only rows with the same target and evaluation kind.",
+        "screening": "Predictor fits during screening. Compare one model family and study ID at a time.",
+        "selection": (
+            "Seven model families and two baselines. One-day-ahead forecasts, refits every 30 days "
+            "and scores before calibration. HistGBDT is reported as GBDT reg V2. Lower pinball is "
+            "better. Target coverage is 0.80. Filter to one study ID before comparing multiple publications."
+        ),
+        "enrichment": "Conditional predictor additions scored against the shortlist on the same dates.",
+        "policies": (
+            "365 scored days per policy. fixed = Fixed, scheduled = Schedule-only, adaptive_4 = "
+            "Adaptive 4 and adaptive_6 = Adaptive 6. Lower pinball is better. Coverage uses the served "
+            "interval. The published study recorded 16 versions, 13 distinct models and 11 models "
+            "available on 1 December. See the versions experiment for lifecycle and training evidence."
+        ),
+        "versions": "Training, serving and shadow evidence by policy and version. Compare shadow scores only on matching dates.",
+        "gates": "Rolling candidate and champion scores on matching dates. A pass only authorizes shadow evaluation.",
+    }
+    score = {"selection": "pinball", "policies": "served_pinball"}.get(group)
+    charts = {
+        "selection": (_bar("pinball"), _scatter("mean_width", "coverage_80"), _line("daily_pinball")),
+        "policies": (
+            _bar("served_pinball"), _bar("raw_pinball"), _scatter("mean_width", "coverage"),
+            _line("daily_pinball"), _line("daily_coverage"),
+        ),
+    }.get(group, ())
+    scope = FINISHED
+    if score:
+        fields += " tags.study_id"
+        scope += (
+            " AND params.dataset = 'Zenodo 14651033' AND params.series = 'platelet_total'"
+            " AND params.evaluation_start = '2018-01-01' AND params.evaluation_end = '2018-12-31'"
+        )
+    return _view_tags(
+        label, fields, f"{label} · Zenodo 14651033 · Development 2018. {notes[group]}",
+        order=score, charts=charts, search_filter=scope,
+    )
+
+
+def training_view_tags(label):
+    return _view_tags(
+        label,
+        "params.as_of params.model_kind params.selected_columns params.reason tags.model_version "
+        "tags.operational_status tags.shadow_decision tags.shadow_start tags.shadow_end tags.shadow_decision_date tags.outcome_as_of metrics.backtest_pinball metrics.gate_champion_pinball "
+        "metrics.shadow_days metrics.shadow_pinball metrics.shadow_champion_pinball metrics.replay_champion_days "
+        "metrics.replay_champion_pinball metrics.replay_champion_mae metrics.replay_champion_coverage",
+        "Public 2018 replay. Open the training runs for feature sets, validation evidence and "
+        "model artifacts. Use the Model Registry for version lineage and promotion outcomes.",
+        charts=(
+            _line("daily_pinball", title="Raw daily pinball"),
+            _line("daily_coverage", title="Served daily interval coverage"),
+            _line("daily_demand_psi", title="Demand drift (PSI, measured days)"),
+            _line("daily_shadow_pinball_challenger", "daily_shadow_pinball_champion",
+                  title="Matched daily shadow pinball"),
+        ),
+        search_filter=f"tags.origin = 'training' AND {FINISHED}",
+    )
+
+
+def apply_view_tags(client, existing, tags, *, inventory=None, workflows=""):
+    """Update the managed section and preserve manually added notes and other Views."""
+    note_key = "mlflow.note.content"
+    marker = "<!-- bloodcast:study-view -->"
+    old_note = existing.tags.get(note_key, "")
+    before, _, tail = old_note.partition(marker)
+    if marker in tail:
+        old_note = (before + tail.partition(marker)[2]).strip()
+    if old_note == tags[note_key]:
+        old_note = ""
+    inventory = existing.tags.get("bloodcast.study_inventory", "") if inventory is None else inventory
+    managed = "\n\n".join(filter(None, (marker, workflows, tags[note_key], inventory, marker)))
+    updates = {
+        **tags,
+        note_key: "\n\n".join(filter(None, (old_note, managed))),
+        **({"bloodcast.study_inventory": inventory} if inventory else {}),
+    }
+    for key, value in updates.items():
+        if existing.tags.get(key) != value:
+            client.set_experiment_tag(existing.experiment_id, key, value)
+
+
+def study_inventory(client, *, apply=False, public_url=""):
+    """Count actual runs and artifact manifests. Applying updates experiment tags only."""
+    views = {
+        **{name: training_view_tags(label) for name, label in OPERATING_EXPERIMENTS.items()},
+        **{f"zenodo-2018-{group}": study_view_tags(group) for group in VIEWS},
+        PILOT_EXPERIMENT: pilot_view_tags(),
+        PILOT_EXPERIMENT + "-reproduction": pilot_view_tags(),
+    }
+    entries = []
+    for name, tags in views.items():
+        exp = client.get_experiment_by_name(name)
+        if exp is None or exp.lifecycle_stage != "active":
+            continue
+        finished, manifests = 0, 0
+        token = None
+        while True:
+            page = client.search_runs([exp.experiment_id], FINISHED, max_results=1000, page_token=token)
+            finished += len(page)
+            manifests += sum(run.data.tags.get(ARTIFACT_TAG) == "1" for run in page)
+            token = page.token
+            if not token:
+                break
+        key = PILOT_VIEW_KEY if name.startswith(PILOT_EXPERIMENT) else "bloodcast"
+        entries.append({
+            "experiment": exp, "view": tags, "finished": finished, "manifests": manifests,
+            "url": view_url(public_url, exp.experiment_id, key=key),
+        })
+    if apply:
+        urls = {row["experiment"].name: row["url"] for row in entries}
+        workflows = [(label, urls[name]) for name, label in WORKFLOWS.items() if name in urls]
+        entry_points = (
+            "### Engineering workflows\n\n"
+            + " · ".join(f"[{label}]({url})" for label, url in workflows)
+        ) if workflows else ""
+        rows = [
+            "### Study inventory",
+            "",
+            ("Completed runs and artifact manifests at the last publication or view refresh. "
+             "A manifest identifies packaged evidence. Reproduction results are recorded separately."),
+            "",
+        ]
+        rows.extend(
+            f"- [{row['experiment'].name}]({row['url']}) · {row['finished']} finished · "
+            f"{row['manifests']} with artifact manifests"
+            for row in entries
+        )
+        for row in entries:
+            exp = row["experiment"]
+            tags = row["view"]
+            for tag, value in _cohort_view(client, exp, tags).items():
+                tags[tag] = value
+            apply_view_tags(client, exp, tags, inventory="\n".join(rows), workflows=entry_points)
+            for tag in ("finished", "manifests"):
+                key = f"bloodcast.study_{tag}"
+                if exp.tags.get(key) != str(row[tag]):
+                    client.set_experiment_tag(exp.experiment_id, key, str(row[tag]))
+    return entries
+
+
+def _cohort_view(client, exp, tags):
+    """Keep the ranked default on one published cohort when lineage is available."""
+    if exp.name not in ("zenodo-2018-selection", "zenodo-2018-policies"):
+        return {}
+    key = "mlflow.sharedViewState.bloodcast"
+    view = json.loads(tags[key])
+    state = json.loads(view["state"])
+    runs = client.search_runs(
+        [exp.experiment_id], state["searchFilter"], max_results=1,
+        order_by=["attributes.start_time DESC"],
+    )
+    if not runs:
+        return {}
+    run_tags = runs[0].data.tags
+    keys = ("study_id",) if run_tags.get("study_id") else ("source_revision", "source_sha256")
+    # The cohort IDs are generated hashes/revisions, never arbitrary filter syntax.
+    criteria = [
+        f"tags.{key} = '{run_tags[key]}'" for key in keys
+        if key in run_tags and run_tags[key].replace("-", "").isalnum()
+    ]
+    if len(criteria) != len(keys):
+        return {}
+    state["searchFilter"] = " AND ".join((state["searchFilter"], *criteria))
+    view["state"] = json.dumps(state)
+    return {key: json.dumps(view)}
+
+
+@contextmanager
+def trace_work(name, *, enabled, run_id=None, attributes=None, destination=None):
+    """Record explicit metadata. Keep exceptions out of MLflow's automatic capture."""
+    if not enabled:
+        yield None
+        return
+
+    import mlflow
+
+    try:
+        span_context = mlflow.start_span(
+            name, attributes=attributes, run_id=run_id, trace_destination=destination
+        )
+        span = span_context.__enter__()
+    except Exception:  # noqa: BLE001 - optional tracing cannot fail the workload
+        yield None
+        return
+    try:
+        yield span
+    except BaseException:
+        with suppress(Exception):
+            span.set_status("ERROR")
+        raise
+    finally:
+        with suppress(Exception):
+            span_context.__exit__(None, None, None)
+
+
+@contextmanager
+def tracked_attempt(**kwargs):
+    """Identify an interrupted study separately from a failed fit."""
+    import mlflow
+
+    with mlflow.start_run(**kwargs) as run:
+        try:
+            yield run
+        except (KeyboardInterrupt, SystemExit):
+            with suppress(Exception):
+                mlflow.end_run("KILLED")
+            raise
 
 
 @lru_cache
@@ -127,37 +391,19 @@ def runtime():
 def experiment(client, group):
     from mlflow.exceptions import MlflowException
 
-    label, fields = VIEWS[group]
     name = f"zenodo-2018-{group}"
-    columns = {}
-    for field in fields.split():
-        namespace, key = field.split(".")
-        columns[f"{namespace}.`{key}`"] = max(110, len(key) * 8 + 24)
-    description = f"{label} · Zenodo 14651033 · Development 2018"
-    if group == "backtest":
-        description += " · Mở từng dòng pipeline để xem điểm theo chuỗi và mô hình."
-    tags = {
-        "mlflow.experimentKind": "custom_model_development",
-        "mlflow.note.content": description,
-        "mlflow.sharedViewState.bloodcast": json.dumps(
-            {
-                "selectedColumns": list(columns),
-                "columnOrder": list(columns),
-                "columnWidths": columns,
-            }
-        ),
-    }
+    tags = study_view_tags(group)
     existing = client.get_experiment_by_name(name)
     if not existing:
         try:
-            return client.create_experiment(name, tags=tags)
+            experiment_id = client.create_experiment(name)
+            existing = client.get_experiment(experiment_id)
         except MlflowException:
             existing = client.get_experiment_by_name(name)
             if not existing:
                 raise
-    for key, value in tags.items():
-        if existing.tags.get(key) != value:
-            client.set_experiment_tag(existing.experiment_id, key, value)
+    if not existing.tags.get("bloodcast.study_inventory"):
+        apply_view_tags(client, existing, tags)
     return existing.experiment_id
 
 
@@ -240,6 +486,12 @@ def publish_gates(client, environment, state, events, *, files=None):
         if champion:
             metrics["delta_pct"] = 100 * (candidate - champion) / champion
         verdict = "pass" if event["event"] == "gate_pass" else "fail"
+        artifacts = files(event) if files else None
+        gate_id = (
+            json.loads(artifacts["gate-id.json"])
+            if artifacts and "gate-id.json" in artifacts
+            else None
+        )
         record(
             client,
             exp,
@@ -247,6 +499,7 @@ def publish_gates(client, environment, state, events, *, files=None):
             {
                 "environment": environment,
                 "decision_date": event["date"],
+                **({"gate_id": gate_id} if gate_id else {}),
                 **(
                     {"candidate_spec": json.dumps(d["candidate_spec"], sort_keys=True)}
                     if "candidate_spec" in d
@@ -263,11 +516,11 @@ def publish_gates(client, environment, state, events, *, files=None):
                 "mlflow.note.content": "Committed rolling gate. Lower pinball wins. Delta uses rounded event scores. A pass only authorizes shadow evaluation.",
                 "initial_run": state["runs"][state["initial_version"]]["run_id"],
             },
-            artifacts=files(event) if files else None,
+            artifacts=artifacts,
         )
 
 
-def publish_selection(client, reports, tags, specs, fits, protocol, *, files=None):
+def publish_selection(client, reports, tags, specs, fits, protocol, *, files=None, fit_runs=None):
     """Log each fitted model/input set once, with the relevant comparison evidence."""
     groups = {
         g: experiment(client, g) for g in ("selection", "enrichment", "screening")
@@ -334,6 +587,7 @@ def publish_selection(client, reports, tags, specs, fits, protocol, *, files=Non
             metrics,
             {
                 **tags,
+                **({"source_run_id": fit_runs[model, tuple(cols)]} if fit_runs else {}),
                 "mlflow.note.content": "Rolling development study. Lower pinball is better. Coverage is a fraction for Q10–Q90. Inputs are study column names.",
             },
             evidence=evidence,

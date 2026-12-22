@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from contextlib import ExitStack
 from copy import deepcopy
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from ..artifacts import configuration, json_bytes, publish
 from ..evaluate import pinball_daily
 from ..pipeline import _file_sha256, _git_commit
 from ..privacy import is_private
-from ..tracking import runtime
+from ..tracking import runtime, trace_work
 from .daily import bootstrap, load_context, run_day
 
 PROFILE = Path("configs/public/ops_zenodo_dev2018.yaml")
@@ -53,56 +54,59 @@ def _score(ctx, days, out):
 
 
 def _replay(config, days, out):
-    ctx = load_context(str(config))
-    try:
-        with mlflow.start_run(run_name=out.name) as trial:
-            mlflow.log_params({"policy": out.name, "evaluation_start": str(days[0].date()),
-                               "evaluation_end": str(days[-1].date()), "runtime": runtime(),
-                               "retraining": json.dumps(ctx.ops["retraining"], sort_keys=True)})
-            bootstrap(ctx, days[0]).to_csv(out / "initial_validation.csv", index=False)
-            for day in days:
-                run_day(ctx, day)
+    with ExitStack() as cleanup, mlflow.start_run(run_name=out.name) as trial:
+        with trace_work("policy inputs", enabled=True, run_id=trial.info.run_id):
+            ctx = load_context(str(config))
+            cleanup.callback(ctx.store.conn.close)
+        mlflow.log_params({"policy": out.name, "evaluation_start": str(days[0].date()),
+                           "evaluation_end": str(days[-1].date()), "runtime": runtime(),
+                           "retraining": json.dumps(ctx.ops["retraining"], sort_keys=True)})
+        bootstrap(ctx, days[0]).to_csv(out / "initial_validation.csv", index=False)
+        for day in days:
+            run_day(ctx, day)
+        with trace_work("policy evaluation", enabled=True, run_id=trial.info.run_id):
             rows = _score(ctx, days, out)
-            events = pd.DataFrame(
-                ctx.store.query("SELECT * FROM model_events ORDER BY rowid")
-            )
-            events.to_csv(out / "events.csv", index=False)
-            gates = events[events.event.isin(["gate_pass", "gate_fail"])]
-            scheduled = sum(
-                json.loads(d)["reason"] == "schedule" for d in gates.details
-            )
-            metrics = {
-                "days": len(rows),
-                "raw_pinball": rows.raw_pinball.mean(),
-                "served_pinball": rows.pinball.mean(),
-                "coverage": rows.covered.mean(),
-                "mean_width": rows.width.mean(),
-                "upper_misses": (rows.upper_miss > 0).sum(),
-                "worst_upper_miss": rows.upper_miss.max(),
-                "scheduled_searches": scheduled,
-                "alert_searches": len(gates) - scheduled,
-                "challengers": (events.event == "gate_pass").sum(),
-                "promotions": (events.event == "promote").sum() - 1,
-                "rejections": (events.event == "reject").sum(),
-                "pending": int(ctx.store.get_state()["challenger"] is not None),
-            }
-            mlflow.log_metrics(metrics)
-            publish(ctx.registry.client, trial.info.run_id, {
-                "configuration.json": json_bytes({"ops": configuration(ctx.ops), "pipeline": configuration(ctx.pcfg)}),
-                "predictions.csv": out / "scores.csv", "events.csv": out / "events.csv",
-                "forecasts.csv": out / "forecasts.csv", "initial_validation.csv": out / "initial_validation.csv",
-                "version-runs.json": json_bytes(ctx.store.get_state()["runs"]),
-            })
-            return metrics, rows
-    finally:
-        ctx.store.conn.close()
+        events = pd.DataFrame(
+            ctx.store.query("SELECT * FROM model_events ORDER BY rowid")
+        )
+        events.to_csv(out / "events.csv", index=False)
+        gates = events[events.event.isin(["gate_pass", "gate_fail"])]
+        scheduled = sum(
+            json.loads(d)["reason"] == "schedule" for d in gates.details
+        )
+        metrics = {
+            "days": len(rows),
+            "raw_pinball": rows.raw_pinball.mean(),
+            "served_pinball": rows.pinball.mean(),
+            "coverage": rows.covered.mean(),
+            "mean_width": rows.width.mean(),
+            "upper_misses": (rows.upper_miss > 0).sum(),
+            "worst_upper_miss": rows.upper_miss.max(),
+            "scheduled_searches": scheduled,
+            "alert_searches": len(gates) - scheduled,
+            "challengers": (events.event == "gate_pass").sum(),
+            "promotions": (events.event == "promote").sum() - 1,
+            "rejections": (events.event == "reject").sum(),
+            "pending": int(ctx.store.get_state()["challenger"] is not None),
+        }
+        mlflow.log_metrics(metrics)
+        publish(ctx.registry.client, trial.info.run_id, {
+            "configuration.json": json_bytes({"ops": configuration(ctx.ops), "pipeline": configuration(ctx.pcfg)}),
+            "predictions.csv": out / "scores.csv", "events.csv": out / "events.csv",
+            "forecasts.csv": out / "forecasts.csv", "initial_validation.csv": out / "initial_validation.csv",
+            "version-runs.json": json_bytes(ctx.store.get_state()["runs"]),
+        })
+        return metrics, rows
 
 
 def compare(output: Path):
     """Use a fresh local registry and separate operational stores for every run."""
     if any(
         os.getenv(k)
-        for k in ("MLFLOW_TRACKING_URI", "MLFLOW_REGISTRY_URI", "BLOODCAST_STORE_DIR")
+        for k in (
+            "MLFLOW_TRACKING_URI", "MLFLOW_REGISTRY_URI", "MLFLOW_RUN_ID",
+            "BLOODCAST_STORE_DIR",
+        )
     ):
         raise ValueError(
             "Unset MLflow and store overrides for the isolated development replay"
@@ -123,7 +127,9 @@ def compare(output: Path):
     uri = f"sqlite:///{root / 'mlflow.db'}"
     mlflow.set_tracking_uri(uri)
     experiment = base["experiment"]
-    mlflow.create_experiment(experiment, artifact_location=str(root / "artifacts"))
+    mlflow.set_experiment(experiment_id=mlflow.create_experiment(
+        experiment, artifact_location=str(root / "artifacts")
+    ))
     metadata = {
         "git_commit": _git_commit(),
         "runtime": runtime(),

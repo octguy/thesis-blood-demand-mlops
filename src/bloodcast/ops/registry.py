@@ -14,6 +14,7 @@ chuỗi y từ lúc train tới ngày dự báo, không chỉ một dòng featur
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import mlflow
 import pandas as pd
@@ -23,8 +24,8 @@ from mlflow.utils.mlflow_tags import MLFLOW_MODEL_VERSIONS
 
 from ..artifacts import csv_bytes, json_bytes, publish
 from ..features import feature_columns
-from ..tracking import runtime
 from ..models import GradientBoostingModel, StatsModel, make_model
+from ..tracking import runtime, trace_work
 
 
 def _split_usage(model) -> dict:
@@ -70,13 +71,14 @@ class FeatureModel(mlflow.pyfunc.PythonModel):
     Đầu vào: bảng feature (có thể chứa thêm cột thừa); đầu ra: dự báo (không âm), một cột mỗi phân vị.
     """
 
-    def __init__(self, model, columns: list[str] | None = None):
+    def __init__(self, model, columns: list[str] | None = None, date_column: str | None = None):
         self.model = model
         self.columns = (
             list(columns)
             if columns is not None
             else list(getattr(model, "required_columns", []))
         )
+        self.date_column = date_column
 
     def _prepare(self, model_input: pd.DataFrame) -> pd.DataFrame:
         if not self.columns:
@@ -89,6 +91,9 @@ class FeatureModel(mlflow.pyfunc.PythonModel):
         return model_input[self.columns]
 
     def predict(self, context, model_input, params=None):
+        if date_column := getattr(self, "date_column", None):
+            dates = pd.to_datetime(model_input[date_column], format="%Y-%m-%d", errors="raise")
+            model_input = model_input.set_index(pd.DatetimeIndex(dates)).drop(columns=date_column)
         return self.model.predict(self._prepare(model_input)).clip(min=0)
 
 
@@ -118,6 +123,7 @@ class Registry:
         self.client = MlflowClient()
         self._cache: dict[str, FeatureModel] = {}
         self.run_metadata: dict[str, dict] = {}
+        self.trace_enabled = False
 
     def train_and_register(
         self,
@@ -129,22 +135,8 @@ class Registry:
         evidence=None,
     ) -> str:
         """Train model trên `train` (đã bỏ dòng thiếu y), log lên MLflow, đăng ký phiên bản mới."""
-        model = make_model(spec)
-        if isinstance(model, StatsModel):
-            raise ValueError(
-                f"Model {spec.get('kind')} (ETS/ARIMA) chưa dùng được trong vòng lặp vận hành"
-            )
-
-        model.fit(train)
-        used_cols = list(getattr(model, "required_columns", feature_columns(train)))
-        wrapper = FeatureModel(model, columns=used_cols)
-        sig_X = train[used_cols] if used_cols else train[feature_columns(train)]
-
         inner = spec.get("model", spec)  # quantile_set: tham số nằm ở model bên trong
         model_kind = str(inner.get("kind", inner.get("name", spec.get("kind"))))
-        cols_tag = ",".join(used_cols) if used_cols else "(none)"
-
-        usage = _split_usage(model)
         with mlflow.start_run(
             run_name=f"{as_of} · {model_kind} · {tags.get('reason', 'train')}",
             nested=mlflow.active_run() is not None,
@@ -160,13 +152,25 @@ class Registry:
                     "n_train": len(train),
                     **tags,
                     "model_kind": model_kind,
-                    "n_features": len(used_cols),
-                    "selected_columns": cols_tag,
-                    **usage,
                     "quantiles": ",".join(str(q) for q in spec.get("quantiles", [])),
                     **{f"hp_{k}": v for k, v in (inner.get("params") or {}).items()},
                 }
             )
+            with trace_work("operational training", enabled=self.trace_enabled, run_id=run.info.run_id):
+                model = make_model(spec)
+                if isinstance(model, StatsModel):
+                    raise ValueError(
+                        f"Model {spec.get('kind')} (ETS/ARIMA) chưa dùng được trong vòng lặp vận hành"
+                    )
+                model.fit(train)
+            used_cols = list(getattr(model, "required_columns", feature_columns(train)))
+            wrapper = FeatureModel(model, columns=used_cols)
+            sig_X = train[used_cols] if used_cols else train[feature_columns(train)]
+            cols_tag = ",".join(used_cols) or "(none)"
+            usage = _split_usage(model)
+            mlflow.log_params({
+                "n_features": len(used_cols), "selected_columns": cols_tag, **usage,
+            })
 
             # Lớp bọc được lưu bằng cloudpickle (mặc định của pyfunc). Chỉ load model do chính hệ thống này tạo ra.
             signature = infer_signature(sig_X, wrapper.predict(None, sig_X))
@@ -175,6 +179,7 @@ class Registry:
                 python_model=wrapper,
                 signature=signature,
                 input_example=sig_X.head(1) if evidence else None,
+                code_paths=[str(Path(__file__).resolve().parents[1])],
                 registered_model_name=self.name,
             )
             if metrics:
@@ -188,8 +193,20 @@ class Registry:
                 })
 
         version = str(info.registered_model_version)
+        if not self.client.get_registered_model(self.name).description:
+            self.client.update_registered_model(
+                self.name,
+                description=(
+                    "Bloodcast demand forecast. Each version links to its training evidence. "
+                    "Operational versions use champion and challenger aliases."
+                ),
+            )
         self.client.set_model_version_tag(self.name, version, "as_of", str(as_of))
         self.client.set_model_version_tag(self.name, version, "model_kind", model_kind)
+        self.client.update_model_version(
+            self.name, version,
+            description=f"Training run {run.info.run_id}. Reason: {tags.get('reason', 'train')}.",
+        )
         self.client.set_model_version_tag(
             self.name, version, "selected_columns", cols_tag
         )
