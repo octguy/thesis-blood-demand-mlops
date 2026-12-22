@@ -69,6 +69,8 @@ Liên kết Grafana trên trang dự báo mở đúng dashboard (**Operations ·
 | Chạy lại các nghiên cứu Dev 2018 | `./demo study` |
 | Điều khiển Dev khi trình bày | `./demo key`, rồi nhập khóa ở dashboard |
 | Sao lưu, khôi phục | `./demo backup`, `./demo restore TỆP` (hỏi xác nhận) |
+| Đóng gói một năm đã chạy xong thành bằng chứng | `./demo seal [THƯ MỤC]` ([hướng dẫn](#niêm-phong-một-năm-đã-chạy-xong)) |
+| Chạy đúng cặp image đã diễn tập, không build lại | `./demo up --image MÃ --grafana-image MÃ --seconds GIÂY` |
 | Đổi tốc độ đêm | `./demo speed GIÂY` (không build lại) |
 | Diễn tập năm 2018 mà không đụng Production | `./demo staging up` ([hướng dẫn](#chạy-thử-không-đụng-2019)) |
 | Sự cố: tạm dừng, quay về model trước, đề xuất model | Mục Bảo trì trong [docs/van-hanh.md](#bảo-trì-chỉ-kỹ-sư-khi-có-sự-cố) |
@@ -150,7 +152,7 @@ Không sửa alias trực tiếp trên MLflow. SQLite quyết định model đan
 ./demo restore data/backups/bloodcast-....tar
 ```
 
-`backup` tạm dừng lịch, chờ đêm đang chạy xong, dừng scheduler, API, dashboard, MLflow và Prefect để chép **một thời điểm duy nhất** các kho SQLite (Production, Dev), `mlflow.db` cùng artifact và cơ sở dữ liệu của Prefect, ghi `MANIFEST.json` với SHA-256 từng tệp, rồi **luôn khởi động lại dịch vụ, kể cả khi lỗi**.
+`backup` tạm dừng lịch, chờ đêm đang chạy xong, dừng scheduler, API, dashboard, MLflow và Prefect để chép **một thời điểm duy nhất** các kho SQLite (Production, Dev), `mlflow.db` cùng artifact và cơ sở dữ liệu của Prefect, ghi `MANIFEST.json` với SHA-256 từng tệp, rồi **khởi động lại đúng những dịch vụ đang chạy trước đó, kể cả khi lỗi**. Dịch vụ đang dừng thì vẫn dừng, và lệnh không tạo container mới.
 
 `restore` kiểm tra SHA-256 của tệp và của từng phần bên trong **trước khi dừng bất cứ gì**, hỏi xác nhận, rồi thay cả ba phần hoặc không phần nào (nếu lỗi giữa chừng, dữ liệu hiện có được trả lại). Bản sao lưu hỏng thì lệnh dừng và không đổi gì.
 
@@ -159,6 +161,21 @@ Không sửa alias trực tiếp trên MLflow. SQLite quyết định model đan
 **Lưu ý truy cập:** `GET /export.zip` của API đọc được bởi bất kỳ ai tới được cổng API (mặc định chỉ `127.0.0.1`); đừng mở cổng này ra ngoài khi dữ liệu không công khai. Liên kết tới Prefect (trên dashboard và trong bảng Flow runs của Grafana) chỉ bật trong demo (`BLOODCAST_PREFECT_URL`), mặc định tắt ở `docker-compose.yml`.
 
 Bản sao lưu chứa dữ liệu công khai Zenodo và kết quả Production; thư mục `data/` do git bỏ qua.
+
+## Niêm phong một năm đã chạy xong
+
+```bash
+./demo seal                 # hoặc ./demo staging seal cho bản diễn tập
+```
+
+Lệnh làm lần lượt, và dừng ở bước đầu tiên không đạt:
+
+1. Kiểm tra lịch sử đã đủ: mọi đêm, mọi trace, mọi bản ghi MLflow. Thiếu gì thì in ra và dừng, chưa sao lưu gì.
+2. Lưu log của các container, rồi sao lưu đúng một lần.
+3. Từ bản sao lưu đó: xuất dữ liệu, kiểm chứng độc lập, so sánh với `fixed`, `scheduled`, `ma7`, và khôi phục thử. Bước này chạy trong chính image đã dùng, không có mạng.
+4. Ghi SHA-256 của mọi tệp vào `SHA256SUMS`.
+
+Gói có mã nguồn của đúng commit đã chạy (`source.git`), không kèm lịch sử Git. Bản sao lưu gốc nằm ngoài gói vì nó chứa toàn bộ kho; không gửi nó cho người ngoài. Cách dùng gói để chạy lại: [tai-lap.md](tai-lap.md).
 
 ## Chạy thử không đụng 2019
 
