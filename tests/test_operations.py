@@ -626,3 +626,61 @@ def test_pausing_drops_overdue_ticks_but_waits_for_real_work(monkeypatch):
     assert flows.quiesce("demo", timeout=0) == 2
     assert [r.name for r in client.runs] == ["night", "rollback", "submitted"]
     assert flows.quiesce("demo", timeout=60) == 0 and client.runs == []
+
+
+def test_an_operator_command_waits_for_one_night_not_for_every_overdue_tick(monkeypatch):
+    """After an outage a rollback used to wait behind every overdue nightly tick. One tick is kept, so the night that is
+    due still runs (a live schedule has one a day); ticks due after the command and other operator work are untouched."""
+    from contextlib import nullcontext
+    from types import SimpleNamespace as NS
+
+    from bloodcast import flows
+
+    now = datetime.now(UTC)
+
+    def run(name, state, minutes, auto=True, deployment="n"):
+        due = now + timedelta(minutes=minutes)
+        return NS(id=name, name=name, auto_scheduled=auto, deployment_id=deployment, expected_start_time=due,
+                  infrastructure_pid=None, start_time=due, end_time=due,
+                  state=NS(type=NS(name=state), name=state, message=None, timestamp=now,
+                           is_final=lambda: state == "COMPLETED", is_completed=lambda: state == "COMPLETED"))
+
+    class Client:
+        def __init__(self, runs):
+            self.runs, self.rollback = runs, None
+
+        def read_deployment_by_name(self, _):
+            return NS(id="r")
+
+        def create_flow_run_from_deployment(self, *_, **__):
+            self.rollback = run("rollback", "SCHEDULED", 0, auto=False, deployment="r")
+            self.runs.append(self.rollback)
+            return self.rollback
+
+        def read_flow_run(self, _):
+            return self.rollback
+
+        def read_flow_runs(self, sort=None, limit=50, **_):
+            assert sort is not None  # without an order, 200 future ticks can hide the overdue ones
+            return sorted(self.runs, key=lambda r: r.expected_start_time)[:limit]
+
+        def delete_flow_run(self, id):
+            self.runs = [r for r in self.runs if r.id != id]
+
+    late = [run(f"late{n:02d}", "SCHEDULED", n - 100) for n in range(60)]
+    client = Client([run("night", "RUNNING", -200), *late, run("pause", "SCHEDULED", -50, auto=False, deployment="p"),
+                     run("tomorrow", "SCHEDULED", 30)])
+    monkeypatch.setattr(flows, "_client", lambda: nullcontext(client))
+    monkeypatch.setattr(flows, "_nightly", lambda *_: NS(id="n"))
+    monkeypatch.setattr(flows, "_abandoned", lambda _: False)
+    monkeypatch.setattr(flows, "_flow_run_logs", lambda *_: [])
+    polls = []
+
+    def wait(_):
+        polls.append(1)
+        if len(polls) == 3:
+            client.rollback = run("rollback", "COMPLETED", 0, auto=False, deployment="r")
+
+    monkeypatch.setattr(flows.time, "sleep", wait)
+    assert flows.submit("rollback", {}, "demo", timeout=60) == 0
+    assert {r.name for r in client.runs} == {"night", "late59", "pause", "tomorrow", "rollback"}

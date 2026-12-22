@@ -519,13 +519,14 @@ def submit(deployment: str, parameters: dict, mode: str, timeout: float) -> int:
     """Queue a run of a deployment, wait until it ends and print its outcome as JSON.
 
     The run waits behind any run in progress (the scheduler serves one flow run at a time), so a manual control
-    never writes to the SQLite store while a night does.
+    never writes to the SQLite store while a night does. An operator's run does not wait for overdue nights.
     """
     name = _deployment_name(deployment, mode)
     with _client() as client:
         target = client.read_deployment_by_name(name)
         run = client.create_flow_run_from_deployment(target.id, parameters=parameters)
         _say(f"Submitted {name} as run {run.name}")
+        nightly = None if deployment == "nightly" else _nightly(client, mode)
         deadline = time.monotonic() + timeout
         seen = None
         while True:
@@ -538,6 +539,8 @@ def submit(deployment: str, parameters: dict, mode: str, timeout: float) -> int:
             if time.monotonic() > deadline:
                 print(json.dumps({"deployment": name, "run": run.name, "state": run.state.name, "timeout": True}))
                 return 2
+            if run.state.type.name == "SCHEDULED":
+                _let_operator_pass(client, nightly, run)
             time.sleep(2)
         messages = _flow_run_logs(client, run)
     result = next(
@@ -570,10 +573,13 @@ def _busy_runs(client) -> list:
         FlowRunFilterStateType,
     )
     from prefect.client.schemas.objects import StateType
+    from prefect.client.schemas.sorting import FlowRunSort
 
     active = [StateType[name] for name in (*BUSY, "SCHEDULED")]
     runs = client.read_flow_runs(
-        flow_run_filter=FlowRunFilter(state=FlowRunFilterState(type=FlowRunFilterStateType(any_=active))), limit=50
+        flow_run_filter=FlowRunFilter(state=FlowRunFilterState(type=FlowRunFilterStateType(any_=active))),
+        sort=FlowRunSort.EXPECTED_START_TIME_ASC,  # the overdue runs first, not the 200 future ticks
+        limit=50,
     )
     horizon = datetime.now(UTC) + timedelta(seconds=5)
     live = []
@@ -620,6 +626,21 @@ def _drop_overdue_ticks(client, deployment, busy: list) -> list:
         else:
             keep.append(r)
     return keep
+
+
+def _let_operator_pass(client, deployment, run) -> None:
+    """Drop the overdue nightly ticks waiting ahead of an operator's run, except the newest.
+
+    Runs start in the order they fall due, so after an outage a rollback would wait for every overdue night. The
+    newest tick stays: on a live schedule it is the night of the day.
+    """
+    if deployment is None:
+        return
+    ahead = [r for r in _busy_runs(client)
+             if r.state.type.name == "SCHEDULED" and r.auto_scheduled and r.deployment_id == deployment.id
+             and r.expected_start_time <= run.expected_start_time]
+    for r in sorted(ahead, key=lambda r: r.expected_start_time)[:-1]:
+        client.delete_flow_run(r.id)
 
 
 def quiesce(mode: str, timeout: float) -> int:
