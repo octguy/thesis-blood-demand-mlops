@@ -434,6 +434,32 @@ def _train(ctx: Context, before) -> pd.DataFrame:
     ].dropna(subset=["y"])
 
 
+def _abandoned_before(ctx: Context, version: str) -> list[dict]:
+    """Versions between the last one this history knows and `version`: an attempt registered them on MLflow, then
+    failed, so its night was rolled back here. They stay on MLflow and are listed so the gap can be explained."""
+    state = ctx.store.get_state()
+    abandoned = state.get("abandoned_versions", [])
+    known = {
+        *(r["model_version"] for r in ctx.store.query("SELECT model_version FROM model_events WHERE event='train'")),
+        *state.get("runs", {}),
+        *(a["version"] for a in abandoned),
+    }
+    known = {int(v) for v in known if str(v).isdigit()}
+    if not known or not version.isdigit():
+        return abandoned
+    client = ctx.registry.client
+    for number in range(max(known) + 1, int(version)):
+        try:
+            left = client.get_model_version(ctx.registry.name, str(number))
+            as_of = client.get_run(left.run_id).data.params.get("as_of")
+        except mlflow.exceptions.MlflowException as exc:
+            if exc.error_code != "RESOURCE_DOES_NOT_EXIST":
+                raise
+            continue  # nothing on MLflow to point at: the gap stays unexplained and verification says so
+        abandoned = [*abandoned, {"version": str(number), "run_id": left.run_id, "as_of": as_of}]
+    return abandoned
+
+
 def _register_evaluated(
     ctx, day, spec, reason, preds, score, champion_score=None, served=None, files=None,
     champion_version=None,
@@ -482,6 +508,8 @@ def _register_evaluated(
         files,
         dataset_input=evidence.public(ctx),
     )
+    if abandoned := _abandoned_before(ctx, version):
+        ctx.store.set_state({"abandoned_versions": abandoned})
     metadata = ctx.registry.run_metadata.get(version)
     if metadata:
         runs = ctx.store.get_state().get("runs", {})

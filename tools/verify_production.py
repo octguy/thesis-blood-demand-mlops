@@ -473,6 +473,11 @@ def check_release(R, runs, names, data, state, cfg_files, source, commits):
             find(f"{day} {kind} decision on v{version}", names[2], False, scores, origin="shadow_decision",
                  verdict=kind, decision_date=day, model_version=version)
 
+    training = {r["run_id"] for r in runs if r["experiment"] == names[0] and r["tags"].get("origin") == "training"}
+    for left in state.get("abandoned_versions", []):
+        if left.get("run_id") not in training:
+            fail(f"abandoned v{left['version']}: its training run {str(left.get('run_id'))[:8]} is not on MLflow")
+
     # 2. what those runs say about the release that made them
     heads = {}
     for what, r, need_hashes in used.values():
@@ -649,6 +654,7 @@ class Replay:
         self.cal = ops.get("calibration")
         self.tol_gate = self.rt["gate"]["tolerance"]
         self.versions: dict = {}  # version -> dict(spec, cutoff)
+        self.abandoned: list = []
         self.skipped_cal = 0
         self.checked_cal = 0
 
@@ -980,12 +986,33 @@ class Replay:
         v = train["model_version"]
         if v in self.versions:
             self.R.fail(CHECKS[12], f"{train['date']}: version {v} trained twice")
-        known = [int(k) for k in self.versions]
-        if v.isdigit() and int(v) != max(known) + 1:
-            self.R.fail(CHECKS[12], f"{train['date']}: version {v} follows v{max(known)}; numbers must be consecutive")
+        last = max(int(k) for k in self.versions)
+        if v.isdigit() and int(v) != last + 1:
+            why = self.unexplained_gap(last + 1, int(v))
+            if why:
+                self.R.fail(CHECKS[12], f"{train['date']}: version {v} follows v{last}; {why}")
         if train["date"] != gate["date"]:
             self.R.fail(CHECKS[9], f"{train['date']}: train of v{v} on a different day than its gate ({gate['date']})")
         self.versions[v] = dict(spec=gate["det"].get("candidate_spec"), cutoff=T)
+
+    def unexplained_gap(self, first, end):
+        """Why the numbers first..end-1 are missing without a good reason, or "" when each one was left on MLflow by
+        an attempt that failed: listed by the store, never used, and with a failed attempt logged for its day."""
+        if end <= first:
+            return "numbers must increase"
+        listed = {a["version"]: a for a in self.state.get("abandoned_versions", [])}
+        nights = self.d.get("night_runs")
+        for v in map(str, range(first, end)):
+            if v not in listed:
+                return f"numbers must be consecutive and nothing accounts for v{v}"
+            if any(str(e["model_version"]) == v for e in self.events) or (self.d["forecasts"]["model_version"] == v).any():
+                return f"v{v} is listed as abandoned but the history uses it"
+            day = listed[v].get("as_of")
+            if nights is None or not {"forecast_date", "status"} <= set(nights.columns) or not (
+                    (nights["forecast_date"] == day) & nights["status"].isin(["failed", "interrupted"])).any():
+                return f"v{v} is listed as abandoned on {day}, but no failed attempt is recorded for that day"
+            self.abandoned.append(f"v{v} abandoned by a failed attempt at {day}")
+        return ""
 
     def check_gate(self, g, T, champion, trained_until, manual):
         R, d = self.R, g["det"]
@@ -1264,6 +1291,9 @@ def main():
     cls = RefitReplay if args.refit else Replay
     rep = cls(R, data, state, ops, total, imputed, refit)
     rep.run()
+
+    if rep.abandoned:
+        R.note(CHECKS[12], "; ".join(rep.abandoned))
 
     # training date of each forecast version vs target day
     train_day = {state["initial_version"]: ops_start}

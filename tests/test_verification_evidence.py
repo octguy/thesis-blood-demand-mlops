@@ -257,6 +257,94 @@ def test_duplicate_nights_fail_but_retries_pass(clean):
     assert "attempt-5" in _line(copied, NIGHTS) and "2 successful attempts" in _line(second, NIGHTS)
 
 
+# A night that failed after its new version was registered, then succeeded on the next attempt.
+@pytest.fixture(scope="module")
+def retried_history(tmp_path_factory):
+    import yaml
+
+    from bloodcast import flows
+    from bloodcast.ops import daily
+    from bloodcast.ops.store import export_zip
+    from test_production_2019 import _config
+
+    tmp = tmp_path_factory.mktemp("retried")
+    cfg = _config(tmp)
+    ops = yaml.safe_load(Path(cfg).read_text())
+    ops["simulation"]["end"] = "2019-01-31"
+    Path(cfg).write_text(yaml.safe_dump(ops))
+    uri, old = f"sqlite:///{tmp / 'mlflow.db'}", mlflow.get_tracking_uri()
+    original, failures = daily._challenger_calibration, []
+
+    def fails_once(*args):
+        if not failures:
+            failures.append(1)
+            raise RuntimeError("stopped right after the version was registered")
+        return original(*args)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("BLOODCAST_SOURCE_REVISION", HEAD)
+        patch.setattr(flows, "get_run_logger", lambda: SimpleNamespace(info=lambda *a: None))
+        patch.setattr(flows, "create_markdown_artifact", lambda **kw: None)
+        patch.setattr(flows, "_load", flows._load.fn)
+        patch.setattr(flows, "night", flows.night.fn)
+        patch.setattr(daily, "_challenger_calibration", fails_once)
+        mlflow.set_tracking_uri(uri)
+        mlflow.create_experiment("ops-prod-test", artifact_location=str(tmp / "artifacts"))
+        flows.bootstrap_flow.fn(cfg)
+        with pytest.raises(RuntimeError, match="right after"):
+            flows.nightly_flow.fn(cfg, "live", until="2019-01-31")
+        flows.nightly_flow.fn(cfg, "live", until="2019-01-31")
+    versions = sorted(v.version for v in mlflow.MlflowClient(uri).search_model_versions("name='platelet_total_forecast_x'"))
+    mlflow.set_tracking_uri(old)
+    with sqlite3.connect(tmp / "mlflow.db") as con:  # the checkout under test may have uncommitted changes
+        con.execute("UPDATE params SET value = 'false' WHERE key = 'git_dirty'")
+        con.execute("UPDATE params SET value = ? WHERE key = 'git_head'", (HEAD,))
+    (tmp / "export.zip").write_bytes(export_zip(tmp / "ops" / "t.db"))
+    with sqlite3.connect(tmp / "ops" / "t.db") as con:
+        state = {k: json.loads(v) for k, v in con.execute("SELECT key, value FROM state")}
+        nights = con.execute("SELECT forecast_date, status FROM night_runs ORDER BY rowid").fetchall()
+    return SimpleNamespace(history={"cfg": cfg, "tmp": tmp}, uri=uri, export=tmp / "export.zip", state=state,
+                           versions=[str(v) for v in versions], nights=nights, day="2019-01-21")
+
+
+def _edit_state(source, out, edit):
+    with zipfile.ZipFile(source) as z:
+        files = {n: z.read(n) for n in z.namelist()}
+    state = json.loads(files["state.json"])
+    edit(state)
+    files["state.json"] = json.dumps(state).encode()
+    manifest = json.loads(files["manifest.json"])
+    manifest["files"]["state.json"]["sha256"] = sha256(files["state.json"]).hexdigest()
+    files["manifest.json"] = json.dumps(manifest).encode()
+    with zipfile.ZipFile(out, "w") as z:
+        for n, b in files.items():
+            z.writestr(n, b)
+    return out
+
+
+def test_a_version_left_by_a_failed_night_is_accounted_for(retried_history, tmp_path):
+    h = retried_history
+    assert h.versions == ["1", "2", "3"]
+    assert [(a["version"], a["as_of"]) for a in h.state["abandoned_versions"]] == [("2", h.day)]
+    assert [s for d, s in h.nights if d == h.day] == ["failed", "ok"]
+
+    def check(export):
+        return _verify(h.history, export, "--refit", "--mlflow-uri", h.uri)
+
+    r = check(h.export)
+    assert r.returncode == 0 and "v2 abandoned" in r.stdout, r.stdout + r.stderr
+
+    versions = "versions: roles"
+    unexplained = check(_edit_state(h.export, tmp_path / "a.zip", lambda s: s.pop("abandoned_versions")))
+    assert unexplained.returncode == 1 and _line(unexplained, versions).startswith("FAIL")
+    other_day = check(_edit_state(h.export, tmp_path / "b.zip",
+                                  lambda s: s["abandoned_versions"][0].update(as_of="2019-01-20")))
+    assert other_day.returncode == 1 and "no failed attempt" in _line(other_day, versions)
+    other_run = check(_edit_state(h.export, tmp_path / "c.zip",
+                                  lambda s: s["abandoned_versions"][0].update(run_id="0" * 32)))
+    assert other_run.returncode == 1 and "v2" in _line(other_run, RELEASE)
+
+
 def test_a_commit_the_store_never_recorded_as_a_release_fails(clean):
     other = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD~1"], capture_output=True, text=True).stdout.strip()
     if not other:
