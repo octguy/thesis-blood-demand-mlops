@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# Chạy bản demo trên máy này bằng một lệnh. Chỉ dùng dữ liệu công khai Zenodo, năm 2018.
+#
+#   ./demo up       tải dữ liệu nếu thiếu, build, khởi tạo, chạy và tự kiểm tra
+#   ./demo check    kiểm tra lại các dịch vụ và số liệu
+#   ./demo key      in khóa điều khiển Dev dành cho người trình bày
+#   ./demo down     dừng, giữ dữ liệu
+#   ./demo reset    xóa toàn bộ dữ liệu demo để làm lại từ đầu
+#
+# Demo có tên, image và volume riêng nên không đụng tới bản triển khai khác trên cùng máy.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+
+SETTINGS=.env.demo
+CONFIG=configs/public/ops_zenodo_dev2018.yaml
+DATA=data/external/zenodo_procurement
+CSV="$DATA/extracted/data+code/All16-19_feature+demand.csv"
+URL="https://zenodo.org/records/14651033/files/data%2Bcode.zip?download=1"
+SHA256=020019181ef072f9e0b2547f6c2fefa1bc4ebfa9c3489a7c3ae92916e87b9d97
+
+say() { printf '\n%s\n' "$*"; }
+fail() { printf 'Lỗi: %s\n' "$*" >&2; exit 1; }
+
+# Shell variables would override the settings file, for example a tracking URI from another deployment.
+compose() {
+  env -u COMPOSE_FILE -u COMPOSE_PROFILES -u OPS_CONFIG -u OPS_MODE -u BLOODCAST_DB -u MLFLOW_ARTIFACTS_DEST \
+    docker compose --project-name bloodcast-demo --env-file "$SETTINGS" \
+    -f docker-compose.yml -f docker-compose.demo.yml -f docker/compose.presenter.yml "$@"
+}
+
+setting() { sed -n "s/^$1=//p" "$SETTINGS"; }
+secret() { python3 -c 'import secrets; print(secrets.token_urlsafe(18))'; }
+free() { ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+
+need_docker() {
+  command -v docker >/dev/null || fail "Chưa cài Docker."
+  docker info >/dev/null 2>&1 || fail "Docker chưa chạy hoặc tài khoản này không có quyền dùng Docker."
+  docker compose version >/dev/null 2>&1 || fail "Chưa có Docker Compose v2."
+  command -v python3 >/dev/null || fail "Chưa cài Python 3."
+}
+
+need_settings() { [ -f "$SETTINGS" ] || fail "Chưa có bản demo nào. Chạy ./demo up trước."; }
+
+fetch_data() {
+  [ -f "$CSV" ] && return
+  say "Tải dữ liệu Zenodo 14651033 (83 KB, CC BY 4.0)"
+  mkdir -p "$DATA/extracted"
+  local zip="$DATA/data+code.zip"
+  [ -f "$zip" ] || curl -fL --retry 3 -o "$zip" "$URL"
+  python3 - "$zip" "$SHA256" "$CSV" <<'PY'
+import hashlib
+import sys
+import zipfile
+from pathlib import Path
+
+archive, expected, target = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+if hashlib.sha256(archive.read_bytes()).hexdigest() != expected:
+    sys.exit(f"Lỗi: {archive} không khớp SHA-256 đã ghi. Xóa tệp rồi chạy lại.")
+with zipfile.ZipFile(archive) as z:
+    name = next(n for n in z.namelist() if n.endswith("/" + target.name))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(z.read(name))
+PY
+}
+
+write_settings() {
+  [ -f "$SETTINGS" ] && return
+  # Use the usual ports, or move all of them together when another service has one.
+  local shift=0 port
+  for port in 8501 8000 5000 4200 3300 9090; do free "$port" || shift=10000; done
+  if [ "$shift" -ne 0 ]; then
+    for port in 18501 18000 15000 14200 13300 19090; do
+      free "$port" || fail "Cổng $port đang bận. Dừng dịch vụ đó rồi chạy lại."
+    done
+  fi
+  (umask 077; cat >"$SETTINGS" <<ENV
+# Tạo bởi ./demo up. Chứa khóa riêng, git bỏ qua tệp này.
+BLOODCAST_IMAGE=bloodcast:demo
+OPS_CONFIG=$CONFIG
+DASHBOARD_PORT=$((8501 + shift))
+API_PORT=$((8000 + shift))
+MLFLOW_PORT=$((5000 + shift))
+PREFECT_PORT=$((4200 + shift))
+GRAFANA_PORT=$((3300 + shift))
+PROMETHEUS_PORT=$((9090 + shift))
+GRAFANA_ADMIN_PASSWORD=$(secret)
+BLOODCAST_PRESENTER_KEY=$(secret)
+ENV
+  )
+}
+
+initialized() {
+  compose run --rm --no-deps -T api sh -c 'test -s /ops/prod_zenodo_2018.db && test -s /ops/dev_replay_2018.db' >/dev/null 2>&1
+}
+
+check() {
+  local base=http://127.0.0.1
+  compose exec -T api python tools/check_demo.py --operations-only \
+    --api http://localhost:8000 --mlflow http://mlflow:5000 --dashboard http://dashboard:8501
+  say "Dashboard  $base:$(setting DASHBOARD_PORT)
+MLflow     $base:$(setting MLFLOW_PORT)
+Grafana    $base:$(setting GRAFANA_PORT)
+API        $base:$(setting API_PORT)/docs
+Khóa điều khiển Dev: ./demo key"
+}
+
+case "${1:-}" in
+  up)
+    need_docker
+    fetch_data
+    write_settings
+    say "Build image"
+    revision=$(git rev-parse HEAD 2>/dev/null || echo unknown)
+    git diff --quiet HEAD 2>/dev/null || revision="$revision-dirty"
+    compose build --build-arg "BLOODCAST_SOURCE_REVISION=$revision" api
+    if ! initialized; then
+      say "Khởi tạo: phát lại năm 2018 và ghi mọi lần train vào MLflow (chỉ lần đầu, mất vài phút)"
+      compose up -d --wait mlflow
+      compose run --rm --no-deps -T api python tools/init_demo_env.py \
+        --config "$CONFIG" --out-dir /ops --dev-milestone 2018-04-25
+    fi
+    say "Khởi động dịch vụ"
+    # Compose --wait treats the finished one-off services as failures, so wait on the API instead.
+    compose up -d
+    for _ in $(seq 60); do
+      [ "$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -q api)" 2>/dev/null)" = healthy ] && break
+      sleep 2
+    done
+    check
+    ;;
+  check) need_docker; need_settings; check ;;
+  key) need_settings; setting BLOODCAST_PRESENTER_KEY ;;
+  down) need_docker; need_settings; compose down ;;
+  reset)
+    need_docker; need_settings
+    read -r -p "Xóa toàn bộ dữ liệu demo trên máy này? Gõ 'xoa' để tiếp tục: " answer
+    [ "$answer" = xoa ] || fail "Đã hủy."
+    compose down --volumes
+    rm -f "$SETTINGS"
+    ;;
+  *) sed -n '2,10p' "$0" | cut -c3-; exit 2 ;;
+esac

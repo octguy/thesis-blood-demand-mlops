@@ -84,7 +84,7 @@ def verify_snapshot(environment, snapshot):
     )
 
 
-def check(api, mlflow, dashboard=None, source=None):
+def check(api, mlflow, dashboard=None, source=None, *, studies=True):
     source_sha256 = hashlib.sha256(source.read_bytes()).hexdigest() if source else None
     if source_sha256:
         print(f"Zenodo source SHA-256 · {source_sha256}")
@@ -119,7 +119,7 @@ def check(api, mlflow, dashboard=None, source=None):
                 },
             ),
         )
-        for group, (file, name, columns) in zip(STUDIES, tables, strict=True):
+        for group, (file, name, columns) in zip(STUDIES, tables, strict=True) if studies else ():
             experiment = client.get(
                 f"{root}/experiments/get-by-name", params={"experiment_name": group}
             ).raise_for_status().json()["experiment"]
@@ -168,8 +168,13 @@ def main():
         type=Path,
         help="Compare the local Zenodo CSV checksum with MLflow lineage",
     )
+    parser.add_argument(
+        "--operations-only",
+        action="store_true",
+        help="Skip the study tables, for a new store that holds only the operational replay",
+    )
     args = parser.parse_args()
-    check(args.api, args.mlflow, args.dashboard, args.source)
+    check(args.api, args.mlflow, args.dashboard, args.source, studies=not args.operations_only)
 
 
 if __name__ == "__main__":

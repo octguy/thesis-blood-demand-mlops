@@ -7,6 +7,7 @@ configs/hospital*
 !tools/
 tools/*
 !tools/init_demo_env.py
+!tools/check_demo.py
 !pyproject.toml
 !requirements.lock.txt
 !docker/
