@@ -1,5 +1,19 @@
 # MLflow study inventory
 
+## Reproduction status
+
+The public 2018 studies below were each run once and then repeated in a separate MLflow store on 21 December 2026. Dates, inputs, predictions and metrics matched at absolute and relative tolerances of `1e-8`. The stores and their full record stay on the project server, outside this repository.
+
+| Study | Original run | Reproduction run |
+|---|---|---|
+| Nine-model pilot | `4591e571b89b428dbb4831265343f9b0` | `4834e79711164b4dbbea0c278585eed9` |
+| Rolling-origin backtest | `7495d9ea2ba0436b9b5bf60b54075d95` | `02b46423b3b8490da3051d4e483981e0` |
+| Predictor selection, 479 fits | `5d854d03e09a44d5915bb39cb65286c4` | `e15e929b51f84f82a14de0702f088fab` |
+
+The four update policies and the recovered schedule, calibration and threshold studies were also reproduced. These studies did not use the 2019 holdout. Scripts that read 2019 and notebooks that mix in private sources were excluded.
+
+## Study inventory
+
 The pilot uses total platelet demand from public Zenodo record 14651033. The training snapshot contains 1,096 original source rows ending on 31 December 2018. The 2019 holdout stays outside the pilot bundle. This inventory maps code, reports and current tracking evidence to proposed batches.
 
 | Order | Original evidence | Proposed scope and prerequisites |
@@ -17,7 +31,7 @@ Git retains the deleted study scripts at `8f983a4`, before removal by `d329509`.
 
 The read-only server inventory identified 589 unique current run IDs. All 479 selection-study rows share study ID `6878c6027dcc84f85300c07813d94447`. The 74 backtest rows comprise two parent runs and 72 children with reciprocal `replicated_by` links. The first parent is `d2a7e6f1475d46a7aec867ae5dffcee6` and the confirmation is `0b9d44769d1341698e78e18eca527057`. Nine gates resolve to initial runs. Twenty policy or version `source_run_id` values do not resolve on this server. Seven operational runs carry `isolated_replay_run` tags. Recovering missing original attempts, checksums and inputs remains a separate historical verification task.
 
-## First batch to approve
+## Pilot protocol
 
 The pilot schedules one protocol run, nine candidate runs, 13 rolling origins per candidate and nine Logged Models for final-fold inspection. The 117 rolling fits can each call multiple estimators internally. Registration requires the applicable validation and gate. Promotion remains governed by shadow evidence.
 
@@ -41,4 +55,6 @@ Preview native views for existing experiments with `.venv/bin/python tools/track
 
 For reproduction, verify the protocol run's `reproduction_sha256`, extract `reproduction.zip` on the same platform, then follow the bundled `REPRODUCE.md`. The replay checks the original development snapshot, evaluation dates, actuals, fold boundaries and training input digests. It compares predictions and metrics at absolute and relative tolerances of `1e-8` and checks the exact ranking.
 
-Public operational tracing is enabled with `BLOODCAST_TRACE_PUBLIC=1` on the approved isolated deployment. Inference spans are sampled at 5% and sent to a tagged inference experiment. Preview retention with `tools/prune_inference_traces.py --tracking-uri … --experiment …-inference`. Use `--apply` only when authorized to remove traces older than 30 days. Study traces stay with their own experiments. Schedule retention and measure overhead before rollout.
+Public operational tracing is enabled with `BLOODCAST_TRACE_PUBLIC=1` on the approved isolated deployment. Inference spans are sampled at 5% and sent to a tagged inference experiment. Preview retention with `tools/prune_inference_traces.py --tracking-uri … --experiment …-inference`. Use `--apply` only when authorized to remove traces older than 30 days. Study traces stay with their own experiments. The `trace-retention` Prefect deployment applies the same policy every day. The demo overlay turns the scheduler off, so use the tool there. In an isolated benchmark of 400 calls per arm, 5% sampling added 0.18 ms per call on average.
+
+Notebook fits are recorded without traces in `data/private_reports/.selection_tracking`, under `notebook-predictor-fits` and `exploratory-fits`. Results read from the notebook cache create no run, so fits cached before 22 December 2026 are absent.

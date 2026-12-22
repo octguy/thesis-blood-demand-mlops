@@ -174,6 +174,8 @@ Các quyết định dưới đây cập nhật các hạng mục còn mở tron
 4. **Xác định tập mô hình ứng viên dùng chung cho năm 2019:** Gỡ hoàn toàn 3 cột thời tiết khỏi cấu hình chạy và duyệt tập mô hình ứng viên từ `configs/public/zenodo_candidates.yaml` (bao gồm cả nhóm mô hình tuyến tính để đánh giá khả năng khắc phục hạn chế ngoại suy).
 5. **Yêu cầu phối hợp hạ tầng:** Thống nhất lệnh rollback ghi trực tiếp vào SQLite và xác nhận cấu hình persistent volume cho SQLite với thành viên phụ trách hạ tầng.
 
+   *Cập nhật 22/12/2026: đã có lệnh `rollback`, `pause` và `resume` ghi vào SQLite rồi đồng bộ alias MLflow ([hướng dẫn](../van-hanh.md)). Phần volume vẫn cần thống nhất.*
+
 ---
 
 ## 6. Kế hoạch tiếp theo
