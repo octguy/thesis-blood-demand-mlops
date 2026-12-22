@@ -43,7 +43,6 @@ VIEWS = {
     ),
 }
 
-
 ARTIFACT_TAG = "bloodcast.artifact_manifest"
 PILOT_EXPERIMENT = "zenodo-2018-platelet-total-model-comparison"
 PILOT_VIEW_KEY = "bloodcast-pilot"
@@ -427,6 +426,23 @@ def experiment(client, group):
     return existing.experiment_id
 
 
+ZENODO_SOURCE = "https://doi.org/10.5281/zenodo.14651033"
+
+
+def log_dataset(frame, *, name, context, source=ZENODO_SOURCE):
+    """Native MLflow dataset input (name, digest, source, context) on the active run. PUBLIC data only.
+
+    The digest is the SHA-256 of the table as CSV, so two runs on the same table show the same digest.
+    Callers must not call this for hospital data.
+    """
+    import mlflow
+
+    table = frame.reset_index() if frame.index.name else frame
+    digest = hashlib.sha256(table.to_csv(index=False).encode()).hexdigest()[:32]
+    dataset = mlflow.data.from_pandas(table, source=source, name=name, digest=digest)
+    mlflow.log_input(dataset, context=context)
+
+
 def record(
     client, experiment_id, name, params, metrics, tags, *, evidence=None, artifacts=None
 ):
@@ -459,6 +475,10 @@ def record(
         if artifacts:
             publish(client, run_id, artifacts)
         return run_id
+    # Định danh code đang xuất kết quả. Thêm SAU khi băm, để xuất lại ở commit khác không tạo bản sao.
+    from .pipeline import source_identity
+
+    params = {**source_identity(), **params}
     run = client.create_run(
         experiment_id, run_name=name, tags={"evidence_sha256": digest}
     )
@@ -482,20 +502,69 @@ def record(
     return run_id
 
 
-def publish_gates(client, environment, state, events, *, files=None):
-    """Record the observed comparison separately from any registered training run."""
+def production_view_tags():
+    return _view_tags(
+        "Production 2019",
+        "params.environment tags.origin tags.verdict params.model_version params.champion_version params.model_kind "
+        "params.decision_date params.reason metrics.gate_days metrics.candidate_pinball metrics.champion_pinball "
+        "metrics.delta_pct metrics.shadow_days",
+        "Production year 2019, Zenodo 14651033. Gate decisions, shadow decisions and one run per model version "
+        "with its daily pinball. Metric step = operating day (0 is the first night); the metric timestamp is the "
+        "real time it was written. Lower pinball is better.",
+        key="production",
+        charts=(
+            _line("daily_pinball", title="Daily pinball while champion"),
+            _line("daily_shadow_pinball_challenger", "daily_shadow_pinball_champion",
+                  title="Matched daily shadow pinball"),
+        ),
+        search_filter=FINISHED,
+    )
+
+
+def production_experiment(client, name):
+    """Experiment for Production decisions (gates, shadow decisions, daily scores by version)."""
+    from mlflow.exceptions import MlflowException
+
+    existing = client.get_experiment_by_name(name)
+    if not existing:
+        try:
+            existing = client.get_experiment(client.create_experiment(name))
+        except MlflowException:
+            existing = client.get_experiment_by_name(name)
+            if not existing:
+                raise
+    apply_view_tags(client, existing, production_view_tags())
+    return existing.experiment_id
+
+
+def _gate_champion(event, details, files):
+    """Champion version at the time of the gate: from the event, else from the staged decision."""
+    if details.get("champion_version"):
+        return str(details["champion_version"])
+    artifacts = files(event) if files else None
+    if artifacts and "decision.json" in artifacts:
+        return str(json.loads(artifacts["decision.json"]).get("champion") or "") or None
+    return None
+
+
+def publish_gates(client, environment, state, events, *, files=None, production=None):
+    """Record the observed comparison separately from any registered training run.
+
+    `production`: name of the Production experiment when the store has the Production role (all its gates go there,
+    whatever the year); otherwise the decisions go to the development gates experiment (2018 dates only).
+    """
     gates = [
         e
         for e in events
-        if e["event"] in ("gate_pass", "gate_fail") and e["date"].startswith("2018-")
+        if e["event"] in ("gate_pass", "gate_fail") and (production or e["date"].startswith("2018-"))
     ]
-    exp = None
+    exp = {}
     for event in gates:
         d = json.loads(event["details"])
         if not d.get("gate_start") or not d.get("gate_end"):
             continue  # Legacy events do not establish the evaluation window.
-        if exp is None:
-            exp = experiment(client, "gates")
+        if not exp:
+            exp[0] = production_experiment(client, production) if production else experiment(client, "gates")
         candidate, champion = d["candidate_pinball"], d["champion_pinball"]
         metrics = {
             "candidate_pinball": candidate,
@@ -512,13 +581,15 @@ def publish_gates(client, environment, state, events, *, files=None):
             if artifacts and "gate-id.json" in artifacts
             else None
         )
+        champion_version = _gate_champion(event, d, files)
         record(
             client,
-            exp,
+            exp[0],
             f"{event['date']} · {environment} · {verdict}",
             {
                 "environment": environment,
                 "decision_date": event["date"],
+                **({"champion_version": champion_version} if champion_version else {}),
                 **({"gate_id": gate_id} if gate_id else {}),
                 **(
                     {"candidate_spec": json.dumps(d["candidate_spec"], sort_keys=True)}
@@ -538,6 +609,115 @@ def publish_gates(client, environment, state, events, *, files=None):
             },
             artifacts=artifacts,
         )
+
+
+SHADOW_EVENTS = ("promote", "reject", "shadow_abort", "rollback")
+
+
+def publish_shadow_decisions(client, environment, state, events, *, production):
+    """Record each shadow decision (promote, reject, abort) and rollback of a Production store, one run each."""
+    exp = None
+    for event in events:
+        if event["event"] not in SHADOW_EVENTS:
+            continue
+        d = json.loads(event["details"])
+        exp = exp or production_experiment(client, production)
+        metrics = {"shadow_days": float(d.get("shadow_days", 0))}
+        for key in ("challenger_pinball", "champion_pinball"):
+            if isinstance(d.get(key), (int, float)):
+                metrics[key] = float(d[key])
+        record(
+            client,
+            exp,
+            f"{event['date']} · {environment} · {event['event']} v{event['model_version']}",
+            {
+                "environment": environment,
+                "decision_date": event["date"],
+                "model_version": event["model_version"],
+                **{
+                    k: d[k]
+                    for k in ("reason", "model_kind", "shadow_start", "shadow_end", "replaced", "operator")
+                    if k in d
+                },
+            },
+            metrics,
+            {
+                "origin": "shadow_decision",
+                "verdict": event["event"],
+                "mlflow.note.content": "Committed shadow decision. Promote needs the challenger mean pinball not above the champion's on the same days.",
+            },
+        )
+
+
+def publish_version_days(client, state, days, *, production):
+    """Daily pinball per model version as metric steps.
+
+    `days`: dicts with version, role (champion|shadow), date, pinball and, for shadow rows, champion_pinball.
+    Step is the operating day (0 = first night). The timestamp is the real time of writing, never a data date.
+    Rows at or before the stored receipt are skipped, so a retry after an outage adds nothing twice.
+    """
+    from mlflow.entities import Metric, Param, RunTag
+
+    if not days:
+        return
+    exp = production_experiment(client, production)
+    start = pd_timestamp(state["ops_start"])
+    for number in sorted({d["version"] for d in days}, key=int):
+        rows = [d for d in days if d["version"] == number]
+        found = client.search_runs(
+            [exp], f"tags.production_version = '{number}' AND tags.registered_model = '{state['registered_model']}'",
+            max_results=1,
+        )
+        if found:
+            run = found[0]
+        else:
+            run = client.create_run(
+                exp,
+                run_name=f"v{number} · daily pinball",
+                tags={
+                    "origin": "version_daily",
+                    "production_version": str(number),
+                    "registered_model": state["registered_model"],
+                    "source_run_id": state.get("runs", {}).get(number, {}).get("run_id", ""),
+                    "mlflow.note.content": "Daily pinball of this version. Step = operating day since ops_start; "
+                    "the timestamp is when the value was written.",
+                },
+            )
+            client.log_batch(run.info.run_id, params=[
+                Param("model_version", str(number)), Param("ops_start", state["ops_start"]),
+                Param("registered_model", state["registered_model"]),
+            ])
+            client.set_terminated(run.info.run_id)
+        run_id = run.info.run_id
+        metrics, tags = [], {}
+        now = time.time_ns() // 1_000_000
+        for role, keys in (
+            ("champion", {"pinball": "daily_pinball"}),
+            ("shadow", {"pinball": "daily_shadow_pinball_challenger", "champion_pinball": "daily_shadow_pinball_champion"}),
+        ):
+            receipt = f"bloodcast.daily_through.{role}"
+            through = client.get_run(run_id).data.tags.get(receipt, "")
+            new = sorted(
+                (d for d in rows if d["role"] == role and d["date"] > through), key=lambda d: d["date"]
+            )
+            for d in new:
+                step = (pd_timestamp(d["date"]) - start).days
+                metrics += [Metric(name, float(d[field]), now, step) for field, name in keys.items()]
+            if new:
+                tags[receipt] = new[-1]["date"]
+        if metrics:
+            client.log_batch(run_id, metrics=metrics, tags=[RunTag(k, v) for k, v in tags.items()])
+
+
+def production_experiment_name(ops):
+    """Name of the Production decisions experiment, from the operations configuration, never from a year."""
+    return ops.get("production_experiment") or f"{ops['experiment']}-production"
+
+
+def pd_timestamp(value):
+    import pandas as pd
+
+    return pd.Timestamp(value)
 
 
 def publish_selection(client, reports, tags, specs, fits, protocol, *, files=None, fit_runs=None):
@@ -562,6 +742,10 @@ def publish_selection(client, reports, tags, specs, fits, protocol, *, files=Non
             "n_features": len(cols),
             "runtime": runtime(),
             "model_spec": json.dumps(spec, sort_keys=True),
+            # The whole specification in one parameter: kind, params, predictor columns, quantiles.
+            "candidate_spec": json.dumps(
+                {**spec, "columns": list(cols), "quantiles": [0.1, 0.5, 0.9]}, sort_keys=True
+            ),
             **{f"hp_{k}": v for k, v in spec.get("params", {}).items()},
         }
         group, name, evidence = "screening", f"{model} · {features}", None

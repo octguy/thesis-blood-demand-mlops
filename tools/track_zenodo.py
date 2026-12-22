@@ -1,4 +1,7 @@
-"""Publish development evaluations without connecting research training to the live registry."""
+"""Publish development evaluations to the engineer's workbench MLflow (mlflow-dev).
+
+Never to the Production server: it refuses a store that holds the Production experiment or registered model.
+"""
 
 import argparse
 import hashlib
@@ -20,6 +23,32 @@ from bloodcast.artifacts import archive_package, configuration, csv_bytes, json_
 from bloodcast.evaluate import pinball_daily
 from bloodcast.privacy import is_private
 from bloodcast.tracking import experiment, record, study_inventory
+
+
+PRODUCTION_CONFIG = Path(__file__).resolve().parents[1] / "configs/public/ops_zenodo_prod2019.yaml"
+
+
+def refuse_production(uri):
+    """The workbench is not Production. Refuse a store that already holds the Production experiment or model."""
+    if not PRODUCTION_CONFIG.is_file():
+        return
+    prod = yaml.safe_load(PRODUCTION_CONFIG.read_text(encoding="utf-8"))
+    client = mlflow.MlflowClient(tracking_uri=uri, registry_uri=uri)
+    found = [
+        f"experiment {name!r}"
+        for name in (prod["experiment"], prod["experiment"] + "-evaluations", prod["experiment"] + "-inference")
+        if client.get_experiment_by_name(name) is not None
+    ]
+    try:
+        client.get_registered_model(prod["registered_model"])
+        found.append(f"registered model {prod['registered_model']!r}")
+    except mlflow.exceptions.MlflowException:
+        pass
+    if found:
+        raise SystemExit(
+            f"Refused: {uri} holds Production ({', '.join(found)}, named in {PRODUCTION_CONFIG.name}). "
+            "Studies go to the engineer's workbench MLflow (mlflow-dev), never to the Production server."
+        )
 
 
 def development_config():
@@ -101,7 +130,8 @@ def policy_batches(root):
     with closing(
         sqlite3.connect((root / "mlflow.db").resolve().as_uri() + "?mode=ro", uri=True)
     ) as db:
-        for policy in ("fixed", "scheduled", "adaptive_4", "adaptive_6"):
+        policies = ("fixed", "scheduled", "adaptive_4", "adaptive_6", "adaptive_6_retry")
+        for policy in (p for p in policies if (root / p).is_dir()):
             folder = root / policy
             forecasts = pd.read_csv(folder / "forecasts.csv")
             scores = pd.read_csv(folder / "scores.csv", index_col="target_date")
@@ -206,7 +236,15 @@ def policy_batches(root):
                 versions.append(
                     (
                         f"{policy} · v{version}",
-                        {**params, "version": int(version), **training, **spans},
+                        {
+                            **params, "version": int(version), **training, **spans,
+                            # Full specification in one place, to copy into a committed configuration file.
+                            "candidate_spec": json.dumps({
+                                **config["model"],
+                                "columns": training["selected_columns"].split(","),
+                                "quantiles": config["quantiles"],
+                            }, sort_keys=True),
+                        },
                         measured,
                         {**tags, "source_run_id": run_id, "outcome": outcome},
                     )
@@ -355,6 +393,7 @@ if __name__ == "__main__":
     parser.add_argument("--apply-views", action="store_true", help="Apply the previewed metadata to the existing store")
     parser.add_argument("--mlflow-url", default="", help="Optional browser base URL for cross-study links")
     args = parser.parse_args()
+    refuse_production(args.tracking_uri)
     if args.apply_views and not args.views:
         parser.error("--apply-views requires --views")
     if args.backtest:

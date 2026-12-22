@@ -19,7 +19,7 @@ from ..artifacts import (
 )
 from ..pipeline import _file_sha256, _git_commit
 from .. import privacy
-from ..tracking import trace_work
+from ..tracking import log_dataset, trace_work
 
 
 def public(ctx):
@@ -69,7 +69,7 @@ def auxiliary_experiment(ctx, suffix):
         return experiment.experiment_id
 
 
-def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None, *, phase="quality_gate"):
+def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None, *, phase="quality_gate", champion=None):
     """Record every rolling evaluation as its own MLflow run, including candidates that fail."""
     stream = BytesIO()
     with (
@@ -80,11 +80,15 @@ def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None, *
         FoldArchive(stream) as capture,
     ):
         attempt_id = run.info.run_id
+        if public(ctx):  # hospital runs carry no dataset input
+            log_dataset(hist, name=f"{phase} inputs", context="evaluation")
         mlflow.log_params({
             "evaluation_start": str(pd.Timestamp(start).date()),
             "refit_days": refit_days,
             "model_spec": json_bytes(model_cfg or ctx.ops["model"]).decode(),
             "registered_model": ctx.registry.name,
+            **({"champion_version": champion} if champion else {}),
+            **(getattr(ctx, "identity", None) or {}),
         })
         with trace_work(phase, enabled=ctx.registry.trace_enabled, run_id=attempt_id):
             preds = backtest(ctx, hist, start, refit_days, end, model_cfg, capture=capture)
@@ -103,6 +107,8 @@ def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None, *
                 "source_sha256": _file_sha256(ctx.pcfg["source"]["path"]),
                 "git_commit": _git_commit(),
                 "code_sha256": code_sha256(),
+                "identity": getattr(ctx, "identity", None),
+                "champion_version": champion,
                 "evaluation_start": str(pd.Timestamp(start).date()),
                 "refit_every_days": refit_days,
                 "excluded_dates": sorted(

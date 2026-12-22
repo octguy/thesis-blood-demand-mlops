@@ -41,45 +41,87 @@ def _file_sha256(path: str) -> str:
     return h.hexdigest()
 
 
-def _git_commit() -> str:
-    """Commit gần nhất có thay đổi code hoặc cấu hình (không phải HEAD), để các commit chỉ sửa
-    tài liệu hay báo cáo không làm đổi dấu vết. Thêm '-dirty' nếu code đang có thay đổi chưa commit."""
-    try:
-        sha = subprocess.run(
-            [
-                "git",
-                "log",
-                "-1",
-                "--format=%h",
-                "--",
-                "src",
-                "configs",
-                "notebooks",
-                "pyproject.toml",
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
+# Một quy tắc "dirty" duy nhất cho mọi lần chạy ghi vào MLflow: thay đổi trong các tệp ĐÃ theo dõi của các thư mục này.
+DIRTY_PATHS = (
+    "src",
+    "configs",
+    "tools",
+    "notebooks",
+    "docker",
+    "pyproject.toml",
+    "requirements.lock.txt",
+)
 
-        dirty = subprocess.run(
-            [
-                "git",
-                "status",
-                "--porcelain",
-                "--untracked-files=no",
-                "--",
-                "src",
-                "configs",
-                "notebooks",
-            ],
-            capture_output=True,
-            text=True,
+
+def _repo_root() -> Path | None:
+    """Thư mục gốc của checkout đang chạy (không phải thư mục làm việc), hoặc None khi chạy từ image không có .git."""
+    root = Path(__file__).resolve().parents[2]
+    return root if (root / ".git").exists() else None
+
+
+def _git(*args: str) -> str | None:
+    root = _repo_root()
+    if root is None:
+        return None
+    try:
+        return subprocess.run(
+            ["git", "-C", str(root), *args], capture_output=True, text=True, check=True
         ).stdout.strip()
-        return sha + ("-dirty" if dirty else "")
     except (OSError, subprocess.CalledProcessError):
-        revision = os.environ.get("BLOODCAST_SOURCE_REVISION", "")
-        return revision if re.fullmatch(r"[0-9a-f]{40}(-dirty)?", revision) else "unknown"
+        return None
+
+
+def _git_dirty() -> bool | None:
+    """True nếu có thay đổi chưa commit ở tệp đã theo dõi trong DIRTY_PATHS; None nếu không biết."""
+    out = _git("status", "--porcelain", "--untracked-files=no", "--", *DIRTY_PATHS)
+    if out is not None:
+        return bool(out)
+    revision = os.environ.get("BLOODCAST_SOURCE_REVISION", "")
+    if re.fullmatch(r"[0-9a-f]{40}(-dirty)?", revision):
+        return revision.endswith("-dirty")
+    return None
+
+
+def _git_head() -> str:
+    """Mã commit HEAD đầy đủ (40 ký tự), hoặc 'unknown'. Trong image: lấy từ BLOODCAST_SOURCE_REVISION."""
+    head = _git("rev-parse", "HEAD")
+    if head and re.fullmatch(r"[0-9a-f]{40}", head):
+        return head
+    revision = os.environ.get("BLOODCAST_SOURCE_REVISION", "")
+    return revision[:40] if re.fullmatch(r"[0-9a-f]{40}(-dirty)?", revision) else "unknown"
+
+
+def _git_commit() -> str:
+    """Commit HEAD đầy đủ (40 ký tự), thêm '-dirty' theo quy tắc DIRTY_PATHS. 'unknown' khi không biết.
+    Trước 22/12/2026 trường này là commit gần nhất có đổi code hoặc cấu hình (7 ký tự), không phải HEAD;
+    các lần chạy cũ giữ nguyên giá trị đó. Bản phát hành của một lần chạy là HEAD này."""
+    head = _git_head()
+    if head == "unknown":
+        return "unknown"
+    return head + ("-dirty" if _git_dirty() else "")
+
+
+def source_identity(*configs: str, data: str | None = None) -> dict[str, str]:
+    """Định danh của một lần chạy: HEAD đầy đủ, cờ dirty, SHA-256 của code đã cài, của tệp cấu hình và của dữ liệu.
+
+    `configs`: đường dẫn tệp cấu hình theo thứ tự quan trọng (cấu hình vận hành trước, cấu hình pipeline sau).
+    Chỉ băm byte của tệp; không đọc nội dung dữ liệu.
+    """
+    from .artifacts import code_sha256
+
+    dirty = _git_dirty()
+    out = {
+        "git_head": _git_head(),
+        "git_dirty": "unknown" if dirty is None else str(dirty).lower(),
+        "code_sha256": code_sha256(),
+    }
+    if configs:
+        out["config_sha256"] = _file_sha256(configs[0])
+        if len(configs) > 1:
+            out["pipeline_config_sha256"] = _file_sha256(configs[1])
+    if data:
+        out["data_sha256"] = _file_sha256(data)
+    return out
 
 
 def _series_frame(
@@ -143,6 +185,11 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
             "git_commit": _git_commit(),
             "runtime": runtime(),
             "config": config_path,
+            **{
+                k: v
+                for k, v in source_identity(config_path).items()
+                if k != "data_sha256"
+            },
         }
         archive = Path(tmp) / "fold-models.zip"
         mlflow.log_params(

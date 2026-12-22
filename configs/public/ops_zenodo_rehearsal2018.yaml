@@ -1,0 +1,65 @@
+# Diễn tập (staging) của Production trên năm 2018: đúng chính sách, vai trò và cách ghi MLflow của
+# ops_zenodo_prod2019.yaml, chỉ khác năm và tên. Lý do của từng thông số nằm trong tệp đó.
+# source_nrows = 1096 (đến 31/12/2018): lượt diễn tập không thể đọc dữ liệu 2019.
+# tests/test_operations.py kiểm tra hai tệp chỉ khác ở các khóa này.
+# Cách chạy: docs/van-hanh.md, mục "Chạy thử không đụng 2019".
+
+pipeline_config: configs/public/zenodo_daily.yaml
+source_nrows: 1096
+target_series: platelet_total
+display:
+  series_label: "tiểu cầu (tổng cấp cứu + thường)"
+  unit: "đơn vị"
+  data_source: "Dữ liệu thật công khai Zenodo 14651033 (CC BY 4.0): một bệnh viện ở Nam Ninh, Trung Quốc, 2016–2019, diễn tập từng đêm năm 2018 (chính sách Adaptive 6). Không phải dữ liệu của bệnh viện trong khóa luận."
+quantiles: [0.1, 0.5, 0.9]
+model:
+  kind: gradient_boosting
+  params:
+    max_iter: 300
+    learning_rate: 0.05
+    max_leaf_nodes: 15
+    min_samples_leaf: 20
+    l2_regularization: 1.0
+    random_state: 42
+initial_validation:
+  start: "2017-01-01"
+  end: "2017-12-31"
+  refit_every_days: 30
+simulation:
+  start: "2018-01-01"
+  end: "2018-12-31"
+calibration:
+  window_days: 56
+  gamma: 0.0
+monitoring:
+  window_days: 28
+  psi_window_days: 56
+  psi_bins: 5
+  psi_reference_days: 365
+  psi_every_days: 7
+  rules:
+    score_ratio_warning: 1.5
+    score_ratio_critical: validation_max
+    coverage_drop: 0.15
+    coverage_drop_critical: validation_max
+    psi_warning: 0.10
+    psi_critical: 0.25
+    lower_misses: 6
+    upper_misses: 6
+retraining:
+  schedule_days: 90
+  retry_while_open: true
+  min_days_between: 14
+  trigger_rules: [upper_misses]
+  gate:
+    days: 28
+    refit_days: 7
+    tolerance: 0.05
+  shadow_days: 14
+experiment: ops-public-zenodo-rehearsal2018
+tracking_role: production
+registered_model: platelet_total_forecast_rehearsal2018
+store_dir: data/ops
+store_name: rehearsal_zenodo_2018
+output_dir: reports/ops-public-zenodo-rehearsal2018
+mlflow_tracking_uri: sqlite:///mlflow-rehearsal.db

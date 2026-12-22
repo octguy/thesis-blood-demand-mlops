@@ -587,3 +587,40 @@ def test_every_registered_version_records_its_source_and_code(ops_config):
         assert ctx.registry.client.get_experiment_by_name("ops-test-evaluations") is not None
     finally:
         ctx.store.close()
+
+
+def _gate_events(ctx):
+    return [json.loads(r["details"]) | {"date": r["date"]} for r in ctx.store.query(
+        "SELECT date, details FROM model_events WHERE event IN ('gate_pass','gate_fail') ORDER BY rowid")]
+
+
+def _always_alerting(cfg, retry):
+    ops = yaml.safe_load(open(cfg, encoding="utf-8"))
+    ops["monitoring"]["rules"]["score_ratio_warning"] = 0.01  # the error rule is open from the first full window
+    ops["retraining"].update(schedule_days=None, min_days_between=7, retry_while_open=retry)
+    ops["retraining"]["gate"]["tolerance"] = 50.0
+    ops["retraining"]["shadow_days"] = 3
+    ops["simulation"]["end"] = "2019-02-20"
+    yaml.safe_dump(ops, open(cfg, "w", encoding="utf-8"))
+
+
+@pytest.mark.parametrize("retry", [False, True])
+def test_retry_while_open_reviews_again_only_when_enabled(ops_config, retry):
+    cfg, _ = ops_config
+    _always_alerting(cfg, retry)
+    ctx = load_context(cfg)
+    bootstrap(ctx, "2019-01-01")
+    for day in pd.date_range("2019-01-01", "2019-02-20"):
+        run_day(ctx, day)
+    gates = _gate_events(ctx)
+    assert ctx.store.get_state()["policy"]["retry_while_open"] is retry
+    if not retry:
+        assert len(gates) == 1 and "retry" not in gates[0]  # old histories keep their exact event shape
+        return
+    assert len(gates) >= 3 and gates[0]["retry"] is False and all(g["retry"] for g in gates[1:])
+    assert all(g["reason"] == "alert:error_too_high" for g in gates)
+    days = [pd.Timestamp(g["date"]) for g in gates]
+    assert all((b - a).days >= 7 for a, b in zip(days, days[1:]))
+    decided = {r["date"] for r in ctx.store.query("SELECT date FROM model_events WHERE event IN ('promote','reject')")}
+    assert not decided & {g["date"] for g in gates[1:]}  # no retry on the night a shadow was decided
+    ctx.store.close()

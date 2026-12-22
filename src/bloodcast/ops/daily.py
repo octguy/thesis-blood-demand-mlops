@@ -41,9 +41,16 @@ from ..artifacts import code_sha256
 from ..backtest import rolling_origin_quantiles
 from ..features import build_features
 from ..models import quantile_model_spec
-from ..pipeline import _file_sha256, _git_commit, _resolve_config, _series_frame
+from ..pipeline import _file_sha256, _git_commit, _resolve_config, _series_frame, source_identity
 from ..privacy import check_output_dir, check_tracking_uri, is_private
-from ..tracking import publish_gates, trace_work
+from ..tracking import (
+    SHADOW_EVENTS,
+    production_experiment_name,
+    publish_gates,
+    publish_shadow_decisions,
+    publish_version_days,
+    trace_work,
+)
 from ..validate import validate
 from . import calibration, evidence
 from .candidates import validate_candidate
@@ -66,6 +73,8 @@ class Context:
     store: Store
     registry: Registry
     defer_outcomes: bool = False
+    # HEAD đầy đủ, cờ dirty, SHA-256 của code, của cấu hình và của dữ liệu; ghi vào mọi lần train và gate.
+    identity: dict | None = None
     save_bundles: bool = True  # False: chỉ ghi tham số và điểm, không ghi tệp có số liệu theo ngày
     inference_trace_destination: MlflowExperimentLocation | None = None
 
@@ -201,6 +210,36 @@ def sync_run_outcomes(ctx: Context, versions) -> None:
         )
 
 
+def _publish_production(ctx: Context, env: str, state: dict, production: str) -> None:
+    """Production role: shadow decisions, and the daily pinball of every version as metric steps."""
+    client = ctx.registry.client
+    decisions = ctx.store.query(
+        f"""SELECT rowid, date, event, model_version, details FROM model_events
+            WHERE rowid > ? AND event IN ({",".join("?" * len(SHADOW_EVENTS))}) ORDER BY rowid""",
+        (state.get("last_decision_row", 0), *SHADOW_EVENTS),
+    )
+    if decisions:
+        publish_shadow_decisions(client, env, state, decisions, production=production)
+        ctx.store.set_state({"last_decision_row": decisions[-1]["rowid"]})
+    days = [
+        {"version": r["model_version"], "role": "champion", "date": r["date"], "pinball": r["score"]}
+        for r in ctx.store.query(
+            "SELECT date, model_version, score FROM monitoring WHERE actual IS NOT NULL AND score IS NOT NULL"
+        )
+    ]
+    for r in ctx.store.query(
+        """SELECT f.model_version, f.target_date, f.lower, f.forecast, f.upper, m.score AS champion_pinball
+           FROM forecasts f JOIN monitoring m ON f.target_date = m.date
+           WHERE f.role='challenger' AND m.actual IS NOT NULL"""
+    ):
+        days.append({
+            "version": r["model_version"], "role": "shadow", "date": r["target_date"],
+            "pinball": ctx.scorer.day([r["lower"], r["forecast"], r["upper"]], pd.Timestamp(r["target_date"])),
+            "champion_pinball": r["champion_pinball"],
+        })
+    publish_version_days(client, state, days, production=production)
+
+
 def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
     """Batch replay writes and retry missed updates after a tracking outage."""
     try:
@@ -212,11 +251,14 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
                 ctx.registry.client.set_tag(run_id, "operational_status", "previous_replay")
             sync_run_outcomes(ctx, pending)
             # Only the two public demo stores share the gate experiment.
+            production = production_experiment_name(ctx.ops) if ctx.ops.get("tracking_role") == "production" else None
             env = {
                 "platelet_total_forecast_dev2018": "dev",
                 "platelet_total_forecast_prod": "prod",
                 "platelet_total_forecast_dev2018_prod_adaptive6": "prod",  # earlier stores
             }.get(state.get("registered_model"))
+            if production:  # the role in the configuration decides, not the year or the model name
+                env = "production"
             if ctx.save_bundles:
                 gates = ctx.store.query(
                     """SELECT e.rowid, e.date, e.event, e.details, a.files FROM model_events e
@@ -226,10 +268,12 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
                 )
                 if gates:
                     if env and evidence.public(ctx):
-                        publish_gates(ctx.registry.client, env, state, gates, files=evidence.gate_files)
+                        publish_gates(ctx.registry.client, env, state, gates, files=evidence.gate_files, production=production)
                     evidence.publish_gate_attempts(ctx, gates)
                     ctx.store.conn.execute("DELETE FROM gate_evidence WHERE event_row <= ?", (gates[-1]["rowid"],))
                     ctx.store.set_state({"last_gate_row": gates[-1]["rowid"]})
+            if production and evidence.public(ctx):
+                _publish_production(ctx, env, state, production)
             ctx.store.set_state({"outcomes_pending": [], "retired_runs_pending": []})
             ctx.store.commit()
     except Exception:
@@ -329,6 +373,9 @@ def load_context(
         store,
         Registry(model_name),
         save_bundles=save_bundles,
+        identity=source_identity(
+            config_path, ops["pipeline_config"], data=pcfg["source"]["path"]
+        ),
     )
     if os.getenv("BLOODCAST_TRACE_PUBLIC") == "1" and evidence.public(ctx):
         ctx.registry.trace_enabled = True
@@ -388,7 +435,8 @@ def _train(ctx: Context, before) -> pd.DataFrame:
 
 
 def _register_evaluated(
-    ctx, day, spec, reason, preds, score, champion_score=None, served=None, files=None
+    ctx, day, spec, reason, preds, score, champion_score=None, served=None, files=None,
+    champion_version=None,
 ):
     """Log the rolling backtest that justified fitting this version, never in-sample scores."""
     actual = ctx.total.reindex(preds.index)
@@ -419,6 +467,8 @@ def _register_evaluated(
         {
             "reason": reason,
             **({"gate_id": gate_id} if gate_id else {}),
+            **({"champion_version": champion_version} if champion_version else {}),
+            **(ctx.identity or {}),
             "source_sha256": _file_sha256(ctx.pcfg["source"]["path"]),
             "git_commit": _git_commit(),
             "code_sha256": code_sha256(),
@@ -602,7 +652,15 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
             "policy": {
                 **ctx.ops["retraining"],
                 "upper_misses": ctx.ops["monitoring"]["rules"].get("upper_misses"),
+                "lower_misses": ctx.ops["monitoring"]["rules"].get("lower_misses"),
+                "retry_while_open": bool(ctx.ops["retraining"].get("retry_while_open", False)),
                 "psi_every_days": ctx.ops["monitoring"]["psi_every_days"],
+                # For display only (the page draws the limits). Decisions read the configuration, not these.
+                "window_days": ctx.ops["monitoring"]["window_days"],
+                "psi_window_days": ctx.ops["monitoring"]["psi_window_days"],
+                "psi_reference_days": ctx.ops["monitoring"]["psi_reference_days"],
+                "psi_warning": ctx.ops["monitoring"]["rules"]["psi_warning"],
+                "psi_critical": ctx.ops["monitoring"]["rules"]["psi_critical"],
             },
             "incidents": [],
             "psi_demand": None,
@@ -698,6 +756,8 @@ def _run_day(ctx: Context, T) -> dict:
 
     y_day = T - pd.Timedelta(days=1)
     todays_alerts, new_incidents = [], []
+    evaluated = False  # True only on a night with a fresh evaluation of yesterday's forecast
+    shadow_decided = False
 
     # 1–2. Nhận số thực tế hôm qua và giám sát
     if y_day >= start:
@@ -726,7 +786,7 @@ def _run_day(ctx: Context, T) -> dict:
 
             recent = store.query(
                 "SELECT score, covered, served_covered, actual > COALESCE(served_upper, upper) "
-                "AS upper_miss FROM monitoring ORDER BY date DESC LIMIT ?",
+                "AS upper_miss, actual < COALESCE(served_lower, lower) AS lower_miss FROM monitoring ORDER BY date DESC LIMIT ?",
                 (mon["window_days"] - 1,),
             )
             scores = [r["score"] for r in recent] + [c]
@@ -802,6 +862,9 @@ def _run_day(ctx: Context, T) -> dict:
                 stats["upper_misses"] = sum(r["upper_miss"] for r in recent) + int(
                     total[y_day] > upper
                 )
+            if full and rules_cfg.get("lower_misses") is not None:
+                lower = f["served_lower"] if f["served_lower"] is not None else f["lower"]
+                stats["lower_misses"] = sum(r["lower_miss"] for r in recent) + int(total[y_day] < lower)
             if (T - start).days % mon["psi_every_days"] == 0 and full:
                 ref = total[(total.index < champion_trained_until)].iloc[
                     -mon["psi_reference_days"] :
@@ -817,7 +880,7 @@ def _run_day(ctx: Context, T) -> dict:
             # Mỗi sự cố chỉ báo MỘT lần, lúc bắt đầu vượt ngưỡng (tránh báo động lặp mỗi ngày).
             # Quy tắc PSI chỉ được đánh giá mỗi psi_every_days ngày nên giữ nguyên trạng thái giữa các lần đo.
             # Ghi cảnh báo khi một quy tắc bắt đầu vượt ngưỡng, hoặc nặng lên (WARNING → CRITICAL); giảm mức thì không.
-            checked = {"error_too_high", "coverage_too_low", "upper_misses"} | (
+            checked = {"error_too_high", "coverage_too_low", "upper_misses", "lower_misses"} | (
                 {"demand_drift"} if stats["psi_demand"] is not None else set()
             )
             now = {(a["rule"], a["level"]) for a in fired}
@@ -833,6 +896,7 @@ def _run_day(ctx: Context, T) -> dict:
                     todays_alerts.append(a)
                     if a["rule"] not in prev:
                         new_incidents.append(a["rule"])
+            evaluated = True
             active_alerts = {k for k in active_alerts if k[0] not in checked} | now
             incidents = refresh_incidents(incidents, fired, checked, y_day.date())
 
@@ -869,6 +933,7 @@ def _run_day(ctx: Context, T) -> dict:
 
         cal_state["challenger"] = (None, [])
         challenger, challenger_spec, shadow_start, shadow_scores = None, None, None, []
+        shadow_decided = True
 
     # 4. Quyết định train lại
     since = (T - last_train).days
@@ -884,6 +949,18 @@ def _run_day(ctx: Context, T) -> dict:
         )
     )
 
+    # retry_while_open: a trigger rule still above its threshold starts a new review once min_days_between has passed
+    # since the last one. Only on a night with a fresh evaluation, and not on the night a shadow was decided (the open
+    # alert then describes the model that was just replaced).
+    retry = False
+    if (
+        reason is None and rt.get("retry_while_open", False) and evaluated and not shadow_decided
+        and challenger is None and not paused and since >= rt["min_days_between"]
+    ):
+        open_rules = sorted({r for r, _ in active_alerts if r in rt["trigger_rules"]})
+        if open_rules:
+            reason, retry = "alert:" + ",".join(open_rules), True
+
     if reason and challenger is None and not paused:
         g = rt["gate"]
         hist = ctx.frame[ctx.frame.index < T].dropna(subset=["y"])
@@ -893,7 +970,8 @@ def _run_day(ctx: Context, T) -> dict:
         # (sai số trên dữ liệu đã học), còn ứng viên luôn bị chấm ngoài mẫu. Cửa sổ ngắn lại thay vì so không công bằng.
         gate_start = max(T - pd.Timedelta(days=g["days"]), champion_trained_until)
         candidate, files = evidence.evaluate(
-            ctx, _backtest, hist, gate_start, g["refit_days"], model_cfg=champion_spec
+            ctx, _backtest, hist, gate_start, g["refit_days"], model_cfg=champion_spec,
+            champion=champion,
         )
         cand = candidate[ctx.quantiles]
         champ_pred = pd.DataFrame(
@@ -910,6 +988,8 @@ def _run_day(ctx: Context, T) -> dict:
             "candidate",
             reason=reason,
             model_kind=champion_spec.get("kind"),
+            champion_version=champion,
+            **({"retry": retry} if rt.get("retry_while_open", False) else {}),
             **{
                 f"candidate_{scorer.key}": scorer.fmt(cand_s),
                 f"champion_{scorer.key}": scorer.fmt(champ_s),
@@ -926,6 +1006,7 @@ def _run_day(ctx: Context, T) -> dict:
             challenger = _register_evaluated(
                 ctx, T, spec, reason, cand, cand_s, champ_s,
                 files={**files, "predictions.csv": evidence.scores(ctx, cand, champion=champ_pred)} if files else None,
+                champion_version=champion,
             )
             store.event(
                 T.date(),
@@ -1070,7 +1151,10 @@ def propose_challenger(
             f"Chưa có ngày ngoài mẫu nào trong khoảng [{gate_start.date()}, {T.date()}) để chấm quality gate."
         )
 
-    candidate, files = evidence.evaluate(ctx, _backtest, hist, gate_start, g["refit_days"], model_cfg=candidate_model)
+    candidate, files = evidence.evaluate(
+        ctx, _backtest, hist, gate_start, g["refit_days"], model_cfg=candidate_model,
+        champion=champion,
+    )
     cand = candidate[ctx.quantiles]
     champ_pred = pd.DataFrame(
         ctx.registry.predict(champion, hist.loc[cand.index]),
@@ -1086,6 +1170,7 @@ def propose_challenger(
         "candidate",
         reason=reason,
         model_kind=candidate_model.get("kind"),
+        champion_version=champion,
         **{
             f"candidate_{ctx.scorer.key}": ctx.scorer.fmt(cand_s),
             f"champion_{ctx.scorer.key}": ctx.scorer.fmt(champ_s),
@@ -1103,6 +1188,7 @@ def propose_challenger(
         version = _register_evaluated(
             ctx, T, spec, reason, cand, cand_s, champ_s,
             files={**files, "predictions.csv": evidence.scores(ctx, cand, champion=champ_pred)} if files else None,
+            champion_version=champion,
         )
         ctx.store.event(
             T.date(),

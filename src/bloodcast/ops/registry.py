@@ -135,6 +135,9 @@ class Registry:
         evidence=None,
     ) -> str:
         """Train model trên `train` (đã bỏ dòng thiếu y), log lên MLflow, đăng ký phiên bản mới."""
+        if not FeatureModel.__module__.startswith("bloodcast."):
+            # The model is pickled under this name; outside this process nobody could load it.
+            raise RuntimeError(f"bloodcast was imported as {FeatureModel.__module__}; refusing to register a model")
         inner = spec.get("model", spec)  # quantile_set: tham số nằm ở model bên trong
         model_kind = str(inner.get("kind", inner.get("name", spec.get("kind"))))
         with mlflow.start_run(
@@ -185,7 +188,10 @@ class Registry:
             if metrics:
                 mlflow.log_metrics(metrics, model_id=info.model_id)
             mlflow.set_tag("model_version", str(info.registered_model_version))
-            if evidence:
+            if evidence:  # public data only: `evidence` is empty for hospital runs
+                from ..tracking import log_dataset
+
+                log_dataset(train, name="training data", context="training")
                 publish(self.client, run.info.run_id, {
                     **evidence, "training.csv": csv_bytes(train.rename_axis("date"), index=True),
                     "model.json": json_bytes({"model_id": info.model_id, "uri":f"models:/{info.model_id}",

@@ -95,7 +95,7 @@ retraining:
     refit_days: 7
     tolerance: 0.05                # CHƯA CÓ CĂN CỨ: ứng viên được phép kém champion tối đa 5% trên cửa sổ gate
   # 2 tuần trọn. Kiểm tra lại sau (notebooks/10_decision_hindsight.py): trên 2018, 4/5 quyết định promote / reject
-  # là đúng khi so hai model trên 90 ngày sau đó. Chưa so với độ dài khác.
+  # là đúng khi so hai model trên 90 ngày sau đó (quyết định 10/11 chỉ có 52 ngày trong 2018). Chưa so với độ dài khác.
   shadow_days: 14
 
 experiment: ops-public-zenodo-dev2018

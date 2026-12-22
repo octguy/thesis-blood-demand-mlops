@@ -198,8 +198,10 @@ def test_operations_default_to_the_development_year(monkeypatch):
     flows.main()
     defaults = {seen["config"]} | {
         inspect.signature(f.fn).parameters["config"].default
-        for f in (flows.bootstrap_flow, flows.challenger_flow, flows.retention_flow)
+        for f in (flows.bootstrap_flow, flows.retention_flow)
     }
+    # A candidate has no default configuration at all.
+    assert inspect.signature(flows.challenger_flow.fn).parameters["config"].default is inspect.Parameter.empty
     for path in defaults:
         with open(path, encoding="utf-8") as stream:
             assert yaml.safe_load(stream)["simulation"]["end"] == "2018-12-31"

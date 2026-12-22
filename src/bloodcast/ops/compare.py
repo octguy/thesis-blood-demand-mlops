@@ -142,6 +142,7 @@ def compare(output: Path):
         ("scheduled", None),
         ("adaptive_4", 4),
         ("adaptive_6", 6),
+        ("adaptive_6_retry", 6),
     ):
         out = root / policy
         out.mkdir()
@@ -161,6 +162,10 @@ def compare(output: Path):
             rt["schedule_days"] = None
         if threshold:
             ops["monitoring"]["rules"]["upper_misses"] = threshold
+        if policy == "adaptive_6_retry":
+            # Adaptive 6 plus: retry while the alert stays open, and count misses below the lower bound (report only).
+            rt["retry_while_open"] = True
+            ops["monitoring"]["rules"]["lower_misses"] = 6
         config = root / f"{policy}.yaml"
         config.write_text(yaml.safe_dump(ops, allow_unicode=True))
         metrics, rows = _replay(config, days, out)

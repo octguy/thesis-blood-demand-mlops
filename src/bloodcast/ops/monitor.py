@@ -100,6 +100,16 @@ def evaluate_rules(date, stats: dict, rules: dict) -> list[dict]:
             f"{misses} ngày có nhu cầu vượt cận trên đã phục vụ",
         )
 
+    lows = stats.get("lower_misses")
+    if lows is not None and rules.get("lower_misses") is not None and lows >= rules["lower_misses"]:
+        add(
+            "lower_misses",
+            "WARNING",
+            lows,
+            rules["lower_misses"],
+            f"{lows} ngày có nhu cầu thấp hơn cận dưới đã phục vụ",
+        )
+
     p = stats.get("psi_demand")
     if p is not None:
         if p > rules["psi_critical"]:

@@ -261,3 +261,12 @@ def test_grafana_prometheus_and_english_ops_ui_consistency():
         assert not vn_chars.search(text), (
             f"Unexpected Vietnamese text in English ops file: {rel}"
         )
+
+
+def test_lower_misses_rule_is_inclusive_optional_and_needs_a_full_window():
+    rules = {**RULES, "lower_misses": 6}
+    assert not [a for a in evaluate_rules("2018-01-28", {"lower_misses": 5}, rules) if a["rule"] == "lower_misses"]
+    (fired,) = [a for a in evaluate_rules("2018-01-28", {"lower_misses": 6}, rules) if a["rule"] == "lower_misses"]
+    assert fired["level"] == "WARNING" and fired["threshold"] == 6
+    assert not evaluate_rules("2018-01-28", {"lower_misses": 99}, RULES)  # absent setting: off
+    assert not evaluate_rules("2018-01-28", {"lower_misses": None}, rules)  # window not full
