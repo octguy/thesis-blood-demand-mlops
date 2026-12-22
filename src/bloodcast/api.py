@@ -692,6 +692,28 @@ def demo_propose(body: _ProposeBody) -> dict:
         raise HTTPException(400, str(exc)) from exc
 
 
+@app.post("/demo/rollback", include_in_schema=False, dependencies=[Depends(_require_presenter)])
+def demo_rollback() -> dict:
+    """Restore the previous Dev champion and pause automatic model changes."""
+    try:
+        return _demo_controller().rollback()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/demo/resume", include_in_schema=False, dependencies=[Depends(_require_presenter)])
+def demo_resume() -> dict:
+    """Allow automatic Dev model changes again."""
+    try:
+        return _demo_controller().resume()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
 @app.post("/demo/reset", include_in_schema=False, dependencies=[Depends(_require_presenter)])
 def demo_reset(body: _ResetBody | None = None) -> dict:
     """Reset the Dev replay back to day 1 (or jump cleanly to a preset milestone date)."""

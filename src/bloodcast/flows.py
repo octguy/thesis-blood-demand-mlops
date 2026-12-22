@@ -6,11 +6,13 @@ Flows:
     * mode="live":   evening of day D has actuals for D -> prepares forecast for D+1.
     * mode="demo":   advances one day per run across the replay window (e.g., Zenodo 2019).
 - `challenger_flow`: evaluates a candidate model/feature contract through the quality gate -> shadow.
+- `rollback_flow`, `pause_flow`, `resume_flow`: manual operator controls (`ops/controls.py`).
 
 Local run (ephemeral Prefect server):
     python -m bloodcast.flows bootstrap --config configs/public/ops_zenodo_daily.yaml
     python -m bloodcast.flows night --config configs/public/ops_zenodo_daily.yaml --mode demo
     python -m bloodcast.flows challenger --config configs/public/ops_zenodo_daily.yaml --candidate-config candidate.yaml
+    python -m bloodcast.flows rollback --config configs/public/ops_zenodo_daily.yaml --reason "..." --by "..."
 Serve deployments to Prefect UI:
     python -m bloodcast.flows serve --config configs/public/ops_zenodo_daily.yaml --mode demo --every-seconds 20
 """
@@ -27,6 +29,7 @@ from prefect import flow, get_run_logger, task
 from prefect.artifacts import create_markdown_artifact
 from prefect.cache_policies import NO_CACHE
 
+from .ops import controls
 from .ops.candidates import candidate_from_config
 from .ops.daily import bootstrap, load_context, propose_challenger, run_day
 
@@ -230,7 +233,7 @@ def challenger_flow(
     log = get_run_logger()
     ctx = _load(config)
     try:
-        with ctx.store.conn:
+        with ctx.store.write():
             res = propose_challenger(ctx, spec, reason=reason)
     finally:
         ctx.store.close()
@@ -266,11 +269,41 @@ def challenger_flow(
     return res
 
 
+def _control(config: str, action, **details) -> dict:
+    ctx = _load(config)
+    try:
+        result = action(ctx, **details)
+    finally:
+        ctx.store.close()
+    get_run_logger().info("%s: %s", action.__name__, result)
+    return result
+
+
+@flow(name="rollback")
+def rollback_flow(config: str, reason: str, operator: str) -> dict:
+    """Restore the previous champion from the next forecast and pause automatic model changes."""
+    return _control(config, controls.rollback, reason=reason, operator=operator)
+
+
+@flow(name="pause")
+def pause_flow(config: str, reason: str, operator: str) -> dict:
+    """Stop automatic retraining and promotion. Nightly forecasts continue."""
+    return _control(config, controls.pause, reason=reason, operator=operator)
+
+
+@flow(name="resume")
+def resume_flow(config: str, operator: str) -> dict:
+    """Allow automatic retraining and promotion again."""
+    return _control(config, controls.resume, operator=operator)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(
         description="Run or schedule the bloodcast operational loop with Prefect"
     )
-    p.add_argument("command", choices=["bootstrap", "night", "challenger", "serve"])
+    p.add_argument("command", choices=[
+        "bootstrap", "night", "challenger", "rollback", "pause", "resume", "serve",
+    ])
     p.add_argument("--config", default="configs/public/ops_zenodo_daily.yaml")
     p.add_argument(
         "--candidate-config",
@@ -279,9 +312,10 @@ def main() -> None:
     )
     p.add_argument(
         "--reason",
-        default="proposal",
-        help="challenger: proposal reason recorded in model events",
+        default="",
+        help="challenger, rollback, pause: reason recorded in model events",
     )
+    p.add_argument("--by", default="", help="rollback, pause, resume: who made the decision")
     p.add_argument(
         "--candidate-name", default="", help="Approved entry in a candidate catalog"
     )
@@ -314,8 +348,14 @@ def main() -> None:
             **params,
             candidate_config=a.candidate_config,
             candidate_name=a.candidate_name,
-            reason=a.reason,
+            reason=a.reason or "proposal",
         )
+    elif a.command == "rollback":
+        rollback_flow(**params, reason=a.reason, operator=a.by)
+    elif a.command == "pause":
+        pause_flow(**params, reason=a.reason, operator=a.by)
+    elif a.command == "resume":
+        resume_flow(**params, operator=a.by)
     else:
         from prefect import serve
 
@@ -338,6 +378,10 @@ def main() -> None:
                     "reason": "proposal",
                 },
             ),
+            # Reason and operator have no default, so the Prefect form asks for them.
+            rollback_flow.to_deployment(name="rollback", parameters=params),
+            pause_flow.to_deployment(name="pause", parameters=params),
+            resume_flow.to_deployment(name="resume", parameters=params),
             limit=1,  # never run two operational mutations concurrently on the same SQLite store
         )
 

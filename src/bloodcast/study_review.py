@@ -277,9 +277,12 @@ def _operations(client, snap, root, gates):
     challenger = pd.DataFrame(snap.get("challenger", []))
     for version, run in runs.items():
         p, m, t = run.data.params, run.data.metrics, run.data.tags
-        outcome = t.get("shadow_decision") or t.get("operational_status") or "recorded training"
+        # A later rollback overrides the shadow decision that promoted this version.
+        rolled_back = t.get("operational_status") if t.get("operational_status") == "rolled_back" else None
+        outcome = rolled_back or t.get("shadow_decision") or t.get("operational_status") or "recorded training"
         version_url = f"{root.rstrip('/')}/#/models/{quote(registered, safe='')}/versions/{quote(version, safe='')}"
-        verdict = {"promote": "Promoted", "reject": "Rejected", "pending": "Shadow in progress"}.get(
+        verdict = {"promote": "Promoted", "reject": "Rejected", "pending": "Shadow in progress",
+                   "shadow_abort": "Shadow stopped"}.get(
             outcome, outcome.replace("_", " ").capitalize()
         )
         notes = [f"**Verdict.** {verdict}. [Registry version {version}]({version_url})."]
@@ -343,6 +346,8 @@ def _operations(client, snap, root, gates):
             {
                 "pending": "Review the next matched shadow observations before a decision.",
                 "reject": "The incumbent was retained. Review the paired shadow scores before proposing another candidate.",
+                "rolled_back": "An operator restored the previous champion. Read the recorded reason before proposing this configuration again.",
+                "shadow_abort": "An operator stopped this shadow, so no promotion decision was made.",
                 "promote": "Review the promoted version’s scored days and warning intervals.",
             }.get(outcome, "Review matched daily observations and alerts for this version."),
             run_link(root, run, "Configuration and fitted-fold evidence", artifacts=True)

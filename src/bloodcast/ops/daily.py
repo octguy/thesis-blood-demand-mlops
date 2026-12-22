@@ -144,7 +144,7 @@ def sync_run_outcomes(ctx: Context, versions) -> None:
         active = version == state.get("challenger")
         decisions = ctx.store.query(
             """SELECT date, event, details FROM model_events
-               WHERE model_version=? AND event IN ('promote','reject') ORDER BY rowid DESC LIMIT 1""",
+               WHERE model_version=? AND event IN ('promote','reject','shadow_abort') ORDER BY rowid DESC LIMIT 1""",
             (version,),
         )
         decision = decisions[0] if decisions else {}
@@ -161,11 +161,12 @@ def sync_run_outcomes(ctx: Context, versions) -> None:
                     metrics["shadow_champion_pinball"], metrics["shadow_pinball"] = np.mean(pairs, axis=0)
             else:
                 tags["shadow_decision_date"] = decision["date"]
-                metrics.update(
-                    shadow_days=detail["shadow_days"],
-                    shadow_pinball=detail["challenger_pinball"],
-                    shadow_champion_pinball=detail["champion_pinball"],
-                )
+                metrics["shadow_days"] = detail["shadow_days"]
+                if detail["shadow_days"]:
+                    metrics.update(
+                        shadow_pinball=detail["challenger_pinball"],
+                        shadow_champion_pinball=detail["champion_pinball"],
+                    )
             if metrics["shadow_days"]:
                 span = ctx.store.query(
                     """SELECT MIN(date) AS first, MAX(date) AS last
@@ -180,7 +181,14 @@ def sync_run_outcomes(ctx: Context, versions) -> None:
         elif version == state["champion"]:
             status = "champion" if served["days"] else "champion_awaiting_actuals"
         else:
-            status = "rejected" if decision.get("event") == "reject" else "replaced"
+            restored = ctx.store.query(
+                """SELECT 1 FROM model_events WHERE event='rollback'
+                   AND json_extract(details, '$.replaced')=? LIMIT 1""",
+                (version,),
+            )
+            status = "rolled_back" if restored else {
+                "reject": "rejected", "shadow_abort": "shadow_aborted",
+            }.get(decision.get("event"), "replaced")
         tags["operational_status"] = status
         # Step zero keeps the latest timestamp authoritative even after a Dev rewind.
         now = time.time_ns() // 1_000_000
@@ -634,7 +642,7 @@ def _challenger_calibration(
 def run_day(ctx: Context, T) -> dict:
     """Một đêm vận hành, chuẩn bị cho ngày T. Trả về tóm tắt: dự báo, cảnh báo mới, sự kiện model."""
     # Prefect can retry on the same connection after an inference or training error.
-    with ctx.store.conn:
+    with ctx.store.write():
         return _run_day(ctx, T)
 
 
@@ -671,6 +679,8 @@ def _run_day(ctx: Context, T) -> dict:
     champion_spec = st.get("champion_spec") or ctx.ops["model"]
     challenger_spec = st.get("challenger_spec")
     champion, challenger = st["champion"], st["challenger"]
+    # Operator pause (ops/controls.py): keep forecasting and measuring, change no model.
+    paused = bool(st.get("automation_paused"))
     shadow_start = pd.Timestamp(st["shadow_start"]) if st["shadow_start"] else None
     shadow_scores = [tuple(x) for x in st["shadow_scores"]]
     champion_trained_until = pd.Timestamp(st["champion_trained_until"])
@@ -744,7 +754,8 @@ def _run_day(ctx: Context, T) -> dict:
 
             if cal:
                 for role, forecast in by_role.items():
-                    if forecast["served_lower"] is None:
+                    # After a rollback, yesterday's forecast came from the version that was removed.
+                    if forecast["served_lower"] is None or forecast["model_version"] != st[role]:
                         continue
                     cal_state[role] = calibration.update(
                         *cal_state[role],
@@ -780,8 +791,8 @@ def _run_day(ctx: Context, T) -> dict:
                 replace=True,
             )
 
-            if challenger and "challenger" in by_role:
-                ch = by_role["challenger"]
+            ch = by_role.get("challenger")
+            if challenger and ch and ch["model_version"] == challenger:
                 shadow_scores.append(
                     (c, scorer.day([ch["lower"], ch["forecast"], ch["upper"]], y_day))
                 )
@@ -833,7 +844,7 @@ def _run_day(ctx: Context, T) -> dict:
             incidents = refresh_incidents(incidents, fired, checked, y_day.date())
 
     # 3. Kết thúc shadow: promote hoặc reject. Hòa thì promote: challenger được train trên dữ liệu mới hơn.
-    if challenger and shadow_scores and len(shadow_scores) >= rt["shadow_days"]:
+    if not paused and challenger and shadow_scores and len(shadow_scores) >= rt["shadow_days"]:
         champ_s = float(np.mean([x[0] for x in shadow_scores]))
         chall_s = float(np.mean([x[1] for x in shadow_scores]))
         chall_kind = (challenger_spec or champion_spec).get("kind")
@@ -880,7 +891,7 @@ def _run_day(ctx: Context, T) -> dict:
         )
     )
 
-    if reason and challenger is None:
+    if reason and challenger is None and not paused:
         g = rt["gate"]
         hist = ctx.frame[ctx.frame.index < T].dropna(subset=["y"])
 

@@ -690,6 +690,11 @@ def _render_planning_view(
 
 
 def _render_alerts(state: dict, alerts: pd.DataFrame) -> None:
+    if paused := state.get("automation_paused"):
+        st.info(
+            f"Việc tự động đổi model đang tạm dừng từ {pd.Timestamp(paused['since']):%d/%m/%Y} "
+            f"({paused['operator']}: {paused['reason']}). Dự báo vẫn chạy mỗi ngày."
+        )
     st.subheader("Cảnh báo đang mở")
     incidents = state.get("incidents") or []
     active = state.get("active_alerts") or []

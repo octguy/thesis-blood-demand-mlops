@@ -10,7 +10,7 @@ Bảng:
                  covered: thực tế nằm trong khoảng của model; served_covered: trong khoảng phục vụ)
 - alerts:        cảnh báo sinh ra bởi các quy tắc giám sát
 - incident_history: trạng thái cảnh báo đang mở tại thời điểm phát hành từng dự báo
-- model_events:  train, quality gate, chạy shadow, promote, reject
+- model_events:  train, quality gate, chạy shadow, promote, reject, và can thiệp thủ công (rollback, pause, resume)
 - state:         trạng thái vận hành giữa các đêm (champion, challenger, shadow, lần train cuối...),
                  để mỗi đêm là một lần chạy độc lập do scheduler gọi
 """
@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 SCHEMA = """
@@ -66,6 +67,14 @@ class Store:
             path.unlink()
         self.conn = sqlite3.connect(path)
         self.conn.executescript(SCHEMA)
+
+    @contextmanager
+    def write(self):
+        """Hold the write lock from the first read, so no other writer can act on the same state."""
+        if not self.conn.in_transaction:
+            self.conn.execute("BEGIN IMMEDIATE")
+        with self.conn:
+            yield
 
     def insert(self, table: str, row: dict, replace: bool = False) -> None:
         cols = ", ".join(row)

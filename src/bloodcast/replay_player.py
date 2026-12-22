@@ -15,6 +15,10 @@ EVENT = {
     "gate_fail": "Quality gate: FAIL",
     "promote": "Promote → Champion",
     "reject": "Reject (giữ Champion)",
+    "rollback": "Rollback → Champion trước",
+    "shadow_abort": "Dừng shadow",
+    "pause": "Tạm dừng tự động",
+    "resume": "Bật lại tự động",
 }
 
 
@@ -167,6 +171,27 @@ def _render_lab_controls(get, client, rules, demo_controls: bool) -> None:
                         f"(Champion `v{res.get('champion')}`)."
                     )
                     st.session_state.pop("demo_error", None)
+                except (httpx.HTTPError, KeyError, RuntimeError, ValueError) as exc:
+                    st.session_state["demo_error"] = str(exc)
+                st.rerun()
+
+        paused = state.get("automation_paused")
+        replaced = state.get("champion") != state.get("initial_version")
+        if paused or replaced:
+            st.divider()
+            if paused:
+                st.caption("Đang tạm dừng train lại và promote. Dự báo vẫn chạy mỗi ngày.")
+            path, label = (
+                ("/demo/resume", "Bật lại tự động") if paused else ("/demo/rollback", "Quay về Champion trước")
+            )
+            if st.button(label, width="stretch"):
+                try:
+                    res = post(client, path)
+                    st.session_state["demo_notice"] = (
+                        "Đã bật lại train và promote tự động." if paused else
+                        f"Đã quay về Champion `v{res['restored']}` từ dự báo ngày {res['effective_from']}. "
+                        "Train lại và promote đang tạm dừng."
+                    )
                 except (httpx.HTTPError, KeyError, RuntimeError, ValueError) as exc:
                     st.session_state["demo_error"] = str(exc)
                 st.rerun()

@@ -21,6 +21,7 @@ from typing import Any
 import pandas as pd
 import yaml
 
+from . import controls
 from .daily import (
     Context,
     _publish_aliases,
@@ -457,6 +458,15 @@ class DemoController:
                 "champion": st.get("champion"),
                 "challenger": st.get("challenger"),
             }
+
+    def rollback(self) -> dict[str, Any]:
+        """Restore the previous Dev champion and pause automatic model changes."""
+        with self._lock, self._borrow_ctx_unlocked() as ctx:
+            return controls.rollback(ctx, reason="trình diễn", operator="Người trình bày")
+
+    def resume(self) -> dict[str, Any]:
+        with self._lock, self._borrow_ctx_unlocked() as ctx:
+            return controls.resume(ctx, operator="Người trình bày")
 
     def propose(
         self,

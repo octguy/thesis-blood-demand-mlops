@@ -124,6 +124,22 @@ def test_engineer_review_handles_null_decision_details(tmp_path, details):
     assert ("Previous champion" in note) == (details == '{"replaced": "1"}')
 
 
+@pytest.mark.parametrize("tags, verdict", [
+    ({"shadow_decision": "promote", "operational_status": "rolled_back"}, "Rolled back"),
+    ({"shadow_decision": "shadow_abort", "operational_status": "shadow_aborted"}, "Shadow stopped"),
+])
+def test_engineer_review_reports_manual_decisions(tmp_path, tags, verdict):
+    client = mlflow.MlflowClient(tracking_uri=f"sqlite:///{tmp_path}/tracking.db")
+    exp = client.create_experiment("training", artifact_location=(tmp_path / "training").as_uri())
+    initial, candidate = client.create_run(exp), client.create_run(exp)
+    for key, value in tags.items():
+        client.set_tag(candidate.info.run_id, key, value)
+    publish_review(client, "", snapshots=[_review_snapshot(tmp_path / "s.json", initial, candidate, None)])
+    note = client.get_run(candidate.info.run_id).data.tags["mlflow.note.content"]
+    assert f"**Verdict.** {verdict}." in note
+    assert "Review the promoted version" not in note
+
+
 @pytest.mark.parametrize("linkage", ["legacy", "ambiguous", "identified", "explicit", "contradictory"])
 def test_engineer_review_links_same_day_gate_by_training_evidence(tmp_path, monkeypatch, linkage):
     client = mlflow.MlflowClient(tracking_uri=f"sqlite:///{tmp_path}/tracking.db")

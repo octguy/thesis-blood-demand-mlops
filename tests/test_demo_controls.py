@@ -6,6 +6,7 @@ import hashlib
 import json
 import runpy
 import shutil
+import sqlite3
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -173,7 +174,7 @@ def test_public_cannot_control_demo(monkeypatch):
     assert not client.get("/envs").json()["demo_controls"]
     monkeypatch.setenv("BLOODCAST_PRESENTER_KEY", "presenter-only")
     for headers in ({}, {"Authorization": "Bearer invalid"}):
-        for action in ("step", "reset", "propose", "next-event"):
+        for action in ("step", "reset", "propose", "next-event", "rollback", "resume"):
             assert client.post(f"/demo/{action}", json={}, headers=headers).status_code == 403
         assert client.get("/demo/presets", headers=headers).status_code == 403
     assert "presenter-only" not in client.get("/envs").text
@@ -232,6 +233,36 @@ def test_dual_db_isolation_step_propose_and_reset(dual_env, monkeypatch):
 
     # Production SQLite database must remain byte-for-byte untouched
     assert _sha256(dual_env["prod_db"]) == prod_hash_before
+
+
+def test_presenter_can_roll_back_and_resume_dev_only(dual_env, monkeypatch):
+    monkeypatch.setenv("BLOODCAST_DB", str(dual_env["prod_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_DB", str(dual_env["dev_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_SEED_DB", str(dual_env["seed_db"]))
+    monkeypatch.setenv("BLOODCAST_DEV_CONFIG", str(dual_env["cfg"]))
+    monkeypatch.setenv("BLOODCAST_DEMO_CONTROLS", "1")
+    before = _sha256(dual_env["prod_db"])
+    client = TestClient(api_mod.app, headers={"Authorization": "Bearer test-presenter"})
+
+    refused = client.post("/demo/rollback")
+    assert refused.status_code == 400 and "phiên bản trước" in refused.json()["detail"]
+    client.post("/demo/step", json={"days": 2})
+    candidate = {
+        "kind": "gradient_boosting", "status": "approved",
+        "params": {"max_iter": 15, "random_state": 0}, "columns": ["lag_1", "lag_7"],
+    }
+    assert client.post("/demo/propose", json={"candidate_model": candidate}).json()["passed"]
+    store = api_mod._demo_controller().dev_db_path
+    with sqlite3.connect(store) as conn:
+        conn.execute("UPDATE state SET value=? WHERE key='shadow_scores'", (json.dumps([[5, 1]] * 7),))
+    assert client.post("/demo/step", json={"days": 1}).json()["champion"] == "2"
+
+    assert client.post("/demo/rollback").json()["restored"] == "1"
+    state = client.get("/state", params={"env": "dev"}).json()
+    assert state["champion"] == "1" and state["automation_paused"]
+    assert client.post("/demo/resume").status_code == 200
+    assert client.get("/state", params={"env": "dev"}).json()["automation_paused"] is None
+    assert _sha256(dual_env["prod_db"]) == before
 
 
 # ---------------------------------------------------------------------------
@@ -606,6 +637,21 @@ def test_dashboard_defaults_to_live_and_isolates_recorded_demo(monkeypatch):
     next(b for b in app.button if b.label == "Mới nhất").click().run()
     assert requests[-1] == ("/snapshot", "dev")
     assert not app.exception
+
+
+def test_operations_tab_says_when_model_changes_are_paused():
+    from streamlit.testing.v1 import AppTest
+
+    def page():
+        import pandas as pd
+
+        from bloodcast.dashboard import _render_alerts
+
+        paused = {"since": "2018-05-02", "reason": "kiểm tra số liệu", "operator": "Lan"}
+        _render_alerts({"automation_paused": paused}, pd.DataFrame())
+
+    text = AppTest.from_function(page).run().info[0].value
+    assert all(part in text for part in ("02/05/2018", "kiểm tra số liệu", "Lan"))
 
 
 def test_running_timeline_leaves_seek_widget_stable():
