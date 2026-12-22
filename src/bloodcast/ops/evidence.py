@@ -68,6 +68,12 @@ def trace_policy(ops):
     return rate, "keep" if days is None else "inference-30d"
 
 
+def _tag_retention(client, experiment, wanted):
+    """`keep` is final: a default or older configuration never makes kept traces deletable again."""
+    if experiment.tags.get(RETENTION_TAG) not in ("keep", wanted):
+        client.set_experiment_tag(experiment.experiment_id, RETENTION_TAG, wanted)
+
+
 def auxiliary_experiment(ctx, suffix):
     client = ctx.registry.client
     tags = {RETENTION_TAG: trace_policy(ctx.ops)[1]} if suffix == "inference" else None
@@ -75,8 +81,8 @@ def auxiliary_experiment(ctx, suffix):
     name = f"{base}-{suffix}"
     experiment = client.get_experiment_by_name(name)
     if experiment is not None:
-        if tags and experiment.tags.get(RETENTION_TAG) != tags[RETENTION_TAG]:
-            client.set_experiment_tag(experiment.experiment_id, RETENTION_TAG, tags[RETENTION_TAG])
+        if tags:
+            _tag_retention(client, experiment, tags[RETENTION_TAG])
         return experiment.experiment_id
     parent = client.get_experiment_by_name(base)
     uri = parent.artifact_location
@@ -90,6 +96,8 @@ def auxiliary_experiment(ctx, suffix):
         experiment = client.get_experiment_by_name(name)
         if experiment is None:
             raise
+        if tags:  # another process created it, maybe under another configuration
+            _tag_retention(client, experiment, tags[RETENTION_TAG])
         return experiment.experiment_id
 
 

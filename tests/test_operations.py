@@ -506,6 +506,25 @@ def test_night_log_records_each_attempt_outside_the_nights_own_transaction(tmp_p
     store.close()
 
 
+def test_a_process_killed_after_the_commit_leaves_a_success_without_an_end(tmp_path):
+    path = tmp_path / "ops.db"
+    store = Store(path)
+    attempt = store_mod.night_started(path, "2019-01-01", "flow-1")
+    with store.write():
+        store_mod.night_committed(store, attempt)
+    unlogged = ("late", "2026-01-01T00:00:00+00:00", "2019-01-02", "flow-1", 0.0)  # its start row was never written
+    with store.write():
+        store_mod.night_committed(store, unlogged)
+    assert store_mod.close_stale_attempts(path) == 0
+    rows = store.query("SELECT * FROM night_runs ORDER BY rowid")
+    assert [(r["status"], r["finished_at"], r["flow_run_id"]) for r in rows] == [("ok", None, "flow-1")] * 2
+    assert all("end not recorded" in r["error_message"] for r in rows)
+    store_mod.night_finished(path, attempt)
+    done = store.query("SELECT * FROM night_runs ORDER BY rowid")[0]
+    assert done["status"] == "ok" and done["finished_at"] and done["error_message"] is None
+    store.close()
+
+
 def test_night_log_never_hides_the_original_error_or_fails_a_good_night(tmp_path, monkeypatch):
     store = Store(tmp_path / "ops.db")
     ctx = SimpleNamespace(store=store)

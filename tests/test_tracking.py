@@ -367,6 +367,47 @@ def test_kept_traces_are_never_deleted(tmp_path, monkeypatch, capsys):
     client.delete_traces.assert_not_called()
 
 
+def test_a_config_that_keeps_traces_beats_a_stale_tag(tmp_path, monkeypatch):
+    import yaml
+
+    from bloodcast import flows
+
+    client, log = Mock(), Mock()
+    client.get_experiment_by_name.return_value = SimpleNamespace(
+        experiment_id="9", tags={"bloodcast.trace_retention": "inference-30d"})
+    monkeypatch.setattr(flows, "MlflowClient", lambda *_: client)
+    monkeypatch.setattr(flows, "get_run_logger", lambda: log)
+    config = tmp_path / "ops.yaml"
+    config.write_text(yaml.safe_dump({"experiment": "prod", "mlflow_tracking_uri": "sqlite:///unused.db",
+                                      "tracing": {"retention_days": None}}))
+    assert flows.retention_flow.fn(str(config)) == 0
+    assert "kept" in str(log.info.call_args)
+    client.delete_traces.assert_not_called()
+
+
+@pytest.mark.parametrize("tag, tracing, lost_race, after", [
+    ("keep", None, False, "keep"),  # an older configuration never unprotects kept traces
+    ("keep", None, True, "keep"),
+    ("inference-30d", {"retention_days": None}, False, "keep"),
+    ("inference-30d", {"retention_days": None}, True, "keep"),
+    ("inference-30d", None, False, "inference-30d"),
+])
+def test_the_retention_tag_only_moves_towards_keeping(tag, tracing, lost_race, after):
+    from bloodcast.ops.evidence import auxiliary_experiment
+
+    experiment = SimpleNamespace(experiment_id="9", tags={"bloodcast.trace_retention": tag})
+    parent = SimpleNamespace(artifact_location="mlflow-artifacts:/1")
+    seen = iter([None, parent, experiment] if lost_race else [experiment])
+    client = Mock()
+    client.get_experiment_by_name.side_effect = lambda _: next(seen)
+    client.create_experiment.side_effect = mlflow.exceptions.MlflowException("exists")
+    client.set_experiment_tag.side_effect = lambda _, key, value: experiment.tags.update({key: value})
+    ctx = SimpleNamespace(ops={"experiment": "prod", **({"tracing": tracing} if tracing else {})},
+                          registry=SimpleNamespace(client=client))
+    assert auxiliary_experiment(ctx, "inference") == "9"
+    assert experiment.tags["bloodcast.trace_retention"] == after
+
+
 def test_scheduled_retention_targets_only_the_configured_inference_experiment(tmp_path, monkeypatch):
     import yaml
     from mlflow import MlflowClient

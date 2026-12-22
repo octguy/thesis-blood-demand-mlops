@@ -350,9 +350,21 @@ def trace_work(name, *, enabled, run_id=None, attributes=None, destination=None)
             span_context.__exit__(None, None, None)
 
 
+def _traces_forecast(trace, row):
+    """Whether this stored trace is the inference that issued this forecast row."""
+    spans = [s for s in trace.data.spans if s.name == "forecast inference"]
+    if len(spans) != 1 or spans[0].status.status_code == "ERROR":
+        return False
+    seen = spans[0].attributes
+    keys = ["target_date", "role", "model_version"]
+    keys += [k for k in ("flow_run_id", "attempt_id") if row.get(k)]  # unknown for a night run outside Prefect
+    return all(str(seen.get(k)) == str(row[k]) for k in keys)
+
+
 def trace_gaps(client, forecasts):
-    """(day, role) of every committed forecast whose trace cannot be read back from MLflow. Opening a span proves
-    nothing: `trace_work` drops errors, so only the stored trace counts."""
+    """(day, role) of every committed forecast without its own trace on MLflow. Opening a span proves nothing:
+    `trace_work` drops errors, so only the stored trace counts, and only if it names this day, role, version, flow
+    run and attempt. A row carries `attempt_id` when the caller knows which attempt issued it."""
     import mlflow
 
     with suppress(Exception):
@@ -360,7 +372,8 @@ def trace_gaps(client, forecasts):
     gaps = []
     for row in forecasts:
         try:
-            found = bool(row["trace_id"]) and client.get_trace(row["trace_id"], display=False) is not None
+            trace = client.get_trace(row["trace_id"], display=False) if row["trace_id"] else None
+            found = trace is not None and _traces_forecast(trace, row)
         except Exception:  # noqa: BLE001 - missing or unreadable is the same gap
             found = False
         if not found:

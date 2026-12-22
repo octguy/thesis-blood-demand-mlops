@@ -287,6 +287,116 @@ def test_a_retried_night_names_the_trace_of_the_successful_attempt(ops_config, m
     ctx.store.close()
 
 
+@pytest.mark.parametrize("full", [True, False])
+def test_an_unreachable_trace_destination_is_reported(ops_config, monkeypatch, caplog, full):
+    from bloodcast.ops import evidence
+
+    original = evidence.auxiliary_experiment
+
+    def down(ctx, suffix):
+        if suffix == "inference":
+            raise mlflow.exceptions.MlflowException("MLflow is down")
+        return original(ctx, suffix)
+
+    monkeypatch.setattr(evidence, "auxiliary_experiment", down)
+    tracing = {"inference_sample_rate": 1.0, "retention_days": None} if full else {}
+    ctx = _traced(ops_config[0], monkeypatch, **tracing)
+    bootstrap(ctx, "2019-01-01")
+    with caplog.at_level("WARNING"):
+        run_day(ctx, "2019-01-01")
+    assert ctx.store.get_state()["last_run_day"] == "2019-01-01"
+    lost = [r.getMessage() for r in caplog.records if "no trace" in r.getMessage()]
+    assert len(lost) == full and all("2019-01-01 champion" in m for m in lost)
+    ctx.store.close()
+
+
+def test_a_trace_of_another_forecast_is_a_gap(ops_config, monkeypatch):
+    from bloodcast.tracking import trace_gaps
+
+    ctx = _traced(ops_config[0], monkeypatch, inference_sample_rate=1.0, retention_days=None)
+    bootstrap(ctx, "2019-01-01")
+    ctx.flow_run_id = "flow-1"
+    run_day(ctx, "2019-01-01")
+    _shadow(ctx, "2019-01-02")
+    run_day(ctx, "2019-01-02")
+    first, champion, challenger = ctx.store.query("SELECT * FROM forecasts ORDER BY target_date, role DESC")
+    assert (champion["role"], challenger["role"]) == ("champion", "challenger")
+    client = ctx.registry.client
+    where = lambda row: (row["target_date"], row["role"])  # noqa: E731
+    assert trace_gaps(client, [first, challenger, champion]) == []
+    for one, two in ((first, champion), (champion, challenger)):  # swapped between days, then between roles
+        swapped = [{**one, "trace_id": two["trace_id"]}, {**two, "trace_id": one["trace_id"]}]
+        assert trace_gaps(client, swapped) == [where(one), where(two)]
+    assert trace_gaps(client, [first, {**champion, "trace_id": first["trace_id"]}]) == [where(champion)]  # reused
+    for key in ("model_version", "flow_run_id"):
+        assert trace_gaps(client, [{**first, key: "another"}]) == [where(first)]
+    ctx.store.close()
+
+
+def test_two_attempts_of_one_flow_are_told_apart(ops_config, monkeypatch):
+    from bloodcast import flows
+    from bloodcast.ops import calibration
+    from bloodcast.tracking import trace_gaps
+
+    ctx = _traced(ops_config[0], monkeypatch, inference_sample_rate=1.0, retention_days=None)
+    bootstrap(ctx, "2019-01-01")
+    serve, failed = calibration.serve, []
+
+    def once(*args):
+        if not failed:
+            failed.append(1)
+            raise RuntimeError("after inference")
+        return serve(*args)
+
+    monkeypatch.setattr(calibration, "serve", once)
+    with pytest.raises(RuntimeError, match="after inference"):
+        flows.night.fn(ctx, "2019-01-01")
+    flows.night.fn(ctx, "2019-01-01")
+    lost, kept = ctx.store.query("SELECT attempt_id, status FROM night_runs ORDER BY rowid")
+    assert (lost["status"], kept["status"]) == ("failed", "ok")
+    (row,) = ctx.store.query("SELECT * FROM forecasts")
+    client = ctx.registry.client
+    mlflow.flush_trace_async_logging()
+    traces = client.search_traces(locations=[client.get_experiment_by_name("ops-test-inference").experiment_id])
+    (failed_trace,) = [t.info.trace_id for t in traces if t.info.trace_id != row["trace_id"]]
+    row["attempt_id"] = kept["attempt_id"]
+    assert trace_gaps(client, [row]) == []
+    assert trace_gaps(client, [{**row, "trace_id": failed_trace}]) == [("2019-01-01", "champion")]
+    ctx.store.close()
+
+
+@pytest.mark.parametrize("committed", [True, False])
+def test_a_cancelled_night_is_judged_by_its_commit(ops_config, monkeypatch, committed):
+    from bloodcast import flows
+    from bloodcast.ops import daily
+
+    ctx = load_context(ops_config[0])
+    bootstrap(ctx, "2019-01-01")
+
+    def cancelled(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:  # after the commit, or while the night is still open
+        patch.setattr(daily, "flush_run_outcomes" if committed else "_commit", cancelled)
+        with pytest.raises(KeyboardInterrupt):
+            flows.night.fn(ctx, "2019-01-01")
+    issued = "SELECT * FROM forecasts WHERE target_date='2019-01-01'"
+    log = "SELECT status, error_message FROM night_runs ORDER BY rowid"
+    before = ctx.store.query(issued)
+    assert len(before) == committed
+    assert [r["status"] for r in ctx.store.query(log)] == ["ok" if committed else "failed"]
+    if committed:
+        assert "KeyboardInterrupt" in ctx.store.query(log)[0]["error_message"]
+        with pytest.raises(ValueError):  # a retry of an issued night is not a second success
+            flows.night.fn(ctx, "2019-01-01")
+        assert ctx.store.query(issued) == before
+        assert [r["status"] for r in ctx.store.query(log)] == ["ok", "failed"]
+    else:
+        flows.night.fn(ctx, "2019-01-01")
+        assert [r["status"] for r in ctx.store.query(log)] == ["failed", "ok"]
+    ctx.store.close()
+
+
 def test_a_model_that_cannot_be_loaded_fails_the_night(ops_config, monkeypatch):
     ctx = _traced(ops_config[0], monkeypatch, inference_sample_rate=1.0, retention_days=None)
     bootstrap(ctx, "2019-01-01")

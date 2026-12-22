@@ -57,6 +57,7 @@ from . import privacy
 from .ops import controls
 from .ops.candidates import candidate_from_config
 from .ops.daily import bootstrap, load_context, propose_challenger, run_day
+from .ops.evidence import trace_policy
 from .ops.store import close_stale_attempts, export_zip, night_finished, night_started
 from .tracking import prune_inference_traces
 
@@ -83,11 +84,14 @@ def night(ctx, day: str) -> dict:
     ctx.flow_run_id = run_id
     if path is not None:
         attempt = night_started(path, day, run_id)
+    ctx.attempt = attempt
     try:
         result = run_day(ctx, day)
     except BaseException as exc:
         night_finished(path, attempt, exc)
         raise
+    finally:
+        ctx.attempt = None
     night_finished(path, attempt)
     return result
 
@@ -550,6 +554,9 @@ def retention_flow(config: str = "configs/public/ops_zenodo_dev2018.yaml") -> in
     if client.get_experiment_by_name(name) is None:
         get_run_logger().info("No inference traces to prune: %s does not exist.", name)
         return None
+    if trace_policy(ops)[1] == "keep":  # the experiment may still carry an older tag until the next night loads
+        get_run_logger().info("Traces of %s are kept by the configuration: nothing deleted.", name)
+        return 0
     cutoff, count = prune_inference_traces(client, name, apply=True)
     if cutoff is None:
         get_run_logger().info("Traces of %s are kept: nothing deleted.", name)

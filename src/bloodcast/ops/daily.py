@@ -25,7 +25,6 @@ import json
 import logging
 import os
 import time
-from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from random import random
@@ -59,7 +58,7 @@ from .candidates import validate_candidate
 from .monitor import evaluate_rules, psi
 from .registry import Registry
 from .scoring import QuantileScore
-from .store import Store, _now
+from .store import Store, _now, night_committed
 
 
 @dataclass
@@ -82,6 +81,7 @@ class Context:
     # Dòng nguồn như đã nhận (ngày, nhu cầu, cột ngoại sinh đang dùng), chưa điền ngày thiếu.
     source_rows: pd.DataFrame | None = None
     flow_run_id: str | None = None  # lượt chạy Prefect của đêm này, do task `night` gán
+    attempt: tuple | None = None  # lần chạy đang ghi trong night_runs (store.night_started), do task `night` gán
 
 
 IMPUTE_RULE = "same weekday last week, else previous day"  # pipeline._series_frame
@@ -436,10 +436,12 @@ def load_context(
     )
     if os.getenv("BLOODCAST_TRACE_PUBLIC") == "1" and evidence.public(ctx):
         ctx.registry.trace_enabled = True
-        with suppress(mlflow.exceptions.MlflowException, OSError):
+        try:
             ctx.inference_trace_destination = MlflowExperimentLocation(
                 experiment_id=evidence.auxiliary_experiment(ctx, "inference")
             )
+        except (mlflow.exceptions.MlflowException, OSError):  # each night then reports its missing traces
+            logging.getLogger(__name__).warning("Forecast traces have no destination on MLflow", exc_info=True)
     if sync_aliases:
         _publish_aliases(ctx)
         flush_run_outcomes(ctx)
@@ -787,12 +789,14 @@ def run_day(ctx: Context, T) -> dict:
 
 def _warn_missing_traces(ctx: Context, T) -> None:
     """After the night is committed: say which of its forecasts have no trace. Never fails the night."""
-    if ctx.inference_trace_destination is None:
+    if not ctx.registry.trace_enabled:  # private data, or tracing not asked for
         return
     try:
         rows = ctx.store.query(
-            "SELECT target_date, role, trace_id FROM forecasts WHERE target_date = ?", (str(pd.Timestamp(T).date()),)
+            "SELECT target_date, role, model_version, flow_run_id, trace_id FROM forecasts WHERE target_date = ?",
+            (str(pd.Timestamp(T).date()),),
         )
+        rows = [{**r, "attempt_id": ctx.attempt[0] if ctx.attempt else None} for r in rows]
         if evidence.trace_policy(ctx.ops)[0] < 1:  # not sampled is not missing
             rows = [r for r in rows if r["trace_id"]]
         gaps = trace_gaps(ctx.registry.client, rows)
@@ -1149,7 +1153,7 @@ def _run_day(ctx: Context, T) -> dict:
                 destination=ctx.inference_trace_destination,
                 attributes={
                     "model_version": version, "role": role, "target_date": str(T.date()),
-                    "flow_run_id": ctx.flow_run_id or "",
+                    "flow_run_id": ctx.flow_run_id or "", "attempt_id": ctx.attempt[0] if ctx.attempt else "",
                 },
             ) as span:
                 lo, mid, hi = (float(v) for v in registry.predict(version, row)[0])
@@ -1232,6 +1236,8 @@ def _run_day(ctx: Context, T) -> dict:
             "step_seconds": json.dumps(step.seconds),
         },
     )
+    if ctx.attempt:
+        night_committed(store, ctx.attempt)
     _commit(
         ctx,
         st.get("aliases_pending", False)

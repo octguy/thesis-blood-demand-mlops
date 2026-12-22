@@ -188,7 +188,8 @@ class Store:
 
 # --- Nhật ký các lần chạy đêm (night_runs) --------------------------------------------------------------------
 # Mỗi lần thử chạy một đêm có một dòng, ghi bằng kết nối riêng ngoài giao dịch của đêm: dòng "started" được ghi
-# trước khi chạy, rồi cập nhật thành "ok" hoặc "failed" sau khi đêm đã commit hoặc rollback. Tiến trình bị giết đột
+# trước khi chạy, rồi cập nhật thành "ok" hoặc "failed" sau khi đêm đã commit hoặc rollback. Riêng "ok" còn được ghi
+# ngay trong giao dịch của đêm (`night_committed`): bị hủy sau khi commit thì lần đó vẫn là "ok". Tiến trình bị giết đột
 # ngột để lại dòng "started" không bao giờ hoàn tất; `close_stale_attempts` đóng nó trước đêm kế tiếp, không bịa giờ
 # kết thúc. Mỗi ngày dự báo có đúng một dòng "ok". Ghi nhật ký lỗi không bao giờ che lỗi gốc hay làm hỏng đêm tốt.
 
@@ -261,6 +262,22 @@ def night_started(path: str | Path, forecast_date: str, flow_run_id: str | None 
     return attempt, began, str(forecast_date), flow_run_id, time.monotonic()
 
 
+def night_committed(store: Store, started: tuple) -> None:
+    """Mark this attempt successful inside the night's own transaction, so the outcome and the forecast it issued are
+    committed or rolled back together. A process stopped after the commit leaves an "ok" row without an end."""
+    attempt, began, forecast_date, flow_run_id, _ = started
+    note = "forecast committed; end not recorded"  # `night_finished` clears it
+    done = store.conn.execute(
+        "UPDATE night_runs SET status = 'ok', error_class = NULL, error_message = ? WHERE attempt_id = ?",
+        (note, attempt),
+    )
+    if done.rowcount == 0:  # the start row could not be written
+        store.conn.execute(
+            "INSERT INTO night_runs (attempt_id, forecast_date, started_at, status, error_message, flow_run_id)"
+            " VALUES (?, ?, ?, 'ok', ?, ?)", (attempt, forecast_date, began, note, flow_run_id),
+        )
+
+
 def night_finished(path: str | Path, started: tuple | None, error: BaseException | None = None) -> None:
     import logging
     import time
@@ -279,6 +296,10 @@ def night_finished(path: str | Path, started: tuple | None, error: BaseException
         conn = sqlite3.connect(path, timeout=NIGHT_LOG_END_TIMEOUT_SECONDS)
         try:
             with conn:
+                if error is not None and conn.execute(
+                    "SELECT 1 FROM night_runs WHERE attempt_id = ? AND status = 'ok'", (attempt,)
+                ).fetchone():  # stopped after its forecast was committed: the night itself succeeded
+                    values = (*values[:2], "ok", None, f"forecast committed; then {type(error).__name__}")
                 done = conn.execute(
                     "UPDATE night_runs SET finished_at=?, seconds=?, status=?, error_class=?, error_message=?"
                     " WHERE attempt_id=?", (*values, attempt),

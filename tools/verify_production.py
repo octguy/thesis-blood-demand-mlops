@@ -139,6 +139,70 @@ def nn(v):
     return None if v is None or (isinstance(v, float) and math.isnan(v)) else v
 
 
+def said(v) -> bool:
+    return isinstance(v, str) and v != ""
+
+
+def json_object(text):
+    """The JSON object in this cell, or None when it holds anything else."""
+    try:
+        value = json.loads(text) if isinstance(text, str) else None
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def utc(value) -> pd.Timestamp:
+    """A stored real time. Raises ValueError when it is not one, or does not say its time zone."""
+    at = pd.Timestamp(value) if said(value) else pd.NaT
+    if at is pd.NaT or at.tzinfo is None:
+        raise ValueError(f"{value!r} is not a time with a zone")
+    return at
+
+
+def usable_spec(spec) -> bool:
+    """Whether a stored model specification has the shape retraining needs."""
+    return (isinstance(spec, dict)
+            and (isinstance(spec.get("kind", spec.get("name")), str) or isinstance(spec.get("model"), dict))
+            and isinstance(spec.get("params"), (dict, type(None)))
+            and isinstance(spec.get("columns"), (list, type(None))))
+
+
+def is_initial_promotion(event, state) -> bool:
+    """The first champion never had a rival, so only this promotion may lack shadow scores."""
+    return (event["event"] == "promote" and event["det"].get("reason") == "initial champion"
+            and str(event["model_version"]) == str(state["initial_version"]) and event["date"] == state["ops_start"])
+
+
+def abandoned_versions(state) -> tuple[dict, str]:
+    """({version: entry}, what is wrong with the list or "") of the versions a failed attempt left on MLflow."""
+    out = {}
+    entries = state.get("abandoned_versions") or []
+    if not isinstance(entries, list):
+        return {}, "abandoned_versions is not a list"
+    for entry in entries:
+        ok = isinstance(entry, dict) and all(said(entry.get(k)) for k in ("version", "run_id", "as_of"))
+        if not ok or not entry["version"].isdigit() or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", entry["as_of"]):
+            return out, f"abandoned_versions holds an unusable entry {entry!r}"
+        if entry["version"] in out:
+            return out, f"v{entry['version']} is listed as abandoned twice"
+        out[entry["version"]] = entry
+    return out, ""
+
+
+SUCCESS = ("ok", "success", "succeeded", "completed", "complete", "finished", "done")
+
+
+def night_columns(nights) -> tuple:
+    """(day column, status column) of the attempt log, found by name; None for one that is absent."""
+    return (next((c for c in ("target_date", "forecast_date", "night", "day", "date") if c in nights.columns), None),
+            next((c for c in ("status", "outcome", "result") if c in nights.columns), None))
+
+
+def successful(nights, status_col):
+    return nights[nights[status_col].astype(str).str.lower().isin(SUCCESS)]
+
+
 # ----------------------------------------------------------------------------------------------- raw source
 def find_file(path: str, anchor: Path) -> Path:
     p = Path(path)
@@ -385,6 +449,24 @@ def production_runs(uri: str, experiment_names: list[str]) -> list[dict]:
     return out
 
 
+def registered_runs(uri: str, model: str) -> dict[str, str]:
+    """{version: run ID} of the registered model, from the registry itself. Same two kinds of `uri`."""
+    if uri.startswith("sqlite:///"):
+        con = sqlite3.connect(f"file:{uri.removeprefix('sqlite:///')}?mode=ro", uri=True)
+        return {str(v): rid for v, rid in con.execute(
+            "SELECT version, run_id FROM model_versions WHERE name = ? AND current_stage != 'Deleted_Internal'", (model,))}
+    out, token = {}, None
+    while True:
+        query = {"filter": f"name='{model}'", "max_results": 1000, **({"page_token": token} if token else {})}
+        url = uri.rstrip("/") + "/api/2.0/mlflow/model-versions/search?" + urllib.parse.urlencode(query)
+        with urllib.request.urlopen(url, timeout=60) as r:
+            page = json.load(r)
+        out.update({str(v["version"]): v.get("run_id") for v in page.get("model_versions", [])})
+        token = page.get("next_page_token")
+        if not token:
+            return out
+
+
 class Commits:
     """Questions to the git history that made the release. `ready` is False where there is no repository to ask."""
 
@@ -416,21 +498,42 @@ class Commits:
         return "" if committed == Path(path).read_bytes() else f"{name} differs from the one in commit {commit[:12]}"
 
 
-def check_issue(R, fc, nights, state, config_sha256):
+def dated_nights(data) -> set:
+    """Nights written by a release that records issue times. `incident_history.recorded_at` came with
+    `forecasts.issued_at`, and every night writes both in one transaction; `night_details` came later."""
+    out, history, details = set(), data.get("incident_history"), data.get("night_details")
+    if history is not None and "recorded_at" in history:
+        out |= set(history.loc[history["recorded_at"].map(said), "forecast_date"])
+    if details is not None and "forecast_date" in details:
+        out |= set(details["forecast_date"])
+    return {d for d in out if said(d)}
+
+
+def check_issue(R, fc, nights, dated, state, config_sha256):
     """When and by what each forecast was issued. Real times are compared with each other and with the attempt that
-    wrote the row, never with the simulated calendar."""
+    wrote the row, never with the simulated calendar. `dated`: the nights that must have an issue time."""
     name = CHECKS[3]
-    said = lambda v: isinstance(v, str) and v != ""  # noqa: E731
-    if "issued_at" not in fc or not fc["issued_at"].map(said).any():
+    issued = set(fc.loc[fc["issued_at"].map(said), "target_date"]) if "issued_at" in fc else set()
+    if not dated and not issued:
+        if "issued_at" in fc:
+            return R.skip(name, "no forecast has an issue time and nothing shows whether one was due")
         R.note(name, "the store has no issue time; order is shown by training date, by the replay and by --refit")
         return
+    first = min(dated | issued)  # an upgraded store has older rows without one
+    lacking = [c for c in ("issued_at", "git_head", "config_sha256", "flow_run_id") if c not in fc]
+    if lacking:
+        return R.fail(name, f"{first}: forecasts have no {', '.join(lacking)} column, which this night recorded")
     fc = fc.sort_values("target_date", kind="stable")
-    first = fc.loc[fc["issued_at"].map(said), "target_date"].iloc[0]  # an upgraded store has older rows without one
     releases = {rel["commit"] for rel in state.get("releases") or []}
     attempts = {}
-    if nights is not None and {"started_at", "finished_at", "flow_run_id"} <= set(nights):
-        attempts = {n.forecast_date: n for n in nights[nights.status == "ok"].itertuples(index=False)}
-    parse = lambda v: pd.Timestamp(v) if said(v) else None  # noqa: E731
+    if nights is not None:
+        day_col, status_col = night_columns(nights)
+        lacking = [c for c in ("started_at", "finished_at", "flow_run_id") if c not in nights]
+        lacking += ["day"] * (day_col is None) + ["status"] * (status_col is None)
+        if lacking:
+            return R.fail(name, f"{first}: night_runs has no {', '.join(lacking)} column to compare issue times with")
+        ok = successful(nights, status_col)
+        attempts = dict(zip(ok[day_col], ok.itertuples(index=False)))
     latest, latest_day, day_last, day = None, None, None, None
     for r in fc[fc.target_date >= first].itertuples(index=False):
         where = f"{r.target_date}: {r.role} forecast"
@@ -440,13 +543,24 @@ def check_issue(R, fc, nights, state, config_sha256):
             return R.fail(name, f"{where} was issued by {r.git_head}, not a recorded release")
         if r.config_sha256 != config_sha256:
             return R.fail(name, f"{where} was issued under configuration {str(r.config_sha256)[:12]}, the file given here is {config_sha256[:12]}")
-        at = parse(r.issued_at)
+        try:
+            at = utc(r.issued_at)
+        except ValueError as exc:
+            return R.fail(name, f"{where}: issued_at {exc}")
         n = attempts.get(r.target_date)
         if n is not None:
             if (said(n.flow_run_id) or said(r.flow_run_id)) and n.flow_run_id != r.flow_run_id:
                 return R.fail(name, f"{where} names flow run {r.flow_run_id}, the successful attempt was {n.flow_run_id}")
-            began, ended = parse(n.started_at), parse(n.finished_at)
-            if began is not None and at < began or ended is not None and at > ended:
+            times = {}
+            for key in ("started_at", "finished_at"):
+                value = nn(getattr(n, key))
+                if key == "finished_at" and value in (None, ""):  # recovered after an abrupt stop: the end is unknown
+                    continue
+                try:
+                    times[key] = utc(value)
+                except ValueError as exc:
+                    return R.fail(name, f"{r.target_date}: the {key} of its attempt, {exc}")
+            if at < times["started_at"] or at > times.get("finished_at", at):
                 return R.fail(name, f"{where} was issued at {r.issued_at}, outside its attempt {n.started_at}..{n.finished_at}")
         if r.target_date != day:
             latest, latest_day, day, day_last = day_last, day, r.target_date, None
@@ -454,8 +568,15 @@ def check_issue(R, fc, nights, state, config_sha256):
             return R.fail(name, f"{where} was issued at {r.issued_at}, before the forecast of an earlier day ({latest_day})")
         day_last = at if day_last is None else max(day_last, at)
     old = int((fc.target_date < first).sum())
-    R.note(name, "issue times rise with the simulated days and fall inside the attempt that wrote each row"
+    if not dated:
+        return R.skip(name, f"issue times from {first} agree, but nothing else in the export shows when they became due")
+    R.note(name, "issue times rise with the simulated days" + (
+        " and fall inside the attempt that wrote each row" if nights is not None else "; no attempt log to compare with")
            + (f"; {old} older rows have no issue time" if old else ""))
+
+
+DETAIL_COLUMNS = ("forecast_date", "rows_seen", "rows_new", "observed_date", "observed_value", "data_seen_sha256",
+                  "imputed", "imputed_value", "impute_rule", "impute_reason", "features")
 
 
 def check_details(R, details, refit, start, last):
@@ -465,6 +586,11 @@ def check_details(R, details, refit, start, last):
         return R.skip(name, "the export holds no night details")
     if refit is None:
         return R.skip(name, "give --refit to rebuild the features")
+    lacking = [c for c in DETAIL_COLUMNS if c not in details]
+    if lacking:
+        return R.fail(name, f"night_details has no {', '.join(lacking)} column")
+    if not details["forecast_date"].map(said).all():
+        return R.fail(name, "a row of night_details has no forecast_date")
     dup = details[details.duplicated("forecast_date")]
     if len(dup):
         return R.fail(name, f"{dup.iloc[0].forecast_date}: more than one row")
@@ -501,7 +627,9 @@ def check_details(R, details, refit, start, last):
             if (got != value) if value is None or isinstance(value, str) else not matches(got, value, 0):
                 return R.fail(name, f"{day}: {key} stored {got!r}, raw source {value!r}")
         mine = refit.frame(before).loc[T].drop("y")
-        got = json.loads(stored[day]["features"])
+        got = json_object(stored[day]["features"])
+        if got is None:
+            return R.fail(name, f"{day}: features is not a JSON object (stored {stored[day]['features']!r:.60})")
         if set(got) != set(mine.index):
             return R.fail(name, f"{day}: features differ: {sorted(set(got) ^ set(mine.index))[:5]}")
         for key, value in mine.items():
@@ -512,8 +640,9 @@ def check_details(R, details, refit, start, last):
     R.note(name, f"{len(stored)} nights, {len(mine)} features each")
 
 
-def check_release(R, runs, names, data, state, cfg_files, source, commits):
+def check_release(R, runs, registry, names, data, state, cfg_files, source, commits):
     """Every decision of the history must have its own Production run, and every such run a real, clean release.
+    `registry` ({version: run ID}) says which training run made each version; a tag or a list in the store does not.
 
     The history (events) is the list of what must exist; a run that matches no event proves nothing.
     Returns the commits found.
@@ -526,9 +655,24 @@ def check_release(R, runs, names, data, state, cfg_files, source, commits):
 
     # 1. what the history says happened -> the run that recorded it
     used = {}
+    by_id = {r["run_id"]: r for r in runs}
 
-    def find(what, experiment, need_hashes, metrics=(), **keys):
-        found = [r for r in runs if r["experiment"] == experiment
+    def made_by(what, version, day, stored):
+        """The registry's own run for this version, after checking that it is a training run of that date."""
+        rid = registry.get(version)
+        if not rid:
+            return fail(f"{what}: MLflow has no v{version} of {model}")
+        r = by_id.get(rid)
+        if r is None or r["experiment"] != names[0] or r["tags"].get("origin") != "training":
+            return fail(f"{what}: MLflow registered v{version} from run {rid[:8]}, which is not an active training run")
+        if r["params"].get("as_of") != day:
+            return fail(f"{what}: MLflow trained v{version} as of {r['params'].get('as_of')}, the history says {day}")
+        if stored and stored != rid:
+            return fail(f"{what}: the store names run {str(stored)[:8]}, MLflow registered v{version} from run {rid[:8]}")
+        return rid
+
+    def find(what, experiment, need_hashes, metrics=(), run_id=None, **keys):
+        found = [r for r in runs if r["experiment"] == experiment and run_id in (None, r["run_id"])
                  and all({**r["params"], **r["tags"]}.get(k) == v for k, v in keys.items())]
         if not found:
             return fail(f"{what}: no matching run in {experiment}")
@@ -545,16 +689,16 @@ def check_release(R, runs, names, data, state, cfg_files, source, commits):
                 fail(f"{what}: the history has no usable {k} (stored {det.get(k)!r})")
         return [(k, det[k]) for k in keys if finite(det.get(k))]
 
-    events = [dict(e, det=json.loads(e["details"]) if isinstance(e["details"], str) and e["details"] else {})
+    events = [dict(e, det=json_object(e["details"]) or {})
               for e in data["model_events"].to_dict("records")]
     find("initial validation", names[1], True, phase="initial_validation", registered_model=model)
     trained = {str(state["initial_version"]): state["ops_start"],
                **{str(e["model_version"]): e["date"] for e in events if e["event"] == "train"}}
     for version, day in trained.items():
-        find(f"{day} training run of v{version}", names[0], True, origin="training", model_version=version, as_of=day)
-        stored = state.get("runs", {}).get(version, {}).get("run_id")
-        if stored and stored not in used:
-            fail(f"{day} training run of v{version}: the store names run {stored[:8]}, MLflow does not have it as this version")
+        what = f"{day} training run of v{version}"
+        rid = made_by(what, version, day, state.get("runs", {}).get(version, {}).get("run_id"))
+        if rid:
+            find(what, names[0], True, run_id=rid, origin="training", model_version=version, as_of=day)
     for e in events:
         kind, day, version = e["event"], e["date"], str(e["model_version"])
         if kind in ("gate_pass", "gate_fail"):
@@ -564,16 +708,14 @@ def check_release(R, runs, names, data, state, cfg_files, source, commits):
                  verdict=kind.removeprefix("gate_"), decision_date=day)
         elif kind in ("promote", "reject", "shadow_abort", "rollback"):
             # An operator may stop a shadow before it has any score; the first champion never had a rival.
-            required = kind in ("promote", "reject") and e["det"].get("reason") != "initial champion"
+            required = kind in ("promote", "reject") and not is_initial_promotion(e, state)
             scores = decision_scores(f"{day} {kind} decision on v{version}", e["det"],
                                      ("challenger_pinball", "champion_pinball"), required)
             find(f"{day} {kind} decision on v{version}", names[2], False, scores, origin="shadow_decision",
                  verdict=kind, decision_date=day, model_version=version)
 
-    training = {r["run_id"] for r in runs if r["experiment"] == names[0] and r["tags"].get("origin") == "training"}
-    for left in state.get("abandoned_versions", []):
-        if left.get("run_id") not in training:
-            fail(f"abandoned v{left['version']}: its training run {str(left.get('run_id'))[:8]} is not on MLflow")
+    for version, left in abandoned_versions(state)[0].items():  # what is wrong with the list itself: the replay says
+        made_by(f"abandoned v{version}", version, left["as_of"], left["run_id"])
 
     # 2. what those runs say about the release that made them
     heads = {}
@@ -693,7 +835,7 @@ class Refit:
         return self._frames[upto]
 
     def supported(self, spec):
-        return spec.get("kind") == "gradient_boosting"
+        return isinstance(spec, dict) and spec.get("kind") == "gradient_boosting"
 
     def fit(self, spec, train: pd.DataFrame):
         from sklearn.ensemble import HistGradientBoostingRegressor
@@ -754,6 +896,9 @@ class Replay:
         self.tol_gate = self.rt["gate"]["tolerance"]
         self.versions: dict = {}  # version -> dict(spec, cutoff)
         self.abandoned: list = []
+        self.listed, self.list_problem = abandoned_versions(state)
+        self.explained: set = set()  # listed versions that account for a gap in the numbering
+        self.unusable: set = set()  # gates whose candidate_spec cannot be retrained
         self.skipped_cal = 0
         self.checked_cal = 0
 
@@ -768,8 +913,12 @@ class Replay:
         self.inc = {r["forecast_date"]: r for r in d["incident_history"].to_dict("records")}
         ev = d["model_events"].copy()
         ev["rowid"] = range(1, len(ev) + 1)
-        ev["det"] = [json.loads(x) if isinstance(x, str) else {} for x in ev["details"]]
+        ev["det"] = [json_object(x) or {} for x in ev["details"]]
         self.events = ev.to_dict("records")
+        for e in self.events:
+            if json_object(e["details"]) is None and said(e["details"]):
+                check = 9 if e["event"] in ("gate_pass", "gate_fail") else 10 if e["event"] in ("promote", "reject") else 11
+                self.R.fail(CHECKS[check], f"{e['date']}: the details of {e['event']} are not a JSON object")
         self.by_date: dict = {}
         for e in self.events:
             self.by_date.setdefault(e["date"], []).append(e)
@@ -966,7 +1115,7 @@ class Replay:
                 challenger, shadow_start, pairs = None, None, []
                 shadow_decided = True
             else:
-                stray = [e for e in evs if e["event"] in ("promote", "reject") and e["det"].get("reason") != "initial champion"
+                stray = [e for e in evs if e["event"] in ("promote", "reject") and not is_initial_promotion(e, st)
                          and e["rowid"] not in replayed_events_seen]
                 for e in stray:
                     why = "automation was paused" if paused else "no shadow had reached the required days"
@@ -1050,9 +1199,12 @@ class Replay:
 
         # ---- anything stored that the replay never reached
         for e in self.events:
-            if e["rowid"] not in replayed_events_seen and e["event"] not in ("train", "promote") and not (
-                    e["event"] == "promote" and e["det"].get("reason") == "initial champion"):
+            if e["rowid"] not in replayed_events_seen and e["event"] != "train" and not is_initial_promotion(e, st):
                 R.fail(CHECKS[11], f"{e['date']}: event {e['event']} v{e['model_version']} not explained by the replay")
+        if self.list_problem:
+            R.fail(CHECKS[12], self.list_problem)
+        for v in sorted(set(self.listed) - self.explained, key=int):
+            R.fail(CHECKS[12], f"v{v} is listed as abandoned on {self.listed[v]['as_of']}, but no gap in the numbering needs it")
         stored_alerts = [(a["date"], a["rule"], a["level"]) for a in self.d["alerts"].to_dict("records")]
         if sorted(stored_alerts) != sorted(replayed_alerts):
             extra = sorted(set(stored_alerts) - set(replayed_alerts))
@@ -1092,14 +1244,15 @@ class Replay:
                 self.R.fail(CHECKS[12], f"{train['date']}: version {v} follows v{last}; {why}")
         if train["date"] != gate["date"]:
             self.R.fail(CHECKS[9], f"{train['date']}: train of v{v} on a different day than its gate ({gate['date']})")
-        self.versions[v] = dict(spec=gate["det"].get("candidate_spec"), cutoff=T)
+        spec = gate["det"].get("candidate_spec")
+        self.versions[v] = dict(spec=spec if usable_spec(spec) and gate["rowid"] not in self.unusable else None, cutoff=T)
 
     def unexplained_gap(self, first, end):
         """Why the numbers first..end-1 are missing without a good reason, or "" when each one was left on MLflow by
         an attempt that failed: listed by the store, never used, and with a failed attempt logged for its day."""
         if end <= first:
             return "numbers must increase"
-        listed = {a["version"]: a for a in self.state.get("abandoned_versions", [])}
+        listed = self.listed
         nights = self.d.get("night_runs")
         for v in map(str, range(first, end)):
             if v not in listed:
@@ -1110,6 +1263,7 @@ class Replay:
             if nights is None or not {"forecast_date", "status"} <= set(nights.columns) or not (
                     (nights["forecast_date"] == day) & nights["status"].isin(["failed", "interrupted"])).any():
                 return f"v{v} is listed as abandoned on {day}, but no failed attempt is recorded for that day"
+            self.explained.add(v)
             self.abandoned.append(f"v{v} abandoned by a failed attempt at {day}")
         return ""
 
@@ -1129,10 +1283,14 @@ class Replay:
                 R.fail(CHECKS[8], f"{ts}: gate window stored {got}, expected {want} "
                        f"(champion trained until {trained_until.date()})")
         cand, champ = d.get("candidate_pinball"), d.get("champion_pinball")
-        for key in ("candidate_pinball", "champion_pinball"):
-            if not finite(d.get(key)):
-                R.fail(CHECKS[9], f"{ts}: gate without a usable {key} (stored {d.get(key)!r})")
-                return
+        lacking = [k for k in ("candidate_pinball", "champion_pinball") if not finite(d.get(k))]
+        if not usable_spec(d.get("candidate_spec")):
+            self.unusable.add(g["rowid"])
+            lacking.append("candidate_spec")
+        for key in lacking:
+            R.fail(CHECKS[9], f"{ts}: gate without a usable {key} (stored {d.get(key)!r})")
+        if {"candidate_pinball", "champion_pinball"} & set(lacking):
+            return
         limit = champ * (1 + self.tol_gate)
         want_pass = cand <= limit
         slack = 0.0005 * (1 + self.tol_gate) + 0.0005  # both numbers are stored rounded to 3 decimals
@@ -1144,7 +1302,7 @@ class Replay:
         elif (g["event"] == "gate_pass") != want_pass:
             R.fail(CHECKS[9], f"{ts}: {g['event']} with candidate {cand} vs champion {champ} "
                    f"(limit {limit:.4f} at tolerance {self.tol_gate})")
-        if self.rf is not None:
+        if self.rf is not None and g["rowid"] not in self.unusable:
             self.rf_gate(g, T, champion, trained_until, gate_start)
 
     def same_incidents(self, a, b):
@@ -1218,7 +1376,11 @@ class RefitReplay(Replay):
         spec = v["spec"]
         if not self.rf.supported(spec):
             return None
-        return self.rf.model_for(version, spec, v["cutoff"])
+        try:
+            return self.rf.model_for(version, spec, v["cutoff"])
+        except (KeyError, TypeError, ValueError) as exc:
+            self.R.fail(CHECKS[15], f"v{version}: its stored specification cannot be trained ({type(exc).__name__}: {exc})")
+            return None
 
     def hist(self, T):
         f = self.rf.frame(T - pd.Timedelta(days=1))
@@ -1229,7 +1391,12 @@ class RefitReplay(Replay):
         spec = g["det"].get("candidate_spec")
         if not self.rf.supported(spec) or self.model(champion) is None:
             return None
-        cand = self.rf.backtest(spec, hist, gate_start, self.rt["gate"]["refit_days"])
+        try:
+            cand = self.rf.backtest(spec, hist, gate_start, self.rt["gate"]["refit_days"])
+        except (KeyError, TypeError, ValueError) as exc:
+            self.unusable.add(g["rowid"])
+            self.R.fail(CHECKS[15], f"{T.date()}: candidate_spec cannot be trained ({type(exc).__name__}: {exc})")
+            return None
         champ = pd.DataFrame(self.rf.predict(self.model(champion), hist.loc[cand.index]), index=cand.index, columns=self.q)
         return cand, champ
 
@@ -1374,6 +1541,12 @@ def main():
     for d in sorted(have - set(want_days)):
         R.fail(CHECKS[2], f"{d}: champion forecast outside {ops_start.date()}..{last_run.date()}")
         break
+    # Every role: the replay below only visits these days, so it would never look at a row outside them.
+    inside = fc["target_date"].isin([d for d in want_days if begin <= pd.Timestamp(d) <= end])
+    if not inside.all():
+        r = fc[~inside].iloc[0]
+        R.fail(CHECKS[2], f"{r.target_date}: {r.role} forecast outside {max(ops_start, begin).date()}..{min(last_run, end).date()}")
+        fc = fc[fc["target_date"].isin(want_days)]
     for r in fc.itertuples(index=False):
         if r.created_for != r.target_date:
             R.fail(CHECKS[3], f"{r.target_date}: created_for {r.created_for} differs from the target day")
@@ -1384,7 +1557,7 @@ def main():
         if str(r.role) not in ("champion", "challenger"):
             R.fail(CHECKS[3], f"{r.target_date}: unknown role {r.role}")
             break
-    check_issue(R, fc, data.get("night_runs"), state, hashlib.sha256(cfg_path.read_bytes()).hexdigest())
+    check_issue(R, fc, data.get("night_runs"), dated_nights(data) & set(want_days), state, hashlib.sha256(cfg_path.read_bytes()).hexdigest())
 
     # replay (checks 5-14)
     holidays = []
@@ -1449,18 +1622,20 @@ def main():
         R.skip(CHECKS[17], "the export has no night_runs table")
     else:
         # Real clock times are not reproducible and are never compared. Columns are found by name.
-        day_col = next((c for c in ("target_date", "forecast_date", "night", "day", "date") if c in nr.columns), None)
-        status_col = next((c for c in ("status", "outcome", "result") if c in nr.columns), None)
+        day_col, status_col = night_columns(nr)
         if day_col is None or status_col is None:
             R.fail(CHECKS[17], f"night_runs has columns {list(nr.columns)}; need a day and a status column")
         else:
             if "attempt_id" in nr.columns and nr["attempt_id"].duplicated().any():
                 R.fail(CHECKS[17], f"attempt {nr['attempt_id'][nr['attempt_id'].duplicated()].iloc[0]} is recorded twice")
-            ok = nr[nr[status_col].str.lower().isin(["ok", "success", "succeeded", "completed", "complete", "finished", "done"])]
+            ok = successful(nr, status_col)
             for d in want_days:
                 if d not in set(ok[day_col]):
                     R.fail(CHECKS[17], f"{d}: forecast exists but no successful night attempt is recorded")
                     break
+            outside = ok[~ok[day_col].isin(want_days)]
+            if len(outside):
+                R.fail(CHECKS[17], f"{outside.iloc[0][day_col]}: a successful attempt for a night outside the history")
             twice = ok[ok.duplicated(day_col, keep=False)]
             if len(twice):
                 day = twice.iloc[0][day_col]
@@ -1473,13 +1648,14 @@ def main():
         names = [ops["experiment"], ops["experiment"] + "-evaluations", ops.get("production_experiment") or ops["experiment"] + "-production"]
         try:
             runs = production_runs(args.mlflow_uri, names)
+            registry = registered_runs(args.mlflow_uri, state["registered_model"])
         except (OSError, sqlite3.Error) as exc:
             print(f"cannot read the Production MLflow at {args.mlflow_uri}: {exc}", file=sys.stderr)
             return 2
         cfg_files = [cfg_path, find_file(ops["pipeline_config"], cfg_path)]
         if hf:
             cfg_files.append(find_file(hf, cfg_path))
-        heads = check_release(R, runs, names, data, state, cfg_files, Path(args.source), Commits(args.git_dir))
+        heads = check_release(R, runs, registry, names, data, state, cfg_files, Path(args.source), Commits(args.git_dir))
     else:
         R.skip(CHECKS[16], "give --mlflow-uri (the Production MLflow) to check releases")
     check_details(R, data.get("night_details"), refit, ops_start, last_run)
@@ -1512,7 +1688,11 @@ def refit_forecasts(R, rep, refit, fc, state):
         rows = fc[fc.model_version == version]
         if rows.empty:
             continue
-        refit.model_for(version, spec, info["cutoff"])
+        try:
+            refit.model_for(version, spec, info["cutoff"])
+        except (KeyError, TypeError, ValueError) as exc:
+            R.fail(CHECKS[14], f"{rows.iloc[0].target_date}: v{version} cannot be retrained ({type(exc).__name__}: {exc})")
+            continue
         for r in rows.itertuples(index=False):
             mine = refit.predict_day(version, r.target_date)
             for name, got, want in zip(("lower", "forecast", "upper"), (r.lower, r.forecast, r.upper), mine):

@@ -202,8 +202,97 @@ def test_issue_times_must_follow_the_simulated_days(clean):
     assert r.returncode == 1 and "before the forecast of an earlier day" in _line(r, ISSUED)
 
 
+def _without(export, table):
+    """The export without one table, as a release that did not have it would have written it."""
+    with zipfile.ZipFile(export) as z:
+        files = {n: z.read(n) for n in z.namelist() if n != table}
+    manifest = json.loads(files["manifest.json"])
+    manifest["files"].pop(table)
+    files["manifest.json"] = json.dumps(manifest).encode()
+    out = export.with_name(f"without-{table}.zip")
+    with zipfile.ZipFile(out, "w") as z:
+        for n, b in files.items():
+            z.writestr(n, b)
+    return out
+
+
+def _edited(clean, **tables):
+    """The clean export with several tables changed: name of the table -> edit."""
+    export = clean.export
+    for table, edit in tables.items():
+        export = _rewrite(SimpleNamespace(export=export), f"{table}.csv", edit)
+    return export
+
+
+@pytest.mark.parametrize("edit", [
+    lambda f: f.assign(issued_at=f.issued_at.where(f.target_date != "2019-01-01")),
+    lambda f: f.assign(issued_at=None),
+    lambda f: f.drop(columns="issued_at"),
+], ids=["first night", "every night", "column"])
+def test_blank_issue_times_do_not_move_the_boundary(clean, edit):
+    r = clean.check(export=_edited(clean, forecasts=edit))
+    line = _line(r, ISSUED)
+    assert r.returncode == 1 and line.startswith("FAIL") and "2019-01-01" in line, line
+    assert "Traceback" not in r.stderr
+
+
+def test_an_upgraded_store_excuses_only_its_older_nights(clean):
+    new = "2019-02-01"
+    older = dict(
+        incident_history=lambda f: f.assign(recorded_at=f.recorded_at.where(f.forecast_date >= new)),
+        night_details=lambda f: f[f.forecast_date >= new])
+    blank = ["issued_at", "git_head", "config_sha256", "flow_run_id"]
+    fine = clean.check(export=_edited(clean, **older, forecasts=lambda f: f.assign(
+        **{c: f[c].where(f.target_date >= new) for c in blank}), night_runs=lambda n: n.assign(
+        flow_run_id=n.flow_run_id.where(n.forecast_date >= new))))
+    line = _line(fine, ISSUED)
+    assert line.startswith("PASS") and "older rows have no issue time" in line, line
+    one_more = clean.check(export=_edited(clean, **older, forecasts=lambda f: f.assign(
+        **{c: f[c].where(f.target_date > new) for c in blank})))
+    line = _line(one_more, ISSUED)
+    assert line.startswith("FAIL") and new in line, line
+
+
+def test_issue_times_without_an_independent_boundary_are_incomplete(clean):
+    export = _without(_edited(clean, incident_history=lambda f: f.drop(columns="recorded_at")), "night_details.csv")
+    assert _line(clean.check(export=export), ISSUED).startswith("SKIP")
+
+
+def test_every_accepted_success_status_is_compared(clean):
+    export = _edited(clean, night_runs=lambda n: n.assign(status="success", flow_run_id=n.flow_run_id.where(
+        n.forecast_date != "2019-02-01", "another-flow")))
+    line = _line(clean.check(export=export), ISSUED)
+    assert line.startswith("FAIL") and "flow run" in line and "2019-02-01" in line, line
+
+
+@pytest.mark.parametrize("column", ["started_at", "finished_at", "flow_run_id"])
+def test_a_missing_attempt_column_is_named(clean, column):
+    line = _line(clean.check(export=_edited(clean, night_runs=lambda n: n.drop(columns=column))), ISSUED)
+    assert line.startswith("FAIL") and column in line, line
+
+
+@pytest.mark.parametrize("value", ["not-a-time", "2026-01-01T00:00:00"])
+@pytest.mark.parametrize("table, day, column", [("forecasts", "target_date", "issued_at"),
+                                                ("night_runs", "forecast_date", "started_at"),
+                                                ("night_runs", "forecast_date", "finished_at")])
+def test_a_malformed_time_is_a_dated_failure(clean, table, day, column, value):
+    r = clean.check(export=_edited(clean, **{table: lambda f: f.assign(
+        **{column: f[column].where(f[day] != "2019-02-01", value)})}))
+    line = _line(r, ISSUED)
+    assert r.returncode == 1 and "Traceback" not in r.stderr, r.stderr
+    assert line.startswith("FAIL") and "2019-02-01" in line and column in line, line
+
+
+def test_a_recovered_night_may_lack_its_end(clean):
+    export = _edited(clean, night_runs=lambda n: n.assign(finished_at=n.finished_at.where(n.forecast_date != "2019-02-01")))
+    r = clean.check(export=export)
+    assert _line(r, ISSUED).startswith("PASS") and _line(r, NIGHTS).startswith("PASS"), r.stdout
+
+
 def test_an_export_from_before_the_columns_keeps_the_note(clean):
     old = _rewrite(clean, "forecasts.csv", lambda f: f.drop(columns=["issued_at", "git_head", "config_sha256", "flow_run_id"]))
+    old = _rewrite(SimpleNamespace(export=old), "incident_history.csv", lambda f: f.drop(columns="recorded_at"))
+    old = _without(old, "night_details.csv")  # the release before the columns wrote neither
     line = _line(clean.check(export=old), ISSUED)
     assert line.startswith("PASS") and "no issue time" in line
 
@@ -217,6 +306,26 @@ def _change_feature(frame):
     features["lag_7"] += 1e-3
     frame.loc[row, "features"] = json.dumps(features)
     return frame
+
+
+def _features(value):
+    return lambda f: f.assign(features=f.features.where(f.forecast_date != "2019-02-01", value))
+
+
+@pytest.mark.parametrize("value", [None, "", "{", "null", "[1]", "3"])
+def test_features_that_are_not_an_object_are_a_dated_failure(clean, value):
+    status, detail = _details_check(clean, _rewrite(clean, "night_details.csv", _features(value)))
+    assert status == "FAIL" and "2019-02-01" in detail and "features" in detail, detail
+
+
+@pytest.mark.parametrize("edit, says", [
+    (lambda f: f.drop(columns="features"), "features"),
+    (lambda f: f.drop(columns="imputed_value"), "imputed_value"),
+    (lambda f: f.assign(forecast_date=f.forecast_date.where(f.forecast_date != "2019-02-01")), "forecast_date"),
+])
+def test_missing_night_detail_fields_are_named(clean, edit, says):
+    status, detail = _details_check(clean, _rewrite(clean, "night_details.csv", edit))
+    assert status == "FAIL" and says in detail, detail
 
 
 def _details_check(clean, export):
@@ -284,6 +393,25 @@ def test_a_history_that_runs_past_the_configured_end_fails(clean, tmp_path):
     r = _with_simulation(clean, tmp_path, "2019-01-01", "2019-03-10")
     assert r.returncode == 1, r.stdout
     assert "ends 2019-03-15, configuration says 2019-03-10" in _line(r, FORECASTS)
+
+
+def test_a_challenger_forecast_after_the_end_fails(clean):
+    """The replay and the champion rows stop on the last night, so nothing else would look at this row."""
+    def edit(frame):
+        extra = frame[frame.target_date == "2019-03-15"].iloc[[0]].assign(
+            target_date="2019-03-16", created_for="2019-03-16", role="challenger")
+        return pd.concat([frame, extra])
+
+    r = clean.check("--refit", export=_rewrite(clean, "forecasts.csv", edit))
+    line = _line(r, FORECASTS)
+    assert r.returncode == 1 and line.startswith("FAIL") and "2019-03-16: challenger" in line, line
+
+
+def test_a_successful_attempt_outside_the_history_fails(clean):
+    r = clean.check(export=_edited(clean, night_runs=lambda n: pd.concat(
+        [n, n.iloc[[-1]].assign(forecast_date="2019-03-16", attempt_id="later")])))
+    line = _line(r, NIGHTS)
+    assert r.returncode == 1 and line.startswith("FAIL") and "2019-03-16" in line, line
 
 
 def test_one_unrelated_run_with_an_invented_commit_is_not_evidence(clean, tmp_path):
@@ -365,6 +493,48 @@ def test_a_missing_decision_score_fails(clean, event, key, check, value):
     assert "Traceback" not in r.stderr
     assert _line(r, check).startswith("FAIL") and key in _line(r, check)
     assert _line(r, RELEASE).startswith("FAIL") and key in _line(r, RELEASE)
+
+
+def _first_pass(edit_details):
+    """Edit the details cell of the first gate that passed."""
+    def edit(frame):
+        i = frame.index[frame.event == "gate_pass"][0]
+        frame.loc[i, "details"] = edit_details(frame.loc[i, "details"])
+        return frame
+    return edit
+
+
+def _spec(value):
+    return lambda text: json.dumps({**json.loads(text), "candidate_spec": value})
+
+
+@pytest.mark.parametrize("edit, check, says", [
+    (lambda text: "{}", "gate verdicts", "candidate_pinball"),
+    (lambda text: "[1]", "gate verdicts", "details"),
+    (lambda text: "{", "gate verdicts", "details"),
+    (_spec(None), "gate verdicts", "candidate_spec"),
+    (_spec("ridge"), "gate verdicts", "candidate_spec"),
+    (_spec({"kind": "gradient_boosting", "params": [1]}), "gate verdicts", "candidate_spec"),
+    (_spec({"kind": "gradient_boosting", "params": {"no_such_parameter": 1}}), "refit: gate scores", "candidate_spec"),
+], ids=["empty", "list", "broken", "no spec", "text spec", "bad params", "unknown parameter"])
+def test_an_incomplete_gate_record_fails_without_stopping_the_check(clean, edit, check, says):
+    r = clean.check("--refit", export=_rewrite(clean, "model_events.csv", _first_pass(edit)))
+    line = _line(r, check)
+    assert r.returncode == 1 and "Traceback" not in r.stderr and "RESULT: FAILED" in r.stdout, r.stderr
+    assert line.startswith("FAIL") and says in line and "2019-" in line, line
+
+
+def test_only_the_first_promotion_may_lack_scores(clean):
+    def edit(frame):
+        for i, row in frame.iterrows():
+            if row.event in ("promote", "reject") and "shadow_days" in json.loads(row.details):
+                frame.loc[i, ["event", "details"]] = "reject", json.dumps({"reason": "initial champion"})
+                return frame
+        raise AssertionError("the history has no shadow decision")
+
+    r = clean.check(export=_rewrite(clean, "model_events.csv", edit))
+    assert r.returncode == 1 and "challenger_pinball" in _line(r, RELEASE), r.stdout
+    assert _line(r, "shadow decisions").startswith("FAIL")
 
 
 @pytest.mark.parametrize("stored, ok", [(4.0, True), (4.0004, True), (4.001, False), (None, False), ("4.0", False),
@@ -482,6 +652,50 @@ def test_a_version_left_by_a_failed_night_is_accounted_for(retried_history, tmp_
     other_run = check(_edit_state(h.export, tmp_path / "c.zip",
                                   lambda s: s["abandoned_versions"][0].update(run_id="0" * 32)))
     assert other_run.returncode == 1 and "v2" in _line(other_run, RELEASE)
+
+
+def test_an_abandoned_version_must_be_the_run_mlflow_registered(retried_history, tmp_path):
+    h = retried_history
+    runs = h.state["runs"]
+    other_day = "2019-01-20"
+
+    def check(name, edit, export=None):
+        return _verify(h.history, _edit_state(export or h.export, tmp_path / f"{name}.zip", edit), "--mlflow-uri", h.uri)
+
+    for version in ("1", "3"):  # a real training run, of another version
+        other = runs[version]["run_id"]
+        r = check(f"run{version}", lambda s, rid=other: s["abandoned_versions"][0].update(run_id=rid))
+        assert r.returncode == 1 and "abandoned v2" in _line(r, RELEASE), r.stdout
+    moved = _rewrite(SimpleNamespace(export=h.export), "night_runs.csv", lambda n: n.assign(
+        forecast_date=n.forecast_date.where(n.status != "failed", other_day)))
+    r = check("moved", lambda s: s["abandoned_versions"][0].update(as_of=other_day), moved)
+    assert r.returncode == 1 and f"as of {h.day}" in _line(r, RELEASE), r.stdout
+
+    versions = "versions: roles"
+    active = check("active", lambda s: s["abandoned_versions"].append(
+        {"version": "1", "run_id": runs["1"]["run_id"], "as_of": runs["1"]["as_of"]}))
+    assert active.returncode == 1 and "v1 is listed as abandoned" in _line(active, versions)
+    twice = check("twice", lambda s: s["abandoned_versions"].append(dict(s["abandoned_versions"][0])))
+    assert twice.returncode == 1 and "twice" in _line(twice, versions)
+    broken = check("broken", lambda s: s["abandoned_versions"].append({"version": "2"}))
+    assert broken.returncode == 1 and "unusable entry" in _line(broken, versions) and "Traceback" not in broken.stderr
+
+
+def test_the_registry_is_read_the_same_way_over_http(monkeypatch):
+    import io
+
+    tool = _load("verify_production")
+    pages = [{"model_versions": [{"version": "1", "run_id": "a"}], "next_page_token": "next"},
+             {"model_versions": [{"version": 2, "run_id": "b"}]}]
+    asked = []
+
+    def answer(url, timeout):
+        asked.append(url)
+        return io.BytesIO(json.dumps(pages[len(asked) - 1]).encode())
+
+    monkeypatch.setattr(tool.urllib.request, "urlopen", answer)
+    assert tool.registered_runs("http://mlflow:5000", "m") == {"1": "a", "2": "b"}
+    assert "page_token=next" in asked[1] and "page_token" not in asked[0]
 
 
 def test_a_commit_the_store_never_recorded_as_a_release_fails(clean):
