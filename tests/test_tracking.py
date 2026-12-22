@@ -330,7 +330,8 @@ def test_failed_attempt_trace_is_linked_and_omits_error_payload(tmp_path, monkey
 
 
 def test_trace_retention_requires_the_sampled_inference_marker():
-    prune = runpy.run_path("tools/prune_inference_traces.py")["prune"]
+    from bloodcast.tracking import prune_inference_traces as prune
+
     client = Mock()
     client.get_experiment_by_name.return_value = SimpleNamespace(
         experiment_id="9", tags={"bloodcast.trace_retention": "inference-30d"}
@@ -341,6 +342,27 @@ def test_trace_retention_requires_the_sampled_inference_marker():
     client.delete_traces.assert_called_once_with("9", max_timestamp_millis=cutoff)
     with pytest.raises(ValueError, match="inference experiment"):
         prune(client, "pilot", apply=True)
+
+
+def test_scheduled_retention_targets_only_the_configured_inference_experiment(tmp_path, monkeypatch):
+    import yaml
+    from mlflow import MlflowClient
+
+    from bloodcast import flows
+
+    config = tmp_path / "ops.yaml"
+    config.write_text(
+        yaml.safe_dump({"experiment": "ops-public", "mlflow_tracking_uri": "sqlite:///unused.db"}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
+    client = MlflowClient(f"sqlite:///{tmp_path / 'mlflow.db'}")
+    monkeypatch.setattr(flows, "get_run_logger", lambda: Mock())
+    assert flows.retention_flow.fn(str(config)) is None  # tracing never ran
+    client.create_experiment(
+        "ops-public-inference", tags={"bloodcast.trace_retention": "inference-30d"}
+    )
+    assert flows.retention_flow.fn(str(config)) == 0
 
 
 def test_pilot_source_rejects_a_symlink_outside_public_data(tmp_path, monkeypatch):

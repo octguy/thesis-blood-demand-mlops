@@ -363,6 +363,24 @@ def tracked_attempt(**kwargs):
             raise
 
 
+TRACE_RETENTION_MILLIS = 30 * 24 * 60 * 60 * 1000
+
+
+def prune_inference_traces(client, name, *, apply=False):
+    """Delete sampled forecast traces older than 30 days. Study traces are never eligible."""
+    experiment = client.get_experiment_by_name(name)
+    if (
+        not name.endswith("-inference")
+        or experiment is None
+        or experiment.tags.get("bloodcast.trace_retention") != "inference-30d"
+    ):
+        raise ValueError("Expected a Bloodcast inference experiment tagged for 30-day retention")
+    cutoff = time.time_ns() // 1_000_000 - TRACE_RETENTION_MILLIS
+    if not apply:
+        return cutoff, None
+    return cutoff, client.delete_traces(experiment.experiment_id, max_timestamp_millis=cutoff)
+
+
 @lru_cache
 def runtime():
     """Only numerical dependencies and the platform, never arbitrary environment values."""

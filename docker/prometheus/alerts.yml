@@ -14,11 +14,18 @@ groups:
         labels: {severity: critical}
         annotations: {summary: "API cannot read operational SQLite store (not bootstrapped or volume error)"}
 
-      # Demo mode: each simulated night runs every few seconds, so >15m without a write indicates a stalled scheduler
-      # while replay is still active. Completed bounded demo replays (bloodcast_replay_completed == 1) do not fire.
-      # For live daily production, change 15 * 60 to 26 * 3600.
+      # A demo replay records a night every few seconds, so 15 minutes of silence means the scheduler stalled.
+      # A daily deployment gets 26 hours. Completed bounded replays never fire. The age comes first so that
+      # $value in the summary is the age.
       - alert: NightlyRunMissing
-        expr: bloodcast_replay_completed == 0 and (time() - bloodcast_last_run_timestamp_seconds > 15 * 60)
+        expr: |
+          (
+            (time() - bloodcast_last_run_timestamp_seconds > 15 * 60)
+              and on (instance) bloodcast_info{run_mode="demo"}
+            or
+            (time() - bloodcast_last_run_timestamp_seconds > 26 * 3600)
+          )
+          and on (instance) (bloodcast_replay_completed == 0)
         labels: {severity: warning}
         annotations: {summary: "No new operational night recorded for {{ $value | humanizeDuration }}"}
 

@@ -6,6 +6,7 @@ Flows:
     * mode="live":   evening of day D has actuals for D -> prepares forecast for D+1.
     * mode="demo":   advances one day per run across the replay window (e.g., Zenodo 2019).
 - `challenger_flow`: evaluates a candidate model/feature contract through the quality gate -> shadow.
+- `retention_flow`:  deletes sampled inference traces older than 30 days.
 - `rollback_flow`, `pause_flow`, `resume_flow`: manual operator controls (`ops/controls.py`).
 
 Local run (ephemeral Prefect server):
@@ -20,11 +21,13 @@ Serve deployments to Prefect UI:
 from __future__ import annotations
 
 import argparse
+import os
 from datetime import date, timedelta
 from typing import Any
 
 import pandas as pd
 import yaml
+from mlflow import MlflowClient
 from prefect import flow, get_run_logger, task
 from prefect.artifacts import create_markdown_artifact
 from prefect.cache_policies import NO_CACHE
@@ -32,6 +35,7 @@ from prefect.cache_policies import NO_CACHE
 from .ops import controls
 from .ops.candidates import candidate_from_config
 from .ops.daily import bootstrap, load_context, propose_challenger, run_day
+from .tracking import prune_inference_traces
 
 
 @task(cache_policy=NO_CACHE)
@@ -297,6 +301,21 @@ def resume_flow(config: str, operator: str) -> dict:
     return _control(config, controls.resume, operator=operator)
 
 
+@flow(name="trace-retention")
+def retention_flow(config: str = "configs/public/ops_zenodo_daily.yaml") -> int | None:
+    """Delete sampled inference traces older than 30 days. Returns None when tracing never ran."""
+    with open(config, encoding="utf-8") as stream:
+        ops = yaml.safe_load(stream)
+    client = MlflowClient(os.environ.get("MLFLOW_TRACKING_URI", ops["mlflow_tracking_uri"]))
+    name = f"{ops['experiment']}-inference"
+    if client.get_experiment_by_name(name) is None:
+        get_run_logger().info("No inference traces to prune: %s does not exist.", name)
+        return None
+    _, count = prune_inference_traces(client, name, apply=True)
+    get_run_logger().info("Deleted %d inference traces older than 30 days from %s.", count, name)
+    return count
+
+
 def main() -> None:
     p = argparse.ArgumentParser(
         description="Run or schedule the bloodcast operational loop with Prefect"
@@ -382,6 +401,9 @@ def main() -> None:
             rollback_flow.to_deployment(name="rollback", parameters=params),
             pause_flow.to_deployment(name="pause", parameters=params),
             resume_flow.to_deployment(name="resume", parameters=params),
+            retention_flow.to_deployment(
+                name="trace-retention", parameters=params, cron="30 3 * * *"
+            ),
             limit=1,  # never run two operational mutations concurrently on the same SQLite store
         )
 
