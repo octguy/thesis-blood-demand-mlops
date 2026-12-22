@@ -14,6 +14,93 @@ Bảng dưới cho biết mỗi lệnh ghi các lần fit và đánh giá vào k
 
 Trong notebook, kết quả lấy từ bộ nhớ đệm không tạo lượt chạy mới. Các lần fit có trong bộ nhớ đệm từ trước 22/12/2026 không nằm trong thí nghiệm `notebook-predictor-fits`.
 
+## Chạy mọi nghiên cứu 2018 bằng một lệnh
+
+Đích là `mlflow-dev`. Lệnh từ chối nếu kho đích đã chứa thí nghiệm hoặc model Production (tên trong `configs/public/ops_zenodo_prod2019.yaml`), nếu mã nguồn đang `dirty` hoặc không rõ, và chặn mọi lần đọc tệp Zenodo không giới hạn ở 1096 dòng (đến hết 2018).
+
+```bash
+# trong image (tệp dữ liệu gắn vào ở chế độ chỉ đọc; image không chứa dữ liệu)
+docker run --rm -v "$PWD/data/external:/app/data/external:ro" --network host --entrypoint python \
+  bloodcast:demo tools/run_development_studies.py --tracking-uri http://127.0.0.1:5001
+# hoặc từ checkout sạch
+.venv/bin/python tools/run_development_studies.py --tracking-uri http://127.0.0.1:5001 [--only backtest,selection,policies,views] [--dry-run]
+```
+
+Lệnh chạy lần lượt `backtest`, `selection`, `policies`, `recovered`, `views`, in thời gian dự kiến và thực tế, và ghi mỗi nghiên cứu xong vào thí nghiệm `development-studies-ledger` kèm khóa SHA-256 của code, cấu hình và dữ liệu. Chạy lại với cùng khóa thì bỏ qua; `--force` bỏ qua sổ này. Nó so băm `reports/` và `configs/` trước và sau mỗi nghiên cứu và dừng nếu có thay đổi. Mỗi lần chạy gắn HEAD đầy đủ, cờ dirty, băm code, cấu hình và dữ liệu.
+
+Thời gian đo ngày 22/12/2026 trên máy 4 nhân dùng chung, một việc một lúc: `backtest` 3,0 phút. `selection` (479 lần fit) chưa chạy xong, chạy hơn 2 giờ dưới tải cao; `policies`, `recovered`, `views` chưa chạy (trong `EXPECTED` còn là 0).
+
+## Lệnh của từng kết quả 2018 đã công bố
+
+| Kết quả | Lệnh (từ thư mục gốc, `TRACKING` là `mlflow-dev`) |
+|---|---|
+| Backtest 2018, ba chuỗi, chín mô hình (`zenodo-2018-backtest`) | `.venv/bin/python tools/track_zenodo.py --tracking-uri "$TRACKING" --backtest` |
+| Sàng lọc biến, chọn mô hình, bổ sung biến (479 lần fit) | `.venv/bin/python notebooks/freeze_predictors.py --tracking-uri "$TRACKING"` |
+| Bảng `reports/zenodo_*.csv` và `configs/public/zenodo_candidates.yaml` | `.venv/bin/python notebooks/freeze_predictors.py` (KHÔNG có `--tracking-uri`: ghi đè các tệp đã theo dõi, chỉ chạy khi muốn tạo lại chúng) |
+| So sánh chính sách (`reports/zenodo_policy_comparison.csv`) | `env -u MLFLOW_TRACKING_URI -u BLOODCAST_STORE_DIR .venv/bin/python -m bloodcast.ops.compare --output "$RUN_DIR"` rồi `tools/track_zenodo.py --tracking-uri "$TRACKING" --policies "$RUN_DIR"` |
+| Views và danh mục thí nghiệm | `tools/track_zenodo.py --tracking-uri "$TRACKING" --views --apply-views` |
+| Năm nghiên cứu khôi phục (lịch train lại, hiệu chỉnh, ngưỡng, biến thể ngưỡng, nhìn lại quyết định) | `tools/run_development_studies.py --only recovered`, hoặc từng script `notebooks/06_…` đến `10_…` (xem mục dưới) |
+| Mô hình thí điểm chín ứng viên | `notebooks/track_model_pilot.py --wheelhouse ... --workspace ...` (xem [mlflow-study-inventory.md](mlflow-study-inventory.md)) |
+
+Mỗi lần chạy ở `mlflow-dev` ghi tham số `candidate_spec`: JSON đầy đủ của ứng viên (loại model, tham số, cột đầu vào, các phân vị). Kỹ sư chép nó vào tệp cấu hình rồi commit; Production không đọc `mlflow-dev` và không nhận model hay run từ đó (D20 trong [mlflow-plan.md](mlflow-plan.md)).
+
+## Năm nghiên cứu khôi phục từ lịch sử git
+
+Cập nhật 22/12/2026: năm script `notebooks/06_retrain_schedule.py`, `07_calibration.py`, `08_alert_thresholds.py`, `09_threshold_variants.py`, `10_decision_hindsight.py` được khôi phục từ commit `8f983a4`, giữ nguyên quy trình, lưới tham số và tiêu chí. Mỗi script có phần đầu ghi rõ chỗ đã sửa (nhận cấu hình dẫn xuất, ghi từng thử nghiệm lên `mlflow-dev`, `09` dùng một tiến trình thay vì ba). Các run mang tag `protocol_status=recovered_from_8f983a4`. Đầu vào của `07`, `08`, `10` là kết quả một replay 2018 do code HIỆN TẠI chạy (bản replay gốc không còn), nên đây là tái lập bằng code hiện tại, không phải bản gốc. Kết quả được so với số trong `configs/public/ops_zenodo_dev2018.yaml` ở báo cáo của lần chạy; không cài đặt đóng băng nào được đổi.
+
+Kết quả chạy lại ngày 22/12/2026 (chỉ dữ liệu đến 31/12/2018) khớp với các con số đã ghi trong cấu hình:
+
+| Nghiên cứu | Ghi trong cấu hình | Chạy lại |
+|---|---|---|
+| Lịch train lại: không bao giờ / 180 / 90 / 30 ngày (pinball) | 4,41 / 4,37 / 4,37 / 4,35 | 4,412 / 4,369 / 4,366 / 4,351 |
+| Hiệu chỉnh khoảng: tốt nhất trong 25 cách | cửa sổ 56, γ 0: 4,110, độ phủ 79,7% | cửa sổ 56, γ 0: 4,110, độ phủ 79,7% |
+| Ngưỡng 1,5 và 0,15: số ngày vượt trong năm validation | 31 và 46 | 31 và 46 |
+| Bốn cách đặt ngưỡng kích hoạt (pinball) | 4,21 / 4,27 / 4,38 / 4,38 | 4,212 / 4,266 / 4,382 / 4,382 |
+| Nhìn lại quyết định promote / reject | 4/5 đúng | 4/5 đúng, nhưng quyết định 10/11 chỉ có 52 ngày để so |
+
+Bản gốc của nghiên cứu cuối so quyết định 10/11/2018 trên 90 ngày, tức là đã đọc dữ liệu tháng 1 và 2 năm 2019. Bản hiện tại chỉ chấm ngày có số thực trong 2018 và ghi `full_window = False` cho quyết định đó.
+
+### Giới hạn thiết kế đã đo (2018, thực)
+
+- Thử lại khi cảnh báo còn mở (`adaptive_6_retry`) chưa bao giờ kích hoạt năm 2018: cả năm giống hệt `adaptive_6` (5 gate, `retry=false`, điểm phục vụ giống từng ngày). Cảnh báo `upper_misses` chỉ mở 1 ngày (30/04, đúng ngày xét) và từ 18/12 đến 31/12; lần thử lại sớm nhất là 01/01/2019 (cách 14 ngày). Kết quả giống nhau KHÔNG phải bằng chứng retry tốt hay xấu.
+- Cửa sổ gate: ở 7 gate có dữ liệu của `adaptive_4` và 5 gate của `adaptive_6_retry`, cửa sổ luôn 28 ngày; chỉ gate đầu tiên (bootstrap) có 7 ngày dự báo trùng champion. Thử cơ chế retry trên 2018 với ngưỡng hạ xuống 2 lần vượt (chỉ để buộc quy tắc chạy, không phải nghiên cứu): retry kích hoạt 13 lần, đúng khoảng cách 14 ngày và không lần nào chen vào shadow; bộ kiểm tra độc lập dựng lại lịch sử này không lỗi. Cửa sổ gate là 28 ngày ở 12 lần và 15 ngày ở 1 lần (ngay sau khi champion vừa đổi). Khi cửa sổ ngắn, gate sàng lọc yếu và quyết định nằm ở 14 ngày shadow.
+
+## Điều không chạy lại được từ code hiện tại
+
+[mlflow-study-inventory.md](mlflow-study-inventory.md) ghi rằng các nghiên cứu lịch train lại, hiệu chỉnh khoảng và ngưỡng cảnh báo đã được tái lập. Trước 22/12/2026 các script của chúng chỉ nằm trong lịch sử git (`8f983a4`, bị xóa ở `d329509`). Nay chúng đã được khôi phục và chạy lại được (mục trên); chỉ bản replay gốc làm đầu vào là không còn, nên đầu vào được tạo lại bằng code hiện tại. Cũng không chạy lại được mà không thay code: phân tích EDA trong notebook `.ipynb`.
+
+## Năm 2019 không phải tập giữ lại chưa từng xem
+
+Ngày 06/12/2026 đã chạy một backtest 2019 và một replay 2019 với chính sách cũ hơn (các commit `bebdd04`, `bb19072`, `7d37a41`). Vì vậy 2019 không còn là tập giữ lại chưa từng xem: quy trình được đóng băng sau khi đã có kết quả trên 2019 của phiên bản cũ. Tài liệu này không trích kết quả 2019 nào. Những gì 2019 còn chứng minh được là vận hành đúng quy trình đã công bố từ trước, đêm này sang đêm khác, với thời điểm chạy thật.
+
+## Phân tích và tái lập: cái gì, ở đâu, lệnh nào
+
+| Cần làm | Ở đâu | Lệnh |
+|---|---|---|
+| Xem câu hỏi của từng nghiên cứu, so ứng viên (pinball, MAE, độ phủ, độ rộng) | `mlflow-dev` trên trình duyệt: Experiments, View đã lưu | mở MLflow, thí nghiệm `zenodo-2018-*` |
+| Tái lập một model đã đăng ký hoặc một lần đánh giá/gate (Dev hoặc Production) | một trong hai MLflow, chỉ đọc | `python tools/reproduce_run.py --tracking-uri URI --model TÊN --version N` hoặc `--run-id ID` |
+| Đặt Dev 2018 cạnh Production 2019 trong một bảng | cả hai MLflow, chỉ đọc | `python tools/compare_servers.py --dev-uri URI --prod-uri URI --out thư_mục` |
+| Kiểm tra toàn bộ lịch sử Production | export + MLflow Production | `python tools/verify_production.py ... --refit` (mục dưới) |
+| Chạy lại nghiên cứu 2018 | `mlflow-dev` | `python tools/run_development_studies.py --tracking-uri URI` |
+
+`reproduce_run.py` không import `bloodcast`; train lại từ `training.csv` (hoặc `inputs.csv` và ranh giới các fold) cùng tham số `hp_*`, so với model đã ghi ở 1e-8 và tính lại các số đo từ `predictions.csv`. Kết luận `REPRODUCED` cần cả dự báo lẫn số đo khớp. Kiểu cột lấy từ chữ ký model vì CSV làm mất kiểu. Nó không ghi gì lên máy chủ. `compare_servers.py` ghi rõ trong đầu ra: Dev 2018 và Production 2019 khác năm nên chênh lệch giữa hai bên KHÔNG phải so sánh model. Tái lập chính xác đã được kiểm tra trên đúng loại máy này (aarch64) với phiên bản gói đã khóa (cả trong `.venv` lẫn trong image); CPU khác có thể lệch ở các chữ số cuối.
+
+Mỗi dòng dữ liệu công khai được ghi vào run bằng dataset input gốc của MLflow (tên, digest, nguồn, ngữ cảnh) để giao diện lọc theo dữ liệu; run dữ liệu bệnh viện không có mục này.
+
+## Kiểm tra một lịch sử Production
+
+`tools/verify_production.py` là bộ kiểm tra độc lập: chỉ dùng thư viện chuẩn, numpy, pandas, yaml và scikit-learn (cho `--refit`), không import `bloodcast`. Nó viết lại từng quy tắc từ định nghĩa, nên lỗi thiết kế của hệ thống hiện ra thành chênh lệch thay vì bị lặp lại.
+
+```bash
+.venv/bin/python tools/verify_production.py --export export.zip \
+  --source data/external/zenodo_procurement/extracted/data+code/All16-19_feature+demand.csv \
+  --config configs/public/ops_zenodo_prod2019.yaml --mlflow-uri http://127.0.0.1:5000 --refit
+```
+
+`export.zip` lấy từ API của Production. `--mlflow-uri` là MLflow Production (không bao giờ là `mlflow-dev`). `./demo verify` chạy đúng lệnh này với đủ tham số. Dòng cuối là kết luận: `COMPLETE` (mã thoát 0) chỉ khi mọi kiểm tra đều chạy, đều đúng và lịch sử đủ số đêm đã định; `FAILED` (1) khi có kiểm tra sai; `INCOMPLETE` (3) khi có kiểm tra bị bỏ qua hoặc lịch sử dừng trước ngày cuối kỳ. Các kiểm tra: băm tệp trong manifest; số thực tế bằng tệp gốc; mỗi ngày đúng một dự báo champion, không thiếu, không trùng; điểm pinball, sai số, độ phủ và giá trị trượt tính lại; khoảng phục vụ tính lại chỉ từ điểm quá khứ; cảnh báo và lịch sử sự cố tính lại, không thiếu, không thừa (kể cả `upper_misses` và `lower_misses`); khoảng cách và lịch train lại, cơ chế thử lại khi cảnh báo còn mở, cửa sổ gate; kết luận gate theo ngưỡng; quyết định shadow, promote, reject; can thiệp thủ công (rollback, pause, resume, đề xuất); trạng thái cuối; mỗi lần train, gate và quyết định trong lịch sử có đúng run MLflow của nó (theo ngày, phiên bản, kết quả và điểm), run không khớp sự kiện nào thì không tính là bằng chứng; commit của các run có thật trong git, sạch, là bản phát hành kho đã ghi, và chứa đúng các tệp cấu hình đang dùng; thiếu băm cấu hình hoặc dữ liệu là lỗi. `--refit` train lại từng model từ dữ liệu thô đến mốc cắt của nó và so dự báo ở 1e-8; việc này cũng chứng minh không rò rỉ dữ liệu tương lai. Nếu mã đang checkout khác mã của bản phát hành đã tạo lịch sử, báo cáo nói rõ thay vì kết luận model sai.
+
+Điều bộ kiểm tra không chứng minh được: kho không ghi giờ phát hành dự báo, nên "phát hành trước ngày đích" chỉ suy ra từ ngày train, từ phát lại và từ `--refit`; các gate gần ngưỡng cần `--refit` để biết kết luận (điểm trong sự kiện được làm tròn ba chữ số); cách dựng ngày từ tệp Zenodo (cột thứ lệch một ngày) dùng cùng suy luận với hệ thống và chỉ được đối chiếu với cột tháng và năm.
+
 ## Chọn biến ngoại tuyến trước khi đăng ký mô hình
 
 [Notebook sàng lọc](../notebooks/predictor_screening.ipynb) thử từng biến và tổ hợp. [Notebook lựa chọn](../notebooks/predictor_selection.ipynb) loại ngược, kiểm tra đóng góp có điều kiện và so sánh với các mốc đơn giản. Chạy từ thư mục gốc để lấy cùng bằng chứng mà không cần mở notebook. Hai lệnh đầu tạo đề xuất, hai lệnh sau kiểm tra hợp đồng trên dữ liệu giả lập.
@@ -70,10 +157,10 @@ Dashboard mặc định kiểm tra dữ liệu mới mỗi 10 giây (`DASHBOARD_
 
 ## Theo dõi nghiên cứu Zenodo 2018
 
-Dùng bản mã sạch và các thư viện trong `requirements.lock.txt`. Đặt `TRACKING` trỏ tới MLflow nội bộ có quyền ghi. Lệnh so sánh chính sách cần thư mục mới và không cho phép ghi đè kho vận hành. Chỉ lệnh xuất kết quả mới kết nối kho đích.
+Dùng bản mã sạch và các thư viện trong `requirements.lock.txt`. Đặt `TRACKING` trỏ tới `mlflow-dev` (bàn làm việc của kỹ sư, không phải MLflow Production). Lệnh từ chối kho đã có thí nghiệm hoặc model Production. Lệnh so sánh chính sách cần thư mục mới và không cho phép ghi đè kho vận hành. Chỉ lệnh xuất kết quả mới kết nối kho đích.
 
 ```bash
-TRACKING=http://127.0.0.1:5000
+TRACKING=http://127.0.0.1:5001   # mlflow-dev; địa chỉ thật xem docs/van-hanh.md
 STUDY=$(mktemp -d)
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 .venv/bin/python tools/track_zenodo.py --tracking-uri "$TRACKING" --backtest
@@ -87,7 +174,7 @@ Trong MLflow, chọn **Model training** rồi mở **Experiments → zenodo-2018
 
 Mục **Engineering workflows** trong mô tả thí nghiệm liên kết chọn mô hình, so sánh chính sách, vận hành Dev và vận hành Prod. Trong một lượt chạy, phần nhận xét liên kết phiên bản, quality gate và quyết định shadow khi có bằng chứng. **Chart view** hiển thị các chuỗi theo ngày. **Artifacts** có bảng ngày thực tế và sai số theo thứ trong tuần.
 
-Mở MLflow tại `http://127.0.0.1:5000` để xem các đường theo ngày. Nếu truy cập từ máy khác, dùng SSH tunnel như trong [README](../README.md).
+Mở `mlflow-dev` để xem các đường theo ngày. Nếu truy cập từ máy khác, dùng SSH tunnel như trong [README](../README.md).
 
 Với kho đã có dữ liệu, xem trước cập nhật metadata bằng `.venv/bin/python tools/track_zenodo.py --tracking-uri "$TRACKING" --views`. Sau khi được duyệt, thêm `--apply-views` vào lệnh để cập nhật Views và mô tả thí nghiệm. Bước này giữ nguyên các lượt chạy, artifact và alias.
 

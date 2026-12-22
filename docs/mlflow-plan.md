@@ -1,6 +1,6 @@
 # MLflow development and reproducibility plan
 
-**Implementation authorized.** The owner approved D1–D19 and directed GPT-6.2 Sol (medium) to implement with independent review. Each real experiment batch needs separate approval, including pilot and reproduction runs. Bring any new decisions to the owner.
+**Implementation authorized.** The owner approved D1–D19, D20 and D21 (22 December 2026) and directed GPT-6.2 Sol (medium) to implement with independent review. Each real experiment batch needs separate approval, including pilot and reproduction runs. Bring any new decisions to the owner.
 
 ## Approved decisions
 
@@ -24,6 +24,8 @@
 - D17 — Recover historical protocols from version history first. Submit reconstructions for approval and label them separately. Defer new tuning and expanded experiments.
 - D18 — Move the entire ML summary into native MLflow. Use Experiments, saved Views, charts, Models, the registry and Traces. Retire the Streamlit research page, CSV tables and engineering diagnostics. Preserve historical reports as evidence.
 - D19 — Keep Streamlit read-only for operations users. Isolate optional presenter actions to the authenticated development demo. Production must work with no demo data, credentials, routes or controls enabled.
+- D20 — 2026-12-22, owner. Two separate MLflow instances: `mlflow` is Production and stores only Production runs (training, gates, challenger daily scores, promotions, traces); `mlflow-dev` is the engineer's workbench (studies, Dev, notebooks). Only code and configuration are promoted, through a git commit and the image built from it. Production trains its own models from that release, and its own gate and shadow choose between them. No model, run or registry entry crosses. Each Production training, gate and challenger run records the full git commit of the release, whether it was clean, the configuration hash and the data hash, and `tools/verify_production.py` checks them. The workbench records each candidate's full specification (`candidate_spec`) only so an engineer can copy it into a committed configuration file; nothing in Production reads the workbench. The study tools refuse a store that already holds the Production experiment or model.
+- D21 — 2026-12-22, owner. Operations monitoring is in Grafana, by forecast date, reading the operations store read-only. The Streamlit page shows only the forecast. This replaces the part of D19 that gave operations users a Streamlit view; the rest of D19 stands. The limits Grafana draws come from flat, stable keys in `state.policy`: `psi_warning`, `psi_critical`, `psi_window_days`, `psi_reference_days`, `window_days` (display copies; decisions read the configuration).
 
 **Demo presentation requirement.** Put a floating time controller over the actual Dev or Prod operations page. Use the same renderer, layout, chart styles, labels and widgets at every date. The overlay is the only visual difference. Keep simulation state local to the viewing session. Play, pause, seek and return to the latest data in place. Hide future observations and alerts. Production simulation must never write to the underlying environment. Verify equal views at a matching date with the overlay hidden, including narrow screens.
 

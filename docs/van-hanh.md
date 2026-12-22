@@ -1,66 +1,200 @@
 # Hướng dẫn vận hành
 
-Tài liệu dành cho người trình bày demo và người trực hệ thống. Cách khởi động demo nằm ở [README](../README.md).
+Dành cho người trình bày demo và người trực hệ thống. Mọi thao tác dùng một lệnh: `./demo`. Chạy `./demo` không đối số để xem danh sách.
 
-## Trình bày demo
+## Bắt đầu
 
-1. Chạy `./demo check` trước buổi trình bày. Mọi mục phải báo đạt.
-2. Mở dashboard. **Dự báo ngày** cho thấy dự báo ngày kế tiếp và số thực tế gần nhất. **Cảnh báo vận hành** cho thấy sự cố đang mở và lịch sử cảnh báo.
-3. Mở Prefect để xem các lượt `nightly`. Prod bắt đầu từ lịch sử đến 30/09/2018 và tự chạy tiếp, mỗi 5 phút là một ngày. Đổi tốc độ bằng `DEMO_SECONDS_PER_DAY` trong `.env.demo` rồi chạy lại `./demo up`. Giữ dưới 900 giây để `NightlyRunMissing` không báo nhầm.
-4. Để xem lại theo ngày, chọn **Demo · Phát lại 2018 → Prod → Phát lại**. Thao tác này chỉ đọc.
-5. Để điều khiển trực tiếp, chọn **Dev → Mới nhất** rồi nhập khóa từ `./demo key`. Có thể tiến 1 ngày, 7 ngày hoặc tới sự kiện kế tiếp, đề xuất ứng viên và quay về phiên bản trước.
-6. Mở MLflow ở địa chỉ do `./demo check` in ra và chọn **Model training → Experiments**. Thí nghiệm `ops-public-zenodo-prod` lưu các lần train và quyết định của kho Prod, trong đó có lần thay phiên bản ngày 14/05/2018. `zenodo-2018-gates` lưu mọi lần xét quality gate. **Model Registry** cho biết phiên bản đang chạy.
-7. Để làm lại phần trình bày trên Dev, dùng **Reset / Mốc kịch bản**. Prod không đổi.
+```bash
+./demo up        # tải dữ liệu, build, khởi tạo Dev, khởi động, tự kiểm tra, in địa chỉ
+./demo status    # một màn hình: đã tới đêm nào, model nào, có cảnh báo không
+```
 
-Prod dừng khi hết dữ liệu ngày 31/12/2018, tức khoảng 7,5 giờ ở tốc độ mặc định. `./demo down` dừng đồng hồ và giữ nguyên trạng thái. Để Prod quay lại 30/09/2018, chạy `./demo reset` rồi `./demo up`.
+Ví dụ `./demo status` (giá trị minh họa):
+
+```
+Production prod_zenodo_2019.db · chế độ demo
+  Đêm gần nhất   2019-03-14 (ghi lúc 2026-12-23 09:12:03 UTC) · sai số ngày gần nhất 3.912
+  Model          champion v2 · shadow v3 ngày 5/14
+  Cảnh báo mở    không
+  Tự động        đang bật (train lại, đổi model)
+  Lịch           đang chạy, 60 giây mỗi đêm · đêm tới 2026-12-23 09:13:03 UTC
+  Đang chạy      không
+  Dịch vụ        9 dịch vụ, tất cả ổn
+```
+
+## Bạn thấy gì
+
+- **Production** là năm 2019, chạy từ kho trống. Bootstrap đo mức tham chiếu trên 2018, rồi **mỗi đêm là một lượt `nightly` của Prefect**: nạp số thực, kiểm tra dữ liệu, chấm dự báo cũ, phát hành dự báo mới, cập nhật cảnh báo, và khi đủ điều kiện thì train, chạy shadow, thay hoặc giữ champion. Mặc định 60 giây thực là một đêm (cả năm khoảng 6 giờ). Hết 31/12/2019 thì dừng.
+- **Dev** là năm 2018 đã phát lại đến 25/04/2018, để thử mà không đụng Production. Điều khiển Dev cần khóa (`./demo key`).
+- Cấu hình Production là tệp đọc được `configs/public/ops_zenodo_prod2019.yaml`. Thời gian ghi của mỗi lượt chạy là giờ thật; chỉ các ngày của 2019 là phát lại từ dữ liệu có sẵn.
+
+Hai hành vi của chính sách Production, thêm sau rà soát thiết kế trên dữ liệu 2018:
+
+- `retry_while_open`: cảnh báo kích hoạt còn mở được xét lại sau mỗi 14 ngày khi không còn shadow hay tạm dừng chặn, kể cả sau khi ứng viên trước trượt gate. Trên 2018 quy tắc này chưa kích hoạt lần nào, nên chưa có bằng chứng nó làm dự báo tốt hơn hay kém đi.
+- `lower_misses`: khi thực tế thấp hơn khoảng phục vụ ít nhất 6 trong 28 ngày, người trực nhận cảnh báo sớm; quy tắc này không bao giờ kích hoạt train lại.
+
+### Về năm 2019, nói thẳng
+
+Mọi thông số (hiệu chỉnh khoảng, ngưỡng giám sát, lịch train lại, chính sách Adaptive 6) được chọn trên 2018. Năm 2019 **không phải tập kiểm tra chưa từng thấy**: ngày 06/12/2026 đã chạy một backtest và một lượt replay 2019 với chính sách cũ hơn (commit `bebdd04`, `bb19072`, `7d37a41`). Vì vậy đây là một lượt chạy Production theo giao thức đã đóng băng trước khi chạy. Không chỉnh bất cứ thứ gì theo kết quả 2019. Muốn đổi thông số thì chọn lại trên 2018 và ghi lý do.
+
+## Ai dùng địa chỉ nào
+
+| Địa chỉ (`./demo open`) | Dùng để | Ai |
+|---|---|---|
+| Dự báo (web) | dự báo ngày mai, số thực, đồ thị dự báo | mọi người |
+| Vận hành (Grafana) | đúng giờ không, thời gian và lỗi từng đêm, sai số, độ phủ, cảnh báo | người giám sát |
+| MLflow Production | hồ sơ các lần chạy thật: train, gate, shadow, model registry | người giám sát, kỹ sư |
+| MLflow bàn làm việc | thí nghiệm, nghiên cứu, Dev 2018 | kỹ sư ML |
+| Prefect | từng lượt chạy đêm và nhật ký | kỹ sư |
+
+Liên kết Grafana trên trang dự báo mở đúng kho (biến `Store`) và đúng khoảng ngày đang xem. Các ô trạng thái có `latest` ở tiêu đề luôn là trạng thái hiện tại, không theo ngày.
+
+**Cảnh báo bảo mật:** các máy chủ này không có đăng nhập và chỉ nghe trên `127.0.0.1`. Ai mở được Grafana đều truy vấn được toàn bộ kho vận hành (chỉ đọc), và ai tới được cổng API đều đọc được `/export.zip`. Giữ chúng ở `127.0.0.1`, hoặc đặt sau một lớp đăng nhập nếu mở ra ngoài.
+
+## Muốn làm gì → làm ở đâu
+
+| Muốn làm gì | Làm ở đâu |
+|---|---|
+| Khởi động, dừng, xóa làm lại | `./demo up`, `./demo down`, `./demo reset` (reset hỏi xác nhận, `--yes` cho script) |
+| Biết ngay hệ thống có đúng giờ không: đêm gần nhất, đêm tới, model, shadow, cảnh báo | Grafana (Vận hành), hoặc `./demo status` |
+| Xem dự báo ngày mai và số thực | Dự báo (web) |
+| Lấy địa chỉ các giao diện | `./demo open` |
+| Xem từng lượt chạy, lỗi, nhật ký | Prefect (`./demo open`), hoặc `./demo logs scheduler` |
+| Xem lần train, quyết định gate, phiên bản model của Production | MLflow Production (thí nghiệm `ops-public-zenodo-prod`, Model Registry) |
+| Làm việc ML: thí nghiệm, nghiên cứu, Dev 2018 | MLflow bàn làm việc (`export MLFLOW_TRACKING_URI=...`, xem bên dưới) |
+| Biết Production đang chạy bản phát hành nào | `./demo status` (dòng "Bản phát hành") |
+| Xem sai số, độ phủ, thời gian chạy từng đêm, lỗi theo thời gian | Grafana (Vận hành) |
+| Lấy toàn bộ dữ liệu thô của Production | `./demo export` |
+| Kiểm tra bản xuất khớp nguồn và cấu hình | `./demo verify` |
+| Chạy lại các nghiên cứu Dev 2018 | `./demo study` |
+| Điều khiển Dev khi trình bày | `./demo key`, rồi nhập khóa ở dashboard |
+| Sao lưu, khôi phục | `./demo backup`, `./demo restore TỆP` (hỏi xác nhận) |
+| Đổi tốc độ đêm | `./demo speed GIÂY` (không build lại) |
+| Diễn tập năm 2018 mà không đụng Production | `./demo staging up` ([hướng dẫn](#chạy-thử-không-đụng-2019)) |
+| Sự cố: tạm dừng, quay về model trước, đề xuất model | Mục Bảo trì trong [docs/van-hanh.md](#bảo-trì-chỉ-kỹ-sư-khi-có-sự-cố) |
+
+## Hai MLflow
+
+| Máy chủ | Dùng để | Ai ghi | Địa chỉ |
+|---|---|---|---|
+| MLflow (bàn làm việc của kỹ sư ML) | thí nghiệm, nghiên cứu Dev 2018, môi trường Dev | kỹ sư, `./demo study`, Dev | `./demo open` (mặc định cổng 5001) |
+| MLflow Production (hồ sơ các lần chạy thật) | mọi lần chạy Production: train, gate, shadow, model registry | chỉ bootstrap và scheduler (qua Prefect) | `./demo open` (mặc định cổng 5000) |
+
+Hai máy chủ có kho và volume riêng, không dùng chung gì. Container Dev và API không thấy được máy chủ Production, scheduler không thấy được bàn làm việc (hai mạng Compose riêng). **Cả hai không có đăng nhập và chỉ nghe trên 127.0.0.1.** Làm việc trên bàn làm việc từ máy này: `export MLFLOW_TRACKING_URI=http://127.0.0.1:5001` (cổng đúng do `./demo open` in ra), rồi chạy notebook hoặc script như thường.
+
+### Từ bàn làm việc đến Production: chuyển mã, không chuyển model
+
+Không có model, run hay mục registry nào được chép từ bàn làm việc sang Production. Thứ duy nhất đi qua là một commit git (mã và cấu hình) được build thành image. Production tự train model từ bản phát hành đó, trên dữ liệu của mình, và gate cùng shadow của chính nó quyết định. Train lại tự động hằng đêm không đổi.
+
+1. Phát triển và thử trên bàn làm việc (Dev, 2018).
+2. Commit mã và tệp đặc tả ứng viên. Ứng viên mới chỉ vào Production dưới dạng một mục trong `configs/public/zenodo_candidates.yaml` (đặt `status: approved` sau khi xem xét; có thể ghi chú run bàn làm việc đã gợi ý ra nó, chỉ để người đọc).
+3. CI chạy test; diễn tập 2018 trên staging (`./demo staging up`, xem [Chạy thử](#chạy-thử-không-đụng-2019)).
+4. Build bản phát hành: `./demo up` (từ chối nếu có thay đổi chưa commit).
+5. `./demo propose TÊN` gửi ứng viên đó vào gate rồi shadow của Production.
+
+`./demo up` từ chối khởi động hoặc tiếp tục Production khi image build từ thay đổi chưa commit, hoặc khi cấu hình/dữ liệu khác với lịch sử Production đã có. Một commit mới với cùng cấu hình và dữ liệu được ghi lại tự động trong state (`releases`). Đổi cấu hình hoặc dữ liệu có chủ ý: `./demo up --release "lý do"`. Diễn tập từ working tree: `./demo up --dirty` (các lượt chạy ghi cờ dirty).
 
 ## Vận hành hằng ngày
 
-Mỗi đêm hệ thống nạp số thực, kiểm tra dữ liệu, chấm dự báo cũ, phát hành dự báo mới và cập nhật cảnh báo. Khi đến lịch hoặc có sự cố đủ điều kiện, hệ thống tự xét ứng viên qua quality gate, train, chạy shadow rồi thay hoặc giữ champion. Người trực chỉ cần can thiệp khi có cảnh báo.
+Người giám sát chỉ quan sát; kỹ sư chỉ can thiệp khi có cảnh báo (xem mục Bảo trì).
 
 | Cảnh báo Prometheus | Ý nghĩa | Việc cần làm |
 |---|---|---|
-| `ApiDown` | API không trả lời quá 2 phút | Xem log của dịch vụ `api`, rồi khởi động lại dịch vụ |
-| `OpsStoreUnreadable` | API không đọc được kho SQLite | Kiểm tra volume và quyền ghi. Kiểm tra bước `bootstrap` đã chạy |
-| `NightlyRunMissing` | Chưa ghi nhận đêm mới trong 26 giờ (15 phút ở chế độ demo) | Mở Prefect, xem lượt `nightly` bị lỗi. Lượt chạy sau tự bù những ngày còn thiếu |
-| `ForecastScoreTooHigh` | Sai số trung bình vượt ngưỡng | Đối chiếu số thực trước. Nếu dữ liệu đúng, xem quyết định gần nhất của gate và cân nhắc quay về phiên bản trước |
+| `ApiDown` | API không trả lời quá 2 phút | `./demo logs api`, rồi khởi động lại dịch vụ |
+| `OpsStoreUnreadable` | API không đọc được kho SQLite | Kiểm tra volume và quyền ghi; kiểm tra bootstrap đã chạy (`./demo logs bootstrap`) |
+| `NightlyRunMissing` | Chưa ghi nhận đêm mới trong 15 phút (chế độ demo; 26 giờ khi chạy thật) | Mở Prefect, xem lượt `nightly` bị lỗi. Lượt chạy sau tự bù những ngày còn thiếu. Giữ `./demo speed` dưới 900 giây |
+| `ForecastScoreTooHigh` | Sai số trung bình vượt ngưỡng | Đối chiếu số thực trước. Nếu dữ liệu đúng, xem quyết định gần nhất của gate và báo kỹ sư cân nhắc `./demo rollback` |
 
-Prometheus chỉ hiển thị cảnh báo. Hệ thống chưa gửi email hay tin nhắn.
+Prometheus chỉ hiển thị cảnh báo; hệ thống chưa gửi email hay tin nhắn.
 
-## Quay về model trước, tạm dừng, bật lại
+## Bảo trì (chỉ kỹ sư, khi có sự cố)
 
-Trong demo, nút quay về phiên bản trước nằm ở bảng điều khiển Dev. Khi vận hành thật, dùng dòng lệnh:
+Production chạy theo lịch mỗi đêm; không có nút chạy tay và người giám sát không cần quyết định gì. Đây là điểm vào duy nhất cho kỹ sư khi có sự cố: mọi thao tác chạy bằng `./demo` ở terminal, không có trên trang web hay Grafana (chỉ quan sát).
+
+| Việc | Lệnh |
+|---|---|
+| Tạm dừng / bật lại tự động | `./demo pause "lý do" "tên"` · `./demo resume "tên"` |
+| Quay về model trước | `./demo rollback "lý do" "tên"` |
+| Sao lưu / khôi phục | `./demo backup` · `./demo restore TỆP` |
+| Kiểm tra bản xuất khớp nguồn và cấu hình | `./demo verify` |
+| Nhật ký một đêm lỗi | Grafana, bảng **Flow runs** (đêm lỗi xếp đầu), cột `logs` mở thẳng lượt Prefect đó; hoặc `./demo open` → Prefect → Runs → lượt `nightly` → tab Logs |
+| Nhật ký dòng lệnh của scheduler | `./demo logs scheduler` |
+
+Cột `logs` chỉ có cho Production và khi có `BLOODCAST_PREFECT_URL` (lớp phủ demo đã đặt); lượt Dev hoặc lượt không có mã lượt chạy thì không có liên kết.
+
+Chi tiết ba lệnh đầu:
+
 
 ```bash
-python -m bloodcast.flows rollback --config CONFIG --reason "sai số tăng sau khi thay model" --by "tên người trực"
-python -m bloodcast.flows pause    --config CONFIG --reason "đang kiểm tra dữ liệu nguồn" --by "tên người trực"
-python -m bloodcast.flows resume   --config CONFIG --by "tên người trực"
+./demo rollback "sai số tăng sau khi thay model" "tên người trực"
+./demo pause    "đang kiểm tra dữ liệu nguồn"   "tên người trực"
+./demo resume   "tên người trực"
 ```
 
-Trên bản chạy bằng Docker, đặt `docker compose exec scheduler` trước lệnh. Các thao tác này cũng có trong Prefect dưới tên `rollback`, `pause` và `resume`.
+Không nhập lý do hoặc tên thì lệnh hỏi. Cả ba đi qua Prefect (các deployment `rollback`, `pause`, `resume`): nếu một đêm đang chạy thì lệnh xếp hàng sau đó, rồi in kết quả. Lý do và người thực hiện được lưu trong nhật ký sự kiện.
 
-- **Quay về** đưa lại champion ngay trước đó, dừng shadow đang chạy, tính lại hiệu chỉnh khoảng và **tạm dừng tự động**. Có hiệu lực từ dự báo kế tiếp. Dự báo đã phát hành được giữ nguyên.
+- **Quay về** đưa lại champion ngay trước đó, dừng shadow đang chạy, tính lại hiệu chỉnh khoảng và **tạm dừng tự động**. Có hiệu lực từ dự báo kế tiếp; dự báo đã phát hành giữ nguyên. Lệnh nêu rõ điều này và hỏi xác nhận (`--yes` để bỏ qua).
 - **Tạm dừng** ngừng train lại và thay model. Dự báo và giám sát vẫn chạy mỗi đêm.
-- **Bật lại** cho phép tự động hoạt động từ đêm kế tiếp. Sự cố đã mở trong lúc tạm dừng không tự kích hoạt lượt xét sau khi bật lại. Nếu cần, chạy lệnh `challenger`.
+- **Bật lại** cho phép tự động hoạt động từ đêm kế tiếp. Nếu cảnh báo kích hoạt vẫn còn mở và đã đủ 14 ngày kể từ lượt xét gần nhất, hệ thống tự xét lại.
 
-Lý do và người thực hiện được lưu trong nhật ký sự kiện. Không sửa alias trực tiếp trên MLflow. SQLite quyết định model đang chạy, còn alias được đồng bộ lại từ SQLite.
+Không sửa alias trực tiếp trên MLflow. SQLite quyết định model đang chạy, alias được đồng bộ lại từ SQLite.
+
+### Đề xuất model mới
+
+`./demo propose TÊN` gửi ứng viên TÊN trong `configs/public/zenodo_candidates.yaml` qua quality gate; nếu đạt thì chạy shadow. Chỉ ứng viên có sẵn trong image đang chạy và `status: approved` được nhận; không nhận đường dẫn hay nội dung gõ vào. Mặc định các mục đều là `proposed`. Muốn thêm ứng viên: sửa tệp, commit, diễn tập 2018, rồi build bản phát hành (mục trên).
+
+## Sao lưu và khôi phục
+
+```bash
+./demo backup                              # data/backups/bloodcast-NGÀY-GIỜ.tar (+ .sha256)
+./demo restore data/backups/bloodcast-....tar
+```
+
+`backup` tạm dừng lịch, chờ đêm đang chạy xong, dừng scheduler, API, dashboard, MLflow và Prefect để chép **một thời điểm duy nhất** các kho SQLite (Production, Dev), `mlflow.db` cùng artifact và cơ sở dữ liệu của Prefect, ghi `MANIFEST.json` với SHA-256 từng tệp, rồi **luôn khởi động lại dịch vụ, kể cả khi lỗi**.
+
+`restore` kiểm tra SHA-256 của tệp và của từng phần bên trong **trước khi dừng bất cứ gì**, hỏi xác nhận, rồi thay cả ba phần hoặc không phần nào (nếu lỗi giữa chừng, dữ liệu hiện có được trả lại). Bản sao lưu hỏng thì lệnh dừng và không đổi gì.
+
+**Lưu ý truy cập:** `GET /export.zip` của API đọc được bởi bất kỳ ai tới được cổng API (mặc định chỉ `127.0.0.1`); đừng mở cổng này ra ngoài khi dữ liệu không công khai. Liên kết tới Prefect (trên dashboard và trong bảng Flow runs của Grafana) chỉ bật trong demo (`BLOODCAST_PREFECT_URL`), mặc định tắt ở `docker-compose.yml`.
+
+Bản sao lưu chứa dữ liệu công khai Zenodo và kết quả Production; thư mục `data/` do git bỏ qua.
+
+## Chạy thử không đụng 2019
+
+Staging là một bản riêng (project, image, cổng, volume), chạy `configs/public/ops_zenodo_rehearsal2018.yaml`: đúng chính sách của Production, chỉ khác năm và tên. `source_nrows: 1096` nên không thể đọc dữ liệu 2019.
+
+```bash
+./demo staging up          # mọi lệnh của ./demo đều dùng được: staging status, staging verify, staging rollback...
+./demo staging speed 5     # đi nhanh hơn
+./demo staging reset       # xóa bản diễn tập, Production không đổi
+```
+
+Chỉ cấu hình Production (`ops_zenodo_prod2019.yaml`) có `source_nrows` đủ cho 2019. `tests/test_operations.py` kiểm tra điều này, và `tools/init_demo_env.py` từ chối cấu hình Dev không giới hạn số dòng.
+
+## Dữ liệu nguồn
+
+`./demo up` kiểm tra SHA-256 của tệp zip **và** của tệp CSV giải nén trong mỗi lần chạy. Nếu không tải được, lệnh in đúng các bước làm tay: địa chỉ tải, nơi đặt tệp (`data/external/zenodo_procurement/data+code.zip`) và SHA-256 mong đợi.
 
 ## Lưu giữ trace
 
-Lượt train và đánh giá giữ trace lâu dài. Trace dự báo chỉ lấy mẫu 5% và được xóa sau 30 ngày bởi tác vụ Prefect `trace-retention`, chạy lúc 03:30 mỗi ngày. Để xóa thủ công, chạy lệnh sau. Bỏ `--apply` để xem trước.
+Lượt train và đánh giá giữ trace lâu dài. Trace dự báo chỉ lấy mẫu 5% và được xóa sau 30 ngày bởi tác vụ Prefect `trace-retention`, chạy lúc 03:30 mỗi ngày. Để xóa thủ công trên một máy chủ MLflow, bỏ `--apply` để xem trước:
 
 ```bash
 .venv/bin/python tools/prune_inference_traces.py \
   --tracking-uri http://127.0.0.1:5000 --experiment TEN_THI_NGHIEM-inference --apply
 ```
 
+(Địa chỉ MLflow của demo do `./demo open` in ra.)
+
 ## Triển khai với nguồn dữ liệu khác
+
+`docker-compose.yml` là toàn bộ sản phẩm, chạy được không cần lớp phủ demo. Luôn đặt tên project tường minh, vì tên mặc định lấy từ thư mục và có thể trùng một bản triển khai khác trên cùng máy:
 
 ```bash
 cp .env.example .env            # đặt GRAFANA_ADMIN_PASSWORD
-docker compose up -d --build
+docker compose --project-name TEN_RIENG up -d --build
+docker compose --project-name TEN_RIENG exec scheduler python -m bloodcast.flows status
 ```
 
-Đặt `OPS_CONFIG` tới cấu hình nguồn và `OPS_MODE=live` để chạy theo lịch hằng đêm. Mặc định, cấu hình mẫu phát lại dữ liệu Zenodo. Các cổng chỉ mở trên `127.0.0.1`: dashboard 8501, API 8000, MLflow 5000, Prefect 4200, Grafana 3300, Prometheus 9090. Đổi cổng bằng các biến `*_PORT` trong `.env`.
+Đặt `OPS_CONFIG` tới cấu hình nguồn và `OPS_MODE=live` để chạy theo lịch hằng đêm (`--mode` của dòng lệnh mặc định theo `OPS_MODE`). Các cổng chỉ mở trên `127.0.0.1`: dashboard 8501, API 8000, MLflow 5000, Prefect 4200, Grafana 3300, Prometheus 9090; đổi bằng các biến `*_PORT`, các liên kết trên dashboard theo đúng các cổng đó. Prometheus ghim theo digest; Grafana dựng từ `docker/grafana` (image gốc ghim digest, plugin SQLite kiểm tra SHA-256).
 
 Với dữ liệu bệnh viện, dùng `configs/hospital*.yaml` và kho MLflow cục bộ. Code từ chối ghi kết quả ra ngoài `data/private_reports/` và từ chối máy chủ MLflow từ xa.

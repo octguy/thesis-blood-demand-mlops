@@ -10,7 +10,7 @@ The public 2018 studies below were each run once and then repeated in a separate
 | Rolling-origin backtest | `7495d9ea2ba0436b9b5bf60b54075d95` | `02b46423b3b8490da3051d4e483981e0` |
 | Predictor selection, 479 fits | `5d854d03e09a44d5915bb39cb65286c4` | `e15e929b51f84f82a14de0702f088fab` |
 
-The four update policies and the recovered schedule, calibration and threshold studies were also reproduced. These studies did not use the 2019 holdout. Scripts that read 2019 and notebooks that mix in private sources were excluded.
+The four update policies were also reproduced. The schedule, calibration, threshold and decision-hindsight scripts were restored from `8f983a4` on 22 December 2026 and rerun on data up to 31 December 2018; the results are in [nghien-cuu.md](nghien-cuu.md). The restored runs read no 2019 data. The original decision-hindsight run did (January and February 2019, for the decision of 10 November 2018). Scripts that read 2019 and notebooks that mix in private sources were excluded.
 
 ## Study inventory
 
