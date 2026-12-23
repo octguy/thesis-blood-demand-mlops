@@ -1,0 +1,9 @@
+# Nhật ký lần chạy 2019
+
+Giờ trong tệp này là giờ thật, UTC. Giao thức: `docs/giao-thuc-2019.md`, tag `prod2019-protocol-v1`.
+
+| Giờ | Việc | Đã làm |
+|---|---|---|
+| 23/12/2026 07:02 | Kiểm tra điều kiện bắt đầu: 17 trên 17 đạt | Không sửa gì |
+| 23/12/2026 07:03 | Gọi `./demo up` một lần, với hai image ghi trong tag, nhịp 20 giây | |
+| 23/12/2026 07:12 | Lệnh kết thúc bình thường. Đêm đầu tiên (01/01/2019) chạy xong | |
