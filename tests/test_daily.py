@@ -647,7 +647,8 @@ def test_forecast_after_last_observation(ops_config):
     assert result["forecasts"]["champion"]["forecast"] >= 0
     assert pd.isna(ctx.frame.at[tomorrow, "y"])
     assert ctx.frame.at[tomorrow, "lag_1"] == ctx.total.iloc[-1]
-    with pytest.raises(ValueError, match="forecast"):
+    # The day after may run only when a missing day is allowed (tests/test_growing_data.py); here none is.
+    with pytest.raises(DataValidationError, match=str((tomorrow + pd.Timedelta(days=1)).date())):
         run_day(ctx, tomorrow + pd.Timedelta(days=1))
     assert not ctx.store.query("SELECT * FROM actuals")
     ctx.store.close()

@@ -313,8 +313,8 @@ def nightly_flow(
     """
     log = get_run_logger()
     mode = _mode(mode)  # a deployment stored in Prefect can still carry the old name
-    fed = yaml.safe_load(Path(config).read_text(encoding="utf-8")).get("daily_feed", False)
     ctx = _load(config)
+    fed = ctx.ops.get("daily_feed", False)
     close_stale_attempts(ctx.store.path)  # also after the last night, when no new attempt would settle them
     st = ctx.store.get_state()
     if not st:
