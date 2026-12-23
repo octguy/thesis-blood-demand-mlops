@@ -11,7 +11,7 @@ Cập nhật: 23/12/2026. Kết quả của diễn tập 2018 và lần chạy 2
 | 1 | Họ tên đầy đủ, MSSV, khoa, ngành, bằng (Kỹ sư hay Cử nhân) | Bìa, slide 1 |
 | 2 | Học vị, họ tên giảng viên hướng dẫn | Bìa, slide 1 |
 | 3 | Tên đề tài tiếng Việt và tiếng Anh đúng như đề cương đã duyệt. Hồ sơ đang có hai tên khác nhau, xem B1 | Bìa, slide 1 |
-| 4 | Số và ngày quyết định lập hội đồng, danh sách thành viên, năm bảo vệ | Trang hội đồng, bìa |
+| 4 | Số và ngày quyết định lập hội đồng, danh sách thành viên, năm bảo vệ, ngày trình bày | Trang hội đồng, bìa, slide 1 |
 | 5 | Lời cảm ơn | Trang lời cảm ơn |
 | 6 | Mẫu trình bày của khoa: phông, lề, khoảng cách dòng, thứ tự chương, số trang tối thiểu và tối đa, kiểu trích dẫn | Toàn bài |
 | 7 | Thời lượng trình bày và hỏi đáp. Kịch bản hiện ước tính 15 phút cho 14 slide, chưa đọc thử | `kich-ban.tex` |
@@ -56,11 +56,9 @@ Cập nhật: 23/12/2026. Kết quả của diễn tập 2018 và lần chạy 2
 |---|---|---|---|
 | B1 | Tên đề tài. `thesis-decisions.md`: "Research and Application of DevOps and MLOps for Managing the AI Model Lifecycle, with a Demonstration Application". README: "Xây dựng hệ thống MLOps dự báo nhu cầu sử dụng chế phẩm máu tại bệnh viện" | Dùng tên trong đề cương đã duyệt. Nếu còn đổi được, chọn tên gần README và ghi rõ "tiểu cầu" | Bài chỉ có tiểu cầu và chưa triển khai tại bệnh viện |
 | B2 | Có đưa kết quả trên dữ liệu bệnh viện vào bài không | Không, trừ khi bệnh viện cho phép bằng văn bản | Quy tắc của dự án cấm đưa số liệu này vào Git; `report/` nằm trong Git |
-| B3 | Ảnh giao diện đều từ lần chạy cũ | Chụp lại toàn bộ sau lần chạy 2019. Không nộp bài với ảnh cũ | Ảnh có số của mô hình không còn dùng |
-| B4 | Câu hỏi nghiên cứu ở Mục 1.2 | Giữ câu hiện tại, xin giảng viên duyệt trước khi xem kết quả 2019 | Tránh việc chỉnh câu hỏi theo kết quả |
+| B4 | Câu hỏi nghiên cứu ở Mục 1.2 | Giữ câu hiện tại, xin giảng viên duyệt. Câu hỏi không đổi sau khi có kết quả 2019 | Tránh việc chỉnh câu hỏi theo kết quả |
 | B5 | Cổng chất lượng nghiêng về ứng viên (báo cáo 20/12, mục 5, câu hỏi cho giảng viên) | Giữ và nêu là hạn chế, như đã quyết định ở Q5 | Đổi lúc này phải chạy lại mọi nghiên cứu |
 | B6 | Ai giữ mã băm của gói 2019 | Gửi `SHA256SUMS` cho giảng viên qua thư ngay sau khi đóng gói | Có một mốc thời gian nằm ngoài máy của nhóm |
 | B7 | Trình diễn trực tiếp hay dùng ảnh | Dùng ảnh trong slide, mở sẵn hệ thống để trả lời câu hỏi | Ít phụ thuộc mạng và máy; vẫn chứng minh được khi hội đồng yêu cầu |
-| B8 | Có nêu kết quả 2019 cũ (commit `7d37a41`) cạnh kết quả mới ở Mục 6.4.4 không | Có, một bảng nhỏ | Cho người đọc thấy những gì đã được xem trước |
 | B9 | Giấy phép mã nguồn (đang tạm hoãn, Q7) | Chọn trước khi công khai mã hoặc phát gói cho người khác | Không có giấy phép thì người nhận không rõ được dùng thế nào |
 | B10 | Dấu thập phân: báo cáo dùng dấu chấm, kịch bản đọc dùng dấu phẩy | Giữ dấu chấm trong báo cáo nếu mẫu của khoa cho phép | Khớp với giao diện và tệp kết quả |
