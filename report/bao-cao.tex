@@ -520,7 +520,7 @@ Kết luận có ba mức. \code{COMPLETE}: mọi phép kiểm tra chạy và đ
 Hai công cụ kiểm chứng và tái lập ban đầu chỉ huấn luyện lại được gradient boosting. Chúng được mở rộng cho Ridge trước khi chạy lại các nghiên cứu, vì nếu không, phép huấn luyện lại bị bỏ qua và kết luận không thể là \code{COMPLETE}.
 
 \subsection{Tái lập}
-Chương trình \code{tools/reproduce\_run.py} đọc một bản ghi MLflow, huấn luyện lại từ dữ liệu và cấu hình đã ghi rồi so với kết quả đã lưu, với biên sai số $10^{-8}$. Ngày 21/12/2026, các nghiên cứu 2018 theo cấu hình cũ đã được chạy lại trên một kho MLflow tách riêng và khớp trong biên này. Ngày 23/12/2026, gói diễn tập 2018 với Ridge được tái lập trong một thư mục trống, chỉ dùng những gì có trong gói. Chương trình kiểm chứng đạt 19 trên 19 phép, và ba tệp so sánh chính sách tính lại trùng từng byte với tệp trong gói. Phép này chạy trên cùng máy ARM với lần diễn tập. Cùng gói đó cũng được tái lập trên một máy x86-64 khác: vẫn đạt 19 phép, và sai lệch lớn nhất trong ba tệp là $8.5\times10^{-14}$. Gói 2019 được tái lập theo cùng cách trong cùng ngày; kết quả nằm ở Mục~\ref{sec:goi2019}.
+Chương trình \code{tools/reproduce\_run.py} đọc một bản ghi MLflow, huấn luyện lại từ dữ liệu và cấu hình đã ghi rồi so với kết quả đã lưu, với biên sai số $10^{-8}$. Ngày 21/12/2026, các nghiên cứu 2018 theo cấu hình cũ đã được chạy lại trên một kho MLflow tách riêng và khớp trong biên này. Ngày 23/12/2026, gói diễn tập 2018 với Ridge được tái lập trong một thư mục trống, chỉ dùng những gì có trong gói. Chương trình kiểm chứng đạt 19 trên 19 phép, và ba tệp so sánh chính sách tính lại trùng từng byte với tệp trong gói. Phép này chạy trên cùng máy ARM với lần diễn tập. Cùng gói đó cũng được tái lập trên một máy x86-64 khác: vẫn đạt 19 phép, và sai lệch lớn nhất trong ba tệp là $8.5\times10^{-14}$ (số đo ghi ở \code{docs/tai-lap.md}). Gói 2019 được tái lập theo cùng cách trong cùng ngày; kết quả nằm ở Mục~\ref{sec:goi2019}.
 
 Ngày 23/12/2026, lượt phát lại trọn năm 2018 với Ridge được chạy lại trên hai máy x86-64 và so với tệp tham chiếu ghi trên máy ARM (aarch64). Cả 435 dự báo khớp với sai lệch lớn nhất dưới $10^{-13}$, và 16 sự kiện mô hình giống nhau (\code{docs/tai-lap.md}). Mọi phép đo tái lập ở đây dùng mô hình Ridge và cùng phiên bản thư viện. Chương trình kiểm chứng cũng dùng chung với hệ thống cách suy ra ngày từ tệp nguồn, nên một sai sót ở bước đó có thể không bị phát hiện.
 
@@ -857,7 +857,7 @@ Phép so & Máy ARM & Máy x86-64\\\midrule
 Kiểm chứng, huấn luyện lại 447 dự báo và 6 lần xét ở cổng & 19 trên 19 & 19 trên 19\\
 Sai lệch lớn nhất, 1456 dòng theo ngày & 0 & $7.1\times10^{-14}$\\
 Sai lệch lớn nhất, 12 dòng khoảng tin cậy & 0 & $6.7\times10^{-16}$\\\bottomrule
-\end{tabularx}\nguon{\code{tools/verify\_production.py}, \code{tools/reproduce\_run.py} và \code{evaluation/} của gói 2019}\end{table}
+\end{tabularx}\nguon{\code{tools/verify\_production.py}, \code{tools/reproduce\_run.py} và \code{evaluation/} của gói 2019; số đo ghi ở \code{docs/tai-lap.md}}\end{table}
 Cả hai lần tái lập do nhóm tự làm. Chưa có người ngoài dự án chạy lại theo hướng dẫn.
 
 \section{Số thao tác của từng vai trò}
