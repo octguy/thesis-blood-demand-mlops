@@ -1,6 +1,6 @@
 # Bốn phân tích bổ sung trên dữ liệu 2018: phương pháp
 
-Viết ngày 22/12/2026, trước khi chạy phân tích nào trong bốn phân tích này và trước đêm 2019 đầu tiên. Bốn việc lấy từ mục 4 và mục 6 của [báo cáo 20/12](meetings/2026-12-20-bao-cao-tien-do.md).
+Viết ngày 22/12/2026, trước khi chạy phân tích nào trong bốn phân tích này và trước đêm 2019 đầu tiên. Bốn việc lấy từ mục 4 và mục 6 của [báo cáo tiến độ](meetings/2026-12-20-bao-cao-tien-do.md), bản ngày 20/12 (commit `a2396bf`).
 
 Giới hạn chung:
 

@@ -49,8 +49,8 @@
 <text x="430.0" y="330.0" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="9.3" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">đóng shadow → xét bước train lại</text>
 <polygon points="165.0,350.0 267.0,390.0 165.0,430.0 63.0,390.0" fill="#ffffff" stroke="#334155" stroke-width="1.25"/>
 <text x="165.0" y="380.6" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.6" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">Cần train lại?</text>
-<text x="165.0" y="393.6" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="9.6" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">90d hoặc alert</text>
-<text x="165.0" y="406.6" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="9.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">(chờ ≥ 14d)</text>
+<text x="165.0" y="393.6" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="9.6" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">90d, alert mới/còn mở</text>
+<text x="165.0" y="406.6" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="9.4" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">(≥ 14d, không pause)</text>
 <path d="M 165.0 430 L 165.0 534" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
 <text x="155.0" y="468.0" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="9.8" font-weight="400" font-style="normal" fill="#475569" text-anchor="end">Không</text>
 <path d="M 267.0 390 L 300 390" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
@@ -87,5 +87,5 @@
 <text x="520.0" y="573.2" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="9.6" font-weight="400" font-style="normal" fill="#475569" text-anchor="middle">SQLite làm nguồn chính · lỗi đồng bộ sẽ bù đêm sau</text>
 <path d="M 520 588 L 520 610" fill="none" stroke="#334155" stroke-width="1.15" stroke-linejoin="round" marker-end="url(#arr-dark)"/>
 <rect x="386.0" y="612.0" width="268.0" height="36.0" rx="18.0" fill="#f8fafc" stroke="#334155" stroke-width="1.25"/>
-<text x="520.0" y="633.6" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.6" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">Hoàn tất · API &amp; Dashboard cập nhật</text>
+<text x="520.0" y="633.6" font-family="'DejaVu Sans', 'Ubuntu Sans', 'Liberation Sans', sans-serif" font-size="10.6" font-weight="700" font-style="normal" fill="#1e293b" text-anchor="middle">Hoàn tất · API, Streamlit, Grafana cập nhật</text>
 </svg>
