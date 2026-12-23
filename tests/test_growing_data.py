@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 import logging
+import re
 import sqlite3
 import subprocess
 import sys
@@ -413,3 +414,11 @@ def test_the_verifier_refuses_a_run_that_used_a_later_day(verified, tmp_path):
     _edit(db, "UPDATE params SET value = ? WHERE key = 'data_sha256' AND run_uuid = ?", later, run)
     result = check()
     assert result.startswith("FAIL") and "not known before 2019-01-01" in result, result
+
+
+def test_every_tool_the_image_copies_is_let_into_the_build():
+    """.dockerignore is a list of what is allowed: a tool missing from it makes the image impossible to build."""
+    copied = set(re.findall(r"\btools/\w+\.py", (ROOT / "docker" / "Dockerfile").read_text(encoding="utf-8")))
+    allowed = {line[1:] for line in (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines() if line.startswith("!")}
+    assert "tools/restore_night.py" in copied
+    assert copied <= allowed

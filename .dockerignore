@@ -15,6 +15,7 @@ tools/*
 !tools/evaluate_production.py
 !tools/make_bundle.py
 !tools/compare_servers.py
+!tools/restore_night.py
 !notebooks/
 notebooks/*
 !notebooks/freeze_predictors.py
