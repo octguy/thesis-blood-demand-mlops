@@ -94,7 +94,35 @@ Không có model, run hay mục registry nào được chép từ bàn làm vi�
 4. Build bản phát hành: `./demo up` (từ chối nếu có thay đổi chưa commit).
 5. `./demo propose TÊN` gửi ứng viên đó vào gate rồi shadow của Production.
 
-`./demo up` từ chối khởi động hoặc tiếp tục Production khi image build từ thay đổi chưa commit, hoặc khi cấu hình/dữ liệu khác với lịch sử Production đã có. Một commit mới với cùng cấu hình và dữ liệu được ghi lại tự động trong state (`releases`). Đổi cấu hình hoặc dữ liệu có chủ ý: `./demo up --release "lý do"`. Diễn tập từ working tree: `./demo up --dirty` (các lượt chạy ghi cờ dirty).
+`./demo up` từ chối khởi động hoặc tiếp tục Production khi image build từ thay đổi chưa commit, hoặc khi cấu hình hay dữ liệu **quá khứ** khác với lịch sử Production đã có. Ngày mới và ngày đến trễ được nhận bình thường (xem [Dữ liệu lớn dần](#dữ-liệu-lớn-dần-mỗi-đêm)). Một commit mới với cùng cấu hình được ghi lại tự động trong state (`releases`). Đổi cấu hình hoặc dữ liệu có chủ ý: `./demo up --release "lý do"`. Diễn tập từ working tree: `./demo up --dirty` (các lượt chạy ghi cờ dirty).
+
+### Dữ liệu lớn dần mỗi đêm
+
+Với `daily_feed: true` (cấu hình Production và diễn tập 2018), mỗi đêm hệ thống nhận thêm dữ liệu đến hết ngày hôm trước, kiểm tra, lưu tệp thành một phiên bản DVC, dự báo, rồi ghi vào MLflow (thí nghiệm `<experiment>-nights`): mã DVC, SHA-256 của tệp, ngày dữ liệu cuối và số dòng. Phiên bản nằm trên máy, trong `<kho>-data/` cạnh kho vận hành; không có remote và không tải lên đâu. `./demo backup` chép cả thư mục này.
+
+| Tình huống | Hệ thống làm gì |
+|---|---|
+| Ngày mới | Nhận |
+| Ngày mới nhất chưa có | Điền tạm và vẫn dự báo, trong giới hạn `max_missing_days`; quá giới hạn thì dừng |
+| Ngày đến trễ | Nhận; các đêm sau dùng số thực. Dự báo đã phát hành cho ngày đó được chấm và đánh dấu `late` |
+| Ngày quá khứ bị sửa hoặc bị xóa | Dừng, cho đến khi có người chấp nhận bằng `./demo up --release "lý do"` |
+| Cấu hình bị đổi | Dừng, như trên |
+
+**Quy tắc cho MAE báo cáo:** so dự báo đã phát hành với giá trị mới nhất nhận được. Ngày đến trễ và ngày được sửa đều được tính và có nhãn (`late`, `corrected`); giá trị đầu tiên vẫn được giữ. Bảng `monitoring` giữ nguyên những gì từng đêm đã thấy, nên cảnh báo và quyết định cũ không đổi. Màn phát lại lịch sử cũng hiện giá trị của đêm đó, nên có thể khác MAE báo cáo ở những ngày này.
+
+**Khôi phục một đêm** từ mã lượt chạy MLflow, rồi dự báo lại và so với bản đã phát hành:
+
+```bash
+python tools/restore_night.py --run-id MÃ_LƯỢT_CHẠY
+```
+
+Mã thoát: 0 là giống, 1 là khác, 2 là không khôi phục được (có nêu lý do).
+
+**Giới hạn của bộ kiểm tra độc lập:** `tools/verify_production.py` dựng lại tệp của từng đêm từ một tệp nguồn. Lịch sử có ngày đến trễ hoặc bị sửa không dựng lại được theo cách đó, nên bộ kiểm tra báo `FAIL` và nêu đêm đầu tiên, không cho qua.
+
+### Chế độ phát triển
+
+`BLOODCAST_DEVELOPMENT_MODE=1` (hoặc `./demo up --development`) tắt kiểm tra bản phát hành, kiểm tra niêm phong và quy tắc giao thức đóng băng. Mọi lượt chạy khi đó mang nhãn `development, not evidence` trong kho và MLflow. Nhãn ở lại với kho kể cả khi tắt chế độ này: kho đó không niêm phong được và không qua được bộ kiểm tra. Muốn có bằng chứng thì bắt đầu kho mới. Mặc định là tắt.
 
 ## Vận hành hằng ngày
 
