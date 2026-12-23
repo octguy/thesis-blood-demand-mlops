@@ -40,6 +40,8 @@
 % Số trong câu chữ lấy từ gói đã niêm phong: \so{2019/adaptive_6_retry/pinball}. Tên sai làm việc biên dịch dừng lại.
 \newcommand{\so}[1]{\ifcsname so@#1\endcsname\csname so@#1\endcsname\else\errmessage{Khong co so lieu #1}\fi}
 \InputIfFileExists{generated/so-lieu}{}{}
+% Bảng sinh từ gói; khi chưa có gói thì hiện chỗ chờ.
+\newcommand{\bang}[2]{\IfFileExists{generated/#1.tex}{\input{generated/#1}}{\cho{#2}}}
 \newcommand{\hinh}[4][0.95]{\begin{figure}[H]\centering
   \fcolorbox{black!20}{white}{\includegraphics[width=#1\linewidth]{#2}}
   \caption{#3}\label{fig:#2}\par{\footnotesize\itshape Nguồn: #4}\end{figure}}
@@ -713,9 +715,13 @@ Ridge giảm mức hụt nhưng không giải quyết được đợt tăng. C�
 \subsection{Diễn tập năm 2018}\label{sec:dientap}
 Diễn tập chạy trọn quy trình Production trên năm 2018 bằng đúng mã nguồn và image dự kiến dùng cho năm 2019. Diễn tập đạt khi đủ 365 trên 365 đêm, chương trình kiểm chứng kết luận \code{COMPLETE} với 19 trên 19 phép kiểm tra, và khôi phục thử từ bản sao lưu thành công. Trong diễn tập, bộ lập lịch bị dừng một lần có chủ đích để kiểm tra việc chạy bù.
 
-\cho{kết quả diễn tập 2018: số đêm, số lần lỗi, kết luận kiểm chứng, thời gian mỗi đêm}
+\bang{2018-phat-hanh}{mã commit, image và mã băm của diễn tập 2018}
 
-\cho{bảng quyết định mô hình và cảnh báo trong diễn tập 2018 với Ridge}
+\bang{2018-van-hanh}{kết quả diễn tập 2018: số đêm, số lần lỗi, kết luận kiểm chứng, thời gian mỗi đêm}
+
+\bang{2018-quyet-dinh}{bảng quyết định mô hình trong diễn tập 2018 với Ridge}
+
+\bang{2018-canh-bao}{bảng cảnh báo trong diễn tập 2018 với Ridge}
 
 \cho{độ phủ, sai số và quyết định trong tháng 12/2018 của diễn tập, đặt cạnh Mục~\ref{sec:cu} và Mục~\ref{sec:thang12ridge}}
 
@@ -766,7 +772,7 @@ Giao thức được cố định trước đêm đầu tiên:
 \end{itemize}
 Hai điểm được chấp nhận trước. Khoảng cách 14 ngày giữa hai lần xét không có căn cứ. Quy tắc giới hạn thời gian chạy song song ở 28 ngày lịch, từng được dự kiến, không được đưa vào: năm 2019 chỉ thiếu một ngày nên giới hạn này không thể xảy ra.
 
-\cho{mã commit, nhãn phiên bản, mã băm cấu hình và dữ liệu của lần chạy 2019}
+\bang{2019-phat-hanh}{mã commit, nhãn phiên bản, mã băm cấu hình và dữ liệu của lần chạy 2019}
 
 \section{Cách đánh giá}
 Lịch sử Production được so với ba phương án trên cùng các ngày: huấn luyện lại theo lịch, giữ nguyên mô hình, và MA7 kèm phân vị phần dư. Hai phương án đầu được phát lại bằng cùng cấu hình trong kho tạm riêng. Có 364 ngày được chấm, vì ngày 01/03/2019 thiếu số thực. Giám sát hằng đêm có 363 ngày, vì số thực của ngày cuối cùng chỉ đến sau đêm cuối.
@@ -775,17 +781,19 @@ Hai cặp so sánh chính là theo lịch so với giữ nguyên, và Adaptive 6
 
 \section{Kết quả}
 \subsection{Vận hành}
-\cho{số đêm chạy thành công trên 365, số lần thử lại, gián đoạn và thời gian mỗi đêm năm 2019}
+\bang{2019-van-hanh}{số đêm chạy thành công trên 365, số lần thử lại, gián đoạn và thời gian mỗi đêm năm 2019}
 
 \subsection{Chất lượng dự báo}
-\cho{bảng kết quả 2019: pinball, MAE, độ phủ, số ngày vượt cận trên của bốn phương án}
+\bang{2019-chat-luong}{bảng kết quả 2019: pinball, MAE, độ phủ, số ngày vượt cận trên của bốn phương án}
 
-\cho{bảng khoảng tin cậy của các cặp so sánh năm 2019}
+\bang{2019-cap}{bảng khoảng tin cậy của các cặp so sánh năm 2019}
 
-\cho{hình diễn biến pinball và độ phủ 28 ngày trong năm 2019}
+\IfFileExists{generated/2019-28-ngay.pdf}{\hinh{generated/2019-28-ngay.pdf}{Pinball phục vụ và độ phủ, trung bình trượt 28 ngày, năm 2019}{gói 2019, mã băm \so{2019/seal}}}{\cho{hình diễn biến pinball và độ phủ 28 ngày trong năm 2019}}
 
 \subsection{Cảnh báo và quyết định mô hình}
-\cho{bảng cảnh báo và quyết định mô hình năm 2019, gồm cả các lần bị từ chối}
+\bang{2019-quyet-dinh}{bảng quyết định mô hình năm 2019, gồm cả các lần bị từ chối}
+
+\bang{2019-canh-bao}{bảng cảnh báo năm 2019}
 
 \subsection{So với kết quả 2019 đã xem trước đó}
 \cho{đặt kết quả cũ ở commit 7d37a41 cạnh kết quả mới và nêu khác biệt về mô hình, chính sách}
