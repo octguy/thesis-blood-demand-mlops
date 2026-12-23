@@ -61,7 +61,7 @@ Liên kết Grafana trên trang dự báo mở đúng dashboard (**Operations ·
 | Lấy địa chỉ các giao diện | `./demo open` |
 | Xem từng lượt chạy, lỗi, nhật ký | Prefect (`./demo open`), hoặc `./demo logs scheduler` |
 | Xem lần train, quyết định gate, phiên bản model của Production | MLflow Production (thí nghiệm `ops-public-zenodo-prod`, Model Registry) |
-| Làm việc ML: thí nghiệm, nghiên cứu, Dev 2018 | MLflow bàn làm việc (`export MLFLOW_TRACKING_URI=...`, xem bên dưới) |
+| Làm việc ML: thí nghiệm, nghiên cứu, Dev 2018 | Grafana → **Workbench** → MLflow bàn làm việc (`export MLFLOW_TRACKING_URI=...`, xem bên dưới) |
 | Biết Production đang chạy bản phát hành nào | `./demo status` (dòng "Bản phát hành") |
 | Xem sai số, độ phủ, thời gian chạy từng đêm, lỗi theo thời gian | Grafana (Vận hành) |
 | Lấy toàn bộ dữ liệu thô của Production | `./demo export` |

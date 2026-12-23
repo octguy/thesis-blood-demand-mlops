@@ -864,3 +864,19 @@ def test_production_dashboard_links_straight_to_the_maintenance_jobs(tmp_path):
     assert dev["links"] == []  # Prefect runs Production only
     dash, _ = render(tmp_path / "b")
     assert dash["links"] == []
+
+
+def test_production_dashboard_links_to_the_engineers_workbench_when_there_is_one(tmp_path):
+    dash, text = render(tmp_path, BLOODCAST_PREFECT_URL="https://prefect.example/", BLOODCAST_MLFLOW_DEV_URL="https://dev.example/")
+    assert [(x["title"], x["url"]) for x in dash["links"]] == [
+        ("Maintenance", "https://prefect.example/deployments"),
+        ("Workbench", "https://dev.example/#/experiments?workflowType=machine_learning")]
+    dash, _ = render(tmp_path / "b", BLOODCAST_MLFLOW_DEV_URL="https://dev.example/")
+    assert [x["title"] for x in dash["links"]] == ["Workbench"]
+    dash, text = render(tmp_path / "c", BLOODCAST_PREFECT_URL="https://prefect.example/", BLOODCAST_MLFLOW_DEV_URL="javascript:alert(1)")
+    assert [x["title"] for x in dash["links"]] == ["Maintenance"]
+    assert "__MLFLOW_DEV_URL__" not in text and "alert(1)" not in text
+    base = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
+    assert base["grafana"]["environment"]["BLOODCAST_MLFLOW_DEV_URL"] == "${BLOODCAST_MLFLOW_DEV_URL:-}"
+    demo = yaml.safe_load((ROOT / "docker-compose.demo.yml").read_text())["services"]["grafana"]["environment"]
+    assert demo["BLOODCAST_MLFLOW_DEV_URL"] == "http://127.0.0.1:${MLFLOW_DEV_PORT:-5001}"
