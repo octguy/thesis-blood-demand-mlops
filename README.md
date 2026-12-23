@@ -54,7 +54,7 @@ Production chỉ tiến lên theo lịch của Prefect; người giám sát ch�
 | Trình bày demo, vận hành hằng ngày, quay về model trước, xử lý cảnh báo | [Hướng dẫn vận hành](docs/van-hanh.md) |
 | Chạy lại thí nghiệm, chọn biến, so sánh chính sách | [Chạy lại nghiên cứu mô hình](docs/nghien-cuu.md) |
 | Kiểm tra bằng chứng và khả năng tái lập trong MLflow | [Danh mục nghiên cứu MLflow](docs/mlflow-study-inventory.md) |
-| Quyết định và kết quả đến 20/12/2026 | [Báo cáo tiến độ](docs/meetings/2026-12-20-bao-cao-tien-do.md) |
+| Quyết định và kết quả đến 23/12/2026 | [Báo cáo tiến độ](docs/meetings/2026-12-20-bao-cao-tien-do.md) |
 
 ## Phạm vi dự báo
 
