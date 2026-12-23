@@ -78,6 +78,11 @@ if args[:1] == ["compose"]:
         for name in services:
             services[name] = "gone"
         save()
+    elif cmd == "run" and "bloodcast.ops.entry password" in line:
+        print(rest[-1] + ":salt:hash-of-" + str(len(sys.stdin.readline().strip())))
+    elif cmd == "rm":
+        services[rest[-1]] = "gone"
+        save()
     elif cmd == "run" and "test -s /ops/prod_zenodo_2018.db" in line:
         sys.exit(1)
 elif args[:1] == ["start"]:
@@ -152,10 +157,10 @@ class Demo:
     def setting(self, key):
         return dict(x.split("=", 1) for x in (self.root / ".env.demo").read_text().splitlines() if "=" in x).get(key)
 
-    def run(self, *args):
+    def run(self, *args, typed=None):
         env = {**os.environ, "PATH": f"{self.home / 'bin'}:{os.environ['PATH']}", "FAKE_DOCKER": str(self.home)}
         return subprocess.run(["bash", str(self.root / "demo"), *args], capture_output=True, text=True, env=env,
-                              stdin=subprocess.DEVNULL, check=False)
+                              **({"input": typed} if typed else {"stdin": subprocess.DEVNULL}), check=False)
 
     @property
     def calls(self):
@@ -423,3 +428,22 @@ def test_a_failed_check_makes_seal_fail_and_keeps_the_backup(demo):
     r = demo.run("seal", "sealed")
     assert r.returncode == 1 and "KHÔNG ĐỦ BẰNG CHỨNG" in r.stderr
     assert len(list((demo.root / "data/backups").glob("*.tar"))) == 1 and (demo.root / "sealed").is_dir()
+
+
+def test_the_entry_page_is_off_until_it_is_switched_on_and_off_again(demo):
+    demo.settings()
+    demo.write({**demo.world, "services": {**demo.world["services"], "entry": "gone"}, "ids": {**demo.world["ids"], "entry": "id-entry"}})
+    r = demo.run("check")
+    assert not [c for c in demo.calls if "--profile" in c], r.stdout + r.stderr
+    r = demo.run("entry", "on", "lan", typed="only-for-this-test\n")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert demo.setting("BLOODCAST_ENTRY_USERS") == "lan:salt:hash-of-18" and demo.setting("ENTRY_PORT") == "8600"
+    assert demo.world["services"]["entry"] == "running" and "http://127.0.0.1:8600" in r.stdout
+    assert not [c for c in demo.calls if "only-for-this-test" in c]  # never on a command line
+    assert "only-for-this-test" not in r.stdout + r.stderr
+    r = demo.run("entry", "off")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert demo.setting("BLOODCAST_ENTRY_USERS") == "" and demo.world["services"]["entry"] == "gone"
+    before = len(demo.calls)
+    demo.run("check")
+    assert not [c for c in demo.calls[before:] if "--profile" in c]
