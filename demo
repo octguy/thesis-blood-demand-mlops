@@ -242,7 +242,7 @@ PREFECT_PORT=$((4200 + shift))
 GRAFANA_PORT=$((3300 + shift))
 PROMETHEUS_PORT=$((9090 + shift))
 # Số giây thực ứng với một ngày của Production. Đổi bằng ./demo speed GIÂY.
-DEMO_SECONDS_PER_DAY=60
+DEMO_SECONDS_PER_DAY=20
 GRAFANA_ADMIN_PASSWORD=$(secret)
 BLOODCAST_PRESENTER_KEY=$(secret)
 ENV

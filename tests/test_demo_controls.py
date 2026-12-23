@@ -996,7 +996,7 @@ def test_demo_overlay_keeps_the_product_scheduler_and_selects_production_by_prod
         assert "entrypoint" not in overlay.get(name, {})
         assert overlay[name]["environment"]["OPS_CONFIG"] == "${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}"
     assert overlay["api"]["environment"]["BLOODCAST_DB"] == ""  # the API derives the store from the configuration
-    assert "${DEMO_SECONDS_PER_DAY:-60}" == overlay["scheduler"]["environment"]["DEMO_SECONDS_PER_DAY"]
+    assert "${DEMO_SECONDS_PER_DAY:-20}" == overlay["scheduler"]["environment"]["DEMO_SECONDS_PER_DAY"]
 
 
 def test_init_demo_force_refreshes_mlflow_inventory(tmp_path, monkeypatch):

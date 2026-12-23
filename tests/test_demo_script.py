@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 APP, GRAFANA = "sha256:" + "a" * 64, "sha256:" + "b" * 64
@@ -396,6 +397,12 @@ def test_seal_incomplete_packs_the_history_with_what_it_lacks(demo):
     r = demo.run("seal", "--incomplete", "sealed")
     assert "no trace: 2019-02-03 champion" in (demo.root / "sealed/missing.txt").read_text(), r.stdout + r.stderr
     assert _at(demo, "bloodcast.ops.store backup") < _at(demo, "make_bundle.py")
+
+
+def test_a_new_installation_runs_at_the_pace_of_the_protocol(demo):
+    assert "DEMO_SECONDS_PER_DAY=20\n" in (ROOT / "demo").read_text()
+    for service in yaml.safe_load((ROOT / "docker-compose.demo.yml").read_text())["services"].values():
+        assert service.get("environment", {}).get("DEMO_SECONDS_PER_DAY", "${DEMO_SECONDS_PER_DAY:-20}") == "${DEMO_SECONDS_PER_DAY:-20}"
 
 
 def test_seal_refuses_another_checkout_or_an_existing_folder(demo):

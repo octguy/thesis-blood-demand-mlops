@@ -28,7 +28,7 @@ services:
       BLOODCAST_ALLOW_DIRTY: ${ALLOW_DIRTY:-}
       OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}
       OPS_MODE: replay
-      DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-60}
+      DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-20}
     volumes:
       - ${BLOODCAST_GIT_DIR:-./.git}:/release.git:ro   # ./demo verify tra commit của từng bản phát hành
 
@@ -63,7 +63,7 @@ services:
       BLOODCAST_PREFECT_URL: http://127.0.0.1:${PREFECT_PORT:-4200}
       OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}
       BLOODCAST_DEMO_OVERLAY: "1"
-      DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-60}
+      DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-20}
 
   # Nguồn dữ liệu Dev của Grafana chỉ có ở lớp phủ: kho Dev không tồn tại ngoài demo.
   grafana:
