@@ -36,6 +36,10 @@
 \newcommand{\listoftodos}{\@starttoc{tdo}}
 \makeatother
 \usepackage{amssymb}
+\usepackage{seqsplit}
+% Số trong câu chữ lấy từ gói đã niêm phong: \so{2019/adaptive_6_retry/pinball}. Tên sai làm việc biên dịch dừng lại.
+\newcommand{\so}[1]{\ifcsname so@#1\endcsname\csname so@#1\endcsname\else\errmessage{Khong co so lieu #1}\fi}
+\InputIfFileExists{generated/so-lieu}{}{}
 \newcommand{\hinh}[4][0.95]{\begin{figure}[H]\centering
   \fcolorbox{black!20}{white}{\includegraphics[width=#1\linewidth]{#2}}
   \caption{#3}\label{fig:#2}\par{\footnotesize\itshape Nguồn: #4}\end{figure}}
@@ -349,7 +353,7 @@ Một thay đổi đi từ Dev sang Production dưới dạng một commit và m
 \item Champion phát hành dự báo cho ngày $T$. Challenger, nếu có, cũng dự báo nhưng không được phục vụ.
 \item Phân vị gốc, phân vị phục vụ, thời điểm phát hành, mã commit, mã băm cấu hình và mã lượt chạy được lưu.
 \end{enumerate}
-Các bước từ 1 đến 6 nằm trong một giao dịch SQLite. Giao dịch của SQLite hoặc được ghi trọn vẹn hoặc không ghi gì, kể cả khi chương trình hay máy dừng giữa chừng \cite{sqlite}. Vì vậy một đêm lỗi không để lại dự báo mà thiếu điểm, hoặc quyết định mà thiếu dự báo. Đồng bộ MLflow chạy sau khi giao dịch hoàn tất. Nếu bước này lỗi, việc đồng bộ được ghi là còn nợ và thử lại ở đêm sau. MLflow vẫn cần thiết trước đó: champion được tải từ kho phiên bản, và khi không tải được, đêm đó thất bại mà không ghi dự báo.
+Các bước từ 1 đến 6 nằm trong một giao dịch SQLite. Giao dịch của SQLite hoặc được ghi trọn vẹn hoặc không ghi gì, kể cả khi chương trình hay máy dừng giữa chừng \cite{sqlite}. Vì vậy một đêm lỗi không để lại dự báo mà thiếu điểm, hoặc quyết định mà thiếu dự báo. Đồng bộ MLflow chạy sau khi giao dịch hoàn tất. Nếu bước này lỗi, việc đồng bộ được ghi là còn nợ và thử lại ở đêm sau. Riêng dấu vết của dự báo được gửi sang MLflow ngay trước khi giao dịch hoàn tất. Một đêm đã ghi không được chạy lại, nên nếu gửi sau, đêm bị ngắt đúng lúc đó sẽ thiếu dấu vết. MLflow vẫn cần thiết trước đó: champion được tải từ kho phiên bản, và khi không tải được, đêm đó thất bại mà không ghi dự báo.
 
 Nếu hệ thống bỏ lỡ một số đêm, các đêm đó được chạy bù theo đúng thứ tự. Mỗi ngày chỉ có một dự báo của champion.
 
@@ -517,7 +521,7 @@ Bộ kiểm thử tự động chỉ dùng dữ liệu giả. Nội dung gồm: 
 \section{Hạ tầng và phần việc của thành viên cùng nhóm}\label{sec:hatang}
 Phần hạ tầng do \todo{họ tên thành viên phụ trách hạ tầng} thực hiện. Theo lịch sử Git, phần này gồm hai giai đoạn. Giai đoạn đầu dựng cấu hình Kubernetes một nút, Argo CD và Ansible. Ngày 20/12/2026 các phần này được gỡ, vì hướng hạ tầng chuyển sang một pipeline đơn giản chạy ở máy rồi trên AWS. Giai đoạn sau dùng Terraform trên một bộ giả lập AWS chạy cục bộ, và nằm trên một nhánh Git riêng. Nhánh này có vòng lặp và bảng giám sát riêng, chưa gộp với hệ thống mô tả ở đây.
 
-Hệ thống mô tả trong báo cáo chạy bằng Docker Compose trên một máy chủ. Lệnh \code{./demo} gom các thao tác khởi động, xem trạng thái, kiểm chứng, xuất, sao lưu, khôi phục và đổi nhịp chạy. Khóa luận chưa kiểm chứng việc triển khai trọn vẹn trên AWS. \todo{phần hạ tầng do thành viên cùng nhóm mô tả và xác nhận.}
+Hệ thống mô tả trong báo cáo chạy bằng Docker Compose trên một máy chủ. Lệnh \code{./demo} gom các thao tác khởi động, xem trạng thái, kiểm chứng, xuất, sao lưu, khôi phục, niêm phong và đổi nhịp chạy. Khóa luận chưa kiểm chứng việc triển khai trọn vẹn trên AWS. \todo{phần hạ tầng do thành viên cùng nhóm mô tả và xác nhận.}
 
 % ---------- 5 ----------
 \chapter{Phương pháp và kết quả trên năm 2018}\label{ch:2018}
