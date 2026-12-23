@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 from sklearn.linear_model import Lasso
 
+from bloodcast.evaluate import contiguous_block_indices, contiguous_runs
 from bloodcast.evaluate import pinball_daily as mean_pinball_by_day
 from bloodcast.features import WEEKDAY_NAMES, build_features
 from bloodcast.models import LINEAR_RESQ_KINDS, make_model, quantile_model_spec
@@ -210,48 +211,6 @@ def build_candidate_table(
 # ---------------------------------------------------------------------------
 # Gap-aware contiguous block resampling & paired uncertainty intervals
 # ---------------------------------------------------------------------------
-
-
-def contiguous_runs(index: pd.DatetimeIndex) -> list[np.ndarray]:
-    """Return lists of integer row positions belonging to unbroken daily date runs."""
-    if len(index) == 0:
-        return []
-    idx = pd.DatetimeIndex(index)
-    if not idx.is_monotonic_increasing:
-        raise ValueError("DatetimeIndex must be sorted in ascending order.")
-    breaks = np.where(np.diff(idx.to_numpy()) != np.timedelta64(1, "D"))[0] + 1
-    return list(np.split(np.arange(len(idx)), breaks))
-
-
-def contiguous_block_indices(
-    index: pd.DatetimeIndex,
-    block_days: int,
-    n_boot: int,
-    rng: np.random.Generator,
-) -> np.ndarray:
-    """Draw `n_boot` block-bootstrap index arrays strictly within unbroken daily runs.
-
-    Never wraps end-to-start and never bridges missing-date gaps.
-    """
-    n = len(index)
-    if n == 0:
-        return np.empty((n_boot, 0), dtype=int)
-    runs = contiguous_runs(index)
-    max_run = max(len(r) for r in runs)
-    eff_block = max(1, min(block_days, max_run))
-
-    # Enumerate every valid starting position of a full contiguous block.
-    blocks = np.concatenate(
-        [
-            np.lib.stride_tricks.sliding_window_view(run, eff_block)
-            for run in runs
-            if len(run) >= eff_block
-        ],
-        axis=0,
-    )
-    n_needed = int(np.ceil(n / eff_block))
-    picks = rng.integers(0, len(blocks), size=(n_boot, n_needed))
-    return blocks[picks].reshape(n_boot, -1)[:, :n]
 
 
 def calendar_cv_blocks(

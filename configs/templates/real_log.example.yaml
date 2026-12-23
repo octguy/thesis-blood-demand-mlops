@@ -36,8 +36,11 @@ series:                              # ĐIỀN: chế phẩm có trong sổ th�
 features:
   lags: [1, 2, 3, 7, 14, 28]
   rolling_windows: [7, 28]
+  rolling_sums: [7]                 # roll_sum_7: tổng 7 ngày trước (Ridge dùng)
   holidays_file: configs/holidays_vn.yaml   # ĐIỀN: lịch nghỉ Việt Nam (Tết, 30/4–1/5, 2/9), cùng định dạng holidays_cn.yaml
   holiday_window_days: 14
+  holiday_indicators: true          # holiday_x_weekday: ngày lễ rơi vào ngày làm việc (Ridge dùng)
+  allow_holiday_window_overlap: true
 
 backtest:
   test_start: "2025-01-01"           # ĐIỀN: năm cuối cùng của dữ liệu thật làm tập test
@@ -68,6 +71,25 @@ models:
   - name: gradient_boosting_q90
     kind: gradient_boosting
     params: {<<: *gb, loss: quantile, quantile: 0.9}
+  # Model khởi đầu của vòng lặp vận hành: Ridge + phân vị phần dư, cùng tham số với ridge_resq trong zenodo_candidates.yaml
+  - name: ridge_q10
+    kind: ridge_resq
+    params: &ridge {cv_splits: 5, n_alphas: 31, alpha_min: 0.001, alpha_max: 100.0}
+    lookback_days: 365
+    columns: [roll_sum_7, holiday_x_weekday]
+    quantile: 0.1
+  - name: ridge_q50
+    kind: ridge_resq
+    params: *ridge
+    lookback_days: 365
+    columns: [roll_sum_7, holiday_x_weekday]
+    quantile: 0.5
+  - name: ridge_q90
+    kind: ridge_resq
+    params: *ridge
+    lookback_days: 365
+    columns: [roll_sum_7, holiday_x_weekday]
+    quantile: 0.9
   - name: moving_average_7_q10
     kind: residual_quantile
     base: moving_average_7
@@ -78,6 +100,7 @@ models:
     quantile: 0.9
 
 ranges:
+  - {name: ridge_80, lower: ridge_q10, upper: ridge_q90}
   - {name: gradient_boosting_80, lower: gradient_boosting_q10, upper: gradient_boosting_q90}
   - {name: moving_average_7_80, lower: moving_average_7_q10, upper: moving_average_7_q90}
 

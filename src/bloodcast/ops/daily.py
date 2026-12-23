@@ -25,6 +25,7 @@ import json
 import logging
 import os
 import time
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from random import random
@@ -1239,6 +1240,10 @@ def _run_day(ctx: Context, T) -> dict:
             )
 
     step("write")
+    if ctx.inference_trace_destination is not None:
+        # Export the traces before the commit: a night killed after it is not run again, so nobody could make them later.
+        with suppress(Exception):
+            mlflow.flush_trace_async_logging()
     store.insert(
         "incident_history",
         {

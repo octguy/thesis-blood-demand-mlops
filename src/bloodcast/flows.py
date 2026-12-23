@@ -24,6 +24,7 @@ Operating a running deployment (`./demo` calls these inside the scheduler contai
     python -m bloodcast.flows status        # store state + Prefect schedule
     python -m bloodcast.flows quiesce       # pause the nightly schedule and wait until nothing runs
     python -m bloodcast.flows schedule --pause | --resume
+    python -m bloodcast.flows ready         # exit 0 only when a finished replay can be sealed; names what is missing
 `--mode` defaults to the OPS_MODE environment variable.
 """
 
@@ -909,6 +910,29 @@ def status(config: str, mode: str) -> int:
     return 0
 
 
+def ready(config: str, mode: str) -> int:
+    """Whether the finished replay can be sealed: one JSON line that names everything still missing."""
+    from .ops.readiness import missing_evidence
+    from .ops.store import Store
+
+    with open(config, encoding="utf-8") as stream:
+        ops = yaml.safe_load(stream)
+    path = os.path.join(os.environ.get("BLOODCAST_STORE_DIR", ops["store_dir"]), f"{ops['store_name']}.db")
+    store = Store(path, readonly=True)
+    try:
+        missing = missing_evidence(store, MlflowClient(os.environ["MLFLOW_TRACKING_URI"]), ops)
+    finally:
+        store.conn.close()
+    with _client() as client:
+        deployment = _nightly(client, mode)
+        if deployment is None or not deployment.paused:
+            missing.append("the nightly schedule has not stopped")
+        if running := [r.name for r in _busy_runs(client) if r.state.type.name in BUSY]:
+            missing.append(f"still running: {', '.join(running)}")
+    print(json.dumps({"ready": not missing, "missing": missing}))
+    return 1 if missing else 0
+
+
 def deployments(config: str, mode: str, stored: dict, paused: bool = False) -> list:
     """What the scheduler serves. MODULE_PATH makes each run import `bloodcast.flows`. The default, FILE_PATH, imports
     this file again as a package named `flows`, and every model trained there would be pickled under that name and
@@ -942,7 +966,7 @@ def main() -> None:
     )
     p.add_argument("command", choices=[
         "bootstrap", "night", "challenger", "rollback", "pause", "resume", "serve", "serve-verify",
-        "submit", "status", "quiesce", "schedule",
+        "submit", "status", "quiesce", "schedule", "ready",
     ])
     p.add_argument("target", nargs="?", help="submit: deployment name (nightly, rollback, pause, resume, challenger...)")
     p.add_argument("--param", action="append", default=[], metavar="KEY=VALUE", help="submit: flow parameter")
@@ -992,6 +1016,8 @@ def main() -> None:
         sys.exit(submit(a.target, parameters, a.mode, a.timeout))
     if a.command == "status":
         sys.exit(status(a.config, a.mode))
+    if a.command == "ready":
+        sys.exit(ready(a.config, a.mode))
     if a.command == "quiesce":
         sys.exit(quiesce(a.mode, a.timeout))
     if a.command == "schedule":

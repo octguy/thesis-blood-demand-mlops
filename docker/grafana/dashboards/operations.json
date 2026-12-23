@@ -15,7 +15,8 @@
  "graphTooltip": 1,
  "editable": false,
  "links": [
-  {"title": "Maintenance", "type": "link", "icon": "external link", "url": "__PREFECT_URL__/deployments", "tooltip": "Open Prefect Deployments", "targetBlank": true}
+  {"title": "Maintenance", "type": "link", "icon": "external link", "url": "__PREFECT_URL__/deployments", "tooltip": "Open Prefect Deployments", "targetBlank": true},
+  {"title": "Workbench", "type": "link", "icon": "external link", "url": "__MLFLOW_DEV_URL__/#/experiments?workflowType=machine_learning", "tooltip": "Open the MLflow workbench", "targetBlank": true}
  ],
  "templating": {
   "list": [

@@ -536,6 +536,25 @@ def test_traced_validation_and_gate_have_distinct_linked_runs(ops_config, monkey
         ctx.store.conn.close()
 
 
+def test_traces_are_stored_before_the_night_is_committed(ops_config, monkeypatch):
+    """A process killed right after the commit must not leave a forecast whose trace nobody can make again."""
+    from bloodcast.ops import daily
+
+    cfg, _ = ops_config
+    monkeypatch.setenv("BLOODCAST_TRACE_PUBLIC", "1")
+    ctx = load_context(cfg)
+    ctx.ops["tracing"] = {"inference_sample_rate": 1.0, "retention_days": None}
+    order, flush, commit = [], mlflow.flush_trace_async_logging, daily._commit
+    try:
+        bootstrap(ctx, "2019-01-01")
+        monkeypatch.setattr(mlflow, "flush_trace_async_logging", lambda *a, **k: (order.append("stored"), flush(*a, **k))[1])
+        monkeypatch.setattr(daily, "_commit", lambda *a, **k: (order.append("committed"), commit(*a, **k))[1])
+        run_day(ctx, pd.Timestamp("2019-01-01"))
+    finally:
+        ctx.store.conn.close()
+    assert order[:2] == ["stored", "committed"]
+
+
 def test_invalid_batch_stops_before_reset(ops_config):
     cfg, tmp = ops_config
     db = tmp / "existing.db"

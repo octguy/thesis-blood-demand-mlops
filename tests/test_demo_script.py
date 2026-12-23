@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 APP, GRAFANA = "sha256:" + "a" * 64, "sha256:" + "b" * 64
@@ -65,6 +66,10 @@ if args[:1] == ["compose"]:
         elif "--resume" in rest:
             world["paused"] = world["held"] = False
             save()
+        elif "ready" in rest:
+            ok = world.get("ready", True)
+            print(json.dumps({"ready": ok, "missing": [] if ok else ["no trace: 2019-02-03 champion"]}))
+            sys.exit(0 if ok else 1)
         elif "schedule" in rest:
             print(json.dumps({"paused": world["paused"], "every_seconds": 60.0}))
     elif cmd == "logs":
@@ -93,6 +98,10 @@ elif args[:1] == ["tag"]:
     save()
 elif args[:1] == ["inspect"]:
     print("0 false 2026-12-22T00:00:00Z 2026-12-22T01:00:00Z" if "ExitCode" in line else "healthy")
+elif args[:1] == ["save"]:
+    print("image " + args[-1])
+elif args[:1] == ["run"] and "make_bundle.py" in line:
+    open(home + "/stdin.txt", "w").write(sys.stdin.read())
 elif args[:1] == ["version"]:
     print("29.0.0")
 '''
@@ -111,7 +120,8 @@ class Demo:
         (self.root / "demo").write_text(script, encoding="utf-8")
         shutil.copytree(ROOT / "configs/public", self.root / "configs/public")
         (self.root / ".gitignore").write_text("data/\n.env*\n")
-        for cmd in (["init", "-q"], ["add", "."], ["-c", "user.email=t@example.org", "-c", "user.name=t", "commit", "-qm", "x"]):
+        for cmd in (["init", "-q"], ["-c", "user.email=t@example.org", "-c", "user.name=t", "commit", "--allow-empty", "-qm", "older"],
+                    ["add", "."], ["-c", "user.email=t@example.org", "-c", "user.name=t", "commit", "-qm", "x"]):
             subprocess.run(["git", "-C", str(self.root), *cmd], check=True)
         self.head = subprocess.run(["git", "-C", str(self.root), "rev-parse", "HEAD"], capture_output=True, text=True,
                                    check=True).stdout.strip()
@@ -326,3 +336,90 @@ def test_up_clears_a_pause_left_by_an_interrupted_stop(demo):
     r = demo.run("up", "--image", APP, "--grafana-image", GRAFANA)
     assert r.returncode == 0, r.stdout + r.stderr
     assert not demo.world["paused"] and not demo.world["held"]
+
+
+# --- Niêm phong ---------------------------------------------------------------------------------------------------
+
+
+def _sealable(demo, **world):
+    """A finished replay: the schedule has stopped by itself, and the running image was built from this checkout."""
+    demo.settings(BLOODCAST_IMAGE_ID=APP, BLOODCAST_PRESENTER_KEY="presenter-key-value", GRAFANA_ADMIN_PASSWORD="grafana-password")
+    demo.write({**demo.world, "paused": True, **world})
+    images = demo.world["images"]
+    images.update({"bloodcast:demo": images[APP], "bloodcast-grafana:demo": images[GRAFANA]})
+    demo.write({**demo.world, "images": images})
+
+
+def _at(demo, text):
+    (i,) = [i for i, c in enumerate(demo.calls) if text in c]
+    return i
+
+
+def test_seal_backs_up_once_and_bundles_that_backup(demo):
+    _sealable(demo)
+    subprocess.run(["git", "-C", str(demo.root), "tag", "sealed-tag"], check=True)
+    before = demo.world["services"]
+    r = demo.run("seal", "sealed")
+    assert r.returncode == 0, r.stdout + r.stderr
+    ready, backup, bundle = _at(demo, "bloodcast.flows ready"), _at(demo, "bloodcast.ops.store backup"), _at(demo, "make_bundle.py")
+    assert ready < min(i for i, c in enumerate(demo.calls) if " logs " in c) < backup < bundle
+    (tar,) = (demo.root / "data/backups").glob("*.tar")
+    recorded = Path(f"{tar}.sha256").read_text().split()[0]
+    assert recorded == hashlib.sha256(tar.read_bytes()).hexdigest()
+    assert tar.name in demo.calls[bundle] and "--network none" in demo.calls[bundle]
+    out = demo.root / "sealed"
+    assert "log of scheduler" in (out / "logs/scheduler.log").read_text() and (out / "logs/containers.txt").is_file()
+    assert (out / "images/bloodcast.tar.gz").stat().st_size and (out / "images/bloodcast-grafana.tar.gz").stat().st_size
+    assert APP in (out / "images/images.txt").read_text() and GRAFANA in (out / "images/images.txt").read_text()
+    def git(*args):
+        return subprocess.run(["git", "-C", str(out / "source.git"), *args], capture_output=True, text=True, check=True).stdout
+
+    # This commit under its own name and tags, and nothing older: earlier commits hold files that must not be shared.
+    assert git("rev-list", "--all").split() == [demo.head] and git("tag").split() == ["sealed-tag"]
+    assert not git("fsck") and str(demo.root) not in (out / "source.git/config").read_text()
+    assert not list(out.rglob("*.tar"))  # the backup stays outside
+    assert demo.world["services"] == before and demo.world["paused"]  # nothing is left stopped, the schedule stays off
+    sent = (demo.home / "stdin.txt").read_text().splitlines()
+    assert {"presenter-key-value", "grafana-password"} == set(sent)
+    assert "presenter-key-value" not in "".join(demo.calls) + r.stdout + r.stderr
+
+
+def test_seal_stops_before_anything_when_the_history_is_not_ready(demo):
+    _sealable(demo, ready=False)
+    r = demo.run("seal", "sealed")
+    assert r.returncode == 1 and "no trace: 2019-02-03 champion" in r.stderr
+    assert not [c for c in demo.calls if "store backup" in c or " logs " in c or " stop " in c]
+    assert not (demo.root / "sealed").exists()
+
+
+def test_seal_incomplete_packs_the_history_with_what_it_lacks(demo):
+    _sealable(demo, ready=False)
+    r = demo.run("seal", "--incomplete", "sealed")
+    assert "no trace: 2019-02-03 champion" in (demo.root / "sealed/missing.txt").read_text(), r.stdout + r.stderr
+    assert _at(demo, "bloodcast.ops.store backup") < _at(demo, "make_bundle.py")
+
+
+def test_a_new_installation_runs_at_the_pace_of_the_protocol(demo):
+    assert "DEMO_SECONDS_PER_DAY=20\n" in (ROOT / "demo").read_text()
+    for service in yaml.safe_load((ROOT / "docker-compose.demo.yml").read_text())["services"].values():
+        assert service.get("environment", {}).get("DEMO_SECONDS_PER_DAY", "${DEMO_SECONDS_PER_DAY:-20}") == "${DEMO_SECONDS_PER_DAY:-20}"
+
+
+def test_seal_refuses_another_checkout_or_an_existing_folder(demo):
+    _sealable(demo)
+    (demo.root / "sealed").mkdir()
+    r = demo.run("seal", "sealed")
+    assert r.returncode == 1 and "sealed" in r.stderr
+    world = demo.world
+    world["images"][APP]["env"] = ["BLOODCAST_SOURCE_REVISION=" + "0" * 40]
+    demo.write(world)
+    r = demo.run("seal", "other")
+    assert r.returncode == 1 and "commit" in r.stderr
+    assert not [c for c in demo.calls if "store backup" in c or " stop " in c]
+
+
+def test_a_failed_check_makes_seal_fail_and_keeps_the_backup(demo):
+    _sealable(demo, fail=["make_bundle.py"])
+    r = demo.run("seal", "sealed")
+    assert r.returncode == 1 and "KHÔNG ĐỦ BẰNG CHỨNG" in r.stderr
+    assert len(list((demo.root / "data/backups").glob("*.tar"))) == 1 and (demo.root / "sealed").is_dir()

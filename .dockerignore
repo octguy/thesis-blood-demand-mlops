@@ -12,6 +12,8 @@ tools/*
 !tools/run_development_studies.py
 !tools/verify_production.py
 !tools/reproduce_run.py
+!tools/evaluate_production.py
+!tools/make_bundle.py
 !tools/compare_servers.py
 !notebooks/
 notebooks/*

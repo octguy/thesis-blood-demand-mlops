@@ -79,7 +79,7 @@ class Report:
         if row[1] == "PASS":
             row[2] = text
 
-    def show(self, nights, planned, last_day, summary=None):
+    def show(self, nights, planned, last_day, summary=None, inputs=None):
         """Print every check and the verdict. Returns the exit status: 0 complete, 1 failed, 3 incomplete."""
         for name, status, detail in self.rows:
             print(f"{status:4}  {name}" + (f"\n        {detail}" if detail else ""))
@@ -89,7 +89,8 @@ class Report:
         print(f"\nRESULT: {verdict}: {count['PASS']} passed, {count['FAIL']} failed, {count['SKIP']} skipped "
               f"of {len(self.rows)} checks; history covers {nights} of {planned} nights (to {last_day})")
         if summary:
-            summary.write_text(json.dumps({"skipped": count["SKIP"], "nights": nights, "planned": planned}),
+            summary.write_text(json.dumps({"verdict": verdict, "skipped": count["SKIP"], "nights": nights,
+                                           "planned": planned, **(inputs or {})}, indent=1),
                                encoding="utf-8")
         return {"FAILED": 1, "INCOMPLETE": 3, "COMPLETE": 0}[verdict]
 
@@ -294,6 +295,7 @@ def build_features(y: pd.Series, exog: pd.DataFrame, cfg: dict, holidays: list) 
     """Features of day t use only days before t (calendar columns excepted, they are known in advance)."""
     lags = sorted(set(cfg.get("lags", [])) | {1, 7})
     windows = sorted(set(cfg.get("rolling_windows", [])) | {7})
+    sums = sorted(set(cfg.get("rolling_sums", [])))
     f = pd.DataFrame(index=y.index)
     f["y"] = y
     for k in lags:
@@ -302,9 +304,14 @@ def build_features(y: pd.Series, exog: pd.DataFrame, cfg: dict, holidays: list) 
     for w in windows:
         f[f"roll_mean_{w}"] = past.rolling(w).mean()
         f[f"roll_std_{w}"] = past.rolling(w).std()
+    for w in sums:
+        f[f"roll_sum_{w}"] = past.rolling(w).sum()
     idx = y.index
     f["dow"] = idx.day_of_week
     f["is_weekend"] = (idx.day_of_week >= 5).astype(int)
+    if cfg.get("weekday_indicators", False):
+        for i, day in enumerate(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]):
+            f[f"weekday_{day}"] = (idx.day_of_week == i).astype(int)
     f["month"] = idx.month
     doy = idx.day_of_year
     f["doy_sin"] = np.sin(2 * np.pi * doy / 365.25)
@@ -317,6 +324,13 @@ def build_features(y: pd.Series, exog: pd.DataFrame, cfg: dict, holidays: list) 
                                                   for n in sorted({p[0] for p in periods})]:
             a, b, c = holiday_block(idx, [(s, e) for _, s, e in subset], window)
             f[f"in_holiday{suffix}"], f[f"days_to_holiday{suffix}"], f[f"days_after_holiday{suffix}"] = a, b, c
+        if cfg.get("holiday_indicators", False):
+            inside, to_next, after = holiday_block(idx, [(s, e) for _, s, e in periods], max(window, 8))
+            free = np.ones(len(idx), dtype=bool) if cfg.get("allow_holiday_window_overlap", False) else inside == 0
+            f["holiday"] = inside
+            f["holiday_x_weekday"] = inside * (idx.day_of_week < 5).astype(int)
+            f["week_before_holiday"] = ((to_next >= 1) & (to_next <= 7) & free).astype(int)
+            f["week_after_holiday"] = ((after >= 1) & (after <= 7) & free).astype(int)
     cols = cfg.get("exogenous", [])
     if cols:
         ex = exog[cols].reindex(idx).ffill()
@@ -324,7 +338,7 @@ def build_features(y: pd.Series, exog: pd.DataFrame, cfg: dict, holidays: list) 
             ex = ex.shift(1)
         for c in cols:
             f[f"exog_{c}"] = ex[c]
-    first = max(max(lags), max(windows) + 1)
+    first = max(max(lags), max(windows + sums) + 1)
     return f.iloc[first:].dropna(subset=[c for c in f.columns if c != "y"])
 
 
@@ -819,9 +833,52 @@ def manifest_hashes(manifest):
     return out
 
 
+def ridge_fit(X, y, alpha):
+    """Standardize on these rows (constant column: scale 1), then ridge with a free intercept."""
+    mean, scale = X.mean(axis=0), X.std(axis=0)
+    scale = np.where(scale > 10 * np.finfo(float).eps * np.maximum(np.abs(mean), 1e-300), scale, 1.0)
+    Z = (X - mean) / scale
+    w = np.linalg.solve(Z.T @ Z + alpha * np.eye(X.shape[1]), Z.T @ (y - y.mean()))
+    return mean, scale, w, y.mean()
+
+
+def ridge_point(model, X):
+    mean, scale, w, intercept = model
+    return (X - mean) / scale @ w + intercept
+
+
+def ridge_quantiles(X, y, params, lookback, quantiles):
+    """Ridge with alpha chosen on expanding time folds, plus quantiles of the last `lookback` training errors.
+
+    Returns a function from feature rows to sorted, non-negative quantiles."""
+    p = {"cv_splits": 5, "n_alphas": 31, "alpha_min": 0.001, "alpha_max": 100.0, **(params or {})}
+    n = len(y)
+    if X.shape[1] == 0:
+        model = None
+        fitted = np.full(n, y.mean())
+    else:
+        splits = min(int(p["cv_splits"]), max(2, n // 20))
+        size = n // (splits + 1)
+        alphas = np.geomspace(float(p["alpha_max"]), float(p["alpha_min"]), int(p["n_alphas"]))
+        errors = np.zeros(len(alphas))
+        for start in range(n - splits * size, n, size):
+            for i, alpha in enumerate(alphas):
+                part = ridge_fit(X[:start], y[:start], alpha)
+                errors[i] += np.mean((y[start:start + size] - ridge_point(part, X[start:start + size])) ** 2) / splits
+        model = ridge_fit(X, y, alphas[int(np.argmin(errors))])  # a tie goes to the strongest penalty
+        fitted = ridge_point(model, X)
+    offsets = np.quantile((y - fitted)[-int(lookback):], quantiles)
+
+    def predict(rows):
+        base = np.full(len(rows), y.mean()) if model is None else ridge_point(model, rows)
+        return np.sort(np.clip(base[:, None] + offsets[None, :], 0.0, None), axis=1)
+
+    return predict
+
+
 # ----------------------------------------------------------------------------------------------- refit models
 class Refit:
-    """Retrain models from raw data and recompute forecasts. Gradient boosting quantile sets only."""
+    """Retrain models from raw data and recompute forecasts. Gradient boosting quantile sets and ridge with residual quantiles."""
 
     def __init__(self, raw, pcfg, holidays, ops, imputed):
         from sklearn.ensemble import HistGradientBoostingRegressor  # noqa: F401  (fail early if missing)
@@ -843,12 +900,15 @@ class Refit:
         return self._frames[upto]
 
     def supported(self, spec):
-        return isinstance(spec, dict) and spec.get("kind") == "gradient_boosting"
+        return isinstance(spec, dict) and spec.get("kind") in ("gradient_boosting", "ridge_resq")
 
     def fit(self, spec, train: pd.DataFrame):
         from sklearn.ensemble import HistGradientBoostingRegressor
 
         cols = [c for c in train.columns if c != "y"] if spec.get("columns") is None else list(spec["columns"])
+        if spec["kind"] == "ridge_resq":
+            return cols, ridge_quantiles(train[cols].to_numpy(float), train["y"].to_numpy(float), spec.get("params"),
+                                         spec.get("lookback_days", 365), self.q)
         members = []
         for q in self.q:
             params = {**(spec.get("params") or {}), "loss": "quantile", "quantile": q}
@@ -858,6 +918,8 @@ class Refit:
     @staticmethod
     def predict(model, frame: pd.DataFrame) -> np.ndarray:
         cols, members = model
+        if callable(members):
+            return members(frame[cols].to_numpy(float))
         out = np.column_stack([np.clip(m.predict(frame[cols]), 0, None) for m in members])
         return np.clip(np.sort(out, axis=1), 0, None)
 
@@ -1466,7 +1528,7 @@ def main():
     ap.add_argument("--mlflow-uri", default="", help="the PRODUCTION MLflow (http URL or sqlite:///file.db); never the workbench")
     ap.add_argument("--git-dir", default="", help="git directory with the release commits (default: the repository of this script)")
     ap.add_argument("--refit", action="store_true", help="retrain every registered model from raw data and compare")
-    ap.add_argument("--report-json", type=Path, help="write skip count and coverage for automation")
+    ap.add_argument("--report-json", type=Path, help="write the verdict, the skip count, the coverage and the hashes of the checked files")
     args = ap.parse_args()
 
     R = Report()
@@ -1682,7 +1744,13 @@ def main():
             R.note(CHECKS[14], "checkout is the release that made the history; " + R.rows[R._index[CHECKS[14]]][2])
 
     planned = (end - begin).days + 1
-    return R.show((last_run - ops_start).days + 1, planned, last_run.date(), args.report_json)
+    pipeline_path = find_file(ops["pipeline_config"], cfg_path)
+    inputs = {  # what was checked, so that a later tool can refuse anything else
+        "export_sha256": hashlib.sha256(Path(args.export).read_bytes()).hexdigest(),
+        "config_sha256": hashlib.sha256(cfg_path.read_bytes() + Path(pipeline_path).read_bytes()).hexdigest(),
+        "data_sha256": hashlib.sha256(Path(args.source).read_bytes()).hexdigest(),
+    }
+    return R.show((last_run - ops_start).days + 1, planned, last_run.date(), args.report_json, inputs)
 
 
 def refit_forecasts(R, rep, refit, fc, state):

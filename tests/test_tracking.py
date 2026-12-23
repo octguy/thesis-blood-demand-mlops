@@ -297,6 +297,8 @@ def test_failed_attempt_trace_is_linked_and_omits_error_payload(tmp_path, monkey
     uri = mlflow.get_tracking_uri()
     monkeypatch.delenv("MLFLOW_EXPERIMENT_ID", raising=False)
     monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
+    # An earlier test's set_experiment outlives its store; nested runs would look for that experiment here.
+    monkeypatch.setattr("mlflow.tracking.fluent._active_experiment_id", None)
     try:
         mlflow.set_tracking_uri(f"sqlite:///{tmp_path}/tracking.db")
         client = mlflow.MlflowClient()

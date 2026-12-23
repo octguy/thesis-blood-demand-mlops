@@ -115,9 +115,13 @@ def zenodo_source(root: Path):
         "y"
     ]
 
+    # Same inputs as the pipeline: no exogenous column there means none in the study.
+    profile = yaml.safe_load((root / "configs/public/zenodo_daily.yaml").read_text(encoding="utf-8"))
+    exogenous = profile["features"].get("exogenous") or []
+
     return (
         zenodo_counts,
-        zenodo.exog,
+        zenodo.exog[exogenous] if exogenous else None,
         _read_holidays(root, "holidays_cn.yaml"),
         "2018-01-01",
         cutoff,
