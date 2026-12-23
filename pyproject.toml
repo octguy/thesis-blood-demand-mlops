@@ -21,6 +21,7 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.30",
     "prometheus-client>=0.20",
+    "dvc>=3.67",
 ]
 
 [project.optional-dependencies]

@@ -4,7 +4,8 @@
     python tools/lock_hashes.py --write    # rewrite the pins and hashes, keep the header
 
 Versions are never changed here. For each pin the hashes of the wheels that fit Linux with glibc on x86_64 and
-aarch64 under CPython 3.12 are kept. A pin without such a wheel is reported, never skipped in silence.
+aarch64 under CPython 3.12 are kept. A pin that PyPI only has as source keeps the hash of its source archive (pip builds
+it); any other pin without such a wheel is reported, never skipped in silence.
 Standard library and `packaging` only.
 """
 
@@ -40,6 +41,8 @@ def supported() -> set:
 def wheel_hashes(name: str, version: str, files: list[dict], tags: set) -> list[str]:
     found = {f["digests"]["sha256"] for f in files
              if f["packagetype"] == "bdist_wheel" and parse_wheel_filename(f["filename"])[3] & tags}
+    if not found and all(f["packagetype"] == "sdist" for f in files):
+        found = {f["digests"]["sha256"] for f in files}
     if not found:
         raise SystemExit(f"{name}=={version}: no wheel for Linux and CPython 3.12 on PyPI")
     return sorted(found)
