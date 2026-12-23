@@ -47,7 +47,7 @@ Cập nhật: 23/12/2026. Kết quả của diễn tập 2018 và lần chạy 2
 | 22 | Vì sao không thử học sâu. Hội đồng có thể hỏi |
 | 23 | Đơn vị đo của bộ Zenodo. Trang Zenodo và bài báo gốc (Liang và cộng sự 2026) đều không nêu. Địa điểm Nam Ninh đã có nguồn là bài báo này. Có thể hỏi tác giả |
 | 24 | Nguyên nhân nhu cầu tăng tháng 12/2018, nếu biết. Bài ghi là chưa biết |
-| 25 | Nguyên nhân ba lượt đêm lỗi và lượt ngày 04/04/2018 bị ngắt trong lần chạy cũ, nếu muốn nhắc đến. Bài hiện không nhắc |
+| 25 | Nguyên nhân ba lượt đêm lỗi trong lần chạy staging cũ ngày 22/12/2026, nếu muốn nhắc đến. Đọc lại từ bản sao lưu: một lượt (13:00:54 UTC) trùng lúc bộ lập lịch được tạo lại khi triển khai bản mới; hai lượt còn lại (11:44:22, đêm 04/04/2018, và 12:44:21 UTC) không còn nhật ký container nên chưa rõ nguyên nhân. Bài hiện không nhắc |
 | 26 | Đóng góp và điểm mới, bằng lời của Thịnh và được giảng viên duyệt. Mục 1.6 chỉ liệt kê những phần kiểm tra được trong mã nguồn |
 
 ## Phần B. Lựa chọn đang chờ Thịnh
