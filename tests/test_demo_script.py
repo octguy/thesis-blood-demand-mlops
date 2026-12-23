@@ -391,6 +391,13 @@ def test_seal_stops_before_anything_when_the_history_is_not_ready(demo):
     assert not (demo.root / "sealed").exists()
 
 
+def test_seal_incomplete_packs_the_history_with_what_it_lacks(demo):
+    _sealable(demo, ready=False)
+    r = demo.run("seal", "--incomplete", "sealed")
+    assert "no trace: 2019-02-03 champion" in (demo.root / "sealed/missing.txt").read_text(), r.stdout + r.stderr
+    assert _at(demo, "bloodcast.ops.store backup") < _at(demo, "make_bundle.py")
+
+
 def test_seal_refuses_another_checkout_or_an_existing_folder(demo):
     _sealable(demo)
     (demo.root / "sealed").mkdir()

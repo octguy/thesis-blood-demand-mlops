@@ -87,6 +87,16 @@ def test_what_is_missing_is_named(finished, change, says):
     assert len(missing) == 1 and says in missing[0], missing
 
 
+def test_only_another_code_image_or_input_is_another_release(finished):
+    """A host that comes back with a new kernel runs the same release: same commit, image, configuration and data."""
+    release = {"commit": "c", "dirty": False, "image_id": "i", "config_bundle_sha256": "f", "data_sha256": "d"}
+    finished.state(releases=[{**release, "at": "x", "environment_sha256": "1"}, {**release, "at": "y", "environment_sha256": "2"}])
+    assert finished.ready() == []
+    finished.state(releases=[release, {**release, "image_id": "j"}])
+    (missing,) = finished.ready()
+    assert "2 releases" in missing
+
+
 def test_a_scored_day_absent_from_mlflow_is_named(finished):
     with sqlite3.connect(finished.mlflow_db) as con:
         assert con.execute("DELETE FROM metrics WHERE key = 'daily_pinball' AND step = 20").rowcount

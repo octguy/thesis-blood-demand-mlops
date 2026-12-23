@@ -61,7 +61,8 @@ Xem và kiểm tra
   logs [DỊCH VỤ]         nhật ký (thêm -f để theo dõi)
   export [TỆP]           lưu bản xuất Production (export.zip của API)
   verify [TỆP]           xuất (nếu chưa có TỆP) rồi kiểm tra độc lập: dữ liệu gốc, MLflow, train lại
-  seal [THƯ MỤC]         niêm phong lịch sử đã chạy xong: một bản sao lưu, kiểm chứng, so sánh, khôi phục thử, gói tái lập
+  seal [--incomplete] [THƯ MỤC]
+                         niêm phong lịch sử đã chạy xong: một bản sao lưu, kiểm chứng, so sánh, khôi phục thử, gói tái lập
   study                  chạy lại các nghiên cứu Dev 2018 vào MLflow bàn làm việc
 
 Dữ liệu
@@ -547,20 +548,29 @@ do_backup() {
 
 # Niêm phong một lịch sử đã chạy hết: mọi thứ trong gói lấy từ đúng một bản sao lưu. Bản sao lưu là riêng tư, ở ngoài gói.
 do_seal() {
-  local out=${1:-$EXPORTS/bundle-$(stamp)} app grafana missing tar LOGS=""
+  local incomplete=0 out app grafana missing tar LOGS=""
+  [ "${1:-}" != --incomplete ] || { incomplete=1; shift; }
+  out=${1:-$EXPORTS/bundle-$(stamp)}
   [ ! -e "$out" ] || fail "$out đã có. Chọn tên khác."
   app=$(image_field '{{.Id}}' "$(setting BLOODCAST_IMAGE)"); grafana=$(image_field '{{.Id}}' "$(setting BLOODCAST_GRAFANA_IMAGE)")
   check_images "$app" "$grafana" "$(git rev-parse HEAD)"
   need_running scheduler
   say "Kiểm tra lịch sử đã đủ chưa"
-  missing=$(compose exec -T scheduler python -m bloodcast.flows ready) \
-    || fail "Lịch sử chưa đủ để niêm phong. Chưa dừng và chưa sao lưu gì. Còn thiếu:
-$(printf '%s' "$missing" | tail -n 1 | python3 -I -c 'import json,sys; [print("  -", m) for m in json.load(sys.stdin)["missing"]]' 2>/dev/null || echo "  không đọc được kết quả, xem ./demo logs scheduler")"
+  if missing=$(compose exec -T scheduler python -m bloodcast.flows ready); then
+    missing=""
+  else
+    missing=$(printf '%s' "$missing" | tail -n 1 | python3 -I -c 'import json,sys; print("\n".join(json.load(sys.stdin)["missing"]))' 2>/dev/null \
+      || echo "không đọc được kết quả, xem ./demo logs scheduler")
+    [ "$incomplete" = 1 ] || fail "Lịch sử chưa đủ để niêm phong. Chưa dừng và chưa sao lưu gì. Còn thiếu:
+$(printf '%s\n' "$missing" | sed 's/^/  - /')
+Không bổ sung được thì ./demo seal --incomplete đóng gói đúng những gì có, ghi rõ là KHÔNG ĐỦ BẰNG CHỨNG."
+  fi
   save_logs
   tar=$BACKUPS/bloodcast-$(stamp).tar
   (do_backup "$tar")
   mkdir -p "$out/logs" "$out/images"
   cp "$LOGS"/* "$out/logs/"
+  [ -z "$missing" ] || printf '%s\n' "$missing" >"$out/missing.txt"
   say "Chép mã nguồn và image"
   # Đúng một commit, giữ nguyên mã commit và tag. Không kèm lịch sử: commit cũ có tệp không được chia sẻ ra ngoài.
   git clone -q --bare --depth 1 "file://$PWD" "$out/source.git"
@@ -769,7 +779,7 @@ if n not in c or c[n].get('status') != 'approved':
     compose run --rm --no-deps -T api python tools/run_development_studies.py --tracking-uri http://mlflow-dev:5000
     ;;
   backup) need_docker; need_settings; do_backup "${1:-}" ;;
-  seal) need_docker; need_settings; do_seal "${1:-}" ;;
+  seal) need_docker; need_settings; do_seal "$@" ;;
   restore) need_docker; need_settings; do_restore "${1:-}" ;;
   down) need_docker; need_settings; save_logs; compose down ;;
   reset)

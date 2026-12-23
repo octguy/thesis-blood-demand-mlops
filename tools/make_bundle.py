@@ -145,8 +145,17 @@ def environment(state, out):
     run_id = state["runs"][str(state["initial_version"])]["run_id"]
     (location,) = rows(out / "mlflow/mlflow.db", f"SELECT artifact_uri FROM runs WHERE run_uuid = '{run_id}'")
     shutil.copy(local_artifacts(location["artifact_uri"], out / "mlflow/artifacts") / "environment.json", out)
-    need(sha256(out / "environment.json") == state["release"]["environment_sha256"],
+    # The first version was trained on the first recorded host; a later kernel or Docker changes only the later records.
+    first = (state.get("releases") or [state["release"]])[0]
+    need(sha256(out / "environment.json") == first["environment_sha256"],
          "environment.json khác môi trường ghi trong bản phát hành")
+
+
+def host_changes(state):
+    """When the environment around the same image changed during the run: said in the README, not hidden."""
+    releases = state.get("releases") or []
+    return [new.get("at") for old, new in zip(releases, releases[1:], strict=False)
+            if old.get("environment_sha256") != new.get("environment_sha256")]
 
 
 def run_tool(name, *arguments):
@@ -167,10 +176,12 @@ def restores(copy, state, ops, out, work):
     version = client.get_model_version(state["registered_model"], str(state["initial_version"]))
     model = client.get_logged_model(version.source.removeprefix("models:/"))
     mlflow.pyfunc.load_model(str(local_artifacts(model.artifact_location, parts["mlflow"] / "artifacts")))
-    nights = rows(store, "SELECT COUNT(*) AS n FROM night_runs WHERE status = 'ok'")[0]["n"]
-    done = rows(parts["prefect"] / "prefect/prefect.db", "SELECT COUNT(*) AS n FROM flow_run r JOIN flow f ON f.id = r.flow_id"
-                                                         " WHERE f.name = 'nightly' AND r.state_type = 'COMPLETED'")[0]["n"]
-    need(done >= nights, f"Prefect chỉ có {done} lượt nightly hoàn tất cho {nights} đêm")
+    # A process that died after the commit leaves a good night whose Prefect run is not COMPLETED: look for the run itself.
+    known = {r["id"] for r in rows(parts["prefect"] / "prefect/prefect.db", "SELECT r.id FROM flow_run r JOIN flow f"
+                                   " ON f.id = r.flow_id WHERE f.name = 'nightly' AND r.state_type != 'SCHEDULED'")}
+    lost = [r["forecast_date"] for r in rows(store, "SELECT forecast_date, flow_run_id FROM night_runs WHERE status = 'ok'"
+                                                    " ORDER BY forecast_date") if r["flow_run_id"] not in known]
+    need(not lost, f"Prefect không có lượt nightly của {len(lost)} đêm, đầu tiên là {(lost or [''])[0]}")
 
 
 def leaks(out, secrets):
@@ -209,6 +220,9 @@ def make(args, secrets, work):
     source, tracking = pipeline["source"]["path"], f"sqlite:///{out.resolve() / 'mlflow/mlflow.db'}"
 
     step = Steps()
+    if (out / "missing.txt").is_file():  # ./demo seal --incomplete: already known not to be enough
+        with step("Lịch sử đủ để niêm phong"):
+            need(False, "; ".join((out / "missing.txt").read_text(encoding="utf-8").splitlines()) or "xem missing.txt")
     with step("Đủ nhật ký, image và mã nguồn"):
         absent = [n for n in ("logs", "images", "source.git") if not (out / n).exists()]
         need(not absent, f"thiếu {', '.join(absent)}")
@@ -244,7 +258,9 @@ def make(args, secrets, work):
         model=state["registered_model"], start=state["ops_start"], end=state["last_run_day"],
         status=ENOUGH if step.passed else NOT_ENOUGH, commit=release.get("commit"), image=release.get("image_id"),
         backup=sha256(args.backup), steps="\n".join(f"- {'LỖI' if p else 'Đạt'}: {n}" + (f" ({p})" if p else "")
-                                                    for n, p in step.results)), encoding="utf-8")
+                                                    for n, p in step.results)
+        + "".join(f"\n- Ghi nhận: môi trường máy chủ (nhân hệ điều hành hoặc Docker) đổi lúc {at}, image không đổi"
+                  for at in host_changes(state))), encoding="utf-8")
     files = sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file() and p != out / "SHA256SUMS")
     (out / "SHA256SUMS").write_text("".join(f"{sha256(out / n)}  {n}\n" for n in files), encoding="utf-8")
     print(f"{ENOUGH if step.passed else NOT_ENOUGH}: {len(files)} tệp trong {out}")

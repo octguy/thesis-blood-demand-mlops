@@ -6,6 +6,11 @@ from ..tracking import production_experiment_name, trace_gaps
 from .evidence import trace_policy
 
 
+# What makes a release. The environment hash also changes with the host kernel or Docker, which run the same image:
+# the store records that change, but it is not another release.
+RELEASE = ("commit", "dirty", "config_bundle_sha256", "data_sha256", "image_id")
+
+
 def _absent(what, wanted, found):
     days = sorted(set(wanted) - set(found))
     more = f" (+{len(days) - 5} more)" if len(days) > 5 else ""
@@ -35,7 +40,7 @@ def missing_evidence(store, client, ops) -> list[str]:
     if state["last_run_day"] != state["ops_end"] or not state.get("replay_completed"):
         missing.append(f"the replay is not finished: last night {state['last_run_day']}, planned end {state['ops_end']}")
     missing += [f"{key} is not empty: MLflow is behind" for key in sorted(state) if key.endswith("_pending") and state[key]]
-    if (n := len(state.get("releases", []))) != 1:
+    if (n := len({tuple(r.get(k) for k in RELEASE) for r in state.get("releases", [])})) != 1:
         missing.append(f"the history was made by {n} releases, not one")
     planned = [str(d.date()) for d in pd.date_range(state["ops_start"], state["last_run_day"] or state["ops_start"])]
     nights = store.query("SELECT attempt_id, forecast_date, flow_run_id FROM night_runs WHERE status = 'ok'")

@@ -170,7 +170,7 @@ Bản sao lưu chứa dữ liệu công khai Zenodo và kết quả Production; 
 
 Lệnh làm lần lượt, và dừng ở bước đầu tiên không đạt:
 
-1. Kiểm tra lịch sử đã đủ: mọi đêm, mọi trace, mọi bản ghi MLflow. Thiếu gì thì in ra và dừng, chưa sao lưu gì.
+1. Kiểm tra lịch sử đã đủ: mọi đêm, mọi trace, mọi bản ghi MLflow. Thiếu gì thì in ra và dừng, chưa sao lưu gì. Phần thiếu không bổ sung được nữa (ví dụ mất một trace) thì `./demo seal --incomplete` vẫn đóng gói, ghi phần thiếu vào `missing.txt` và ghi rõ gói là KHÔNG ĐỦ BẰNG CHỨNG.
 2. Lưu log của các container, rồi sao lưu đúng một lần.
 3. Từ bản sao lưu đó: xuất dữ liệu, kiểm chứng độc lập, so sánh với `fixed`, `scheduled`, `ma7`, và khôi phục thử. Bước này chạy trong chính image đã dùng, không có mạng.
 4. Ghi SHA-256 của mọi tệp vào `SHA256SUMS`.

@@ -46,6 +46,7 @@ def _volumes(history, root):  # noqa: F811
         con.execute("INSERT INTO night_runs (attempt_id, forecast_date, started_at, finished_at, status, flow_run_id)"
                     " SELECT 'a-' || target_date, target_date, MIN(issued_at), MAX(issued_at), 'ok', flow_run_id"
                     " FROM forecasts GROUP BY target_date ORDER BY target_date")
+        nights = [run for (run,) in con.execute("SELECT flow_run_id FROM night_runs ORDER BY forecast_date")]
         for key, value in {"release": release, "releases": [release]}.items():
             con.execute("INSERT OR REPLACE INTO state (key, value) VALUES (?, ?)", (key, json.dumps(value)))
     con.close()
@@ -69,10 +70,10 @@ def _volumes(history, root):  # noqa: F811
                     " end_time, parameters)")
         con.execute("CREATE TABLE log (timestamp, level, name, flow_run_id, task_run_id, message)")
         con.execute("INSERT INTO flow VALUES ('f', 'nightly')")
-        for i in range(74):
-            con.execute("INSERT INTO flow_run VALUES (?, ?, 'f', 'COMPLETED', 'Completed', 't', 't', 't', '{}')", (f"r{i}", f"n{i}"))
+        for i, run in enumerate(nights):
+            con.execute("INSERT INTO flow_run VALUES (?, ?, 'f', 'COMPLETED', 'Completed', 't', 't', 't', '{}')", (run, f"n{i}"))
         con.execute("INSERT INTO flow_run VALUES ('later', 'tick', 'f', 'SCHEDULED', 'Scheduled', 't', NULL, NULL, '{}')")
-        con.execute("INSERT INTO log VALUES ('t', 20, 'prefect', 'r0', NULL, 'first night')")
+        con.execute("INSERT INTO log VALUES ('t', 20, 'prefect', ?, NULL, 'first night')", (nights[0],))
     con.close()
     return {"ops": ops, "mlflow": tracking, "prefect": prefect}
 
@@ -133,7 +134,10 @@ def test_a_complete_history_makes_a_complete_bundle(sealed):
     readme = (out / "README.md").read_text()
     assert "Trạng thái: ĐỦ BẰNG CHỨNG" in readme and "KHÔNG" not in readme.split("\n## ")[0]
     assert sha256(sealed["backup"].read_bytes()).hexdigest() in readme and "CC BY 4.0" in readme
-    assert len(json.loads((out / "prefect/flow_runs.json").read_text())) == 74  # not the tick that never ran
+    with sqlite3.connect(sealed["volumes"]["ops"] / "t.db") as con:
+        (nights,) = con.execute("SELECT COUNT(*) FROM night_runs").fetchone()
+    con.close()
+    assert len(json.loads((out / "prefect/flow_runs.json").read_text())) == nights  # not the tick that never ran
     runs = json.loads((out / "runs.json").read_text())
     assert runs["export_sha256"] == sha256((out / "export.zip").read_bytes()).hexdigest() and len(runs["runs"]) > 5
     assert not list(out.rglob("prefect.db")) and not list(out.rglob("backup.tar"))
@@ -196,6 +200,32 @@ def test_a_setting_value_in_a_file_is_reported_without_showing_it(sealed, tmp_pa
     r = _seal(sealed["history"], sealed["backup"], out)
     assert r.returncode == 1 and "logs/api.log" in r.stdout and SECRET not in r.stdout + r.stderr
     assert "KHÔNG ĐỦ BẰNG CHỨNG" in (out / "README.md").read_text()
+
+
+def test_a_new_kernel_and_a_night_that_died_after_its_commit_still_seal(sealed, tmp_path):
+    volumes = {k: Path(shutil.copytree(v, tmp_path / "volumes" / k)) for k, v in sealed["volumes"].items()}
+    with sqlite3.connect(volumes["ops"] / "t.db") as con:
+        (first,) = json.loads(con.execute("SELECT value FROM state WHERE key = 'releases'").fetchone()[0])
+        later = {**first, "environment_sha256": "0" * 64}
+        for key, value in {"release": later, "releases": [first, {**later, "at": "2026-12-24T01:02:03+00:00"}]}.items():
+            con.execute("UPDATE state SET value = ? WHERE key = ?", (json.dumps(value), key))
+    con.close()
+    _sql(volumes["prefect"] / "prefect/prefect.db",
+         ("UPDATE flow_run SET state_type = 'CRASHED' WHERE name IN ('n3', 'n9')", ()))
+    out = tmp_path / "bundle"
+    _host_side(out)
+    r = _seal(sealed["history"], _backup(volumes, tmp_path), out)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "2026-12-24T01:02:03+00:00" in (out / "README.md").read_text()  # the change of host is said, not hidden
+
+
+def test_a_history_known_to_be_incomplete_is_never_called_complete(sealed, tmp_path):
+    out = tmp_path / "bundle"
+    _host_side(out)
+    (out / "missing.txt").write_text("no trace: 2019-02-03 champion\n")
+    r = _seal(sealed["history"], sealed["backup"], out)
+    readme = (out / "README.md").read_text()
+    assert r.returncode == 1 and "KHÔNG ĐỦ BẰNG CHỨNG" in readme and "no trace: 2019-02-03 champion" in readme
 
 
 @pytest.mark.parametrize("damage, says", [
