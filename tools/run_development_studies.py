@@ -10,7 +10,7 @@ Production experiment or registered model named in configs/public/ops_zenodo_pro
 
 Studies, in order (the same commands that docs/nghien-cuu.md lists one by one):
   backtest   tools/track_zenodo.py --backtest      rolling-origin backtest of 2018, nine models, three series
-  selection  notebooks/freeze_predictors.py --tracking-uri   predictor screening and model selection (479 fits)
+  selection  notebooks/freeze_predictors.py --tracking-uri   predictor screening and model selection (418 fits)
   policies   bloodcast.ops.compare + tools/track_zenodo.py --policies   fixed, scheduled, adaptive_4, adaptive_6, adaptive_6_retry
   views      study inventory and the named MLflow views for the experiments above
 

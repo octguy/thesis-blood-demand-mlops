@@ -28,14 +28,14 @@ docker run --rm -v "$PWD/data/external:/app/data/external:ro" --network host --e
 
 Lệnh chạy lần lượt `backtest`, `selection`, `policies`, `recovered`, `views`, in thời gian dự kiến và thực tế, và ghi mỗi nghiên cứu xong vào thí nghiệm `development-studies-ledger` kèm khóa SHA-256 của code, cấu hình và dữ liệu. Chạy lại với cùng khóa thì bỏ qua; `--force` bỏ qua sổ này. Nó so băm `reports/` và `configs/` trước và sau mỗi nghiên cứu và dừng nếu có thay đổi. Mỗi lần chạy gắn HEAD đầy đủ, cờ dirty, băm code, cấu hình và dữ liệu.
 
-Thời gian đo ngày 22/12/2026 trên máy ARM 4 nhân dùng chung, khi máy còn chạy việc khác: `backtest` 6,3 phút, `policies` 15,2 phút, `recovered` 14,0 phút. `selection` (479 lần fit) chạy trên một máy x86-64 riêng.
+Thời gian đo ngày 22/12/2026 trên máy ARM 4 nhân dùng chung, khi máy còn chạy việc khác: `backtest` 6,3 phút, `policies` 15,2 phút, `recovered` 14,0 phút. `selection` 39,0 phút (418 lần fit).
 
 ## Lệnh của từng kết quả 2018 đã công bố
 
 | Kết quả | Lệnh (từ thư mục gốc, `TRACKING` là `mlflow-dev`) |
 |---|---|
 | Backtest 2018, ba chuỗi, chín mô hình (`zenodo-2018-backtest`) | `.venv/bin/python tools/track_zenodo.py --tracking-uri "$TRACKING" --backtest` |
-| Sàng lọc biến, chọn mô hình, bổ sung biến (479 lần fit) | `.venv/bin/python notebooks/freeze_predictors.py --tracking-uri "$TRACKING"` |
+| Sàng lọc biến, chọn mô hình, bổ sung biến (418 lần fit) | `.venv/bin/python notebooks/freeze_predictors.py --tracking-uri "$TRACKING"` |
 | Bảng `reports/zenodo_*.csv` và `configs/public/zenodo_candidates.yaml` | `.venv/bin/python notebooks/freeze_predictors.py` (KHÔNG có `--tracking-uri`: ghi đè các tệp đã theo dõi, chỉ chạy khi muốn tạo lại chúng) |
 | So sánh chính sách (`reports/zenodo_policy_comparison.csv`) | `env -u MLFLOW_TRACKING_URI -u BLOODCAST_STORE_DIR .venv/bin/python -m bloodcast.ops.compare --output "$RUN_DIR"` rồi `tools/track_zenodo.py --tracking-uri "$TRACKING" --policies "$RUN_DIR"` |
 | Views và danh mục thí nghiệm | `tools/track_zenodo.py --tracking-uri "$TRACKING" --views --apply-views` |
