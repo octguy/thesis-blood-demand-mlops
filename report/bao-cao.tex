@@ -464,7 +464,7 @@ API viết bằng FastAPI, có tài liệu OpenAPI sinh tự động từ mã \c
 \hinh[0.8]{api}{Tài liệu API}{ảnh chụp trang \code{/docs}, 23/12/2026}
 
 \section{Grafana cho người giám sát}
-Bảng điều khiển và nguồn dữ liệu của Grafana được nạp từ tệp khi khởi động \cite{grafana}, nên chúng có phiên bản trong Git. Người dùng không sửa được bảng trên giao diện. Có ba bảng: \emph{Operations · Prod}, \emph{Operations · Dev} và \emph{Service}.
+Bảng điều khiển và nguồn dữ liệu của Grafana được nạp từ tệp khi khởi động \cite{grafana}, nên chúng có phiên bản trong Git. Người dùng không sửa được bảng trên giao diện. Có ba bảng: \emph{Operations · Prod}, \emph{Operations · Dev} và \emph{Service}. Sau khi lần chạy 2019 kết thúc, từng ô trên ba bảng được kiểm tra xem có dữ liệu hay không, và các biểu đồ chất lượng của bảng Production được đối chiếu với gói bằng chứng 2019. Lần kiểm tra này tìm thấy một lỗi: bảng Dev mở mặc định ở năm 2019 trong khi kho Dev chứa năm 2018, nên bốn biểu đồ trống. Lỗi đã được sửa sau commit phát hành \code{46280f9}. Bảng Production, hai image và gói 2019 không đổi (\code{docs/kiem-tra-man-hinh.md}).
 
 Bảng Operations đọc trực tiếp kho SQLite và gồm: tình trạng đêm chạy, champion, tiến độ chạy song song, lần xét kế tiếp, cảnh báo đang mở, pinball, độ phủ, số ngày vượt cận, PSI, thời gian chạy từng đêm, danh sách quyết định và danh sách lượt chạy. Mỗi quyết định liên kết sang bản ghi MLflow, mỗi lượt chạy liên kết sang nhật ký Prefect. Mỗi lượt chạy còn ghi commit, mã băm cấu hình và mã băm dữ liệu đã tạo ra dự báo.
 \hinh{grafana-hien-tai}{Trạng thái và cảnh báo đang mở trên Grafana}{ảnh chụp Grafana, 23/12/2026}
