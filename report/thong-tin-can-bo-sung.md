@@ -1,6 +1,6 @@
 # Thông tin cần bổ sung cho khóa luận
 
-Cập nhật: 23/12/2026. Kết quả của diễn tập 2018 và lần chạy 2019 không nằm ở đây; chúng có dấu `[CHỜ KẾT QUẢ]` và được gom ở Phụ lục B của `bao-cao.pdf`.
+Cập nhật: 23/12/2026. Kết quả của diễn tập 2018 và lần chạy 2019 đã có đủ trong bài.
 
 ## Phần A. Thông tin chỉ Thịnh cung cấp được
 
@@ -14,7 +14,7 @@ Cập nhật: 23/12/2026. Kết quả của diễn tập 2018 và lần chạy 2
 | 4 | Số và ngày quyết định lập hội đồng, danh sách thành viên, năm bảo vệ | Trang hội đồng, bìa |
 | 5 | Lời cảm ơn | Trang lời cảm ơn |
 | 6 | Mẫu trình bày của khoa: phông, lề, khoảng cách dòng, thứ tự chương, số trang tối thiểu và tối đa, kiểu trích dẫn | Toàn bài |
-| 7 | Thời lượng trình bày và hỏi đáp. Kịch bản hiện ước tính 14 phút cho 14 slide, chưa đọc thử | `kich-ban.tex` |
+| 7 | Thời lượng trình bày và hỏi đáp. Kịch bản hiện ước tính 15 phút cho 14 slide, chưa đọc thử | `kich-ban.tex` |
 | 8 | Mục tiêu và câu hỏi nghiên cứu theo đề cương đã duyệt | Mục 1.2 |
 
 ### A2. Bệnh viện

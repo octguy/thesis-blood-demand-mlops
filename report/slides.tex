@@ -17,7 +17,7 @@
 \newcommand{\nguon}[1]{\gdef\nguonslide{Nguồn: #1}}
 \newcommand{\todo}[1]{{\color{do}\textbf{[TODO]} #1}}
 
-% Kết quả chưa có: diễn tập 2018, lần chạy 2019, gói phát hành.
+% \cho chỉ hiện khi thiếu tệp số liệu sinh từ gói kết quả.
 \definecolor{cho}{HTML}{1D4ED8}
 \newcommand{\cho}[1]{{\color{cho}\textbf{[CHỜ KẾT QUẢ]} #1}}
 
@@ -46,7 +46,7 @@
 {\small Phần học máy và vòng đời mô hình: \todo{họ tên}. Hạ tầng: \todo{họ tên thành viên phụ trách}.}
 \end{frame}
 
-\begin{frame}{Người dùng bệnh viện chỉ thấy dự báo}\nguon{ảnh minh họa giao diện, lượt chạy cũ bằng gradient boosting, chụp 22/12/2026}
+\begin{frame}{Người dùng bệnh viện chỉ thấy dự báo}\nguon{ảnh chụp sau đêm cuối của lần chạy 2019, 23/12/2026}
 \begin{columns}[c,onlytextwidth]\column{.34\textwidth}
 \begin{itemize}\setlength{\itemsep}{7pt}
 \item Trung vị và khoảng 80\%
@@ -54,7 +54,7 @@
 \item So với tồn kho nhập tay
 \item Sổ đối chiếu 14 ngày
 \end{itemize}\vspace{.3cm}
-{\small\cho{ảnh mới sau lần chạy với Ridge}}
+{\small Dải đỏ: 19 trên 28 ngày gần nhất nằm trong khoảng.}
 \column{.64\textwidth}\centering\anh[width=.97\linewidth]{web-du-bao}\end{columns}
 \end{frame}
 
@@ -161,7 +161,7 @@ Lịch + 4 ngày vượt & 3.971 & 79.2 & 46\\
 Lịch + 6 ngày vượt (đang dùng) & 3.976 & 80.0 & 42\\\bottomrule
 \end{tabular}\par\vspace{.35cm}\raggedright\normalsize
 \begin{itemize}\setlength{\itemsep}{3pt}
-\item Adaptive 6 so với lịch (số âm: tốt hơn): $-0.008$, khoảng tin cậy 95\% $[-0.024,\,0.003]$, \textbf{có chứa 0}.
+\item Adaptive 6 so với lịch (số âm: tốt hơn): $-0.008$, khoảng tin cậy 95\% $[-0.023,\,0.003]$, \textbf{có chứa 0}.
 \item Lịch so với giữ nguyên: $-0.038$, khoảng $[-0.101,\,0.005]$, cũng chứa 0.
 \item Hiệu chỉnh đưa độ phủ từ 76.4\% lên 79.7\%, không giảm pinball.
 \end{itemize}
@@ -176,10 +176,11 @@ Adaptive 6 có thử lại (đang dùng) & \kq{2019/adaptive_6_retry/pinball} & 
 Theo lịch 90 ngày & \kq{2019/scheduled/pinball} & \kq{2019/scheduled/mae} & \kq{2019/scheduled/coverage} & \kq{2019/scheduled/above}\\
 Giữ nguyên mô hình & \kq{2019/fixed/pinball} & \kq{2019/fixed/mae} & \kq{2019/fixed/coverage} & \kq{2019/fixed/above}\\
 MA7 kèm phân vị phần dư & \kq{2019/ma7/pinball} & \kq{2019/ma7/mae} & \kq{2019/ma7/coverage} & \kq{2019/ma7/above}\\\bottomrule
-\end{tabular}\par}}{\cho{bảng Adaptive 6 có thử lại, theo lịch, giữ nguyên và MA7}}\par\vspace{.4cm}
-{\small\coso{2019}{Số âm: phương án nêu trước tốt hơn. Theo lịch so với giữ nguyên: $\kq{2019/scheduled-fixed}$, khoảng tin cậy 95\% $\kq{2019/scheduled-fixed/14}$. Adaptive 6 có thử lại so với lịch: $\kq{2019/adaptive_6_retry-scheduled}$, khoảng $\kq{2019/adaptive_6_retry-scheduled/14}$.}{\cho{khoảng tin cậy của các cặp so sánh}}}\par\vspace{.4cm}
-{\small\coso{2019}{Cảnh báo vượt cận trên: \kq{2019/alert/upper_misses/episodes} đợt. Xét ứng viên \kq{2019/gates} lần: \kq{2019/gate_fail} lần không qua cổng, \kq{2019/rejections} lần bị loại khi chạy song song, \kq{2019/promotions} lần thay mô hình.}{\cho{cảnh báo và quyết định mô hình, gồm cả lần bị từ chối}}}\par\vspace{.6cm}
-Kết quả được báo cáo dù chính sách thích ứng thắng hay thua. Đây là phát lại nhanh, không phải một năm hoạt động thật.
+\end{tabular}\par}}{\cho{bảng Adaptive 6 có thử lại, theo lịch, giữ nguyên và MA7}}\par\vspace{.18cm}
+{\small\coso{2019}{Số âm: phương án nêu trước tốt hơn. Theo lịch so với giữ nguyên: $\kq{2019/scheduled-fixed}$, khoảng tin cậy 95\% $\kq{2019/scheduled-fixed/14}$. Adaptive 6 có thử lại so với lịch: $\kq{2019/adaptive_6_retry-scheduled}$, khoảng $\kq{2019/adaptive_6_retry-scheduled/14}$.}{\cho{khoảng tin cậy của các cặp so sánh}}}\par\vspace{.18cm}
+{\small\coso{2019}{Cảnh báo vượt cận trên: \kq{2019/alert/upper_misses/episodes} đợt. Xét ứng viên \kq{2019/gates} lần: \kq{2019/gate_fail} lần không qua cổng, \kq{2019/rejections} lần bị loại khi chạy song song, \kq{2019/promotions} lần thay mô hình.}{\cho{cảnh báo và quyết định mô hình, gồm cả lần bị từ chối}}}\par\vspace{.18cm}
+Cả hai khoảng tin cậy đều chứa 0. \textbf{Lượt cũ bằng gradient boosting tốt hơn lượt này 4.4\%} trên 363 ngày chung, ngược với năm 2018.\par\vspace{.12cm}
+{\small Đây là phát lại nhanh, không phải một năm hoạt động thật.}
 \end{frame}
 
 \begin{frame}{Lịch sử có thể được kiểm tra lại từ dữ liệu gốc}\nguon{tools/verify\_production.py, tools/reproduce\_run.py}
@@ -191,13 +192,13 @@ Kết quả được báo cáo dù chính sách thích ứng thắng hay thua. �
 \textbf{Tái lập}\par\vspace{.2cm}{\small Huấn luyện lại từ dữ liệu gốc rồi so với số đã lưu, biên $10^{-8}$.}
 \end{columns}\vspace{.8cm}
 \coso{2018}{Diễn tập 2018: \texttt{COMPLETE}, đạt \kq{2018/pass} phép.}{\cho{kết luận kiểm chứng 2018}} \coso{2019}{Năm 2019: \texttt{COMPLETE}, đạt \kq{2019/pass} phép.}{\cho{kết luận kiểm chứng 2019}}\par\vspace{.35cm}
-{\small Đã chạy lại năm 2018 với Ridge trên ARM và x86-64, dự báo và quyết định đều khớp. Tái lập được không có nghĩa là dự báo đủ tin cậy cho bệnh viện.}
+{\small Cả hai gói 2018 và 2019 đã được tái lập trên ARM và x86-64, đủ 19 phép. Tái lập được không có nghĩa là dự báo đủ tin cậy cho bệnh viện.}
 \end{frame}
 
 \begin{frame}{Hạn chế}\nguon{báo cáo, Chương 7}
 \begin{itemize}\setlength{\itemsep}{8pt}
 \item Một chuỗi dữ liệu, của một bệnh viện ở Nam Ninh. Năm 2019 đã được xem một phần.
-\item Biến và mô hình được chọn và chấm trên cùng năm 2018.
+\item Biến và mô hình được chọn trên năm 2018. Thứ tự mô hình không lặp lại trên năm 2019.
 \item Cổng chất lượng nghiêng về ứng viên. Bước chạy song song 14 ngày nhiễu.
 \item Một số ngưỡng được đặt theo quy ước.
 \item Cảnh báo chỉ hiện trên màn hình. Chưa có đăng nhập.
@@ -206,12 +207,11 @@ Kết quả được báo cáo dù chính sách thích ứng thắng hay thua. �
 \end{frame}
 
 \begin{frame}{Kết luận và hướng phát triển}\nguon{báo cáo, Chương 7}
-Trên năm 2018, so sánh có hệ thống đã sửa lựa chọn mô hình ban đầu. Lợi ích của huấn luyện lại thích ứng chưa được chứng minh.\par\vspace{.15cm}
-{\small\cho{kết luận sau khi có kết quả 2019}}\par\vspace{.25cm}
-\textbf{Đã thử thêm trên năm 2018, không đổi hệ thống:} {\small huấn luyện lại mỗi 1, 7, 90 ngày không khác nhau rõ; cộng sai lệch trung vị 14 ngày làm dự báo kém đi; cảnh báo theo độ lớn không mở lần nào; PELT chỉ tìm thấy mốc tháng 1/2017.}\par\vspace{.25cm}
+Quy trình chạy trọn hai năm dữ liệu, kiểm chứng và tái lập được. Lợi ích của huấn luyện lại thích ứng chưa được chứng minh ở cả hai năm. Ridge tốt hơn gradient boosting trên năm 2018, nhưng không tốt hơn trên năm 2019.\par\vspace{.25cm}
+\textbf{Đã thử thêm trên năm 2018, không đổi hệ thống:} {\small huấn luyện lại mỗi 1, 7, 90 ngày không khác nhau rõ; cộng sai lệch trung vị 14 ngày làm dự báo kém đi; cảnh báo theo độ lớn không mở lần nào; mốc do PELT tìm thấy thay đổi khi thêm dữ liệu.}\par\vspace{.25cm}
 \textbf{Việc tiếp theo}
 \begin{enumerate}\setlength{\itemsep}{3pt}
-\item Tìm cách phản ứng với đợt tăng như tháng 12/2018.
+\item So sánh hai loại mô hình trên nhiều năm. Tìm cách phản ứng với đợt tăng tháng 12.
 \item Cổng chất lượng cân bằng hơn; gửi cảnh báo; phân quyền.
 \item Đánh giá trên dữ liệu và với người dùng của bệnh viện trong đề tài.
 \end{enumerate}\vspace{.2cm}
