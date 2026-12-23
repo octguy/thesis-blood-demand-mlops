@@ -109,7 +109,7 @@ Hệ thống bắt đầu với gradient boosting, một lựa chọn chủ quan
 
 Phần chính của khóa luận là quy trình quanh mô hình: tách môi trường phát triển và Production, cổng chất lượng, chạy song song, chính sách huấn luyện lại, giám sát, lưu bằng chứng từng đêm, kiểm chứng độc lập và huấn luyện lại để đối chiếu. Khi phát lại năm 2018 với Ridge, chính sách thích ứng có pinball phục vụ 3.976, thấp hơn lịch 90 ngày 0.2\%. Khoảng tin cậy của chênh lệch này chứa 0, nên dữ liệu chưa cho thấy chính sách nào tốt hơn. Độ phủ cả năm là 80.0\%, nhưng trong 28 ngày cuối năm, khi nhu cầu tăng, chỉ còn 19 trên 28 ngày. 
 
-Lần chạy Production trên năm 2019 hoàn thành 365 trên 365 đêm, và chương trình kiểm chứng đạt cả 19 phép. Gói bằng chứng được tái lập trên một máy ARM và một máy x86-64. Pinball phục vụ là \so{2019/adaptive_6_retry/pinball} và độ phủ là \so{2019/adaptive_6_retry/coverage}\%. Chính sách thích ứng kém lịch 90 ngày 0.1\%, và khoảng tin cậy chứa 0. Cả ba phương án dùng Ridge đều có pinball thấp hơn MA7. Trên 363 ngày chung, lượt chạy cũ bằng gradient boosting có pinball thấp hơn lượt mới 4.4\%, trái với thứ tự của hai mô hình trên năm 2018. Lợi ích của huấn luyện lại thích ứng và ưu thế của Ridge vì vậy đều chưa được chứng minh.
+Lần chạy Production trên năm 2019 hoàn thành 365 trên 365 đêm, và chương trình kiểm chứng đạt cả 19 phép. Gói bằng chứng được tái lập trên một máy ARM và một máy x86-64. Pinball phục vụ là \so{2019/adaptive_6_retry/pinball} và độ phủ là \so{2019/adaptive_6_retry/coverage}\%. Chính sách thích ứng kém lịch 90 ngày 0.1\%, và khoảng tin cậy chứa 0. Cả ba phương án dùng Ridge đều có pinball thấp hơn MA7. Trên 363 ngày chung, lượt chạy cũ bằng gradient boosting có pinball thấp hơn lượt mới 4.4\%, trái với thứ tự của hai mô hình trên năm 2018; khoảng tin cậy của chênh lệch này chứa 0. Lợi ích của huấn luyện lại thích ứng và ưu thế của Ridge vì vậy đều chưa được chứng minh.
 
 Các giới hạn chính: dữ liệu đến từ một bệnh viện khác với bệnh viện của đề tài, lần chạy 2019 nhanh hơn thời gian thật, một số ngưỡng được đặt theo quy ước, và chưa có đánh giá của người dùng. Khóa luận không kết luận rằng hệ thống đã sẵn sàng cho bệnh viện.
 
@@ -124,7 +124,7 @@ The system started from gradient boosting, a subjective choice. The 2018 selecti
 
 The main part of the thesis is the process around the model: separate development and Production environments, a quality gate, shadow evaluation, a retraining policy, monitoring, nightly evidence, independent verification, and reproduction by retraining. When 2018 was replayed with ridge, the adaptive policy had a served pinball loss of 3.976, which is 0.2\% lower than the 90-day schedule. The confidence interval of this difference contains zero, so the data do not show that either policy is better. Coverage was 80.0\% over the year, but only 19 of the last 28 days were covered when demand rose. 
 
-The 2019 Production run completed 365 of 365 nights, and the independent verifier passed all 19 checks. The evidence bundle was reproduced on one ARM and one x86-64 machine. The served pinball loss was \so{2019/adaptive_6_retry/pinball} and coverage was \so{2019/adaptive_6_retry/coverage}\%. The adaptive policy was 0.1\% worse than the 90-day schedule, with a confidence interval that contains zero. All three ridge policies had a lower loss than the seven-day moving average. On the 363 days both runs cover, the older gradient boosting run had a 4.4\% lower loss than the new run, which reverses the order of the two models in 2018. Neither a benefit of adaptive retraining nor an advantage of ridge has therefore been demonstrated.
+The 2019 Production run completed 365 of 365 nights, and the independent verifier passed all 19 checks. The evidence bundle was reproduced on one ARM and one x86-64 machine. The served pinball loss was \so{2019/adaptive_6_retry/pinball} and coverage was \so{2019/adaptive_6_retry/coverage}\%. The adaptive policy was 0.1\% worse than the 90-day schedule, with a confidence interval that contains zero. All three ridge policies had a lower loss than the seven-day moving average. On the 363 days both runs cover, the older gradient boosting run had a 4.4\% lower loss than the new run, which reverses the order of the two models in 2018; the confidence interval of this difference contains zero. Neither a benefit of adaptive retraining nor an advantage of ridge has therefore been demonstrated.
 
 The main limitations are that the data come from a hospital other than the one this thesis addresses, that the 2019 run is faster than real time, that several thresholds were set by convention, and that no user evaluation has been carried out. The thesis does not claim that the system is ready for hospital use.
 
@@ -161,7 +161,7 @@ Câu hỏi nghiên cứu đi kèm: một quy trình MLOps có thể ứng phó v
 Đề tài có phân công trong nhóm. Phần học máy, vòng đời mô hình và giám sát là nội dung chính của báo cáo này. Phần hạ tầng và DevOps do \todo{họ tên thành viên phụ trách hạ tầng} thực hiện. Báo cáo chỉ mô tả hạ tầng ở mức cần để hiểu hệ thống chạy ở đâu (Mục~\ref{sec:hatang}). \todo{bảng phân công chi tiết, do các thành viên xác nhận.}
 
 \section{Nguồn số liệu}
-Lý do của các quyết định lấy từ báo cáo tiến độ ngày 20/12/2026 và bảng quyết định của kế hoạch thực hiện ngày 22/12/2026. Mô tả hệ thống lấy từ mã nguồn. Số liệu lấy từ các bản ghi MLflow, các tệp kết quả của nghiên cứu 2018 và hai gói bằng chứng đã niêm phong của năm 2018 và năm 2019.
+Lý do của các quyết định lấy từ báo cáo tiến độ ngày 20/12/2026, bảng quyết định ngày 22/12/2026 (phần liên quan đến năm 2019 ghi trong \code{docs/giao-thuc-2019.md}), và chú thích trong mã nguồn và cấu hình. Mô tả hệ thống lấy từ mã nguồn. Số liệu lấy từ các bản ghi MLflow, các tệp kết quả của nghiên cứu 2018 và hai gói bằng chứng đã niêm phong của năm 2018 và năm 2019.
 
 Dấu \textbf{\color{red!75!black}[TODO]} là thông tin sinh viên phải bổ sung, gom ở Phụ lục~\ref{app:todo}. Số liệu dùng dấu chấm thập phân để khớp với giao diện và tệp kết quả.
 
@@ -423,7 +423,7 @@ Cửa sổ 28 ngày gồm bốn tuần trọn, nên mỗi thứ trong tuần xu�
 
 Mỗi sự cố chỉ báo một lần khi bắt đầu, và báo thêm khi nặng lên. Cách này tránh lặp lại cùng một cảnh báo mỗi đêm. Các quy tắc 28 ngày chỉ hoạt động khi đã có đủ 28 ngày được chấm, nên trong bốn tuần đầu hệ thống chưa cảnh báo được bằng các quy tắc này.
 
-Mức 6 ngày thay cho 4 ngày dựa trên một phép tính giả định các ngày độc lập và mỗi ngày có xác suất 10\% vượt cận trên. Khi mô hình hoạt động đúng thiết kế, mức 4 ngày cho khoảng 6.4 báo động giả mỗi năm, mức 6 ngày cho khoảng 2.1. Giả định độc lập không đúng hoàn toàn với chuỗi thời gian, nên hai con số chỉ dùng để so sánh hai mức. Khi phát lại năm 2018 với Ridge và chính sách \code{adaptive\_6\_retry}, cảnh báo ở mức 6 ngày mở bốn đợt, tổng cộng 29 ngày.
+Mức 6 ngày thay cho 4 ngày dựa trên một phép tính giả định các ngày độc lập và mỗi ngày có xác suất 10\% vượt cận trên. Khi mô hình hoạt động đúng thiết kế, mức 4 ngày cho khoảng 6.4 báo động giả mỗi năm, mức 6 ngày cho khoảng 2.1. Giả định độc lập không đúng hoàn toàn với chuỗi thời gian, nên hai con số chỉ dùng để so sánh hai mức. Khi phát lại năm 2018 với Ridge và chính sách \code{adaptive\_6\_retry}, cảnh báo ở mức 6 ngày mở bốn đợt, tổng cộng 29 ngày. Lượt diễn tập đếm 28 ngày, vì lịch sử hằng đêm dừng trước khi chấm ngày 31/12.
 
 Bên cạnh đó, Prometheus có bốn quy tắc kỹ thuật: API ngừng, kho không đọc được, thiếu lượt chạy đêm, và điểm dự báo quá cao. Prometheus chỉ xác định cảnh báo; việc gửi thông báo cần thêm Alertmanager \cite{prometheus}. Hệ thống chưa cài thành phần này, nên cảnh báo chỉ hiển thị trên màn hình, không gửi thư hay tin nhắn.
 
@@ -525,7 +525,7 @@ Chương trình \code{tools/reproduce\_run.py} đọc một bản ghi MLflow, hu
 Ngày 23/12/2026, lượt phát lại trọn năm 2018 với Ridge được chạy lại trên hai máy x86-64 và so với tệp tham chiếu ghi trên máy ARM (aarch64). Cả 435 dự báo khớp với sai lệch lớn nhất dưới $10^{-13}$, và 16 sự kiện mô hình giống nhau (\code{docs/tai-lap.md}). Mọi phép đo tái lập ở đây dùng mô hình Ridge và cùng phiên bản thư viện. Chương trình kiểm chứng cũng dùng chung với hệ thống cách suy ra ngày từ tệp nguồn, nên một sai sót ở bước đó có thể không bị phát hiện.
 
 \section{Kiểm thử và tích hợp liên tục}
-Bộ kiểm thử tự động chỉ dùng dữ liệu giả. Nội dung gồm: không rò rỉ thông tin tương lai, quy tắc của vòng lặp đêm, hiệu chỉnh, chương trình kiểm chứng, quyền riêng tư và các lệnh vận hành. Mỗi lần đẩy mã, hệ thống tích hợp liên tục chạy kiểm tra quyền riêng tư, quét bí mật, kiểm tra kiểu mã, kiểm thử quy tắc Prometheus và bộ kiểm thử. Một quy trình riêng dựng image cho hai kiến trúc amd64 và arm64 và quét lỗ hổng. Trên commit phát hành \code{46280f9}, bộ kiểm thử có 622 phép và tất cả đều đạt. Khi chạy lại từ bản mã nguồn đóng gói, 621 phép đạt và một phép bị bỏ qua, vì phép này cần một commit cũ hơn mà bản đóng gói không chứa.
+Bộ kiểm thử tự động chỉ dùng dữ liệu giả. Nội dung gồm: không rò rỉ thông tin tương lai, quy tắc của vòng lặp đêm, hiệu chỉnh, chương trình kiểm chứng, quyền riêng tư và các lệnh vận hành. Mỗi lần đẩy mã, hệ thống tích hợp liên tục chạy kiểm tra quyền riêng tư, quét bí mật, kiểm tra lỗi tĩnh, kiểm thử quy tắc Prometheus và bộ kiểm thử. Một quy trình riêng dựng image cho hai kiến trúc amd64 và arm64 và quét lỗ hổng. Trên commit phát hành \code{46280f9}, bộ kiểm thử có 622 phép và tất cả đều đạt. Khi chạy lại từ bản mã nguồn đóng gói, 621 phép đạt và một phép bị bỏ qua, vì phép này cần một commit cũ hơn mà bản đóng gói không chứa.
 
 \section{Hạ tầng và phần việc của thành viên cùng nhóm}\label{sec:hatang}
 Phần hạ tầng do \todo{họ tên thành viên phụ trách hạ tầng} thực hiện. Theo lịch sử Git, phần này gồm hai giai đoạn. Giai đoạn đầu dựng cấu hình Kubernetes một nút, Argo CD và Ansible. Ngày 20/12/2026 các phần này được gỡ, vì hướng hạ tầng chuyển sang một pipeline đơn giản chạy ở máy rồi trên AWS. Giai đoạn sau dùng Terraform trên một bộ giả lập AWS chạy cục bộ, và nằm trên một nhánh Git riêng. Nhánh này có vòng lặp và bảng giám sát riêng, chưa gộp với hệ thống mô tả ở đây.
@@ -538,6 +538,8 @@ Hệ thống mô tả trong báo cáo chạy bằng Docker Compose trên một m
 Bộ Zenodo 14651033 được công bố kèm mã nguồn của một nghiên cứu về mua máu \cite{liang2026}, theo giấy phép CC BY 4.0 \cite{zenodo}. Tệp dữ liệu có hai chuỗi nhu cầu tiểu cầu hằng ngày từ 01/01/2016 đến 31/12/2019: cấp cứu và thường. Khóa luận dự báo tổng của hai chuỗi. Chuỗi cấp cứu không được dự báo riêng, vì trong năm 2019 có 47\% số ngày bằng 0 và trung vị dự báo sẽ bằng 0.
 
 Bài báo cho biết dữ liệu là nhu cầu tiểu cầu của một bệnh viện ở Nam Ninh, lấy từ hồ sơ của trung tâm máu khu vực cung cấp cho 54 bệnh viện trong thành phố \cite{liang2026}. Bài báo không nêu tên bệnh viện. Trang Zenodo không nêu địa điểm và bài báo không dẫn mã của bộ dữ liệu; khóa luận nối hai nguồn với nhau vì trùng tên, trùng tác giả và trùng nội dung dữ liệu.
+
+Tệp dữ liệu không có cột ngày, và tên các cột thứ trong tuần lệch một ngày. Khóa luận dựng lại ngày từ thứ tự dòng, thứ trong tuần, tháng và năm, rồi dừng nếu có dòng nào không khớp. Ngày thiếu 01/03/2019 được suy ra từ bước này, không phải do nguồn công bố (\code{src/bloodcast/sources.py}).
 
 Cả hai nguồn không ghi một ngày nhu cầu được đếm bằng đơn vị nào, nên báo cáo viết ``đơn vị'', không viết ``túi''. \todo{đơn vị đo của bộ dữ liệu, nếu hỏi được tác giả.}
 \begin{table}[H]\caption{Cách dùng dữ liệu theo thời gian}\label{tab:data}\small
@@ -554,7 +556,7 @@ Các bước được thực hiện theo thứ tự: chọn biến và mô hình
 Hai loại pinball được dùng cho hai mục đích. Pinball \emph{gốc} chấm phân vị của mô hình, dùng khi chọn mô hình, ở cổng chất lượng, khi chạy song song và khi giám sát. Pinball \emph{phục vụ} chấm khoảng sau hiệu chỉnh, là chỉ số chính khi so sánh chính sách, vì đó là khoảng người dùng nhìn thấy.
 
 \subsection{Quy tắc quyết định đặt trước}\label{sec:quytac}
-Trước khi có kết quả Ridge, nhóm đặt sẵn các quy tắc ở Bảng~\ref{tab:quytac} để không đổi tham số theo từng chênh lệch nhỏ. Các mức 1\%, 2\% và 8 trên 12 tháng, cùng khoảng cách 14 ngày giữa hai lần xét, \textbf{được đặt theo quy ước}. Không có thí nghiệm hay tài liệu nào chứng minh chúng là mức đúng.
+Trước khi có kết quả Ridge, nhóm đặt sẵn các quy tắc ở Bảng~\ref{tab:quytac} để không đổi tham số theo từng chênh lệch nhỏ. Các mức 1\%, 2\% và 8 trên 12 tháng, cùng khoảng cách 14 ngày giữa hai lần xét, \textbf{được đặt theo quy ước}. Ba mức đầu do công cụ trợ lý AI đề xuất và nhóm chấp nhận, như đã ghi trong giao thức. Không có thí nghiệm hay tài liệu nào chứng minh chúng là mức đúng.
 \begin{table}[H]\caption{Quy tắc quyết định đặt trước cho nghiên cứu 2018 với Ridge}\label{tab:quytac}\small
 \begin{tabularx}{\linewidth}{@{}p{3.6cm} Y@{}}\toprule
 Quyết định & Quy tắc\\\midrule
@@ -609,12 +611,12 @@ Theo lịch 90 ngày & 4.216 & 4.373 & 78.4 & 54\\
 Lịch + 4 ngày vượt & 4.220 & 4.384 & 78.6 & 50\\
 Lịch + 6 ngày vượt & 4.095 & 4.184 & 79.7 & 44\\\bottomrule
 \end{tabular}\nguon{MLflow, \code{zenodo-2018-policies}, cấu hình cũ}\end{table}
-Chính sách kích hoạt ở 6 ngày có pinball thấp hơn chính sách theo lịch 2.87\%, với khoảng tin cậy từ $-0.02\%$ đến $+5.47\%$ (số dương: tốt hơn). Khoảng này chứa 0, nên dữ liệu chưa đủ để kết luận. Khoảng 92\% lợi ích đến từ nửa cuối tháng 5 và tháng 12.
+Chính sách kích hoạt ở 6 ngày có pinball thấp hơn chính sách theo lịch 2.87\%, với khoảng tin cậy từ $-0.02\%$ đến $+5.47\%$ với khối 14 ngày (số dương: tốt hơn). Khoảng này chứa 0. Với khối 7 ngày, khoảng là $+0.27\%$ đến $+5.26\%$ và không chứa 0; với khối 28 ngày thì lại chứa 0. Kết luận phụ thuộc vào độ dài khối, nên dữ liệu chưa đủ để kết luận. Khoảng 92\% lợi ích đến từ nửa cuối tháng 5 và tháng 12.
 
 Bước chạy song song cũng nhiễu. Trong 728 cặp so sánh hồi cứu giữa các phiên bản, mô hình tốt hơn trong 14 ngày chỉ tiếp tục tốt hơn trong 28 ngày sau đó ở 47.4\% trường hợp. Với 28 và 42 ngày, tỷ lệ là 53.8\% và 60.8\%. Các cặp này chồng lấp về thời gian, nên không phải 728 quan sát độc lập.
 
 \paragraph{Tháng 12/2018.}
-Nhu cầu trung bình tháng 12 là 87.8 đơn vị mỗi ngày, so với 70.6 trong mười một tháng trước. Tỷ lệ nhu cầu tháng 12 so với phần còn lại của năm là 1.24 năm 2018, 1.04 năm 2016 và 0.91 năm 2017, nên đây không phải một đỉnh lặp lại hằng năm. Nguyên nhân chưa biết. Trong 28 ngày cuối năm, khoảng dự báo chỉ phủ 16 ngày. Cảnh báo mở ngày 17/12, nhưng ứng viên ngày 18/12 kém champion 8.3\% nên bị cổng chất lượng từ chối. Hệ thống phát hiện được suy giảm nhưng không khắc phục được.
+Nhu cầu trung bình tháng 12 là 87.8 đơn vị mỗi ngày, so với 70.6 trong mười một tháng trước. Tỷ lệ nhu cầu tháng 12 so với phần còn lại của năm là 1.04 năm 2016, 0.91 năm 2017, 1.24 năm 2018 và 1.31 năm 2019. Đợt tăng xuất hiện trong hai năm sau mà không có trong hai năm đầu. Bốn năm dữ liệu chưa đủ để biết đây có phải tính mùa vụ không. Nguyên nhân chưa biết. Trong 28 ngày cuối năm, khoảng dự báo chỉ phủ 16 ngày. Cảnh báo mở ngày 17/12, nhưng ứng viên ngày 18/12 kém champion 8.3\% nên bị cổng chất lượng từ chối. Hệ thống phát hiện được suy giảm nhưng không khắc phục được.
 
 \section{Kết quả chạy lại với Ridge}\label{sec:ketquaridge}
 Tham số hiệu chỉnh, lịch và ngưỡng trước đây được chọn khi mô hình là gradient boosting, nên không mặc nhiên còn đúng với Ridge. Các nghiên cứu dưới đây được chạy lại và áp dụng quy tắc ở Mục~\ref{sec:quytac}. Mỗi nghiên cứu có cách huấn luyện lại và số ngày chấm riêng, nên pinball chỉ so được trong cùng một bảng.
@@ -696,7 +698,7 @@ Ngày xét & Kích hoạt & Ở cổng & Kết thúc chạy song song & Khi song
 05/04 & vượt cận trên & +1.9\% & 19/04, v3 thay v2 & $-$0.3\%\\
 04/07 & lịch & +1.1\% & 18/07, v4 thay v3 & $-$1.6\%\\
 02/10 & lịch & +0.1\% & 16/10, v5 thay v4 & $-$1.7\%\\
-18/12 & vượt cận trên & $-$0.3\% & chưa xong khi hết năm & \\\bottomrule
+18/12 & vượt cận trên & $-$0.2\% & chưa xong khi hết năm & \\\bottomrule
 \end{tabularx}\nguon{MLflow, \code{zenodo-2018-policies}. Số dương: ứng viên kém hơn champion}\end{table}
 Cả năm lần xét đều qua cổng chất lượng và không ứng viên nào bị loại khi chạy song song. Ba lần, ứng viên kém champion ở cổng nhưng vẫn qua nhờ dung sai 5\%. Các mức chênh đều dưới 2\%, tức là trên các ngày được so, phiên bản mới và phiên bản cũ dự báo gần giống nhau về chất lượng.
 
@@ -813,13 +815,13 @@ Chính sách đang dùng thấp hơn MA7 6.8\%, và khoảng tin cậy không ch
 
 Pinball năm 2019 cao hơn năm 2018 (\so{2019/adaptive_6_retry/pinball} so với \so{2018/adaptive_6_retry/pinball}). Hai con số này không so trực tiếp được, vì nhu cầu năm 2019 cao hơn và biến động mạnh hơn: trung bình 82.6 đơn vị mỗi ngày với độ lệch chuẩn 23.9, so với 72.1 và 18.3 của năm 2018.
 
-Sai số dồn vào hai tháng. Tháng 2 có pinball 8.55 và tháng 12 là 9.17, trong khi các tháng 4 đến 9 đều dưới 4.3. Hai tháng này chiếm 28\% tổng pinball của năm. Đầu tháng 2, nhu cầu tăng lên 142 và 188 đơn vị trong hai ngày 01 và 02, rồi giảm còn 9 và 5 đơn vị trong hai ngày 04 và 05, dịp Tết. Cận trên khi đó khoảng 104 đến 111 và cận dưới khoảng 35 đến 42. Trong tháng 12, ba ngày 05, 13 và 15 có nhu cầu 208, 186 và 207 đơn vị, trong khi cận trên từ 120 đến 134. Nếu không tính ba ngày này, pinball của tháng 12 là 5.51. Biến ngày lễ hiện có không giúp mô hình dự báo được những ngày như vậy. Bộ dữ liệu không ghi nguyên nhân.
+Sai số dồn vào hai tháng. Tháng 2 có pinball 8.55 và tháng 12 là 9.17, trong khi các tháng 4 đến 9 đều dưới 4.3. Hai tháng này chiếm 28\% tổng pinball của năm. Đầu tháng 2, nhu cầu tăng lên 142 và 188 đơn vị trong hai ngày 01 và 02, rồi giảm còn 9 và 5 đơn vị trong hai ngày 04 và 05, dịp Tết. Cận trên khi đó khoảng 104 đến 111 và cận dưới khoảng 35 đến 42. Trong tháng 12, ba ngày 05, 13 và 15 có nhu cầu 208, 186 và 207 đơn vị, trong khi cận trên từ 120 đến 134. Nếu không tính ba ngày này, pinball của tháng 12 là 5.51. Cả tháng 12 cũng có mức cao hơn: không tính ba ngày trên, nhu cầu trung bình vẫn là 95.4 đơn vị mỗi ngày, so với 80.4 trong mười một tháng trước. Biến ngày lễ hiện có không giúp mô hình dự báo được những ngày như vậy. Bộ dữ liệu không ghi nguyên nhân.
 
 Độ phủ cả năm là \so{2019/adaptive_6_retry/coverage}\%, gần mục tiêu 80\%, nhưng không đều: 90\% trong tháng 3 và tháng 4, 68\% trong tháng 8 và tháng 10, 71\% trong tháng 12. Trong 28 ngày cuối năm, khoảng phủ 19 ngày, bằng cuối năm 2018. Bảng~\ref{tab:cuoi-nam} cho thấy tháng 01/2019 chưa hồi phục sau đợt tăng cuối năm 2018: độ phủ \so{2019/thang1/coverage}\% và thực tế vẫn cao hơn trung vị \so{2019/thang1/bias} đơn vị mỗi ngày. Từ tháng 2 đến tháng 12, hai số này là \so{2019/sau/coverage}\% và \so{2019/sau/bias} đơn vị.
 
 \IfFileExists{generated/2019-28-ngay.pdf}{\hinh{generated/2019-28-ngay.pdf}{Pinball phục vụ và độ phủ, trung bình trượt 28 ngày, năm 2019}{gói 2019, mã băm \so{2019/seal}}}{\cho{hình diễn biến pinball và độ phủ 28 ngày trong năm 2019}}
 
-\subsection{Cảnh báo và quyết định mô hình}
+\subsection{Cảnh báo và quyết định mô hình}\label{sec:canhbao2019}
 \bang{2019-quyet-dinh}{bảng quyết định mô hình năm 2019, gồm cả các lần bị từ chối}
 
 \bang{2019-canh-bao}{bảng cảnh báo năm 2019}
@@ -828,6 +830,8 @@ Cả sáu ứng viên đều qua cổng chất lượng. Ba ứng viên kém cha
 
 Cảnh báo trôi dạt nhu cầu mở 253 ngày trong năm, trong đó 92 ngày ở mức nghiêm trọng. Một cảnh báo mở phần lớn thời gian ít giúp người giám sát biết ngày nào cần chú ý. Quy tắc này không kích hoạt huấn luyện lại. Ngưỡng của nó không được chỉnh theo kết quả này.
 
+Cảnh báo sai số cao chỉ có mức nghiêm trọng trong năm 2019. Mức này lấy từ 28 ngày xấu nhất của năm kiểm định 2018, là 5.61, thấp hơn mức cảnh báo thường 5.97 (1.5 lần mức tham chiếu 3.98). Vì vậy mức cảnh báo thường không thể xuất hiện. Đây là điểm chưa hợp lý của cách đặt ngưỡng, được phát hiện sau lần chạy và không sửa theo năm 2019. Cảnh báo này không kích hoạt huấn luyện lại, nên không ảnh hưởng đến quyết định mô hình.
+
 Cảnh báo sai số cao mở trong tháng 1 đến tháng 3 và tháng 12, đúng những giai đoạn có pinball cao nhất. Trong tháng 12, cảnh báo vượt cận trên mở ngày 04/12, ứng viên v6 được xét ngày 05/12 và bị loại ngày 19/12. Như vậy hệ thống phát hiện được vấn đề, nhưng việc huấn luyện lại không khắc phục được, giống tháng 12/2018.
 
 \subsection{So với kết quả 2019 đã xem trước đó}\label{sec:cu2019}
@@ -835,7 +839,7 @@ Lượt phát lại năm 2019 ngày 06/12/2026 (commit \code{7d37a41}) dùng gra
 
 \input{generated/2019-cu-moi}
 
-Lượt mới \textbf{kém hơn} lượt cũ. Pinball phục vụ cao hơn 0.224, tức 4.6\%, và khoảng tin cậy ở khối 14 ngày chứa 0 sát mép. Với pinball gốc, chưa qua hiệu chỉnh, khoảng tin cậy không chứa 0 ở khối 14 và 7 ngày. Lượt cũ cũng có MAE thấp hơn, độ phủ cao hơn và ít ngày vượt cận trên hơn. Phần kém nằm ở chín tháng đầu năm, nhất là tháng 2, và lượt mới kém hơn ở 8 trên 12 tháng.
+Lượt mới \textbf{kém hơn} lượt cũ. Pinball phục vụ cao hơn 0.224, tức 4.6\%, và khoảng tin cậy ở khối 14 ngày chứa 0 sát mép. Với pinball gốc, chưa qua hiệu chỉnh, khoảng tin cậy không chứa 0 ở khối 14 và 7 ngày. Lượt cũ cũng có MAE thấp hơn, độ phủ cao hơn và ít ngày vượt cận trên hơn. Lượt mới kém hơn ở 8 trên 12 tháng, nhiều nhất là tháng 2 rồi đến tháng 10; nó tốt hơn ở tháng 5, 7, 11 và 12. Phương án giữ nguyên mô hình cũng kém lượt cũ, và khoảng tin cậy của nó không chứa 0 ở cả ba độ dài khối, với cả pinball phục vụ và pinball gốc.
 
 Kết quả này trái với năm 2018, khi Ridge có pinball thấp hơn gradient boosting ở cả bốn chính sách (Bảng~\ref{tab:ridgegb}). Có thể do Ridge và hai biến của nó được chọn trên chính năm 2018, hoặc do nhu cầu năm 2019 khác. Dữ liệu hiện có không phân biệt được. Hai lượt khác nhau đồng thời về mô hình, biến và chính sách, nên chênh lệch không quy được cho riêng mô hình. So sánh này cũng được làm sau khi đã có kết quả, và không nằm trong các cặp đã định trước.
 
@@ -887,11 +891,11 @@ Kiểm tra và tái lập được & Chương trình kiểm chứng 19 phép và
 
 Phần đạt được rõ nhất là quy trình. Hệ thống chạy trọn hai năm dữ liệu trên một commit và một image, ghi lại mọi quyết định, kể cả lần từ chối. Lịch sử được kiểm chứng độc lập và tái lập được trên hai loại máy chỉ từ gói bằng chứng.\par
 
-Về mô hình, trên năm 2018, bốn mô hình tuyến tính với hai biến có pinball thấp hơn ba mô hình cây, trong đó có loại mô hình được chọn chủ quan lúc đầu. Bốn mô hình tuyến tính gần như ngang nhau. Hệ thống được đổi sang Ridge theo kết quả này. Trên năm 2019, thứ tự không lặp lại: lượt cũ bằng gradient boosting có pinball thấp hơn lượt mới 4.4\% (Mục~\ref{sec:cu2019}). Một năm dữ liệu vì vậy chưa đủ để khẳng định Ridge là lựa chọn tốt hơn.
+Về mô hình, trên năm 2018, bốn mô hình tuyến tính với hai biến có pinball thấp hơn ba mô hình cây, trong đó có loại mô hình được chọn chủ quan lúc đầu. Bốn mô hình tuyến tính gần như ngang nhau. Hệ thống được đổi sang Ridge theo kết quả này. Trên năm 2019, thứ tự không lặp lại: lượt cũ bằng gradient boosting có pinball thấp hơn lượt mới 4.4\%, với khoảng tin cậy chứa 0 sát mép (Mục~\ref{sec:cu2019}). Một năm dữ liệu vì vậy chưa đủ để khẳng định Ridge là lựa chọn tốt hơn.
 
 Lợi ích của huấn luyện lại thích ứng chưa được chứng minh trên năm 2018. Chính sách thích ứng chỉ thấp hơn lịch 90 ngày 0.2\%, và khoảng tin cậy chứa 0. Huấn luyện lại mỗi ngày hoặc mỗi tuần cũng không khác lịch 90 ngày một cách đo được. Hiệu chỉnh đưa độ phủ gần mục tiêu hơn nhưng không giảm pinball.
 
-Năm 2019 không làm thay đổi kết luận này. Chính sách thích ứng kém lịch 90 ngày 0.1\%, và lịch 90 ngày thấp hơn giữ nguyên mô hình 0.6\%; cả hai khoảng tin cậy đều chứa 0. Cả hai năm, hệ thống phát hiện được đợt tăng tháng 12 nhưng huấn luyện lại không khắc phục được trong tháng đó. Lợi ích đo được của các chính sách là so với MA7, không phải so với nhau.
+Năm 2019 không làm thay đổi kết luận này. Chính sách thích ứng kém lịch 90 ngày 0.1\%, và lịch 90 ngày thấp hơn giữ nguyên mô hình 0.6\%; cả hai khoảng tin cậy đều chứa 0. Cả hai năm, hệ thống phát hiện được đợt tăng tháng 12 nhưng huấn luyện lại không khắc phục được trong tháng đó. Lợi ích đo được của chính sách thích ứng là so với MA7, không phải so với lịch cố định.
 
 \section{Hạn chế}
 \subsection{Về dữ liệu và đánh giá}
@@ -901,6 +905,7 @@ Năm 2019 không làm thay đổi kết luận này. Chính sách thích ứng k
 \item Trên năm 2019, lượt cũ bằng gradient boosting tốt hơn lượt mới bằng Ridge. Nguyên nhân chưa tách được vì hai lượt khác nhau cả về mô hình, biến và chính sách.
 \item Biến và mô hình được chọn và chấm trên cùng năm 2018, nên điểm chọn mô hình có thể lạc quan.
 \item Các mức 1\%, 2\%, 8 trên 12 tháng và 14 ngày được đặt theo quy ước.
+\item Trong năm 2019, ngưỡng nghiêm trọng của cảnh báo sai số thấp hơn ngưỡng cảnh báo thường, nên cảnh báo này chỉ có một mức (Mục~\ref{sec:canhbao2019}).
 \item Báo cáo tiến độ ngày 20/12/2026 dự kiến hai chỉ số cho phép so tần suất huấn luyện lại: kết quả trên ngày đột biến và tốc độ thích ứng sớm. Hai chỉ số này không được tính vì chưa có định nghĩa thống nhất.
 \item Chưa có đánh giá của người dùng.
 \end{itemize}
