@@ -18,7 +18,7 @@ from ..artifacts import (
     publish,
 )
 from ..pipeline import _file_sha256, _git_commit
-from .. import privacy
+from .. import development, privacy
 from ..tracking import environment_snapshot, log_dataset, trace_work
 
 
@@ -107,7 +107,7 @@ def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None, *
     with (
         mlflow.start_run(
             experiment_id=auxiliary_experiment(ctx, "evaluations"), run_name=phase,
-            nested=mlflow.active_run() is not None, tags={"phase": phase},
+            nested=mlflow.active_run() is not None, tags={"phase": phase, **development.tags()},
         ) as run,
         FoldArchive(stream) as capture,
     ):

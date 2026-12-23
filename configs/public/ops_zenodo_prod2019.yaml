@@ -27,6 +27,8 @@
 # phải hiệu chỉnh (hoặc nêu là giới hạn) trước khi dùng cho bệnh viện.
 
 pipeline_config: configs/public/zenodo_daily.yaml   # nguồn dữ liệu, feature, ngày lễ: dùng chung với backtest
+# Mỗi đêm chỉ nhận các ngày trước đêm đó vào tệp dữ liệu riêng của kho, rồi lưu một phiên bản DVC (ops/received.py).
+daily_feed: true
 source_nrows: 1461                  # 01/01/2016–31/12/2019: đúng toàn bộ tệp; chỉ cấu hình Production được nạp 2019
 target_series: platelet_total     # Zenodo chỉ có tiểu cầu; tổng = cấp cứu (D1) + thường (D2)
 # Chuỗi cấp cứu (D1) không đưa vào demo: năm 2019 có 47% số ngày bằng 0, trung vị dự báo 0 mọi ngày (tài liệu 18).

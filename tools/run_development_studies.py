@@ -246,6 +246,7 @@ def main() -> int:
 
     import mlflow
 
+    from bloodcast import development
     from bloodcast.pipeline import _git_commit, source_identity
 
     revision = _git_commit()
@@ -282,7 +283,7 @@ def main() -> int:
             exp = client.get_experiment_by_name(LEDGER)
             exp_id = exp.experiment_id if exp else client.create_experiment(LEDGER)
             run = client.create_run(exp_id, run_name=f"{phase} · {keys[phase][:12]}", tags={
-                "phase": phase, "study_key": keys[phase],
+                "phase": phase, "study_key": keys[phase], **development.tags(),
                 "mlflow.note.content": "Ledger entry. FINISHED means the study completed for this exact code, configuration and data.",
             })
             run_id = run.info.run_id

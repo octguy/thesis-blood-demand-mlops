@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from bloodcast import sources
+from bloodcast import development, sources
 from bloodcast.backtest import rolling_origin_quantiles
 from bloodcast.evaluate import contiguous_block_indices, pinball_daily
 from bloodcast.features import build_features
@@ -89,7 +89,7 @@ class Study:
 
     def log(self, experiment, name, params, metrics, *files):
         mlflow.set_experiment(experiment)
-        with mlflow.start_run(run_name=name):
+        with mlflow.start_run(run_name=name, tags=development.tags()):
             mlflow.log_params({**self.identity, "method": "docs/phan-tich-bo-sung-2018.md", **params})
             mlflow.log_metrics({k: float(v) for k, v in metrics.items() if np.isfinite(v)})
             for file in files:

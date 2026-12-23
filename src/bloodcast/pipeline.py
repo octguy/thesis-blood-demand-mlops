@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from . import sources
+from . import development, sources
 from .artifacts import FoldArchive, configuration, csv_bytes, json_bytes, publish
 from .backtest import rolling_origin
 from .evaluate import accuracy_metrics, interval_metrics, quantile_metrics
@@ -125,15 +125,18 @@ def source_identity(*configs: str, data: str | None = None) -> dict[str, str]:
 
 
 def _series_frame(
-    data: sources.SourceData, name: str
+    data: sources.SourceData, name: str, through=None
 ) -> tuple[pd.Series, pd.DatetimeIndex]:
     """Trả về chuỗi theo ngày liên tục và danh sách ngày đã được điền (do thiếu trong dữ liệu gốc).
 
     Ngày thiếu được điền bằng giá trị cùng thứ tuần trước (seasonal naive) để lag/rolling của
     các ngày sau không bị đứt. Ngày được điền KHÔNG được tính vào metric đánh giá.
+    `through`: ngày cuối cần có; các ngày sau dòng cuối của nguồn (chưa nhận được) cũng là ngày thiếu.
     """
     d = data.demand[data.demand["series"] == name]
     y = d.set_index("date")["y"].sort_index().asfreq("D")
+    if through is not None and pd.Timestamp(through) > y.index[-1]:
+        y = y.reindex(pd.date_range(y.index[0], through, freq="D", name=y.index.name))
     imputed = y.index[y.isna()]
     if len(imputed):
         y = y.fillna(y.shift(7)).ffill()
@@ -167,7 +170,7 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
 
     rows, all_preds, run_ids = [], [], {}
     client = mlflow.MlflowClient()
-    tags = {"origin": "backtest", "mlflow.note.content":
+    tags = {**development.tags(), "origin": "backtest", "mlflow.note.content":
             "Rolling one-day forecasts. The parent contains the input configuration, checks, predictions and scores."}
     with TemporaryDirectory() as tmp, mlflow.start_run(run_name="pipeline", tags=tags) as parent:
         with trace_work("backtest inputs", enabled=tracing, run_id=parent.info.run_id):

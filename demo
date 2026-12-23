@@ -40,10 +40,11 @@ Dùng: ./demo LỆNH [đối số]
       ./demo staging LỆNH [đối số]   cùng lệnh trên bản diễn tập 2018 riêng, không đụng Production
 
 Bắt đầu và theo dõi
-  up [--dirty] [--release "lý do"] [--seconds GIÂY] [--image ID --grafana-image ID]
+  up [--development] [--dirty] [--release "lý do"] [--seconds GIÂY] [--image ID --grafana-image ID]
                          tải dữ liệu nếu thiếu, build, khởi động, tự kiểm tra, in địa chỉ
                          (từ chối image build từ thay đổi chưa commit, và cấu hình/dữ liệu khác với lịch sử
-                         Production đã có; --dirty để diễn tập từ working tree, --release để ghi một bản phát hành có chủ ý;
+                         Production đã có; --dirty để diễn tập từ working tree,
+                         --development để tắt mọi chốt chặn bằng chứng (mọi thứ được ghi "development, not evidence"), --release để ghi một bản phát hành có chủ ý;
                          --seconds: số giây cho một đêm; --image: chạy đúng hai image đã có, không build)
   open                   in địa chỉ các giao diện (dashboard đầu tiên)
   status                 một màn hình: đêm gần nhất, model, shadow, cảnh báo, lịch, dịch vụ
@@ -557,7 +558,8 @@ do_seal() {
   need_running scheduler
   say "Kiểm tra lịch sử đã đủ chưa"
   if missing=$(compose exec -T scheduler python -m bloodcast.flows ready); then
-    missing=""
+    # Chế độ phát triển không kiểm tra và không chặn, nhưng gói vẫn phải mang nhãn "development, not evidence".
+    missing=$(printf '%s' "$missing" | tail -n 1 | python3 -I -c 'import json,sys; print("\n".join(json.load(sys.stdin)["missing"]))')
   else
     missing=$(printf '%s' "$missing" | tail -n 1 | python3 -I -c 'import json,sys; print("\n".join(json.load(sys.stdin)["missing"]))' 2>/dev/null \
       || echo "không đọc được kết quả, xem ./demo logs scheduler")
@@ -633,16 +635,17 @@ case "$CMD" in
   "") usage ;;
   up)
     need_docker
-    DIRTY=0; NOTE=""; IMAGE=""; GRAFANA=""; PACE=""
+    DIRTY=0; DEVELOPMENT=""; NOTE=""; IMAGE=""; GRAFANA=""; PACE=""
     while [ $# -gt 0 ]; do
       case "$1" in
         --dirty) DIRTY=1 ;;
+        --development) DIRTY=1; DEVELOPMENT=1 ;;
         --release) shift; NOTE=${1:-}; [ -n "${NOTE// /}" ] || fail "--release cần một lý do." ;;
         --image) shift; IMAGE=${1:-}; [ -n "$IMAGE" ] || fail "--image cần một ID." ;;
         --grafana-image) shift; GRAFANA=${1:-}; [ -n "$GRAFANA" ] || fail "--grafana-image cần một ID." ;;
         --seconds) shift; PACE=${1:-}
           [[ "$PACE" =~ ^[0-9]+$ ]] && [ "$PACE" -ge 1 ] && [ "$PACE" -lt 900 ] || fail "--seconds cần số nguyên từ 1 đến 899." ;;
-        *) fail "Không hiểu '$1'. Dùng: ./demo up [--dirty] [--release \"lý do\"] [--seconds GIÂY] [--image ID --grafana-image ID]" ;;
+        *) fail "Không hiểu '$1'. Dùng: ./demo up [--development] [--dirty] [--release \"lý do\"] [--seconds GIÂY] [--image ID --grafana-image ID]" ;;
       esac
       shift
     done
@@ -660,6 +663,7 @@ Commit trước (code và cấu hình), rồi chạy lại ./demo up. Để di�
     check_prod_config
     save_logs
     set_setting ALLOW_DIRTY "$([ "$DIRTY" = 1 ] && echo 1 || true)"
+    set_setting BLOODCAST_DEVELOPMENT_MODE "$DEVELOPMENT"
     [ -z "$PACE" ] || set_setting DEMO_SECONDS_PER_DAY "$PACE"
     export BLOODCAST_RELEASE_NOTE="$NOTE"
     if [ -n "$IMAGE" ]; then

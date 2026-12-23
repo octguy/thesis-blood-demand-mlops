@@ -54,9 +54,9 @@ from prefect.artifacts import create_markdown_artifact
 from prefect.cache_policies import NO_CACHE
 from prefect.states import Completed
 
-from . import privacy
+from . import development, privacy
 from .artifacts import json_bytes
-from .ops import controls
+from .ops import controls, received
 from .ops.candidates import candidate_from_config
 from .ops.daily import bootstrap, flush_run_outcomes, load_context, propose_challenger, publish_aliases, run_day
 from .ops.evidence import trace_policy
@@ -65,8 +65,20 @@ from .tracking import environment_snapshot, prune_inference_traces
 
 
 @task(cache_policy=NO_CACHE)
-def _load(config: str, reset: bool = False):
-    return load_context(config, reset=reset)
+def _load(config: str, reset: bool = False, before=None):
+    """`before`: with `daily_feed: true`, first bring in every day before this one. Without it, use what is there."""
+    ops = yaml.safe_load(Path(config).read_text(encoding="utf-8"))
+    if not ops.get("daily_feed"):
+        return load_context(config, reset=reset)
+    source = yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))["source"]
+    if limit := ops.get("source_nrows"):
+        source["nrows"] = limit
+    store = Path(os.environ.get("BLOODCAST_STORE_DIR", ops["store_dir"])) / f"{ops['store_name']}.db"
+    privacy.check_output_dir(store.resolve().parent, source, config, ops["pipeline_config"])
+    path = received.folder(store) / "received.csv"
+    if before is not None or not path.exists():
+        received.receive(source, path, ops["simulation"]["start"] if before is None else before)
+    return load_context(config, reset=reset, source_path=path)
 
 
 @task(cache_policy=NO_CACHE, retries=2, retry_delay_seconds=10)
@@ -88,6 +100,8 @@ def night(ctx, day: str) -> dict:
         attempt = night_started(path, day, run_id)
     ctx.attempt = attempt
     try:
+        ctx.data_version = received.add_version(
+            received.folder(path), ctx.pcfg["source"]["path"], ctx.identity["data_sha256"])
         result = run_day(ctx, day)
     except BaseException as exc:
         night_finished(path, attempt, exc)
@@ -188,12 +202,15 @@ def current_release(config: str) -> dict:
 def _release_gate(ctx, state: dict, config: str, bootstrapping: bool = False) -> None:
     """Record the release on the first night, refuse to go on when it changed in a way nobody decided.
 
-    A new commit with the same configuration and data is a normal release and is recorded. A different
-    configuration or data needs a deliberate, recorded decision: BLOODCAST_RELEASE_NOTE (./demo up --release "...").
+    A new commit with the same configuration and data is a normal release and is recorded. New days, also late ones,
+    are the same data grown. A different configuration, or a past day that was changed or removed, needs a deliberate, recorded decision: BLOODCAST_RELEASE_NOTE (./demo up --release "...").
     An image built from uncommitted changes is refused unless BLOODCAST_ALLOW_DIRTY=1 (rehearsal from a working tree).
+    BLOODCAST_DEVELOPMENT_MODE=1 refuses nothing; the change is still recorded (development.py).
     """
     now = current_release(config)
-    if now["dirty"] and os.environ.get("BLOODCAST_ALLOW_DIRTY") != "1":
+    now["data_sha256"] = ctx.identity["data_sha256"]
+    free = development.enabled()
+    if now["dirty"] and not free and os.environ.get("BLOODCAST_ALLOW_DIRTY") != "1":
         raise RuntimeError(
             "This image was built from uncommitted changes. Commit, build the release again, or set "
             "BLOODCAST_ALLOW_DIRTY=1 for a rehearsal (./demo up --dirty)."
@@ -202,17 +219,30 @@ def _release_gate(ctx, state: dict, config: str, bootstrapping: bool = False) ->
     if stored is not None and "config_sha256" in stored:  # the name of this hash before 22/12/2026
         stored = {("config_bundle_sha256" if k == "config_sha256" else k): v for k, v in stored.items()}
     note = os.environ.get("BLOODCAST_RELEASE_NOTE", "").strip()
-    if stored is not None and not note and (
-        stored["config_bundle_sha256"] != now["config_bundle_sha256"] or stored["data_sha256"] != now["data_sha256"]
+    past = ""
+    if stored is not None and stored["data_sha256"] != now["data_sha256"]:
+        found = received.changes(ctx.store, received.day_digests(ctx.data))
+        if found is None:
+            past = "this history does not know which days it received"
+        elif found["changed"] or found["removed"]:
+            past = "; ".join(f"{k} past days: {', '.join(found[k][:5])}{' ...' if len(found[k]) > 5 else ''}"
+                             for k in ("changed", "removed") if found[k])
+        else:  # the release keeps the data it started with; each night records its own version in data_versions
+            now["data_sha256"] = stored["data_sha256"]
+    if stored is not None and not note and not free and (
+        stored["config_bundle_sha256"] != now["config_bundle_sha256"] or past
     ):
         raise RuntimeError(
             "The configuration or the data differs from the ones this Production history started with "
-            f"(stored config {str(stored['config_bundle_sha256'])[:12]}, now {str(now['config_bundle_sha256'])[:12]}). "
+            f"(stored config {str(stored['config_bundle_sha256'])[:12]}, now {str(now['config_bundle_sha256'])[:12]}"
+            f"{'; ' + past if past else ''}). "
             "If this is a deliberate release, run ./demo up --release \"reason\"."
         )
     if stored is None or stored != now:
         history = [*state.get("releases", []), {"at": datetime.now(UTC).isoformat(timespec="seconds"), **now,
-                   "note": "bootstrap" if bootstrapping else (note or "new image, same configuration and data")}]
+                   "note": "bootstrap" if bootstrapping else (note or "; ".join(filter(None, (
+                       development.MARK if free else "new image, same configuration and data", past)))),
+                   **({"evidence": development.MARK} if free else {})}]
         ctx.store.set_state({"release": now, "releases": history})
         ctx.store.commit()
 
@@ -247,7 +277,7 @@ def bootstrap_flow(
             )
             return st
 
-    ctx = _load(config, reset=True)
+    ctx = _load(config, reset=True, before=start)
     val = bootstrap(ctx, start)
     st = ctx.store.get_state()
     _release_gate(ctx, st, config, bootstrapping=True)
@@ -283,6 +313,7 @@ def nightly_flow(
     """
     log = get_run_logger()
     mode = _mode(mode)  # a deployment stored in Prefect can still carry the old name
+    fed = yaml.safe_load(Path(config).read_text(encoding="utf-8")).get("daily_feed", False)
     ctx = _load(config)
     close_stale_attempts(ctx.store.path)  # also after the last night, when no new attempt would settle them
     st = ctx.store.get_state()
@@ -292,11 +323,12 @@ def nightly_flow(
             "Operational store is not bootstrapped: run bootstrap_flow first."
         )
 
-    try:
-        _release_gate(ctx, st, config)
-    except RuntimeError:
-        ctx.store.close()
-        raise
+    if not fed:  # otherwise before each night, on the data that night received
+        try:
+            _release_gate(ctx, st, config)
+        except RuntimeError:
+            ctx.store.close()
+            raise
     nxt = (
         pd.Timestamp(st["ops_start"])
         if st["last_run_day"] is None
@@ -350,10 +382,17 @@ def nightly_flow(
             _stop_own_schedule(log)
         return []
 
-    results = [
-        night(ctx, str(d.date()))
-        for d in pd.date_range(nxt, pd.Timestamp(until), freq="D")
-    ]
+    results = []
+    for d in pd.date_range(nxt, pd.Timestamp(until), freq="D"):
+        if fed:
+            ctx.store.close()
+            ctx = _load(config, before=d)
+            try:
+                _release_gate(ctx, ctx.store.get_state(), config)
+            except RuntimeError:
+                ctx.store.close()
+                raise
+        results.append(night(ctx, str(d.date())))
 
     replay_done = bool(
         mode == "replay"
@@ -911,7 +950,11 @@ def status(config: str, mode: str) -> int:
 
 
 def ready(config: str, mode: str) -> int:
-    """Whether the finished replay can be sealed: one JSON line that names everything still missing."""
+    """Whether the finished replay can be sealed: one JSON line that names everything still missing.
+    In development mode nothing is checked and nothing is held back, but the answer is never "ready"."""
+    if development.enabled():
+        print(json.dumps({"ready": False, "checked": False, "missing": [development.MARK]}))
+        return 0
     from .ops.readiness import missing_evidence
     from .ops.store import Store
 

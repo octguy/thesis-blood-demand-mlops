@@ -5,6 +5,8 @@
 # Cách chạy: docs/van-hanh.md, mục "Chạy thử không đụng 2019".
 
 pipeline_config: configs/public/zenodo_daily.yaml
+# Mỗi đêm chỉ nhận các ngày trước đêm đó vào tệp dữ liệu riêng của kho, rồi lưu một phiên bản DVC (ops/received.py).
+daily_feed: true
 source_nrows: 1096
 target_series: platelet_total
 display:

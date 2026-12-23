@@ -20,12 +20,14 @@ services:
   bootstrap:
     environment:
       BLOODCAST_ALLOW_DIRTY: ${ALLOW_DIRTY:-}
+      BLOODCAST_DEVELOPMENT_MODE: ${BLOODCAST_DEVELOPMENT_MODE:-}
       BLOODCAST_RELEASE_NOTE: ${BLOODCAST_RELEASE_NOTE:-}
       OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}
 
   scheduler:
     environment:
       BLOODCAST_ALLOW_DIRTY: ${ALLOW_DIRTY:-}
+      BLOODCAST_DEVELOPMENT_MODE: ${BLOODCAST_DEVELOPMENT_MODE:-}
       OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}
       OPS_MODE: replay
       DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-20}
@@ -42,6 +44,7 @@ services:
     environment:
       MLFLOW_TRACKING_URI: http://mlflow-dev:5000   # Dev ghi vào bàn làm việc, không bao giờ vào MLflow Production
       BLOODCAST_STORE_DIR: /ops
+      BLOODCAST_DEVELOPMENT_MODE: ${BLOODCAST_DEVELOPMENT_MODE:-}
       # API chọn kho Production theo store_name của cấu hình này, nên đổi PROD_CONFIG là đổi cả kho.
       OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}
       BLOODCAST_DB: ""

@@ -14,6 +14,8 @@ from functools import lru_cache
 from importlib.metadata import PackageNotFoundError, distributions, version
 from pathlib import Path
 
+from . import development
+
 # Keep comparable units together. A gate is an evaluation, even when training stops.
 VIEWS = {
     "backtest": (
@@ -389,6 +391,7 @@ def tracked_attempt(**kwargs):
     """Identify an interrupted study separately from a failed fit."""
     import mlflow
 
+    kwargs["tags"] = {**(kwargs.get("tags") or {}), **development.tags()}
     with mlflow.start_run(**kwargs) as run:
         try:
             yield run
@@ -590,7 +593,7 @@ def record(
 
     params = {**source_identity(), **params}
     run = client.create_run(
-        experiment_id, run_name=name, tags={"evidence_sha256": digest}
+        experiment_id, run_name=name, tags={"evidence_sha256": digest, **development.tags()}
     )
     run_id = run.info.run_id
     try:
@@ -824,6 +827,7 @@ def publish_version_days(client, state, days, *, production, identity=None):
                     "source_run_id": state.get("runs", {}).get(number, {}).get("run_id", ""),
                     "mlflow.note.content": "Daily measures of this version. Step = operating day since ops_start; "
                     "the timestamp is when the value was written.",
+                    **development.tags(),
                 },
             )
             client.log_batch(run.info.run_id, params=[

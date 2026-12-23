@@ -31,7 +31,7 @@ from prometheus_client import (
 )
 from prometheus_client.core import GaugeMetricFamily
 
-from .ops.store import Store, export_zip
+from .ops.store import Store, export_zip, reported_days
 
 app = FastAPI(
     title="bloodcast API",
@@ -346,10 +346,16 @@ def monitoring(
     days: int = Query(28, ge=1, le=366),
     env: str = Query("prod", description="Environment: prod or dev"),
 ) -> list[dict]:
-    """Monitoring records for the most recent `days`: forecast, actual, pinball score, and interval coverage."""
-    return _query(
-        "SELECT * FROM monitoring ORDER BY date DESC LIMIT ?", (days,), env=env
-    )
+    """The most recent scored days, newest first: forecast, latest value received, error, pinball and coverage.
+    `scored` marks days whose value came late or was corrected; `first_actual` is the value the night used."""
+    path = _db_path(env)
+    if not path.exists():
+        raise HTTPException(503, f"Operational store ({env}) not found: {path}.")
+    s = Store(path, readonly=True)
+    try:
+        return reported_days(s, days)[::-1]
+    finally:
+        s.conn.close()
 
 
 @app.get("/alerts")
@@ -423,14 +429,10 @@ def snapshot(
         n_forecasts = int(
             s.query("SELECT COUNT(*) AS n FROM forecasts WHERE role='champion'")[0]["n"]
         )
-        scored_info = s.query(
-            "SELECT COUNT(*) AS n, MAX(date) AS last_d FROM monitoring"
-        )[0]
-        n_scored = int(scored_info["n"])
-        last_scored_date = scored_info["last_d"]
+        last_scored_date = s.query("SELECT MAX(date) AS last_d FROM monitoring")[0]["last_d"]
 
-        mon_desc = s.query("SELECT * FROM monitoring ORDER BY date DESC LIMIT ?", (days,))
-        mon = list(reversed(mon_desc))
+        reported = reported_days(s)
+        n_scored, mon = len(reported), reported[-days:]
 
         alerts_rows = s.query("SELECT * FROM alerts ORDER BY date DESC, rowid DESC LIMIT 200")
         events_rows = s.query("SELECT * FROM model_events ORDER BY date, rowid")

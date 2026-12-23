@@ -22,6 +22,7 @@ from mlflow import MlflowClient
 from mlflow.models import infer_signature
 from mlflow.utils.mlflow_tags import MLFLOW_MODEL_VERSIONS
 
+from .. import development
 from ..artifacts import csv_bytes, json_bytes, publish
 from ..features import feature_columns
 from ..models import GradientBoostingModel, StatsModel, make_model
@@ -144,7 +145,7 @@ class Registry:
         with mlflow.start_run(
             run_name=f"{as_of} · {model_kind} · {tags.get('reason', 'train')}",
             nested=mlflow.active_run() is not None,
-            tags={"origin": "training", "mlflow.note.content":
+            tags={**development.tags(), "origin": "training", "mlflow.note.content":
                   "Train before as_of. Backtest on held-out dates. Shadow scores compare matching days before a promotion decision."},
         ) as run:
             mlflow.log_params(

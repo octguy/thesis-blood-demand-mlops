@@ -13,6 +13,7 @@ import mlflow
 import pandas as pd
 import yaml
 
+from .. import development
 from ..artifacts import configuration, json_bytes, publish
 from ..evaluate import pinball_daily
 from ..pipeline import _file_sha256, _git_commit
@@ -64,7 +65,7 @@ def _same_start(rows, baseline) -> bool:
 
 
 def _replay(config, days, out):
-    with ExitStack() as cleanup, mlflow.start_run(run_name=out.name) as trial:
+    with ExitStack() as cleanup, mlflow.start_run(run_name=out.name, tags=development.tags()) as trial:
         with trace_work("policy inputs", enabled=True, run_id=trial.info.run_id):
             ctx = load_context(str(config))
             cleanup.callback(ctx.store.conn.close)

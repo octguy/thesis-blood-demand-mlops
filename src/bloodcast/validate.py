@@ -26,11 +26,12 @@ class DataValidationError(Exception):
 
 
 def validate(
-    data: SourceData, series: list[str], max_missing_days: int = 0
+    data: SourceData, series: list[str], max_missing_days: int = 0, through=None
 ) -> list[Check]:
     """max_missing_days: số ngày thiếu tối đa cho phép mỗi chuỗi (sẽ được điền ở bước sau, không chấm điểm).
     Ngày "không biết" (y rỗng, ví dụ ô số lượng trống khi chép sổ) được tính như ngày thiếu.
-    Thiếu nhiều hơn mức này thì dừng."""
+    Thiếu nhiều hơn mức này thì dừng.
+    through: ngày cuối đáng lẽ đã có số; ngày chưa nhận được ở cuối tệp cũng được tính là thiếu."""
     d = data.demand
     checks: list[Check] = []
 
@@ -76,14 +77,15 @@ def validate(
         dates = rows["date"].sort_values()
         if dates.empty:
             continue
-        full = pd.date_range(dates.iloc[0], dates.iloc[-1], freq="D")
+        last = dates.iloc[-1] if through is None else max(dates.iloc[-1], pd.Timestamp(through))
+        full = pd.date_range(dates.iloc[0], last, freq="D")
         unknown = int(rows["y"].isna().sum())
         gaps = len(full) - dates.nunique() + unknown
         add(
             f"continuous_dates[{s}]",
             "ERROR",
             gaps <= max_missing_days,
-            f"{dates.iloc[0].date()} → {dates.iloc[-1].date()}, thiếu {gaps} ngày"
+            f"{dates.iloc[0].date()} → {last.date()}, thiếu {gaps} ngày"
             + (f" (trong đó {unknown} ngày không biết số)" if unknown else "")
             + f" (cho phép tối đa {max_missing_days})",
         )

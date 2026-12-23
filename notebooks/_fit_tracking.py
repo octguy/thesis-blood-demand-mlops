@@ -55,10 +55,11 @@ def _local_experiment(root, name):
 
 
 def _record(client, experiment_id, name, tags, params, finish) -> str:
+    from bloodcast import development
     from bloodcast.pipeline import _git_commit
     from bloodcast.tracking import runtime
 
-    run_id = client.create_run(experiment_id, run_name=name, tags=tags).info.run_id
+    run_id = client.create_run(experiment_id, run_name=name, tags={**tags, **development.tags()}).info.run_id
     try:
         for key, value in {**params, "git_commit": _git_commit(), "runtime": runtime()}.items():
             client.log_param(run_id, key, value)
