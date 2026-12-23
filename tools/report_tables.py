@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pandas as pd
 
-POLICY = {"adaptive_6_retry": "Lịch + 6 ngày vượt, có thử lại", "scheduled": "Theo lịch 90 ngày",
+POLICY = {"adaptive_6_retry": "Adaptive 6 có thử lại (đang dùng)", "scheduled": "Theo lịch 90 ngày",
           "fixed": "Giữ nguyên mô hình", "ma7": "MA7 kèm phân vị phần dư"}
 SHORT = {"adaptive_6_retry": "Adaptive 6 có thử lại", "scheduled": "theo lịch", "fixed": "giữ nguyên", "ma7": "MA7"}
 RULE = {"upper_misses": "Vượt cận trên", "lower_misses": "Dưới cận dưới", "error_too_high": "Sai số cao",
