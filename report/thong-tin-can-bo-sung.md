@@ -50,6 +50,47 @@ Cập nhật: 23/12/2026. Kết quả của diễn tập 2018 và lần chạy 2
 | 25 | Nguyên nhân ba lượt đêm lỗi trong lần chạy staging cũ ngày 22/12/2026, nếu muốn nhắc đến. Đọc lại từ bản sao lưu: một lượt (13:00:54 UTC) trùng lúc bộ lập lịch được tạo lại khi triển khai bản mới; hai lượt còn lại (11:44:22, đêm 04/04/2018, và 12:44:21 UTC) không còn nhật ký container nên chưa rõ nguyên nhân. Bài hiện không nhắc |
 | 26 | Đóng góp và điểm mới, bằng lời của Thịnh và được giảng viên duyệt. Mục 1.6 chỉ liệt kê những phần kiểm tra được trong mã nguồn |
 
+### A5. Vị trí các dấu [TODO]
+
+Ba tài liệu có 34 dấu [TODO]. Mỗi dấu thuộc một mục ở trên hoặc một lựa chọn ở Phần B.
+
+| Tài liệu | Dấu [TODO] | Mục |
+|---|---|---|
+| bao-cao | tên khoa | 1 |
+| bao-cao | họ tên sinh viên | 1 |
+| bao-cao | tên đề tài tiếng Việt chính thức | 3, B1 |
+| bao-cao | tên đề tài tiếng Anh chính thức | 3, B1 |
+| bao-cao | Kỹ sư hay Cử nhân, tên ngành | 1 |
+| bao-cao | học vị, họ tên giảng viên | 2 |
+| bao-cao | năm bảo vệ | 4 |
+| bao-cao | số và ngày quyết định thành lập hội đồng, danh sách thành viên | 4 |
+| bao-cao | nội dung do sinh viên tự viết | 5 |
+| bao-cao | thực trạng quản lý tiểu cầu tại bệnh viện của đề tài | 9, 10, 11 |
+| bao-cao | mục tiêu chính thức theo đề cương đã duyệt | 8 |
+| bao-cao | xác nhận câu hỏi nghiên cứu với giảng viên | 8, B4 |
+| bao-cao | có đưa kết quả trên dữ liệu bệnh viện vào khóa luận hay không | 9, B2 |
+| bao-cao | họ tên thành viên phụ trách hạ tầng | 14 |
+| bao-cao | bảng phân công chi tiết | 15 |
+| bao-cao | đóng góp và điểm mới | 26 |
+| bao-cao | vai trò người dùng và yêu cầu chính thức của bệnh viện | 12 |
+| bao-cao | họ tên thành viên phụ trách hạ tầng | 14 |
+| bao-cao | phần hạ tầng do thành viên cùng nhóm mô tả và xác nhận | 16 |
+| bao-cao | đơn vị đo của bộ dữ liệu | 23 |
+| bao-cao | kiểu trích dẫn theo mẫu của khoa | 6 |
+| slides | tên đề tài chính thức | 3, B1 |
+| slides | sinh viên, MSSV, giảng viên hướng dẫn, ngày trình bày | 1, 2, 4 |
+| slides | họ tên | 1 |
+| slides | họ tên thành viên phụ trách | 14 |
+| kich-ban | thời lượng do hội đồng quy định | 7 |
+| kich-ban | họ tên | 1 |
+| kich-ban | họ tên thành viên | 14 |
+| kich-ban | tình trạng dữ liệu bệnh viện được phép nêu | 9 |
+| kich-ban | khảo sát người dùng, nếu có | 13 |
+| kich-ban | lý do, nếu có (vì sao không dùng học sâu) | 22 |
+| kich-ban | câu trả lời do sinh viên viết và giảng viên duyệt (điểm mới) | 26 |
+| kich-ban | họ tên | 14 |
+| kich-ban | hai bên xác nhận bảng phân công | 15 |
+
 ## Phần B. Lựa chọn đang chờ Thịnh
 
 | # | Lựa chọn | Đề xuất | Lý do của đề xuất |
