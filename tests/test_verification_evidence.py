@@ -133,6 +133,13 @@ def _clean(history, tmp_path):  # noqa: F811
     manifest["files"]["forecasts.csv"]["sha256"] = sha256(files["forecasts.csv"]).hexdigest()
     manifest["files"]["night_runs.csv"] = {"sha256": sha256(files["night_runs.csv"]).hexdigest(), "rows": len(nights)}
     files["manifest.json"] = json.dumps(manifest).encode()
+    attempts = dict(zip(nights.forecast_date, nights.attempt_id))
+    with sqlite3.connect(db) as con:  # the sampled traces name the same flow run and attempt
+        for trace, content in con.execute("SELECT trace_id, content FROM spans WHERE name = 'forecast inference'").fetchall():
+            span = json.loads(content)
+            day = json.loads(span["attributes"]["target_date"])
+            span["attributes"] |= {"flow_run_id": json.dumps(f"flow-{day}"), "attempt_id": json.dumps(attempts[day])}
+            con.execute("UPDATE spans SET content = ? WHERE trace_id = ?", (json.dumps(span), trace))
     out = tmp_path / "export.zip"
     with zipfile.ZipFile(out, "w") as z:
         for n, b in files.items():
@@ -809,6 +816,166 @@ def test_the_registry_is_read_the_same_way_over_http(monkeypatch):
     monkeypatch.setattr(tool.urllib.request, "urlopen", answer)
     assert tool.registered_runs("http://mlflow:5000", "m") == {"1": "a", "2": "b"}
     assert "page_token=next" in asked[1] and "page_token" not in asked[0]
+
+
+def _check_failed(result, name, says):
+    assert result.returncode == 1, result.stdout + result.stderr
+    line = _line(result, name)
+    assert line.startswith("FAIL") and says in line, result.stdout
+
+
+@pytest.mark.parametrize("role", ["champion", "challenger"])
+@pytest.mark.parametrize("column", ["served_lower", "served_upper"])
+def test_an_infinite_bound_on_the_last_night_fails(clean, role, column):
+    """The last night has no actual yet, so no monitoring row shows what was served."""
+    def edit(fc):
+        fc.loc[(fc.target_date == "2019-03-15") & (fc.role == role), column] = float("inf")
+        return fc
+
+    result = clean.check(export=_rewrite(clean, "forecasts.csv", edit))
+    _check_failed(result, "forecasts: each issued", f"2019-03-15: {role} {column} is inf")
+
+
+def test_a_stored_infinity_never_equals_a_number():
+    close = _load("verify_production").close
+    assert not close(float("inf"), 1.0) and not close(1.0, float("-inf")) and not close(float("inf"), float("inf"))
+    assert close(1.0, 1.0 + 1e-12) and close(None, float("nan")) and not close(None, 1.0)
+
+
+def _swap_pairs(state):
+    state["shadow_scores"] = [[b, a] for a, b in state["shadow_scores"]]
+
+
+def _champion_scores(state):
+    state["cal_scores"] = [100.0] * len(state["cal_scores"])
+
+
+def _challenger_score(state):
+    state["challenger_cal_scores"][-1] += 0.01
+
+
+def _alpha(state):
+    state["cal_alpha"] = 0.05
+
+
+@pytest.mark.parametrize("edit, says", [(_swap_pairs, "state.shadow_scores"), (_champion_scores, "state.cal_scores"),
+                                        (_challenger_score, "state.challenger_cal_scores"), (_alpha, "state.cal_alpha")])
+def test_the_scores_the_next_night_would_use_are_replayed(clean, tmp_path, edit, says):
+    result = clean.check("--refit", export=_edit_state(clean.export, tmp_path / "state.zip", edit))
+    _check_failed(result, "final state", says)
+
+
+def test_without_refit_the_known_part_of_the_calibration_window_is_still_compared(clean, tmp_path):
+    result = clean.check(export=_edit_state(clean.export, tmp_path / "state.zip", _champion_scores))
+    _check_failed(result, "final state", "state.cal_scores")
+
+
+def test_an_actual_recorded_before_its_forecast_was_issued_fails(clean):
+    issued = pd.Timestamp(_csv(_files(clean.export), "forecasts.csv").issued_at.iloc[0])
+
+    def edit(actuals):
+        actuals.loc[0, "recorded_at"] = (issued - pd.Timedelta(seconds=7)).isoformat()
+        return actuals
+
+    result = clean.check(export=_rewrite(clean, "actuals.csv", edit))
+    _check_failed(result, "forecasts: each issued", "2019-01-01")
+    assert "already recorded" in result.stdout
+
+
+@pytest.mark.parametrize("changed, says", [
+    ({"date": "2019-03-15", "actual": 500.0, "score": 123.0}, "2019-03-15: a monitoring row for a day that was not scored"),
+    ({}, "2019-01-01: 2 monitoring rows")])
+def test_a_monitoring_row_the_replay_does_not_expect_fails(clean, changed, says):
+    def edit(rows):
+        return pd.concat([rows, rows.iloc[[0]].assign(**changed)], ignore_index=True)
+
+    result = clean.check(export=_rewrite(clean, "monitoring.csv", edit))
+    _check_failed(result, "monitoring", says)
+
+
+def test_an_alert_stored_twice_fails(clean):
+    def edit(alerts):
+        return pd.concat([alerts, alerts.iloc[[0]].assign(value=0.0)], ignore_index=True)
+
+    result = clean.check(export=_rewrite(clean, "alerts.csv", edit))
+    _check_failed(result, "alerts", "extra alert")
+
+
+@pytest.fixture(scope="module")
+def traced(tmp_path_factory):
+    """A clean history whose configuration asks for a kept trace of every forecast."""
+    import yaml
+
+    from test_production_2019 import _history
+
+    def every_forecast(path):
+        ops = yaml.safe_load(Path(path).read_text())
+        Path(path).write_text(yaml.safe_dump({**ops, "tracing": {"inference_sample_rate": 1.0, "retention_days": None}}))
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("BLOODCAST_TRACE_PUBLIC", "1")
+        made = _history(tmp_path_factory.mktemp("traced"), then=every_forecast)
+    return _clean(made, tmp_path_factory.mktemp("clean"))
+
+
+def test_a_history_with_every_trace_passes(traced):
+    result = traced.check()
+    count = len(_csv(_files(traced.export), "forecasts.csv"))
+    assert _line(result, RELEASE).startswith("PASS")
+    assert f"{count} of {count} forecasts name their own trace" in _line(result, RELEASE), result.stdout
+
+
+def _trace(day, value):
+    def edit(fc):
+        fc.loc[fc.target_date == day, "trace_id"] = fc.loc[fc.target_date == "2019-01-02", "trace_id"].iloc[0] if value is None else value
+        return fc
+    return edit
+
+
+@pytest.mark.parametrize("value, says", [(None, "names the trace of another forecast"), ("", "has no trace"),
+                                         ("tr-" + "0" * 32, "is not in MLflow")])
+def test_every_forecast_must_have_its_own_trace(traced, value, says):
+    result = traced.check(export=_rewrite(traced, "forecasts.csv", _trace("2019-01-01", value)))
+    _check_failed(result, RELEASE, says)
+
+
+def test_a_trace_of_another_forecast_fails(traced):
+    """Two forecasts that swap traces: each trace exists and is used once."""
+    def edit(fc):
+        first, second = fc.index[fc.target_date.isin(["2019-01-01", "2019-01-02"]) & (fc.role == "champion")]
+        fc.loc[[first, second], "trace_id"] = fc.loc[[second, first], "trace_id"].to_numpy()
+        return fc
+
+    result = traced.check(export=_rewrite(traced, "forecasts.csv", edit))
+    _check_failed(result, RELEASE, "its trace says target_date 2019-01-02")
+
+
+def test_a_trace_that_ended_in_an_error_is_no_evidence(traced, tmp_path):
+    db = tmp_path / "mlflow.db"
+    shutil.copy(traced.db, db)
+    trace = _csv(_files(traced.export), "forecasts.csv").trace_id.iloc[0]
+    with sqlite3.connect(db) as con:
+        con.execute("UPDATE spans SET content = replace(content, 'STATUS_CODE_OK', 'STATUS_CODE_ERROR') WHERE trace_id = ?", (trace,))
+    result = _verify(traced.history, traced.export, "--mlflow-uri", f"sqlite:///{db}")
+    _check_failed(result, RELEASE, "2019-01-01: the champion forecast: its trace says")
+
+
+def test_traces_are_read_the_same_way_over_http(traced, monkeypatch):
+    import io
+
+    tool = _load("verify_production")
+    ids = _csv(_files(traced.export), "forecasts.csv").trace_id.tolist()[:3]
+    stored = tool.forecast_traces(f"sqlite:///{traced.db}", ids)
+    assert set(stored) == set(ids) and stored[ids[0]]["target_date"] == "2019-01-01"
+
+    def answer(url, timeout):
+        wanted = [i for i in ids if i in url]
+        return io.BytesIO(json.dumps({"traces": [
+            {"trace_info": {"trace_id": i, "state": "OK"}, "spans": [{"name": "forecast inference", "status": {"code": "STATUS_CODE_OK"}, "attributes": [
+                {"key": k, "value": {"string_value": v}} for k, v in stored[i].items()]}]} for i in wanted]}).encode())
+
+    monkeypatch.setattr(tool.urllib.request, "urlopen", answer)
+    assert tool.forecast_traces("http://mlflow:5000", [*ids, "tr-none"]) == stored
 
 
 def test_a_commit_the_store_never_recorded_as_a_release_fails(clean):

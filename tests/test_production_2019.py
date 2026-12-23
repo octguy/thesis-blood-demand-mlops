@@ -84,8 +84,9 @@ def _export(db: Path, out: Path) -> None:
         z.writestr("manifest.json", json.dumps(manifest))
 
 
-def _history(tmp, **config):
+def _history(tmp, then=lambda path: None, **config):
     cfg = _config(tmp, **config)
+    then(cfg)
     old = mlflow.get_tracking_uri()
     mlflow.set_tracking_uri(f"sqlite:///{tmp / 'mlflow.db'}")
     mlflow.create_experiment("ops-prod-test", artifact_location=str(tmp / "artifacts"))

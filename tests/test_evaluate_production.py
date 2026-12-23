@@ -1,5 +1,6 @@
 """Production against fixed, scheduled and MA7, on synthetic nights with one day missing from the source."""
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -150,4 +151,18 @@ def _other_config(verified, tmp):
 def test_only_the_verified_export_is_accepted(verified, tmp_path, change):
     done = _run(verified, tmp_path / "out", **change(verified, tmp_path))
     assert done.returncode == 2, done.stdout + done.stderr
+    assert not (tmp_path / "out").exists()
+
+
+def test_an_infinite_served_bound_is_never_averaged(verified, tmp_path):
+    """Even with a report that calls the export COMPLETE, as an older verifier did for this one."""
+    def edit(fc):
+        fc.loc[(fc.target_date == "2019-03-15") & (fc.role == "champion"), "served_upper"] = float("inf")
+        return fc
+
+    export = _rewrite(verified, "forecasts.csv", edit)
+    report = {**json.loads(verified.report.read_text()), "export_sha256": hashlib.sha256(export.read_bytes()).hexdigest()}
+    (tmp_path / "v.json").write_text(json.dumps(report))
+    done = _run(verified, tmp_path / "out", export=export, report=tmp_path / "v.json")
+    assert done.returncode == 1 and "2019-03-15" in done.stderr, done.stdout + done.stderr
     assert not (tmp_path / "out").exists()

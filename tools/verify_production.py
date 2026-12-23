@@ -40,6 +40,7 @@ import json
 import math
 import sys
 import zipfile
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -122,7 +123,8 @@ def close(a, b, tol=TOL):
     if a is None or b is None or (isinstance(a, float) and math.isnan(a)) or (isinstance(b, float) and math.isnan(b)):
         return (a is None or (isinstance(a, float) and math.isnan(a))) and (
             b is None or (isinstance(b, float) and math.isnan(b)))
-    return abs(float(a) - float(b)) <= tol * max(1.0, abs(float(a)), abs(float(b)))
+    a, b = float(a), float(b)  # an infinite number equals nothing: `inf <= inf` would accept it against any other
+    return math.isfinite(a) and math.isfinite(b) and abs(a - b) <= tol * max(1.0, abs(a), abs(b))
 
 
 def finite(v) -> bool:
@@ -488,6 +490,67 @@ def registered_runs(uri: str, model: str) -> dict[str, str]:
             return out
 
 
+TRACED = ("target_date", "role", "model_version", "flow_run_id", "attempt_id")
+
+
+def forecast_traces(uri: str, ids: list[str]) -> dict[str, dict]:
+    """{trace ID: which forecast its inference span names} for the IDs that MLflow holds. Same two kinds of `uri`."""
+    spans: dict[str, list] = {}
+    if uri.startswith("sqlite:///"):
+        con = sqlite3.connect(f"file:{uri.removeprefix('sqlite:///')}?mode=ro", uri=True)
+        for i in ids:
+            for (content,) in con.execute("SELECT content FROM spans WHERE trace_id = ? AND name = 'forecast inference'", (i,)):
+                span = json.loads(content)
+                spans.setdefault(i, []).append({k: json.loads(v) for k, v in span["attributes"].items() if k in TRACED})
+    else:
+        for start in range(0, len(ids), 50):
+            query = urllib.parse.urlencode({"trace_ids": ids[start:start + 50]}, doseq=True)
+            with urllib.request.urlopen(uri.rstrip("/") + "/api/3.0/mlflow/traces/batchGet?" + query, timeout=60) as r:
+                for trace in json.load(r).get("traces", []):
+                    spans[trace["trace_info"]["trace_id"]] = [
+                        {a["key"]: a["value"].get("string_value") for a in s["attributes"] if a["key"] in TRACED}
+                        for s in trace.get("spans", []) if s["name"] == "forecast inference"]
+    return {i: found[0] if len(found) == 1 else {} for i, found in spans.items()}
+
+
+def check_traces(R, data, ops, uri):
+    """Every forecast names its own trace, and that trace names the forecast. A configuration that samples, or lets
+    traces expire, may lack some; one that keeps them all may not."""
+    name, fc, nights = CHECKS[16], data["forecasts"], data.get("night_runs")
+    cfg = ops.get("tracing") or {}
+    kept = float(cfg.get("inference_sample_rate", 0)) >= 1 and cfg.get("retention_days", 30) is None
+    if "trace_id" not in fc:
+        return R.fail(name, "forecasts have no trace_id column, but the configuration keeps every trace") if kept else None
+    attempts = {}
+    if nights is not None and None not in night_columns(nights) and "attempt_id" in nights:
+        day_col, status_col = night_columns(nights)
+        attempts = {getattr(n, day_col): n.attempt_id for n in successful(nights, status_col).itertuples(index=False)}
+    rows = fc.to_dict("records")
+    ids = [r["trace_id"] for r in rows if said(r["trace_id"])]
+    traces = forecast_traces(uri, ids) if uri else {}
+    seen = {}
+    for r in rows:
+        where, trace = f"{r['target_date']}: the {r['role']} forecast", r["trace_id"]
+        if not said(trace):
+            if kept:
+                R.fail(name, f"{where} has no trace")
+            continue
+        if trace in seen:
+            R.fail(name, f"{where} names the trace of another forecast ({seen[trace]})")
+        seen[trace] = f"{r['target_date']} {r['role']}"
+        if uri and trace not in traces:
+            if kept:
+                R.fail(name, f"{where}: its trace {trace} is not in MLflow")
+            continue
+        for key in TRACED if uri else ():
+            want = attempts.get(r["target_date"]) if key == "attempt_id" else r.get(key)
+            if said(want) and str(traces[trace].get(key)) != want:
+                R.fail(name, f"{where}: its trace says {key} {traces[trace].get(key)}, not {want}")
+                break
+    if uri:
+        R.note(name, f"{R.rows[R._index[name]][2]}; {len(set(ids) & set(traces))} of {len(rows)} forecasts name their own trace")
+
+
 class Commits:
     """Questions to the git history that made the release. `ready` is False where there is no repository to ask."""
 
@@ -530,9 +593,10 @@ def dated_nights(data) -> set:
     return {d for d in out if said(d)}
 
 
-def check_issue(R, fc, nights, dated, state, config_sha256):
-    """When and by what each forecast was issued. Real times are compared with each other and with the attempt that
-    wrote the row, never with the simulated calendar. `dated`: the nights that must have an issue time."""
+def check_issue(R, fc, nights, dated, state, config_sha256, actuals):
+    """When and by what each forecast was issued. Real times are compared with each other, with the attempt that
+    wrote the row and with the arrival of that day's actual, never with the simulated calendar. `dated`: the nights
+    that must have an issue time."""
     name = CHECKS[3]
     issued = set(fc.loc[fc["issued_at"].map(said), "target_date"]) if "issued_at" in fc else set()
     if not dated and not issued:
@@ -555,6 +619,7 @@ def check_issue(R, fc, nights, dated, state, config_sha256):
             return R.fail(name, f"{first}: night_runs has no {', '.join(lacking)} column to compare issue times with")
         ok = successful(nights, status_col)
         attempts = dict(zip(ok[day_col], ok.itertuples(index=False)))
+    arrived = dict(zip(actuals["date"], actuals["recorded_at"])) if "recorded_at" in actuals else {}
     latest, latest_day, day_last, day = None, None, None, None
     for r in fc[fc.target_date >= first].itertuples(index=False):
         where = f"{r.target_date}: {r.role} forecast"
@@ -583,6 +648,13 @@ def check_issue(R, fc, nights, dated, state, config_sha256):
                     return R.fail(name, f"{r.target_date}: the {key} of its attempt, {exc}")
             if at < times["started_at"] or at > times.get("finished_at", at):
                 return R.fail(name, f"{where} was issued at {r.issued_at}, outside its attempt {n.started_at}..{n.finished_at}")
+        if said(arrived.get(r.target_date)):
+            try:
+                known = utc(arrived[r.target_date])
+            except ValueError as exc:
+                return R.fail(name, f"{r.target_date}: the recorded_at of its actual, {exc}")
+            if known < at:
+                return R.fail(name, f"{where} was issued at {r.issued_at}, when its actual was already recorded ({arrived[r.target_date]})")
         if r.target_date != day:
             latest, latest_day, day, day_last = day_last, day, r.target_date, None
         if latest is not None and at < latest:
@@ -1017,7 +1089,7 @@ class Replay:
         rows: list = []  # replayed monitoring rows (score, covered, served_covered, upper_miss)
         champion_epoch_cal = self.new_cal(init, "bootstrap")
         cal = {"champion": champion_epoch_cal, "challenger": None}
-        replayed_alerts, replayed_events_seen = [], set()
+        replayed_alerts, replayed_events_seen, scored = [], set(), set()
 
         for T in pd.date_range(self.start, self.last, freq="D"):
             ts = str(T.date())
@@ -1096,6 +1168,7 @@ class Replay:
                     rolling_coverage=float(np.mean(covs)) if full else None,
                     served_lower=nn(f.served_lower), served_upper=nn(f.served_upper), served_covered=s_cov,
                     served_rolling_coverage=s_roll)
+                scored.add(yd)
                 stored = self.mon.get(yd)
                 if stored is None:
                     R.fail(CHECKS[4], f"{yd}: no monitoring row")
@@ -1268,6 +1341,11 @@ class Replay:
                            f"{nn(inc['psi_checked_date'])}; replay {incidents} psi {last_psi} on {psi_date}")
 
         # ---- anything stored that the replay never reached
+        for day, count in sorted(Counter(self.d["monitoring"]["date"]).items()):
+            if day not in scored:
+                R.fail(CHECKS[4], f"{day}: a monitoring row for a day that was not scored")
+            elif count > 1:
+                R.fail(CHECKS[4], f"{day}: {count} monitoring rows")
         for e in self.events:
             if e["rowid"] not in replayed_events_seen and e["event"] != "train" and not is_initial_promotion(e, st):
                 R.fail(CHECKS[11], f"{e['date']}: event {e['event']} v{e['model_version']} not explained by the replay")
@@ -1277,8 +1355,8 @@ class Replay:
             R.fail(CHECKS[12], f"v{v} is listed as abandoned on {self.listed[v]['as_of']}, but no gap in the numbering needs it")
         stored_alerts = [(a["date"], a["rule"], a["level"]) for a in self.d["alerts"].to_dict("records")]
         if sorted(stored_alerts) != sorted(replayed_alerts):
-            extra = sorted(set(stored_alerts) - set(replayed_alerts))
-            missing = sorted(set(replayed_alerts) - set(stored_alerts))
+            extra = sorted((Counter(stored_alerts) - Counter(replayed_alerts)).elements())
+            missing = sorted((Counter(replayed_alerts) - Counter(stored_alerts)).elements())
             if extra:
                 R.fail(CHECKS[6], f"extra alert stored: {extra[0]}")
             if missing:
@@ -1286,7 +1364,7 @@ class Replay:
         self.final = dict(champion=champion, challenger=challenger, trained_until=str(trained_until.date()),
                           last_train=str(last_train.date()), shadow_start=str(shadow_start.date()) if shadow_start is not None else None,
                           paused=paused, active=sorted([list(x) for x in active]), psi=last_psi, psi_date=psi_date,
-                          incidents=incidents, shadow_pairs=len(pairs))
+                          incidents=incidents, shadow_pairs=pairs, cal=cal)
         return self
 
     # -- pieces
@@ -1391,10 +1469,10 @@ class Replay:
         a = sorted((x["rule"], x["level"]) for x in emitted)
         b = sorted((x["rule"], x["level"]) for x in stored)
         if a != b:
-            if set(b) - set(a):
-                self.R.fail(CHECKS[6], f"{yd}: extra alert {sorted(set(b) - set(a))[0]}")
-            if set(a) - set(b):
-                self.R.fail(CHECKS[6], f"{yd}: missing alert {sorted(set(a) - set(b))[0]}")
+            if extra := sorted((Counter(b) - Counter(a)).elements()):  # counted: the same alert twice is one too many
+                self.R.fail(CHECKS[6], f"{yd}: extra alert {extra[0]}")
+            if missing := sorted((Counter(a) - Counter(b)).elements()):
+                self.R.fail(CHECKS[6], f"{yd}: missing alert {missing[0]}")
             return
         for x in emitted:
             s = next(r for r in stored if r["rule"] == x["rule"])
@@ -1419,10 +1497,29 @@ class Replay:
                                             row.served_upper, target, self.cal["gamma"], self.cal["window_days"])
         c["added"] += 1
 
+    def cal_known(self, c):
+        """Whether the whole window is known: retrained seed, or filled by scores since the start."""
+        return c["seed"] or (c["added"] >= self.cal["window_days"] and self.cal["gamma"] == 0)
+
+    def check_buffers(self):
+        """The scores the next night would use. An unknown seed leaves only the newest ones to compare."""
+        st = self.state
+        pairs, stored = self.final["shadow_pairs"], st["shadow_scores"]
+        if len(pairs) != len(stored) or not all(close(a, b) for x, y in zip(pairs, stored) for a, b in zip(x, y, strict=True)):
+            self.R.fail(CHECKS[13], f"state.shadow_scores: stored {stored!r}, replayed {pairs!r}")
+        for role, prefix in (("champion", ""), ("challenger", "challenger_")) if self.cal else ():
+            c = self.final["cal"][role] or dict(alpha=None, scores=[], seed=True, added=0)
+            alpha, scores = st.get(prefix + "cal_alpha"), st.get(prefix + "cal_scores") or []
+            known, mine = self.cal_known(c), c["scores"]
+            newest = scores if known else scores[max(len(scores) - len(mine), 0):]
+            if len(newest) != len(mine) or not all(map(close, newest, mine)):
+                self.R.fail(CHECKS[13], f"state.{prefix}cal_scores differ from the replayed ones: newest stored {newest[-3:]}, "
+                            f"replayed {mine[-3:]}, {len(newest)} against {len(mine)}")
+            if (known or self.cal["gamma"] == 0) and not close(alpha, c["alpha"]):
+                self.R.fail(CHECKS[13], f"state.{prefix}cal_alpha: stored {alpha}, replayed {c['alpha']}")
+
     def check_served(self, row, c, ts, role):
-        w = self.cal["window_days"]
-        known = c["seed"] or (c["added"] >= w and self.cal["gamma"] == 0)
-        if not known:
+        if not self.cal_known(c):
             self.skipped_cal += 1
             return
         self.checked_cal += 1
@@ -1622,13 +1719,19 @@ def main():
         if r.created_for != r.target_date:
             R.fail(CHECKS[3], f"{r.target_date}: created_for {r.created_for} differs from the target day")
             break
+        endless = [k for k in ("lower", "forecast", "upper", "served_lower", "served_upper")
+                   if nn(getattr(r, k, None)) is not None and not math.isfinite(getattr(r, k))]
+        if endless:
+            R.fail(CHECKS[3], f"{r.target_date}: {r.role} {endless[0]} is {getattr(r, endless[0])}")
+            break
         if not (r.lower <= r.forecast <= r.upper):
             R.fail(CHECKS[3], f"{r.target_date}: bounds not ordered ({r.lower}, {r.forecast}, {r.upper})")
             break
         if str(r.role) not in ("champion", "challenger"):
             R.fail(CHECKS[3], f"{r.target_date}: unknown role {r.role}")
             break
-    check_issue(R, fc, data.get("night_runs"), dated_nights(data) & set(want_days), state, hashlib.sha256(cfg_path.read_bytes()).hexdigest())
+    check_issue(R, fc, data.get("night_runs"), dated_nights(data) & set(want_days), state,
+                hashlib.sha256(cfg_path.read_bytes()).hexdigest(), act)
 
     # replay (checks 5-14)
     holidays = []
@@ -1674,11 +1777,11 @@ def main():
         ("automation paused", f["paused"], bool(st.get("automation_paused"))),
         ("active_alerts", f["active"], sorted(map(list, st["active_alerts"]))),
         ("psi_checked_date", f["psi_date"], st.get("psi_checked_date")),
-        ("shadow_scores length", f["shadow_pairs"], len(st["shadow_scores"])),
     ]
     for name, mine, theirs in pairs_state:
         if mine != theirs:
             R.fail(CHECKS[13], f"state.{name}: stored {theirs!r}, replayed {mine!r}")
+    rep.check_buffers()
     if not close(nn(f["psi"]), nn(st.get("psi_demand"))):
         R.fail(CHECKS[13], f"state.psi_demand: stored {st.get('psi_demand')}, replayed {f['psi']}")
     shown = st.get("policy", {})  # display copies of the limits; absent in older histories
@@ -1727,7 +1830,13 @@ def main():
         if hf:
             cfg_files.append(find_file(hf, cfg_path))
         heads = check_release(R, runs, registry, names, data, state, cfg_files, Path(args.source), Commits(args.git_dir))
+        try:
+            check_traces(R, data, ops, args.mlflow_uri)
+        except (OSError, sqlite3.Error) as exc:
+            print(f"cannot read the traces at {args.mlflow_uri}: {exc}", file=sys.stderr)
+            return 2
     else:
+        check_traces(R, data, ops, "")
         R.skip(CHECKS[16], "give --mlflow-uri (the Production MLflow) to check releases")
     check_details(R, data.get("night_details"), refit, ops_start, last_run)
     if args.refit:
