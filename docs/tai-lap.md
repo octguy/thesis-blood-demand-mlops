@@ -75,3 +75,18 @@ Các biên trên áp dụng khi dùng đúng phiên bản thư viện trong `req
 | x86_64, Intel Core i7-5500U | 8,5e-14 | 0 | 0 |
 
 Phép đo này chỉ dùng năm 2018 và model Ridge. Với model khác hoặc thư viện khác thì chưa đo.
+
+### Kết quả tái lập từ gói
+
+Đo ngày 23/12/2026 theo đúng các bước ở trên, trong thư mục trống, chỉ dùng gói. Cả hai gói được niêm phong trên máy ARM. Mỗi ô ghi chênh lệch lớn nhất giữa tệp tính lại và tệp trong `evaluation/` của gói.
+
+| Gói | Máy | Kiểm chứng | `daily.csv` | `summary.csv` | `pairs.csv` |
+|---|---|---|---|---|---|
+| `rehearsal-2018-46280f9` | ARM (aarch64) | 19 trên 19 | 0 | 0 | 0 |
+| `rehearsal-2018-46280f9` | x86_64, Intel Core i3-10100F | 19 trên 19 | 8,53e-14 | 1,42e-14 | 1,01e-15 |
+| `production-2019-46280f9` | ARM (aarch64) | 19 trên 19 | 0 | 0 | 0 |
+| `production-2019-46280f9` | x86_64, Intel Core i3-10100F | 19 trên 19 | 7,11e-14 | 7,11e-15 | 6,66e-16 |
+
+`daily.csv` có 1460 dòng ở gói 2018 và 1456 dòng ở gói 2019; `summary.csv` có 4 dòng, `pairs.csv` có 12 dòng. Các cột chữ và ô trống trùng nhau ở mọi lần. Trên máy x86_64, các tệp không trùng từng byte vì khác ở những chữ số cuối.
+
+Chênh lệch của `daily.csv` và `pairs.csv` trên máy x86_64 đã được tính lại lần hai từ chính các tệp máy đó ghi ra, và cho cùng kết quả. Cả bốn lần tái lập do nhóm tự làm.
