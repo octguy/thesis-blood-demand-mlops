@@ -29,7 +29,7 @@ Dùng đúng cách của `notebooks/06_retrain_schedule.py`: backtest cửa sổ
 
 - **Chỉ số:** pinball gốc (chính); pinball sau hiệu chỉnh với đúng thiết lập đang dùng; MAE; độ phủ; số ngày vượt Q90; số lần huấn luyện.
 - **Cặp so sánh:** 7 với 90; 1 với 90.
-- **Chưa định nghĩa:** "ngày đột biến" và "tốt hơn sớm hơn" vẫn là câu hỏi mở ở mục 5 của báo cáo 20/12. Phân tích này không tự đặt hai định nghĩa đó và không báo hai chỉ số này.
+- **Không tính:** "ngày đột biến" và "tốt hơn sớm hơn" (mục 5 của báo cáo 20/12). Ngày 23/12/2026 nhóm quyết định bỏ cả hai vì chưa có định nghĩa thống nhất.
 
 ## 3. Cộng trung vị sai lệch của 14 ngày gần nhất vào Q50
 
@@ -73,4 +73,4 @@ Chênh lệch pinball gốc so với 90 ngày: 7 ngày +0,008 [−0,018; 0,030];
 
 **4. Cảnh báo có xét độ lớn: không mở lần nào trong năm 2018**, vì tổng mức vượt không lần nào cao hơn mức lớn nhất của năm 2017. Quy tắc đếm đang dùng mở 7 đợt (72 ngày) trên `fixed` và 4 đợt (60 ngày) trên `scheduled`; trong năm tham chiếu 2017 nó cũng mở 3 đợt. Trong 28 ngày sau khi quy tắc đếm mở, pinball cao hơn mức tham chiếu trung bình 0,38 (`fixed`) và 0,72 (`scheduled`). Với ngưỡng này, quy tắc độ lớn bỏ qua cả đợt tháng 12.
 
-Không kết quả nào cho lý do đổi model, chính sách hay tham số của lần chạy 2019. "Ngày đột biến" và "tốt hơn sớm hơn" chưa được định nghĩa, nên chưa đo.
+Không kết quả nào cho lý do đổi model, chính sách hay tham số của lần chạy 2019. "Ngày đột biến" và "tốt hơn sớm hơn" đã bỏ, nên không đo.
