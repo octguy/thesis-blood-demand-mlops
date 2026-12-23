@@ -49,7 +49,7 @@ Mọi thông số (hiệu chỉnh khoảng, ngưỡng giám sát, lịch train l
 
 Liên kết Grafana trên trang dự báo mở đúng dashboard (**Operations · Prod** hoặc **Operations · Dev**) và đúng khoảng ngày đang xem. Hàng **Now** (các ô có `latest` ở tiêu đề) luôn là trạng thái hiện tại, không theo ngày.
 
-**Cảnh báo bảo mật:** các máy chủ này không có đăng nhập và chỉ nghe trên `127.0.0.1`. Ai mở được Grafana đều truy vấn được toàn bộ kho vận hành (chỉ đọc), và ai tới được cổng API đều đọc được `/export.zip`. Giữ chúng ở `127.0.0.1`, hoặc đặt sau một lớp đăng nhập nếu mở ra ngoài.
+**Cảnh báo bảo mật:** các máy chủ này (trừ trang nhập số liệu, mặc định tắt) không có đăng nhập và chỉ nghe trên `127.0.0.1`. Ai mở được Grafana đều truy vấn được toàn bộ kho vận hành (chỉ đọc), và ai tới được cổng API đều đọc được `/export.zip`. Giữ chúng ở `127.0.0.1`, hoặc đặt sau một lớp đăng nhập nếu mở ra ngoài.
 
 ## Muốn làm gì → làm ở đâu
 
@@ -119,6 +119,32 @@ python tools/restore_night.py --run-id MÃ_LƯỢT_CHẠY
 Mã thoát: 0 là giống, 1 là khác, 2 là không khôi phục được (có nêu lý do).
 
 **Giới hạn của bộ kiểm tra độc lập:** `tools/verify_production.py` dựng lại tệp của từng đêm từ một tệp nguồn. Lịch sử có ngày đến trễ hoặc bị sửa không dựng lại được theo cách đó, nên bộ kiểm tra báo `FAIL` và nêu đêm đầu tiên, không cho qua.
+
+### Nhập số liệu bằng tay
+
+Dùng khi một ngày chưa có số liệu, hoặc số liệu của một ngày bị sai. Trang này **mặc định tắt**, chạy riêng, phải đăng nhập và chỉ nghe trên `127.0.0.1`. Trang dự báo và Grafana không đổi, vẫn chỉ đọc.
+
+```bash
+./demo entry on TÊN
+```
+
+Lệnh hỏi mật khẩu (chỉ lưu mã băm trong `.env.demo`) và in địa chỉ. Mỗi lần bật chỉ có một người dùng. Tắt bằng `./demo entry off`; số liệu đã nhập được giữ.
+
+| Nhập gì | Hệ thống làm gì |
+|---|---|
+| Ngày mới hoặc ngày còn thiếu | Lưu, tạo phiên bản DVC, báo có kịp dự báo tiếp theo không |
+| "Chưa biết" | Lưu là ngày thiếu, **khác** với số 0; quá `max_missing_days` thì đêm sau dừng, trang báo trước |
+| Số khác thường | Hỏi xác nhận, không chặn |
+| Sửa một ngày đã có | Phải chọn lý do; giá trị cũ được giữ trong nhật ký |
+| Ngày tương lai, số âm, không phải số nguyên, trùng ngày | Từ chối |
+
+Mỗi lần lưu ghi lại ai, lúc nào, số cũ, số mới, lý do và phiên bản DVC. Nhật ký chỉ thêm, không sửa, nằm trong `<kho>-data/entries.db` và có trong `./demo backup`. Không nhập thông tin người bệnh; trang không có ô ghi chú tự do.
+
+- **Dự báo đã phát hành không bao giờ đổi.** Nếu lượt chạy đêm đã đọc dữ liệu, số vừa nhập dành cho đêm sau và trang ghi "KHÔNG KỊP".
+- **Sửa một ngày mà đêm trước đã dùng** là đổi dữ liệu quá khứ: đêm sau dừng cho đến khi kỹ sư chấp nhận bằng `./demo up --release "lý do"`.
+- Số nhập tay được ưu tiên hơn tệp nguồn. Nếu tệp nguồn về sau có thêm thông tin cho ngày đó (ví dụ thời tiết), ngày đó được tính là đã đổi.
+
+Dòng lệnh dùng cùng một đoạn mã với trang: `python -m bloodcast.ops.entry add --help`.
 
 ### Chế độ phát triển
 
