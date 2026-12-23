@@ -178,7 +178,8 @@ def run(config_path: str, *, tracking_uri: str | None = None) -> pd.DataFrame:
             for note in data.notes:
                 print("[ingest]", note)
             checks = validate(
-                data, cfg["series"], cfg.get("validation", {}).get("max_missing_days", 0)
+                data, cfg["series"], cfg.get("validation", {}).get("max_missing_days", 0),
+                exog_used=bool(cfg["features"].get("exogenous")),
             )
             checks_df = checks_to_frame(checks)
             checks_df.to_csv(out / "validation.csv", index=False)

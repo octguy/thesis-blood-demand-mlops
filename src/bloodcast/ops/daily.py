@@ -153,7 +153,8 @@ def _wait_no_longer(ctx: Context, T) -> None:
     """The latest days have not arrived: treat them like any other missing day, within the allowed number."""
     yesterday = T - pd.Timedelta(days=1)
     try:
-        validate(ctx.data, [ctx.target], ctx.pcfg.get("validation", {}).get("max_missing_days", 0), through=yesterday)
+        validate(ctx.data, [ctx.target], ctx.pcfg.get("validation", {}).get("max_missing_days", 0), through=yesterday,
+                 exog_used=bool(ctx.pcfg["features"].get("exogenous")))
     except DataValidationError as exc:
         raise DataValidationError(f"Đêm {T.date()}: {exc}") from exc
     ctx.total, ctx.imputed, ctx.frame = _demand_frame(ctx.data, ctx.target, ctx.pcfg["features"], yesterday)
@@ -506,7 +507,8 @@ def load_context(
     check_tracking_uri(tracking_uri, pcfg["source"], *configs)
     data = sources.load(pcfg["source"])
     target = ops["target_series"]
-    validate(data, [target], pcfg.get("validation", {}).get("max_missing_days", 0))
+    validate(data, [target], pcfg.get("validation", {}).get("max_missing_days", 0),
+             exog_used=bool(pcfg["features"].get("exogenous")))
     # Feature của ngày T chỉ dùng dữ liệu trước T, nên tính một lần cho cả chuỗi là tương đương
     # với tính lại mỗi đêm (đã kiểm chứng bằng tests/test_features.py).
     total, imputed, frame = _demand_frame(data, target, pcfg["features"])

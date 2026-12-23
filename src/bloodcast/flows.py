@@ -36,6 +36,7 @@ import csv
 import hashlib
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -70,14 +71,11 @@ def _load(config: str, reset: bool = False, before=None):
     ops = yaml.safe_load(Path(config).read_text(encoding="utf-8"))
     if not ops.get("daily_feed"):
         return load_context(config, reset=reset)
-    source = yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))["source"]
-    if limit := ops.get("source_nrows"):
-        source["nrows"] = limit
-    store = Path(os.environ.get("BLOODCAST_STORE_DIR", ops["store_dir"])) / f"{ops['store_name']}.db"
-    privacy.check_output_dir(store.resolve().parent, source, config, ops["pipeline_config"])
+    ops, source, store = received.upstream(config)
     path = received.folder(store) / "received.csv"
     if before is not None or not path.exists():
-        received.receive(source, path, ops["simulation"]["start"] if before is None else before)
+        received.receive(source, path, ops["simulation"]["start"] if before is None else before,
+                         night=before is not None and not reset, restart=reset)
     return load_context(config, reset=reset, source_path=path)
 
 
@@ -386,13 +384,17 @@ def nightly_flow(
     for d in pd.date_range(nxt, pd.Timestamp(until), freq="D"):
         if fed:
             ctx.store.close()
-            ctx = _load(config, before=d)
             try:
+                ctx = _load(config, before=d)
                 _release_gate(ctx, ctx.store.get_state(), config)
-            except RuntimeError:
-                ctx.store.close()
+                results.append(night(ctx, str(d.date())))
+            except Exception:
+                received.give_up(ctx.store.path, d)
+                with contextlib.suppress(sqlite3.ProgrammingError):  # closed already when the data could not be read
+                    ctx.store.close()
                 raise
-        results.append(night(ctx, str(d.date())))
+        else:
+            results.append(night(ctx, str(d.date())))
 
     replay_done = bool(
         mode == "replay"

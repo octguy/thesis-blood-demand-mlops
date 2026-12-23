@@ -1,0 +1,247 @@
+"""Data entry page: one day's demand, a missing day, or a correction. Sign-in required, off by default.
+
+    BLOODCAST_ENTRY_USERS="$(python -m bloodcast.ops.entry password NAME)" OPS_CONFIG=CONFIG \
+        uvicorn bloodcast.entry_page:app --host 127.0.0.1 --port 8600
+
+It is an app of its own: the public API (api.py) and the dashboards stay read-only and know nothing of it. Every
+save goes through ops.entry.save, the function behind the command line. Without BLOODCAST_ENTRY_USERS it does not start.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hmac
+import os
+import re
+import secrets
+import time
+from html import escape
+from urllib.parse import parse_qs
+
+import pandas as pd
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+
+from .ops import entry, received
+
+CONFIG = os.environ.get("OPS_CONFIG", "configs/public/ops_zenodo_prod2019.yaml")
+COOKIE = "bloodcast_entry"
+SESSION_SECONDS = 8 * 3600
+MAX_FORM = 4096
+TRIES, TRIES_SECONDS = 10, 300  # failed sign-ins before everyone waits
+
+
+def _users(text: str) -> dict[str, tuple[bytes, str]]:
+    users = {}
+    for line in text.replace(",", " ").split():
+        try:
+            name, salt, digest = line.split(":")
+            users[name] = (bytes.fromhex(salt), digest)
+        except ValueError:
+            raise RuntimeError("BLOODCAST_ENTRY_USERS is not in the form that `python -m bloodcast.ops.entry password` prints") from None
+    if not users:
+        raise RuntimeError("The data entry page needs BLOODCAST_ENTRY_USERS. Without a user it does not start.")
+    return users
+
+
+USERS = _users(os.environ.get("BLOODCAST_ENTRY_USERS", ""))
+SESSIONS: dict[str, dict] = {}
+FAILED: list[float] = []
+
+app = FastAPI(title="Bloodcast data entry", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware("http")
+async def _headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.update({
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin"})
+    return response
+
+
+async def _form(request: Request) -> dict[str, str]:
+    body = b""
+    async for part in request.stream():
+        body += part
+        if len(body) > MAX_FORM:
+            return {}
+    return {k: v[-1] for k, v in parse_qs(body.decode("utf-8", "replace"), keep_blank_values=True).items()}
+
+
+def _session(request: Request) -> dict | None:
+    session = SESSIONS.get(request.cookies.get(COOKIE, ""))
+    return session if session and session["until"] > time.time() else None
+
+
+def _sent_by(session: dict | None, form: dict) -> bool:
+    return session is not None and hmac.compare_digest(form.get("token", "").encode(), session["token"].encode())
+
+
+STYLE = """
+:root{color-scheme:light}*{box-sizing:border-box}
+body{margin:0;background:#f5f6f8;color:#1c2430;font:16px/1.5 system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:24px 16px 56px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:24px;margin:0}h2{font-size:18px;margin:32px 0 8px}
+form.card,.card{background:#fff;border:1px solid #d9dee6;border-radius:8px;padding:20px;margin:16px 0}
+label,legend{font-weight:600}fieldset{border:0;padding:0;margin:0 0 16px}.field{margin-bottom:16px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+input[type=text],input[type=password],select{width:100%;font:inherit;padding:9px 10px;border:1px solid #8a95a5;border-radius:6px;background:#fff;margin-top:4px}
+.choice{display:block;font-weight:400;margin-top:4px}.hint{color:#566274;font-size:14px;margin:4px 0 0}
+button{font:inherit;font-weight:600;padding:10px 18px;border-radius:6px;border:1px solid #1f5fae;background:#1f5fae;color:#fff;cursor:pointer}
+button.quiet{background:#fff;color:#1f5fae}:focus-visible{outline:3px solid #f0a92b;outline-offset:2px}
+.note{border-left:5px solid;border-radius:6px;padding:12px 16px;margin:16px 0;background:#fff}
+.ok{border-color:#1d7a46}.late,.ask{border-color:#b86e00}.bad{border-color:#b3261e}.note p{margin:4px 0}
+.table{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;background:#fff}
+th,td{text-align:left;padding:8px;border-bottom:1px solid #d9dee6;vertical-align:top}td.n{white-space:nowrap}
+code{font-size:13px}a{color:#1f5fae}
+@media(max-width:480px){.pair{grid-template-columns:1fr}}
+"""
+
+
+def _page(title: str, body: str, status: int = 200) -> HTMLResponse:
+    return HTMLResponse(
+        f'<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,'
+        f'initial-scale=1"><title>{escape(title)}</title><style>{STYLE}</style></head><body><main>{body}</main></body></html>',
+        status_code=status)
+
+
+def _note(kind: str, title: str, text: str) -> str:
+    return f'<div class="note {kind}" role="{"alert" if kind == "bad" else "status"}"><strong>{escape(title)}</strong><p>{escape(text)}</p></div>'
+
+
+def _day(day) -> str:
+    return pd.Timestamp(day).strftime("%d/%m/%Y")
+
+
+def _iso(text: str) -> str:
+    """dd/mm/yyyy as typed. A browser's own date box shows mm/dd to some users, and the wrong day would be saved."""
+    match = re.fullmatch(r"\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*", text)
+    return f"{match[3]}-{int(match[2]):02}-{int(match[1]):02}" if match else ""
+
+
+def _units(emergency, regular) -> str:
+    return "chưa biết" if emergency is None else f"{emergency + regular} ({emergency} + {regular})"
+
+
+# --- Sign in --------------------------------------------------------------------------------------------------------
+
+
+def _login_page(problem: str = "", status: int = 200) -> HTMLResponse:
+    return _page("Đăng nhập · Nhập số liệu", f"""
+<h1>Nhập số liệu nhu cầu tiểu cầu</h1>
+{_note("bad", "Chưa đăng nhập được", problem) if problem else ""}
+<form class="card" method="post" action="login">
+<div class="field"><label for="name">Tên đăng nhập</label><input id="name" name="name" type="text" autocomplete="username" required></div>
+<div class="field"><label for="password">Mật khẩu</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+<button>Đăng nhập</button></form>""", status)
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"status": "ok"}
+
+
+@app.post("/login")
+def login(form: dict = Depends(_form)) -> Response:
+    now = time.time()
+    FAILED[:] = [t for t in FAILED if t > now - TRIES_SECONDS]
+    if len(FAILED) >= TRIES:
+        return _login_page("Sai quá nhiều lần. Đợi 5 phút rồi thử lại.", 429)
+    name = form.get("name", "").strip()
+    salt, digest = USERS.get(name, (b"no such user", ""))
+    if not hmac.compare_digest(entry.hash_password(form.get("password", ""), salt), digest):
+        FAILED.append(now)
+        return _login_page("Tên hoặc mật khẩu không đúng.", 401)
+    for key in [k for k, s in SESSIONS.items() if s["until"] <= now]:
+        SESSIONS.pop(key, None)
+    key = secrets.token_urlsafe(32)
+    SESSIONS[key] = {"name": name, "token": secrets.token_urlsafe(32), "until": now + SESSION_SECONDS, "said": ""}
+    response = RedirectResponse("./", 303)
+    response.set_cookie(COOKIE, key, max_age=SESSION_SECONDS, httponly=True, samesite="strict")
+    return response
+
+
+@app.post("/logout")
+def logout(request: Request, form: dict = Depends(_form)) -> Response:
+    if _sent_by(_session(request), form):
+        SESSIONS.pop(request.cookies[COOKIE], None)
+    return RedirectResponse("./", 303)
+
+
+# --- Enter a day ----------------------------------------------------------------------------------------------------
+
+
+def _entry_page(session: dict, form: dict, note: str = "", confirm: bool = False, status: int = 200) -> HTMLResponse:
+    try:
+        desk = entry.Desk(CONFIG)
+    except entry.Refused as exc:
+        return _page("Nhập số liệu", "<h1>Nhập số liệu nhu cầu tiểu cầu</h1>" + _note("bad", "Chưa nhập được", str(exc)), 503)
+    with contextlib.closing(received.entry_log(desk.home)) as log:
+        entries, reading = desk.entries(log)
+    missing = desk.missing(entries)
+    recent = entry.history(CONFIG)
+    token = f'<input type="hidden" name="token" value="{session["token"]}">'
+    day = form.get("day") or _day(desk.today)
+    unknown = form.get("known") == "no"
+    reasons = "".join(f'<option value="{k}"{" selected" if form.get("reason") == k else ""}>{escape(v)}</option>' for k, v in entry.REASONS.items())
+    gaps = ("Các ngày chưa có số liệu: " + ", ".join(f'<a href="?day={_day(d)}">{_day(d)}</a>' for d in missing) + "."
+            if missing else "60 ngày gần đây đều đã có số liệu.")
+    first = desk.next if reading is None else reading + pd.Timedelta(days=1)
+    deadline = (f"Dự báo tiếp theo là cho ngày {_day(desk.next)}; số lưu trước khi lượt dự báo đó chạy là kịp." if reading is None else
+                f"Lượt dự báo cho {_day(reading)} đang chạy. Số lưu bây giờ được dùng từ dự báo {_day(first)}.")
+    value = {k: escape(form.get(k, ""), quote=True) for k in ("emergency", "regular")}
+    rows = "".join(
+        f"<tr><td class=n>{escape(r['entered_at'][:16].replace('T', ' '))}</td><td>{escape(r['entered_by'])}</td><td class=n>{_day(r['day'])}</td>"
+        f"<td class=n>{_units(r['old_emergency'], r['old_regular']) if r['old_known'] else 'chưa có'}</td><td class=n>{_units(r['emergency'], r['regular'])}</td>"
+        f"<td>{escape(entry.REASONS.get(r['reason'], ''))}</td><td class=n>{_day(r['used_from'])}</td><td><code title=\"{r['dvc_md5']}\">{r['dvc_md5'][:8]}</code></td></tr>"
+        for r in recent)
+    return _page("Nhập số liệu", f"""
+<header><h1>Nhập số liệu nhu cầu tiểu cầu</h1>
+<form method="post" action="logout">{token}<button class="quiet">Đăng xuất ({escape(session["name"])})</button></form></header>
+{note}
+<div class="card"><p style="margin-top:0">Hôm nay của hệ thống: <strong>{_day(desk.today)}</strong>. {deadline}</p><p style="margin-bottom:0">{gaps}</p></div>
+<form class="card" method="post" action="save">{token}
+<div class="field"><label for="day">Ngày (ngày/tháng/năm)</label><input id="day" name="day" type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" value="{escape(day, quote=True)}" required></div>
+<fieldset><legend>Số liệu của ngày này</legend>
+<label class="choice"><input type="radio" name="known" value="yes"{"" if unknown else " checked"}> Đã có số (nhập 0 nếu không dùng đơn vị nào)</label>
+<label class="choice"><input type="radio" name="known" value="no"{" checked" if unknown else ""}> Chưa biết (để trống hai ô dưới)</label></fieldset>
+<div class="pair"><div class="field"><label for="emergency">Cấp cứu (đơn vị)</label><input id="emergency" name="emergency" type="text" inputmode="numeric" autocomplete="off" value="{value["emergency"]}"></div>
+<div class="field"><label for="regular">Thường (đơn vị)</label><input id="regular" name="regular" type="text" inputmode="numeric" autocomplete="off" value="{value["regular"]}"></div></div>
+<div class="field"><label for="reason">Lý do sửa</label><select id="reason" name="reason"><option value="">Không phải sửa số cũ</option>{reasons}</select>
+<p class="hint">Chỉ chọn khi ngày này đã có số và số đó sai. Số cũ vẫn được giữ trong nhật ký.</p></div>
+{'<label class="choice" style="margin-bottom:16px"><input type="checkbox" name="confirm" value="yes"> Tôi đã kiểm tra lại, số này đúng</label>' if confirm else ""}
+<button>Lưu</button>
+<p class="hint">Chỉ nhập tổng số đơn vị trong ngày. Không nhập thông tin người bệnh.</p></form>
+<h2>Nhật ký nhập ({len(recent)} lần gần nhất)</h2>
+<div class="table"><table><thead><tr><th>Lúc (UTC)</th><th>Người nhập</th><th>Ngày</th><th>Số cũ</th><th>Số mới</th><th>Lý do</th><th>Dùng từ dự báo</th><th>Phiên bản DVC</th></tr></thead>
+<tbody>{rows or '<tr><td colspan="8">Chưa có lần nhập nào.</td></tr>'}</tbody></table></div>
+<p class="hint">Trong ngoặc: cấp cứu + thường.</p>""", status)
+
+
+@app.get("/")
+def home(request: Request, day: str = "") -> Response:
+    session = _session(request)
+    if not session:
+        return _login_page()
+    note, session["said"] = session["said"], ""
+    return _entry_page(session, {"day": day[:10]}, note)
+
+
+@app.post("/save")
+def save(request: Request, form: dict = Depends(_form)) -> Response:
+    session = _session(request)
+    if not session:
+        return _login_page("Phiên đăng nhập đã hết. Đăng nhập lại rồi nhập lại số liệu; lần vừa rồi chưa được lưu.", 401)
+    if not _sent_by(session, form):
+        return _entry_page(session, form, _note("bad", "Chưa lưu", "Trang đã cũ. Kiểm tra lại số liệu rồi bấm Lưu lần nữa."), status=403)
+    try:
+        saved = entry.save(CONFIG, _iso(form.get("day", "")), form.get("emergency"), form.get("regular"), by=session["name"],
+                           unknown=form.get("known") == "no", reason=form.get("reason", ""), confirmed=form.get("confirm") == "yes")
+    except entry.NeedsConfirmation as exc:
+        return _entry_page(session, form, _note("ask", "Số này khác thường, chưa lưu", f"{exc} Nếu đúng, đánh dấu ô xác nhận rồi bấm Lưu."), confirm=True, status=422)
+    except entry.Refused as exc:
+        return _entry_page(session, form, _note("bad", "Chưa lưu", str(exc)), status=422)
+    session["said"] = _note("ok" if saved["in_time"] else "late", "Đã lưu, kịp cho dự báo tiếp theo" if saved["in_time"] else "Đã lưu, không kịp cho dự báo đang chạy", saved["message"])
+    return RedirectResponse("./", 303)  # reloading the page does not send the entry again

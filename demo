@@ -67,6 +67,7 @@ Xem và kiểm tra
   study                  chạy lại các nghiên cứu Dev 2018 vào MLflow bàn làm việc
 
 Dữ liệu
+  entry on TÊN | off     bật trang nhập số liệu cho một người (hỏi mật khẩu), hoặc tắt; mặc định tắt
   backup [TỆP]           sao lưu nhất quán: kho SQLite, MLflow, Prefect + SHA-256 (data/backups/)
   restore TỆP            khôi phục từ bản sao lưu: đủ mọi phần hoặc không gì cả (hỏi xác nhận; --yes)
   key                    in khóa điều khiển Dev cho người trình bày
@@ -94,6 +95,7 @@ compose() {
     BLOODCAST_STORE_NAME="$(store_name)" \
     BLOODCAST_GIT_DIR="$(cd "$(git rev-parse --git-common-dir)" && pwd)" \
     docker compose --project-name "$PROJECT" --env-file "$SETTINGS" \
+    $([ -z "$(setting BLOODCAST_ENTRY_USERS)" ] || echo --profile entry) \
     -f docker-compose.yml -f docker-compose.demo.yml -f docker/compose.presenter.yml "$@"
 }
 
@@ -781,6 +783,27 @@ if n not in c or c[n].get('status') != 'approved':
   study)
     need_docker; need_settings; need_running mlflow-dev
     compose run --rm --no-deps -T api python tools/run_development_studies.py --tracking-uri http://mlflow-dev:5000
+    ;;
+  entry)
+    need_docker; need_settings
+    case "${1:-}" in
+      on)
+        [ -n "${2:-}" ] || fail "Dùng: ./demo entry on TÊN"
+        read -r -s -p "Mật khẩu cho $2 (ít nhất 10 ký tự): " PASSWORD; echo
+        LINE=$(printf '%s\n' "$PASSWORD" | compose run --rm --no-deps -T maintenance python -m bloodcast.ops.entry password "$2" | tail -n 1) \
+          || fail "Chưa bật trang nhập số liệu."
+        set_setting BLOODCAST_ENTRY_USERS "$LINE"
+        [ -n "$(setting ENTRY_PORT)" ] || set_setting ENTRY_PORT "$(( $(setting API_PORT) + 600 ))"
+        compose up -d --no-build --no-deps entry
+        wait_healthy entry || fail "Trang nhập số liệu chưa chạy. Xem ./demo logs entry."
+        echo "Trang nhập số liệu: http://127.0.0.1:$(setting ENTRY_PORT) (chỉ trên máy này; tắt bằng ./demo entry off)"
+        ;;
+      off)
+        compose rm --stop --force entry
+        set_setting BLOODCAST_ENTRY_USERS ""
+        ;;
+      *) fail "Dùng: ./demo entry on TÊN | off" ;;
+    esac
     ;;
   backup) need_docker; need_settings; do_backup "${1:-}" ;;
   seal) need_docker; need_settings; do_seal "$@" ;;

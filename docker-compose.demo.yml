@@ -61,6 +61,11 @@ services:
       mlflow-dev: {condition: service_healthy}
       bootstrap: {condition: service_completed_successfully}
 
+  entry:
+    environment:
+      OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}
+      BLOODCAST_DEVELOPMENT_MODE: ${BLOODCAST_DEVELOPMENT_MODE:-}
+
   dashboard:
     environment:
       BLOODCAST_PREFECT_URL: http://127.0.0.1:${PREFECT_PORT:-4200}

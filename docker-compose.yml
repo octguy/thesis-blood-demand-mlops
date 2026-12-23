@@ -236,6 +236,26 @@ services:
     depends_on: [prometheus]
     networks: [front]
 
+  # Trang nhập số liệu (./demo entry on TÊN). Tắt theo mặc định, cần đăng nhập, tách khỏi API và dashboard chỉ đọc.
+  entry:
+    <<: *app
+    profiles: ["entry"]
+    command: uvicorn bloodcast.entry_page:app --host 0.0.0.0 --port 8600
+    environment:
+      BLOODCAST_STORE_DIR: /ops
+      OPS_CONFIG: ${OPS_CONFIG:-configs/public/ops_zenodo_dev2018.yaml}
+      OPS_MODE: ${OPS_MODE:-replay}
+      BLOODCAST_ENTRY_USERS: ${BLOODCAST_ENTRY_USERS:-}   # trống: dịch vụ không khởi động
+    ports: ["127.0.0.1:${ENTRY_PORT:-8600}:8600"]
+    volumes:
+      - ops-data:/ops
+      - ./data/external/zenodo_procurement:/app/data/external/zenodo_procurement:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8600/health')"]
+      interval: 15s
+      retries: 8
+    networks: [entry]
+
   # Sao lưu và khôi phục (./demo backup, ./demo restore): chạy một lần, thấy cả ba volume dữ liệu. Không thuộc `up`.
   maintenance:
     <<: *app
@@ -253,11 +273,12 @@ services:
     networks: [prod, bench, front]
 
 # prod: Production (MLflow, Prefect, scheduler). bench: bàn làm việc ML. front: API, dashboard, giám sát. API không
-# thấy MLflow Production; scheduler không thấy bàn làm việc.
+# thấy MLflow Production; scheduler không thấy bàn làm việc. entry: trang nhập số liệu, không thấy dịch vụ nào khác.
 networks:
   prod:
   bench:
   front:
+  entry:
 
 volumes:
   prometheus-data:

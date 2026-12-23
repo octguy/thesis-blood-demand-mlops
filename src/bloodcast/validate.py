@@ -26,12 +26,13 @@ class DataValidationError(Exception):
 
 
 def validate(
-    data: SourceData, series: list[str], max_missing_days: int = 0, through=None
+    data: SourceData, series: list[str], max_missing_days: int = 0, through=None, exog_used: bool = True
 ) -> list[Check]:
     """max_missing_days: số ngày thiếu tối đa cho phép mỗi chuỗi (sẽ được điền ở bước sau, không chấm điểm).
     Ngày "không biết" (y rỗng, ví dụ ô số lượng trống khi chép sổ) được tính như ngày thiếu.
     Thiếu nhiều hơn mức này thì dừng.
-    through: ngày cuối đáng lẽ đã có số; ngày chưa nhận được ở cuối tệp cũng được tính là thiếu."""
+    through: ngày cuối đáng lẽ đã có số; ngày chưa nhận được ở cuối tệp cũng được tính là thiếu.
+    exog_used: False khi cấu hình không dùng biến ngoại sinh nào; ô thời tiết trống (ngày nhập tay) khi đó chỉ ghi nhận."""
     d = data.demand
     checks: list[Check] = []
 
@@ -115,7 +116,7 @@ def validate(
         exog_nulls = int(data.exog.isna().sum().sum())
         add(
             "exog_no_missing",
-            "ERROR",
+            "ERROR" if exog_used else "WARNING",
             exog_nulls == 0,
             f"{exog_nulls} giá trị rỗng trong biến ngoại sinh",
         )

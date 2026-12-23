@@ -2,6 +2,7 @@
 
 Each store has its own folder next to it, `<store_name>-data/`:
 - `received.csv`    the data file as it stood that night (written here when the configuration has `daily_feed: true`)
+- `entries.db`      the days entered or corrected by hand, never edited (ops/entry.py)
 - `.dvc/cache/`     every version of that file, by its DVC hash
 - `nights/`         one recipe per night: which data, model and calibration made its forecast (tools/restore_night.py)
 The folder is a DVC repository of its own, without a remote: `dvc push` of the project cannot reach it, and nothing in
@@ -10,10 +11,12 @@ it leaves this machine. It lies in the store's folder, so private data stays und
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -22,7 +25,7 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-from .. import sources
+from .. import privacy, sources
 from ..pipeline import _file_sha256
 
 
@@ -34,19 +37,99 @@ def folder(store_path: str | Path) -> Path:
 # --- 1. Ingest ------------------------------------------------------------------------------------------------------
 
 
-def receive(source: dict, target: Path, before) -> None:
-    """Write the upstream file as it could be read on the evening before `before`: header and rows of earlier days."""
+def upstream(config: str | Path) -> tuple[dict, dict, Path]:
+    """The operations settings, the source they read and the path of their store."""
+    ops = yaml.safe_load(Path(config).read_text(encoding="utf-8"))
+    source = yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))["source"]
+    if limit := ops.get("source_nrows"):
+        source["nrows"] = limit
+    store = Path(os.environ.get("BLOODCAST_STORE_DIR", ops["store_dir"])) / f"{ops['store_name']}.db"
+    privacy.check_output_dir(store.resolve().parent, source, config, ops["pipeline_config"])
+    return ops, source, store
+
+
+def entry_log(home: Path) -> sqlite3.Connection:
+    """The days entered by hand (ops/entry.py writes them), only ever added to. A NULL value means unknown, 0 is zero.
+    `reads` says which entries a night could see when it read its data."""
+    home.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(home / "entries.db", timeout=60, isolation_level=None)
+    con.row_factory = sqlite3.Row
+    con.execute("""CREATE TABLE IF NOT EXISTS entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, action TEXT NOT NULL,
+        emergency INTEGER, regular INTEGER, old_known INTEGER NOT NULL, old_emergency INTEGER, old_regular INTEGER,
+        reason TEXT, confirmed INTEGER NOT NULL, entered_by TEXT NOT NULL, entered_at TEXT NOT NULL,
+        dvc_md5 TEXT NOT NULL, file_sha256 TEXT NOT NULL, used_from TEXT NOT NULL)""")
+    con.execute("CREATE TABLE IF NOT EXISTS reads (id INTEGER PRIMARY KEY, night TEXT NOT NULL, last_entry INTEGER NOT NULL)")
+    return con
+
+
+def latest_entries(con: sqlite3.Connection, night) -> dict[str, tuple]:
+    """{day: (emergency, regular)} from the last entry of each day that the forecast for `night` may use;
+    (None, None) is a day marked unknown. An entry saved after a night read its data is not for that night, also when
+    the night is run again or the whole history is replayed from the start."""
+    rows = con.execute("SELECT * FROM entries WHERE used_from <= ? ORDER BY id", (str(pd.Timestamp(night).date()),))
+    return {r["day"]: (r["emergency"], r["regular"]) for r in rows}
+
+
+def merged(source: dict, entries: dict[str, tuple]) -> tuple[bytes, dict[pd.Timestamp, bytes]]:
+    """The header and {day: line} of the upstream file with the entered days in place. The upstream file is only read.
+    The last entry of a day stands, also when the upstream file has another value for it."""
     if source["name"] != "zenodo_platelet":
         raise ValueError("daily_feed needs a source with one line per day (zenodo_platelet)")
-    days = sources.load(source).exog.index  # one entry per line, in file order
-    count = int((days < pd.Timestamp(before)).sum())
-    if not count:
+    header, *lines = Path(source["path"]).read_bytes().splitlines(keepends=True)
+    rows = dict(zip(sources.load(source).exog.index, lines))  # one entry per line, in file order
+    names = header.decode("utf-8-sig").strip().split(",")
+    end = b"\r\n" if header.endswith(b"\r\n") else b"\n"
+    for text, (emergency, regular) in entries.items():
+        day = pd.Timestamp(text)
+        if emergency is None:
+            rows.pop(day, None)
+            continue
+        if day in rows:
+            cells = rows[day].rstrip(b"\r\n").decode().split(",")
+        else:  # the weather is not known here and stays empty; the model does not use it
+            marks = {sources.WEEKDAYS[(day.day_of_week + 1) % 7], sources.MONTHS[day.month - 1], f"Y{day.year}"}
+            if not marks <= set(names):
+                raise ValueError(f"The data file has no column for the year {day.year}")
+            cells = ["" if n in ("MaxTemp", "MinTemp", "rainy") else str(int(n in marks)) for n in names]
+        cells[names.index("D1")], cells[names.index("D2")] = str(emergency), str(regular)
+        rows[day] = ",".join(cells).encode() + end
+    return header, dict(sorted(rows.items()))
+
+
+def file_until(source: dict, entries: dict[str, tuple], before) -> bytes:
+    """The data file as it stands on the evening before `before`: header and the lines of earlier days."""
+    header, rows = merged(source, entries)
+    lines = [line for day, line in rows.items() if day < pd.Timestamp(before)]
+    if not lines:
         raise ValueError(f"The source has no day before {pd.Timestamp(before).date()}")
-    lines = Path(source["path"]).read_bytes().splitlines(keepends=True)
-    target.parent.mkdir(parents=True, exist_ok=True)
+    end = b"\r\n" if header.endswith(b"\r\n") else b"\n"
+    return header + b"".join(line if line.endswith(b"\n") else line + end for line in lines[:-1]) + lines[-1]
+
+
+def receive(source: dict, target: Path, before, night: bool = False, restart: bool = False) -> None:
+    """Write what is known on the evening before `before`: the upstream file and the days entered by hand.
+    `night`: the forecast for `before` is about to be made from it; entries saved later are not in it.
+    `restart`: the store starts again, so no night has read anything yet. The entries stay."""
+    with contextlib.closing(entry_log(target.parent)) as con:
+        con.execute("BEGIN IMMEDIATE")  # an entry is either saved before this, or knows that it came after
+        if restart:
+            con.execute("DELETE FROM reads")
+        entries = latest_entries(con, before)
+        content = file_until(source, entries, before)
+        if night:
+            con.execute("INSERT INTO reads (night, last_entry) SELECT ?, COALESCE(MAX(id), 0) FROM entries",
+                        (str(pd.Timestamp(before).date()),))
+        con.execute("COMMIT")
     partial = target.with_suffix(".part")
-    partial.write_bytes(b"".join(lines[: 1 + count]))
+    partial.write_bytes(content)
     partial.replace(target)
+
+
+def give_up(store_path: str | Path, night) -> None:
+    """The night stopped without a forecast: it has to read again, so what is entered now is in time for it."""
+    with contextlib.closing(entry_log(folder(store_path))) as con:
+        con.execute("DELETE FROM reads WHERE night = ?", (str(pd.Timestamp(night).date()),))
 
 
 # --- 2. What changed since the last night ---------------------------------------------------------------------------
@@ -113,14 +196,15 @@ def _repository(home: Path, cache: Path | None = None) -> None:
         (home / ".dvc" / "config").write_text(config, encoding="utf-8")
 
 
-def _cached(home: Path, md5: str) -> Path:
-    return home / ".dvc" / "cache" / "files" / "md5" / md5[:2] / md5[2:]
+def _cached(cache: Path, md5: str) -> Path:
+    return cache / "files" / "md5" / md5[:2] / md5[2:]
 
 
-def add_version(home: Path, path: str | Path, sha256: str) -> dict:
-    """Store the file a night is about to use as a DVC version. The same content is the same version."""
+def add_version(home: Path, path: str | Path, sha256: str, cache: Path | None = None) -> dict:
+    """Store the file a night is about to use as a DVC version. The same content is the same version.
+    `cache`: keep it among the versions of another folder."""
     path, home = Path(path), Path(home)
-    _repository(home)
+    _repository(home, cache)
     (home / ".gitignore").write_text("*\n", encoding="utf-8")  # the project's rules let *.dvc files through
     kept = home / f"received{path.suffix}"
     if path.resolve() != kept.resolve():
@@ -129,7 +213,7 @@ def add_version(home: Path, path: str | Path, sha256: str) -> dict:
         raise RuntimeError("The data file changed while the night was reading it. Run the night again.")
     pointer = home / f"{kept.name}.dvc"
     out = yaml.safe_load(pointer.read_text(encoding="utf-8"))["outs"][0] if pointer.exists() else {}
-    if hashlib.md5(kept.read_bytes()).hexdigest() != out.get("md5") or not _cached(home, out["md5"]).exists():
+    if hashlib.md5(kept.read_bytes()).hexdigest() != out.get("md5") or not _cached(cache or home / ".dvc" / "cache", out["md5"]).exists():
         _dvc(home, "add", kept.name)
         out = yaml.safe_load(pointer.read_text(encoding="utf-8"))["outs"][0]
     return {"dvc_md5": out["md5"], "size": out["size"], "sha256": sha256, "file": kept.name}
