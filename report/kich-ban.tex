@@ -7,6 +7,10 @@
 \newcommand{\todo}[1]{{\color{red!75!black}\textbf{[TODO]} #1}}
 % Kết quả chưa có: diễn tập 2018, lần chạy 2019, gói phát hành
 \newcommand{\cho}[1]{{\color{blue!75!black}\textbf{[CHỜ KẾT QUẢ]} #1}}
+\newcommand{\so}[1]{\ifcsname so@#1\endcsname\csname so@#1\endcsname\else\errmessage{Khong co so lieu #1}\fi}
+\InputIfFileExists{generated/so-lieu}{}{}
+% \coso{2019}{câu có số}{chỗ chờ}: dùng câu có số khi đã sinh số liệu của năm đó.
+\makeatletter\newcommand{\coso}[1]{\ifcsname so@#1/seal\endcsname\expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi}\makeatother
 \newcommand{\trang}[3]{\par\vspace{8pt}\pagebreak[2]{\large\bfseries Slide #1. #2}\hfill{\small #3}\par\nopagebreak}
 \newcommand{\lam}[1]{\par{\small\color{black!60}\textit{(#1)}}\par}
 % \hoi{câu hỏi}{trả lời}{bằng chứng}
@@ -61,15 +65,15 @@ Hệ thống phát hiện được vấn đề mà không khắc phục kịp. M
 Với Ridge, chính sách đang dùng có pinball 3,976, lịch 90 ngày là 3,984. Chênh lệch là 0,2 phần trăm và khoảng tin cậy chứa 0, nên em không kết luận được chính sách thích ứng tốt hơn. Em giữ nó theo quy tắc đặt trước, vì nó không kém lịch quá 1 phần trăm.
 Hiệu chỉnh đưa độ phủ từ 76 lên gần 80 phần trăm, nhưng không làm pinball giảm.
 
-\cho{đọc kết quả diễn tập 2018}
+\coso{2018}{Diễn tập năm 2018 chạy đủ \so{2018/nights} trên \so{2018/planned} đêm, và chương trình kiểm chứng đạt \so{2018/pass} phép.}{\cho{đọc kết quả diễn tập 2018}}
 
 \trang{11}{Phát lại 2019}{75 giây}
-\cho{đọc kết quả 2019: chất lượng dự báo, các cặp so sánh, cảnh báo và quyết định}
+\coso{2019}{Năm 2019, chính sách đang dùng có pinball \so{2019/adaptive_6_retry/pinball}, lịch 90 ngày \so{2019/scheduled/pinball}, giữ nguyên \so{2019/fixed/pinball} và MA7 \so{2019/ma7/pinball}. Độ phủ của chính sách đang dùng là \so{2019/adaptive_6_retry/coverage} phần trăm. Hệ thống xét ứng viên \so{2019/gates} lần và thay mô hình \so{2019/promotions} lần. \cho{câu diễn giải các cặp so sánh}}{\cho{đọc kết quả 2019: chất lượng dự báo, các cặp so sánh, cảnh báo và quyết định}}
 \lam{nêu cả kết quả bất lợi. Nhắc lại đây là phát lại nhanh, không phải một năm hoạt động thật}
 
 \trang{12}{Kiểm chứng và tái lập}{60 giây}
 Mỗi đêm lưu đủ đầu vào và nguồn gốc. Một chương trình viết riêng, không dùng mã của hệ thống, tính lại lịch sử qua 19 phép kiểm tra. Các mô hình cũng được huấn luyện lại từ dữ liệu gốc rồi so với số đã lưu.
-\cho{kết luận kiểm chứng}
+\coso{2019}{Với năm 2019, chương trình kết luận \texttt{COMPLETE}, đạt \so{2019/pass} phép.}{\cho{kết luận kiểm chứng}}
 
 Điều này cho biết lịch sử đúng với quy trình. Nó không cho biết dự báo đủ tốt cho bệnh viện.
 
@@ -118,8 +122,8 @@ Em đã thử thêm bốn phân tích. Không phân tích nào cho lý do đổi
 \begin{description}[style=nextline,leftmargin=.6cm]
 \hoi{Năm 2019 có phải tập kiểm tra độc lập không?}{Không. Một backtest và một lượt phát lại đã được xem ngày 06/12/2026. Đây là phát lại theo giao thức cố định.}{phần đầu \code{configs/public/ops\_zenodo\_prod2019.yaml}; commit \code{bebdd04}, \code{bb19072}, \code{7d37a41}; báo cáo Mục 6.1}
 \hoi{Đã chạy production thật chưa?}{Chưa. Đây là dữ liệu thật của năm 2019 được phát lại nhanh, không phải hệ thống hoạt động tại bệnh viện trong một năm.}{báo cáo Mục 6.1; gói 2019, thời gian thật của từng lượt chạy}
-\hoi{Kết quả 2019 ra sao?}{\cho{kết quả chính và khoảng tin cậy năm 2019}}{gói 2019, \code{evaluation/}; MLflow Production}
-\hoi{Làm sao biết số liệu không bị sửa?}{Chương trình kiểm chứng tính lại dự báo, điểm và quyết định từ dữ liệu gốc. Gói có mã băm từng tệp. Mã băm chỉ phát hiện sửa đổi sau khi đóng gói, nên cần gửi mã băm cho một người khác giữ. \cho{kết luận kiểm chứng}}{\code{tools/verify\_production.py}; gói 2019, \code{verify.txt} và \code{SHA256SUMS}}
+\hoi{Kết quả 2019 ra sao?}{\coso{2019}{Pinball phục vụ của chính sách đang dùng là \so{2019/adaptive_6_retry/pinball}. So với lịch, chênh lệch là $\so{2019/adaptive_6_retry-scheduled}$, khoảng tin cậy 95 phần trăm $\so{2019/adaptive_6_retry-scheduled/14}$. Lịch so với giữ nguyên: $\so{2019/scheduled-fixed}$, khoảng $\so{2019/scheduled-fixed/14}$. Số âm nghĩa là phương án nêu trước tốt hơn.}{\cho{kết quả chính và khoảng tin cậy năm 2019}}}{gói 2019, \code{evaluation/}; MLflow Production}
+\hoi{Làm sao biết số liệu không bị sửa?}{Chương trình kiểm chứng tính lại dự báo, điểm và quyết định từ dữ liệu gốc. Gói có mã băm từng tệp. Mã băm chỉ phát hiện sửa đổi sau khi đóng gói, nên cần gửi mã băm cho một người khác giữ. \coso{2019}{Gói 2019 được kết luận \texttt{COMPLETE}, đạt \so{2019/pass} phép.}{\cho{kết luận kiểm chứng}}}{\code{tools/verify\_production.py}; gói 2019, \code{verify.txt} và \code{SHA256SUMS}}
 \hoi{Người khác có chạy lại được không?}{Lượt phát lại năm 2018 với Ridge đã được chạy lại trên một máy ARM và hai máy x86-64. Mọi dự báo khớp trong biên $10^{-8}$, và các quyết định mô hình giống nhau. Năm 2019 và phiên bản thư viện khác chưa đo. \cho{kết quả tái lập từ gói}}{\code{docs/tai-lap.md}; \code{reports/zenodo\_reference\_2018.csv}; \code{tools/reproduce\_run.py}}
 \end{description}
 

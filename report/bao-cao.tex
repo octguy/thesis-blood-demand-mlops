@@ -40,6 +40,8 @@
 % Số trong câu chữ lấy từ gói đã niêm phong: \so{2019/adaptive_6_retry/pinball}. Tên sai làm việc biên dịch dừng lại.
 \newcommand{\so}[1]{\ifcsname so@#1\endcsname\csname so@#1\endcsname\else\errmessage{Khong co so lieu #1}\fi}
 \InputIfFileExists{generated/so-lieu}{}{}
+% \coso{2019}{câu có số}{chỗ chờ}: dùng câu có số khi đã sinh số liệu của năm đó.
+\makeatletter\newcommand{\coso}[1]{\ifcsname so@#1/seal\endcsname\expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi}\makeatother
 % Bảng sinh từ gói; khi chưa có gói thì hiện chỗ chờ.
 \newcommand{\bang}[2]{\IfFileExists{generated/#1.tex}{\input{generated/#1}}{\cho{#2}}}
 \newcommand{\hinh}[4][0.95]{\begin{figure}[H]\centering
@@ -381,7 +383,7 @@ Chính sách của Production là \code{adaptive\_6\_retry}. Một lần xét b�
 \item \textbf{Theo cảnh báo:} thực tế vượt cận trên phục vụ ít nhất 6 ngày trong 28 ngày gần nhất, cảnh báo vừa mở, và đã đủ 14 ngày kể từ lần xét trước.
 \item \textbf{Thử lại:} cảnh báo trên vẫn mở, đã đủ 14 ngày kể từ lần xét trước, không có ứng viên đang chạy song song, và tự động hóa không bị tạm dừng.
 \end{itemize}
-Phần thử lại được thêm ngày 22/12/2026. Trước đó, một cảnh báo bị chặn đúng đêm đầu tiên, ví dụ do đang chạy song song, sẽ không bao giờ được xét lại. Trong lượt phát lại 2018 cũ bằng gradient boosting, phần thử lại không lần nào được kích hoạt, nên năm 2018 không cho biết nó có lợi hay có hại. Khi phát lại chính sách trên năm 2018 với Ridge, kết quả cũng vậy: phần thử lại không được kích hoạt lần nào, và dự báo trùng hoàn toàn với chính sách không có phần này. \cho{số lần thử lại trong diễn tập 2018 và trong lần chạy 2019}.
+Phần thử lại được thêm ngày 22/12/2026. Trước đó, một cảnh báo bị chặn đúng đêm đầu tiên, ví dụ do đang chạy song song, sẽ không bao giờ được xét lại. Trong lượt phát lại 2018 cũ bằng gradient boosting, phần thử lại không lần nào được kích hoạt, nên năm 2018 không cho biết nó có lợi hay có hại. Khi phát lại chính sách trên năm 2018 với Ridge, kết quả cũng vậy: phần thử lại không được kích hoạt lần nào, và dự báo trùng hoàn toàn với chính sách không có phần này. \coso{2018}{Trong diễn tập 2018, phần thử lại được kích hoạt \so{2018/retries} lần.}{\cho{số lần thử lại trong diễn tập 2018}.} \coso{2019}{Trong lần chạy 2019, phần này được kích hoạt \so{2019/retries} lần.}{\cho{số lần thử lại trong lần chạy 2019}.}
 
 Mọi lần xét, kể cả lần không qua cổng, đều đặt lại mốc 90 ngày. Khoảng cách tối thiểu 14 ngày được đặt theo quy ước, chưa có căn cứ.
 
@@ -723,7 +725,11 @@ Diễn tập chạy trọn quy trình Production trên năm 2018 bằng đúng m
 
 \bang{2018-canh-bao}{bảng cảnh báo trong diễn tập 2018 với Ridge}
 
-\cho{độ phủ, sai số và quyết định trong tháng 12/2018 của diễn tập, đặt cạnh Mục~\ref{sec:cu} và Mục~\ref{sec:thang12ridge}}
+\bang{cuoi-nam}{độ phủ và sai số trong tháng 12/2018 của diễn tập, đặt cạnh Mục~\ref{sec:cu} và Mục~\ref{sec:thang12ridge}}
+
+\coso{2018}{Diễn tập đạt cả ba điều kiện: đủ \so{2018/nights} đêm, đạt \so{2018/pass} trên 19 phép kiểm tra, và khôi phục thử thành công. Bộ lập lịch bị dừng ở đêm 180 rồi tự chạy tiếp. Đêm đang dở được chạy lại, và cả hai lần chạy đều còn trong lịch sử.
+
+Các con số tháng 12 của diễn tập trùng với lượt phát lại ở Mục~\ref{sec:thang12ridge}. Bảng~\ref{tab:cuoi-nam} cho thấy giới hạn chính của hệ thống trong năm 2018: khi nhu cầu tăng, độ phủ giảm từ \so{2018/truoc/coverage}\% xuống \so{2018/thang12/coverage}\%. Giám sát phát hiện việc này vào ngày 17/12. Ở lượt cũ bằng gradient boosting, cổng chất lượng từ chối ứng viên ngày 18/12 vì ứng viên kém champion 8.3\%. Với Ridge, ứng viên cùng ngày tốt hơn champion 0.2\% nên qua cổng, nhưng phải chạy song song 14 ngày và chưa thay được mô hình trước khi hết năm. Như vậy, ở cả hai lượt, hệ thống không khắc phục kịp trong tháng 12. Kiểm chứng và tái lập chỉ cho biết lịch sử được ghi đúng và chạy lại được. Chúng không cho biết dự báo đủ tin cậy cho bệnh viện.}{}
 
 \section{Phân tích bổ sung trên năm 2018}\label{sec:bosung}
 Báo cáo tiến độ ngày 20/12/2026 nêu bốn phân tích nằm ngoài quy trình chính. Phương pháp được viết và commit trước khi chạy (\code{docs/phan-tich-bo-sung-2018.md}, commit \code{f75413f}). Năm 2018 khi đó đã được xem nhiều lần, nên đây là phân tích thăm dò. Không kết quả nào làm đổi mô hình, chính sách hay tham số. Trong mục này, chênh lệch dương nghĩa là kém hơn, và khoảng tin cậy 95\% dùng khối 14 ngày.
@@ -756,7 +762,7 @@ Quy tắc đang dùng đếm số ngày vượt cận trên. Quy tắc thử ngh
 Lần chạy này là một \textbf{phát lại Production theo giao thức cố định}. Hệ thống nhận dữ liệu thật của năm 2019 theo từng ngày, đúng thứ tự, và mỗi đêm là một lượt chạy riêng của Prefect. Có ba điều lần chạy này không chứng minh:
 \begin{itemize}
 \item \textbf{Không phải kiểm tra trên dữ liệu chưa thấy.} Ngày 06/12/2026, một backtest và một lượt phát lại năm 2019 với chính sách cũ hơn đã được chạy và xem kết quả (commit \code{bebdd04}, \code{bb19072}, \code{7d37a41}). Các tham số hiện tại được chọn trên năm 2018, nhưng không thể loại trừ hoàn toàn ảnh hưởng của việc đã xem.
-\item \textbf{Không phải một năm hoạt động thật.} Theo giao thức, mỗi ngày dữ liệu được chạy trong 20 đến 30 giây, nên lần chạy không cho biết hệ thống có ổn định trong một năm hay không.
+\item \textbf{Không phải một năm hoạt động thật.} Theo giao thức, mỗi ngày dữ liệu được chạy trong 20 giây, nên lần chạy không cho biết hệ thống có ổn định trong một năm hay không.
 \item \textbf{Không phải bằng chứng cho bệnh viện của đề tài.} Dữ liệu đến từ một bệnh viện khác. Chưa có căn cứ để coi mức nhu cầu và cách vận hành của hai nơi là giống nhau.
 \end{itemize}
 
@@ -766,13 +772,13 @@ Giao thức được cố định trước đêm đầu tiên:
 \item Mô hình, biến, hiệu chỉnh, ngưỡng và chính sách lấy từ kết quả năm 2018. Không chỉnh gì theo kết quả năm 2019.
 \item Kho Production bắt đầu trống. Bước khởi tạo đo mức tham chiếu trên năm 2018 rồi huấn luyện v1.
 \item Cả năm chạy trên một commit và một image. Trong lúc chạy không tạm dừng, không quay về và không đề xuất ứng viên.
-\item Nhịp chạy là 20 giây mỗi đêm, hoặc 30 giây nếu đo được rằng một đêm cần lâu hơn. Diễn tập và lần chạy 2019 dùng cùng một nhịp.
+\item Nhịp chạy là 20 giây mỗi đêm, không đổi giữa chừng. Diễn tập và lần chạy 2019 dùng cùng một nhịp.
 \item Nếu lỗi hạ tầng, sửa hạ tầng rồi chạy tiếp. Nếu lỗi mã nguồn, dừng lại, ghi lý do và công bố.
 \item Kết quả được báo cáo dù chính sách thích ứng thắng hay thua.
 \end{itemize}
 Hai điểm được chấp nhận trước. Khoảng cách 14 ngày giữa hai lần xét không có căn cứ. Quy tắc giới hạn thời gian chạy song song ở 28 ngày lịch, từng được dự kiến, không được đưa vào: năm 2019 chỉ thiếu một ngày nên giới hạn này không thể xảy ra.
 
-\bang{2019-phat-hanh}{mã commit, nhãn phiên bản, mã băm cấu hình và dữ liệu của lần chạy 2019}
+\bang{2019-phat-hanh}{mã commit, image, mã băm cấu hình và dữ liệu của lần chạy 2019}
 
 \section{Cách đánh giá}
 Lịch sử Production được so với ba phương án trên cùng các ngày: huấn luyện lại theo lịch, giữ nguyên mô hình, và MA7 kèm phân vị phần dư. Hai phương án đầu được phát lại bằng cùng cấu hình trong kho tạm riêng. Có 364 ngày được chấm, vì ngày 01/03/2019 thiếu số thực. Giám sát hằng đêm có 363 ngày, vì số thực của ngày cuối cùng chỉ đến sau đêm cuối.
@@ -801,7 +807,7 @@ Hai cặp so sánh chính là theo lịch so với giữ nguyên, và Adaptive 6
 \section{Kiểm chứng và gói bằng chứng}
 Sau khi chạy xong, lịch sử được kiểm chứng, đóng gói và ghi mã băm. Gói dự kiến gồm lịch sử xuất ra, bản ghi MLflow, lịch sử Prefect, nhật ký, cấu hình, dữ liệu công khai, thông tin môi trường, image, mã nguồn, báo cáo kiểm chứng, phần đánh giá và tệp \code{SHA256SUMS}.
 
-\cho{kết luận kiểm chứng 2019: số phép đạt trên 19, số đêm, kết quả huấn luyện lại}
+\coso{2019}{Chương trình kiểm chứng kết luận \code{COMPLETE} cho năm 2019, đạt \so{2019/pass} phép kiểm tra, đủ \so{2019/nights} trên \so{2019/planned} đêm.}{\cho{kết luận kiểm chứng 2019: số phép đạt trên 19, số đêm}} \cho{kết quả huấn luyện lại từ gói 2019}
 
 \cho{kết quả một người khác tái lập từ gói bằng chứng}
 
@@ -811,13 +817,13 @@ Sau khi chạy xong, lịch sử được kiểm chứng, đóng gói và ghi m�
 % ---------- 7 ----------
 \chapter{Kết luận và hướng phát triển}\label{ch:ketluan}
 \section{Đối chiếu với mục tiêu}
-\begin{table}[H]\caption{Những gì đã có và những gì còn chờ}\label{tab:muctieu}\small
+\begin{table}[H]\caption{Đối chiếu mục tiêu với kết quả}\label{tab:muctieu}\small
 \begin{tabularx}{\linewidth}{@{}p{4.2cm} Y Y@{}}\toprule
-Mục tiêu & Đã có & Còn chờ\\\midrule
-Dự báo trung vị và khoảng 80\% & Mô hình, hiệu chỉnh và trang web. Phát lại 2018 với Ridge: pinball phục vụ 3.976, độ phủ 80.0\% & \cho{độ phủ và pinball năm 2019}\\[3pt]
-Theo dõi và cảnh báo & Năm quy tắc, bảng Grafana. Với Ridge, cảnh báo vượt cận trên mở ngày 17/12/2018, trong đợt tăng tháng 12 & \cho{cảnh báo trong diễn tập 2018 và năm 2019}\\[3pt]
-Thay mô hình có kiểm soát & Cổng chất lượng và chạy song song, có ghi cả lần từ chối. Phát lại 2018 với Ridge: 5 lần xét, 4 lần thay mô hình & \cho{quyết định trong diễn tập 2018 và năm 2019}\\[3pt]
-Kiểm tra và tái lập được & Chương trình kiểm chứng 19 phép và công cụ huấn luyện lại & \cho{kết luận kiểm chứng 2018 và 2019}\\\bottomrule
+Mục tiêu & Đã có & Diễn tập 2018 và năm 2019\\\midrule
+Dự báo trung vị và khoảng 80\% & Mô hình, hiệu chỉnh và trang web. Phát lại 2018 với Ridge: pinball phục vụ 3.976, độ phủ 80.0\% & \coso{2019}{Năm 2019: pinball phục vụ \so{2019/adaptive_6_retry/pinball}, độ phủ \so{2019/adaptive_6_retry/coverage}\%}{\cho{độ phủ và pinball năm 2019}}\\[3pt]
+Theo dõi và cảnh báo & Năm quy tắc, bảng Grafana. Với Ridge, cảnh báo vượt cận trên mở ngày 17/12/2018, trong đợt tăng tháng 12 & \coso{2018}{Diễn tập 2018: \so{2018/alert/upper_misses/episodes} đợt vượt cận trên.}{\cho{cảnh báo trong diễn tập 2018}} \coso{2019}{Năm 2019: \so{2019/alert/upper_misses/episodes} đợt}{\cho{cảnh báo năm 2019}}\\[3pt]
+Thay mô hình có kiểm soát & Cổng chất lượng và chạy song song, có ghi cả lần từ chối. Phát lại 2018 với Ridge: 5 lần xét, 4 lần thay mô hình & \coso{2018}{Diễn tập 2018: \so{2018/gates} lần xét, \so{2018/promotions} lần thay.}{\cho{quyết định trong diễn tập 2018}} \coso{2019}{Năm 2019: \so{2019/gates} lần xét, \so{2019/promotions} lần thay}{\cho{quyết định năm 2019}}\\[3pt]
+Kiểm tra và tái lập được & Chương trình kiểm chứng 19 phép và công cụ huấn luyện lại & \coso{2018}{Diễn tập 2018: \code{COMPLETE}, đạt \so{2018/pass} phép.}{\cho{kết luận kiểm chứng 2018}} \coso{2019}{Năm 2019: \code{COMPLETE}, đạt \so{2019/pass} phép}{\cho{kết luận kiểm chứng 2019}}\\\bottomrule
 \end{tabularx}\end{table}
 
 Kết quả rõ nhất ở thời điểm này là việc chọn mô hình: trên năm 2018, bốn mô hình tuyến tính với hai biến có pinball thấp hơn ba mô hình cây, trong đó có loại mô hình được dùng ban đầu. Bốn mô hình tuyến tính gần như ngang nhau. Việc so sánh có hệ thống đã sửa một lựa chọn chủ quan.

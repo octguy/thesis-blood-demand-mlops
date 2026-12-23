@@ -21,6 +21,10 @@
 \definecolor{cho}{HTML}{1D4ED8}
 \newcommand{\cho}[1]{{\color{cho}\textbf{[CHỜ KẾT QUẢ]} #1}}
 
+\newcommand{\kq}[1]{\ifcsname so@#1\endcsname\csname so@#1\endcsname\else\errmessage{Khong co so lieu #1}\fi}
+\InputIfFileExists{generated/so-lieu}{}{}
+% \coso{2019}{câu có số}{chỗ chờ}: dùng câu có số khi đã sinh số liệu của năm đó.
+\makeatletter\newcommand{\coso}[1]{\ifcsname so@#1/seal\endcsname\expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi}\makeatother
 \newcommand{\so}[2]{{\color{lam}\fontsize{26}{28}\selectfont\bfseries #1}\par{\small #2}\par}
 \newcommand{\anh}[2][]{\fcolorbox{black!15}{white}{\includegraphics[#1]{#2}}}
 \begin{document}
@@ -161,14 +165,20 @@ Lịch + 6 ngày vượt (đang dùng) & 3.976 & 80.0 & 42\\\bottomrule
 \item Lịch so với giữ nguyên: $-0.038$, khoảng $[-0.101,\,0.005]$, cũng chứa 0.
 \item Hiệu chỉnh đưa độ phủ từ 76.4\% lên 79.7\%, không giảm pinball.
 \end{itemize}
-{\small\cho{diễn tập 2018: số đêm, lần thử lại, kết luận kiểm chứng}}
+{\small\coso{2018}{Diễn tập 2018: \kq{2018/nights} trên \kq{2018/planned} đêm, \kq{2018/failed} lần lỗi và \kq{2018/interrupted} lần bị ngắt đã được chạy lại, kiểm chứng \texttt{COMPLETE}, đạt \kq{2018/pass} phép.}{\cho{diễn tập 2018: số đêm, lần thử lại, kết luận kiểm chứng}}}
 \end{frame}
 
-\begin{frame}{Kết quả phát lại Production 2019}\nguon{sẽ sinh từ gói kết quả đã kiểm chứng}
+\begin{frame}{Kết quả phát lại Production 2019}\nguon{\coso{2019}{gói 2019, mã băm \kq{2019/seal}}{sẽ sinh từ gói kết quả đã kiểm chứng}}
 \vspace{.1cm}
-\cho{bảng Adaptive 6 có thử lại, theo lịch, giữ nguyên và MA7}\par\vspace{.4cm}
-\cho{khoảng tin cậy của các cặp so sánh}\par\vspace{.4cm}
-\cho{cảnh báo và quyết định mô hình, gồm cả lần bị từ chối}\par\vspace{.6cm}
+\coso{2019}{{\centering\small\begin{tabular}{@{}lrrrr@{}}\toprule
+Phương án & Pinball phục vụ & MAE & Độ phủ (\%) & Ngày vượt cận trên\\\midrule
+Adaptive 6 có thử lại (đang dùng) & \kq{2019/adaptive_6_retry/pinball} & \kq{2019/adaptive_6_retry/mae} & \kq{2019/adaptive_6_retry/coverage} & \kq{2019/adaptive_6_retry/above}\\
+Theo lịch 90 ngày & \kq{2019/scheduled/pinball} & \kq{2019/scheduled/mae} & \kq{2019/scheduled/coverage} & \kq{2019/scheduled/above}\\
+Giữ nguyên mô hình & \kq{2019/fixed/pinball} & \kq{2019/fixed/mae} & \kq{2019/fixed/coverage} & \kq{2019/fixed/above}\\
+MA7 kèm phân vị phần dư & \kq{2019/ma7/pinball} & \kq{2019/ma7/mae} & \kq{2019/ma7/coverage} & \kq{2019/ma7/above}\\\bottomrule
+\end{tabular}\par}}{\cho{bảng Adaptive 6 có thử lại, theo lịch, giữ nguyên và MA7}}\par\vspace{.4cm}
+{\small\coso{2019}{Số âm: phương án nêu trước tốt hơn. Theo lịch so với giữ nguyên: $\kq{2019/scheduled-fixed}$, khoảng tin cậy 95\% $\kq{2019/scheduled-fixed/14}$. Adaptive 6 có thử lại so với lịch: $\kq{2019/adaptive_6_retry-scheduled}$, khoảng $\kq{2019/adaptive_6_retry-scheduled/14}$.}{\cho{khoảng tin cậy của các cặp so sánh}}}\par\vspace{.4cm}
+{\small\coso{2019}{Cảnh báo vượt cận trên: \kq{2019/alert/upper_misses/episodes} đợt. Xét ứng viên \kq{2019/gates} lần: \kq{2019/gate_fail} lần không qua cổng, \kq{2019/rejections} lần bị loại khi chạy song song, \kq{2019/promotions} lần thay mô hình.}{\cho{cảnh báo và quyết định mô hình, gồm cả lần bị từ chối}}}\par\vspace{.6cm}
 Kết quả được báo cáo dù chính sách thích ứng thắng hay thua. Đây là phát lại nhanh, không phải một năm hoạt động thật.
 \end{frame}
 
@@ -180,7 +190,7 @@ Kết quả được báo cáo dù chính sách thích ứng thắng hay thua. �
 \column{.31\textwidth}
 \textbf{Tái lập}\par\vspace{.2cm}{\small Huấn luyện lại từ dữ liệu gốc rồi so với số đã lưu, biên $10^{-8}$.}
 \end{columns}\vspace{.8cm}
-\cho{kết luận kiểm chứng 2018 và 2019}\par\vspace{.35cm}
+\coso{2018}{Diễn tập 2018: \texttt{COMPLETE}, đạt \kq{2018/pass} phép.}{\cho{kết luận kiểm chứng 2018}} \coso{2019}{Năm 2019: \texttt{COMPLETE}, đạt \kq{2019/pass} phép.}{\cho{kết luận kiểm chứng 2019}}\par\vspace{.35cm}
 {\small Đã chạy lại năm 2018 với Ridge trên ARM và x86-64, dự báo và quyết định đều khớp. Tái lập được không có nghĩa là dự báo đủ tin cậy cho bệnh viện.}
 \end{frame}
 
