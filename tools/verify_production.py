@@ -494,14 +494,17 @@ TRACED = ("target_date", "role", "model_version", "flow_run_id", "attempt_id")
 
 
 def forecast_traces(uri: str, ids: list[str]) -> dict[str, dict]:
-    """{trace ID: which forecast its inference span names} for the IDs that MLflow holds. Same two kinds of `uri`."""
+    """{trace ID: which forecast its inference span names} for the IDs that MLflow holds. Same two kinds of `uri`.
+    Nothing is named by a trace without exactly one such span that ended well."""
+    ids = list(dict.fromkeys(ids))  # two forecasts may wrongly share one: that is reported by the caller
     spans: dict[str, list] = {}
     if uri.startswith("sqlite:///"):
         con = sqlite3.connect(f"file:{uri.removeprefix('sqlite:///')}?mode=ro", uri=True)
         for i in ids:
             for (content,) in con.execute("SELECT content FROM spans WHERE trace_id = ? AND name = 'forecast inference'", (i,)):
-                span = json.loads(content)
-                spans.setdefault(i, []).append({k: json.loads(v) for k, v in span["attributes"].items() if k in TRACED})
+                span, found = json.loads(content), spans.setdefault(i, [])
+                if (span.get("status") or {}).get("code") == "STATUS_CODE_OK":
+                    found.append({k: json.loads(v) for k, v in span["attributes"].items() if k in TRACED})
     else:
         for start in range(0, len(ids), 50):
             query = urllib.parse.urlencode({"trace_ids": ids[start:start + 50]}, doseq=True)
@@ -509,7 +512,7 @@ def forecast_traces(uri: str, ids: list[str]) -> dict[str, dict]:
                 for trace in json.load(r).get("traces", []):
                     spans[trace["trace_info"]["trace_id"]] = [
                         {a["key"]: a["value"].get("string_value") for a in s["attributes"] if a["key"] in TRACED}
-                        for s in trace.get("spans", []) if s["name"] == "forecast inference"]
+                        for s in trace.get("spans", []) if s["name"] == "forecast inference" and (s.get("status") or {}).get("code") == "STATUS_CODE_OK"]
     return {i: found[0] if len(found) == 1 else {} for i, found in spans.items()}
 
 
@@ -529,15 +532,17 @@ def check_traces(R, data, ops, uri):
     ids = [r["trace_id"] for r in rows if said(r["trace_id"])]
     traces = forecast_traces(uri, ids) if uri else {}
     seen = {}
+    for r in rows:  # before what the traces say: a shared one is wrong for at least one of its forecasts
+        if said(r["trace_id"]) and seen.setdefault(r["trace_id"], r) is not r:
+            other = seen[r["trace_id"]]
+            R.fail(name, f"{r['target_date']}: the {r['role']} forecast names the trace of another forecast "
+                         f"({other['target_date']} {other['role']})")
     for r in rows:
         where, trace = f"{r['target_date']}: the {r['role']} forecast", r["trace_id"]
         if not said(trace):
             if kept:
                 R.fail(name, f"{where} has no trace")
             continue
-        if trace in seen:
-            R.fail(name, f"{where} names the trace of another forecast ({seen[trace]})")
-        seen[trace] = f"{r['target_date']} {r['role']}"
         if uri and trace not in traces:
             if kept:
                 R.fail(name, f"{where}: its trace {trace} is not in MLflow")
