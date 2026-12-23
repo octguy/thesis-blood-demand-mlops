@@ -12,3 +12,4 @@ Giờ trong tệp này là giờ thật, UTC. Giao thức: `docs/giao-thuc-2019.
 | 23/12/2026 | Tái lập chỉ từ gói trên máy chủ (ARM): 19 trên 19, ba tệp so sánh trùng từng byte | |
 | 23/12/2026 09:27 | Tái lập chỉ từ gói trên máy x86-64: 19 trên 19, sai lệch lớn nhất 7.11e-14 | Gói và bản sao lưu đã chép sang máy này, khớp mã băm |
 | 23/12/2026 | Đặt tag `prod2019-results-v1` ở máy, chưa đẩy lên GitHub | |
+| 23/12/2026 10:30 | Sau khi niêm phong: kiểm tra từng ô trên các trang, tìm thấy và sửa khoảng ngày mặc định của bảng Dev | Khởi động lại riêng container Grafana, cùng image. Kho vận hành, gói và tag giữ nguyên. Chi tiết: `docs/kiem-tra-man-hinh.md` |
