@@ -733,11 +733,53 @@ def check_details(R, details, refit, start, last):
     R.note(name, f"{len(stored)} nights, {len(mine)} features each")
 
 
-def check_release(R, runs, registry, names, data, state, cfg_files, source, commits):
+def files_by_night(source: Path, days) -> dict:
+    """{SHA-256: (rows, last day)} of the file as it stood after each listed day: its header and the rows so far."""
+    lines = source.read_bytes().splitlines(keepends=True)
+    digest, out = hashlib.sha256(lines[0]), {}
+    for i, day in enumerate(days, 1):
+        digest.update(lines[i])
+        out[digest.copy().hexdigest()] = (i, day)
+    return out
+
+
+def check_versions(R, name, versions, received, start, last):
+    """With a growing file, the version of every night is the source up to the day before it, and nothing else."""
+    if versions is None:
+        return R.fail(name, "the data file grows, but the export has no data_versions table")
+    stored = {r["forecast_date"]: r for r in versions.to_dict("records")}
+    if len(stored) != len(versions):
+        return R.fail(name, "data_versions has more than one row for a night")
+    odd = [r["forecast_date"] for r in stored.values()
+           if any(json.loads(r[k]) for k in ("late_days", "changed_days", "removed_days") if said(r[k]))]
+    if odd:
+        return R.fail(name, f"past days arrived late or changed (first on the night of {min(odd)}); the source given here "
+                            "is one file, so it cannot show what the nights before that knew")
+    nights = [str(d.date()) for d in pd.date_range(start, last)]
+    extra = sorted(set(stored) - set(nights))
+    if extra:
+        return R.fail(name, f"{extra[0]}: a data version of a night outside the history")
+    by_rows = {rows: (sha, day) for sha, (rows, day) in received.items()}
+    listed = [day for _, day in received.values()]
+    for night in nights:
+        if night not in stored:
+            return R.fail(name, f"{night}: no data version for this night")
+        rows = sum(day < pd.Timestamp(night) for day in listed)
+        sha, day = by_rows[rows]
+        got = stored[night]
+        for key, value in (("file_sha256", sha), ("row_count", rows), ("last_data_date", str(day.date()))):
+            if got[key] != value:
+                return R.fail(name, f"{night}: {key} stored {got[key]!r}, the source before that night gives {value!r}")
+    R.note(name, f"{len(nights)} data versions equal the source before each night")
+
+
+def check_release(R, runs, registry, names, data, state, cfg_files, source, commits, received=None):
     """Every decision of the history must have its own Production run, and every such run a real, clean release.
     `registry` ({version: run ID}) says which training run made each version; a tag or a list in the store does not.
 
     The history (events) is the list of what must exist; a run that matches no event proves nothing.
+    `received` (files_by_night) is given when the data file grows by a day per night: a run may then name any earlier
+    state of the source, but never one that holds its own day or a later one.
     Returns the commits found.
     """
     name = CHECKS[16]
@@ -823,7 +865,13 @@ def check_release(R, runs, registry, names, data, state, cfg_files, source, comm
         if p.get("git_dirty") != "false":
             fail(f"{where}: release {head[:12]} was not clean (git_dirty={p.get('git_dirty')!r})")
         for key, value in want.items():
-            if key in p and p[key] != value:
+            if key == "data_sha256" and received is not None and key in p:
+                day = p.get("as_of") or p.get("decision_date") or r["tags"].get("simulated_date") or p.get("simulated_date") or state["ops_start"]
+                if p[key] not in received:
+                    fail(f"{where}: data_sha256 {p[key][:12]} is not the source given here up to any day")
+                elif received[p[key]][1] >= pd.Timestamp(day):
+                    fail(f"{where}: used data up to {received[p[key]][1].date()}, which was not known before {day}")
+            elif key in p and p[key] != value:
                 fail(f"{where}: {key} {p[key][:12]} differs from the file given here, {value[:12]}")
             elif key not in p and need_hashes:
                 fail(f"{where}: {key} was not recorded")
@@ -835,7 +883,8 @@ def check_release(R, runs, registry, names, data, state, cfg_files, source, comm
         for rel in releases:
             if rel.get("dirty"):
                 fail(f"recorded release {rel['commit'][:12]} was built from uncommitted changes")
-            if rel.get("config_bundle_sha256", rel.get("config_sha256")) != both or rel.get("data_sha256") != want["data_sha256"]:
+            known = {want["data_sha256"]} if received is None else received
+            if rel.get("config_bundle_sha256", rel.get("config_sha256")) != both or rel.get("data_sha256") not in known:
                 fail(f"recorded release {rel['commit'][:12]}: configuration or data hash differs from the files given here")
         for head in sorted(set(heads) - {rel["commit"] for rel in releases}):
             fail(f"commit {head[:12]} made runs but is not a recorded release of this history")
@@ -886,6 +935,8 @@ def read_export(path):
         data["night_runs"] = pd.read_csv(io.BytesIO(z.read("night_runs.csv")), dtype=str)
     if "night_details.csv" in names:
         data["night_details"] = pd.read_csv(io.BytesIO(z.read("night_details.csv")))
+    if "data_versions.csv" in names:
+        data["data_versions"] = pd.read_csv(io.BytesIO(z.read("data_versions.csv")))
     state = json.loads(z.read("state.json"))
     manifest = json.loads(z.read("manifest.json"))
     raw = {n: z.read(n) for n in names}
@@ -1818,6 +1869,12 @@ def main():
             R.note(CHECKS[17], f"{len(nr)} attempts, {len(bad)} failed or interrupted"
                    + (f" (first: {bad.iloc[0][day_col]} {bad.iloc[0][status_col]})" if len(bad) else ""))
     heads: set = set()
+    if state.get("evidence"):  # made with the safeguards switched off
+        R.fail(CHECKS[16], f"this history is marked {state['evidence']!r}")
+    received = None
+    if ops.get("daily_feed"):
+        received = files_by_night(Path(args.source), raw.index)
+        check_versions(R, CHECKS[16], data.get("data_versions"), received, ops_start, last_run)
     if args.mlflow_uri:
         names = [ops["experiment"], ops["experiment"] + "-evaluations", ops.get("production_experiment") or ops["experiment"] + "-production"]
         try:
@@ -1829,7 +1886,8 @@ def main():
         cfg_files = [cfg_path, find_file(ops["pipeline_config"], cfg_path)]
         if hf:
             cfg_files.append(find_file(hf, cfg_path))
-        heads = check_release(R, runs, registry, names, data, state, cfg_files, Path(args.source), Commits(args.git_dir))
+        heads = check_release(R, runs, registry, names, data, state, cfg_files, Path(args.source), Commits(args.git_dir),
+                              received)
         try:
             check_traces(R, data, ops, args.mlflow_uri)
         except (OSError, sqlite3.Error) as exc:

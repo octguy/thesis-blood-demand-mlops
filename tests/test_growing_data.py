@@ -6,6 +6,8 @@ import importlib.util
 import json
 import logging
 import sqlite3
+import subprocess
+import sys
 from pathlib import Path
 
 import mlflow
@@ -19,7 +21,7 @@ from bloodcast import development, flows
 from bloodcast.ops import evidence, received
 from bloodcast.ops.daily import bootstrap, catch_up, load_context
 from bloodcast.ops.readiness import missing_evidence
-from bloodcast.ops.store import Store, reported_days
+from bloodcast.ops.store import Store, export_zip, reported_days
 from bloodcast.validate import DataValidationError
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -342,3 +344,72 @@ def test_only_a_pin_without_any_wheel_may_use_its_source_archive():
     assert lock.wheel_hashes("x", "1", [source], lock.supported()) == ["s"]
     with pytest.raises(SystemExit, match="no wheel"):
         lock.wheel_hashes("x", "1", [source, file("bdist_wheel", "x-1-cp312-cp312-win_amd64.whl", "w")], lock.supported())
+
+
+# --- The independent verifier ---------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def verified(feed, tmp_path, monkeypatch):
+    """Three nights fed day by day under a commit that exists, and the verifier run on their export."""
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    monkeypatch.setenv("BLOODCAST_SOURCE_REVISION", head)
+    ops = yaml.safe_load(Path(feed.cfg).read_text())
+    ops["simulation"]["end"] = "2019-01-03"
+    ops["tracking_role"] = "production"  # its decisions are recorded as Production runs
+    Path(feed.cfg).write_text(yaml.safe_dump(ops))
+    feed.until("2018-12-31")
+    flows.bootstrap_flow.fn(feed.cfg)
+    for day in ("2019-01-01", "2019-01-02", "2019-01-03"):
+        feed.until(pd.Timestamp(day) - pd.Timedelta(days=1))
+        feed.night(day)
+    feed.until("2019-01-31")  # the source given to the verifier is longer than any night saw
+
+    def check():
+        # As a clean checkout would have recorded it (the tree of whoever runs the tests may not be clean).
+        _edit(mlflow.get_tracking_uri().removeprefix("sqlite:///"), "UPDATE params SET value = 'false' WHERE key = 'git_dirty'")
+        (tmp_path / "export.zip").write_bytes(export_zip(feed.db))
+        done = subprocess.run(
+            [sys.executable, ROOT / "tools" / "verify_production.py", "--export", tmp_path / "export.zip", "--config", feed.cfg,
+             "--source", feed.path, "--mlflow-uri", mlflow.get_tracking_uri()], capture_output=True, text=True, cwd=ROOT)
+        lines = done.stdout.splitlines()
+        i = next((i for i, line in enumerate(lines) if line[6:].startswith("release:")), None)
+        assert i is not None, done.stdout + done.stderr
+        return " ".join(lines[i:i + 2])
+
+    return feed, check
+
+
+def _edit(db, sql, *args):
+    with sqlite3.connect(db) as con:
+        assert con.execute(sql, args).rowcount
+    con.close()
+
+
+def test_the_verifier_accepts_a_history_fed_day_by_day(verified):
+    result = verified[1]()
+    assert result.startswith("PASS"), result
+
+
+@pytest.mark.parametrize("edit, says", [
+    ("UPDATE data_versions SET file_sha256 = 'x' WHERE forecast_date = '2019-01-02'", "2019-01-02: file_sha256"),
+    ("UPDATE data_versions SET row_count = row_count + 1 WHERE forecast_date = '2019-01-02'", "2019-01-02: row_count"),
+    ("DELETE FROM data_versions WHERE forecast_date = '2019-01-02'", "2019-01-02: no data version"),
+    ("""UPDATE data_versions SET late_days = '["2019-01-01"]' WHERE forecast_date = '2019-01-03'""", "arrived late"),
+    ("""INSERT INTO state (key, value) VALUES ('evidence', '"development, not evidence"')""", "development, not evidence"),
+])
+def test_the_verifier_refuses_what_the_source_cannot_confirm(verified, edit, says):
+    feed, check = verified
+    _edit(feed.db, edit)
+    result = check()
+    assert result.startswith("FAIL") and says in result, result
+
+
+def test_the_verifier_refuses_a_run_that_used_a_later_day(verified, tmp_path):
+    feed, check = verified
+    later = hashlib.sha256(b"".join(feed.lines[:732])).hexdigest()  # holds 2019-01-01, the first forecast day
+    db = mlflow.get_tracking_uri().removeprefix("sqlite:///")
+    run = feed.state()["runs"]["1"]["run_id"]
+    _edit(db, "UPDATE params SET value = ? WHERE key = 'data_sha256' AND run_uuid = ?", later, run)
+    result = check()
+    assert result.startswith("FAIL") and "not known before 2019-01-01" in result, result
