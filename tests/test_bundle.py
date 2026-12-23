@@ -65,6 +65,7 @@ def _volumes(history, root):  # noqa: F811
                 con.execute(f"UPDATE {table} SET {column} = replace({column}, ?, ?)", (location, f"mlflow-artifacts:/{exp}"))
     con.close()
     with sqlite3.connect(prefect / "prefect" / "prefect.db") as con:
+        con.execute("PRAGMA journal_mode = wal")  # as a real Prefect server leaves it
         con.execute("CREATE TABLE flow (id, name)")
         con.execute("CREATE TABLE flow_run (id, name, flow_id, state_type, state_name, expected_start_time, start_time,"
                     " end_time, parameters)")

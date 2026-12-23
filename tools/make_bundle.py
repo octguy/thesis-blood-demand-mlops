@@ -232,7 +232,8 @@ def make(args, secrets, work):
     with step("Chép cấu hình, dữ liệu và gói cài đặt"):
         copy_inputs(args, ops, pipeline, out)
     with step("Xuất lịch sử Prefect"):
-        prefect_history(copy / "prefect/prefect/prefect.db", out)
+        # Prefect uses WAL: even reading its database leaves files beside it, and the test restore below checks this folder.
+        prefect_history(shutil.copyfile(copy / "prefect/prefect/prefect.db", work / "prefect.db"), out)
     with step("Nối các lượt MLflow với export.zip"):
         mlflow_runs(out / "mlflow/mlflow.db", out)
     with step("Môi trường đúng với bản phát hành"):
