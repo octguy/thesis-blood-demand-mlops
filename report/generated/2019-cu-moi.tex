@@ -1,0 +1,19 @@
+% Sinh bởi tools/compare_2019_runs.py, không sửa tay.
+\begin{table}[H]\caption{Lượt 2019 cũ và mới trên cùng 363 ngày}\label{tab:2019-cu-moi}\small
+\begin{tabularx}{\linewidth}{@{}Y r r r r r r@{}}\toprule
+Lượt chạy & Phục vụ & Gốc & MAE & Phủ (\%) & Vượt & Rộng\\\midrule
+Cũ: gradient boosting, chính sách cũ & 4.840 & 4.807 & 14.59 & 81.5 & 35 & 49.0\\
+Mới: Adaptive 6 có thử lại (Production) & 5.064 & 5.095 & 15.35 & 78.8 & 42 & 48.3\\
+Mới: theo lịch & 5.061 & 5.089 & 15.39 & 79.3 & 42 & 48.1\\
+Mới: giữ nguyên & 5.092 & 5.144 & 15.57 & 78.5 & 45 & 47.9\\\bottomrule
+\end{tabularx}\nguon{dự báo cũ: commit \code{7d37a41}; dự báo mới: gói 2019; tính bằng \code{tools/compare\_2019\_runs.py}}\end{table}
+\begin{table}[H]\caption{Pinball của lượt mới trừ lượt cũ, khoảng tin cậy 95\% theo độ dài khối. Số dương: lượt mới kém hơn}\label{tab:2019-cu-moi-cap}\small
+\begin{tabularx}{\linewidth}{@{}Y r r r r@{}}\toprule
+Lượt mới & Chênh lệch & 14 ngày & 7 ngày & 28 ngày\\\midrule
+Mới: Adaptive 6 có thử lại (Production), pinball phục vụ & $+0.224$ & $[-0.026,\,0.439]$ & $[-0.026,\,0.461]$ & $[-0.040,\,0.406]$\\
+Mới: Adaptive 6 có thử lại (Production), pinball gốc & $+0.288$ & $[0.013,\,0.564]$ & $[0.017,\,0.555]$ & $[-0.031,\,0.503]$\\
+Mới: theo lịch, pinball phục vụ & $+0.221$ & $[-0.036,\,0.445]$ & $[-0.030,\,0.461]$ & $[-0.051,\,0.410]$\\
+Mới: theo lịch, pinball gốc & $+0.281$ & $[-0.009,\,0.560]$ & $[0.009,\,0.549]$ & $[-0.045,\,0.507]$\\
+Mới: giữ nguyên, pinball phục vụ & $+0.253$ & $[0.008,\,0.473]$ & $[0.003,\,0.486]$ & $[0.012,\,0.431]$\\
+Mới: giữ nguyên, pinball gốc & $+0.336$ & $[0.059,\,0.601]$ & $[0.069,\,0.599]$ & $[0.041,\,0.537]$\\\bottomrule
+\end{tabularx}\nguon{dự báo cũ: commit \code{7d37a41}; dự báo mới: gói 2019; tính bằng \code{tools/compare\_2019\_runs.py}}\end{table}
