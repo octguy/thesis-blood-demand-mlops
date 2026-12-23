@@ -145,6 +145,9 @@ def evaluate(args):
         rows = score_issued(issued[policy], actual, imputed, quantiles)
         if not rows.index.equals(planned):
             raise ValueError(f"{policy}: scored days differ from the plan")
+        endless = rows.index[~np.isfinite(rows[["raw_pinball", "pinball", "width"]]).all(axis=1)]
+        if len(endless):
+            raise ValueError(f"{policy}: the bounds of {endless[0].date()} are not finite numbers")
         scores[policy] = rows.assign(absolute_error=(rows.actual - rows.forecast).abs())
         summary[policy] = {
             "forecasts": len(champions), "days": len(rows), "served_pinball": rows.pinball.mean(),
