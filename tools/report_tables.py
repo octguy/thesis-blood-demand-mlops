@@ -71,7 +71,7 @@ class Bundle:
         if not self.state["ops_start"].startswith(str(year)):
             raise Refused(f"{folder} starts on {self.state['ops_start']}, not in {year}")
         self.daily = pd.read_csv(folder / "evaluation/daily.csv", parse_dates=["date"])
-        self.daily["above"] = self.daily.actual > self.daily.served_upper
+        self.daily["above"] = self.daily.actual > self.daily.served_upper.fillna(self.daily.upper)  # MA7 has no served bounds
         self.summary = pd.read_csv(folder / "evaluation/summary.csv", index_col="policy")
         self.pairs = pd.read_csv(folder / "evaluation/pairs.csv")
 
@@ -149,14 +149,15 @@ def decisions(b):
     rows, waiting = [], None
     for date, event, version, d in events:
         if event in ("gate_pass", "gate_fail"):
-            rows.append([day(date), why(d["reason"]), change(d, "candidate_pinball"),
+            rows.append([day(date), why(d["reason"]) + (", thử lại" if d.get("retry") else ""), change(d, "candidate_pinball"),
                          "không qua cổng" if event == "gate_fail" else "chưa xong khi hết năm", ""])
             waiting = rows[-1] if event == "gate_pass" else None
         elif waiting and event in ("promote", "reject"):
             waiting[3] = f"{day(date)}, v{version} thay v{d['replaced']}" if event == "promote" else f"{day(date)}, loại v{version}"
             waiting[4], waiting = change(d, "challenger_pinball"), None
     kinds = [e for _, e, _, _ in events]
-    b.numbers |= {"gates": len(rows), "gate_pass": kinds.count("gate_pass"), "gate_fail": kinds.count("gate_fail"),
+    b.numbers |= {"gates": len(rows), "retries": sum(bool(d.get("retry")) for _, e, _, d in events if e.startswith("gate_")),
+                  "gate_pass": kinds.count("gate_pass"), "gate_fail": kinds.count("gate_fail"),
                   "promotions": kinds.count("promote") - 1, "rejections": kinds.count("reject"),
                   "pending": sum(r[3].startswith("chưa xong") for r in rows)}
     return b.table("quyet-dinh", f"Các lần xét ứng viên trong lần chạy {b.year}", "l l r Y r",
@@ -166,16 +167,16 @@ def decisions(b):
 
 def alerts(b):
     rows = []
-    history = [(d, {i["rule"]: i["level"] for i in json.loads(x)}) for d, x in zip(b.incident_history.forecast_date, b.incident_history.incidents, strict=True)]
+    history = [{i["rule"]: i for i in json.loads(x)} for x in b.incident_history.incidents]
     for rule, name in RULE.items():
-        days = [(d, rule in found) for d, found in history]
-        opened = [d for (d, now), (_, before) in zip(days, [("", False), *days], strict=False) if now and not before]
-        total = sum(now for _, now in days)
-        serious = sum(found.get(rule) == "CRITICAL" for _, found in history)
+        seen = [found[rule] for found in history if rule in found]  # one row per night that began with the alert open
+        opened = sorted({i["first_seen"] for i in seen})  # the measured day, as on Grafana
+        total, serious = len(seen), sum(i["level"] == "CRITICAL" for i in seen)
         b.numbers |= {f"alert/{rule}/episodes": len(opened), f"alert/{rule}/days": total}
         rows.append((name, len(opened), total, ", ".join(day(d) for d in opened) or "không mở", serious))
     return b.table("canh-bao", f"Cảnh báo trong lần chạy {b.year}", "l r r Y r",
-                   "Quy tắc & Số đợt & Số ngày mở & Ngày mở của từng đợt & Ngày nghiêm trọng", rows)
+                   "Quy tắc & Số đợt & Số ngày mở & Ngày mở của từng đợt & Ngày nghiêm trọng", rows,
+                   ". Ngày mở là ngày dữ liệu làm cảnh báo mở, như trên Grafana; hệ thống thấy nó vào đêm kế tiếp")
 
 
 def year_end(bundles):

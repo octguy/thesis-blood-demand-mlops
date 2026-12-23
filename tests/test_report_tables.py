@@ -27,8 +27,8 @@ def _bundle(root, year, verdict="COMPLETE"):
               (days[30], "gate_pass", "candidate", {"reason": "alert:upper_misses", "champion_pinball": 4.0, "candidate_pinball": 4.1}),
               (days[30], "train", "2", {"reason": "alert:upper_misses"}),
               (days[45], "promote", "2", {"champion_pinball": 4.0, "challenger_pinball": 3.9, "replaced": "1"}),
-              (days[140], "gate_fail", "candidate", {"reason": "schedule", "champion_pinball": 4.0, "candidate_pinball": 4.4})]
-    incidents = [json.dumps([{"rule": "upper_misses", "level": "WARNING"}] if 28 <= i < 38 else []) for i in range(365)]
+              (days[140], "gate_fail", "candidate", {"reason": "schedule", "champion_pinball": 4.0, "candidate_pinball": 4.4, "retry": True})]
+    incidents = [json.dumps([{"rule": "upper_misses", "level": "WARNING", "first_seen": days[27]}] if 28 <= i < 38 else []) for i in range(365)]
     tables = {
         "model_events": pd.DataFrame([(d, e, v, json.dumps(x), "t") for d, e, v, x in events],
                                      columns=["date", "event", "model_version", "details", "recorded_at"]),
@@ -50,7 +50,9 @@ def _bundle(root, year, verdict="COMPLETE"):
     daily = pd.concat([pd.DataFrame({"date": days, "actual": 80.0, "served_lower": 60.0, "forecast": 75.0,
                                      "served_upper": [79.0 if i < 73 else 100.0 for i in range(365)], "served_pinball": 4.0 + k / 10,
                                      "raw_pinball": 4.0, "covered": [i >= 73 for i in range(365)], "absolute_error": 5.0,
+                                     "upper": [79.0 if i < 50 else 100.0 for i in range(365)],
                                      "width": 40.0, "policy": p}) for k, p in enumerate(POLICIES)])
+    daily.loc[daily.policy == "ma7", ["served_lower", "served_upper"]] = None  # MA7 serves its own interval, as in the real file
     daily.to_csv(root / "evaluation/daily.csv", index=False)
     pd.DataFrame({"policy": POLICIES, "days": 365, "served_pinball": [4.0, 4.1, 4.2, 4.3], "raw_pinball": 4.0, "coverage": 0.8,
                   "mae": 5.0, "width": 40.0}).to_csv(root / "evaluation/summary.csv", index=False)
@@ -80,13 +82,15 @@ def test_every_table_is_written_and_names_its_bundle(tmp_path):
         assert (out / f"{year}-28-ngay.pdf").stat().st_size > 1000
     quality = (out / "2019-chat-luong.tex").read_text()
     assert "4.000 & 4.000 & 5.00 & 80.0 & 73" in quality  # upper misses counted from the daily rows
+    assert "4.300 & 4.000 & 5.00 & 80.0 & 50" in quality  # MA7 has no served bounds: its own upper bound counts
     assert "$-0.100$ & $[-0.200,\\,0.050]$" in (out / "2019-cap.tex").read_text()
     decisions = (out / "2019-quyet-dinh.tex").read_text()
     assert "31/01 & vượt cận trên & $+2.5$\\% & 15/02, v2 thay v1 & $-2.5$\\%" in decisions
-    assert "21/05 & lịch & $+10.0$\\% & không qua cổng &" in decisions
-    assert "Vượt cận trên & 1 & 10 & 29/01" in (out / "2019-canh-bao.tex").read_text()
+    assert "21/05 & lịch, thử lại & $+10.0$\\% & không qua cổng &" in decisions
+    assert "Vượt cận trên & 1 & 10 & 28/01" in (out / "2019-canh-bao.tex").read_text()
     assert "365 trên 365" in (out / "2019-van-hanh.tex").read_text() and "20.0" in (out / "2019-van-hanh.tex").read_text()
     numbers = (out / "so-lieu.tex").read_text()
+    assert "so@2019/retries\\endcsname{1}" in numbers
     assert "so@2019/adaptive_6_retry/pinball" in numbers and "so@2019/pass" in numbers
     assert "12/2018" in (out / "cuoi-nam.tex").read_text() and "01/2019" in (out / "cuoi-nam.tex").read_text()
 
