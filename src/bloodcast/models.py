@@ -10,15 +10,19 @@ Hai loại đầu ra:
 Model được chọn trong cấu hình bằng `kind` (mặc định = `name`):
 - naive / seasonal_naive / moving_average_7: baseline, dự báo chính là một cột feature
 - gradient_boosting: cây gradient boosting; đặt params.loss = "quantile" để dự báo phân vị
+- lightgbm / xgboost: cây tăng cường với hàm mất mát phân vị gốc của từng thư viện
+- quantile_regression: hồi quy tuyến tính trực tiếp cho từng phân vị
+- lasso_resq / ridge_resq / elasticnet_resq: hồi quy tuyến tính + phân vị sai số
 - residual_quantile: lấy một baseline rồi cộng phân vị của sai số trên tập train
 - ets / arima: model thống kê cổ điển (statsforecast), chỉ dùng chính chuỗi y, không dùng feature
 """
+
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
-from sklearn.linear_model import Lasso
+from sklearn.linear_model import ElasticNet, Lasso, QuantileRegressor, Ridge
 from sklearn.model_selection import GridSearchCV, TimeSeriesSplit
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
@@ -58,33 +62,79 @@ class BaselineModel:
         return frame[self.column].to_numpy(dtype=float)
 
 
-class GradientBoostingModel:
-    """Cây gradient boosting (HistGradientBoostingRegressor của scikit-learn, cùng họ với LightGBM).
+class WeekdayAverage:
+    """Mean by weekday, using the training mean for weekdays not seen yet."""
 
-    params.loss = "quantile" và params.quantile = q → học trực tiếp phân vị q (quantile regression).
-    `columns`: danh sách cột feature riêng của model (None = dùng tất cả cột feature của bảng).
-    """
+    required_columns = ()
 
-    def __init__(self, name: str, params: dict | None = None, columns: list[str] | None = None):
+    def fit(self, train: pd.DataFrame):
+        self.mean = train["y"].mean()
+        self.means = train["y"].groupby(train.index.day_of_week).mean()
+        return self
+
+    def predict(self, frame: pd.DataFrame) -> np.ndarray:
+        return (
+            self.means.reindex(frame.index.day_of_week)
+            .fillna(self.mean)
+            .to_numpy(dtype=float)
+        )
+
+
+class _FeatureRegressor:
+    """One output per row, with a fixed feature contract and a screening baseline."""
+
+    def __init__(self, name, model, columns, quantile):
         self.name = name
-        self.params = params or {}
+        self.model = model
         self.requested_columns = list(columns) if columns is not None else None
-        self.model = HistGradientBoostingRegressor(**self.params)
         self.columns: list[str] = []
+        self.quantile = quantile
 
     @property
     def required_columns(self) -> list[str]:
         return list(self.columns)
 
-    def fit(self, train: pd.DataFrame) -> "GradientBoostingModel":
+    def fit(self, train: pd.DataFrame) -> "_FeatureRegressor":
         self.columns = _resolve_columns(train, self.requested_columns)
-        self.model.fit(train[self.columns], train["y"])
+        # The no-predictor comparison in feature screening uses empirical quantiles.
+        if self.requested_columns == [] and self.quantile is not None:
+            self.constant_ = np.quantile(train["y"], self.quantile)
+        else:
+            self.model.fit(train[self.columns], train["y"])
         return self
 
     def predict(self, frame: pd.DataFrame) -> np.ndarray:
         _resolve_columns(frame, self.columns)
+        if hasattr(self, "constant_"):
+            return np.full(len(frame), max(0.0, self.constant_))
         # Nhu cầu không thể âm
         return np.clip(self.model.predict(frame[self.columns]), 0, None)
+
+
+class GradientBoostingModel(_FeatureRegressor):
+    """Histogram gradient boosting with point or quantile loss."""
+
+    def __init__(
+        self, name: str, params: dict | None = None, columns: list[str] | None = None
+    ):
+        self.params = params or {}
+        q = (
+            self.params.get("quantile")
+            if self.params.get("loss") == "quantile"
+            else None
+        )
+        super().__init__(name, HistGradientBoostingRegressor(**self.params), columns, q)
+
+
+class LinearQuantileModel(_FeatureRegressor):
+    """Fit one linear quantile directly, scaling only on this fold's training rows."""
+
+    def __init__(self, name, quantile, params=None, columns=None):
+        regressor = QuantileRegressor(
+            **{"alpha": 0.0, **(params or {})}, quantile=quantile
+        )
+        model = Pipeline([("scaler", StandardScaler()), ("quantile", regressor)])
+        super().__init__(name, model, columns, quantile)
 
 
 class ResidualQuantileModel:
@@ -96,7 +146,7 @@ class ResidualQuantileModel:
 
     def __init__(self, name: str, base: str, quantile: float, lookback_days: int = 365):
         self.name = name
-        self.base = BaselineModel(base)
+        self.base = WeekdayAverage() if base == "weekday_avg" else BaselineModel(base)
         self.quantile = quantile
         self.lookback_days = lookback_days
         self.offset = 0.0
@@ -107,7 +157,7 @@ class ResidualQuantileModel:
 
     def fit(self, train: pd.DataFrame) -> "ResidualQuantileModel":
         self.base.fit(train)
-        recent = train.iloc[-self.lookback_days:]
+        recent = train.iloc[-self.lookback_days :]
         residuals = recent["y"].to_numpy() - self.base.predict(recent)
         self.offset = float(np.quantile(residuals, self.quantile))
         return self
@@ -116,8 +166,17 @@ class ResidualQuantileModel:
         return np.clip(self.base.predict(frame) + self.offset, 0, None)
 
 
-class LassoResidualQuantileModel:
-    """Lasso với cross-validation theo thời gian (chuẩn hóa nằm trong từng fold) + phân vị sai số gần nhất.
+LINEAR_RESQ_KINDS = {"lasso_resq", "ridge_resq", "elasticnet_resq"}
+LINEAR_CV_DEFAULTS = {
+    "cv_splits": 5,
+    "n_alphas": 31,
+    "alpha_min": 0.001,
+    "alpha_max": 100.0,
+}
+
+
+class LinearResidualQuantileModel:
+    """Hồi quy tuyến tính với cross-validation theo thời gian (chuẩn hóa nằm trong từng fold) + phân vị sai số gần nhất.
 
     Trả về ma trận (số ngày × số phân vị) đã sắp xếp không giao nhau và không âm, cùng giao diện với
     `QuantileSetModel` nên vòng lặp vận hành và registry dùng được trực tiếp mà không phân biệt loại model.
@@ -130,12 +189,17 @@ class LassoResidualQuantileModel:
         params: dict | None = None,
         columns: list[str] | None = None,
         lookback_days: int = 365,
+        *,
+        kind: str = "lasso_resq",
     ):
+        if kind not in LINEAR_RESQ_KINDS:
+            raise ValueError(f"Unknown linear residual model: {kind}")
+        self.kind = kind
         if list(quantiles) != sorted(quantiles):
             raise ValueError("quantiles phải tăng dần")
         self.name = name
         self.quantiles = [float(q) for q in quantiles]
-        self.params = dict(params or {})
+        self.params = {**LINEAR_CV_DEFAULTS, **(params or {})}
         self.requested_columns = list(columns) if columns is not None else None
         self.lookback_days = int(lookback_days)
         self.columns: list[str] = []
@@ -149,48 +213,73 @@ class LassoResidualQuantileModel:
     def required_columns(self) -> list[str]:
         return list(self.columns)
 
-    def fit(self, train: pd.DataFrame) -> "LassoResidualQuantileModel":
+    def fit(self, train: pd.DataFrame) -> "LinearResidualQuantileModel":
         self.columns = _resolve_columns(train, self.requested_columns)
         y_arr = train["y"].to_numpy(dtype=float)
         self.mean_ = float(np.mean(y_arr))
+
         if len(self.columns) == 0:
             self.pipe_ = None
             self.alpha_ = float("nan")
             self.coef_ = pd.Series(dtype=float)
             yhat = np.full(len(y_arr), self.mean_, dtype=float)
         else:
-            cv_splits = int(self.params.get("cv_splits", 5))
+            cv_splits = int(self.params["cv_splits"])
             max_iter = int(self.params.get("max_iter", 100_000))
-            n_alphas = int(self.params.get("n_alphas", 31))
-            alpha_min = float(self.params.get("alpha_min", 0.001))
-            alpha_max = float(self.params.get("alpha_max", 100.0))
+            n_alphas = int(self.params["n_alphas"])
+            alpha_min = float(self.params["alpha_min"])
+            alpha_max = float(self.params["alpha_max"])
             n_splits = min(cv_splits, max(2, len(y_arr) // 20))
             X_arr = train[self.columns].to_numpy(dtype=float)
+
+            step = self.kind.removesuffix("_resq")
+            if self.kind == "ridge_resq":
+                estimator = Ridge()
+            elif self.kind == "elasticnet_resq":
+                estimator = ElasticNet(
+                    max_iter=max_iter, l1_ratio=float(self.params.get("l1_ratio", 0.5))
+                )
+            else:
+                estimator = Lasso(max_iter=max_iter)
+
             # Chuẩn hóa đặt trong Pipeline để mỗi fold CV chỉ fit scaler trên phần quá khứ của chính fold đó.
             search = GridSearchCV(
-                Pipeline([("scaler", StandardScaler()), ("lasso", Lasso(max_iter=max_iter))]),
-                {"lasso__alpha": np.geomspace(alpha_max, alpha_min, n_alphas)},
+                Pipeline([("scaler", StandardScaler()), (step, estimator)]),
+                {f"{step}__alpha": np.geomspace(alpha_max, alpha_min, n_alphas)},
                 cv=TimeSeriesSplit(n_splits=n_splits),
                 scoring="neg_mean_squared_error",
                 error_score="raise",
             ).fit(X_arr, y_arr)
             self.pipe_ = search.best_estimator_
-            lasso = self.pipe_.named_steps["lasso"]
-            self.alpha_ = float(lasso.alpha)
-            self.coef_ = pd.Series(lasso.coef_, index=self.columns, dtype=float)
+            fitted = self.pipe_.named_steps[step]
+            self.alpha_ = float(fitted.alpha)
+            self.coef_ = pd.Series(fitted.coef_, index=self.columns, dtype=float)
             yhat = self.pipe_.predict(X_arr)
-        residuals = (y_arr - yhat)[-self.lookback_days:]
+
+        residuals = (y_arr - yhat)[-self.lookback_days :]
         self.offsets_ = np.quantile(residuals, self.quantiles).astype(float)
         return self
 
-    def predict(self, frame: pd.DataFrame) -> np.ndarray:
+    def predict_base(self, frame: pd.DataFrame) -> np.ndarray:
         if len(self.columns) == 0 or self.pipe_ is None:
-            base = np.full(len(frame), self.mean_, dtype=float)
-        else:
-            _resolve_columns(frame, self.columns)
-            base = self.pipe_.predict(frame[self.columns].to_numpy(dtype=float))
-        raw = base[:, None] + self.offsets_[None, :]
+            return np.full(len(frame), self.mean_, dtype=float)
+        _resolve_columns(frame, self.columns)
+        return self.pipe_.predict(frame[self.columns].to_numpy(dtype=float))
+
+    def predict(self, frame: pd.DataFrame) -> np.ndarray:
+        raw = self.predict_base(frame)[:, None] + self.offsets_[None, :]
         return np.sort(np.clip(raw, 0.0, None), axis=1)
+
+
+class LinearResidualSingleQuantileModel(LinearResidualQuantileModel):
+    """Một phân vị của model trên, trả về vector: backtest chấm từng phân vị như một model riêng."""
+
+    def predict(self, frame: pd.DataFrame) -> np.ndarray:
+        return super().predict(frame)[:, 0]
+
+
+# Keep existing imports and serialized Lasso models loadable.
+LassoResidualQuantileModel = LinearResidualQuantileModel
 
 
 class StatsModel:
@@ -221,7 +310,7 @@ class StatsModel:
         self.train_end: pd.Timestamp | None = None
 
     def fit(self, train: pd.DataFrame) -> "StatsModel":
-        train = train.loc[:train["y"].last_valid_index()]     # bỏ các dòng y rỗng ở cuối
+        train = train.loc[: train["y"].last_valid_index()]  # bỏ các dòng y rỗng ở cuối
         if train["y"].isna().any():
             raise ValueError("StatsModel không nhận y rỗng ở giữa tập train")
         self.history = train["y"].to_numpy(dtype=float)
@@ -233,11 +322,13 @@ class StatsModel:
         if self.train_end is None or frame.index[0] <= self.train_end:
             raise ValueError("StatsModel chỉ dự báo các ngày nằm sau tập train")
         if frame.index[0] - self.train_end != pd.Timedelta(days=1):
-            raise ValueError("StatsModel phải dự báo từ ngày ngay sau tập train (không hở ngày)")
+            raise ValueError(
+                "StatsModel phải dự báo từ ngày ngay sau tập train (không hở ngày)"
+            )
         y = frame["y"].to_numpy(dtype=float, copy=True)
         preds = np.empty(len(y))
         for i in range(len(y)):
-            past = np.concatenate([self.history, y[:i]])   # chỉ đến ngày t-1
+            past = np.concatenate([self.history, y[:i]])  # chỉ đến ngày t-1
             preds[i] = self.model.forward(y=past, h=1)["mean"][0]
             if np.isnan(y[i]):
                 y[i] = preds[i]
@@ -273,21 +364,38 @@ class QuantileSetModel:
         return self
 
     def predict(self, frame: pd.DataFrame) -> np.ndarray:
-        return np.sort(np.column_stack([m.predict(frame) for m in self.members]), axis=1)
+        return np.sort(
+            np.column_stack([m.predict(frame) for m in self.members]), axis=1
+        )
+
+
+# These specs carry their quantile at the top level, outside estimator parameters.
+QUANTILE_MEMBER_KINDS = {
+    "residual_quantile",
+    "quantile_regression",
+    "lightgbm",
+    "xgboost",
+}
 
 
 def quantile_member_specs(base: dict, quantiles: list[float]) -> list[dict]:
-    """Một spec cho mỗi phân vị, từ spec gốc của vòng lặp vận hành (gradient_boosting hoặc residual_quantile)."""
+    """Một spec cho mỗi phân vị, từ spec gốc của vòng lặp vận hành."""
     out = []
     for q in quantiles:
         spec = {**base, "name": f"{base.get('name', 'model')}_q{q}"}
-        if base.get("kind") == "residual_quantile":
+        if base.get("kind") in QUANTILE_MEMBER_KINDS | LINEAR_RESQ_KINDS:
             spec["quantile"] = q
         elif base.get("kind") == "gradient_boosting":
-            spec["params"] = {**(base.get("params") or {}), "loss": "quantile", "quantile": q}
+            spec["params"] = {
+                **(base.get("params") or {}),
+                "loss": "quantile",
+                "quantile": q,
+            }
         else:
-            raise ValueError(f"Vòng lặp vận hành cần model dự báo phân vị (gradient_boosting, residual_quantile), "
-                             f"không phải {base.get('kind')!r}")
+            raise ValueError(
+                f"Vòng lặp vận hành cần model dự báo phân vị, "
+                f"không phải {base.get('kind')!r}"
+            )
         out.append(spec)
     return out
 
@@ -295,10 +403,10 @@ def quantile_member_specs(base: dict, quantiles: list[float]) -> list[dict]:
 def quantile_model_spec(base: dict, quantiles: list[float]) -> dict:
     """Chuẩn hóa mọi cấu hình model phân vị về một spec thống nhất cho backtest và vòng lặp vận hành."""
     kind = base.get("kind")
-    if kind == "lasso_resq":
+    if kind in LINEAR_RESQ_KINDS:
         return {
             "name": base.get("name", "forecast_model"),
-            "kind": "lasso_resq",
+            "kind": kind,
             "quantiles": list(quantiles),
             "params": base.get("params"),
             "columns": base.get("columns"),
@@ -315,31 +423,75 @@ def quantile_model_spec(base: dict, quantiles: list[float]) -> dict:
 def make_model(spec: dict):
     kind = spec.get("kind", spec["name"])
     if kind == "quantile_set":
-        return QuantileSetModel(spec["name"], spec["quantiles"],
-                                [make_model(s) for s in quantile_member_specs(spec["model"], spec["quantiles"])])
-    if kind == "lasso_resq":
-        return LassoResidualQuantileModel(
-            spec.get("name", "lasso_resq"),
+        return QuantileSetModel(
+            spec["name"],
             spec["quantiles"],
+            [
+                make_model(s)
+                for s in quantile_member_specs(spec["model"], spec["quantiles"])
+            ],
+        )
+
+    if kind in LINEAR_RESQ_KINDS:
+        single = "quantile" in spec
+        model = LinearResidualSingleQuantileModel if single else LinearResidualQuantileModel
+        return model(
+            spec.get("name", kind),
+            [spec["quantile"]] if single else spec["quantiles"],
+            kind=kind,
             params=spec.get("params"),
             columns=spec.get("columns"),
             lookback_days=spec.get("lookback_days", 365),
         )
+
     if kind in BASELINE_COLUMNS:
         return BaselineModel(kind)
     if kind in StatsModel.CLASSES:
         return StatsModel(spec["name"], kind, spec.get("params"))
+
     if kind == "gradient_boosting":
-        return GradientBoostingModel(spec["name"], spec.get("params"), columns=spec.get("columns"))
+        return GradientBoostingModel(
+            spec["name"], spec.get("params"), columns=spec.get("columns")
+        )
+
+    if kind in ("lightgbm", "xgboost"):
+        q = float(spec["quantile"])
+        params = {"n_jobs": 1, **(spec.get("params") or {})}
+        if kind == "lightgbm":
+            from lightgbm import LGBMRegressor
+
+            params.setdefault("verbosity", -1)
+            estimator = LGBMRegressor(**params, objective="quantile", alpha=q)
+        else:
+            from xgboost import XGBRegressor
+
+            params.setdefault("tree_method", "hist")
+            estimator = XGBRegressor(
+                **params, objective="reg:quantileerror", quantile_alpha=q
+            )
+        return _FeatureRegressor(spec["name"], estimator, spec.get("columns"), q)
+
+    if kind == "quantile_regression":
+        return LinearQuantileModel(
+            spec["name"],
+            float(spec["quantile"]),
+            spec.get("params"),
+            spec.get("columns"),
+        )
+
     if kind == "residual_quantile":
-        return ResidualQuantileModel(spec["name"], spec["base"], float(spec["quantile"]),
-                                     spec.get("lookback_days", 365))
+        return ResidualQuantileModel(
+            spec["name"],
+            spec["base"],
+            float(spec["quantile"]),
+            spec.get("lookback_days", 365),
+        )
     raise ValueError(f"Model không hỗ trợ: {kind}")
 
 
 def model_quantile(spec: dict) -> float | None:
     """Phân vị mà model dự báo (None nếu là dự báo điểm)."""
-    if spec.get("kind") == "residual_quantile":
+    if spec.get("kind") in QUANTILE_MEMBER_KINDS or (spec.get("kind") in LINEAR_RESQ_KINDS and "quantile" in spec):
         return float(spec["quantile"])
     params = spec.get("params") or {}
     if params.get("loss") == "quantile":

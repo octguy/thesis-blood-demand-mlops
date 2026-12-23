@@ -10,6 +10,8 @@ __pycache__/
 venv/
 .ipynb_checkpoints/
 .env
+.env.demo
+.env.staging
 
 # --- Dữ liệu: KHÔNG commit dữ liệu bệnh viện lên git (dữ liệu y tế nhạy cảm) ---
 # Dùng DVC hoặc lưu riêng; chỉ giữ lại .gitkeep để giữ cấu trúc thư mục
@@ -37,6 +39,12 @@ report/**/*.toc
 report/**/*.synctex.gz
 report/**/*.fdb_latexmk
 report/**/*.fls
+report/**/*.lof
+report/**/*.lot
+report/**/*.nav
+report/**/*.snm
+report/**/*.tch
+report/**/*.tdo
 
 # MLflow (local tracking database)
 mlflow.db

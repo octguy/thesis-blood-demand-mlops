@@ -18,6 +18,7 @@ hiển thị được). Cận dưới không âm và hai cận không vượt qu
 Model, quality gate, shadow và giám sát sức khỏe model vẫn dùng phân vị gốc của model; chỉ khoảng hiển thị cho
 người dùng (API, dashboard) là khoảng đã hiệu chỉnh. Vì vậy hiệu chỉnh không làm đổi model nào được chọn.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -37,9 +38,18 @@ def serve(lower: float, median: float, upper: float, q: float) -> tuple[float, f
     return max(0.0, min(lower - q, median)), max(upper + q, median)
 
 
-def update(alpha_t: float, scores: list[float], y: float, raw_lower: float, raw_upper: float,
-           served_lower: float, served_upper: float, target_alpha: float, gamma: float,
-           window: int) -> tuple[float, list[float]]:
+def update(
+    alpha_t: float,
+    scores: list[float],
+    y: float,
+    raw_lower: float,
+    raw_upper: float,
+    served_lower: float,
+    served_upper: float,
+    target_alpha: float,
+    gamma: float,
+    window: int,
+) -> tuple[float, list[float]]:
     """Sau khi biết số thật y của một ngày: chỉnh α (ACI) và thêm điểm lệch của khoảng GỐC vào cửa sổ."""
     err = float(not (served_lower <= y <= served_upper))
     alpha_t = alpha_t + gamma * (target_alpha - err)
@@ -47,8 +57,15 @@ def update(alpha_t: float, scores: list[float], y: float, raw_lower: float, raw_
     return alpha_t, scores
 
 
-def run(raw: "np.ndarray", y: "np.ndarray", target_alpha: float, gamma: float, window: int,
-        alpha_t: float | None = None, scores: list[float] | None = None):
+def run(
+    raw: "np.ndarray",
+    y: "np.ndarray",
+    target_alpha: float,
+    gamma: float,
+    window: int,
+    alpha_t: float | None = None,
+    scores: list[float] | None = None,
+):
     """Chạy tuần tự qua các ngày (dùng cho bootstrap và phân tích offline).
 
     raw: (n, 3) = cận dưới, trung vị, cận trên của model; y: (n,) số thật (NaN = ngày không chấm, bỏ qua cập nhật).
@@ -60,5 +77,16 @@ def run(raw: "np.ndarray", y: "np.ndarray", target_alpha: float, gamma: float, w
     for i, (lo, med, hi) in enumerate(raw):
         out[i] = serve(lo, med, hi, conformal_q(scores, alpha_t))
         if not np.isnan(y[i]):
-            alpha_t, scores = update(alpha_t, scores, y[i], lo, hi, out[i, 0], out[i, 1], target_alpha, gamma, window)
+            alpha_t, scores = update(
+                alpha_t,
+                scores,
+                y[i],
+                lo,
+                hi,
+                out[i, 0],
+                out[i, 1],
+                target_alpha,
+                gamma,
+                window,
+            )
     return out, alpha_t, scores

@@ -1,0 +1,6 @@
+# Used by ./demo only. Passes the presenter key generated in .env.demo to the API.
+# Other deployments keep the key in their own private env_file.
+services:
+  api:
+    environment:
+      BLOODCAST_PRESENTER_KEY: ${BLOODCAST_PRESENTER_KEY:?Run ./demo up to create the presenter key}

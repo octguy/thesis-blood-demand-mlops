@@ -1,0 +1,15 @@
+Model,Variant,Additions,Shortlist pinball,Variant pinball,Gain [95% interval],Months won,Lower 14d %,Lower 28d %,Δ coverage (pp),Δ width,Δ MAE
+Lasso + ResQ,Shortlist + Challengers,None,3.991176,3.991176,Same inputs,—,,,0.000000,0.000000,0.000000
+Lasso + ResQ,Shortlist + All promising (Pass/Uncertain),yesterday_Usage,3.991176,3.866949,"+3.11% [-0.12, +6.46]",7/12,-0.239108,-0.716782,0.547945,-0.257983,-0.356171
+Ridge + ResQ,Shortlist + Challengers,None,3.975670,3.975670,Same inputs,—,,,0.000000,0.000000,0.000000
+Ridge + ResQ,Shortlist + All promising (Pass/Uncertain),yesterday_Usage,3.975670,3.860684,"+2.89% [-0.34, +6.32]",7/12,-0.617636,-0.981476,0.821918,-0.347307,-0.330347
+ElasticNet + ResQ,Shortlist + Challengers,None,3.987085,3.987085,Same inputs,—,,,0.000000,0.000000,0.000000
+ElasticNet + ResQ,Shortlist + All promising (Pass/Uncertain),yesterday_Usage,3.987085,3.869305,"+2.95% [-0.26, +6.29]",7/12,-0.526447,-0.929720,0.273973,-0.300127,-0.332994
+Quantile regression,Shortlist + Challengers,None,3.989669,3.989669,Same inputs,—,,,0.000000,0.000000,0.000000
+Quantile regression,Shortlist + All promising (Pass/Uncertain),"weekday_Thursday, yesterday_Usage",3.989669,3.902779,"+2.18% [-2.06, +6.16]",7/12,-2.564094,-3.056878,-0.273973,-3.897181,-0.290696
+GBDT reg V2,Shortlist + Challengers,weekday_Wednesday,4.255513,4.223518,"+0.75% [+0.14, +1.32]",11/12,0.152900,0.247402,-0.273973,-0.336117,-0.177206
+GBDT reg V2,Shortlist + All promising (Pass/Uncertain),"weekday_Wednesday, weekday_Friday, lag_3",4.255513,4.247476,"+0.19% [-1.78, +1.97]",7/12,-1.487459,-1.219797,-0.821918,-1.217115,-0.368413
+LightGBM,Shortlist + Challengers,None,4.272537,4.272537,Same inputs,—,,,0.000000,0.000000,0.000000
+LightGBM,Shortlist + All promising (Pass/Uncertain),"lag_3, holiday_x_weekday",4.272537,4.187716,"+1.99% [-0.06, +3.81]",8/12,0.078118,-0.089695,-1.369863,-0.672164,-0.373374
+XGBoost,Shortlist + Challengers,None,4.261254,4.261254,Same inputs,—,,,0.000000,0.000000,0.000000
+XGBoost,Shortlist + All promising (Pass/Uncertain),holiday_x_weekday,4.261254,4.214886,"+1.09% [+0.27, +2.05]",11/12,0.255566,0.349996,-0.273973,-0.592150,-0.161865

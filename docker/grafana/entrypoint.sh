@@ -1,0 +1,34 @@
+#!/bin/sh
+# Renders the dashboards into /tmp/dashboards from the deployed configuration; Grafana cannot read the environment
+# from a dashboard file. Placeholders:
+#   __MLFLOW_URL__           BLOODCAST_MLFLOW_URL (Production MLflow, http(s) only; unset: versions are plain text)
+#   __PREFECT_URL__         BLOODCAST_PREFECT_URL (Prefect, http(s) only; unset: no run is linked)
+#   __MLFLOW_DEV_URL__      BLOODCAST_MLFLOW_DEV_URL (the engineers' MLflow, http(s) only; unset: no link)
+#   __TIME_FROM__/__TIME_TO__  BLOODCAST_PERIOD_START / BLOODCAST_PERIOD_END (YYYY-MM-DD, the configured Production
+#                            period); unset: the last year up to now
+# Nothing is downloaded and nothing is written to the store volume.
+src=${BLOODCAST_DASHBOARD_SRC:-/etc/bloodcast/dashboards}
+out=${BLOODCAST_DASHBOARD_OUT:-/tmp/dashboards}
+mkdir -p "$out"
+escape() { printf '%s' "$1" | sed 's/[\\&|]/\\&/g'; }
+case "${BLOODCAST_MLFLOW_URL:-}" in http://*|https://*) mlflow=$(escape "${BLOODCAST_MLFLOW_URL%/}") ;; *) mlflow= ;; esac
+case "${BLOODCAST_PREFECT_URL:-}" in http://*|https://*) prefect=$(escape "${BLOODCAST_PREFECT_URL%/}") ;; *) prefect= ;; esac
+case "${BLOODCAST_MLFLOW_DEV_URL:-}" in http://*|https://*) bench=$(escape "${BLOODCAST_MLFLOW_DEV_URL%/}") ;; *) bench= ;; esac
+date_ok() { printf '%s' "$1" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; }
+if date_ok "${BLOODCAST_PERIOD_START:-}" && date_ok "${BLOODCAST_PERIOD_END:-}"; then
+  from="${BLOODCAST_PERIOD_START}T00:00:00.000Z"; to="${BLOODCAST_PERIOD_END}T23:59:59.000Z"
+else
+  from="now-1y"; to="now"
+fi
+# Without an address the links (each one line, marked "title": "MLflow", "Prefect", "Maintenance" and "Workbench") are dropped;
+# "Workbench" is the last link, so dropping it also removes the comma after "Maintenance".
+drop='/^$/d'
+[ -n "$mlflow" ] || drop="$drop; "'/"title": "MLflow"/d'
+[ -n "$prefect" ] || drop="$drop; "'/"title": "Prefect"/d; /"title": "Maintenance"/d'
+[ -n "$bench" ] || drop="$drop; "'/"title": "Workbench"/d; /"title": "Maintenance"/s/,$//'
+for file in "$src"/*.json; do
+  case "$file" in *-dev.json) [ -n "${BLOODCAST_DEV_DASHBOARD:-}" ] || continue ;; esac  # only where the Dev store is mounted
+  sed "$drop; s|__MLFLOW_URL__|$mlflow|g; s|__PREFECT_URL__|$prefect|g; s|__MLFLOW_DEV_URL__|$bench|g; s|__TIME_FROM__|$from|g; s|__TIME_TO__|$to|g" "$file" > "$out/$(basename "$file")"
+done
+[ -n "${BLOODCAST_RENDER_ONLY:-}" ] && exit 0
+exec /run.sh "$@"

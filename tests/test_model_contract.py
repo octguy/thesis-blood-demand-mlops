@@ -1,4 +1,5 @@
 """Unit and lifecycle tests for per-model feature contracts and heterogeneous challengers (synthetic data only)."""
+
 from __future__ import annotations
 
 import mlflow
@@ -13,12 +14,55 @@ from bloodcast.features import build_features
 from bloodcast.models import (
     GradientBoostingModel,
     LassoResidualQuantileModel,
+    make_model,
+    model_quantile,
     quantile_member_specs,
     quantile_model_spec,
 )
-from bloodcast.ops.daily import bootstrap, catch_up, load_context, propose_challenger, run_day
+from bloodcast.ops.daily import (
+    bootstrap,
+    catch_up,
+    load_context,
+    propose_challenger,
+    run_day,
+)
 from bloodcast.ops.registry import Registry
+from bloodcast.ops.candidates import candidate_from_config, validate_candidate
 from bloodcast.sources import MONTHS, WEEKDAYS
+
+
+def test_named_contract_requires_approval_and_preserves_legacy_specs():
+    spec = {"kind": "lightgbm", "columns": ["lag_1"]}
+    assert candidate_from_config(spec) == candidate_from_config({"model": spec}) == spec
+    catalog = {"candidates": {"lag_variant": spec}}
+    with pytest.raises(ValueError, match="candidate_name"):
+        candidate_from_config(catalog)
+    with pytest.raises(ValueError, match="approved"):
+        candidate_from_config(catalog, "lag_variant")
+    spec["status"] = "proposed"
+    with pytest.raises(ValueError, match="approved"):
+        validate_candidate(spec, ["lag_1"])
+    spec["status"] = "approved"
+    assert candidate_from_config(catalog, "lag_variant") == {
+        **spec,
+        "name": "lag_variant",
+    }
+    for kind in ("residual_quantile", "seasonal_naive", "ets"):
+        validate_candidate({"kind": kind}, [])
+
+
+@pytest.mark.parametrize(
+    "columns", [None, [], "lag_1", ["lag_1", "lag_1"], [""], [1], ["y"], ["lag_9"]]
+)
+def test_proposal_rejects_invalid_columns_before_gate(columns):
+    from types import SimpleNamespace
+
+    ctx = SimpleNamespace(frame=pd.DataFrame(columns=["lag_1", "y"]))
+    spec = {"kind": "xgboost"}
+    if columns is not None:
+        spec["columns"] = columns
+    with pytest.raises(ValueError, match="columns"):
+        propose_challenger(ctx, spec)
 
 
 def _synthetic_frame(n_days: int = 240, seed: int = 7) -> pd.DataFrame:
@@ -61,7 +105,11 @@ def test_models_enforce_column_contract_and_ignore_extra_columns():
     tr, te = frame.iloc[:-20], frame.iloc[-20:]
     cols = ["weekday_Saturday", "weekday_Sunday", "holiday_x_weekday"]
 
-    gb = GradientBoostingModel("gb", {"max_iter": 15, "loss": "quantile", "quantile": 0.5, "random_state": 0}, columns=cols)
+    gb = GradientBoostingModel(
+        "gb",
+        {"max_iter": 15, "loss": "quantile", "quantile": 0.5, "random_state": 0},
+        columns=cols,
+    )
     gb.fit(tr)
     assert gb.required_columns == cols
     # Extra columns in serving frame are cleanly ignored; missing required column fails explicitly.
@@ -80,7 +128,9 @@ def test_models_enforce_column_contract_and_ignore_extra_columns():
     assert lasso.required_columns == ["lag_1", "roll_sum_7", "holiday_x_weekday"]
     q = lasso.predict(te)
     assert q.shape == (len(te), 3)
-    assert np.all(q >= 0.0) and np.all(q[:, 0] <= q[:, 1]) and np.all(q[:, 1] <= q[:, 2])
+    assert (
+        np.all(q >= 0.0) and np.all(q[:, 0] <= q[:, 1]) and np.all(q[:, 1] <= q[:, 2])
+    )
     np.testing.assert_allclose(q, lasso.predict(te[lasso.required_columns]))
     with pytest.raises(ValueError, match="Thiếu cột feature bắt buộc"):
         lasso.predict(te.drop(columns=["roll_sum_7"]))
@@ -89,16 +139,23 @@ def test_models_enforce_column_contract_and_ignore_extra_columns():
     empty = LassoResidualQuantileModel("empty", [0.1, 0.5, 0.9], columns=[]).fit(tr)
     assert empty.required_columns == []
     qe = empty.predict(te)
-    assert qe.shape == (len(te), 3) and np.all(qe[:, 0] <= qe[:, 1]) and np.all(qe[:, 1] <= qe[:, 2])
+    assert (
+        qe.shape == (len(te), 3)
+        and np.all(qe[:, 0] <= qe[:, 1])
+        and np.all(qe[:, 1] <= qe[:, 2])
+    )
 
     # Target column 'y' cannot be listed as a feature contract column.
     with pytest.raises(ValueError, match="'y'"):
         GradientBoostingModel("bad", columns=["y"]).fit(tr)
 
 
-def test_lasso_resq_scaler_fits_inside_inner_cv_splits(monkeypatch):
+@pytest.mark.parametrize("kind", ["lasso_resq", "ridge_resq", "elasticnet_resq"])
+def test_linear_resq_scaler_fits_inside_inner_cv_splits(monkeypatch, kind):
     dates = pd.date_range("2024-01-01", periods=60, freq="D")
-    tr = pd.DataFrame({"trend_x": np.arange(60.0), "y": np.arange(60.0) + 5.0}, index=dates)
+    tr = pd.DataFrame(
+        {"trend_x": np.arange(60.0), "y": np.arange(60.0) + 5.0}, index=dates
+    )
     fitted = []
     original = StandardScaler.fit
 
@@ -107,15 +164,53 @@ def test_lasso_resq_scaler_fits_inside_inner_cv_splits(monkeypatch):
         return original(self, values, *args, **kwargs)
 
     monkeypatch.setattr(StandardScaler, "fit", record_fit)
-    model = LassoResidualQuantileModel(
-        "lasso",
-        [0.1, 0.5, 0.9],
-        params={"cv_splits": 2, "n_alphas": 5, "max_iter": 2000},
-        columns=["trend_x"],
-    ).fit(tr)
+    base = {
+        "kind": kind,
+        "params": {"cv_splits": 2, "n_alphas": 5, "max_iter": 2000},
+        "columns": ["trend_x"],
+    }
+    model = make_model(quantile_model_spec(base, [0.1, 0.5, 0.9])).fit(tr)
+    assert type(model.pipe_[-1]).__name__.lower() == kind.removesuffix("_resq")
     assert set(fitted[:-1]) == {tuple(range(20)), tuple(range(40))}
     assert fitted[-1] == tuple(range(60))
     np.testing.assert_allclose(model.pipe_.named_steps["scaler"].mean_, [29.5])
+
+
+def test_direct_quantile_regression_fits_different_slopes():
+    # The conditional median stays at 10 while the spread increases with x.
+    x = np.repeat(np.arange(1, 8), 3)
+    frame = pd.DataFrame({"x": x, "y": 10 + x * np.tile([-1, 0, 1], 7)})
+    base = {"kind": "quantile_regression", "columns": ["x"]}
+    qs = [0.1, 0.5, 0.9]
+    assert [model_quantile(s) for s in quantile_member_specs(base, qs)] == qs
+    model = make_model(quantile_model_spec(base, qs)).fit(frame)
+    pred = model.predict(pd.DataFrame({"x": [2, 5]}))
+    np.testing.assert_allclose(pred, [[8, 10, 12], [5, 10, 15]])
+
+
+@pytest.mark.parametrize(
+    "kind,objective,level",
+    [
+        ("lightgbm", "quantile", "alpha"),
+        ("xgboost", "reg:quantileerror", "quantile_alpha"),
+    ],
+)
+def test_native_tree_quantiles_use_requested_levels(kind, objective, level):
+    qs = [0.15, 0.5, 0.85]
+    base = {"kind": kind, "params": {"n_estimators": 10}, "columns": ["lag_1"]}
+    members = quantile_member_specs(base, qs)
+    assert [model_quantile(spec) for spec in members] == qs
+    model = make_model(quantile_model_spec(base, qs))
+    for member, q in zip(model.members, qs, strict=True):
+        params = member.model.get_params()
+        assert params["objective"] == objective and params[level] == q
+    frame = _synthetic_frame(100)
+    result = rolling_origin_quantiles(
+        frame, quantile_model_spec(base, qs), "2024-03-01", 20
+    )
+    assert result.index.equals(frame.loc["2024-03-01":].index)
+    assert np.isfinite(result[qs]).all().all()
+    assert (result[qs[0]] < result[qs[-1]]).any()
 
 
 def test_rolling_origin_quantiles_matches_legacy_loop_and_supports_lasso_resq():
@@ -126,7 +221,9 @@ def test_rolling_origin_quantiles_matches_legacy_loop_and_supports_lasso_resq():
         "params": {"max_iter": 15, "random_state": 0},
         "columns": ["weekday_Saturday", "weekday_Sunday", "holiday_x_weekday"],
     }
-    unified = rolling_origin_quantiles(frame, quantile_model_spec(gb_cfg, quantiles), "2024-06-01", 14)
+    unified = rolling_origin_quantiles(
+        frame, quantile_model_spec(gb_cfg, quantiles), "2024-06-01", 14
+    )
     legacy_parts = [
         rolling_origin(frame, s, "2024-06-01", 14).set_index("date")["y_pred"]
         for s in quantile_member_specs(gb_cfg, quantiles)
@@ -139,31 +236,83 @@ def test_rolling_origin_quantiles_matches_legacy_loop_and_supports_lasso_resq():
         "params": {"cv_splits": 2, "n_alphas": 7, "max_iter": 5000},
         "columns": ["lag_1", "roll_sum_7", "holiday_x_weekday"],
     }
-    lasso_bt = rolling_origin_quantiles(frame, quantile_model_spec(lasso_cfg, quantiles), "2024-06-01", 14)
+    lasso_bt = rolling_origin_quantiles(
+        frame, quantile_model_spec(lasso_cfg, quantiles), "2024-06-01", 14
+    )
     assert list(lasso_bt.columns) == [*quantiles, "y_true"]
-    assert np.all(lasso_bt[0.1] <= lasso_bt[0.5]) and np.all(lasso_bt[0.5] <= lasso_bt[0.9])
+    assert np.all(lasso_bt[0.1] <= lasso_bt[0.5]) and np.all(
+        lasso_bt[0.5] <= lasso_bt[0.9]
+    )
 
 
-def test_registry_enforces_narrow_column_contract_after_mlflow_reload(tmp_path):
+def test_quantile_calendar_excludes_imputed_labels_and_rejects_invalid_dates():
+    dates = pd.date_range("2024-01-01", periods=6)
+    frame = pd.DataFrame({"y": [10, 1000, 20, 30, 40, 50]}, index=dates)
+    spec = quantile_model_spec(
+        {"kind": "residual_quantile", "base": "weekday_avg"}, [0.5]
+    )
+    result = rolling_origin_quantiles(
+        frame, spec, "2024-01-04", 3, test_end="2024-01-05", exclude_train={dates[1]}
+    )
+    # Both weekdays are unseen. The fallback mean excludes the imputed 1000.
+    assert result.index.equals(dates[3:5])
+    np.testing.assert_allclose(result[0.5], [15, 15])
+    for invalid in (dates[[3, 3]], dates[[4, 3]], dates[[2]], dates[[5]], dates[:0]):
+        with pytest.raises(ValueError, match="Evaluation dates"):
+            rolling_origin_quantiles(
+                frame,
+                spec,
+                "2024-01-04",
+                3,
+                test_end="2024-01-05",
+                evaluation_dates=invalid,
+            )
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "lasso_resq",
+        "ridge_resq",
+        "elasticnet_resq",
+        "quantile_regression",
+        "lightgbm",
+        "xgboost",
+    ],
+)
+def test_registry_enforces_narrow_column_contract_after_mlflow_reload(tmp_path, kind):
     frame = _synthetic_frame(160)
     tr, te = frame.iloc[:-15], frame.iloc[-15:]
     old_uri = mlflow.get_tracking_uri()
     mlflow.set_tracking_uri(f"sqlite:///{tmp_path / 'mlflow.db'}")
-    mlflow.create_experiment("contract-test", artifact_location=str(tmp_path / "artifacts"))
+    mlflow.create_experiment(
+        "contract-test", artifact_location=str(tmp_path / "artifacts")
+    )
     mlflow.set_experiment("contract-test")
     try:
         reg = Registry("contract_model")
         cols = ["lag_1", "weekday_Saturday", "weekday_Sunday"]
         spec = quantile_model_spec(
-            {"kind": "lasso_resq", "params": {"cv_splits": 2, "n_alphas": 7, "max_iter": 3000}, "columns": cols},
+            {
+                "kind": kind,
+                "params": {}
+                if kind in ("quantile_regression", "lightgbm", "xgboost")
+                else {"cv_splits": 2, "n_alphas": 7, "max_iter": 3000},
+                "columns": cols,
+            },
             [0.1, 0.5, 0.9],
         )
-        ver = reg.train_and_register(tr, spec, "2024-05-20", {"reason": "contract_check"})
+        ver = reg.train_and_register(
+            tr, spec, "2024-05-20", {"reason": "contract_check"}
+        )
         mv = reg.client.get_model_version("contract_model", ver)
-        assert mv.tags["model_kind"] == "lasso_resq"
+        assert mv.tags["model_kind"] == kind
         assert mv.tags["selected_columns"] == ",".join(cols)
 
         pred_mem = reg.predict(ver, te)
+        assert pred_mem.shape == (len(te), 3)
+        assert (pred_mem >= 0).all() and (np.diff(pred_mem, axis=1) >= 0).all()
+        np.testing.assert_allclose(pred_mem, reg.predict(ver, te[cols]))
         # Fresh Registry forces loading MLflow pyfunc from disk (simulating container restart).
         reg2 = Registry("contract_model")
         pred_reloaded = reg2.predict(ver, te)
@@ -180,32 +329,49 @@ def _fake_zenodo_csv(path, start="2017-01-01", end="2019-03-15", seed=3):
     y = np.zeros(len(d), dtype=float)
     y[0] = 35.0
     for i in range(1, len(d)):
-        base = 42.0 if d[i].day_of_week < 5 else (26.0 if d[i].day_of_week == 5 else 15.0)
+        base = (
+            42.0 if d[i].day_of_week < 5 else (26.0 if d[i].day_of_week == 5 else 15.0)
+        )
         y[i] = max(2.0, 0.7 * base + 0.3 * y[i - 1] + rng.normal(0.0, 1.8))
     d1 = np.round(0.3 * y).astype(int)
     d2 = np.maximum(0, np.round(y).astype(int) - d1)
-    raw = pd.DataFrame({
-        **{w: ((d.day_of_week + 1) % 7 == i).astype(int) for i, w in enumerate(WEEKDAYS)},
-        **{m: (d.month == i + 1).astype(int) for i, m in enumerate(MONTHS)},
-        **{f"Y{yr}": (d.year == yr).astype(int) for yr in range(d.year.min(), d.year.max() + 1)},
-        "MaxTemp": 25 + rng.normal(0, 2, len(d)),
-        "MinTemp": 18 + rng.normal(0, 2, len(d)),
-        "rainy": rng.integers(0, 2, len(d)),
-        "D1": d1,
-        "D2": d2,
-    })
+    raw = pd.DataFrame(
+        {
+            **{
+                w: ((d.day_of_week + 1) % 7 == i).astype(int)
+                for i, w in enumerate(WEEKDAYS)
+            },
+            **{m: (d.month == i + 1).astype(int) for i, m in enumerate(MONTHS)},
+            **{
+                f"Y{yr}": (d.year == yr).astype(int)
+                for yr in range(d.year.min(), d.year.max() + 1)
+            },
+            "MaxTemp": 25 + rng.normal(0, 2, len(d)),
+            "MinTemp": 18 + rng.normal(0, 2, len(d)),
+            "rainy": rng.integers(0, 2, len(d)),
+            "D1": d1,
+            "D2": d2,
+        }
+    )
     raw.to_csv(path, index=False)
 
 
-def test_heterogeneous_challenger_shadow_promotion_and_restart(tmp_path):
-    """Bootstrap a weak 1-col GBDT champion, propose a richer Lasso+ResQ challenger with different columns,
+@pytest.mark.parametrize("kind", ["lasso_resq", "lightgbm", "xgboost"])
+def test_heterogeneous_challenger_shadow_promotion_and_restart(tmp_path, kind):
+    """Bootstrap a weak 1-col GBDT champion, propose a richer challenger with different columns,
     restart mid-shadow, and verify promotion updates champion_spec cleanly."""
     _fake_zenodo_csv(tmp_path / "fake.csv")
-    holidays = [{"name": "ny", "start": "2018-01-01", "end": "2018-01-02"},
-                {"name": "ny2", "start": "2019-01-01", "end": "2019-01-02"}]
+    holidays = [
+        {"name": "ny", "start": "2018-01-01", "end": "2018-01-02"},
+        {"name": "ny2", "start": "2019-01-01", "end": "2019-01-02"},
+    ]
     pipe = {
         "models": [],
-        "source": {"name": "zenodo_platelet", "path": str(tmp_path / "fake.csv"), "start_date": "2017-01-01"},
+        "source": {
+            "name": "zenodo_platelet",
+            "path": str(tmp_path / "fake.csv"),
+            "start_date": "2017-01-01",
+        },
         "features": {
             "lags": [1, 7],
             "rolling_windows": [7],
@@ -218,15 +384,17 @@ def test_heterogeneous_challenger_shadow_promotion_and_restart(tmp_path):
         },
     }
     (tmp_path / "pipe.yaml").write_text(yaml.safe_dump(pipe), encoding="utf-8")
-    # Deliberately weak 1-feature champion (only Monday indicator) so the 4-feature Lasso+ResQ challenger beats it cleanly.
+    # Deliberately weak champion so this test exercises the promotion branch.
     champion_cfg = {
         "kind": "gradient_boosting",
         "params": {"max_iter": 10, "random_state": 0},
         "columns": ["weekday_Monday"],
     }
     challenger_cfg = {
-        "kind": "lasso_resq",
-        "params": {"cv_splits": 2, "n_alphas": 7, "max_iter": 5000},
+        "kind": kind,
+        "params": {"cv_splits": 2, "n_alphas": 7, "max_iter": 5000}
+        if kind == "lasso_resq"
+        else {"n_estimators": 50, "random_state": 42},
         "columns": ["lag_1", "roll_sum_7", "weekday_Saturday", "weekday_Sunday"],
     }
     ops = {
@@ -234,16 +402,28 @@ def test_heterogeneous_challenger_shadow_promotion_and_restart(tmp_path):
         "target_series": "platelet_total",
         "quantiles": [0.1, 0.5, 0.9],
         "experiment": "hetero-test",
+        "calibration": {"window_days": 28, "gamma": 0.01},
         "store_name": "h",
         "model": champion_cfg,
         "initial_validation": {"start": "2018-12-01", "end": "2018-12-31"},
         "simulation": {"start": "2019-01-01", "end": "2019-02-10"},
         "monitoring": {
-            "window_days": 14, "psi_window_days": 28, "psi_bins": 5, "psi_reference_days": 180, "psi_every_days": 7,
-            "rules": {"score_ratio_warning": 2.5, "coverage_drop": 0.4, "psi_warning": 0.5, "psi_critical": 0.9},
+            "window_days": 14,
+            "psi_window_days": 28,
+            "psi_bins": 5,
+            "psi_reference_days": 180,
+            "psi_every_days": 7,
+            "rules": {
+                "score_ratio_warning": 2.5,
+                "coverage_drop": 0.4,
+                "psi_warning": 0.5,
+                "psi_critical": 0.9,
+            },
         },
         "retraining": {
-            "schedule_days": 90, "min_days_between": 7, "trigger_rules": [],
+            "schedule_days": 90,
+            "min_days_between": 7,
+            "trigger_rules": [],
             "gate": {"days": 14, "refit_days": 7, "tolerance": 0.05},
             "shadow_days": 7,
         },
@@ -256,7 +436,9 @@ def test_heterogeneous_challenger_shadow_promotion_and_restart(tmp_path):
 
     old_uri = mlflow.get_tracking_uri()
     mlflow.set_tracking_uri(ops["mlflow_tracking_uri"])
-    mlflow.create_experiment("hetero-test", artifact_location=str(tmp_path / "artifacts"))
+    mlflow.create_experiment(
+        "hetero-test", artifact_location=str(tmp_path / "artifacts")
+    )
     try:
         ctx = load_context(str(cfg_path), reset=True, store_path=tmp_path / "h.db")
         bootstrap(ctx, "2019-01-01")
@@ -268,7 +450,9 @@ def test_heterogeneous_challenger_shadow_promotion_and_restart(tmp_path):
 
         # Run 10 days so out-of-sample gate dates exist after champion_trained_until (2019-01-01).
         catch_up(ctx, "2019-01-10")
-        res = propose_challenger(ctx, challenger_cfg, reason="watchlist_lasso_proposal")
+        res = propose_challenger(
+            ctx, challenger_cfg, reason=f"watchlist_{kind}_proposal"
+        )
         assert res["passed"] is True
         assert res["challenger"] is not None
         assert res["gate_days"] == 10
@@ -282,15 +466,38 @@ def test_heterogeneous_challenger_shadow_promotion_and_restart(tmp_path):
         catch_up(ctx, "2019-01-13")
         ctx.store.close()
         ctx2 = load_context(str(cfg_path), store_path=tmp_path / "h.db")
-        catch_up(ctx2, "2019-01-20")
+        ctx2.imputed.add(pd.Timestamp("2019-01-13"))
+        catch_up(ctx2, "2019-01-18")
+        shadow = ctx2.store.get_state()
+        # Seven calendar days have elapsed but only six outcomes are paired.
+        assert shadow["challenger"] == res["challenger"]
+        assert len(shadow["shadow_scores"]) == 6
+        run_id = shadow["runs"][res["challenger"]]["run_id"]
+        partial = ctx2.registry.client.get_run(run_id).data
+        assert partial.tags["operational_status"] == "shadow"
+        assert partial.tags["shadow_decision"] == "pending"
+        assert partial.metrics["shadow_days"] == 6
+        assert partial.metrics["shadow_pinball"] == pytest.approx(
+            sum(pair[1] for pair in shadow["shadow_scores"]) / 6
+        )
+        assert len(shadow["challenger_cal_scores"]) == res["gate_days"] + 6
+        assert shadow["cal_scores"] != shadow["challenger_cal_scores"]
+        run_day(ctx2, "2019-01-19")
 
         st = ctx2.store.get_state()
         assert st["challenger"] is None
         assert st["champion"] == res["challenger"]
         assert st["champion_spec"] == challenger_cfg
+        decided = ctx2.registry.client.get_run(run_id).data
+        assert decided.tags["shadow_decision"] == "promote"
+        assert decided.tags["shadow_decision_date"] == "2019-01-19"
+        assert decided.tags["shadow_end"] == "2019-01-18"
+        assert decided.metrics["shadow_days"] == 7
+        assert st["cal_scores"][:-1] == shadow["challenger_cal_scores"]
+        assert not st["challenger_cal_scores"]
         assert ctx2.registry.version_of("champion") == res["challenger"]
-        # Subsequent forecast day uses the newly promoted 4-column Lasso+ResQ champion cleanly.
-        day_out = run_day(ctx2, "2019-01-21")
+        # The newly promoted champion must still forecast on its own columns.
+        day_out = run_day(ctx2, "2019-01-20")
         fc = day_out["forecasts"]["champion"]
         assert fc["lower"] <= fc["forecast"] <= fc["upper"]
         ctx2.store.close()

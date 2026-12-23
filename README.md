@@ -2,6 +2,60 @@
 
 > Đề tài: **Xây dựng hệ thống MLOps dự báo nhu cầu sử dụng chế phẩm máu tại bệnh viện**
 
+## Chạy demo
+
+Cần Docker (kèm Compose v2), Python 3 và kết nối mạng trong lần chạy đầu. Chỉ dùng dữ liệu công khai Zenodo.
+
+```bash
+./demo up        # lần đầu mất vài phút: tải dữ liệu, kiểm tra SHA-256, build, khởi tạo, kiểm tra
+./demo           # không đối số: in danh sách lệnh
+```
+
+`./demo up` in địa chỉ các giao diện, **dashboard đầu tiên**. Demo dùng tên project, image, volume và cổng riêng (tự đổi cổng nếu cổng mặc định đang bận), nên không đụng tới bản triển khai khác trên máy.
+
+### Bạn sẽ thấy gì
+
+- **Development là năm 2018.** Môi trường Dev (đã phát lại đến 25/04/2018) để thử, đề xuất model và quay về mà không đụng Production.
+- **Production là cả năm 2019, bắt đầu từ kho trống.** Bootstrap đo mức tham chiếu trên 2018 rồi mỗi đêm của 2019 là **một lượt `nightly` của Prefect**: nạp số thực, chấm điểm, cảnh báo, train lại khi cần, phát hành dự báo mới. Mặc định 60 giây thực là một đêm, nên cả năm cần khoảng 6 giờ. Không có lịch sử dựng sẵn.
+- Cấu hình Production là một tệp đọc được: [`configs/public/ops_zenodo_prod2019.yaml`](configs/public/ops_zenodo_prod2019.yaml).
+
+### Về năm 2019, nói thẳng
+
+Mọi thông số được chọn trên 2018. Năm 2019 **không phải tập kiểm tra chưa từng thấy**: ngày 06/12/2026 đã chạy một backtest và một lượt replay 2019 với chính sách cũ hơn (commit `bebdd04`, `bb19072`, `7d37a41`). Lần chạy này là một lượt chạy Production theo giao thức đã đóng băng trước khi chạy, không chỉnh gì theo kết quả 2019.
+
+### Muốn làm gì → làm ở đâu
+
+| Muốn làm gì | Làm ở đâu |
+|---|---|
+| Khởi động, dừng, xóa làm lại | `./demo up`, `./demo down`, `./demo reset` (reset hỏi xác nhận, `--yes` cho script) |
+| Biết ngay hệ thống có đúng giờ không: đêm gần nhất, đêm tới, model, shadow, cảnh báo | Grafana (Vận hành), hoặc `./demo status` |
+| Xem dự báo ngày mai và số thực | Dự báo (web) |
+| Lấy địa chỉ các giao diện | `./demo open` |
+| Xem từng lượt chạy, lỗi, nhật ký | Prefect (`./demo open`), hoặc `./demo logs scheduler` |
+| Xem lần train, quyết định gate, phiên bản model của Production | MLflow Production (`ops-public-zenodo-prod`, Model Registry) |
+| Làm việc ML (thí nghiệm, nghiên cứu, Dev 2018) | MLflow bàn làm việc, cổng riêng; không đăng nhập, chỉ `127.0.0.1` |
+| Biết Production chạy bản phát hành nào | `./demo status` |
+| Xem sai số, độ phủ, thời gian chạy từng đêm, lỗi theo thời gian | Grafana (Vận hành) |
+| Lấy toàn bộ dữ liệu thô của Production | `./demo export` |
+| Tính lại độc lập toàn bộ lịch sử từ dữ liệu gốc | Prefect: việc `verify`, hoặc `./demo verify` |
+| Chạy lại các nghiên cứu Dev 2018 | `./demo study` |
+| Điều khiển Dev khi trình bày | `./demo key`, rồi nhập khóa ở dashboard |
+| Sao lưu, khôi phục | `./demo backup`, `./demo restore TỆP` (hỏi xác nhận) |
+| Đổi tốc độ đêm | `./demo speed GIÂY` (không build lại) |
+| Diễn tập năm 2018 mà không đụng Production | `./demo staging up` ([hướng dẫn](docs/van-hanh.md#chạy-thử-không-đụng-2019)) |
+| Sự cố: tạm dừng, quay về model trước, đề xuất model | Mục Bảo trì trong [docs/van-hanh.md](docs/van-hanh.md#bảo-trì-chỉ-kỹ-sư-khi-có-sự-cố) |
+
+Production chỉ tiến lên theo lịch của Prefect; người giám sát chỉ quan sát. Thao tác bảo trì (chỉ kỹ sư) đi qua Prefect, nên xếp hàng sau đêm đang chạy. Mọi cổng chỉ mở trên `127.0.0.1`; để xem từ máy khác, chuyển tiếp cổng qua SSH, ví dụ `ssh -L 8501:127.0.0.1:8501 -L 4200:127.0.0.1:4200 <máy chủ>`.
+
+## Đọc tiếp
+
+| Bạn muốn | Xem |
+|---|---|
+| Trình bày demo, vận hành hằng ngày, quay về model trước, xử lý cảnh báo | [Hướng dẫn vận hành](docs/van-hanh.md) |
+| Chạy lại thí nghiệm, chọn biến, so sánh chính sách | [Chạy lại nghiên cứu mô hình](docs/nghien-cuu.md) |
+| Kiểm tra bằng chứng và khả năng tái lập trong MLflow | [Danh mục nghiên cứu MLflow](docs/mlflow-study-inventory.md) |
+| Quyết định và kết quả đến 23/12/2026 | [Báo cáo tiến độ](docs/meetings/2026-12-20-bao-cao-tien-do.md) |
+
 ## Phạm vi dự báo
 
 Khóa luận tập trung vào hai chuỗi dự báo cho ngày kế tiếp. Tổng nhu cầu tiểu cầu trên Zenodo là chuỗi tham chiếu công khai. Nhu cầu khối hồng cầu là chuỗi duy nhất được dự báo tại bệnh viện.
@@ -13,11 +67,12 @@ Khóa luận tập trung vào hai chuỗi dự báo cho ngày kế tiếp. Tổn
 ```
 thesis-blood-demand-mlops/
 ├── README.md                 # Tổng quan dự án và hướng dẫn chạy
+├── demo                      # Chạy và vận hành bản demo (./demo không đối số: danh sách lệnh)
 ├── src/bloodcast/            # Mã nguồn chính: ingest, validate, features, models, ops, API, dashboard
 ├── configs/                  # Cấu hình YAML công khai & mẫu (hospital*.yaml bị gitignore)
-├── tests/                    # Bộ unit & integration test (108+ tests, chỉ dùng dữ liệu giả)
+├── tests/                    # Bộ unit & integration test (chỉ dùng dữ liệu giả)
 ├── docker/                   # Dockerfile, cấu hình Prometheus & Grafana
-├── docker-compose.yml        # Stack 8 dịch vụ chạy 1 lệnh (MLflow, Prefect, API, Dashboard, Monitoring)
+├── docker-compose.yml        # Hệ thống đầy đủ (MLflow, Prefect, scheduler, API, Dashboard, Prometheus, Grafana)
 ├── tools/check_privacy.py    # Chặn commit dữ liệu bệnh viện, model, secret
 ├── .dvc/                     # Cấu hình DVC trỏ tới private Cloudflare R2 (key lưu cục bộ trong config.local)
 ├── data/                     # Dữ liệu cục bộ (git bỏ qua, chỉ giữ con trỏ *.dvc)
@@ -28,7 +83,7 @@ thesis-blood-demand-mlops/
 └── report/                   # Báo cáo khóa luận cuối cùng
 ```
 
-## Cài đặt & kéo dữ liệu riêng tư (DVC + Cloudflare R2)
+## Cài đặt để phát triển
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/pip install -e .
@@ -36,7 +91,7 @@ git config core.hooksPath .githooks              # bật hook chặn commit dữ
 .venv/bin/python -m pytest -q                    # chạy toàn bộ bộ test
 ```
 
-Để kéo bộ dữ liệu đã làm sạch (`data/hospital_demand/`, ẩn danh) từ private R2 bucket:
+Chỉ người có quyền mới cần bước này. Để kéo bộ dữ liệu đã làm sạch (`data/hospital_demand/`, ẩn danh) từ private R2 bucket:
 
 ```bash
 .venv/bin/pip install "dvc[s3]"
@@ -45,31 +100,6 @@ git config core.hooksPath .githooks              # bật hook chặn commit dữ
 .venv/bin/dvc remote modify --local r2 secret_access_key "<AWS_SECRET_ACCESS_KEY>"
 .venv/bin/dvc pull
 ```
-
-## Chạy pipeline & hệ thống Docker
-
-```bash
-.venv/bin/python -m bloodcast.pipeline --config configs/public/zenodo_daily.yaml
-.venv/bin/python -m bloodcast.ops.simulate --config configs/public/ops_zenodo_daily.yaml
-```
-
-Chạy trọn bộ 8 dịch vụ bằng Docker Compose:
-
-```bash
-cp .env.example .env            # đặt GRAFANA_ADMIN_PASSWORD (và tùy chọn R2 cho MLflow artifacts)
-docker compose up -d --build
-```
-
-Mọi cổng chỉ bind trên `127.0.0.1` (dùng SSH tunnel khi xem từ xa):
-
-| Giao diện | Địa chỉ |
-|---|---|
-| Dashboard ngân hàng máu (Streamlit) | http://127.0.0.1:8501 |
-| API (FastAPI / OpenAPI) | http://127.0.0.1:8000/docs |
-| MLflow (Tracking & Model Registry) | http://127.0.0.1:5000 |
-| Prefect (Lập lịch hằng đêm) | http://127.0.0.1:4200 |
-| Grafana (Giám sát vận hành) | http://127.0.0.1:3300 |
-| Prometheus (Metrics & Alerting) | http://127.0.0.1:9090 |
 
 ## Bảo mật dữ liệu y tế
 

@@ -1,0 +1,795 @@
+#!/usr/bin/env bash
+# Một nơi duy nhất để chạy và vận hành bản demo trên máy này. Chạy ./demo không đối số để xem hướng dẫn.
+#
+# Demo có tên project, image và volume riêng nên không đụng tới bản triển khai khác trên cùng máy.
+# Mọi thao tác làm đổi Production đều đi qua Prefect (xếp hàng sau đêm đang chạy, không giành SQLite).
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+
+PROJECT=bloodcast-demo
+SETTINGS=.env.demo
+TAG=demo
+PORT_SHIFTS="0 10000"
+DEV_CONFIG=configs/public/ops_zenodo_dev2018.yaml
+DEFAULT_PROD_CONFIG=configs/public/ops_zenodo_prod2019.yaml
+CANDIDATES=configs/public/zenodo_candidates.yaml
+DATA=data/external/zenodo_procurement
+CSV="$DATA/extracted/data+code/All16-19_feature+demand.csv"
+CSV_IN_CONTAINER="/app/$CSV"
+URL="https://zenodo.org/records/14651033/files/data%2Bcode.zip?download=1"
+ZIP_SHA256=020019181ef072f9e0b2547f6c2fefa1bc4ebfa9c3489a7c3ae92916e87b9d97
+CSV_SHA256=31bb59b343dd6d01cebfa683be6de87e9adb14b0ed59d0aade4806ed0d80b6d4
+BACKUPS=data/backups
+EXPORTS=data/exports
+
+# ./demo staging LỆNH: cùng các lệnh trên một bản diễn tập riêng (project, image, cổng, volume), chạy năm 2018.
+if [ "${1:-}" = staging ]; then
+  shift
+  PROJECT=bloodcast-staging
+  SETTINGS=.env.staging
+  TAG=staging
+  PORT_SHIFTS="20000 30000"
+  DEFAULT_PROD_CONFIG=configs/public/ops_zenodo_rehearsal2018.yaml
+  BACKUPS=data/backups/staging
+  EXPORTS=data/exports/staging
+fi
+
+usage() {
+  cat <<'HELP'
+Dùng: ./demo LỆNH [đối số]
+      ./demo staging LỆNH [đối số]   cùng lệnh trên bản diễn tập 2018 riêng, không đụng Production
+
+Bắt đầu và theo dõi
+  up [--dirty] [--release "lý do"] [--seconds GIÂY] [--image ID --grafana-image ID]
+                         tải dữ liệu nếu thiếu, build, khởi động, tự kiểm tra, in địa chỉ
+                         (từ chối image build từ thay đổi chưa commit, và cấu hình/dữ liệu khác với lịch sử
+                         Production đã có; --dirty để diễn tập từ working tree, --release để ghi một bản phát hành có chủ ý;
+                         --seconds: số giây cho một đêm; --image: chạy đúng hai image đã có, không build)
+  open                   in địa chỉ các giao diện (dashboard đầu tiên)
+  status                 một màn hình: đêm gần nhất, model, shadow, cảnh báo, lịch, dịch vụ
+  check                  kiểm tra lại dịch vụ và số liệu
+
+Bảo trì Production (chỉ kỹ sư, khi có sự cố; qua Prefect, hỏi lý do và tên nếu chưa nhập)
+  pause [LÝ DO [TÊN]]    tạm dừng tự động train lại và đổi model (dự báo vẫn chạy)
+  resume [TÊN]           bật lại tự động
+  rollback [LÝ DO [TÊN]] quay về model trước (hỏi xác nhận; --yes để bỏ qua)
+  propose TÊN [LÝ DO [TÊN NGƯỜI]]
+                         đề xuất ứng viên có sẵn trong image (configs/public/zenodo_candidates.yaml, status: approved)
+  speed GIÂY             số giây thực cho một đêm (dưới 900), áp dụng ngay, không build lại
+
+Xem và kiểm tra
+  logs [DỊCH VỤ]         nhật ký (thêm -f để theo dõi)
+  export [TỆP]           lưu bản xuất Production (export.zip của API)
+  verify [TỆP]           xuất (nếu chưa có TỆP) rồi kiểm tra độc lập: dữ liệu gốc, MLflow, train lại
+  seal [--incomplete] [THƯ MỤC]
+                         niêm phong lịch sử đã chạy xong: một bản sao lưu, kiểm chứng, so sánh, khôi phục thử, gói tái lập
+  study                  chạy lại các nghiên cứu Dev 2018 vào MLflow bàn làm việc
+
+Dữ liệu
+  backup [TỆP]           sao lưu nhất quán: kho SQLite, MLflow, Prefect + SHA-256 (data/backups/)
+  restore TỆP            khôi phục từ bản sao lưu: đủ mọi phần hoặc không gì cả (hỏi xác nhận; --yes)
+  key                    in khóa điều khiển Dev cho người trình bày
+  down                   dừng, giữ dữ liệu
+  reset                  xóa toàn bộ dữ liệu demo (hỏi xác nhận; --yes)
+
+Chi tiết: docs/van-hanh.md
+HELP
+}
+
+say() { printf '\n%s\n' "$*"; }
+fail() { printf 'Lỗi: %s\n' "$*" >&2; exit 1; }
+
+# First and last day of the simulated year in the Production configuration: the default range of the Grafana dashboard.
+period() { sed -n "/^simulation:/,/^[^ ]/s/^  $1: *[\"']\{0,1\}\([0-9-]\{10\}\).*/\1/p" "$(prod_config)" 2>/dev/null | head -n 1; }
+
+# Store file of the Production configuration, read by Grafana.
+store_name() { sed -n 's/^store_name: *\([A-Za-z0-9_-]*\).*/\1/p' "$(prod_config)" 2>/dev/null | head -n 1; }
+
+# Shell variables would override the settings file, for example a tracking URI from another deployment.
+compose() {
+  env -u COMPOSE_FILE -u COMPOSE_PROFILES -u OPS_CONFIG -u OPS_MODE -u BLOODCAST_DB -u MLFLOW_ARTIFACTS_DEST \
+    -u PROD_CONFIG -u DEMO_SECONDS_PER_DAY -u BLOODCAST_IMAGE_ID -u BLOODCAST_DOCKER_SERVER \
+    BLOODCAST_PERIOD_START="$(period start)" BLOODCAST_PERIOD_END="$(period end)" \
+    BLOODCAST_STORE_NAME="$(store_name)" \
+    BLOODCAST_GIT_DIR="$(cd "$(git rev-parse --git-common-dir)" && pwd)" \
+    docker compose --project-name "$PROJECT" --env-file "$SETTINGS" \
+    -f docker-compose.yml -f docker-compose.demo.yml -f docker/compose.presenter.yml "$@"
+}
+
+setting() { sed -n "s/^$1=//p" "$SETTINGS" | tail -n 1; }
+secret() { python3 -c 'import secrets; print(secrets.token_urlsafe(18))'; }
+free() { ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+sha256_of() { python3 -I -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"; }
+
+set_setting() {
+  local tmp
+  tmp=$(umask 077; mktemp "$SETTINGS.XXXXXX")
+  if grep -q "^$1=" "$SETTINGS"; then
+    sed "s|^$1=.*|$1=$2|" "$SETTINGS" >"$tmp"
+  else
+    { cat "$SETTINGS"; echo "$1=$2"; } >"$tmp"
+  fi
+  mv "$tmp" "$SETTINGS"
+}
+
+prod_config() { local v; v=$(setting PROD_CONFIG); echo "${v:-$DEFAULT_PROD_CONFIG}"; }
+
+need_docker() {
+  command -v docker >/dev/null || fail "Chưa cài Docker."
+  docker info >/dev/null 2>&1 || fail "Docker chưa chạy hoặc tài khoản này không có quyền dùng Docker."
+  docker compose version >/dev/null 2>&1 || fail "Chưa có Docker Compose v2."
+  command -v python3 >/dev/null || fail "Chưa cài Python 3."
+}
+
+image_field() { docker image inspect --format "$1" "$2" 2>/dev/null; }
+
+# Hai image đã qua tổng duyệt: đúng ID, và image ứng dụng được build từ đúng commit đang checkout.
+check_images() {  # check_images APP_ID GRAFANA_ID REVISION
+  local id built
+  for id in "$1" "$2"; do
+    [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "ID image phải ở dạng sha256:<64 ký tự> (đang là '$id')."
+    [ -n "$(image_field '{{.Id}}' "$id")" ] || fail "Máy này không có image $id."
+    [ "$(image_field '{{.Id}}' "$id")" = "$id" ] || fail "Image $id có ID khác: $(image_field '{{.Id}}' "$id")."
+  done
+  built=$(image_field '{{range .Config.Env}}{{println .}}{{end}}' "$1" | sed -n 's/^BLOODCAST_SOURCE_REVISION=//p')
+  [ "$built" = "$3" ] || fail "Image $1 build từ commit '${built:-không rõ}', còn thư mục này ở commit $3."
+}
+
+need_settings() { [ -f "$SETTINGS" ] || fail "Chưa có bản demo nào. Chạy ./demo up trước."; }
+
+running() { [ -n "$(compose ps --status running -q "$1" 2>/dev/null)" ]; }
+need_running() { running "$1" || fail "Dịch vụ $1 chưa chạy. Chạy ./demo up."; }
+
+wait_healthy() {  # wait_healthy SERVICE [TRIES]
+  local id state
+  for _ in $(seq "${2:-60}"); do
+    id=$(compose ps -q "$1" 2>/dev/null || true)
+    if [ -n "$id" ]; then
+      state=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id" 2>/dev/null || true)
+      case "$state" in healthy|running) return 0 ;; esac
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Dữ liệu nguồn: kiểm tra SHA-256 của cả tệp zip lẫn tệp CSV giải nén, mỗi lần chạy up.
+
+manual_download_steps() {
+  cat >&2 <<STEPS
+
+Không tải được dữ liệu. Làm bằng tay:
+  1. Tải về:       $URL
+  2. Lưu thành:    $DATA/data+code.zip
+     (ví dụ: mkdir -p $DATA && curl -fL -o '$DATA/data+code.zip' '$URL')
+  3. SHA-256 của tệp zip phải là:
+       $ZIP_SHA256
+     (kiểm tra: sha256sum '$DATA/data+code.zip')
+  4. Chạy lại ./demo up. Lệnh sẽ giải nén và kiểm tra tệp
+       $CSV
+     có SHA-256 $CSV_SHA256
+STEPS
+}
+
+fetch_data() {
+  mkdir -p "$DATA/extracted"
+  local zip="$DATA/data+code.zip"
+  if [ -f "$CSV" ] && [ "$(sha256_of "$CSV")" = "$CSV_SHA256" ]; then
+    return
+  fi
+  [ -f "$CSV" ] && say "Tệp $CSV không khớp SHA-256 đã ghi; giải nén lại từ zip."
+  if [ ! -f "$zip" ]; then
+    say "Tải dữ liệu Zenodo 14651033 (83 KB, CC BY 4.0)"
+    if ! curl -fL --retry 3 -o "$zip.part" "$URL"; then
+      rm -f "$zip.part"
+      manual_download_steps
+      exit 1
+    fi
+    mv "$zip.part" "$zip"
+  fi
+  [ "$(sha256_of "$zip")" = "$ZIP_SHA256" ] || {
+    manual_download_steps
+    fail "$zip không khớp SHA-256 đã ghi. Xóa tệp đó rồi làm theo các bước trên."
+  }
+  python3 -I - "$zip" "$CSV" <<'PY'
+import sys
+import zipfile
+from pathlib import Path
+
+archive, target = Path(sys.argv[1]), Path(sys.argv[2])
+with zipfile.ZipFile(archive) as z:
+    name = next(n for n in z.namelist() if n.endswith("/" + target.name))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(z.read(name))
+PY
+  [ "$(sha256_of "$CSV")" = "$CSV_SHA256" ] || {
+    manual_download_steps
+    fail "$CSV sau khi giải nén không khớp SHA-256 đã ghi."
+  }
+}
+
+write_settings() {
+  if [ -f "$SETTINGS" ]; then
+    # Settings from an older ./demo: add what they lack, keep everything else.
+    grep -q '^BLOODCAST_GRAFANA_IMAGE=' "$SETTINGS" || set_setting BLOODCAST_GRAFANA_IMAGE "bloodcast-grafana:$TAG"
+    grep -q '^PROD_CONFIG=' "$SETTINGS" || set_setting PROD_CONFIG "$DEFAULT_PROD_CONFIG"
+    if ! grep -q '^MLFLOW_DEV_PORT=' "$SETTINGS"; then
+      set_setting MLFLOW_DEV_PORT "$(( $(setting MLFLOW_PORT) + 1 ))"
+    fi
+    return
+  fi
+  # Move all ports together: take the first shift where every port is free.
+  local shift="" try port busy
+  for try in $PORT_SHIFTS; do
+    busy=""
+    for port in 8501 8000 5000 5001 4200 3300 9090; do free "$((port + try))" || busy="$busy $((port + try))"; done
+    if [ -z "$busy" ]; then shift=$try; break; fi
+  done
+  [ -n "$shift" ] || fail "Cổng$busy đang bận. Dừng dịch vụ đó rồi chạy lại."
+  (umask 077; cat >"$SETTINGS" <<ENV
+# Tạo bởi ./demo up. Chứa khóa riêng, git bỏ qua tệp này.
+BLOODCAST_IMAGE=bloodcast:$TAG
+BLOODCAST_GRAFANA_IMAGE=bloodcast-grafana:$TAG
+# Cấu hình Production. Chạy thử năm khác thì đặt cấu hình khác ở đây (xem docs/van-hanh.md), không đụng tới 2019.
+PROD_CONFIG=$DEFAULT_PROD_CONFIG
+OPS_CONFIG=$DEV_CONFIG
+DASHBOARD_PORT=$((8501 + shift))
+API_PORT=$((8000 + shift))
+MLFLOW_PORT=$((5000 + shift))
+MLFLOW_DEV_PORT=$((5001 + shift))
+PREFECT_PORT=$((4200 + shift))
+GRAFANA_PORT=$((3300 + shift))
+PROMETHEUS_PORT=$((9090 + shift))
+# Số giây thực ứng với một ngày của Production. Đổi bằng ./demo speed GIÂY.
+DEMO_SECONDS_PER_DAY=20
+GRAFANA_ADMIN_PASSWORD=$(secret)
+BLOODCAST_PRESENTER_KEY=$(secret)
+ENV
+  )
+}
+
+check_prod_config() {
+  local cfg
+  cfg=$(prod_config)
+  [[ "$cfg" =~ ^configs/public/[A-Za-z0-9_.-]+\.yaml$ ]] || fail "PROD_CONFIG phải là một tệp trong configs/public/ (đang là '$cfg')."
+  [ -f "$cfg" ] || fail "Không có tệp PROD_CONFIG: $cfg"
+}
+
+# Dev stores come from init_demo_env; Production starts empty and is built by the nightly flow only.
+dev_ready() {
+  compose run --rm --no-deps -T api sh -c 'test -s /ops/dev_replay_2018.db && test -s /ops/dev_replay_2018_seed.db' >/dev/null 2>&1
+}
+
+# Stores from before Production ran every night from an empty store hold a pre-built 2018 history.
+outdated() {
+  compose run --rm --no-deps -T api sh -c 'test -s /ops/prod_zenodo_2018.db' >/dev/null 2>&1
+}
+
+addresses() {
+  local base=http://127.0.0.1
+  cat <<ADDR
+Dự báo (web)            $base:$(setting DASHBOARD_PORT)
+Vận hành (Grafana)      $base:$(setting GRAFANA_PORT)
+MLflow Production       $base:$(setting MLFLOW_PORT)/#/models?workflowType=machine_learning    hồ sơ các lần chạy thật
+MLflow bàn làm việc     $base:$(setting MLFLOW_DEV_PORT)    nơi kỹ sư ML làm việc
+Prefect                 $base:$(setting PREFECT_PORT)/runs
+API                     $base:$(setting API_PORT)/docs    dữ liệu thô: ./demo export (cổng này đọc /export.zip được bởi bất kỳ ai tới được nó)
+Khóa điều khiển Dev: ./demo key
+Các máy chủ này không có đăng nhập (Grafana: ai mở được đều truy vấn được toàn bộ kho vận hành, chỉ đọc) và chỉ nghe trên 127.0.0.1.
+Làm việc trên bàn làm việc từ máy này (notebook, script):
+  export MLFLOW_TRACKING_URI=$base:$(setting MLFLOW_DEV_PORT)
+ADDR
+}
+
+check() {
+  # The maintenance container is the one place that sees all three networks, so it can check both MLflow servers.
+  compose run --rm --no-deps -T maintenance python tools/check_demo.py --operations-only --prod-config "$(prod_config)" \
+    --api http://api:8000 --mlflow http://mlflow:5000 --mlflow-dev http://mlflow-dev:5000 \
+    --dashboard http://dashboard:8501 --prefect http://prefect-server:4200 --grafana http://grafana:3000
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Thao tác qua Prefect: gửi lượt chạy, chờ kết quả, in kết quả.
+
+IFS= read -r -d '' RENDER_PY <<'PY' || true
+import json
+import sys
+
+kind = sys.argv[1]
+try:
+    data = json.loads(sys.stdin.read().strip().splitlines()[-1])
+except (ValueError, IndexError):
+    sys.exit("Lỗi: không đọc được kết quả từ Prefect.")
+if data.get("timeout"):
+    sys.exit(f"Chưa xong sau thời gian chờ (trạng thái {data['state']}). Xem lượt chạy {data['run']} trên Prefect.")
+if data.get("error") or data.get("state") != "Completed":
+    sys.exit(f"Lỗi: lượt chạy {data.get('run')} kết thúc ở trạng thái {data.get('state')}: {data.get('error')}")
+r = data.get("result") or {}
+print(f"Xong (Prefect {data['run']}, {str(data.get('started'))[:19]} đến {str(data.get('ended'))[:19]} UTC)")
+if kind == "rollback":
+    print(f"  Đã quay về model v{r['restored']} (thay v{r['replaced']}), hiệu lực từ dự báo ngày {r['effective_from']}.")
+    print("  Tự động train lại và đổi model đã tạm dừng. Bật lại bằng ./demo resume.")
+elif kind == "pause":
+    print(f"  Đã tạm dừng tự động từ ngày {r['since']}: {r['reason']} ({r['operator']}).")
+elif kind == "resume":
+    print(f"  Đã bật lại tự động, tính từ ngày {r['resumed_from']}.")
+elif kind == "propose":
+    verdict = "ĐẠT, chạy shadow" if r.get("passed") else "KHÔNG đạt cổng chất lượng"
+    print(
+        f"  Ứng viên {verdict}: điểm {r['candidate_score']:.4g} so với champion {r['champion_score']:.4g} "
+        f"({r['gate_days']} ngày gate), phiên bản {r.get('challenger') or '–'}."
+    )
+PY
+
+render() { python3 -I -c "$RENDER_PY" "$1"; }  # render KIND, JSON line on stdin
+
+submit() {  # submit KIND DEPLOYMENT [KEY=VALUE ...]
+  local kind=$1 deployment=$2 args=() item
+  shift 2
+  for item in "$@"; do args+=(--param "$item"); done
+  need_running scheduler
+  compose exec -T scheduler python -m bloodcast.flows submit "$deployment" ${args[@]+"${args[@]}"} --timeout 1800 \
+    2> >(sed -n -e 's/^# Scheduled$/  đang xếp hàng (chờ lượt đang chạy xong)/p' -e 's/^# Pending$/  sắp chạy/p' \
+                -e 's/^# Running$/  đang chạy/p' >&2) \
+    | render "$kind"
+}
+
+ask() {  # ask VAR PROMPT  (keeps the value when already set)
+  local var=$1 value
+  value=${!var:-}
+  if [ -z "$value" ]; then
+    [ -t 0 ] || fail "Thiếu $2. Ví dụ: ./demo $CMD \"lý do\" \"tên người làm\""
+    read -r -p "$2: " value
+  fi
+  [ -n "${value// /}" ] || fail "Cần ghi $2."
+  printf -v "$var" '%s' "$value"
+}
+
+confirm() {  # confirm WORD MESSAGE
+  [ "$YES" = 1 ] && return 0
+  printf '%s\n' "$2"
+  [ -t 0 ] || fail "Cần xác nhận. Thêm --yes để chạy không hỏi."
+  local answer
+  read -r -p "Gõ '$1' để tiếp tục: " answer
+  [ "$answer" = "$1" ] || fail "Đã hủy. Không có gì thay đổi."
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+
+IFS= read -r -d '' STATUS_PY <<'PY' || true
+import json
+import os
+
+s = json.loads(os.environ["JSON"])
+raw = os.environ.get("SERVICES", "").strip()
+items = json.loads(raw) if raw.startswith("[") else [json.loads(x) for x in raw.splitlines() if x.strip()]
+st, pf = s.get("state"), s.get("prefect") or {}
+
+
+def t(x):
+    return (x or "–")[:19].replace("T", " ")
+
+
+print(f"Production {s['store'].rsplit('/', 1)[-1]} · chế độ {s['mode']}")
+if not st:
+    print("  Kho trống: bootstrap chưa chạy xong. Xem ./demo logs bootstrap")
+else:
+    last = s.get("last_scored") or {}
+    score = f" · sai số ngày gần nhất {last['score']:.3f}" if last.get("score") is not None else ""
+    end = " · HẾT NĂM, không chạy thêm" if st.get("replay_completed") else ""
+    print(f"  Đêm gần nhất   {st['last_run_day'] or 'chưa có đêm nào'} (ghi lúc {t(st.get('last_run_at'))} UTC){score}{end}")
+    if st.get("challenger"):
+        shadow = f"shadow v{st['challenger']} ngày {st['shadow_scored_days']}/{st['shadow_days']}"
+    else:
+        shadow = "không có shadow"
+    print(f"  Model          champion v{st['champion']} · {shadow}")
+    rel = st.get("release") or {}
+    if rel:
+        mark = " · DIRTY (diễn tập từ working tree)" if rel.get("dirty") else ""
+        print(f"  Bản phát hành  commit {str(rel.get('commit'))[:12]}{mark} · cấu hình {str(rel.get('config_bundle_sha256') or rel.get('config_sha256'))[:10]} · dữ liệu {str(rel.get('data_sha256'))[:10]}")
+        if rel.get("image_id"):
+            print(f"  Image          {rel['image_id'].removeprefix('sha256:')[:12]} · môi trường {str(rel.get('environment_sha256'))[:10]}")
+    alerts = st.get("active_alerts") or []
+    pairs = [(a[0], a[1]) if isinstance(a, list) else (a.get("rule", ""), a.get("level", "")) for a in alerts]
+    names = ", ".join(f"{level} {rule}".strip() for rule, level in pairs) or "không"
+    print(f"  Cảnh báo mở    {names}")
+    p = st.get("automation_paused")
+    auto = f"TẠM DỪNG từ {p['since']} ({p['operator']}): {p['reason']}" if p else "đang bật (train lại, đổi model)"
+    print(f"  Tự động        {auto}")
+    ev = (s.get("recent_events") or [None])[0]
+    if ev:
+        print(f"  Sự kiện cuối   {ev['date']} {ev['event']} v{ev['model_version']}")
+if pf.get("reachable"):
+    if not pf.get("nightly_registered"):
+        print("  Lịch           chưa đăng ký lượt nightly (scheduler đang khởi động?)")
+    else:
+        on = "TẠM DỪNG" if pf["schedule_paused"] else f"đang chạy, {int(pf['every_seconds'] or 0)} giây mỗi đêm"
+        print(f"  Lịch           {on} · đêm tới {t(pf.get('next_run'))} UTC")
+    print("  Đang chạy      " + (", ".join(pf["running"]) or "không"))
+else:
+    print(f"  Prefect không trả lời: {pf.get('error')}")
+bad = [f"{i['Service']} {i.get('State')}" for i in items
+       if (i.get("State") == "running" and i.get("Health") not in ("", "healthy", None))
+       or (i.get("State") != "running" and i.get("Service") != "bootstrap")]
+print("  MLflow         bàn làm việc của kỹ sư ML: " + os.environ["MLFLOW_DEV"] + " · Production (hồ sơ các lần chạy thật): " + os.environ["MLFLOW_PROD"])
+print(f"  Dịch vụ        {len(items)} dịch vụ, " + ("lỗi: " + ", ".join(bad) if bad else "tất cả ổn"))
+PY
+
+show_status() {
+  need_running scheduler
+  local json services
+  json=$(compose exec -T scheduler sh -c 'python -m bloodcast.flows status --config "$OPS_CONFIG"' 2>/dev/null | tail -n 1)
+  services=$(compose ps --format json 2>/dev/null || true)
+  JSON=$json SERVICES=$services MLFLOW_DEV="http://127.0.0.1:$(setting MLFLOW_DEV_PORT)" MLFLOW_PROD="http://127.0.0.1:$(setting MLFLOW_PORT)" python3 -I -c "$STATUS_PY"
+}
+
+run_export() {  # run_export FILE
+  mkdir -p "$(dirname "$1")"
+  local part="$1.part"
+  curl -fsS -o "$part" "http://127.0.0.1:$(setting API_PORT)/export.zip?env=prod" || { rm -f "$part"; fail "Không lấy được export.zip từ API. Chạy ./demo status."; }
+  mv "$part" "$1"
+  printf 'Đã lưu %s (%s byte, SHA-256 %s)\n' "$1" "$(wc -c <"$1" | tr -d ' ')" "$(sha256_of "$1")"
+}
+
+stamp() { date +%Y%m%d-%H%M%S; }
+
+# Sao lưu: dừng mọi tiến trình ghi (scheduler, API, MLflow, Prefect), chép một thời điểm duy nhất, luôn khởi động lại.
+STOPPED=()
+SCHEDULE_WAS=none
+# Ghi lại dịch vụ nào đang chạy (kèm ID container) và lịch đang bật hay tắt, trước khi dừng bất cứ thứ gì.
+remember_running() {
+  local svc id state
+  STOPPED=(); SCHEDULE_WAS=none
+  for svc in prefect-server mlflow mlflow-dev scheduler verifier api dashboard; do
+    id=$(compose ps --status running -q "$svc" 2>/dev/null || true)
+    [ -z "$id" ] || STOPPED+=("$svc=$id")
+  done
+  if running scheduler; then
+    state=$(compose exec -T scheduler python -m bloodcast.flows schedule 2>/dev/null | tail -n 1 || true)
+    case "$state" in
+      *'"paused": true'*)
+        SCHEDULE_WAS=paused
+        # Ghi việc tạm dừng vào Prefect (người ta có thể đã bấm trên giao diện), để scheduler khởi động lại vẫn tạm dừng.
+        compose exec -T scheduler python -m bloodcast.flows schedule --pause >/dev/null 2>&1 \
+          || fail "Không ghi được trạng thái tạm dừng vào Prefect. Chưa dừng gì." ;;
+      *'"paused": false'*) SCHEDULE_WAS=active ;;
+      *) fail "Không đọc được trạng thái lịch nightly từ Prefect. Chưa dừng gì." ;;
+    esac
+  fi
+}
+
+stop_running() {
+  local item names=()
+  for item in ${STOPPED[@]+"${STOPPED[@]}"}; do names=("${item%%=*}" ${names[@]+"${names[@]}"}); done
+  [ ${#names[@]} -eq 0 ] || compose stop "${names[@]}" >/dev/null
+}
+
+# Trả về đúng trạng thái đã ghi: chỉ khởi động lại các container đó (docker start), không tạo container mới, và chỉ bật
+# lịch khi trước đó lịch đang bật.
+restart_stopped() {
+  local rc=$? item svc bad=()
+  trap - EXIT INT TERM HUP
+  if [ ${#STOPPED[@]} -gt 0 ]; then
+    say "Khởi động lại đúng các dịch vụ đã dừng"
+    for item in "${STOPPED[@]}"; do
+      docker start "${item#*=}" >/dev/null || bad+=("${item%%=*}")
+      case "$item" in prefect-server=*|mlflow=*|mlflow-dev=*) wait_healthy "${item%%=*}" 60 || bad+=("${item%%=*}") ;; esac
+    done
+    case " ${STOPPED[*]}" in *" api="*) wait_healthy api 60 || bad+=(api) ;; esac
+  fi
+  if [ "$SCHEDULE_WAS" = active ] && ! resume_schedule; then
+    echo "Cảnh báo: chưa bật lại được lịch nightly. Mở Prefect và bật lại lịch nightly." >&2
+    [ "$rc" -ne 0 ] || rc=1
+  fi
+  if [ ${#bad[@]} -gt 0 ]; then
+    echo "Lỗi: không khởi động lại được: ${bad[*]}. Không tạo container mới. Xem ./demo logs, rồi docker start container đó." >&2
+    [ "$rc" -ne 0 ] || rc=1
+  fi
+  exit "$rc"
+}
+
+# Scheduler đăng ký lịch vài giây sau khi khởi động và có thể đọc trạng thái cũ, nên bật rồi kiểm tra lại.
+resume_schedule() {
+  local _
+  for _ in $(seq 30); do
+    if compose exec -T scheduler python -m bloodcast.flows schedule --resume >/dev/null 2>&1; then
+      sleep 6
+      case "$(compose exec -T scheduler python -m bloodcast.flows schedule 2>/dev/null | tail -n 1)" in
+        *'"paused": false'*) return 0 ;;
+      esac
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+# Nhật ký nằm trong container: thay hoặc xóa container là mất. Chép ra trước, kèm mã thoát và thời điểm của container.
+save_logs() {
+  local services svc id dir
+  services=$(compose ps -a --services 2>/dev/null || true)
+  [ -n "$services" ] || return 0
+  dir="data/exports/logs/$PROJECT-$(stamp)"
+  LOGS=$dir
+  mkdir -p "$dir"
+  for svc in $services; do
+    compose logs --no-color --timestamps --no-log-prefix "$svc" >"$dir/$svc.log" 2>&1 || fail "Không chép được nhật ký của $svc. Chưa thay đổi gì."
+    for id in $(compose ps -a -q "$svc"); do
+      printf '%s %s ' "$svc" "$id"
+      docker inspect -f 'ExitCode={{.State.ExitCode}} OOMKilled={{.State.OOMKilled}} StartedAt={{.State.StartedAt}} FinishedAt={{.State.FinishedAt}} Image={{.Image}}' "$id"
+    done >>"$dir/containers.txt"
+  done
+  echo "Nhật ký: $dir"
+}
+
+do_backup() {
+  local out=${1:-$BACKUPS/bloodcast-$(stamp).tar}
+  [ ! -e "$out" ] || fail "$out đã có. Chọn tên khác."
+  mkdir -p "$(dirname "$out")"
+  need_settings
+  remember_running
+  trap restart_stopped EXIT
+  trap 'exit 143' INT TERM HUP
+  if [ "$SCHEDULE_WAS" != none ]; then
+    say "Tạm dừng lịch và chờ đêm đang chạy xong"
+    compose exec -T scheduler python -m bloodcast.flows quiesce --timeout 900 >/dev/null 2>&1 \
+      || fail "Đêm đang chạy chưa xong sau 15 phút. Chưa sao lưu."
+  fi
+  say "Dừng dịch vụ để chép một thời điểm duy nhất"
+  stop_running
+  compose run --rm --no-deps -T maintenance python -m bloodcast.ops.store backup \
+    --part ops=/ops --part mlflow=/mlflow --part mlflow-dev=/mlflow-dev --part prefect=/prefect >"$out.part" \
+    || { rm -f "$out.part"; fail "Sao lưu thất bại. Chưa có tệp nào được ghi."; }
+  mv "$out.part" "$out"
+  (cd "$(dirname "$out")" && python3 -I -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest(), sys.argv[1])' "$(basename "$out")") >"$out.sha256"
+  printf 'Đã sao lưu %s (%s byte)\nSHA-256 tệp: %s\nBên trong có MANIFEST.json ghi SHA-256 từng tệp.\n' \
+    "$out" "$(wc -c <"$out" | tr -d ' ')" "$(cut -d' ' -f1 "$out.sha256")"
+}
+
+# Niêm phong một lịch sử đã chạy hết: mọi thứ trong gói lấy từ đúng một bản sao lưu. Bản sao lưu là riêng tư, ở ngoài gói.
+do_seal() {
+  local incomplete=0 out app grafana missing tar LOGS=""
+  [ "${1:-}" != --incomplete ] || { incomplete=1; shift; }
+  out=${1:-$EXPORTS/bundle-$(stamp)}
+  [ ! -e "$out" ] || fail "$out đã có. Chọn tên khác."
+  app=$(image_field '{{.Id}}' "$(setting BLOODCAST_IMAGE)"); grafana=$(image_field '{{.Id}}' "$(setting BLOODCAST_GRAFANA_IMAGE)")
+  check_images "$app" "$grafana" "$(git rev-parse HEAD)"
+  need_running scheduler
+  say "Kiểm tra lịch sử đã đủ chưa"
+  if missing=$(compose exec -T scheduler python -m bloodcast.flows ready); then
+    missing=""
+  else
+    missing=$(printf '%s' "$missing" | tail -n 1 | python3 -I -c 'import json,sys; print("\n".join(json.load(sys.stdin)["missing"]))' 2>/dev/null \
+      || echo "không đọc được kết quả, xem ./demo logs scheduler")
+    [ "$incomplete" = 1 ] || fail "Lịch sử chưa đủ để niêm phong. Chưa dừng và chưa sao lưu gì. Còn thiếu:
+$(printf '%s\n' "$missing" | sed 's/^/  - /')
+Không bổ sung được thì ./demo seal --incomplete đóng gói đúng những gì có, ghi rõ là KHÔNG ĐỦ BẰNG CHỨNG."
+  fi
+  save_logs
+  tar=$BACKUPS/bloodcast-$(stamp).tar
+  (do_backup "$tar")
+  mkdir -p "$out/logs" "$out/images"
+  cp "$LOGS"/* "$out/logs/"
+  [ -z "$missing" ] || printf '%s\n' "$missing" >"$out/missing.txt"
+  say "Chép mã nguồn và image"
+  # Đúng một commit, giữ nguyên mã commit và tag. Không kèm lịch sử: commit cũ có tệp không được chia sẻ ra ngoài.
+  git clone -q --bare --depth 1 "file://$PWD" "$out/source.git"
+  git -C "$out/source.git" remote remove origin
+  docker save "$(setting BLOODCAST_IMAGE)" | gzip >"$out/images/bloodcast.tar.gz"
+  docker save "$(setting BLOODCAST_GRAFANA_IMAGE)" | gzip >"$out/images/bloodcast-grafana.tar.gz"
+  printf 'bloodcast.tar.gz %s\nbloodcast-grafana.tar.gz %s\n' "$app" "$grafana" >"$out/images/images.txt"
+  say "Kiểm chứng, so sánh, khôi phục thử và đóng gói (trong image đã chạy, không có mạng)"
+  sed -n 's/^[A-Z_]*\(KEY\|PASSWORD\|SECRET\|TOKEN\)=//p' "$SETTINGS" \
+    | docker run --rm -i --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
+        -v "$(realpath "$tar"):/backup/$(basename "$tar"):ro" -v "$(realpath "$out"):/bundle" -v "$PWD/$DATA:/app/$DATA:ro" "$app" \
+        python tools/make_bundle.py --backup "/backup/$(basename "$tar")" --config "$(prod_config)" --out /bundle \
+    || fail "KHÔNG ĐỦ BẰNG CHỨNG. Không gắn tag kết quả. Xem $out/README.md. Bản sao lưu: $tar"
+  printf 'Gói: %s\nBản sao lưu gốc (riêng tư, không gửi kèm): %s\n' "$out" "$tar"
+}
+
+do_restore() {
+  local file=${1:-}
+  [ -n "$file" ] || fail "Dùng: ./demo restore TỆP"
+  [ -f "$file" ] || fail "Không có tệp $file"
+  need_settings
+  if [ -f "$file.sha256" ]; then
+    [ "$(cut -d' ' -f1 "$file.sha256")" = "$(sha256_of "$file")" ] \
+      || fail "$file không khớp $file.sha256. Bản sao lưu hỏng hoặc bị sửa. Chưa thay đổi gì."
+  fi
+  say "Kiểm tra bản sao lưu (chưa dừng gì)"
+  compose run --rm --no-deps -T maintenance python -m bloodcast.ops.store verify <"$file" \
+    || fail "Bản sao lưu không hợp lệ. Chưa thay đổi gì."
+  confirm co "Sẽ DỪNG mọi dịch vụ rồi THAY toàn bộ Production, Dev, MLflow và Prefect bằng bản sao lưu này.
+Dữ liệu hiện có bị ghi đè (muốn giữ thì chạy ./demo backup trước). Nếu bước thay thế lỗi, dữ liệu hiện có được giữ nguyên."
+  save_logs
+  remember_running
+  trap restart_stopped EXIT
+  trap 'exit 143' INT TERM HUP
+  stop_running
+  compose run --rm --no-deps -T maintenance python -m bloodcast.ops.store restore \
+    --part ops=/ops --part mlflow=/mlflow --part mlflow-dev=/mlflow-dev --part prefect=/prefect <"$file" \
+    || fail "Khôi phục thất bại. Dữ liệu hiện có được giữ nguyên."
+  say "Đã khôi phục. Khởi động lại"
+  STOPPED=(); SCHEDULE_WAS=none
+  trap - EXIT INT TERM HUP
+  compose up -d --no-build
+  wait_healthy api 90 || true
+  resume_schedule || true
+  check
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+
+CMD=${1:-}
+[ $# -eq 0 ] || shift
+YES=0
+ARGS=()
+for arg in "$@"; do
+  case "$arg" in --yes|-y) YES=1 ;; *) ARGS+=("$arg") ;; esac
+done
+set -- ${ARGS[@]+"${ARGS[@]}"}
+
+case "$CMD" in
+  "") usage ;;
+  up)
+    need_docker
+    DIRTY=0; NOTE=""; IMAGE=""; GRAFANA=""; PACE=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --dirty) DIRTY=1 ;;
+        --release) shift; NOTE=${1:-}; [ -n "${NOTE// /}" ] || fail "--release cần một lý do." ;;
+        --image) shift; IMAGE=${1:-}; [ -n "$IMAGE" ] || fail "--image cần một ID." ;;
+        --grafana-image) shift; GRAFANA=${1:-}; [ -n "$GRAFANA" ] || fail "--grafana-image cần một ID." ;;
+        --seconds) shift; PACE=${1:-}
+          [[ "$PACE" =~ ^[0-9]+$ ]] && [ "$PACE" -ge 1 ] && [ "$PACE" -lt 900 ] || fail "--seconds cần số nguyên từ 1 đến 899." ;;
+        *) fail "Không hiểu '$1'. Dùng: ./demo up [--dirty] [--release \"lý do\"] [--seconds GIÂY] [--image ID --grafana-image ID]" ;;
+      esac
+      shift
+    done
+    [ -n "$IMAGE" ] && [ -z "$GRAFANA" ] && fail "--image cần đi cùng --grafana-image."
+    [ -z "$IMAGE" ] && [ -n "$GRAFANA" ] && fail "--grafana-image cần đi cùng --image."
+    revision=$(git rev-parse HEAD 2>/dev/null || echo unknown)
+    if [ "$revision" = unknown ] || ! git diff --quiet HEAD 2>/dev/null; then revision="${revision}-dirty"; fi
+    if [[ "$revision" == *-dirty ]]; then
+      [ "$DIRTY" = 1 ] || fail "Image sẽ build từ thay đổi chưa commit, nên không thể nói Production chạy bản phát hành nào.
+Commit trước (code và cấu hình), rồi chạy lại ./demo up. Để diễn tập từ working tree: ./demo up --dirty (các lượt chạy được đánh dấu dirty)."
+    fi
+    [ -z "$IMAGE" ] || check_images "$IMAGE" "$GRAFANA" "$revision"
+    fetch_data
+    write_settings
+    check_prod_config
+    save_logs
+    set_setting ALLOW_DIRTY "$([ "$DIRTY" = 1 ] && echo 1 || true)"
+    [ -z "$PACE" ] || set_setting DEMO_SECONDS_PER_DAY "$PACE"
+    export BLOODCAST_RELEASE_NOTE="$NOTE"
+    if [ -n "$IMAGE" ]; then
+      say "Dùng image đã có ($revision), không build"
+      docker tag "$IMAGE" "$(setting BLOODCAST_IMAGE)"
+      docker tag "$GRAFANA" "$(setting BLOODCAST_GRAFANA_IMAGE)"
+    else
+      say "Build image ($revision)"
+      compose build --build-arg "BLOODCAST_SOURCE_REVISION=$revision" api
+      compose build grafana
+    fi
+    set_setting BLOODCAST_IMAGE_ID "$(image_field '{{.Id}}' "$(setting BLOODCAST_IMAGE)")"
+    set_setting BLOODCAST_DOCKER_SERVER "$(docker version --format '{{.Server.Version}}')"
+    if outdated; then
+      fail "Dữ liệu demo thuộc phiên bản cũ (Production dựng sẵn lịch sử). Chạy ./demo reset rồi ./demo up."
+    fi
+    if ! dev_ready; then
+      say "Khởi tạo môi trường Dev 2018 và ghi các lần train vào MLflow (chỉ lần đầu, mất vài phút)"
+      compose up -d --wait mlflow-dev
+      compose run --rm --no-deps -T api python tools/init_demo_env.py \
+        --config "$DEV_CONFIG" --out-dir /ops --dev-milestone 2018-04-25
+    fi
+    say "Khởi động dịch vụ. Production bắt đầu từ kho trống: bootstrap đo mức tham chiếu rồi mỗi đêm là một lượt Prefect (vài phút)"
+    compose up -d --no-build
+    for _ in $(seq 60); do
+      [ "$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -q api)" 2>/dev/null)" = healthy ] && break
+      sleep 2
+    done
+    # Khởi động có chủ ý thì lịch phải chạy, kể cả khi lần dừng trước bị ngắt và để lại dấu tạm dừng.
+    resume_schedule || echo "Cảnh báo: chưa bật được lịch nightly. Xem ./demo logs scheduler." >&2
+    check
+    say "$(addresses)"
+    ;;
+  open) need_settings; addresses ;;
+  status) need_docker; need_settings; show_status ;;
+  check) need_docker; need_settings; check; say "$(addresses)" ;;
+  key) need_settings; setting BLOODCAST_PRESENTER_KEY ;;
+  pause)
+    need_docker; need_settings
+    REASON=${1:-}; WHO=${2:-}
+    ask REASON "lý do tạm dừng"; ask WHO "tên người làm"
+    submit pause pause "reason=$REASON" "operator=$WHO"
+    ;;
+  resume)
+    need_docker; need_settings
+    WHO=${1:-}
+    ask WHO "tên người làm"
+    submit resume resume "operator=$WHO"
+    ;;
+  rollback)
+    need_docker; need_settings
+    REASON=${1:-}; WHO=${2:-}
+    confirm co "Sẽ đưa Production quay về model champion trước đó, dừng shadow đang chạy, tính lại hiệu chỉnh
+khoảng dự báo và TẠM DỪNG tự động train lại. Có hiệu lực từ dự báo kế tiếp; dự báo đã phát hành giữ nguyên.
+Việc này được ghi vào nhật ký sự kiện cùng lý do và tên bạn. Bật lại tự động bằng ./demo resume."
+    ask REASON "lý do quay về"; ask WHO "tên người làm"
+    submit rollback rollback "reason=$REASON" "operator=$WHO"
+    ;;
+  propose)
+    [ $# -ge 1 ] || fail "Dùng: ./demo propose TÊN [LÝ DO [TÊN NGƯỜI]] (TÊN có trong $CANDIDATES và đã status: approved)"
+    NAME=$1; REASON=${2:-}; WHO=${3:-}
+    [[ "$NAME" =~ ^[A-Za-z0-9_]+$ ]] || fail "'$NAME' không phải tên ứng viên. Production chỉ nhận ứng viên là một mục trong $CANDIDATES
+có sẵn trong image đang chạy, không nhận tệp hay nội dung gõ vào. Con đường: phát triển và thử trên MLflow bàn làm việc (Dev 2018),
+commit tệp đặc tả (đặt status: approved sau khi xem xét), CI chạy test và diễn tập 2018 ở project Compose riêng, build bản phát hành
+(./demo up), rồi ./demo propose TÊN."
+    need_docker; need_settings
+    compose exec -T scheduler python -c "
+import sys, yaml
+c = yaml.safe_load(open('$CANDIDATES'))['candidates']
+n = sys.argv[1]
+if n not in c or c[n].get('status') != 'approved':
+    ok = sorted(k for k, v in c.items() if v.get('status') == 'approved')
+    sys.exit('Ứng viên %r chưa có hoặc chưa approved trong image đang chạy. Đã approved: %s. Sửa tệp, commit, diễn tập 2018, build bản phát hành rồi thử lại.' % (n, ', '.join(ok) or 'chưa có'))
+" "$NAME" || exit 1
+    ask REASON "lý do đề xuất"; ask WHO "tên người làm"
+    submit propose challenger "candidate_name=$NAME" "reason=$REASON" "operator=$WHO"
+    ;;
+  speed)
+    need_docker; need_settings
+    SECONDS_PER_DAY=${1:-}
+    [[ "$SECONDS_PER_DAY" =~ ^[0-9]+$ ]] && [ "$SECONDS_PER_DAY" -ge 1 ] && [ "$SECONDS_PER_DAY" -lt 900 ] \
+      || fail "Dùng: ./demo speed GIÂY (số nguyên từ 1 đến 899; từ 900 trở lên cảnh báo NightlyRunMissing báo nhầm)."
+    save_logs
+    set_setting DEMO_SECONDS_PER_DAY "$SECONDS_PER_DAY"
+    if running scheduler; then
+      say "Chờ đêm đang chạy xong rồi áp dụng (không build lại)"
+      trap 'resume_schedule || true' EXIT; trap 'exit 143' INT TERM HUP
+      compose exec -T scheduler python -m bloodcast.flows quiesce --timeout 900 >/dev/null 2>&1 || fail "Đêm đang chạy chưa xong sau 15 phút. Đã lưu tốc độ mới; chạy lại ./demo speed $SECONDS_PER_DAY."
+      compose up -d --no-build --no-deps scheduler dashboard >/dev/null
+      resume_schedule || fail "Scheduler chưa đăng ký lịch nightly. Xem ./demo logs scheduler."
+      trap - EXIT INT TERM HUP
+    fi
+    echo "Mỗi đêm của Production là $SECONDS_PER_DAY giây."
+    ;;
+  logs)
+    need_docker; need_settings
+    compose logs --tail 100 "$@"
+    ;;
+  export)
+    need_docker; need_settings
+    run_export "${1:-$EXPORTS/prod-$(stamp).zip}"
+    ;;
+  verify)
+    need_docker; need_settings; need_running api; need_running mlflow
+    FILE=${1:-}
+    if [ -z "$FILE" ]; then FILE=$EXPORTS/prod-$(stamp).zip; run_export "$FILE"; fi
+    [ -f "$FILE" ] || fail "Không có tệp $FILE"
+    # Chạy bằng service scheduler vì chỉ nó thấy được MLflow Production. Mã thoát: 0 đủ và đúng, 1 có lỗi, 3 chưa đủ (chưa chạy hết kỳ hoặc có mục bị bỏ qua).
+    compose run --rm --no-deps -T -v "$(cd "$(dirname "$FILE")" && pwd):/exports:ro" \
+      scheduler \
+      python tools/verify_production.py --export "/exports/$(basename "$FILE")" \
+      --source "$CSV_IN_CONTAINER" --config "$(prod_config)" \
+      --mlflow-uri http://mlflow:5000 --git-dir /release.git --refit
+    ;;
+  study)
+    need_docker; need_settings; need_running mlflow-dev
+    compose run --rm --no-deps -T api python tools/run_development_studies.py --tracking-uri http://mlflow-dev:5000
+    ;;
+  backup) need_docker; need_settings; do_backup "${1:-}" ;;
+  seal) need_docker; need_settings; do_seal "$@" ;;
+  restore) need_docker; need_settings; do_restore "${1:-}" ;;
+  down) need_docker; need_settings; save_logs; compose down ;;
+  reset)
+    need_docker; need_settings
+    confirm xoa "Sẽ XÓA toàn bộ dữ liệu demo trên máy này: Production, Dev, MLflow, Prefect, Grafana và khóa.
+Các bản sao lưu trong $BACKUPS và bản xuất trong $EXPORTS được giữ."
+    save_logs
+    compose down --volumes
+    rm -f "$SETTINGS"
+    ;;
+  -h|--help|help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac

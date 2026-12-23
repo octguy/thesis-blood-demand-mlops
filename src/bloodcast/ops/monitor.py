@@ -7,6 +7,7 @@ Ba tầng theo tài liệu 04 (bước B8):
    champion.
 3. Quy tắc cảnh báo có ngưỡng trong file cấu hình (lý do của từng ngưỡng ghi ở file cấu hình).
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -14,7 +15,7 @@ import numpy as np
 
 def psi(reference: np.ndarray, current: np.ndarray, bins: int = 10) -> float:
     """Population Stability Index. < 0,1 ổn định; 0,1–0,25 thay đổi vừa; > 0,25 thay đổi lớn
-    (ngưỡng quy ước trong chấm điểm tín dụng, Siddiqi 2006; không phải ngưỡng riêng cho nhu cầu máu).
+    (ngưỡng quy ước, không xét cỡ mẫu: Potgieter và cộng sự 2023, arXiv 2307.11878; không riêng cho nhu cầu máu).
 
     Chia thùng theo phân vị của dữ liệu tham chiếu, so tỷ lệ rơi vào từng thùng.
     """
@@ -43,32 +44,88 @@ def evaluate_rules(date, stats: dict, rules: dict) -> list[dict]:
     alerts = []
 
     def add(rule, level, value, threshold, detail):
-        alerts.append({"date": str(date), "rule": rule, "level": level, "value": float(value),
-                       "threshold": float(threshold), "detail": detail})
+        alerts.append(
+            {
+                "date": str(date),
+                "rule": rule,
+                "level": level,
+                "value": float(value),
+                "threshold": float(threshold),
+                "detail": detail,
+            }
+        )
 
     ref = rules["reference_score"]
     score = stats.get("rolling_score")
     crit = rules.get("score_ratio_critical")
-    for ratio, level in ((crit, "CRITICAL"), (rules["score_ratio_warning"], "WARNING" if crit is not None else "CRITICAL")):
+    for ratio, level in (
+        (crit, "CRITICAL"),
+        (rules["score_ratio_warning"], "WARNING" if crit is not None else "CRITICAL"),
+    ):
         if ratio is not None and score is not None and score > ratio * ref:
             label = rules.get("score_label", "điểm")
-            add("error_too_high", level, score, ratio * ref,
-                f"{label} TB {score:.4g} > {ratio:.3g}× mức tham chiếu {ref:.4g}")
+            add(
+                "error_too_high",
+                level,
+                score,
+                ratio * ref,
+                f"{label} TB {score:.4g} > {ratio:.3g}× mức tham chiếu {ref:.4g}",
+            )
             break
 
     cov = stats.get("rolling_coverage")
     crit = rules.get("coverage_drop_critical")
-    for drop, level in ((crit, "CRITICAL"), (rules["coverage_drop"], "WARNING" if crit is not None else "CRITICAL")):
+    for drop, level in (
+        (crit, "CRITICAL"),
+        (rules["coverage_drop"], "WARNING" if crit is not None else "CRITICAL"),
+    ):
         low = None if drop is None else rules["reference_coverage"] - drop
         if low is not None and cov is not None and cov < low:
-            add("coverage_too_low", level, cov, low,
-                f"khoảng dự báo chỉ chứa số thực tế ở {cov:.0%} số ngày < {low:.0%}")
+            add(
+                "coverage_too_low",
+                level,
+                cov,
+                low,
+                f"khoảng dự báo chỉ chứa số thực tế ở {cov:.1%} số ngày < {low:.1%}",
+            )
             break
+
+    misses = stats.get("upper_misses")
+    if misses is not None and misses >= rules["upper_misses"]:
+        add(
+            "upper_misses",
+            "WARNING",
+            misses,
+            rules["upper_misses"],
+            f"{misses} ngày có nhu cầu vượt cận trên đã phục vụ",
+        )
+
+    lows = stats.get("lower_misses")
+    if lows is not None and rules.get("lower_misses") is not None and lows >= rules["lower_misses"]:
+        add(
+            "lower_misses",
+            "WARNING",
+            lows,
+            rules["lower_misses"],
+            f"{lows} ngày có nhu cầu thấp hơn cận dưới đã phục vụ",
+        )
 
     p = stats.get("psi_demand")
     if p is not None:
         if p > rules["psi_critical"]:
-            add("demand_drift", "CRITICAL", p, rules["psi_critical"], f"PSI nhu cầu {p:.2f}: phân phối thay đổi lớn")
+            add(
+                "demand_drift",
+                "CRITICAL",
+                p,
+                rules["psi_critical"],
+                f"PSI nhu cầu {p:.2f}: phân phối thay đổi lớn",
+            )
         elif p > rules["psi_warning"]:
-            add("demand_drift", "WARNING", p, rules["psi_warning"], f"PSI nhu cầu {p:.2f}: phân phối thay đổi vừa")
+            add(
+                "demand_drift",
+                "WARNING",
+                p,
+                rules["psi_warning"],
+                f"PSI nhu cầu {p:.2f}: phân phối thay đổi vừa",
+            )
     return alerts

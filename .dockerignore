@@ -1,11 +1,39 @@
-# Danh sách CHO PHÉP: chỉ những gì cần để chạy hệ thống mới vào image.
-# Dữ liệu (data/), model, MLflow cục bộ, cấu hình bệnh viện KHÔNG BAO GIỜ được vào image.
+# Danh sách CHO PHÉP: chỉ những gì cần để chạy hệ thống và nghiên cứu 2018 mới vào image.
+# Dữ liệu (data/), model, MLflow cục bộ, báo cáo, notebook .ipynb và cấu hình bệnh viện KHÔNG BAO GIỜ được vào image.
 *
 !src/
 !configs/
 configs/hospital*
+!tools/
+tools/*
+!tools/init_demo_env.py
+!tools/check_demo.py
+!tools/track_zenodo.py
+!tools/run_development_studies.py
+!tools/verify_production.py
+!tools/reproduce_run.py
+!tools/evaluate_production.py
+!tools/make_bundle.py
+!tools/compare_servers.py
+!notebooks/
+notebooks/*
+!notebooks/freeze_predictors.py
+!notebooks/_fit_tracking.py
+!notebooks/_selection_core.py
+!notebooks/_selection_study.py
+!notebooks/_study_sources.py
+!notebooks/_recovered.py
+!notebooks/06_retrain_schedule.py
+!notebooks/07_calibration.py
+!notebooks/08_alert_thresholds.py
+!notebooks/09_threshold_variants.py
+!notebooks/10_decision_hindsight.py
 !pyproject.toml
 !requirements.lock.txt
 !docker/
 **/__pycache__
 **/*.egg-info
+**/*.ipynb
+**/.env*
+**/*.db
+**/mlruns

@@ -1,4 +1,5 @@
 """Test cho các phần thêm ở v2: feature ngày lễ, dự báo phân vị."""
+
 import numpy as np
 import pandas as pd
 
@@ -37,13 +38,21 @@ def test_quantile_metrics_coverage():
 
 def test_residual_quantile_adds_offset():
     idx = pd.date_range("2020-01-01", periods=100)
-    frame = pd.DataFrame({"y": np.full(100, 10.0), "roll_mean_7": np.full(100, 8.0)}, index=idx)
+    frame = pd.DataFrame(
+        {"y": np.full(100, 10.0), "roll_mean_7": np.full(100, 8.0)}, index=idx
+    )
     m = ResidualQuantileModel("ma_q", "moving_average_7", 0.9).fit(frame)
-    assert np.allclose(m.predict(frame), 10.0)   # 8 + phân vị 90% của sai số (luôn bằng 2)
+    assert np.allclose(
+        m.predict(frame), 10.0
+    )  # 8 + phân vị 90% của sai số (luôn bằng 2)
 
 
 def test_model_quantile_detection():
     assert model_quantile({"name": "naive"}) is None
-    spec = {"name": "gbq", "kind": "gradient_boosting", "params": {"loss": "quantile", "quantile": 0.8}}
+    spec = {
+        "name": "gbq",
+        "kind": "gradient_boosting",
+        "params": {"loss": "quantile", "quantile": 0.8},
+    }
     assert model_quantile(spec) == 0.8
     assert make_model(spec).model.quantile == 0.8

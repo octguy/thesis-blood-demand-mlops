@@ -3,6 +3,7 @@
 Chạy trong CI (--tracked: mọi file git đang theo dõi) và trong pre-commit hook (--staged: file sắp commit).
 Lớp bảo vệ thứ hai, sau .gitignore: .gitignore bị bỏ qua khi ai đó dùng `git add -f`.
 """
+
 from __future__ import annotations
 
 import fnmatch
@@ -25,15 +26,31 @@ FORBIDDEN = [
     ("*.xls", "bảng tính: dữ liệu bệnh viện đến ở dạng này"),
     ("*.heic", "ảnh điện thoại (có thể là ảnh sổ bệnh viện)"),
 ]
-ALLOWED = ["data/README.md", "data/*.dvc", "data/**/*.dvc", "*/.gitkeep", ".env.example"]
+ALLOWED = [
+    "data/README.md",
+    "data/*.dvc",
+    "data/**/*.dvc",
+    "*/.gitkeep",
+    ".env.example",
+]
 # Ảnh chỉ được nằm ở các thư mục hình minh họa của tài liệu.
 IMAGE_EXT = ("*.png", "*.jpg", "*.jpeg", "*.webp", "*.tif", "*.tiff")
 IMAGE_DIRS = ("docs/figures/*", "slides/*", "report/*")
 
 
 def _files(mode: str) -> list[str]:
-    cmd = ["git", "ls-files"] if mode == "--tracked" else ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"]
-    return [f for f in subprocess.run(cmd, capture_output=True, text=True, check=True).stdout.splitlines() if f]
+    cmd = (
+        ["git", "ls-files"]
+        if mode == "--tracked"
+        else ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"]
+    )
+    return [
+        f
+        for f in subprocess.run(
+            cmd, capture_output=True, text=True, check=True
+        ).stdout.splitlines()
+        if f
+    ]
 
 
 def violations(paths: list[str]) -> list[tuple[str, str]]:
@@ -43,7 +60,11 @@ def violations(paths: list[str]) -> list[tuple[str, str]]:
         if any(fnmatch.fnmatch(low, a.lower()) for a in ALLOWED):
             continue
         hit = next((why for pat, why in FORBIDDEN if fnmatch.fnmatch(low, pat)), None)
-        if hit is None and any(fnmatch.fnmatch(low, e) for e in IMAGE_EXT) and not any(fnmatch.fnmatch(low, d) for d in IMAGE_DIRS):
+        if (
+            hit is None
+            and any(fnmatch.fnmatch(low, e) for e in IMAGE_EXT)
+            and not any(fnmatch.fnmatch(low, d) for d in IMAGE_DIRS)
+        ):
             hit = "ảnh nằm ngoài docs/figures, slides, report"
         if hit:
             out.append((p, hit))

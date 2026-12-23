@@ -16,27 +16,39 @@ Vì sao chọn điểm này:
   tự đặt, không đo được từ dữ liệu, nên không dùng để chọn model.
 Độ phủ của khoảng dự báo được giám sát riêng (quy tắc coverage_too_low), không gộp vào điểm.
 """
+
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 
+from ..evaluate import pinball_daily
+
 
 class QuantileScore:
-    name, key, label, rule = "mean_pinball", "pinball", "Pinball TB các phân vị", "error_too_high"
+    name, key, label, rule = (
+        "mean_pinball",
+        "pinball",
+        "Pinball TB các phân vị",
+        "error_too_high",
+    )
 
     def __init__(self, actual: pd.Series, quantiles: list[float], unit: str = "đơn vị"):
-        self.actual = actual                       # số thực tế theo ngày
+        self.actual = actual  # số thực tế theo ngày
         self.q = np.asarray(quantiles, dtype=float)
-        self.unit = unit                           # chỉ để hiển thị
+        self.unit = unit  # chỉ để hiển thị
 
     def _loss(self, y: np.ndarray, preds: np.ndarray) -> np.ndarray:
         """y: (n,), preds: (n, số phân vị) → điểm mỗi ngày (n,)."""
-        d = y[:, None] - preds
-        return np.maximum(self.q * d, (self.q - 1) * d).mean(axis=1)
+        return pinball_daily(y, preds, self.q)
 
     def day(self, preds, date) -> float:
-        return float(self._loss(np.array([float(self.actual[date])]), np.asarray(preds, dtype=float)[None, :])[0])
+        return float(
+            self._loss(
+                np.array([float(self.actual[date])]),
+                np.asarray(preds, dtype=float)[None, :],
+            )[0]
+        )
 
     def period(self, preds: pd.DataFrame) -> float:
         """Điểm trung bình mỗi ngày; `preds` có index là ngày, mỗi cột là một phân vị (tăng dần)."""
@@ -46,7 +58,3 @@ class QuantileScore:
     def covered(self, lower: float, upper: float, date) -> int:
         """1 nếu số thực tế nằm trong khoảng dự báo [lower, upper]."""
         return int(lower <= float(self.actual[date]) <= upper)
-
-    @staticmethod
-    def fmt(value: float) -> float:
-        return round(value, 3)

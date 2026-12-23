@@ -3,6 +3,7 @@
 Nếu một kiểm tra bắt buộc (ERROR) không đạt thì pipeline dừng ngay, thay vì âm thầm
 train trên dữ liệu hỏng ("sai im lặng"). Kiểm tra mức WARNING chỉ ghi lại để người đọc xem.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -15,7 +16,7 @@ from .sources import SourceData
 @dataclass
 class Check:
     name: str
-    level: str      # "ERROR" hoặc "WARNING"
+    level: str  # "ERROR" hoặc "WARNING"
     passed: bool
     detail: str
 
@@ -24,7 +25,9 @@ class DataValidationError(Exception):
     pass
 
 
-def validate(data: SourceData, series: list[str], max_missing_days: int = 0) -> list[Check]:
+def validate(
+    data: SourceData, series: list[str], max_missing_days: int = 0
+) -> list[Check]:
     """max_missing_days: số ngày thiếu tối đa cho phép mỗi chuỗi (sẽ được điền ở bước sau, không chấm điểm).
     Ngày "không biết" (y rỗng, ví dụ ô số lượng trống khi chép sổ) được tính như ngày thiếu.
     Thiếu nhiều hơn mức này thì dừng."""
@@ -35,16 +38,32 @@ def validate(data: SourceData, series: list[str], max_missing_days: int = 0) -> 
         checks.append(Check(name, level, bool(passed), detail))
 
     missing_cols = {"date", "series", "y"} - set(d.columns)
-    add("schema", "ERROR", not missing_cols, f"thiếu cột {sorted(missing_cols)}" if missing_cols else "đủ cột date, series, y")
+    add(
+        "schema",
+        "ERROR",
+        not missing_cols,
+        f"thiếu cột {sorted(missing_cols)}"
+        if missing_cols
+        else "đủ cột date, series, y",
+    )
     if missing_cols:
         raise DataValidationError(f"Sai schema: thiếu {missing_cols}")
 
     absent = sorted(set(series) - set(d["series"].unique()))
-    add("series_present", "ERROR", not absent, f"thiếu chuỗi {absent}" if absent else f"có đủ {len(series)} chuỗi cần dự báo")
+    add(
+        "series_present",
+        "ERROR",
+        not absent,
+        f"thiếu chuỗi {absent}" if absent else f"có đủ {len(series)} chuỗi cần dự báo",
+    )
 
     nulls = int(d.loc[d["series"].isin(series), "y"].isna().sum())
-    add("unknown_values", "WARNING", nulls == 0,
-        f"{nulls} giá trị không biết (rỗng), tính như ngày thiếu ở kiểm tra continuous_dates")
+    add(
+        "unknown_values",
+        "WARNING",
+        nulls == 0,
+        f"{nulls} giá trị không biết (rỗng), tính như ngày thiếu ở kiểm tra continuous_dates",
+    )
 
     negatives = int((d["y"] < 0).sum())
     add("non_negative", "ERROR", negatives == 0, f"{negatives} giá trị âm")
@@ -60,25 +79,44 @@ def validate(data: SourceData, series: list[str], max_missing_days: int = 0) -> 
         full = pd.date_range(dates.iloc[0], dates.iloc[-1], freq="D")
         unknown = int(rows["y"].isna().sum())
         gaps = len(full) - dates.nunique() + unknown
-        add(f"continuous_dates[{s}]", "ERROR", gaps <= max_missing_days,
+        add(
+            f"continuous_dates[{s}]",
+            "ERROR",
+            gaps <= max_missing_days,
             f"{dates.iloc[0].date()} → {dates.iloc[-1].date()}, thiếu {gaps} ngày"
             + (f" (trong đó {unknown} ngày không biết số)" if unknown else "")
-            + f" (cho phép tối đa {max_missing_days})")
+            + f" (cho phép tối đa {max_missing_days})",
+        )
 
     for s in series:
         y = d.loc[d["series"] == s, "y"]
         if y.empty:
             continue
         zero_share = float((y == 0).mean())
-        add(f"zero_share[{s}]", "WARNING", zero_share < 0.5,
-            f"{zero_share:.1%} số ngày bằng 0" + (" (chuỗi thưa, MAPE không dùng được)" if zero_share >= 0.5 else ""))
+        add(
+            f"zero_share[{s}]",
+            "WARNING",
+            zero_share < 0.5,
+            f"{zero_share:.1%} số ngày bằng 0"
+            + (" (chuỗi thưa, MAPE không dùng được)" if zero_share >= 0.5 else ""),
+        )
         q99 = y.quantile(0.99)
         extreme = int((y > 3 * q99).sum()) if q99 > 0 else 0
-        add(f"extreme_values[{s}]", "WARNING", extreme == 0, f"{extreme} ngày lớn hơn 3 lần phân vị 99%")
+        add(
+            f"extreme_values[{s}]",
+            "WARNING",
+            extreme == 0,
+            f"{extreme} ngày lớn hơn 3 lần phân vị 99%",
+        )
 
     if not data.exog.empty:
         exog_nulls = int(data.exog.isna().sum().sum())
-        add("exog_no_missing", "ERROR", exog_nulls == 0, f"{exog_nulls} giá trị rỗng trong biến ngoại sinh")
+        add(
+            "exog_no_missing",
+            "ERROR",
+            exog_nulls == 0,
+            f"{exog_nulls} giá trị rỗng trong biến ngoại sinh",
+        )
 
     failed = [c for c in checks if c.level == "ERROR" and not c.passed]
     if failed:

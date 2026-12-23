@@ -7,6 +7,7 @@ Dạng chuẩn (`SourceData`):
 Mỗi nguồn dữ liệu chỉ cần một hàm loader ở đây. Toàn bộ các bước sau (kiểm tra, feature,
 train, đánh giá) chỉ làm việc với dạng chuẩn, nên thêm nguồn mới không phải sửa phần còn lại.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -18,9 +19,9 @@ import pandas as pd
 
 @dataclass
 class SourceData:
-    demand: pd.DataFrame                      # cột: date, series, y
+    demand: pd.DataFrame  # cột: date, series, y
     exog: pd.DataFrame = field(default_factory=pd.DataFrame)  # index: date
-    notes: list[str] = field(default_factory=list)            # ghi chú sinh ra khi đọc dữ liệu
+    notes: list[str] = field(default_factory=list)  # ghi chú sinh ra khi đọc dữ liệu
     # Ngày có số liệu nhưng KHÔNG chấm điểm dự báo (loader tự khai báo nếu có).
     unscored: set = field(default_factory=set)
 
@@ -32,19 +33,42 @@ def register(name: str):
     def deco(fn):
         LOADERS[name] = fn
         return fn
+
     return deco
 
 
 def load(source_cfg: dict) -> SourceData:
     name = source_cfg["name"]
     if name not in LOADERS:
-        raise ValueError(f"Không có loader '{name}'. Các loader có sẵn: {sorted(LOADERS)}")
+        raise ValueError(
+            f"Không có loader '{name}'. Các loader có sẵn: {sorted(LOADERS)}"
+        )
     return LOADERS[name](source_cfg)
 
 
-WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August",
-          "September", "October", "November", "December"]
+WEEKDAYS = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+]
+MONTHS = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+]
 
 
 @register("zenodo_platelet")
@@ -60,7 +84,7 @@ def load_zenodo_platelet(cfg: dict) -> SourceData:
     với các cột 0/1 trong file: lệch dù chỉ một dòng thì dừng.
     D1 = nhu cầu cấp cứu, D2 = nhu cầu thường (xem docs/notes/03, mục 3.6).
     """
-    raw = pd.read_csv(Path(cfg["path"]), encoding="utf-8-sig")
+    raw = pd.read_csv(Path(cfg["path"]), encoding="utf-8-sig", nrows=cfg.get("nrows"))
 
     # Cột tên WEEKDAYS[i] thật ra là thứ (i - 1) mod 7 theo quy ước Thứ Hai = 0.
     real_weekday = (raw[WEEKDAYS].to_numpy().argmax(axis=1) - 1) % 7
@@ -81,31 +105,42 @@ def load_zenodo_platelet(cfg: dict) -> SourceData:
 
     month_from_file = raw[MONTHS].to_numpy().argmax(axis=1) + 1
     year_cols = [c for c in raw.columns if c.startswith("Y20")]
-    year_from_file = pd.Index([int(year_cols[i][1:]) for i in raw[year_cols].to_numpy().argmax(axis=1)])
+    year_from_file = pd.Index(
+        [int(year_cols[i][1:]) for i in raw[year_cols].to_numpy().argmax(axis=1)]
+    )
     mismatch = (month_from_file != dates.month) | (year_from_file != dates.year)
     if mismatch.any():
         first = int(mismatch.argmax())
-        raise ValueError(f"Ngày dựng lại không khớp cột tháng/năm trong file ở dòng {first} ({dates[first].date()})")
+        raise ValueError(
+            f"Ngày dựng lại không khớp cột tháng/năm trong file ở dòng {first} ({dates[first].date()})"
+        )
 
     emergency = raw["D1"].astype(float)
     regular = raw["D2"].astype(float)
-    wide = pd.DataFrame({
-        "date": dates,
-        "platelet_emergency": emergency,
-        "platelet_regular": regular,
-        "platelet_total": emergency + regular,
-    })
+    wide = pd.DataFrame(
+        {
+            "date": dates,
+            "platelet_emergency": emergency,
+            "platelet_regular": regular,
+            "platelet_total": emergency + regular,
+        }
+    )
     demand = wide.melt(id_vars="date", var_name="series", value_name="y")
 
-    exog = pd.DataFrame({
-        "max_temp": raw["MaxTemp"].astype(float).to_numpy(),
-        "min_temp": raw["MinTemp"].astype(float).to_numpy(),
-        "rainy": raw["rainy"].astype(float).to_numpy(),
-    }, index=pd.DatetimeIndex(dates, name="date"))
+    exog = pd.DataFrame(
+        {
+            "max_temp": raw["MaxTemp"].astype(float).to_numpy(),
+            "min_temp": raw["MinTemp"].astype(float).to_numpy(),
+            "rainy": raw["rainy"].astype(float).to_numpy(),
+        },
+        index=pd.DatetimeIndex(dates, name="date"),
+    )
 
-    notes = [f"Dựng lại ngày {dates[0].date()} → {dates[-1].date()} ({len(dates)} dòng), "
-             f"khớp 100% với cột thứ (đã sửa tên lệch), tháng, năm trong file.",
-             f"Ngày không có trong file: {[d.date().isoformat() for d in missing]}."]
+    notes = [
+        f"Dựng lại ngày {dates[0].date()} → {dates[-1].date()} ({len(dates)} dòng), "
+        f"khớp 100% với cột thứ (đã sửa tên lệch), tháng, năm trong file.",
+        f"Ngày không có trong file: {[d.date().isoformat() for d in missing]}.",
+    ]
     return SourceData(demand=demand, exog=exog, notes=notes)
 
 
@@ -134,8 +169,11 @@ def load_hospital_log(cfg: dict) -> SourceData:
     from .hospital import daily_counts, read_log, to_demand
 
     if "measure" not in cfg:
-        raise ValueError("Cấu hình nguồn hospital_log phải chọn 'measure' (issued | returned | net)")
+        raise ValueError(
+            "Cấu hình nguồn hospital_log phải chọn 'measure' (issued | returned | net)"
+        )
     events, notes = read_log(cfg["path"], cfg.get("metadata"))
     demand = to_demand(daily_counts(events, cfg["metadata"]), cfg["measure"])
-    return SourceData(demand=demand, notes=notes + [f"Giá trị dự báo: {cfg['measure']}."])
-
+    return SourceData(
+        demand=demand, notes=notes + [f"Giá trị dự báo: {cfg['measure']}."]
+    )

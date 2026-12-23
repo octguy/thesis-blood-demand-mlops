@@ -3,4 +3,4 @@ providers:
   - name: bloodcast
     folder: bloodcast
     type: file
-    options: {path: /var/lib/grafana/dashboards}
+    options: {path: /tmp/dashboards}   # rendered from /etc/bloodcast/dashboards by the image's entrypoint

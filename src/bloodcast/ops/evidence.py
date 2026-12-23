@@ -1,0 +1,217 @@
+"""Evidence from the actual training and gate evaluations."""
+
+import json
+from io import BytesIO
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+from zipfile import ZIP_DEFLATED, ZipFile
+
+import mlflow
+import pandas as pd
+
+from ..artifacts import (
+    FoldArchive,
+    code_sha256,
+    configuration,
+    csv_bytes,
+    json_bytes,
+    publish,
+)
+from ..pipeline import _file_sha256, _git_commit
+from .. import privacy
+from ..tracking import environment_snapshot, log_dataset, trace_work
+
+
+def public(ctx):
+    return ctx.pcfg["source"]["name"] == "zenodo_platelet" and not privacy.is_private(
+        ctx.pcfg["source"], ctx.ops["pipeline_config"]
+    )
+
+
+def training_experiment(name, private):
+    """Select the training experiment. Private artifacts may only be written to PRIVATE_REPORTS.
+
+    Return False when an existing private experiment (training or evaluations) stores artifacts elsewhere: its
+    runs still record parameters and scores, but no bundle containing daily values.
+    """
+    client = mlflow.MlflowClient()
+    if private and client.get_experiment_by_name(name) is None:
+        location = privacy.PRIVATE_REPORTS / "mlflow-artifacts" / name
+        client.create_experiment(name, artifact_location=location.as_uri())
+    experiment = mlflow.set_experiment(name)
+    if not private:
+        return True
+    # A missing evaluations experiment is created next to this one, see auxiliary_experiment.
+    evaluations = client.get_experiment_by_name(f"{name}-evaluations")
+    return all(_stored_privately(e.artifact_location) for e in (experiment, evaluations) if e is not None)
+
+
+def _stored_privately(uri):
+    parsed = urlsplit(uri)
+    return parsed.scheme in ("", "file") and Path(unquote(parsed.path)).resolve().is_relative_to(
+        privacy.PRIVATE_REPORTS
+    )
+
+
+RETENTION_TAG = "bloodcast.trace_retention"
+
+
+def trace_policy(ops):
+    """(share of forecasts traced, retention tag). Without the `tracing` key: 5 %, deleted after 30 days."""
+    cfg = ops.get("tracing") or {}
+    days = cfg.get("retention_days", 30)
+    if days not in (None, 30):
+        raise ValueError("tracing.retention_days must be 30, or null to keep every trace")
+    rate = float(cfg.get("inference_sample_rate", 0.05))
+    if not 0 <= rate <= 1:
+        raise ValueError("tracing.inference_sample_rate must be between 0 and 1")
+    return rate, "keep" if days is None else "inference-30d"
+
+
+def _tag_retention(client, experiment, wanted):
+    """`keep` is final: a default or older configuration never makes kept traces deletable again."""
+    if experiment.tags.get(RETENTION_TAG) not in ("keep", wanted):
+        client.set_experiment_tag(experiment.experiment_id, RETENTION_TAG, wanted)
+
+
+def auxiliary_experiment(ctx, suffix):
+    client = ctx.registry.client
+    tags = {RETENTION_TAG: trace_policy(ctx.ops)[1]} if suffix == "inference" else None
+    base = ctx.ops["experiment"]
+    name = f"{base}-{suffix}"
+    experiment = client.get_experiment_by_name(name)
+    if experiment is not None:
+        if tags:
+            _tag_retention(client, experiment, tags[RETENTION_TAG])
+        return experiment.experiment_id
+    parent = client.get_experiment_by_name(base)
+    uri = parent.artifact_location
+    location = None if uri.startswith("mlflow-artifacts:") else f"{uri.rstrip('/')}-{suffix}"
+    try:
+        return client.create_experiment(
+            name, artifact_location=location,
+            tags=tags,
+        )
+    except mlflow.exceptions.MlflowException:
+        experiment = client.get_experiment_by_name(name)
+        if experiment is None:
+            raise
+        if tags:  # another process created it, maybe under another configuration
+            _tag_retention(client, experiment, tags[RETENTION_TAG])
+        return experiment.experiment_id
+
+
+def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None, *, phase="quality_gate", champion=None):
+    """Record every rolling evaluation as its own MLflow run, including candidates that fail."""
+    stream = BytesIO()
+    with (
+        mlflow.start_run(
+            experiment_id=auxiliary_experiment(ctx, "evaluations"), run_name=phase,
+            nested=mlflow.active_run() is not None, tags={"phase": phase},
+        ) as run,
+        FoldArchive(stream) as capture,
+    ):
+        attempt_id = run.info.run_id
+        if public(ctx):  # hospital runs carry no dataset input
+            log_dataset(hist, name=f"{phase} inputs", context="evaluation")
+        mlflow.log_params({
+            "evaluation_start": str(pd.Timestamp(start).date()),
+            "refit_days": refit_days,
+            "model_spec": json_bytes(model_cfg or ctx.ops["model"]).decode(),
+            "registered_model": ctx.registry.name,
+            **({"champion_version": champion} if champion else {}),
+            **(getattr(ctx, "identity", None) or {}),
+        })
+        with trace_work(phase, enabled=ctx.registry.trace_enabled, run_id=attempt_id):
+            preds = backtest(ctx, hist, start, refit_days, end, model_cfg, capture=capture)
+        mlflow.log_metrics({"pinball": ctx.scorer.period(preds[ctx.quantiles]), "days": len(preds)})
+    if not ctx.save_bundles:
+        return preds, {}
+    return preds, {
+        "evaluation-attempt.json": json_bytes({"run_id": attempt_id, "phase": phase}),
+        **({"gate-id.json": json_bytes(attempt_id)} if phase == "quality_gate" else {}),
+        "fold-models.zip": stream.getvalue(),
+        "environment.json": json_bytes(environment_snapshot()),
+        "configuration.json": json_bytes(
+            {
+                "pipeline": configuration(ctx.pcfg),
+                "operations": configuration(ctx.ops),
+                "model": model_cfg or ctx.ops["model"],
+                "source_sha256": _file_sha256(ctx.pcfg["source"]["path"]),
+                "git_commit": _git_commit(),
+                "code_sha256": code_sha256(),
+                "identity": getattr(ctx, "identity", None),
+                "champion_version": champion,
+                "evaluation_start": str(pd.Timestamp(start).date()),
+                "refit_every_days": refit_days,
+                "excluded_dates": sorted(
+                    str(d.date()) for d in ctx.imputed if d <= hist.index[-1]
+                ),
+            }
+        ),
+        "inputs.csv": csv_bytes(hist.rename_axis("date"), index=True),
+    }
+
+
+def scores(ctx, preds, *, champion=None, served=None):
+    table = preds[ctx.quantiles].copy()
+    table.columns = ["lower", "forecast", "upper"]
+    table["actual"] = ctx.total.reindex(table.index)
+    table["pinball"] = ctx.scorer._loss(table.actual, preds[ctx.quantiles])
+    table["covered"] = table.actual.between(table.lower, table.upper)
+    if champion is not None:
+        table[["champion_lower", "champion_forecast", "champion_upper"]] = champion[
+            ctx.quantiles
+        ]
+        table["champion_pinball"] = ctx.scorer._loss(
+            table.actual, champion[ctx.quantiles]
+        )
+    if served is not None:
+        table[["served_lower", "served_upper"]] = served
+        table["served_covered"] = table.actual.between(
+            table.served_lower, table.served_upper
+        )
+    return csv_bytes(table.rename_axis("date"), index=True)
+
+
+def stage_gate(ctx, files, champion, candidate, incumbent, passed):
+    """Keep artifact writes tied to the committed event and retry after tracking errors."""
+    if not files:
+        return
+    stream = BytesIO()
+    with ZipFile(stream, "w", ZIP_DEFLATED, compresslevel=3) as archive:
+        for name, payload in {
+            **files,
+            "predictions.csv": scores(ctx, candidate, champion=incumbent),
+            "decision.json": json_bytes(
+                {
+                    "passed": bool(passed),
+                    "champion": champion,
+                    "champion_run": ctx.store.get_state()["runs"][champion]["run_id"],
+                }
+            ),
+        }.items():
+            archive.writestr(name, payload)
+    ctx.store.conn.execute(
+        "INSERT INTO gate_evidence(event_row, files) VALUES ((SELECT MAX(rowid) FROM model_events), ?)",
+        (stream.getvalue(),),
+    )
+
+
+def gate_files(row):
+    if row["files"] is None:
+        return None
+    with ZipFile(BytesIO(row["files"])) as archive:
+        return {f: archive.read(f) for f in archive.namelist()}
+
+
+def publish_gate_attempts(ctx, gates):
+    """Attach committed decisions and fold evidence to the actual evaluation runs."""
+    for gate in gates:
+        files = gate_files(gate)
+        if files is None or "evaluation-attempt.json" not in files:
+            continue
+        run_id = json.loads(files["evaluation-attempt.json"])["run_id"]
+        ctx.registry.client.set_tag(run_id, "gate_outcome", gate["event"])
+        ctx.registry.client.set_tag(run_id, "simulated_date", gate["date"])
+        publish(ctx.registry.client, run_id, files)

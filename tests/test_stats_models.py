@@ -1,4 +1,5 @@
 """Test cho model thống kê ETS / ARIMA (StatsModel)."""
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -35,7 +36,9 @@ def test_no_leakage_prediction_ignores_today_and_future(kind):
     changed.iloc[t:, 0] = changed.iloc[t:, 0] * 50
     again = model.predict(changed)
     np.testing.assert_allclose(again[: t + 1], base[: t + 1])
-    assert not np.allclose(again[t + 1:], base[t + 1:])   # các ngày sau thì có dùng y(t)
+    assert not np.allclose(
+        again[t + 1 :], base[t + 1 :]
+    )  # các ngày sau thì có dùng y(t)
 
 
 def test_ets_learns_weekly_pattern():
@@ -43,7 +46,7 @@ def test_ets_learns_weekly_pattern():
     train, test = frame.iloc[:180], frame.iloc[180:]
     pred = StatsModel("ets", "ets", {"season_length": 7}).fit(train).predict(test)
     mae = np.mean(np.abs(pred - test["y"].to_numpy()))
-    assert mae < 1.0   # nhiễu có độ lệch chuẩn 0,3; naive (hôm qua) sai khoảng 2,6
+    assert mae < 1.0  # nhiễu có độ lệch chuẩn 0,3; naive (hôm qua) sai khoảng 2,6
 
 
 def test_predict_rejects_dates_inside_train():
@@ -77,7 +80,9 @@ def test_rows_with_empty_y(kind):
     # 3. y rỗng ở cuối tập train: bỏ dòng đó, kết quả giống hệt train không có nó
     tail = frame.iloc[:181].copy()
     tail.iloc[-1, 0] = np.nan
-    np.testing.assert_allclose(StatsModel("m", kind, spec).fit(tail).predict(test), base)
+    np.testing.assert_allclose(
+        StatsModel("m", kind, spec).fit(tail).predict(test), base
+    )
 
     # Bỏ dòng cuối rồi dự báo từ ngày sau nó thì hở 1 ngày, lệch thứ trong tuần: phải báo lỗi
     with pytest.raises(ValueError, match="hở"):

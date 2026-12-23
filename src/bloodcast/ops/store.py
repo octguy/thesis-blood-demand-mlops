@@ -5,76 +5,173 @@ Bảng:
 - forecasts:     mỗi đêm, dự báo cho ngày mai: trung vị và khoảng dự báo [lower, upper] của model,
                  cùng khoảng phục vụ đã hiệu chỉnh [served_lower, served_upper] (ops/calibration.py; trống nếu
                  không bật hiệu chỉnh). Vai trò champion = đang dùng thật, challenger = chạy thử
+                 issued_at, git_head, config_sha256, flow_run_id: giờ thật (UTC) và bản phát hành đã tạo ra dòng đó;
+                 trace_id: trace MLflow của lần suy luận (trống nếu không lấy mẫu)
 - actuals:       số thực tế của mỗi ngày (về sau một ngày)
 - monitoring:    so sánh dự báo của champion với thực tế, từng ngày (abs_error: |trung vị − thực tế|,
                  covered: thực tế nằm trong khoảng của model; served_covered: trong khoảng phục vụ)
 - alerts:        cảnh báo sinh ra bởi các quy tắc giám sát
-- model_events:  train, quality gate, chạy shadow, promote, reject
+- incident_history: trạng thái cảnh báo đang mở tại thời điểm phát hành từng dự báo
+- model_events:  train, quality gate, chạy shadow, promote, reject, và can thiệp thủ công (rollback, pause, resume)
+- night_runs:    siêu dữ liệu vận hành: mỗi lần chạy một đêm (giờ thật, số giây, ok / failed, lớp lỗi); không ảnh hưởng quyết định nào
+- night_details: đầu vào của mỗi đêm (số dòng nguồn đã thấy, SHA-256 của chúng, ngày vừa nhận, có phải điền không,
+                 toàn bộ đặc trưng), hiệu chỉnh và số giây từng bước; ghi trong cùng giao dịch của đêm
 - state:         trạng thái vận hành giữa các đêm (champion, challenger, shadow, lần train cuối...),
                  để mỗi đêm là một lần chạy độc lập do scheduler gọi
+recorded_at: giờ thật (UTC) lúc ghi dòng. Dòng có từ trước khi thêm các cột này để trống, không đoán giá trị.
 """
+
 from __future__ import annotations
 
+import argparse
+import csv
+import hashlib
+import io
 import json
+import shutil
 import sqlite3
+import sys
+import tarfile
+import tempfile
+import zipfile
+from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
+
+# A second process (a manual control behind the nightly run, the API reading) waits this long for the lock
+# instead of failing at once with "database is locked".
+BUSY_TIMEOUT_SECONDS = 120
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS forecasts (
     target_date TEXT, series TEXT, role TEXT, model_version TEXT,
     lower REAL, forecast REAL, upper REAL, served_lower REAL, served_upper REAL, created_for TEXT,
+    issued_at TEXT, git_head TEXT, config_sha256 TEXT, flow_run_id TEXT, trace_id TEXT,
     PRIMARY KEY (target_date, series, role)
 );
 CREATE TABLE IF NOT EXISTS actuals (
-    date TEXT, series TEXT, y REAL, PRIMARY KEY (date, series)
+    date TEXT, series TEXT, y REAL, recorded_at TEXT, PRIMARY KEY (date, series)
 );
 CREATE TABLE IF NOT EXISTS monitoring (
     date TEXT PRIMARY KEY, model_version TEXT, lower REAL, forecast REAL, upper REAL, actual REAL,
     abs_error REAL, score REAL, covered INTEGER,
     rolling_score REAL, rolling_coverage REAL,
-    served_lower REAL, served_upper REAL, served_covered INTEGER, served_rolling_coverage REAL
+    served_lower REAL, served_upper REAL, served_covered INTEGER, served_rolling_coverage REAL,
+    recorded_at TEXT
 );
 CREATE TABLE IF NOT EXISTS alerts (
-    date TEXT, rule TEXT, level TEXT, value REAL, threshold REAL, detail TEXT
+    date TEXT, rule TEXT, level TEXT, value REAL, threshold REAL, detail TEXT, recorded_at TEXT
+);
+CREATE TABLE IF NOT EXISTS incident_history (
+    forecast_date TEXT PRIMARY KEY, incidents TEXT, psi_demand REAL, psi_checked_date TEXT, recorded_at TEXT
 );
 CREATE TABLE IF NOT EXISTS model_events (
-    date TEXT, event TEXT, model_version TEXT, details TEXT
+    date TEXT, event TEXT, model_version TEXT, details TEXT, recorded_at TEXT
+);
+CREATE TABLE IF NOT EXISTS gate_evidence (
+    event_row INTEGER PRIMARY KEY, files BLOB NOT NULL
 );
 CREATE TABLE IF NOT EXISTS state (
     key TEXT PRIMARY KEY, value TEXT
 );
+CREATE TABLE IF NOT EXISTS night_details (
+    forecast_date TEXT PRIMARY KEY, flow_run_id TEXT,
+    rows_seen INTEGER, rows_new INTEGER, observed_date TEXT, observed_value REAL, data_seen_sha256 TEXT,
+    imputed INTEGER, imputed_value REAL, impute_rule TEXT, impute_reason TEXT,
+    features TEXT, calibration TEXT, step_seconds TEXT, recorded_at TEXT
+);
+CREATE TABLE IF NOT EXISTS night_runs (
+    attempt_id TEXT PRIMARY KEY, forecast_date TEXT, started_at TEXT, finished_at TEXT, seconds REAL,
+    status TEXT, error_class TEXT, error_message TEXT, flow_run_id TEXT
+);
 """
+
+# Columns added after the first release: a store made before them gets them when it is next opened for writing.
+# Rows already there stay empty in these columns; nothing is guessed.
+RECORDED = ("actuals", "monitoring", "alerts", "incident_history", "model_events", "night_details")
+ADDED_COLUMNS = {
+    "forecasts": ("issued_at", "git_head", "config_sha256", "flow_run_id", "trace_id"),
+    **{table: ("recorded_at",) for table in RECORDED},
+}
+
+
+def _missing_columns(conn) -> list[tuple[str, str]]:
+    return [
+        (table, column) for table, columns in ADDED_COLUMNS.items()
+        for column in columns if column not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+    ]
+
+
+def _ensure_schema(conn) -> None:
+    """Create missing tables and add missing columns."""
+    conn.executescript(SCHEMA)
+    if _missing_columns(conn):
+        conn.execute("BEGIN IMMEDIATE")
+        with conn:
+            for table, column in _missing_columns(conn):  # again under the lock: another process may have done it
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class Store:
     def __init__(self, path: str | Path, reset: bool = False, readonly: bool = False):
         path = Path(path)
+        self.path = path
         if readonly:
             # API và dashboard chỉ đọc: mở ở chế độ read-only, không tạo bảng, không cần quyền ghi thư mục.
-            self.conn = sqlite3.connect(f"file:{path.resolve()}?mode=ro", uri=True)
+            self.conn = sqlite3.connect(
+                f"file:{path.resolve()}?mode=ro", uri=True, timeout=BUSY_TIMEOUT_SECONDS
+            )
             return
         path.parent.mkdir(parents=True, exist_ok=True)
         if reset and path.exists():
             path.unlink()
-        self.conn = sqlite3.connect(path)
-        self.conn.executescript(SCHEMA)
+        self.conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT_SECONDS)
+        _ensure_schema(self.conn)
+
+    @contextmanager
+    def write(self):
+        """Hold the write lock from the first read, so no other writer can act on the same state."""
+        if not self.conn.in_transaction:
+            self.conn.execute("BEGIN IMMEDIATE")
+        with self.conn:
+            yield
 
     def insert(self, table: str, row: dict, replace: bool = False) -> None:
+        if table in RECORDED:
+            row = {**row, "recorded_at": _now()}
         cols = ", ".join(row)
         marks = ", ".join("?" for _ in row)
         verb = "INSERT OR REPLACE" if replace else "INSERT"
-        self.conn.execute(f"{verb} INTO {table} ({cols}) VALUES ({marks})", list(row.values()))
+        self.conn.execute(
+            f"{verb} INTO {table} ({cols}) VALUES ({marks})", list(row.values())
+        )
 
     def event(self, date, event: str, version, **details) -> None:
-        self.insert("model_events", {"date": str(date), "event": event, "model_version": str(version),
-                                     "details": json.dumps(details, ensure_ascii=False, default=str)})
+        self.insert(
+            "model_events",
+            {
+                "date": str(date),
+                "event": event,
+                "model_version": str(version),
+                "details": json.dumps(details, ensure_ascii=False, default=str),
+            },
+        )
 
     def get_state(self) -> dict:
-        return {r["key"]: json.loads(r["value"]) for r in self.query("SELECT key, value FROM state")}
+        return {
+            r["key"]: json.loads(r["value"])
+            for r in self.query("SELECT key, value FROM state")
+        }
 
     def set_state(self, state: dict) -> None:
         for k, v in state.items():
-            self.insert("state", {"key": k, "value": json.dumps(v, default=str)}, replace=True)
+            self.insert(
+                "state", {"key": k, "value": json.dumps(v, default=str)}, replace=True
+            )
 
     def query(self, sql: str, params: tuple = ()) -> list[dict]:
         cur = self.conn.execute(sql, params)
@@ -87,3 +184,395 @@ class Store:
     def close(self) -> None:
         self.conn.commit()
         self.conn.close()
+
+
+# --- Nhật ký các lần chạy đêm (night_runs) --------------------------------------------------------------------
+# Mỗi lần thử chạy một đêm có một dòng, ghi bằng kết nối riêng ngoài giao dịch của đêm: dòng "started" được ghi
+# trước khi chạy, rồi cập nhật thành "ok" hoặc "failed" sau khi đêm đã commit hoặc rollback. Riêng "ok" còn được ghi
+# ngay trong giao dịch của đêm (`night_committed`): bị hủy sau khi commit thì lần đó vẫn là "ok". Tiến trình bị giết đột
+# ngột để lại dòng "started" không bao giờ hoàn tất; `close_stale_attempts` đóng nó trước đêm kế tiếp, không bịa giờ
+# kết thúc. Mỗi ngày dự báo có đúng một dòng "ok". Ghi nhật ký lỗi không bao giờ che lỗi gốc hay làm hỏng đêm tốt.
+
+NIGHT_LOG_TIMEOUT_SECONDS = 10  # the start row must not hold a night back
+NIGHT_LOG_END_TIMEOUT_SECONDS = BUSY_TIMEOUT_SECONDS  # the end row may wait: the night is already over
+
+
+def _close_stale(conn) -> int:
+    """Close every row still "started". The night was committed if its champion forecast exists: the newest such
+    attempt is the one that issued it, unless another attempt already counts as the successful one."""
+    rows = conn.execute(
+        "SELECT rowid, forecast_date FROM night_runs WHERE status = 'started' ORDER BY rowid DESC"
+    ).fetchall()
+    for rowid, day in rows:
+        issued = conn.execute(
+            "SELECT EXISTS (SELECT 1 FROM forecasts WHERE target_date = :day AND role = 'champion')"
+            " AND NOT EXISTS (SELECT 1 FROM night_runs WHERE forecast_date = :day AND status = 'ok')", {"day": day},
+        ).fetchone()[0]
+        conn.execute(
+            "UPDATE night_runs SET status = ?, error_class = ?, error_message = ? WHERE rowid = ?",
+            ("ok", None, "forecast committed; end not recorded", rowid) if issued
+            else ("interrupted", "ProcessEnded", "the process ended before the night finished", rowid),
+        )
+    return len(rows)
+
+
+def close_stale_attempts(path: str | Path) -> int:
+    """Settle attempts whose process died, before a new night starts. Returns how many rows were changed.
+
+    An attempt that is in fact still running corrects its own row when it ends (`night_finished`).
+    """
+    import logging
+
+    try:
+        conn = sqlite3.connect(path, timeout=NIGHT_LOG_TIMEOUT_SECONDS)
+        try:
+            _ensure_schema(conn)
+            with conn:
+                return _close_stale(conn)
+        finally:
+            conn.close()
+    except Exception:
+        logging.getLogger(__name__).warning("Could not close stale attempts in %s", path, exc_info=True)
+        return 0
+
+
+def night_started(path: str | Path, forecast_date: str, flow_run_id: str | None = None) -> tuple:
+    """Record the start and return what `night_finished` needs. If the store is locked by another writer the start
+    row cannot be written; the finishing call then writes the whole row, so a night that fails on the lock is seen."""
+    import logging
+    import time
+    import uuid
+
+    attempt, began = uuid.uuid4().hex, _now()
+    try:
+        conn = sqlite3.connect(path, timeout=NIGHT_LOG_TIMEOUT_SECONDS)
+        try:
+            _ensure_schema(conn)  # also upgrades a store from before this table
+            with conn:
+                _close_stale(conn)
+                conn.execute(
+                    "INSERT INTO night_runs (attempt_id, forecast_date, started_at, status, flow_run_id)"
+                    " VALUES (?, ?, ?, 'started', ?)",
+                    (attempt, str(forecast_date), began, flow_run_id),
+                )
+        finally:
+            conn.close()
+    except Exception:
+        logging.getLogger(__name__).warning("Could not record the start of night %s", forecast_date, exc_info=True)
+    return attempt, began, str(forecast_date), flow_run_id, time.monotonic()
+
+
+def night_committed(store: Store, started: tuple) -> None:
+    """Mark this attempt successful inside the night's own transaction, so the outcome and the forecast it issued are
+    committed or rolled back together. A process stopped after the commit leaves an "ok" row without an end."""
+    attempt, began, forecast_date, flow_run_id, _ = started
+    note = "forecast committed; end not recorded"  # `night_finished` clears it
+    done = store.conn.execute(
+        "UPDATE night_runs SET status = 'ok', error_class = NULL, error_message = ? WHERE attempt_id = ?",
+        (note, attempt),
+    )
+    if done.rowcount == 0:  # the start row could not be written
+        store.conn.execute(
+            "INSERT INTO night_runs (attempt_id, forecast_date, started_at, status, error_message, flow_run_id)"
+            " VALUES (?, ?, ?, 'ok', ?, ?)", (attempt, forecast_date, began, note, flow_run_id),
+        )
+
+
+def night_finished(path: str | Path, started: tuple | None, error: BaseException | None = None) -> None:
+    import logging
+    import time
+
+    if started is None:
+        return
+    attempt, began, forecast_date, flow_run_id, t0 = started
+    message = ""
+    if error is not None:
+        message = (str(error).strip().splitlines() or [""])[0][:200]
+    values = (
+        _now(), round(time.monotonic() - t0, 3), "ok" if error is None else "failed",
+        None if error is None else type(error).__name__, message or None,
+    )
+    try:
+        conn = sqlite3.connect(path, timeout=NIGHT_LOG_END_TIMEOUT_SECONDS)
+        try:
+            with conn:
+                if error is not None and conn.execute(
+                    "SELECT 1 FROM night_runs WHERE attempt_id = ? AND status = 'ok'", (attempt,)
+                ).fetchone():  # stopped after its forecast was committed: the night itself succeeded
+                    values = (*values[:2], "ok", None, f"forecast committed; then {type(error).__name__}")
+                done = conn.execute(
+                    "UPDATE night_runs SET finished_at=?, seconds=?, status=?, error_class=?, error_message=?"
+                    " WHERE attempt_id=?", (*values, attempt),
+                )
+                if done.rowcount == 0:  # the start row could not be written
+                    conn.execute(
+                        "INSERT INTO night_runs (attempt_id, forecast_date, started_at, finished_at, seconds, status,"
+                        " error_class, error_message, flow_run_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (attempt, forecast_date, began, *values, flow_run_id),
+                    )
+        finally:
+            conn.close()
+    except Exception:
+        logging.getLogger(__name__).warning("Could not record the end of attempt %s", attempt, exc_info=True)
+
+
+NIGHT_RUNS_SQL = """
+SELECT n.forecast_date, n.started_at, n.finished_at, n.seconds,
+       CASE WHEN n.status = 'started' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.rowid > n.rowid)
+            THEN 'interrupted' ELSE n.status END AS status,
+       n.error_class, n.error_message, n.flow_run_id
+FROM night_runs n ORDER BY n.rowid
+"""
+
+
+
+# --- Sao lưu và khôi phục -------------------------------------------------------------------------------------
+# Một bản sao lưu là một thư mục (hoặc tệp tar) gồm các phần ("ops", "mlflow", "prefect"), mỗi phần là một cây tệp
+# chép từ một volume, cộng MANIFEST.json ghi SHA-256 của từng tệp. Tệp SQLite được chép bằng API backup của SQLite,
+# nên là một bản nhất quán dù có tệp -wal hay -journal đi kèm. Người gọi phải dừng mọi tiến trình ghi trước khi chép
+# để các phần thuộc cùng một thời điểm (./demo backup làm việc này).
+
+MANIFEST = "MANIFEST.json"
+BACKUP_FORMAT = 1
+SQLITE_SUFFIXES = (".db", ".sqlite", ".sqlite3")
+SIDECARS = ("-wal", "-shm", "-journal")
+RESTORE_NEW, RESTORE_OLD = ".restore-new", ".restore-old"
+
+
+EXPORT_TABLES = ("forecasts", "actuals", "monitoring", "alerts", "incident_history", "model_events", "night_runs",
+                 "night_details")
+
+
+def export_zip(path: str | Path) -> bytes:
+    """Every table as stored (one CSV each), the state and a manifest, read in one transaction.
+
+    Written without timestamps, so identical store content gives identical bytes.
+    """
+    s = Store(path, readonly=True)
+    files: dict[str, tuple[bytes, int]] = {}
+    try:
+        s.conn.execute("BEGIN")
+        for table in EXPORT_TABLES:
+            try:
+                cur = s.conn.execute(f"SELECT * FROM {table} ORDER BY rowid")
+            except sqlite3.OperationalError:  # older stores lack some tables
+                continue
+            out = io.StringIO()
+            writer = csv.writer(out, lineterminator="\n")
+            writer.writerow(d[0] for d in cur.description)
+            rows = cur.fetchall()
+            writer.writerows(rows)
+            files[f"{table}.csv"] = (out.getvalue().encode(), len(rows))
+        try:
+            state = {r["key"]: json.loads(r["value"]) for r in s.query("SELECT key, value FROM state")}
+        except sqlite3.OperationalError:
+            state = {}
+    finally:
+        try:
+            s.conn.rollback()
+        finally:
+            s.conn.close()
+    files["state.json"] = (json.dumps(state, sort_keys=True, indent=2, ensure_ascii=False).encode(), len(state))
+    manifest = {
+        "last_run_day": state.get("last_run_day"),
+        "registered_model": state.get("registered_model"),
+        "files": {
+            name: {"rows": rows, "sha256": hashlib.sha256(data).hexdigest()}
+            for name, (data, rows) in files.items()
+        },
+    }
+    files["manifest.json"] = (json.dumps(manifest, sort_keys=True, indent=2, ensure_ascii=False).encode(), 0)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, (data, _) in files.items():
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type, info.external_attr = zipfile.ZIP_DEFLATED, 0o644 << 16
+            z.writestr(info, data)
+    return buf.getvalue()
+
+
+class BackupError(Exception):
+    """The backup is incomplete, altered or cannot be restored."""
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _is_sidecar(name: str) -> bool:
+    return any(name.endswith(suffix) for suffix in SIDECARS)
+
+
+def sqlite_snapshot(source: Path, target: Path) -> None:
+    """Copy one SQLite database, committed state only, into a single file."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    src = sqlite3.connect(f"file:{source.resolve()}?mode=ro", uri=True, timeout=BUSY_TIMEOUT_SECONDS)
+    dst = sqlite3.connect(target)
+    try:
+        src.backup(dst)
+        if dst.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise BackupError(f"{source.name} fails SQLite integrity_check")
+    finally:
+        dst.close()
+        src.close()
+
+
+def _files(root: Path):
+    for path in sorted(root.rglob("*")):
+        rel = path.relative_to(root)
+        if path.is_file() and not _is_sidecar(path.name) and not rel.parts[0].startswith(".restore-"):
+            yield path, rel
+
+
+def create_backup(parts: dict[str, Path], target: Path) -> dict:
+    """Write every part into `target` and return the manifest. `target` must not exist yet."""
+    target.mkdir(parents=True)
+    files: dict[str, dict] = {}
+    for part, root in parts.items():
+        if not root.is_dir():
+            raise BackupError(f"Part {part!r}: {root} is not a directory")
+        for path, rel in _files(root):
+            out = target / part / rel
+            if path.suffix in SQLITE_SUFFIXES:
+                sqlite_snapshot(path, out)
+            else:
+                out.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, out)
+            files[f"{part}/{rel.as_posix()}"] = {"sha256": _sha256(out), "bytes": out.stat().st_size}
+    manifest = {
+        "format": BACKUP_FORMAT,
+        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "parts": sorted(parts),
+        "files": files,
+    }
+    (target / MANIFEST).write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8")
+    return manifest
+
+
+def verify_backup(source: Path) -> dict:
+    """Check every file against the manifest. Missing, altered or extra files are errors."""
+    try:
+        manifest = json.loads((source / MANIFEST).read_text(encoding="utf-8"))
+        files = manifest["files"]
+    except (OSError, ValueError, KeyError) as exc:
+        raise BackupError(f"No readable {MANIFEST}: {exc}") from exc
+    if manifest.get("format") != BACKUP_FORMAT or not files:
+        raise BackupError("Unsupported or empty backup")
+    problems = []
+    for name, expected in files.items():
+        path = source / name
+        if not path.is_file():
+            problems.append(f"missing {name}")
+        elif _sha256(path) != expected["sha256"]:
+            problems.append(f"checksum differs {name}")
+    listed = set(files) | {MANIFEST}
+    for path in source.rglob("*"):
+        if path.is_file() and path.relative_to(source).as_posix() not in listed:
+            problems.append(f"unlisted {path.relative_to(source).as_posix()}")
+    if problems:
+        raise BackupError("; ".join(problems[:10]) + (f" (+{len(problems) - 10} more)" if len(problems) > 10 else ""))
+    return manifest
+
+
+def restore_backup(source: Path, parts: dict[str, Path]) -> list[str]:
+    """Replace the content of every part, or leave all of them untouched.
+
+    Order: verify the backup, copy everything into a staging folder beside the live content and verify the copies,
+    move the live content aside, move the staged content in. A failure while moving puts the old content back.
+    """
+    manifest = verify_backup(source)
+    missing = sorted(set(manifest["parts"]) - set(parts))
+    if missing:
+        raise BackupError(f"The backup has parts with no destination: {missing}")
+    for part in manifest["parts"]:
+        if not parts[part].is_dir():
+            raise BackupError(f"Destination {parts[part]} for part {part!r} does not exist")
+        for stale in (RESTORE_NEW, RESTORE_OLD):
+            if (parts[part] / stale).exists():
+                raise BackupError(f"{parts[part] / stale} exists from an earlier restore; check it and remove it")
+    staged: list[str] = []
+    try:
+        for part in manifest["parts"]:
+            new = parts[part] / RESTORE_NEW
+            staged.append(part)
+            shutil.copytree(source / part, new)
+            for name, expected in manifest["files"].items():
+                if name.startswith(part + "/") and _sha256(new / name.removeprefix(part + "/")) != expected["sha256"]:
+                    raise BackupError(f"Copy of {name} differs from the backup")
+    except BaseException:
+        for part in staged:
+            shutil.rmtree(parts[part] / RESTORE_NEW, ignore_errors=True)
+        raise
+    renames: list[tuple[Path, Path]] = []  # (from, to), undone in reverse order
+
+    def move(a: Path, b: Path) -> None:
+        a.rename(b)
+        renames.append((a, b))
+
+    try:
+        for part in manifest["parts"]:
+            root = parts[part]
+            (root / RESTORE_OLD).mkdir()
+            for child in sorted(root.iterdir()):
+                if child.name not in (RESTORE_NEW, RESTORE_OLD):
+                    move(child, root / RESTORE_OLD / child.name)
+            for child in sorted((root / RESTORE_NEW).iterdir()):
+                move(child, root / child.name)
+    except BaseException:
+        for a, b in reversed(renames):
+            b.rename(a)
+        for part in manifest["parts"]:
+            shutil.rmtree(parts[part] / RESTORE_NEW, ignore_errors=True)
+            shutil.rmtree(parts[part] / RESTORE_OLD, ignore_errors=True)
+        raise
+    for part in manifest["parts"]:
+        (parts[part] / RESTORE_NEW).rmdir()
+    for part in manifest["parts"]:
+        shutil.rmtree(parts[part] / RESTORE_OLD)
+    return list(manifest["parts"])
+
+
+def _parts(items: list[str]) -> dict[str, Path]:
+    return {name: Path(path) for name, _, path in (item.partition("=") for item in items)}
+
+
+def _extract(stream, into: Path) -> Path:
+    with tarfile.open(fileobj=stream, mode="r|") as archive:
+        archive.extractall(into, filter="data")
+    return into
+
+
+def main(argv: list[str] | None = None) -> int:
+    """`python -m bloodcast.ops.store backup|verify|restore`; the tar archive goes through stdout / stdin."""
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument("command", choices=["backup", "verify", "restore"])
+    parser.add_argument("--part", action="append", default=[], metavar="NAME=DIR", help="backup, restore")
+    args = parser.parse_args(argv)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            if args.command == "backup":
+                manifest = create_backup(_parts(args.part), work / "backup")
+                with tarfile.open(fileobj=sys.stdout.buffer, mode="w|") as archive:
+                    archive.add(work / "backup", arcname=".")
+                print(f"{len(manifest['files'])} files", file=sys.stderr)
+            else:
+                source = _extract(sys.stdin.buffer, work / "backup")
+                if args.command == "verify":
+                    manifest = verify_backup(source)
+                    print(f"OK {len(manifest['files'])} files, created {manifest['created_at']}")
+                else:
+                    restored = restore_backup(source, _parts(args.part))
+                    print("Restored: " + ", ".join(restored))
+    except BackupError as exc:
+        print(f"Backup error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

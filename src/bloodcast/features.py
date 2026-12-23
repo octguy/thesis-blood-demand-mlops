@@ -8,15 +8,28 @@ Nguyên tắc chống data leakage: feature của ngày t CHỈ dùng thông tin
 
 Cùng một hàm này được dùng cho cả lúc train lẫn lúc dự báo, để tránh train-serving skew.
 """
+
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 
-WEEKDAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+WEEKDAY_NAMES = (
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+)
 
 # Baseline nào lấy giá trị từ cột feature nào (để baseline và model dùng chung một bảng feature)
-BASELINE_COLUMNS = {"naive": "lag_1", "seasonal_naive": "lag_7", "moving_average_7": "roll_mean_7"}
+BASELINE_COLUMNS = {
+    "naive": "lag_1",
+    "seasonal_naive": "lag_7",
+    "moving_average_7": "roll_mean_7",
+}
 
 
 def build_features(y: pd.Series, exog: pd.DataFrame | None, cfg: dict) -> pd.DataFrame:
@@ -66,6 +79,7 @@ def build_features(y: pd.Series, exog: pd.DataFrame | None, cfg: dict) -> pd.Dat
             holidays,
             cfg.get("holiday_window_days", 14),
             include_indicators=bool(cfg.get("holiday_indicators", False)),
+            allow_overlap=cfg.get("allow_holiday_window_overlap", False),
         )
         f = f.join(h_df)
 
@@ -90,6 +104,7 @@ def holiday_features(
     window: int,
     *,
     include_indicators: bool = False,
+    allow_overlap: bool = False,
 ) -> pd.DataFrame:
     """Feature ngày lễ. Lịch nghỉ lễ biết trước nên được dùng cho ngày t mà không bị leakage.
 
@@ -100,8 +115,11 @@ def holiday_features(
     - in_holiday_<name> / days_to_<name>: như trên nhưng riêng cho từng loại lễ (ví dụ spring_festival)
     Khi `include_indicators=True`, bổ sung các cờ nhị phân gọn đã kiểm chứng trong phần chọn biến:
     - holiday, holiday_x_weekday, week_before_holiday, week_after_holiday
+    Với allow_overlap, ngày lễ vẫn có thể nằm trong tuần trước hoặc sau một đợt nghỉ khác.
     """
-    periods = [(h["name"], pd.Timestamp(h["start"]), pd.Timestamp(h["end"])) for h in holidays]
+    periods = [
+        (h["name"], pd.Timestamp(h["start"]), pd.Timestamp(h["end"])) for h in holidays
+    ]
     out = pd.DataFrame(index=idx)
     names = sorted({p[0] for p in periods})
 
@@ -126,8 +144,13 @@ def holiday_features(
         is_hol = out["in_holiday"].astype(int)
         out["holiday"] = is_hol
         out["holiday_x_weekday"] = (is_hol & (idx.day_of_week < 5)).astype(int)
-        out["week_before_holiday"] = ((is_hol == 0) & (out["days_to_holiday"] >= 1) & (out["days_to_holiday"] <= 7)).astype(int)
-        out["week_after_holiday"] = ((is_hol == 0) & (out["days_after_holiday"] >= 1) & (out["days_after_holiday"] <= 7)).astype(int)
+        eligible = (is_hol == 0) | allow_overlap
+        out["week_before_holiday"] = (
+            eligible & out["days_to_holiday"].between(1, 7)
+        ).astype(int)
+        out["week_after_holiday"] = (
+            eligible & out["days_after_holiday"].between(1, 7)
+        ).astype(int)
     return out
 
 
