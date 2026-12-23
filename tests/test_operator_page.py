@@ -408,6 +408,12 @@ def test_dev_has_its_own_dashboard_without_the_panels_it_cannot_fill():
     assert all(set(a["filter"]["ids"]) <= ids for a in dev["annotations"]["list"])
 
 
+def test_dev_dashboard_opens_on_the_days_its_own_store_holds():
+    """The Production period would show Dev's charts empty: Dev replays another year."""
+    period = yaml.safe_load(Path("configs/public/ops_zenodo_dev2018.yaml").read_text(encoding="utf-8"))["simulation"]
+    assert _load("operations-dev.json")["time"] == {"from": f"{period['start']}T00:00:00.000Z", "to": f"{period['end']}T23:59:59.000Z"}
+
+
 def test_the_dev_dashboard_exists_only_where_the_dev_store_is_shown(tmp_path):
     render(tmp_path)
     assert not (tmp_path / "out" / "operations-dev.json").exists()

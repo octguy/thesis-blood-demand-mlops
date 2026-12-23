@@ -411,6 +411,7 @@ SCHEDULE_ONLY = ("Pipeline" + LATEST, "Last run" + LATEST, "Night duration (s)",
 def dev_board():
     board = copy.deepcopy(dashboard)
     board.update(uid="bloodcast-operations-dev", title="Operations · Dev", links=[])  # Prefect runs Production only
+    board["time"] = {"from": "2018-01-01T00:00:00.000Z", "to": "2018-12-31T23:59:59.000Z"}  # ops_zenodo_dev2018.yaml, not the Production period
     env = board["templating"]["list"][0]
     env.update(regex="/^Development store$/", current={"text": "Development store", "value": "bloodcast-dev"})
     night = next(p for p in board["panels"] if p["title"] == "Night duration (s)")["gridPos"]

@@ -9,8 +9,8 @@
  "version": 1,
  "refresh": "10s",
  "time": {
-  "from": "__TIME_FROM__",
-  "to": "__TIME_TO__"
+  "from": "2018-01-01T00:00:00.000Z",
+  "to": "2018-12-31T23:59:59.000Z"
  },
  "graphTooltip": 1,
  "editable": false,
