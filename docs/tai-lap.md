@@ -62,4 +62,16 @@ Trên cùng loại máy, ba tệp giống hệt từng byte. Nếu khác, so t�
 
 Kho cũ, tạo trước khi điểm gate và shadow được lưu đầy đủ (`score_precision` khác `full`), dùng biên `0,0005 + 1e-9` cho các điểm đó vì chúng đã bị làm tròn ba chữ số.
 
-Các biên trên áp dụng cho cùng kiến trúc CPU (aarch64) và cùng phiên bản thư viện. Trên CPU khác: **chưa đo**.
+Các biên trên áp dụng khi dùng đúng phiên bản thư viện trong `requirements.lock.txt`.
+
+### Trên CPU khác
+
+Đo ngày 23/12/2026: chạy lại cả năm 2018 bằng `tools/rebuild_reference.py --compare reports/zenodo_reference_2018.csv`, so với tệp tham chiếu ghi trên máy chủ ARM (aarch64). Mỗi lần so 435 dự báo và 16 sự kiện model.
+
+| Máy | Chênh lệch lớn nhất của dự báo | Dự báo lệch quá 1e-8 | Quyết định khác |
+|---|---|---|---|
+| Cùng máy ARM, chạy lần hai | 0 | 0 | 0 |
+| x86_64, Intel Xeon Platinum 8171M | 5,7e-14 | 0 | 0 |
+| x86_64, Intel Core i7-5500U | 8,5e-14 | 0 | 0 |
+
+Phép đo này chỉ dùng năm 2018 và model Ridge. Với model khác hoặc thư viện khác thì chưa đo.
