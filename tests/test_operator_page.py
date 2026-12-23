@@ -880,3 +880,8 @@ def test_production_dashboard_links_to_the_engineers_workbench_when_there_is_one
     assert base["grafana"]["environment"]["BLOODCAST_MLFLOW_DEV_URL"] == "${BLOODCAST_MLFLOW_DEV_URL:-}"
     demo = yaml.safe_load((ROOT / "docker-compose.demo.yml").read_text())["services"]["grafana"]["environment"]
     assert demo["BLOODCAST_MLFLOW_DEV_URL"] == "http://127.0.0.1:${MLFLOW_DEV_PORT:-5001}"
+
+
+def test_prefect_opens_without_its_promotional_dialog():
+    base = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]["prefect-server"]["environment"]
+    assert base["PREFECT_SERVER_UI_SHOW_PROMOTIONAL_CONTENT"] == "false"

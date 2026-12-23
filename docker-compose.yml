@@ -88,6 +88,7 @@ services:
     environment:
       PREFECT_HOME: /ops/prefect
       PREFECT_UI_API_URL: http://127.0.0.1:${PREFECT_PORT:-4200}/api
+      PREFECT_SERVER_UI_SHOW_PROMOTIONAL_CONTENT: "false"
     ports: ["127.0.0.1:${PREFECT_PORT:-4200}:4200"]
     volumes: [prefect-data:/ops]
     healthcheck:
