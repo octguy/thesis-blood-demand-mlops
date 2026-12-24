@@ -61,4 +61,4 @@ Không huấn luyện lại được báo kèm. Nếu nhịp được chọn kh�
 
 ## Thay đổi
 
-Chưa có.
+- **24/12/2026, làm rõ bước 3, trước khi có kết quả của mô hình khởi đầu.** "Không kém rõ ràng" nghĩa là khoảng tin cậy của mức kém hơn không nằm hoàn toàn trên 0. Nếu cả khoảng nằm dưới 0 thì nhịp đó càng không phải là kém hơn, nên không bị loại. Lần rà soát code trước khi chạy phát hiện trường hợp này. Lúc đó mới có 4 trong 42 lượt chạy (Ridge, Lasso, ElasticNet, LightGBM với nhịp 1 ngày) và chưa có quyết định nào.
