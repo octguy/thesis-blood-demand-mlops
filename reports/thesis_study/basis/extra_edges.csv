@@ -40,7 +40,7 @@ ends_of_lists,extreme_value_ratio,verdicts.yaml,"[1.5, 2, 3, 5]",5,False,,settle
 ends_of_lists,agreement_tolerance,verdicts.yaml,"[1e-06, 1e-08, 1e-10, 1e-12]",1e-08,False,,inside
 ends_of_lists,hist_gbdt.min_samples_leaf,extra_verdicts.yaml,"[5, 10, 20, 40]",10,False,0.474238483022,inside
 ends_of_lists,lightgbm.min_child_samples,extra_verdicts.yaml,"[5, 10, 20, 40]",10,False,1.45839426916,inside
-ends_of_lists,xgboost.min_child_weight,extra_verdicts.yaml,"[5, 10, 20, 40]",5,False,0.300454608977,end
+ends_of_lists,xgboost.min_child_weight,extra_verdicts.yaml,"[1, 2, 5, 10, 20, 40]",5,False,0.669386594267,inside
 ends_of_lists,hist_gbdt.l2_regularization,extra_verdicts.yaml,"[""none"", 1, 5.0, 20]",5.0,False,0.558891382705,inside
 ends_of_lists,lightgbm.reg_lambda,extra_verdicts.yaml,"[""none"", 1, 5.0, 20]",5.0,False,0.885243943045,inside
 ends_of_lists,xgboost.reg_lambda,extra_verdicts.yaml,"[""none"", 1, 5.0, 20]",5.0,False,0.413054933363,inside
