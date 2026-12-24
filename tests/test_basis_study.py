@@ -484,3 +484,65 @@ def test_uncommitted_code_is_refused(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["x", "--stage", "edges", "--tracking-uri", "sqlite://"])
     with pytest.raises(SystemExit, match="Commit these"):
         basis.main()
+
+
+# --- every forecast -------------------------------------------------------------------------------------------------
+def spoiled(f, how):
+    f = f.copy()
+    if how == "a day of 2019":
+        f.loc[pd.Timestamp("2019-01-01")] = f.iloc[-1]
+    elif how == "a day twice":
+        f = pd.concat([f, f.iloc[-1:]])
+    elif how == "a day too few":
+        f = f.iloc[:-1]
+    elif how == "another order":
+        f = f.iloc[::-1]
+    elif how == "no number":
+        f.iloc[3, 1] = np.nan
+    elif how == "other demand":
+        f.iloc[3, f.columns.get_loc("y_true")] += 1
+    return f
+
+
+@pytest.mark.parametrize("cached", [True, False])
+@pytest.mark.parametrize("how, words", [("nothing", None), ("a day of 2019", "every day from 2018-12-01 to 2018-12-31"), ("a day twice", "once and in order"), ("a day too few", "once and in order"),
+                                        ("another order", "once and in order"), ("no number", "not a number"), ("other demand", "other demand")])
+def test_forecasts_with_other_days_or_numbers_stop_the_run(monkeypatch, cached, how, words):
+    days, kept = pd.date_range("2018-01-01", "2018-12-31"), []
+    frame = pd.DataFrame({"y": np.arange(365.0), "level_90": 60.0, "dev_lag_1": 1.0}, days)
+    given = spoiled(pd.DataFrame({q: 50 + 10 * q for q in Q}, days[-31:]).assign(y_true=frame["y"]), how)
+
+    class Book:
+        def find(self, _):
+            return {"forecasts": given, "run_id": "r"} if cached else None
+
+        def trial(self, *_):
+            kept.append("stored")
+            return "r"
+
+    Book.identity = {"data_dvc_md5": "d", "data_sha256": "s", "code_sha256": "x"}
+    monkeypatch.setattr(study, "fit_trial", lambda _: {"forecasts": given})
+    with ThreadPoolExecutor(1) as pool:
+        ctx = basis.Context(pool, Book(), CFG, BASIS, RULES, {})
+        job = basis.trial_job(ctx, "ridge", frame, ["dev_lag_1"], {"alpha": 1}, {"start": "2018-12-01", "end": "2018-12-31"}, "x", "level_90")
+        if words is None:
+            assert basis.run_trials(ctx, [job], {})[0]["forecasts"] is given and len(kept) == (not cached)
+        else:
+            with pytest.raises(SystemExit, match=words):
+                basis.run_trials(ctx, [job], {})
+            assert kept == []
+
+
+def test_replays_and_cadences_check_the_forecasts_of_other_experiments(finished, monkeypatch):
+    ctx, *_ = finished
+    real = thresholds.stored
+
+    def damaged(*a):
+        found = real(*a)
+        found[0]["forecasts"].iloc[5, 0] = np.nan
+        return found
+
+    monkeypatch.setattr(thresholds, "stored", damaged)
+    for work in (lambda: basis.replay_inputs(ctx), lambda: basis.cadence_losses(ctx, [90])):
+        with pytest.raises(SystemExit, match="not a number"):
+            work()

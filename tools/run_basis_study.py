@@ -317,9 +317,23 @@ def inputs_version(job: dict) -> str:
     return hashlib.sha256(json.dumps(list(used.columns)).encode() + used.index.to_numpy("datetime64[ns]").tobytes() + used.to_numpy().tobytes()).hexdigest()
 
 
+def check_forecasts(name: str, f: pd.DataFrame, start, end, quantiles: list, demand: pd.Series) -> pd.DataFrame:
+    """The forecasts, refused unless they hold every day that was asked for once and in order, a number for every quantile and
+    the demand of the input. No day after `end` can come in, also not from a stored file."""
+    days = pd.date_range(start, end)
+    if not f.index.equals(days):
+        raise SystemExit(f"The forecasts of {name} must cover every day from {days[0].date()} to {days[-1].date()} once and in order")
+    if not np.isfinite(f[quantiles].to_numpy(dtype=float)).all():
+        raise SystemExit(f"The forecasts of {name} hold a value that is not a number")
+    if not np.allclose(f["y_true"].to_numpy(dtype=float), demand.reindex(days).to_numpy(dtype=float), rtol=1e-9, atol=1e-9):
+        raise SystemExit(f"The forecasts of {name} were scored on other demand than that of the input")
+    return f
+
+
 def run_trials(ctx: Context, jobs: list[dict], tags: dict) -> list[dict]:
     """Forecasts and run of every job, fitting only what MLflow lacks and storing each trial as soon as it is done."""
     views, done, waiting = {}, {}, {}
+    checked = lambda j, r: check_forecasts(j["name"], r["forecasts"], j["start"], j["end"], j["quantiles"], j["frame"]["y"])  # noqa: E731
     for j in jobs:
         view = copy.copy(ctx.book)
         view.frame, view.cfg, view.standard_interval = j["frame"], {**ctx.cfg, "quantiles": j["quantiles"]}, j["quantiles"] == ctx.cfg["quantiles"]
@@ -329,12 +343,13 @@ def run_trials(ctx: Context, jobs: list[dict], tags: dict) -> list[dict]:
     for k, (j, view) in views.items():
         found = view.find(k)
         if found:
-            done[k] = {"forecasts": found["forecasts"], "run_id": found["run_id"]}
+            done[k] = {"forecasts": checked(j, found), "run_id": found["run_id"]}
         else:
             waiting[ctx.pool.submit(study.fit_trial, j)] = k
     for future in as_completed(list(waiting)):
         k = waiting.pop(future)
         (j, view), result = views[k], future.result()
+        checked(j, result)  # before it is stored
         run_id = view.trial(j, result, scores(result["forecasts"], j["quantiles"], view.standard_interval), None, {"stage": EXPERIMENT, "trained_from": str(j["frame"].index[0].date()), "inputs_sha256": view.identity["features"]["inputs_sha256"], **tags})
         done[k] = {"forecasts": result["forecasts"], "run_id": run_id}
     return [done[j["key"]] for j in jobs]
@@ -495,7 +510,7 @@ def cadence_losses(ctx: Context, windows: list[int]) -> dict:
     cfg, wanted = ctx.cfg, [(m, w) for m in ctx.cfg["models"] for w in windows]
     frame = study.load_frame(cfg)
     found = thresholds.stored(ctx.book, study.experiment_name(cfg, "cadence"), [thresholds.pool_job(cfg, ctx.chosen, frame, m, cfg["score"], w, "2018") for m, w in wanted])
-    return {k: (study.daily_loss(f["forecasts"], cfg["quantiles"]), f["run_id"]) for k, f in zip(wanted, found)}
+    return {(m, w): (study.daily_loss(check_forecasts(f"{m} at {w} days", f["forecasts"], *cfg["score"].values(), cfg["quantiles"], frame["y"]), cfg["quantiles"]), f["run_id"]) for (m, w), f in zip(wanted, found)}
 
 
 def leader_by_cadence(losses: dict, windows: list[int], current: int, boot: dict) -> tuple[pd.DataFrame, dict]:
@@ -573,7 +588,10 @@ def threshold_choice(ctx: Context, starting: str, cadence: int) -> dict:
 
 def replay_inputs(ctx: Context) -> tuple[dict, str, dict]:
     """Stored forecasts of every model, the starting model and the thresholds chosen on them."""
-    forecasts, starting, cadence = thresholds.load_forecasts(None, ctx.book, ctx.cfg, ctx.rules, study.load_frame(ctx.cfg))
+    frame = study.load_frame(ctx.cfg)
+    forecasts, starting, cadence = thresholds.load_forecasts(None, ctx.book, ctx.cfg, ctx.rules, frame)
+    for m, f in forecasts.items():
+        check_forecasts(m, f, ctx.rules["warm_up"]["start"], ctx.rules["period"]["end"], ctx.cfg["quantiles"], frame["y"])
     return forecasts, starting, {**threshold_choice(ctx, starting, cadence), "cadence_days": cadence}
 
 
