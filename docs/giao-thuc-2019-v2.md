@@ -57,6 +57,26 @@ Phần này đo bằng cách đưa lỗi vào bản sao của dữ liệu, khôn
 
 Vì vậy thời gian khôi phục của A phụ thuộc trực tiếp vào giả định về lịch kiểm tra. Báo cáo phải nêu điều này cạnh con số.
 
+### Tiêu chí đạt
+
+Viết trước khi chạy. Chỉ đặt **đạt hoặc không đạt** ở chỗ mà một lần sai có nghĩa là code hỏng. Những kết quả còn lại phụ thuộc vào dữ liệu nên chỉ được **báo**, không có mức "đạt" nào do nhóm tự đặt.
+
+| Mục tiêu | Kịch bản | Tiêu chí | Bằng chứng |
+|---|---|---|---|
+| Hai cách tính cho cùng kết quả | Vòng lặp thật và bản phát lại, cả năm, ba chính sách | **Đạt** khi khớp mọi ngày: mô hình, cảnh báo, ngày thay, dự báo lệch không quá 1e-8 | Bảng đối chiếu từng ngày |
+| Không dùng số liệu tương lai | Mỗi đêm | **Đạt** khi ngày cuối của dữ liệu học luôn trước ngày dự báo | Nhật ký từng đêm |
+| Chặn thiếu ngày, trùng ngày, số âm (B, C) | 36 lần đưa lỗi | **Đạt** khi 36 trên 36 bị chặn trước khi có dự báo. Quy tắc kiểm tra trực tiếp ba lỗi này nên không có lý do bỏ sót | Bảng từng lần đưa lỗi |
+| Chặn số 0 thay cho ô trống (B, C) | 12 lần | **Đạt** khi mọi lần đều bị chặn, trừ ngày thật có nhu cầu bằng 0 (không tạo ra lỗi) | Như trên |
+| Chặn gõ thừa một số 0 (B, C) | 12 lần | **Báo** số lần bị chặn. Trên 2016–2018 quy tắc bắt được 1.031 trên 1.068 lần, nên bỏ sót một lần không phải là lỗi code | Như trên, kèm nhu cầu của ngày bị bỏ sót |
+| Báo nhầm (B, C) | Mọi ngày thật của 2019 | **Báo** số đêm bị dừng nhầm. Trên 2016–2018 là 0 vì nhu cầu cao; ngày thật bằng 0 vẫn bị dừng | Nhật ký xác nhận |
+| Dự báo đúng trở lại sau khi sửa | Mọi lỗi đã bị chặn hoặc được phát hiện | **Đạt** khi dự báo sau khi sửa trùng với lần chạy không lỗi | Bảng đối chiếu |
+| Chịu được ngắt giữa chừng | 12 lần ngắt đêm 15 | **Đạt** khi kho dữ liệu không có bản ghi dở hay trùng. **Báo** dự báo cho ngày 16 có kịp trong buổi tối 15 không | Kiểm tra kho sau mỗi lần |
+| Tái lập được | Chạy lại một đêm từ phiên bản dữ liệu đã lưu | **Đạt** khi dự báo trùng, lệch không quá 1e-8 | Mã phiên bản DVC, commit, lượt chạy MLflow |
+| Thời gian khôi phục, thao tác thủ công, chi phí | Cả ba chính sách | **Báo**, kể cả khi A bằng hoặc tốt hơn B, C | Bảng A, B, C |
+| Độ chính xác | Mục 3 | **Báo** theo ba kết luận ở mục 3; không có mức "đạt" | Bảng và khoảng tin cậy |
+
+Một tiêu chí "đạt" bị trượt trong diễn tập 2018 thì sửa code trước khi gắn tag. Trượt trong lần chạy 2019 thì áp dụng điểm 4 của mục 2 và công bố.
+
 ## 5. Điều cần nói rõ khi báo cáo
 
 - Năm 2019 đã được xem trước. Chính sách A là quy trình do nhóm mô tả, không phải quan sát tại bệnh viện.
@@ -78,3 +98,4 @@ Vì vậy thời gian khôi phục của A phụ thuộc trực tiếp vào gi�
 7. **Lần chạy ở mục 3 đưa cả ba chính sách qua cùng một vòng lặp**, nên A cũng được kiểm tra dữ liệu, lưu phiên bản và có một lần huấn luyện thêm để tính mức tham chiếu. Những việc này không đổi dự báo của A (mô hình cố định, khoảng gốc) và chi phí của lần huấn luyện thêm được báo riêng. Quy trình thật của A, không có kiểm tra tự động, chỉ được đo ở mục 4.
 8. **Diễn tập 2018 đối chiếu với bước 3:** pinball của cả bảy mô hình với nhịp đã chọn, và của mô hình khởi đầu khi không huấn luyện lại, phải bằng kết quả bước 3 đến sáu chữ số thập phân. Vòng lặp và bản phát lại dùng chung cách tạo biến, cách tính pinball và cách chỉnh khoảng, nên chỉ hai bên khớp nhau thì chưa đủ.
 9. **"Còn tốt hơn trong 90 ngày sau"** để trống nếu năm kết thúc trước khi đủ 90 ngày.
+10. **Thêm bảng tiêu chí đạt ở mục 4,** viết sau phép so F.1 và trước khi có kết quả đưa lỗi vào của năm nào trên vòng lặp thật.
