@@ -98,13 +98,15 @@ Tìm thấy khi so các tài liệu với nhau. Cột cuối là kết quả ki�
 
 ### 3.5. Màn hình người dùng
 
-Các mức này quyết định nhãn mà người dùng thấy. Chưa tìm thấy tài liệu nào nêu lý do.
+Các mức này từng quyết định nhãn mà người dùng thấy. Chưa tìm thấy tài liệu nào nêu lý do.
+
+**Đã bỏ ngày 24/12/2026** (`0655fde`): không có phép so hay tài liệu nào làm căn cứ. Trang dự báo không còn nhãn; thay vào đó là ba số đo để người đọc tự xem: số ngày nằm trong khoảng dự báo, sai số trung bình và số ngày vượt cận trên. Các dòng dưới đây được giữ làm hồ sơ và vẫn nằm trong tổng 43 giá trị, 37 giá trị không thuộc phần vận hành và 14 giá trị chưa so, vì đề xuất đã duyệt dẫn các tổng này.
 
 | Mã | Giá trị | Lý do đã viết | Đã so với |
 |---|---|---|---|
-| GT25 | "Độ tin cậy thấp" khi độ phủ dưới 65% hoặc có từ 6 ngày vượt cận trên | **Không thấy ghi** | **Chưa so** |
-| GT26 | "Cần theo dõi" khi độ phủ dưới 72% hoặc có từ 4 ngày vượt cận trên | **Không thấy ghi** | **Chưa so** |
-| GT27 | Cần ít nhất 7 ngày có số thực mới hiện nhãn; sổ đối chiếu 14 ngày | **Không thấy ghi** | **Chưa so** |
+| GT25 | "Độ tin cậy thấp" khi độ phủ dưới 65% hoặc có từ 6 ngày vượt cận trên. **Đã bỏ 24/12/2026.** | **Không thấy ghi** | **Chưa so** |
+| GT26 | "Cần theo dõi" khi độ phủ dưới 72% hoặc có từ 4 ngày vượt cận trên. **Đã bỏ 24/12/2026.** | **Không thấy ghi** | **Chưa so** |
+| GT27 | Cần ít nhất 7 ngày có số thực mới hiện nhãn; sổ đối chiếu 14 ngày. **Đã bỏ 24/12/2026.** Số đo hiện từ ngày đầu, kèm số ngày đã so; sổ đối chiếu dùng cùng 28 ngày với các số đo (GT6) | **Không thấy ghi** | **Chưa so** |
 
 ### 3.6. Mức dùng để ra quyết định và cách tính
 
