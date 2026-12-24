@@ -117,3 +117,15 @@ Một tiêu chí "đạt" bị trượt trong diễn tập 2018 thì sửa code 
 20. **Mẫu số của tiêu chí được kiểm tra trước khi kết luận:** đủ 12 tháng cho mỗi lỗi, đủ 12 lần ngắt và đủ mọi đêm của năm. Thiếu thì không kết luận. Số âm cũng có ngoại lệ như số 0: ngày thật có nhu cầu bằng 0 thì đổi dấu không tạo ra lỗi. Số lần tạo ra được lỗi phải ghi cạnh kết quả.
 21. **Ngày được kiểm tra** là ngày số liệu mới nhất của mỗi đêm, tức 31/12/2018 đến 30/12/2019. Số liệu của 31/12/2019 chỉ đến vào tối hôm đó nên nằm ngoài năm được chạy.
 22. **Kho dữ liệu sau khi bị ngắt** được so toàn bộ với bản chụp ngay trước khi ngắt, và sau khi chạy bù thì so với lần chạy không lỗi, không chỉ tìm vài loại bản ghi dở.
+
+**24/12/2026, sau lần đọc soát thứ hai của code đưa lỗi vào, trước khi chạy vòng lặp hoặc đưa lỗi vào dữ liệu thật của năm nào.**
+
+23. **Thời gian khôi phục có hai số, số chính được chọn trước.** Dự báo có thể đúng một ngày rồi lại sai, vì biến trễ 7 ngày và cửa sổ 7, 28, 90 ngày gặp lại số sai. Số chính là số ngày từ dự báo sai hoặc thiếu đầu tiên đến hết dự báo sai hoặc thiếu **cuối cùng**. Số ngày đến dự báo đúng đầu tiên được ghi bên cạnh.
+24. **Người chạy lại một đêm** nghĩa là sửa số liệu rồi tính lại dự báo với mô hình và mức chỉnh khoảng đang dùng, ở mọi chính sách. Họ không dựng lại lịch sử. Vì vậy ở B và C, lỗi phát hiện muộn có thể để lại dự báo cũ, làm từ số sai, trong 56 ngày dùng để chỉnh khoảng. Dự báo sau khi sửa khi đó khác lần chạy không lỗi và tiêu chí "dự báo đúng trở lại sau khi sửa" **không đạt**. Kết quả này được giữ nguyên, kèm độ lệch lớn nhất và ngày hết lệch.
+25. **So toàn bộ kho ở điểm 22** chỉ bỏ qua: giờ đồng hồ, giá trị của mã ngẫu nhiên, mã băm của tệp cấu hình, nhật ký đọc số liệu, và lượt chạy hoặc lần huấn luyện **bị ngắt**. Số lượt chạy thành công của mỗi đêm vẫn phải bằng nhau, và liên kết đến MLflow, commit, phiên bản dữ liệu phải còn đủ. Lượt bị ngắt được đếm và báo riêng.
+26. **Sự cố ngắt giữa chừng chỉ được tính** khi tiến trình thật sự bị ngắt sau khi dự báo và trước khi ghi. "Phát hiện" ở đây chỉ được ghi khi có bằng chứng đọc được: nhật ký có lượt dở, hoặc lịch chạy cho thấy đêm bị thiếu. Không có bằng chứng thì ghi là không phát hiện.
+27. **Chi phí gồm ba số riêng,** đo ở lần chạy không lỗi: số lần và thời gian huấn luyện trong năm; huấn luyện trước ngày đầu năm; thời gian chạy các đêm. Công việc máy do lỗi gây ra không nằm trong ba số này, và báo cáo phải nói rõ.
+28. **Báo nhầm đếm theo đêm,** thao tác xác nhận đếm theo lần. Một đêm có hai ngày cần xác nhận là một đêm bị dừng và hai thao tác.
+29. **Ngày cùng thứ tuần trước cũng thiếu** thì lấy số của ngày gần nhất trước đó, ở cả ba chính sách. Trường hợp này xảy ra khi thử độ nhạy với lỗi ngày 08/03/2019, vì 01/03/2019 thiếu sẵn. Lần chạy chính, lỗi ngày 15, không gặp.
+30. **"Bằng đến sáu chữ số" ở điểm 8** nghĩa là lệch không quá nửa đơn vị của chữ số thứ sáu, cộng sai số tính toán 1e-8, vì bảng của bước 3 đã làm tròn.
+31. **Ngày 15 là kết quả chính.** Các lần thử với ngày 1, 8 và 22 chỉ để xem độ nhạy, được ghi là phụ trong tệp kết quả và không thay kết quả chính.
