@@ -22,8 +22,9 @@ from bloodcast.sources import MONTHS, WEEKDAYS
 Q = [0.1, 0.5, 0.9]
 FIRST, START = pd.Timestamp("2018-01-01"), pd.Timestamp("2018-06-01")
 WARM_UP = 40
-RULES = {"cadence_days": 34, "comparison_days": 10, "recheck_days": 13, "shadow_days": 6, "margin_percent": 1}
+RULES = {"cadence_days": 34, "extreme_value_ratio": 4.5, "comparison_days": 10, "recheck_days": 13, "shadow_days": 6, "margin_percent": 1}
 LEVEL, WINDOW, ERRORS = 2, 10, 21
+LEVELS = {"level_window": 30, "level_min_periods": 10}
 POOL = {name: {"name": name, "kind": "residual_quantile", "base": base, "lookback_days": None}
         for name, base in (("weekly", "seasonal_naive"), ("average", "moving_average_7"), ("last", "naive"))}
 
@@ -80,7 +81,7 @@ def make(tmp_path, empty_mlflow, monkeypatch):
         numbers, once = {**RULES, "models": copy.deepcopy(POOL), **changed}, kind == "once"
         (home / "pipe.yaml").write_text(yaml.safe_dump({
             "source": {"name": "zenodo_platelet", "path": str(home / "data.csv"), "start_date": str(FIRST.date())},
-            "validation": {"max_missing_days": 1}, "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": []}}))
+            "validation": {"max_missing_days": 1}, "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], **LEVELS}}))
         ops = {
             "pipeline_config": str(home / "pipe.yaml"), "target_series": "platelet_total", "quantiles": Q, "experiment": name,
             "store_name": name, "store_dir": str(home), "registered_model": name, "mlflow_tracking_uri": f"sqlite:///{home / 'm.db'}",
@@ -170,7 +171,7 @@ def test_no_number_is_guessed(make):
             ops[block].pop(key) if change == "gone" else ops[block].update({key: None})
             with pytest.raises(ValueError):
                 policies.check(ops)
-    for broken in ({"calibration": None, "drop": "calibration"}, {"policy": {**good["policy"], "gate": 5}}, {"policy": {"kind": "once"}}, {"policy": {"kind": "scheduled", "cadence_days": 7}}):
+    for broken in ({"calibration": None, "drop": "calibration"}, {"policy": {**good["policy"], "gate": 5}}, {"policy": {"kind": "once"}}, {"policy": {"kind": "scheduled", "cadence_days": 7, "extreme_value_ratio": 3}}):
         ops = {**copy.deepcopy(good), **broken}
         if broken.get("drop"):
             del ops["calibration"]
@@ -356,7 +357,7 @@ def test_the_usual_loop_never_enters_the_policy_step(tmp_path, monkeypatch):
     fixture = getattr(source, "__wrapped__", None) or source.__pytest_wrapped__.obj
     started = fixture(tmp_path)
     path, _ = next(started)
-    for name in ("check", "step", "publish", "first_fit"):
+    for name in ("check", "check_features", "look_at_newest", "record_inputs", "step", "publish", "first_fit"):
         monkeypatch.setattr(policies, name, lambda *a, **k: pytest.fail("the policy step ran without a policy"))
     ctx = load_context(path)
     bootstrap(ctx, "2019-01-01")

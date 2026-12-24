@@ -496,6 +496,8 @@ def load_context(
             raise ValueError("source_nrows requires a positive Zenodo row count")
         source["nrows"] = min(source.get("nrows") or source_nrows, source_nrows)
 
+    if ops.get("policy"):
+        policies.check_features(ops, pcfg)
     if source_path is not None:
         pcfg["source"]["path"] = str(source_path)
 
@@ -988,11 +990,13 @@ def _run_day(ctx: Context, T) -> dict:
         _wait_no_longer(ctx, T)
     if T not in ctx.frame.index:
         raise ValueError(f"Missing history or predictors for forecast on {T.date()}")
+    if ctx.ops.get("policy"):  # before anything is scored, fitted or forecast
+        from . import policies
+
+        confirmed = policies.look_at_newest(ctx, T)
     total, scorer, store, registry = ctx.total, ctx.scorer, ctx.store, ctx.registry
     mon, rt = ctx.ops["monitoring"], ctx.ops.get("retraining")
     if ctx.ops.get("policy"):  # steps 3 and 4 below stay idle, policies.step decides instead
-        from . import policies
-
         rt = policies.NO_REVIEW
     rules_cfg = {
         **mon["rules"],
@@ -1041,6 +1045,8 @@ def _run_day(ctx: Context, T) -> dict:
     digests = received.day_digests(ctx.data)
     news = received.changes(store, digests, expected=y_day)
     received.remember(store, digests, news)
+    if ctx.ops.get("policy"):
+        policies.record_inputs(ctx, T, confirmed)
     # A value that came late or was corrected goes to `actuals`, from which the reported error is taken
     # (store.reported_days). `monitoring` keeps what the night saw, so past alerts and decisions stay as they were.
     rescored = []

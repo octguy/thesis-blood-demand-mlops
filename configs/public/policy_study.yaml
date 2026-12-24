@@ -19,6 +19,9 @@ thresholds:
   shadow_days: shadow_days
   margin_percent: minimum_margin_percent
   calibration_days: calibration_window_days
+# Đêm của B và C dừng khi số liệu mới nhất bằng 0 hoặc cao hơn mức nền số lần này (giao thức, thay đổi 1). Mức nền là
+# level_window của thesis_study.yaml. Đọc mục "chosen" trong tệp kết quả của phép so F.1; chưa có thì không chạy.
+extreme_value_ratio: {file: basis/verdicts.yaml, value: extreme_value_ratio}
 calibration_gamma: 0.0                    # giao-thuc-nguong.md, "Chỉnh khoảng"
 
 agreement_tolerance: 1.0e-8               # giao thức, mục 2.1: vòng lặp và bản phát lại

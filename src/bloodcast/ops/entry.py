@@ -2,10 +2,12 @@
 
     python -m bloodcast.ops.entry add --config CONFIG --day 2018-01-12 --emergency 3 --regular 64 --by NAME
     python -m bloodcast.ops.entry add --config CONFIG --day 2018-01-12 --unknown --by NAME
+    python -m bloodcast.ops.entry confirm --config CONFIG --day 2018-01-12 --by NAME   # the value is unusual, and right
     python -m bloodcast.ops.entry history --config CONFIG
     python -m bloodcast.ops.entry password NAME        # a line for BLOODCAST_ENTRY_USERS (entry_page.py)
 
-`save` is the only way in; this command and the web page both call it. It adds a row to the log of the store's data
+`save` is the only way in; this command and the web page both call it. `confirm` changes no number: it adds a row that
+says who looked at a value and found it right, for the night that stopped on it (ops/policies.py). `save` adds a row to the log of the store's data
 folder and a DVC version of the data file with that entry. The nightly run reads the same log (ops/received.py).
 Nothing here changes the upstream file, the operational store or a forecast.
 
@@ -221,6 +223,38 @@ def _save(desk: Desk, log, day: pd.Timestamp, value: tuple, by: str, reason: str
     return {**row, "in_time": in_time, "needs_release": needs_release, "message": " ".join(said)}
 
 
+def confirm(config: str | Path, day, *, by: str) -> dict:
+    """Say that the value of one day is right although it is unusual. Counts only for the value that is there now: if the
+    number of that day changes later, the night asks again."""
+    by, day = by.strip(), pd.Timestamp(day)
+    if not re.fullmatch(r"[\w.-]{1,40}", by):
+        raise Refused("Tên người nhập chỉ gồm chữ, số, dấu chấm và gạch nối.")
+    with contextlib.closing(received.entry_log(received.folder(received.upstream(config)[2]))) as log:
+        log.execute("BEGIN IMMEDIATE")  # as in `save`
+        try:
+            desk = Desk(config)
+            entries, reading = desk.entries(log)
+            known = desk.values(entries)
+            if day not in known.index:
+                raise Refused(f"{_vn(day)} chưa có số liệu nên không có gì để xác nhận.")
+            value = tuple(int(v) for v in known.loc[day])
+            content = received.file_until(desk.source, entries, desk.today + pd.Timedelta(days=1))
+            row = {
+                "day": str(day.date()), "action": received.CONFIRMED, "emergency": value[0], "regular": value[1], "old_known": 1,
+                "old_emergency": value[0], "old_regular": value[1], "reason": None, "confirmed": 1, "entered_by": by,
+                "entered_at": datetime.now(UTC).isoformat(timespec="seconds"),
+                # The version of the file in which the person saw the value. DVC names a file by its MD5.
+                "dvc_md5": hashlib.md5(content).hexdigest(), "file_sha256": hashlib.sha256(content).hexdigest(),
+                "used_from": str((desk.next if reading is None else reading + pd.Timedelta(days=1)).date()),
+            }
+            log.execute(f"INSERT INTO entries ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+            log.execute("COMMIT")
+        except BaseException:
+            log.execute("ROLLBACK")
+            raise
+    return {**row, "message": f"Đã xác nhận {_vn(day)}: {_said(value)}. Có hiệu lực từ dự báo {_vn(row['used_from'])}."}
+
+
 def history(config: str | Path, limit: int = 30) -> list[dict]:
     desk = Desk(config)
     with contextlib.closing(received.entry_log(desk.home)) as log:
@@ -255,6 +289,10 @@ def main(argv: list[str] | None = None) -> int:
     add.add_argument("--by", required=True)
     add.add_argument("--reason", default="", choices=["", *REASONS], help="required to correct a day")
     add.add_argument("--confirm", action="store_true", help="save an unusual value")
+    right = sub.add_parser("confirm")
+    right.add_argument("--config", required=True)
+    right.add_argument("--day", required=True, help="YYYY-MM-DD")
+    right.add_argument("--by", required=True)
     sub.add_parser("history").add_argument("--config", required=True)
     sub.add_parser("password").add_argument("name")
     args = parser.parse_args(argv)
@@ -262,6 +300,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "add":
             print(save(args.config, args.day, args.emergency, args.regular, by=args.by, unknown=args.unknown,
                        reason=args.reason, confirmed=args.confirm)["message"])
+        elif args.command == "confirm":
+            print(confirm(args.config, args.day, by=args.by)["message"])
         elif args.command == "history":
             for r in history(args.config):
                 print(r)

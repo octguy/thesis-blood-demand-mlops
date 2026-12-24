@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import yaml
-from test_policies import FIRST, POOL, START, day, demand, empty_mlflow, write  # noqa: F401  (fixture)
+from test_policies import FIRST, LEVELS, POOL, START, day, demand, empty_mlflow, write  # noqa: F401  (fixture)
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -31,9 +31,11 @@ def stages(tmp_path, monkeypatch):
     common = {"study_version": "v2", "data_dvc_md5": IDENTITY["data_dvc_md5"], "starting_model": CHOSEN["starting_model"]}
     numbers = {"alert_level": 3, "shadow_days": 11, "minimum_margin_percent": 2, "gate": "better", "calibration_window_days": 33, "recheck_days": 17, "monitor_days": 19}
     docs = {"2_selected_models": CHOSEN, "3_selected_cadence": {**common, "chosen_cadence_days": 13},
-            "4_selected_thresholds": {**common, "cadence_days": 13, "thresholds": {k: {"chosen": v} for k, v in numbers.items()}}}
+            "4_selected_thresholds": {**common, "cadence_days": 13, "thresholds": {k: {"chosen": v} for k, v in numbers.items()}},
+            "basis/verdicts": {"values": {"extreme_value_ratio": {"chosen": 2.5, "data_dvc_md5": IDENTITY["data_dvc_md5"]}}}}
 
     def save(**changed):
+        (tmp_path / "basis").mkdir(exist_ok=True)
         for name, doc in {**docs, **changed}.items():
             (tmp_path / f"{name}.yaml").write_text(yaml.safe_dump(doc, sort_keys=False))
         return docs
@@ -51,8 +53,8 @@ def test_every_value_comes_from_the_stage_that_chose_it(stages, tmp_path, year, 
         assert ops["source_nrows"] == rows and ops["model"]["name"] == CHOSEN["starting_model"]
         assert (ops["initial_validation"]["start"], ops["initial_validation"]["end"]) == (f"{year - 1}-09-11", f"{year - 1}-12-31")
     a, b, c = configs.values()
-    assert a["policy"] == {"kind": "once"} and a["calibration"] is None and b["policy"] == {"kind": "scheduled", "cadence_days": 13}
-    assert {k: v for k, v in c["policy"].items() if k != "models"} == {"kind": "pool", "cadence_days": 13, "comparison_days": 19, "recheck_days": 17, "shadow_days": 11, "margin_percent": 2}
+    assert a["policy"] == {"kind": "once"} and a["calibration"] is None and b["policy"] == {"kind": "scheduled", "cadence_days": 13, "extreme_value_ratio": 2.5}
+    assert {k: v for k, v in c["policy"].items() if k != "models"} == {"kind": "pool", "cadence_days": 13, "extreme_value_ratio": 2.5, "comparison_days": 19, "recheck_days": 17, "shadow_days": 11, "margin_percent": 2}
     assert c["calibration"] == b["calibration"] == {"window_days": 33, "gamma": 0} and c["monitoring"]["window_days"] == 19
     assert c["monitoring"]["rules"]["upper_misses"] == 3 and "upper_misses" not in a["monitoring"]["rules"] | b["monitoring"]["rules"]
     for name, spec in s["specs"].items():  # the loop fits exactly the models of the study
@@ -63,7 +65,8 @@ def test_stages_that_do_not_belong_together_are_refused(stages, tmp_path):
     docs = stages()
     limits, cadence = docs["4_selected_thresholds"], docs["3_selected_cadence"]
     for changed in ({"4_selected_thresholds": {**limits, "cadence_days": 7}}, {"3_selected_cadence": {**cadence, "data_dvc_md5": "other"}},
-                    {"4_selected_thresholds": {**limits, "thresholds": {**limits["thresholds"], "gate": {"chosen": "none"}}}}):
+                    {"4_selected_thresholds": {**limits, "thresholds": {**limits["thresholds"], "gate": {"chosen": "none"}}}}, {"basis/verdicts": {"values": {}}},
+                    {"basis/verdicts": {"values": {"extreme_value_ratio": {"data_dvc_md5": IDENTITY["data_dvc_md5"]}}}}, {"basis/verdicts": {"values": {"extreme_value_ratio": {"chosen": 3, "data_dvc_md5": "other"}}}}):
         stages(**changed)
         with pytest.raises(SystemExit):
             tool.resolve(2018, PLAN, CFG, RULES, IDENTITY)
@@ -112,11 +115,15 @@ def test_differences_are_found_on_their_day():
         assert find(loop)[["date", "what"]].values.tolist() == [[days[3], column]]
     assert find(table, events.assign(date=days[3]))["date"].tolist() == [days[2], days[3]]
     assert set(find(table.iloc[1:])["date"]) == {days[0]}
+    said = pd.concat([events, pd.DataFrame({"date": [days[1]], "event": ["value_confirmed"], "decision": [None]})])
+    look = lambda e, nights: tool.differences(table, e, table, expected, 1e-8, nights)[["date", "what"]].values.tolist()  # noqa: E731
+    assert look(said, [days[1]]) == [] and look(said, []) == look(events, [days[1]]) == [[days[1], "confirmation"]]
 
 
 @pytest.fixture
 def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
-    """Three policies over 16 nights. The day after the third has no demand, and the weekly pattern ends early."""
+    """Three policies over 16 nights. The day after the third has no demand, and the weekly pattern ends early. Demand of
+    day 11 is really 0, and the new level is at first above 2.1 times the usual level."""
     monkeypatch.setattr("mlflow.utils.environment._infer_requirements", lambda *a, **k: ["mlflow"])
     from bloodcast.ops import received
 
@@ -125,6 +132,7 @@ def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
         monkeypatch.delenv(name, raising=False)
     y = demand(16)
     y.loc[day(1):] = (150 + 6 * np.arange(len(y.loc[day(1):]))).astype(float)
+    y.loc[day(11)] = 0
     write(tmp_path / "data.csv", y, missing=[day(3)])
     (tmp_path / "holidays.yaml").write_text("holidays: []\n")
     last = day(15)
@@ -137,10 +145,10 @@ def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
               "rules": {"score_ratio_warning": 9, "coverage_drop": 0.9, "psi_warning": 9, "psi_critical": 99, "upper_misses": 50}}
     return out, {
         "year": 2018, "start": str(START.date()), "end": str(last.date()), "source_rows": raw_rows, "warm_up_days": 20, "starting_model": "weekly", "cadence_days": 6,
-        "alert_level": 2, "miss_window_days": 4, "comparison_days": 5, "recheck_days": 5, "shadow_days": 3, "margin_percent": 1, "calibration_days": 12, "calibration_gamma": 0.0,
+        "alert_level": 2, "extreme_value_ratio": 2.1, "miss_window_days": 4, "comparison_days": 5, "recheck_days": 5, "shadow_days": 3, "margin_percent": 1, "calibration_days": 12, "calibration_gamma": 0.0,
         "policies": PLAN["policies"], "comparisons": PLAN["comparisons"], "agreement_tolerance": 1e-8, "max_missing_days": 1, "fill_from_days_before": 7, "still_better_days": 5,
         "bootstrap": {"block_days": 3, "sensitivity_block_days": [2, 4], "draws": 50, "seed": 1}, "quantiles": [0.1, 0.5, 0.9], "average_lookback_days": None,
-        "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": []}, "holidays_file": str(tmp_path / "holidays.yaml"),
+        "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], **LEVELS}, "holidays_file": str(tmp_path / "holidays.yaml"),
         "source": {"name": "zenodo_platelet", "path": str(tmp_path / "data.csv"), "start_date": str(FIRST.date())}, "target_series": "platelet_total",
         "other_alerts": alerts, "specs": {m: quantile_model_spec(copy.deepcopy(v), [0.1, 0.5, 0.9]) for m, v in POOL.items()},
     }
@@ -164,7 +172,13 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
         tool.run_study(out, s)
     results = tool.run_study(out, s)
     nights = [r for r in ran if r != "stopped"]
-    assert len(nights) == len(set(nights)) == 3 * 16
+    twice = pd.Series(nights).value_counts()
+    events = results["events"][results["events"]["event"] == "value_confirmed"]
+    confirmed = [(p, str(d.date())) for p, d in zip(events["policy"], events["date"])]
+    # The person confirms each real value that stops B or C, and the night runs again. Nothing stops A.
+    assert len(twice) == 3 * 16 and sorted(twice[twice == 2].index) == sorted(confirmed) and twice.max() == 2
+    assert {p for p, _ in confirmed} == {"B", "C"} and ("B", str(day(12).date())) in confirmed and ("C", str(day(3).date())) in confirmed
+    assert results["metrics"].set_index("policy").loc[["A", "B", "C"], "confirmations"].tolist() == [len(confirmed) / 2] * 3
 
     metrics = results["metrics"].set_index("policy")
     assert metrics["days"].tolist() == [15] * 4  # the day without demand is not scored, the last day is

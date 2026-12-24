@@ -28,6 +28,8 @@ import yaml
 from .. import privacy, sources
 from ..pipeline import _file_sha256
 
+CONFIRMED = "confirm"  # the action of an entry that only says: the value of this day is right
+
 
 def folder(store_path: str | Path) -> Path:
     store_path = Path(store_path)
@@ -66,9 +68,22 @@ def entry_log(home: Path) -> sqlite3.Connection:
 def latest_entries(con: sqlite3.Connection, night) -> dict[str, tuple]:
     """{day: (emergency, regular)} from the last entry of each day that the forecast for `night` may use;
     (None, None) is a day marked unknown. An entry saved after a night read its data is not for that night, also when
-    the night is run again or the whole history is replayed from the start."""
-    rows = con.execute("SELECT * FROM entries WHERE used_from <= ? ORDER BY id", (str(pd.Timestamp(night).date()),))
+    the night is run again or the whole history is replayed from the start. A confirmation enters nothing: the day keeps
+    coming from the upstream file, or from the entry before it."""
+    rows = con.execute("SELECT * FROM entries WHERE used_from <= ? AND action <> ? ORDER BY id", (str(pd.Timestamp(night).date()), CONFIRMED))
     return {r["day"]: (r["emergency"], r["regular"]) for r in rows}
+
+
+def confirmation(store_path: str | Path, day, night) -> dict | None:
+    """The person's word that the value of `day` is right, if the last thing they said about that day, in time for
+    `night`, was a confirmation: of the value already there (entry.confirm) or of an unusual one as it was typed."""
+    home = folder(store_path)
+    if not (home / "entries.db").exists():
+        return None
+    with contextlib.closing(entry_log(home)) as con:
+        row = con.execute("SELECT * FROM entries WHERE day = ? AND used_from <= ? ORDER BY id DESC LIMIT 1",
+                          (str(pd.Timestamp(day).date()), str(pd.Timestamp(night).date()))).fetchone()
+    return dict(row) if row and row["confirmed"] else None
 
 
 def merged(source: dict, entries: dict[str, tuple]) -> tuple[bytes, dict[pd.Timestamp, bytes]]:

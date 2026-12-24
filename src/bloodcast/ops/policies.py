@@ -10,6 +10,11 @@ configuration only: the block above, `monitoring` (window and level of the alert
 `initial_validation`, which is the warm-up: its first day starts the refit calendar used before operation begins.
 A missing number is an error, never a default.
 
+Before anything else, a night of `scheduled` or `pool` looks at the newest day the way the person's checklist does (changes
+1 and 2 at the end of the protocol). Demand of 0, or above `extreme_value_ratio` times the usual level of the days
+before it, stops the night until a person corrects the number or confirms it (ops/entry.py). The usual level is the
+`level_window` of the features.
+
 Every decision for day T uses days before T. Days without real demand (`ctx.imputed`) are in no training set and in no
 count. bloodcast.policy computes the same policies from stored forecasts. Only its definition of "equal" is used here, so
 each checks the other.
@@ -29,13 +34,14 @@ from mlflow.entities import Metric, Param
 from ..models import make_model
 from ..policy import ROUNDING
 from ..tracking import FINISHED
-from . import evidence
+from ..validate import DataValidationError
+from . import evidence, received
 from .daily import _challenger_calibration, _data_tag, _identity_tags, _remember_version, _train, model_spec
 
 NUMBERS = {
     "once": set(),
-    "scheduled": {"cadence_days"},
-    "pool": {"cadence_days", "comparison_days", "recheck_days", "shadow_days", "margin_percent", "models"},
+    "scheduled": {"cadence_days", "extreme_value_ratio"},
+    "pool": {"cadence_days", "extreme_value_ratio", "comparison_days", "recheck_days", "shadow_days", "margin_percent", "models"},
 }
 # Settings of the usual retraining, gate and shadow that never start any of them.
 NO_REVIEW = {"schedule_days": None, "trigger_rules": [], "shadow_days": math.inf}
@@ -74,6 +80,48 @@ def check(ops: dict, start=None) -> None:
         or policy["models"].get(ops["model"].get("name")) != ops["model"]
     ):
         raise ValueError("policy.models must hold every model under its own name, the starting model included")
+
+
+def check_features(ops: dict, pcfg: dict) -> None:
+    if "extreme_value_ratio" in NUMBERS[ops["policy"]["kind"]] and not pcfg["features"].get("level_window"):
+        raise ValueError("Missing in the pipeline configuration: features.level_window, the usual level the newest day is held against")
+
+
+class UnusualValue(DataValidationError):
+    """The newest day has a value that a person has to look at. No forecast was made."""
+
+    def __init__(self, day: pd.Timestamp, value: float, level: float, ratio: float):
+        self.day, self.value, self.level, self.ratio = day, value, level, ratio
+        super().__init__(f"{day.date()}: {value:g} đơn vị là bất thường (bằng 0, hoặc cao hơn {ratio:g} lần mức nền {level:.1f}). Sửa số nếu sai; "
+                         f"nếu đúng thì xác nhận: python -m bloodcast.ops.entry confirm --config CONFIG --day {day.date()} --by NAME")
+
+
+def unusual(value: float, level: float, ratio: float) -> bool:
+    return value == 0 or value > ratio * level
+
+
+def look_at_newest(ctx, T) -> dict | None:
+    """Stop the night if yesterday's value is unusual and nobody confirmed it. Returns what the confirmation was about."""
+    if "extreme_value_ratio" not in NUMBERS[ctx.ops["policy"]["kind"]]:
+        return None
+    day, ratio = T - pd.Timedelta(days=1), ctx.ops["policy"]["extreme_value_ratio"]
+    if day in ctx.imputed:
+        return None  # no value came
+    value, level = float(ctx.total[day]), float(ctx.frame.at[day, f"level_{ctx.pcfg['features']['level_window']}"])
+    if not unusual(value, level, ratio):
+        return None
+    said = received.confirmation(ctx.store.path, day, T)
+    now = ctx.data.demand[ctx.data.demand["date"] == day].set_index("series")["y"]
+    if said is None or (said["emergency"], said["regular"]) != (now.get("platelet_emergency"), now.get("platelet_regular")):
+        raise UnusualValue(day, value, level, ratio)
+    return {"day": str(day.date()), "value": value, "level": level, "ratio": ratio, "by": said["entered_by"], "at": said["entered_at"]}
+
+
+def record_inputs(ctx, T, confirmed: dict | None) -> None:
+    """What was unusual about the data of this night and did not stop it, inside its transaction."""
+    version = ctx.store.get_state()["champion"]
+    if confirmed:
+        ctx.store.event(T.date(), "value_confirmed", version, **confirmed)
 
 
 def lower(a: float, b: float) -> bool:
