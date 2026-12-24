@@ -1,10 +1,14 @@
 study_version: v2
-chance: 38 comparisons can change a value, each at 95% and without a correction for
+chance: 39 comparisons can change a value, each at 95% and without a correction for
   their number, so a few may win by chance.
 comparisons:
   trees:
     planned: 29
     computed: 29
+    not_computable: 0
+  lag 1:
+    planned: 1
+    computed: 1
     not_computable: 0
   missing day:
     planned: 2
@@ -21,6 +25,14 @@ comparisons:
   tree seeds:
     planned: 54
     computed: 54
+    not_computable: 0
+  lag 1, look at 2018:
+    planned: 1
+    computed: 1
+    not_computable: 0
+  missing day, other settings:
+    planned: 16
+    computed: 16
     not_computable: 0
   start of the schedule:
     planned: 2
@@ -102,10 +114,10 @@ values:
       - 3
       - 0
     stage: trees
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: f06140c11156e223
@@ -168,10 +180,10 @@ values:
       - 3
       - 0
     stage: trees
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: f06140c11156e223
@@ -258,10 +270,10 @@ values:
       - 5
       - 0
     stage: trees
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: f06140c11156e223
@@ -326,10 +338,10 @@ values:
       - 3
       - 0
     stage: trees
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: f06140c11156e223
@@ -394,10 +406,10 @@ values:
       - 3
       - 0
     stage: trees
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: f06140c11156e223
@@ -462,10 +474,10 @@ values:
       - 3
       - 0
     stage: trees
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: f06140c11156e223
@@ -518,10 +530,10 @@ values:
       - 2
       - 0
     stage: trees
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: f06140c11156e223
@@ -561,10 +573,10 @@ values:
       - 1
       - 0
     stage: trees
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: f06140c11156e223
@@ -618,10 +630,10 @@ values:
       - 2
       - 0
     stage: trees
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: f06140c11156e223
@@ -661,10 +673,10 @@ values:
       - 1
       - 0
     stage: trees
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: f06140c11156e223
@@ -718,10 +730,10 @@ values:
       - 2
       - 0
     stage: trees
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: f06140c11156e223
@@ -761,10 +773,10 @@ values:
       - 1
       - 0
     stage: trees
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: f06140c11156e223
@@ -894,10 +906,10 @@ values:
       - 9
       - 0
     stage: trees
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: f06140c11156e223
@@ -1027,10 +1039,10 @@ values:
       - 9
       - 0
     stage: trees
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: f06140c11156e223
@@ -1160,10 +1172,10 @@ values:
       - 9
       - 0
     stage: trees
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: f06140c11156e223
@@ -1293,10 +1305,10 @@ values:
       - 9
       - 0
     stage: trees
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: f06140c11156e223
@@ -1426,10 +1438,10 @@ values:
       - 9
       - 0
     stage: trees
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: f06140c11156e223
@@ -1559,13 +1571,58 @@ values:
       - 9
       - 0
     stage: trees
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: f06140c11156e223
+  lag_1:
+    current: 1
+    options:
+    - 1
+    - none
+    chosen: 1
+    verdict: kept
+    intervals:
+      none:
+        gain: -0.13324628733569682
+        block_7:
+        - -0.2458833485837344
+        - -0.028625336375004088
+        block_14:
+        - -0.2490482024699903
+        - -0.022207671413133987
+        block_28:
+        - -0.2628847325576661
+        - -0.015306589021569528
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: No option is clearly better than 1 (pinball 3.7056 for the mean of the
+      models). The best of the others is none (3.8388, saves -0.1332, 95% CI -0.2490
+      to -0.0222). This does not show that 1 is best. 1 is clearly better than none
+      (none saves -0.1332, 95% CI -0.2490 to -0.0222). Blocks of 7 and 28 days give
+      the same decision. The other predictors and settings of each model stay as they
+      were chosen with it.
+    if_changed: Pinball runs from 3.7056 (1) to 3.8388 (none), a range of 3.60% of
+      the 3.7056 with 1.
+    contrasts:
+      lag 1:
+      - 1
+      - 0
+      lag 1, look at 2018:
+      - 1
+      - 0
+    stage: lag_1
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: 516599b307919f0b
   quantile_weights:
     current: equal weights
     options:
@@ -1588,10 +1645,10 @@ values:
       - 4
       - 0
     stage: weights
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: dc6001df65c354c1
@@ -1639,10 +1696,10 @@ values:
       - 2
       - 0
     stage: schedule_start
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 2ce16d3aaacd9b6b
       tables: 3eec853b4812ab2a
       settings: 8232a48c81ba7374
@@ -1694,13 +1751,67 @@ values:
       - 2
       - 0
     stage: missing_day
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 2ce16d3aaacd9b6b
       tables: 3eec853b4812ab2a
       settings: 6fa6396c77cdeb73
+  missing_day_median_of:
+    current: 4
+    options:
+    - 2
+    - 3
+    - 4
+    - 6
+    - 8
+    chosen: 4
+    verdict: no effect
+    intervals: {}
+    reason: With 2, 3, 6, 8 in the place of 4 7 is chosen again. Nothing is chosen
+      from it.
+    if_changed: Another way of filling saves between 0.0019 and 0.0059 pinball a day
+      against 7, over all these settings.
+    contrasts:
+      missing day, other settings:
+      - 8
+      - 0
+    stage: missing_day_settings
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 2ce16d3aaacd9b6b
+      tables: 3eec853b4812ab2a
+      settings: d04fe0d2d6d03d7b
+  missing_day_score_days:
+    current: 28
+    options:
+    - 7
+    - 14
+    - 28
+    - 56
+    - 90
+    chosen: 28
+    verdict: no effect
+    intervals: {}
+    reason: With 7, 14, 56, 90 in the place of 28 7 is chosen again. Nothing is chosen
+      from it.
+    if_changed: Another way of filling saves between -0.0016 and 0.0399 pinball a
+      day against 7, over all these settings.
+    contrasts:
+      missing day, other settings:
+      - 8
+      - 0
+    stage: missing_day_settings
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 2ce16d3aaacd9b6b
+      tables: 3eec853b4812ab2a
+      settings: d04fe0d2d6d03d7b
   alert_upper_misses:
     current: 7
     options:
@@ -1746,10 +1857,10 @@ values:
       - 0
       - 1
     stage: alerts
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 2c97cb546a74893c
       tables: 88ae582916ceff8e
       settings: b5af640f8b2bfce5
@@ -1812,10 +1923,10 @@ values:
       - 0
       - 1
     stage: alerts
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 2c97cb546a74893c
       tables: 88ae582916ceff8e
       settings: b5af640f8b2bfce5
@@ -1878,10 +1989,10 @@ values:
       - 0
       - 1
     stage: alerts
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 2c97cb546a74893c
       tables: 88ae582916ceff8e
       settings: b5af640f8b2bfce5
@@ -1944,10 +2055,10 @@ values:
       - 0
       - 1
     stage: alerts
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 2c97cb546a74893c
       tables: 88ae582916ceff8e
       settings: b5af640f8b2bfce5
@@ -2010,10 +2121,10 @@ values:
       - 0
       - 1
     stage: alerts
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 2c97cb546a74893c
       tables: 88ae582916ceff8e
       settings: b5af640f8b2bfce5
@@ -2076,10 +2187,10 @@ values:
       - 0
       - 1
     stage: alerts
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 2c97cb546a74893c
       tables: 88ae582916ceff8e
       settings: b5af640f8b2bfce5
@@ -2142,10 +2253,10 @@ values:
       - 0
       - 1
     stage: alerts
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 2c97cb546a74893c
       tables: 88ae582916ceff8e
       settings: b5af640f8b2bfce5
@@ -2201,10 +2312,10 @@ values:
       - 0
       - 1
     stage: alerts
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 2c97cb546a74893c
       tables: 88ae582916ceff8e
       settings: b5af640f8b2bfce5
@@ -2231,10 +2342,10 @@ values:
       1.14% over the median list.
     contrasts: {}
     stage: edges
-    commit: 0c7773f932e303d43b1a127ab0cff0fffaebafeb
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     made_from:
-      code: bda9f13a7a6e08dc
+      code: 0e69ccbec6e24c94
       choices: 10fac52de8bce2c4
       tables: 42dd1fdc04209d9a
       settings: 1a8c3ee7ae133983
