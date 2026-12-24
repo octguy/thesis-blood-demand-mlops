@@ -9,7 +9,7 @@ recheck_days: 28            # hai lần so cách nhau trọn một cửa sổ, �
 recheck_sensitivity: [14]   # giá trị cũ, chỉ báo kèm
 
 alert:   {start_from: 14, levels: [4, 5, 6, 7, 8]}       # start_from: số ngày shadow trong phép thử này
-shadow:  {days: [0, 14, 28, 42]}
+shadow:  {days: [0, 7, 14, 21, 28, 42]}
 margin:  {percent: [0, 1, 2, 5]}
 gate:    {options: [none, better, within_5_percent]}     # đo, không chọn
 calibration: {window_days: 56, sensitivity: [28, 112]}   # xét theo độ phủ
@@ -17,9 +17,9 @@ calibration: {window_days: 56, sensitivity: [28, 112]}   # xét theo độ phủ
 origins: {start: "2018-01-29", end: "2018-11-19", every_days: 7, block: 6}
 natural_truth_days: 90
 injected:
-  always_shift_percent: [-20, -10, -5, 5, 10, 20]        # hỏng cả khi so lẫn khi phục vụ
+  always_shift_percent: [-40, -20, -10, -5, -2.5, 2.5, 5, 10, 20, 40]        # hỏng cả khi so lẫn khi phục vụ
   always_half_interval: true
-  live_shift_percent: [-20, -10, -5, 5, 10, 20]          # tốt khi so, hỏng khi phục vụ
+  live_shift_percent: [-40, -20, -10, -5, -2.5, 2.5, 5, 10, 20, 40]          # tốt khi so, hỏng khi phục vụ
   live_one_day_late: true
   live_missing_level: true
 

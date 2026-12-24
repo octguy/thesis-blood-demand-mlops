@@ -105,3 +105,11 @@ Các cảnh báo chỉ để báo cho người (sai số gấp 1,5 lần, độ 
 6. **Sau khi thay mô hình,** các ngày vượt khoảng do mô hình cũ hiện ra vẫn được đếm, vì đó là điều người dùng đã thấy.
 7. Shadow còn dở vào ngày 31/12 thì không có quyết định.
 8. Nếu phép thử 5 cho thấy nên bỏ chỉnh khoảng, các phép thử 1, 3 và 6 vẫn đã chạy với chỉnh khoảng, và báo cáo phải ghi rõ.
+
+**24/12/2026, sửa sau lần rà soát độc lập và sau yêu cầu mọi giá trị phải có căn cứ. Chưa có kết quả thử ngưỡng nào.**
+
+9. **Shadow** được thử thêm 7 và 21 ngày; **lỗi lệch mức** thêm ±2,5 và ±40%. Lý do ở [giao thức tìm căn cứ](giao-thuc-can-cu.md), mục D.
+10. **Phép thử 4 (điều kiện vào shadow)** không dùng quy ước ở điểm 1: lỗi chỉ hỏng khi phục vụ hòa điểm lúc so nên bị điều kiện "phải tốt hơn" giữ lại. Báo riêng hai nhóm lỗi.
+11. **Bằng nhau** nghĩa là lệch không quá sai số làm tròn của máy tính, không phải trùng từng bit.
+12. **"Dữ liệu vào trễ một ngày"** cho ngày 01/01/2018 cần dự báo của ngày 31/12/2017. Đoạn khởi động được dùng cho đúng một giá trị này; việc xét bản hỏng là "kém" tính từ 02/01/2018.
+13. **Lỗi "quên cộng mức nền"** làm dự báo gần bằng 0 và luôn lọt qua khi không có shadow, nên có thể thổi phồng tỷ lệ gộp. Quyết định về shadow phải được báo cả khi bỏ lỗi này; nếu lựa chọn đổi thì ghi rõ.
