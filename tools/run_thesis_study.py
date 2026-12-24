@@ -272,7 +272,7 @@ def cadence_outcome(row: dict, best: dict, chosen: dict, starting: bool) -> str:
 
 def check_model_stage(doc: dict, identity: dict, cfg: dict) -> None:
     """Refuse a model selection made by another study, on other data or on other days."""
-    expected = {"study_version": cfg.get("study_version"), "data_dvc_md5": identity["data_dvc_md5"],
+    expected = {"study_version": cfg.get("study_version"), "data_dvc_md5": identity["data_dvc_md5"], "tuned_on": [cfg["predictors"]["start"], cfg["predictors"]["end"]],
                 "scored_on": [cfg["score"]["start"], cfg["score"]["end"]]}
     wrong = [f"{k}: {doc.get(k)!r}, expected {v!r}" for k, v in expected.items() if doc.get(k) != v]
     if wrong:
@@ -289,6 +289,8 @@ def check_cadence_stage(doc: dict, identity: dict, cfg: dict, model_doc: dict) -
     days = doc.get("chosen_cadence_days")
     if days not in [w for w in cfg["windows"] if w > 0]:
         wrong.append(f"chosen_cadence_days: {days!r}, expected a retraining cadence among {cfg['windows']}")
+    if (summary := (doc.get("starting_model_summary") or {}).get("coarsest_indistinguishable_days")) != days:
+        wrong.append(f"chosen_cadence_days: {days!r}, but the summary of the starting model says {summary!r}")
     if wrong:
         raise SystemExit("3_selected_cadence.yaml does not belong to this study: " + "; ".join(wrong))
     return days
