@@ -53,6 +53,7 @@ DATA = ROOT / "data/external/All16-19_feature+demand.csv"
 POINTER = ROOT / "data/external.dvc"
 HOLIDAYS = ROOT / "configs/holidays_cn.yaml"
 OUT = ROOT / "reports/thesis_study"
+INTERVAL = [0.025, 0.975]  # the 95% interval of every comparison
 ALL_HISTORY = 100_000  # more days than there are, so no error is left out
 NO_RETRAIN_DAYS = 10_000  # larger than any test period, so rolling_origin fits once before start
 LAST_ROW, LAST_DAY = 1096, pd.Timestamp("2018-12-31")
@@ -190,7 +191,7 @@ def compare(reference: pd.Series, candidate: pd.Series, boot: dict) -> dict:
         raise ValueError("Both forecasts must cover the same days")
     saved, out = reference - candidate, {}
     for block in (boot["block_days"], *boot["sensitivity_block_days"]):
-        low, high = np.quantile(resampled_means(saved, block, boot["draws"], boot["seed"]), [0.025, 0.975])
+        low, high = np.quantile(resampled_means(saved, block, boot["draws"], boot["seed"]), INTERVAL)
         suffix = "" if block == boot["block_days"] else f"_block{block}"
         out |= {f"gain_low{suffix}": float(low), f"gain_high{suffix}": float(high)}
     return {"gain": float(saved.mean()), "gain_pct": float(100 * saved.mean() / reference.mean()), **out}

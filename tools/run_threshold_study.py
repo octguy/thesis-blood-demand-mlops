@@ -50,7 +50,7 @@ MISSING_LEVEL = ("live", "missing level")
 
 def policy_version(files=POLICY_CODE) -> str:
     """Changes when code that can change a replay, a score or a comparison changes."""
-    return hashlib.sha256("".join([*map(study.file_hash, files), *map(inspect.getsource, SHARED)]).encode()).hexdigest()
+    return hashlib.sha256("".join([*map(study.file_hash, files), *map(inspect.getsource, SHARED), repr(study.INTERVAL)]).encode()).hexdigest()
 
 
 class ThresholdBook(study.Book):
@@ -155,8 +155,13 @@ def compare(reference: pd.Series, candidate: pd.Series, boot: dict) -> dict:
     return {k: out[k] if k in out else made[k] if out["gain"] else 0.0 for k in made}  # the columns in the study's order
 
 
+def shown(value: float) -> str:
+    """Four decimals, or two digits where four decimals would hide them: only a true zero is printed as 0."""
+    return "0" if value == 0 else f"{value:.4f}" if abs(value) >= 0.001 else f"{value:.2g}"
+
+
 def interval(c: dict) -> str:
-    return f"{c['gain']:.4f}, 95% CI {c['gain_low']:.4f} to {c['gain_high']:.4f}"
+    return f"{shown(c['gain'])}, 95% CI {shown(c['gain_low'])} to {shown(c['gain_high'])}"
 
 
 def choose_alert(losses: dict, opened: dict[int, int], boot: dict) -> dict:
@@ -189,7 +194,7 @@ def compare_origins(reference: pd.Series, candidate: pd.Series, boot: dict, bloc
         raise ValueError("Both rates must cover the same origins")
     saved = (reference - candidate).set_axis(pd.date_range(reference.index[0], periods=len(reference)))  # one step per origin, so a block is a run of origins
     block = automatic_block(saved) if block == "automatic" else block
-    low, high = np.quantile(study.resampled_means(saved, block, boot["draws"], boot["seed"]), [0.025, 0.975])
+    low, high = np.quantile(study.resampled_means(saved, block, boot["draws"], boot["seed"]), study.INTERVAL)
     return settled({"gain": float(saved.mean()), "gain_low": float(low), "gain_high": float(high)}, reference.mean(), candidate.mean())
 
 
@@ -254,7 +259,7 @@ class Replays:
         metrics = {**study.score(view["served"], self.q), **{f"raw_{k}": v for k, v in study.score(view["raw"], self.q).items() if k in ("pinball", "coverage_80")},
                    "alert_days": int(table["alert_open"].sum()), **{name: int(count.get(event, 0)) for name, event in (("comparisons", "comparison"), ("proposals", "proposal"), ("switches", "switch"), ("rejections", "rejection"))}}
         label = "no alert" if s.alert_level is None else f"level {s.alert_level}, shadow {s.shadow_days}, margin {s.margin_percent}%, recheck {s.recheck_days}"
-        run_id = self.book.replayed(f"{model} · {label}", test, {"starting_model": model, **asdict(s)}, metrics,
+        run_id = self.book.replayed(f"{model} · {label}", test, {"starting_model": model, **asdict(s), "model_order": list(self.raw)}, metrics,  # the order breaks ties
                                     {"daily.csv": table.to_csv(), "events.json": json.dumps(events, indent=1, default=lambda d: str(d.date()))})
         self.done[model, s] = {**metrics, "run_id": run_id, "loss": study.daily_loss(view["served"], self.q), "raw_loss": study.daily_loss(view["raw"], self.q)}
         return self.done[model, s]
@@ -405,7 +410,7 @@ def shadow_test(book, forecasts, level, rules, quantiles, boot) -> tuple[dict[st
         seen = {"trials": len(n), "correct": int((n["used"] == n["better_later"]).sum()), "correct_rate": (n["used"] == n["better_later"]).mean(),
                 "better_later": len(good), "better_rejected": int((~good["used"]).sum()), "not_better_later": len(worse), "not_better_used": int(worse["used"].sum())}
         pooled = table.iloc[-1]
-        run_id = book.replayed(f"shadow {days} days", "2-shadow", {"shadow_days": days, "margin_percent": 0, "gate": "better", "service_only_defects": "taken to have passed the comparison"},
+        run_id = book.replayed(f"shadow {days} days", "2-shadow", {"shadow_days": days, "margin_percent": 0, "gate": "better", "service_only_defects": "taken to have passed the comparison", "model_order": list(forecasts)},
                                {"let_through_rate": pooled["let_through_rate"], "bad": pooled["bad"], "bad_let_through": pooled["bad_let_through"], "good_rejected": pooled["good_rejected"], "natural_correct_rate": seen["correct_rate"]},
                                {"by_defect.csv": table.to_csv(index=False), "decisions.csv": t.to_csv(index=False), "natural.csv": n.to_csv(index=False)})
         table.insert(0, "shadow_days", days)
