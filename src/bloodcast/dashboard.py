@@ -21,16 +21,17 @@ PALETTE = {
         "actual": "#f47230",
         "stockout": "#dc2626",
         "overstock": "#64748b",
-        "warning": "#b45309",
     },
     "dark": {
         "forecast": "#338ced",
         "actual": "#e76624",
         "stockout": "#f87171",
         "overstock": "#94a3b8",
-        "warning": "#fbbf24",
     },
 }
+
+# Same window as monitoring.window_days in the operations configs: four whole weeks, every weekday four times.
+WINDOW_DAYS = 28
 
 RULE = {
     "error_too_high": "Pinball loss cao",
@@ -72,183 +73,53 @@ def follows_calendar(state: dict) -> bool:
     return mode == "live" or (mode is None and not state.get("ops_end"))
 
 
-def infer_upper_miss_threshold(
-    state: dict, alerts: pd.DataFrame | None = None
-) -> int | None:
-    """Suy ra ngưỡng cảnh báo `upper_misses` từ state hoặc lịch sử alert; trả về None nếu không có."""
-    th = (state.get("policy") or {}).get("upper_misses") or (state.get("rule_thresholds") or {}).get("upper_misses")
-    if th is not None:
-        return int(round(float(th)))
-    if alerts is not None and len(alerts) and "rule" in alerts.columns:
-        sub = alerts[alerts["rule"] == "upper_misses"].copy()
-        if len(sub) and "threshold" in sub.columns:
-            if "date" in sub.columns:
-                sub = sub.sort_values("date")
-            val = sub["threshold"].dropna()
-            if len(val):
-                return int(round(float(val.iloc[-1])))
-    return None
-
-
 def compute_operational_summary(
-    mon: pd.DataFrame,
-    latest: dict,
-    state: dict,
-    window_days: int = 28,
+    mon: pd.DataFrame, latest: dict, state: dict, window_days: int = WINDOW_DAYS
 ) -> dict[str, Any]:
-    """Tính toán toàn bộ chỉ số vận hành bằng đơn vị máu thực tế cho View 1 (ngân hàng máu)."""
-    forecast = float(latest["forecast"])
-    raw_lo = float(latest["lower"])
-    raw_hi = float(latest["upper"])
-    calibrated = (
-        latest.get("served_lower") is not None
-        and latest.get("served_upper") is not None
-    )
-    served_lo = float(latest["served_lower"]) if calibrated else raw_lo
-    served_hi = float(latest["served_upper"]) if calibrated else raw_hi
-    cqr_shift = (served_hi - raw_hi) if calibrated else 0.0
-
+    """The next forecast, and how the last `window_days` scored days compare with their own forecasts, in blood units."""
+    lower, upper = _effective_bounds(pd.DataFrame([latest]))
     target_dt = pd.to_datetime(latest["target_date"])
-    target_weekday = _vn_weekday(target_dt)
-
     summary: dict[str, Any] = {
-        "target_date": str(latest["target_date"]),
         "target_dt": target_dt,
-        "target_weekday": target_weekday,
-        "issued_date": str(latest.get("created_for") or state.get("last_run_day") or ""),
-        "calibrated": calibrated,
-        "forecast": forecast,
-        "raw_lower": raw_lo,
-        "raw_upper": raw_hi,
-        "served_lower": served_lo,
-        "served_upper": served_hi,
-        "buffer_units": served_hi - forecast,
-        "band_width": served_hi - served_lo,
-        "cqr_shift": cqr_shift,
+        "target_weekday": _vn_weekday(target_dt),
+        "forecast": float(latest["forecast"]),
+        "served_lower": float(lower.iloc[0]),
+        "served_upper": float(upper.iloc[0]),
         "nominal_coverage": float(state.get("nominal_coverage", 0.8)),
         "mean_7d": None,
         "same_dow_mean": None,
         "same_dow_count": 0,
         "n_days": 0,
         "mae": None,
-        "median_ae": None,
+        "inside": 0,
         "upper_misses": 0,
-        "raw_upper_misses": 0,
-        "lower_misses": 0,
         "max_shortfall": 0.0,
-        "total_shortfall": 0.0,
-        "served_coverage": None,
-        "raw_coverage": None,
-        "avg_served_width": None,
-        "avg_raw_width": None,
-        "actual_mean": None,
     }
-
-    if mon is None or len(mon) == 0:
+    if mon is None or len(mon) == 0 or "actual" not in mon.columns:
         return summary
 
-    df = mon.copy()
-    df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values("date")
-
-    if "actual" not in df.columns:
+    df = mon.dropna(subset=["actual"])
+    df = df.assign(date=pd.to_datetime(df["date"])).sort_values("date")
+    if len(df) == 0:
         return summary
 
-    valid_actual = df.dropna(subset=["actual"])
-    if len(valid_actual):
-        summary["mean_7d"] = float(valid_actual["actual"].tail(7).mean())
-        dow_rows = valid_actual[
-            valid_actual["date"].dt.day_of_week == target_dt.day_of_week
-        ].tail(4)
-        if len(dow_rows):
-            summary["same_dow_mean"] = float(dow_rows["actual"].mean())
-            summary["same_dow_count"] = int(len(dow_rows))
+    summary["mean_7d"] = float(df["actual"].tail(7).mean())
+    dow_rows = df[df["date"].dt.day_of_week == target_dt.day_of_week].tail(4)
+    if len(dow_rows):
+        summary["same_dow_mean"] = float(dow_rows["actual"].mean())
+        summary["same_dow_count"] = len(dow_rows)
 
-    tail = valid_actual.tail(window_days).copy()
-    if len(tail) == 0:
-        return summary
-
-    eff_lo, eff_hi = _effective_bounds(tail)
-    raw_lo_s = tail["lower"].astype(float)
-    raw_hi_s = tail["upper"].astype(float)
+    tail = df.tail(window_days)
+    lo, hi = _effective_bounds(tail)
     actual = tail["actual"].astype(float)
-
-    abs_err = (
-        tail["abs_error"].astype(float)
-        if "abs_error" in tail.columns and tail["abs_error"].notna().all()
-        else (actual - tail["forecast"].astype(float)).abs()
-    )
-    shortfall = (actual - eff_hi).clip(lower=0.0)
-    in_served = (actual >= eff_lo) & (actual <= eff_hi)
-    in_raw = (actual >= raw_lo_s) & (actual <= raw_hi_s)
-
     summary.update(
-        {
-            "n_days": int(len(tail)),
-            "mae": float(abs_err.mean()),
-            "median_ae": float(abs_err.median()),
-            "upper_misses": int((actual > eff_hi).sum()),
-            "raw_upper_misses": int((actual > raw_hi_s).sum()),
-            "lower_misses": int((actual < eff_lo).sum()),
-            "max_shortfall": float(shortfall.max()),
-            "total_shortfall": float(shortfall.sum()),
-            "served_coverage": float(in_served.mean()),
-            "raw_coverage": float(in_raw.mean()),
-            "avg_served_width": float((eff_hi - eff_lo).mean()),
-            "avg_raw_width": float((raw_hi_s - raw_lo_s).mean()),
-            "actual_mean": float(actual.mean()),
-        }
+        n_days=len(tail),
+        mae=float((actual - tail["forecast"].astype(float)).abs().mean()),
+        inside=int(((actual >= lo) & (actual <= hi)).sum()),
+        upper_misses=int((actual > hi).sum()),
+        max_shortfall=float((actual - hi).clip(lower=0.0).max()),
     )
     return summary
-
-
-def assess_operational_trust(
-    summary: dict[str, Any],
-    state: dict,
-    upper_miss_threshold: int | None = None,
-) -> dict[str, str]:
-    """Đánh giá mức độ tin cậy vận hành (đèn giao thông) kèm khuyến nghị hành động rõ ràng."""
-    n = int(summary.get("n_days") or 0)
-    if n < 7:
-        return {
-            "level": "info",
-            "title": "Chưa đủ dữ liệu",
-            "message": f"Đã đối chiếu {n}/7 ngày",
-        }
-
-    active_alerts = {
-        (str(item[0]), str(item[1]))
-        for item in (state.get("active_alerts") or [])
-        if isinstance(item, (list, tuple)) and len(item) >= 2
-    }
-    misses = int(summary.get("upper_misses") or 0)
-    cov = summary.get("served_coverage")
-    k_crit = upper_miss_threshold if upper_miss_threshold is not None else 6
-    k_warn = max(4, k_crit - 2)
-
-    is_critical = (
-        misses >= k_crit
-        or (cov is not None and cov < 0.65)
-        or ("error_too_high", "CRITICAL") in active_alerts
-    )
-    if is_critical:
-        level, title = "critical", "Độ tin cậy thấp"
-    elif misses >= k_warn or (cov is not None and cov < 0.72) or active_alerts:
-        level, title = "warning", "Cần theo dõi"
-    else:
-        level, title = "ok", "Độ tin cậy ổn định"
-
-    coverage = f"{cov:.0%} ({round(cov * n)}/{n} ngày)" if cov is not None else "—"
-    target = summary.get("nominal_coverage", 0.8)
-    lows = int(summary.get("lower_misses") or 0)
-    message = f"Mục tiêu {target:.0%} · Thực tế {coverage} · Vượt cận trên {misses}/{n} · dưới cận dưới {lows}/{n} ngày"
-    if active_alerts:
-        message += " · Cảnh báo đang mở: " + ", ".join(sorted(RULE.get(rule, rule) for rule, _ in active_alerts))
-    return {
-        "level": level,
-        "title": title,
-        "message": message,
-    }
 
 
 def _display_interval(actual: float, lo: float, hi: float, unit: str) -> tuple[str, str, str]:
@@ -270,9 +141,9 @@ def _display_interval(actual: float, lo: float, hi: float, unit: str) -> tuple[s
 
 
 def build_operational_ledger(
-    mon: pd.DataFrame, days: int = 14, *, upper_only: bool = False
+    mon: pd.DataFrame, days: int = WINDOW_DAYS
 ) -> pd.DataFrame:
-    """Filter after selecting the most recent scored days, as in the warning."""
+    """The scored days behind the three facts, latest first."""
     cols = [
         "Ngày",
         "Thực tế",
@@ -298,8 +169,6 @@ def build_operational_ledger(
         fc = float(r["forecast"])
         lo = float(eff_lo.loc[idx])
         hi = float(eff_hi.loc[idx])
-        if upper_only and actual <= hi:
-            continue
         lo_text, hi_text, status = _display_interval(actual, lo, hi, "đv")
         diff = actual - round(fc, 1)
         rows.append(
@@ -501,15 +370,13 @@ def _render_planning_view(
     state: dict,
     latest: dict,
     mon_full: pd.DataFrame,
-    alerts: pd.DataFrame,
     c: dict,
     unit: str,
     last_scored_date: str | None = None,
 ) -> None:
     """View 1: Góc nhìn tham khảo nhu cầu hằng ngày (không đưa ra cam kết tồn kho / đặt hàng)."""
-    upper_th = infer_upper_miss_threshold(state, alerts)
-    summary = compute_operational_summary(mon_full, latest, state, window_days=28)
-    trust = assess_operational_trust(summary, state, upper_miss_threshold=upper_th)
+    summary = compute_operational_summary(mon_full, latest, state)
+    n = summary["n_days"]
     data_cutoff = (
         last_scored_date
         or (
@@ -532,16 +399,33 @@ def _render_planning_view(
     cutoff = pd.Timestamp(data_cutoff).strftime("%d/%m/%Y") if data_cutoff else "—"
     with st.container(border=True):
         st.subheader(f"{summary['target_weekday']}, {dt_txt}")
-        st.caption(f"Thực tế đến {cutoff} · Độ phủ mục tiêu {summary['nominal_coverage']:.0%}")
+        st.caption(f"Thực tế đến {cutoff}")
         st.caption("Dự báo nhu cầu, không phải số lượng cần đặt hàng.")
         lo, mid, hi = (round(summary[key], 1) for key in ("served_lower", "forecast", "served_upper"))
-        estimate, interval = st.columns(2)
+        estimate, interval, error, above = st.columns(4)
         delta_q50 = None
         if summary["mean_7d"] is not None:
             mean = round(summary["mean_7d"], 1)
             delta_q50 = f"{mid - mean:+.1f} so với TB {min(7, summary['n_days'])} ngày ({mean:.1f} {unit})"
         estimate.metric("Dự báo trung vị", f"{mid:.1f} {unit}", delta_q50, delta_color="off")
-        interval.metric("Khoảng dự báo", f"{lo:.1f}–{hi:.1f} {unit}")
+        interval.metric(
+            "Khoảng dự báo", f"{lo:.1f}–{hi:.1f} {unit}",
+            f"{summary['inside']}/{n} ngày trong khoảng · mục tiêu {summary['nominal_coverage']:.0%}" if n else None,
+            delta_color="off", delta_arrow="off",
+        )
+        if n:
+            error.metric(
+                "Sai số trung bình", f"{summary['mae']:.1f} {unit}/ngày", f"{n} ngày",
+                delta_color="off", delta_arrow="off",
+            )
+            most = summary["max_shortfall"]
+            above.metric(
+                "Cao hơn khoảng", f"{summary['upper_misses']}/{n} ngày",
+                f"nhiều nhất {f'+{most:.1f}' if most >= 0.05 else '<0.1'} {unit}" if summary["upper_misses"] else None,
+                delta_color="off", delta_arrow="off",
+            )
+        else:
+            st.caption("Chưa có ngày nào được đối chiếu.")
 
         if summary["same_dow_mean"] is not None and summary["same_dow_count"] > 0:
             st.caption(
@@ -564,53 +448,11 @@ def _render_planning_view(
                     st.write(f"Tồn kho − {label}  **{round(stock, 1) - value:+.1f} {unit}**")
             st.caption("Chênh lệch tham khảo · Chưa tính hạn dùng và lịch cung ứng.")
 
-    # Check the last scored dates after showing the forecast.
-    msg = f"**{trust['title']}** · {trust['message']}"
-    if trust["level"] == "critical":
-        st.error(msg)
-    elif trust["level"] == "warning":
-        st.warning(msg)
-    elif trust["level"] == "ok":
-        st.success(msg)
-    else:
-        st.info(msg)
+    open_alerts = sorted({RULE.get(rule, rule) for rule, _ in state.get("active_alerts") or []})
+    if open_alerts:
+        st.markdown("Cảnh báo đang mở: " + ", ".join(open_alerts))
 
-    if trust["level"] in {"warning", "critical"}:
-        st.caption("Đối chiếu sổ xuất và trao đổi với phụ trách ca.")
-        if summary["upper_misses"]:
-            with st.expander("Xem các ngày vượt cận trên"):
-                misses = build_operational_ledger(mon_full, days=28, upper_only=True)
-                st.dataframe(misses, hide_index=True, width="stretch")
-
-    # 3. 28-day Observed Forecast Reliability (plain real units)
-    st.markdown("#### Đối chiếu gần đây")
-    if summary["n_days"] > 0:
-        r1, r2, r3 = st.columns(3)
-        n = summary["n_days"]
-        r1.metric(
-            f"Sai số tuyệt đối TB ({n} ngày)",
-            f"{summary['mae']:.1f} {unit}",
-            f"Trung vị sai số: {summary['median_ae']:.1f} {unit}",
-            delta_color="off",
-        )
-        r2.metric(
-            "Vượt cận trên",
-            f"{summary['upper_misses']} / {n} ngày",
-            f"Vượt cao nhất +{summary['max_shortfall']:.1f} {unit}"
-            if summary["upper_misses"] > 0
-            else "Không có ngày vượt",
-            delta_color="inverse" if summary["upper_misses"] > 3 else "off",
-        )
-        r3.metric(
-            "Dưới cận dưới",
-            f"{summary['lower_misses']} / {n} ngày",
-            f"Mức dự kiến {(1 - summary['nominal_coverage']) / 2:.0%}",
-            delta_color="off",
-        )
-    else:
-        st.caption("Chưa có dữ liệu thực tế đối chiếu để tính độ tin cậy 28 ngày.")
-
-    # 4. Operational Forecast vs Actual Chart (with local zoom)
+    # Forecast vs Actual Chart (with local zoom)
     if len(mon_full):
         hc1, hc2 = st.columns([3, 2])
         with hc1:
@@ -630,24 +472,19 @@ def _render_planning_view(
         zoom_days = len(mon_full) if zoom_choice == "all" else zoom_choice
         mon_zoom = mon_full.tail(zoom_days)
         st.caption(
-            "Chấm **đỏ** = ngày thực tế vượt cận trên · "
-            "Chấm **xám** = dưới cận dưới · Thanh dọc xanh ở mép phải = "
-            f"dự báo cho ngày mục tiêu `{dt_txt}`."
+            f"**Đỏ**: cao hơn khoảng · **Xám**: thấp hơn khoảng · **Thanh dọc**: dự báo {dt_txt}"
         )
         st.altair_chart(
             forecast_vs_actual(mon_zoom, c, unit, next_forecast=latest),
             width="stretch",
         )
 
-    # 5. 14-day Operational Reconciliation Ledger
-    st.subheader("Sổ đối chiếu 14 ngày gần nhất")
-    ledger = build_operational_ledger(mon_full, days=14)
+    ledger = build_operational_ledger(mon_full)
     if len(ledger):
+        st.subheader(f"Sổ đối chiếu {len(ledger)} ngày gần nhất")
         st.dataframe(ledger, hide_index=True, width="stretch")
         st.download_button("Tải CSV", ledger.to_csv(index=False).encode("utf-8-sig"), mime="text/csv",
                            file_name=f"bloodcast_doi_chieu_{env}_{str(latest['target_date'])[:10]}.csv")
-    else:
-        st.caption("Chưa có ngày nào có số thực tế để đối chiếu.")
 
 
 def grafana_link(base: str, env: str, target_date: str, first_date: str | None = None) -> str:
@@ -672,7 +509,6 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
         st.info("Chưa có dự báo nào trong cơ sở dữ liệu.")
         return
     mon_full = pd.DataFrame(snap.get("monitoring") or [])
-    alerts = pd.DataFrame(snap.get("alerts") or [])
     last_scored_date = snap.get("last_scored_date")
 
     if len(mon_full):
@@ -695,7 +531,7 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
     if grafana.startswith(("https://", "http://")):
         first = mon_full["date"].min().strftime("%Y-%m-%d") if len(mon_full) else None
         st.markdown(f"[Vận hành (Grafana)]({grafana_link(grafana, env, latest['target_date'], first)})")
-    _render_planning_view(env, state, latest, mon_full, alerts, c, unit, last_scored_date=last_scored_date)
+    _render_planning_view(env, state, latest, mon_full, c, unit, last_scored_date=last_scored_date)
 
 
 def _render_live(env: str) -> None:
