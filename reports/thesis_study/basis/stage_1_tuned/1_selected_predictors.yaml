@@ -4,7 +4,7 @@ selection_rule: min_pinball
 judged_on:
 - '2017-01-01'
 - '2017-12-31'
-commit: 9d55d7b39baadd014eff3f0c86fe2879d39e79c7
+commit: 8b29ccffc7029476270b81ef834a50f42937826a
 data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
 models:
   ridge:

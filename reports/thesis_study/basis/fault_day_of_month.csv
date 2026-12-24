@@ -1,0 +1,21 @@
+decision,option,times,nothing_injected,stopped_by_the_system,found_by_the_list,changed
+missing day,1,12,0,12,12,False
+duplicated day,1,12,0,12,12,False
+negative number,1,12,0,12,12,False
+one zero too many,1,12,0,0,12,True
+zero instead of empty,1,12,0,0,12,False
+missing day,8,12,0,12,12,False
+duplicated day,8,12,0,12,12,False
+negative number,8,12,0,12,12,False
+one zero too many,8,12,0,0,12,True
+zero instead of empty,8,12,0,0,12,False
+missing day,15,12,0,12,12,False
+duplicated day,15,12,0,12,12,False
+negative number,15,12,0,12,12,False
+one zero too many,15,12,0,0,11,False
+zero instead of empty,15,12,0,0,12,False
+missing day,22,12,0,12,12,False
+duplicated day,22,12,0,12,12,False
+negative number,22,12,0,12,12,False
+one zero too many,22,12,0,0,12,True
+zero instead of empty,22,12,0,0,12,False

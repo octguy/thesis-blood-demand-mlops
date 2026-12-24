@@ -1,5 +1,5 @@
 study_version: v2
-comparisons_made: 32
+comparisons_made: 839
 values:
   level_window:
     current: 90
@@ -643,5 +643,498 @@ values:
     comparisons: 0
     stage: cadence
     commit: 5cc214c067c8024f5d5817464dc9d434c113e8bc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c
+  calibration_days:
+    current: 56
+    options:
+    - none
+    - 28
+    - 56
+    - 84
+    - 112
+    chosen: 56
+    verdict: practical choice
+    intervals:
+      none:
+        gain: -0.03639921722113515
+        block_7:
+        - -0.04892367906066519
+        - 0.02739726027397249
+        block_14:
+        - -0.049315068493150704
+        - 0.025440313111545713
+        block_28:
+        - -0.049706457925636105
+        - 0.019960861056751544
+      '28':
+        gain: -0.009393346379647727
+        block_7:
+        - -0.0344422700587087
+        - 0.03522504892367917
+        block_14:
+        - -0.03522504892367884
+        - 0.03483365949119377
+        block_28:
+        - -0.03600782778864953
+        - 0.024266144814090396
+      '84':
+        gain: -0.009393346379647838
+        block_7:
+        - -0.018395303326810164
+        - 0.014090019569471646
+        block_14:
+        - -0.018786692759295235
+        - 0.014872798434442336
+        block_28:
+        - -0.019960861056751215
+        - 0.016046966731898316
+      '112':
+        gain: -0.00547945205479472
+        block_7:
+        - -0.014481409001956935
+        - 0.011350293542074397
+        block_14:
+        - -0.014090019569471535
+        - 0.013307240704501067
+        block_28:
+        - -0.015264187866927629
+        - 0.014090019569471535
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: No option is clearly better than 56 (distance between coverage and its
+      nominal level 0.0086 for the mean of the models). The best of the others is
+      112 (0.0141, saves -0.0055, 95% CI -0.0141 to 0.0133). This does not show that
+      56 is best. 56 is not clearly better than none (none saves -0.0364, 95% CI -0.0493
+      to 0.0254). Blocks of 7 and 28 days give the same decision. Coverage of each
+      model's own served interval over 2018, whichever model policy C would have used.
+    comparisons: 4
+    stage: policy
+    commit: 8b29ccffc7029476270b81ef834a50f42937826a
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c
+  calibration_gamma:
+    current: 0
+    options:
+    - 0
+    - 0.005
+    - 0.01
+    - 0.02
+    - 0.05
+    chosen: 0
+    verdict: kept
+    intervals:
+      '0.005':
+        gain: -0.0007827788649708012
+        block_7:
+        - -0.0050880626223093195
+        - 0.004696673189823919
+        block_14:
+        - -0.005479452054794498
+        - 0.0050880626223093195
+        block_28:
+        - -0.005870841487279677
+        - 0.006262230919764969
+      '0.01':
+        gain: -0.0023483365949120705
+        block_7:
+        - -0.007827788649706457
+        - 0.006653620352250478
+        block_14:
+        - -0.007827788649706569
+        - 0.007045009784735989
+        block_28:
+        - -0.007827788649706569
+        - 0.008610567514676818
+      '0.02':
+        gain: -0.001956947162426781
+        block_7:
+        - -0.009001956947162326
+        - 0.0074363992172210595
+        block_14:
+        - -0.009393346379647727
+        - 0.008219178082191747
+        block_28:
+        - -0.010176125244618306
+        - 0.009001956947162437
+      '0.05':
+        gain: -0.0003913894324854006
+        block_7:
+        - -0.012915851272015558
+        - 0.012915851272015666
+        block_14:
+        - -0.014090019569471535
+        - 0.014090019569471646
+        block_28:
+        - -0.013307240704500956
+        - 0.013307240704500845
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: No option is clearly better than 0 (distance between coverage and its
+      nominal level 0.0086 for the mean of the models). The best of the others is
+      0.05 (0.0090, saves -0.00039, 95% CI -0.0141 to 0.0141). This does not show
+      that 0 is best. Blocks of 7 and 28 days give the same decision. Coverage of
+      each model's own served interval over 2018, whichever model policy C would have
+      used.
+    comparisons: 4
+    stage: policy
+    commit: 8b29ccffc7029476270b81ef834a50f42937826a
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c
+  monitor_days:
+    current: 28
+    options:
+    - 14
+    - 28
+    - 56
+    chosen: 28
+    verdict: kept
+    intervals:
+      '14':
+        gain: -0.00039973011363884865
+        block_7:
+        - -0.009468990090073353
+        - 0.007517646817149751
+        block_14:
+        - -0.008931509147796437
+        - 0.006500547193756689
+        block_28:
+        - -0.008311299188223608
+        - 0.005911582015657241
+      '56':
+        gain: -0.04842932523837145
+        block_7:
+        - -0.09192283909932178
+        - -0.016010917798672877
+        block_14:
+        - -0.09272658798332634
+        - -0.01669530512150686
+        block_28:
+        - -0.08143692077181969
+        - -0.014873115023034044
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: 'No option is clearly better than 28 (pinball 3.9455 for the mean of all
+      starting models). The best of the others is 14 (3.9459, saves -0.0004, 95% CI
+      -0.0089 to 0.0065). This does not show that 28 is best. Blocks of 7 and 28 days
+      give the same decision. Alert level per option: 14: 5, 28: 7, 56: 11. Model
+      comparisons opened over all starting models: 14: 14, 28: 13, 56: 11.'
+    comparisons: 2
+    stage: policy
+    commit: 8b29ccffc7029476270b81ef834a50f42937826a
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c
+  compare_days:
+    current: 28
+    options:
+    - 14
+    - 28
+    - 56
+    - 84
+    chosen: 28
+    verdict: kept
+    intervals:
+      '14':
+        gain: -0.052383420818539694
+        block_7:
+        - -0.09022422859432659
+        - -0.02112001724195599
+        block_14:
+        - -0.09047120193898214
+        - -0.021041865053120973
+        block_28:
+        - -0.0807639941553926
+        - -0.019874795535485216
+      '56':
+        gain: -0.052383420818539694
+        block_7:
+        - -0.09022422859432659
+        - -0.02112001724195599
+        block_14:
+        - -0.09047120193898214
+        - -0.021041865053120973
+        block_28:
+        - -0.0807639941553926
+        - -0.019874795535485216
+      '84':
+        gain: -0.052383420818539694
+        block_7:
+        - -0.09022422859432659
+        - -0.02112001724195599
+        block_14:
+        - -0.09047120193898214
+        - -0.021041865053120973
+        block_28:
+        - -0.0807639941553926
+        - -0.019874795535485216
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: 'No option is clearly better than 28 (pinball 3.9455 for the mean of all
+      starting models). The best of the others is 14 (3.9979, saves -0.0524, 95% CI
+      -0.0905 to -0.0210). This does not show that 28 is best. Blocks of 7 and 28
+      days give the same decision. Days on which the alert could be open but no comparison
+      was possible, because the window was not yet full: 14: 0, 28: 0, 56: 28, 84:
+      56. The warm-up is not used to fill it, and every option is scored on the whole
+      year. Model comparisons opened over all starting models: 14: 13, 28: 13, 56:
+      11, 84: 11.'
+    comparisons: 3
+    stage: policy
+    commit: 8b29ccffc7029476270b81ef834a50f42937826a
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c
+  recheck_days:
+    current: 28
+    options:
+    - 14
+    - 28
+    - 56
+    chosen: 28
+    verdict: no effect
+    intervals:
+      '14':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '56':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: 'Every option gives the same daily loss for the mean of all starting models,
+      so this comparison cannot tell them apart. Blocks of 7 and 28 days give the
+      same decision. Model comparisons opened over all starting models: 14: 13, 28:
+      13, 56: 13.'
+    comparisons: 2
+    stage: policy
+    commit: 8b29ccffc7029476270b81ef834a50f42937826a
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c
+  block_days:
+    current: 14
+    options:
+    - 1
+    - 7
+    - 14
+    - 28
+    - automatic
+    chosen: 14
+    verdict: practical choice
+    intervals: {}
+    close_to_the_threshold:
+    - shadow_days
+    - shadow_days_without_missing_level
+    reason: '2 of 22 decisions change with blocks of 1, 7, 14, 28, automatic days
+      and are close to the threshold: shadow_days (automatic); shadow_days_without_missing_level
+      (automatic). The automatic length of the 64 daily difference series runs from
+      1 to 58 days, median 3. The shadow decisions have blocks of origins, so only
+      the automatic length was tried on them.'
+    comparisons: 82
+    stage: statistics
+    commit: 8b29ccffc7029476270b81ef834a50f42937826a
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c
+  draws:
+    current: 10000
+    options:
+    - 1000
+    - 10000
+    - 50000
+    chosen: 10000
+    verdict: practical choice
+    intervals: {}
+    close_to_the_threshold:
+    - shadow_days
+    - shadow_days_without_missing_level
+    reason: '2 of 22 decisions change with 1000, 10000, 50000 draws and 10 seeds and
+      are close to the threshold: shadow_days (1000, 10000, 50000); shadow_days_without_missing_level
+      (1000, 10000, 50000).'
+    comparisons: 440
+    stage: statistics
+    commit: 8b29ccffc7029476270b81ef834a50f42937826a
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c
+  confidence_percent:
+    current: 95
+    options:
+    - 90
+    - 95
+    - 99
+    chosen: 95
+    verdict: practical choice
+    intervals: {}
+    close_to_the_threshold:
+    - alert_level
+    - alert_level_rechecked_every_14_days
+    - shadow_days
+    - shadow_days_without_missing_level
+    reason: '4 of 22 decisions change with intervals of 90, 95, 99% and are close
+      to the threshold: alert_level (99); alert_level_rechecked_every_14_days (99);
+      shadow_days (99); shadow_days_without_missing_level (99).'
+    comparisons: 44
+    stage: statistics
+    commit: 8b29ccffc7029476270b81ef834a50f42937826a
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c
+  seeds:
+    current: 42
+    options:
+    - 42
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    - 9
+    chosen: 42
+    verdict: practical choice
+    intervals: {}
+    close_to_the_threshold:
+    - shadow_days
+    - shadow_days_without_missing_level
+    reason: '2 of 22 decisions change with 10 seeds at 10000 draws and are close to
+      the threshold: shadow_days (1, 2, 3, 4, 5, 6, 7, 8); shadow_days_without_missing_level
+      (1, 2, 3, 4, 5, 6, 7, 8).'
+    comparisons: 198
+    stage: statistics
+    commit: 8b29ccffc7029476270b81ef834a50f42937826a
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c
+  origin_every_days:
+    current: 7
+    options:
+    - 1
+    - 7
+    - 14
+    chosen: 7
+    verdict: practical choice
+    intervals: {}
+    close_to_the_threshold:
+    - shadow_days
+    reason: '1 of 1 decisions change with origin_every_days of 1, 7, 14 and are close
+      to the threshold: shadow_days (1, 14).'
+    comparisons: 2
+    stage: statistics
+    commit: 8b29ccffc7029476270b81ef834a50f42937826a
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c
+  origin_block:
+    current: 6
+    options:
+    - 3
+    - 6
+    - 12
+    chosen: 6
+    verdict: practical choice
+    intervals: {}
+    close_to_the_threshold:
+    - shadow_days
+    reason: '1 of 1 decisions change with origin_block of 3, 6, 12 and are close to
+      the threshold: shadow_days (3, 12).'
+    comparisons: 2
+    stage: statistics
+    commit: 8b29ccffc7029476270b81ef834a50f42937826a
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c
+  natural_truth_days:
+    current: 90
+    options:
+    - 30
+    - 60
+    - 90
+    - 120
+    chosen: 90
+    verdict: practical choice
+    intervals: {}
+    close_to_the_threshold:
+    - shadow length with the most correct natural decisions
+    reason: '1 of 1 decisions change with 30, 60, 90, 120 days looked ahead and are
+      close to the threshold: shadow length with the most correct natural decisions
+      (30). This reference chooses nothing in the threshold study.'
+    comparisons: 3
+    stage: statistics
+    commit: 8b29ccffc7029476270b81ef834a50f42937826a
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c
+  extreme_value_ratio:
+    current: 3
+    options:
+    - 1.5
+    - 2.0
+    - 3.0
+    - 5.0
+    chosen: 5
+    verdict: changed
+    intervals: {}
+    comparisons: 3
+    reason: '5 times the usual level is the smallest ratio that flags no real day:
+      0 of 1068 real days flagged, 1031 of 1068 typed zeros caught. Counts, so there
+      is no interval. The usual level is level_90; the 28 days before 2016-01-29 have
+      none and are left out. Every later day counts, also without the other predictors.'
+    stage: checks
+    commit: 8b29ccffc7029476270b81ef834a50f42937826a
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c
+  fault_day_of_month:
+    current: 15
+    options:
+    - 1
+    - 8
+    - 15
+    - 22
+    chosen: 15
+    verdict: practical choice
+    intervals: {}
+    close_to_the_threshold:
+    - one zero too many
+    reason: '1 of 5 fault shares change with faults on day 1, 8, 15, 22 of the month
+      and are close to the threshold: one zero too many (1, 8, 22). 0 changed signs
+      or zeros fell on real days of no demand, where they change nothing, and are
+      not counted. Measured on 2018 data and on detection the same evening only; recovery
+      and the interrupted night need the nightly loop.'
+    comparisons: 15
+    stage: checks
+    commit: 8b29ccffc7029476270b81ef834a50f42937826a
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c
+  agreement_tolerance:
+    current: 1.0e-08
+    options:
+    - 1.0e-06
+    - 1.0e-08
+    - 1.0e-10
+    - 1.0e-12
+    chosen: 1.0e-08
+    verdict: kept
+    intervals: {}
+    comparisons: 3
+    reason: The two ways of computing differ by at most 0; the two most alike models
+      differ by 5.76 on their most different day. 1e-08 lies between the two. Measured
+      on the forecasts of 2018, retrained as in steps 1 and 2, not on the nightly
+      loop itself.
+    stage: checks
+    commit: 8b29ccffc7029476270b81ef834a50f42937826a
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
     study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c

@@ -1,0 +1,5 @@
+decision,option,trials,chosen,correct_0_days,correct_7_days,correct_14_days,correct_21_days,correct_28_days,correct_42_days,changed
+shadow length with the most correct natural decisions,30,301,28,0.491694352159,0.607973421927,0.697674418605,0.787375415282,0.887043189369,0.797342192691,True
+shadow length with the most correct natural decisions,60,280,42,0.503571428571,0.607142857143,0.653571428571,0.707142857143,0.75,0.796428571429,False
+shadow length with the most correct natural decisions,90,252,42,0.559523809524,0.595238095238,0.626984126984,0.678571428571,0.694444444444,0.742063492063,False
+shadow length with the most correct natural decisions,120,224,42,0.553571428571,0.625,0.65625,0.700892857143,0.71875,0.758928571429,False
