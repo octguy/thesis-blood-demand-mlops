@@ -905,13 +905,15 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
                 "upper_misses": ctx.ops["monitoring"]["rules"].get("upper_misses"),
                 "lower_misses": ctx.ops["monitoring"]["rules"].get("lower_misses"),
                 "retry_while_open": bool(retraining.get("retry_while_open", False)),
-                "psi_every_days": ctx.ops["monitoring"]["psi_every_days"],
+                **({} if policy else {"psi_every_days": ctx.ops["monitoring"]["psi_every_days"]}),
                 # For display only (the page draws the limits). Decisions read the configuration, not these.
                 "window_days": ctx.ops["monitoring"]["window_days"],
-                "psi_window_days": ctx.ops["monitoring"]["psi_window_days"],
-                "psi_reference_days": ctx.ops["monitoring"]["psi_reference_days"],
-                "psi_warning": ctx.ops["monitoring"]["rules"]["psi_warning"],
-                "psi_critical": ctx.ops["monitoring"]["rules"]["psi_critical"],
+                **({} if policy else {
+                    "psi_window_days": ctx.ops["monitoring"]["psi_window_days"],
+                    "psi_reference_days": ctx.ops["monitoring"]["psi_reference_days"],
+                    "psi_warning": ctx.ops["monitoring"]["rules"]["psi_warning"],
+                    "psi_critical": ctx.ops["monitoring"]["rules"]["psi_critical"],
+                }),
             },
             "incidents": [],
             "psi_demand": None,
@@ -1157,7 +1159,7 @@ def _run_day(ctx: Context, T) -> dict:
                     (c, scorer.day([ch["lower"], ch["forecast"], ch["upper"]], y_day))
                 )
 
-            stats = {
+            stats = {} if ctx.ops.get("policy") else {  # a policy has no alert that only tells people, and no PSI
                 "rolling_score": float(np.mean(scores)) if full else None,
                 "rolling_coverage": float(np.mean(covs)) if full else None,
                 "psi_demand": None,
@@ -1172,7 +1174,7 @@ def _run_day(ctx: Context, T) -> dict:
             if full and rules_cfg.get("lower_misses") is not None:
                 lower = f["served_lower"] if f["served_lower"] is not None else f["lower"]
                 stats["lower_misses"] = sum(r["lower_miss"] for r in recent) + int(total[y_day] < lower)
-            if (T - start).days % mon["psi_every_days"] == 0 and full:
+            if "psi_demand" in stats and (T - start).days % mon["psi_every_days"] == 0 and full:
                 ref = total[(total.index < champion_trained_until)].iloc[
                     -mon["psi_reference_days"] :
                 ]
@@ -1189,7 +1191,7 @@ def _run_day(ctx: Context, T) -> dict:
             # Quy tắc PSI chỉ được đánh giá mỗi psi_every_days ngày nên giữ nguyên trạng thái giữa các lần đo.
             # Ghi cảnh báo khi một quy tắc bắt đầu vượt ngưỡng, hoặc nặng lên (WARNING → CRITICAL); giảm mức thì không.
             checked = {"error_too_high", "coverage_too_low", "upper_misses", "lower_misses"} | (
-                {"demand_drift"} if stats["psi_demand"] is not None else set()
+                {"demand_drift"} if stats.get("psi_demand") is not None else set()
             )
             now = {(a["rule"], a["level"]) for a in fired}
             rank = {"WARNING": 1, "CRITICAL": 2}

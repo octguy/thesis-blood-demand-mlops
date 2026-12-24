@@ -68,6 +68,10 @@ def check(ops: dict, start=None) -> None:
         missing.append(f"monitoring.rules.{ALERT}")
     if missing:
         raise ValueError(f"Missing in the configuration: {', '.join(missing)}")
+    # The only alert of a policy is the one that opens a comparison: none only tells people, and PSI is not computed.
+    monitoring = ops["monitoring"]
+    if extra := [*(k for k in monitoring if k not in ("window_days", "rules")), *(f"rules.{k}" for k in monitoring["rules"] if policy["kind"] != "pool" or k != ALERT)]:
+        raise ValueError(f"monitoring: policy {policy['kind']} has no use for {', '.join(extra)}")
     days = len(pd.date_range(warm_up["start"], warm_up["end"]))
     if pd.Timestamp(warm_up["end"]) + pd.Timedelta(days=1) != begins or (start is not None and pd.Timestamp(start) != begins):
         raise ValueError("Operation must begin on simulation.start, the day after the warm-up ends")

@@ -86,7 +86,8 @@ def test_every_value_comes_from_the_stage_that_chose_it(stages, tmp_path, year, 
     assert a["policy"] == {"kind": "once"} and a["calibration"] is None and b["policy"] == {"kind": "scheduled", "cadence_days": 7, "extreme_value_ratio": 2.5}
     assert {k: v for k, v in c["policy"].items() if k != "models"} == {"kind": "pool", "cadence_days": 7, "extreme_value_ratio": 2.5, "comparison_days": 19, "recheck_days": 17, "shadow_days": 11, "margin_percent": 2}
     assert c["calibration"] == b["calibration"] == {"window_days": 33, "gamma": 0} and c["monitoring"]["window_days"] == 19
-    assert c["monitoring"]["rules"]["upper_misses"] == 3 and "upper_misses" not in a["monitoring"]["rules"] | b["monitoring"]["rules"]
+    # No alert that only tells people, and no PSI (protocol, change 14).
+    assert c["monitoring"] == {"window_days": 19, "rules": {"upper_misses": 3}} and a["monitoring"] == b["monitoring"] == {"window_days": 19, "rules": {}}
     for name, spec in s["specs"].items():  # the loop fits exactly the models of the study
         assert quantile_model_spec(c["policy"]["models"][name], CFG["quantiles"]) == spec
 
@@ -184,8 +185,6 @@ def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
     for name in "ABC":
         (out / "runs" / name).mkdir(parents=True)
         (out / "runs" / name / "mlflow.db").write_bytes(empty_mlflow.read_bytes())
-    alerts = {"window_days": 99, "psi_window_days": 20, "psi_bins": 4, "psi_reference_days": 60, "psi_every_days": 9,
-              "rules": {"score_ratio_warning": 9, "coverage_drop": 0.9, "psi_warning": 9, "psi_critical": 99, "upper_misses": 50}}
     return out, {
         "year": 2018, "chosen_on_year": 2019, "start": str(START.date()), "end": str(last.date()), "source_rows": raw_rows, "warm_up_days": 20, "starting_model": "weekly", "cadence_days": 6,
         "alert_level": 2, "extreme_value_ratio": 2.1, "miss_window_days": 4, "comparison_days": 5, "recheck_days": 5, "shadow_days": 3, "margin_percent": 1, "calibration_days": 12, "calibration_gamma": 0.0,
@@ -193,7 +192,7 @@ def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
         "bootstrap": {"block_days": 3, "sensitivity_block_days": [2, 4], "draws": 50, "seed": 1}, "quantiles": [0.1, 0.5, 0.9], "average_lookback_days": None,
         "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], **LEVELS}, "holidays_file": str(tmp_path / "holidays.yaml"),
         "source": {"name": "zenodo_platelet", "path": str(tmp_path / "data.csv"), "start_date": str(FIRST.date())}, "target_series": "platelet_total",
-        "other_alerts": alerts, "specs": {m: quantile_model_spec(copy.deepcopy(v), [0.1, 0.5, 0.9]) for m, v in POOL.items()},
+        "specs": {m: quantile_model_spec(copy.deepcopy(v), [0.1, 0.5, 0.9]) for m, v in POOL.items()},
     }
 
 

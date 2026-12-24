@@ -55,40 +55,41 @@ def evaluate_rules(date, stats: dict, rules: dict) -> list[dict]:
             }
         )
 
-    ref = rules["reference_score"]
-    score = stats.get("rolling_score")
-    crit = rules.get("score_ratio_critical")
-    for ratio, level in (
-        (crit, "CRITICAL"),
-        (rules["score_ratio_warning"], "WARNING" if crit is not None else "CRITICAL"),
-    ):
-        if ratio is not None and score is not None and score > ratio * ref:
-            label = rules.get("score_label", "điểm")
-            add(
-                "error_too_high",
-                level,
-                score,
-                ratio * ref,
-                f"{label} TB {score:.4g} > {ratio:.3g}× mức tham chiếu {ref:.4g}",
-            )
-            break
+    if "rolling_score" in stats:  # absent for a policy, which has no rule about the error or the coverage
+        ref = rules["reference_score"]
+        score = stats.get("rolling_score")
+        crit = rules.get("score_ratio_critical")
+        for ratio, level in (
+            (crit, "CRITICAL"),
+            (rules["score_ratio_warning"], "WARNING" if crit is not None else "CRITICAL"),
+        ):
+            if ratio is not None and score is not None and score > ratio * ref:
+                label = rules.get("score_label", "điểm")
+                add(
+                    "error_too_high",
+                    level,
+                    score,
+                    ratio * ref,
+                    f"{label} TB {score:.4g} > {ratio:.3g}× mức tham chiếu {ref:.4g}",
+                )
+                break
 
-    cov = stats.get("rolling_coverage")
-    crit = rules.get("coverage_drop_critical")
-    for drop, level in (
-        (crit, "CRITICAL"),
-        (rules["coverage_drop"], "WARNING" if crit is not None else "CRITICAL"),
-    ):
-        low = None if drop is None else rules["reference_coverage"] - drop
-        if low is not None and cov is not None and cov < low:
-            add(
-                "coverage_too_low",
-                level,
-                cov,
-                low,
-                f"khoảng dự báo chỉ chứa số thực tế ở {cov:.1%} số ngày < {low:.1%}",
-            )
-            break
+        cov = stats.get("rolling_coverage")
+        crit = rules.get("coverage_drop_critical")
+        for drop, level in (
+            (crit, "CRITICAL"),
+            (rules["coverage_drop"], "WARNING" if crit is not None else "CRITICAL"),
+        ):
+            low = None if drop is None else rules["reference_coverage"] - drop
+            if low is not None and cov is not None and cov < low:
+                add(
+                    "coverage_too_low",
+                    level,
+                    cov,
+                    low,
+                    f"khoảng dự báo chỉ chứa số thực tế ở {cov:.1%} số ngày < {low:.1%}",
+                )
+                break
 
     misses = stats.get("upper_misses")
     if misses is not None and misses >= rules["upper_misses"]:

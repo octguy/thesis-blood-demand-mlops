@@ -97,7 +97,7 @@ def resolve(year: int, plan: dict, cfg: dict, rules: dict, identity: dict) -> di
         "still_better_days": rules["natural_truth_days"], "bootstrap": rules["bootstrap"], "quantiles": cfg["quantiles"],
         "average_lookback_days": cfg["lookback_days"], "features": cfg["features"], "holidays_file": str(study.HOLIDAYS),
         "source": {"name": "zenodo_platelet", "path": str(study.DATA), "start_date": "2016-01-01"}, "target_series": "platelet_total",
-        "other_alerts": read(ROOT / plan["other_alerts_from"])["monitoring"], "specs": specs,
+        "specs": specs,
     }
 
 
@@ -110,9 +110,6 @@ def write_config(home: Path, name: str, s: dict) -> Path:
     kind = s["policies"][name]
     pool = {m: loop_spec(spec) for m, spec in s["specs"].items()}
     numbers = {**{k: s[k] for k in ("cadence_days", "extreme_value_ratio", "comparison_days", "recheck_days", "shadow_days", "margin_percent")}, "models": pool}
-    rules = {k: v for k, v in s["other_alerts"]["rules"].items() if k != policies.ALERT}
-    if kind == "pool":
-        rules[policies.ALERT] = s["alert_level"]
     adjusted = kind != "once" and s["calibration_days"] is not None
     ops = {
         "pipeline_config": str(home / "pipeline.yaml"), "daily_feed": True, "source_nrows": s["source_rows"], "target_series": s["target_series"],
@@ -123,7 +120,7 @@ def write_config(home: Path, name: str, s: dict) -> Path:
         "initial_validation": {"start": str(warm_up_start(s).date()), "end": str((pd.Timestamp(s["start"]) - pd.Timedelta(days=1)).date()),
                                "refit_every_days": s["warm_up_days"] if kind == "once" else s["cadence_days"]},
         "simulation": {"start": s["start"], "end": s["end"]},
-        "monitoring": {**s["other_alerts"], "window_days": s["miss_window_days"], "rules": rules},
+        "monitoring": {"window_days": s["miss_window_days"], "rules": {policies.ALERT: s["alert_level"]} if kind == "pool" else {}},
         "experiment": f"policy-{name}", "registered_model": f"policy-{name}", "store_dir": str(home), "store_name": name,
         "mlflow_tracking_uri": f"sqlite:///{home / 'mlflow.db'}",
     }
