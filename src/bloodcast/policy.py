@@ -14,6 +14,8 @@ day. This is the reference that the nightly loop can be checked against, so the 
   serves T itself, and the minimum margin, which is judged at the end of a shadow, is not used.
 - Models are compared on their raw quantiles. Misses are days with demand above the upper bound that was shown.
 - Policy B is `alert_level=None`.
+- A day in `unscored` has no real demand, only a filled value. It is served, but it is never scored, is no error for the
+  interval and is left out of every count of days above: window, shadow and distance between comparisons.
 """
 
 from __future__ import annotations
@@ -75,7 +77,8 @@ def wins_shadow(candidate: float, active: float, margin_percent: float) -> bool:
 
 
 def served_quantiles(raw: pd.DataFrame, demand: pd.Series, window: int | None, gamma: float = 0.0) -> pd.DataFrame:
-    """Quantiles as shown to the user: each day's bounds moved by the errors of the `window` days before it."""
+    """Quantiles as shown to the user: each day's bounds moved by the errors of the `window` days before it. A day
+    without demand (NaN) adds no error."""
     if window is None:
         return raw.copy()
     low, mid, high = raw.columns
@@ -83,7 +86,7 @@ def served_quantiles(raw: pd.DataFrame, demand: pd.Series, window: int | None, g
     return pd.DataFrame({low: bounds[:, 0], mid: raw[mid], high: bounds[:, 1]}, index=raw.index)
 
 
-def replay(forecasts: dict[str, pd.DataFrame], demand: pd.Series, starting_model: str, settings: Settings, start) -> tuple[pd.DataFrame, list[dict]]:
+def replay(forecasts: dict[str, pd.DataFrame], demand: pd.Series, starting_model: str, settings: Settings, start, unscored=()) -> tuple[pd.DataFrame, list[dict]]:
     """Daily table and events from `start` on. Each frame holds one column per quantile; days before `start` warm up."""
     s, index, first = settings, demand.index, pd.Timestamp(start)
     if starting_model not in forecasts or s.gate not in GATES:
@@ -92,9 +95,11 @@ def replay(forecasts: dict[str, pd.DataFrame], demand: pd.Series, starting_model
         raise ValueError("Demand must cover every day")
     if any(not f.index.equals(index) or f.isna().any(axis=None) for f in forecasts.values()):
         raise ValueError("Every model must forecast every day of the demand")
-    if first not in index or index.get_loc(first) < (s.calibration_days or 0):
+    scored = ~index.isin(pd.DatetimeIndex(unscored))
+    if first not in index or scored[: index.get_loc(first)].sum() < (s.calibration_days or 0):
         raise ValueError("The warm-up is shorter than the calibration window")
 
+    demand = demand.where(scored)  # NaN: no loss, no miss and no error on that day
     y, begin = demand.to_numpy(dtype=float), index.get_loc(first)
     loss = {m: pinball_daily(y, f.to_numpy(), list(f.columns)) for m, f in forecasts.items()}
     served = {m: served_quantiles(f, demand, s.calibration_days, s.calibration_gamma).to_numpy() for m, f in forecasts.items()}
@@ -102,30 +107,35 @@ def replay(forecasts: dict[str, pd.DataFrame], demand: pd.Series, starting_model
     active, shadow, compared, missed = starting_model, None, None, np.zeros(len(index), dtype=bool)
     rows, events = [], []
 
+    def scored_days(since, until):
+        return since + np.flatnonzero(scored[since:until])
+
     for t in range(begin, len(index)):
         def record(event, **details):
             events.append({"date": index[t], "event": event, "active": active, **details})
 
-        if shadow and t == shadow["ends"]:
-            days, candidate = slice(shadow["began"], t), shadow["model"]
+        if shadow and len(scored_days(shadow["began"], t)) == s.shadow_days:
+            days, candidate = scored_days(shadow["began"], t), shadow["model"]
             means = {"active_pinball": float(loss[active][days].mean()), "candidate_pinball": float(loss[candidate][days].mean())}
             won, shadow = wins_shadow(means["candidate_pinball"], means["active_pinball"], s.margin_percent), None
             record("switch" if won else "rejection", candidate=candidate, **means)
             active = candidate if won else active
 
-        window = slice(t - s.monitor_days, t)
-        misses = int(missed[window].sum()) if t - begin >= s.monitor_days else None
+        window = scored_days(begin, t)[-s.monitor_days :]
+        misses = int(missed[window].sum()) if len(window) == s.monitor_days else None
         alert = s.alert_level is not None and misses is not None and misses >= s.alert_level
 
-        if alert and shadow is None and t - begin >= compare_days and (compared is None or t - compared >= s.recheck_days):
-            compared, scores = t, {m: float(values[t - compare_days : t].mean()) for m, values in loss.items()}
+        window = scored_days(begin, t)[-compare_days:]
+        if alert and shadow is None and len(window) == compare_days and (compared is None or len(scored_days(compared, t)) >= s.recheck_days):
+            compared, scores = t, {m: float(values[window].mean()) for m, values in loss.items()}
             record("comparison", scores=scores)
             candidate = next(iter(lowest({m: v for m, v in scores.items() if m != active})), None)
             if candidate and passes_gate(scores[candidate], scores[active], s.gate):
                 record("proposal", candidate=candidate)
                 if s.shadow_days:
-                    shadow = {"model": candidate, "began": t, "ends": t + s.shadow_days}
-                    record("shadow start", candidate=candidate, last_day=index[t] + pd.Timedelta(days=s.shadow_days - 1))
+                    shadow = {"model": candidate, "began": t}
+                    ahead = pd.date_range(index[t], periods=s.shadow_days + len(unscored))
+                    record("shadow start", candidate=candidate, last_day=ahead[~ahead.isin(pd.DatetimeIndex(unscored))][s.shadow_days - 1])
                 else:
                     record("switch", candidate=candidate)
                     active = candidate

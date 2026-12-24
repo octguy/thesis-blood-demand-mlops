@@ -210,3 +210,31 @@ def test_refuses_gaps_and_a_short_warm_up():
         replay(pool, demand.drop(day(3)), "a", rules(), START)
     with pytest.raises(ValueError, match="every day"):
         replay({"a": pool["a"].iloc[1:]}, demand, "a", rules(), START)
+
+
+# --- a day without real demand ---------------------------------------------------------------------------------------
+def test_an_unscored_day_moves_every_count_by_one_day():
+    pool = {"a": flat(90, 120), "b": flat(95, 120)}
+    settings = rules(monitor_days=10, shadow_days=5, recheck_days=12)
+    _, events = replay(pool, constant(100, 120), "a", settings, START)
+    assert happened(events)[:6] == [("comparison", 10), ("proposal", 10), ("shadow start", 10), ("switch", 15), ("comparison", 22), ("comparison", 34)]
+    for gap, moved in ((3, [11, 11, 11, 16, 23, 35]), (12, [10, 10, 10, 16, 23, 35]), (18, [10, 10, 10, 15, 23, 35]), (30, [10, 10, 10, 15, 22, 35])):
+        _, events = replay(pool, constant(100, 120), "a", settings, START, unscored=[day(gap)])
+        assert [d for _, d in happened(events)][:6] == moved, gap
+        assert events[2]["last_day"] == day(moved[3] - 1)
+
+
+def test_the_filled_value_of_an_unscored_day_changes_nothing():
+    rng, index = np.random.default_rng(3), pd.date_range(day(-20), periods=120)
+    demand = pd.Series(rng.normal(60, 12, len(index)), index)
+    pool = {m: pd.DataFrame(np.add.outer(rng.normal(55, 6, len(index)), [-9, 0, 9]), index=index, columns=Q) for m in "ab"}
+    settings, gap = rules(alert_level=2, monitor_days=12, calibration_days=18, shadow_days=6, recheck_days=12), [day(-5), day(40)]
+    tables = []
+    for filled in (0, 5000):
+        demand.loc[gap] = filled
+        tables.append(replay(pool, demand, "a", settings, START, unscored=gap))
+    pd.testing.assert_frame_equal(tables[0][0], tables[1][0])
+    assert tables[0][1] == tables[1][1] and np.isnan(tables[0][0].loc[day(40), "y_true"])
+    assert not np.isnan(tables[0][0].loc[day(40), "served_upper"])  # it is still served
+    with pytest.raises(ValueError, match="warm-up"):  # 20 days of warm-up hold only 19 errors
+        replay(pool, demand, "a", rules(calibration_days=20), START, unscored=gap[:1])
