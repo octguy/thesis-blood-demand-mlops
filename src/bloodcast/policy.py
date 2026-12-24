@@ -28,11 +28,10 @@ import pandas as pd
 from .evaluate import pinball_daily
 from .ops import calibration
 
-# Two results that should be equal can differ in their last digits. A mean loss here adds up to 366 days of a few operations
-# each, on demand up to some tens of times the loss, so rounding moves it by at most about 400 x 40 machine steps, or 4e-12
-# of its size. The square root of the machine step (1.5e-8, half of the digits a float holds) is safely above that, and far
-# below any difference between two models. This is the only definition of "equal" for the policy and for the studies.
-ROUNDING = float(np.finfo(float).eps ** 0.5)
+# Two results that should be equal can differ in their last digits. A mean loss here adds up about 400 days, and rounding
+# moves each of them by at most 40 machine steps, so the mean moves by at most 400 x 40 steps of 2.2e-16, or 3.6e-12 of its
+# size (docs/giao-thuc-can-cu.md, change 10). This is the only definition of "equal" for the policy and for the studies.
+ROUNDING = 400 * 40 * float(np.finfo(float).eps)
 
 GATES = ("none", "better", "within_5_percent")
 RAW, SERVED = ["raw_lower", "raw_median", "raw_upper"], ["served_lower", "served_median", "served_upper"]

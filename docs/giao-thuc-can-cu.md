@@ -90,5 +90,6 @@ Các thay đổi dưới đây được ghi trước khi chạy bất kỳ phép
 9. **E.1 và E.2** lặp lại cả quyết định về shadow khi bỏ lỗi "quên cộng mức nền" và kết luận độ nhạy của cảnh báo với khoảng cách 14 ngày.
 10. **"Bằng nhau"** nghĩa là lệch không quá 3,6e-12 lần giá trị: khoảng 400 ngày cộng dồn, sai số mỗi ngày tối đa 40 bước làm tròn của máy, nhân 2,2e-16. Mức cũ 1,5e-8 không có phép tính nào đứng sau.
 11. **F.1:** xét mọi ngày đã có mức nền, kể cả những ngày chưa đủ biến cho mô hình.
-12. **F.2:** ngày thật có nhu cầu bằng 0 thì đổi dấu hay thêm số 0 không tạo ra lỗi nào, nên không tính là lỗi đã đưa vào.
+12. **F.2:** ngày thật có nhu cầu bằng 0 thì đổi dấu, thêm số 0 hay ghi 0 không tạo ra lỗi nào, nên không tính là lỗi đã đưa vào.
 13. **F.3:** nếu thiếu ngày ở một trong hai cách tính, hoặc không mức nào nằm giữa hai giới hạn, thì phép kiểm tra **không đạt**; không giữ mức cũ.
+14. **E, mức tin cậy 95%:** lặp lại mọi quyết định với 90% và 99%. Quyết định nào đổi thì ghi là sát ngưỡng, như các phép so khác ở mục E.

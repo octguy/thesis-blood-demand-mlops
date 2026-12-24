@@ -56,6 +56,23 @@ def test_a_claimed_basis_must_exist(tmp_path, bad, good, words):
     assert decisions.problems(SETTINGS, with_entry(**good), root=tmp_path) == []
 
 
+def test_a_constant_in_the_code_must_still_be_defined(tmp_path):
+    (tmp_path / "m.py").write_text("LIMIT = 3\nTYPED: int = 4\ndef rule():\n    hidden = 1\n")
+    entry = lambda **changed: {**LISTED, "code": {"x": {"file": "m.py", "symbol": "LIMIT", **OPEN, **changed}}}  # noqa: E731
+    for symbol in ("LIMIT", "TYPED", "rule"):
+        assert decisions.problems(SETTINGS, entry(symbol=symbol), root=tmp_path) == []
+    for changed in ({"symbol": "hidden"}, {"symbol": "GONE"}, {"symbol": None}, {"file": "gone.py"}, {"file": None}):
+        found = decisions.problems(SETTINGS, entry(**changed), root=tmp_path)
+        assert len(found) == 1 and "does not define" in found[0]
+    assert "code: x is still open" in decisions.problems(SETTINGS, entry(), True, tmp_path)
+    assert "calculation" in decisions.problems(SETTINGS, entry(basis="consequence"), root=tmp_path)[0]
+
+
+def test_the_constants_that_decide_are_listed():
+    listed = {(e["file"].split("/")[-1], e["symbol"]) for e in decisions.load(decisions.REGISTRY)["code"].values()}
+    assert listed >= {("policy.py", "ROUNDING"), ("run_thesis_study.py", "CONFIDENCE_PERCENT"), ("run_threshold_study.py", "TARGET_COVERAGE"), ("run_basis_study.py", "matching_level"), ("block_length.py", "estimated_block")}
+
+
 def test_strict_mode_fails_on_open_values(monkeypatch, capsys, tmp_path):
     found = decisions.problems(SETTINGS, LISTED, strict=True)
     assert len(found) == 6 and all(x.endswith("is still open") for x in found)

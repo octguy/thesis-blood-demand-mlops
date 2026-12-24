@@ -43,6 +43,8 @@ THRESHOLDS = ROOT / "configs/public/threshold_study.yaml"
 COMMITTED = ("src", "tools", "configs", "docs/giao-thuc-2019-v2.md", "docs/giao-thuc-nguong.md", "reports/thesis_study")
 # Settings that would send a run to another store or MLflow, or mark it as development.
 OVERRIDES = ("MLFLOW_TRACKING_URI", "MLFLOW_REGISTRY_URI", "MLFLOW_RUN_ID", "BLOODCAST_STORE_DIR", "BLOODCAST_DEVELOPMENT_MODE", "BLOODCAST_TRACE_PUBLIC")
+STORED_DECIMALS = 6  # of 3_cadence_trials.csv, as run_thesis_study.py writes it
+LOSSES = {"champion_pinball": "active_pinball", "challenger_pinball": "candidate_pinball"}  # loop -> replay
 SHOWN = [*policy.RAW, *policy.SERVED]
 EVENTS = {"comparison": "comparison", "proposal": "proposal", "promote": "switch", "reject": "rejection", "refit_invalid": "invalid refit"}
 COUNTS = {"comparisons": "comparison", "proposals": "proposal", "switches": "switch", "rejections": "rejection", "invalid_refits": "invalid refit"}
@@ -58,7 +60,7 @@ def read(path) -> dict:
 def compared_value(place: dict, identity: dict) -> float:
     """What a comparison of docs/giao-thuc-can-cu.md chose. Without its result there is no value, and no study."""
     entry = (read(study.OUT / place["file"]).get("values") or {}).get(place["value"]) or {}
-    if not isinstance(entry.get("chosen"), (int, float)):
+    if entry.get("verdict") == "failed" or not isinstance(entry.get("chosen"), (int, float)):  # a failed check chooses nothing
         raise SystemExit(f"{place['file']} has no result for {place['value']}: finish that comparison first")
     if entry.get("data_dvc_md5") != identity["data_dvc_md5"]:
         raise SystemExit(f"{place['value']} was compared on other data")
@@ -76,11 +78,11 @@ def resolve(year: int, plan: dict, cfg: dict, rules: dict, identity: dict) -> di
     """Every value of the study, read from where it was decided."""
     chosen, cadence, limits = (read(study.OUT / f) for f in ("2_selected_models.yaml", "3_selected_cadence.yaml", "4_selected_thresholds.yaml"))
     study.check_model_stage(chosen, identity, cfg)
-    start, n = chosen["starting_model"], cadence["chosen_cadence_days"]
+    start, n = chosen["starting_model"], study.check_cadence_stage(cadence, identity, cfg, chosen)
     if (cadence["starting_model"], limits["starting_model"], limits["cadence_days"]) != (start, start, n):
         raise SystemExit("The model, cadence and threshold stages do not belong together")
-    if any(d["data_dvc_md5"] != identity["data_dvc_md5"] or d["study_version"] != plan["study_version"] for d in (cadence, limits)):
-        raise SystemExit("The cadence or threshold stage used other data or another study version")
+    if (limits["data_dvc_md5"], limits["study_version"], limits["period"]) != (identity["data_dvc_md5"], plan["study_version"], rules["period"]):
+        raise SystemExit("The threshold stage used other data, another study version or another period")
     if limits["thresholds"]["gate"]["chosen"] != "better":
         raise SystemExit("The loop knows one condition for a proposal: better than the model in use")
     values = {name: limits["thresholds"][entry]["chosen"] for name, entry in plan["thresholds"].items()}
@@ -88,7 +90,7 @@ def resolve(year: int, plan: dict, cfg: dict, rules: dict, identity: dict) -> di
         values["calibration_days"] = None
     specs = {m: study.model_spec(m, cfg["models"][m]["base"], v["columns"], cfg["quantiles"], v["params"]) for m, v in chosen["pool"].items()}
     return {
-        "year": year, **{k: plan["years"][year][k] for k in ("start", "end", "source_rows")},
+        "year": year, "chosen_on_year": pd.Timestamp(cfg["score"]["start"]).year, **{k: plan["years"][year][k] for k in ("start", "end", "source_rows")},
         "warm_up_days": len(pd.date_range(rules["warm_up"]["start"], rules["warm_up"]["end"])),
         "starting_model": start, "cadence_days": n, **values, "extreme_value_ratio": compared_value(plan["extreme_value_ratio"], identity),
         **{k: plan[k] for k in ("policies", "comparisons", "calibration_gamma", "agreement_tolerance", "max_missing_days", "fill_from_days_before")},
@@ -237,6 +239,8 @@ def loop_results(config: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
         "served_lower": f["served_lower"].fillna(f["lower"]), "served_median": f["forecast"], "served_upper": f["served_upper"].fillna(f["upper"]),
         "alert_open": [any(a["rule"] == policies.ALERT for a in incidents[d]) for d in f["target_date"]], "y_true": f["target_date"].map(actual).astype(float),
     })
+    # Versions of a night that was stopped and run again: their fits are in no event, but they were paid for.
+    events.attrs["abandoned_versions"] = len(store_state(config).get("abandoned_versions", []))
     return table.set_index(pd.DatetimeIndex(f["target_date"], name="date")), events
 
 
@@ -267,7 +271,10 @@ def forecast(out: Path, name: str, spec: dict, periods: list, frame: pd.DataFram
         pd.concat(parts).astype(float).to_csv(partial, index_label="date")
         partial.replace(path)
         print(f"independent forecasts of {name}", flush=True)
-    return study.read_forecasts(path)
+    made = study.read_forecasts(path)
+    if invalid := [d.date() for d, row in made.drop(columns="y_true").iterrows() if not policies.valid(row)]:
+        raise SystemExit(f"{name}: no valid forecast for {invalid[0]} and {len(invalid) - 1} other days. The replay has no rule for that")
+    return made
 
 
 def unusual_nights(s: dict, frame: pd.DataFrame, missing) -> list[pd.Timestamp]:
@@ -290,6 +297,8 @@ def independent(out: Path, s: dict) -> tuple[dict, pd.DataFrame, pd.DatetimeInde
     fixed = forecast(out, f"{start}-once", s["specs"][start], [(*before, never), (*year, never)], frame, missing)
     average = forecast(out, "ma7", study.average_spec(q, s["average_lookback_days"]), [(*year, n)], frame, missing)
     demand, gaps = frame["y"].loc[begins:ends], missing[missing >= begins]
+    if s["year"] == s["chosen_on_year"]:
+        reconcile(calendar, fixed, s)
     made = {}
     for name, kind in s["policies"].items():
         pool = {start: fixed} if kind == "once" else calendar
@@ -298,7 +307,18 @@ def independent(out: Path, s: dict) -> tuple[dict, pd.DataFrame, pd.DatetimeInde
             recheck_days=s["recheck_days"], monitor_days=s["miss_window_days"], compare_days=s["comparison_days"],
             calibration_days=None if kind == "once" else s["calibration_days"], calibration_gamma=s["calibration_gamma"])
         made[name] = policy.replay({m: f[q] for m, f in pool.items()}, demand, start, settings, s["start"], unscored=gaps)
-    return made, average, gaps, unusual_nights(s, frame, missing)
+    return made, average.assign(y_true=frame["y"].reindex(average.index)), gaps, unusual_nights(s, frame, missing)
+
+
+def reconcile(calendar: dict, fixed: pd.DataFrame, s: dict) -> None:
+    """On the year the cadence was chosen, step 3 already scored these models: another score means another model or input,
+    which the loop and the replay could share without noticing."""
+    trials = pd.read_csv(study.OUT / "3_cadence_trials.csv").set_index(["model", "window"])["pinball"]
+    allowed = 10.0**-STORED_DECIMALS / 2 + s["agreement_tolerance"]
+    for (m, window), f in [*(((m, s["cadence_days"]), f) for m, f in calendar.items()), ((s["starting_model"], 0), fixed)]:
+        made, stored = study.daily_loss(f.loc[s["start"] : s["end"]], s["quantiles"]).mean(), trials[m, window]
+        if not abs(made - stored) <= allowed:
+            raise SystemExit(f"{m} at cadence {window} scores {made} here and {stored} in step 3")
 
 
 # --- 3. agreement ---------------------------------------------------------------------------------------------------
@@ -306,26 +326,31 @@ def differences(loop: pd.DataFrame, events: pd.DataFrame, table: pd.DataFrame, e
     """Days on which the loop and the replay differ, with what differs. `unusual`: nights that must have been confirmed."""
     index, found = loop.index.union(table.index), []
     a, b = loop.reindex(index), table.reindex(index)
-    decided, confirmed = events[events["decision"].notna()], set(events.loc[events["event"] == "value_confirmed", "date"])
-
-    def on(day, dates, names):
-        return [name for d, name in zip(dates, names) if d == day]
+    decided = [(d, EVENTS[e], m, json.loads(x)) for d, e, m, x, why in zip(*(events[c] for c in ("date", "event", "model", "details", "decision"))) if pd.notna(why)]
+    # A comparison names no candidate, only every model's score; an end of a shadow has the losses of both.
+    mine = [(d, e, None if e == "comparison" else m, x.get("scores") if e == "comparison" else {k: x[k] for k in LOSSES if k in x}) for d, e, m, x in decided]
+    theirs = [(e["date"], e["event"], e.get("candidate"), e.get("scores", {k: e[v] for k, v in LOSSES.items() if v in e})) for e in expected if e["event"] != "shadow start"]  # part of the proposal in the loop
+    said = lambda found: ", ".join(e if m is None else f"{e} {m}" for _, e, m, _ in found)  # noqa: E731
+    close = lambda x, y: x.keys() == y.keys() and all(abs(x[k] - y[k]) <= tolerance for k in x)  # noqa: E731
+    confirmed = set(events.loc[events["event"] == "value_confirmed", "date"])
 
     for day in index:
         def differs(what, loop_value, replay_value):
             found.append({"date": day, "what": what, "loop": loop_value, "replay": replay_value})
 
+        if day in table.index and day in loop.index and not (a.at[day, "y_true"] == b.at[day, "y_true"] or pd.isna(a.at[day, "y_true"]) and pd.isna(b.at[day, "y_true"])):
+            differs("y_true", a.at[day, "y_true"], b.at[day, "y_true"])
         for column in ("model", "alert_open"):
             if a.at[day, column] != b.at[day, column]:
                 differs(column, a.at[day, column], b.at[day, column])
         for column in SHOWN:
             if not abs(a.at[day, column] - b.at[day, column]) <= tolerance:  # NaN differs too
                 differs(column, a.at[day, column], b.at[day, column])
-        mine = on(day, decided["date"], decided["event"].map(EVENTS))
-        theirs = on(day, [e["date"] for e in expected], [e["event"] for e in expected])
-        theirs = [e for e in theirs if e != "shadow start"]  # part of the proposal in the loop
-        if mine != theirs:
-            differs("decisions", ", ".join(mine), ", ".join(theirs))
+        x, y = ([e for e in found_ if e[0] == day] for found_ in (mine, theirs))
+        if said(x) != said(y):
+            differs("decisions", said(x), said(y))
+        elif not all(close(a_[3], b_[3]) for a_, b_ in zip(x, y)):
+            differs("losses of a decision", str([e[3] for e in x]), str([e[3] for e in y]))
         if (a_person := day in confirmed) != (day in unusual):
             differs("confirmation", a_person, day in unusual)
     return pd.DataFrame(found, columns=["date", "what", "loop", "replay"])
@@ -352,7 +377,7 @@ def after_switches(events: list[dict], s: dict, out: Path, gaps) -> pd.DataFrame
             f = study.read_forecasts(out / "forecasts" / f"{model}.csv")
             loss[role] = study.daily_loss(f[(f.index >= e["date"]) & ~f.index.isin(gaps)].iloc[: s["still_better_days"]], q)
         rows.append({"date": e["date"].date(), "old_model": e["active"], "new_model": e["candidate"], "days": len(loss["new"]), "full_period": len(loss["new"]) == s["still_better_days"],
-                     "old_pinball": loss["old"].mean(), "new_pinball": loss["new"].mean(), "still_better": bool(policies.lower(loss["new"].mean(), loss["old"].mean()))})
+                     "old_pinball": loss["old"].mean(), "new_pinball": loss["new"].mean(), "still_better": bool(policies.lower(loss["new"].mean(), loss["old"].mean())) if len(loss["new"]) == s["still_better_days"] else None})
     return pd.DataFrame(rows, columns=["date", "old_model", "new_model", "days", "full_period", "old_pinball", "new_pinball", "still_better"])
 
 
@@ -370,9 +395,10 @@ def write_results(out: Path, s: dict, loops: dict, replays: dict, average: pd.Da
             events = loops[name][1]
             logs.append(events.assign(policy=name))
             count = events.loc[events["decision"].notna(), "event"].map(EVENTS).value_counts()
+            opened = table["alert_open"].astype(bool)
             # Manual work: B and C stop on these days; the weekly checklist of A meets the same ones (protocol, change 2).
             row["confirmations"] = len(unusual)
-            row |= {"alert_days": int(table["alert_open"].sum()), **{column: int(count.get(e, 0)) for column, e in COUNTS.items()}, **cost(events)}
+            row |= {"alerts": int((opened & ~opened.shift(fill_value=False)).sum()), "alert_days": int(opened.sum()), **{column: int(count.get(e, 0)) for column, e in COUNTS.items()}, **cost(events), "abandoned_versions": events.attrs["abandoned_versions"]}
         metrics.append(row)
         daily.append(table.assign(policy=name, pinball=losses[name], raw_pinball=study.daily_loss(view["raw"], q), error=table["served_median"] - table["y_true"],
                                   covered=table["y_true"].between(table["served_lower"], table["served_upper"]).where(table["y_true"].notna()),
@@ -401,6 +427,8 @@ def run_study(out: Path, s: dict) -> dict:
     for name, (table, _) in loops.items():
         if last not in gaps:
             table.loc[last, "y_true"] = average.at[last, "y_true"]
+        if table["y_true"].notna().sum() != len(average.index.difference(gaps)):
+            raise SystemExit(f"Policy {name} has demand for {table['y_true'].notna().sum()} days, expected {len(average.index.difference(gaps))}")
     found = pd.concat([differences(*loops[name], *replays[name], s["agreement_tolerance"], () if s["policies"][name] == "once" else unusual).assign(policy=name) for name in loops])
     found.to_csv(out / "differences.csv", index=False)
     if len(found):
@@ -413,7 +441,7 @@ def run_study(out: Path, s: dict) -> dict:
 
 # --- refusals -------------------------------------------------------------------------------------------------------
 def check_commit(plan: dict, year: int) -> str:
-    if found := [k for k in OVERRIDES if os.environ.get(k)]:
+    if found := [k for k in OVERRIDES if k in os.environ]:  # an empty one counts too: it would move the store
         raise SystemExit(f"Unset {', '.join(found)}: every policy has its own store and MLflow here")
     if dirty := study.git("status", "--porcelain", "--", *COMMITTED):
         raise SystemExit(f"Commit these before running, so every result names the code that made it:\n{dirty}")
@@ -426,6 +454,8 @@ def check_commit(plan: dict, year: int) -> str:
 def claim(out: Path, what: dict) -> None:
     """One folder holds one study. A later session must come from the same commit, data and values."""
     path, now = out / "study.yaml", datetime.now(UTC).isoformat(timespec="seconds")
+    if not path.exists() and out.is_dir() and any(out.iterdir()):
+        raise SystemExit(f"{out} is not empty and does not say which study made its content: use a new folder")
     known = read(path) if path.exists() else {**what, "sessions": []}
     if {k: v for k, v in known.items() if k != "sessions"} != what:
         raise SystemExit(f"{out} holds a study of another commit, data version or setting: use a new folder")

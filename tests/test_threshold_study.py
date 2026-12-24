@@ -1,5 +1,6 @@
 """The threshold runner: its decision rules on hand-made series, and one whole study on synthetic data."""
 
+import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -156,10 +157,10 @@ def finished_cadence(tmp_path, monkeypatch):
     frame.loc[late, "y"] = 55 + 9 * frame["b"][late] + rng.normal(size=late.sum())
     pool = {"ridge": {"columns": ["a"], "params": {"alpha": 1.0}}, "lasso": {"columns": ["b"], "params": {"alpha": 0.1}}}
     cfg = {"quantiles": Q, "bootstrap": BOOT, "experiment_prefix": "toy", "study_version": "v2", "target_anchor": "level_90", "windows": [90],
-           "score": RULES["period"], "models": {m: {"base": CFG["models"][m]["base"]} for m in pool}}
+           "predictors": CFG["predictors"], "score": RULES["period"], "models": {m: {"base": CFG["models"][m]["base"]} for m in pool}}
     rules = {**RULES, "bootstrap": BOOT}
     (tmp_path / "2_selected_models.yaml").write_text(yaml.safe_dump({
-        "study_version": "v2", "data_dvc_md5": "d" * 32, "scored_on": list(RULES["period"].values()), "starting_model": "ridge", "pool": pool}))
+        "study_version": "v2", "data_dvc_md5": "d" * 32, "tuned_on": ["2017-01-01", "2017-12-31"], "scored_on": list(RULES["period"].values()), "starting_model": "ridge", "pool": pool}))
     identity = {"commit": "c", "data_dvc_md5": "d" * 32, "data_sha256": "s", "code_sha256": "x", "policy_sha256": "p", "features": {}}
     uri = f"sqlite:///{tmp_path / 'm.db'}"
     with ThreadPoolExecutor(1) as workers:
@@ -222,16 +223,17 @@ def test_a_missing_cadence_trial_stops_the_study_before_any_fit(finished_cadence
 
 
 @pytest.mark.parametrize("name, change, words", [
+    ("2_selected_models.yaml", {"tuned_on": ["2018-01-01", "2018-12-31"]}, "tuned_on"), ("3_selected_cadence.yaml", {"starting_model_summary": {"coarsest_indistinguishable_days": 7}}, "summary"),
     ("2_selected_models.yaml", {"study_version": "v1"}, "study_version"), ("2_selected_models.yaml", {"data_dvc_md5": "e"}, "data_dvc_md5"),
     ("3_selected_cadence.yaml", {"study_version": "v1"}, "study_version"), ("3_selected_cadence.yaml", {"data_dvc_md5": "e"}, "data_dvc_md5"),
     ("3_selected_cadence.yaml", {"evaluated_on": ["2017-01-01", "2017-12-31"]}, "evaluated_on"), ("3_selected_cadence.yaml", {"starting_model": "lasso"}, "starting_model"),
     ("3_selected_cadence.yaml", {"chosen_cadence_days": 0}, "chosen_cadence_days"), ("3_selected_cadence.yaml", {"chosen_cadence_days": 30}, "chosen_cadence_days")])
 def test_stale_upstream_choices_are_refused(tmp_path, monkeypatch, name, change, words):
     monkeypatch.setattr(thresholds, "OUT", tmp_path)
-    cfg = {"study_version": "v2", "score": RULES["period"], "windows": [90, 0], "models": {"ridge": {}, "lasso": {}}}
+    cfg = {"study_version": "v2", "predictors": CFG["predictors"], "score": RULES["period"], "windows": [90, 0], "models": {"ridge": {}, "lasso": {}}}
     days = list(RULES["period"].values())
-    docs = {"2_selected_models.yaml": {"study_version": "v2", "data_dvc_md5": "d", "scored_on": days, "starting_model": "ridge", "pool": {"ridge": {}, "lasso": {}}},
-            "3_selected_cadence.yaml": {"study_version": "v2", "data_dvc_md5": "d", "evaluated_on": days, "starting_model": "ridge", "windows": [90, 0], "chosen_cadence_days": 90}}
+    docs = {"2_selected_models.yaml": {"study_version": "v2", "data_dvc_md5": "d", "tuned_on": ["2017-01-01", "2017-12-31"], "scored_on": days, "starting_model": "ridge", "pool": {"ridge": {}, "lasso": {}}},
+            "3_selected_cadence.yaml": {"study_version": "v2", "data_dvc_md5": "d", "evaluated_on": days, "starting_model": "ridge", "windows": [90, 0], "chosen_cadence_days": 90, "starting_model_summary": {"coarsest_indistinguishable_days": 90}}}
     book = type("B", (), {"identity": {"data_dvc_md5": "d"}})
     for n, doc in docs.items():
         (tmp_path / n).write_text(yaml.safe_dump(doc))
@@ -239,6 +241,24 @@ def test_stale_upstream_choices_are_refused(tmp_path, monkeypatch, name, change,
     (tmp_path / name).write_text(yaml.safe_dump({**docs[name], **change}))
     with pytest.raises(SystemExit, match=words):
         thresholds.upstream(book, cfg)
+
+
+def test_the_real_model_and_cadence_choices_are_accepted():
+    real = yaml.safe_load((study.OUT / "2_selected_models.yaml").read_text())
+    book = type("B", (), {"identity": {"data_dvc_md5": real["data_dvc_md5"]}})
+    assert thresholds.upstream(book, CFG) == (real, 90)
+
+
+def test_a_tie_is_broken_by_the_order_of_the_models_and_the_order_is_part_of_the_trial():
+    index = pd.date_range("2017-09-11", "2018-12-31")
+    pool = {m: pd.DataFrame(np.full((len(index), 3), v), index=index, columns=Q).assign(y_true=100.0) for m, v in (("a", 80.0), ("b", 95.0), ("c", 95.0))}
+    made = []
+    for order in ("abc", "acb", "abc"):
+        logged = []
+        book = type("B", (), {"replayed": lambda self, name, test, settings, metrics, files: logged.append((json.dumps(settings, sort_keys=True), files["daily.csv"]))})()
+        thresholds.Replays(book, {m: pool[m] for m in order}, "a", RULES, Q).one("t", "a", thresholds.policy.Settings(4, 14, 0, "better", 28, 28, None))
+        made += logged
+    assert made[0] == made[2] and made[0][0] != made[1][0] and made[0][1] != made[1][1]
 
 
 # --- rounding, and rules that a small mistake would change ------------------------------------------------------------
@@ -253,6 +273,7 @@ def test_rounding_never_decides():
     almost = loss(4.0) * (1 + 1e-15)
     assert thresholds.compare(almost, loss(4.0), BOOT)["gain_low"] == 0 == thresholds.compare(almost, loss(4.0), BOOT)["gain_pct"]
     assert thresholds.compare(loss(4.0), loss(3.999), BOOT)["gain_low"] == pytest.approx(0.001)
+    assert thresholds.interval({"gain": 0.00002, "gain_low": 1e-9, "gain_high": 0.5}) == "2e-05, 95% CI 1e-09 to 0.5000" and thresholds.shown(0.0) == "0"
 
 
 def test_origin_intervals_are_those_of_the_raw_rates():
@@ -363,6 +384,9 @@ def test_keys_follow_the_rules_the_table_and_the_shared_code(monkeypatch):
     before = thresholds.policy_version()
     monkeypatch.setattr(thresholds, "SHARED", (*thresholds.SHARED[:-1], loss))
     assert thresholds.policy_version() != before
+    changed = thresholds.policy_version()
+    monkeypatch.setattr(study, "CONFIDENCE_PERCENT", 90)
+    assert thresholds.policy_version() != changed
     assert {f.__name__ for f in (study.daily_loss, study.score, study.compare)} == {"daily_loss", "score", "compare"}
 
 
@@ -370,3 +394,4 @@ def test_locked_rules_match_the_study_they_build_on():
     assert RULES["bootstrap"] == CFG["bootstrap"] and RULES["period"] == CFG["score"]
     assert len(pd.date_range(RULES["warm_up"]["start"], RULES["warm_up"]["end"])) == max(RULES["calibration"]["sensitivity"])
     assert thresholds.OLD_LEVEL in RULES["alert"]["levels"] and tuple(RULES["gate"]["options"]) == thresholds.policy.GATES
+    assert thresholds.TARGET_COVERAGE == Q[-1] - Q[0]

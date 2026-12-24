@@ -30,3 +30,4 @@ def test_scale_and_level_do_not_matter_and_a_constant_has_no_length():
     x = series(0.7, 400, 1)
     assert automatic_block(x) == automatic_block(1000 + 5 * x) > automatic_block(series(0.0, 400, 1)) >= 1
     assert automatic_block(np.zeros(365)) == automatic_block(np.full(365, 0.1) + 0.2) == automatic_block(np.resize([0.3, 0.1 + 0.2], 365)) == 1
+    assert automatic_block(1 + 1e-10 * x) == automatic_block(x)  # small, but far more than rounding

@@ -251,10 +251,10 @@ def test_cadence_reason_says_what_the_numbers_say():
     assert "lies below 0" in text and "not told apart from no retraining" in text
 
 
-@pytest.mark.parametrize("change", [{"study_version": "v1"}, {"data_dvc_md5": "e"}, {"scored_on": ["2017-01-01", "2017-12-31"]}, {"starting_model": "lasso"}])
+@pytest.mark.parametrize("change", [{"study_version": "v1"}, {"data_dvc_md5": "e"}, {"scored_on": ["2017-01-01", "2017-12-31"]}, {"tuned_on": ["2018-01-01", "2018-12-31"]}, {"tuned_on": None}, {"starting_model": "lasso"}])
 def test_cadence_refuses_a_model_selection_from_another_study(change):
-    cfg = {"study_version": "v2", "score": {"start": "2018-01-01", "end": "2018-12-31"}, "models": {"ridge": {}}}
-    doc = {"study_version": "v2", "data_dvc_md5": "d", "scored_on": ["2018-01-01", "2018-12-31"], "starting_model": "ridge", "pool": {"ridge": {}}}
+    cfg = {"study_version": "v2", "score": {"start": "2018-01-01", "end": "2018-12-31"}, "predictors": {"start": "2017-01-01", "end": "2017-12-31"}, "models": {"ridge": {}}}
+    doc = {"study_version": "v2", "data_dvc_md5": "d", "tuned_on": ["2017-01-01", "2017-12-31"], "scored_on": ["2018-01-01", "2018-12-31"], "starting_model": "ridge", "pool": {"ridge": {}}}
     study.check_model_stage(doc, {"data_dvc_md5": "d"}, cfg)
     with pytest.raises(SystemExit):
         study.check_model_stage({**doc, **change}, {"data_dvc_md5": "d"}, cfg)
@@ -283,7 +283,7 @@ def test_stage_cadence_selects_on_starting_model_reports_no_retrain_and_resumes(
     }
     cfg = {**toy_cfg(), "study_version": "v2", "models": models, "score": {"start": "2018-01-01", "end": "2018-03-31"}, "windows": [7, 30, 90, 0]}
     (tmp_path / "2_selected_models.yaml").write_text(yaml.safe_dump({
-        "study_version": "v2", "data_dvc_md5": "d" * 32, "scored_on": ["2018-01-01", "2018-03-31"],
+        "study_version": "v2", "data_dvc_md5": "d" * 32, "tuned_on": [cfg["predictors"]["start"], cfg["predictors"]["end"]], "scored_on": ["2018-01-01", "2018-03-31"],
         "starting_model": "ridge",
         "pool": {
             "ridge": {"columns": ["a", "signal"], "params": {"alpha": 1.0}},
@@ -318,3 +318,12 @@ def test_stage_cadence_selects_on_starting_model_reports_no_retrain_and_resumes(
     with ThreadPoolExecutor(1) as pool:
         study.stage_cadence(pool, book, {**cfg, "bootstrap": {**cfg["bootstrap"], "seed": 7}}, frame)
     assert len(book.client.search_runs([book.experiment_id])) == len(runs) + 1
+
+
+def test_another_confidence_level_moves_the_ends_of_the_interval():
+    days = pd.date_range("2018-01-01", periods=200)
+    a, b = (pd.Series(np.random.default_rng(k).normal(4, 1, 200), days) for k in (1, 2))
+    boot = {"block_days": 14, "sensitivity_block_days": [], "draws": 2000, "seed": 42}
+    usual, narrow, wide = study.compare(a, b, boot), *(study.compare(a, b, {**boot, "confidence_percent": c}) for c in (90, 99))
+    assert study.interval_ends(boot) == pytest.approx([0.025, 0.975]) and study.interval_ends({"confidence_percent": 99}) == pytest.approx([0.005, 0.995])
+    assert wide["gain_low"] < usual["gain_low"] < narrow["gain_low"] < narrow["gain_high"] < usual["gain_high"] < wide["gain_high"]
