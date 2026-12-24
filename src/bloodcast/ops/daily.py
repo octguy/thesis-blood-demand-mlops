@@ -1061,6 +1061,11 @@ def _run_day(ctx: Context, T) -> dict:
                                      "y": float(ctx.source_rows.y[day])}, replace=True)
             rescored += [r["model_version"] for r in store.query(
                 "SELECT model_version FROM forecasts WHERE target_date = ? AND role = 'champion'", (str(day.date()),))]
+    # A day that has no number any more is taken out of the reported error too.
+    for day in map(pd.Timestamp, [*news["removed"], *(d for d in news["changed"] if pd.Timestamp(d) in ctx.imputed)] if news else []):
+        if store.conn.execute("DELETE FROM actuals WHERE date = ? AND series = ?", (str(day.date()), ctx.target)).rowcount:
+            rescored += [r["model_version"] for r in store.query(
+                "SELECT model_version FROM forecasts WHERE target_date = ? AND role = 'champion'", (str(day.date()),))]
     if y_day >= start:
         if y_day not in ctx.imputed:
             store.insert(
