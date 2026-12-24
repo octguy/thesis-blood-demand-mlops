@@ -70,8 +70,7 @@ Lần thử 30 đêm của nhánh này **không phải bằng chứng**: chạy 
 | Pinball, MAE và độ phủ của Fixed, Scheduled, Adaptive; chưa chứng minh được Adaptive tốt hơn | Tóm tắt, Abstract, hai chương kết quả, Kết luận, slide, kịch bản; báo cáo tiến độ, 3.3 và 3.5 |
 | Độ phủ thấp hơn mức 80% và sai số tăng vào tháng 12 | Báo cáo, hai chương kết quả; báo cáo tiến độ, 3.6 |
 | Số cảnh báo, số lần gate, promote, reject và ứng viên đang chờ | Báo cáo, mục Cảnh báo và quyết định mô hình; báo cáo tiến độ, 3.5 và Phụ lục B |
-| MAE 2019 là 15,3 so với 15,9 của trung bình 7 ngày; một ngày dùng trung bình 7 ngày lệch thêm khoảng 0,6 đơn vị | `docs/meetings/2026-12-23-de-xuat-thi-nghiem.md`, bảng thí nghiệm và phần vấn đề |
-| Hệ thống chưa chạy được với dữ liệu đến từng ngày | Cùng tệp đề xuất. Nhánh này đã sửa, nên câu đó cần cập nhật |
+| Served pinball và MAE 2018, 2019 của ba phương án; một ngày dùng trung bình 7 ngày lệch thêm khoảng 0,63 đơn vị | `docs/meetings/2026-12-23-de-xuat-thi-nghiem.md`, mục Kết quả đã có và mục Thay đổi so với bản trước |
 | 365 trên 365 đêm thành công; đạt 19 trên 19 phép; tái lập được trên ARM và x86-64 | Tóm tắt, mục Kiểm chứng và gói bằng chứng, Kết luận; `docs/nhat-ky-2019.md` |
 | "Chạy đúng một lần, không chỉnh theo kết quả 2019" | README, `docs/van-hanh.md` (mục Về năm 2019), báo cáo, mục Tính chất của lần chạy |
 | Mô tả hệ thống chưa có dữ liệu lớn dần, phiên bản mỗi đêm và cách chấm ngày trễ | Báo cáo, mục Vòng lặp hằng đêm, Giám sát, Tái lập, Hạn chế; `docs/ban-giao-devops.md`, mục 4.5 |

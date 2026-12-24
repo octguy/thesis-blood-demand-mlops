@@ -1,102 +1,144 @@
-# Khi có sự cố, MLOps giúp ích gì cho việc dự báo nhu cầu tiểu cầu?
+# MLOps cải thiện được gì so với quy trình ML truyền thống?
 
-**Đề xuất ngày 23/12/2026 · Cập nhật ngày 24/12/2026 · Xin ý kiến giảng viên hướng dẫn**
+**Đề xuất ngày 23/12/2026 · Viết lại ngày 24/12/2026 · Xin ý kiến giảng viên hướng dẫn**
 
-**Nếu dữ liệu đến muộn, người dùng có dự báo vào giờ chốt không? Dự báo lệch bao nhiêu và người vận hành mất bao lâu để xử lý?**
+**Câu hỏi nghiên cứu:** Hệ thống MLOps mang lại những cải thiện có thể đo lường nào so với quy trình ML truyền thống?
 
-Trong lần chạy thử trên dữ liệu năm 2019, hai chính sách huấn luyện lại đều chạy tự động và có sai số trung bình chênh nhau chưa tới 0,04 đơn vị tiểu cầu/ngày. **Điều còn thiếu là so sánh MLOps với cách vận hành có người giám sát khi cả hai cùng gặp một sự cố.**
+Nhóm đề xuất so ba quy trình trên cùng dữ liệu, cùng mô hình ban đầu và cùng các ngày. Kết quả được báo cáo riêng theo bốn mặt: độ chính xác, an toàn khi thay mô hình, xử lý sự cố và công vận hành.
 
-## Bốn điểm xin ý kiến
+Số liệu đã có không cho thấy MLOps dự báo chính xác hơn rõ rệt. Vì vậy, thí nghiệm chính là **khả năng chặn mô hình kém trước khi đưa vào sử dụng**. Thí nghiệm này chưa chạy.
+
+## Năm điểm xin ý kiến
 
 | Cần quyết định | Đề xuất của nhóm |
 |---|---|
-| Chọn đối chứng nào? | Cả hai bên đều tự chạy mỗi tối. Bên đối chứng có người kiểm tra, xử lý lỗi và quyết định thay mô hình theo hướng dẫn. |
-| Đánh giá bằng gì? | Đo năm nhóm chỉ số. So sánh độ chính xác chủ yếu trên cùng 7 ngày kể từ khi xảy ra sự cố. |
-| Chạy trên năm nào? | Thử quy trình trên dữ liệu năm 2018, khóa giao thức rồi chạy trên bản sao dữ liệu công khai năm 2019. Giữ nguyên kết quả cũ. |
-| Nếu sai số chưa giảm rõ rệt thì sao? | Ghi nhận riêng số ngày giao đúng giờ và số phút công tiết kiệm được. Báo cáo cả những mặt kém đi. |
+| 1. ML truyền thống huấn luyện lại khi nào? | Thử hai mức: không huấn luyện lại và huấn luyện lại thủ công mỗi 90 ngày. |
+| 2. Có thêm một nhánh phụ để tách nguyên nhân? | Có. Nhánh này theo lịch 90 ngày và có kiểm tra trước khi thay mô hình, nhưng không huấn luyện lại theo cảnh báo. |
+| 3. Kết luận về độ chính xác thế nào? | Chỉ kiểm tra MLOps có kém hơn quá 1% hay không. |
+| 4. Thế nào là mô hình kém? | Sai số cao hơn mô hình đang dùng trên 5% trong 90 ngày sau ngày quyết định. |
+| 5. Nếu độ chính xác không tăng thì MLOps có được coi là có ích? | Có, nếu ba mặt còn lại cho thấy lợi ích. Chỉ kết luận đúng phần đã đo. |
 
-## Năm câu hỏi để đánh giá hai quy trình
+## Ba quy trình được so sánh
 
-| Câu hỏi | Cách đo |
+| | ML truyền thống | Scheduled | Adaptive MLOps |
+|---|---|---|---|
+| Huấn luyện lại | Người làm, theo một trong hai mức ở điểm 1 | Tự động mỗi 90 ngày | Tự động mỗi 90 ngày hoặc khi có cảnh báo |
+| Đánh giá mô hình mới | Người so sai số trên 28 ngày gần nhất | Không | Quality gate 28 ngày, rồi chạy song song (shadow) 14 ngày |
+| Đưa vào sử dụng | Người thay nếu mô hình mới có sai số thấp hơn | Thay ngay | Tự động thay hoặc từ chối |
+| Giám sát | Người kiểm tra định kỳ | Người kiểm tra định kỳ | Tự động mỗi đêm |
+| Xử lý sự cố | Thủ công | Thủ công | Tự động ở những bước hệ thống hỗ trợ, còn lại do người xử lý |
+
+Quy tắc của người vận hành được viết thành văn bản và khóa trước khi chạy. Nhờ đó, phần huấn luyện và thay mô hình của cả ba quy trình đều phát lại được trên dữ liệu cũ.
+
+**Nhánh phụ.** Bản `scheduled` nhóm đã chạy có sẵn quality gate và shadow, nên không phải Scheduled trong bảng trên. Nhóm giữ bản này làm nhánh phụ:
+
+- Adaptive so với nhánh phụ cho biết tác dụng của **huấn luyện lại theo cảnh báo**.
+- Nhánh phụ so với Scheduled cho biết tác dụng của **kiểm tra trước khi thay mô hình**.
+
+## Kết quả đã có
+
+| Phương án | Served pinball 2018 | MAE 2018 | Served pinball 2019 | MAE 2019 |
+|---|---:|---:|---:|---:|
+| Không huấn luyện lại | 4,022 | **12,34** | 5,087 | 15,54 |
+| Nhánh phụ (lịch 90 ngày, có gate và shadow) | 3,984 | 12,36 | **5,054** | 15,35 |
+| Adaptive MLOps | **3,976** | 12,36 | 5,057 | **15,32** |
+
+*Served pinball là điểm sai số của cả khoảng dự báo và dự báo chính mà người dùng nhận được. MAE là mức lệch trung bình của dự báo chính, tính bằng đơn vị tiểu cầu/ngày. Cả hai càng thấp càng tốt. Năm 2018 chấm 365 ngày, năm 2019 chấm 364 ngày.*
+
+- **Huấn luyện lại theo cảnh báo chưa cho thấy lợi ích.** Năm 2019, Adaptive chênh với nhánh phụ +0,003 served pinball (khoảng tin cậy 95%: −0,027 đến 0,029).
+- **So với không huấn luyện lại, lợi ích nhỏ và không ổn định.** Served pinball chênh −0,046 năm 2018 (−0,109 đến −0,003) và −0,030 năm 2019 (−0,087 đến 0,019). Theo MAE, không huấn luyện lại còn nhỉnh hơn trong năm 2018.
+- **Quality gate chưa loại ứng viên nào.** Cả 11 ứng viên của hai năm đều qua gate. Shadow 14 ngày cũng [còn nhiễu](2026-12-20-bao-cao-tien-do.md).
+
+ML truyền thống với lịch 90 ngày và Scheduled chưa được chạy. Các số trên cũng [cần được đo lại](../bang-chung-can-lam-lai.md) vì hệ thống đã chuyển sang nhận dữ liệu từng ngày.
+
+## Bốn phép đo
+
+### 1. Độ chính xác: MLOps có kém hơn không?
+
+Chỉ số chính là served pinball trên cả năm, giữ như [giao thức 2019](../giao-thuc-2019.md). MAE được báo cáo kèm để dễ hiểu.
+
+Lấy sai số của Adaptive trừ sai số của từng quy trình còn lại, kèm khoảng tin cậy 95% (paired block bootstrap, khối 14 ngày). Adaptive được coi là **không kém hơn** nếu cận trên của khoảng thấp hơn 1% sai số của quy trình được so, tức khoảng 0,05 với số liệu năm 2019.
+
+Mức 1% lấy từ quy tắc nhóm từng dùng để chọn chính sách, chưa có căn cứ từ bệnh viện. Nhóm đã biết kết quả cũ, trong đó Adaptive đạt mức này so với hai phương án ở bảng trên. Vì vậy, lần đo lại không phải là kiểm chứng độc lập.
+
+### 2. An toàn khi thay mô hình: có chặn được mô hình kém không?
+
+**Đây là thí nghiệm chính.** Tại nhiều ngày bắt đầu trong năm, đưa cùng một mô hình mới cho cả ba quy trình và ghi lại quyết định thay hay giữ.
+
+- **Mô hình đưa vào thử:** Ridge vừa huấn luyện, Ridge huấn luyện trên dữ liệu cũ và ba mô hình cây đã có. Ưu tiên mô hình thật. Mô hình bị cố ý làm hỏng, nếu dùng, được báo cáo riêng.
+- **Cách xác định tốt hay kém:** so raw pinball (sai số trước khi hiệu chỉnh khoảng) với mô hình đang dùng trong 90 ngày sau ngày quyết định. Kém hơn trên 5% là mô hình kém. Bằng hoặc tốt hơn là mô hình tốt. Phần ở giữa được báo cáo riêng. Mức 5% bằng dung sai của quality gate hiện tại và chưa có căn cứ từ dữ liệu. Các quy trình không được thấy 90 ngày này khi quyết định.
+
+| Chỉ số | Ý nghĩa |
 |---|---|
-| 1. Dự báo lệch bao nhiêu mỗi ngày? | Sai số tuyệt đối trung bình (MAE), tính bằng đơn vị tiểu cầu/ngày. Báo cáo thêm tổng sai số tuyệt đối theo % tổng nhu cầu (WAPE). |
-| 2. Khi sai nhiều, dự báo thường cao hay thấp? | Tính mức lệch mà khoảng 9 trong 10 ngày không vượt quá (P90). Trong các ngày vượt mức này, đếm số ngày dự báo thấp hơn thực tế. |
-| 3. Có dự báo đúng giờ không? | Trong 365 ngày, đếm riêng số ngày có dự báo chính, chỉ có số dự phòng hoặc không có số nào vào giờ chốt. |
-| 4. Có chặn được lỗi trước khi ảnh hưởng tới người dùng? | Số lỗi bị chặn trên tổng số lỗi đưa vào, tách riêng dữ liệu sai và mô hình kém. Đếm cả báo động giả trong lượt chạy bình thường. |
-| 5. Khôi phục mất bao lâu và tốn bao nhiêu công? | Thời gian trung vị từ lúc xảy ra sự cố đến khi có lại dự báo chính hợp lệ. Ghi riêng số lần chưa khôi phục và số phút công mỗi tháng, kể cả kiểm tra định kỳ. |
+| Tỷ lệ nhận nhầm | Số mô hình kém được đưa vào sử dụng / tổng số mô hình kém |
+| Tỷ lệ từ chối nhầm | Số mô hình tốt bị từ chối / tổng số mô hình tốt |
+| Sai số tăng thêm | Sai số người dùng phải chịu do nhận nhầm, từ chối nhầm hoặc thay chậm |
 
-### Ví dụ màn hình dự báo tối 30/12/2019
+Scheduled không kiểm tra nên chắc chắn nhận mọi mô hình. Phép so có ý nghĩa nhất là Adaptive với ML truyền thống, nơi người vận hành cũng có đánh giá trước khi thay.
 
-> **Dự báo ngày 31/12 · 86 đơn vị tiểu cầu**
->
-> Khoảng tham khảo từ **57 đến 120 đơn vị**.
+Các khoảng 90 ngày chồng lên nhau, nên nhiều ngày bắt đầu không có nghĩa là nhiều quan sát độc lập. Mỗi năm có nhiều nhất bốn khoảng không chồng lấn. Khoảng tin cậy phải tính theo khối thời gian và có thể vẫn rộng. Lượt chạy thử năm 2018 sẽ cho biết có bao nhiêu mô hình thật sự kém. Nếu quá ít, nhóm chỉ mô tả từng trường hợp, không kết luận về tỷ lệ.
 
-| Kết quả đã biết đến hết 30/12 | 28 ngày gần nhất | Từ đầu năm |
-|---|---:|---:|
-| Trung bình mỗi ngày lệch | **27 đơn vị** | **15 đơn vị** |
-| Số ngày lệch hơn 31 đơn vị | **7/28** | **36/363** |
-| Trong số đó, số ngày dự báo thấp hơn thực tế | 4/7 | 26/36 |
+### 3. Xử lý sự cố: khi nào MLOps phục hồi nhanh hơn?
 
-Trong 28 ngày gần nhất, **1 trong 4 ngày** lệch hơn 31 đơn vị, so với khoảng **1 trong 10 ngày** từ đầu năm. Đây là lịch sử sai số. Chưa có căn cứ để cảnh báo rằng dự báo ngày mai sẽ sai nhiều.
+Thời gian phục hồi của cách làm thủ công phụ thuộc vào việc bao lâu có người kiểm tra và xử lý mất bao lâu. Nhóm chưa có số liệu này từ bệnh viện. Thay vì chọn một giá trị, nhóm tính cho nhiều mức:
 
-Mốc 31 đơn vị là P90 làm tròn của 363 ngày có số thực tế đến hết 30/12. Khi đủ dữ liệu, dùng 12 tháng gần nhất làm mốc so sánh.
+- Kiểm tra mỗi ngày, mỗi tuần hoặc mỗi tháng.
+- Xử lý trong 1 giờ, 4 giờ hoặc 1 ngày.
 
-## Ba thí nghiệm và bằng chứng hiện có
+Kết quả là **điểm hòa vốn**: MLOps phục hồi nhanh hơn khi người vận hành cần nhiều hơn bao nhiêu thời gian. Báo cáo kèm số ngày không có dự báo mới.
 
-| Câu hỏi | Kết quả sơ bộ năm 2019 |
+| Sự cố | Hệ thống hiện tại làm gì | Còn cần người? |
+|---|---|---|
+| Lần chạy bị lỗi | Thử lại hai lần, cách nhau 10 giây. Lượt chạy sau bù những ngày còn thiếu. | Có, nếu lỗi kéo dài |
+| Số liệu đến muộn | Điền tạm, vẫn dự báo trong giới hạn số ngày thiếu cho phép | Không, trong giới hạn |
+| Gõ sai nhưng đúng định dạng | **Chưa chặn được.** Trang nhập tay có hỏi lại khi số khác thường, nhưng trang này mặc định tắt. | Có |
+| Số liệu cũ được sửa | Dừng và chờ duyệt | Có |
+| Mô hình đang dùng kém đi | Cảnh báo trên màn hình. Huấn luyện lại nếu nhu cầu thực tế nhiều lần vượt cận trên. | Có, nếu cần quay về mô hình trước |
+
+Cảnh báo hiện chỉ hiển thị trên màn hình, chưa gửi email hay tin nhắn. Khi cần người xử lý, thời gian của MLOps cũng phải tính cả lúc chờ có người mở màn hình.
+
+### 4. Công vận hành: bớt được bao nhiêu thao tác?
+
+Đếm số thao tác thủ công mỗi năm theo hướng dẫn vận hành của từng quy trình, gồm kiểm tra định kỳ, huấn luyện, đánh giá, thay mô hình và xử lý sự cố. Tính cả thao tác mà MLOps vẫn cần người làm.
+
+Chỉ báo cáo số phút nếu có người ngoài nhóm làm thử và được bấm giờ. Công xây dựng và bảo trì hệ thống MLOps được nêu riêng vì đây là chi phí mà hai quy trình kia không có hoặc có ít hơn.
+
+**Khả năng truy vết** được trình bày bằng bảng có hoặc không: tìm được phiên bản dữ liệu của một đêm cũ, tạo lại được dự báo đã phát hành, biết ai đã thay mô hình và vì sao.
+
+## Cách chạy
+
+1. Viết quy tắc cho ML truyền thống và Scheduled, xin giảng viên duyệt.
+2. Chạy thử trên năm 2018 và sửa quy trình nếu cần.
+3. Khóa quy tắc, ngày bắt đầu, danh sách mô hình và cách chấm điểm.
+4. Chạy trên bản sao dữ liệu công khai năm 2019. Giữ nguyên kết quả cũ đã niêm phong.
+5. Báo cáo cả bốn mặt, kể cả những mặt MLOps kém hơn. Không gộp thành một điểm chung.
+
+## Kết luận có thể rút ra
+
+| Nếu kết quả là | Được kết luận |
 |---|---|
-| 1. Mô hình có dự báo sát hơn cách đơn giản? | Trên 364 ngày có số thực tế, MAE của Ridge có xét cảnh báo là **15,32** đơn vị/ngày, so với **15,95** của trung bình 7 ngày hiệu chỉnh theo sai số quá khứ (MA7 + ResQ). |
-| 2. Huấn luyện lại theo cảnh báo có đáng công? | Khi bổ sung cảnh báo vào lịch 90 ngày, MAE giảm từ **15,35 xuống 15,32** và số mô hình ứng viên tăng từ **4 lên 6**. Chưa đo thời gian máy. |
-| 3. MLOps có giảm tác động của sự cố? | **Chưa thực hiện.** Đây là thí nghiệm chính xin ý kiến lần này. |
+| Sai số không kém hơn quá 1% | MLOps giữ được độ chính xác trong mức đã chọn. Không được nói là chính xác hơn. |
+| Nhận nhầm ít hơn ML truyền thống | MLOps an toàn hơn khi thay mô hình, kèm tỷ lệ từ chối nhầm |
+| Nhận nhầm tương đương hoặc nhiều hơn | Chưa chứng minh được lợi ích của quality gate và shadow |
+| Có điểm hòa vốn | MLOps phục hồi nhanh hơn trong điều kiện đã nêu, không phải trong mọi trường hợp |
+| Số thao tác giảm | MLOps giảm công vận hành, kèm chi phí xây dựng và bảo trì |
 
-[Giao thức 2019](../giao-thuc-2019.md) dùng *served pinball loss* làm chỉ số chính. [Kết quả cũ](2026-12-20-bao-cao-tien-do.md) chưa cho thấy khác biệt rõ giữa hai chính sách ở thí nghiệm 2 theo chỉ số này. Các số liệu [cần được đo lại](../bang-chung-can-lam-lai.md) vì hệ thống đã chuyển từ đọc cả tệp sang [nhận dữ liệu từng ngày](../van-hanh.md). Nhóm đã dùng năm 2018 để chọn tham số và đã xem kết quả năm 2019.
+## Giới hạn
 
-## Thiết kế thí nghiệm 3
+- Dữ liệu là của một bệnh viện ở Nam Ninh, Trung Quốc. Kết quả không suy ra được cho bệnh viện khác.
+- Hệ thống được điều chỉnh trên năm 2018, còn năm 2019 đã được xem. Cả hai năm đều không phải dữ liệu kiểm tra độc lập.
+- ML truyền thống là quy tắc do nhóm viết và giảng viên duyệt, không phải quy trình quan sát được tại bệnh viện.
+- Đây là phát lại dữ liệu cũ, chưa có nhân viên bệnh viện sử dụng.
 
-Hai bên dùng cùng mô hình Ridge ban đầu, dữ liệu công khai Zenodo, thời điểm nhận dữ liệu, giờ chốt và lịch trực.
+## Thay đổi so với bản trước
 
-- **ML có người giám sát.** Người vận hành kiểm tra hằng ngày, rà soát chất lượng hằng tuần, huấn luyện lại mỗi 90 ngày và xử lý sự cố theo hướng dẫn.
-- **MLOps.** Hệ thống tự thử lại, cảnh báo, xét huấn luyện lại theo lịch hoặc cảnh báo, kiểm tra chất lượng và chạy thử song song trước khi quyết định thay mô hình.
-
-Mỗi bên chạy **một lượt bình thường và một lượt có sự cố** trên cùng các ngày. Chỉ thay đổi đầu vào hoặc điều kiện vận hành. Giữ riêng số thực tế đã xác minh để chấm điểm.
-
-| Tình huống | Điều cần kiểm tra |
-|---|---|
-| 1. Lần chạy đầu thất bại | Có kịp phát hành dự báo chính trước giờ chốt? Ai phải can thiệp? |
-| 2. Số liệu mới nhất đến muộn một ngày | Đã dùng dữ liệu nào để dự báo? Khi số thực tế đến, có chấm đúng bản đã phát hành? |
-| 3. Một ngày cũ được đính chính | Có duyệt và lưu vết lần sửa? Có giữ nguyên bản dự báo người dùng đã nhận? |
-| 4. Gõ sai một giá trị nhưng đúng định dạng | Có phát hiện trước khi dùng giá trị sai? Nếu để lọt, dự báo lệch thêm bao nhiêu? |
-| 5. Đưa cùng một mô hình kém vào xét thay thế | Có đưa nhầm vào sử dụng? Thử cả ứng viên đạt yêu cầu để phát hiện việc từ chối nhầm. |
-| 6. Yêu cầu dựng lại một đêm cũ | Nếu chỉ biết ngày, có tìm được đúng phiên bản dữ liệu và tái tạo được dự báo đã lưu? Mất bao lâu? |
-
-### Cách chấm điểm
-
-**Chấm con số người dùng có vào giờ chốt.** Bên nào thiếu dự báo chính thì dùng trung bình 7 giá trị thực tế gần nhất đã nhận làm số dự phòng. Giữ nguyên bản đã phát hành kể cả khi chạy bù.
-
-**Tách ngày thiếu dự báo khỏi ngày thiếu số thực tế.** Chỉ so sai số trên những ngày có đủ dữ liệu để chấm ở tất cả các lượt so sánh. Công bố số ngày bị loại và lý do. Ngày 01/03/2019 thiếu số thực tế vẫn được tính khi đánh giá giao đúng giờ.
-
-**So cùng 7 ngày từ khi xảy ra sự cố**, kể cả khi một bên phục hồi sớm. Giả sử chỉ một ngày lệch thêm 14 đơn vị. MAE tăng 2 đơn vị/ngày trong tuần đó nhưng chỉ tăng 0,04 đơn vị/ngày trên 364 ngày.
-
-Với tình huống 1–4, báo cáo MAE trong tuần sự cố và cả năm. Để biết bên nào chịu ảnh hưởng ít hơn, tính riêng cho mỗi bên mức tăng MAE so với cùng tuần ở lượt bình thường rồi so sánh hai mức tăng. Chấm riêng tình huống 5 và 6 theo kết quả xử lý.
-
-### Khi nào có thể kết luận MLOps có ích?
-
-Lấy **MAE của MLOps trừ MAE của đối chứng** trong các tuần sự cố. Ước lượng khoảng tin cậy 95% bằng cách lấy mẫu lại theo từng tuần sự cố ghép cặp (paired block bootstrap).
-
-- Nếu toàn bộ khoảng dưới 0 và tỷ lệ giao dự báo chính đúng giờ không giảm, kết luận MLOps dự báo chính xác hơn trong các tuần đã thử.
-- Nếu toàn bộ khoảng trên 0, MLOps có sai số lớn hơn. Nếu khoảng chứa 0, chưa đủ bằng chứng về khác biệt hay tương đương.
-- Kết luận riêng về giao đúng giờ, chặn lỗi, phục hồi và công vận hành. Nếu tiết kiệm công nhưng dự báo sai nhiều hơn, nêu rõ cả hai mức thay đổi.
-
-### Cần chốt trước khi chạy
-
-- Chọn trước số lần thử, các tuần không chồng lấn và tiêu chí xác định mô hình kém. Giờ chốt, lịch trực và tần suất sự cố là giả định, chưa được bệnh viện xác nhận.
-- Phân biệt thời gian mô phỏng với thời gian đo thực tế. Nếu chỉ mô phỏng thao tác, báo cáo số thao tác thay cho phút công.
-- Trong phụ lục, ghi tỷ lệ ngày có nhu cầu thực tế nằm trong khoảng dự báo 80%, độ rộng trung bình và số ngày có khoảng.
-- Kiểm tra lại việc nhận ngày đến trễ sau 01/03, duyệt dữ liệu sửa rồi quay về bản cũ và khôi phục từ MLflow khi có giá trị không hợp lệ hoặc chỉ số không khớp.
+- **Thêm ML truyền thống.** Bản trước chỉ có hai bên, và bên đối chứng đã tự chạy mỗi tối nên gần với Scheduled hơn.
+- **Bỏ so sánh MAE trong 7 ngày sau sự cố.** Shadow cần 14 ngày có số thực tế, nên việc thay mô hình do sự cố không thể hoàn tất trong 7 ngày. Khác biệt đo được chủ yếu đến từ việc chạy lại và điền số thiếu.
+- **Không dùng độ chính xác để đánh giá sự cố.** Trên năm 2019, thay dự báo của một ngày bằng trung bình 7 ngày chỉ làm sai số tăng trung bình 0,63 đơn vị, trong khi độ lệch chuẩn là 6,4. Theo ước tính sơ bộ, cần khoảng 800 sự cố như vậy mới đủ để phát hiện khác biệt.
+- **Giữ served pinball làm chỉ số chính.** Bản trước chuyển sang MAE sau khi đã có kết quả 2019.
 
 ## Nghiên cứu tham khảo
 
-- [King và cộng sự (2022)](https://www.nature.com/articles/s41746-022-00649-y) báo cáo MAE dự báo nhập viện là 4,0 lượt mỗi 8 giờ, so với 6,5 lượt theo cách bệnh viện đang dùng.
 - [Motamedi và cộng sự (2024)](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0297391) ghi nhận MAE của Lasso lần lượt là 5,15, 5,12 và 5,13 khi huấn luyện lại mỗi 7, 30 và 90 ngày với hai năm dữ liệu tiểu cầu.
 - [Poenaru-Olaru và cộng sự (2025)](https://doi.org/10.1109/ISSRE66568.2025.00047) ghi nhận số lần huấn luyện lại giảm 50–67% khi dựa vào thay đổi phân phối dữ liệu. Tác động lên độ chính xác tùy chuỗi.
 - [Critchfield và cộng sự (1985)](https://pubmed.ncbi.nlm.nih.gov/4061386/) đánh giá cả độ chính xác của dự báo tiểu cầu tự động, công của nhân viên và tỷ lệ tiểu cầu hết hạn.
