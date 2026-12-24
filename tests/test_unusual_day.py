@@ -1,15 +1,19 @@
-"""What policies B and C do before they forecast: the newest value that needs a person."""
+"""What policies B and C do before they forecast: the newest value that needs a person, and weather that a day lacks."""
 
 import json
+import shutil
 
 import numpy as np
 import pandas as pd
 import pytest
 import yaml
-from test_policies import FIRST, LEVELS, RULES, START, day, demand, empty_mlflow, make  # noqa: F401  (fixtures)
+from test_policies import FIRST, LEVELS, RULES, START, day, demand, empty_mlflow, happened, make, nights  # noqa: F401  (fixtures)
 
+from bloodcast.features import build_features
 from bloodcast.ops import entry, policies, received
-from bloodcast.ops.daily import bootstrap, load_context
+from bloodcast.ops.daily import _demand_frame, bootstrap, load_context, run_day
+from bloodcast.sources import SourceData, load
+from bloodcast.validate import DataValidationError, validate
 
 RATIO, LAST = RULES["extreme_value_ratio"], 9
 
@@ -144,3 +148,87 @@ def test_no_level_window_is_refused(make, tmp_path):  # noqa: F811
     open(tmp_path / "t" / "pipe.yaml", "w").write(yaml.safe_dump(pipe))
     with pytest.raises(ValueError, match="level_window"):
         load_context(path)
+
+
+# --- weather ----------------------------------------------------------------------------------------------------------
+WEATHER = ["max_temp", "min_temp", "rainy"]
+
+
+def with_weather(path, lack=()):
+    """Weather that differs on every day, left empty on the days in `lack`."""
+    raw = pd.read_csv(path)
+    raw["MaxTemp"], raw["MinTemp"], raw["rainy"] = 20 + np.arange(len(raw)) / 100, 10 + np.arange(len(raw)) / 100, np.arange(len(raw)) % 2
+    for d in lack:
+        raw.loc[(d - FIRST).days, ["MaxTemp", "MinTemp", "rainy"]] = np.nan
+    raw.to_csv(path, index=False)
+
+
+def weather_config(make, tmp_path, name, lack=(), **pipe_changes):  # noqa: F811
+    path = make.config("scheduled", LAST, name=name)
+    home = tmp_path / name
+    with_weather(home / "data.csv", lack)
+    pipe = yaml.safe_load(open(home / "pipe.yaml"))
+    pipe["features"]["exogenous"] = WEATHER
+    open(home / "pipe.yaml", "w").write(yaml.safe_dump(pipe))
+    return path
+
+
+def test_a_day_without_weather_uses_the_last_day_that_has_it_and_says_so(make, tmp_path, caplog):  # noqa: F811
+    path = weather_config(make, tmp_path, "t", lack=[day(1), day(2)])
+    ctx = load_context(path)
+    ctx.defer_outcomes = True
+    bootstrap(ctx, START)
+    # Only what was known on each evening may be in the record of that evening.
+    nights_seen = []
+    for n in range(5):
+        whole = ctx.data
+        known = whole.exog.index < day(n)
+        ctx.data = SourceData(whole.demand[whole.demand["date"] < day(n)], whole.exog[known])
+        run_day(ctx, day(n))
+        ctx.data = whole
+        nights_seen.append(len(happened(ctx, "weather_filled")))
+    ctx.store.close()
+    filled = [(n, d["day"], d["taken_from"]) for _, n, d in happened(load_context(path), "weather_filled") if d["column"] == "rainy"]
+    assert filled == [(2, "2018-06-02", "2018-06-01"), (3, "2018-06-03", "2018-06-01")] and nights_seen == [0, 0, 3, 6, 6]
+    assert "2018-06-03 has no max_temp: that of 2018-06-01 is used" in caplog.text
+    # Weather of day n is an input of day n + 1. Later weather is used by nobody earlier.
+    frame, whole = ctx.frame, load({"name": "zenodo_platelet", "path": tmp_path / "t" / "data.csv", "start_date": str(FIRST.date())}).exog
+    assert frame.at[day(3), "exog_max_temp"] == frame.at[day(2), "exog_max_temp"] == whole.at[day(0), "max_temp"]
+    assert frame.at[day(4), "exog_max_temp"] == whole.at[day(3), "max_temp"]
+
+
+def test_without_a_policy_missing_weather_still_stops_and_nothing_before_it_always_does():
+    dates = pd.date_range("2020-01-01", periods=4)
+    data = lambda w: SourceData(pd.DataFrame({"date": dates, "series": "s", "y": 1.0}), pd.DataFrame({"t": w}, index=dates))  # noqa: E731
+    gap, first = data([1, np.nan, 3, 4]), data([np.nan, 2, 3, 4])
+    with pytest.raises(DataValidationError, match="1 giá trị rỗng"):
+        validate(gap, ["s"])
+    check = next(c for c in validate(gap, ["s"], exog_filled=True) if c.name == "exog_no_missing")
+    assert (check.level, check.passed) == ("WARNING", False) and "1 được lấy" in check.detail
+    with pytest.raises(DataValidationError):
+        validate(first, ["s"], exog_filled=True)
+
+
+def test_full_weather_gives_byte_identical_frames_and_both_paths_fill_alike(make, tmp_path):  # noqa: F811
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+    import run_policy_study as tool
+
+    features = {"lags": [1, 7], "rolling_windows": [7], "exogenous": WEATHER, **LEVELS}
+    (tmp_path / "h.yaml").write_text("holidays: []\n")
+    for lack in ((), (day(1), day(2)), (day(4),)):
+        path = tmp_path / "data.csv"
+        shutil.copyfile(Path(make.config("scheduled", LAST, name=f"w{len(lack)}{len(str(lack))}")).parent / "data.csv", path)
+        with_weather(path, lack)
+        rows_, source = len(pd.read_csv(path)), {"name": "zenodo_platelet", "path": str(path), "start_date": str(FIRST.date())}
+        raw = load(source)
+        s = {"source": source, "source_rows": rows_, "target_series": "platelet_total", "end": str(day(LAST).date()), "holidays_file": str(tmp_path / "h.yaml"),
+             "fill_from_days_before": 7, "features": features}
+        mine, _ = tool.make_frame(s)
+        loop = _demand_frame(raw, "platelet_total", features)[2].loc[: mine.index[-1]]
+        y = raw.demand[raw.demand["series"] == "platelet_total"].set_index("date")["y"].asfreq("D")
+        as_before = build_features(y, raw.exog, {**features, "holidays": []})
+        for frame in (loop, mine):
+            assert list(frame.columns) == list(as_before.columns) and frame.to_numpy().tobytes() == as_before.to_numpy().tobytes()

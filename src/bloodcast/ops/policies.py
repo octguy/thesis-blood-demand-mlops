@@ -11,9 +11,9 @@ configuration only: the block above, `monitoring` (window and level of the alert
 A missing number is an error, never a default.
 
 Before anything else, a night of `scheduled` or `pool` looks at the newest day the way the person's checklist does (changes
-1 and 2 at the end of the protocol). Demand of 0, or above `extreme_value_ratio` times the usual level of the days
+1, 2 and 6 at the end of the protocol). Demand of 0, or above `extreme_value_ratio` times the usual level of the days
 before it, stops the night until a person corrects the number or confirms it (ops/entry.py). The usual level is the
-`level_window` of the features.
+`level_window` of the features. Weather that a day lacks is taken from the last day that has it, and recorded.
 
 Every decision for day T uses days before T. Days without real demand (`ctx.imputed`) are in no training set and in no
 count. bloodcast.policy computes the same policies from stored forecasts. Only its definition of "equal" is used here, so
@@ -23,6 +23,7 @@ each checks the other.
 from __future__ import annotations
 
 import json
+import logging
 import math
 import time
 from dataclasses import dataclass
@@ -117,11 +118,19 @@ def look_at_newest(ctx, T) -> dict | None:
     return {"day": str(day.date()), "value": value, "level": level, "ratio": ratio, "by": said["entered_by"], "at": said["entered_at"]}
 
 
-def record_inputs(ctx, T, confirmed: dict | None) -> None:
+def record_inputs(ctx, T, news: dict | None, confirmed: dict | None) -> None:
     """What was unusual about the data of this night and did not stop it, inside its transaction."""
     version = ctx.store.get_state()["champion"]
     if confirmed:
         ctx.store.event(T.date(), "value_confirmed", version, **confirmed)
+    columns, came = ctx.pcfg["features"].get("exogenous") or [], [d for k in ("new", "late", "changed") for d in (news or {}).get(k, [])]
+    for column in columns:
+        known = ctx.data.exog[column].dropna().index
+        for day in map(pd.Timestamp, came):
+            if day not in known:
+                used = known[known < day].max()
+                ctx.store.event(T.date(), "weather_filled", version, day=str(day.date()), column=column, taken_from=str(used.date()))
+                logging.getLogger("bloodcast.night").warning("%s has no %s: that of %s is used", day.date(), column, used.date())
 
 
 def lower(a: float, b: float) -> bool:

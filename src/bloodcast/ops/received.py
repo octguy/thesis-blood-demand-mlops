@@ -102,7 +102,7 @@ def merged(source: dict, entries: dict[str, tuple]) -> tuple[bytes, dict[pd.Time
             continue
         if day in rows:
             cells = rows[day].rstrip(b"\r\n").decode().split(",")
-        else:  # the weather is not known here and stays empty; the model does not use it
+        else:  # the weather is not known here and stays empty; a model that uses it gets that of the last day that has it
             marks = {sources.WEEKDAYS[(day.day_of_week + 1) % 7], sources.MONTHS[day.month - 1], f"Y{day.year}"}
             if not marks <= set(names):
                 raise ValueError(f"The data file has no column for the year {day.year}")

@@ -26,13 +26,16 @@ class DataValidationError(Exception):
 
 
 def validate(
-    data: SourceData, series: list[str], max_missing_days: int = 0, through=None, exog_used: bool = True
+    data: SourceData, series: list[str], max_missing_days: int = 0, through=None, exog_used: bool = True,
+    exog_filled: bool = False,
 ) -> list[Check]:
     """max_missing_days: số ngày thiếu tối đa cho phép mỗi chuỗi (sẽ được điền ở bước sau, không chấm điểm).
     Ngày "không biết" (y rỗng, ví dụ ô số lượng trống khi chép sổ) được tính như ngày thiếu.
     Thiếu nhiều hơn mức này thì dừng.
     through: ngày cuối đáng lẽ đã có số; ngày chưa nhận được ở cuối tệp cũng được tính là thiếu.
-    exog_used: False khi cấu hình không dùng biến ngoại sinh nào; ô thời tiết trống (ngày nhập tay) khi đó chỉ ghi nhận."""
+    exog_used: False khi cấu hình không dùng biến ngoại sinh nào; ô thời tiết trống (ngày nhập tay) khi đó chỉ ghi nhận.
+    exog_filled: True khi ô trống được lấy từ ngày gần nhất trước đó có số (giao-thuc-2019-v2.md, thay đổi 6): cũng chỉ
+    ghi nhận, trừ khi trước ô trống chưa có ngày nào có số để lấy."""
     d = data.demand
     checks: list[Check] = []
 
@@ -114,11 +117,13 @@ def validate(
 
     if not data.exog.empty:
         exog_nulls = int(data.exog.isna().sum().sum())
+        nothing_before = int(data.exog.sort_index().ffill().isna().sum().sum())
         add(
             "exog_no_missing",
-            "ERROR" if exog_used else "WARNING",
+            "ERROR" if exog_used and (nothing_before or not exog_filled) else "WARNING",
             exog_nulls == 0,
-            f"{exog_nulls} giá trị rỗng trong biến ngoại sinh",
+            f"{exog_nulls} giá trị rỗng trong biến ngoại sinh"
+            + (f", {exog_nulls - nothing_before} được lấy từ ngày trước đó có số" if exog_used and exog_filled else ""),
         )
 
     failed = [c for c in checks if c.level == "ERROR" and not c.passed]

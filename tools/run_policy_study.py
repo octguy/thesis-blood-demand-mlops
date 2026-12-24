@@ -29,6 +29,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import run_thesis_study as study  # first: it sets the thread limits and the path to src
 
+import numpy as np
 import pandas as pd
 import yaml
 
@@ -247,8 +248,13 @@ def make_frame(s: dict) -> tuple[pd.DataFrame, pd.DatetimeIndex]:
     if y.index[-1] != pd.Timestamp(s["end"]):
         raise SystemExit(f"The source ends on {y.index[-1].date()}, expected {s['end']}")
     missing = y.index[y.isna()]
-    holidays = read(s["holidays_file"])["holidays"]
-    return build_features(y.fillna(y.shift(s["fill_from_days_before"])), raw.exog, {**s["features"], "holidays": holidays}), missing
+    holidays, weather = read(s["holidays_file"])["holidays"], raw.exog.reindex(y.index)
+    for name in s["features"]["exogenous"]:  # a day without weather has that of the last day before it that has it
+        last = np.maximum.accumulate(np.where(weather[name].notna(), np.arange(len(weather)), -1))
+        if last[0] < 0:
+            raise SystemExit(f"The source begins without {name}")
+        weather[name] = weather[name].to_numpy()[last]
+    return build_features(y.fillna(y.shift(s["fill_from_days_before"])), weather, {**s["features"], "holidays": holidays}), missing
 
 
 def forecast(out: Path, name: str, spec: dict, periods: list, frame: pd.DataFrame, missing) -> pd.DataFrame:

@@ -154,7 +154,7 @@ def _wait_no_longer(ctx: Context, T) -> None:
     yesterday = T - pd.Timedelta(days=1)
     try:
         validate(ctx.data, [ctx.target], ctx.pcfg.get("validation", {}).get("max_missing_days", 0), through=yesterday,
-                 exog_used=bool(ctx.pcfg["features"].get("exogenous")))
+                 exog_used=bool(ctx.pcfg["features"].get("exogenous")), exog_filled=bool(ctx.ops.get("policy")))
     except DataValidationError as exc:
         raise DataValidationError(f"Đêm {T.date()}: {exc}") from exc
     ctx.total, ctx.imputed, ctx.frame = _demand_frame(ctx.data, ctx.target, ctx.pcfg["features"], yesterday)
@@ -519,7 +519,7 @@ def load_context(
     data = sources.load(pcfg["source"])
     target = ops["target_series"]
     validate(data, [target], pcfg.get("validation", {}).get("max_missing_days", 0),
-             exog_used=bool(pcfg["features"].get("exogenous")))
+             exog_used=bool(pcfg["features"].get("exogenous")), exog_filled=bool(ops.get("policy")))
     # Feature của ngày T chỉ dùng dữ liệu trước T, nên tính một lần cho cả chuỗi là tương đương
     # với tính lại mỗi đêm (đã kiểm chứng bằng tests/test_features.py).
     total, imputed, frame = _demand_frame(data, target, pcfg["features"])
@@ -1046,7 +1046,7 @@ def _run_day(ctx: Context, T) -> dict:
     news = received.changes(store, digests, expected=y_day)
     received.remember(store, digests, news)
     if ctx.ops.get("policy"):
-        policies.record_inputs(ctx, T, confirmed)
+        policies.record_inputs(ctx, T, news, confirmed)
     # A value that came late or was corrected goes to `actuals`, from which the reported error is taken
     # (store.reported_days). `monitoring` keeps what the night saw, so past alerts and decisions stay as they were.
     rescored = []
