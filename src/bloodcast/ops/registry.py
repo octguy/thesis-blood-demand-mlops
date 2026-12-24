@@ -223,6 +223,9 @@ class Registry:
             self.name, version, "selected_columns", cols_tag
         )
 
+        if "data_dvc_md5" in tags:
+            self.client.set_model_version_tag(self.name, version, "data_dvc_md5", tags["data_dvc_md5"])
+
         self.run_metadata[version] = {
             "experiment_id": run.info.experiment_id,
             "run_id": run.info.run_id,

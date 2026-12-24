@@ -634,6 +634,31 @@ def _abandoned_before(ctx: Context, version: str) -> list[dict]:
     return abandoned
 
 
+def _data_tag(ctx: Context) -> dict:
+    """The DVC version of the data this night uses, when it has one."""
+    return {"data_dvc_md5": ctx.data_version["dvc_md5"]} if ctx.data_version else {}
+
+
+def _identity_tags(ctx: Context) -> dict:
+    """Code, configuration and data that a version comes from."""
+    return {
+        **(ctx.identity or {}),
+        "source_sha256": _file_sha256(ctx.pcfg["source"]["path"]),
+        "git_commit": _git_commit(),
+        "code_sha256": code_sha256(),
+        **_data_tag(ctx),
+    }
+
+
+def _remember_version(ctx: Context, version: str) -> None:
+    if abandoned := _abandoned_before(ctx, version):
+        ctx.store.set_state({"abandoned_versions": abandoned})
+    metadata = ctx.registry.run_metadata.get(version)
+    if metadata:
+        runs = ctx.store.get_state().get("runs", {})
+        ctx.store.set_state({"runs": {**runs, version: metadata}})
+
+
 def _register_evaluated(
     ctx, day, spec, reason, preds, score, champion_score=None, served=None, files=None,
     champion_version=None,
@@ -668,10 +693,7 @@ def _register_evaluated(
             "reason": reason,
             **({"gate_id": gate_id} if gate_id else {}),
             **({"champion_version": champion_version} if champion_version else {}),
-            **(ctx.identity or {}),
-            "source_sha256": _file_sha256(ctx.pcfg["source"]["path"]),
-            "git_commit": _git_commit(),
-            "code_sha256": code_sha256(),
+            **_identity_tags(ctx),
             "evaluation": "initial_validation"
             if champion_score is None
             else "quality_gate",
@@ -682,12 +704,7 @@ def _register_evaluated(
         files,
         dataset_input=evidence.public(ctx),
     )
-    if abandoned := _abandoned_before(ctx, version):
-        ctx.store.set_state({"abandoned_versions": abandoned})
-    metadata = ctx.registry.run_metadata.get(version)
-    if metadata:
-        runs = ctx.store.get_state().get("runs", {})
-        ctx.store.set_state({"runs": {**runs, version: metadata}})
+    _remember_version(ctx, version)
     return version
 
 

@@ -13,6 +13,7 @@ Bảng:
 - alerts:        cảnh báo sinh ra bởi các quy tắc giám sát
 - incident_history: trạng thái cảnh báo đang mở tại thời điểm phát hành từng dự báo
 - model_events:  train, quality gate, chạy shadow, promote, reject, và can thiệp thủ công (rollback, pause, resume)
+                 khi cấu hình có `policy` (ops/policies.py): thêm comparison, proposal, refit_invalid
 - night_runs:    siêu dữ liệu vận hành: mỗi lần chạy một đêm (giờ thật, số giây, ok / failed, lớp lỗi); không ảnh hưởng quyết định nào
 - night_details: đầu vào của mỗi đêm (số dòng nguồn đã thấy, SHA-256 của chúng, ngày vừa nhận, có phải điền không,
                  toàn bộ đặc trưng), hiệu chỉnh và số giây từng bước; ghi trong cùng giao dịch của đêm
