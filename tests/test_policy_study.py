@@ -1,6 +1,7 @@
 """The policy study: where its values come from, what it refuses, and one small whole study on synthetic days."""
 
 import copy
+import json
 import sys
 from pathlib import Path
 
@@ -30,8 +31,8 @@ def stages(tmp_path, monkeypatch):
     monkeypatch.setattr(study, "OUT", tmp_path)
     common = {"study_version": "v2", "data_dvc_md5": IDENTITY["data_dvc_md5"], "starting_model": CHOSEN["starting_model"]}
     numbers = {"alert_level": 3, "shadow_days": 11, "minimum_margin_percent": 2, "gate": "better", "calibration_window_days": 33, "recheck_days": 17, "monitor_days": 19}
-    docs = {"2_selected_models": CHOSEN, "3_selected_cadence": {**common, "chosen_cadence_days": 13},
-            "4_selected_thresholds": {**common, "cadence_days": 13, "thresholds": {k: {"chosen": v} for k, v in numbers.items()}}}
+    docs = {"2_selected_models": CHOSEN, "3_selected_cadence": {**common, "evaluated_on": [CFG["score"]["start"], CFG["score"]["end"]], "windows": CFG["windows"], "chosen_cadence_days": 7},
+            "4_selected_thresholds": {**common, "cadence_days": 7, "period": RULES["period"], "thresholds": {k: {"chosen": v} for k, v in numbers.items()}}}
 
     def save(**changed):
         for name, doc in {**docs, **changed}.items():
@@ -51,8 +52,8 @@ def test_every_value_comes_from_the_stage_that_chose_it(stages, tmp_path, year, 
         assert ops["source_nrows"] == rows and ops["model"]["name"] == CHOSEN["starting_model"]
         assert (ops["initial_validation"]["start"], ops["initial_validation"]["end"]) == (f"{year - 1}-09-11", f"{year - 1}-12-31")
     a, b, c = configs.values()
-    assert a["policy"] == {"kind": "once"} and a["calibration"] is None and b["policy"] == {"kind": "scheduled", "cadence_days": 13}
-    assert {k: v for k, v in c["policy"].items() if k != "models"} == {"kind": "pool", "cadence_days": 13, "comparison_days": 19, "recheck_days": 17, "shadow_days": 11, "margin_percent": 2}
+    assert a["policy"] == {"kind": "once"} and a["calibration"] is None and b["policy"] == {"kind": "scheduled", "cadence_days": 7}
+    assert {k: v for k, v in c["policy"].items() if k != "models"} == {"kind": "pool", "cadence_days": 7, "comparison_days": 19, "recheck_days": 17, "shadow_days": 11, "margin_percent": 2}
     assert c["calibration"] == b["calibration"] == {"window_days": 33, "gamma": 0} and c["monitoring"]["window_days"] == 19
     assert c["monitoring"]["rules"]["upper_misses"] == 3 and "upper_misses" not in a["monitoring"]["rules"] | b["monitoring"]["rules"]
     for name, spec in s["specs"].items():  # the loop fits exactly the models of the study
@@ -62,7 +63,8 @@ def test_every_value_comes_from_the_stage_that_chose_it(stages, tmp_path, year, 
 def test_stages_that_do_not_belong_together_are_refused(stages, tmp_path):
     docs = stages()
     limits, cadence = docs["4_selected_thresholds"], docs["3_selected_cadence"]
-    for changed in ({"4_selected_thresholds": {**limits, "cadence_days": 7}}, {"3_selected_cadence": {**cadence, "data_dvc_md5": "other"}},
+    for changed in ({"4_selected_thresholds": {**limits, "cadence_days": 30}}, {"4_selected_thresholds": {**limits, "period": {"start": "2019-01-01", "end": "2019-12-31"}}},
+                    {"3_selected_cadence": {**cadence, "evaluated_on": ["2019-01-01", "2019-12-31"]}}, {"3_selected_cadence": {**cadence, "data_dvc_md5": "other"}},
                     {"4_selected_thresholds": {**limits, "thresholds": {**limits["thresholds"], "gate": {"chosen": "none"}}}}):
         stages(**changed)
         with pytest.raises(SystemExit):
@@ -86,9 +88,10 @@ def test_refuses_uncommitted_code_and_2019_without_its_tag(monkeypatch):
     answers["status"] = " M src/bloodcast/policy.py"
     with pytest.raises(SystemExit, match="Commit these"):
         tool.check_commit(PLAN, 2018)
-    monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://elsewhere")
-    with pytest.raises(SystemExit, match="MLFLOW_TRACKING_URI"):
-        tool.check_commit(PLAN, 2018)
+    for value in ("http://elsewhere", ""):
+        monkeypatch.setenv("BLOODCAST_STORE_DIR", value)
+        with pytest.raises(SystemExit, match="BLOODCAST_STORE_DIR"):
+            tool.check_commit(PLAN, 2018)
 
 
 def test_a_folder_belongs_to_one_study(tmp_path):
@@ -97,20 +100,30 @@ def test_a_folder_belongs_to_one_study(tmp_path):
     assert len(tool.read(tmp_path / "o" / "study.yaml")["sessions"]) == 2
     with pytest.raises(SystemExit, match="new folder"):
         tool.claim(tmp_path / "o", {"commit": "b"})
+    (tmp_path / "o" / "forecasts").mkdir()
+    (tmp_path / "o" / "study.yaml").unlink()
+    with pytest.raises(SystemExit, match="does not say which study"):
+        tool.claim(tmp_path / "o", {"commit": "b"})
 
 
 def test_differences_are_found_on_their_day():
     days = pd.date_range("2018-01-01", periods=4)
-    table = pd.DataFrame({"model": "a", "alert_open": False, **{c: 1.0 for c in tool.SHOWN}}, index=days)
-    events = pd.DataFrame({"date": [days[2]], "event": ["promote"], "decision": ["switch"]})
-    expected = [{"date": days[1], "event": "shadow start"}, {"date": days[2], "event": "switch"}]
+    table = pd.DataFrame({"model": "a", "alert_open": False, "y_true": 7.0, **{c: 1.0 for c in tool.SHOWN}}, index=days)
+    table.loc[days[0], "y_true"] = np.nan
+    lost = json.dumps({"champion_pinball": 2.0, "challenger_pinball": 1.0})
+    events = pd.DataFrame({"date": [days[1], days[2]], "event": ["comparison", "promote"], "model": ["a", "b"], "decision": ["propose b", "switch"], "details": ['{"scores": {"a": 2.0, "b": 1.0}}', lost]})
+    expected = [{"date": days[1], "event": "comparison", "scores": {"a": 2.0, "b": 1.0}}, {"date": days[1], "event": "shadow start", "candidate": "b"},
+                {"date": days[2], "event": "switch", "candidate": "b", "active_pinball": 2.0, "candidate_pinball": 1.0}]
     find = lambda loop, e=events: tool.differences(loop, e, table, expected, 1e-8)  # noqa: E731
     assert find(table).empty and find(table.assign(raw_lower=1 + 9e-9)).empty
-    for column, value in (("model", "b"), ("alert_open", True), ("served_upper", 1 + 2e-8), ("raw_median", np.nan)):
+    for column, value in (("model", "b"), ("alert_open", True), ("served_upper", 1 + 2e-8), ("raw_median", np.nan), ("y_true", 8.0)):
         loop = table.astype(object)
         loop.loc[days[3], column] = value
         assert find(loop)[["date", "what"]].values.tolist() == [[days[3], column]]
-    assert find(table, events.assign(date=days[3]))["date"].tolist() == [days[2], days[3]]
+    assert find(table, events.assign(date=[days[1], days[3]]))["date"].tolist() == [days[2], days[3]]
+    assert find(table, events.assign(model=["a", "c"]))["loop"].tolist() == ["switch c"]  # another candidate
+    for k, wrong in ((0, '{"scores": {"a": 2.0, "b": 1.1}}'), (1, lost.replace("1.0", "1.1"))):
+        assert find(table, events.assign(details=[wrong if n == k else x for n, x in enumerate(events["details"])]))["what"].tolist() == ["losses of a decision"]
     assert set(find(table.iloc[1:])["date"]) == {days[0]}
 
 
@@ -136,7 +149,7 @@ def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
     alerts = {"window_days": 99, "psi_window_days": 20, "psi_bins": 4, "psi_reference_days": 60, "psi_every_days": 9,
               "rules": {"score_ratio_warning": 9, "coverage_drop": 0.9, "psi_warning": 9, "psi_critical": 99, "upper_misses": 50}}
     return out, {
-        "year": 2018, "start": str(START.date()), "end": str(last.date()), "source_rows": raw_rows, "warm_up_days": 20, "starting_model": "weekly", "cadence_days": 6,
+        "year": 2018, "chosen_on_year": 2019, "start": str(START.date()), "end": str(last.date()), "source_rows": raw_rows, "warm_up_days": 20, "starting_model": "weekly", "cadence_days": 6,
         "alert_level": 2, "miss_window_days": 4, "comparison_days": 5, "recheck_days": 5, "shadow_days": 3, "margin_percent": 1, "calibration_days": 12, "calibration_gamma": 0.0,
         "policies": PLAN["policies"], "comparisons": PLAN["comparisons"], "agreement_tolerance": 1e-8, "max_missing_days": 1, "fill_from_days_before": 7, "still_better_days": 5,
         "bootstrap": {"block_days": 3, "sensitivity_block_days": [2, 4], "draws": 50, "seed": 1}, "quantiles": [0.1, 0.5, 0.9], "average_lookback_days": None,
@@ -174,9 +187,31 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     assert {p.name for p in out.glob("*.csv")} == {f"{n}.csv" for n in ("daily_scores", "metrics", "monthly", "events", "comparisons", "after_switches", "differences")}
     daily = results["daily_scores"].set_index(["policy", "date"])
     assert daily.loc[("A", day(15)), "y_true"] == 150 + 6 * 14 and np.isnan(daily.loc[("C", day(3)), "pinball"])
-    assert len(results["after_switches"]) == metrics.loc["C", "switches"]
+    after, gain = results["after_switches"], results["comparisons"].set_index(["policy", "against"])["gain"]
+    assert len(after) == metrics.loc["C", "switches"] and after["full_period"].all() and after["still_better"].notna().all()
+    assert gain["C", "A"] == pytest.approx(metrics.loc["A", "pinball"] - metrics.loc["C", "pinball"]) and gain["C", "A"] > 0
+    assert 1 <= metrics.loc["C", "alerts"] <= metrics.loc["C", "alert_days"] and set(metrics.loc[list("ABC"), "abandoned_versions"]) == {0}
+
+    switch = {"event": "switch", "date": day(14), "candidate": "last", "active": "weekly"}
+    assert tool.after_switches([switch], s, out, [])["still_better"].tolist() == [None]  # two days left of five
+
+    pool = {m: study.read_forecasts(out / "forecasts" / f"{m}.csv") for m in s["specs"]}
+    fixed = study.read_forecasts(out / "forecasts" / "weekly-once.csv")
+    score = lambda f: round(study.daily_loss(f.loc[s["start"] :], s["quantiles"]).mean(), tool.STORED_DECIMALS)  # noqa: E731
+    trials = pd.DataFrame([*({"model": m, "window": 6, "pinball": score(f)} for m, f in pool.items()), {"model": "weekly", "window": 0, "pinball": score(fixed)}])
+    monkeypatch.setattr(study, "OUT", out)
+    trials.to_csv(out / "3_cadence_trials.csv", index=False)
+    tool.reconcile(pool, fixed, s)
+    trials.assign(pinball=trials["pinball"] + 1e-5).to_csv(out / "3_cadence_trials.csv", index=False)
+    with pytest.raises(SystemExit, match="in step 3"):
+        tool.reconcile(pool, fixed, s)
+    (out / "3_cadence_trials.csv").unlink()
 
     monkeypatch.setattr(flows.night, "fn", lambda *a: pytest.fail("a finished policy ran again"))
+    spoiled, kept = out / "forecasts" / "ma7.csv", (out / "forecasts" / "ma7.csv").read_text()
+    study.read_forecasts(spoiled).assign(y_true=9876.0).to_csv(spoiled, index_label="date")
+    assert tool.run_study(out, s)["metrics"]["pinball"].tolist() == results["metrics"]["pinball"].tolist()  # demand comes from the source
+    spoiled.write_text(kept)
     path = out / "forecasts" / "weekly.csv"
     f = study.read_forecasts(path)
     f.loc[day(1), 0.9] += 1e-6
