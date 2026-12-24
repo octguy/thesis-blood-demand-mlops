@@ -872,8 +872,8 @@ def test_the_real_settings_name_what_the_study_uses():
         assert tried.pop((m, "learning_rate")) == [{"learning_rate": 0.02, trees: count}, {"learning_rate": 0.01, trees: count}, {"learning_rate": 0.01, trees: 2 * count}]
         assert tried.pop((m, leaves)) == [{leaves: now}, {leaves: further}]
     assert tried == {} and len(extra.tree_tests(ctx)) == 9 + 6
-    assert extra.planned(ctx) == {"trees": 27, "missing day": 2, "alerts": 7, "trees, look at 2018": 27, "tree seeds": 54, "start of the schedule": 2, "quantile weights": 4, "alert on the upper bound": 1, "weekly win rate": 8, "weekly win rate against the upper bound": 7}
-    assert extra.chance(ctx).startswith("36 comparisons can change a value") and {*RULE["edges"]["settled"]} == {"extreme_value_ratio", "medium_lags"}
+    assert extra.planned(ctx) == {"trees": 29, "missing day": 2, "alerts": 7, "trees, look at 2018": 29, "tree seeds": 54, "start of the schedule": 2, "quantile weights": 4, "alert on the upper bound": 1, "weekly win rate": 8, "weekly win rate against the upper bound": 7}
+    assert extra.chance(ctx).startswith("38 comparisons can change a value") and {*RULE["edges"]["settled"]} == {"extreme_value_ratio", "medium_lags"}
     assert RULE["missing_day"]["current"] == PLAN["fill_from_days_before"] and RULE["trees"]["seeds"] == BASIS["statistics"]["seeds"]
     names = {"hist_gbdt.max_leaf_nodes", "alert_level", "cadence_days", *BASIS["foundation"], *BASIS["statistics"], *BASIS["checks"], "development_refit_days"}
     assert {x for v in RULE["edges"].values() for x in v} <= names

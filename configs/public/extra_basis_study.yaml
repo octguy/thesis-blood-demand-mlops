@@ -3,7 +3,8 @@
 
 trees:                          # G.1: mỗi lần đổi một thông số của một mô hình cây; mức đang dùng nằm ở thesis_study.yaml
   settings:
-    least_in_a_leaf: {parameter: {hist_gbdt: min_samples_leaf, lightgbm: min_child_samples, xgboost: min_child_weight}, options: [5, 10, 20, 40]}
+    least_in_a_leaf: {parameter: {hist_gbdt: min_samples_leaf, lightgbm: min_child_samples}, options: [5, 10, 20, 40]}
+    least_in_a_leaf_xgboost: {parameter: {xgboost: min_child_weight}, options: [1, 2, 5, 10, 20, 40]}   # K, điểm 19: mức đang dùng là 5, nằm ở đầu danh sách cũ
     l2_penalty:      {parameter: {hist_gbdt: l2_regularization, lightgbm: reg_lambda, xgboost: reg_lambda}, options: [0, 1, 5, 20]}   # 0 = không phạt
   next_values:                  # K: bước 2 chọn mức ở đầu danh sách, nên thử thêm mức kế tiếp; mức đang dùng đọc từ 2_selected_models.yaml
     hist_gbdt: {learning_rate: 0.01, max_leaf_nodes: 2}
