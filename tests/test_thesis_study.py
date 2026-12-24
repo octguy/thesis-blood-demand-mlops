@@ -222,6 +222,22 @@ def test_choose_cadence_ties_and_an_interval_below_zero():
     assert study.choose_cadence(rows)[1]["window"] == 30  # evidence of being better is not evidence of being worse
 
 
+def test_cadence_labels_say_what_the_interval_says():
+    best = {"window": 7}
+    row = lambda low, high, window=30: {"window": window, "best_gain_low": low, "best_gain_high": high}  # noqa: E731
+    chosen = row(-0.2, 0.1, 90)
+    label = lambda r, starting=True: study.cadence_outcome(r, best, chosen, starting)  # noqa: E731
+    assert label(chosen) == "chosen cadence (coarsest not clearly worse than best)" and label(best) == "lowest pinball, finer than chosen"
+    below = row(-0.2, -0.1)
+    assert label(below) == "interval wholly below 0 against best, finer than chosen"
+    assert label(below, False) == "reference · interval wholly below 0 against model best"
+    assert study.cadence_outcome(below, best, below, True) == "chosen cadence (coarsest not clearly worse than best; interval wholly below 0)"
+    assert label(row(0.1, 0.2)) == "clearly worse than best" and label(row(-0.1, 0.2)) == "not told apart from best, finer than chosen"
+    assert label(row(0.1, 0.2), False) == "reference · clearly worse than model best" and label(row(-0.1, 0.2), False) == "reference · not told apart from model best"
+    assert label(row(-0.2, -0.1, 0)) == "no retrain reference" and label(row(-0.2, -0.1, 0), False) == "reference · no retrain"
+    assert study.cadence_outcome(best, best, best, True) == "chosen cadence (lowest pinball)" and label(best, False) == "reference · lowest pinball"
+
+
 def test_cadence_reason_says_what_the_numbers_say():
     best = {"window": 7, "pinball": 3.9, "fits": 53, "vs_no_retrain_gain": 0.1, "vs_no_retrain_gain_pct": 2.5, "vs_no_retrain_gain_low": 0.02, "vs_no_retrain_gain_high": 0.2}
     none = {"pinball": 4.0}

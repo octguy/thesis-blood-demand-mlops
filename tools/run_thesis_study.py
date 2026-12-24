@@ -177,14 +177,20 @@ def score(f: pd.DataFrame, quantiles) -> dict:
     }
 
 
+def resampled_means(values: pd.Series, block: int, draws: int, seed: int) -> np.ndarray:
+    """Means of the resampled series, one per draw. The same days, block and seed give the same draws of days for any
+    series, so two calls are paired. Drawn in portions, which changes the memory used and not one digit of the result."""
+    rng, portion = np.random.default_rng(seed), 1000
+    return np.concatenate([values.to_numpy()[contiguous_block_indices(values.index, block, min(portion, draws - done), rng)].mean(axis=1) for done in range(0, draws, portion)])
+
+
 def compare(reference: pd.Series, candidate: pd.Series, boot: dict) -> dict:
     """Pinball saved by the candidate per day (positive is better), with 95% intervals from paired blocks of days."""
     if not reference.index.equals(candidate.index):
         raise ValueError("Both forecasts must cover the same days")
     saved, out = reference - candidate, {}
     for block in (boot["block_days"], *boot["sensitivity_block_days"]):
-        rows = contiguous_block_indices(saved.index, block, boot["draws"], np.random.default_rng(boot["seed"]))
-        low, high = np.quantile(saved.to_numpy()[rows].mean(axis=1), [0.025, 0.975])
+        low, high = np.quantile(resampled_means(saved, block, boot["draws"], boot["seed"]), [0.025, 0.975])
         suffix = "" if block == boot["block_days"] else f"_block{block}"
         out |= {f"gain_low{suffix}": float(low), f"gain_high{suffix}": float(high)}
     return {"gain": float(saved.mean()), "gain_pct": float(100 * saved.mean() / reference.mean()), **out}
@@ -248,6 +254,21 @@ def cadence_reason(model: str, chosen: dict, best: dict, no_retrain: dict | None
     return text
 
 
+def cadence_outcome(row: dict, best: dict, chosen: dict, starting: bool) -> str:
+    """Label of one cadence. An interval wholly below zero is not 'not told apart': resampled, that cadence lost less."""
+    against = "clearly worse than" if row.get("best_gain_low", 0) > 0 else "interval wholly below 0 against" if row.get("best_gain_high", 0) < 0 else "not told apart from"
+    if not starting:
+        return "reference · " + ("no retrain" if row["window"] == 0 else "lowest pinball" if row is best else f"{against} model best")
+    if row is chosen:
+        why = "lowest pinball" if row is best else "coarsest not clearly worse than best" + ("; interval wholly below 0" if against.startswith("interval") else "")
+        return f"chosen cadence ({why})"
+    if row is best:
+        return "lowest pinball, finer than chosen"
+    if row["window"] == 0:
+        return "no retrain reference"
+    return f"{against} best" + ("" if against.startswith("clearly") else ", finer than chosen")
+
+
 def check_model_stage(doc: dict, identity: dict, cfg: dict) -> None:
     """Refuse a model selection made by another study, on other data or on other days."""
     expected = {"study_version": cfg.get("study_version"), "data_dvc_md5": identity["data_dvc_md5"],
@@ -257,6 +278,19 @@ def check_model_stage(doc: dict, identity: dict, cfg: dict) -> None:
         raise SystemExit("2_selected_models.yaml does not belong to this study: " + "; ".join(wrong))
     if doc["starting_model"] not in doc["pool"] or set(doc["pool"]) != set(cfg["models"]):
         raise SystemExit("The model stage must be finished for every model first")
+
+
+def check_cadence_stage(doc: dict, identity: dict, cfg: dict, model_doc: dict) -> int:
+    """Refuse a cadence chosen by another study, on other data, days, windows or starting model. Returns the cadence."""
+    expected = {"study_version": cfg.get("study_version"), "data_dvc_md5": identity["data_dvc_md5"], "evaluated_on": [cfg["score"]["start"], cfg["score"]["end"]],
+                "starting_model": model_doc["starting_model"], "windows": cfg["windows"]}
+    wrong = [f"{k}: {doc.get(k)!r}, expected {v!r}" for k, v in expected.items() if doc.get(k) != v]
+    days = doc.get("chosen_cadence_days")
+    if days not in [w for w in cfg["windows"] if w > 0]:
+        wrong.append(f"chosen_cadence_days: {days!r}, expected a retraining cadence among {cfg['windows']}")
+    if wrong:
+        raise SystemExit("3_selected_cadence.yaml does not belong to this study: " + "; ".join(wrong))
+    return days
 
 
 # --- MLflow ---------------------------------------------------------------------------------------------------------
@@ -699,28 +733,7 @@ def stage_cadence(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
 
         best_m, chosen_m = choose_cadence(m_rows)
         for r in m_rows:
-            if m == starting_model:
-                if r is chosen_m and r is best_m:
-                    r["outcome"] = "chosen cadence (lowest pinball)"
-                elif r is chosen_m:
-                    r["outcome"] = "chosen cadence (coarsest not clearly worse than best)"
-                elif r is best_m:
-                    r["outcome"] = "lowest pinball, finer than chosen"
-                elif r["window"] == 0:
-                    r["outcome"] = "no retrain reference"
-                elif r["best_gain_low"] > 0:
-                    r["outcome"] = "clearly worse than best"
-                else:
-                    r["outcome"] = "not told apart from best, finer than chosen"
-            else:
-                if r["window"] == 0:
-                    r["outcome"] = "reference · no retrain"
-                elif r is best_m:
-                    r["outcome"] = "reference · lowest pinball"
-                elif r["best_gain_low"] > 0:
-                    r["outcome"] = "reference · clearly worse than model best"
-                else:
-                    r["outcome"] = "reference · not told apart from model best"
+            r["outcome"] = cadence_outcome(r, best_m, chosen_m, m == starting_model)
             book.close(r["run_id"], {"outcome": r["outcome"]}, comparisons[r["window"]])
             all_rows.append(r)
 
