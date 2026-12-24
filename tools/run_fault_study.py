@@ -13,25 +13,35 @@ hashed before and after. Public Zenodo data only, from committed code only; 2019
    keeps a hash of everything a later night reads (`memory`).
 2. Cases. Each starts from its snapshot and goes on, one evening at a time, with the data file as it stood that evening.
    - B and C are the nightly loop itself. When it stops, the person corrects the row and runs the night again the same
-     evening. A fault it does not notice stays in the file. That case is run a second time with a person who goes through
-     the checklist every Monday.
-   - A is `traditional_night` below: one script, one saved model, no check, no DVC, no catching up. If it ends in an error
-     there is no forecast, and that is a result. The person corrects at the next daily, weekly or monthly check.
+     evening. Only the data check that belongs to the injected fault, for the injected day, is a detection
+     (`is_the_fault`); a stop about real data is answered as in the clean run, and any other error ends the study.
+     A fault the loop does not notice stays in the file. That case is run a second time with a person who goes through
+     the checklist every Monday, corrects the row and makes the forecast of that Monday again with
+     tools/restore_night.py: the loop itself never runs a day twice.
+   - A is `traditional_night` below: one script, one saved model, no check, no DVC, no catching up. The one error a fault
+     can cause in it is the loader's, when rows entered twice move over the end of a month: then there is no forecast, and
+     that is a result. The person corrects at the next daily, weekly or monthly check.
+   - The person sees the file as it is and never the right one. A day on the checklist is held against its source, so a
+     wrong number is found there also when the real one is on the list too.
    - Outage: the night runs in a child process, which is killed after the model has forecast and before anything is
      committed. The run of the next evening takes place as scheduled.
    A check takes place in the morning (protocol, change 4), so it sees the rows up to the day before and the forecast
    that was made the evening before.
 3. How long a case is followed: until the memory equals that of the pass on the same evening, because equal memory and
-   equal data make every later night equal. Otherwise until the horizon: the longest look-back of any input, window or
-   interval in the study's settings. Past it the wrong value can only live on in a model that was fitted on it.
-   Recovery is counted in two ways: `recovery_days` until every later forecast followed is right, `days_to_first_right`
-   until the first right one. They differ when a corrected number still has an effect weeks later.
-4. Tables: cases.csv (one row per case and kind of check), wrong_days.csv (every forecast that was wrong or missing),
+   equal data make every later night equal; otherwise to the end of the year, and then it is "chưa khôi phục đến hết năm".
+   For a recovered case `recovery_days` counts to the last wrong forecast, `days_to_first_right` to the first right one.
+   They differ when a corrected number still has an effect weeks later.
+4. Manual work. Only actions that the fault causes are counted per case: looking when the system stops, correcting, running
+   again, confirming a real day that the fault made look unusual. The routine checks of A take place with or without a
+   fault. They are counted for the whole year, in a column of their own, and never added to the others.
+5. Tables: cases.csv (one row per case and kind of check), wrong_days.csv (every forecast that was wrong or missing),
    summary.csv (per policy, check and fault).
-5. Evidence for the table "Tiêu chí đạt" of the protocol: faults.csv (one row per injected fault, with the main check of
-   A), outages.csv (the store after each killed night), false_stops.csv, nights.csv (last training day of every night),
-   restored.csv (a night made again from its DVC version) and criteria.csv, which says passed or failed only where the
-   protocol says "Đạt" and gives counts where it says "Báo". study.yaml holds commit, data version and every setting.
+6. Evidence for the table "Tiêu chí đạt" of the protocol: faults.csv (one row per injected fault, with the main check of
+   A), outages.csv (the whole store after each killed night against the moment before it, and after catching up against the
+   clean run), false_stops.csv, nights.csv (last training day of every night), restored.csv (a night made again from its
+   DVC version) and criteria.csv, which says passed or failed only where the protocol says "Đạt" and gives counts where it
+   says "Báo". If a month, an outage or a night is missing or there twice, it says "incomplete" and judges nothing.
+   study.yaml holds commit, data version and every setting.
 
 A session that was stopped goes on where it stopped. Copies are deleted as soon as their cases are finished.
 """
@@ -49,6 +59,9 @@ import shutil
 import signal
 import sqlite3
 import sys
+import tempfile
+import traceback
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -59,6 +72,7 @@ import run_policy_study as nightly  # first: it sets the thread limits and the p
 
 import numpy as np
 import pandas as pd
+import restore_night
 import yaml
 
 from bloodcast import sources
@@ -75,6 +89,8 @@ OUTAGE = "outage"
 CHECKS = {"daily": lambda day: True, "weekly": lambda day: day.day_name() == "Monday", "monthly": lambda day: day.is_month_start}
 SYSTEM = "system"  # B and C: a person looks only when the system stops
 ONE_DAY = pd.Timedelta(days=1)
+WEEK = len(sources.WEEKDAYS) * ONE_DAY
+NOT_RECOVERED = "chưa khôi phục đến hết năm"
 
 
 # --- the data file, evening by evening ------------------------------------------------------------------------------
@@ -289,11 +305,13 @@ def extra_pass(work: Path, name: str, original: Path, s: dict, feed: Feed, wante
         write(log, json.dumps(kept))
         if wanted.get(day):  # `day` has a forecast and its number has not come in yet
             copy_home(home, work / "snapshots" / f"{day.date()}-{name}")
+        if day - 2 * ONE_DAY in wanted:  # the evening on which an outage has been made up for
+            write(work / f"store-{name}-{day.date()}.json", json.dumps(store_content(config, same_run=False)))
 
     done = state["last_run_day"] and pd.Timestamp(state["last_run_day"])
     if done and str(done.date()) not in kept:  # stopped between the night and its record
         remember(done)
-    elif done and wanted.get(done) and not (work / "snapshots" / f"{done.date()}-{name}").exists():
+    elif done and (wanted.get(done) and not (work / "snapshots" / f"{done.date()}-{name}").exists() or done - 2 * ONE_DAY in wanted):
         remember(done)
     for day in pd.date_range(done + ONE_DAY if done else begins, ends):
         (home / "data.csv").write_bytes(feed.evening(day - ONE_DAY))
@@ -370,19 +388,66 @@ def killed(target, place_: Path, day: pd.Timestamp) -> None:
         raise RuntimeError(f"The night of {day.date()} was not killed (exit status {child.exitcode})")
 
 
-def left_behind(config: Path) -> dict[str, int]:
-    """Records of the store that a killed night may have left half-made or made twice."""
+# The two records the loop keeps of attempts that came to nothing. Everything else in the store is compared.
+ATTEMPT_LOG, LOST_FITS = "night_runs", "abandoned_versions"
+# Clock readings, random ids and folder names (the hashed configurations hold them): two runs of the same night never share them.
+OWN = {"recorded_at", "issued_at", "trace_id", "flow_run_id", "mlflow_run_id", "run_id", "experiment_id", "at", "step_seconds", "fit_seconds", "warm_up_seconds", "config_sha256", "pipeline_config_sha256", "path", "entered_at"}
+VERSIONS = {"model_version", "version", "champion", "challenger", "replaced", "initial_version"}
+
+
+def store_content(config: Path, same_run: bool) -> dict[str, list[str]]:
+    """Every row of every table of the store, and what people said (entries.db), as sorted text. Left out: the log of
+    attempts. `same_run`: to be held against the same store at another moment, so nothing else is left out. Otherwise two
+    runs are compared: the fields of OWN are dropped, and a model goes by its name, training day and data, because the
+    numbers of versions also count fits of nights that were lost."""
+    def rows(path, only=None):
+        with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as con:
+            con.row_factory = sqlite3.Row
+            names = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'") if r[0] != ATTEMPT_LOG and (only is None or r[0] in only)]
+            return {name: [dict(r) for r in con.execute(f'SELECT * FROM "{name}"')] for name in names}
+
+    tables = rows(store_path(config))
+    if (log := received.folder(store_path(config)) / "entries.db").exists():
+        tables |= rows(log, only=("entries",))  # its table `reads` is the log of attempts of the data file
+    if same_run:
+        return {name: sorted(json.dumps(r, sort_keys=True, default=lambda v: hashlib.sha256(v).hexdigest()) for r in found) for name, found in tables.items()}
+    learned = {v: r["as_of"] for v, r in nightly.store_state(config)["runs"].items()}
+    models = {r["model_version"]: "{model} {day} {data_dvc_md5}".format(day=learned[r["model_version"]], **json.loads(r["details"])) for r in tables["model_events"] if r["event"] == "train"}
+
+    def plain(value, key=None):
+        if isinstance(value, str) and value[:1] in ("{", "["):
+            value = json.loads(value)
+        if isinstance(value, dict):
+            return {models.get(k, k) if key == "runs" else k: plain(v, k) for k, v in value.items() if k not in OWN}
+        if isinstance(value, list):
+            return [plain(v) for v in value]
+        if isinstance(value, bytes):
+            return hashlib.sha256(value).hexdigest()
+        return models.get(value, value) if key in VERSIONS else value
+
+    tables["state"] = [{"key": r["key"], "value": plain({r["key"]: json.loads(r["value"])})} for r in tables["state"] if r["key"] != LOST_FITS]
+    return {name: sorted(json.dumps(plain(r), sort_keys=True, ensure_ascii=False) for r in found) for name, found in tables.items()}
+
+
+def store_differences(mine: dict[str, list[str]], theirs: dict[str, list[str]]) -> str:
+    """The rows that only one of the two has, by table. A row that is there twice counts twice. Empty when they are equal."""
+    found = []
+    for name in sorted(mine.keys() | theirs.keys()):
+        a, b = Counter(mine.get(name, [])), Counter(theirs.get(name, []))
+        if a != b or (name in mine) != (name in theirs):
+            found.append(f"{name}: {(a - b).total()} too many, {(b - a).total()} missing, e.g. {next(iter((a - b) + (b - a)), '')[:200]}")
+    return "; ".join(found)
+
+
+def attempts(config: Path) -> dict[str, int]:
+    """What a killed night leaves on purpose or outside the store: its line in the log, and its fits in MLflow."""
     def count(sql):
         return nightly.query(config, sql)[0]["n"]
 
-    last = nightly.store_state(config)["last_run_day"]
     with contextlib.closing(sqlite3.connect(f"file:{config.parent / 'mlflow.db'}?mode=ro", uri=True)) as con:
         versions = con.execute("SELECT COUNT(*) FROM model_versions").fetchone()[0]
         running = con.execute("SELECT COUNT(*) FROM runs WHERE status = 'RUNNING'").fetchone()[0]
     return {
-        "half_made": count(f"SELECT COUNT(*) AS n FROM forecasts WHERE target_date > '{last}'") + count("SELECT COUNT(*) AS n FROM forecasts f WHERE NOT EXISTS (SELECT 1 FROM night_details d WHERE d.forecast_date = f.target_date)"),
-        "twice": count("SELECT COUNT(*) AS n FROM (SELECT 1 FROM model_events GROUP BY date, event, model_version, details HAVING COUNT(*) > 1)")
-        + count("SELECT COUNT(*) AS n FROM (SELECT 1 FROM night_runs WHERE status = 'ok' GROUP BY forecast_date HAVING COUNT(*) > 1)"),
         "unfinished_attempts": count("SELECT COUNT(*) AS n FROM night_runs WHERE status IN ('started', 'interrupted')"),
         "mlflow_left_over": running + versions - count("SELECT COUNT(*) AS n FROM model_events WHERE event = 'train'"),
     }
@@ -393,43 +458,70 @@ def difference(shown, clean) -> float:
     return float(np.abs(np.asarray(shown, dtype=float) - np.asarray(clean, dtype=float)).max())
 
 
+def loader_refused(error: Exception) -> bool:
+    """The loader read rows as days of another month or year than they say. Its own code raised that, not a bug elsewhere."""
+    raised_in = [frame.filename for frame in traceback.extract_tb(error.__traceback__)][-1:]
+    return isinstance(error, ValueError) and "tháng/năm" in str(error) and raised_in == [sources.__file__]
+
+
+def is_the_fault(error: Exception, fault: str, day: pd.Timestamp) -> bool:
+    """Did the data check for this fault stop the night, about this day? Nothing else is a detection."""
+    if fault == MISSING:
+        return isinstance(error, policies.UnknownDays) and day in error.days
+    if fault == TWICE:  # the second row is read as the same weekday of the next week, which may be in the next month
+        return isinstance(error, received.LaterRow) and day + WEEK in error.days or loader_refused(error) and str((day + WEEK).date()) in str(error)
+    if fault == NEGATIVE:  # the check names no day; the original file has no negative number, or the clean run had stopped
+        return isinstance(error, DataValidationError) and failed_checks(error) == ["non_negative"]
+    return isinstance(error, policies.UnusualValue) and error.day == day and (error.value == 0) == (fault == ZERO)
+
+
+def failed_checks(error: Exception) -> list[str]:
+    return [line[2:].split(":")[0].split("[")[0] for line in str(error).splitlines() if line.startswith("- ")]
+
+
 class Case:
     """What happened to one fault under one policy, evening by evening."""
 
     def __init__(self, s: dict, feed: Feed, clean: pd.DataFrame, policy: str, check: str, fault: str, day: pd.Timestamp):
         self.s, self.feed, self.clean, self.policy, self.check, self.fault, self.day = s, feed, clean, policy, check, fault, day
         self.in_file = fault != OUTAGE
-        self.last = min(day + pd.Timedelta(days=horizon(s)), pd.Timestamp(s["end"]))
+        self.last = pd.Timestamp(s["end"])
         self.detected_on = self.detected_by = self.corrected_on = self.next_day = self.same_again = None
+        self.blocked = None if fault == OUTAGE else False  # did the system stop before the next forecast was out?
+        self.again = None  # difference between the forecast made again after the correction and the clean one
         self.work = dict.fromkeys(("checks", "corrections", "reruns"), 0)
+        self.routine = 0  # checks that took place while the fault was there, with or without it
         self.confirmed = set()  # real days that look unusual in this case and did not in the clean run
         self.days, self.nights, self.extra = [], 0, {}
 
     def file(self, evening: pd.Timestamp) -> bytes:
         return self.feed.evening(evening, self.day if self.in_file else None, self.fault)
 
-    def found(self, today: pd.Timestamp, how: str, checked: bool = True) -> None:
+    def found(self, today: pd.Timestamp, how: str) -> None:
         """The person knows, corrects the row if it is wrong and runs the night again, all on the same day."""
         self.detected_on, self.detected_by = today, how
-        self.work["checks"] += checked
         self.work["reruns"] += 1
         if self.in_file:
             self.work["corrections"] += 1
             self.in_file, self.corrected_on = False, today
 
     def look(self, today: pd.Timestamp, has_forecast: bool) -> bool:
-        """The checklist on the morning of `today`. True if the person found the fault."""
+        """The checklist on the morning of `today`, from the file at hand only. The person holds every day on the list
+        against its source, so they find the fault if its day is there for whatever reason. True if they found it."""
         yesterday = today - ONE_DAY
-        new = checklist(self.file(yesterday), yesterday, self.s) - checklist(self.feed.evening(yesterday), yesterday, self.s)
-        about = sorted(kind for kind, d in new if d == self.day)
+        self.routine += 1
+        listed = checklist(self.file(yesterday), yesterday, self.s)
+        about = sorted(kind for kind, d in listed if self.in_file and d == self.day)
         if not has_forecast:
             about.append("no forecast")
-        self.confirmed |= {d for _, d in new if d != self.day}
-        if not about:
-            self.work["checks"] += 1
-            return False
-        self.found(today, "checklist: " + ", ".join(about))
-        return True
+        # Our own count, not what the person knows: right numbers that are on the list only because of the fault.
+        self.confirmed |= {d for _, d in listed - checklist(self.feed.evening(yesterday), yesterday, self.s) if d != self.day}
+        if about:
+            self.found(today, "checklist: " + ", ".join(about))
+        return bool(about)
+
+    def made_again(self, day: pd.Timestamp, shown: list[float]) -> None:
+        self.again = difference(shown, self.clean.loc[day])
 
     def issued(self, day: pd.Timestamp, shown: list[float] | None, why: str = "") -> bool:
         """Record what was there for `day` on the evening before it. True if it is the forecast of the clean run."""
@@ -445,50 +537,54 @@ class Case:
 
     def result(self) -> dict:
         t = pd.DataFrame(self.days).assign(date=lambda x: pd.to_datetime(x["date"]))
-        bad = t[t["status"] != "right"]
-        known = self.detected_on is not None
-        # The next scheduled evening ends an outage by itself; a wrong number in the file never leaves by itself.
+        bad, first = t[t["status"] != "right"], t["date"].iloc[0]
+        # An outage is over with the next scheduled evening. A wrong number in the file never leaves by itself.
         over = self.fault == OUTAGE or self.corrected_on is not None
         recovery = back = None
-        if over and bad.empty:
-            recovery = 0
-        elif over:
-            right = t[(t["date"] > bad["date"].iloc[0]) & (t["status"] == "right")]["date"]
-            back = (right.iloc[0] - bad["date"].iloc[0]).days if len(right) else None
-            if bad["date"].iloc[-1] < t["date"].iloc[-1]:
-                recovery = (bad["date"].iloc[-1] + ONE_DAY - bad["date"].iloc[0]).days
+        if self.same_again is not None:  # everything the policy remembers is that of the clean run again
+            recovery = (bad["date"].iloc[-1] + ONE_DAY - bad["date"].iloc[0]).days if len(bad) else 0
+        if over:
+            right = t[(t["date"] > bad["date"].iloc[0]) & (t["status"] == "right")]["date"] if len(bad) else t["date"].iloc[:1]
+            back = None if right.empty else (right.iloc[0] - (bad["date"].iloc[0] if len(bad) else first)).days
         after = t[t["date"] > (self.corrected_on or self.day + ONE_DAY)] if over else t.iloc[:0]
-        errors = t["error"].dropna()
+        errors, tolerance = t["error"].dropna(), self.s["agreement_tolerance"]
         return {
             "policy": self.policy, "check": self.check, "fault": self.fault, "fault_day": str(self.day.date()),
-            "detected": known, "detected_on": known and str(self.detected_on.date()) or None, "detected_by": self.detected_by,
-            "next_day_forecast": self.next_day, # Stopped before the next forecast. A forecast that happens to be right although the fault went in is not that.
-            "blocked": None if self.fault == OUTAGE else self.next_day not in ("right", "wrong"),
+            "detected": self.detected_on is not None, "detected_on": self.detected_on and str(self.detected_on.date()), "detected_by": self.detected_by,
+            "next_day_forecast": self.next_day, "blocked": self.blocked,
             "wrong_days": int((t["status"] == "wrong").sum()), "missing_days": int((t["status"] == "missing").sum()),
-            "first_bad_day": None if bad.empty else str(bad["date"].iloc[0].date()),
+            "first_bad_day": None if bad.empty else str(bad["date"].iloc[0].date()), "last_bad_day": None if bad.empty else str(bad["date"].iloc[-1].date()),
             "largest_error": errors.max() if len(errors) else None, "largest_error_median": t["error_median"].max() if len(errors) else None,
-            "recovery_days": recovery, "days_to_first_right": 0 if recovery == 0 else back,
-            **self.work, "confirmations": len(self.confirmed), "manual_actions": sum(self.work.values()) + len(self.confirmed),
+            "outcome": NOT_RECOVERED if self.same_again is None else "recovered", "recovery_days": recovery, "days_to_first_right": back,
+            **self.work, "confirmations": len(self.confirmed), "manual_actions": sum(self.work.values()) + len(self.confirmed), "routine_checks_while_open": self.routine,
             # The number a person would have had to notice, where the check of the newest value let ten times as much pass.
-            "real_demand_of_missed": self.feed.number(self.day) if self.fault == TEN_TIMES and self.next_day in ("right", "wrong") else None,
-            "correct_again_on": None if recovery is None else str((bad["date"].iloc[-1] + ONE_DAY if len(bad) else t["date"].iloc[0]).date()),
+            "real_demand_of_missed": self.feed.number(self.day) if self.fault == TEN_TIMES and not self.blocked else None,
+            "correct_again_on": None if recovery is None else str((bad["date"].iloc[-1] + ONE_DAY if len(bad) else first).date()),
+            "rerun_error": self.again, "rerun_right": None if self.again is None else self.again <= tolerance,
             "wrong_days_after_correction": int((after["status"] != "right").sum()) if over else None,
             "largest_error_after_correction": after["error"].max() if len(after) else None,
-            "equal_after_correction": bool((after["status"] == "right").all()) if over else None,
-            "memory_clean_again_on": self.same_again and str(self.same_again.date()), "followed_until": str(self.last.date()), "nights_run": self.nights, **self.extra,
+            "equal_after_correction": bool((after["status"] == "right").all() and (self.again is None or self.again <= tolerance)) if over else None,
+            "memory_clean_again_on": self.same_again and str(self.same_again.date()), "followed_until": self.days[-1]["date"], "nights_run": self.nights, **self.extra,
         }
 
 
-def script_records(home: Path) -> dict[str, int]:
-    """The same two questions as `left_behind`, asked of the only record policy A keeps."""
+def script_record(home: Path) -> str:
     path = home / "forecasts.csv"
-    text = path.read_text(encoding="utf-8") if path.exists() else ""
-    dates = [line.split(",")[0] for line in text.splitlines()]
-    return {"half_made": int(bool(text) and not text.endswith("\n")), "twice": len(dates) - len(set(dates))}
+    return path.read_text(encoding="utf-8") if path.exists() else ""
 
 
-def after_the_kill(records: dict, shown) -> dict:
-    return {**{f"{k}_after_kill": v for k, v in records.items()}, "forecast_same_evening": shown is not None}
+def script_differences(home: Path, clean: pd.DataFrame, tolerance: float) -> str:
+    """The only record policy A keeps, held against the clean run. A lost day is not in it: the script never makes one up,
+    and `missing_days` says so."""
+    text, found = script_record(home), []
+    if text and not text.endswith("\n"):
+        found.append("a half-made line")
+    lines = [line.split(",") for line in text.splitlines()]
+    if len({line[0] for line in lines}) != len(lines):
+        found.append("a day twice")
+    if any(len(v) != 3 or difference([*map(float, v)] * 2, clean.loc[pd.Timestamp(d)]) > tolerance for d, *v in lines):
+        found.append("other forecasts")
+    return ", ".join(found)
 
 
 def traditional_case(home: Path, case: Case) -> dict:
@@ -502,69 +598,94 @@ def traditional_case(home: Path, case: Case) -> dict:
         if today > case.day and waiting and due(today) and case.look(today, has_forecast):
             (home / "data.csv").write_bytes(case.file(today - ONE_DAY))
             traditional_night(home, today)  # late: it replaces what was there for today, after the evening it was needed
+            case.made_again(today, traditional_forecast(home, today))
         (home / "data.csv").write_bytes(case.file(today))
         if case.fault == OUTAGE and today == case.day:
+            before = script_record(home)
             killed(_hold_script, home, tomorrow)
             why = "process killed"
+            case.extra = {"store_after_kill": "" if script_record(home) == before else "forecasts.csv has changed"}
         else:
             try:
                 traditional_night(home, tomorrow)
-            except Exception as error:  # noqa: BLE001  any error ends the script, and nobody is told
+            except ValueError as error:  # nobody is told that the script failed
+                if not (case.in_file and case.fault == TWICE and loader_refused(error)):
+                    raise
                 why = f"script failed: {type(error).__name__}: {str(error).splitlines()[0]}"
         shown = traditional_forecast(home, tomorrow)
         if case.fault == OUTAGE and today == case.day:
-            case.extra = after_the_kill(script_records(home), shown)
+            case.extra["forecast_same_evening"] = shown is not None
         has_forecast = shown is not None
         right = case.issued(tomorrow, shown, why)
         if today == case.day:
             case.next_day = why or ("right" if right else "wrong")
+            if case.fault != OUTAGE:
+                case.blocked = shown is None
         elif right and not case.in_file:
             case.same_again = tomorrow  # its only memory is the file, and that is the original again
             break
     if case.fault == OUTAGE:
         late = traditional_forecast(home, case.day + ONE_DAY)
-        case.extra |= {**script_records(home), "late_forecast_right": late and difference(late, case.clean.loc[case.day + ONE_DAY]) <= case.s["agreement_tolerance"]}
+        case.extra |= {"store_after_catching_up": script_differences(home, case.clean, case.s["agreement_tolerance"]),
+                       "late_forecast_right": late and difference(late, case.clean.loc[case.day + ONE_DAY]) <= case.s["agreement_tolerance"]}
     return case.result()
 
 
 def what_stopped(error: Exception) -> str:
-    """The checks named in the error, or the error itself."""
+    """The data check that stopped the night."""
     if isinstance(error, policies.UnusualValue):
         return "check of the newest value"
     if isinstance(error, policies.UnknownDays):
         return "a day without a number"
     if isinstance(error, received.LaterRow):
         return "a row for a day to come"
-    names = [line[2:].split(":")[0].split("[")[0] for line in str(error).splitlines() if line.startswith("- ")]
-    return "validation: " + ", ".join(names) if names else f"{type(error).__name__}: {str(error).splitlines()[0]}"
+    return "validation: " + ", ".join(failed_checks(error)) if failed_checks(error) else "a row of another month"
 
 
-def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: Path) -> dict:
+def loop_again(config: Path, night: pd.Timestamp, content: bytes) -> list[float]:
+    """The forecast for `night` made again from `content`, as tools/restore_night.py does it: with the model and the interval
+    offset of that night. The store keeps what was issued."""
+    row, = nightly.query(config, f"SELECT recipe FROM data_versions WHERE forecast_date = '{night.date()}'")
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "data.csv"
+        path.write_bytes(content)
+        f = restore_night.forecast_again(json.loads(row["recipe"]), path)["champion"]
+    lower, upper = (f[k] if f[f"served_{k}"] is None else f[f"served_{k}"] for k in ("lower", "upper"))
+    return [f["lower"], f["forecast"], f["upper"], lower, f["forecast"], upper]
+
+
+def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: Path, caught_up: Path) -> dict:
+    """`caught_up`: the content of the clean store on the evening after next, for an outage."""
     from bloodcast.ops import entry
 
     config, already = place(copy_home(snapshot, home)), confirmed_days(clean_config)
 
     def evening(today: pd.Timestamp, tomorrow: pd.Timestamp) -> str:
         """The night for `tomorrow`, run on the evening of `today` with a person at hand, who is told when it stops."""
-        stopped = ""
+        stopped, asked = "", set()
         while True:
             (home / "data.csv").write_bytes(case.file(today))
             try:
                 nightly.one_night(config, tomorrow, arrived=today)
                 return stopped
-            except (DataValidationError, ValueError) as error:  # the checks and the loader; any other error is a bug and no detection
-                about = error.days if isinstance(error, policies.UnknownDays) else [error.day] if isinstance(error, policies.UnusualValue) else [case.day]
-                if case.in_file and case.day in about:
+            except (DataValidationError, ValueError) as error:  # the checks and the loader; what is not about data is raised again below
+                if case.in_file and is_the_fault(error, case.fault, case.day):
                     stopped = what_stopped(error)
+                    if today == case.day:
+                        case.blocked = loop_forecast(config, tomorrow) is None
+                    case.work["checks"] += 1  # the person looks because the system stopped
                     case.found(today, stopped)
-                else:  # real data that needs a person; any other error is raised again there
-                    case.confirmed |= {*nightly.answer(config, error)} - already
+                    continue
+                if str(error) in asked:  # the answer changed nothing
+                    raise
+                asked.add(str(error))
+                case.confirmed |= {*nightly.answer(config, error)} - already  # real data that needs a person
 
     try:
         for today in pd.date_range(case.day, case.last - ONE_DAY):
-            tomorrow, why = today + ONE_DAY, ""
-            if case.check != SYSTEM and case.in_file and today > case.day and CHECKS[case.check](today):
-                case.look(today, has_forecast=True)
+            tomorrow = today + ONE_DAY
+            if case.check != SYSTEM and case.in_file and today > case.day and CHECKS[case.check](today) and case.look(today, has_forecast=True):
+                case.made_again(today, loop_again(config, today, case.file(today - ONE_DAY)))
             if case.fault == OUTAGE and today == case.day:
                 (home / "data.csv").write_bytes(case.file(today))
                 if today in already:  # the person spoke about this day, as in the clean run, before the night was lost
@@ -572,9 +693,10 @@ def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: 
                         entry.confirm(config, today, by=nightly.PERSON)
                     else:
                         entry.save(config, today.date(), unknown=True, by=nightly.PERSON)
+                before = store_content(config, same_run=True)
                 killed(_hold_loop, config, tomorrow)
                 shown = loop_forecast(config, tomorrow)
-                case.extra = after_the_kill(left_behind(config), shown)
+                case.extra = {"forecast_same_evening": shown is not None, "store_after_kill": store_differences(store_content(config, same_run=True), before)}
                 case.issued(tomorrow, shown, "process killed")
                 case.next_day = "process killed"
                 continue
@@ -584,7 +706,9 @@ def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: 
                 case.detected_on, case.detected_by = today, "night log: unfinished attempt"
                 case.extra["late_forecast_right"] = difference(late, case.clean.loc[today]) <= case.s["agreement_tolerance"]
             stopped = evening(today, tomorrow)
-            right = case.issued(tomorrow, loop_forecast(config, tomorrow), why)
+            right = case.issued(tomorrow, loop_forecast(config, tomorrow))
+            if case.fault == OUTAGE and today == case.day + ONE_DAY:
+                case.extra["store_after_catching_up"] = store_differences(store_content(config, same_run=False), json.loads(caught_up.read_text(encoding="utf-8")))
             if today == case.day:
                 case.next_day = f"stopped by {stopped}, then {'right' if right else 'wrong'}" if stopped else "right" if right else "wrong"
             now, then = memory(config), kept[str(tomorrow.date())]
@@ -592,21 +716,19 @@ def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: 
                 case.same_again = tomorrow
                 break
         case.extra["memory_still_different"] = "; ".join(k for k in then if now[k] != then[k]) or None
-        alerts = "SELECT date, rule, level FROM alerts WHERE date <= '{}'".format(max(d["date"] for d in case.days))
-        case.extra["alerts_not_in_clean_run"] = len({tuple(r.values()) for r in nightly.query(config, alerts)} - {tuple(r.values()) for r in nightly.query(clean_config, alerts)})
+        alerts = "SELECT date, rule, level FROM alerts WHERE date < '{}'".format(max(d["date"] for d in case.days))  # an alert is about the day before the night
+        case.extra["alerts_that_differ"] = len({tuple(r.values()) for r in nightly.query(config, alerts)} ^ {tuple(r.values()) for r in nightly.query(clean_config, alerts)})
         if case.fault == OUTAGE:
-            case.extra |= left_behind(config)
+            case.extra |= attempts(config)
         return case.result()
     finally:
         shutil.rmtree(home, ignore_errors=True)
 
 
 # --- the study ------------------------------------------------------------------------------------------------------
-def horizon(s: dict) -> int:
-    """Days after which a number has left every input, window and interval of the study: their longest look-back."""
-    f = s["features"]
-    windows = [f["level_window"], *f["lags"], *f["rolling_windows"], *f.get("rolling_sums", [])]
-    return max(*windows, *(s[k] or 0 for k in ("calibration_days", "miss_window_days", "comparison_days", "recheck_days", "shadow_days")))
+def routine_checks(s: dict, check: str) -> int:
+    """How often the person goes through the checklist in the whole year, fault or no fault."""
+    return 0 if check == SYSTEM else sum(map(CHECKS[check], pd.date_range(s["start"], s["end"])))
 
 
 def fault_days(s: dict, day_of_month: int) -> list[pd.Timestamp]:
@@ -641,7 +763,8 @@ def cases_of(out: Path, original: str, s: dict, name: str, day: str) -> None:
                 row = traditional_case(work / "script", case)
             else:
                 kept = json.loads((work / f"memory-{name}.json").read_text())
-                row = loop_case(work / "snapshots" / f"{day.date()}-{name}", work / "cases" / path.stem / check, case, kept, clean_config)
+                caught_up = work / f"store-{name}-{(day + 2 * ONE_DAY).date()}.json"
+                row = loop_case(work / "snapshots" / f"{day.date()}-{name}", work / "cases" / path.stem / check, case, kept, clean_config, caught_up)
             results.append({"row": row, "days": [{**{k: row[k] for k in ("policy", "check", "fault", "fault_day")}, **d} for d in case.days if d["status"] != "right"]})
             return case
 
@@ -659,18 +782,19 @@ def cases_of(out: Path, original: str, s: dict, name: str, day: str) -> None:
         print(f"{day.date()} {name} {fault}: " + "; ".join(f"{r['row']['check']}: wrong {r['row'].get('wrong_days')}, missing {r['row'].get('missing_days')}" for r in results), flush=True)
 
 
-def summary(cases: pd.DataFrame) -> pd.DataFrame:
+def summary(cases: pd.DataFrame, s: dict) -> pd.DataFrame:
     rows = []
     for (policy, check, fault), c in cases[cases["not_injected"].isna()].groupby(["policy", "check", "fault"], sort=False):
         days = c["recovery_days"].dropna()
         rows.append({
-            "policy": policy, "check": check, "fault": fault, "times": len(c), "detected": int(c["detected"].sum()),
+            "policy": policy, "check": check, "fault": fault, "injected": len(c), "detected": int(c["detected"].sum()),
             "blocked": None if fault == OUTAGE else int(c["blocked"].sum()), "recovered": len(days),
             "recovery_days_mean": days.mean(), "recovery_days_max": days.max(), "days_to_first_right_mean": c["days_to_first_right"].mean(), "wrong_days": int(c["wrong_days"].sum()), "missing_days": int(c["missing_days"].sum()),
             "largest_error": c["largest_error"].max(), "largest_error_median": c["largest_error_median"].max(),
             **{k: int(c[k].sum()) for k in ("checks", "confirmations", "corrections", "reruns", "manual_actions")},
+            "routine_checks_in_the_year": routine_checks(s, check), "reruns_right": int(c["rerun_right"].eq(True).sum()),
             "equal_after_correction": int(c["equal_after_correction"].eq(True).sum()), "wrong_days_after_correction": int(c["wrong_days_after_correction"].fillna(0).sum()),
-            "memory_clean_again": int(c["memory_clean_again_on"].notna().sum()),
+            NOT_RECOVERED: int(c["outcome"].eq(NOT_RECOVERED).sum()),
         })
     return pd.DataFrame(rows)
 
@@ -680,7 +804,7 @@ def tables(out: Path, s: dict, days: list[pd.Timestamp]) -> pd.DataFrame:
     cases = pd.DataFrame([r["row"] for r in kept])
     if "not_injected" not in cases:
         cases["not_injected"] = None
-    made = summary(cases)
+    made = summary(cases, s)
     columns = ["policy", "check", "fault", "fault_day", "date", "status", "error", "error_median", "why"]
     for name, table in (("cases", cases), ("wrong_days", pd.DataFrame([d for r in kept for d in r["days"]], columns=columns)), ("summary", made)):
         write(out / f"{name}.csv", table.to_csv(index=False))
@@ -718,9 +842,6 @@ def restored(work: Path, original: Path, s: dict, name: str, night: pd.Timestamp
     run, the interval offset of the recipe. MLflow and the one version needed are copied, so DIR is only read."""
     import mlflow
 
-    import restore_night
-    from bloodcast.ops import received
-
     home = original / "runs" / name
     row, = nightly.query(home / "ops.yaml", f"SELECT dvc_md5, recipe, mlflow_run_id FROM data_versions WHERE forecast_date = '{night.date()}'")
     recipe, copy = json.loads(row["recipe"]), work / "restored" / name
@@ -742,51 +863,82 @@ def main_check(s: dict, policy: str) -> str:
     return "weekly" if s["policies"][policy] == "once" else SYSTEM
 
 
-def criteria(s: dict, cases: pd.DataFrame, stops: pd.DataFrame, nights: pd.DataFrame, again: pd.DataFrame, original: Path) -> pd.DataFrame:
-    """The table of the protocol, row by row and policy by policy, under the names it has there."""
+def not_complete(found: pd.DataFrame, wanted: pd.DataFrame) -> str:
+    """Is there exactly one row for every key of `wanted`, and none besides? What is wrong, or nothing."""
+    keys = list(wanted)
+    a, b = (Counter(t[keys].astype(str).itertuples(index=False, name=None)) for t in (found, wanted))
+    absent, extra = b - a, a - b
+    return "" if not absent and not extra else f"{absent.total()} of {b.total()} missing, {extra.total()} there twice or unexpected, e.g. {next(iter(absent + extra))}"
+
+
+def expected(**values) -> pd.DataFrame:
+    """Every combination of the values, as text."""
+    return pd.MultiIndex.from_product([[str(getattr(v, "date", lambda v=v: v)()) for v in vs] for vs in values.values()], names=list(values)).to_frame(index=False)
+
+
+def criteria(s: dict, days: list[pd.Timestamp], cases: pd.DataFrame, stops: pd.DataFrame, nights: pd.DataFrame, again: pd.DataFrame, original: Path) -> pd.DataFrame:
+    """The table of the protocol, row by row and policy by policy, under the names it has there. The evidence is held
+    against the calendar first: with a night, a month or an outage missing or there twice, nothing is judged."""
     rows, checked = [], [name for name, kind in s["policies"].items() if kind != "once"]
-    metrics, compared = (pd.read_csv(original / f"{n}.csv") for n in ("metrics", "comparisons"))
+    metrics, compared, differs = (pd.read_csv(original / f"{n}.csv") for n in ("metrics", "comparisons", "differences"))
+    calendar = pd.date_range(s["start"], s["end"])
 
-    def add(goal, policy, hits, of, passed=None, detail=""):
-        rows.append({"goal": goal, "policy": policy, "hits": hits, "of": of, "result": "report" if passed is None else "passed" if passed else "failed", "detail": detail})
+    def add(goal, policy, hits, of, passed=None, detail="", gap=""):
+        result = "incomplete" if gap else "report" if passed is None else "passed" if passed else "failed"
+        rows.append({"goal": goal, "policy": policy, "hits": hits, "of": of, "result": result, "detail": f"{gap}; {detail}" if gap else detail})
 
-    def every(goal, policy, hit: pd.Series, detail=""):
-        add(goal, policy, int(hit.sum()), len(hit), len(hit) > 0 and bool(hit.all()), detail)
+    def every(goal, policy, hit: pd.Series, detail="", gap=""):
+        add(goal, policy, int(hit.sum()), len(hit), bool(hit.all()), detail, gap or ("" if len(hit) else "nothing to judge"))
 
-    differs = pd.read_csv(original / "differences.csv")
+    def of_policy(name, faults, checks=None):
+        """The cases of the policy, and whether there is one for every fault day and kind of check."""
+        checks = checks or [main_check(s, name)]
+        c = cases[(cases["policy"] == name) & cases["fault"].isin(faults)]
+        skipped, c = c[c["not_injected"].notna()], c[c["not_injected"].isna() & c["check"].isin(checks)]
+        everywhere = pd.concat([c, *(skipped.assign(check=check) for check in checks)])
+        return c, skipped, not_complete(everywhere, expected(fault=faults, fault_day=days, check=checks))
+
     for name in s["policies"]:
-        dates = nights.loc[nights["policy"] == name, "date"]
-        every("Hai cách tính cho cùng kết quả", name, ~dates.isin(differs.loc[differs["policy"] == name, "date"]))
-    for name in s["policies"]:
-        every("Không dùng số liệu tương lai", name, nights.loc[nights["policy"] == name, "past_only"])
+        mine = nights[nights["policy"] == name]
+        gap = not_complete(mine, expected(date=calendar))
+        every("Hai cách tính cho cùng kết quả", name, ~mine["date"].isin(differs.loc[differs["policy"] == name, "date"]), "", gap)
+        every("Không dùng số liệu tương lai", name, mine["past_only"], "", gap)
     for goal, faults in (("Chặn thiếu ngày, trùng ngày, số âm (B, C)", (MISSING, TWICE, NEGATIVE)), ("Chặn số 0 thay cho ô trống (B, C)", (ZERO,)), ("Chặn gõ thừa một số 0 (B, C)", (TEN_TIMES,))):
         for name in checked:
-            c = cases[(cases["policy"] == name) & cases["fault"].isin(faults)]
-            skipped, c = c["not_injected"].notna().sum(), c[c["check"] == main_check(s, name)]
+            c, skipped, gap = of_policy(name, faults)
             stopped = c["blocked"].eq(True)
-            passed = {fault: f"{int(x.sum())}/{len(x)}" for fault, x in stopped.groupby(c["fault"], sort=False)}
-            detail = f"{passed}; injections that would change nothing: {skipped}"
+            by_fault = {fault: f"{int(x.sum())}/{len(x)}" for fault, x in stopped.groupby(c["fault"], sort=False)}
+            detail = f"{by_fault}; could be injected {len(c)} of {len(faults) * len(days)} times, the others would change nothing: {skipped[['fault', 'fault_day']].values.tolist()}"
             if faults == (TEN_TIMES,):
                 missed = c.loc[~stopped, ["fault_day", "real_demand_of_missed"]].values.tolist()
-                add(goal, name, int(stopped.sum()), len(c), None, f"{detail}; missed, with the real demand of the day: {missed}")
+                add(goal, name, int(stopped.sum()), len(c), None, f"{detail}; missed, with the real demand of the day: {missed}", gap)
             else:
-                every(goal, name, stopped, detail)
+                every(goal, name, stopped, detail, gap)
     for name in checked:
-        mine = stops[stops["policy"] == name]
-        add("Báo nhầm (B, C)", name, len(mine), int((nights["policy"] == name).sum()), None, f"high demand {int((mine['why'] == 'high demand').sum())}, real 0 {int((mine['why'] == 'real 0').sum())}, real gap {int((mine['why'] == 'real gap').sum())}")
-    for name in s["policies"]:
-        c = cases[(cases["policy"] == name) & (cases["fault"] != OUTAGE) & cases["detected"].eq(True)]
+        mine, gap = stops[stops["policy"] == name], not_complete(nights[nights["policy"] == name], expected(date=calendar))
+        kinds = ", ".join(f"{why} {int((mine['why'] == why).sum())}" for why in ("high demand", "real 0", "real gap"))
+        add("Báo nhầm (B, C)", name, len(mine), len(calendar), None, f"{kinds}; days checked: the newest one of each night, {(calendar[0] - ONE_DAY).date()} to {(calendar[-1] - ONE_DAY).date()}", gap)
+    for name, kind in s["policies"].items():
+        c, _, gap = of_policy(name, FAULTS, list(CHECKS) if kind == "once" else None)
+        c = cases[(cases["policy"] == name) & (cases["fault"] != OUTAGE) & cases["detected"].eq(True)]  # with the additional weekly check
         equal = c["equal_after_correction"].eq(True)
-        every("Dự báo đúng trở lại sau khi sửa", name, equal, "not equal: " + str(c.loc[~equal, ["check", "fault", "fault_day", "wrong_days_after_correction"]].values.tolist()))
+        every("Dự báo đúng trở lại sau khi sửa", name, equal, f"forecasts made again that are right: {int(c['rerun_right'].eq(True).sum())}/{int(c['rerun_right'].notna().sum())}; not equal: "
+              + str(c.loc[~equal, ["check", "fault", "fault_day", "wrong_days_after_correction"]].values.tolist()), gap)
     for name in s["policies"]:
-        c = cases[(cases["policy"] == name) & (cases["fault"] == OUTAGE) & (cases["check"] == main_check(s, name))]
-        every("Chịu được ngắt giữa chừng", name, c[["half_made_after_kill", "twice_after_kill", "half_made", "twice"]].eq(0).all(axis=1), f"forecast of the next day out on the same evening: {int(c['forecast_same_evening'].eq(True).sum())}/{len(c)}")
+        c, _, gap = of_policy(name, (OUTAGE,))
+        same = c["store_after_kill"].isna() & c["store_after_catching_up"].isna()  # an empty text is read back as NaN
+        every("Chịu được ngắt giữa chừng", name, same, f"forecast of the next day out on the same evening: {int(c['forecast_same_evening'].eq(True).sum())}/{len(c)}; "
+              + str(c.loc[~same, ["fault_day", "store_after_kill", "store_after_catching_up"]].values.tolist()), gap)
     for name in s["policies"]:
-        every("Tái lập được", name, again.loc[again["policy"] == name, "largest_difference"] <= s["agreement_tolerance"])
+        mine = again[again["policy"] == name]
+        every("Tái lập được", name, mine["largest_difference"] <= s["agreement_tolerance"], "", not_complete(mine, expected(night=[days[0] + ONE_DAY])))
     for name in s["policies"]:
-        c, m = cases[(cases["policy"] == name) & (cases["check"] == main_check(s, name))], metrics.set_index("policy").loc[name]
-        add("Thời gian khôi phục, thao tác thủ công, chi phí", name, int(c["recovery_days"].notna().sum()), len(c), None,
-            f"recovered; mean recovery {c['recovery_days'].mean():.2f} days; manual actions {int(c['manual_actions'].sum())}, and {int(m['confirmations'])} confirmations in the year; fits {int(m['fits'])}, fit seconds {m['fit_seconds']:.1f}")
+        c, _, gap = of_policy(name, (*FAULTS, OUTAGE))
+        m, late = metrics.set_index("policy").loc[name], c["outcome"].eq(NOT_RECOVERED)
+        add("Thời gian khôi phục, thao tác thủ công, chi phí", name, int((~late).sum()), len(c), None,
+            f"recovered; mean recovery of these {c['recovery_days'].mean():.2f} days; {NOT_RECOVERED}: {int(late.sum())}; actions caused by the faults {int(c['manual_actions'].sum())}; "
+            f"routine checks in the year {({check: routine_checks(s, check) for check in CHECKS} if s['policies'][name] == 'once' else 0)}; "
+            f"confirmations of real days in the year {int(m['confirmations'])}; fits {int(m['fits'])}, fit seconds {m['fit_seconds']:.1f}", gap)
     for c in compared.itertuples():
         add("Độ chính xác", c.policy, None, None, None, f"against {c.against}: {c.verdict} (gain {c.gain:.4f}, {c.gain_low:.4f} to {c.gain_high:.4f})")
     return pd.DataFrame(rows)
@@ -795,12 +947,12 @@ def criteria(s: dict, cases: pd.DataFrame, stops: pd.DataFrame, nights: pd.DataF
 def evidence(out: Path, original: Path, s: dict, days: list[pd.Timestamp]) -> None:
     cases, night = pd.read_csv(out / "cases.csv"), days[0] + ONE_DAY
     main = cases[[not isinstance(c, str) or c == main_check(s, p) for p, c in zip(cases["policy"], cases["check"])]]
-    faults = ["policy", "check", "fault", "fault_day", "not_injected", "blocked", "next_day_forecast", "detected_on", "detected_by", "correct_again_on", "recovery_days", "manual_actions", "checks", "corrections", "reruns", "confirmations", "real_demand_of_missed", "equal_after_correction"]
-    outages = ["policy", "fault_day", "forecast_same_evening", "half_made_after_kill", "twice_after_kill", "half_made", "twice", "unfinished_attempts", "mlflow_left_over", "late_forecast_right", "correct_again_on", "wrong_days"]
+    faults = ["policy", "check", "fault", "fault_day", "not_injected", "blocked", "next_day_forecast", "detected_on", "detected_by", "outcome", "correct_again_on", "recovery_days", "manual_actions", "checks", "corrections", "reruns", "confirmations", "rerun_right", "real_demand_of_missed", "equal_after_correction"]
+    outages = ["policy", "fault_day", "forecast_same_evening", "store_after_kill", "store_after_catching_up", "unfinished_attempts", "mlflow_left_over", "late_forecast_right", "outcome", "correct_again_on", "wrong_days"]
     again = pd.DataFrame([restored(out / "work", original, s, name, night) for name in s["policies"]])
     made = {"faults": main.loc[main["fault"] != OUTAGE, faults], "outages": main.loc[main["fault"] == OUTAGE, outages],
             "false_stops": false_stops(original, s), "nights": nights_log(original, s), "restored": again}
-    made["criteria"] = criteria(s, cases, made["false_stops"], made["nights"], again, original)
+    made["criteria"] = criteria(s, days, cases, made["false_stops"], made["nights"], again, original)
     for name, table in made.items():
         write(out / f"{name}.csv", table.to_csv(index=False))
 
@@ -869,7 +1021,7 @@ def main():
     if known["data_dvc_md5"] != version["data_dvc_md5"]:
         raise SystemExit("The policy study used another version of the data")
     nightly.claim(out, yaml.safe_load(yaml.safe_dump({
-        "commit": commit, **version, "fault_day_of_month": args.day, "horizon_days": horizon(s), "faults": [*FAULTS, OUTAGE], "checks_of_a": list(CHECKS),
+        "commit": commit, **version, "fault_day_of_month": args.day, "faults": [*FAULTS, OUTAGE], "checks_of_a": list(CHECKS),
         "policy_study": {"folder": str(original), "commit": known["commit"], "content_sha256": content_hash(original)}, "values": s})))
     print(run_study(out, original, s, args.day).to_string(index=False))
     print((out / "criteria.csv").read_text(encoding="utf-8"))
