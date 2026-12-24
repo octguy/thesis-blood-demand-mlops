@@ -357,8 +357,9 @@ values:
     reason: 'No option is clearly better than base (pinball 3.7056 for the mean of
       the models). The best of the others is tuned (3.7032, saves 0.0024, 95% CI -0.0057
       to 0.0125). This does not show that base is best. Blocks of 7 and 28 days give
-      the same decision. Step 1 with the tuned settings chooses other predictors for
-      5 of 7 models: ridge, elasticnet, quantile_regression, hist_gbdt, xgboost.'
+      the same decision. Step 1 with the tuned settings chooses another set of
+      predictors for 3 of 7 models: ridge, elasticnet, quantile_regression. For hist_gbdt
+      and xgboost only the order of the columns changes.'
     comparisons: 1
     stage: foundation
     commit: 9d55d7b39baadd014eff3f0c86fe2879d39e79c7
