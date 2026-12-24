@@ -1,0 +1,173 @@
+stage: predictors
+study_version: v2
+selection_rule: min_pinball
+judged_on:
+- '2017-01-01'
+- '2017-12-31'
+commit: 9d55d7b39baadd014eff3f0c86fe2879d39e79c7
+data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+models:
+  ridge:
+    added:
+    - weekday
+    - short_lags
+    - weather
+    - holiday
+    columns:
+    - dev_lag_1
+    - dev_roll_mean_7
+    - weekday_Monday
+    - weekday_Tuesday
+    - weekday_Wednesday
+    - weekday_Thursday
+    - weekday_Friday
+    - weekday_Saturday
+    - weekday_Sunday
+    - dev_lag_2
+    - dev_lag_3
+    - exog_max_temp
+    - exog_min_temp
+    - exog_rainy
+    - holiday
+    - holiday_x_weekday
+  lasso:
+    added:
+    - short_lags
+    - weekday
+    - weather
+    columns:
+    - dev_lag_1
+    - dev_roll_mean_7
+    - dev_lag_2
+    - dev_lag_3
+    - weekday_Monday
+    - weekday_Tuesday
+    - weekday_Wednesday
+    - weekday_Thursday
+    - weekday_Friday
+    - weekday_Saturday
+    - weekday_Sunday
+    - exog_max_temp
+    - exog_min_temp
+    - exog_rainy
+  elasticnet:
+    added:
+    - weekday
+    - holiday
+    - weather
+    - short_lags
+    columns:
+    - dev_lag_1
+    - dev_roll_mean_7
+    - weekday_Monday
+    - weekday_Tuesday
+    - weekday_Wednesday
+    - weekday_Thursday
+    - weekday_Friday
+    - weekday_Saturday
+    - weekday_Sunday
+    - holiday
+    - holiday_x_weekday
+    - exog_max_temp
+    - exog_min_temp
+    - exog_rainy
+    - dev_lag_2
+    - dev_lag_3
+  quantile_regression:
+    added:
+    - holiday
+    - weekday
+    - weather
+    - short_lags
+    - medium_lags
+    - holiday_window
+    columns:
+    - dev_lag_1
+    - dev_roll_mean_7
+    - holiday
+    - holiday_x_weekday
+    - weekday_Monday
+    - weekday_Tuesday
+    - weekday_Wednesday
+    - weekday_Thursday
+    - weekday_Friday
+    - weekday_Saturday
+    - weekday_Sunday
+    - exog_max_temp
+    - exog_min_temp
+    - exog_rainy
+    - dev_lag_2
+    - dev_lag_3
+    - dev_lag_7
+    - dev_lag_14
+    - dev_lag_28
+    - dev_roll_mean_28
+    - week_before_holiday
+    - week_after_holiday
+  hist_gbdt:
+    added:
+    - weekday
+    - holiday
+    - short_lags
+    - weather
+    - holiday_window
+    columns:
+    - dev_lag_1
+    - dev_roll_mean_7
+    - weekday_Monday
+    - weekday_Tuesday
+    - weekday_Wednesday
+    - weekday_Thursday
+    - weekday_Friday
+    - weekday_Saturday
+    - weekday_Sunday
+    - holiday
+    - holiday_x_weekday
+    - dev_lag_2
+    - dev_lag_3
+    - exog_max_temp
+    - exog_min_temp
+    - exog_rainy
+    - week_before_holiday
+    - week_after_holiday
+  lightgbm:
+    added:
+    - weekday
+    - holiday
+    - holiday_window
+    columns:
+    - dev_lag_1
+    - dev_roll_mean_7
+    - weekday_Monday
+    - weekday_Tuesday
+    - weekday_Wednesday
+    - weekday_Thursday
+    - weekday_Friday
+    - weekday_Saturday
+    - weekday_Sunday
+    - holiday
+    - holiday_x_weekday
+    - week_before_holiday
+    - week_after_holiday
+  xgboost:
+    added:
+    - short_lags
+    - holiday
+    - weekday
+    - holiday_window
+    columns:
+    - dev_lag_1
+    - dev_roll_mean_7
+    - dev_lag_2
+    - dev_lag_3
+    - holiday
+    - holiday_x_weekday
+    - weekday_Monday
+    - weekday_Tuesday
+    - weekday_Wednesday
+    - weekday_Thursday
+    - weekday_Friday
+    - weekday_Saturday
+    - weekday_Sunday
+    - week_before_holiday
+    - week_after_holiday
