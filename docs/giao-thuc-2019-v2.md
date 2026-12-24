@@ -67,4 +67,11 @@ Vì vậy thời gian khôi phục của A phụ thuộc trực tiếp vào gi�
 
 ## Thay đổi
 
-Chưa có.
+**24/12/2026, trước khi chạy vòng lặp trên dữ liệu thật của năm nào và trước khi viết code đưa lỗi vào.**
+
+1. **Kiểm tra tự động của B và C dùng đúng danh sách của người ở mục 4.** Các kiểm tra đang có bắt được thiếu ngày, trùng ngày và số âm, nhưng chỉ ghi nhận mà không chặn số 0 và số cao bất thường. Để nguyên thì phép so chỉ cho biết danh sách nào dài hơn, không cho biết tự động hóa có ích gì. Vì vậy đêm của B và C dừng khi số liệu mới nhất bằng 0 hoặc cao hơn mức nền 90 ngày một số lần, lấy từ phép so F.1 của [giao thức tìm căn cứ](giao-thuc-can-cu.md).
+2. **Báo nhầm có giá.** Ngày thật bị dừng thì người xác nhận trong cùng buổi tối, dự báo không đổi, và mỗi lần xác nhận tính là một thao tác thủ công. Áp dụng cho cả lần chạy ở mục 3. Người kiểm tra ở chính sách A gặp cùng ngày đó cũng tính một thao tác xác nhận.
+3. **Người sửa số liệu** nghĩa là đưa dòng của ngày đó về đúng như trong tệp gốc.
+4. **Kiểm tra mỗi ngày** của A làm vào sáng hôm sau, tức sau khi dự báo đã được đưa ra. **Mỗi tuần** là thứ Hai, **mỗi tháng** là ngày 1.
+5. **Sự cố đêm 15:** tiến trình bị ngắt sau khi mô hình đã dự báo nhưng trước khi kết quả được ghi. B và C tự chạy bù ở lượt chạy sau; A chờ người phát hiện không có dự báo.
+6. **Ngày thiếu thời tiết** (ngày nhập tay): lấy thời tiết của ngày gần nhất có số, như ngày thiếu số liệu ở mục 1, và ghi lại. Trước đây một ngày như vậy làm hệ thống dừng.
