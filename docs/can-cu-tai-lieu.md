@@ -27,7 +27,9 @@ Bài viết về giá trị P; nhóm dùng cho khoảng tin cậy lấy từ cù
 | Hệ số $\gamma$ | Zaffran 2022, arXiv 2202.07282, tr. 7–8 | Kết quả tốt "with a well chosen γ"; đã thử 0,01 và 0,05 | Phải chọn theo dữ liệu |
 | Cửa sổ là bội số của 7 ngày | Li và Yu 2024, arXiv 2408.02830, mục 7 | Chạy trọn tuần là "a common practice" | Là thông lệ, bài không thử |
 | Độ dài khối tự động | Politis và White 2004, tr. 59–62; Patton, Politis và White 2009, bản thảo, tr. 1–4 | Độ dài khối ước lượng bằng 90–110% mức tối ưu trong mô phỏng | Phải tính trên chuỗi của nhóm |
-| Chấm trên nhiều giai đoạn, luôn sau giai đoạn học | Cerqueira và cộng sự 2020, arXiv 1905.11744, tr. 3, dẫn Tashman | Tashman khuyên chấm trên nhiều giai đoạn kiểm tra | Nhóm mới có một năm cho mỗi quyết định |
+| Chia vai trò theo năm: 2017 chọn biến, 2018 chọn mô hình và ngưỡng, 2019 chỉ để kiểm tra | Tashman 2000, *International Journal of Forecasting* 16, tr. 2 và 6 | Tr. 6 mô tả cách chia ba phần: giai đoạn học, giai đoạn chọn phương pháp, giai đoạn kiểm tra. Tr. 2: "'peeking' at the held-out data while selecting the forecasting method pollutes the evaluation environment" | Bài không nói mỗi phần dài bao nhiêu. Nhóm đã xem số liệu 2019 từ trước, nên phải nói rõ điều này trong báo cáo |
+| Mốc dự báo tiến dần, ước lượng lại hệ số khi chấm | Tashman 2000, tr. 4 | "Recalibration is the preferred procedure" | Nói về cách chấm mô hình, không nói nên huấn luyện lại bao lâu một lần khi vận hành |
+| Chấm trên nhiều giai đoạn kiểm tra | Tashman 2000, tr. 5; Cerqueira và cộng sự 2020, arXiv 1905.11744, tr. 3 | "we should use multiple test periods"; ví dụ ở tr. 5 cho thấy thứ hạng các phương pháp đổi theo giai đoạn | **Nhóm chưa làm được:** mỗi quyết định chỉ dựa trên một năm. Đây là giới hạn phải ghi trong báo cáo |
 | PSI 0,10 và 0,25 | Du Pisanie và cộng sự 2023, arXiv 2303.01227, tr. 5–6; Potgieter và cộng sự, arXiv 2307.11878, tr. 3 | Hai mức này là quy ước của Lewis, khó biện minh về thống kê và không xét cỡ mẫu | **Tài liệu không ủng hộ hai con số này.** Phép so I quyết định có giữ cảnh báo PSI không |
 
 ## Hai điều tài liệu cho thấy nhóm phải sửa cách nói
@@ -38,5 +40,4 @@ Bài viết về giá trị P; nhóm dùng cho khoảng tin cậy lấy từ cù
 ## Chưa đọc được, không được trích
 
 - Lahiri 1999: chỉ biết qua MacKinnon 2007.
-- Tashman 2000: chỉ biết qua Cerqueira 2020.
 - Yurdakul và Naranjo 2020 (tính chất thống kê của PSI): chỉ đọc tóm tắt.
