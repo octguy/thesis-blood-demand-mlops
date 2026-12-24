@@ -154,7 +154,8 @@ def finished_cadence(tmp_path, monkeypatch):
     pool = {"ridge": {"columns": ["a"], "params": {"alpha": 1.0}}, "lasso": {"columns": ["b"], "params": {"alpha": 0.1}}}
     cfg = {"quantiles": Q, "bootstrap": BOOT, "experiment_prefix": "toy", "study_version": "v2", "target_anchor": "level_90", "windows": [90],
            "score": RULES["period"], "models": {m: {"base": CFG["models"][m]["base"]} for m in pool}}
-    (tmp_path / "2_selected_models.yaml").write_text(yaml.safe_dump({"starting_model": "ridge", "pool": pool}))
+    (tmp_path / "2_selected_models.yaml").write_text(yaml.safe_dump({
+        "study_version": "v2", "data_dvc_md5": "d" * 32, "scored_on": list(RULES["period"].values()), "starting_model": "ridge", "pool": pool}))
     identity = {"commit": "c", "data_dvc_md5": "d" * 32, "data_sha256": "s", "code_sha256": "x", "policy_sha256": "p", "features": {}}
     uri = f"sqlite:///{tmp_path / 'm.db'}"
     with ThreadPoolExecutor(1) as workers:
