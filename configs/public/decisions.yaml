@@ -38,8 +38,8 @@ thesis_study.yaml:
   "models.hist_gbdt.base.params.l2_regularization": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: trees, l2_penalty"}
   "models.hist_gbdt.base.params.random_state": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: trees, seeds"}
   "models.hist_gbdt.grid.max_iter": {basis: open, source: null, note: "planned comparison in basis_study.yaml: grid_edge_hist_gbdt"}
-  "models.hist_gbdt.grid.learning_rate": {basis: open, source: null, note: "fails rule K: 0.02 was chosen, at the end of the list; no comparison with a further value is planned yet"}
-  "models.hist_gbdt.grid.max_leaf_nodes": {basis: open, source: null, note: "fails rule K: 3 was chosen, at the end of the list; no comparison with a further value is planned yet"}
+  "models.hist_gbdt.grid.learning_rate": {basis: open, source: null, note: "fails rule K: 0.02 was chosen, at the end of the list; planned comparison in extra_basis_study.yaml: trees, next_values (0.01, with the present max_iter and with twice as many)"}
+  "models.hist_gbdt.grid.max_leaf_nodes": {basis: open, source: null, note: "fails rule K: 3 was chosen, at the end of the list; planned comparison in extra_basis_study.yaml: trees, next_values (2)"}
   "models.lightgbm.base.params.n_estimators": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
   "models.lightgbm.base.params.learning_rate": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
   "models.lightgbm.base.params.num_leaves": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
@@ -48,8 +48,8 @@ thesis_study.yaml:
   "models.lightgbm.base.params.random_state": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: trees, seeds"}
   "models.lightgbm.base.params.n_jobs": {basis: open, source: null, note: "no comparison planned: threads for one fit; that it leaves the forecasts alone was not checked"}
   "models.lightgbm.grid.n_estimators": {basis: consequence, source: {file: "reports/thesis_study/2_selected_models.yaml", at: "pool.lightgbm.params.n_estimators"}, note: "rule K: the chosen value stands inside the list"}
-  "models.lightgbm.grid.learning_rate": {basis: open, source: null, note: "fails rule K: 0.02 was chosen, at the end of the list; no comparison with a further value is planned yet"}
-  "models.lightgbm.grid.num_leaves": {basis: open, source: null, note: "fails rule K: 7 was chosen, at the end of the list; no comparison with a further value is planned yet"}
+  "models.lightgbm.grid.learning_rate": {basis: open, source: null, note: "fails rule K: 0.02 was chosen, at the end of the list; planned comparison in extra_basis_study.yaml: trees, next_values (0.01, with the present n_estimators and with twice as many)"}
+  "models.lightgbm.grid.num_leaves": {basis: open, source: null, note: "fails rule K: 7 was chosen, at the end of the list; planned comparison in extra_basis_study.yaml: trees, next_values (15)"}
   "models.xgboost.base.params.n_estimators": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
   "models.xgboost.base.params.learning_rate": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
   "models.xgboost.base.params.max_leaves": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
@@ -58,8 +58,8 @@ thesis_study.yaml:
   "models.xgboost.base.params.random_state": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: trees, seeds"}
   "models.xgboost.base.params.n_jobs": {basis: open, source: null, note: "no comparison planned: threads for one fit; that it leaves the forecasts alone was not checked"}
   "models.xgboost.grid.n_estimators": {basis: open, source: null, note: "planned comparison in basis_study.yaml: grid_edge_xgboost"}
-  "models.xgboost.grid.learning_rate": {basis: open, source: null, note: "fails rule K: 0.02 was chosen, at the end of the list; no comparison with a further value is planned yet"}
-  "models.xgboost.grid.max_leaves": {basis: open, source: null, note: "fails rule K: 7 was chosen, at the end of the list; no comparison with a further value is planned yet"}
+  "models.xgboost.grid.learning_rate": {basis: open, source: null, note: "fails rule K: 0.02 was chosen, at the end of the list; planned comparison in extra_basis_study.yaml: trees, next_values (0.01, with the present n_estimators and with twice as many)"}
+  "models.xgboost.grid.max_leaves": {basis: open, source: null, note: "fails rule K: 7 was chosen, at the end of the list; planned comparison in extra_basis_study.yaml: trees, next_values (15)"}
 
 threshold_study.yaml:
   "monitor_days": {basis: open, source: null, note: "planned comparison in basis_study.yaml: monitor_days and compare_days"}
@@ -143,6 +143,13 @@ policy_study.yaml:
 extra_basis_study.yaml:
   "trees.settings.least_in_a_leaf.options": {basis: open, source: null, note: "list to choose from; planned: rule K once the comparison is finished (stage edges)"}
   "trees.settings.l2_penalty.options": {basis: open, source: null, note: "list to choose from; planned: rule K once the comparison is finished (stage edges)"}
+  "trees.next_values.hist_gbdt.learning_rate": {basis: consequence, source: "docs/giao-thuc-can-cu-bo-sung.md, section K and change 1", note: "the next value beyond 0.02, where step 2 chose the end of the list: 0.02 / 2 = 0.01. Tried once; no further value is added if it wins"}
+  "trees.next_values.hist_gbdt.max_leaf_nodes": {basis: consequence, source: "docs/giao-thuc-can-cu-bo-sung.md, section K and change 1", note: "the next value beyond 3, where step 2 chose the end of the list: one split is the smallest tree, so nothing lies beyond it. Tried once; no further value is added if it wins"}
+  "trees.next_values.lightgbm.learning_rate": {basis: consequence, source: "docs/giao-thuc-can-cu-bo-sung.md, section K and change 1", note: "the next value beyond 0.02, where step 2 chose the end of the list: 0.02 / 2 = 0.01. Tried once; no further value is added if it wins"}
+  "trees.next_values.lightgbm.num_leaves": {basis: consequence, source: "docs/giao-thuc-can-cu-bo-sung.md, section K and change 1", note: "the next value beyond 7, where step 2 chose the end of the list: the list 3, 7 goes on as 2^k - 1. Tried once; no further value is added if it wins"}
+  "trees.next_values.xgboost.learning_rate": {basis: consequence, source: "docs/giao-thuc-can-cu-bo-sung.md, section K and change 1", note: "the next value beyond 0.02, where step 2 chose the end of the list: 0.02 / 2 = 0.01. Tried once; no further value is added if it wins"}
+  "trees.next_values.xgboost.max_leaves": {basis: consequence, source: "docs/giao-thuc-can-cu-bo-sung.md, section K and change 1", note: "the next value beyond 7, where step 2 chose the end of the list: the list 3, 7 goes on as 2^k - 1. Tried once; no further value is added if it wins"}
+  "trees.trees_with_a_slower_learning_rate.times": {basis: consequence, source: "docs/giao-thuc-can-cu-bo-sung.md, section K and change 1", note: "half the learning rate needs about twice the trees for the same total step (0.01 x 2 = 0.02 x 1); the present number is tried as well"}
   "trees.seeds": {basis: consequence, copy_of: "basis_study.yaml: statistics.seeds"}
   "schedule_start.offset_days": {basis: open, source: null, note: "set by the protocol; nothing is chosen from it, and no comparison is planned"}
   "missing_day.current": {basis: consequence, copy_of: "policy_study.yaml: fill_from_days_before"}

@@ -147,7 +147,7 @@ def looked_at(c: basis.Comparison, boot: dict) -> dict:
             "same_decision_with_blocks": {b: bool(clear(f"_block{b}")) == bool(moved) for b in entry["same_decision_with_blocks"] if b != main}, "reason": f"{text} Nothing is chosen from it. {c.note}".strip()}
 
 
-# --- G.1: the settings of the tree models that step 2 did not tune --------------------------------------------------
+# --- G.1 and K: the settings of the tree models that step 2 did not tune, and the next value beyond its lists --------------------------------------------------
 def tree_values(ctx: Context) -> dict:
     """(model, parameter) -> options, the one in use exactly as the study writes it, so that it is the same trial."""
     rule, out = ctx.extra["trees"], {}
@@ -164,12 +164,36 @@ def tree_values(ctx: Context) -> dict:
     return made
 
 
+def next_values(ctx: Context) -> dict:
+    """(model, parameter) -> label -> the settings that change: the one in use first, then the next value beyond the end of
+    the list it was chosen at. A slower learning rate is tried with every number of trees that the rule asks for."""
+    rule, out = ctx.extra["trees"], {}
+    trees = rule["trees_with_a_slower_learning_rate"]
+    for m, values in rule["next_values"].items():
+        now, grid = ctx.chosen["pool"][m]["params"], ctx.cfg["models"][m]["grid"]
+        for p, value in values.items():
+            if not (now[p] == min(grid[p]) > value or now[p] == max(grid[p]) < value):
+                raise SystemExit(f"{value} is not beyond the end of {grid[p]} at which step 2 chose {p} = {now[p]} of {m}")
+            count = trees["parameter"][m]
+            tried = [{p: now[p], count: now[count]}, *({p: value, count: k * now[count]} for k in trees["times"])] if p == "learning_rate" else [{p: now[p]}, {p: value}]
+            out[m, p] = {", ".join(f"{k}={v}" for k, v in t.items()): t for t in tried}
+    return out
+
+
+def tree_tests(ctx: Context) -> dict:
+    """(model, parameter) -> (current option, option -> the settings that change)."""
+    # No L2 penalty is "doing without". The key NONE makes the usual rule treat it so.
+    named = lambda o, p: NONE if o == 0 and p != "random_state" else o  # noqa: E731
+    tests = {(m, p): (ctx.cfg["models"][m]["base"]["params"][p], {named(o, p): {p: o} for o in options}) for (m, p), options in tree_values(ctx).items()}
+    return tests | {k: (next(iter(options)), options) for k, options in next_values(ctx).items()}
+
+
 def tree_trials(ctx: Context, period: dict) -> list[dict]:
     """One row per option with its daily loss and scores."""
     frame, year, jobs = basis.features(ctx.cfg, raw_until(ctx, period["end"])), period["start"][:4], []
-    for (m, p), options in tree_values(ctx).items():
+    for (m, p), (_, options) in tree_tests(ctx).items():
         info = ctx.chosen["pool"][m]
-        jobs += [basis.trial_job(ctx, m, frame, info["columns"], {**info["params"], p: o}, period, f"{p}={o} · {year}", ctx.cfg["target_anchor"]) | {"parameter": p, "option": o} for o in options]
+        jobs += [basis.trial_job(ctx, m, frame, info["columns"], {**info["params"], **changes}, period, f"{', '.join(f'{k}={v}' for k, v in changes.items())} · {year}", ctx.cfg["target_anchor"]) | {"parameter": p, "option": o} for o, changes in options.items()]
     results = basis.run_trials(ctx, jobs, {"test": "extra trees", "period": year})
     return [{"model": j["model"], "parameter": j["parameter"], "option": j["option"], "year": int(year), "loss": study.daily_loss(r["forecasts"], ctx.cfg["quantiles"]), "run_id": r["run_id"],
              **study.score(r["forecasts"], ctx.cfg["quantiles"])} for j, r in zip(jobs, results)]
@@ -177,20 +201,28 @@ def tree_trials(ctx: Context, period: dict) -> list[dict]:
 
 def tree_comparison(ctx: Context, model: str, parameter: str, trials: list[dict]) -> basis.Comparison:
     mine = [t for t in trials if (t["model"], t["parameter"]) == (model, parameter)]
-    # No L2 penalty is "doing without". The key NONE makes the usual rule treat it so.
-    named = lambda o: NONE if o == 0 and parameter != "random_state" else o  # noqa: E731
-    series = {o: pd.concat([t["loss"] for t in mine if named(t["option"]) == o]) for o in dict.fromkeys(named(t["option"]) for t in mine)}
-    rows = [{**{k: v for k, v in t.items() if k not in ("loss", "option", "parameter")}, "option": basis.show(named(t["option"]))} for t in mine]
-    return basis.finish(basis.Comparison(f"{model}_{parameter}", ctx.cfg["models"][model]["base"]["params"][parameter], series, of=model), rows, ctx.boot)
+    series = {o: pd.concat([t["loss"] for t in mine if t["option"] == o]) for o in dict.fromkeys(t["option"] for t in mine)}
+    rows = [{**{k: v for k, v in t.items() if k not in ("loss", "option", "parameter")}, "option": basis.show(t["option"])} for t in mine]
+    return basis.finish(basis.Comparison(f"{model}_{parameter}", tree_tests(ctx)[model, parameter][0], series, of=model), rows, ctx.boot)
+
+
+def new_end(ctx: Context, model: str, verdict: dict) -> str:
+    """Said of a next value that won: is it the end of its list again? No further value is added."""
+    stands = {p: list_place(ctx, f"{model}.{p}", chosen, options) for p, (options, chosen) in grid_lists(ctx, model, [basis.recorded(ctx).get(basis.edge_name(model)), verdict]).items() if chosen != ctx.chosen["pool"][model]["params"][p]}
+    ends, lowest = ([p for p, x in stands.items() if x == kind] for kind in ("end", "cannot go further"))
+    return (f" The new {' and '.join(ends)} is again the end of what was tried; no further value is added." if ends else "") + (f" The new {' and '.join(lowest)} is the smallest possible." if lowest else "")
 
 
 def stage_trees(ctx: Context):
-    names, made = list(tree_values(ctx)), []
+    names, made = list(tree_tests(ctx)), []
     first = tree_trials(ctx, ctx.basis["choose_on"])
     for m, p in names:
         if p != "random_state":
             c = tree_comparison(ctx, m, p, first)
-            made.append((c.name, c.table, judged(c, ctx.boot)))
+            entry = judged(c, ctx.boot)
+            if (m, p) in next_values(ctx):
+                entry["reason"] += new_end(ctx, m, entry)
+            made.append((c.name, c.table, entry))
     write(ctx, "trees", made)  # before a row of 2018 is read
     second = tree_trials(ctx, ctx.basis["confirm_on"])
     look = [tree_comparison(ctx, m, p, second) for m, p in names if p != "random_state"]
@@ -546,17 +578,39 @@ def by_option(file: str, score: str, option: str, keep) -> dict:
     return {yaml.safe_load(str(k)): v for k, v in zip(t[option], t[score])}
 
 
+def grid_lists(ctx: Context, model: str, verdicts: list[dict | None]) -> dict:
+    """Parameter -> (options, chosen) of the lists of step 2, with what later comparisons tried beyond their ends. A value
+    counts as tried when it was the only change, or when it won."""
+    params = ctx.chosen["pool"][model]["params"]
+    options, chosen = {p: [*grid] for p, grid in ctx.cfg["models"][model]["grid"].items()}, {p: params[p] for p in ctx.cfg["models"][model]["grid"]}
+    for v in filter(None, verdicts):
+        for label in v["options"]:
+            changes = {p: x for p, x in settings_of(label).items() if x != params[p]}
+            for p, x in changes.items():
+                if x not in options[p] and (len(changes) == 1 or label == v["chosen"]):
+                    options[p].append(x)
+            if label == v["chosen"]:
+                chosen |= changes
+    return {p: (options[p], chosen[p]) for p in options}
+
+
+def list_place(ctx: Context, name: str, chosen, options: list) -> str:
+    rule = ctx.extra["edges"]
+    smallest = 1 if name in rule["one_day_is_the_smallest"] else 2 if name in rule["two_leaves_is_the_smallest"] else None
+    return place(chosen, options, "last" if name in rule["none_is_the_largest"] else "first", smallest)
+
+
 def lists(ctx: Context) -> list[dict]:
     """Every list a value is chosen from. chosen is "pending" while the step that chooses is not finished."""
-    rows, found, trials = [], basis.recorded(ctx), pd.read_csv(study.OUT / "2_model_trials.csv")
+    rows, found, mine, trials = [], basis.recorded(ctx), recorded(ctx), pd.read_csv(study.OUT / "2_model_trials.csv")
     tuning = trials[trials["step"] == "tuning"]
     for m, info in ctx.chosen["pool"].items():
-        verdict, scores = found.get(basis.edge_name(m)), {tuple(sorted(settings_of(s).items())): p for s, p in zip(tuning.loc[tuning["model"] == m, "settings"], tuning.loc[tuning["model"] == m, "pinball"])}
-        for p, grid in ctx.cfg["models"][m]["grid"].items():
-            wider = ctx.basis["grid_edges"].get(m, {}).get(p, []) if verdict else []  # tried one step further, as the rule asks
-            chosen = settings_of(verdict["chosen"])[p] if wider else info["params"][p]
-            alone = {v: scores.get(tuple(sorted({**info["params"], p: v}.items()))) for v in grid}
-            rows.append({"list": f"{m}.{p}", "source": "2_selected_models.yaml" + (" and verdicts.yaml" if wider else ""), "options": [*grid, *wider], "chosen": chosen, "range_percent": change({k: v for k, v in alone.items() if v is not None}, info["params"][p])})
+        scores = {tuple(sorted(settings_of(s).items())): p for s, p in zip(tuning.loc[tuning["model"] == m, "settings"], tuning.loc[tuning["model"] == m, "pinball"])}
+        later = {"verdicts.yaml": [found.get(basis.edge_name(m))], "extra_verdicts.yaml": [mine.get(f"{m}_{p}") for p in ctx.extra["trees"]["next_values"].get(m, {})]}
+        for p, (options, chosen) in grid_lists(ctx, m, [v for verdicts in later.values() for v in verdicts]).items():
+            alone = {v: scores.get(tuple(sorted({**info["params"], p: v}.items()))) for v in ctx.cfg["models"][m]["grid"][p]}
+            used = [f for f, verdicts in later.items() if any(v and p in settings_of(v["chosen"]) for v in verdicts)]
+            rows.append({"list": f"{m}.{p}", "source": " and ".join(["2_selected_models.yaml", *used]), "options": options, "chosen": chosen, "range_percent": change({k: v for k, v in alone.items() if v is not None}, info["params"][p])})
     path = study.OUT / "3_selected_cadence.yaml"
     done = yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else {}
     scores = by_option("3_cadence_trials.csv", "pinball", "window", lambda t: t["model"] == ctx.chosen["starting_model"])
@@ -575,7 +629,6 @@ def lists(ctx: Context) -> list[dict]:
         if name not in skip:
             v = found.get(name)
             rows.append({"list": name, "source": "verdicts.yaml", "options": rule["options"], "chosen": v["chosen"] if v and v["verdict"] != "failed" else "pending", "range_percent": None})
-    mine = recorded(ctx)
     for m, p in tree_values(ctx):
         if p != "random_state":
             v = mine.get(f"{m}_{p}")
@@ -584,9 +637,9 @@ def lists(ctx: Context) -> list[dict]:
 
 
 def stage_edges(ctx: Context):
-    rule, rows = ctx.extra["edges"], lists(ctx)
+    rows = lists(ctx)
     for r in rows:
-        r["place"] = "pending" if r["chosen"] == "pending" else place(r["chosen"], r["options"], "last" if r["list"] in rule["none_is_the_largest"] else "first", 1 if r["list"] in rule["one_day_is_the_smallest"] else None)
+        r["place"] = "pending" if r["chosen"] == "pending" else list_place(ctx, r["list"], r["chosen"], r["options"])
     table = pd.DataFrame(rows).assign(options=[basis.show(r["options"]) for r in rows], chosen=[basis.show(r["chosen"]) for r in rows])
     at = {p: [f"{r.list} = {r.chosen} of {r.options}" for r in table[table["place"] == p].itertuples()] for p in ("end", "next to none", "pending")}
     text = f"{len(at['end'])} of {len(table)} chosen values stand at the end of their list" + (f" and need one more value tried: {'; '.join(at['end'])}." if at["end"] else ".")

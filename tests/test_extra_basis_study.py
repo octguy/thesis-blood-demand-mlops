@@ -293,15 +293,16 @@ def finished(tmp_path_factory):
         patch.setattr(module, "OUT", out)
     (tmp / "out").mkdir()
     cfg = {**CFG, "bootstrap": BOOT, "windows": [90, 0], "development_refit_days": 180, "models": {m: CFG["models"][m] for m in ("ridge", "lightgbm")}}
-    cfg["models"]["lightgbm"] = {**cfg["models"]["lightgbm"], "grid": {"n_estimators": [5, 10], "num_leaves": [3, 7]}}
+    cfg["models"]["lightgbm"] = {**cfg["models"]["lightgbm"], "grid": {"n_estimators": [5, 10], "num_leaves": [3, 7], "learning_rate": [0.03, 0.1]}}
     rules = {**RULES, "bootstrap": BOOT, "shadow": {"days": [0, 14]}, "alert": {"start_from": 14, "levels": [4, 6]}, "margin": {"percent": [0, 5]}}
     rules["injected"] = {**RULES["injected"], "always_shift_percent": [10], "live_shift_percent": [10]}
     small = copy.deepcopy(RULE)
-    small["trees"] = {"settings": {"least_in_a_leaf": {"parameter": {"lightgbm": "min_child_samples"}, "options": [10, 200]}, "l2_penalty": {"parameter": {"lightgbm": "reg_lambda"}, "options": [0, 5]}}, "seeds": [42, 1]}
+    small["trees"] = {"settings": {"least_in_a_leaf": {"parameter": {"lightgbm": "min_child_samples"}, "options": [10, 200]}, "l2_penalty": {"parameter": {"lightgbm": "reg_lambda"}, "options": [0, 5]}}, "seeds": [42, 1],
+                      "next_values": {"lightgbm": {"learning_rate": 0.01, "num_leaves": 2}}, "trees_with_a_slower_learning_rate": RULE["trees"]["trees_with_a_slower_learning_rate"]}
     small["schedule_start"]["offset_days"] = [0, 30]
     small["missing_day"]["options"] = [7, 1]
     columns = [*cfg["predictors"]["initial"], "dev_lag_7", "weekday_Saturday", "weekday_Sunday"]
-    pool_ = {"ridge": {"columns": columns, "params": {"alpha": 300}}, "lightgbm": {"columns": columns, "params": {"n_estimators": 10, "num_leaves": 3}}}
+    pool_ = {"ridge": {"columns": columns, "params": {"alpha": 300}}, "lightgbm": {"columns": columns, "params": {"n_estimators": 10, "num_leaves": 3, "learning_rate": 0.03}}}
     (tmp / "out/2_selected_models.yaml").write_text(yaml.safe_dump({"study_version": "v2", "data_dvc_md5": "d", "tuned_on": ["2017-01-01", "2017-12-31"], "scored_on": list(cfg["score"].values()), "starting_model": "ridge", "pool": pool_}))
     identity = {"commit": "c", "data_dvc_md5": "d", "data_sha256": "s", "code_sha256": "x", "policy_sha256": "p", "study_code_sha256": "k", "features": {}}
     uri, frame, asked = f"sqlite:///{tmp / 'm.db'}", study.load_frame(cfg), []
@@ -332,7 +333,7 @@ def verdicts():
 def test_every_stage_leaves_a_table_and_entries_that_say_how_much_changes(finished):
     doc = verdicts()
     assert doc["comparisons_made"] == sum(v["comparisons"] for v in doc["values"].values())
-    assert {v["stage"] for v in doc["values"].values()} == set(extra.STAGES) and set(doc["values"]) >= {"lightgbm_min_child_samples", "lightgbm_reg_lambda", "lightgbm_random_state", "quantile_weights", "schedule_start", "missing_day_fill", "ends_of_lists", *(f"alert_{a}" for a in extra.ALERTS)}
+    assert {v["stage"] for v in doc["values"].values()} == set(extra.STAGES) and set(doc["values"]) >= {"lightgbm_min_child_samples", "lightgbm_reg_lambda", "lightgbm_random_state", "lightgbm_learning_rate", "lightgbm_num_leaves", "quantile_weights", "schedule_start", "missing_day_fill", "ends_of_lists", *(f"alert_{a}" for a in extra.ALERTS)}
     words = {"kept", "changed", "practical choice", "no effect", "not finished", extra.NOT_ENOUGH}
     for name, v in doc["values"].items():
         assert v["verdict"] in words and v["if_changed"].endswith(".") and v["reason"] and v["data_dvc_md5"] == "d", name
@@ -358,6 +359,38 @@ def test_the_tree_setting_that_ruins_the_model_is_not_kept(finished):
     look = pd.read_csv(extra.OUT / "look_2018/extra_trees.csv")
     assert set(look["role"]) == {"look at 2018, decides nothing"} and set(table["year"].dropna()) == {2017, 2018}  # 2018 for the seeds only
     assert set(table[table["value"] != "lightgbm_random_state"]["year"].dropna()) == {2017}
+
+
+def test_the_next_values_are_judged_with_one_setting_changed_and_the_trees_once_doubled(finished):
+    ctx, _, _ = finished
+    table = pd.read_csv(extra.OUT / "extra_trees.csv")
+    rows = table[(table["value"] == "lightgbm_learning_rate") & (table["role"] == "reference")].set_index("option")
+    assert list(rows.index) == ["learning_rate=0.03, n_estimators=10", "learning_rate=0.01, n_estimators=10", "learning_rate=0.01, n_estimators=20"]
+    used = [yaml.safe_load(ctx.book.client.get_run(r).data.tags["mlflow.runName"].split(" · ")[1].split(", ")[0].split("=")[1]) for r in rows["run_id"][1:]]
+    assert used == [0.01, 0.01] and rows["pinball"].nunique() == 3
+    current = table[(table["role"] == "reference") & table["option"].isin(["10", "5.0", "num_leaves=3", "learning_rate=0.03, n_estimators=10"]) & (table["year"] == 2017)]
+    assert current["value"].nunique() == 4 and current["run_id"].nunique() == 1  # the settings in use are one trial, however often they are compared
+
+
+def test_a_next_value_that_wins_is_followed_and_its_new_end_is_reported(finished):
+    ctx, _, _ = finished
+    options = [", ".join(f"{k}={v}" for k, v in o.items()) for o in extra.next_values(ctx)["lightgbm", "learning_rate"].values()]
+    slower, more = ({"options": options, "chosen": o} for o in options[1:])
+    assert extra.grid_lists(ctx, "lightgbm", [None, slower]) == {"n_estimators": ([5, 10], 10), "num_leaves": ([3, 7], 3), "learning_rate": ([0.03, 0.1, 0.01], 0.01)}
+    assert extra.grid_lists(ctx, "lightgbm", [more])["n_estimators"] == ([5, 10, 20], 20)
+    assert extra.new_end(ctx, "lightgbm", slower) == " The new learning_rate is again the end of what was tried; no further value is added."
+    assert "learning_rate and n_estimators is again" in extra.new_end(ctx, "lightgbm", more).replace("n_estimators and learning_rate", "learning_rate and n_estimators")
+    assert extra.new_end(ctx, "lightgbm", {"options": options, "chosen": options[0]}) == ""
+    assert extra.list_place(ctx, "hist_gbdt.max_leaf_nodes", 2, [3, 7, 2]) == "cannot go further" and extra.list_place(ctx, "lightgbm.num_leaves", 2, [3, 7, 2]) == "end"
+
+
+def test_a_next_value_must_lie_beyond_the_end_that_was_chosen(finished):
+    ctx, _, _ = finished
+    for p, value in (("num_leaves", 5), ("num_leaves", 15), ("n_estimators", 7)):  # inside, beyond the other end, inside
+        other = copy.copy(ctx)
+        other.extra = {**ctx.extra, "trees": {**ctx.extra["trees"], "next_values": {"lightgbm": {p: value}}}}
+        with pytest.raises(SystemExit, match="is not beyond the end"):
+            extra.next_values(other)
 
 
 def test_a_shifted_calendar_scores_the_same_days_with_the_model_before(finished):
@@ -387,9 +420,12 @@ def test_ends_of_lists_are_found_before_and_after_the_thresholds_exist(finished)
     _, _, early = finished
     assert early["verdict"] == "not finished" and "alert_level" in early["reason"]
     table = pd.read_csv(extra.OUT / "extra_edges.csv").set_index("list")
-    assert table.loc[["lightgbm.n_estimators", "lightgbm.num_leaves"], "place"].tolist() == ["end", "end"] and table.loc["ridge.alpha", "place"] == "inside"
+    assert "lightgbm.learning_rate = 0.03 of 0.03, 0.1;" in early["reason"].replace("[", "").replace("]", "")  # nothing beyond it was tried yet
+    assert table.loc["lightgbm.n_estimators", "place"] == "end" and table.loc["lightgbm.n_estimators", "options"] == "[5, 10]"  # 20 trees were only tried with another learning rate
+    assert "0.01" in table.loc["lightgbm.learning_rate", "options"] and table.loc["lightgbm.num_leaves", "options"] == "[3, 7, 2]" and "extra_verdicts.yaml" in table.loc["lightgbm.num_leaves", "source"]
+    assert table.loc["ridge.alpha", "place"] == "inside"
     assert table.loc["cadence_days", "place"] == "end" and table.loc["alert_level", "place"] != "pending" and table.loc["level_window", "place"] == "pending"
-    assert table.loc["lightgbm.min_child_samples", "place"] == "end" and table.loc["lightgbm.n_estimators", "range_percent"] == pytest.approx(100 * 0.2 / 4.2)
+    assert table.loc["lightgbm.min_child_samples", "place"] == "end" and table.loc["lightgbm.n_estimators", "range_percent"] == pytest.approx(100 * 0.4 / 4.4)
 
 
 @pytest.mark.parametrize("stage", list(extra.STAGES))
@@ -451,6 +487,12 @@ def test_the_real_settings_name_what_the_study_uses():
     ctx = extra.Context(None, None, CFG, BASIS, RULES, {}, extra=RULE)
     values = extra.tree_values(ctx)
     assert len(values) == 9 and all(CFG["models"][m]["base"]["params"][p] in options for (m, p), options in values.items())
+    ctx.chosen = yaml.safe_load((ROOT / "reports/thesis_study/2_selected_models.yaml").read_text(encoding="utf-8"))
+    tried = {k: list(v.values()) for k, v in extra.next_values(ctx).items()}
+    for m, trees, count, leaves, now, further in (("hist_gbdt", "max_iter", 300, "max_leaf_nodes", 3, 2), ("lightgbm", "n_estimators", 150, "num_leaves", 7, 15), ("xgboost", "n_estimators", 300, "max_leaves", 7, 15)):
+        assert tried.pop((m, "learning_rate")) == [{"learning_rate": 0.02, trees: count}, {"learning_rate": 0.01, trees: count}, {"learning_rate": 0.01, trees: 2 * count}]
+        assert tried.pop((m, leaves)) == [{leaves: now}, {leaves: further}]
+    assert tried == {} and len(extra.tree_tests(ctx)) == 9 + 6
     assert RULE["missing_day"]["current"] == PLAN["fill_from_days_before"] and RULE["trees"]["seeds"] == BASIS["statistics"]["seeds"]
-    names = {*CFG["models"], "alert_level", "cadence_days", *BASIS["foundation"], *BASIS["statistics"], *BASIS["checks"], "development_refit_days"}
+    names = {"hist_gbdt.max_leaf_nodes", "alert_level", "cadence_days", *BASIS["foundation"], *BASIS["statistics"], *BASIS["checks"], "development_refit_days"}
     assert {x for v in RULE["edges"].values() for x in v} <= names

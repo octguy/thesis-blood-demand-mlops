@@ -5,6 +5,11 @@ trees:                          # G.1: mỗi lần đổi một thông số củ
   settings:
     least_in_a_leaf: {parameter: {hist_gbdt: min_samples_leaf, lightgbm: min_child_samples, xgboost: min_child_weight}, options: [5, 10, 20, 40]}
     l2_penalty:      {parameter: {hist_gbdt: l2_regularization, lightgbm: reg_lambda, xgboost: reg_lambda}, options: [0, 1, 5, 20]}   # 0 = không phạt
+  next_values:                  # K: bước 2 chọn mức ở đầu danh sách, nên thử thêm mức kế tiếp; mức đang dùng đọc từ 2_selected_models.yaml
+    hist_gbdt: {learning_rate: 0.01, max_leaf_nodes: 2}
+    lightgbm:  {learning_rate: 0.01, num_leaves: 15}
+    xgboost:   {learning_rate: 0.01, max_leaves: 15}
+  trees_with_a_slower_learning_rate: {parameter: {hist_gbdt: max_iter, lightgbm: n_estimators, xgboost: n_estimators}, times: [1, 2]}   # số cây đang dùng, rồi gấp đôi
   seeds: [42, 1, 2, 3, 4, 5, 6, 7, 8, 9]      # chỉ xem kết quả có đổi không
 
 weights: {criteria: [pinball, pinball_q10, pinball_q50, pinball_q90, mae]}     # G.2: đọc lại bước 2
@@ -22,4 +27,5 @@ alerts: {score_days: 28}        # I: số ngày sau đó được chấm
 edges:                          # K: chỉ đọc các lựa chọn đã có
   none_is_the_largest: [alert_level, cadence_days, level_window]     # "không có" nằm sau mức lớn nhất; ở danh sách khác nằm trước mức nhỏ nhất
   one_day_is_the_smallest: [cadence_days, development_refit_days, origin_every_days]
+  two_leaves_is_the_smallest: [hist_gbdt.max_leaf_nodes]
   no_order: [stage_1_settings, seeds, fault_day_of_month]            # không có đầu và cuối
