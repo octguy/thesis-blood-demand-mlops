@@ -1,0 +1,28 @@
+# So sánh ba chính sách qua vòng lặp hằng đêm thật (docs/giao-thuc-2019-v2.md, tools/run_policy_study.py).
+# Tệp này chỉ giữ những số chưa có ở nơi khác. Mô hình, nhịp huấn luyện lại và các ngưỡng đọc từ reports/thesis_study/;
+# bộ biến và bootstrap từ thesis_study.yaml; độ dài khởi động và số ngày nhìn tiếp sau khi thay từ threshold_study.yaml.
+# Giá trị đã đọc được chép vào ops.yaml và study.yaml của từng lần chạy.
+study_version: v2
+years:
+  2018: {start: "2018-01-01", end: "2018-12-31", source_rows: 1096, required_tag: null}
+  2019: {start: "2019-01-01", end: "2019-12-31", source_rows: 1461, required_tag: prod2019-protocol-v2}
+policies: {A: once, B: scheduled, C: pool}
+comparisons: [[C, A], [B, A], [C, B]]     # [chính sách, so với]
+
+# Mỗi số của chính sách lấy từ mục nào của 4_selected_thresholds.yaml. Cửa sổ đếm ngày vượt khoảng và cửa sổ so mô hình
+# là hai số riêng, hiện cùng lấy một mục.
+thresholds:
+  alert_level: alert_level
+  miss_window_days: monitor_days
+  comparison_days: monitor_days
+  recheck_days: recheck_days
+  shadow_days: shadow_days
+  margin_percent: minimum_margin_percent
+  calibration_days: calibration_window_days
+calibration_gamma: 0.0                    # giao-thuc-nguong.md, "Chỉnh khoảng"
+
+agreement_tolerance: 1.0e-8               # giao thức, mục 2.1: vòng lặp và bản phát lại
+max_missing_days: 1                       # tệp gốc thiếu 01/03/2019
+fill_from_days_before: 7                  # giao thức, mục 1: ngày thiếu lấy số của 7 ngày trước
+# Các cảnh báo chỉ để báo cho người (sai số, độ phủ, nhu cầu thấp, PSI): lấy nguyên từ cấu hình Production, không đổi mô hình nào.
+other_alerts_from: configs/public/ops_zenodo_prod2019.yaml

@@ -1,0 +1,187 @@
+"""The policy study: where its values come from, what it refuses, and one small whole study on synthetic days."""
+
+import copy
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+import yaml
+from test_policies import FIRST, POOL, START, day, demand, empty_mlflow, write  # noqa: F401  (fixture)
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+import run_policy_study as tool  # noqa: E402
+
+from bloodcast.models import quantile_model_spec  # noqa: E402
+from bloodcast.ops import policies  # noqa: E402
+
+study = tool.study
+PLAN, CFG, RULES = tool.read(tool.CONFIG), tool.read(study.CONFIG), tool.read(tool.THRESHOLDS)
+CHOSEN = tool.read(ROOT / "reports/thesis_study/2_selected_models.yaml")
+IDENTITY = {"commit": "c", "data_dvc_md5": CHOSEN["data_dvc_md5"]}
+
+
+@pytest.fixture
+def stages(tmp_path, monkeypatch):
+    """The real model stage, with a cadence and thresholds that are nobody's current choice."""
+    monkeypatch.setattr(study, "OUT", tmp_path)
+    common = {"study_version": "v2", "data_dvc_md5": IDENTITY["data_dvc_md5"], "starting_model": CHOSEN["starting_model"]}
+    numbers = {"alert_level": 3, "shadow_days": 11, "minimum_margin_percent": 2, "gate": "better", "calibration_window_days": 33, "recheck_days": 17, "monitor_days": 19}
+    docs = {"2_selected_models": CHOSEN, "3_selected_cadence": {**common, "chosen_cadence_days": 13},
+            "4_selected_thresholds": {**common, "cadence_days": 13, "thresholds": {k: {"chosen": v} for k, v in numbers.items()}}}
+
+    def save(**changed):
+        for name, doc in {**docs, **changed}.items():
+            (tmp_path / f"{name}.yaml").write_text(yaml.safe_dump(doc, sort_keys=False))
+        return docs
+
+    save()
+    return save
+
+
+@pytest.mark.parametrize("year, rows", [(2018, 1096), (2019, 1461)])
+def test_every_value_comes_from_the_stage_that_chose_it(stages, tmp_path, year, rows):
+    s = tool.resolve(year, PLAN, CFG, RULES, IDENTITY)
+    configs = {name: tool.read(tool.write_config(tmp_path / name, name, s)) for name in "ABC"}
+    for ops in configs.values():
+        policies.check(ops)
+        assert ops["source_nrows"] == rows and ops["model"]["name"] == CHOSEN["starting_model"]
+        assert (ops["initial_validation"]["start"], ops["initial_validation"]["end"]) == (f"{year - 1}-09-11", f"{year - 1}-12-31")
+    a, b, c = configs.values()
+    assert a["policy"] == {"kind": "once"} and a["calibration"] is None and b["policy"] == {"kind": "scheduled", "cadence_days": 13}
+    assert {k: v for k, v in c["policy"].items() if k != "models"} == {"kind": "pool", "cadence_days": 13, "comparison_days": 19, "recheck_days": 17, "shadow_days": 11, "margin_percent": 2}
+    assert c["calibration"] == b["calibration"] == {"window_days": 33, "gamma": 0} and c["monitoring"]["window_days"] == 19
+    assert c["monitoring"]["rules"]["upper_misses"] == 3 and "upper_misses" not in a["monitoring"]["rules"] | b["monitoring"]["rules"]
+    for name, spec in s["specs"].items():  # the loop fits exactly the models of the study
+        assert quantile_model_spec(c["policy"]["models"][name], CFG["quantiles"]) == spec
+
+
+def test_stages_that_do_not_belong_together_are_refused(stages, tmp_path):
+    docs = stages()
+    limits, cadence = docs["4_selected_thresholds"], docs["3_selected_cadence"]
+    for changed in ({"4_selected_thresholds": {**limits, "cadence_days": 7}}, {"3_selected_cadence": {**cadence, "data_dvc_md5": "other"}},
+                    {"4_selected_thresholds": {**limits, "thresholds": {**limits["thresholds"], "gate": {"chosen": "none"}}}}):
+        stages(**changed)
+        with pytest.raises(SystemExit):
+            tool.resolve(2018, PLAN, CFG, RULES, IDENTITY)
+    stages()
+    (tmp_path / "4_selected_thresholds.yaml").unlink()
+    with pytest.raises(SystemExit, match="missing"):
+        tool.resolve(2018, PLAN, CFG, RULES, IDENTITY)
+
+
+def test_refuses_uncommitted_code_and_2019_without_its_tag(monkeypatch):
+    for name in tool.OVERRIDES:
+        monkeypatch.delenv(name, raising=False)
+    answers = {"status": "", "tag": "", "rev-parse": "abc"}
+    monkeypatch.setattr(study, "git", lambda *args: answers[args[0]])
+    assert tool.check_commit(PLAN, 2018) == "abc"
+    with pytest.raises(SystemExit, match="prod2019-protocol-v2"):
+        tool.check_commit(PLAN, 2019)
+    answers["tag"] = "other\nprod2019-protocol-v2"
+    assert tool.check_commit(PLAN, 2019) == "abc"
+    answers["status"] = " M src/bloodcast/policy.py"
+    with pytest.raises(SystemExit, match="Commit these"):
+        tool.check_commit(PLAN, 2018)
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://elsewhere")
+    with pytest.raises(SystemExit, match="MLFLOW_TRACKING_URI"):
+        tool.check_commit(PLAN, 2018)
+
+
+def test_a_folder_belongs_to_one_study(tmp_path):
+    tool.claim(tmp_path / "o", {"commit": "a"})
+    tool.claim(tmp_path / "o", {"commit": "a"})
+    assert len(tool.read(tmp_path / "o" / "study.yaml")["sessions"]) == 2
+    with pytest.raises(SystemExit, match="new folder"):
+        tool.claim(tmp_path / "o", {"commit": "b"})
+
+
+def test_differences_are_found_on_their_day():
+    days = pd.date_range("2018-01-01", periods=4)
+    table = pd.DataFrame({"model": "a", "alert_open": False, **{c: 1.0 for c in tool.SHOWN}}, index=days)
+    events = pd.DataFrame({"date": [days[2]], "event": ["promote"], "decision": ["switch"]})
+    expected = [{"date": days[1], "event": "shadow start"}, {"date": days[2], "event": "switch"}]
+    find = lambda loop, e=events: tool.differences(loop, e, table, expected, 1e-8)  # noqa: E731
+    assert find(table).empty and find(table.assign(raw_lower=1 + 9e-9)).empty
+    for column, value in (("model", "b"), ("alert_open", True), ("served_upper", 1 + 2e-8), ("raw_median", np.nan)):
+        loop = table.astype(object)
+        loop.loc[days[3], column] = value
+        assert find(loop)[["date", "what"]].values.tolist() == [[days[3], column]]
+    assert find(table, events.assign(date=days[3]))["date"].tolist() == [days[2], days[3]]
+    assert set(find(table.iloc[1:])["date"]) == {days[0]}
+
+
+@pytest.fixture
+def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
+    """Three policies over 16 nights. The day after the third has no demand, and the weekly pattern ends early."""
+    monkeypatch.setattr("mlflow.utils.environment._infer_requirements", lambda *a, **k: ["mlflow"])
+    from bloodcast.ops import received
+
+    monkeypatch.setattr(received, "add_version", lambda home, path, sha256: {"dvc_md5": sha256[:32], "size": 1, "sha256": sha256, "file": "received.csv"})
+    for name in tool.OVERRIDES:
+        monkeypatch.delenv(name, raising=False)
+    y = demand(16)
+    y.loc[day(1):] = (150 + 6 * np.arange(len(y.loc[day(1):]))).astype(float)
+    write(tmp_path / "data.csv", y, missing=[day(3)])
+    (tmp_path / "holidays.yaml").write_text("holidays: []\n")
+    last = day(15)
+    raw_rows = len(pd.date_range(FIRST, last)) - 1
+    out = tmp_path / "out"
+    for name in "ABC":
+        (out / "runs" / name).mkdir(parents=True)
+        (out / "runs" / name / "mlflow.db").write_bytes(empty_mlflow.read_bytes())
+    alerts = {"window_days": 99, "psi_window_days": 20, "psi_bins": 4, "psi_reference_days": 60, "psi_every_days": 9,
+              "rules": {"score_ratio_warning": 9, "coverage_drop": 0.9, "psi_warning": 9, "psi_critical": 99, "upper_misses": 50}}
+    return out, {
+        "year": 2018, "start": str(START.date()), "end": str(last.date()), "source_rows": raw_rows, "warm_up_days": 20, "starting_model": "weekly", "cadence_days": 6,
+        "alert_level": 2, "miss_window_days": 4, "comparison_days": 4, "recheck_days": 5, "shadow_days": 3, "margin_percent": 1, "calibration_days": 12, "calibration_gamma": 0.0,
+        "policies": PLAN["policies"], "comparisons": PLAN["comparisons"], "agreement_tolerance": 1e-8, "max_missing_days": 1, "fill_from_days_before": 7, "still_better_days": 5,
+        "bootstrap": {"block_days": 3, "sensitivity_block_days": [2, 4], "draws": 50, "seed": 1}, "quantiles": [0.1, 0.5, 0.9], "average_lookback_days": None,
+        "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": []}, "holidays_file": str(tmp_path / "holidays.yaml"),
+        "source": {"name": "zenodo_platelet", "path": str(tmp_path / "data.csv"), "start_date": str(FIRST.date())}, "target_series": "platelet_total",
+        "other_alerts": alerts, "specs": {m: quantile_model_spec(copy.deepcopy(v), [0.1, 0.5, 0.9]) for m, v in POOL.items()},
+    }
+
+
+def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
+    from bloodcast import flows
+
+    out, s = small
+    night, ran = flows.night.fn, []
+
+    def stops_once(ctx, d):
+        if len(ran) == 9:
+            ran.append("stopped")
+            raise RuntimeError("the machine went down")
+        ran.append((ctx.ops["store_name"], d))
+        return night(ctx, d)
+
+    monkeypatch.setattr(flows.night, "fn", stops_once)
+    with pytest.raises(RuntimeError, match="went down"):
+        tool.run_study(out, s)
+    results = tool.run_study(out, s)
+    nights = [r for r in ran if r != "stopped"]
+    assert len(nights) == len(set(nights)) == 3 * 16
+
+    metrics = results["metrics"].set_index("policy")
+    assert metrics["days"].tolist() == [15] * 4  # the day without demand is not scored, the last day is
+    assert metrics.loc[["A", "B"], "fits"].tolist() == [1, 3] and metrics.loc["C", "switches"] >= 1 and metrics.loc["C", "pinball"] < metrics.loc["A", "pinball"]
+    assert results["comparisons"][["policy", "against"]].values.tolist() == [["C", "A"], ["B", "A"], ["C", "B"]]
+    assert {"gain_low", "gain_low_block2", "gain_low_block4"} <= set(results["comparisons"])
+    assert {p.name for p in out.glob("*.csv")} == {f"{n}.csv" for n in ("daily_scores", "metrics", "monthly", "events", "comparisons", "after_switches", "differences")}
+    daily = results["daily_scores"].set_index(["policy", "date"])
+    assert daily.loc[("A", day(15)), "y_true"] == 150 + 6 * 14 and np.isnan(daily.loc[("C", day(3)), "pinball"])
+    assert len(results["after_switches"]) == metrics.loc["C", "switches"]
+
+    monkeypatch.setattr(flows.night, "fn", lambda *a: pytest.fail("a finished policy ran again"))
+    path = out / "forecasts" / "weekly.csv"
+    f = study.read_forecasts(path)
+    f.loc[day(1), 0.9] += 1e-6
+    f.to_csv(path, index_label="date")
+    (out / "metrics.csv").unlink()
+    with pytest.raises(SystemExit, match=f"First: policy B, {day(1).date()}, raw_upper"):
+        tool.run_study(out, s)
+    assert not (out / "metrics.csv").exists()
