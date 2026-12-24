@@ -1,0 +1,46 @@
+value,list,source,options,chosen,added_value_won,range_percent,place
+ends_of_lists,ridge.alpha,2_selected_models.yaml,"[0.1, 0.3, 1, 3, 10, 30, 60, 100, 200, 300, 500, 1000]",300,False,1.21404813624,inside
+ends_of_lists,lasso.alpha,2_selected_models.yaml,"[0.01, 0.03, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 1.5, 2, 3, 5]",0.5,False,1.77432008614,inside
+ends_of_lists,elasticnet.alpha,2_selected_models.yaml and verdicts.yaml,"[0.03, 0.1, 0.3, 1, 3, 10]",1,False,6.00179758942,inside
+ends_of_lists,elasticnet.l1_ratio,2_selected_models.yaml and verdicts.yaml,"[0.2, 0.5, 0.8, 0.05, 0.1]",0.2,False,0.724624189479,inside
+ends_of_lists,quantile_regression.alpha,2_selected_models.yaml,"[0, 0.001, 0.003, 0.005, 0.01, 0.015, 0.02, 0.03, 0.05, 0.08, 0.12, 0.2]",0.015,False,8.71541199126,inside
+ends_of_lists,hist_gbdt.max_iter,2_selected_models.yaml and verdicts.yaml and extra_verdicts.yaml,"[50, 150, 300, 600, 1000]",300,False,2.0279258114,inside
+ends_of_lists,hist_gbdt.learning_rate,2_selected_models.yaml and extra_verdicts.yaml,"[0.02, 0.05, 0.01]",0.02,False,1.15677305471,inside
+ends_of_lists,hist_gbdt.max_leaf_nodes,2_selected_models.yaml and extra_verdicts.yaml,"[3, 7, 2]",3,False,2.16726469208,inside
+ends_of_lists,lightgbm.n_estimators,2_selected_models.yaml and extra_verdicts.yaml,"[50, 150, 300]",150,False,1.12604172629,inside
+ends_of_lists,lightgbm.learning_rate,2_selected_models.yaml and extra_verdicts.yaml,"[0.02, 0.05, 0.01]",0.02,False,2.32775946099,inside
+ends_of_lists,lightgbm.num_leaves,2_selected_models.yaml and extra_verdicts.yaml,"[3, 7, 15]",7,False,2.30356541318,inside
+ends_of_lists,xgboost.n_estimators,2_selected_models.yaml and verdicts.yaml and extra_verdicts.yaml,"[50, 150, 300, 600, 1000]",300,False,5.91211884996,inside
+ends_of_lists,xgboost.learning_rate,2_selected_models.yaml and extra_verdicts.yaml,"[0.02, 0.05, 0.01]",0.02,False,1.61361864703,inside
+ends_of_lists,xgboost.max_leaves,2_selected_models.yaml and extra_verdicts.yaml,"[3, 7, 15]",7,False,0.599838248908,inside
+ends_of_lists,cadence_days,3_selected_cadence.yaml,"[1, 3, 7, 30, 90, 0]",90,False,0.286084746748,next to none
+ends_of_lists,alert_level,4_selected_thresholds.yaml,"[""none"", 4, 5, 6, 7, 8]",7,False,1.55542121564,inside
+ends_of_lists,shadow_days,4_selected_thresholds.yaml,"[0, 7, 14, 21, 28, 42]",28,False,,inside
+ends_of_lists,minimum_margin_percent,4_selected_thresholds.yaml,"[0, 1, 2, 5]",0,False,0.511135256573,cannot go further
+ends_of_lists,level_window,verdicts.yaml,"[""none"", 28, 56, 90, 180, 365]",90,False,2.32120456049,inside
+ends_of_lists,level_min_periods,verdicts.yaml,"[14, 28, 56]",28,False,0.512015171471,inside
+ends_of_lists,recent_mean_days,verdicts.yaml,"[""none"", 7, 14, 28]",7,False,0.156222871355,next to none
+ends_of_lists,short_lags,verdicts.yaml,"[[2], [2, 3], [2, 3, 4, 5, 6]]","[2, 3]",False,0.227753093572,inside
+ends_of_lists,medium_lags,verdicts.yaml,"[[7], [7, 14], [7, 14, 28]]","[7, 14, 28]",False,0,settled
+ends_of_lists,holiday_side_days,verdicts.yaml,"[3, 7, 14]",7,False,0.143453845404,inside
+ends_of_lists,interval_percent,verdicts.yaml,"[50, 80, 90, 95]",80,False,,inside
+ends_of_lists,development_refit_days,verdicts.yaml,"[1, 3, 7, 30, 90]",30,False,,inside
+ends_of_lists,calibration_days,verdicts.yaml,"[""none"", 28, 56, 84, 112]",56,False,,inside
+ends_of_lists,calibration_gamma,verdicts.yaml,"[0, 0.005, 0.01, 0.02, 0.05]",0,False,,cannot go further
+ends_of_lists,monitor_days,verdicts.yaml,"[14, 28, 56]",28,False,1.22744772937,inside
+ends_of_lists,compare_days,verdicts.yaml,"[14, 28, 56, 84]",28,False,1.32766481101,inside
+ends_of_lists,recheck_days,verdicts.yaml,"[14, 28, 56]",28,False,0,inside
+ends_of_lists,block_days,verdicts.yaml,"[1, 7, 14, 28, ""automatic""]",14,False,,inside
+ends_of_lists,draws,verdicts.yaml,"[1000, 10000, 50000]",10000,False,,inside
+ends_of_lists,confidence_percent,verdicts.yaml,"[90, 95, 99]",95,False,,inside
+ends_of_lists,origin_every_days,verdicts.yaml,"[1, 7, 14]",7,False,,inside
+ends_of_lists,origin_block,verdicts.yaml,"[3, 6, 12]",6,False,,inside
+ends_of_lists,natural_truth_days,verdicts.yaml,"[30, 60, 90, 120]",90,False,,inside
+ends_of_lists,extreme_value_ratio,verdicts.yaml,"[1.5, 2, 3, 5]",5,False,,settled
+ends_of_lists,agreement_tolerance,verdicts.yaml,"[1e-06, 1e-08, 1e-10, 1e-12]",1e-08,False,,inside
+ends_of_lists,hist_gbdt.min_samples_leaf,extra_verdicts.yaml,"[5, 10, 20, 40]",10,False,0.474238483022,inside
+ends_of_lists,lightgbm.min_child_samples,extra_verdicts.yaml,"[5, 10, 20, 40]",10,False,1.45839426916,inside
+ends_of_lists,xgboost.min_child_weight,extra_verdicts.yaml,"[5, 10, 20, 40]",5,False,0.300454608977,end
+ends_of_lists,hist_gbdt.l2_regularization,extra_verdicts.yaml,"[""none"", 1, 5.0, 20]",5.0,False,0.558891382705,inside
+ends_of_lists,lightgbm.reg_lambda,extra_verdicts.yaml,"[""none"", 1, 5.0, 20]",5.0,False,0.885243943045,inside
+ends_of_lists,xgboost.reg_lambda,extra_verdicts.yaml,"[""none"", 1, 5.0, 20]",5.0,False,0.413054933363,inside
