@@ -1,0 +1,42 @@
+stage: predictors
+judged_on:
+- '2017-01-01'
+- '2017-12-31'
+commit: 8d26ad1dba84880d049db0948de584d03e408dfc
+data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+models:
+  ridge:
+    added: []
+    columns:
+    - lag_1
+    - roll_sum_7
+  lasso:
+    added: []
+    columns:
+    - lag_1
+    - roll_sum_7
+  elasticnet:
+    added: []
+    columns:
+    - lag_1
+    - roll_sum_7
+  quantile_regression:
+    added: []
+    columns:
+    - lag_1
+    - roll_sum_7
+  hist_gbdt:
+    added: []
+    columns:
+    - lag_1
+    - roll_sum_7
+  lightgbm:
+    added: []
+    columns:
+    - lag_1
+    - roll_sum_7
+  xgboost:
+    added: []
+    columns:
+    - lag_1
+    - roll_sum_7
