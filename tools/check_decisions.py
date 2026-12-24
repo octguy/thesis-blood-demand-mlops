@@ -22,6 +22,9 @@ One entry per number, or per list of numbers, named by its place in the file (bo
 Constants that decide something but stand in the code are listed under `code:`, each with the file and the symbol that holds
 it, and its number as `value` when it is one. The check fails when the file no longer defines that symbol with that number; it
 cannot find constants that nobody listed.
+Numbers that only a sealed configuration still holds stand under `sealed:`, named "<file>: <path>", with `value`, `result` (one
+sentence: what came out when it was compared) and `source` {file, row}. The number must still be the one in that file, and no
+checked setting may read it any more (`PARTS`). They are counted by themselves and are never open.
 A list whose numbers rest on different evidence has `parts`: one entry for each group of `values`, which together are the list.
 """
 
@@ -43,7 +46,8 @@ CONFIGS = ("thesis_study.yaml", "threshold_study.yaml", "basis_study.yaml", "pol
 # ones given there (resolve and write_config in tools/run_policy_study.py). The rest belongs to the sealed run of 2019.
 PARTS = {"ops_zenodo_prod2019.yaml": ("monitoring.psi_window_days", "monitoring.psi_bins", "monitoring.psi_reference_days", "monitoring.psi_every_days", "monitoring.rules.score_ratio_warning",
                                       "monitoring.rules.coverage_drop", "monitoring.rules.psi_warning", "monitoring.rules.psi_critical", "monitoring.rules.lower_misses")}
-EXTRA_NAMES = {"fill_from_days_before": "missing_day_fill", "missing_day.options": "missing_day_fill", "schedule_start.offset_days": "schedule_start", "equal weights of the three quantiles": "quantile_weights"}
+EXTRA_NAMES = {"fill_from_days_before": "missing_day_fill", "missing_day.options": "missing_day_fill", "schedule_start.offset_days": "schedule_start", "features.lags": "lag_1", "missing_day.median_of": "missing_day_median_of", "missing_day.score_days": "missing_day_score_days", "equal weights of the three quantiles": "quantile_weights"}
+SEALED = "sealed"  # the section of the registry for values that only a finished run used
 CODE = "code"  # the section of the registry for constants that are in no settings file
 ROW_KEYS = ("option", "defect", "draws", "seed", "cadence_days", "candidate")  # the column that says what a row of a result table is about
 SEEDS = (("thesis_study.yaml", "bootstrap.seed"), ("basis_study.yaml", "statistics.seeds"))  # other tables also have a column with seeds
@@ -138,6 +142,10 @@ def result_problems(where: str, value, entry: dict, root: Path) -> list[str]:
     if entry["basis"] == "no effect" and isinstance(entry.get("source"), dict) and "test" in entry["source"]:
         file, _, name = entry["source"]["test"].partition("::")
         return [] if name.startswith("test_") and (root / file).is_file() and name in symbols(root / file) else [f"{where} rests on a test that does not exist: {entry['source']['test']}"]
+    return missing_rows(where, entry, root) or row_problems(where, entry)
+
+
+def missing_rows(where: str, entry: dict, root: Path) -> list[str]:
     out = []
     for source in result_files(entry):
         if not isinstance(source, dict) or not (root / str(source.get("file"))).is_file() or not source.get("row"):
@@ -146,7 +154,21 @@ def result_problems(where: str, value, entry: dict, root: Path) -> list[str]:
         with open(root / source["file"], encoding="utf-8", newline="") as f:
             if not any(all(same(line.get(column), cell) for column, cell in source["row"].items()) for line in csv.DictReader(f)):
                 out.append(f"{where}: {source['file']} has no row with {source['row']}")
-    return out or row_problems(where, entry)
+    return out
+
+
+def sealed_problems(name: str, entry: dict, every: dict, root: Path) -> list[str]:
+    file, _, path = name.partition(": ")
+    where = f"{SEALED}: {name}"
+    try:
+        there = dig(load(root / "configs/public" / file), path)
+    except (OSError, KeyError, IndexError, TypeError, ValueError):
+        return [f"{where} is not in that file"]
+    if path in every.get(file, {}):
+        return [f"{where} is still read by the new policies"]
+    if entry.get("value") != there:
+        return [f"{where} = {there}, but {entry.get('value')} was compared"]
+    return missing_rows(where, entry, root) if str(entry.get("result") or "").strip() else [f"{where} does not say what came out"]
 
 
 def extra_names(path: str) -> set[str]:
@@ -231,7 +253,7 @@ def basis_problems(where: str, entry: dict, strict: bool, root: Path, value=None
 
 def problems(configs: dict[str, dict], registry: dict[str, dict], strict: bool = False, root: Path = ROOT) -> list[str]:
     """What is wrong, one line each. configs: file name -> settings. registry: file name -> path -> entry."""
-    out = [f"{name}: not one of the checked files" for name in registry if name not in configs and name != CODE]
+    out = [f"{name}: not one of the checked files" for name in registry if name not in configs and name not in (CODE, SEALED)]
     every = {name: numbers(settings) for name, settings in configs.items()}
     for name, values in every.items():
         entries = registry.get(name) or {}
@@ -252,6 +274,7 @@ def problems(configs: dict[str, dict], registry: dict[str, dict], strict: bool =
             else:
                 out += basis_problems(where, entry, strict, root, values.get(path))
     out += link_problems(registry)
+    out += [x for name, entry in (registry.get(SEALED) or {}).items() for x in sealed_problems(name, entry or {}, every, root)]
     for name, entry in (registry.get(CODE) or {}).items():
         where, file, symbol = f"{CODE}: {name}", (entry or {}).get("file"), (entry or {}).get("symbol")
         defined = symbols(root / file) if file and (root / file).is_file() else {}
@@ -279,9 +302,9 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     registry = load(REGISTRY)
     found = problems({name: settings(name) for name in CONFIGS}, registry, args.strict)
-    entries = [e for part in registry.values() for whole in part.values() for e in (whole or {}).get("parts", [whole])]
+    entries = [e for name, part in registry.items() if name != SEALED for whole in part.values() for e in (whole or {}).get("parts", [whole])]
     print("\n".join(found) if found else "Every value has an entry.", file=sys.stderr if found else sys.stdout)
-    print(f"{len(entries)} entries: " + ", ".join(f"{b} {n}" for b in BASES if (n := sum((e or {}).get("basis") == b for e in entries))))
+    print(f"{len(entries)} entries: " + ", ".join(f"{b} {n}" for b in BASES if (n := sum((e or {}).get("basis") == b for e in entries))) + (f"; sealed {len(registry[SEALED])}" if registry.get(SEALED) else ""))
     return 1 if found else 0
 
 

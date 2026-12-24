@@ -218,7 +218,22 @@ def test_the_new_policies_read_exactly_the_checked_numbers_of_the_old_configurat
         (decisions.dig(doc, ".".join(parents)) if parents else doc)[last] = 12345
         if made(doc) != before:
             read.add(path)
-    assert read == set(decisions.PARTS[name]) == set(decisions.load(decisions.REGISTRY)[name])
+    assert read == set(decisions.PARTS[name]) == set(decisions.load(decisions.REGISTRY).get(name) or {})
+
+
+def test_a_sealed_number_is_the_one_that_was_compared_and_is_read_by_nothing_new(tmp_path):
+    (tmp_path / "configs/public").mkdir(parents=True)
+    (tmp_path / "configs/public/old.yaml").write_text("rules: {limit: 6}\n")
+    (tmp_path / "made.csv").write_text("value,role\nalert_limit,decision\n")
+    entry = {"value": 6, "result": "It was dropped.", "source": {"file": "made.csv", "row": {"value": "alert_limit"}}}
+    find = lambda name="old.yaml: rules.limit", settings=SETTINGS, listed=LISTED, **changed: decisions.problems(settings, {**listed, "sealed": {name: {**entry, **changed}}}, root=tmp_path)  # noqa: E731
+    assert find() == []
+    assert [x for x in decisions.problems(SETTINGS, {**LISTED, "sealed": {"old.yaml: rules.limit": entry}}, True, tmp_path) if "sealed" in x] == []  # never open
+    assert find(value=5) == ["sealed: old.yaml: rules.limit = 6, but 5 was compared"]
+    assert find(result=" ") == ["sealed: old.yaml: rules.limit does not say what came out"]
+    assert len(find(source={"file": "made.csv", "row": {"value": "alert_other"}})) == len(find(source=None)) == 1
+    assert find("old.yaml: rules.gone") == ["sealed: old.yaml: rules.gone is not in that file"]
+    assert find(settings={**SETTINGS, "old.yaml": {"rules": {"limit": 6}}}, listed={**LISTED, "old.yaml": {"rules.limit": OPEN}}) == ["sealed: old.yaml: rules.limit is still read by the new policies"]
 
 
 def test_a_constant_in_the_code_must_still_be_defined(tmp_path):
