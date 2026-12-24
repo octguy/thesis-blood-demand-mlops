@@ -460,3 +460,15 @@ def test_full_weather_gives_byte_identical_frames_and_both_paths_fill_alike(make
         as_before = build_features(y, raw.exog, {**features, "holidays": []})
         for frame in (loop, mine):
             assert list(frame.columns) == list(as_before.columns) and frame.to_numpy().tobytes() == as_before.to_numpy().tobytes()
+
+
+def test_a_validation_error_names_each_failed_check_with_its_days():
+    dates = pd.date_range("2020-01-01", periods=4)
+    data = SourceData(pd.DataFrame({"date": dates, "series": "s", "y": [1.0, -2, 3, -4]}), pd.DataFrame({"t": [1, 2, 3, 4.0]}, index=dates))
+    with pytest.raises(DataValidationError) as stop:
+        validate(data, ["s"])
+    assert stop.value.failed == {"non_negative": [dates[1], dates[3]]}
+    data.exog.iloc[0] = np.nan
+    with pytest.raises(DataValidationError) as stop:
+        validate(data, ["s"])
+    assert set(stop.value.failed) == {"non_negative", "exog_no_missing"}
