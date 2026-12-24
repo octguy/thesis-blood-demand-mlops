@@ -52,7 +52,7 @@ Phần này đo bằng cách đưa lỗi vào bản sao của dữ liệu, khôn
 
 **Giả định về người.** Người phát hiện lỗi thì sửa số liệu và chạy lại trong cùng ngày, như nhau ở mọi chính sách. Khác biệt duy nhất là **khi nào họ biết**:
 
-- Chính sách A: ở lần kiểm tra kế tiếp. Tính cho kiểm tra mỗi ngày, mỗi tuần và mỗi tháng; mỗi tuần là kết quả chính. Danh sách kiểm tra gồm: có dự báo cho ngày mai không, số ngày trong tệp có liên tục và không trùng không, có số âm không, có ngày nào bằng 0 hoặc cao gấp ba lần mức thường gặp không.
+- Chính sách A: ở lần kiểm tra kế tiếp. Tính cho kiểm tra mỗi ngày, mỗi tuần và mỗi tháng; mỗi tuần là kết quả chính. Danh sách kiểm tra gồm: có dự báo cho ngày mai không, số ngày trong tệp có liên tục và không trùng không, có số âm không, có ngày nào bằng 0 hoặc cao hơn **5 lần** mức nền 90 ngày không (phép so F.1; bản nháp trước ghi ba lần).
 - Chính sách B và C: ngay đêm đó nếu hệ thống dừng hoặc báo. Lỗi hệ thống không nhận ra thì **không được tính là đã khôi phục**, và ghi rõ là không phát hiện. Trường hợp này được báo thêm với giả định có người kiểm tra mỗi tuần theo cùng danh sách.
 
 Vì vậy thời gian khôi phục của A phụ thuộc trực tiếp vào giả định về lịch kiểm tra. Báo cáo phải nêu điều này cạnh con số.
