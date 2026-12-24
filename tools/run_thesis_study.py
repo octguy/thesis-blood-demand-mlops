@@ -106,8 +106,11 @@ def model_spec(name: str, base: dict, columns: list[str], quantiles: list[float]
 # --- one trial ------------------------------------------------------------------------------------------------------
 def _learned(model) -> dict:
     """What one fitted model learned, in a form a person can read without loading the model."""
+    anchor = getattr(model, "anchor", None)
+    model = getattr(model, "inner", model)
     if hasattr(model, "coef_"):
-        return {"coefficients": model.coef_.to_dict(), "residual_quantiles": list(map(float, model.offsets_))}
+        out = {"coefficients": model.coef_.to_dict(), "residual_quantiles": list(map(float, model.offsets_))}
+        return {**out, "target_anchor": anchor} if anchor else out
     out = {}
     for q, member in zip(model.quantiles, model.members):
         inner = getattr(member, "model", None)
@@ -117,7 +120,7 @@ def _learned(model) -> dict:
             out[str(q)] = dict(zip(member.columns, map(float, values)))
         elif hasattr(member, "offset"):
             out[str(q)] = {"offset": member.offset}
-    return out
+    return {**out, "target_anchor": anchor} if anchor else out
 
 
 def fit_trial(job: dict) -> dict:
@@ -192,6 +195,16 @@ def best_helpful(rows: list[dict]) -> str | None:
     return max(helpful, key=lambda r: r["gain"])["candidate"] if helpful else None
 
 
+def best_candidate(rows: list[dict], rule: str = "ci_above_zero") -> str | None:
+    """Pick the next predictor unit according to the locked selection rule."""
+    if rule == "ci_above_zero":
+        return best_helpful(rows)
+    if rule == "min_pinball":
+        improved = [r for r in rows if r["gain"] > 0]
+        return max(improved, key=lambda r: r["gain"])["candidate"] if improved else None
+    raise ValueError(f"Unknown predictor selection_rule: {rule!r}")
+
+
 # --- MLflow ---------------------------------------------------------------------------------------------------------
 class Book:
     """Writes trials and decisions to one MLflow experiment."""
@@ -239,22 +252,26 @@ class Book:
         monthly = pd.DataFrame({str(m): score(part, q) for m, part in f.groupby(f.index.to_period("M"))}).T
         spec = job["spec"]
         inner = spec.get("model", spec)
+        anchor = spec.get("target_anchor")
+        input_cols = list(dict.fromkeys([*([anchor] if anchor else []), *job["columns"]]))
         with self.mlflow.start_run(run_name=job["name"], tags={**self.marks, **tags, "trial_key": job["key"], "kind": "trial"}) as run:
             self.mlflow.log_params({
                 **{k: v for k, v in self.identity.items() if k != "features"}, "model": job["model"], "model_kind": inner["kind"],
                 "columns": ",".join(job["columns"]), "n_columns": len(job["columns"]), "evaluate_from": job["start"],
                 "evaluate_to": job["end"], "refit_days": job["refit_days"], "quantiles": ",".join(map(str, q)),
                 "train_from": str(job["frame"].index[0].date()), "runtime": self.runtime,
+                **({"target_anchor": anchor} if anchor else {}),
+                **({"lookback_days": "all" if inner["lookback_days"] is None else inner["lookback_days"]} if "lookback_days" in inner else {}),
                 **{f"hp_{k}": v for k, v in (inner.get("params") or {}).items()},
                 **{f"bootstrap_{k}": v for k, v in self.cfg["bootstrap"].items()},
             })
             self.mlflow.log_metrics({**metrics, "fit_seconds": result["seconds"], "fits": len(result["folds"]), **(comparison or {})})
-            self.log_dataset(self.frame.loc[: job["end"], ["y", *job["columns"]]], name=f"zenodo-platelets-dvc-{self.identity['data_dvc_md5'][:8]}", context="evaluation")
+            self.log_dataset(self.frame.loc[: job["end"], ["y", *input_cols]], name=f"zenodo-platelets-dvc-{self.identity['data_dvc_md5'][:8]}", context="evaluation")
             self._artifacts({
                 **self._common(), "forecasts.csv": f.to_csv(index_label="date"),
                 "daily_scores.csv": table.assign(pinball=daily_loss(f, q), error=f[q[1]] - f["y_true"]).to_csv(index_label="date"),
                 "monthly_scores.csv": monthly.to_csv(index_label="month"), "refits.csv": result["folds"].to_csv(index=False),
-                "inputs.csv": self.frame.loc[: job["end"], ["y", *job["columns"]]].to_csv(index_label="date"),
+                "inputs.csv": self.frame.loc[: job["end"], ["y", *input_cols]].to_csv(index_label="date"),
                 "model_settings.json": json.dumps(spec, indent=1, sort_keys=True), "fitted_models.joblib": result["models"],
             })
             return run.info.run_id
@@ -286,8 +303,9 @@ def run_jobs(pool, book: Book, jobs: list[dict]) -> list[dict]:
 
 
 def stage_predictors(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
-    """Forward selection for each model: start from the same two columns, add the most helpful unit, stop when none helps."""
+    """Forward selection for each model: start from the same two columns, add the best unit, stop when none improves."""
     rules, q = cfg["predictors"], cfg["quantiles"]
+    rule = rules.get("selection_rule", "ci_above_zero")
     units = {name: list(columns) for name, columns in rules["candidates"].items()}
 
     def job(model, added, candidate):
@@ -317,15 +335,23 @@ def stage_predictors(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
                     against = compare(current[model], loss, cfg["bootstrap"])
                     run_id = book.trial(j, r, metrics, against, {"stage": "1-predictors", "round": str(step), "candidate": j["candidate"], "compared_with": " + ".join(["initial", *chosen[model]])})
                     trials.append({"model": model, "round": step, "candidate": j["candidate"], **metrics, **against, "run_id": run_id, "loss": loss})
-            winner = best_helpful(trials)
+            winner = best_candidate(trials, rule)
             for t in trials:
-                t["outcome"] = "added" if t["candidate"] == winner else "helpful, but another saved more" if t["gain_low"] > 0 else "no clear benefit" if t["gain_high"] >= 0 else "clearly worse"
+                if rule == "min_pinball":
+                    t["outcome"] = "added" if t["candidate"] == winner else "improved, but another saved more" if t["gain"] > 0 else "clearly worse" if t["gain_high"] < 0 else "did not improve"
+                else:
+                    t["outcome"] = "added" if t["candidate"] == winner else "helpful, but another saved more" if t["gain_low"] > 0 else "no clear benefit" if t["gain_high"] >= 0 else "clearly worse"
                 book.close(t["run_id"], {"outcome": t["outcome"]})
             top = max(trials, key=lambda t: t["gain"])
-            reason = (f"Added {winner}: it saves {top['gain']:.4f} pinball a day (95% interval {top['gain_low']:.4f} to {top['gain_high']:.4f}), the most among those whose interval is above zero."
-                      if winner == top["candidate"] else
-                      f"Added {winner}: the largest saving among those whose interval is above zero." if winner else
-                      f"Stopped: no interval is above zero. The largest saving was {top['candidate']}, {top['gain']:.4f} (95% interval {top['gain_low']:.4f} to {top['gain_high']:.4f}).")
+            if rule == "min_pinball":
+                reason = (f"Added {winner}: lowers 2017 pinball by {top['gain']:.4f} a day (95% interval {top['gain_low']:.4f} to {top['gain_high']:.4f}), the most among remaining groups."
+                          if winner else
+                          f"Stopped: no remaining group lowers 2017 pinball. The closest was {top['candidate']}, {top['gain']:.4f} (95% interval {top['gain_low']:.4f} to {top['gain_high']:.4f}).")
+            else:
+                reason = (f"Added {winner}: it saves {top['gain']:.4f} pinball a day (95% interval {top['gain_low']:.4f} to {top['gain_high']:.4f}), the most among those whose interval is above zero."
+                          if winner == top["candidate"] else
+                          f"Added {winner}: the largest saving among those whose interval is above zero." if winner else
+                          f"Stopped: no interval is above zero. The largest saving was {top['candidate']}, {top['gain']:.4f} (95% interval {top['gain_low']:.4f} to {top['gain_high']:.4f}).")
             table = pd.DataFrame(trials).drop(columns="loss").sort_values("gain", ascending=False)
             rows += table.to_dict("records")
             key = hashlib.sha256(("predictors" + model + str(step) + "".join(sorted(t["run_id"] for t in trials))).encode()).hexdigest()
@@ -338,7 +364,10 @@ def stage_predictors(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
                 active.remove(model)
 
     selected = {m: {"added": chosen[m], "columns": [*rules["initial"], *(c for u in chosen[m] for c in units[u])]} for m in cfg["models"]}
-    text = yaml.safe_dump({"stage": "predictors", "judged_on": [rules["start"], rules["end"]], **{k: book.identity[k] for k in ("commit", "data_dvc_md5")}, "models": selected}, sort_keys=False)
+    payload = {"stage": "predictors", **({"study_version": cfg["study_version"]} if "study_version" in cfg else {}),
+               "selection_rule": rule, "judged_on": [rules["start"], rules["end"]],
+               **{k: book.identity[k] for k in ("commit", "data_dvc_md5")}, "models": selected}
+    text = yaml.safe_dump(payload, sort_keys=False)
     table = pd.DataFrame(rows)
     OUT.mkdir(parents=True, exist_ok=True)
     table.to_csv(OUT / "1_predictor_trials.csv", index=False, float_format="%.6f")
@@ -357,7 +386,7 @@ def at_edge(chosen: dict, grid: dict) -> list[str]:
     return [k for k, v in chosen.items() if len(grid[k]) > 2 and v in (min(grid[k]), max(grid[k]))]
 
 
-def average_spec(quantiles, lookback_days: int = 365) -> dict:
+def average_spec(quantiles, lookback_days: int | None = 365) -> dict:
     """The simple yardstick: last week's daily average, plus the quantiles of its own past errors."""
     return quantile_model_spec({"name": "ma7", "kind": "residual_quantile", "base": "moving_average_7", "lookback_days": lookback_days}, quantiles)
 
@@ -365,7 +394,9 @@ def average_spec(quantiles, lookback_days: int = 365) -> dict:
 def stage_models(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
     """Tune every model with the same number of settings on 2017, then score all of them on 2018."""
     q, tune, test, boot = cfg["quantiles"], cfg["predictors"], cfg["score"], cfg["bootstrap"]
-    columns = {m: v["columns"] for m, v in yaml.safe_load((OUT / "1_selected_predictors.yaml").read_text(encoding="utf-8"))["models"].items()}
+    pred_doc = yaml.safe_load((OUT / "1_selected_predictors.yaml").read_text(encoding="utf-8"))
+    columns = {m: v["columns"] for m, v in pred_doc["models"].items()}
+    added_map = {m: v.get("added", []) for m, v in pred_doc["models"].items()}
     if set(columns) != set(cfg["models"]):
         raise SystemExit("The predictor stage must be finished for every model first")
 
@@ -398,12 +429,14 @@ def stage_models(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
         book.decision(f"{m} · tuning decision", key, best["settings"], reason, table, {"stage": "2-models", "step": "tuning on 2017", "model": m})
         print(f"{m:20s} {reason}", flush=True)
 
+    ma7_lookback = cfg.get("lookback_days", 365)
     finals = [job(m, model_spec(m, cfg["models"][m]["base"], columns[m], q, chosen[m]["params"]), columns[m], test, f"2018 · {chosen[m]['settings']}") for m in cfg["models"]]
-    finals.append(job("ma7", average_spec(q), ["roll_mean_7"], test, "2018 · average of the last 7 days"))
-    scored = []
+    finals.append(job("ma7", average_spec(q, ma7_lookback), ["roll_mean_7"], test, "2018 · average of the last 7 days"))
+    scored, scored_forecasts = [], {}
     for j, r in zip(finals, run_jobs(pool, book, finals)):
         metrics = score(r["forecasts"], q)
         run_id = book.trial(j, r, metrics, None, {"stage": "2-models", "step": "score on 2018"})
+        scored_forecasts[j["model"]] = r["forecasts"]
         scored.append({"step": "score", "model": j["model"], "settings": chosen[j["model"]]["settings"] if j["model"] in chosen else "", **metrics, "run_id": run_id, "loss": daily_loss(r["forecasts"], q)})
     leader = min((r for r in scored if r["model"] != "ma7"), key=lambda r: r["pinball"])
     average = next(r for r in scored if r["model"] == "ma7")
@@ -419,11 +452,45 @@ def stage_models(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
     unsure = [r["model"] for r in scored if r["outcome"].endswith("not told apart from the starting model")]
     reason = f"{leader['model']} has the lowest pinball on 2018, {leader['pinball']:.4f}. Not told apart from it: {', '.join(unsure) or 'none'}. Every model stays in the pool."
     table = pd.DataFrame(scored).drop(columns="loss").sort_values("pinball")
-    selected = {"stage": "models", "tuned_on": [tune["start"], tune["end"]], "scored_on": [test["start"], test["end"]], **{k: book.identity[k] for k in ("commit", "data_dvc_md5")},
+
+    # Step 1 verification on 2018 (protocol section 1.4): compare selected predictors vs initial 2 predictors on 2018.
+    initial_cols = list(tune["initial"])
+    scored_by_model = {r["model"]: r for r in scored}
+    init_jobs = [
+        job(m, model_spec(m, cfg["models"][m]["base"], initial_cols, q, chosen[m]["params"]), initial_cols, test, f"2018 · initial · {chosen[m]['settings']}")
+        for m in cfg["models"] if columns[m] != initial_cols
+    ]
+    init_results = {j["model"]: (j, r) for j, r in zip(init_jobs, run_jobs(pool, book, init_jobs))} if init_jobs else {}
+    feat_check_rows = []
+    for m in cfg["models"]:
+        sel_row = scored_by_model[m]
+        if m in init_results:
+            j_init, r_init = init_results[m]
+            m_init = score(r_init["forecasts"], q)
+            loss_init = daily_loss(r_init["forecasts"], q)
+            against = compare(loss_init, sel_row["loss"], boot)
+            init_run_id = book.trial(j_init, r_init, m_init, against, {"stage": "2-models", "step": "feature check on 2018", "outcome": "verifies step 1, decides nothing"})
+            outcome = "helped on 2018" if against["gain_low"] > 0 else "worse on 2018" if against["gain_high"] < 0 else "not told apart on 2018"
+        else:
+            m_init, init_run_id, outcome = score(scored_forecasts[m], q), sel_row["run_id"], "same as initial"
+            against = {k: 0.0 for k in ("gain", "gain_pct", "gain_low", "gain_high", "gain_low_block7", "gain_high_block7", "gain_low_block28", "gain_high_block28")}
+        feat_check_rows.append({
+            "model": m, "added_groups": ",".join(added_map[m]), "n_columns": len(columns[m]), "settings": chosen[m]["settings"],
+            "initial_pinball": m_init["pinball"], "selected_pinball": sel_row["pinball"],
+            "initial_bias": m_init["bias"], "selected_bias": sel_row["bias"],
+            **against, "outcome": outcome, "initial_run_id": init_run_id, "selected_run_id": sel_row["run_id"],
+        })
+
+    selected = {"stage": "models", **({"study_version": cfg["study_version"]} if "study_version" in cfg else {}),
+                "tuned_on": [tune["start"], tune["end"]], "scored_on": [test["start"], test["end"]],
+                **{k: book.identity[k] for k in ("commit", "data_dvc_md5")},
                 "starting_model": leader["model"], "pool": {m: {"columns": columns[m], "params": chosen[m]["params"]} for m in cfg["models"]}}
     text = yaml.safe_dump(selected, sort_keys=False)
     OUT.mkdir(parents=True, exist_ok=True)
     pd.concat([pd.DataFrame(rows).drop(columns="params"), table]).to_csv(OUT / "2_model_trials.csv", index=False, float_format="%.6f")
+    pd.DataFrame(feat_check_rows).to_csv(OUT / "2_feature_check_2018.csv", index=False, float_format="%.6f")
+    if "roll_sum_7" in frame.columns:
+        high_demand(frame, scored_forecasts, q).to_csv(OUT / "2_high_demand_2018.csv", index=False, float_format="%.6f")
     (OUT / "2_selected_models.yaml").write_text(text, encoding="utf-8")
     key = hashlib.sha256(("models-final" + "".join(sorted(table["run_id"]))).encode()).hexdigest()
     book.decision("starting model and pool", key, leader["model"], reason, table, {"stage": "2-models", "step": "score on 2018"}, {"selected_models.yaml": text})
@@ -456,7 +523,7 @@ def stage_checks(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
     for m, v in pool_models.items():
         base = cfg["models"][m]["base"]
         jobs.append(job("range history", m, model_spec(m, base, v["columns"], q, v["params"]), v["columns"], test, "as locked"))
-        if "lookback_days" in base:
+        if base.get("lookback_days") is not None:
             jobs.append(job("range history", m, model_spec(m, {**base, "lookback_days": ALL_HISTORY}, v["columns"], q, v["params"]), v["columns"], test, "all history"))
     jobs += [job("range history", "ma7", average_spec(q), ["roll_mean_7"], test, "as locked"),
              job("range history", "ma7", average_spec(q, ALL_HISTORY), ["roll_mean_7"], test, "all history")]
@@ -474,7 +541,7 @@ def stage_checks(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
         # positive = this trial is better than the reference
         reference = {"range history": "as locked", "tuned predictors": "initial"}[check]
         against = {} if variant == reference else compare(loss[check, m, reference], loss[check, m, variant], boot)
-        if check == "range history" and m != "ma7" and (variant == "all history" or "lookback_days" not in cfg["models"][m]["base"]):
+        if check == "range history" and m != "ma7" and (variant == "all history" or cfg["models"][m]["base"].get("lookback_days") is None):
             # like with like: every range learned from all history
             against |= {f"vs_ma7_{k}": x for k, x in compare(loss[check, "ma7", "all history"], loss[check, m, variant], boot).items()}
             if m != "ridge":
@@ -492,7 +559,13 @@ def stage_checks(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
     return {"trials": len(table), "candidates tried with tuned settings": len(tried), "interval above zero": helpful}
 
 
-STAGES = {"predictors": ("thesis-1-predictors", stage_predictors), "models": ("thesis-2-models", stage_models), "checks": ("thesis-checks", stage_checks)}
+STAGES = {"predictors": ("1-predictors", stage_predictors), "models": ("2-models", stage_models), "checks": ("checks", stage_checks)}
+
+
+def experiment_name(cfg: dict, stage: str) -> str:
+    prefix = cfg.get("experiment_prefix", "thesis")
+    suffix, _ = STAGES[stage]
+    return f"{prefix}-{suffix}"
 
 
 def main():
@@ -504,8 +577,8 @@ def main():
     commit, cfg = clean_commit(), yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
     identity = {"commit": commit, **data_version(), "code_sha256": code_version(), "settings_sha256": file_hash(CONFIG), "holidays_sha256": file_hash(HOLIDAYS),
                 "features": {**cfg["features"], "holidays": file_hash(HOLIDAYS)}}
-    frame, (experiment, stage) = load_frame(cfg), STAGES[args.stage]
-    book = Book(args.tracking_uri, experiment, identity, cfg, frame)
+    frame, (_, stage) = load_frame(cfg), STAGES[args.stage]
+    book = Book(args.tracking_uri, experiment_name(cfg, args.stage), identity, cfg, frame)
     began = time.perf_counter()
     with ProcessPoolExecutor(args.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
         print(json.dumps(stage(pool, book, cfg, frame), indent=1, ensure_ascii=False))

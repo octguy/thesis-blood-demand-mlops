@@ -23,7 +23,7 @@ BOOT = {"block_days": 14, "sensitivity_block_days": [7, 28], "draws": 300, "seed
 def toy(days=460, seed=0):
     """'signal' moves demand and is known the day before; 'noise' does not."""
     rng, index = np.random.default_rng(seed), pd.date_range("2016-01-01", periods=days, name="date")
-    x = pd.DataFrame({"a": rng.normal(size=days), "b": rng.normal(size=days), "signal": rng.normal(size=days), "noise": rng.normal(size=days)}, index=index)
+    x = pd.DataFrame({"a": rng.normal(size=days), "b": rng.normal(size=days), "signal": rng.normal(size=days), "noise": rng.normal(size=days), "level_90": np.full(days, 50.0)}, index=index)
     return x.assign(y=50 + 3 * x["a"] + 8 * x["signal"] + rng.normal(size=days))
 
 
@@ -57,16 +57,23 @@ def test_a_stored_forecast_scores_exactly_as_it_did(name, tmp_path):
 
 def test_locked_settings_are_even_and_use_known_columns():
     assert {np.prod([len(v) for v in m["grid"].values()]) for m in CFG["models"].values()} == {12}
+    assert {m["base"].get("target_anchor") for m in CFG["models"].values()} == {CFG["target_anchor"]}
+    assert CFG["lookback_days"] is None
+    assert all(m["base"].get("lookback_days") is None for m in CFG["models"].values())
+    assert study.experiment_name(CFG, "predictors") == "thesis-v2-1-predictors"
+    assert study.experiment_name(CFG, "models") == "thesis-v2-2-models"
     frame = study.load_frame(CFG)
     units = [c for columns in CFG["predictors"]["candidates"].values() for c in columns]
-    assert set(units) | set(CFG["predictors"]["initial"]) <= set(frame.columns)
+    assert set(units) | set(CFG["predictors"]["initial"]) | {CFG["target_anchor"]} <= set(frame.columns)
     assert not set(units) & set(CFG["predictors"]["initial"])
     assert frame.index.max() == pd.Timestamp("2018-12-31")
 
 
 def test_fixed_penalty_reaches_the_linear_model():
     spec = study.model_spec("ridge", CFG["models"]["ridge"]["base"], ["a"], Q, {"alpha": 30})
-    assert make_model(spec).fit(toy()).alpha_ == pytest.approx(30)
+    fitted = make_model(spec).fit(toy())
+    inner = getattr(fitted, "inner", fitted)
+    assert inner.alpha_ == pytest.approx(30)
 
 
 def test_compare_is_positive_when_the_candidate_is_better():
@@ -81,6 +88,8 @@ def test_only_a_whole_interval_above_zero_counts_as_helpful():
     rows = [{"candidate": "big but unsure", "gain": 0.5, "gain_low": -0.01}, {"candidate": "small", "gain": 0.1, "gain_low": 0.02}, {"candidate": "larger", "gain": 0.2, "gain_low": 0.01}]
     assert study.best_helpful(rows) == "larger"
     assert study.best_helpful(rows[:1]) is None
+    assert study.best_candidate(rows, "min_pinball") == "big but unsure"
+    assert study.best_candidate([{"candidate": "worse", "gain": -0.1, "gain_low": -0.2}], "min_pinball") is None
 
 
 def test_stage_keeps_every_trial_and_resumes(tmp_path, monkeypatch):
@@ -140,7 +149,9 @@ def test_models_are_tuned_and_scored_on_different_years(tmp_path, monkeypatch):
     assert table.loc[("score", "lasso"), "outcome"] == "in the pool, clearly worse than the starting model"
     runs = book.client.search_runs([book.experiment_id])
     years = {(r.data.tags["step"], r.data.params["evaluate_from"][:4], r.data.params["evaluate_to"][:4]) for r in runs if r.data.tags["kind"] == "trial"}
-    assert years == {("tuning on 2017", "2017", "2017"), ("score on 2018", "2018", "2018")}
+    assert years == {("tuning on 2017", "2017", "2017"), ("score on 2018", "2018", "2018"), ("feature check on 2018", "2018", "2018")}
+    fcheck = pd.read_csv(tmp_path / "2_feature_check_2018.csv").set_index("model")
+    assert fcheck.loc["ridge", "outcome"] == "helped on 2018" and fcheck.loc["ridge", "gain"] > 0
 
 
 def test_checks_compare_like_with_like_and_leave_the_decisions_alone(tmp_path, monkeypatch):
@@ -150,7 +161,9 @@ def test_checks_compare_like_with_like_and_leave_the_decisions_alone(tmp_path, m
     frame["roll_mean_7"] = frame["y"].shift(1).rolling(7).mean()
     frame["roll_sum_7"] = 7 * frame["roll_mean_7"]
     frame = frame.dropna()
-    models = {m: {"base": CFG["models"][m]["base"]} for m in ("ridge", "quantile_regression")}
+    ridge_365 = {**CFG["models"]["ridge"]["base"], "lookback_days": 365, "target_anchor": None}
+    qr_raw = {**CFG["models"]["quantile_regression"]["base"], "target_anchor": None}
+    models = {"ridge": {"base": ridge_365}, "quantile_regression": {"base": qr_raw}}
     cfg = {**toy_cfg(), "models": models, "score": {"start": "2018-01-01", "end": "2018-03-31"}}
     chosen = yaml.safe_dump({"pool": {m: {"columns": ["a", "b"], "params": {"alpha": 0.1}} for m in models}})
     (tmp_path / "2_selected_models.yaml").write_text(chosen)
