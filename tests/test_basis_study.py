@@ -266,7 +266,8 @@ def test_every_value_has_a_table_and_an_entry(finished):
         assert (out / f"{name}.csv").is_file()
         assert {"current", "options", "chosen", "verdict", "intervals", "reason", "comparisons", "commit"} <= set(entry) and entry["verdict"] in {"kept", "changed", "practical choice", "no effect"}
     assert doc["values"]["medium_lags"]["verdict"] == "no effect" and "no model uses this group" in doc["values"]["medium_lags"]["reason"]
-    assert doc["values"]["level_min_periods"]["verdict"] == "no effect" and "All options train from 2016-02-26" in doc["values"]["level_min_periods"]["reason"]
+    assert "28 days: 2016-01-30, 56 days: 2016-02-26" in doc["values"]["level_min_periods"]["reason"]
+    assert pd.read_csv(out / "origin_every_days.csv").set_index("option")["origins_per_block"].to_dict() == {7: 6, 28: 2}  # 42 days
     assert all("Model comparisons opened over all starting models:" in doc["values"][n]["reason"] for n in ("monitor_days", "compare_days", "recheck_days"))
     assert "28: 0, 84: 56" in doc["values"]["compare_days"]["reason"] and set(pd.read_csv(out / "compare_days.csv")["days_scored"]) == {365}
 
@@ -284,7 +285,7 @@ def test_options_share_their_first_day_and_the_days_scored(finished):
     for name in ctx.basis["foundation"]:
         table = pd.read_csv(out / f"{name}.csv")
         single = table[table["role"] == "reference"]
-        assert single["trained_from"].nunique() == 1 and set(single["days"]) == {365}
+        assert single["trained_from"].nunique() == (2 if name == "level_min_periods" else 1) and set(single["days"]) == {365}
     runs = ctx.book.client.search_runs([ctx.book.experiment_id], "tags.kind = 'trial'", max_results=5000)
     keys = [r.data.tags["trial_key"] for r in runs]
     assert len(keys) == len(set(keys))

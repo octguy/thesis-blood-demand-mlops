@@ -350,19 +350,20 @@ def redo_stage_1(ctx: Context, frame: pd.DataFrame) -> dict[str, list[str]]:
 
 
 def foundation_comparison(ctx: Context, name: str, period: dict, tuned_columns: dict | None = None) -> Comparison:
-    """All options of one value over one period: trained from the same first day, scored on the same days."""
+    """All options of one value over one period: trained from the same first day, scored on the same days. Only the least
+    number of days for a level differs: the day training can start is all it decides, so each option keeps its own."""
     rule, pool = ctx.basis["foundation"][name], ctx.chosen["pool"]
     if period["end"] not in ctx.raw:
         ctx.raw[period["end"]] = load_raw(ctx.cfg, period["end"])
     options, inputs = [key(o) for o in rule["options"]], {}
     for o in options:
         inputs[o] = option_inputs(ctx, name, plain(o), ctx.raw[period["end"]])
-    first = max(f.index[0] for f, _, _ in inputs.values())
+    first = {o: f.index[0] if name == "level_min_periods" else max(x.index[0] for x, _, _ in inputs.values()) for o, (f, _, _) in inputs.items()}
     jobs, quantiles = [], {o: interval_quantiles(o) if name == "interval_percent" else ctx.cfg["quantiles"] for o in options}
     for o, (frame, anchor, columns) in inputs.items():
         for m, info in pool.items():
             own = tuned_columns[m] if name == "stage_1_settings" and o == "tuned" else info["columns"]
-            jobs.append(trial_job(ctx, m, frame.loc[first:], columns(own), info["params"], period, f"{name} {show(plain(o))} · {period['start'][:4]}", anchor, quantiles[o]) | {"option": o})
+            jobs.append(trial_job(ctx, m, frame.loc[first[o]:], columns(own), info["params"], period, f"{name} {show(plain(o))} · {period['start'][:4]}", anchor, quantiles[o]) | {"option": o})
     results = run_trials(ctx, jobs, {"test": name, "period": period["start"][:4]})
     coverage, series, rows, columns = name == "interval_percent", {}, [], {}
     for o in options:
@@ -371,11 +372,11 @@ def foundation_comparison(ctx: Context, name: str, period: dict, tuned_columns: 
         series[o] = mean_of([held(r["forecasts"], low, high) if coverage else study.daily_loss(r["forecasts"], quantiles[o]) for _, r in mine])
         for j, r in mine:
             columns[o, j["model"]] = j["columns"]
-            rows.append({"option": show(plain(o)), "model": j["model"], "trained_from": str(first.date()), "columns": " ".join(j["columns"]), **scores(r["forecasts"], quantiles[o], False), "run_id": r["run_id"]})
+            rows.append({"option": show(plain(o)), "model": j["model"], "trained_from": str(first[o].date()), "columns": " ".join(j["columns"]), **scores(r["forecasts"], quantiles[o], False), "run_id": r["run_id"]})
     note = {
         "level_window": "Predictors and settings were chosen with the 90-day level, which favours the current value.",
         "interval_percent": "Pinball cannot be compared between interval widths. Which width the hospital needs must still be asked.",
-        "level_min_periods": f"All options train from {first.date()}, when each of them has its level. From then on they are the same numbers; the value only decides how early training can start.",
+        "level_min_periods": f"The value only decides the first day of training: {', '.join(f'{o} days: {d.date()}' for o, d in first.items())}.",
     }.get(name, "")
     if name in ("short_lags", "medium_lags", "recent_mean_days", "holiday_side_days", "stage_1_settings"):
         now = key(rule["current"])
@@ -666,15 +667,19 @@ def stage_statistics(ctx: Context):
     seeds = grid[grid["draws"] == rule["draws"]["current"]]
     write(ctx, "statistics", "seeds", seeds, sensitivity_entry(boot["seed"], rule["seeds"], seeds.assign(option=seeds["seed"]), f"{len(rule['seeds'])} seeds at {rule['draws']['current']} draws"))
 
-    # 3. Origins and the days looked ahead. One value at a time: other spacings keep the number of origins in a block.
+    # 3. Origins and the days looked ahead. Another spacing keeps the days that a block spans, not its number of origins:
+    # neighbouring origins share the same later days, so a shorter block would call them independent.
     usual = shadow_decision(made["trials"], ctx.rules)(boot)
     for name, field_ in (("origin_every_days", "every_days"), ("origin_block", "block")):
         rows = []
         for o in rule[name]["options"]:
-            rules = {**ctx.rules, "origins": {**ctx.rules["origins"], field_: o}}
+            origins = {**ctx.rules["origins"], field_: o}
+            if field_ == "every_days":
+                origins["block"] = max(1, round(ctx.rules["origins"]["block"] * ctx.rules["origins"]["every_days"] / o))
+            rules = {**ctx.rules, "origins": origins}
             trials = made["trials"] if field_ == "block" else shadow_trials(ctx, made["forecasts"], made["level"], rules)
             chosen, verdict = shadow_decision(trials, rules)(boot)
-            rows.append({"decision": "shadow_days", "option": o, "origins": len(thresholds.origin_days(rules)), "chosen": chosen, "verdict": verdict, "usual_chosen": usual[0], "changed": (chosen, verdict) != usual,
+            rows.append({"decision": "shadow_days", "option": o, "origins": len(thresholds.origin_days(rules)), "origins_per_block": origins["block"], "chosen": chosen, "verdict": verdict, "usual_chosen": usual[0], "changed": (chosen, verdict) != usual,
                          **{f"let_through_{d}_days": thresholds.origin_rate(t).mean() for d, t in trials.items()}})
         table = pd.DataFrame(rows)
         write(ctx, "statistics", name, table, sensitivity_entry(rule[name]["current"], rule[name]["options"], table, f"{name} of {', '.join(map(str, rule[name]['options']))}"))
