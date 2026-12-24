@@ -780,6 +780,57 @@ def test_pausing_drops_overdue_ticks_but_waits_for_real_work(monkeypatch):
     assert flows.quiesce("replay", timeout=60) == 0 and client.runs == []
 
 
+def test_pausing_sees_a_night_behind_many_ticks_and_never_ends_a_live_one(monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace as NS
+
+    from bloodcast import flows
+
+    started = datetime.now(UTC) - timedelta(days=2)
+    monkeypatch.setattr(flows, "_container_started", lambda: started)
+
+    def run(name, state, pid=None, age=timedelta(days=1)):
+        stamp = datetime.now(UTC) - age
+        return NS(id=name, name=name, state=NS(type=NS(name=state), timestamp=stamp), auto_scheduled=True,
+                  deployment_id="n", expected_start_time=stamp, infrastructure_pid=pid)
+
+    class Client:
+        runs = [*(run(f"late{n}", "SCHEDULED") for n in range(50)), run("night", "RUNNING")]
+        crashed = []
+
+        def pause_deployment(self, _):
+            pass
+
+        def create_variable(self, _):
+            pass
+
+        def read_flow_runs(self, offset=0, **_):
+            return self.runs[offset:offset + 20]
+
+        def delete_flow_run(self, id):
+            self.runs = [r for r in self.runs if r.id != id]
+
+        def set_flow_run_state(self, id, *_, **__):
+            self.crashed.append(id)
+            self.delete_flow_run(id)
+
+    client = Client()
+    monkeypatch.setattr(flows, "_client", lambda: nullcontext(client))
+    monkeypatch.setattr(flows, "_nightly", lambda *_: NS(id="n"))
+    assert flows.quiesce("replay", timeout=0) == 2  # running for a day with no recorded process: still alive
+    assert [r.name for r in client.runs] == ["night"] and client.crashed == []
+
+    # Dead for certain: its process is gone, or it last moved before this container started.
+    client.runs = [run("gone", "RUNNING", pid="host:999999999"), run("before", "PENDING", age=timedelta(days=3))]
+    assert flows.quiesce("replay", timeout=0) == 0 and client.crashed == ["gone", "before"]
+
+
+def test_container_start_is_in_the_past():
+    from bloodcast import flows
+
+    assert datetime(2020, 1, 1, tzinfo=UTC) < flows._container_started() < datetime.now(UTC)
+
+
 def test_an_operator_command_waits_for_one_night_not_for_every_overdue_tick(monkeypatch):
     """After an outage a rollback used to wait behind every overdue nightly tick. One tick is kept, so the night that is
     due still runs (a live schedule has one a day); ticks due after the command and other operator work are untouched."""

@@ -779,14 +779,16 @@ def _busy_runs(client) -> list:
     from prefect.client.schemas.sorting import FlowRunSort
 
     active = [StateType[name] for name in (*BUSY, "SCHEDULED")]
-    runs = client.read_flow_runs(
+    runs: dict = {}  # every page: a running night can stand behind more overdue ticks than one page holds
+    while page := [r for r in client.read_flow_runs(
         flow_run_filter=FlowRunFilter(state=FlowRunFilterState(type=FlowRunFilterStateType(any_=active))),
-        sort=FlowRunSort.EXPECTED_START_TIME_ASC,  # the overdue runs first, not the 200 future ticks
-        limit=50,
-    )
+        sort=FlowRunSort.EXPECTED_START_TIME_ASC,
+        offset=len(runs),
+    ) if r.id not in runs]:
+        runs.update((r.id, r) for r in page)
     horizon = datetime.now(UTC) + timedelta(seconds=5)
     live = []
-    for r in runs:
+    for r in runs.values():
         if r.state.type.name in BUSY:
             if _abandoned(r):
                 _mark_crashed(client, r)
@@ -797,14 +799,21 @@ def _busy_runs(client) -> list:
     return live
 
 
+def _container_started() -> datetime:
+    """When process 1 of this container started. No process of an earlier container is still alive."""
+    ticks = int(Path("/proc/1/stat").read_text().rsplit(")", 1)[1].split()[19])  # field 22, starttime
+    boot = next(int(line.split()[1]) for line in Path("/proc/stat").read_text().splitlines() if line.startswith("btime"))
+    return datetime.fromtimestamp(boot + ticks / os.sysconf("SC_CLK_TCK"), UTC)
+
+
 def _abandoned(run) -> bool:
     """A run left Running or Submitting by a process that was killed: its process no longer exists in this container
-    (the scheduler runs the flows), or it never got one and has been waiting for over ten minutes."""
+    (the scheduler runs the flows), or it last changed state before this container started. A run with no recorded
+    process is otherwise still alive, however long it takes: calling it dead would let a backup copy live writes."""
+    if run.state and run.state.timestamp and run.state.timestamp < _container_started():
+        return True
     pid = str(getattr(run, "infrastructure_pid", None) or "").rsplit(":", 1)[-1]
-    if pid.isdigit():
-        return not os.path.exists(f"/proc/{pid}")
-    stamp = run.state.timestamp if run.state else None
-    return bool(stamp and datetime.now(UTC) - stamp > timedelta(minutes=10))
+    return pid.isdigit() and not os.path.exists(f"/proc/{pid}")
 
 
 def _mark_crashed(client, run) -> None:
@@ -854,7 +863,12 @@ def quiesce(mode: str, timeout: float) -> int:
             _set_hold(client, True)
             client.pause_deployment(deployment.id)
         deadline = time.monotonic() + timeout
-        while (busy := _drop_overdue_ticks(client, deployment, _busy_runs(client))) and time.monotonic() < deadline:
+
+        def look() -> list:
+            return _drop_overdue_ticks(client, deployment, _busy_runs(client))
+
+        # Look twice before saying nothing runs: a run that ends between two pages moves the next one past the reader.
+        while (busy := look() or look()) and time.monotonic() < deadline:
             time.sleep(2)
     print(json.dumps({"paused": deployment is not None, "busy": [r.name for r in busy]}))
     return 0 if not busy else 2
