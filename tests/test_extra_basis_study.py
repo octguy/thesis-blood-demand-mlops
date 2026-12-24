@@ -412,6 +412,7 @@ def finished(tmp_path_factory):
                       "next_values": {"lightgbm": {"learning_rate": 0.01, "num_leaves": 2}}, "trees_with_a_slower_learning_rate": RULE["trees"]["trees_with_a_slower_learning_rate"]}
     small["schedule_start"]["offset_days"] = [0, 30]
     small["missing_day"]["options"] = [7, 1]
+    small["missing_day_settings"] = {"median_of": [2, 4], "score_days": [28, 90]}
     columns = [*cfg["predictors"]["initial"], "dev_lag_2", "weekday_Saturday", "weekday_Sunday"]
     pool_ = {"ridge": {"columns": columns, "params": {"alpha": 300}}, "lightgbm": {"columns": columns, "params": {"n_estimators": 10, "num_leaves": 3, "learning_rate": 0.03}}}
     (tmp / "out/2_selected_models.yaml").write_text(yaml.safe_dump({"study_version": "v2", "commit": "c", "data_dvc_md5": "d", "tuned_on": ["2017-01-01", "2017-12-31"], "scored_on": list(cfg["score"].values()), "starting_model": "ridge", "pool": pool_}))
@@ -445,7 +446,7 @@ def verdicts():
 
 def test_every_stage_leaves_a_table_and_entries_that_say_how_much_changes(finished):
     doc = verdicts()
-    assert {v["stage"] for v in doc["values"].values()} == set(extra.STAGES) and set(doc["values"]) >= {"lightgbm_min_child_samples", "lightgbm_reg_lambda", "lightgbm_random_state_2017", "lightgbm_random_state_2018", "lightgbm_learning_rate", "lightgbm_num_leaves", "quantile_weights", "schedule_start", "missing_day_fill", "ends_of_lists", *(f"alert_{a}" for a in extra.ALERTS)}
+    assert {v["stage"] for v in doc["values"].values()} == set(extra.STAGES) and set(doc["values"]) >= {"lightgbm_min_child_samples", "lightgbm_reg_lambda", "lightgbm_random_state_2017", "lightgbm_random_state_2018", "lightgbm_learning_rate", "lightgbm_num_leaves", "lag_1", "quantile_weights", "schedule_start", "missing_day_fill", "missing_day_median_of", "missing_day_score_days", "ends_of_lists", *(f"alert_{a}" for a in extra.ALERTS)}
     words = {"kept", "changed", "practical choice", "no effect", extra.CANNOT_TELL, "not finished", extra.NOT_ENOUGH}
     for name, v in doc["values"].items():
         assert v["verdict"] in words and v["if_changed"].endswith(".") and v["reason"] and v["data_dvc_md5"] == "d", name
@@ -456,7 +457,7 @@ def test_every_stage_leaves_a_table_and_entries_that_say_how_much_changes(finish
 
 def test_every_planned_comparison_is_counted_once_under_its_own_name(finished):
     doc = verdicts()
-    planned = {"trees": 5, "missing day": 1, "alerts": 7, "trees, look at 2018": 5, "tree seeds": 2, "start of the schedule": 1, "quantile weights": 4, "alert on the upper bound": 1, "weekly win rate": 8, "weekly win rate against the upper bound": 7}
+    planned = {"trees": 5, "lag 1": 1, "lag 1, look at 2018": 1, "missing day": 1, "missing day, other settings": 2, "alerts": 7, "trees, look at 2018": 5, "tree seeds": 2, "start of the schedule": 1, "quantile weights": 4, "alert on the upper bound": 1, "weekly win rate": 8, "weekly win rate against the upper bound": 7}
     made = {f: n for f, n in doc["comparisons"].items() if f != extra.AGAINST_NONE}
     assert {f: n["planned"] for f, n in made.items()} == planned and all(n["computed"] + n["not_computable"] == n["planned"] for n in made.values())
     # the same numbers from the tables: a row per option that has an interval, or that was left without one
@@ -468,7 +469,7 @@ def test_every_planned_comparison_is_counted_once_under_its_own_name(finished):
     alerts = [v for n, v in doc["values"].items() if n.startswith("alert_") and n != f"alert_{extra.REFERENCE}"]
     assert made["alerts"]["not_computable"] == sum(v["intervals"]["after an opening, against days without an alert"]["gain"] is None for v in alerts)
     assert made["weekly win rate against the upper bound"]["computed"] == sum(v["intervals"]["the same, against upper_misses"] is not None for v in alerts)
-    assert doc["chance"].startswith("13 comparisons can change a value, each at 95%")
+    assert doc["chance"].startswith("14 comparisons can change a value, each at 95%")
 
 
 def test_a_win_says_that_it_may_be_chance(finished, tmp_path, monkeypatch):
@@ -609,7 +610,7 @@ def test_a_tree_setting_that_won_stops_the_later_stages_until_it_is_in_use(stale
         now.extra = copy.deepcopy(ctx.extra)
         now.extra["trees"]["next_values"]["lightgbm"]["learning_rate"] = 0.005
         now.cfg["models"]["lightgbm"]["grid"] |= {"learning_rate": [0.01, 0.03], "n_estimators": [10, 20]}
-    extra.check_trees(now, extra.recorded(now))
+    extra.check_models(now, "weights", extra.recorded(now))
 
 
 def test_a_trees_stage_that_was_stopped_is_not_finished(stale):
@@ -623,6 +624,92 @@ def test_a_trees_stage_that_was_stopped_is_not_finished(stale):
         with pytest.raises(SystemExit, match="the trees stage was stopped: 1 of 2 comparisons of the family 'tree seeds'"):
             extra.check_upstream(ctx, stage)
     extra.check_upstream(ctx, "trees")
+
+
+def without_lag_1(ctx):
+    now = copy.copy(ctx)
+    now.chosen = copy.deepcopy(ctx.chosen)
+    for info in now.chosen["pool"].values():
+        info["columns"] = [c for c in info["columns"] if c != "dev_lag_1"]
+    return now
+
+
+def test_dropping_lag_1_stops_the_later_stages_until_no_model_uses_it(stale):
+    ctx, change = stale
+    path = extra.OUT / "extra_verdicts.yaml"
+    change(path, "", "")
+    doc = yaml.safe_load(path.read_text())
+    assert doc["values"]["lag_1"]["current"] == 1 and doc["values"]["lag_1"]["options"] == [1, "none"]
+    doc["values"]["lag_1"]["chosen"] = "none"
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+    for stage in extra.STAGES:
+        if stage in ("trees", "lag_1"):
+            extra.check_upstream(ctx, stage)
+        else:
+            with pytest.raises(SystemExit, match="but the models in use have 1. Record the change in thesis_study.yaml"):
+                extra.check_upstream(ctx, stage)
+    now = without_lag_1(ctx)
+    extra.check_models(now, "weights", extra.recorded(now))
+    del doc["values"]["lag_1"]["contrasts"]["lag 1, look at 2018"]
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+    with pytest.raises(SystemExit, match="the lag_1 stage was stopped: 0 of 1"):
+        extra.check_models(now, "weights", extra.recorded(now))
+
+
+@pytest.mark.parametrize("without, chosen, verdict", [(3.6, "none", "changed"), (4.0, 1, "practical choice"), (4.4, 1, "kept")])
+def test_lag_1_is_chosen_on_2017_for_the_mean_of_the_models(finished, tmp_path, monkeypatch, without, chosen, verdict):
+    ctx, _, _ = finished
+    monkeypatch.setattr(extra, "OUT", tmp_path)
+    asked, wobble = [], np.random.default_rng(3).normal(0, 0.5, 366)
+
+    def trials(ctx, jobs, tags):
+        asked.append((tags["period"], [(j["model"], j["option"], "dev_lag_1" in j["columns"], len(j["columns"])) for j in jobs]))
+        made = []
+        for j in jobs:
+            days = pd.date_range(j["start"], j["end"])
+            level = {1: 4.0, "none": without if tags["period"] == "2017" else 9.0}[j["option"]] + (1 if j["model"] == "ridge" else -1)
+            off = level + (wobble[: len(days)] if j["option"] == "none" else 0)
+            made.append({"forecasts": pd.DataFrame({**{q: 100.0 + 2 * off for q in ctx.cfg["quantiles"]}, "y_true": 100.0}, days), "run_id": "r"})
+        return made
+
+    monkeypatch.setattr(basis, "run_trials", trials)
+    ctx = copy.copy(ctx)
+    ctx.book = copy.copy(ctx.book)
+    ctx.book.decided = lambda *_: None
+    extra.stage_lag_1(ctx)
+    entry = verdicts()["values"]["lag_1"]
+    assert (entry["chosen"], entry["verdict"]) == (chosen, verdict)
+    assert [year for year, _ in asked] == ["2017", "2018"] and asked[0][1] == [("lightgbm", 1, True, 5), ("ridge", 1, True, 5), ("lightgbm", "none", False, 4), ("ridge", "none", False, 4)]
+    assert set(pd.read_csv(tmp_path / "look_2018/extra_lag_1.csv")["role"]) >= {"look at 2018, decides nothing"}
+    asked.clear()
+    extra.lag_1_comparison(without_lag_1(ctx), ctx.basis["choose_on"])  # after the change it can be compared again
+    assert [x[2:] for x in asked[0][1]] == [(True, 5)] * 2 + [(False, 4)] * 2
+
+
+def test_other_settings_of_the_missing_day_only_say_whether_the_conclusion_stays(finished, tmp_path, monkeypatch):
+    ctx, _, _ = finished
+    table = pd.read_csv(extra.OUT / "extra_missing_day_settings.csv")
+    first = pd.read_csv(extra.OUT / "extra_missing_day.csv")
+    days = table[table["value"] == "missing_day_score_days"].set_index("option")["missing_days"]
+    assert days.to_dict() == {28: 337, 90: 275}  # 2018 has no 90 days left after 2 October
+    present = table[table["role"] == "decision"]
+    gain = first.loc[(first["role"] == "decision") & (first["option"].astype(str) == "1"), "vs_current_gain"].item()
+    assert len(present) == 2 and present["1: gain"].to_numpy() == pytest.approx([gain] * 2)
+    monkeypatch.setattr(extra, "OUT", tmp_path)
+    monkeypatch.setattr(extra, "models_of_2018", lambda _: ())
+    ctx = copy.copy(ctx)
+    ctx.book = copy.copy(ctx.book)
+    ctx.book.decided = lambda *_: None
+
+    def made(ctx, *_):  # the day before wins only when 90 days are scored
+        return basis.Comparison("missing_day_fill", 7, {7: loss(4), 1: loss(3.7 if ctx.extra["missing_day"]["score_days"] == 90 else 4.3)}), {}, 5
+
+    monkeypatch.setattr(extra, "fill_comparison", made)
+    extra.stage_missing_day_settings(ctx)
+    values = verdicts()["values"]
+    median, score = values["missing_day_median_of"], values["missing_day_score_days"]
+    assert (median["chosen"], median["verdict"]) == (4, "no effect") and "7 is chosen again. Nothing is chosen" in median["reason"]
+    assert (score["chosen"], score["verdict"]) == (28, "practical choice") and "the choice changes with 90 (1)" in score["reason"]
 
 
 def test_a_penalty_of_zero_in_use_is_the_option_none(finished):
@@ -872,8 +959,8 @@ def test_the_real_settings_name_what_the_study_uses():
         assert tried.pop((m, "learning_rate")) == [{"learning_rate": 0.02, trees: count}, {"learning_rate": 0.01, trees: count}, {"learning_rate": 0.01, trees: 2 * count}]
         assert tried.pop((m, leaves)) == [{leaves: now}, {leaves: further}]
     assert tried == {} and len(extra.tree_tests(ctx)) == 9 + 6
-    assert extra.planned(ctx) == {"trees": 29, "missing day": 2, "alerts": 7, "trees, look at 2018": 29, "tree seeds": 54, "start of the schedule": 2, "quantile weights": 4, "alert on the upper bound": 1, "weekly win rate": 8, "weekly win rate against the upper bound": 7}
-    assert extra.chance(ctx).startswith("38 comparisons can change a value") and {*RULE["edges"]["settled"]} == {"extreme_value_ratio", "medium_lags"}
+    assert extra.planned(ctx) == {"trees": 29, "lag 1": 1, "lag 1, look at 2018": 1, "missing day": 2, "missing day, other settings": 16, "alerts": 7, "trees, look at 2018": 29, "tree seeds": 54, "start of the schedule": 2, "quantile weights": 4, "alert on the upper bound": 1, "weekly win rate": 8, "weekly win rate against the upper bound": 7}
+    assert extra.chance(ctx).startswith("39 comparisons can change a value") and {*RULE["edges"]["settled"]} == {"extreme_value_ratio", "medium_lags"}
     assert RULE["missing_day"]["current"] == PLAN["fill_from_days_before"] and RULE["trees"]["seeds"] == BASIS["statistics"]["seeds"]
     names = {"hist_gbdt.max_leaf_nodes", "alert_level", "cadence_days", *BASIS["foundation"], *BASIS["statistics"], *BASIS["checks"], "development_refit_days"}
     assert {x for v in RULE["edges"].values() for x in v} <= names

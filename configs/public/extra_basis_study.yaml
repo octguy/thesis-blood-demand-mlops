@@ -13,6 +13,8 @@ trees:                          # G.1: mỗi lần đổi một thông số củ
   trees_with_a_slower_learning_rate: {parameter: {hist_gbdt: max_iter, lightgbm: n_estimators, xgboost: n_estimators}, times: [1, 2]}   # số cây đang dùng, rồi gấp đôi
   seeds: [42, 1, 2, 3, 4, 5, 6, 7, 8, 9]      # chỉ xem kết quả có đổi không
 
+lag_1: {without: dev_lag_1}    # điểm 20: bỏ biến này khỏi mọi mô hình, chọn trên 2017
+
 weights: {criteria: [pinball, pinball_q10, pinball_q50, pinball_q90, mae]}     # G.2: đọc lại bước 2
 
 schedule_start: {offset_days: [0, 30, 60]}    # G.3: chỉ xem, không chọn
@@ -22,6 +24,10 @@ missing_day:                    # H: số ngày lùi lại để lấy số đi�
   options: [7, 1, median of the same weekday]
   median_of: 4
   score_days: 28
+
+missing_day_settings:           # điểm 21: lặp lại phép so trên, đổi từng số một; chỉ xem kết luận có đổi không
+  median_of: [2, 3, 4, 6, 8]
+  score_days: [7, 14, 28, 56, 90]
 
 alerts: {score_days: 28}        # I: số ngày sau đó được chấm
 

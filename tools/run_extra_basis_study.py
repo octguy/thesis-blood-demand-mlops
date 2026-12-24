@@ -7,7 +7,7 @@ The options come from configs/public/extra_basis_study.yaml, which is locked. Th
 trials, comparisons and verdicts of tools/run_basis_study.py.
 - One table per stage, reports/thesis_study/basis/extra_<stage>.csv, and one entry per value in extra_verdicts.yaml beside it.
   Every entry says in `if_changed` how much the result moves.
-- trees, schedule_start, missing_day and alerts fit models; weights and edges only read results. alerts also needs the
+- trees, lag_1, schedule_start, missing_day and alerts fit models; missing_day_settings, weights and edges fit nothing. alerts also needs the
   finished threshold study. edges can run at any time and says what is not there yet, so run it again as the last stage.
 - Every stage first checks the results it builds on (check_upstream). When a choice changed, the entries made from the old one
   must be made again.
@@ -27,7 +27,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -64,7 +64,7 @@ NOT_ENOUGH = "not enough openings"
 THRESHOLD_STATISTICS = inspect.getsource(sys.modules[daily.__name__]).split("THRESHOLD_STATS = ")[1].split("\n}\n")[0]  # how "validation_max" is worked out
 SCORE_TABLES = [(2, "2_model_trials.csv"), (3, "3_cadence_trials.csv"), (4, "4_alert.csv"), (4, "4_margin.csv")]  # step that makes it, table that is read
 CANNOT_TELL, AGAINST_NONE = "cannot tell apart", "winning L2 penalty against none"
-PRIMARY = ("trees", "missing day", "alerts")  # the families of comparisons that can change a value
+PRIMARY = ("trees", "lag 1", "missing day", "alerts")  # the families of comparisons that can change a value
 
 
 def code_version() -> str:
@@ -129,7 +129,7 @@ def made_from(ctx: Context, stage: str) -> dict:
         chosen.append(cadence(ctx))
     if step >= 4:
         chosen.append(basis.threshold_choice(ctx, ctx.chosen["starting_model"], cadence(ctx)))
-    others = [ctx.monitoring, ctx.plan["calibration_gamma"], THRESHOLD_STATISTICS] if stage == "alerts" else []
+    others = [ctx.monitoring, ctx.plan["calibration_gamma"], THRESHOLD_STATISTICS] if stage == "alerts" else [ctx.extra["missing_day"]] if stage == "missing_day_settings" else []
     if stage == "trees":  # a next value that wins is placed in the list that the basis study made longer
         others = [(v["options"], v["chosen"]) for m in ctx.basis["grid_edges"] if (v := basis.recorded(ctx).get(basis.edge_name(m)))]
     tables = [hashlib.sha256((study.OUT / name).read_bytes()).hexdigest() for at, name in SCORE_TABLES if at <= step]
@@ -137,12 +137,17 @@ def made_from(ctx: Context, stage: str) -> dict:
             "settings": short_hash(ctx.cfg, ctx.rules, ctx.basis["choose_on"], ctx.basis["confirm_on"], ctx.extra[stage], others)}
 
 
+MODEL_STAGES = {"trees": ("trees", "trees, look at 2018", "tree seeds"), "lag_1": ("lag 1", "lag 1, look at 2018")}  # they can change the models; stage -> its comparisons
+
+
 def planned(ctx: Context) -> dict:
     """Family -> number of comparisons that the settings ask for, whatever was run."""
     tests, extra = {k: len(options) - 1 for k, (_, options) in tree_tests(ctx).items()}, ctx.extra
     seeds = sum(n for (_, p), n in tests.items() if p == "random_state")
     trees = sum(tests.values()) - seeds
-    return {"trees": trees, "missing day": len(extra["missing_day"]["options"]) - 1, "alerts": len(ALERTS) - 1, "trees, look at 2018": trees, "tree seeds": seeds * 2,
+    again = extra["missing_day_settings"]
+    return {"trees": trees, "lag 1": 1, "missing day": len(extra["missing_day"]["options"]) - 1, "alerts": len(ALERTS) - 1, "trees, look at 2018": trees, "tree seeds": seeds * 2, "lag 1, look at 2018": 1,
+            "missing day, other settings": (len(again["median_of"]) + len(again["score_days"]) - 2) * (len(extra["missing_day"]["options"]) - 1),
             "start of the schedule": len(extra["schedule_start"]["offset_days"]) - 1, "quantile weights": len(extra["weights"]["criteria"]) - 1, "alert on the upper bound": 1,
             "weekly win rate": len(ALERTS), "weekly win rate against the upper bound": len(ALERTS) - 1}
 
@@ -233,19 +238,24 @@ def check_verdicts(ctx: Context, found: dict):
     refuse("verdicts.yaml", wrong)
 
 
-def check_trees(ctx: Context, mine: dict):
-    """The tree settings are the first thing this study can change, and every later stage uses the models made with them."""
-    trees = {n: v for n, v in mine.items() if v["stage"] == "trees"}
-    if not trees:
-        return
-    for m, p in tree_tests(ctx):
+def check_models(ctx: Context, stage: str, mine: dict):
+    """The tree settings and lag 1 are the first things this study can change, and every later stage uses the models made with
+    them."""
+    again = "Record the change in thesis_study.yaml and do steps 1 to 4 again before any later stage"
+    earlier = [s for s in MODEL_STAGES if list(STAGES).index(s) < list(STAGES).index(stage)]
+    trees = {n: v for n, v in mine.items() if v["stage"] == "trees" and "trees" in earlier}
+    for m, p in tree_tests(ctx) if trees else ():
         if (v := trees.get(f"{m}_{p}")) and p != "random_state" and v["chosen"] != v["current"]:
             used = {k: named(x, k) for k, x in {**ctx.cfg["models"][m]["base"]["params"], **ctx.chosen["pool"][m]["params"]}.items()}
             wanted = settings_of(v["chosen"]) if "=" in str(v["chosen"]) else {p: v["chosen"]}
             if not wanted.items() <= used.items():
-                raise SystemExit(f"The trees stage chose {basis.show(v['chosen'])} for {m}.{p}, but the models in use have {', '.join(f'{k}={used[k]}' for k in wanted)}. Record the change in thesis_study.yaml and do steps 1 to 4 again before any later stage")
-    count = {f: sum(sum(v["contrasts"].get(f, [0])) for v in trees.values()) for f in ("trees", "trees, look at 2018", "tree seeds")}
-    refuse("extra_verdicts.yaml", [f"the trees stage was stopped: {n} of {planned(ctx)[f]} comparisons of the family '{f}' are there" for f, n in count.items() if n != planned(ctx)[f]])
+                raise SystemExit(f"The trees stage chose {basis.show(v['chosen'])} for {m}.{p}, but the models in use have {', '.join(f'{k}={used[k]}' for k in wanted)}. {again}")
+    if "lag_1" in earlier and "lag_1" in mine and mine["lag_1"]["chosen"] != lag_1_in_use(ctx):
+        raise SystemExit(f"The lag_1 stage chose {mine['lag_1']['chosen']} for {ctx.extra['lag_1']['without']}, but the models in use have {lag_1_in_use(ctx)}. {again}")
+    for s in earlier:
+        if parts := [v["contrasts"] for v in mine.values() if v["stage"] == s]:
+            count = {f: sum(sum(c.get(f, [0])) for c in parts) for f in MODEL_STAGES[s]}
+            refuse("extra_verdicts.yaml", [f"the {s} stage was stopped: {n} of {planned(ctx)[f]} comparisons of the family '{f}' are there" for f, n in count.items() if n != planned(ctx)[f]])
 
 
 def check_upstream(ctx: Context, stage: str):
@@ -271,8 +281,7 @@ def check_upstream(ctx: Context, stage: str):
     if stage in ("trees", "edges"):
         check_verdicts(ctx, basis.recorded(ctx))
     mine = recorded(ctx)
-    if stage != "trees":
-        check_trees(ctx, mine)
+    check_models(ctx, stage, mine)
     if later:
         now = {s: made_from(ctx, s) for s in dict.fromkeys(v["stage"] for v in mine.values()) if s != stage}
         refuse("extra_verdicts.yaml", [f"{s} was made from other code, settings, choices or scores" for s in now if any(v["made_from"] != now[s] for v in mine.values() if v["stage"] == s)])
@@ -411,6 +420,36 @@ def stage_trees(ctx: Context):
     write(ctx, "trees", made)
 
 
+# --- change 20: lag 1 -----------------------------------------------------------------------------------------------
+def lag_1_in_use(ctx: Context):
+    return 1 if any(ctx.extra["lag_1"]["without"] in info["columns"] for info in ctx.chosen["pool"].values()) else NONE
+
+
+def lag_1_comparison(ctx: Context, period: dict) -> basis.Comparison:
+    """Every model with and without the demand of the day before. The models in use are one of the two."""
+    now, year, out, jobs = lag_1_in_use(ctx), period["start"][:4], ctx.extra["lag_1"]["without"], []
+    frame = basis.features(ctx.cfg, raw_until(ctx, period["end"]), lags=sorted({1, *ctx.cfg["features"]["lags"]}))
+    for o in (1, NONE):
+        for m, info in ctx.chosen["pool"].items():
+            columns = info["columns"] if o == now else [*info["columns"], out] if o == 1 else [c for c in info["columns"] if c != out]
+            jobs.append(basis.trial_job(ctx, m, frame, columns, info["params"], period, f"{'with' if o == 1 else 'without'} lag 1 · {year}", ctx.cfg["target_anchor"]) | {"option": o})
+    results = basis.run_trials(ctx, jobs, {"test": "extra lag_1", "period": year})
+    q, options = ctx.cfg["quantiles"], [j["option"] for j in jobs]
+    series = {o: basis.mean_of([study.daily_loss(r["forecasts"], q) for x, r in zip(options, results) if x == o]) for o in dict.fromkeys(options)}
+    rows = [{"option": j["option"], "model": j["model"], **study.score(r["forecasts"], q), "run_id": r["run_id"]} for j, r in zip(jobs, results)]
+    return basis.finish(basis.Comparison("lag_1", now, series, note="The other predictors and settings of each model stay as they were chosen with it."), rows, ctx.boot)
+
+
+def stage_lag_1(ctx: Context):
+    c = lag_1_comparison(ctx, ctx.basis["choose_on"])
+    entry = judged(c, ctx.boot, "lag 1")
+    write(ctx, "lag_1", [(c.name, c.table, entry)])  # before a row of 2018 is read
+    look = lag_1_comparison(ctx, ctx.basis["confirm_on"])
+    replace_file(OUT / "look_2018/extra_lag_1.csv", look.table.assign(value=c.name, role=lambda t: t["role"].replace("decision", "look at 2018, decides nothing")).to_csv(index=False, float_format="%.12g"))
+    entry["contrasts"]["lag 1, look at 2018"] = [1, 0]
+    write(ctx, "lag_1", [(c.name, c.table, entry)])
+
+
 # --- G.2: the weights of the three quantiles ------------------------------------------------------------------------
 def leaders(trials: pd.DataFrame, criteria: list[str], starting: str) -> tuple[pd.DataFrame, dict]:
     """Would another model be the starting model if one quantile, or the absolute error, decided alone?"""
@@ -526,15 +565,22 @@ def check_stored(ctx: Context, raw: tuple, models: dict, trials: dict):
                 raise SystemExit(f"The stored {m} of {began.date()} does not give the stored forecasts: off by {gap}")
 
 
-def stage_missing_day(ctx: Context):
-    rule, period = ctx.extra["missing_day"], ctx.basis["confirm_on"]
-    now, ahead = rule["current"], rule["score_days"]
-    if now != ctx.plan["fill_from_days_before"]:
+def models_of_2018(ctx: Context) -> tuple[tuple, dict]:
+    """The numbers and the stored models that the missing days are tried on."""
+    period = ctx.basis["confirm_on"]
+    if ctx.extra["missing_day"]["current"] != ctx.plan["fill_from_days_before"]:
         raise SystemExit("The current way must be the one of policy_study.yaml")
     trials = calendar_trials(ctx, [0], {"test": "extra missing_day"})
     ctx.book.sources = {m: r["run_id"] for (_, m), r in trials.items()}
     raw, models = raw_until(ctx, period["end"]), {m: stored_models(ctx.book, r["run_id"]) for (_, m), r in trials.items()}
     check_stored(ctx, raw, models, trials)
+    return raw, models
+
+
+def fill_comparison(ctx: Context, raw: tuple, models: dict) -> tuple[basis.Comparison, dict, int]:
+    """The ways to fill a missing day, what each costs against the true number, and the number of missing days."""
+    rule, period = ctx.extra["missing_day"], ctx.basis["confirm_on"]
+    now, ahead = rule["current"], rule["score_days"]
     days = pd.date_range(period["start"], pd.Timestamp(period["end"]) - pd.Timedelta(days=ahead))  # the last days have no full period after them
     losses, rows = later_losses(ctx, raw, models, days), []
     true = losses.pop(None)
@@ -548,9 +594,39 @@ def stage_missing_day(ctx: Context):
     note = f"Pinball of the {ahead} days after a missing day, for {len(days)} missing days; with the true number it is {true.mean(axis=None):.4f}. Neighbouring missing days share most of the days scored, so blocks of 28 days count as well."
     c = basis.finish(basis.Comparison("missing_day_fill", now, series, note=note), rows, ctx.boot)
     c.table["extra_against_the_true_number"] = c.table["extra_against_the_true_number"].fillna(c.table["option"].map({basis.show(o): v for o, v in cost.items()}))
+    return c, cost, len(days)
+
+
+def stage_missing_day(ctx: Context):
+    c, cost, _ = fill_comparison(ctx, *models_of_2018(ctx))
     entry = judged(c, ctx.boot, "missing day")
     entry["if_changed"] += f" A filled day costs {', '.join(f'{thresholds.shown(v)} ({o})' for o, v in cost.items())} pinball a day against the true number."
     write(ctx, "missing_day", [(c.name, c.table, entry)])
+
+
+def stage_missing_day_settings(ctx: Context):
+    """Change 21: is the same way chosen when the median takes other days, or when other days are scored?"""
+    rule, inputs, made, done = ctx.extra["missing_day"], models_of_2018(ctx), [], {}
+    for name, options in ctx.extra["missing_day_settings"].items():
+        current, rows = rule[name], []
+        for o in [current, *(x for x in options if x != current)]:
+            tried = {**rule, name: o}
+            if (key := (tried["median_of"], tried["score_days"])) not in done:  # the present settings are in both lists
+                c, _, days = fill_comparison(replace(ctx, extra={**ctx.extra, "missing_day": tried}), *inputs)
+                done[key] = c.entry(ctx.boot), days
+            e, days = done[key]
+            block = f"block_{ctx.boot['block_days']}"
+            rows.append({"option": o, "role": "decision" if o == current else "look", "missing_days": days, "chosen": basis.show(e["chosen"]), "verdict": e["verdict"], "same_with_other_blocks": all(e["same_decision_with_blocks"].values()),
+                         **{f"{way}: {k}": v for way, x in e["intervals"].items() for k, v in (("gain", x["gain"]), ("gain_low", x[block][0]), ("gain_high", x[block][1]))}})
+        table = pd.DataFrame(rows)
+        table["same_conclusion"] = table["chosen"] == table["chosen"].iloc[0]  # the present setting comes first
+        moved = [f"{r.option} ({r.chosen})" for r in table[~table["same_conclusion"]].itertuples()]
+        others = table[table["option"] != current]
+        text = f"With {', '.join(map(str, others['option']))} in the place of {current} " + (f"the choice changes with {', '.join(moved)}." if moved else f"{table['chosen'].iloc[0]} is chosen again.")
+        gains = table[[x for x in table if x.endswith(": gain")]]
+        made.append((f"missing_day_{name}", table, {"current": current, "options": options, "chosen": current, "verdict": "practical choice" if moved else "no effect", "intervals": {}, "reason": f"{text} Nothing is chosen from it.",
+                     "if_changed": f"Another way of filling saves between {gains.min(axis=None):.4f} and {gains.max(axis=None):.4f} pinball a day against {rule['current']}, over all these settings.", "contrasts": {"missing day, other settings": [len(others) * (len(rule["options"]) - 1), 0]}}))
+    write(ctx, "missing_day_settings", made)
 
 
 # --- I: the alerts --------------------------------------------------------------------------------------------------
@@ -901,8 +977,8 @@ def stage_edges(ctx: Context):
     write(ctx, "edges", [("ends_of_lists", table, {"current": None, "options": [], "chosen": None, "verdict": verdict, "intervals": {}, "at_the_end": at["end"], "at_a_new_end": at["new end"], "settled": at["settled"], "reason": text, "if_changed": changed, "contrasts": {}})])
 
 
-STAGES = {"trees": stage_trees, "weights": stage_weights, "schedule_start": stage_schedule_start, "missing_day": stage_missing_day, "alerts": stage_alerts, "edges": stage_edges}
-STEPS_READ = {"trees": 2, "weights": 2, "schedule_start": 3, "missing_day": 3, "alerts": 4, "edges": 2}  # the last step whose choice each stage needs; edges says what is missing
+STAGES = {"trees": stage_trees, "lag_1": stage_lag_1, "weights": stage_weights, "schedule_start": stage_schedule_start, "missing_day": stage_missing_day, "missing_day_settings": stage_missing_day_settings, "alerts": stage_alerts, "edges": stage_edges}
+STEPS_READ = {"trees": 2, "lag_1": 2, "weights": 2, "schedule_start": 3, "missing_day": 3, "missing_day_settings": 3, "alerts": 4, "edges": 2}  # the last step whose choice each stage needs; edges says what is missing
 
 
 def run_stage(ctx: Context, name: str):
