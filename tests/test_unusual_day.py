@@ -345,7 +345,7 @@ def test_missing_and_doubled_days_are_found_on_the_first_evening_in_every_month(
         """`times`: how often the row of this evening stands in the file."""
         n = kept.get_loc(evening)
         (tmp_path / "now.csv").write_text("\n".join([header, *lines[:n], *[lines[n]] * times]) + "\n")
-        ctx = SimpleNamespace(data=None, target=target, store=SimpleNamespace(path=tmp_path / "s.db", query=lambda sql: []))
+        ctx = SimpleNamespace(data=None, target=target, pcfg={"source": source}, store=SimpleNamespace(path=tmp_path / "s.db", query=lambda sql: []))
         try:
             received.refuse_later(source, evening)
             ctx.data = load(source)

@@ -137,7 +137,8 @@ def look_for_gaps(ctx, T) -> list[dict]:
     """Stop if a day before T has no number and is not marked as unknown. Returns the marks no earlier night has used."""
     demand = ctx.data.demand[ctx.data.demand["series"] == ctx.target]
     known = set(demand.loc[demand["y"].notna(), "date"])
-    absent = [d for d in pd.date_range(demand["date"].min(), T - pd.Timedelta(days=1)) if d not in known]
+    first = ctx.pcfg["source"].get("start_date") or demand["date"].min()  # the first day may be the one that is missing
+    absent = [d for d in pd.date_range(first, T - pd.Timedelta(days=1)) if d not in known]
     if not absent:
         return []
     marks = received.marked_unknown(ctx.store.path, T)

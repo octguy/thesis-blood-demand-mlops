@@ -300,6 +300,7 @@ def behind(built, request):
         built.setdefault("reads", con.execute("SELECT COALESCE(MAX(id), 0) FROM reads").fetchone()[0])
         con.execute("DELETE FROM entries")
         con.execute("DELETE FROM reads WHERE id > ?", (built["reads"],))
+        con.execute("DELETE FROM recoveries WHERE last_read > ?", (built["reads"],))
     return shared
 
 
@@ -505,14 +506,14 @@ def test_what_is_entered_after_a_night_that_died_is_in_time_for_its_second_attem
     assert desk.rows("SELECT * FROM data_versions ORDER BY forecast_date")[-1]["last_data_date"] == "2019-01-01"
     received.give_up(store)  # the read of a forecast that is out stays
     with contextlib.closing(received.entry_log(received.folder(store))) as con:
-        assert [r["night"] for r in con.execute("SELECT night FROM reads")] == ["2019-01-01", "2019-01-02"]
+        assert [r["night"] for r in con.execute("SELECT night FROM reads")] == ["2019-01-01", "2019-01-02", "2019-01-02"]
+        assert len(con.execute("SELECT * FROM recoveries").fetchall()) == 1
 
 
 def test_a_day_entered_for_the_night_after_is_still_known_once_that_read_is_gone(behind):
     _, source, store = received.upstream(behind.cfg)
     received.receive(source, received.folder(store) / "received.csv", "2019-01-03", night=True)
     entry.save_csv(behind.cfg, HEAD + two_days(behind), by="lan")
-    with contextlib.closing(received.entry_log(received.folder(store))) as con:
-        con.execute("DELETE FROM reads WHERE night = '2019-01-03'")
+    received.give_up(store)
     with pytest.raises(entry.BadRows, match="đã được ghi đúng như vậy"):
         entry.save_csv(behind.cfg, HEAD + two_days(behind), by="lan")

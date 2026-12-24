@@ -495,12 +495,7 @@ def load_context(
     pcfg = _resolve_config(
         yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))
     )
-    if (source_nrows := ops.get("source_nrows")) is not None:
-        source = pcfg["source"]
-        if source["name"] != "zenodo_platelet" or type(source_nrows) is not int or source_nrows < 1:
-            raise ValueError("source_nrows requires a positive Zenodo row count")
-        source["nrows"] = min(source.get("nrows") or source_nrows, source_nrows)
-
+    received.limit_rows(ops, pcfg["source"])
     if ops.get("policy"):
         policies.check_features(ops, pcfg)
     if source_path is not None:

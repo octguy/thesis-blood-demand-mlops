@@ -27,6 +27,7 @@ import csv
 import getpass
 import hashlib
 import io
+import math
 import os
 import re
 import secrets
@@ -87,7 +88,17 @@ def _vn(day) -> str:
 
 
 def _said(value: tuple) -> str:
-    return "chưa biết" if value[0] is None else f"{sum(value)} (cấp cứu {value[0]}, thường {value[1]})"
+    if value[0] is None and value[1] is None:
+        return "chưa biết"
+    parts = "cấp cứu {}, thường {}".format(*("chưa biết" if v is None else v for v in value))
+    return f"chưa đủ ({parts})" if None in value else f"{sum(value)} ({parts})"
+
+
+def _units(cell: str) -> int | None:
+    try:
+        return int(float(cell))
+    except ValueError:  # empty, or text that the loader reads as empty
+        return None
 
 
 def _number(text, name: str) -> int:
@@ -127,14 +138,13 @@ class Desk:
         self.today = pd.Timestamp(date.today()) if live else self.next - pd.Timedelta(days=1)
         self.home = received.folder(self.store)
         self.pipeline = yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))
-        self.first = min(received.merged(self.source, {})[1])  # of the source, also when that day is marked unknown
+        self.first = pd.Timestamp(self.source["start_date"])  # also when the source has lost that day
         self.asks, self.fills = received.asks(ops), bool(ops.get("policy"))
         self.allowed_gaps = (self.pipeline.get("validation") or {}).get("max_missing_days", 0)
 
     def entries(self, log) -> tuple[dict, pd.Timestamp | None]:
         """The last entry of every day, and the night that has already read its data, if its forecast is not out yet."""
-        night = log.execute("SELECT MAX(night) FROM reads").fetchone()[0]
-        return received.latest_entries(log), pd.Timestamp(night) if night and pd.Timestamp(night) >= self.next else None
+        return received.latest_entries(log), received.reading(log, self.next)
 
     def usable(self, reading: pd.Timestamp | None) -> pd.Timestamp:
         """The first forecast that can use what is saved now."""
@@ -160,7 +170,11 @@ class Desk:
             if not pcfg["features"].get("level_window"):
                 usual = yaml.safe_load(LEVEL.read_text(encoding="utf-8"))["features"]
                 pcfg["features"] = {**pcfg["features"], **{k: usual[k] for k in ("level_window", "level_min_periods")}}
-        except (OSError, KeyError) as exc:
+            if type(ratio) not in (int, float) or not 0 < ratio < math.inf:
+                raise ValueError(f"extreme_value_ratio: {ratio}")
+            if any(type(n) is not int or n < 1 for k in ("level_window", "level_min_periods") if (n := pcfg["features"].get(k)) is not None):
+                raise ValueError("level_window, level_min_periods")
+        except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError) as exc:
             raise Refused(f"Không đọc được mức để nhận ra số khác thường nên chưa lưu gì: {exc}") from exc
         data = received.read(self.source, content)
         total, _, frame = daily._demand_frame(data, self.ops["target_series"], pcfg["features"])
@@ -192,12 +206,16 @@ class Desk:
                 out.append((day, why, _key(log, by, [(day, value, received.CONFIRMED, value)], [why])))
         return out
 
-    def values(self, entries: dict) -> pd.DataFrame:
-        """Emergency and regular units of every day known today."""
+    def cells(self, entries: dict) -> dict[pd.Timestamp, tuple]:
+        """Emergency and regular units of every row up to today, None where the row has no number."""
         header, rows = received.merged(self.source, entries)
         names = header.decode("utf-8-sig").strip().split(",")
         at = names.index("D1"), names.index("D2")
-        known = {d: [int(float(line.decode().strip().split(",")[i])) for i in at] for d, line in rows.items() if d <= self.today}
+        return {d: tuple(_units(line.decode().strip().split(",")[i]) for i in at) for d, line in rows.items() if d <= self.today}
+
+    def values(self, entries: dict) -> pd.DataFrame:
+        """The days known today. A day with only one of its two numbers is not known."""
+        known = {d: pair for d, pair in self.cells(entries).items() if None not in pair}
         return pd.DataFrame.from_dict(known, orient="index", columns=["emergency", "regular"])
 
     def missing(self, entries: dict, back: int = 60) -> list[str]:
@@ -284,7 +302,7 @@ def _save(config: str | Path, wanted: list[tuple], bad: list[tuple], by: str, co
     """`wanted`: (line or None, day, value, reason). `bad`: the lines already found wrong."""
     with _saving(config) as (desk, log):
         entries, reading = desk.entries(log)
-        known, rows, lines = desk.values(entries), [], {}
+        known, rows, lines = desk.cells(entries), [], {}
         for line, day, value, reason in wanted:
             try:
                 rows.append((day, value, reason, _check(desk, entries, known, day, value, reason)))
@@ -299,8 +317,10 @@ def _save(config: str | Path, wanted: list[tuple], bad: list[tuple], by: str, co
         after = {**entries, **{str(day.date()): value for day, value, *_ in rows}}
         content = desk.file(after)
         odd = desk.unusual(content, [day for day, value, *_ in rows if value[0] is not None])
-        if odd and confirmed != (key := _key(log, by, rows, list(odd.values()))):
-            raise NeedsConfirmation(sorted(((lines[day], why) for day, why in odd.items()), key=lambda r: r[0] or 0), key)
+        # A key that comes back was given for something unusual. If nothing is any more, the numbers are shown once again.
+        shown = odd or {day: f"{_vn(day)}: {_said(value)}. Số liệu đã đổi từ lần hỏi trước, số này không còn khác thường." for day, value, *_ in rows if confirmed}
+        if shown and confirmed != (key := _key(log, by, rows, list(shown.values()))):
+            raise NeedsConfirmation(sorted(((lines[day], why) for day, why in shown.items()), key=lambda r: r[0] or 0), key)
         return _write(desk, log, after, content, reading, [(*row, row[0] in odd) for row in rows], by)
 
 
@@ -335,45 +355,49 @@ def _table(table: str | bytes) -> list[tuple[int, dict | str]]:
              else f"Có {len(cells)} ô, cần {len(names)} ô.") for n, cells in lines[1:]]
 
 
-def _check(desk: Desk, entries: dict, known: pd.DataFrame, day: pd.Timestamp, value: tuple, reason: str) -> tuple | None:
-    """The checks against what is known. Returns the value the day has now, None if it has none."""
+def _check(desk: Desk, entries: dict, known: dict, day: pd.Timestamp, value: tuple, reason: str) -> tuple:
+    """The checks against what is known (Desk.cells). Returns what the day has now: both numbers, one or none."""
     if day > desk.today:
         raise Refused(f"{_vn(day)} là ngày trong tương lai. Hôm nay của hệ thống là {_vn(desk.today)}.")
     if day < desk.first:
         raise Refused(f"{_vn(day)} trước ngày đầu tiên của dữ liệu ({_vn(desk.first)}).")
-    has_value = day in known.index
-    old = tuple(int(v) for v in known.loc[day]) if has_value else (None, None)
+    old = known.get(day, (None, None))
+    has_value = None not in old
     if value == old and (has_value or str(day.date()) in entries):
         raise Refused(f"{_vn(day)} đã được ghi đúng như vậy: {_said(old)}. Không lưu thêm.")
     if has_value and not reason:
         raise Refused(f"{_vn(day)} đã có số liệu: {_said(old)}. Nếu muốn sửa, hãy chọn lý do sửa.")
     if reason and not has_value:
         raise Refused(f"{_vn(day)} chưa có số liệu nên không có gì để sửa. Bỏ chọn lý do rồi lưu lại.")
-    return old if has_value else None
+    return old
 
 
 def _add(log, row: dict) -> None:
     log.execute(f"INSERT INTO entries ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
 
 
-def _write(desk: Desk, log, after: dict, content: bytes, reading: pd.Timestamp | None, rows: list[tuple], by: str) -> dict:
-    """Save checked rows (day, value, reason, old, confirmed), in day order, with one version of the data file."""
+def _version(desk: Desk, content: bytes) -> dict:
+    """Keep this content as a DVC version among those of the nights."""
     with tempfile.TemporaryDirectory() as tmp:  # a failure leaves nothing behind that was not saved
         path = Path(tmp) / "entry.csv"
         path.write_bytes(content)
         try:
-            version = received.add_version(Path(tmp) / "version", path, hashlib.sha256(content).hexdigest(),
+            return received.add_version(Path(tmp) / "version", path, hashlib.sha256(content).hexdigest(),
                                            cache=desk.home / ".dvc" / "cache")
         except RuntimeError as exc:
             raise Refused(f"Không tạo được phiên bản dữ liệu nên chưa lưu gì. {exc}") from exc
 
+
+def _write(desk: Desk, log, after: dict, content: bytes, reading: pd.Timestamp | None, rows: list[tuple], by: str) -> dict:
+    """Save checked rows (day, value, reason, old, confirmed), in day order, with one version of the data file."""
+    version = _version(desk, content)
     start = desk.usable(reading)
     entered_at = datetime.now(UTC).isoformat(timespec="seconds")
     for day, value, reason, old, confirmed in rows:
         row = {
-            "day": str(day.date()), "action": "correct" if old else "fill" if day < desk.today else "new",
-            "emergency": value[0], "regular": value[1], "old_known": int(old is not None),
-            "old_emergency": old[0] if old else None, "old_regular": old[1] if old else None,
+            "day": str(day.date()), "action": "correct" if None not in old else "fill" if day < desk.today else "new",
+            "emergency": value[0], "regular": value[1], "old_known": int(None not in old),
+            "old_emergency": old[0], "old_regular": old[1],  # one of them may be known although the day is not
             "reason": reason or None, "confirmed": int(confirmed), "entered_by": by, "entered_at": entered_at,
             "dvc_md5": version["dvc_md5"], "file_sha256": version["sha256"],
             "used_from": str(max(start, day + pd.Timedelta(days=1)).date()),
@@ -385,7 +409,7 @@ def _write(desk: Desk, log, after: dict, content: bytes, reading: pd.Timestamp |
     first_day, value, _, old, _ = rows[0]
     first = max(start, first_day + pd.Timedelta(days=1))
     if len(rows) == 1:
-        said = [f"Đã lưu {_vn(first_day)}: {_said(value)}." + (f" Số cũ: {_said(old)}." if old else "")]
+        said = [f"Đã lưu {_vn(first_day)}: {_said(value)}." + ("" if old == (None, None) else f" Số cũ: {_said(old)}.")]
     else:
         said = [f"Đã lưu {len(rows)} ngày, từ {_vn(first_day)} đến {_vn(rows[-1][0])}."]
     if late:
@@ -428,12 +452,12 @@ def confirm(config: str | Path, day, *, by: str, confirmed: str | None = None) -
         key = _key(log, by, [(day, value, received.CONFIRMED, value)], [why])
         if confirmed not in (None, key):
             raise NeedsConfirmation([(None, why)], key)
+        version = _version(desk, content)  # the file in which the person saw the value
         row = {
             "day": str(day.date()), "action": received.CONFIRMED, "emergency": value[0], "regular": value[1], "old_known": 1,
             "old_emergency": value[0], "old_regular": value[1], "reason": None, "confirmed": 1, "entered_by": by,
             "entered_at": datetime.now(UTC).isoformat(timespec="seconds"),
-            # The version of the file in which the person saw the value. DVC names a file by its MD5.
-            "dvc_md5": hashlib.md5(content).hexdigest(), "file_sha256": hashlib.sha256(content).hexdigest(),
+            "dvc_md5": version["dvc_md5"], "file_sha256": version["sha256"],
             "used_from": str(usable.date()),
         }
         _add(log, row)
@@ -444,7 +468,7 @@ def confirm(config: str | Path, day, *, by: str, confirmed: str | None = None) -
 def history(config: str | Path, limit: int = 30) -> list[dict]:
     desk = Desk(config)
     with contextlib.closing(received.entry_log(desk.home)) as log:
-        return [dict(r) for r in log.execute("SELECT * FROM entries ORDER BY id DESC LIMIT ?", (limit,))]
+        return [dict(r) for r in log.execute(f"SELECT * FROM {received.ENTRIES} ORDER BY id DESC LIMIT ?", (limit,))]
 
 
 # --- Passwords of the page ------------------------------------------------------------------------------------------
