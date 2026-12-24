@@ -1,0 +1,2351 @@
+study_version: v2
+chance: 39 comparisons can change a value, each at 95% and without a correction for
+  their number, so a few may win by chance.
+comparisons:
+  trees:
+    planned: 29
+    computed: 29
+    not_computable: 0
+  lag 1:
+    planned: 1
+    computed: 1
+    not_computable: 0
+  missing day:
+    planned: 2
+    computed: 2
+    not_computable: 0
+  alerts:
+    planned: 7
+    computed: 6
+    not_computable: 1
+  trees, look at 2018:
+    planned: 29
+    computed: 29
+    not_computable: 0
+  tree seeds:
+    planned: 54
+    computed: 54
+    not_computable: 0
+  lag 1, look at 2018:
+    planned: 1
+    computed: 1
+    not_computable: 0
+  missing day, other settings:
+    planned: 16
+    computed: 16
+    not_computable: 0
+  start of the schedule:
+    planned: 2
+    computed: 2
+    not_computable: 0
+  quantile weights:
+    planned: 4
+    computed: 4
+    not_computable: 0
+  alert on the upper bound:
+    planned: 1
+    computed: 0
+    not_computable: 1
+  weekly win rate:
+    planned: 8
+    computed: 7
+    not_computable: 1
+  weekly win rate against the upper bound:
+    planned: 7
+    computed: 0
+    not_computable: 7
+values:
+  hist_gbdt_min_samples_leaf:
+    current: 10
+    options:
+    - 5
+    - 10
+    - 20
+    - 40
+    chosen: 10
+    verdict: kept
+    intervals:
+      '5':
+        gain: -0.003974881611362456
+        block_7:
+        - -0.01861436380871668
+        - 0.01202750064817465
+        block_14:
+        - -0.018248715595080716
+        - 0.01027744030591771
+        block_28:
+        - -0.015016499024878728
+        - 0.010643707967725314
+      '20':
+        gain: -0.017487130313849287
+        block_7:
+        - -0.0485777742445125
+        - 0.012299032745025338
+        block_14:
+        - -0.04730139781648713
+        - 0.01196553696056958
+        block_28:
+        - -0.042792616128880724
+        - -0.005335129390320908
+      '40':
+        gain: -0.013619896562022648
+        block_7:
+        - -0.07090908131474923
+        - 0.03905427052963493
+        block_14:
+        - -0.06866789429664115
+        - 0.037122584700467434
+        block_28:
+        - -0.05284017071547309
+        - 0.008913050672307637
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: No option is clearly better than 10 (pinball 3.6874 for hist_gbdt). The
+      best of the others is 5 (3.6914, saves -0.0040, 95% CI -0.0182 to 0.0103). This
+      does not show that 10 is best. Blocks of 7 and 28 days give the same decision.
+    if_changed: Pinball runs from 3.6874 (10) to 3.7049 (20), a range of 0.47% of
+      the 3.6874 with 10.
+    contrasts:
+      trees:
+      - 3
+      - 0
+      trees, look at 2018:
+      - 3
+      - 0
+    stage: trees
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: f06140c11156e223
+  lightgbm_min_child_samples:
+    current: 10
+    options:
+    - 5
+    - 10
+    - 20
+    - 40
+    chosen: 10
+    verdict: kept
+    intervals:
+      '5':
+        gain: -0.017740297288700472
+        block_7:
+        - -0.04461578709885514
+        - 0.003556513730413672
+        block_14:
+        - -0.044262023819233234
+        - 0.0025749279120129537
+        block_28:
+        - -0.04367141064582181
+        - 0.003993036723202603
+      '20':
+        gain: -0.01701651564128541
+        block_7:
+        - -0.054940397346785165
+        - 0.020447086656783707
+        block_14:
+        - -0.05514915837986325
+        - 0.01991723510828182
+        block_28:
+        - -0.05465622574724395
+        - 0.010297967140766657
+      '40':
+        gain: -0.05401816268780693
+        block_7:
+        - -0.11829984948393378
+        - 0.009423648060042127
+        block_14:
+        - -0.11934185462443087
+        - 0.007347798275881108
+        block_28:
+        - -0.11835970738129548
+        - 0.003822029753813779
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: No option is clearly better than 10 (pinball 3.7039 for lightgbm). The
+      best of the others is 20 (3.7210, saves -0.0170, 95% CI -0.0551 to 0.0199).
+      This does not show that 10 is best. Blocks of 7 and 28 days give the same decision.
+    if_changed: Pinball runs from 3.7039 (10) to 3.7580 (40), a range of 1.46% of
+      the 3.7039 with 10.
+    contrasts:
+      trees:
+      - 3
+      - 0
+      trees, look at 2018:
+      - 3
+      - 0
+    stage: trees
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: f06140c11156e223
+  xgboost_min_child_weight:
+    current: 5
+    options:
+    - 1
+    - 2
+    - 5
+    - 10
+    - 20
+    - 40
+    chosen: 5
+    verdict: kept
+    intervals:
+      '1':
+        gain: -0.020249271953472772
+        block_7:
+        - -0.03566095859074382
+        - -0.006594537612099403
+        block_14:
+        - -0.03567416626423253
+        - -0.006658752424430559
+        block_28:
+        - -0.03800349517356188
+        - -0.006735860185247397
+      '2':
+        gain: -0.019376323943665206
+        block_7:
+        - -0.034320383055149804
+        - -0.005974201452638295
+        block_14:
+        - -0.034639437112806835
+        - -0.0061512375791889845
+        block_28:
+        - -0.03594895206642558
+        - -0.006304901130875901
+      '10':
+        gain: -0.005725685670437445
+        block_7:
+        - -0.024283469882749965
+        - 0.010918521306839136
+        block_14:
+        - -0.023790500545794648
+        - 0.011641452577005764
+        block_28:
+        - -0.02016827614569415
+        - 0.012694265897204897
+      '20':
+        gain: 0.004473379423361273
+        block_7:
+        - -0.02284745924800011
+        - 0.029384505955986236
+        block_14:
+        - -0.015077762065617598
+        - 0.024894691426348103
+        block_28:
+        - -0.011879274654717442
+        - 0.022015943296341125
+      '40':
+        gain: -0.006623398753722745
+        block_7:
+        - -0.05016990143729479
+        - 0.03357140344739371
+        block_14:
+        - -0.04954867207533879
+        - 0.03314507390774781
+        block_28:
+        - -0.041422387273112884
+        - 0.030482548934951986
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: No option is clearly better than 5 (pinball 3.6933 for xgboost). The best
+      of the others is 20 (3.6889, saves 0.0045, 95% CI -0.0151 to 0.0249). This does
+      not show that 5 is best. Blocks of 7 and 28 days give the same decision.
+    if_changed: Pinball runs from 3.6889 (20) to 3.7136 (1), a range of 0.67% of the
+      3.6933 with 5.
+    contrasts:
+      trees:
+      - 5
+      - 0
+      trees, look at 2018:
+      - 5
+      - 0
+    stage: trees
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: f06140c11156e223
+  hist_gbdt_l2_regularization:
+    current: 5.0
+    options:
+    - none
+    - 1
+    - 5.0
+    - 20
+    chosen: 5.0
+    verdict: kept
+    intervals:
+      none:
+        gain: -0.019589370081368362
+        block_7:
+        - -0.03888083433158114
+        - 0.00023100448757065726
+        block_14:
+        - -0.03932122377109107
+        - -0.00037455806589791726
+        block_28:
+        - -0.04163357149106988
+        - -0.0012751717617158873
+      '1':
+        gain: -0.011729228349155938
+        block_7:
+        - -0.026026604996454913
+        - 0.005465862978990878
+        block_14:
+        - -0.02624723576540219
+        - 0.004201823988738802
+        block_28:
+        - -0.026183788004819204
+        - 0.003973065005909008
+      '20':
+        gain: 0.001019262051094372
+        block_7:
+        - -0.02591650124337772
+        - 0.029929503873973574
+        block_14:
+        - -0.024805786892483105
+        - 0.02863721615382116
+        block_28:
+        - -0.021619469735738094
+        - 0.018689548540855253
+    same_decision_with_blocks:
+      '7': false
+      '28': true
+    reason: No option is clearly better than 5.0 (pinball 3.6874 for hist_gbdt). The
+      best of the others is 20 (3.6864, saves 0.0010, 95% CI -0.0248 to 0.0286). This
+      does not show that 5.0 is best. 5.0 is clearly better than none (none saves
+      -0.0196, 95% CI -0.0393 to -0.00037). The decision is different with blocks
+      of 7 days.
+    if_changed: Pinball runs from 3.6864 (20) to 3.7070 (none), a range of 0.56% of
+      the 3.6874 with 5.0.
+    contrasts:
+      trees:
+      - 3
+      - 0
+      trees, look at 2018:
+      - 3
+      - 0
+    stage: trees
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: f06140c11156e223
+  lightgbm_reg_lambda:
+    current: 5.0
+    options:
+    - none
+    - 1
+    - 5.0
+    - 20
+    chosen: 5.0
+    verdict: practical choice
+    intervals:
+      none:
+        gain: 0.009202954178839566
+        block_7:
+        - -0.01612520466552817
+        - 0.035281050212074436
+        block_14:
+        - -0.01560469249967507
+        - 0.03525377735688539
+        block_28:
+        - -0.011667694276625158
+        - 0.03786699180011252
+      '1':
+        gain: -0.01049408394215188
+        block_7:
+        - -0.03611850586896058
+        - 0.013072170742999399
+        block_14:
+        - -0.038308813856454405
+        - 0.014484421289032825
+        block_28:
+        - -0.03853466635329521
+        - 0.018852878071286196
+      '20':
+        gain: -0.02358601951889977
+        block_7:
+        - -0.053907474036718944
+        - 0.008174135943742042
+        block_14:
+        - -0.055590274461769
+        - 0.0058565932343717575
+        block_28:
+        - -0.05167135052866433
+        - -0.0024992320477405685
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: No option is clearly better than 5.0 (pinball 3.7039 for lightgbm). The
+      best of the others is none (3.6947, saves 0.0092, 95% CI -0.0156 to 0.0353).
+      This does not show that 5.0 is best. 5.0 is not clearly better than none (none
+      saves 0.0092, 95% CI -0.0156 to 0.0353). Blocks of 7 and 28 days give the same
+      decision.
+    if_changed: Pinball runs from 3.6947 (none) to 3.7275 (20), a range of 0.89% of
+      the 3.7039 with 5.0.
+    contrasts:
+      trees:
+      - 3
+      - 0
+      trees, look at 2018:
+      - 3
+      - 0
+    stage: trees
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: f06140c11156e223
+  xgboost_reg_lambda:
+    current: 5.0
+    options:
+    - none
+    - 1
+    - 5.0
+    - 20
+    chosen: 5.0
+    verdict: practical choice
+    intervals:
+      none:
+        gain: -0.010502068210827477
+        block_7:
+        - -0.041083337291890225
+        - 0.019379931859984427
+        block_14:
+        - -0.041022862520251155
+        - 0.019019192882580624
+        block_28:
+        - -0.038317531644962446
+        - 0.017866622449124764
+      '1':
+        gain: -0.015255478975232698
+        block_7:
+        - -0.04308561253462478
+        - 0.012596645769653676
+        block_14:
+        - -0.04265960971571851
+        - 0.010797865125318589
+        block_28:
+        - -0.03809596204241558
+        - 0.00889807224415855
+      '20':
+        gain: -0.009114383570592357
+        block_7:
+        - -0.037292068788847534
+        - 0.018135840774294823
+        block_14:
+        - -0.03278835816445262
+        - 0.014806701978119995
+        block_28:
+        - -0.029258377964112015
+        - 0.007420828203841201
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: No option is clearly better than 5.0 (pinball 3.6933 for xgboost). The
+      best of the others is 20 (3.7024, saves -0.0091, 95% CI -0.0328 to 0.0148).
+      This does not show that 5.0 is best. 5.0 is not clearly better than none (none
+      saves -0.0105, 95% CI -0.0410 to 0.0190). Blocks of 7 and 28 days give the same
+      decision.
+    if_changed: Pinball runs from 3.6933 (5.0) to 3.7086 (1), a range of 0.41% of
+      the 3.6933 with 5.0.
+    contrasts:
+      trees:
+      - 3
+      - 0
+      trees, look at 2018:
+      - 3
+      - 0
+    stage: trees
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: f06140c11156e223
+  hist_gbdt_learning_rate:
+    current: learning_rate=0.02, max_iter=300
+    options:
+    - learning_rate=0.02, max_iter=300
+    - learning_rate=0.01, max_iter=300
+    - learning_rate=0.01, max_iter=600
+    chosen: learning_rate=0.02, max_iter=300
+    verdict: kept
+    intervals:
+      learning_rate=0.01, max_iter=300:
+        gain: -0.014765966465145363
+        block_7:
+        - -0.05300712403552667
+        - 0.02309023739952784
+        block_14:
+        - -0.048356506086046094
+        - 0.021393779935876128
+        block_28:
+        - -0.05202106497477722
+        - 0.020448153994987395
+      learning_rate=0.01, max_iter=600:
+        gain: 0.0008033622979252662
+        block_7:
+        - -0.01292437088125403
+        - 0.015801214451474168
+        block_14:
+        - -0.012714897457930514
+        - 0.01591489887816702
+        block_28:
+        - -0.011905188771231765
+        - 0.012471710605447535
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: No option is clearly better than learning_rate=0.02, max_iter=300 (pinball
+      3.6874 for hist_gbdt). The best of the others is learning_rate=0.01, max_iter=600
+      (3.6866, saves 0.0008, 95% CI -0.0127 to 0.0159). This does not show that learning_rate=0.02,
+      max_iter=300 is best. Blocks of 7 and 28 days give the same decision.
+    if_changed: Pinball runs from 3.6866 (learning_rate=0.01, max_iter=600) to 3.7022
+      (learning_rate=0.01, max_iter=300), a range of 0.42% of the 3.6874 with learning_rate=0.02,
+      max_iter=300.
+    contrasts:
+      trees:
+      - 2
+      - 0
+      trees, look at 2018:
+      - 2
+      - 0
+    stage: trees
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: f06140c11156e223
+  hist_gbdt_max_leaf_nodes:
+    current: max_leaf_nodes=3
+    options:
+    - max_leaf_nodes=3
+    - max_leaf_nodes=2
+    chosen: max_leaf_nodes=3
+    verdict: kept
+    intervals:
+      max_leaf_nodes=2:
+        gain: -0.014349952993589593
+        block_7:
+        - -0.04868560100162507
+        - 0.0200289872328973
+        block_14:
+        - -0.05174650843865942
+        - 0.019325882902810267
+        block_28:
+        - -0.05406620963462263
+        - 0.018258710574912285
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: No option is clearly better than max_leaf_nodes=3 (pinball 3.6874 for
+      hist_gbdt). The best of the others is max_leaf_nodes=2 (3.7018, saves -0.0143,
+      95% CI -0.0517 to 0.0193). This does not show that max_leaf_nodes=3 is best.
+      Blocks of 7 and 28 days give the same decision.
+    if_changed: Pinball runs from 3.6874 (max_leaf_nodes=3) to 3.7018 (max_leaf_nodes=2),
+      a range of 0.39% of the 3.6874 with max_leaf_nodes=3.
+    contrasts:
+      trees:
+      - 1
+      - 0
+      trees, look at 2018:
+      - 1
+      - 0
+    stage: trees
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: f06140c11156e223
+  lightgbm_learning_rate:
+    current: learning_rate=0.02, n_estimators=150
+    options:
+    - learning_rate=0.02, n_estimators=150
+    - learning_rate=0.01, n_estimators=150
+    - learning_rate=0.01, n_estimators=300
+    chosen: learning_rate=0.02, n_estimators=150
+    verdict: kept
+    intervals:
+      learning_rate=0.01, n_estimators=150:
+        gain: -0.0031371539376418077
+        block_7:
+        - -0.0415186671708866
+        - 0.03699869580031426
+        block_14:
+        - -0.039397672291564115
+        - 0.0360763466575213
+        block_28:
+        - -0.03957047922523426
+        - 0.04020488986482333
+      learning_rate=0.01, n_estimators=300:
+        gain: -0.002340903859288704
+        block_7:
+        - -0.015912501604120357
+        - 0.011461643202549995
+        block_14:
+        - -0.016029243315594972
+        - 0.012166534967067542
+        block_28:
+        - -0.015266524556879973
+        - 0.012637923046535262
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: No option is clearly better than learning_rate=0.02, n_estimators=150
+      (pinball 3.7039 for lightgbm). The best of the others is learning_rate=0.01,
+      n_estimators=300 (3.7063, saves -0.0023, 95% CI -0.0160 to 0.0122). This does
+      not show that learning_rate=0.02, n_estimators=150 is best. Blocks of 7 and
+      28 days give the same decision.
+    if_changed: Pinball runs from 3.7039 (learning_rate=0.02, n_estimators=150) to
+      3.7071 (learning_rate=0.01, n_estimators=150), a range of 0.08% of the 3.7039
+      with learning_rate=0.02, n_estimators=150.
+    contrasts:
+      trees:
+      - 2
+      - 0
+      trees, look at 2018:
+      - 2
+      - 0
+    stage: trees
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: f06140c11156e223
+  lightgbm_num_leaves:
+    current: num_leaves=7
+    options:
+    - num_leaves=7
+    - num_leaves=15
+    chosen: num_leaves=7
+    verdict: kept
+    intervals:
+      num_leaves=15:
+        gain: -0.08532304845046888
+        block_7:
+        - -0.1339140385449422
+        - -0.036035387607450814
+        block_14:
+        - -0.13609373428011265
+        - -0.03671986317975136
+        block_28:
+        - -0.1355146879066304
+        - -0.03870415627160584
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: No option is clearly better than num_leaves=7 (pinball 3.7039 for lightgbm).
+      The best of the others is num_leaves=15 (3.7893, saves -0.0853, 95% CI -0.1361
+      to -0.0367). This does not show that num_leaves=7 is best. Blocks of 7 and 28
+      days give the same decision.
+    if_changed: Pinball runs from 3.7039 (num_leaves=7) to 3.7893 (num_leaves=15),
+      a range of 2.30% of the 3.7039 with num_leaves=7.
+    contrasts:
+      trees:
+      - 1
+      - 0
+      trees, look at 2018:
+      - 1
+      - 0
+    stage: trees
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: f06140c11156e223
+  xgboost_learning_rate:
+    current: learning_rate=0.02, n_estimators=300
+    options:
+    - learning_rate=0.02, n_estimators=300
+    - learning_rate=0.01, n_estimators=300
+    - learning_rate=0.01, n_estimators=600
+    chosen: learning_rate=0.02, n_estimators=300
+    verdict: kept
+    intervals:
+      learning_rate=0.01, n_estimators=300:
+        gain: -0.059595920983774
+        block_7:
+        - -0.11409906006084254
+        - -0.0071644721803705656
+        block_14:
+        - -0.11469976774575824
+        - -0.008634873511054216
+        block_28:
+        - -0.11676225301307924
+        - 0.00022856729468185546
+      learning_rate=0.01, n_estimators=600:
+        gain: 0.0008430832904847246
+        block_7:
+        - -0.006061718941124023
+        - 0.007011017231509732
+        block_14:
+        - -0.0057902062818714515
+        - 0.007802239372705482
+        block_28:
+        - -0.00424659494358257
+        - 0.008124647699203793
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: No option is clearly better than learning_rate=0.02, n_estimators=300
+      (pinball 3.6933 for xgboost). The best of the others is learning_rate=0.01,
+      n_estimators=600 (3.6925, saves 0.00084, 95% CI -0.0058 to 0.0078). This does
+      not show that learning_rate=0.02, n_estimators=300 is best. Blocks of 7 and
+      28 days give the same decision.
+    if_changed: Pinball runs from 3.6925 (learning_rate=0.01, n_estimators=600) to
+      3.7529 (learning_rate=0.01, n_estimators=300), a range of 1.64% of the 3.6933
+      with learning_rate=0.02, n_estimators=300.
+    contrasts:
+      trees:
+      - 2
+      - 0
+      trees, look at 2018:
+      - 2
+      - 0
+    stage: trees
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: f06140c11156e223
+  xgboost_max_leaves:
+    current: max_leaves=7
+    options:
+    - max_leaves=7
+    - max_leaves=15
+    chosen: max_leaves=7
+    verdict: kept
+    intervals:
+      max_leaves=15:
+        gain: -0.007046310381563618
+        block_7:
+        - -0.05317541765034689
+        - 0.0369964558997046
+        block_14:
+        - -0.052599141334289216
+        - 0.04064931577744942
+        block_28:
+        - -0.0466706562898703
+        - 0.04579383960802257
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: No option is clearly better than max_leaves=7 (pinball 3.6933 for xgboost).
+      The best of the others is max_leaves=15 (3.7004, saves -0.0070, 95% CI -0.0526
+      to 0.0406). This does not show that max_leaves=7 is best. Blocks of 7 and 28
+      days give the same decision.
+    if_changed: Pinball runs from 3.6933 (max_leaves=7) to 3.7004 (max_leaves=15),
+      a range of 0.19% of the 3.6933 with max_leaves=7.
+    contrasts:
+      trees:
+      - 1
+      - 0
+      trees, look at 2018:
+      - 1
+      - 0
+    stage: trees
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: f06140c11156e223
+  hist_gbdt_random_state_2017:
+    current: 42
+    options:
+    - 42
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    - 9
+    chosen: 42
+    verdict: no effect
+    intervals:
+      '1':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '2':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '3':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '4':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '5':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '6':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '7':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '8':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '9':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: Every option gives the same daily loss for hist_gbdt. Nothing is chosen
+      from it. Judged on 2017 alone.
+    if_changed: Pinball is the same with every option (3.6874).
+    contrasts:
+      tree seeds:
+      - 9
+      - 0
+    stage: trees
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: f06140c11156e223
+  lightgbm_random_state_2017:
+    current: 42
+    options:
+    - 42
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    - 9
+    chosen: 42
+    verdict: no effect
+    intervals:
+      '1':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '2':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '3':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '4':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '5':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '6':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '7':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '8':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '9':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: Every option gives the same daily loss for lightgbm. Nothing is chosen
+      from it. Judged on 2017 alone.
+    if_changed: Pinball is the same with every option (3.7039).
+    contrasts:
+      tree seeds:
+      - 9
+      - 0
+    stage: trees
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: f06140c11156e223
+  xgboost_random_state_2017:
+    current: 42
+    options:
+    - 42
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    - 9
+    chosen: 42
+    verdict: no effect
+    intervals:
+      '1':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '2':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '3':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '4':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '5':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '6':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '7':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '8':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '9':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: Every option gives the same daily loss for xgboost. Nothing is chosen
+      from it. Judged on 2017 alone.
+    if_changed: Pinball is the same with every option (3.6933).
+    contrasts:
+      tree seeds:
+      - 9
+      - 0
+    stage: trees
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: f06140c11156e223
+  hist_gbdt_random_state_2018:
+    current: 42
+    options:
+    - 42
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    - 9
+    chosen: 42
+    verdict: no effect
+    intervals:
+      '1':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '2':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '3':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '4':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '5':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '6':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '7':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '8':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '9':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: Every option gives the same daily loss for hist_gbdt. Nothing is chosen
+      from it. Judged on 2018 alone.
+    if_changed: Pinball is the same with every option (3.9775).
+    contrasts:
+      tree seeds:
+      - 9
+      - 0
+    stage: trees
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: f06140c11156e223
+  lightgbm_random_state_2018:
+    current: 42
+    options:
+    - 42
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    - 9
+    chosen: 42
+    verdict: no effect
+    intervals:
+      '1':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '2':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '3':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '4':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '5':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '6':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '7':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '8':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '9':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: Every option gives the same daily loss for lightgbm. Nothing is chosen
+      from it. Judged on 2018 alone.
+    if_changed: Pinball is the same with every option (4.0258).
+    contrasts:
+      tree seeds:
+      - 9
+      - 0
+    stage: trees
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: f06140c11156e223
+  xgboost_random_state_2018:
+    current: 42
+    options:
+    - 42
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    - 9
+    chosen: 42
+    verdict: no effect
+    intervals:
+      '1':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '2':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '3':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '4':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '5':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '6':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '7':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '8':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+      '9':
+        gain: 0.0
+        block_7:
+        - 0.0
+        - 0.0
+        block_14:
+        - 0.0
+        - 0.0
+        block_28:
+        - 0.0
+        - 0.0
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: Every option gives the same daily loss for xgboost. Nothing is chosen
+      from it. Judged on 2018 alone.
+    if_changed: Pinball is the same with every option (4.0180).
+    contrasts:
+      tree seeds:
+      - 9
+      - 0
+    stage: trees
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: f06140c11156e223
+  lag_1:
+    current: 1
+    options:
+    - 1
+    - none
+    chosen: 1
+    verdict: kept
+    intervals:
+      none:
+        gain: -0.13324628733569682
+        block_7:
+        - -0.2458833485837344
+        - -0.028625336375004088
+        block_14:
+        - -0.2490482024699903
+        - -0.022207671413133987
+        block_28:
+        - -0.2628847325576661
+        - -0.015306589021569528
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: No option is clearly better than 1 (pinball 3.7056 for the mean of the
+      models). The best of the others is none (3.8388, saves -0.1332, 95% CI -0.2490
+      to -0.0222). This does not show that 1 is best. 1 is clearly better than none
+      (none saves -0.1332, 95% CI -0.2490 to -0.0222). Blocks of 7 and 28 days give
+      the same decision. The other predictors and settings of each model stay as they
+      were chosen with it.
+    if_changed: Pinball runs from 3.7056 (1) to 3.8388 (none), a range of 3.60% of
+      the 3.7056 with 1.
+    contrasts:
+      lag 1:
+      - 1
+      - 0
+      lag 1, look at 2018:
+      - 1
+      - 0
+    stage: lag_1
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: 516599b307919f0b
+  quantile_weights:
+    current: equal weights
+    options:
+    - pinball
+    - pinball_q10
+    - pinball_q50
+    - pinball_q90
+    - mae
+    chosen: equal weights
+    verdict: practical choice
+    intervals: {}
+    reason: 'Another model leads by pinball_q90: lasso. quantile_regression leads
+      by pinball, pinball_q10, pinball_q50, mae. Read from the 2018 scores of step
+      2, without intervals, because nothing was fitted again. The median''s pinball
+      is half the absolute error, so these two always agree.'
+    if_changed: The starting model would change; by pinball_q90, where it is furthest
+      behind, quantile_regression is 1.04% above the lowest.
+    contrasts:
+      quantile weights:
+      - 4
+      - 0
+    stage: weights
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: dc6001df65c354c1
+  schedule_start:
+    current: 0
+    options:
+    - 0
+    - 30
+    - 60
+    chosen: 0
+    verdict: cannot tell apart
+    intervals:
+      '30':
+        gain: 0.003966419625644899
+        block_7:
+        - -0.007077114084338044
+        - 0.015511747683036944
+        block_14:
+        - -0.007252471146343356
+        - 0.014014338749512028
+        block_28:
+        - -0.007739028457287976
+        - 0.013930482419471918
+      '60':
+        gain: -0.011585246209222104
+        block_7:
+        - -0.02713998642135799
+        - 0.0028604515371424785
+        block_14:
+        - -0.029966381050568577
+        - 0.0016886935453186128
+        block_28:
+        - -0.03453649282548907
+        - 0.0012861032038560124
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: No option is clearly better or worse than 0 for the mean of the models,
+      which does not show that they are equal. Nothing is chosen from it. Refit days
+      every 90 days, scored on 2018 only.
+    if_changed: Pinball runs from 3.9666 (30) to 3.9822 (60), a range of 0.39% of
+      the 3.9706 with 0.
+    contrasts:
+      start of the schedule:
+      - 2
+      - 0
+    stage: schedule_start
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 2ce16d3aaacd9b6b
+      tables: 3eec853b4812ab2a
+      settings: 8232a48c81ba7374
+  missing_day_fill:
+    current: 7
+    options:
+    - 7
+    - 1
+    - median of the same weekday
+    chosen: 7
+    verdict: kept
+    intervals:
+      '1':
+        gain: 0.005904401001090422
+        block_7:
+        - -0.002269312778657451
+        - 0.013498562998046007
+        block_14:
+        - -0.0018523286151513761
+        - 0.012082529719226123
+        block_28:
+        - -0.002094497760065482
+        - 0.01164547992350067
+      median of the same weekday:
+        gain: 0.0018953622631387868
+        block_7:
+        - -0.00639564903719916
+        - 0.008847864926717089
+        block_14:
+        - -0.007574122692842988
+        - 0.008698393141088378
+        block_28:
+        - -0.008469469286097828
+        - 0.007921655061173517
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: No option is clearly better than 7 (pinball 3.9609 for the mean of the
+      models). The best of the others is 1 (3.9550, saves 0.0059, 95% CI -0.0019 to
+      0.0121). This does not show that 7 is best. Blocks of 7 and 28 days give the
+      same decision. Pinball of the 28 days after a missing day, for 337 missing days;
+      with the true number it is 3.9467. Neighbouring missing days share most of the
+      days scored, so blocks of 28 days count as well.
+    if_changed: Pinball runs from 3.9550 (1) to 3.9609 (7), a range of 0.15% of the
+      3.9609 with 7. A filled day costs 0.0142 (7), 0.0083 (1), 0.0123 (median of
+      the same weekday) pinball a day against the true number.
+    contrasts:
+      missing day:
+      - 2
+      - 0
+    stage: missing_day
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 2ce16d3aaacd9b6b
+      tables: 3eec853b4812ab2a
+      settings: 6fa6396c77cdeb73
+  missing_day_median_of:
+    current: 4
+    options:
+    - 2
+    - 3
+    - 4
+    - 6
+    - 8
+    chosen: 4
+    verdict: no effect
+    intervals: {}
+    reason: With 2, 3, 6, 8 in the place of 4 7 is chosen again. Nothing is chosen
+      from it.
+    if_changed: Another way of filling saves between 0.0019 and 0.0059 pinball a day
+      against 7, over all these settings.
+    contrasts:
+      missing day, other settings:
+      - 8
+      - 0
+    stage: missing_day_settings
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 2ce16d3aaacd9b6b
+      tables: 3eec853b4812ab2a
+      settings: d04fe0d2d6d03d7b
+  missing_day_score_days:
+    current: 28
+    options:
+    - 7
+    - 14
+    - 28
+    - 56
+    - 90
+    chosen: 28
+    verdict: no effect
+    intervals: {}
+    reason: With 7, 14, 56, 90 in the place of 28 7 is chosen again. Nothing is chosen
+      from it.
+    if_changed: Another way of filling saves between -0.0016 and 0.0399 pinball a
+      day against 7, over all these settings.
+    contrasts:
+      missing day, other settings:
+      - 8
+      - 0
+    stage: missing_day_settings
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 2ce16d3aaacd9b6b
+      tables: 3eec853b4812ab2a
+      settings: d04fe0d2d6d03d7b
+  alert_upper_misses:
+    current: 7
+    options:
+    - none
+    - 7
+    chosen: 7
+    verdict: not enough openings
+    openings: 16
+    opening_dates: 8
+    openings_compared: 9
+    openings_without_a_day_to_compare: 0
+    openings_too_late_to_score: 7
+    days_open: 122
+    days_judged: 4718
+    origins_open: 7
+    origins_not_open: 497
+    intervals:
+      after an opening, against days without an alert:
+        block_7: null
+        block_14: null
+        block_28: null
+        gain: null
+      best model wins, open against not open: null
+      the same, against upper_misses: null
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: 'Too few openings to resample (16 openings on 8 different days over all
+      models in use and both years, 122 of 4718 days open): more draws have no opening
+      that can be compared than the interval leaves out at one end. This says nothing
+      about the alert, and it has not shown the harm that would keep it. The threshold
+      study decides on this alert, not this rule. The best other model wins the following
+      period at 71% of 7 weekly origins with it open and at 52% of 497 without (too
+      few openings for an interval). 2017 looks back: the models were chosen on it,
+      and the operating values on 2018.'
+    if_changed: What another level does to the forecasts is in the threshold study.
+      How much the next 28 days differ cannot be said from so few openings.
+    contrasts:
+      alert on the upper bound:
+      - 0
+      - 1
+      weekly win rate:
+      - 0
+      - 1
+    stage: alerts
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 2c97cb546a74893c
+      tables: 88ae582916ceff8e
+      settings: b5af640f8b2bfce5
+  alert_lower_misses:
+    current: 6
+    options:
+    - none
+    - 6
+    chosen: none
+    verdict: changed
+    openings: 21
+    opening_dates: 8
+    openings_compared: 21
+    openings_without_a_day_to_compare: 0
+    openings_too_late_to_score: 0
+    days_open: 155
+    days_judged: 4718
+    origins_open: 25
+    origins_not_open: 479
+    intervals:
+      after an opening, against days without an alert:
+        block_7:
+        - -0.8839951172473557
+        - 0.04829499261526699
+        block_14:
+        - -0.9345826914432696
+        - 0.07988923031352463
+        block_28:
+        - -0.9295091950734103
+        - 0.08250392092190037
+        gain: -0.3812803201420118
+      best model wins, open against not open:
+        gain: -0.0628128342245989
+        gain_low: -0.31414159212071924
+        gain_high: 0.31149361812549664
+      the same, against upper_misses: null
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: 'The 28 days from an opening on lose -0.3813, 95% CI -0.9346 to 0.0799
+      more pinball than those from a day without this alert in the same model and
+      year, not clearly more (21 openings on 8 different days over all models in use
+      and both years, 155 of 4718 days open). Not for the decision: -0.5137 when every
+      model and year counts the same, -0.4147 when all are pooled. It is dropped from
+      the configuration. The best other model wins the following period at 44% of
+      25 weekly origins with it open and at 53% of 479 without (difference within
+      the same model and year -0.0628, 95% CI -0.3141 to 0.3115). 2017 looks back:
+      the models were chosen on it, and the operating values on 2018.'
+    if_changed: Removing it changes no forecast, because only the alert on the upper
+      bound opens a comparison. The 28 days from an opening on lose 3.3785, against
+      3.7598 usual for the same models and years, -10.14%.
+    contrasts:
+      alerts:
+      - 1
+      - 0
+      weekly win rate:
+      - 1
+      - 0
+      weekly win rate against the upper bound:
+      - 0
+      - 1
+    stage: alerts
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 2c97cb546a74893c
+      tables: 88ae582916ceff8e
+      settings: b5af640f8b2bfce5
+  alert_score_ratio_warning:
+    current: 1.5
+    options:
+    - none
+    - 1.5
+    chosen: none
+    verdict: changed
+    openings: 28
+    opening_dates: 13
+    openings_compared: 25
+    openings_without_a_day_to_compare: 0
+    openings_too_late_to_score: 3
+    days_open: 395
+    days_judged: 4718
+    origins_open: 57
+    origins_not_open: 447
+    intervals:
+      after an opening, against days without an alert:
+        block_7:
+        - -0.782933461789405
+        - 0.020566529779897386
+        block_14:
+        - -0.7893817568664859
+        - 0.03665472413322207
+        block_28:
+        - -0.7890734755332586
+        - 0.06738510298986602
+        gain: -0.3479431863345885
+      best model wins, open against not open:
+        gain: 0.09215671142666051
+        gain_low: -0.07937244917228516
+        gain_high: 0.22333447406111762
+      the same, against upper_misses: null
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: 'The 28 days from an opening on lose -0.3479, 95% CI -0.7894 to 0.0367
+      more pinball than those from a day without this alert in the same model and
+      year, not clearly more (28 openings on 13 different days over all models in
+      use and both years, 395 of 4718 days open). Not for the decision: -0.2434 when
+      every model and year counts the same, -0.4041 when all are pooled. It is dropped
+      from the configuration. The best other model wins the following period at 60%
+      of 57 weekly origins with it open and at 51% of 447 without (difference within
+      the same model and year 0.0922, 95% CI -0.0794 to 0.2233). 2017 looks back:
+      the models were chosen on it, and the operating values on 2018.'
+    if_changed: Removing it changes no forecast, because only the alert on the upper
+      bound opens a comparison. The 28 days from an opening on lose 3.4168, against
+      3.7647 usual for the same models and years, -9.24%.
+    contrasts:
+      alerts:
+      - 1
+      - 0
+      weekly win rate:
+      - 1
+      - 0
+      weekly win rate against the upper bound:
+      - 0
+      - 1
+    stage: alerts
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 2c97cb546a74893c
+      tables: 88ae582916ceff8e
+      settings: b5af640f8b2bfce5
+  alert_score_ratio_critical:
+    current: validation_max
+    options:
+    - none
+    - validation_max
+    chosen: none
+    verdict: changed
+    openings: 65
+    opening_dates: 26
+    openings_compared: 54
+    openings_without_a_day_to_compare: 0
+    openings_too_late_to_score: 11
+    days_open: 779
+    days_judged: 4718
+    origins_open: 103
+    origins_not_open: 401
+    intervals:
+      after an opening, against days without an alert:
+        block_7:
+        - -0.5185117337279438
+        - 0.051603373679110026
+        block_14:
+        - -0.48508156956832854
+        - 0.08808850130022228
+        block_28:
+        - -0.47906346791416343
+        - 0.09148720241080922
+        gain: -0.2635249632456277
+      best model wins, open against not open:
+        gain: 0.024295757807642652
+        gain_low: -0.1458376732145405
+        gain_high: 0.13023251431497304
+      the same, against upper_misses: null
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: 'The 28 days from an opening on lose -0.2635, 95% CI -0.4851 to 0.0881
+      more pinball than those from a day without this alert in the same model and
+      year, not clearly more (65 openings on 26 different days over all models in
+      use and both years, 779 of 4718 days open). Not for the decision: -0.2277 when
+      every model and year counts the same, -0.2076 when all are pooled. It is dropped
+      from the configuration. The best other model wins the following period at 54%
+      of 103 weekly origins with it open and at 52% of 401 without (difference within
+      the same model and year 0.0243, 95% CI -0.1458 to 0.1302). 2017 looks back:
+      the models were chosen on it, and the operating values on 2018.'
+    if_changed: Removing it changes no forecast, because only the alert on the upper
+      bound opens a comparison. The 28 days from an opening on lose 3.6552, against
+      3.9188 usual for the same models and years, -6.72%.
+    contrasts:
+      alerts:
+      - 1
+      - 0
+      weekly win rate:
+      - 1
+      - 0
+      weekly win rate against the upper bound:
+      - 0
+      - 1
+    stage: alerts
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 2c97cb546a74893c
+      tables: 88ae582916ceff8e
+      settings: b5af640f8b2bfce5
+  alert_coverage_drop:
+    current: 0.15
+    options:
+    - none
+    - 0.15
+    chosen: none
+    verdict: changed
+    openings: 57
+    opening_dates: 32
+    openings_compared: 47
+    openings_without_a_day_to_compare: 0
+    openings_too_late_to_score: 10
+    days_open: 288
+    days_judged: 4718
+    origins_open: 33
+    origins_not_open: 471
+    intervals:
+      after an opening, against days without an alert:
+        block_7:
+        - -0.6949643457907594
+        - -0.22591571638886496
+        block_14:
+        - -0.7154082895422632
+        - -0.18321269704725962
+        block_28:
+        - -0.6934220542252514
+        - -0.14303422586201814
+        gain: -0.4733538915118222
+      best model wins, open against not open:
+        gain: 0.0024515192226790988
+        gain_low: -0.31505128472467836
+        gain_high: 0.19924656727981474
+      the same, against upper_misses: null
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: 'The 28 days from an opening on lose -0.4734, 95% CI -0.7154 to -0.1832
+      more pinball than those from a day without this alert in the same model and
+      year, not clearly more (57 openings on 32 different days over all models in
+      use and both years, 288 of 4718 days open). Not for the decision: -0.4216 when
+      every model and year counts the same, -0.3134 when all are pooled. It is dropped
+      from the configuration. The best other model wins the following period at 58%
+      of 33 weekly origins with it open and at 52% of 471 without (difference within
+      the same model and year 0.0025, 95% CI -0.3151 to 0.1992). 2017 looks back:
+      the models were chosen on it, and the operating values on 2018.'
+    if_changed: Removing it changes no forecast, because only the alert on the upper
+      bound opens a comparison. The 28 days from an opening on lose 3.4880, against
+      3.9613 usual for the same models and years, -11.95%.
+    contrasts:
+      alerts:
+      - 1
+      - 0
+      weekly win rate:
+      - 1
+      - 0
+      weekly win rate against the upper bound:
+      - 0
+      - 1
+    stage: alerts
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 2c97cb546a74893c
+      tables: 88ae582916ceff8e
+      settings: b5af640f8b2bfce5
+  alert_coverage_drop_critical:
+    current: validation_max
+    options:
+    - none
+    - validation_max
+    chosen: none
+    verdict: changed
+    openings: 61
+    opening_dates: 48
+    openings_compared: 54
+    openings_without_a_day_to_compare: 0
+    openings_too_late_to_score: 7
+    days_open: 480
+    days_judged: 4718
+    origins_open: 53
+    origins_not_open: 451
+    intervals:
+      after an opening, against days without an alert:
+        block_7:
+        - -0.5241540059705238
+        - -0.1938571592808626
+        block_14:
+        - -0.5414213563000042
+        - -0.17967675412588438
+        block_28:
+        - -0.522120117161507
+        - -0.16667490418423228
+        gain: -0.3028914980263029
+      best model wins, open against not open:
+        gain: 0.012966833388587012
+        gain_low: -0.17434954341016126
+        gain_high: 0.27609467663262804
+      the same, against upper_misses: null
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: 'The 28 days from an opening on lose -0.3029, 95% CI -0.5414 to -0.1797
+      more pinball than those from a day without this alert in the same model and
+      year, not clearly more (61 openings on 48 different days over all models in
+      use and both years, 480 of 4718 days open). Not for the decision: -0.3244 when
+      every model and year counts the same, -0.0437 when all are pooled. It is dropped
+      from the configuration. The best other model wins the following period at 68%
+      of 53 weekly origins with it open and at 50% of 451 without (difference within
+      the same model and year 0.0130, 95% CI -0.1743 to 0.2761). 2017 looks back:
+      the models were chosen on it, and the operating values on 2018.'
+    if_changed: Removing it changes no forecast, because only the alert on the upper
+      bound opens a comparison. The 28 days from an opening on lose 3.7519, against
+      4.0548 usual for the same models and years, -7.47%.
+    contrasts:
+      alerts:
+      - 1
+      - 0
+      weekly win rate:
+      - 1
+      - 0
+      weekly win rate against the upper bound:
+      - 0
+      - 1
+    stage: alerts
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 2c97cb546a74893c
+      tables: 88ae582916ceff8e
+      settings: b5af640f8b2bfce5
+  alert_psi_warning:
+    current: 0.1
+    options:
+    - none
+    - 0.1
+    chosen: none
+    verdict: changed
+    openings: 49
+    opening_dates: 7
+    openings_compared: 49
+    openings_without_a_day_to_compare: 0
+    openings_too_late_to_score: 0
+    days_open: 3094
+    days_judged: 4718
+    origins_open: 385
+    origins_not_open: 119
+    intervals:
+      after an opening, against days without an alert:
+        block_7:
+        - -0.10730772119298815
+        - 1.23998242005601
+        block_14:
+        - -0.027015536555352864
+        - 1.2442870310617025
+        block_28:
+        - -0.08985576062044544
+        - 1.1143149774849428
+        gain: 0.4050361528890128
+      best model wins, open against not open:
+        gain: 0.09313543599257885
+        gain_low: -0.2124643836029035
+        gain_high: 0.23651329384212702
+      the same, against upper_misses: null
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: 'The 28 days from an opening on lose 0.4050, 95% CI -0.0270 to 1.2443
+      more pinball than those from a day without this alert in the same model and
+      year, not clearly more (49 openings on 7 different days over all models in use
+      and both years, 3094 of 4718 days open). Not for the decision: 0.3299 when every
+      model and year counts the same, 0.3564 when all are pooled. It is dropped from
+      the configuration. The best other model wins the following period at 53% of
+      385 weekly origins with it open and at 50% of 119 without (difference within
+      the same model and year 0.0931, 95% CI -0.2125 to 0.2365). 2017 looks back:
+      the models were chosen on it, and the operating values on 2018.'
+    if_changed: Removing it changes no forecast, because only the alert on the upper
+      bound opens a comparison. The 28 days from an opening on lose 4.1611, against
+      3.7561 usual for the same models and years, +10.78%.
+    contrasts:
+      alerts:
+      - 1
+      - 0
+      weekly win rate:
+      - 1
+      - 0
+      weekly win rate against the upper bound:
+      - 0
+      - 1
+    stage: alerts
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 2c97cb546a74893c
+      tables: 88ae582916ceff8e
+      settings: b5af640f8b2bfce5
+  alert_psi_critical:
+    current: 0.25
+    options:
+    - none
+    - 0.25
+    chosen: none
+    verdict: not enough openings
+    openings: 21
+    opening_dates: 3
+    openings_compared: 21
+    openings_without_a_day_to_compare: 0
+    openings_too_late_to_score: 0
+    days_open: 1715
+    days_judged: 4718
+    origins_open: 245
+    origins_not_open: 259
+    intervals:
+      after an opening, against days without an alert:
+        block_7: null
+        block_14: null
+        block_28: null
+        gain: null
+      best model wins, open against not open:
+        gain: -0.1735510204081633
+        gain_low: -0.3597092719019629
+        gain_high: -0.09070473193211204
+      the same, against upper_misses: null
+    same_decision_with_blocks:
+      '7': true
+      '28': true
+    reason: 'Too few openings to resample (21 openings on 3 different days over all
+      models in use and both years, 1715 of 4718 days open): more draws have no opening
+      that can be compared than the interval leaves out at one end. This says nothing
+      about the alert, and it has not shown the harm that would keep it. It is dropped
+      from the configuration. The best other model wins the following period at 43%
+      of 245 weekly origins with it open and at 61% of 259 without (difference within
+      the same model and year -0.1736, 95% CI -0.3597 to -0.0907). 2017 looks back:
+      the models were chosen on it, and the operating values on 2018.'
+    if_changed: Removing it changes no forecast, because only the alert on the upper
+      bound opens a comparison. How much the next 28 days differ cannot be said from
+      so few openings.
+    contrasts:
+      alerts:
+      - 0
+      - 1
+      weekly win rate:
+      - 1
+      - 0
+      weekly win rate against the upper bound:
+      - 0
+      - 1
+    stage: alerts
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 2c97cb546a74893c
+      tables: 88ae582916ceff8e
+      settings: b5af640f8b2bfce5
+  ends_of_lists:
+    current: null
+    options: []
+    chosen: null
+    verdict: kept
+    intervals: {}
+    at_the_end: []
+    at_a_new_end: []
+    settled:
+    - medium_lags = [7, 14, 28] of [[7], [7, 14], [7, 14, 28]]
+    - extreme_value_ratio = 5 of [1.5, 2, 3, 5]
+    reason: '0 of 45 chosen values stand at the end of their list without a further
+      value tried. At an end, but settled: medium_lags = [7, 14, 28]: no effect with
+      the predictor sets in use, because no model uses this group; longer lags were
+      not tried. extreme_value_ratio = 5: the rule takes the smallest ratio without
+      a false alarm and this one has none, so a larger one cannot win. The only option
+      beyond cadence_days = 90 of [1, 3, 7, 30, 90, 0]; recent_mean_days = 7 of ["none",
+      7, 14, 28] is doing without, which was compared.'
+    if_changed: Among the 32 lists with stored pinball the result changes most over
+      quantile_regression.alpha, by 8.72% of its value at the chosen option, and by
+      1.14% over the median list.
+    contrasts: {}
+    stage: edges
+    commit: d6c850459dafa1a5a93eb2acc2596d047d9279cc
+    data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+    made_from:
+      code: 0e69ccbec6e24c94
+      choices: 10fac52de8bce2c4
+      tables: 42dd1fdc04209d9a
+      settings: 1a8c3ee7ae133983

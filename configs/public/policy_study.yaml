@@ -26,5 +26,3 @@ calibration_gamma: 0.0                    # giao-thuc-nguong.md, "Chỉnh khoả
 
 agreement_tolerance: 1.0e-8               # giao thức, mục 2.1: vòng lặp và bản phát lại
 fill_from_days_before: 7                  # giao thức, mục 1: ngày thiếu lấy số của 7 ngày trước; ở B và C chỉ sau khi có người ghi "chưa biết" (thay đổi 11)
-# Các cảnh báo chỉ để báo cho người (sai số, độ phủ, nhu cầu thấp, PSI): lấy nguyên từ cấu hình Production, không đổi mô hình nào.
-other_alerts_from: configs/public/ops_zenodo_prod2019.yaml

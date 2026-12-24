@@ -101,8 +101,7 @@ def make(tmp_path, empty_mlflow, monkeypatch):
             "model": copy.deepcopy(POOL["weekly"]), "simulation": {"start": str(START.date()), "end": str(day(nights - 1).date())},
             "initial_validation": {"start": str(day(-WARM_UP).date()), "end": str(day(-1).date()), "refit_every_days": WARM_UP if once else numbers["cadence_days"]},
             "calibration": None if once else {"window_days": ERRORS, "gamma": 0.0},
-            "monitoring": {"window_days": WINDOW, "psi_window_days": 20, "psi_bins": 4, "psi_reference_days": 60, "psi_every_days": 9,
-                           "rules": {"score_ratio_warning": 9, "coverage_drop": 0.9, "psi_warning": 9, "psi_critical": 99, **({"upper_misses": LEVEL} if kind == "pool" else {})}},
+            "monitoring": {"window_days": WINDOW, "rules": {"upper_misses": LEVEL} if kind == "pool" else {}},
             "policy": {"kind": kind, **{k: numbers[k] for k in policies.NUMBERS[kind]}},
         }
         path = home / "ops.yaml"
@@ -196,6 +195,21 @@ def test_no_number_is_guessed(make):
         policies.check(ops)
     with pytest.raises(ValueError, match="begin"):
         policies.check(good, day(1))
+
+
+@pytest.mark.parametrize("kind", ["once", "scheduled", "pool"])
+def test_a_policy_has_no_alert_that_only_tells_people_and_no_psi(make, monkeypatch, kind):
+    ops = yaml.safe_load(open(make.config(kind, 1, name="refused")))
+    for extra in ({"score_ratio_warning": 1.5}, {"coverage_drop": 0.15}, {"lower_misses": 6}, {"psi_warning": 0.1}):
+        with pytest.raises(ValueError, match="has no use for"):
+            policies.check({**ops, "monitoring": {**ops["monitoring"], "rules": {**ops["monitoring"]["rules"], **extra}}})
+    with pytest.raises(ValueError, match="psi_every_days"):
+        policies.check({**ops, "monitoring": {**ops["monitoring"], "psi_every_days": 7}})
+    monkeypatch.setattr("bloodcast.ops.daily.psi", lambda *a: pytest.fail("PSI was computed"))
+    ctx = make(kind, 25)
+    nights(ctx, 25)
+    assert {r["rule"] for r in ctx.store.query("SELECT rule FROM alerts")} == ({policies.ALERT} if kind == "pool" else set())
+    assert ctx.store.query("SELECT COUNT(*) AS n FROM incident_history WHERE psi_demand IS NOT NULL") == [{"n": 0}]
 
 
 def test_equal_up_to_rounding_is_a_tie():

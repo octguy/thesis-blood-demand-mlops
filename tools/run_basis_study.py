@@ -119,12 +119,19 @@ def nearer(reference: pd.Series, candidate: pd.Series, aims: tuple[float, float]
     return thresholds.settled(out, 1.0)
 
 
+def clearly(c: dict, suffix: str = "") -> int:
+    """1 if the gain is clearly positive, -1 if it is clearly negative, otherwise 0. The gain itself and its whole interval must
+    say so: blocks draw the first and last days less often, so an interval can lie wholly on the other side of its gain
+    (docs/giao-thuc-can-cu-bo-sung.md, change 11). A gain that is only rounding was set to 0 before."""
+    return int(c["gain"] > 0 and c[f"gain_low{suffix}"] > 0) - int(c["gain"] < 0 and c[f"gain_high{suffix}"] < 0)
+
+
 def pick(score: dict, against: dict, current, suffix="") -> tuple[object, str]:
     """The keep or change rule. score: lower is better. against: what each other option saves over the current one."""
-    better = [o for o, c in against.items() if c[f"gain_low{suffix}"] > 0]
+    better = [o for o, c in against.items() if clearly(c, suffix) > 0]
     if better:
         return policy.lowest({o: score[o] for o in better})[0], "changed"
-    if NONE in against and current != NONE and not against[NONE][f"gain_high{suffix}"] < 0:
+    if NONE in against and current != NONE and clearly(against[NONE], suffix) >= 0:
         return current, "practical choice"  # nor is the current value clearly better than doing without
     return current, "kept"
 
@@ -175,7 +182,7 @@ class Comparison:
         if verdict == "no effect":
             text = f"Every option gives the same daily {'loss' if self.measure == 'pinball' else 'coverage'} for {self.of}, so this comparison cannot tell them apart."
         elif verdict == "changed":
-            better = [o for o, c in against.items() if c["gain_low"] > 0]
+            better = [o for o, c in against.items() if clearly(c) > 0]
             text = f"{name(chosen)} has the lowest {what} ({score[chosen]:.4f}) of the options clearly better than {name(self.current)} ({score[self.current]:.4f}) for {self.of}: {', '.join(map(name, better))}. It saves {saves(chosen)}."
         else:
             top = policy.lowest({o: score[o] for o in against})[0]
@@ -310,9 +317,23 @@ def inputs_version(job: dict) -> str:
     return hashlib.sha256(json.dumps(list(used.columns)).encode() + used.index.to_numpy("datetime64[ns]").tobytes() + used.to_numpy().tobytes()).hexdigest()
 
 
+def check_forecasts(name: str, f: pd.DataFrame, start, end, quantiles: list, demand: pd.Series) -> pd.DataFrame:
+    """The forecasts, refused unless they hold every day that was asked for once and in order, a number for every quantile and
+    the demand of the input. No day after `end` can come in, also not from a stored file."""
+    days = pd.date_range(start, end)
+    if not f.index.equals(days):
+        raise SystemExit(f"The forecasts of {name} must cover every day from {days[0].date()} to {days[-1].date()} once and in order")
+    if not np.isfinite(f[quantiles].to_numpy(dtype=float)).all():
+        raise SystemExit(f"The forecasts of {name} hold a value that is not a number")
+    if not np.allclose(f["y_true"].to_numpy(dtype=float), demand.reindex(days).to_numpy(dtype=float), rtol=1e-9, atol=1e-9):
+        raise SystemExit(f"The forecasts of {name} were scored on other demand than that of the input")
+    return f
+
+
 def run_trials(ctx: Context, jobs: list[dict], tags: dict) -> list[dict]:
     """Forecasts and run of every job, fitting only what MLflow lacks and storing each trial as soon as it is done."""
     views, done, waiting = {}, {}, {}
+    checked = lambda j, r: check_forecasts(j["name"], r["forecasts"], j["start"], j["end"], j["quantiles"], j["frame"]["y"])  # noqa: E731
     for j in jobs:
         view = copy.copy(ctx.book)
         view.frame, view.cfg, view.standard_interval = j["frame"], {**ctx.cfg, "quantiles": j["quantiles"]}, j["quantiles"] == ctx.cfg["quantiles"]
@@ -322,12 +343,13 @@ def run_trials(ctx: Context, jobs: list[dict], tags: dict) -> list[dict]:
     for k, (j, view) in views.items():
         found = view.find(k)
         if found:
-            done[k] = {"forecasts": found["forecasts"], "run_id": found["run_id"]}
+            done[k] = {"forecasts": checked(j, found), "run_id": found["run_id"]}
         else:
             waiting[ctx.pool.submit(study.fit_trial, j)] = k
     for future in as_completed(list(waiting)):
         k = waiting.pop(future)
         (j, view), result = views[k], future.result()
+        checked(j, result)  # before it is stored
         run_id = view.trial(j, result, scores(result["forecasts"], j["quantiles"], view.standard_interval), None, {"stage": EXPERIMENT, "trained_from": str(j["frame"].index[0].date()), "inputs_sha256": view.identity["features"]["inputs_sha256"], **tags})
         done[k] = {"forecasts": result["forecasts"], "run_id": run_id}
     return [done[j["key"]] for j in jobs]
@@ -377,9 +399,12 @@ def redo_stage_1(ctx: Context, frame: pd.DataFrame) -> dict[str, list[str]]:
 def predictor_note(name: str, now, columns: dict) -> str:
     """What the options did to the predictors. columns: (option, model) -> the predictors used."""
     models = list(dict.fromkeys(m for _, m in columns))
-    moved = [m for m in models if any(c != columns[now, m] for (_, other), c in columns.items() if other == m)]
+    differ = lambda same: [m for m in models if any(same(c) != same(columns[now, m]) for (_, other), c in columns.items() if other == m)]  # noqa: E731
+    moved = differ(set)
     if name == "stage_1_settings":
-        return f"Step 1 with the tuned settings chooses other predictors for {len(moved)} of {len(models)} models: {', '.join(moved)}." if moved else "Step 1 chooses the same predictors for every model with the tuned settings as with the moderate ones."
+        order = [m for m in differ(tuple) if m not in moved]
+        text = f"Step 1 with the tuned settings chooses another set of predictors for {len(moved)} of {len(models)} models: {', '.join(moved)}." if moved else "Step 1 chooses the same set of predictors for every model with the tuned settings as with the moderate ones."
+        return text + (f" For {' and '.join(order)} only the order of the columns changes." if order else "")
     if moved:
         return f"The options change the predictors of {len(moved)} of {len(models)} models: {', '.join(moved)}."
     group = {"recent_mean_days": [f"dev_roll_mean_{now}"], "holiday_side_days": ["week_before_holiday", "week_after_holiday"]}.get(name) or [f"dev_lag_{k}" for k in now]
@@ -485,7 +510,7 @@ def cadence_losses(ctx: Context, windows: list[int]) -> dict:
     cfg, wanted = ctx.cfg, [(m, w) for m in ctx.cfg["models"] for w in windows]
     frame = study.load_frame(cfg)
     found = thresholds.stored(ctx.book, study.experiment_name(cfg, "cadence"), [thresholds.pool_job(cfg, ctx.chosen, frame, m, cfg["score"], w, "2018") for m, w in wanted])
-    return {k: (study.daily_loss(f["forecasts"], cfg["quantiles"]), f["run_id"]) for k, f in zip(wanted, found)}
+    return {(m, w): (study.daily_loss(check_forecasts(f"{m} at {w} days", f["forecasts"], *cfg["score"].values(), cfg["quantiles"], frame["y"]), cfg["quantiles"]), f["run_id"]) for (m, w), f in zip(wanted, found)}
 
 
 def leader_by_cadence(losses: dict, windows: list[int], current: int, boot: dict) -> tuple[pd.DataFrame, dict]:
@@ -506,7 +531,7 @@ def leader_by_cadence(losses: dict, windows: list[int], current: int, boot: dict
         verdict, text = "no effect", f"{lead(current)} on 2018 at every cadence tried ({', '.join(map(str, windows))} days), so {'the tie' if len(now) > 1 else 'the starting model'} does not depend on this value."
     else:
         verdict = "practical choice"
-        by = lambda w: ", ".join(f"{b} lower than {a} by {thresholds.shown(c['gain'])}, {'clearly' if c['gain_low'] > 0 else 'not clearly'}" for (a, b), c in pairs[w].items())  # noqa: E731
+        by = lambda w: ", ".join(f"{b} lower than {a} by {thresholds.shown(c['gain'])}, {'clearly' if clearly(c) > 0 else 'not clearly'}" for (a, b), c in pairs[w].items())  # noqa: E731
         text = f"The starting model depends on this value. At {current} days {lead(current)} on 2018; " + "; ".join(f"at {w} days {lead(w)} ({by(w)})" for w in moved) + "."
     entry = {"current": current, "options": windows, "chosen": current, "verdict": verdict, "intervals": intervals, "reason": f"{text} Read from step 3; the protocol sets no rule that would change the cadence of steps 1 and 2.", "comparisons": len(intervals)}
     return pd.DataFrame(rows), entry
@@ -563,7 +588,10 @@ def threshold_choice(ctx: Context, starting: str, cadence: int) -> dict:
 
 def replay_inputs(ctx: Context) -> tuple[dict, str, dict]:
     """Stored forecasts of every model, the starting model and the thresholds chosen on them."""
-    forecasts, starting, cadence = thresholds.load_forecasts(None, ctx.book, ctx.cfg, ctx.rules, study.load_frame(ctx.cfg))
+    frame = study.load_frame(ctx.cfg)
+    forecasts, starting, cadence = thresholds.load_forecasts(None, ctx.book, ctx.cfg, ctx.rules, frame)
+    for m, f in forecasts.items():
+        check_forecasts(m, f, ctx.rules["warm_up"]["start"], ctx.rules["period"]["end"], ctx.cfg["quantiles"], frame["y"])
     return forecasts, starting, {**threshold_choice(ctx, starting, cadence), "cadence_days": cadence}
 
 

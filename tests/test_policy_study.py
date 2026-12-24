@@ -21,7 +21,7 @@ from bloodcast.ops import policies  # noqa: E402
 
 study = tool.study
 PLAN, CFG, RULES = tool.read(tool.CONFIG), tool.read(study.CONFIG), tool.read(tool.THRESHOLDS)
-CHOSEN = tool.read(ROOT / "reports/thesis_study/2_selected_models.yaml")
+CHOSEN, LIMITS, VERDICTS = (tool.read(ROOT / "reports/thesis_study" / f) for f in ("2_selected_models.yaml", "4_selected_thresholds.yaml", "basis/verdicts.yaml"))
 IDENTITY = {"commit": "c", "data_dvc_md5": CHOSEN["data_dvc_md5"]}
 
 
@@ -31,8 +31,9 @@ def stages(tmp_path, monkeypatch):
     monkeypatch.setattr(study, "OUT", tmp_path)
     common = {"study_version": "v2", "data_dvc_md5": IDENTITY["data_dvc_md5"], "starting_model": CHOSEN["starting_model"]}
     numbers = {"alert_level": 3, "shadow_days": 11, "minimum_margin_percent": 2, "gate": "better", "calibration_window_days": 33, "recheck_days": 17, "monitor_days": 19}
+    # Only fields that the committed documents have too: an invented one hid that the real files could not be read.
     docs = {"2_selected_models": CHOSEN, "3_selected_cadence": {**common, "evaluated_on": [CFG["score"]["start"], CFG["score"]["end"]], "windows": CFG["windows"], "chosen_cadence_days": 7, "starting_model_summary": {"coarsest_indistinguishable_days": 7}},
-            "4_selected_thresholds": {**common, "cadence_days": 7, "period": RULES["period"], "thresholds": {k: {"chosen": v} for k, v in numbers.items()}},
+            "4_selected_thresholds": {**common, "cadence_days": 7, "evaluated_on": [RULES["period"]["start"], RULES["period"]["end"]], "thresholds": {k: {"chosen": v} for k, v in numbers.items()}},
             "basis/verdicts": {"values": {"extreme_value_ratio": {"chosen": 2.5, "data_dvc_md5": IDENTITY["data_dvc_md5"]}}}}
 
     def save(**changed):
@@ -43,6 +44,34 @@ def stages(tmp_path, monkeypatch):
 
     save()
     return save
+
+
+@pytest.mark.parametrize("year", [2018, 2019])
+def test_the_committed_results_can_be_read(tmp_path, year):
+    """The files of reports/thesis_study/ themselves, as a real run reads them. 2019 only lacks its tag (check_commit)."""
+    s = tool.resolve(year, PLAN, CFG, RULES, IDENTITY)
+    chosen = {k: LIMITS["thresholds"][entry]["chosen"] for k, entry in PLAN["thresholds"].items()}
+    assert {k: s[k] for k in chosen} == chosen and all(isinstance(v, (int, float)) for v in chosen.values())
+    assert s["cadence_days"] == LIMITS["cadence_days"] and s["starting_model"] == LIMITS["starting_model"] and set(s["specs"]) == set(CHOSEN["pool"])
+    assert s["extreme_value_ratio"] == VERDICTS["values"]["extreme_value_ratio"]["chosen"]
+    for name in "ABC":
+        policies.check(tool.read(tool.write_config(tmp_path / name, name, s)))
+    trials = pd.read_csv(study.OUT / "3_cadence_trials.csv").set_index(["model", "window"])["pinball"]
+    assert all(isinstance(trials[m, s["cadence_days"]], float) for m in s["specs"]) and isinstance(trials[s["starting_model"], 0], float)
+    yaml.safe_dump(s["specs"])  # study.yaml holds every value
+
+
+def test_the_invented_fields_of_the_test_exist_in_the_committed_files(stages):
+    real = {name: tool.read(ROOT / "reports/thesis_study" / f"{name}.yaml") for name in stages()}
+
+    def within(made, true, where):
+        for k, v in made.items():
+            assert k in true and (type(v) is type(true[k]) or {type(v), type(true[k])} == {int, float}), f"{where}.{k}"
+            if isinstance(v, dict):
+                within(v, true[k], f"{where}.{k}")
+
+    for name, doc in stages().items():
+        within(doc, real[name], name)
 
 
 @pytest.mark.parametrize("year, rows", [(2018, 1096), (2019, 1461)])
@@ -57,7 +86,8 @@ def test_every_value_comes_from_the_stage_that_chose_it(stages, tmp_path, year, 
     assert a["policy"] == {"kind": "once"} and a["calibration"] is None and b["policy"] == {"kind": "scheduled", "cadence_days": 7, "extreme_value_ratio": 2.5}
     assert {k: v for k, v in c["policy"].items() if k != "models"} == {"kind": "pool", "cadence_days": 7, "extreme_value_ratio": 2.5, "comparison_days": 19, "recheck_days": 17, "shadow_days": 11, "margin_percent": 2}
     assert c["calibration"] == b["calibration"] == {"window_days": 33, "gamma": 0} and c["monitoring"]["window_days"] == 19
-    assert c["monitoring"]["rules"]["upper_misses"] == 3 and "upper_misses" not in a["monitoring"]["rules"] | b["monitoring"]["rules"]
+    # No alert that only tells people, and no PSI (protocol, change 14).
+    assert c["monitoring"] == {"window_days": 19, "rules": {"upper_misses": 3}} and a["monitoring"] == b["monitoring"] == {"window_days": 19, "rules": {}}
     for name, spec in s["specs"].items():  # the loop fits exactly the models of the study
         assert quantile_model_spec(c["policy"]["models"][name], CFG["quantiles"]) == spec
 
@@ -65,7 +95,7 @@ def test_every_value_comes_from_the_stage_that_chose_it(stages, tmp_path, year, 
 def test_stages_that_do_not_belong_together_are_refused(stages, tmp_path):
     docs = stages()
     limits, cadence = docs["4_selected_thresholds"], docs["3_selected_cadence"]
-    for changed in ({"4_selected_thresholds": {**limits, "cadence_days": 30}}, {"4_selected_thresholds": {**limits, "period": {"start": "2019-01-01", "end": "2019-12-31"}}},
+    for changed in ({"4_selected_thresholds": {**limits, "cadence_days": 30}}, {"4_selected_thresholds": {**limits, "evaluated_on": ["2019-01-01", "2019-12-31"]}},
                     {"3_selected_cadence": {**cadence, "evaluated_on": ["2019-01-01", "2019-12-31"]}}, {"3_selected_cadence": {**cadence, "data_dvc_md5": "other"}},
                     {"4_selected_thresholds": {**limits, "thresholds": {**limits["thresholds"], "gate": {"chosen": "none"}}}}, {"basis/verdicts": {"values": {}}},
                     *({"basis/verdicts": {"values": {"extreme_value_ratio": {"data_dvc_md5": IDENTITY["data_dvc_md5"], **entry}}}}
@@ -155,8 +185,6 @@ def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
     for name in "ABC":
         (out / "runs" / name).mkdir(parents=True)
         (out / "runs" / name / "mlflow.db").write_bytes(empty_mlflow.read_bytes())
-    alerts = {"window_days": 99, "psi_window_days": 20, "psi_bins": 4, "psi_reference_days": 60, "psi_every_days": 9,
-              "rules": {"score_ratio_warning": 9, "coverage_drop": 0.9, "psi_warning": 9, "psi_critical": 99, "upper_misses": 50}}
     return out, {
         "year": 2018, "chosen_on_year": 2019, "start": str(START.date()), "end": str(last.date()), "source_rows": raw_rows, "warm_up_days": 20, "starting_model": "weekly", "cadence_days": 6,
         "alert_level": 2, "extreme_value_ratio": 2.1, "miss_window_days": 4, "comparison_days": 5, "recheck_days": 5, "shadow_days": 3, "margin_percent": 1, "calibration_days": 12, "calibration_gamma": 0.0,
@@ -164,7 +192,7 @@ def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
         "bootstrap": {"block_days": 3, "sensitivity_block_days": [2, 4], "draws": 50, "seed": 1}, "quantiles": [0.1, 0.5, 0.9], "average_lookback_days": None,
         "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], **LEVELS}, "holidays_file": str(tmp_path / "holidays.yaml"),
         "source": {"name": "zenodo_platelet", "path": str(tmp_path / "data.csv"), "start_date": str(FIRST.date())}, "target_series": "platelet_total",
-        "other_alerts": alerts, "specs": {m: quantile_model_spec(copy.deepcopy(v), [0.1, 0.5, 0.9]) for m, v in POOL.items()},
+        "specs": {m: quantile_model_spec(copy.deepcopy(v), [0.1, 0.5, 0.9]) for m, v in POOL.items()},
     }
 
 
