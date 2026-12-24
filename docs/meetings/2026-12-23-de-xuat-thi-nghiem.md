@@ -1,24 +1,57 @@
-# Đề xuất thí nghiệm: trả lời ba câu hỏi của giảng viên
+# Đề xuất thí nghiệm: MLOps cải thiện được gì so với ML truyền thống?
 
 **Đề xuất ngày 23/12/2026 · Viết lại ngày 24/12/2026 · Xin ý kiến giảng viên hướng dẫn**
 
-| Câu hỏi | Trả lời được đến đâu |
+Đây là bản kế hoạch. Thiết kế này chưa được xây và chưa được chạy.
+
+| Câu hỏi của giảng viên | Trả lời được đến đâu |
 |---|---|
 | 1. Người dùng biết dự báo đáng tin đến mức nào bằng cách nào? | Đã có số liệu. Còn thiếu ý kiến của bệnh viện về mức sai chấp nhận được. |
 | 2. MLOps cải thiện được gì so với ML truyền thống? | Mới có một nửa. Sai số dự báo gần như nhau; phần vận hành chưa đo. |
-| 3. Các chính sách và ngưỡng có căn cứ hay chỉ là số tự đặt? | Nhiều ngưỡng chưa có căn cứ. Nhóm đề xuất cách kiểm tra từng ngưỡng. |
+| 3. Các chính sách và ngưỡng có căn cứ hay chỉ là số tự đặt? | Nhiều ngưỡng chưa có căn cứ. Kế hoạch dưới đây nêu cách kiểm tra. |
 
-Đây là bản thiết kế. Hệ thống theo thiết kế này chưa được xây và chưa được chạy.
+## Vấn đề và giải pháp
 
-## Năm điểm xin ý kiến
+Một mô hình dự báo tốt lúc huấn luyện chưa đủ để dùng hằng ngày. Dữ liệu có thể sai hoặc đến muộn, nhu cầu thay đổi, mô hình có thể kém đi, và lượt chạy có thể hỏng. Với quy trình ML truyền thống, các vấn đề này chỉ được xử lý khi có người phát hiện.
 
-| Cần quyết định | Đề xuất của nhóm |
-|---|---|
-| 1. ML truyền thống gồm những gì? | Huấn luyện một lần, không tự chỉnh khoảng dự báo. Một người kiểm tra mỗi tuần theo danh sách viết sẵn. |
-| 2. Dùng lỗi dữ liệu nào để thử? | Năm lỗi: thiếu ngày, trùng ngày, số âm, gõ thừa một số 0, ghi 0 thay vì để trống. |
-| 3. Thế nào là có lợi? | Khoảng tin cậy 95% của mức giảm sai số không chứa 0. Riêng việc hiệu chỉnh khoảng xét theo độ phủ, vì nó được đặt ra để giữ độ phủ gần 80%. |
-| 4. Có được chạy lại năm 2018 và 2019? | Có, theo quy tắc khóa trước. Nói rõ đây không phải kiểm tra trên dữ liệu chưa từng thấy. |
-| 5. Chính sách không có lợi thì có bỏ không? | Có. Bỏ khỏi hệ thống nhưng vẫn ghi lại đã thử gì và kết quả ra sao. |
+| Vấn đề | Giải pháp | Cách kiểm tra |
+|---|---|---|
+| Nhu cầu thay đổi, mô hình cũ dần | Huấn luyện lại theo lịch | So chính sách B với A |
+| Mô hình đang dùng kém đi, hoặc có loại khác tốt hơn | Cảnh báo, so mọi mô hình trong danh sách, quality gate và shadow | So chính sách C với B; đưa vào mô hình cố ý làm kém |
+| Dữ liệu sai hoặc thiếu | Kiểm tra đầu vào, lưu mỗi đêm một phiên bản DVC | Năm lỗi được đưa vào có chủ đích |
+| Lượt chạy hỏng, không có dự báo đúng | Tự thử lại và chạy bù | Thời gian khôi phục, thao tác thủ công |
+| Người dùng không biết nên tin đến đâu | Khoảng dự báo và kết quả gần đây | Số ngày nằm trong và cao hơn khoảng |
+
+**Hạn chế đã biết:** hệ thống hiện chưa chặn được số gõ sai nhưng đúng định dạng, ví dụ thừa một số 0. Trang nhập tay có hỏi lại khi số khác thường, nhưng trang này mặc định tắt.
+
+## Phương pháp
+
+Nhóm phát lại dữ liệu cũ theo từng ngày. Mỗi quy trình chỉ thấy những gì đã biết vào ngày đó. Mỗi bước thêm một cải tiến và so với bước ngay trước.
+
+### Mỗi năm một nhiệm vụ
+
+| Bước | Học từ | Chấm trên |
+|---|---|---|
+| 1. Chọn biến cho từng mô hình | 2016 | 2017 |
+| 2. Chọn các mô hình đưa vào danh sách | 2016–2017 | 2018 |
+| 3. Chọn nhịp huấn luyện lại và các ngưỡng | 2016–2017, rồi cuốn chiếu | 2018 |
+| **4. So sánh cuối cùng, mọi thứ đã khóa** | Mọi dữ liệu trước từng ngày | **2019** |
+
+1. **Biến:** bắt đầu từ bộ biến ban đầu, thêm từng biến và chỉ giữ biến có lợi cho mô hình đó.
+2. **Mô hình:** mọi mô hình được dò thông số như nhau và huấn luyện lại mỗi 30 ngày trong bước này. Trước đây chỉ Ridge được dò. **Chưa chốt:** quy tắc để một mô hình được vào danh sách.
+3. **Nhịp huấn luyện lại:** thử 1, 3, 7, 30, 90 ngày và không huấn luyện lại. Chọn một nhịp và dùng cho toàn bộ phần sau.
+4. **So sánh cuối:** chạy một lần theo quy tắc đã khóa. Giữ nguyên bản lưu của lần chạy 2019 cũ và nêu lý do chạy lại.
+
+### Quy tắc chọn
+
+- **Pinball quyết định.** MAE và bias dùng để giải thích. Nhờ vậy không thể chọn chỉ số nào có lợi cho mình sau khi xem kết quả.
+- **Có lợi** nghĩa là khoảng tin cậy 95% của mức giảm pinball không chứa 0. Riêng việc hiệu chỉnh khoảng xét theo độ phủ, vì nó được đặt ra để giữ độ phủ gần 80%.
+- **Nếu các nhịp gần như nhau,** chọn nhịp thưa nhất mà không kém rõ ràng so với nhịp tốt nhất. Theo kết quả 2018 đã có, chưa phân biệt được 1, 7, 30 và 90 ngày; nhịp 3 ngày chưa thử.
+- **Không có lợi thì bỏ,** nhưng vẫn ghi lại đã thử gì và kết quả ra sao.
+
+### Ghi lại mọi lần thử
+
+MLflow lưu phiên bản dữ liệu DVC, commit, thông số và điểm của mọi lần chạy, kể cả ý tưởng không thành công. Chương trình tạo ra kết quả; notebook giải thích kết quả.
 
 ## Câu hỏi 1: Người dùng tin dự báo đến mức nào?
 
@@ -36,53 +69,39 @@ Các số này cho biết hệ thống **thường** sai bao nhiêu. Chúng khô
 
 ## Câu hỏi 2: MLOps cải thiện được gì?
 
-### Các quy trình được so sánh
+### Ba chính sách
 
-Tất cả bắt đầu với cùng mô hình, nhận cùng dữ liệu vào cùng ngày.
+Cả ba bắt đầu với cùng mô hình, nhận cùng dữ liệu vào cùng ngày.
 
-| Quy trình | Huấn luyện lại | Đổi loại mô hình | Kiểm tra trước khi thay |
-|---|---|---|---|
-| **ML truyền thống** | Không | Không | Không áp dụng |
-| **Scheduled** | Mỗi 90 ngày | Không | Không |
-| **MLOps, một loại mô hình** | Khi có cảnh báo | Không | Quality gate và shadow |
-| **MLOps đầy đủ** | Khi có cảnh báo | **Có** | Quality gate và shadow |
+| Chính sách | Thêm gì so với dòng trên |
+|---|---|
+| **A. ML truyền thống** | Huấn luyện một lần, không huấn luyện lại, không tự chỉnh khoảng dự báo. Một người kiểm tra mỗi tuần theo danh sách viết sẵn |
+| **B. MLOps theo lịch** | Huấn luyện lại cùng mô hình theo nhịp đã chọn; tự kiểm tra dữ liệu, lưu phiên bản, chạy bù và chỉnh khoảng dự báo mỗi đêm |
+| **C. MLOps đầy đủ** | Có cảnh báo. Khi cảnh báo mở, so cả danh sách mô hình và đề xuất mô hình thay thế |
 
-- MLOps đầy đủ so với ML truyền thống là kết quả chính.
-- Hai dòng cuối chỉ khác nhau ở việc đổi loại mô hình, nên chênh lệch giữa chúng là giá trị của việc đổi.
+- B so với A cho biết giá trị của **huấn luyện lại và các phần tự động đi kèm**. Để tách riêng phần huấn luyện lại, báo thêm pinball trước khi chỉnh khoảng.
+- C so với B cho biết giá trị của **cảnh báo và đổi mô hình**.
+- C so với A là kết quả chính.
 - Trung bình 7 ngày được đặt bên cạnh làm mốc đơn giản.
 
-### MLOps đầy đủ hoạt động thế nào
+### Khi cảnh báo mở ở chính sách C
 
-1. Số liệu mới được nhập, kiểm tra và lưu thành một phiên bản DVC.
-2. Chỉ mô hình đang dùng đưa ra dự báo và được giám sát.
-3. **Khi có cảnh báo**, hệ thống huấn luyện lại mọi loại mô hình trong danh sách đã duyệt. Chúng được so với mô hình đang dùng trên những ngày gần đây chưa dùng để huấn luyện.
-4. Mô hình tốt nhất chỉ được đề xuất nếu có sai số thấp hơn mô hình đang dùng. Sau đó nó chạy song song (shadow) trước khi được thay.
-5. MLflow ghi lại cảnh báo, phiên bản dữ liệu, điểm của mọi loại mô hình và quyết định cuối cùng.
+1. Hệ thống huấn luyện lại mọi mô hình trong danh sách và so với mô hình đang dùng trên những ngày gần đây chưa dùng để huấn luyện.
+2. Mô hình tốt nhất chỉ được đề xuất nếu có sai số thấp hơn mô hình đang dùng.
+3. Mô hình được đề xuất qua quality gate, rồi chạy song song (shadow) trước khi thay.
+4. MLflow ghi lại cảnh báo, phiên bản dữ liệu, điểm của mọi mô hình và quyết định cuối cùng.
 
-Cảnh báo chỉ mở một cuộc so sánh, không tự thay mô hình. Khi sai số tăng, thường mọi loại mô hình cùng kém đi: năm 2018, sai số 28 ngày của các loại khác tương quan với Ridge từ 0,89 trở lên.
+Cảnh báo chỉ mở một cuộc so sánh, không tự thay mô hình. Khi sai số tăng, thường mọi mô hình cùng kém đi. Lịch huấn luyện lại vẫn chạy như ở B trong lúc shadow.
+
+Nhóm chọn cách theo cảnh báo thay vì so cả danh sách liên tục vì đơn giản hơn. Phép thử nhanh năm 2018 cho hai cách kết quả gần nhau ([hồ sơ các phép thử](../kiem-ke-so-lieu.md)).
 
 | Phần | Đã có | Cần thêm |
 |---|---|---|
 | Phiên bản dữ liệu | Mỗi đêm một phiên bản DVC, có ghi trong MLflow của đêm đó | Ghi phiên bản DVC vào từng mô hình |
 | Nhập số liệu mới | Trang nhập hoặc sửa từng ngày, có đăng nhập và nhật ký | Nhập nhiều ngày một lần |
-| Đổi loại mô hình | Người dùng kỹ thuật đề xuất từng mô hình | Tự so mọi loại khi có cảnh báo |
+| Đổi mô hình | Kỹ sư đề xuất từng mô hình | Tự so cả danh sách khi có cảnh báo |
 
 Nếu dùng dữ liệu bệnh viện, số liệu và kết quả chỉ nằm trong MLflow riêng, không đưa lên trang công khai.
-
-### Vì sao chờ cảnh báo thay vì cho các mô hình cạnh tranh liên tục?
-
-Nhóm thử nhanh trên dự báo đã lưu của năm 2018, chưa có gate và shadow. Số trong bảng là pinball trước khi hiệu chỉnh khoảng, mọi mô hình được huấn luyện lại mỗi 30 ngày, nên không so trực tiếp với bảng "Kết quả đã có". Càng thấp càng tốt:
-
-| Mô hình khởi đầu | Không đổi | Đổi khi có cảnh báo | Xét mỗi 90 ngày |
-|---|---:|---:|---:|
-| Ridge | 3,976 | 3,981 | 3,976 |
-| Hồi quy phân vị | 3,990 | 3,969 | 3,965 |
-| LightGBM | 4,273 | 4,041 | 4,078 |
-| XGBoost | 4,261 | 4,044 | 4,086 |
-
-Hai cách cho kết quả gần nhau, và không mức giảm nào so với "không đổi" là rõ ràng về thống kê. Nhóm chọn cách theo cảnh báo vì đơn giản hơn. Cách xét định kỳ vẫn được chạy để đối chiếu.
-
-**Hạn chế đã biết:** nếu mô hình đang dùng chỉ ở mức trung bình nhưng ổn định, cảnh báo không mở và hệ thống không biết có loại tốt hơn.
 
 ### Bảy chỉ số
 
@@ -104,7 +123,7 @@ Báo thêm số lần đổi loại mô hình và số lần mô hình mới v�
 
 ### Kết quả đã có
 
-Các số này đến từ **hệ thống cũ**: MLOps khi đó huấn luyện lại theo cả lịch 90 ngày lẫn cảnh báo, và chỉ dùng Ridge. Chúng không phải kết quả của thiết kế mới.
+Các số này đến từ **hệ thống cũ**: MLOps khi đó huấn luyện lại theo cả lịch 90 ngày lẫn cảnh báo, và chỉ dùng Ridge. Dòng "không huấn luyện lại" vẫn được chỉnh khoảng mỗi đêm, nên chưa phải chính sách A; không chỉnh khoảng thì pinball là 4,004 (2018) và 5,136 (2019). Đây không phải kết quả của thiết kế mới.
 
 | Phương án | Pinball 2018 | Pinball 2019 | MAE 2018 | MAE 2019 | Bias 2018 | Bias 2019 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -119,38 +138,35 @@ Các số này đến từ **hệ thống cũ**: MLOps khi đó huấn luyện l
 
 ## Câu hỏi 3: Các ngưỡng có căn cứ không?
 
-Nhóm đã [liệt kê 43 giá trị tự chọn](../kiem-ke-so-lieu.md). Trong 37 giá trị không thuộc phần vận hành, 14 giá trị vẫn chưa từng được so với cách khác. Những giá trị quan trọng nhất:
+Nhóm đã [liệt kê 43 giá trị tự chọn](../kiem-ke-so-lieu.md). Trong 37 giá trị không thuộc phần vận hành, 14 giá trị vẫn chưa từng được so với cách khác. Mỗi giá trị quan trọng được so với việc **không có nó**, rồi với mức chặt hơn và lỏng hơn, trên năm 2018:
 
 | Giá trị | Căn cứ hiện có | Cần thử |
 |---|---|---|
-| Cảnh báo khi 6 trong 28 ngày vượt khoảng | Ít báo động giả hơn mức 4. Tính lại: khoảng 2,4–2,7 so với 7,1–8,0 lần mỗi năm; số cũ trong khóa luận (2,1 và 6,4) không tái lập được | Không cảnh báo; mức 4, 5, 7, 8. **Làm trước**, vì cảnh báo khởi động mọi việc còn lại |
-| Huấn luyện lại mỗi 90 ngày (Scheduled) | Không phân biệt được với 1, 7, 30, 180 ngày hay không huấn luyện lại | Báo là lựa chọn thực dụng nếu kết quả không đổi |
+| Cảnh báo khi 6 trong 28 ngày vượt khoảng | Ít báo động giả hơn mức 4: khoảng 2,4–2,7 so với 7,1–8,0 lần mỗi năm. Số cũ trong khóa luận (2,1 và 6,4) không tái lập được | Không cảnh báo; mức 4, 5, 7, 8. **Làm trước**, vì cảnh báo mở mọi việc đổi mô hình |
+| Nhịp huấn luyện lại | Các nhịp đã thử chưa phân biệt được | 1, 3, 7, 30, 90 ngày; không huấn luyện lại |
 | Quality gate: kém tối đa 5% trên 28 ngày | Chưa loại ứng viên Ridge nào | Không có gate; đưa vào mô hình cố ý làm kém |
 | Shadow 14 ngày | Với mô hình cũ chỉ chọn đúng 47%, gần như tung đồng xu | Không có shadow; 28 và 42 ngày |
-| Mức thắng tối thiểu để đổi loại mô hình | Chưa có | Từ 0% trở lên |
-| Khoảng tính từ 365 ngày sai số gần nhất | **Có**: tốt hơn dùng toàn bộ lịch sử (2018) | Không cần thêm |
+| Mức thắng tối thiểu để đổi mô hình | Chưa có | Từ 0% trở lên |
+| Khoảng tính từ 365 ngày sai số gần nhất | Tốt hơn dùng toàn bộ lịch sử (thăm dò 2018) | Xác nhận lại với mô hình được chọn |
 
-Mỗi giá trị nhận một kết luận:
+Mỗi giá trị nhận một kết luận: **giữ** (có lợi), **lựa chọn thực dụng** (các mức gần nhau cho kết quả như nhau), **bỏ** (không có lợi và không có lý do khác) hoặc **chưa được thử**.
 
-- **Giữ:** có lợi so với không dùng.
-- **Lựa chọn thực dụng:** các mức gần nhau cho kết quả như nhau, nên chọn mức ít việc hoặc ít báo động giả nhất.
-- **Bỏ:** không có lợi và không có lý do khác. Kết quả vẫn được ghi lại.
-- **Chưa được thử:** chưa có phép thử công bằng.
+Gate và shadow được đặt ra để chặn mô hình kém. Với chúng, "có lợi" là chặn được nhiều mô hình kém hơn so với không kiểm tra, kèm số mô hình tốt bị từ chối nhầm.
 
-Gate và shadow được đặt ra để chặn mô hình kém, nên không thể đánh giá khi hầu như không có mô hình kém. Với chúng, "có lợi" là chặn được nhiều mô hình kém hơn so với không kiểm tra, kèm số mô hình tốt bị từ chối nhầm.
+## Bốn điểm xin ý kiến
 
-## Cách chạy
-
-1. Chọn mô hình khởi đầu, biến đầu vào và danh sách loại mô hình **chỉ từ dữ liệu 2016–2017**. Trước đây Ridge được chọn trên chính năm 2018.
-2. So các ngưỡng trên năm 2018.
-3. Khóa mọi quy tắc và cách chấm điểm bằng văn bản.
-4. Chạy liên tục từ đầu 2018 đến hết 2019, báo cáo riêng từng năm. Ngưỡng được so trên 2018, nên kết quả 2019 đáng tin hơn.
-5. Báo cáo mọi kết quả, kể cả khi MLOps kém hơn. Giữ nguyên bản lưu của lần chạy 2019 cũ và nêu lý do chạy lại.
+| Cần quyết định | Đề xuất của nhóm |
+|---|---|
+| 1. ML truyền thống gồm những gì? | Như chính sách A |
+| 2. Dùng lỗi dữ liệu nào để thử? | Thiếu ngày, trùng ngày, số âm, gõ thừa một số 0, ghi 0 thay vì để trống |
+| 3. Quy tắc chọn ở trên có hợp lý không? | Pinball quyết định; gần như nhau thì chọn cách ít việc hơn |
+| 4. Có được chạy lại năm 2019? | Có, theo quy tắc khóa trước và nói rõ nhóm đã từng xem năm này |
 
 ## Giới hạn
 
-- Nhóm đã xem kết quả của cả hai năm. Chạy lại đúng quy tắc vẫn không thành kiểm tra độc lập; muốn vậy cần dữ liệu chưa ai xem.
-- Mỗi năm chỉ có vài lần cảnh báo, nên có thể không đủ để kết luận về việc đổi loại mô hình.
+- Nhóm đã xem kết quả của cả năm 2018 và 2019. Chạy lại đúng quy tắc vẫn không thành kiểm tra độc lập; muốn vậy cần dữ liệu chưa ai xem.
+- Bước chọn biến chỉ học từ một năm (2016), nên mỗi dịp lễ mới xuất hiện một lần.
+- Mỗi năm chỉ có vài lần cảnh báo, nên có thể không đủ để kết luận về việc đổi mô hình.
 - ML truyền thống là quy trình do nhóm mô tả, không phải quan sát tại bệnh viện.
 - Dữ liệu của một bệnh viện ở Nam Ninh, Trung Quốc; không suy ra được cho bệnh viện khác.
 - Năm 2019, lượt chạy cũ bằng gradient boosting có pinball 4,840, hệ thống Ridge là 5,064 trên cùng 363 ngày. Chênh lệch chưa rõ về thống kê và hai lượt khác cả chính sách.
