@@ -74,4 +74,7 @@ A, B, C chạy trước. Nếu có giá trị phải đổi, các bước phụ 
 
 ## Thay đổi
 
-Chưa có.
+Cả hai thay đổi được ghi trước khi chạy bất kỳ phép so nào, sau khi đọc [tài liệu](can-cu-tai-lieu.md).
+
+1. **D.3, cửa sổ so mô hình:** thêm mức 84 ngày. Turkulainen 2022 thấy 12 tuần là tốt nhất trong các mức họ thử, nên không thử mức này là thiếu.
+2. **E.1:** bản sửa 2009 chỉ sửa hằng số của stationary bootstrap. Nhóm dùng circular bootstrap nên công thức năm 2004 giữ nguyên; code được kiểm tra với Bảng 1 và 3 của bản sửa.

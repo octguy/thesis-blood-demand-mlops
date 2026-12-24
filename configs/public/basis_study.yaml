@@ -24,7 +24,7 @@ policy:                         # phát lại trên 2018, trung bình bảy mô 
   calibration_days:   {current: 56, options: [none, 28, 56, 84, 112]}
   calibration_gamma:  {current: 0, options: [0, 0.005, 0.01, 0.02, 0.05]}
   monitor_days:       {current: 28, options: [14, 28, 56]}
-  compare_days:       {current: 28, options: [14, 28, 56]}
+  compare_days:       {current: 28, options: [14, 28, 56, 84]}
   recheck_days:       {current: 28, options: [14, 28, 56]}
 
 statistics:                     # kết luận có đổi không
