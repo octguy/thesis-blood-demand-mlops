@@ -106,6 +106,10 @@ def validate(
             f"{zero_share:.1%} số ngày bằng 0"
             + (" (chuỗi thưa, MAPE không dùng được)" if zero_share >= 0.5 else ""),
         )
+        if max_missing_days is not None:  # a policy run asks a person about the newest day instead (policies.look_at_newest)
+            q99 = y.quantile(0.99)
+            extreme = int((y > 3 * q99).sum()) if q99 > 0 else 0
+            add(f"extreme_values[{s}]", "WARNING", extreme == 0, f"{extreme} ngày lớn hơn 3 lần phân vị 99%")
 
     if not data.exog.empty:
         exog_nulls = int(data.exog.isna().sum().sum())
