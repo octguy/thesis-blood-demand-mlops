@@ -62,6 +62,7 @@ def test_locked_settings_are_even_and_use_known_columns():
     assert all(m["base"].get("lookback_days") is None for m in CFG["models"].values())
     assert study.experiment_name(CFG, "predictors") == "thesis-v2-1-predictors"
     assert study.experiment_name(CFG, "models") == "thesis-v2-2-models"
+    assert study.experiment_name(CFG, "cadence") == "thesis-v2-3-cadence"
     frame = study.load_frame(CFG)
     units = [c for columns in CFG["predictors"]["candidates"].values() for c in columns]
     assert set(units) | set(CFG["predictors"]["initial"]) | {CFG["target_anchor"]} <= set(frame.columns)
@@ -192,3 +193,75 @@ def test_high_demand_days_are_those_above_everything_seen_before():
     row = study.high_demand(frame, {"m": f}, Q).iloc[0]
     assert (row["high_days"], row["days"], row["mean_demand_training"], row["highest_forecast"]) == (2, 3, 15, 35)
     assert row["bias_high"] == -10 and row["bias_other"] == 0 and row["pinball_other"] == 0
+
+
+def test_choose_cadence_picks_coarsest_not_clearly_worse_and_ignores_zero():
+    rows = [
+        {"window": 1, "pinball": 3.92, "best_gain_low": -0.02},
+        {"window": 7, "pinball": 3.90},
+        {"window": 30, "pinball": 3.93, "best_gain_low": -0.01},
+        {"window": 90, "pinball": 4.05, "best_gain_low": 0.04},
+        {"window": 0, "pinball": 3.80, "best_gain_low": -0.20},  # zero is reference only, never chosen
+    ]
+    best, chosen = study.choose_cadence(rows)
+    assert best["window"] == 7 and chosen["window"] == 30
+    # When all coarser cadences are clearly worse, the best cadence itself is chosen.
+    rows_strict = [
+        {"window": 7, "pinball": 3.90},
+        {"window": 30, "pinball": 4.00, "best_gain_low": 0.02},
+        {"window": 90, "pinball": 4.10, "best_gain_low": 0.05},
+    ]
+    best2, chosen2 = study.choose_cadence(rows_strict)
+    assert best2["window"] == 7 and chosen2["window"] == 7
+
+
+def test_effective_refit_days_zero_fits_once_without_future_leakage():
+    frame = toy(460)
+    changed = frame.copy()
+    changed.loc["2017-01-01":, "y"] += 1000
+    step = study.effective_refit_days(0, "2017-01-01", "2017-03-31")
+    r_before = study.fit_trial({"frame": frame, "spec": study.model_spec("ridge", CFG["models"]["ridge"]["base"], ["a", "b"], Q), "start": "2017-01-01", "end": "2017-03-31", "refit_days": step})
+    r_after = study.fit_trial({"frame": changed, "spec": study.model_spec("ridge", CFG["models"]["ridge"]["base"], ["a", "b"], Q), "start": "2017-01-01", "end": "2017-03-31", "refit_days": step})
+    assert len(r_before["folds"]) == 1
+    assert r_before["folds"].iloc[0]["train_end"] == "2016-12-31"
+    pd.testing.assert_frame_equal(r_before["forecasts"][Q], r_after["forecasts"][Q])
+
+
+def test_stage_cadence_selects_on_starting_model_reports_no_retrain_and_resumes(tmp_path, monkeypatch):
+    monkeypatch.setattr(study, "OUT", tmp_path)
+    frame = toy(1096)
+    # Shift demand regime in 2018 so retraining every 7/30d adapts while no-retrain lags behind.
+    frame.loc["2018-01-01":, "y"] += 15.0
+    models = {
+        "ridge": {"base": CFG["models"]["ridge"]["base"]},
+        "lasso": {"base": CFG["models"]["lasso"]["base"]},
+    }
+    cfg = {**toy_cfg(), "study_version": "v2", "models": models, "score": {"start": "2018-01-01", "end": "2018-03-31"}, "windows": [7, 30, 90, 0]}
+    (tmp_path / "2_selected_models.yaml").write_text(yaml.safe_dump({
+        "starting_model": "ridge",
+        "pool": {
+            "ridge": {"columns": ["a", "signal"], "params": {"alpha": 1.0}},
+            "lasso": {"columns": ["a", "signal"], "params": {"alpha": 0.1}},
+        },
+    }))
+    identity = {"commit": "c", "data_dvc_md5": "d" * 32, "data_sha256": "s", "code_sha256": "x", "features": {}}
+    book = study.Book(f"sqlite:///{tmp_path / 'm.db'}", "toy-cadence", identity, cfg, frame)
+    with ThreadPoolExecutor(1) as pool:
+        selected = study.stage_cadence(pool, book, cfg, frame)
+        runs = book.client.search_runs([book.experiment_id])
+        monkeypatch.setattr(study, "fit_trial", lambda job: pytest.fail("a finished cadence trial was fitted again"))
+        resumed = study.stage_cadence(pool, book, cfg, frame)
+    assert resumed == selected
+    assert len(book.client.search_runs([book.experiment_id])) == len(runs) == 8 + 1  # 2 models x 4 windows + 1 decision
+    assert selected["starting_model"] == "ridge"
+    assert selected["chosen_cadence_days"] in {7, 30, 90}
+    assert set(selected["reference_models"]) == {"lasso"}
+    table = pd.read_csv(tmp_path / "3_cadence_trials.csv").set_index(["model", "window"])
+    assert len(table) == 8
+    assert table.loc[("ridge", 0), "fits"] == 1
+    assert table.loc[("ridge", 0), "outcome"] == "no retrain reference"
+    assert table.loc[("lasso", 0), "outcome"] == "reference · no retrain"
+    assert table.loc[("ridge", 7), "fits"] > table.loc[("ridge", 30), "fits"] > table.loc[("ridge", 0), "fits"]
+    assert np.isnan(table.loc[("ridge", 0), "vs_no_retrain_gain"])
+    assert np.isfinite(table.loc[("ridge", 30), "vs_no_retrain_gain"])
+    assert (table["fit_seconds"] > 0).all()

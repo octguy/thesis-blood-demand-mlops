@@ -30,7 +30,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 import joblib
@@ -54,6 +54,7 @@ POINTER = ROOT / "data/external.dvc"
 HOLIDAYS = ROOT / "configs/holidays_cn.yaml"
 OUT = ROOT / "reports/thesis_study"
 ALL_HISTORY = 100_000  # more days than there are, so no error is left out
+NO_RETRAIN_DAYS = 10_000  # larger than any test period, so rolling_origin fits once before start
 LAST_ROW, LAST_DAY = 1096, pd.Timestamp("2018-12-31")
 FORECAST_CODE = [ROOT / "src/bloodcast" / f"{n}.py" for n in ("sources", "features", "models", "backtest")]
 
@@ -205,6 +206,26 @@ def best_candidate(rows: list[dict], rule: str = "ci_above_zero") -> str | None:
     raise ValueError(f"Unknown predictor selection_rule: {rule!r}")
 
 
+def effective_refit_days(window: int, start: str, end: str) -> int:
+    """Map cadence window (0 = no retrain over [start, end]) to a positive rolling_origin step."""
+    if window < 0:
+        raise ValueError(f"Cadence window must be non-negative, got {window}")
+    if window == 0:
+        return max(NO_RETRAIN_DAYS, (pd.Timestamp(end) - pd.Timestamp(start)).days + 1)
+    return int(window)
+
+
+def choose_cadence(rows: list[dict]) -> tuple[dict, dict]:
+    """Find the lowest-pinball positive window, then choose the coarsest positive window not clearly worse."""
+    retrain = [r for r in rows if r["window"] > 0]
+    if not retrain:
+        raise ValueError("Need at least one positive retraining window")
+    best = min(retrain, key=lambda r: (r["pinball"], -r["window"]))
+    not_worse = [r for r in retrain if r is best or r["best_gain_low"] <= 0]
+    chosen = max(not_worse, key=lambda r: r["window"])
+    return best, chosen
+
+
 # --- MLflow ---------------------------------------------------------------------------------------------------------
 class Book:
     """Writes trials and decisions to one MLflow experiment."""
@@ -229,7 +250,11 @@ class Book:
         with tempfile.TemporaryDirectory() as tmp:
             path = self.client.download_artifacts(runs[0].info.run_id, "forecasts.csv", tmp)
             f = read_forecasts(path)
-        return {"forecasts": f, "run_id": runs[0].info.run_id, "seconds": runs[0].data.metrics.get("fit_seconds")}
+        return {
+            "forecasts": f, "run_id": runs[0].info.run_id,
+            "seconds": runs[0].data.metrics.get("fit_seconds"),
+            "fits": int(runs[0].data.metrics["fits"]) if "fits" in runs[0].data.metrics else None,
+        }
 
     def _artifacts(self, files: dict[str, str | bytes]):
         with tempfile.TemporaryDirectory() as tmp:
@@ -260,6 +285,7 @@ class Book:
                 "columns": ",".join(job["columns"]), "n_columns": len(job["columns"]), "evaluate_from": job["start"],
                 "evaluate_to": job["end"], "refit_days": job["refit_days"], "quantiles": ",".join(map(str, q)),
                 "train_from": str(job["frame"].index[0].date()), "runtime": self.runtime,
+                **({"cadence_days": job["cadence_days"]} if "cadence_days" in job else {}),
                 **({"target_anchor": anchor} if anchor else {}),
                 **({"lookback_days": "all" if inner["lookback_days"] is None else inner["lookback_days"]} if "lookback_days" in inner else {}),
                 **{f"hp_{k}": v for k, v in (inner.get("params") or {}).items()},
@@ -559,7 +585,183 @@ def stage_checks(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
     return {"trials": len(table), "candidates tried with tuned settings": len(tried), "interval above zero": helpful}
 
 
-STAGES = {"predictors": ("1-predictors", stage_predictors), "models": ("2-models", stage_models), "checks": ("checks", stage_checks)}
+def stage_cadence(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
+    """Compare retraining cadences on 2018 for the starting model (decision) and the rest of the pool (reference)."""
+    q, period, boot = cfg["quantiles"], cfg["score"], cfg["bootstrap"]
+    windows = [int(w) for w in cfg["windows"]]
+    model_doc = yaml.safe_load((OUT / "2_selected_models.yaml").read_text(encoding="utf-8"))
+    starting_model, pool_models = model_doc["starting_model"], model_doc["pool"]
+    if starting_model not in pool_models or set(pool_models) != set(cfg["models"]):
+        raise SystemExit("The model stage must be finished for every model first")
+
+    ordered_models = [starting_model, *(m for m in cfg["models"] if m != starting_model)]
+    jobs = []
+    # Schedule by window first so the slowest 1-day refit jobs start immediately across workers.
+    for window in windows:
+        refit_days = effective_refit_days(window, period["start"], period["end"])
+        cadence_label = "no_retrain" if window == 0 else f"{window}d"
+        for m in ordered_models:
+            info = pool_models[m]
+            cols, params = info["columns"], info["params"]
+            settings_label = ", ".join(f"{k}={v}" for k, v in params.items())
+            spec = model_spec(m, cfg["models"][m]["base"], cols, q, params)
+            role = "starting_model" if m == starting_model else "reference"
+            jobs.append({
+                "name": f"{m} · {'no retrain' if window == 0 else f'every {window}d'}",
+                "model": m, "role": role, "window": window, "cadence_days": window, "cadence_label": cadence_label,
+                "columns": cols, "settings": settings_label, "spec": spec,
+                "frame": frame.loc[: period["end"]], "start": period["start"], "end": period["end"], "refit_days": refit_days,
+            })
+
+    records, future_to_job = {}, {}
+    for j in jobs:
+        j["key"] = trial_key(j, book.identity)
+        cached = book.find(j["key"])
+        if cached is not None:
+            metrics = score(cached["forecasts"], q)
+            fits = cached["fits"] if cached.get("fits") is not None else len(pd.date_range(j["start"], j["end"], freq=pd.Timedelta(days=j["refit_days"])))
+            if j["window"] == 0 and fits != 1:
+                raise ValueError(f"Expected 1 fit for no-retrain trial {j['name']}, got {fits}")
+            records[(j["model"], j["window"])] = {
+                "role": j["role"], "model": j["model"], "window": j["window"], "cadence_label": j["cadence_label"],
+                "refit_days": j["refit_days"], "fits": int(fits), "fit_seconds": float(cached["seconds"] or 0.0),
+                "settings": j["settings"], **metrics, "run_id": cached["run_id"], "loss": daily_loss(cached["forecasts"], q),
+            }
+            print(f"  [cached] {j['model']:20s} {j['cadence_label']:>10s}  fits={fits:>3d}  pinball={metrics['pinball']:.4f}", flush=True)
+        else:
+            future_to_job[pool.submit(fit_trial, j)] = j
+
+    for fut in as_completed(future_to_job):
+        j = future_to_job[fut]
+        r = fut.result()
+        fits = len(r["folds"])
+        if j["window"] == 0 and fits != 1:
+            raise ValueError(f"Expected 1 fit for no-retrain trial {j['name']}, got {fits}")
+        metrics = score(r["forecasts"], q)
+        run_id = book.trial(j, r, metrics, None, {
+            "stage": "3-cadence", "role": j["role"], "cadence_days": str(j["window"]),
+            "cadence_label": j["cadence_label"], "retrain": "no" if j["window"] == 0 else "yes",
+        })
+        records[(j["model"], j["window"])] = {
+            "role": j["role"], "model": j["model"], "window": j["window"], "cadence_label": j["cadence_label"],
+            "refit_days": j["refit_days"], "fits": int(fits), "fit_seconds": float(r["seconds"]),
+            "settings": j["settings"], **metrics, "run_id": run_id, "loss": daily_loss(r["forecasts"], q),
+        }
+        print(f"  [fitted] {j['model']:20s} {j['cadence_label']:>10s}  fits={fits:>3d}  pinball={metrics['pinball']:.4f}  ({r['seconds']:.1f}s)", flush=True)
+
+    all_rows, summaries = [], {}
+    for m in ordered_models:
+        m_rows = [records[(m, w)] for w in windows]
+        retrain_rows = [r for r in m_rows if r["window"] > 0]
+        no_retrain = next((r for r in m_rows if r["window"] == 0), None)
+        best_pre = min(retrain_rows, key=lambda r: (r["pinball"], -r["window"]))
+        comparisons = {}
+        for r in m_rows:
+            against = {}
+            if r is not best_pre:
+                against |= {f"best_{k}": v for k, v in compare(r["loss"], best_pre["loss"], boot).items()}
+            if no_retrain is not None and r is not no_retrain:
+                against |= {f"vs_no_retrain_{k}": v for k, v in compare(no_retrain["loss"], r["loss"], boot).items()}
+            r |= against
+            comparisons[r["window"]] = against
+
+        best_m, chosen_m = choose_cadence(m_rows)
+        for r in m_rows:
+            if m == starting_model:
+                if r is chosen_m and r is best_m:
+                    r["outcome"] = "chosen cadence (lowest pinball)"
+                elif r is chosen_m:
+                    r["outcome"] = "chosen cadence (coarsest not clearly worse than best)"
+                elif r is best_m:
+                    r["outcome"] = "lowest pinball, finer than chosen"
+                elif r["window"] == 0:
+                    r["outcome"] = "no retrain reference"
+                elif r["best_gain_low"] > 0:
+                    r["outcome"] = "clearly worse than best"
+                else:
+                    r["outcome"] = "not told apart from best, finer than chosen"
+            else:
+                if r["window"] == 0:
+                    r["outcome"] = "reference · no retrain"
+                elif r is best_m:
+                    r["outcome"] = "reference · lowest pinball"
+                elif r["best_gain_low"] > 0:
+                    r["outcome"] = "reference · clearly worse than model best"
+                else:
+                    r["outcome"] = "reference · not told apart from model best"
+            book.close(r["run_id"], {"outcome": r["outcome"]}, comparisons[r["window"]])
+            all_rows.append(r)
+
+        beats_no_retrain = bool(no_retrain is not None and chosen_m.get("vs_no_retrain_gain_low", float("-inf")) > 0)
+        summaries[m] = {
+            "best_cadence_days": int(best_m["window"]),
+            "coarsest_indistinguishable_days": int(chosen_m["window"]),
+            "best_pinball": float(best_m["pinball"]),
+            "chosen_pinball": float(chosen_m["pinball"]),
+            "chosen_fits": int(chosen_m["fits"]),
+            "chosen_fit_seconds": float(chosen_m["fit_seconds"]),
+            **({"no_retrain_pinball": float(no_retrain["pinball"])} if no_retrain is not None else {}),
+            "beats_no_retrain": beats_no_retrain,
+            **{k: float(chosen_m[k]) for k in chosen_m if k.startswith("vs_no_retrain_")},
+        }
+
+    start_summary = summaries[starting_model]
+    chosen_row = records[(starting_model, start_summary["coarsest_indistinguishable_days"])]
+    best_row = records[(starting_model, start_summary["best_cadence_days"])]
+    no_retrain_row = records.get((starting_model, 0))
+    if no_retrain_row is not None:
+        nr_clause = (
+            f" Compared with no retrain ({no_retrain_row['pinball']:.4f}), it saves {chosen_row['vs_no_retrain_gain']:.4f} "
+            f"({chosen_row['vs_no_retrain_gain_pct']:.2f}%, 95% CI {chosen_row['vs_no_retrain_gain_low']:.4f} to {chosen_row['vs_no_retrain_gain_high']:.4f}), "
+            f"which {'clearly beats' if start_summary['beats_no_retrain'] else 'does not clearly beat'} no retrain."
+        )
+    else:
+        nr_clause = ""
+    if chosen_row is best_row:
+        reason = (
+            f"Chose {chosen_row['window']}-day retraining for {starting_model}: it has the lowest pinball among retraining "
+            f"cadences on 2018 ({best_row['pinball']:.4f}, {chosen_row['fits']} fits, {chosen_row['fit_seconds']:.2f}s) "
+            f"and every coarser cadence is clearly worse.{nr_clause}"
+        )
+    else:
+        reason = (
+            f"Chose {chosen_row['window']}-day retraining for {starting_model} ({chosen_row['pinball']:.4f}, {chosen_row['fits']} fits, "
+            f"{chosen_row['fit_seconds']:.2f}s): lowest retraining pinball is {best_row['window']}-day ({best_row['pinball']:.4f}), "
+            f"and {chosen_row['window']}-day is the coarsest cadence not clearly worse than it "
+            f"(diff {chosen_row['best_gain']:.4f}, 95% CI {chosen_row['best_gain_low']:.4f} to {chosen_row['best_gain_high']:.4f}; "
+            f"CI containing 0 indicates not statistically distinguished, not proven equivalent).{nr_clause}"
+        )
+
+    table = pd.DataFrame([{k: v for k, v in r.items() if k != "loss"} for r in all_rows])
+    selected = {
+        "stage": "cadence",
+        **({"study_version": cfg["study_version"]} if "study_version" in cfg else {}),
+        "evaluated_on": [period["start"], period["end"]],
+        **{k: book.identity[k] for k in ("commit", "data_dvc_md5")},
+        "starting_model": starting_model,
+        "windows": windows,
+        "best_cadence_days": start_summary["best_cadence_days"],
+        "chosen_cadence_days": start_summary["coarsest_indistinguishable_days"],
+        "beats_no_retrain": start_summary["beats_no_retrain"],
+        "starting_model_summary": start_summary,
+        "reference_models": {m: summaries[m] for m in ordered_models if m != starting_model},
+    }
+    text = yaml.safe_dump(selected, sort_keys=False)
+    OUT.mkdir(parents=True, exist_ok=True)
+    table.to_csv(OUT / "3_cadence_trials.csv", index=False, float_format="%.6f")
+    (OUT / "3_selected_cadence.yaml").write_text(text, encoding="utf-8")
+    key = hashlib.sha256(("cadence-final" + "".join(sorted(table["run_id"]))).encode()).hexdigest()
+    book.decision("cadence decision", key, str(selected["chosen_cadence_days"]), reason, table, {"stage": "3-cadence", "model": starting_model}, {"selected_cadence.yaml": text})
+    print(reason, flush=True)
+    return selected
+
+
+STAGES = {
+    "predictors": ("1-predictors", stage_predictors),
+    "models": ("2-models", stage_models),
+    "cadence": ("3-cadence", stage_cadence),
+    "checks": ("checks", stage_checks),
+}
 
 
 def experiment_name(cfg: dict, stage: str) -> str:
