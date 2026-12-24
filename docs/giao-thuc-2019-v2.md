@@ -1,6 +1,6 @@
 # Giao thức so sánh ba chính sách trên năm 2019 (v2)
 
-**Viết ngày 24/12/2026, trước khi có kết quả chọn nhịp huấn luyện lại và kết quả thử ngưỡng.** Đây là bước 4 của [đề xuất đã được giảng viên duyệt](meetings/2026-12-23-de-xuat-thi-nghiem.md). Các giá trị được chọn ở bước 2 và 3 không chép lại ở đây mà đọc từ `reports/thesis_study/2_selected_models.yaml`, `3_selected_cadence.yaml` và `4_selected_thresholds.yaml`. Giao thức được khóa bằng tag `prod2019-protocol-v2` sau khi diễn tập năm 2018 đạt và trước đêm 2019 đầu tiên.
+**Viết ngày 24/12/2026, trước khi chọn được nhịp huấn luyện lại và trước khi có kết quả thử ngưỡng.** Lúc đó đã thấy điểm của mô hình khởi đầu với nhịp 1 và 3 ngày, chưa thấy nhịp 7, 30, 90 ngày và không huấn luyện lại. Đây là bước 4 của [đề xuất đã được giảng viên duyệt](meetings/2026-12-23-de-xuat-thi-nghiem.md). Các giá trị được chọn ở bước 2 và 3 không chép lại ở đây mà đọc từ `reports/thesis_study/2_selected_models.yaml`, `3_selected_cadence.yaml` và `4_selected_thresholds.yaml`. Giao thức được khóa bằng tag `prod2019-protocol-v2` sau khi diễn tập năm 2018 đạt và trước đêm 2019 đầu tiên.
 
 Lần chạy 2019 cũ (`prod2019-protocol-v1`, `prod2019-results-v1`) được giữ nguyên. Lý do chạy lại: mô hình, bộ biến, nhịp huấn luyện lại và chính sách đều đã đổi. **Năm 2019 đã được nhóm xem nhiều lần, nên đây không phải kiểm tra trên dữ liệu chưa từng thấy.**
 

@@ -95,7 +95,7 @@ Các cảnh báo chỉ để báo cho người (sai số gấp 1,5 lần, độ 
 
 ## Thay đổi
 
-**24/12/2026, làm rõ sau khi viết code, trước khi chạy và trước khi có kết quả chọn nhịp huấn luyện lại.** Không đổi giá trị hay quy tắc chọn nào.
+**24/12/2026, làm rõ sau khi viết code, trước khi chạy và trước khi chọn được nhịp huấn luyện lại.** Lúc đó đã thấy điểm của mô hình khởi đầu với nhịp 1 và 3 ngày, chưa thấy nhịp 7, 30, 90 ngày và không huấn luyện lại. Không đổi giá trị hay quy tắc chọn nào.
 
 1. **Lỗi chỉ hỏng khi phục vụ** (phép thử 2): lúc so, bản hỏng giống hệt bản gốc nên hòa điểm, và điều kiện "phải tốt hơn" sẽ không bao giờ đề xuất nó. Phép thử vì vậy coi như bản này đã qua bước so. Hệ quả: khi không có shadow, nhóm này luôn lọt qua 100%, theo đúng cách đặt bài toán. Shadow là bước duy nhất chạy mô hình thật trên dữ liệu thật trước khi thay, nên phép thử đo shadow **bắt được bao nhiêu và cần bao lâu**, không chứng minh lỗi loại này hay xảy ra.
 2. **"Dữ liệu vào trễ một ngày"** được mô phỏng bằng cách phục vụ dự báo của ngày hôm trước.
