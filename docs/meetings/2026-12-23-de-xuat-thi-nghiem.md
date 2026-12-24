@@ -33,7 +33,7 @@ Nhóm phát lại dữ liệu cũ theo từng ngày. Mỗi quy trình chỉ th�
 | Bước | Học từ | Chấm trên |
 |---|---|---|
 | 1. Chọn biến cho từng mô hình | 2016 | 2017 |
-| 2. Chọn các mô hình đưa vào danh sách | 2016–2017 | 2018 |
+| 2. Chấm mọi mô hình, chọn mô hình khởi đầu | 2016–2017 | 2018 |
 | 3. Chọn nhịp huấn luyện lại và các ngưỡng | 2016–2017, rồi cuốn chiếu | 2018 |
 | **4. So sánh cuối cùng, mọi thứ đã khóa** | Mọi dữ liệu trước từng ngày | **2019** |
 
@@ -44,18 +44,12 @@ Nhóm phát lại dữ liệu cũ theo từng ngày. Mỗi quy trình chỉ th�
 
 ### Danh sách mô hình
 
-Lấy mô hình có pinball thấp nhất năm 2018 của **mỗi nhóm**:
+**Mọi mô hình đều vào danh sách, không loại mô hình nào trước:** Ridge, Lasso, ElasticNet, hồi quy phân vị, HistGBDT, XGBoost và LightGBM. Trung bình 7 ngày cũng được chấm để làm mốc.
 
-| Nhóm | Các mô hình được so |
-|---|---|
-| Tuyến tính | Ridge, Lasso, ElasticNet |
-| Hồi quy phân vị | Hồi quy phân vị tuyến tính |
-| Cây | HistGBDT, XGBoost, LightGBM |
-| Mốc đơn giản | Trung bình 7 ngày |
+- Năm 2018, mọi mô hình được chấm để chọn mô hình khởi đầu chung của ba chính sách: mô hình có pinball thấp nhất.
+- Khi vận hành, **chỉ mô hình đang dùng dự báo mỗi ngày**. Các mô hình khác chỉ chạy khi cảnh báo mở bước đề xuất. Khi đó cả danh sách được kiểm tra trên những ngày gần đây chưa dùng để huấn luyện, nên không mô hình nào bị bỏ qua.
 
-Đổi mô hình chỉ có ích khi các mô hình sai theo cách khác nhau. Theo kết quả 2018 đã có, sai số 28 ngày của Ridge, Lasso và ElasticNet gần như trùng nhau (tương quan khoảng 1,0), nên giữ cả ba không thêm lựa chọn. Nhóm cây khác hơn (khoảng 0,91).
-
-Cách này có thể đưa vào một mô hình kém hơn tính trung bình cả năm. Quality gate và shadow phải chặn nó khi nó không tốt hơn mô hình đang dùng. Mô hình khởi đầu chung của cả ba chính sách là mô hình có pinball thấp nhất trong danh sách.
+Ridge, Lasso và ElasticNet có thể cho kết quả gần như nhau: năm 2018, sai số 28 ngày của chúng tương quan khoảng 1,0. Đổi giữa ba mô hình này có thể không thay đổi gì đáng kể.
 
 ### Quy tắc chọn
 
