@@ -83,3 +83,7 @@ Thời gian chờ, số lần thử lại và mốc báo trễ không ảnh hư�
 16. **Nhiều phép so.** Có 36 phép so có thể làm đổi một giá trị: 27 của mô hình cây, 2 của ngày thiếu, 7 của cảnh báo. Quy tắc 95% giữ nguyên, nên vài mức có thể thắng do ngẫu nhiên. Bảng kết quả phải ghi câu này cạnh kết luận, và ghi riêng số phép so dự định, đã tính và không tính được của từng nhóm.
 17. **I, năm 2017 là nhìn lại.** Mô hình được chọn trên 2017 và các mức vận hành được chọn trên 2018, nên kết quả của 2017 không phải kết quả hệ thống đã có thể đạt được lúc đó.
 18. **Bổ sung cho điểm 7.** Nhóm biến trễ 7, 14, 28 ngày không được mô hình nào chọn với thông số bước 1 đang dùng. Khi thử lại bước 1 bằng thông số đã dò, hồi quy phân vị (mô hình khởi đầu) có chọn nhóm này; trung bình bảy mô hình không tốt hơn rõ ràng (3,7056 so với 3,7032) nên lựa chọn cũ được giữ. Vì vậy phải viết là "không ảnh hưởng với bộ biến đang dùng", không viết là biến trễ dài vô ích.
+
+**24/12/2026, sau lần chạy đầu trên dữ liệu thật, trước khi chạy phép so ở điểm 19.**
+
+19. **K, `min_child_weight` của XGBoost.** Mức đang dùng (5) được giữ nhưng đứng đầu danh sách 5, 10, 20, 40, nên theo phần K phải thử tiếp. Thêm 2 và 1, cùng quy tắc với G.1. Dừng ở 1 vì đây là mức mặc định của thư viện; thử trên dữ liệu tự tạo thì mức 0 và mức 1 cho dự báo giống hệt nhau. Số phép so có thể làm đổi một giá trị tăng từ 36 lên 38. Lúc viết đã thấy: 10, 20 và 40 không tốt hơn 5 rõ ràng.
