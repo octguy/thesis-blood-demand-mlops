@@ -157,7 +157,7 @@ def one_night(config: Path, day: pd.Timestamp, arrived: pd.Timestamp | None = No
         ctx = flows._load.fn(str(config), before=day, arrived=day - pd.Timedelta(days=1) if arrived is None else arrived)
         flows.night.fn(ctx, str(day.date()))
     except BaseException:  # also when the file could not be read: the night has to read again
-        received.give_up(config.parent / f"{read(config)['store_name']}.db", day)
+        received.give_up(config.parent / f"{read(config)['store_name']}.db")
         raise
     finally:
         if ctx:

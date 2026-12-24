@@ -762,7 +762,7 @@ from bloodcast.dashboard import PALETTE, _render_planning_view
 rows = pd.DataFrame({"date": pd.date_range("2018-12-02", periods=29), "actual": [120] + [70] * 16 + [40] + [109] * 11, "forecast": 69.0,
                      "lower": 50.0, "upper": 90.0, "served_lower": 43.9, "served_upper": 108.6})
 latest = {"target_date": "2018-12-31", "lower": 60, "forecast": 75.1, "upper": 90}
-_render_planning_view("prod", {"run_mode": "demo"}, latest, rows, pd.DataFrame(), c=PALETTE["light"], unit="đv")
+_render_planning_view("prod", {"run_mode": "demo"}, latest, rows, c=PALETTE["light"], unit="đv")
 """
 
 
@@ -775,7 +775,7 @@ def test_the_page_offers_the_ledger_csv_once_and_repeats_no_metric():
     assert [b.proto.label for b in app.get("download_button")] == ["Tải CSV"]
     assert len(app.dataframe) >= 1
     labels = [m.label for m in app.metric]
-    assert labels == ["Dự báo trung vị", "Khoảng dự báo", "Sai số tuyệt đối TB (28 ngày)", "Vượt cận trên", "Dưới cận dưới"]
+    assert labels == ["Dự báo trung vị", "Khoảng dự báo", "Sai số trung bình", "Cao hơn khoảng"]
     text = " ".join(str(c.value) for c in app.caption)
     assert "Độ rộng" not in text and "gần nhất" in text  # the same-weekday mean is kept
 

@@ -12,6 +12,7 @@ from test_policies import FIRST, LEVELS, RULES, START, day, demand, empty_mlflow
 from bloodcast.features import build_features
 from bloodcast.ops import entry, policies, received
 from bloodcast.ops.daily import _demand_frame, bootstrap, load_context, run_day
+from bloodcast.ops.store import Store, reported_days
 from bloodcast.sources import SourceData, load
 from bloodcast.validate import DataValidationError, validate
 
@@ -42,13 +43,13 @@ def evenings(make, tmp_path, monkeypatch):  # noqa: F811
             try:
                 ctx = flows._load.fn(path, before=day(n), arrived=arrived)
             except BaseException:
-                received.give_up(tmp_path / name / f"{name}.db", day(n))
+                received.give_up(tmp_path / name / f"{name}.db")
                 raise
             ctx.defer_outcomes = True
             try:
                 return flows.night.fn(ctx, str(day(n).date()))["forecasts"]["champion"]
             except BaseException:
-                received.give_up(ctx.store.path, day(n))
+                received.give_up(ctx.store.path)
                 raise
             finally:
                 ctx.store.close()
@@ -60,8 +61,6 @@ def evenings(make, tmp_path, monkeypatch):  # noqa: F811
 
 
 def rows(run, sql):
-    from bloodcast.ops.store import Store
-
     store = Store(run.db, readonly=True)
     try:
         return store.query(sql)
@@ -132,7 +131,9 @@ def test_an_unusual_value_confirmed_while_typing_is_not_asked_about_again(evenin
     y = demand(LAST)
     run = evenings("scheduled", y, "t")
     run(0), run(1)
-    entry.save(run.path, day(1).date(), 0, 9999, by="lan", reason="late_paper", confirmed=True)
+    with pytest.raises(entry.NeedsConfirmation) as asked:
+        entry.save(run.path, day(1).date(), 0, 9999, by="lan", reason="late_paper")
+    entry.save(run.path, day(1).date(), 0, 9999, by="lan", reason="late_paper", confirmed=asked.value.key)
     run(2)
     assert len(rows(run, "SELECT * FROM model_events WHERE event = 'value_confirmed'")) == 1
 
@@ -243,7 +244,7 @@ def test_a_day_marked_unknown_can_get_its_number_later(arriving):
     run(0), run(1)
     entry.save(run.path, day(1).date(), unknown=True, by="lan")
     run(2), run(3)
-    entry.save(run.path, day(1).date(), 0, int(y.loc[day(1)]), by="lan", confirmed=True)
+    entry.save(run.path, day(1).date(), 0, int(y.loc[day(1)]), by="lan")
     shown = run(4)
     received_, = rows(run, "SELECT late_days, changed_days FROM data_versions WHERE forecast_date = '2018-06-05'")
     assert json.loads(received_["late_days"]) == ["2018-06-02"] and rows(run, "SELECT y FROM actuals WHERE date = '2018-06-02'") == [{"y": float(y.loc[day(1)])}]
@@ -256,8 +257,15 @@ def test_a_number_that_is_marked_unknown_again_stops_nothing(arriving):
     for n in range(3):
         run(n)
     entry.save(run.path, day(1).date(), unknown=True, by="lan", reason="unreliable")
+    seen = "SELECT * FROM monitoring WHERE date = '2018-06-02'"
+    before = rows(run, seen)
     run(3)
     assert said_unknown(run) == ["2018-06-02"]
+    # The number is in no reported error any more. What the night saw then stays.
+    assert rows(run, "SELECT * FROM actuals WHERE date = '2018-06-02'") == [] and before == rows(run, seen) != []
+    store = Store(run.db, readonly=True)
+    assert [r["date"] for r in reported_days(store)] == ["2018-06-01", "2018-06-03"]
+    store.conn.close()
 
 
 @pytest.mark.parametrize("first", ["later row", "unusual value"])

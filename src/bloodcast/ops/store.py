@@ -352,6 +352,14 @@ SIDECARS = ("-wal", "-shm", "-journal")
 RESTORE_NEW, RESTORE_OLD = ".restore-new", ".restore-old"
 
 
+def target_coverage(state: dict) -> float | None:
+    """The share of days the interval aims at, as stored; else from the stored quantiles; else unknown."""
+    if state.get("nominal_coverage") is not None:
+        return float(state["nominal_coverage"])
+    quantiles = state.get("quantiles")
+    return round(float(quantiles[-1]) - float(quantiles[0]), 4) if quantiles else None
+
+
 def reported_days(store, days: int | None = None) -> list[dict]:
     """The error to report for each day, oldest first: the champion forecast that was issued against the latest value
     received for that day. `scored` says how the day got its value:

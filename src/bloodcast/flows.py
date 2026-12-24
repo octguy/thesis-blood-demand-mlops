@@ -35,6 +35,7 @@ import contextlib
 import csv
 import hashlib
 import json
+import logging
 import os
 import sqlite3
 import subprocess
@@ -68,6 +69,8 @@ from .tracking import environment_snapshot, prune_inference_traces
 @task(cache_policy=NO_CACHE)
 def _load(config: str, reset: bool = False, before=None, arrived=None):
     """`before`: with `daily_feed: true`, first bring in every day before this one. Without it, use what is there.
+    Without `before`, for a store already started: every day before its next forecast, so that what was repaired since a
+    night stopped counts at once. No night runs then, so one that read its data and died is given up first.
     `arrived`: the newest day that can be in the file by now. Policies B and C stop on a later row. Not known in a
     replay, whose file already holds the whole year."""
     ops = yaml.safe_load(Path(config).read_text(encoding="utf-8"))
@@ -77,9 +80,18 @@ def _load(config: str, reset: bool = False, before=None, arrived=None):
     path = received.folder(store) / "received.csv"
     if arrived is not None and received.asks(ops):
         received.refuse_later(source, arrived)
-    if before is not None or not path.exists():
-        received.receive(source, path, ops["simulation"]["start"] if before is None else before,
-                         night=before is not None and not reset, restart=reset)
+    if before is not None:
+        received.receive(source, path, before, night=not reset, restart=reset)
+    elif (following := received.next_night(store)) is not None:
+        received.give_up(store)
+        try:
+            received.receive(source, path, following)
+        except ValueError:  # an unreadable source stops the night, not the start of the services
+            if not path.exists():
+                raise
+            logging.getLogger("bloodcast.night").exception("The source cannot be read: starting with the data of the last night")
+    elif not path.exists():
+        received.receive(source, path, ops["simulation"]["start"])
     return load_context(config, reset=reset, source_path=path)
 
 
@@ -201,13 +213,14 @@ def current_release(config: str) -> dict:
     }
 
 
-def _release_gate(ctx, state: dict, config: str, bootstrapping: bool = False) -> None:
+def _release_gate(ctx, state: dict, config: str, bootstrapping: bool = False, starting: bool = False) -> None:
     """Record the release on the first night, refuse to go on when it changed in a way nobody decided.
 
     A new commit with the same configuration and data is a normal release and is recorded. New days, also late ones,
     are the same data grown. A different configuration, or a past day that was changed or removed, needs a deliberate, recorded decision: BLOODCAST_RELEASE_NOTE (./demo up --release "...").
     An image built from uncommitted changes is refused unless BLOODCAST_ALLOW_DIRTY=1 (rehearsal from a working tree).
     BLOODCAST_DEVELOPMENT_MODE=1 refuses nothing; the change is still recorded (development.py).
+    `starting`: the services start. Past days that changed are left to the next night, which stops on them.
     """
     now = current_release(config)
     now["data_sha256"] = ctx.identity["data_sha256"]
@@ -222,6 +235,8 @@ def _release_gate(ctx, state: dict, config: str, bootstrapping: bool = False) ->
         stored = {("config_bundle_sha256" if k == "config_sha256" else k): v for k, v in stored.items()}
     note = os.environ.get("BLOODCAST_RELEASE_NOTE", "").strip()
     past = ""
+    if starting and stored is not None and not note:
+        now["data_sha256"] = stored["data_sha256"]
     if stored is not None and stored["data_sha256"] != now["data_sha256"]:
         found = received.changes(ctx.store, received.day_digests(ctx.data))
         if found is None:
@@ -270,7 +285,7 @@ def bootstrap_flow(
         if st:
             ctx = _load(config)
             try:
-                _release_gate(ctx, st, config)
+                _release_gate(ctx, st, config, starting=bool(ops.get("daily_feed")))
             finally:
                 ctx.store.close()
             log.info(
@@ -393,7 +408,7 @@ def nightly_flow(
                 _release_gate(ctx, ctx.store.get_state(), config)
                 results.append(night(ctx, str(d.date())))
             except Exception:
-                received.give_up(ctx.store.path, d)
+                received.give_up(ctx.store.path)
                 with contextlib.suppress(sqlite3.ProgrammingError):  # closed already when the data could not be read
                     ctx.store.close()
                 raise
