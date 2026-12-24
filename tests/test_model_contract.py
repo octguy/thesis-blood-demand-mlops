@@ -49,6 +49,15 @@ def test_named_contract_requires_approval_and_preserves_legacy_specs():
     }
     for kind in ("residual_quantile", "seasonal_naive", "ets"):
         validate_candidate({"kind": kind}, [])
+    validate_candidate(
+        {"kind": "lightgbm", "columns": ["dev_lag_1"], "target_anchor": "level_90", "status": "approved"},
+        ["dev_lag_1", "level_90"],
+    )
+    with pytest.raises(ValueError, match="target_anchor"):
+        validate_candidate(
+            {"kind": "lightgbm", "columns": ["dev_lag_1"], "target_anchor": "missing", "status": "approved"},
+            ["dev_lag_1"],
+        )
 
 
 @pytest.mark.parametrize(

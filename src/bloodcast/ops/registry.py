@@ -31,10 +31,11 @@ from ..tracking import runtime, trace_work
 
 def _split_usage(model) -> dict:
     """Count distinct inputs used in fitted trees, separate from the serving schema."""
+    inner = getattr(model, "inner", model)
     used = set()
     counts = {}
     for q, member in zip(
-        getattr(model, "quantiles", []), getattr(model, "members", [])
+        getattr(inner, "quantiles", []), getattr(inner, "members", [])
     ):
         if not isinstance(member, GradientBoostingModel):
             return {}
@@ -61,7 +62,7 @@ def _split_usage(model) -> dict:
     return {
         **counts,
         "n_split_features": len(used),
-        "unused_in_splits": ",".join(sorted(set(model.required_columns) - used))
+        "unused_in_splits": ",".join(sorted(set(inner.required_columns) - used))
         or "(none)",
     }
 
@@ -160,6 +161,7 @@ class Registry:
                     "quantiles": ",".join(str(q) for q in spec.get("quantiles", [])),
                     **{f"hp_{k}": v for k, v in (inner.get("params") or {}).items()},
                     **({"lookback_days": spec["lookback_days"]} if "lookback_days" in spec else {}),
+                    **({"target_anchor": spec["target_anchor"]} if spec.get("target_anchor") else {}),
                 }
             )
             with trace_work("operational training", enabled=self.trace_enabled, run_id=run.info.run_id):

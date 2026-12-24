@@ -54,3 +54,8 @@ def validate_candidate(spec: dict, available, *, preview: bool = False) -> None:
         raise ValueError(
             f"Invalid candidate columns (target or unavailable): {invalid}"
         )
+    anchor = spec.get("target_anchor")
+    if anchor is not None and (
+        not isinstance(anchor, str) or not anchor.strip() or anchor == "y" or anchor not in available
+    ):
+        raise ValueError(f"Invalid candidate target_anchor: {anchor!r}")
