@@ -89,8 +89,8 @@ Tìm thấy khi so các tài liệu với nhau. Cột cuối là kết quả ki�
 | GT17 | Khoảng 80% (phân vị 0,1; 0,5; 0,9) | Đủ số ngày ở mỗi đuôi | **Chưa so** | Sửa lý do (M1). Mức người dùng cần phải hỏi bệnh viện |
 | GT18 | Mô hình Ridge | Pinball thấp nhất năm 2018 | Bảy mô hình và hai mô hình cơ sở | Chọn và chấm trên cùng năm. Năm 2019 gradient boosting cũ tốt hơn |
 | GT19 | Hai biến: tổng 7 ngày trước, ngày lễ rơi vào ngày làm việc | Quy trình chọn biến | Danh sách biến đầy đủ; thêm nhu cầu hôm trước: 3,861 | Như GT18 |
-| GT20 | Khoảng lấy từ 365 phần dư gần nhất | **Không thấy ghi** | **Chưa so** | Lý do và phép so |
-| GT21 | Mức phạt Ridge: 31 giá trị từ 0,001 đến 100, chia 5 lần | **Không thấy ghi** | **Chưa so** | Giá trị được chọn có nằm sát biên không |
+| GT20 | Khoảng lấy từ 365 phần dư gần nhất | **Không thấy ghi** | So thăm dò ngày 24/12, mục 3.8 | Lý do và phép so |
+| GT21 | Mức phạt Ridge: 31 giá trị từ 0,001 đến 100, chia 5 lần | **Không thấy ghi** | So thăm dò ngày 24/12, mục 3.8 | Giá trị được chọn có nằm sát biên không |
 | GT22 | Hiệu chỉnh khoảng: 56 ngày, γ = 0 | Độ phủ gần 80% hơn | Lưới năm cửa sổ và năm giá trị γ, cùng phương án không hiệu chỉnh | Không giảm pinball (3,990 so với 3,984): theo định nghĩa ở mục 1 thì chưa có lợi |
 | GT23 | Điền ngày thiếu bằng cùng thứ tuần trước | Không kém cách tốt nhất quá 1% | Trung vị bốn tuần và ngày hôm trước: pinball tăng 0,16%; 0,07%; 0,50% | Trung vị bốn tuần tốt hơn một ít |
 | GT42 | Ba mô hình cây: tốc độ học 0,05; L2 bằng 5; tối đa 7 lá; 100 hoặc 300 vòng | Đặt cố định | **Chưa so** | Ridge có dò mức phạt còn mô hình cây thì không, nên phép so ở GT18 có thể chưa công bằng |
@@ -240,6 +240,9 @@ Kể cả khi bị bỏ. Mỗi mục sẽ có một hồ sơ gồm: đã thử g
 | Hiệu chỉnh khoảng thích nghi (γ > 0) | Không tốt hơn | DS11 |
 | Shadow 28 và 42 ngày | Đúng hướng nhiều hơn một ít, chậm hơn | GT10 |
 | Xét lại khi cảnh báo còn mở | Chưa đủ dữ liệu để biết | GT4 |
+| Đổi loại mô hình khi có cảnh báo | Thử nhanh 2018, chưa có gate và shadow. Bắt đầu từ Ridge: 3,981 so với 3,976 khi không đổi. Từ LightGBM: 4,041 so với 4,273, khoảng tin cậy vẫn chứa 0 | Thăm dò 24/12 |
+| Đổi loại mô hình theo lịch | Cùng phép thử. Mỗi 90 ngày: gần bằng cách theo cảnh báo. Mỗi 7 ngày, bắt đầu từ Ridge: đổi 5–18 lần, pinball cao hơn 0,12–0,26, chưa rõ về thống kê | Thăm dò 24/12 |
+| Vừa theo cảnh báo vừa theo lịch 90 ngày | Cùng phép thử: không tốt hơn chỉ theo cảnh báo | Thăm dò 24/12 |
 
 ## 10. Phạm vi
 
@@ -247,3 +250,4 @@ Kể cả khi bị bỏ. Mỗi mục sẽ có một hồ sơ gồm: đã thử g
 - **Không gồm:** mọi dữ liệu và kết quả của bệnh viện; số trang, phiên bản phần mềm, cổng mạng, mã băm, ngày họp.
 - **Cách rà:** một chương trình lấy 991 số thập phân trong tài liệu và so với danh sách này cùng các bảng được dẫn ở đây. Có 67 số không khớp trực tiếp; đã xem từng số, thêm vào danh sách hoặc xác nhận chúng thuộc một nhóm đã có. Số nguyên chỉ được rà bằng mắt, nên vẫn có thể sót.
 - **Ảnh chụp màn hình** chưa được đọc từng số.
+- **"Đề xuất 23/12"** trong các bảng trên là bản ở commit `91e6a29`. Bản viết lại sau đó không còn dùng GT31, GT32 và số ở DS17.
