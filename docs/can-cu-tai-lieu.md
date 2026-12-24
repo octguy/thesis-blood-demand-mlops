@@ -24,14 +24,13 @@ Bài viết về giá trị P; nhóm dùng cho khoảng tin cậy lấy từ cù
 | Hệ số $\gamma$ | Gibbs và Candès 2021, arXiv 2106.00170, tr. 4 | Dùng 0,005 vì thấy đủ ổn định trên dữ liệu của họ | Là lựa chọn cho dữ liệu của họ |
 | Hệ số $\gamma$ | Zaffran 2022, arXiv 2202.07282, tr. 7–8 | Kết quả tốt "with a well chosen γ"; đã thử 0,01 và 0,05 | Phải chọn theo dữ liệu |
 | Cửa sổ là bội số của 7 ngày | Li và Yu 2024, arXiv 2408.02830, mục 7 | Chạy trọn tuần là "a common practice" | Là thông lệ, bài không thử |
-| Độ dài khối tự động | Patton, Politis và White 2009, bản thảo, tr. 1–4 | Độ dài khối ước lượng bằng 90–110% mức tối ưu trong mô phỏng | Phải tính trên chuỗi của nhóm |
+| Độ dài khối tự động | Politis và White 2004, tr. 59–62; Patton, Politis và White 2009, bản thảo, tr. 1–4 | Độ dài khối ước lượng bằng 90–110% mức tối ưu trong mô phỏng | Phải tính trên chuỗi của nhóm |
 
 ## Hai điều tài liệu cho thấy nhóm phải sửa cách nói
 
-1. **Bản sửa năm 2009 không đổi công thức nhóm dùng.** Nó chỉ sửa hằng số của stationary bootstrap. Công thức cho circular bootstrap trong bài năm 2004 giữ nguyên. Bảng 1 và 3 của bản sửa được dùng để kiểm tra code.
+1. **Nhóm dùng moving-block bootstrap**, không phải circular bootstrap như bản đầu của tài liệu này viết: các khối chồng nhau, dài cố định, không nối cuối năm với đầu năm. Đây là cách code đã làm từ đầu, và cũng là cách MacKinnon dẫn ở trên. Politis và White 2004 (tr. 61 của tạp chí) nói độ dài khối tối ưu của circular bootstrap cũng dùng được cho moving-block. Bản sửa năm 2009 chỉ sửa hằng số của stationary bootstrap, nên công thức này giữ nguyên.
 2. **Cửa sổ so mô hình 28 ngày ngắn hơn mức tốt nhất trong tài liệu gần nhất với đề tài** (12 tuần). Vì vậy phép so D.3 phải thêm mức 84 ngày.
 
 ## Chưa đọc được, không được trích
 
-- Politis và White 2004 (bản gốc của công thức độ dài khối): mới đọc bản sửa 2009.
 - Lahiri 1999: chỉ biết qua MacKinnon 2007.

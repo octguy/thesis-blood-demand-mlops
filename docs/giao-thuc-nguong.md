@@ -113,3 +113,4 @@ Các cảnh báo chỉ để báo cho người (sai số gấp 1,5 lần, độ 
 11. **Bằng nhau** nghĩa là lệch không quá sai số làm tròn của máy tính, không phải trùng từng bit.
 12. **"Dữ liệu vào trễ một ngày"** cho ngày 01/01/2018 cần dự báo của ngày 31/12/2017. Đoạn khởi động được dùng cho đúng một giá trị này; việc xét bản hỏng là "kém" tính từ 02/01/2018.
 13. **Lỗi "quên cộng mức nền"** làm dự báo gần bằng 0 và luôn lọt qua khi không có shadow, nên có thể thổi phồng tỷ lệ gộp. Quyết định về shadow phải được báo cả khi bỏ lỗi này; nếu lựa chọn đổi thì ghi rõ.
+14. Điểm 12 áp dụng cho **mọi** bản hỏng, để tất cả được xét trên cùng những ngày.

@@ -77,9 +77,18 @@ A, B, C chạy trước. Nếu có giá trị phải đổi, các bước phụ 
 Các thay đổi dưới đây được ghi trước khi chạy bất kỳ phép so nào, sau khi đọc [tài liệu](can-cu-tai-lieu.md).
 
 1. **D.3, cửa sổ so mô hình:** thêm mức 84 ngày. Turkulainen 2022 thấy 12 tuần là tốt nhất trong các mức họ thử, nên không thử mức này là thiếu.
-2. **E.1:** bản sửa 2009 chỉ sửa hằng số của stationary bootstrap. Nhóm dùng circular bootstrap nên công thức năm 2004 giữ nguyên; code được kiểm tra với Bảng 1 và 3 của bản sửa.
+2. **E.1:** nhóm dùng moving-block bootstrap (khối chồng nhau, không nối cuối với đầu). Công thức độ dài khối của Politis và White (2004) cho circular bootstrap cũng dùng cho moving-block; bản sửa 2009 không đổi nó. Code được kiểm tra với Bảng 1 và 3 của bản sửa. Độ trễ dùng để ước lượng theo cách của hai gói đã công bố (`np` trong R, `arch` trong Python); hiểu sát chữ của bài 2004 thì nhỏ hơn một ngày trễ.
 3. **A.2, số ngày tối thiểu:** giá trị này chỉ quyết định ngày bắt đầu huấn luyện. Vì vậy mỗi mức được huấn luyện từ ngày sớm nhất nó cho phép; mọi phép so khác dùng chung một ngày bắt đầu.
 4. **E.3, khoảng cách các mốc:** khi đổi khoảng cách, khối vẫn trải 42 ngày (6 mốc cách nhau 7 ngày), vì các mốc gần nhau dùng chung những ngày sau đó.
 5. **D.2, mức cảnh báo tương đương:** dùng công thức chính xác cho 28 ngày độc lập thay cho mô phỏng 4.000 năm.
 6. **D.3, cửa sổ 84 ngày:** đầu năm 2018 có 56 ngày chưa đủ cửa sổ nên chưa được so. Đoạn khởi động năm 2017 chỉ dành cho chỉnh khoảng. Mọi mức vẫn chấm trên đủ 365 ngày.
 7. **F.1, "mức thường gặp"** là mức nền 90 ngày, tính từ các ngày trước đó.
+
+**24/12/2026, sau lần rà soát độc lập, vẫn trước khi chạy phép so nào.**
+
+8. **D.2:** chỉ xét những mức cảnh báo cao hơn số ngày vượt cận trên theo lý thuyết (10% số ngày của cửa sổ). Dưới mức đó cảnh báo mở gần như thường trực.
+9. **E.1 và E.2** lặp lại cả quyết định về shadow khi bỏ lỗi "quên cộng mức nền" và kết luận độ nhạy của cảnh báo với khoảng cách 14 ngày.
+10. **"Bằng nhau"** nghĩa là lệch không quá 3,6e-12 lần giá trị: khoảng 400 ngày cộng dồn, sai số mỗi ngày tối đa 40 bước làm tròn của máy, nhân 2,2e-16. Mức cũ 1,5e-8 không có phép tính nào đứng sau.
+11. **F.1:** xét mọi ngày đã có mức nền, kể cả những ngày chưa đủ biến cho mô hình.
+12. **F.2:** ngày thật có nhu cầu bằng 0 thì đổi dấu hay thêm số 0 không tạo ra lỗi nào, nên không tính là lỗi đã đưa vào.
+13. **F.3:** nếu thiếu ngày ở một trong hai cách tính, hoặc không mức nào nằm giữa hai giới hạn, thì phép kiểm tra **không đạt**; không giữ mức cũ.
