@@ -79,6 +79,43 @@ def test_a_seed_rests_on_the_table_of_the_seeds():
         assert decisions.problems(configs, registry) == [f"{file}: {path} does not rest on seeds.csv alone"]
 
 
+@pytest.mark.parametrize("file, path, row", [
+    ("thesis_study.yaml", "models.hist_gbdt.base.params.min_samples_leaf", {"value": "lightgbm_min_child_samples"}),
+    ("thesis_study.yaml", "models.xgboost.grid.max_leaves", {"value": "lightgbm_num_leaves", "option": "num_leaves=7"}),
+    ("policy_study.yaml", "fill_from_days_before", {"value": "missing_day"}),
+    ("ops_zenodo_prod2019.yaml", "monitoring.rules.psi_warning", {"value": "alert_psi_critical"}),
+    ("code", "equal weights of the three quantiles", {"value": "schedule_start"}),
+])
+def test_a_row_about_another_value_of_the_extra_study_is_no_basis(tmp_path, file, path, row):
+    """The rows exist in the table made here, so only the name of the value is wrong."""
+    _, registry = real()
+    entry = copy.deepcopy(registry[file][path])
+    entry["source"]["row"] = {**entry["source"]["row"], **row}
+    table = tmp_path / entry["source"]["file"]
+    table.parent.mkdir(parents=True)
+    table.write_text(",".join(entry["source"]["row"]) + "\n" + ",".join(f'"{x}"' for x in entry["source"]["row"].values()) + "\n")
+    assert decisions.basis_problems(f"{file}: {path}", entry, False, tmp_path) == [f"{file}: {path}: the rows named compare {row['value']}"]
+
+
+def test_the_level_of_an_alert_is_the_one_that_was_compared():
+    configs, registry = real()
+    configs["ops_zenodo_prod2019.yaml"]["monitoring.rules.lower_misses"] = registry["ops_zenodo_prod2019.yaml"]["monitoring.rules.lower_misses"]["value"] = 5
+    assert decisions.problems(configs, registry) == ["ops_zenodo_prod2019.yaml: monitoring.rules.lower_misses: the rows named are about [6], not about 5"]
+
+
+def test_no_effect_may_rest_on_a_test_that_exists(tmp_path):
+    (tmp_path / "test_x.py").write_text("def test_same():\n    pass\ndef helper():\n    pass\n")
+    find = lambda test, basis="no effect": decisions.problems(SETTINGS, with_entry(basis=basis, value=42, source={"test": test}, if_changed="No."), root=tmp_path)  # noqa: E731
+    assert find("test_x.py::test_same") == []
+    assert all(len(find(x)) == 1 for x in ("test_x.py::test_gone", "gone.py::test_same", "test_x.py", "test_x.py::helper")) and len(find("test_x.py::test_same", "comparison")) == 1
+
+
+def test_a_list_that_several_models_choose_from_is_checked_for_each(tmp_path):
+    (tmp_path / "made.yaml").write_text("a: 28\nb: 90\n")
+    registry = {**LISTED, "a.yaml": {**LISTED["a.yaml"], "windows": {"basis": "consequence", "source": [{"file": "made.yaml", "at": x} for x in "ab"]}}}
+    assert decisions.problems({"a.yaml": {**SETTINGS["a.yaml"], "windows": [7, 28, 90]}}, registry, root=tmp_path) == ["a.yaml: windows: 90 was chosen, at the end of the list [7, 28, 90]"]
+
+
 def test_a_list_with_mixed_evidence_is_made_of_its_parts(tmp_path):
     (tmp_path / "made.csv").write_text("option\n7\n")
     known = {"values": [7], "basis": "comparison", "source": {"file": "made.csv", "row": {"option": 7}}, "if_changed": "By 2%."}

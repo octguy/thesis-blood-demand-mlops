@@ -9,13 +9,15 @@ One entry per number, or per list of numbers, named by its place in the file (bo
 - comparison, no effect: source is {file, row}, or a list of them: the table with the results, from the root of the repository,
   and the cells {column: content} of the row of that value, so not of another option (see `row_values`). `value` repeats the number that was compared, so that changing
   the number fails until it is compared again. When basis_study.yaml compares the value under a name, the table of that name
-  must be among the sources. A comparison also has `if_changed`: one sentence that says how much the result moves.
+  must be among the sources. A row of an extra_*.csv table also names the value it compares (see `extra_names`).
+  A comparison also has `if_changed`: one sentence that says how much the result moves. "no effect" may rest on a test
+  instead, source {test: "<file>::<function>"}, which shows that the forecasts are the same with other values.
 - paper: source is {work, locator}, where the locator is the page or section that holds the conclusion.
 - consequence: source names what it follows from, and the note gives the calculation. Two kinds are checked here instead:
   - a copy: `copy_of: "<file>: <path>"` names the entry it repeats. The value must equal that one, or be a part of that list.
     The basis is then the one of the original, which must not be a copy itself.
-  - a list of values to choose from: `source: {file, at}` says where the chosen value is written. It must stand inside the
-    list (rule K of docs/giao-thuc-can-cu-bo-sung.md, see `place`), or `settled` says why no further value is needed.
+  - a list of values to choose from: `source: {file, at}`, or a list of them when several models choose from it, says where
+    the chosen value is written. It must stand inside the list (rule K of docs/giao-thuc-can-cu-bo-sung.md, see `place`), or `settled` says why no further value is needed.
 - open: nothing supports the value yet. The note may say which comparison is planned; a plan is not a basis.
 Constants that decide something but stand in the code are listed under `code:`, each with the file and the symbol that holds
 it, and its number as `value` when it is one. The check fails when the file no longer defines that symbol with that number; it
@@ -41,6 +43,7 @@ CONFIGS = ("thesis_study.yaml", "threshold_study.yaml", "basis_study.yaml", "pol
 # ones given there (resolve and write_config in tools/run_policy_study.py). The rest belongs to the sealed run of 2019.
 PARTS = {"ops_zenodo_prod2019.yaml": ("monitoring.psi_window_days", "monitoring.psi_bins", "monitoring.psi_reference_days", "monitoring.psi_every_days", "monitoring.rules.score_ratio_warning",
                                       "monitoring.rules.coverage_drop", "monitoring.rules.psi_warning", "monitoring.rules.psi_critical", "monitoring.rules.lower_misses")}
+EXTRA_NAMES = {"fill_from_days_before": "missing_day_fill", "missing_day.options": "missing_day_fill", "schedule_start.offset_days": "schedule_start", "equal weights of the three quantiles": "quantile_weights"}
 CODE = "code"  # the section of the registry for constants that are in no settings file
 ROW_KEYS = ("option", "defect", "draws", "seed", "cadence_days", "candidate")  # the column that says what a row of a result table is about
 SEEDS = (("thesis_study.yaml", "bootstrap.seed"), ("basis_study.yaml", "statistics.seeds"))  # other tables also have a column with seeds
@@ -111,7 +114,10 @@ def copy_problems(where: str, value, copy_of: str, values: dict, registry: dict)
 
 
 def list_problems(where: str, value, entry: dict, root: Path) -> list[str]:
-    source = entry["source"]
+    return [x for source in result_files(entry) for x in place_problems(where, value, entry, source, root)]
+
+
+def place_problems(where: str, value, entry: dict, source: dict, root: Path) -> list[str]:
     try:
         chosen = dig(load(root / source["file"]), source["at"])
         stands = place(chosen, value, entry.get("none", "first"), entry.get("smallest"))
@@ -129,6 +135,9 @@ def result_problems(where: str, value, entry: dict, root: Path) -> list[str]:
     """Is the value the one that was compared, and does each table hold the row that is named?"""
     if value is not None and entry.get("value") != value:
         return [f"{where} = {value}, but the comparison was made with {entry.get('value')}"]
+    if entry["basis"] == "no effect" and isinstance(entry.get("source"), dict) and "test" in entry["source"]:
+        file, _, name = entry["source"]["test"].partition("::")
+        return [] if name.startswith("test_") and (root / file).is_file() and name in symbols(root / file) else [f"{where} rests on a test that does not exist: {entry['source']['test']}"]
     out = []
     for source in result_files(entry):
         if not isinstance(source, dict) or not (root / str(source.get("file"))).is_file() or not source.get("row"):
@@ -140,8 +149,20 @@ def result_problems(where: str, value, entry: dict, root: Path) -> list[str]:
     return out or row_problems(where, entry)
 
 
+def extra_names(path: str) -> set[str]:
+    """What the extra basis study calls the value at this place of the settings."""
+    parts = path.split(".")
+    if parts[0] == "models":  # models.<model>.base.params.<parameter> and models.<model>.grid.<parameter>
+        return {f"{parts[1]}_{parts[-1]}{year}" for year in ("", "_2017", "_2018")}
+    if path.startswith("monitoring.rules."):
+        return {f"alert_{parts[-1]}"}
+    return {EXTRA_NAMES.get(path)}
+
+
 def row_values(path: str, value, row: dict) -> list:
     """The values that a row of a result table is about."""
+    if str(row.get("value")).startswith("alert_"):  # one level against doing without: it stands in the entry, not in the table
+        return [load(ROOT / "reports/thesis_study/basis/extra_verdicts.yaml")["values"][row["value"]]["current"]]
     key = next((k for k in ROW_KEYS if k in row), None)
     cell = row.get(key)
     if key == "candidate":  # a group of columns, such as dev_lag_7 and dev_lag_14
@@ -164,6 +185,10 @@ def row_problems(where: str, entry: dict) -> list[str]:
     path, value, sources = where.partition(": ")[2].split(" [")[0], entry.get("value"), result_files(entry)
     if path in NO_ROW:
         return [] if any(Path(s["file"]).name == NO_ROW[path] for s in sources) else [f"{where} does not rest on {NO_ROW[path]}, which was made with it"]
+    if other := [s["row"].get("value") for s in sources if Path(s["file"]).name.startswith("extra_") and s["row"].get("value") not in extra_names(path)]:
+        return [f"{where}: the rows named compare {', '.join(map(str, other))}"]
+    if value is None:  # a choice in the code that is no number
+        return []
     about = [x for s in sources for x in row_values(path, value, s["row"])]
     found = [any(same(str(x), a) for a in about) for x in (value if isinstance(value, list) else [value])]
     return [] if (any if ".grid." in path else all)(found) else [f"{where}: the rows named are about {about}, not about {value}"]
@@ -222,7 +247,7 @@ def problems(configs: dict[str, dict], registry: dict[str, dict], strict: bool =
                 continue
             if entry.get("basis") == "consequence" and path in values and entry.get("copy_of"):
                 out += copy_problems(where, values[path], entry["copy_of"], every, registry)
-            elif entry.get("basis") == "consequence" and path in values and isinstance(values[path], list) and isinstance(entry.get("source"), dict):
+            elif entry.get("basis") == "consequence" and path in values and isinstance(values[path], list) and all(isinstance(s, dict) for s in result_files(entry)):
                 out += list_problems(where, values[path], entry, root)
             else:
                 out += basis_problems(where, entry, strict, root, values.get(path))
