@@ -53,6 +53,7 @@ DATA = ROOT / "data/external/All16-19_feature+demand.csv"
 POINTER = ROOT / "data/external.dvc"
 HOLIDAYS = ROOT / "configs/holidays_cn.yaml"
 OUT = ROOT / "reports/thesis_study"
+ALL_HISTORY = 100_000  # more days than there are, so no error is left out
 LAST_ROW, LAST_DAY = 1096, pd.Timestamp("2018-12-31")
 FORECAST_CODE = [ROOT / "src/bloodcast" / f"{n}.py" for n in ("sources", "features", "models", "backtest")]
 
@@ -356,9 +357,9 @@ def at_edge(chosen: dict, grid: dict) -> list[str]:
     return [k for k, v in chosen.items() if len(grid[k]) > 2 and v in (min(grid[k]), max(grid[k]))]
 
 
-def average_spec(quantiles) -> dict:
+def average_spec(quantiles, lookback_days: int = 365) -> dict:
     """The simple yardstick: last week's daily average, plus the quantiles of its own past errors."""
-    return quantile_model_spec({"name": "ma7", "kind": "residual_quantile", "base": "moving_average_7", "lookback_days": 365}, quantiles)
+    return quantile_model_spec({"name": "ma7", "kind": "residual_quantile", "base": "moving_average_7", "lookback_days": lookback_days}, quantiles)
 
 
 def stage_models(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
@@ -430,7 +431,55 @@ def stage_models(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
     return selected
 
 
-STAGES = {"predictors": ("thesis-1-predictors", stage_predictors), "models": ("thesis-2-models", stage_models)}
+def stage_checks(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
+    """Checks added after stages 1 and 2 were seen (see "Thay đổi" in the protocol). They explain results and change no decision."""
+    q, tune, test, boot = cfg["quantiles"], cfg["predictors"], cfg["score"], cfg["bootstrap"]
+    pool_models = yaml.safe_load((OUT / "2_selected_models.yaml").read_text(encoding="utf-8"))["pool"]
+
+    def job(check, model, spec, cols, period, variant):
+        return {"name": f"{model} · {check} · {variant}", "model": model, "columns": cols, "spec": spec, "frame": frame.loc[: period["end"]], "start": period["start"],
+                "end": period["end"], "refit_days": cfg["development_refit_days"], "check": check, "variant": variant}
+
+    jobs = []
+    # 1. The residual models take their range from the last 365 errors; the others learn theirs from all history.
+    for m, v in pool_models.items():
+        base = cfg["models"][m]["base"]
+        jobs.append(job("range history", m, model_spec(m, base, v["columns"], q, v["params"]), v["columns"], test, "as locked"))
+        if "lookback_days" in base:
+            jobs.append(job("range history", m, model_spec(m, {**base, "lookback_days": ALL_HISTORY}, v["columns"], q, v["params"]), v["columns"], test, "all history"))
+    jobs += [job("range history", "ma7", average_spec(q), ["roll_mean_7"], test, "as locked"),
+             job("range history", "ma7", average_spec(q, ALL_HISTORY), ["roll_mean_7"], test, "all history")]
+    # 2. Predictors were judged before tuning. Judge them again, one at a time, with the tuned settings.
+    for m, v in pool_models.items():
+        for unit, extra in {"initial": [], **tune["candidates"]}.items():
+            cols = [*tune["initial"], *extra]
+            jobs.append(job("tuned predictors", m, model_spec(m, cfg["models"][m]["base"], cols, q, v["params"]), cols, tune, unit))
+
+    results = run_jobs(pool, book, jobs)
+    loss = {(j["check"], j["model"], j["variant"]): daily_loss(r["forecasts"], q) for j, r in zip(jobs, results)}
+    rows = []
+    for j, r in zip(jobs, results):
+        check, m, variant = j["check"], j["model"], j["variant"]
+        # positive = this trial is better than the reference
+        reference = {"range history": "as locked", "tuned predictors": "initial"}[check]
+        against = {} if variant == reference else compare(loss[check, m, reference], loss[check, m, variant], boot)
+        if check == "range history" and m != "ma7" and (variant == "all history" or "lookback_days" not in cfg["models"][m]["base"]):
+            # like with like: every range learned from all history
+            against |= {f"vs_ma7_{k}": x for k, x in compare(loss[check, "ma7", "all history"], loss[check, m, variant], boot).items()}
+            if m != "ridge":
+                against |= {f"vs_ridge_{k}": x for k, x in compare(loss[check, "ridge", "all history"], loss[check, m, variant], boot).items()}
+        metrics = score(r["forecasts"], q)
+        run_id = book.trial(j, r, metrics, against, {"stage": "checks", "check": check, "variant": variant, "outcome": "explains a result, decides nothing"})
+        rows.append({"check": check, "model": m, "variant": variant, **metrics, "run_id": run_id, **against})
+    table = pd.DataFrame(rows)
+    OUT.mkdir(parents=True, exist_ok=True)
+    table.to_csv(OUT / "checks_after_stage_2.csv", index=False, float_format="%.6f")
+    tried = table[(table["check"] == "tuned predictors") & (table["variant"] != "initial")]
+    helpful = [f"{m} + {v}" for m, v, low in zip(tried["model"], tried["variant"], tried["gain_low"]) if low > 0]
+    return {"trials": len(table), "candidates tried with tuned settings": len(tried), "interval above zero": helpful}
+
+
+STAGES = {"predictors": ("thesis-1-predictors", stage_predictors), "models": ("thesis-2-models", stage_models), "checks": ("thesis-checks", stage_checks)}
 
 
 def main():

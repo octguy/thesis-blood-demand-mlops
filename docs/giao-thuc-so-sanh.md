@@ -46,4 +46,11 @@ Không huấn luyện lại được báo kèm. Nếu nhịp được chọn kh�
 
 ## Thay đổi
 
-Chưa có.
+**24/12/2026, sau khi đã thấy kết quả bước 1 và bước 2.** Không quy tắc hay quyết định nào thay đổi. Phần này ghi những điều phần khóa chưa nói rõ và hai phép kiểm tra thêm.
+
+- **Cách tạo khoảng không giống nhau giữa các mô hình.** Ridge, Lasso, ElasticNet và trung bình 7 ngày lấy khoảng từ sai số của **365 ngày gần nhất** (`lookback_days: 365` trong tệp thông số). Hồi quy phân vị và ba mô hình cây học khoảng từ toàn bộ lịch sử.
+- **Kiểm tra thêm 1:** chấm lại năm 2018 khi các mô hình dùng 365 ngày chuyển sang dùng toàn bộ lịch sử.
+- **Kiểm tra thêm 2:** thử lại 14 ứng viên của bước 1 trên năm 2017 với thông số đã dò, vì bước 1 chọn biến trước khi dò thông số.
+- Hai phép kiểm tra này được nghĩ ra sau khi xem kết quả, nên chỉ dùng để giải thích. Kết quả nằm trong MLflow, thí nghiệm `thesis-checks`.
+- **Bộ biến trên năm 2018:** bước 1 không thêm biến nào, nên bộ biến đã chọn trùng với hai biến ban đầu và phép so trên năm 2018 không có gì để so.
+- **Lệnh chạy:** dòng ghi chú `--stage all` trong tệp thông số không dùng được. Chạy từng bước, ví dụ `--stage predictors`. Tệp thông số được giữ nguyên để mã băm của nó khớp với các lần chạy đã lưu.

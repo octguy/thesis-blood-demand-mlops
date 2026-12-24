@@ -141,3 +141,30 @@ def test_models_are_tuned_and_scored_on_different_years(tmp_path, monkeypatch):
     runs = book.client.search_runs([book.experiment_id])
     years = {(r.data.tags["step"], r.data.params["evaluate_from"][:4], r.data.params["evaluate_to"][:4]) for r in runs if r.data.tags["kind"] == "trial"}
     assert years == {("tuning on 2017", "2017", "2017"), ("score on 2018", "2018", "2018")}
+
+
+def test_checks_compare_like_with_like_and_leave_the_decisions_alone(tmp_path, monkeypatch):
+    monkeypatch.setattr(study, "OUT", tmp_path)
+    frame = toy(1096)
+    frame["y"] += np.linspace(0, 30, len(frame))  # rising demand, so older errors sit lower
+    frame["roll_mean_7"] = frame["y"].shift(1).rolling(7).mean()
+    frame = frame.dropna()
+    models = {m: {"base": CFG["models"][m]["base"]} for m in ("ridge", "quantile_regression")}
+    cfg = {**toy_cfg(), "models": models, "score": {"start": "2018-01-01", "end": "2018-03-31"}}
+    chosen = yaml.safe_dump({"pool": {m: {"columns": ["a", "b"], "params": {"alpha": 0.1}} for m in models}})
+    (tmp_path / "2_selected_models.yaml").write_text(chosen)
+    identity = {"commit": "c", "data_dvc_md5": "d" * 32, "data_sha256": "s", "code_sha256": "x", "features": {}}
+    book = study.Book(f"sqlite:///{tmp_path / 'm.db'}", "toy", identity, cfg, frame)
+    with ThreadPoolExecutor(1) as pool:
+        out = study.stage_checks(pool, book, cfg, frame)
+    table = pd.read_csv(tmp_path / "checks_after_stage_2.csv").set_index(["check", "model", "variant"])
+    assert len(table) == out["trials"] == 5 + 6 and out["candidates tried with tuned settings"] == 4
+    assert "ridge + signal" in out["interval above zero"] and "ridge + noise" not in out["interval above zero"]
+    full, locked = (table.loc[("range history", "ridge", v)] for v in ("all history", "as locked"))
+    assert full["bias"] < locked["bias"] and full["gain"] == pytest.approx(locked["pinball"] - full["pinball"], abs=2e-6)
+    yard = table.loc[("range history", "ma7", "all history"), "pinball"]
+    assert table.loc[("range history", "ma7", "all history"), "mean_width"] != table.loc[("range history", "ma7", "as locked"), "mean_width"]
+    assert full["vs_ma7_gain"] == pytest.approx(yard - full["pinball"], abs=2e-6)
+    assert np.isnan(locked["vs_ma7_gain"])  # models are only compared when their ranges use the same history
+    assert table.loc[("range history", "quantile_regression", "as locked"), "vs_ridge_gain"] == pytest.approx(full["pinball"] - table.loc[("range history", "quantile_regression", "as locked"), "pinball"], abs=2e-6)
+    assert (tmp_path / "2_selected_models.yaml").read_text() == chosen
