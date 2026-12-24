@@ -1,0 +1,64 @@
+"""Every number in the study settings must be listed with its basis."""
+
+import copy
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+import check_decisions as decisions  # noqa: E402
+
+SETTINGS = {"a.yaml": {"seed": 42, "on": True, "name": "level_90", "none": None, "dates": ["2017-01-01"], "windows": [7, 28], "mixed": ["none", 28], "groups": [[2], [2, 3]], "words": [["x"]], "deep": {"x": 0.5}, "rows": [{"k": 1}]}}
+OPEN = {"basis": "open", "source": None, "note": ""}
+LISTED = {"a.yaml": {p: OPEN for p in ("seed", "windows", "mixed", "groups", "deep.x", "rows[0].k")}}
+
+
+def with_entry(**entry):
+    registry = copy.deepcopy(LISTED)
+    registry["a.yaml"]["seed"] = entry
+    return registry
+
+
+def test_the_real_registry_is_complete():
+    configs = {name: decisions.load(decisions.REGISTRY.parent / name) for name in decisions.CONFIGS}
+    assert decisions.problems(configs, decisions.load(decisions.REGISTRY)) == []
+
+
+def test_numbers_and_lists_of_numbers_are_values_and_nothing_else_is():
+    assert decisions.numbers(SETTINGS["a.yaml"]) == {"seed": 42, "windows": [7, 28], "mixed": ["none", 28], "groups": [[2], [2, 3]], "deep.x": 0.5, "rows[0].k": 1}
+    assert decisions.problems(SETTINGS, LISTED) == []
+
+
+def test_a_value_without_an_entry_and_an_entry_without_a_value():
+    missing, extra = copy.deepcopy(LISTED), copy.deepcopy(LISTED)
+    del missing["a.yaml"]["deep.x"]
+    extra["a.yaml"]["gone"] = OPEN
+    assert decisions.problems(SETTINGS, missing) == ["a.yaml: deep.x = 0.5 has no entry"]
+    assert decisions.problems(SETTINGS, extra) == ["a.yaml: gone has an entry but no value"]
+    assert decisions.problems(SETTINGS, {**LISTED, "b.yaml": {}}) == ["b.yaml: not one of the checked files"]
+
+
+@pytest.mark.parametrize("bad, good, words", [
+    ({"basis": "comparison", "source": "gone.csv"}, {"basis": "comparison", "source": "made.csv"}, "does not exist"),
+    ({"basis": "no effect", "source": None}, {"basis": "no effect", "source": "made.csv"}, "does not exist"),
+    ({"basis": "paper", "source": {"work": "W (2020)"}}, {"basis": "paper", "source": {"work": "W (2020)", "locator": "p. 3"}}, "locator"),
+    ({"basis": "paper", "source": "W (2020)"}, {"basis": "paper", "source": {"work": "W (2020)", "locator": "section 2"}}, "locator"),
+    ({"basis": "consequence", "source": "windows"}, {"basis": "consequence", "source": "windows", "note": "sum"}, "calculation"),
+    ({"basis": "habit"}, OPEN, "unknown basis"),
+])
+def test_a_claimed_basis_must_exist(tmp_path, bad, good, words):
+    (tmp_path / "made.csv").write_text("x")
+    found = decisions.problems(SETTINGS, with_entry(**bad), root=tmp_path)
+    assert len(found) == 1 and words in found[0]
+    assert decisions.problems(SETTINGS, with_entry(**good), root=tmp_path) == []
+
+
+def test_strict_mode_fails_on_open_values(monkeypatch, capsys, tmp_path):
+    found = decisions.problems(SETTINGS, LISTED, strict=True)
+    assert len(found) == 6 and all(x.endswith("is still open") for x in found)
+    assert decisions.main([]) == 0 and "Every value has an entry." in capsys.readouterr().out
+    monkeypatch.setattr(decisions, "problems", lambda *a, **k: ["x is still open"] if a[2] else [])
+    assert decisions.main(["--strict"]) == 1 and decisions.main([]) == 0

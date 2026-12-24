@@ -1,0 +1,127 @@
+# Căn cứ của từng con số trong ba tệp cấu hình nghiên cứu (quy tắc: docs/giao-thuc-can-cu.md).
+# Mỗi con số, hoặc mỗi danh sách số, có một mục {basis, source, note}. basis: comparison | paper | consequence | no effect | open.
+# open = chưa có gì làm căn cứ. Phép so đã lên kế hoạch chưa phải là căn cứ; chỉ đổi basis khi đã có kết quả.
+# Kiểm tra: .venv/bin/python tools/check_decisions.py (thêm --strict để báo lỗi với mọi mục open).
+
+thesis_study.yaml:
+  "quantiles": {basis: open, source: null, note: "planned comparison in basis_study.yaml: interval_percent (outer two)"}
+  "development_refit_days": {basis: open, source: null, note: "planned comparison in basis_study.yaml: development_refit_days"}
+  "bootstrap.block_days": {basis: open, source: null, note: "planned comparison in basis_study.yaml: block_days"}
+  "bootstrap.sensitivity_block_days": {basis: open, source: null, note: ""}
+  "bootstrap.draws": {basis: open, source: null, note: "planned comparison in basis_study.yaml: draws"}
+  "bootstrap.seed": {basis: open, source: null, note: "planned comparison in basis_study.yaml: seeds"}
+  "features.lags": {basis: open, source: null, note: "planned comparison in basis_study.yaml: short_lags and medium_lags"}
+  "features.rolling_windows": {basis: open, source: null, note: "planned comparison in basis_study.yaml: recent_mean_days (the 7 only)"}
+  "features.rolling_sums": {basis: open, source: null, note: ""}
+  "features.level_window": {basis: open, source: null, note: "planned comparison in basis_study.yaml: level_window"}
+  "features.level_min_periods": {basis: open, source: null, note: "planned comparison in basis_study.yaml: level_min_periods"}
+  "features.holiday_window_days": {basis: open, source: null, note: ""}
+  "windows": {basis: open, source: null, note: ""}
+  "models.ridge.base.params.alpha": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.ridge.grid.alpha": {basis: open, source: null, note: "range searched in step 2"}
+  "models.lasso.base.params.alpha": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.lasso.grid.alpha": {basis: open, source: null, note: "range searched in step 2"}
+  "models.elasticnet.base.params.alpha": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.elasticnet.base.params.l1_ratio": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.elasticnet.grid.alpha": {basis: open, source: null, note: "planned comparison in basis_study.yaml: grid_edge_elasticnet"}
+  "models.elasticnet.grid.l1_ratio": {basis: open, source: null, note: "planned comparison in basis_study.yaml: grid_edge_elasticnet"}
+  "models.quantile_regression.base.params.alpha": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.quantile_regression.grid.alpha": {basis: open, source: null, note: "range searched in step 2"}
+  "models.hist_gbdt.base.params.max_iter": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.hist_gbdt.base.params.learning_rate": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.hist_gbdt.base.params.max_leaf_nodes": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.hist_gbdt.base.params.min_samples_leaf": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.hist_gbdt.base.params.l2_regularization": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.hist_gbdt.base.params.random_state": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.hist_gbdt.grid.max_iter": {basis: open, source: null, note: "planned comparison in basis_study.yaml: grid_edge_hist_gbdt"}
+  "models.hist_gbdt.grid.learning_rate": {basis: open, source: null, note: "range searched in step 2"}
+  "models.hist_gbdt.grid.max_leaf_nodes": {basis: open, source: null, note: "range searched in step 2"}
+  "models.lightgbm.base.params.n_estimators": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.lightgbm.base.params.learning_rate": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.lightgbm.base.params.num_leaves": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.lightgbm.base.params.min_child_samples": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.lightgbm.base.params.reg_lambda": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.lightgbm.base.params.random_state": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.lightgbm.base.params.n_jobs": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.lightgbm.grid.n_estimators": {basis: open, source: null, note: "range searched in step 2"}
+  "models.lightgbm.grid.learning_rate": {basis: open, source: null, note: "range searched in step 2"}
+  "models.lightgbm.grid.num_leaves": {basis: open, source: null, note: "range searched in step 2"}
+  "models.xgboost.base.params.n_estimators": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.xgboost.base.params.learning_rate": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.xgboost.base.params.max_leaves": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.xgboost.base.params.min_child_weight": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.xgboost.base.params.reg_lambda": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.xgboost.base.params.random_state": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.xgboost.base.params.n_jobs": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.xgboost.grid.n_estimators": {basis: open, source: null, note: "planned comparison in basis_study.yaml: grid_edge_xgboost"}
+  "models.xgboost.grid.learning_rate": {basis: open, source: null, note: "range searched in step 2"}
+  "models.xgboost.grid.max_leaves": {basis: open, source: null, note: "range searched in step 2"}
+
+threshold_study.yaml:
+  "monitor_days": {basis: open, source: null, note: "planned comparison in basis_study.yaml: monitor_days and compare_days"}
+  "recheck_days": {basis: open, source: null, note: "planned comparison in basis_study.yaml: recheck_days"}
+  "recheck_sensitivity": {basis: open, source: null, note: ""}
+  "alert.start_from": {basis: open, source: null, note: ""}
+  "alert.levels": {basis: open, source: null, note: ""}
+  "shadow.days": {basis: open, source: null, note: ""}
+  "margin.percent": {basis: open, source: null, note: ""}
+  "calibration.window_days": {basis: open, source: null, note: "planned comparison in basis_study.yaml: calibration_days"}
+  "calibration.sensitivity": {basis: open, source: null, note: ""}
+  "origins.every_days": {basis: open, source: null, note: "planned comparison in basis_study.yaml: origin_every_days"}
+  "origins.block": {basis: open, source: null, note: "planned comparison in basis_study.yaml: origin_block"}
+  "natural_truth_days": {basis: open, source: null, note: "planned comparison in basis_study.yaml: natural_truth_days"}
+  "injected.always_shift_percent": {basis: open, source: null, note: ""}
+  "injected.live_shift_percent": {basis: open, source: null, note: ""}
+  "bootstrap.block_days": {basis: open, source: null, note: "planned comparison in basis_study.yaml: block_days"}
+  "bootstrap.sensitivity_block_days": {basis: open, source: null, note: ""}
+  "bootstrap.draws": {basis: open, source: null, note: "planned comparison in basis_study.yaml: draws"}
+  "bootstrap.seed": {basis: open, source: null, note: "planned comparison in basis_study.yaml: seeds"}
+
+basis_study.yaml:
+  "foundation.level_window.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: level_window"}
+  "foundation.level_window.options": {basis: open, source: null, note: "values to try"}
+  "foundation.level_min_periods.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: level_min_periods"}
+  "foundation.level_min_periods.options": {basis: open, source: null, note: "values to try"}
+  "foundation.recent_mean_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: recent_mean_days"}
+  "foundation.recent_mean_days.options": {basis: open, source: null, note: "values to try"}
+  "foundation.short_lags.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: short_lags"}
+  "foundation.short_lags.options": {basis: open, source: null, note: "values to try"}
+  "foundation.medium_lags.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: medium_lags"}
+  "foundation.medium_lags.options": {basis: open, source: null, note: "values to try"}
+  "foundation.holiday_side_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: holiday_side_days"}
+  "foundation.holiday_side_days.options": {basis: open, source: null, note: "values to try"}
+  "foundation.interval_percent.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: interval_percent"}
+  "foundation.interval_percent.options": {basis: open, source: null, note: "values to try"}
+  "grid_edges.elasticnet.alpha": {basis: open, source: null, note: "values tried beyond the chosen end of the grid"}
+  "grid_edges.elasticnet.l1_ratio": {basis: open, source: null, note: "values tried beyond the chosen end of the grid"}
+  "grid_edges.hist_gbdt.max_iter": {basis: open, source: null, note: "values tried beyond the chosen end of the grid"}
+  "grid_edges.xgboost.n_estimators": {basis: open, source: null, note: "values tried beyond the chosen end of the grid"}
+  "development_refit_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: development_refit_days"}
+  "development_refit_days.options": {basis: open, source: null, note: "values to try"}
+  "policy.calibration_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: calibration_days"}
+  "policy.calibration_days.options": {basis: open, source: null, note: "values to try"}
+  "policy.calibration_gamma.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: calibration_gamma"}
+  "policy.calibration_gamma.options": {basis: open, source: null, note: "values to try"}
+  "policy.monitor_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: monitor_days"}
+  "policy.monitor_days.options": {basis: open, source: null, note: "values to try"}
+  "policy.compare_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: compare_days"}
+  "policy.compare_days.options": {basis: open, source: null, note: "values to try"}
+  "policy.recheck_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: recheck_days"}
+  "policy.recheck_days.options": {basis: open, source: null, note: "values to try"}
+  "statistics.block_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: block_days"}
+  "statistics.block_days.options": {basis: open, source: null, note: "values to try"}
+  "statistics.draws.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: draws"}
+  "statistics.draws.options": {basis: open, source: null, note: "values to try"}
+  "statistics.seeds": {basis: open, source: null, note: "seeds to try; planned comparison: seeds"}
+  "statistics.origin_every_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: origin_every_days"}
+  "statistics.origin_every_days.options": {basis: open, source: null, note: "values to try"}
+  "statistics.origin_block.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: origin_block"}
+  "statistics.origin_block.options": {basis: open, source: null, note: "values to try"}
+  "statistics.natural_truth_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: natural_truth_days"}
+  "statistics.natural_truth_days.options": {basis: open, source: null, note: "values to try"}
+  "checks.extreme_value_ratio.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: extreme_value_ratio"}
+  "checks.extreme_value_ratio.options": {basis: open, source: null, note: "values to try"}
+  "checks.fault_day_of_month.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: fault_day_of_month"}
+  "checks.fault_day_of_month.options": {basis: open, source: null, note: "values to try"}
+  "checks.agreement_tolerance.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: agreement_tolerance"}
+  "checks.agreement_tolerance.options": {basis: open, source: null, note: "values to try"}
