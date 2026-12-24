@@ -41,14 +41,25 @@ def loss(mean, unsure=0.0):
 
 
 @pytest.mark.parametrize("other, verdict, words", [(loss(4.2), "practical choice", "The result depends on this value: 1 saves -0.2000"), (loss(3.9), "practical choice", "1 saves 0.1000"),
-                                                   (loss(4.01, 0.9), "no effect", "does not show that they are equal"), (loss(4), "no effect", "the same daily loss")])
+                                                   (loss(4.01, 0.9), extra.CANNOT_TELL, "does not show that they are equal"), (loss(4), "no effect", "the same daily loss")])
 def test_a_value_that_is_only_looked_at_is_never_changed(other, verdict, words):
-    entry = extra.looked_at(basis.Comparison("x", 0, {0: loss(4), 1: other}), BOOT)
+    entry = extra.looked_at(basis.Comparison("x", 0, {0: loss(4), 1: other}), BOOT, "start of the schedule")
     assert (entry["chosen"], entry["verdict"]) == (0, verdict) and words in entry["reason"] and "Nothing is chosen" in entry["reason"]
 
 
+@pytest.mark.parametrize("none, verdict, words", [(4.0, "changed", "It is clearly better than none"), (3.8, "practical choice", "It is not clearly better than none")])
+def test_a_penalty_that_wins_is_also_compared_with_no_penalty(none, verdict, words):
+    # 20 beats the 5 in use. Whether it also beats no penalty depends on how unsure that one is.
+    c = basis.Comparison("m_reg_lambda", 5, {"none": loss(none, 0 if none == 4 else 1), 5: loss(4), 20: loss(3.7)})
+    entry = extra.against_none(c, extra.judged(c, BOOT, "trees"), BOOT)
+    assert (entry["chosen"], entry["verdict"]) == (20, verdict) and words in entry["reason"]
+    assert entry["contrasts"] == {"trees": [2, 0], extra.AGAINST_NONE: [1, 0]}
+    kept = basis.Comparison("m_reg_lambda", 5, {"none": loss(4.2), 5: loss(4), 20: loss(4.1)})
+    assert extra.AGAINST_NONE not in extra.against_none(kept, extra.judged(kept, BOOT, "trees"), BOOT)["contrasts"]
+
+
 def test_every_entry_says_how_much_the_result_moves():
-    entry = extra.judged(basis.Comparison("x", 2, {1: loss(4.4), 2: loss(4), 3: loss(3.6)}), BOOT)
+    entry = extra.judged(basis.Comparison("x", 2, {1: loss(4.4), 2: loss(4), 3: loss(3.6)}), BOOT, "trees")
     assert (entry["chosen"], entry["verdict"]) == (3, "changed")
     assert entry["if_changed"] == "Pinball runs from 3.6000 (3) to 4.4000 (1), a range of 20.00% of the 4.0000 with 2."
     assert extra.moves({1: 4.0, 2: 4.0 * (1 + 1e-15)}, 1) == "Pinball is the same with every option (4.0000)."
@@ -97,6 +108,17 @@ def test_the_way_that_fits_the_pattern_costs_nothing_and_the_other_does():
     assert made[1]["m"].to_numpy() == pytest.approx(step / 2 / 28)
     series = {o: 4 + made[o]["m"] for o in RULE["missing_day"]["options"]}
     assert basis.Comparison("x", 7, series).choose(BOOT) == (7, "kept") and basis.Comparison("x", 1, series).choose(BOOT)[1] == "changed"
+
+
+def test_the_filled_number_also_moves_the_level_of_the_later_days():
+    days = pd.date_range("2016-08-01", periods=14)
+    level, step = WEEKLY.shift(1).rolling(90).mean(), WEEKLY.shift(1) - WEEKLY
+    made = missing(WEEKLY, days, {"m": [(OLD, SameAs("level_90"))]})
+    for d in days:
+        after = pd.date_range(d + pd.Timedelta(days=1), periods=28)
+        assert made[1].loc[d, "m"] == pytest.approx((WEEKLY[after] - level[after] - step[d] / 90).abs().mean() / 2)
+        assert made[None].loc[d, "m"] == pytest.approx((WEEKLY[after] - level[after]).abs().mean() / 2)
+    assert (made[1]["m"] - made[None]["m"]).abs().min() > 1e-4
 
 
 def test_a_number_is_never_filled_from_the_day_itself_or_later():
@@ -168,7 +190,7 @@ def entry_of(t, alert="lower_misses", origins=None, reference=None):
 
 def test_a_planted_signal_is_kept_and_a_planted_nothing_is_dropped():
     good, idle = entry_of(flagged(STARTS, 20, 1.0)), entry_of(flagged(STARTS, 20, 0.0))
-    assert (good["chosen"], good["verdict"]) == (6, "kept") and good["intervals"]["next days, open against not open"]["gain"] == pytest.approx(1, abs=0.05)
+    assert (good["chosen"], good["verdict"]) == (6, "kept") and good["intervals"]["after an opening, against days without an alert"]["gain"] == pytest.approx(1, abs=0.2)
     assert (idle["chosen"], idle["verdict"]) == ("none", "changed") and "dropped from the configuration" in idle["reason"]
     assert good["openings"] == 5 * 2 * 2 and good["opening_dates"] == 5 * 2 and "Removing it changes no forecast" in good["if_changed"] and "%" in good["if_changed"]
     harmless = entry_of(flagged(STARTS, 20, -1.0))
@@ -189,10 +211,77 @@ def test_the_alert_on_the_upper_bound_is_reported_but_not_dropped():
         assert (entry["chosen"], entry["verdict"]) == (6, verdict) and "threshold study decides" in entry["reason"]
 
 
-def test_a_difference_between_the_years_alone_is_pointed_out():
+def test_a_difference_between_the_years_alone_keeps_nothing():
     late = flagged(STARTS, 30, 0.0, years=(2018,)).assign(value=lambda x: x["value"] + 2)
-    entry = entry_of(pd.concat([flagged((), 0, 0.0, years=(2017,)), late], ignore_index=True))
-    assert entry["verdict"] == "kept" and "which would decide otherwise" in entry["reason"]
+    t = pd.concat([flagged((), 0, 0.0, years=(2017,)), late], ignore_index=True)
+    assert entry_of(t)["verdict"] == "changed" and extra.counts(t, weekly(t))["difference_pooled"] > 1
+
+
+def cells(value, opened, model="a", year=2018):
+    """One model and year: a value for every day and the days (start, length) with the alert open."""
+    days, is_open = pd.date_range(f"{year}-01-29", periods=len(value)), np.zeros(len(value), dtype=bool)
+    for start, length in opened:
+        is_open[start : start + length] = True
+    return extra.tidy(pd.DataFrame({"x": is_open}, days), pd.Series(np.asarray(value), days, dtype=float), "x", year=year, model=model)
+
+
+def test_a_loss_that_rises_only_after_the_alert_has_been_open_for_long_does_not_keep_it():
+    loss_, starts = np.full(338, 4.0), (30, 100, 170, 240)
+    for s_ in starts:
+        loss_[s_ + 28 : s_ + 42] = 8.0  # the 28 days of the alert itself are as good as any other
+    t = cells(extra.after(pd.Series(loss_), 28), [(s_, 28) for s_ in starts])
+    entry = entry_of(t)
+    assert t.loc[t["began"], "value"].eq(4).all() and entry["verdict"] == "changed" and entry["intervals"]["after an opening, against days without an alert"]["gain"] <= 0
+    assert t.loc[t["open"], "value"].mean() > t.loc[~t["open"], "value"].mean()  # what was measured before
+
+
+def test_one_poor_model_that_often_alerts_is_no_sign_of_a_useful_alert():
+    t = pd.concat([cells(np.full(310, 10.0), [(s_, 20) for s_ in STARTS], "poor"), *(cells(np.full(310, 4.0), [], m) for m in "abcdef")], ignore_index=True)
+    entry, n = entry_of(t), extra.counts(t, weekly(t))
+    assert entry["verdict"] == "changed" and entry["intervals"]["after an opening, against days without an alert"] == {"block_7": [0, 0], "block_14": [0, 0], "block_28": [0, 0], "gain": 0}
+    assert n["difference_pooled"] > 5 and n["difference_equal_weight_per_model_and_year"] == 0
+
+
+def test_an_opening_with_no_day_to_compare_is_left_out_and_counted():
+    always = cells(np.full(310, 9.0), [(0, 310)], "b")
+    t = pd.concat([flagged(STARTS, 20, 1.0, models=("a",)), always], ignore_index=True)
+    with_, without = entry_of(t), entry_of(flagged(STARTS, 20, 1.0, models=("a",)))
+    assert with_["openings_without_a_day_to_compare"] == 1 and "Left out: 1 openings" in with_["reason"] and with_["openings_compared"] == 10
+    gain = lambda e: e["intervals"]["after an opening, against days without an alert"]["gain"]  # noqa: E731
+    assert gain(with_) == pytest.approx(gain(without))
+    alone = entry_of(always)
+    assert alone["verdict"] == extra.NOT_ENOUGH and alone["contrasts"]["alerts"] == [0, 1]
+
+
+def test_the_effect_is_the_plain_mean_over_openings_on_the_draws_of_the_study():
+    rng = np.random.default_rng(5)
+    t = pd.concat([cells(rng.normal(4, 1, 310), [(s_ + k, 15) for s_ in STARTS[:k + 2]], m, y) for k, (m, y) in enumerate([("a", 2017), ("b", 2017), ("a", 2018)])], ignore_index=True)
+    by_hand = [r.value - t[(t["model"] == r.model) & (t["year"] == r.year) & ~t["open"]]["value"].mean() for r in t[t["began"]].itertuples()]
+    x = extra.per_cell(t, "began")
+    assert len(by_hand) == 2 + 3 + 4 and extra.observed(x) == pytest.approx(np.mean(by_hand)) and len(x) == t["day"].nunique()
+    # the same days are drawn: a loss of 0 without an alert leaves the mean of the openings, which two resampled means give as well
+    flat = x.copy()
+    flat["free_value"] = 0.0
+    boot = {**BOOT, "draws": 1500}
+    hits, values = (study.resampled_means(flat[f].sum(axis=1), 14, boot["draws"], boot["seed"]) for f in ("hit", "hit_value"))
+    ours = extra.resampled_effect(flat, 14, boot)
+    assert np.nanmax(np.abs(ours - values / np.where(hits > 0, hits, np.nan))) < 1e-9 and (np.isnan(ours) == (hits == 0)).all()
+
+
+def test_an_interval_beside_its_own_gain_keeps_no_alert(monkeypatch):
+    monkeypatch.setattr(extra, "raised", lambda *_: {"gain": -0.1, "gain_low": 0.1, "gain_high": 0.2})
+    monkeypatch.setattr(extra, "interval", lambda *_: {"gain": 0.0, "gain_low": 0.1, "gain_high": 0.2})
+    entry = entry_of(flagged(STARTS, 20, 1.0))
+    assert entry["verdict"] == "changed" and "a direction to try" not in entry["reason"]
+
+
+def test_signals_are_compared_within_the_same_model_and_year():
+    """A model that the others always beat, and that alone has the alert open, says nothing about the alert."""
+    beaten, fine = flagged(STARTS, 20, 0.0, models=("beaten",)), flagged((), 0, 0.0, models=("fine",))
+    o = weekly(pd.concat([beaten, fine], ignore_index=True)).assign(value=lambda x: (x["model"] == "beaten").astype(float))
+    entry = entry_of(pd.concat([beaten, fine], ignore_index=True), origins=o, reference=weekly(flagged(STARTS, 20, 0.0)).assign(value=0.0))
+    assert entry["intervals"]["best model wins, open against not open"]["gain"] == 0 and "a direction to try" not in entry["reason"]
+    assert o[o["open"]]["value"].mean() - o[~o["open"]]["value"].mean() > 0.5
 
 
 def test_a_better_signal_for_comparing_models_is_named_and_an_equal_one_is_not():
@@ -303,12 +392,14 @@ def finished(tmp_path_factory):
     small["missing_day"]["options"] = [7, 1]
     columns = [*cfg["predictors"]["initial"], "dev_lag_7", "weekday_Saturday", "weekday_Sunday"]
     pool_ = {"ridge": {"columns": columns, "params": {"alpha": 300}}, "lightgbm": {"columns": columns, "params": {"n_estimators": 10, "num_leaves": 3, "learning_rate": 0.03}}}
-    (tmp / "out/2_selected_models.yaml").write_text(yaml.safe_dump({"study_version": "v2", "data_dvc_md5": "d", "tuned_on": ["2017-01-01", "2017-12-31"], "scored_on": list(cfg["score"].values()), "starting_model": "ridge", "pool": pool_}))
+    (tmp / "out/2_selected_models.yaml").write_text(yaml.safe_dump({"study_version": "v2", "commit": "c", "data_dvc_md5": "d", "tuned_on": ["2017-01-01", "2017-12-31"], "scored_on": list(cfg["score"].values()), "starting_model": "ridge", "pool": pool_}))
     identity = {"commit": "c", "data_dvc_md5": "d", "data_sha256": "s", "code_sha256": "x", "policy_sha256": "p", "study_code_sha256": "k", "features": {}}
     uri, frame, asked = f"sqlite:///{tmp / 'm.db'}", study.load_frame(cfg), []
-    grid = [{"step": "tuning", "model": m, "settings": ", ".join(f"{k}={v}" for k, v in p.items()), "pinball": 4 + i / 10} for m, v in cfg["models"].items() for i, p in enumerate(study.settings_grid(v["grid"]))]
-    scores = [{"step": "score", "model": m, "settings": "", "pinball": 4 + i, "pinball_q10": 3 + i, "pinball_q50": 6 + i, "pinball_q90": 3 - i, "mae": 12 + i} for i, m in enumerate(("ridge", "lightgbm", "ma7"))]
-    pd.DataFrame([*grid, *scores]).to_csv(tmp / "out/2_model_trials.csv", index=False)
+    label = lambda p: ", ".join(f"{k}={v}" for k, v in p.items())  # noqa: E731
+    grid = [{"step": "tuning", "model": m, "settings": label(p), "pinball": 4.0 if p == pool_[m]["params"] else 4.1 + i / 10} for m, v in cfg["models"].items() for i, p in enumerate(study.settings_grid(v["grid"]))]
+    scores = [{"step": "score", "model": m, "settings": label(pool_[m]["params"]) if m in pool_ else "", "pinball": 4 + i, "pinball_q10": 3 + i, "pinball_q50": 6 + i, "pinball_q90": 3 - i, "mae": 12 + i} for i, m in enumerate(("ridge", "lightgbm", "ma7"))]
+    pd.DataFrame([*grid, *scores]).assign(days=365).to_csv(tmp / "out/2_model_trials.csv", index=False)
+    patch.setattr(study, "git", lambda *_: "")  # nothing changed since the commit "c"
     real = basis.sources.load
     with ThreadPoolExecutor(1) as pool:
         study.stage_cadence(pool, study.Book(uri, "thesis-v2-3-cadence", identity, cfg, frame), cfg, frame)
@@ -332,14 +423,165 @@ def verdicts():
 
 def test_every_stage_leaves_a_table_and_entries_that_say_how_much_changes(finished):
     doc = verdicts()
-    assert doc["comparisons_made"] == sum(v["comparisons"] for v in doc["values"].values())
-    assert {v["stage"] for v in doc["values"].values()} == set(extra.STAGES) and set(doc["values"]) >= {"lightgbm_min_child_samples", "lightgbm_reg_lambda", "lightgbm_random_state", "lightgbm_learning_rate", "lightgbm_num_leaves", "quantile_weights", "schedule_start", "missing_day_fill", "ends_of_lists", *(f"alert_{a}" for a in extra.ALERTS)}
-    words = {"kept", "changed", "practical choice", "no effect", "not finished", extra.NOT_ENOUGH}
+    assert {v["stage"] for v in doc["values"].values()} == set(extra.STAGES) and set(doc["values"]) >= {"lightgbm_min_child_samples", "lightgbm_reg_lambda", "lightgbm_random_state_2017", "lightgbm_random_state_2018", "lightgbm_learning_rate", "lightgbm_num_leaves", "quantile_weights", "schedule_start", "missing_day_fill", "ends_of_lists", *(f"alert_{a}" for a in extra.ALERTS)}
+    words = {"kept", "changed", "practical choice", "no effect", extra.CANNOT_TELL, "not finished", extra.NOT_ENOUGH}
     for name, v in doc["values"].items():
         assert v["verdict"] in words and v["if_changed"].endswith(".") and v["reason"] and v["data_dvc_md5"] == "d", name
         assert name in set(pd.read_csv(extra.OUT / f"extra_{v['stage']}.csv")["value"])
-    assert doc["values"]["lightgbm_random_state"]["verdict"] == "no effect" and doc["values"]["quantile_weights"]["verdict"] == "practical choice"
+    assert all(doc["values"][f"lightgbm_random_state_{y}"]["verdict"] == "no effect" for y in (2017, 2018)) and doc["values"]["quantile_weights"]["verdict"] == "practical choice"
     assert doc["values"]["lightgbm_reg_lambda"]["options"] == ["none", 5.0]
+
+
+def test_every_planned_comparison_is_counted_once_under_its_own_name(finished):
+    doc = verdicts()
+    planned = {"trees": 5, "missing day": 1, "alerts": 7, "trees, look at 2018": 5, "tree seeds": 2, "start of the schedule": 1, "quantile weights": 4, "alert on the upper bound": 1, "weekly win rate": 8, "weekly win rate against the upper bound": 7}
+    made = {f: n for f, n in doc["comparisons"].items() if f != extra.AGAINST_NONE}
+    assert {f: n["planned"] for f, n in made.items()} == planned and all(n["computed"] + n["not_computable"] == n["planned"] for n in made.values())
+    # the same numbers from the tables: a row per option that has an interval, or that was left without one
+    table = {stage: pd.read_csv(extra.OUT / f"extra_{stage}.csv") for stage in ("trees", "missing_day", "schedule_start")}
+    seeds = table["trees"]["value"].str.contains("random_state")
+    with_interval = lambda t: int(t["vs_current_gain_low"].notna().sum())  # noqa: E731
+    assert [made[f]["computed"] for f in ("trees", "tree seeds", "missing day", "start of the schedule")] == [with_interval(t) for t in (table["trees"][~seeds], table["trees"][seeds], table["missing_day"], table["schedule_start"])]
+    assert made["trees, look at 2018"]["computed"] == with_interval(pd.read_csv(extra.OUT / "look_2018/extra_trees.csv"))
+    alerts = [v for n, v in doc["values"].items() if n.startswith("alert_") and n != f"alert_{extra.REFERENCE}"]
+    assert made["alerts"]["not_computable"] == sum(v["intervals"]["after an opening, against days without an alert"]["gain"] is None for v in alerts)
+    assert made["weekly win rate against the upper bound"]["computed"] == sum(v["intervals"]["the same, against upper_misses"] is not None for v in alerts)
+    assert doc["chance"].startswith("13 comparisons can change a value, each at 95%")
+
+
+def test_a_win_says_that_it_may_be_chance(finished, tmp_path, monkeypatch):
+    ctx, _, _ = finished
+    monkeypatch.setattr(extra, "OUT", tmp_path)
+    other = copy.copy(ctx)
+    other.book = copy.copy(ctx.book)
+    other.book.decided = lambda *_: None
+    entry = lambda name, chosen, verdict, family: (name, pd.DataFrame({"option": [1]}), {"current": 1, "chosen": chosen, "verdict": verdict, "reason": "R.", "if_changed": "C.", "contrasts": {family: [1, 0]}})  # noqa: E731
+    extra.write(other, "trees", [entry("won", 2, "changed", "trees"), entry("stayed", 1, "kept", "trees")])
+    extra.write(other, "alerts", [entry("signal", 1, "kept", "alerts"), entry("idle", "none", "changed", "alerts"), entry("protected", 1, "kept", "alert on the upper bound")])
+    doc = verdicts()
+    assert [n for n, v in doc["values"].items() if doc["chance"] in v["reason"]] == ["won", "signal"]
+    assert doc["comparisons"]["trees"] == {"planned": 5, "computed": 2, "not_computable": 0}  # what was planned does not follow what was made
+
+
+@pytest.fixture
+def stale(finished):
+    """Change one stored file for the length of a test."""
+    ctx, _, _ = finished
+    kept = {}
+
+    def change(path, old=None, new=None):
+        kept.setdefault(path, path.read_bytes())
+        text = path.read_text()
+        assert old in text
+        path.write_text(text.replace(old, new, 1))
+
+    yield ctx, change
+    for path, before in kept.items():
+        path.write_bytes(before)
+
+
+def test_results_that_are_incomplete_or_from_another_choice_are_refused(stale):
+    ctx, change = stale
+    for stage in extra.STAGES:
+        extra.check_upstream(ctx, stage)
+    two, three, four = (study.OUT / n for n in ("2_model_trials.csv", "3_selected_cadence.yaml", "4_selected_thresholds.yaml"))
+    change(four, "chosen: ", "chosen: 7 #")
+    with pytest.raises(SystemExit, match="does not offer|chose what"):
+        extra.check_upstream(ctx, "alerts")
+    extra.check_upstream(ctx, "missing_day")  # which does not read it
+    change(three, "chosen_cadence_days: 90", "chosen_cadence_days: 30")
+    with pytest.raises(SystemExit, match="3_selected_cadence"):
+        extra.check_upstream(ctx, "missing_day")
+    extra.check_upstream(ctx, "trees")
+    change(two, "alpha=300,4.0", "alpha=300,4.9")
+    with pytest.raises(SystemExit, match="alpha=300 of ridge does not have the lowest pinball"):
+        extra.check_upstream(ctx, "weights")
+
+
+@pytest.mark.parametrize("file, old, new, stage, words", [
+    ("2_model_trials.csv", "tuning,ridge,alpha=0.1,", "tuning,ridge,alpha=0.2,", "trees", "are not those of its grid"),
+    ("2_model_trials.csv", ",365", ",364", "trees", "does not cover its whole year"),
+    ("4_alert.csv", "\n6,mean of all", "\n5,mean of all", "alerts", "4_alert.csv cannot be used"),
+])
+def test_tables_with_other_rows_are_refused(stale, file, old, new, stage, words):
+    ctx, change = stale
+    change(study.OUT / file, old, new)
+    with pytest.raises(SystemExit, match=words):
+        extra.check_upstream(ctx, stage)
+
+
+def test_only_the_files_behind_a_number_make_its_result_stale(finished, monkeypatch):
+    ctx, _, _ = finished
+    asked = []
+    monkeypatch.setattr(study, "git", lambda *a: asked.append([Path(x).name for x in a[5:]]) or "")
+    extra.check_upstream(ctx, "alerts")
+    assert {"features.py", "models.py", "thesis_study.yaml", "holidays_cn.yaml"} <= {*asked[0]} and "policy.py" in asked[-1] and not {x for a in asked for x in a if x.startswith("run_") or x == "validate.py"}
+    monkeypatch.setattr(study, "git", lambda *a: "src/bloodcast/features.py")
+    with pytest.raises(SystemExit, match="2_selected_models.yaml cannot be used: changed since c: src/bloodcast/features.py"):
+        extra.check_upstream(ctx, "weights")
+
+    def unknown(*_):
+        raise extra.subprocess.CalledProcessError(128, "git")
+
+    monkeypatch.setattr(study, "git", unknown)
+    with pytest.raises(SystemExit, match="is not in this repository"):
+        extra.check_upstream(ctx, "weights")
+
+
+def test_entries_made_from_an_older_choice_must_be_made_again(finished):
+    ctx, _, _ = finished
+    other = copy.copy(ctx)
+    other.extra = {**ctx.extra, "missing_day": {**ctx.extra["missing_day"], "median_of": 5}}
+    with pytest.raises(SystemExit, match="extra_verdicts.yaml cannot be used: missing_day was made from other"):
+        extra.check_upstream(other, "edges")
+    extra.check_upstream(other, "missing_day")  # which makes them again
+    other.book = copy.copy(ctx.book)
+    other.book.identity = {**ctx.book.identity, "code_sha256": "y"}
+    with pytest.raises(SystemExit, match="trees was made from other"):
+        extra.check_upstream(other, "edges")
+
+
+def test_basis_results_from_another_step_2_are_refused(finished):
+    ctx, _, _ = finished
+    other = copy.copy(ctx)
+    other.basis = {**ctx.basis, "grid_edges": {"ridge": {"alpha": [3000]}}}
+    entry = {"commit": "c", "current": "alpha=300", "chosen": "alpha=300", "options": ["alpha=300", "alpha=3000"]}
+    extra.check_verdicts(other, {"grid_edge_ridge": entry})
+    with pytest.raises(SystemExit, match="alpha=100, which step 2 no longer chooses"):
+        extra.check_verdicts(other, {"grid_edge_ridge": {**entry, "current": "alpha=100"}})
+    rule = ctx.basis["foundation"]["level_window"]
+    extra.check_verdicts(other, {"level_window": {"commit": "c", **rule}})
+    with pytest.raises(SystemExit, match="level_window has other options"):
+        extra.check_verdicts(other, {"level_window": {"commit": "c", **rule, "options": [90]}})
+
+
+def test_a_replay_with_another_policy_input_is_another_run(finished, monkeypatch):
+    ctx, _, _ = finished
+    seen = []
+    book = copy.copy(ctx.book)
+    book.replayed = lambda name, test, settings, metrics, files: seen.append(settings) or "run"
+    other = copy.copy(ctx)
+    other.book = book
+    f, demand = year_of_forecasts()
+    other.raw = {"2018-12-31": (demand, None)}
+
+    def key(**plan):
+        other.plan = {**ctx.plan, **plan}
+        extra.alert_rows(other, {"a": f, "b": f + 1.0}, ctx.rules, ctx.monitoring, 90, 56)
+        return ctx.book._key(seen[-1])
+
+    first = key()
+    assert key() == first and key(calibration_gamma=0.05) != first
+    monkeypatch.setattr(extra, "THRESHOLD_STATISTICS", "another way to work out validation_max")
+    assert key() != first
+    assert {"calibration_gamma", "quantiles", "threshold_statistics", "warm_up_start", "period_end", "monitoring"} <= {*seen[-1]}
+    assert "s.max()" in extra.inspect.getsource(sys.modules[extra.daily.__name__]).split("THRESHOLD_STATS = ")[1][:80]
+
+
+def test_the_threshold_study_keeps_the_keys_of_its_finished_runs():
+    """The key is made in run_threshold_study.py, which hashes itself: neither changes with this study."""
+    assert "_key" not in vars(extra.ExtraBook) and "_key" not in vars(basis.BasisBook) and "replayed" not in vars(extra.ExtraBook)
+    assert not {Path(basis.__file__).resolve(), Path(extra.__file__).resolve()} & {*thresholds.POLICY_CODE}
 
 
 def test_2019_is_never_read_and_2017_is_decided_first(finished):
@@ -358,7 +600,8 @@ def test_the_tree_setting_that_ruins_the_model_is_not_kept(finished):
     assert rows.loc["200", "pinball"] > rows.loc["10", "pinball"] and verdicts()["values"]["lightgbm_min_child_samples"]["chosen"] == 10
     look = pd.read_csv(extra.OUT / "look_2018/extra_trees.csv")
     assert set(look["role"]) == {"look at 2018, decides nothing"} and set(table["year"].dropna()) == {2017, 2018}  # 2018 for the seeds only
-    assert set(table[table["value"] != "lightgbm_random_state"]["year"].dropna()) == {2017}
+    assert set(table[table["value"] != "lightgbm_random_state_2018"]["year"].dropna()) == {2017}
+    assert set(table[table["value"] == "lightgbm_random_state_2018"]["year"].dropna()) == {2018}
 
 
 def test_the_next_values_are_judged_with_one_setting_changed_and_the_trees_once_doubled(finished):
@@ -378,10 +621,34 @@ def test_a_next_value_that_wins_is_followed_and_its_new_end_is_reported(finished
     slower, more = ({"options": options, "chosen": o} for o in options[1:])
     assert extra.grid_lists(ctx, "lightgbm", [None, slower]) == {"n_estimators": ([5, 10], 10), "num_leaves": ([3, 7], 3), "learning_rate": ([0.03, 0.1, 0.01], 0.01)}
     assert extra.grid_lists(ctx, "lightgbm", [more])["n_estimators"] == ([5, 10, 20], 20)
-    assert extra.new_end(ctx, "lightgbm", slower) == " The new learning_rate is again the end of what was tried; no further value is added."
+    assert extra.new_end(ctx, "lightgbm", slower) == " The new learning_rate is again the end of what was tried: it is not known whether a value further on is better, and no more are tried."
     assert "learning_rate and n_estimators is again" in extra.new_end(ctx, "lightgbm", more).replace("n_estimators and learning_rate", "learning_rate and n_estimators")
     assert extra.new_end(ctx, "lightgbm", {"options": options, "chosen": options[0]}) == ""
     assert extra.list_place(ctx, "hist_gbdt.max_leaf_nodes", 2, [3, 7, 2]) == "cannot go further" and extra.list_place(ctx, "lightgbm.num_leaves", 2, [3, 7, 2]) == "end"
+
+
+def test_ends_are_unresolved_new_or_settled(finished):
+    ctx, _, _ = finished
+    row = lambda name, chosen, options, won=False: {"list": name, "chosen": chosen, "options": options, "added_value_won": won}  # noqa: E731
+    stands = lambda r, **found: extra.standing(ctx, r, found)  # noqa: E731
+    assert stands(row("lightgbm.num_leaves", 7, [3, 7])) == "end" and stands(row("lightgbm.num_leaves", 15, [3, 7, 15], True)) == "new end"
+    assert stands(row("lightgbm.num_leaves", 7, [3, 7, 15])) == "inside" and stands(row("medium_lags", "pending", [[7]])) == "pending"
+    lags = row("medium_lags", [7, 14, 28], [[7], [7, 14], [7, 14, 28]])
+    assert stands(lags, medium_lags={"verdict": "no effect"}) == "settled" and stands(lags, medium_lags={"verdict": "kept"}) == "end"
+    path, ratio = extra.OUT / "extreme_value_ratio.csv", row("extreme_value_ratio", 5.0, [1.5, 2, 3, 5])
+    for flagged_days, place in ((0, "settled"), (1, "end")):
+        path.write_text(f"option,false_alarms\n3,2\n5,{flagged_days}\n")
+        assert stands(ratio) == place
+    path.unlink()
+    assert all(ctx.extra["edges"]["settled"].values())
+
+
+def test_the_range_covers_every_option_that_is_listed():
+    scores = {"rate=2, trees=10": 4.0, "rate=5, trees=10": 4.4, "rate=1, trees=10": 5.0, "rate=1, trees=20": 3.8, "rate=2, trees=20": 9.0}
+    of = lambda winners: extra.grid_scores({"rate": 2, "trees": 10}, "rate", scores, winners)  # noqa: E731
+    assert of([]) == {"2": 4.0, "5": 4.4, "1": 5.0} and extra.change(of([]), [2, 5, 1], 2) == pytest.approx(25)
+    assert extra.change(of([]), [2, 5], 2) == pytest.approx(10)
+    assert of(["rate=1, trees=20"])["1"] == 3.8  # the value won with twice the trees
 
 
 def test_a_next_value_must_lie_beyond_the_end_that_was_chosen(finished):
@@ -425,7 +692,7 @@ def test_ends_of_lists_are_found_before_and_after_the_thresholds_exist(finished)
     assert "0.01" in table.loc["lightgbm.learning_rate", "options"] and table.loc["lightgbm.num_leaves", "options"] == "[3, 7, 2]" and "extra_verdicts.yaml" in table.loc["lightgbm.num_leaves", "source"]
     assert table.loc["ridge.alpha", "place"] == "inside"
     assert table.loc["cadence_days", "place"] == "end" and table.loc["alert_level", "place"] != "pending" and table.loc["level_window", "place"] == "pending"
-    assert table.loc["lightgbm.min_child_samples", "place"] == "end" and table.loc["lightgbm.n_estimators", "range_percent"] == pytest.approx(100 * 0.4 / 4.4)
+    assert table.loc["lightgbm.min_child_samples", "place"] == "end" and table.loc["lightgbm.n_estimators", "range_percent"] == pytest.approx(100 * 0.1 / 4.0)
 
 
 @pytest.mark.parametrize("stage", list(extra.STAGES))
@@ -464,7 +731,7 @@ def test_a_stage_that_was_stopped_goes_on_without_counting_a_trial_twice(finishe
     runs = book.client.search_runs([book.experiment_id], "tags.kind = 'trial' and attributes.status = 'FINISHED'")
     keys = [r.data.tags["trial_key"] for r in runs]
     assert len(keys) == len(set(keys)) == 4 and fitted.count("lightgbm · calendar 0 days later · 2018") == 1  # the first one was not fitted again
-    assert yaml.safe_load((tmp_path / "extra_verdicts.yaml").read_text())["comparisons_made"] == 1
+    assert yaml.safe_load((tmp_path / "extra_verdicts.yaml").read_text())["comparisons"]["start of the schedule"] == {"planned": 1, "computed": 1, "not_computable": 0}
 
 
 def test_entries_from_other_data_are_refused(finished):
@@ -493,6 +760,8 @@ def test_the_real_settings_name_what_the_study_uses():
         assert tried.pop((m, "learning_rate")) == [{"learning_rate": 0.02, trees: count}, {"learning_rate": 0.01, trees: count}, {"learning_rate": 0.01, trees: 2 * count}]
         assert tried.pop((m, leaves)) == [{leaves: now}, {leaves: further}]
     assert tried == {} and len(extra.tree_tests(ctx)) == 9 + 6
+    assert extra.planned(ctx) == {"trees": 27, "missing day": 2, "alerts": 7, "trees, look at 2018": 27, "tree seeds": 54, "start of the schedule": 2, "quantile weights": 4, "alert on the upper bound": 1, "weekly win rate": 8, "weekly win rate against the upper bound": 7}
+    assert extra.chance(ctx).startswith("36 comparisons can change a value") and {*RULE["edges"]["settled"]} == {"extreme_value_ratio", "medium_lags"}
     assert RULE["missing_day"]["current"] == PLAN["fill_from_days_before"] and RULE["trees"]["seeds"] == BASIS["statistics"]["seeds"]
     names = {"hist_gbdt.max_leaf_nodes", "alert_level", "cadence_days", *BASIS["foundation"], *BASIS["statistics"], *BASIS["checks"], "development_refit_days"}
     assert {x for v in RULE["edges"].values() for x in v} <= names

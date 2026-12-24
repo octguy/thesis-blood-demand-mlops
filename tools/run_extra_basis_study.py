@@ -8,7 +8,9 @@ trials, comparisons and verdicts of tools/run_basis_study.py.
 - One table per stage, reports/thesis_study/basis/extra_<stage>.csv, and one entry per value in extra_verdicts.yaml beside it.
   Every entry says in `if_changed` how much the result moves.
 - trees, schedule_start, missing_day and alerts fit models; weights and edges only read results. alerts also needs the
-  finished threshold study. edges can run at any time and says what is not there yet.
+  finished threshold study. edges can run at any time and says what is not there yet, so run it again as the last stage.
+- Every stage first checks the results it builds on (check_upstream). When a choice changed, the entries made from the old one
+  must be made again.
 - Resumable: a finished trial is read back from MLflow, and a stage replaces its own entries only.
 - Never reads 2019, and refuses to run from uncommitted code.
 """
@@ -20,6 +22,7 @@ import hashlib
 import inspect
 import json
 import multiprocessing
+import subprocess
 import sys
 import tempfile
 import time
@@ -41,7 +44,7 @@ from check_decisions import place
 from scipy.stats import binom
 
 from bloodcast import policy
-from bloodcast.evaluate import pinball_daily
+from bloodcast.evaluate import contiguous_block_indices, pinball_daily
 from bloodcast.features import build_features
 from bloodcast.ops import daily, monitor, scoring
 
@@ -50,10 +53,17 @@ CONFIG = ROOT / "configs/public/extra_basis_study.yaml"
 PLAN = ROOT / "configs/public/policy_study.yaml"
 PROTOCOL = ROOT / "docs/giao-thuc-can-cu-bo-sung.md"
 OUT = basis.OUT
-CODE = [*basis.BASIS_CODE, Path(monitor.__file__), Path(scoring.__file__), Path(__file__).resolve()]
+CODE = [*thresholds.POLICY_CODE, Path(basis.__file__).resolve(), Path(monitor.__file__), Path(scoring.__file__), Path(__file__).resolve()]
 BORROWED = (daily._rule_thresholds, daily.refresh_incidents, place)  # the only parts of their files that are used here
+# What the numbers of an earlier step rest on. Not the scripts that ran it: they also change when a later step is added, and what
+# they chose is checked against their stored tables instead.
+FORECASTS = [*study.FORECAST_CODE, ROOT / "src/bloodcast/evaluate.py", study.CONFIG, study.HOLIDAYS]
+REPLAYS = [*FORECASTS, *(ROOT / "src/bloodcast" / n for n in ("policy.py", "ops/calibration.py", "block_length.py")), thresholds.CONFIG]
 BASEL_PROBABILITY = 0.95  # MAR99, page 7: where the warning zone starts
 NOT_ENOUGH = "not enough openings"
+THRESHOLD_STATISTICS = inspect.getsource(sys.modules[daily.__name__]).split("THRESHOLD_STATS = ")[1].split("\n}\n")[0]  # how "validation_max" is worked out
+CANNOT_TELL, AGAINST_NONE = "cannot tell apart", "winning L2 penalty against none"
+PRIMARY = ("trees", "missing day", "alerts")  # the families of comparisons that can change a value
 
 
 def code_version() -> str:
@@ -106,18 +116,136 @@ def replace_file(path: Path, text: str):
     partial.replace(path)
 
 
+def short_hash(*what) -> str:
+    return hashlib.sha256(json.dumps(what, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def made_from(ctx: Context, stage: str) -> dict:
+    """What the entries of a stage rest on: the code and settings it uses, and the choices of the earlier steps it reads."""
+    step, chosen = STEPS_READ[stage], [ctx.chosen["starting_model"], ctx.chosen["pool"]]
+    if step >= 3:
+        chosen.append(cadence(ctx))
+    if step >= 4:
+        chosen.append(basis.threshold_choice(ctx, ctx.chosen["starting_model"], cadence(ctx)))
+    others = [ctx.monitoring, ctx.plan["calibration_gamma"]] if stage == "alerts" else []
+    return {"code": short_hash(ctx.book.identity["code_sha256"], ctx.book.identity["policy_sha256"]), "choices": short_hash(chosen),
+            "settings": short_hash(ctx.cfg, ctx.rules, ctx.basis["choose_on"], ctx.basis["confirm_on"], ctx.extra[stage], others)}
+
+
+def planned(ctx: Context) -> dict:
+    """Family -> number of comparisons that the settings ask for, whatever was run."""
+    tests, extra = {k: len(options) - 1 for k, (_, options) in tree_tests(ctx).items()}, ctx.extra
+    seeds = sum(n for (_, p), n in tests.items() if p == "random_state")
+    trees = sum(tests.values()) - seeds
+    return {"trees": trees, "missing day": len(extra["missing_day"]["options"]) - 1, "alerts": len(ALERTS) - 1, "trees, look at 2018": trees, "tree seeds": seeds * 2,
+            "start of the schedule": len(extra["schedule_start"]["offset_days"]) - 1, "quantile weights": len(extra["weights"]["criteria"]) - 1, "alert on the upper bound": 1,
+            "weekly win rate": len(ALERTS), "weekly win rate against the upper bound": len(ALERTS) - 1}
+
+
+def chance(ctx: Context) -> str:
+    n = sum(planned(ctx)[f] for f in PRIMARY)
+    return f"{n} comparisons can change a value, each at {study.CONFIDENCE_PERCENT}% and without a correction for their number, so a few may win by chance."
+
+
 def write(ctx: Context, stage: str, made: list[tuple[str, pd.DataFrame, dict]]):
-    """Everything one stage found, in the place of what an earlier run of the same stage wrote."""
-    order, made_by = list(STAGES), {k: ctx.book.identity[k] for k in ("commit", "data_dvc_md5", "study_code_sha256")}
+    """Everything one stage found, in the place of what an earlier run of the same stage wrote. contrasts: family ->
+    [computed, not computable]."""
+    order, made_by = list(STAGES), {**{k: ctx.book.identity[k] for k in ("commit", "data_dvc_md5")}, "made_from": made_from(ctx, stage)}
     values = {n: v for n, v in recorded(ctx).items() if v["stage"] != stage}
     for name, table, entry in made:
+        entry = {k: v for k, v in entry.items() if k != "comparisons"}
+        wins = entry["verdict"] == "kept" if stage == "alerts" else entry["chosen"] != entry["current"]
+        if wins and set(entry["contrasts"]) & {*PRIMARY}:
+            entry["reason"] += f" {chance(ctx)}"
         values[name] = json.loads(json.dumps({**entry, "stage": stage, **made_by}))
         ctx.book.decided(f"extra {name}", {"chosen": basis.show(entry["chosen"]), "verdict": entry["verdict"], "reason": f"{entry['reason']} {entry['if_changed']}"}, table)
         print(f"{name}: {basis.show(entry['chosen'])} ({entry['verdict']}). {entry['reason']} {entry['if_changed']}", flush=True)
-    values = dict(sorted(values.items(), key=lambda x: order.index(x[1]["stage"])))
+    values, count = dict(sorted(values.items(), key=lambda x: order.index(x[1]["stage"]))), {}
+    for family, numbers in ((f, n) for v in values.values() for f, n in v["contrasts"].items()):
+        count[family] = [a + b for a, b in zip(count.get(family, [0, 0]), numbers)]
+    plan = planned(ctx) | {f: sum(n) for f, n in count.items() if f == AGAINST_NONE}  # made only when a penalty wins
+    families = {f: dict(zip(("planned", "computed", "not_computable"), (n, *count.get(f, [0, 0])))) for f, n in plan.items()}
     table = pd.concat([t.assign(value=n)[["value", *t.columns]] for n, t, _ in made], ignore_index=True)
     replace_file(OUT / f"extra_{stage}.csv", table.to_csv(index=False, float_format="%.12g"))
-    replace_file(OUT / "extra_verdicts.yaml", yaml.safe_dump({"study_version": ctx.cfg["study_version"], "comparisons_made": sum(v["comparisons"] for v in values.values()), "values": values}, sort_keys=False, allow_unicode=True))
+    replace_file(OUT / "extra_verdicts.yaml", yaml.safe_dump({"study_version": ctx.cfg["study_version"], "chance": chance(ctx), "comparisons": families, "values": values}, sort_keys=False, allow_unicode=True))
+
+
+# --- the results that a stage builds on -----------------------------------------------------------------------------
+def refuse(name: str, wrong: list[str]):
+    if wrong:
+        raise SystemExit(f"{name} cannot be used: {'; '.join(wrong)}. Run the step that makes it again")
+
+
+def changed_since(commit: str, files: list[Path]) -> list[str]:
+    """What is wrong with a result made at `commit`: the files behind its numbers that have changed since."""
+    try:
+        changed = study.git("diff", "--name-only", commit, "HEAD", "--", *map(str, files)).split()
+    except subprocess.CalledProcessError:
+        return [f"its commit {commit} is not in this repository"]
+    return [f"changed since {commit[:7]}: {', '.join(changed)}"] if changed else []
+
+
+def scores_of_step_2(ctx: Context) -> pd.DataFrame:
+    """2_model_trials.csv, refused unless it is complete and gives the selection that is in use."""
+    t, days, wrong = pd.read_csv(study.OUT / "2_model_trials.csv"), {k: len(pd.date_range(*dates)) for k, dates in (("tuning", ctx.chosen["tuned_on"]), ("score", ctx.chosen["scored_on"]))}, []
+    for m, info in ctx.chosen["pool"].items():
+        grid = ctx.cfg["models"][m]["grid"]
+        label = lambda p, grid=grid: ", ".join(f"{k}={p[k]}" for k in grid)  # noqa: E731
+        tuning, score = (t[(t["model"] == m) & (t["step"] == step)] for step in days)
+        if sorted(tuning["settings"]) != sorted(map(label, study.settings_grid(grid))) or list(score["settings"]) != [label(info["params"])]:
+            wrong.append(f"the rows of {m} are not those of its grid and its chosen settings")
+        elif label(info["params"]) not in set(tuning.loc[tuning["pinball"] == tuning["pinball"].min(), "settings"]):
+            wrong.append(f"{label(info['params'])} of {m} does not have the lowest pinball")
+    score = t[(t["step"] == "score") & t["model"].isin(ctx.chosen["pool"])]
+    if ctx.chosen["starting_model"] not in set(score.loc[score["pinball"] == score["pinball"].min(), "model"]):
+        wrong.append(f"{ctx.chosen['starting_model']} does not have the lowest pinball on 2018")
+    if (t["days"] != t["step"].map(days)).any() or t["pinball"].isna().any():
+        wrong.append("a row does not cover its whole year")
+    refuse("2_model_trials.csv", wrong)
+    return t
+
+
+def check_table(file: str, option: str, wanted: list, keep):
+    """The table of a later step must have one row for every option its settings ask for."""
+    t = pd.read_csv(study.OUT / file, dtype={option: str})
+    t = t[keep(t)]
+    refuse(file, [f"it has the options {list(t[option])}, expected {wanted}"] if sorted(t[option]) != sorted(map(str, wanted)) or t["pinball"].isna().any() else [])
+
+
+def check_verdicts(ctx: Context, found: dict):
+    """The entries of the basis study: made with these options, these settings and the present choice of step 2."""
+    rules, wrong = basis_rules(ctx), []
+    for m in ctx.basis["grid_edges"]:
+        if (v := found.get(basis.edge_name(m))) and not settings_of(v["current"]).items() <= ctx.chosen["pool"][m]["params"].items():
+            wrong.append(f"{basis.edge_name(m)} starts from {v['current']}, which step 2 no longer chooses")
+    wrong += [f"{n} has other options than its settings" for n, r in rules.items() if n in found and (found[n]["options"], found[n]["current"]) != (r["options"], r["current"])]
+    for commit in dict.fromkeys(v["commit"] for v in found.values()):
+        wrong += changed_since(commit, [*REPLAYS, basis.CONFIG])
+    refuse("verdicts.yaml", wrong)
+
+
+def check_upstream(ctx: Context, stage: str):
+    """Refuse a stage whose inputs are stale or incomplete. Data, study version, dates and the value itself are checked by the
+    functions of the study that read each selection."""
+    step, later = STEPS_READ[stage], stage == "edges"
+    refuse("2_selected_models.yaml", changed_since(ctx.chosen["commit"], FORECASTS))
+    scores_of_step_2(ctx)
+    path = study.OUT / "3_selected_cadence.yaml"
+    if step >= 3 or later and path.is_file():
+        n, doc = cadence(ctx), yaml.safe_load(path.read_text(encoding="utf-8"))
+        refuse(path.name, changed_since(doc["commit"], FORECASTS))
+        check_table("3_cadence_trials.csv", "window", ctx.cfg["windows"], lambda t: t["model"] == ctx.chosen["starting_model"])
+    path = study.OUT / "4_selected_thresholds.yaml"
+    if step >= 4 or later and path.is_file():
+        basis.threshold_choice(ctx, ctx.chosen["starting_model"], n)
+        refuse(path.name, changed_since(yaml.safe_load(path.read_text(encoding="utf-8"))["commit"], REPLAYS))
+        for file, options in (("4_alert.csv", [NONE, *ctx.rules["alert"]["levels"]]), ("4_margin.csv", ctx.rules["margin"]["percent"])):
+            check_table(file, "option", options, lambda t: t["role"] == "decision")
+    if stage in ("trees", "edges"):
+        check_verdicts(ctx, basis.recorded(ctx))
+    mine = recorded(ctx)
+    if later:
+        refuse("extra_verdicts.yaml", [f"{s} was made from other code, settings or choices" for s in dict.fromkeys(v["stage"] for v in mine.values()) if s != stage and any(v["made_from"] != made_from(ctx, s) for v in mine.values() if v["stage"] == s)])
 
 
 def raw_until(ctx: Context, end: str) -> tuple:
@@ -126,25 +254,35 @@ def raw_until(ctx: Context, end: str) -> tuple:
     return ctx.raw[end]
 
 
-def judged(c: basis.Comparison, boot: dict) -> dict:
+def judged(c: basis.Comparison, boot: dict, family: str) -> dict:
     """The entry of a value that the keep or change rule decides."""
-    return {**c.entry(boot), "if_changed": moves(c.score(), c.current)}
+    return {**c.entry(boot), "if_changed": moves(c.score(), c.current), "contrasts": {family: [len(c.series) - 1, 0]}}
 
 
-def looked_at(c: basis.Comparison, boot: dict) -> dict:
+def looked_at(c: basis.Comparison, boot: dict, family: str) -> dict:
     """The entry of a value that nothing is chosen for: does the result depend on it?"""
     against, main = c.against(boot), boot["block_days"]
-    clear = lambda s: [o for o, x in against.items() if x[f"gain_low{s}"] > 0 or x[f"gain_high{s}"] < 0]  # noqa: E731
+    clear = lambda s: [o for o, x in against.items() if basis.clearly(x, s)]  # noqa: E731
     moved, name = clear(""), lambda o: basis.show(basis.plain(o))
     if c.identical():
-        text = f"Every option gives the same daily loss for {c.of}."
+        verdict, text = "no effect", f"Every option gives the same daily loss for {c.of}."
     elif moved:
-        text = f"The result depends on this value: {', '.join(f'{name(o)} saves {thresholds.interval(against[o])}' for o in moved)} against {name(c.current)}."
+        verdict, text = "practical choice", f"The result depends on this value: {', '.join(f'{name(o)} saves {thresholds.interval(against[o])}' for o in moved)} against {name(c.current)}."
     else:
-        text = f"No option is clearly better or worse than {name(c.current)} for {c.of}, which does not show that they are equal."
+        verdict, text = CANNOT_TELL, f"No option is clearly better or worse than {name(c.current)} for {c.of}, which does not show that they are equal."
     entry = c.entry(boot)
-    return {**entry, "chosen": basis.plain(c.current), "verdict": "practical choice" if moved else "no effect", "if_changed": moves(c.score(), c.current),
+    return {**entry, "chosen": basis.plain(c.current), "verdict": verdict, "if_changed": moves(c.score(), c.current), "contrasts": {family: [len(against), 0]},
             "same_decision_with_blocks": {b: bool(clear(f"_block{b}")) == bool(moved) for b in entry["same_decision_with_blocks"] if b != main}, "reason": f"{text} Nothing is chosen from it. {c.note}".strip()}
+
+
+def against_none(c: basis.Comparison, entry: dict, boot: dict) -> dict:
+    """A penalty that wins must also be clearly better than no penalty, or it is a practical choice."""
+    if entry["chosen"] in (entry["current"], NONE) or NONE not in c.series:
+        return entry
+    x = thresholds.compare(c.series[NONE], c.series[entry["chosen"]], boot)
+    better = basis.clearly(x) > 0
+    return {**entry, "verdict": entry["verdict"] if better else "practical choice", "contrasts": {**entry["contrasts"], AGAINST_NONE: [1, 0]}, "intervals": {**entry["intervals"], f"{entry['chosen']} against none": {"gain": x["gain"], **{f"block_{b}": [x[f"gain_low{e}"], x[f"gain_high{e}"]] for b, e in [(boot["block_days"], ""), *((b, f"_block{b}") for b in boot["sensitivity_block_days"])]}}},
+            "reason": f"{entry['reason']} It is {'' if better else 'not '}clearly better than none (saves {thresholds.interval(x)})."}
 
 
 # --- G.1 and K: the settings of the tree models that step 2 did not tune, and the next value beyond its lists --------------------------------------------------
@@ -210,7 +348,7 @@ def new_end(ctx: Context, model: str, verdict: dict) -> str:
     """Said of a next value that won: is it the end of its list again? No further value is added."""
     stands = {p: list_place(ctx, f"{model}.{p}", chosen, options) for p, (options, chosen) in grid_lists(ctx, model, [basis.recorded(ctx).get(basis.edge_name(model)), verdict]).items() if chosen != ctx.chosen["pool"][model]["params"][p]}
     ends, lowest = ([p for p, x in stands.items() if x == kind] for kind in ("end", "cannot go further"))
-    return (f" The new {' and '.join(ends)} is again the end of what was tried; no further value is added." if ends else "") + (f" The new {' and '.join(lowest)} is the smallest possible." if lowest else "")
+    return (f" The new {' and '.join(ends)} is again the end of what was tried: it is not known whether a value further on is better, and no more are tried." if ends else "") + (f" The new {' and '.join(lowest)} is the smallest possible." if lowest else "")
 
 
 def stage_trees(ctx: Context):
@@ -219,7 +357,7 @@ def stage_trees(ctx: Context):
     for m, p in names:
         if p != "random_state":
             c = tree_comparison(ctx, m, p, first)
-            entry = judged(c, ctx.boot)
+            entry = against_none(c, judged(c, ctx.boot, "trees"), ctx.boot)
             if (m, p) in next_values(ctx):
                 entry["reason"] += new_end(ctx, m, entry)
             made.append((c.name, c.table, entry))
@@ -228,11 +366,14 @@ def stage_trees(ctx: Context):
     look = [tree_comparison(ctx, m, p, second) for m, p in names if p != "random_state"]
     table = pd.concat([c.table.assign(value=c.name, role="look at 2018, decides nothing") for c in look], ignore_index=True)
     replace_file(OUT / "look_2018/extra_trees.csv", table.to_csv(index=False, float_format="%.12g"))
-    for m, p in names:
-        if p == "random_state":
-            c = tree_comparison(ctx, m, p, first + second)
-            c.note = "Judged on 2017 and 2018 together."
-            made.append((c.name, c.table, looked_at(c, ctx.boot)))
+    for (_, _, entry), c in zip(made, look):
+        entry["contrasts"]["trees, look at 2018"] = [len(c.series) - 1, 0]
+    for year, trials in ((2017, first), (2018, second)):
+        for m, p in names:
+            if p == "random_state":
+                c = tree_comparison(ctx, m, p, trials)
+                c.name, c.note = f"{c.name}_{year}", f"Judged on {year} alone."
+                made.append((c.name, c.table, looked_at(c, ctx.boot, "tree seeds")))
     write(ctx, "trees", made)
 
 
@@ -250,14 +391,12 @@ def leaders(trials: pd.DataFrame, criteria: list[str], starting: str) -> tuple[p
     worst = max(criteria, key=behind.get)
     changed = "The starting model stays the same, whichever of them decides." if not moved else f"The starting model would change; by {worst}, where it is furthest behind, {starting} is {behind[worst]:.2f}% above the lowest."
     return table, {"current": "equal weights", "options": criteria, "chosen": "equal weights", "verdict": "practical choice" if moved else "no effect", "intervals": {},
-                   "reason": f"{text} Read from the 2018 scores of step 2, without intervals, because nothing was fitted again. The median's pinball is half the absolute error, so these two always agree.", "if_changed": changed, "comparisons": len(criteria) - 1}
+                   "reason": f"{text} Read from the 2018 scores of step 2, without intervals, because nothing was fitted again. The median's pinball is half the absolute error, so these two always agree.", "if_changed": changed, "contrasts": {"quantile weights": [len(criteria) - 1, 0]}}
 
 
 def stage_weights(ctx: Context):
-    trials = pd.read_csv(study.OUT / "2_model_trials.csv")
+    trials = scores_of_step_2(ctx)
     trials = trials[(trials["step"] == "score") & (trials["model"] != "ma7")]
-    if sorted(trials["model"]) != sorted(ctx.cfg["models"]):
-        raise SystemExit("2_model_trials.csv must hold one 2018 score for every model")
     write(ctx, "weights", [("quantile_weights", *leaders(trials, ctx.extra["weights"]["criteria"], ctx.chosen["starting_model"]))])
 
 
@@ -289,7 +428,7 @@ def stage_schedule_start(ctx: Context):
     series = {o: basis.mean_of([study.daily_loss(f, q) for (k, _), (f, _) in trials.items() if k == o]) for o in offsets}
     rows = [{"option": o, "model": m, **study.score(f, q), "run_id": run} for (o, m), (f, run) in trials.items()]
     c = basis.finish(basis.Comparison("schedule_start", 0, series, note=f"Refit days every {cadence(ctx)} days, scored on 2018 only."), rows, ctx.boot)
-    write(ctx, "schedule_start", [(c.name, c.table, looked_at(c, ctx.boot))])
+    write(ctx, "schedule_start", [(c.name, c.table, looked_at(c, ctx.boot, "start of the schedule"))])
 
 
 # --- H: a day without a number --------------------------------------------------------------------------------------
@@ -367,7 +506,7 @@ def stage_missing_day(ctx: Context):
     true = losses.pop(None)
     for o, table in losses.items():
         extra = table - true
-        run_id = ctx.book.replayed(f"missing day filled with {o}", "extra missing_day", {"fill": o, "median_of": rule["median_of"], "score_days": ahead}, {"pinball_after": table.mean(axis=None), "extra_pinball": extra.mean(axis=None)},
+        run_id = ctx.book.replayed(f"missing day filled with {o}", "extra missing_day", {"fill": o, "median_of": rule["median_of"], "score_days": ahead, "first_missing_day": days[0].date(), "last_missing_day": days[-1].date()}, {"pinball_after": table.mean(axis=None), "extra_pinball": extra.mean(axis=None)},
                                    {"after_each_missing_day.csv": table.join(extra.add_suffix(" extra")).to_csv(index_label="missing_day")})
         rows += [{"option": o, "model": m, "pinball": table[m].mean(), "extra_against_the_true_number": extra[m].mean(), "worst_missing_day": extra[m].max(), "run_id": run_id} for m in table]
     series = {o: t.mean(axis=1) for o, t in losses.items()}
@@ -375,7 +514,7 @@ def stage_missing_day(ctx: Context):
     note = f"Pinball of the {ahead} days after a missing day, for {len(days)} missing days; with the true number it is {true.mean(axis=None):.4f}. Neighbouring missing days share most of the days scored, so blocks of 28 days count as well."
     c = basis.finish(basis.Comparison("missing_day_fill", now, series, note=note), rows, ctx.boot)
     c.table["extra_against_the_true_number"] = c.table["extra_against_the_true_number"].fillna(c.table["option"].map({basis.show(o): v for o, v in cost.items()}))
-    entry = judged(c, ctx.boot)
+    entry = judged(c, ctx.boot, "missing day")
     entry["if_changed"] += f" A filled day costs {', '.join(f'{thresholds.shown(v)} ({o})' for o, v in cost.items())} pinball a day against the true number."
     write(ctx, "missing_day", [(c.name, c.table, entry)])
 
@@ -425,19 +564,36 @@ def tidy(flags: pd.DataFrame, value: pd.Series, alert: str, **about) -> pd.DataF
     return pd.DataFrame({"day": flags.index, **about, "open": is_open.to_numpy(), "began": (is_open & ~is_open.shift(1, fill_value=False)).to_numpy(), "value": value.reindex(flags.index).to_numpy(dtype=float)})
 
 
-def difference(t: pd.DataFrame) -> float:
-    return float(t.loc[t["open"], "value"].mean() - t.loc[~t["open"], "value"].mean())
+def per_cell(t: pd.DataFrame, exposed: str) -> pd.DataFrame:
+    """One row per day judged and columns (figure, year, model): what `effect` needs. exposed: the column that says which days
+    are measured, "began" or "open". Days that belong to neither group stay as rows, because blocks are runs of days."""
+    known, value = t["value"].notna(), t["value"].fillna(0)
+    hit, free = known & t[exposed], known & ~t["open"]
+    x = pd.DataFrame({"hit": hit, "hit_value": hit * value, "free": free, "free_value": free * value, "began": known & t["began"]}).astype(float)
+    return x.join(t[["day", "year", "model"]]).pivot_table(index="day", columns=["year", "model"], values=list(x), aggfunc="sum", fill_value=0.0)
 
 
-def resampled_difference(t: pd.DataFrame, block: int, boot: dict) -> np.ndarray:
-    """`difference` on resampled days, all models of a day together. A draw without the start of any opening, or without a
-    day of either kind, has no answer (NaN)."""
-    is_open = t["open"].astype(float)
-    sums = pd.DataFrame({"open": is_open, "open_value": is_open * t["value"], "rest": 1 - is_open, "rest_value": (1 - is_open) * t["value"], "began": t["began"].astype(float)}).groupby(t["day"]).sum()
-    m = {c: study.resampled_means(sums[c], block, boot["draws"], boot["seed"]) for c in sums}
-    known = (m["began"] > 0) & (m["open"] > 0) & (m["rest"] > 0)
-    divide = lambda a, b: np.divide(a, b, out=np.full(len(a), np.nan), where=known)  # noqa: E731
-    return divide(m["open_value"], m["open"]) - divide(m["rest_value"], m["rest"])
+def effect(x: pd.DataFrame, weights: np.ndarray) -> np.ndarray:
+    """How much higher the value is on the measured days than on the days without an alert of the same model and year, as the
+    mean over the measured days. One answer per row of weights (how often each day counts), NaN if no opening can be compared."""
+    s = {f: weights @ x[f].to_numpy() for f in ("hit", "hit_value", "free", "free_value", "began")}
+    usable = s["free"] > 0
+    usual = np.divide(s["free_value"], s["free"], out=np.zeros_like(s["free"]), where=usable)
+    n, more = (s["hit"] * usable).sum(axis=1), ((s["hit_value"] - s["hit"] * usual) * usable).sum(axis=1)
+    return np.divide(more, n, out=np.full(len(n), np.nan), where=(n > 0) & ((s["began"] * usable).sum(axis=1) > 0))
+
+
+def observed(x: pd.DataFrame) -> float:
+    return float(effect(x, np.ones((1, len(x))))[0])
+
+
+def resampled_effect(x: pd.DataFrame, block: int, boot: dict) -> np.ndarray:
+    """`effect` on the draws of days that study.resampled_means takes, all models of a day together."""
+    rng, n, portion, out = np.random.default_rng(boot["seed"]), len(x), 1000, []
+    for done in range(0, boot["draws"], portion):
+        picks = contiguous_block_indices(x.index, block, min(portion, boot["draws"] - done), rng)
+        out.append(effect(x, np.bincount((picks + n * np.arange(len(picks))[:, None]).ravel(), minlength=n * len(picks)).reshape(len(picks), n).astype(float)))
+    return np.concatenate(out)
 
 
 def interval(gain: float, draws: np.ndarray, size: float, boot: dict) -> dict | None:
@@ -449,59 +605,67 @@ def interval(gain: float, draws: np.ndarray, size: float, boot: dict) -> dict | 
     return thresholds.settled({"gain": gain, "gain_low": float(low), "gain_high": float(high)}, size)
 
 
-def raised(t: pd.DataFrame, block: int, boot: dict) -> dict | None:
-    """How much higher the value is while the alert is open."""
-    return interval(difference(t), resampled_difference(t, block, boot), t["value"].abs().max(), boot)
+def raised(t: pd.DataFrame, exposed: str, block: int, boot: dict) -> dict | None:
+    x = per_cell(t, exposed)
+    return interval(observed(x), resampled_effect(x, block, boot), t["value"].abs().max(), boot)
 
 
 def counts(t: pd.DataFrame, o: pd.DataFrame) -> dict:
-    """What happened, in numbers of openings, days and weekly origins."""
-    mean = lambda x, kind: x.loc[x["open"] == kind, "value"].mean()  # noqa: E731
-    return {"openings": int(t["began"].sum()), "opening_dates": t.loc[t["began"], "day"].nunique(), "days_open": int(t["open"].sum()), "days_judged": len(t),
-            "pinball_after_open": mean(t, True), "pinball_after_not_open": mean(t, False),
+    """What happened, in numbers of openings, days and weekly origins, and the pinball after an opening three ways."""
+    mean, x = lambda x, kind: x.loc[x["open"] == kind, "value"].mean(), per_cell(t, "began").sum()  # noqa: E731
+    hit, free = x["hit"], x["free"]
+    after_open, usual = (x[f"{k}_value"].div(n.where(n > 0)) for k, n in (("hit", hit), ("free", free)))
+    n = hit[free > 0].sum()
+    ratio = lambda a, b: float(a / b) if b else np.nan  # noqa: E731
+    return {"openings": int(t["began"].sum()), "opening_dates": t.loc[t["began"], "day"].nunique(), "openings_compared": int(n), "openings_without_a_day_to_compare": int(hit[free == 0].sum()), "openings_too_late_to_score": int((t["began"] & t["value"].isna()).sum()),
+            "days_open": int(t["open"].sum()), "days_judged": len(t), "pinball_after_opening": ratio(x["hit_value"][free > 0].sum(), n), "pinball_usual": ratio((usual * hit)[free > 0].sum(), n),
+            "difference_equal_weight_per_model_and_year": float((after_open - usual).mean()), "difference_pooled": ratio(x["hit_value"].sum(), hit.sum()) - ratio(x["free_value"].sum(), free.sum()),
             "origins_open": int(o["open"].sum()), "origins_not_open": int((~o["open"]).sum()), "best_wins_open": mean(o, True), "best_wins_not_open": mean(o, False)}
 
 
 def alert_entry(alert: str, limit, t: pd.DataFrame, o: pd.DataFrame, reference: pd.DataFrame, boot: dict, origin_block: int, ahead: int) -> dict:
-    """Keep the alert if the days after it are clearly worse, otherwise drop it. t: days, o: weekly origins, reference: the
-    origins of the alert on the upper bound."""
-    full, main = t.dropna(subset="value"), boot["block_days"]
-    by_block = {b: raised(full, b, boot) for b in sorted({main, *boot["sensitivity_block_days"]})}
-    say = lambda c: NOT_ENOUGH if c is None else "kept" if c["gain_low"] > 0 else "changed"  # noqa: E731
+    """Keep the alert if the days after it opens are clearly worse, otherwise drop it. t: days, o: weekly origins, reference:
+    the origins of the alert on the upper bound."""
+    main, protected = boot["block_days"], alert == REFERENCE
+    by_block = {b: raised(t, "began", b, boot) for b in sorted({main, *boot["sensitivity_block_days"]})}
+    say = lambda c: NOT_ENOUGH if c is None else "kept" if basis.clearly(c) > 0 else "changed"  # noqa: E731
     c, n = by_block[main], counts(t, o)
     verdict = say(c)
     about = f"{n['openings']} openings on {n['opening_dates']} different days over all models in use and both years, {n['days_open']} of {n['days_judged']} days open"
     if c is None:
-        text = f"Too few openings to resample ({about}): more draws have no opening than the interval leaves out at one end. This says nothing about the alert, and it has not shown the harm that would keep it."
+        text = f"Too few openings to resample ({about}): more draws have no opening that can be compared than the interval leaves out at one end. This says nothing about the alert, and it has not shown the harm that would keep it."
     else:
-        text = f"While it is open the next {ahead} days lose {thresholds.interval(c)} more pinball than on days without it, {'clearly' if verdict == 'kept' else 'not clearly'} more ({about})."
-        level = full.groupby(["year", "model"])["value"].transform("mean")
-        if within := raised(full.assign(value=full["value"] - level), main, boot):
-            text += f" Within the same model and year it is {thresholds.interval(within)}{'' if say(within) == verdict else ', which would decide otherwise'}."
+        text = f"The {ahead} days from an opening on lose {thresholds.interval(c)} more pinball than those from a day without this alert in the same model and year, {'clearly' if verdict == 'kept' else 'not clearly'} more ({about})."
+        text += f" Not for the decision: {thresholds.shown(n['difference_equal_weight_per_model_and_year'])} when every model and year counts the same, {thresholds.shown(n['difference_pooled'])} when all are pooled."
         if other := [str(b) for b, x in by_block.items() if say(x) != verdict]:
             text += f" The decision is different with blocks of {' and '.join(other)} days."
+    if n["openings_without_a_day_to_compare"]:
+        text += f" Left out: {n['openings_without_a_day_to_compare']} openings in a model and year without a single day free of the alert."
     chosen = limit if verdict == "kept" else NONE
-    if alert == REFERENCE:  # rule I.3
+    if protected:  # rule I.3
         chosen, verdict = limit, "practical choice" if verdict == "changed" else verdict
         text += " The threshold study decides on this alert, not this rule."
     elif verdict != "kept":
         text += " It is dropped from the configuration."
-    # I.4: is this a signal for comparing models?
+    # I.4: is this a signal for comparing models? Here every weekly origin with the alert open counts.
     as_days = lambda x: x.assign(day=x["year"].map({y: pd.Timestamp(f"{y}-01-01") for y in x["year"].unique()}) + pd.to_timedelta(x["origin_number"], unit="D"))  # noqa: E731  one step per origin
-    mine, wins, versus = as_days(o), raised(as_days(o), origin_block, boot), None
+    mine, there = (per_cell(as_days(x), "open") for x in (o, reference))
+    draws = [resampled_effect(x, origin_block, boot) for x in (mine, there)]
+    wins, versus = interval(observed(mine), draws[0], 1.0, boot), None
     text += f" The best other model wins the following period at {n['best_wins_open']:.0%} of {n['origins_open']} weekly origins with it open and at {n['best_wins_not_open']:.0%} of {n['origins_not_open']} without" if n["origins_open"] and n["origins_not_open"] else f" It was open at {n['origins_open']} weekly origins and not open at {n['origins_not_open']}, so its use as a signal for a comparison cannot be judged"
-    text += f" (difference {thresholds.interval(wins)})." if wins else "." if not n["origins_open"] or not n["origins_not_open"] else " (too few openings for an interval)."
-    if alert != REFERENCE:
-        there = as_days(reference)
-        draws = resampled_difference(mine, origin_block, boot) - resampled_difference(there, origin_block, boot)
-        versus = interval(difference(mine) - difference(there), draws, 1.0, boot)
-        if versus and versus["gain_low"] > 0:
+    text += f" (difference within the same model and year {thresholds.interval(wins)})." if wins else "." if not n["origins_open"] or not n["origins_not_open"] else " (too few openings for an interval)."
+    if not protected:
+        versus = interval(observed(mine) - observed(there), draws[0] - draws[1], 1.0, boot)
+        if versus and basis.clearly(versus) > 0:
             text += f" As a signal it is clearly better than the alert on the upper bound (by {thresholds.interval(versus)}): a direction to try, policy C does not change."
-    changed = "Removing it changes no forecast, because only the alert on the upper bound opens a comparison." if alert != REFERENCE else "What another level does to the forecasts is in the threshold study."
-    size = f"The next {ahead} days lose {n['pinball_after_open']:.4f} with it open and {n['pinball_after_not_open']:.4f} without, {100 * (n['pinball_after_open'] / n['pinball_after_not_open'] - 1):+.2f}%." if c else f"How much the next {ahead} days differ cannot be said from so few openings."
+    text += " 2017 looks back: the models were chosen on it, and the operating values on 2018."
+    changed = "Removing it changes no forecast, because only the alert on the upper bound opens a comparison." if not protected else "What another level does to the forecasts is in the threshold study."
+    size = f"The {ahead} days from an opening on lose {n['pinball_after_opening']:.4f}, against {n['pinball_usual']:.4f} usual for the same models and years, {100 * (n['pinball_after_opening'] / n['pinball_usual'] - 1):+.2f}%." if c else f"How much the next {ahead} days differ cannot be said from so few openings."
+    count = lambda x: [int(x is not None), int(x is None)]  # noqa: E731
     return {"current": limit, "options": [NONE, limit], "chosen": chosen, "verdict": verdict, **{k: v for k, v in n.items() if isinstance(v, int)},
-            "intervals": {"next days, open against not open": {f"block_{b}": x and [x["gain_low"], x["gain_high"]] for b, x in by_block.items()} | {"gain": c and c["gain"]}, "best model wins, open against not open": wins, "the same, against upper_misses": versus},
-            "same_decision_with_blocks": {b: say(x) == say(c) for b, x in by_block.items() if b != main}, "reason": text, "if_changed": f"{changed} {size}", "comparisons": sum(x is not None for x in (c, wins, versus))}
+            "intervals": {"after an opening, against days without an alert": {f"block_{b}": x and [x["gain_low"], x["gain_high"]] for b, x in by_block.items()} | {"gain": c and c["gain"]}, "best model wins, open against not open": wins, "the same, against upper_misses": versus},
+            "same_decision_with_blocks": {b: say(x) == say(c) for b, x in by_block.items() if b != main}, "reason": text, "if_changed": f"{changed} {size}",
+            "contrasts": {"alert on the upper bound" if protected else "alerts": count(c), "weekly win rate": count(wins)} | ({} if protected else {"weekly win rate against the upper bound": count(versus)})}
 
 
 def forecasts_of_2017(ctx: Context, refit_days: int, warm_up: dict) -> dict:
@@ -537,7 +701,8 @@ def alert_rows(ctx: Context, forecasts: dict, rules: dict, monitoring: dict, ref
             days[a].append(tidy(flags, later, a, year=year, model=m))
             origins[a].append(tidy(flags.loc[wins.index], wins, a, year=year, model=m, origin_number=range(len(wins))))
         n = {f"{k}_{a}": int(v) for a in ALERTS for k, v in (("openings", days[a][-1]["began"].sum()), ("days_open", flags[a].sum()))}
-        ctx.book.replayed(f"alerts · {m} in use · {year}", "extra alerts", {"model": m, "year": year, "refit_days": refit_days, "calibration_days": calibration_days, "score_days": ahead, "monitoring": json.dumps(monitoring)}, n,
+        ctx.book.replayed(f"alerts · {m} in use · {year}", "extra alerts", {"model": m, "year": year, "refit_days": refit_days, "calibration_days": calibration_days, "calibration_gamma": ctx.plan["calibration_gamma"], "quantiles": q, "score_days": ahead,
+                           "monitoring": json.dumps(monitoring), "threshold_statistics": THRESHOLD_STATISTICS, **{f"{k}_{x}": v for k in ("warm_up", "period", "origins") for x, v in rules[k].items()}, "natural_truth_days": rules["natural_truth_days"], "comparison_window_days": rules["monitor_days"]}, n,
                           {"daily.csv": flags.assign(pinball=loss, pinball_after=later).to_csv(index_label="date"), "origins.csv": wins.to_csv()})
     return {a: (pd.concat(days[a], ignore_index=True), pd.concat(origins[a], ignore_index=True)) for a in ALERTS}
 
@@ -563,19 +728,21 @@ def settings_of(label: str) -> dict:
     return {k: yaml.safe_load(v) for k, v in (part.split("=") for part in label.split(", "))}
 
 
-def change(scores: dict, chosen) -> float | None:
-    """Range of a score over the options, in percent of the chosen one."""
-    return 100 * (max(scores.values()) - min(scores.values())) / scores[chosen] if scores.get(chosen) else None
+def change(scores: dict, options: list, chosen) -> float | None:
+    """Range of the pinball over the options that are listed, in percent of the chosen one. scores: option as text -> pinball."""
+    known = [scores[basis.show(o)] for o in options if basis.show(o) in scores]
+    return 100 * (max(known) - min(known)) / scores[basis.show(chosen)] if len(known) > 1 and basis.show(chosen) in scores else None
 
 
-def by_option(file: str, score: str, option: str, keep) -> dict:
-    """Option -> score from a table of an earlier step, empty if the step is not finished."""
-    path = study.OUT / file
+def by_option(path: Path, keep=lambda t: t["role"] == "decision", option: str = "option") -> dict:
+    """Option as text -> pinball, empty if the step is not finished or its table is not about pinball."""
     if not path.is_file():
         return {}
-    t = pd.read_csv(path)
-    t = t[keep(t)]
-    return {yaml.safe_load(str(k)): v for k, v in zip(t[option], t[score])}
+    t = pd.read_csv(path, dtype={option: str})
+    if not {"pinball", "role", option} <= {*t}:
+        return {}
+    t = t[keep(t)].dropna(subset="pinball")
+    return dict(zip(t[option], t["pinball"]))
 
 
 def grid_lists(ctx: Context, model: str, verdicts: list[dict | None]) -> dict:
@@ -594,55 +761,93 @@ def grid_lists(ctx: Context, model: str, verdicts: list[dict | None]) -> dict:
     return {p: (options[p], chosen[p]) for p in options}
 
 
+def grid_scores(params: dict, p: str, scores: dict, winners: list[str]) -> dict:
+    """Value of one setting as text -> pinball: the only change, or the change that won together with another one."""
+    out = {}
+    for label, pinball in scores.items():
+        changes = {k: v for k, v in settings_of(label).items() if v != params[k]}
+        if not changes or set(changes) == {p} or label in winners and p in changes:
+            value = basis.show(changes.get(p, params[p]))
+            out[value] = pinball if changes and label in winners or value not in out else out[value]
+    return out
+
+
 def list_place(ctx: Context, name: str, chosen, options: list) -> str:
     rule = ctx.extra["edges"]
     smallest = 1 if name in rule["one_day_is_the_smallest"] else 2 if name in rule["two_leaves_is_the_smallest"] else None
     return place(chosen, options, "last" if name in rule["none_is_the_largest"] else "first", smallest)
 
 
+def basis_rules(ctx: Context) -> dict:
+    """Name -> settings of every compared value of the basis study whose options have an order."""
+    skip = {*ctx.extra["edges"]["no_order"]}
+    every = {**ctx.basis["foundation"], "development_refit_days": ctx.basis["development_refit_days"], **ctx.basis["policy"], **ctx.basis["statistics"], **ctx.basis["checks"]}
+    return {n: r for n, r in every.items() if n not in skip}
+
+
 def lists(ctx: Context) -> list[dict]:
     """Every list a value is chosen from. chosen is "pending" while the step that chooses is not finished."""
-    rows, found, mine, trials = [], basis.recorded(ctx), recorded(ctx), pd.read_csv(study.OUT / "2_model_trials.csv")
-    tuning = trials[trials["step"] == "tuning"]
+    rows, found, mine, trials = [], basis.recorded(ctx), recorded(ctx), scores_of_step_2(ctx)
+    extra = pd.read_csv(OUT / "extra_trees.csv", dtype={"option": str}) if (OUT / "extra_trees.csv").is_file() else pd.DataFrame(columns=["value", "option", "role", "pinball"])
+    tried = lambda name: dict(extra.loc[(extra["value"] == name) & (extra["role"] == "decision"), ["option", "pinball"]].to_numpy())  # noqa: E731
     for m, info in ctx.chosen["pool"].items():
-        scores = {tuple(sorted(settings_of(s).items())): p for s, p in zip(tuning.loc[tuning["model"] == m, "settings"], tuning.loc[tuning["model"] == m, "pinball"])}
-        later = {"verdicts.yaml": [found.get(basis.edge_name(m))], "extra_verdicts.yaml": [mine.get(f"{m}_{p}") for p in ctx.extra["trees"]["next_values"].get(m, {})]}
-        for p, (options, chosen) in grid_lists(ctx, m, [v for verdicts in later.values() for v in verdicts]).items():
-            alone = {v: scores.get(tuple(sorted({**info["params"], p: v}.items()))) for v in ctx.cfg["models"][m]["grid"][p]}
-            used = [f for f, verdicts in later.items() if any(v and p in settings_of(v["chosen"]) for v in verdicts)]
-            rows.append({"list": f"{m}.{p}", "source": " and ".join(["2_selected_models.yaml", *used]), "options": options, "chosen": chosen, "range_percent": change({k: v for k, v in alone.items() if v is not None}, info["params"][p])})
+        own = [f"{m}_{p}" for p in ctx.extra["trees"]["next_values"].get(m, {}) if f"{m}_{p}" in mine]
+        later = {"verdicts.yaml": [v for v in [found.get(basis.edge_name(m))] if v], "extra_verdicts.yaml": [mine[n] for n in own]}
+        verdicts = [v for made in later.values() for v in made]
+        rows_of_m = trials[(trials["step"] == "tuning") & (trials["model"] == m)]
+        scores = dict(zip(rows_of_m["settings"], rows_of_m["pinball"])) | by_option(OUT / f"{basis.edge_name(m)}.csv") | {k: v for n in own for k, v in tried(n).items()}
+        for p, (options, chosen) in grid_lists(ctx, m, verdicts).items():
+            used = [f for f, made in later.items() if any(p in settings_of(v["chosen"]) for v in made)]
+            rows.append({"list": f"{m}.{p}", "source": " and ".join(["2_selected_models.yaml", *used]), "options": options, "chosen": chosen, "added_value_won": chosen != info["params"][p],
+                         "range_percent": change(grid_scores(info["params"], p, scores, [v["chosen"] for v in verdicts]), options, chosen)})
+
+    def add(name, source, options, chosen, scores):
+        rows.append({"list": name, "source": source, "options": options, "chosen": chosen, "added_value_won": False, "range_percent": None if chosen == "pending" else change(scores, options, chosen)})
+
     path = study.OUT / "3_selected_cadence.yaml"
-    done = yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    scores = by_option("3_cadence_trials.csv", "pinball", "window", lambda t: t["model"] == ctx.chosen["starting_model"])
-    rows.append({"list": "cadence_days", "source": path.name, "options": ctx.cfg["windows"], "chosen": done.get("chosen_cadence_days", "pending"), "range_percent": change(scores, done.get("chosen_cadence_days"))})
+    add("cadence_days", path.name, ctx.cfg["windows"], cadence(ctx) if path.is_file() else "pending", by_option(study.OUT / "3_cadence_trials.csv", lambda t: t["model"] == ctx.chosen["starting_model"], "window"))
     path = study.OUT / "4_selected_thresholds.yaml"
     done = yaml.safe_load(path.read_text(encoding="utf-8"))["thresholds"] if path.is_file() else {}
     options = {"alert_level": [NONE, *ctx.rules["alert"]["levels"]], "shadow_days": ctx.rules["shadow"]["days"], "minimum_margin_percent": ctx.rules["margin"]["percent"]}
-    decided = lambda t: t["role"] == "decision"  # noqa: E731
-    scores = {"alert_level": by_option("4_alert.csv", "pinball", "option", decided), "minimum_margin_percent": by_option("4_margin.csv", "pinball", "option", decided)}  # the shadow is judged by a rate that can be 0
+    tables = {"alert_level": "4_alert.csv", "minimum_margin_percent": "4_margin.csv"}  # the shadow is judged by a rate that can be 0
     for name, values in options.items():  # the interval window has its longer list in the basis study
-        chosen = done[name]["chosen"] if done else "pending"
-        rows.append({"list": name, "source": path.name, "options": values, "chosen": chosen, "range_percent": change(scores.get(name, {}), chosen)})
-    skip = {*ctx.extra["edges"]["no_order"], *map(basis.edge_name, ctx.basis["grid_edges"])}
-    planned = {**ctx.basis["foundation"], "development_refit_days": ctx.basis["development_refit_days"], **ctx.basis["policy"], **ctx.basis["statistics"], **ctx.basis["checks"]}
-    for name, rule in planned.items():
-        if name not in skip:
-            v = found.get(name)
-            rows.append({"list": name, "source": "verdicts.yaml", "options": rule["options"], "chosen": v["chosen"] if v and v["verdict"] != "failed" else "pending", "range_percent": None})
-    for m, p in tree_values(ctx):
+        add(name, path.name, values, done[name]["chosen"] if done else "pending", by_option(study.OUT / tables[name]) if name in tables else {})
+    for name, rule in basis_rules(ctx).items():
+        v = found.get(name)
+        add(name, "verdicts.yaml", rule["options"], v["chosen"] if v and v["verdict"] != "failed" else "pending", by_option(OUT / f"{name}.csv"))
+    for (m, p), options in tree_values(ctx).items():
         if p != "random_state":
             v = mine.get(f"{m}_{p}")
-            rows.append({"list": f"{m}.{p}", "source": "extra_verdicts.yaml", "options": tree_values(ctx)[m, p], "chosen": v["chosen"] if v else "pending", "range_percent": None})
+            add(f"{m}.{p}", "extra_verdicts.yaml", v["options"] if v else options, v["chosen"] if v else "pending", tried(f"{m}_{p}"))
     return rows
 
 
+def is_settled(name: str, chosen, found: dict) -> bool:
+    """Is the reason that the protocol gives for not going on (changes 6 and 7) true of the results at hand?"""
+    if name == "extreme_value_ratio":
+        t = pd.read_csv(OUT / f"{name}.csv", dtype={"option": str}).set_index("option")
+        return bool(t.loc[f"{chosen:g}", "false_alarms"] == 0)
+    return name == "medium_lags" and found[name]["verdict"] == "no effect"
+
+
+def standing(ctx: Context, r: dict, found: dict) -> str:
+    if r["chosen"] == "pending":
+        return "pending"
+    stands = list_place(ctx, r["list"], r["chosen"], r["options"])
+    if stands != "end":
+        return stands
+    return "new end" if r["added_value_won"] else "settled" if r["list"] in ctx.extra["edges"]["settled"] and is_settled(r["list"], r["chosen"], found) else "end"
+
+
 def stage_edges(ctx: Context):
-    rows = lists(ctx)
-    for r in rows:
-        r["place"] = "pending" if r["chosen"] == "pending" else list_place(ctx, r["list"], r["chosen"], r["options"])
-    table = pd.DataFrame(rows).assign(options=[basis.show(r["options"]) for r in rows], chosen=[basis.show(r["chosen"]) for r in rows])
-    at = {p: [f"{r.list} = {r.chosen} of {r.options}" for r in table[table["place"] == p].itertuples()] for p in ("end", "next to none", "pending")}
-    text = f"{len(at['end'])} of {len(table)} chosen values stand at the end of their list" + (f" and need one more value tried: {'; '.join(at['end'])}." if at["end"] else ".")
+    rows, found = lists(ctx), basis.recorded(ctx)
+    table = pd.DataFrame(rows).assign(place=[standing(ctx, r, found) for r in rows], options=[basis.show(r["options"]) for r in rows], chosen=[basis.show(r["chosen"]) for r in rows])
+    at = {p: [f"{r.list} = {r.chosen} of {r.options}" for r in table[table["place"] == p].itertuples()] for p in ("end", "new end", "settled", "next to none", "pending")}
+    text = f"{len(at['end'])} of {len(table)} chosen values stand at the end of their list" + (f" and need one more value tried: {'; '.join(at['end'])}." if at["end"] else " without a further value tried.")
+    if at["new end"]:
+        text += f" The added value won and is an end again, so it is not known whether a value further on is better, and no more are tried: {'; '.join(at['new end'])}."
+    if at["settled"]:
+        text += " At an end, but settled: " + " ".join(f"{r.list} = {r.chosen}: {ctx.extra['edges']['settled'][r.list]}." for r in table[table["place"] == "settled"].itertuples())
     if at["next to none"]:
         text += f" The only option beyond {'; '.join(at['next to none'])} is doing without, which was compared."
     if at["pending"]:
@@ -650,14 +855,16 @@ def stage_edges(ctx: Context):
     known = table.dropna(subset="range_percent")
     widest = known.loc[known["range_percent"].idxmax()] if len(known) else None
     changed = "No table with scores is there yet." if widest is None else f"Among the {len(known)} lists with stored pinball the result changes most over {widest['list']}, by {widest['range_percent']:.2f}% of its value at the chosen option, and by {known['range_percent'].median():.2f}% over the median list."
-    write(ctx, "edges", [("ends_of_lists", table, {"current": None, "options": [], "chosen": None, "verdict": "not finished" if at["pending"] else "practical choice" if at["end"] else "kept", "intervals": {}, "at_the_end": at["end"], "reason": text, "if_changed": changed, "comparisons": 0})])
+    verdict = "not finished" if at["pending"] else "practical choice" if at["end"] or at["new end"] else "kept"
+    write(ctx, "edges", [("ends_of_lists", table, {"current": None, "options": [], "chosen": None, "verdict": verdict, "intervals": {}, "at_the_end": at["end"], "at_a_new_end": at["new end"], "settled": at["settled"], "reason": text, "if_changed": changed, "contrasts": {}})])
 
 
 STAGES = {"trees": stage_trees, "weights": stage_weights, "schedule_start": stage_schedule_start, "missing_day": stage_missing_day, "alerts": stage_alerts, "edges": stage_edges}
+STEPS_READ = {"trees": 2, "weights": 2, "schedule_start": 3, "missing_day": 3, "alerts": 4, "edges": 2}  # the last step whose choice each stage needs; edges says what is missing
 
 
 def run_stage(ctx: Context, name: str):
-    recorded(ctx)  # before fitting, not after
+    check_upstream(ctx, name)  # before fitting, not after
     ctx.book.sources = {}
     STAGES[name](ctx)
 
@@ -683,8 +890,7 @@ def main():
     cfg, rules, basis_rules, extra, plan = (yaml.safe_load(p.read_text(encoding="utf-8")) for p in (study.CONFIG, thresholds.CONFIG, basis.CONFIG, CONFIG, PLAN))
     monitoring, holidays = yaml.safe_load((ROOT / plan["other_alerts_from"]).read_text(encoding="utf-8"))["monitoring"], study.file_hash(study.HOLIDAYS)
     identity = {"commit": commit, **study.data_version(), "code_sha256": study.code_version(), "settings_sha256": study.file_hash(study.CONFIG), "holidays_sha256": holidays, "features": {**cfg["features"], "holidays": holidays},
-                "threshold_settings_sha256": study.file_hash(thresholds.CONFIG), "basis_settings_sha256": study.file_hash(basis.CONFIG), "extra_settings_sha256": study.file_hash(CONFIG), "policy_sha256": code_version(),
-                "study_code_sha256": hashlib.sha256((basis.study_code() + code_version()).encode()).hexdigest()}
+                "threshold_settings_sha256": study.file_hash(thresholds.CONFIG), "basis_settings_sha256": study.file_hash(basis.CONFIG), "extra_settings_sha256": study.file_hash(CONFIG), "policy_sha256": code_version()}
     book, began = ExtraBook(args.tracking_uri, f"{cfg['experiment_prefix']}-{basis.EXPERIMENT}", identity, cfg, None), time.perf_counter()
     with ProcessPoolExecutor(args.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
         run_stage(make_context(pool, book, cfg, basis_rules, rules, extra, plan, monitoring), args.stage)
