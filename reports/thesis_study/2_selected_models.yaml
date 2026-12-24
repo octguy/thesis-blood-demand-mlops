@@ -1,0 +1,60 @@
+stage: models
+tuned_on:
+- '2017-01-01'
+- '2017-12-31'
+scored_on:
+- '2018-01-01'
+- '2018-12-31'
+commit: f881e1de00423f97596d661c5e27e806a9b2db36
+data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+starting_model: ridge
+pool:
+  ridge:
+    columns:
+    - lag_1
+    - roll_sum_7
+    params:
+      alpha: 100
+  lasso:
+    columns:
+    - lag_1
+    - roll_sum_7
+    params:
+      alpha: 1
+  elasticnet:
+    columns:
+    - lag_1
+    - roll_sum_7
+    params:
+      alpha: 0.3
+      l1_ratio: 0.2
+  quantile_regression:
+    columns:
+    - lag_1
+    - roll_sum_7
+    params:
+      alpha: 0.02
+  hist_gbdt:
+    columns:
+    - lag_1
+    - roll_sum_7
+    params:
+      max_iter: 100
+      learning_rate: 0.03
+      max_leaf_nodes: 3
+  lightgbm:
+    columns:
+    - lag_1
+    - roll_sum_7
+    params:
+      n_estimators: 100
+      learning_rate: 0.03
+      num_leaves: 3
+  xgboost:
+    columns:
+    - lag_1
+    - roll_sum_7
+    params:
+      n_estimators: 300
+      learning_rate: 0.03
+      max_leaves: 3
