@@ -98,7 +98,7 @@ Hai cách cho kết quả gần nhau, và không mức giảm nào so với "kh�
 
 Thời gian khôi phục của ML truyền thống phụ thuộc vào việc bao lâu có người kiểm tra. Ngoài mức mỗi tuần, nhóm tính thêm mức mỗi ngày và mỗi tháng để thấy kết luận có đổi không.
 
-Chi phí chạy cho biết phải trả gì để có các cải thiện ở trên. MLOps đầy đủ có thể tốn hơn, vì mỗi cảnh báo huấn luyện lại mọi loại mô hình. Chi phí được báo cạnh lợi ích, không gộp thành một điểm. Công xây dựng và bảo trì hệ thống được nêu riêng bằng lời, vì nhóm chưa ghi lại số giờ.
+Chi phí chạy cho biết phải trả gì để có các cải thiện ở trên. MLOps đầy đủ có thể tốn hơn, vì mỗi cảnh báo huấn luyện lại mọi loại mô hình. Chi phí được báo cạnh lợi ích, không gộp thành một điểm. Công xây dựng và bảo trì hệ thống được nêu riêng, không tính vào chỉ số này.
 
 Báo thêm số lần đổi loại mô hình và số lần mô hình mới vẫn tốt hơn sau 90 ngày. Khả năng tái lập dự báo cũ được báo riêng, vì ML truyền thống chưa có số để so.
 
