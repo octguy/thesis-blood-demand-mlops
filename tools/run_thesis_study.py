@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""Run the development stages of docs/giao-thuc-so-sanh.md, with every trial kept in MLflow.
+
+    .venv/bin/python tools/run_thesis_study.py --stage predictors --tracking-uri http://127.0.0.1:15001
+
+The rules come from configs/public/thesis_study.yaml, which is locked. This script only carries them out.
+- One MLflow run per trial, also for trials that lost: data version (DVC), commit, settings, daily forecasts, the fitted
+  models, what each refit learned from, scores with intervals, and the decision with its reason.
+- One MLflow run per decision, listing every candidate it was taken from.
+- Resumable: a trial with the same code, data and settings is read back from MLflow instead of being fitted again.
+- Reads no row after 2018-12-31, and refuses to run from uncommitted code.
+"""
+
+from __future__ import annotations
+
+import os
+
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
+
+import argparse
+import hashlib
+import io
+import json
+import multiprocessing
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import joblib
+import numpy as np
+import pandas as pd
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from bloodcast import sources
+from bloodcast.backtest import rolling_origin_quantiles
+from bloodcast.evaluate import contiguous_block_indices, pinball_daily
+from bloodcast.features import build_features
+from bloodcast.models import LINEAR_RESQ_KINDS, quantile_model_spec
+
+CONFIG = ROOT / "configs/public/thesis_study.yaml"
+PROTOCOL = ROOT / "docs/giao-thuc-so-sanh.md"
+DATA = ROOT / "data/external/All16-19_feature+demand.csv"
+POINTER = ROOT / "data/external.dvc"
+HOLIDAYS = ROOT / "configs/holidays_cn.yaml"
+OUT = ROOT / "reports/thesis_study"
+LAST_ROW, LAST_DAY = 1096, pd.Timestamp("2018-12-31")
+FORECAST_CODE = [ROOT / "src/bloodcast" / f"{n}.py" for n in ("sources", "features", "models", "backtest")] + [Path(__file__)]
+
+
+# --- settings, data and identity ------------------------------------------------------------------------------------
+def file_hash(path, kind="sha256") -> str:
+    return hashlib.new(kind, Path(path).read_bytes()).hexdigest()
+
+
+def git(*args) -> str:
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def clean_commit() -> str:
+    dirty = git("status", "--porcelain", "--", "src", "tools", "configs", "docs/giao-thuc-so-sanh.md")
+    if dirty:
+        raise SystemExit(f"Commit these before running, so every result names the code that made it:\n{dirty}")
+    return git("rev-parse", "HEAD")
+
+
+def data_version() -> dict:
+    """The DVC version of the demand file. DVC names a file by its MD5 and a folder by the MD5 of its listing."""
+    md5, folder = file_hash(DATA, "md5"), yaml.safe_load(POINTER.read_text())["outs"][0]["md5"]
+    listing = ROOT / ".dvc/cache/files/md5" / folder[:2] / folder[2:]
+    if listing.is_file():
+        tracked = {x["relpath"]: x["md5"] for x in json.loads(listing.read_text())}
+        if tracked.get(DATA.name) != md5:
+            raise SystemExit(f"{DATA.name} is not the version that {POINTER.name} points to")
+    return {"data_dvc_md5": md5, "data_dvc_folder_md5": folder, "data_sha256": file_hash(DATA)}
+
+
+def load_frame(cfg: dict) -> pd.DataFrame:
+    raw = sources.load({"name": "zenodo_platelet", "path": DATA, "start_date": "2016-01-01", "nrows": LAST_ROW})
+    demand = raw.demand.query("series == 'platelet_total'").set_index("date")["y"]
+    if demand.index.max() != LAST_DAY or len(demand) != LAST_ROW or len(pd.date_range("2016-01-01", LAST_DAY)) != LAST_ROW:
+        raise ValueError("Expected every day from 2016-01-01 to 2018-12-31 and nothing later")
+    holidays = yaml.safe_load(HOLIDAYS.read_text(encoding="utf-8"))["holidays"]
+    return build_features(demand, raw.exog, {**cfg["features"], "holidays": holidays})
+
+
+def model_spec(name: str, base: dict, columns: list[str], quantiles: list[float], params: dict | None = None) -> dict:
+    """Model settings as the backtest takes them. A linear model gets one fixed penalty instead of its own search."""
+    merged = {**base["params"], **(params or {})}
+    if base["kind"] in LINEAR_RESQ_KINDS:
+        alpha = float(merged.pop("alpha"))
+        merged |= {"n_alphas": 1, "alpha_min": alpha, "alpha_max": alpha, "cv_splits": 2}
+    return quantile_model_spec({**base, "name": name, "params": merged, "columns": list(columns)}, quantiles)
+
+
+# --- one trial ------------------------------------------------------------------------------------------------------
+def _learned(model) -> dict:
+    """What one fitted model learned, in a form a person can read without loading the model."""
+    if hasattr(model, "coef_"):
+        return {"coefficients": model.coef_.to_dict(), "residual_quantiles": list(map(float, model.offsets_))}
+    out = {}
+    for q, member in zip(model.quantiles, model.members):
+        inner = getattr(member, "model", None)
+        step = getattr(inner, "named_steps", {}).get("quantile")
+        values = getattr(step, "coef_", None) if step is not None else getattr(inner, "feature_importances_", None)
+        if values is not None:
+            out[str(q)] = dict(zip(member.columns, map(float, values)))
+        elif hasattr(member, "offset"):
+            out[str(q)] = {"offset": member.offset}
+    return out
+
+
+def fit_trial(job: dict) -> dict:
+    """Walk forward over the evaluation days. Runs in a worker process and touches no store."""
+    began, models, folds = time.perf_counter(), [], []
+
+    def capture(model, fold, origin, train, test, preds):
+        models.append(model)
+        folds.append({"fold": fold, "fitted_on": str(origin.date()), "train_start": str(train.index[0].date()),
+                      "train_end": str(train.index[-1].date()), "train_rows": len(train), "forecast_days": len(test),
+                      "learned": json.dumps(_learned(model), sort_keys=True)})
+
+    forecasts = rolling_origin_quantiles(job["frame"], job["spec"], job["start"], job["refit_days"], job["end"], capture=capture)
+    seconds, packed = time.perf_counter() - began, io.BytesIO()
+    joblib.dump(models, packed, compress=3)
+    return {"forecasts": forecasts, "folds": pd.DataFrame(folds), "models": packed.getvalue(), "seconds": seconds}
+
+
+def trial_key(job: dict, identity: dict) -> str:
+    what = {k: job[k] for k in ("spec", "start", "end", "refit_days")}
+    what |= {"features": identity["features"], "data": identity["data_sha256"], "code": identity["code_sha256"]}
+    return hashlib.sha256(json.dumps(what, sort_keys=True).encode()).hexdigest()
+
+
+# --- scores and decisions -------------------------------------------------------------------------------------------
+def daily_loss(f: pd.DataFrame, quantiles) -> pd.Series:
+    return pd.Series(pinball_daily(f["y_true"], f[quantiles].to_numpy(), quantiles), index=f.index)
+
+
+def score(f: pd.DataFrame, quantiles) -> dict:
+    low, mid, high = quantiles
+    y, error = f["y_true"], f[mid] - f["y_true"]
+    return {
+        "pinball": float(daily_loss(f, quantiles).mean()), "mae": float(error.abs().mean()), "bias": float(error.mean()),
+        "rmse": float((error**2).mean() ** 0.5), "coverage_80": float(((y >= f[low]) & (y <= f[high])).mean()),
+        "days_above": int((y > f[high]).sum()), "days_below": int((y < f[low]).sum()),
+        "mean_width": float((f[high] - f[low]).mean()), "worst_miss_above": float((y - f[high]).max()), "days": len(f),
+        **{f"pinball_q{round(100 * q)}": float(pinball_daily(y, f[[q]].to_numpy(), [q]).mean()) for q in quantiles},
+    }
+
+
+def compare(reference: pd.Series, candidate: pd.Series, boot: dict) -> dict:
+    """Pinball saved by the candidate per day (positive is better), with 95% intervals from paired blocks of days."""
+    if not reference.index.equals(candidate.index):
+        raise ValueError("Both forecasts must cover the same days")
+    saved, out = reference - candidate, {}
+    for block in (boot["block_days"], *boot["sensitivity_block_days"]):
+        rows = contiguous_block_indices(saved.index, block, boot["draws"], np.random.default_rng(boot["seed"]))
+        low, high = np.quantile(saved.to_numpy()[rows].mean(axis=1), [0.025, 0.975])
+        suffix = "" if block == boot["block_days"] else f"_block{block}"
+        out |= {f"gain_low{suffix}": float(low), f"gain_high{suffix}": float(high)}
+    return {"gain": float(saved.mean()), "gain_pct": float(100 * saved.mean() / reference.mean()), **out}
+
+
+def best_helpful(rows: list[dict]) -> str | None:
+    """Among candidates whose whole interval is above zero, the one that saves the most."""
+    helpful = [r for r in rows if r["gain_low"] > 0]
+    return max(helpful, key=lambda r: r["gain"])["candidate"] if helpful else None
+
+
+# --- MLflow ---------------------------------------------------------------------------------------------------------
+class Book:
+    """Writes trials and decisions to one MLflow experiment."""
+
+    def __init__(self, uri: str, experiment: str, identity: dict, cfg: dict, frame: pd.DataFrame):
+        import mlflow
+
+        from bloodcast import development, tracking
+
+        self.mlflow, self.identity, self.cfg, self.frame = mlflow, identity, cfg, frame
+        self.runtime, self.environment = tracking.runtime(), tracking.environment_snapshot()
+        self.log_dataset, self.marks = tracking.log_dataset, development.tags()
+        mlflow.set_tracking_uri(uri)
+        mlflow.set_experiment(experiment)
+        self.client = mlflow.MlflowClient()
+        self.experiment_id = self.client.get_experiment_by_name(experiment).experiment_id
+
+    def find(self, key: str) -> dict | None:
+        runs = self.client.search_runs([self.experiment_id], f"tags.trial_key = '{key}' and attributes.status = 'FINISHED'", max_results=1)
+        if not runs:
+            return None
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.client.download_artifacts(runs[0].info.run_id, "forecasts.csv", tmp)
+            f = pd.read_csv(path, index_col="date", parse_dates=["date"])
+        f.columns = [float(c) if c != "y_true" else c for c in f.columns]
+        return {"forecasts": f, "run_id": runs[0].info.run_id, "seconds": runs[0].data.metrics.get("fit_seconds")}
+
+    def _artifacts(self, files: dict[str, str | bytes]):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, content in files.items():
+                (Path(tmp) / name).write_bytes(content if isinstance(content, bytes) else content.encode())
+            self.mlflow.log_artifacts(tmp)
+
+    def _common(self) -> dict[str, str]:
+        return {
+            "environment.json": json.dumps(self.environment, indent=1, sort_keys=True),
+            "study_settings.yaml": CONFIG.read_text(encoding="utf-8"), "protocol.md": PROTOCOL.read_text(encoding="utf-8"),
+        }
+
+    def trial(self, job: dict, result: dict, metrics: dict, comparison: dict | None, tags: dict) -> str:
+        """Log a new trial. A trial read back from MLflow already has its run."""
+        if "run_id" in result:
+            return result["run_id"]
+        f, q = result["forecasts"], self.cfg["quantiles"]
+        table = f.rename(columns={q[0]: "lower", q[1]: "forecast", q[2]: "upper"})
+        monthly = pd.DataFrame({str(m): score(part, q) for m, part in f.groupby(f.index.to_period("M"))}).T
+        spec = job["spec"]
+        inner = spec.get("model", spec)
+        with self.mlflow.start_run(run_name=job["name"], tags={**self.marks, **tags, "trial_key": job["key"], "kind": "trial"}) as run:
+            self.mlflow.log_params({
+                **{k: v for k, v in self.identity.items() if k != "features"}, "model": job["model"], "model_kind": inner["kind"],
+                "columns": ",".join(job["columns"]), "n_columns": len(job["columns"]), "evaluate_from": job["start"],
+                "evaluate_to": job["end"], "refit_days": job["refit_days"], "quantiles": ",".join(map(str, q)),
+                "train_from": str(job["frame"].index[0].date()), "runtime": self.runtime,
+                **{f"hp_{k}": v for k, v in (inner.get("params") or {}).items()},
+                **{f"bootstrap_{k}": v for k, v in self.cfg["bootstrap"].items()},
+            })
+            self.mlflow.log_metrics({**metrics, "fit_seconds": result["seconds"], "fits": len(result["folds"]), **(comparison or {})})
+            self.log_dataset(self.frame.loc[: job["end"], ["y", *job["columns"]]], name=f"zenodo-platelets-dvc-{self.identity['data_dvc_md5'][:8]}", context="evaluation")
+            self._artifacts({
+                **self._common(), "forecasts.csv": f.to_csv(index_label="date"),
+                "daily_scores.csv": table.assign(pinball=daily_loss(f, q), error=f[q[1]] - f["y_true"]).to_csv(index_label="date"),
+                "monthly_scores.csv": monthly.to_csv(index_label="month"), "refits.csv": result["folds"].to_csv(index=False),
+                "inputs.csv": self.frame.loc[: job["end"], ["y", *job["columns"]]].to_csv(index_label="date"),
+                "model_settings.json": json.dumps(spec, indent=1, sort_keys=True), "fitted_models.joblib": result["models"],
+            })
+            return run.info.run_id
+
+    def close(self, run_id: str, tags: dict):
+        for k, v in tags.items():
+            self.client.set_tag(run_id, k, v)
+
+    def decision(self, name: str, key: str, chosen: str, reason: str, table: pd.DataFrame, tags: dict, files=None):
+        """Log what was decided and from which candidates. The same decision is written once."""
+        if self.client.search_runs([self.experiment_id], f"tags.decision_key = '{key}' and attributes.status = 'FINISHED'", max_results=1):
+            return
+        with self.mlflow.start_run(run_name=name, tags={**self.marks, **tags, "kind": "decision", "decision_key": key, "mlflow.note.content": reason}):
+            self.mlflow.log_params({**{k: v for k, v in self.identity.items() if k != "features"}, "chosen": chosen, "candidates": len(table)})
+            self._artifacts({**self._common(), "candidates.csv": table.to_csv(index=False), "reason.txt": reason, **(files or {})})
+
+
+# --- stages ---------------------------------------------------------------------------------------------------------
+def run_jobs(pool, book: Book, jobs: list[dict]) -> list[dict]:
+    """Results in the order of the jobs, fitting only what MLflow does not hold yet."""
+    for job in jobs:
+        job["key"] = trial_key(job, book.identity)
+    found = [book.find(job["key"]) for job in jobs]
+    pending = [None if f else pool.submit(fit_trial, job) for f, job in zip(found, jobs)]
+    return [f or p.result() for f, p in zip(found, pending)]
+
+
+def stage_predictors(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
+    """Forward selection for each model: start from the same two columns, add the most helpful unit, stop when none helps."""
+    rules, q = cfg["predictors"], cfg["quantiles"]
+    units = {name: list(columns) for name, columns in rules["candidates"].items()}
+
+    def job(model, added, candidate):
+        columns = [*rules["initial"], *(c for u in (*added, *([candidate] if candidate else [])) for c in units[u])]
+        return {"name": f"{model} · {' + '.join(['initial', *added, *([candidate] if candidate else [])])}", "model": model, "columns": columns,
+                "spec": model_spec(model, cfg["models"][model]["base"], columns, q), "frame": frame.loc[: rules["end"]],
+                "start": rules["start"], "end": rules["end"], "refit_days": cfg["development_refit_days"], "candidate": candidate}
+
+    chosen, current, rows = {m: [] for m in cfg["models"]}, {}, []
+    starts = [job(m, [], None) for m in cfg["models"]]
+    for j, r in zip(starts, run_jobs(pool, book, starts)):
+        metrics = score(r["forecasts"], q)
+        run_id = book.trial(j, r, metrics, None, {"stage": "1-predictors", "round": "0", "candidate": "initial", "outcome": "reference"})
+        current[j["model"]] = daily_loss(r["forecasts"], q)
+        rows.append({"model": j["model"], "round": 0, "candidate": "initial", "outcome": "reference", **metrics, "run_id": run_id})
+
+    active, step = list(cfg["models"]), 0
+    while active:
+        step += 1
+        jobs = [job(m, chosen[m], u) for m in active for u in units if u not in chosen[m]]
+        results = run_jobs(pool, book, jobs)
+        for model in list(active):
+            trials = []
+            for j, r in zip(jobs, results):
+                if j["model"] == model:
+                    metrics, loss = score(r["forecasts"], q), daily_loss(r["forecasts"], q)
+                    against = compare(current[model], loss, cfg["bootstrap"])
+                    run_id = book.trial(j, r, metrics, against, {"stage": "1-predictors", "round": str(step), "candidate": j["candidate"], "compared_with": " + ".join(["initial", *chosen[model]])})
+                    trials.append({"model": model, "round": step, "candidate": j["candidate"], **metrics, **against, "run_id": run_id, "loss": loss})
+            winner = best_helpful(trials)
+            for t in trials:
+                t["outcome"] = "added" if t["candidate"] == winner else "helpful, but another saved more" if t["gain_low"] > 0 else "no clear benefit" if t["gain_high"] >= 0 else "clearly worse"
+                book.close(t["run_id"], {"outcome": t["outcome"]})
+            top = max(trials, key=lambda t: t["gain"])
+            reason = (f"Added {winner}: it saves {top['gain']:.4f} pinball a day (95% interval {top['gain_low']:.4f} to {top['gain_high']:.4f}), the most among those whose interval is above zero."
+                      if winner == top["candidate"] else
+                      f"Added {winner}: the largest saving among those whose interval is above zero." if winner else
+                      f"Stopped: no interval is above zero. The largest saving was {top['candidate']}, {top['gain']:.4f} (95% interval {top['gain_low']:.4f} to {top['gain_high']:.4f}).")
+            table = pd.DataFrame(trials).drop(columns="loss").sort_values("gain", ascending=False)
+            rows += table.to_dict("records")
+            key = hashlib.sha256(("predictors" + model + str(step) + "".join(sorted(t["run_id"] for t in trials))).encode()).hexdigest()
+            book.decision(f"{model} · round {step} decision", key, winner or "stop", reason, table, {"stage": "1-predictors", "model": model, "round": str(step)})
+            print(f"{model:20s} round {step}: {reason}", flush=True)
+            if winner:
+                chosen[model].append(winner)
+                current[model] = next(t["loss"] for t in trials if t["candidate"] == winner)
+            if not winner or len(chosen[model]) == len(units):
+                active.remove(model)
+
+    selected = {m: {"added": chosen[m], "columns": [*rules["initial"], *(c for u in chosen[m] for c in units[u])]} for m in cfg["models"]}
+    text = yaml.safe_dump({"stage": "predictors", "judged_on": [rules["start"], rules["end"]], **{k: book.identity[k] for k in ("commit", "data_dvc_md5")}, "models": selected}, sort_keys=False)
+    table = pd.DataFrame(rows)
+    OUT.mkdir(parents=True, exist_ok=True)
+    table.to_csv(OUT / "1_predictor_trials.csv", index=False, float_format="%.6f")
+    (OUT / "1_selected_predictors.yaml").write_text(text, encoding="utf-8")
+    key = hashlib.sha256(("predictors-final" + "".join(sorted(table["run_id"]))).encode()).hexdigest()
+    book.decision("selected predictors, all models", key, json.dumps(chosen), "Predictors of every model after forward selection on 2017.", table, {"stage": "1-predictors", "round": "final"}, {"selected_predictors.yaml": text})
+    return selected
+
+
+STAGES = {"predictors": ("thesis-1-predictors", stage_predictors)}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--stage", choices=STAGES, required=True)
+    ap.add_argument("--tracking-uri", required=True)
+    ap.add_argument("--workers", type=int, default=3)
+    args = ap.parse_args()
+    commit, cfg = clean_commit(), yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+    code = hashlib.sha256("".join(file_hash(p) for p in FORECAST_CODE).encode()).hexdigest()
+    identity = {"commit": commit, **data_version(), "code_sha256": code, "settings_sha256": file_hash(CONFIG), "holidays_sha256": file_hash(HOLIDAYS),
+                "features": {**cfg["features"], "holidays": file_hash(HOLIDAYS)}}
+    frame, (experiment, stage) = load_frame(cfg), STAGES[args.stage]
+    book = Book(args.tracking_uri, experiment, identity, cfg, frame)
+    began = time.perf_counter()
+    with ProcessPoolExecutor(args.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
+        print(json.dumps(stage(pool, book, cfg, frame), indent=1, ensure_ascii=False))
+    print(f"done in {time.perf_counter() - began:.0f} s")
+
+
+if __name__ == "__main__":
+    main()
