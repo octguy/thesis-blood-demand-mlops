@@ -1,0 +1,25 @@
+# Phép so bổ sung (khóa trước khi chạy: docs/giao-thuc-can-cu-bo-sung.md). tools/run_extra_basis_study.py đọc tệp này.
+# Hai năm được dùng, nhịp huấn luyện lại, bootstrap và các mức cảnh báo đọc từ nơi đã định nghĩa chúng, không chép lại ở đây.
+
+trees:                          # G.1: mỗi lần đổi một thông số của một mô hình cây; mức đang dùng nằm ở thesis_study.yaml
+  settings:
+    least_in_a_leaf: {parameter: {hist_gbdt: min_samples_leaf, lightgbm: min_child_samples, xgboost: min_child_weight}, options: [5, 10, 20, 40]}
+    l2_penalty:      {parameter: {hist_gbdt: l2_regularization, lightgbm: reg_lambda, xgboost: reg_lambda}, options: [0, 1, 5, 20]}   # 0 = không phạt
+  seeds: [42, 1, 2, 3, 4, 5, 6, 7, 8, 9]      # chỉ xem kết quả có đổi không
+
+weights: {criteria: [pinball, pinball_q10, pinball_q50, pinball_q90, mae]}     # G.2: đọc lại bước 2
+
+schedule_start: {offset_days: [0, 30, 60]}    # G.3: chỉ xem, không chọn
+
+missing_day:                    # H: số ngày lùi lại để lấy số điền vào, hoặc trung vị các ngày cùng thứ gần nhất
+  current: 7
+  options: [7, 1, median of the same weekday]
+  median_of: 4
+  score_days: 28
+
+alerts: {score_days: 28}        # I: số ngày sau đó được chấm
+
+edges:                          # K: chỉ đọc các lựa chọn đã có
+  none_is_the_largest: [alert_level, cadence_days, level_window]     # "không có" nằm sau mức lớn nhất; ở danh sách khác nằm trước mức nhỏ nhất
+  one_day_is_the_smallest: [cadence_days, development_refit_days, origin_every_days]
+  no_order: [stage_1_settings, seeds, fault_day_of_month]            # không có đầu và cuối

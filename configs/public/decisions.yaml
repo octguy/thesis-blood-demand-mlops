@@ -1,6 +1,9 @@
-# Căn cứ của từng con số trong ba tệp cấu hình nghiên cứu, và của các hằng số chỉ nằm trong code (mục code: ở cuối tệp).
-# Quy tắc: docs/giao-thuc-can-cu.md.
+# Căn cứ của từng con số trong các tệp cấu hình nghiên cứu, và của các hằng số chỉ nằm trong code (mục code: ở cuối tệp).
+# Quy tắc: docs/giao-thuc-can-cu.md và docs/giao-thuc-can-cu-bo-sung.md.
 # Mỗi con số, hoặc mỗi danh sách số, có một mục {basis, source, note}. basis: comparison | paper | consequence | no effect | open.
+# comparison phải có thêm if_changed: một câu cho biết đổi giá trị thì kết quả đổi bao nhiêu.
+# consequence có hai dạng được kiểm tra tự động: copy_of (chép lại một mục khác, giá trị phải khớp) và source {file, at} (danh sách
+# mức: giá trị được chọn, đọc tại đó, không nằm ở cạnh danh sách, quy tắc K).
 # open = chưa có gì làm căn cứ. Phép so đã lên kế hoạch chưa phải là căn cứ; chỉ đổi basis khi đã có kết quả.
 # Kiểm tra: .venv/bin/python tools/check_decisions.py (thêm --strict để báo lỗi với mọi mục open).
 
@@ -8,126 +11,160 @@ thesis_study.yaml:
   "quantiles": {basis: open, source: null, note: "planned comparison in basis_study.yaml: interval_percent (outer two)"}
   "development_refit_days": {basis: open, source: null, note: "planned comparison in basis_study.yaml: development_refit_days"}
   "bootstrap.block_days": {basis: open, source: null, note: "planned comparison in basis_study.yaml: block_days"}
-  "bootstrap.sensitivity_block_days": {basis: open, source: null, note: ""}
-  "bootstrap.draws": {basis: open, source: null, note: "planned comparison in basis_study.yaml: draws"}
+  "bootstrap.sensitivity_block_days": {basis: open, source: null, note: "planned comparison in basis_study.yaml: block_days (repeats every decision with other lengths)"}
+  "bootstrap.draws": {basis: paper, source: {work: "MacKinnon (2007), Bootstrap Hypothesis Testing, QED WP 1127", locator: "p. 5"}, note: "\"it would not be unreasonable to use B = 9999\". The paper writes about P values; whether our own decisions change is still to be compared in basis_study.yaml: draws"}
   "bootstrap.seed": {basis: open, source: null, note: "planned comparison in basis_study.yaml: seeds"}
   "features.lags": {basis: open, source: null, note: "planned comparison in basis_study.yaml: short_lags and medium_lags"}
   "features.rolling_windows": {basis: open, source: null, note: "planned comparison in basis_study.yaml: recent_mean_days (the 7 only)"}
-  "features.rolling_sums": {basis: open, source: null, note: ""}
+  "features.rolling_sums": {basis: open, source: null, note: "no comparison planned: no model uses it; it only marks the days of high demand in 2_high_demand_2018.csv"}
   "features.level_window": {basis: open, source: null, note: "planned comparison in basis_study.yaml: level_window"}
   "features.level_min_periods": {basis: open, source: null, note: "planned comparison in basis_study.yaml: level_min_periods"}
-  "features.holiday_window_days": {basis: open, source: null, note: ""}
-  "windows": {basis: open, source: null, note: ""}
+  "features.holiday_window_days": {basis: open, source: null, note: "no comparison planned: it caps the distance to a holiday, and no model uses that distance; the 7 days beside a holiday are listed under code:"}
+  "windows": {basis: consequence, source: {file: "reports/thesis_study/3_selected_cadence.yaml", at: "chosen_cadence_days"}, none: last, note: "rule K: 90 days was chosen; only no retraining (0) lies beyond it, and that was compared"}
   "models.ridge.base.params.alpha": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
-  "models.ridge.grid.alpha": {basis: open, source: null, note: "range searched in step 2"}
+  "models.ridge.grid.alpha": {basis: consequence, source: {file: "reports/thesis_study/2_selected_models.yaml", at: "pool.ridge.params.alpha"}, note: "rule K: the chosen value stands inside the list"}
   "models.lasso.base.params.alpha": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
-  "models.lasso.grid.alpha": {basis: open, source: null, note: "range searched in step 2"}
+  "models.lasso.grid.alpha": {basis: consequence, source: {file: "reports/thesis_study/2_selected_models.yaml", at: "pool.lasso.params.alpha"}, note: "rule K: the chosen value stands inside the list"}
   "models.elasticnet.base.params.alpha": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
   "models.elasticnet.base.params.l1_ratio": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
   "models.elasticnet.grid.alpha": {basis: open, source: null, note: "planned comparison in basis_study.yaml: grid_edge_elasticnet"}
   "models.elasticnet.grid.l1_ratio": {basis: open, source: null, note: "planned comparison in basis_study.yaml: grid_edge_elasticnet"}
   "models.quantile_regression.base.params.alpha": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
-  "models.quantile_regression.grid.alpha": {basis: open, source: null, note: "range searched in step 2"}
+  "models.quantile_regression.grid.alpha": {basis: consequence, source: {file: "reports/thesis_study/2_selected_models.yaml", at: "pool.quantile_regression.params.alpha"}, note: "rule K: the chosen value stands inside the list"}
   "models.hist_gbdt.base.params.max_iter": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
   "models.hist_gbdt.base.params.learning_rate": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
   "models.hist_gbdt.base.params.max_leaf_nodes": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
-  "models.hist_gbdt.base.params.min_samples_leaf": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
-  "models.hist_gbdt.base.params.l2_regularization": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
-  "models.hist_gbdt.base.params.random_state": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.hist_gbdt.base.params.min_samples_leaf": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: trees, least_in_a_leaf"}
+  "models.hist_gbdt.base.params.l2_regularization": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: trees, l2_penalty"}
+  "models.hist_gbdt.base.params.random_state": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: trees, seeds"}
   "models.hist_gbdt.grid.max_iter": {basis: open, source: null, note: "planned comparison in basis_study.yaml: grid_edge_hist_gbdt"}
-  "models.hist_gbdt.grid.learning_rate": {basis: open, source: null, note: "range searched in step 2"}
-  "models.hist_gbdt.grid.max_leaf_nodes": {basis: open, source: null, note: "range searched in step 2"}
+  "models.hist_gbdt.grid.learning_rate": {basis: open, source: null, note: "fails rule K: 0.02 was chosen, at the end of the list; no comparison with a further value is planned yet"}
+  "models.hist_gbdt.grid.max_leaf_nodes": {basis: open, source: null, note: "fails rule K: 3 was chosen, at the end of the list; no comparison with a further value is planned yet"}
   "models.lightgbm.base.params.n_estimators": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
   "models.lightgbm.base.params.learning_rate": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
   "models.lightgbm.base.params.num_leaves": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
-  "models.lightgbm.base.params.min_child_samples": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
-  "models.lightgbm.base.params.reg_lambda": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
-  "models.lightgbm.base.params.random_state": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
-  "models.lightgbm.base.params.n_jobs": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
-  "models.lightgbm.grid.n_estimators": {basis: open, source: null, note: "range searched in step 2"}
-  "models.lightgbm.grid.learning_rate": {basis: open, source: null, note: "range searched in step 2"}
-  "models.lightgbm.grid.num_leaves": {basis: open, source: null, note: "range searched in step 2"}
+  "models.lightgbm.base.params.min_child_samples": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: trees, least_in_a_leaf"}
+  "models.lightgbm.base.params.reg_lambda": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: trees, l2_penalty"}
+  "models.lightgbm.base.params.random_state": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: trees, seeds"}
+  "models.lightgbm.base.params.n_jobs": {basis: open, source: null, note: "no comparison planned: threads for one fit; that it leaves the forecasts alone was not checked"}
+  "models.lightgbm.grid.n_estimators": {basis: consequence, source: {file: "reports/thesis_study/2_selected_models.yaml", at: "pool.lightgbm.params.n_estimators"}, note: "rule K: the chosen value stands inside the list"}
+  "models.lightgbm.grid.learning_rate": {basis: open, source: null, note: "fails rule K: 0.02 was chosen, at the end of the list; no comparison with a further value is planned yet"}
+  "models.lightgbm.grid.num_leaves": {basis: open, source: null, note: "fails rule K: 7 was chosen, at the end of the list; no comparison with a further value is planned yet"}
   "models.xgboost.base.params.n_estimators": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
   "models.xgboost.base.params.learning_rate": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
   "models.xgboost.base.params.max_leaves": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
-  "models.xgboost.base.params.min_child_weight": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
-  "models.xgboost.base.params.reg_lambda": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
-  "models.xgboost.base.params.random_state": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
-  "models.xgboost.base.params.n_jobs": {basis: open, source: null, note: "moderate setting used in step 1; planned comparison in basis_study.yaml: stage_1_settings (all settings of a model together)"}
+  "models.xgboost.base.params.min_child_weight": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: trees, least_in_a_leaf"}
+  "models.xgboost.base.params.reg_lambda": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: trees, l2_penalty"}
+  "models.xgboost.base.params.random_state": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: trees, seeds"}
+  "models.xgboost.base.params.n_jobs": {basis: open, source: null, note: "no comparison planned: threads for one fit; that it leaves the forecasts alone was not checked"}
   "models.xgboost.grid.n_estimators": {basis: open, source: null, note: "planned comparison in basis_study.yaml: grid_edge_xgboost"}
-  "models.xgboost.grid.learning_rate": {basis: open, source: null, note: "range searched in step 2"}
-  "models.xgboost.grid.max_leaves": {basis: open, source: null, note: "range searched in step 2"}
+  "models.xgboost.grid.learning_rate": {basis: open, source: null, note: "fails rule K: 0.02 was chosen, at the end of the list; no comparison with a further value is planned yet"}
+  "models.xgboost.grid.max_leaves": {basis: open, source: null, note: "fails rule K: 7 was chosen, at the end of the list; no comparison with a further value is planned yet"}
 
 threshold_study.yaml:
   "monitor_days": {basis: open, source: null, note: "planned comparison in basis_study.yaml: monitor_days and compare_days"}
   "recheck_days": {basis: open, source: null, note: "planned comparison in basis_study.yaml: recheck_days"}
-  "recheck_sensitivity": {basis: open, source: null, note: ""}
-  "alert.start_from": {basis: open, source: null, note: ""}
-  "alert.levels": {basis: open, source: null, note: ""}
-  "shadow.days": {basis: open, source: null, note: ""}
-  "margin.percent": {basis: open, source: null, note: ""}
+  "recheck_sensitivity": {basis: open, source: null, note: "planned comparison in basis_study.yaml: recheck_days, which has the same 14 among its options"}
+  "alert.start_from": {basis: open, source: null, note: "planned: test 6 of docs/giao-thuc-nguong.md repeats test 1 with the chosen shadow"}
+  "alert.levels": {basis: open, source: null, note: "list to choose from; planned: rule K on alert_level once 4_selected_thresholds.yaml exists (extra_basis_study.yaml: edges)"}
+  "shadow.days": {basis: open, source: null, note: "list to choose from; planned: rule K on shadow_days once 4_selected_thresholds.yaml exists (extra_basis_study.yaml: edges)"}
+  "margin.percent": {basis: open, source: null, note: "list to choose from; planned: rule K on minimum_margin_percent once 4_selected_thresholds.yaml exists (extra_basis_study.yaml: edges)"}
   "calibration.window_days": {basis: open, source: null, note: "planned comparison in basis_study.yaml: calibration_days"}
-  "calibration.sensitivity": {basis: open, source: null, note: ""}
+  "calibration.sensitivity": {basis: open, source: null, note: "planned comparison in basis_study.yaml: calibration_days, which has both among its options"}
   "origins.every_days": {basis: open, source: null, note: "planned comparison in basis_study.yaml: origin_every_days"}
   "origins.block": {basis: open, source: null, note: "planned comparison in basis_study.yaml: origin_block"}
   "natural_truth_days": {basis: open, source: null, note: "planned comparison in basis_study.yaml: natural_truth_days"}
-  "injected.always_shift_percent": {basis: open, source: null, note: ""}
-  "injected.live_shift_percent": {basis: open, source: null, note: ""}
-  "bootstrap.block_days": {basis: open, source: null, note: "planned comparison in basis_study.yaml: block_days"}
-  "bootstrap.sensitivity_block_days": {basis: open, source: null, note: ""}
-  "bootstrap.draws": {basis: open, source: null, note: "planned comparison in basis_study.yaml: draws"}
-  "bootstrap.seed": {basis: open, source: null, note: "planned comparison in basis_study.yaml: seeds"}
+  "injected.always_shift_percent": {basis: open, source: null, note: "nothing is chosen from it; planned: test 2 of docs/giao-thuc-nguong.md reports the share let through for every size"}
+  "injected.live_shift_percent": {basis: open, source: null, note: "nothing is chosen from it; planned: test 2 of docs/giao-thuc-nguong.md reports the share let through for every size"}
+  "bootstrap.block_days": {basis: consequence, copy_of: "thesis_study.yaml: bootstrap.block_days"}
+  "bootstrap.sensitivity_block_days": {basis: consequence, copy_of: "thesis_study.yaml: bootstrap.sensitivity_block_days"}
+  "bootstrap.draws": {basis: consequence, copy_of: "thesis_study.yaml: bootstrap.draws"}
+  "bootstrap.seed": {basis: consequence, copy_of: "thesis_study.yaml: bootstrap.seed"}
 
 basis_study.yaml:
-  "foundation.level_window.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: level_window"}
-  "foundation.level_window.options": {basis: open, source: null, note: "values to try"}
-  "foundation.level_min_periods.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: level_min_periods"}
-  "foundation.level_min_periods.options": {basis: open, source: null, note: "values to try"}
-  "foundation.recent_mean_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: recent_mean_days"}
-  "foundation.recent_mean_days.options": {basis: open, source: null, note: "values to try"}
-  "foundation.short_lags.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: short_lags"}
-  "foundation.short_lags.options": {basis: open, source: null, note: "values to try"}
-  "foundation.medium_lags.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: medium_lags"}
-  "foundation.medium_lags.options": {basis: open, source: null, note: "values to try"}
-  "foundation.holiday_side_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: holiday_side_days"}
-  "foundation.holiday_side_days.options": {basis: open, source: null, note: "values to try"}
-  "foundation.interval_percent.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: interval_percent"}
-  "foundation.interval_percent.options": {basis: open, source: null, note: "values to try"}
-  "grid_edges.elasticnet.alpha": {basis: open, source: null, note: "values tried beyond the chosen end of the grid"}
-  "grid_edges.elasticnet.l1_ratio": {basis: open, source: null, note: "values tried beyond the chosen end of the grid"}
-  "grid_edges.hist_gbdt.max_iter": {basis: open, source: null, note: "values tried beyond the chosen end of the grid"}
-  "grid_edges.xgboost.n_estimators": {basis: open, source: null, note: "values tried beyond the chosen end of the grid"}
-  "development_refit_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: development_refit_days"}
-  "development_refit_days.options": {basis: open, source: null, note: "values to try"}
-  "policy.calibration_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: calibration_days"}
-  "policy.calibration_days.options": {basis: open, source: null, note: "values to try"}
-  "policy.calibration_gamma.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: calibration_gamma"}
-  "policy.calibration_gamma.options": {basis: open, source: null, note: "values to try"}
-  "policy.monitor_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: monitor_days"}
-  "policy.monitor_days.options": {basis: open, source: null, note: "values to try"}
-  "policy.compare_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: compare_days"}
-  "policy.compare_days.options": {basis: open, source: null, note: "values to try"}
-  "policy.recheck_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: recheck_days"}
-  "policy.recheck_days.options": {basis: open, source: null, note: "values to try"}
-  "statistics.block_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: block_days"}
-  "statistics.block_days.options": {basis: open, source: null, note: "values to try"}
-  "statistics.draws.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: draws"}
-  "statistics.draws.options": {basis: open, source: null, note: "values to try"}
-  "statistics.confidence_percent.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: confidence_percent"}
-  "statistics.confidence_percent.options": {basis: open, source: null, note: "values to try"}
+  "foundation.level_window.current": {basis: consequence, copy_of: "thesis_study.yaml: features.level_window"}
+  "foundation.level_window.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "foundation.level_min_periods.current": {basis: consequence, copy_of: "thesis_study.yaml: features.level_min_periods"}
+  "foundation.level_min_periods.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "foundation.recent_mean_days.current": {basis: consequence, copy_of: "thesis_study.yaml: features.rolling_windows"}
+  "foundation.recent_mean_days.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "foundation.short_lags.current": {basis: consequence, copy_of: "thesis_study.yaml: features.lags"}
+  "foundation.short_lags.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "foundation.medium_lags.current": {basis: consequence, copy_of: "thesis_study.yaml: features.lags"}
+  "foundation.medium_lags.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "foundation.holiday_side_days.current": {basis: consequence, copy_of: "code: days beside a holiday"}
+  "foundation.holiday_side_days.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "foundation.interval_percent.current": {basis: consequence, source: "quantiles in thesis_study.yaml", note: "100 x (0.9 - 0.1) = 80"}
+  "foundation.interval_percent.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "grid_edges.elasticnet.alpha": {basis: open, source: null, note: "values tried beyond the chosen end of the grid; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "grid_edges.elasticnet.l1_ratio": {basis: open, source: null, note: "values tried beyond the chosen end of the grid; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "grid_edges.hist_gbdt.max_iter": {basis: open, source: null, note: "values tried beyond the chosen end of the grid; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "grid_edges.xgboost.n_estimators": {basis: open, source: null, note: "values tried beyond the chosen end of the grid; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "development_refit_days.current": {basis: consequence, copy_of: "thesis_study.yaml: development_refit_days"}
+  "development_refit_days.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "policy.calibration_days.current": {basis: consequence, copy_of: "threshold_study.yaml: calibration.window_days"}
+  "policy.calibration_days.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "policy.calibration_gamma.current": {basis: consequence, copy_of: "policy_study.yaml: calibration_gamma"}
+  "policy.calibration_gamma.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "policy.monitor_days.current": {basis: consequence, copy_of: "threshold_study.yaml: monitor_days"}
+  "policy.monitor_days.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "policy.compare_days.current": {basis: consequence, copy_of: "threshold_study.yaml: monitor_days"}
+  "policy.compare_days.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "policy.recheck_days.current": {basis: consequence, copy_of: "threshold_study.yaml: recheck_days"}
+  "policy.recheck_days.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "statistics.block_days.current": {basis: consequence, copy_of: "thesis_study.yaml: bootstrap.block_days"}
+  "statistics.block_days.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "statistics.draws.current": {basis: consequence, copy_of: "thesis_study.yaml: bootstrap.draws"}
+  "statistics.draws.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "statistics.confidence_percent.current": {basis: consequence, copy_of: "code: confidence interval"}
+  "statistics.confidence_percent.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
   "statistics.seeds": {basis: open, source: null, note: "seeds to try; planned comparison: seeds"}
-  "statistics.origin_every_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: origin_every_days"}
-  "statistics.origin_every_days.options": {basis: open, source: null, note: "values to try"}
-  "statistics.origin_block.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: origin_block"}
-  "statistics.origin_block.options": {basis: open, source: null, note: "values to try"}
-  "statistics.natural_truth_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: natural_truth_days"}
-  "statistics.natural_truth_days.options": {basis: open, source: null, note: "values to try"}
-  "checks.extreme_value_ratio.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: extreme_value_ratio"}
-  "checks.extreme_value_ratio.options": {basis: open, source: null, note: "values to try"}
-  "checks.fault_day_of_month.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: fault_day_of_month"}
-  "checks.fault_day_of_month.options": {basis: open, source: null, note: "values to try"}
-  "checks.agreement_tolerance.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: agreement_tolerance"}
-  "checks.agreement_tolerance.options": {basis: open, source: null, note: "values to try"}
+  "statistics.origin_every_days.current": {basis: consequence, copy_of: "threshold_study.yaml: origins.every_days"}
+  "statistics.origin_every_days.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "statistics.origin_block.current": {basis: consequence, copy_of: "threshold_study.yaml: origins.block"}
+  "statistics.origin_block.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "statistics.natural_truth_days.current": {basis: consequence, copy_of: "threshold_study.yaml: natural_truth_days"}
+  "statistics.natural_truth_days.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "checks.extreme_value_ratio.current": {basis: open, source: null, note: "planned comparison: extreme_value_ratio"}
+  "checks.extreme_value_ratio.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+  "checks.fault_day_of_month.current": {basis: open, source: null, note: "planned comparison: fault_day_of_month"}
+  "checks.fault_day_of_month.options": {basis: open, source: null, note: "values to try; the days have no order, so rule K does not apply"}
+  "checks.agreement_tolerance.current": {basis: consequence, copy_of: "policy_study.yaml: agreement_tolerance"}
+  "checks.agreement_tolerance.options": {basis: open, source: null, note: "values to try; planned: rule K once the comparison is finished (extra_basis_study.yaml: edges)"}
+
+policy_study.yaml:
+  "years.2018.source_rows": {basis: consequence, source: "the first and last day used", note: "days from 2016-01-01 to 2018-12-31: 366 + 365 + 365 = 1096"}
+  "years.2019.source_rows": {basis: consequence, source: "the first and last day used", note: "days from 2016-01-01 to 2019-12-31: 1096 + 365 = 1461"}
+  "calibration_gamma": {basis: open, source: null, note: "planned comparison in basis_study.yaml: calibration_gamma"}
+  "agreement_tolerance": {basis: open, source: null, note: "planned comparison in basis_study.yaml: agreement_tolerance"}
+  "max_missing_days": {basis: consequence, source: "docs/giao-thuc-2019-v2.md, section 1", note: "the source file lacks one day, 2019-03-01: 365 - 364 days scored = 1"}
+  "fill_from_days_before": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: missing_day"}
+
+extra_basis_study.yaml:
+  "trees.settings.least_in_a_leaf.options": {basis: open, source: null, note: "list to choose from; planned: rule K once the comparison is finished (stage edges)"}
+  "trees.settings.l2_penalty.options": {basis: open, source: null, note: "list to choose from; planned: rule K once the comparison is finished (stage edges)"}
+  "trees.seeds": {basis: consequence, copy_of: "basis_study.yaml: statistics.seeds"}
+  "schedule_start.offset_days": {basis: open, source: null, note: "set by the protocol; nothing is chosen from it, and no comparison is planned"}
+  "missing_day.current": {basis: consequence, copy_of: "policy_study.yaml: fill_from_days_before"}
+  "missing_day.options": {basis: open, source: null, note: "ways to try; they have no order, so rule K does not apply"}
+  "missing_day.median_of": {basis: open, source: null, note: "four same weekdays, set by the protocol; no comparison planned"}
+  "missing_day.score_days": {basis: open, source: null, note: "28 days, set by the protocol; no comparison planned"}
+  "alerts.score_days": {basis: open, source: null, note: "28 days, set by the protocol; no comparison planned"}
+
+# Chỉ khối monitoring của tệp này còn được dùng: các chính sách mới lấy cảnh báo khác từ đây (tools/run_policy_study.py), nhưng
+# window_days và upper_misses được thay bằng giá trị của nghiên cứu. Mọi con số còn lại (mô hình, năm, chỉnh khoảng, lịch huấn
+# luyện lại, gate, shadow, trace, source_nrows) chỉ hệ thống cũ đã đóng băng dùng, nên không có mục ở đây. score_ratio_critical
+# và coverage_drop_critical là "validation_max", đo từ đoạn khởi động chứ không phải con số đặt tay; stage alerts cũng xét chúng.
+ops_zenodo_prod2019.yaml:
+  "monitoring.psi_window_days": {basis: open, source: null, note: "days of recent demand in the PSI; not compared by itself, but it goes if stage alerts of extra_basis_study.yaml drops both PSI alerts"}
+  "monitoring.psi_bins": {basis: open, source: null, note: "bins of the PSI; not compared by itself, but it goes if stage alerts of extra_basis_study.yaml drops both PSI alerts"}
+  "monitoring.psi_reference_days": {basis: open, source: null, note: "days of earlier demand in the PSI; not compared by itself, but it goes if stage alerts of extra_basis_study.yaml drops both PSI alerts"}
+  "monitoring.psi_every_days": {basis: open, source: null, note: "days between two PSI; not compared by itself, but it goes if stage alerts of extra_basis_study.yaml drops both PSI alerts"}
+  "monitoring.rules.score_ratio_warning": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: alerts (score_ratio_warning)"}
+  "monitoring.rules.coverage_drop": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: alerts (coverage_drop)"}
+  "monitoring.rules.psi_warning": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: alerts (psi_warning). The papers read do not support this number (docs/can-cu-tai-lieu.md)"}
+  "monitoring.rules.psi_critical": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: alerts (psi_critical). The papers read do not support this number (docs/can-cu-tai-lieu.md)"}
+  "monitoring.rules.lower_misses": {basis: open, source: null, note: "planned comparison in extra_basis_study.yaml: alerts (lower_misses)"}
 
 # Hằng số có ảnh hưởng đến kết luận nhưng không nằm trong tệp cấu hình nào. file và symbol: nơi định nghĩa; đổi tên hoặc xóa thì kiểm tra báo lỗi.
 code:
@@ -138,3 +175,6 @@ code:
   "lag of the automatic block length": {file: src/bloodcast/block_length.py, symbol: estimated_block, basis: paper, source: {work: "Patton, Politis and White (2009)", locator: "Table 3"}, note: "first lag of the insignificant run, as in the np and arch packages; the literal text of Politis and White (2004) gives one lag less; tests/test_block_length.py repeats the table"}
   "alert level when none could be tested": {file: tools/run_threshold_study.py, symbol: OLD_LEVEL, basis: open, source: null, note: "6, the value before the study; only used when no level opens a comparison"}
   "days that the late input is late": {file: tools/run_threshold_study.py, symbol: LATE_DAYS, basis: consequence, source: "injected.live_one_day_late in threshold_study.yaml", note: "one day late = 1"}
+  "days beside a holiday": {file: src/bloodcast/features.py, symbol: holiday_features, basis: open, source: null, note: "7 days before and after a holiday, written in the function; planned comparison in basis_study.yaml: holiday_side_days"}
+  "equal weights of the three quantiles": {file: src/bloodcast/evaluate.py, symbol: pinball_daily, basis: paper, source: {work: "Bracher et al. (2021), Evaluating epidemic forecasts in an interval format, arXiv 2005.12881", locator: "pp. 4-5, equations (1), (2), (4)"}, note: "the weighted interval score with its natural weights is twice this mean; whether other weights change the starting model is in extra_basis_study.yaml: weights"}
+  "overlapping blocks of a fixed length": {file: src/bloodcast/evaluate.py, symbol: contiguous_block_indices, basis: paper, source: {work: "MacKinnon (2007), Bootstrap Hypothesis Testing, QED WP 1127", locator: "p. 19, citing Lahiri (1999)"}, note: "\"the best approach is to use overlapping blocks of fixed length\"; the length itself is bootstrap.block_days"}

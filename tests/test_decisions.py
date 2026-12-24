@@ -23,7 +23,7 @@ def with_entry(**entry):
 
 
 def test_the_real_registry_is_complete():
-    configs = {name: decisions.load(decisions.REGISTRY.parent / name) for name in decisions.CONFIGS}
+    configs = {name: decisions.settings(name) for name in decisions.CONFIGS}
     assert decisions.problems(configs, decisions.load(decisions.REGISTRY)) == []
 
 
@@ -42,7 +42,9 @@ def test_a_value_without_an_entry_and_an_entry_without_a_value():
 
 
 @pytest.mark.parametrize("bad, good, words", [
-    ({"basis": "comparison", "source": "gone.csv"}, {"basis": "comparison", "source": "made.csv"}, "does not exist"),
+    ({"basis": "comparison", "source": "gone.csv", "if_changed": "By 2%."}, {"basis": "comparison", "source": "made.csv", "if_changed": "By 2%."}, "does not exist"),
+    ({"basis": "comparison", "source": "made.csv"}, {"basis": "comparison", "source": "made.csv", "if_changed": "By 2%."}, "if_changed"),
+    ({"basis": "comparison", "source": "made.csv", "if_changed": " "}, {"basis": "comparison", "source": "made.csv", "if_changed": "Not at all."}, "if_changed"),
     ({"basis": "no effect", "source": None}, {"basis": "no effect", "source": "made.csv"}, "does not exist"),
     ({"basis": "paper", "source": {"work": "W (2020)"}}, {"basis": "paper", "source": {"work": "W (2020)", "locator": "p. 3"}}, "locator"),
     ({"basis": "paper", "source": "W (2020)"}, {"basis": "paper", "source": {"work": "W (2020)", "locator": "section 2"}}, "locator"),
@@ -54,6 +56,60 @@ def test_a_claimed_basis_must_exist(tmp_path, bad, good, words):
     found = decisions.problems(SETTINGS, with_entry(**bad), root=tmp_path)
     assert len(found) == 1 and words in found[0]
     assert decisions.problems(SETTINGS, with_entry(**good), root=tmp_path) == []
+
+
+@pytest.mark.parametrize("chosen, options, more, stands", [
+    (30, [1, 7, 30, 90], {}, "inside"), (90, [1, 7, 30, 90], {}, "end"), (1, [1, 7, 30], {}, "end"), (1, [1, 7, 30], {"smallest": 1}, "cannot go further"),
+    (90, [1, 3, 90, 0], {"none": "last"}, "next to none"), (1, [1, 3, 90, 0], {"none": "last"}, "end"), (8, ["none", 4, 8], {}, "end"), (4, ["none", 4, 8], {}, "next to none"),
+    ("none", ["none", 4, 8], {}, "cannot go further"), (0, [0, 14], {}, "cannot go further"), (0.02, [0.05, 0.02], {}, "end"), (1, [0.03, 1, 0.3, 3], {}, "inside"), ([2, 3], [[2], [2, 3], [2, 3, 4]], {}, "inside"), ([7, 14], [[7], [7, 14]], {}, "end"),
+])
+def test_where_a_chosen_value_stands_in_its_list(chosen, options, more, stands):
+    assert decisions.place(chosen, options, **more) == stands
+    with pytest.raises(ValueError, match="not one of"):
+        decisions.place(12345, options)
+
+
+def test_a_copy_must_have_the_value_of_an_original():
+    settings = {**SETTINGS, "b.yaml": {"seed": 42, "part": 28, "some": [28], "other": 7}}
+    registry = {**copy.deepcopy(LISTED), "b.yaml": {k: {"basis": "consequence", "copy_of": f"a.yaml: {v}"} for k, v in (("seed", "seed"), ("part", "windows"), ("some", "windows"), ("other", "windows"))}}
+    assert decisions.problems(settings, registry) == []
+    settings["b.yaml"] |= {"seed": 43, "some": [28, 29]}
+    assert decisions.problems(settings, registry) == ["b.yaml: seed = 43 is not the value of a.yaml: seed, 42", "b.yaml: some = [28, 29] is not the value of a.yaml: windows, [7, 28]"]
+    registry["b.yaml"] = {"seed": {"basis": "consequence", "copy_of": "a.yaml: gone"}, "part": OPEN, "some": OPEN, "other": {"basis": "consequence", "copy_of": "b.yaml: other"}}
+    assert [x.split(", which ")[1] for x in decisions.problems(settings, registry)] == ["has no entry", "is a copy itself"]
+
+
+def test_a_list_needs_a_chosen_value_that_is_not_at_its_end(tmp_path):
+    entry = {"basis": "consequence", "source": {"file": "made.yaml", "at": "pool.m.k"}}
+    registry = {**LISTED, "a.yaml": {**LISTED["a.yaml"], "windows": entry}}
+    find = lambda value, chosen: ((tmp_path / "made.yaml").write_text(f"pool: {{m: {{k: {chosen}}}}}"), decisions.problems({"a.yaml": {**SETTINGS["a.yaml"], "windows": value}}, registry, root=tmp_path))[1]  # noqa: E731
+    assert find([7, 28, 90], 28) == []
+    assert find([7, 28], 28) == ["a.yaml: windows: 28 was chosen, at the end of the list [7, 28]"]
+    assert "cannot be found" in find([7, 28], 30)[0]
+    (tmp_path / "made.yaml").unlink()
+    assert "cannot be found" in decisions.problems(SETTINGS, registry, root=tmp_path)[0]
+
+
+def test_the_new_policies_read_exactly_the_checked_numbers_of_the_old_configuration(tmp_path):
+    """Change one number of the file at a time and see whether the configuration that a policy runs with changes."""
+    import inspect
+
+    import run_policy_study as tool
+
+    name = "ops_zenodo_prod2019.yaml"
+    assert inspect.getsource(tool.resolve).count('plan["other_alerts_from"])["monitoring"]') == 1  # nothing else of the file is taken
+    old = decisions.load(decisions.REGISTRY.parent / name)
+    fixed = {"features": {}, **dict.fromkeys(("source_rows", "quantiles", "holidays_file", "source", "target_series", "calibration_days", "calibration_gamma", "max_missing_days"), 1), "policies": {"C": "pool", "B": "scheduled"}, "specs": {"m": {"name": "m"}}, "starting_model": "m",
+             "warm_up_days": 5, "start": "2018-01-01", "end": "2018-12-31", "alert_level": 3, "miss_window_days": 19, **dict.fromkeys(("cadence_days", "comparison_days", "recheck_days", "shadow_days", "margin_percent"), 2)}
+    made = lambda doc: [tool.write_config(tmp_path / "x", p, {**fixed, "other_alerts": doc["monitoring"]}).read_text() for p in "BC"]  # noqa: E731
+    before, read = made(old), set()
+    for path in decisions.numbers(old):
+        doc = copy.deepcopy(old)
+        *parents, last = path.split(".")
+        (decisions.dig(doc, ".".join(parents)) if parents else doc)[last] = 12345
+        if made(doc) != before:
+            read.add(path)
+    assert read == set(decisions.PARTS[name]) == set(decisions.load(decisions.REGISTRY)[name])
 
 
 def test_a_constant_in_the_code_must_still_be_defined(tmp_path):
