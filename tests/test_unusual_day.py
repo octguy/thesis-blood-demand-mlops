@@ -106,6 +106,21 @@ def test_the_limit_is_the_configured_ratio_times_the_level_of_the_days_before(ev
     assert limit > np.floor(limit)
 
 
+def test_a_value_exactly_at_the_limit_is_not_unusual(evenings):
+    y = demand(LAST)
+    y.loc[day(1) - pd.Timedelta(days=LEVELS["level_window"]) : day(0)] = 60
+    limit = RATIO * 60
+    assert limit == int(limit)
+    y.loc[day(1)] = limit
+    run = evenings("scheduled", y, "at")
+    run(0), run(1), run(2)
+    y.loc[day(1)] = limit + 1
+    run = evenings("scheduled", y, "above")
+    run(0), run(1)
+    with pytest.raises(policies.UnusualValue):
+        run(2)
+
+
 def test_a_confirmation_is_about_one_value_and_does_not_replace_the_source(evenings):
     y = demand(LAST)
     y.loc[day(1)] = 0
