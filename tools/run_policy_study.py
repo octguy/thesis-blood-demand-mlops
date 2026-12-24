@@ -231,15 +231,14 @@ def independent(out: Path, s: dict) -> tuple[dict, pd.DataFrame, pd.DatetimeInde
     never = study.effective_refit_days(0, s["start"], s["end"])
     fixed = forecast(out, f"{start}-once", s["specs"][start], [(*before, never), (*year, never)], frame, missing)
     average = forecast(out, "ma7", study.average_spec(q, s["average_lookback_days"]), [(*year, n)], frame, missing)
-    if s["miss_window_days"] != s["comparison_days"]:
-        raise SystemExit("bloodcast.policy knows one window for misses and comparison: extend it before giving them two values")
     demand, gaps = frame["y"].loc[begins:ends], missing[missing >= begins]
     made = {}
     for name, kind in s["policies"].items():
         pool = {start: fixed} if kind == "once" else calendar
         settings = policy.Settings(
             alert_level=s["alert_level"] if kind == "pool" else None, shadow_days=s["shadow_days"], margin_percent=s["margin_percent"], gate="better",
-            recheck_days=s["recheck_days"], monitor_days=s["miss_window_days"], calibration_days=None if kind == "once" else s["calibration_days"])
+            recheck_days=s["recheck_days"], monitor_days=s["miss_window_days"], compare_days=s["comparison_days"],
+            calibration_days=None if kind == "once" else s["calibration_days"], calibration_gamma=s["calibration_gamma"])
         made[name] = policy.replay({m: f[q] for m, f in pool.items()}, demand, start, settings, s["start"], unscored=gaps)
     return made, average, gaps
 

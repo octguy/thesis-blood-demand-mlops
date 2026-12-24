@@ -11,14 +11,14 @@ configuration only: the block above, `monitoring` (window and level of the alert
 A missing number is an error, never a default.
 
 Every decision for day T uses days before T. Days without real demand (`ctx.imputed`) are in no training set and in no
-count. bloodcast.policy computes the same policies from stored forecasts and is never called here: each checks the other.
+count. bloodcast.policy computes the same policies from stored forecasts. Only its definition of "equal" is used here, so
+each checks the other.
 """
 
 from __future__ import annotations
 
 import json
 import math
-import sys
 import time
 from dataclasses import dataclass
 
@@ -27,6 +27,7 @@ import pandas as pd
 from mlflow.entities import Metric, Param
 
 from ..models import make_model
+from ..policy import ROUNDING
 from ..tracking import FINISHED
 from . import evidence
 from .daily import _challenger_calibration, _data_tag, _identity_tags, _remember_version, _train, model_spec
@@ -76,8 +77,8 @@ def check(ops: dict, start=None) -> None:
 
 
 def lower(a: float, b: float) -> bool:
-    """Is loss `a` below `b`? Values equal up to rounding (half the digits of a float) are a tie, so not lower."""
-    return bool(a < b) and not math.isclose(a, b, rel_tol=math.sqrt(sys.float_info.epsilon))
+    """Is loss `a` below `b`? Values equal up to rounding, as bloodcast.policy defines it, are a tie, so not lower."""
+    return bool(a < b) and not math.isclose(a, b, rel_tol=ROUNDING)
 
 
 def valid(quantiles) -> bool:
@@ -190,6 +191,8 @@ def _compare(ctx, T, s: InUse, alert: dict, target_alpha: float) -> None:
     scored = known[(known < T) & ~known.isin(list(ctx.imputed))]
     if last is not None and (scored >= last).sum() < p["recheck_days"]:
         return
+    if (scored >= pd.Timestamp(ctx.ops["simulation"]["start"])).sum() < p["comparison_days"]:
+        return  # the warm-up adjusts intervals only: it is no evidence about models
     ctx.store.set_state({"last_comparison": str(T.date())})
     days, cost, active = scored[-p["comparison_days"]:], {"fits": 0, "fit_seconds": 0.0}, s.champion_spec["name"]
     forecasts = {name: _calendar_forecasts(ctx, spec, days, cost) for name, spec in p["models"].items()}

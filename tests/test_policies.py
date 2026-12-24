@@ -143,7 +143,7 @@ def replayed(ctx, **changed):
                              for a, b in ((begins, day(-1)), (START, end))])[Q] for name, spec in specs.items()}
     pool_c = p["kind"] == "pool"
     settings = reference.Settings(**{"alert_level": LEVEL if pool_c else None, "shadow_days": p.get("shadow_days", 0), "margin_percent": p.get("margin_percent", 0), "gate": "better",
-                                     "recheck_days": p.get("recheck_days", 0), "monitor_days": WINDOW, "calibration_days": ERRORS if ctx.ops["calibration"] else None, **changed})
+                                     "recheck_days": p.get("recheck_days", 0), "monitor_days": WINDOW, "compare_days": p.get("comparison_days"), "calibration_days": ERRORS if ctx.ops["calibration"] else None, **changed})
     y = ctx.total.loc[begins:end]
     return reference.replay(pool, y, "weekly", settings, START, unscored=[d for d in ctx.imputed if begins <= d <= end])
 
@@ -235,6 +235,17 @@ def test_an_invalid_refit_keeps_the_version_in_use(make, monkeypatch):
 
 # --- policy C ---------------------------------------------------------------------------------------------------------
 LONG = 100
+
+
+@pytest.mark.parametrize("window", [4, 24])
+def test_a_comparison_window_of_its_own(make, window):
+    ctx = make("pool", 50, missing=[day(12)], comparison_days=window)
+    nights(ctx, 50)
+    mine = assert_equal_to_replay(ctx)
+    first = next(n for e, n in mine if e == "comparison")
+    opened = np.flatnonzero(served(ctx)["alert_open"])
+    # A long window waits until operation has that many scored days (one night has none), and never reaches into the warm-up.
+    assert opened[0] < 25 and first == (opened[0] if window == 4 else opened[opened >= 25][0])
 
 
 def test_pool_equals_the_replay_over_several_switches_and_records_each_decision(make):
