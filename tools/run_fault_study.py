@@ -65,6 +65,7 @@ from bloodcast import sources
 from bloodcast.features import build_features
 from bloodcast.models import make_model
 from bloodcast.ops import policies, received
+from bloodcast.validate import DataValidationError
 
 study, read = nightly.study, nightly.read
 BASIS = ROOT / "configs/public/basis_study.yaml"
@@ -530,6 +531,10 @@ def what_stopped(error: Exception) -> str:
     """The checks named in the error, or the error itself."""
     if isinstance(error, policies.UnusualValue):
         return "check of the newest value"
+    if isinstance(error, policies.UnknownDays):
+        return "a day without a number"
+    if isinstance(error, received.LaterRow):
+        return "a row for a day to come"
     names = [line[2:].split(":")[0].split("[")[0] for line in str(error).splitlines() if line.startswith("- ")]
     return "validation: " + ", ".join(names) if names else f"{type(error).__name__}: {str(error).splitlines()[0]}"
 
@@ -539,24 +544,21 @@ def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: 
 
     config, already = place(copy_home(snapshot, home)), confirmed_days(clean_config)
 
-    def evening(tomorrow: pd.Timestamp) -> str:
-        """One evening with a person at hand, who is told when the night stops."""
-        today, stopped = tomorrow - ONE_DAY, ""
+    def evening(today: pd.Timestamp, tomorrow: pd.Timestamp) -> str:
+        """The night for `tomorrow`, run on the evening of `today` with a person at hand, who is told when it stops."""
+        stopped = ""
         while True:
             (home / "data.csv").write_bytes(case.file(today))
             try:
-                nightly.one_night(config, tomorrow)
+                nightly.one_night(config, tomorrow, arrived=today)
                 return stopped
-            except Exception as error:  # noqa: BLE001  everything that stops a night is shown to the person
-                if isinstance(error, policies.UnusualValue) and not (case.in_file and error.day == case.day):
-                    entry.confirm(config, error.day, by=nightly.PERSON)
-                    if error.day not in already:
-                        case.confirmed.add(error.day)
-                elif case.in_file:
+            except (DataValidationError, ValueError) as error:  # the checks and the loader; any other error is a bug and no detection
+                about = error.days if isinstance(error, policies.UnknownDays) else [error.day] if isinstance(error, policies.UnusualValue) else [case.day]
+                if case.in_file and case.day in about:
                     stopped = what_stopped(error)
                     case.found(today, stopped)
-                else:
-                    raise
+                else:  # real data that needs a person; any other error is raised again there
+                    case.confirmed |= {*nightly.answer(config, error)} - already
 
     try:
         for today in pd.date_range(case.day, case.last - ONE_DAY):
@@ -565,8 +567,11 @@ def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: 
                 case.look(today, has_forecast=True)
             if case.fault == OUTAGE and today == case.day:
                 (home / "data.csv").write_bytes(case.file(today))
-                if today in already:  # the number of this day is unusual and real: confirmed first, as in the clean run
-                    entry.confirm(config, today, by=nightly.PERSON)
+                if today in already:  # the person spoke about this day, as in the clean run, before the night was lost
+                    if today in case.feed.rows:
+                        entry.confirm(config, today, by=nightly.PERSON)
+                    else:
+                        entry.save(config, today.date(), unknown=True, by=nightly.PERSON)
                 killed(_hold_loop, config, tomorrow)
                 shown = loop_forecast(config, tomorrow)
                 case.extra = after_the_kill(left_behind(config), shown)
@@ -574,11 +579,11 @@ def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: 
                 case.next_day = "process killed"
                 continue
             if case.fault == OUTAGE and today == case.day + ONE_DAY:  # the scheduled run also makes up the lost night
-                evening(today)
+                evening(today, today)  # the file already holds the number of today
                 late = loop_forecast(config, today)
                 case.detected_on, case.detected_by = today, "night log: unfinished attempt"
                 case.extra["late_forecast_right"] = difference(late, case.clean.loc[today]) <= case.s["agreement_tolerance"]
-            stopped = evening(tomorrow)
+            stopped = evening(today, tomorrow)
             right = case.issued(tomorrow, loop_forecast(config, tomorrow), why)
             if today == case.day:
                 case.next_day = f"stopped by {stopped}, then {'right' if right else 'wrong'}" if stopped else "right" if right else "wrong"
@@ -587,8 +592,6 @@ def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: 
                 case.same_again = tomorrow
                 break
         case.extra["memory_still_different"] = "; ".join(k for k in then if now[k] != then[k]) or None
-        filled = nightly.query(config, f"SELECT imputed FROM night_details WHERE observed_date = '{case.day.date()}'")
-        case.extra["recorded_only"] = "day filled from the week before" if case.fault != OUTAGE and any(r["imputed"] for r in filled) else None
         alerts = "SELECT date, rule, level FROM alerts WHERE date <= '{}'".format(max(d["date"] for d in case.days))
         case.extra["alerts_not_in_clean_run"] = len({tuple(r.values()) for r in nightly.query(config, alerts)} - {tuple(r.values()) for r in nightly.query(clean_config, alerts)})
         if case.fault == OUTAGE:
@@ -686,12 +689,12 @@ def tables(out: Path, s: dict, days: list[pd.Timestamp]) -> pd.DataFrame:
 
 # --- 3. evidence for the criteria of the protocol -------------------------------------------------------------------
 def false_stops(original: Path, s: dict) -> pd.DataFrame:
-    """Nights of the run without faults that stopped on a real number."""
+    """Nights of the run without faults that stopped on real data: a number that is right, or a day the source lacks."""
     rows = []
     for name in s["policies"]:
         for r in nightly.query(original / "runs" / name / "ops.yaml", "SELECT date, details FROM model_events WHERE event = 'value_confirmed' ORDER BY date"):
             d = json.loads(r["details"])
-            rows.append({"policy": name, "night": r["date"], **{k: d[k] for k in ("day", "value", "level", "ratio")}, "why": "real 0" if d["value"] == 0 else "high demand"})
+            rows.append({"policy": name, "night": r["date"], **{k: d[k] for k in ("day", "value", "level", "ratio")}, "why": "real gap" if d["value"] is None else "real 0" if d["value"] == 0 else "high demand"})
     return pd.DataFrame(rows, columns=["policy", "night", "day", "value", "level", "ratio", "why"])
 
 
@@ -770,7 +773,7 @@ def criteria(s: dict, cases: pd.DataFrame, stops: pd.DataFrame, nights: pd.DataF
                 every(goal, name, stopped, detail)
     for name in checked:
         mine = stops[stops["policy"] == name]
-        add("Báo nhầm (B, C)", name, len(mine), int((nights["policy"] == name).sum()), None, f"high demand {int((mine['why'] == 'high demand').sum())}, real 0 {int((mine['why'] == 'real 0').sum())}")
+        add("Báo nhầm (B, C)", name, len(mine), int((nights["policy"] == name).sum()), None, f"high demand {int((mine['why'] == 'high demand').sum())}, real 0 {int((mine['why'] == 'real 0').sum())}, real gap {int((mine['why'] == 'real gap').sum())}")
     for name in s["policies"]:
         c = cases[(cases["policy"] == name) & (cases["fault"] != OUTAGE) & cases["detected"].eq(True)]
         equal = c["equal_after_correction"].eq(True)
