@@ -148,6 +148,7 @@ def test_checks_compare_like_with_like_and_leave_the_decisions_alone(tmp_path, m
     frame = toy(1096)
     frame["y"] += np.linspace(0, 30, len(frame))  # rising demand, so older errors sit lower
     frame["roll_mean_7"] = frame["y"].shift(1).rolling(7).mean()
+    frame["roll_sum_7"] = 7 * frame["roll_mean_7"]
     frame = frame.dropna()
     models = {m: {"base": CFG["models"][m]["base"]} for m in ("ridge", "quantile_regression")}
     cfg = {**toy_cfg(), "models": models, "score": {"start": "2018-01-01", "end": "2018-03-31"}}
@@ -168,3 +169,13 @@ def test_checks_compare_like_with_like_and_leave_the_decisions_alone(tmp_path, m
     assert np.isnan(locked["vs_ma7_gain"])  # models are only compared when their ranges use the same history
     assert table.loc[("range history", "quantile_regression", "as locked"), "vs_ridge_gain"] == pytest.approx(full["pinball"] - table.loc[("range history", "quantile_regression", "as locked"), "pinball"], abs=2e-6)
     assert (tmp_path / "2_selected_models.yaml").read_text() == chosen
+    assert set(pd.read_csv(tmp_path / "checks_high_demand_2018.csv")["model"]) == {"ridge", "quantile_regression", "ma7"}
+
+
+def test_high_demand_days_are_those_above_everything_seen_before():
+    index = pd.date_range("2017-12-30", periods=5)
+    frame = pd.DataFrame({"y": [10.0, 20, 30, 40, 50], "roll_sum_7": [70.0, 80, 80, 81, 90]}, index=index)
+    f = pd.DataFrame({"y_true": [30.0, 40, 50], 0.1: [30.0, 30, 30], 0.5: [30.0, 35, 35], 0.9: [30.0, 40, 40]}, index=index[2:])
+    row = study.high_demand(frame, {"m": f}, Q).iloc[0]
+    assert (row["high_days"], row["days"], row["mean_demand_training"], row["highest_forecast"]) == (2, 3, 15, 35)
+    assert row["bias_high"] == -10 and row["bias_other"] == 0 and row["pinball_other"] == 0

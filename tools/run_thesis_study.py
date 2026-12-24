@@ -431,6 +431,17 @@ def stage_models(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
     return selected
 
 
+def high_demand(frame: pd.DataFrame, forecasts: dict[str, pd.DataFrame], quantiles) -> pd.DataFrame:
+    """Errors on days whose last seven days add up to more than anything seen before the evaluation year, and on the others."""
+    rows = []
+    for model, f in forecasts.items():
+        before, week = frame.loc[frame.index < f.index[0]], frame["roll_sum_7"].reindex(f.index)
+        high, loss, error = week > before["roll_sum_7"].max(), daily_loss(f, quantiles), f[quantiles[1]] - f["y_true"]
+        rows.append({"model": model, "days": len(f), "high_days": int(high.sum()), "mean_demand_training": before["y"].mean(), "mean_demand_2018": f["y_true"].mean(),
+                     "highest_forecast": f[quantiles[1]].max(), "bias_high": error[high].mean(), "bias_other": error[~high].mean(), "pinball_high": loss[high].mean(), "pinball_other": loss[~high].mean()})
+    return pd.DataFrame(rows)
+
+
 def stage_checks(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
     """Checks added after stages 1 and 2 were seen (see "Thay đổi" in the protocol). They explain results and change no decision."""
     q, tune, test, boot = cfg["quantiles"], cfg["predictors"], cfg["score"], cfg["bootstrap"]
@@ -474,6 +485,8 @@ def stage_checks(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
     table = pd.DataFrame(rows)
     OUT.mkdir(parents=True, exist_ok=True)
     table.to_csv(OUT / "checks_after_stage_2.csv", index=False, float_format="%.6f")
+    locked = {j["model"]: r["forecasts"] for j, r in zip(jobs, results) if j["check"] == "range history" and j["variant"] == "as locked"}
+    high_demand(frame, locked, q).to_csv(OUT / "checks_high_demand_2018.csv", index=False, float_format="%.6f")
     tried = table[(table["check"] == "tuned predictors") & (table["variant"] != "initial")]
     helpful = [f"{m} + {v}" for m, v, low in zip(tried["model"], tried["variant"], tried["gain_low"]) if low > 0]
     return {"trials": len(table), "candidates tried with tuned settings": len(tried), "interval above zero": helpful}
