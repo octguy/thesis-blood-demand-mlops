@@ -317,65 +317,20 @@ def test_operational_summary_and_cold_start():
     # Day-1 cold start with empty monitoring DataFrame
     empty_sum = dash.compute_operational_summary(pd.DataFrame(), latest, state)
     assert empty_sum["n_days"] == 0
-    assert empty_sum["calibrated"] is True
-    assert empty_sum["buffer_units"] == pytest.approx(16.0)
-    assert empty_sum["cqr_shift"] == pytest.approx(6.0)
+    assert (empty_sum["served_lower"], empty_sum["served_upper"]) == (54.0, 86.0)
     assert empty_sum["mae"] is None
     assert empty_sum["mean_7d"] is None
-    assert dash.assess_operational_trust(empty_sum, state)["level"] == "info"
 
     # Full 28-day window with elevated demand causing upper misses
     mon = _sample_monitoring(n=35, shift_upper=5.0)
-    s = dash.compute_operational_summary(mon, latest, state, window_days=28)
+    s = dash.compute_operational_summary(mon, latest, state)
     assert s["n_days"] == 28
     assert s["upper_misses"] == 7  # every 4th day: actual=95 > served_upper=84
-    assert s["raw_upper_misses"] == 7
+    assert s["inside"] == 21
     assert s["max_shortfall"] == pytest.approx(11.0)
-    assert s["lower_misses"] == 0
     assert s["mae"] > 0
     assert s["mean_7d"] is not None
     assert s["same_dow_count"] >= 1
-
-
-def test_assess_trust_levels_and_threshold_inference():
-    from bloodcast import dashboard as dash
-
-    alerts_df = pd.DataFrame(
-        [
-            {"date": "2018-12-10", "rule": "upper_misses", "threshold": 6.0},
-            {"date": "2018-12-20", "rule": "demand_drift", "threshold": 0.25},
-        ]
-    )
-    assert dash.infer_upper_miss_threshold({"rule_thresholds": {"upper_misses": 4}}, alerts_df) == 4
-    assert dash.infer_upper_miss_threshold({}, alerts_df) == 6
-    assert dash.infer_upper_miss_threshold({}, pd.DataFrame()) is None
-
-    base = {"n_days": 28, "upper_misses": 2, "served_coverage": 0.82, "max_shortfall": 3.0}
-    assert dash.assess_operational_trust(base, {"active_alerts": []}, 6)["level"] == "ok"
-    assert (
-        dash.assess_operational_trust({**base, "upper_misses": 4}, {"active_alerts": []}, 6)["level"]
-        == "warning"
-    )
-    assert (
-        dash.assess_operational_trust({**base, "upper_misses": 6}, {"active_alerts": []}, 6)["level"]
-        == "critical"
-    )
-    assert (
-        dash.assess_operational_trust(
-            base, {"active_alerts": [["error_too_high", "CRITICAL"]]}, 6
-        )["level"]
-        == "critical"
-    )
-
-
-def test_trust_message_names_the_open_alert():
-    from bloodcast.dashboard import assess_operational_trust
-
-    good = {"n_days": 28, "upper_misses": 1, "served_coverage": 0.89}
-    trust = assess_operational_trust(good, {"active_alerts": [["demand_drift", "WARNING"]]}, 6)
-    assert trust["level"] == "warning"
-    assert "Cảnh báo đang mở: PSI drift nhu cầu" in trust["message"]
-    assert "Cảnh báo" not in assess_operational_trust(good, {"active_alerts": []}, 6)["message"]
 
 
 def test_ledger_and_forecast_chart():

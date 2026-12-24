@@ -2,6 +2,7 @@
 
 Every window here differs from the values of the study on purpose: none of them may be assumed by the code."""
 
+import contextlib
 import copy
 import json
 import shutil
@@ -22,8 +23,9 @@ from bloodcast.sources import MONTHS, WEEKDAYS
 Q = [0.1, 0.5, 0.9]
 FIRST, START = pd.Timestamp("2018-01-01"), pd.Timestamp("2018-06-01")
 WARM_UP = 40
-RULES = {"cadence_days": 34, "comparison_days": 10, "recheck_days": 13, "shadow_days": 6, "margin_percent": 1}
+RULES = {"cadence_days": 34, "extreme_value_ratio": 4.5, "comparison_days": 10, "recheck_days": 13, "shadow_days": 6, "margin_percent": 1}
 LEVEL, WINDOW, ERRORS = 2, 10, 21
+LEVELS = {"level_window": 30, "level_min_periods": 10}
 POOL = {name: {"name": name, "kind": "residual_quantile", "base": base, "lookback_days": None}
         for name, base in (("weekly", "seasonal_naive"), ("average", "moving_average_7"), ("last", "naive"))}
 
@@ -45,6 +47,16 @@ def demand(nights, seed=4):
             level = 60.0 + 1.2 * max(n - 60, 0)
             y.append(level + weekly[d.day_of_week])
     return pd.Series(np.maximum(np.round(np.array(y) + rng.normal(0, 2, len(days))), 0), days)
+
+
+def mark_unknown(store, days):
+    """A person has said that these days have no number: the row that ops/entry.py writes, for the night after the day."""
+    from bloodcast.ops import received
+
+    with contextlib.closing(received.entry_log(received.folder(store))) as con:
+        for d in days:
+            con.execute("INSERT INTO entries (day, action, old_known, confirmed, entered_by, entered_at, dvc_md5, file_sha256, used_from) VALUES (?, 'new', 0, 0, 'lan', 't', 'm', 's', ?)",
+                        (str(d.date()), str((d + pd.Timedelta(days=1)).date())))
 
 
 def write(path, y, missing=()):
@@ -77,18 +89,19 @@ def make(tmp_path, empty_mlflow, monkeypatch):
         home.mkdir()
         shutil.copyfile(empty_mlflow, home / "m.db")
         write(home / "data.csv", demand(nights) if y is None else y, missing)
+        if kind != "once":
+            mark_unknown(home / f"{name}.db", missing)
         numbers, once = {**RULES, "models": copy.deepcopy(POOL), **changed}, kind == "once"
         (home / "pipe.yaml").write_text(yaml.safe_dump({
             "source": {"name": "zenodo_platelet", "path": str(home / "data.csv"), "start_date": str(FIRST.date())},
-            "validation": {"max_missing_days": 1}, "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": []}}))
+            "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], **LEVELS}}))
         ops = {
             "pipeline_config": str(home / "pipe.yaml"), "target_series": "platelet_total", "quantiles": Q, "experiment": name,
             "store_name": name, "store_dir": str(home), "registered_model": name, "mlflow_tracking_uri": f"sqlite:///{home / 'm.db'}",
             "model": copy.deepcopy(POOL["weekly"]), "simulation": {"start": str(START.date()), "end": str(day(nights - 1).date())},
             "initial_validation": {"start": str(day(-WARM_UP).date()), "end": str(day(-1).date()), "refit_every_days": WARM_UP if once else numbers["cadence_days"]},
             "calibration": None if once else {"window_days": ERRORS, "gamma": 0.0},
-            "monitoring": {"window_days": WINDOW, "psi_window_days": 20, "psi_bins": 4, "psi_reference_days": 60, "psi_every_days": 9,
-                           "rules": {"score_ratio_warning": 9, "coverage_drop": 0.9, "psi_warning": 9, "psi_critical": 99, **({"upper_misses": LEVEL} if kind == "pool" else {})}},
+            "monitoring": {"window_days": WINDOW, "rules": {"upper_misses": LEVEL} if kind == "pool" else {}},
             "policy": {"kind": kind, **{k: numbers[k] for k in policies.NUMBERS[kind]}},
         }
         path = home / "ops.yaml"
@@ -170,7 +183,7 @@ def test_no_number_is_guessed(make):
             ops[block].pop(key) if change == "gone" else ops[block].update({key: None})
             with pytest.raises(ValueError):
                 policies.check(ops)
-    for broken in ({"calibration": None, "drop": "calibration"}, {"policy": {**good["policy"], "gate": 5}}, {"policy": {"kind": "once"}}, {"policy": {"kind": "scheduled", "cadence_days": 7}}):
+    for broken in ({"calibration": None, "drop": "calibration"}, {"policy": {**good["policy"], "gate": 5}}, {"policy": {"kind": "once"}}, {"policy": {"kind": "scheduled", "cadence_days": 7, "extreme_value_ratio": 3}}):
         ops = {**copy.deepcopy(good), **broken}
         if broken.get("drop"):
             del ops["calibration"]
@@ -182,6 +195,21 @@ def test_no_number_is_guessed(make):
         policies.check(ops)
     with pytest.raises(ValueError, match="begin"):
         policies.check(good, day(1))
+
+
+@pytest.mark.parametrize("kind", ["once", "scheduled", "pool"])
+def test_a_policy_has_no_alert_that_only_tells_people_and_no_psi(make, monkeypatch, kind):
+    ops = yaml.safe_load(open(make.config(kind, 1, name="refused")))
+    for extra in ({"score_ratio_warning": 1.5}, {"coverage_drop": 0.15}, {"lower_misses": 6}, {"psi_warning": 0.1}):
+        with pytest.raises(ValueError, match="has no use for"):
+            policies.check({**ops, "monitoring": {**ops["monitoring"], "rules": {**ops["monitoring"]["rules"], **extra}}})
+    with pytest.raises(ValueError, match="psi_every_days"):
+        policies.check({**ops, "monitoring": {**ops["monitoring"], "psi_every_days": 7}})
+    monkeypatch.setattr("bloodcast.ops.daily.psi", lambda *a: pytest.fail("PSI was computed"))
+    ctx = make(kind, 25)
+    nights(ctx, 25)
+    assert {r["rule"] for r in ctx.store.query("SELECT rule FROM alerts")} == ({policies.ALERT} if kind == "pool" else set())
+    assert ctx.store.query("SELECT COUNT(*) AS n FROM incident_history WHERE psi_demand IS NOT NULL") == [{"n": 0}]
 
 
 def test_equal_up_to_rounding_is_a_tie():
@@ -231,6 +259,20 @@ def test_an_invalid_refit_keeps_the_version_in_use(make, monkeypatch):
     assert (night, details["version"], details["replaced"]) == (5, broken, first)
     used = [r["model_version"] for r in ctx.store.query("SELECT * FROM forecasts ORDER BY target_date")]
     assert used == [first] * 10 + [str(int(first) + 2)]
+
+
+@pytest.mark.parametrize("kind", ["once", "scheduled"])
+@pytest.mark.parametrize("answer", [[1, np.nan, 3], [1, 2, np.inf], [2, 1, 3]])
+def test_an_invalid_forecast_on_an_ordinary_night_stops_it(make, monkeypatch, kind, answer):
+    ctx = make(kind, 9)
+    nights(ctx, 3)
+    predict, known = ctx.registry.predict, ctx.store.get_state()
+    monkeypatch.setattr(ctx.registry, "predict", lambda v, f: np.array([answer], dtype=float))
+    with pytest.raises(policies.InvalidForecast, match="No forecast was issued"):
+        run_day(ctx, day(3))
+    assert ctx.store.get_state() == known and len(ctx.store.query("SELECT * FROM forecasts")) == 3
+    monkeypatch.setattr(ctx.registry, "predict", predict)
+    nights(ctx, 5, since=3)
 
 
 # --- policy C ---------------------------------------------------------------------------------------------------------
@@ -356,7 +398,7 @@ def test_the_usual_loop_never_enters_the_policy_step(tmp_path, monkeypatch):
     fixture = getattr(source, "__wrapped__", None) or source.__pytest_wrapped__.obj
     started = fixture(tmp_path)
     path, _ = next(started)
-    for name in ("check", "step", "publish", "first_fit"):
+    for name in ("check", "check_features", "look_at_newest", "record_inputs", "step", "publish", "first_fit"):
         monkeypatch.setattr(policies, name, lambda *a, **k: pytest.fail("the policy step ran without a policy"))
     ctx = load_context(path)
     bootstrap(ctx, "2019-01-01")
