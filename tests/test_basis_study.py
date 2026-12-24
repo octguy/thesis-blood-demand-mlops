@@ -132,6 +132,19 @@ def test_a_bound_of_exactly_zero_is_not_clearly_better():
     assert basis.pick({1: 4, "none": 4}, {"none": against(-0.2, 0.0)}, 1) == (1, "practical choice")
 
 
+def test_a_value_that_saves_nothing_does_not_win_on_its_interval_alone():
+    days, boot = pd.date_range("2018-01-01", periods=365), {**BOOT, "draws": 10_000}
+    other = pd.Series(3.99, days)
+    other.iloc[[0, -1]] += 1.825  # blocks draw these two days less often than the others
+    same, now = pd.Series(4.0, days), basis.Comparison("x", 1, {1: pd.Series(4.0, days), 2: other})
+    gain = thresholds.compare(same, other, boot)
+    assert gain["gain"] == 0 < gain["gain_low"] and now.entry(boot)["verdict"] == "kept"
+    assert basis.clearly({"gain": -0.1, "gain_low": 0.1, "gain_high": 0.2}) == 0 == basis.clearly({"gain": 0.1, "gain_low": -0.2, "gain_high": -0.1})
+    # the other way round the interval lies below 0, but "none" is not seen to be worse, so the current value is no more than practical
+    turned = basis.Comparison("x", 1, {1: other, "none": same})
+    assert thresholds.compare(other, same, boot)["gain_high"] < 0 and turned.entry(boot)["verdict"] == "practical choice"
+
+
 def test_a_reason_shows_the_digits_that_decided():
     entry = basis.Comparison("x", 1, {1: loss(4), 2: loss(4 - 2e-6)}).entry(BOOT)
     assert entry["verdict"] == "changed" and "2e-06, 95% CI 2e-06 to 2e-06" in entry["reason"]
@@ -204,12 +217,18 @@ def test_lengths_are_listed_for_the_differences_that_decide():
     ("short_lags", (2, 3), (2,), ["dev_lag_1"], "because no model uses this group"),
     ("short_lags", (2, 3), (2,), ["dev_lag_2", "dev_lag_3"], "of none of 1 models."),
     ("holiday_side_days", 7, 3, ["week_before_holiday"], "of none of 1 models."),
-    ("stage_1_settings", "base", "tuned", ["dev_lag_1"], "Step 1 chooses the same predictors for every model"),
+    ("stage_1_settings", "base", "tuned", ["dev_lag_1"], "Step 1 chooses the same set of predictors for every model"),
 ])
 def test_unused_groups_are_named_only_when_they_are_unused(name, now, other, used, words):
     note = basis.predictor_note(name, now, {(now, "m"): used, (other, "m"): used})
     assert words in note and ("no model uses" in note) == ("no model uses" in words)
     assert "1 of 1 models: m" in basis.predictor_note(name, now, {(now, "m"): used, (other, "m"): ["x"]})
+
+
+def test_a_new_order_of_the_same_predictors_is_not_another_set():
+    now, tuned = {"a": ["x", "y"], "b": ["x", "y"], "c": ["x"]}, {"a": ["y", "x"], "b": ["x", "z"], "c": ["x"]}
+    note = basis.predictor_note("stage_1_settings", "base", {**{("base", m): c for m, c in now.items()}, **{("tuned", m): c for m, c in tuned.items()}})
+    assert note == "Step 1 with the tuned settings chooses another set of predictors for 1 of 3 models: b. For a only the order of the columns changes."
 
 
 def test_quantiles_keep_their_names():
