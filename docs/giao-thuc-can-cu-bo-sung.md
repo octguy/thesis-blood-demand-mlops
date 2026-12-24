@@ -87,3 +87,9 @@ Thời gian chờ, số lần thử lại và mốc báo trễ không ảnh hư�
 **24/12/2026, sau lần chạy đầu trên dữ liệu thật, trước khi chạy phép so ở điểm 19.**
 
 19. **K, `min_child_weight` của XGBoost.** Mức đang dùng (5) được giữ nhưng đứng đầu danh sách 5, 10, 20, 40, nên theo phần K phải thử tiếp. Thêm 2 và 1, cùng quy tắc với G.1. Dừng ở 1 vì đây là mức mặc định của thư viện; thử trên dữ liệu tự tạo thì mức 0 và mức 1 cho dự báo giống hệt nhau. Số phép so có thể làm đổi một giá trị tăng từ 36 lên 38. Lúc viết đã thấy: 10, 20 và 40 không tốt hơn 5 rõ ràng.
+
+**24/12/2026, sau kết quả của điểm 1 đến 19, trước khi chạy ba phép so dưới đây.** Đây là ba giá trị cuối cùng còn thiếu căn cứ trong sổ, ngoài các mức PSI sẽ bị bỏ cùng cảnh báo.
+
+20. **Biến trễ 1 ngày.** Mọi mô hình đều có biến này từ đầu và chưa lần nào thử bỏ. Bỏ `dev_lag_1` khỏi cả bảy mô hình, giữ nguyên phần còn lại, chọn trên 2017, xem lại trên 2018, cùng quy tắc chung: bỏ mà tốt hơn rõ ràng thì bỏ; có biến mà không tốt hơn rõ ràng thì ghi là lựa chọn thực dụng.
+21. **Cách điền ngày thiếu, hai con số của phép so.** Lặp lại phần H với trung vị của 2, 3, 6 và 8 ngày cùng thứ (đang dùng 4), và với 7, 14, 56 và 90 ngày được chấm (đang dùng 28). Chỉ xem kết luận "giữ số của 7 ngày trước" có đổi không, không chọn mức nào. Với 56 và 90 ngày, số ngày thiếu được xét ít hơn vì cuối năm 2018 không còn đủ ngày để chấm.
+22. **`alerts.score_days` = 28** lấy theo cửa sổ giám sát 28 ngày: sau 28 ngày, cửa sổ của cảnh báo chỉ còn những ngày sau khi mở. Lý do này được viết sau khi đã có kết quả của phần I.
