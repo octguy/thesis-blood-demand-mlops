@@ -7,7 +7,7 @@
 One entry per number, or per list of numbers, named by its place in the file (bootstrap.block_days):
     {basis: comparison | paper | consequence | no effect | open, source, note}
 - comparison, no effect: source is {file, row}, or a list of them: the table with the results, from the root of the repository,
-  and the cells {column: content} of a row that holds the value. `value` repeats the number that was compared, so that changing
+  and the cells {column: content} of the row of that value, so not of another option (see `row_values`). `value` repeats the number that was compared, so that changing
   the number fails until it is compared again. When basis_study.yaml compares the value under a name, the table of that name
   must be among the sources. A comparison also has `if_changed`: one sentence that says how much the result moves.
 - paper: source is {work, locator}, where the locator is the page or section that holds the conclusion.
@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import ast
 import csv
+import re
 import sys
 from pathlib import Path
 
@@ -41,6 +42,9 @@ CONFIGS = ("thesis_study.yaml", "threshold_study.yaml", "basis_study.yaml", "pol
 PARTS = {"ops_zenodo_prod2019.yaml": ("monitoring.psi_window_days", "monitoring.psi_bins", "monitoring.psi_reference_days", "monitoring.psi_every_days", "monitoring.rules.score_ratio_warning",
                                       "monitoring.rules.coverage_drop", "monitoring.rules.psi_warning", "monitoring.rules.psi_critical", "monitoring.rules.lower_misses")}
 CODE = "code"  # the section of the registry for constants that are in no settings file
+ROW_KEYS = ("option", "defect", "draws", "seed", "cadence_days", "candidate")  # the column that says what a row of a result table is about
+SEEDS = (("thesis_study.yaml", "bootstrap.seed"), ("basis_study.yaml", "statistics.seeds"))  # other tables also have a column with seeds
+NO_ROW = {"alert.start_from": "4_alert.csv"}  # 4_alert.csv was made with this shadow length and has no column for it
 BASES = ("comparison", "paper", "consequence", "no effect", "open")
 
 
@@ -133,7 +137,36 @@ def result_problems(where: str, value, entry: dict, root: Path) -> list[str]:
         with open(root / source["file"], encoding="utf-8", newline="") as f:
             if not any(all(same(line.get(column), cell) for column, cell in source["row"].items()) for line in csv.DictReader(f)):
                 out.append(f"{where}: {source['file']} has no row with {source['row']}")
-    return out
+    return out or row_problems(where, entry)
+
+
+def row_values(path: str, value, row: dict) -> list:
+    """The values that a row of a result table is about."""
+    key = next((k for k in ROW_KEYS if k in row), None)
+    cell = row.get(key)
+    if key == "candidate":  # a group of columns, such as dev_lag_7 and dev_lag_14
+        return [int(n) for column in load(REGISTRY.parent / "thesis_study.yaml")["predictors"]["candidates"][cell] for n in re.findall(r"\d+$", column)]
+    if cell == "base":  # all the settings of step 1 of one model
+        return [value] if path.startswith(f"models.{row.get('model')}.base.") else []
+    if path == "quantiles":  # compared as the share between the outer two
+        return value if same(str(round(100 * (value[-1] - value[0]), 6)), cell) else []
+    if not isinstance(cell, str):
+        return [cell]
+    if "=" in cell:  # settings: only the one of this name counts
+        return [yaml.safe_load(v) for k, v in (part.split("=") for part in cell.split(", ")) if k == path.split(".")[-1]]
+    found = yaml.safe_load(cell.removeprefix("shift ").removesuffix("%"))
+    return found if isinstance(found, list) else [found]
+
+
+def row_problems(where: str, entry: dict) -> list[str]:
+    """Are the rows those of the value? A list needs a row for each of its numbers. The lists of step 2 need one for the chosen
+    number at their end: the others were compared in 2_model_trials.csv."""
+    path, value, sources = where.partition(": ")[2].split(" [")[0], entry.get("value"), result_files(entry)
+    if path in NO_ROW:
+        return [] if any(Path(s["file"]).name == NO_ROW[path] for s in sources) else [f"{where} does not rest on {NO_ROW[path]}, which was made with it"]
+    about = [x for s in sources for x in row_values(path, value, s["row"])]
+    found = [any(same(str(x), a) for a in about) for x in (value if isinstance(value, list) else [value])]
+    return [] if (any if ".grid." in path else all)(found) else [f"{where}: the rows named are about {about}, not about {value}"]
 
 
 def same(text: str | None, cell) -> bool:
@@ -144,8 +177,8 @@ def same(text: str | None, cell) -> bool:
 
 
 def link_problems(registry: dict) -> list[str]:
-    """A value that basis_study.yaml compares under a name must rest on the table of that name."""
-    out = []
+    """A value that basis_study.yaml compares under a name must rest on the table of that name, and a seed on that of the seeds."""
+    out = [f"{file}: {path} does not rest on seeds.csv alone" for file, path in SEEDS if (entry := (registry.get(file) or {}).get(path) or {}).get("basis") == "comparison" and any(not isinstance(s, dict) or Path(str(s.get("file"))).name != "seeds.csv" for s in result_files(entry))]
     for path, entry in (registry.get("basis_study.yaml") or {}).items():
         if path.endswith(".current") and (entry or {}).get("copy_of"):
             file, _, there = entry["copy_of"].partition(": ")

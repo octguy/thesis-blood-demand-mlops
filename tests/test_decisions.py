@@ -58,6 +58,27 @@ def test_the_table_of_another_value_is_no_basis(file):
     assert any("does not rest on the table level_" in x for x in decisions.problems(configs, registry))
 
 
+@pytest.mark.parametrize("file, path, source", [
+    ("thesis_study.yaml", "features.level_window", {"file": "level_window.csv", "row": {"option": 28}}),
+    ("thesis_study.yaml", "models.ridge.base.params.alpha", {"file": "stage_1_settings.csv", "row": {"option": "base", "model": "lasso"}}),
+    ("thesis_study.yaml", "models.elasticnet.grid.alpha", {"file": "grid_edge_elasticnet.csv", "row": {"option": "alpha=10, l1_ratio=0.2"}}),
+    ("thesis_study.yaml", "quantiles", {"file": "interval_percent.csv", "row": {"option": 90}}),
+    ("basis_study.yaml", "grid_edges.xgboost.n_estimators", {"file": "grid_edge_xgboost.csv", "row": {"option": "n_estimators=600"}}),
+])
+def test_the_row_of_another_option_is_no_basis(file, path, source):
+    configs, registry = real()
+    registry[file][path]["source"] = {**source, "file": f"reports/thesis_study/basis/{source['file']}"}
+    found = decisions.problems(configs, registry)
+    assert len(found) == 1 and f"{file}: {path}: the rows named are about" in found[0]
+
+
+def test_a_seed_rests_on_the_table_of_the_seeds():
+    for file, path in decisions.SEEDS:
+        configs, registry = real()
+        registry[file][path]["source"] = [{"file": "reports/thesis_study/basis/draws.csv", "row": {"seed": k}} for k in [42, *range(1, 10)]]
+        assert decisions.problems(configs, registry) == [f"{file}: {path} does not rest on seeds.csv alone"]
+
+
 def test_a_list_with_mixed_evidence_is_made_of_its_parts(tmp_path):
     (tmp_path / "made.csv").write_text("option\n7\n")
     known = {"values": [7], "basis": "comparison", "source": {"file": "made.csv", "row": {"option": 7}}, "if_changed": "By 2%."}
