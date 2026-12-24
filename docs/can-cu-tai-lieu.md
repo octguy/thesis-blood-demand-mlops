@@ -31,6 +31,7 @@
 | Mốc dự báo tiến dần, ước lượng lại hệ số khi chấm | Tashman 2000, tr. 4 | "Recalibration is the preferred procedure" | Nói về cách chấm mô hình, không nói nên huấn luyện lại bao lâu một lần khi vận hành |
 | Chấm trên nhiều giai đoạn kiểm tra | Tashman 2000, tr. 5; Cerqueira và cộng sự 2020, arXiv 1905.11744, tr. 3 | "we should use multiple test periods"; ví dụ ở tr. 5 cho thấy thứ hạng các phương pháp đổi theo giai đoạn | **Nhóm chưa làm được:** mỗi quyết định chỉ dựa trên một năm. Đây là giới hạn phải ghi trong báo cáo |
 | Chỉ hành động khi có tín hiệu thay vì theo lịch | Poenaru-Olaru và cộng sự 2025, ISSRE, bản arXiv 2510.10320, tr. 8–9 và bảng I | So với huấn luyện lại mỗi tháng, chỉ huấn luyện lại khi phát hiện dữ liệu đổi giảm 50–67% số lần. Sai số xấu hơn ở 8, tốt hơn ở 7 và bằng nhau ở 1 trong 16 chuỗi; xấu nhất là 19,2%. Chuỗi hay đổi đột ngột trong thời gian ngắn thì nên huấn luyện lại theo lịch | Số liệu CPU và bộ nhớ của một ngân hàng trong chín tháng. Tín hiệu là thay đổi của chuỗi, không phải sai số dự báo; bài chỉ huấn luyện lại cùng mô hình, không so nhiều mô hình như chính sách C. Bài nói có kiểm định Wilcoxon nhưng không nêu giá trị p. Không dùng làm căn cứ cho mức cảnh báo của nhóm |
+| Giới hạn của cách đếm số ngày vượt khoảng | Lopez 1998, *FRBNY Economic Policy Review* 4(3), tr. 4 của tệp | Phép kiểm định dựa trên số lần vượt "can have relatively low power": khả năng phát hiện mô hình sai trong mô phỏng từ 5% đến 82%. Bài đề xuất dùng thêm hàm điểm có tính độ lớn của lần vượt | Mô phỏng tài chính, độ phủ 99%, 250 ngày; nhóm dùng một phía 90%, 28 ngày. Bài không cho mức cảnh báo nào, nhưng cho thấy cảnh báo im lặng **không** có nghĩa là mô hình tốt, nên báo cáo phải xem cả pinball |
 | PSI 0,10 và 0,25 | Du Pisanie và cộng sự 2023, arXiv 2303.01227, tr. 5–6; Potgieter và cộng sự, arXiv 2307.11878, tr. 3 | Hai mức này là quy ước của Lewis, khó biện minh về thống kê và không xét cỡ mẫu | **Tài liệu không ủng hộ hai con số này.** Phép so I quyết định có giữ cảnh báo PSI không |
 
 ## Hai điều tài liệu cho thấy nhóm phải sửa cách nói
@@ -38,7 +39,10 @@
 1. **Nhóm dùng moving-block bootstrap**, không phải circular bootstrap như bản đầu của tài liệu này viết: các khối chồng nhau, dài cố định, không nối cuối năm với đầu năm. Đây là cách code đã làm từ đầu, và cũng là cách MacKinnon dẫn ở trên. Politis và White 2004 (tr. 61 của tạp chí) nói độ dài khối tối ưu của circular bootstrap cũng dùng được cho moving-block. Bản sửa năm 2009 chỉ sửa hằng số của stationary bootstrap, nên công thức này giữ nguyên.
 2. **Cửa sổ so mô hình 28 ngày ngắn hơn 12 tuần,** mức có sai số thấp nhất trong Turkulainen 2022 trên dữ liệu tạo thêm và dữ liệu Phần Lan. Với Hà Lan, mức 6 tuần tốt hơn, và phần lớn khác biệt trên dữ liệu thật không có ý nghĩa thống kê. Vì vậy phép so D.3 thêm mức 84 ngày; kết quả là không mức nào tốt hơn 28 ngày rõ ràng.
 
-## Chưa đọc được, không được trích
+## Chưa đọc toàn văn
+
+Không dùng làm căn cứ cho giá trị nào. Nếu dẫn thì phải ghi là chỉ đọc tóm tắt hoặc dẫn lại qua bài khác.
 
 - Lahiri 1999: chỉ biết qua MacKinnon 2007.
 - Yurdakul và Naranjo 2020 (tính chất thống kê của PSI): chỉ đọc tóm tắt.
+- Christoffersen 1998 (*Evaluating Interval Forecasts*, *International Economic Review* 39(4), tr. 841–862): ProQuest chỉ có tóm tắt. Chỉ được dẫn cho đúng ý trong tóm tắt: chỉ kiểm tra độ phủ trung bình là chưa đủ khi độ biến động thay đổi theo thời gian. Không giá trị nào của nhóm phụ thuộc vào bài này.
