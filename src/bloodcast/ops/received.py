@@ -34,7 +34,12 @@ CONFIRMED = "confirm"  # the action of an entry that only says: the value of thi
 
 
 class LaterRow(DataValidationError):
-    """The file has a row for a day that cannot have arrived yet."""
+    """The file has rows for days that cannot have arrived yet."""
+
+    def __init__(self, days: list[pd.Timestamp], last: pd.Timestamp):
+        self.days = days
+        super().__init__(f"Tệp dữ liệu có {len(days)} dòng được đọc là ngày sau {last.date()}, dòng đầu là {min(days).date()}. "
+                         "Thường là một dòng đã bị ghi hai lần. Bỏ dòng thừa trong tệp nguồn rồi chạy lại")
 
 
 def folder(store_path: str | Path) -> Path:
@@ -114,8 +119,7 @@ def refuse_later(source: dict, last) -> None:
     of the next week, and every row after it moves too. `last`: the newest day that can have arrived by now."""
     header, rows = merged(source, {})
     if later := [day for day in rows if day > pd.Timestamp(last)]:
-        raise LaterRow(f"Tệp dữ liệu có {len(later)} dòng được đọc là ngày sau {pd.Timestamp(last).date()}, dòng đầu là {min(later).date()}. "
-                       "Thường là một dòng đã bị ghi hai lần. Bỏ dòng thừa trong tệp nguồn rồi chạy lại")
+        raise LaterRow(later, pd.Timestamp(last))
 
 
 def merged(source: dict, entries: dict[str, tuple]) -> tuple[bytes, dict[pd.Timestamp, bytes]]:
