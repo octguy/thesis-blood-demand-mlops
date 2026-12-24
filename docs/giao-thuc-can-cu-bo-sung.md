@@ -69,3 +69,16 @@ Thời gian chờ, số lần thử lại và mốc báo trễ không ảnh hư�
 5. **H:** chỉ xét 337 ngày đầu của 2018, vì 28 ngày cuối không còn đủ 28 ngày để chấm.
 6. **K, mức "5 lần" của phép so F.1** đứng cuối danh sách nhưng không cần thử thêm: quy tắc chọn mức nhỏ nhất không báo nhầm, và mức 5 đã không báo nhầm, nên mức lớn hơn không thể thắng.
 7. **K, nhóm biến trễ 7, 14, 28 ngày** cũng đứng cuối danh sách. Không mô hình nào dùng nhóm này sau bước chọn biến, nên không thử độ trễ dài hơn; ghi là "không ảnh hưởng, chưa thử dài hơn".
+
+**24/12/2026, sau lần đọc soát code, vẫn trước khi chạy trên dữ liệu thật.** Lần đọc soát dùng dữ liệu tự tạo và chỉ ra những chỗ quy tắc viết chưa đủ rõ nên code có thể hiểu sai.
+
+8. **I.2, ngày được đo.** Chỉ đo từ **ngày cảnh báo mở**, không đo từ mọi ngày cảnh báo còn mở. Mỗi lần mở được so với những ngày không có cảnh báo **của cùng mô hình và cùng năm**, rồi lấy trung bình trên các lần mở. Nếu gộp chung, một mô hình vừa kém vừa hay báo sẽ làm cảnh báo trông có ích dù sai số của nó không hề tăng. Những ngày cảnh báo còn mở nhưng không phải ngày mở thì không thuộc nhóm nào. Báo thêm, không dùng để quyết định: kết quả khi mỗi mô hình và mỗi năm có trọng số bằng nhau, và kết quả gộp chung.
+9. **I.3, thế nào là "quá ít lần mở".** Khoảng tin cậy 95% bỏ 2,5% ở mỗi đầu. Khi hơn 2,5% số lần lấy mẫu lại không có lần mở nào thì không biết đầu của khoảng nằm ở đâu, nên ghi "chưa đủ số lần mở".
+10. **I.4, "tốt hơn vượt cận trên"** nghĩa là chênh lệch tỷ lệ thắng giữa mốc có và mốc không có cảnh báo lớn hơn rõ ràng. Cũng so trong cùng mô hình và cùng năm. Ở đây dùng mốc **đang có** cảnh báo, như đã viết.
+11. **"Tốt hơn rõ ràng" cần đủ hai điều:** trung bình đo được phải tốt hơn, và cả khoảng tin cậy nằm về phía tốt hơn. Cách lấy mẫu theo khối ít chọn những ngày ở đầu và cuối năm, nên khoảng tin cậy có thể nằm lệch khỏi trung bình; chỉ xét khoảng tin cậy thì một mức bằng hoặc kém hơn vẫn có thể thắng. Đã kiểm tra lại các kết quả đã công bố (141 khoảng của phần A đến F và các bảng trong `reports/thesis_study/`): không có trường hợp nào như vậy, nên không kết luận nào thay đổi.
+12. **"Không ảnh hưởng"** chỉ ghi khi các mức cho kết quả giống hệt nhau. Khi khoảng tin cậy chứa số 0 thì ghi "không phân biệt được".
+13. **G.1:** kết quả của hạt giống được báo riêng cho 2017 và 2018. Khi một mức phạt L2 khác 0 thắng, vẫn phải so nó với mức 0; không tốt hơn rõ ràng thì ghi là lựa chọn thực dụng.
+14. **G.3:** với chu kỳ 90 ngày, lùi lịch 30 và 60 ngày cũng chính là đẩy lịch 60 và 30 ngày. Code đẩy lịch muộn hơn; hai lịch được thử là như nhau.
+15. **K chỉ đi thêm một bước.** Nếu mức vừa thêm thắng và lại nằm ở cạnh thì ghi "chưa biết xa hơn có tốt hơn không" và dừng, để số phép so không tăng mãi. Hai trường hợp ở điểm 6 và 7 được ghi là đã xét xong.
+16. **Nhiều phép so.** Có 36 phép so có thể làm đổi một giá trị: 27 của mô hình cây, 2 của ngày thiếu, 7 của cảnh báo. Quy tắc 95% giữ nguyên, nên vài mức có thể thắng do ngẫu nhiên. Bảng kết quả phải ghi câu này cạnh kết luận, và ghi riêng số phép so dự định, đã tính và không tính được của từng nhóm.
+17. **I, năm 2017 là nhìn lại.** Mô hình được chọn trên 2017 và các mức vận hành được chọn trên 2018, nên kết quả của 2017 không phải kết quả hệ thống đã có thể đạt được lúc đó.
