@@ -1,0 +1,26 @@
+# Giao thức thử ngưỡng (khóa trước khi chạy: docs/giao-thuc-nguong.md). Đổi giá trị nào = một nghiên cứu mới.
+# Nhịp huấn luyện lại, mô hình khởi đầu và bộ biến lấy từ kết quả bước 2 và 3 của configs/public/thesis_study.yaml.
+study_version: v2
+period: {start: "2018-01-01", end: "2018-12-31"}
+warm_up: {start: "2017-09-11", end: "2017-12-31"}   # 112 ngày, chỉ để khởi động việc chỉnh khoảng
+
+monitor_days: 28            # cửa sổ đếm ngày vượt khoảng và cửa sổ so mô hình
+recheck_days: 28            # hai lần so cách nhau trọn một cửa sổ, để không dùng lại cùng bằng chứng
+recheck_sensitivity: [14]   # giá trị cũ, chỉ báo kèm
+
+alert:   {start_from: 14, levels: [4, 5, 6, 7, 8]}       # start_from: số ngày shadow trong phép thử này
+shadow:  {days: [0, 14, 28, 42]}
+margin:  {percent: [0, 1, 2, 5]}
+gate:    {options: [none, better, within_5_percent]}     # đo, không chọn
+calibration: {window_days: 56, sensitivity: [28, 112]}   # xét theo độ phủ
+
+origins: {start: "2018-01-29", end: "2018-11-19", every_days: 7, block: 6}
+natural_truth_days: 90
+injected:
+  always_shift_percent: [-20, -10, -5, 5, 10, 20]        # hỏng cả khi so lẫn khi phục vụ
+  always_half_interval: true
+  live_shift_percent: [-20, -10, -5, 5, 10, 20]          # tốt khi so, hỏng khi phục vụ
+  live_one_day_late: true
+  live_missing_level: true
+
+bootstrap: {block_days: 14, sensitivity_block_days: [7, 28], draws: 10000, seed: 42}
