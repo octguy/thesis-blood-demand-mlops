@@ -2,6 +2,7 @@
 Synthetic data in the format of the Zenodo file."""
 
 import contextlib
+import html
 import importlib
 import subprocess
 import sys
@@ -242,3 +243,200 @@ def test_development_mode_accepts_a_correction_and_marks_the_night(desk, monkeyp
     assert "DỪNG" not in saved["message"]
     assert run(desk) == ["2019-01-02"]
     assert desk.state()["evidence"] == development.MARK
+
+
+# --- Several days at once -------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def fresh_behind(feed):  # noqa: F811
+    """Two forecasts are out and no day of 2019 has arrived: today is 2 January, 1 and 2 January are missing."""
+    feed.until("2018-12-31")
+    flows.bootstrap_flow.fn(feed.cfg)
+    assert run(feed) == ["2019-01-01"]
+    assert run(feed) == ["2019-01-02"]
+    return feed
+
+
+@pytest.fixture(scope="module")
+def built():
+    return {}
+
+
+@pytest.fixture
+def behind(built, request):
+    """The same, for tests that run no further night: entering days only adds to the log, so one store serves them all
+    and only the log starts again. Building a store takes far longer than any of these tests."""
+    if not built:
+        built["feed"] = request.getfixturevalue("fresh_behind")
+    shared = built["feed"]
+    with contextlib.closing(received.entry_log(received.folder(shared.db))) as con:
+        built.setdefault("reads", con.execute("SELECT COALESCE(MAX(id), 0) FROM reads").fetchone()[0])
+        con.execute("DELETE FROM entries")
+        con.execute("DELETE FROM reads WHERE id > ?", (built["reads"],))
+    return shared
+
+
+HEAD = "ngay,cap_cuu,thuong,chua_biet,ly_do\n"
+
+
+def two_days(feed):  # noqa: F811
+    (a, b), (c, d) = usual(feed, "2019-01-01"), usual(feed, "2019-01-02")
+    return f"01/01/2019,{a},{b},,\n02/01/2019,{c},{d},,\n"
+
+
+def problems(feed, text, **kw):  # noqa: F811
+    with pytest.raises(entry.BadRows) as caught:
+        entry.save_csv(feed.cfg, text, by="lan", **kw)
+    assert log(feed) == []
+    return dict(caught.value.rows)
+
+
+def test_several_days_are_saved_together_with_one_version(fresh_behind):
+    saved = entry.save_csv(fresh_behind.cfg, HEAD + two_days(fresh_behind), by="lan")
+    rows = log(fresh_behind)
+    assert [(r["day"], r["entered_by"], r["action"], r["confirmed"]) for r in rows] == [
+        ("2019-01-01", "lan", "fill", 0), ("2019-01-02", "lan", "new", 0)]
+    assert len({r["dvc_md5"] for r in rows}) == 1
+    assert saved["in_time"] and "2 ngày" in saved["message"] and "KỊP cho dự báo tiếp theo (03/01/2019)" in saved["message"]
+    assert run(fresh_behind) == ["2019-01-03"]
+    version = fresh_behind.rows("SELECT * FROM data_versions ORDER BY forecast_date")[-1]
+    assert (version["dvc_md5"], version["last_data_date"]) == (rows[0]["dvc_md5"], "2019-01-02")
+
+
+def test_a_file_from_a_spreadsheet_is_read(behind):
+    text = "\ufeff" + (HEAD + two_days(behind)).replace(",", ";").replace("\n", "\r\n") + "\r\n;;;;\r\n"
+    entry.save_csv(behind.cfg, text, by="lan")
+    assert len(log(behind)) == 2
+
+
+def test_optional_columns_may_be_left_out_and_a_day_may_be_unknown(behind):
+    a, b = usual(behind, "2019-01-01")
+    entry.save_csv(behind.cfg, f"ngay\tcap_cuu\tthuong\n01/01/2019\t{a}\t{b}\n", by="lan")
+    entry.save_csv(behind.cfg, HEAD + "02/01/2019,,,x,\n", by="lan")
+    assert [(r["emergency"], r["regular"]) for r in log(behind)] == [(a, b), (None, None)]
+
+
+def test_every_bad_row_is_named_by_line_and_the_good_rows_are_not_saved(behind):
+    good = two_days(behind)
+    found = problems(behind, HEAD + good + "03/01/2019,1,2,,\n30/12/2018,-1,2,,\n2018-12-29,1,2,,\n28/12/2018,1,2,,\n"
+                     "27/12/2018,1\n26/12/2018,1,2,co,\n25/12/2018,1,2,,abc\n24/12/2018,1,2,x,\n01/01/2019,1,2,,\n")
+    says = {4: "tương lai", 5: "không được âm", 6: "Ngày không hợp lệ", 7: "đã có số liệu", 8: "2 ô", 9: "chua_biet",
+            10: "Lý do không có", 11: "để trống", 12: "dòng 2"}
+    assert found.keys() == says.keys()
+    assert all(says[n] in found[n] for n in says)
+
+
+@pytest.mark.parametrize(("text", "says"), [
+    ("", "trống"), (HEAD, "không có dòng"), ("01/01/2019,1,2\n", "thiếu cột"), ("ngay,cap_cuu,thuong,ghi_chu\n01/01/2019,1,2,x\n", "ghi_chu"),
+    ("ngay,ngay,cap_cuu,thuong\n01/01/2019,01/01/2019,1,2\n", "hai lần"), (HEAD + '"01/01/2019,1,2,,\n', "không đọc được"),
+])
+def test_a_file_that_is_not_the_expected_table_is_refused(behind, text, says):
+    with pytest.raises(entry.Refused, match=says):
+        entry.save_csv(behind.cfg, text, by="lan")
+    assert log(behind) == []
+
+
+def test_a_file_over_the_limit_is_refused(behind):
+    with pytest.raises(entry.Refused, match="KB"):
+        entry.save_csv(behind.cfg, HEAD + "\n" * entry.MAX_CSV, by="lan")
+
+
+def test_unusual_rows_are_listed_and_the_confirmation_is_only_for_what_was_listed(behind):
+    a, b = usual(behind, "2019-01-01")
+    text = HEAD + f"01/01/2019,{a},99999,,\n02/01/2019,{a},88888,,\n"
+    with pytest.raises(entry.UnusualRows) as asked:
+        entry.save_csv(behind.cfg, text, by="lan")
+    assert [n for n, _ in asked.value.rows] == [2, 3]  # the second is not hidden by the first
+    with pytest.raises(entry.UnusualRows):
+        entry.save_csv(behind.cfg, text.replace("88888", "77777"), by="lan", confirmed=asked.value.key)
+    assert log(behind) == []
+    entry.save_csv(behind.cfg, text.replace("99999", str(b)), by="lan", confirmed=_key(behind, text.replace("99999", str(b))))
+    assert [r["confirmed"] for r in log(behind)] == [0, 1]
+
+
+def _key(feed, text):  # noqa: F811
+    with pytest.raises(entry.UnusualRows) as asked:
+        entry.save_csv(feed.cfg, text, by="lan")
+    return asked.value.key
+
+
+def test_corrections_in_a_file_need_a_reason_and_keep_the_old_values(behind):
+    a, _ = usual(behind, "2018-12-31")
+    old = [line.split(",")[-2:] for line in behind.path.read_text().splitlines()[-2:]]
+    text = HEAD + f'30/12/2018,{a},{int(old[0][1]) + 1},,typing\n31/12/2018,,,x,"{entry.REASONS["unreliable"]}"\n'
+    try:
+        saved = entry.save_csv(behind.cfg, text, by="lan")
+    except entry.UnusualRows as asked:
+        saved = entry.save_csv(behind.cfg, text, by="lan", confirmed=asked.key)
+    assert [(str(r["old_emergency"]), str(r["old_regular"]), r["reason"]) for r in log(behind)] == [(*old[0], "typing"), (*old[1], "unreliable")]
+    assert saved["needs_release"] and "DỪNG" in saved["message"]
+
+
+def test_a_failure_while_saving_leaves_nothing(behind, monkeypatch):
+    def broken(*args, **kw):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(received, "add_version", broken)
+    with pytest.raises(RuntimeError):
+        entry.save_csv(behind.cfg, HEAD + two_days(behind), by="lan")
+    assert log(behind) == []
+
+
+def test_rows_saved_after_the_night_read_its_data_say_so(behind):
+    _, source, store = received.upstream(behind.cfg)
+    received.receive(source, received.folder(store) / "received.csv", "2019-01-03", night=True)
+    saved = entry.save_csv(behind.cfg, HEAD + two_days(behind), by="lan")
+    assert not saved["in_time"] and "KHÔNG KỊP" in saved["message"] and "04/01/2019" in saved["message"]
+
+
+def send(client, text="", upload=None, token=None, **fields):
+    token = token or client.get("/").text.split('name="token" value="')[1].split('"')[0]
+    return client.post("/save-days", data={"token": token, "rows": text, **fields}, files={"file": ("days.csv", upload or b"")})
+
+
+def test_the_page_takes_pasted_rows_or_a_file(behind, monkeypatch):
+    client = signed_in(page(behind, monkeypatch))
+    first, second = two_days(behind).splitlines(keepends=True)
+    assert send(client, HEAD + first).status_code == 303
+    assert "Đã lưu 01/01/2019" in client.get("/").text
+    assert send(client, "", (HEAD + second).encode()).status_code == 303
+    assert [(r["day"], r["entered_by"]) for r in log(behind)] == [("2019-01-01", "lan"), ("2019-01-02", "lan")]
+
+
+def test_the_page_lists_bad_lines_keeps_the_text_and_escapes_it(behind, monkeypatch):
+    client = signed_in(page(behind, monkeypatch))
+    answer = send(client, HEAD + two_days(behind) + "</textarea><b>x,1,2,,\n")
+    assert answer.status_code == 422 and "<td class=n>4</td>" in answer.text and "Ngày không hợp lệ" in answer.text
+    assert "<b>x" not in answer.text and "&lt;/textarea&gt;&lt;b&gt;x" in answer.text and 'name="confirm"' not in answer.text
+    assert log(behind) == []
+
+
+def test_the_page_confirms_the_listed_rows_together(behind, monkeypatch):
+    client = signed_in(page(behind, monkeypatch))
+    ask = send(client, "", (HEAD + "01/01/2019,0,99999,,\n02/01/2019,0,88888,,\n").encode())
+    assert ask.status_code == 422 and ask.text.count('name="confirm"') == 1 and "99999" in ask.text and "88888" in ask.text
+    key = ask.text.split('name="confirm" value="')[1].split('"')[0]
+    text = html.unescape(ask.text.split("<textarea")[1].split(">", 1)[1].split("</textarea>")[0]).removeprefix("\n")  # as a browser does
+    assert send(client, text, confirm="yes").status_code == 422
+    assert log(behind) == []
+    assert send(client, text, confirm=key).status_code == 303
+    assert [r["confirmed"] for r in log(behind)] == [1, 1]
+
+
+def test_days_are_not_saved_from_a_wrong_session_or_an_oversized_or_unreadable_upload(behind, monkeypatch):
+    client = page(behind, monkeypatch)
+    good = HEAD + two_days(behind)
+    assert send(client, good, token="x").status_code == 401
+    signed_in(client)
+    assert send(client, good, token="x").status_code == 403
+    token = client.get("/").text.split('name="token" value="')[1].split('"')[0]
+    assert client.post("/save-days", data={"token": token, "rows": good}).status_code == 403  # not the form of the page
+    swapped = client.post("/save-days", data={"file": good}, files={"token": ("t", token.encode()), "rows": ("r", good.encode())})
+    assert swapped.status_code == 403
+    big = send(client, "", good.encode() + b"\n" * 200_000)
+    assert big.status_code == 413 and "KB" in big.text
+    assert send(client, "", good.encode() + b"\n" * entry.MAX_CSV).status_code == 422
+    unreadable = send(client, "", good.encode("utf-16"))
+    assert unreadable.status_code == 422 and "UTF-8" in unreadable.text
+    assert log(behind) == []

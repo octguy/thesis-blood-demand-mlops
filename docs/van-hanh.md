@@ -137,6 +137,16 @@ Lệnh hỏi mật khẩu (chỉ lưu mã băm trong `.env.demo`) và in địa 
 | Số khác thường | Hỏi xác nhận, không chặn |
 | Sửa một ngày đã có | Phải chọn lý do; giá trị cũ được giữ trong nhật ký |
 | Ngày tương lai, số âm, không phải số nguyên, trùng ngày | Từ chối |
+| Nhiều ngày một lần (dán hoặc chọn tệp CSV) | Kiểm tra từng dòng như trên. Có dòng sai thì không lưu dòng nào và nêu số dòng, lý do. Các dòng khác thường được liệt kê rồi xác nhận chung một lần |
+
+Tệp CSV là UTF-8, tối đa 32 KB, ngăn cách bằng dấu phẩy, chấm phẩy hoặc tab. Hai cột cuối có thể bỏ. `chua_biet` ghi `x` khi chưa có số; `ly_do` ghi như trong danh sách trên trang.
+
+```csv
+ngay,cap_cuu,thuong,chua_biet,ly_do
+10/01/2018,3,64,,
+11/01/2018,,,x,
+09/01/2018,2,58,,Nhập nhầm số
+```
 
 Mỗi lần lưu ghi lại ai, lúc nào, số cũ, số mới, lý do và phiên bản DVC. Nhật ký chỉ thêm, không sửa, nằm trong `<kho>-data/entries.db` và có trong `./demo backup`. Không nhập thông tin người bệnh; trang không có ô ghi chú tự do.
 

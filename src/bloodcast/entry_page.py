@@ -1,10 +1,10 @@
-"""Data entry page: one day's demand, a missing day, or a correction. Sign-in required, off by default.
+"""Data entry page: one day's demand, a missing day, a correction, or several days at once. Sign-in required, off by default.
 
     BLOODCAST_ENTRY_USERS="$(python -m bloodcast.ops.entry password NAME)" OPS_CONFIG=CONFIG \
         uvicorn bloodcast.entry_page:app --host 127.0.0.1 --port 8600
 
 It is an app of its own: the public API (api.py) and the dashboards stay read-only and know nothing of it. Every
-save goes through ops.entry.save, the function behind the command line. Without BLOODCAST_ENTRY_USERS it does not start.
+save goes through ops.entry: save for one day, as on the command line, and save_csv for several. Without BLOODCAST_ENTRY_USERS it does not start.
 """
 
 from __future__ import annotations
@@ -12,7 +12,6 @@ from __future__ import annotations
 import contextlib
 import hmac
 import os
-import re
 import secrets
 import time
 from html import escape
@@ -21,6 +20,7 @@ from urllib.parse import parse_qs
 import pandas as pd
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from starlette.formparsers import MultiPartException, MultiPartParser
 
 from .ops import entry, received
 
@@ -28,6 +28,7 @@ CONFIG = os.environ.get("OPS_CONFIG", "configs/public/ops_zenodo_prod2019.yaml")
 COOKIE = "bloodcast_entry"
 SESSION_SECONDS = 8 * 3600
 MAX_FORM = 4096
+MAX_UPLOAD = 2 * entry.MAX_CSV + MAX_FORM  # the pasted table and the file arrive in one form
 TRIES, TRIES_SECONDS = 10, 300  # failed sign-ins before everyone waits
 
 
@@ -60,13 +61,36 @@ async def _headers(request: Request, call_next):
     return response
 
 
-async def _form(request: Request) -> dict[str, str]:
+async def _body(request: Request, most: int) -> bytes | None:
     body = b""
     async for part in request.stream():
         body += part
-        if len(body) > MAX_FORM:
-            return {}
+        if len(body) > most:
+            return None
+    return body
+
+
+async def _form(request: Request) -> dict[str, str]:
+    body = await _body(request, MAX_FORM) or b""
     return {k: v[-1] for k, v in parse_qs(body.decode("utf-8", "replace"), keep_blank_values=True).items()}
+
+
+async def _upload(request: Request) -> dict[str, str | bytes] | None:
+    """The form with the table: its text fields, and `file` as bytes. None when it is too large."""
+    body = await _body(request, MAX_UPLOAD)
+    if body is None:
+        return None
+    if not request.headers.get("content-type", "").startswith("multipart/form-data"):
+        return {}
+
+    async def stream():
+        yield body
+
+    try:
+        parts = await MultiPartParser(request.headers, stream(), max_files=1, max_fields=5).parse()
+        return {k: v if isinstance(v, str) else await v.read() for k, v in parts.items() if isinstance(v, str) != (k == "file")}
+    except MultiPartException:
+        return {}
 
 
 def _session(request: Request) -> dict | None:
@@ -87,7 +111,7 @@ h1{font-size:24px;margin:0}h2{font-size:18px;margin:32px 0 8px}
 form.card,.card{background:#fff;border:1px solid #d9dee6;border-radius:8px;padding:20px;margin:16px 0}
 label,legend{font-weight:600}fieldset{border:0;padding:0;margin:0 0 16px}.field{margin-bottom:16px}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-input[type=text],input[type=password],select{width:100%;font:inherit;padding:9px 10px;border:1px solid #8a95a5;border-radius:6px;background:#fff;margin-top:4px}
+input[type=text],input[type=password],select,textarea{width:100%;font:inherit;padding:9px 10px;border:1px solid #8a95a5;border-radius:6px;background:#fff;margin-top:4px}
 .choice{display:block;font-weight:400;margin-top:4px}.hint{color:#566274;font-size:14px;margin:4px 0 0}
 button{font:inherit;font-weight:600;padding:10px 18px;border-radius:6px;border:1px solid #1f5fae;background:#1f5fae;color:#fff;cursor:pointer}
 button.quiet{background:#fff;color:#1f5fae}:focus-visible{outline:3px solid #f0a92b;outline-offset:2px}
@@ -111,14 +135,13 @@ def _note(kind: str, title: str, text: str) -> str:
     return f'<div class="note {kind}" role="{"alert" if kind == "bad" else "status"}"><strong>{escape(title)}</strong><p>{escape(text)}</p></div>'
 
 
+def _lines(rows: list[tuple[int, str]]) -> str:
+    cells = "".join(f"<tr><td class=n>{line}</td><td>{escape(why)}</td></tr>" for line, why in rows)
+    return f'<div class="table"><table><thead><tr><th>Dòng</th><th>Lý do</th></tr></thead><tbody>{cells}</tbody></table></div>'
+
+
 def _day(day) -> str:
     return pd.Timestamp(day).strftime("%d/%m/%Y")
-
-
-def _iso(text: str) -> str:
-    """dd/mm/yyyy as typed. A browser's own date box shows mm/dd to some users, and the wrong day would be saved."""
-    match = re.fullmatch(r"\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*", text)
-    return f"{match[3]}-{int(match[2]):02}-{int(match[1]):02}" if match else ""
 
 
 def _units(emergency, regular) -> str:
@@ -173,7 +196,7 @@ def logout(request: Request, form: dict = Depends(_form)) -> Response:
 # --- Enter a day ----------------------------------------------------------------------------------------------------
 
 
-def _entry_page(session: dict, form: dict, note: str = "", confirm: bool = False, status: int = 200) -> HTMLResponse:
+def _entry_page(session: dict, form: dict, note: str = "", confirm: bool = False, rows: str = "", rows_key: str = "", status: int = 200) -> HTMLResponse:
     try:
         desk = entry.Desk(CONFIG)
     except entry.Refused as exc:
@@ -192,7 +215,7 @@ def _entry_page(session: dict, form: dict, note: str = "", confirm: bool = False
     deadline = (f"Dự báo tiếp theo là cho ngày {_day(desk.next)}; số lưu trước khi lượt dự báo đó chạy là kịp." if reading is None else
                 f"Lượt dự báo cho {_day(reading)} đang chạy. Số lưu bây giờ được dùng từ dự báo {_day(first)}.")
     value = {k: escape(form.get(k, ""), quote=True) for k in ("emergency", "regular")}
-    rows = "".join(
+    logged = "".join(
         f"<tr><td class=n>{escape(r['entered_at'][:16].replace('T', ' '))}</td><td>{escape(r['entered_by'])}</td><td class=n>{_day(r['day'])}</td>"
         f"<td class=n>{_units(r['old_emergency'], r['old_regular']) if r['old_known'] else 'chưa có'}</td><td class=n>{_units(r['emergency'], r['regular'])}</td>"
         f"<td>{escape(entry.REASONS.get(r['reason'], ''))}</td><td class=n>{_day(r['used_from'])}</td><td><code title=\"{r['dvc_md5']}\">{r['dvc_md5'][:8]}</code></td></tr>"
@@ -214,9 +237,18 @@ def _entry_page(session: dict, form: dict, note: str = "", confirm: bool = False
 {'<label class="choice" style="margin-bottom:16px"><input type="checkbox" name="confirm" value="yes"> Tôi đã kiểm tra lại, số này đúng</label>' if confirm else ""}
 <button>Lưu</button>
 <p class="hint">Chỉ nhập tổng số đơn vị trong ngày. Không nhập thông tin người bệnh.</p></form>
+<h2>Nhập nhiều ngày</h2>
+<form class="card" method="post" action="save-days" enctype="multipart/form-data">{token}
+<div class="field"><label for="rows">Dán bảng CSV</label><textarea id="rows" name="rows" rows="8" spellcheck="false" placeholder="{",".join(entry.COLUMNS)}">
+{escape(rows)}</textarea>
+<p class="hint">Cột: <code>{", ".join(entry.COLUMNS)}</code>. Ngày dd/mm/yyyy; <code>chua_biet</code>: x hoặc trống; <code>ly_do</code>: như danh sách trên, hoặc trống.</p></div>
+<div class="field"><label for="file">Hoặc chọn tệp CSV (UTF-8, tối đa {entry.MAX_CSV // 1024} KB)</label><br><input id="file" name="file" type="file" accept=".csv,text/csv">
+<p class="hint">Có tệp thì chỉ dùng tệp.</p></div>
+{f'<label class="choice" style="margin-bottom:16px"><input type="checkbox" name="confirm" value="{rows_key}"> Tôi đã kiểm tra lại các dòng khác thường, số đúng</label>' if rows_key else ""}
+<button>Lưu tất cả</button></form>
 <h2>Nhật ký nhập ({len(recent)} lần gần nhất)</h2>
 <div class="table"><table><thead><tr><th>Lúc (UTC)</th><th>Người nhập</th><th>Ngày</th><th>Số cũ</th><th>Số mới</th><th>Lý do</th><th>Dùng từ dự báo</th><th>Phiên bản DVC</th></tr></thead>
-<tbody>{rows or '<tr><td colspan="8">Chưa có lần nhập nào.</td></tr>'}</tbody></table></div>
+<tbody>{logged or '<tr><td colspan="8">Chưa có lần nhập nào.</td></tr>'}</tbody></table></div>
 <p class="hint">Trong ngoặc: cấp cứu + thường.</p>""", status)
 
 
@@ -237,11 +269,43 @@ def save(request: Request, form: dict = Depends(_form)) -> Response:
     if not _sent_by(session, form):
         return _entry_page(session, form, _note("bad", "Chưa lưu", "Trang đã cũ. Kiểm tra lại số liệu rồi bấm Lưu lần nữa."), status=403)
     try:
-        saved = entry.save(CONFIG, _iso(form.get("day", "")), form.get("emergency"), form.get("regular"), by=session["name"],
+        saved = entry.save(CONFIG, entry.iso(form.get("day", "")), form.get("emergency"), form.get("regular"), by=session["name"],
                            unknown=form.get("known") == "no", reason=form.get("reason", ""), confirmed=form.get("confirm") == "yes")
     except entry.NeedsConfirmation as exc:
         return _entry_page(session, form, _note("ask", "Số này khác thường, chưa lưu", f"{exc} Nếu đúng, đánh dấu ô xác nhận rồi bấm Lưu."), confirm=True, status=422)
     except entry.Refused as exc:
         return _entry_page(session, form, _note("bad", "Chưa lưu", str(exc)), status=422)
+    return _saved(session, saved)
+
+
+def _saved(session: dict, saved: dict) -> Response:
     session["said"] = _note("ok" if saved["in_time"] else "late", "Đã lưu, kịp cho dự báo tiếp theo" if saved["in_time"] else "Đã lưu, không kịp cho dự báo đang chạy", saved["message"])
     return RedirectResponse("./", 303)  # reloading the page does not send the entry again
+
+
+@app.post("/save-days")
+def save_days(request: Request, form: dict | None = Depends(_upload)) -> Response:
+    session = _session(request)
+    if not session:
+        return _login_page("Phiên đăng nhập đã hết. Đăng nhập lại rồi nhập lại số liệu; lần vừa rồi chưa được lưu.", 401)
+    if form is None:
+        return _entry_page(session, {}, _note("bad", "Chưa lưu", f"Bảng lớn hơn {entry.MAX_CSV // 1024} KB. Chia thành nhiều lần nhập."), status=413)
+    rows = form.get("rows") or ""
+    try:
+        if file := form.get("file"):
+            rows = file.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return _entry_page(session, {}, _note("bad", "Chưa lưu", "Tệp không phải CSV dạng UTF-8."), status=422)
+    if not _sent_by(session, form):
+        return _entry_page(session, {}, _note("bad", "Chưa lưu", "Trang đã cũ. Kiểm tra lại số liệu rồi bấm Lưu tất cả lần nữa."), rows=rows, status=403)
+    try:
+        saved = entry.save_csv(CONFIG, rows, by=session["name"], confirmed=form.get("confirm") or "")
+    except entry.UnusualRows as exc:
+        note = _note("ask", f"{len(exc.rows)} dòng khác thường, chưa lưu dòng nào", "Nếu đúng, đánh dấu ô xác nhận rồi bấm Lưu tất cả.")
+        return _entry_page(session, {}, note + _lines(exc.rows), rows=rows, rows_key=exc.key, status=422)
+    except entry.BadRows as exc:
+        note = _note("bad", "Chưa lưu dòng nào", f"{len(exc.rows)} dòng cần sửa.")
+        return _entry_page(session, {}, note + _lines(exc.rows), rows=rows, status=422)
+    except entry.Refused as exc:
+        return _entry_page(session, {}, _note("bad", "Chưa lưu dòng nào", str(exc)), rows=rows, status=422)
+    return _saved(session, saved)

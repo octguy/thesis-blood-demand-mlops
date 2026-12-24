@@ -1,12 +1,12 @@
-"""Enter one day's demand by hand: a new day, a missing day, or a correction.
+"""Enter demand by hand: a new day, a missing day, a correction, or several days from a CSV table.
 
     python -m bloodcast.ops.entry add --config CONFIG --day 2018-01-12 --emergency 3 --regular 64 --by NAME
     python -m bloodcast.ops.entry add --config CONFIG --day 2018-01-12 --unknown --by NAME
     python -m bloodcast.ops.entry history --config CONFIG
     python -m bloodcast.ops.entry password NAME        # a line for BLOODCAST_ENTRY_USERS (entry_page.py)
 
-`save` is the only way in; this command and the web page both call it. It adds a row to the log of the store's data
-folder and a DVC version of the data file with that entry. The nightly run reads the same log (ops/received.py).
+`save` (one day: this command and the web page) and `save_csv` (several days: the web page) are the only ways in, with
+the same checks. They add rows to the log of the store's data folder and a DVC version of the data file with them. The nightly run reads the same log (ops/received.py).
 Nothing here changes the upstream file, the operational store or a forecast.
 
 Exit status: 0 saved, 1 refused, 3 unusual value that needs --confirm.
@@ -16,8 +16,10 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import csv
 import getpass
 import hashlib
+import io
 import os
 import re
 import secrets
@@ -42,6 +44,8 @@ REASONS = {
     "unreliable": "Số cũ không đáng tin, chưa có số đúng",
 }
 USUAL_DAYS = 365
+COLUMNS = ("ngay", "cap_cuu", "thuong", "chua_biet", "ly_do")  # the fields of the one-day form; the last two are optional
+MAX_CSV = 32 * 1024  # bytes: a year of rows with the longest reason is about 28 KB
 
 
 class Refused(Exception):
@@ -50,6 +54,24 @@ class Refused(Exception):
 
 class NeedsConfirmation(Refused):
     """An unusual value: the same entry is saved once it is confirmed."""
+
+
+class _Rows:
+    def __init__(self, rows: list[tuple[int, str]]):
+        super().__init__(" ".join(f"Dòng {line}: {why}" for line, why in rows))
+        self.rows = rows
+
+
+class BadRows(_Rows, Refused):
+    """Rows of a table that cannot be saved, as (line, reason). Nothing of the table was saved."""
+
+
+class UnusualRows(_Rows, NeedsConfirmation):
+    """Unusual rows of a table. `key` confirms exactly these rows with these values, no others."""
+
+    def __init__(self, rows: list[tuple[int, str]], key: str):
+        super().__init__(rows)
+        self.key = key
 
 
 def _vn(day) -> str:
@@ -131,12 +153,21 @@ def _unusual(known: pd.DataFrame, day: pd.Timestamp, value: tuple) -> str | None
     return " ".join(said) or None
 
 
-def save(config: str | Path, day, emergency=None, regular=None, *, by: str, unknown: bool = False, reason: str = "",
-         confirmed: bool = False) -> dict:
-    """Check and save one entry. Returns what was saved and which forecast uses it first; raises Refused otherwise."""
+def iso(text: str) -> str:
+    """dd/mm/yyyy as typed. A browser's own date box shows mm/dd to some users, and the wrong day would be saved."""
+    match = re.fullmatch(r"\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*", text)
+    return f"{match[3]}-{int(match[2]):02}-{int(match[1]):02}" if match else ""
+
+
+def _name(by: str) -> str:
     by = by.strip()
     if not re.fullmatch(r"[\w.-]{1,40}", by):
         raise Refused("Tên người nhập chỉ gồm chữ, số, dấu chấm và gạch nối.")
+    return by
+
+
+def _fields(day, emergency, regular, unknown: bool, reason: str) -> tuple[pd.Timestamp, tuple, str]:
+    """The checks that need nothing but the entry itself."""
     try:
         day = pd.Timestamp(datetime.strptime(str(day).strip(), "%Y-%m-%d"))
     except ValueError:
@@ -146,45 +177,129 @@ def save(config: str | Path, day, emergency=None, regular=None, *, by: str, unkn
     value = (None, None) if unknown else (_number(emergency, "cấp cứu"), _number(regular, "thường"))
     if reason and reason not in REASONS:
         raise Refused("Lý do không có trong danh sách.")
+    return day, value, reason
 
+
+@contextlib.contextmanager
+def _saving(config: str | Path):
+    """The desk and its log, locked: one save at a time, none while a night reads the data, all of it or nothing."""
     desk = Desk(config)
     with contextlib.closing(received.entry_log(desk.home)) as log:
-        log.execute("BEGIN IMMEDIATE")  # one entry at a time, and none while a night reads the data
+        log.execute("BEGIN IMMEDIATE")
         try:
-            desk = Desk(config)  # a night may have ended while this waited
-            result = _save(desk, log, day, value, by, reason, confirmed)
+            yield Desk(config), log  # a night may have ended while this waited
             log.execute("COMMIT")
         except BaseException:
             log.execute("ROLLBACK")
             raise
-    return result
 
 
-def _save(desk: Desk, log, day: pd.Timestamp, value: tuple, by: str, reason: str, confirmed: bool) -> dict:
-    text = str(day.date())
+def save(config: str | Path, day, emergency=None, regular=None, *, by: str, unknown: bool = False, reason: str = "",
+         confirmed: bool = False) -> dict:
+    """Check and save one entry. Returns what was saved and which forecast uses it first; raises Refused otherwise."""
+    by = _name(by)
+    day, value, reason = _fields(day, emergency, regular, unknown, reason)
+    with _saving(config) as (desk, log):
+        entries, reading = desk.entries(log)  # a night that already read its data cannot use this entry
+        known = desk.values(entries)
+        old = _check(desk, entries, known, day, value, reason)
+        if value[0] is not None and not confirmed and (why := _unusual(known, day, value)):
+            raise NeedsConfirmation(why)
+        return _write(desk, log, entries, reading, [(day, value, reason, old, confirmed)], by)
+
+
+def save_csv(config: str | Path, text: str, *, by: str, confirmed: str = "") -> dict:
+    """Check and save a table with the columns COLUMNS: every row, or none. Each row passes the checks of `save`.
+    `confirmed`: the key of the UnusualRows that the user has seen and accepted."""
+    by = _name(by)
+    good, bad, seen = [], [], {}
+    for line, cells in _table(text):
+        try:
+            if isinstance(cells, str):
+                raise Refused(cells)
+            if (mark := cells["chua_biet"].lower()) not in ("", "x"):
+                raise Refused("Cột chua_biet chỉ nhận x hoặc để trống.")
+            said = cells["ly_do"]
+            reason = next((k for k, v in REASONS.items() if said == v), said)
+            row = _fields(iso(cells["ngay"]), cells["cap_cuu"], cells["thuong"], mark == "x", reason)
+            if (first := seen.setdefault(row[0], line)) != line:
+                raise Refused(f"{_vn(row[0])} đã có ở dòng {first}.")
+            good.append((line, *row))
+        except Refused as exc:
+            bad.append((line, str(exc)))
+
+    with _saving(config) as (desk, log):
+        entries, reading = desk.entries(log)
+        known = desk.values(entries)  # before this table: a wrong row must not make another wrong row look usual
+        rows, unusual = [], []
+        for line, day, value, reason in good:
+            try:
+                old = _check(desk, entries, known, day, value, reason)
+            except Refused as exc:
+                bad.append((line, str(exc)))
+                continue
+            why = _unusual(known, day, value) if value[0] is not None else None
+            if why:
+                unusual.append((line, f"{_vn(day)}: {why}"))
+            rows.append((day, value, reason, old, bool(why)))
+        if bad:
+            raise BadRows(sorted(bad))
+        if unusual:
+            key = hashlib.sha256(repr([(str(day), value) for day, value, *_, odd in rows if odd] + unusual).encode()).hexdigest()
+            if confirmed != key:
+                raise UnusualRows(unusual, key)
+        return _write(desk, log, entries, reading, sorted(rows, key=lambda r: r[0]), by)
+
+
+def _table(text: str) -> list[tuple[int, dict | str]]:
+    """(line, cells) of each row that is not empty, or (line, what is wrong with its shape)."""
+    text = text.removeprefix("\ufeff").replace("\r\n", "\n")
+    if len(text.encode("utf-8", "replace")) > MAX_CSV:
+        raise Refused(f"Bảng lớn hơn {MAX_CSV // 1024} KB. Chia thành nhiều lần nhập.")
+    head = text.lstrip("\n").split("\n", 1)[0]
+    separator = next((c for c in ";\t" if c in head), ",")  # a spreadsheet with Vietnamese settings writes ; and pastes tabs
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=separator, strict=True)
+    try:
+        lines = [(reader.line_num, [c.strip() for c in cells]) for cells in reader if any(c.strip() for c in cells)]
+    except csv.Error as exc:
+        raise Refused(f"Dòng {reader.line_num} không đọc được: {exc}.") from None
+    if not lines:
+        raise Refused("Bảng trống.")
+    names = [n.lower() for n in lines[0][1]]
+    if missing := [n for n in COLUMNS[:3] if n not in names]:
+        raise Refused(f"Dòng đầu thiếu cột {', '.join(missing)}.")
+    if extra := [n for n in names if n not in COLUMNS]:
+        raise Refused(f"Không có cột nào tên {', '.join(extra)}.")
+    if len(set(names)) < len(names):
+        raise Refused("Dòng đầu có cột ghi hai lần.")
+    if len(lines) == 1:
+        raise Refused("Bảng không có dòng số liệu nào.")
+    return [(n, {**dict.fromkeys(COLUMNS, ""), **dict(zip(names, cells))} if len(cells) == len(names)
+             else f"Có {len(cells)} ô, cần {len(names)} ô.") for n, cells in lines[1:]]
+
+
+def _check(desk: Desk, entries: dict, known: pd.DataFrame, day: pd.Timestamp, value: tuple, reason: str) -> tuple | None:
+    """The checks against what is known. Returns the value the day has now, None if it has none."""
     if day > desk.today:
         raise Refused(f"{_vn(day)} là ngày trong tương lai. Hôm nay của hệ thống là {_vn(desk.today)}.")
-    entries, reading = desk.entries(log)  # a night that already read its data cannot use this entry
-    known = desk.values(entries)
     if day < known.index.min():
         raise Refused(f"{_vn(day)} trước ngày đầu tiên của dữ liệu ({_vn(known.index.min())}).")
     has_value = day in known.index
     old = tuple(int(v) for v in known.loc[day]) if has_value else (None, None)
-    if value == old and (has_value or text in entries):
+    if value == old and (has_value or str(day.date()) in entries):
         raise Refused(f"{_vn(day)} đã được ghi đúng như vậy: {_said(old)}. Không lưu thêm.")
     if has_value and not reason:
         raise Refused(f"{_vn(day)} đã có số liệu: {_said(old)}. Nếu muốn sửa, hãy chọn lý do sửa.")
     if reason and not has_value:
         raise Refused(f"{_vn(day)} chưa có số liệu nên không có gì để sửa. Bỏ chọn lý do rồi lưu lại.")
-    if value[0] is not None and not confirmed and (why := _unusual(known, day, value)):
-        raise NeedsConfirmation(why)
+    return old if has_value else None
 
-    first = max(desk.next if reading is None else reading + pd.Timedelta(days=1), day + pd.Timedelta(days=1))
-    in_time = reading is None or day >= reading  # a forecast never uses its own day or later
-    needs_release = text in desk.used
 
+def _write(desk: Desk, log, entries: dict, reading: pd.Timestamp | None, rows: list[tuple], by: str) -> dict:
+    """Save checked rows (day, value, reason, old, confirmed), in day order, with one version of the data file."""
+    after = {**entries, **{str(day.date()): value for day, value, *_ in rows}}
     try:
-        content = received.file_until(desk.source, {**entries, text: value}, desk.today + pd.Timedelta(days=1))
+        content = received.file_until(desk.source, after, desk.today + pd.Timedelta(days=1))
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "received.csv"
             path.write_bytes(content)
@@ -192,33 +307,47 @@ def _save(desk: Desk, log, day: pd.Timestamp, value: tuple, by: str, reason: str
             version = received.add_version(desk.home / "entry", path, hashlib.sha256(content).hexdigest(),
                                            cache=desk.home / ".dvc" / "cache")
     except ValueError as exc:
-        raise Refused(f"Tệp dữ liệu không nhận được ngày này: {exc}") from exc
-    row = {
-        "day": text, "action": "correct" if has_value else "fill" if day < desk.today else "new",
-        "emergency": value[0], "regular": value[1], "old_known": int(has_value), "old_emergency": old[0], "old_regular": old[1],
-        "reason": reason or None, "confirmed": int(confirmed), "entered_by": by,
-        "entered_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "dvc_md5": version["dvc_md5"], "file_sha256": version["sha256"], "used_from": str(first.date()),
-    }
-    log.execute(f"INSERT INTO entries ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+        raise Refused(f"Tệp dữ liệu không nhận được {'ngày này' if len(rows) == 1 else 'các ngày này'}: {exc}") from exc
 
-    said = [f"Đã lưu {_vn(day)}: {_said(value)}." + (f" Số cũ: {_said(old)}." if has_value else "")]
-    if not in_time:
+    start = desk.next if reading is None else reading + pd.Timedelta(days=1)
+    entered_at = datetime.now(UTC).isoformat(timespec="seconds")
+    for day, value, reason, old, confirmed in rows:
+        row = {
+            "day": str(day.date()), "action": "correct" if old else "fill" if day < desk.today else "new",
+            "emergency": value[0], "regular": value[1], "old_known": int(old is not None),
+            "old_emergency": old[0] if old else None, "old_regular": old[1] if old else None,
+            "reason": reason or None, "confirmed": int(confirmed), "entered_by": by, "entered_at": entered_at,
+            "dvc_md5": version["dvc_md5"], "file_sha256": version["sha256"],
+            "used_from": str(max(start, day + pd.Timedelta(days=1)).date()),
+        }
+        log.execute(f"INSERT INTO entries ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+
+    late = [day for day, *_ in rows if reading is not None and day < reading]  # a forecast never uses its own day or later
+    needs_release = any(str(day.date()) in desk.used for day, *_ in rows)
+    first_day, value, _, old, _ = rows[0]
+    first = max(start, first_day + pd.Timedelta(days=1))
+    if len(rows) == 1:
+        said = [f"Đã lưu {_vn(first_day)}: {_said(value)}." + (f" Số cũ: {_said(old)}." if old else "")]
+    else:
+        said = [f"Đã lưu {len(rows)} ngày, từ {_vn(first_day)} đến {_vn(rows[-1][0])}."]
+    if late:
+        what = "Số này" if len(rows) == 1 else f"Số của {len(late)}/{len(rows)} ngày"
         said.append(f"KHÔNG KỊP cho dự báo {_vn(reading)}: lượt dự báo đó đã đọc dữ liệu trước khi bạn lưu. "
-                    f"Số này được dùng từ dự báo {_vn(first)}.")
+                    f"{what} được dùng từ dự báo {_vn(first)}.")
     else:
         said.append(f"KỊP cho dự báo tiếp theo ({_vn(first)}).")
-    if desk.issued is not None and day < desk.issued:
-        since = max(day + pd.Timedelta(days=1), desk.start)
+    if desk.issued is not None and first_day < desk.issued:
+        since = max(first_day + pd.Timedelta(days=1), desk.start)
         said.append(f"Các dự báo đã phát hành cho {_vn(since)}" + (f" đến {_vn(desk.issued)}" if since < desk.issued else "") + " giữ nguyên.")
-    after = desk.values({**entries, text: value}).index
-    if (gaps := (desk.today - after.min()).days + 1 - len(after)) > desk.allowed_gaps:
+    days = desk.values(after).index
+    if (gaps := (desk.today - days.min()).days + 1 - len(days)) > desk.allowed_gaps:
         said.append(f"Hiện có {gaps} ngày chưa có số liệu, hệ thống chỉ cho phép {desk.allowed_gaps}: lần chạy tiếp theo "
                     "sẽ DỪNG cho đến khi điền đủ.")
     if needs_release and not development.enabled():
         said.append("Số cũ đã được dùng trong các dự báo trước, nên lần chạy tiếp theo sẽ DỪNG cho đến khi người phụ trách "
                     "chấp nhận thay đổi (./demo up --release \"lý do\").")
-    return {**row, "in_time": in_time, "needs_release": needs_release, "message": " ".join(said)}
+    # `row` is the last day saved: the only one when a single day is entered.
+    return {**row, "in_time": not late, "needs_release": needs_release, "message": " ".join(said)}
 
 
 def history(config: str | Path, limit: int = 30) -> list[dict]:
