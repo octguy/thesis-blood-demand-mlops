@@ -10,11 +10,14 @@ One entry per number, or per list of numbers, named by its place in the file (bo
 - paper: source is {work, locator}, where the locator is the page or section that holds the conclusion.
 - consequence: source names what it follows from, and the note gives the calculation.
 - open: nothing supports the value yet. The note may say which comparison is planned; a plan is not a basis.
+Constants that decide something but stand in the code are listed under `code:`, each with the file and the symbol that holds
+it. The check fails when the file no longer defines that symbol; it cannot find constants that nobody listed.
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import sys
 from pathlib import Path
 
@@ -23,6 +26,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "configs/public/decisions.yaml"
 CONFIGS = ("thesis_study.yaml", "threshold_study.yaml", "basis_study.yaml")
+CODE = "code"  # the section of the registry for constants that are in no settings file
 BASES = ("comparison", "paper", "consequence", "no effect", "open")
 
 
@@ -44,26 +48,44 @@ def numbers(value, path: str = "") -> dict:
     return {}
 
 
+def symbols(path: Path) -> set[str]:
+    """Names of the constants, functions and classes that a Python file defines at its top level."""
+    names = set()
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            names |= {t.id for t in (node.targets if isinstance(node, ast.Assign) else [node.target]) if isinstance(t, ast.Name)}
+    return names
+
+
+def basis_problems(where: str, entry: dict, strict: bool, root: Path) -> list[str]:
+    basis, source = entry.get("basis"), entry.get("source")
+    if basis not in BASES:
+        return [f"{where} has the unknown basis {basis!r}"]
+    if basis in ("comparison", "no effect") and not (isinstance(source, str) and source and (root / source).is_file()):
+        return [f"{where} rests on a file that does not exist: {source}"]
+    if basis == "paper" and not (isinstance(source, dict) and all(str(source.get(k) or "").strip() for k in ("work", "locator"))):
+        return [f"{where} rests on a paper without work and locator"]
+    if basis == "consequence" and not (source and entry.get("note")):
+        return [f"{where} follows from something that is not named, or gives no calculation"]
+    return [f"{where} is still open"] if strict and basis == "open" else []
+
+
 def problems(configs: dict[str, dict], registry: dict[str, dict], strict: bool = False, root: Path = ROOT) -> list[str]:
     """What is wrong, one line each. configs: file name -> settings. registry: file name -> path -> entry."""
-    out = [f"{name}: not one of the checked files" for name in registry if name not in configs]
+    out = [f"{name}: not one of the checked files" for name in registry if name not in configs and name != CODE]
     for name, settings in configs.items():
         values, entries = numbers(settings), registry.get(name) or {}
         out += [f"{name}: {p} = {values[p]} has no entry" for p in values if p not in entries]
         out += [f"{name}: {p} has an entry but no value" for p in entries if p not in values]
         for path, entry in entries.items():
-            where = f"{name}: {path}"
-            basis, source = (entry or {}).get("basis"), (entry or {}).get("source")
-            if basis not in BASES:
-                out.append(f"{where} has the unknown basis {basis!r}")
-            elif basis in ("comparison", "no effect") and not (isinstance(source, str) and source and (root / source).is_file()):
-                out.append(f"{where} rests on a file that does not exist: {source}")
-            elif basis == "paper" and not (isinstance(source, dict) and all(str(source.get(k) or "").strip() for k in ("work", "locator"))):
-                out.append(f"{where} rests on a paper without work and locator")
-            elif basis == "consequence" and not (source and entry.get("note")):
-                out.append(f"{where} follows from something that is not named, or gives no calculation")
-            elif strict and basis == "open":
-                out.append(f"{where} is still open")
+            out += basis_problems(f"{name}: {path}", entry or {}, strict, root)
+    for name, entry in (registry.get(CODE) or {}).items():
+        where, file, symbol = f"{CODE}: {name}", (entry or {}).get("file"), (entry or {}).get("symbol")
+        if not file or not (root / file).is_file() or symbol not in symbols(root / file):
+            out.append(f"{where}: {file} does not define {symbol}")
+        out += basis_problems(where, entry or {}, strict, root)
     return out
 
 

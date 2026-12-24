@@ -1,4 +1,5 @@
-# Căn cứ của từng con số trong ba tệp cấu hình nghiên cứu (quy tắc: docs/giao-thuc-can-cu.md).
+# Căn cứ của từng con số trong ba tệp cấu hình nghiên cứu, và của các hằng số chỉ nằm trong code (mục code: ở cuối tệp).
+# Quy tắc: docs/giao-thuc-can-cu.md.
 # Mỗi con số, hoặc mỗi danh sách số, có một mục {basis, source, note}. basis: comparison | paper | consequence | no effect | open.
 # open = chưa có gì làm căn cứ. Phép so đã lên kế hoạch chưa phải là căn cứ; chỉ đổi basis khi đã có kết quả.
 # Kiểm tra: .venv/bin/python tools/check_decisions.py (thêm --strict để báo lỗi với mọi mục open).
@@ -112,6 +113,8 @@ basis_study.yaml:
   "statistics.block_days.options": {basis: open, source: null, note: "values to try"}
   "statistics.draws.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: draws"}
   "statistics.draws.options": {basis: open, source: null, note: "values to try"}
+  "statistics.confidence_percent.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: confidence_percent"}
+  "statistics.confidence_percent.options": {basis: open, source: null, note: "values to try"}
   "statistics.seeds": {basis: open, source: null, note: "seeds to try; planned comparison: seeds"}
   "statistics.origin_every_days.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: origin_every_days"}
   "statistics.origin_every_days.options": {basis: open, source: null, note: "values to try"}
@@ -125,3 +128,13 @@ basis_study.yaml:
   "checks.fault_day_of_month.options": {basis: open, source: null, note: "values to try"}
   "checks.agreement_tolerance.current": {basis: open, source: null, note: "copy of the value in use; planned comparison: agreement_tolerance"}
   "checks.agreement_tolerance.options": {basis: open, source: null, note: "values to try"}
+
+# Hằng số có ảnh hưởng đến kết luận nhưng không nằm trong tệp cấu hình nào. file và symbol: nơi định nghĩa; đổi tên hoặc xóa thì kiểm tra báo lỗi.
+code:
+  "rounding": {file: src/bloodcast/policy.py, symbol: ROUNDING, basis: consequence, source: "docs/giao-thuc-can-cu.md, change 10", note: "400 days x 40 machine steps a day x 2.2e-16 = 3.6e-12 of the value"}
+  "confidence interval": {file: tools/run_thesis_study.py, symbol: CONFIDENCE_PERCENT, basis: open, source: null, note: "95%, used by every comparison; planned comparison: confidence_percent"}
+  "target coverage": {file: tools/run_threshold_study.py, symbol: TARGET_COVERAGE, basis: consequence, source: "quantiles in thesis_study.yaml", note: "0.9 - 0.1 = 0.8; tests/test_threshold_study.py checks that they agree"}
+  "alert levels that may match": {file: tools/run_basis_study.py, symbol: matching_level, basis: consequence, source: "docs/giao-thuc-can-cu.md, change 8, and quantiles in thesis_study.yaml", note: "a day is above the upper bound with probability 1 - 0.9 = 0.1, so only levels above 0.1 x window count"}
+  "lag of the automatic block length": {file: src/bloodcast/block_length.py, symbol: estimated_block, basis: paper, source: {work: "Patton, Politis and White (2009)", locator: "Table 3"}, note: "first lag of the insignificant run, as in the np and arch packages; the literal text of Politis and White (2004) gives one lag less; tests/test_block_length.py repeats the table"}
+  "alert level when none could be tested": {file: tools/run_threshold_study.py, symbol: OLD_LEVEL, basis: open, source: null, note: "6, the value before the study; only used when no level opens a comparison"}
+  "days that the late input is late": {file: tools/run_threshold_study.py, symbol: LATE_DAYS, basis: consequence, source: "injected.live_one_day_late in threshold_study.yaml", note: "one day late = 1"}

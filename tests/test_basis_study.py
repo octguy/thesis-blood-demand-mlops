@@ -126,6 +126,17 @@ def test_keep_change_and_practical_choice(options, chosen, verdict):
     assert words[verdict] in entry["reason"]
 
 
+def test_a_bound_of_exactly_zero_is_not_clearly_better():
+    against = lambda low, high: {"gain": 0.1, "gain_low": low, "gain_high": high}  # noqa: E731
+    assert basis.pick({1: 4, 2: 3.9}, {2: against(0.0, 0.2)}, 1) == (1, "kept") and basis.pick({1: 4, 2: 3.9}, {2: against(1e-9, 0.2)}, 1) == (2, "changed")
+    assert basis.pick({1: 4, "none": 4}, {"none": against(-0.2, 0.0)}, 1) == (1, "practical choice")
+
+
+def test_a_reason_shows_the_digits_that_decided():
+    entry = basis.Comparison("x", 1, {1: loss(4), 2: loss(4 - 2e-6)}).entry(BOOT)
+    assert entry["verdict"] == "changed" and "2e-06, 95% CI 2e-06 to 2e-06" in entry["reason"]
+
+
 def test_a_decision_that_other_blocks_would_change_says_so():
     rng = np.random.default_rng(5)
     slow = pd.Series(np.repeat(rng.normal(0.12, 0.5, 13), 28), DAYS)
@@ -147,16 +158,64 @@ def test_coverage_is_judged_by_its_distance_from_its_own_level():
     assert basis.Comparison("x", 80, {80: covered(0.7), 50: covered(0.55, 0.3)}, "coverage", aims).choose(BOOT) == (80, "kept")
     # too wide by as much as the other is too narrow is not nearer
     assert basis.nearer(covered(0.7), covered(0.9), (0.8, 0.8), BOOT)["gain_low"] == 0
+    # the same days are drawn for both series, so a constant distance has no spread
+    shares = pd.Series(np.random.default_rng(0).uniform(0.3, 0.5, 364), DAYS)
+    made = basis.nearer(shares, shares + 0.1, (0.8, 0.8), BOOT)
+    assert made["gain_low"] == pytest.approx(0.1) == made["gain_high"]
     assert basis.interval_quantiles(80) == Q and basis.interval_quantiles(95) == [0.025, 0.5, 0.975]
 
 
 def test_starting_model_and_cadence():
     losses = {("a", 30): loss(4), ("b", 30): loss(4.1), ("a", 90): loss(4.2), ("b", 90): loss(4.1)}
     table, entry = basis.leader_by_cadence(losses, [30, 90], 30, BOOT)
-    assert entry["verdict"] == "practical choice" and "b at 90 days (lower than a by 0.1000, clearly)" in entry["reason"] and entry["comparisons"] == 1
+    assert entry["verdict"] == "practical choice" and "at 90 days b has the lowest pinball (b lower than a by 0.1000, clearly)" in entry["reason"] and entry["comparisons"] == 1
     assert table[table["leads"]]["model"].tolist() == ["a", "b"]
     losses["b", 90] = loss(4.3)
     assert basis.leader_by_cadence(losses, [30, 90], 30, BOOT)[1]["verdict"] == "no effect"
+
+
+def test_a_tie_for_the_lead_is_called_a_tie():
+    losses = {("a", 30): loss(4), ("b", 30): loss(4), ("a", 90): loss(4.2), ("b", 90): loss(4.1)}
+    table, entry = basis.leader_by_cadence(losses, [30, 90], 30, BOOT)
+    assert "At 30 days a and b tie for the lowest pinball" in entry["reason"] and "at 90 days b has the lowest" in entry["reason"]
+    assert table[table["leads"]][["cadence_days", "model", "tied"]].values.tolist() == [[30, "a", True], [30, "b", True], [90, "b", False]]
+    assert (entry["verdict"], entry["comparisons"], list(entry["intervals"])) == ("practical choice", 1, ["90 days, b against a"])
+    losses["b", 90] = loss(4.2)
+    same = basis.leader_by_cadence(losses, [30, 90], 30, BOOT)[1]
+    assert same["verdict"] == "no effect" and same["reason"].startswith("a and b tie for the lowest pinball on 2018 at every cadence")
+
+
+def test_the_cadence_is_chosen_as_step_3_chose_it():
+    assert basis.cadence_choice({1: loss(1.0), 90: loss(1.000000001)}, BOOT) == 1 == basis.cadence_choice({1: loss(1.0), 90: loss(1 + 1e-14)}, BOOT)
+    assert basis.cadence_choice({1: loss(1.0), 90: loss(1.0)}, BOOT) == 90 == basis.cadence_choice({1: loss(1.0), 90: loss(1.01, 0.5)}, {**BOOT, "block_days": "automatic"})
+
+
+def test_lengths_are_listed_for_the_differences_that_decide():
+    losses = {None: loss(5), 4: loss(4.0), 5: loss(4.01, 0.5), 6: loss(4.5), 7: loss(3)}
+    made = basis.alert_differences(losses, {4: 1, 5: 1, 6: 1, 7: 0}, BOOT)
+    assert list(made) == ["5 against 4", "6 against 4", "5 against none"]
+    pd.testing.assert_series_equal(made["5 against 4"], losses[5] - losses[4])
+    assert basis.alert_differences(losses, {4: 0, 5: 0}, BOOT) == {}
+    made = basis.shadow_differences({0: loss(0.9), 7: loss(0.5), 14: loss(0.4)})
+    assert list(made) == ["7 against none", "14 against none", "7 against 14"] and made["7 against 14"].mean() == pytest.approx(0.1)
+
+
+@pytest.mark.parametrize("name, now, other, used, words", [
+    ("short_lags", (2, 3), (2,), ["dev_lag_1"], "because no model uses this group"),
+    ("short_lags", (2, 3), (2,), ["dev_lag_2", "dev_lag_3"], "of none of 1 models."),
+    ("holiday_side_days", 7, 3, ["week_before_holiday"], "of none of 1 models."),
+    ("stage_1_settings", "base", "tuned", ["dev_lag_1"], "Step 1 chooses the same predictors for every model"),
+])
+def test_unused_groups_are_named_only_when_they_are_unused(name, now, other, used, words):
+    note = basis.predictor_note(name, now, {(now, "m"): used, (other, "m"): used})
+    assert words in note and ("no model uses" in note) == ("no model uses" in words)
+    assert "1 of 1 models: m" in basis.predictor_note(name, now, {(now, "m"): used, (other, "m"): ["x"]})
+
+
+def test_quantiles_keep_their_names():
+    f = pd.DataFrame({0.025: 1.0, 0.5: 2.0, 0.975: 3.0, "y_true": 2.0}, index=DAYS)
+    assert {"pinball_q2.5", "pinball_q50", "pinball_q97.5", "coverage"} <= set(made := basis.scores(f, [0.025, 0.5, 0.975], False)) and not {"pinball_q2", "pinball_q98"} & set(made)
+    assert basis.scores(f.set_axis([*Q, "y_true"], axis=1), Q, True) == study.score(f.set_axis([*Q, "y_true"], axis=1), Q)
 
 
 def test_alert_levels_with_the_same_false_alarm_rate():
@@ -188,6 +247,27 @@ def test_faults_are_caught_or_not():
     assert found == {"missing day": (True, True), "duplicated day": (True, True), "negative number": (True, True), "one zero too many": (False, True), "zero instead of empty": (False, True)}
 
 
+def test_a_fault_that_changes_nothing_is_not_counted():
+    demand = pd.Series(50.0, pd.date_range("2018-01-01", "2018-03-31"))
+    demand["2018-02-15"] = 0
+    table = basis.fault_days(demand, demand * 0 + 50, {"start": "2018-02-01", "end": "2018-03-31"}, [1, 15], 3).set_index(["decision", "option"])
+    assert table["times"].to_dict() == {(f, o): 1 if o == 15 and f in ("negative number", "one zero too many", "zero instead of empty") else 2 for f in basis.FAULTS for o in (1, 15)}
+    assert (table["found_by_the_list"] == table["times"]).all() and table["nothing_injected"].sum() == 3
+    changed = basis.fault_changes(table.reset_index(), 15)
+    assert not changed.any()  # 1 of 1 and 2 of 2 are the same share
+    assert basis.fault_changes(table.reset_index().assign(found_by_the_list=1), 15).sum() == 3  # the three faults that had one day of two
+
+
+def test_every_day_with_a_level_is_checked(data):
+    raw = basis.load_raw(CFG, "2018-12-31")
+    frame = basis.features(CFG, raw)
+    level = basis.usual_level(CFG, raw[0], frame)
+    assert level.index[0] == pd.Timestamp("2016-01-29") < frame.index[0] and len(level) == 1096 - 28
+    assert level.iloc[0] == pytest.approx(raw[0].iloc[:28].mean())
+    with pytest.raises(AssertionError, match="level_90"):
+        basis.usual_level(CFG, raw[0] + 1, frame)
+
+
 def test_tolerance_must_lie_between_rounding_and_the_nearest_model():
     a = pd.DataFrame(np.full((5, 3), 50.0), columns=Q)
     first = {"a": a, "b": a + 0.01}
@@ -195,7 +275,17 @@ def test_tolerance_must_lie_between_rounding_and_the_nearest_model():
     table, entry = basis.agreement(first, second, [1e-6, 1e-8, 1e-12], 1e-8)
     assert (entry["chosen"], entry["verdict"]) == (1e-8, "kept") and table["above_rounding"].dropna().tolist() == [True, True, False]
     assert basis.agreement(first, second, [1e-6, 1e-12], 1e-12)[1]["verdict"] == "changed"
-    assert basis.agreement({"a": a, "b": a}, {"a": a, "b": a}, [1e-8], 1e-8)[1]["verdict"] == "practical choice"
+    failed = [basis.agreement({"a": a, "b": a}, {"a": a, "b": a}, [1e-8], 1e-8)[1]]  # nothing between 0 and 0
+    zero = a * 0
+    exact = lambda low, high: basis.agreement({"a": zero, "b": zero + high}, {"a": zero + low, "b": zero + high}, [0.25, 0.5], 0.5)[1]  # noqa: E731
+    assert exact(0.25, 0.75)["chosen"] == 0.5
+    failed += [exact(0.5, 0.75), exact(0.25, 0.5)]  # a tolerance equal to a bound is not between the bounds
+    holed = a.copy()
+    holed.iloc[2, 1] = np.nan
+    for other in (holed, a.iloc[1:], a.set_axis(a.index + 1)):
+        failed += [basis.agreement(first, {**second, "a": other}, [1e-6, 1e-8], 1e-8)[1], basis.agreement({**first, "b": other}, second, [1e-6, 1e-8], 1e-8)[1]]
+    failed += [basis.agreement(first, {"a": a}, [1e-8], 1e-8)[1]]
+    assert all(e["chosen"] is None and e["verdict"] == "failed" and "The check failed" in e["reason"] for e in failed)
 
 
 def test_one_day_at_a_time_gives_the_forecasts_of_the_study(data):
@@ -216,7 +306,11 @@ def test_equal_inputs_are_one_trial_and_a_changed_number_is_another(data):
     assert basis.inputs_version(job(basis.features(CFG, raw, rolling_windows=[7, 14, 28]))) == kept
     changed = frame.copy()
     changed.iloc[5, changed.columns.get_loc("dev_lag_1")] += 1e-9
-    assert kept not in {basis.inputs_version(job(changed)), basis.inputs_version(job(frame.iloc[1:])), basis.inputs_version(job(frame, None))}
+    first = frame.copy()
+    first.iloc[0, first.columns.get_loc("dev_lag_1")] += 1e-9
+    days = frame.index.to_series()
+    days.iloc[5] += pd.Timedelta(hours=1)
+    assert kept not in {basis.inputs_version(job(changed)), basis.inputs_version(job(first)), basis.inputs_version(job(frame.set_axis(pd.DatetimeIndex(days)))), basis.inputs_version(job(frame.iloc[1:])), basis.inputs_version(job(frame, None))}
 
 
 # --- every stage ----------------------------------------------------------------------------------------------------
@@ -231,7 +325,7 @@ def finished(tmp_path_factory):
     (tmp / "out").mkdir()
     cfg = {**CFG, "bootstrap": BOOT, "windows": [90, 0], "development_refit_days": 90, "models": {m: CFG["models"][m] for m in ("ridge", "elasticnet")}}
     cfg["predictors"] = {**cfg["predictors"], "candidates": {k: cfg["predictors"]["candidates"][k] for k in ("weekday", "short_lags")}}
-    rules = {**RULES, "bootstrap": BOOT, "shadow": {"days": [0, 14]}, "alert": {"start_from": 14, "levels": [4, 6]}, "margin": {"percent": [0, 5]}, "recheck_sensitivity": []}
+    rules = {**RULES, "bootstrap": BOOT, "shadow": {"days": [0, 14]}, "alert": {"start_from": 14, "levels": [4, 6]}, "margin": {"percent": [0, 5]}}
     rules["injected"] = {**RULES["injected"], "always_shift_percent": [10], "live_shift_percent": [10]}
     small = copy.deepcopy(BASIS)
     for name, options in {"level_window": ["none", 90], "level_min_periods": [28, 56], "recent_mean_days": ["none", 7], "short_lags": [[2], [2, 3]], "medium_lags": [[7], [7, 14, 28]], "holiday_side_days": [3, 7], "interval_percent": [50, 80]}.items():
@@ -239,19 +333,20 @@ def finished(tmp_path_factory):
     small |= {"grid_edges": {"elasticnet": {"alpha": [3], "l1_ratio": [0.1]}}, "development_refit_days": {"current": 90, "options": [90]}}
     for name, options in {"calibration_days": ["none", 56], "calibration_gamma": [0, 0.05], "monitor_days": [14, 28], "compare_days": [28, 84], "recheck_days": [14, 28]}.items():
         small["policy"][name]["options"] = options
-    small["statistics"] |= {"block_days": {"current": 14, "options": [1, 14, "automatic"]}, "draws": {"current": 200, "options": [100, 200]}, "seeds": [42, 1], "origin_every_days": {"current": 7, "options": [7, 28]}, "natural_truth_days": {"current": 90, "options": [30, 90]}}
+    small["statistics"] |= {"block_days": {"current": 14, "options": [1, 14, "automatic"]}, "draws": {"current": 200, "options": [100, 200]}, "seeds": [42, 1], "confidence_percent": {"current": 95, "options": [90, 95]}, "origin_every_days": {"current": 7, "options": [7, 28]}, "natural_truth_days": {"current": 90, "options": [30, 90]}}
     small["checks"]["fault_day_of_month"]["options"] = [1, 15]
     columns = [*cfg["predictors"]["initial"], *cfg["predictors"]["candidates"]["short_lags"], "week_before_holiday"]
-    (tmp / "out/2_selected_models.yaml").write_text(yaml.safe_dump({"study_version": "v2", "data_dvc_md5": "d", "scored_on": list(cfg["score"].values()), "starting_model": "ridge",
+    (tmp / "out/2_selected_models.yaml").write_text(yaml.safe_dump({"study_version": "v2", "data_dvc_md5": "d", "tuned_on": ["2017-01-01", "2017-12-31"], "scored_on": list(cfg["score"].values()), "starting_model": "ridge",
                                                                   "pool": {"ridge": {"columns": columns, "params": {"alpha": 300}}, "elasticnet": {"columns": columns, "params": {"alpha": 1, "l1_ratio": 0.2}}}}))
-    identity = {"commit": "c", "data_dvc_md5": "d", "data_sha256": "s", "code_sha256": "x", "policy_sha256": "p", "features": {}}
+    identity = {"commit": "c", "data_dvc_md5": "d", "data_sha256": "s", "code_sha256": "x", "policy_sha256": "p", "study_code_sha256": "k", "features": {}}
     uri, frame, asked = f"sqlite:///{tmp / 'm.db'}", study.load_frame(cfg), []
     real = basis.sources.load
     with ThreadPoolExecutor(1) as pool:
         study.stage_cadence(pool, study.Book(uri, "thesis-v2-3-cadence", identity, cfg, frame), cfg, frame)
         thresholds.run_study(pool, thresholds.ThresholdBook(uri, "thesis-v2-4-thresholds", identity, cfg, frame), cfg, rules, frame)
         ctx = basis.make_context(pool, basis.BasisBook(uri, "thesis-v2-basis", identity, cfg, None), cfg, small, rules)
-        patch.setattr(basis.sources, "load", lambda c: asked.append((c["nrows"], (basis.OUT / "verdicts.yaml").is_file())) or real(c))
+        written = lambda: set(yaml.safe_load(p.read_text())["values"]) if (p := basis.OUT / "verdicts.yaml").is_file() else set()  # noqa: E731
+        patch.setattr(basis.sources, "load", lambda c: asked.append((c["nrows"], written())) or real(c))
         for stage in basis.STAGES:
             basis.run_stage(ctx, stage)
         yield ctx, asked, tmp / "out/basis"
@@ -264,7 +359,7 @@ def test_every_value_has_a_table_and_an_entry(finished):
     assert list(doc["values"]) == basis.names(ctx.basis) and doc["comparisons_made"] == sum(v["comparisons"] for v in doc["values"].values())
     for name, entry in doc["values"].items():
         assert (out / f"{name}.csv").is_file()
-        assert {"current", "options", "chosen", "verdict", "intervals", "reason", "comparisons", "commit"} <= set(entry) and entry["verdict"] in {"kept", "changed", "practical choice", "no effect"}
+        assert {"current", "options", "chosen", "verdict", "intervals", "reason", "comparisons", "commit", "data_dvc_md5", "study_code_sha256"} <= set(entry) and entry["verdict"] in {"kept", "changed", "practical choice", "no effect"}
     assert doc["values"]["medium_lags"]["verdict"] == "no effect" and "no model uses this group" in doc["values"]["medium_lags"]["reason"]
     assert "28 days: 2016-01-30, 56 days: 2016-02-26" in doc["values"]["level_min_periods"]["reason"]
     assert pd.read_csv(out / "origin_every_days.csv").set_index("option")["origins_per_block"].to_dict() == {7: 6, 28: 2}  # 42 days
@@ -273,11 +368,52 @@ def test_every_value_has_a_table_and_an_entry(finished):
 
 
 def test_foundation_chose_before_reading_2018(finished):
-    _, asked, out = finished
-    first = [rows for rows, any_verdict in asked if not any_verdict]
-    assert first and max(first) == 731 and {rows for rows, _ in asked} == {731, 1096}  # never a row of 2019
+    ctx, asked, out = finished
+    assert asked[0] == (731, set()) and {rows for rows, _ in asked} == {731, 1096}  # never a row of 2019
+    assert all(set(ctx.basis["foundation"]) <= verdicts for rows, verdicts in asked if rows > 731)
     look = pd.read_csv(out / "look_2018/level_window.csv")
     assert set(look["role"]) == {"look at 2018, decides nothing"}
+
+
+def test_statistics_repeats_every_decision_that_an_interval_decides(finished):
+    ctx, _, out = finished
+    policy_c = ["cadence_days", "alert_level", "alert_level_rechecked_every_14_days", "minimum_margin_percent", "shadow_days", "shadow_days_without_missing_level"]
+    wanted = {*ctx.basis["foundation"], *map(basis.edge_name, ctx.basis["grid_edges"]), *ctx.basis["policy"], *policy_c}
+    for name in ("block_days", "draws", "seeds"):
+        assert set(pd.read_csv(out / f"{name}.csv")["decision"]) == wanted
+    lengths = pd.read_csv(out / "block_days.csv").drop_duplicates("decision").set_index("decision")["automatic_lengths"]
+    assert "50: " in lengths["interval_percent"] and "14 against none: " in lengths["shadow_days_without_missing_level"]
+
+
+def test_values_of_other_data_or_code_are_refused(finished):
+    ctx, _, out = finished
+    path, other = out / "verdicts.yaml", copy.copy(ctx)
+    text, other.book = path.read_text(), copy.copy(ctx.book)
+    other.book.identity = {**ctx.book.identity, "data_dvc_md5": "e"}
+    for work in (lambda: basis.run_stage(other, "cadence"), lambda: basis.write(other, "edges", "seeds", pd.DataFrame(), {"comparisons": 0})):
+        with pytest.raises(SystemExit, match="other data than e"):
+            work()
+    other.book.identity = {**ctx.book.identity, "study_code_sha256": "new"}
+    with pytest.raises(SystemExit, match="made by other code: level_window.*grid_edge_elasticnet"):
+        basis.run_stage(other, "statistics")
+    assert path.read_text() == text
+    code = basis.study_code()
+    assert code == basis.study_code() and {p.name for p in basis.STUDY_CODE} >= {"run_thesis_study.py", "run_threshold_study.py", "run_basis_study.py", "features.py", "block_length.py"}
+
+
+@pytest.mark.parametrize("old, new, words", [("alert_level", 7, "alert_level: 7"), ("shadow_days", 21, "shadow_days: 21"), ("minimum_margin_percent", 3, "minimum_margin_percent: 3")])
+def test_thresholds_that_were_not_offered_are_refused(finished, old, new, words):
+    ctx, _, _ = finished
+    path = study.OUT / "4_selected_thresholds.yaml"
+    text = path.read_text()
+    doc = yaml.safe_load(text)
+    doc["thresholds"][old]["chosen"] = new
+    path.write_text(yaml.safe_dump(doc))
+    try:
+        with pytest.raises(SystemExit, match=words):
+            basis.replay_inputs(ctx)
+    finally:
+        path.write_text(text)
 
 
 def test_options_share_their_first_day_and_the_days_scored(finished):

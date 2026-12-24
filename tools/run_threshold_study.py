@@ -43,14 +43,14 @@ EXPERIMENT = "4-thresholds"
 OLD_LEVEL = 6  # the protocol keeps it when no level could be tested
 TARGET_COVERAGE = 0.8
 POLICY_CODE = [ROOT / "src/bloodcast/policy.py", ROOT / "src/bloodcast/ops/calibration.py", ROOT / "src/bloodcast/evaluate.py", ROOT / "src/bloodcast/block_length.py", Path(__file__).resolve()]
-SHARED = (study.daily_loss, study.score, study.resampled_means, study.compare)  # scoring and comparison code that lives with the study
+SHARED = (study.daily_loss, study.score, study.resampled_means, study.interval_ends, study.compare)  # scoring and comparison code that lives with the study
 LATE_DAYS = 1  # the late input is one day late (protocol, change 12), so its first forecast inside the year is on day 2
 MISSING_LEVEL = ("live", "missing level")
 
 
 def policy_version(files=POLICY_CODE) -> str:
     """Changes when code that can change a replay, a score or a comparison changes."""
-    return hashlib.sha256("".join([*map(study.file_hash, files), *map(inspect.getsource, SHARED), repr(study.INTERVAL)]).encode()).hexdigest()
+    return hashlib.sha256("".join([*map(study.file_hash, files), *map(inspect.getsource, SHARED), repr(study.CONFIDENCE_PERCENT)]).encode()).hexdigest()
 
 
 class ThresholdBook(study.Book):
@@ -194,7 +194,7 @@ def compare_origins(reference: pd.Series, candidate: pd.Series, boot: dict, bloc
         raise ValueError("Both rates must cover the same origins")
     saved = (reference - candidate).set_axis(pd.date_range(reference.index[0], periods=len(reference)))  # one step per origin, so a block is a run of origins
     block = automatic_block(saved) if block == "automatic" else block
-    low, high = np.quantile(study.resampled_means(saved, block, boot["draws"], boot["seed"]), study.INTERVAL)
+    low, high = np.quantile(study.resampled_means(saved, block, boot["draws"], boot["seed"]), study.interval_ends(boot))
     return settled({"gain": float(saved.mean()), "gain_low": float(low), "gain_high": float(high)}, reference.mean(), candidate.mean())
 
 

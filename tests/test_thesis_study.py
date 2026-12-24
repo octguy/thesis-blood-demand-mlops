@@ -318,3 +318,12 @@ def test_stage_cadence_selects_on_starting_model_reports_no_retrain_and_resumes(
     with ThreadPoolExecutor(1) as pool:
         study.stage_cadence(pool, book, {**cfg, "bootstrap": {**cfg["bootstrap"], "seed": 7}}, frame)
     assert len(book.client.search_runs([book.experiment_id])) == len(runs) + 1
+
+
+def test_another_confidence_level_moves_the_ends_of_the_interval():
+    days = pd.date_range("2018-01-01", periods=200)
+    a, b = (pd.Series(np.random.default_rng(k).normal(4, 1, 200), days) for k in (1, 2))
+    boot = {"block_days": 14, "sensitivity_block_days": [], "draws": 2000, "seed": 42}
+    usual, narrow, wide = study.compare(a, b, boot), *(study.compare(a, b, {**boot, "confidence_percent": c}) for c in (90, 99))
+    assert study.interval_ends(boot) == pytest.approx([0.025, 0.975]) and study.interval_ends({"confidence_percent": 99}) == pytest.approx([0.005, 0.995])
+    assert wide["gain_low"] < usual["gain_low"] < narrow["gain_low"] < narrow["gain_high"] < usual["gain_high"] < wide["gain_high"]

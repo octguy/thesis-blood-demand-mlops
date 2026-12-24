@@ -385,7 +385,7 @@ def test_keys_follow_the_rules_the_table_and_the_shared_code(monkeypatch):
     monkeypatch.setattr(thresholds, "SHARED", (*thresholds.SHARED[:-1], loss))
     assert thresholds.policy_version() != before
     changed = thresholds.policy_version()
-    monkeypatch.setattr(study, "INTERVAL", [0.05, 0.95])
+    monkeypatch.setattr(study, "CONFIDENCE_PERCENT", 90)
     assert thresholds.policy_version() != changed
     assert {f.__name__ for f in (study.daily_loss, study.score, study.compare)} == {"daily_loss", "score", "compare"}
 

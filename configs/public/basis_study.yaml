@@ -30,6 +30,7 @@ policy:                         # phát lại trên 2018, trung bình bảy mô 
 statistics:                     # kết luận có đổi không
   block_days:         {current: 14, options: [1, 7, 14, 28, automatic]}
   draws:              {current: 10000, options: [1000, 10000, 50000]}
+  confidence_percent: {current: 95, options: [90, 95, 99]}
   seeds:              [42, 1, 2, 3, 4, 5, 6, 7, 8, 9]
   origin_every_days:  {current: 7, options: [1, 7, 14]}
   origin_block:       {current: 6, options: [3, 6, 12]}
