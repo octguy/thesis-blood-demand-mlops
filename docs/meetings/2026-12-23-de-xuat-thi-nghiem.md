@@ -38,9 +38,24 @@ Nhóm phát lại dữ liệu cũ theo từng ngày. Mỗi quy trình chỉ th�
 | **4. So sánh cuối cùng, mọi thứ đã khóa** | Mọi dữ liệu trước từng ngày | **2019** |
 
 1. **Biến:** bắt đầu từ bộ biến ban đầu, thêm từng biến và chỉ giữ biến có lợi cho mô hình đó.
-2. **Mô hình:** mọi mô hình được dò thông số như nhau và huấn luyện lại mỗi 30 ngày trong bước này. Trước đây chỉ Ridge được dò. **Chưa chốt:** quy tắc để một mô hình được vào danh sách.
+2. **Mô hình:** mọi mô hình được dò thông số như nhau và huấn luyện lại mỗi 30 ngày trong bước này. Trước đây chỉ Ridge được dò.
 3. **Nhịp huấn luyện lại:** thử 1, 3, 7, 30, 90 ngày và không huấn luyện lại. Chọn một nhịp và dùng cho toàn bộ phần sau.
 4. **So sánh cuối:** chạy một lần theo quy tắc đã khóa. Giữ nguyên bản lưu của lần chạy 2019 cũ và nêu lý do chạy lại.
+
+### Danh sách mô hình
+
+Lấy mô hình có pinball thấp nhất năm 2018 của **mỗi nhóm**:
+
+| Nhóm | Các mô hình được so |
+|---|---|
+| Tuyến tính | Ridge, Lasso, ElasticNet |
+| Hồi quy phân vị | Hồi quy phân vị tuyến tính |
+| Cây | HistGBDT, XGBoost, LightGBM |
+| Mốc đơn giản | Trung bình 7 ngày |
+
+Đổi mô hình chỉ có ích khi các mô hình sai theo cách khác nhau. Theo kết quả 2018 đã có, sai số 28 ngày của Ridge, Lasso và ElasticNet gần như trùng nhau (tương quan khoảng 1,0), nên giữ cả ba không thêm lựa chọn. Nhóm cây khác hơn (khoảng 0,91).
+
+Cách này có thể đưa vào một mô hình kém hơn tính trung bình cả năm. Quality gate và shadow phải chặn nó khi nó không tốt hơn mô hình đang dùng. Mô hình khởi đầu chung của cả ba chính sách là mô hình có pinball thấp nhất trong danh sách.
 
 ### Quy tắc chọn
 
