@@ -182,6 +182,6 @@ Gate và shadow được đặt ra để chặn mô hình kém. Với chúng, "c
 
 ## Nghiên cứu tham khảo
 
-- [Motamedi và cộng sự (2024)](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0297391) ghi nhận MAE của Lasso lần lượt là 5,15, 5,12 và 5,13 khi huấn luyện lại mỗi 7, 30 và 90 ngày với hai năm dữ liệu tiểu cầu.
+- [Motamedi và cộng sự (2024)](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0297391) ghi nhận MAE của Lasso lần lượt là 4,88, 5,15, 5,12 và 5,13 khi huấn luyện lại mỗi 1, 7, 30 và 90 ngày với hai năm dữ liệu tiểu cầu. (Sửa 24/12: bản trước bỏ sót mức 1 ngày.)
 - [Poenaru-Olaru và cộng sự (2025)](https://doi.org/10.1109/ISSRE66568.2025.00047) ghi nhận số lần huấn luyện lại giảm 50–67% khi dựa vào thay đổi phân phối dữ liệu. Tác động lên độ chính xác tùy chuỗi.
-- [Critchfield và cộng sự (1985)](https://pubmed.ncbi.nlm.nih.gov/4061386/) đánh giá cả độ chính xác của dự báo tiểu cầu tự động, công của nhân viên và tỷ lệ tiểu cầu hết hạn.
+- [Critchfield và cộng sự (1985)](https://pubmed.ncbi.nlm.nih.gov/4061386/) (chỉ đọc tóm tắt) đánh giá cả độ chính xác của dự báo tiểu cầu tự động, công của nhân viên và tỷ lệ tiểu cầu hết hạn.

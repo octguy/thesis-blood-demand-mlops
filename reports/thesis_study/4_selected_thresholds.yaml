@@ -1,0 +1,106 @@
+stage: thresholds
+study_version: v2
+evaluated_on:
+- '2018-01-01'
+- '2018-12-31'
+commit: 4ca24be2ecd005a45ac4530299b2ea744548cedc
+data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+starting_model: quantile_regression
+cadence_days: 90
+thresholds:
+  alert_level:
+    tested:
+    - none
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    chosen: 7
+    verdict: keep
+    reason: Level 7 has the lowest pinball of the tested levels (3.9436), and every
+      higher tested level is clearly worse. It is clearly better than no alert (saves
+      0.0421, 95% CI 0.0079 to 0.0899).
+  shadow_days:
+    tested:
+    - 0
+    - 7
+    - 14
+    - 21
+    - 28
+    - 42
+    chosen: 28
+    verdict: keep
+    reason: 28 days is the shortest length not clearly worse than 42 days, which lets
+      the smallest share of bad models through (behind by 0.0139, 95% CI -0.0026 to
+      0.0318). It is clearly better than no shadow (lowers the share by 0.4921, 95%
+      CI 0.4800 to 0.5142). Without the missing-level defect the choice is the same.
+  minimum_margin_percent:
+    tested:
+    - 0
+    - 1
+    - 2
+    - 5
+    chosen: 0
+    verdict: dropped
+    reason: No margin above 0% is clearly better than 0% (pinball 3.9455), so none
+      is added.
+  gate:
+    tested:
+    - none
+    - better
+    - within_5_percent
+    chosen: better
+    verdict: dropped
+    reason: 'The 5% tolerance is dropped: policy C was approved with ''must be better'',
+      which already refuses everything the tolerance would refuse. Measured, not chosen
+      from. Of 3311 bad copies broken all the time, none: 3311 proposed, 551 let through;
+      better: 571 proposed, 172 let through; within_5_percent: 1143 proposed, 369
+      let through. Of 3612 bad copies that only break in service, none: 3612 proposed,
+      604 let through; better: 0 proposed, 0 let through; within_5_percent: 3612 proposed,
+      604 let through. A copy that only breaks in service ties with the original while
+      compared, and a tie is not better.'
+  calibration_window_days:
+    tested:
+    - none
+    - 56
+    chosen: 56
+    verdict: keep
+    reason: 'The 56-day adjustment brings coverage closer to 80%: coverage 0.8027
+      with it and 0.7644 without.'
+  recheck_days:
+    tested: []
+    chosen: 28
+    verdict: not tested
+    reason: Set so that two comparisons share no day. Other spacings (14 days) were
+      only replayed to see whether the alert conclusion changes.
+  monitor_days:
+    tested: []
+    chosen: 28
+    verdict: not tested
+    reason: Kept because it holds four whole weeks. No other length was replayed.
+shadow_without_missing_level:
+  chosen: 28
+  verdict: keep
+  reason: 28 days is the shortest length not clearly worse than 42 days, which lets
+    the smallest share of bad models through (behind by 0.0145, 95% CI -0.0027 to
+    0.0332). It is clearly better than no shadow (lowers the share by 0.4690, 95%
+    CI 0.4564 to 0.4921).
+  choice_changed: false
+recheck_of_alert_level:
+  comparisons 28 days apart:
+    level: 7
+    verdict: keep
+    conclusion_changed: false
+    same_settings_as_test_1: false
+    reason: Level 7 has the lowest pinball of the tested levels (3.9455), and every
+      higher tested level is clearly worse. It is clearly better than no alert (saves
+      0.0401, 95% CI 0.0056 to 0.0881).
+  comparisons 14 days apart:
+    level: 7
+    verdict: keep
+    conclusion_changed: false
+    same_settings_as_test_1: false
+    reason: Level 7 has the lowest pinball of the tested levels (3.9455), and every
+      higher tested level is clearly worse. It is clearly better than no alert (saves
+      0.0401, 95% CI 0.0056 to 0.0881).

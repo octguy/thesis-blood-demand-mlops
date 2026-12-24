@@ -16,7 +16,7 @@ Số nguồn: 44. Số thứ tự trùng với số trong báo cáo hiện tại
 - `liang2026`: đã đọc cả bản thảo tác giả lẫn bản đăng trên tạp chí. Hai bản giống nhau ở các ý báo cáo dùng: một bệnh viện ở Nam Ninh, trung tâm máu cấp cho 54 bệnh viện, 2016-2019, 1.460 ngày, ưu tiên nhu cầu cấp cứu, và biến thời tiết thường dự báo tốt khi đứng riêng.
 - `prefectdeploy`: trường `parameters` là giá trị mặc định của tham số mà deployment truyền vào mỗi lần chạy.
 - `potgieter2023`: bài viết nói thẳng rằng các ngưỡng 0.10 và 0.25 không xét cỡ mẫu và số nhóm.
-- Năm nguồn vẫn chỉ đọc được tóm tắt: `motamedi2025`, `koenker1978`, `tashman2000`, `yurdakul2018`, `kunsch1989`. Tóm tắt đủ đỡ cho câu trích.
+- Bốn nguồn vẫn chỉ đọc được tóm tắt: `motamedi2025`, `koenker1978`, `yurdakul2018`, `kunsch1989`. `tashman2000` đã đọc toàn văn ngày 24/12. Tóm tắt đủ đỡ cho câu trích.
 
 | # | Khóa | URL đã mở | Đã đọc 23/12 | Nguồn nói gì | Câu trong báo cáo mà nguồn này đỡ |
 |---|---|---|---|---|---|
@@ -30,7 +30,7 @@ Số nguồn: 44. Số thứ tự trùng với số trong báo cáo hiện tại
 | 8 | `chernozhukov2010` | https://arxiv.org/abs/0704.3649 | Toàn văn (bản arXiv) | Tóm tắt: đường cong sau khi sắp xếp lại gần đường cong thật hơn trong mẫu hữu hạn. | Sắp xếp lại các giá trị là một cách sửa đã được chứng minh không làm ước lượng xa phân vị thật hơn trong mẫu hữu hạn. |
 | 9 | `hoerl1970` | https://homepages.math.uic.edu/~lreyzin/papers/ridge.pdf | Toàn văn (phần đầu bài) | Tóm tắt trong bản PDF: thêm lượng dương nhỏ vào đường chéo, ước lượng chệch với sai số bình phương trung bình nhỏ hơn. Trang nhà xuất bản trả lỗi 403. | Ước lượng có độ chệch, nhưng có thể đạt sai số bình phương trung bình nhỏ hơn khi các biến tương quan với nhau. |
 | 10 | `fpp3` | https://otexts.com/fpp3/tscv.html | Toàn văn (mục 5.8 và 5.10) | Mục 5.10: mốc dự báo cuốn chiếu, lấy trung bình sai số; sai số từ phần dư nhỏ hơn sai số dự báo thật. | Sai số trên dữ liệu huấn luyện thường lạc quan hơn sai số của dự báo thật , nên khoảng gốc có thể hẹp. // Trong đánh giá cuốn chiếu, mốc dự báo tiến dần theo thời gian, mỗi dự báo chỉ dùng quan sát trước đó, và sai số được lấy trung bình trên mọi mốc. |
-| 11 | `tashman2000` | https://iaorifors.com/paper/33593 | Tóm tắt (IAOR) | Tóm tắt do IAOR lưu: nhiều mốc dự báo, ước lượng lại hệ số và nhiều giai đoạn kiểm tra làm phép đánh giá hiệu quả và đáng tin hơn. Trang nhà xuất bản trả lỗi 403. | Tashman cho rằng nhiều mốc dự báo và ước lượng lại hệ số làm phép đánh giá ngoài mẫu hiệu quả và đáng tin hơn so với một mốc duy nhất. |
+| 11 | `tashman2000` | Tệp PDF của nhóm (14 trang) | Toàn văn, đọc 24/12 | Tr. 437: nhiều mốc dự báo, ước lượng lại hệ số và nhiều giai đoạn kiểm tra làm phép đánh giá hiệu quả và đáng tin hơn. | Tashman cho rằng nhiều mốc dự báo và ước lượng lại hệ số làm phép đánh giá ngoài mẫu hiệu quả và đáng tin hơn so với một mốc duy nhất. |
 | 12 | `bergmeir2018` | https://robjhyndman.com/publications/cv-time-series/ | Toàn văn (bản tác giả) | Tóm tắt trên trang tác giả: kiểm định chéo K phần dùng được cho mô hình tự hồi quy thuần khi sai số không tương quan. | Bergmeir và cộng sự chỉ ra rằng kiểm định chéo K phần vẫn hợp lệ cho mô hình tự hồi quy thuần khi sai số không tương quan. |
 | 13 | `romano2019` | https://arxiv.org/abs/1905.03222 | Toàn văn (bản arXiv) | Tóm tắt: kết hợp conformal với hồi quy phân vị, có bảo đảm độ phủ trong mẫu hữu hạn. | Hồi quy phân vị có hiệu chỉnh conformal (CQR) dùng sai lệch trên một tập hiệu chỉnh để nới hoặc thu khoảng dự báo, và có bảo đảm độ phủ trong mẫu hữu hạn. |
 | 14 | `gibbs2021` | https://arxiv.org/abs/2106.00170 | Toàn văn (bản arXiv) | Tóm tắt: phương pháp thích nghi giữ độ phủ dài hạn khi phân phối thay đổi theo thời gian. | Gibbs và Candès đề xuất phương pháp thích nghi (ACI), trong đó mức α được cập nhật theo từng lần trúng hay trượt, để giữ độ phủ dài hạn khi phân phối thay đổi. |
@@ -80,5 +80,5 @@ Số nguồn: 44. Số thứ tự trùng với số trong báo cáo hiện tại
 - Địa điểm Nam Ninh đã có nguồn (`liang2026`). Đơn vị đo vẫn chưa có nguồn, nên báo cáo giữ dấu TODO cho việc này.
 - `liang2026` không dẫn mã Zenodo. Báo cáo nối hai nguồn vì trùng tên, tác giả và nội dung dữ liệu, và có ghi rõ như vậy.
 - `killick2012`: toàn văn có tên PELT, nên cách gọi trong báo cáo đã được xác nhận.
-- Năm nguồn chỉ đọc được tóm tắt: `motamedi2025`, `koenker1978`, `tashman2000`, `yurdakul2018`, `kunsch1989`. Các câu dẫn những nguồn này không đi xa hơn tóm tắt.
+- Bốn nguồn chỉ đọc được tóm tắt: `motamedi2025`, `koenker1978`, `yurdakul2018`, `kunsch1989`. Các câu dẫn những nguồn này không đi xa hơn tóm tắt.
 - Tài liệu phần mềm là trang "latest" hoặc "stable", nội dung có thể đổi theo phiên bản.
