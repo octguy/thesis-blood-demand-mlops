@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bloodcast.policy import SERVED, Settings, passes_gate, replay, served_quantiles, wins_shadow
+from bloodcast.policy import SERVED, Settings, lowest, passes_gate, replay, served_quantiles, wins_shadow
 
 Q = [0.1, 0.5, 0.9]
 START = pd.Timestamp("2018-01-01")
@@ -124,6 +124,43 @@ def test_rules_on_their_own():
     assert not wins_shadow(5, 5, 0) and wins_shadow(4.99, 5, 0) and not wins_shadow(4.99, 5, 1)
     with pytest.raises(ValueError):
         passes_gate(1, 2, "loose")
+
+
+def test_rounding_is_neither_better_nor_worse():
+    up, down = np.nextafter(0.3, 1), np.nextafter(0.3, 0)
+    assert 0.1 + 0.2 > 0.3 and not passes_gate(0.3, 0.1 + 0.2, "better") and not wins_shadow(0.3, 0.1 + 0.2, 0)
+    assert not passes_gate(down, up, "better") and passes_gate(np.nextafter(1.05 * 5, 9), 5, "within_5_percent")
+    assert not wins_shadow(np.nextafter(5 * 0.95, 0), 5, 5) and wins_shadow(4.7499, 5, 5)
+    assert lowest({"a": up, "b": down, "c": 0.4}) == ["a", "b"] and lowest({}) == []
+
+
+def test_misses_shown_by_the_old_model_still_count_after_a_switch():
+    pool = {"a": flat([80, 85, 90], 60), "b": flat([80, 100, 120], 60)}  # a always misses 100, b never
+    table, events = replay(pool, constant(100, 60), "a", rules(alert_level=20), START)
+    assert happened(events, "switch") == [("switch", 42)]
+    assert table["misses"].iloc[42:].tolist() == [28 - n for n in range(18)]
+    assert table["alert_open"].iloc[42:].tolist() == [True] * 9 + [False] * 9
+
+
+def test_the_comparison_window_can_differ_from_the_alert_window():
+    flips = flat(80, 90)
+    flips.iloc[30:] = 95  # worse than a for 30 days, better afterwards
+    pool = {"a": flat(90, 90), "b": flips}
+    _, events = replay(pool, constant(100, 90), "a", rules(compare_days=14, recheck_days=1), START)
+    assert happened(events, "proposal")[0] == ("proposal", 40)  # 4 days of 10 and 10 of 2.5 are the first mean below 5
+    _, events = replay(pool, constant(100, 90), "a", rules(recheck_days=1), START)
+    assert happened(events, "proposal")[0] == ("proposal", 49)  # over 28 days it takes 19 of them
+    _, events = replay(pool, constant(100, 90), "a", rules(compare_days=56), START)
+    assert happened(events, "comparison")[0] == ("comparison", 56)  # no full window earlier, and the warm-up never fills it
+
+
+def test_gamma_reaches_the_served_interval():
+    raw = flat([40, 50, 60], 60, warm=56)
+    demand = constant(50, 60, warm=56) + np.random.default_rng(0).normal(0, 15, 116)
+    plain, moved = (served_quantiles(raw, demand, 56, gamma) for gamma in (0.0, 0.05))
+    assert plain.equals(served_quantiles(raw, demand, 56)) and not plain.equals(moved)
+    table, _ = replay({"a": raw}, demand, "a", rules(alert_level=None, calibration_days=56, calibration_gamma=0.05), START)
+    assert table[SERVED].to_numpy().tolist() == moved.loc[START:].to_numpy().tolist()
 
 
 def test_the_interval_follows_the_46th_smallest_of_the_last_56_errors():
