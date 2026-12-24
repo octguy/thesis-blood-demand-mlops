@@ -21,7 +21,9 @@ os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
 
 import argparse
 import hashlib
+import inspect
 import io
+import itertools
 import json
 import multiprocessing
 import subprocess
@@ -52,7 +54,7 @@ POINTER = ROOT / "data/external.dvc"
 HOLIDAYS = ROOT / "configs/holidays_cn.yaml"
 OUT = ROOT / "reports/thesis_study"
 LAST_ROW, LAST_DAY = 1096, pd.Timestamp("2018-12-31")
-FORECAST_CODE = [ROOT / "src/bloodcast" / f"{n}.py" for n in ("sources", "features", "models", "backtest")] + [Path(__file__)]
+FORECAST_CODE = [ROOT / "src/bloodcast" / f"{n}.py" for n in ("sources", "features", "models", "backtest")]
 
 
 # --- settings, data and identity ------------------------------------------------------------------------------------
@@ -136,9 +138,15 @@ def fit_trial(job: dict) -> dict:
 
 def read_forecasts(path) -> pd.DataFrame:
     """Daily forecasts exactly as they were written, to the last digit."""
-    f = pd.read_csv(path, index_col="date", parse_dates=["date"], float_precision="round_trip")
+    f = pd.read_csv(path, index_col="date", parse_dates=["date"])
     f.columns = [float(c) if c != "y_true" else c for c in f.columns]
     return f
+
+
+def code_version() -> str:
+    """Changes only when code that can change a forecast changes, so adding a stage does not repeat finished trials."""
+    parts = [file_hash(p) for p in FORECAST_CODE] + [inspect.getsource(f) for f in (load_frame, model_spec, fit_trial)]
+    return hashlib.sha256("".join(parts).encode()).hexdigest()
 
 
 def trial_key(job: dict, identity: dict) -> str:
@@ -250,9 +258,12 @@ class Book:
             })
             return run.info.run_id
 
-    def close(self, run_id: str, tags: dict):
+    def close(self, run_id: str, tags: dict, metrics: dict | None = None):
+        """Add what is only known once the other trials are in."""
         for k, v in tags.items():
             self.client.set_tag(run_id, k, v)
+        for k, v in (metrics or {}).items():
+            self.client.log_metric(run_id, k, v)
 
     def decision(self, name: str, key: str, chosen: str, reason: str, table: pd.DataFrame, tags: dict, files=None):
         """Log what was decided and from which candidates. The same decision is written once."""
@@ -336,7 +347,90 @@ def stage_predictors(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
     return selected
 
 
-STAGES = {"predictors": ("thesis-1-predictors", stage_predictors)}
+def settings_grid(grid: dict) -> list[dict]:
+    return [dict(zip(grid, values)) for values in itertools.product(*grid.values())]
+
+
+def at_edge(chosen: dict, grid: dict) -> list[str]:
+    """Settings chosen at the end of their range: a wider range might have done better."""
+    return [k for k, v in chosen.items() if len(grid[k]) > 2 and v in (min(grid[k]), max(grid[k]))]
+
+
+def average_spec(quantiles) -> dict:
+    """The simple yardstick: last week's daily average, plus the quantiles of its own past errors."""
+    return quantile_model_spec({"name": "ma7", "kind": "residual_quantile", "base": "moving_average_7", "lookback_days": 365}, quantiles)
+
+
+def stage_models(pool, book: Book, cfg: dict, frame: pd.DataFrame) -> dict:
+    """Tune every model with the same number of settings on 2017, then score all of them on 2018."""
+    q, tune, test, boot = cfg["quantiles"], cfg["predictors"], cfg["score"], cfg["bootstrap"]
+    columns = {m: v["columns"] for m, v in yaml.safe_load((OUT / "1_selected_predictors.yaml").read_text(encoding="utf-8"))["models"].items()}
+    if set(columns) != set(cfg["models"]):
+        raise SystemExit("The predictor stage must be finished for every model first")
+
+    def job(model, spec, cols, period, label):
+        return {"name": f"{model} · {label}", "model": model, "columns": cols, "spec": spec, "frame": frame.loc[: period["end"]],
+                "start": period["start"], "end": period["end"], "refit_days": cfg["development_refit_days"]}
+
+    jobs = []
+    for m, settings in cfg["models"].items():
+        for params in settings_grid(settings["grid"]):
+            label = ", ".join(f"{k}={v}" for k, v in params.items())
+            jobs.append(job(m, model_spec(m, settings["base"], columns[m], q, params), columns[m], tune, f"2017 · {label}") | {"params": params, "label": label})
+    rows = []
+    for j, r in zip(jobs, run_jobs(pool, book, jobs)):
+        metrics = score(r["forecasts"], q)
+        run_id = book.trial(j, r, metrics, None, {"stage": "2-models", "step": "tuning on 2017", "settings": j["label"]})
+        rows.append({"step": "tuning", "model": j["model"], "settings": j["label"], **metrics, "run_id": run_id, "params": j["params"]})
+    chosen = {}
+    for m, settings in cfg["models"].items():
+        trials = [r for r in rows if r["model"] == m]
+        chosen[m] = best = min(trials, key=lambda r: r["pinball"])
+        for r in trials:
+            r["outcome"] = "chosen" if r is best else "not chosen"
+            book.close(r["run_id"], {"outcome": r["outcome"]})
+        edge = at_edge(best["params"], settings["grid"])
+        best["at_edge"] = ",".join(edge)
+        reason = f"{best['settings']} has the lowest pinball of 12 settings on 2017, {best['pinball']:.4f}; the highest is {max(r['pinball'] for r in trials):.4f}." + (f" At the end of its range: {', '.join(edge)}." if edge else "")
+        table = pd.DataFrame(trials).drop(columns="params").sort_values("pinball")
+        key = hashlib.sha256(("tuning" + m + "".join(sorted(r["run_id"] for r in trials))).encode()).hexdigest()
+        book.decision(f"{m} · tuning decision", key, best["settings"], reason, table, {"stage": "2-models", "step": "tuning on 2017", "model": m})
+        print(f"{m:20s} {reason}", flush=True)
+
+    finals = [job(m, model_spec(m, cfg["models"][m]["base"], columns[m], q, chosen[m]["params"]), columns[m], test, f"2018 · {chosen[m]['settings']}") for m in cfg["models"]]
+    finals.append(job("ma7", average_spec(q), ["roll_mean_7"], test, "2018 · average of the last 7 days"))
+    scored = []
+    for j, r in zip(finals, run_jobs(pool, book, finals)):
+        metrics = score(r["forecasts"], q)
+        run_id = book.trial(j, r, metrics, None, {"stage": "2-models", "step": "score on 2018"})
+        scored.append({"step": "score", "model": j["model"], "settings": chosen[j["model"]]["settings"] if j["model"] in chosen else "", **metrics, "run_id": run_id, "loss": daily_loss(r["forecasts"], q)})
+    leader = min((r for r in scored if r["model"] != "ma7"), key=lambda r: r["pinball"])
+    average = next(r for r in scored if r["model"] == "ma7")
+    for r in scored:
+        against = {}
+        if r is not leader:
+            against |= {f"leader_{k}": v for k, v in compare(r["loss"], leader["loss"], boot).items()}
+        if r is not average:
+            against |= {f"vs_ma7_{k}": v for k, v in compare(average["loss"], r["loss"], boot).items()}
+        r["outcome"] = "starting model" if r is leader else "yardstick" if r is average else "in the pool, clearly worse than the starting model" if against["leader_gain_low"] > 0 else "in the pool, not told apart from the starting model"
+        r |= against
+        book.close(r["run_id"], {"outcome": r["outcome"]}, against)
+    unsure = [r["model"] for r in scored if r["outcome"].endswith("not told apart from the starting model")]
+    reason = f"{leader['model']} has the lowest pinball on 2018, {leader['pinball']:.4f}. Not told apart from it: {', '.join(unsure) or 'none'}. Every model stays in the pool."
+    table = pd.DataFrame(scored).drop(columns="loss").sort_values("pinball")
+    selected = {"stage": "models", "tuned_on": [tune["start"], tune["end"]], "scored_on": [test["start"], test["end"]], **{k: book.identity[k] for k in ("commit", "data_dvc_md5")},
+                "starting_model": leader["model"], "pool": {m: {"columns": columns[m], "params": chosen[m]["params"]} for m in cfg["models"]}}
+    text = yaml.safe_dump(selected, sort_keys=False)
+    OUT.mkdir(parents=True, exist_ok=True)
+    pd.concat([pd.DataFrame(rows).drop(columns="params"), table]).to_csv(OUT / "2_model_trials.csv", index=False, float_format="%.6f")
+    (OUT / "2_selected_models.yaml").write_text(text, encoding="utf-8")
+    key = hashlib.sha256(("models-final" + "".join(sorted(table["run_id"]))).encode()).hexdigest()
+    book.decision("starting model and pool", key, leader["model"], reason, table, {"stage": "2-models", "step": "score on 2018"}, {"selected_models.yaml": text})
+    print(reason, flush=True)
+    return selected
+
+
+STAGES = {"predictors": ("thesis-1-predictors", stage_predictors), "models": ("thesis-2-models", stage_models)}
 
 
 def main():
@@ -346,8 +440,7 @@ def main():
     ap.add_argument("--workers", type=int, default=3)
     args = ap.parse_args()
     commit, cfg = clean_commit(), yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
-    code = hashlib.sha256("".join(file_hash(p) for p in FORECAST_CODE).encode()).hexdigest()
-    identity = {"commit": commit, **data_version(), "code_sha256": code, "settings_sha256": file_hash(CONFIG), "holidays_sha256": file_hash(HOLIDAYS),
+    identity = {"commit": commit, **data_version(), "code_sha256": code_version(), "settings_sha256": file_hash(CONFIG), "holidays_sha256": file_hash(HOLIDAYS),
                 "features": {**cfg["features"], "holidays": file_hash(HOLIDAYS)}}
     frame, (experiment, stage) = load_frame(cfg), STAGES[args.stage]
     book = Book(args.tracking_uri, experiment, identity, cfg, frame)

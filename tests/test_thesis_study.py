@@ -103,3 +103,41 @@ def test_stage_keeps_every_trial_and_resumes(tmp_path, monkeypatch):
     assert {"commit", "data_dvc_md5", "columns", "runtime", "hp_alpha_min"} <= set(lost.data.params)
     assert {"pinball", "mae", "bias", "coverage_80", "gain_low", "gain_high", "fit_seconds"} <= set(lost.data.metrics)
     assert lost.inputs.dataset_inputs
+
+
+def test_settings_grid_and_edges():
+    grid = {"a": [1, 2, 3], "b": [0, 1]}
+    assert len(study.settings_grid(grid)) == 6 and {"a": 3, "b": 0} in study.settings_grid(grid)
+    assert study.at_edge({"a": 3, "b": 0}, grid) == ["a"]  # two values are always both ends
+    assert study.at_edge({"a": 2, "b": 0}, grid) == []
+
+
+def test_average_yardstick_uses_only_the_past_week():
+    frame = study.load_frame(CFG).loc[:"2017-01-31"]
+    made = study.fit_trial({"frame": frame, "spec": study.average_spec(Q), "start": "2017-01-01", "end": "2017-01-31", "refit_days": 30})["forecasts"]
+    centre = frame["y"].shift(1).rolling(7).mean().loc[made.index]
+    shift = made[0.5] - centre
+    assert shift.iloc[:30].std() == pytest.approx(0, abs=1e-9)  # a constant offset within one fit
+
+
+def test_models_are_tuned_and_scored_on_different_years(tmp_path, monkeypatch):
+    monkeypatch.setattr(study, "OUT", tmp_path)
+    frame = toy(1096)
+    frame["roll_mean_7"] = frame["y"].shift(1).rolling(7).mean()
+    frame = frame.dropna()
+    models = {"ridge": {"base": CFG["models"]["ridge"]["base"], "grid": {"alpha": [0.1, 10000, 100000]}},
+              "lasso": {"base": CFG["models"]["lasso"]["base"], "grid": {"alpha": [50, 60, 70]}}}  # a penalty this large ignores every input
+    cfg = {**toy_cfg(), "models": models, "score": {"start": "2018-01-01", "end": "2018-03-31"}}
+    (tmp_path / "1_selected_predictors.yaml").write_text(yaml.safe_dump({"models": {m: {"columns": ["a", "signal"]} for m in models}}))
+    identity = {"commit": "c", "data_dvc_md5": "d" * 32, "data_sha256": "s", "code_sha256": "x", "features": {}}
+    book = study.Book(f"sqlite:///{tmp_path / 'm.db'}", "toy", identity, cfg, frame)
+    with ThreadPoolExecutor(1) as pool:
+        selected = study.stage_models(pool, book, cfg, frame)
+    assert selected["starting_model"] == "ridge" and set(selected["pool"]) == {"ridge", "lasso"}
+    assert selected["pool"]["ridge"]["params"] == {"alpha": 0.1}
+    table = pd.read_csv(tmp_path / "2_model_trials.csv").set_index(["step", "model"])
+    assert table.loc[("score", "ma7"), "outcome"] == "yardstick"
+    assert table.loc[("score", "lasso"), "outcome"] == "in the pool, clearly worse than the starting model"
+    runs = book.client.search_runs([book.experiment_id])
+    years = {(r.data.tags["step"], r.data.params["evaluate_from"][:4], r.data.params["evaluate_to"][:4]) for r in runs if r.data.tags["kind"] == "trial"}
+    assert years == {("tuning on 2017", "2017", "2017"), ("score on 2018", "2018", "2018")}
