@@ -396,15 +396,16 @@ def store_content(config: Path, same_run: bool) -> dict[str, list[str]]:
     that did not succeed. `same_run`: to be held against the same store at another moment, so nothing else is left out.
     Otherwise two runs are compared: of the fields of OWN only whether they are filled, and a model goes by its name, training day and data, because the
     numbers of versions also count fits of nights that were lost."""
-    def rows(path, only=None):
-        with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as con:
-            con.row_factory = sqlite3.Row
-            names = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'") if only is None or r[0] in only]
-            return {name: [dict(r) for r in con.execute(f'SELECT * FROM "{name}"') if name != ATTEMPT_LOG or r["status"] == "ok"] for name in names}
-
-    tables = rows(store_path(config))
+    with contextlib.closing(sqlite3.connect(f"file:{store_path(config)}?mode=ro", uri=True)) as con:
+        con.row_factory = sqlite3.Row
+        names = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+        tables = {name: [dict(r) for r in con.execute(f'SELECT * FROM "{name}"') if name != ATTEMPT_LOG or r["status"] == "ok"] for name in names}
     if (log := received.folder(store_path(config)) / "entries.db").exists():
-        tables |= rows(log, only=("entries",))  # its table `reads` is the log of attempts of the data file
+        # Its tables `reads` and `recoveries` are the log of attempts of the data file (`attempts` counts them). What a
+        # recovery changes for a later night is the first forecast that may use an entry, which is in this view.
+        with contextlib.closing(sqlite3.connect(f"file:{log}?mode=ro", uri=True)) as con:
+            con.row_factory = sqlite3.Row
+            tables["entries"] = [dict(r) for r in con.execute(f"SELECT * FROM {received.ENTRIES}")]
     if same_run:
         return {name: sorted(json.dumps(r, sort_keys=True, default=lambda v: hashlib.sha256(v).hexdigest()) for r in found) for name, found in tables.items()}
     with contextlib.closing(sqlite3.connect(f"file:{config.parent / 'mlflow.db'}?mode=ro", uri=True)) as con:
@@ -426,6 +427,8 @@ def store_content(config: Path, same_run: bool) -> dict[str, list[str]]:
             return hashlib.sha256(value).hexdigest()
         return models.get(value, value) if key in VERSIONS else value
 
+    for r in tables.get("entries", ()):  # as it was saved, it also says whether a night was open just then
+        del r["used_from"]
     tables[ATTEMPT_LOG] = [{"forecast_date": r["forecast_date"], "status": r["status"]} for r in tables[ATTEMPT_LOG]]
     tables["state"] = [{"key": r["key"], "value": plain({r["key"]: json.loads(r["value"])})} for r in tables["state"] if r["key"] != LOST_FITS]
     return {name: sorted(json.dumps(plain(r), sort_keys=True, ensure_ascii=False) for r in found) for name, found in tables.items()}
@@ -449,15 +452,19 @@ def lost_links(content: dict[str, list[str]]) -> str:
     return f"no link to data, commit or MLflow for {sorted(lost)}" if lost else ""
 
 
-def attempts(config: Path) -> dict[str, int]:
-    """What a killed night leaves on purpose or outside the store: its line in the log, and its fits in MLflow."""
+def attempts(config: Path, night: pd.Timestamp) -> dict[str, int]:
+    """What a killed night leaves on purpose or outside the store: its line in the log, its reading of the data
+    file that had to be given up, and its fits in MLflow. `night`: the one that was lost."""
     def count(sql):
         return nightly.query(config, sql)[0]["n"]
 
     with contextlib.closing(sqlite3.connect(f"file:{config.parent / 'mlflow.db'}?mode=ro", uri=True)) as con:
         versions = con.execute("SELECT COUNT(*) FROM model_versions").fetchone()[0]
         running = con.execute("SELECT COUNT(*) FROM runs WHERE status = 'RUNNING'").fetchone()[0]
+    with contextlib.closing(sqlite3.connect(f"file:{received.folder(store_path(config)) / 'entries.db'}?mode=ro", uri=True)) as con:
+        given_up = con.execute("SELECT COUNT(*) FROM recoveries WHERE night = ?", (str(night.date()),)).fetchone()[0]
     return {
+        "reads_given_up": given_up,
         "unfinished_attempts": count("SELECT COUNT(*) AS n FROM night_runs WHERE status IN ('started', 'interrupted')"),
         "mlflow_left_over": running + versions - count("SELECT COUNT(*) AS n FROM model_events WHERE event = 'train'"),
     }
@@ -750,7 +757,7 @@ def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: 
         alerts = "SELECT date, rule, level FROM alerts WHERE date < '{}'".format(max(d["date"] for d in case.days))  # an alert is about the day before the night
         case.extra["alerts_that_differ"] = len({tuple(r.values()) for r in nightly.query(config, alerts)} ^ {tuple(r.values()) for r in nightly.query(clean_config, alerts)})
         if case.fault == OUTAGE:
-            case.extra |= attempts(config)
+            case.extra |= attempts(config, case.day + ONE_DAY)
         return case.result()
     finally:
         shutil.rmtree(home, ignore_errors=True)
@@ -1061,7 +1068,7 @@ def evidence(out: Path, original: Path, s: dict, feed: Feed, commit: str, days: 
     cases, night = pd.read_csv(out / "cases.csv"), days[0] + ONE_DAY
     main = cases[[not isinstance(c, str) or c == main_check(s, p) for p, c in zip(cases["policy"], cases["check"])]]
     faults = ["policy", "check", "fault", "fault_day", "not_injected", "blocked", "next_day_forecast", "detected_on", "detected_by", "outcome", "correct_again_on", "recovery_days", "manual_actions", "checks", "corrections", "reruns", "confirmations", "reruns_right", "real_demand_of_missed", "equal_after_correction", "largest_error_after_correction", "difference_ends_on"]
-    outages = ["policy", "fault_day", "detected_by", "forecast_same_evening", "store_after_kill", "store_after_catching_up", "unfinished_attempts", "mlflow_left_over", "late_forecast_right", "outcome", "correct_again_on", "wrong_days"]
+    outages = ["policy", "fault_day", "detected_by", "forecast_same_evening", "store_after_kill", "store_after_catching_up", "unfinished_attempts", "reads_given_up", "mlflow_left_over", "late_forecast_right", "outcome", "correct_again_on", "wrong_days"]
     again = pd.DataFrame([restored(out / "work", original, s, commit, name, night) for name in s["policies"]])
     made = {"faults": main.loc[main["fault"] != OUTAGE, faults], "outages": main.loc[main["fault"] == OUTAGE, outages],
             "false_stops": false_stops(original, s), "nights": nights_log(original, s), "restored": again}

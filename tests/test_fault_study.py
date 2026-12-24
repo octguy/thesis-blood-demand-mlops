@@ -341,7 +341,7 @@ def test_the_killed_night_leaves_nothing_and_the_next_evening_goes_on(ran):
         assert row[["store_after_kill", "store_after_catching_up"]].isna().all() and not row["forecast_same_evening"]
         # Only the loop makes up the lost night, too late to be used.
         assert (str(row["late_forecast_right"]) == "True") == (policy != "A") and row["detected"] == (policy != "A")
-        assert policy == "A" or (row["unfinished_attempts"], row["mlflow_left_over"]) == (1, 0)
+        assert policy == "A" or (row["unfinished_attempts"], row["reads_given_up"], row["mlflow_left_over"]) == (1, 1, 0)
     daily = ran["cases"].loc[("A", "daily", tool.OUTAGE)]
     assert daily["detected_by"] == "checklist: no forecast" and daily[["checks", "reruns", "corrections", "recovery_days"]].tolist() == [0, 1, 0, 1]
 
@@ -408,6 +408,53 @@ def test_an_outage_is_detected_only_by_what_can_be_read(ran, follow, monkeypatch
     monkeypatch.setattr(tool, "signs_of_a_lost_night", lambda *a: None)
     row = follow(tool.OUTAGE)
     assert (row["detected"], row["detected_on"], row["detected_by"]) == (False, None, None) and row["store_after_kill"] == ""
+
+
+def test_a_killed_night_is_settled_as_the_real_flow_does(ran, follow, tmp_path):  # follow: the models of the pass are readable
+    """The same killed night, settled by the tool and by the start of flows.nightly_flow."""
+    from bloodcast import flows
+
+    feed, lost, logs = tool.Feed(ran["s"]), FAULT_DAY + tool.ONE_DAY, []
+    config = tool.place(shutil.copytree(ran["tmp"] / "snapshot", tmp_path / "killed"))
+    (config.parent / "data.csv").write_bytes(feed.evening(FAULT_DAY))
+    tool.lose_the_night(tool._hold_loop, config, lost)
+    with received.owned(tool.store_path(config)) as mine:
+        assert mine  # the system took the lock back from the dead process
+        with pytest.raises(RuntimeError, match="Another process"):
+            nightly.one_night(config, lost)
+    for name in ("tool", "flow"):
+        copy = tool.place(shutil.copytree(config.parent, tmp_path / name))
+        if name == "flow":
+            with received.owned(tool.store_path(copy)):
+                flows._load.fn(str(copy), recover=True).store.close()
+        else:
+            nightly.one_night(copy, lost)
+        with sqlite3.connect(received.folder(tool.store_path(copy)) / "entries.db") as con:
+            given_up = con.execute("SELECT last_read, night, after_entry, last_entry FROM recoveries").fetchall()
+            left = con.execute(f"SELECT COUNT(*) FROM {received.OPEN_READS} WHERE night = ? AND id <= (SELECT MAX(last_read) FROM recoveries)", (str(lost.date()),)).fetchone()
+        con.close()
+        old = [{k: v for k, v in r.items() if k != "finished_at"} for r in nightly.query(copy, f"SELECT * FROM night_runs WHERE forecast_date = '{lost.date()}' AND status <> 'ok'")]
+        logs.append((given_up, left, old))
+        assert (received.folder(tool.store_path(copy)) / "night.lock").stat().st_size == 0  # nothing to compare in it
+    assert logs[0] == logs[1] and logs[0][0][0][1] == "2018-06-09" and [r["status"] for r in logs[0][2]] == ["interrupted"]
+
+
+def test_an_entry_that_another_night_may_use_is_a_difference_and_the_log_of_reads_is_not(ran, tmp_path):
+    config = tool.place(shutil.copytree(ran["study"] / "runs" / "B", tmp_path / "B"))
+    one, two = (tool.store_content(config, same_run=False) for _ in range(2))
+    assert len(one["entries"]) == 2 and "recoveries" not in one and "reads" not in one and one == two
+    log = received.folder(tool.store_path(config)) / "entries.db"
+
+    def change(sql):
+        with sqlite3.connect(log) as con:
+            con.execute(sql)
+        con.close()
+        return tool.store_differences(tool.store_content(config, same_run=False), one)
+
+    assert change("INSERT INTO recoveries (last_read, night, after_entry, last_entry, at) VALUES (99, '2018-06-20', 9, 9, 'x')") == ""
+    # Saved while a night was open that then died: that night may use it after all, so it is as good as saved before.
+    assert change("UPDATE entries SET used_from = date(used_from, '+1 day') WHERE id = 1").startswith("entries: 1 too many")
+    assert change("INSERT INTO recoveries (last_read, night, after_entry, last_entry, at) SELECT 99, date(used_from, '-1 day'), 0, 1, 'x' FROM entries WHERE id = 1") == ""
 
 
 def test_no_sign_is_found_where_there_is_none(ran):

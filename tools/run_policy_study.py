@@ -158,20 +158,26 @@ def evening(home: Path, s: dict, day: pd.Timestamp) -> None:
 
 def one_night(config: Path, day: pd.Timestamp, arrived: pd.Timestamp | None = None) -> None:
     """The night that forecasts `day`, run on the evening before it, or later when it makes up for a lost one: `arrived`
-    is the newest day that can be in the file by then."""
+    is the newest day that can be in the file by then. As in flows.nightly_flow, the process holds the store meanwhile
+    and first settles the nights before it that died."""
     from bloodcast import flows
-    from bloodcast.ops import received
+    from bloodcast.ops.store import close_stale_attempts
 
-    ctx = None
-    try:
-        ctx = flows._load.fn(str(config), before=day, arrived=day - pd.Timedelta(days=1) if arrived is None else arrived)
-        flows.night.fn(ctx, str(day.date()))
-    except BaseException:  # also when the file could not be read: the night has to read again
-        received.give_up(config.parent / f"{read(config)['store_name']}.db")
-        raise
-    finally:
-        if ctx:
-            ctx.store.close()
+    ctx, store = None, config.parent / f"{read(config)['store_name']}.db"
+    with received.owned(store) as mine:
+        if not mine:
+            raise RuntimeError(f"Another process runs nights on {store}")
+        close_stale_attempts(store)
+        received.give_up(store)
+        try:
+            ctx = flows._load.fn(str(config), before=day, arrived=day - pd.Timedelta(days=1) if arrived is None else arrived)
+            flows.night.fn(ctx, str(day.date()))
+        except BaseException:  # also when the file could not be read: the night has to read again
+            received.give_up(store)
+            raise
+        finally:
+            if ctx:
+                ctx.store.close()
 
 
 def answer(config: Path, stop: Exception) -> list[pd.Timestamp]:
