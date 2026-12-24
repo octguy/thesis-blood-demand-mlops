@@ -1,14 +1,23 @@
-# Khóa trước khi chạy (docs/giao-thuc-so-sanh.md). Đổi bất kỳ giá trị nào = một nghiên cứu mới, không sửa kết quả cũ.
-# Chạy: .venv/bin/python tools/run_thesis_study.py --stage all --tracking-uri http://127.0.0.1:15001
+# Giao thức v2 (khóa trước khi chạy: docs/giao-thuc-so-sanh.md). Bản v1 lưu ở configs/public/thesis_study_v1.yaml.
+# Đổi bất kỳ giá trị nào = một nghiên cứu mới, không sửa kết quả cũ.
+# Chạy từng bước:
+#   .venv/bin/python tools/run_thesis_study.py --stage predictors --tracking-uri http://127.0.0.1:15001
+#   .venv/bin/python tools/run_thesis_study.py --stage models --tracking-uri http://127.0.0.1:15001
 
+study_version: v2
+experiment_prefix: thesis-v2
 quantiles: [0.1, 0.5, 0.9]
 development_refit_days: 30          # nhịp huấn luyện lại ở bước 1 và 2; bước 3 mới chọn nhịp vận hành
+target_anchor: level_90             # mọi mô hình dự báo độ lệch (y - level_90), rồi cộng lại level_90
+lookback_days: null                 # mọi mô hình và mốc trung bình 7 ngày đều dùng toàn bộ lịch sử
 bootstrap: {block_days: 14, sensitivity_block_days: [7, 28], draws: 10000, seed: 42}
 
 features:
   lags: [1, 2, 3, 7, 14, 28]
   rolling_windows: [7, 28]
   rolling_sums: [7]
+  level_window: 90
+  level_min_periods: 28             # giữ trọn Tết 2016 trong tập học ban đầu (bắt đầu từ 30/01/2016)
   weekday_indicators: true
   holiday_indicators: true
   allow_holiday_window_overlap: true
@@ -16,26 +25,19 @@ features:
   same_day_exogenous: false         # thời tiết lấy của ngày hôm trước
   exogenous: [max_temp, min_temp, rainy]
 
-# Bước 1: học 2016, chấm 2017
+# Bước 1: chọn theo 6 nhóm biến miền nghiệp vụ trên 2017; kiểm chứng lại trên 2018 sau bước 2
 predictors:
   start: "2017-01-01"
   end: "2017-12-31"
-  initial: [lag_1, roll_sum_7]
-  candidates:                       # mỗi dòng được thêm hoặc bỏ nguyên khối
+  selection_rule: min_pinball
+  initial: [dev_lag_1, dev_roll_mean_7]
+  candidates:                       # mỗi nhóm được thêm hoặc bỏ nguyên khối
     weekday: [weekday_Monday, weekday_Tuesday, weekday_Wednesday, weekday_Thursday, weekday_Friday, weekday_Saturday, weekday_Sunday]
-    lag_2: [lag_2]
-    lag_3: [lag_3]
-    lag_7: [lag_7]
-    lag_14: [lag_14]
-    lag_28: [lag_28]
-    roll_mean_28: [roll_mean_28]
-    holiday: [holiday]
-    holiday_x_weekday: [holiday_x_weekday]
-    week_before_holiday: [week_before_holiday]
-    week_after_holiday: [week_after_holiday]
-    max_temp: [exog_max_temp]
-    min_temp: [exog_min_temp]
-    rainy: [exog_rainy]
+    holiday: [holiday, holiday_x_weekday]
+    holiday_window: [week_before_holiday, week_after_holiday]
+    short_lags: [dev_lag_2, dev_lag_3]
+    medium_lags: [dev_lag_7, dev_lag_14, dev_lag_28, dev_roll_mean_28]
+    weather: [exog_max_temp, exog_min_temp, exog_rainy]
 
 # Bước 2: dò thông số trên 2017 (12 cấu hình cho mỗi mô hình), chấm trên 2018
 score: {start: "2018-01-01", end: "2018-12-31"}
@@ -43,26 +45,26 @@ score: {start: "2018-01-01", end: "2018-12-31"}
 # Bước 3: chọn nhịp huấn luyện lại trên 2018. 0 = không huấn luyện lại, chỉ để so sánh
 windows: [1, 3, 7, 30, 90, 0]
 
-# base: thông số dùng ở bước 1. grid: tích Descartes, đúng 12 cấu hình mỗi mô hình
+# base: thông số điều chuẩn vừa phải dùng ở bước 1. grid: tích Descartes, đúng 12 cấu hình mỗi mô hình
 models:
   ridge:
-    base: {kind: ridge_resq, lookback_days: 365, params: {alpha: 1.0}}
-    grid: {alpha: [0.001, 0.01, 0.1, 0.3, 1, 3, 10, 30, 60, 100, 200, 300]}
+    base: {kind: ridge_resq, lookback_days: null, target_anchor: level_90, params: {alpha: 100.0}}
+    grid: {alpha: [0.1, 0.3, 1, 3, 10, 30, 60, 100, 200, 300, 500, 1000]}
   lasso:
-    base: {kind: lasso_resq, lookback_days: 365, params: {alpha: 0.1}}
-    grid: {alpha: [0.001, 0.003, 0.01, 0.03, 0.1, 0.2, 0.3, 0.5, 1, 2, 3, 5]}
+    base: {kind: lasso_resq, lookback_days: null, target_anchor: level_90, params: {alpha: 0.5}}
+    grid: {alpha: [0.01, 0.03, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 1.5, 2, 3, 5]}
   elasticnet:
-    base: {kind: elasticnet_resq, lookback_days: 365, params: {alpha: 0.1, l1_ratio: 0.5}}
-    grid: {alpha: [0.001, 0.01, 0.1, 0.3, 1, 3], l1_ratio: [0.2, 0.8]}
+    base: {kind: elasticnet_resq, lookback_days: null, target_anchor: level_90, params: {alpha: 0.3, l1_ratio: 0.5}}
+    grid: {alpha: [0.03, 0.1, 0.3, 1], l1_ratio: [0.2, 0.5, 0.8]}
   quantile_regression:
-    base: {kind: quantile_regression, params: {alpha: 0.0}}
-    grid: {alpha: [0, 0.0001, 0.0003, 0.001, 0.003, 0.01, 0.02, 0.03, 0.05, 0.1, 0.2, 0.3]}
+    base: {kind: quantile_regression, target_anchor: level_90, params: {alpha: 0.02}}
+    grid: {alpha: [0, 0.001, 0.003, 0.005, 0.01, 0.015, 0.02, 0.03, 0.05, 0.08, 0.12, 0.2]}
   hist_gbdt:
-    base: {kind: gradient_boosting, params: {max_iter: 100, learning_rate: 0.05, max_leaf_nodes: 7, min_samples_leaf: 5, l2_regularization: 5.0, random_state: 42}}
-    grid: {max_iter: [100, 300], learning_rate: [0.03, 0.1], max_leaf_nodes: [3, 7, 15]}
+    base: {kind: gradient_boosting, target_anchor: level_90, params: {max_iter: 150, learning_rate: 0.03, max_leaf_nodes: 5, min_samples_leaf: 10, l2_regularization: 5.0, random_state: 42}}
+    grid: {max_iter: [50, 150, 300], learning_rate: [0.02, 0.05], max_leaf_nodes: [3, 7]}
   lightgbm:
-    base: {kind: lightgbm, params: {n_estimators: 100, learning_rate: 0.05, num_leaves: 7, min_child_samples: 5, reg_lambda: 5.0, random_state: 42, n_jobs: 1}}
-    grid: {n_estimators: [100, 300], learning_rate: [0.03, 0.1], num_leaves: [3, 7, 15]}
+    base: {kind: lightgbm, target_anchor: level_90, params: {n_estimators: 150, learning_rate: 0.03, num_leaves: 5, min_child_samples: 10, reg_lambda: 5.0, random_state: 42, n_jobs: 1}}
+    grid: {n_estimators: [50, 150, 300], learning_rate: [0.02, 0.05], num_leaves: [3, 7]}
   xgboost:
-    base: {kind: xgboost, params: {n_estimators: 100, learning_rate: 0.05, max_leaves: 7, min_child_weight: 1, reg_lambda: 5.0, tree_method: hist, grow_policy: lossguide, random_state: 42, n_jobs: 1}}
-    grid: {n_estimators: [100, 300], learning_rate: [0.03, 0.1], max_leaves: [3, 7, 15]}
+    base: {kind: xgboost, target_anchor: level_90, params: {n_estimators: 150, learning_rate: 0.03, max_leaves: 5, min_child_weight: 5, reg_lambda: 5.0, tree_method: hist, grow_policy: lossguide, random_state: 42, n_jobs: 1}}
+    grid: {n_estimators: [50, 150, 300], learning_rate: [0.02, 0.05], max_leaves: [3, 7]}
