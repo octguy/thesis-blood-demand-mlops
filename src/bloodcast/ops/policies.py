@@ -96,7 +96,7 @@ class UnusualValue(DataValidationError):
     def __init__(self, day: pd.Timestamp, value: float, level: float, ratio: float):
         self.day, self.value, self.level, self.ratio = day, value, level, ratio
         super().__init__(f"{day.date()}: {value:g} đơn vị là bất thường (bằng 0, hoặc cao hơn {ratio:g} lần mức nền {level:.1f}). Sửa số nếu sai; "
-                         f"nếu đúng thì xác nhận: python -m bloodcast.ops.entry confirm --config CONFIG --day {day.date()} --by NAME")
+                         f"nếu đúng thì xác nhận trên trang nhập số liệu, hoặc: python -m bloodcast.ops.entry confirm --config CONFIG --day {day.date()} --by NAME")
 
 
 class InvalidForecast(DataValidationError):
@@ -114,6 +114,12 @@ class UnknownDays(DataValidationError):
 
 def unusual(value: float, level: float, ratio: float) -> bool:
     return value == 0 or value > ratio * level
+
+
+def beyond(ctx, day) -> tuple[float, float] | None:
+    """The value of `day` and the usual level before it, if a person has to look at it. The entry page asks with it too."""
+    value, level = float(ctx.total[day]), float(ctx.frame.at[day, f"level_{ctx.pcfg['features']['level_window']}"])
+    return (value, level) if unusual(value, level, ctx.ops["policy"]["extreme_value_ratio"]) else None
 
 
 def look_at_data(ctx, T) -> list[dict]:
@@ -143,9 +149,9 @@ def look_at_newest(ctx, T) -> dict | None:
     day, ratio = T - pd.Timedelta(days=1), ctx.ops["policy"]["extreme_value_ratio"]
     if day in ctx.imputed:
         return None  # no value came, and look_for_gaps has asked about that
-    value, level = float(ctx.total[day]), float(ctx.frame.at[day, f"level_{ctx.pcfg['features']['level_window']}"])
-    if not unusual(value, level, ratio):
+    if not (found := beyond(ctx, day)):
         return None
+    value, level = found
     said = received.confirmation(ctx.store.path, day, T)
     now = ctx.data.demand[ctx.data.demand["date"] == day].set_index("series")["y"]
     if said is None or (said["emergency"], said["regular"]) != (now.get("platelet_emergency"), now.get("platelet_regular")):

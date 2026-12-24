@@ -2,7 +2,6 @@
 Synthetic data in the format of the Zenodo file."""
 
 import contextlib
-import html
 import importlib
 import subprocess
 import sys
@@ -71,22 +70,19 @@ def test_the_command_line_and_the_page_write_through_the_same_function(desk, mon
 ])
 def test_wrong_input_is_refused_and_leaves_no_trace(desk, day, emergency, regular, says):
     with pytest.raises(entry.Refused, match=says):
-        entry.save(desk.cfg, day, emergency, regular, by="lan", confirmed=True)
+        entry.save(desk.cfg, day, emergency, regular, by="lan")
     assert log(desk) == []
 
 
-def test_an_unusual_value_waits_for_confirmation_and_is_then_saved(desk):
-    with pytest.raises(entry.NeedsConfirmation, match="nằm ngoài khoảng"):
-        entry.save(desk.cfg, "2019-01-01", 0, 99999, by="lan")
-    assert log(desk) == []
-    assert entry.save(desk.cfg, "2019-01-01", 0, 99999, by="lan", confirmed=True)["regular"] == 99999
+def test_without_a_policy_no_night_stops_on_a_value_so_nobody_is_asked(desk):
+    assert entry.save(desk.cfg, "2019-01-01", 0, 99999, by="lan")["confirmed"] == 0
 
 
 def test_unknown_is_a_missing_day_and_zero_is_a_value(desk):
     entry.save(desk.cfg, "2019-01-01", by="lan", unknown=True)
     assert run(desk) == ["2019-01-02"]
     assert desk.rows("SELECT * FROM data_versions ORDER BY forecast_date")[-1]["last_data_date"] == "2018-12-31"
-    entry.save(desk.cfg, "2019-01-01", 0, 0, by="lan", confirmed=True)
+    entry.save(desk.cfg, "2019-01-01", 0, 0, by="lan")
     assert run(desk) == ["2019-01-03"]
     # one missing day (2 January) again, and the day of zero demand is in the data
     assert desk.rows("SELECT * FROM data_versions ORDER BY forecast_date")[-1]["last_data_date"] == "2019-01-01"
@@ -99,8 +95,8 @@ def test_a_correction_needs_a_reason_keeps_the_old_value_and_stops_until_it_is_a
     old = desk.path.read_text().splitlines()[-1].split(",")  # the last line of the upstream file is 31 December
     b += b == int(old[-1])
     with pytest.raises(entry.Refused, match="lý do"):
-        entry.save(desk.cfg, "2018-12-31", a, b, by="lan", confirmed=True)
-    saved = entry.save(desk.cfg, "2018-12-31", a, b, by="lan", reason="typing", confirmed=True)
+        entry.save(desk.cfg, "2018-12-31", a, b, by="lan")
+    saved = entry.save(desk.cfg, "2018-12-31", a, b, by="lan", reason="typing")
     row = log(desk)[0]
     assert (row["old_emergency"], row["old_regular"], row["reason"]) == (int(old[-2]), int(old[-1]), "typing")
     assert saved["needs_release"] and "DỪNG" in saved["message"] and "giữ nguyên" in saved["message"]
@@ -142,7 +138,7 @@ def test_a_store_started_again_does_not_show_early_nights_what_was_entered_later
     a, b = usual(desk, "2019-01-01")
     entry.save(desk.cfg, "2019-01-01", a, b, by="lan")
     assert run(desk) == ["2019-01-02"]
-    entry.save(desk.cfg, "2018-12-31", a, b + 1, by="lan", reason="typing", confirmed=True)  # usable from 3 January
+    entry.save(desk.cfg, "2018-12-31", a, b + 1, by="lan", reason="typing")  # usable from 3 January
     flows.bootstrap_flow.fn(desk.cfg)
     assert run(desk) == ["2019-01-01"]
     with contextlib.closing(received.entry_log(received.folder(desk.db))) as con:
@@ -215,8 +211,6 @@ def test_the_page_says_what_happened(desk, monkeypatch):
     assert "01/01/2019</a>" in client.get("/").text  # the missing day is offered
     bad = post(client, day="01/01/2019", emergency="<b>x", regular="2")
     assert bad.status_code == 422 and "số nguyên" in bad.text and "<b>x" not in bad.text
-    ask = post(client, day="01/01/2019", emergency="0", regular="99999")
-    assert ask.status_code == 422 and 'name="confirm"' in ask.text
     assert post(client, day="01/01/2019", emergency=a, regular=b).status_code == 303
     assert "kịp cho dự báo tiếp theo" in client.get("/").text
     client.post("/logout", data={"token": client.get("/").text.split('name="token" value="')[1].split('"')[0]})
@@ -225,7 +219,7 @@ def test_the_page_says_what_happened(desk, monkeypatch):
 
 def test_the_public_api_has_no_way_to_enter_data():
     from bloodcast import api
-    assert not any("entry" in r.path or r.path in ("/save", "/login") for r in api.app.routes)
+    assert not any("entry" in r.path or r.path in ("/save", "/save-days", "/confirm", "/login", "/logout") for r in api.app.routes)
 
 
 def test_the_page_is_a_separate_service_that_is_off_by_default():
@@ -239,7 +233,7 @@ def test_the_page_is_a_separate_service_that_is_off_by_default():
 def test_development_mode_accepts_a_correction_and_marks_the_night(desk, monkeypatch):
     monkeypatch.setenv(development.SETTING, "1")
     a, b = usual(desk, "2018-12-31")
-    saved = entry.save(desk.cfg, "2018-12-31", a, b + 1, by="lan", reason="source", confirmed=True)
+    saved = entry.save(desk.cfg, "2018-12-31", a, b + 1, by="lan", reason="source")
     assert "DỪNG" not in saved["message"]
     assert run(desk) == ["2019-01-02"]
     assert desk.state()["evidence"] == development.MARK
@@ -342,45 +336,32 @@ def test_a_file_over_the_limit_is_refused(behind):
         entry.save_csv(behind.cfg, HEAD + "\n" * entry.MAX_CSV, by="lan")
 
 
-def test_unusual_rows_are_listed_and_the_confirmation_is_only_for_what_was_listed(behind):
-    a, b = usual(behind, "2019-01-01")
-    text = HEAD + f"01/01/2019,{a},99999,,\n02/01/2019,{a},88888,,\n"
-    with pytest.raises(entry.UnusualRows) as asked:
-        entry.save_csv(behind.cfg, text, by="lan")
-    assert [n for n, _ in asked.value.rows] == [2, 3]  # the second is not hidden by the first
-    with pytest.raises(entry.UnusualRows):
-        entry.save_csv(behind.cfg, text.replace("88888", "77777"), by="lan", confirmed=asked.value.key)
-    assert log(behind) == []
-    entry.save_csv(behind.cfg, text.replace("99999", str(b)), by="lan", confirmed=_key(behind, text.replace("99999", str(b))))
-    assert [r["confirmed"] for r in log(behind)] == [0, 1]
-
-
-def _key(feed, text):  # noqa: F811
-    with pytest.raises(entry.UnusualRows) as asked:
-        entry.save_csv(feed.cfg, text, by="lan")
-    return asked.value.key
-
-
 def test_corrections_in_a_file_need_a_reason_and_keep_the_old_values(behind):
     a, _ = usual(behind, "2018-12-31")
     old = [line.split(",")[-2:] for line in behind.path.read_text().splitlines()[-2:]]
     text = HEAD + f'30/12/2018,{a},{int(old[0][1]) + 1},,typing\n31/12/2018,,,x,"{entry.REASONS["unreliable"]}"\n'
-    try:
-        saved = entry.save_csv(behind.cfg, text, by="lan")
-    except entry.UnusualRows as asked:
-        saved = entry.save_csv(behind.cfg, text, by="lan", confirmed=asked.key)
+    saved = entry.save_csv(behind.cfg, text, by="lan")
     assert [(str(r["old_emergency"]), str(r["old_regular"]), r["reason"]) for r in log(behind)] == [(*old[0], "typing"), (*old[1], "unreliable")]
     assert saved["needs_release"] and "DỪNG" in saved["message"]
 
 
-def test_a_failure_while_saving_leaves_nothing(behind, monkeypatch):
-    def broken(*args, **kw):
+@pytest.mark.parametrize("published", [False, True])
+def test_a_failure_inside_dvc_leaves_nothing_that_was_not_saved(behind, monkeypatch, published):
+    home, real = received.folder(behind.db), received._dvc
+
+    def broken(*args):
+        if published:
+            real(*args)
         raise RuntimeError("disk full")
 
-    monkeypatch.setattr(received, "add_version", broken)
-    with pytest.raises(RuntimeError):
+    files = lambda: {p: p.read_bytes() for p in home.rglob("*") if p.is_file() and not {"cache", "tmp"} & {*p.parts}}  # noqa: E731
+    before = files()
+    monkeypatch.setattr(received, "_dvc", broken)
+    with pytest.raises(entry.Refused, match="chưa lưu gì.*disk full"):
         entry.save_csv(behind.cfg, HEAD + two_days(behind), by="lan")
-    assert log(behind) == []
+    assert log(behind) == [] and files() == before
+    monkeypatch.setattr(received, "_dvc", real)
+    entry.save_csv(behind.cfg, HEAD + two_days(behind), by="lan")
 
 
 def test_rows_saved_after_the_night_read_its_data_say_so(behind):
@@ -392,7 +373,7 @@ def test_rows_saved_after_the_night_read_its_data_say_so(behind):
 
 def send(client, text="", upload=None, token=None, **fields):
     token = token or client.get("/").text.split('name="token" value="')[1].split('"')[0]
-    return client.post("/save-days", data={"token": token, "rows": text, **fields}, files={"file": ("days.csv", upload or b"")})
+    return client.post("/save-days", data={"token": token, "rows": text, **fields}, files={"other" if upload is None else "file": ("days.csv", upload or b"")})
 
 
 def test_the_page_takes_pasted_rows_or_a_file(behind, monkeypatch):
@@ -412,18 +393,6 @@ def test_the_page_lists_bad_lines_keeps_the_text_and_escapes_it(behind, monkeypa
     assert log(behind) == []
 
 
-def test_the_page_confirms_the_listed_rows_together(behind, monkeypatch):
-    client = signed_in(page(behind, monkeypatch))
-    ask = send(client, "", (HEAD + "01/01/2019,0,99999,,\n02/01/2019,0,88888,,\n").encode())
-    assert ask.status_code == 422 and ask.text.count('name="confirm"') == 1 and "99999" in ask.text and "88888" in ask.text
-    key = ask.text.split('name="confirm" value="')[1].split('"')[0]
-    text = html.unescape(ask.text.split("<textarea")[1].split(">", 1)[1].split("</textarea>")[0]).removeprefix("\n")  # as a browser does
-    assert send(client, text, confirm="yes").status_code == 422
-    assert log(behind) == []
-    assert send(client, text, confirm=key).status_code == 303
-    assert [r["confirmed"] for r in log(behind)] == [1, 1]
-
-
 def test_days_are_not_saved_from_a_wrong_session_or_an_oversized_or_unreadable_upload(behind, monkeypatch):
     client = page(behind, monkeypatch)
     good = HEAD + two_days(behind)
@@ -431,12 +400,87 @@ def test_days_are_not_saved_from_a_wrong_session_or_an_oversized_or_unreadable_u
     signed_in(client)
     assert send(client, good, token="x").status_code == 403
     token = client.get("/").text.split('name="token" value="')[1].split('"')[0]
-    assert client.post("/save-days", data={"token": token, "rows": good}).status_code == 403  # not the form of the page
+    assert client.post("/save-days", data={"token": token, "rows": good}).status_code == 422  # not the form of the page
     swapped = client.post("/save-days", data={"file": good}, files={"token": ("t", token.encode()), "rows": ("r", good.encode())})
-    assert swapped.status_code == 403
+    assert swapped.status_code == 422
     big = send(client, "", good.encode() + b"\n" * 200_000)
-    assert big.status_code == 413 and "KB" in big.text
+    assert big.status_code == 422 and "KB" in big.text
     assert send(client, "", good.encode() + b"\n" * entry.MAX_CSV).status_code == 422
     unreadable = send(client, "", good.encode("utf-16"))
     assert unreadable.status_code == 422 and "UTF-8" in unreadable.text
     assert log(behind) == []
+
+
+def multipart(parts):
+    """The body a browser sends: (name, file name or None, content)."""
+    head = lambda n, f: f'Content-Disposition: form-data; name="{n}"' + ("" if f is None else f'; filename="{f}"')  # noqa: E731
+    return b"".join(b"--xyz\r\n" + head(n, f).encode() + b"\r\n\r\n" + c + b"\r\n" for n, f, c in parts) + b"--xyz--\r\n"
+
+
+def test_a_selected_file_that_is_empty_or_cut_off_does_not_save_the_pasted_table(behind, monkeypatch):
+    client = signed_in(page(behind, monkeypatch))
+    token = client.get("/").text.split('name="token" value="')[1].split('"')[0].encode()
+    pasted = [("token", None, token), ("rows", None, (HEAD + two_days(behind)).encode())]
+    sent = lambda body: client.post("/save-days", content=body, headers={"Content-Type": "multipart/form-data; boundary=xyz"})  # noqa: E731
+    empty = sent(multipart([*pasted, ("file", "days.csv", b"")]))
+    assert empty.status_code == 422 and "Bảng trống" in empty.text
+    whole = multipart([*pasted, ("file", "days.csv", HEAD.encode())])
+    for cut in (whole.index(HEAD.encode(), len(whole) // 2) + 5, len(whole) - 4):
+        assert sent(whole[:cut]).status_code == 422
+    assert log(behind) == []
+    assert sent(multipart([*pasted, ("file", "", b"")])).status_code == 303  # no file selected
+    assert len(log(behind)) == 2
+
+
+def test_the_limit_counts_the_bytes_that_were_sent(behind):
+    text = HEAD + two_days(behind)
+    lines = (entry.MAX_CSV - len(text)) // 2 + 100  # as \n it fits, as \r\n it does not
+    with pytest.raises(entry.Refused, match="KB"):
+        entry.save_csv(behind.cfg, text + "\r\n" * lines, by="lan")
+
+
+# --- Nights that stopped or died ------------------------------------------------------------------------------------
+
+
+def test_a_store_that_stopped_on_its_data_starts_again_once_the_data_is_repaired(desk, monkeypatch):
+    monkeypatch.setenv(development.SETTING, "1")
+    assert run(desk) == ["2019-01-02"]  # 1 January is missing, and one missing day is allowed
+    desk.until("2019-01-02", missing=["2019-01-01"])
+    entry.save(desk.cfg, "2018-12-20", unknown=True, by="lan", reason="unreliable")
+    for _ in range(2):
+        with pytest.raises(Exception, match="thiếu 2 ngày"):
+            run(desk)
+    entry.save(desk.cfg, "2019-01-01", *usual(desk, "2019-01-01"), by="lan")
+    assert flows.bootstrap_flow.fn(desk.cfg, if_empty=True)["last_run_day"] == "2019-01-02"
+    assert run(desk) == ["2019-01-03"]
+
+
+def test_a_changed_past_day_stops_the_night_but_not_the_start_of_the_services(desk):
+    a, b = usual(desk, "2018-12-31")
+    entry.save(desk.cfg, "2018-12-31", a, b + 1, by="lan", reason="typing")
+    releases = desk.state()["releases"]
+    flows.bootstrap_flow.fn(desk.cfg, if_empty=True)
+    assert desk.state()["releases"] == releases
+    with pytest.raises(RuntimeError, match="changed past days"):
+        run(desk)
+
+
+def test_what_is_entered_after_a_night_that_died_is_in_time_for_its_second_attempt(desk):
+    _, source, store = received.upstream(desk.cfg)
+    received.receive(source, received.folder(store) / "received.csv", "2019-01-02", night=True)  # and killed
+    assert not entry.save(desk.cfg, "2019-01-01", *usual(desk, "2019-01-01"), by="lan")["in_time"]
+    assert run(desk) == ["2019-01-02"]
+    assert desk.rows("SELECT * FROM data_versions ORDER BY forecast_date")[-1]["last_data_date"] == "2019-01-01"
+    received.give_up(store)  # the read of a forecast that is out stays
+    with contextlib.closing(received.entry_log(received.folder(store))) as con:
+        assert [r["night"] for r in con.execute("SELECT night FROM reads")] == ["2019-01-01", "2019-01-02"]
+
+
+def test_a_day_entered_for_the_night_after_is_still_known_once_that_read_is_gone(behind):
+    _, source, store = received.upstream(behind.cfg)
+    received.receive(source, received.folder(store) / "received.csv", "2019-01-03", night=True)
+    entry.save_csv(behind.cfg, HEAD + two_days(behind), by="lan")
+    with contextlib.closing(received.entry_log(received.folder(store))) as con:
+        con.execute("DELETE FROM reads WHERE night = '2019-01-03'")
+    with pytest.raises(entry.BadRows, match="đã được ghi đúng như vậy"):
+        entry.save_csv(behind.cfg, HEAD + two_days(behind), by="lan")

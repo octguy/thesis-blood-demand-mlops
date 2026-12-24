@@ -28,6 +28,7 @@ import yaml
 from .. import privacy, sources
 from ..pipeline import _file_sha256
 from ..validate import DataValidationError
+from .store import Store
 
 CONFIRMED = "confirm"  # the action of an entry that only says: the value of this day is right
 
@@ -70,12 +71,13 @@ def entry_log(home: Path) -> sqlite3.Connection:
     return con
 
 
-def latest_entries(con: sqlite3.Connection, night) -> dict[str, tuple]:
-    """{day: (emergency, regular)} from the last entry of each day that the forecast for `night` may use;
-    (None, None) is a day marked unknown. An entry saved after a night read its data is not for that night, also when
+def latest_entries(con: sqlite3.Connection, night=None) -> dict[str, tuple]:
+    """{day: (emergency, regular)} from the last entry of each day that the forecast for `night` may use, or simply the
+    last one; (None, None) is a day marked unknown. An entry saved after a night read its data is not for that night, also when
     the night is run again or the whole history is replayed from the start. A confirmation enters nothing: the day keeps
     coming from the upstream file, or from the entry before it."""
-    rows = con.execute("SELECT * FROM entries WHERE used_from <= ? AND action <> ? ORDER BY id", (str(pd.Timestamp(night).date()), CONFIRMED))
+    rows = con.execute("SELECT * FROM entries WHERE used_from <= ? AND action <> ? ORDER BY id",
+                       ("9999" if night is None else str(pd.Timestamp(night).date()), CONFIRMED))
     return {r["day"]: (r["emergency"], r["regular"]) for r in rows}
 
 
@@ -142,6 +144,29 @@ def merged(source: dict, entries: dict[str, tuple]) -> tuple[bytes, dict[pd.Time
     return header, dict(sorted(rows.items()))
 
 
+def read(source: dict, content: bytes) -> sources.SourceData:
+    """What the loader of the nightly run makes of this content."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "received.csv"
+        path.write_bytes(content)
+        return sources.load({**source, "path": str(path)})
+
+
+def _read_back(source: dict, content: bytes, days: list[pd.Timestamp], entries: dict[str, tuple]) -> None:
+    """The file has no dates: the loader counts them from the weekdays. Refuse a file that it reads as other days."""
+    if (most := source.get("nrows")) and len(days) > most:
+        raise ValueError(f"cấu hình chỉ đọc {most} dòng (source_nrows), tệp sẽ có {len(days)} dòng.")
+    before = [pd.Timestamp(source["start_date"]) - pd.Timedelta(days=1), *days]
+    if gap := next(((a, b) for a, b in zip(before, days) if (b - a).days > 7), None):
+        first, last = (d.strftime("%d/%m/%Y") for d in (gap[0] + pd.Timedelta(days=1), gap[1] - pd.Timedelta(days=1)))
+        raise ValueError(f"không có số từ {first} đến {last}. Tệp chỉ ghi thứ, tháng và năm, nên thiếu từ 7 ngày liền thì các ngày sau "
+                         "bị đọc sai ngày. Nhập ít nhất một ngày ở giữa trước, hoặc nhập cùng một bảng.")
+    units = read(source, content).demand.pivot(index="date", columns="series", values="y")
+    typed = {pd.Timestamp(d): v for d, v in entries.items() if pd.Timestamp(d) in units.index}
+    if list(units.index) != days or any(tuple(units.loc[d, ["platelet_emergency", "platelet_regular"]]) != v for d, v in typed.items()):
+        raise ValueError("đọc lại tệp không ra đúng các ngày và số đã nhập.")
+
+
 def file_until(source: dict, entries: dict[str, tuple], before) -> bytes:
     """The data file as it stands on the evening before `before`: header and the lines of earlier days."""
     header, rows = merged(source, entries)
@@ -149,7 +174,10 @@ def file_until(source: dict, entries: dict[str, tuple], before) -> bytes:
     if not lines:
         raise ValueError(f"The source has no day before {pd.Timestamp(before).date()}")
     end = b"\r\n" if header.endswith(b"\r\n") else b"\n"
-    return header + b"".join(line if line.endswith(b"\n") else line + end for line in lines[:-1]) + lines[-1]
+    content = header + b"".join(line if line.endswith(b"\n") else line + end for line in lines[:-1]) + lines[-1]
+    if entries:  # without them these are the first lines of a file that was read the same way
+        _read_back(source, content, [day for day in rows if day < pd.Timestamp(before)], entries)
+    return content
 
 
 def receive(source: dict, target: Path, before, night: bool = False, restart: bool = False) -> None:
@@ -171,10 +199,34 @@ def receive(source: dict, target: Path, before, night: bool = False, restart: bo
     partial.replace(target)
 
 
-def give_up(store_path: str | Path, night) -> None:
-    """The night stopped without a forecast: it has to read again, so what is entered now is in time for it."""
+def next_night(store_path: str | Path) -> pd.Timestamp | None:
+    """The day of the next forecast. None before the store has been started."""
+    if not Path(store_path).exists():
+        return None
+    store = Store(store_path, readonly=True)
+    try:
+        state = store.get_state()
+    except sqlite3.OperationalError:  # no tables yet
+        state = {}
+    finally:
+        store.conn.close()
+    if state.get("last_run_day"):
+        return pd.Timestamp(state["last_run_day"]) + pd.Timedelta(days=1)
+    return pd.Timestamp(state["ops_start"]) if state else None
+
+
+def give_up(store_path: str | Path) -> None:
+    """The nights that read their data and made no forecast, stopped or killed: they have to read again. What was entered
+    since then for the night after is in time after all. Only while no night runs."""
+    issued = next_night(store_path)
     with contextlib.closing(entry_log(folder(store_path))) as con:
-        con.execute("DELETE FROM reads WHERE night = ?", (str(pd.Timestamp(night).date()),))
+        con.execute("BEGIN IMMEDIATE")
+        for night, last in con.execute("SELECT night, MIN(last_entry) FROM reads WHERE night >= ? GROUP BY night",
+                                       ("" if issued is None else str(issued.date()),)).fetchall():
+            after = str((pd.Timestamp(night) + pd.Timedelta(days=1)).date())
+            con.execute("UPDATE entries SET used_from = ? WHERE id > ? AND used_from = ? AND day < ?", (night, last, after, night))
+            con.execute("DELETE FROM reads WHERE night = ?", (night,))
+        con.execute("COMMIT")
 
 
 # --- 2. What changed since the last night ---------------------------------------------------------------------------
