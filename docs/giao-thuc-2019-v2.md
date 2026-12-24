@@ -73,5 +73,5 @@ Vì vậy thời gian khôi phục của A phụ thuộc trực tiếp vào gi�
 2. **Báo nhầm có giá.** Ngày thật bị dừng thì người xác nhận trong cùng buổi tối, dự báo không đổi, và mỗi lần xác nhận tính là một thao tác thủ công. Áp dụng cho cả lần chạy ở mục 3. Người kiểm tra ở chính sách A gặp cùng ngày đó cũng tính một thao tác xác nhận.
 3. **Người sửa số liệu** nghĩa là đưa dòng của ngày đó về đúng như trong tệp gốc.
 4. **Kiểm tra mỗi ngày** của A làm vào sáng hôm sau, tức sau khi dự báo đã được đưa ra. **Mỗi tuần** là thứ Hai, **mỗi tháng** là ngày 1.
-5. **Sự cố đêm 15:** tiến trình bị ngắt sau khi mô hình đã dự báo nhưng trước khi kết quả được ghi. B và C tự chạy bù ở lượt chạy sau; A chờ người phát hiện không có dự báo.
+5. **Sự cố đêm 15:** tiến trình bị ngắt sau khi mô hình đã dự báo nhưng trước khi kết quả được ghi. Lượt chạy theo lịch của tối hôm sau vẫn diễn ra ở cả ba chính sách. Đo: dự báo cho ngày 16 có được đưa ra trong buổi tối 15 không, các ngày sau có đúng không, và kho dữ liệu có bản ghi dở hay trùng không. Nếu ba chính sách khôi phục như nhau thì ghi đúng như vậy.
 6. **Ngày thiếu thời tiết** (ngày nhập tay): lấy thời tiết của ngày gần nhất có số, như ngày thiếu số liệu ở mục 1, và ghi lại. Trước đây một ngày như vậy làm hệ thống dừng.
