@@ -128,9 +128,17 @@ def fit_trial(job: dict) -> dict:
                       "learned": json.dumps(_learned(model), sort_keys=True)})
 
     forecasts = rolling_origin_quantiles(job["frame"], job["spec"], job["start"], job["refit_days"], job["end"], capture=capture)
+    forecasts = forecasts.astype(float)  # XGBoost answers in 32 bits, which would not survive being stored
     seconds, packed = time.perf_counter() - began, io.BytesIO()
     joblib.dump(models, packed, compress=3)
     return {"forecasts": forecasts, "folds": pd.DataFrame(folds), "models": packed.getvalue(), "seconds": seconds}
+
+
+def read_forecasts(path) -> pd.DataFrame:
+    """Daily forecasts exactly as they were written, to the last digit."""
+    f = pd.read_csv(path, index_col="date", parse_dates=["date"], float_precision="round_trip")
+    f.columns = [float(c) if c != "y_true" else c for c in f.columns]
+    return f
 
 
 def trial_key(job: dict, identity: dict) -> str:
@@ -198,8 +206,7 @@ class Book:
             return None
         with tempfile.TemporaryDirectory() as tmp:
             path = self.client.download_artifacts(runs[0].info.run_id, "forecasts.csv", tmp)
-            f = pd.read_csv(path, index_col="date", parse_dates=["date"])
-        f.columns = [float(c) if c != "y_true" else c for c in f.columns]
+            f = read_forecasts(path)
         return {"forecasts": f, "run_id": runs[0].info.run_id, "seconds": runs[0].data.metrics.get("fit_seconds")}
 
     def _artifacts(self, files: dict[str, str | bytes]):

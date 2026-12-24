@@ -48,6 +48,13 @@ def test_forecasts_do_not_depend_on_the_day_itself_or_later(name):
     assert not np.allclose(before["2017-03-02":], after["2017-03-02":])
 
 
+@pytest.mark.parametrize("name", ["ridge", "xgboost"])
+def test_a_stored_forecast_scores_exactly_as_it_did(name, tmp_path):
+    made = study.fit_trial(job(toy(), name))["forecasts"]
+    made.to_csv(tmp_path / "f.csv", index_label="date")
+    assert study.score(study.read_forecasts(tmp_path / "f.csv"), Q) == study.score(made, Q)
+
+
 def test_locked_settings_are_even_and_use_known_columns():
     assert {np.prod([len(v) for v in m["grid"].values()]) for m in CFG["models"].values()} == {12}
     frame = study.load_frame(CFG)
