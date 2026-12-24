@@ -1,0 +1,70 @@
+# Giao thức so sánh ba chính sách trên năm 2019 (v2)
+
+**Viết ngày 24/12/2026, trước khi có kết quả chọn nhịp huấn luyện lại và kết quả thử ngưỡng.** Đây là bước 4 của [đề xuất đã được giảng viên duyệt](meetings/2026-12-23-de-xuat-thi-nghiem.md). Các giá trị được chọn ở bước 2 và 3 không chép lại ở đây mà đọc từ `reports/thesis_study/2_selected_models.yaml`, `3_selected_cadence.yaml` và `4_selected_thresholds.yaml`. Giao thức được khóa bằng tag `prod2019-protocol-v2` sau khi diễn tập năm 2018 đạt và trước đêm 2019 đầu tiên.
+
+Lần chạy 2019 cũ (`prod2019-protocol-v1`, `prod2019-results-v1`) được giữ nguyên. Lý do chạy lại: mô hình, bộ biến, nhịp huấn luyện lại và chính sách đều đã đổi. **Năm 2019 đã được nhóm xem nhiều lần, nên đây không phải kiểm tra trên dữ liệu chưa từng thấy.**
+
+## 1. Ba chính sách
+
+Cả ba bắt đầu ngày 01/01/2019 với cùng mô hình, cùng bộ biến, cùng thông số, huấn luyện trên cùng dữ liệu đến 31/12/2018, và nhận cùng số liệu vào cùng ngày.
+
+| | A. ML truyền thống | B. MLOps theo lịch | C. MLOps đầy đủ |
+|---|---|---|---|
+| Huấn luyện lại | Không | Mỗi $N$ ngày, tính từ 01/01/2019 | Như B |
+| Bản huấn luyện lại được dùng khi nào | – | Ngay đêm đó, nếu dự báo cho ngày kế tiếp hợp lệ (đủ ba phân vị, hữu hạn, tăng dần) | Như B |
+| Chỉnh khoảng mỗi đêm | Không | Theo kết luận của phép thử 5 | Như B |
+| Kiểm tra dữ liệu, lưu phiên bản DVC, chạy bù | Không | Có | Có |
+| Cảnh báo, so bảy mô hình, shadow, thay mô hình | Không | Không | Theo [giao thức thử ngưỡng](giao-thuc-nguong.md) |
+| Người kiểm tra | Mỗi thứ Hai, theo danh sách ở mục 4 | Chỉ khi hệ thống báo | Chỉ khi hệ thống báo |
+
+Trung bình 7 ngày với khoảng lấy từ sai số quá khứ, huấn luyện lại theo cùng nhịp $N$, được đặt bên cạnh làm mốc.
+
+**Ngày thiếu số liệu.** Tệp gốc thiếu ngày 01/03/2019. Ngày này được điền bằng số của 7 ngày trước để tính các biến trễ, thời tiết lấy của ngày gần nhất có số. Nó không dùng để huấn luyện, không chấm điểm và không được đếm trong các cửa sổ 28 ngày, 56 ngày hay thời gian shadow. Áp dụng như nhau cho cả ba chính sách. Số ngày được chấm là 364.
+
+## 2. Cách chạy
+
+1. **Hai cách tính độc lập.** Vòng lặp hằng đêm thật (`run_day`) chạy từng ngày và chỉ thấy số liệu đến hôm trước. Bản phát lại (`bloodcast.policy`) tính cùng chính sách từ dự báo có sẵn. Hai bên phải khớp từng ngày: cùng mô hình được dùng, cùng ngày cảnh báo, cùng ngày thay, và dự báo lệch không quá 1e-8.
+2. **Diễn tập năm 2018** với cả ba chính sách, rồi đối chiếu với kết quả bước 3. Không khớp thì sửa code, chưa được chạy 2019.
+3. **Rà soát độc lập** code và giao thức trước khi gắn tag.
+4. **Chạy 2019 từ commit sạch, đúng một lần.** Lỗi hạ tầng thì chạy tiếp hoặc chạy lại từ kho trống và ghi lại. Lỗi code thì dừng, ghi lý do, sửa, gắn tag mới và công bố cả hai lần.
+5. Không chỉnh gì theo kết quả 2019.
+
+## 3. Kết quả dự báo
+
+- **Quyết định:** pinball trung bình của ba phân vị, tính trên khoảng người dùng thấy, trên 364 ngày.
+- **So sánh:** C với A là kết quả chính. B với A cho biết giá trị của huấn luyện lại và các phần tự động đi kèm. C với B cho biết giá trị của cảnh báo và thay mô hình. Mỗi phép so có khoảng tin cậy 95% (bootstrap theo cặp, khối 14 ngày, 10.000 lần, kèm khối 7 và 28 ngày).
+- **Kết luận cho mỗi phép so** là một trong ba: tốt hơn rõ ràng, kém hơn rõ ràng, hoặc chưa phân biệt được.
+- **Báo kèm:** pinball trước khi chỉnh khoảng, MAE, bias, độ phủ, số ngày vượt cận trên, kết quả từng tháng; với C, số lần cảnh báo, so sánh, đề xuất, thay, từ chối, và mô hình mới có còn tốt hơn mô hình bị thay trong 90 ngày sau đó không.
+
+## 4. Kết quả vận hành
+
+Phần này đo bằng cách đưa lỗi vào bản sao của dữ liệu, không ảnh hưởng đến lần chạy ở mục 3.
+
+**Năm lỗi dữ liệu,** mỗi lỗi đưa vào ngày 15 của từng tháng năm 2019, tức 12 lần mỗi lỗi, 60 lần mỗi chính sách: thiếu ngày; trùng ngày; số âm; gõ thừa một số 0; ghi 0 thay vì để trống. **Một sự cố:** lượt chạy đêm 15 bị hỏng giữa chừng, 12 lần.
+
+| Chỉ số | Định nghĩa |
+|---|---|
+| Lỗi bị chặn | Hệ thống dừng hoặc loại giá trị hỏng **trước khi** đưa ra dự báo cho ngày kế tiếp |
+| Dự báo đúng | Trùng với dự báo của lần chạy không có lỗi, lệch không quá 1e-8 |
+| Thời gian khôi phục | Số ngày từ dự báo sai hoặc thiếu đầu tiên đến khi dự báo đúng trở lại |
+| Thao tác thủ công | Mỗi lần kiểm tra, mỗi lần sửa số liệu, mỗi lần chạy lại bằng tay tính là một |
+| Chi phí | Số lần huấn luyện và thời gian máy tính, đo trên cùng một máy, một tiến trình |
+
+**Giả định về người.** Người phát hiện lỗi thì sửa số liệu và chạy lại trong cùng ngày, như nhau ở mọi chính sách. Khác biệt duy nhất là **khi nào họ biết**:
+
+- Chính sách A: ở lần kiểm tra kế tiếp. Tính cho kiểm tra mỗi ngày, mỗi tuần và mỗi tháng; mỗi tuần là kết quả chính. Danh sách kiểm tra gồm: có dự báo cho ngày mai không, số ngày trong tệp có liên tục và không trùng không, có số âm không, có ngày nào bằng 0 hoặc cao gấp ba lần mức thường gặp không.
+- Chính sách B và C: ngay đêm đó nếu hệ thống dừng hoặc báo. Lỗi hệ thống không nhận ra thì **không được tính là đã khôi phục**, và ghi rõ là không phát hiện. Trường hợp này được báo thêm với giả định có người kiểm tra mỗi tuần theo cùng danh sách.
+
+Vì vậy thời gian khôi phục của A phụ thuộc trực tiếp vào giả định về lịch kiểm tra. Báo cáo phải nêu điều này cạnh con số.
+
+## 5. Điều cần nói rõ khi báo cáo
+
+- Năm 2019 đã được xem trước. Chính sách A là quy trình do nhóm mô tả, không phải quan sát tại bệnh viện.
+- Mỗi năm chỉ có vài lần cảnh báo, nên phép so C với B có thể không đủ để kết luận.
+- Lỗi do nhóm đặt ra. Kết quả cho biết hệ thống xử lý được loại lỗi nào, không cho biết lỗi đó xảy ra bao nhiêu lần trong thực tế.
+- Dữ liệu của một bệnh viện; không suy ra được cho bệnh viện khác.
+- Kết quả được báo cáo nguyên như vậy, dù tốt hay xấu cho MLOps.
+
+## Thay đổi
+
+Chưa có.
