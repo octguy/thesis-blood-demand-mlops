@@ -24,7 +24,7 @@ it, and its number as `value` when it is one. The check fails when the file no l
 cannot find constants that nobody listed.
 Numbers that only a sealed configuration still holds stand under `sealed:`, named "<file>: <path>", with `value`, `result` (one
 sentence: what came out when it was compared) and `source` {file, row}. The number must still be the one in that file, and no
-checked setting may read it any more (`PARTS`). They are counted by themselves and are never open.
+checked file may hold it under the same name. They are counted by themselves and are never open.
 A list whose numbers rest on different evidence has `parts`: one entry for each group of `values`, which together are the list.
 """
 
@@ -41,11 +41,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "configs/public/decisions.yaml"
-CONFIGS = ("thesis_study.yaml", "threshold_study.yaml", "basis_study.yaml", "policy_study.yaml", "extra_basis_study.yaml", "ops_zenodo_prod2019.yaml")
-# Of this file the new policies take only the `monitoring` block, with their own window and upper_misses in the place of the
-# ones given there (resolve and write_config in tools/run_policy_study.py). The rest belongs to the sealed run of 2019.
-PARTS = {"ops_zenodo_prod2019.yaml": ("monitoring.psi_window_days", "monitoring.psi_bins", "monitoring.psi_reference_days", "monitoring.psi_every_days", "monitoring.rules.score_ratio_warning",
-                                      "monitoring.rules.coverage_drop", "monitoring.rules.psi_warning", "monitoring.rules.psi_critical", "monitoring.rules.lower_misses")}
+CONFIGS = ("thesis_study.yaml", "threshold_study.yaml", "basis_study.yaml", "policy_study.yaml", "extra_basis_study.yaml")
 EXTRA_NAMES = {"fill_from_days_before": "missing_day_fill", "missing_day.options": "missing_day_fill", "schedule_start.offset_days": "schedule_start", "features.lags": "lag_1", "missing_day.median_of": "missing_day_median_of", "missing_day.score_days": "missing_day_score_days", "equal weights of the three quantiles": "quantile_weights"}
 SEALED = "sealed"  # the section of the registry for values that only a finished run used
 CODE = "code"  # the section of the registry for constants that are in no settings file
@@ -165,10 +161,15 @@ def sealed_problems(name: str, entry: dict, every: dict, root: Path) -> list[str
     except (OSError, KeyError, IndexError, TypeError, ValueError):
         return [f"{where} is not in that file"]
     if path in every.get(file, {}):
-        return [f"{where} is still read by the new policies"]
+        return [f"{where} is still a setting of a checked file"]
     if entry.get("value") != there:
         return [f"{where} = {there}, but {entry.get('value')} was compared"]
-    return missing_rows(where, entry, root) if str(entry.get("result") or "").strip() else [f"{where} does not say what came out"]
+    if not str(entry.get("result") or "").strip():
+        return [f"{where} does not say what came out"]
+    named = {s["row"].get("value") for s in result_files(entry) if isinstance(s, dict) and s.get("row")}
+    if path.startswith("monitoring.rules.") and (other := named - extra_names(path)):
+        return [f"{where}: the rows named compare {', '.join(sorted(map(str, other)))}"]
+    return missing_rows(where, entry, root)
 
 
 def extra_names(path: str) -> set[str]:
@@ -291,9 +292,7 @@ def load(path: Path) -> dict:
 
 
 def settings(name: str) -> dict:
-    """The settings of one file, without the numbers that only the sealed run of 2019 used."""
-    doc = load(REGISTRY.parent / name)
-    return {path: dig(doc, path) for path in PARTS[name]} if name in PARTS else doc
+    return load(REGISTRY.parent / name)
 
 
 def main(argv=None) -> int:

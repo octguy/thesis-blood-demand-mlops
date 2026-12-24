@@ -139,7 +139,7 @@ def happened(ctx, *names):
 def served(ctx):
     """One row per night: the model in use, whether the alert was open, and the raw and shown quantiles."""
     f = pd.DataFrame(ctx.store.query("SELECT * FROM forecasts WHERE role = 'champion' ORDER BY target_date"))
-    models = {d["version"]: d["model"] for _, _, d in happened(ctx, "train")}
+    models = {d["version"]: d.get("model") for _, _, d in happened(ctx, "train")}
     alerts = [any(a["rule"] == "upper_misses" for a in json.loads(r["incidents"])) for r in ctx.store.query("SELECT incidents FROM incident_history ORDER BY forecast_date")]
     shown = [f[f"served_{b}"].fillna(f[b]) for b in ("lower", "upper")]
     return pd.DataFrame({"model": f["model_version"].map(models).to_numpy(), "alert_open": alerts, "raw_lower": f["lower"], "raw_median": f["forecast"], "raw_upper": f["upper"],

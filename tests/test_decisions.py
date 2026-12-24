@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -83,7 +84,6 @@ def test_a_seed_rests_on_the_table_of_the_seeds():
     ("thesis_study.yaml", "models.hist_gbdt.base.params.min_samples_leaf", {"value": "lightgbm_min_child_samples"}),
     ("thesis_study.yaml", "models.xgboost.grid.max_leaves", {"value": "lightgbm_num_leaves", "option": "num_leaves=7"}),
     ("policy_study.yaml", "fill_from_days_before", {"value": "missing_day"}),
-    ("ops_zenodo_prod2019.yaml", "monitoring.rules.psi_warning", {"value": "alert_psi_critical"}),
     ("code", "equal weights of the three quantiles", {"value": "schedule_start"}),
 ])
 def test_a_row_about_another_value_of_the_extra_study_is_no_basis(tmp_path, file, path, row):
@@ -95,12 +95,6 @@ def test_a_row_about_another_value_of_the_extra_study_is_no_basis(tmp_path, file
     table.parent.mkdir(parents=True)
     table.write_text(",".join(entry["source"]["row"]) + "\n" + ",".join(f'"{x}"' for x in entry["source"]["row"].values()) + "\n")
     assert decisions.basis_problems(f"{file}: {path}", entry, False, tmp_path) == [f"{file}: {path}: the rows named compare {row['value']}"]
-
-
-def test_the_level_of_an_alert_is_the_one_that_was_compared():
-    configs, registry = real()
-    configs["ops_zenodo_prod2019.yaml"]["monitoring.rules.lower_misses"] = registry["ops_zenodo_prod2019.yaml"]["monitoring.rules.lower_misses"]["value"] = 5
-    assert decisions.problems(configs, registry) == ["ops_zenodo_prod2019.yaml: monitoring.rules.lower_misses: the rows named are about [6], not about 5"]
 
 
 def test_no_effect_may_rest_on_a_test_that_exists(tmp_path):
@@ -199,31 +193,23 @@ def test_a_list_needs_a_chosen_value_that_is_not_at_its_end(tmp_path):
     assert "cannot be found" in decisions.problems(SETTINGS, registry, root=tmp_path)[0]
 
 
-def test_the_new_policies_read_exactly_the_checked_numbers_of_the_old_configuration(tmp_path):
-    """Change one number of the file at a time and see whether the configuration that a policy runs with changes."""
+def test_the_new_policies_hold_none_of_the_sealed_numbers(tmp_path):
     import inspect
 
     import run_policy_study as tool
 
-    name = "ops_zenodo_prod2019.yaml"
-    assert inspect.getsource(tool.resolve).count('plan["other_alerts_from"])["monitoring"]') == 1  # nothing else of the file is taken
-    old = decisions.load(decisions.REGISTRY.parent / name)
-    fixed = {"features": {}, **dict.fromkeys(("source_rows", "quantiles", "holidays_file", "source", "target_series", "calibration_days", "calibration_gamma", "max_missing_days"), 1), "policies": {"C": "pool", "B": "scheduled"}, "specs": {"m": {"name": "m"}}, "starting_model": "m",
-             "warm_up_days": 5, "start": "2018-01-01", "end": "2018-12-31", "alert_level": 3, "miss_window_days": 19, **dict.fromkeys(("cadence_days", "comparison_days", "recheck_days", "shadow_days", "margin_percent"), 2)}
-    made = lambda doc: [tool.write_config(tmp_path / "x", p, {**fixed, "other_alerts": doc["monitoring"]}).read_text() for p in "BC"]  # noqa: E731
-    before, read = made(old), set()
-    for path in decisions.numbers(old):
-        doc = copy.deepcopy(old)
-        *parents, last = path.split(".")
-        (decisions.dig(doc, ".".join(parents)) if parents else doc)[last] = 12345
-        if made(doc) != before:
-            read.add(path)
-    assert read == set(decisions.PARTS[name]) == set(decisions.load(decisions.REGISTRY).get(name) or {})
+    sealed = {name.partition(": ")[2] for name in decisions.load(decisions.REGISTRY)[decisions.SEALED]}
+    assert sealed and "ops_zenodo" not in inspect.getsource(tool)
+    fixed = {"features": {}, **dict.fromkeys(("source_rows", "quantiles", "holidays_file", "target_series", "calibration_days", "calibration_gamma"), 1), "source": {}, "policies": {"C": "pool", "B": "scheduled"}, "specs": {"m": {"name": "m"}}, "starting_model": "m",
+             "warm_up_days": 5, "start": "2018-01-01", "end": "2018-12-31", "alert_level": 3, "miss_window_days": 19, **dict.fromkeys(("cadence_days", "comparison_days", "recheck_days", "shadow_days", "margin_percent", "extreme_value_ratio"), 2)}
+    for policy in "BC":
+        written = yaml.safe_load(tool.write_config(tmp_path / "x", policy, fixed).read_text())
+        assert written["monitoring"]["window_days"] == 19 and not sealed & set(decisions.numbers(written))
 
 
 def test_a_sealed_number_is_the_one_that_was_compared_and_is_read_by_nothing_new(tmp_path):
     (tmp_path / "configs/public").mkdir(parents=True)
-    (tmp_path / "configs/public/old.yaml").write_text("rules: {limit: 6}\n")
+    (tmp_path / "configs/public/old.yaml").write_text("rules: {limit: 6}\nmonitoring: {rules: {limit: 6}}\n")
     (tmp_path / "made.csv").write_text("value,role\nalert_limit,decision\n")
     entry = {"value": 6, "result": "It was dropped.", "source": {"file": "made.csv", "row": {"value": "alert_limit"}}}
     find = lambda name="old.yaml: rules.limit", settings=SETTINGS, listed=LISTED, **changed: decisions.problems(settings, {**listed, "sealed": {name: {**entry, **changed}}}, root=tmp_path)  # noqa: E731
@@ -232,8 +218,11 @@ def test_a_sealed_number_is_the_one_that_was_compared_and_is_read_by_nothing_new
     assert find(value=5) == ["sealed: old.yaml: rules.limit = 6, but 5 was compared"]
     assert find(result=" ") == ["sealed: old.yaml: rules.limit does not say what came out"]
     assert len(find(source={"file": "made.csv", "row": {"value": "alert_other"}})) == len(find(source=None)) == 1
+    (tmp_path / "made.csv").write_text("value,role\nalert_limit,decision\nalert_other,decision\n")
+    assert find("old.yaml: monitoring.rules.limit", source={"file": "made.csv", "row": {"value": "alert_other"}}) == ["sealed: old.yaml: monitoring.rules.limit: the rows named compare alert_other"]
+    assert find("old.yaml: monitoring.rules.limit") == []
     assert find("old.yaml: rules.gone") == ["sealed: old.yaml: rules.gone is not in that file"]
-    assert find(settings={**SETTINGS, "old.yaml": {"rules": {"limit": 6}}}, listed={**LISTED, "old.yaml": {"rules.limit": OPEN}}) == ["sealed: old.yaml: rules.limit is still read by the new policies"]
+    assert find(settings={**SETTINGS, "old.yaml": {"rules": {"limit": 6}}}, listed={**LISTED, "old.yaml": {"rules.limit": OPEN}}) == ["sealed: old.yaml: rules.limit is still a setting of a checked file"]
 
 
 def test_a_constant_in_the_code_must_still_be_defined(tmp_path):

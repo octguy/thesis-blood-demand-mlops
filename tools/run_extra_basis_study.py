@@ -51,6 +51,7 @@ from bloodcast.ops import daily, monitor, scoring
 study, thresholds, NONE = basis.study, basis.thresholds, basis.NONE
 CONFIG = ROOT / "configs/public/extra_basis_study.yaml"
 PLAN = ROOT / "configs/public/policy_study.yaml"
+OTHER_ALERTS = ROOT / "configs/public/ops_zenodo_prod2019.yaml"  # the other alerts were compared with the levels of the sealed run
 PROTOCOL = ROOT / "docs/giao-thuc-can-cu-bo-sung.md"
 OUT = basis.OUT
 CODE = [*thresholds.POLICY_CODE, Path(basis.__file__).resolve(), Path(monitor.__file__), Path(scoring.__file__), Path(__file__).resolve()]
@@ -1006,7 +1007,7 @@ def main():
         if study.git("status", "--porcelain", "--", str(protocol)):
             raise SystemExit(f"Commit {protocol.name} before running")
     cfg, rules, basis_rules, extra, plan = (yaml.safe_load(p.read_text(encoding="utf-8")) for p in (study.CONFIG, thresholds.CONFIG, basis.CONFIG, CONFIG, PLAN))
-    monitoring, holidays = yaml.safe_load((ROOT / plan["other_alerts_from"]).read_text(encoding="utf-8"))["monitoring"], study.file_hash(study.HOLIDAYS)
+    monitoring, holidays = yaml.safe_load(OTHER_ALERTS.read_text(encoding="utf-8"))["monitoring"], study.file_hash(study.HOLIDAYS)
     identity = {"commit": commit, **study.data_version(), "code_sha256": study.code_version(), "settings_sha256": study.file_hash(study.CONFIG), "holidays_sha256": holidays, "features": {**cfg["features"], "holidays": holidays},
                 "threshold_settings_sha256": study.file_hash(thresholds.CONFIG), "basis_settings_sha256": study.file_hash(basis.CONFIG), "extra_settings_sha256": study.file_hash(CONFIG), "policy_sha256": code_version()}
     book, began = ExtraBook(args.tracking_uri, f"{cfg['experiment_prefix']}-{basis.EXPERIMENT}", identity, cfg, None), time.perf_counter()
