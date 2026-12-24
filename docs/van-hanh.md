@@ -134,9 +134,10 @@ Lệnh hỏi mật khẩu (chỉ lưu mã băm trong `.env.demo`) và in địa 
 |---|---|
 | Ngày mới hoặc ngày còn thiếu | Lưu, tạo phiên bản DVC, báo có kịp dự báo tiếp theo không |
 | "Chưa biết" | Lưu là ngày thiếu, **khác** với số 0; quá `max_missing_days` thì đêm sau dừng, trang báo trước |
-| Số khác thường | Hỏi xác nhận, đúng khi đêm sẽ dừng vì số đó: tổng bằng 0, hoặc cao hơn `extreme_value_ratio` lần mức nền. Chỉ có với chính sách B và C; cấu hình không có `policy` thì không hỏi |
-| Số đã có làm đêm dừng | Trang hiện số đó với nút **Số này đúng**. Bấm là xong, không phải nhập lại |
+| Số khác thường | Hỏi xác nhận với mọi cấu hình và mọi ngày được nhập hay sửa: tổng bằng 0, hoặc cao hơn `extreme_value_ratio` lần mức nền. Cấu hình không ghi tỉ lệ này thì lấy số đã chọn trong `reports/thesis_study/basis/verdicts.yaml`. Chỉ với chính sách B và C, số chưa xác nhận của ngày mới nhất mới làm đêm dừng |
+| Số đã có làm đêm dừng (chính sách B, C) | Trang hiện số đó với nút **Số này đúng**. Bấm là xong, không phải nhập lại |
 | Sửa một ngày đã có | Phải chọn lý do; giá trị cũ được giữ trong nhật ký |
+| Ngày mà tệp nguồn chỉ có một trong hai số | Tính là ngày chưa có số liệu. Nhập đủ hai số, không cần lý do; số đã có được ghi trong nhật ký |
 | Ngày tương lai, số âm, không phải số nguyên, trùng ngày | Từ chối |
 | Nhiều ngày một lần (dán hoặc chọn tệp CSV) | Kiểm tra từng dòng như trên. Có dòng sai thì không lưu dòng nào và nêu số dòng, lý do. Các dòng khác thường được liệt kê rồi xác nhận chung một lần |
 
@@ -153,10 +154,11 @@ Mỗi lần lưu ghi lại ai, lúc nào, số cũ, số mới, lý do và phiê
 
 - **Dự báo đã phát hành không bao giờ đổi.** Nếu lượt chạy đêm đã đọc dữ liệu, số vừa nhập dành cho đêm sau và trang ghi "KHÔNG KỊP".
 - **Sửa một ngày mà đêm trước đã dùng** là đổi dữ liệu quá khứ: đêm sau dừng cho đến khi kỹ sư chấp nhận bằng `./demo up --release "lý do"`.
-- **Một lần xác nhận** chỉ dùng cho đúng người đó và đúng các số đang hiện. Nếu có ai lưu gì khác trước đó, trang hỏi lại. Số đã xác nhận trên trang thì đêm không hỏi nữa.
+- **Một lần xác nhận** chỉ dùng cho đúng người đó và đúng các số đang hiện. Nếu có ai lưu gì khác trước đó, trang hỏi lại, kể cả khi số đó không còn khác thường. Số đã xác nhận trên trang thì đêm không hỏi nữa.
 - **Sửa một ngày thành "chưa biết"** thì ngày đó không còn trong sai số và số ngày đã đối chiếu, tính từ đêm sau. Cảnh báo cũ và nhật ký giữ nguyên.
 - **Thiếu từ 7 ngày liền:** tệp nguồn không ghi ngày, nên các ngày sau khoảng trống sẽ bị đọc sai ngày. Trang từ chối và nêu khoảng còn thiếu. Nhập ít nhất một ngày ở giữa trước, hoặc nhập cả khoảng trong một bảng.
-- **Đêm đã dừng hoặc bị ngắt giữa chừng:** nhập hoặc sửa số rồi chạy lại. Số nhập sau khi đêm đó đọc dữ liệu vẫn được dùng cho lần chạy lại.
+- **Đêm đã dừng hoặc bị ngắt giữa chừng:** nhập hoặc sửa số rồi chạy lại. Số nhập sau khi đêm đó đọc dữ liệu vẫn được dùng cho lần chạy lại. Nhật ký thêm một dòng về lần khôi phục (bảng `recoveries`), các dòng cũ giữ nguyên.
+- **Mỗi lúc chỉ một lượt chạy đêm** cho một kho (khóa `<kho>-data/night.lock`). Lượt thứ hai bị từ chối. Dịch vụ khởi động lại, tạm dừng hay quay về trong lúc đó không động đến dữ liệu lượt đang chạy đã đọc.
 - **Tải tệp lên** mà tệp trống hoặc bị đứt giữa chừng thì không lưu gì, kể cả bảng đang dán.
 - Số nhập tay được ưu tiên hơn tệp nguồn. Nếu tệp nguồn về sau có thêm thông tin cho ngày đó (ví dụ thời tiết), ngày đó được tính là đã đổi.
 

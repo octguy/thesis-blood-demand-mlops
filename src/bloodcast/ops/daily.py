@@ -221,22 +221,17 @@ def sync_run_outcomes(ctx: Context, versions) -> None:
 
         tags = {"outcome_as_of": state["last_run_day"] or state["ops_start"]}
         metrics = {}
-        served = ctx.store.query(
-            """SELECT MIN(date) AS first, MAX(date) AS last, COUNT(*) AS days,
-                      AVG(score) AS pinball,
-                      AVG(COALESCE(served_covered, covered)) AS coverage
-               FROM monitoring WHERE actual IS NOT NULL AND model_version=?""",
-            (version,),
-        )[0]
-        if served["days"]:
-            metrics.update({
-                f"replay_champion_{key}": served[key]
-                for key in ("days", "pinball", "coverage")
-            })
-            # The reported error: also days whose value came late, and corrected values (store.reported_days).
-            errors = [r["abs_error"] for r in reported_days(ctx.store) if r["model_version"] == version]
-            metrics.update(replay_champion_mae=np.mean(errors), replay_champion_mae_days=len(errors))
-            tags.update(replay_champion_start=served["first"], replay_champion_end=served["last"])
+        # Counts, dates and errors are of the same days: also those whose value came late, none that was withdrawn. A late
+        # day has no pinball score and no coverage.
+        served = [r for r in reported_days(ctx.store) if r["model_version"] == version]
+        if served:
+            metrics.update(replay_champion_days=len(served), replay_champion_mae=np.mean([r["abs_error"] for r in served]),
+                           replay_champion_mae_days=len(served))
+            tags.update(replay_champion_start=served[0]["date"], replay_champion_end=served[-1]["date"])
+            if on_time := [r for r in served if r["score"] is not None]:
+                metrics.update(
+                    replay_champion_pinball=np.mean([r["score"] for r in on_time]),
+                    replay_champion_coverage=np.mean([r["covered"] if r["served_covered"] is None else r["served_covered"] for r in on_time]))
 
         elif version == state["champion"]:
             # The seed run can have observations from a previous replay. Retain their dates.
@@ -281,7 +276,7 @@ def sync_run_outcomes(ctx: Context, versions) -> None:
         if active:
             status = "shadow"
         elif version == state["champion"]:
-            status = "champion" if served["days"] else "champion_awaiting_actuals"
+            status = "champion" if served else "champion_awaiting_actuals"
         else:
             restored = ctx.store.query(
                 """SELECT 1 FROM model_events WHERE event='rollback'
@@ -495,12 +490,7 @@ def load_context(
     pcfg = _resolve_config(
         yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))
     )
-    if (source_nrows := ops.get("source_nrows")) is not None:
-        source = pcfg["source"]
-        if source["name"] != "zenodo_platelet" or type(source_nrows) is not int or source_nrows < 1:
-            raise ValueError("source_nrows requires a positive Zenodo row count")
-        source["nrows"] = min(source.get("nrows") or source_nrows, source_nrows)
-
+    received.limit_rows(ops, pcfg["source"])
     if ops.get("policy"):
         policies.check_features(ops, pcfg)
     if source_path is not None:

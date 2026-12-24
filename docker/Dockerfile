@@ -46,6 +46,7 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY src ./src
 COPY configs ./configs
+COPY reports/thesis_study/basis/verdicts.yaml ./reports/thesis_study/basis/
 COPY tools/init_demo_env.py tools/check_demo.py tools/track_zenodo.py tools/run_development_studies.py \
      tools/verify_production.py tools/reproduce_run.py tools/evaluate_production.py tools/make_bundle.py \
      tools/compare_servers.py tools/restore_night.py ./tools/
