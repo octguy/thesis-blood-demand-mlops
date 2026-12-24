@@ -149,11 +149,16 @@ def _demand_frame(data, target: str, features: dict, through=None):
     return total, set(imputed) | set(data.unscored), build_features(history, data.exog, features)
 
 
+def _allowed_gaps(ops: dict, pcfg: dict) -> int | None:
+    """Policies have no number of days that may be missing: they fill every gap (A) or ask about each one (B, C)."""
+    return None if ops.get("policy") else pcfg.get("validation", {}).get("max_missing_days", 0)
+
+
 def _wait_no_longer(ctx: Context, T) -> None:
     """The latest days have not arrived: treat them like any other missing day, within the allowed number."""
     yesterday = T - pd.Timedelta(days=1)
     try:
-        validate(ctx.data, [ctx.target], ctx.pcfg.get("validation", {}).get("max_missing_days", 0), through=yesterday,
+        validate(ctx.data, [ctx.target], _allowed_gaps(ctx.ops, ctx.pcfg), through=yesterday,
                  exog_used=bool(ctx.pcfg["features"].get("exogenous")), exog_filled=bool(ctx.ops.get("policy")))
     except DataValidationError as exc:
         raise DataValidationError(f"Đêm {T.date()}: {exc}") from exc
@@ -518,7 +523,7 @@ def load_context(
     check_tracking_uri(tracking_uri, pcfg["source"], *configs)
     data = sources.load(pcfg["source"])
     target = ops["target_series"]
-    validate(data, [target], pcfg.get("validation", {}).get("max_missing_days", 0),
+    validate(data, [target], _allowed_gaps(ops, pcfg),
              exog_used=bool(pcfg["features"].get("exogenous")), exog_filled=bool(ops.get("policy")))
     # Feature của ngày T chỉ dùng dữ liệu trước T, nên tính một lần cho cả chuỗi là tương đương
     # với tính lại mỗi đêm (đã kiểm chứng bằng tests/test_features.py).
@@ -993,7 +998,7 @@ def _run_day(ctx: Context, T) -> dict:
     if ctx.ops.get("policy"):  # before anything is scored, fitted or forecast
         from . import policies
 
-        confirmed = policies.look_at_newest(ctx, T)
+        confirmed = policies.look_at_data(ctx, T)
     total, scorer, store, registry = ctx.total, ctx.scorer, ctx.store, ctx.registry
     mon, rt = ctx.ops["monitoring"], ctx.ops.get("retraining")
     if ctx.ops.get("policy"):  # steps 3 and 4 below stay idle, policies.step decides instead

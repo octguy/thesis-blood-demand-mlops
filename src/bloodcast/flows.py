@@ -66,13 +66,17 @@ from .tracking import environment_snapshot, prune_inference_traces
 
 
 @task(cache_policy=NO_CACHE)
-def _load(config: str, reset: bool = False, before=None):
-    """`before`: with `daily_feed: true`, first bring in every day before this one. Without it, use what is there."""
+def _load(config: str, reset: bool = False, before=None, arrived=None):
+    """`before`: with `daily_feed: true`, first bring in every day before this one. Without it, use what is there.
+    `arrived`: the newest day that can be in the file by now. Policies B and C stop on a later row. Not known in a
+    replay, whose file already holds the whole year."""
     ops = yaml.safe_load(Path(config).read_text(encoding="utf-8"))
     if not ops.get("daily_feed"):
         return load_context(config, reset=reset)
     ops, source, store = received.upstream(config)
     path = received.folder(store) / "received.csv"
+    if arrived is not None and received.asks(ops):
+        received.refuse_later(source, arrived)
     if before is not None or not path.exists():
         received.receive(source, path, ops["simulation"]["start"] if before is None else before,
                          night=before is not None and not reset, restart=reset)
@@ -385,7 +389,7 @@ def nightly_flow(
         if fed:
             ctx.store.close()
             try:
-                ctx = _load(config, before=d)
+                ctx = _load(config, before=d, arrived=pd.Timestamp(until) - pd.Timedelta(days=1) if mode == "live" else None)
                 _release_gate(ctx, ctx.store.get_state(), config)
                 results.append(night(ctx, str(d.date())))
             except Exception:

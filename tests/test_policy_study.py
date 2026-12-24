@@ -141,7 +141,7 @@ def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
     monkeypatch.setattr("mlflow.utils.environment._infer_requirements", lambda *a, **k: ["mlflow"])
     from bloodcast.ops import received
 
-    monkeypatch.setattr(received, "add_version", lambda home, path, sha256: {"dvc_md5": sha256[:32], "size": 1, "sha256": sha256, "file": "received.csv"})
+    monkeypatch.setattr(received, "add_version", lambda home, path, sha256, cache=None: {"dvc_md5": sha256[:32], "size": 1, "sha256": sha256, "file": "received.csv"})
     for name in tool.OVERRIDES:
         monkeypatch.delenv(name, raising=False)
     y = demand(16)
@@ -160,7 +160,7 @@ def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
     return out, {
         "year": 2018, "chosen_on_year": 2019, "start": str(START.date()), "end": str(last.date()), "source_rows": raw_rows, "warm_up_days": 20, "starting_model": "weekly", "cadence_days": 6,
         "alert_level": 2, "extreme_value_ratio": 2.1, "miss_window_days": 4, "comparison_days": 5, "recheck_days": 5, "shadow_days": 3, "margin_percent": 1, "calibration_days": 12, "calibration_gamma": 0.0,
-        "policies": PLAN["policies"], "comparisons": PLAN["comparisons"], "agreement_tolerance": 1e-8, "max_missing_days": 1, "fill_from_days_before": 7, "still_better_days": 5,
+        "policies": PLAN["policies"], "comparisons": PLAN["comparisons"], "agreement_tolerance": 1e-8, "fill_from_days_before": 7, "still_better_days": 5,
         "bootstrap": {"block_days": 3, "sensitivity_block_days": [2, 4], "draws": 50, "seed": 1}, "quantiles": [0.1, 0.5, 0.9], "average_lookback_days": None,
         "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], **LEVELS}, "holidays_file": str(tmp_path / "holidays.yaml"),
         "source": {"name": "zenodo_platelet", "path": str(tmp_path / "data.csv"), "start_date": str(FIRST.date())}, "target_series": "platelet_total",
@@ -191,6 +191,8 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     confirmed = [(p, str(d.date())) for p, d in zip(events["policy"], events["date"])]
     # The person confirms each real value that stops B or C, and the night runs again. Nothing stops A.
     assert len(twice) == 3 * 16 and sorted(twice[twice == 2].index) == sorted(confirmed) and twice.max() == 2
+    gap = events[events["details"].map(lambda d: json.loads(d)["value"] is None)]  # day 3 has no row: its night is that of day 4
+    assert gap[["policy", "date"]].values.tolist() == [["B", day(4)], ["C", day(4)]]
     assert {p for p, _ in confirmed} == {"B", "C"} and ("B", str(day(12).date())) in confirmed and ("C", str(day(3).date())) in confirmed
     assert results["metrics"].set_index("policy").loc[["A", "B", "C"], "confirmations"].tolist() == [len(confirmed) / 2] * 3
 

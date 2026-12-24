@@ -10,8 +10,10 @@ configuration only: the block above, `monitoring` (window and level of the alert
 `initial_validation`, which is the warm-up: its first day starts the refit calendar used before operation begins.
 A missing number is an error, never a default.
 
-Before anything else, a night of `scheduled` or `pool` looks at the newest day the way the person's checklist does (changes
-1, 2 and 6 at the end of the protocol). Demand of 0, or above `extreme_value_ratio` times the usual level of the days
+Before anything else, a night of `scheduled` or `pool` looks at the data the way the person's checklist does (changes 1, 2,
+6 and 11 to 13 at the end of the protocol). A day without a number stops the night, however old it is, until the number
+arrives or a person marks the day as unknown (ops/entry.py); only then is it filled. A row for a day that cannot have
+arrived yet stops it too (received.refuse_later). Demand of 0, or above `extreme_value_ratio` times the usual level of the days
 before it, stops the night until a person corrects the number or confirms it (ops/entry.py). The usual level is the
 `level_window` of the features. Weather that a day lacks is taken from the last day that has it, and recorded.
 
@@ -84,7 +86,7 @@ def check(ops: dict, start=None) -> None:
 
 
 def check_features(ops: dict, pcfg: dict) -> None:
-    if "extreme_value_ratio" in NUMBERS[ops["policy"]["kind"]] and not pcfg["features"].get("level_window"):
+    if received.asks(ops) and not pcfg["features"].get("level_window"):
         raise ValueError("Missing in the pipeline configuration: features.level_window, the usual level the newest day is held against")
 
 
@@ -101,17 +103,46 @@ class InvalidForecast(DataValidationError):
     """A model in use answered with something that is no forecast. The night stops and nothing of it is kept."""
 
 
+class UnknownDays(DataValidationError):
+    """Days up to yesterday have no number, and nobody has said that it is unknown. No forecast was made."""
+
+    def __init__(self, days: list[pd.Timestamp]):
+        self.days = days
+        super().__init__(f"Chưa có số liệu và chưa ai xác nhận: {', '.join(str(d.date()) for d in days)}. Nhập số nếu có; nếu chưa có thì ghi "
+                         "\"chưa biết\" cho từng ngày: python -m bloodcast.ops.entry add --config CONFIG --day NGÀY --unknown --by NAME")
+
+
 def unusual(value: float, level: float, ratio: float) -> bool:
     return value == 0 or value > ratio * level
 
 
+def look_at_data(ctx, T) -> list[dict]:
+    """Stop the night if a person has to look at the data first. Returns what they have confirmed for this night."""
+    if not received.asks(ctx.ops):
+        return []
+    return [*look_for_gaps(ctx, T), *filter(None, [look_at_newest(ctx, T)])]
+
+
+def look_for_gaps(ctx, T) -> list[dict]:
+    """Stop if a day before T has no number and is not marked as unknown. Returns the marks no earlier night has used."""
+    demand = ctx.data.demand[ctx.data.demand["series"] == ctx.target]
+    known = set(demand.loc[demand["y"].notna(), "date"])
+    absent = [d for d in pd.date_range(demand["date"].min(), T - pd.Timedelta(days=1)) if d not in known]
+    if not absent:
+        return []
+    marks = received.marked_unknown(ctx.store.path, T)
+    if unmarked := [d for d in absent if str(d.date()) not in marks]:
+        raise UnknownDays(unmarked)
+    used = {(e["day"], e["at"]) for e in (json.loads(r["details"]) for r in ctx.store.query("SELECT details FROM model_events WHERE event = 'value_confirmed'"))}
+    said = [marks[str(d.date())] for d in absent]
+    return [{"day": m["day"], "value": None, "level": None, "ratio": None, "by": m["entered_by"], "at": m["entered_at"]} for m in said if (m["day"], m["entered_at"]) not in used]
+
+
 def look_at_newest(ctx, T) -> dict | None:
-    """Stop the night if yesterday's value is unusual and nobody confirmed it. Returns what the confirmation was about."""
-    if "extreme_value_ratio" not in NUMBERS[ctx.ops["policy"]["kind"]]:
-        return None
+    """Stop if yesterday's value is unusual and nobody confirmed it. Returns what the confirmation was about."""
     day, ratio = T - pd.Timedelta(days=1), ctx.ops["policy"]["extreme_value_ratio"]
     if day in ctx.imputed:
-        return None  # no value came
+        return None  # no value came, and look_for_gaps has asked about that
     value, level = float(ctx.total[day]), float(ctx.frame.at[day, f"level_{ctx.pcfg['features']['level_window']}"])
     if not unusual(value, level, ratio):
         return None
@@ -122,11 +153,11 @@ def look_at_newest(ctx, T) -> dict | None:
     return {"day": str(day.date()), "value": value, "level": level, "ratio": ratio, "by": said["entered_by"], "at": said["entered_at"]}
 
 
-def record_inputs(ctx, T, news: dict | None, confirmed: dict | None) -> None:
+def record_inputs(ctx, T, news: dict | None, confirmed: list[dict]) -> None:
     """What was unusual about the data of this night and did not stop it, inside its transaction."""
     version = ctx.store.get_state()["champion"]
-    if confirmed:
-        ctx.store.event(T.date(), "value_confirmed", version, **confirmed)
+    for said in confirmed:
+        ctx.store.event(T.date(), "value_confirmed", version, **said)
     columns, came = ctx.pcfg["features"].get("exogenous") or [], [d for k in ("new", "late", "changed") for d in (news or {}).get(k, [])]
     for column in columns:
         known = ctx.data.exog[column].dropna().index

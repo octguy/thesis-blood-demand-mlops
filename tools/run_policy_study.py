@@ -93,7 +93,7 @@ def resolve(year: int, plan: dict, cfg: dict, rules: dict, identity: dict) -> di
         "year": year, "chosen_on_year": pd.Timestamp(cfg["score"]["start"]).year, **{k: plan["years"][year][k] for k in ("start", "end", "source_rows")},
         "warm_up_days": len(pd.date_range(rules["warm_up"]["start"], rules["warm_up"]["end"])),
         "starting_model": start, "cadence_days": n, **values, "extreme_value_ratio": compared_value(plan["extreme_value_ratio"], identity),
-        **{k: plan[k] for k in ("policies", "comparisons", "calibration_gamma", "agreement_tolerance", "max_missing_days", "fill_from_days_before")},
+        **{k: plan[k] for k in ("policies", "comparisons", "calibration_gamma", "agreement_tolerance", "fill_from_days_before")},
         "still_better_days": rules["natural_truth_days"], "bootstrap": rules["bootstrap"], "quantiles": cfg["quantiles"],
         "average_lookback_days": cfg["lookback_days"], "features": cfg["features"], "holidays_file": str(study.HOLIDAYS),
         "source": {"name": "zenodo_platelet", "path": str(study.DATA), "start_date": "2016-01-01"}, "target_series": "platelet_total",
@@ -127,7 +127,8 @@ def write_config(home: Path, name: str, s: dict) -> Path:
         "experiment": f"policy-{name}", "registered_model": f"policy-{name}", "store_dir": str(home), "store_name": name,
         "mlflow_tracking_uri": f"sqlite:///{home / 'mlflow.db'}",
     }
-    pipeline = {"source": s["source"], "validation": {"max_missing_days": s["max_missing_days"]}, "features": {**s["features"], "holidays_file": s["holidays_file"]}}
+    # The nights read a file of their own, which holds what had arrived by that evening (`evening`).
+    pipeline = {"source": {**s["source"], "path": str(home / "data.csv")}, "features": {**s["features"], "holidays_file": s["holidays_file"]}}
     home.mkdir(parents=True, exist_ok=True)
     for file, content in (("pipeline.yaml", pipeline), ("ops.yaml", ops)):
         (home / file).write_text(yaml.safe_dump(content, sort_keys=False, allow_unicode=True), encoding="utf-8")
@@ -138,14 +139,22 @@ def write_config(home: Path, name: str, s: dict) -> Path:
 PERSON = "policy-study"  # the name under which this script confirms
 
 
-def one_night(config: Path, day: pd.Timestamp) -> None:
-    """The night that forecasts `day`, from the data file as it stood the evening before."""
+def evening(home: Path, s: dict, day: pd.Timestamp) -> None:
+    """The data file as it stood on the evening before `day`."""
+    from bloodcast.ops import received
+
+    (home / "data.csv").write_bytes(received.file_until({**s["source"], "nrows": s["source_rows"]}, {}, day))
+
+
+def one_night(config: Path, day: pd.Timestamp, arrived: pd.Timestamp | None = None) -> None:
+    """The night that forecasts `day`, run on the evening before it, or later when it makes up for a lost one: `arrived`
+    is the newest day that can be in the file by then."""
     from bloodcast import flows
     from bloodcast.ops import received
 
     ctx = None
     try:
-        ctx = flows._load.fn(str(config), before=day)
+        ctx = flows._load.fn(str(config), before=day, arrived=day - pd.Timedelta(days=1) if arrived is None else arrived)
         flows.night.fn(ctx, str(day.date()))
     except BaseException:  # also when the file could not be read: the night has to read again
         received.give_up(config.parent / f"{read(config)['store_name']}.db", day)
@@ -155,15 +164,32 @@ def one_night(config: Path, day: pd.Timestamp) -> None:
             ctx.store.close()
 
 
-def confirmed_night(config: Path, day: pd.Timestamp) -> None:
-    """One evening with a person at hand: a stop on a value that is real is confirmed, and the night runs."""
+def answer(config: Path, stop: Exception) -> list[pd.Timestamp]:
+    """What the person says when the night asked about data that is real: the value is right, or the day has no number.
+    Returns the days they spoke about, each one manual action. Any other stop is not theirs to answer."""
     from bloodcast.ops import entry
 
-    try:
-        one_night(config, day)
-    except policies.UnusualValue as stop:
+    if isinstance(stop, policies.UnusualValue):
         entry.confirm(config, stop.day, by=PERSON)
-        one_night(config, day)
+        return [stop.day]
+    if isinstance(stop, policies.UnknownDays):
+        for day in stop.days:
+            entry.save(config, day.date(), unknown=True, by=PERSON)
+        return stop.days
+    raise stop
+
+
+def confirmed_night(config: Path, day: pd.Timestamp) -> None:
+    """One evening with a person at hand, who answers every question of the night and runs it again."""
+    asked = set()
+    while True:
+        try:
+            return one_night(config, day)
+        except (policies.UnusualValue, policies.UnknownDays) as stop:
+            if str(stop) in asked:  # the answer changed nothing
+                raise
+            asked.add(str(stop))
+            answer(config, stop)
 
 
 def begin(config: Path) -> dict:
@@ -189,13 +215,17 @@ def begin(config: Path) -> dict:
     return state
 
 
-def run_policy(config: Path) -> None:
+def run_policy(config: Path, s: dict) -> None:
     """Every night that is still missing."""
     from bloodcast.ops import daily, received
 
-    ops, done = read(config), begin(config)["last_run_day"]
+    ops = read(config)
+    if not store_state(config):
+        evening(config.parent, s, pd.Timestamp(ops["simulation"]["start"]))
+    done = begin(config)["last_run_day"]
     begins, ends = (pd.Timestamp(ops["simulation"][k]) for k in ("start", "end"))
     for day in pd.date_range(begins if done is None else pd.Timestamp(done) + pd.Timedelta(days=1), ends):
+        evening(config.parent, s, day)
         confirmed_night(config, day)
         if day.is_month_end:
             print(f"{ops['store_name']}: {day.date()}", flush=True)
@@ -278,11 +308,14 @@ def forecast(out: Path, name: str, spec: dict, periods: list, frame: pd.DataFram
 
 
 def unusual_nights(s: dict, frame: pd.DataFrame, missing) -> list[pd.Timestamp]:
-    """Nights whose newest day a person has to confirm: real demand of 0, or above the ratio times the usual level."""
-    newest = frame.loc[pd.Timestamp(s["start"]) - pd.Timedelta(days=1) : pd.Timestamp(s["end"]) - pd.Timedelta(days=1)]
+    """Nights that a person has to answer: the newest day is a real 0 or above the ratio times the usual level, or it has
+    no number. The first night also asks about every earlier day without one."""
+    start, end = pd.Timestamp(s["start"]), pd.Timestamp(s["end"])
+    gaps = {max(d + pd.Timedelta(days=1), start) for d in missing if d < end}
+    newest = frame.loc[start - pd.Timedelta(days=1) : end - pd.Timedelta(days=1)]
     newest = newest[~newest.index.isin(missing)]
     high = newest["y"] > s["extreme_value_ratio"] * newest[f"level_{s['features']['level_window']}"]
-    return list(newest.index[high | newest["y"].eq(0)] + pd.Timedelta(days=1))
+    return sorted(gaps | set(newest.index[high | newest["y"].eq(0)] + pd.Timedelta(days=1)))
 
 
 def independent(out: Path, s: dict) -> tuple[dict, pd.DataFrame, pd.DatetimeIndex, list]:
@@ -381,7 +414,7 @@ def after_switches(events: list[dict], s: dict, out: Path, gaps) -> pd.DataFrame
     return pd.DataFrame(rows, columns=["date", "old_model", "new_model", "days", "full_period", "old_pinball", "new_pinball", "still_better"])
 
 
-def write_results(out: Path, s: dict, loops: dict, replays: dict, average: pd.DataFrame, gaps, unusual) -> dict:
+def write_results(out: Path, s: dict, loops: dict, replays: dict, average: pd.DataFrame, gaps) -> dict:
     q, daily, metrics, monthly, losses, logs = s["quantiles"], [], [], [], {}, []
     shown = average[q].set_axis(policy.RAW, axis=1).join(average[q].set_axis(policy.SERVED, axis=1))
     tables = {name: table for name, (table, _) in loops.items()}
@@ -396,8 +429,8 @@ def write_results(out: Path, s: dict, loops: dict, replays: dict, average: pd.Da
             logs.append(events.assign(policy=name))
             count = events.loc[events["decision"].notna(), "event"].map(EVENTS).value_counts()
             opened = table["alert_open"].astype(bool)
-            # Manual work: B and C stop on these days; the weekly checklist of A meets the same ones (protocol, change 2).
-            row["confirmations"] = len(unusual)
+            # Manual work: B and C ask about these days; the checklist of A meets the same ones (protocol, changes 2 and 12).
+            row["confirmations"] = max(int(e["event"].eq("value_confirmed").sum()) for _, e in loops.values())
             row |= {"alerts": int((opened & ~opened.shift(fill_value=False)).sum()), "alert_days": int(opened.sum()), **{column: int(count.get(e, 0)) for column, e in COUNTS.items()}, **cost(events), "abandoned_versions": events.attrs["abandoned_versions"]}
         metrics.append(row)
         daily.append(table.assign(policy=name, pinball=losses[name], raw_pinball=study.daily_loss(view["raw"], q), error=table["served_median"] - table["y_true"],
@@ -420,7 +453,7 @@ def write_results(out: Path, s: dict, loops: dict, replays: dict, average: pd.Da
 def run_study(out: Path, s: dict) -> dict:
     configs = {name: write_config(out / "runs" / name, name, s) for name in s["policies"]}
     for config in configs.values():
-        run_policy(config)
+        run_policy(config, s)
     loops = {name: loop_results(config) for name, config in configs.items()}
     replays, average, gaps, unusual = independent(out, s)
     last = pd.Timestamp(s["end"])  # no night follows it, so its demand is read from the source
@@ -436,7 +469,7 @@ def run_study(out: Path, s: dict) -> dict:
         raise SystemExit(f"The loop and the replay differ on {found['date'].nunique()} days. First: policy {first['policy']}, {first['date'].date()}, "
                          f"{first['what']}: loop {first['loop']}, replay {first['replay']}. No score was written; see {out / 'differences.csv'}")
     print(f"The loop and the replay agree on all {len(average)} days of {len(loops)} policies", flush=True)
-    return write_results(out, s, loops, replays, average, gaps, unusual)
+    return write_results(out, s, loops, replays, average, gaps)
 
 
 # --- refusals -------------------------------------------------------------------------------------------------------

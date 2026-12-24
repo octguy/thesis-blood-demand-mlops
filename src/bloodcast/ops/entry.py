@@ -98,6 +98,7 @@ class Desk:
         self.today = pd.Timestamp(date.today()) if live else self.next - pd.Timedelta(days=1)
         self.home = received.folder(self.store)
         pipeline = yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))
+        self.asks, self.fills = received.asks(ops), bool(ops.get("policy"))
         self.allowed_gaps = (pipeline.get("validation") or {}).get("max_missing_days", 0)
 
     def entries(self, log) -> tuple[dict, pd.Timestamp | None]:
@@ -213,8 +214,12 @@ def _save(desk: Desk, log, day: pd.Timestamp, value: tuple, by: str, reason: str
     if desk.issued is not None and day < desk.issued:
         since = max(day + pd.Timedelta(days=1), desk.start)
         said.append(f"Các dự báo đã phát hành cho {_vn(since)}" + (f" đến {_vn(desk.issued)}" if since < desk.issued else "") + " giữ nguyên.")
-    after = desk.values({**entries, text: value}).index
-    if (gaps := (desk.today - after.min()).days + 1 - len(after)) > desk.allowed_gaps:
+    now = {**entries, text: value}
+    after = desk.values(now).index
+    if desk.asks and (open_ := [d for d in pd.date_range(after.min(), desk.today) if d not in after and now.get(str(d.date())) != (None, None)]):
+        said.append(f"Còn {len(open_)} ngày chưa có số liệu và chưa ghi \"chưa biết\": lần chạy tiếp theo sẽ DỪNG cho đến khi từng ngày được "
+                    f"nhập hoặc ghi \"chưa biết\" ({', '.join(_vn(d) for d in open_)}).")
+    if not desk.fills and (gaps := (desk.today - after.min()).days + 1 - len(after)) > desk.allowed_gaps:
         said.append(f"Hiện có {gaps} ngày chưa có số liệu, hệ thống chỉ cho phép {desk.allowed_gaps}: lần chạy tiếp theo "
                     "sẽ DỪNG cho đến khi điền đủ.")
     if needs_release and not development.enabled():

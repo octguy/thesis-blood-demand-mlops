@@ -2,6 +2,7 @@
 
 Every window here differs from the values of the study on purpose: none of them may be assumed by the code."""
 
+import contextlib
 import copy
 import json
 import shutil
@@ -48,6 +49,16 @@ def demand(nights, seed=4):
     return pd.Series(np.maximum(np.round(np.array(y) + rng.normal(0, 2, len(days))), 0), days)
 
 
+def mark_unknown(store, days):
+    """A person has said that these days have no number: the row that ops/entry.py writes, for the night after the day."""
+    from bloodcast.ops import received
+
+    with contextlib.closing(received.entry_log(received.folder(store))) as con:
+        for d in days:
+            con.execute("INSERT INTO entries (day, action, old_known, confirmed, entered_by, entered_at, dvc_md5, file_sha256, used_from) VALUES (?, 'new', 0, 0, 'lan', 't', 'm', 's', ?)",
+                        (str(d.date()), str((d + pd.Timedelta(days=1)).date())))
+
+
 def write(path, y, missing=()):
     d = y.index
     raw = pd.DataFrame({
@@ -78,10 +89,12 @@ def make(tmp_path, empty_mlflow, monkeypatch):
         home.mkdir()
         shutil.copyfile(empty_mlflow, home / "m.db")
         write(home / "data.csv", demand(nights) if y is None else y, missing)
+        if kind != "once":
+            mark_unknown(home / f"{name}.db", missing)
         numbers, once = {**RULES, "models": copy.deepcopy(POOL), **changed}, kind == "once"
         (home / "pipe.yaml").write_text(yaml.safe_dump({
             "source": {"name": "zenodo_platelet", "path": str(home / "data.csv"), "start_date": str(FIRST.date())},
-            "validation": {"max_missing_days": 1}, "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], **LEVELS}}))
+            "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], **LEVELS}}))
         ops = {
             "pipeline_config": str(home / "pipe.yaml"), "target_series": "platelet_total", "quantiles": Q, "experiment": name,
             "store_name": name, "store_dir": str(home), "registered_model": name, "mlflow_tracking_uri": f"sqlite:///{home / 'm.db'}",

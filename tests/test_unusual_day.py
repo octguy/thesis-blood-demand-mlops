@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import yaml
-from test_policies import FIRST, LEVELS, RULES, START, day, demand, empty_mlflow, happened, make, nights  # noqa: F401  (fixtures)
+from test_policies import FIRST, LEVELS, RULES, START, day, demand, empty_mlflow, happened, make, mark_unknown, nights, write  # noqa: F401  (fixtures)
 
 from bloodcast.features import build_features
 from bloodcast.ops import entry, policies, received
@@ -37,8 +37,13 @@ def evenings(make, tmp_path, monkeypatch):  # noqa: F811
         bootstrap(ctx, START)
         ctx.store.close()
 
-        def run(n):
-            ctx = flows._load.fn(path, before=day(n))
+        def run(n, arrived=None):
+            ctx = None
+            try:
+                ctx = flows._load.fn(path, before=day(n), arrived=arrived)
+            except BaseException:
+                received.give_up(tmp_path / name / f"{name}.db", day(n))
+                raise
             ctx.defer_outcomes = True
             try:
                 return flows.night.fn(ctx, str(day(n).date()))["forecasts"]["champion"]
@@ -148,6 +153,206 @@ def test_no_level_window_is_refused(make, tmp_path):  # noqa: F811
     open(tmp_path / "t" / "pipe.yaml", "w").write(yaml.safe_dump(pipe))
     with pytest.raises(ValueError, match="level_window"):
         load_context(path)
+
+
+# --- days without a number, and rows that cannot be there yet ---------------------------------------------------------
+@pytest.fixture
+def arriving(evenings, tmp_path):
+    """arriving(kind, broken) -> run(n): as `evenings`, but the source holds only what had arrived by that evening.
+    `broken`: {day: how many times its row stands in the file}."""
+    def start(kind, broken=None, y=None, name="a"):
+        run, broken = evenings(kind, demand(LAST) if y is None else y, name), {} if broken is None else broken
+        header, *lines = run.csv.read_text().splitlines()
+
+        def night(n, again=False, arrived=None):
+            newest = day(n) - pd.Timedelta(days=1) if arrived is None else arrived
+            kept = [line for k, line in enumerate(lines[: (newest - FIRST).days + 1]) for _ in range(broken.get(FIRST + pd.Timedelta(days=k), 1))]
+            run.csv.write_text("\n".join([header, *kept]) + "\n")
+            return run(n, newest)
+
+        night.path, night.db, night.broken = run.path, run.db, broken
+        return night
+
+    return start
+
+
+def said_unknown(run):
+    found = [json.loads(r["details"]) for r in rows(run, "SELECT * FROM model_events WHERE event = 'value_confirmed' ORDER BY rowid")]
+    return [d["day"] for d in found if d["value"] is None]
+
+
+@pytest.mark.parametrize("kind", ["scheduled", "pool"])
+def test_a_missing_day_stops_every_night_until_it_is_marked_and_is_then_filled_as_before(arriving, kind):
+    run = arriving(kind, {day(1): 0})
+    run(0), run(1)
+    for _ in range(2):
+        with pytest.raises(policies.UnknownDays, match="2018-06-02") as stop:
+            run(2)
+        assert stop.value.days == [day(1)] and rows(run, "SELECT * FROM forecasts WHERE target_date = '2018-06-03'") == []
+    entry.save(run.path, day(1).date(), unknown=True, by="lan")
+    shown = [run(n) for n in (2, 3)]
+    assert said_unknown(run) == ["2018-06-02"]  # one action, not one per night
+    # Policy A fills the day without asking. All of them have the same first model, so its raw numbers must be the same.
+    filled = arriving("once", {day(1): 0}, name="b")
+    raw = [{k: f[k] for k in ("lower", "forecast", "upper")} for f in shown]
+    assert [{k: f[k] for k in ("lower", "forecast", "upper")} for f in [filled(n) for n in range(4)][2:]] == raw and said_unknown(filled) == []
+
+
+def test_two_missing_days_in_a_row_are_two_marks(arriving):
+    run = arriving("scheduled", {day(1): 0, day(2): 0})
+    run(0), run(1)
+    with pytest.raises(policies.UnknownDays):
+        run(2)
+    entry.save(run.path, day(1).date(), unknown=True, by="lan")
+    run(2)
+    with pytest.raises(policies.UnknownDays) as stop:  # the mark was about one day
+        run(3)
+    assert stop.value.days == [day(2)]
+    entry.save(run.path, day(2).date(), unknown=True, by="lan")
+    run(3), run(4)
+    assert said_unknown(run) == ["2018-06-02", "2018-06-03"]
+
+
+def test_one_stop_names_every_open_day_and_the_entry_says_what_is_left(arriving):
+    run = arriving("scheduled", {day(1): 0})
+    run(0), run(1)
+    run.broken[day(0)] = 0  # the source has lost a day it had
+    with pytest.raises(policies.UnknownDays) as stop:
+        run(2)
+    assert stop.value.days == [day(0), day(1)]
+    first = entry.save(run.path, day(1).date(), unknown=True, by="lan")["message"]
+    assert "Còn 1 ngày" in first and "DỪNG" in first and "01/06/2018" in first and "cho phép" not in first
+    with pytest.raises(policies.UnknownDays):
+        run(2)
+    assert "ngày chưa có số liệu" not in entry.save(run.path, day(0).date(), unknown=True, by="lan")["message"]
+    run(2)
+
+
+def test_days_that_arrive_late_need_no_mark(arriving):
+    run = arriving("scheduled", {day(1): 0})
+    run(0), run(1)
+    with pytest.raises(policies.UnknownDays):
+        run(2)
+    run.broken.clear()  # the row came
+    run(2)
+    assert said_unknown(run) == [] and rows(run, "SELECT y FROM actuals WHERE date = '2018-06-02'") == [{"y": float(demand(LAST).loc[day(1)])}]
+
+
+def test_a_day_marked_unknown_can_get_its_number_later(arriving):
+    run, y = arriving("scheduled", {day(1): 0}), demand(LAST)
+    run(0), run(1)
+    entry.save(run.path, day(1).date(), unknown=True, by="lan")
+    run(2), run(3)
+    entry.save(run.path, day(1).date(), 0, int(y.loc[day(1)]), by="lan", confirmed=True)
+    shown = run(4)
+    received_, = rows(run, "SELECT late_days, changed_days FROM data_versions WHERE forecast_date = '2018-06-05'")
+    assert json.loads(received_["late_days"]) == ["2018-06-02"] and rows(run, "SELECT y FROM actuals WHERE date = '2018-06-02'") == [{"y": float(y.loc[day(1)])}]
+    whole = arriving("scheduled", name="b")
+    assert [whole(n) for n in range(5)][4]["forecast"] == shown["forecast"]
+
+
+def test_a_number_that_is_marked_unknown_again_stops_nothing(arriving):
+    run = arriving("scheduled")
+    for n in range(3):
+        run(n)
+    entry.save(run.path, day(1).date(), unknown=True, by="lan", reason="unreliable")
+    run(3)
+    assert said_unknown(run) == ["2018-06-02"]
+
+
+@pytest.mark.parametrize("first", ["later row", "unusual value"])
+def test_a_missing_day_shows_after_another_stop_was_settled(arriving, first):
+    y = demand(LAST)
+    if first == "later row":  # day 1 is missing, and day 0 has come to stand there twice
+        run = arriving("scheduled", {day(1): 0})
+        run(0), run(1)
+        run.broken[day(0)] = 2
+        with pytest.raises(received.LaterRow):
+            run(2)
+        run.broken[day(0)] = 1
+        with pytest.raises(policies.UnknownDays):
+            run(2)
+        entry.save(run.path, day(1).date(), unknown=True, by="lan")
+        run(2), run(3)
+    else:  # the newest day is a real 0, and an old number has been taken out of the source since
+        y.loc[day(2)] = 0
+        run = arriving("scheduled", y=y)
+        for n in range(3):
+            run(n)
+        with pytest.raises(policies.UnusualValue):
+            run(3)
+        entry.confirm(run.path, day(2), by="lan")
+        run.broken[day(1)] = 0
+        with pytest.raises(policies.UnknownDays) as stop:
+            run(3)
+        assert stop.value.days == [day(1)]
+        entry.save(run.path, day(1).date(), unknown=True, by="lan")
+        run(3)  # the word about the 0 still counts
+        assert len(rows(run, "SELECT * FROM model_events WHERE event = 'value_confirmed'")) == 2
+
+
+@pytest.mark.parametrize("kind", ["scheduled", "pool", "once"])
+def test_a_row_entered_twice_stops_the_same_evening_except_under_policy_a(arriving, kind):
+    run = arriving(kind, {day(1): 2})
+    run(0), run(1)
+    if kind == "once":
+        return run(2)
+    with pytest.raises(received.LaterRow, match="2018-06-09"):  # read as the same weekday of the next week
+        run(2)
+    run.broken.clear()
+    run(2), run(3)
+
+
+def test_missing_and_doubled_days_are_found_on_the_first_evening_in_every_month(tmp_path):
+    """The calendar of the public file: 2016 to 2019, without 1 March 2019, which a person has marked by then."""
+    from types import SimpleNamespace
+
+    days = pd.date_range("2016-01-01", "2019-12-31")
+    write(tmp_path / "data.csv", pd.Series(60 + np.arange(len(days)) % 7, days), missing=[pd.Timestamp("2019-03-01")])
+    raw = pd.read_csv(tmp_path / "data.csv")
+    kept = days[days != "2019-03-01"]
+    for year in range(2016, 2020):
+        raw[f"Y{year}"] = (kept.year == year).astype(int)
+    raw.to_csv(tmp_path / "data.csv", index=False)
+    header, *lines = (tmp_path / "data.csv").read_text().splitlines()
+    source, target = {"name": "zenodo_platelet", "path": str(tmp_path / "now.csv"), "start_date": "2016-01-01"}, "platelet_total"
+    mark_unknown(tmp_path / "s.db", [pd.Timestamp("2019-03-01")])
+
+    def stopped_by(evening, times):
+        """`times`: how often the row of this evening stands in the file."""
+        n = kept.get_loc(evening)
+        (tmp_path / "now.csv").write_text("\n".join([header, *lines[:n], *[lines[n]] * times]) + "\n")
+        ctx = SimpleNamespace(data=None, target=target, store=SimpleNamespace(path=tmp_path / "s.db", query=lambda sql: []))
+        try:
+            received.refuse_later(source, evening)
+            ctx.data = load(source)
+            policies.look_for_gaps(ctx, evening + pd.Timedelta(days=1))
+        except (policies.UnknownDays, received.LaterRow) as stop:
+            return type(stop).__name__
+
+    table = {(year, month): [stopped_by(pd.Timestamp(year, month, 15), times) for times in (0, 1, 2)] for year in (2018, 2019) for month in range(1, 13)}
+    assert table == dict.fromkeys(table, ["UnknownDays", None, "LaterRow"]) and len(table) == 24
+
+
+def test_a_night_made_up_later_may_find_newer_days_in_the_file(arriving):
+    run = arriving("scheduled")
+    run(0), run(1)
+    run(2, arrived=day(3))  # the night was lost, and day 3 is over
+    run(3, arrived=day(3)), run(4)
+
+
+def test_the_live_flow_says_which_day_can_have_arrived(monkeypatch):
+    from bloodcast import flows
+
+    seen = []
+    monkeypatch.setattr(received, "refuse_later", lambda source, last: seen.append(last))
+    monkeypatch.setattr(received, "receive", lambda *a, **k: None)
+    monkeypatch.setattr(flows, "load_context", lambda *a, **k: "ctx")
+    for policy, arrived in (({"kind": "pool"}, day(4)), ({"kind": "once"}, day(4)), (None, day(4)), ({"kind": "scheduled"}, None)):
+        monkeypatch.setattr(received, "upstream", lambda config, policy=policy: ({"policy": policy, "daily_feed": True, "simulation": {"start": "2018-06-01"}}, {}, "x.db"))
+        monkeypatch.setattr(flows.yaml, "safe_load", lambda text: {"daily_feed": True})
+        flows._load.fn(__file__, before=day(4), arrived=arrived)
+    assert seen == [day(4)]
 
 
 # --- weather ----------------------------------------------------------------------------------------------------------

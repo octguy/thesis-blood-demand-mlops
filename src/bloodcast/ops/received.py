@@ -27,8 +27,13 @@ import yaml
 
 from .. import privacy, sources
 from ..pipeline import _file_sha256
+from ..validate import DataValidationError
 
 CONFIRMED = "confirm"  # the action of an entry that only says: the value of this day is right
+
+
+class LaterRow(DataValidationError):
+    """The file has a row for a day that cannot have arrived yet."""
 
 
 def folder(store_path: str | Path) -> Path:
@@ -84,6 +89,31 @@ def confirmation(store_path: str | Path, day, night) -> dict | None:
         row = con.execute("SELECT * FROM entries WHERE day = ? AND used_from <= ? ORDER BY id DESC LIMIT 1",
                           (str(pd.Timestamp(day).date()), str(pd.Timestamp(night).date()))).fetchone()
     return dict(row) if row and row["confirmed"] else None
+
+
+def asks(ops: dict) -> bool:
+    """Do the nights of this configuration stop to ask a person about their data (ops/policies.py)?"""
+    return (ops.get("policy") or {}).get("kind") in ("scheduled", "pool")
+
+
+def marked_unknown(store_path: str | Path, night) -> dict[str, dict]:
+    """{day: entry} for every day whose last entry, in time for `night`, says that its number is unknown."""
+    home = folder(store_path)
+    if not (home / "entries.db").exists():
+        return {}
+    with contextlib.closing(entry_log(home)) as con:
+        rows = con.execute("SELECT * FROM entries WHERE used_from <= ? AND action <> ? ORDER BY id", (str(pd.Timestamp(night).date()), CONFIRMED))
+        last = {r["day"]: dict(r) for r in rows}
+    return {day: row for day, row in last.items() if row["emergency"] is None}
+
+
+def refuse_later(source: dict, last) -> None:
+    """The file has no dates. The loader counts them from the weekdays, so a row entered twice is read as the same weekday
+    of the next week, and every row after it moves too. `last`: the newest day that can have arrived by now."""
+    header, rows = merged(source, {})
+    if later := [day for day in rows if day > pd.Timestamp(last)]:
+        raise LaterRow(f"Tệp dữ liệu có {len(later)} dòng được đọc là ngày sau {pd.Timestamp(last).date()}, dòng đầu là {min(later).date()}. "
+                       "Thường là một dòng đã bị ghi hai lần. Bỏ dòng thừa trong tệp nguồn rồi chạy lại")
 
 
 def merged(source: dict, entries: dict[str, tuple]) -> tuple[bytes, dict[pd.Timestamp, bytes]]:
