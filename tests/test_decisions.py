@@ -16,6 +16,9 @@ OPEN = {"basis": "open", "source": None, "note": ""}
 LISTED = {"a.yaml": {p: OPEN for p in ("seed", "windows", "mixed", "groups", "deep.x", "rows[0].k")}}
 
 
+MADE = {"basis": "comparison", "value": 42, "source": {"file": "made.csv", "row": {"option": 42, "role": "decision"}}, "if_changed": "By 2%."}
+
+
 def with_entry(**entry):
     registry = copy.deepcopy(LISTED)
     registry["a.yaml"]["seed"] = entry
@@ -25,6 +28,43 @@ def with_entry(**entry):
 def test_the_real_registry_is_complete():
     configs = {name: decisions.settings(name) for name in decisions.CONFIGS}
     assert decisions.problems(configs, decisions.load(decisions.REGISTRY)) == []
+
+
+def real():
+    return {name: decisions.settings(name) for name in decisions.CONFIGS}, decisions.load(decisions.REGISTRY)
+
+
+def test_a_number_that_was_changed_after_the_comparison_is_found():
+    configs, registry = real()
+    configs["thesis_study.yaml"]["models"]["lasso"]["base"]["params"]["alpha"] = 999
+    assert decisions.problems(configs, registry) == ["thesis_study.yaml: models.lasso.base.params.alpha = 999, but the comparison was made with 0.5"]
+    configs, registry = real()
+    configs["basis_study.yaml"]["statistics"]["confidence_percent"]["current"] = 37
+    assert "basis_study.yaml: statistics.confidence_percent.current = 37 is not the value of code: confidence interval, 95" in decisions.problems(configs, registry)
+
+
+def test_a_constant_that_was_changed_in_the_code_is_found(tmp_path):
+    (tmp_path / "m.py").write_text("PERCENT = 37\ndef rule():\n    return 7\n")
+    entry = lambda symbol, value: {**LISTED, "code": {"x": {"file": "m.py", "symbol": symbol, "value": value, **OPEN}}}  # noqa: E731
+    assert decisions.problems(SETTINGS, entry("PERCENT", 95), root=tmp_path) == ["code: x: PERCENT no longer holds 95"]
+    assert decisions.problems(SETTINGS, entry("PERCENT", 37), root=tmp_path) == decisions.problems(SETTINGS, entry("rule", 7), root=tmp_path) == []
+
+
+@pytest.mark.parametrize("file", ["seeds.csv", "calibration_days.csv", "monitor_days.csv"])
+def test_the_table_of_another_value_is_no_basis(file):
+    configs, registry = real()
+    source = registry["thesis_study.yaml"]["features.level_min_periods" if file != "seeds.csv" else "features.level_window"]["source"]
+    source["file"] = f"reports/thesis_study/basis/{file}"  # the last two also have a row for 28 days
+    assert any("does not rest on the table level_" in x for x in decisions.problems(configs, registry))
+
+
+def test_a_list_with_mixed_evidence_is_made_of_its_parts(tmp_path):
+    (tmp_path / "made.csv").write_text("option\n7\n")
+    known = {"values": [7], "basis": "comparison", "source": {"file": "made.csv", "row": {"option": 7}}, "if_changed": "By 2%."}
+    find = lambda *parts, strict=False: decisions.problems(SETTINGS, {"a.yaml": {**LISTED["a.yaml"], "windows": {"parts": [*parts]}}}, strict, tmp_path)  # noqa: E731
+    assert find(known, {"values": [28], **OPEN}) == []
+    assert "is not made of its parts" in find(known)[0] and "a.yaml: windows [28] is still open" in find(known, {"values": [28], **OPEN}, strict=True)
+    assert "has no row" in find({**known, "source": {"file": "made.csv", "row": {"option": 28}}}, {"values": [28], **OPEN})[0]
 
 
 def test_numbers_and_lists_of_numbers_are_values_and_nothing_else_is():
@@ -42,17 +82,20 @@ def test_a_value_without_an_entry_and_an_entry_without_a_value():
 
 
 @pytest.mark.parametrize("bad, good, words", [
-    ({"basis": "comparison", "source": "gone.csv", "if_changed": "By 2%."}, {"basis": "comparison", "source": "made.csv", "if_changed": "By 2%."}, "does not exist"),
-    ({"basis": "comparison", "source": "made.csv"}, {"basis": "comparison", "source": "made.csv", "if_changed": "By 2%."}, "if_changed"),
-    ({"basis": "comparison", "source": "made.csv", "if_changed": " "}, {"basis": "comparison", "source": "made.csv", "if_changed": "Not at all."}, "if_changed"),
-    ({"basis": "no effect", "source": None}, {"basis": "no effect", "source": "made.csv"}, "does not exist"),
+    ({**MADE, "source": {"file": "gone.csv", "row": {"option": 42}}}, MADE, "does not exist"),
+    ({**MADE, "source": "made.csv"}, MADE, "names no row"),
+    ({**MADE, "source": {"file": "made.csv", "row": {"option": 43}}}, MADE, "has no row"),
+    ({**MADE, "source": [MADE["source"], {"file": "made.csv", "row": {"seed": 42}}]}, {**MADE, "source": [MADE["source"], {"file": "made.csv", "row": {"option": "7.0"}}]}, "has no row"),
+    ({**MADE, "value": 41}, MADE, "was made with 41"),
+    ({**MADE, "if_changed": " "}, MADE, "if_changed"),
+    ({"basis": "no effect", "source": None, "value": 42}, {**MADE, "basis": "no effect"}, "does not exist"),
     ({"basis": "paper", "source": {"work": "W (2020)"}}, {"basis": "paper", "source": {"work": "W (2020)", "locator": "p. 3"}}, "locator"),
     ({"basis": "paper", "source": "W (2020)"}, {"basis": "paper", "source": {"work": "W (2020)", "locator": "section 2"}}, "locator"),
     ({"basis": "consequence", "source": "windows"}, {"basis": "consequence", "source": "windows", "note": "sum"}, "calculation"),
     ({"basis": "habit"}, OPEN, "unknown basis"),
 ])
 def test_a_claimed_basis_must_exist(tmp_path, bad, good, words):
-    (tmp_path / "made.csv").write_text("x")
+    (tmp_path / "made.csv").write_text("option,role\n7,reference\n42,decision\n")
     found = decisions.problems(SETTINGS, with_entry(**bad), root=tmp_path)
     assert len(found) == 1 and words in found[0]
     assert decisions.problems(SETTINGS, with_entry(**good), root=tmp_path) == []
@@ -67,6 +110,13 @@ def test_where_a_chosen_value_stands_in_its_list(chosen, options, more, stands):
     assert decisions.place(chosen, options, **more) == stands
     with pytest.raises(ValueError, match="not one of"):
         decisions.place(12345, options)
+
+
+@pytest.mark.parametrize("chosen", [0, "none", None])
+def test_doing_without_must_be_on_the_list_before_it_counts_as_the_end_of_it(chosen):
+    with pytest.raises(ValueError, match="not one of"):
+        decisions.place(chosen, [4, 5, 8])
+    assert decisions.place(chosen, [0, 4, 5]) == "cannot go further"
 
 
 def test_a_copy_must_have_the_value_of_an_original():
@@ -85,7 +135,8 @@ def test_a_list_needs_a_chosen_value_that_is_not_at_its_end(tmp_path):
     find = lambda value, chosen: ((tmp_path / "made.yaml").write_text(f"pool: {{m: {{k: {chosen}}}}}"), decisions.problems({"a.yaml": {**SETTINGS["a.yaml"], "windows": value}}, registry, root=tmp_path))[1]  # noqa: E731
     assert find([7, 28, 90], 28) == []
     assert find([7, 28], 28) == ["a.yaml: windows: 28 was chosen, at the end of the list [7, 28]"]
-    assert "cannot be found" in find([7, 28], 30)[0]
+    entry["settled"] = "why"
+    assert find([7, 28], 28) == [] and "cannot be found" in find([7, 28], 30)[0]
     (tmp_path / "made.yaml").unlink()
     assert "cannot be found" in decisions.problems(SETTINGS, registry, root=tmp_path)[0]
 
