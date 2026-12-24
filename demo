@@ -604,7 +604,7 @@ do_restore() {
   compose run --rm --no-deps -T maintenance python -m bloodcast.ops.store verify <"$file" \
     || fail "Bản sao lưu không hợp lệ. Chưa thay đổi gì."
   confirm co "Sẽ DỪNG mọi dịch vụ rồi THAY toàn bộ Production, Dev, MLflow và Prefect bằng bản sao lưu này.
-Dữ liệu hiện có bị ghi đè (muốn giữ thì chạy ./demo backup trước). Nếu bước thay thế lỗi, dữ liệu hiện có được giữ nguyên."
+Dữ liệu hiện có bị ghi đè (muốn giữ thì chạy ./demo backup trước). Nếu bước thay thế báo lỗi, dữ liệu cũ được đưa về chỗ cũ, trừ khi tiến trình bị ngắt giữa chừng."
   save_logs
   remember_running
   trap restart_stopped EXIT
@@ -612,7 +612,7 @@ Dữ liệu hiện có bị ghi đè (muốn giữ thì chạy ./demo backup tr�
   stop_running
   compose run --rm --no-deps -T maintenance python -m bloodcast.ops.store restore \
     --part ops=/ops --part mlflow=/mlflow --part mlflow-dev=/mlflow-dev --part prefect=/prefect <"$file" \
-    || fail "Khôi phục thất bại. Dữ liệu hiện có được giữ nguyên."
+    || fail "Khôi phục thất bại. Xem lỗi ở trên. Nếu tiến trình bị ngắt giữa chừng, dữ liệu có thể đã đổi một phần: tìm thư mục .restore-old trước khi chạy lại."
   say "Đã khôi phục. Khởi động lại"
   STOPPED=(); SCHEDULE_WAS=none
   trap - EXIT INT TERM HUP

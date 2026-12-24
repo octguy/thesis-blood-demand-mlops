@@ -470,6 +470,7 @@ def create_backup(parts: dict[str, Path], target: Path) -> dict:
     for part, root in parts.items():
         if not root.is_dir():
             raise BackupError(f"Part {part!r}: {root} is not a directory")
+        (target / part).mkdir()  # an empty part is still a part
         for path, rel in _files(root):
             out = target / part / rel
             if path.suffix in SQLITE_SUFFIXES:
@@ -514,15 +515,19 @@ def verify_backup(source: Path) -> dict:
 
 
 def restore_backup(source: Path, parts: dict[str, Path]) -> list[str]:
-    """Replace the content of every part, or leave all of them untouched.
+    """Replace the content of every part, or leave all of them untouched. The backup and `parts` must name the same
+    parts: restoring some of them would mix two points in time.
 
     Order: verify the backup, copy everything into a staging folder beside the live content and verify the copies,
-    move the live content aside, move the staged content in. A failure while moving puts the old content back.
+    move the live content aside, move the staged content in. A failure while moving puts the old content back. Once
+    everything has moved the restore is done: old content that cannot be deleted is reported, not raised.
     """
     manifest = verify_backup(source)
     missing = sorted(set(manifest["parts"]) - set(parts))
     if missing:
         raise BackupError(f"The backup has parts with no destination: {missing}")
+    if extra := sorted(set(parts) - set(manifest["parts"])):
+        raise BackupError(f"The backup does not contain {extra}; restoring the rest would mix two points in time")
     for part in manifest["parts"]:
         if not parts[part].is_dir():
             raise BackupError(f"Destination {parts[part]} for part {part!r} does not exist")
@@ -534,7 +539,10 @@ def restore_backup(source: Path, parts: dict[str, Path]) -> list[str]:
         for part in manifest["parts"]:
             new = parts[part] / RESTORE_NEW
             staged.append(part)
-            shutil.copytree(source / part, new)
+            if (source / part).is_dir():
+                shutil.copytree(source / part, new)
+            else:  # an empty part in a backup written before empty parts had a folder
+                new.mkdir()
             for name, expected in manifest["files"].items():
                 if name.startswith(part + "/") and _sha256(new / name.removeprefix(part + "/")) != expected["sha256"]:
                     raise BackupError(f"Copy of {name} differs from the backup")
@@ -565,9 +573,11 @@ def restore_backup(source: Path, parts: dict[str, Path]) -> list[str]:
             shutil.rmtree(parts[part] / RESTORE_OLD, ignore_errors=True)
         raise
     for part in manifest["parts"]:
-        (parts[part] / RESTORE_NEW).rmdir()
-    for part in manifest["parts"]:
-        shutil.rmtree(parts[part] / RESTORE_OLD)
+        for stale in (parts[part] / RESTORE_NEW, parts[part] / RESTORE_OLD):
+            try:
+                shutil.rmtree(stale)
+            except OSError as exc:
+                print(f"Restored, but {stale} was not deleted ({exc}); delete it by hand", file=sys.stderr)
     return list(manifest["parts"])
 
 

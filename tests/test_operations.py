@@ -290,6 +290,40 @@ def test_corrupt_or_incomplete_backup_changes_nothing(tmp_path):
     assert same_as_before() and not _leftovers(live)
 
 
+def test_restore_needs_the_same_parts_and_keeps_an_empty_one(tmp_path):
+    live = _fill(tmp_path / "live", "live")
+    create_backup({"ops": live["ops"]}, tmp_path / "ops-only")
+    before = _read(live)
+    with pytest.raises(BackupError, match="does not contain .*mlflow.*prefect"):
+        restore_backup(tmp_path / "ops-only", live)
+    assert _read(live) == before and not _leftovers(live)
+
+    empty = {"ops": live["ops"], "prefect": tmp_path / "empty"}
+    empty["prefect"].mkdir()
+    create_backup(empty, tmp_path / "with-empty")
+    for older in (False, True):  # an older backup has no folder for an empty part
+        if older:
+            (tmp_path / "with-empty/prefect").rmdir()
+        (empty["prefect"] / "later.txt").write_text("written after the backup")
+        assert restore_backup(tmp_path / "with-empty", empty) == ["ops", "prefect"]
+        assert list(empty["prefect"].iterdir()) == []
+
+
+def test_cleanup_failure_after_the_swap_is_not_a_failed_restore(tmp_path, monkeypatch, capsys):
+    live = _fill(tmp_path / "live", "before")
+    create_backup(live, tmp_path / "backup")
+    (live["mlflow"] / "artifacts/1/model.bin").write_bytes(b"after" * 10)
+
+    def refuse(path, ignore_errors=False):
+        raise OSError("read-only")
+
+    monkeypatch.setattr(shutil, "rmtree", refuse)
+    assert restore_backup(tmp_path / "backup", live) == ["mlflow", "ops", "prefect"]
+    monkeypatch.undo()
+    assert _read(live)["artifact"] == b"befor"
+    assert "Restored, but" in capsys.readouterr().err
+
+
 def test_failure_while_swapping_puts_every_part_back(tmp_path, monkeypatch):
     live = _fill(tmp_path / "live", "live")
     create_backup(live, tmp_path / "backup")
