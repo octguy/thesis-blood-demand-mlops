@@ -67,3 +67,5 @@ Thời gian chờ, số lần thử lại và mốc báo trễ không ảnh hư�
 3. **I.2, cảnh báo mở quá ít lần để kết luận:** vẫn bỏ khỏi cấu hình theo đúng quy tắc, nhưng ghi là "chưa đủ số lần mở", không ghi là "vô ích".
 4. **I, số cảnh báo được xét là tám,** vì sai số và độ phủ mỗi loại có hai mức.
 5. **H:** chỉ xét 337 ngày đầu của 2018, vì 28 ngày cuối không còn đủ 28 ngày để chấm.
+6. **K, mức "5 lần" của phép so F.1** đứng cuối danh sách nhưng không cần thử thêm: quy tắc chọn mức nhỏ nhất không báo nhầm, và mức 5 đã không báo nhầm, nên mức lớn hơn không thể thắng.
+7. **K, nhóm biến trễ 7, 14, 28 ngày** cũng đứng cuối danh sách. Không mô hình nào dùng nhóm này sau bước chọn biến, nên không thử độ trễ dài hơn; ghi là "không ảnh hưởng, chưa thử dài hơn".
