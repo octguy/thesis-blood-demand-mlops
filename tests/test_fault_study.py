@@ -26,8 +26,8 @@ import run_policy_study as nightly  # noqa: E402
 from bloodcast.models import quantile_model_spec  # noqa: E402
 from bloodcast.ops import received  # noqa: E402
 
-FAULT_DAY, NIGHTS, Q = day(7), 24, [0.1, 0.5, 0.9]
-STOPPED_AT_ONCE = {tool.NEGATIVE: "validation: non_negative", tool.TEN_TIMES: "check of the newest value", tool.ZERO: "check of the newest value"}
+FAULT_DAY, NIGHTS, Q, GAP = day(7), 24, [0.1, 0.5, 0.9], day(16)
+STOPPED_AT_ONCE = {tool.MISSING: "a day without a number", tool.TWICE: "a row for a day to come", tool.NEGATIVE: "validation: non_negative", tool.TEN_TIMES: "check of the newest value", tool.ZERO: "check of the newest value"}
 
 
 def world(tmp):
@@ -35,7 +35,7 @@ def world(tmp):
     weekly = np.array([0, 25, 5, 30, 10, 20, -10])
     y = pd.Series([60.0 + weekly[d.day_of_week] + max(d - START, pd.Timedelta(0)).days * 6 for d in days], days) + np.round(rng.normal(0, 2, len(days)))
     y.loc[day(10)] = 0  # real: every run has to confirm it
-    write(tmp / "data.csv", y)
+    write(tmp / "data.csv", y, missing=[GAP])  # real too: every run has to be told that nothing is known
     raw = pd.read_csv(tmp / "data.csv")
     raw["D1"], raw["D2"] = 10 * (raw["D2"] > 0), raw["D2"] - 10 * (raw["D2"] > 0)  # both parts of the demand are used
     raw.to_csv(tmp / "data.csv", index=False)
@@ -43,10 +43,10 @@ def world(tmp):
     alerts = {"window_days": 99, "psi_window_days": 20, "psi_bins": 4, "psi_reference_days": 60, "psi_every_days": 9,
               "rules": {"score_ratio_warning": 9, "coverage_drop": 0.9, "psi_warning": 9, "psi_critical": 99, "upper_misses": 50}}
     return {
-        "year": 2018, "chosen_on_year": 2019, "start": str(START.date()), "end": str(days[-1].date()), "source_rows": len(days), "warm_up_days": 20, "starting_model": "average", "cadence_days": 6,
+        "year": 2018, "chosen_on_year": 2019, "start": str(START.date()), "end": str(days[-1].date()), "source_rows": len(days) - 1, "warm_up_days": 20, "starting_model": "average", "cadence_days": 6,
         "alert_level": 2, "extreme_value_ratio": 3, "miss_window_days": 4, "comparison_days": 5, "recheck_days": 5, "shadow_days": 3, "margin_percent": 1,
         "calibration_days": 12, "calibration_gamma": 0.0, "policies": {"A": "once", "B": "scheduled", "C": "pool"}, "comparisons": [["C", "A"], ["B", "A"], ["C", "B"]],
-        "agreement_tolerance": 1e-8, "max_missing_days": 1, "fill_from_days_before": 7, "still_better_days": 5,
+        "agreement_tolerance": 1e-8, "fill_from_days_before": 7, "still_better_days": 5,
         "bootstrap": {"block_days": 3, "sensitivity_block_days": [2], "draws": 20, "seed": 1}, "quantiles": Q, "average_lookback_days": None,
         "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], "level_window": 14, "level_min_periods": 10}, "holidays_file": str(tmp / "holidays.yaml"),
         "source": {"name": "zenodo_platelet", "path": str(tmp / "data.csv"), "start_date": str(FIRST.date())}, "target_series": "platelet_total",
@@ -95,9 +95,9 @@ def ran(tmp_path_factory, empty_mlflow):  # noqa: F811
         calls.append((case.policy, case.check, case.fault))
         return real(snapshot, home, case, kept, clean)
 
-    def counted(config, d):
+    def counted(config, d, arrived=None):
         nights.append((config.parent.parent.name, config.parent.name, d))
-        night(config, d)
+        night(config, d, arrived)
         addresses.add((mlflow.get_tracking_uri(), os.environ["MLFLOW_TRACKING_URI"], f"sqlite:///{config.parent / 'mlflow.db'}"))
 
     patch.setattr(tool, "loop_case", stops_once)
@@ -120,22 +120,22 @@ def test_the_finished_study_is_untouched_and_the_copies_are_gone(ran):
 
 def test_a_stopped_session_goes_on_where_it_stopped(ran):
     calls = [c for c in ran["calls"] if c != "stopped"]
-    assert ran["calls"][3] == "stopped" and len(calls) == len(set(calls)) == 2 * (len(tool.FAULTS) + 2)  # one fault each needs the Monday run too
+    assert ran["calls"][3] == "stopped" and len(calls) == len(set(calls)) == 2 * (len(tool.FAULTS) + 1)  # nothing is left for a Monday to find
     passed = [n for n in ran["nights"] if n[0] == "pass"]
-    # 24 nights for each of B and C, and one more for the real 0 that is confirmed: none was repeated by the second session
-    assert len(passed) == 2 * (NIGHTS + 1)
+    # 24 nights for each of B and C, and two more, for the real 0 and the real gap: none was repeated by the second session
+    assert len(passed) == 2 * (NIGHTS + 2)
 
 
 def test_every_copy_has_an_mlflow_of_its_own(ran):
     assert all(len(set(three)) == 1 for three in ran["addresses"])
-    assert len(ran["addresses"]) == 2 + 2 * (len(tool.FAULTS) + 2)  # the pass and each case; the missing day has two
+    assert len(ran["addresses"]) == 2 + 2 * (len(tool.FAULTS) + 1)  # the pass and each case
 
 
 def test_every_fault_meets_every_policy(ran):
     kinds = ran["cases"].reset_index().groupby("policy")["fault"].agg(set)
     assert all(kinds[p] == {*tool.FAULTS, tool.OUTAGE} for p in "ABC")
     first = ran["summary"].set_index(["policy", "check", "fault"])["days_to_first_right_mean"]
-    assert first["A", "weekly", tool.ZERO] == 3 and np.isnan(first["B", tool.SYSTEM, tool.MISSING])  # not detected is not recovered
+    assert first["A", "weekly", tool.ZERO] == 3 and np.isnan(first["A", "monthly", tool.ZERO])  # not detected is not recovered
     assert ran["summary"]["times"].tolist() == [1] * len(ran["summary"])
 
 
@@ -207,46 +207,41 @@ def test_the_loop_stops_the_same_evening_and_its_store_is_clean_the_next(ran, po
         assert (policy, "weekly", fault) not in ran["cases"].index  # nothing left for a weekly check to find
 
 
-@pytest.mark.parametrize("policy", ["B", "C"])
-def test_a_missing_day_within_the_allowance_is_not_detected(ran, policy):
-    alone, monday = (ran["cases"].loc[(policy, check, tool.MISSING)] for check in (tool.SYSTEM, "weekly"))
-    assert not alone["detected"] and np.isnan(alone["recovery_days"]) and alone["manual_actions"] == 0 and alone["next_day_forecast"] == "wrong"
-    assert alone["recorded_only"] == "day filled from the week before" and alone["wrong_days"] >= 7
-    assert monday["detected_on"] == "2018-06-11" and monday["manual_actions"] == 3
-    # The row is right again, but the errors made with the wrong number are kept. In B that changes no forecast here; in C
-    # they led to another comparison, so another model is in use and the forecasts stay different.
-    assert "errors that move the interval" in monday["memory_still_different"] and pd.isna(monday["memory_clean_again_on"])
-    if policy == "B":
-        assert monday["equal_after_correction"] and monday["recovery_days"] == 3
-    else:
-        assert monday["wrong_days_after_correction"] == 11 and not monday["equal_after_correction"] and np.isnan(monday["recovery_days"])
-        assert "models" in monday["memory_still_different"]
-
-
-@pytest.mark.parametrize("policy", ["B", "C"])
-def test_a_day_entered_twice_stops_the_loop_two_evenings_later(ran, policy):
-    row = ran["cases"].loc[(policy, tool.SYSTEM, tool.TWICE)]
-    assert row["next_day_forecast"] == "right" and not row["blocked"] and row["detected_on"] == "2018-06-10" and row["detected_by"] == "validation: continuous_dates"
-    assert row["first_bad_day"] == "2018-06-10"
-
-
-def test_a_missing_day_stops_the_loop_when_the_allowance_is_used_up(ran, tmp_path):
-    """As in 2019 after 1 March, which the source does not have."""
+def test_an_extra_zero_that_the_limit_lets_through_is_not_detected_and_leaves_traces(ran, tmp_path):
+    """The loop gets a limit that ten times the demand does not reach. The person keeps the usual one, to have something to find."""
     snapshot = shutil.copytree(ran["tmp"] / "snapshot", tmp_path / "snapshot")
-    pipeline = yaml.safe_load((snapshot / "pipeline.yaml").read_text())
-    (snapshot / "pipeline.yaml").write_text(yaml.safe_dump({**pipeline, "validation": {"max_missing_days": 0}}))
+    ops = yaml.safe_load((snapshot / "ops.yaml").read_text())
+    ops["policy"]["extreme_value_ratio"] = 99
+    (snapshot / "ops.yaml").write_text(yaml.safe_dump(ops))
     # The models of the pass were kept for this test in another place than the one MLflow knows.
     link = ran["out"] / "work" / "pass" / "B"
     link.mkdir(parents=True)
     (link / "artifacts").symlink_to(ran["tmp"] / "artifacts")
+    clean, kept = ran["study"] / "runs/B/ops.yaml", json.loads((ran["tmp"] / "memory.json").read_text())
+    shown, feed = nightly.loop_results(clean)[0][nightly.SHOWN], tool.Feed(ran["s"])
     try:
-        clean = ran["study"] / "runs/B/ops.yaml"
-        case = tool.Case(ran["s"], tool.Feed(ran["s"]), nightly.loop_results(clean)[0][nightly.SHOWN], "B", tool.SYSTEM, tool.MISSING, FAULT_DAY)
-        row = tool.loop_case(snapshot, tmp_path / "case", case, json.loads((ran["tmp"] / "memory.json").read_text()), clean)
+        alone, monday = (tool.loop_case(snapshot, tmp_path / check, tool.Case(ran["s"], feed, shown, "B", check, tool.TEN_TIMES, FAULT_DAY), kept, clean) for check in (tool.SYSTEM, "weekly"))
     finally:
         shutil.rmtree(ran["out"] / "work")
-    assert (row["detected_by"], row["detected_on"], row["recovery_days"], row["manual_actions"]) == ("validation: continuous_dates", "2018-06-08", 0, 3)
-    assert row["memory_clean_again_on"] == "2018-06-09" and not (tmp_path / "case").exists()
+    assert not alone["detected"] and not alone["blocked"] and alone["recovery_days"] is None and alone["correct_again_on"] is None
+    assert alone["manual_actions"] == 0 and alone["next_day_forecast"] == "wrong" and alone["real_demand_of_missed"] == feed.number(FAULT_DAY)
+    assert (monday["detected_on"], monday["detected_by"], monday["corrections"]) == ("2018-06-11", "checklist: one zero too many", 1)
+    # The row is right again. The errors made with the wrong number are kept, and move the interval for as long as they count.
+    assert "errors that move the interval" in monday["memory_still_different"] and monday["memory_clean_again_on"] is None
+    assert monday["wrong_days_after_correction"] > 0 and not monday["equal_after_correction"]
+    assert not (tmp_path / "weekly").exists()
+
+
+def test_a_bug_of_the_loop_is_not_a_detected_fault(ran, tmp_path, monkeypatch):
+    def broken(*args, **kwargs):
+        raise TypeError("a bug")
+
+    monkeypatch.setattr(nightly, "one_night", broken)
+    clean = ran["study"] / "runs/B/ops.yaml"
+    case = tool.Case(ran["s"], tool.Feed(ran["s"]), nightly.loop_results(clean)[0][nightly.SHOWN], "B", tool.SYSTEM, tool.MISSING, FAULT_DAY)
+    with pytest.raises(TypeError, match="a bug"):
+        tool.loop_case(ran["tmp"] / "snapshot", tmp_path / "case", case, {}, clean)
+    assert not case.detected_on
 
 
 # --- the outage -------------------------------------------------------------------------------------------------------
@@ -274,12 +269,12 @@ def test_the_criteria_say_what_happened_and_judge_only_where_the_protocol_does(r
         assert got["Chịu được ngắt giữa chừng", name] == got["Tái lập được", name] == ("passed", 1, 1)
         assert "same evening: 0/1" in c.loc[("Chịu được ngắt giữa chừng", name), "detail"]
         assert got["Thời gian khôi phục, thao tác thủ công, chi phí", name][0] == "report"
-    for name in "BC":  # the loop lets a missing day within the allowance and a day entered twice pass on the first evening
-        assert got["Chặn thiếu ngày, trùng ngày, số âm (B, C)", name] == ("failed", 1, 3)
+    for name in "BC":
+        assert got["Chặn thiếu ngày, trùng ngày, số âm (B, C)", name] == ("passed", 3, 3)
         assert got["Chặn số 0 thay cho ô trống (B, C)", name] == ("passed", 1, 1)
         assert got["Chặn gõ thừa một số 0 (B, C)", name] == ("report", 1, 1)
-        assert got["Báo nhầm (B, C)", name] == ("report", 1, NIGHTS) and "real 0 1" in c.loc[("Báo nhầm (B, C)", name), "detail"]
-    assert [got["Dự báo đúng trở lại sau khi sửa", name][0] for name in "ABC"] == ["passed", "passed", "failed"]
+        assert got["Báo nhầm (B, C)", name] == ("report", 2, NIGHTS) and "real 0 1, real gap 1" in c.loc[("Báo nhầm (B, C)", name), "detail"]
+    assert [got["Dự báo đúng trở lại sau khi sửa", name][0] for name in "ABC"] == ["passed"] * 3
     assert set(c.loc["Độ chính xác", "result"]) == {"report"}
 
 
@@ -288,10 +283,10 @@ def test_the_evidence_has_one_row_per_injection_and_per_outage(ran):
     assert len(faults) == 3 * len(tool.FAULTS) and not faults.duplicated(["policy", "fault", "fault_day"]).any() and len(outages) == 3
     rows = faults.set_index(["policy", "fault"])
     assert rows.loc[("A", tool.ZERO), ["check", "correct_again_on"]].tolist() == ["weekly", "2018-06-12"]
-    assert rows.loc[("B", tool.ZERO), "correct_again_on"] == "2018-06-09" and pd.isna(rows.loc[("B", tool.MISSING), "correct_again_on"])
+    assert set(rows.loc[["B", "C"], "correct_again_on"]) == {"2018-06-09"}
     real = tool.Feed(ran["s"]).number(FAULT_DAY)
     assert rows.loc[("A", tool.TEN_TIMES), "real_demand_of_missed"] == real and rows["real_demand_of_missed"].notna().sum() == 1  # B and C caught it
-    assert stops[["policy", "day", "value", "why"]].values.tolist() == [["B", str(day(10).date()), 0, "real 0"], ["C", str(day(10).date()), 0, "real 0"]]
+    assert stops.astype({"value": object}).fillna({"value": "unknown"})[["policy", "day", "value", "why"]].values.tolist() == [[name, str(d.date()), value, why] for name in "BC" for d, value, why in ((day(10), 0, "real 0"), (GAP, "unknown", "real gap"))]
     assert len(nights) == 3 * NIGHTS and (nights["last_data_day"] < nights["date"]).all() and nights.groupby("policy")["last_training_day"].nunique()["A"] == 1
     assert again["largest_difference"].tolist() == [0, 0, 0] and again[["data_dvc_md5", "mlflow_night_run", "mlflow_model_run"]].notna().all(axis=None)
 
@@ -321,7 +316,7 @@ def test_criteria_count_what_was_not_injected_and_fail_on_one_wrong_night(ran):
 def test_the_checklist_finds_each_fault_on_its_day_and_the_real_zero_on_its_own(ran):
     feed, s = tool.Feed(ran["s"]), ran["s"]
     clean = tool.checklist(feed.evening(day(NIGHTS - 1)), day(NIGHTS - 1), s)
-    assert clean == {(tool.ZERO, day(10))}
+    assert clean == {(tool.ZERO, day(10)), (tool.MISSING, GAP)}
     ten = feed.evening(FAULT_DAY, FAULT_DAY, tool.TEN_TIMES)  # the list has no limit of its own, only the one of the loop
     assert tool.checklist(ten, FAULT_DAY, {**s, "extreme_value_ratio": 99}) == set()
     for fault in tool.FAULTS:
