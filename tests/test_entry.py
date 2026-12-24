@@ -8,6 +8,7 @@ import sys
 
 import pandas as pd
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 from test_growing_data import feed, ops_config, restore  # noqa: F401  (fixtures)
 
@@ -74,15 +75,47 @@ def test_wrong_input_is_refused_and_leaves_no_trace(desk, day, emergency, regula
     assert log(desk) == []
 
 
-def test_without_a_policy_no_night_stops_on_a_value_so_nobody_is_asked(desk):
-    assert entry.save(desk.cfg, "2019-01-01", 0, 99999, by="lan")["confirmed"] == 0
+def test_without_a_policy_an_unusual_value_is_asked_about_but_stops_no_night(desk, monkeypatch):
+    """The limit is the compared one: the ratio in the file of that comparison, times level_90."""
+    ratio = yaml.safe_load(entry.RATIO.read_text())["values"]["extreme_value_ratio"]["chosen"]
+    y = [sum(map(int, line.decode().strip().split(",")[-2:])) for line in desk.path.read_bytes().splitlines()[1:]]
+    limit = ratio * sum(y[-90:]) / 90
+    client = signed_in(page(desk, monkeypatch))
+    for value in (0, int(limit) + 1):
+        ask = post(client, day="01/01/2019", emergency="0", regular=str(value))
+        assert ask.status_code == 422 and f"{ratio:g} lần mức nền" in ask.text and "dừng" not in ask.text.lower()
+    assert log(desk) == []
+    key = ask.text.split('type="checkbox" name="confirm" value="')[1].split('"')[0]
+    assert post(client, day="01/01/2019", emergency="0", regular=str(value), confirm=key).status_code == 303
+    assert "Cần xác nhận" not in client.get("/").text
+    assert entry.save(desk.cfg, "2019-01-01", 0, int(limit), by="lan", reason="typing")["confirmed"] == 0
+
+
+def test_a_value_that_reached_the_file_unasked_stops_nothing_without_a_policy(desk, monkeypatch, capsys):
+    add = ["add", "--config", desk.cfg, "--day", "2019-01-01", "--emergency", "0", "--regular", "0", "--by", "lan"]
+    assert entry.main(add) == 3
+    said = capsys.readouterr().err
+    assert "DỪNG" not in said and entry.main([*add, "--confirm", said.split("--confirm ")[1].strip()]) == 0
+    with contextlib.closing(received.entry_log(received.folder(desk.db))) as con:
+        con.execute("UPDATE entries SET confirmed = 0")  # as if it had come with the source
+    assert "Cần xác nhận" not in signed_in(page(desk, monkeypatch)).get("/").text  # nothing waits for an answer
+    assert run(desk) == ["2019-01-02"]
+
+
+def test_without_the_comparison_that_chose_the_ratio_nothing_is_saved(desk, monkeypatch, tmp_path):
+    monkeypatch.setattr(entry, "RATIO", tmp_path / "none.yaml")
+    with pytest.raises(entry.Refused, match="none.yaml"):
+        entry.save(desk.cfg, "2019-01-01", *usual(desk, "2019-01-01"), by="lan")
+    assert log(desk) == []
 
 
 def test_unknown_is_a_missing_day_and_zero_is_a_value(desk):
     entry.save(desk.cfg, "2019-01-01", by="lan", unknown=True)
     assert run(desk) == ["2019-01-02"]
     assert desk.rows("SELECT * FROM data_versions ORDER BY forecast_date")[-1]["last_data_date"] == "2018-12-31"
-    entry.save(desk.cfg, "2019-01-01", 0, 0, by="lan")
+    with pytest.raises(entry.NeedsConfirmation) as asked:
+        entry.save(desk.cfg, "2019-01-01", 0, 0, by="lan")
+    entry.save(desk.cfg, "2019-01-01", 0, 0, by="lan", confirmed=asked.value.key)
     assert run(desk) == ["2019-01-03"]
     # one missing day (2 January) again, and the day of zero demand is in the data
     assert desk.rows("SELECT * FROM data_versions ORDER BY forecast_date")[-1]["last_data_date"] == "2019-01-01"
@@ -223,7 +256,6 @@ def test_the_public_api_has_no_way_to_enter_data():
 
 
 def test_the_page_is_a_separate_service_that_is_off_by_default():
-    import yaml
     compose = yaml.safe_load(open("docker-compose.yml", encoding="utf-8"))["services"]
     assert compose["entry"]["profiles"] == ["entry"]
     assert compose["entry"]["ports"] == ["127.0.0.1:${ENTRY_PORT:-8600}:8600"]

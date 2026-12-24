@@ -12,7 +12,8 @@ the same checks. They add rows to the log of the store's data folder and a DVC v
 stopped on it (ops/policies.py). The nightly run reads the same log (ops/received.py).
 Nothing here changes the upstream file, the operational store or a forecast.
 
-A value is unusual exactly when a night would stop on it. Such a value, typed or already there, is shown with a key.
+A value is unusual by the check of the nights (policies.beyond), and typing one is asked about under every configuration.
+Only the nights of the policies `scheduled` and `pool` stop on it. An unusual value is shown with a key.
 The key stands for one user, those numbers and the log as it was then: after any other save the question is asked again.
 
 Exit status: 0 saved, 1 refused, 3 unusual value that needs --confirm KEY.
@@ -51,6 +52,9 @@ REASONS = {
     "unreliable": "Số cũ không đáng tin, chưa có số đúng",
 }
 COLUMNS = ("ngay", "cap_cuu", "thuong", "chua_biet", "ly_do")  # the fields of the one-day form; the last two are optional
+# Where the numbers of that check are defined, for a configuration that has none of its own: the comparison that chose
+# the ratio, and the usual level it was compared with.
+RATIO, LEVEL = Path("reports/thesis_study/basis/verdicts.yaml"), Path("configs/public/thesis_study.yaml")
 MAX_CSV = 32 * 1024  # bytes: a year of rows with the longest reason is about 28 KB
 
 
@@ -142,21 +146,28 @@ class Desk:
         except ValueError as exc:
             raise Refused(f"Tệp dữ liệu không nhận được: {exc}") from exc
 
-    def unusual(self, content: bytes, days: list, usable: pd.Timestamp) -> dict[pd.Timestamp, str]:
-        """{day: why} for the values on which a coming night would stop, by the check of that night. A night looks at the
-        newest day only, so a correction further back is never asked about."""
-        days = [d for d in days if d + pd.Timedelta(days=1) >= usable]
-        if not self.asks or not days:
+    def unusual(self, content: bytes, days: list) -> dict[pd.Timestamp, str]:
+        """{day: why} for the values of `days` that are unusual by the check of the nights. A night looks at the newest day
+        only; a value typed for an earlier day can be just as wrong, so that is asked about too."""
+        if not days:
             return {}
         from ..pipeline import _resolve_config  # these bring in MLflow, which nothing else here needs
         from . import daily, policies
 
-        pcfg = _resolve_config(self.pipeline)
+        pcfg, policy = _resolve_config(self.pipeline), self.ops.get("policy") or {}
+        try:
+            ratio = policy.get("extreme_value_ratio") or yaml.safe_load(RATIO.read_text(encoding="utf-8"))["values"]["extreme_value_ratio"]["chosen"]
+            if not pcfg["features"].get("level_window"):
+                usual = yaml.safe_load(LEVEL.read_text(encoding="utf-8"))["features"]
+                pcfg["features"] = {**pcfg["features"], **{k: usual[k] for k in ("level_window", "level_min_periods")}}
+        except (OSError, KeyError) as exc:
+            raise Refused(f"Không đọc được mức để nhận ra số khác thường nên chưa lưu gì: {exc}") from exc
         data = received.read(self.source, content)
         total, _, frame = daily._demand_frame(data, self.ops["target_series"], pcfg["features"])
-        seen = SimpleNamespace(ops=self.ops, pcfg=pcfg, total=total, frame=frame)
+        # The first days of the data have no usual level: there only 0 is unusual.
+        seen = SimpleNamespace(ops={"policy": {"extreme_value_ratio": ratio}}, pcfg=pcfg, total=total, frame=frame.reindex(total.index))
         units = data.demand.pivot(index="date", columns="series", values="y")
-        ratio, found = self.ops["policy"]["extreme_value_ratio"], {}
+        found = {}
         for day in days:
             if odd := policies.beyond(seen, day):
                 value = tuple(int(units.at[day, f"platelet_{k}"]) for k in ("emergency", "regular"))
@@ -165,10 +176,12 @@ class Desk:
 
     def waiting(self, log, by: str) -> list[tuple[pd.Timestamp, str, str]]:
         """(day, why, key) of every value already there on which a coming night will stop until somebody confirms it."""
+        if not self.asks:
+            return []
         entries, reading = self.entries(log)
         known, usable = self.values(entries), self.usable(reading)
         try:
-            found = self.unusual(self.file(entries), [d for d in known.index if d + pd.Timedelta(days=1) >= usable], usable)
+            found = self.unusual(self.file(entries), [d for d in known.index if d + pd.Timedelta(days=1) >= usable])
         except Refused:  # the file has to be repaired first
             return []
         out = []
@@ -285,7 +298,7 @@ def _save(config: str | Path, wanted: list[tuple], bad: list[tuple], by: str, co
         rows.sort(key=lambda r: r[0])
         after = {**entries, **{str(day.date()): value for day, value, *_ in rows}}
         content = desk.file(after)
-        odd = desk.unusual(content, [day for day, value, *_ in rows if value[0] is not None], desk.usable(reading))
+        odd = desk.unusual(content, [day for day, value, *_ in rows if value[0] is not None])
         if odd and confirmed != (key := _key(log, by, rows, list(odd.values()))):
             raise NeedsConfirmation(sorted(((lines[day], why) for day, why in odd.items()), key=lambda r: r[0] or 0), key)
         return _write(desk, log, after, content, reading, [(*row, row[0] in odd) for row in rows], by)
@@ -411,7 +424,7 @@ def confirm(config: str | Path, day, *, by: str, confirmed: str | None = None) -
         if day not in known.index:
             raise Refused(f"{_vn(day)} chưa có số liệu nên không có gì để xác nhận.")
         value, content, usable = tuple(int(v) for v in known.loc[day]), desk.file(entries), desk.usable(reading)
-        why = desk.unusual(content, [day], usable).get(day, f"{_vn(day)}: {_said(value)}.")
+        why = desk.unusual(content, [day]).get(day, f"{_vn(day)}: {_said(value)}.")
         key = _key(log, by, [(day, value, received.CONFIRMED, value)], [why])
         if confirmed not in (None, key):
             raise NeedsConfirmation([(None, why)], key)

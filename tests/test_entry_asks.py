@@ -1,5 +1,5 @@
-"""When the entry page asks for a confirmation, and what one confirmation covers: the same values on which a night of
-policy B or C would stop, shown exactly, for one user and one state of the log. Synthetic data."""
+"""When the entry page asks for a confirmation, and what one confirmation covers: the values on which a night of policy B
+or C would stop, asked about under every configuration, shown exactly, for one user and one state of the log. Synthetic data."""
 
 import contextlib
 import html
@@ -49,8 +49,17 @@ def test_the_question_is_the_one_of_the_night(store):
     # Outside everything of the last year, and still below the limit: the night would go on, so nobody is asked.
     assert entry.save(store.path, day(1).date(), int(limit), 0, by="lan")["confirmed"] == 0
     store(2)
-    # A night looks at the newest day only.
-    assert entry.save(store.path, day(-30).date(), 0, HIGH, by="lan", reason="typing")["confirmed"] == 0
+    # A night looks at the newest day only; a wrong number typed for an earlier day is asked about as well.
+    asked(store, day(-30).date(), 0, HIGH, reason="typing")
+
+
+def test_policy_a_asks_and_its_night_goes_on(arriving):  # noqa: F811
+    run = arriving("once", {day(1): 0})
+    run(0), run(1)
+    asked(run, day(1).date(), 0, HIGH)
+    key = asked(run, day(1).date(), 0, 0).key
+    assert entry.save(run.path, day(1).date(), 0, 0, by="lan", confirmed=key)["confirmed"] == 1
+    run(2)
 
 
 def test_a_value_confirmed_while_typing_does_not_stop_the_night(store):
@@ -200,6 +209,7 @@ def test_rows_that_source_nrows_would_cut_off_are_refused(store):
 def test_the_first_day_can_be_marked_unknown_and_filled_again(store):
     entry.save(store.path, FIRST.date(), unknown=True, by="lan", reason="unreliable")
     assert "2 ngày" not in entry.save(store.path, day(1).date(), 0, 60, by="lan")["message"]
+    asked(store, FIRST.date(), 0, 0)  # no days before it to compare with: only 0 is unusual
     entry.save(store.path, FIRST.date(), 0, 61, by="lan")
     with pytest.raises(entry.Refused, match="trước ngày đầu tiên"):
         entry.save(store.path, (FIRST - pd.Timedelta(days=1)).date(), 0, 61, by="lan")

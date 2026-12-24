@@ -134,8 +134,8 @@ Lệnh hỏi mật khẩu (chỉ lưu mã băm trong `.env.demo`) và in địa 
 |---|---|
 | Ngày mới hoặc ngày còn thiếu | Lưu, tạo phiên bản DVC, báo có kịp dự báo tiếp theo không |
 | "Chưa biết" | Lưu là ngày thiếu, **khác** với số 0; quá `max_missing_days` thì đêm sau dừng, trang báo trước |
-| Số khác thường | Hỏi xác nhận, đúng khi đêm sẽ dừng vì số đó: tổng bằng 0, hoặc cao hơn `extreme_value_ratio` lần mức nền. Chỉ có với chính sách B và C; cấu hình không có `policy` thì không hỏi |
-| Số đã có làm đêm dừng | Trang hiện số đó với nút **Số này đúng**. Bấm là xong, không phải nhập lại |
+| Số khác thường | Hỏi xác nhận với mọi cấu hình và mọi ngày được nhập hay sửa: tổng bằng 0, hoặc cao hơn `extreme_value_ratio` lần mức nền. Cấu hình không ghi tỉ lệ này thì lấy số đã chọn trong `reports/thesis_study/basis/verdicts.yaml`. Chỉ với chính sách B và C, số chưa xác nhận của ngày mới nhất mới làm đêm dừng |
+| Số đã có làm đêm dừng (chính sách B, C) | Trang hiện số đó với nút **Số này đúng**. Bấm là xong, không phải nhập lại |
 | Sửa một ngày đã có | Phải chọn lý do; giá trị cũ được giữ trong nhật ký |
 | Ngày tương lai, số âm, không phải số nguyên, trùng ngày | Từ chối |
 | Nhiều ngày một lần (dán hoặc chọn tệp CSV) | Kiểm tra từng dòng như trên. Có dòng sai thì không lưu dòng nào và nêu số dòng, lý do. Các dòng khác thường được liệt kê rồi xác nhận chung một lần |
