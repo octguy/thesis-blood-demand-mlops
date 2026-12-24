@@ -134,7 +134,8 @@ Lệnh hỏi mật khẩu (chỉ lưu mã băm trong `.env.demo`) và in địa 
 |---|---|
 | Ngày mới hoặc ngày còn thiếu | Lưu, tạo phiên bản DVC, báo có kịp dự báo tiếp theo không |
 | "Chưa biết" | Lưu là ngày thiếu, **khác** với số 0; quá `max_missing_days` thì đêm sau dừng, trang báo trước |
-| Số khác thường | Hỏi xác nhận, không chặn |
+| Số khác thường | Hỏi xác nhận, đúng khi đêm sẽ dừng vì số đó: tổng bằng 0, hoặc cao hơn `extreme_value_ratio` lần mức nền. Chỉ có với chính sách B và C; cấu hình không có `policy` thì không hỏi |
+| Số đã có làm đêm dừng | Trang hiện số đó với nút **Số này đúng**. Bấm là xong, không phải nhập lại |
 | Sửa một ngày đã có | Phải chọn lý do; giá trị cũ được giữ trong nhật ký |
 | Ngày tương lai, số âm, không phải số nguyên, trùng ngày | Từ chối |
 | Nhiều ngày một lần (dán hoặc chọn tệp CSV) | Kiểm tra từng dòng như trên. Có dòng sai thì không lưu dòng nào và nêu số dòng, lý do. Các dòng khác thường được liệt kê rồi xác nhận chung một lần |
@@ -152,9 +153,14 @@ Mỗi lần lưu ghi lại ai, lúc nào, số cũ, số mới, lý do và phiê
 
 - **Dự báo đã phát hành không bao giờ đổi.** Nếu lượt chạy đêm đã đọc dữ liệu, số vừa nhập dành cho đêm sau và trang ghi "KHÔNG KỊP".
 - **Sửa một ngày mà đêm trước đã dùng** là đổi dữ liệu quá khứ: đêm sau dừng cho đến khi kỹ sư chấp nhận bằng `./demo up --release "lý do"`.
+- **Một lần xác nhận** chỉ dùng cho đúng người đó và đúng các số đang hiện. Nếu có ai lưu gì khác trước đó, trang hỏi lại. Số đã xác nhận trên trang thì đêm không hỏi nữa.
+- **Sửa một ngày thành "chưa biết"** thì ngày đó không còn trong sai số và số ngày đã đối chiếu, tính từ đêm sau. Cảnh báo cũ và nhật ký giữ nguyên.
+- **Thiếu từ 7 ngày liền:** tệp nguồn không ghi ngày, nên các ngày sau khoảng trống sẽ bị đọc sai ngày. Trang từ chối và nêu khoảng còn thiếu. Nhập ít nhất một ngày ở giữa trước, hoặc nhập cả khoảng trong một bảng.
+- **Đêm đã dừng hoặc bị ngắt giữa chừng:** nhập hoặc sửa số rồi chạy lại. Số nhập sau khi đêm đó đọc dữ liệu vẫn được dùng cho lần chạy lại.
+- **Tải tệp lên** mà tệp trống hoặc bị đứt giữa chừng thì không lưu gì, kể cả bảng đang dán.
 - Số nhập tay được ưu tiên hơn tệp nguồn. Nếu tệp nguồn về sau có thêm thông tin cho ngày đó (ví dụ thời tiết), ngày đó được tính là đã đổi.
 
-Dòng lệnh dùng cùng một đoạn mã với trang: `python -m bloodcast.ops.entry add --help`.
+Dòng lệnh dùng cùng một đoạn mã với trang: `python -m bloodcast.ops.entry add --help`. Với số khác thường, lệnh hiện số đó và một mã; chạy lại với `--confirm MÃ` để lưu. Lệnh `confirm` cho số đã có cũng vậy.
 
 ### Chế độ phát triển
 
