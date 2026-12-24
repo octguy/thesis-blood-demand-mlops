@@ -35,7 +35,7 @@ from .ops.store import Store, export_zip, reported_days, target_coverage
 
 app = FastAPI(
     title="bloodcast API",
-    description="Read-only blood demand forecasts (median and 80% prediction interval), monitoring, and model lifecycle state.",
+    description="Read-only blood demand forecasts (median and prediction interval), monitoring, and model lifecycle state.",
 )
 
 # Prometheus metrics: HTTP technical metrics + live business/model gauges read from the operational store.
@@ -419,10 +419,9 @@ def snapshot(
         n_forecasts = int(
             s.query("SELECT COUNT(*) AS n FROM forecasts WHERE role='champion'")[0]["n"]
         )
-        last_scored_date = s.query("SELECT MAX(date) AS last_d FROM monitoring")[0]["last_d"]
-
         reported = reported_days(s)
         n_scored, mon = len(reported), reported[-days:]
+        last_scored_date = reported[-1]["date"] if reported else None
 
         alerts_rows = s.query("SELECT * FROM alerts ORDER BY date DESC, rowid DESC LIMIT 200")
         events_rows = s.query("SELECT * FROM model_events ORDER BY date, rowid")

@@ -21,7 +21,7 @@ import run_extra_basis_study as extra  # noqa: E402
 
 basis, study, thresholds = extra.basis, extra.study, extra.thresholds
 RULE, PLAN = (yaml.safe_load(p.read_text(encoding="utf-8")) for p in (extra.CONFIG, extra.PLAN))
-MONITORING = yaml.safe_load((ROOT / PLAN["other_alerts_from"]).read_text(encoding="utf-8"))["monitoring"]
+MONITORING = yaml.safe_load(extra.OTHER_ALERTS.read_text(encoding="utf-8"))["monitoring"]
 
 
 # --- J --------------------------------------------------------------------------------------------------------------
@@ -354,19 +354,23 @@ def test_alerts_open_on_planted_days_and_never_see_the_day_they_judge():
 
 
 def test_the_alerts_are_those_of_the_nightly_loop(make):  # noqa: F811
-    """The same nights through ops/daily.py, with limits low enough that every rule opens and closes."""
+    """The same nights through ops/daily.py, with limits low enough that every rule opens and closes. The policies no longer have
+    these alerts, so the loop runs without one and serves its first model on every night."""
     from bloodcast.backtest import rolling_origin_quantiles
     from bloodcast.ops.daily import bootstrap, load_context, model_spec
 
     path, last = Path(make.config("scheduled", 80)), 80
     ops = yaml.safe_load(path.read_text())
     ops["monitoring"]["rules"] = {"score_ratio_warning": 1.1, "score_ratio_critical": "validation_max", "coverage_drop": 0.1, "coverage_drop_critical": "validation_max", "psi_warning": 0.3, "psi_critical": 1.5, "upper_misses": 3, "lower_misses": 3}
+    ops["monitoring"] |= {k: MONITORING[k] for k in ("psi_window_days", "psi_bins", "psi_reference_days", "psi_every_days")}
+    ops["retraining"] = {"schedule_days": None, "trigger_rules": [], "shadow_days": 14, "min_days_between": 14, "gate": {"tolerance": 1.0, "eval_days": 28}}
+    cadence = ops.pop("policy")["cadence_days"]
     path.write_text(yaml.safe_dump(ops, sort_keys=False))
     ctx = load_context(str(path))
     try:
         ctx.defer_outcomes, ctx.data_version = True, {"dvc_md5": "d" * 32, "size": 1, "sha256": "s", "file": "f"}
         bootstrap(ctx, START)
-        warm_up = rolling_origin_quantiles(ctx.frame, model_spec(ctx), str(day(-WARM_UP).date()), ops["policy"]["cadence_days"], str(day(-1).date()))
+        warm_up = rolling_origin_quantiles(ctx.frame, model_spec(ctx), str(day(-WARM_UP).date()), cadence, str(day(-1).date()))
         demand = ctx.total.copy()
         nights(ctx, last)
         shown = served(ctx)
@@ -375,7 +379,7 @@ def test_the_alerts_are_those_of_the_nightly_loop(make):  # noqa: F811
         ctx.store.close()
     year = shown[["raw_lower", "raw_median", "raw_upper"]].set_axis(Q, axis=1).assign(y_true=demand)
     f = pd.concat([warm_up, year])
-    made = extra.open_alerts(f, shown[["served_lower", "served_median", "served_upper"]].set_axis(Q, axis=1), demand, START, ops["policy"]["cadence_days"], ops["monitoring"])
+    made = extra.open_alerts(f, shown[["served_lower", "served_median", "served_upper"]].set_axis(Q, axis=1), demand, START, last + 1, ops["monitoring"])
     assert len(made) == last - ops["monitoring"]["window_days"]
     rules = {"upper_misses": ("upper_misses", None), "lower_misses": ("lower_misses", None), "score_ratio": ("error_too_high", "critical"), "coverage_drop": ("coverage_too_low", "critical"), "psi": ("demand_drift", "critical")}
     for name, (rule, critical) in rules.items():

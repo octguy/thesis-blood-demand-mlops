@@ -147,7 +147,7 @@ def _lines(rows: list[tuple[int, str]]) -> str:
 
 
 def _ask(what: str, button: str) -> str:
-    return _note("ask", "Số khác thường, chưa lưu", f"{what} Nếu đúng, đánh dấu ô xác nhận rồi bấm {button}.")
+    return _note("ask", "Cần xác nhận, chưa lưu", f"{what} Nếu đúng, đánh dấu ô xác nhận rồi bấm {button}.")
 
 
 def _day(day) -> str:
@@ -155,7 +155,7 @@ def _day(day) -> str:
 
 
 def _units(emergency, regular) -> str:
-    return "chưa biết" if emergency is None else f"{emergency + regular} ({emergency} + {regular})"
+    return entry._said((emergency, regular)) if None in (emergency, regular) else f"{emergency + regular} ({emergency} + {regular})"
 
 
 # --- Sign in --------------------------------------------------------------------------------------------------------
@@ -228,8 +228,8 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
     value = {k: escape(form.get(k, ""), quote=True) for k in ("emergency", "regular")}
     logged = "".join(
         f"<tr><td class=n>{escape(r['entered_at'][:16].replace('T', ' '))}</td><td>{escape(r['entered_by'])}</td><td class=n>{_day(r['day'])}</td>"
-        f"<td class=n>{_units(r['old_emergency'], r['old_regular']) if r['old_known'] else 'chưa có'}</td><td class=n>{_units(r['emergency'], r['regular'])}</td>"
-        f"<td>{escape(entry.REASONS.get(r['reason'], 'Xác nhận số đúng' if r['confirmed'] else ''))}</td><td class=n>{_day(r['used_from'])}</td><td><code title=\"{r['dvc_md5']}\">{r['dvc_md5'][:8]}</code></td></tr>"
+        f"<td class=n>{_units(r['old_emergency'], r['old_regular']) if r['old_known'] or r['old_emergency'] is not None or r['old_regular'] is not None else 'chưa có'}</td><td class=n>{_units(r['emergency'], r['regular'])}</td>"
+        f"<td>{escape(entry.REASONS.get(r['reason'], 'Xác nhận số đúng' if r['confirmed'] else ''))}</td><td class=n>{_day(r['first_night'])}</td><td><code title=\"{r['dvc_md5']}\">{r['dvc_md5'][:8]}</code></td></tr>"
         for r in recent)
     # The box to tick belongs to the form that asked: `rows` is the table, None when it was the one-day form.
     tick = (f'<label class="choice" style="margin-bottom:16px"><input type="checkbox" name="confirm" value="{escape(key, quote=True)}"> '

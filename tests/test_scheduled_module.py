@@ -93,9 +93,9 @@ def finished_year(tmp_path, monkeypatch):
 
     monkeypatch.setattr(flows, "get_run_logger", lambda: SimpleNamespace(
         info=lambda *a: None, warning=lambda *a: log.append(a[0] % a[1:])))
-    monkeypatch.setattr(flows, "_load", lambda config: ctx)
+    monkeypatch.setattr(flows, "_only_one", lambda config: nullcontext())
+    monkeypatch.setattr(flows, "_load", lambda config, recover: ctx)
     monkeypatch.setattr(flows, "_release_gate", lambda *a: None)
-    monkeypatch.setattr(flows, "close_stale_attempts", lambda path: None)
     monkeypatch.setattr(flows, "night", lambda *a: calls.append("night"))
     monkeypatch.setattr(flows, "flush_run_outcomes", flush)
     monkeypatch.setattr(flows, "publish_aliases", aliases)

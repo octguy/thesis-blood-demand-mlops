@@ -1,5 +1,5 @@
 # Danh sách CHO PHÉP: chỉ những gì cần để chạy hệ thống và nghiên cứu 2018 mới vào image.
-# Dữ liệu (data/), model, MLflow cục bộ, báo cáo, notebook .ipynb và cấu hình bệnh viện KHÔNG BAO GIỜ được vào image.
+# Dữ liệu (data/), model, MLflow cục bộ, báo cáo (trừ một tệp kết quả công khai ghi rõ bên dưới), notebook .ipynb và cấu hình bệnh viện KHÔNG BAO GIỜ được vào image.
 *
 !src/
 !configs/
@@ -32,6 +32,8 @@ notebooks/*
 !pyproject.toml
 !requirements.lock.txt
 !docker/
+# Kết quả so trên dữ liệu công khai: trang nhập số liệu đọc extreme_value_ratio ở đây.
+!reports/thesis_study/basis/verdicts.yaml
 **/__pycache__
 **/*.egg-info
 **/*.ipynb

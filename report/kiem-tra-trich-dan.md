@@ -65,6 +65,15 @@ Số nguồn: 44. Số thứ tự trùng với số trong báo cáo hiện tại
 | 43 | `streamlit` | https://docs.streamlit.io/get-started/fundamentals/main-concepts | Trang tài liệu | Ứng dụng viết bằng tệp Python; chạy lại khi người dùng tương tác. | Trang web viết bằng Streamlit, một thư viện dựng ứng dụng tương tác từ tệp Python. |
 | 44 | `dvc` | https://doc.dvc.org/user-guide/project-structure/dvc-files | Trang tài liệu | Tệp .dvc nhỏ, chứa mã băm và đường dẫn, đưa vào Git thay cho dữ liệu. | Git chỉ giữ tệp con trỏ DVC: một tệp nhỏ ghi mã băm và đường dẫn, còn dữ liệu nằm ở kho riêng. |
 
+## Nguồn mới, chưa có trong báo cáo
+
+Gemini 4 Neon XHigh kiểm tra ngày 24/12/2026, mỗi lần một nguồn. Các nguồn khác làm căn cứ cho cách tính được ghi ở `docs/can-cu-tai-lieu.md`.
+
+| Nguồn | Đã mở | Kết quả | Được dẫn cho câu nào |
+|---|---|---|---|
+| Lopez 1998, *FRBNY Economic Policy Review* 4(3), tr. 119–124 | Toàn văn (PDF của Fed New York) | Đúng ý, phải sửa cách viết: "low power" nói về cả hai phép kiểm định; 5,1% đến 81,7% chỉ là của phép đếm số lần vượt; bài không nói đến pinball. Tập và số lấy từ địa chỉ của Fed New York và RePEc vì tệp không ghi | Phép kiểm định dựa trên số lần vượt có thể khó phát hiện mô hình sai. |
+| Christoffersen 1998, *International Economic Review* 39(4), tr. 841–862 | Tóm tắt, https://ideas.repec.org/a/ier/iecrev/v39y1998i4p841-62.html | Đỡ được câu, không phải sửa | Chỉ kiểm tra độ phủ trung bình của dự báo khoảng là chưa đủ khi độ biến động thay đổi theo thời gian. |
+
 ## Nguồn đã bỏ
 
 | Nguồn | Lý do |

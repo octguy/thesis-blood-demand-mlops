@@ -3,6 +3,7 @@
 Each store has its own folder next to it, `<store_name>-data/`:
 - `received.csv`    the data file as it stood that night (written here when the configuration has `daily_feed: true`)
 - `entries.db`      the days entered or corrected by hand, never edited (ops/entry.py)
+- `night.lock`      held by the process that runs the nights (`owned`)
 - `.dvc/cache/`     every version of that file, by its DVC hash
 - `nights/`         one recipe per night: which data, model and calibration made its forecast (tools/restore_night.py)
 The folder is a DVC repository of its own, without a remote: `dvc push` of the project cannot reach it, and nothing in
@@ -28,7 +29,7 @@ import yaml
 from .. import privacy, sources
 from ..pipeline import _file_sha256
 from ..validate import DataValidationError
-from .store import Store
+from .store import Store, _now
 
 CONFIRMED = "confirm"  # the action of an entry that only says: the value of this day is right
 
@@ -50,20 +51,51 @@ def folder(store_path: str | Path) -> Path:
 # --- 1. Ingest ------------------------------------------------------------------------------------------------------
 
 
+def limit_rows(ops: dict, source: dict) -> None:
+    """How many rows of the file are read: the smaller limit when the operations and the pipeline configuration both
+    give one. Entry, receipt and the nightly run all take it from here."""
+    most = ops.get("source_nrows")
+    if most is not None and (source["name"] != "zenodo_platelet" or type(most) is not int or most < 1):
+        raise ValueError("source_nrows requires a positive Zenodo row count")
+    if limits := [n for n in (source.get("nrows"), most) if n]:
+        source["nrows"] = min(limits)
+
+
 def upstream(config: str | Path) -> tuple[dict, dict, Path]:
     """The operations settings, the source they read and the path of their store."""
     ops = yaml.safe_load(Path(config).read_text(encoding="utf-8"))
     source = yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))["source"]
-    if limit := ops.get("source_nrows"):
-        source["nrows"] = limit
+    limit_rows(ops, source)
     store = Path(os.environ.get("BLOODCAST_STORE_DIR", ops["store_dir"])) / f"{ops['store_name']}.db"
     privacy.check_output_dir(store.resolve().parent, source, config, ops["pipeline_config"])
     return ops, source, store
 
 
+@contextlib.contextmanager
+def owned(store_path: str | Path):
+    """Yields whether this process is now the only one that runs nights on the store, until the block ends. It is SQLite's
+    lock on an empty file, which the system takes back from a process that dies. So a night that is not finished is dead
+    if this yields True."""
+    home = folder(store_path)
+    home.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(home / "night.lock", timeout=0, isolation_level=None)
+    try:
+        try:
+            con.execute("BEGIN EXCLUSIVE")
+        except sqlite3.OperationalError as exc:
+            if exc.sqlite_errorcode != sqlite3.SQLITE_BUSY:
+                raise
+            yield False
+        else:
+            yield True
+    finally:
+        con.close()
+
+
 def entry_log(home: Path) -> sqlite3.Connection:
-    """The days entered by hand (ops/entry.py writes them), only ever added to. A NULL value means unknown, 0 is zero.
-    `reads` says which entries a night could see when it read its data."""
+    """The days entered by hand (ops/entry.py writes them). A NULL value means unknown, 0 is zero. `reads` says which
+    entries a night could see when it read its data, `recoveries` which of these nights made no forecast (give_up). Rows
+    are only ever added, in all three."""
     home.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(home / "entries.db", timeout=60, isolation_level=None)
     con.row_factory = sqlite3.Row
@@ -73,7 +105,23 @@ def entry_log(home: Path) -> sqlite3.Connection:
         reason TEXT, confirmed INTEGER NOT NULL, entered_by TEXT NOT NULL, entered_at TEXT NOT NULL,
         dvc_md5 TEXT NOT NULL, file_sha256 TEXT NOT NULL, used_from TEXT NOT NULL)""")
     con.execute("CREATE TABLE IF NOT EXISTS reads (id INTEGER PRIMARY KEY, night TEXT NOT NULL, last_entry INTEGER NOT NULL)")
+    con.execute("""CREATE TABLE IF NOT EXISTS recoveries (
+        id INTEGER PRIMARY KEY, last_read INTEGER NOT NULL, night TEXT, after_entry INTEGER, last_entry INTEGER, at TEXT NOT NULL)""")
     return con
+
+
+# The entries with `first_night`, the first forecast that may use each. That is `used_from` as it was saved. But if the
+# night that was reading then made no forecast, what was saved for the night after it is in time for its next attempt.
+ENTRIES = """(SELECT e.*, COALESCE((SELECT r.night FROM recoveries r WHERE r.night = date(e.used_from, '-1 day') AND e.day < r.night
+    AND e.id > r.after_entry AND e.id <= r.last_entry LIMIT 1), e.used_from) AS first_night FROM entries e)"""
+# The reads that no recovery has settled.
+OPEN_READS = "(SELECT * FROM reads WHERE id > (SELECT COALESCE(MAX(last_read), 0) FROM recoveries))"
+
+
+def reading(con: sqlite3.Connection, following: pd.Timestamp) -> pd.Timestamp | None:
+    """The night that has read its data and whose forecast is not out yet. `following`: the next forecast."""
+    night = con.execute(f"SELECT MAX(night) FROM {OPEN_READS}").fetchone()[0]
+    return pd.Timestamp(night) if night and pd.Timestamp(night) >= following else None
 
 
 def latest_entries(con: sqlite3.Connection, night=None) -> dict[str, tuple]:
@@ -81,7 +129,7 @@ def latest_entries(con: sqlite3.Connection, night=None) -> dict[str, tuple]:
     last one; (None, None) is a day marked unknown. An entry saved after a night read its data is not for that night, also when
     the night is run again or the whole history is replayed from the start. A confirmation enters nothing: the day keeps
     coming from the upstream file, or from the entry before it."""
-    rows = con.execute("SELECT * FROM entries WHERE used_from <= ? AND action <> ? ORDER BY id",
+    rows = con.execute(f"SELECT * FROM {ENTRIES} WHERE first_night <= ? AND action <> ? ORDER BY id",
                        ("9999" if night is None else str(pd.Timestamp(night).date()), CONFIRMED))
     return {r["day"]: (r["emergency"], r["regular"]) for r in rows}
 
@@ -93,7 +141,7 @@ def confirmation(store_path: str | Path, day, night) -> dict | None:
     if not (home / "entries.db").exists():
         return None
     with contextlib.closing(entry_log(home)) as con:
-        row = con.execute("SELECT * FROM entries WHERE day = ? AND used_from <= ? ORDER BY id DESC LIMIT 1",
+        row = con.execute(f"SELECT * FROM {ENTRIES} WHERE day = ? AND first_night <= ? ORDER BY id DESC LIMIT 1",
                           (str(pd.Timestamp(day).date()), str(pd.Timestamp(night).date()))).fetchone()
     return dict(row) if row and row["confirmed"] else None
 
@@ -109,7 +157,7 @@ def marked_unknown(store_path: str | Path, night) -> dict[str, dict]:
     if not (home / "entries.db").exists():
         return {}
     with contextlib.closing(entry_log(home)) as con:
-        rows = con.execute("SELECT * FROM entries WHERE used_from <= ? AND action <> ? ORDER BY id", (str(pd.Timestamp(night).date()), CONFIRMED))
+        rows = con.execute(f"SELECT * FROM {ENTRIES} WHERE first_night <= ? AND action <> ? ORDER BY id", (str(pd.Timestamp(night).date()), CONFIRMED))
         last = {r["day"]: dict(r) for r in rows}
     return {day: row for day, row in last.items() if row["emergency"] is None}
 
@@ -159,7 +207,7 @@ def read(source: dict, content: bytes) -> sources.SourceData:
 def _read_back(source: dict, content: bytes, days: list[pd.Timestamp], entries: dict[str, tuple]) -> None:
     """The file has no dates: the loader counts them from the weekdays. Refuse a file that it reads as other days."""
     if (most := source.get("nrows")) and len(days) > most:
-        raise ValueError(f"cấu hình chỉ đọc {most} dòng (source_nrows), tệp sẽ có {len(days)} dòng.")
+        raise ValueError(f"cấu hình chỉ đọc {most} dòng (source_nrows, nrows), tệp sẽ có {len(days)} dòng.")
     before = [pd.Timestamp(source["start_date"]) - pd.Timedelta(days=1), *days]
     if gap := next(((a, b) for a, b in zip(before, days) if (b - a).days > 7), None):
         first, last = (d.strftime("%d/%m/%Y") for d in (gap[0] + pd.Timedelta(days=1), gap[1] - pd.Timedelta(days=1)))
@@ -191,7 +239,7 @@ def receive(source: dict, target: Path, before, night: bool = False, restart: bo
     with contextlib.closing(entry_log(target.parent)) as con:
         con.execute("BEGIN IMMEDIATE")  # an entry is either saved before this, or knows that it came after
         if restart:
-            con.execute("DELETE FROM reads")
+            con.execute("INSERT INTO recoveries (last_read, at) SELECT id, ? FROM reads ORDER BY id DESC LIMIT 1", (_now(),))
         entries = latest_entries(con, before)
         content = file_until(source, entries, before)
         if night:
@@ -221,15 +269,13 @@ def next_night(store_path: str | Path) -> pd.Timestamp | None:
 
 def give_up(store_path: str | Path) -> None:
     """The nights that read their data and made no forecast, stopped or killed: they have to read again. What was entered
-    since then for the night after is in time after all. Only while no night runs."""
+    since then for the night after is in time after all. Only for whoever ran these nights, or holds the store (`owned`)."""
     issued = next_night(store_path)
     with contextlib.closing(entry_log(folder(store_path))) as con:
         con.execute("BEGIN IMMEDIATE")
-        for night, last in con.execute("SELECT night, MIN(last_entry) FROM reads WHERE night >= ? GROUP BY night",
-                                       ("" if issued is None else str(issued.date()),)).fetchall():
-            after = str((pd.Timestamp(night) + pd.Timedelta(days=1)).date())
-            con.execute("UPDATE entries SET used_from = ? WHERE id > ? AND used_from = ? AND day < ?", (night, last, after, night))
-            con.execute("DELETE FROM reads WHERE night = ?", (night,))
+        con.execute(f"""INSERT INTO recoveries (last_read, night, after_entry, last_entry, at)
+            SELECT (SELECT MAX(id) FROM reads), night, MIN(last_entry), (SELECT COALESCE(MAX(id), 0) FROM entries), ?
+            FROM {OPEN_READS} WHERE night >= ? GROUP BY night""", (_now(), "" if issued is None else str(issued.date())))
         con.execute("COMMIT")
 
 

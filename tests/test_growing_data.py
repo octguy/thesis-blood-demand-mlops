@@ -19,7 +19,7 @@ import yaml
 from test_daily import _dump, ops_config  # noqa: F401  (fixture)
 
 from bloodcast import development, flows
-from bloodcast.ops import evidence, received
+from bloodcast.ops import entry, evidence, received
 from bloodcast.ops.daily import bootstrap, catch_up, load_context
 from bloodcast.ops.readiness import missing_evidence
 from bloodcast.ops.store import Store, export_zip, reported_days
@@ -416,9 +416,9 @@ def test_the_verifier_refuses_a_run_that_used_a_later_day(verified, tmp_path):
     assert result.startswith("FAIL") and "not known before 2019-01-01" in result, result
 
 
-def test_every_tool_the_image_copies_is_let_into_the_build():
-    """.dockerignore is a list of what is allowed: a tool missing from it makes the image impossible to build."""
-    copied = set(re.findall(r"\btools/\w+\.py", (ROOT / "docker" / "Dockerfile").read_text(encoding="utf-8")))
+def test_every_tool_and_result_the_image_copies_is_let_into_the_build():
+    """.dockerignore is a list of what is allowed: a file missing from it makes the image impossible to build."""
+    copied = set(re.findall(r"\btools/\w+\.py|(?<!\./)\breports/\S+\.yaml", (ROOT / "docker" / "Dockerfile").read_text(encoding="utf-8")))
     allowed = {line[1:] for line in (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines() if line.startswith("!")}
-    assert "tools/restore_night.py" in copied
+    assert {"tools/restore_night.py", str(entry.RATIO)} <= copied
     assert copied <= allowed
