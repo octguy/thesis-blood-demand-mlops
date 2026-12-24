@@ -8,6 +8,8 @@
 |---|---|---|
 | 10.000 lần lấy mẫu | MacKinnon 2007, *Bootstrap Hypothesis Testing*, QED WP 1127, tr. 5 | "it might be dangerous to use a value of B less than 999, and it would not be unreasonable to use B = 9999" |
 | Khối chồng nhau, độ dài cố định | MacKinnon 2007, tr. 19, dẫn Lahiri 1999 | "the best approach is to use overlapping blocks of fixed length" |
+| Pinball trung bình ba phân vị, trọng số bằng nhau | Bracher và cộng sự 2021, *Evaluating epidemic forecasts in an interval format*, arXiv 2005.12881, tr. 4–5, công thức (1), (2), (4) | Weighted interval score là điểm số hợp lệ (proper) với mọi bộ trọng số không âm; "a natural choice" cho trọng số tương đương cộng đều sai số của các phân vị. Pinball của nhóm bằng đúng một nửa điểm này |
+| Mức cảnh báo 6 trong 28 ngày (mức dự phòng) | Ủy ban Basel, *MAR99 Guidance on use of the internal models approach*, tr. 7 | Vùng cảnh báo bắt đầu tại "the point such that the probability of obtaining that number or fewer exceptions equals or exceeds 95%"; cỡ mẫu khác thì tính lại bằng nhị thức. Tính cho nhóm: 6 ([phép tính và khác biệt](giao-thuc-can-cu-bo-sung.md)) |
 
 Bài viết về giá trị P; nhóm dùng cho khoảng tin cậy lấy từ cùng cách lấy mẫu. Phép so E.2 vẫn chạy để biết kết luận của nhóm có đổi theo số lần lấy mẫu không.
 
@@ -25,6 +27,8 @@ Bài viết về giá trị P; nhóm dùng cho khoảng tin cậy lấy từ cù
 | Hệ số $\gamma$ | Zaffran 2022, arXiv 2202.07282, tr. 7–8 | Kết quả tốt "with a well chosen γ"; đã thử 0,01 và 0,05 | Phải chọn theo dữ liệu |
 | Cửa sổ là bội số của 7 ngày | Li và Yu 2024, arXiv 2408.02830, mục 7 | Chạy trọn tuần là "a common practice" | Là thông lệ, bài không thử |
 | Độ dài khối tự động | Politis và White 2004, tr. 59–62; Patton, Politis và White 2009, bản thảo, tr. 1–4 | Độ dài khối ước lượng bằng 90–110% mức tối ưu trong mô phỏng | Phải tính trên chuỗi của nhóm |
+| Chấm trên nhiều giai đoạn, luôn sau giai đoạn học | Cerqueira và cộng sự 2020, arXiv 1905.11744, tr. 3, dẫn Tashman | Tashman khuyên chấm trên nhiều giai đoạn kiểm tra | Nhóm mới có một năm cho mỗi quyết định |
+| PSI 0,10 và 0,25 | Du Pisanie và cộng sự 2023, arXiv 2303.01227, tr. 5–6; Potgieter và cộng sự, arXiv 2307.11878, tr. 3 | Hai mức này là quy ước của Lewis, khó biện minh về thống kê và không xét cỡ mẫu | **Tài liệu không ủng hộ hai con số này.** Phép so I quyết định có giữ cảnh báo PSI không |
 
 ## Hai điều tài liệu cho thấy nhóm phải sửa cách nói
 
@@ -34,3 +38,5 @@ Bài viết về giá trị P; nhóm dùng cho khoảng tin cậy lấy từ cù
 ## Chưa đọc được, không được trích
 
 - Lahiri 1999: chỉ biết qua MacKinnon 2007.
+- Tashman 2000: chỉ biết qua Cerqueira 2020.
+- Yurdakul và Naranjo 2020 (tính chất thống kê của PSI): chỉ đọc tóm tắt.

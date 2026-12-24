@@ -1,0 +1,56 @@
+# Giao thức tìm căn cứ, phần bổ sung
+
+**Viết ngày 24/12/2026, trước khi chạy phép so nào dưới đây.** Phần này bổ sung [giao thức tìm căn cứ](giao-thuc-can-cu.md) cho những giá trị chưa có phép so và chưa có bài báo. Lúc viết đã thấy kết quả năm 2017 của phần A (mức nền, các nhóm biến, thông số bước 1, khoảng 80%), chưa thấy kết quả thử ngưỡng nào.
+
+Quy tắc chung không đổi: so trên trung bình bảy mô hình; chỉ đổi khi mức khác tốt hơn rõ ràng (khoảng tin cậy 95%, khối 14 ngày); không tốt hơn "không có" thì ghi là lựa chọn thực dụng. **Không dùng năm 2019.** Mọi lần chạy ghi vào MLflow `thesis-v2-basis`.
+
+**Mỗi giá trị trong sổ căn cứ trả lời ba câu:** lấy từ đâu, đã so với mức nào, và nếu đổi thì kết quả thay đổi bao nhiêu. Câu thứ ba lấy từ nhận xét phản biện của một khóa luận trước ([ghi chú](tham-khao-khoa-luan-truoc.md)).
+
+## G. Mô hình
+
+1. **Thông số cố định của ba mô hình cây**, chưa được dò ở bước 2. Đổi từng thông số, giữ nguyên phần còn lại, chọn trên 2017, xem lại trên 2018:
+   - số mẫu tối thiểu mỗi lá: 5, 10, 20, 40;
+   - phạt L2: 0, 1, 5, 20;
+   - hạt giống của mô hình: 42 và 1 đến 9 (chỉ xem kết quả có đổi không).
+2. **Trọng số ba phân vị.** Pinball trung bình với trọng số bằng nhau có căn cứ từ tài liệu (Bracher 2021). Đọc lại kết quả bước 2, không chạy thêm: mô hình khởi đầu có đổi không nếu chỉ xét từng phân vị hoặc MAE.
+3. **Ngày bắt đầu đếm nhịp 90 ngày.** Lùi lịch 0, 30 và 60 ngày trên 2018. Chỉ xem pinball có phụ thuộc vào ngày bắt đầu không, không chọn mức nào.
+
+## H. Ngày thiếu số liệu
+
+Bỏ lần lượt từng ngày của năm 2018, mỗi lần một ngày, rồi điền theo ba cách: số của 7 ngày trước, số của hôm trước, trung vị bốn ngày cùng thứ gần nhất. Đo pinball của 28 ngày sau đó khi dùng số đã điền, trừ pinball khi dùng số thật. Mô hình giữ nguyên trong 28 ngày đó. Mức "7 ngày trước" chỉ bị thay nếu cách khác tốt hơn rõ ràng.
+
+## I. Các cảnh báo
+
+Hệ thống có sáu loại cảnh báo: vượt cận trên, dưới cận dưới, sai số cao (1,5 lần mức tham chiếu; mức xấu nhất của năm trước), độ phủ thấp (thấp hơn 0,15; mức xấu nhất của năm trước), PSI 0,10 và PSI 0,25. Chỉ cảnh báo vượt cận trên mở việc so mô hình; các loại khác chỉ báo cho người.
+
+1. **Đo trên cả 2017 và 2018,** vì mỗi năm chỉ có vài lần cảnh báo: số lần mở, số ngày mở, và pinball của 28 ngày sau so với những ngày không có cảnh báo.
+2. **Giữ** một cảnh báo nếu 28 ngày sau khi nó mở có pinball cao hơn rõ ràng. **Không đạt thì bỏ khỏi cấu hình** và ghi lại kết quả, theo quyết định của nhóm: không có lợi thì bỏ nhưng vẫn ghi lại.
+3. Cảnh báo vượt cận trên không bị bỏ theo quy tắc này, vì nó được xét ở [giao thức thử ngưỡng](giao-thuc-nguong.md). Kết quả của nó được báo ở đây để so.
+4. Với mỗi loại, báo thêm tỷ lệ các mốc hằng tuần đang có cảnh báo mà mô hình tốt nhất lúc đó thắng mô hình đang dùng trong 90 ngày sau, so với các mốc không có cảnh báo. Con số này cho biết tín hiệu nào đáng dùng để mở việc so mô hình. Nếu một loại khác tốt hơn vượt cận trên rõ ràng thì ghi là hướng cần thử, **không đổi chính sách C** ở nghiên cứu này.
+
+## J. Mức cảnh báo 6 trong 28 ngày
+
+Khung giám sát ngân hàng của Ủy ban Basel (MAR99) đặt mức bắt đầu cảnh báo ở số lần vượt nhỏ nhất $k$ sao cho xác suất có không quá $k$ lần đạt ít nhất 95%, và nói rõ cỡ mẫu khác thì tính lại bằng phân phối nhị thức. Áp dụng cho nhóm: mỗi ngày có xác suất vượt cận trên 0,1.
+
+| Cửa sổ | Mức theo quy tắc | Xác suất có không quá mức đó | Xác suất báo nhầm khi mô hình vẫn đúng |
+|---|---:|---:|---:|
+| 14 ngày | 3 | 95,6% | 15,8% |
+| **28 ngày** | **6** | **98,2%** | **5,5%** |
+| 56 ngày | 9 | 95,1% | 10,3% |
+| 84 ngày | 13 | 96,1% | 7,4% |
+
+Quy tắc này trở thành căn cứ của mức dự phòng dùng khi phép thử không phân biệt được các mức (trước đây ghi "giá trị cũ"). Nó **không thay** phép thử: mức cảnh báo vẫn được chọn theo giao thức thử ngưỡng. Hai điểm khác với Basel phải nêu: Basel dùng độ phủ 99% trên 250 ngày, và công thức giả định các ngày độc lập, trong khi sai số của nhóm có tương quan giữa các ngày.
+
+## K. Danh sách mức được so
+
+Danh sách mức không cần "tốt nhất"; nó chỉ cần đủ rộng. Một danh sách được coi là đủ khi giá trị được chọn **không nằm ở đầu hay cuối** danh sách, hoặc không thể đi xa hơn (ví dụ "không có"). Nếu nằm ở cạnh thì thử thêm một mức kế tiếp và báo kết quả. Áp dụng cho mọi danh sách, gồm lưới dò, nhịp huấn luyện lại, shadow, mức thắng tối thiểu và mức cảnh báo.
+
+## L. Giá trị vận hành
+
+Thời gian chờ, số lần thử lại và mốc báo trễ không ảnh hưởng đến dự báo. Căn cứ là số đo: thời gian chờ phải dài hơn lượt chạy lâu nhất đã ghi; mốc báo trễ bằng một chu kỳ cộng lượt chạy lâu nhất. Phần hạ tầng do thành viên phụ trách DevOps quyết định; ở đây chỉ kiểm tra và ghi lại.
+
+## Những gì vẫn không thể có căn cứ từ dữ liệu này
+
+- Mức sai chấp nhận được và khoảng 80% có đúng với nhu cầu của bệnh viện không: phải hỏi bệnh viện.
+- Lịch kiểm tra mỗi tuần của ML truyền thống: giả định của nhóm, nên báo cả mức mỗi ngày và mỗi tháng.
+- Kết quả có đúng với bệnh viện khác không.
