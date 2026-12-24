@@ -1,0 +1,661 @@
+decision,draws,seed,chosen,verdict,usual_chosen,usual_verdict,changed
+level_window,1000,42,90,practical choice,90,practical choice,False
+level_window,1000,1,90,practical choice,90,practical choice,False
+level_window,1000,2,90,practical choice,90,practical choice,False
+level_window,1000,3,90,practical choice,90,practical choice,False
+level_window,1000,4,90,practical choice,90,practical choice,False
+level_window,1000,5,90,practical choice,90,practical choice,False
+level_window,1000,6,90,practical choice,90,practical choice,False
+level_window,1000,7,90,practical choice,90,practical choice,False
+level_window,1000,8,90,practical choice,90,practical choice,False
+level_window,1000,9,90,practical choice,90,practical choice,False
+level_window,10000,42,90,practical choice,90,practical choice,False
+level_window,10000,1,90,practical choice,90,practical choice,False
+level_window,10000,2,90,practical choice,90,practical choice,False
+level_window,10000,3,90,practical choice,90,practical choice,False
+level_window,10000,4,90,practical choice,90,practical choice,False
+level_window,10000,5,90,practical choice,90,practical choice,False
+level_window,10000,6,90,practical choice,90,practical choice,False
+level_window,10000,7,90,practical choice,90,practical choice,False
+level_window,10000,8,90,practical choice,90,practical choice,False
+level_window,10000,9,90,practical choice,90,practical choice,False
+level_window,50000,42,90,practical choice,90,practical choice,False
+level_window,50000,1,90,practical choice,90,practical choice,False
+level_window,50000,2,90,practical choice,90,practical choice,False
+level_window,50000,3,90,practical choice,90,practical choice,False
+level_window,50000,4,90,practical choice,90,practical choice,False
+level_window,50000,5,90,practical choice,90,practical choice,False
+level_window,50000,6,90,practical choice,90,practical choice,False
+level_window,50000,7,90,practical choice,90,practical choice,False
+level_window,50000,8,90,practical choice,90,practical choice,False
+level_window,50000,9,90,practical choice,90,practical choice,False
+level_min_periods,1000,42,28,kept,28,kept,False
+level_min_periods,1000,1,28,kept,28,kept,False
+level_min_periods,1000,2,28,kept,28,kept,False
+level_min_periods,1000,3,28,kept,28,kept,False
+level_min_periods,1000,4,28,kept,28,kept,False
+level_min_periods,1000,5,28,kept,28,kept,False
+level_min_periods,1000,6,28,kept,28,kept,False
+level_min_periods,1000,7,28,kept,28,kept,False
+level_min_periods,1000,8,28,kept,28,kept,False
+level_min_periods,1000,9,28,kept,28,kept,False
+level_min_periods,10000,42,28,kept,28,kept,False
+level_min_periods,10000,1,28,kept,28,kept,False
+level_min_periods,10000,2,28,kept,28,kept,False
+level_min_periods,10000,3,28,kept,28,kept,False
+level_min_periods,10000,4,28,kept,28,kept,False
+level_min_periods,10000,5,28,kept,28,kept,False
+level_min_periods,10000,6,28,kept,28,kept,False
+level_min_periods,10000,7,28,kept,28,kept,False
+level_min_periods,10000,8,28,kept,28,kept,False
+level_min_periods,10000,9,28,kept,28,kept,False
+level_min_periods,50000,42,28,kept,28,kept,False
+level_min_periods,50000,1,28,kept,28,kept,False
+level_min_periods,50000,2,28,kept,28,kept,False
+level_min_periods,50000,3,28,kept,28,kept,False
+level_min_periods,50000,4,28,kept,28,kept,False
+level_min_periods,50000,5,28,kept,28,kept,False
+level_min_periods,50000,6,28,kept,28,kept,False
+level_min_periods,50000,7,28,kept,28,kept,False
+level_min_periods,50000,8,28,kept,28,kept,False
+level_min_periods,50000,9,28,kept,28,kept,False
+recent_mean_days,1000,42,7,practical choice,7,practical choice,False
+recent_mean_days,1000,1,7,practical choice,7,practical choice,False
+recent_mean_days,1000,2,7,practical choice,7,practical choice,False
+recent_mean_days,1000,3,7,practical choice,7,practical choice,False
+recent_mean_days,1000,4,7,practical choice,7,practical choice,False
+recent_mean_days,1000,5,7,practical choice,7,practical choice,False
+recent_mean_days,1000,6,7,practical choice,7,practical choice,False
+recent_mean_days,1000,7,7,practical choice,7,practical choice,False
+recent_mean_days,1000,8,7,practical choice,7,practical choice,False
+recent_mean_days,1000,9,7,practical choice,7,practical choice,False
+recent_mean_days,10000,42,7,practical choice,7,practical choice,False
+recent_mean_days,10000,1,7,practical choice,7,practical choice,False
+recent_mean_days,10000,2,7,practical choice,7,practical choice,False
+recent_mean_days,10000,3,7,practical choice,7,practical choice,False
+recent_mean_days,10000,4,7,practical choice,7,practical choice,False
+recent_mean_days,10000,5,7,practical choice,7,practical choice,False
+recent_mean_days,10000,6,7,practical choice,7,practical choice,False
+recent_mean_days,10000,7,7,practical choice,7,practical choice,False
+recent_mean_days,10000,8,7,practical choice,7,practical choice,False
+recent_mean_days,10000,9,7,practical choice,7,practical choice,False
+recent_mean_days,50000,42,7,practical choice,7,practical choice,False
+recent_mean_days,50000,1,7,practical choice,7,practical choice,False
+recent_mean_days,50000,2,7,practical choice,7,practical choice,False
+recent_mean_days,50000,3,7,practical choice,7,practical choice,False
+recent_mean_days,50000,4,7,practical choice,7,practical choice,False
+recent_mean_days,50000,5,7,practical choice,7,practical choice,False
+recent_mean_days,50000,6,7,practical choice,7,practical choice,False
+recent_mean_days,50000,7,7,practical choice,7,practical choice,False
+recent_mean_days,50000,8,7,practical choice,7,practical choice,False
+recent_mean_days,50000,9,7,practical choice,7,practical choice,False
+short_lags,1000,42,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,1000,1,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,1000,2,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,1000,3,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,1000,4,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,1000,5,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,1000,6,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,1000,7,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,1000,8,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,1000,9,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,10000,42,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,10000,1,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,10000,2,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,10000,3,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,10000,4,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,10000,5,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,10000,6,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,10000,7,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,10000,8,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,10000,9,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,50000,42,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,50000,1,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,50000,2,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,50000,3,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,50000,4,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,50000,5,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,50000,6,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,50000,7,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,50000,8,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,50000,9,"[2, 3]",kept,"[2, 3]",kept,False
+medium_lags,1000,42,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,1000,1,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,1000,2,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,1000,3,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,1000,4,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,1000,5,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,1000,6,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,1000,7,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,1000,8,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,1000,9,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,10000,42,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,10000,1,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,10000,2,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,10000,3,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,10000,4,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,10000,5,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,10000,6,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,10000,7,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,10000,8,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,10000,9,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,50000,42,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,50000,1,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,50000,2,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,50000,3,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,50000,4,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,50000,5,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,50000,6,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,50000,7,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,50000,8,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,50000,9,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+holiday_side_days,1000,42,7,kept,7,kept,False
+holiday_side_days,1000,1,7,kept,7,kept,False
+holiday_side_days,1000,2,7,kept,7,kept,False
+holiday_side_days,1000,3,7,kept,7,kept,False
+holiday_side_days,1000,4,7,kept,7,kept,False
+holiday_side_days,1000,5,7,kept,7,kept,False
+holiday_side_days,1000,6,7,kept,7,kept,False
+holiday_side_days,1000,7,7,kept,7,kept,False
+holiday_side_days,1000,8,7,kept,7,kept,False
+holiday_side_days,1000,9,7,kept,7,kept,False
+holiday_side_days,10000,42,7,kept,7,kept,False
+holiday_side_days,10000,1,7,kept,7,kept,False
+holiday_side_days,10000,2,7,kept,7,kept,False
+holiday_side_days,10000,3,7,kept,7,kept,False
+holiday_side_days,10000,4,7,kept,7,kept,False
+holiday_side_days,10000,5,7,kept,7,kept,False
+holiday_side_days,10000,6,7,kept,7,kept,False
+holiday_side_days,10000,7,7,kept,7,kept,False
+holiday_side_days,10000,8,7,kept,7,kept,False
+holiday_side_days,10000,9,7,kept,7,kept,False
+holiday_side_days,50000,42,7,kept,7,kept,False
+holiday_side_days,50000,1,7,kept,7,kept,False
+holiday_side_days,50000,2,7,kept,7,kept,False
+holiday_side_days,50000,3,7,kept,7,kept,False
+holiday_side_days,50000,4,7,kept,7,kept,False
+holiday_side_days,50000,5,7,kept,7,kept,False
+holiday_side_days,50000,6,7,kept,7,kept,False
+holiday_side_days,50000,7,7,kept,7,kept,False
+holiday_side_days,50000,8,7,kept,7,kept,False
+holiday_side_days,50000,9,7,kept,7,kept,False
+stage_1_settings,1000,42,base,kept,base,kept,False
+stage_1_settings,1000,1,base,kept,base,kept,False
+stage_1_settings,1000,2,base,kept,base,kept,False
+stage_1_settings,1000,3,base,kept,base,kept,False
+stage_1_settings,1000,4,base,kept,base,kept,False
+stage_1_settings,1000,5,base,kept,base,kept,False
+stage_1_settings,1000,6,base,kept,base,kept,False
+stage_1_settings,1000,7,base,kept,base,kept,False
+stage_1_settings,1000,8,base,kept,base,kept,False
+stage_1_settings,1000,9,base,kept,base,kept,False
+stage_1_settings,10000,42,base,kept,base,kept,False
+stage_1_settings,10000,1,base,kept,base,kept,False
+stage_1_settings,10000,2,base,kept,base,kept,False
+stage_1_settings,10000,3,base,kept,base,kept,False
+stage_1_settings,10000,4,base,kept,base,kept,False
+stage_1_settings,10000,5,base,kept,base,kept,False
+stage_1_settings,10000,6,base,kept,base,kept,False
+stage_1_settings,10000,7,base,kept,base,kept,False
+stage_1_settings,10000,8,base,kept,base,kept,False
+stage_1_settings,10000,9,base,kept,base,kept,False
+stage_1_settings,50000,42,base,kept,base,kept,False
+stage_1_settings,50000,1,base,kept,base,kept,False
+stage_1_settings,50000,2,base,kept,base,kept,False
+stage_1_settings,50000,3,base,kept,base,kept,False
+stage_1_settings,50000,4,base,kept,base,kept,False
+stage_1_settings,50000,5,base,kept,base,kept,False
+stage_1_settings,50000,6,base,kept,base,kept,False
+stage_1_settings,50000,7,base,kept,base,kept,False
+stage_1_settings,50000,8,base,kept,base,kept,False
+stage_1_settings,50000,9,base,kept,base,kept,False
+interval_percent,1000,42,80,kept,80,kept,False
+interval_percent,1000,1,80,kept,80,kept,False
+interval_percent,1000,2,80,kept,80,kept,False
+interval_percent,1000,3,80,kept,80,kept,False
+interval_percent,1000,4,80,kept,80,kept,False
+interval_percent,1000,5,80,kept,80,kept,False
+interval_percent,1000,6,80,kept,80,kept,False
+interval_percent,1000,7,80,kept,80,kept,False
+interval_percent,1000,8,80,kept,80,kept,False
+interval_percent,1000,9,80,kept,80,kept,False
+interval_percent,10000,42,80,kept,80,kept,False
+interval_percent,10000,1,80,kept,80,kept,False
+interval_percent,10000,2,80,kept,80,kept,False
+interval_percent,10000,3,80,kept,80,kept,False
+interval_percent,10000,4,80,kept,80,kept,False
+interval_percent,10000,5,80,kept,80,kept,False
+interval_percent,10000,6,80,kept,80,kept,False
+interval_percent,10000,7,80,kept,80,kept,False
+interval_percent,10000,8,80,kept,80,kept,False
+interval_percent,10000,9,80,kept,80,kept,False
+interval_percent,50000,42,80,kept,80,kept,False
+interval_percent,50000,1,80,kept,80,kept,False
+interval_percent,50000,2,80,kept,80,kept,False
+interval_percent,50000,3,80,kept,80,kept,False
+interval_percent,50000,4,80,kept,80,kept,False
+interval_percent,50000,5,80,kept,80,kept,False
+interval_percent,50000,6,80,kept,80,kept,False
+interval_percent,50000,7,80,kept,80,kept,False
+interval_percent,50000,8,80,kept,80,kept,False
+interval_percent,50000,9,80,kept,80,kept,False
+grid_edge_elasticnet,1000,42,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,1000,1,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,1000,2,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,1000,3,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,1000,4,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,1000,5,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,1000,6,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,1000,7,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,1000,8,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,1000,9,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,10000,42,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,10000,1,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,10000,2,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,10000,3,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,10000,4,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,10000,5,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,10000,6,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,10000,7,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,10000,8,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,10000,9,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,50000,42,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,50000,1,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,50000,2,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,50000,3,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,50000,4,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,50000,5,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,50000,6,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,50000,7,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,50000,8,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,50000,9,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_hist_gbdt,1000,42,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,1000,1,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,1000,2,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,1000,3,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,1000,4,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,1000,5,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,1000,6,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,1000,7,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,1000,8,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,1000,9,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,10000,42,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,10000,1,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,10000,2,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,10000,3,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,10000,4,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,10000,5,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,10000,6,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,10000,7,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,10000,8,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,10000,9,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,50000,42,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,50000,1,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,50000,2,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,50000,3,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,50000,4,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,50000,5,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,50000,6,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,50000,7,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,50000,8,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,50000,9,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_xgboost,1000,42,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,1000,1,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,1000,2,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,1000,3,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,1000,4,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,1000,5,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,1000,6,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,1000,7,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,1000,8,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,1000,9,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,10000,42,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,10000,1,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,10000,2,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,10000,3,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,10000,4,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,10000,5,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,10000,6,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,10000,7,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,10000,8,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,10000,9,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,50000,42,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,50000,1,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,50000,2,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,50000,3,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,50000,4,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,50000,5,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,50000,6,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,50000,7,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,50000,8,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,50000,9,n_estimators=300,kept,n_estimators=300,kept,False
+calibration_days,1000,42,56,practical choice,56,practical choice,False
+calibration_days,1000,1,56,practical choice,56,practical choice,False
+calibration_days,1000,2,56,practical choice,56,practical choice,False
+calibration_days,1000,3,56,practical choice,56,practical choice,False
+calibration_days,1000,4,56,practical choice,56,practical choice,False
+calibration_days,1000,5,56,practical choice,56,practical choice,False
+calibration_days,1000,6,56,practical choice,56,practical choice,False
+calibration_days,1000,7,56,practical choice,56,practical choice,False
+calibration_days,1000,8,56,practical choice,56,practical choice,False
+calibration_days,1000,9,56,practical choice,56,practical choice,False
+calibration_days,10000,42,56,practical choice,56,practical choice,False
+calibration_days,10000,1,56,practical choice,56,practical choice,False
+calibration_days,10000,2,56,practical choice,56,practical choice,False
+calibration_days,10000,3,56,practical choice,56,practical choice,False
+calibration_days,10000,4,56,practical choice,56,practical choice,False
+calibration_days,10000,5,56,practical choice,56,practical choice,False
+calibration_days,10000,6,56,practical choice,56,practical choice,False
+calibration_days,10000,7,56,practical choice,56,practical choice,False
+calibration_days,10000,8,56,practical choice,56,practical choice,False
+calibration_days,10000,9,56,practical choice,56,practical choice,False
+calibration_days,50000,42,56,practical choice,56,practical choice,False
+calibration_days,50000,1,56,practical choice,56,practical choice,False
+calibration_days,50000,2,56,practical choice,56,practical choice,False
+calibration_days,50000,3,56,practical choice,56,practical choice,False
+calibration_days,50000,4,56,practical choice,56,practical choice,False
+calibration_days,50000,5,56,practical choice,56,practical choice,False
+calibration_days,50000,6,56,practical choice,56,practical choice,False
+calibration_days,50000,7,56,practical choice,56,practical choice,False
+calibration_days,50000,8,56,practical choice,56,practical choice,False
+calibration_days,50000,9,56,practical choice,56,practical choice,False
+calibration_gamma,1000,42,0,kept,0,kept,False
+calibration_gamma,1000,1,0,kept,0,kept,False
+calibration_gamma,1000,2,0,kept,0,kept,False
+calibration_gamma,1000,3,0,kept,0,kept,False
+calibration_gamma,1000,4,0,kept,0,kept,False
+calibration_gamma,1000,5,0,kept,0,kept,False
+calibration_gamma,1000,6,0,kept,0,kept,False
+calibration_gamma,1000,7,0,kept,0,kept,False
+calibration_gamma,1000,8,0,kept,0,kept,False
+calibration_gamma,1000,9,0,kept,0,kept,False
+calibration_gamma,10000,42,0,kept,0,kept,False
+calibration_gamma,10000,1,0,kept,0,kept,False
+calibration_gamma,10000,2,0,kept,0,kept,False
+calibration_gamma,10000,3,0,kept,0,kept,False
+calibration_gamma,10000,4,0,kept,0,kept,False
+calibration_gamma,10000,5,0,kept,0,kept,False
+calibration_gamma,10000,6,0,kept,0,kept,False
+calibration_gamma,10000,7,0,kept,0,kept,False
+calibration_gamma,10000,8,0,kept,0,kept,False
+calibration_gamma,10000,9,0,kept,0,kept,False
+calibration_gamma,50000,42,0,kept,0,kept,False
+calibration_gamma,50000,1,0,kept,0,kept,False
+calibration_gamma,50000,2,0,kept,0,kept,False
+calibration_gamma,50000,3,0,kept,0,kept,False
+calibration_gamma,50000,4,0,kept,0,kept,False
+calibration_gamma,50000,5,0,kept,0,kept,False
+calibration_gamma,50000,6,0,kept,0,kept,False
+calibration_gamma,50000,7,0,kept,0,kept,False
+calibration_gamma,50000,8,0,kept,0,kept,False
+calibration_gamma,50000,9,0,kept,0,kept,False
+monitor_days,1000,42,28,kept,28,kept,False
+monitor_days,1000,1,28,kept,28,kept,False
+monitor_days,1000,2,28,kept,28,kept,False
+monitor_days,1000,3,28,kept,28,kept,False
+monitor_days,1000,4,28,kept,28,kept,False
+monitor_days,1000,5,28,kept,28,kept,False
+monitor_days,1000,6,28,kept,28,kept,False
+monitor_days,1000,7,28,kept,28,kept,False
+monitor_days,1000,8,28,kept,28,kept,False
+monitor_days,1000,9,28,kept,28,kept,False
+monitor_days,10000,42,28,kept,28,kept,False
+monitor_days,10000,1,28,kept,28,kept,False
+monitor_days,10000,2,28,kept,28,kept,False
+monitor_days,10000,3,28,kept,28,kept,False
+monitor_days,10000,4,28,kept,28,kept,False
+monitor_days,10000,5,28,kept,28,kept,False
+monitor_days,10000,6,28,kept,28,kept,False
+monitor_days,10000,7,28,kept,28,kept,False
+monitor_days,10000,8,28,kept,28,kept,False
+monitor_days,10000,9,28,kept,28,kept,False
+monitor_days,50000,42,28,kept,28,kept,False
+monitor_days,50000,1,28,kept,28,kept,False
+monitor_days,50000,2,28,kept,28,kept,False
+monitor_days,50000,3,28,kept,28,kept,False
+monitor_days,50000,4,28,kept,28,kept,False
+monitor_days,50000,5,28,kept,28,kept,False
+monitor_days,50000,6,28,kept,28,kept,False
+monitor_days,50000,7,28,kept,28,kept,False
+monitor_days,50000,8,28,kept,28,kept,False
+monitor_days,50000,9,28,kept,28,kept,False
+compare_days,1000,42,28,kept,28,kept,False
+compare_days,1000,1,28,kept,28,kept,False
+compare_days,1000,2,28,kept,28,kept,False
+compare_days,1000,3,28,kept,28,kept,False
+compare_days,1000,4,28,kept,28,kept,False
+compare_days,1000,5,28,kept,28,kept,False
+compare_days,1000,6,28,kept,28,kept,False
+compare_days,1000,7,28,kept,28,kept,False
+compare_days,1000,8,28,kept,28,kept,False
+compare_days,1000,9,28,kept,28,kept,False
+compare_days,10000,42,28,kept,28,kept,False
+compare_days,10000,1,28,kept,28,kept,False
+compare_days,10000,2,28,kept,28,kept,False
+compare_days,10000,3,28,kept,28,kept,False
+compare_days,10000,4,28,kept,28,kept,False
+compare_days,10000,5,28,kept,28,kept,False
+compare_days,10000,6,28,kept,28,kept,False
+compare_days,10000,7,28,kept,28,kept,False
+compare_days,10000,8,28,kept,28,kept,False
+compare_days,10000,9,28,kept,28,kept,False
+compare_days,50000,42,28,kept,28,kept,False
+compare_days,50000,1,28,kept,28,kept,False
+compare_days,50000,2,28,kept,28,kept,False
+compare_days,50000,3,28,kept,28,kept,False
+compare_days,50000,4,28,kept,28,kept,False
+compare_days,50000,5,28,kept,28,kept,False
+compare_days,50000,6,28,kept,28,kept,False
+compare_days,50000,7,28,kept,28,kept,False
+compare_days,50000,8,28,kept,28,kept,False
+compare_days,50000,9,28,kept,28,kept,False
+recheck_days,1000,42,28,no effect,28,no effect,False
+recheck_days,1000,1,28,no effect,28,no effect,False
+recheck_days,1000,2,28,no effect,28,no effect,False
+recheck_days,1000,3,28,no effect,28,no effect,False
+recheck_days,1000,4,28,no effect,28,no effect,False
+recheck_days,1000,5,28,no effect,28,no effect,False
+recheck_days,1000,6,28,no effect,28,no effect,False
+recheck_days,1000,7,28,no effect,28,no effect,False
+recheck_days,1000,8,28,no effect,28,no effect,False
+recheck_days,1000,9,28,no effect,28,no effect,False
+recheck_days,10000,42,28,no effect,28,no effect,False
+recheck_days,10000,1,28,no effect,28,no effect,False
+recheck_days,10000,2,28,no effect,28,no effect,False
+recheck_days,10000,3,28,no effect,28,no effect,False
+recheck_days,10000,4,28,no effect,28,no effect,False
+recheck_days,10000,5,28,no effect,28,no effect,False
+recheck_days,10000,6,28,no effect,28,no effect,False
+recheck_days,10000,7,28,no effect,28,no effect,False
+recheck_days,10000,8,28,no effect,28,no effect,False
+recheck_days,10000,9,28,no effect,28,no effect,False
+recheck_days,50000,42,28,no effect,28,no effect,False
+recheck_days,50000,1,28,no effect,28,no effect,False
+recheck_days,50000,2,28,no effect,28,no effect,False
+recheck_days,50000,3,28,no effect,28,no effect,False
+recheck_days,50000,4,28,no effect,28,no effect,False
+recheck_days,50000,5,28,no effect,28,no effect,False
+recheck_days,50000,6,28,no effect,28,no effect,False
+recheck_days,50000,7,28,no effect,28,no effect,False
+recheck_days,50000,8,28,no effect,28,no effect,False
+recheck_days,50000,9,28,no effect,28,no effect,False
+cadence_days,1000,42,90,,90,,False
+cadence_days,1000,1,90,,90,,False
+cadence_days,1000,2,90,,90,,False
+cadence_days,1000,3,90,,90,,False
+cadence_days,1000,4,90,,90,,False
+cadence_days,1000,5,90,,90,,False
+cadence_days,1000,6,90,,90,,False
+cadence_days,1000,7,90,,90,,False
+cadence_days,1000,8,90,,90,,False
+cadence_days,1000,9,90,,90,,False
+cadence_days,10000,42,90,,90,,False
+cadence_days,10000,1,90,,90,,False
+cadence_days,10000,2,90,,90,,False
+cadence_days,10000,3,90,,90,,False
+cadence_days,10000,4,90,,90,,False
+cadence_days,10000,5,90,,90,,False
+cadence_days,10000,6,90,,90,,False
+cadence_days,10000,7,90,,90,,False
+cadence_days,10000,8,90,,90,,False
+cadence_days,10000,9,90,,90,,False
+cadence_days,50000,42,90,,90,,False
+cadence_days,50000,1,90,,90,,False
+cadence_days,50000,2,90,,90,,False
+cadence_days,50000,3,90,,90,,False
+cadence_days,50000,4,90,,90,,False
+cadence_days,50000,5,90,,90,,False
+cadence_days,50000,6,90,,90,,False
+cadence_days,50000,7,90,,90,,False
+cadence_days,50000,8,90,,90,,False
+cadence_days,50000,9,90,,90,,False
+alert_level,1000,42,7,keep,7,keep,False
+alert_level,1000,1,7,keep,7,keep,False
+alert_level,1000,2,7,keep,7,keep,False
+alert_level,1000,3,7,keep,7,keep,False
+alert_level,1000,4,7,keep,7,keep,False
+alert_level,1000,5,7,keep,7,keep,False
+alert_level,1000,6,7,keep,7,keep,False
+alert_level,1000,7,7,keep,7,keep,False
+alert_level,1000,8,7,keep,7,keep,False
+alert_level,1000,9,7,keep,7,keep,False
+alert_level,10000,42,7,keep,7,keep,False
+alert_level,10000,1,7,keep,7,keep,False
+alert_level,10000,2,7,keep,7,keep,False
+alert_level,10000,3,7,keep,7,keep,False
+alert_level,10000,4,7,keep,7,keep,False
+alert_level,10000,5,7,keep,7,keep,False
+alert_level,10000,6,7,keep,7,keep,False
+alert_level,10000,7,7,keep,7,keep,False
+alert_level,10000,8,7,keep,7,keep,False
+alert_level,10000,9,7,keep,7,keep,False
+alert_level,50000,42,7,keep,7,keep,False
+alert_level,50000,1,7,keep,7,keep,False
+alert_level,50000,2,7,keep,7,keep,False
+alert_level,50000,3,7,keep,7,keep,False
+alert_level,50000,4,7,keep,7,keep,False
+alert_level,50000,5,7,keep,7,keep,False
+alert_level,50000,6,7,keep,7,keep,False
+alert_level,50000,7,7,keep,7,keep,False
+alert_level,50000,8,7,keep,7,keep,False
+alert_level,50000,9,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,1000,42,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,1000,1,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,1000,2,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,1000,3,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,1000,4,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,1000,5,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,1000,6,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,1000,7,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,1000,8,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,1000,9,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,10000,42,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,10000,1,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,10000,2,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,10000,3,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,10000,4,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,10000,5,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,10000,6,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,10000,7,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,10000,8,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,10000,9,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,50000,42,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,50000,1,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,50000,2,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,50000,3,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,50000,4,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,50000,5,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,50000,6,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,50000,7,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,50000,8,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,50000,9,7,keep,7,keep,False
+minimum_margin_percent,1000,42,0,dropped,0,dropped,False
+minimum_margin_percent,1000,1,0,dropped,0,dropped,False
+minimum_margin_percent,1000,2,0,dropped,0,dropped,False
+minimum_margin_percent,1000,3,0,dropped,0,dropped,False
+minimum_margin_percent,1000,4,0,dropped,0,dropped,False
+minimum_margin_percent,1000,5,0,dropped,0,dropped,False
+minimum_margin_percent,1000,6,0,dropped,0,dropped,False
+minimum_margin_percent,1000,7,0,dropped,0,dropped,False
+minimum_margin_percent,1000,8,0,dropped,0,dropped,False
+minimum_margin_percent,1000,9,0,dropped,0,dropped,False
+minimum_margin_percent,10000,42,0,dropped,0,dropped,False
+minimum_margin_percent,10000,1,0,dropped,0,dropped,False
+minimum_margin_percent,10000,2,0,dropped,0,dropped,False
+minimum_margin_percent,10000,3,0,dropped,0,dropped,False
+minimum_margin_percent,10000,4,0,dropped,0,dropped,False
+minimum_margin_percent,10000,5,0,dropped,0,dropped,False
+minimum_margin_percent,10000,6,0,dropped,0,dropped,False
+minimum_margin_percent,10000,7,0,dropped,0,dropped,False
+minimum_margin_percent,10000,8,0,dropped,0,dropped,False
+minimum_margin_percent,10000,9,0,dropped,0,dropped,False
+minimum_margin_percent,50000,42,0,dropped,0,dropped,False
+minimum_margin_percent,50000,1,0,dropped,0,dropped,False
+minimum_margin_percent,50000,2,0,dropped,0,dropped,False
+minimum_margin_percent,50000,3,0,dropped,0,dropped,False
+minimum_margin_percent,50000,4,0,dropped,0,dropped,False
+minimum_margin_percent,50000,5,0,dropped,0,dropped,False
+minimum_margin_percent,50000,6,0,dropped,0,dropped,False
+minimum_margin_percent,50000,7,0,dropped,0,dropped,False
+minimum_margin_percent,50000,8,0,dropped,0,dropped,False
+minimum_margin_percent,50000,9,0,dropped,0,dropped,False
+shadow_days,1000,42,28,keep,28,keep,False
+shadow_days,1000,1,28,keep,28,keep,False
+shadow_days,1000,2,21,keep,28,keep,True
+shadow_days,1000,3,21,keep,28,keep,True
+shadow_days,1000,4,21,keep,28,keep,True
+shadow_days,1000,5,28,keep,28,keep,False
+shadow_days,1000,6,21,keep,28,keep,True
+shadow_days,1000,7,21,keep,28,keep,True
+shadow_days,1000,8,21,keep,28,keep,True
+shadow_days,1000,9,28,keep,28,keep,False
+shadow_days,10000,42,28,keep,28,keep,False
+shadow_days,10000,1,21,keep,28,keep,True
+shadow_days,10000,2,21,keep,28,keep,True
+shadow_days,10000,3,21,keep,28,keep,True
+shadow_days,10000,4,21,keep,28,keep,True
+shadow_days,10000,5,21,keep,28,keep,True
+shadow_days,10000,6,21,keep,28,keep,True
+shadow_days,10000,7,21,keep,28,keep,True
+shadow_days,10000,8,21,keep,28,keep,True
+shadow_days,10000,9,28,keep,28,keep,False
+shadow_days,50000,42,21,keep,28,keep,True
+shadow_days,50000,1,21,keep,28,keep,True
+shadow_days,50000,2,21,keep,28,keep,True
+shadow_days,50000,3,21,keep,28,keep,True
+shadow_days,50000,4,21,keep,28,keep,True
+shadow_days,50000,5,21,keep,28,keep,True
+shadow_days,50000,6,21,keep,28,keep,True
+shadow_days,50000,7,21,keep,28,keep,True
+shadow_days,50000,8,21,keep,28,keep,True
+shadow_days,50000,9,21,keep,28,keep,True
+shadow_days_without_missing_level,1000,42,28,keep,28,keep,False
+shadow_days_without_missing_level,1000,1,28,keep,28,keep,False
+shadow_days_without_missing_level,1000,2,21,keep,28,keep,True
+shadow_days_without_missing_level,1000,3,21,keep,28,keep,True
+shadow_days_without_missing_level,1000,4,21,keep,28,keep,True
+shadow_days_without_missing_level,1000,5,28,keep,28,keep,False
+shadow_days_without_missing_level,1000,6,21,keep,28,keep,True
+shadow_days_without_missing_level,1000,7,21,keep,28,keep,True
+shadow_days_without_missing_level,1000,8,21,keep,28,keep,True
+shadow_days_without_missing_level,1000,9,28,keep,28,keep,False
+shadow_days_without_missing_level,10000,42,28,keep,28,keep,False
+shadow_days_without_missing_level,10000,1,21,keep,28,keep,True
+shadow_days_without_missing_level,10000,2,21,keep,28,keep,True
+shadow_days_without_missing_level,10000,3,21,keep,28,keep,True
+shadow_days_without_missing_level,10000,4,21,keep,28,keep,True
+shadow_days_without_missing_level,10000,5,21,keep,28,keep,True
+shadow_days_without_missing_level,10000,6,21,keep,28,keep,True
+shadow_days_without_missing_level,10000,7,21,keep,28,keep,True
+shadow_days_without_missing_level,10000,8,21,keep,28,keep,True
+shadow_days_without_missing_level,10000,9,28,keep,28,keep,False
+shadow_days_without_missing_level,50000,42,21,keep,28,keep,True
+shadow_days_without_missing_level,50000,1,21,keep,28,keep,True
+shadow_days_without_missing_level,50000,2,21,keep,28,keep,True
+shadow_days_without_missing_level,50000,3,21,keep,28,keep,True
+shadow_days_without_missing_level,50000,4,21,keep,28,keep,True
+shadow_days_without_missing_level,50000,5,21,keep,28,keep,True
+shadow_days_without_missing_level,50000,6,21,keep,28,keep,True
+shadow_days_without_missing_level,50000,7,21,keep,28,keep,True
+shadow_days_without_missing_level,50000,8,21,keep,28,keep,True
+shadow_days_without_missing_level,50000,9,21,keep,28,keep,True

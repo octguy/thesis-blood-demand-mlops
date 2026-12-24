@@ -1,0 +1,5 @@
+option,real_days,false_alarms,typed_zeros,typed_zeros_caught
+1.5,1068,55,1068,1063
+2,1068,4,1068,1062
+3,1068,2,1068,1054
+5,1068,0,1068,1031

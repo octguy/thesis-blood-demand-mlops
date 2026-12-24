@@ -52,10 +52,30 @@ Phần này đo bằng cách đưa lỗi vào bản sao của dữ liệu, khôn
 
 **Giả định về người.** Người phát hiện lỗi thì sửa số liệu và chạy lại trong cùng ngày, như nhau ở mọi chính sách. Khác biệt duy nhất là **khi nào họ biết**:
 
-- Chính sách A: ở lần kiểm tra kế tiếp. Tính cho kiểm tra mỗi ngày, mỗi tuần và mỗi tháng; mỗi tuần là kết quả chính. Danh sách kiểm tra gồm: có dự báo cho ngày mai không, số ngày trong tệp có liên tục và không trùng không, có số âm không, có ngày nào bằng 0 hoặc cao gấp ba lần mức thường gặp không.
+- Chính sách A: ở lần kiểm tra kế tiếp. Tính cho kiểm tra mỗi ngày, mỗi tuần và mỗi tháng; mỗi tuần là kết quả chính. Danh sách kiểm tra gồm: có dự báo cho ngày mai không, số ngày trong tệp có liên tục và không trùng không, có số âm không, có ngày nào bằng 0 hoặc cao hơn **5 lần** mức nền 90 ngày không (phép so F.1; bản nháp trước ghi ba lần).
 - Chính sách B và C: ngay đêm đó nếu hệ thống dừng hoặc báo. Lỗi hệ thống không nhận ra thì **không được tính là đã khôi phục**, và ghi rõ là không phát hiện. Trường hợp này được báo thêm với giả định có người kiểm tra mỗi tuần theo cùng danh sách.
 
 Vì vậy thời gian khôi phục của A phụ thuộc trực tiếp vào giả định về lịch kiểm tra. Báo cáo phải nêu điều này cạnh con số.
+
+### Tiêu chí đạt
+
+Viết trước khi chạy. Chỉ đặt **đạt hoặc không đạt** ở chỗ mà một lần sai có nghĩa là code hỏng. Những kết quả còn lại phụ thuộc vào dữ liệu nên chỉ được **báo**, không có mức "đạt" nào do nhóm tự đặt.
+
+| Mục tiêu | Kịch bản | Tiêu chí | Bằng chứng |
+|---|---|---|---|
+| Hai cách tính cho cùng kết quả | Vòng lặp thật và bản phát lại, cả năm, ba chính sách | **Đạt** khi khớp mọi ngày: mô hình, cảnh báo, ngày thay, dự báo lệch không quá 1e-8 | Bảng đối chiếu từng ngày |
+| Không dùng số liệu tương lai | Mỗi đêm | **Đạt** khi ngày cuối của dữ liệu học luôn trước ngày dự báo | Nhật ký từng đêm |
+| Chặn thiếu ngày, trùng ngày, số âm (B, C) | 36 lần đưa lỗi | **Đạt** khi 36 trên 36 bị chặn trước khi có dự báo. Quy tắc kiểm tra trực tiếp ba lỗi này nên không có lý do bỏ sót | Bảng từng lần đưa lỗi |
+| Chặn số 0 thay cho ô trống (B, C) | 12 lần | **Đạt** khi mọi lần đều bị chặn, trừ ngày thật có nhu cầu bằng 0 (không tạo ra lỗi) | Như trên |
+| Chặn gõ thừa một số 0 (B, C) | 12 lần | **Báo** số lần bị chặn. Trên 2016–2018 quy tắc bắt được 1.031 trên 1.068 lần, nên bỏ sót một lần không phải là lỗi code | Như trên, kèm nhu cầu của ngày bị bỏ sót |
+| Báo nhầm (B, C) | Mọi ngày thật của 2019 | **Báo** số đêm bị dừng nhầm. Trên 2016–2018 là 0 vì nhu cầu cao; ngày thật bằng 0 vẫn bị dừng | Nhật ký xác nhận |
+| Dự báo đúng trở lại sau khi sửa | Mọi lỗi đã bị chặn hoặc được phát hiện | **Đạt** khi dự báo sau khi sửa trùng với lần chạy không lỗi | Bảng đối chiếu |
+| Chịu được ngắt giữa chừng | 12 lần ngắt đêm 15 | **Đạt** khi kho dữ liệu không có bản ghi dở hay trùng. **Báo** dự báo cho ngày 16 có kịp trong buổi tối 15 không | Kiểm tra kho sau mỗi lần |
+| Tái lập được | Chạy lại một đêm từ phiên bản dữ liệu đã lưu | **Đạt** khi dự báo trùng, lệch không quá 1e-8 | Mã phiên bản DVC, commit, lượt chạy MLflow |
+| Thời gian khôi phục, thao tác thủ công, chi phí | Cả ba chính sách | **Báo**, kể cả khi A bằng hoặc tốt hơn B, C | Bảng A, B, C |
+| Độ chính xác | Mục 3 | **Báo** theo ba kết luận ở mục 3; không có mức "đạt" | Bảng và khoảng tin cậy |
+
+Một tiêu chí "đạt" bị trượt trong diễn tập 2018 thì sửa code trước khi gắn tag. Trượt trong lần chạy 2019 thì áp dụng điểm 4 của mục 2 và công bố.
 
 ## 5. Điều cần nói rõ khi báo cáo
 
@@ -78,3 +98,10 @@ Vì vậy thời gian khôi phục của A phụ thuộc trực tiếp vào gi�
 7. **Lần chạy ở mục 3 đưa cả ba chính sách qua cùng một vòng lặp**, nên A cũng được kiểm tra dữ liệu, lưu phiên bản và có một lần huấn luyện thêm để tính mức tham chiếu. Những việc này không đổi dự báo của A (mô hình cố định, khoảng gốc) và chi phí của lần huấn luyện thêm được báo riêng. Quy trình thật của A, không có kiểm tra tự động, chỉ được đo ở mục 4.
 8. **Diễn tập 2018 đối chiếu với bước 3:** pinball của cả bảy mô hình với nhịp đã chọn, và của mô hình khởi đầu khi không huấn luyện lại, phải bằng kết quả bước 3 đến sáu chữ số thập phân. Vòng lặp và bản phát lại dùng chung cách tạo biến, cách tính pinball và cách chỉnh khoảng, nên chỉ hai bên khớp nhau thì chưa đủ.
 9. **"Còn tốt hơn trong 90 ngày sau"** để trống nếu năm kết thúc trước khi đủ 90 ngày.
+10. **Thêm bảng tiêu chí đạt ở mục 4,** viết sau phép so F.1 và trước khi có kết quả đưa lỗi vào của năm nào trên vòng lặp thật.
+
+**24/12/2026, sau khi thử đưa lỗi vào dữ liệu tự tạo, trước khi chạy vòng lặp trên dữ liệu thật của năm nào.** Phép thử cho thấy tiêu chí "thiếu ngày, trùng ngày, số âm" chỉ đạt 22 trên 36 lần với lịch năm 2019 và 12 trên 36 với năm 2018. Tiêu chí được giữ nguyên, code phải sửa:
+
+11. **Ngày thiếu ở chính sách B và C phải có người xác nhận.** Trước đây hệ thống cho phép tổng cộng một ngày thiếu, vì tệp gốc thiếu ngày 01/03/2019. Con số này không phân biệt được ngày nào thiếu, nên ngày thiếu đầu tiên luôn lọt qua, và mục 1 (điền số của 7 ngày trước) mâu thuẫn với tiêu chí ở mục 4 (phải dừng). Nay bỏ con số đó. Đêm dừng khi còn ngày thiếu chưa ai xác nhận, cho đến khi có người nhập số hoặc ghi "chưa biết". Chỉ ngày đã ghi "chưa biết" mới được điền như ở mục 1. Quy tắc này giống với số 0 và số cao bất thường ở điểm 1.
+12. **Ngày 01/03/2019 cũng không được miễn,** vì lúc chạy thật không ai biết trước ngày nào sẽ thiếu. Đêm đó B và C dừng, người ghi "chưa biết" trong cùng buổi tối, dự báo không đổi, và tính là một thao tác thủ công. Người kiểm tra ở chính sách A gặp ngày này cũng tính một thao tác, như điểm 2.
+13. **Dòng có ngày sau ngày cần nhận thì đêm dừng.** Tệp gốc không có cột ngày, chỉ có thứ, tháng và năm, nên một dòng bị ghi hai lần được đọc thành ngày cùng thứ của tuần sau. Trước đây dòng này bị bỏ qua mà không báo, và dự báo sai một hoặc hai ngày sau mới bị phát hiện.

@@ -149,12 +149,17 @@ def _demand_frame(data, target: str, features: dict, through=None):
     return total, set(imputed) | set(data.unscored), build_features(history, data.exog, features)
 
 
+def _allowed_gaps(ops: dict, pcfg: dict) -> int | None:
+    """Policies have no number of days that may be missing: they fill every gap (A) or ask about each one (B, C)."""
+    return None if ops.get("policy") else pcfg.get("validation", {}).get("max_missing_days", 0)
+
+
 def _wait_no_longer(ctx: Context, T) -> None:
     """The latest days have not arrived: treat them like any other missing day, within the allowed number."""
     yesterday = T - pd.Timedelta(days=1)
     try:
-        validate(ctx.data, [ctx.target], ctx.pcfg.get("validation", {}).get("max_missing_days", 0), through=yesterday,
-                 exog_used=bool(ctx.pcfg["features"].get("exogenous")))
+        validate(ctx.data, [ctx.target], _allowed_gaps(ctx.ops, ctx.pcfg), through=yesterday,
+                 exog_used=bool(ctx.pcfg["features"].get("exogenous")), exog_filled=bool(ctx.ops.get("policy")))
     except DataValidationError as exc:
         raise DataValidationError(f"Đêm {T.date()}: {exc}") from exc
     ctx.total, ctx.imputed, ctx.frame = _demand_frame(ctx.data, ctx.target, ctx.pcfg["features"], yesterday)
@@ -496,6 +501,8 @@ def load_context(
             raise ValueError("source_nrows requires a positive Zenodo row count")
         source["nrows"] = min(source.get("nrows") or source_nrows, source_nrows)
 
+    if ops.get("policy"):
+        policies.check_features(ops, pcfg)
     if source_path is not None:
         pcfg["source"]["path"] = str(source_path)
 
@@ -516,8 +523,8 @@ def load_context(
     check_tracking_uri(tracking_uri, pcfg["source"], *configs)
     data = sources.load(pcfg["source"])
     target = ops["target_series"]
-    validate(data, [target], pcfg.get("validation", {}).get("max_missing_days", 0),
-             exog_used=bool(pcfg["features"].get("exogenous")))
+    validate(data, [target], _allowed_gaps(ops, pcfg),
+             exog_used=bool(pcfg["features"].get("exogenous")), exog_filled=bool(ops.get("policy")))
     # Feature của ngày T chỉ dùng dữ liệu trước T, nên tính một lần cho cả chuỗi là tương đương
     # với tính lại mỗi đêm (đã kiểm chứng bằng tests/test_features.py).
     total, imputed, frame = _demand_frame(data, target, pcfg["features"])
@@ -988,11 +995,13 @@ def _run_day(ctx: Context, T) -> dict:
         _wait_no_longer(ctx, T)
     if T not in ctx.frame.index:
         raise ValueError(f"Missing history or predictors for forecast on {T.date()}")
+    if ctx.ops.get("policy"):  # before anything is scored, fitted or forecast
+        from . import policies
+
+        confirmed = policies.look_at_data(ctx, T)
     total, scorer, store, registry = ctx.total, ctx.scorer, ctx.store, ctx.registry
     mon, rt = ctx.ops["monitoring"], ctx.ops.get("retraining")
     if ctx.ops.get("policy"):  # steps 3 and 4 below stay idle, policies.step decides instead
-        from . import policies
-
         rt = policies.NO_REVIEW
     rules_cfg = {
         **mon["rules"],
@@ -1041,6 +1050,8 @@ def _run_day(ctx: Context, T) -> dict:
     digests = received.day_digests(ctx.data)
     news = received.changes(store, digests, expected=y_day)
     received.remember(store, digests, news)
+    if ctx.ops.get("policy"):
+        policies.record_inputs(ctx, T, news, confirmed)
     # A value that came late or was corrected goes to `actuals`, from which the reported error is taken
     # (store.reported_days). `monitoring` keeps what the night saw, so past alerts and decisions stay as they were.
     rescored = []
@@ -1339,6 +1350,9 @@ def _run_day(ctx: Context, T) -> dict:
                 },
             ) as span:
                 lo, mid, hi = (float(v) for v in registry.predict(version, row)[0])
+            if ctx.ops.get("policy") and not policies.valid([lo, mid, hi]):  # a refit was only checked on its own day
+                raise policies.InvalidForecast(f"{T.date()}: version {version} ({role}) gives {[lo, mid, hi]}, not three finite "
+                                               "quantiles in increasing order. No forecast was issued")
             out[role] = {
                 "lower": lo,
                 "forecast": mid,

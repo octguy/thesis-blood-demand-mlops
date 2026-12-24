@@ -27,6 +27,13 @@ import yaml
 
 from .. import privacy, sources
 from ..pipeline import _file_sha256
+from ..validate import DataValidationError
+
+CONFIRMED = "confirm"  # the action of an entry that only says: the value of this day is right
+
+
+class LaterRow(DataValidationError):
+    """The file has a row for a day that cannot have arrived yet."""
 
 
 def folder(store_path: str | Path) -> Path:
@@ -66,9 +73,47 @@ def entry_log(home: Path) -> sqlite3.Connection:
 def latest_entries(con: sqlite3.Connection, night) -> dict[str, tuple]:
     """{day: (emergency, regular)} from the last entry of each day that the forecast for `night` may use;
     (None, None) is a day marked unknown. An entry saved after a night read its data is not for that night, also when
-    the night is run again or the whole history is replayed from the start."""
-    rows = con.execute("SELECT * FROM entries WHERE used_from <= ? ORDER BY id", (str(pd.Timestamp(night).date()),))
+    the night is run again or the whole history is replayed from the start. A confirmation enters nothing: the day keeps
+    coming from the upstream file, or from the entry before it."""
+    rows = con.execute("SELECT * FROM entries WHERE used_from <= ? AND action <> ? ORDER BY id", (str(pd.Timestamp(night).date()), CONFIRMED))
     return {r["day"]: (r["emergency"], r["regular"]) for r in rows}
+
+
+def confirmation(store_path: str | Path, day, night) -> dict | None:
+    """The person's word that the value of `day` is right, if the last thing they said about that day, in time for
+    `night`, was a confirmation: of the value already there (entry.confirm) or of an unusual one as it was typed."""
+    home = folder(store_path)
+    if not (home / "entries.db").exists():
+        return None
+    with contextlib.closing(entry_log(home)) as con:
+        row = con.execute("SELECT * FROM entries WHERE day = ? AND used_from <= ? ORDER BY id DESC LIMIT 1",
+                          (str(pd.Timestamp(day).date()), str(pd.Timestamp(night).date()))).fetchone()
+    return dict(row) if row and row["confirmed"] else None
+
+
+def asks(ops: dict) -> bool:
+    """Do the nights of this configuration stop to ask a person about their data (ops/policies.py)?"""
+    return (ops.get("policy") or {}).get("kind") in ("scheduled", "pool")
+
+
+def marked_unknown(store_path: str | Path, night) -> dict[str, dict]:
+    """{day: entry} for every day whose last entry, in time for `night`, says that its number is unknown."""
+    home = folder(store_path)
+    if not (home / "entries.db").exists():
+        return {}
+    with contextlib.closing(entry_log(home)) as con:
+        rows = con.execute("SELECT * FROM entries WHERE used_from <= ? AND action <> ? ORDER BY id", (str(pd.Timestamp(night).date()), CONFIRMED))
+        last = {r["day"]: dict(r) for r in rows}
+    return {day: row for day, row in last.items() if row["emergency"] is None}
+
+
+def refuse_later(source: dict, last) -> None:
+    """The file has no dates. The loader counts them from the weekdays, so a row entered twice is read as the same weekday
+    of the next week, and every row after it moves too. `last`: the newest day that can have arrived by now."""
+    header, rows = merged(source, {})
+    if later := [day for day in rows if day > pd.Timestamp(last)]:
+        raise LaterRow(f"Tệp dữ liệu có {len(later)} dòng được đọc là ngày sau {pd.Timestamp(last).date()}, dòng đầu là {min(later).date()}. "
+                       "Thường là một dòng đã bị ghi hai lần. Bỏ dòng thừa trong tệp nguồn rồi chạy lại")
 
 
 def merged(source: dict, entries: dict[str, tuple]) -> tuple[bytes, dict[pd.Timestamp, bytes]]:
@@ -87,7 +132,7 @@ def merged(source: dict, entries: dict[str, tuple]) -> tuple[bytes, dict[pd.Time
             continue
         if day in rows:
             cells = rows[day].rstrip(b"\r\n").decode().split(",")
-        else:  # the weather is not known here and stays empty; the model does not use it
+        else:  # the weather is not known here and stays empty; a model that uses it gets that of the last day that has it
             marks = {sources.WEEKDAYS[(day.day_of_week + 1) % 7], sources.MONTHS[day.month - 1], f"Y{day.year}"}
             if not marks <= set(names):
                 raise ValueError(f"The data file has no column for the year {day.year}")
