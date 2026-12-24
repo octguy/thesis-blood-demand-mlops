@@ -93,3 +93,9 @@ Các thay đổi dưới đây được ghi trước khi chạy bất kỳ phép
 12. **F.2:** ngày thật có nhu cầu bằng 0 thì đổi dấu, thêm số 0 hay ghi 0 không tạo ra lỗi nào, nên không tính là lỗi đã đưa vào.
 13. **F.3:** nếu thiếu ngày ở một trong hai cách tính, hoặc không mức nào nằm giữa hai giới hạn, thì phép kiểm tra **không đạt**; không giữ mức cũ.
 14. **E, mức tin cậy 95%:** lặp lại mọi quyết định với 90% và 99%. Quyết định nào đổi thì ghi là sát ngưỡng, như các phép so khác ở mục E.
+
+**24/12/2026, sau khi đã chạy xong. Đây là ghi chú khi đọc kết quả, không đổi quy tắc nào.**
+
+- **F.1 chọn 5 lần, thay cho 3 lần.** Mức 3 báo nhầm 2 trong 1.068 ngày thật; mức 5 không báo nhầm ngày nào và bắt 1.031 trong 1.068 lần gõ thừa số 0. Xem thêm sau khi có kết quả: mức 4 cũng không báo nhầm và bắt 1.051 lần. Mức 4 không có trong danh sách định trước nên không được chọn. Cảnh báo cũ trong code (3 lần phân vị 99%) bắt 948 lần.
+- **Shadow 28 ngày là lựa chọn thực tế, không phải kết luận chắc chắn.** Với 10.000 lần lấy mẫu, 8 trong 10 hạt giống chọn 21 ngày; với 50.000 lần thì cả 10 đều chọn 21. Tỷ lệ mô hình kém lọt qua gần như nhau: 12,0% với 21 ngày, 11,2% với 28 ngày. Nhóm giữ 28 theo đúng quy tắc đã định; mức này chặt hơn một chút và chờ thêm 7 ngày.
+- **Mức cảnh báo 7 trong 28 ngày** giữ nguyên với mọi độ dài khối, số lần lấy mẫu và hạt giống đã thử, nhưng đổi khi dùng khoảng tin cậy 99%.

@@ -279,7 +279,7 @@
 - *"Tại sao khi chạy chọn tự động, Lasso + bootstrap đôi lúc bỏ sót biến lag quan trọng?"*
   → Trích **Zou & Hastie (JRSS-B 2005)**: dưới đa cộng tuyến giữa các lag gần nhau, phạt $L_1$ thuần chia trọng số bất ổn giữa các cột tương quan khiến khoảng tin cậy từng cột vắt qua 0. Vì vậy khóa luận đối chiếu song song **chọn theo nhóm đặc trưng** (`select_group_tscv`) cho mô hình cây và ghi nhận rõ đánh đổi này.
 - *"Tại sao dùng khoảng tin cậy block-bootstrap 14 ngày thay vì t-test hoặc bootstrap từng ngày?"*
-  → Trích **Künsch (Annals of Statistics 1989)** và **Tashman (IJF 2000)**: sai số dự báo theo ngày có tự tương quan theo tuần/đợt lễ nên bootstrap từng ngày làm hẹp giả tạo khoảng tin cậy, còn t-test trên trung bình phần dư chỉ kiểm định độ lệch (*bias*) chứ không so sánh độ chính xác (*pinball / RMSE*).
+  → Trích **Künsch (Annals of Statistics 1989)** (không trích Tashman 2000 ở đây: bài đó không nói về bootstrap hay khoảng tin cậy): sai số dự báo theo ngày có tự tương quan theo tuần/đợt lễ nên bootstrap từng ngày làm hẹp giả tạo khoảng tin cậy, còn t-test trên trung bình phần dư chỉ kiểm định độ lệch (*bias*) chứ không so sánh độ chính xác (*pinball / RMSE*).
 - *"Tại sao chấm điểm chính bằng mean pinball loss thay vì RMSE hay độ phủ (coverage)?"*
   → Trích **Gneiting & Raftery (JASA 2007)** và **Makridakis et al. (IJF 2022)**: RMSE chỉ đo điểm trung bình, còn coverage đơn thuần có thể gian lận bằng khoảng cực rộng. Mean pinball trên `[0.1, 0.5, 0.9]` tương đương đại số với tổ hợp **Interval Score 80%** (phạt độ rộng + $10\times$ khoảng cách trượt ngoài biên) cộng **MAE trung vị** — là quy tắc chấm điểm đúng nghiêm ngặt.
 - *"Vì sao phải thêm tầng CQR/ACI ở lúc phục vụ thay vì tin luôn khoảng phân vị của GBDT?"*

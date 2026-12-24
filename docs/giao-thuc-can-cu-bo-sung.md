@@ -54,3 +54,16 @@ Thời gian chờ, số lần thử lại và mốc báo trễ không ảnh hư�
 - Mức sai chấp nhận được và khoảng 80% có đúng với nhu cầu của bệnh viện không: phải hỏi bệnh viện.
 - Lịch kiểm tra mỗi tuần của ML truyền thống: giả định của nhóm, nên báo cả mức mỗi ngày và mỗi tháng.
 - Kết quả có đúng với bệnh viện khác không.
+
+## Thay đổi
+
+**24/12/2026, trước khi chạy bất kỳ phép so nào của phần này trên dữ liệu thật.** Lúc này đã có kết quả của phần A đến F và của giao thức thử ngưỡng.
+
+1. **K, sáu danh sách của mô hình cây.** Mỗi danh sách chỉ có hai mức và mức được chọn luôn nằm ở một đầu, nên thử thêm mức kế tiếp, chọn trên 2017 và xem lại trên 2018, cùng quy tắc với phần G.1:
+   - tốc độ học 0,02 (cả ba mô hình): thêm 0,01, một lần giữ số cây đang dùng và một lần gấp đôi số cây, vì học chậm hơn thường cần nhiều cây hơn;
+   - HistGBDT, tối đa 3 lá: thêm 2, là mức nhỏ nhất có thể;
+   - LightGBM và XGBoost, tối đa 7 lá: thêm 15.
+2. **I, mức tham chiếu của cảnh báo sai số và độ phủ** lấy từ 112 ngày ngay trước mỗi năm, không phải cả năm trước. Đây là cách các chính sách mới đo, và năm 2016 không đủ số liệu cho một năm trọn.
+3. **I.2, cảnh báo mở quá ít lần để kết luận:** vẫn bỏ khỏi cấu hình theo đúng quy tắc, nhưng ghi là "chưa đủ số lần mở", không ghi là "vô ích".
+4. **I, số cảnh báo được xét là tám,** vì sai số và độ phủ mỗi loại có hai mức.
+5. **H:** chỉ xét 337 ngày đầu của 2018, vì 28 ngày cuối không còn đủ 28 ngày để chấm.

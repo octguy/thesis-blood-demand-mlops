@@ -1,0 +1,82 @@
+gate,group,defect,bad,bad_proposed,bad_let_through,let_through_rate,good,good_rejected,same,run_id
+none,always,shift -40%,301,301,0,0.000000,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,always,shift -20%,301,301,16,0.053156,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,always,shift -10%,301,301,54,0.179402,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,always,shift -5%,301,301,109,0.362126,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,always,shift -2.5%,301,301,134,0.445183,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,always,shift +2.5%,301,301,103,0.342193,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,always,shift +5%,301,301,80,0.265781,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,always,shift +10%,301,301,47,0.156146,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,always,shift +20%,301,301,7,0.023256,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,always,shift +40%,301,301,0,0.000000,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,always,half interval,301,301,1,0.003322,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,live,shift -40%,301,301,0,0.000000,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,live,shift -20%,301,301,16,0.053156,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,live,shift -10%,301,301,54,0.179402,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,live,shift -5%,301,301,109,0.362126,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,live,shift -2.5%,301,301,134,0.445183,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,live,shift +2.5%,301,301,103,0.342193,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,live,shift +5%,301,301,80,0.265781,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,live,shift +10%,301,301,47,0.156146,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,live,shift +20%,301,301,7,0.023256,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,live,shift +40%,301,301,0,0.000000,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,live,one day late,301,301,54,0.179402,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,live,missing level,301,301,0,0.000000,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,always,all,3311,3311,551,0.166415,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,live,all,3612,3612,604,0.167220,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,all but missing level,all,6622,6622,1155,0.174419,0,0,0,d9ad857df92440538ebfbfa25346307b
+none,all,all,6923,6923,1155,0.166835,0,0,0,d9ad857df92440538ebfbfa25346307b
+better,always,shift -40%,301,0,0,0.000000,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,always,shift -20%,301,16,0,0.000000,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,always,shift -10%,301,67,7,0.023256,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,always,shift -5%,301,116,33,0.109635,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,always,shift -2.5%,301,140,54,0.179402,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,always,shift +2.5%,301,100,37,0.122924,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,always,shift +5%,301,78,26,0.086379,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,always,shift +10%,301,46,14,0.046512,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,always,shift +20%,301,7,1,0.003322,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,always,shift +40%,301,0,0,0.000000,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,always,half interval,301,1,0,0.000000,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,live,shift -40%,301,0,0,0.000000,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,live,shift -20%,301,0,0,0.000000,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,live,shift -10%,301,0,0,0.000000,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,live,shift -5%,301,0,0,0.000000,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,live,shift -2.5%,301,0,0,0.000000,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,live,shift +2.5%,301,0,0,0.000000,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,live,shift +5%,301,0,0,0.000000,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,live,shift +10%,301,0,0,0.000000,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,live,shift +20%,301,0,0,0.000000,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,live,shift +40%,301,0,0,0.000000,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,live,one day late,301,0,0,0.000000,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,live,missing level,301,0,0,0.000000,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,always,all,3311,571,172,0.051948,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,live,all,3612,0,0,0.000000,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,all but missing level,all,6622,571,172,0.025974,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+better,all,all,6923,571,172,0.024845,0,0,0,003adb1a523446349e9ca23a6fcc5fc5
+within_5_percent,always,shift -40%,301,0,0,0.000000,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,always,shift -20%,301,22,0,0.000000,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,always,shift -10%,301,101,10,0.033223,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,always,shift -5%,301,188,64,0.212625,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,always,shift -2.5%,301,263,129,0.428571,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,always,shift +2.5%,301,274,100,0.332226,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,always,shift +5%,301,181,49,0.162791,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,always,shift +10%,301,80,16,0.053156,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,always,shift +20%,301,19,1,0.003322,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,always,shift +40%,301,0,0,0.000000,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,always,half interval,301,15,0,0.000000,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,live,shift -40%,301,301,0,0.000000,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,live,shift -20%,301,301,16,0.053156,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,live,shift -10%,301,301,54,0.179402,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,live,shift -5%,301,301,109,0.362126,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,live,shift -2.5%,301,301,134,0.445183,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,live,shift +2.5%,301,301,103,0.342193,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,live,shift +5%,301,301,80,0.265781,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,live,shift +10%,301,301,47,0.156146,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,live,shift +20%,301,301,7,0.023256,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,live,shift +40%,301,301,0,0.000000,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,live,one day late,301,301,54,0.179402,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,live,missing level,301,301,0,0.000000,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,always,all,3311,1143,369,0.111447,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,live,all,3612,3612,604,0.167220,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,all but missing level,all,6622,4454,973,0.146934,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
+within_5_percent,all,all,6923,4755,973,0.140546,0,0,0,b4a8cbf89c6a41ea84011ab1910e07e7
