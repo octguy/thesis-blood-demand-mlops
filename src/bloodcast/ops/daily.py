@@ -270,7 +270,8 @@ def sync_run_outcomes(ctx: Context, versions) -> None:
                        WHERE f.role='challenger' AND f.model_version=? AND m.actual IS NOT NULL""",
                     (version,),
                 )[0]
-                tags.update(shadow_start=span["first"], shadow_end=span["last"])
+                if span["first"]:  # else: refitted during its shadow, and this version has no scored day yet
+                    tags.update(shadow_start=span["first"], shadow_end=span["last"])
 
         if active:
             status = "shadow"
@@ -443,6 +444,10 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
             if production and evidence.public(ctx):
                 _publish_production(ctx, env, state, production)
             _publish_nights(ctx)
+            if ctx.ops.get("policy"):
+                from . import policies
+
+                policies.publish(ctx)
             ctx.store.set_state({"outcomes_pending": [], "retired_runs_pending": []})
             ctx.store.commit()
     except Exception:
@@ -478,6 +483,10 @@ def load_context(
     """Đọc cấu hình và dữ liệu. `reset=True` xóa kho vận hành và registered model để bắt đầu từ đầu.
     `source_path`: đọc tệp này thay cho tệp trong cấu hình (tệp đã nhận đến đêm nay, xem ops/received.py)."""
     ops = yaml.safe_load(Path(config_path).read_text(encoding="utf-8"))
+    if ops.get("policy"):
+        from . import policies
+
+        policies.check(ops)
     pcfg = _resolve_config(
         yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))
     )
@@ -759,7 +768,14 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         )
 
     start = pd.Timestamp(start)
+    policy = ctx.ops.get("policy")
+    if policy:
+        from . import policies
+
+        policies.check(ctx.ops, start)
+    retraining = policy or ctx.ops["retraining"]
     iv = ctx.ops["initial_validation"]
+    began = time.perf_counter()
     val, files = evidence.evaluate(
         ctx, _backtest,
         ctx.frame[ctx.frame.index < start],
@@ -768,6 +784,7 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         iv["end"],
         phase="initial_validation",
     )
+    warm_up_seconds = time.perf_counter() - began
     preds = val[ctx.quantiles]
 
     summary = pd.DataFrame(
@@ -834,7 +851,8 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         ctx.registry.client.set_tag(attempt, "evidence_run_id", trained["run_id"])
     champ_kind = ctx.ops["model"].get("kind")
     ctx.store.event(
-        start.date(), "train", champion, reason="initial", model_kind=champ_kind
+        start.date(), "train", champion, reason="initial", model_kind=champ_kind,
+        **(policies.first_fit(ctx, champion, warm_up_seconds) if policy else {}),
     )
     ctx.store.event(
         start.date(),
@@ -869,17 +887,17 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
             "champion_spec": ctx.ops["model"],
             "challenger_spec": None,
             "available_features": available_features,
-            "shadow_days": int(ctx.ops["retraining"]["shadow_days"]),
+            "shadow_days": retraining.get("shadow_days") if policy else int(retraining["shadow_days"]),
             "last_train": str(start.date()),
             "challenger": None,
             "shadow_start": None,
             "shadow_scores": [],
             "active_alerts": [],
             "policy": {
-                **ctx.ops["retraining"],
+                **retraining,
                 "upper_misses": ctx.ops["monitoring"]["rules"].get("upper_misses"),
                 "lower_misses": ctx.ops["monitoring"]["rules"].get("lower_misses"),
-                "retry_while_open": bool(ctx.ops["retraining"].get("retry_while_open", False)),
+                "retry_while_open": bool(retraining.get("retry_while_open", False)),
                 "psi_every_days": ctx.ops["monitoring"]["psi_every_days"],
                 # For display only (the page draws the limits). Decisions read the configuration, not these.
                 "window_days": ctx.ops["monitoring"]["window_days"],
@@ -971,7 +989,11 @@ def _run_day(ctx: Context, T) -> dict:
     if T not in ctx.frame.index:
         raise ValueError(f"Missing history or predictors for forecast on {T.date()}")
     total, scorer, store, registry = ctx.total, ctx.scorer, ctx.store, ctx.registry
-    mon, rt = ctx.ops["monitoring"], ctx.ops["retraining"]
+    mon, rt = ctx.ops["monitoring"], ctx.ops.get("retraining")
+    if ctx.ops.get("policy"):  # steps 3 and 4 below stay idle, policies.step decides instead
+        from . import policies
+
+        rt = policies.NO_REVIEW
     rules_cfg = {
         **mon["rules"],
         **st.get("rule_thresholds", {}),
@@ -1291,6 +1313,13 @@ def _run_day(ctx: Context, T) -> dict:
             shadow_start, shadow_scores = T, []
             cal_state["challenger"] = _challenger_calibration(ctx, cand, target_alpha)
         last_train = T
+
+    if ctx.ops.get("policy") and not paused:
+        now = policies.step(ctx, T, policies.InUse(champion, champion_spec, champion_trained_until, challenger,
+                                                   challenger_spec, shadow_start, shadow_scores, cal_state), incidents, target_alpha)
+        champion, champion_spec, champion_trained_until = now.champion, now.champion_spec, now.trained_until
+        challenger, challenger_spec = now.challenger, now.challenger_spec
+        shadow_start, shadow_scores, last_train = now.shadow_start, now.shadow_scores, champion_trained_until
 
     # 5. Dự báo cho ngày T
     step("forecast")

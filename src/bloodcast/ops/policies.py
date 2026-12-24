@@ -1,0 +1,274 @@
+"""The operating policies of docs/giao-thuc-2019-v2.md inside the nightly loop: what a night does to its models.
+
+The `policy` block of the operations configuration switches this on, and replaces the `retraining` block:
+- `once` (A):      the first model serves for ever.
+- `scheduled` (B): the model in use is fitted again every `cadence_days`, counted from the first day of operation.
+- `pool` (C):      as B, and an open `upper_misses` alert makes the loop compare every model of `models`. The best one,
+                   if better than the one in use, runs next to it for `shadow_days` and then replaces it if it won.
+`run_day` still scores, raises alerts, adjusts the interval, forecasts and writes. The numbers come from the
+configuration only: the block above, `monitoring` (window and level of the alert), `calibration` and
+`initial_validation`, which is the warm-up: its first day starts the refit calendar used before operation begins.
+A missing number is an error, never a default.
+
+Every decision for day T uses days before T. Days without real demand (`ctx.imputed`) are in no training set and in no
+count. bloodcast.policy computes the same policies from stored forecasts and is never called here: each checks the other.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import sys
+import time
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+from mlflow.entities import Metric, Param
+
+from ..models import make_model
+from ..tracking import FINISHED
+from . import evidence
+from .daily import _challenger_calibration, _data_tag, _identity_tags, _remember_version, _train, model_spec
+
+NUMBERS = {
+    "once": set(),
+    "scheduled": {"cadence_days"},
+    "pool": {"cadence_days", "comparison_days", "recheck_days", "shadow_days", "margin_percent", "models"},
+}
+# Settings of the usual retraining, gate and shadow that never start any of them.
+NO_REVIEW = {"schedule_days": None, "trigger_rules": [], "shadow_days": math.inf}
+ALERT = "upper_misses"
+RECORDED = ("comparison", "proposal", "promote", "reject", "refit_invalid")  # a training run already records each fit
+
+
+def check(ops: dict, start=None) -> None:
+    """Refuse a configuration that leaves a number of the policy to be guessed, or says two different things."""
+    policy, warm_up, begins = ops["policy"], ops["initial_validation"], pd.Timestamp(ops["simulation"]["start"])
+    if policy.get("kind") not in NUMBERS:
+        raise ValueError(f"policy.kind must be one of {sorted(NUMBERS)}")
+    wanted, given = {"kind"} | NUMBERS[policy["kind"]], {k for k, v in policy.items() if v is not None}
+    if wanted != given:
+        raise ValueError(f"policy: missing {sorted(wanted - given)}, unknown {sorted(given - wanted)}")
+    if "calibration" not in ops:
+        raise ValueError("calibration must be given; null serves the raw interval")
+    missing = [f"initial_validation.{k}" for k in ("start", "end", "refit_every_days") if warm_up.get(k) is None]
+    missing += [f"calibration.{k}" for k in ("window_days", "gamma") if ops["calibration"] and ops["calibration"].get(k) is None]
+    if policy["kind"] == "pool" and ops["monitoring"]["rules"].get(ALERT) is None:
+        missing.append(f"monitoring.rules.{ALERT}")
+    if missing:
+        raise ValueError(f"Missing in the configuration: {', '.join(missing)}")
+    days = len(pd.date_range(warm_up["start"], warm_up["end"]))
+    if pd.Timestamp(warm_up["end"]) + pd.Timedelta(days=1) != begins or (start is not None and pd.Timestamp(start) != begins):
+        raise ValueError("Operation must begin on simulation.start, the day after the warm-up ends")
+    if ops["calibration"] and days < ops["calibration"]["window_days"]:
+        raise ValueError("The warm-up is shorter than the calibration window")
+    if policy["kind"] == "once":
+        if ops["calibration"]:
+            raise ValueError("Policy 'once' serves the raw interval: calibration must be null")
+    elif warm_up["refit_every_days"] != policy["cadence_days"]:
+        raise ValueError("The warm-up must use the cadence of the policy")
+    if policy["kind"] == "pool" and (
+        any(spec.get("name") != name for name, spec in policy["models"].items())
+        or policy["models"].get(ops["model"].get("name")) != ops["model"]
+    ):
+        raise ValueError("policy.models must hold every model under its own name, the starting model included")
+
+
+def lower(a: float, b: float) -> bool:
+    """Is loss `a` below `b`? Values equal up to rounding (half the digits of a float) are a tie, so not lower."""
+    return bool(a < b) and not math.isclose(a, b, rel_tol=math.sqrt(sys.float_info.epsilon))
+
+
+def valid(quantiles) -> bool:
+    """Three finite quantiles in increasing order. Equal ones pass: demand cannot be negative, so two can both be 0."""
+    q = np.asarray(quantiles, dtype=float).ravel()
+    return len(q) == 3 and bool(np.isfinite(q).all() and (np.diff(q) >= 0).all())
+
+
+def refit_day(ops: dict, day) -> pd.Timestamp:
+    """The last day of the shared refit calendar up to `day`. The calendar starts again on the first day of operation."""
+    begins, warm_up = pd.Timestamp(ops["simulation"]["start"]), pd.Timestamp(ops["initial_validation"]["start"])
+    first = begins if day >= begins else warm_up
+    if day < first:
+        raise ValueError(f"{day.date()} is before the warm-up")
+    return day - pd.Timedelta(days=(day - first).days % ops["policy"]["cadence_days"])
+
+
+def first_fit(ctx, version: str, warm_up_seconds: float) -> dict:
+    """Details of the first model's `train` event: the model and what fitting it and the warm-up took."""
+    warm_up = ctx.ops["initial_validation"]
+    fits = pd.date_range(warm_up["start"], warm_up["end"], freq=pd.Timedelta(days=warm_up["refit_every_days"]))
+    return {"model": ctx.ops["model"]["name"], "fits": 1, "fit_seconds": ctx.registry.fit_seconds[version],
+            "warm_up_fits": len(fits), "warm_up_seconds": warm_up_seconds, **_data_tag(ctx)}
+
+
+@dataclass
+class InUse:
+    """What the loop carries from night to night about its models."""
+
+    champion: str
+    champion_spec: dict
+    trained_until: pd.Timestamp
+    challenger: str | None
+    challenger_spec: dict | None
+    shadow_start: pd.Timestamp | None
+    shadow_scores: list
+    cal_state: dict
+
+
+def _as_of(ctx, version: str) -> pd.Timestamp:
+    return pd.Timestamp(ctx.store.get_state()["runs"][version]["as_of"])
+
+
+def _fitted(ctx, spec: dict, as_of, cost: dict):
+    """The model as the calendar has it from `as_of` on: an invalid refit leaves the one before it in use."""
+    model, train = make_model(model_spec(ctx, spec)), _train(ctx, as_of)
+    began = time.perf_counter()
+    model.fit(train)
+    cost["fits"] += 1
+    cost["fit_seconds"] += time.perf_counter() - began
+    if valid(model.predict(ctx.frame.loc[[as_of]])):
+        return model
+    return _fitted(ctx, spec, refit_day(ctx.ops, as_of - pd.Timedelta(days=1)), cost)
+
+
+def _calendar_forecasts(ctx, spec: dict, days: pd.DatetimeIndex, cost: dict) -> pd.DataFrame:
+    """Forecasts of past days, each by the model fitted on the calendar's last refit day up to that day."""
+    parts = []
+    for as_of, block in days.groupby([refit_day(ctx.ops, d) for d in days]).items():
+        model = _fitted(ctx, spec, as_of, cost)
+        parts.append(pd.DataFrame(model.predict(ctx.frame.loc[block]), index=block, columns=ctx.quantiles))
+    out = pd.concat(parts).sort_index()
+    if not np.isfinite(out.to_numpy(dtype=float)).all():
+        raise ValueError(f"{spec['name']} has no forecast for some of the compared days")
+    return out
+
+
+def _register(ctx, T, spec: dict, as_of, reason: str, role: str, **details) -> str | None:
+    """Fit and register one version, then check its forecast for T. None if that forecast cannot be served."""
+    version = ctx.registry.train_and_register(
+        _train(ctx, as_of), model_spec(ctx, spec), as_of.date(), {"reason": reason, "role": role, **_identity_tags(ctx)},
+        dataset_input=evidence.public(ctx),
+    )
+    _remember_version(ctx, version)
+    details = {"role": role, "model": spec["name"], "model_kind": spec.get("kind"), "as_of": str(as_of.date()),
+               **details, **_data_tag(ctx)}
+    ctx.store.event(T.date(), "train", version, reason=reason, fits=1, fit_seconds=ctx.registry.fit_seconds[version], **details)
+    forecast = np.asarray(ctx.registry.predict(version, ctx.frame.loc[[T]]), dtype=float).ravel()
+    if valid(forecast):
+        return version
+    ctx.store.event(T.date(), "refit_invalid", version, forecast=str(forecast.tolist()), decision="not used", **details)
+    return None
+
+
+def _adopt(ctx, s: InUse) -> None:
+    s.champion, s.champion_spec, s.cal_state["champion"] = s.challenger, s.challenger_spec, s.cal_state["challenger"]
+    s.trained_until = _as_of(ctx, s.champion)
+
+
+def _end_shadow(ctx, T, s: InUse) -> None:
+    margin = ctx.ops["policy"]["margin_percent"]
+    active, candidate = (float(np.mean(x)) for x in zip(*s.shadow_scores))
+    won = lower(candidate, active * (1 - margin / 100))
+    ctx.store.event(
+        T.date(), "promote" if won else "reject", s.challenger, shadow_days=len(s.shadow_scores),
+        champion_pinball=active, challenger_pinball=candidate, margin_percent=margin,
+        model=s.challenger_spec["name"], model_kind=s.challenger_spec.get("kind"), active_model=s.champion_spec["name"],
+        active_version=s.champion, shadow_start=str(s.shadow_start.date()), decision="switch" if won else "rejection",
+        **({"replaced": s.champion} if won else {}), **_data_tag(ctx),
+    )
+    if won:
+        _adopt(ctx, s)
+    s.challenger = s.challenger_spec = s.shadow_start = None
+    s.shadow_scores, s.cal_state["challenger"] = [], (None, [])
+
+
+def _compare(ctx, T, s: InUse, alert: dict, target_alpha: float) -> None:
+    """Compare every model, and propose the best one if it is better than the one in use."""
+    p, known, last = ctx.ops["policy"], ctx.frame.index, ctx.store.get_state().get("last_comparison")
+    scored = known[(known < T) & ~known.isin(list(ctx.imputed))]
+    if last is not None and (scored >= last).sum() < p["recheck_days"]:
+        return
+    ctx.store.set_state({"last_comparison": str(T.date())})
+    days, cost, active = scored[-p["comparison_days"]:], {"fits": 0, "fit_seconds": 0.0}, s.champion_spec["name"]
+    forecasts = {name: _calendar_forecasts(ctx, spec, days, cost) for name, spec in p["models"].items()}
+    scores = {name: ctx.scorer.period(f) for name, f in forecasts.items()}
+    best = min((name for name in scores if name != active), key=scores.get, default=None)
+    better = best is not None and lower(scores[best], scores[active])
+    found = {"active_model": active, "scores": scores, "misses": alert["value"], "alert_level": alert["threshold"],
+             "alert_since": alert["first_seen"], "first_day": str(days[0].date()), "last_day": str(days[-1].date()), **_data_tag(ctx)}
+    ctx.store.event(T.date(), "comparison", s.champion, model=active, decision=f"propose {best}" if better else "no better model",
+                    **found, **cost)
+    if not better:
+        return
+    spec, cost, cal = p["models"][best], {"fits": 0, "fit_seconds": 0.0}, ctx.ops["calibration"]
+    version = _register(ctx, T, spec, refit_day(ctx.ops, T), "alert:" + ALERT, "challenger (shadow)")
+    if version is None:
+        return
+    seed = forecasts[best]  # its own errors move its interval, so they may have to reach further back than the comparison
+    if cal:
+        earlier = scored[-cal["window_days"]:].difference(seed.index)
+        if len(earlier):
+            seed = pd.concat([_calendar_forecasts(ctx, spec, earlier, cost), seed])
+    ctx.store.event(T.date(), "proposal", version, model=best, replaces=s.champion, decision="start shadow" if p["shadow_days"] else "switch",
+                    **found, **cost)
+    s.challenger, s.challenger_spec, s.shadow_start, s.shadow_scores = version, spec, T, []
+    s.cal_state["challenger"] = _challenger_calibration(ctx, seed, target_alpha)
+    if not p["shadow_days"]:
+        ctx.store.event(T.date(), "promote", version, model=best, model_kind=spec.get("kind"), active_model=active,
+                        replaced=s.champion, decision="switch", reason="no shadow", **_data_tag(ctx))
+        _adopt(ctx, s)
+        s.challenger = s.challenger_spec = s.shadow_start = None
+        s.cal_state["challenger"] = (None, [])
+
+
+def _refit(ctx, T, s: InUse) -> None:
+    """Fit the model in use, and one in shadow, on every scored day before T. No gate and no shadow for these."""
+    if s.trained_until < T:
+        if version := _register(ctx, T, s.champion_spec, T, "calendar", "champion", replaced=s.champion):
+            s.champion, s.trained_until = version, T
+    if s.challenger and _as_of(ctx, s.challenger) < T:
+        s.challenger = _register(ctx, T, s.challenger_spec, T, "calendar", "challenger (shadow)", replaced=s.challenger) or s.challenger
+
+
+def step(ctx, T, s: InUse, incidents: list[dict], target_alpha: float) -> InUse:
+    """The models that forecast T, decided after yesterday was scored. The order is the one of the protocol."""
+    policy = ctx.ops["policy"]
+    if policy["kind"] == "pool":
+        if s.challenger and len(s.shadow_scores) >= policy["shadow_days"]:
+            _end_shadow(ctx, T, s)
+        alert = next((a for a in incidents if a["rule"] == ALERT), None)
+        if alert and not s.challenger:
+            _compare(ctx, T, s, alert, target_alpha)
+    if policy["kind"] != "once" and refit_day(ctx.ops, T) == T:
+        _refit(ctx, T, s)
+    return s
+
+
+def publish(ctx) -> None:
+    """One MLflow run per committed decision, refused proposals included. What MLflow missed is published later."""
+    client = ctx.registry.client
+    rows = ctx.store.query(
+        f"SELECT rowid, * FROM model_events WHERE rowid > ? AND event IN ({','.join('?' * len(RECORDED))}) ORDER BY rowid",
+        (ctx.store.get_state().get("last_policy_row", 0), *RECORDED),
+    )
+    for row in rows:
+        details = json.loads(row["details"])
+        if "decision" not in details:  # the first model, which nobody had to choose
+            continue
+        exp, key = evidence.auxiliary_experiment(ctx, "decisions"), f"{row['rowid']}@{row['recorded_at']}"
+        if client.search_runs([exp], f"tags.policy_event = '{key}' AND {FINISHED}", max_results=1):
+            continue
+        run = client.create_run(exp, run_name=f"{row['date']} · {row['event']} · {details['model']}", tags={
+            "policy_event": key, "event": row["event"], "decision": details["decision"], "registered_model": ctx.registry.name}).info.run_id
+        numbers = {f"pinball_{m}": v for m, v in details.pop("scores", {}).items()}
+        numbers |= {k: details.pop(k) for k in list(details) if isinstance(details[k], (int, float))}
+        client.log_batch(
+            run, metrics=[Metric(k, float(v), time.time_ns() // 1_000_000, 0) for k, v in numbers.items()],
+            params=[Param(k, str(v)) for k, v in {"forecast_date": row["date"], "model_version": row["model_version"], **details,
+                                                  **(ctx.identity or {})}.items()],
+        )
+        client.set_terminated(run)
+    if rows:
+        ctx.store.set_state({"last_policy_row": rows[-1]["rowid"]})

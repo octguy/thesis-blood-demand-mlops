@@ -14,6 +14,7 @@ chuỗi y từ lúc train tới ngày dự báo, không chỉ một dòng featur
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import mlflow
@@ -125,6 +126,7 @@ class Registry:
         self.client = MlflowClient()
         self._cache: dict[str, FeatureModel] = {}
         self.run_metadata: dict[str, dict] = {}
+        self.fit_seconds: dict[str, float] = {}  # versions fitted by this process
         self.trace_enabled = False
 
     def train_and_register(
@@ -170,7 +172,9 @@ class Registry:
                     raise ValueError(
                         f"Model {spec.get('kind')} (ETS/ARIMA) chưa dùng được trong vòng lặp vận hành"
                     )
+                began = time.perf_counter()
                 model.fit(train)
+                seconds = time.perf_counter() - began
             used_cols = list(getattr(model, "required_columns", feature_columns(train)))
             wrapper = FeatureModel(model, columns=used_cols)
             sig_X = train[used_cols] if used_cols else train[feature_columns(train)]
@@ -226,6 +230,7 @@ class Registry:
         if "data_dvc_md5" in tags:
             self.client.set_model_version_tag(self.name, version, "data_dvc_md5", tags["data_dvc_md5"])
 
+        self.fit_seconds[version] = seconds
         self.run_metadata[version] = {
             "experiment_id": run.info.experiment_id,
             "run_id": run.info.run_id,

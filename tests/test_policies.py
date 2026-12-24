@@ -1,0 +1,362 @@
+"""The three operating policies inside the nightly loop, on synthetic days in the format of the Zenodo file.
+
+Every window here differs from the values of the study on purpose: none of them may be assumed by the code."""
+
+import copy
+import json
+import shutil
+
+import mlflow
+import numpy as np
+import pandas as pd
+import pytest
+import yaml
+from test_daily import _dump
+
+from bloodcast import policy as reference
+from bloodcast.backtest import rolling_origin_quantiles
+from bloodcast.ops import policies
+from bloodcast.ops.daily import bootstrap, load_context, model_spec, propose_challenger, run_day
+from bloodcast.sources import MONTHS, WEEKDAYS
+
+Q = [0.1, 0.5, 0.9]
+FIRST, START = pd.Timestamp("2018-01-01"), pd.Timestamp("2018-06-01")
+WARM_UP = 40
+RULES = {"cadence_days": 34, "comparison_days": 10, "recheck_days": 13, "shadow_days": 6, "margin_percent": 1}
+LEVEL, WINDOW, ERRORS = 2, 10, 21
+POOL = {name: {"name": name, "kind": "residual_quantile", "base": base, "lookback_days": None}
+        for name, base in (("weekly", "seasonal_naive"), ("average", "moving_average_7"), ("last", "naive"))}
+
+
+def day(n):
+    return START + pd.Timedelta(days=n)
+
+
+def demand(nights, seed=4):
+    """Regimes in which another model is best: first a weekly pattern, then a wandering level, then the pattern again."""
+    rng, days = np.random.default_rng(seed), pd.date_range(FIRST, day(nights))
+    weekly, level, y = np.array([0, 25, 5, 30, 10, 20, -10]), 60.0, []
+    for d in days:
+        n = (d - START).days
+        if 15 <= n < 60:
+            level += rng.normal(1.5, 9)
+            y.append(level)
+        else:
+            level = 60.0 + 1.2 * max(n - 60, 0)
+            y.append(level + weekly[d.day_of_week])
+    return pd.Series(np.maximum(np.round(np.array(y) + rng.normal(0, 2, len(days))), 0), days)
+
+
+def write(path, y, missing=()):
+    d = y.index
+    raw = pd.DataFrame({
+        **{w: ((d.day_of_week + 1) % 7 == i).astype(int) for i, w in enumerate(WEEKDAYS)}, **{m: (d.month == i + 1).astype(int) for i, m in enumerate(MONTHS)},
+        "Y2018": 1, "MaxTemp": 20.0, "MinTemp": 10.0, "rainy": 0, "D1": 0, "D2": y.to_numpy(int)})
+    raw[~d.isin(pd.DatetimeIndex(missing))].to_csv(path, index=False)
+
+
+@pytest.fixture(scope="module")
+def empty_mlflow(tmp_path_factory):
+    """One migrated MLflow database; making it takes seconds, copying it does not."""
+    old, path = mlflow.get_tracking_uri(), tmp_path_factory.mktemp("mlflow") / "empty.db"
+    mlflow.set_tracking_uri(f"sqlite:///{path}")
+    mlflow.search_experiments()
+    mlflow.set_tracking_uri(old)
+    return path
+
+
+@pytest.fixture
+def make(tmp_path, empty_mlflow, monkeypatch):
+    """make(kind, nights, missing=…, name=…, **changed numbers) -> a context whose first model is registered."""
+    old, opened = mlflow.get_tracking_uri(), []
+    # MLflow loads each model in another process to list its packages: ten seconds a version, and nothing here reads it.
+    monkeypatch.setattr("mlflow.utils.environment._infer_requirements", lambda *a, **k: ["mlflow"])
+
+    def config(kind, nights, *, missing=(), name="t", y=None, **changed):
+        home = tmp_path / name
+        home.mkdir()
+        shutil.copyfile(empty_mlflow, home / "m.db")
+        write(home / "data.csv", demand(nights) if y is None else y, missing)
+        numbers, once = {**RULES, "models": copy.deepcopy(POOL), **changed}, kind == "once"
+        (home / "pipe.yaml").write_text(yaml.safe_dump({
+            "source": {"name": "zenodo_platelet", "path": str(home / "data.csv"), "start_date": str(FIRST.date())},
+            "validation": {"max_missing_days": 1}, "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": []}}))
+        ops = {
+            "pipeline_config": str(home / "pipe.yaml"), "target_series": "platelet_total", "quantiles": Q, "experiment": name,
+            "store_name": name, "store_dir": str(home), "registered_model": name, "mlflow_tracking_uri": f"sqlite:///{home / 'm.db'}",
+            "model": copy.deepcopy(POOL["weekly"]), "simulation": {"start": str(START.date()), "end": str(day(nights - 1).date())},
+            "initial_validation": {"start": str(day(-WARM_UP).date()), "end": str(day(-1).date()), "refit_every_days": WARM_UP if once else numbers["cadence_days"]},
+            "calibration": None if once else {"window_days": ERRORS, "gamma": 0.0},
+            "monitoring": {"window_days": WINDOW, "psi_window_days": 20, "psi_bins": 4, "psi_reference_days": 60, "psi_every_days": 9,
+                           "rules": {"score_ratio_warning": 9, "coverage_drop": 0.9, "psi_warning": 9, "psi_critical": 99, **({"upper_misses": LEVEL} if kind == "pool" else {})}},
+            "policy": {"kind": kind, **{k: numbers[k] for k in policies.NUMBERS[kind]}},
+        }
+        path = home / "ops.yaml"
+        path.write_text(yaml.safe_dump(ops, sort_keys=False))
+        mlflow.set_tracking_uri(ops["mlflow_tracking_uri"])
+        mlflow.create_experiment(name, artifact_location=str(home / "artifacts"))
+        return str(path)
+
+    def context(*args, **kwargs):
+        ctx = load_context(config(*args, **kwargs))
+        ctx.defer_outcomes = True
+        ctx.data_version = {"dvc_md5": "d" * 32, "size": 1, "sha256": "s", "file": "f"}
+        opened.append(ctx)
+        bootstrap(ctx, START)
+        return ctx
+
+    context.config = config
+    yield context
+    for ctx in opened:
+        ctx.store.close()
+    mlflow.set_tracking_uri(old)
+
+
+def nights(ctx, until, since=0):
+    for n in range(since, until):
+        run_day(ctx, day(n))
+
+
+def happened(ctx, *names):
+    """[(event, night, details)]"""
+    rows = ctx.store.query("SELECT * FROM model_events ORDER BY rowid")
+    return [(r["event"], (pd.Timestamp(r["date"]) - START).days, {**json.loads(r["details"]), "version": r["model_version"]}) for r in rows if not names or r["event"] in names]
+
+
+def served(ctx):
+    """One row per night: the model in use, whether the alert was open, and the raw and shown quantiles."""
+    f = pd.DataFrame(ctx.store.query("SELECT * FROM forecasts WHERE role = 'champion' ORDER BY target_date"))
+    models = {d["version"]: d["model"] for _, _, d in happened(ctx, "train")}
+    alerts = [any(a["rule"] == "upper_misses" for a in json.loads(r["incidents"])) for r in ctx.store.query("SELECT incidents FROM incident_history ORDER BY forecast_date")]
+    shown = [f[f"served_{b}"].fillna(f[b]) for b in ("lower", "upper")]
+    return pd.DataFrame({"model": f["model_version"].map(models).to_numpy(), "alert_open": alerts, "raw_lower": f["lower"], "raw_median": f["forecast"], "raw_upper": f["upper"],
+                         "served_lower": shown[0], "served_median": f["forecast"], "served_upper": shown[1]}).set_index(pd.DatetimeIndex(f["target_date"], name="date"))
+
+
+def replayed(ctx, **changed):
+    """The same policy from forecasts made by the study's backtest, through bloodcast.policy."""
+    p, end = ctx.ops["policy"], pd.Timestamp(ctx.ops["simulation"]["end"])
+    begins, never = day(-WARM_UP), 10_000
+    specs = p.get("models") or {ctx.ops["model"]["name"]: ctx.ops["model"]}
+    n = p.get("cadence_days", never)
+    pool = {name: pd.concat([rolling_origin_quantiles(ctx.frame, model_spec(ctx, spec), str(a.date()), n, str(b.date()), exclude_train=ctx.imputed)
+                             for a, b in ((begins, day(-1)), (START, end))])[Q] for name, spec in specs.items()}
+    pool_c = p["kind"] == "pool"
+    settings = reference.Settings(**{"alert_level": LEVEL if pool_c else None, "shadow_days": p.get("shadow_days", 0), "margin_percent": p.get("margin_percent", 0), "gate": "better",
+                                     "recheck_days": p.get("recheck_days", 0), "monitor_days": WINDOW, "calibration_days": ERRORS if ctx.ops["calibration"] else None, **changed})
+    y = ctx.total.loc[begins:end]
+    return reference.replay(pool, y, "weekly", settings, START, unscored=[d for d in ctx.imputed if begins <= d <= end])
+
+
+def assert_equal_to_replay(ctx):
+    table, events = replayed(ctx)
+    loop = served(ctx)
+    assert loop["model"].tolist() == table["model"].tolist() and loop["alert_open"].tolist() == table["alert_open"].tolist()
+    np.testing.assert_allclose(loop.iloc[:, 2:].to_numpy(float), table[loop.columns[2:]].to_numpy(float), rtol=0, atol=1e-8)
+    names = {"comparison": "comparison", "proposal": "proposal", "promote": "switch", "reject": "rejection"}
+    mine = [(names[e], n) for e, n, d in happened(ctx, *names) if "decision" in d]
+    assert mine == [(e["event"], (e["date"] - START).days) for e in events if e["event"] != "shadow start"]
+    return mine
+
+
+# --- the numbers of the policy ----------------------------------------------------------------------------------------
+def test_no_number_is_guessed(make):
+    good = yaml.safe_load(open(make.config("pool", 20)))
+    policies.check(good)
+    places = [("policy", k) for k in good["policy"]] + [("initial_validation", "refit_every_days"), ("calibration", "window_days"), ("calibration", "gamma")]
+    for block, key in places:
+        for change in ("gone", "empty"):
+            ops = copy.deepcopy(good)
+            ops[block].pop(key) if change == "gone" else ops[block].update({key: None})
+            with pytest.raises(ValueError):
+                policies.check(ops)
+    for broken in ({"calibration": None, "drop": "calibration"}, {"policy": {**good["policy"], "gate": 5}}, {"policy": {"kind": "once"}}, {"policy": {"kind": "scheduled", "cadence_days": 7}}):
+        ops = {**copy.deepcopy(good), **broken}
+        if broken.get("drop"):
+            del ops["calibration"]
+        with pytest.raises(ValueError):
+            policies.check(ops)
+    ops = copy.deepcopy(good)
+    del ops["monitoring"]["rules"]["upper_misses"]
+    with pytest.raises(ValueError, match="upper_misses"):
+        policies.check(ops)
+    with pytest.raises(ValueError, match="begin"):
+        policies.check(good, day(1))
+
+
+def test_equal_up_to_rounding_is_a_tie():
+    a, b = (reference.pinball_daily([100], [q], Q)[0] for q in ([86, 99, 99], [91, 98, 99]))
+    assert a != b and not policies.lower(a, b) and not policies.lower(b, a)
+    assert policies.lower(4.99, 5) and not policies.lower(5, 5) and not policies.lower(0, 0) and policies.lower(0, 1)
+
+
+def test_valid_forecast():
+    assert policies.valid([[1, 2, 3]]) and policies.valid([0, 0, 3])
+    for bad in ([1, 2], [1, np.nan, 3], [1, 2, np.inf], [2, 1, 3]):
+        assert not policies.valid(bad)
+
+
+# --- policies A and B -------------------------------------------------------------------------------------------------
+def test_once_never_changes_its_model_or_its_interval(make):
+    ctx = make("once", 25)
+    nights(ctx, 25)
+    assert [(e, n) for e, n, _ in happened(ctx)] == [("train", 0), ("promote", 0)]
+    assert_equal_to_replay(ctx)
+    assert all(r["served_upper"] is None for r in ctx.store.query("SELECT served_upper FROM forecasts"))
+
+
+def test_scheduled_refits_exactly_on_the_calendar_and_trains_on_every_scored_day(make):
+    ctx = make("scheduled", 25, missing=[day(8)], cadence_days=9)
+    nights(ctx, 25)
+    fits = happened(ctx, "train")
+    assert [n for _, n, _ in fits] == [0, 9, 18] and [e for e, _, _ in happened(ctx)].count("promote") == 1
+    trained = [ctx.registry.client.get_run(ctx.registry.run_metadata[d["version"]]["run_id"]).data.params for _, _, d in fits]
+    assert [p["train_end"] for p in trained] == [str(day(n).date()) for n in (-1, 7, 17)]  # night 8 has no real demand
+    assert int(trained[2]["n_train"]) - int(trained[1]["n_train"]) == 9  # nights 9 to 17
+    version = ctx.registry.client.get_model_version("t", fits[1][2]["version"])
+    assert version.tags["data_dvc_md5"] == trained[1]["data_dvc_md5"] == "d" * 32
+    used = {r["target_date"]: r["model_version"] for r in ctx.store.query("SELECT * FROM forecasts")}
+    assert [used[str(day(n).date())] for n in (8, 9, 17, 18)] == [fits[i][2]["version"] for i in (0, 1, 1, 2)]
+    assert_equal_to_replay(ctx)
+
+
+def test_an_invalid_refit_keeps_the_version_in_use(make, monkeypatch):
+    ctx = make("scheduled", 16, cadence_days=5)
+    nights(ctx, 5)
+    predict, first = ctx.registry.predict, happened(ctx, "train")[0][2]["version"]
+    broken = str(int(first) + 1)
+    monkeypatch.setattr(ctx.registry, "predict", lambda v, f: np.full((len(f), 3), np.nan) if v == broken else predict(v, f))
+    nights(ctx, 11, since=5)
+    (_, night, details), = happened(ctx, "refit_invalid")
+    assert (night, details["version"], details["replaced"]) == (5, broken, first)
+    used = [r["model_version"] for r in ctx.store.query("SELECT * FROM forecasts ORDER BY target_date")]
+    assert used == [first] * 10 + [str(int(first) + 2)]
+
+
+# --- policy C ---------------------------------------------------------------------------------------------------------
+LONG = 100
+
+
+def test_pool_equals_the_replay_over_several_switches_and_records_each_decision(make):
+    ctx = make("pool", LONG)
+    nights(ctx, LONG)
+    mine = assert_equal_to_replay(ctx)
+    count = pd.Series([e for e, _ in mine]).value_counts()
+    assert count["switch"] >= 2 and count["comparison"] > count["proposal"]  # also a comparison that found nothing better
+    compared = [n for e, n in mine if e == "comparison"]
+    assert min(np.diff(compared)) >= RULES["recheck_days"]
+    refits, shadows = {n for _, n, d in happened(ctx, "train") if d["reason"] == "calendar"}, []
+    for (e, a), (f, b) in zip(mine, mine[1:]):
+        if e == "proposal":
+            shadows.append((a, b))
+    assert any(a < r < b for a, b in shadows for r in refits)  # a refit day inside a shadow
+    # and an alert, its comparison and its switch, all strictly between two refits
+    assert any(not any(a <= r <= b for r in refits) for a, b in shadows if dict((n, e) for e, n in mine if e in ("switch", "rejection"))[b] == "switch")
+
+    from bloodcast.ops.daily import flush_run_outcomes
+
+    flush_run_outcomes(ctx, strict=True)
+    client = ctx.registry.client
+    runs = client.search_runs([client.get_experiment_by_name("t-decisions").experiment_id], max_results=1000)
+    assert len(runs) == len(mine)
+    look = next(r for r in runs if r.data.tags["event"] == "comparison")
+    assert {f"pinball_{m}" for m in POOL} | {"misses", "alert_level", "fits"} <= set(look.data.metrics)
+    assert look.data.params["data_dvc_md5"] == "d" * 32 and look.data.tags["decision"].startswith(("propose", "no better"))
+    ctx.store.set_state({"last_policy_row": 0})  # a crash before the last commit publishes nothing twice
+    policies.publish(ctx)
+    assert len(client.search_runs(runs[0].info.experiment_id, max_results=1000)) == len(mine)
+
+
+@pytest.mark.parametrize("gap", [22, 40])
+def test_pool_equals_the_replay_with_a_day_that_has_no_demand(make, gap):
+    ctx = make("pool", 62, missing=[day(gap)])
+    nights(ctx, 62)
+    mine = assert_equal_to_replay(ctx)
+    assert "switch" in dict(mine)
+    assert str(day(gap).date()) not in {r["date"] for r in ctx.store.query("SELECT date FROM monitoring")}
+
+
+def test_a_candidate_that_loses_its_shadow_is_rejected(make):
+    ctx = make("pool", 62, margin_percent=95)  # a margin nobody reaches
+    nights(ctx, 62)
+    mine = assert_equal_to_replay(ctx)
+    assert "rejection" in dict(mine) and "switch" not in dict(mine)
+    assert set(served(ctx)["model"]) == {"weekly"}
+
+
+def test_without_a_shadow_the_switch_is_immediate(make):
+    ctx = make("pool", 40, shadow_days=0)
+    nights(ctx, 40)
+    mine = assert_equal_to_replay(ctx)
+    assert "switch" in dict(mine) and dict(mine)["switch"] in [n for e, n in mine if e == "proposal"]
+
+
+def test_a_restart_in_the_middle_of_a_shadow_changes_nothing(make):
+    whole = make("pool", 45)
+    nights(whole, 45)
+    begun = next(n for e, n, _ in happened(whole, "proposal"))
+    parts = make("pool", 45, name="u")
+    nights(parts, begun + 3)
+    assert parts.store.get_state()["challenger"]
+    path = f"{parts.ops['store_dir']}/ops.yaml"
+    parts.store.close()
+    again = load_context(path)
+    parts.store = again.store  # closed by the fixture
+    again.data_version = whole.data_version
+    again.defer_outcomes = True
+    nights(again, 45, since=begun + 3)
+    a, b = _dump(whole.store), _dump(again.store)
+    for rows in (*a.values(), *b.values()):
+        for r in rows:
+            r.pop("config_sha256", None)
+            if "details" in r:
+                r["details"] = {k: v for k, v in json.loads(r["details"]).items() if k not in ("fit_seconds", "warm_up_seconds")}
+    assert a == b
+
+
+def test_no_night_uses_its_own_day_or_a_later_one(make):
+    y = demand(45)
+    seen = make("pool", 45, y=y)
+    nights(seen, 45)
+    begun = next(n for e, n, _ in happened(seen, "proposal"))
+    for T in (begun, begun + RULES["shadow_days"]):  # the comparison and the switch
+        other = y.copy()
+        other.loc[day(T):] = 500
+        blind = make("pool", 45, y=other, name=f"v{T}")
+        nights(blind, T + 1)
+        pd.testing.assert_frame_equal(served(seen).iloc[: T + 1], served(blind))
+        assert [(e, n) for e, n, _ in happened(blind)] == [(e, n) for e, n, _ in happened(seen) if n <= T]
+
+
+def test_a_candidate_without_a_valid_forecast_starts_no_shadow(make, monkeypatch):
+    ctx = make("pool", 40)
+    predict = ctx.registry.predict
+    first = ctx.store.get_state()["champion"]
+    monkeypatch.setattr(ctx.registry, "predict", lambda v, f: predict(v, f) if v == first else predict(v, f)[:, ::-1] + np.array([2, 1, 0]))
+    nights(ctx, 33)
+    assert [e for e, _, _ in happened(ctx)][-3:] == ["comparison", "train", "refit_invalid"]
+    assert ctx.store.get_state()["challenger"] is None and set(served(ctx)["model"]) == {"weekly"}
+
+
+def test_the_usual_loop_never_enters_the_policy_step(tmp_path, monkeypatch):
+    import test_daily
+
+    source = test_daily.ops_config
+    fixture = getattr(source, "__wrapped__", None) or source.__pytest_wrapped__.obj
+    started = fixture(tmp_path)
+    path, _ = next(started)
+    for name in ("check", "step", "publish", "first_fit"):
+        monkeypatch.setattr(policies, name, lambda *a, **k: pytest.fail("the policy step ran without a policy"))
+    ctx = load_context(path)
+    bootstrap(ctx, "2019-01-01")
+    run_day(ctx, "2019-01-01")
+    assert "last_comparison" not in ctx.store.get_state() and "last_policy_row" not in ctx.store.get_state()
+    params = ctx.registry.client.get_run(ctx.store.get_state()["runs"]["1"]["run_id"]).data.params
+    assert "data_dvc_md5" not in params  # no version is known here, so none is claimed
+    ctx.data_version = {"dvc_md5": "e" * 32, "size": 1, "sha256": "s", "file": "f"}
+    ctx.ops["retraining"]["gate"]["tolerance"] = 50.0
+    version = propose_challenger(ctx, {**ctx.ops["model"], "columns": ["lag_1", "lag_7"]})["challenger"]
+    params = ctx.registry.client.get_run(ctx.store.get_state()["runs"][version]["run_id"]).data.params
+    assert params["data_dvc_md5"] == ctx.registry.client.get_model_version(ctx.registry.name, version).tags["data_dvc_md5"] == "e" * 32
+    ctx.store.close()
+    next(started, None)
