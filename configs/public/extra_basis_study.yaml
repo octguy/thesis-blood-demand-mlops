@@ -30,5 +30,5 @@ edges:                          # K: chỉ đọc các lựa chọn đã có
   two_leaves_is_the_smallest: [hist_gbdt.max_leaf_nodes]
   settled:                      # đứng ở cạnh nhưng đã xét xong (giao thức, điểm 6 và 7); lý do được kiểm lại trên kết quả
     extreme_value_ratio: the rule takes the smallest ratio without a false alarm and this one has none, so a larger one cannot win
-    medium_lags: no effect, no model uses this group, and longer lags were not tried
+    medium_lags: no effect with the predictor sets in use, because no model uses this group; longer lags were not tried
   no_order: [stage_1_settings, seeds, fault_day_of_month]            # không có đầu và cuối

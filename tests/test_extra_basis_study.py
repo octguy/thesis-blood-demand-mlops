@@ -58,6 +58,14 @@ def test_a_penalty_that_wins_is_also_compared_with_no_penalty(none, verdict, wor
     assert extra.AGAINST_NONE not in extra.against_none(kept, extra.judged(kept, BOOT, "trees"), BOOT)["contrasts"]
 
 
+def test_blocks_that_disagree_about_none_disagree_about_the_decision(monkeypatch):
+    c = basis.Comparison("m_reg_lambda", 5, {"none": loss(4), 5: loss(4), 20: loss(3.7)})
+    entry = extra.judged(c, BOOT, "trees")
+    clear = {"gain": 0.3, "gain_low": 0.1, "gain_high": 0.5, "gain_low_block7": 0.1, "gain_high_block7": 0.5, "gain_low_block28": -0.1, "gain_high_block28": 0.7}
+    monkeypatch.setattr(thresholds, "compare", lambda *_: clear)
+    assert entry["same_decision_with_blocks"] == {7: True, 28: True} and extra.against_none(c, entry, BOOT)["same_decision_with_blocks"] == {7: True, 28: False}
+
+
 def test_every_entry_says_how_much_the_result_moves():
     entry = extra.judged(basis.Comparison("x", 2, {1: loss(4.4), 2: loss(4), 3: loss(3.6)}), BOOT, "trees")
     assert (entry["chosen"], entry["verdict"]) == (3, "changed")
@@ -268,6 +276,20 @@ def test_the_effect_is_the_plain_mean_over_openings_on_the_draws_of_the_study():
     assert np.nanmax(np.abs(ours - values / np.where(hits > 0, hits, np.nan))) < 1e-9 and (np.isnan(ours) == (hits == 0)).all()
 
 
+def test_a_weekly_origin_counts_without_the_opening_in_the_draw():
+    """18 origins with the alert open, all won, and then 18 without, all lost: the opening itself is one origin a year."""
+    o = pd.concat([cells(np.repeat([1.0, 0.0], 18), [(0, 18)], year=y).assign(origin_number=range(36)) for y in (2017, 2018)], ignore_index=True)
+    entry = entry_of(flagged(STARTS, 20, 1.0), origins=o)
+    wins = entry["intervals"]["best model wins, open against not open"]
+    assert (wins["gain"], wins["gain_low"], wins["gain_high"]) == (1, 1, 1) and entry["contrasts"]["weekly win rate"] == [1, 0]
+
+
+def test_a_usual_pinball_of_zero_gives_no_percentage():
+    t = pd.concat([cells(np.where(np.isin(np.arange(310) // 20, (1, 4, 7, 10, 13)), 1.0, 0.0), [(s_, 20) for s_ in (20, 80, 140, 200, 260)], "a", y) for y in (2017, 2018)], ignore_index=True)
+    entry = entry_of(t)
+    assert entry["verdict"] == "kept" and entry["if_changed"].endswith("against 0.0000 usual for the same models and years.")
+
+
 def test_an_interval_beside_its_own_gain_keeps_no_alert(monkeypatch):
     monkeypatch.setattr(extra, "raised", lambda *_: {"gain": -0.1, "gain_low": 0.1, "gain_high": 0.2})
     monkeypatch.setattr(extra, "interval", lambda *_: {"gain": 0.0, "gain_low": 0.1, "gain_high": 0.2})
@@ -390,7 +412,7 @@ def finished(tmp_path_factory):
                       "next_values": {"lightgbm": {"learning_rate": 0.01, "num_leaves": 2}}, "trees_with_a_slower_learning_rate": RULE["trees"]["trees_with_a_slower_learning_rate"]}
     small["schedule_start"]["offset_days"] = [0, 30]
     small["missing_day"]["options"] = [7, 1]
-    columns = [*cfg["predictors"]["initial"], "dev_lag_7", "weekday_Saturday", "weekday_Sunday"]
+    columns = [*cfg["predictors"]["initial"], "dev_lag_2", "weekday_Saturday", "weekday_Sunday"]
     pool_ = {"ridge": {"columns": columns, "params": {"alpha": 300}}, "lightgbm": {"columns": columns, "params": {"n_estimators": 10, "num_leaves": 3, "learning_rate": 0.03}}}
     (tmp / "out/2_selected_models.yaml").write_text(yaml.safe_dump({"study_version": "v2", "commit": "c", "data_dvc_md5": "d", "tuned_on": ["2017-01-01", "2017-12-31"], "scored_on": list(cfg["score"].values()), "starting_model": "ridge", "pool": pool_}))
     identity = {"commit": "c", "data_dvc_md5": "d", "data_sha256": "s", "code_sha256": "x", "policy_sha256": "p", "study_code_sha256": "k", "features": {}}
@@ -502,6 +524,11 @@ def test_results_that_are_incomplete_or_from_another_choice_are_refused(stale):
     ("2_model_trials.csv", "tuning,ridge,alpha=0.1,", "tuning,ridge,alpha=0.2,", "trees", "are not those of its grid"),
     ("2_model_trials.csv", ",365", ",364", "trees", "does not cover its whole year"),
     ("4_alert.csv", "\n6,mean of all", "\n5,mean of all", "alerts", "4_alert.csv cannot be used"),
+    ("4_alert.csv", "\n6,ridge", "\n6,lasso", "alerts", "one row for every model"),
+    ("3_cadence_trials.csv", "reference,lightgbm", "reference,ridge", "missing_day", "one row for every model"),
+    ("2_model_trials.csv", "score,ma7", "score,ma8", "weights", "not those that step 2 chose from"),
+    ("2_model_trials.csv", "score,ridge,alpha=300,4.0,3.0,", "score,ridge,alpha=300,4.0,inf,", "weights", "has no score"),
+    ("4_selected_thresholds.yaml", "monitor_days:\n    tested: []\n    chosen: 28", "monitor_days:\n    tested: []\n    chosen: 27", "alerts", "monitor_days is 27"),
 ])
 def test_tables_with_other_rows_are_refused(stale, file, old, new, stage, words):
     ctx, change = stale
@@ -539,6 +566,84 @@ def test_entries_made_from_an_older_choice_must_be_made_again(finished):
     other.book.identity = {**ctx.book.identity, "code_sha256": "y"}
     with pytest.raises(SystemExit, match="trees was made from other"):
         extra.check_upstream(other, "edges")
+
+
+@pytest.mark.parametrize("stage, file", [("weights", "2_model_trials.csv"), ("schedule_start", "3_cadence_trials.csv"), ("alerts", "4_margin.csv")])
+def test_other_scores_make_the_entries_that_read_them_old(stale, stage, file):
+    ctx, change = stale
+    before = extra.made_from(ctx, stage)
+    change(study.OUT / file, "1", "2")
+    assert {k for k, v in extra.made_from(ctx, stage).items() if v != before[k]} == {"tables"}
+
+
+def test_another_way_to_work_out_a_limit_makes_the_alerts_old(finished, monkeypatch):
+    ctx, _, _ = finished
+    before = [extra.made_from(ctx, s) for s in ("alerts", "missing_day")]
+    monkeypatch.setattr(extra, "THRESHOLD_STATISTICS", "another way")
+    assert [extra.made_from(ctx, s) == b for s, b in zip(("alerts", "missing_day"), before)] == [False, True]
+
+
+def tree_entry(name, **changed):
+    """Change one entry of the trees stage in the file."""
+    path = extra.OUT / "extra_verdicts.yaml"
+    doc = yaml.safe_load(path.read_text())
+    doc["values"][name] |= changed
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+
+
+@pytest.mark.parametrize("name, chosen, base, params", [("lightgbm_reg_lambda", "none", {"reg_lambda": 0}, {}), ("lightgbm_min_child_samples", 200, {"min_child_samples": 200}, {}),
+                                                        ("lightgbm_learning_rate", "learning_rate=0.01, n_estimators=20", {}, {"learning_rate": 0.01, "n_estimators": 20})])
+def test_a_tree_setting_that_won_stops_the_later_stages_until_it_is_in_use(stale, monkeypatch, name, chosen, base, params):
+    ctx, change = stale
+    change(extra.OUT / "extra_verdicts.yaml", "", "")  # put back afterwards
+    tree_entry(name, chosen=chosen)
+    for stage in list(extra.STAGES)[1:]:
+        with pytest.raises(SystemExit, match="Record the change in thesis_study.yaml and do steps 1 to 4 again"):
+            extra.check_upstream(ctx, stage)
+    extra.check_upstream(ctx, "trees")
+    now = copy.copy(ctx)
+    now.cfg, now.chosen = copy.deepcopy(ctx.cfg), copy.deepcopy(ctx.chosen)
+    now.cfg["models"]["lightgbm"]["base"]["params"] |= base
+    now.chosen["pool"]["lightgbm"]["params"] |= params
+    if params:  # the next value is then tried from the new end of the list
+        now.extra = copy.deepcopy(ctx.extra)
+        now.extra["trees"]["next_values"]["lightgbm"]["learning_rate"] = 0.005
+        now.cfg["models"]["lightgbm"]["grid"] |= {"learning_rate": [0.01, 0.03], "n_estimators": [10, 20]}
+    extra.check_trees(now, extra.recorded(now))
+
+
+def test_a_trees_stage_that_was_stopped_is_not_finished(stale):
+    ctx, change = stale
+    path = extra.OUT / "extra_verdicts.yaml"
+    change(path, "", "")
+    doc = yaml.safe_load(path.read_text())
+    del doc["values"]["lightgbm_random_state_2018"]
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+    for stage in list(extra.STAGES)[1:]:
+        with pytest.raises(SystemExit, match="the trees stage was stopped: 1 of 2 comparisons of the family 'tree seeds'"):
+            extra.check_upstream(ctx, stage)
+    extra.check_upstream(ctx, "trees")
+
+
+def test_a_penalty_of_zero_in_use_is_the_option_none(finished):
+    ctx, _, _ = finished
+    now = copy.copy(ctx)
+    now.cfg = copy.deepcopy(ctx.cfg)
+    now.cfg["models"]["lightgbm"]["base"]["params"]["reg_lambda"] = 0
+    current, options = extra.tree_tests(now)["lightgbm", "reg_lambda"]
+    assert current == "none" and options == {"none": {"reg_lambda": 0}, 5: {"reg_lambda": 5}}
+
+
+def test_thresholds_without_a_cadence_are_refused_in_words(finished):
+    ctx, _, _ = finished
+    path = study.OUT / "3_selected_cadence.yaml"
+    text = path.read_text()
+    path.unlink()
+    try:
+        with pytest.raises(SystemExit, match="3_selected_cadence.yaml is missing"):
+            extra.check_upstream(ctx, "edges")
+    finally:
+        path.write_text(text)
 
 
 def test_basis_results_from_another_step_2_are_refused(finished):
@@ -635,6 +740,10 @@ def test_ends_are_unresolved_new_or_settled(finished):
     assert stands(row("lightgbm.num_leaves", 7, [3, 7, 15])) == "inside" and stands(row("medium_lags", "pending", [[7]])) == "pending"
     lags = row("medium_lags", [7, 14, 28], [[7], [7, 14], [7, 14, 28]])
     assert stands(lags, medium_lags={"verdict": "no effect"}) == "settled" and stands(lags, medium_lags={"verdict": "kept"}) == "end"
+    for column, place in (("dev_lag_28", "end"), ("dev_roll_mean_28", "end"), ("dev_lag_2", "settled")):
+        now = copy.copy(ctx)
+        now.chosen = {**ctx.chosen, "pool": {"ridge": {"columns": ["dev_lag_1", column]}}}
+        assert extra.standing(now, lags, {"medium_lags": {"verdict": "no effect"}}) == place
     path, ratio = extra.OUT / "extreme_value_ratio.csv", row("extreme_value_ratio", 5.0, [1.5, 2, 3, 5])
     for flagged_days, place in ((0, "settled"), (1, "end")):
         path.write_text(f"option,false_alarms\n3,2\n5,{flagged_days}\n")
@@ -647,7 +756,10 @@ def test_the_range_covers_every_option_that_is_listed():
     scores = {"rate=2, trees=10": 4.0, "rate=5, trees=10": 4.4, "rate=1, trees=10": 5.0, "rate=1, trees=20": 3.8, "rate=2, trees=20": 9.0}
     of = lambda winners: extra.grid_scores({"rate": 2, "trees": 10}, "rate", scores, winners)  # noqa: E731
     assert of([]) == {"2": 4.0, "5": 4.4, "1": 5.0} and extra.change(of([]), [2, 5, 1], 2) == pytest.approx(25)
-    assert extra.change(of([]), [2, 5], 2) == pytest.approx(10)
+    assert extra.change(of([]), [2, 5], 2) == pytest.approx(10) and extra.change(None, [2, 5], 2) is None
+    for known in (of([]), {}):
+        with pytest.raises(SystemExit, match="No score is stored for .*7"):
+            extra.change(known, [2, 5, 7], 2)
     assert of(["rate=1, trees=20"])["1"] == 3.8  # the value won with twice the trees
 
 
