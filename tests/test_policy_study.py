@@ -21,7 +21,7 @@ from bloodcast.ops import policies  # noqa: E402
 
 study = tool.study
 PLAN, CFG, RULES = tool.read(tool.CONFIG), tool.read(study.CONFIG), tool.read(tool.THRESHOLDS)
-CHOSEN = tool.read(ROOT / "reports/thesis_study/2_selected_models.yaml")
+CHOSEN, LIMITS, VERDICTS = (tool.read(ROOT / "reports/thesis_study" / f) for f in ("2_selected_models.yaml", "4_selected_thresholds.yaml", "basis/verdicts.yaml"))
 IDENTITY = {"commit": "c", "data_dvc_md5": CHOSEN["data_dvc_md5"]}
 
 
@@ -31,8 +31,9 @@ def stages(tmp_path, monkeypatch):
     monkeypatch.setattr(study, "OUT", tmp_path)
     common = {"study_version": "v2", "data_dvc_md5": IDENTITY["data_dvc_md5"], "starting_model": CHOSEN["starting_model"]}
     numbers = {"alert_level": 3, "shadow_days": 11, "minimum_margin_percent": 2, "gate": "better", "calibration_window_days": 33, "recheck_days": 17, "monitor_days": 19}
+    # Only fields that the committed documents have too: an invented one hid that the real files could not be read.
     docs = {"2_selected_models": CHOSEN, "3_selected_cadence": {**common, "evaluated_on": [CFG["score"]["start"], CFG["score"]["end"]], "windows": CFG["windows"], "chosen_cadence_days": 7, "starting_model_summary": {"coarsest_indistinguishable_days": 7}},
-            "4_selected_thresholds": {**common, "cadence_days": 7, "period": RULES["period"], "thresholds": {k: {"chosen": v} for k, v in numbers.items()}},
+            "4_selected_thresholds": {**common, "cadence_days": 7, "evaluated_on": [RULES["period"]["start"], RULES["period"]["end"]], "thresholds": {k: {"chosen": v} for k, v in numbers.items()}},
             "basis/verdicts": {"values": {"extreme_value_ratio": {"chosen": 2.5, "data_dvc_md5": IDENTITY["data_dvc_md5"]}}}}
 
     def save(**changed):
@@ -43,6 +44,34 @@ def stages(tmp_path, monkeypatch):
 
     save()
     return save
+
+
+@pytest.mark.parametrize("year", [2018, 2019])
+def test_the_committed_results_can_be_read(tmp_path, year):
+    """The files of reports/thesis_study/ themselves, as a real run reads them. 2019 only lacks its tag (check_commit)."""
+    s = tool.resolve(year, PLAN, CFG, RULES, IDENTITY)
+    chosen = {k: LIMITS["thresholds"][entry]["chosen"] for k, entry in PLAN["thresholds"].items()}
+    assert {k: s[k] for k in chosen} == chosen and all(isinstance(v, (int, float)) for v in chosen.values())
+    assert s["cadence_days"] == LIMITS["cadence_days"] and s["starting_model"] == LIMITS["starting_model"] and set(s["specs"]) == set(CHOSEN["pool"])
+    assert s["extreme_value_ratio"] == VERDICTS["values"]["extreme_value_ratio"]["chosen"]
+    for name in "ABC":
+        policies.check(tool.read(tool.write_config(tmp_path / name, name, s)))
+    trials = pd.read_csv(study.OUT / "3_cadence_trials.csv").set_index(["model", "window"])["pinball"]
+    assert all(isinstance(trials[m, s["cadence_days"]], float) for m in s["specs"]) and isinstance(trials[s["starting_model"], 0], float)
+    yaml.safe_dump(s["specs"])  # study.yaml holds every value
+
+
+def test_the_invented_fields_of_the_test_exist_in_the_committed_files(stages):
+    real = {name: tool.read(ROOT / "reports/thesis_study" / f"{name}.yaml") for name in stages()}
+
+    def within(made, true, where):
+        for k, v in made.items():
+            assert k in true and (type(v) is type(true[k]) or {type(v), type(true[k])} == {int, float}), f"{where}.{k}"
+            if isinstance(v, dict):
+                within(v, true[k], f"{where}.{k}")
+
+    for name, doc in stages().items():
+        within(doc, real[name], name)
 
 
 @pytest.mark.parametrize("year, rows", [(2018, 1096), (2019, 1461)])
@@ -65,7 +94,7 @@ def test_every_value_comes_from_the_stage_that_chose_it(stages, tmp_path, year, 
 def test_stages_that_do_not_belong_together_are_refused(stages, tmp_path):
     docs = stages()
     limits, cadence = docs["4_selected_thresholds"], docs["3_selected_cadence"]
-    for changed in ({"4_selected_thresholds": {**limits, "cadence_days": 30}}, {"4_selected_thresholds": {**limits, "period": {"start": "2019-01-01", "end": "2019-12-31"}}},
+    for changed in ({"4_selected_thresholds": {**limits, "cadence_days": 30}}, {"4_selected_thresholds": {**limits, "evaluated_on": ["2019-01-01", "2019-12-31"]}},
                     {"3_selected_cadence": {**cadence, "evaluated_on": ["2019-01-01", "2019-12-31"]}}, {"3_selected_cadence": {**cadence, "data_dvc_md5": "other"}},
                     {"4_selected_thresholds": {**limits, "thresholds": {**limits["thresholds"], "gate": {"chosen": "none"}}}}, {"basis/verdicts": {"values": {}}},
                     *({"basis/verdicts": {"values": {"extreme_value_ratio": {"data_dvc_md5": IDENTITY["data_dvc_md5"], **entry}}}}

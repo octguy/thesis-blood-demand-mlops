@@ -81,7 +81,7 @@ def resolve(year: int, plan: dict, cfg: dict, rules: dict, identity: dict) -> di
     start, n = chosen["starting_model"], study.check_cadence_stage(cadence, identity, cfg, chosen)
     if (cadence["starting_model"], limits["starting_model"], limits["cadence_days"]) != (start, start, n):
         raise SystemExit("The model, cadence and threshold stages do not belong together")
-    if (limits["data_dvc_md5"], limits["study_version"], limits["period"]) != (identity["data_dvc_md5"], plan["study_version"], rules["period"]):
+    if (limits["data_dvc_md5"], limits["study_version"], limits["evaluated_on"]) != (identity["data_dvc_md5"], plan["study_version"], [rules["period"]["start"], rules["period"]["end"]]):
         raise SystemExit("The threshold stage used other data, another study version or another period")
     if limits["thresholds"]["gate"]["chosen"] != "better":
         raise SystemExit("The loop knows one condition for a proposal: better than the model in use")
