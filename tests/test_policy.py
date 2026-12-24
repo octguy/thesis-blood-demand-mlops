@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bloodcast.policy import SERVED, Settings, lowest, passes_gate, replay, served_quantiles, wins_shadow
+from bloodcast.policy import ROUNDING, SERVED, Settings, lowest, passes_gate, replay, served_quantiles, wins_shadow
 
 Q = [0.1, 0.5, 0.9]
 START = pd.Timestamp("2018-01-01")
@@ -132,6 +132,12 @@ def test_rounding_is_neither_better_nor_worse():
     assert not passes_gate(down, up, "better") and passes_gate(np.nextafter(1.05 * 5, 9), 5, "within_5_percent")
     assert not wins_shadow(np.nextafter(5 * 0.95, 0), 5, 5) and wins_shadow(4.7499, 5, 5)
     assert lowest({"a": up, "b": down, "c": 0.4}) == ["a", "b"] and lowest({}) == []
+
+
+def test_equal_means_400_days_of_40_machine_steps():
+    assert ROUNDING == pytest.approx(3.6e-12, rel=0.02) and ROUNDING == 400 * 40 * 2.0**-52
+    assert not passes_gate(4 * (1 - 3e-12), 4, "better") and passes_gate(4 * (1 - 5e-12), 4, "better")
+    assert lowest({"a": 1.000000001, "b": 1.0}) == ["b"]
 
 
 def test_misses_shown_by_the_old_model_still_count_after_a_switch():
