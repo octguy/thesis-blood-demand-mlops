@@ -39,8 +39,10 @@
 1. **Nhóm dùng moving-block bootstrap**, không phải circular bootstrap như bản đầu của tài liệu này viết: các khối chồng nhau, dài cố định, không nối cuối năm với đầu năm. Đây là cách code đã làm từ đầu, và cũng là cách MacKinnon dẫn ở trên. Politis và White 2004 (tr. 61 của tạp chí) nói độ dài khối tối ưu của circular bootstrap cũng dùng được cho moving-block. Bản sửa năm 2009 chỉ sửa hằng số của stationary bootstrap, nên công thức này giữ nguyên.
 2. **Cửa sổ so mô hình 28 ngày ngắn hơn 12 tuần,** mức có sai số thấp nhất trong Turkulainen 2022 trên dữ liệu tạo thêm và dữ liệu Phần Lan. Với Hà Lan, mức 6 tuần tốt hơn, và phần lớn khác biệt trên dữ liệu thật không có ý nghĩa thống kê. Vì vậy phép so D.3 thêm mức 84 ngày; kết quả là không mức nào tốt hơn 28 ngày rõ ràng.
 
-## Chưa đọc được, không được trích
+## Chưa đọc toàn văn
+
+Không dùng làm căn cứ cho giá trị nào. Nếu dẫn thì phải ghi là chỉ đọc tóm tắt hoặc dẫn lại qua bài khác.
 
 - Lahiri 1999: chỉ biết qua MacKinnon 2007.
 - Yurdakul và Naranjo 2020 (tính chất thống kê của PSI): chỉ đọc tóm tắt.
-- Christoffersen 1998 (*Evaluating Interval Forecasts*): không lấy được bản gốc, chỉ biết qua Lopez 1998. Không giá trị nào của nhóm phụ thuộc vào bài này.
+- Christoffersen 1998 (*Evaluating Interval Forecasts*, *International Economic Review* 39(4), tr. 841–862): ProQuest chỉ có tóm tắt. Chỉ được dẫn cho đúng ý trong tóm tắt: chỉ kiểm tra độ phủ trung bình là chưa đủ khi độ biến động thay đổi theo thời gian. Không giá trị nào của nhóm phụ thuộc vào bài này.
