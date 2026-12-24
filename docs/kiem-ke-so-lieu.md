@@ -201,7 +201,7 @@ Mỗi dòng là một bảng hoặc một nhóm số được tính lại cùng 
 | Mã | Số | Nguồn |
 |---|---|---|
 | NN1 | Tiểu cầu dùng được 5–7 ngày | Motamedi 2025 (chỉ có tóm tắt) |
-| NN2 | MAE 5,15; 5,12; 5,13 khi huấn luyện lại mỗi 7, 30, 90 ngày | Motamedi 2024 |
+| NN2 | MAE của Lasso 4,88; 5,15; 5,12; 5,13 khi huấn luyện lại mỗi 1, 7, 30, 90 ngày | Motamedi 2024, bảng 3 |
 | NN3 | Giảm 50–67% số lần huấn luyện lại, so với mỗi tháng | Poenaru-Olaru 2025, bảng I (đã đọc toàn văn 24/12); chưa có trong danh sách 44 nguồn |
 | NN4 | Một bệnh viện ở Nam Ninh; trung tâm máu cấp cho 54 bệnh viện; 1.460 ngày | Liang 2026 |
 | NN5 | PSI 0,10 và 0,25 không xét cỡ mẫu | Yurdakul 2018 (chỉ có tóm tắt), Potgieter 2023 |

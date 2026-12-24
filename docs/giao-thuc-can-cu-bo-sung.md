@@ -12,7 +12,7 @@ Quy tắc chung không đổi: so trên trung bình bảy mô hình; chỉ đổ
    - số mẫu tối thiểu mỗi lá: 5, 10, 20, 40;
    - phạt L2: 0, 1, 5, 20;
    - hạt giống của mô hình: 42 và 1 đến 9 (chỉ xem kết quả có đổi không).
-2. **Trọng số ba phân vị.** Pinball trung bình với trọng số bằng nhau có căn cứ từ tài liệu (Bracher 2021). Đọc lại kết quả bước 2, không chạy thêm: mô hình khởi đầu có đổi không nếu chỉ xét từng phân vị hoặc MAE.
+2. **Trọng số ba phân vị.** Pinball trung bình với trọng số bằng nhau là điểm số hợp lệ (Bracher 2021), nhưng bài báo không nói đây là bộ trọng số tốt nhất. Đọc lại kết quả bước 2, không chạy thêm: mô hình khởi đầu có đổi không nếu chỉ xét từng phân vị hoặc MAE.
 3. **Ngày bắt đầu đếm nhịp 90 ngày.** Lùi lịch 0, 30 và 60 ngày trên 2018. Chỉ xem pinball có phụ thuộc vào ngày bắt đầu không, không chọn mức nào.
 
 ## H. Ngày thiếu số liệu
@@ -30,7 +30,7 @@ Hệ thống có sáu loại cảnh báo: vượt cận trên, dưới cận dư
 
 ## J. Mức cảnh báo 6 trong 28 ngày
 
-Khung giám sát ngân hàng của Ủy ban Basel (MAR99) đặt mức bắt đầu cảnh báo ở số lần vượt nhỏ nhất $k$ sao cho xác suất có không quá $k$ lần đạt ít nhất 95%, và nói rõ cỡ mẫu khác thì tính lại bằng phân phối nhị thức. Áp dụng cho nhóm: mỗi ngày có xác suất vượt cận trên 0,1.
+Khung giám sát ngân hàng ba vùng (xanh, vàng, đỏ) của Ủy ban Basel (MAR99) đặt mức bắt đầu vùng vàng ở số lần vượt nhỏ nhất $k$ sao cho xác suất có không quá $k$ lần đạt ít nhất 95%, và nói rõ cỡ mẫu khác thì tính lại bằng phân phối nhị thức. Áp dụng cho nhóm: mỗi ngày có xác suất vượt cận trên 0,1.
 
 | Cửa sổ | Mức theo quy tắc | Xác suất có không quá mức đó | Xác suất báo nhầm khi mô hình vẫn đúng |
 |---|---:|---:|---:|
@@ -39,7 +39,7 @@ Khung giám sát ngân hàng của Ủy ban Basel (MAR99) đặt mức bắt đ�
 | 56 ngày | 9 | 95,1% | 10,3% |
 | 84 ngày | 13 | 96,1% | 7,4% |
 
-Quy tắc này trở thành căn cứ của mức dự phòng dùng khi phép thử không phân biệt được các mức (trước đây ghi "giá trị cũ"). Nó **không thay** phép thử: mức cảnh báo vẫn được chọn theo giao thức thử ngưỡng. Hai điểm khác với Basel phải nêu: Basel dùng độ phủ 99% trên 250 ngày, và công thức giả định các ngày độc lập, trong khi sai số của nhóm có tương quan giữa các ngày.
+Đây là cách tính nhóm mượn từ Basel, không phải kết luận của Basel cho bài toán này. Quy tắc này được dùng cho mức dự phòng dùng khi phép thử không phân biệt được các mức (trước đây ghi "giá trị cũ"). Nó **không thay** phép thử: mức cảnh báo vẫn được chọn theo giao thức thử ngưỡng. Hai điểm khác với Basel phải nêu: Basel dùng độ phủ 99% trên 250 ngày, và công thức giả định các ngày độc lập, trong khi sai số của nhóm có tương quan giữa các ngày.
 
 ## K. Danh sách mức được so
 
