@@ -74,7 +74,12 @@ A, B, C chạy trước. Nếu có giá trị phải đổi, các bước phụ 
 
 ## Thay đổi
 
-Cả hai thay đổi được ghi trước khi chạy bất kỳ phép so nào, sau khi đọc [tài liệu](can-cu-tai-lieu.md).
+Các thay đổi dưới đây được ghi trước khi chạy bất kỳ phép so nào, sau khi đọc [tài liệu](can-cu-tai-lieu.md).
 
 1. **D.3, cửa sổ so mô hình:** thêm mức 84 ngày. Turkulainen 2022 thấy 12 tuần là tốt nhất trong các mức họ thử, nên không thử mức này là thiếu.
 2. **E.1:** bản sửa 2009 chỉ sửa hằng số của stationary bootstrap. Nhóm dùng circular bootstrap nên công thức năm 2004 giữ nguyên; code được kiểm tra với Bảng 1 và 3 của bản sửa.
+3. **A.2, số ngày tối thiểu:** giá trị này chỉ quyết định ngày bắt đầu huấn luyện. Vì vậy mỗi mức được huấn luyện từ ngày sớm nhất nó cho phép; mọi phép so khác dùng chung một ngày bắt đầu.
+4. **E.3, khoảng cách các mốc:** khi đổi khoảng cách, khối vẫn trải 42 ngày (6 mốc cách nhau 7 ngày), vì các mốc gần nhau dùng chung những ngày sau đó.
+5. **D.2, mức cảnh báo tương đương:** dùng công thức chính xác cho 28 ngày độc lập thay cho mô phỏng 4.000 năm.
+6. **D.3, cửa sổ 84 ngày:** đầu năm 2018 có 56 ngày chưa đủ cửa sổ nên chưa được so. Đoạn khởi động năm 2017 chỉ dành cho chỉnh khoảng. Mọi mức vẫn chấm trên đủ 365 ngày.
+7. **F.1, "mức thường gặp"** là mức nền 90 ngày, tính từ các ngày trước đó.
