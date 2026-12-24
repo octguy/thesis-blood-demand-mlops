@@ -84,7 +84,7 @@ Hai cách cho kết quả gần nhau, và không mức giảm nào so với "kh�
 
 **Hạn chế đã biết:** nếu mô hình đang dùng chỉ ở mức trung bình nhưng ổn định, cảnh báo không mở và hệ thống không biết có loại tốt hơn.
 
-### Sáu chỉ số
+### Bảy chỉ số
 
 | Nhóm | Chỉ số | Cách đo |
 |---|---|---|
@@ -94,8 +94,11 @@ Hai cách cho kết quả gần nhau, và không mức giảm nào so với "kh�
 | Vận hành | Lỗi dữ liệu bị chặn | Đưa cùng năm lỗi vào mỗi quy trình, đếm số lỗi bị chặn trước khi ra dự báo |
 | Vận hành | Thời gian khôi phục | Gây cùng sự cố, đếm số ngày đến khi dự báo đúng trở lại |
 | Vận hành | Thao tác thủ công | Đếm số bước người phải làm trong cùng một năm |
+| Chi phí | Chi phí chạy | Số lần huấn luyện và thời gian máy tính mỗi năm, đo trên cùng một máy |
 
 Thời gian khôi phục của ML truyền thống phụ thuộc vào việc bao lâu có người kiểm tra. Ngoài mức mỗi tuần, nhóm tính thêm mức mỗi ngày và mỗi tháng để thấy kết luận có đổi không.
+
+Chi phí chạy cho biết phải trả gì để có các cải thiện ở trên. MLOps đầy đủ có thể tốn hơn, vì mỗi cảnh báo huấn luyện lại mọi loại mô hình. Chi phí được báo cạnh lợi ích, không gộp thành một điểm. Công xây dựng và bảo trì hệ thống được nêu riêng bằng lời, vì nhóm chưa ghi lại số giờ.
 
 Báo thêm số lần đổi loại mô hình và số lần mô hình mới vẫn tốt hơn sau 90 ngày. Khả năng tái lập dự báo cũ được báo riêng, vì ML truyền thống chưa có số để so.
 
