@@ -24,7 +24,7 @@ def show(rows, state=None):
         from bloodcast.dashboard import PALETTE, _render_planning_view
         _render_planning_view("prod", state, latest, rows, c=PALETTE["light"], unit="đv")
 
-    app = AppTest.from_function(page, kwargs={"rows": rows, "state": {"run_mode": "demo", **(state or {})}, "latest": LATEST}).run(timeout=60)
+    app = AppTest.from_function(page, kwargs={"rows": rows, "state": {"run_mode": "demo", "quantiles": [0.1, 0.5, 0.9], **(state or {})}, "latest": LATEST}).run(timeout=60)
     assert not app.exception
     return app
 
@@ -60,6 +60,34 @@ def test_a_few_compared_days_are_shown_with_their_real_number(n):
     app = show(scored([200] * n))
     assert [m.delta for m in app.metric][1:] == [f"0/{n} ngày trong khoảng · mục tiêu 80%", f"{n} ngày", "nhiều nhất +91.4 đv"]
     assert app.metric[3].value == f"{n}/{n} ngày"
+
+
+@pytest.mark.parametrize(("state", "says"), [
+    ({"nominal_coverage": 0.9}, " · mục tiêu 90%"), ({"nominal_coverage": None, "quantiles": [0.05, 0.5, 0.75]}, " · mục tiêu 70%"),
+    ({"nominal_coverage": None, "quantiles": None}, ""),
+])
+def test_the_target_is_the_stored_one_or_none(state, says):
+    assert show(scored([70] * 5), state).metric[1].delta == "5/5 ngày trong khoảng" + says
+
+
+def test_a_recording_without_a_target_gets_none():
+    from bloodcast.replay_player import recorded_snapshot
+
+    bundle = {"meta": {}, "forecasts": [{"d": "2018-12-31", "f": 1}], "monitoring": [], "alerts": []}
+    assert recorded_snapshot(bundle, 0)["state"]["nominal_coverage"] is None
+
+
+def test_the_caption_names_the_last_day_behind_the_numbers():
+    from streamlit.testing.v1 import AppTest
+
+    def page(snap):
+        from bloodcast.dashboard import _render_dashboard_body
+        _render_dashboard_body("prod", snap)
+
+    rows = scored([70, 70, 70, None])
+    rows["date"] = rows["date"].astype(str)
+    snap = {"state": {"run_mode": "demo"}, "latest": LATEST, "monitoring": rows.to_dict("records"), "last_scored_date": "2018-12-25"}
+    assert "Thực tế đến 29/12/2018" in text(AppTest.from_function(page, kwargs={"snap": snap}).run(timeout=60))
 
 
 def test_no_day_above_the_interval_has_no_largest_amount():

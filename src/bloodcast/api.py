@@ -31,7 +31,7 @@ from prometheus_client import (
 )
 from prometheus_client.core import GaugeMetricFamily
 
-from .ops.store import Store, export_zip, reported_days
+from .ops.store import Store, export_zip, reported_days, target_coverage
 
 app = FastAPI(
     title="bloodcast API",
@@ -242,16 +242,6 @@ def _parse_json_obj(raw: Any) -> dict[str, Any]:
     except Exception:
         return {}
     return data if isinstance(data, dict) else {}
-
-
-def _infer_upper_miss_threshold(st: dict[str, Any], alerts: list[dict]) -> int | None:
-    th = (st.get("policy") or {}).get("upper_misses") or (st.get("rule_thresholds") or {}).get("upper_misses")
-    if th is not None:
-        return int(round(float(th)))
-    for row in reversed(alerts):
-        if row.get("rule") == "upper_misses" and row.get("threshold") is not None:
-            return int(round(float(row["threshold"])))
-    return None
 
 
 def _spec_summary(
@@ -534,7 +524,6 @@ def replay_bundle(
     display = st.get("display") or {}
     champ_spec = st.get("champion_spec") or {}
     rules = st.get("rule_thresholds") or {}
-    upper_th = _infer_upper_miss_threshold(st, alerts_rows)
     parsed_events = [
         {
             "d": r["date"],
@@ -569,11 +558,10 @@ def replay_bundle(
             "unit": str(display.get("unit") or st.get("score_unit", "units")),
             "data_source": str(display.get("data_source") or ""),
             "target_series": str(st.get("target_series") or ""),
-            "nominal_coverage": float(st.get("nominal_coverage") or 0.8),
+            "nominal_coverage": target_coverage(st),
             "reference_score": _round_opt(st.get("reference_score"), 3),
             "reference_coverage": _round_opt(st.get("reference_coverage"), 3),
             "score_ratio_warning": _round_opt(rules.get("score_ratio_warning", 1.5), 2) or 1.5,
-            "upper_miss_threshold": upper_th,
             "shadow_days": int(st.get("shadow_days") or 14),
             "ops_start": str(st.get("ops_start") or ""),
             "ops_end": str(st.get("ops_end") or ""),

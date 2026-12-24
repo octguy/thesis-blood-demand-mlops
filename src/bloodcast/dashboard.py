@@ -10,6 +10,8 @@ import httpx
 import pandas as pd
 import streamlit as st
 
+from bloodcast.ops.store import target_coverage
+
 API = os.environ.get("BLOODCAST_API_URL", "http://127.0.0.1:8000")
 REFRESH = os.environ.get("DASHBOARD_REFRESH", "10s")
 
@@ -85,7 +87,8 @@ def compute_operational_summary(
         "forecast": float(latest["forecast"]),
         "served_lower": float(lower.iloc[0]),
         "served_upper": float(upper.iloc[0]),
-        "nominal_coverage": float(state.get("nominal_coverage", 0.8)),
+        "nominal_coverage": target_coverage(state),
+        "last_day": None,
         "mean_7d": None,
         "same_dow_mean": None,
         "same_dow_count": 0,
@@ -103,6 +106,7 @@ def compute_operational_summary(
     if len(df) == 0:
         return summary
 
+    summary["last_day"] = df["date"].iloc[-1]
     summary["mean_7d"] = float(df["actual"].tail(7).mean())
     dow_rows = df[df["date"].dt.day_of_week == target_dt.day_of_week].tail(4)
     if len(dow_rows):
@@ -372,19 +376,10 @@ def _render_planning_view(
     mon_full: pd.DataFrame,
     c: dict,
     unit: str,
-    last_scored_date: str | None = None,
 ) -> None:
     """View 1: Góc nhìn tham khảo nhu cầu hằng ngày (không đưa ra cam kết tồn kho / đặt hàng)."""
     summary = compute_operational_summary(mon_full, latest, state)
     n = summary["n_days"]
-    data_cutoff = (
-        last_scored_date
-        or (
-            mon_full["date"].max().strftime("%Y-%m-%d")
-            if len(mon_full)
-            else None
-        )
-    )
     dt_txt = summary["target_dt"].strftime("%d/%m/%Y")
 
     if follows_calendar(state):
@@ -396,13 +391,14 @@ def _render_planning_view(
             )
 
     # Target-date demand forecast.
-    cutoff = pd.Timestamp(data_cutoff).strftime("%d/%m/%Y") if data_cutoff else "—"
+    cutoff = summary["last_day"].strftime("%d/%m/%Y") if n else "—"
     with st.container(border=True):
         st.subheader(f"{summary['target_weekday']}, {dt_txt}")
         st.caption(f"Thực tế đến {cutoff}")
         st.caption("Dự báo nhu cầu, không phải số lượng cần đặt hàng.")
         lo, mid, hi = (round(summary[key], 1) for key in ("served_lower", "forecast", "served_upper"))
         estimate, interval, error, above = st.columns(4)
+        target = summary["nominal_coverage"]
         delta_q50 = None
         if summary["mean_7d"] is not None:
             mean = round(summary["mean_7d"], 1)
@@ -410,7 +406,7 @@ def _render_planning_view(
         estimate.metric("Dự báo trung vị", f"{mid:.1f} {unit}", delta_q50, delta_color="off")
         interval.metric(
             "Khoảng dự báo", f"{lo:.1f}–{hi:.1f} {unit}",
-            f"{summary['inside']}/{n} ngày trong khoảng · mục tiêu {summary['nominal_coverage']:.0%}" if n else None,
+            f"{summary['inside']}/{n} ngày trong khoảng" + (f" · mục tiêu {target:.0%}" if target is not None else "") if n else None,
             delta_color="off", delta_arrow="off",
         )
         if n:
@@ -509,7 +505,6 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
         st.info("Chưa có dự báo nào trong cơ sở dữ liệu.")
         return
     mon_full = pd.DataFrame(snap.get("monitoring") or [])
-    last_scored_date = snap.get("last_scored_date")
 
     if len(mon_full):
         mon_full["date"] = pd.to_datetime(mon_full["date"])
@@ -531,7 +526,7 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
     if grafana.startswith(("https://", "http://")):
         first = mon_full["date"].min().strftime("%Y-%m-%d") if len(mon_full) else None
         st.markdown(f"[Vận hành (Grafana)]({grafana_link(grafana, env, latest['target_date'], first)})")
-    _render_planning_view(env, state, latest, mon_full, c, unit, last_scored_date=last_scored_date)
+    _render_planning_view(env, state, latest, mon_full, c, unit)
 
 
 def _render_live(env: str) -> None:
