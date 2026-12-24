@@ -97,6 +97,10 @@ class UnusualValue(DataValidationError):
                          f"nếu đúng thì xác nhận: python -m bloodcast.ops.entry confirm --config CONFIG --day {day.date()} --by NAME")
 
 
+class InvalidForecast(DataValidationError):
+    """A model in use answered with something that is no forecast. The night stops and nothing of it is kept."""
+
+
 def unusual(value: float, level: float, ratio: float) -> bool:
     return value == 0 or value > ratio * level
 

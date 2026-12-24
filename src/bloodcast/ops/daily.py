@@ -1345,6 +1345,9 @@ def _run_day(ctx: Context, T) -> dict:
                 },
             ) as span:
                 lo, mid, hi = (float(v) for v in registry.predict(version, row)[0])
+            if ctx.ops.get("policy") and not policies.valid([lo, mid, hi]):  # a refit was only checked on its own day
+                raise policies.InvalidForecast(f"{T.date()}: version {version} ({role}) gives {[lo, mid, hi]}, not three finite "
+                                               "quantiles in increasing order. No forecast was issued")
             out[role] = {
                 "lower": lo,
                 "forecast": mid,

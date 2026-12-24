@@ -234,6 +234,20 @@ def test_an_invalid_refit_keeps_the_version_in_use(make, monkeypatch):
     assert used == [first] * 10 + [str(int(first) + 2)]
 
 
+@pytest.mark.parametrize("kind", ["once", "scheduled"])
+@pytest.mark.parametrize("answer", [[1, np.nan, 3], [1, 2, np.inf], [2, 1, 3]])
+def test_an_invalid_forecast_on_an_ordinary_night_stops_it(make, monkeypatch, kind, answer):
+    ctx = make(kind, 9)
+    nights(ctx, 3)
+    predict, known = ctx.registry.predict, ctx.store.get_state()
+    monkeypatch.setattr(ctx.registry, "predict", lambda v, f: np.array([answer], dtype=float))
+    with pytest.raises(policies.InvalidForecast, match="No forecast was issued"):
+        run_day(ctx, day(3))
+    assert ctx.store.get_state() == known and len(ctx.store.query("SELECT * FROM forecasts")) == 3
+    monkeypatch.setattr(ctx.registry, "predict", predict)
+    nights(ctx, 5, since=3)
+
+
 # --- policy C ---------------------------------------------------------------------------------------------------------
 LONG = 100
 
