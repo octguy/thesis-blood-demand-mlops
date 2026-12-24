@@ -2,6 +2,7 @@
 
 import copy
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -110,9 +111,9 @@ def test_stages_that_do_not_belong_together_are_refused(stages, tmp_path):
 
 
 def test_refuses_uncommitted_code_and_2019_without_its_tag(monkeypatch):
-    for name in tool.OVERRIDES:
-        monkeypatch.delenv(name, raising=False)
-    answers = {"status": "", "tag": "", "rev-parse": "abc"}
+    for name in [k for k in os.environ if k.startswith(tool.OVERRIDES)]:
+        monkeypatch.delenv(name)
+    answers = {"status": "", "ls-files": "", "tag": "", "rev-parse": "abc"}
     monkeypatch.setattr(study, "git", lambda *args: answers[args[0]])
     assert tool.check_commit(PLAN, 2018) == "abc"
     with pytest.raises(SystemExit, match="prod2019-protocol-v2"):
@@ -122,10 +123,48 @@ def test_refuses_uncommitted_code_and_2019_without_its_tag(monkeypatch):
     answers["status"] = " M src/bloodcast/policy.py"
     with pytest.raises(SystemExit, match="Commit these"):
         tool.check_commit(PLAN, 2018)
-    for value in ("http://elsewhere", ""):
-        monkeypatch.setenv("BLOODCAST_STORE_DIR", value)
-        with pytest.raises(SystemExit, match="BLOODCAST_STORE_DIR"):
+    answers |= {"status": "", "ls-files": "src/new.py"}
+    with pytest.raises(SystemExit, match="Commit these"):
+        tool.check_commit(PLAN, 2018)
+    answers["ls-files"] = ""
+    monkeypatch.setenv("MLFLOW_DISABLE_AGENT_HINT", "1")  # the tool sets this one itself
+    assert tool.check_commit(PLAN, 2018) == "abc"
+    for name in ("BLOODCAST_STORE_DIR", "BLOODCAST_SOMETHING_NEW", "MLFLOW_ARTIFACT_URI", "MLFLOW_EXPERIMENT_NAME"):
+        for value in ("http://elsewhere", ""):
+            monkeypatch.setenv(name, value)
+            with pytest.raises(SystemExit, match=name):
+                tool.check_commit(PLAN, 2018)
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("MLFLOW_DISABLE_AGENT_HINT", "0")
+    with pytest.raises(SystemExit, match="AGENT_HINT"):
+        tool.check_commit(PLAN, 2018)
+
+
+def test_git_check_sees_every_tracked_file_and_new_code_only(monkeypatch, tmp_path):
+    """In a repository of its own: a changed document and new code stop the study, a new note does not."""
+    import subprocess
+
+    for name in [k for k in os.environ if k.startswith(tool.OVERRIDES)]:
+        monkeypatch.delenv(name)
+    git = lambda *args: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()  # noqa: E731
+    monkeypatch.setattr(study, "git", git)
+    for name in ("docs/a.md", "src/a.py"):
+        (tmp_path / name).parent.mkdir()
+        (tmp_path / name).write_text("a")
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "x")
+    (tmp_path / "note.txt").write_text("x")
+    assert tool.check_commit(PLAN, 2018) == git("rev-parse", "HEAD")
+    for name in ("docs/a.md", "src/new.py", "tools/new.py", "configs/new.yaml"):
+        path = tmp_path / name
+        old = path.read_text() if path.exists() else None
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("changed")
+        with pytest.raises(SystemExit, match=name):
             tool.check_commit(PLAN, 2018)
+        path.unlink() if old is None else path.write_text(old)
+    assert tool.check_commit(PLAN, 2018)
 
 
 def test_a_folder_belongs_to_one_study(tmp_path):
@@ -172,8 +211,8 @@ def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
     from bloodcast.ops import received
 
     monkeypatch.setattr(received, "add_version", lambda home, path, sha256, cache=None: {"dvc_md5": sha256[:32], "size": 1, "sha256": sha256, "file": "received.csv"})
-    for name in tool.OVERRIDES:
-        monkeypatch.delenv(name, raising=False)
+    for name in [k for k in os.environ if k.startswith(tool.OVERRIDES)]:
+        monkeypatch.delenv(name)
     y = demand(16)
     y.loc[day(1):] = (150 + 6 * np.arange(len(y.loc[day(1):]))).astype(float)
     y.loc[day(11)] = 0
@@ -222,11 +261,17 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     gap = events[events["details"].map(lambda d: json.loads(d)["value"] is None)]  # day 3 has no row: its night is that of day 4
     assert gap[["policy", "date"]].values.tolist() == [["B", day(4)], ["C", day(4)]]
     assert {p for p, _ in confirmed} == {"B", "C"} and ("B", str(day(12).date())) in confirmed and ("C", str(day(3).date())) in confirmed
-    assert results["metrics"].set_index("policy").loc[["A", "B", "C"], "confirmations"].tolist() == [len(confirmed) / 2] * 3
+    # A stops nobody: its person meets the same days on the list of Monday the 11th, the last one, so up to the 10th.
+    days = [json.loads(d)["day"] for d in events.loc[events["policy"] == "B", "details"]]
+    by_monday = [d for d in days if d <= "2018-06-10"]
+    assert len(by_monday) == 7 and results["metrics"].set_index("policy").loc[["A", "B", "C"], "confirmations"].tolist() == [7, 9, 9]
 
     metrics = results["metrics"].set_index("policy")
     assert metrics["days"].tolist() == [15] * 4  # the day without demand is not scored, the last day is
-    assert metrics.loc[["A", "B"], "fits"].tolist() == [1, 3] and metrics.loc["C", "switches"] >= 1 and metrics.loc["C", "pinball"] < metrics.loc["A", "pinball"]
+    assert metrics.loc[["A", "B"], "fits_in_the_year"].tolist() == [0, 2] and metrics.loc["C", "switches"] >= 1 and metrics.loc["C", "pinball"] < metrics.loc["A", "pinball"]
+    # The warm-up of 20 days takes one fit for A and one every six days for B and C; then comes the first model itself.
+    assert metrics.loc[list("ABC"), "fits_before_the_year"].tolist() == [2, 5, 5]
+    assert (metrics.loc[list("ABC"), ["fit_seconds_before_the_year", "night_seconds"]] > 0).all(axis=None) and metrics.loc[list("ABC"), "nights_timed"].tolist() == [16] * 3
     assert results["comparisons"][["policy", "against"]].values.tolist() == [["C", "A"], ["B", "A"], ["C", "B"]]
     assert {"gain_low", "gain_low_block2", "gain_low_block4"} <= set(results["comparisons"])
     assert {p.name for p in out.glob("*.csv")} == {f"{n}.csv" for n in ("daily_scores", "metrics", "monthly", "events", "comparisons", "after_switches", "differences")}

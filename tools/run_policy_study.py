@@ -36,16 +36,21 @@ import yaml
 from bloodcast import policy, sources
 from bloodcast.backtest import rolling_origin_quantiles
 from bloodcast.features import build_features
-from bloodcast.ops import policies
+from bloodcast.ops import policies, received
+from bloodcast.pipeline import FILL_FROM_DAYS_BEFORE, fill_missing
 
 CONFIG = ROOT / "configs/public/policy_study.yaml"
 THRESHOLDS = ROOT / "configs/public/threshold_study.yaml"
-COMMITTED = ("src", "tools", "configs", "docs/giao-thuc-2019-v2.md", "docs/giao-thuc-nguong.md", "reports/thesis_study")
-# Settings that would send a run to another store or MLflow, or mark it as development.
-OVERRIDES = ("MLFLOW_TRACKING_URI", "MLFLOW_REGISTRY_URI", "MLFLOW_RUN_ID", "BLOODCAST_STORE_DIR", "BLOODCAST_DEVELOPMENT_MODE", "BLOODCAST_TRACE_PUBLIC")
+CODE = ("src", "tools", "configs")  # a file here can change a result although git does not know it
+# Any of these can send a run to another store or MLflow, or mark it as development. run_thesis_study.py sets the last one.
+OVERRIDES, OURS = ("MLFLOW_", "BLOODCAST_"), {"MLFLOW_DISABLE_AGENT_HINT": "1"}
 STORED_DECIMALS = 6  # of 3_cadence_trials.csv, as run_thesis_study.py writes it
 LOSSES = {"champion_pinball": "active_pinball", "challenger_pinball": "candidate_pinball"}  # loop -> replay
 SHOWN = [*policy.RAW, *policy.SERVED]
+MISSING, TWICE, NEGATIVE, TEN_TIMES, ZERO = FAULTS = ("missing day", "duplicated day", "negative number", "one zero too many", "zero instead of empty")
+# When a person goes through the checklist of policy A (protocol, section 4 and change 4). The weekly check is the main result.
+CHECKS = {"daily": lambda day: True, "weekly": lambda day: day.day_name() == "Monday", "monthly": lambda day: day.is_month_start}
+MAIN_CHECK = "weekly"
 EVENTS = {"comparison": "comparison", "proposal": "proposal", "promote": "switch", "reject": "rejection", "refit_invalid": "invalid refit"}
 COUNTS = {"comparisons": "comparison", "proposals": "proposal", "switches": "switch", "rejections": "rejection", "invalid_refits": "invalid refit"}
 
@@ -55,6 +60,14 @@ def read(path) -> dict:
     if not Path(path).is_file():
         raise SystemExit(f"{path} is missing: finish the earlier stages first")
     return yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+
+
+def write(path: Path, text: str) -> None:
+    """The whole file or nothing, also when the process is stopped."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(path.name + ".part")
+    partial.write_text(text, encoding="utf-8")
+    partial.replace(path)
 
 
 def compared_value(place: dict, identity: dict) -> float:
@@ -83,6 +96,8 @@ def resolve(year: int, plan: dict, cfg: dict, rules: dict, identity: dict) -> di
         raise SystemExit("The model, cadence and threshold stages do not belong together")
     if (limits["data_dvc_md5"], limits["study_version"], limits["evaluated_on"]) != (identity["data_dvc_md5"], plan["study_version"], [rules["period"]["start"], rules["period"]["end"]]):
         raise SystemExit("The threshold stage used other data, another study version or another period")
+    if plan["fill_from_days_before"] != FILL_FROM_DAYS_BEFORE:
+        raise SystemExit("The loop fills a missing day from another day than policy_study.yaml says")
     if limits["thresholds"]["gate"]["chosen"] != "better":
         raise SystemExit("The loop knows one condition for a proposal: better than the model in use")
     values = {name: limits["thresholds"][entry]["chosen"] for name, entry in plan["thresholds"].items()}
@@ -138,8 +153,6 @@ PERSON = "policy-study"  # the name under which this script confirms
 
 def evening(home: Path, s: dict, day: pd.Timestamp) -> None:
     """The data file as it stood on the evening before `day`."""
-    from bloodcast.ops import received
-
     (home / "data.csv").write_bytes(received.file_until({**s["source"], "nrows": s["source_rows"]}, {}, day))
 
 
@@ -266,6 +279,7 @@ def loop_results(config: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
         "served_lower": f["served_lower"].fillna(f["lower"]), "served_median": f["forecast"], "served_upper": f["served_upper"].fillna(f["upper"]),
         "alert_open": [any(a["rule"] == policies.ALERT for a in incidents[d]) for d in f["target_date"]], "y_true": f["target_date"].map(actual).astype(float),
     })
+    events.attrs["night_seconds"] = [r["seconds"] for r in query(config, "SELECT seconds FROM night_runs WHERE status = 'ok'")]
     # Versions of a night that was stopped and run again: their fits are in no event, but they were paid for.
     events.attrs["abandoned_versions"] = len(store_state(config).get("abandoned_versions", []))
     return table.set_index(pd.DatetimeIndex(f["target_date"], name="date")), events
@@ -285,7 +299,7 @@ def make_frame(s: dict) -> tuple[pd.DataFrame, pd.DatetimeIndex]:
         if last[0] < 0:
             raise SystemExit(f"The source begins without {name}")
         weather[name] = weather[name].to_numpy()[last]
-    return build_features(y.fillna(y.shift(s["fill_from_days_before"])), weather, {**s["features"], "holidays": holidays}), missing
+    return build_features(y.fillna(y.shift(s["fill_from_days_before"])).ffill(), weather, {**s["features"], "holidays": holidays}), missing
 
 
 def forecast(out: Path, name: str, spec: dict, periods: list, frame: pd.DataFrame, missing) -> pd.DataFrame:
@@ -351,6 +365,48 @@ def reconcile(calendar: dict, fixed: pd.DataFrame, s: dict) -> None:
             raise SystemExit(f"{m} at cadence {window} scores {made} here and {stored} in step 3")
 
 
+# --- the person of policy A ------------------------------------------------------------------------------------------
+def checklist(content: bytes, evening: pd.Timestamp, s: dict) -> set[tuple[str, pd.Timestamp]]:
+    """What a person finds who goes through the file by the list of the protocol: days that are missing or there twice,
+    negative numbers, 0, and more than the ratio times the usual level. The file has no dates, only the day of the week,
+    so the person counts along: the same weekday twice is a day entered twice, a weekday left out is a missing day."""
+    header, *lines = content.decode("utf-8-sig").splitlines()
+    names, days, found = header.split(","), {}, set()
+    weekday, demand = [names.index(w) for w in sources.WEEKDAYS], [names.index(d) for d in ("D1", "D2")]
+    day = before = None
+    for line in lines:
+        cells = line.split(",")
+        now = next(i for i, column in enumerate(weekday) if float(cells[column]))
+        if day is None:
+            day = pd.Timestamp(s["source"]["start_date"])
+        elif now == before:
+            found.add((TWICE, day))
+            continue
+        else:
+            step = (now - before) % len(weekday)
+            found |= {(MISSING, day + n * pd.Timedelta(days=1)) for n in range(1, step)}
+            day += step * pd.Timedelta(days=1)
+        before, days[day] = now, sum(float(cells[i]) for i in demand)
+    found |= {(MISSING, d) for d in pd.date_range(day + pd.Timedelta(days=1), evening)}
+    y = pd.Series(days).asfreq("D")
+    y = fill_missing(y)
+    level = y.rolling(s["features"]["level_window"], min_periods=s["features"]["level_min_periods"]).mean().shift(1)
+    for kind, hit in ((NEGATIVE, y < 0), (ZERO, y == 0), (TEN_TIMES, y > s["extreme_value_ratio"] * level)):
+        found |= {(kind, d) for d in y.index[hit] if d in days}
+    return found
+
+
+def confirmations_of_a(s: dict) -> int:
+    """Right numbers of the year, and days without one, that the person of A meets on their own list and has to hold
+    against the source. The last check of the year sees every day that the earlier ones saw."""
+    start = pd.Timestamp(s["start"])
+    if not (mornings := [d for d in pd.date_range(start, s["end"]) if CHECKS[MAIN_CHECK](d)]):
+        return 0
+    yesterday = mornings[-1] - pd.Timedelta(days=1)
+    listed = checklist(received.file_until({**s["source"], "nrows": s["source_rows"]}, {}, mornings[-1]), yesterday, s)
+    return len({d for _, d in listed if d >= start - pd.Timedelta(days=1)})
+
+
 # --- 3. agreement ---------------------------------------------------------------------------------------------------
 def differences(loop: pd.DataFrame, events: pd.DataFrame, table: pd.DataFrame, expected: list[dict], tolerance: float, unusual=()) -> pd.DataFrame:
     """Days on which the loop and the replay differ, with what differs. `unusual`: nights that must have been confirmed."""
@@ -394,8 +450,14 @@ def views(table: pd.DataFrame, q: list) -> dict[str, pd.DataFrame]:
 
 
 def cost(events: pd.DataFrame) -> dict:
-    details = [json.loads(d) for d in events["details"]]
-    return {k: sum(d.get(k, 0) for d in details) for k in ("fits", "fit_seconds", "warm_up_fits", "warm_up_seconds")}
+    """The three costs of the run without faults (protocol, change 27). Training before the year: the warm-up, forecasts
+    included, and the fit of the first model. The seconds of the nights include the training that took place in them."""
+    details, total = [json.loads(d) for d in events["details"]], lambda rows, k: sum(d.get(k, 0) for d in rows)
+    first, year = ([d for d in details if (d.get("reason") == "initial") == so] for so in (True, False))
+    timed = [x for x in events.attrs["night_seconds"] if x is not None]
+    return {"fits_in_the_year": total(year, "fits"), "fit_seconds_in_the_year": total(year, "fit_seconds"),
+            "fits_before_the_year": total(first, "fits") + total(details, "warm_up_fits"), "fit_seconds_before_the_year": total(first, "fit_seconds") + total(details, "warm_up_seconds"),
+            "night_seconds": sum(timed), "nights_timed": len(timed)}
 
 
 def after_switches(events: list[dict], s: dict, out: Path, gaps) -> pd.DataFrame:
@@ -426,8 +488,8 @@ def write_results(out: Path, s: dict, loops: dict, replays: dict, average: pd.Da
             logs.append(events.assign(policy=name))
             count = events.loc[events["decision"].notna(), "event"].map(EVENTS).value_counts()
             opened = table["alert_open"].astype(bool)
-            # Manual work: B and C ask about these days; the checklist of A meets the same ones (protocol, changes 2 and 12).
-            row["confirmations"] = max(int(e["event"].eq("value_confirmed").sum()) for _, e in loops.values())
+            # Manual work: B and C ask about these days, one by one; the person of A meets them on their own list.
+            row["confirmations"] = confirmations_of_a(s) if s["policies"][name] == "once" else int(events["event"].eq("value_confirmed").sum())
             row |= {"alerts": int((opened & ~opened.shift(fill_value=False)).sum()), "alert_days": int(opened.sum()), **{column: int(count.get(e, 0)) for column, e in COUNTS.items()}, **cost(events), "abandoned_versions": events.attrs["abandoned_versions"]}
         metrics.append(row)
         daily.append(table.assign(policy=name, pinball=losses[name], raw_pinball=study.daily_loss(view["raw"], q), error=table["served_median"] - table["y_true"],
@@ -443,7 +505,7 @@ def write_results(out: Path, s: dict, loops: dict, replays: dict, average: pd.Da
                "events": pd.concat(logs), "comparisons": pd.DataFrame(compared),
                "after_switches": pd.concat([after_switches(events, s, out, gaps).assign(policy=name) for name, (_, events) in replays.items()])}
     for name, table in results.items():
-        table.to_csv(out / f"{name}.csv", index=False)
+        write(out / f"{name}.csv", table.to_csv(index=False))
     return results
 
 
@@ -471,9 +533,9 @@ def run_study(out: Path, s: dict) -> dict:
 
 # --- refusals -------------------------------------------------------------------------------------------------------
 def check_commit(plan: dict, year: int) -> str:
-    if found := [k for k in OVERRIDES if k in os.environ]:  # an empty one counts too: it would move the store
+    if found := sorted(k for k, v in os.environ.items() if k.startswith(OVERRIDES) and OURS.get(k) != v):  # an empty one counts too: it would move the store
         raise SystemExit(f"Unset {', '.join(found)}: every policy has its own store and MLflow here")
-    if dirty := study.git("status", "--porcelain", "--", *COMMITTED):
+    if dirty := "\n".join(filter(None, (study.git("status", "--porcelain", "--untracked-files=no"), study.git("ls-files", "--others", "--exclude-standard", "--", *CODE)))):
         raise SystemExit(f"Commit these before running, so every result names the code that made it:\n{dirty}")
     tag = plan["years"][year]["required_tag"]
     if tag and tag not in study.git("tag", "--points-at", "HEAD").splitlines():
@@ -484,13 +546,12 @@ def check_commit(plan: dict, year: int) -> str:
 def claim(out: Path, what: dict) -> None:
     """One folder holds one study. A later session must come from the same commit, data and values."""
     path, now = out / "study.yaml", datetime.now(UTC).isoformat(timespec="seconds")
-    if not path.exists() and out.is_dir() and any(out.iterdir()):
+    if not path.exists() and out.is_dir() and any(p.name != "study.yaml.part" for p in out.iterdir()):
         raise SystemExit(f"{out} is not empty and does not say which study made its content: use a new folder")
     known = read(path) if path.exists() else {**what, "sessions": []}
     if {k: v for k, v in known.items() if k != "sessions"} != what:
         raise SystemExit(f"{out} holds a study of another commit, data version or setting: use a new folder")
-    out.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump({**what, "sessions": [*known["sessions"], now]}, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    write(path, yaml.safe_dump({**what, "sessions": [*known["sessions"], now]}, sort_keys=False, allow_unicode=True))
 
 
 def main():
