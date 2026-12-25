@@ -754,42 +754,15 @@ def test_toolbar_is_hidden_for_viewers():
     assert 'toolbarMode = "minimal"' in config.read_text()
 
 
-def _ledger_page():
-    return """
-import pandas as pd
-from bloodcast.dashboard import PALETTE, _render_planning_view
-
-rows = pd.DataFrame({"date": pd.date_range("2018-12-02", periods=29), "actual": [120] + [70] * 16 + [40] + [109] * 11, "forecast": 69.0,
-                     "lower": 50.0, "upper": 90.0, "served_lower": 43.9, "served_upper": 108.6})
-latest = {"target_date": "2018-12-31", "lower": 60, "forecast": 75.1, "upper": 90}
-_render_planning_view("prod", {"run_mode": "demo"}, latest, rows, c=PALETTE["light"], unit="đv")
-"""
-
-
-def test_the_page_offers_the_ledger_csv_once_and_repeats_no_metric():
+def test_the_page_has_no_widget_tour_or_second_table():
+    """The page is the one card of docs/giao-thuc-do-tin-cay.md: nothing to operate, no ledger, chart or stock comparison."""
     from streamlit.testing.v1 import AppTest
 
-    app = AppTest.from_string(_ledger_page()).run(timeout=60)
-    assert not app.exception
-    # One visible button. The table's own toolbar opens the browser's save dialog, which fails in embedded browsers.
-    assert [b.proto.label for b in app.get("download_button")] == ["Tải CSV"]
-    assert len(app.dataframe) >= 1
-    labels = [m.label for m in app.metric]
-    assert labels == ["Dự báo trung vị", "Khoảng dự báo", "Sai số trung bình", "Cao hơn khoảng"]
-    text = " ".join(str(c.value) for c in app.caption)
-    assert "Độ rộng" not in text and "gần nhất" in text  # the same-weekday mean is kept
-
-
-def test_the_page_has_no_tour_or_tutorial_text():
-    from streamlit.testing.v1 import AppTest
-
-    app = AppTest.from_string(_ledger_page().replace("_render_planning_view(", "from bloodcast.dashboard import _render_dashboard_body\n_render_planning_view(", 1)).run(timeout=60)
-    assert not app.exception
-    page = AppTest.from_string("""
+    app = AppTest.from_string("""
 from bloodcast.dashboard import _render_dashboard_body
-_render_dashboard_body("prod", {"state": {}, "latest": {"target_date": "2019-03-02", "forecast": 30, "lower": 20, "upper": 40}, "monitoring": [], "alerts": []})
+_render_dashboard_body("prod", {"state": {"run_mode": "demo"}, "latest": {"target_date": "2019-03-02", "forecast": 30, "lower": 20, "upper": 40}, "monitoring": [], "alerts": []})
 """).run(timeout=60)
-    assert not page.exception
+    assert not app.exception
     blocks = []
 
     def walk(node):
@@ -797,10 +770,8 @@ _render_dashboard_body("prod", {"state": {}, "latest": {"target_date": "2019-03-
             blocks.append(child.type)
             walk(child)
 
-    walk(page.main)
-    assert "popover" not in blocks
-    src = (ROOT / "src" / "bloodcast" / "dashboard.py").read_text(encoding="utf-8")
-    assert "Hướng dẫn" not in src and "_render_tour" not in src
+    walk(app.main)
+    assert blocks.count("html") == 1 and set(blocks) <= {"subheader", "caption", "html", "markdown"}
 
 
 # ---------------------------------------------------------------- export
