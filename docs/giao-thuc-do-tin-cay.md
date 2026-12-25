@@ -41,6 +41,31 @@ Bản trước có năm dấu hiệu D1–D5 và chỉ hiện dấu hiệu nào 
 
 **Báo kèm, không dùng để quyết định:** số ngày và số đợt của mỗi quy tắc, sai số khi làm theo và khi luôn dùng dự báo.
 
+**Kết quả lần chạy đầu, 25/12/2026** (cấu hình B đang dùng; quy tắc đã ghi ở commit `f3af5f9` trước khi chạy; dự báo 2018 trùng khớp với nghiên cứu 2018).
+
+Phép so 2. "Lợi" là số túi sai ít hơn nếu nghe lời khuyên, trên những ngày có lời khuyên; số âm nghĩa là nghe theo thì sai nhiều hơn:
+
+| Xét | Số ngày khuyên (số đợt) | Lợi khi nghe theo, gộp hai năm | 2017 | 2018 | Đạt? |
+|---|---|---|---|---|---|
+| 7 ngày | 273 (52) | −0,96 [−1,73; −0,21] | −0,89 | −1,03 | không |
+| 28 ngày | 146 (22) | −0,99 [−2,13; −0,06] | −0,42 | −1,87 | không |
+| 90 ngày | 65 (7) | −2,03 [−3,91; −0,76] | −1,38 | −2,74 | không |
+| 365 ngày | 0 trong 2018 | chưa lần nào khuyên | không thử được | – | không |
+
+Ngay cả khi dự báo vừa thua trong một tuần, một tháng hay ba tháng, hôm sau nó vẫn tốt hơn trung bình 7 ngày. Theo quy tắc, trang chỉ khuyên dùng trung bình 7 ngày khi **365 ngày gần nhất kém hơn rõ ràng**. Điều này chưa từng xảy ra, nên không có bằng chứng rằng lời khuyên đó đúng khi nó xuất hiện.
+
+Phép so 1. Không khoảng nào báo trước được ngày mai, nên giữ **7 trên 28**:
+
+| Mức | Số ngày cảnh báo (số đợt) | Hôm sau lại cao hơn: có / không có cảnh báo | Chênh lệch |
+|---|---|---|---|
+| 3 trên 7 | 26 (9) | 15,4% / 10,9% | +4,4 điểm [−12,3; 23,7] |
+| 7 trên 28 | 11 (1) | 18,2% / 11,0% | +7,2 điểm [−12,2; 22,3] |
+| 15 trên 90 | 13 (1) | 0% / 11,3% | −11,3 điểm [−13,9; −9,0] |
+
+Mức 7 trên 28 chỉ có một đợt, 21–31/12/2018; gần một nửa số lần lấy mẫu không có ngày cảnh báo nào nên khoảng của nó chỉ để tham khảo. Câu cảnh báo vì vậy chỉ tả điều đã xảy ra, không nói rằng ngày mai sẽ cao hơn.
+
+**Còn phải chọn, thấy sau khi chạy:** xét 365 ngày vào đầu mỗi tháng của 2018, dự báo luôn sai ít hơn trung bình 7 ngày, nhưng ở 4 trên 12 tháng (tháng 4, 5, 7, 8) khoảng tin cậy chạm 0. Theo bảng trên, trang sẽ ghi "Chưa có kết luận" ở những tháng đó. Đề nghị: trang chỉ ghi "Chưa có kết luận" khi dữ liệu thiếu hoặc trễ, còn lại ghi "Dùng được làm điểm bắt đầu" trừ khi 365 ngày kém hơn rõ ràng. Chờ người làm khóa luận quyết định.
+
 **Kiểm tra trên 2019:** hai khoảng thời gian đã chọn được giữ nguyên. Năm 2019 báo sai số của những ngày có và không có nhãn "kiểm tra thêm". Không chọn lại, kể cả khi 2019 cho kết quả ngược.
 
 **Giới hạn phải ghi:** 7 phép so, không hiệu chỉnh cho việc so nhiều lần. Các ngày có cảnh báo thường liền nhau nên số đợt riêng biệt ít hơn nhiều so với số ngày. Từ kết quả 2018 đã có, nhóm đã biết trước một điều: hệ thống thua trung bình 7 ngày trong 14% số đêm khi xét 28 ngày, và ở 92% số đêm đó nó lại tốt hơn trong 28 ngày tiếp theo. "Dữ liệu trễ" là điều kiện có sẵn, không thử được trên 2017–2018.
