@@ -1,0 +1,24 @@
+# Builds, smoke-tests and scans the images without publishing them, with a read-only token.
+# The Monday run finds vulnerabilities disclosed since the last change. Publishing happens only from ci.yml, on main.
+name: docker-check
+
+on:
+  pull_request:
+    # Everything that docker/Dockerfile and docker/grafana/Dockerfile copy into an image, and the workflows themselves.
+    paths: ["src/**", "configs/**", "tools/**", "notebooks/*.py", "docker/**", ".dockerignore", "pyproject.toml", "requirements.lock.txt", ".github/workflows/docker*.yml"]
+  schedule:
+    - cron: "0 1 * * 1" # Monday 08:00 in Vietnam
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-check-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  images:
+    uses: ./.github/workflows/docker.yml
+    with:
+      publish: false

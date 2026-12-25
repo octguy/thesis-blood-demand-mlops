@@ -197,6 +197,8 @@ flowchart TB
 | Dependency Lock | `requirements.lock.txt`, `docker/requirements.services.txt`, `pyproject.toml` | Khóa toàn bộ package kèm SHA-256 cho `x86_64` & `aarch64`. `prefect==3.9.6`, `streamlit==1.68.0`. Cập nhật/kiểm tra hash bằng `tools/lock_hashes.py`. |
 
 ### 4.2. CI/CD hiện tại & Git Hooks
+> **Update 25/12/2026:** the two workflow entries below describe the setup of 23/12. For the current one, see [ci-cd.md](ci-cd.md).
+
 - **`.github/workflows/ci.yml`** (chạy trên `push`, `pull_request`, `workflow_dispatch`):
   1. `privacy`: chạy `python3 tools/check_privacy.py --tracked` (chặn commit `data/*`, `models/*`, `mlruns/*`, `*private_reports*`, `configs/hospital*`, `*.env`, `*.db`, `*.sqlite*`, `*.xlsx`, `*.heic`, ảnh ngoài thư mục báo cáo).
   2. `secrets`: chạy `zricethezav/gitleaks:v8.18.4` quét toàn bộ lịch sử commit (`fetch-depth: 0`).
@@ -317,6 +319,8 @@ Phần này chia thành **3 mức độ ưu tiên** để kỹ sư DevOps lập 
   - Bổ sung cảnh báo sớm khi lượt chạy đêm thất bại (ví dụ: Prefect webhook/automation khi flow `nightly` rơi vào trạng thái `Failed`/`Crashed`, hoặc xuất thêm metric Prometheus từ bảng `night_runs` khi trạng thái gần nhất là `failed` — hiện `NightlyRunMissing` ở chế độ `live` phải đợi 26 giờ mới kêu).
 
 #### [P0-3] Bổ sung Build/Scan/Push cho `bloodcast-grafana` trong CI
+> **Update 25/12/2026:** implemented in the workflows but not yet run on GitHub. The Grafana scan reports without blocking. See [ci-cd.md](ci-cd.md).
+
 - **Hiện trạng:** `.github/workflows/docker.yml` chỉ build/scan/push `bloodcast`, chưa xử lý `docker/grafana/Dockerfile`. Khi triển khai ở server vẫn phải build local Grafana.
 - **Cần hoàn thiện:**
   - Thêm job build multi-arch (`amd64`, `arm64`) + Trivy scan (`CRITICAL,HIGH`) + push lên GHCR (`ghcr.io/<owner>/<repo>-grafana:<sha>` và `:main`) kèm manifest digest trong `.github/workflows/docker.yml`.
