@@ -33,7 +33,7 @@ def test_a_day_is_marked_only_from_what_was_known_before_it():
 
 
 def test_the_table_counts_every_day_once_and_compares_the_marked_days():
-    made = check.table(year([50] * 30 + [90] * 14 + [50] * 40), RULES).set_index("conclusion")
+    made = check.table(year([50] * 30 + [90] * 14 + [50] * 40), ["B"], RULES).set_index("conclusion")
     assert made["days"].sum() == 84 and made.loc[rel.CHECK, "episodes"] == 1
     told = check.conclusions(year([50] * 30 + [90] * 14 + [50] * 40), RULES)
     by = told.groupby("conclusion")["error"].mean()
@@ -42,5 +42,30 @@ def test_the_table_counts_every_day_once_and_compares_the_marked_days():
 
 
 def test_a_year_without_marked_days_has_no_difference():
-    made = check.table(year([50] * 60), RULES)
+    made = check.table(year([50] * 60), ["B"], RULES)
     assert made.set_index("conclusion").loc[rel.CHECK, "days"] == 0 and "error_more" not in made
+
+
+def test_a_day_without_a_number_keeps_its_label_and_leaves_the_interval_alone():
+    days = year([50] * 30 + [90] * 14 + [50] * 40)
+    days.loc[10, "y_true"] = np.nan
+    made = check.table(days, ["B"], RULES).set_index("conclusion")
+    assert made.loc[rel.USABLE, "days"] == made.loc[rel.USABLE, "scored_days"] + 1
+    assert np.isfinite(made.loc[rel.CHECK, ["error_more", "error_more_low", "error_more_high"]].astype(float)).all()
+
+
+def test_the_yardstick_has_no_page():
+    days = year([50] * 40)
+    assert set(check.table(pd.concat([days, days.assign(policy="average of 7 days plus past errors")]), ["B"], RULES)["policy"]) == {"B"}
+
+
+def test_no_draw_with_both_kinds_gives_no_interval():
+    told = pd.DataFrame({"conclusion": [rel.USABLE] * 20 + [rel.CHECK], "error": [1.0] * 20 + [5.0]}, index=[*pd.date_range("2018-01-01", periods=20), pd.Timestamp("2018-03-01")])
+    made = check.difference(told, "error", BOOT)
+    assert made["error_more"] == 4 and ("error_more_low" not in made or np.isfinite(made["error_more_low"]))
+
+
+def test_a_sealed_study_gets_no_new_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["x", "--policy-study", str(tmp_path), "--output", str(tmp_path / "labels.csv")])
+    with pytest.raises(SystemExit, match="outside the study"):
+        check.main()
