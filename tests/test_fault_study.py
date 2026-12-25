@@ -4,6 +4,7 @@ The starting model is the average of the last seven days, so a wrong number of t
 June by construction, and the expected results below are worked out by hand. The longest window is 14 days."""
 
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -23,6 +24,7 @@ from test_policy_study import damaged
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
+import engineer_table as engineer  # noqa: E402
 import run_fault_study as tool  # noqa: E402
 import run_policy_study as nightly  # noqa: E402
 
@@ -1396,3 +1398,62 @@ def test_a_case_that_an_earlier_session_did_not_note_is_noted_when_the_study_goe
         tool.run_study(out, tmp_path, s, FAULT_DAY.day, IDENTITY)
         assert {out / r["part"]: r["sha256"] for r in nightly.ledger_lines()} == {p: nightly.hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
         assert len(nightly.ledger_lines()) == len(paths)
+
+
+# --- the table of tools/engineer_table.py -------------------------------------------------------------------------------
+@pytest.fixture
+def whole(ran, tmp_path, monkeypatch):
+    """This study as tools/engineer_table.py sees a finished one of its own commit."""
+    policy, fault, identity = ran["study"], tmp_path / "out", {k: v for k, v in IDENTITY.items() if k != "commit"}
+    shutil.copytree(ran["out"], fault)
+    for table in fault.glob("*.csv"):  # as if the 8th were the main day of the month
+        table.write_text(table.read_text(encoding="utf-8").replace("secondary (day 8)", "main (day 8)"), encoding="utf-8")
+    (fault / "study.yaml").write_text(yaml.safe_dump({"commit": IDENTITY["commit"], **identity, "values": ran["s"], "fault_day_of_month": FAULT_DAY.day, "policy_study": {"content_sha256": tool.content_hash(policy)}}, sort_keys=False))
+    (fault / nightly.LIBRARIES).write_text(json.dumps(nightly.installed()))
+    nightly.finish(fault, "x", 2018)
+    monkeypatch.setattr(nightly, "check_commit", lambda plan, year: IDENTITY["commit"])
+    monkeypatch.setattr(tool.study, "data_version", lambda: identity)
+    monkeypatch.setattr(tool, "same_origin", lambda *a: None)  # tested where it is; this study has settings of its own
+    monkeypatch.setattr(tool, "main_day", lambda: FAULT_DAY.day)
+    monkeypatch.setattr(engineer, "found_again", lambda f, name: (True, "x", "x"))  # only one night of this study has a real DVC version
+    return policy, fault
+
+
+def test_a_finished_study_is_read_as_its_tools_write_it(whole, ran):
+    policy, fault = whole
+    before = digest(policy), digest(fault)
+    f = engineer.finished(policy, fault)
+    t = engineer.aspects(f)
+    files = engineer.make(f, trial=False)
+    assert "bản thử" not in "".join(files.values()) and nightly.seal_digest(policy) in files["aspects.md"]
+    assert not t["note"].str.contains("thiếu tệp|không có số|không đủ").any() and (t[["A", "B", "C"]] != "{}").all(axis=None)
+    b = t[t["policy"] == "B"].set_index("row")
+    assert set(b.loc[3, "conclusion"]) == {engineer.BETTER} and b.loc[5, "conclusion"] == engineer.SAME and (b.loc[4, "note"].str.contains("không còn đúng khi") | b.loc[4, "conclusion"].eq(engineer.BETTER)).all()
+    actions, m = ran["summary"].set_index(["policy", "check", "fault"])["manual_actions"], pd.read_csv(policy / "metrics.csv").set_index("policy")
+    clean = m.loc["B", ["confirmations", "reruns_of_real_days"]].sum()
+    assert list(json.loads(b.loc[8, "B"]).values()) == [clean, clean + actions.loc["B", "system"].loc[list(tool.FAULTS)].sum()]
+    trace = pd.read_csv(io.StringIO(files["traceability.csv"])).set_index(["question", "policy"])["answer"]
+    assert trace[engineer.QUESTIONS[1]].to_dict() == {"A": "không", "B": "có", "C": "có"}
+    assert before == (digest(policy), digest(fault))
+
+
+def test_what_is_not_a_finished_pair_is_refused(whole):
+    policy, fault = whole
+    said = nightly.read(fault / "study.yaml")
+
+    def refused(match, **changed):
+        (fault / "study.yaml").write_text(yaml.safe_dump({**said, **changed}, sort_keys=False))
+        nightly.finish(fault, "x", 2018)
+        with pytest.raises(SystemExit, match=match):
+            engineer.finished(policy, fault)
+
+    refused("different: commit", commit="another")
+    refused("different: fault_day_of_month", fault_day_of_month=15)
+    refused("another policy study", policy_study={"content_sha256": "x"})
+    text = (fault / "verdicts.csv").read_text()
+    (fault / "verdicts.csv").write_text(text.replace(tool.SAME, tool.LESS))
+    refused("verdicts.csv: line")  # sealed again after it was edited: the table is still not what its cases give
+    (fault / "verdicts.csv").write_text(text)
+    (fault / nightly.SEAL).unlink()
+    with pytest.raises(SystemExit, match="there is no seal.json"):
+        engineer.finished(policy, fault)
