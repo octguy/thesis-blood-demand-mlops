@@ -60,6 +60,8 @@ def check(ops: dict, start=None) -> None:
     wanted, given = {"kind"} | NUMBERS[policy["kind"]], {k for k, v in policy.items() if v is not None}
     if wanted != given:
         raise ValueError(f"policy: missing {sorted(wanted - given)}, unknown {sorted(given - wanted)}")
+    if not 0 < policy.get("extreme_value_ratio", 1) < math.inf:
+        raise ValueError("policy.extreme_value_ratio must be a finite number above 0")
     if "calibration" not in ops:
         raise ValueError("calibration must be given; null serves the raw interval")
     missing = [f"initial_validation.{k}" for k in ("start", "end", "refit_every_days") if warm_up.get(k) is None]

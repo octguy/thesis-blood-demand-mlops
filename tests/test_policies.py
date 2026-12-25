@@ -195,6 +195,9 @@ def test_no_number_is_guessed(make):
         policies.check(ops)
     with pytest.raises(ValueError, match="begin"):
         policies.check(good, day(1))
+    for ratio in (0, -5, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="extreme_value_ratio"):
+            policies.check({**good, "policy": {**good["policy"], "extreme_value_ratio": ratio}})
 
 
 @pytest.mark.parametrize("kind", ["once", "scheduled", "pool"])
