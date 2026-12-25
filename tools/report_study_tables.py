@@ -49,10 +49,10 @@ def need(condition, message):
 
 def content_hash(folder):
     """The same hash as tools/run_fault_study.py, which writes it into study.yaml (kept apart: that tool loads the whole system)."""
-    total = hashlib.sha256()
-    for path in sorted(p for p in folder.rglob("*") if p.is_file()):
-        total.update(str(path.relative_to(folder)).encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
-    return total.hexdigest()
+    outside = ("seal.json", "seal.json.part", "sessions.log")
+    digests = {name: hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(folder.rglob("*"))
+               if path.is_file() and (name := path.relative_to(folder).as_posix()) not in outside}
+    return hashlib.sha256(json.dumps(digests).encode()).hexdigest()
 
 
 def p3(x):

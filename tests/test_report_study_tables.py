@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -13,10 +14,9 @@ FAULTS = ["missing day", "duplicated day", "negative number", "zero instead of e
 
 
 def content_hash(folder):
-    total = hashlib.sha256()
-    for path in sorted(p for p in folder.rglob("*") if p.is_file()):
-        total.update(str(path.relative_to(folder)).encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
-    return total.hexdigest()
+    files = {p.relative_to(folder).as_posix(): p for p in sorted(folder.rglob("*")) if p.is_file()}
+    return hashlib.sha256(json.dumps({name: hashlib.sha256(p.read_bytes()).hexdigest() for name, p in files.items()
+                                      if name not in ("seal.json", "seal.json.part", "sessions.log")}).encode()).hexdigest()
 
 
 def policy_folder(folder, year):
