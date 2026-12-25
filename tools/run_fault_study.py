@@ -1065,7 +1065,7 @@ def per_fault(cases: pd.DataFrame, s: dict, feed: Feed, day_of_month: int, polic
 
 
 def controls(cases: pd.DataFrame, s: dict, feed: Feed, day_of_month: int) -> pd.DataFrame:
-    """The second half of change 46: the controls of B and C to recommend, by kind of fault. `recommended` if the main run says
+    """The second half of change 46: the controls of B and C to recommend, by kind of fault. `recommended_in_main_run` if that says
     LESS (change 33). `still_holds`: is that also so in a scenario of change 44, where one side at a time is another one?
     Empty where nothing was recommended. The controls work without fitting again and without changing the model."""
     a, rows = next(name for name, kind in s["policies"].items() if kind == "once"), []
@@ -1080,7 +1080,7 @@ def controls(cases: pd.DataFrame, s: dict, feed: Feed, day_of_month: int) -> pd.
                 advice = main.setdefault(fault, None if said == NOT_ENOUGH else said == LESS)
                 rows.append({"policy": name, "fault": fault, "scenario": scenario, "check": check, f"check_of_{a}": check_of_a,
                              **{k: v for n in ("injected", "recovered", "wrong_days", "missing_days", "total_deviation") for k, v in ((n, x[n]), (f"{n}_of_{a}", y[n]))},
-                             "verdict": said, "recommended": advice, "still_holds": None if scenario == MAIN_RUN or not advice or said == NOT_ENOUGH else said == LESS})
+                             "verdict": said, "recommended_in_main_run": advice, "still_holds": None if scenario == MAIN_RUN or not advice or said == NOT_ENOUGH else said == LESS})
     return pd.DataFrame(rows)
 
 

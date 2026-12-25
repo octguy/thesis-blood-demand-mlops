@@ -301,7 +301,7 @@ def test_the_controls_to_recommend_and_whether_that_still_holds(ran):
     data = list(tool.FAULTS)
     for name in "BC":
         main = t.loc[name, tool.SYSTEM, "weekly"]
-        assert (main.loc[data, "verdict"] == tool.LESS).all() and main.loc[data, "recommended"].eq(True).all() and not main.loc[tool.OUTAGE, "recommended"] and main["still_holds"].isna().all()
+        assert (main.loc[data, "verdict"] == tool.LESS).all() and main.loc[data, "recommended_in_main_run"].eq(True).all() and not main.loc[tool.OUTAGE, "recommended_in_main_run"] and main["still_holds"].isna().all()
         evening = t.loc[name, tool.SYSTEM, tool.EVENING]
         assert (evening["verdict"] == tool.SAME).all() and evening.loc[data, "still_holds"].eq(False).all() and pd.isna(evening.loc[tool.OUTAGE, "still_holds"])
         assert t.loc[name, tool.NEXT_MORNING, "weekly"].loc[data, "still_holds"].eq(True).all()
