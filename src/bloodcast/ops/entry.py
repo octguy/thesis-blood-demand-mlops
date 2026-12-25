@@ -104,7 +104,7 @@ def _units(cell: str) -> int | None:
 def _number(text, name: str) -> int:
     text = str(text if text is not None else "").strip()
     if not text:
-        raise Refused(f"Chưa nhập số {name}. Nhập 0 nếu không có đơn vị nào; chọn \"Chưa biết\" nếu chưa có số liệu.")
+        raise Refused(f"Chưa nhập số {name}. Nhập 0 nếu không có túi nào; chọn \"Chưa biết\" nếu chưa có số liệu.")
     if re.fullmatch(r"-\s*[0-9]+([.,][0-9]+)?", text):
         raise Refused(f"Số {name} không được âm.")
     if not re.fullmatch(r"[0-9]{1,6}", text):

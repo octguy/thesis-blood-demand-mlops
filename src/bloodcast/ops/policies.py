@@ -107,7 +107,7 @@ class UnusualValue(DataValidationError):
 
     def __init__(self, day: pd.Timestamp, value: float, level: float, ratio: float):
         self.day, self.value, self.level, self.ratio = day, value, level, ratio
-        super().__init__(f"{day.date()}: {value:g} đơn vị là bất thường (bằng 0, hoặc cao hơn {ratio:g} lần mức nền {level:.1f}). Sửa số nếu sai; "
+        super().__init__(f"{day.date()}: {value:g} túi là bất thường (bằng 0, hoặc cao hơn {ratio:g} lần mức nền {level:.1f}). Sửa số nếu sai; "
                          f"nếu đúng thì xác nhận trên trang nhập số liệu, hoặc: python -m bloodcast.ops.entry confirm --config CONFIG --day {day.date()} --by NAME")
 
 

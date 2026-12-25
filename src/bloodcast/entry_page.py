@@ -246,15 +246,15 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
 <form class="card" method="post" action="save">{token}
 <div class="field"><label for="day">Ngày (ngày/tháng/năm)</label><input id="day" name="day" type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" value="{escape(day, quote=True)}" required></div>
 <fieldset><legend>Số liệu của ngày này</legend>
-<label class="choice"><input type="radio" name="known" value="yes"{"" if unknown else " checked"}> Đã có số (nhập 0 nếu không dùng đơn vị nào)</label>
+<label class="choice"><input type="radio" name="known" value="yes"{"" if unknown else " checked"}> Đã có số (nhập 0 nếu không dùng túi nào)</label>
 <label class="choice"><input type="radio" name="known" value="no"{" checked" if unknown else ""}> Chưa biết (để trống hai ô dưới)</label></fieldset>
-<div class="pair"><div class="field"><label for="emergency">Cấp cứu (đơn vị)</label><input id="emergency" name="emergency" type="text" inputmode="numeric" autocomplete="off" value="{value["emergency"]}"></div>
-<div class="field"><label for="regular">Thường (đơn vị)</label><input id="regular" name="regular" type="text" inputmode="numeric" autocomplete="off" value="{value["regular"]}"></div></div>
+<div class="pair"><div class="field"><label for="emergency">Cấp cứu (túi)</label><input id="emergency" name="emergency" type="text" inputmode="numeric" autocomplete="off" value="{value["emergency"]}"></div>
+<div class="field"><label for="regular">Thường (túi)</label><input id="regular" name="regular" type="text" inputmode="numeric" autocomplete="off" value="{value["regular"]}"></div></div>
 <div class="field"><label for="reason">Lý do sửa</label><select id="reason" name="reason"><option value="">Không phải sửa số cũ</option>{reasons}</select>
 <p class="hint">Chỉ chọn khi ngày này đã có số và số đó sai. Số cũ vẫn được giữ trong nhật ký.</p></div>
 {tick if rows is None else ""}
 <button>Lưu</button>
-<p class="hint">Chỉ nhập tổng số đơn vị trong ngày. Không nhập thông tin người bệnh.</p></form>
+<p class="hint">Chỉ nhập tổng số túi trong ngày. Không nhập thông tin người bệnh.</p></form>
 <h2>Nhập nhiều ngày</h2>
 <form class="card" method="post" action="save-days" enctype="multipart/form-data">{token}
 <div class="field"><label for="rows">Dán bảng CSV</label><textarea id="rows" name="rows" rows="8" spellcheck="false" placeholder="{",".join(entry.COLUMNS)}">
