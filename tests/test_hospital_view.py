@@ -62,7 +62,7 @@ NORMAL = [70] * 16 + [40] + [70] * 11
 def test_a_usual_day_shows_the_five_parts_in_bags():
     page = read(show(scored(NORMAL)))
     for part in ("Thứ Hai, 31/12/2018", "Dự báo nhu cầu 79 túi Có thể tham khảo", "Sai số trung bình 2,0 túi 28 ngày gần nhất",
-                 "Có thể thấp đến – cao đến 56 – 98 túi cho ngày 31/12", "70 túi Trung bình 7 ngày qua", "66 túi Trung bình tuần trước (17/12–23/12)",
+                 "Có thể thấp đến – cao đến 56 – 98 túi cho ngày 31/12", "70 túi Trung bình 7 ngày qua", "70 túi Trung bình tuần trước (24/12–30/12)",
                  "70 túi Thứ Hai tuần trước (24/12)", "28 ngày qua, nhu cầu thật có nằm trong mức đã báo không?", "03/12 30/12",
                  "Trong mức: 27 ngày Cao hơn: 0 ngày Thấp hơn: 1 ngày"):
         assert part in page.text, part

@@ -67,8 +67,8 @@ class Reliability:
     lower: float | None = None
     upper: float | None = None
     error: float | None = None  # mean of |forecast - demand| over `days`
-    last_week: float | None = None  # mean demand of the 7 days before the forecast day
-    week_before: float | None = None
+    last_seven: float | None = None  # mean demand of the 7 days before the forecast day
+    last_week: float | None = None  # of the calendar week before the one of the forecast day, Monday to Sunday
     same_weekday: float | None = None  # demand exactly 7 days before
     days: tuple[Day, ...] = ()
     largest_above: float = 0.0
@@ -132,12 +132,14 @@ def assess(rows: pd.DataFrame | None, latest: dict | None, rules: Rules, today=N
     demand = scored["actual"].reindex(pd.date_range(min(scored.index[0], target - 2 * n * DAY), target))
     average = demand.rolling(n, min_periods=n).mean().shift(1)  # of the 7 days before each day
 
+    monday = last_monday(target)
+    week = demand.loc[monday : monday + 6 * DAY]
     window = scored.tail(rules.window_days)
     low, high = served_range(window)
     where = np.select([window["actual"] > high, window["actual"] < low], [ABOVE, BELOW], INSIDE)
     shown |= {
         "error": float((window["forecast"] - window["actual"]).abs().mean()),
-        "last_week": number(average[target]), "week_before": number(average[target - n * DAY]), "same_weekday": number(demand[target - 7 * DAY]),
+        "last_seven": number(average[target]), "last_week": number(week.mean(skipna=False)), "same_weekday": number(demand[target - 7 * DAY]),
         "days": tuple(Day(date, float(y), str(w)) for date, y, w in zip(window.index, window["actual"], where)),
         "largest_above": float((window["actual"] - high).clip(lower=0).max()),
     }
@@ -155,6 +157,11 @@ def assess(rows: pd.DataFrame | None, latest: dict | None, rules: Rules, today=N
     found = {OFTEN_ABOVE: (where == ABOVE).sum() >= rules.alert_level, WORSE_YEAR: clearly_worse}
     warnings = tuple(reason for reason, holds in found.items() if holds)
     return Reliability(CHECK if warnings else USABLE, warnings=warnings, **shown)
+
+
+def last_monday(target: pd.Timestamp) -> pd.Timestamp:
+    """The first day of the calendar week before the one of the forecast day. "The same weekday last week" is always in it."""
+    return target - (target.day_of_week + 7) * DAY
 
 
 def number(value) -> float | None:

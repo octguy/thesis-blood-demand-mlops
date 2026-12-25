@@ -108,13 +108,13 @@ def test_the_first_day_of_operation():
         seen = say(rows)
         assert (seen.conclusion, seen.missing) == (rel.NONE, "yesterday")
         assert (seen.forecast, seen.lower, seen.upper) == (80.0, 55.5, 98.4)
-        assert (seen.error, seen.last_week, seen.week_before, seen.same_weekday, seen.days, seen.compared_days) == (None, None, None, None, (), 0)
+        assert (seen.error, seen.last_seven, seen.last_week, seen.same_weekday, seen.days, seen.compared_days) == (None, None, None, None, (), 0)
 
 
 def test_a_few_days_are_counted_as_they_are():
     seen = say(days(3))
     assert (len(seen.days), seen.compared_days, seen.conclusion) == (3, 0, rel.USABLE)
-    assert seen.error == 5.0 and seen.last_week is None and seen.error_year is None
+    assert seen.error == 5.0 and seen.last_seven is None and seen.error_year is None
 
 
 def test_without_a_forecast_for_tomorrow_there_is_no_conclusion():
@@ -122,6 +122,13 @@ def test_without_a_forecast_for_tomorrow_there_is_no_conclusion():
     late = say(days(60, above=9), today="2019-01-01")
     assert (late.conclusion, late.missing, late.forecast) == (rel.NONE, "forecast", 80.0)
     assert say(days(60), today="2018-12-31").conclusion == rel.USABLE
+
+
+@pytest.mark.parametrize(("target", "monday"), [("2018-12-31", "2018-12-24"), ("2019-01-03", "2018-12-24"), ("2019-01-06", "2018-12-24"), ("2019-01-07", "2018-12-31")])
+def test_last_week_is_the_calendar_week_that_holds_the_same_weekday(target, monday):
+    """Monday to Sunday, whatever the forecast day; on a Monday it is also the last 7 days."""
+    target, monday = pd.Timestamp(target), pd.Timestamp(monday)
+    assert rel.last_monday(target) == monday and monday <= target - 7 * rel.DAY <= monday + 6 * rel.DAY
 
 
 # ---------------------------------------------------------------- days without a real number
@@ -135,7 +142,7 @@ def test_a_missing_day_is_not_scored_and_the_window_goes_one_day_further_back():
     assert say(empty) == seen  # no row and a row without a number are the same
 
 
-@pytest.mark.parametrize(("gone", "field"), [("2018-12-25", "last_week"), ("2018-12-18", "week_before"), ("2018-12-24", "same_weekday")])
+@pytest.mark.parametrize(("gone", "field"), [("2018-12-25", "last_seven"), ("2018-12-24", "last_week"), ("2018-12-24", "same_weekday")])
 def test_the_recent_demand_is_not_filled(gone, field):
     full, seen = say(days(60)), say(without(days(60), gone))
     assert getattr(full, field) is not None and getattr(seen, field) is None
@@ -177,8 +184,8 @@ DAILY = Path("/home/ubuntu/thesis-runs/trial_49_54/whole/daily_scores.csv")
 
 @pytest.mark.skipif(not DAILY.exists(), reason="the daily table of the 2018 trial is only on the machine that ran it")
 @pytest.mark.parametrize(("day", "numbers", "history", "counts", "conclusion"), [
-    ("2018-10-15", (58, 41, 79, 12.5), (66, 55, 60), (22, 3, 3), rel.USABLE),
-    ("2018-12-31", (79, 56, 98, 13.8), (84, 116, 89), (19, 8, 1), rel.CHECK),
+    ("2018-10-15", (58, 41, 79, 12.5), (66, 66, 60), (22, 3, 3), rel.USABLE),
+    ("2018-12-31", (79, 56, 98, 13.8), (84, 84, 89), (19, 8, 1), rel.CHECK),
 ])
 def test_the_numbers_of_2018(day, numbers, history, counts, conclusion):
     b = pd.read_csv(DAILY, parse_dates=["date"]).query("policy == 'B'")
@@ -186,6 +193,6 @@ def test_the_numbers_of_2018(day, numbers, history, counts, conclusion):
     latest = rows[rows["date"] == day].iloc[0].to_dict() | {"target_date": day}
     seen = say(rows, latest)
     assert (round(seen.forecast), round(seen.lower), round(seen.upper), round(seen.error, 1)) == numbers
-    assert (round(seen.last_week), round(seen.week_before), round(seen.same_weekday)) == history
+    assert (round(seen.last_seven), round(seen.last_week), round(seen.same_weekday)) == history
     assert (seen.inside, seen.above, seen.below) == counts
     assert seen.conclusion == conclusion and seen.error_year < seen.average_error_year

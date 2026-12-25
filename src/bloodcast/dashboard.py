@@ -128,7 +128,7 @@ def card(seen: rel.Reliability, mode: str = "light") -> str:
     """The page itself. Every value is a number or a date, so nothing from the store can become markup."""
     colours = ";".join(f"--{name}:{value}" for name, value in COLOURS[mode].items())
     warned, day, n = bool(seen.warnings), seen.target, len(seen.days)
-    weekday = WEEKDAYS[day.day_of_week]
+    weekday, monday = WEEKDAYS[day.day_of_week], rel.last_monday(day)
     sign = '<span class="sign" role="img" aria-label="Cảnh báo"></span>' if warned else ""
     error = "chưa có" if seen.error is None else f"{_decimal(seen.error)} <span>{UNIT}</span>"
     return f"""<style>{STYLE}</style><div class="bc" style="{colours}">
@@ -136,7 +136,7 @@ def card(seen: rel.Reliability, mode: str = "light") -> str:
 <div class="f{' warning' if warned else ''}"><div class="l">Dự báo nhu cầu</div><div class="n">{sign}{seen.forecast:.0f} <span>{UNIT}</span></div><div class="x"><b>{CONCLUSION[seen.conclusion]}</b>{reason(seen)}</div></div>
 <div><div class="l">Sai số trung bình</div><div class="n">{error}</div><div class="x">{f'{n} ngày gần nhất' if n else '&nbsp;'}</div></div>
 <div><div class="l">Có thể thấp đến – cao đến</div><div class="n">{seen.lower:.0f} – {seen.upper:.0f} <span>{UNIT}</span></div><div class="x">cho ngày {day:%d/%m}</div></div></div>
-<div class="h" role="heading" aria-level="3">Lịch sử nhu cầu gần nhất</div><div class="m"><div><b>{_bags(seen.last_week)}</b>Trung bình 7 ngày qua</div><div><b>{_bags(seen.week_before)}</b>Trung bình tuần trước <span class="w">({day - 14 * rel.DAY:%d/%m}–{day - 8 * rel.DAY:%d/%m})</span></div><div><b>{_bags(seen.same_weekday)}</b>{weekday} tuần trước ({day - 7 * rel.DAY:%d/%m})</div></div>
+<div class="h" role="heading" aria-level="3">Lịch sử nhu cầu gần nhất</div><div class="m"><div><b>{_bags(seen.last_seven)}</b>Trung bình 7 ngày qua</div><div><b>{_bags(seen.last_week)}</b>Trung bình tuần trước <span class="w">({monday:%d/%m}–{monday + 6 * rel.DAY:%d/%m})</span></div><div><b>{_bags(seen.same_weekday)}</b>{weekday} tuần trước ({day - 7 * rel.DAY:%d/%m})</div></div>
 {_strip(seen)}
 <div class="e">{against_the_average(seen)}</div></div>"""
 
