@@ -1,6 +1,6 @@
 # Giao thức rà soát phương pháp, trước khi khóa năm 2019
 
-**BẢN NHÁP 2, chưa khóa, chưa chạy phép thử nào.** Bản 1 đã được rà soát độc lập và sửa trước khi chạy. Bản này được khóa sau khi người làm khóa luận đồng ý. Chỉ dùng số liệu đến 31/12/2018. Làm **một lần**; sau đó phương pháp được giữ nguyên dù kết quả thế nào, rồi mới khóa và chạy năm 2019.
+**BẢN NHÁP 3, chưa khóa, chưa chạy phép thử nào.** Hai bản trước đã được rà soát độc lập và sửa trước khi chạy. Bản này được khóa sau khi người làm khóa luận đồng ý. Chỉ dùng số liệu đến 31/12/2018. Làm **một lần**; sau đó phương pháp được giữ nguyên dù kết quả thế nào, rồi mới khóa và chạy năm 2019.
 
 ## Vì sao cần vòng này
 
@@ -24,7 +24,9 @@
 
 Tính lại trên 2017, theo đúng hệ thống cuối cùng (shadow 28 ngày, mức thắng tối thiểu 0%): bảy mô hình khởi đầu; nhịp 1, 3, 7, 30, 90 ngày; mức cảnh báo 4 đến 8. "Không huấn luyện lại" và "không cảnh báo" chỉ là mốc so ở phần này; phần IV và III quyết định về chúng.
 
-**Quy tắc.** Một mức khác chỉ thay mức đang dùng khi đủ ba điều: tốt hơn rõ ràng trên 2017; tốt hơn rõ ràng khi gộp hai năm; và không cao điểm hơn trên 2018. Nếu nhiều mức cùng đủ thì lấy mức có pinball gộp thấp nhất **trong các mức đó**; bằng nhau thì theo thứ tự đã ghi. Mức cảnh báo phải từng mở một lần so từ mô hình khởi đầu trong ít nhất một năm, như quy tắc cũ. Không mức nào đủ thì giữ, và ghi:
+**Chọn lần lượt, mỗi lần chỉ đổi một thứ:** mô hình khởi đầu, ở nhịp 30 ngày như lúc chọn ban đầu; rồi nhịp, với mô hình đó; rồi mức cảnh báo, với nhịp đó và trung bình bảy mô hình khởi đầu. Mỗi lựa chọn được giữ cố định trước khi sang lựa chọn sau. Hai năm dùng cùng thiết lập. Mô hình và nhịp được so bằng pinball trước khi chỉnh khoảng, mức cảnh báo bằng pinball sau khi chỉnh, như các phép thử cũ.
+
+**Quy tắc.** Một mức khác chỉ thay mức đang dùng khi đủ ba điều: tốt hơn rõ ràng trên 2017; tốt hơn rõ ràng khi gộp hai năm; và pinball trên 2018 không cao hơn mức đang dùng. Nếu nhiều mức cùng đủ thì lấy mức có pinball gộp thấp nhất **trong các mức đó**; bằng nhau thì theo thứ tự đã ghi. Mức cảnh báo phải từng mở một lần so từ mô hình khởi đầu trong ít nhất một năm, như quy tắc cũ. Không mức nào đủ thì giữ, và ghi:
 
 - "đứng vững" nếu mức đang dùng không kém rõ mức nào trên 2017;
 - "không ổn định giữa hai năm" nếu có mức tốt hơn rõ trên 2017 nhưng không đủ ba điều.
@@ -33,7 +35,9 @@ Tính lại trên 2017, theo đúng hệ thống cuối cùng (shadow 28 ngày, 
 
 ## II. Có nên chặn một bản huấn luyện lại kém không?
 
-Ở mỗi mốc $T$: **bản cũ** học trước đó 90 ngày; **bản mới** học đến $T-1$; **bản thử** học đến $T-29$. Cửa sổ xét là $T-28$ đến $T-1$, và đầu vào của mỗi ngày chỉ gồm những gì biết trước ngày đó.
+Ở mỗi mốc $T$: **bản cũ** học trước đó 90 ngày; **bản mới** học đến $T-1$; **bản thử** học đến $T-29$. Cửa sổ xét là $T-28$ đến $T-1$, bằng cửa sổ giám sát và so mô hình đang dùng (trọn bốn tuần). Đầu vào của mỗi ngày chỉ gồm những gì biết trước ngày đó. Mọi dự báo và pinball ở phần này là **trước khi chỉnh khoảng**, để không lẫn tác dụng của bước chỉnh.
+
+Nếu phần I chọn nhịp ngắn hơn 90 ngày thì bản cũ học trước mốc đúng một nhịp. Khi đó, để so điểm, dùng dự báo mà hệ thống **đã thật sự đưa ra** trước mỗi ngày của cửa sổ, không dùng một bản đã học chính những ngày đó.
 
 | Cách | Giữ bản cũ và báo cho người khi | Cần thêm |
 |---|---|---|
@@ -49,10 +53,10 @@ G1 dùng bản thử vì chấm một mô hình trên những ngày nó đã h�
 **Các bản hỏng**, ở các mốc của 2018 và cả bảy mô hình:
 
 - *Nhóm mô hình:* đúng các lỗi của phép thử shadow (lệch mức ±2,5; ±5; ±10; ±20; ±40%; khoảng thu một nửa), áp cho cả bản thử và bản mới.
-- *Nhóm dữ liệu:* 28 ngày trước mốc bị ghi ×0,5 hoặc ×2. Đây là lỗi nhân tạo, không mô phỏng một sự cố đã gặp. Chúng đi qua bước kiểm tra dữ liệu trước; ngày nào bị chặn ở đó thì được sửa và báo riêng, không tính là công của cổng. Cổng chỉ thấy số sai còn lại. Sau mốc $T$ số trong tệp đã đúng trở lại, nên phép đo chỉ tính phần thiệt hại do mô hình **đã học** số sai.
+- *Nhóm dữ liệu:* 28 ngày trước mốc bị ghi ×0,5 hoặc ×2. Đây là lỗi nhân tạo, không mô phỏng một sự cố đã gặp. Chúng đi qua bước kiểm tra dữ liệu trước; ngày nào bị chặn ở đó thì được sửa và báo riêng, không tính là công của cổng. Cổng chỉ thấy số sai còn lại. Sau quyết định ở mốc $T$, cả số cũ trong tệp cũng được sửa đúng, nên biến trễ của những ngày sau là đúng và phép đo chỉ tính phần thiệt hại do mô hình **đã học** số sai.
 - *Lỗi chỉ có khi phục vụ* (dữ liệu trễ một ngày, quên cộng mức nền): báo riêng, không dùng để chọn, vì cả ba cổng đều không nhìn thấy.
 
-**Đo gì.** Sau quyết định của cổng, một bản được dùng: bản mới nếu qua, bản cũ nếu bị chặn. Đo pinball của **bản được dùng** trong 28 ngày sau mốc. Cách này không cần định nghĩa thế nào là bản "kém", và chặn một bản hỏng nhưng vẫn tốt hơn bản cũ thì bị tính là có hại. Dùng 28 ngày để đủ 43 mốc và ít trùng ngày; 90 ngày được báo kèm với 36 mốc còn đủ ngày. Bootstrap theo khối 8 mốc, vì mỗi mốc dùng 28 ngày trước và 28 ngày sau.
+**Đo gì.** Sau quyết định của cổng, một bản được dùng: bản mới nếu qua, bản cũ nếu bị chặn. Đo pinball của **bản được dùng** trong 28 ngày sau mốc, hoặc đến lần huấn luyện lại kế tiếp nếu lần đó đến sớm hơn. Cách này không cần định nghĩa thế nào là bản "kém", và chặn một bản hỏng nhưng vẫn tốt hơn bản cũ thì bị tính là có hại. Dùng 28 ngày để đủ 43 mốc và ít trùng ngày; 90 ngày được báo kèm với 36 mốc còn đủ ngày. Bootstrap theo khối 8 mốc, vì mỗi mốc dùng 28 ngày trước và 28 ngày sau.
 
 **Quy tắc.** Xét riêng từng nhóm lỗi, mọi loại lỗi trong nhóm có trọng số bằng nhau. Một cổng **đạt ở một nhóm** khi:
 
@@ -63,7 +67,7 @@ Một cổng **được dùng** khi đạt ở ít nhất một nhóm, không k�
 
 Nếu nhiều cổng được dùng thì lấy cổng đạt ở nhiều nhóm hơn; bằng nhau thì theo thứ tự ít việc nhất: G2, G1, G3. Cổng được chọn **thay** quyết định "chỉ ghi điểm, không chặn" (thay đổi 51). Không có cổng nào thì giữ quyết định đó.
 
-**Nếu có cổng:** nó áp cho mọi lần huấn luyện lại theo lịch của mọi mô hình, kể cả mô hình trong shadow và bảy mô hình khi đem so. Bản bị chặn không xuất hiện lại; bản được chấp nhận gần nhất được giữ đến lần theo lịch kế tiếp. Vòng lặp và bản phát lại phải cho cùng lịch sử này. Dự báo không hợp lệ vẫn theo thay đổi 40.
+**Nếu có cổng:** mức cho phép đã dùng cả năm 2017, nên cổng chỉ được bật khi chạy lại **2018** (và 2019). Mọi lần chạy 2017 ở phần III và IV dùng G0, và báo cáo phải nói rằng số gộp hai năm khi đó gồm hai cấu hình hơi khác nhau. Cổng áp cho mọi lần huấn luyện lại theo lịch của mọi mô hình, kể cả mô hình trong shadow và bảy mô hình khi đem so. Bản bị chặn không xuất hiện lại; bản được chấp nhận gần nhất được giữ đến lần theo lịch kế tiếp. Vòng lặp và bản phát lại phải cho cùng lịch sử này. Dự báo không hợp lệ vẫn theo thay đổi 40.
 
 **Đã biết:** số nhập nhầm nhỏ (4 thành 40) lọt qua bước kiểm tra và được học, nhưng ảnh hưởng rất nhỏ: tổng độ lệch 91 túi trên 319 dự báo. **Dự đoán:** cổng không bắt được lỗi này, và cũng không cần.
 
@@ -71,21 +75,22 @@ Nếu nhiều cổng được dùng thì lấy cổng đạt ở nhiều nhóm h
 
 Trong hai năm, cảnh báo chỉ mở 16 lần vào 8 ngày khác nhau, quá ít để kết luận. Vì vậy đưa vào một thay đổi đã biết: lấy nhu cầu **thật** và nhân mọi ngày từ mốc $T$ trở đi với cùng một tỷ lệ. Đây là **số liệu thật đã được nhóm sửa, không phải diễn biến đã xảy ra**, và báo cáo phải gọi đúng như vậy.
 
-- **Độ lớn dùng để quyết định:** với mọi ranh giới giữa hai cửa sổ 28 ngày liền nhau từ 01/01/2017 đến 31/12/2018 (được vắt qua năm), lấy trung bình sau chia trung bình trước. Mức tăng là tỷ lệ lớn nhất, mức giảm là tỷ lệ nhỏ nhất, không làm tròn. Hai mức này chỉ dùng để thử, hệ thống không biết chúng.
+- **Độ lớn dùng để quyết định:** với mọi ranh giới giữa hai cửa sổ 28 ngày liền nhau từ 01/01/2017 đến 31/12/2018 (được vắt qua năm), lấy trung bình sau chia trung bình trước; bỏ ranh giới có ngày không có số thật hoặc trung bình trước bằng 0. Mức tăng là tỷ lệ lớn nhất, mức giảm là tỷ lệ nhỏ nhất, không làm tròn. Hai mức này chỉ dùng để thử, hệ thống không biết chúng.
 - Báo thêm ±10, ±20, ±40% (các mức đã dùng trong phép thử shadow) để thấy hệ thống bắt đầu phản ứng từ đâu.
 - 36 mốc mỗi năm còn đủ 90 ngày trong năm. Bảy mô hình khởi đầu, lấy trung bình; kết quả của mô hình khởi đầu thật luôn được báo cạnh số trung bình. Trước mốc, mọi chính sách giữ đúng trạng thái của nó; sau mốc, biến trễ, huấn luyện lại, chỉnh khoảng và cổng (nếu có) chạy trên chuỗi đã sửa. Bootstrap theo khối 13 mốc, vì mỗi mốc đo 90 ngày.
 
 **Cảnh báo phản ứng** nếu, ở mức tăng, tỷ lệ mốc có cảnh báo **chuyển từ đóng sang mở** trong 56 ngày sau mốc (hai cửa sổ 28 ngày) cao hơn rõ ràng so với cùng mốc khi không sửa. Mốc đang có cảnh báo hoặc shadow được báo riêng.
 
-**C có ích** nếu phần C hơn B trong 90 ngày sau mốc, trừ đi phần C hơn B ở cùng mốc khi không sửa, lớn hơn 0 rõ ràng. Phải trừ, vì C có thể đã đổi mô hình từ trước mà không liên quan đến thay đổi.
+**C có ích** nếu đủ hai điều, trong 90 ngày sau mốc: (1) khi có thay đổi, pinball của C thấp hơn B rõ ràng; (2) phần C hơn B đó, trừ đi phần C hơn B ở cùng mốc khi không sửa, lớn hơn 0 rõ ràng. Chỉ có (1) thì C có thể hơn nhờ một lần đổi mô hình từ trước. Chỉ có (2) thì C có thể vẫn kém B. Báo kèm số mốc có đổi mô hình **sau** thay đổi; nếu không có mốc nào thì không được nói việc đổi mô hình có ích.
 
 | Phản ứng | Có ích | Kết luận về C |
 |---|---|---|
 | có | có | đạt |
-| có | không | cảnh báo phát hiện được thay đổi, chưa thấy lợi ích của việc tự đổi mô hình |
-| không | bất kỳ | chưa thấy cảnh báo phản ứng với thay đổi nhu cầu |
+| có | chưa đủ bằng chứng, hoặc không có khác biệt | cảnh báo phát hiện được thay đổi, chưa thấy lợi ích của việc tự đổi mô hình |
+| có | C kém B rõ ràng khi có thay đổi | cảnh báo phát hiện được thay đổi, nhưng việc tự đổi mô hình **có hại** |
+| không | bất kỳ | chưa thấy cảnh báo phản ứng với thay đổi nhu cầu; kết quả so C với B vẫn được báo |
 
-**Huấn luyện lại có ích khi nhu cầu thay đổi** nếu phần S3 hơn S2 (phần IV), tính theo cùng cách trừ, trung bình của mức tăng và mức giảm, lớn hơn 0 rõ ràng. Hai mức có trọng số bằng nhau vì không có căn cứ để coi hướng nào hay xảy ra hơn. Với C, nhu cầu giảm chỉ được báo kèm, vì cảnh báo chỉ đếm ngày vượt cận trên.
+**Huấn luyện lại có ích khi nhu cầu thay đổi** nếu S3 so với S2 (phần IV) đạt cùng hai điều (1) và (2), tính trên trung bình của mức tăng và mức giảm. Hai mức có trọng số bằng nhau vì không có căn cứ để coi hướng nào hay xảy ra hơn. Với C, nhu cầu giảm chỉ được báo kèm, vì cảnh báo chỉ đếm ngày vượt cận trên.
 
 Báo kèm: số ngày đến lần huấn luyện lại đầu tiên có dữ liệu sau thay đổi, số ngày dùng mô hình mới, và số mốc **không có cơ hội** phản ứng trong 90 ngày. Không thấy lợi ích ở những mốc này không phải là lỗi của việc cập nhật.
 
@@ -105,7 +110,7 @@ Thêm từng phần một, mỗi bậc chỉ khác bậc trước đúng một p
 
 Lỗi được đưa vào ngày 15 mỗi tháng của 2018, như bản chạy thử. Sự cố ngắt được báo riêng, không tính cho phần kiểm tra dữ liệu. Thiếu một phần kết quả thì phần đó không được ghi là đạt.
 
-**Cấu hình khuyên dùng** là bậc **cao nhất** mà phần thêm vào của chính nó đạt. Các bậc dưới nó được giữ, kể cả phần chưa thấy lợi ích, vì bậc đó chỉ được thử cùng chúng; báo cáo phải nêu rõ phần nào chưa thấy lợi ích. Như vậy cấu hình khuyên dùng luôn là một cấu hình đã chạy thật. A, B, C giữ nguyên định nghĩa để trả lời câu hỏi của khóa luận.
+**Cấu hình khuyên dùng** là bậc **cao nhất** mà phần thêm vào của chính nó đạt. Các bậc dưới nó được giữ, kể cả phần chưa thấy lợi ích, vì bậc đó chỉ được thử cùng chúng; báo cáo phải nêu rõ phần nào chưa thấy lợi ích. Không phần nào đạt thì khuyên dùng S0, tức A. Như vậy cấu hình khuyên dùng luôn là một cấu hình đã chạy thật. A, B, C giữ nguyên định nghĩa để trả lời câu hỏi của khóa luận.
 
 **Đã biết:**
 
@@ -117,4 +122,4 @@ Lỗi được đưa vào ngày 15 mỗi tháng của 2018, như bản chạy th
 
 1. Ghi kết quả và các thay đổi vào [giao thức 2019](giao-thuc-2019-v2.md), rồi giữ nguyên phương pháp. Ý tưởng mới được ghi vào hướng phát triển.
 2. Chạy lại bản thử 2018: với thiết lập cũ, kết quả phải trùng bản đã lưu; với thiết lập mới, vòng lặp phải trùng bản phát lại. Sau đó khóa giao thức và chạy 2019 một lần, gồm A, B, C và thêm S1, S2.
-3. Năm 2019 kiểm tra cấu hình đã khuyên bằng đúng các phép so ở phần IV, trừ phần III; không dùng để chọn lại. Nếu 2019 cho kết quả ngược thì báo đúng như vậy.
+3. Năm 2019 báo từng cặp bậc liền nhau với cùng chỉ số và cùng nghĩa của "rõ ràng", chỉ trên nhu cầu đã xảy ra và chỉ trên một năm đó. Không lặp lại điều kiện hai năm và phép nhân nhu cầu. Cấu hình đã khuyên không đổi và không được chọn lại. Nếu 2019 cho kết quả ngược thì báo đúng như vậy.
