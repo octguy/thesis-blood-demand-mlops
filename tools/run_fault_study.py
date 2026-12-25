@@ -64,6 +64,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import hashlib
+import itertools
 import json
 import multiprocessing
 import os
@@ -1342,6 +1343,9 @@ def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: d
     def open_cases(name, day):
         return any(finished(case_file(out, day, name, fault), identity_of(identity, name, fault, day), s, feed) is None for fault in (*FAULTS, OUTAGE))
 
+    for name, day, fault in itertools.product(s["policies"], days, (*FAULTS, OUTAGE)):  # an earlier session may have stopped between a case and the ledger
+        if finished(path := case_file(out, day, name, fault), identity_of(identity, name, fault, day), s, feed) is not None:
+            nightly.note_once(out, kind_of(day_of_month), s["year"], part=path.relative_to(out).as_posix(), sha256=hashlib.sha256(path.read_bytes()).hexdigest())
     for name, kind in s["policies"].items():
         if not any(open_cases(name, day) for day in days):
             continue

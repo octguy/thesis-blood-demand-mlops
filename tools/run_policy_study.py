@@ -31,6 +31,7 @@ import hashlib
 import json
 import os
 import platform
+import sqlite3
 import sys
 import time
 from datetime import UTC, datetime
@@ -302,6 +303,8 @@ def run_policy(config: Path, s: dict) -> None:
         evening(config.parent, s, pd.Timestamp(ops["simulation"]["start"]))
     done = begin(config)["last_run_day"]
     refuse_invalid_refit(config)  # one that ended an earlier session: no further night may follow it
+    if done:  # an earlier session may have stopped between its last night and the ledger
+        note_once(config.parents[2], KIND, s["year"], part=ops["store_name"], last_night=done)
     begins, ends = (pd.Timestamp(ops["simulation"][k]) for k in ("start", "end"))
     for day in pd.date_range(begins if done is None else pd.Timestamp(done) + pd.Timedelta(days=1), ends):
         evening(config.parent, s, day)
@@ -320,6 +323,9 @@ def query(config: Path, sql: str) -> list[dict]:
     path = config.parent / f"{read(config)['store_name']}.db"
     if not path.exists():
         return []
+    if path.with_name(f"{path.name}-journal").exists():  # stopped inside a transaction: only a connection that may write can undo it
+        with contextlib.closing(sqlite3.connect(path)) as con:
+            con.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()
     store = Store(path, readonly=True)
     try:
         return store.query(sql)
@@ -676,7 +682,7 @@ KIND, SEAL, SESSIONS = "policy study", "seal.json", "sessions.log"
 def digests(folder: Path) -> dict[str, str]:
     """The SHA-256 of every file of a study, except the seal itself and the times of its sessions."""
     return {name: hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(folder.rglob("*"))
-            if path.is_file() and (name := path.relative_to(folder).as_posix()) not in (SEAL, SESSIONS)}
+            if path.is_file() and (name := path.relative_to(folder).as_posix()) not in (SEAL, f"{SEAL}.part", SESSIONS)}
 
 
 def seal_digest(folder: Path) -> str:
@@ -723,15 +729,19 @@ def ledger() -> Path:
 
 
 def ledger_lines() -> list[dict]:
-    return [json.loads(line) for line in ledger().read_text(encoding="utf-8").splitlines()] if ledger().exists() else []
+    """Every whole line. The last one is not whole when the machine stopped while it was written."""
+    return [json.loads(line) for line in ledger().read_bytes().split(b"\n")[:-1]] if ledger().exists() else []
 
 
 @contextlib.contextmanager
 def the_ledger():
     """Its lines, and a function that adds one. Nobody else writes meanwhile."""
-    with open(ledger(), "a+", encoding="utf-8") as book:
+    with open(ledger(), "ab") as book:
         fcntl.flock(book, fcntl.LOCK_EX)
-        yield ledger_lines(), lambda **line: book.write(json.dumps({"time": datetime.now(UTC).isoformat(timespec="seconds"), **line}, ensure_ascii=False) + "\n")
+        book.truncate(ledger().read_bytes().rfind(b"\n") + 1)  # the start of a line that was never finished
+        yield ledger_lines(), lambda **line: book.write(json.dumps({"time": datetime.now(UTC).isoformat(timespec="seconds"), **line}, ensure_ascii=False).encode() + b"\n")
+        book.flush()
+        os.fsync(book.fileno())
 
 
 def note(out: Path, kind: str, year: int, event: str, **more) -> None:
@@ -739,6 +749,12 @@ def note(out: Path, kind: str, year: int, event: str, **more) -> None:
     if locked(year):
         with the_ledger() as (_, add):
             add(event=event, study=kind, year=year, folder=str(out), **more)
+
+
+def note_once(out: Path, kind: str, year: int, **what) -> None:
+    """Progress that an earlier session made and had no time to note."""
+    if locked(year) and not any(r["folder"] == str(out) and what.items() <= r.items() for r in ledger_lines()):
+        note(out, kind, year, "progress", **what)
 
 
 def lost_parts(out: Path, lines: list[dict]) -> str:

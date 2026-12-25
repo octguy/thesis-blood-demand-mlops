@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -308,6 +309,10 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     with pytest.raises(SystemExit, match="its seal is gone"):
         begin()
     (out.parent / "seal").rename(out / tool.SEAL)
+    # Stopped while the seal was written: the half of it is no part of the next one.
+    (out / f"{tool.SEAL}.part").write_text("{")
+    assert tool.digests(out) == sealed
+    (out / f"{tool.SEAL}.part").unlink()
     # Stopped between the seal and the ledger: the next start only adds the line.
     tool.ledger().write_text("".join(ledger.decode().splitlines(True)[:-1]))
     with pytest.raises(SystemExit, match="ledger does not know it"):
@@ -466,6 +471,42 @@ def test_each_start_of_a_locked_year_is_in_the_ledger(tmp_path, monkeypatch):
     lines = [json.loads(x) for x in (tmp_path / "ledger.jsonl").read_text().splitlines()]
     assert [(Path(x["folder"]).name, x["going_on"], x["reason"]) for x in lines] == [("one", False, None), ("one", True, None), ("two", False, "the machine lost its disk"), ("faults", False, None)]
     assert all((x["commit"], x["data_dvc_md5"], x["data_sha256"], x["packages"]["numpy"]) == ("abc", "d", "s", np.__version__) and x["time"] and x["python"] for x in lines)
+
+
+def test_a_night_that_was_stopped_inside_its_transaction_is_undone_before_it_is_read(tmp_path):
+    """The machine goes down with half a transaction in the file: SQLite must undo it, which a reader alone cannot."""
+    from bloodcast.ops.store import Store
+
+    config, db = tmp_path / "ops.yaml", tmp_path / "A.db"
+    config.write_text("store_name: A")
+    store = Store(db)
+    store.conn.execute("INSERT INTO state (key, value) VALUES ('last_run_day', '\"2018-01-02\"')")
+    store.conn.commit()
+    store.conn.close()
+    code = ("import os, sqlite3, sys; con = sqlite3.connect(sys.argv[1]); con.execute('PRAGMA cache_size = 1'); con.execute('CREATE TABLE more (x)'); "
+            "con.executemany('INSERT INTO more VALUES (?)', [('y' * 4000,)] * 200); os._exit(1)")
+    subprocess.run([sys.executable, "-c", code, str(db)])
+    assert (tmp_path / "A.db-journal").exists()
+    assert tool.store_state(config) == {"last_run_day": "2018-01-02"} and not (tmp_path / "A.db-journal").exists()
+
+
+def test_a_ledger_line_that_was_not_finished_is_dropped_and_what_it_said_is_noted_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(tool, "ledger", lambda: tmp_path / "ledger.jsonl")
+    monkeypatch.setattr(tool, "locked", lambda year: True)
+    out, kind = tmp_path / "o", "fault study, day 15"
+    go = lambda: tool.start(out, {"commit": "a"}, kind, 2019, PLAN, None)  # noqa: E731
+    assert go() is False
+    before = tool.ledger().read_bytes()
+    tool.note(out, kind, 2019, "progress", part="B", last_night="2019-01-01")
+    line = tool.ledger().read_bytes()[len(before):]
+    for cut in (1, len(line) // 2, len(line) - 1):
+        tool.ledger().write_bytes(before + line[:cut])
+        assert len(tool.ledger_lines()) == 1
+        for _ in range(2):
+            tool.note_once(out, kind, 2019, part="B", last_night="2019-01-01")
+        assert [r.get("last_night") for r in tool.ledger_lines()] == [None, "2019-01-01"]
+    tool.ledger().write_bytes(before + b'{"half')
+    assert go() is False and [r["going_on"] for r in tool.ledger_lines()] == [False, True]
 
 
 def test_a_finished_part_that_was_changed_or_a_new_beginning(tmp_path, monkeypatch):

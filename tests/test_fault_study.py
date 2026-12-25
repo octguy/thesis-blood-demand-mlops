@@ -1001,3 +1001,19 @@ def test_a_policy_study_without_one_of_its_tables_is_not_finished(ran, tmp_path,
     (tmp_path / f"{lost}.csv").unlink()
     with pytest.raises(SystemExit, match="not a finished policy study"):
         tool.finished_study(tmp_path)
+
+
+def test_a_case_that_an_earlier_session_did_not_note_is_noted_when_the_study_goes_on(tmp_path, monkeypatch):
+    monkeypatch.setattr(nightly, "ledger", lambda: tmp_path / "ledger.jsonl")
+    monkeypatch.setattr(nightly, "locked", lambda year: True)
+    for name, answer in {"Feed": None, "fault_days": [FAULT_DAY], "content_hash": "same", "finished": [], "tables": None, "evidence": None}.items():
+        monkeypatch.setattr(tool, name, lambda *a, answer=answer: answer)
+    monkeypatch.setattr(nightly, "finish", lambda *a: None)
+    out, s = tmp_path / "o", {"year": 2019, "policies": {"A": "once", "B": "schedule"}}
+    paths = [tool.case_file(out, FAULT_DAY, name, fault) for name in s["policies"] for fault in (*tool.FAULTS, tool.OUTAGE)]
+    for path in paths:
+        nightly.write(path, path.name)
+    for _ in range(2):  # the second time there is nothing to add
+        tool.run_study(out, tmp_path, s, FAULT_DAY.day, IDENTITY)
+        assert {out / r["part"]: r["sha256"] for r in nightly.ledger_lines()} == {p: nightly.hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
+        assert len(nightly.ledger_lines()) == len(paths)
