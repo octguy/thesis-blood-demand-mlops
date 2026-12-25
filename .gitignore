@@ -59,4 +59,4 @@ docs/references/*.pdf
 *.tfstate.*
 *.tfvars
 *.tfplan
-infra/aws/replay.settings
+*.settings

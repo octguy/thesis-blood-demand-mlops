@@ -1,8 +1,8 @@
 # Kế hoạch AWS: chạy trên Amazon ECS
 
-**Trạng thái (25/12/2026): đã chọn ECS, chưa triển khai.** Bản nháp Terraform cho phương án A nằm ở [infra/ecs](../infra/ecs/README.md): mới kiểm tra offline, chưa `plan`, chưa `apply`. Mã Terraform ở [infra/aws](../infra/aws/README.md) là bản nháp cho **một máy EC2 chạy Docker Compose**: không đúng hướng này, không `apply`.
+**Trạng thái (25/12/2026): đã chọn ECS, chưa triển khai.** Mã Terraform nằm ở [infra/ecs](../infra/ecs/README.md): mới kiểm tra offline, chưa `plan`, chưa `apply`.
 
-Mới chốt một điều: dùng ECS. Các lựa chọn còn lại nằm ở [Quyết định còn mở](#quyết-định-còn-mở); phần nào ghi "đề xuất" là chưa được duyệt. Thứ tự làm: [Lộ trình](#lộ-trình).
+Những gì đã chốt và còn thiếu: [Quyết định](#quyết-định). Thứ tự làm: [Lộ trình](#lộ-trình).
 
 | Thuật ngữ | Nghĩa |
 |---|---|
@@ -12,7 +12,7 @@ Mới chốt một điều: dùng ECS. Các lựa chọn còn lại nằm ở [Q
 | Launch type | Nơi task chạy: Fargate (AWS lo máy chủ) hoặc EC2 (mình có máy trong cluster) |
 | Task role / Execution role | Quyền của ứng dụng trong container / quyền để ECS kéo image, đọc secret, ghi log |
 
-"ECS trên EC2" vẫn là ECS: ECS điều phối container trên máy EC2 thuộc cluster. Bản nháp cũ ở `infra/aws` không dùng ECS ở bất kỳ phần nào.
+"ECS trên EC2" vẫn là ECS: ECS điều phối container trên máy EC2 thuộc cluster.
 
 ## Phạm vi
 
@@ -36,7 +36,7 @@ Sai một giả định thì xem lại các bảng bên dưới.
 | VPC, subnet, security group | Mạng cho task hoặc cho máy trong cluster |
 | IAM | Quyền triển khai và các role mà phương án cần: execution role (kéo image riêng tư, đọc secret, ghi `awslogs`), role của máy nếu dùng EC2, task role nếu container gọi API của AWS |
 
-**Phụ thuộc lựa chọn, chưa chốt**
+**Phụ thuộc lựa chọn** (đã chốt cái nào: xem [Quyết định](#quyết-định))
 
 | Nhu cầu | Các lựa chọn | Điều kiện và phụ thuộc |
 |---|---|---|
@@ -58,7 +58,28 @@ Nguồn AWS: [1] [image từ registry ngoài AWS](https://docs.aws.amazon.com/Am
 2. **EBS do ECS gắn không giữ dữ liệu cho service.** Mỗi task gắn được tối đa một volume, phải là volume mới, và volume của task thuộc service luôn bị xóa khi task dừng ([tài liệu AWS](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ebs-volumes.html)). Thay task là mất lịch sử nếu không khôi phục từ bản sao lưu.
 3. **Không chạy hai bản cùng lúc.** Khi cập nhật phải dừng task cũ rồi mới chạy task mới, nếu không sẽ có hai `scheduler` cùng ghi.
 
-## Quyết định còn mở
+## Quyết định
+
+**Đã chốt ngày 25/12/2026:**
+
+| Việc | Chọn |
+|---|---|
+| Nơi chạy và trạng thái | Phương án A: ECS trên một máy EC2, SQLite trên EBS |
+| Người xem | Chỉ nhóm, chuyển tiếp cổng qua SSM. Không có cổng vào và không có URL công khai cho dashboard; không ALB |
+| Đường ra | IP công khai của máy và internet gateway, **chỉ để đi ra** (cổng 443). Không NAT. Không có đường ra thì SSM, ECS, ECR, S3 đều ngừng: [mục Mạng](../infra/ecs/README.md#mạng) |
+| Registry, nhật ký | Theo cấu hình đã viết: ECR; CloudWatch Logs giữ 7 ngày |
+| Bản sao lưu | S3 giữ mỗi bản 90 ngày, **không phải mãi mãi**. Trước khi dọn phải có một bản ngoài AWS đã khôi phục thử: [cách làm](../infra/ecs/README.md#8-giữ-bản-cuối-trước-khi-dọn) |
+| Triển khai | Lần đầu bằng tay; CD chỉ tích hợp sau khi bản trên AWS đã chạy và đạt kiểm chứng |
+| Bản nháp EC2/Compose cũ | Đã bỏ khỏi cây mã để không `apply` nhầm. Xem lại: `git show 9cf1361:infra/aws/main.tf` |
+
+**Còn thiếu, phải có trước khi `apply`:**
+
+- Email nhận cảnh báo. Để trống thì `plan` dừng.
+- Ngày báo cáo, để tính ngày dọn (đề xuất: rà lại 14 ngày sau báo cáo; không tự động xóa).
+- Loại gói và credit còn lại của tài khoản. Gói Free hết hạn thì mất cả dữ liệu trên S3, dù chưa tới 90 ngày.
+- Ai duyệt `apply`, ai giữ quyền vận hành.
+
+Các mục dưới ghi lại những phương án đã cân nhắc.
 
 ### 1. Launch type và nơi lưu trạng thái (phải chọn cùng nhau)
 
@@ -68,20 +89,18 @@ Nguồn AWS: [1] [image từ registry ngoài AWS](https://docs.aws.amazon.com/Am
 | **B. Fargate**, mọi container trong một task, EBS của task | Không quản lý máy chủ; giữ nguyên SQLite | Mỗi lần thay task phải khôi phục từ bản sao lưu; cả hệ thống dừng và chạy cùng nhau |
 | **C. Fargate**, nhiều service, MLflow và Prefect trên RDS, artifact trên kho dùng chung như S3 | Tách được service, đúng kiểu cloud nhất | Kho vận hành vẫn là SQLite: phải viết lại `ops/store.py`, API và nguồn dữ liệu Grafana mới tách được; tốn RDS |
 
-Bản nháp trong `infra/ecs` theo phương án A, truy cập qua Systems Manager, image trên ECR, subnet công khai có IP công khai. Đây là **giả định của bản nháp**, chưa phải quyết định cuối.
-
-Đề xuất, **chưa duyệt**: A cho demo, vì không phải sửa kho dữ liệu sát hạn. C là hướng dài hạn.
+Đã chọn A cho demo, vì không phải sửa kho dữ liệu sát hạn. C là hướng dài hạn.
 
 ### 2. Truy cập
 
-- **Chỉ nhóm:** chuyển tiếp cổng qua Systems Manager. Trang web và MLflow vẫn dùng địa chỉ `127.0.0.1` như hiện nay.
+- **Chỉ nhóm (đã chọn):** chuyển tiếp cổng qua Systems Manager. Trang web và MLflow vẫn dùng địa chỉ `127.0.0.1` như hiện nay.
 - **Hội đồng có đường link:** ALB, HTTPS, tên miền và đăng nhập; chỉ mở dashboard. Prefect và MLflow không có đăng nhập nên không đưa ra ngoài. Cần sửa thêm các địa chỉ liên kết đang trỏ về `127.0.0.1`.
 
 ### 3. Đường ra internet
 
 | Cách | Tới được đâu |
 |---|---|
-| Subnet công khai, task hoặc máy có IP công khai | Mọi nơi; security group vẫn có thể chặn hết chiều vào |
+| Subnet công khai, máy có IP công khai (đã chọn) | Mọi nơi; security group chặn hết chiều vào |
 | Subnet riêng tư với NAT gateway | Mọi nơi [4] |
 | Subnet riêng tư chỉ với VPC endpoint | **Chỉ các dịch vụ AWS có endpoint đã tạo.** Không tới được GHCR, Docker Hub hay Zenodo |
 
@@ -93,28 +112,19 @@ VPC endpoint vì vậy không thay được NAT nói chung. Muốn bỏ NAT ở 
 
 Như vậy, giữ GHCR đồng nghĩa với cần IP công khai hoặc NAT.
 
-### 4. Các điểm khác
-
-- Registry: giữ GHCR hay chuyển sang ECR (kéo theo quyết định 3).
-- Nơi giữ log và bản sao lưu.
-- Loại gói, credit của tài khoản, ngày demo và ngày xóa.
-- Ai duyệt `apply`, ai giữ quyền vận hành.
-
-Đã chốt (25/12/2026): lần đầu triển khai bằng tay; CD qua GitHub Actions chỉ tích hợp sau khi bản trên AWS đã chạy và đạt kiểm chứng.
-
 ## Lộ trình
 
 Lộ trình theo phương án A. Mỗi giai đoạn chỉ bắt đầu khi điều kiện vào đã đủ. Lệnh cụ thể nằm ở [infra/ecs/README.md](../infra/ecs/README.md); ở đây chỉ có thứ tự và điều kiện.
 
 | # | Giai đoạn | Điều kiện vào | Làm gì | Xong khi |
 |---|---|---|---|---|
-| 0 | Chốt quyết định | | Trả lời các câu ở [Quyết định còn mở](#quyết-định-còn-mở); xem gói và credit trong Billing | Có người duyệt, ngày demo, ngày xóa |
-| 1 | Đưa mã ECS lên `main` | CI của `main` xanh | Mở PR cho phần ECS (không kèm CD), đóng PR #12; bật bảo vệ `main` nếu gói GitHub cho phép | PR được merge, CI trên `main` xanh |
+| 0 | Chốt quyết định | | Bổ sung phần còn thiếu ở [Quyết định](#quyết-định); xem gói và credit trong Billing | Có email, người duyệt, ngày báo cáo |
+| 1 | Đưa mã ECS lên `main` | CI của `main` xanh | Mở PR cho phần ECS (không kèm CD), merge bằng **merge commit**; PR #12 khi đó tự được ghi là đã merge; bật bảo vệ `main` nếu gói GitHub cho phép | PR được merge, CI trên `main` xanh |
 | 2 | Image | Giai đoạn 1; đăng nhập được GHCR và ECR | Lấy digest trong `release-app-<sha>`, chép sang ECR, so digest | Digest trên ECR trùng digest CI đã duyệt |
-| 3 | Hạ tầng, **chưa chạy ứng dụng** | Giai đoạn 0 và 2; có `session-manager-plugin`; `service_enabled = false` | `terraform plan`, duyệt, `apply`; bấm xác nhận email SNS; đưa gói phát hành lên S3; `bloodcast-host install` | Plan đúng 29 tạo mới, 0 sửa, 0 xóa; máy vào cluster; SSM mở được |
+| 3 | Hạ tầng, **chưa chạy ứng dụng** | Giai đoạn 0 và 2; có `session-manager-plugin`; `service_enabled = false` | `terraform plan`, duyệt, `apply`; bấm xác nhận email SNS; đưa gói phát hành lên S3; `bloodcast-host install` | Plan đúng 29 tạo mới, 0 sửa, 0 xóa; SSM báo `Online`; máy ra được mọi địa chỉ cần thiết; máy vào cluster |
 | 4 | Diễn tập 2018 | Giai đoạn 3 | Bật service, làm đủ [KIEM-CHUNG.md](../infra/ecs/KIEM-CHUNG.md) | `verify.py judge` trả mã 0 và xong phần kiểm tra tay |
 | 5 | Chạy 2019 | Giai đoạn 4; đã sao lưu | `run = "prod2019"`, `apply`, chờ khoảng 6 giờ | `flows submit verify` trả mã 0; `restore-check` đạt |
-| 6 | Demo, rồi tắt hoặc xóa | Giai đoạn 5 | Mở cổng cho người xem; sau demo tải bản sao lưu về, tắt máy hoặc `destroy` | Không còn tài nguyên tính tiền ngoài dự định |
+| 6 | Demo, rồi tắt hoặc xóa | Giai đoạn 5 | Chuyển tiếp cổng cho người xem. Sau báo cáo: giữ và khôi phục thử một bản ngoài AWS, tắt máy; rà sau 14 ngày rồi mới tự tay dọn | Bản ngoài AWS đã khôi phục thử; không còn khoản tính tiền ngoài dự định |
 | 7 | CD | Giai đoạn 5 đã ổn định | Tích hợp pipeline triển khai từ nhánh riêng, thử trước khi dùng | Một lượt xem trước và một lượt triển khai thành công |
 
 CD đứng cuối có chủ ý: pipeline chỉ cập nhật một service **đã chạy tốt**, nên không che được lỗi của lần dựng đầu tiên.
@@ -143,7 +153,7 @@ Phần đo được hoặc tính được; chưa gồm thời gian người thao
 
 Nên chạy xong giai đoạn 5 ít nhất một ngày trước demo. Không kịp thì demo bằng bản ở máy cá nhân và trình bày kết quả diễn tập.
 
-**Chi phí:** ước tính cho phương án A, kèm phần Free Tier, nằm ở [infra/ecs/README.md](../infra/ecs/README.md#chi-phí). Phương án B và C chưa ước tính. Con số trong `infra/aws/README.md` chỉ đúng cho bản nháp EC2.
+**Chi phí:** ước tính cho phương án A, kèm phần Free Tier, nằm ở [infra/ecs/README.md](../infra/ecs/README.md#chi-phí). Phương án B và C chưa ước tính.
 
 | Kịch bản (phương án A, Singapore, chưa thuế) | USD |
 |---|---:|
@@ -153,9 +163,3 @@ Nên chạy xong giai đoạn 5 ít nhất một ngày trước demo. Không k�
 | Tắt máy, giữ ổ đĩa, cả tháng | khoảng 5,6 |
 
 Giả định: một máy `m7i-flex.large`, 50 GB ổ đĩa, 3 GB trên ECR, 10 GB bản sao lưu, 1 GB nhật ký, lưu lượng ra internet bằng 0, không trừ credit. ALB, NAT, RDS không có trong các con số này.
-
-## Phần dùng lại được từ bản nháp EC2
-
-- Dùng lại ý tưởng: VPC không mở cổng vào, bucket S3 riêng tư, AWS Budgets; quyền kéo theo đúng một repository nếu chọn ECR.
-- Dùng lại giá trị cấu hình trong `replay.settings.example`: năm phát lại, tên kho, tốc độ.
-- Không dùng: `aws_instance`, `user-data.sh`, các bước cài đặt qua shell và `docker-compose.aws.yml`.

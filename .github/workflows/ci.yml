@@ -100,7 +100,7 @@ jobs:
       evidence: tests/test_verification_evidence.py
       nightly: tests/test_bundle.py tests/test_controls.py tests/test_daily.py
       demo: tests/test_demo_controls.py tests/test_demo_script.py tests/test_evaluate_production.py tests/test_extra_2018.py
-      infra: tests/test_aws_ecs.py tests/test_aws_replay.py tests/test_aws_verify.py # the only group with Terraform
+      infra: tests/test_aws_ecs.py tests/test_aws_verify.py # the only group with Terraform
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
