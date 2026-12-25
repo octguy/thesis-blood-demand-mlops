@@ -148,3 +148,14 @@ Lỗi được đưa vào ngày 15 mỗi tháng của 2018, như bản chạy th
     - C được ghi "chưa đủ bằng chứng" và không được khuyên dùng, dù III.a cho kết quả thế nào. III.a vẫn được chạy và báo.
     - Huấn luyện lại (S3) chỉ đạt theo điều kiện thứ nhất ở phần IV: pinball thấp hơn S2 rõ ràng khi gộp và cùng hướng ở cả hai năm. Điều kiện "có ích khi nhu cầu thay đổi" không dùng nữa.
     - Vì vậy cấu hình khuyên dùng cao nhất có thể là S3 (B). Báo cáo phải nêu rằng C không được khuyên dùng vì **thiếu dữ liệu để thử**, không phải vì đã chứng minh là không có ích.
+2. **25/12/2026, trước khi chạy phép thử nào: làm rõ các chỗ có thể hiểu hai cách,** sau khi mã được rà soát độc lập. Không quy tắc nào đổi.
+    - *"Rõ ràng"* cần cả hai: khoảng tin cậy nằm hẳn một phía của 0, và chênh lệch quan sát được cùng phía đó, như các giao thức trước. Nếu hai điều trái nhau thì ghi "chưa đủ bằng chứng".
+    - *Mức cảnh báo chưa từng mở lần so nào* không được chọn. Nếu nó tốt hơn rõ mức đang dùng trên 2017 thì vẫn ghi "không ổn định giữa hai năm", đúng theo câu chữ, kèm ghi chú rằng mức đó chưa từng mở, tức là giống như không có cảnh báo.
+    - *Bản cũ trong nhóm lỗi dữ liệu:* nếu nhịp ngắn hơn 28 ngày thì bản cũ cũng đã học một phần số sai. Bản bị giữ lại đó mới là bản được chấm điểm, không phải một bản cũ học số đúng.
+    - *Khoảng đo 90 ngày* (chỉ báo kèm) luôn là 90 ngày, dùng một bản cố định, kể cả khi nhịp ngắn hơn.
+    - *Đợt tăng 08/11/2017:* lần chạy 2017 kéo dài thêm hai ngày để đủ 56 ngày. Hai ngày này chỉ dùng ở III.a, không vào phép so theo năm nào.
+    - *Phần IV* chỉ dùng mô hình khởi đầu đang dùng, như phép thử chính sách. Hai kịch bản trả lời muộn được báo cạnh kết luận về S1, không đổi kết luận đó.
+    - *Số 0:* mẫu số bằng 0 ở bất kỳ lần lấy mẫu nào thì ghi "chưa đủ bằng chứng". Hai tỷ lệ bằng nhau ở mọi mốc thì ghi "không có khác biệt nào xảy ra".
+    - *"Chỉ dùng số liệu đến 31/12/2018"* nói về số liệu đưa vào đặc trưng, mô hình, điểm số và mức cho phép. Mã nhận dạng (hash) của tệp nguồn vẫn tính trên cả tệp.
+    - *Cổng, nếu được chọn,* lúc này mới có trong bản phát lại. Kết quả ở phần III và IV khi đó là tạm, cho đến khi cổng được đưa vào vòng lặp và bản chạy thử 2018 cho thấy vòng lặp trùng bản phát lại.
+    - *Làm một lần:* mỗi lần bắt đầu được ghi vào một sổ nằm ngoài thư mục kết quả. Bắt đầu lại ở thư mục khác phải nêu lý do, và lý do được ghi trong báo cáo.
