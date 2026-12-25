@@ -269,7 +269,7 @@ Nhóm quyết định không nhân nhu cầu lên để tạo ra một đợt t�
 ### 5.1. Cách làm
 
 1. Mô hình, biến và mọi ngưỡng được chốt từ năm 2016–2018. Không chỉnh gì theo năm 2019.
-2. Quy tắc kết luận được viết và khóa trước khi chạy. Mỗi thay đổi có ngày và lý do; đến nay có 61 điểm. <!-- docs/giao-thuc-2019-v2.md -->
+2. Quy tắc kết luận được viết và khóa trước khi chạy. Mỗi thay đổi có ngày và lý do; đến nay có 62 điểm. <!-- docs/giao-thuc-2019-v2.md -->
 3. Diễn tập trọn năm 2018 trước. Trong lần diễn tập đã xong, mỗi đêm được tính theo hai đường riêng và khớp nhau ở cả 365 ngày. <!-- TR/faults_2018_v3/criteria.csv --> Lần diễn tập mới, có thêm S1 và S2: {{2018 | criteria.csv | Cả bảng | hits, of, result}}.
 4. Chạy năm 2019 một lần. Có 364 ngày được chấm, vì tệp gốc thiếu ngày 01/03/2019. Chỉ chạy lại khi mã sai so với giao thức hoặc máy hỏng, và phải giữ kết quả cũ.
 5. Báo cáo đủ sáu phép so, dù kết quả tốt hay xấu cho MLOps.
