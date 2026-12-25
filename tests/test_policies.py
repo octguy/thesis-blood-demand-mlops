@@ -4,6 +4,7 @@ Every window here differs from the values of the study on purpose: none of them 
 
 import contextlib
 import copy
+import hashlib
 import json
 import shutil
 
@@ -16,7 +17,7 @@ from test_daily import _dump
 
 from bloodcast import policy as reference
 from bloodcast.backtest import rolling_origin_quantiles
-from bloodcast.ops import policies
+from bloodcast.ops import policies, registry
 from bloodcast.ops.daily import bootstrap, load_context, model_spec, propose_challenger, run_day
 from bloodcast.sources import MONTHS, WEEKDAYS
 
@@ -249,6 +250,75 @@ def test_scheduled_refits_exactly_on_the_calendar_and_trains_on_every_scored_day
     used = {r["target_date"]: r["model_version"] for r in ctx.store.query("SELECT * FROM forecasts")}
     assert [used[str(day(n).date())] for n in (8, 9, 17, 18)] == [fits[i][2]["version"] for i in (0, 1, 1, 2)]
     assert_equal_to_replay(ctx)
+
+
+def test_every_version_keeps_the_evidence_of_the_first(make, tmp_path):
+    """Protocol, change 47. Only the evaluation before the first model has files that a refit cannot have."""
+    ctx = make("pool", 40, missing=[day(8)], cadence_days=9)
+    nights(ctx, 40)
+    client, kept = ctx.registry.client, {}
+    for _, night, d in happened(ctx, "train"):
+        run = client.get_model_version("t", d["version"]).run_id
+        folder = tmp_path / "evidence" / d["version"]
+        folder.mkdir(parents=True)
+        client.download_artifacts(run, "", str(folder))
+        manifest, params = json.loads((folder / "manifest.json").read_text())["files"], client.get_run(run).data.params
+        assert all(hashlib.sha256((folder / name).read_bytes()).hexdigest() == f["sha256"] for name, f in manifest.items())
+        kept[d["version"]] = set(manifest)
+        said = json.loads((folder / "configuration.json").read_text())
+        assert said["operations"]["policy"] == ctx.ops["policy"] and said["model"]["name"] == d["model"]
+        # Equal scores go to the first model of the pool (protocol, change 40), and the keys of the file are sorted.
+        assert said["model_pool_order"] == list(ctx.ops["policy"]["models"]) != sorted(ctx.ops["policy"]["models"])
+        assert said["excluded_dates"] == ([str(day(8).date())] if night > 8 else [])
+        assert json.loads((folder / "parameters.json").read_text()) == params and params["data_dvc_md5"] == "d" * 32
+        table = pd.read_csv(folder / "training.csv")
+        assert (len(table), table["date"].iloc[-1]) == (int(params["n_train"]), params["train_end"])
+    first, *later = kept.values()
+    of_the_evaluation = {"evaluation-attempt.json", "fold-models.zip", "inputs.csv", "predictions.csv", "evaluation.png"}
+    assert first >= {"training.csv", "configuration.json", "model.json", "environment.json", "parameters.json"}
+    assert later and all(files == first - of_the_evaluation for files in later)
+    assert {d["role"] for _, _, d in happened(ctx, "train") if "role" in d} == {"champion", "challenger (shadow)"}
+
+
+@pytest.mark.parametrize("stops_at", [1, 2])  # the first model, and a refit
+def test_a_registered_version_always_has_its_files(make, monkeypatch, stops_at):
+    """Stopped while the files are written: MLflow must not have a version without them, not even an abandoned one."""
+    publish, calls = registry.publish, []
+
+    def stops(*args):
+        calls.append(args)
+        if len(calls) == stops_at:
+            raise KeyboardInterrupt("the machine went down")
+        return publish(*args)
+
+    monkeypatch.setattr(registry, "publish", stops)
+    client = mlflow.MlflowClient
+    versions = lambda: {str(v.version): {f.path for f in client().list_artifacts(v.run_id)} for v in client().search_model_versions("name='t'")}  # noqa: E731
+    if stops_at == 1:
+        with pytest.raises(KeyboardInterrupt):
+            make("scheduled", 7, cadence_days=3)
+        assert versions() == {}
+        return
+    ctx = make("scheduled", 7, cadence_days=3)
+    nights(ctx, 3)
+    with pytest.raises(KeyboardInterrupt):
+        run_day(ctx, day(3))
+    assert set(versions()) == {"1"}
+    nights(ctx, 7, since=3)
+    assert set(versions()) == {"1", "2", "3"} and all({"manifest.json", "training.csv", "configuration.json"} <= files for files in versions().values())
+    assert not ctx.store.get_state().get("abandoned_versions")
+    for v in client().search_model_versions("name='t'"):  # what log_model did before, when it registered the model itself
+        assert v.source.startswith("models:/m-") and client().get_run(v.run_id).data.tags["model_version"] == str(v.version)
+        links = json.loads(client().get_logged_model(v.source.removeprefix("models:/")).tags["mlflow.modelVersions"])
+        assert [str(x["version"]) for x in links] == [str(v.version)]
+
+
+def test_no_version_of_private_data_has_a_file_with_days(make, monkeypatch):
+    ctx = make("scheduled", 7, cadence_days=3)
+    ctx.save_bundles = False  # daily.load_context: private data whose files could end up outside the private folder
+    nights(ctx, 7)
+    later = [ctx.registry.client.get_model_version("t", d["version"]).run_id for _, _, d in happened(ctx, "train")][1:]
+    assert len(later) == 2 and not any(ctx.registry.client.list_artifacts(run) for run in later)
 
 
 def test_an_invalid_refit_keeps_the_version_in_use(make, monkeypatch):

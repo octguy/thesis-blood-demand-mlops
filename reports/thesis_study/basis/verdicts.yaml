@@ -378,50 +378,50 @@ values:
       '50':
         gain: -0.0001956947162427003
         block_7:
-        - -0.03307240704500991
-        - 0.028767123287671392
+        - -0.11449119373776914
+        - 0.11449119373776902
         block_14:
-        - -0.03111545988258313
-        - 0.02837573385518588
+        - -0.10900195694716219
+        - 0.10900195694716219
         block_28:
-        - -0.028767123287671174
-        - 0.027602739726027396
+        - -0.098825831702544
+        - 0.098825831702544
       '90':
         gain: 0.015851272015655504
         block_7:
-        - -0.015068493150685036
-        - 0.03463796477495096
+        - -0.08512720156555764
+        - 0.08512720156555764
         block_14:
-        - -0.013502935420743767
-        - 0.03463796477495096
+        - -0.07847358121330705
+        - 0.07847358121330705
         block_28:
-        - -0.013502935420743656
-        - 0.03502935420743647
+        - -0.06986301369863024
+        - 0.06986301369863024
       '95':
         gain: 0.019275929549902093
         block_7:
-        - -0.014579256360078285
-        - 0.045694716242661304
+        - -0.07191780821917804
+        - 0.07191780821917804
         block_14:
-        - -0.013013698630136905
-        - 0.04393835616438355
+        - -0.06604696673189814
+        - 0.06604696673189814
         block_28:
-        - -0.012235812133072498
-        - 0.04158512720156516
+        - -0.06017612524461846
+        - 0.06017612524461846
     same_decision_with_blocks:
       '7': true
       '28': true
     reason: No option is clearly better than 80 (distance between coverage and its
       nominal level 0.0211 for the mean of the models). The best of the others is
-      95 (0.0019, saves 0.0193, 95% CI -0.0130 to 0.0439). This does not show that
+      95 (0.0019, saves 0.0193, 95% CI -0.0660 to 0.0660). This does not show that
       80 is best. Blocks of 7 and 28 days give the same decision. Pinball cannot be
       compared between interval widths. Which width the hospital needs must still
       be asked.
     comparisons: 3
     stage: foundation
-    commit: 9d55d7b39baadd014eff3f0c86fe2879d39e79c7
+    commit: 7dd5bf89d78ab373be3a7f24b3eef2e5c5b11276
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
-    study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c
+    study_code_sha256: 4b9159abcb465de512bb2c3051772e4b992000c71537822c7cbd02d8790be25a
   grid_edge_elasticnet:
     current: alpha=1, l1_ratio=0.2
     options:
@@ -660,61 +660,61 @@ values:
       none:
         gain: -0.03639921722113515
         block_7:
-        - -0.04892367906066519
-        - 0.02739726027397249
+        - -0.1432485322896282
+        - 0.02935420743639916
         block_14:
-        - -0.049315068493150704
-        - 0.025440313111545713
+        - -0.13659491193737772
+        - 0.026614481409001804
         block_28:
-        - -0.049706457925636105
-        - 0.019960861056751544
+        - -0.09589041095890427
+        - 0.020352250489236504
       '28':
         gain: -0.009393346379647727
         block_7:
-        - -0.0344422700587087
-        - 0.03522504892367917
+        - -0.08806262230919759
+        - 0.08806262230919759
         block_14:
-        - -0.03522504892367884
-        - 0.03483365949119377
+        - -0.08610567514677081
+        - 0.08610567514677081
         block_28:
-        - -0.03600782778864953
-        - 0.024266144814090396
+        - -0.07945205479452044
+        - 0.07945205479452044
       '84':
         gain: -0.009393346379647838
         block_7:
-        - -0.018395303326810164
-        - 0.014090019569471646
+        - -0.11467710371819984
+        - 0.11467710371819984
         block_14:
-        - -0.018786692759295235
-        - 0.014872798434442336
+        - -0.10763209393346385
+        - 0.10763209393346385
         block_28:
-        - -0.019960861056751215
-        - 0.016046966731898316
+        - -0.06849315068493156
+        - 0.06849315068493156
       '112':
         gain: -0.00547945205479472
         block_7:
-        - -0.014481409001956935
-        - 0.011350293542074397
+        - -0.1099804305283757
+        - 0.1099804305283757
         block_14:
-        - -0.014090019569471535
-        - 0.013307240704501067
+        - -0.10176125244618417
+        - 0.10176125244618417
         block_28:
-        - -0.015264187866927629
-        - 0.014090019569471535
+        - -0.06418786692759315
+        - 0.06418786692759315
     same_decision_with_blocks:
       '7': true
       '28': true
     reason: No option is clearly better than 56 (distance between coverage and its
       nominal level 0.0086 for the mean of the models). The best of the others is
-      112 (0.0141, saves -0.0055, 95% CI -0.0141 to 0.0133). This does not show that
-      56 is best. 56 is not clearly better than none (none saves -0.0364, 95% CI -0.0493
-      to 0.0254). Blocks of 7 and 28 days give the same decision. Coverage of each
+      112 (0.0141, saves -0.0055, 95% CI -0.1018 to 0.1018). This does not show that
+      56 is best. 56 is not clearly better than none (none saves -0.0364, 95% CI -0.1366
+      to 0.0266). Blocks of 7 and 28 days give the same decision. Coverage of each
       model's own served interval over 2018, whichever model policy C would have used.
     comparisons: 4
     stage: policy
-    commit: 8b29ccffc7029476270b81ef834a50f42937826a
+    commit: 7dd5bf89d78ab373be3a7f24b3eef2e5c5b11276
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
-    study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c
+    study_code_sha256: 4b9159abcb465de512bb2c3051772e4b992000c71537822c7cbd02d8790be25a
   calibration_gamma:
     current: 0
     options:
@@ -729,61 +729,61 @@ values:
       '0.005':
         gain: -0.0007827788649708012
         block_7:
-        - -0.0050880626223093195
-        - 0.004696673189823919
+        - -0.10645792563600787
+        - 0.10645792563600787
         block_14:
-        - -0.005479452054794498
-        - 0.0050880626223093195
+        - -0.0998043052837575
+        - 0.0998043052837575
         block_28:
-        - -0.005870841487279677
-        - 0.006262230919764969
+        - -0.05949119373776912
+        - 0.05949119373776912
       '0.01':
         gain: -0.0023483365949120705
         block_7:
-        - -0.007827788649706457
-        - 0.006653620352250478
+        - -0.10802348336594925
+        - 0.10802348336594925
         block_14:
-        - -0.007827788649706569
-        - 0.007045009784735989
+        - -0.10097847358121348
+        - 0.10097847358121348
         block_28:
-        - -0.007827788649706569
-        - 0.008610567514676818
+        - -0.06066536203522499
+        - 0.06066536203522499
       '0.02':
         gain: -0.001956947162426781
         block_7:
-        - -0.009001956947162326
-        - 0.0074363992172210595
+        - -0.10763209393346396
+        - 0.10763209393346396
         block_14:
-        - -0.009393346379647727
-        - 0.008219178082191747
+        - -0.10136986301369877
+        - 0.10136986301369877
         block_28:
-        - -0.010176125244618306
-        - 0.009001956947162437
+        - -0.06106653620352273
+        - 0.0610665362035226
       '0.05':
         gain: -0.0003913894324854006
         block_7:
-        - -0.012915851272015558
-        - 0.012915851272015666
+        - -0.10371819960861073
+        - 0.10371819960861073
         block_14:
-        - -0.014090019569471535
-        - 0.014090019569471646
+        - -0.09784735812133061
+        - 0.09784735812133061
         block_28:
-        - -0.013307240704500956
-        - 0.013307240704500845
+        - -0.05870841487279865
+        - 0.05870841487279865
     same_decision_with_blocks:
       '7': true
       '28': true
     reason: No option is clearly better than 0 (distance between coverage and its
       nominal level 0.0086 for the mean of the models). The best of the others is
-      0.05 (0.0090, saves -0.00039, 95% CI -0.0141 to 0.0141). This does not show
+      0.05 (0.0090, saves -0.00039, 95% CI -0.0978 to 0.0978). This does not show
       that 0 is best. Blocks of 7 and 28 days give the same decision. Coverage of
       each model's own served interval over 2018, whichever model policy C would have
       used.
     comparisons: 4
     stage: policy
-    commit: 8b29ccffc7029476270b81ef834a50f42937826a
+    commit: 7dd5bf89d78ab373be3a7f24b3eef2e5c5b11276
     data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
-    study_code_sha256: 03da9f813a5b5274514165f93395f9e4df1c8ea67842c5582d4a315cc821ee1c
+    study_code_sha256: 4b9159abcb465de512bb2c3051772e4b992000c71537822c7cbd02d8790be25a
   monitor_days:
     current: 28
     options:

@@ -255,9 +255,12 @@ def _calendar_forecasts(ctx, spec: dict, days: pd.DatetimeIndex, cost: dict) -> 
 
 
 def _register(ctx, T, spec: dict, as_of, reason: str, role: str, **details) -> str | None:
-    """Fit and register one version, then check its forecast for T. None if that forecast cannot be served."""
+    """Fit and register one version, then check its forecast for T. None if that forecast cannot be served. The version keeps
+    the files that the first one has, except those of the evaluation that came before that one (protocol, change 47)."""
+    train = _train(ctx, as_of)
     version = ctx.registry.train_and_register(
-        _train(ctx, as_of), model_spec(ctx, spec), as_of.date(), {"reason": reason, "role": role, **_identity_tags(ctx)},
+        train, model_spec(ctx, spec), as_of.date(), {"reason": reason, "role": role, **_identity_tags(ctx)},
+        evidence=evidence.origin(ctx, spec, as_of - pd.Timedelta(days=1), as_of=str(as_of.date()), reason=reason) if ctx.save_bundles else None,
         dataset_input=evidence.public(ctx),
     )
     _remember_version(ctx, version)
