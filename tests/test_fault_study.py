@@ -250,7 +250,8 @@ def test_policies_side_by_side_give_the_same_tables_also_after_a_stop(ran, tmp_p
         unlike[name] = {(r["policy"] if "policy" in one else "A", r["goal"] if name == "criteria.csv" else c) for c in one for (_, r), x, y in zip(one.iterrows(), one[c], two[c]) if x != y}
     # The times of the script of A. The hash of a whole store of B or C also covers its own MLflow ids and times, so no two runs share it, one after another or not.
     hashes = {(policy, c) for policy in "BC" for c in tool.SHA256}
-    assert unlike == {"script_time.csv": {("A", "setup_seconds"), ("A", "night_seconds")}, "criteria.csv": {("A", "Thời gian khôi phục, thao tác thủ công, chi phí")}, "cases.csv": hashes, "outages.csv": hashes}
+    assert unlike.pop("criteria.csv", None) in (None, {("A", "Thời gian khôi phục, thao tác thủ công, chi phí")})  # it quotes those times rounded, which can be the same twice
+    assert unlike == {"script_time.csv": {("A", "setup_seconds"), ("A", "night_seconds")}, "cases.csv": hashes, "outages.csv": hashes}
 
 
 FIVE = {"year": 2018, "policies": {"A": "once", "S1": "checked", "S2": "adjusted", "B": "scheduled", "C": "pool"}, "comparisons": [["C", "A"], ["B", "A"], ["C", "B"], ["S1", "A"], ["S2", "S1"], ["B", "S2"]]}
