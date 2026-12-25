@@ -29,14 +29,14 @@ flowchart LR
 | `docker-check.yml` | Mondays 08:00 (Vietnam), by hand | read | never |
 | `docker.yml` | only when called by the two above | what the caller grants | only with `publish: true` after a push to `main` |
 
-## The merge gate: `ci passed`
+## The merge gate: `ci passed for main`
 
-| Image inputs changed? | Image check | `ci passed` |
+| Image inputs changed? | Image check | The gate |
 |---|---|---|
 | yes | succeeds | passes, if every other job succeeded |
 | yes | fails, is cancelled or is skipped | **fails** |
 | no | skipped on purpose | passes, if every other job succeeded |
-| the comparison itself fails | skipped | **fails** |
+| the comparison itself fails, or the run got the merge with another target | skipped | **fails** |
 
 The job `changes` compares the pull request with its target branch. The list of image inputs is in that job in `ci.yml`; a test fails if a file copied by `docker/Dockerfile` is missing from it. A path filter on a separate workflow would not work as a gate: a required workflow that does not start stays pending forever.
 
@@ -46,7 +46,25 @@ The job `changes` compares the pull request with its target branch. The list of 
 | Push to `main` | inside the publish job | yes, after the other checks pass |
 | By hand, any branch including `main` | always | never |
 
-**After changing a pull request's target branch, start a new run** by pushing a commit or by closing and reopening the pull request. GitHub does not start `ci` for that change, also when it retargets the pull request itself because the old target was merged and deleted. The earlier `ci passed` stays on the commit although it answered for the old target: the image check may have been skipped wrongly. "Re-run jobs" is not enough, it repeats the run for the old target.
+### Which result counts
+
+The gate is named after the target branch, for example `ci passed for main`. Manual and push runs report `ci summary (...)` instead, so they can never stand in for it.
+
+| What happens | Effect on `ci passed for main` |
+|---|---|
+| The target changes to `main` | The result for the old target has another name. Merging stays blocked until the new run, which starts by itself, passes |
+| The title or description is edited | Everything runs again. Runs are never shortened, because GitHub accepts a skipped job as passed |
+| A manual or push run succeeds | None |
+| GitHub hands the run a merge with the old target | The run fails. Close and reopen the pull request; "Re-run jobs" would use the same merge |
+
+For the last case, the job `changes` ties the merge commit to the event: its target side must contain the target commit named in the event and must itself be on the target branch, and its other side must be the head commit named in the event. Requiring the target side to *equal* the event's commit would fail good runs when the target advances around the time of the event.
+
+### What this cannot prevent
+
+- **An older result for the same target.** After `main` → other → `main` on one commit, or after `main` has advanced, the earlier result for `main` still counts until the new one is reported. Requiring branches to be up to date closes this.
+- **A wrong event.** The check trusts the target name and commit that GitHub puts in the event. If that commit lags behind the branch, a merge that is equally behind is accepted; requiring up-to-date branches covers this as well.
+- **No run at all.** A pull request with merge conflicts, a commit message with `[skip ci]`, or a target changed by a workflow using the built-in token starts nothing. Without an earlier result for this commit and target the gate stays pending, which blocks merging; an earlier one keeps counting.
+- **A pull request that edits `ci.yml`,** which can change the gate itself.
 
 ## Everyday use
 
@@ -70,9 +88,14 @@ Copy both lines into the settings file on the server, then run `docker compose p
 ## Before relying on it
 
 1. After the first publish, open both packages on GitHub and check that they are **private** and linked to this repository. The workflow does not set visibility.
-2. **Protect `main`; until then nothing blocks a merge.** On 25/12/2026 it had no protection rule. After `ci` has run once on a pull request: require a pull request before merging, require the status check **`ci passed`** with GitHub Actions as its source, and disallow bypassing the rule. Require only that check: the individual image checks do not exist on every pull request.
-3. Decide whether branches must be up to date before merging. Yes catches two changes that break only together, but each merge to `main` then costs the other open pull requests another run.
-4. A pull request can edit `ci.yml` itself, so review workflow changes with care.
+2. **Protect `main`; until then nothing blocks a merge.** On 25/12/2026 it had no protection rule. GitHub offers a check for selection only if it succeeded in this repository within the last seven days, so first let `ci` pass once on a pull request to `main`. Then in Settings → Branches, add a rule for `main`:
+   - Require a pull request before merging.
+   - Require status checks to pass before merging: only **`ci passed for main`**, with GitHub Actions as the source. Not `ci summary`, not single jobs.
+   - Require branches to be up to date before merging: **on**. It closes the stale-result cases above.
+   - Do not allow bypassing the above settings: on. Allow force pushes and deletions: off.
+   - Leave the merge queue off: `ci.yml` does not run for it, so merging would wait forever.
+3. Another protected branch needs its own rule with its own name, such as `ci passed for release`.
+4. Review pull requests that change `.github/` with care.
 
 ## Cost
 
@@ -80,6 +103,8 @@ Private repositories pay for runner minutes beyond the plan's allowance, and eac
 
 - **Pull request that changes an image input:** four image jobs (two images, two CPU types) for every push. The application took about 7 minutes on amd64 and 9.5 on arm64 on 23/12; the Grafana jobs are not measured yet. These run beside the tests, which took 47 minutes in total.
 - **Other pull requests:** about one extra minute, for the comparison.
+- **Every edit of a title or description:** a full run again, about 55 job minutes without images and 75 or more with them, roughly $0.35 to $0.45 at the [listed prices](https://docs.github.com/en/billing/reference/actions-runner-pricing) ($0.006 per minute for amd64, $0.005 for arm64) once the included minutes are used up. It also cancels a run in progress. Finish the text before opening the pull request.
+- **Up-to-date branches:** after each merge to `main`, every other open pull request needs an update and a full run before it can merge.
 - **Main:** the images are built once, by the publish job. This repeats the pull request build on purpose: the merged commit is a different one, and a pull request may not publish.
 - **To spend less:** build only amd64 on pull requests. An arm64-only failure would then appear on `main`, where it stops publishing but no longer blocks the merge.
 

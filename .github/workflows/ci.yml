@@ -9,6 +9,9 @@ on:
   push:
     branches: [main]
   pull_request:
+    # `edited` covers a changed target branch, which needs a new answer. It also fires for the title and description; those
+    # repeat everything too, because a run that skipped its jobs could be taken for a passed one.
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 permissions:
@@ -135,17 +138,32 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2 # a pull request is checked out as a merge commit; its first parent is the target branch
+          fetch-depth: 0 # a pull request is checked out as a merge commit; the target branch is needed to verify it
           persist-credentials: false
       - name: Compare with the target branch
         id: diff
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         # The list is everything that the two Dockerfiles copy into an image, and the workflows that build it.
         run: |
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             image=false # only main gets here, and its publish job builds, tests and scans the same images
           elif [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
-            image=true # a manual run reports the same check name for the commit, so it may not check less
+            image=true # a manual run checks everything
           else
+            # GitHub prepares the merge commit in the background, so just after a change of the target it can still be the
+            # merge with the old one. Every job of this run uses that same commit, so the run must not pass.
+            # The merged target must hold all of the target named by the event, and nothing from outside that branch.
+            # The first half matters when the old target is an ancestor of the new one; asking for equality instead would
+            # reject a good merge whenever the target advances around the time of the event.
+            if ! git merge-base --is-ancestor "$BASE_SHA" HEAD^1 ||
+               ! git merge-base --is-ancestor HEAD^1 "refs/remotes/origin/$BASE_REF" ||
+               [[ "$(git rev-parse --verify --quiet HEAD^2)" != "$HEAD_SHA" ]]; then
+              echo "::error::This run did not get the merge of the pull request into $BASE_REF. Close and reopen the pull request."
+              exit 1
+            fi
             rc=0
             git diff --quiet --no-renames HEAD^1 HEAD -- \
               src configs tools ':(glob)notebooks/*.py' docker .dockerignore pyproject.toml requirements.lock.txt \
@@ -168,10 +186,11 @@ jobs:
     with:
       publish: false
 
-  # The one check name to require before merging: adding or renaming a job above needs no change in the repository
-  # settings. It must always run, because GitHub accepts a skipped required check as passed.
+  # Require "ci passed for main" before merging to main: adding or renaming a job above needs no change in the repository
+  # settings. The name holds the target branch, so a result for another target never counts, and only a pull request run
+  # can report it. The job must always run, because GitHub accepts a skipped required check as passed.
   passed:
-    name: ci passed
+    name: ${{ github.event_name == 'pull_request' && format('ci passed for {0}', github.base_ref) || format('ci summary ({0})', github.event_name) }}
     if: always()
     needs: [privacy, secrets, lint, test, changes, images]
     runs-on: ubuntu-24.04

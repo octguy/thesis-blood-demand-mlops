@@ -1,6 +1,6 @@
 # Builds, smoke-tests and scans the images of a branch without publishing them, with a read-only token.
 # The Monday run finds vulnerabilities disclosed since the last change. Pull requests are checked in ci.yml instead, so
-# that the result counts for the required check "ci passed".
+# that the result counts for the required check "ci passed for main".
 name: docker-check
 
 on:

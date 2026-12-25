@@ -28,11 +28,17 @@ def _git(repo, *args):
                     *args], check=True, capture_output=True)
 
 
-def _image_needed(repo, event="pull_request", ref="refs/pull/1/merge"):
+def _sha(repo, rev):
+    return subprocess.run(["git", "-C", str(repo), "rev-parse", rev], capture_output=True, text=True).stdout.strip()
+
+
+def _image_needed(repo, event="pull_request", ref="refs/pull/1/merge", base="main", head=None, base_sha=None):
     out = repo.parent / "output"
     out.write_text("")
     r = subprocess.run(["bash", "-e", "-c", _script("changes")], cwd=repo, capture_output=True, text=True,
-                       env={**os.environ, "GITHUB_EVENT_NAME": event, "GITHUB_REF": ref, "GITHUB_OUTPUT": str(out)})
+                       env={**os.environ, "GITHUB_EVENT_NAME": event, "GITHUB_REF": ref, "GITHUB_OUTPUT": str(out),
+                            "BASE_REF": base, "HEAD_SHA": head or _sha(repo, "HEAD^2"),
+                            "BASE_SHA": _sha(repo, f"refs/remotes/origin/{base}") if base_sha is None else base_sha})
     return r.returncode, out.read_text().strip()
 
 
@@ -56,6 +62,7 @@ def pull_request(tmp_path):
         (repo / "src/on_main.py").write_text("merged by someone else\n")  # not a change of this pull request
         _git(repo, "add", "-A")
         _git(repo, "commit", "-qm", "main moved")
+        _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
         _git(repo, "-c", "merge.directoryRenames=false", "merge", "-q", "--no-ff", "-m", "merge", "topic")
         return repo
     return make
@@ -128,8 +135,9 @@ def test_a_manual_run_cannot_replace_or_cancel_a_waiting_release():
                                    "cancel-in-progress": "${{ github.event_name != 'push' }}"}
 
 
-def test_changing_the_target_branch_can_change_the_answer(tmp_path):
-    """Why a pull request needs a new run after its target branch changed: the same head, two answers."""
+@pytest.fixture
+def stacked(tmp_path):
+    """A documentation change on top of branch `stacked`, which itself changes src/. `merge(base)` checks out what GitHub would."""
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
@@ -139,12 +147,170 @@ def test_changing_the_target_branch_can_change_the_answer(tmp_path):
         _write(name)(repo)
         _git(repo, "add", "-A")
         _git(repo, "commit", "-qm", branch)
-    answers = {}
-    for base in ("stacked", "main"):
+    for branch in ("main", "stacked"):
+        _git(repo, "update-ref", f"refs/remotes/origin/{branch}", branch)
+
+    def merge(base):
         _git(repo, "checkout", "-q", "--detach", base)
         _git(repo, "merge", "-q", "--no-ff", "-m", "merge", "topic")
-        answers[base] = _image_needed(repo)
-    assert answers == {"stacked": (0, "image=false"), "main": (0, "image=true")}
+        return repo
+    return merge
+
+
+def test_the_same_commit_gets_another_answer_for_another_target(stacked):
+    assert _image_needed(stacked("stacked"), base="stacked") == (0, "image=false")
+    assert _image_needed(stacked("main"), base="main") == (0, "image=true")
+
+
+def _advance(repo, branch, name):
+    """One more commit on a branch and on its remote copy; the checked-out merge stays. Returns the new tip."""
+    merge = _sha(repo, "HEAD")
+    _git(repo, "checkout", "-q", branch)
+    _write(name)(repo)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", name)
+    _git(repo, "update-ref", f"refs/remotes/origin/{branch}", "HEAD")
+    tip = _sha(repo, "HEAD")
+    _git(repo, "checkout", "-q", "--detach", merge)
+    return tip
+
+
+def test_the_merge_with_an_old_target_ahead_of_the_new_one_fails(stacked):
+    code, output = _image_needed(stacked("stacked"), base="main")
+    assert code != 0 and output == ""
+
+
+def test_the_merge_with_an_old_target_behind_the_new_one_fails(stacked):
+    """main is an ancestor of `stacked`: the old merge has nothing foreign in it, but it misses commits of the new target."""
+    repo = stacked("main")
+    assert subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", "HEAD^1", "refs/remotes/origin/stacked"]).returncode == 0
+    code, output = _image_needed(repo, base="stacked")
+    assert code != 0 and output == ""
+
+
+def test_the_merge_with_an_old_target_at_the_same_commit_is_the_right_merge(stacked):
+    repo = stacked("main")
+    _git(repo, "update-ref", "refs/remotes/origin/release", "main")
+    assert _image_needed(repo, base="release") == (0, "image=true")
+
+
+def test_a_target_that_advances_after_the_event_does_not_fail_the_run(stacked):
+    repo = stacked("main")
+    event = _sha(repo, "main")
+    _advance(repo, "main", "docs/later.md")
+    assert _image_needed(repo, base="main", base_sha=event) == (0, "image=true")
+
+
+def test_a_merge_newer_than_the_event_is_accepted_between_event_and_tip(stacked):
+    repo = stacked("main")
+    event = _sha(repo, "main")
+    _advance(repo, "main", "docs/one.md")
+    stacked("main")
+    _advance(repo, "main", "docs/two.md")
+    assert event != _sha(repo, "HEAD^1") != _sha(repo, "main")
+    assert _image_needed(repo, base="main", base_sha=event) == (0, "image=true")
+
+
+def test_a_rewritten_target_fails(stacked):
+    repo = stacked("main")
+    event = _sha(repo, "main")
+    _git(repo, "checkout", "-q", "--orphan", "rewritten")
+    _git(repo, "commit", "-qm", "rewritten")
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    stacked("main")
+    code, output = _image_needed(repo, base="main", base_sha=event)
+    assert code != 0 and output == ""
+
+
+@pytest.mark.parametrize("base_sha", ["", "0" * 40])
+def test_an_event_target_that_is_missing_or_unknown_fails(stacked, base_sha):
+    code, output = _image_needed(stacked("main"), base="main", base_sha=base_sha)
+    assert code != 0 and output == ""
+
+
+def test_a_run_that_got_the_merge_of_an_older_commit_fails(stacked):
+    repo = stacked("main")
+    code, output = _image_needed(repo, base="main", head=_sha(repo, "HEAD^1"))
+    assert code != 0 and output == ""
+
+
+def test_an_unknown_target_branch_is_an_error(stacked):
+    repo = stacked("main")
+    code, output = _image_needed(repo, base="deleted", base_sha=_sha(repo, "main"))
+    assert code != 0 and output == ""
+
+
+REQUIRED = "ci passed for main"  # what docs/ci-cd.md tells to require
+
+
+def _reported_name(event, base=""):
+    """The real `name` expression of the gate job, evaluated for an event."""
+    expression = re.fullmatch(r"\$\{\{ (.+) \}\}", _load("ci.yml")[0]["jobs"]["passed"]["name"])[1]
+    return eval(expression.replace("&&", "and").replace("||", "or"), {"format": lambda text, *a: text.format(*a)},
+                {"github": SimpleNamespace(event_name=event, base_ref=base)})
+
+
+class _Commit:
+    """The checks of one head commit, under GitHub's documented rule: the newest result of the required name decides, and
+    `skipped` counts as success. This is a model; docs/ci-cd.md lists what must be seen on GitHub itself."""
+
+    def __init__(self):
+        self.checks = {}
+
+    def run(self, event, base="", image="true", action="synchronize", **results):
+        if event == "pull_request" and action not in _load("ci.yml")[1]["pull_request"]["types"]:
+            return
+        assert _load("ci.yml")[0]["jobs"]["passed"]["if"] == "always()"
+        self.checks[_reported_name(event, base)] = "success" if _gate(image, **results) else "failure"
+
+    @property
+    def may_merge(self):
+        return self.checks.get(REQUIRED) in ("success", "skipped", "neutral")
+
+
+def test_a_result_for_the_old_target_does_not_count_after_a_change_of_target():
+    commit = _Commit()
+    commit.run("pull_request", "stacked", "false", images="skipped")
+    assert commit.checks == {"ci passed for stacked": "success"} and not commit.may_merge
+    commit.run("pull_request", "main", "true", action="edited", images="failure")
+    assert not commit.may_merge
+    commit.run("pull_request", "main", "true", action="edited")
+    assert commit.may_merge
+
+
+def test_a_manual_or_push_run_never_reports_the_required_name():
+    for event in ("workflow_dispatch", "push"):
+        commit = _Commit()
+        commit.run(event, image="true")
+        assert "success" in commit.checks.values() and not commit.may_merge
+        failed = _Commit()
+        failed.run("pull_request", "main", images="failure")
+        failed.run(event)
+        assert not failed.may_merge
+
+
+def test_a_title_edit_repeats_every_check_and_cannot_turn_a_failure_into_a_pass():
+    commit = _Commit()
+    commit.run("pull_request", "main", test="failure")
+    commit.run("pull_request", "main", action="edited", test="failure")
+    assert not commit.may_merge
+    commit.run("pull_request", "main", action="edited", **{j: "skipped" for j in ("privacy", "secrets", "lint", "test", "changes", "images")})
+    assert not commit.may_merge
+    # No job may look at why the run started: skipping work for a title edit is what would make a false pass possible.
+    text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+    assert "github.event.action" not in text and "github.event.changes" not in text
+
+
+def test_every_kind_of_pull_request_change_starts_a_run():
+    assert set(_load("ci.yml")[1]["pull_request"]) == {"types"}  # a branch or path filter would leave the check pending
+    assert set(_load("ci.yml")[1]["pull_request"]["types"]) == {"opened", "synchronize", "reopened", "edited"}
+
+
+def test_no_other_job_can_report_the_required_name():
+    names = [job.get("name", key) for f in WORKFLOWS.glob("*.yml") for key, job in _load(f.name)[0]["jobs"].items()]
+    assert sum("ci passed" in n for n in names) == 1
+    assert _reported_name("pull_request", "main") == REQUIRED
+    assert f"`{REQUIRED}`" in (ROOT / "docs/ci-cd.md").read_text(encoding="utf-8")
 
 
 def test_a_comparison_that_cannot_be_made_is_an_error(tmp_path):
