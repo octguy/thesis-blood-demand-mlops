@@ -34,7 +34,7 @@ variable "app_digest" {
 }
 
 variable "grafana_digest" {
-  description = "Để trống: không chạy Grafana. Chỉ điền digest từ artifact release-grafana-<sha>, tức image đã qua bước quét"
+  description = "Để trống: không chạy Grafana. CI hiện không phát hành image Grafana; chỉ điền digest của image mà CI đã quét và phát hành"
   type        = string
   default     = ""
   validation {

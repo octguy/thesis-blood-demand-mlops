@@ -150,7 +150,7 @@ Giảm tiếp: chỉ khi `docker stats` cho thấy đủ RAM thì mới thử `c
 ## 1. Chuẩn bị
 
 - Danh sách image, phiên bản và phần mềm còn thiếu: [KIEM-KE-IMAGE.md](KIEM-KE-IMAGE.md).
-- Commit cần triển khai đã nằm trên `main` và lượt CI của lần push đó có artifact **`release-app-<sha>`**. Artifact này có khi nhánh `ci/split-grafana-release` đã vào `main`; nó chỉ được tạo sau khi image qua test và quét, và giữ 90 ngày.
+- Commit cần triển khai đã nằm trên `main` và lượt CI của lần push đó có artifact **`release-app-<sha>`**. Nó chỉ được tạo sau khi image qua test và quét, và giữ 90 ngày. Lượt CI chưa xong hoặc đỏ thì chưa có artifact: đợi hoặc sửa, đừng tự build thay.
 - Lấy đúng commit đó về máy: Terraform đọc cấu hình trong `configs/public/` của thư mục đang đứng.
 
 ```bash
@@ -183,7 +183,9 @@ Repository đặt tag IMMUTABLE: đẩy lại cùng một tag sẽ bị từ ch�
 
 Bỏ qua bước này nếu không dùng Grafana: không cần image, digest, mật khẩu hay cổng nào cho nó. Prometheus vẫn chạy và vẫn gửi cảnh báo.
 
-Muốn bật thì phải có artifact `release-grafana-<sha>`. CI chỉ tạo nó khi image qua bước quét; ngày 25/12/2026 chưa có bản nào qua. **Không dùng image Grafana lấy từ chỗ khác.** SHA của nó có thể khác SHA của ứng dụng. Chép và so digest như bước 1 (biến `BLOODCAST_GRAFANA_IMAGE`, tag `grafana-<sha>`), điền `grafana_digest`, rồi tạo mật khẩu. Email cảnh báo của máy không theo dõi riêng Grafana: nó chết thì tự khởi động lại nhưng không có email báo.
+**Hiện chưa bật được:** CI không phát hành image Grafana, nên không có digest nào đã duyệt để điền. `docker-check.yml` chỉ quét thử hằng tuần, không đẩy image; plugin SQLite 4.1.3 còn lỗ hổng mức HIGH. Không dùng image Grafana lấy từ chỗ khác.
+
+Muốn bật sau này: chờ bản plugin đã sửa, thêm job phát hành Grafana vào `ci.yml` ([cách làm](../../docs/ci-cd.md#grafana-is-outside-this-flow)), rồi chép và so digest như bước 1, điền `grafana_digest`, rồi tạo mật khẩu. Email cảnh báo của máy không theo dõi riêng Grafana: nó chết thì tự khởi động lại nhưng không có email báo.
 
 Tạo trong console: Systems Manager → Parameter Store → Create parameter, loại **Standard**, **SecureString**, khóa mặc định `alias/aws/ssm`, tên `/bloodcast-demo/grafana-admin-password`. Làm ở console để mật khẩu không nằm trong lịch sử shell.
 
