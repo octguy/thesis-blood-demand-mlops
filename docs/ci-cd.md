@@ -71,7 +71,7 @@ For the last case, the job `changes` ties the merge commit to the event: its tar
 - **Branch without a pull request:** a push no longer starts CI. Use Actions → ci → Run workflow and choose the branch.
 - **Publish again:** open the `ci` run of that push to `main` and choose Re-run all jobs. This also moves `:main` back to that commit if a newer one was published, so deploy by digest. A manual run never publishes.
 - **New test file:** nothing to do, it runs in the `rest` group. To move a slow file to its own group, edit `env` of the `test` job in `ci.yml`; `rest` excludes it automatically.
-- **Vulnerability scan:** a fixable CRITICAL or HIGH finding fails the application image. For Grafana it is only reported in the log, because the fix is a Grafana upgrade. Set `scan_exit` to `"1"` in `docker.yml` once that log is clean.
+- **Vulnerability scan:** a fixable CRITICAL or HIGH finding in either image fails the check, so it blocks the merge gate and the release. There is no ignore list. On 25/12/2026 the newest SQLite plugin (4.1.3) had four such HIGH findings, CVE-2026-97044, -97048, -97049 and -97053, so **the Grafana check is expected to fail until a fixed plugin is released**. Its binaries cannot be removed one by one: Grafana then rejects the plugin's signature.
 - **Dependabot:** opens monthly pull requests for actions and base images; nothing merges by itself. Python packages are excluded because an upgrade can change model results.
 
 ## Deploy or roll back an image
@@ -84,6 +84,22 @@ BLOODCAST_GRAFANA_IMAGE=ghcr.io/<owner>/<repo>-grafana@sha256:...
 ```
 
 Copy both lines into the settings file on the server, then run `docker compose pull` and `docker compose up -d --no-build`. To roll back, use the two lines of an earlier release. This changes the code only: follow [van-hanh.md](van-hanh.md) for pausing the schedule and backing up data first.
+
+## Upgrade Grafana or its SQLite plugin
+
+Change the tag and digest in `docker/grafana/Dockerfile`, or `PLUGIN_VERSION` and `PLUGIN_SHA256`. Dependabot proposes only patch releases of Grafana, and never the plugin. Stay on 12.4 (supported until 24/05/2027): version 13 moves dashboards to a new storage, and its guide warns of "database is locked" with SQLite.
+
+`tools/smoke_grafana.py` then checks the built image on both CPU types: versions, plugin signature, both stores, every SQL query of the dashboards, that viewers cannot save, and that nothing is downloaded at start. It cannot check these, so do them by hand once per minor version:
+
+1. **Appearance:** open the three dashboards in the old and the new version, on the same store. Compare colours, thresholds, dates, titles with a window, and the links to MLflow and Prefect. Look at the Prometheus panels too.
+2. **The existing volume:** Grafana upgrades its database in `grafana-data` at the first start, and going back needs a copy from before. `./demo backup` does not include this volume. Add the `--project-name` and `-f` options of the deployment:
+
+   ```bash
+   docker compose stop grafana
+   docker compose cp grafana:/var/lib/grafana ./data/backups/grafana-before-upgrade
+   ```
+
+   To go back, restore this copy **and** the earlier image digest together. Rehearse both directions on a copy of the volume first; this has not been done yet. Data sources and dashboards come from the repository, so the volume holds only accounts, preferences and anything made by hand.
 
 ## Before relying on it
 
@@ -101,7 +117,7 @@ Copy both lines into the settings file on the server, then run `docker compose p
 
 Private repositories pay for runner minutes beyond the plan's allowance, and each job is rounded up to a whole minute.
 
-- **Pull request that changes an image input:** four image jobs (two images, two CPU types) for every push. The application took about 7 minutes on amd64 and 9.5 on arm64 on 23/12; the Grafana jobs are not measured yet. These run beside the tests, which took 47 minutes in total.
+- **Pull request that changes an image input:** four image jobs (two images, two CPU types) for every push. The application took about 7 minutes on amd64 and 9.5 on arm64 on 23/12; the Grafana jobs took about 2.5 minutes with version 11.3.1 on 25/12. These run beside the tests, which took 47 minutes in total.
 - **Other pull requests:** about one extra minute, for the comparison.
 - **Every edit of a title or description:** a full run again, about 55 job minutes without images and 75 or more with them, roughly $0.35 to $0.45 at the [listed prices](https://docs.github.com/en/billing/reference/actions-runner-pricing) ($0.006 per minute for amd64, $0.005 for arm64) once the included minutes are used up. It also cancels a run in progress. Finish the text before opening the pull request.
 - **Up-to-date branches:** after each merge to `main`, every other open pull request needs an update and a full run before it can merge.

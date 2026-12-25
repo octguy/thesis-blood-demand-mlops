@@ -128,7 +128,7 @@ flowchart TB
 | `api` | `bloodcast` | `8000:8000` | `front`, `bench` | `ops-data:/ops:ro`, `./configs:/app/configs:ro` | FastAPI + Uvicorn chỉ đọc (không chạy model, không thấy `mlflow` Prod). Cung cấp REST API, `/metrics`, `/export.zip`. Có healthcheck `/health`. |
 | `dashboard` | `bloodcast` | `8501:8501` | `front` | — | Streamlit 1.68.0 chỉ đọc, gọi `http://api:8000`. Tự poll `/snapshot` mỗi `DASHBOARD_REFRESH` (`10s`). |
 | `prometheus` | `prom/prometheus:v2.55.1@sha256:2659f4c2...` | `9090:9090` | `front` | `prometheus-data:/prometheus`, `prometheus.yml`, `alerts.yml` (`:ro`) | Scrape `api:8000/metrics` mỗi 15s, giữ dữ liệu 15 ngày (`--storage.tsdb.retention.time=15d`). |
-| `grafana` | `bloodcast-grafana` (`docker/grafana/Dockerfile`) | `3300:3000` | `front` | `grafana-data:/var/lib/grafana`, `ops-data:/ops:ro`, provisioning & dashboards (`:ro`) | Grafana 11.3.1 (ghim digest) + plugin `frser-sqlite-datasource` 4.1.3 tích hợp sẵn. Đọc Prometheus và đọc trực tiếp SQLite `mode=ro`. |
+| `grafana` | `bloodcast-grafana` (`docker/grafana/Dockerfile`) | `3300:3000` | `front` | `grafana-data:/var/lib/grafana`, `ops-data:/ops:ro`, provisioning & dashboards (`:ro`) | Grafana 12.4.18 (ghim digest) + plugin `frser-sqlite-datasource` 4.1.3 tích hợp sẵn. Đọc Prometheus và đọc trực tiếp SQLite `mode=ro`. |
 | `maintenance` | `bloodcast` | — | `prod`, `bench`, `front` | `ops-data`, `mlflow-data`, `mlflow-dev-data`, `prefect-data` (RW) | Thuộc `profiles: ["maintenance"]`, không chạy cùng `up`. Dùng cho `store backup/verify/restore` và `tools/check_demo.py`. |
 
 ### 2.3. Phân biệt Sản phẩm lõi vs. Lớp phủ Demo
@@ -192,7 +192,7 @@ flowchart TB
 | Thành phần | Đường dẫn | Chi tiết hiện tại |
 |---|---|---|
 | App Dockerfile | `docker/Dockerfile` | Multi-stage (`deps` → `runtime`), base `python:3.12-slim-bookworm@sha256:632b142d...`. Cài thêm `libgomp1` (LightGBM/XGBoost) và `git` (cho `verifier`). Chạy non-root `USER app` (uid 1000). Đóng gói wheel vào `/app/dist/bloodcast-*.whl`. |
-| Grafana Dockerfile | `docker/grafana/Dockerfile` | Multi-stage (`alpine:3.20@sha256:d9e853e8...` tải `frser-sqlite-datasource` v4.1.3 kiểm SHA-256 → `grafana/grafana:11.3.1@sha256:fa801ab6...`). Plugin để tại `/opt/grafana-plugins` (ngoài volume `/var/lib/grafana`). Chạy `USER 472`. |
+| Grafana Dockerfile | `docker/grafana/Dockerfile` | Multi-stage (`alpine:3.20@sha256:d9e853e8...` tải `frser-sqlite-datasource` v4.1.3 kiểm SHA-256 → `grafana/grafana:12.4.18@sha256:89a5cff8...`). Plugin để tại `/opt/grafana-plugins` (ngoài volume `/var/lib/grafana`). Chạy `USER 472`. |
 | Build Context Allowlist | `.dockerignore` | Dùng cơ chế allowlist (`*` trước, sau đó mở `!src/`, `!configs/`, chặn `configs/hospital*`, chặn toàn bộ `data/`, `.env*`, `*.db`, `mlruns/`, `*.ipynb`). |
 | Dependency Lock | `requirements.lock.txt`, `docker/requirements.services.txt`, `pyproject.toml` | Khóa toàn bộ package kèm SHA-256 cho `x86_64` & `aarch64`. `prefect==3.9.6`, `streamlit==1.68.0`. Cập nhật/kiểm tra hash bằng `tools/lock_hashes.py`. |
 
@@ -319,7 +319,7 @@ Phần này chia thành **3 mức độ ưu tiên** để kỹ sư DevOps lập 
   - Bổ sung cảnh báo sớm khi lượt chạy đêm thất bại (ví dụ: Prefect webhook/automation khi flow `nightly` rơi vào trạng thái `Failed`/`Crashed`, hoặc xuất thêm metric Prometheus từ bảng `night_runs` khi trạng thái gần nhất là `failed` — hiện `NightlyRunMissing` ở chế độ `live` phải đợi 26 giờ mới kêu).
 
 #### [P0-3] Bổ sung Build/Scan/Push cho `bloodcast-grafana` trong CI
-> **Update 25/12/2026:** implemented in the workflows but not yet run on GitHub. The Grafana scan reports without blocking. See [ci-cd.md](ci-cd.md).
+> **Update 25/12/2026:** implemented in the workflows. A fixable CRITICAL or HIGH finding in the Grafana image blocks the release. See [ci-cd.md](ci-cd.md).
 
 - **Hiện trạng:** `.github/workflows/docker.yml` chỉ build/scan/push `bloodcast`, chưa xử lý `docker/grafana/Dockerfile`. Khi triển khai ở server vẫn phải build local Grafana.
 - **Cần hoàn thiện:**

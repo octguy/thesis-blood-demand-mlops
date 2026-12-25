@@ -364,6 +364,15 @@ def test_images_are_published_only_after_every_check_on_main():
     assert set(_load("docker.yml")[1]) == {"workflow_call"}
 
 
+def test_a_fixable_vulnerability_in_either_image_stops_the_release():
+    steps = _load("docker.yml")[0]["jobs"]["image"]["steps"]
+    scan = next(i for i, s in enumerate(steps) if "trivy-action" in s.get("uses", ""))
+    assert steps[scan]["with"] == {"image-ref": "${{ env.IMAGE }}", "severity": "CRITICAL,HIGH", "ignore-unfixed": True, "exit-code": "1"}
+    assert "if" not in steps[scan] and "continue-on-error" not in steps[scan]
+    assert all(i > scan for i, s in enumerate(steps) if "docker push" in s.get("run", ""))
+    assert not list(ROOT.glob(".trivyignore*")) and not (ROOT / "trivy.yaml").exists()  # Trivy reads these by itself
+
+
 def test_only_the_publishing_job_can_write_packages():
     """docker.yml sets no permissions, so it gets exactly the token of the job that calls it."""
     docker, check, ci = (_load(f)[0] for f in ("docker.yml", "docker-check.yml", "ci.yml"))
