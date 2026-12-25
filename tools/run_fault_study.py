@@ -63,7 +63,8 @@ hashed before and after. Public Zenodo data only, from committed code only; 2019
 The policy study must come from the same commit, data and settings. A session that was stopped goes on where it stopped,
 after checking that the finished cases are whole and belong to this study. Copies are deleted as soon as their cases are finished.
 A finished study is sealed and only shows its results, as in tools/run_policy_study.py. It counts as finished only if every
-table is, to the last byte, what the case files and DIR give when it is made again (`incomplete_tables`). For 2019 the ledger has every
+table is, to the last byte, what the case files, DIR and the folder `measured` give when it is made again (`incomplete_tables`).
+That folder has the numbers that nothing else can give again, with their hash: seconds, and the difference of a restored night. For 2019 the ledger has every
 finished case, and days 1, 8 and 22 begin only when the 15th of the same policy study is finished.
 """
 
@@ -1393,30 +1394,49 @@ def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame,
 SHA256 = ["store_sha256_before_kill", "store_sha256_after_kill", "store_sha256_after_catching_up"]
 
 
+def read_measured(out: Path, name: str, keys) -> dict:
+    """What `keep_measured` wrote, if all of it is still there."""
+    path = out / "measured" / f"{name}.json"
+    try:
+        kept = json.loads(path.read_text(encoding="utf-8"))
+        whole = kept["sha256"] == sha256(json.dumps(kept["values"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        whole = False
+    if not whole:
+        raise SystemExit(f"{path} is not there, or not as it was measured")
+    refuse_no_number(name, kept["values"], keys)
+    return kept["values"]
+
+
+def refuse_no_number(name: str, values: dict, keys) -> None:
+    """Differences and seconds: finite and not negative, one for every key."""
+    if wrong := {k: values.get(k) for k in {**dict.fromkeys(keys), **values} if k not in keys or not isinstance(values.get(k), (int, float)) or not 0 <= values[k] < float("inf")}:
+        raise SystemExit(f"{name}: not one measured number each: {wrong}")
+
+
+def keep_measured(out: Path, name: str, values: dict, keys) -> None:
+    """Two things cannot be made again from what is kept: how far a restored night is from the first one, and seconds. They
+    get a file of their own with its hash before any table is written, and it must give back what was measured."""
+    refuse_no_number(name, values, keys)
+    write(out / "measured" / f"{name}.json", json.dumps({"values": values, "sha256": sha256(json.dumps(values))}))
+    if read_measured(out, name, keys) != values:
+        raise SystemExit(f"{name}: the file does not have what was measured")
+
+
+SECONDS = ("setup_seconds", "night_seconds")
+
+
 def measured(out: Path, original: Path, s: dict, commit: str, night: pd.Timestamp) -> dict[str, pd.DataFrame]:
-    """The two tables with numbers that nothing kept can give again: how far a night that was made again is from the first
-    one, and seconds. Only those numbers are read from the disk, and each must be there; all the rest is made again."""
-    def read_number(name: str, column: str, **row) -> float:
-        path = out / f"{name}.csv"
-        t = pd.read_csv(path, float_precision="round_trip") if path.is_file() and path.stat().st_size else pd.DataFrame()
-        t = t.reindex(columns=[column, *row])
-        found = t.loc[(t[list(row)] == pd.Series(row, dtype=object)).all(axis=1), column]
-        number = pd.to_numeric(found, errors="coerce")
-        if len(found) != 1 or not np.isfinite(number.iloc[0]):
-            raise SystemExit(f"{path.name}: no {column}{''.join(f' of {v}' for v in row.values())}, or not one number")
-        return number.iloc[0]
-
-    again = [(name, *kept_night(original, commit, name, night)) for name in s["policies"]]
-    return {"restored": pd.DataFrame([{**about, "largest_difference": None if recipe is None else read_number("restored", "largest_difference", policy=name)} for name, about, recipe in again]),
-            "script_time": script_time(read_number("script_time", "setup_seconds"), len(pd.date_range(s["start"], s["end"])), read_number("script_time", "night_seconds"))}
-
-
-def script_time(setup_seconds: float, nights: int, night_seconds: float) -> pd.DataFrame:
-    return pd.DataFrame([{"setup_seconds": setup_seconds, "nights": nights, "night_seconds": night_seconds}])
+    """The two tables with measured numbers; the rest of them is made again."""
+    again = [kept_night(original, commit, name, night) for name in s["policies"]]
+    apart = read_measured(out, "restored", [about["policy"] for about, recipe in again if recipe is not None])
+    seconds = read_measured(out, "script_time", SECONDS)
+    return {"restored": pd.DataFrame([{**about, "largest_difference": apart.get(about["policy"])} for about, _ in again]),
+            "script_time": pd.DataFrame([{"setup_seconds": seconds["setup_seconds"], "nights": len(pd.date_range(s["start"], s["end"])), "night_seconds": seconds["night_seconds"]}])}
 
 
 def derived(out: Path, original: Path, s: dict, day_of_month: int, identity: dict) -> dict[str, pd.DataFrame]:
-    """Every table, from the case files, the run without faults and what was `measured`; writes nothing."""
+    """Every table, from the case files, the run without faults and what was measured; writes nothing."""
     days, feed, commit = fault_days(s, day_of_month), Feed(s), identity["commit"]
     made = {**tables(out, s, feed, identity, days), **measured(out, original, s, commit, days[0] + ONE_DAY)}
     cases = pd.read_csv(io.StringIO(made["cases"].to_csv(index=False)))  # with the types that a reader of the file sees
@@ -1442,13 +1462,11 @@ def content_hash(folder: Path) -> str:
     return sha256(json.dumps(nightly.digests(folder)))
 
 
-def finished_study(folder: Path) -> dict:
-    """What the run without faults was made with, if it is finished and sealed. Its tables are looked at in `main`."""
+def known_study(folder: Path) -> dict:
+    """What the run without faults was made with. This alone is read before commit, tag and settings are checked."""
     if not (folder / "study.yaml").is_file():
         raise SystemExit(f"{folder} is not a finished policy study")
-    known = read(folder / "study.yaml")
-    nightly.check_seal(folder, known["values"]["year"])
-    return known
+    return read(folder / "study.yaml")
 
 
 def same_origin(known: dict, commit: str, version: dict) -> None:
@@ -1482,7 +1500,7 @@ def main_day_first(year: int, day_of_month: int, policy_study: str) -> None:
 
 def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: dict, own_process: bool = True) -> pd.DataFrame:
     """`identity`: the commit and data of this study, kept with every case. `own_process`: give each policy and day a process of its own, one after another, so that MLflow frees its memory."""
-    work, days, feed, before, role = out / "work", fault_days(s, day_of_month), Feed(s), content_hash(original), role_of(day_of_month)
+    work, days, feed, before = out / "work", fault_days(s, day_of_month), Feed(s), content_hash(original)
 
     def open_cases(name, day):
         return any(finished(case_file(out, day, name, fault), identity_of(identity, name, fault, day), s, feed) is None for fault in (*FAULTS, OUTAGE))
@@ -1498,8 +1516,8 @@ def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: d
             began = time.perf_counter()
             traditional_setup(work / "script", s, feed)
             setup = time.perf_counter() - began
-            took = script_time(setup, **check_script(work / "script", s, feed, nightly.loop_results(clean / "ops.yaml")[0][nightly.SHOWN]))
-            write(out / "script_time.csv", took.assign(day_of_the_month=role).to_csv(index=False))
+            took = check_script(work / "script", s, feed, nightly.loop_results(clean / "ops.yaml")[0][nightly.SHOWN])
+            keep_measured(out, "script_time", {"setup_seconds": setup, "night_seconds": took["night_seconds"]}, SECONDS)
         else:
             extra_pass(work, name, clean, s, feed, {day: open_cases(name, day) for day in days})
             check_pass(work, name, clean, s)
@@ -1512,8 +1530,9 @@ def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: d
                     cases_of(out, original, s, identity, name, day)
             shutil.rmtree(work / "snapshots" / f"{day.date()}-{name}", ignore_errors=True)
         shutil.rmtree(work / "pass" / name, ignore_errors=True)
-    again = pd.DataFrame([restored(work, original, identity["commit"], name, days[0] + ONE_DAY) for name in s["policies"]])
-    write(out / "restored.csv", again.assign(day_of_the_month=role).to_csv(index=False))
+    apart = {name: restored(work, original, identity["commit"], name, days[0] + ONE_DAY)["largest_difference"] for name in s["policies"]}
+    apart = {name: x for name, x in apart.items() if x is not None}  # None: that night cannot be made again, and restored.csv says why
+    keep_measured(out, "restored", apart, list(apart))
     made = derived(out, original, s, day_of_month, identity)
     texts = nightly.as_text(made)
     for name, text in texts.items():
@@ -1537,10 +1556,12 @@ def main():
     original, out = args.policy_study.resolve(), args.output.resolve()
     if out.is_relative_to(original) or original.is_relative_to(out):
         raise SystemExit("The output needs a folder of its own, outside the policy study")
-    known = finished_study(original)
+    known = known_study(original)
     s = known["values"]
     commit, version = nightly.check_commit(read(nightly.CONFIG), s["year"]), study.data_version()
     same_origin(known, commit, version)
+    nightly.check_seal(original, s["year"])
+    nightly.refuse_other_libraries(original)
     nightly.refuse_incomplete(original, nightly.incomplete_tables(original, s))  # only now: this makes its tables again, with this code
     content = content_hash(original)
     main_day_first(s["year"], args.day, content)

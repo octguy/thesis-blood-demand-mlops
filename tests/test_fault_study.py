@@ -93,6 +93,7 @@ def ran(tmp_path_factory, empty_mlflow):  # noqa: F811
         (study / "runs" / name).mkdir(parents=True)
         shutil.copyfile(empty_mlflow, study / "runs" / name / "mlflow.db")
     (study / "study.yaml").write_text(yaml.safe_dump({"values": s}, sort_keys=False))
+    (study / nightly.LIBRARIES).write_text(json.dumps(nightly.installed()))
     nightly.run_study(study, s)
     before, calls, real, night, nights = digest(study), [], tool.loop_case, nightly.one_night, []
     addresses = set()
@@ -194,7 +195,7 @@ def answered_for_real(config, s, feed, clean, kept, fault, broken_day, acts):
 # --- the run as a whole -----------------------------------------------------------------------------------------------
 def test_the_finished_study_is_untouched_and_the_copies_are_gone(ran):
     assert digest(ran["study"]) == ran["before"]
-    assert sorted(p.name for p in ran["out"].iterdir()) == sorted(["cases", nightly.SEAL, *(f"{n}.csv" for n in ("cases", "controls", "criteria", "false_stops", "faults", "nights", "outages", "real_gaps", "restored", "script_time", "summary", "verdicts", "wrong_days"))])
+    assert sorted(p.name for p in ran["out"].iterdir()) == sorted(["cases", "measured", nightly.SEAL, *(f"{n}.csv" for n in ("cases", "controls", "criteria", "false_stops", "faults", "nights", "outages", "real_gaps", "restored", "script_time", "summary", "verdicts", "wrong_days"))])
 
 
 def test_tables_edited_after_the_end_are_refused(ran, tmp_path):
@@ -211,7 +212,7 @@ def test_tables_edited_after_the_end_are_refused(ran, tmp_path):
     nightly.check_seal(out, 2018)
     study = shutil.copytree(ran["study"], tmp_path / "study", ignore=shutil.ignore_patterns("runs"))
     with pytest.raises(SystemExit, match="gone: .* runs/A"):
-        tool.finished_study(study)
+        nightly.check_seal(study, 2018)
 
 
 def test_a_stopped_session_goes_on_where_it_stopped(ran):
@@ -424,14 +425,14 @@ def test_a_part_of_the_results_is_not_a_finished_study(ran, tmp_path, monkeypatc
         t.to_csv(path, index=False)
         assert path.name in nightly.unlike(out, made), what
         path.write_text(made[name])
-    # Two tables have a number that was measured, so it is read from them: it must be there.
-    for name, column in (("restored", "largest_difference"), ("script_time", "night_seconds"), ("script_time", "setup_seconds")):
-        path = out / f"{name}.csv"
-        t = pd.read_csv(path)
-        for left in (t.assign(**{column: None}), t.drop(columns=column), t.iloc[:-1], pd.concat([t, t])):
-            left.to_csv(path, index=False)
-            assert f"{path.name}: no " in look()
-        path.write_text(made[name])
+    # What was measured has files of its own: without them, or with another number in them, nothing can be said.
+    for name in ("restored", "script_time"):
+        path = out / "measured" / f"{name}.json"
+        kept = path.read_text()
+        for left in (None, "", kept[: len(kept) // 2], kept.replace("0.", "1.", 1), kept.replace(": ", ": -", 2)):
+            path.unlink() if left is None else path.write_text(left)
+            assert left != kept and f"{path} is not there, or not as it was measured" in look()
+        path.write_text(kept)
     # A case file that is gone, and the command itself on a study that was sealed without a table.
     case = tool.case_file(out, FAULT_DAY, "C", tool.ZERO)
     case.rename(tmp_path / "away")
@@ -439,8 +440,9 @@ def test_a_part_of_the_results_is_not_a_finished_study(ran, tmp_path, monkeypatc
     (tmp_path / "away").rename(case)
     (out / "controls.csv").unlink()
     write(out / "study.yaml", "a: 1\n")
+    write(out / nightly.LIBRARIES, json.dumps(nightly.installed()))
     write(out / nightly.SEAL, json.dumps(nightly.digests(out)))
-    for where, name, answer in ((nightly, "check_commit", IDENTITY["commit"]), (tool, "same_origin", None), (tool, "finished_study", {"values": s, "commit": "c"}), (nightly, "same_study", None)):
+    for where, name, answer in ((nightly, "check_commit", IDENTITY["commit"]), (tool, "same_origin", None), (tool, "known_study", {"values": s, "commit": "c"}), (nightly, "same_study", None)):
         monkeypatch.setattr(where, name, lambda *a, answer=answer: answer)
     monkeypatch.setattr(nightly.study, "data_version", lambda: {k: v for k, v in IDENTITY.items() if k != "commit"})
     monkeypatch.setattr(sys, "argv", ["x", "--policy-study", str(ran["study"]), "--output", str(out), "--day", "8"])
@@ -449,10 +451,29 @@ def test_a_part_of_the_results_is_not_a_finished_study(ran, tmp_path, monkeypatc
     # The same of the run without faults: a table that its own seal does not miss.
     study = shutil.copytree(ran["study"], tmp_path / "study", ignore=shutil.ignore_patterns("runs", "hospital.csv"))
     (study / "runs").symlink_to(ran["study"] / "runs")
+    nightly.finish(study, nightly.KIND, 2018)
     monkeypatch.setattr(sys, "argv", ["x", "--policy-study", str(study), "--output", str(tmp_path / "other")])
     with pytest.raises(SystemExit, match="hospital.csv is not there"):
         tool.main()
     assert not (tmp_path / "other").exists()
+
+
+def test_a_failed_restoration_that_was_cut_while_it_was_written_does_not_pass(ran, tmp_path, monkeypatch):
+    """0.123 was cut to "0." in the first write, read back as 0 and sealed."""
+    out = shutil.copytree(ran["out"], tmp_path / "out", ignore=shutil.ignore_patterns(nightly.SEAL))
+    real, real_write = tool.restored, tool.write
+    monkeypatch.setattr(tool, "restored", lambda work, original, commit, name, night: {**real(work, original, commit, name, night), "largest_difference": 0.123 if name == "C" else 0.0})
+    monkeypatch.setattr(tool, "write", lambda path, text: real_write(path, text[: text.rindex("0.123") + 2] if path.name.startswith("restored") and "0.123" in text else text))
+    with pytest.raises(SystemExit, match="restored.json is not there, or not as it was measured"):
+        tool.run_study(out, ran["study"], ran["s"], FAULT_DAY.day, IDENTITY, own_process=False)
+    assert not (out / nightly.SEAL).exists()
+
+
+@pytest.mark.parametrize("values", [{"night_seconds": -1.0}, {"night_seconds": np.nan}, {"night_seconds": np.inf}, {"night_seconds": None}, {"night_seconds": "1"}, {}])
+def test_a_measured_number_must_be_one(tmp_path, values):
+    with pytest.raises(SystemExit, match="script_time.*night_seconds"):
+        tool.keep_measured(tmp_path, "script_time", {"setup_seconds": 1.0, **values}, ("setup_seconds", "night_seconds"))
+    assert not list(tmp_path.iterdir())
 
 
 def test_only_a_night_that_stopped_at_once_can_be_answered_late(ran):
@@ -1037,8 +1058,9 @@ def test_a_skipped_fault_says_why(ran):
 
 def accepted(folder):
     """What the command asks of the run without faults, after commit, data and settings."""
-    known = tool.finished_study(folder)
-    nightly.refuse_incomplete(folder, nightly.incomplete_tables(folder, known["values"]))
+    s = tool.known_study(folder)["values"]
+    nightly.check_seal(folder, s["year"])
+    nightly.refuse_incomplete(folder, nightly.incomplete_tables(folder, s))
 
 
 def test_a_policy_study_with_an_emptied_table_is_not_finished(ran, tmp_path):
@@ -1292,6 +1314,40 @@ def test_refusals(ran, tmp_path, monkeypatch):
     assert not (tmp_path / "o").exists()
 
 
+def test_no_table_is_read_before_commit_tag_and_settings_are_checked(tmp_path, monkeypatch):
+    (tmp_path / "study.yaml").write_text(yaml.safe_dump({"values": {"year": 2018}}))
+    nightly.write(tmp_path / nightly.SEAL, "{}")
+    monkeypatch.setattr(sys, "argv", ["x", "--policy-study", str(tmp_path), "--output", str(tmp_path.parent / "o")])
+    monkeypatch.setattr(nightly, "digests", lambda *a: pytest.fail("a table was read"))
+    monkeypatch.setattr(nightly.study, "data_version", dict)
+
+    def refuse(*a):
+        raise SystemExit("not from here")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(nightly, "check_commit", refuse)
+        with pytest.raises(SystemExit, match="not from here"):
+            tool.main()
+    monkeypatch.setattr(nightly, "check_commit", lambda *a: "c")
+    monkeypatch.setattr(tool, "same_origin", refuse)
+    with pytest.raises(SystemExit, match="not from here"):
+        tool.main()
+
+
+def test_a_policy_study_of_other_libraries_is_refused_as_such(tmp_path, monkeypatch):
+    then = nightly.installed()
+    (tmp_path / "study.yaml").write_text(yaml.safe_dump({"values": {"year": 2018}}))
+    (tmp_path / nightly.LIBRARIES).write_text(json.dumps({**then, "packages": {**then["packages"], "scikit-learn": "0.1"}}))
+    nightly.finish(tmp_path, nightly.KIND, 2018)
+    monkeypatch.setattr(sys, "argv", ["x", "--policy-study", str(tmp_path), "--output", str(tmp_path.parent / "o")])
+    monkeypatch.setattr(nightly.study, "data_version", dict)
+    monkeypatch.setattr(nightly, "check_commit", lambda *a: "c")
+    monkeypatch.setattr(tool, "same_origin", lambda *a: None)
+    monkeypatch.setattr(nightly, "incomplete_tables", lambda *a: pytest.fail("the tables were made again"))
+    with pytest.raises(SystemExit, match="other library versions than it was started with .scikit-learn 0.1 then"):
+        tool.main()
+
+
 def test_the_policy_study_must_be_of_this_commit_data_and_settings(monkeypatch):
     now = {"year": 2018, "alert_level": 7, "policies": {"A": "once"}}
     monkeypatch.setattr(nightly, "resolve", lambda year, plan, cfg, rules, identity: {**now, "year": year})
@@ -1328,7 +1384,7 @@ def test_a_policy_study_without_one_of_its_tables_is_not_finished(ran, tmp_path,
 def test_a_case_that_an_earlier_session_did_not_note_is_noted_when_the_study_goes_on(tmp_path, monkeypatch):
     monkeypatch.setattr(nightly, "ledger", lambda: tmp_path / "ledger.jsonl")
     monkeypatch.setattr(nightly, "locked", lambda year: True)
-    for name, answer in {"Feed": None, "fault_days": [FAULT_DAY], "content_hash": "same", "finished": [], "restored": {}, "derived": {"summary": None}}.items():
+    for name, answer in {"Feed": None, "fault_days": [FAULT_DAY], "content_hash": "same", "finished": [], "restored": {"largest_difference": 0.0}, "derived": {"summary": None}}.items():
         monkeypatch.setattr(tool, name, lambda *a, answer=answer: answer)
     monkeypatch.setattr(nightly, "finish", lambda *a: None)
     monkeypatch.setattr(nightly, "as_text", lambda made: {})
