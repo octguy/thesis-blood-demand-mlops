@@ -8,7 +8,7 @@ Pinball, bootstrap theo cặp (khối 14 ngày, kèm 7 và 28; 10.000 lần; h�
 
 ### Trang dự báo hiển thị gì
 
-1. **Dự báo nhu cầu,** và **"Có thể thấp đến / cao đến"** kèm dòng "Mục tiêu: đúng 8 trên 10 ngày". Trang không dùng chữ "khoảng dự báo", "chứa số thực" hay "cận trên". Ba con số này làm tròn đến túi nguyên khi hiển thị; mọi phép tính vẫn dùng số chưa làm tròn. 8 trên 10 là mục tiêu, không phải bảo đảm.
+1. **Dự báo nhu cầu,** và **"Có thể thấp đến / cao đến"**. Trang không dùng chữ "khoảng dự báo", "chứa số thực" hay "cận trên". Ba con số này làm tròn đến túi nguyên khi hiển thị; mọi phép tính vẫn dùng số chưa làm tròn. Trang không ghi mục tiêu "8 trên 10 ngày", theo ý người làm khóa luận: dải 28 ngày cho thấy điều thật sự đã xảy ra. Mục tiêu 80% vẫn được nêu trong báo cáo và phần của kỹ sư.
 2. **Sai số trung bình,** là một trong ba con số chính, đứng cạnh dự báo và khoảng dự báo. Đây là MAE nguyên gốc, tính bằng túi: trung bình của |dự báo − thực tế| trên 28 ngày gần nhất đã có số thực. Không đổi thành phần trăm, điểm hay nhãn. Không đặt sai số của trung bình 7 ngày ở đây: người đọc sẽ hiểu nhầm đó là nhu cầu trung bình.
 3. **Nhu cầu thật gần đây,** ba con số để người dùng tự đối chiếu với dự báo: trung bình 7 ngày qua, trung bình 7 ngày trước đó, và nhu cầu đúng 7 ngày trước (cùng thứ của tuần trước). Đây là số đã xảy ra, không phải dự báo. Ngày chưa có số thật thì ghi "chưa có", không điền thay.
 4. **"28 ngày qua, nhu cầu thật có nằm trong mức đã báo không?"** Một dải 28 ô, mỗi ô một ngày: trong mức, cao hơn (đỏ), thấp hơn. Dưới dải là số ngày của từng loại và lần cao hơn nhiều nhất. 28 ngày là cửa sổ giám sát đang dùng.
