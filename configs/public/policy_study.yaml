@@ -31,3 +31,9 @@ calibration_gamma: 0.0                    # giao-thuc-nguong.md, "Chỉnh khoả
 
 agreement_tolerance: 1.0e-8               # giao thức, mục 2.1: vòng lặp và bản phát lại
 fill_from_days_before: 7                  # giao thức, mục 1: ngày thiếu lấy số của 7 ngày trước; ở B và C chỉ sau khi có người ghi "chưa biết" (thay đổi 11)
+
+# Bảng phụ, tính sau vòng lặp (giao thức, thay đổi 49 đến 51; tools/usage_tables.py). Không đổi dự báo hay kết luận chính.
+plain_average_days: 7                     # trung bình 7 ngày thuần túy, mốc của người dùng ở bệnh viện
+independence: {permutations: 10000, seed: 42}   # các ngày vượt khoảng có dồn vào nhau không
+arima: {season_days: 7, skipped_days: 28}       # skipped_days: số ngày đầu tập học không dùng để lấy phân vị sai số
+refit_comparison_days: 28                 # đoạn giữa hai lần huấn luyện lại ngắn hơn số này chỉ báo số, không khoảng tin cậy

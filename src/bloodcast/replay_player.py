@@ -11,6 +11,14 @@ from typing import Any
 import httpx
 import streamlit as st
 
+RULE = {
+    "error_too_high": "Pinball loss cao",
+    "coverage_too_low": "Độ phủ gốc thấp",
+    "upper_misses": "Vượt cận trên đã hiệu chỉnh",
+    "lower_misses": "Nhu cầu thấp hơn khoảng dự báo",
+    "demand_drift": "PSI drift nhu cầu",
+}
+
 EVENT = {
     "train": "Train",
     "gate_pass": "Quality gate: PASS",
@@ -446,7 +454,7 @@ def _describe_clock(state) -> str:
     return f"Hệ thống tự chạy trên dữ liệu thật năm {year}. Mỗi {pace} tương ứng một ngày."
 
 
-def show_overlay(get, render_live, render_snapshot, client, rules):
+def show_overlay(get, render_live, render_snapshot, client):
     st.html(_TIMELINE_STYLE)
     try:
         info = _fetch_envs(get)
@@ -541,7 +549,7 @@ def show_overlay(get, render_live, render_snapshot, client, rules):
                     elif state.get("demo_notice"):
                         st.success(state.pop("demo_notice"))
                     _render_lab_controls(
-                        get, client, rules, bool(info.get("demo_controls"))
+                        get, client, RULE, bool(info.get("demo_controls"))
                     )
 
     overlay()

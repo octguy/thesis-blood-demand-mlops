@@ -18,6 +18,7 @@ import pandas as pd
 import pytest
 import yaml
 from test_policies import FIRST, POOL, START, day, empty_mlflow, write  # noqa: F401  (fixture)
+from test_policy_study import damaged
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -36,22 +37,23 @@ IDENTITY = {"commit": _git_head(), "data_dvc_md5": "m", "data_dvc_folder_md5": "
 STOPPED_AT_ONCE = {tool.MISSING: "a day without a number", tool.TWICE: "a row for a day to come", tool.NEGATIVE: "validation: non_negative", tool.TEN_TIMES: "check of the newest value", tool.ZERO: "check of the newest value"}
 
 
-def world(tmp):
+def world(tmp, gap=GAP):
     rng, days = np.random.default_rng(4), pd.date_range(FIRST, day(NIGHTS - 1))
     weekly = np.array([0, 25, 5, 30, 10, 20, -10])
     y = pd.Series([60.0 + weekly[d.day_of_week] + max(d - START, pd.Timedelta(0)).days * 6 for d in days], days) + np.round(rng.normal(0, 2, len(days)))
     y.loc[day(10)] = 0  # real: every run has to confirm it
-    write(tmp / "data.csv", y, missing=[GAP])  # real too: every run has to be told that nothing is known
+    write(tmp / "data.csv", y, missing=[gap])  # real too: every run has to be told that nothing is known
     raw = pd.read_csv(tmp / "data.csv")
     raw["D1"], raw["D2"] = 10 * (raw["D2"] > 0), raw["D2"] - 10 * (raw["D2"] > 0)  # both parts of the demand are used
     raw.to_csv(tmp / "data.csv", index=False)
     (tmp / "holidays.yaml").write_text("holidays: []\n")
     return {
         "year": 2018, "chosen_on_year": 2019, "start": str(START.date()), "end": str(days[-1].date()), "source_rows": len(days) - 1,
-        "calendar": {"forecast_days": NIGHTS, "missing_dates": [str(GAP.date())], "scored_days": NIGHTS - 1, "real_rows": len(days) - 1, "months": 1}, "warm_up_days": 20, "starting_model": "average", "cadence_days": 6,
+        "calendar": {"forecast_days": NIGHTS, "missing_dates": [str(gap.date())], "scored_days": NIGHTS - 1, "real_rows": len(days) - 1, "months": 1}, "warm_up_days": 20, "starting_model": "average", "cadence_days": 6,
         "alert_level": 2, "extreme_value_ratio": 3, "miss_window_days": 4, "comparison_days": 5, "recheck_days": 5, "shadow_days": 3, "margin_percent": 1,
         "calibration_days": 12, "calibration_gamma": 0.0, "policies": {"A": "once", "B": "scheduled", "C": "pool"}, "comparisons": [["C", "A"], ["B", "A"], ["C", "B"]],
         "agreement_tolerance": 1e-8, "fill_from_days_before": 7, "still_better_days": 5,
+        "plain_average_days": 7, "independence": {"permutations": 50, "seed": 1}, "arima": {"season_days": 7, "skipped_days": 14}, "refit_comparison_days": 5,
         "bootstrap": {"block_days": 3, "sensitivity_block_days": [2], "draws": 20, "seed": 1}, "quantiles": Q, "average_lookback_days": None,
         "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], "level_window": 14, "level_min_periods": 10}, "holidays_file": str(tmp / "holidays.yaml"),
         "source": {"name": "zenodo_platelet", "path": str(tmp / "data.csv"), "start_date": str(FIRST.date())}, "target_series": "platelet_total",
@@ -91,6 +93,7 @@ def ran(tmp_path_factory, empty_mlflow):  # noqa: F811
         (study / "runs" / name).mkdir(parents=True)
         shutil.copyfile(empty_mlflow, study / "runs" / name / "mlflow.db")
     (study / "study.yaml").write_text(yaml.safe_dump({"values": s}, sort_keys=False))
+    (study / nightly.LIBRARIES).write_text(json.dumps(nightly.installed()))
     nightly.run_study(study, s)
     before, calls, real, night, nights = digest(study), [], tool.loop_case, nightly.one_night, []
     addresses = set()
@@ -104,6 +107,10 @@ def ran(tmp_path_factory, empty_mlflow):  # noqa: F811
             shutil.copytree(out / "work" / "pass" / "B" / "artifacts", tmp / "artifacts")
             raise RuntimeError("the machine went down")
         calls.append((case.policy, case.check, case.fault))
+        if case.policy == "C" and not (tmp / "snapshot-C").exists():
+            shutil.copytree(snapshot, tmp / "snapshot-C")
+            shutil.copyfile(out / "work" / "memory-C.json", tmp / "memory-C.json")
+            shutil.copytree(out / "work" / "pass" / "C" / "artifacts", tmp / "artifacts-C")
         return real(snapshot, home, case, kept, clean, caught_up)
 
     def counted(config, d, arrived=None):
@@ -148,10 +155,47 @@ def follow(ran, tmp_path):
     shutil.rmtree(ran["out"] / "work")
 
 
+def answered_for_real(config, s, feed, clean, kept, fault, broken_day, acts):
+    """The true loop with nobody there in the evening: one attempt every evening, which goes on with the first night that has
+    no forecast, as flows.nightly_flow does; on the morning of `acts` the row is corrected and the system catches up."""
+    home, one_day, days, late = config.parent, tool.ONE_DAY, [], {}
+
+    def attempt(until, arrived, in_file, there):
+        (home / "data.csv").write_bytes(feed.evening(arrived, broken_day if in_file else None, fault))
+        first, made = pd.Timestamp(nightly.store_state(config)["last_run_day"]) + one_day, []
+        for night in pd.date_range(first, until):
+            while True:
+                try:
+                    nightly.one_night(config, night, arrived=arrived)
+                    break
+                except (policies.UnusualValue, policies.UnknownDays) as stop:
+                    if not there:
+                        raise
+                    nightly.answer(config, stop)  # about real data
+            made.append(night)
+        return made
+
+    for today in pd.date_range(broken_day, acts - one_day):
+        with pytest.raises((DataValidationError, policies.UnusualValue, policies.UnknownDays, received.LaterRow, ValueError)):
+            attempt(today + one_day, today, in_file=True, there=False)
+        assert tool.loop_forecast(config, today + one_day) is None
+        days.append({"date": str((today + one_day).date()), "status": "missing"})
+    for night in attempt(acts, acts - one_day, in_file=False, there=True):
+        late[str(night.date())] = tool.difference(tool.loop_forecast(config, night), clean.loc[night])
+    for today in pd.date_range(acts, pd.Timestamp(s["end"]) - one_day):
+        tomorrow = today + one_day
+        attempt(tomorrow, today, in_file=False, there=True)
+        error = tool.difference(tool.loop_forecast(config, tomorrow), clean.loc[tomorrow])
+        days.append({"date": str(tomorrow.date()), "status": "right" if error <= s["agreement_tolerance"] else "wrong"})
+        if tool.memory(config) == kept[str(tomorrow.date())]:
+            return days, tomorrow, late
+    return days, None, late
+
+
 # --- the run as a whole -----------------------------------------------------------------------------------------------
 def test_the_finished_study_is_untouched_and_the_copies_are_gone(ran):
     assert digest(ran["study"]) == ran["before"]
-    assert sorted(p.name for p in ran["out"].iterdir()) == sorted(["cases", nightly.SEAL, *(f"{n}.csv" for n in ("cases", "criteria", "false_stops", "faults", "nights", "outages", "restored", "script_time", "summary", "verdicts", "wrong_days"))])
+    assert sorted(p.name for p in ran["out"].iterdir()) == sorted(["cases", "measured", nightly.SEAL, *(f"{n}.csv" for n in ("cases", "controls", "criteria", "false_stops", "faults", "nights", "outages", "real_gaps", "restored", "script_time", "summary", "verdicts", "wrong_days"))])
 
 
 def test_tables_edited_after_the_end_are_refused(ran, tmp_path):
@@ -168,7 +212,7 @@ def test_tables_edited_after_the_end_are_refused(ran, tmp_path):
     nightly.check_seal(out, 2018)
     study = shutil.copytree(ran["study"], tmp_path / "study", ignore=shutil.ignore_patterns("runs"))
     with pytest.raises(SystemExit, match="gone: .* runs/A"):
-        tool.finished_study(study)
+        nightly.check_seal(study, 2018)
 
 
 def test_a_stopped_session_goes_on_where_it_stopped(ran):
@@ -192,13 +236,289 @@ def test_every_fault_meets_every_policy(ran):
     assert ran["summary"]["injected"].tolist() == [1] * len(ran["summary"])
     # June 2018 of this world has the Mondays 4, 11 and 18, one first day of a month, and nobody looks at B and C by habit.
     routine = ran["summary"].groupby(["policy", "check"])["routine_checks_in_the_year"].agg(set)
-    assert routine.to_dict() == {("A", "daily"): {NIGHTS}, ("A", "weekly"): {3}, ("A", "monthly"): {1}, ("B", tool.SYSTEM): {0}, ("C", tool.SYSTEM): {0}}
+    assert routine.to_dict() == {("A", "daily"): {NIGHTS}, ("A", tool.EVENING): {NIGHTS}, ("A", "weekly"): {3}, ("A", "monthly"): {1}, **{(p, check): {0} for p in "BC" for check in (tool.SYSTEM, *tool.ANSWERED)}}
+    marked = ran["summary"].groupby("scenario")["check"].agg(set).to_dict()
+    assert marked == {tool.MAIN_RUN: {*tool.CHECKS, tool.SYSTEM}, tool.SECONDARY: {tool.EVENING, *tool.ANSWERED}}
+
+
+# --- the secondary scenarios (protocol, change 44) --------------------------------------------------------------------
+def test_policy_a_that_checks_before_the_forecast(ran):
+    a = ran["cases"].loc["A", tool.EVENING]
+    data = a.loc[list(tool.FAULTS)]
+    assert (data["detected_on"] == str(FAULT_DAY.date())).all() and (data["corrected"] == tool.IN_TIME).all() and (data["next_day_forecast"] == "right").all()
+    assert data[["wrong_days", "missing_days", "recovery_days", "checks", "corrections", "reruns", "manual_actions", "routine_checks_while_open"]].values.tolist() == [[0, 0, 0, 0, 1, 0, 1, 1]] * 5
+    assert (data["memory_clean_again_on"] == "2018-06-09").all() and data["rerun_error"].isna().all()
+    # The wrong value was removed before the forecast was issued: that is "blocked" (protocol, section 4), so nobody missed it.
+    assert data["blocked"].eq(True).all() and data["real_demand_of_missed"].isna().all()
+    later = ran["cases"].loc["A"].loc[["weekly", "monthly", "daily"]]
+    assert later.loc[(slice(None), list(tool.FAULTS)), "blocked"].eq(False).all()
+    assert later.xs(tool.TEN_TIMES, level="fault")["real_demand_of_missed"].eq(tool.Feed(ran["s"]).number(FAULT_DAY)).all()
+    assert ran["summary"].set_index(["policy", "check", "fault"]).loc[("A", tool.EVENING), "blocked"].dropna().tolist() == [1] * 5
+    # After the check of the 8th: the next one sees that there is no forecast for the 9th, and makes it late.
+    lost = a.loc[tool.OUTAGE]
+    assert (lost["detected_on"], lost["missing_days"], lost["wrong_days"], lost["corrections"], lost["reruns"], lost["rerun_error"], lost["outcome"]) == ("2018-06-09", 1, 0, 0, 1, 0, "recovered")
+
+
+def test_what_the_list_does_not_show_the_evening_check_does_not_show_either(ran, tmp_path):
+    s, feed = {**ran["s"], "extreme_value_ratio": 99}, tool.Feed(ran["s"])
+    tool.traditional_setup(tmp_path / "script", s, feed)
+    clean = nightly.loop_results(ran["study"] / "runs/A/ops.yaml")[0][nightly.SHOWN]
+    row = tool.traditional_case(tmp_path / "script", tool.Case(s, feed, clean, "A", tool.EVENING, tool.TEN_TIMES, FAULT_DAY))
+    assert not row["blocked"] and row["real_demand_of_missed"] == feed.number(FAULT_DAY)
+    assert not row["detected"] and row["wrong_days"] == 7 and row["outcome"] == tool.NOT_RECOVERED and row["wrong_number_in_data_at_the_end"]
+
+
+def test_a_stop_that_is_answered_late_is_missing_days(ran):
+    for name in "BC":
+        for check, missing, acts in ((tool.NEXT_MORNING, 1, "2018-06-09"), (tool.NEXT_MONDAY, 3, "2018-06-11")):
+            t, main = ran["cases"].loc[name, check], ran["cases"].loc[name, tool.SYSTEM]
+            data = t.loc[list(tool.FAULTS)]
+            assert (data["missing_days"] == missing).all() and (data["wrong_days"] == 0).all() and (data["recovery_days"] == missing).all()
+            assert (data["corrected_on"] == acts).all() and (data["corrected"] == tool.LATE).all() and (data["detected_on"] == str(FAULT_DAY.date())).all()
+            same = ["checks", "corrections", "reruns", "confirmations", "manual_actions", "rerun_error"]
+            assert data[same].equals(main.loc[list(tool.FAULTS), same])
+            pd.testing.assert_series_equal(t.loc[tool.OUTAGE].drop("scenario"), main.loc[tool.OUTAGE].drop("scenario"), check_names=False)  # the scheduled run makes it up
+
+
+@pytest.mark.parametrize("fault, check", [(tool.MISSING, tool.NEXT_MONDAY)])
+def test_the_real_loop_gives_what_is_derived_for_a_late_answer(ran, follow, tmp_path, fault, check):
+    case = follow.case(fault)
+    derived = tool.answered_late({"row": follow(fault, case=case), "days": case.days}, check, ran["s"])
+    acts = pd.Timestamp(derived["row"]["corrected_on"])
+    config = tool.place(tool.copy_home(tmp_path / "snapshot", tmp_path / "late"))
+    days, same_again, late = answered_for_real(config, ran["s"], case.feed, case.clean, json.loads((ran["tmp"] / "memory.json").read_text()), fault, FAULT_DAY, acts)
+    assert [(d["date"], d["status"]) for d in derived["days"]] == [(d["date"], d["status"]) for d in days]
+    assert derived["row"]["memory_clean_again_on"] == str(same_again.date())
+    assert list(late) == ["2018-06-09", "2018-06-10", "2018-06-11"] and max(late.values()) <= 1e-8
+
+
+def test_the_real_loop_of_c_gives_what_is_derived_for_a_late_answer(ran, tmp_path):
+    main, = json.loads(tool.case_file(ran["out"], FAULT_DAY, "C", tool.ZERO).read_text())["cases"]
+    derived = tool.answered_late(main, tool.NEXT_MONDAY, ran["s"])
+    models = ran["out"] / "work" / "pass" / "C"  # the models of the pass, where MLflow looks for them
+    models.mkdir(parents=True)
+    (models / "artifacts").symlink_to(ran["tmp"] / "artifacts-C")
+    clean = nightly.loop_results(ran["study"] / "runs/C/ops.yaml")[0][nightly.SHOWN]
+    try:
+        config = tool.place(tool.copy_home(ran["tmp"] / "snapshot-C", tmp_path / "late"))
+        days, same_again, late = answered_for_real(config, ran["s"], tool.Feed(ran["s"]), clean, json.loads((ran["tmp"] / "memory-C.json").read_text()), tool.ZERO, FAULT_DAY, day(10))
+        made = {r["event"] for r in nightly.query(config, f"SELECT event FROM model_events WHERE date > '{day(8).date()}'")}
+    finally:
+        shutil.rmtree(ran["out"] / "work")
+    assert [(d["date"], d["status"]) for d in derived["days"]] == [(d["date"], d["status"]) for d in days]
+    assert derived["row"]["memory_clean_again_on"] == str(same_again.date()) and len(late) == 3 and max(late.values()) <= 1e-8
+    assert made & {"comparison", "proposal", "promote", "reject", "train"}, made  # it caught up through a decision of C
+
+
+def stops_on(*gaps, end="2021-12-31"):
+    found = pd.DataFrame([{"policy": name, "night": str((pd.Timestamp(d) + tool.ONE_DAY).date()), "day": d, "why": why} for name in "BC" for d, why in gaps], columns=["policy", "night", "day", "why"])
+    return tool.real_gaps(found, {"policies": {"A": "once", "B": "scheduled", "C": "pool"}, "end": end}).set_index(["policy", "check"])
+
+
+def test_a_day_the_source_lacks_is_counted_apart_by_when_it_is_answered():
+    """Protocol, change 52: a Friday without a number, in a made-up year."""
+    t = stops_on(("2021-07-02", "real gap"), ("2021-08-06", "real 0"))
+    assert set(t["fault"]) == {tool.REAL_GAP} and (t["days"] == 1).all() and sorted(set(t.index.get_level_values("policy"))) == ["B", "C"]
+    for name in "BC":
+        assert t.loc[(name, tool.SYSTEM), ["missing_days", "scenario"]].tolist() == [0, tool.MAIN_RUN] and pd.isna(t.loc[(name, tool.SYSTEM), "missing_dates"])
+        assert t.loc[(name, tool.NEXT_MORNING), ["missing_days", "missing_dates", "scenario"]].tolist() == [1, "2021-07-03", tool.SECONDARY]
+        assert t.loc[(name, tool.NEXT_MONDAY), ["missing_days", "missing_dates"]].tolist() == [3, "2021-07-03; 2021-07-04; 2021-07-05"]
+
+
+def test_a_year_that_lacks_no_day_has_rows_of_0_and_no_day_is_counted_twice():
+    t = stops_on(("2021-08-06", "high demand"))
+    assert len(t) == 6 and (t[["days", "stops", "missing_days"]] == 0).all(axis=None) and t["missing_dates"].isna().all()
+    # The Saturday after the Friday is lacking too: nobody was there, so it is the same wait until Monday.
+    t = stops_on(("2021-07-02", "real gap"), ("2021-07-03", "real gap"))
+    assert t.loc["B", "missing_days"].to_dict() == {tool.SYSTEM: 0, tool.NEXT_MORNING: 2, tool.NEXT_MONDAY: 3}
+    assert stops_on(("2021-07-02", "real gap"), end="2021-07-04").loc[("B", tool.NEXT_MONDAY), "missing_days"] == 2  # no forecast after the year
+
+
+@pytest.mark.parametrize("check, missing", [(tool.NEXT_MORNING, 1), (tool.NEXT_MONDAY, 3)])
+def test_the_real_loop_waits_for_the_answer_about_a_day_the_source_lacks(tmp_path, empty_mlflow, monkeypatch, check, missing):  # noqa: F811
+    monkeypatch.setattr("mlflow.utils.environment._infer_requirements", lambda *a, **k: ["mlflow"])
+    monkeypatch.setattr(received, "add_version", lambda home, path, sha256, cache=None: {"dvc_md5": "0", "size": 0, "sha256": sha256, "file": "received.csv"})
+    old, s = mlflow.get_tracking_uri(), world(tmp_path, gap=FAULT_DAY)
+    feed, last = tool.Feed(s), day(12)
+
+    def started(name):
+        home = tmp_path / name / "runs" / "B"
+        home.mkdir(parents=True)
+        shutil.copyfile(empty_mlflow, home / "mlflow.db")
+        config = nightly.write_config(home, "B", s)
+        (home / "data.csv").write_bytes(feed.evening(START - tool.ONE_DAY))
+        nightly.begin(config)
+        return config
+
+    def night(config, d, arrived):
+        (config.parent / "data.csv").write_bytes(feed.evening(arrived))
+        nightly.one_night(config, d, arrived=arrived)
+
+    def answered(config, d, arrived):
+        while True:
+            try:
+                return night(config, d, arrived)
+            except (policies.UnusualValue, policies.UnknownDays) as stop:
+                nightly.answer(config, stop)
+
+    try:
+        main = started("main")
+        for d in pd.date_range(START, last):
+            answered(main, d, d - tool.ONE_DAY)
+        late, stopped, acts = started("late"), FAULT_DAY + tool.ONE_DAY, tool.first_check(check, FAULT_DAY)
+        for d in pd.date_range(START, FAULT_DAY):
+            answered(late, d, d - tool.ONE_DAY)
+        for today in pd.date_range(FAULT_DAY, acts - tool.ONE_DAY):  # every evening until then: nobody is there
+            with pytest.raises(policies.UnknownDays):
+                night(late, stopped, today)
+        lost = [d for d in pd.date_range(START, acts) if tool.loop_forecast(late, d) is None]
+        for d in pd.date_range(stopped, acts):
+            answered(late, d, acts - tool.ONE_DAY)
+        for d in pd.date_range(acts + tool.ONE_DAY, last):
+            answered(late, d, d - tool.ONE_DAY)
+        assert all(tool.loop_forecast(main, d) is not None for d in pd.date_range(START, last))
+        assert max(tool.difference(tool.loop_forecast(late, d), tool.loop_forecast(main, d)) for d in pd.date_range(START, last)) <= s["agreement_tolerance"]
+    finally:
+        mlflow.set_tracking_uri(old)
+    row = stops_on((str(FAULT_DAY.date()), "real gap"), end=s["end"]).loc[("B", check)]
+    assert len(lost) == missing == row["missing_days"] and "; ".join(str(d.date()) for d in lost) == row["missing_dates"]
+
+
+def second_c_against_a(t):
+    lost, other = (t.index[(t["policy"] == "C") & t["detail"].str.startswith(f"against {x}")][0] for x in "BA")
+    t.loc[lost] = t.loc[other]
+    return t
+
+
+REVIEWED = {  # what an outside reviewer got through: table, what was left of it
+    "controls without their verdict": ("controls", lambda t: t.drop(columns="verdict")),
+    "controls without the advice": ("controls", lambda t: t.drop(columns="recommended_in_main_run")),
+    "cases without their scenario": ("cases", lambda t: t.drop(columns="scenario")),
+    "summary without its scenario": ("summary", lambda t: t.drop(columns="scenario")),
+    "one wrong day for another": ("wrong_days", lambda t: pd.concat([t.iloc[:-1], t.iloc[[-2]]])),
+    "C against A for C against B": ("criteria", second_c_against_a),
+}
+
+
+def test_a_part_of_the_results_is_not_a_finished_study(ran, tmp_path, monkeypatch):
+    s = ran["s"]
+    out = shutil.copytree(ran["out"], tmp_path / "out", ignore=shutil.ignore_patterns(nightly.SEAL))
+    write = nightly.write
+    monkeypatch.setattr(tool, "write", lambda path, text: write(path, "".join(text.splitlines(True)[:-1]) if path.name == "controls.csv" else text))
+    with pytest.raises(SystemExit, match="controls.csv: line 50 .*49 lines, expected 50|controls.csv: line 49 .*48 lines, expected 49"):
+        tool.run_study(out, ran["study"], s, FAULT_DAY.day, IDENTITY, own_process=False)
+    assert not (out / nightly.SEAL).exists()
+    shutil.copyfile(ran["out"] / "controls.csv", out / "controls.csv")
+    look = lambda: tool.incomplete_tables(out, ran["study"], s, FAULT_DAY.day, IDENTITY)  # noqa: E731
+    assert look() == ""
+    made = nightly.as_text(tool.derived(out, ran["study"], s, FAULT_DAY.day, IDENTITY))
+    assert set(made) == {p.stem for p in out.glob("*.csv")}  # so every table is held against its evidence
+    for name, text in made.items():
+        path = out / f"{name}.csv"
+        for way, left in damaged(text).items():
+            path.unlink() if left is None else path.write_text(left)
+            assert path.name in nightly.unlike(out, made), (name, way)
+        path.write_text(text)
+    for what, (name, change) in REVIEWED.items():
+        path = out / f"{name}.csv"
+        t = change(pd.read_csv(path))
+        t.to_csv(path, index=False)
+        assert path.name in nightly.unlike(out, made), what
+        path.write_text(made[name])
+    # What was measured has files of its own: without them, or with another number in them, nothing can be said.
+    for name in ("restored", "script_time"):
+        path = out / "measured" / f"{name}.json"
+        kept = path.read_text()
+        for left in (None, "", kept[: len(kept) // 2], kept.replace("0.", "1.", 1), kept.replace(": ", ": -", 2)):
+            path.unlink() if left is None else path.write_text(left)
+            assert left != kept and f"{path} is not there, or not as it was measured" in look()
+        path.write_text(kept)
+    # A case file that is gone, and the command itself on a study that was sealed without a table.
+    case = tool.case_file(out, FAULT_DAY, "C", tool.ZERO)
+    case.rename(tmp_path / "away")
+    assert f"{case} is not there" in look()
+    (tmp_path / "away").rename(case)
+    (out / "controls.csv").unlink()
+    write(out / "study.yaml", "a: 1\n")
+    write(out / nightly.LIBRARIES, json.dumps(nightly.installed()))
+    write(out / nightly.SEAL, json.dumps(nightly.digests(out)))
+    for where, name, answer in ((nightly, "check_commit", IDENTITY["commit"]), (tool, "same_origin", None), (tool, "known_study", {"values": s, "commit": "c"}), (nightly, "same_study", None)):
+        monkeypatch.setattr(where, name, lambda *a, answer=answer: answer)
+    monkeypatch.setattr(nightly.study, "data_version", lambda: {k: v for k, v in IDENTITY.items() if k != "commit"})
+    monkeypatch.setattr(sys, "argv", ["x", "--policy-study", str(ran["study"]), "--output", str(out), "--day", "8"])
+    with pytest.raises(SystemExit, match="controls.csv is not there"):
+        tool.main()
+    # The same of the run without faults: a table that its own seal does not miss.
+    study = shutil.copytree(ran["study"], tmp_path / "study", ignore=shutil.ignore_patterns("runs", "hospital.csv"))
+    (study / "runs").symlink_to(ran["study"] / "runs")
+    nightly.finish(study, nightly.KIND, 2018)
+    monkeypatch.setattr(sys, "argv", ["x", "--policy-study", str(study), "--output", str(tmp_path / "other")])
+    with pytest.raises(SystemExit, match="hospital.csv is not there"):
+        tool.main()
+    assert not (tmp_path / "other").exists()
+
+
+def test_a_failed_restoration_that_was_cut_while_it_was_written_does_not_pass(ran, tmp_path, monkeypatch):
+    """0.123 was cut to "0." in the first write, read back as 0 and sealed."""
+    out = shutil.copytree(ran["out"], tmp_path / "out", ignore=shutil.ignore_patterns(nightly.SEAL))
+    real, real_write = tool.restored, tool.write
+    monkeypatch.setattr(tool, "restored", lambda work, original, commit, name, night: {**real(work, original, commit, name, night), "largest_difference": 0.123 if name == "C" else 0.0})
+    monkeypatch.setattr(tool, "write", lambda path, text: real_write(path, text[: text.rindex("0.123") + 2] if path.name.startswith("restored") and "0.123" in text else text))
+    with pytest.raises(SystemExit, match="restored.json is not there, or not as it was measured"):
+        tool.run_study(out, ran["study"], ran["s"], FAULT_DAY.day, IDENTITY, own_process=False)
+    assert not (out / nightly.SEAL).exists()
+
+
+@pytest.mark.parametrize("values", [{"night_seconds": -1.0}, {"night_seconds": np.nan}, {"night_seconds": np.inf}, {"night_seconds": None}, {"night_seconds": "1"}, {}])
+def test_a_measured_number_must_be_one(tmp_path, values):
+    with pytest.raises(SystemExit, match="script_time.*night_seconds"):
+        tool.keep_measured(tmp_path, "script_time", {"setup_seconds": 1.0, **values}, ("setup_seconds", "night_seconds"))
+    assert not list(tmp_path.iterdir())
+
+
+def test_only_a_night_that_stopped_at_once_can_be_answered_late(ran):
+    kept = json.loads(tool.case_file(ran["out"], FAULT_DAY, "B", tool.ZERO).read_text())["cases"][0]
+    unseen = {"row": {**kept["row"], "detected": False}, "days": kept["days"]}
+    assert tool.answered_late(unseen, tool.NEXT_MONDAY, ran["s"]) == {"row": {**unseen["row"], "check": tool.NEXT_MONDAY}, "days": kept["days"]}
+    with pytest.raises(RuntimeError, match="stopped before its forecast"):
+        tool.answered_late({"row": {**kept["row"], "blocked": False}, "days": kept["days"]}, tool.NEXT_MONDAY, ran["s"])
+    with pytest.raises(RuntimeError, match="Nobody could answer"):
+        tool.answered_late(kept, tool.NEXT_MONDAY, {**ran["s"], "end": "2018-06-11"})
+
+
+@pytest.mark.parametrize("column", ["outcome", "wrong_days", "missing_days", "total_deviation"])
+def test_a_case_without_a_number_of_the_verdict_is_refused(ran, column):
+    """An empty total deviation was added as 0, and the fault then did less harm."""
+    cases, feed = pd.read_csv(ran["out"] / "cases.csv"), tool.Feed(ran["s"])
+    row = cases.index[(cases["policy"] == "C") & (cases["check"] == tool.SYSTEM) & (cases["fault"] == tool.ZERO)]
+    cases[column] = cases[column].astype(object)
+    cases.loc[row, column] = None
+    for judge in (tool.verdicts, tool.controls):
+        with pytest.raises(SystemExit, match=f"without a number that the verdict needs: .*'C', 'system', '{tool.ZERO}'"):
+            judge(cases, ran["s"], feed, FAULT_DAY.day)
+
+
+def test_the_controls_to_recommend_and_whether_that_still_holds(ran):
+    t = pd.read_csv(ran["out"] / "controls.csv").set_index(["policy", "check", "check_of_A", "fault"]).sort_index()
+    assert len(t) == 2 * 4 * 6
+    data = list(tool.FAULTS)
+    for name in "BC":
+        main = t.loc[name, tool.SYSTEM, "weekly"]
+        assert (main.loc[data, "verdict"] == tool.LESS).all() and main.loc[data, "recommended_in_main_run"].eq(True).all() and not main.loc[tool.OUTAGE, "recommended_in_main_run"] and main["still_holds"].isna().all()
+        evening = t.loc[name, tool.SYSTEM, tool.EVENING]
+        assert (evening["verdict"] == tool.SAME).all() and evening.loc[data, "still_holds"].eq(False).all() and pd.isna(evening.loc[tool.OUTAGE, "still_holds"])
+        assert t.loc[name, tool.NEXT_MORNING, "weekly"].loc[data, "still_holds"].eq(True).all()
+        monday = t.loc[name, tool.NEXT_MONDAY, "weekly"].loc[tool.ZERO]  # three missing days against three wrong ones: apart, and no weights
+        assert monday[["wrong_days", "missing_days", "wrong_days_of_A", "missing_days_of_A", "verdict"]].tolist() == [0, 3, 3, 0, tool.LESS]
+    cases = pd.read_csv(ran["out"] / "cases.csv")
+    less = tool.controls(cases[~((cases["check"] == tool.EVENING) & (cases["fault"] == tool.ZERO))], ran["s"], tool.Feed(ran["s"]), FAULT_DAY.day)
+    assert less.loc[less["verdict"] == tool.NOT_ENOUGH, ["check_of_A", "fault"]].values.tolist() == [[tool.EVENING, tool.ZERO]] * 2
 
 
 # --- policy A ---------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("fault", [tool.MISSING, tool.NEGATIVE, tool.TEN_TIMES, tool.ZERO])
 def test_policy_a_is_wrong_until_the_next_check(ran, fault):
-    a = ran["cases"].loc["A"].xs(fault, level="fault")
+    a = ran["cases"].loc["A"].xs(fault, level="fault").loc[list(tool.CHECKS)]
     assert a["next_day_forecast"].tolist() == ["wrong"] * 3 and not a["blocked"].any()
     assert a["wrong_days"].to_dict() == {"daily": 1, "weekly": 3, "monthly": 7}  # 9 June; 9 to 11 June; the whole week the average remembers
     assert a.loc["daily", "recovery_days"] == 1 and a.loc["weekly", "recovery_days"] == 3
@@ -220,7 +540,7 @@ def test_the_errors_of_policy_a_are_the_wrong_number_over_seven(ran):
 
 
 def test_a_day_entered_twice_moves_every_later_row_of_policy_a(ran):
-    a = ran["cases"].loc["A"].xs(tool.TWICE, level="fault")
+    a = ran["cases"].loc["A"].xs(tool.TWICE, level="fault").loc[list(tool.CHECKS)]
     # The second row is read as the 15th, so the 8th is right; from the 9th on every row stands a week too late.
     assert a["next_day_forecast"].tolist() == ["right"] * 3 and not a["blocked"].any()  # right by luck: nothing stopped it
     assert a.loc["daily", ["wrong_days", "recovery_days"]].tolist() == [0, 0]
@@ -555,6 +875,9 @@ def test_the_evidence_has_one_row_per_injection_and_per_outage(ran):
     real = tool.Feed(ran["s"]).number(FAULT_DAY)
     assert rows.loc[("A", tool.TEN_TIMES), "real_demand_of_missed"] == real and rows["real_demand_of_missed"].notna().sum() == 1  # B and C caught it
     assert stops.astype({"value": object}).fillna({"value": "unknown"})[["policy", "day", "value", "why"]].values.tolist() == [[name, str(d.date()), value, why] for name in "BC" for d, value, why in ((day(10), 0, "real 0"), (GAP, "unknown", "real gap"))]
+    gaps = pd.read_csv(ran["out"] / "real_gaps.csv")  # 17 June is a Sunday, so the next morning is the Monday
+    assert gaps[["policy", "check", "days", "missing_days"]].values.tolist() == [[name, check, 1, n] for name in "BC" for check, n in ((tool.SYSTEM, 0), (tool.NEXT_MORNING, 1), (tool.NEXT_MONDAY, 1))]
+    assert tool.REAL_GAP not in {f for n in ("cases", "summary", "verdicts", "controls") for f in pd.read_csv(ran["out"] / f"{n}.csv")["fault"].dropna()}
     assert len(nights) == 3 * NIGHTS and (nights["last_data_day"] < nights["date"]).all() and nights.groupby("policy")["last_training_day"].nunique()["A"] == 1
     assert again["largest_difference"].tolist() == [0, 0, 0] and again[["data_dvc_md5", "mlflow_night_run", "mlflow_model_run"]].notna().all(axis=None)
 
@@ -638,6 +961,8 @@ def test_incomplete_evidence_gives_no_verdict(ran):
     assert results("cases", unseen) == {after, costs, zero}
     weekly = lambda t: t[~((t["policy"] == "A") & (t["check"] == "monthly") & (t["fault"] == tool.ZERO))]  # noqa: E731
     assert {p for _, p in results("cases", weekly)} == {"A"}
+    for name, check in (("A", tool.EVENING), ("B", tool.NEXT_MONDAY)):  # a secondary row that is gone (protocol, change 44)
+        assert {p for _, p in results("cases", lambda t: t[~((t["policy"] == name) & (t["check"] == check) & (t["fault"] == tool.ZERO))])} == {name}
     assert ("Dự báo đúng trở lại sau khi sửa", "B") in results("cases", lambda t: t.assign(rerun_error=t["rerun_error"].where(t["policy"] != "B")))
     # Neither the number of reruns nor what they gave: the two were equal, 0 and 0, and nobody missed them.
     def silent(t):
@@ -731,19 +1056,28 @@ def test_a_skipped_fault_says_why(ran):
     assert not feed.can_have(day(10), tool.TEN_TIMES) and feed.why_not(day(10)) == "the real demand of the day is 0"
 
 
+def accepted(folder):
+    """What the command asks of the run without faults, after commit, data and settings."""
+    s = tool.known_study(folder)["values"]
+    nightly.check_seal(folder, s["year"])
+    nightly.refuse_incomplete(folder, nightly.incomplete_tables(folder, s))
+
+
 def test_a_policy_study_with_an_emptied_table_is_not_finished(ran, tmp_path):
     """daily_scores.csv cut down to its header was finished, and the agreement passed on every day."""
     for path in (p for p in ran["study"].iterdir() if p.is_file()):
         shutil.copyfile(path, tmp_path / path.name)
+    for evidence in ("runs", "forecasts"):
+        (tmp_path / evidence).symlink_to(ran["study"] / evidence)
     nightly.finish(tmp_path, nightly.KIND, 2018)
-    tool.finished_study(tmp_path)
+    accepted(tmp_path)
     for name in ("daily_scores", "metrics", "monthly", "events", "comparisons"):
         kept = (tmp_path / f"{name}.csv").read_text()
-        for lines in (kept.splitlines(True)[:1], kept.splitlines(True)[:-1]) if name != "events" else (kept.splitlines(True)[:1],):
+        for lines in (kept.splitlines(True)[:1], kept.splitlines(True)[:-1]):
             (tmp_path / f"{name}.csv").write_text("".join(lines))
             nightly.finish(tmp_path, nightly.KIND, 2018)  # a study that wrote it so itself
-            with pytest.raises(SystemExit, match="calendar of|have a day twice|lacks rows|without a forecast"):
-                tool.finished_study(tmp_path)
+            with pytest.raises(SystemExit, match=f"{name}.csv: line"):
+                accepted(tmp_path)
         (tmp_path / f"{name}.csv").write_text(kept)
     t = {n: pd.read_csv(ran["out"] / f"{n}.csv") for n in ("cases", "false_stops", "nights", "restored")}
     pd.read_csv(tmp_path / "daily_scores.csv").iloc[:0].to_csv(tmp_path / "daily_scores.csv", index=False)
@@ -837,7 +1171,7 @@ def test_a_model_fitted_before_the_correction_knows_the_wrong_number(ran, follow
     ("UPDATE forecasts SET git_head = 'other'", "another commit"), ("UPDATE forecasts SET model_version = '99'", "run of the model"), ("UPDATE forecasts SET forecast = forecast + 1", "different forecasts"),
     ("mlflow: DELETE FROM params", "says something else"), ("mlflow: UPDATE runs SET lifecycle_stage = 'deleted'", "run of the model"), ("cache", "DVC does not have"), ("commit", "another commit"), ("nights", "its file is gone"), ("edited", "or was changed")])
 def test_a_night_whose_origin_is_lost_is_not_made_again(ran, tmp_path, damage, says):
-    s, night = ran["s"], FAULT_DAY + tool.ONE_DAY
+    night = FAULT_DAY + tool.ONE_DAY
     original = tmp_path / "study"
     shutil.copytree(ran["study"] / "runs" / "B", original / "runs" / "B", ignore=shutil.ignore_patterns("artifacts*"))
     home = original / "runs" / "B"
@@ -857,7 +1191,7 @@ def test_a_night_whose_origin_is_lost_is_not_made_again(ran, tmp_path, damage, s
         with sqlite3.connect(home / "mlflow.db" if damage.startswith("mlflow") else tool.store_path(config)) as con:
             con.execute(damage.removeprefix("mlflow: "))
         con.close()
-    row = tool.restored(tmp_path / "work", original, s, commit, "B", night)
+    row = tool.restored(tmp_path / "work", original, commit, "B", night)
     assert says in row["problem"] and row["largest_difference"] is None
 
 
@@ -872,7 +1206,7 @@ def test_a_night_whose_origin_is_lost_is_not_made_again(ran, tmp_path, damage, s
 def test_a_finished_case_that_is_not_whole_is_not_used(ran, tmp_path, damage, says):
     s, feed, path = ran["s"], tool.Feed(ran["s"]), tool.case_file(ran["out"], FAULT_DAY, "A", tool.ZERO)
     identity, kept = tool.identity_of(IDENTITY, "A", tool.ZERO, FAULT_DAY), json.loads(path.read_text())
-    assert len(tool.finished(path, identity, s, feed)) == 3 and tool.finished(tmp_path / "none.json", identity, s, feed) is None
+    assert len(tool.finished(path, identity, s, feed)) == len(tool.A_CHECKS) and tool.finished(tmp_path / "none.json", identity, s, feed) is None
     damage(kept)
     (tmp_path / "case.json").write_text(json.dumps(kept))
     with pytest.raises(SystemExit, match=says):
@@ -967,6 +1301,7 @@ def test_refusals(ran, tmp_path, monkeypatch):
     for name in [k for k in os.environ if k.startswith(nightly.OVERRIDES)]:
         monkeypatch.delenv(name)
     unfinished = shutil.copytree(ran["study"], tmp_path / "unfinished", ignore=shutil.ignore_patterns("runs"))
+    (unfinished / "runs").symlink_to(ran["study"] / "runs")
     (unfinished / "study.yaml").write_text(yaml.safe_dump({"values": {**ran["s"], "year": 2019}, "data_dvc_md5": "d"}))
     monkeypatch.setattr(nightly, "ledger", lambda: tmp_path / "ledger.jsonl")
     nightly.finish(unfinished, nightly.KIND, 2019)
@@ -979,6 +1314,40 @@ def test_refusals(ran, tmp_path, monkeypatch):
     assert not (tmp_path / "o").exists()
 
 
+def test_no_table_is_read_before_commit_tag_and_settings_are_checked(tmp_path, monkeypatch):
+    (tmp_path / "study.yaml").write_text(yaml.safe_dump({"values": {"year": 2018}}))
+    nightly.write(tmp_path / nightly.SEAL, "{}")
+    monkeypatch.setattr(sys, "argv", ["x", "--policy-study", str(tmp_path), "--output", str(tmp_path.parent / "o")])
+    monkeypatch.setattr(nightly, "digests", lambda *a: pytest.fail("a table was read"))
+    monkeypatch.setattr(nightly.study, "data_version", dict)
+
+    def refuse(*a):
+        raise SystemExit("not from here")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(nightly, "check_commit", refuse)
+        with pytest.raises(SystemExit, match="not from here"):
+            tool.main()
+    monkeypatch.setattr(nightly, "check_commit", lambda *a: "c")
+    monkeypatch.setattr(tool, "same_origin", refuse)
+    with pytest.raises(SystemExit, match="not from here"):
+        tool.main()
+
+
+def test_a_policy_study_of_other_libraries_is_refused_as_such(tmp_path, monkeypatch):
+    then = nightly.installed()
+    (tmp_path / "study.yaml").write_text(yaml.safe_dump({"values": {"year": 2018}}))
+    (tmp_path / nightly.LIBRARIES).write_text(json.dumps({**then, "packages": {**then["packages"], "scikit-learn": "0.1"}}))
+    nightly.finish(tmp_path, nightly.KIND, 2018)
+    monkeypatch.setattr(sys, "argv", ["x", "--policy-study", str(tmp_path), "--output", str(tmp_path.parent / "o")])
+    monkeypatch.setattr(nightly.study, "data_version", dict)
+    monkeypatch.setattr(nightly, "check_commit", lambda *a: "c")
+    monkeypatch.setattr(tool, "same_origin", lambda *a: None)
+    monkeypatch.setattr(nightly, "incomplete_tables", lambda *a: pytest.fail("the tables were made again"))
+    with pytest.raises(SystemExit, match="other library versions than it was started with .scikit-learn 0.1 then"):
+        tool.main()
+
+
 def test_the_policy_study_must_be_of_this_commit_data_and_settings(monkeypatch):
     now = {"year": 2018, "alert_level": 7, "policies": {"A": "once"}}
     monkeypatch.setattr(nightly, "resolve", lambda year, plan, cfg, rules, identity: {**now, "year": year})
@@ -988,27 +1357,37 @@ def test_the_policy_study_must_be_of_this_commit_data_and_settings(monkeypatch):
     for changed in ({"commit": "other"}, {"data_dvc_folder_md5": "other"}, {"data_sha256": "other"}, {"data_dvc_md5": "other"}, {"values": {**now, "alert_level": 6}}, {"added": 1}):
         with pytest.raises(SystemExit, match=f"different: {next(iter(changed))}"):
             tool.same_origin({**known, **changed}, IDENTITY["commit"], version)
+    pool = {"ridge": {"a": 1}, "lasso": {"a": 2}}
+    monkeypatch.setattr(nightly, "resolve", lambda *a: {**now, "specs": pool})
+    tool.same_origin({**IDENTITY, "values": {**now, "specs": pool}}, IDENTITY["commit"], version)
+    with pytest.raises(SystemExit, match="different: values"):  # the first of two equal models wins (change 40)
+        tool.same_origin({**IDENTITY, "values": {**now, "specs": dict(reversed(pool.items()))}}, IDENTITY["commit"], version)
+    monkeypatch.setattr(nightly, "resolve", lambda *a: now)
     with pytest.raises(SystemExit, match="different: data_sha256"):
         tool.same_origin({k: v for k, v in known.items() if k != "data_sha256"}, IDENTITY["commit"], version)
 
 
-@pytest.mark.parametrize("lost", ["metrics", "comparisons", "events", "monthly", "daily_scores", "after_switches", "differences", "replay_events"])
+@pytest.mark.parametrize("lost", ["metrics", "comparisons", "events", "monthly", "daily_scores", "after_switches", "differences", "replay_events", "recommendation", "interval_adjustment", "hospital", "engineer", "against_references", "refits"])
 def test_a_policy_study_without_one_of_its_tables_is_not_finished(ran, tmp_path, lost):
     for path in (p for p in ran["study"].iterdir() if p.is_file()):
         shutil.copyfile(path, tmp_path / path.name)
+    for evidence in ("runs", "forecasts"):
+        (tmp_path / evidence).symlink_to(ran["study"] / evidence)
     nightly.finish(tmp_path, nightly.KIND, 2018)
-    tool.finished_study(tmp_path)
+    accepted(tmp_path)
     (tmp_path / f"{lost}.csv").unlink()
-    with pytest.raises(SystemExit, match="not a finished policy study"):
-        tool.finished_study(tmp_path)
+    nightly.finish(tmp_path, nightly.KIND, 2018)  # a study that was sealed without it
+    with pytest.raises(SystemExit, match=f"{lost}.csv is not there"):
+        accepted(tmp_path)
 
 
 def test_a_case_that_an_earlier_session_did_not_note_is_noted_when_the_study_goes_on(tmp_path, monkeypatch):
     monkeypatch.setattr(nightly, "ledger", lambda: tmp_path / "ledger.jsonl")
     monkeypatch.setattr(nightly, "locked", lambda year: True)
-    for name, answer in {"Feed": None, "fault_days": [FAULT_DAY], "content_hash": "same", "finished": [], "tables": None, "evidence": None}.items():
+    for name, answer in {"Feed": None, "fault_days": [FAULT_DAY], "content_hash": "same", "finished": [], "restored": {"largest_difference": 0.0}, "derived": {"summary": None}}.items():
         monkeypatch.setattr(tool, name, lambda *a, answer=answer: answer)
     monkeypatch.setattr(nightly, "finish", lambda *a: None)
+    monkeypatch.setattr(nightly, "as_text", lambda made: {})
     out, s = tmp_path / "o", {"year": 2019, "policies": {"A": "once", "B": "schedule"}}
     paths = [tool.case_file(out, FAULT_DAY, name, fault) for name in s["policies"] for fault in (*tool.FAULTS, tool.OUTAGE)]
     for path in paths:

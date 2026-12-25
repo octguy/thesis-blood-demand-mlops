@@ -37,6 +37,15 @@ Hai hành vi của chính sách Production, thêm sau rà soát thiết kế tr�
 
 Mọi thông số (hiệu chỉnh khoảng, ngưỡng giám sát, lịch train lại, chính sách Adaptive 6) được chọn trên 2018. Năm 2019 **không phải tập kiểm tra chưa từng thấy**: ngày 06/12/2026 đã chạy một backtest và một lượt replay 2019 với chính sách cũ hơn (commit `bebdd04`, `bb19072`, `7d37a41`). Vì vậy đây là một lượt chạy Production theo giao thức đã đóng băng trước khi chạy. Không chỉnh bất cứ thứ gì theo kết quả 2019. Muốn đổi thông số thì chọn lại trên 2018 và ghi lý do.
 
+## Trang dự báo
+
+Trang dành cho nhân viên bệnh viện, chỉ đọc. Nội dung, câu chữ và quy tắc: [giao thức độ tin cậy](giao-thuc-do-tin-cay.md), phần I. Phần tính nằm trong `src/bloodcast/reliability.py`, phần hiển thị trong `src/bloodcast/dashboard.py`, các con số trong `configs/public/forecast_page.yaml`.
+
+- **Ba câu kết luận,** xét theo thứ tự: "Chưa có kết luận" (thiếu số thật của hôm qua, hoặc chưa có dự báo cho ngày mai), "Cần kiểm tra thêm", "Có thể tham khảo". Trang không khuyên dùng một con số khác.
+- **Hai lý do cảnh báo:** từ 7 trên 28 ngày gần nhất có nhu cầu cao hơn mức đã báo; hoặc 365 ngày gần nhất kém hơn trung bình 7 ngày rõ ràng. Có cả hai thì ghi cả hai.
+- **Ngày chưa có số thật** không được chấm và không được điền. 28 và 365 ngày là những ngày gần nhất *có số thật*, nên có thể trải dài hơn 28 hay 365 ngày trên lịch. Một ngày chỉ so được với trung bình 7 ngày khi cả 7 ngày trước nó đều có số thật; vì vậy 7 ngày đầu sau khi bắt đầu vận hành chưa so được.
+- Biểu đồ, cảnh báo của hệ thống và chi tiết từng ngày nằm ở Grafana, không ở trang này.
+
 ## Ai dùng địa chỉ nào
 
 | Địa chỉ (`./demo open`) | Dùng để | Ai |

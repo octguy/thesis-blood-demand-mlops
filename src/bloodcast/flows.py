@@ -317,6 +317,8 @@ def _bootstrap(config: str, start: str | None, if_empty: bool, mine: bool) -> di
             raise RuntimeError("Another start is running on this store. Wait until it ends")
 
     ctx = _load(config, reset=True, before=start)
+    ctx.data_version = received.add_version(  # as every night does, so the first model names its data too
+        received.folder(ctx.store.path), ctx.pcfg["source"]["path"], ctx.identity["data_sha256"])
     val = bootstrap(ctx, start)
     st = ctx.store.get_state()
     _release_gate(ctx, st, config, bootstrapping=True)

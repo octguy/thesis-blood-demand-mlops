@@ -133,6 +133,8 @@ def test_a_night_receives_nothing_from_its_own_day_or_later(feed):
 def test_a_silent_feed_stops_at_the_allowed_number_of_missing_days(feed):
     feed.until("2019-01-09")
     flows.bootstrap_flow.fn(feed.cfg)
+    first = mlflow.MlflowClient().get_run(next(iter(feed.state()["runs"].values()))["run_id"])  # a model names its data (protocol, change 47)
+    assert first.data.params["data_dvc_md5"] == hashlib.md5((feed.db.parent / "t-data" / "received.csv").read_bytes()).hexdigest()
     feed.night("2019-01-11")  # 2019-01-10 is the one missing day allowed
     with pytest.raises(DataValidationError, match="2019-01-12"):
         feed.night("2019-01-12")

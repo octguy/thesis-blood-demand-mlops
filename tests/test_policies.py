@@ -4,6 +4,7 @@ Every window here differs from the values of the study on purpose: none of them 
 
 import contextlib
 import copy
+import hashlib
 import json
 import shutil
 
@@ -16,7 +17,7 @@ from test_daily import _dump
 
 from bloodcast import policy as reference
 from bloodcast.backtest import rolling_origin_quantiles
-from bloodcast.ops import policies
+from bloodcast.ops import policies, registry
 from bloodcast.ops.daily import bootstrap, load_context, model_spec, propose_challenger, run_day
 from bloodcast.sources import MONTHS, WEEKDAYS
 
@@ -91,7 +92,7 @@ def make(tmp_path, empty_mlflow, monkeypatch):
         write(home / "data.csv", demand(nights) if y is None else y, missing)
         if kind != "once":
             mark_unknown(home / f"{name}.db", missing)
-        numbers, once = {**RULES, "models": copy.deepcopy(POOL), **changed}, kind == "once"
+        numbers, once = {**RULES, "models": copy.deepcopy(POOL), **changed}, kind in policies.FIXED
         (home / "pipe.yaml").write_text(yaml.safe_dump({
             "source": {"name": "zenodo_platelet", "path": str(home / "data.csv"), "start_date": str(FIRST.date())},
             "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], **LEVELS}}))
@@ -100,7 +101,7 @@ def make(tmp_path, empty_mlflow, monkeypatch):
             "store_name": name, "store_dir": str(home), "registered_model": name, "mlflow_tracking_uri": f"sqlite:///{home / 'm.db'}",
             "model": copy.deepcopy(POOL["weekly"]), "simulation": {"start": str(START.date()), "end": str(day(nights - 1).date())},
             "initial_validation": {"start": str(day(-WARM_UP).date()), "end": str(day(-1).date()), "refit_every_days": WARM_UP if once else numbers["cadence_days"]},
-            "calibration": None if once else {"window_days": ERRORS, "gamma": 0.0},
+            "calibration": None if kind in policies.RAW else {"window_days": ERRORS, "gamma": 0.0},
             "monitoring": {"window_days": WINDOW, "rules": {"upper_misses": LEVEL} if kind == "pool" else {}},
             "policy": {"kind": kind, **{k: numbers[k] for k in policies.NUMBERS[kind]}},
         }
@@ -200,7 +201,7 @@ def test_no_number_is_guessed(make):
             policies.check({**good, "policy": {**good["policy"], "extreme_value_ratio": ratio}})
 
 
-@pytest.mark.parametrize("kind", ["once", "scheduled", "pool"])
+@pytest.mark.parametrize("kind", list(policies.NUMBERS))
 def test_a_policy_has_no_alert_that_only_tells_people_and_no_psi(make, monkeypatch, kind):
     ops = yaml.safe_load(open(make.config(kind, 1, name="refused")))
     for extra in ({"score_ratio_warning": 1.5}, {"coverage_drop": 0.15}, {"lower_misses": 6}, {"psi_warning": 0.1}):
@@ -236,6 +237,37 @@ def test_once_never_changes_its_model_or_its_interval(make):
     assert all(r["served_upper"] is None for r in ctx.store.query("SELECT served_upper FROM forecasts"))
 
 
+@pytest.mark.parametrize("kind, shown_as_made", [("checked", True), ("adjusted", False)])
+def test_the_rungs_between_a_and_b_look_at_the_data_and_never_fit_again(make, kind, shown_as_made):
+    """S1 has the forecasts of A to the last digit where no value is wrong, S2 those with the interval step alone."""
+    ctx, plain = make(kind, 25, missing=[day(8)]), make("once", 25, missing=[day(8)], name="plain")
+    for c in (ctx, plain):
+        nights(c, 25)
+    assert [(e, n) for e, n, _ in happened(ctx) if e != "value_confirmed"] == [("train", 0), ("promote", 0)]
+    assert [(n, d["day"]) for _, n, d in happened(ctx, "value_confirmed")] == [(9, str(day(8).date()))] and not happened(plain, "value_confirmed")
+    assert_equal_to_replay(ctx)
+    pd.testing.assert_frame_equal(served(ctx)[reference.RAW], served(plain)[reference.RAW])
+    assert (served(ctx)[reference.SERVED].to_numpy() == served(ctx)[reference.RAW].to_numpy()).all() == shown_as_made
+
+
+@pytest.mark.parametrize("kind", ["checked", "adjusted"])
+def test_the_rungs_between_a_and_b_stop_like_b(make, kind):
+    y = demand(12)
+    y.loc[day(5)] = 0
+    ctx = make(kind, 12, y=y)
+    nights(ctx, 6)
+    with pytest.raises(policies.UnusualValue):
+        run_day(ctx, day(6))
+
+
+def test_each_rung_has_exactly_its_own_parts(make):
+    checked, adjusted = (yaml.safe_load(open(make.config(kind, 20, name=kind))) for kind in ("checked", "adjusted"))
+    policies.check(checked), policies.check(adjusted)
+    for wrong in ({**checked, "calibration": adjusted["calibration"]}, {**adjusted, "calibration": None}, {**checked, "policy": {**checked["policy"], "cadence_days": 9}}):
+        with pytest.raises(ValueError):
+            policies.check(wrong)
+
+
 def test_scheduled_refits_exactly_on_the_calendar_and_trains_on_every_scored_day(make):
     ctx = make("scheduled", 25, missing=[day(8)], cadence_days=9)
     nights(ctx, 25)
@@ -249,6 +281,75 @@ def test_scheduled_refits_exactly_on_the_calendar_and_trains_on_every_scored_day
     used = {r["target_date"]: r["model_version"] for r in ctx.store.query("SELECT * FROM forecasts")}
     assert [used[str(day(n).date())] for n in (8, 9, 17, 18)] == [fits[i][2]["version"] for i in (0, 1, 1, 2)]
     assert_equal_to_replay(ctx)
+
+
+def test_every_version_keeps_the_evidence_of_the_first(make, tmp_path):
+    """Protocol, change 47. Only the evaluation before the first model has files that a refit cannot have."""
+    ctx = make("pool", 40, missing=[day(8)], cadence_days=9)
+    nights(ctx, 40)
+    client, kept = ctx.registry.client, {}
+    for _, night, d in happened(ctx, "train"):
+        run = client.get_model_version("t", d["version"]).run_id
+        folder = tmp_path / "evidence" / d["version"]
+        folder.mkdir(parents=True)
+        client.download_artifacts(run, "", str(folder))
+        manifest, params = json.loads((folder / "manifest.json").read_text())["files"], client.get_run(run).data.params
+        assert all(hashlib.sha256((folder / name).read_bytes()).hexdigest() == f["sha256"] for name, f in manifest.items())
+        kept[d["version"]] = set(manifest)
+        said = json.loads((folder / "configuration.json").read_text())
+        assert said["operations"]["policy"] == ctx.ops["policy"] and said["model"]["name"] == d["model"]
+        # Equal scores go to the first model of the pool (protocol, change 40), and the keys of the file are sorted.
+        assert said["model_pool_order"] == list(ctx.ops["policy"]["models"]) != sorted(ctx.ops["policy"]["models"])
+        assert said["excluded_dates"] == ([str(day(8).date())] if night > 8 else [])
+        assert json.loads((folder / "parameters.json").read_text()) == params and params["data_dvc_md5"] == "d" * 32
+        table = pd.read_csv(folder / "training.csv")
+        assert (len(table), table["date"].iloc[-1]) == (int(params["n_train"]), params["train_end"])
+    first, *later = kept.values()
+    of_the_evaluation = {"evaluation-attempt.json", "fold-models.zip", "inputs.csv", "predictions.csv", "evaluation.png"}
+    assert first >= {"training.csv", "configuration.json", "model.json", "environment.json", "parameters.json"}
+    assert later and all(files == first - of_the_evaluation for files in later)
+    assert {d["role"] for _, _, d in happened(ctx, "train") if "role" in d} == {"champion", "challenger (shadow)"}
+
+
+@pytest.mark.parametrize("stops_at", [1, 2])  # the first model, and a refit
+def test_a_registered_version_always_has_its_files(make, monkeypatch, stops_at):
+    """Stopped while the files are written: MLflow must not have a version without them, not even an abandoned one."""
+    publish, calls = registry.publish, []
+
+    def stops(*args):
+        calls.append(args)
+        if len(calls) == stops_at:
+            raise KeyboardInterrupt("the machine went down")
+        return publish(*args)
+
+    monkeypatch.setattr(registry, "publish", stops)
+    client = mlflow.MlflowClient
+    versions = lambda: {str(v.version): {f.path for f in client().list_artifacts(v.run_id)} for v in client().search_model_versions("name='t'")}  # noqa: E731
+    if stops_at == 1:
+        with pytest.raises(KeyboardInterrupt):
+            make("scheduled", 7, cadence_days=3)
+        assert versions() == {}
+        return
+    ctx = make("scheduled", 7, cadence_days=3)
+    nights(ctx, 3)
+    with pytest.raises(KeyboardInterrupt):
+        run_day(ctx, day(3))
+    assert set(versions()) == {"1"}
+    nights(ctx, 7, since=3)
+    assert set(versions()) == {"1", "2", "3"} and all({"manifest.json", "training.csv", "configuration.json"} <= files for files in versions().values())
+    assert not ctx.store.get_state().get("abandoned_versions")
+    for v in client().search_model_versions("name='t'"):  # what log_model did before, when it registered the model itself
+        assert v.source.startswith("models:/m-") and client().get_run(v.run_id).data.tags["model_version"] == str(v.version)
+        links = json.loads(client().get_logged_model(v.source.removeprefix("models:/")).tags["mlflow.modelVersions"])
+        assert [str(x["version"]) for x in links] == [str(v.version)]
+
+
+def test_no_version_of_private_data_has_a_file_with_days(make, monkeypatch):
+    ctx = make("scheduled", 7, cadence_days=3)
+    ctx.save_bundles = False  # daily.load_context: private data whose files could end up outside the private folder
+    nights(ctx, 7)
+    later = [ctx.registry.client.get_model_version("t", d["version"]).run_id for _, _, d in happened(ctx, "train")][1:]
+    assert len(later) == 2 and not any(ctx.registry.client.list_artifacts(run) for run in later)
 
 
 def test_an_invalid_refit_keeps_the_version_in_use(make, monkeypatch):

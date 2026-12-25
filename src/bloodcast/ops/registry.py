@@ -192,11 +192,9 @@ class Registry:
                 signature=signature,
                 input_example=sig_X.head(1) if evidence else None,
                 code_paths=[str(Path(__file__).resolve().parents[1])],
-                registered_model_name=self.name,
             )
             if metrics:
                 mlflow.log_metrics(metrics, model_id=info.model_id)
-            mlflow.set_tag("model_version", str(info.registered_model_version))
             if dataset_input:  # Zenodo only: the dataset record names that source
                 from ..tracking import log_dataset
 
@@ -207,8 +205,10 @@ class Registry:
                     "model.json": json_bytes({"model_id": info.model_id, "uri":f"models:/{info.model_id}",
                                                "signature":signature.to_dict(), "specification":spec}),
                 })
+            # Last: a run that stops before this line leaves no version, so no version lacks its files.
+            version = str(mlflow.register_model(f"models:/{info.model_id}", self.name).version)
+            mlflow.set_tag("model_version", version)
 
-        version = str(info.registered_model_version)
         if not self.client.get_registered_model(self.name).description:
             self.client.update_registered_model(
                 self.name,
