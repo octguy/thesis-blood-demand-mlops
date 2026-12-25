@@ -320,7 +320,7 @@ Quy tắc khuyến nghị đã viết trước. Với kết quả 2018, nó cho:
 6. **Trang có thể không cảnh báo trong một tháng kém** (Mục 2.5).
 7. **Con người là giả định.** Lịch kiểm tra và tốc độ sửa lỗi chưa được quan sát ở bệnh viện nào.
 8. **Chưa có đánh giá của người dùng.** Mới có nhận xét của một điều dưỡng.
-9. **Phần vận hành còn thiếu:** chưa quay về được mô hình trước với B và C; cảnh báo chưa gửi đi; cổng chặn mới chỉ được thử với lỗi do nhóm tạo ra, và có thể giữ lại một bản mới đúng khi nhu cầu thật sự đổi nhanh.
+9. **Phần vận hành còn thiếu:** chưa quay về được mô hình trước với B và C; cảnh báo chưa gửi đi; cổng chặn mới chỉ được thử với lỗi do nhóm tạo ra, có thể giữ lại một bản mới đúng khi nhu cầu thật sự đổi nhanh, và trong một phép thử nhỏ đã nhận nhầm bản học số sai.
 10. **Hệ thống trình diễn đang cài đặt vẫn chạy quy tắc cũ** về mô hình. Thiết kế mới đã chạy trong công cụ nghiên cứu. Đến ngày 26/12, bản trình diễn chưa chuyển sang thiết kế mới; riêng trang dự báo đã là trang mới.
 
 ## 7. Việc tiếp theo và câu hỏi cho giảng viên
