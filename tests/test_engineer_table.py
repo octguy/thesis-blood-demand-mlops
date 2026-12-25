@@ -1,6 +1,7 @@
-"""The table that says aspect by aspect whether B and C do better than A: every conclusion of every row, from small made-up
+"""The table that says aspect by aspect whether the policies with MLOps do better than A: every conclusion of every row, from small made-up
 folders. tests/test_fault_study.py makes it from a whole small study."""
 
+import io
 import json
 import shutil
 import sys
@@ -20,8 +21,9 @@ import engineer_table as tool  # noqa: E402
 faults, nightly, usage = tool.faults, tool.nightly, tool.usage
 DAYS = pd.date_range("2018-01-01", periods=60)
 BOOT = {"block_days": 3, "sensitivity_block_days": [2, 5], "draws": 200, "seed": 1}
-FEW = {"checks": 0, "confirmations": 0, "corrections": 1, "reruns": 1}
+FEW = {"checks": 0, "confirmations": 0, "corrections": 1, "reruns": 1, "reruns_after_confirmation": 0}
 KINDS = {"A": "once", "S1": "checked", "S2": "adjusted", "B": "scheduled", "C": "pool"}
+NIGHTS = ("2018-01-16", str(DAYS[-1].date()))  # the night after the first fault day, and the last one
 WHO = {"A": "weekly", **dict.fromkeys(("S1", "S2", "B", "C"), "system")}
 
 
@@ -48,7 +50,8 @@ class World:
         routine = faults.routine_checks(self.s, "weekly")
         self.summary = pd.DataFrame([{"policy": n, "check": WHO[n], "fault": f, "injected": 2, "detected": 2, **FEW, "manual_actions": 2, "routine_checks_in_the_year": routine if n == "A" else 0} for n in names for f in faults.FAULTS]).set_index(["policy", "fault"])
         self.refits = pd.DataFrame([{"policy": "B", "verdict": usage.WORSE}, {"policy": "B", "verdict": None}])
-        self.restored = pd.DataFrame([{"policy": n, "night": "2018-01-16", "problem": None, "largest_difference": 0.0} for n in names]).set_index("policy")
+        self.restored = pd.DataFrame([{"policy": n, "night": night, "problem": None, "largest_difference": 0.0} for n in names for night in NIGHTS]).set_index(["policy", "night"])
+        self.machines = {}
         self.nights = pd.DataFrame([{"policy": n, "date": str(d.date()), "run_problem": None} for n in names for d in DAYS])
         self.without = []
 
@@ -77,6 +80,8 @@ class World:
         for name, t in {"verdicts": self.verdicts.reset_index(), "controls": self.controls.reset_index(), "summary": self.summary.reset_index(), "script_time": self.script, "restored": self.restored.reset_index(), "nights": self.nights}.items():
             t.to_csv(self.fault / f"{name}.csv", index=False)
         (self.fault / "study.yaml").write_text(yaml.safe_dump({"commit": "c", "values": self.s}, sort_keys=False))
+        for folder, machine in self.machines.items():
+            (getattr(self, folder) / nightly.LIBRARIES).write_text(json.dumps({"machine": machine, "packages": {}}))
         for name in self.without:
             next(d / name for d in (self.policy, self.fault) if (d / name).exists()).unlink()
         return tool.trial_of(self.policy, self.fault)
@@ -99,13 +104,13 @@ def test_every_row_is_there_for_b_and_c_and_in_the_sentence(world):
     t = world.table()
     for name in "BC":
         mine = t[t["policy"] == name]
-        assert mine["row"].tolist() == [1, 2, *[3] * 5, *[4] * 5, 5, 6, 7, 8, 9] and mine["condition"].notna().all() and mine["part"].notna().all()
+        assert mine["row"].tolist() == [1, 2, *[3] * 5, *["4a"] * 5, *["4b"] * 5, 5, 6, 7, 8, 9] and mine["condition"].notna().all() and mine["part"].notna().all()
         assert mine.loc[mine["row"] == 3, "fault"].tolist() == list(tool.FAULT_NAMES.values()) and "khi có người sửa ngay trong tối" in mine.loc[mine["row"] == 3, "condition"].iloc[0]
         text = tool.sentence(t, name, "A", trial=False)
         assert text.startswith(f"{name} so với A: tốt hơn ở ") and text.index("kém hơn hoặc tốn hơn ở") < text.index("mỗi chỉ số một hướng ở") < text.index("không khác ở") < text.index("chưa đủ bằng chứng ở")
-        for aspect, *_ in tool.ROWS.values():
-            assert aspect[1:].replace(",", "") in text
-        assert text.count("(thiếu ngày, trùng ngày, số âm, gõ thừa một số 0, ghi 0 thay ô trống") == 2 and "MLOps tốt hơn" not in text
+        for row, (aspect, *_) in tool.ROWS.items():
+            assert (aspect[1:].replace(",", "") in text) == ((row, name) != (7, "B"))  # B has no alerts and no switch
+        assert text.count("(thiếu ngày, trùng ngày, số âm, gõ thừa một số 0, ghi 0 thay ô trống") == 3 and "MLOps tốt hơn" not in text
     with pytest.raises(ValueError, match="Not a conclusion"):
         tool.sentence(t.assign(conclusion="hay"), "B", "A", trial=False)
 
@@ -146,13 +151,13 @@ def test_alerts_and_switches(world, switches, verdict, wanted, note):
     r = world.said(7, "C")
     assert (r["conclusion"], r["against"]) == (wanted, "B") and note in r["note"] and json.loads(r["C"])["cảnh báo"] == 3
     b = world.said(7)
-    assert b["conclusion"] == tool.SAME and "không có gì được thử" in b["note"]
+    assert b["conclusion"] == tool.NO_PART == "–" and "không có phần này" in b["note"] and pd.isna(b["against"])
 
 
 # --- 2: the range -----------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("of_a, of_b, pinball, wanted", [
     (2, 5, usage.NOT_TOLD_APART, tool.BETTER), (2, 5, usage.BETTER, tool.BETTER), (2, 5, usage.WORSE, tool.MIXED),  # 50% inside against 80%
-    (5, 2, usage.NOT_TOLD_APART, tool.WORSE), (5, 2, usage.BETTER, tool.WORSE), (5, 5, usage.WORSE, tool.NOT_ENOUGH)])
+    (5, 2, usage.NOT_TOLD_APART, tool.WORSE), (5, 2, usage.WORSE, tool.WORSE), (5, 2, usage.BETTER, tool.MIXED), (5, 5, usage.WORSE, tool.NOT_ENOUGH)])
 def test_the_range(world, of_a, of_b, pinball, wanted):
     world.shown |= {"A": world.forecast(5, of_a), "B": world.forecast(6, of_b)}
     world.pairs["B", "A"] = pinball
@@ -193,42 +198,69 @@ def test_a_fault_that_is_not_there_keeps_its_row(world):
     assert world.said(8)["conclusion"] == tool.NOT_ENOUGH and world.said(8, "C")["conclusion"] != tool.NOT_ENOUGH  # 60 faults cannot be counted from 48
 
 
-@pytest.mark.parametrize("situation", [None, *tool.SITUATIONS])
-def test_a_late_answer_must_hold_in_every_situation_and_the_lost_one_is_named(world, situation):
-    world.verdicts.loc[("B", faults.MISSING), "verdict"] = faults.LESS
-    if situation:
-        world.controls.loc[("B", faults.MISSING, *situation), "verdict"] = faults.MORE
-    r = world.said(4, fault="thiếu ngày")
-    assert r["conclusion"] == (tool.NOT_ENOUGH if situation else tool.BETTER)
-    assert situation is None or tool.SITUATIONS[situation] in r["note"] and faults.MORE in r["note"]
-    assert r["B"] and set(json.loads(r["B"]).values()) == {2.0}
-
-
-def test_a_late_answer_is_asked_only_where_row_3_is_better(world):
-    r = world.said(4, fault="số âm")  # controls.csv says less harm here
-    assert r["conclusion"] == tool.NOT_ENOUGH and "không xét" in r["note"]
-    world.verdicts.loc[("B", faults.NEGATIVE), "verdict"] = faults.LESS
-    world.controls = world.controls.drop(("B", faults.NEGATIVE, faults.NEXT_MONDAY, "weekly"))
-    assert world.said(4, fault="số âm")["conclusion"] == tool.NOT_ENOUGH
+@pytest.mark.parametrize("row", list(tool.SITUATIONS))
+def test_late_answers_and_the_evening_check_take_the_verdict_as_it_stands(world, row):
+    first, *beside = tool.SITUATIONS[row]
+    where = lambda situation: ("B", faults.MISSING, *situation)  # noqa: E731
+    for of_row_3 in (faults.SAME, faults.LESS):  # whatever row 3 says
+        world.verdicts.loc[("B", faults.MISSING), "verdict"] = of_row_3
+        for verdict, wanted in ((faults.LESS, tool.BETTER), (faults.MORE, tool.WORSE), (faults.MIXED, tool.MIXED), (faults.SAME, tool.SAME), (faults.NOT_ENOUGH, tool.NOT_ENOUGH)):
+            world.controls.loc[where(first), "verdict"] = verdict
+            assert world.said(row, fault="thiếu ngày")["conclusion"] == wanted
+    for situation in beside:  # the next morning is shown and decides nothing
+        world.controls.loc[where(situation), "verdict"] = faults.MORE
+        r = world.said(row, fault="thiếu ngày")
+        assert r["conclusion"] == tool.NOT_ENOUGH and r["note"] == f"nếu {tool.SITUATIONS[row][situation]}: {tool.WORSE}"
+    assert set(json.loads(r["B"] if beside else world.said(row, fault="thiếu ngày")["B"]).values()) == {2.0}
+    world.controls = world.controls.drop(where(first))
+    assert world.said(row, fault="thiếu ngày")["conclusion"] == tool.NOT_ENOUGH
     world.without = ["controls.csv"]
-    assert "thiếu tệp controls.csv" in world.said(4, fault="số âm")["note"]
+    assert "thiếu tệp controls.csv" in world.said(row, fault="thiếu ngày")["note"]
+
+
+# --- the rungs between A and B ------------------------------------------------------------------------------------------
+def test_every_rung_is_judged_and_the_main_table_keeps_a_b_and_c(tmp_path):
+    five = World(tmp_path, tuple(KINDS))
+    five.verdicts.loc[("S1", faults.NEGATIVE), "verdict"] = faults.LESS
+    f = five.read()
+    files = tool.make(f, trial=True)
+    t = pd.read_csv(io.StringIO(files["aspects.csv"]))
+    assert t.groupby("policy").size().to_dict() == dict.fromkeys(("S1", "S2", "B", "C"), 22) and {*KINDS} <= set(t)
+    said = t.set_index(["policy", "row"])["conclusion"]
+    dashes = {(p, str(r)) for (p, r), c in said.items() if c == tool.NO_PART}
+    assert dashes == {("S1", "6"), ("S2", "6"), ("S1", "7"), ("S2", "7"), ("B", "7")}
+    head = [x for x in files["aspects.md"].splitlines() if x.startswith("| Hàng")]
+    assert head == ["| Hàng | Khía cạnh | A | B | C | B so với A | C so với A | Điều kiện | Phần tạo ra |", "| Hàng | Khía cạnh | S1 | S2 | B | C |"]
+    assert f"| 3 | Dữ liệu sai: số âm | {tool.BETTER} | {tool.SAME} | {tool.SAME} | {tool.SAME} |" in files["aspects.md"] and "| 7 | Cảnh báo và đổi mô hình | – | – | – | không khác |" in files["aspects.md"]
+
+
+def test_only_a_recommended_rung_gets_a_sentence_of_its_own(tmp_path, world):
+    f = World(tmp_path / "five", tuple(KINDS)).read()
+    for recommended, names in ((None, ["B", "C"]), ("S1", ["S1", "B", "C"])):
+        files = tool.make(f, trial=True, recommended=recommended)
+        rows = files["sentences.csv"].splitlines()[1:]
+        assert [r.split(",")[0] for r in rows] == names
+        assert all(("huấn luyện lại" in r) == (not r.startswith("S1")) for r in rows)  # S1 lacks the part, so the sentence is silent about it
+    assert "S1" in files["traceability.csv"]
+    with pytest.raises(SystemExit, match="did not run S2"):
+        tool.make(world.read(), trial=True, recommended="S2")
 
 
 # --- 8 and 9: counts ----------------------------------------------------------------------------------------------------
 def test_the_work_of_a_person(world):
     routine = faults.routine_checks(world.s, "weekly")
     r = world.said(8)
-    assert json.loads(r["A"]) == {"khi dữ liệu đúng": routine, "khi có 10 lỗi": routine + 10} and json.loads(r["B"]) == {"khi dữ liệu đúng": 0, "khi có 10 lỗi": 10}
-    assert r["conclusion"] == tool.BETTER
-    world.work("B", checks=1)  # 15 against 10 for the faults, and still fewer over the year if A checks more often than 5 times
-    assert world.said(8)["conclusion"] == (tool.BETTER if routine > 5 else tool.MIXED)
-    world.work("B", checks=9)
-    assert world.said(8)["conclusion"] == tool.MIXED  # fewer without faults, more with them
+    assert json.loads(r["A"]) == {"khi dữ liệu đúng": routine, "riêng do 10 lỗi gây ra": 10} and json.loads(r["B"]) == {"khi dữ liệu đúng": 0, "riêng do 10 lỗi gây ra": 10}
+    assert r["conclusion"] == tool.MIXED  # fewer with right data, equally many for the faults
+    world.work("B", corrections=0)
+    assert world.said(8)["conclusion"] == tool.BETTER
+    world.work("B", corrections=1, checks=1)
+    assert world.said(8)["conclusion"] == tool.MIXED  # 15 against 10 for the faults, however many routine checks A has
     world.metrics.loc["B", "reruns_of_real_days"] = routine + 1
     assert world.said(8)["conclusion"] == tool.DEARER
     world.work("B", checks=0)
     world.metrics.loc["B", ["confirmations", "reruns_of_real_days"]] = [routine - 1, 1]
-    assert world.said(8)["conclusion"] == tool.SAME  # each action of the year counts in both numbers, once
+    assert world.said(8)["conclusion"] == tool.SAME
     world.work("B", checks=1)
     assert world.said(8)["conclusion"] == tool.MIXED  # equal without faults and more with them is not "both"
 
@@ -239,7 +271,14 @@ def test_no_action_is_counted_twice(world):
     world.work("A", checks=0)
     world.summary.loc[("B", faults.ZERO), "manual_actions"] = 7
     assert world.said(8)["conclusion"] == tool.NOT_ENOUGH
-    world.work("B", detected=1)
+    world.work("B", confirmations=1, reruns_after_confirmation=1)
+    assert json.loads(world.said(8)["B"])["riêng do 10 lỗi gây ra"] == 20 and "không được nghiên cứu đếm" not in world.said(8)["note"]
+    world.summary = world.summary.drop(columns="reruns_after_confirmation")  # a study from before change 56
+    assert world.said(8)["conclusion"] == tool.NOT_ENOUGH and "reruns_after_confirmation" in world.said(8)["note"]
+    world.summary["confirmations"] = 0
+    world.summary["manual_actions"] = 2
+    assert json.loads(world.said(8)["B"])["riêng do 10 lỗi gây ra"] == 10
+    world.summary.loc["B", "detected"] = 1
     assert "B 5, A 0" in world.said(8)["note"]  # what nobody noticed costs nothing, and that is said
 
 
@@ -251,6 +290,10 @@ def test_the_time_of_the_machine(world):
     assert world.said(9)["conclusion"] == tool.NOT_ENOUGH
     world.metrics.loc["B", "evening_seconds"] = 200.0
     assert world.said(9)["conclusion"] == tool.DEARER and "mức thấp nhất" in world.said(9)["note"]
+    here, there = ({"cpu": cpu, "cores": 4, "architecture": "x"} for cpu in ("one", "other"))
+    for machines, named in (({"policy": here}, False), ({"policy": here, "fault": here}, False), ({"policy": here, "fault": there}, True)):
+        world.machines = machines
+        assert ("one, 4 nhân, x và other, 4 nhân, x" in world.said(9)["note"]) == named
     world.metrics.loc["B", "evenings_timed"] = 59
     assert world.said(9)["conclusion"] == tool.NOT_ENOUGH
 
@@ -260,7 +303,7 @@ def test_the_time_of_the_machine(world):
 def test_a_missing_file_is_named_and_loses_no_row(world, file, rows):
     world.without = [file]
     t = world.table()
-    assert len(t) == 34
+    assert len(t) == 44
     lost = t[t["row"].isin(rows) & ~((t["row"] == 7) & (t["policy"] == "B"))]
     assert set(lost["conclusion"]) == {tool.NOT_ENOUGH} and lost["note"].str.contains(f"thiếu tệp {file}", regex=False).all()
 
@@ -290,8 +333,16 @@ def test_traceability_needs_evidence(world, monkeypatch):
     nights = f.table("nights", f.fault)
     f.kept[f.fault / "nights.csv"] = nights.assign(run_problem=nights["run_problem"].astype(object).mask((nights["policy"] == "B") & (nights["date"] == "2018-02-04"), "no recipe"))
     assert answers(f)[0] == no
-    world.restored = world.restored.assign(largest_difference=[0.0, 1e-3, 0.0], problem=[None, None, "no recipe"])
-    assert answers(world.read())[1] == no
+    kept = world.restored.copy()
+    for night in NIGHTS:  # yes only if both nights give the same numbers
+        world.restored = kept.astype({"problem": object})
+        world.restored.loc[("B", night), "largest_difference"], world.restored.loc[("C", night), "problem"] = 1e-3, "no recipe"
+        assert answers(world.read())[1] == no
+    world.restored = kept.drop(index=[("C", NIGHTS[1])])
+    assert answers(world.read())[1] == [tool.NO, tool.YES, tool.NO]
+    t = tool.traceability(world.read())
+    notes = t[t["question"] == tool.QUESTIONS[1]].set_index("policy")["note"]
+    assert all(f"đêm {night}" in notes[name] for night in NIGHTS for name in "BC") and "không có bằng chứng" in notes["C"]
     world.without = ["restored.csv"]
     assert answers(world.read())[1] == no
 
@@ -324,7 +375,7 @@ def test_a_trial_says_so_everywhere_and_the_folders_stay_as_they_were(world, mon
         assert set(pd.read_csv(tmp_path / "out" / name)["status"]) == {"bản thử"}
     assert "(bản thử)" in files["aspects.md"].splitlines()[0] and files["aspects.md"].count("[bản thử]") == 2
     lines = [x for x in files["aspects.md"].splitlines() if x.startswith("|")]
-    assert {x.count(" | ") for x in lines[:19]} == {8} and len(lines) == 19 + 11
+    assert {x.count(" | ") for x in lines[:24]} == {8} and len(lines) == 24 + 24 + 11 and "không chạy S1 và S2" in files["aspects.md"]
     assert before == (digest(world.policy), digest(world.fault))
     with pytest.raises(SystemExit, match="not a finished policy study"):  # without the option
         command(monkeypatch, *args, "--output", tmp_path / "out2")

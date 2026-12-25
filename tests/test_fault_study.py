@@ -1448,10 +1448,14 @@ def test_a_finished_study_is_read_as_its_tools_write_it(whole, ran):
     assert "bản thử" not in "".join(files.values()) and nightly.seal_digest(policy) in files["aspects.md"]
     assert not t["note"].str.contains("thiếu tệp|không có số|không đủ").any() and (t[["A", "B", "C"]] != "{}").all(axis=None)
     b = t[t["policy"] == "B"].set_index("row")
-    assert set(b.loc[3, "conclusion"]) == {engineer.BETTER} and b.loc[5, "conclusion"] == engineer.SAME and (b.loc[4, "note"].str.contains("không còn đúng khi") | b.loc[4, "conclusion"].eq(engineer.BETTER)).all()
+    assert set(b.loc[3, "conclusion"]) == {engineer.BETTER} and b.loc[5, "conclusion"] == engineer.SAME
+    held = pd.read_csv(fault / "controls.csv").set_index(["policy", "check", "check_of_A"])[["fault", "verdict"]]
+    for row, situation in (("4a", (tool.NEXT_MONDAY, "weekly")), ("4b", (tool.SYSTEM, tool.EVENING))):
+        wanted = held.loc[("B", *situation)].set_index("fault")["verdict"].loc[list(tool.FAULTS)].map(engineer.OF_FAULT)
+        assert b.loc[row, "conclusion"].tolist() == wanted.tolist()
     actions, m = ran["summary"].set_index(["policy", "check", "fault"])["manual_actions"], pd.read_csv(policy / "metrics.csv").set_index("policy")
     clean = m.loc["B", ["confirmations", "reruns_of_real_days"]].sum()
-    assert list(json.loads(b.loc[8, "B"]).values()) == [clean, clean + actions.loc["B", "system"].loc[list(tool.FAULTS)].sum()]
+    assert list(json.loads(b.loc[8, "B"]).values()) == [clean, actions.loc["B", "system"].loc[list(tool.FAULTS)].sum()]
     trace = pd.read_csv(io.StringIO(files["traceability.csv"])).set_index(["question", "policy"])["answer"]
     assert trace[engineer.QUESTIONS[1]].to_dict() == {"A": "không", "B": "có", "C": "có"}
     assert before == (digest(policy), digest(fault))
