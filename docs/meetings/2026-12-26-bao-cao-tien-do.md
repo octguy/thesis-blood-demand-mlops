@@ -100,7 +100,7 @@ Theo quy tắc đã viết, nhóm giữ mức 7 trong 28 ngày của hệ thốn
 
 **Phép so 2. Nếu gần đây dự báo thua trung bình 7 ngày, có nên chuyển sang trung bình 7 ngày không?** Không nên. Sau khi thua trong 7, 28 hoặc 90 ngày, người chuyển sang sẽ sai **nhiều hơn** trung bình 0,96; 0,99 và 2,03 túi mỗi ngày, cả ba đều rõ ràng. Khi xét 365 ngày, năm 2018 không có ngày nào cần khuyên như vậy, nên chưa kiểm được lời khuyên ở mức này. Do đó trang dùng mức 365 ngày để cảnh báo, không để khuyên đổi con số.
 
-**Chạy lại một lần.** Sau khi vòng rà soát khuyên dùng cấu hình đơn giản hơn (Mục 3.4), hai phép so được chạy lại đúng các quy tắc trên với cấu hình đó. Kết luận không đổi: không mức nào báo trước được ngày mai, và chuyển sang trung bình 7 ngày vẫn sai nhiều hơn (1,20; 1,21 và 1,36 túi mỗi ngày). <!-- TR/page_periods_S1/output.txt; docs/giao-thuc-do-tin-cay.md, "Kết quả lần chạy lại" -->
+**Chạy lại một lần.** Sau khi vòng rà soát khuyên dùng cấu hình đơn giản hơn (Mục 3.4), hai phép so được chạy lại đúng các quy tắc trên với cấu hình đó. Kết luận không đổi: không mức nào báo trước được một ngày vượt mức, và chuyển sang trung bình 7 ngày vẫn sai nhiều hơn (1,20; 1,21 và 1,36 túi mỗi ngày). Riêng mức 7 trong 28 ngày có 8 ngày cảnh báo; không ngày nào trong đó vượt mức, so với 12,2% ở các ngày khác. Vậy câu cảnh báo nói về 28 ngày đã qua, không dự báo ngày mai. <!-- TR/page_periods_S1/output.txt; docs/giao-thuc-do-tin-cay.md, "Kết quả lần chạy lại" -->
 
 **Một thay đổi sau khi thấy số liệu.** Lúc đầu, trang chỉ ghi "Có thể tham khảo" khi 365 ngày qua *tốt hơn rõ ràng*. Ở đầu 4 trong 12 tháng của năm 2018, dự báo sai ít hơn nhưng chưa rõ ràng, nên trang sẽ không kết luận được. Nhóm đổi thành "trừ khi *kém hơn rõ ràng*". Thay đổi này làm trang dễ ghi "Có thể tham khảo" hơn.
 
@@ -119,7 +119,7 @@ Hai mốc khác nhau. "Trung bình 7 ngày" chỉ là một con số. "Trung bì
 
 <!-- Tính từ TR/page_periods_first/days.csv: cột ours, avg, above; 28 ngày kết thúc 19/02/2018 và 365 ngày kết thúc cùng ngày -->
 - **Trang có thể vẫn ghi "Có thể tham khảo" trong một tháng kém.** Trong 28 ngày đến hết 19/02/2018, dịp Tết Nguyên đán, sai số trung bình là 18,9 túi, so với 11,6 túi khi tính 365 ngày. Chỉ 5 ngày vượt mức cao, chưa đến mức 7, nên trang vẫn không cảnh báo. Người dùng chỉ thấy điều này qua con số sai số. Trung bình 7 ngày khi đó cũng lệch 17,2 túi.
-- **Cảnh báo rất hiếm.** Trong hai năm chỉ có một đợt, từ 21 đến 31/12/2018. Một đợt không đủ để biết cảnh báo có ích hay không.
+- **Cảnh báo rất hiếm.** Với cấu hình khuyên dùng, trong hai năm chỉ có 8 ngày, đều thuộc năm 2018: 3 ngày trong tháng 4 và 5 ngày cuối tháng 12. Với cấu hình đầy đủ (B và C) là 11 ngày liền, từ 21 đến 31/12/2018. Như vậy là quá ít để biết cảnh báo có ích hay không. <!-- TR/page_periods_S1/days.csv, TR/page_periods_first/days.csv: trên 7 trong 28 ngày trước đó -->
 - **Nhiều ngày thấp hơn mức đã báo** thì trang không cảnh báo.
 
 **Ý kiến ban đầu.** Một điều dưỡng đã xem trang và cho là đủ tốt. Đây là nhận xét của một người, được kể lại, không theo bộ câu hỏi. Nhóm chưa có đánh giá của người dùng.
