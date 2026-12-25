@@ -284,6 +284,12 @@ _TIMELINE_STYLE = """
 }
 </style>
 """
+# Under the navigation bar the control has its own line at the top right of the page instead of floating over it.
+_TIMELINE_STYLE_IN_BAR = """
+<style>
+.st-key-bc_overlay { align-items: flex-end; }
+</style>
+"""
 _SPEEDS = (1, 5, 15, 30, 60)
 _MILESTONES = {
     "01/01/2018 · Đầu năm (ngày 1)": None,
@@ -471,17 +477,22 @@ def grafana_link(base: str, env: str, target_date: str, first_date: str | None =
             f"&var-env=bloodcast-{env}&from={ms(start)}&to={end}")
 
 
+def _under_the_bar() -> bool:
+    """Whether the page is shown inside the navigation bar (docker/navbar), which opens it with ?embed=true."""
+    return bool(st.context.is_embedded)
+
+
 def _about_the_sandbox(env: str, state: dict, target_date: str | None) -> None:
     """Where the sandbox gets its data and where its operations are shown. The forecast page itself says neither."""
     base = os.environ.get("BLOODCAST_GRAFANA_URL", "").strip()
-    if target_date and base.startswith(("https://", "http://")):
+    if target_date and base.startswith(("https://", "http://")) and not _under_the_bar():  # the bar has its own link
         st.markdown(f"[Vận hành (Grafana)]({grafana_link(base, env, target_date, state.get('ops_start'))})")
     if "Zenodo" in str((state.get("display") or {}).get("data_source")):  # the licence asks for it wherever the public data is shown
         st.caption(CREDIT)
 
 
 def show_overlay(get, render_live, render_snapshot, client):
-    st.html(_TIMELINE_STYLE)
+    st.html(_TIMELINE_STYLE_IN_BAR if _under_the_bar() else _TIMELINE_STYLE)
     try:
         info = _fetch_envs(get)
     except httpx.HTTPError:
@@ -503,6 +514,7 @@ def show_overlay(get, render_live, render_snapshot, client):
 
     @st.fragment(run_every=interval)
     def overlay():
+        control = st.container(key="bc_overlay")  # first, so that it stands above the page when it does not float
         bundle = state.get("bc_bundle")
         if bundle:
             transport = state.get("bc_transport")
@@ -520,14 +532,15 @@ def show_overlay(get, render_live, render_snapshot, client):
                     state.pop("bc_transport", None)
                     st.rerun()
             snapshot = recorded_snapshot(bundle, frame)
+            where = f"{state.get('bc_env', 'prod').title()} tại " if len(options) > 1 else ""
             st.info(
-                f"Đang xem lại {state.get('bc_env', 'prod').title()} tại dự báo ngày "
+                f"Đang xem lại {where}dự báo ngày "
                 f"{date.fromisoformat(str(snapshot['latest']['target_date'])[:10]):%d/%m/%Y}."
             )
             render_snapshot(state.get("bc_env", "prod"), snapshot)
 
         with (
-            st.container(key="bc_overlay"),
+            control,
             st.popover(
                 "Phát lại",
                 icon=":material/schedule:",
