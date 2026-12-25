@@ -21,7 +21,7 @@ def _snap(day, boot="one", **extra):
     containers = {n: {"status": "running", "health": "healthy", "exit_code": 0} for n in verify.SERVICES}
     containers["bootstrap"] = {"status": "exited", "health": None, "exit_code": 0}
     return {"instance_id": "i-0", "boot_id": boot, "containers": containers, "status": {"state": state, "prefect": {"every_seconds": 60}},
-            "alerts": [], "targets": ["up"], **extra}
+            "alerts": [], "targets": ["up"], "reach": {"dashboard -> api": True}, **extra}
 
 
 @pytest.fixture
@@ -43,7 +43,7 @@ def evidence():
         "snapshot-restored": _snap("2018-04-10"), "snapshot-resumed": _snap("2018-04-12"),
     }
     for n in verify.SERVICES:
-        data[f"restart-{n}"] = {"instance_id": "i-0", "recovered_seconds": 70, "same_task": True, "users": {}}
+        data[f"restart-{n}"] = {"instance_id": "i-0", "recovered_seconds": 70, "same_task": True, "users": {}, "address": ["a", "b"]}
     return data
 
 
@@ -97,6 +97,8 @@ def _set(*path, to):
     (_set("snapshot-start", "containers", "api", "health", to="unhealthy"), "khỏe"),
     (_set("snapshot-start", "containers", "bootstrap", "exit_code", to=1), "khỏe"),
     (_set("snapshot-start", "targets", to=["down"]), "khỏe"),
+    (_set("snapshot-start", "reach", "dashboard -> api", to=False), "khỏe"),
+    (_set("snapshot-start", "reach", to={}), "khỏe"),
     (_set("samples", 3, "ram", "mlflow", "used", to=900 * MIB), "RAM từng"),
     (_set("samples", slice(30, None), to=[]), "RAM từng"),  # under an hour
     (_set("samples", 3, "ram", "mlflow", "oom_kills", to=1), "hết RAM"),
@@ -148,7 +150,7 @@ def test_recovery_counts_only_when_its_users_reach_it_again(tmp_path, monkeypatc
         elif args[1] == "ps":
             Done.stdout = "id"
         elif args[1] == "inspect":
-            Done.stdout = json.dumps([_docker("2" if killed else "1")])
+            Done.stdout = json.dumps([_docker("2", ip="172.17.0.9") if killed else _docker("1")])
         return Done
 
     monkeypatch.setattr(verify, "_run", run)
@@ -159,5 +161,5 @@ def test_recovery_counts_only_when_its_users_reach_it_again(tmp_path, monkeypatc
     monkeypatch.setattr(verify.time, "monotonic", lambda: next(clock))
     verify.restart(tmp_path, "api", patience=100)
     record = json.loads((tmp_path / "restart-api.json").read_text())
-    assert killed == ["old"] and record["same_task"] is True
+    assert killed == ["old"] and record["same_task"] is True and record["address"] == ["172.17.0.5", "172.17.0.9"]
     assert (record["recovered_seconds"] is not None) is reached

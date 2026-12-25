@@ -113,6 +113,7 @@ def snapshot(folder, name):
     _save(folder, f"snapshot-{name}", {
         **_stamp(), "containers": containers, "status": json.loads(done.stdout.strip().splitlines()[-1]),
         "alerts": json.loads(_get(f"{base}/alerts"))["data"]["alerts"],
+        "reach": {f"{u} -> {t}": _reaches(containers, u, t) for t, users in USERS.items() for u in users},
         "targets": [t["health"] for t in json.loads(_get(f"{base}/targets"))["data"]["activeTargets"]],
     })
 
@@ -209,7 +210,9 @@ def restart(folder, name, patience=600):
         if all(record["users"].values()):
             record["recovered_seconds"] = round(time.monotonic() - start, 1)
             break
-    record["same_task"] = _containers().get(name, {}).get("task") == record["task"]
+    after = _containers().get(name, {})
+    record["same_task"] = after.get("task") == record["task"]
+    record["address"] = [before[name]["ip"], after.get("ip")]  # a changed address is the harder case
     _save(folder, f"restart-{name}", record)
 
 
@@ -258,7 +261,9 @@ def judge(folder, app_digest=None, grafana_digest=None):
         down = [n for n in SERVICES if c[n]["status"] != "running" or c[n]["health"] not in (None, "healthy")]
         boot = c["bootstrap"]["status"] == "exited" and c["bootstrap"]["exit_code"] == 0
         up = snaps["start"]["targets"] and set(snaps["start"]["targets"]) == {"up"}
-        return bool(not down and boot and up), f"chưa khỏe: {down or 'không'}; bootstrap xong: {boot}; Prometheus đọc được API: {bool(up)}"
+        cut = [k for k, ok in snaps["start"]["reach"].items() if not ok]
+        seen = f"chưa khỏe: {down or 'không'}; bootstrap xong: {boot}; Prometheus đọc được API: {bool(up)}; không gọi được nhau: {cut or 'không'}"
+        return bool(not down and boot and up and snaps["start"]["reach"] and not cut), seen
     add("mọi dịch vụ khỏe", [snaps["start"]], healthy)
 
     def ram():
@@ -307,7 +312,8 @@ def judge(folder, app_digest=None, grafana_digest=None):
     def restarts():
         bad = [n for n, d in drills.items() if d["recovered_seconds"] is None or d["recovered_seconds"] > LIMITS["recovery_seconds"] or not d["same_task"]]
         slow = max((d["recovered_seconds"] or 0) for d in drills.values())
-        return not bad, f"không đạt: {bad or 'không'}; lâu nhất {slow:.0f} giây"
+        moved = [n for n, d in drills.items() if d["address"][0] != d["address"][1]]
+        return not bad, f"không đạt: {bad or 'không'}; lâu nhất {slow:.0f} giây; đổi IP: {moved or 'không'}"
     add(f"tự phục hồi khi container chết{' (thiếu: ' + ', '.join(missing) + ')' if missing else ''}", list(drills.values()), restarts)
 
     def reboot():

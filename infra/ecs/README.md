@@ -32,6 +32,7 @@ Vì sao như vậy:
 - **Không dùng Fargate:** ổ EBS do ECS gắn bị xóa mỗi lần thay task, và container chỉ được chờ nhau tối đa 120 giây.
 - **Không có ALB và NAT:** hai khoản này tính tiền theo giờ dù không ai dùng.
 - **Container lỗi** được khởi động lại tại chỗ. Khi cập nhật, task cũ dừng hẳn rồi task mới mới chạy, nên có gián đoạn.
+- **Địa chỉ:** container vẫn gọi nhau bằng tên như trong Compose (`mlflow:5000`, `api:8000`). Tên trỏ về địa chỉ cố định của máy trên mạng bridge (`172.17.0.1`), nên không phụ thuộc IP của container, vốn đổi được sau khi khởi động lại. Không dùng `links` vì Docker sẽ gỡ ở bản 30.
 - **Mạng:** các container nằm chung một mạng bridge. Lớp tách `prod`/`front` của Compose không còn, nên `dashboard` về mặt kỹ thuật với tới được MLflow và Prefect.
 
 ## Tài nguyên Terraform sẽ tạo (24)
@@ -178,19 +179,21 @@ Khi năm đã chạy hết: `sudo bloodcast-host flows submit verify`. Mã thoá
 
 ## 5. Xem
 
-Mỗi cổng một cửa sổ terminal. Cổng hai đầu phải trùng nhau.
+Mỗi cổng một cửa sổ terminal. Cổng trên máy người xem phải đúng như bảng, vì các liên kết mở theo số đó. Riêng MLflow dùng hai số khác nhau.
 
 ```bash
 aws ssm start-session --target <INSTANCE_ID> --document-name AWS-StartPortForwardingSession \
   --parameters '{"portNumber":["8501"],"localPortNumber":["8501"]}'
 ```
 
-| Cổng | Giao diện | Đăng nhập |
-|---|---|---|
-| 8501 | Dự báo (web) | không |
-| 3300 | Grafana | `admin` |
-| 4200 | Prefect | không, **thao tác được** |
-| 15000 | MLflow | không, **thao tác được** |
+| `portNumber` (EC2) | `localPortNumber` (máy người xem) | Giao diện | Đăng nhập |
+|---|---|---|---|
+| 8501 | 8501 | Dự báo (web) | không |
+| 3300 | 3300 | Grafana | `admin` |
+| 4200 | 4200 | Prefect | không, **thao tác được** |
+| 5000 | 15000 | MLflow | không, **thao tác được** |
+
+Máy EC2 còn mở 8000 (API, chỉ đọc) và 9090 (Prometheus) để container gọi nhau. Security group không có luật vào nên từ internet không tới được cổng nào, nhưng ai có quyền chuyển tiếp cổng thì tới được cả hai.
 
 ## 6. Sao lưu và khôi phục
 

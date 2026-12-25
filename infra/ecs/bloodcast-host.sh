@@ -14,12 +14,19 @@ fail() { echo "bloodcast-host: $*" >&2; exit 1; }
 WORK=
 trap '[ -z "$WORK" ] || rm -rf "$WORK"' EXIT
 
+# Địa chỉ của máy trên mạng bridge mà task/main.tf ghi vào extraHosts của container.
+GATEWAY=172.17.0.1
+require_gateway() {
+  ip -4 -o addr show docker0 | grep -qF " $GATEWAY/" || fail "docker0 không có địa chỉ $GATEWAY; sửa gateway trong task/main.tf và script này"
+}
+
 container() { docker ps -q --filter "label=com.amazonaws.ecs.container-name=$1"; }
 
 install_release() {
   local sha=$1 dest="$ROOT/releases/$1" config store
   [[ $sha =~ ^[0-9a-f]{40}$ ]] || fail "cần SHA đầy đủ 40 ký tự"
   [ -e "$ROOT/.host-ready" ] || fail "máy chưa chuẩn bị xong; xem /var/log/cloud-init-output.log"
+  require_gateway
   mkdir -p "$ROOT/releases" "$ROOT/zenodo"
   if [ ! -d "$dest" ]; then
     WORK=$(mktemp -d "$ROOT/releases/.new.XXXXXX")

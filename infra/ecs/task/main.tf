@@ -47,7 +47,14 @@ locals {
     dashboards      = "${local.release}/app/docker/grafana/dashboards"
   }
 
-  # Địa chỉ mà trình duyệt của người xem mở, sau khi chuyển tiếp cổng qua SSM. Cổng hai đầu phải trùng nhau.
+  # Container gọi nhau bằng tên như trong Compose, nhưng tên trỏ về địa chỉ cố định của máy trên mạng bridge, rồi qua cổng
+  # đã mở trên máy. IP của container đổi sau khi khởi động lại; địa chỉ này thì không. Không dùng `links` của Docker: đã lỗi
+  # thời và sẽ bị gỡ ở Docker 30. `bloodcast-host install` kiểm tra địa chỉ này trước khi chạy ứng dụng.
+  gateway = "172.17.0.1"
+  # Cổng trên máy EC2. Dịch vụ được container khác gọi phải giữ đúng số cổng trong địa chỉ mà chúng gọi.
+  host_ports = { mlflow = 5000, prefect-server = 4200, api = 8000, prometheus = 9090, dashboard = 8501, grafana = 3300 }
+
+  # Cổng trên máy người xem sau khi chuyển tiếp qua SSM, dùng cho các liên kết mà trình duyệt mở.
   # MLflow dùng 15000 vì macOS thường chiếm 5000.
   ports = { mlflow = 15000, prefect = 4200, dashboard = 8501, grafana = 3300 }
   links_env = {
@@ -84,7 +91,7 @@ locals {
       "--allowed-hosts", "mlflow:5000,localhost:5000,localhost:${local.ports.mlflow},127.0.0.1:${local.ports.mlflow}"]
       env    = {}
       mounts = { mlflow = ["/mlflow", false] }
-      port   = [5000, local.ports.mlflow]
+      port   = 5000
       health = "http://localhost:5000/health"
     }
     prefect-server = {
@@ -96,7 +103,7 @@ locals {
         PREFECT_SERVER_UI_SHOW_PROMOTIONAL_CONTENT = "false"
       }
       mounts = { prefect = ["/ops", false] }
-      port   = [4200, local.ports.prefect]
+      port   = 4200
       health = "http://localhost:4200/api/health"
     }
     # Chạy một lần rồi thoát. Đã có trạng thái thì thoát ngay, nên an toàn mỗi khi task được thay.
@@ -106,7 +113,7 @@ locals {
       env     = local.write_env
       mounts  = { ops = ["/ops", false], zenodo = ["/app/data/external/zenodo_procurement", true] }
       after   = { mlflow = "HEALTHY", prefect-server = "HEALTHY" }
-      links   = ["mlflow", "prefect-server"]
+      calls   = ["mlflow", "prefect-server"]
     }
     scheduler = {
       reserve = 1024, limit = 2048
@@ -116,7 +123,7 @@ locals {
       env    = merge(local.write_env, { OPS_MODE = "replay", DEMO_SECONDS_PER_DAY = tostring(var.seconds_per_night) })
       mounts = { ops = ["/ops", false], zenodo = ["/app/data/external/zenodo_procurement", true] }
       after  = { bootstrap = "SUCCESS" }
-      links  = ["mlflow", "prefect-server"]
+      calls  = ["mlflow", "prefect-server"]
     }
     verifier = {
       reserve = 512, limit = 1536
@@ -128,7 +135,7 @@ locals {
         release-git = ["/release.git", true]
       }
       after    = { mlflow = "HEALTHY", prefect-server = "HEALTHY" }
-      links    = ["mlflow", "prefect-server"]
+      calls    = ["mlflow", "prefect-server"]
       optional = true
     }
     api = {
@@ -137,6 +144,7 @@ locals {
       env     = merge(local.app_env, local.links_env)
       mounts  = { ops = ["/ops", true] }
       after   = { bootstrap = "SUCCESS" }
+      port    = 8000
       health  = "http://localhost:8000/health"
     }
     dashboard = {
@@ -144,9 +152,9 @@ locals {
       command = ["streamlit", "run", "src/bloodcast/dashboard.py", "--server.address", "0.0.0.0", "--server.port", "8501",
       "--server.headless", "true", "--browser.gatherUsageStats", "false", "--client.toolbarMode", "minimal"]
       env      = merge(local.app_env, local.links_env, { BLOODCAST_API_URL = "http://api:8000" })
-      port     = [8501, local.ports.dashboard]
+      port     = 8501
       after    = { api = "START" }
-      links    = ["api"]
+      calls    = ["api"]
       optional = true
     }
     prometheus = {
@@ -155,8 +163,9 @@ locals {
       command  = ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
       env      = {}
       mounts   = { prometheus-conf = ["/etc/prometheus", true], prometheus-data = ["/prometheus", false] }
+      port     = 9090
       after    = { api = "START" }
-      links    = ["api"]
+      calls    = ["api"]
       optional = true
     }
     grafana = {
@@ -178,9 +187,9 @@ locals {
         grafana-data = ["/var/lib/grafana", false]
         ops          = ["/ops", true]
       }
-      port     = [3000, local.ports.grafana]
+      port     = 3000
       after    = { prometheus = "START" }
-      links    = ["prometheus"]
+      calls    = ["prometheus"]
       optional = true
     }
   }
@@ -195,9 +204,9 @@ locals {
       environment       = [for k, v in s.env : { name = k, value = v }]
       secrets           = [for k, v in try(s.secrets, {}) : { name = k, valueFrom = v }]
       mountPoints       = [for v, m in try(s.mounts, {}) : { sourceVolume = v, containerPath = m[0], readOnly = m[1] }]
-      portMappings      = [for p in try([s.port], []) : { containerPort = p[0], hostPort = p[1], protocol = "tcp" }]
+      portMappings      = [for p in try([s.port], []) : { containerPort = p, hostPort = local.host_ports[name], protocol = "tcp" }]
       dependsOn         = [for c, condition in try(s.after, {}) : { containerName = c, condition = condition }]
-      links             = try(s.links, [])
+      extraHosts        = [for c in try(s.calls, []) : { hostname = c, ipAddress = local.gateway }]
       stopTimeout       = 60
       # non-blocking: CloudWatch chậm hay lỗi thì mất vài dòng nhật ký chứ không treo ứng dụng.
       logConfiguration = {
@@ -227,3 +236,5 @@ output "containers" { value = local.containers }
 output "volumes" { value = local.volumes }
 output "store" { value = local.store }
 output "ports" { value = local.ports }
+output "host_ports" { value = local.host_ports }
+output "gateway" { value = local.gateway }

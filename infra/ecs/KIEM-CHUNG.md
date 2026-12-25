@@ -28,7 +28,7 @@
 | # | Tiêu chí | Đạt khi | Bằng chứng |
 |---|---|---|---|
 | 1 | Image | Đúng hai digest đã duyệt; kéo trong 15 phút | `task.json` |
-| 2 | Sức khỏe | 8 dịch vụ chạy và khỏe, `bootstrap` thoát mã 0, Prometheus đọc được API | `snapshot-start.json` |
+| 2 | Sức khỏe | 8 dịch vụ chạy và khỏe, `bootstrap` thoát mã 0, Prometheus đọc được API, các container gọi được nhau bằng tên | `snapshot-start.json` |
 | 3 | RAM container | Đo ít nhất 60 phút, có cả `bootstrap`; không container nào vượt 80% mức trần | `samples-*.jsonl` |
 | 4 | Hết RAM | Không container nào bị dừng vì hết RAM | `samples-*.jsonl` |
 | 5 | Máy | Luôn trống ít nhất 512 MiB RAM; swap dưới 1 GiB; ổ đĩa dưới 80% | `samples-*.jsonl` |
@@ -52,7 +52,7 @@ Kiểm tra tay, ghi lại người làm và giờ:
 - **Cảnh báo không gửi cho ai.** Prometheus có luật nhưng không có Alertmanager; phải mở Grafana mới thấy. Tiêu chí 11 chỉ chứng minh luật hoạt động.
 - **Máy chết thì không có gì báo**, vì Prometheus nằm trên chính máy đó. Có thể thêm CloudWatch alarm và email SNS; chưa thêm, cần bạn quyết định.
 - **RAM và ổ đĩa của máy chỉ được đo khi chạy `verify.py`**, không có cảnh báo thường trực.
-- **Rủi ro cao nhất là tiêu chí 8:** các container gọi nhau qua `links`. Nếu địa chỉ đổi sau khi khởi động lại mà không được cập nhật thì tiêu chí này trượt. Cách sửa khi đó: bỏ `restartPolicy` và để ECS thay cả task, đổi lại mỗi lần lỗi gián đoạn lâu hơn.
+- **Địa chỉ giữa các container chưa được thử thật.** Bản nháp trỏ tên dịch vụ về `172.17.0.1` thay cho `links`. Test offline chỉ chứng minh mọi nơi gọi đều đi qua địa chỉ và cổng này; việc Docker trên AMI của ECS có chuyển tiếp đúng hay không thì phải xem runtime. Tiêu chí 2 cho biết ngay khi vừa khởi động, tiêu chí 8 cho biết sau khi container chết. `restart-*.json` ghi IP trước và sau; nếu không container nào đổi IP thì tình huống khó nhất chưa xảy ra, và báo cáo phải nói rõ điều đó. Nếu trượt: bỏ `restartPolicy` để ECS thay cả task, đổi lại mỗi lần lỗi gián đoạn lâu hơn.
 
 ## Trình tự (diễn tập 2018)
 

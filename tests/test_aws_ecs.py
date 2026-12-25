@@ -137,7 +137,8 @@ def test_the_task_respects_ecs_rules(task):
     assert sum(c["memoryReservation"] for c in containers) <= 6144
     assert all(c["memory"] > c["memoryReservation"] for c in containers)
     hosts = [p["hostPort"] for c in containers for p in c["portMappings"]]
-    assert len(hosts) == len(set(hosts)) and set(hosts) == set(task["ports"].values())
+    assert len(hosts) == len(set(hosts)) and set(hosts) == set(task["host_ports"].values())
+    assert not {22, 2375, 2376, *range(51678, 51681)} & set(hosts)  # reserved by the ECS agent
     for c in containers:
         for d in c["dependsOn"]:
             if d["condition"] == "SUCCESS":
@@ -145,12 +146,45 @@ def test_the_task_respects_ecs_rules(task):
             if d["condition"] == "HEALTHY":
                 assert names[d["containerName"]]["healthCheck"]
         assert {m["sourceVolume"] for m in c["mountPoints"]} <= set(task["volumes"])
-        env = " ".join(_env(c).values()) + " " + " ".join(c.get("command", []))
-        used = {n for n in names if re.search(rf"http://{n}:", env)}
-        assert used <= set(c["links"]), c["name"]  # bridge mode resolves a name only through links
     assert "restartPolicy" not in names["bootstrap"]
     state = [v for k, v in task["volumes"].items() if k in ("ops", "mlflow", "prefect", "prometheus-data", "grafana-data")]
     assert all(v.startswith(f"/srv/bloodcast/state/{task['store']}/") for v in state)  # the rehearsal never touches the demo
+
+
+def _addresses(container):
+    """Every `name:port` of another container that this one calls: its environment and the files mounted into it."""
+    text = " ".join(_env(container).values())
+    mounted = {"prometheus": ["docker/prometheus/prometheus.yml"],
+               "grafana": [str(p.relative_to(ROOT)) for p in (ROOT / "docker/grafana/provisioning").rglob("*.yml")]}
+    text += "".join((ROOT / f).read_text(encoding="utf-8") for f in mounted.get(container["name"], []))
+    return set(re.findall(r"\b([a-z][a-z-]*):(\d{4,5})\b", text)) - {("localhost", p) for _, p in re.findall(r"(localhost):(\d+)", text)}
+
+
+def test_containers_call_each_other_through_an_address_that_survives_a_restart(task):
+    """A name must lead to the machine and a published port, never to a container's own IP, which changes on restart."""
+    names = task["by_name"]
+    calls = {}
+    for c in task["containers"]:
+        assert not c.get("links"), c["name"]
+        hosts = {h["hostname"]: h["ipAddress"] for h in c["extraHosts"]}
+        used = {name: int(port) for name, port in _addresses(c)}
+        assert set(used) == set(hosts) and set(hosts.values()) <= {task["gateway"]}, c["name"]
+        for name, port in used.items():
+            assert {"containerPort": port, "hostPort": port, "protocol": "tcp"} in names[name]["portMappings"], (c["name"], name)
+        if used:
+            calls[c["name"]] = set(used)
+    flows = {"mlflow", "prefect-server"}
+    assert calls == {"bootstrap": flows, "scheduler": flows, "verifier": flows, "dashboard": {"api"}, "prometheus": {"api"}, "grafana": {"prometheus"}}
+    # The machine is checked for the same address before the application may start.
+    assert f"GATEWAY={task['gateway']}\n" in (ECS / "bloodcast-host.sh").read_text(encoding="utf-8")
+
+
+def test_browser_links_use_the_viewers_ports(task):
+    ports, names = task["ports"], task["by_name"]
+    for name in ("api", "dashboard", "grafana"):
+        env = _env(names[name])
+        assert env["BLOODCAST_MLFLOW_URL"] == f"http://127.0.0.1:{ports['mlflow']}" and env["BLOODCAST_PREFECT_URL"] == f"http://127.0.0.1:{ports['prefect']}"
+    assert f"127.0.0.1:{ports['mlflow']}" in " ".join(names["mlflow"]["command"])
 
 
 def test_the_service_never_runs_two_writers_and_takes_no_inbound_traffic():
@@ -205,6 +239,7 @@ def host(tmp_path):
         "curl": '[ "${@: -1}" = https://data.invalid/d.zip ] && cp "$T/data.zip" "${@: -2:1}"',
         "docker": 'echo "$*" >>"$T/docker.log"; case "$1" in ps) case "$*" in *="$(cat "$T/running" 2>/dev/null || echo none)") echo id;; esac;; '
                   'run) case "$*" in *" backup "*) echo archive;; *) cat >/dev/null; [ ! -e "$T/corrupt" ];; esac;; login) cat >/dev/null;; esac',
+        "ip": 'echo "3: docker0    inet $(cat "$T/docker0" 2>/dev/null || echo 172.17.0.1)/16 brd 172.17.255.255 scope global docker0"',
         "install": 'echo "$3:$5 $6" >>"$T/owners"; shift 5; mkdir -p "$@"',  # ownership needs root
     }
     for name, body in stubs.items():
@@ -244,6 +279,13 @@ def test_install_refuses_another_commit_and_altered_data(host):
         f.write(b"x")
     assert host["run"]("install", host["sha"]).returncode != 0
     assert not list(host["root"].rglob("*.csv")) and not list(host["root"].glob("*/.new.*"))
+
+
+def test_install_refuses_a_machine_with_another_bridge_address(host):
+    (host["tmp"] / "docker0").write_text("172.18.0.1")
+    done = host["run"]("install", host["sha"])
+    assert done.returncode != 0 and "172.17.0.1" in done.stderr
+    assert not (host["root"] / "releases").exists()
 
 
 def test_backup_and_restore_need_a_stopped_service(host):
