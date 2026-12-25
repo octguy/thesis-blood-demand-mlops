@@ -208,7 +208,7 @@ flowchart TB
   - Build song song native không giả lập trên `ubuntu-24.04` (`amd64`) và `ubuntu-24.04-arm` (`arm64`), dùng GHA buildx cache.
   - Tự kiểm tra `/app/data/external` rỗng và không có file `hospital` trong `/app/configs`.
   - Quét lỗ hổng bằng `aquasecurity/trivy-action@v0.36.0` (`severity: CRITICAL,HIGH`, `ignore-unfixed: true`, fail build nếu có lỗ hổng có bản vá).
-  - Trên PR: chỉ build + scan. Trên `push` nhánh `main`: push tag `:<sha>-amd64`, `:<sha>-arm64`, sau đó job `manifest` gộp thành multi-arch manifest `ghcr.io/octguy/thesis-blood-demand-mlops:<sha>` và `:main`, xuất `digest` bất biến.
+  - Trên PR: chỉ build + scan. Trên `push` nhánh `main`: khi cả hai loại CPU đều đạt, job `release` push tag `:<sha>-amd64`, `:<sha>-arm64` rồi gộp thành multi-arch manifest `ghcr.io/octguy/thesis-blood-demand-mlops:<sha>` và `:main`, xuất `digest` bất biến.
   - **Thiếu sót hiện tại:** Chưa có job build/scan/push cho `docker/grafana/Dockerfile` và chưa có job CD triển khai sang Staging/Production.
 - **`.githooks/pre-commit`:** Chạy `tools/check_privacy.py --staged` (mỗi máy dev cần chạy `git config core.hooksPath .githooks`).
 

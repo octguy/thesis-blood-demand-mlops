@@ -1,6 +1,6 @@
 # Builds, smoke-tests and scans the images of a branch without publishing them, with a read-only token.
 # The Monday run finds vulnerabilities disclosed since the last change. Pull requests are checked in ci.yml instead, so
-# that the result counts for the required check "ci passed for main".
+# that the result counts for the required check "merge checks passed for main".
 name: docker-check
 
 on:
@@ -15,7 +15,12 @@ concurrency:
   group: docker-check-${{ github.ref }}
 
 jobs:
-  images:
+  app:
     uses: ./.github/workflows/docker.yml
     with:
-      publish: false
+      image: app
+
+  grafana:
+    uses: ./.github/workflows/docker.yml
+    with:
+      image: grafana

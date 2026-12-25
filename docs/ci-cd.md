@@ -16,7 +16,7 @@ flowchart LR
     PR["Pull request"] --> CI["ci.yml<br/>privacy, secrets, lint, 4 test groups"]
     CI -->|"pull request with changed image inputs, or manual run<br/>read-only token"| IMG
     WK["Every Monday"] --> CHK["docker-check.yml<br/>read-only token"]
-    CHK --> IMG["docker.yml<br/>build, smoke test, scan"]
+    CHK --> IMG["docker.yml, once per image<br/>build, smoke test, scan"]
     MAIN["Push to main"] --> CI
     CI -->|"push to main, all checks passed"| IMG
     IMG -->|"publish: true"| REG["GHCR<br/>:commit, :main, release.env"]
@@ -25,11 +25,11 @@ flowchart LR
 
 | Workflow | Runs on | Token | Publishes |
 |---|---|---|---|
-| `ci.yml` | pull request, push to `main`, by hand | read; `packages: write` only for the release job inside `publish` | only after a push to `main`, once privacy, secrets, lint and tests pass |
+| `ci.yml` | pull request, push to `main`, by hand | read; `packages: write` only for the release job inside `publish-app` and `publish-grafana` | only after a push to `main`, once privacy, secrets, lint and tests pass |
 | `docker-check.yml` | Mondays 08:00 (Vietnam), by hand | read | never |
 | `docker.yml` | only when called by the two above | builds: read; release job: what the caller grants | only with `publish: true` after a push to `main` |
 
-## The merge gate: `ci passed for main`
+## The merge gate: `merge checks passed for main`
 
 | Image inputs changed? | Image check | The gate |
 |---|---|---|
@@ -43,14 +43,26 @@ The job `changes` compares the pull request with its target branch. The list of 
 | How `ci` started | Image check | Publishes |
 |---|---|---|
 | Pull request | if an image input changed | never |
-| Push to `main` | inside the publish job | yes, after the other checks pass |
+| Push to `main` | inside the two publish jobs | yes, after the other checks pass |
 | By hand, any branch including `main` | always | never |
+
+### Grafana is released on its own
+
+The application and Grafana are checked and released separately, so a vulnerability in one does not hold back the other.
+
+| Check on a pull request | Blocks the merge | Meaning when red |
+|---|---|---|
+| `app image` | yes | The application does not build, start or pass the scan |
+| `grafana works, not scanned` | yes | Grafana does not start, or a dashboard query fails |
+| `grafana can be released` | **no** | Same test plus the full scan. Red: this Grafana will not be published |
+
+The third check stays red for as long as the finding is there, and the gate adds a warning. After a merge, `publish grafana` repeats the full scan and fails, so the run on `main` is red too, while `publish app` goes on by itself. Nothing publishes Grafana without a clean scan. The gate therefore no longer says that Grafana is free of vulnerabilities; its name is `merge checks passed`, not "everything passed".
 
 ### Which result counts
 
-The gate is named after the target branch, for example `ci passed for main`. Manual and push runs report `ci summary (...)` instead, so they can never stand in for it.
+The gate is named after the target branch, for example `merge checks passed for main`. Manual and push runs report `ci summary (...)` instead, so they can never stand in for it.
 
-| What happens | Effect on `ci passed for main` |
+| What happens | Effect on `merge checks passed for main` |
 |---|---|
 | The target changes to `main` | The result for the old target has another name. Merging stays blocked until the new run, which starts by itself, passes |
 | The title or description is edited | Everything runs again. Runs are never shortened, because GitHub accepts a skipped job as passed |
@@ -71,19 +83,21 @@ For the last case, the job `changes` ties the merge commit to the event: its tar
 - **Branch without a pull request:** a push no longer starts CI. Use Actions → ci → Run workflow and choose the branch.
 - **Publish again:** open the `ci` run of that push to `main` and choose Re-run all jobs. This also moves `:main` back to that commit if a newer one was published, so deploy by digest. A manual run never publishes.
 - **New test file:** nothing to do, it runs in the `rest` group. To move a slow file to its own group, edit `env` of the `test` job in `ci.yml`; `rest` excludes it automatically.
-- **Vulnerability scan:** a fixable CRITICAL or HIGH finding in either image fails the check, so it blocks the merge gate and the release. There is no ignore list. So does an operating system that is out of support, or one that the pinned Trivy does not know. The scan also runs after a failed smoke test, so one run shows both results. On 25/12/2026 the newest SQLite plugin (4.1.3) had four such HIGH findings, CVE-2026-97044, -97048, -97049 and -97053, so **the Grafana check is expected to fail until a fixed plugin is released**. Its binaries cannot be removed one by one: Grafana then rejects the plugin's signature.
+- **Vulnerability scan:** a fixable CRITICAL or HIGH finding fails the check of that image and stops its release. For the application it also blocks the merge; for Grafana see above. There is no ignore list. So does an operating system that is out of support, or one that the pinned Trivy does not know. The scan also runs after a failed smoke test, so one run shows both results. On 25/12/2026 the newest SQLite plugin (4.1.3) had four such HIGH findings, CVE-2026-97044, -97048, -97049 and -97053, so **`grafana can be released` and `publish grafana` are expected to fail until a fixed plugin is released**. Its binaries cannot be removed one by one: Grafana then rejects the plugin's signature.
 - **Pinned versions:** actions, base images and tools are updated by hand; nothing proposes updates. Check them monthly, because a pinned digest receives no security patches.
 
 ## Deploy or roll back an image
 
-Every published run has an artifact `release-<commit>` with `release.env` (kept 90 days; the same text is in the run summary):
+Every published image has an artifact, `release-app-<commit>` or `release-grafana-<commit>`, with one line in `release.env` (kept 90 days; the same text is in the run summary):
 
 ```
 BLOODCAST_IMAGE=ghcr.io/<owner>/<repo>@sha256:...
 BLOODCAST_GRAFANA_IMAGE=ghcr.io/<owner>/<repo>-grafana@sha256:...
 ```
 
-Copy both lines into the settings file on the server, then run `docker compose pull` and `docker compose up -d --no-build`. To roll back, use the two lines of an earlier release. This changes the code only: follow [van-hanh.md](van-hanh.md) for pausing the schedule and backing up data first.
+The two lines may come from different commits: when Grafana was not released, keep the line that the server already has. If no Grafana image was ever released, there is none to deploy; do not replace it with an unscanned one. The dashboards and the data source settings are read from the repository folder, so after an update of the application check that the Grafana in use still shows them.
+
+Copy the lines into the settings file on the server, then run `docker compose pull` and `docker compose up -d --no-build`. To roll back, use the lines of earlier releases. This changes the code only: follow [van-hanh.md](van-hanh.md) for pausing the schedule and backing up data first.
 
 ## Upgrade Grafana or its SQLite plugin
 
@@ -106,22 +120,22 @@ Change the tag and digest in `docker/grafana/Dockerfile`, or `PLUGIN_VERSION` an
 1. After the first publish, open both packages on GitHub and check that they are **private** and linked to this repository. The workflow does not set visibility.
 2. **Protect `main`; until then nothing blocks a merge.** On 25/12/2026 it had no protection rule. GitHub offers a check for selection only if it succeeded in this repository within the last seven days, so first let `ci` pass once on a pull request to `main`. Then in Settings → Branches, add a rule for `main`:
    - Require a pull request before merging.
-   - Require status checks to pass before merging: only **`ci passed for main`**, with GitHub Actions as the source. Not `ci summary`, not single jobs.
+   - Require status checks to pass before merging: only **`merge checks passed for main`**, with GitHub Actions as the source. Not `ci summary`, not single jobs.
    - Require branches to be up to date before merging: **on**. It closes the stale-result cases above.
    - Do not allow bypassing the above settings: on. Allow force pushes and deletions: off.
    - Leave the merge queue off: `ci.yml` does not run for it, so merging would wait forever.
-3. Another protected branch needs its own rule with its own name, such as `ci passed for release`.
+3. Another protected branch needs its own rule with its own name, such as `merge checks passed for release`.
 4. Review pull requests that change `.github/` with care.
 
 ## Cost
 
 Private repositories pay for runner minutes beyond the plan's allowance, and each job is rounded up to a whole minute.
 
-- **Pull request that changes an image input:** four image jobs (two images, two CPU types) for every push. The application took about 7 minutes on amd64 and 9.5 on arm64 on 23/12; the Grafana jobs took about 2.5 minutes with version 11.3.1 on 25/12. These run beside the tests, which took 47 minutes in total.
+- **Pull request that changes an image input:** six image jobs for every push: two for the application and four for Grafana, which is built once for the merge decision and once with the scan. The application took about 7 minutes on amd64 and 9.5 on arm64 on 23/12; the Grafana jobs took about 2.5 minutes with version 11.3.1 on 25/12. These run beside the tests, which took 47 minutes in total.
 - **Other pull requests:** about one extra minute, for the comparison.
 - **Every edit of a title or description:** a full run again, about 55 job minutes without images and 75 or more with them, roughly $0.35 to $0.45 at the [listed prices](https://docs.github.com/en/billing/reference/actions-runner-pricing) ($0.006 per minute for amd64, $0.005 for arm64) once the included minutes are used up. It also cancels a run in progress. Finish the text before opening the pull request.
 - **Up-to-date branches:** after each merge to `main`, every other open pull request needs an update and a full run before it can merge.
-- **Main:** the images are built once, by the publish job. Each build is kept as an artifact for one day until all four have passed; only then does the release job push them, so a failure leaves nothing in GHCR. To repeat a release more than a day later, re-run all jobs, not only the failed one. The artifacts count towards the storage of the plan; their size is not measured yet. This repeats the pull request build on purpose: the merged commit is a different one, and a pull request may not publish.
+- **Main:** the images are built once, by the two publish jobs. Each build is kept as an artifact for one day until both CPU types of that image have passed; only then does its release job push them, so a failed build leaves nothing of that image in GHCR. To repeat a release more than a day later, re-run all jobs, not only the failed one. The artifacts count towards the storage of the plan; their size is not measured yet. This repeats the pull request build on purpose: the merged commit is a different one, and a pull request may not publish.
 - **To spend less:** build only amd64 on pull requests. An arm64-only failure would then appear on `main`, where it stops publishing but no longer blocks the merge.
 
 ## Remaining steps for AWS

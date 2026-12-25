@@ -97,17 +97,18 @@ def test_removing_or_moving_away_an_image_input_needs_the_image_check(pull_reque
     assert _image_needed(pull_request(edit)) == (0, "image=true")
 
 
+NO_IMAGES = {"app-image": "skipped", "grafana-works": "skipped", "grafana-releasable": "skipped"}  # no image input changed
 MAIN, TOPIC = "refs/heads/main", "refs/heads/topic"
 
 
-def _publishes(event, ref, publish=True):
-    """Evaluates the real `if` conditions: the publish job of ci.yml, then everything in docker.yml that leads to a push."""
+def _publishes(event, ref, publish=True, image="app"):
+    """Evaluates the real `if` conditions: the publish job of ci.yml for one image, then everything in docker.yml that leads to a push."""
     context = {"github": SimpleNamespace(event_name=event, ref=ref), "inputs": SimpleNamespace(publish=publish)}
     docker = _load("docker.yml")[0]["jobs"]
     kept = [s for s in docker["image"]["steps"] if "docker save" in s.get("run", "") or "upload-artifact" in s.get("uses", "")]
     assert len(kept) == 2
     caller, *inner = (bool(eval(job["if"].replace("&&", "and"), {}, context))
-                      for job in (_load("ci.yml")[0]["jobs"]["publish"], *kept, docker["release"]))
+                      for job in (_load("ci.yml")[0]["jobs"][f"publish-{image}"], *kept, docker["release"]))
     assert len(set(inner)) == 1
     return caller, inner[0]
 
@@ -120,7 +121,8 @@ def _publishes(event, ref, publish=True):
 ])
 def test_only_a_push_to_main_publishes_and_a_manual_run_checks_the_images(pull_request, event, ref, image_check, publishes):
     assert _image_needed(pull_request(_write("docs/b.md")), event, ref) == (0, image_check)
-    assert _publishes(event, ref) == (publishes, publishes)
+    for image in ("app", "grafana"):
+        assert _publishes(event, ref, image=image) == (publishes, publishes)
 
 
 @pytest.mark.parametrize("event, ref, publish", [("schedule", MAIN, True), ("push", TOPIC, True), ("push", MAIN, False)])
@@ -240,7 +242,7 @@ def test_an_unknown_target_branch_is_an_error(stacked):
     assert code != 0 and output == ""
 
 
-REQUIRED = "ci passed for main"  # what docs/ci-cd.md tells to require
+REQUIRED = "merge checks passed for main"  # what docs/ci-cd.md tells to require
 
 
 def _reported_name(event, base=""):
@@ -270,9 +272,9 @@ class _Commit:
 
 def test_a_result_for_the_old_target_does_not_count_after_a_change_of_target():
     commit = _Commit()
-    commit.run("pull_request", "stacked", "false", images="skipped")
-    assert commit.checks == {"ci passed for stacked": "success"} and not commit.may_merge
-    commit.run("pull_request", "main", "true", action="edited", images="failure")
+    commit.run("pull_request", "stacked", "false", **NO_IMAGES)
+    assert commit.checks == {"merge checks passed for stacked": "success"} and not commit.may_merge
+    commit.run("pull_request", "main", "true", action="edited", **{"app-image": "failure"})
     assert not commit.may_merge
     commit.run("pull_request", "main", "true", action="edited")
     assert commit.may_merge
@@ -284,7 +286,7 @@ def test_a_manual_or_push_run_never_reports_the_required_name():
         commit.run(event, image="true")
         assert "success" in commit.checks.values() and not commit.may_merge
         failed = _Commit()
-        failed.run("pull_request", "main", images="failure")
+        failed.run("pull_request", "main", **{"app-image": "failure"})
         failed.run(event)
         assert not failed.may_merge
 
@@ -294,7 +296,7 @@ def test_a_title_edit_repeats_every_check_and_cannot_turn_a_failure_into_a_pass(
     commit.run("pull_request", "main", test="failure")
     commit.run("pull_request", "main", action="edited", test="failure")
     assert not commit.may_merge
-    commit.run("pull_request", "main", action="edited", **{j: "skipped" for j in ("privacy", "secrets", "lint", "test", "changes", "images")})
+    commit.run("pull_request", "main", action="edited", **{j: "skipped" for j in ("privacy", "secrets", "lint", "test", "changes", *NO_IMAGES)})
     assert not commit.may_merge
     # No job may look at why the run started: skipping work for a title edit is what would make a false pass possible.
     text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
@@ -308,7 +310,7 @@ def test_every_kind_of_pull_request_change_starts_a_run():
 
 def test_no_other_job_can_report_the_required_name():
     names = [job.get("name", key) for f in WORKFLOWS.glob("*.yml") for key, job in _load(f.name)[0]["jobs"].items()]
-    assert sum("ci passed" in n for n in names) == 1
+    assert sum("merge checks passed" in n for n in names) == 1
     assert _reported_name("pull_request", "main") == REQUIRED
     assert f"`{REQUIRED}`" in (ROOT / "docs/ci-cd.md").read_text(encoding="utf-8")
 
@@ -335,13 +337,52 @@ def _gate(image="true", **results):
     ("false", "skipped", True), ("false", "failure", False), ("false", "cancelled", False),
     (None, "skipped", False), ("", "skipped", False)])
 def test_the_gate_accepts_a_skipped_image_check_only_when_nothing_changed(image, result, ok):
-    assert _gate(image, images=result) is ok
+    for job in ("app-image", "grafana-works"):
+        others = "success" if image == "true" else "skipped"
+        assert _gate(image, **{**dict.fromkeys(NO_IMAGES, others), job: result}) is ok
+
+
+@pytest.mark.parametrize("result", ["failure", "cancelled", "skipped"])
+def test_a_grafana_that_cannot_be_released_allows_the_merge_but_is_reported(tmp_path, result):
+    needs = {j: {"result": "success", "outputs": {}} for j in _load("ci.yml")[0]["jobs"]["passed"]["needs"]}
+    needs["changes"]["outputs"] = {"image": "true"}
+    needs["grafana-releasable"]["result"] = result
+    r = subprocess.run(["bash", "-e", "-c", _script("passed")], capture_output=True, text=True,
+                       env={**os.environ, "RESULTS": json.dumps(needs), "GITHUB_STEP_SUMMARY": str(tmp_path / "summary")})
+    assert r.returncode == 0
+    if result != "skipped":
+        assert "::warning::Grafana cannot be released" in r.stdout and "cannot be released" in (tmp_path / "summary").read_text()
+
+
+def test_the_red_grafana_check_is_not_hidden():
+    """The check that does not decide about merging must stay a real, failing check with the full scan."""
+    for name, flow in (("grafana-releasable", "ci.yml"), ("grafana", "docker-check.yml"), ("app", "docker-check.yml"), ("app-image", "ci.yml")):
+        job = _load(flow)[0]["jobs"][name]
+        assert job["with"] == {"image": "app" if "app" in name else "grafana"}  # scan: true is the default
+        assert "continue-on-error" not in job
+    assert _load("docker.yml")[1]["workflow_call"]["inputs"]["scan"]["default"] is True
+    assert _load("ci.yml")[0]["jobs"]["grafana-works"]["with"] == {"image": "grafana", "scan": False}
+
+
+@pytest.mark.parametrize("scan, publish, scanned", [(True, False, True), (False, False, False), (True, True, True), (False, True, True)])
+def test_a_release_is_scanned_whatever_the_caller_asks(scan, publish, scanned):
+    condition = _step("image", "trivy-action")["if"][3:-2].replace("!cancelled()", "True").replace("&&", "and").replace("||", "or")
+    built = SimpleNamespace(build=SimpleNamespace(outcome="success"))
+    assert bool(eval(condition, {}, {"steps": built, "inputs": SimpleNamespace(scan=scan, publish=publish)})) is scanned
+
+
+def test_the_two_releases_do_not_wait_for_each_other():
+    jobs = _load("ci.yml")[0]["jobs"]
+    for image in ("app", "grafana"):
+        job = jobs[f"publish-{image}"]
+        assert job["with"] == {"image": image, "publish": True}
+        assert not any("grafana" in n or "publish" in n or "image" in n for n in job["needs"])
 
 
 @pytest.mark.parametrize("job", ["privacy", "secrets", "lint", "test", "changes"])
 @pytest.mark.parametrize("result", ["failure", "cancelled", "skipped"])
 def test_the_gate_needs_every_other_job(job, result):
-    assert not _gate("false", images="skipped", **{job: result})
+    assert not _gate("false", **NO_IMAGES, **{job: result})
     assert not _gate("true", **{job: result})
 
 
@@ -357,10 +398,11 @@ def test_third_party_code_is_pinned():
 def test_images_are_published_only_after_every_check_on_main():
     jobs = _load("ci.yml")[0]["jobs"]
     assert jobs["passed"]["if"] == "always()"  # a skipped required check counts as passed on GitHub
-    assert set(jobs["passed"]["needs"]) == set(jobs) - {"passed", "publish"}
-    # `images` is skipped on main, and GitHub skips whatever depends on a skipped job, even indirectly.
-    assert set(jobs["publish"]["needs"]) == set(jobs["passed"]["needs"]) - {"changes", "images"}
-    assert not any("if" in jobs[j] for j in jobs["publish"]["needs"])
+    assert set(jobs["passed"]["needs"]) == set(jobs) - {"passed", "publish-app", "publish-grafana"}
+    # The image jobs are skipped on main, and GitHub skips whatever depends on a skipped job, even indirectly.
+    for publish in (jobs["publish-app"], jobs["publish-grafana"]):
+        assert set(publish["needs"]) == set(jobs["passed"]["needs"]) - {"changes", *NO_IMAGES}
+        assert not any("if" in jobs[j] for j in publish["needs"])
     assert set(_load("docker.yml")[1]) == {"workflow_call"}
 
 
@@ -379,7 +421,7 @@ def test_a_fixable_vulnerability_in_either_image_stops_the_release():
 def test_a_failed_smoke_test_does_not_hide_the_scan_and_still_fails_the_build():
     steps = _load("docker.yml")[0]["jobs"]["image"]["steps"]
     assert not any("continue-on-error" in s for s in steps)
-    assert _step("image", "trivy-action")["if"] == "${{ !cancelled() && steps.build.outcome == 'success' }}"
+    assert _step("image", "trivy-action")["if"] == "${{ !cancelled() && steps.build.outcome == 'success' && (inputs.scan || inputs.publish) }}"
     # Without a status function a condition holds only if every earlier step succeeded: so it is for what is handed over.
     kept = [s for s in steps if "docker save" in s.get("run", "") or "upload-artifact" in s.get("uses", "")]
     assert len(kept) == 2 and kept == steps[-2:]
@@ -404,22 +446,31 @@ def test_an_os_that_the_scanner_does_not_know_fails(tmp_path, trivy, ok):
     assert (r.returncode == 0) is ok
 
 
-@pytest.mark.parametrize("missing", [None, "grafana-arm64"])
-def test_nothing_is_pushed_unless_all_four_images_are_there(tmp_path, missing):
-    for name in ("app-amd64", "app-arm64", "grafana-amd64", "grafana-arm64"):
-        if name != missing:
-            (tmp_path / "images").mkdir(exist_ok=True)
-            (tmp_path / "images" / f"{name}.tar.zst").write_text(name)
-    _fake(tmp_path / "bin", "zstd", "cat \"$2\"")
-    _fake(tmp_path / "bin", "docker", '[ "$1" = load ] && cat > /dev/null || echo "$@" >> pushed')
-    r = subprocess.run(["bash", "-e", "-c", _step("release", "Push the four")["run"]], cwd=tmp_path, capture_output=True, text=True,
-                       env={**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "Owner/Repo", "GITHUB_SHA": "abc"})
+@pytest.mark.parametrize("image, suffix, variable", [("app", "", "BLOODCAST_IMAGE"), ("grafana", "-grafana", "BLOODCAST_GRAFANA_IMAGE")])
+@pytest.mark.parametrize("missing, platforms", [(None, "amd64 arm64"), ("arm64", "amd64 arm64"), (None, "amd64")])
+def test_a_release_pushes_only_its_own_image_and_moves_main_last(tmp_path, image, suffix, variable, missing, platforms):
+    (tmp_path / "images").mkdir()
+    for arch in ("amd64", "arm64"):
+        if arch != missing:
+            (tmp_path / "images" / f"{image}-{arch}.tar.zst").write_text(arch)
+    index = json.dumps({"digest": "sha256:1", "manifests": [{"platform": {"os": "linux", "architecture": a}} for a in platforms.split()]})
+    _fake(tmp_path / "bin", "zstd", 'cat "$2"')
+    _fake(tmp_path / "bin", "docker", f"""case "$*" in load) cat > /dev/null;; *inspect*) echo '{index}';; *) echo "$@" >> pushed;; esac""")
+    r = subprocess.run(["bash", "-e", "-c", _step("release", "Push both builds")["run"]], cwd=tmp_path, capture_output=True, text=True,
+                       env={**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "Owner/Repo", "GITHUB_SHA": "abc",
+                            "IMAGE_KIND": image, "GITHUB_STEP_SUMMARY": str(tmp_path / "summary")})
     pushed = (tmp_path / "pushed").read_text().split("\n")[:-1] if (tmp_path / "pushed").exists() else []
     if missing:
         assert (r.returncode, r.stderr, pushed) == (1, "", [])  # stopped by the check of the files, not by an error
-    else:
-        assert r.returncode == 0, r.stderr
-        assert pushed == [f"push ghcr.io/owner/repo{s}:abc-{arch}" for arch in ("amd64", "arm64") for s in ("", "-grafana")]
+        return
+    img, join = f"ghcr.io/owner/repo{suffix}", "buildx imagetools create -t"
+    steps = [f"push {img}:abc-amd64", f"push {img}:abc-arm64", f"{join} {img}:abc {img}:abc-amd64 {img}:abc-arm64"]
+    if platforms == "amd64":
+        assert r.returncode == 1 and pushed == steps  # `main` does not move
+        return
+    assert r.returncode == 0, r.stderr
+    assert pushed == [*steps, f"{join} {img}:main {img}:abc"]
+    assert (tmp_path / "release.env").read_text() == f"# Commit abc, {image} only\n{variable}={img}@sha256:1\n"
 
 
 def test_only_the_release_job_after_all_builds_touches_the_registry():
@@ -436,10 +487,12 @@ def test_only_the_publishing_job_can_write_packages():
     assert "permissions" not in docker and "permissions" not in docker["jobs"]["release"]
     assert docker["jobs"]["image"]["permissions"] == {"contents": "read"}
     assert check["permissions"] == ci["permissions"] == {"contents": "read"}
-    assert "permissions" not in check["jobs"]["images"]
+    assert not any("permissions" in j for j in check["jobs"].values())
     assert {n: j["permissions"] for n, j in ci["jobs"].items() if "permissions" in j} == {
-        "images": {"contents": "read"}, "publish": {"contents": "read", "packages": "write"}}
-    assert [j["with"]["publish"] for j in (check["jobs"]["images"], ci["jobs"]["images"], ci["jobs"]["publish"])] == [False, False, True]
+        **dict.fromkeys(NO_IMAGES, {"contents": "read"}),
+        **dict.fromkeys(("publish-app", "publish-grafana"), {"contents": "read", "packages": "write"})}
+    assert [n for f in (check, ci) for n, j in f["jobs"].items() if j.get("with", {}).get("publish")] == ["publish-app", "publish-grafana"]
+    assert _load("docker.yml")[1]["workflow_call"]["inputs"]["publish"]["default"] is False
 
 
 def test_a_pull_request_builds_the_images_once():
