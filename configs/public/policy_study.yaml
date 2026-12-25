@@ -32,6 +32,9 @@ thresholds:
 # Đêm của B và C dừng khi số liệu mới nhất bằng 0 hoặc cao hơn mức nền số lần này (giao thức, thay đổi 1). Mức nền là
 # level_window của thesis_study.yaml. Đọc mục "chosen" trong tệp kết quả của phép so F.1; chưa có thì không chạy.
 extreme_value_ratio: {file: basis/verdicts.yaml, value: extreme_value_ratio}
+# Cổng chặn một lần huấn luyện lại theo lịch ở B và C (giao thức, thay đổi 60). Mức cho phép đọc từ kết quả đợt rà soát phương
+# pháp, cửa sổ xét đọc từ part_II của method_review.yaml. Tệp kết quả chọn cổng khác, dữ liệu khác hay nhịp khác thì không chạy.
+refit_gate: {file: method_review/II/result.yaml, gate: G2, cadence_file: method_review/I/result.yaml}
 calibration_gamma: 0.0                    # giao-thuc-nguong.md, "Chỉnh khoảng"
 
 agreement_tolerance: 1.0e-8               # giao thức, mục 2.1: vòng lặp và bản phát lại

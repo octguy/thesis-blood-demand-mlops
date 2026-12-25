@@ -40,11 +40,13 @@ def stages(tmp_path, monkeypatch):
     # Only fields that the committed documents have too: an invented one hid that the real files could not be read.
     docs = {"2_selected_models": CHOSEN, "3_selected_cadence": {**common, "evaluated_on": [CFG["score"]["start"], CFG["score"]["end"]], "windows": CFG["windows"], "chosen_cadence_days": 7, "starting_model_summary": {"coarsest_indistinguishable_days": 7}},
             "4_selected_thresholds": {**common, "cadence_days": 7, "evaluated_on": [RULES["period"]["start"], RULES["period"]["end"]], "thresholds": {k: {"chosen": v} for k, v in numbers.items()}},
-            "basis/verdicts": {"values": {"extreme_value_ratio": {"chosen": 2.5, "data_dvc_md5": IDENTITY["data_dvc_md5"]}}}}
+            "basis/verdicts": {"values": {"extreme_value_ratio": {"chosen": 2.5, "data_dvc_md5": IDENTITY["data_dvc_md5"]}}},
+            "method_review/I/result": {"cadence_days": 7, "study": {"data_dvc_md5": IDENTITY["data_dvc_md5"]}},
+            "method_review/II/result": {"gate": {"chosen": "G2", "tolerance": {"G2": 1.25}}, "study": {"data_dvc_md5": IDENTITY["data_dvc_md5"], "review_settings_sha256": study.file_hash(tool.REVIEW)}}}
 
     def save(**changed):
-        (tmp_path / "basis").mkdir(exist_ok=True)
         for name, doc in {**docs, **changed}.items():
+            (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
             (tmp_path / f"{name}.yaml").write_text(yaml.safe_dump(doc, sort_keys=False))
         return docs
 
@@ -60,6 +62,7 @@ def test_the_committed_results_can_be_read(tmp_path, year):
     assert {k: s[k] for k in chosen} == chosen and all(isinstance(v, (int, float)) for v in chosen.values())
     assert s["cadence_days"] == LIMITS["cadence_days"] and s["starting_model"] == LIMITS["starting_model"] and set(s["specs"]) == set(CHOSEN["pool"])
     assert s["extreme_value_ratio"] == VERDICTS["values"]["extreme_value_ratio"]["chosen"]
+    assert s["refit_gate"] == {"tolerance": tool.read(study.OUT / PLAN["refit_gate"]["file"])["gate"]["tolerance"]["G2"], "window_days": 28}
     for name in "ABC":
         policies.check(tool.read(tool.write_config(tmp_path / name, name, s)))
     trials = pd.read_csv(study.OUT / "3_cadence_trials.csv").set_index(["model", "window"])["pinball"]
@@ -88,9 +91,9 @@ def test_every_value_comes_from_the_stage_that_chose_it(stages, tmp_path, year, 
         policies.check(ops)
         assert ops["source_nrows"] == rows and ops["model"]["name"] == CHOSEN["starting_model"]
         assert (ops["initial_validation"]["start"], ops["initial_validation"]["end"]) == (f"{year - 1}-09-11", f"{year - 1}-12-31")
-    a, b, c = configs.values()
-    assert a["policy"] == {"kind": "once"} and a["calibration"] is None and b["policy"] == {"kind": "scheduled", "cadence_days": 7, "extreme_value_ratio": 2.5}
-    assert {k: v for k, v in c["policy"].items() if k != "models"} == {"kind": "pool", "cadence_days": 7, "extreme_value_ratio": 2.5, "comparison_days": 19, "recheck_days": 17, "shadow_days": 11, "margin_percent": 2}
+    (a, b, c), gate = configs.values(), {"tolerance": 1.25, "window_days": tool.read(tool.REVIEW)["part_II"]["window_days"]}
+    assert a["policy"] == {"kind": "once"} and a["calibration"] is None and b["policy"] == {"kind": "scheduled", "cadence_days": 7, "extreme_value_ratio": 2.5, "refit_gate": gate}
+    assert {k: v for k, v in c["policy"].items() if k != "models"} == {"kind": "pool", "cadence_days": 7, "extreme_value_ratio": 2.5, "comparison_days": 19, "recheck_days": 17, "shadow_days": 11, "margin_percent": 2, "refit_gate": gate}
     assert c["calibration"] == b["calibration"] == {"window_days": 33, "gamma": 0} and c["monitoring"]["window_days"] == 19
     # No alert that only tells people, and no PSI (protocol, change 14).
     assert c["monitoring"] == {"window_days": 19, "rules": {"upper_misses": 3}} and a["monitoring"] == b["monitoring"] == {"window_days": 19, "rules": {}}
@@ -269,7 +272,7 @@ def test_differences_are_found_on_their_day():
     table = pd.DataFrame({"model": "a", "alert_open": False, "y_true": 7.0, **{c: 1.0 for c in tool.SHOWN}}, index=days)
     table.loc[days[0], "y_true"] = np.nan
     lost = json.dumps({"champion_pinball": 2.0, "challenger_pinball": 1.0})
-    events = pd.DataFrame({"date": [days[1], days[2]], "event": ["comparison", "promote"], "model": ["a", "b"], "decision": ["propose b", "switch"], "details": ['{"scores": {"a": 2.0, "b": 1.0}}', lost]})
+    events = pd.DataFrame({"date": [days[1], days[2]], "event": ["comparison", "promote"], "model_version": ["1", "2"], "model": ["a", "b"], "decision": ["propose b", "switch"], "details": ['{"scores": {"a": 2.0, "b": 1.0}}', lost]})
     expected = [{"date": days[1], "event": "comparison", "scores": {"a": 2.0, "b": 1.0}}, {"date": days[1], "event": "shadow start", "candidate": "b"},
                 {"date": days[2], "event": "switch", "candidate": "b", "active_pinball": 2.0, "candidate_pinball": 1.0}]
     find = lambda loop, e=events: tool.differences(loop, e, table, expected, 1e-8)  # noqa: E731
@@ -281,7 +284,7 @@ def test_differences_are_found_on_their_day():
     assert find(table, events.assign(date=[days[1], days[3]]))["date"].tolist() == [days[2], days[3]]
     assert find(table, events.assign(model=["a", "c"]))["loop"].tolist() == ["switch c"]  # another candidate
     for k, wrong in ((0, '{"scores": {"a": 2.0, "b": 1.1}}'), (1, lost.replace("1.0", "1.1"))):
-        assert find(table, events.assign(details=[wrong if n == k else x for n, x in enumerate(events["details"])]))["what"].tolist() == ["losses of a decision"]
+        assert find(table, events.assign(details=[wrong if n == k else x for n, x in enumerate(events["details"])]))["what"].tolist() == ["numbers of a decision"]
     assert set(find(table.iloc[1:])["date"]) == {days[0]}
 
 
@@ -291,7 +294,7 @@ def test_a_confirmation_counts_only_for_its_day_its_number_and_once():
     table = pd.DataFrame({"model": "a", "alert_open": False, "y_true": 7.0, **{c: 1.0 for c in tool.SHOWN}}, index=[night])
 
     def look(said, needed=right):
-        events = pd.DataFrame({"date": night, "event": "value_confirmed", "model": None, "decision": None, "details": [json.dumps({"day": d, "value": v}) for d, v in said]}, index=range(len(said)))
+        events = pd.DataFrame({"date": night, "event": "value_confirmed", "model_version": "1", "model": None, "decision": None, "details": [json.dumps({"day": d, "value": v}) for d, v in said]}, index=range(len(said)))
         return tool.differences(table, events, table, [], 1e-8, {night: [(pd.Timestamp(d), v) for d, v in needed]} if needed else None)["what"].tolist()
 
     assert look(right) == look(right[::-1]) == look([], []) == []
