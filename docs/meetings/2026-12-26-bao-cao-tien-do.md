@@ -32,6 +32,8 @@ Giảng viên nhận xét hướng làm đúng, nhưng còn thiếu hai phần: 
 
 Kết quả này không cho thấy MLOps làm dự báo chính xác hơn (Mục 3).
 
+**Khuyến nghị sau vòng rà soát trên hai năm 2017 và 2018.** Chỉ một phần của MLOps có đủ bằng chứng để khuyên dùng: **kiểm tra số liệu mỗi đêm**. Việc rà soát cũng cho thấy nên chặn các lần huấn luyện lại bất thường, nên hệ thống có thêm một cổng chặn (Mục 3.4).
+
 **Năm 2019.** Quy tắc đã viết trước khi chạy. {{2019 | sổ ghi các lần chạy | trạng thái: đã xong hay chưa, ngày chạy}}. Kết quả ở Mục 5.
 
 **Vì sao phải chạy lại 2019.** Lần chạy trong báo cáo trước dùng mô hình và quy tắc đã được thay. Các con số 2019 của báo cáo đó vẫn đúng với hệ thống cũ, nhưng không mô tả hệ thống hiện tại.
@@ -94,6 +96,8 @@ Theo quy tắc đã viết, nhóm giữ mức 7 trong 28 ngày của hệ thốn
 
 **Phép so 2. Nếu gần đây dự báo thua trung bình 7 ngày, có nên chuyển sang trung bình 7 ngày không?** Không nên. Sau khi thua trong 7, 28 hoặc 90 ngày, người chuyển sang sẽ sai **nhiều hơn** trung bình 0,96; 0,99 và 2,03 túi mỗi ngày, cả ba đều rõ ràng. Khi xét 365 ngày, năm 2018 không có ngày nào cần khuyên như vậy, nên chưa kiểm được lời khuyên ở mức này. Do đó trang dùng mức 365 ngày để cảnh báo, không để khuyên đổi con số.
 
+**Chạy lại một lần.** Sau khi vòng rà soát khuyên dùng cấu hình đơn giản hơn (Mục 3.4), hai phép so được chạy lại đúng các quy tắc trên với cấu hình đó. Kết luận không đổi: không mức nào báo trước được ngày mai, và chuyển sang trung bình 7 ngày vẫn sai nhiều hơn (1,20; 1,21 và 1,36 túi mỗi ngày). <!-- TR/page_periods_S1/output.txt; docs/giao-thuc-do-tin-cay.md, "Kết quả lần chạy lại" -->
+
 **Một thay đổi sau khi thấy số liệu.** Lúc đầu, trang chỉ ghi "Có thể tham khảo" khi 365 ngày qua *tốt hơn rõ ràng*. Ở đầu 4 trong 12 tháng của năm 2018, dự báo sai ít hơn nhưng chưa rõ ràng, nên trang sẽ không kết luận được. Nhóm đổi thành "trừ khi *kém hơn rõ ràng*". Thay đổi này làm trang dễ ghi "Có thể tham khảo" hơn.
 
 ### 2.4. Dự báo có hơn một phép tính đơn giản không? (năm 2018)
@@ -125,7 +129,7 @@ Hai mốc khác nhau. "Trung bình 7 ngày" chỉ là một con số. "Trung bì
 | **A**, cách làm đơn giản | Huấn luyện một lần. Một người kiểm tra số liệu mỗi thứ Hai. Quy trình này do nhóm mô tả, chưa quan sát ở bệnh viện nào |
 | S1 | A, thêm máy kiểm tra số liệu mỗi đêm |
 | S2 | S1, thêm chỉnh mức thấp và mức cao mỗi đêm |
-| **B** | S2, thêm huấn luyện lại 90 ngày một lần |
+| **B** | S2, thêm huấn luyện lại 90 ngày một lần, có cổng chặn (Mục 3.4) |
 | **C** | B, thêm cảnh báo; khi cảnh báo mở thì so bảy mô hình, chạy song song 28 ngày rồi tự thay nếu tốt hơn |
 
 A, B và C là phần chính. S1 và S2 được thêm để biết phần nào tạo ra khác biệt. Mỗi khía cạnh nhận một kết luận theo quy tắc cố định. Không có điểm tổng và không có trọng số.
@@ -171,7 +175,35 @@ Trong năm 2018, B và C cho cùng một dự báo ở mọi ngày, nên dùng c
 
 Phần huấn luyện lại (B với S2) và phần cảnh báo (C với B) được so bằng pinball ở Mục 5.2.
 
-### 3.4. Truy vết
+### 3.4. Phần nào đáng dùng? Vòng rà soát trên 2017 và 2018
+
+<!-- docs/giao-thuc-phuong-phap.md; reports/thesis_study/method_review/ I, II, IIIa, IV: result.yaml, by_defect.csv, rungs.csv, rises.csv -->
+
+Các quy tắc được viết và khóa trước, rồi chạy một lần. Mỗi phần được thêm vào từng bước và phải tự cho thấy lợi ích trên cả hai năm.
+
+| Phần của MLOps | Kết quả gộp hai năm | Khuyên dùng? |
+|---|---|---|
+| Kiểm tra số liệu mỗi đêm | Ít thiệt hại hơn ở cả năm loại lỗi | **Có** |
+| Chỉnh khoảng mỗi đêm | Pinball kém rõ ràng: −0,019 [−0,035; −0,003]. Độ phủ chưa đủ bằng chứng | Không |
+| Huấn luyện lại 90 ngày một lần | 0,004 [−0,013; 0,020], chưa phân biệt được | Chưa đủ bằng chứng |
+| Cảnh báo và đổi mô hình | Không có khác biệt nào xảy ra | Chưa đủ bằng chứng |
+
+Hai điều cần nói rõ:
+
+- **Lợi ích của việc kiểm tra số liệu phụ thuộc vào con người.** Nếu một người kiểm tra tay mỗi tối, trước khi có dự báo, thì kết quả như nhau. Máy có ích vì nó không quên và không cần ai làm việc đó mỗi tối.
+- **Cảnh báo chưa được thử thật sự.** Hai năm chỉ có bảy đợt nhu cầu tăng từ 10% trở lên. Với mô hình đang dùng, cảnh báo không mở sau đợt nào trong sáu đợt có đủ ngày để theo dõi. Không được khuyên dùng vì thiếu dữ liệu, không phải vì đã chứng minh là vô ích.
+
+**Cổng chặn lần huấn luyện lại bất thường.** Trước đây, bản huấn luyện lại được dùng ngay. Nay hệ thống cho bản mới và bản cũ cùng dự báo 28 ngày vừa qua. Nếu hai bản lệch nhau trung bình quá 2,6 túi thì giữ bản cũ và báo cho người. Mức 2,6 lấy từ các lần huấn luyện bình thường của năm 2017, rồi thử trên năm 2018:
+
+| Bản huấn luyện lại, năm 2018 | Bị chặn |
+|---|---:|
+| Bình thường | 2 trên 301 |
+| Mô hình bị cố ý làm hỏng | 2.765 trên 3.311 (84%) |
+| Mô hình học 28 ngày số liệu bị ghi sai | 484 trên 602 (80%) |
+
+Mô hình hỏng lọt qua chủ yếu là loại lệch nhỏ 2,5% (527 trên 546 bản). Số liệu sai lọt qua chủ yếu là loại ghi thiếu một nửa (113 trên 118 bản). Đây là bằng chứng rằng cổng chặn được lỗi do nhóm tạo ra; nó không cho biết lỗi như vậy hay xảy ra ngoài thực tế. Trong 28 lần huấn luyện lại thật của năm 2018 (bảy mô hình, mỗi mô hình bốn lần), cổng không chặn lần nào, nên không số nào của 2018 thay đổi.
+
+### 3.5. Truy vết
 
 Đây là khả năng của hệ thống, trả lời có hoặc không. <!-- TR/engineer_table_2018_trial/traceability.csv -->
 
@@ -181,7 +213,7 @@ Phần huấn luyện lại (B với S2) và phần cảnh báo (C với B) đư
 | Làm lại đêm đó có ra cùng con số không? | không | có; mới thử một đêm. Bản mới thử hai đêm: {{2018 \| traceability.csv \| làm lại đêm, B và C \| answer, note}} |
 | Có quay về mô hình trước được không? | không | **không**. Lệnh hiện có chưa chạy được với B và C |
 
-### 3.5. Kỹ sư xem ở đâu
+### 3.6. Kỹ sư xem ở đâu
 
 {{ảnh | MLflow: trang so sánh các mô hình hoặc chính sách}}
 
@@ -217,7 +249,7 @@ Mỗi con số trong cấu hình có một dòng trong sổ quyết định: đ�
 
 **So với phương pháp thống kê cổ điển.** Theo gợi ý từ tài liệu, nhóm thêm ARIMA làm mốc thứ hai. Trên năm 2018, trước khi chỉnh khoảng, pinball của mô hình là 3,905, của ARIMA là 3,959; chênh lệch 0,054 [−0,021; 0,122], **chưa phân biệt được**. Vì vậy chưa thể nói học máy tốt hơn phương pháp cổ điển trên dữ liệu này. <!-- TR/trial_49_54/whole/against_references.csv, B, ARIMA, pinball, before adjustment -->
 
-**Rà soát phương pháp trước khi khóa.** Nhóm viết thêm một vòng kiểm tra, chạy một lần: các lựa chọn của năm 2018 có đứng vững trên năm 2017 không, có nên chặn một bản huấn luyện lại kém không, và từng phần của hệ thống có ích gì. Đã biết trước một điểm: mô hình khởi đầu đứng cuối trong bảy mô hình khi chấm trên năm 2017 và đứng đầu trên năm 2018, nên thứ hạng mô hình không ổn định. <!-- docs/giao-thuc-phuong-phap.md, phần I, "Đã biết" --> Kết quả: {{rà soát phương pháp | I/result.yaml, II/result.yaml, IV/result.yaml | kết luận từng phần và cấu hình khuyên dùng}}.
+**Rà soát phương pháp trước khi khóa.** Nhóm viết thêm một vòng kiểm tra, chạy một lần: các lựa chọn của năm 2018 có đứng vững trên năm 2017 không, có nên chặn một bản huấn luyện lại kém không, và từng phần của hệ thống có ích gì. Đã biết trước một điểm: mô hình khởi đầu đứng cuối trong bảy mô hình khi chấm trên năm 2017 và đứng đầu trên năm 2018, nên thứ hạng mô hình không ổn định. <!-- docs/giao-thuc-phuong-phap.md, phần I, "Đã biết" --> Kết quả: mô hình khởi đầu, nhịp 90 ngày và mức cảnh báo 7 được giữ, vì trên năm 2017 không lựa chọn nào khác tốt hơn rõ ràng. Điều này không chứng minh chúng là tốt nhất. Thêm một cổng chặn, và chỉ khuyên dùng phần kiểm tra số liệu (Mục 3.4). <!-- reports/thesis_study/method_review/I/result.yaml -->
 
 Nhóm quyết định không nhân nhu cầu lên để tạo ra một đợt tăng giả. Hệ quả là C không có đủ dữ liệu để được khuyên dùng, dù không có nghĩa là C vô ích.
 
@@ -226,7 +258,7 @@ Nhóm quyết định không nhân nhu cầu lên để tạo ra một đợt t�
 ### 5.1. Cách làm
 
 1. Mô hình, biến và mọi ngưỡng được chốt từ năm 2016–2018. Không chỉnh gì theo năm 2019.
-2. Quy tắc kết luận được viết và khóa trước khi chạy. Mỗi thay đổi có ngày và lý do; đến nay có 56 điểm. <!-- docs/giao-thuc-2019-v2.md -->
+2. Quy tắc kết luận được viết và khóa trước khi chạy. Mỗi thay đổi có ngày và lý do; đến nay có 61 điểm. <!-- docs/giao-thuc-2019-v2.md -->
 3. Diễn tập trọn năm 2018 trước. Trong lần diễn tập đã xong, mỗi đêm được tính theo hai đường riêng và khớp nhau ở cả 365 ngày. <!-- TR/faults_2018_v3/criteria.csv --> Lần diễn tập mới, có thêm S1 và S2: {{2018 | criteria.csv | Cả bảng | hits, of, result}}.
 4. Chạy năm 2019 một lần. Có 364 ngày được chấm, vì tệp gốc thiếu ngày 01/03/2019. Chỉ chạy lại khi mã sai so với giao thức hoặc máy hỏng, và phải giữ kết quả cũ.
 5. Báo cáo đủ sáu phép so, dù kết quả tốt hay xấu cho MLOps.
@@ -278,7 +310,7 @@ Quy tắc khuyến nghị đã viết trước. Với kết quả 2018, nó cho:
 6. **Trang có thể không cảnh báo trong một tháng kém** (Mục 2.5).
 7. **Con người là giả định.** Lịch kiểm tra và tốc độ sửa lỗi chưa được quan sát ở bệnh viện nào.
 8. **Chưa có đánh giá của người dùng.** Mới có nhận xét của một điều dưỡng.
-9. **Phần vận hành còn thiếu:** chưa quay về được mô hình trước với B và C; cảnh báo chưa gửi đi; bản huấn luyện lại được dùng ngay, chỉ kiểm tra là hợp lệ, không so chất lượng.
+9. **Phần vận hành còn thiếu:** chưa quay về được mô hình trước với B và C; cảnh báo chưa gửi đi; cổng chặn mới chỉ được thử với lỗi do nhóm tạo ra, và có thể giữ lại một bản mới đúng khi nhu cầu thật sự đổi nhanh.
 10. **Hệ thống trình diễn đang cài đặt vẫn chạy quy tắc cũ** về mô hình. Thiết kế mới đã chạy trong công cụ nghiên cứu. {{trạng thái | bản trình diễn | đã chuyển sang thiết kế mới hay chưa}}
 
 ## 7. Việc tiếp theo và câu hỏi cho giảng viên
