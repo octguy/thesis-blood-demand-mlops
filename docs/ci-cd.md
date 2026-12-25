@@ -14,20 +14,33 @@
 ```mermaid
 flowchart LR
     PR["Pull request"] --> CI["ci.yml<br/>privacy, secrets, lint, 4 test groups"]
-    PR -->|"image inputs changed"| CHK["docker-check.yml<br/>read-only token"]
-    WK["Every Monday"] --> CHK
+    CI -->|"pull request, image inputs changed<br/>read-only token"| IMG
+    WK["Every Monday"] --> CHK["docker-check.yml<br/>read-only token"]
     CHK --> IMG["docker.yml<br/>build, smoke test, scan"]
     MAIN["Push to main"] --> CI
-    CI -->|"main only, ci passed"| IMG
+    CI -->|"main, all checks passed"| IMG
     IMG -->|"publish: true"| REG["GHCR<br/>:commit, :main, release.env"]
     REG -.->|"not built yet"| AWS["AWS deployment"]
 ```
 
 | Workflow | Runs on | Token | Publishes |
 |---|---|---|---|
-| `ci.yml` | pull request, push to `main`, by hand | read; `packages: write` only in the `publish` job | yes, on `main`, after `ci passed` |
-| `docker-check.yml` | pull request that changes an image input, Mondays 08:00 (Vietnam), by hand | read | never |
+| `ci.yml` | pull request, push to `main`, by hand | read; `packages: write` only in the `publish` job | yes, on `main`, after privacy, secrets, lint and tests pass |
+| `docker-check.yml` | Mondays 08:00 (Vietnam), by hand | read | never |
 | `docker.yml` | only when called by the two above | what the caller grants | only with `publish: true` on `main` |
+
+## The merge gate: `ci passed`
+
+| Image inputs changed? | Image check | `ci passed` |
+|---|---|---|
+| yes | succeeds | passes, if every other job succeeded |
+| yes | fails, is cancelled or is skipped | **fails** |
+| no | skipped on purpose | passes, if every other job succeeded |
+| the comparison itself fails | skipped | **fails** |
+
+The job `changes` compares the pull request with its target branch. The list of image inputs is in that job in `ci.yml`; a test fails if a file copied by `docker/Dockerfile` is missing from it. A path filter on a separate workflow would not work as a gate: a required workflow that does not start stays pending forever.
+
+A manual run of `ci` on a branch always checks the images, because it reports the same check name for the same commit.
 
 ## Everyday use
 
@@ -51,7 +64,18 @@ Copy both lines into the settings file on the server, then run `docker compose p
 ## Before relying on it
 
 1. After the first publish, open both packages on GitHub and check that they are **private** and linked to this repository. The workflow does not set visibility.
-2. Require the check `ci passed` before merging to `main`, if the GitHub plan allows branch protection on a private repository. Do not require the `docker-check` checks: they do not run on every pull request.
+2. **Protect `main`; until then nothing blocks a merge.** On 25/12/2026 it had no protection rule. After `ci` has run once on a pull request: require a pull request before merging, require the status check **`ci passed`** with GitHub Actions as its source, and disallow bypassing the rule. Require only that check: the individual image checks do not exist on every pull request.
+3. Decide whether branches must be up to date before merging. Yes catches two changes that break only together, but each merge to `main` then costs the other open pull requests another run.
+4. A pull request can edit `ci.yml` itself, so review workflow changes with care.
+
+## Cost
+
+Private repositories pay for runner minutes beyond the plan's allowance, and each job is rounded up to a whole minute.
+
+- **Pull request that changes an image input:** four image jobs (two images, two CPU types) for every push. The application took about 7 minutes on amd64 and 9.5 on arm64 on 23/12; the Grafana jobs are not measured yet. These run beside the tests, which took 47 minutes in total.
+- **Other pull requests:** about one extra minute, for the comparison.
+- **Main:** the images are built once, by the publish job. This repeats the pull request build on purpose: the merged commit is a different one, and a pull request may not publish.
+- **To spend less:** build only amd64 on pull requests. An arm64-only failure would then appear on `main`, where it stops publishing but no longer blocks the merge.
 
 ## Remaining steps for AWS
 

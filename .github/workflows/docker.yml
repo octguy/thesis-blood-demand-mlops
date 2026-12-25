@@ -1,7 +1,8 @@
 # Builds, smoke-tests and scans two images: the application (docker/Dockerfile) and Grafana (docker/grafana).
 # Each has an amd64 and an arm64 build, made on a runner of that CPU type (no emulation).
 # Reusable only, and it sets no permissions of its own: the token is exactly what the caller grants.
-# - docker-check.yml (pull request, weekly, by hand): read-only token, build + smoke test + scan, nothing is pushed.
+# - ci.yml on a pull request that changes an image input, and docker-check.yml (weekly, by hand): read-only token,
+#   build + smoke test + scan, nothing is pushed.
 # - ci.yml, on main after every check passed: publish: true. Each build goes to the GitHub Container Registry (GHCR),
 #   then the manifest job joins them as :<commit> and :main and records the digests in release.env.
 # Deploy by the digests in release.env (an artifact of the run); see docs/ci-cd.md.

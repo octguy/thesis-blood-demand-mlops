@@ -1,4 +1,5 @@
-# CI: checks every pull request and every change to main. On main, docker.yml publishes the images only after all checks pass.
+# CI: checks every pull request and every change to main. A pull request that changes an image input also builds, tests and
+# scans the images, with a read-only token. On main, docker.yml publishes the images only after all checks pass.
 # Chỉ dùng dữ liệu sinh ra trong test (dữ liệu giả), KHÔNG tải dữ liệu nào và KHÔNG có dữ liệu bệnh viện.
 # For a branch without a pull request, use the Run workflow button. Operations guide: docs/ci-cd.md
 name: ci
@@ -121,22 +122,72 @@ jobs:
           fi
           python -m pytest -q --durations=15 "${files[@]}"
 
-  # One check name to require before merging: adding or renaming a job above needs no change in the repository settings.
+  # Decides whether the image check is needed. A path filter on a separate workflow could not be required for merging:
+  # when it does not start, its check stays pending forever; when it is not required, its failure blocks nothing.
+  changes:
+    name: image inputs changed?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      image: ${{ steps.diff.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # a pull request is checked out as a merge commit; its first parent is the target branch
+          persist-credentials: false
+      - name: Compare with the target branch
+        id: diff
+        # The list is everything that the two Dockerfiles copy into an image, and the workflows that build it.
+        run: |
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            image=false # the publish job builds, tests and scans the same images
+          elif [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            image=true # a manual run reports the same check name for the commit, so it may not check less
+          else
+            rc=0
+            git diff --quiet --no-renames HEAD^1 HEAD -- \
+              src configs tools ':(glob)notebooks/*.py' docker .dockerignore pyproject.toml requirements.lock.txt \
+              .github/workflows/ci.yml .github/workflows/docker.yml || rc=$?
+            case "$rc" in
+              0) image=false ;;
+              1) image=true ;;
+              *) exit "$rc" ;; # no answer is not "unchanged"
+            esac
+          fi
+          echo "image=$image" | tee -a "$GITHUB_OUTPUT"
+
+  images:
+    name: images
+    needs: [privacy, changes]
+    if: needs.changes.outputs.image == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/docker.yml
+    with:
+      publish: false
+
+  # The one check name to require before merging: adding or renaming a job above needs no change in the repository
+  # settings. It must always run, because GitHub accepts a skipped required check as passed.
   passed:
     name: ci passed
     if: always()
-    needs: [privacy, secrets, lint, test]
+    needs: [privacy, secrets, lint, test, changes, images]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Every job must succeed (cancelled or skipped does not count)
+      - name: Every job must succeed; images may be skipped only when their inputs did not change
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
+        run: |
+          jq -e '
+            (del(.images) | all(.[]; .result == "success"))
+            and .images.result == {"true": "success", "false": "skipped"}[.changes.outputs.image]
+          ' <<< "$RESULTS"
 
   publish:
     name: publish
-    needs: [passed]
+    # Not `passed`: on main its `images` input is skipped, and GitHub also skips jobs that come after a skipped one.
+    needs: [privacy, secrets, lint, test]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
