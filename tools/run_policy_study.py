@@ -801,11 +801,13 @@ def check_commit(plan: dict, year: int) -> str:
 def claim(out: Path, what: dict) -> None:
     """One folder holds one study. A later session must come from the same commit, data and values."""
     path = out / "study.yaml"
-    if not path.exists() and out.is_dir() and any(p.name != "study.yaml.part" for p in out.iterdir()):
+    if not path.exists() and out.is_dir() and any(p.name not in ("study.yaml.part", LIBRARIES, f"{LIBRARIES}.part") for p in out.iterdir()):
         raise SystemExit(f"{out} is not empty and does not say which study made its content: use a new folder")
     if not path.exists():
+        write(out / LIBRARIES, json.dumps(installed(), indent=1))
         write(path, yaml.safe_dump(what, sort_keys=False, allow_unicode=True))
     same_study(out, what)
+    refuse_other_libraries(out)
     with open(out / SESSIONS, "a", encoding="utf-8") as log:  # not in study.yaml, which other studies have hashed
         log.write(datetime.now(UTC).isoformat(timespec="seconds") + "\n")
 
@@ -815,8 +817,22 @@ def same_study(out: Path, what: dict) -> None:
         raise SystemExit(f"{out} holds a study of another commit, data version or setting: use a new folder")
 
 
+def installed() -> dict:
+    """The versions of Python and of every library that is installed here."""
+    return {"python": platform.python_version(), "packages": {d.metadata["Name"].lower(): d.version for d in sorted(distributions(), key=lambda d: d.metadata["Name"].lower())}}
+
+
+def refuse_other_libraries(out: Path) -> None:
+    """The last digits of a table can depend on them, so another version would look like a changed table."""
+    if not (out / LIBRARIES).is_file():
+        raise SystemExit(f"{out} does not say with which library versions it was started, so it cannot be checked or gone on with")
+    then, now = ({"python": v["python"], **v["packages"]} for v in (json.loads((out / LIBRARIES).read_text(encoding="utf-8")), installed()))
+    if other := [f"{k} {then.get(k, 'not there')} then, {now.get(k, 'not there')} now" for k in sorted(then.keys() | now.keys()) if then.get(k) != now.get(k)]:
+        raise SystemExit(f"{out} is used with other library versions than it was started with ({'; '.join(other)}): install those and start again. This says nothing about its results")
+
+
 # --- what is finished -----------------------------------------------------------------------------------------------
-KIND, SEAL, SESSIONS = "policy study", "seal.json", "sessions.log"
+KIND, SEAL, SESSIONS, LIBRARIES = "policy study", "seal.json", "sessions.log", "libraries.json"
 
 
 def digests(folder: Path) -> dict[str, str]:
@@ -930,6 +946,7 @@ def start(out: Path, what: dict, kind: str, year: int, plan: dict, reason: str |
         same_study(out, what)
         if problem := broken_seal(out):
             raise SystemExit(f"{out} is not as it was when its study finished ({problem}): put it back as it was. Nothing was run")
+        refuse_other_libraries(out)
         refuse_incomplete(out, incomplete())
     if not plan["years"][year]["required_tag"]:
         return sealed or claim(out, what) or False
@@ -954,7 +971,7 @@ def start(out: Path, what: dict, kind: str, year: int, plan: dict, reason: str |
                              f"what the protocol says or a machine that failed (protocol, change 35); the old results are kept")
         claim(out, what)
         add(event="start", study=kind, year=year, folder=str(out), going_on=going_on, reason=reason, **{k: v for k, v in what.items() if k == "commit" or k.startswith("data_")},
-            python=platform.python_version(), packages={d.metadata["Name"].lower(): d.version for d in sorted(distributions(), key=lambda d: d.metadata["Name"].lower())})
+            **installed())
     return False
 
 

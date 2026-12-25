@@ -203,7 +203,7 @@ def test_a_folder_belongs_to_one_study(tmp_path):
     before = tool.digests(tmp_path / "o")
     tool.claim(tmp_path / "o", {"commit": "a"})
     assert len((tmp_path / "o" / tool.SESSIONS).read_text().splitlines()) == 2
-    assert tool.digests(tmp_path / "o") == before and set(before) == {"study.yaml"}  # what a fault study has hashed
+    assert tool.digests(tmp_path / "o") == before and set(before) == {"study.yaml", "libraries.json"}  # what a fault study has hashed
     with pytest.raises(SystemExit, match="new folder"):
         tool.claim(tmp_path / "o", {"commit": "b"})
     (tmp_path / "o" / "forecasts").mkdir()
@@ -236,6 +236,20 @@ def test_a_finished_study_is_not_registered_again_with_another_seal(begun):
     with pytest.raises(SystemExit, match="finished before with another seal"):
         begun()
     assert finished() == first
+
+
+def test_a_study_is_only_checked_with_the_libraries_it_was_made_with(begun, monkeypatch):
+    tool.finish(begun.out, tool.KIND, 2018)
+    assert begun() is True and begun.looked == [1]
+    there = tool.installed()
+    assert there["packages"]["numpy"] == np.__version__
+    monkeypatch.setattr(tool, "installed", lambda: {**there, "packages": {**there["packages"], "numpy": "0.1"}})
+    with pytest.raises(SystemExit, match=f"other library versions than it was started with .numpy {np.__version__} then, 0.1 now"):
+        begun()
+    (begun.out / tool.SEAL).unlink()
+    with pytest.raises(SystemExit, match="other library versions"):  # nor gone on with
+        tool.claim(begun.out, {"commit": "a"})
+    assert begun.looked == [1]  # no table was made again
 
 
 def test_differences_are_found_on_their_day():
@@ -380,7 +394,8 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     monkeypatch.setattr(tool, "locked", lambda year: True)
     what, plan = {"commit": "abc", "values": yaml.safe_load(yaml.safe_dump(s))}, {"years": {2018: {"required_tag": "locked"}}}
     begin = lambda: tool.start(out, what, tool.KIND, 2018, plan, None)  # noqa: E731
-    (out / "study.yaml").write_text(yaml.safe_dump(what))  # the databases of the fixture are there already
+    (out / "study.yaml").write_text(yaml.safe_dump(what, sort_keys=False))  # the databases of the fixture are there already
+    (out / "libraries.json").write_text(json.dumps(tool.installed()))
     assert begin() is False
 
     def stops_once(ctx, d):

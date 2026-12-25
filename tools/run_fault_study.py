@@ -1540,6 +1540,7 @@ def main():
     commit, version = nightly.check_commit(read(nightly.CONFIG), s["year"]), study.data_version()
     same_origin(known, commit, version)
     nightly.check_seal(original, s["year"])
+    nightly.refuse_other_libraries(original)
     nightly.refuse_incomplete(original, nightly.incomplete_tables(original, s))  # only now: this makes its tables again, with this code
     content = content_hash(original)
     main_day_first(s["year"], args.day, content)

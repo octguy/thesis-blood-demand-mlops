@@ -93,6 +93,7 @@ def ran(tmp_path_factory, empty_mlflow):  # noqa: F811
         (study / "runs" / name).mkdir(parents=True)
         shutil.copyfile(empty_mlflow, study / "runs" / name / "mlflow.db")
     (study / "study.yaml").write_text(yaml.safe_dump({"values": s}, sort_keys=False))
+    (study / nightly.LIBRARIES).write_text(json.dumps(nightly.installed()))
     nightly.run_study(study, s)
     before, calls, real, night, nights = digest(study), [], tool.loop_case, nightly.one_night, []
     addresses = set()
@@ -439,6 +440,7 @@ def test_a_part_of_the_results_is_not_a_finished_study(ran, tmp_path, monkeypatc
     (tmp_path / "away").rename(case)
     (out / "controls.csv").unlink()
     write(out / "study.yaml", "a: 1\n")
+    write(out / nightly.LIBRARIES, json.dumps(nightly.installed()))
     write(out / nightly.SEAL, json.dumps(nightly.digests(out)))
     for where, name, answer in ((nightly, "check_commit", IDENTITY["commit"]), (tool, "same_origin", None), (tool, "known_study", {"values": s, "commit": "c"}), (nightly, "same_study", None)):
         monkeypatch.setattr(where, name, lambda *a, answer=answer: answer)
@@ -1311,6 +1313,20 @@ def test_no_table_is_read_before_commit_tag_and_settings_are_checked(tmp_path, m
     monkeypatch.setattr(nightly, "check_commit", lambda *a: "c")
     monkeypatch.setattr(tool, "same_origin", refuse)
     with pytest.raises(SystemExit, match="not from here"):
+        tool.main()
+
+
+def test_a_policy_study_of_other_libraries_is_refused_as_such(tmp_path, monkeypatch):
+    then = nightly.installed()
+    (tmp_path / "study.yaml").write_text(yaml.safe_dump({"values": {"year": 2018}}))
+    (tmp_path / nightly.LIBRARIES).write_text(json.dumps({**then, "packages": {**then["packages"], "scikit-learn": "0.1"}}))
+    nightly.finish(tmp_path, nightly.KIND, 2018)
+    monkeypatch.setattr(sys, "argv", ["x", "--policy-study", str(tmp_path), "--output", str(tmp_path.parent / "o")])
+    monkeypatch.setattr(nightly.study, "data_version", dict)
+    monkeypatch.setattr(nightly, "check_commit", lambda *a: "c")
+    monkeypatch.setattr(tool, "same_origin", lambda *a: None)
+    monkeypatch.setattr(nightly, "incomplete_tables", lambda *a: pytest.fail("the tables were made again"))
+    with pytest.raises(SystemExit, match="other library versions than it was started with .scikit-learn 0.1 then"):
         tool.main()
 
 
