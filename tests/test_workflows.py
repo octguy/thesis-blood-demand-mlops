@@ -101,13 +101,13 @@ MAIN, TOPIC = "refs/heads/main", "refs/heads/topic"
 
 
 def _publishes(event, ref, publish=True):
-    """Evaluates the real `if` conditions: the publish job of ci.yml, then every step and job of docker.yml that pushes."""
+    """Evaluates the real `if` conditions: the publish job of ci.yml, then everything in docker.yml that leads to a push."""
     context = {"github": SimpleNamespace(event_name=event, ref=ref), "inputs": SimpleNamespace(publish=publish)}
     docker = _load("docker.yml")[0]["jobs"]
-    pushing = [s for s in docker["image"]["steps"] if "docker push" in s.get("run", "") or "login-action" in s.get("uses", "")]
-    assert len(pushing) == 2
+    kept = [s for s in docker["image"]["steps"] if "docker save" in s.get("run", "") or "upload-artifact" in s.get("uses", "")]
+    assert len(kept) == 2
     caller, *inner = (bool(eval(job["if"].replace("&&", "and"), {}, context))
-                      for job in (_load("ci.yml")[0]["jobs"]["publish"], *pushing, docker["manifest"]))
+                      for job in (_load("ci.yml")[0]["jobs"]["publish"], *kept, docker["release"]))
     assert len(set(inner)) == 1
     return caller, inner[0]
 
@@ -364,19 +364,77 @@ def test_images_are_published_only_after_every_check_on_main():
     assert set(_load("docker.yml")[1]) == {"workflow_call"}
 
 
+def _step(job, part):
+    return next(s for s in _load("docker.yml")[0]["jobs"][job]["steps"] if part in s.get("name", "") + s.get("uses", ""))
+
+
 def test_a_fixable_vulnerability_in_either_image_stops_the_release():
-    steps = _load("docker.yml")[0]["jobs"]["image"]["steps"]
-    scan = next(i for i, s in enumerate(steps) if "trivy-action" in s.get("uses", ""))
-    assert steps[scan]["with"] == {"image-ref": "${{ env.IMAGE }}", "severity": "CRITICAL,HIGH", "ignore-unfixed": True, "exit-code": "1"}
-    assert "if" not in steps[scan] and "continue-on-error" not in steps[scan]
-    assert all(i > scan for i, s in enumerate(steps) if "docker push" in s.get("run", ""))
+    scan = _step("image", "trivy-action")
+    assert {k: v for k, v in scan["with"].items() if k != "version"} == {
+        "image-ref": "${{ env.IMAGE }}", "severity": "CRITICAL,HIGH", "ignore-unfixed": True, "exit-code": "1"}
+    assert scan["env"] == {"TRIVY_EXIT_ON_EOL": "1"}
     assert not list(ROOT.glob(".trivyignore*")) and not (ROOT / "trivy.yaml").exists()  # Trivy reads these by itself
 
 
+def test_a_failed_smoke_test_does_not_hide_the_scan_and_still_fails_the_build():
+    steps = _load("docker.yml")[0]["jobs"]["image"]["steps"]
+    assert not any("continue-on-error" in s for s in steps)
+    assert _step("image", "trivy-action")["if"] == "${{ !cancelled() && steps.build.outcome == 'success' }}"
+    # Without a status function a condition holds only if every earlier step succeeded: so it is for what is handed over.
+    kept = [s for s in steps if "docker save" in s.get("run", "") or "upload-artifact" in s.get("uses", "")]
+    assert len(kept) == 2 and kept == steps[-2:]
+    assert not any(f in s["if"] for s in kept for f in ("always()", "cancelled()", "failure()"))
+
+
+def _fake(folder, name, body):
+    folder.mkdir(exist_ok=True)
+    (folder / name).write_text("#!/bin/bash\n" + body)
+    (folder / name).chmod(0o755)
+
+
+@pytest.mark.parametrize("trivy, ok", [
+    ("""echo '{"Metadata":{"OS":{"Family":"alpine","Name":"3.24.4"}}}' > report.json""", True),
+    ("""echo '{"Metadata":{"OS":{"Family":"alpine","Name":"3.99.0"}}}' > report.json; echo 'WARN This OS version is not on the EOL list' >&2""", False),
+    ("""echo '{"Metadata":{}}' > report.json""", False),  # no OS found, so its packages were not checked
+    ("echo boom >&2; exit 1", False)])
+def test_an_os_that_the_scanner_does_not_know_fails(tmp_path, trivy, ok):
+    _fake(tmp_path / "bin", "trivy", trivy)
+    r = subprocess.run(["bash", "-e", "-c", _step("image", "must know this OS")["run"]], cwd=tmp_path, capture_output=True,
+                       env={**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "GITHUB_WORKSPACE": str(tmp_path), "IMAGE": "x"})
+    assert (r.returncode == 0) is ok
+
+
+@pytest.mark.parametrize("missing", [None, "grafana-arm64"])
+def test_nothing_is_pushed_unless_all_four_images_are_there(tmp_path, missing):
+    for name in ("app-amd64", "app-arm64", "grafana-amd64", "grafana-arm64"):
+        if name != missing:
+            (tmp_path / "images").mkdir(exist_ok=True)
+            (tmp_path / "images" / f"{name}.tar.zst").write_text(name)
+    _fake(tmp_path / "bin", "zstd", "cat \"$2\"")
+    _fake(tmp_path / "bin", "docker", '[ "$1" = load ] && cat > /dev/null || echo "$@" >> pushed')
+    r = subprocess.run(["bash", "-e", "-c", _step("release", "Push the four")["run"]], cwd=tmp_path, capture_output=True, text=True,
+                       env={**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "Owner/Repo", "GITHUB_SHA": "abc"})
+    pushed = (tmp_path / "pushed").read_text().split("\n")[:-1] if (tmp_path / "pushed").exists() else []
+    if missing:
+        assert (r.returncode, r.stderr, pushed) == (1, "", [])  # stopped by the check of the files, not by an error
+    else:
+        assert r.returncode == 0, r.stderr
+        assert pushed == [f"push ghcr.io/owner/repo{s}:abc-{arch}" for arch in ("amd64", "arm64") for s in ("", "-grafana")]
+
+
+def test_only_the_release_job_after_all_builds_touches_the_registry():
+    jobs = _load("docker.yml")[0]["jobs"]
+    assert jobs["release"]["needs"] == ["image"]
+    assert set(jobs) == {"image", "release"}
+    text = json.dumps(jobs["image"])
+    assert "docker push" not in text and "login-action" not in text and "imagetools" not in text and "push" not in _step("image", "build-push-action")["with"]
+
+
 def test_only_the_publishing_job_can_write_packages():
-    """docker.yml sets no permissions, so it gets exactly the token of the job that calls it."""
+    """The builds in docker.yml are read-only; its release job gets exactly the token of the job that calls it."""
     docker, check, ci = (_load(f)[0] for f in ("docker.yml", "docker-check.yml", "ci.yml"))
-    assert "permissions" not in docker and not any("permissions" in j for j in docker["jobs"].values())
+    assert "permissions" not in docker and "permissions" not in docker["jobs"]["release"]
+    assert docker["jobs"]["image"]["permissions"] == {"contents": "read"}
     assert check["permissions"] == ci["permissions"] == {"contents": "read"}
     assert "permissions" not in check["jobs"]["images"]
     assert {n: j["permissions"] for n, j in ci["jobs"].items() if "permissions" in j} == {

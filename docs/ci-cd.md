@@ -25,9 +25,9 @@ flowchart LR
 
 | Workflow | Runs on | Token | Publishes |
 |---|---|---|---|
-| `ci.yml` | pull request, push to `main`, by hand | read; `packages: write` only in the `publish` job | only after a push to `main`, once privacy, secrets, lint and tests pass |
+| `ci.yml` | pull request, push to `main`, by hand | read; `packages: write` only for the release job inside `publish` | only after a push to `main`, once privacy, secrets, lint and tests pass |
 | `docker-check.yml` | Mondays 08:00 (Vietnam), by hand | read | never |
-| `docker.yml` | only when called by the two above | what the caller grants | only with `publish: true` after a push to `main` |
+| `docker.yml` | only when called by the two above | builds: read; release job: what the caller grants | only with `publish: true` after a push to `main` |
 
 ## The merge gate: `ci passed for main`
 
@@ -71,7 +71,7 @@ For the last case, the job `changes` ties the merge commit to the event: its tar
 - **Branch without a pull request:** a push no longer starts CI. Use Actions → ci → Run workflow and choose the branch.
 - **Publish again:** open the `ci` run of that push to `main` and choose Re-run all jobs. This also moves `:main` back to that commit if a newer one was published, so deploy by digest. A manual run never publishes.
 - **New test file:** nothing to do, it runs in the `rest` group. To move a slow file to its own group, edit `env` of the `test` job in `ci.yml`; `rest` excludes it automatically.
-- **Vulnerability scan:** a fixable CRITICAL or HIGH finding in either image fails the check, so it blocks the merge gate and the release. There is no ignore list. On 25/12/2026 the newest SQLite plugin (4.1.3) had four such HIGH findings, CVE-2026-97044, -97048, -97049 and -97053, so **the Grafana check is expected to fail until a fixed plugin is released**. Its binaries cannot be removed one by one: Grafana then rejects the plugin's signature.
+- **Vulnerability scan:** a fixable CRITICAL or HIGH finding in either image fails the check, so it blocks the merge gate and the release. There is no ignore list. So does an operating system that is out of support, or one that the pinned Trivy does not know. The scan also runs after a failed smoke test, so one run shows both results. On 25/12/2026 the newest SQLite plugin (4.1.3) had four such HIGH findings, CVE-2026-97044, -97048, -97049 and -97053, so **the Grafana check is expected to fail until a fixed plugin is released**. Its binaries cannot be removed one by one: Grafana then rejects the plugin's signature.
 - **Pinned versions:** actions, base images and tools are updated by hand; nothing proposes updates. Check them monthly, because a pinned digest receives no security patches.
 
 ## Deploy or roll back an image
@@ -89,7 +89,7 @@ Copy both lines into the settings file on the server, then run `docker compose p
 
 Change the tag and digest in `docker/grafana/Dockerfile`, or `PLUGIN_VERSION` and `PLUGIN_SHA256`. Stay on 12.4 (supported until 24/05/2027): version 13 moves dashboards to a new storage, and its guide warns of "database is locked" with SQLite.
 
-`tools/smoke_grafana.py` then checks the built image on both CPU types: versions, plugin signature, both stores, every SQL query of the dashboards, that viewers cannot save, and that nothing is downloaded at start. It cannot check these, so do them by hand once per minor version:
+`tools/smoke_grafana.py` then checks the built image on both CPU types: versions, plugin signature, both stores (and that no query can write to them, even without the read-only mount), every SQL query of the dashboards, that viewers cannot save, and that nothing is downloaded at start. It cannot check these, so do them by hand once per minor version:
 
 1. **Appearance:** open the three dashboards in the old and the new version, on the same store. Compare colours, thresholds, dates, titles with a window, and the links to MLflow and Prefect. Look at the Prometheus panels too.
 2. **The existing volume:** Grafana upgrades its database in `grafana-data` at the first start, and going back needs a copy from before. `./demo backup` does not include this volume. Add the `--project-name` and `-f` options of the deployment:
@@ -121,7 +121,7 @@ Private repositories pay for runner minutes beyond the plan's allowance, and eac
 - **Other pull requests:** about one extra minute, for the comparison.
 - **Every edit of a title or description:** a full run again, about 55 job minutes without images and 75 or more with them, roughly $0.35 to $0.45 at the [listed prices](https://docs.github.com/en/billing/reference/actions-runner-pricing) ($0.006 per minute for amd64, $0.005 for arm64) once the included minutes are used up. It also cancels a run in progress. Finish the text before opening the pull request.
 - **Up-to-date branches:** after each merge to `main`, every other open pull request needs an update and a full run before it can merge.
-- **Main:** the images are built once, by the publish job. This repeats the pull request build on purpose: the merged commit is a different one, and a pull request may not publish.
+- **Main:** the images are built once, by the publish job. Each build is kept as an artifact for one day until all four have passed; only then does the release job push them, so a failure leaves nothing in GHCR. To repeat a release more than a day later, re-run all jobs, not only the failed one. The artifacts count towards the storage of the plan; their size is not measured yet. This repeats the pull request build on purpose: the merged commit is a different one, and a pull request may not publish.
 - **To spend less:** build only amd64 on pull requests. An arm64-only failure would then appear on `main`, where it stops publishing but no longer blocks the merge.
 
 ## Remaining steps for AWS

@@ -40,8 +40,8 @@ def make_stores(folder):
         store.close()
         night_finished(folder / name, night_started(folder / name, "2019-02-10"), None)
         night_finished(folder / name, night_started(folder / name, "2019-02-11"), RuntimeError("invented"))
-        (folder / name).chmod(0o644)
-    folder.chmod(0o755)  # Grafana reads it as uid 472
+        (folder / name).chmod(0o666)
+    folder.chmod(0o777)  # Grafana (uid 472) may write here, so that only the data source settings can stop it
 
 
 def sqlite_queries(board, uid):
@@ -82,10 +82,12 @@ def check(call, folder):
         assert health.get("status") == "OK", f"{uid}: {health}"
         error, values = ask(uid, {"queryType": "time series", "timeColumns": ["time"], "queryText": "SELECT 1546300800 AS time, 1.5 AS value"})
         assert not error and values == [[1546300800000], [1.5]], f"{uid}: a known point came back as {error or values}"
-        error, _ = ask(uid, {"queryType": "table", "timeColumns": [], "queryText": "CREATE TABLE written (a)"})
-        with sqlite3.connect(f"file:{folder / name}?mode=ro", uri=True) as con:
-            tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master")}
-        assert error and "written" not in tables, f"{uid}: a query could write to the store"
+        before = (folder / name).read_bytes()
+        # The second one first takes back `query_only`, which the plugin sets by itself: then only `mode=ro` is left.
+        for sql in ("CREATE TABLE written (a)", "PRAGMA query_only=0; CREATE TABLE written (a)"):
+            error, _ = ask(uid, {"queryType": "table", "timeColumns": [], "queryText": sql})
+            assert (folder / name).read_bytes() == before, f"{uid}: a query could write to the store: {sql}"
+            assert error and "readonly" in str(error).lower(), f"{uid}: refused for another reason than being read-only: {error}"
 
     for board_uid, uid in BOARDS.items():
         board = ok("GET", f"/api/dashboards/uid/{board_uid}")["dashboard"]
@@ -139,7 +141,7 @@ def main(image):
                "BLOODCAST_STORE_NAME": Path(STORES["bloodcast-prod"]).stem, "BLOODCAST_DEV_DASHBOARD": "1"}
         try:
             r = docker("run", "-d", "--name", name, "--network", "none", *(a for k, v in env.items() for a in ("-e", f"{k}={v}")),
-                       *(a for s, t in mounts.items() for a in ("-v", f"{s}:{t}:ro")), image)
+                       *(a for s, t in mounts.items() for a in ("-v", f"{s}:{t}" if s == folder else f"{s}:{t}:ro")), image)
             assert r.returncode == 0, r.stderr
             for _ in range(45):  # healthy comes before the dashboards are loaded
                 status, boards = call("GET", "/api/search?type=dash-db")
@@ -148,6 +150,8 @@ def main(image):
                 time.sleep(2)
             else:
                 raise AssertionError(f"the {len(BOARDS)} dashboards did not appear: HTTP {status}: {str(boards)[:300]}")
+            for file in STORES.values():  # otherwise the refused writes below would prove nothing
+                assert docker("exec", name, "sh", "-c", f"test -w /ops && test -w /ops/{file}").returncode == 0, f"/ops/{file} is not writable"
             count = check(call, folder)
             uid = docker("exec", name, "id", "-u").stdout.strip()
             assert uid == "472", f"Grafana runs as uid {uid}"
