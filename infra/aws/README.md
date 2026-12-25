@@ -1,6 +1,6 @@
 # Bản nháp EC2 + Docker Compose (không phải kế hoạch ECS)
 
-> **Không `apply` thư mục này.** Hướng đã chọn cho AWS là **Amazon ECS**: xem [docs/ke-hoach-aws-ecs.md](../../docs/ke-hoach-aws-ecs.md). Mã Terraform ở đây tạo một máy EC2 độc lập chạy Docker Compose; không có cluster, task definition hay service ECS nào. Bản nháp ECS nằm ở [infra/ecs](../ecs/README.md). Tài liệu dưới đây mô tả đúng bản nháp EC2 và chỉ giữ lại để tham khảo.
+> **Không `apply` thư mục này.** Hướng đã chọn cho AWS là **Amazon ECS**: xem [docs/ke-hoach-aws-ecs.md](../../docs/ke-hoach-aws-ecs.md). Mã Terraform ở đây tạo một máy EC2 độc lập chạy Docker Compose; không có cluster, task definition hay service ECS nào. Bản nháp ECS nằm ở [infra/ecs](../ecs/README.md). Tài liệu dưới đây mô tả đúng bản nháp EC2 và chỉ giữ lại để tham khảo. Từ 25/12/2026 Grafana là tùy chọn (`--profile grafana`): bỏ qua các bước Grafana bên dưới, vì chưa có image nào qua bước quét.
 
 **Trạng thái: bản nháp sai hướng, chờ thay thế.** Cấu hình Terraform mới được kiểm tra định dạng, chưa qua `validate` hay `plan`.
 

@@ -30,7 +30,7 @@ def _settings() -> dict[str, str]:
     return dict(line.split("=", 1) for line in lines if line and not line.startswith("#"))
 
 
-def _compose(tmp_path, settings, **shell):
+def _compose(tmp_path, settings, *options, **shell):
     if not shutil.which("docker") or subprocess.run(["docker", "compose", "version"], capture_output=True, check=False).returncode:
         pytest.skip("needs the docker compose CLI (not the daemon)")
     env_file = tmp_path / "replay.settings"
@@ -39,13 +39,15 @@ def _compose(tmp_path, settings, **shell):
     env = {k: os.environ[k] for k in ("PATH", "HOME", "DOCKER_CONFIG") if k in os.environ}
     return subprocess.run(
         ["docker", "compose", "-p", "test", "--env-file", str(env_file), "-f", "docker-compose.yml",
-         "-f", "docker-compose.aws.yml", "config", "--format", "json"],
+         "-f", "docker-compose.aws.yml", *options, "config", "--format", "json"],
         capture_output=True, text=True, cwd=ROOT, env={**env, **shell}, check=False,
     )
 
 
-def test_the_merged_stack_is_a_private_replay(tmp_path):
-    done = _compose(tmp_path, {**_settings(), **FAKE}, OPS_MODE="live")  # even a stray OPS_MODE=live changes nothing
+@pytest.mark.parametrize("grafana", [False, True])
+def test_the_merged_stack_is_a_private_replay(tmp_path, grafana):
+    options = ["--profile", "grafana"] if grafana else []
+    done = _compose(tmp_path, {**_settings(), **FAKE}, *options, OPS_MODE="live")  # even a stray OPS_MODE=live changes nothing
     assert done.returncode == 0, done.stderr
     services = json.loads(done.stdout)["services"]
     assert "mlflow-dev" not in services and "maintenance" not in services
@@ -55,7 +57,9 @@ def test_the_merged_stack_is_a_private_replay(tmp_path):
         assert "BLOODCAST_DEMO_CONTROLS" not in service.get("environment", {}), name
     assert services["scheduler"]["environment"]["OPS_MODE"] == "replay"
     assert services["scheduler"]["environment"]["DEMO_SECONDS_PER_DAY"] == "60"
-    assert services["grafana"]["environment"]["GF_AUTH_ANONYMOUS_ENABLED"] == "false"
+    assert ("grafana" in services) is grafana
+    if grafana:
+        assert services["grafana"]["environment"]["GF_AUTH_ANONYMOUS_ENABLED"] == "false"
     for name in ("bootstrap", "scheduler", "verifier", "api"):
         assert services[name]["environment"]["OPS_CONFIG"].endswith("ops_zenodo_prod2019.yaml"), name
         assert services[name]["image"] == FAKE["BLOODCAST_IMAGE"], name
@@ -67,7 +71,7 @@ def test_the_merged_stack_is_a_private_replay(tmp_path):
 
 
 @pytest.mark.parametrize("name", [
-    "BLOODCAST_IMAGE", "OPS_CONFIG", "BLOODCAST_STORE_NAME", "BLOODCAST_GIT_DIR", "GRAFANA_ADMIN_PASSWORD",
+    "BLOODCAST_IMAGE", "OPS_CONFIG", "BLOODCAST_STORE_NAME", "BLOODCAST_GIT_DIR",
 ])
 def test_a_missing_setting_stops_the_stack(tmp_path, name):
     done = _compose(tmp_path, {**_settings(), **FAKE, name: ""})
