@@ -1,6 +1,6 @@
 # Bản demo phát lại trên Amazon ECS
 
-**Trạng thái: bản nháp, chưa `plan`, chưa `apply`.** Mới kiểm tra offline: định dạng Terraform, nội dung task so với `docker-compose.yml`, và các script chạy với lệnh giả (`tests/test_aws_ecs.py`). Chưa chạy `terraform validate` cho phần tài nguyên AWS vì cần tải provider.
+**Trạng thái: bản nháp, chưa `plan`, chưa `apply`.** Mới kiểm tra offline: định dạng Terraform, nội dung task so với `docker-compose.yml`, và các script chạy với lệnh giả (`tests/test_aws_ecs.py`), và `terraform validate` với provider `hashicorp/aws` 6.75.0. `validate` chỉ kiểm tra cú pháp và kiểu dữ liệu, không hỏi AWS.
 
 Hệ thống **phát lại** (`replay`) năm 2019 từ dữ liệu công khai Zenodo. Không đưa dữ liệu bệnh viện lên đây.
 
