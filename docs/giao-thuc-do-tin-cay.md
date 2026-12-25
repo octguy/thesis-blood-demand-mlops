@@ -23,9 +23,15 @@ Xét từ trên xuống, dòng đầu tiên đúng là câu được hiện:
 | Câu kết luận | Khi nào |
 |---|---|
 | **Chưa có kết luận** | Thiếu số thật của hôm qua, hoặc dự báo cho ngày mai chưa có |
-| **Nên dùng trung bình 7 ngày** | Đã có đủ 365 ngày chấm được, và 365 ngày gần nhất **kém hơn trung bình 7 ngày rõ ràng** (sai số tuyệt đối, bootstrap theo cặp như trên) |
-| **Cần kiểm tra thêm** | Từ **7 trên 28** ngày gần nhất có nhu cầu cao hơn mức đã báo |
+| **Cần kiểm tra thêm** | Có ít nhất một trong hai điều dưới đây, và trang ghi rõ điều nào |
 | **Dùng được làm điểm bắt đầu** | Còn lại |
+
+Hai điều làm trang cảnh báo:
+
+1. Từ **7 trên 28** ngày gần nhất có nhu cầu cao hơn mức đã báo. Trang ghi: "Gần đây nhu cầu hay cao hơn mức đã báo".
+2. Đã có đủ 365 ngày chấm được, và 365 ngày gần nhất **kém hơn trung bình 7 ngày rõ ràng** (sai số tuyệt đối, bootstrap theo cặp như trên). Trang ghi: "Trong 365 ngày qua, dự báo sai nhiều hơn cách lấy trung bình 7 ngày".
+
+**Trang không khuyên dùng một con số khác.** Bản khóa đầu tiên cùng ngày có câu "Nên dùng trung bình 7 ngày". Người làm khóa luận bỏ câu đó, 25/12/2026: phép so 2 cho thấy nghe theo lời khuyên này thì sai nhiều hơn ở 7, 28 và 90 ngày, còn ở 365 ngày thì chưa có lần nào để kiểm chứng. Trang chỉ nói điều đã xảy ra, và người dùng tự quyết định.
 
 Khi chưa đủ 365 ngày, câu "dùng được" dựa trên kết quả lúc chọn mô hình: tốt hơn trung bình 7 ngày rõ ràng trên từng năm 2017 và 2018. Trang luôn hiện số ngày đã chấm, để người đọc biết kết quả dựa trên bao nhiêu ngày.
 
@@ -56,7 +62,7 @@ Phép so 2. "Lợi" là số túi sai ít hơn nếu nghe lời khuyên, trên n
 | 90 ngày | 65 (7) | −2,03 [−3,91; −0,76] | −1,38 | −2,74 | không |
 | 365 ngày | 0 trong 2018 | chưa lần nào khuyên | không thử được | – | không |
 
-Ngay cả khi dự báo vừa thua trong một tuần, một tháng hay ba tháng, hôm sau nó vẫn tốt hơn trung bình 7 ngày. Theo quy tắc, trang chỉ khuyên dùng trung bình 7 ngày khi **365 ngày gần nhất kém hơn rõ ràng**. Điều này chưa từng xảy ra, nên không có bằng chứng rằng lời khuyên đó đúng khi nó xuất hiện.
+Ngay cả khi dự báo vừa thua trong một tuần, một tháng hay ba tháng, hôm sau nó vẫn tốt hơn trung bình 7 ngày. Theo quy tắc, chỉ còn khoảng 365 ngày với điều kiện **kém hơn rõ ràng**. Điều này chưa từng xảy ra, nên cũng không có bằng chứng rằng lời khuyên đó đúng khi nó xuất hiện. Vì vậy trang dùng nó làm cảnh báo, không làm lời khuyên.
 
 Phép so 1. Không khoảng nào báo trước được ngày mai, nên giữ **7 trên 28**:
 
