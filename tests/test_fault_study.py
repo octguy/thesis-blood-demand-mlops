@@ -291,7 +291,7 @@ def test_a_secondary_day_needs_the_policies_it_names():
 def test_the_script_of_a_is_timed_before_any_other_work(tmp_path, monkeypatch, jobs):
     """C comes first here: the order of the settings does not decide it."""
     did, s = [], {"year": 2018, "end": "2018-12-31", "policies": {"C": "pool", "A": "once", "B": "scheduled"}}
-    for name, answer in {"Feed": None, "fault_days": [FAULT_DAY], "content_hash": "same", "finished": None, "restored": {"largest_difference": 0.0}, "derived": {"summary": None}, "keep_measured": None}.items():
+    for name, answer in {"Feed": None, "fault_days": [FAULT_DAY], "content_hash": "same", "finished": None, "restored": {"largest_difference": 0.0}, "derived": {"summary": None}}.items():
         monkeypatch.setattr(tool, name, lambda *a, answer=answer: answer)
     monkeypatch.setattr(tool, "traditional_setup", lambda *a: did.append("setup"))
     monkeypatch.setattr(tool, "check_script", lambda *a: did.append("script") or {"night_seconds": 1.0})
@@ -628,7 +628,7 @@ def test_a_part_of_the_results_is_not_a_finished_study(ran, tmp_path, monkeypatc
 
 def test_a_failed_restoration_that_was_cut_while_it_was_written_does_not_pass(ran, tmp_path, monkeypatch):
     """0.123 was cut to "0." in the first write, read back as 0 and sealed."""
-    out = shutil.copytree(ran["out"], tmp_path / "out", ignore=shutil.ignore_patterns(nightly.SEAL))
+    out = shutil.copytree(ran["out"], tmp_path / "out", ignore=shutil.ignore_patterns(nightly.SEAL, "restored.json"))  # not measured yet
     real, real_write = tool.restored, tool.write
     monkeypatch.setattr(tool, "restored", lambda work, original, commit, name, night: {**real(work, original, commit, name, night), "largest_difference": 0.123 if name == "C" else 0.0})
     monkeypatch.setattr(tool, "write", lambda path, text: real_write(path, text[: text.rindex("0.123") + 2] if path.name.startswith("restored") and "0.123" in text else text))
@@ -1572,7 +1572,7 @@ def test_a_policy_study_without_one_of_its_tables_is_not_finished(ran, tmp_path,
 def test_a_case_that_an_earlier_session_did_not_note_is_noted_when_the_study_goes_on(tmp_path, monkeypatch):
     monkeypatch.setattr(nightly, "ledger", lambda: tmp_path / "ledger.jsonl")
     monkeypatch.setattr(nightly, "locked", lambda year: True)
-    for name, answer in {"Feed": None, "fault_days": [FAULT_DAY], "content_hash": "same", "finished": [], "restored": {"largest_difference": 0.0}, "derived": {"summary": None}}.items():
+    for name, answer in {"Feed": None, "fault_days": [FAULT_DAY], "content_hash": "same", "finished": [], "restored": {"largest_difference": 0.0}, "kept_night": ({}, "recipe"), "derived": {"summary": None}}.items():
         monkeypatch.setattr(tool, name, lambda *a, answer=answer: answer)
     monkeypatch.setattr(nightly, "finish", lambda *a: None)
     monkeypatch.setattr(nightly, "as_text", lambda made: {})
@@ -1580,6 +1580,7 @@ def test_a_case_that_an_earlier_session_did_not_note_is_noted_when_the_study_goe
     paths = [tool.case_file(out, FAULT_DAY, name, fault) for name in s["policies"] for fault in (*tool.FAULTS, tool.OUTAGE)]
     for path in paths:
         nightly.write(path, path.name)
+    paths.append(tool.measured_file(out, "restored"))  # measured by the first of these sessions
     for _ in range(2):  # the second time there is nothing to add
         tool.run_study(out, tmp_path, s, FAULT_DAY.day, IDENTITY)
         assert {out / r["part"]: r["sha256"] for r in nightly.ledger_lines()} == {p: nightly.hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
