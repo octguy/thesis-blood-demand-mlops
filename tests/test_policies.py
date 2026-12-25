@@ -347,6 +347,19 @@ def test_without_a_shadow_the_switch_is_immediate(make):
     assert "switch" in dict(mine) and dict(mine)["switch"] in [n for e, n in mine if e == "proposal"]
 
 
+def test_models_that_tie_up_to_rounding_go_by_their_order(make, monkeypatch):
+    """Losses 1 + 1e-14 and 1: the exact minimum took the second model, the replay the first."""
+    ctx = make("pool", 40)
+    scores = iter([2.0, 1 + 1e-14, 1.0])
+    monkeypatch.setattr(ctx.scorer, "period", lambda f: next(scores, 1.0))
+    nights(ctx, 33)
+    details = next(d for e, _, d in happened(ctx) if e == "comparison")
+    assert list(details["scores"].values()) == [2.0, 1 + 1e-14, 1.0] and details["decision"] == "propose average"
+    assert reference.lowest({m: v for m, v in details["scores"].items() if m != "weekly"})[0] == "average"
+    # What each fit of the comparison learned from is kept: the study checks these days.
+    assert len(details["learned"]) == details["fits"] >= len(POOL) and all(last < first for _, first, last in details["learned"]) and "invalid_fits" not in details
+
+
 def test_a_restart_in_the_middle_of_a_shadow_changes_nothing(make):
     whole = make("pool", 45)
     nights(whole, 45)

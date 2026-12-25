@@ -18,8 +18,8 @@ before it, stops the night until a person corrects the number or confirms it (op
 `level_window` of the features. Weather that a day lacks is taken from the last day that has it, and recorded.
 
 Every decision for day T uses days before T. Days without real demand (`ctx.imputed`) are in no training set and in no
-count. bloodcast.policy computes the same policies from stored forecasts. Only its definition of "equal" is used here, so
-each checks the other.
+count. bloodcast.policy computes the same policies from stored forecasts. Only its definition of "equal", and with it which
+of several equal models comes first, is used here, so each checks the other.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ import pandas as pd
 from mlflow.entities import Metric, Param
 
 from ..models import make_model
-from ..policy import ROUNDING
+from ..policy import ROUNDING, lowest
 from ..tracking import FINISHED
 from ..validate import DataValidationError
 from . import evidence, received
@@ -228,14 +228,17 @@ def _as_of(ctx, version: str) -> pd.Timestamp:
 
 
 def _fitted(ctx, spec: dict, as_of, cost: dict):
-    """The model as the calendar has it from `as_of` on: an invalid refit leaves the one before it in use."""
+    """The model as the calendar has it from `as_of` on: an invalid refit leaves the one before it in use. `cost` also
+    keeps what each fit learned from: the model, the first day it may forecast and the last day it was trained on."""
     model, train = make_model(model_spec(ctx, spec)), _train(ctx, as_of)
     began = time.perf_counter()
     model.fit(train)
     cost["fits"] += 1
     cost["fit_seconds"] += time.perf_counter() - began
+    cost.setdefault("learned", []).append([spec["name"], str(as_of.date()), str(train.index.max().date())])
     if valid(model.predict(ctx.frame.loc[[as_of]])):
         return model
+    cost["invalid_fits"] = cost.get("invalid_fits", 0) + 1
     return _fitted(ctx, spec, refit_day(ctx.ops, as_of - pd.Timedelta(days=1)), cost)
 
 
@@ -302,7 +305,7 @@ def _compare(ctx, T, s: InUse, alert: dict, target_alpha: float) -> None:
     days, cost, active = scored[-p["comparison_days"]:], {"fits": 0, "fit_seconds": 0.0}, s.champion_spec["name"]
     forecasts = {name: _calendar_forecasts(ctx, spec, days, cost) for name, spec in p["models"].items()}
     scores = {name: ctx.scorer.period(f) for name, f in forecasts.items()}
-    best = min((name for name in scores if name != active), key=scores.get, default=None)
+    best = next(iter(lowest({name: loss for name, loss in scores.items() if name != active})), None)
     better = best is not None and lower(scores[best], scores[active])
     found = {"active_model": active, "scores": scores, "misses": alert["value"], "alert_level": alert["threshold"],
              "alert_since": alert["first_seen"], "first_day": str(days[0].date()), "last_day": str(days[-1].date()), **_data_tag(ctx)}
