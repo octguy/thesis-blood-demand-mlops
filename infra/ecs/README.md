@@ -170,9 +170,9 @@ sudo docker stats --no-stream       # ghi lại RAM lúc train, chỉnh reserve 
 sudo bloodcast-host flows status
 ```
 
-Trước khi tin bản này, thử đủ bốn việc: dừng một container (`docker kill`) và xem nó tự chạy lại rồi các dịch vụ khác vẫn gọi được nó; tắt và bật máy; sao lưu; khôi phục.
+Làm đủ [kế hoạch kiểm chứng](KIEM-CHUNG.md): 12 tiêu chí về RAM, tải, tự phục hồi, nhật ký, cảnh báo và khôi phục. Test offline không thay được bước này.
 
-Đạt rồi thì đổi `run = "prod2019"` và `apply`. Trạng thái hai năm nằm ở hai thư mục riêng.
+`verify.py judge` trả mã 0 rồi thì đổi `run = "prod2019"` và `apply`. Trạng thái hai năm nằm ở hai thư mục riêng.
 
 Khi năm đã chạy hết: `sudo bloodcast-host flows submit verify`. Mã thoát 0 là đủ và đúng; 3 là đúng nhưng năm chưa chạy hết.
 

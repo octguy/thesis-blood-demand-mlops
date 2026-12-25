@@ -1,0 +1,134 @@
+# Kiểm chứng bản chạy thật trên ECS
+
+**Trạng thái: chưa có bằng chứng runtime nào.** Tài liệu này định trước tiêu chí, cách đo và bằng chứng phải nộp. Ngưỡng nằm trong `LIMITS` của [verify.py](verify.py), chọn trước khi đo; chỉ sửa khi có lý do ghi lại, không sửa để cho đạt.
+
+| Thuật ngữ | Nghĩa |
+|---|---|
+| Test offline | Chạy trên máy cá nhân hoặc CI với dữ liệu và lệnh giả. Chỉ chứng minh cấu hình và script đúng logic |
+| Bằng chứng runtime | Số đo lấy từ chính hệ thống đang chạy trên máy EC2 |
+| p95 | 95% số lượt gọi nhanh hơn mức này |
+
+## Điều gì đã được chứng minh, điều gì chưa
+
+| Điều cần biết | Test offline | Runtime trên AWS |
+|---|---|---|
+| Task giống Compose, không có hai `scheduler` cùng ghi (theo cấu hình) | đã có | chưa |
+| Gói phát hành, sao lưu, khôi phục từ chối đầu vào sai | đã có, với lệnh giả | chưa |
+| Bộ chấm `judge` phân loại đúng đạt, trượt, thiếu | đã có, với số liệu bịa | không áp dụng |
+| Đủ RAM, kịp lịch, API đủ nhanh | **không thể** | **chưa** |
+| Kéo được image, dịch vụ khỏe | **không thể** | **chưa** |
+| Container chết thì tự chạy lại và nơi khác gọi được nó | **không thể** | **chưa** |
+| Cảnh báo thật sự bật, nhật ký thật sự đến CloudWatch | **không thể** | **chưa** |
+| Khôi phục rồi chạy tiếp được | **không thể** | **chưa** |
+
+`judge` chỉ in `PASS` khi số đo mang mã máy EC2; số liệu giả hoặc đo ở máy cá nhân in `GIẢ LẬP` và trả mã 3.
+
+## Tiêu chí
+
+| # | Tiêu chí | Đạt khi | Bằng chứng |
+|---|---|---|---|
+| 1 | Image | Đúng hai digest đã duyệt; kéo trong 15 phút | `task.json` |
+| 2 | Sức khỏe | 8 dịch vụ chạy và khỏe, `bootstrap` thoát mã 0, Prometheus đọc được API | `snapshot-start.json` |
+| 3 | RAM container | Đo ít nhất 60 phút, có cả `bootstrap`; không container nào vượt 80% mức trần | `samples-*.jsonl` |
+| 4 | Hết RAM | Không container nào bị dừng vì hết RAM | `samples-*.jsonl` |
+| 5 | Máy | Luôn trống ít nhất 512 MiB RAM; swap dưới 1 GiB; ổ đĩa dưới 80% | `samples-*.jsonl` |
+| 6 | API | 5 người xem giả gọi mỗi giây: p95 dưới 1 giây, lỗi dưới 1% | `samples-*.jsonl` |
+| 7 | Kịp lịch | Ít nhất 90% số đêm theo lịch, ở tốc độ 60 giây mỗi đêm | `samples-*.jsonl` |
+| 8 | Tự phục hồi | Giết lần lượt 8 container: mỗi cái chạy lại trong 3 phút, task không bị thay, nơi dùng nó gọi lại được | `restart-*.json` |
+| 9 | Tắt, bật máy | Máy khởi động lại, lịch sử và bản phát hành còn nguyên | `snapshot-before-stop`, `snapshot-after-stop` |
+| 10 | Nhật ký | Cả 9 container có dòng nhật ký trên CloudWatch | `logs.json` |
+| 11 | Cảnh báo | Ngừng lịch quá 15 phút thì `NightlyRunMissing` bật; chạy lại thì tắt | `snapshot-alert`, `snapshot-alert-cleared` |
+| 12 | Khôi phục | Kho đã chạy khác đi, khôi phục về đúng lúc sao lưu, rồi chạy tiếp được | `snapshot-backup`, `-drift`, `-restored`, `-resumed` |
+
+Kiểm tra tay, ghi lại người làm và giờ:
+
+- Ba người mở dashboard cùng lúc qua SSM bằng tài khoản người xem. API nhanh không có nghĩa là Streamlit nhanh.
+- Tài khoản người xem **không** mở được shell trên máy.
+- `sudo bloodcast-host flows submit verify` trả mã 0 khi năm đã chạy hết.
+
+## Thiếu sót đã biết
+
+- **Với `scheduler` và `verifier`, tiêu chí 8 chỉ đo việc container chạy lại**, vì chúng không có địa chỉ để gọi. Việc `scheduler` chạy đêm tiếp theo được chứng minh ở bước C và E; `verifier` được chứng minh khi `submit verify` chạy xong.
+- **Cảnh báo không gửi cho ai.** Prometheus có luật nhưng không có Alertmanager; phải mở Grafana mới thấy. Tiêu chí 11 chỉ chứng minh luật hoạt động.
+- **Máy chết thì không có gì báo**, vì Prometheus nằm trên chính máy đó. Có thể thêm CloudWatch alarm và email SNS; chưa thêm, cần bạn quyết định.
+- **RAM và ổ đĩa của máy chỉ được đo khi chạy `verify.py`**, không có cảnh báo thường trực.
+- **Rủi ro cao nhất là tiêu chí 8:** các container gọi nhau qua `links`. Nếu địa chỉ đổi sau khi khởi động lại mà không được cập nhật thì tiêu chí này trượt. Cách sửa khi đó: bỏ `restartPolicy` và để ECS thay cả task, đổi lại mỗi lần lỗi gián đoạn lâu hơn.
+
+## Trình tự (diễn tập 2018)
+
+Hạ tầng đã `apply` với `service_enabled = false` và đã `bloodcast-host install` ([README](README.md), bước 1–3). Diễn tập dùng `seconds_per_night = 60` như bản demo. Trên máy EC2, bằng root:
+
+```bash
+V="python3 /srv/bloodcast/releases/<SHA>/app/infra/ecs/verify.py"; E=/srv/bloodcast/evidence
+$V sample $E --minutes 90 &             # chạy TRƯỚC khi bật service để đo cả bootstrap
+```
+
+**A. Khởi động (tiêu chí 1–7).** `apply` với `service_enabled = true`. Khi `docker ps` cho thấy mọi thứ đã chạy: `$V snapshot $E start`. Không làm bước B trước khi `sample` xong, nếu không số đo tải bị lẫn với sự cố cố ý.
+
+**B. Giết container (8).** Mỗi container đã chạy ít nhất một phút:
+
+```bash
+for c in dashboard grafana prometheus verifier api mlflow prefect-server scheduler; do $V restart $E $c; sleep 90; done
+```
+
+**C. Cảnh báo (11).**
+
+```bash
+bloodcast-host flows quiesce --timeout 900 && sleep 1020 && $V snapshot $E alert
+bloodcast-host flows schedule --resume && sleep 180 && $V snapshot $E alert-cleared
+```
+
+**D. Tắt, bật máy (9).** `quiesce`, `$V snapshot $E before-stop`, `aws ec2 stop-instances`, `start-instances`, đợi dịch vụ khỏe, `$V snapshot $E after-stop`, `schedule --resume`.
+
+**E. Sao lưu, khôi phục (12).** Dừng và bật service theo mục 6 của README.
+
+1. `quiesce`, `$V snapshot $E backup`, dừng service, `bloodcast-host backup rehearsal_zenodo_2018 <image>`.
+2. Bật service, `schedule --resume`, chờ ít nhất 3 đêm, `quiesce`, `$V snapshot $E drift`, dừng service.
+3. Tải **bản trên S3** về máy (không dùng bản còn trên ổ), rồi `bloodcast-host restore rehearsal_zenodo_2018 <image> <tệp>`.
+4. Bật service, `$V snapshot $E restored`, `schedule --resume`, chờ 3 đêm, `$V snapshot $E resumed`.
+
+**F. Chấm.** Trên máy cá nhân, trong một thư mục **ngoài repo** (có mã tài khoản AWS):
+
+```bash
+aws ecs describe-tasks --cluster bloodcast-demo --tasks $(aws ecs list-tasks --cluster bloodcast-demo --query 'taskArns[0]' --output text) > task.json
+aws logs describe-log-streams --log-group-name /ecs/bloodcast-demo > logs.json
+```
+
+Lấy `task.json` ngay sau bước A, vì bước D và E thay task. Chép `$E` lên `s3://<BUCKET>/backups/evidence/` rồi tải về cùng thư mục:
+
+```bash
+python3 infra/ecs/verify.py judge <THƯ_MỤC> --app-digest sha256:... --grafana-digest sha256:...
+```
+
+| Mã thoát | Nghĩa |
+|---|---|
+| 0 | Đạt cả 12, đo trên EC2 |
+| 1 | Có tiêu chí trượt: sửa rồi làm lại **cả** phần bị ảnh hưởng |
+| 2 | Thiếu bằng chứng: không được coi là đạt |
+| 3 | Không phải số đo từ EC2 |
+
+**Chỉ chuyển sang `prod2019` khi mã thoát là 0** và đã xong phần kiểm tra tay.
+
+## Chi phí của đợt kiểm chứng
+
+| Khoản | Cách tính | USD |
+|---|---|---:|
+| Máy và IP | khoảng 14 giờ × 0,1247 (chuẩn bị 2, diễn tập 6, bản demo 6) | 1,8 |
+| Ổ đĩa 50 GB | một tuần | 1,1 |
+| ECR, S3, nhật ký, snapshot | ước lượng | dưới 1 |
+| **Tổng một tuần, có tắt máy** | | **khoảng 4** |
+| Nếu quên tắt máy cả tuần | 168 giờ | khoảng 23 |
+
+Chưa thuế. Mỗi lần phải làm lại diễn tập thêm khoảng 0,8 USD. Phần Free Tier xem [README](README.md#chi-phí).
+
+## Quyền của người thao tác
+
+| Lúc | Quyền AWS |
+|---|---|
+| Xem `plan` | Chỉ đọc: `ecr:Describe*`, `ecr:ListTagsForResource`, `ec2:Describe*`, `ssm:GetParameter` cho AMI công khai, `sts:GetCallerIdentity` |
+| Chép image | `ecr:GetAuthorizationToken` và quyền đẩy, chỉ trên repository `bloodcast` |
+| `apply`, `destroy` | Tạo, đọc, sửa, xóa các tài nguyên trong README: EC2/VPC, ECS, S3, CloudWatch Logs, Budgets, IAM role và policy tên `bloodcast-demo-*`; `iam:PassRole` cho hai role đó; `iam:CreateServiceLinkedRole` cho ECS |
+| Kiểm chứng | `ssm:StartSession` tới máy, `ecs:UpdateService`, `ecs:DescribeServices`, `ecs:ListTasks`, `ecs:DescribeTasks`, `ec2:StopInstances`, `ec2:StartInstances`, `logs:DescribeLogStreams`, đọc bucket |
+| Người xem | Chỉ policy `bloodcast-demo-port-forward`, do bạn tự gắn |
+
+Đợt kiểm chứng không cần thêm quyền nào cho máy EC2 hay container so với README.
