@@ -24,7 +24,7 @@ Xét từ trên xuống, dòng đầu tiên đúng là câu được hiện:
 |---|---|
 | **Chưa có kết luận** | Thiếu số thật của hôm qua, hoặc dự báo cho ngày mai chưa có |
 | **Cần kiểm tra thêm** | Có ít nhất một trong hai điều dưới đây, và trang ghi rõ điều nào |
-| **Dùng được làm điểm bắt đầu** | Còn lại |
+| **Có thể tham khảo** | Còn lại |
 
 Hai điều làm trang cảnh báo:
 
@@ -33,7 +33,7 @@ Hai điều làm trang cảnh báo:
 
 **Trang không khuyên dùng một con số khác.** Bản khóa đầu tiên cùng ngày có câu "Nên dùng trung bình 7 ngày". Người làm khóa luận bỏ câu đó, 25/12/2026: phép so 2 cho thấy nghe theo lời khuyên này thì sai nhiều hơn ở 7, 28 và 90 ngày, còn ở 365 ngày thì chưa có lần nào để kiểm chứng. Trang chỉ nói điều đã xảy ra, và người dùng tự quyết định.
 
-Khi chưa đủ 365 ngày, câu "dùng được" dựa trên kết quả lúc chọn mô hình: tốt hơn trung bình 7 ngày rõ ràng trên từng năm 2017 và 2018. Trang luôn hiện số ngày đã chấm, để người đọc biết kết quả dựa trên bao nhiêu ngày.
+Khi chưa đủ 365 ngày, câu "có thể tham khảo" dựa trên kết quả lúc chọn mô hình: tốt hơn trung bình 7 ngày rõ ràng trên từng năm 2017 và 2018. Trang luôn hiện số ngày đã chấm, để người đọc biết kết quả dựa trên bao nhiêu ngày.
 
 Câu kết luận nói về **dự báo nhu cầu**, không phải số túi cần đặt.
 
@@ -74,7 +74,7 @@ Phép so 1. Không khoảng nào báo trước được ngày mai, nên giữ **
 
 Mức 7 trên 28 chỉ có một đợt, 21–31/12/2018; gần một nửa số lần lấy mẫu không có ngày cảnh báo nào nên khoảng của nó chỉ để tham khảo. Câu cảnh báo vì vậy chỉ tả điều đã xảy ra, không nói rằng ngày mai sẽ cao hơn.
 
-**Một thay đổi sau khi đã thấy kết quả.** Bản trước đòi 365 ngày phải *tốt hơn* rõ ràng thì mới ghi "dùng được". Vào đầu mỗi tháng của 2018, dự báo luôn sai ít hơn, nhưng ở 4 trên 12 tháng (tháng 4, 5, 7, 8) khoảng tin cậy chạm 0, và trang sẽ ghi "Chưa có kết luận". Người làm khóa luận chọn, 25/12/2026: ghi "dùng được" trừ khi 365 ngày *kém hơn* rõ ràng. Báo cáo nêu rõ thay đổi này có sau khi thấy số liệu, và nó làm trang dễ nói "dùng được" hơn.
+**Một thay đổi sau khi đã thấy kết quả.** Bản trước đòi 365 ngày phải *tốt hơn* rõ ràng thì mới ghi "có thể tham khảo". Vào đầu mỗi tháng của 2018, dự báo luôn sai ít hơn, nhưng ở 4 trên 12 tháng (tháng 4, 5, 7, 8) khoảng tin cậy chạm 0, và trang sẽ ghi "Chưa có kết luận". Người làm khóa luận chọn, 25/12/2026: ghi "có thể tham khảo" trừ khi 365 ngày *kém hơn* rõ ràng. Báo cáo nêu rõ thay đổi này có sau khi thấy số liệu, và nó làm trang dễ nói "có thể tham khảo" hơn.
 
 **Kiểm tra trên 2019:** hai khoảng thời gian đã chọn được giữ nguyên. Năm 2019 báo sai số của những ngày có và không có nhãn "kiểm tra thêm". Không chọn lại, kể cả khi 2019 cho kết quả ngược.
 
