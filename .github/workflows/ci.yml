@@ -1,5 +1,6 @@
 # CI: checks every pull request and every change to main. A pull request that changes an image input also builds, tests and
-# scans the images, with a read-only token. On main, docker.yml publishes the images only after all checks pass.
+# scans the images, with a read-only token. A push to main publishes them after all checks pass.
+# A manual run checks everything, images included, and never publishes.
 # Chỉ dùng dữ liệu sinh ra trong test (dữ liệu giả), KHÔNG tải dữ liệu nào và KHÔNG có dữ liệu bệnh viện.
 # For a branch without a pull request, use the Run workflow button. Operations guide: docs/ci-cd.md
 name: ci
@@ -13,10 +14,11 @@ on:
 permissions:
   contents: read
 
-# A new commit cancels the older run, except on main, where a release must not be cut off halfway.
+# A new commit cancels the older run, except after a push to main, where a release must not be cut off halfway.
+# The event is part of the group so that a manual run on main cannot replace a release waiting for its turn.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   privacy:
@@ -139,8 +141,8 @@ jobs:
         id: diff
         # The list is everything that the two Dockerfiles copy into an image, and the workflows that build it.
         run: |
-          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            image=false # the publish job builds, tests and scans the same images
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            image=false # only main gets here, and its publish job builds, tests and scans the same images
           elif [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
             image=true # a manual run reports the same check name for the commit, so it may not check less
           else
@@ -186,9 +188,9 @@ jobs:
 
   publish:
     name: publish
-    # Not `passed`: on main its `images` input is skipped, and GitHub also skips jobs that come after a skipped one.
+    # Not `passed`: after a push its `images` input is skipped, and GitHub also skips jobs that come after a skipped one.
     needs: [privacy, secrets, lint, test]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
       packages: write

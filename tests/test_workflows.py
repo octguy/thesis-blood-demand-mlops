@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -89,11 +90,61 @@ def test_removing_or_moving_away_an_image_input_needs_the_image_check(pull_reque
     assert _image_needed(pull_request(edit)) == (0, "image=true")
 
 
-def test_a_manual_run_checks_the_images_and_main_leaves_them_to_the_publish_job(pull_request):
-    repo = pull_request(_write("docs/b.md"))
-    assert _image_needed(repo, "workflow_dispatch", "refs/heads/topic") == (0, "image=true")
-    for event in ("push", "workflow_dispatch"):
-        assert _image_needed(repo, event, "refs/heads/main") == (0, "image=false")
+MAIN, TOPIC = "refs/heads/main", "refs/heads/topic"
+
+
+def _publishes(event, ref, publish=True):
+    """Evaluates the real `if` conditions: the publish job of ci.yml, then every step and job of docker.yml that pushes."""
+    context = {"github": SimpleNamespace(event_name=event, ref=ref), "inputs": SimpleNamespace(publish=publish)}
+    docker = _load("docker.yml")[0]["jobs"]
+    pushing = [s for s in docker["image"]["steps"] if "docker push" in s.get("run", "") or "login-action" in s.get("uses", "")]
+    assert len(pushing) == 2
+    caller, *inner = (bool(eval(job["if"].replace("&&", "and"), {}, context))
+                      for job in (_load("ci.yml")[0]["jobs"]["publish"], *pushing, docker["manifest"]))
+    assert len(set(inner)) == 1
+    return caller, inner[0]
+
+
+@pytest.mark.parametrize("event, ref, image_check, publishes", [
+    ("push", MAIN, "image=false", True),  # the publish job builds, tests and scans them
+    ("workflow_dispatch", MAIN, "image=true", False),
+    ("workflow_dispatch", TOPIC, "image=true", False),
+    ("pull_request", "refs/pull/1/merge", "image=false", False),  # documentation only
+])
+def test_only_a_push_to_main_publishes_and_a_manual_run_checks_the_images(pull_request, event, ref, image_check, publishes):
+    assert _image_needed(pull_request(_write("docs/b.md")), event, ref) == (0, image_check)
+    assert _publishes(event, ref) == (publishes, publishes)
+
+
+@pytest.mark.parametrize("event, ref, publish", [("schedule", MAIN, True), ("push", TOPIC, True), ("push", MAIN, False)])
+def test_docker_yml_refuses_to_push_even_when_a_caller_asks_wrongly(event, ref, publish):
+    assert _publishes(event, ref, publish)[1] is False
+
+
+def test_a_manual_run_cannot_replace_or_cancel_a_waiting_release():
+    flow, on = _load("ci.yml")
+    assert on["push"] == {"branches": ["main"]}
+    assert flow["concurrency"] == {"group": "ci-${{ github.event_name }}-${{ github.ref }}",
+                                   "cancel-in-progress": "${{ github.event_name != 'push' }}"}
+
+
+def test_changing_the_target_branch_can_change_the_answer(tmp_path):
+    """Why a pull request needs a new run after its target branch changed: the same head, two answers."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    for branch, name in (("main", "README.md"), ("stacked", "src/a.py"), ("topic", "docs/a.md")):
+        if branch != "main":
+            _git(repo, "checkout", "-qb", branch)
+        _write(name)(repo)
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-qm", branch)
+    answers = {}
+    for base in ("stacked", "main"):
+        _git(repo, "checkout", "-q", "--detach", base)
+        _git(repo, "merge", "-q", "--no-ff", "-m", "merge", "topic")
+        answers[base] = _image_needed(repo)
+    assert answers == {"stacked": (0, "image=false"), "main": (0, "image=true")}
 
 
 def test_a_comparison_that_cannot_be_made_is_an_error(tmp_path):
@@ -144,13 +195,7 @@ def test_images_are_published_only_after_every_check_on_main():
     # `images` is skipped on main, and GitHub skips whatever depends on a skipped job, even indirectly.
     assert set(jobs["publish"]["needs"]) == set(jobs["passed"]["needs"]) - {"changes", "images"}
     assert not any("if" in jobs[j] for j in jobs["publish"]["needs"])
-    assert jobs["publish"]["if"] == "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"
-    flow, on = _load("docker.yml")
-    assert set(on) == {"workflow_call"}
-    pushing = [s for s in flow["jobs"]["image"]["steps"] if "docker push" in s.get("run", "") or "login-action" in s.get("uses", "")]
-    assert len(pushing) == 2
-    for step in [*pushing, flow["jobs"]["manifest"]]:
-        assert step["if"] == "inputs.publish && github.ref == 'refs/heads/main'"
+    assert set(_load("docker.yml")[1]) == {"workflow_call"}
 
 
 def test_only_the_publishing_job_can_write_packages():
