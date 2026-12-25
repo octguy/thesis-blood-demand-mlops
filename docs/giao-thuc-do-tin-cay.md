@@ -84,6 +84,23 @@ Phép so 1. Không khoảng nào báo trước được ngày mai, nên giữ **
 
 Mức 7 trên 28 chỉ có một đợt, 21–31/12/2018; gần một nửa số lần lấy mẫu không có ngày cảnh báo nào nên khoảng của nó chỉ để tham khảo. Câu cảnh báo vì vậy chỉ tả điều đã xảy ra, không nói rằng ngày mai sẽ cao hơn.
 
+**Kết quả lần chạy lại, 25/12/2026.** Vòng rà soát phương pháp khuyên dùng S1 (chỉ kiểm tra dữ liệu mỗi đêm, không chỉnh khoảng, không huấn luyện lại), khác với B. Vì vậy hai phép so được chạy lại một lần, đúng các quy tắc trên, trên dự báo của S1; dự báo 2018 trùng khớp với nghiên cứu 2018. **Kết luận không đổi: giữ 7 trên 28, và không khoảng nào đủ để khuyên dùng trung bình 7 ngày.**
+
+| Phép so 2: xét | Số ngày khuyên (số đợt) | Lợi khi nghe theo, gộp hai năm | 2017 | 2018 | Đạt? |
+|---|---|---|---|---|---|
+| 7 ngày | 269 (56) | −1,20 [−1,96; −0,48] | −1,30 | −1,11 | không |
+| 28 ngày | 143 (26) | −1,21 [−2,34; −0,26] | −0,76 | −1,94 | không |
+| 90 ngày | 55 (7) | −1,36 [−3,01; −0,24] | −1,35 | −1,38 | không |
+| 365 ngày | 0 trong 2018 | chưa lần nào khuyên | không thử được | – | không |
+
+| Phép so 1: mức | Số ngày cảnh báo (số đợt) | Hôm sau lại cao hơn: có / không có cảnh báo | Chênh lệch |
+|---|---|---|---|
+| 3 trên 7 | 30 (10) | 16,7% / 11,9% | +4,8 điểm [−12,2; 16,2] |
+| 7 trên 28 | 8 (4) | 0% / 12,2% | −12,2 điểm [−14,5; −9,9] |
+| 15 trên 90 | 50 (4) | 12,0% / 12,1% | −0,1 điểm [−9,8; 7,5] |
+
+Với S1, tám ngày có cảnh báo 7 trên 28 đều không có nhu cầu cao hơn mức đã báo vào hôm sau. Tám ngày là quá ít để kết luận, nhưng điều này càng cho thấy câu cảnh báo chỉ tả điều đã xảy ra, không báo trước ngày mai. Sai số trung bình của S1 thấp hơn trung bình 7 ngày rõ ràng ở cả hai năm: 11,37 so với 12,45 túi (2017) và 12,14 so với 13,15 túi (2018).
+
 **Một thay đổi sau khi đã thấy kết quả.** Bản trước đòi 365 ngày phải *tốt hơn* rõ ràng thì mới ghi "có thể tham khảo". Vào đầu mỗi tháng của 2018, dự báo luôn sai ít hơn, nhưng ở 4 trên 12 tháng (tháng 4, 5, 7, 8) khoảng tin cậy chạm 0, và trang sẽ ghi "Chưa có kết luận". Người làm khóa luận chọn, 25/12/2026: ghi "có thể tham khảo" trừ khi 365 ngày *kém hơn* rõ ràng. Báo cáo nêu rõ thay đổi này có sau khi thấy số liệu, và nó làm trang dễ nói "có thể tham khảo" hơn.
 
 **Kiểm tra trên 2019:** hai khoảng thời gian đã chọn được giữ nguyên. Năm 2019 báo sai số của những ngày có và không có nhãn "kiểm tra thêm". Bảng do `tools/page_label_check.py` tạo từ kết quả lần chạy chính sách. Công cụ hỏi lại chính trang dự báo xem mỗi sáng trang sẽ ghi gì, và coi như hệ thống mới được cài ngày 01/01/2019: trang không biết gì về các năm trước, nên phép so 365 ngày gần như không thể cảnh báo trong năm này. Chênh lệch có khoảng tin cậy theo khối 14 ngày; số lần lấy mẫu không có đủ hai loại ngày được ghi kèm. Ngày không có số thật vẫn có nhãn nhưng không vào sai số. Bảng này chỉ mô tả các ngày đã qua: nó không chứng minh được cảnh báo báo trước ngày xấu, hay nghe theo cảnh báo thì tốt hơn, nhất là khi các ngày có nhãn chỉ nằm trong một đợt. Không chọn lại, kể cả khi 2019 cho kết quả ngược.
