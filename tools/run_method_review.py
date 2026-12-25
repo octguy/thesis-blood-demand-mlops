@@ -81,6 +81,8 @@ def same(a, b) -> bool:
     if isinstance(a, pd.Series) and isinstance(b, pd.Series) and not a.index.equals(b.index):
         raise ValueError("The two series are not about the same days or origins")
     a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+    if not (np.isfinite(a).all() and np.isfinite(b).all()):
+        raise ValueError("Only finite numbers can be called equal")
     return not policy.beyond_rounding(np.abs(a - b).max(), np.abs(a).max(), np.abs(b).max())
 
 
@@ -205,6 +207,7 @@ class Work:
 
     def __init__(self, out: Path, inputs: Inputs, book, workers: int):
         self.out, self.inputs, self.book, self.workers = out, inputs, book, workers
+        self.absent = {}  # (year, model, cadence) -> why it has no warm-up
 
     def run(self, function, jobs: list[tuple]) -> list:
         if self.workers == 1 or len(jobs) == 1:
@@ -235,6 +238,13 @@ def kept(path: Path, what: dict, role: str, make) -> pd.DataFrame:
     return pd.read_csv(io.BytesIO(path.read_bytes()), float_precision="round_trip")
 
 
+NOT_THERE = "không có"
+
+
+class CannotRun(SystemExit):
+    """A model that cannot be fitted on the days it has."""
+
+
 def rolled(out: Path, name: str, what: dict, model: str, *args) -> pd.DataFrame:
     """nightly.forecast(out, name, *args), whose file also gets the marker of this review. A file without one was left by a
     session that stopped in between: it is made again."""
@@ -246,7 +256,7 @@ def rolled(out: Path, name: str, what: dict, model: str, *args) -> pd.DataFrame:
         try:
             nightly.forecast(out, name, *args)
         except ValueError as problem:
-            raise SystemExit(f"The model {model} cannot be run for {name}: {problem}. The study stops here") from problem
+            raise CannotRun(f"The model {model} cannot be run for {name}: {problem}") from problem
         except Exception as problem:  # the machine or a library: the traceback says for which model
             problem.add_note(f"while the model {model} was run for {name}")
             raise
@@ -255,9 +265,19 @@ def rolled(out: Path, name: str, what: dict, model: str, *args) -> pd.DataFrame:
     return nightly.forecast(out, name, *args)
 
 
-def forecasts(w: Work, wanted: list[tuple[int, str, int, str]], end: dict | None = None) -> dict[tuple, pd.DataFrame]:
+def tried(*job) -> str | None:
+    """Why the model of a job cannot run, or nothing."""
+    try:
+        rolled(*job)
+    except CannotRun as problem:
+        return str(problem)
+    return None
+
+
+def forecasts(w: Work, wanted: list[tuple[int, str, int, str]], end: dict | None = None, may_lack: bool = False) -> dict[tuple, pd.DataFrame]:
     """(year, model, cadence, "period" or "warm_up") -> its forecasts, each model fitted only on the days before a refit.
-    Cadence 0 fits once. `end`: year -> a later last day of its run."""
+    Cadence 0 fits once. `end`: year -> a later last day of its run. A model that cannot run is a failed trial, and the study
+    stops; with `may_lack` it is left out and noted instead."""
     jobs, i = {}, w.inputs
     for year, model, cadence, part in wanted:
         period = dict(year_rules(i.review, year)[part])
@@ -267,7 +287,15 @@ def forecasts(w: Work, wanted: list[tuple[int, str, int, str]], end: dict | None
         what = {"study": w.study, "year": year, "model": model, "cadence_days": cadence, "part_of_year": part, "period": period}
         refits = [(period["start"], period["end"], study.effective_refit_days(cadence, period["start"], period["end"]))]
         jobs[year, model, cadence, part] = (w.out, name, what, model, i.specs[model], refits, i.frame, NO_GAPS)
-    w.run(rolled, [j for j in jobs.values() if not (w.out / "forecasts" / f"{j[1]}.marker").exists()])
+    new = {k: j for k, j in jobs.items() if not (w.out / "forecasts" / f"{j[1]}.marker").exists()}
+    for key, why in zip(new, w.run(tried, list(new.values()))):
+        if why:
+            year, model, cadence, part = key
+            w.book.failed(f"{model} · every {cadence} days · {part} {year}", "forecasts", {"model": model, "cadence_days": cadence, "part_of_year": part, "year": year, "spec": json.dumps(i.specs[model])}, why)
+            if not may_lack:
+                raise SystemExit(f"{why}. The study stops here")
+            w.absent[year, model, cadence] = why
+            del jobs[key]
     made = {k: rolled(*j) for k, j in jobs.items()}
     for (year, model, cadence, part), f in made.items():
         w.book.replayed(f"{model} · every {cadence} days · {part} {year}", "forecasts", {"model": model, "cadence_days": cadence, "part_of_year": part, "year": year, "from": str(f.index[0].date()), "to": str(f.index[-1].date()), "spec": json.dumps(i.specs[model])},
@@ -294,7 +322,7 @@ def measures(new: pd.DataFrame, old: pd.DataFrame, issued: pd.DataFrame, test: p
     the test copy, which has not learned the window, loses than the forecasts that were issued. The two pinballs of G1 are kept beside it:
     they say how large its rounding can be."""
     distance = float((new[q] - old[q]).abs().to_numpy().mean())
-    tested, was = np.nan if test is None else float(losses_of(test, y, q).mean()), float(losses_of(issued, y, q).mean())
+    tested, was = np.nan if test is None else float(losses_of(test, y, q).mean(skipna=False)), float(losses_of(issued, y, q).mean(skipna=False))
     return {G2: distance, G1: tested - was, "test_pinball": tested, "issued_pinball": was}
 
 
@@ -364,7 +392,7 @@ def origin_trials(i: Inputs, year: int, T: pd.Timestamp, cadence: int, damaged: 
             row = {"year": year, "origin": T.date(), "model": name, "group": group, "defect": defect, "invalid": invalid, "stopped_on": "; ".join(str(d.date()) for d in stopped), **m}
             for column, days in horizon.items():
                 for copy_, f in (("new", served), ("old", kept_after)):
-                    row[f"{copy_}_{column}"] = np.nan if column == "long_loss" and not enough else float(losses_of(f.iloc[:days], y, q).mean())
+                    row[f"{copy_}_{column}"] = np.nan if column == "long_loss" and not enough else float(losses_of(f.iloc[:days], y, q).mean(skipna=False))
             rows.append(row)
 
         bad_forecast = lambda f: not policies.valid(f.iloc[0])  # noqa: E731  the loop looks at the forecast for T (G0)
@@ -428,20 +456,24 @@ def replays_of(w: Work, year: int, pool: dict[str, pd.DataFrame], starting: str)
     return thresholds.Replays(w.book.of(year), pool, starting, {"period": year_rules(w.inputs.review, year)["period"]}, w.inputs.q)
 
 
-def pool_of(w: Work, year: int, cadence: int, gate: dict | None = None, end: dict | None = None) -> dict[str, pd.DataFrame]:
-    """Warm-up and year of all seven models on the calendar of `cadence`. `gate`: the choice of part II, for its test year."""
+def pool_of(w: Work, year: int, cadence: int, gate: dict | None = None, end: dict | None = None, starting: str | None = None) -> dict[str, pd.DataFrame]:
+    """Warm-up and year of the models on the calendar of `cadence`. `gate`: the choice of part II, for its test year. A model
+    that cannot run in the warm-up is not there for that year, and nothing takes its place; only `starting` has to be."""
     i = w.inputs
-    warm = forecasts(w, [(year, m, cadence, "warm_up") for m in i.specs])
+    warm = forecasts(w, [(year, m, cadence, "warm_up") for m in i.specs], may_lack=True)
+    models = [m for m in i.specs if (year, m, cadence, "warm_up") in warm]
+    if starting and starting not in models:
+        raise SystemExit(f"The starting model {starting} has no warm-up for {year}, so the study stops here: {w.absent[year, starting, cadence]}")
     if gate and gate["chosen"] != G0 and year == i.review["part_II"]["test_year"]:
-        jobs = [(w.out, i, w.study, m, year, cadence, gate["chosen"], gate["tolerance"], warm[year, m, cadence, "warm_up"]) for m in i.specs]
-        made = dict(zip(i.specs, w.run(gated_file, jobs)))
+        jobs = [(w.out, i, w.study, m, year, cadence, gate["chosen"], gate["tolerance"], warm[year, m, cadence, "warm_up"]) for m in models]
+        made = dict(zip(models, w.run(gated_file, jobs)))
         for m, (f, decided) in made.items():
             w.book.replayed(f"{m} · {gate['chosen']} · {year}", "gated forecasts", {"model": m, "cadence_days": cadence, "gate": gate["chosen"], "year": year, **{f"tolerance_{k}": v for k, v in gate["tolerance"].items()}},
                             {**study.score(f, i.q), "refits_blocked": int(decided["blocked"].sum())}, {"forecasts.csv": f.to_csv(index_label="date"), "decisions.csv": decided.to_csv(index=False)})
         year_ = {m: f for m, (f, _) in made.items()}
     else:
-        year_ = {k[1]: f for k, f in forecasts(w, [(year, m, cadence, "period") for m in i.specs], end).items()}
-    return {m: pd.concat([warm[year, m, cadence, "warm_up"], year_[m]]) for m in i.specs}
+        year_ = {k[1]: f for k, f in forecasts(w, [(year, m, cadence, "period") for m in models], end).items()}
+    return {m: pd.concat([warm[year, m, cadence, "warm_up"], year_[m]]) for m in models}
 
 
 def gated_file(out: Path, i: Inputs, study_: dict, model: str, year: int, cadence: int, gate: str, tolerance: dict, warm: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -463,7 +495,8 @@ def gated_file(out: Path, i: Inputs, study_: dict, model: str, year: int, cadenc
 # --- part I ---------------------------------------------------------------------------------------------------------
 def stands(current, by_year: dict[int, dict], boot: dict, judge_on: int, must_not_lose_on: int, allowed=None) -> tuple[pd.DataFrame, dict]:
     """The rule of part I. `by_year`: year -> option -> daily loss, options in the recorded order. `allowed`: the options
-    that may replace the current one (all by default)."""
+    that may replace the current one (all by default): of the alert levels, those that opened a comparison. A current level that
+    is not one of them is kept when nothing qualifies, but that says nothing for it (protocol of the review, change 3)."""
     options, both = list(by_year[judge_on]), {}
     for o in options:
         both[o] = pooled({y: s[o] for y, s in by_year.items()})
@@ -484,7 +517,7 @@ def stands(current, by_year: dict[int, dict], boot: dict, judge_on: int, must_no
     if qualified:
         chosen, label = policy.lowest({o: both[o].mean() for o in qualified})[0], REPLACED
     else:
-        chosen, label = current, UNSTABLE if better_first else STANDS
+        chosen, label = current, NOT_ENOUGH if allowed is not None and current not in allowed else UNSTABLE if better_first else STANDS
     return pd.DataFrame(rows), {"chosen": chosen, "current": current, "verdict": label, "clearly_better_on_the_judged_year": better_first, "qualified": qualified,
                                 "deciding_comparisons": 2 * (len(options) - 1)}
 
@@ -497,9 +530,11 @@ def rank_statement(table: pd.DataFrame, current) -> str:
     return f"Thứ hạng của {len(table)} mô hình trên {' và '.join(years)}: {ranks}. " + ("Thứ hạng giống nhau ở các năm." if stable else "Thứ hạng không ổn định giữa hai năm.")
 
 
-def silent_levels(never: list, better: list) -> list[str]:
-    """What has to be said about each alert level that opened no comparison in any year. `better`: clearly on the judged year."""
-    return [f"Mức {k} chưa từng mở lần so nào, tức là giống như không có cảnh báo, nên không được chọn" + (", dù tốt hơn rõ mức đang dùng trên 2017." if k in better else ".") for k in never]
+def silent_levels(never: list, better: list, kept=None) -> list[str]:
+    """What has to be said about each alert level that opened no comparison in any year. `better`: clearly on the judged year.
+    `kept`: the level that stays in use."""
+    return [f"Mức {k} đang dùng chưa từng mở lần so nào, tức là giống như không có cảnh báo. Mức này vẫn được giữ vì không mức nào đủ điều kiện thay, và kết luận là {NOT_ENOUGH}." if k == kept else
+            f"Mức {k} chưa từng mở lần so nào, tức là giống như không có cảnh báo, nên không được chọn" + (", dù tốt hơn rõ mức đang dùng trên 2017." if k in better else ".") for k in never]
 
 
 def part_i(w: Work, home: Path, before: dict) -> dict:
@@ -524,13 +559,13 @@ def part_i(w: Work, home: Path, before: dict) -> dict:
     n, losses, opened, tables = cadence["chosen"], {}, {}, []
     for y in years:
         each = {k: settings(review, k) for k in (None, *r["alert_levels"])}
-        seen, losses[y], runs = replays_of(w, y, pool_of(w, y, n), start).options(f"I alert {y}", each, boot)
+        seen, losses[y], runs = replays_of(w, y, pool_of(w, y, n, starting=start), start).options(f"I alert {y}", each, boot)
         opened[y] = {k: runs[k][start]["comparisons"] for k in r["alert_levels"]}
         tables.append(seen.drop(columns="run_id").assign(year=y))
     write(home / "3_alert_replays.csv", pd.concat(tables).to_csv(index=False))
     allowed = [k for k in r["alert_levels"] if any(opened[y][k] for y in years)]
     table, alert = stands(now["alert_level"], {y: {k: x for k, x in s.items() if k is not None} for y, s in losses.items()}, **rule, allowed=allowed)
-    alert["notes"] = silent_levels([k for k in r["alert_levels"] if k not in allowed], alert["clearly_better_on_the_judged_year"])
+    alert["notes"] = silent_levels([k for k in r["alert_levels"] if k not in allowed], alert["clearly_better_on_the_judged_year"], alert["chosen"])
     for y in years:
         table[f"comparisons_opened_{y}"] = table["option"].map(opened[y])
     decide(w, home, "3_alert_level", with_reference(table, alert["chosen"], None, losses, boot), alert)
@@ -555,8 +590,36 @@ def gate_tolerance(trials: pd.DataFrame, percentile: float) -> dict[str, float]:
     return {k: float(np.percentile(t[k], percentile, method="linear")) for k in (G1, G2)}
 
 
+def refuse_half_pairs(trials: pd.DataFrame) -> None:
+    """Both copies need their loss, or the gates are not held against each other on the same trials. The 90 days may be over
+    for both."""
+    new, old, *long = (np.isfinite(trials[c].to_numpy(dtype=float)) for c in ("new_loss", "old_loss", "new_long_loss", "old_long_loss"))
+    if (bad := ~(new & old) | (long[0] != long[1])).any():
+        first = trials.loc[bad, ["origin", "model", "group", "defect"]].iloc[0].astype(str)
+        raise SystemExit(f"{bad.sum()} trials have no complete pair of losses, e.g. {', '.join(first)}. Nothing was concluded")
+
+
+def whole_trials(trials: pd.DataFrame, i: Inputs, origins: pd.DatetimeIndex, year: int, damaged: bool) -> None:
+    """Every origin, model and defect of the protocol once, with both losses, and with the 90 days wherever the year has them."""
+    r, keys = i.review["part_II"], ["origin", "model", "group", "defect"]
+    wanted = {NORMAL: 1}
+    if damaged:
+        wanted |= {MODEL: len(r["model_defects"]["shift_percent"]) + r["model_defects"]["half_interval"], DATA: len(r["data_defects"]["factors"]), LIVE: r["live_defects"]["one_day_late"] + r["live_defects"]["missing_level"]}
+    t = trials.assign(origin=trials["origin"].astype(str))
+    days = {str(T.date()): T for T in origins}
+    if (t.groupby("group")["defect"].nunique().to_dict() != wanted or t.duplicated(keys).any() or len(t) != len(days) * len(i.specs) * sum(wanted.values())
+            or set(t["origin"]) != set(days) or set(t["model"]) != set(i.specs)):
+        raise SystemExit(f"{year}: not every trial of part II is there once. Nothing was concluded")
+    refuse_half_pairs(t)
+    last = pd.Timestamp(year_rules(i.review, year)["period"]["end"])
+    long = t["origin"].map({k: T + pd.Timedelta(days=r["long_score_days"] - 1) <= last for k, T in days.items()})
+    if (np.isfinite(t["new_long_loss"].to_numpy(dtype=float)) != long.to_numpy(dtype=bool)).any():
+        raise SystemExit(f"{year}: not every trial with {r['long_score_days']} days left has its loss. Nothing was concluded")
+
+
 def decided(trials: pd.DataFrame, tolerance: dict) -> pd.DataFrame:
     """Every trial under every gate: was the new copy stopped, and what the copy in use loses."""
+    refuse_half_pairs(trials)
     parts = []
     for gate in GATES:
         stopped = np.array([blocks(gate, row["invalid"], row, tolerance) for row in trials.to_dict("records")], dtype=bool)
@@ -627,6 +690,14 @@ def choose_gate(found: dict[tuple[str, str, str], str], order: list[str]) -> dic
     return {"chosen": chosen, "gates": reasons}
 
 
+def periods(origins: pd.DatetimeIndex, r: dict, cadence: int, last: str) -> dict[str, int]:
+    """How many origins share no day: the window before each, and after it the days that are really scored, which end at the
+    next refit. The 90 days are scored in full, at the origins that have them."""
+    back, long = max(r["window_days"], r["data_defects"]["days"]), r["long_score_days"]
+    return {"distinct_periods": distinct(origins, back, min(r["score_days"], cadence)),
+            f"distinct_periods_of_{long}_days": distinct(origins[origins + pd.Timedelta(days=long - 1) <= pd.Timestamp(last)], back, long)}
+
+
 def part_ii(w: Work, home: Path, before: dict) -> dict:
     i, review, cadence = w.inputs, w.inputs.review, before["I"]["cadence_days"]
     r, boot, trials = review["part_II"], review["bootstrap"], {}
@@ -634,6 +705,7 @@ def part_ii(w: Work, home: Path, before: dict) -> dict:
         damaged = year == r["test_year"]
         made = w.run(origin_file, [(home, i, w.study, year, T, cadence, damaged) for T in origin_days(review, year)])
         trials[year] = pd.concat(made, ignore_index=True)
+        whole_trials(trials[year], i, origin_days(review, year), year, damaged)
         w.book.replayed(f"refits of {year}", "II gate", {"year": year, "cadence_days": cadence, "damaged": damaged, **{k: json.dumps(v) for k, v in r.items()}}, {"trials": len(trials[year])}, {"trials.csv": trials[year].to_csv(index=False)})
         print(f"part II: the refits of {year} are done", flush=True)
     tolerance = gate_tolerance(trials[r["tolerance_year"]], r["tolerance_percentile"])
@@ -650,29 +722,36 @@ def part_ii(w: Work, home: Path, before: dict) -> dict:
     table = gate_evidence(d, r, boot)
     result = choose_gate(table.set_index(["gate", "group", "what"])["conclusion"].to_dict(), r["least_work_first"])
     origins = origin_days(review, r["test_year"])
-    result |= {"tolerance": tolerance, "deciding_comparisons": len(r["least_work_first"]) * 6, "origins": len(origins), "distinct_periods": distinct(origins, r["window_days"], r["score_days"]), "applies_to": f"scheduled refits of {r['test_year']} (and 2019); runs of {r['tolerance_year']} use G0"}
+    result |= {"tolerance": tolerance, "deciding_comparisons": len(r["least_work_first"]) * 6, "origins": len(origins), **periods(origins, r, cadence, year_rules(review, r["test_year"])["period"]["end"]), "applies_to": f"scheduled refits of {r['test_year']} (and 2019); runs of {r['tolerance_year']} use G0"}
     result |= {"days_stopped_by_the_check": {f"x{f:g}": int((stops["defect"] == f"x{f:g}").sum()) for f in r["data_defects"]["factors"]}, "notes": gate_notes(result)}
     decide(w, home, "gate_evidence", table, result)
     return {"gate": result, "deciding_comparisons": result["deciding_comparisons"]}
 
 
 # --- part IIIa ------------------------------------------------------------------------------------------------------
+def sums(demand: pd.Series, window: int) -> pd.DataFrame:
+    """Boundary -> total demand of the `window` days before it and of those from it on. Each is added up by itself, so whole
+    numbers give exact totals; a day without a number leaves none."""
+    total = np.lib.stride_tricks.sliding_window_view(demand.to_numpy(dtype=float), window).sum(axis=1)
+    t = pd.DataFrame({"before": total[:-window], "after": total[window:]}, demand.index[window : len(demand) - window + 1])
+    return t[(t["before"] > 0) & t["after"].notna()]
+
+
 def changes(demand: pd.Series, window: int) -> pd.Series:
     """Boundary -> mean demand of the `window` days from it on, over that of the `window` days before it."""
-    mean = demand.rolling(window).mean()  # a day without a number leaves no mean
-    before, after = mean.shift(1), mean.shift(-(window - 1))
-    return (after / before.where(before > 0)).dropna()
+    t = sums(demand, window)
+    return t["after"] / t["before"]
 
 
 def rises(demand: pd.Series, window: int, apart: int, least_percent: float) -> pd.Series:
-    """The largest rise, then the largest at least `apart` days from those taken, down to `least_percent`."""
-    left, taken = changes(demand, window), {}
-    left = left[left >= 1 + least_percent / 100]
+    """The largest rise, then the largest at least `apart` days from those taken, down to `least_percent`, which counts."""
+    t, taken = sums(demand, window), {}
+    left = (t["after"] / t["before"])[100 * t["after"] >= (100 + least_percent) * t["before"]]
     while len(left):
         day = left.idxmax()
         taken[day] = left[day]
         left = left[abs((left.index - day).days) >= apart]
-    return pd.Series(taken, dtype=float).sort_index()
+    return pd.Series(taken, dtype=float, index=None if taken else pd.DatetimeIndex([])).sort_index()
 
 
 def shuffled_rises(demand: pd.Series, window: int, week: int, times: int, seed: int) -> np.ndarray:
@@ -701,6 +780,9 @@ def rise_conclusion(same_forecasts: bool) -> str:
     return NO_DIFFERENCE if same_forecasts else NOT_ENOUGH
 
 
+RISE = ["rise", "percent", "start", "in_use", "whole_period", "days", "alert_open_the_night_before", "alert_opened", "days_until_alert", "switches", "switched_to", "pinball_b", "pinball_c", "same_forecasts"]
+
+
 def part_iiia(w: Work, home: Path, before: dict) -> dict:
     i, review, chosen, gate = w.inputs, w.inputs.review, before["I"], before["II"]["gate"]
     r, years, last = review["part_IIIa"], list(review["years"]), pd.Timestamp(review["part_IIIa"]["last_day"])
@@ -710,18 +792,18 @@ def part_iiia(w: Work, home: Path, before: dict) -> dict:
     ends = {y: str(min(last, max([pd.Timestamp(year_rules(review, y)["period"]["end"]), *(d + pd.Timedelta(days=r["watch_days"] - 1) for d in found.index if d.year == y)])).date()) for y in years}
     rows = []
     for y in years:
-        pool, start_day = pool_of(w, y, chosen["cadence_days"], gate, ends), year_rules(review, y)["period"]["start"]
+        pool, start_day = pool_of(w, y, chosen["cadence_days"], gate, ends, chosen["starting_model"]), year_rules(review, y)["period"]["start"]
         raw, seen = {m: f[i.q] for m, f in pool.items()}, next(iter(pool.values()))["y_true"]
         for m in pool:
             c, events = policy.replay(raw, seen, m, settings(review, chosen["alert_level"]), start_day)
             b, _ = policy.replay({m: raw[m]}, seen, m, settings(review, None), start_day)
             for d in (d for d in found.index if d.year == y):
                 rows.append({"rise": d.date(), "percent": 100 * (found[d] - 1), "start": m, "in_use": m == chosen["starting_model"], "whole_period": d + pd.Timedelta(days=r["watch_days"] - 1) <= last, **around(d, r["watch_days"], b, c, events, i.q)})
-    single = pd.DataFrame(rows).sort_values(["rise", "in_use"], ascending=[True, False], kind="stable")
+    single = pd.DataFrame(rows, columns=RISE).sort_values(["rise", "in_use"], ascending=[True, False], kind="stable")
     single["conclusion"] = [rise_conclusion(x) if whole else "chưa đủ ngày" for x, whole in zip(single["same_forecasts"], single["whole_period"])]
-    whole = single[single["whole_period"]]
+    whole = single[single["whole_period"].astype(bool)]
     luck = 100 * (shuffled_rises(demand, r["window_days"], r["week_days"], r["shuffles"], review["bootstrap"]["seed"]) - 1)
-    means = {name: {k: float(t[k].mean()) for k in ("pinball_b", "pinball_c")} for name, t in (("mean_of_all_starting_models", whole), ("starting_model_in_use", whole[whole["in_use"]]))}
+    means = {name: {k: float(t[k].mean()) if len(t) else None for k in ("pinball_b", "pinball_c")} for name, t in (("mean_of_all_starting_models", whole), ("starting_model_in_use", whole[whole["in_use"].astype(bool)]))}
     result = {"rises": len(found), "rises_with_every_day": int(whole["rise"].nunique()), "pinball_over_rises_with_every_day": means, "largest_rise_by_chance_percent": {"median": float(np.median(luck)), "95th percentile": float(np.percentile(luck, 95))},
               "chosen": NOT_ENOUGH, "note": "Reported only: seven real rises never support a clear conclusion alone.", "deciding_comparisons": 0, "runs_end": ends, "notes": gate_notes(gate)}
     decide(w, home, "rises", single, result)
@@ -771,7 +853,7 @@ def ladder(w: Work, chosen: dict, gate: dict) -> dict[int, dict[str, pd.DataFram
     for y in review["years"]:
         begins = year_rules(review, y)["period"]["start"]
         fixed = pd.concat([forecasts(w, [(y, start, never, part)])[y, start, never, part] for part in ("warm_up", "period")])
-        pool, raw = pool_of(w, y, chosen["cadence_days"], gate), {}
+        pool = pool_of(w, y, chosen["cadence_days"], gate, starting=start)
         raw = {m: f[i.q] for m, f in pool.items()}
         plain, adjusted, watching = settings(review, None, calibration_days=None), settings(review, None), settings(review, chosen["alert_level"])
         runs = {"S0": (fixed, None, plain), "S1": (fixed, None, plain), "S2": (fixed, None, adjusted), "S3": (pool[start], None, adjusted), "S4": (pool[start], raw, watching)}
@@ -788,9 +870,11 @@ def rung_evidence(shown: dict, review: dict, q: list) -> tuple[pd.DataFrame, dic
         for what, daily in series.items():
             years = {y: (daily(rungs[below]), daily(rungs[rung])) for y, rungs in view.items()}
             both = tuple(pooled({y: pair[k] for y, pair in years.items()}) for k in (0, 1))
+            equal = {y: same(rungs[below][q].to_numpy(), rungs[rung][q].to_numpy()) for y, rungs in view.items()}  # what was served, as in III.a
+            equal["both"] = all(equal.values())
             for when, (a, b) in {**years, "both": both}.items():
                 c = thresholds.compare(a, b, boot) if what == "pinball" else basis.nearer(a, b, (aim, aim), boot)
-                c = {**c, "conclusion": conclusion(c, same(a, b))}
+                c = {**c, "conclusion": conclusion(c, equal[when])}
                 found[rung, what, when] = c
                 rows.append({"rung": rung, "against": below, "what": what, "years": when, "value": b.mean(), "value_below": a.mean(), **c})
     return pd.DataFrame(rows), found
@@ -807,12 +891,23 @@ def fault_part(home: Path, *args, **options) -> None:
         run_faults(home, *args, **options)
 
 
+def case_worker(parent: int, out: str, *job) -> None:
+    """faults.cases_of in a process that can outlive its session, so it holds the folder of the cases itself. `parent`: the
+    process that started it. If that is gone, a new session may be at work already, and this one leaves."""
+    with only_session(Path(out)):
+        if os.getppid() != parent:
+            raise SystemExit("The session that started this worker has stopped. Nothing was run")
+        faults.cases_of(out, *job)
+
+
 def run_faults(home: Path, s: dict, identity: dict, day_of_month: int, own_process: bool = True) -> None:
     """S0, S1 and S2 through the real nightly loop, held against the replay; then the five data faults and the outage for S0
     and S1, with the machinery and the tables of tools/run_fault_study.py. Runs in a process of its own: MLflow goes by the
     address that was set last."""
-    nightly.check_source(s)
     clean, out = home / "clean", home / "faults"
+    with only_session(out):  # refused while a worker of an earlier session is still at work there
+        pass
+    nightly.check_source(s)
     for name in s["policies"]:
         nightly.run_policy(nightly.write_config(clean / "runs" / name, name, s), s)
     loops = {name: nightly.loop_results(clean / "runs" / name / "ops.yaml") for name in s["policies"]}
@@ -850,7 +945,7 @@ def run_faults(home: Path, s: dict, identity: dict, day_of_month: int, own_proce
             job = (str(out), str(clean), s, identity, name, str(day.date()))
             if own_process:
                 with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
-                    pool.submit(faults.cases_of, *job).result()
+                    pool.submit(case_worker, os.getpid(), *job).result()
             else:
                 faults.cases_of(*job)
     made = faults.tables(out, s, feed, identity, days)
@@ -918,11 +1013,37 @@ def alone(function, *args):
 
 # --- known results --------------------------------------------------------------------------------------------------
 def largest_difference(mine: pd.DataFrame, theirs: pd.DataFrame) -> float:
-    """Over the numeric columns of both, row by row. A number on one side only is infinitely far away."""
-    columns = [c for c in theirs.columns if c in mine.columns and pd.api.types.is_numeric_dtype(theirs[c]) and not pd.api.types.is_bool_dtype(theirs[c])]
-    a, b = mine[columns].astype(float).to_numpy(), theirs[columns].astype(float).to_numpy()
+    """Over all columns of mine, which must be there, row by row. A number on one side only is infinitely far away."""
+    if lost := [c for c in mine.columns if c not in theirs.columns]:
+        raise SystemExit(f"The known results do not have the columns {lost}")
+    def numbers(t):
+        try:
+            return t[list(mine.columns)].apply(pd.to_numeric).astype(float).to_numpy()
+        except (ValueError, TypeError) as problem:
+            bad = [c for c in mine.columns if pd.to_numeric(t[c], errors="coerce").isna().sum() > t[c].isna().sum()]
+            raise SystemExit(f"Not a number in the known results, columns {bad}: {problem}") from problem
+
+    a, b = numbers(mine), numbers(theirs)
+    if a.shape != b.shape:
+        return float(np.inf)
     gap = np.where(np.isnan(a) & np.isnan(b), 0.0, np.abs(a - b))
-    return float(np.inf if a.shape != b.shape or np.isnan(gap).any() else gap.max())
+    return float(np.inf if np.isnan(gap).any() else gap.max())
+
+
+def whole_reference(cadence: pd.DataFrame, alert: pd.DataFrame, models: list, r: dict) -> None:
+    """Every model at every cadence, and every starting model and their mean at every alert level, each once."""
+    wanted = {"3_cadence_trials.csv": (cadence, ["model", "window"], [(m, str(n)) for m in models for n in (*r["cadences"], r["no_refit"])]),
+              "4_alert.csv": (alert, ["option", "start"], [(o, m) for o in ("none", *map(str, r["alert_levels"])) for m in ("mean of all starting models", *models)])}
+    for name, (table, keys, rows) in wanted.items():
+        if sorted(table[keys].astype(str).itertuples(index=False, name=None)) != sorted(rows):
+            raise SystemExit(f"{name} has not the {len(rows)} expected rows, each once")
+
+
+def reference_of(folder: Path) -> dict:
+    """Which finished policy study the known results are held against, as it was sealed."""
+    if problem := nightly.broken_seal(folder):
+        raise SystemExit(f"The reference {folder} is not as it was when it finished ({problem})")
+    return {"folder": str(folder), "commit": read(folder / "study.yaml")["commit"], "seal_sha256": nightly.seal_digest(folder)}
 
 
 def part_known(w: Work, home: Path, reference: Path) -> dict:
@@ -934,7 +1055,8 @@ def part_known(w: Work, home: Path, reference: Path) -> dict:
     def held(what, difference, allowed, compared_numbers):
         rows.append({"what": what, "largest_difference": difference, "allowed": allowed, "numbers": compared_numbers, "agrees": difference <= allowed})
 
-    trials = pd.read_csv(study.OUT / "3_cadence_trials.csv")
+    trials, alert = (pd.read_csv(study.OUT / f"{name}.csv") for name in ("3_cadence_trials", "4_alert"))
+    whole_reference(trials, alert, list(i.specs), review["part_I"])
     made = forecasts(w, [(year, t.model, t.window, "period") for t in trials.itertuples()])
     loss = {key[1:3]: study.daily_loss(f, i.q) for key, f in made.items()}
     # As stage_cadence: the refit cadence with the lowest pinball of each model, and of equals the longest.
@@ -950,16 +1072,15 @@ def part_known(w: Work, home: Path, reference: Path) -> dict:
     mine = pd.DataFrame(mine)
     if left_out := [c for c in trials.columns if c.startswith(("best_", "vs_no_retrain_", "pinball")) and c not in mine.columns]:
         raise SystemExit(f"Columns of 3_cadence_trials.csv that were not made again: {left_out}")
-    theirs = trials[[c for c in mine.columns if c in trials.columns]]
-    held("3_cadence_trials.csv: scores, gains of the best cadence and over no refit, every model and cadence", largest_difference(mine, theirs), rounded, theirs.size)
+    held("3_cadence_trials.csv: scores, gains of the best cadence and over no refit, every model and cadence", largest_difference(mine, trials), rounded, mine.size)
 
-    pool = pool_of(w, year, now["cadence_days"])
-    replays, alert = replays_of(w, year, pool, start), pd.read_csv(study.OUT / "4_alert.csv")
+    pool = pool_of(w, year, now["cadence_days"], starting=start)
+    replays = replays_of(w, year, pool, start)
     old = {x: settings(review, x, shadow_days=k["alert_shadow_days"]) for x in (None, *review["part_I"]["alert_levels"])}
     mine = replays.options("known alert", old, boot)[0]
     same_rows = mine[["option", "start"]].astype(str).equals(alert[["option", "start"]].astype(str))
-    numbers = [c for c in alert.columns if pd.api.types.is_numeric_dtype(alert[c])]
-    held("4_alert.csv: every level, starting model and column", largest_difference(mine, alert[numbers]) if same_rows else np.inf, rounded, alert[numbers].size)
+    numbers = [c for c in mine.columns if c not in ("option", "start", "role", "run_id")]
+    held("4_alert.csv: every level, starting model and column", largest_difference(mine[numbers], alert) if same_rows else np.inf, rounded, mine[numbers].size)
 
     scores, never = pd.read_csv(reference / "daily_scores.csv", float_precision="round_trip"), review["part_I"]["no_refit"]
     fixed = pd.concat([forecasts(w, [(year, start, never, part)])[year, start, never, part] for part in ("warm_up", "period")])
@@ -970,7 +1091,7 @@ def part_known(w: Work, home: Path, reference: Path) -> dict:
         said = t["model"].tolist() == table["model"].tolist() and t["alert_open"].astype(bool).tolist() == table["alert_open"].tolist() and t.index.tolist() == [str(d.date()) for d in table.index]
         served = table[[*policy.SERVED, "y_true"]].set_axis([*i.q, "y_true"], axis=1)
         mine = table[[*nightly.SHOWN, "y_true"]].assign(pinball=study.daily_loss(served, i.q))
-        held(f"policy study, {name}: model, alert, six quantiles and pinball of every day", largest_difference(mine, t[mine.columns]) if said else np.inf, k["tolerance"], mine.size)
+        held(f"policy study, {name}: model, alert, six quantiles and pinball of every day", largest_difference(mine, t) if said else np.inf, k["tolerance"], mine.size)
     table = pd.DataFrame(rows)
     write(home / "known.csv", table.to_csv(index=False))
     print(table.to_string(index=False), flush=True)
@@ -996,6 +1117,17 @@ class ReviewBook(thresholds.ThresholdBook):
     def replayed(self, name: str, test: str, settings: dict, metrics: dict, files: dict) -> str:
         """The settings alone do not tell two years or two tests apart, and one key has one run."""
         return super().replayed(name, test, {**settings, "test": test, **({} if self.year is None else {"year": self.year})}, metrics, files)
+
+    def failed(self, name: str, test: str, settings: dict, why: str) -> None:
+        """A trial that could not be made, as one failed run."""
+        key = self._key(settings, test, NOT_THERE)
+        if self.client.search_runs([self.experiment_id], f"tags.trial_key = '{key}' and attributes.status = 'FAILED'", max_results=1):
+            return
+        self.mlflow.start_run(run_name=name, tags={**self.marks, "stage": self.stage, "test": test, "trial_key": key, "kind": "trial", "outcome": NOT_THERE, "why": why})
+        try:
+            self.mlflow.log_params({**{k: v for k, v in self.identity.items() if k != "features"}, **settings})
+        finally:
+            self.mlflow.end_run("FAILED")
 
     def _common(self):
         return {**super()._common(), "method_review.yaml": CONFIG.read_text(encoding="utf-8"), "method_review_protocol.md": PROTOCOL.read_text(encoding="utf-8")}
@@ -1045,17 +1177,25 @@ def sealed_result(w: Work, part: str) -> dict:
 def run_part(w: Work, part: str, reference: Path | None = None) -> dict:
     """One part after the parts before it. A finished one is only read."""
     home = w.out / part
+    held_against = {"reference": reference_of(reference.resolve())} if part == KNOWN else {}
     earlier = {p: sealed_result(w, p) for p in before(part)}
     if (home / nightly.SEAL).exists():
         print(f"Part {part} is finished. Nothing was run.")
-        return sealed_result(w, part)
+        result = sealed_result(w, part)
+        if {k: result.get(k) for k in held_against} != held_against:
+            raise SystemExit(f"{home} was checked against another reference ({result.get('reference')}): use a new folder")
+        return result
+    w.absent = {}
     home.mkdir(parents=True, exist_ok=True)
-    source = plain({"study": w.study, "made_from": {p: nightly.seal_digest(w.out / p) for p in earlier}})
+    source = plain({"study": w.study, "made_from": {p: nightly.seal_digest(w.out / p) for p in earlier}, **held_against})
     if any(p.name != "source.yaml.part" for p in home.iterdir()) and (not (home / "source.yaml").exists() or nightly.in_order(read(home / "source.yaml")) != nightly.in_order(source)):
         raise SystemExit(f"{home} holds a part that was begun from another commit, data, code or setting, or from other earlier results: use a new folder")
     write(home / "source.yaml", yaml.safe_dump(source, sort_keys=False, allow_unicode=True))
     made = part_known(w, home, reference) if part == KNOWN else {"I": part_i, "II": part_ii, "IIIa": part_iiia, "IV": part_iv}[part](w, home, earlier)
-    result = plain({**made, "part": part, **source, "start": w.start})
+    if held_against and reference_of(reference.resolve()) != held_against["reference"]:
+        raise SystemExit("The reference changed while it was used")
+    absent = [{"model": m, "year": y, "cadence_days": n, "value": NOT_THERE, "why": why} for (y, m, n), why in w.absent.items()]
+    result = plain({**made, "not_available": absent, "part": part, **source, "start": w.start})
     write(home / "result.yaml", yaml.safe_dump(result, sort_keys=False, allow_unicode=True))
     seal(home)
     return result

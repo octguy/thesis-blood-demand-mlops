@@ -243,7 +243,7 @@ class Book:
         return self
 
     def __init__(self):
-        self.names, self.files = [], {}
+        self.names, self.files, self.lost = [], {}, []
 
     def replayed(self, name, test, settings, metrics, files):
         self.names.append(name)
@@ -252,6 +252,10 @@ class Book:
 
     def decided(self, name, result, table):
         self.names.append(name)
+
+    def failed(self, name, test, settings, why):
+        if name not in self.lost:
+            self.lost.append(name)
 
 
 def specs():
@@ -745,6 +749,11 @@ def main(tmp_path, monkeypatch, inputs):
     for name in ("part_i", "part_ii", "part_iiia", "part_iv", "part_known"):
         monkeypatch.setattr(tool, name, lambda w, home, *a: {"chosen": home.name})
 
+    (tmp_path / "reference").mkdir()
+    (tmp_path / "reference" / "study.yaml").write_text("commit: 71f\n")
+    (tmp_path / "reference" / "daily_scores.csv").write_text("x")
+    tool.seal(tmp_path / "reference")
+
     def run(out, part, *more):
         more = [*more, "--reference", str(tmp_path / "reference")] if part == tool.KNOWN else more
         monkeypatch.setattr(sys, "argv", ["x", "--part", part, "--output", str(out), *more])
@@ -911,3 +920,193 @@ def test_a_folder_with_only_its_libraries_is_begun_and_a_claimed_one_is_gone_on_
         with pytest.raises(SystemExit, match="other library versions.*numpy"):
             main(out, part)
     assert nightly.ledger().read_bytes() == ledger and not (out / "IIIa").exists()
+
+
+# --- the recheck of 4fca452 -------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("column, value", [("old_loss", np.nan), ("new_loss", np.nan), ("old_loss", np.inf), ("old_long_loss", np.nan)])
+def test_astra_1_a_missing_loss_on_one_side_stops_part_ii(column, value):
+    trials = made_up_trials()
+    row = trials[(trials["group"] == tool.MODEL)].index[0]
+    trials.loc[row, column] = value
+    with pytest.raises(SystemExit, match="no complete pair of losses"):
+        tool.decided(trials, {"G1": 1.0, "G2": 1.2})
+
+
+def test_astra_1_every_expected_trial_must_be_there_once(inputs):
+    review = copy.deepcopy(REVIEW_SMALL)
+    T = tool.origin_days(review, 2018)
+    trials = pd.concat([tool.origin_trials(inputs, 2018, t, 90, True) for t in (T[0], T[-1])], ignore_index=True)
+    few = lambda t, days=(T[0], T[-1]): tool.whole_trials(t, inputs, pd.DatetimeIndex(days), 2018, True)  # noqa: E731
+    few(trials)
+    late = trials["origin"].astype(str) == str(T[-1].date())
+    for broken in (trials.iloc[1:], pd.concat([trials, trials.iloc[:1]]), trials[trials["model"] != "weekly"], trials[trials["defect"] != "x2"], trials[~late], pd.concat([trials.iloc[1:], trials.iloc[5:6]])):
+        with pytest.raises(SystemExit, match="not every trial"):
+            few(broken)
+    with pytest.raises(SystemExit, match="90 days"):  # both sides lost, where the days are there
+        few(trials.assign(old_long_loss=np.nan, new_long_loss=np.nan))
+
+
+def test_astra_1_a_day_without_a_loss_is_not_left_out_of_a_mean(inputs):
+    days = pd.date_range("2018-06-01", periods=5)
+    f = pd.DataFrame(50.0, days, Q)
+    f.iloc[2, 1] = np.nan
+    good = pd.DataFrame(50.0, days, Q)
+    assert np.isnan(tool.measures(good, good, f, good, inputs.demand, Q)["issued_pinball"])
+
+
+def test_astra_2_wrong_or_missing_reference_numbers_do_not_pass():
+    mine = pd.DataFrame({"a": [1.0, np.nan], "b": [3, 4]})
+    assert tool.largest_difference(mine, mine.copy()) == 0
+    assert tool.largest_difference(mine, mine.assign(a=["1.0", None])) == 0  # text that is a number is one
+    for theirs in (mine.assign(b=["3", "x"]), mine[["a"]]):
+        with pytest.raises(SystemExit, match="b"):
+            tool.largest_difference(mine, theirs)
+    assert tool.largest_difference(mine, mine.assign(b=["3", "5"])) == 1 and tool.largest_difference(mine, mine.iloc[:1]) == np.inf
+
+
+def test_astra_2_the_tables_of_the_reference_need_all_their_rows():
+    cadence, alert = (pd.read_csv(study.OUT / f"{n}.csv") for n in ("3_cadence_trials", "4_alert"))
+    models = list(cadence["model"].unique())
+    tool.whole_reference(cadence, alert, models, REVIEW["part_I"])
+    assert (len(cadence), len(alert)) == (42, 48)
+    for a, b in ((cadence.iloc[1:], alert), (cadence, alert.iloc[:-1]), (pd.concat([cadence.iloc[1:], cadence.iloc[1:2]]), alert), (cadence, pd.concat([alert.iloc[1:], alert.iloc[1:2]]))):
+        with pytest.raises(SystemExit, match="expected"):
+            tool.whole_reference(a, b, models, REVIEW["part_I"])
+
+
+def test_astra_2_the_sealed_check_belongs_to_one_reference(main, tmp_path):
+    out, reference = tmp_path / "k", tmp_path / "reference"
+    main(out, tool.KNOWN), main(out, tool.KNOWN)
+    said = tool.read(out / tool.KNOWN / "result.yaml")["reference"]
+    assert said == {"folder": str(reference), "commit": "71f", "seal_sha256": nightly.seal_digest(reference)}
+    (reference / "daily_scores.csv").write_text("other")
+    with pytest.raises(SystemExit, match="reference.*changed: 1"):
+        main(out, tool.KNOWN)
+    tool.seal(reference)
+    with pytest.raises(SystemExit, match="another reference"):
+        main(out, tool.KNOWN)
+
+
+def test_astra_3_a_silent_level_in_use_is_kept_without_standing():
+    data = by_year({7: (4,), 4: (4,)}, {7: (4,), 4: (4,)})
+    for allowed, said in (([4], tool.NOT_ENOUGH), ([], tool.NOT_ENOUGH), ([7], tool.STANDS), ([4, 7], tool.STANDS)):
+        made = tool.stands(7, data, **YEARS, allowed=allowed)[1]
+        assert (made["chosen"], made["verdict"]) == (7, said)
+    better = by_year({7: (4,), 4: (3.5,)}, {7: (4,), 4: (4.5,)})
+    assert tool.stands(7, better, **YEARS, allowed=[4])[1]["verdict"] == tool.NOT_ENOUGH
+    assert tool.stands(7, by_year({7: (4,), 4: (3.5,)}, {7: (4,), 4: (3.5,)}), **YEARS, allowed=[4])[1]["verdict"] == tool.REPLACED
+    note = tool.silent_levels([7, 8], [], kept=7)
+    assert "vẫn được giữ" in note[0] and "không được chọn" not in note[0] and "không được chọn" in note[1]
+
+
+def test_astra_4_a_model_without_a_warm_up_is_left_out_and_the_year_goes_on(inputs, tmp_path, monkeypatch):
+    real = nightly.forecast
+    monkeypatch.setattr(nightly, "forecast", lambda out, name, *a: (_ for _ in ()).throw(ValueError("too few rows")) if name.startswith("2017-weekly") and "warm_up" in name else real(out, name, *a))
+    w = work(tmp_path, inputs, Book(), 1)
+    gate = {"chosen": "G2", "tolerance": {"G1": 1.0, "G2": 1.0}}
+    assert list(tool.pool_of(w, 2017, 90, starting="strong")) == ["quantile_regression", "strong"]
+    assert list(tool.pool_of(w, 2018, 90, gate, starting="strong")) == list(inputs.specs)
+    assert len(w.book.lost) == 1 and "weekly" in w.book.lost[0] and "2017" in w.book.lost[0]
+    with pytest.raises(SystemExit, match="starting model weekly.*2017.*too few rows"):
+        tool.pool_of(w, 2017, 90, starting="weekly")
+    monkeypatch.setattr(tool, "part_i", lambda w, *a: {"chosen": list(tool.pool_of(w, 2017, 90, starting="strong"))})
+    said = tool.run_part(w, "I")["not_available"]
+    assert [(x["model"], x["year"], x["cadence_days"], x["value"]) for x in said] == [("weekly", 2017, 90, "không có")] and "too few rows" in said[0]["why"]
+
+
+def test_astra_4_the_parts_run_with_one_model_less(inputs, tmp_path, monkeypatch):
+    real = nightly.forecast
+    monkeypatch.setattr(nightly, "forecast", lambda out, name, *a: (_ for _ in ()).throw(ValueError("too few rows")) if name.startswith("2017-weekly") and "warm_up" in name else real(out, name, *a))
+    w = work(tmp_path, inputs, Book(), 1)
+    monkeypatch.setattr(tool, "part_ii", lambda *a: {"gate": {"chosen": "G0", "tolerance": {}}})
+    for part in ("I", "II", "IIIa"):
+        said = tool.run_part(w, part)
+        assert bool(said["not_available"]) == (part != "II")
+    rises = pd.read_csv(tmp_path / "IIIa" / "rises.csv")
+    assert "weekly" not in set(rises.loc[rises["rise"] < "2018", "start"]) and "weekly" in set(rises.loc[rises["rise"] >= "2018", "start"])
+
+
+def test_astra_4_the_failure_is_one_failed_run_in_mlflow(tmp_path, monkeypatch):
+    book, back = review_book(tmp_path, monkeypatch)
+    try:
+        for _ in range(2):
+            book.failed("weekly", "forecasts", {"model": "weekly", "year": 2017}, "too few rows")
+        runs = book.client.search_runs([book.experiment_id])
+        assert [(r.info.status, r.data.params["model"], r.data.tags["outcome"], r.data.tags["why"]) for r in runs] == [("FAILED", "weekly", "không có", "too few rows")]
+    finally:
+        back()
+
+
+def test_astra_5_part_iv_compares_the_served_quantiles():
+    table = lambda y: pd.DataFrame({"served_lower": 40.0, "served_median": 50.0, "served_upper": 60.0, "y_true": 50.0}, DAYS[y])  # noqa: E731
+    shown = {y: {rung: table(y) for rung in tool.RUNGS} for y in DAYS}
+    for y in DAYS:
+        shown[y]["S3"] = table(y).assign(served_lower=35.0, served_upper=55.0)  # the same loss and the same coverage
+    _, said = tool.rung_evidence(shown, REVIEW_SMALL, Q)
+    for what in ("pinball", "coverage"):
+        for when in (2017, 2018, "both"):
+            assert said["S2", what, when]["conclusion"] == tool.NO_DIFFERENCE and said["S3", what, when]["conclusion"] == tool.NOT_ENOUGH
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf])
+def test_astra_5_equality_needs_finite_numbers(bad):
+    for a, b in (([1.0, bad], [1.0, 2.0]), ([1.0, bad], [1.0, bad])):
+        with pytest.raises(ValueError, match="finite"):
+            tool.same(a, b)
+
+
+def test_astra_6_a_restart_waits_for_a_case_worker_that_is_still_at_work(tmp_path, monkeypatch):
+    out, seen = tmp_path / "faults", []
+
+    def cases_of(*job):
+        with pytest.raises(SystemExit, match="Another session"):  # a restart, while the worker lives on
+            tool.run_faults(tmp_path, {}, {}, 15)
+        seen.append(job)
+
+    monkeypatch.setattr(faults, "cases_of", cases_of)
+    monkeypatch.setattr(nightly, "check_source", lambda s: pytest.fail("the restart went on"))
+    tool.case_worker(tool.os.getppid(), str(out), "x")
+    assert seen == [(str(out), "x")]
+    with pytest.raises(SystemExit, match="session that started this worker"):  # it stopped before the worker began
+        tool.case_worker(-1, str(out), "x")
+    assert len(seen) == 1
+
+
+def test_astra_6_a_worker_of_a_session_that_lives_goes_on_to_its_cases(tmp_path):
+    from concurrent.futures import ProcessPoolExecutor
+    from multiprocessing import get_context
+
+    with ProcessPoolExecutor(1, mp_context=get_context("spawn")) as pool, pytest.raises(TypeError, match="cases_of"):  # it got as far as the call
+        pool.submit(tool.case_worker, tool.os.getpid(), str(tmp_path / "faults")).result()
+
+
+def test_astra_7_a_rise_of_exactly_ten_percent_counts():
+    days = pd.date_range("2017-01-01", periods=56)
+    for small, large in ((10, 11), (30, 33), (70, 77), (130, 143)):
+        y = pd.Series([small] * 28 + [large] * 28, days, dtype=float)
+        assert tool.rises(y, 28, 56, 10).index.tolist() == [days[28]]
+    # 1070 and then 1177, after days that leave a rounding error in a running mean
+    lead = [79, 64, 55, 38, 41, 22, 25, 21, 32, 76, 65, 83, 55, 62, 87, 71, 64, 58, 59, 85, 39, 77, 66, 20, 47, 80, 58, 22]
+    low = [50, 49, 53, 27, 23, 54, 20, 41, 23, 31, 39, 36, 36, 21, 20, 24, 20, 46, 41, 45, 30, 44, 50, 35, 38, 59, 52, 63]
+    y = pd.Series(lead + low + [42] * 24 + [43] + [42] * 3, pd.date_range("2017-01-01", periods=84), dtype=float)
+    assert sum(low) * 11 == y.iloc[56:].sum() * 10 and y.index[56] in tool.rises(y, 28, 1, 10).index
+    y = pd.Series([90, 110] * 14 + [100, 120] * 14, days, dtype=float)  # 2800 and 3080
+    y.iloc[-1] -= 1
+    assert tool.rises(y, 28, 56, 10).empty
+
+
+def test_astra_7_the_periods_use_the_days_that_are_really_scored():
+    origins = tool.origin_days(REVIEW, 2018)
+    assert tool.periods(origins, R2, 90, "2018-12-31") == {"distinct_periods": 6, "distinct_periods_of_90_days": 3}  # 36 origins over 245 days, 118 days each: days 0, 119 and 238
+    assert tool.periods(origins, R2, 7, "2018-12-31")["distinct_periods"] == tool.distinct(origins, 28, 7) == 9
+
+
+def test_astra_8_no_rise_is_an_empty_table_and_no_conclusion(inputs, tmp_path, monkeypatch):
+    before = {"I": {"starting_model": "strong", "cadence_days": 90, "alert_level": 4}, "II": {"gate": {"chosen": "G0", "tolerance": {}}}}
+    w = work(tmp_path, inputs, Book(), 1)
+    tool.part_iiia(w, tmp_path / "some", before)
+    monkeypatch.setattr(tool, "rises", lambda *a: pd.Series(dtype=float, index=pd.DatetimeIndex([])))
+    made = tool.part_iiia(w, tmp_path / "none", before)
+    some, none = (pd.read_csv(tmp_path / n / "rises.csv") for n in ("some", "none"))
+    assert len(some) and none.empty and list(none.columns) == list(some.columns)
+    assert made["chosen"] == tool.NOT_ENOUGH and made["rises"] == 0 and made["pinball_over_rises_with_every_day"]["starting_model_in_use"] == {"pinball_b": None, "pinball_c": None}
