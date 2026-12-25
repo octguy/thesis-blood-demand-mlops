@@ -51,9 +51,13 @@ Kết quả này không cho thấy MLOps làm dự báo chính xác hơn (Mục 
 
 ### 2.1. Trang dự báo hiển thị gì
 
-{{ảnh | trang dự báo, một ngày "Có thể tham khảo"}}
+![Trang dự báo ngày 18/10/2018](../figures/bao-cao-2026-12-26/trang-tham-khao.png)
 
-{{ảnh | trang dự báo, một ngày "Cần kiểm tra thêm"}}
+*Hình 1. Một ngày "Có thể tham khảo". Hình 1 và 2 là trang thật, chạy lại trên số liệu năm 2018 với cấu hình khuyên dùng (S1, Mục 3.4).*
+
+![Trang dự báo ngày 28/12/2018](../figures/bao-cao-2026-12-26/trang-can-kiem-tra.png)
+
+*Hình 2. Một ngày "Cần kiểm tra thêm": 7 trong 28 ngày gần nhất có nhu cầu cao hơn mức đã báo.*
 
 | Trên trang | Vì sao có |
 |---|---|
@@ -215,11 +219,17 @@ Mô hình hỏng lọt qua chủ yếu là loại lệch nhỏ 2,5% (527 trên 5
 
 ### 3.6. Kỹ sư xem ở đâu
 
-{{ảnh | MLflow: trang so sánh các mô hình hoặc chính sách}}
+![MLflow so bảy mô hình](../figures/bao-cao-2026-12-26/mlflow-so-mo-hinh.png)
 
-{{ảnh | MLflow: bản cũ và bản mới sau một lần huấn luyện lại}}
+*Hình 3. So bảy mô hình trên năm 2018: mức giảm pinball so với mốc (trái) và sai số trung bình (phải). Hình 3 và 4 chụp trên một bản sao dùng thử của MLflow; cách sắp xếp này chưa được đưa vào bản đang dùng.*
 
-{{ảnh | Grafana: trạng thái từng đêm, sai số, độ phủ, cảnh báo}}
+![MLflow so bản cũ và bản mới](../figures/bao-cao-2026-12-26/mlflow-huan-luyen-lai.png)
+
+*Hình 4. Bốn lần huấn luyện lại của năm 2018. Dưới 0 nghĩa là bản mới kém hơn bản cũ. Lần cuối chỉ có 5 ngày để so.*
+
+![Grafana](../figures/bao-cao-2026-12-26/grafana.png)
+
+*Hình 5. Màn hình giám sát của bản trình diễn. Bản này còn chạy quy tắc cũ, trên lần chạy năm 2019 ngày 23/12, nên các số và cảnh báo trong hình không phải kết quả của báo cáo này.*
 
 MLflow lưu từng lần thử, cùng tham số, dữ liệu và kết quả. Grafana cho xem hệ thống chạy từng đêm. Cảnh báo hiện chỉ có trên màn hình, chưa gửi thông báo cho ai.
 
@@ -311,7 +321,7 @@ Quy tắc khuyến nghị đã viết trước. Với kết quả 2018, nó cho:
 7. **Con người là giả định.** Lịch kiểm tra và tốc độ sửa lỗi chưa được quan sát ở bệnh viện nào.
 8. **Chưa có đánh giá của người dùng.** Mới có nhận xét của một điều dưỡng.
 9. **Phần vận hành còn thiếu:** chưa quay về được mô hình trước với B và C; cảnh báo chưa gửi đi; cổng chặn mới chỉ được thử với lỗi do nhóm tạo ra, và có thể giữ lại một bản mới đúng khi nhu cầu thật sự đổi nhanh.
-10. **Hệ thống trình diễn đang cài đặt vẫn chạy quy tắc cũ** về mô hình. Thiết kế mới đã chạy trong công cụ nghiên cứu. {{trạng thái | bản trình diễn | đã chuyển sang thiết kế mới hay chưa}}
+10. **Hệ thống trình diễn đang cài đặt vẫn chạy quy tắc cũ** về mô hình. Thiết kế mới đã chạy trong công cụ nghiên cứu. Đến ngày 26/12, bản trình diễn chưa chuyển sang thiết kế mới; riêng trang dự báo đã là trang mới.
 
 ## 7. Việc tiếp theo và câu hỏi cho giảng viên
 
