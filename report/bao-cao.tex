@@ -223,11 +223,11 @@ Hồi quy phân vị tuyến tính là mô hình khởi đầu của hệ thốn
 \begin{table}[H]\caption{Bảy loại mô hình và mốc so sánh}\label{tab:baymohinh}\small
 \begin{tabularx}{\linewidth}{@{}p{3.6cm} Y p{4.4cm}@{}}\toprule
 Mô hình & Cách hoạt động & Khoảng dự báo\\\midrule
-Hồi quy phân vị tuyến tính & Tổng có trọng số của các biến, học trực tiếp từng phân vị \cite{koenker1978} & Học riêng ba phân vị\\
+Hồi quy phân vị tuyến tính & Mô hình tuyến tính ước lượng thẳng các phân vị \cite{koenker1978}. Ở đây mỗi phân vị có một bộ hệ số & Học riêng ba phân vị\\
 Ridge & Hồi quy tuyến tính, phạt bình phương của hệ số \cite{hoerl1970} & Phân vị phần dư\\
 Lasso & Hồi quy tuyến tính, phạt giá trị tuyệt đối của hệ số \cite{sklinear} & Phân vị phần dư\\
 ElasticNet & Kết hợp hai cách phạt trên \cite{sklinear} & Phân vị phần dư\\
-HistGBDT & Nhiều cây quyết định nhỏ, cây sau sửa sai số của các cây trước & Học riêng ba phân vị\\
+HistGBDT & Cộng nhiều cây quyết định; mỗi cây mới được thêm để giảm hàm mất mát của các cây trước \cite{skensemble} & Học riêng ba phân vị\\
 LightGBM & Cùng nguyên lý, cách dựng cây khác \cite{lightgbm} & Học riêng ba phân vị\\
 XGBoost & Cùng nguyên lý, cách dựng cây khác \cite{xgboost} & Học riêng ba phân vị\\\midrule
 Trung bình 7 ngày & Không học gì từ biến đầu vào. Dùng làm mốc & Phân vị phần dư\\\bottomrule
@@ -236,10 +236,10 @@ Ridge, Lasso, ElasticNet và trung bình 7 ngày chỉ cho một số dự báo.
 \begin{equation}
 \hat q_{\tau}(x)=\hat y(x)+Q_\tau(R).
 \end{equation}
-Cách này cho mọi ngày cùng một độ rộng khoảng. Phần dư lấy trên chính dữ liệu học thường nhỏ hơn sai số của dự báo thật \cite{fpp3}, nên khoảng có thể hẹp hơn mức cần. Hồi quy phân vị và ba mô hình cây không dùng cách này.
+Cách này cho mọi ngày cùng một độ rộng khoảng. Phần dư lấy trên chính dữ liệu học thường nhỏ hơn sai số của dự báo thật \cite{fpp3}. Nhóm suy ra rằng khoảng dựng từ phần dư có thể hẹp hơn mức cần. Hồi quy phân vị và ba mô hình cây không dùng cách này.
 
 \subsection{Dự báo phần lệch so với mức nền}\label{sec:mucnen}
-Nhu cầu trung bình của bộ dữ liệu tăng qua từng năm. Dự báo của cây quyết định là hằng số trên từng vùng, nên cây không đi ra ngoài các mức đã thấy khi học \cite{sktree}. Để cả bảy mô hình theo được mức mới, hệ thống không dự báo thẳng nhu cầu mà dự báo phần lệch so với \emph{mức nền}. Mức nền $m_t$ là trung bình nhu cầu của 90 ngày trước ngày $t$. Mô hình học $d_t=y_t-m_t$, sau đó cộng mức nền trở lại:
+Nhu cầu trung bình của bộ dữ liệu tăng qua từng năm. Dự báo của cây quyết định là hằng số trên từng vùng, nên cây ngoại suy kém \cite{sktree}. Để cả bảy mô hình theo được mức mới, hệ thống không dự báo thẳng nhu cầu mà dự báo phần lệch so với \emph{mức nền}. Mức nền $m_t$ là trung bình nhu cầu của 90 ngày trước ngày $t$. Mô hình học $d_t=y_t-m_t$, sau đó cộng mức nền trở lại:
 \begin{equation}
 \hat q_{\tau,t}=\max\bigl(0,\ m_t+\hat d_{\tau,t}\bigr).
 \end{equation}
@@ -281,7 +281,7 @@ Hai phương án được so trên cùng các ngày, nên đại lượng cần 
 
 Các ngày liền nhau có thể phụ thuộc nhau, nên rút từng ngày riêng lẻ sẽ phá vỡ cấu trúc này. Künsch đề xuất rút từng khối quan sát liên tiếp cho chuỗi dừng \cite{kunsch1989}. Khóa luận dùng các khối \so{nc/khoi} ngày, được phép chồng lên nhau và không nối cuối năm với đầu năm. Mỗi khoảng tin cậy dùng \so{nc/mau} lần rút với hạt giống ngẫu nhiên \so{nc/hat}. Phân vị 2.5\% và 97.5\% của các trung bình là khoảng tin cậy 95\%. Khối 7 và 28 ngày được báo kèm.
 
-MacKinnon viết rằng 9\,999 lần rút không phải là quá nhiều khi chi phí tính toán không đáng lo, trong bối cảnh tính giá trị P \cite{mackinnon2007}. Cùng tài liệu nhận xét rằng cách rút theo khối nhìn chung không cho kết quả tốt lắm khi mẫu nhỏ. Vì vậy các khoảng tin cậy trong báo cáo chỉ là ước lượng gần đúng.
+MacKinnon viết rằng 9\,999 lần rút không phải là quá nhiều khi chi phí tính toán không đáng lo, trong bối cảnh tính giá trị P \cite{mackinnon2007}. Cùng tài liệu nhận xét rằng với một mẫu có hạn, các phương pháp rút theo khối nhìn chung không tốt lắm, và thường cần mẫu khá lớn mới chọn được độ dài khối phù hợp. Vì vậy các khoảng tin cậy trong báo cáo chỉ là ước lượng gần đúng.
 
 Từ đây, ``tốt hơn rõ'' nghĩa là cả khoảng tin cậy nằm về phía tốt hơn. ``Kém rõ'' là ngược lại. Khi khoảng chứa 0, báo cáo viết ``chưa phân biệt''. Chưa phân biệt được không chứng minh hai phương án bằng nhau.
 
@@ -856,7 +856,7 @@ Phép thử này cho biết hệ thống xử lý được loại lỗi nào. N�
 \section{Giới hạn của kết quả năm 2018}\label{sec:gioihan2018}
 \begin{itemize}
 \item \textbf{Một chuỗi số liệu.} Dữ liệu là của một bệnh viện. Kết quả không suy ra được cho nơi khác.
-\item \textbf{Mỗi quyết định dựa trên một năm.} Nên có nhiều giai đoạn kiểm tra thay vì một \cite{tashman2000}, nhưng bốn năm dữ liệu không đủ cho việc đó.
+\item \textbf{Mỗi quyết định dựa trên một năm.} Tashman khuyên dùng nhiều giai đoạn kiểm tra khi đánh giá một chuỗi, nhưng cách này cần chuỗi dài \cite{tashman2000}. Theo nhóm, bốn năm dữ liệu là chưa đủ.
 \item \textbf{Năm 2018 vừa để chọn vừa để báo cáo.} Mô hình khởi đầu, nhịp và các ngưỡng đều được chọn trên chính năm này.
 \item \textbf{So nhiều lần.} \so{nc/phep-so/tong} phép so bổ sung không được hiệu chỉnh cho số lượng.
 \item \textbf{Cảnh báo ít dữ liệu.} Căn cứ của mức cảnh báo và của cửa sổ so mô hình là một sự kiện.
@@ -1071,6 +1071,7 @@ Tái lập được lịch sử chỉ cho biết các con số đúng với quy 
 \bibitem{kreuzberger2023} D. Kreuzberger, N. Kühl, S. Hirschl, ``Machine learning operations (MLOps): Overview, definition, and architecture,'' \textit{IEEE Access}, vol. 11, pp. 31866--31879, 2023. doi: \url{10.1109/ACCESS.2023.3262138}.
 \bibitem{breck2017} E. Breck, S. Cai, E. Nielsen, M. Salib, D. Sculley, ``The ML test score: A rubric for ML production readiness and technical debt reduction,'' IEEE Big Data, pp. 1123--1132, 2017. doi: \url{10.1109/BigData.2017.8258038}.
 \bibitem{sklinear} scikit-learn, ``Linear models,'' tài liệu chính thức. \url{https://scikit-learn.org/stable/modules/linear_model.html}.
+\bibitem{skensemble} scikit-learn, ``Ensembles: Gradient boosting, random forests, bagging, voting, stacking,'' tài liệu chính thức, mục 1.11.1. \url{https://scikit-learn.org/stable/modules/ensemble.html}.
 \bibitem{sktree} scikit-learn, ``Decision trees,'' tài liệu chính thức. \url{https://scikit-learn.org/stable/modules/tree.html}.
 \bibitem{skpitfall} scikit-learn, ``Common pitfalls and recommended practices,'' tài liệu chính thức. \url{https://scikit-learn.org/stable/common_pitfalls.html}.
 \bibitem{mlflowtracking} MLflow, ``MLflow Tracking,'' tài liệu chính thức. \url{https://mlflow.org/docs/latest/ml/tracking/}.

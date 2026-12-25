@@ -65,29 +65,31 @@ Số nguồn: 44. Số thứ tự trùng với số trong báo cáo hiện tại
 | 43 | `streamlit` | https://docs.streamlit.io/get-started/fundamentals/main-concepts | Trang tài liệu | Ứng dụng viết bằng tệp Python; chạy lại khi người dùng tương tác. | Trang web viết bằng Streamlit, một thư viện dựng ứng dụng tương tác từ tệp Python. |
 | 44 | `dvc` | https://doc.dvc.org/user-guide/project-structure/dvc-files | Trang tài liệu | Tệp .dvc nhỏ, chứa mã băm và đường dẫn, đưa vào Git thay cho dữ liệu. | Git chỉ giữ tệp con trỏ DVC: một tệp nhỏ ghi mã băm và đường dẫn, còn dữ liệu nằm ở kho riêng. |
 
-## Câu mới hoặc đổi nghĩa, chờ kiểm tra, 25/12/2026
+## Câu mới hoặc đổi nghĩa, đã kiểm tra 25/12/2026
 
-Chương 2 đến 5 và phụ lục được viết lại. Các câu dưới đây mới, hoặc dùng nguồn cũ cho ý khác. Người kiểm tra độc lập cần mở nguồn và so từng câu. `sktss` không còn được dẫn và `mackinnon2007` được thêm, nên số thứ tự ở các bảng khác không còn trùng với số trong báo cáo.
+Chương 2 đến 5 và phụ lục được viết lại. Các câu dưới đây mới, hoặc dùng nguồn cũ cho ý khác. Gemini 4 Neon XHigh mở từng nguồn, mỗi lần một nguồn, và so từng câu ngày 25/12/2026. Bảng ghi câu **trước** khi sửa. `sktss` không còn được dẫn và `mackinnon2007` được thêm, nên số thứ tự ở các bảng khác không còn trùng với số trong báo cáo.
 
-| Câu trong báo cáo | Khóa | Bằng chứng đã ghi ở đâu |
-|---|---|---|
-| MacKinnon viết rằng 9 999 lần rút không phải là quá nhiều khi chi phí tính toán không đáng lo, trong bối cảnh tính giá trị P. | `mackinnon2007` | `docs/can-cu-tai-lieu.md`, tr. 5 |
-| Cùng tài liệu nhận xét rằng cách rút theo khối nhìn chung không cho kết quả tốt lắm khi mẫu nhỏ. (câu liền sau, không lặp khóa) | `mackinnon2007` | `docs/can-cu-tai-lieu.md`, tr. 19–20 |
-| Tashman cũng mô tả cách chia dữ liệu thành ba phần: học, chọn phương pháp và kiểm tra. Ông lưu ý rằng xem trước phần kiểm tra trong khi chọn phương pháp sẽ làm hỏng phép đánh giá. | `tashman2000` | `docs/can-cu-tai-lieu.md`, tr. 6 và tr. 2 |
-| Nên có nhiều giai đoạn kiểm tra thay vì một, nhưng bốn năm dữ liệu không đủ cho việc đó. (vế sau là nhận xét của nhóm) | `tashman2000` | `docs/can-cu-tai-lieu.md`, tr. 5 |
-| Nghiên cứu về tiểu cầu ở Canada cũng so các nhịp 1, 7, 30 và 90 ngày, và nhận xét rằng nhìn chung các mô hình được lợi khi huấn luyện lại thường xuyên hơn. | `motamedi2024` | `docs/can-cu-tai-lieu.md`, tr. 11 và tr. 23–25 |
-| Điểm khác là khóa luận giữ một mô hình phục vụ, và chỉ so lại các mô hình khi có cảnh báo. (so với hệ thống tự chọn phương pháp của Turkulainen) | `turkulainen2022` | Bảng trên, dòng 3 |
-| Phần dư lấy trên chính dữ liệu học thường nhỏ hơn sai số của dự báo thật, nên khoảng có thể hẹp hơn mức cần. (vế sau là suy luận của nhóm) | `fpp3` | Bảng trên, dòng 10 |
-| Dự báo của cây quyết định là hằng số trên từng vùng, nên cây không đi ra ngoài các mức đã thấy khi học. | `sktree` | Bảng trên, dòng 30 |
-| Các biến được chuẩn hóa trước, và phép chuẩn hóa chỉ học từ dữ liệu huấn luyện để không làm rò rỉ dữ liệu. (trước đây nói về Ridge) | `skpitfall` | Bảng trên, dòng 32 |
-| Hồi quy phân vị tuyến tính: tổng có trọng số của các biến, học trực tiếp từng phân vị. | `koenker1978` | Bảng trên, dòng 6; chỉ đọc tóm tắt |
-| Ridge: hồi quy tuyến tính, phạt bình phương của hệ số. | `hoerl1970` | Bảng trên, dòng 9 |
-| Lasso: phạt giá trị tuyệt đối của hệ số. ElasticNet: kết hợp hai cách phạt. | `sklinear` | Bảng trên, dòng 29, **mới chỉ ghi phần Ridge**; cần mở lại trang để xem phần Lasso và ElasticNet |
-| LightGBM, XGBoost: cùng nguyên lý, cách dựng cây khác. | `lightgbm`, `xgboost` | Bảng trên, dòng 21 và 22, **chỉ đọc để xác nhận tên**; vế "cách dựng cây khác" cần được kiểm tra |
-| Gibbs và Candès đề xuất phương pháp thích nghi, trong đó mức α được cập nhật theo từng lần trúng hay trượt, để giữ độ phủ dài hạn khi phân phối thay đổi. | `gibbs2021` | Bảng trên, dòng 14 |
-| Künsch đề xuất rút từng khối quan sát liên tiếp cho chuỗi dừng. | `kunsch1989` | Bảng trên, dòng 19; chỉ đọc tóm tắt |
-| Giao dịch hoặc được ghi trọn vẹn hoặc không ghi gì, kể cả khi chương trình hay máy dừng giữa chừng. | `sqlite` | Bảng trên, dòng 39 |
-| Trang dự báo viết bằng Streamlit, một thư viện dựng ứng dụng tương tác từ tệp Python. | `streamlit` | Bảng trên, dòng 43 |
+| Câu trong báo cáo | Khóa | Bằng chứng đã ghi ở đâu | Kết quả |
+|---|---|---|---|
+| MacKinnon viết rằng 9 999 lần rút không phải là quá nhiều khi chi phí tính toán không đáng lo, trong bối cảnh tính giá trị P. | `mackinnon2007` | `docs/can-cu-tai-lieu.md`, tr. 5 | Đúng nguồn (tr. 5) |
+| Cùng tài liệu nhận xét rằng cách rút theo khối nhìn chung không cho kết quả tốt lắm khi mẫu nhỏ. (câu liền sau, không lặp khóa) | `mackinnon2007` | `docs/can-cu-tai-lieu.md`, tr. 19–20 | **Đã sửa:** nguồn viết về mẫu hữu hạn và độ dài khối, ở tr. 20, không viết "khi mẫu nhỏ" |
+| Tashman cũng mô tả cách chia dữ liệu thành ba phần: học, chọn phương pháp và kiểm tra. Ông lưu ý rằng xem trước phần kiểm tra trong khi chọn phương pháp sẽ làm hỏng phép đánh giá. | `tashman2000` | `docs/can-cu-tai-lieu.md`, tr. 6 và tr. 2 | Đúng nguồn |
+| Nên có nhiều giai đoạn kiểm tra thay vì một, nhưng bốn năm dữ liệu không đủ cho việc đó. (vế sau là nhận xét của nhóm) | `tashman2000` | `docs/can-cu-tai-lieu.md`, tr. 5 | **Đã sửa:** tách nhận xét về bốn năm dữ liệu ra khỏi trích dẫn, thêm điều kiện chuỗi dài |
+| Nghiên cứu về tiểu cầu ở Canada cũng so các nhịp 1, 7, 30 và 90 ngày, và nhận xét rằng nhìn chung các mô hình được lợi khi huấn luyện lại thường xuyên hơn. | `motamedi2024` | `docs/can-cu-tai-lieu.md`, tr. 11 và tr. 23–25 | Đúng nguồn (tr. 11, 24–25) |
+| Điểm khác là khóa luận giữ một mô hình phục vụ, và chỉ so lại các mô hình khi có cảnh báo. (so với hệ thống tự chọn phương pháp của Turkulainen) | `turkulainen2022` | Bảng trên, dòng 3 | Đúng nguồn |
+| Phần dư lấy trên chính dữ liệu học thường nhỏ hơn sai số của dự báo thật, nên khoảng có thể hẹp hơn mức cần. (vế sau là suy luận của nhóm) | `fpp3` | Bảng trên, dòng 10 | **Đã sửa:** tách suy luận của nhóm về độ rộng khoảng ra khỏi trích dẫn |
+| Dự báo của cây quyết định là hằng số trên từng vùng, nên cây không đi ra ngoài các mức đã thấy khi học. | `sktree` | Bảng trên, dòng 30 | **Đã sửa:** nguồn chỉ nói cây ngoại suy kém |
+| Các biến được chuẩn hóa trước, và phép chuẩn hóa chỉ học từ dữ liệu huấn luyện để không làm rò rỉ dữ liệu. (trước đây nói về Ridge) | `skpitfall` | Bảng trên, dòng 32 | Đúng nguồn |
+| Hồi quy phân vị tuyến tính: tổng có trọng số của các biến, học trực tiếp từng phân vị. | `koenker1978` | Bảng trên, dòng 6; chỉ đọc tóm tắt | **Đã sửa:** theo tóm tắt; ý về bộ hệ số riêng là mô tả của nhóm |
+| Ridge: hồi quy tuyến tính, phạt bình phương của hệ số. | `hoerl1970` | Bảng trên, dòng 9 | Đúng nguồn |
+| Lasso: phạt giá trị tuyệt đối của hệ số. ElasticNet: kết hợp hai cách phạt. | `sklinear` | Bảng trên, dòng 29, **mới chỉ ghi phần Ridge**; cần mở lại trang để xem phần Lasso và ElasticNet | Đúng nguồn (mục 1.1.3 và 1.1.5) |
+| LightGBM, XGBoost: cùng nguyên lý, cách dựng cây khác. | `lightgbm`, `xgboost` | Bảng trên, dòng 21 và 22, **chỉ đọc để xác nhận tên**; vế "cách dựng cây khác" cần được kiểm tra | Đúng nguồn: LightGBM dựng cây theo lá, XGBoost mô tả cách tìm điểm chia riêng |
+| Gibbs và Candès đề xuất phương pháp thích nghi, trong đó mức α được cập nhật theo từng lần trúng hay trượt, để giữ độ phủ dài hạn khi phân phối thay đổi. | `gibbs2021` | Bảng trên, dòng 14 | Đúng nguồn |
+| Künsch đề xuất rút từng khối quan sát liên tiếp cho chuỗi dừng. | `kunsch1989` | Bảng trên, dòng 19; chỉ đọc tóm tắt | Đúng nguồn (tóm tắt) |
+| Giao dịch hoặc được ghi trọn vẹn hoặc không ghi gì, kể cả khi chương trình hay máy dừng giữa chừng. | `sqlite` | Bảng trên, dòng 39 | Đúng nguồn |
+| Trang dự báo viết bằng Streamlit, một thư viện dựng ứng dụng tương tác từ tệp Python. | `streamlit` | Bảng trên, dòng 43 | Đúng nguồn |
+
+Thêm nguồn `skensemble` (https://scikit-learn.org/stable/modules/ensemble.html, mục 1.11.1.1 và 1.11.1.2.3) cho câu về HistGBDT: cộng nhiều cây, mỗi cây mới được khớp để giảm hàm mất mát khi đã có các cây trước.
 
 ## Nguồn mới, chưa có trong báo cáo
 
