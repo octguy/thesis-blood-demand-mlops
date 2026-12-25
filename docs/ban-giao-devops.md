@@ -139,7 +139,7 @@ flowchart TB
   - Script `./demo` quản lý 2 project Compose tách biệt trên cùng máy: `bloodcast-demo` (cổng gốc hoặc `+10000`) và `bloodcast-staging` (cổng `+20000` hoặc `+30000`, chạy `configs/public/ops_zenodo_rehearsal2018.yaml`).
 - **Yêu cầu cho DevOps:** Môi trường Production thực tế **CHỈ** triển khai từ `docker-compose.yml` (hoặc manifest tương đương) với `OPS_MODE=live`, tuyệt đối **không** gắn `docker-compose.demo.yml` hay `compose.presenter.yml`.
 - **Ngoại lệ, dữ liệu Zenodo:** không dùng `OPS_MODE=live` với các cấu hình `ops_zenodo_*`. Dữ liệu hết ngày 31/12/2019 nên bản live chạy bù cả năm rồi lỗi từ đêm 02/01/2020. Bản demo trên AWS cũng chạy `replay`.
-- **Hướng AWS: Amazon ECS, chưa triển khai.** Kế hoạch và các quyết định còn mở: [ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md). `docker-compose.aws.yml` và [infra/aws](../infra/aws/README.md) là bản nháp cho một máy EC2 chạy Compose, không phải ECS; không dùng để triển khai.
+- **Hướng AWS: Amazon ECS, chưa triển khai.** Kế hoạch và các quyết định còn mở: [ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md). Mã ECS ở [infra/ecs](../infra/ecs/README.md). `docker-compose.aws.yml` và [infra/aws](../infra/aws/README.md) là bản nháp cho một máy EC2 chạy Compose, không phải ECS; không dùng để triển khai.
 
 ---
 

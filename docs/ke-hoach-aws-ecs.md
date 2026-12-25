@@ -2,7 +2,7 @@
 
 **Trạng thái (25/12/2026): đã chọn ECS, chưa triển khai.** Bản nháp Terraform cho phương án A nằm ở [infra/ecs](../infra/ecs/README.md): mới kiểm tra offline, chưa `plan`, chưa `apply`. Mã Terraform ở [infra/aws](../infra/aws/README.md) là bản nháp cho **một máy EC2 chạy Docker Compose**: không đúng hướng này, không `apply`.
 
-Mới chốt một điều: dùng ECS. Launch type, nơi lưu trạng thái, cách truy cập, registry và đường ra internet **còn mở** (mục [Quyết định còn mở](#quyết-định-còn-mở)); phần nào ghi "đề xuất" là chưa được duyệt.
+Mới chốt một điều: dùng ECS. Các lựa chọn còn lại nằm ở [Quyết định còn mở](#quyết-định-còn-mở); phần nào ghi "đề xuất" là chưa được duyệt. Thứ tự làm: [Lộ trình](#lộ-trình).
 
 | Thuật ngữ | Nghĩa |
 |---|---|
@@ -12,7 +12,7 @@ Mới chốt một điều: dùng ECS. Launch type, nơi lưu trạng thái, cá
 | Launch type | Nơi task chạy: Fargate (AWS lo máy chủ) hoặc EC2 (mình có máy trong cluster) |
 | Task role / Execution role | Quyền của ứng dụng trong container / quyền để ECS kéo image, đọc secret, ghi log |
 
-"ECS trên EC2" vẫn là ECS: ECS điều phối container trên máy EC2 thuộc cluster. Bản nháp hiện có không dùng ECS ở bất kỳ phần nào.
+"ECS trên EC2" vẫn là ECS: ECS điều phối container trên máy EC2 thuộc cluster. Bản nháp cũ ở `infra/aws` không dùng ECS ở bất kỳ phần nào.
 
 ## Phạm vi
 
@@ -98,26 +98,61 @@ Như vậy, giữ GHCR đồng nghĩa với cần IP công khai hoặc NAT.
 - Registry: giữ GHCR hay chuyển sang ECR (kéo theo quyết định 3).
 - Nơi giữ log và bản sao lưu.
 - Loại gói, credit của tài khoản, ngày demo và ngày xóa.
-- Có đưa Prometheus và `mlflow-dev` lên không.
-- Triển khai bằng tay hay qua GitHub Actions với OIDC.
+- Ai duyệt `apply`, ai giữ quyền vận hành.
 
-## Việc phải làm trước khi triển khai được
+Đã chốt (25/12/2026): lần đầu triển khai bằng tay; CD qua GitHub Actions chỉ tích hợp sau khi bản trên AWS đã chạy và đạt kiểm chứng.
 
-| Hiện trạng | Việc cần làm cho ECS |
+## Lộ trình
+
+Lộ trình theo phương án A. Mỗi giai đoạn chỉ bắt đầu khi điều kiện vào đã đủ. Lệnh cụ thể nằm ở [infra/ecs/README.md](../infra/ecs/README.md); ở đây chỉ có thứ tự và điều kiện.
+
+| # | Giai đoạn | Điều kiện vào | Làm gì | Xong khi |
+|---|---|---|---|---|
+| 0 | Chốt quyết định | | Trả lời các câu ở [Quyết định còn mở](#quyết-định-còn-mở); xem gói và credit trong Billing | Có người duyệt, ngày demo, ngày xóa |
+| 1 | Đưa mã ECS lên `main` | CI của `main` xanh | Mở PR cho phần ECS (không kèm CD), đóng PR #12; bật bảo vệ `main` nếu gói GitHub cho phép | PR được merge, CI trên `main` xanh |
+| 2 | Image | Giai đoạn 1; đăng nhập được GHCR và ECR | Lấy digest trong `release-app-<sha>`, chép sang ECR, so digest | Digest trên ECR trùng digest CI đã duyệt |
+| 3 | Hạ tầng, **chưa chạy ứng dụng** | Giai đoạn 0 và 2; có `session-manager-plugin`; `service_enabled = false` | `terraform plan`, duyệt, `apply`; bấm xác nhận email SNS; đưa gói phát hành lên S3; `bloodcast-host install` | Plan đúng 29 tạo mới, 0 sửa, 0 xóa; máy vào cluster; SSM mở được |
+| 4 | Diễn tập 2018 | Giai đoạn 3 | Bật service, làm đủ [KIEM-CHUNG.md](../infra/ecs/KIEM-CHUNG.md) | `verify.py judge` trả mã 0 và xong phần kiểm tra tay |
+| 5 | Chạy 2019 | Giai đoạn 4; đã sao lưu | `run = "prod2019"`, `apply`, chờ khoảng 6 giờ | `flows submit verify` trả mã 0; `restore-check` đạt |
+| 6 | Demo, rồi tắt hoặc xóa | Giai đoạn 5 | Mở cổng cho người xem; sau demo tải bản sao lưu về, tắt máy hoặc `destroy` | Không còn tài nguyên tính tiền ngoài dự định |
+| 7 | CD | Giai đoạn 5 đã ổn định | Tích hợp pipeline triển khai từ nhánh riêng, thử trước khi dùng | Một lượt xem trước và một lượt triển khai thành công |
+
+CD đứng cuối có chủ ý: pipeline chỉ cập nhật một service **đã chạy tốt**, nên không che được lỗi của lần dựng đầu tiên.
+
+### Quay lại khi có lỗi
+
+| Lỗi ở | Làm gì | Mất gì |
+|---|---|---|
+| 1–2 | Chưa có gì trên AWS ngoài image. Sửa bằng PR mới | Không |
+| 3 | `terraform destroy` rồi làm lại. Kho chưa có dữ liệu | Vài chục cent |
+| 4 | Đặt `service_enabled = false`, sửa, làm lại phần bị ảnh hưởng. Kho 2018 tách khỏi kho 2019 | Khoảng 0,8 USD mỗi lần diễn tập lại |
+| 5, bản mới lỗi | `quiesce`, sao lưu, đổi `release` và `app_digest` về bản cũ rồi `apply`. Nếu bản mới đã đổi cấu trúc kho MLflow hoặc Prefect: `restore` bản sao lưu trước khi đổi | Vài phút gián đoạn; phần dữ liệu sau bản sao lưu nếu phải khôi phục |
+| 5, máy hỏng | `terraform apply -replace=aws_instance.host`; ổ dữ liệu được gắn sang máy mới. Ổ cũng hỏng: tạo lại rồi `restore` từ S3 | Tối đa 24 giờ dữ liệu nếu mất ổ |
+| 6 | Chuyển sang bản demo chạy ở máy cá nhân (`./demo`) | Không |
+
+ECS **không** tự quay về bản cũ (`rollback = false`): bản mới có thể đã ghi vào kho.
+
+### Thời gian
+
+Phần đo được hoặc tính được; chưa gồm thời gian người thao tác và sửa lỗi.
+
+| Khoản | Thời gian |
 |---|---|
-| Terraform tạo `aws_instance` chạy Compose | Viết mới phần ECS theo phương án đã chọn |
-| CI chỉ đẩy image `bloodcast` lên GHCR; Grafana build tại chỗ | Chọn registry; thêm bước build và đẩy image Grafana; ghim cả hai theo digest |
-| Cấu hình Prometheus, Grafana mount từ thư mục repo | Đóng vào image, hoặc nạp lúc khởi động |
-| Dữ liệu Zenodo và `/release.git` mount từ máy chủ | Chọn cách nạp, vẫn kiểm tra SHA-256 |
-| Container gọi nhau bằng tên Compose (`mlflow`, `api`, `prefect-server`) | Dùng `localhost` nếu chung task (chế độ `awsvpc`), hoặc service discovery nếu tách |
-| `bootstrap` chạy xong thì `scheduler` mới chạy | `dependsOn` với điều kiện `SUCCESS`, hoặc task chạy một lần |
-| Mật khẩu Grafana trong tệp cấu hình | `secrets` của task definition, lấy từ kho secret đã chọn |
-| Sao lưu bằng cách dừng từng service Compose | Viết lại quy trình cho ECS và thử khôi phục |
-| Chưa đo CPU/RAM | Đo khi diễn tập 2018, rồi đặt CPU/RAM cho task |
+| CI cho một PR hoặc một lần push vào `main` | khoảng 10–20 phút từ khi tách nhóm test, chưa gồm phát hành image |
+| Chuẩn bị máy, diễn tập 2018, chạy 2019 | khoảng 14 giờ máy chạy (2 + 6 + 6) |
 
-Nếu gom mọi container vào một task, kiểm tra hạn mức số container trong một task definition trước khi viết.
+Nên chạy xong giai đoạn 5 ít nhất một ngày trước demo. Không kịp thì demo bằng bản ở máy cá nhân và trình bày kết quả diễn tập.
 
 **Chi phí:** ước tính cho phương án A, kèm phần Free Tier, nằm ở [infra/ecs/README.md](../infra/ecs/README.md#chi-phí). Phương án B và C chưa ước tính. Con số trong `infra/aws/README.md` chỉ đúng cho bản nháp EC2.
+
+| Kịch bản (phương án A, Singapore, chưa thuế) | USD |
+|---|---:|
+| Kiểm chứng 14 giờ rồi xóa trong một tuần | khoảng 3–4 |
+| 40 giờ chạy trong một tháng | khoảng 10,6 |
+| Chạy liên tục cả tháng | khoảng 97 |
+| Tắt máy, giữ ổ đĩa, cả tháng | khoảng 5,6 |
+
+Giả định: một máy `m7i-flex.large`, 50 GB ổ đĩa, 3 GB trên ECR, 10 GB bản sao lưu, 1 GB nhật ký, lưu lượng ra internet bằng 0, không trừ credit. ALB, NAT, RDS không có trong các con số này.
 
 ## Phần dùng lại được từ bản nháp EC2
 
