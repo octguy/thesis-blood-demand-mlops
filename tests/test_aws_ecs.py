@@ -426,6 +426,8 @@ def host(tmp_path):
         "curl": 'case "${@: -1}" in http://127.0.0.1:9090/*) cat "$T/alerts";; esac; [ "${@: -1}" = https://data.invalid/d.zip ] && cp "$T/data.zip" "${@: -2:1}" || case "${@: -1}" in http:*) ;; *) exit 1;; esac',
         "ip": 'echo "3: docker0    inet $(cat "$T/docker0" 2>/dev/null || echo 172.17.0.1)/16 brd 172.17.255.255 scope global docker0"',
         "systemctl": '[ -e "$T/backup-failed" ]',
+        # Never the disk of the computer that runs the tests: on GitHub it is over 80% full.
+        "df": 'used=40; case "$2" in "$(cat "$T/full" 2>/dev/null)") used=85;; esac; echo header; echo "disk 100 $used $((100 - used)) $used% $2"',
         "install": 'echo "$3:$5 $6" >>"$T/owners"; shift 5; mkdir -p "$@"',  # ownership needs root
     }
     for name, body in stubs.items():
@@ -637,18 +639,21 @@ def test_a_machine_that_never_made_a_backup_says_so(live):
 
 
 @pytest.mark.parametrize("fault, text", [
-    ("memory", "RAM"), ("container", "verifier"), ("unhealthy", "không khỏe"), ("backup-failed", "sao lưu tự động"), ("prometheus", "Prometheus")])
+    ("memory", "RAM"), ("container", "verifier"), ("unhealthy", "không khỏe"), ("backup-failed", "sao lưu tự động"), ("prometheus", "Prometheus"),
+    ("system disk", "ổ đĩa / đầy"), ("data disk", "/srv đầy")])
 def test_each_problem_on_the_machine_is_reported(live, fault, text):
     if fault == "memory":
         (live["tmp"] / "meminfo").write_text("MemAvailable:    100000 kB\n")
     elif fault == "container":
         (live["tmp"] / "running").write_text("bootstrap scheduler mlflow prefect-server api dashboard prometheus")
+    elif fault.endswith("disk"):
+        (live["tmp"] / "full").write_text("/" if fault == "system disk" else str(live["root"]))
     elif fault == "prometheus":
         (live["tmp"] / "alerts").write_text("not json")
     else:
         (live["tmp"] / fault).touch()
     assert live["run"]("watch").returncode == 0
-    assert text in _mail(live)
+    assert text in _mail(live) and _mail(live).count("\n") == 1  # that problem and no other
 
 
 # --- A backup that is cut off. These drive the real script with kill -9 and real kernel locks, but Docker, Prefect and the
