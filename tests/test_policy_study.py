@@ -170,8 +170,10 @@ def test_git_check_sees_every_tracked_file_and_new_code_only(monkeypatch, tmp_pa
 
 def test_a_folder_belongs_to_one_study(tmp_path):
     tool.claim(tmp_path / "o", {"commit": "a"})
+    before = tool.digests(tmp_path / "o")
     tool.claim(tmp_path / "o", {"commit": "a"})
-    assert len(tool.read(tmp_path / "o" / "study.yaml")["sessions"]) == 2
+    assert len((tmp_path / "o" / tool.SESSIONS).read_text().splitlines()) == 2
+    assert tool.digests(tmp_path / "o") == before and set(before) == {"study.yaml"}  # what a fault study has hashed
     with pytest.raises(SystemExit, match="new folder"):
         tool.claim(tmp_path / "o", {"commit": "b"})
     (tmp_path / "o" / "forecasts").mkdir()
@@ -253,6 +255,13 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
 
     out, s = small
     night, ran = flows.night.fn, []
+    # As in a year with a tag: every finished night is in the ledger.
+    monkeypatch.setattr(tool, "ledger", lambda: out.parent / "ledger.jsonl")
+    monkeypatch.setattr(tool, "locked", lambda year: True)
+    what, plan = {"commit": "abc", "values": yaml.safe_load(yaml.safe_dump(s))}, {"years": {2018: {"required_tag": "locked"}}}
+    begin = lambda: tool.start(out, what, tool.KIND, 2018, plan, None)  # noqa: E731
+    (out / "study.yaml").write_text(yaml.safe_dump(what))  # the databases of the fixture are there already
+    assert begin() is False
 
     def stops_once(ctx, d):
         if len(ran) == 9:
@@ -264,7 +273,47 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     monkeypatch.setattr(flows.night, "fn", stops_once)
     with pytest.raises(RuntimeError, match="went down"):
         tool.run_study(out, s)
+    # Half a backup: study.yaml is there and the stores are not, or are older. That is not going on.
+    kept, home = tool.digests(out), out / "runs" / "A"
+    for name in ("A.db", "mlflow.db", tool.EVENINGS):
+        (home / name).rename(home / "away")
+        with pytest.raises(SystemExit, match=f"lost a part.*policy A was finished up to {day(8).date()}, and {name} is gone.*--reason"):
+            begin()
+        (home / "away").rename(home / name)
+    state = tool.store_state
+    monkeypatch.setattr(tool, "store_state", lambda config: {**state(config), "last_run_day": str(day(7).date())})
+    with pytest.raises(SystemExit, match=f"up to {day(8).date()}, and its store ends on {day(7).date()}"):
+        begin()
+    monkeypatch.setattr(tool, "store_state", state)
+    assert tool.digests(out) == kept and begin() is False
     results = tool.run_study(out, s)
+    lines = tool.ledger_lines()
+    assert [(r["event"], r.get("going_on")) for r in lines if r["event"] != "progress"] == [("start", False), ("start", True), ("finished", None)]
+    assert [(r["part"], r["last_night"]) for r in lines if r["event"] == "progress"] == [(p, str(day(n).date())) for p in "ABC" for n in range(16)]
+    assert lines[-1]["tables"] == {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in out.glob("*.csv")}
+    # Finished: a further start runs nothing, writes nothing, and says so.
+    whole, ledger = {p: p.read_bytes() for p in out.rglob("*") if p.is_file()}, tool.ledger().read_bytes()
+    assert begin() is True
+    assert whole == {p: p.read_bytes() for p in out.rglob("*") if p.is_file()} and ledger == tool.ledger().read_bytes()
+    tool.check_seal(out, 2018)
+    sealed = json.loads((out / tool.SEAL).read_text())
+    assert {"metrics.csv", "study.yaml", "runs/C/C.db", "runs/C/mlflow.db", "runs/C/evenings.csv", "forecasts/ma7.csv"} <= set(sealed)
+    events = (out / "events.csv").read_text()
+    (out / "events.csv").write_text("".join(x for x in events.splitlines(True) if "value_confirmed" not in x))
+    for refused in (begin, lambda: tool.check_seal(out, 2018)):
+        with pytest.raises(SystemExit, match="changed: 1 files, e.g. events.csv"):
+            refused()
+    (out / "events.csv").write_text(events)
+    (out / tool.SEAL).rename(out.parent / "seal")
+    with pytest.raises(SystemExit, match="its seal is gone"):
+        begin()
+    (out.parent / "seal").rename(out / tool.SEAL)
+    # Stopped between the seal and the ledger: the next start only adds the line.
+    tool.ledger().write_text("".join(ledger.decode().splitlines(True)[:-1]))
+    with pytest.raises(SystemExit, match="ledger does not know it"):
+        tool.check_seal(out, 2018)
+    assert begin() is True and [r["event"] for r in tool.ledger_lines()][-2:] == ["progress", "finished"]
+    tool.check_seal(out, 2018)
     nights = [r for r in ran if r != "stopped"]
     twice = pd.Series(nights).value_counts()
     events = results["events"][results["events"]["event"] == "value_confirmed"]
@@ -293,7 +342,7 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     assert (metrics.loc[list("ABC"), "evening_seconds"] > metrics.loc[list("ABC"), "night_seconds"]).all()
     assert results["comparisons"][["policy", "against"]].values.tolist() == [["C", "A"], ["B", "A"], ["C", "B"]]
     assert {"gain_low", "gain_low_block2", "gain_low_block4"} <= set(results["comparisons"])
-    assert {p.name for p in out.glob("*.csv")} == {f"{n}.csv" for n in ("daily_scores", "metrics", "monthly", "events", "comparisons", "after_switches", "differences")}
+    assert {p.name for p in out.glob("*.csv")} == {f"{n}.csv" for n in ("daily_scores", "metrics", "monthly", "events", "comparisons", "after_switches", "differences", "replay_events")}
     daily = results["daily_scores"].set_index(["policy", "date"])
     assert daily.loc[("A", day(15)), "y_true"] == 150 + 6 * 14 and np.isnan(daily.loc[("C", day(3)), "pinball"])
     after, gain = results["after_switches"], results["comparisons"].set_index(["policy", "against"])["gain"]
@@ -394,6 +443,7 @@ def test_a_night_with_an_invalid_refit_ends_the_run_and_a_restart_does_not_pass_
     for _ in range(2):  # day 6 is the first refit day
         with pytest.raises(SystemExit, match=f"Policy B, {day(6).date()}"):
             tool.run_policy(config, s)
+        assert tool.query(config, "SELECT MAX(target_date) AS d FROM forecasts") == [{"d": str(day(6).date())}]
 
 
 def test_each_start_of_a_locked_year_is_in_the_ledger(tmp_path, monkeypatch):
@@ -416,6 +466,25 @@ def test_each_start_of_a_locked_year_is_in_the_ledger(tmp_path, monkeypatch):
     lines = [json.loads(x) for x in (tmp_path / "ledger.jsonl").read_text().splitlines()]
     assert [(Path(x["folder"]).name, x["going_on"], x["reason"]) for x in lines] == [("one", False, None), ("one", True, None), ("two", False, "the machine lost its disk"), ("faults", False, None)]
     assert all((x["commit"], x["data_dvc_md5"], x["data_sha256"], x["packages"]["numpy"]) == ("abc", "d", "s", np.__version__) and x["time"] and x["python"] for x in lines)
+
+
+def test_a_finished_part_that_was_changed_or_a_new_beginning(tmp_path, monkeypatch):
+    monkeypatch.setattr(tool, "ledger", lambda: tmp_path / "ledger.jsonl")
+    out, kind = tmp_path / "o", "fault study, day 15"
+    go = lambda place=out, reason=None: tool.start(place, {"commit": "a"}, kind, 2019, PLAN, reason)  # noqa: E731
+    assert go() is False
+    (out / "case.json").write_text("1")
+    tool.note(out, kind, 2019, "progress", part="case.json", sha256=hashlib.sha256(b"1").hexdigest())
+    assert go() is False
+    for damage in (lambda p: p.write_text("2"), lambda p: p.unlink()):
+        damage(out / "case.json")
+        with pytest.raises(SystemExit, match="case.json is gone or was changed"):
+            go()
+    # The disk was lost and the folder is begun anew, with a reason: what the first try had finished is not asked for.
+    out.rename(tmp_path / "old")
+    with pytest.raises(SystemExit, match="Go on there"):
+        go()
+    assert go(reason="the disk failed") is False and go() is False
 
 
 def test_every_worktree_sees_the_same_ledger(monkeypatch, tmp_path):

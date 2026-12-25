@@ -16,11 +16,16 @@
 The days of the year are in the configuration. The data is held against them before a run, and the results after it.
 Public Zenodo data only, from committed code only. 2019 also needs the git tag that locks the protocol, and each of its
 starts is written to a ledger outside the output. Another folder for the same year needs --reason (protocol, change 35).
+
+A finished folder is sealed: seal.json has the SHA-256 of every file. Started again, it only shows its results. For 2019 the
+ledger also has every finished night and the hashes of the finished tables, so a folder that lost a part of what was
+made is not gone on with as if nothing had happened (protocol, change 42).
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import hashlib
 import json
@@ -296,10 +301,12 @@ def run_policy(config: Path, s: dict) -> None:
     if not store_state(config):
         evening(config.parent, s, pd.Timestamp(ops["simulation"]["start"]))
     done = begin(config)["last_run_day"]
+    refuse_invalid_refit(config)  # one that ended an earlier session: no further night may follow it
     begins, ends = (pd.Timestamp(ops["simulation"][k]) for k in ("start", "end"))
     for day in pd.date_range(begins if done is None else pd.Timestamp(done) + pd.Timedelta(days=1), ends):
         evening(config.parent, s, day)
         confirmed_night(config, day)
+        note(config.parents[2], KIND, s["year"], "progress", part=ops["store_name"], last_night=str(day.date()))
         if day.is_month_end:
             print(f"{ops['store_name']}: {day.date()}", flush=True)
     ctx = daily.load_context(str(config), source_path=received.folder(config.parent / f"{ops['store_name']}.db") / "received.csv")
@@ -599,6 +606,9 @@ def write_results(out: Path, s: dict, loops: dict, replays: dict, average: pd.Da
         compared.append({"policy": name, "against": reference, "block_days": s["bootstrap"]["block_days"], **c, "verdict": verdict})
     results = {"daily_scores": pd.concat(daily).reset_index().set_index("policy").reset_index(), "metrics": pd.DataFrame(metrics), "monthly": pd.DataFrame(monthly),
                "events": pd.concat(logs), "comparisons": pd.DataFrame(compared),
+               # What the replay decided, for the fault study to hold the stores against (`nights_log` there).
+               "replay_events": pd.DataFrame([{"policy": name, "date": e["date"].date(), "event": e["event"], "candidate": e.get("candidate")} for name, (_, events) in replays.items() for e in events],
+                                             columns=["policy", "date", "event", "candidate"]),
                "after_switches": pd.concat([after_switches(events, s, calendar, gaps).assign(policy=name) for name, (_, events) in replays.items()])}
     for name, table in results.items():
         write(out / f"{name}.csv", table.to_csv(index=False))
@@ -625,7 +635,9 @@ def run_study(out: Path, s: dict) -> dict:
         raise SystemExit(f"The loop and the replay differ on {found['date'].nunique()} days. First: policy {first['policy']}, {first['date'].date()}, "
                          f"{first['what']}: loop {first['loop']}, replay {first['replay']}. No score was written; see {out / 'differences.csv'}")
     print(f"The loop and the replay agree on all {len(average)} days of {len(loops)} policies", flush=True)
-    return write_results(out, s, loops, replays, average, gaps, calendar)
+    results = write_results(out, s, loops, replays, average, gaps, calendar)
+    finish(out, KIND, s["year"])
+    return results
 
 
 # --- refusals -------------------------------------------------------------------------------------------------------
@@ -642,13 +654,67 @@ def check_commit(plan: dict, year: int) -> str:
 
 def claim(out: Path, what: dict) -> None:
     """One folder holds one study. A later session must come from the same commit, data and values."""
-    path, now = out / "study.yaml", datetime.now(UTC).isoformat(timespec="seconds")
+    path = out / "study.yaml"
     if not path.exists() and out.is_dir() and any(p.name != "study.yaml.part" for p in out.iterdir()):
         raise SystemExit(f"{out} is not empty and does not say which study made its content: use a new folder")
-    known = read(path) if path.exists() else {**what, "sessions": []}
-    if {k: v for k, v in known.items() if k != "sessions"} != what:
+    if not path.exists():
+        write(path, yaml.safe_dump(what, sort_keys=False, allow_unicode=True))
+    same_study(out, what)
+    with open(out / SESSIONS, "a", encoding="utf-8") as log:  # not in study.yaml, which other studies have hashed
+        log.write(datetime.now(UTC).isoformat(timespec="seconds") + "\n")
+
+
+def same_study(out: Path, what: dict) -> None:
+    if read(out / "study.yaml") != what:
         raise SystemExit(f"{out} holds a study of another commit, data version or setting: use a new folder")
-    write(path, yaml.safe_dump({**what, "sessions": [*known["sessions"], now]}, sort_keys=False, allow_unicode=True))
+
+
+# --- what is finished -----------------------------------------------------------------------------------------------
+KIND, SEAL, SESSIONS = "policy study", "seal.json", "sessions.log"
+
+
+def digests(folder: Path) -> dict[str, str]:
+    """The SHA-256 of every file of a study, except the seal itself and the times of its sessions."""
+    return {name: hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(folder.rglob("*"))
+            if path.is_file() and (name := path.relative_to(folder).as_posix()) not in (SEAL, SESSIONS)}
+
+
+def seal_digest(folder: Path) -> str:
+    return hashlib.sha256((folder / SEAL).read_bytes()).hexdigest()
+
+
+def finished_line(out: Path) -> dict:
+    """What the ledger keeps of a finished study. `policy_study`: of a fault study, the content it was made from."""
+    sealed = json.loads((out / SEAL).read_text(encoding="utf-8"))
+    return {"seal_sha256": seal_digest(out), "tables": {k: v for k, v in sealed.items() if "/" not in k and k.endswith(".csv")},
+            "policy_study": read(out / "study.yaml").get("policy_study", {}).get("content_sha256")}
+
+
+def finish(out: Path, kind: str, year: int) -> None:
+    write(out / SEAL, json.dumps(digests(out), indent=1))
+    if locked(year):
+        note(out, kind, year, "finished", **finished_line(out))
+
+
+def broken_seal(folder: Path) -> str:
+    """What is no longer as it was when the study was finished."""
+    if not (folder / SEAL).is_file():
+        return f"there is no {SEAL}"
+    then, now = json.loads((folder / SEAL).read_text(encoding="utf-8")), digests(folder)
+    found = {"gone": then.keys() - now.keys(), "new": now.keys() - then.keys(), "changed": {k for k in then.keys() & now.keys() if then[k] != now[k]}}
+    return "; ".join(f"{how}: {len(names)} files, e.g. {min(names)}" for how, names in found.items() if names)
+
+
+def check_seal(folder: Path, year: int) -> None:
+    """For whoever reads the tables of a finished study."""
+    if problem := broken_seal(folder):
+        raise SystemExit(f"{folder} is not a finished study, or not as it was when it finished ({problem})")
+    if locked(year) and seal_digest(folder) not in {r["seal_sha256"] for r in ledger_lines() if r["event"] == "finished"}:
+        raise SystemExit(f"{folder} is sealed, but the ledger does not know it: start that study again in its folder, which only records it")
+
+
+def locked(year: int) -> bool:
+    return bool(read(CONFIG)["years"][year]["required_tag"])
 
 
 def ledger() -> Path:
@@ -656,23 +722,75 @@ def ledger() -> Path:
     return Path(study.git("rev-parse", "--path-format=absolute", "--git-common-dir")) / "bloodcast-study-starts.jsonl"
 
 
-def start(out: Path, what: dict, kind: str, year: int, plan: dict, reason: str | None) -> None:
-    """Claim the folder. For a year with a tag, every start is added to the ledger, and a second folder for the same
-    study needs a reason (protocol, changes 35 and 42). Going on in a folder of the ledger does not."""
-    if not plan["years"][year]["required_tag"]:
-        return claim(out, what)
+def ledger_lines() -> list[dict]:
+    return [json.loads(line) for line in ledger().read_text(encoding="utf-8").splitlines()] if ledger().exists() else []
+
+
+@contextlib.contextmanager
+def the_ledger():
+    """Its lines, and a function that adds one. Nobody else writes meanwhile."""
     with open(ledger(), "a+", encoding="utf-8") as book:
         fcntl.flock(book, fcntl.LOCK_EX)
-        book.seek(0)
-        before = [r["folder"] for r in map(json.loads, book) if (r["study"], r["year"]) == (kind, year)]
-        going_on = str(out) in before and (out / "study.yaml").exists()
+        yield ledger_lines(), lambda **line: book.write(json.dumps({"time": datetime.now(UTC).isoformat(timespec="seconds"), **line}, ensure_ascii=False) + "\n")
+
+
+def note(out: Path, kind: str, year: int, event: str, **more) -> None:
+    """For a year with a tag: what is finished by now. `part` is a policy with its last night, or a file with its hash."""
+    if locked(year):
+        with the_ledger() as (_, add):
+            add(event=event, study=kind, year=year, folder=str(out), **more)
+
+
+def lost_parts(out: Path, lines: list[dict]) -> str:
+    """What the ledger says was finished in this folder since it was begun, and is not there any more or is older."""
+    parts, found = {r["part"]: r for r in lines if r["event"] == "progress"}, []
+    if any(r["event"] == "finished" for r in lines):
+        found.append("the study was finished here, and its seal is gone")
+    for part, r in parts.items():
+        if "sha256" in r:
+            path = out / part
+            if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != r["sha256"]:
+                found.append(f"{part} is gone or was changed")
+            continue
+        home = out / "runs" / part
+        if gone := [name for name in ("ops.yaml", f"{part}.db", "mlflow.db", EVENINGS) if not (home / name).is_file()]:
+            found.append(f"policy {part} was finished up to {r['last_night']}, and {', '.join(gone)} is gone")
+        elif (last := store_state(home / "ops.yaml").get("last_run_day") or "") < r["last_night"]:
+            found.append(f"policy {part} was finished up to {r['last_night']}, and its store ends on {last or 'no night'}")
+    return "; ".join(found)
+
+
+def start(out: Path, what: dict, kind: str, year: int, plan: dict, reason: str | None) -> bool:
+    """Claim the folder. True if its study is finished: then nothing is left to run, and nothing was written here. For a
+    year with a tag, every start is added to the ledger, and a second folder for the same study needs a reason (protocol,
+    changes 35 and 42). Going on in a folder of the ledger does not, if all that was finished in it is still there."""
+    if (sealed := (out / SEAL).exists()):
+        same_study(out, what)
+        if problem := broken_seal(out):
+            raise SystemExit(f"{out} is not as it was when its study finished ({problem}): put it back as it was. Nothing was run")
+    if not plan["years"][year]["required_tag"]:
+        return sealed or claim(out, what) or False
+    with the_ledger() as (lines, add):
+        mine = [r for r in lines if (r["study"], r["year"]) == (kind, year)]
+        before = [r["folder"] for r in mine if r["event"] == "start"]
+        begun = max((i for i, r in enumerate(mine) if r["event"] == "start" and r["folder"] == str(out) and not r["going_on"]), default=None)
+        here = [] if begun is None else [r for r in mine[begun:] if r["folder"] == str(out)]
+        if sealed:
+            if not here and not any(r.get("seal_sha256") == seal_digest(out) for r in mine):
+                raise SystemExit(f"{out} is finished, but the ledger has no start of it: it was not made as a study of {year}")
+            if not any(r.get("seal_sha256") == seal_digest(out) for r in mine):  # stopped between the seal and this line
+                add(event="finished", study=kind, year=year, folder=str(out), **finished_line(out))
+            return True
+        going_on = bool(here) and (out / "study.yaml").exists()
+        if going_on and (problem := lost_parts(out, here)):
+            raise SystemExit(f"{out} lost a part of what was made in it ({problem}). Put that back and go on, or start in a new folder with --reason (protocol, changes 35 and 42)")
         if before and not going_on and not (reason or "").strip():
             raise SystemExit(f"The {kind} of {year} was started in {before[-1]}. Go on there. Another start needs --reason, and only for code that does not do "
                              f"what the protocol says or a machine that failed (protocol, change 35); the old results are kept")
         claim(out, what)
-        book.write(json.dumps({"time": datetime.now(UTC).isoformat(timespec="seconds"), "study": kind, "year": year, "folder": str(out), "going_on": going_on, "reason": reason,
-                               **{k: v for k, v in what.items() if k == "commit" or k.startswith("data_")}, "python": platform.python_version(),
-                               "packages": {d.metadata["Name"].lower(): d.version for d in sorted(distributions(), key=lambda d: d.metadata["Name"].lower())}}, ensure_ascii=False) + "\n")
+        add(event="start", study=kind, year=year, folder=str(out), going_on=going_on, reason=reason, **{k: v for k, v in what.items() if k == "commit" or k.startswith("data_")},
+            python=platform.python_version(), packages={d.metadata["Name"].lower(): d.version for d in sorted(distributions(), key=lambda d: d.metadata["Name"].lower())})
+    return False
 
 
 def main():
@@ -685,9 +803,11 @@ def main():
     commit, cfg, rules, out = check_commit(plan, args.year), read(study.CONFIG), read(THRESHOLDS), args.output.resolve()
     identity = {"commit": commit, **study.data_version()}
     s = resolve(args.year, plan, cfg, rules, identity)
-    start(out, yaml.safe_load(yaml.safe_dump({**identity, "values": s})), "policy study", args.year, plan, args.reason)
-    results = run_study(out, s)
-    print(results["comparisons"].to_string(index=False))
+    if start(out, yaml.safe_load(yaml.safe_dump({**identity, "values": s})), KIND, args.year, plan, args.reason):
+        print(f"The {KIND} in {out} is finished. Nothing was run. Its results:")
+    else:
+        run_study(out, s)
+    print(pd.read_csv(out / "comparisons.csv").to_string(index=False))
 
 
 if __name__ == "__main__":
