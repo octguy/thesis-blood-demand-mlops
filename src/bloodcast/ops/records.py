@@ -174,6 +174,8 @@ def changes_when(ops: dict) -> str:
     if policy["kind"] in ("checked", "adjusted"):
         return "; ".join(filter(None, ["không bao giờ, bản đầu tiên được dùng mãi", asks, interval]))
     text = f"huấn luyện lại mỗi {policy['cadence_days']} ngày"
+    if gate := policy.get("refit_gate"):
+        text += f" (giữ bản trước nếu hai bản dự báo {gate['window_days']} ngày gần nhất khác nhau trung bình quá {number(gate['tolerance'])} {BAGS})"
     if policy["kind"] == "pool":
         margin = f" ít nhất {policy['margin_percent']:g}%" if policy["margin_percent"] else ""
         text += (f"; khi {monitoring['rules']['upper_misses']} trong {monitoring['window_days']} ngày vượt mức cao thì so {in_words(len(policy['models']))} mô hình, "
@@ -261,6 +263,10 @@ def _results(ctx, status: str, promoted: bool, live: dict, refit: bool) -> str:
                    "replaced": " Được thay bằng bản huấn luyện lại của cùng mô hình."}.get(status, "")
 
 
+def _too_far(d: dict) -> str:
+    return f"trong {d['window_days']} ngày trước đó, dự báo của nó khác bản trước trung bình {number(d['distance'])} {BAGS}, quá mức cho phép {number(d['tolerance'])}"
+
+
 def describe_version(ctx, version: str, run_id: str, status: str, live: dict, decision: dict) -> dict[str, str]:
     """Write what became of a version, on its model version. Returns the tags for its run.
 
@@ -269,7 +275,8 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
     client, name = ctx.registry.client, ctx.registry.name
     known, params, trained = client.get_model_version(name, version), _params(client, run_id), _training(ctx, version)
     reason = trained.get("reason") or params.get("reason", "")
-    refused, switched = decision.get("event") == "refit_invalid", decision.get("event") == "promote"
+    blocked, switched = decision.get("event") == "refit_blocked", decision.get("event") == "promote"
+    refused = blocked or decision.get("event") == "refit_invalid"
     promoted = switched or (bool(trained) and not refused and "challenger" not in trained.get("role", "challenger"))
     replaced = None if refused else decision.get("replaced") if switched and decision.get("replaced") else trained.get("replaced")
     tags = {"status": status, "role": "champion" if promoted else "challenger", "trigger": trigger(reason), "trained_through": params["train_end"],
@@ -281,6 +288,8 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
         text += f" Thay bản {'' if promoted else 'chạy thử '}{replaced}."
     if not trained:
         text += " Đêm huấn luyện bản này bị dừng giữa chừng, nên bản này không bao giờ được dùng."
+    elif blocked:
+        text += f" Không được dùng: {_too_far(decision)}. Bản {decision['kept']} được giữ đến lần huấn luyện lại sau."
     elif refused:
         text += " Không được dùng, vì dự báo đầu tiên của nó không hợp lệ."
     text = "\n\n".join(filter(None, [text, _results(ctx, status, promoted, live, bool(replaced) and not promoted)]))
@@ -316,6 +325,8 @@ def _decision_text(ctx, event: str, d: dict, version: str, old: str, new: str) -
     policy, window = ctx.ops["policy"], ctx.ops["monitoring"]["window_days"]
     if event == "refit_invalid":
         return f"**Không dùng bản {version} ({new}).** Dự báo đầu tiên của bản vừa huấn luyện không hợp lệ, nên bản trước được giữ lại."
+    if event == "refit_blocked":
+        return f"**Không dùng bản {version} ({new}).** Bản vừa huấn luyện bị giữ lại: {_too_far(d)}. Bản {d['kept']} được giữ đến lần huấn luyện lại sau."
     if event in ("promote", "reject"):
         title = f"**Thay {old} bằng {new}.**" if event == "promote" else f"**Giữ {old}, không dùng {new}.**"
         if "challenger_pinball" not in d:
@@ -343,8 +354,8 @@ def decision(ctx, row: dict, d: dict) -> tuple[str, dict, dict, list]:
     outcome = {
         "comparison": f"{new} proposed" if d["decision"].startswith("propose") else "no better model",
         "proposal": "shadow started" if policy.get("shadow_days") else "switch proposed",
-        "promote": "model replaced", "reject": "model kept", "refit_invalid": "version not used"}[event]
-    reason = _training(ctx, row["model_version"]).get("reason", "") if event == "refit_invalid" else "alert"
+        "promote": "model replaced", "reject": "model kept", "refit_invalid": "version not used", "refit_blocked": "version not used"}[event]
+    reason = _training(ctx, row["model_version"]).get("reason", "") if event in ("refit_invalid", "refit_blocked") else "alert"
     tags = {"stage": "decision", "decision_type": event, "trigger": trigger(reason), "outcome": outcome, "model_in_use": old, "candidate": new,
             "data_version": d["data_dvc_md5"][:SHOWN] if "data_dvc_md5" in d else "unknown", "policy": policy_of(ctx.ops),
             NOTE: _decision_text(ctx, event, d, row["model_version"], old, new)}
@@ -358,7 +369,7 @@ def decision(ctx, row: dict, d: dict) -> tuple[str, dict, dict, list]:
     for said in ("model", "active_model", "decision", "scores", "champion_pinball", "challenger_pinball"):
         d.pop(said, None)
     name = {"comparison": f"compare {len(scores)} models", "proposal": f"propose {new}", "promote": f"switch to {new}",
-            "reject": f"keep {old}", "refit_invalid": f"refuse a refit of {new}"}[event]
+            "reject": f"keep {old}", "refit_invalid": f"refuse a refit of {new}", "refit_blocked": f"block a refit of {new}"}[event]
     return f"{row['date']} · {name}", tags, metrics, inputs
 
 
