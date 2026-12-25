@@ -227,7 +227,7 @@ def test_switching_models_can_never_pass_without_iii_b():
 
 
 # --- the parts on made-up years ---------------------------------------------------------------------------------------
-STUDY = {"commit": "c", "data_dvc_md5": "d", "policy_sha256": "p"}
+STUDY = {"commit": "c", "data_dvc_md5": "d", "policy_sha256": "p", "model_order": ["ridge", "lasso"]}
 
 
 def work(*args, study=STUDY):
@@ -326,7 +326,7 @@ def test_parts_i_to_iiia_run_go_on_after_a_stop_and_refuse_changed_results(input
     (tmp_path / "whole" / "II" / "decisions.csv").write_text("x")
     with pytest.raises(SystemExit, match="Part II .*changed: 1"):
         tool.run_part(whole, "IV")
-    (tmp_path / "stopped" / "I" / "result.yaml").write_text(yaml.safe_dump({**first, "cadence_days": 1}))
+    (tmp_path / "stopped" / "I" / "result.yaml").write_text(yaml.safe_dump({**first, "cadence_days": 1}, sort_keys=False))
     tool.seal(tmp_path / "stopped" / "I")
     with pytest.raises(SystemExit, match="another result of part I"):
         tool.run_part(stopped, "IV")
@@ -490,7 +490,7 @@ def test_2_a_result_of_another_commit_or_without_an_earlier_part_is_refused(tmp_
     path = tmp_path / "IIIa" / "result.yaml"
     result = tool.read(path)
     del result["made_from"]["I"]  # it does not say which part I it used
-    path.write_text(yaml.safe_dump(result))
+    path.write_text(yaml.safe_dump(result, sort_keys=False))
     tool.seal(tmp_path / "IIIa")
     with pytest.raises(SystemExit, match="does not say"):
         tool.run_part(work(tmp_path, inputs, Book(), 1), "IV")
@@ -839,3 +839,75 @@ def test_any_other_error_of_a_model_names_it_too(inputs, tmp_path, monkeypatch):
     with pytest.raises(MemoryError) as problem:
         tool.forecasts(work(tmp_path, inputs, Book(), 1), [(2017, "weekly", 90, "warm_up")])
     assert "weekly" in problem.value.__notes__[0]
+
+
+# --- the order of the pool, and folders claimed with their library versions ------------------------------------------
+TURNED = {**STUDY, "specs": {"lasso": {"a": 1}, "ridge": {"a": 2}}}
+STRAIGHT = {**STUDY, "specs": {"ridge": {"a": 2}, "lasso": {"a": 1}}}
+
+
+def test_another_order_of_the_pool_is_another_study_everywhere(tmp_path, inputs, monkeypatch):
+    """Of two equal models the first one wins, so a dict with its keys in another order is not the same."""
+    assert TURNED == STRAIGHT and list(tool.plain(STRAIGHT)["specs"]) == ["ridge", "lasso"]
+    table = pd.DataFrame({"x": [1.0]})
+    tool.kept(tmp_path / "a.csv", STRAIGHT, "x", lambda: table)
+    with pytest.raises(SystemExit, match="made for something else"):
+        tool.kept(tmp_path / "a.csv", TURNED, "x", lambda: table)
+
+    monkeypatch.setattr(tool, "part_i", lambda *a: {"chosen": "x"})
+    out = tmp_path / "out"
+    tool.run_part(work(out, inputs, Book(), 1, study=STRAIGHT), "I")
+    assert list(tool.read(out / "I" / "result.yaml")["study"]["specs"]) == ["ridge", "lasso"]
+    tool.run_part(work(out, inputs, Book(), 1, study=STRAIGHT), "I")
+    with pytest.raises(SystemExit, match="another commit, data, code or setting"):
+        tool.run_part(work(out, inputs, Book(), 1, study=TURNED), "I")
+    (out / "I" / nightly.SEAL).unlink()  # half done
+    with pytest.raises(SystemExit, match="begun from another"):
+        tool.run_part(work(out, inputs, Book(), 1, study=TURNED), "I")
+
+
+def test_the_order_of_the_models_is_in_the_identity_and_in_the_keys_of_mlflow(main, tmp_path, monkeypatch, inputs):
+    main(tmp_path / "a", "I")
+    assert tool.read(tmp_path / "a" / "I" / "result.yaml")["study"]["model_order"] == list(inputs.specs)
+    turned = copy.copy(inputs)
+    turned.specs = dict(reversed(inputs.specs.items()))
+    monkeypatch.setattr(tool, "load_inputs", lambda *a: (turned, {}))
+    with pytest.raises(SystemExit, match="another commit, data, code or setting"):
+        main(tmp_path / "a", "I")
+
+
+def test_another_order_of_the_models_is_another_run(tmp_path, monkeypatch):
+    book, back = review_book(tmp_path, monkeypatch)
+    try:
+        other = copy.copy(book)
+        other.identity = {**book.identity, "model_order": ["lasso", "ridge"]}
+        a, b = (x.replayed("m", "alert", {"starting_model": "m"}, {"x": 1}, {}) for x in (book, other))
+        assert a != b
+    finally:
+        back()
+
+
+def test_a_folder_with_only_its_libraries_is_begun_and_a_claimed_one_is_gone_on_with(main, tmp_path, monkeypatch):
+    out, claim = tmp_path / "a", nightly.write
+
+    def stops(path, text):
+        if path.name == "study.yaml":
+            raise RuntimeError("the machine went down")
+        claim(path, text)
+
+    with monkeypatch.context() as m:
+        m.setattr(nightly, "write", stops)
+        with pytest.raises(RuntimeError):
+            main(out, "I")
+    assert [p.name for p in out.iterdir()] == [nightly.LIBRARIES] and not nightly.ledger_lines()
+    main(out, "I"), main(out, "II")
+    starts = [r for r in nightly.ledger_lines() if r["event"] == "start"]
+    assert [(r["part"], r["going_on"]) for r in starts] == [("I", False), ("II", True)]
+    assert {k: starts[0][k] for k in nightly.installed()} == nightly.installed()
+    ledger = nightly.ledger().read_bytes()
+    now = nightly.installed()
+    monkeypatch.setattr(nightly, "installed", lambda: {**now, "packages": {**now["packages"], "numpy": "0"}})
+    for part in ("I", "IIIa"):  # finished, and still to run
+        with pytest.raises(SystemExit, match="other library versions.*numpy"):
+            main(out, part)
+    assert nightly.ledger().read_bytes() == ledger and not (out / "IIIa").exists()

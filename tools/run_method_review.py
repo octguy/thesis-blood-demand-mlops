@@ -31,11 +31,9 @@ import io
 import json
 import multiprocessing
 import os
-import platform
 import shutil
 import sys
 from concurrent.futures import ProcessPoolExecutor
-from importlib.metadata import distributions
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -216,8 +214,8 @@ class Work:
 
 
 def marker(what: dict, role: str, content: bytes) -> str:
-    """One checksum over all that decides a file, which table of it this is, and its content."""
-    return hashlib.sha256(json.dumps([plain(what), role], sort_keys=True).encode() + b"\n" + content).hexdigest()
+    """One checksum over all that decides a file, in its order, which table of it this is, and its content."""
+    return hashlib.sha256(nightly.in_order([plain(what), role]).encode() + b"\n" + content).hexdigest()
 
 
 def check_marker(path: Path, mark: Path, what: dict, role: str) -> None:
@@ -993,7 +991,7 @@ class ReviewBook(thresholds.ThresholdBook):
         return book
 
     def _key(self, *what) -> str:
-        return super()._key(self.identity["commit"], self.identity["data_dvc_md5"], *what)
+        return super()._key(self.identity["commit"], self.identity["data_dvc_md5"], self.identity["model_order"], *what)
 
     def replayed(self, name: str, test: str, settings: dict, metrics: dict, files: dict) -> str:
         """The settings alone do not tell two years or two tests apart, and one key has one run."""
@@ -1032,7 +1030,7 @@ def sealed_result(w: Work, part: str) -> dict:
     result = read(home / "result.yaml")
     if result["part"] != part:
         raise SystemExit(f"{home} is part {result['part']}, not part {part}: it is not used")
-    if result["study"] != w.study:
+    if nightly.in_order(result["study"]) != nightly.in_order(w.study):
         raise SystemExit(f"Part {part} in {w.out} was made by another commit, data, code or setting: it is not used")
     if result["start"] != w.start:
         raise SystemExit(f"Part {part} in {w.out} was sealed for another folder or another start ({result['start']}): begin in a new, empty folder")
@@ -1053,7 +1051,7 @@ def run_part(w: Work, part: str, reference: Path | None = None) -> dict:
         return sealed_result(w, part)
     home.mkdir(parents=True, exist_ok=True)
     source = plain({"study": w.study, "made_from": {p: nightly.seal_digest(w.out / p) for p in earlier}})
-    if any(p.name != "source.yaml.part" for p in home.iterdir()) and (not (home / "source.yaml").exists() or read(home / "source.yaml") != source):
+    if any(p.name != "source.yaml.part" for p in home.iterdir()) and (not (home / "source.yaml").exists() or nightly.in_order(read(home / "source.yaml")) != nightly.in_order(source)):
         raise SystemExit(f"{home} holds a part that was begun from another commit, data, code or setting, or from other earlier results: use a new folder")
     write(home / "source.yaml", yaml.safe_dump(source, sort_keys=False, allow_unicode=True))
     made = part_known(w, home, reference) if part == KNOWN else {"I": part_i, "II": part_ii, "IIIa": part_iiia, "IV": part_iv}[part](w, home, earlier)
@@ -1098,7 +1096,7 @@ def begin(out: Path, what: dict, part: str, reason: str | None) -> dict:
             raise SystemExit(f"The {KIND} was started in {earlier[-1]}, and it is done once. Go on there. Another start needs --reason; the old results are kept")
         nightly.claim(out, what)
         add(event="start", study=KIND, year=None, part=part, folder=str(out), going_on=going_on, reason=reason, **{k: v for k, v in what.items() if k == "commit" or k.startswith("data_")},
-            python=platform.python_version(), packages={d.metadata["Name"].lower(): d.version for d in sorted(distributions(), key=lambda d: d.metadata["Name"].lower())})
+            **nightly.installed())
     return {"folder": str(out), "reason": here[0]["reason"] if going_on else None if part == KNOWN else reason, "earlier_folders": earlier}
 
 
@@ -1138,7 +1136,8 @@ def carry_out(args, review: dict, out: Path) -> None:
     started = begin(out, plain({**data, "review": review, "values": loop}), args.part, args.reason)
     holidays, code = study.file_hash(study.HOLIDAYS), [*basis.STUDY_CODE, Path(nightly.__file__).resolve(), Path(__file__).resolve()]
     identity = {**data, "code_sha256": study.code_version(), "settings_sha256": study.file_hash(study.CONFIG), "holidays_sha256": holidays, "features": {**inputs.cfg["features"], "holidays": holidays},
-                "review_settings_sha256": study.file_hash(CONFIG), "policy_sha256": thresholds.policy_version(code)}
+                "review_settings_sha256": study.file_hash(CONFIG), "policy_sha256": thresholds.policy_version(code),
+                "model_order": list(inputs.specs)}  # a list, so its order counts wherever this is compared: of two equal models the first one wins
     uri = tracking(args.tracking_uri, out, review["experiment"])
     book = ReviewBook(uri, review["experiment"], identity, inputs.cfg, inputs.frame)
     book.rules = {"review": review}
