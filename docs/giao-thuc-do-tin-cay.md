@@ -85,7 +85,7 @@ Mức 7 trên 28 chỉ có một đợt, 21–31/12/2018; gần một nửa số
 
 **Một thay đổi sau khi đã thấy kết quả.** Bản trước đòi 365 ngày phải *tốt hơn* rõ ràng thì mới ghi "có thể tham khảo". Vào đầu mỗi tháng của 2018, dự báo luôn sai ít hơn, nhưng ở 4 trên 12 tháng (tháng 4, 5, 7, 8) khoảng tin cậy chạm 0, và trang sẽ ghi "Chưa có kết luận". Người làm khóa luận chọn, 25/12/2026: ghi "có thể tham khảo" trừ khi 365 ngày *kém hơn* rõ ràng. Báo cáo nêu rõ thay đổi này có sau khi thấy số liệu, và nó làm trang dễ nói "có thể tham khảo" hơn.
 
-**Kiểm tra trên 2019:** hai khoảng thời gian đã chọn được giữ nguyên. Năm 2019 báo sai số của những ngày có và không có nhãn "kiểm tra thêm". Không chọn lại, kể cả khi 2019 cho kết quả ngược.
+**Kiểm tra trên 2019:** hai khoảng thời gian đã chọn được giữ nguyên. Năm 2019 báo sai số của những ngày có và không có nhãn "kiểm tra thêm". Bảng do `tools/page_label_check.py` tạo từ kết quả lần chạy chính sách. Công cụ hỏi lại chính trang dự báo xem mỗi sáng trang sẽ ghi gì, và coi như hệ thống mới được cài ngày 01/01/2019: trang không biết gì về các năm trước, nên phép so 365 ngày gần như không thể cảnh báo trong năm này. Chênh lệch có khoảng tin cậy theo khối 14 ngày; số lần lấy mẫu không có đủ hai loại ngày được ghi kèm. Không chọn lại, kể cả khi 2019 cho kết quả ngược.
 
 **Giới hạn phải ghi:** 7 phép so, không hiệu chỉnh cho việc so nhiều lần. Các ngày có cảnh báo thường liền nhau nên số đợt riêng biệt ít hơn nhiều so với số ngày. Từ kết quả 2018 đã có, nhóm đã biết trước một điều: hệ thống thua trung bình 7 ngày trong 14% số đêm khi xét 28 ngày, và ở 92% số đêm đó nó lại tốt hơn trong 28 ngày tiếp theo. "Dữ liệu trễ" là điều kiện có sẵn, không thử được trên 2017–2018.
 
