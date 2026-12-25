@@ -20,6 +20,7 @@ API = os.environ.get("BLOODCAST_API_URL", "http://127.0.0.1:8000")
 REFRESH = os.environ.get("DASHBOARD_REFRESH", "10s")
 
 UNIT = "túi"
+CREDIT = "Nguồn dữ liệu: Zenodo 14651033, CC BY 4.0"
 WEEKDAYS = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"]
 CONCLUSION = {
     rel.NONE: "Chưa có kết luận",
@@ -50,6 +51,7 @@ STYLE = """
 .bc .n .sign{display:inline-block;width:30px;height:30px;vertical-align:-4px;margin-right:6px;background:var(--warning);-webkit-mask:url("SIGN") center/contain no-repeat;mask:url("SIGN") center/contain no-repeat}
 .bc .h{font-size:13px;font-weight:600;margin-bottom:6px}
 .bc .m{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:16px;margin-bottom:18px;font-size:13px;color:var(--muted)}
+.bc .w{white-space:nowrap}
 .bc .m b{display:block;font-size:18px;line-height:1.3;color:var(--text)}
 .bc .p{display:flex;gap:3px;height:42px;align-items:center}.bc .p i{flex:1;height:12px;border-radius:2px;background:var(--inside)}
 .bc .p i.above{background:var(--above);transform:translateY(-13px)}.bc .p i.below{background:var(--below);transform:translateY(13px)}
@@ -134,7 +136,7 @@ def card(seen: rel.Reliability, mode: str = "light") -> str:
 <div class="f{' warning' if warned else ''}"><div class="l">Dự báo nhu cầu</div><div class="n">{sign}{seen.forecast:.0f} <span>{UNIT}</span></div><div class="x"><b>{CONCLUSION[seen.conclusion]}</b>{reason(seen)}</div></div>
 <div><div class="l">Sai số trung bình</div><div class="n">{error}</div><div class="x">{f'{n} ngày gần nhất' if n else '&nbsp;'}</div></div>
 <div><div class="l">Có thể thấp đến – cao đến</div><div class="n">{seen.lower:.0f} – {seen.upper:.0f} <span>{UNIT}</span></div><div class="x">cho ngày {day:%d/%m}</div></div></div>
-<div class="h" role="heading" aria-level="3">Lịch sử nhu cầu gần nhất</div><div class="m"><div><b>{_bags(seen.last_week)}</b>Trung bình 7 ngày qua</div><div><b>{_bags(seen.week_before)}</b>Trung bình 7 ngày trước đó</div><div><b>{_bags(seen.same_weekday)}</b>{weekday} tuần trước ({day - 7 * rel.DAY:%d/%m})</div></div>
+<div class="h" role="heading" aria-level="3">Lịch sử nhu cầu gần nhất</div><div class="m"><div><b>{_bags(seen.last_week)}</b>Trung bình 7 ngày qua</div><div><b>{_bags(seen.week_before)}</b>Trung bình tuần trước <span class="w">({day - 14 * rel.DAY:%d/%m}–{day - 8 * rel.DAY:%d/%m})</span></div><div><b>{_bags(seen.same_weekday)}</b>{weekday} tuần trước ({day - 7 * rel.DAY:%d/%m})</div></div>
 {_strip(seen)}
 <div class="e">{against_the_average(seen)}</div></div>"""
 
@@ -190,6 +192,8 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
     if grafana.startswith(("https://", "http://")):
         first = str(rows["date"].min())[:10] if len(rows) else None
         st.markdown(f"[Vận hành (Grafana)]({grafana_link(grafana, env, latest['target_date'], first)})")
+    if "Zenodo" in str(show.get("data_source")):  # the licence asks for it wherever the public data is shown
+        st.caption(CREDIT)
 
 
 def _render_live(env: str) -> None:

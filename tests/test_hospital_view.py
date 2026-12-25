@@ -62,7 +62,7 @@ NORMAL = [70] * 16 + [40] + [70] * 11
 def test_a_usual_day_shows_the_five_parts_in_bags():
     page = read(show(scored(NORMAL)))
     for part in ("Thứ Hai, 31/12/2018", "Dự báo nhu cầu 79 túi Có thể tham khảo", "Sai số trung bình 2,0 túi 28 ngày gần nhất",
-                 "Có thể thấp đến – cao đến 56 – 98 túi cho ngày 31/12", "70 túi Trung bình 7 ngày qua", "66 túi Trung bình 7 ngày trước đó",
+                 "Có thể thấp đến – cao đến 56 – 98 túi cho ngày 31/12", "70 túi Trung bình 7 ngày qua", "66 túi Trung bình tuần trước (17/12–23/12)",
                  "70 túi Thứ Hai tuần trước (24/12)", "28 ngày qua, nhu cầu thật có nằm trong mức đã báo không?", "03/12 30/12",
                  "Trong mức: 27 ngày Cao hơn: 0 ngày Thấp hơn: 1 ngày"):
         assert part in page.text, part
@@ -128,6 +128,12 @@ def test_a_missing_day_is_said_and_never_filled():
 def test_a_late_forecast_gives_no_conclusion_and_names_its_day():
     page = read(show(scored(NORMAL), {**DEMO, "run_mode": "live"}))
     assert "Chưa có kết luận Chưa có dự báo cho ngày mai. Dự báo mới nhất là cho ngày 31/12/2018" in page.text
+
+
+@pytest.mark.parametrize(("source", "said"), [("Dữ liệu thật công khai Zenodo 14651033 (CC BY 4.0)", True), ("Sổ của bệnh viện", False), (None, False)])
+def test_only_the_public_data_has_its_source_named(source, said):
+    app = show(scored(NORMAL), {**DEMO, "display": {"data_source": source}})
+    assert (dash.CREDIT in [c.value for c in app.caption]) == said
 
 
 def test_without_any_forecast_the_page_says_so():

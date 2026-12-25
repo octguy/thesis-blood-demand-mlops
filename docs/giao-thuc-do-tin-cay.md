@@ -10,7 +10,7 @@ Pinball, bootstrap theo cặp (khối 14 ngày, kèm 7 và 28; 10.000 lần; h�
 
 1. **Dự báo nhu cầu,** và **"Có thể thấp đến – cao đến"**, viết "56 – 98 túi" kèm ngày được dự báo. Trang không dùng chữ "khoảng dự báo", "chứa số thực" hay "cận trên". Ba con số này làm tròn đến túi nguyên khi hiển thị; mọi phép tính vẫn dùng số chưa làm tròn. Trang không ghi mục tiêu "8 trên 10 ngày", theo ý người làm khóa luận: dải 28 ngày cho thấy điều thật sự đã xảy ra. Mục tiêu 80% vẫn được nêu trong báo cáo và phần của kỹ sư.
 2. **Sai số trung bình,** là một trong ba con số chính, đứng cạnh dự báo và khoảng dự báo. Đây là MAE nguyên gốc, tính bằng túi: trung bình của |dự báo − thực tế| trên 28 ngày gần nhất đã có số thực. Không đổi thành phần trăm, điểm hay nhãn. Không đặt sai số của trung bình 7 ngày ở đây: người đọc sẽ hiểu nhầm đó là nhu cầu trung bình.
-3. **"Lịch sử nhu cầu gần nhất",** ba con số để người dùng tự đối chiếu với dự báo: trung bình 7 ngày qua, trung bình 7 ngày trước đó, và nhu cầu đúng 7 ngày trước (cùng thứ của tuần trước). Đây là số đã xảy ra, không phải dự báo. Ngày chưa có số thật thì ghi "chưa có", không điền thay.
+3. **"Lịch sử nhu cầu gần nhất",** ba con số để người dùng tự đối chiếu với dự báo: trung bình 7 ngày qua, trung bình tuần trước (7 ngày liền trước 7 ngày đó, ghi kèm ngày đầu và ngày cuối), và nhu cầu đúng 7 ngày trước (cùng thứ của tuần trước). Đây là số đã xảy ra, không phải dự báo. Ngày chưa có số thật thì ghi "chưa có", không điền thay.
 4. **"28 ngày qua, nhu cầu thật có nằm trong mức đã báo không?"** Một dải 28 ô, mỗi ô một ngày: trong mức, cao hơn (đỏ), thấp hơn. Dưới dải là số ngày của từng loại và lần cao hơn nhiều nhất, mỗi loại có một chấm cùng màu với ô. Hai đầu dải ghi ngày đầu và ngày cuối. 28 ngày là cửa sổ giám sát đang dùng.
 5. **Một câu kết luận,** và lý do của nó (bảng dưới). Câu này nằm ngay dưới con số dự báo. Khi trang cảnh báo thì **chỉ ô có con số dự báo** đổi nền và màu chữ, có biểu tượng cảnh báo cạnh con số và lý do ngay dưới; phần còn lại của trang giữ nguyên để không làm loãng sự chú ý. Màu không bao giờ đứng một mình: luôn có biểu tượng và chữ. Dòng cuối so với cách lấy trung bình 7 ngày bằng câu đầy đủ: "Trong 365 ngày qua, dự báo sai ít hơn cách lấy trung bình 7 ngày: … so với … túi" (chưa đủ 365 ngày thì ghi số ngày thật có). Câu này chỉ tính những ngày đã có số thật và nói đúng chiều của kết quả, kể cả khi dự báo sai nhiều hơn.
 
@@ -43,6 +43,8 @@ Câu kết luận nói về **dự báo nhu cầu**, không phải số túi c�
 - Một ngày chỉ được so với trung bình 7 ngày khi cả 7 ngày trước nó có số thật. Thiếu một ngày thì mất tối đa 8 ngày so sánh.
 - Ngày vận hành đầu tiên chưa có số thật nào trong hệ thống, nên trang ghi "Chưa có kết luận".
 - Khi chạy theo lịch thật mà chưa có dự báo mới, trang giữ con số cũ, ghi rõ nó là của ngày nào, và ghi "Chưa có kết luận".
+
+**Nguồn dữ liệu:** một dòng nhỏ ở cuối trang, chỉ khi trang đang dùng dữ liệu Zenodo, vì giấy phép CC BY 4.0 yêu cầu ghi nguồn. Trang chạy bằng dữ liệu của bệnh viện không có dòng này.
 
 ### Hai phép so trên 2017 và 2018
 
