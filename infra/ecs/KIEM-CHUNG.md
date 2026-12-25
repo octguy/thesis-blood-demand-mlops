@@ -47,6 +47,7 @@ Kiểm tra tay, ghi lại người làm và giờ:
 - **Email cảnh báo.** Đã bấm xác nhận SNS. `docker stop` container `dashboard`: có email trong 10 phút. `systemctl stop ecs` khi service đang chạy: có email "service-silent" trong 20 phút. Chạy lại: có email báo ổn định.
 - **Quyền của máy.** Máy hiện trong cluster, có số đo `MemoryUtilization`, có nhật ký trên CloudWatch, SSM mở được. Trên máy, `aws ssm get-parameter` và `aws s3 rm` phải bị từ chối.
 - **Sao lưu tự động.** `backup-live` chạy xong khi web vẫn mở, lịch chạy tiếp; `restore-check` với tệp đó đạt.
+- **Mất điện giữa lúc sao lưu.** Chạy `backup-live`, khi có tệp `*.tar.part` thì `aws ec2 stop-instances --force`. Bật lại: lịch vẫn dừng, có email "bị ngắt", không có tệp mới trên S3, `backup-live` không bật lịch, `schedule --resume` chạy tiếp được. Làm lại một lần nữa khi đã `schedule --pause` từ trước: lịch phải vẫn dừng và **không** có email "bị ngắt".
 - `sudo bloodcast-host flows submit verify` trả mã 0 khi năm đã chạy hết.
 
 ## Thiếu sót đã biết
@@ -55,6 +56,7 @@ Kiểm tra tay, ghi lại người làm và giờ:
 - **Cảnh báo chưa được thử thật.** Email và CloudWatch alarm đã có trong cấu hình, mới test với lệnh giả. Tiêu chí 11 chỉ chứng minh luật Prometheus bật; việc email tới nơi nằm ở phần kiểm tra tay.
 - **Máy chết lâu hơn thời gian sao lưu gần nhất thì mất phần dữ liệu ở giữa** (tối đa 24 giờ) nếu ổ dữ liệu cũng hỏng. Ổ còn thì không mất.
 - **Mức trần RAM cộng lại vượt RAM thật.** Không tính `bootstrap`, tổng trần vừa với RAM cộng 4 GB swap; máy sẽ chậm chứ chưa chắc đứng. Tiêu chí 3–5 mới trả lời được.
+- **Mất điện giữa lúc sao lưu mới thử với bản mô phỏng.** Test giết tiến trình bằng `kill -9` thật và dùng khóa thật của hệ điều hành, nhưng Docker, Prefect và việc khởi động lại là giả. Giết tiến trình không làm mất dữ liệu chưa ghi xuống đĩa như mất điện thật.
 - **Địa chỉ giữa các container chưa được thử thật.** Bản nháp trỏ tên dịch vụ về `172.17.0.1` thay cho `links`. Test offline chỉ chứng minh mọi nơi gọi đều đi qua địa chỉ và cổng này; việc Docker trên AMI của ECS có chuyển tiếp đúng hay không thì phải xem runtime. Tiêu chí 2 cho biết ngay khi vừa khởi động, tiêu chí 8 cho biết sau khi container chết. `restart-*.json` ghi IP trước và sau; nếu không container nào đổi IP thì tình huống khó nhất chưa xảy ra, và báo cáo phải nói rõ điều đó. Nếu trượt: bỏ `restartPolicy` để ECS thay cả task, đổi lại mỗi lần lỗi gián đoạn lâu hơn.
 
 ## Trình tự (diễn tập 2018)

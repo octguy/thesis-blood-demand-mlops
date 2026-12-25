@@ -24,7 +24,8 @@ BUCKET=${bucket}
 CLUSTER=${cluster}
 TOPIC=${topic}
 EOF
-cat >/usr/local/bin/bloodcast-host <<'BLOODCAST_HOST_SCRIPT'
+# Nén vì EC2 chỉ nhận tối đa 16 KB user-data.
+base64 -d <<'BLOODCAST_HOST_SCRIPT' | gzip -d >/usr/local/bin/bloodcast-host
 ${host_script}
 BLOODCAST_HOST_SCRIPT
 chmod 0755 /usr/local/bin/bloodcast-host
@@ -58,7 +59,8 @@ touch /srv/bloodcast/.host-ready
 
 # Máy tự kiểm tra mỗi 5 phút, tự sao lưu mỗi ngày (lần đầu sau 3 giờ chạy; máy thường không bật cả ngày).
 unit() {
-  printf '[Unit]\nDescription=bloodcast %s\n[Service]\nType=oneshot\nExecStart=/usr/local/bin/bloodcast-host %s\n' "$1" "$2" >"/etc/systemd/system/bloodcast-$1.service"
+  # After=docker: khi tắt máy, lượt sao lưu được dừng trước Docker nên còn kịp trả lại lịch.
+  printf '[Unit]\nDescription=bloodcast %s\nAfter=docker.service\n[Service]\nType=oneshot\nExecStart=/usr/local/bin/bloodcast-host %s\n' "$1" "$2" >"/etc/systemd/system/bloodcast-$1.service"
   printf '[Unit]\nDescription=bloodcast %s\n[Timer]\nOnBootSec=%s\nOnUnitActiveSec=%s\n[Install]\nWantedBy=timers.target\n' "$1" "$3" "$4" >"/etc/systemd/system/bloodcast-$1.timer"
 }
 unit watch watch 10min 5min

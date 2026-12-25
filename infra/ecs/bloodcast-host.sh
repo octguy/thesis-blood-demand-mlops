@@ -1,7 +1,8 @@
 #!/bin/bash
 # Lệnh vận hành trên máy EC2, chạy bằng root:
 #   bloodcast-host install <SHA>                    cài gói phát hành và dữ liệu Zenodo (kiểm tra SHA-256)
-#   bloodcast-host flows <lệnh...>                  chạy `python -m bloodcast.flows <lệnh>` trong scheduler
+#   bloodcast-host flows <lệnh...>                  chạy `python -m bloodcast.flows <lệnh>` trong scheduler. Luôn tạm ngừng và
+#                                                   chạy lại lịch bằng lệnh này, không qua giao diện Prefect: xem README, mục 6
 #   bloodcast-host backup-live                      tạm ngừng lịch, sao lưu lên S3, chạy tiếp; không dừng dịch vụ
 #   bloodcast-host backup <kho> <image>             sao lưu lên S3; service phải đã dừng
 #   bloodcast-host restore-check <image> <tệp>      tải backups/<tệp> từ S3, khôi phục thử vào thư mục tạm, không đụng dữ liệu thật
@@ -15,7 +16,48 @@ fail() { echo "bloodcast-host: $*" >&2; exit 1; }
 . "${BLOODCAST_HOST_ENV:-/etc/bloodcast-host.env}"
 
 WORK=
-trap '[ -z "$WORK" ] || rm -rf "$WORK"' EXIT
+OWED=  # khác rỗng: chính lượt này đã tạm ngừng lịch và còn phải trả lại
+cleanup() {
+  local status=$?
+  [ -z "$WORK" ] || rm -rf "$WORK"
+  [ -z "$OWED" ] || give_back || status=1
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 143' HUP INT TERM
+
+# Khóa do nhân hệ điều hành giữ: tiến trình chết hay mất điện thì tự nhả, không bao giờ để lại khóa cũ.
+lock() {  # lock <fd> <số giây chờ>
+  python3 -I -c 'import fcntl, sys, time
+fd, end = int(sys.argv[1]), time.monotonic() + float(sys.argv[2])
+while True:
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        break
+    except BlockingIOError:
+        if time.monotonic() >= end:
+            sys.exit(1)
+        time.sleep(0.05)' "$1" "$2"
+}
+# Mỗi lúc một việc cần trạng thái đứng yên hoặc làm nó thay đổi.
+job_lock() {
+  exec 8>>"$ROOT/.job.lock"
+  lock 8 5 || fail "đang có lệnh sao lưu, khôi phục hoặc vận hành khác; đợi nó xong rồi thử lại"
+  # Lệnh bị giết thì container của nó vẫn có thể còn chạy.
+  [ -z "$(docker ps -q --filter label=bloodcast.store-tool)" ] || fail "container sao lưu hoặc khôi phục của lượt trước còn chạy; đợi nó xong (docker ps)"
+}
+# Chỉ giữ trong chốc lát, để không ai đổi lịch giữa lúc đọc và lúc ghi.
+schedule_lock() { exec 9>>"$ROOT/.schedule.lock"; lock 9 60 || fail "không khóa được lịch"; }
+schedule_unlock() { exec 9>&-; }
+
+# Ép xuống đĩa: mất điện ngay sau đó thì vẫn còn.
+durable() {
+  python3 -I -c 'import os, sys
+for path in sys.argv[1:]:
+    fd = os.open(path, os.O_RDONLY)
+    os.fsync(fd)
+    os.close(fd)' "$@"
+}
 
 # Địa chỉ của máy trên mạng bridge mà task/main.tf ghi vào extraHosts của container.
 GATEWAY=172.17.0.1
@@ -89,10 +131,14 @@ require_stopped() {
   [ -d "$ROOT/state/$1/ops" ] || fail "không có kho $1"
 }
 
+# Mất điện giữa lúc khôi phục để lại các thư mục này; dữ liệu đang dùng có thể lẫn hai thời điểm.
+require_whole() { ! compgen -G "$ROOT/state/$1/*/.restore-*" >/dev/null || fail "lần khôi phục kho $1 bị ngắt giữa chừng; xem README, mục 6"; }
+
 store_tool() {  # store_tool <thư mục trạng thái> <image> <lệnh...>
   local state=$1 image=$2
   shift 2
-  docker run --rm -i --network none -v "$state/ops:/ops" -v "$state/mlflow:/mlflow" -v "$state/prefect:/prefect" \
+  # Không ghi nhật ký: stdout là cả bản sao lưu, Docker sẽ chép nó vào ổ hệ thống.
+  docker run --rm -i --network none --log-driver none --label bloodcast.store-tool -v "$state/ops:/ops" -v "$state/mlflow:/mlflow" -v "$state/prefect:/prefect" \
     "$image" python -m bloodcast.ops.store "$@"
 }
 
@@ -100,44 +146,117 @@ pull() { aws ecr get-login-password --region "$REGION" | docker login --username
 
 PARTS=(--part ops=/ops --part mlflow=/mlflow --part prefect=/prefect)
 
-save_backup() {  # save_backup <kho> <image>
-  local state="$ROOT/state/$1" file
+pack() {  # pack <kho> <image>: tạo bản sao lưu và kiểm tra; chưa mang tên .tar thì chưa dùng được
+  local state="$ROOT/state/$1"
   mkdir -p "$ROOT/backups"
-  file="$ROOT/backups/$1-$(date -u +%Y%m%dT%H%M%SZ).tar"
-  store_tool "$state" "$2" backup "${PARTS[@]}" >"$file.part"
-  store_tool "$state" "$2" verify <"$file.part"
-  mv "$file.part" "$file"
-  aws s3 cp --region "$REGION" "$file" "s3://$BUCKET/backups/"
+  rm -f "$ROOT/backups/$1-"*.tar.part  # của lượt bị ngắt; đang giữ khóa nên không phải của lượt khác
+  FILE="$ROOT/backups/$1-$(date -u +%Y%m%dT%H%M%SZ).tar"
+  store_tool "$state" "$2" backup "${PARTS[@]}" >"$FILE.part"
+  store_tool "$state" "$2" verify <"$FILE.part"
+}
+
+publish() {  # publish <kho>
+  durable "$FILE.part"
+  mv "$FILE.part" "$FILE"
+  durable "$ROOT/backups"
+  aws s3 cp --region "$REGION" "$FILE" "s3://$BUCKET/backups/"
   touch "$ROOT/backups/.uploaded"
-  # Trên máy chỉ giữ ba bản mới nhất; các bản cũ hơn đã có trên S3.
+  # Trên máy chỉ giữ ba bản mới nhất; bản mới nhất vừa lên S3.
   find "$ROOT/backups" -name "$1-*.tar" | sort -r | tail -n +4 | while read -r old; do rm -f "$old"; done
-  echo "Đã sao lưu $file"
+  echo "Đã sao lưu $FILE"
 }
 
 flows() { docker exec -i "$SCHEDULER" python -m bloodcast.flows "$@"; }
 
+schedule_paused() {  # True, False, hoặc bất cứ thứ gì khác khi không biết
+  flows status | python3 -I -c 'import json, sys
+print(json.loads(sys.stdin.read().strip().splitlines()[-1])["prefect"].get("schedule_paused"))'
+}
+
+DECIDE="xem \`bloodcast-host flows status\`, rồi chọn \`flows schedule --resume\` hoặc \`flows schedule --pause\` (README, mục 6)"
+
+# Tìm scheduler đang chạy và kho của nó. Tệp HOLD nằm cạnh kho và nghĩa là: lịch do một lượt sao lưu tạm ngừng, chưa ai trả lại.
+find_scheduler() {
+  SCHEDULER=$(container scheduler)
+  [ -n "$SCHEDULER" ] || fail "scheduler không chạy"
+  STATE=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/ops"}}{{.Source}}{{end}}{{end}}' "$SCHEDULER")
+  STATE=${STATE%/ops}
+  [ "$STATE" = "$ROOT/state/${STATE##*/}" ] && [ -d "$STATE" ] || fail "không nhận ra kho đang chạy"
+  HOLD="$STATE/.backup-hold"
+}
+
+# Chỉ bật lại lịch khi chắc chắn chính lượt này đã tạm ngừng nó và từ đó chưa ai quyết định khác. Còn lại thì để nguyên và báo.
+give_back() {
+  OWED=
+  schedule_lock
+  if [ ! -e "$HOLD" ]; then
+    echo "Người vận hành đã tạm ngừng lịch trong lúc sao lưu; giữ nguyên."
+  elif [ "$(schedule_paused)" = True ] && flows schedule --resume >/dev/null; then
+    rm -f "$HOLD"
+  else
+    echo "bloodcast-host: không chắc trạng thái lịch nên không bật lại; $DECIDE" >&2
+    schedule_unlock
+    return 1
+  fi
+  schedule_unlock
+}
+
 # Sau `quiesce` không còn lượt chạy nào, nên ba kho được chép ở cùng một trạng thái dù dịch vụ vẫn mở.
 backup_live() {
-  local image state paused
-  SCHEDULER=$(container scheduler)
-  [ -n "$SCHEDULER" ] || fail "scheduler không chạy; dùng lệnh backup"
+  local image store
+  job_lock
+  find_scheduler
+  store=${STATE##*/}
+  require_whole "$store"
   image=$(docker inspect -f '{{.Config.Image}}' "$SCHEDULER")
-  state=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/ops"}}{{.Source}}{{end}}{{end}}' "$SCHEDULER")
-  state=${state%/ops}
-  [ "$state" = "$ROOT/state/${state##*/}" ] || fail "không nhận ra kho đang chạy"
-  paused=$(flows status | python3 -I -c 'import json, sys; print(json.loads(sys.stdin.read().strip().splitlines()[-1])["prefect"]["schedule_paused"])')
-  # Lịch đang chạy thì luôn được chạy lại, kể cả khi sao lưu lỗi. Người vận hành đã tạm ngừng thì giữ nguyên.
-  case "$paused" in
-    False) trap 'flows schedule --resume >/dev/null || echo "bloodcast-host: chưa chạy lại được lịch" >&2' EXIT ;;
-    True) ;;
+  schedule_lock
+  case "$(schedule_paused)" in
+    False)
+      [ ! -e "$HOLD" ] || fail "lượt sao lưu trước bị ngắt nhưng lịch lại đang chạy; $DECIDE"
+      # Ghi dấu xuống đĩa TRƯỚC khi tạm ngừng: mất điện lúc nào cũng còn biết ai đã tạm ngừng.
+      date -u +%Y-%m-%dT%H:%M:%SZ >"$HOLD"
+      durable "$HOLD" "$STATE"
+      OWED=1
+      flows schedule --pause >/dev/null ;;
+    True) ;;  # người vận hành, hoặc một lượt bị ngắt: vẫn sao lưu, không bật lại
     *) fail "không đọc được trạng thái lịch" ;;
   esac
+  schedule_unlock
   flows quiesce --timeout 900
-  save_backup "${state##*/}" "$image"
+  pack "$store" "$image"
+  if [ "$(schedule_paused)" != True ]; then
+    rm -f "$FILE.part"
+    fail "lịch bị bật trong lúc sao lưu; bỏ bản này vì ba kho có thể lệch nhau"
+  fi
+  [ -z "$OWED" ] || give_back
+  publish "$store"
+}
+
+operator_flows() {
+  find_scheduler
+  case "$*" in
+    status* | ready* | schedule) flows "$@" ;;
+    "schedule --pause" | quiesce*)
+      # Người vận hành muốn dừng: xóa dấu trước, để lượt sao lưu đang chạy không bật lại.
+      schedule_lock
+      rm -f "$HOLD"
+      flows schedule --pause
+      schedule_unlock
+      [ "$1" != quiesce ] || flows "$@" ;;
+    "schedule --resume")
+      job_lock  # đang sao lưu thì không được bật
+      schedule_lock
+      flows schedule --resume
+      rm -f "$HOLD"
+      schedule_unlock ;;
+    "" | -* | schedule*) fail "tên lệnh phải đứng đầu; schedule chỉ nhận đúng một trong --pause, --resume" ;;
+    *) job_lock; flows "$@" ;;
+  esac
 }
 
 restore_check() {  # restore_check <image> <tệp trên S3>
   [[ $2 != */* && $2 == *.tar ]] || fail "chỉ nhận tên tệp trong backups/"
+  rm -rf "$ROOT"/.restore-check.*  # của lượt bị ngắt
   WORK=$(mktemp -d "$ROOT/.restore-check.XXXXXX")
   aws s3 cp --region "$REGION" "s3://$BUCKET/backups/$2" "$WORK/backup.tar"
   install -d -o 1000 -g 1000 "$WORK"/{ops,mlflow,prefect}
@@ -162,6 +281,15 @@ PY
 # In mỗi vấn đề một dòng, không kèm số đo để không gửi lại email khi chỉ con số thay đổi.
 problems() {
   local free path name health
+  # Khi khóa còn bận thì dấu là của lượt đang chạy, không phải sự cố.
+  (
+    exec 8>>"$ROOT/.job.lock"
+    lock 8 0 || exit 0
+    for path in "$ROOT"/state/*; do
+      [ ! -e "$path/.backup-hold" ] || echo "sao lưu kho ${path##*/} bị ngắt; lịch chưa được bật lại: $DECIDE"
+      ! compgen -G "$path/*/.restore-*" >/dev/null || echo "khôi phục kho ${path##*/} bị ngắt giữa chừng; đừng bật service (README, mục 6)"
+    done
+  )
   free=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' "${MEMINFO:-/proc/meminfo}")
   [ "$free" -ge 512 ] || echo "RAM trống dưới 512 MiB"
   for path in / "$ROOT"; do
@@ -198,23 +326,27 @@ case "${1:-}" in
     install_release "$2" ;;
   flows)
     shift
-    id=$(container scheduler)
-    [ -n "$id" ] || fail "scheduler không chạy"
-    exec docker exec -i "$id" python -m bloodcast.flows "$@" ;;
+    operator_flows "$@" ;;
   backup)
     [ $# -eq 3 ] || fail "backup <kho> <image>"
+    job_lock
     require_stopped "$2"
+    require_whole "$2"
     pull "$3"
-    save_backup "$2" "$3" ;;
+    pack "$2" "$3"
+    publish "$2" ;;
   backup-live) backup_live ;;
   restore-check)
     [ $# -eq 3 ] || fail "restore-check <image> <tệp>"
+    job_lock
     pull "$2"
     restore_check "$2" "$3" ;;
   watch) watch_host ;;
   restore)
     [ $# -eq 4 ] || fail "restore <kho> <image> <tệp.tar>"
+    job_lock
     require_stopped "$2"
+    require_whole "$2"
     pull "$3"
     store_tool "$ROOT/state/$2" "$3" verify <"$4"
     store_tool "$ROOT/state/$2" "$3" restore "${PARTS[@]}" <"$4" ;;

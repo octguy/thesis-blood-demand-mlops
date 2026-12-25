@@ -213,7 +213,7 @@ resource "aws_instance" "host" {
     region      = var.region
     bucket      = aws_s3_bucket.files.bucket
     topic       = aws_sns_topic.alerts.arn
-    host_script = file("${path.module}/bloodcast-host.sh")
+    host_script = base64gzip(file("${path.module}/bloodcast-host.sh"))
   })
 
   metadata_options {

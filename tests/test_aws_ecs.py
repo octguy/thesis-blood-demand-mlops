@@ -10,7 +10,9 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
+import time
 import zipfile
 from pathlib import Path
 
@@ -201,14 +203,18 @@ def test_the_boot_script_renders_to_valid_bash(tmp_path):
     for name in ("user-data.sh", "bloodcast-host.sh"):
         shutil.copy(ECS / name, tmp_path)
     script = _evaluate(tmp_path, 'templatefile("user-data.sh", { cluster = "demo", volume_id = "vol-0123", region = "test", bucket = "files",'
-                       ' topic = "arn:topic", host_script = file("bloodcast-host.sh") })', {})
+                       ' topic = "arn:topic", host_script = base64gzip(file("bloodcast-host.sh")) })', {})
     assert len(script.encode()) < 16384  # the EC2 limit
-    assert "ECS_CLUSTER=demo" in script and (ECS / "bloodcast-host.sh").read_text(encoding="utf-8") in script
+    assert "ECS_CLUSTER=demo" in script
+    # Run the very lines that unpack the host script, with another destination.
+    unpack = script[script.index("base64 -d <<"):script.index("chmod 0755")].replace("/usr/local/bin/bloodcast-host", shlex.quote(str(tmp_path / "out")))
+    subprocess.run(["bash", "-c", unpack], check=True)
+    assert (tmp_path / "out").read_bytes() == (ECS / "bloodcast-host.sh").read_bytes()
     assert subprocess.run(["bash", "-n"], input=script, text=True, check=False).returncode == 0
-    # The agent must be held back before anything that can fail, or containers would write to the system disk.
     # Without it the log driver on EC2 uses the machine's role, which may not write logs.
     assert "ECS_ENABLE_AWSLOGS_EXECUTIONROLE_OVERRIDE=true" in script
     assert "TOPIC=arn:topic" in script and "enable --now bloodcast-watch.timer bloodcast-backup.timer" in script
+    # The agent must be held back before anything that can fail, or containers would write to the system disk.
     assert script.index("ConditionPathIsMountPoint") < script.index("dnf install") < script.index("mount /srv/bloodcast")
 
 
@@ -295,25 +301,49 @@ def test_terraform_attaches_only_these_policies():
 
 # --- The commands on the machine, with stand-ins for aws, docker and curl -----------------------------------------------
 
+# Prefect as flows.py uses it: `paused` is the deployment, `hold` the variable that a restarted scheduler reads. A model, not Prefect.
 FAKE_DOCKER = r"""
-import json, os, pathlib, sqlite3, sys
+import json, os, pathlib, signal, sqlite3, sys, time
 T, a = pathlib.Path(os.environ["T"]), sys.argv[1:]
 with (T / "docker.log").open("a") as f: f.write(" ".join(a) + "\n")
 running = (T / "running").read_text().split() if (T / "running").exists() else []
+paused, hold = T / "paused", T / "hold"
+
+def reach(point):  # "<action> <before|mid|after>": die here with the whole process group, or wait here for the test
+    if (T / "kill").exists() and (T / "kill").read_text() == point:
+        (T / "kill").unlink(); sys.stdout.flush(); os.killpg(0, signal.SIGKILL)
+    if (T / "gate").exists() and (T / "gate").read_text() == point:
+        (T / "gate").rename(T / "waiting")
+        end = time.monotonic() + 30
+        while (T / "waiting").exists() and time.monotonic() < end: time.sleep(0.02)
+
 if a[0] == "ps":
     f = a[a.index("--filter") + 1]
     if f == "health=unhealthy": print("id" if (T / "unhealthy").exists() else "", end="")
+    elif f == "label=bloodcast.store-tool": print("id" if (T / "orphan").exists() else "", end="")
     elif f.split("=")[-1] in running: print("id")
 elif a[0] == "inspect":
     print("app@sha256:x" if "Image" in a[2] else os.environ["BLOODCAST_ROOT"] + "/state/store_prod2019/ops")
 elif a[0] == "exec":
-    if "status" in a: print(json.dumps({"prefect": {"schedule_paused": (T / "paused").exists()}}))
-    if "quiesce" in a and (T / "busy").exists(): sys.exit(2)
+    command = " ".join(a[a.index("bloodcast.flows") + 1:])
+    if command.startswith("quiesce"): command = "quiesce"
+    reach(command + " before")
+    if command == "status":
+        print(json.dumps({"prefect": {"reachable": False} if (T / "prefect-down").exists() else {"schedule_paused": paused.exists()}}))
+    if command in ("quiesce", "schedule --pause"):
+        hold.touch(); reach(command + " mid"); paused.touch()
+        if command == "quiesce" and (T / "busy").exists(): sys.exit(2)
+    if command == "schedule --resume":
+        if (T / "resume-fails").exists(): sys.exit(1)
+        hold.unlink(missing_ok=True); reach(command + " mid"); paused.unlink(missing_ok=True)
+    reach(command + " after")
 elif a[0] == "run":
-    if "backup" in a: print("archive")
+    if "backup" in a:
+        print("arch", end="", flush=True); reach("backup mid"); print("ive"); sys.stdout.flush(); reach("backup after")
     else:
-        sys.stdin.read()
-        if (T / "corrupt").exists(): sys.exit(1)
+        text = sys.stdin.read()
+        if (T / "corrupt").exists() or "archive" not in text: sys.exit(1)
+        reach(("restore" if "restore" in a else "verify") + " after")
         if "restore" in a and not (T / "empty").exists():
             for v in [a[i + 1].split(":")[0] for i, x in enumerate(a) if x == "-v"]:
                 db = sqlite3.connect(v + "/x.db"); db.execute("CREATE TABLE IF NOT EXISTS t (a)"); db.commit(); db.close()
@@ -343,7 +373,7 @@ def host(tmp_path):
     sha = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
     subprocess.run(["bash", str(repo / "infra/ecs/make-release.sh"), "HEAD", str(bucket / "releases")], check=True, capture_output=True)
     stubs = {
-        "aws": 'case "$1 $2" in "s3 cp") f() { case "$1" in s3://files/*) echo "$T/bucket/${1#s3://files/}";; *) echo "$1";; esac; }; '
+        "aws": 'case "$1 $2" in "s3 cp") [ ! -e "$T/kill-upload" ] || { rm "$T/kill-upload"; kill -9 0; }; f() { case "$1" in s3://files/*) echo "$T/bucket/${1#s3://files/}";; *) echo "$1";; esac; }; '
                'cp "$(f "$5")" "$(f "$6")";; "ecr get-login-password") echo x;; '
                '"sns publish") [ ! -e "$T/sns-down" ] && echo "${10}" >>"$T/mail";; *) exit 9;; esac',
         "curl": 'case "${@: -1}" in http://127.0.0.1:9090/*) cat "$T/alerts";; esac; [ "${@: -1}" = https://data.invalid/d.zip ] && cp "$T/data.zip" "${@: -2:1}" || case "${@: -1}" in http:*) ;; *) exit 1;; esac',
@@ -363,10 +393,15 @@ def host(tmp_path):
     env = {"PATH": f"{bin_}:{os.environ['PATH']}", "HOME": str(tmp_path), "T": str(tmp_path), "BLOODCAST_ROOT": str(root),
            "BLOODCAST_HOST_ENV": str(tmp_path / "host.env"), "MEMINFO": str(tmp_path / "meminfo")}
 
-    def run(*args):
-        return subprocess.run(["bash", str(ECS / "bloodcast-host.sh"), *args], env=env, capture_output=True, text=True, check=False)
+    command = ["bash", str(ECS / "bloodcast-host.sh")]
 
-    return {"run": run, "sha": sha, "root": root, "tmp": tmp_path, "bucket": bucket}
+    def run(*args):  # its own process group, so that a planted kill -9 takes the script and its children and nothing else
+        return subprocess.run([*command, *args], env=env, capture_output=True, text=True, check=False, start_new_session=True)
+
+    def start(*args):
+        return subprocess.Popen([*command, *args], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+
+    return {"run": run, "start": start, "sha": sha, "root": root, "tmp": tmp_path, "bucket": bucket}
 
 
 def test_install_checks_the_commit_and_the_data_and_can_be_repeated(host):
@@ -442,22 +477,27 @@ def test_a_live_backup_pauses_the_schedule_and_always_resumes_it(live):
     done = live["run"]("backup-live")
     assert done.returncode == 0, done.stderr
     log = _log(live)
-    assert log.index("flows quiesce") < log.index("store backup") < log.index("store verify") < log.index("schedule --resume")
+    order = ("schedule --pause", "flows quiesce", "store backup", "store verify", "schedule --resume")
+    assert [log.index(step) for step in order] == sorted(log.index(step) for step in order)
+    assert log.count("--log-driver none") == log.count("ops.store")  # the archive goes through stdout, which Docker would keep
+    assert _schedule(live) == "active, no mark"
     assert len(list((live["bucket"] / "backups").iterdir())) == 1
     for fault in ("busy", "corrupt"):  # a night that does not end; an archive that does not verify
         (live["tmp"] / fault).touch()
         (live["tmp"] / "docker.log").write_text("")
         assert live["run"]("backup-live").returncode != 0
         assert "schedule --resume" in _log(live), fault
+        assert _schedule(live) == "active, no mark"
         assert ("store backup" in _log(live)) is (fault == "corrupt")
         (live["tmp"] / fault).unlink()
     assert len(list((live["bucket"] / "backups").iterdir())) == 1
 
 
 def test_a_live_backup_leaves_an_operators_pause_alone(live):
-    (live["tmp"] / "paused").touch()
+    assert live["run"]("flows", "schedule", "--pause").returncode == 0
     assert live["run"]("backup-live").returncode == 0
     assert "schedule --resume" not in _log(live)
+    assert _schedule(live) == "paused, no mark"
 
 
 def test_only_old_local_copies_of_the_same_store_are_removed(live):
@@ -515,3 +555,180 @@ def test_each_problem_on_the_machine_is_reported(live, fault, text):
         (live["tmp"] / fault).touch()
     assert live["run"]("watch").returncode == 0
     assert text in _mail(live)
+
+
+# --- A backup that is cut off. These drive the real script with kill -9 and real kernel locks, but Docker, Prefect and the
+# reboot are models: they show the logic, not what a machine on AWS does.
+
+def _schedule(host):
+    mark = (host["root"] / "state/store_prod2019/.backup-hold").exists()
+    return f"{'paused' if (host['tmp'] / 'paused').exists() else 'active'}, {'mark' if mark else 'no mark'}"
+
+
+def _reboot(host):
+    """What serve() does when the scheduler starts again: the deployment is paused exactly when the hold variable exists."""
+    (host["tmp"] / "paused").unlink(missing_ok=True)
+    if (host["tmp"] / "hold").exists():
+        (host["tmp"] / "paused").touch()
+
+
+def _usable(host):
+    return [p for folder in (host["root"] / "backups", host["bucket"] / "backups") for p in folder.glob("*.tar")]
+
+
+KILLS = ["status before", "status after", "schedule --pause before", "schedule --pause mid", "schedule --pause after", "quiesce after",
+         "backup mid", "backup after", "verify after", "schedule --resume before", "schedule --resume mid", "schedule --resume after"]
+
+
+@pytest.mark.parametrize("point", [*KILLS, "upload"])
+def test_after_a_power_cut_the_schedule_waits_for_a_person_and_no_partial_backup_is_used(live, point):
+    if point == "upload":
+        (live["tmp"] / "kill-upload").touch()
+    else:
+        (live["tmp"] / "kill").write_text(point)
+    assert live["run"]("backup-live").returncode == -9
+    assert all(p.read_text() == "archive\n" for p in _usable(live))
+    assert not list((live["bucket"] / "backups").iterdir())
+    _reboot(live)
+    state = _schedule(live)
+    # Never paused without a trace. Without the mark, nothing was left undone.
+    assert state in ("active, no mark", "paused, mark", "active, mark")
+    assert (state == "active, no mark") is (point in ("status before", "status after", "upload"))
+
+    assert live["run"]("watch").returncode == 0
+    assert ("bị ngắt" in _mail(live)) is ("no mark" not in state)
+    again = live["run"]("backup-live")  # the timer
+    if state == "active, no mark":
+        assert again.returncode == 0 and _schedule(live) == state
+    else:
+        assert _schedule(live) == state  # neither resumed nor forgotten
+        assert (again.returncode == 0) is (state == "paused, mark")
+        assert live["run"]("flows", "schedule", "--resume").returncode == 0
+        assert _schedule(live) == "active, no mark"
+        _reboot(live)
+        assert live["run"]("watch").returncode == 0 and _mail(live).endswith("Không còn vấn đề nào.\n")
+        assert live["run"]("backup-live").returncode == 0
+    assert not list((live["root"] / "backups").glob("*.part"))
+
+
+@pytest.mark.parametrize("point", ["quiesce after", "backup mid", "verify after"])
+def test_after_a_power_cut_an_operators_pause_is_still_a_pause(live, point):
+    assert live["run"]("flows", "schedule", "--pause").returncode == 0
+    (live["tmp"] / "kill").write_text(point)
+    assert live["run"]("backup-live").returncode == -9
+    _reboot(live)
+    assert _schedule(live) == "paused, no mark"
+    assert live["run"]("backup-live").returncode == 0
+    assert _schedule(live) == "paused, no mark"
+
+
+def test_the_operator_can_also_decide_to_stay_paused(live):
+    (live["tmp"] / "kill").write_text("backup mid")
+    live["run"]("backup-live")
+    assert live["run"]("flows", "schedule", "--pause").returncode == 0
+    assert _schedule(live) == "paused, no mark"
+
+
+def _held(host, point, *command):
+    """Start a command and return once it stands still at `point`."""
+    (host["tmp"] / "gate").write_text(point)
+    process = host["start"](*command)
+    end = time.monotonic() + 20
+    while not (host["tmp"] / "waiting").exists():
+        assert process.poll() is None and time.monotonic() < end, process.communicate()[0]
+        time.sleep(0.02)
+    return process
+
+
+def _release(host, process):
+    (host["tmp"] / "waiting").unlink()
+    output, _ = process.communicate(timeout=30)
+    return process.returncode, output
+
+
+def test_during_a_backup_nothing_else_may_touch_the_state(live):
+    backup = _held(live, "backup mid", "backup-live")
+    others = {args: live["start"](*args) for args in [("backup-live",), ("flows", "schedule", "--resume"), ("flows", "submit", "nightly"),
+                                                    ("backup", "store_prod2019", APP), ("restore", "store_prod2019", APP, "x")]}
+    for args, process in others.items():
+        output = process.communicate(timeout=30)[0]
+        assert process.returncode == 1 and "đợi nó xong" in output, args
+    assert live["run"]("flows", "status").returncode == 0
+    assert live["run"]("watch").returncode == 0 and _mail(live) == ""  # a running backup is not an interrupted one
+    assert _release(live, backup)[0] == 0
+    assert _schedule(live) == "active, no mark" and len(list((live["bucket"] / "backups").iterdir())) == 1
+
+
+@pytest.mark.parametrize("command", [("flows", "schedule", "--pause"), ("flows", "quiesce", "--timeout", "900")])
+def test_a_pause_during_a_backup_outlives_it(live, command):
+    backup = _held(live, "backup mid", "backup-live")
+    assert live["run"](*command).returncode == 0
+    assert _release(live, backup)[0] == 0
+    assert _schedule(live) == "paused, no mark" and len(list((live["bucket"] / "backups").iterdir())) == 1
+
+
+@pytest.mark.parametrize("point", ["status after", "schedule --pause before", "schedule --resume before"])
+def test_a_pause_at_the_moment_the_backup_changes_the_schedule_wins(live, point):
+    backup = _held(live, point, "backup-live")
+    pause = live["start"]("flows", "schedule", "--pause")
+    time.sleep(0.5)
+    assert pause.poll() is None  # it waits for the backup's short step instead of slipping in between
+    assert _release(live, backup)[0] == 0
+    assert pause.communicate(timeout=30) and pause.returncode == 0
+    assert _schedule(live) == "paused, no mark"
+
+
+def test_an_unknown_schedule_is_left_alone(live):
+    (live["tmp"] / "prefect-down").touch()
+    assert live["run"]("backup-live").returncode != 0
+    assert "schedule --pause" not in _log(live) and not _usable(live)
+    (live["tmp"] / "prefect-down").unlink()
+    # Prefect stops answering while the backup runs, or the resume itself fails.
+    for fault in ("prefect-down", "resume-fails"):
+        backup = _held(live, "verify after", "backup-live")
+        (live["tmp"] / fault).touch()
+        assert _release(live, backup)[0] == 1
+        assert _schedule(live) == "paused, mark", fault
+        (live["tmp"] / fault).unlink()
+        assert live["run"]("flows", "schedule", "--resume").returncode == 0
+
+
+def test_a_schedule_started_behind_the_scripts_back_spoils_the_backup(live):
+    backup = _held(live, "verify after", "backup-live")
+    (live["tmp"] / "paused").unlink()  # the switch in the Prefect UI
+    code, output = _release(live, backup)
+    assert code == 1 and "lịch bị bật" in output
+    assert not _usable(live) and _schedule(live) == "active, mark"
+
+
+@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGHUP])
+def test_a_shutdown_or_a_lost_terminal_gives_the_schedule_back(live, signum):
+    backup = _held(live, "backup mid", "backup-live")
+    os.killpg(backup.pid, signum)
+    backup.communicate(timeout=30)
+    assert backup.returncode != 0 and _schedule(live) == "active, no mark" and not _usable(live)
+
+
+def test_a_container_left_by_a_killed_command_blocks_the_next_one(live):
+    (live["tmp"] / "orphan").touch()
+    for args in (("backup-live",), ("flows", "schedule", "--resume")):
+        done = live["run"](*args)
+        assert done.returncode == 1 and "còn chạy" in done.stderr
+    assert _schedule(live) == "active, no mark"
+
+
+def test_an_interrupted_restore_stops_backups_and_is_reported(live):
+    (live["root"] / "state/store_prod2019/mlflow/.restore-old").mkdir(parents=True)
+    assert live["run"]("backup-live").returncode != 0
+    assert live["run"]("watch").returncode == 0 and "khôi phục" in _mail(live)
+    (live["tmp"] / "running").unlink()
+    for args in (("backup", "store_prod2019", APP), ("restore", "store_prod2019", APP, "x")):
+        assert "bị ngắt" in live["run"](*args).stderr
+    assert not _usable(live) and "ops.store" not in _log(live)
+
+
+@pytest.mark.parametrize("args", [(), ("--mode", "replay", "schedule", "--resume"), ("schedule", "--res"), ("schedule", "--pause", "--resume"),
+                                  ("schedule", "--resume", "--mode", "live")])
+def test_a_schedule_command_the_script_cannot_follow_is_refused(live, args):
+    assert live["run"]("flows", *args).returncode == 1
+    assert "bloodcast.flows" not in _log(live)

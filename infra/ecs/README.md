@@ -234,7 +234,32 @@ Máy EC2 còn mở 8000 (API, chỉ đọc) và 9090 (Prometheus) để containe
 
 ## 6. Sao lưu và khôi phục
 
-**Tự động:** sau 3 giờ chạy và rồi mỗi 24 giờ, máy tự tạm ngừng lịch, sao lưu lên S3 và chạy tiếp; web vẫn mở. Làm ngay: `sudo bloodcast-host backup-live`. Máy bị tắt đột ngột giữa lúc sao lưu thì lịch có thể vẫn tạm ngừng: chạy `sudo bloodcast-host flows schedule --resume`.
+**Tự động:** sau 3 giờ chạy và rồi mỗi 24 giờ, máy tự tạm ngừng lịch, sao lưu lên S3 và chạy tiếp; web vẫn mở. Làm ngay: `sudo bloodcast-host backup-live`. Đang sao lưu thì mọi lệnh làm đổi trạng thái bị từ chối, trừ tạm ngừng lịch. Ngược lại, khi một lệnh `flows submit` đang chạy thì lượt sao lưu tự động báo lỗi và chờ ngày sau; cần thì chạy tay.
+
+### Mất điện hoặc bị ngắt giữa lúc sao lưu
+
+Lịch **vẫn tạm ngừng** sau khi máy bật lại, và máy **không tự bật lại lịch**: nó không phân biệt chắc chắn được lịch dừng vì sao lưu hay vì có người muốn dừng. Trong khoảng 10 phút sau khi bật, bạn nhận email "sao lưu kho … bị ngắt". Dữ liệu đang chạy không hỏng; bản sao lưu dở không bao giờ được dùng.
+
+```bash
+sudo bloodcast-host flows status             # xem last_run_day, schedule_paused
+sudo bloodcast-host flows schedule --resume  # chạy tiếp
+sudo bloodcast-host flows schedule --pause   # hoặc: cố ý để dừng; email sẽ báo ổn định
+sudo bloodcast-host backup-live              # rồi làm lại bản sao lưu
+```
+
+| Trạng thái sau khi bật lại | Máy làm gì | Bạn làm gì |
+|---|---|---|
+| Lịch dừng, có tệp `.backup-hold` trong thư mục kho | Báo email; vẫn sao lưu hằng ngày, không bật lịch | Chọn một trong hai lệnh trên |
+| Lịch chạy, còn `.backup-hold` (bị ngắt đúng lúc đổi lịch) | Báo email; từ chối sao lưu | `schedule --resume` để xác nhận |
+| Lịch dừng, không có `.backup-hold` | Giữ nguyên: người vận hành đã dừng, hoặc vừa khôi phục | Không cần, hoặc `--resume` |
+| Prefect không trả lời | Từ chối sao lưu, không đổi lịch | Xem nhật ký `prefect-server` |
+| "container của lượt trước còn chạy" | Từ chối lệnh mới | Đợi `docker ps` hết container đó |
+| Có thư mục `.restore-old` hoặc `.restore-new` | Báo email; từ chối sao lưu và khôi phục | **Không bật service.** Làm theo dưới đây |
+
+**Luôn tạm ngừng và chạy lại lịch bằng `bloodcast-host flows schedule`, không bằng nút trong Prefect.** Bấm trong Prefect khi đang sao lưu có thể làm hỏng bản sao lưu; bấm tắt rồi bật lại đúng khoảng đó thì script không phát hiện được.
+
+**Khôi phục bị ngắt giữa chừng:** dữ liệu cũ nằm trong `.restore-old` của từng phần (`ops`, `mlflow`, `prefect`), và ba phần có thể đang ở hai thời điểm khác nhau. Giữ `desired-count 0`, tạo snapshot của ổ dữ liệu, chuyển cả thư mục kho ra ngoài `/srv/bloodcast/state/` (đừng xóa), chạy lại `bloodcast-host install <SHA>` để tạo thư mục trống, rồi `restore` lại cùng tệp.
+
 
 **Khôi phục thử:** tải bản trên S3 về thư mục tạm, khôi phục và kiểm tra từng tệp SQLite, không đụng dữ liệu đang chạy:
 
