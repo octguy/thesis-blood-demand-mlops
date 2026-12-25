@@ -13,6 +13,7 @@ Tóm tắt để đọc nhanh những giá trị có ảnh hưởng đến dự 
 | Biến nhu cầu hôm trước | Bỏ biến này | Pinball trung bình của bảy mô hình tăng từ 3,7056 lên 3,8388 (3,6%). Cả bảy mô hình đều kém đi |
 | Chạy song song (shadow) trước khi thay mô hình | Không chạy song song | Tỷ lệ mô hình hỏng lọt qua giảm 49 điểm phần trăm |
 | Báo số cao bất thường khi vượt 5 lần mức thường ngày | 1,5, 2 và 3 lần | 5 là mức nhỏ nhất không báo nhầm ngày nào trong 1.068 ngày, và bắt được 1.031 trên 1.068 lần gõ thừa một số 0. Mức cũ (3) báo nhầm 2 ngày nên đã đổi |
+| Chặn một lần huấn luyện lại khi dự báo của bản mới khác bản đang dùng, trung bình 28 ngày gần nhất, quá 2,5958 túi | Không chặn; hai cách chặn khác | Trên 2018 chặn 2.765 trên 3.311 bản cố ý làm hỏng và 484 trên 602 bản học số liệu hỏng, đổi lại 2 trên 301 lần huấn luyện bình thường. Mức 2,5958 là phân vị 95 của năm 2017; tỷ lệ chặn nhầm 5% do nhóm chấp nhận, không phải dữ liệu tìm ra. Nguồn: [`II/result.yaml`](../reports/thesis_study/method_review/II/result.yaml) |
 
 ## 2. Giữ vì không mức nào tốt hơn rõ ràng
 
