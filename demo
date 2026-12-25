@@ -90,7 +90,7 @@ compose() {
   env -u COMPOSE_FILE -u COMPOSE_PROFILES -u OPS_CONFIG -u OPS_MODE -u BLOODCAST_DB -u MLFLOW_ARTIFACTS_DEST \
     -u PROD_CONFIG -u DEMO_SECONDS_PER_DAY -u BLOODCAST_IMAGE_ID -u BLOODCAST_DOCKER_SERVER \
     BLOODCAST_PERIOD_START="$(period start)" BLOODCAST_PERIOD_END="$(period end)" \
-    BLOODCAST_STORE_NAME="$(store_name)" \
+    BLOODCAST_STORE_NAME="$(store_name)" COMPOSE_PROFILES=grafana \
     BLOODCAST_GIT_DIR="$(cd "$(git rev-parse --git-common-dir)" && pwd)" \
     docker compose --project-name "$PROJECT" --env-file "$SETTINGS" \
     -f docker-compose.yml -f docker-compose.demo.yml -f docker/compose.presenter.yml "$@"
@@ -270,6 +270,7 @@ addresses() {
   local base=http://127.0.0.1
   cat <<ADDR
 Dự báo (web)            $base:$(setting DASHBOARD_PORT)
+Vận hành                $base:$(setting API_PORT)/operations
 Vận hành (Grafana)      $base:$(setting GRAFANA_PORT)
 MLflow Production       $base:$(setting MLFLOW_PORT)/#/models?workflowType=machine_learning    hồ sơ các lần chạy thật
 MLflow bàn làm việc     $base:$(setting MLFLOW_DEV_PORT)    nơi kỹ sư ML làm việc

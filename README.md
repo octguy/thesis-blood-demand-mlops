@@ -28,14 +28,14 @@ Mọi thông số được chọn trên 2018. Năm 2019 **không phải tập ki
 | Muốn làm gì | Làm ở đâu |
 |---|---|
 | Khởi động, dừng, xóa làm lại | `./demo up`, `./demo down`, `./demo reset` (reset hỏi xác nhận, `--yes` cho script) |
-| Biết ngay hệ thống có đúng giờ không: đêm gần nhất, đêm tới, model, shadow, cảnh báo | Grafana (Vận hành), hoặc `./demo status` |
+| Biết ngay hệ thống có đúng giờ không: đêm gần nhất, đêm tới, model, shadow, cảnh báo | Trang **Vận hành** (`/operations` của API), hoặc `./demo status` |
 | Xem dự báo ngày mai và số thực | Dự báo (web) |
 | Lấy địa chỉ các giao diện | `./demo open` |
 | Xem từng lượt chạy, lỗi, nhật ký | Prefect (`./demo open`), hoặc `./demo logs scheduler` |
 | Xem lần train, quyết định gate, phiên bản model của Production | MLflow Production (`ops-public-zenodo-prod`, Model Registry) |
 | Làm việc ML (thí nghiệm, nghiên cứu, Dev 2018) | MLflow bàn làm việc, cổng riêng; không đăng nhập, chỉ `127.0.0.1` |
 | Biết Production chạy bản phát hành nào | `./demo status` |
-| Xem sai số, độ phủ, thời gian chạy từng đêm, lỗi theo thời gian | Grafana (Vận hành) |
+| Xem sai số, độ phủ, thời gian chạy từng đêm, lỗi theo thời gian | Trang **Vận hành** (`/operations` của API) |
 | Lấy toàn bộ dữ liệu thô của Production | `./demo export` |
 | Tính lại độc lập toàn bộ lịch sử từ dữ liệu gốc | Prefect: việc `verify`, hoặc `./demo verify` |
 | Chạy lại các nghiên cứu Dev 2018 | `./demo study` |

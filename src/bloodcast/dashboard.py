@@ -691,9 +691,13 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
         source_label = f"{source_label} · Tổng cấp cứu và thường" if source_label else "Tổng cấp cứu và thường"
     if source_label:
         st.caption(source_label)
+    first = mon_full["date"].min().strftime("%Y-%m-%d") if len(mon_full) else None
+    operations = os.environ.get("BLOODCAST_OPERATIONS_URL", "").strip()
+    if operations.startswith(("https://", "http://")):
+        day = str(latest["target_date"])[:10]
+        st.markdown(f"[Vận hành]({operations.rstrip('/')}/operations?env={env}&end={day}{f'&start={first}' if first else ''})")
     grafana = os.environ.get("BLOODCAST_GRAFANA_URL", "").strip()
     if grafana.startswith(("https://", "http://")):
-        first = mon_full["date"].min().strftime("%Y-%m-%d") if len(mon_full) else None
         st.markdown(f"[Vận hành (Grafana)]({grafana_link(grafana, env, latest['target_date'], first)})")
     _render_planning_view(env, state, latest, mon_full, alerts, c, unit, last_scored_date=last_scored_date)
 

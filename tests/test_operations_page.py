@@ -1,0 +1,163 @@
+"""GET /operations against real SQLite stores with invented rows. No Grafana, no network."""
+
+import importlib.util
+import json
+import re
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from bloodcast import operations_page as page
+from bloodcast.ops.store import Store, night_finished, night_started
+
+ROOT = Path(__file__).resolve().parents[1]
+LAST = date(2019, 4, 10)
+
+
+def invent(path):
+    store, days = Store(path), [(LAST - timedelta(days=i)).isoformat() for i in range(99, -1, -1)]
+    incident = {"rule": "upper_misses", "level": "CRITICAL", "value": 7, "threshold": 6, "first_seen": days[80], "last_checked": days[-1]}
+    store.set_state({"last_run_day": days[-1], "last_run_at": "2019-04-10T01:02:03+00:00", "replay_completed": True, "last_train": days[40],
+                     "reference_score": 2.0, "reference_coverage": 0.8, "nominal_coverage": 0.8, "registered_model": "m", "incidents": [incident],
+                     "rule_thresholds": {"score_ratio_warning": 1.5, "score_ratio_critical": 2.0, "coverage_drop": 0.1, "coverage_drop_critical": 0.2},
+                     "policy": {"window_days": 28, "psi_window_days": 56, "psi_warning": 0.1, "psi_critical": 0.25, "upper_misses": 6, "lower_misses": 6,
+                                "trigger_rules": ["upper_misses"], "schedule_days": 90, "min_days_between": 14}})
+    for i, day in enumerate(days):
+        store.conn.execute("INSERT INTO forecasts (target_date, series, role, model_version, lower, forecast, upper) VALUES (?, 's', 'champion', ?, 20, 30, 40)", (day, "1" if i < 50 else "2"))
+        store.conn.execute("INSERT INTO monitoring (date, actual, lower, forecast, upper, score, rolling_score, rolling_coverage, served_rolling_coverage) VALUES (?, ?, 20, 30, 40, ?, ?, ?, ?)",
+                           (day, 45 if i % 9 == 0 else 31, 1 + i % 5, *((2 + i / 100, 0.7, 0.8) if i >= 27 else (None, None, None))))
+        store.conn.execute("INSERT INTO incident_history (forecast_date, incidents, psi_demand, psi_checked_date) VALUES (?, ?, ?, ?)",
+                           (day, json.dumps([incident] if i >= 80 else []), i / 500, day if i % 7 == 0 else None))
+    store.conn.execute("INSERT INTO model_events (date, event, model_version, details) VALUES (?, 'promote', '2', ?)",
+                       (days[50], json.dumps({"replaced": "1", "champion_pinball": 2.0, "challenger_pinball": 1.8, "shadow_days": 14})))
+    store.close()
+    night_finished(path, night_started(path, days[-2]), None)
+    night_finished(path, night_started(path, days[-1]), RuntimeError("<script>alert(1)</script>"))
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    for name in ("PREFECT", "MLFLOW", "MLFLOW_DEV", "PROMETHEUS"):
+        monkeypatch.delenv(f"BLOODCAST_{name}_URL", raising=False)
+    for env in ("prod", "dev"):
+        invent(tmp_path / f"{env}.db")
+    app = FastAPI()
+
+    def query(sql, params=(), env="prod"):
+        store = Store(tmp_path / f"{env}.db", readonly=True)
+        try:
+            return store.query(sql, params)
+        finally:
+            store.conn.close()
+
+    app.include_router(page.router(query))
+    app.state.folder = tmp_path
+    return TestClient(app)
+
+
+def _section(html, title):
+    return next(s for s in re.findall(r"<section.*?</section>", html, re.S) if f"<h2>{title}" in s)
+
+
+@pytest.mark.parametrize("env", ["prod", "dev"])
+def test_every_panel_shows_its_rows(client, env):
+    r = client.get("/operations", params={"env": env})
+    assert r.status_code == 200 and "Query failed" not in r.text and "$_" not in r.text and "${" not in r.text and "__" not in r.text
+    assert 'name="start" value="2019-01-01"' in r.text and 'name="end" value="2019-04-10"' in r.text  # the days that exist
+    assert r.text.count("<section") == len(page.BOARDS[env]["panels"]) == (15 if env == "prod" else 11)
+    assert "v2 since 2019-02-20" in _section(r.text, "Champion")
+    assert "Pinball loss, 28d" in r.text and "PSI demand, 56d" in r.text
+    alerts = _section(r.text, "Open alerts")
+    assert "7 &gt;= 6" in alerts and "critical" in alerts and "Retrain 2019-04-11" not in alerts
+    assert "-10.0%" in _section(r.text, "Decisions")
+    if env == "prod":
+        assert "failed" in _section(r.text, "Pipeline") and "2019-04-10 01:02 UTC" in _section(r.text, "Last run")
+        assert _section(r.text, "Flow runs").index("failed") < _section(r.text, "Flow runs").index(">ok<")
+
+
+def test_annotations_are_on_the_charts_that_grafana_marks(client):
+    html = client.get("/operations").text
+    assert 'class="alert"' in _section(html, "Miss above") and "upper_misses" in _section(html, "Miss above")
+    assert 'class="alert"' not in _section(html, "Coverage")
+    assert all('class="decision"' in _section(html, t) and "Promote v2 ← v1" in _section(html, t) for t in ("Pinball", "Coverage", "Miss above", "PSI") if t != "PSI")
+
+
+def test_the_page_follows_the_day_shown(client):
+    html = client.get("/operations", params={"start": "2019-01-01", "end": "2019-02-01"}).text
+    assert "Prod · 2019-02-01" in html and "v1" in _section(html, "Champion")
+    assert "Nothing to show" in _section(html, "Open alerts") and "Nothing to show" in _section(html, "Decisions")
+
+
+@pytest.mark.parametrize("query, code", [("env=other", 422), ("env=prod'--", 422), ("end=2019-02-01'", 422), ("start=2019-03-01&end=2019-02-01", 400)])
+def test_a_visitor_can_choose_only_a_store_and_dates(client, query, code):
+    assert client.get(f"/operations?{query}").status_code == code
+
+
+def test_nothing_runs_or_loads_in_the_browser_and_text_from_the_store_is_escaped(client, monkeypatch):
+    monkeypatch.setenv("BLOODCAST_PROMETHEUS_URL", "javascript:alert(1)")
+    r = client.get("/operations")
+    assert "<script" not in r.text and "&lt;script&gt;" in r.text and "javascript:" not in r.text
+    assert "default-src 'none'" in r.headers["content-security-policy"]
+
+
+def test_links_appear_only_when_configured(client, monkeypatch):
+    assert "<a href=\"http" not in client.get("/operations").text
+    monkeypatch.setenv("BLOODCAST_PROMETHEUS_URL", "http://127.0.0.1:9090/")
+    monkeypatch.setenv("BLOODCAST_MLFLOW_URL", "http://127.0.0.1:5000")
+    html = client.get("/operations").text
+    assert 'href="http://127.0.0.1:9090/alerts"' in html
+    assert 'href="http://127.0.0.1:5000/#/models/m/versions/2?workflowType=machine_learning"' in html
+    assert "/#/models/" not in client.get("/operations?env=dev").text  # Dev models are not in the Production MLflow
+
+
+def test_a_panel_that_cannot_be_read_looks_broken(client):
+    store = Store(client.app.state.folder / "prod.db")
+    store.conn.execute("DROP TABLE incident_history")
+    store.close()
+    html = client.get("/operations").text
+    assert "Query failed" in _section(html, "Open alerts") and "Query failed" not in _section(html, "Champion")
+
+
+def test_an_empty_store_has_a_page(client):
+    (client.app.state.folder / "prod.db").unlink()
+    Store(client.app.state.folder / "prod.db").close()
+    r = client.get("/operations")
+    assert r.status_code == 200 and "Query failed" not in r.text and "No values in this range" in r.text
+
+
+def test_the_page_changes_nothing_in_the_store(client):
+    before = (client.app.state.folder / "prod.db").read_bytes()
+    client.get("/operations")
+    assert (client.app.state.folder / "prod.db").read_bytes() == before
+
+
+def test_the_panels_are_those_of_the_grafana_dashboards():
+    """One source: docker/grafana/generate_operations.py. Run it again after changing a query."""
+    for env, name in (("prod", "operations.json"), ("dev", "operations-dev.json")):
+        board = json.loads((ROOT / "docker/grafana/dashboards" / name).read_text(encoding="utf-8"))
+        grafana = [(p["title"], p["targets"][0]["queryText"]) for p in board["panels"] if p["type"] != "row"]
+        assert [(p["title"], p["sql"]) for p in page.BOARDS[env]["panels"]] == grafana
+    spec = importlib.util.spec_from_file_location("generate_operations", ROOT / "docker/grafana/generate_operations.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert page.BOARDS == json.loads(json.dumps({"prod": module.page_board(module.dashboard), "dev": module.page_board(module.dev_board())}))
+
+
+def test_the_installed_package_contains_the_panels():
+    assert 'bloodcast = ["operations_panels.json"]' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+
+
+def test_grafana_is_optional_and_never_starts_with_a_default_password(tmp_path):
+    import os
+    import subprocess
+
+    import yaml
+
+    grafana = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]["grafana"]
+    assert grafana["profiles"] == ["grafana"] and "grafana-data:/var/lib/grafana" in grafana["volumes"]
+    r = subprocess.run(["sh", str(ROOT / "docker/grafana/entrypoint.sh")], capture_output=True, text=True, env={
+        "PATH": os.environ["PATH"], "GF_SECURITY_ADMIN_PASSWORD": "", "BLOODCAST_DASHBOARD_SRC": str(ROOT / "docker/grafana/dashboards"), "BLOODCAST_DASHBOARD_OUT": str(tmp_path)})
+    assert r.returncode == 1 and "GRAFANA_ADMIN_PASSWORD" in r.stderr
