@@ -20,7 +20,7 @@ MLflow ở đây là bàn làm việc của kỹ sư: nơi giữ bằng chứng 
 
 Mỗi trang 1 đến 5 có hai khung nhìn, mở bằng đường dẫn trong mô tả hoặc nút Views ở góc trên bên phải:
 
-- **Chỉ quyết định**: mỗi câu hỏi một dòng, có giá trị được chọn. Bảng cắt ngắn cột Description; bấm vào tên lượt để đọc cả câu trả lời.
+- **Chỉ quyết định**: mỗi câu hỏi một dòng, có giá trị được chọn. Chỉ hiện các quyết định đã xong và còn hiệu lực (thẻ `thesis.accepted`). Bảng cắt ngắn cột Description; bấm vào tên lượt để đọc cả câu trả lời.
 - **Mọi lượt thử, sai số thấp trước**: chỉ so các lượt trong cùng một phép thử và cùng một năm.
 
 Trang 6 và 7 được nhập từ thư mục kết quả. Giờ của lượt chạy ở đó là giờ nhập. Ngày chạy thật nằm ở thẻ `study_started`.
@@ -47,14 +47,25 @@ Hai việc cần mang thí nghiệm cũ trở lại trước:
 
 ## Sắp xếp và hoàn tác
 
-Công cụ chỉ in kế hoạch cho đến khi có `--apply`. Khi đó nó cần một bản sao lưu mới của cơ sở dữ liệu:
+Công cụ chỉ in kế hoạch cho đến khi có `--apply`. Nó chỉ nhận địa chỉ bàn làm việc `http://127.0.0.1:15001`, hoặc `sqlite:///TỆP` khi thử trên một bản sao. Mọi địa chỉ khác đều bị từ chối.
+
+**`--apply` chỉ chạy sau lần thử năm 2019.** Phải có thẻ Git `prod2019-protocol-v2` và thư mục đã đóng dấu của phần so chính sách năm 2019, làm từ đúng commit có thẻ đó. Đưa thư mục này vào bằng `--policy-study`.
+
+Ngay trước khi làm, sao lưu cơ sở dữ liệu:
 
 ```bash
 sha256sum BAN_SAO.db > BAN_SAO.sha256
-.venv/bin/python tools/organize_mlflow.py --tracking-uri URI --mlflow-url DIA_CHI \
-  --policy-study THU_MUC --fault-study THU_MUC --apply --backup-record BAN_SAO.sha256
+.venv/bin/python tools/organize_mlflow.py --tracking-uri http://127.0.0.1:15001 \
+  --policy-study CHINH_SACH_2019 --fault-study LOI_2019 --policy-study CHINH_SACH_2018 --fault-study LOI_2018 \
+  --apply --backup-record BAN_SAO.sha256
 ```
 
-Hoàn tác tất cả: `--undo BAN_SAO.sha256.undo.json --apply`. Nhãn và mô tả cũ được trả lại, thí nghiệm cũ được mang về, còn các trang do công cụ tạo thì được cất đi. Nếu ai đó đã sửa một mô tả sau khi sắp xếp, công cụ báo và giữ nguyên chỗ đó. Hai thứ không trả lại được là giờ "Last modified" và giờ xóa mà MLflow tự ghi.
+- Bản sao phải được làm trong vòng một giờ, là một tệp riêng (không phải liên kết cứng) và giống hệt kho hiện tại. Nếu ai đó ghi thêm vào MLflow sau khi sao lưu thì phải sao lưu lại.
+- Một thư mục kết quả chỉ được nhận khi dữ liệu của nó là tệp công khai và chính công cụ đã tạo ra nó làm lại được mọi bảng, giống đến từng byte. Phần lỗi phải đi cùng phần chính sách mà nó dựa vào.
+- Chỉ các bảng có tên trong công cụ, `study.yaml` và `seal.json` được đưa vào MLflow.
+
+Hoàn tác tất cả: `--undo BAN_SAO.sha256.undo.json --apply`. Nhãn và mô tả cũ được trả lại, thí nghiệm cũ được mang về, còn các trang do công cụ tạo thì được cất đi. Nếu bị ngắt giữa chừng, chạy lại đúng lệnh đó. Nhật ký chỉ dùng được cho kho mà nó được ghi.
+
+Nếu ai đó đã sửa một mô tả, hoặc đã sửa hay thêm lượt chạy vào một trang do công cụ tạo, công cụ báo `CONFLICT` và giữ nguyên chỗ đó. Hai thứ không trả lại được là giờ "Last modified" và giờ xóa mà MLflow tự ghi.
 
 Tên trang, lời giải thích và danh sách thí nghiệm cũ nằm trong `configs/public/mlflow_pages.yaml`. Thí nghiệm không có trong danh sách thì công cụ chỉ báo, không động vào. Danh sách Experiments xếp theo lần sửa cuối; khi thứ tự 0 đến 7 bị xáo, chạy lại công cụ.
