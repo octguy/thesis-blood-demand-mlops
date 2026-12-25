@@ -105,6 +105,16 @@ def compared_value(place: dict, identity: dict) -> float:
     return entry["chosen"]
 
 
+def plain(settings: dict) -> dict:
+    """The settings as study.yaml gives them back, in their order: of two equal models the first one wins (protocol, change 40)."""
+    return yaml.safe_load(yaml.safe_dump(settings, sort_keys=False))
+
+
+def in_order(settings) -> str:
+    """Two settings are the same if these are: an equal dict can have its keys in another order."""
+    return json.dumps(settings, default=str)
+
+
 def loop_spec(spec: dict) -> dict:
     """The study's model settings as the operations configuration takes them, before the quantiles are added."""
     if "model" not in spec:
@@ -801,7 +811,7 @@ def claim(out: Path, what: dict) -> None:
 
 
 def same_study(out: Path, what: dict) -> None:
-    if read(out / "study.yaml") != what:
+    if in_order(read(out / "study.yaml")) != in_order(what):
         raise SystemExit(f"{out} holds a study of another commit, data version or setting: use a new folder")
 
 
@@ -958,7 +968,7 @@ def main():
     commit, cfg, rules, out = check_commit(plan, args.year), read(study.CONFIG), read(THRESHOLDS), args.output.resolve()
     identity = {"commit": commit, **study.data_version()}
     s = resolve(args.year, plan, cfg, rules, identity)
-    if start(out, yaml.safe_load(yaml.safe_dump({**identity, "values": s})), KIND, args.year, plan, args.reason, lambda: incomplete_tables(out, s)):
+    if start(out, plain({**identity, "values": s}), KIND, args.year, plan, args.reason, lambda: incomplete_tables(out, s)):
         print(f"The {KIND} in {out} is finished. Nothing was run. Its results:")
     else:
         run_study(out, s)

@@ -1301,6 +1301,12 @@ def test_the_policy_study_must_be_of_this_commit_data_and_settings(monkeypatch):
     for changed in ({"commit": "other"}, {"data_dvc_folder_md5": "other"}, {"data_sha256": "other"}, {"data_dvc_md5": "other"}, {"values": {**now, "alert_level": 6}}, {"added": 1}):
         with pytest.raises(SystemExit, match=f"different: {next(iter(changed))}"):
             tool.same_origin({**known, **changed}, IDENTITY["commit"], version)
+    pool = {"ridge": {"a": 1}, "lasso": {"a": 2}}
+    monkeypatch.setattr(nightly, "resolve", lambda *a: {**now, "specs": pool})
+    tool.same_origin({**IDENTITY, "values": {**now, "specs": pool}}, IDENTITY["commit"], version)
+    with pytest.raises(SystemExit, match="different: values"):  # the first of two equal models wins (change 40)
+        tool.same_origin({**IDENTITY, "values": {**now, "specs": dict(reversed(pool.items()))}}, IDENTITY["commit"], version)
+    monkeypatch.setattr(nightly, "resolve", lambda *a: now)
     with pytest.raises(SystemExit, match="different: data_sha256"):
         tool.same_origin({k: v for k, v in known.items() if k != "data_sha256"}, IDENTITY["commit"], version)
 

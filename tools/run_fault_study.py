@@ -1454,8 +1454,8 @@ def finished_study(folder: Path) -> dict:
 def same_origin(known: dict, commit: str, version: dict) -> None:
     """The run without faults must come from this commit, this data and the committed settings, like the faults."""
     now = {"commit": commit, **version, "values": nightly.resolve(known["values"]["year"], read(nightly.CONFIG), read(study.CONFIG), read(nightly.THRESHOLDS), version)}
-    now = yaml.safe_load(yaml.safe_dump(now))
-    if wrong := [k for k in now.keys() | known.keys() if known.get(k) != now.get(k)]:
+    now = nightly.plain(now)
+    if wrong := [k for k in now.keys() | known.keys() if nightly.in_order(known.get(k)) != nightly.in_order(now.get(k))]:
         raise SystemExit(f"The policy study is not one of this commit, data and settings (different: {', '.join(sorted(wrong))}): make it again")
 
 
@@ -1544,9 +1544,9 @@ def main():
     nightly.refuse_incomplete(original, nightly.incomplete_tables(original, s))  # only now: this makes its tables again, with this code
     content = content_hash(original)
     main_day_first(s["year"], args.day, content)
-    done = nightly.start(out, yaml.safe_load(yaml.safe_dump({
+    done = nightly.start(out, nightly.plain({
         "commit": commit, **version, "fault_day_of_month": args.day, "day_of_the_month": role_of(args.day), "faults": [*FAULTS, OUTAGE], "checks_of_a": list(A_CHECKS), "answers_of_b_and_c": [SYSTEM, *ANSWERED],
-        "policy_study": {"folder": str(original), "commit": known["commit"], "content_sha256": content}, "values": s})), kind_of(args.day), s["year"], read(nightly.CONFIG), args.reason,
+        "policy_study": {"folder": str(original), "commit": known["commit"], "content_sha256": content}, "values": s}), kind_of(args.day), s["year"], read(nightly.CONFIG), args.reason,
         lambda: incomplete_tables(out, original, s, args.day, {"commit": commit, **version}))
     if done:
         print(f"The {kind_of(args.day)} in {out} is finished. Nothing was run. Its results:")

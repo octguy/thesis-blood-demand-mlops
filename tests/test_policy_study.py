@@ -179,6 +179,25 @@ def test_two_policies_with_equal_losses_and_other_forecasts_are_not_called_the_s
     assert tool.comparison(served, "C", "B", s)["verdict"] == "không có khác biệt nào xảy ra"
 
 
+def test_the_order_of_the_pool_is_kept_and_compared(tmp_path, monkeypatch):
+    """The first of two equal models wins (protocol, change 40), so a study with the pool in another order is another study."""
+    pool, seen = {"ridge": {"a": 1}, "lasso": {"a": 2}}, []
+    for name, answer in {"check_commit": "c", "resolve": {"specs": pool}}.items():
+        monkeypatch.setattr(tool, name, lambda *a, answer=answer: answer)
+    monkeypatch.setattr(study, "data_version", dict)
+    monkeypatch.setattr(tool, "start", lambda out, what, *a: seen.append(what))
+    monkeypatch.setattr(tool, "run_study", lambda *a: None)
+    monkeypatch.setattr(tool.pd, "read_csv", lambda *a: pd.DataFrame())
+    monkeypatch.setattr(sys, "argv", ["x", "--year", "2018", "--output", str(tmp_path / "o")])
+    tool.main()
+    assert list(seen[0]["values"]["specs"]) == ["ridge", "lasso"]
+    tool.claim(tmp_path / "o", seen[0])
+    assert list(tool.read(tmp_path / "o" / "study.yaml")["values"]["specs"]) == ["ridge", "lasso"]
+    tool.same_study(tmp_path / "o", seen[0])
+    with pytest.raises(SystemExit, match="another commit, data version or setting"):
+        tool.same_study(tmp_path / "o", {"commit": "c", "values": {"specs": dict(reversed(pool.items()))}})
+
+
 def test_a_folder_belongs_to_one_study(tmp_path):
     tool.claim(tmp_path / "o", {"commit": "a"})
     before = tool.digests(tmp_path / "o")
