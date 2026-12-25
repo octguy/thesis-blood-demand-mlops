@@ -138,7 +138,8 @@ flowchart TB
   - Bật biến `BLOODCAST_DEMO_OVERLAY=1`, `BLOODCAST_DEMO_CONTROLS=1`, `BLOODCAST_PRESENTER_KEY`, `BLOODCAST_DEV_DASHBOARD=1`, và mount nguồn dữ liệu `bloodcast-dev.yml` cho Grafana.
   - Script `./demo` quản lý 2 project Compose tách biệt trên cùng máy: `bloodcast-demo` (cổng gốc hoặc `+10000`) và `bloodcast-staging` (cổng `+20000` hoặc `+30000`, chạy `configs/public/ops_zenodo_rehearsal2018.yaml`).
 - **Yêu cầu cho DevOps:** Môi trường Production thực tế **CHỈ** triển khai từ `docker-compose.yml` (hoặc manifest tương đương) với `OPS_MODE=live`, tuyệt đối **không** gắn `docker-compose.demo.yml` hay `compose.presenter.yml`.
-- **Ngoại lệ, dữ liệu Zenodo:** không dùng `OPS_MODE=live` với các cấu hình `ops_zenodo_*`. Dữ liệu hết ngày 31/12/2019 nên bản live chạy bù cả năm rồi lỗi từ đêm 02/01/2020. Bản demo trên AWS chạy `replay` bằng `docker-compose.aws.yml` (xem [infra/aws/README.md](../infra/aws/README.md)).
+- **Ngoại lệ, dữ liệu Zenodo:** không dùng `OPS_MODE=live` với các cấu hình `ops_zenodo_*`. Dữ liệu hết ngày 31/12/2019 nên bản live chạy bù cả năm rồi lỗi từ đêm 02/01/2020. Bản demo trên AWS cũng chạy `replay`.
+- **Hướng AWS: Amazon ECS, chưa triển khai.** Kế hoạch và các quyết định còn mở: [ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md). `docker-compose.aws.yml` và [infra/aws](../infra/aws/README.md) là bản nháp cho một máy EC2 chạy Compose, không phải ECS; không dùng để triển khai.
 
 ---
 
@@ -151,7 +152,7 @@ flowchart TB
    - **Không bao giờ sửa alias `champion`/`challenger` trực tiếp trên MLflow UI.** Vòng lặp đọc phiên bản từ SQLite và tự đồng bộ alias ngược lại MLflow (`publish_aliases`).
    - `scheduler` phải chạy **1 replica duy nhất** với `limit=1` trong `prefect.serve(...)` để mọi lệnh ghi (`nightly`, `rollback`, `pause`, `resume`, `challenger`) xếp hàng tuần tự, tránh xung đột lock SQLite.
    - `api`, `grafana`, `verifier` bắt buộc đọc `ops-data` ở chế độ `:ro` và mở SQLite bằng `mode=ro`. Kho SQLite sử dụng **rollback journal mặc định** (không chuyển sang chế độ WAL khi volume đang mount `:ro` cho container khác, vì SQLite WAL cần tạo file `-shm`).
-   - **Cảnh báo nếu đưa lên Kubernetes / Multi-node:** Không bao giờ đặt SQLite lên NFS / EFS / SMB (dễ hỏng DB do file locking). Nếu chạy K8s, các pod dùng chung `ops-data` (`bootstrap`, `scheduler`, `verifier`, `api`, `grafana`) phải chia sẻ block volume cùng node (hoặc lên kế hoạch phối hợp team backend nâng cấp Ops Store sang PostgreSQL).
+   - **Cảnh báo nếu đưa lên ECS / Kubernetes / Multi-node:** Không bao giờ đặt SQLite lên NFS / EFS / SMB (dễ hỏng DB do file locking). Nếu chạy K8s, các pod dùng chung `ops-data` (`bootstrap`, `scheduler`, `verifier`, `api`, `grafana`) phải chia sẻ block volume cùng node (hoặc lên kế hoạch phối hợp team backend nâng cấp Ops Store sang PostgreSQL).
 
 2. **Tách biệt tuyệt đối 2 MLflow & Nguyên tắc "Chuyển mã, không chuyển model" (Quyết định D20):**
    - `mlflow` (Prod) và `mlflow-dev` (Workbench) phải có backend DB, artifact storage và mạng hoàn toàn tách biệt.
@@ -464,7 +465,7 @@ docker compose --project-name bloodcast-prod exec scheduler python -m bloodcast.
 
 Để tránh làm lại, kỹ sư DevOps và chủ dự án/team ML nên thống nhất 7 câu hỏi sau ngay trong buổi kick-off bàn giao:
 
-1. **Hạ tầng đích:** Production chạy trên 1–2 VM Docker Compose (gọn, phù hợp SQLite single-writer) hay Kubernetes?
+1. **Hạ tầng đích:** Bản demo trên AWS đã chọn **Amazon ECS**; còn phải chốt launch type (EC2 hay Fargate), nơi lưu trạng thái, cách truy cập, registry và đường ra internet ([ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md)). Bản chạy tại bệnh viện (on-premise) chưa chốt: VM Docker Compose hay Kubernetes?
 2. **Phạm vi dữ liệu giai đoạn 1:** Triển khai hệ thống chạy live cho dữ liệu công khai/cloud trước, hay triển khai trực tiếp on-premise trong mạng bệnh viện?
 3. **Phương thức truy cập & Xác thực:** Dùng SSO của đơn vị (OIDC/SAML/LDAP), Cloudflare Access, hay VPN nội bộ + Basic Auth? Nhóm người dùng nào được vào Dashboard, Grafana, MLflow, Prefect?
 4. **Kênh nhận cảnh báo trực (On-call):** Alertmanager gửi về kênh nào (Telegram / Slack / Microsoft Teams / Email / PagerDuty) và SLA phản hồi cho `critical` vs `warning`?

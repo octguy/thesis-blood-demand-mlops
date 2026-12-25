@@ -1,6 +1,8 @@
-# Bản demo phát lại trên AWS, truy cập riêng qua SSM
+# Bản nháp EC2 + Docker Compose (không phải kế hoạch ECS)
 
-**Trạng thái: bản nháp để xem xét.** Chưa có lệnh nào dưới đây được chạy trên AWS, và cấu hình Terraform mới được kiểm tra định dạng.
+> **Không `apply` thư mục này.** Hướng đã chọn cho AWS là **Amazon ECS**: xem [docs/ke-hoach-aws-ecs.md](../../docs/ke-hoach-aws-ecs.md). Mã Terraform ở đây tạo một máy EC2 độc lập chạy Docker Compose; không có cluster, task definition hay service ECS nào. Phần ECS **chưa được viết**. Tài liệu dưới đây mô tả đúng bản nháp EC2 và chỉ giữ lại để tham khảo.
+
+**Trạng thái: bản nháp sai hướng, chờ thay thế.** Cấu hình Terraform mới được kiểm tra định dạng, chưa qua `validate` hay `plan`.
 
 Đây là bản **phát lại** (`replay`) năm 2019 từ dữ liệu công khai Zenodo, không phải bản live. Dữ liệu hết ngày 31/12/2019: đặt `OPS_MODE=live` thì hệ thống chạy bù cả năm rồi lỗi từ đêm 02/01/2020. `docker-compose.aws.yml` ghi cứng `replay`. Không đưa dữ liệu bệnh viện lên máy này.
 
@@ -11,7 +13,7 @@
 | Digest | Mã SHA-256 của image; khác tag ở chỗ không thể bị trỏ sang nội dung khác |
 | Gói phát hành | Kho Git rút gọn chỉ có một commit: vừa là mã cấu hình trên máy chủ, vừa để `verify` tra commit |
 
-## Kiến trúc
+## Kiến trúc của bản nháp EC2
 
 ```mermaid
 flowchart LR
@@ -33,7 +35,7 @@ Mọi dịch vụ dùng chung tệp SQLite nên nằm trên một máy. `mlflow-
 | Thứ | Nội dung |
 |---|---|
 | Security group | Không có luật vào. Đi ra: 443 (SSM, ECR, S3, Docker Hub, Zenodo) và 80 (gói Ubuntu) |
-| IP công khai | Có, chỉ để đi ra; NAT gateway hoặc VPC endpoint đều đắt hơn |
+| IP công khai | Có, chỉ để đi ra. NAT gateway đắt hơn; chỉ có VPC endpoint thì không tới được Docker Hub, Zenodo và gói Ubuntu |
 | Role của máy chủ | `AmazonSSMManagedInstanceCore`; kéo image từ đúng một repository ECR; đọc `releases/*`, đọc và ghi `backups/*` trong đúng một bucket |
 | Container | Không dùng được role của máy chủ (IMDSv2, hop limit 1) |
 | Policy người xem | Chỉ chuyển tiếp cổng tới máy này, không có shell. Terraform tạo nhưng không gắn cho ai |
@@ -182,7 +184,9 @@ dc exec -T scheduler python -m bloodcast.flows schedule --resume       # bỏ qu
 - **Tạm nghỉ:** `aws ec2 stop-instances`. Máy tắt không tính tiền EC2 và IP, vẫn tính ổ đĩa. Bật lại thì dịch vụ tự chạy tiếp.
 - **Xóa hẳn:** tải bản sao lưu về, tự xóa nội dung bucket, rồi `terraform destroy`. Lệnh này **xóa cả ổ đĩa và lịch sử demo**. Repository ECR không do Terraform quản lý nên còn lại.
 
-## Chi phí
+## Chi phí của bản nháp EC2
+
+Không áp dụng cho ECS.
 
 Đơn giá Singapore theo bảng giá công khai của AWS ngày 25/12/2026, 730 giờ/tháng, chưa thuế.
 
