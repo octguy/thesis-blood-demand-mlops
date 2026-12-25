@@ -108,6 +108,7 @@ study, read = nightly.study, nightly.read
 BASIS = ROOT / "configs/public/basis_study.yaml"
 FAULTS, MISSING, TWICE, NEGATIVE, TEN_TIMES, ZERO = nightly.FAULTS, nightly.MISSING, nightly.TWICE, nightly.NEGATIVE, nightly.TEN_TIMES, nightly.ZERO
 CHECKS, checklist, write = nightly.CHECKS, nightly.checklist, nightly.write
+not_complete, expected = nightly.not_complete, nightly.expected
 # The secondary scenarios (protocol, change 44). Of A: the same checklist every evening, on the file just received, before the
 # forecast is computed. Of B and C: when the person acts after the system has stopped, by the check days of A.
 EVENING = "evening, before the forecast"
@@ -1064,15 +1065,18 @@ def per_fault(cases: pd.DataFrame, s: dict, feed: Feed, day_of_month: int, polic
     return found.assign(gap=[len(days) != s["calendar"]["months"] or c.loc[c["fault"] == fault, "fault_day"].tolist() != [str(d.date()) for d in days if feed.can_have(d, fault)] for fault in found.index])
 
 
+# Scenario, how B and C are answered, and the check of A it is held against.
+SITUATIONS = ((MAIN_RUN, SYSTEM, nightly.MAIN_CHECK), (SECONDARY, SYSTEM, EVENING), *((SECONDARY, check, nightly.MAIN_CHECK) for check in ANSWERED))
+
+
 def controls(cases: pd.DataFrame, s: dict, feed: Feed, day_of_month: int) -> pd.DataFrame:
     """The second half of change 46: the controls of B and C to recommend, by kind of fault. `recommended_in_main_run` if that says
     LESS (change 33). `still_holds`: is that also so in a scenario of change 44, where one side at a time is another one?
     Empty where nothing was recommended. The controls work without fitting again and without changing the model."""
     a, rows = next(name for name, kind in s["policies"].items() if kind == "once"), []
-    situations = ((MAIN_RUN, SYSTEM, nightly.MAIN_CHECK), (SECONDARY, SYSTEM, EVENING), *((SECONDARY, check, nightly.MAIN_CHECK) for check in ANSWERED))
     for name in (n for n in s["policies"] if n != a):
         main = {}
-        for scenario, check, check_of_a in situations:
+        for scenario, check, check_of_a in SITUATIONS:
             mine, theirs = per_fault(cases, s, feed, day_of_month, name, check), per_fault(cases, s, feed, day_of_month, a, check_of_a)
             for fault in mine.index:
                 x, y = mine.loc[fault], theirs.loc[fault]
@@ -1235,17 +1239,17 @@ def main_check(s: dict, policy: str) -> str:
     return nightly.MAIN_CHECK if s["policies"][policy] == "once" else SYSTEM
 
 
-def not_complete(found: pd.DataFrame, wanted: pd.DataFrame) -> str:
-    """Is there exactly one row for every key of `wanted`, and none besides? What is wrong, or nothing."""
-    keys = list(wanted)
-    a, b = (Counter(t[keys].astype(str).itertuples(index=False, name=None)) for t in (found, wanted))
-    absent, extra = b - a, a - b
-    return "" if not absent and not extra else f"{absent.total()} of {b.total()} missing, {extra.total()} there twice or unexpected, e.g. {next(iter(absent + extra))}"
-
-
-def expected(**values) -> pd.DataFrame:
-    """Every combination of the values, as text."""
-    return pd.MultiIndex.from_product([[str(getattr(v, "date", lambda v=v: v)()) for v in vs] for vs in values.values()], names=list(values)).to_frame(index=False)
+def wanted_cases(cases: pd.DataFrame, s: dict, feed: Feed, days: list[pd.Timestamp], name: str, faults) -> pd.DataFrame:
+    """The keys of all cases that one policy must have, "none" where a fault could not be made. Whether it could, and whether a
+    person had to look as well, follows from the original data and from when the system noticed the fault, not from what the
+    cases say about themselves."""
+    c = cases[(cases["policy"] == name) & (cases["check"] == SYSTEM)]
+    noticed, wanted = c.drop_duplicates(["fault", "fault_day"]).set_index(["fault", "fault_day"])["detected_on"], []
+    for fault, day in itertools.product(faults, days):
+        on = noticed.get((fault, str(day.date())))
+        simulated = wanted_checks(s, feed, name, fault, day, pd.Timestamp(on) if pd.notna(on) else None)
+        wanted += [(name, fault, str(day.date()), check) for check in [*simulated, *(ANSWERED if SYSTEM in simulated else ())]]
+    return pd.DataFrame(wanted, columns=["policy", "fault", "fault_day", "check"])
 
 
 def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame, stops: pd.DataFrame, nights: pd.DataFrame, again: pd.DataFrame, original: Path, script: dict | None = None) -> pd.DataFrame:
@@ -1268,19 +1272,10 @@ def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame,
         add(goal, policy, int(hit.sum()), len(hit), bool(hit.all()), detail, gap or ("" if len(hit) else "nothing to judge"))
 
     def of_policy(name, faults):
-        """The cases with the main check, those that could not be made, and what is missing of all that should be there.
-        Whether a fault could be made, and whether a person had to look as well, follows from the original data and from
-        when the system noticed the fault, not from what the cases say about themselves."""
+        """The cases with the main check, those that could not be made, and what is missing of all that should be there."""
         c = cases[(cases["policy"] == name) & cases["fault"].isin(faults)]
         c = c.assign(check=c["check"].where(c["not_injected"].isna(), "none"))
-        noticed = c[c["check"] == SYSTEM].drop_duplicates(["fault", "fault_day"]).set_index(["fault", "fault_day"])["detected_on"]
-        wanted = []
-        for fault in faults:
-            for day in days:
-                on = noticed.get((fault, str(day.date())))
-                simulated = wanted_checks(s, feed, name, fault, day, pd.Timestamp(on) if pd.notna(on) else None)
-                wanted += [(fault, str(day.date()), check) for check in [*simulated, *(ANSWERED if SYSTEM in simulated else ())]]
-        gap = not_complete(c, pd.DataFrame(wanted, columns=["fault", "fault_day", "check"]))
+        gap = not_complete(c, wanted_cases(c, s, feed, days, name, faults))
         return c[c["check"] == main_check(s, name)], c[c["check"] == "none"], gap
 
     for name in s["policies"]:
@@ -1373,28 +1368,51 @@ def evidence(out: Path, original: Path, s: dict, feed: Feed, commit: str, days: 
         write(out / f"{name}.csv", table.assign(day_of_the_month=role).to_csv(index=False))
 
 
+TABLES = ("cases", "wrong_days", "summary", "script_time", "faults", "outages", "false_stops", "nights", "restored", "verdicts", "controls", "criteria")
+FOR_ALL = ("Hai cách tính cho cùng kết quả", "Không dùng số liệu tương lai", "Dự báo đúng trở lại sau khi sửa", "Chịu được ngắt giữa chừng", "Tái lập được", "Thời gian khôi phục, thao tác thủ công, chi phí")
+FOR_CHECKED = ("Chặn thiếu ngày, trùng ngày, số âm (B, C)", "Chặn số 0 thay cho ô trống (B, C)", "Chặn gõ thừa một số 0 (B, C)", "Báo nhầm (B, C)")
+
+
+def incomplete_tables(out: Path, original: Path, s: dict, feed: Feed, days: list[pd.Timestamp]) -> str:
+    """What the tables on the disk lack of the rows that the settings, the original data and the run without faults ask for,
+    or nothing. Asked before a study is sealed and again when somebody uses a sealed one."""
+    found, problem = nightly.read_tables(out, TABLES)
+    if problem:
+        return problem
+    a, checked = (next(n for n, kind in s["policies"].items() if kind == "once"), [n for n, kind in s["policies"].items() if kind != "once"])
+    all_faults, cases = [*FAULTS, OUTAGE], found["cases"]
+    cases["check"] = cases["check"].fillna("none")
+    wanted = pd.concat([wanted_cases(cases, s, feed, days, name, all_faults) for name in s["policies"]])
+    made, main = wanted[wanted["check"] != "none"], wanted[wanted["check"].isin(["none"]) | (wanted["check"] == wanted["policy"].map(lambda p: main_check(s, p)))]
+    keys, bad = ["policy", "fault", "fault_day"], cases["wrong_days"].fillna(0) + cases["missing_days"].fillna(0)
+    situations = pd.DataFrame(SITUATIONS, columns=["scenario", "check", f"check_of_{a}"])
+    goals = [*itertools.product(FOR_ALL, s["policies"]), *itertools.product(FOR_CHECKED, checked), *(("Độ chính xác", name) for name, _ in s["comparisons"]), ("Cả bảng", "all")]
+    return nightly.rows_lacking(found, {
+        "cases": wanted, "summary": made[["policy", "check", "fault"]].drop_duplicates(), "wrong_days": cases.loc[cases.index.repeat(bad.astype(int)), [*keys, "check"]],
+        "faults": main.loc[main["fault"] != OUTAGE, keys], "outages": main.loc[main["fault"] == OUTAGE, ["policy", "fault_day"]], "verdicts": expected(policy=checked, fault=[*all_faults, "total"]),
+        "controls": expected(policy=checked, fault=all_faults).merge(situations, how="cross"), "nights": expected(policy=s["policies"], date=pd.date_range(s["start"], s["end"])),
+        "restored": expected(policy=s["policies"], night=[days[0] + ONE_DAY]), "false_stops": false_stops(original, s)[["policy", "night", "day"]],
+        "script_time": expected(day_of_the_month=[role_of(days[0].day)]), "criteria": pd.DataFrame(goals, columns=["goal", "policy"])})
+
+
 def content_hash(folder: Path) -> str:
     return sha256(json.dumps(nightly.digests(folder)))
 
 
 def finished_study(folder: Path) -> dict:
     """The settings of the run without faults, if it is finished and its two ways of computing agreed."""
-    tables = ("daily_scores", "metrics", "monthly", "events", "comparisons", "after_switches", "differences", "replay_events", "recommendation", "interval_adjustment")
-    if not all((folder / name).is_file() for name in ("study.yaml", *(f"{t}.csv" for t in tables))) or len(pd.read_csv(folder / "differences.csv")):
+    if not all((folder / name).is_file() for name in ("study.yaml", *(f"{t}.csv" for t in nightly.TABLES))) or len(pd.read_csv(folder / "differences.csv")):
         raise SystemExit(f"{folder} is not a finished policy study")
     known = read(folder / "study.yaml")
     nightly.check_seal(folder, known["values"]["year"])
-    s, (scores, metrics, monthly, events, compared) = known["values"], (pd.read_csv(folder / f"{t}.csv") for t in tables[:5])
-    names = [*s["policies"], nightly.AVERAGE]
-    for name in names:
+    s, (scores, metrics) = known["values"], (pd.read_csv(folder / f"{t}.csv") for t in ("daily_scores", "metrics"))
+    for name in (*s["policies"], nightly.AVERAGE):
         mine = scores[scores["policy"] == name].assign(date=lambda t: pd.to_datetime(t["date"])).set_index("date")
         nightly.check_scores(s, f"{name} in {folder}", mine["y_true"])
         if mine[nightly.SHOWN].isna().any(axis=None) or not mine["pinball"].notna().equals(mine["y_true"].notna()):
             raise SystemExit(f"{folder} is not a finished policy study: {name} has days without a forecast or a score")
-    months = [str(m) for m in pd.period_range(s["start"], s["end"], freq="M")]
-    if (sorted(metrics["policy"]) != sorted(names) or metrics["days"].ne(s["calendar"]["scored_days"]).any() or sorted(zip(monthly["policy"], monthly["month"])) != sorted((n, m) for n in names for m in months)
-            or not set(s["policies"]) <= set(events["policy"]) or compared[["policy", "against"]].values.tolist() != [list(c) for c in s["comparisons"]]):
-        raise SystemExit(f"{folder} is not a finished policy study: a table lacks rows")
+    if (problem := nightly.incomplete_tables(folder, s)) or metrics["days"].ne(s["calendar"]["scored_days"]).any():
+        raise SystemExit(f"{folder} is not a finished policy study: a table lacks rows ({problem or 'metrics.csv: scored days'})")
     return known
 
 
@@ -1462,6 +1480,7 @@ def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: d
     evidence(out, original, s, feed, identity["commit"], days, role)
     if content_hash(original) != before:
         raise SystemExit(f"{original} changed while the faults were studied: these results are not valid")
+    nightly.refuse_incomplete(out, incomplete_tables(out, original, s, feed, days))
     shutil.rmtree(work, ignore_errors=True)
     nightly.finish(out, kind_of(day_of_month), s["year"])
     return made
@@ -1486,7 +1505,8 @@ def main():
     main_day_first(s["year"], args.day, content)
     done = nightly.start(out, yaml.safe_load(yaml.safe_dump({
         "commit": commit, **version, "fault_day_of_month": args.day, "day_of_the_month": role_of(args.day), "faults": [*FAULTS, OUTAGE], "checks_of_a": list(A_CHECKS), "answers_of_b_and_c": [SYSTEM, *ANSWERED],
-        "policy_study": {"folder": str(original), "commit": known["commit"], "content_sha256": content}, "values": s})), kind_of(args.day), s["year"], read(nightly.CONFIG), args.reason)
+        "policy_study": {"folder": str(original), "commit": known["commit"], "content_sha256": content}, "values": s})), kind_of(args.day), s["year"], read(nightly.CONFIG), args.reason,
+        lambda: incomplete_tables(out, original, s, Feed(s), fault_days(s, args.day)))
     if done:
         print(f"The {kind_of(args.day)} in {out} is finished. Nothing was run. Its results:")
     else:

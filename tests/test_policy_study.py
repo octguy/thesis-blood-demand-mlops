@@ -252,6 +252,47 @@ def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
     }
 
 
+CUT = {  # table -> what is left of it
+    "recommendation": [lambda t: t.iloc[:0], lambda t: pd.concat([t, t]), lambda t: t.assign(row=1)], "interval_adjustment": [lambda t: t.iloc[:1], lambda t: t.iloc[1:], lambda t: t.iloc[[0, 0]]],
+    "comparisons": [lambda t: t.iloc[1:]], "metrics": [lambda t: t.iloc[1:]], "monthly": [lambda t: t.iloc[1:]], "daily_scores": [lambda t: t.iloc[1:]],
+    "events": [lambda t: t[t["event"] != "comparison"], lambda t: t[t["event"] != "value_confirmed"], lambda t: t[t["event"] != "train"]],
+    "after_switches": [lambda t: t.iloc[:0]], "replay_events": [lambda t: t.iloc[1:]]}
+
+
+def partial_results_are_not_finished(out, s, monkeypatch):
+    """Before the seal, and where somebody sealed them nevertheless."""
+    write, ledger = tool.write, tool.ledger().read_bytes()
+    whole = {p: p.read_bytes() for p in out.glob("*.csv")}
+    monkeypatch.setattr(tool, "write", lambda path, text: write(path, "".join(text.splitlines(True)[:1]) if path.name == "recommendation.csv" else text))
+    with pytest.raises(SystemExit, match="recommendation.csv"):
+        tool.run_study(out, s)
+    assert not (out / tool.SEAL).exists()
+    monkeypatch.setattr(tool, "write", write)
+    for name, damages in CUT.items():
+        for damage in [*damages, None]:
+            path = out / f"{name}.csv"
+            path.write_bytes(whole[path])
+            assert tool.incomplete_tables(out, s) == ""
+            path.unlink() if damage is None else damage(pd.read_csv(path)).to_csv(path, index=False)
+            assert f"{name}.csv" in tool.incomplete_tables(out, s) or name in ("comparisons", "replay_events", "events"), name
+            assert tool.incomplete_tables(out, s), name
+        path.write_bytes(whole[path])
+    # The command itself, on a sealed study with one of the two comparisons.
+    path = out / "interval_adjustment.csv"
+    pd.read_csv(path).iloc[:1].to_csv(path, index=False)
+    write(out / tool.SEAL, json.dumps(tool.digests(out), indent=1))
+    with monkeypatch.context() as patch:
+        for name, answer in {"check_commit": "abc", "resolve": s}.items():
+            patch.setattr(tool, name, lambda *a, answer=answer: answer)
+        patch.setattr(study, "data_version", dict)
+        patch.setattr(sys, "argv", ["x", "--year", "2018", "--output", str(out)])
+        with pytest.raises(SystemExit, match="interval_adjustment.csv"):
+            tool.main()
+    path.write_bytes(whole[path])
+    (out / tool.SEAL).unlink()
+    assert tool.ledger().read_bytes() == ledger and {p: p.read_bytes() for p in out.glob("*.csv")} == whole
+
+
 def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     from bloodcast import flows
 
@@ -307,6 +348,7 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
             refused()
     (out / "events.csv").write_text(events)
     (out / tool.SEAL).rename(out.parent / "seal")
+    partial_results_are_not_finished(out, s, monkeypatch)
     with pytest.raises(SystemExit, match="its seal is gone"):
         begin()
     (out.parent / "seal").rename(out / tool.SEAL)

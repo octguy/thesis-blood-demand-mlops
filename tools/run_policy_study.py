@@ -37,6 +37,7 @@ import platform
 import sqlite3
 import sys
 import time
+from collections import Counter
 from datetime import UTC, datetime
 from importlib.metadata import distributions
 from pathlib import Path
@@ -672,6 +673,60 @@ def write_results(out: Path, s: dict, loops: dict, replays: dict, average: pd.Da
     return results
 
 
+def not_complete(found: pd.DataFrame, wanted: pd.DataFrame) -> str:
+    """Is there exactly one row for every key of `wanted`, and none besides? What is wrong, or nothing."""
+    keys = list(wanted)
+    a, b = (Counter(t.reindex(columns=keys).astype(str).itertuples(index=False, name=None)) for t in (found, wanted))
+    absent, extra = b - a, a - b
+    return "" if not absent and not extra else f"{absent.total()} of {b.total()} missing, {extra.total()} there twice or unexpected, e.g. {next(iter(absent + extra))}"
+
+
+def expected(**values) -> pd.DataFrame:
+    """Every combination of the values, as text."""
+    return pd.MultiIndex.from_product([[str(getattr(v, "date", lambda v=v: v)()) for v in vs] for vs in values.values()], names=list(values)).to_frame(index=False)
+
+
+def read_tables(out: Path, names) -> tuple[dict[str, pd.DataFrame], str]:
+    """The tables as they are on the disk, or which files are not there."""
+    lost = [f"{n}.csv" for n in names if not (path := out / f"{n}.csv").is_file() or not path.stat().st_size]
+    return ({}, f"{', '.join(lost)} is not there, or empty") if lost else ({n: pd.read_csv(out / f"{n}.csv") for n in names}, "")
+
+
+def rows_lacking(found: dict[str, pd.DataFrame], wanted: dict[str, pd.DataFrame]) -> str:
+    return "; ".join(f"{name}.csv: {problem}" for name, keys in wanted.items() if (problem := not_complete(found[name], keys)))
+
+
+TABLES = ("daily_scores", "metrics", "monthly", "events", "comparisons", "recommendation", "interval_adjustment", "replay_events", "after_switches", "differences")
+
+
+def incomplete_tables(out: Path, s: dict) -> str:
+    """What the tables on the disk lack of the rows that the settings and the stores ask for, or nothing. Asked before a
+    study is sealed and again when somebody uses a sealed one."""
+    found, problem = read_tables(out, TABLES)
+    if problem:
+        return problem
+    names, (a, b, _), decided = [*s["policies"], AVERAGE], policies_of(s), []
+    stored = pd.DataFrame([{"policy": name, **r} for name in s["policies"] for r in query(out / "runs" / name / "ops.yaml", "SELECT date, event, details FROM model_events")],
+                          columns=["policy", "date", "event", "details"])
+    for r in stored[stored["event"].isin(list(EVENTS))].itertuples():
+        if json.loads(r.details).get("decision") is not None:
+            decided.append((r.policy, r.date, EVENTS[r.event]))
+            if r.event == "proposal" and s["shadow_days"]:  # two events of the replay, one of the loop
+                decided.append((r.policy, r.date, "shadow start"))
+    decided = pd.DataFrame(decided, columns=["policy", "date", "event"])
+    problem = rows_lacking(found, {
+        "daily_scores": expected(policy=names, date=pd.date_range(s["start"], s["end"])), "metrics": expected(policy=names),
+        "monthly": expected(policy=names, month=pd.period_range(s["start"], s["end"], freq="M")), "events": stored[["policy", "date", "event"]],
+        "comparisons": pd.DataFrame(s["comparisons"], columns=["policy", "against"]), "interval_adjustment": expected(policy=[f"{a}, {INTERVAL_OF} {b}"], against=[a, b]),
+        "replay_events": decided, "after_switches": decided.loc[decided["event"] == "switch", ["policy", "date"]]})
+    if len(found["differences"]):
+        problem = "; ".join(filter(None, [problem, "differences.csv: the loop and the replay differ"]))
+    # One row, and the one that follows from the comparisons.
+    if not problem and (out / "recommendation.csv").read_text(encoding="utf-8") != recommendation(found["comparisons"], s).to_csv(index=False):
+        problem = "recommendation.csv: not the one row that follows from comparisons.csv"
+    return problem
+
+
 def run_study(out: Path, s: dict) -> dict:
     check_source(s)
     configs = {name: write_config(out / "runs" / name, name, s) for name in s["policies"]}
@@ -693,6 +748,7 @@ def run_study(out: Path, s: dict) -> dict:
                          f"{first['what']}: loop {first['loop']}, replay {first['replay']}. No score was written; see {out / 'differences.csv'}")
     print(f"The loop and the replay agree on all {len(average)} days of {len(loops)} policies", flush=True)
     results = write_results(out, s, loops, replays, average, gaps, calendar)
+    refuse_incomplete(out, incomplete_tables(out, s))
     finish(out, KIND, s["year"])
     return results
 
@@ -745,6 +801,11 @@ def finished_line(out: Path) -> dict:
     sealed = json.loads((out / SEAL).read_text(encoding="utf-8"))
     return {"seal_sha256": seal_digest(out), "tables": {k: v for k, v in sealed.items() if "/" not in k and k.endswith(".csv")},
             "policy_study": read(out / "study.yaml").get("policy_study", {}).get("content_sha256")}
+
+
+def refuse_incomplete(out: Path, problem: str) -> None:
+    if problem:
+        raise SystemExit(f"{out} is not a finished study: its tables are not complete ({problem})")
 
 
 def finish(out: Path, kind: str, year: int) -> None:
@@ -827,14 +888,16 @@ def lost_parts(out: Path, lines: list[dict]) -> str:
     return "; ".join(found)
 
 
-def start(out: Path, what: dict, kind: str, year: int, plan: dict, reason: str | None) -> bool:
+def start(out: Path, what: dict, kind: str, year: int, plan: dict, reason: str | None, incomplete=lambda: "") -> bool:
     """Claim the folder. True if its study is finished: then nothing is left to run, and nothing was written here. For a
     year with a tag, every start is added to the ledger, and a second folder for the same study needs a reason (protocol,
-    changes 35 and 42). Going on in a folder of the ledger does not, if all that was finished in it is still there."""
+    changes 35 and 42). Going on in a folder of the ledger does not, if all that was finished in it is still there.
+    `incomplete`: says what the tables of a sealed study lack, which a seal alone does not."""
     if (sealed := (out / SEAL).exists()):
         same_study(out, what)
         if problem := broken_seal(out):
             raise SystemExit(f"{out} is not as it was when its study finished ({problem}): put it back as it was. Nothing was run")
+        refuse_incomplete(out, incomplete())
     if not plan["years"][year]["required_tag"]:
         return sealed or claim(out, what) or False
     with the_ledger() as (lines, add):
@@ -870,7 +933,7 @@ def main():
     commit, cfg, rules, out = check_commit(plan, args.year), read(study.CONFIG), read(THRESHOLDS), args.output.resolve()
     identity = {"commit": commit, **study.data_version()}
     s = resolve(args.year, plan, cfg, rules, identity)
-    if start(out, yaml.safe_load(yaml.safe_dump({**identity, "values": s})), KIND, args.year, plan, args.reason):
+    if start(out, yaml.safe_load(yaml.safe_dump({**identity, "values": s})), KIND, args.year, plan, args.reason, lambda: incomplete_tables(out, s)):
         print(f"The {KIND} in {out} is finished. Nothing was run. Its results:")
     else:
         run_study(out, s)
