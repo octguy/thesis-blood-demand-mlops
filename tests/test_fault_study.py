@@ -253,6 +253,40 @@ def test_policies_side_by_side_give_the_same_tables_also_after_a_stop(ran, tmp_p
     assert unlike == {"script_time.csv": {("A", "setup_seconds"), ("A", "night_seconds")}, "criteria.csv": {("A", "Thời gian khôi phục, thao tác thủ công, chi phí")}, "cases.csv": hashes, "outages.csv": hashes}
 
 
+FIVE = {"year": 2018, "policies": {"A": "once", "S1": "checked", "S2": "adjusted", "B": "scheduled", "C": "pool"}, "comparisons": [["C", "A"], ["B", "A"], ["C", "B"], ["S1", "A"], ["S2", "S1"], ["B", "S2"]]}
+
+
+@pytest.mark.parametrize("day, names, jobs", [(15, ["A", "S1", "S2", "B", "C"], 3), (1, list("ABC"), 1), (8, list("ABC"), 3), (22, list("ABC"), 2)])
+def test_the_secondary_days_have_three_policies_and_the_main_day_all(tmp_path, monkeypatch, day, names, jobs):
+    """Through main(), with the real settings: what study.yaml says and what is run are the same values."""
+    seen, out = {}, tmp_path / "out"
+    for name in ("same_origin", "main_day_first"):
+        monkeypatch.setattr(tool, name, lambda *a: None)
+    monkeypatch.setattr(tool, "known_study", lambda folder: {"commit": "c", "values": FIVE})
+    monkeypatch.setattr(tool, "content_hash", lambda folder: "x")
+    monkeypatch.setattr(tool.study, "data_version", dict)
+    monkeypatch.setattr(nightly, "check_commit", lambda *a: "c")
+    for name in ("check_seal", "refuse_other_libraries", "refuse_incomplete", "incomplete_tables"):
+        monkeypatch.setattr(nightly, name, lambda *a: None)
+
+    def run(folder, original, s, day_of_month, identity, jobs):
+        seen.update(run=s, day=day_of_month, jobs=jobs)
+        for name in ("summary", "criteria"):
+            nightly.write(folder / f"{name}.csv", "a\n1\n")
+
+    monkeypatch.setattr(nightly, "start", lambda folder, plan, *more: seen.update(plan=plan["values"]))
+    monkeypatch.setattr(tool, "run_study", run)
+    monkeypatch.setattr(sys, "argv", ["x", "--policy-study", str(tmp_path / "study"), "--output", str(out), "--day", str(day), "--jobs", str(jobs)])
+    tool.main()
+    assert seen["plan"] == seen["run"] and list(seen["run"]["policies"]) == names and (seen["day"], seen["jobs"]) == (day, jobs)
+    assert seen["run"] == FIVE if day == tool.main_day() else seen["run"]["comparisons"] == [["C", "A"], ["B", "A"], ["C", "B"]]
+
+
+def test_a_secondary_day_needs_the_policies_it_names():
+    with pytest.raises(SystemExit, match=r"does not have: \['B'\]"):
+        tool.of_day({**FIVE, "policies": {"A": "once", "C": "pool"}}, 8)
+
+
 @pytest.mark.parametrize("jobs", [1, 3])
 def test_the_script_of_a_is_timed_before_any_other_work(tmp_path, monkeypatch, jobs):
     """C comes first here: the order of the settings does not decide it."""

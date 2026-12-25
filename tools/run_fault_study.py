@@ -59,7 +59,9 @@ hashed before and after. Public Zenodo data only, from committed code only; 2019
    "Báo". If a month, an outage or a night is missing or there twice, it says "incomplete" for every policy of that criterion, and "chưa đủ" for the whole table. How many there must be is in policy_study.yaml. A
    fault that is not there is accepted only if the original data of its day cannot have it. study.yaml holds commit, data
    version and every setting.
-7. The 15th is the main result. The files of any other day of the month say "secondary".
+7. The 15th is the main result. The files of any other day of the month say "secondary", and have only the policies of
+   `secondary_fault_day_policies` in policy_study.yaml (protocol, change 58). These days may run at the same time as each
+   other, each in its own folder, once the 15th is finished; their script_time.csv is then no measurement to report.
 8. --jobs changes only how long it takes. The script of A is timed before any other policy starts.
 
 The policy study must come from the same commit, data and settings. A session that was stopped goes on where it stopped,
@@ -1432,7 +1434,7 @@ def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame,
             f"{int(m['evenings_timed'])} whole evenings {m['evening_seconds']:.1f} s, from receiving the data to the end, with their training, stopped attempts and reruns ({int(m['attempts_timed'])} attempts, {int(m['attempts_without_a_time'])} more cut off without a time)"
             + (f"; the script of A itself: {int(script['nights'])} nights {script['night_seconds']:.1f} s, first training {script['setup_seconds']:.1f} s" if script and once else ""),
             gap or ("no running time of the script of A" if once and not script else "") or ("" if m["evenings_timed"] == len(calendar) else f"{int(m['evenings_timed'])} of {len(calendar)} evenings were timed"))
-    for c in compared.itertuples():
+    for c in compared[compared["policy"].isin(s["policies"]) & compared["against"].isin(s["policies"])].itertuples():
         add("Độ chính xác", c.policy, None, None, None, f"against {c.against}: {c.verdict} (gain {c.gain:.4f}, {c.gain_low:.4f} to {c.gain_high:.4f})")
     table = pd.DataFrame(rows)
     # Evidence is shared: where one policy lacks a part of it, nobody passes that criterion.
@@ -1543,6 +1545,17 @@ def role_of(day_of_month: int) -> str:
 def kind_of(day_of_month: int) -> str:
     """The name of this study in the ledger."""
     return f"fault study, day {day_of_month}"
+
+
+def of_day(s: dict, day_of_month: int) -> dict:
+    """The values of this study. The secondary days only ask whether the result of B and C against A depends on the day, so
+    they have the policies that policy_study.yaml names for them (protocol, change 58)."""
+    if day_of_month == main_day():
+        return s
+    names = read(nightly.CONFIG)["secondary_fault_day_policies"]
+    if other := [n for n in names if n not in s["policies"]]:
+        raise SystemExit(f"secondary_fault_day_policies names policies that the policy study does not have: {other}")
+    return {**s, "policies": {n: kind for n, kind in s["policies"].items() if n in names}, "comparisons": [pair for pair in s["comparisons"] if set(pair) <= set(names)]}
 
 
 def main_day_first(year: int, day_of_month: int, policy_study: str) -> None:
@@ -1660,7 +1673,7 @@ def main():
     nightly.check_seal(original, s["year"])
     nightly.refuse_other_libraries(original)
     nightly.refuse_incomplete(original, nightly.incomplete_tables(original, s))  # only now: this makes its tables again, with this code
-    content = content_hash(original)
+    s, content = of_day(s, args.day), content_hash(original)
     main_day_first(s["year"], args.day, content)
     done = nightly.start(out, nightly.plain({
         "commit": commit, **version, "fault_day_of_month": args.day, "day_of_the_month": role_of(args.day), "faults": [*FAULTS, OUTAGE], "checks_of_a": list(A_CHECKS), "answers_of_b_and_c": [SYSTEM, *ANSWERED],
