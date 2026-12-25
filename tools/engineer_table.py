@@ -20,7 +20,7 @@ Output, all from the same rows:
 No bootstrap of its own. Verdicts about pinball are those of comparisons.csv; where that file lacks a pair,
 `nightly.comparison` makes it from the stored forecasts. Coverage is compared by `basis.nearer`. Rows 3, 4a and 4b
 hold recovered faults, wrong forecasts, missing forecasts and total deviation against each other one by one (docs/giao-thuc-2019-v2.md, change 59),
-from summary.csv and controls.csv; where change 33 has no verdict they have none either. Row 5 is the verdict of change 33 itself.
+from summary.csv and controls.csv; where change 33 has no verdict they have none either. Row 5 follows the same rule.
 "Clearly" also asks that the gain itself lies on the side of its interval (`basis.clearly`; docs/giao-thuc-phuong-phap.md, change 2).
 
 What row 8 counts, in two numbers that are never added up (docs/giao-thuc-2019-v2.md, change 18):

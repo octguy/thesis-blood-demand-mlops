@@ -1,6 +1,6 @@
 # Giao thức: hai câu hỏi của giảng viên
 
-**Phần I khóa ngày 25/12/2026**; người làm khóa luận đã duyệt cả quy tắc lẫn cách trình bày của trang (commit `0ce5865`). **Phần II còn là bản nháp.** Giảng viên nhận xét hướng làm đúng nhưng còn thiếu hai thứ: người dùng chưa có cách đánh giá dự báo đáng tin đến đâu (quan trọng), và kỹ sư chưa có cách đánh giá MLOps có thật sự tốt hơn ở khía cạnh nào không. Người làm khóa luận đã đồng ý coi hai phần này là kết quả chính. Quy tắc dưới đây được khóa sau khi người làm khóa luận xem và đồng ý.
+**Phần I khóa ngày 25/12/2026**; người làm khóa luận đã duyệt cả quy tắc lẫn cách trình bày của trang (commit `0ce5865`). **Phần II khóa ngày 26/12/2026,** trước khi chạy năm 2019, cùng giao thức 2019 (tag `prod2019-protocol-v2`). Giảng viên nhận xét hướng làm đúng nhưng còn thiếu hai thứ: người dùng chưa có cách đánh giá dự báo đáng tin đến đâu (quan trọng), và kỹ sư chưa có cách đánh giá MLOps có thật sự tốt hơn ở khía cạnh nào không. Người làm khóa luận đã đồng ý coi hai phần này là kết quả chính. Quy tắc dưới đây được khóa sau khi người làm khóa luận xem và đồng ý.
 
 Pinball, bootstrap theo cặp (khối 14 ngày, kèm 7 và 28; 10.000 lần; hạt giống 42) và nghĩa của "rõ ràng" giữ như [giao thức 2019](giao-thuc-2019-v2.md) và [giao thức rà soát phương pháp](giao-thuc-phuong-phap.md). Chỉ dùng nhu cầu đã thật sự xảy ra.
 
@@ -117,9 +117,9 @@ Bảng so B với A và C với A. A là cách làm đơn giản: huấn luyện
 
 | Kết luận trong bảng | Lấy từ |
 |---|---|
-| **tốt hơn** | "tốt hơn rõ ràng" (mục 3), "ít thiệt hại hơn" (hàng 5, thay đổi 33), hoặc không số nào kém đi và ít nhất một số tốt lên (hàng 3, 4a, 4b, 8), hoặc ít thời gian hơn |
-| **kém hơn** (hàng 8 và 9: **tốn hơn**) | "kém hơn rõ ràng", "nhiều thiệt hại hơn", hoặc ngược lại với dòng trên |
-| **mỗi chỉ số một hướng** | có số tốt lên và có số kém đi (hàng 3, 4a, 4b, 8), và hàng 2 dưới đây |
+| **tốt hơn** | "tốt hơn rõ ràng" (mục 3), hoặc không số nào kém đi và ít nhất một số tốt lên (hàng 3, 4a, 4b, 5, 8), hoặc ít thời gian hơn |
+| **kém hơn** (hàng 8 và 9: **tốn hơn**) | "kém hơn rõ ràng", hoặc ngược lại với dòng trên |
+| **mỗi chỉ số một hướng** | có số tốt lên và có số kém đi (hàng 3, 4a, 4b, 5, 8), và hàng 2 dưới đây |
 | **không khác** | "không có khác biệt nào xảy ra" (thay đổi 54), "như nhau", hoặc mọi số bằng nhau |
 | **chưa đủ bằng chứng** | "chưa phân biệt được", hoặc thiếu lần thử, hoặc thiếu một số mà quy tắc cần |
 
