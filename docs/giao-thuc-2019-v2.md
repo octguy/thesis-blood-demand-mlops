@@ -209,3 +209,16 @@ Một tiêu chí "đạt" bị trượt trong diễn tập 2018 thì sửa code 
     - Chỉ áp dụng cho dữ liệu công khai. Với dữ liệu bệnh viện, không thứ nào ở trên được ghi.
     - Phần này được ghi sau khi đêm đã lưu xong. MLflow hỏng thì đêm vẫn chạy như trước và phần còn thiếu được ghi vào đêm sau.
     - **Đã kiểm tra** bằng cách chạy A, S1, S2, B và C qua vòng lặp thật từ 28/09 đến 31/12/2018, trước và sau khi sửa, rồi so từng dòng đã lưu và từng bảng kết quả. Chỉ thời gian chạy khác nhau. Năm 2019 không được chạy.
+58. **Ba ngày lỗi phụ (1, 8 và 22) chỉ chạy A, B và C.** Ngày chính 15 vẫn chạy đủ năm chính sách, và thay đổi 41 giữ nguyên ở mọi điểm khác.
+    - **Lý do:** ba ngày phụ chỉ kiểm tra một điều: kết luận về B và C so với A có phụ thuộc vào ngày trong tháng hay không. S1 và S2 dùng để giải thích phần nào tạo ra khác biệt, và phần giải thích đó chỉ lấy từ ngày 15 (thay đổi 56). Bỏ hai chính sách này ở ngày phụ thì không mất kết luận nào, chỉ bớt thời gian chạy. Điều chưa biết: S1 và S2 có phụ thuộc vào ngày trong tháng hay không; báo cáo không được nói gì về điều đó.
+    - **Chạy cùng lúc:** các chính sách của một ngày có thể chạy song song, và ba ngày phụ có thể chạy song song với nhau sau khi ngày 15 đã xong. Cách chạy chỉ đổi thời gian chờ, không đổi kết quả: mỗi chính sách và mỗi ngày có tệp riêng, còn sổ ghi chung chỉ cho một nơi ghi tại một thời điểm.
+    - **Thời gian máy của A** được đo trước khi các chính sách khác của cùng nghiên cứu bắt đầu. Báo cáo chỉ dùng số đo của ngày 15; số đo của ngày phụ có thể bị các ngày khác đang chạy làm chậm, nên không dùng.
+
+**Sau một lượt rà soát độc lập bảng cho kỹ sư, trước khi có kết quả lỗi nào của năm chính sách và trước khi chạy năm 2019.**
+
+59. **(25/12/2026) Bảng cho kỹ sư dùng quy tắc chặt hơn khi so các số đếm** ([giao thức độ tin cậy](giao-thuc-do-tin-cay.md), phần II). Người rà soát có dùng các lần thử của 2018, nên điểm này được sửa sau khi đã thấy số 2018.
+    - **Dữ liệu sai và sự cố (hàng 3, 4a, 4b, 5):** số lần khôi phục, số dự báo sai, số dự báo thiếu và tổng độ lệch được so riêng. "Tốt hơn" chỉ khi không số nào kém đi và ít nhất một số tốt lên; có tốt có kém là "mỗi chỉ số một hướng". Điểm 33 cộng dự báo sai với dự báo thiếu, nên một chính sách không đưa ra dự báo nào có thể được ghi là ít thiệt hại hơn. **Quy tắc mới làm bảng ít có lợi cho MLOps hơn.** Điểm 33, `verdicts.csv`, `controls.csv` và khuyến nghị ở điểm 46 giữ nguyên; bảng áp dụng thêm quy tắc này lên các số đã lưu.
+    - **Công của người (hàng 8):** cùng cách so, trên cùng số lỗi ở từng loại. Sửa đổi này có thể lợi hoặc hại cho MLOps như nhau; kết luận 2018 không đổi. Loại lỗi không đưa vào được lần nào thì chưa đủ bằng chứng.
+    - **Dự báo trùng nhau (hàng 2 và 7)**, nghĩa là trùng ở mọi ngày được chấm, được xét trước tiên, kể cả khi C đã đổi mô hình: không khác, chênh lệch 0, không có khoảng tin cậy.
+    - **Thiếu số thì chưa đủ bằng chứng.** Thời gian máy có một ngoại lệ: số giây đo được là mức thấp nhất, nên nếu riêng nó đã nhiều hơn toàn bộ của A thì vẫn ghi "tốn hơn".
+    - **Hàng 6 và 7** luôn nêu cặp được so: B so với S2, và C so với B.

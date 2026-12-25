@@ -120,7 +120,9 @@ def assess(rows: pd.DataFrame | None, latest: dict | None, rules: Rules, today=N
     target = pd.Timestamp(latest["target_date"]).normalize()
     lower, upper = (float(side.iloc[0]) for side in served_range(pd.DataFrame([latest])))
     shown = {"target": target, "forecast": float(latest["forecast"]), "lower": lower, "upper": upper}
-    late = today is not None and target < pd.Timestamp(today).normalize()
+    if not np.isfinite([shown["forecast"], lower, upper]).all():
+        return Reliability(NONE, "forecast")
+    late = today is not None and target < pd.Timestamp(today).normalize()  # good until the end of the day it is for
 
     scored = pd.DataFrame(columns=["actual", "forecast"]) if rows is None or not len(rows) else rows.assign(date=pd.to_datetime(rows["date"])).set_index("date").sort_index()
     scored = scored[scored.index < target] if len(scored) else scored

@@ -172,3 +172,33 @@ def test_the_old_version_is_held_against_the_new_one_until_the_next_refit():
     assert pd.isna(table.loc[1, ["gain_low", "gain_high", "verdict"]]).all()  # fewer than 28 days: numbers only
     empty = usage.old_and_new({"A": []}, {}, {}, S, [])
     assert empty.empty and {"policy", "refit_on", "model"} <= set(empty)
+
+
+def test_only_whole_forecasts_of_the_same_days_can_be_the_same():
+    """One day without a number hid every other difference; the largest number of the year set the rounding of all."""
+    f = shown(100, y=pd.Series(100.0, DAYS))[Q]
+    other = f.copy()
+    other.loc[DAYS[3], 0.5] = 90.0
+    for lost in (np.nan, np.inf):
+        for a, b in ((f, other), (other, f)):
+            a, b = a.copy(), b.copy()
+            a.loc[DAYS[0], 0.1] = lost
+            with pytest.raises(ValueError, match="without a number"):
+                usage.same_forecast(a, b)
+    for wrong in (f.iloc[1:], f.iloc[::-1], f[Q[:2]], f.shift(freq="D")):
+        with pytest.raises(ValueError, match="Not the same days and quantiles"):
+            usage.same_forecast(f, wrong)
+    small, large = f.copy(), f.copy()
+    for x in (small, large):
+        x.loc[DAYS[0]] = 1e9
+    small.loc[DAYS[1], 0.1], large.loc[DAYS[1], 0.1] = 1e-4, 2e-4
+    assert not usage.same_forecast(small, large) and usage.same_forecast(small, small.copy())
+
+
+@pytest.mark.parametrize("gain, low, high, said", [(1, 0.5, 2, usage.BETTER), (-0.1, 0.5, 2, usage.NOT_TOLD_APART), (0, 0.5, 2, usage.NOT_TOLD_APART), (1, -0.5, 2, usage.NOT_TOLD_APART),
+                                                   (-1, -2, -0.5, usage.WORSE), (0.1, -2, -0.5, usage.NOT_TOLD_APART), (-1, -2, 0.5, usage.NOT_TOLD_APART)])
+def test_clear_needs_the_interval_and_the_observed_difference_on_one_side(monkeypatch, gain, low, high, said):
+    """Protocol, section 3. The interval of a bootstrap can lie on one side of 0 and the observed difference on the other."""
+    monkeypatch.setattr(usage.study, "compare", lambda *a: {"gain": gain, "gain_low": low, "gain_high": high})
+    assert usage.told(None, None, {}, False)["verdict"] == said
+    assert usage.told(None, None, {}, True)["verdict"] == usage.NO_DIFFERENCE

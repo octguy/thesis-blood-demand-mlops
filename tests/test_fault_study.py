@@ -10,7 +10,11 @@ import os
 import shutil
 import signal
 import sqlite3
+import subprocess
 import sys
+import time
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import mlflow
@@ -198,6 +202,168 @@ def answered_for_real(config, s, feed, clean, kept, fault, broken_day, acts):
 def test_the_finished_study_is_untouched_and_the_copies_are_gone(ran):
     assert digest(ran["study"]) == ran["before"]
     assert sorted(p.name for p in ran["out"].iterdir()) == sorted(["cases", "measured", nightly.SEAL, *(f"{n}.csv" for n in ("cases", "controls", "criteria", "false_stops", "faults", "nights", "outages", "real_gaps", "restored", "script_time", "summary", "verdicts", "wrong_days"))])
+
+
+class Patched:
+    """A step in the spawned process, with what the fixture changes in this one. While the file `sudden` is there, the cases of C fail or die."""
+
+    def __init__(self, name, sudden):
+        self.__name__, self.sudden = name, sudden
+
+    def __call__(self, out, original, s, identity, policy, *more):
+        mlflow.utils.environment._infer_requirements = lambda *a, **k: ["mlflow"]
+        received.add_version = lambda home, path, sha256, cache=None: {"dvc_md5": hashlib.md5(Path(path).read_bytes()).hexdigest(), "size": Path(path).stat().st_size, "sha256": sha256, "file": "received.csv"}
+        if self.__name__ == "cases_of" and policy == "C" and self.sudden.exists():
+            if self.sudden.read_text() == "dies":
+                os._exit(1)
+            raise RuntimeError("no more disk")
+        getattr(tool, self.__name__)(out, original, s, identity, policy, *more)
+
+
+@pytest.mark.parametrize("how, says", [("fails", "no more disk"), ("dies", "cases_of of policy C was killed")])
+def test_policies_side_by_side_give_the_same_tables_also_after_a_stop(ran, tmp_path, monkeypatch, how, says):
+    out, sudden, real, processes = tmp_path / "out", tmp_path / "sudden", tool.in_own_process, []
+
+    def spawned(step, *args):
+        processes.append((step.__name__, args[4]))
+        real(Patched(step.__name__, sudden), *args)
+
+    monkeypatch.setattr(tool, "in_own_process", spawned)
+    monkeypatch.setattr(nightly, "ledger", lambda: tmp_path / "ledger.jsonl")
+    run = lambda: tool.run_study(out, ran["study"], ran["s"], FAULT_DAY.day, IDENTITY, jobs=3)  # noqa: E731
+    sudden.write_text(how)
+    with pytest.raises((RuntimeError, SystemExit), match=says):
+        run()
+    assert not (out / nightly.SEAL).exists() and not list(out.glob("*.csv"))
+    kept = {p: p.stat().st_mtime_ns for p in (out / "cases").iterdir()}
+    sudden.unlink()
+    run()
+    assert {p: p.stat().st_mtime_ns for p in kept} == kept and not (out / "work").exists()  # finished cases are not made again
+    assert sorted(set(processes)) == sorted([("pass_of", "B"), ("pass_of", "C"), ("cases_of", "A"), ("cases_of", "B"), ("cases_of", "C")])
+    theirs = {p.name: p.read_bytes() for p in ran["out"].glob("*.csv")}
+    mine = {p.name: p.read_bytes() for p in out.glob("*.csv")}
+    assert mine.keys() == theirs.keys()
+    unlike = {}
+    for name in sorted(n for n in mine if mine[n] != theirs[n]):
+        one, two = (pd.read_csv(io.BytesIO(files[name]), dtype=str, keep_default_na=False) for files in (mine, theirs))
+        assert list(one) == list(two) and len(one) == len(two), name
+        unlike[name] = {(r["policy"] if "policy" in one else "A", r["goal"] if name == "criteria.csv" else c) for c in one for (_, r), x, y in zip(one.iterrows(), one[c], two[c]) if x != y}
+    # The times of the script of A. The hash of a whole store of B or C also covers its own MLflow ids and times, so no two runs share it, one after another or not.
+    hashes = {(policy, c) for policy in "BC" for c in tool.SHA256}
+    assert unlike == {"script_time.csv": {("A", "setup_seconds"), ("A", "night_seconds")}, "criteria.csv": {("A", "Thời gian khôi phục, thao tác thủ công, chi phí")}, "cases.csv": hashes, "outages.csv": hashes}
+
+
+FIVE = {"year": 2018, "policies": {"A": "once", "S1": "checked", "S2": "adjusted", "B": "scheduled", "C": "pool"}, "comparisons": [["C", "A"], ["B", "A"], ["C", "B"], ["S1", "A"], ["S2", "S1"], ["B", "S2"]]}
+
+
+@pytest.mark.parametrize("day, names, jobs", [(15, ["A", "S1", "S2", "B", "C"], 3), (1, list("ABC"), 1), (8, list("ABC"), 3), (22, list("ABC"), 2)])
+def test_the_secondary_days_have_three_policies_and_the_main_day_all(tmp_path, monkeypatch, day, names, jobs):
+    """Through main(), with the real settings: what study.yaml says and what is run are the same values."""
+    seen, out = {}, tmp_path / "out"
+    for name in ("same_origin", "main_day_first"):
+        monkeypatch.setattr(tool, name, lambda *a: None)
+    monkeypatch.setattr(tool, "known_study", lambda folder: {"commit": "c", "values": FIVE})
+    monkeypatch.setattr(tool, "content_hash", lambda folder: "x")
+    monkeypatch.setattr(tool.study, "data_version", dict)
+    monkeypatch.setattr(nightly, "check_commit", lambda *a: "c")
+    for name in ("check_seal", "refuse_other_libraries", "refuse_incomplete", "incomplete_tables"):
+        monkeypatch.setattr(nightly, name, lambda *a: None)
+
+    def run(folder, original, s, day_of_month, identity, jobs):
+        seen.update(run=s, day=day_of_month, jobs=jobs)
+        for name in ("summary", "criteria"):
+            nightly.write(folder / f"{name}.csv", "a\n1\n")
+
+    monkeypatch.setattr(nightly, "start", lambda folder, plan, *more: seen.update(plan=plan["values"]))
+    monkeypatch.setattr(tool, "run_study", run)
+    monkeypatch.setattr(sys, "argv", ["x", "--policy-study", str(tmp_path / "study"), "--output", str(out), "--day", str(day), "--jobs", str(jobs)])
+    tool.main()
+    assert seen["plan"] == seen["run"] and list(seen["run"]["policies"]) == names and (seen["day"], seen["jobs"]) == (day, jobs)
+    assert seen["run"] == FIVE if day == tool.main_day() else seen["run"]["comparisons"] == [["C", "A"], ["B", "A"], ["C", "B"]]
+
+
+def test_a_secondary_day_needs_the_policies_it_names():
+    with pytest.raises(SystemExit, match=r"does not have: \['B'\]"):
+        tool.of_day({**FIVE, "policies": {"A": "once", "C": "pool"}}, 8)
+
+
+@pytest.mark.parametrize("jobs", [1, 3])
+def test_the_script_of_a_is_timed_before_any_other_work(tmp_path, monkeypatch, jobs):
+    """C comes first here: the order of the settings does not decide it."""
+    did, s = [], {"year": 2018, "end": "2018-12-31", "policies": {"C": "pool", "A": "once", "B": "scheduled"}}
+    for name, answer in {"Feed": None, "fault_days": [FAULT_DAY], "content_hash": "same", "finished": None, "restored": {"largest_difference": 0.0}, "derived": {"summary": None}}.items():
+        monkeypatch.setattr(tool, name, lambda *a, answer=answer: answer)
+    monkeypatch.setattr(tool, "traditional_setup", lambda *a: did.append("setup"))
+    monkeypatch.setattr(tool, "check_script", lambda *a: did.append("script") or {"night_seconds": 1.0})
+    monkeypatch.setattr(tool.nightly, "loop_results", lambda store: (pd.DataFrame(columns=nightly.SHOWN),))
+    monkeypatch.setattr(tool, "in_own_process", lambda step, *args: did.append((step.__name__, args[4])))
+    monkeypatch.setattr(tool, "pass_of", lambda *args: did.append(("pass_of", args[4])))
+    if jobs > 1:
+        monkeypatch.setattr(tool.pass_of, "__name__", "pass_of")
+    monkeypatch.setattr(nightly, "finish", lambda *a: None)
+    monkeypatch.setattr(nightly, "as_text", lambda made: {})
+    tool.run_study(tmp_path / "o", tmp_path, s, FAULT_DAY.day, IDENTITY, jobs=jobs)
+    assert did[:2] == ["setup", "script"] and sorted(did[2:]) == [("cases_of", "A"), ("cases_of", "B"), ("cases_of", "C"), ("pass_of", "B"), ("pass_of", "C")]
+    for name in "BC":
+        assert did.index(("pass_of", name)) < did.index(("cases_of", name))
+
+
+def test_a_policy_that_another_process_still_works_on_is_refused(tmp_path):
+    mine = tool.alone(lambda out, original, s, identity, name, *more: tool.alone(lambda *a: "inner")(out, original, s, identity, more[0]))
+    assert mine(tmp_path, None, None, None, "B", "C") == "inner"  # another policy goes on
+    with pytest.raises(SystemExit, match="still works on policy B"):
+        mine(tmp_path, None, None, None, "B", "B")
+    assert mine(tmp_path, None, None, None, "B", "C") == "inner"  # and the lock is gone with its owner
+
+
+def test_the_others_stop_before_their_next_night_when_a_policy_fails(tmp_path):
+    did = []
+
+    def whole_policy(name):
+        if name == "B":
+            raise ValueError("no more disk")
+        with pytest.raises(SystemExit, match="another policy failed"):
+            for _ in range(500):
+                tool.may_go_on(tmp_path)
+                did.append(name)
+                time.sleep(0.02)
+        raise SystemExit("stopped")
+
+    with pytest.raises(ValueError, match="no more disk"):
+        tool.side_by_side(whole_policy, ["A", "B", "C"], 2, tmp_path)
+    assert (tmp_path / tool.STOP).exists() and len(did) < 500  # C may begin, and stops the same way
+
+
+@pytest.mark.parametrize("at_work", [True, False])
+def test_a_process_ends_with_the_study_that_started_it(tmp_path, at_work):
+    """A killed study left processes that waited for ever, each with its memory. `at_work`: in its step, or waiting for one."""
+    said = tmp_path / "pid"
+    step = f"['sh', '-c', 'echo $PPID > {said}.new; mv {said}.new {said}; exec sleep {8 if at_work else 0}']"
+    then = f"tool.in_own_process(subprocess.run, {step})" if at_work else f"pool = tool.ProcessPoolExecutor(1, mp_context=tool.multiprocessing.get_context('spawn'), initializer=tool.end_with_the_study); pool.submit(subprocess.run, {step}).result(); time.sleep(60)"
+    study = subprocess.Popen([sys.executable, "-c", f"import subprocess, sys, time; sys.path.insert(0, 'tools'); import run_fault_study as tool; {then}"], cwd=tool.ROOT)
+    for _ in range(600):
+        if said.exists():
+            break
+        time.sleep(0.1)
+    worker = Path("/proc") / said.read_text().strip()
+    assert worker.exists() and int(worker.name) != study.pid
+    study.kill()
+    study.wait()
+    for _ in range(50):  # before its step is over
+        if not worker.exists():
+            break
+        time.sleep(0.1)
+    assert not worker.exists()
+
+
+def test_notes_of_several_days_at_the_same_time_are_whole_lines(tmp_path, monkeypatch):
+    """The secondary days run beside each other and write into one ledger."""
+    monkeypatch.setattr(nightly, "ledger", lambda: tmp_path / "ledger.jsonl")
+    monkeypatch.setattr(nightly, "locked", lambda year: True)
+    with ThreadPoolExecutor(3) as pool:
+        for one in [pool.submit(nightly.note_once, tmp_path / f"day-{d}", tool.kind_of(d), 2019, part=f"case-{i}", sha256="x" * 64) for i in range(40) for d in (1, 8, 22)]:
+            one.result()
+    assert Counter(r["study"] for r in nightly.ledger_lines()) == {tool.kind_of(d): 40 for d in (1, 8, 22)}
 
 
 def test_tables_edited_after_the_end_are_refused(ran, tmp_path):
@@ -462,7 +628,7 @@ def test_a_part_of_the_results_is_not_a_finished_study(ran, tmp_path, monkeypatc
 
 def test_a_failed_restoration_that_was_cut_while_it_was_written_does_not_pass(ran, tmp_path, monkeypatch):
     """0.123 was cut to "0." in the first write, read back as 0 and sealed."""
-    out = shutil.copytree(ran["out"], tmp_path / "out", ignore=shutil.ignore_patterns(nightly.SEAL))
+    out = shutil.copytree(ran["out"], tmp_path / "out", ignore=shutil.ignore_patterns(nightly.SEAL, "restored.json"))  # not measured yet
     real, real_write = tool.restored, tool.write
     monkeypatch.setattr(tool, "restored", lambda work, original, commit, name, night: {**real(work, original, commit, name, night), "largest_difference": 0.123 if name == "C" else 0.0})
     monkeypatch.setattr(tool, "write", lambda path, text: real_write(path, text[: text.rindex("0.123") + 2] if path.name.startswith("restored") and "0.123" in text else text))
@@ -1406,7 +1572,7 @@ def test_a_policy_study_without_one_of_its_tables_is_not_finished(ran, tmp_path,
 def test_a_case_that_an_earlier_session_did_not_note_is_noted_when_the_study_goes_on(tmp_path, monkeypatch):
     monkeypatch.setattr(nightly, "ledger", lambda: tmp_path / "ledger.jsonl")
     monkeypatch.setattr(nightly, "locked", lambda year: True)
-    for name, answer in {"Feed": None, "fault_days": [FAULT_DAY], "content_hash": "same", "finished": [], "restored": {"largest_difference": 0.0}, "derived": {"summary": None}}.items():
+    for name, answer in {"Feed": None, "fault_days": [FAULT_DAY], "content_hash": "same", "finished": [], "restored": {"largest_difference": 0.0}, "kept_night": ({}, "recipe"), "derived": {"summary": None}}.items():
         monkeypatch.setattr(tool, name, lambda *a, answer=answer: answer)
     monkeypatch.setattr(nightly, "finish", lambda *a: None)
     monkeypatch.setattr(nightly, "as_text", lambda made: {})
@@ -1414,10 +1580,91 @@ def test_a_case_that_an_earlier_session_did_not_note_is_noted_when_the_study_goe
     paths = [tool.case_file(out, FAULT_DAY, name, fault) for name in s["policies"] for fault in (*tool.FAULTS, tool.OUTAGE)]
     for path in paths:
         nightly.write(path, path.name)
+    paths.append(tool.measured_file(out, "restored"))  # measured by the first of these sessions
     for _ in range(2):  # the second time there is nothing to add
         tool.run_study(out, tmp_path, s, FAULT_DAY.day, IDENTITY)
         assert {out / r["part"]: r["sha256"] for r in nightly.ledger_lines()} == {p: nightly.hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
         assert len(nightly.ledger_lines()) == len(paths)
+
+
+def test_what_was_measured_first_is_the_result_also_after_a_stop(tmp_path, monkeypatch):
+    """A second measurement took the place of the first: a restored night that failed by 0.123 was sealed as 0."""
+    monkeypatch.setattr(nightly, "ledger", lambda: tmp_path / "ledger.jsonl")
+    monkeypatch.setattr(nightly, "locked", lambda year: True)
+    out, s, prepared = tmp_path / "o", {"year": 2019, "end": "2019-12-31", "policies": {"A": "once"}}, []
+    seconds, apart, stops = iter((1.0, 2.0, 3.0)), iter((0.123, 0.0)), ["cases", "seal"]
+    for name, answer in {"Feed": None, "fault_days": [FAULT_DAY], "content_hash": "same", "finished": None, "derived": {"summary": None}, "kept_night": ({}, "recipe")}.items():
+        monkeypatch.setattr(tool, name, lambda *a, answer=answer: answer)
+    monkeypatch.setattr(nightly, "loop_results", lambda store: (pd.DataFrame(columns=nightly.SHOWN),))
+    monkeypatch.setattr(nightly, "as_text", lambda made: {})
+    monkeypatch.setattr(tool, "traditional_setup", lambda *a: prepared.append(1))
+    monkeypatch.setattr(tool, "check_script", lambda *a: {"night_seconds": next(seconds)})
+    monkeypatch.setattr(tool, "restored", lambda *a: {"largest_difference": next(apart) if a[-1] == nights[0] else 0.5})
+    nights = tool.nights_to_restore(s, FAULT_DAY)
+
+    def until(name):
+        if stops[:1] == [name]:
+            raise RuntimeError(f"stopped at the {stops.pop(0)}")
+
+    monkeypatch.setattr(tool, "in_own_process", lambda *a: until("cases"))
+    monkeypatch.setattr(nightly, "finish", lambda *a: until("seal"))
+    for match in ("cases", "seal"):
+        with pytest.raises(RuntimeError, match=match):
+            tool.run_study(out, tmp_path, s, FAULT_DAY.day, IDENTITY)
+    tool.run_study(out, tmp_path, s, FAULT_DAY.day, IDENTITY)
+    assert len(prepared) == 3  # the script is there again each time, and its first time counts
+    assert tool.read_measured(out, "script_time", tool.SECONDS)["night_seconds"] == 1.0
+    keys = [tool.night_key("A", night) for night in nights]
+    assert tool.read_measured(out, "restored", keys) == dict(zip(keys, (0.123, 0.5)))
+    noted = {r["part"]: r["sha256"] for r in nightly.ledger_lines()}
+    assert noted == {f"measured/{n}.json": hashlib.sha256(tool.measured_file(out, n).read_bytes()).hexdigest() for n in ("script_time", "restored")} and len(nightly.ledger_lines()) == 2
+    with pytest.raises(SystemExit, match="is not replaced"):
+        tool.keep_measured(out, "restored", dict.fromkeys(keys, 0.0), keys)
+    tool.measured_file(out, "restored").write_text(tool.measured_file(out, "restored").read_text().replace("0.123", "0.0"))
+    with pytest.raises(SystemExit, match="not as it was measured"):
+        tool.run_study(out, tmp_path, s, FAULT_DAY.day, IDENTITY)
+    assert "restored.json is gone or was changed" in nightly.lost_parts(out, nightly.ledger_lines())
+
+
+def test_a_stop_while_a_configuration_is_written_leaves_the_old_one(tmp_path, monkeypatch):
+    for name, content in {"ops.yaml": {"store_dir": "/old", "store_name": "B"}, "pipeline.yaml": {"source": {}}}.items():
+        (tmp_path / name).write_text(yaml.safe_dump(content))
+    before, real = digest(tmp_path), Path.write_text
+
+    def half(self, text, **how):
+        real(self, text[: len(text) // 2], **how)
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+        patch.setattr(Path, "write_text", half)
+        tool.place(tmp_path)
+    assert {k: v for k, v in digest(tmp_path).items() if not k.endswith(".part")} == before
+
+
+def test_a_fault_that_no_day_could_have_says_nothing(ran):
+    """Nothing was injected on either side, and 0 against 0 was "no difference"."""
+    class Never(tool.Feed):
+        def can_have(self, day, fault):
+            return fault != tool.TEN_TIMES and super().can_have(day, fault)
+
+    cases, feed = pd.read_csv(ran["out"] / "cases.csv"), Never(ran["s"])
+    none = cases[cases["fault"] != tool.TEN_TIMES]
+    said = tool.verdicts(none, ran["s"], feed, FAULT_DAY.day).set_index(["policy", "fault"])["verdict"]
+    assert all(said[p, tool.TEN_TIMES] == tool.NOT_ENOUGH for p in "BC") and said["B", tool.MISSING] != tool.NOT_ENOUGH
+    held = tool.controls(none, ran["s"], feed, FAULT_DAY.day)
+    held = held[held["fault"] == tool.TEN_TIMES]
+    assert set(held["verdict"]) == {tool.NOT_ENOUGH} and held["recommended_in_main_run"].isna().all()
+
+
+@pytest.mark.parametrize("lost", [None, float("nan"), float("inf")])
+def test_a_wrong_forecast_without_a_deviation_is_refused(lost):
+    days = [{"date": "2018-01-09", "status": "wrong", "error": 5.0, "error_median": 5.0, "why": None}, {"date": "2018-01-10", "status": "wrong", "error": 5.0, "error_median": lost, "why": None},
+            {"date": "2018-01-11", "status": "missing", "error": None, "error_median": None, "why": "x"}, {"date": "2018-01-12", "status": "right", "error": 0.0, "error_median": 0.0, "why": None}]
+    about = (tool.MISSING, pd.Timestamp("2018-01-08"), None, None, None, None, 1e-8)
+    with pytest.raises(SystemExit, match=r"without a deviation of the median on \['2018-01-10'\]"):
+        tool.from_days(days, *about)
+    days[1]["error_median"] = 2.0
+    assert tool.from_days(days, *about)["total_deviation"] == 7.0  # a missing day has none, and that is no gap
 
 
 # --- the table of tools/engineer_table.py -------------------------------------------------------------------------------
@@ -1449,10 +1696,13 @@ def test_a_finished_study_is_read_as_its_tools_write_it(whole, ran):
     assert not t["note"].str.contains("thiếu tệp|không có số|không đủ").any() and (t[["A", "B", "C"]] != "{}").all(axis=None)
     b = t[t["policy"] == "B"].set_index("row")
     assert set(b.loc[3, "conclusion"]) == {engineer.BETTER} and b.loc[5, "conclusion"] == engineer.SAME
-    held = pd.read_csv(fault / "controls.csv").set_index(["policy", "check", "check_of_A"])[["fault", "verdict"]]
+    held = pd.read_csv(fault / "controls.csv").set_index(["policy", "check", "check_of_A", "fault"])
+    harms = ("recovered", "wrong_days", "missing_days", "total_deviation")
     for row, situation in (("4a", (tool.NEXT_MONDAY, "weekly")), ("4b", (tool.SYSTEM, tool.EVENING))):
-        wanted = held.loc[("B", *situation)].set_index("fault")["verdict"].loc[list(tool.FAULTS)].map(engineer.OF_FAULT)
-        assert b.loc[row, "conclusion"].tolist() == wanted.tolist()
+        for said, fault_, cell in zip(b.loc[row, "conclusion"], tool.FAULTS, b.loc[row, "B"]):
+            x = held.loc[("B", *situation, fault_)]
+            assert list(json.loads(cell).values())[1:] == [x[k] for k in harms] and said == engineer.harm("", [x["injected"], *(x[k] for k in harms)], [x["injected_of_A"], *(x[f"{k}_of_A"] for k in harms)])
+    assert engineer.BETTER not in set(b.loc["4a", "conclusion"])  # answered on the same Monday, the forecasts of B are missing where those of A are wrong
     actions, m = ran["summary"].set_index(["policy", "check", "fault"])["manual_actions"], pd.read_csv(policy / "metrics.csv").set_index("policy")
     clean = m.loc["B", ["confirmations", "reruns_of_real_days"]].sum()
     assert list(json.loads(b.loc[8, "B"]).values()) == [clean, actions.loc["B", "system"].loc[list(tool.FAULTS)].sum()]

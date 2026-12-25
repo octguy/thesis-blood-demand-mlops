@@ -60,6 +60,28 @@ Liên kết Grafana trên trang dự báo mở đúng dashboard (**Operations ·
 
 **Cảnh báo bảo mật:** các máy chủ này (trừ trang nhập số liệu, mặc định tắt) không có đăng nhập và chỉ nghe trên `127.0.0.1`. Ai mở được Grafana đều truy vấn được toàn bộ kho vận hành (chỉ đọc), và ai tới được cổng API đều đọc được `/export.zip`. Giữ chúng ở `127.0.0.1`, hoặc đặt sau một lớp đăng nhập nếu mở ra ngoài.
 
+### Một địa chỉ chung (tùy chọn)
+
+Lớp phủ `docker-compose.navbar.yml` thêm một dịch vụ `navbar` (nginx) và gộp các giao diện vào một địa chỉ có thanh **Bloodcast | Dự báo | Vận hành | Mô hình**. Không dùng tệp này thì hệ thống chạy như cũ.
+
+```bash
+# trong .env (tên trong MLflow, không phải mã số; để trống thì mở danh sách):
+#   BLOODCAST_BAR_MODEL=platelet_total_forecast_prod
+#   BLOODCAST_BAR_DECISIONS=ops-public-zenodo-prod-production
+#   BLOODCAST_BAR_URL=https://...        # chỉ khi mở qua tên miền; mặc định http://127.0.0.1:8500
+C="docker compose -f docker-compose.yml -f docker-compose.navbar.yml"
+$C up -d navbar grafana                  # bật: http://127.0.0.1:8500 (đổi cổng bằng BAR_PORT)
+$C rm -sf navbar && docker compose up -d grafana   # tắt và quay lại như trước
+```
+
+- **Chỉ đọc.** MLflow không có đăng nhập và nhận lệnh ghi, nên proxy chỉ cho qua các yêu cầu có trong danh sách của `docker/navbar/default.conf.template`; còn lại trả 403. Danh sách này không bảo vệ các cổng riêng 5000, 5001, 3300: vẫn giữ chúng ở `127.0.0.1`.
+- **Nâng cấp MLflow hoặc Grafana:** chạy `tests/test_navbar.py`. Nếu một màn hình thiếu dữ liệu, tìm dòng 403 trong `$C logs navbar`, và chỉ thêm yêu cầu đó vào danh sách khi nó không ghi gì.
+- **Đổi kho MLflow:** đổi hai tên ở trên rồi chạy lại lệnh bật.
+- **Tab "Thử nghiệm"** (bàn làm việc MLflow) chỉ hiện khi đặt `BLOODCAST_BAR_MLFLOW_DEV=mlflow-dev:5000`. Tab này cũng chỉ đọc.
+- Grafana là dịch vụ có sẵn duy nhất bị đổi: khi bật, địa chỉ cũ của nó tự chuyển về địa chỉ chung. Trình duyệt nhớ lần chuyển này (301), nên sau khi tắt, máy đã mở địa chỉ cũ có thể phải xóa bộ nhớ đệm.
+- `navbar` nối cả ba mạng `front`, `prod`, `bench` vì phải tới được cả Grafana lẫn hai MLflow.
+- Một phần bị dừng hoặc chậm chỉ hiện thông báo trong khung của nó; các tab khác vẫn dùng được.
+
 ## Muốn làm gì → làm ở đâu
 
 | Muốn làm gì | Làm ở đâu |

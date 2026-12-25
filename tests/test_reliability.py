@@ -124,6 +124,17 @@ def test_without_a_forecast_for_tomorrow_there_is_no_conclusion():
     assert say(days(60), today="2018-12-31").conclusion == rel.USABLE
 
 
+@pytest.mark.parametrize("name", ["forecast", "lower", "served_upper"])
+def test_a_forecast_without_a_number_is_no_forecast(name):
+    latest = {"target_date": TARGET, "forecast": 80.0, "lower": 50.0, "upper": 100.0, "served_lower": 55.5, "served_upper": 98.4} | {name: float("nan")}
+    if name == "served_upper":  # then the range of the model is shown, which must be missing too
+        latest["upper"] = float("nan")
+    if name == "lower":
+        latest["served_lower"] = float("nan")
+    seen = rel.assess(days(60), latest, RULES)
+    assert (seen.conclusion, seen.missing) == (rel.NONE, "forecast")
+
+
 @pytest.mark.parametrize(("target", "monday"), [("2018-12-31", "2018-12-24"), ("2019-01-03", "2018-12-24"), ("2019-01-06", "2018-12-24"), ("2019-01-07", "2018-12-31")])
 def test_last_week_is_the_calendar_week_that_holds_the_same_weekday(target, monday):
     """Monday to Sunday, whatever the forecast day; on a Monday it is also the last 7 days."""

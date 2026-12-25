@@ -3,6 +3,7 @@
 
     .venv/bin/python tools/run_fault_study.py --policy-study DIR --output NEW_DIR            # faults on the 15th
     .venv/bin/python tools/run_fault_study.py --policy-study DIR --output NEW_DIR_8 --day 8  # is the day important?
+    .venv/bin/python tools/run_fault_study.py ... --jobs 3                                    # three policies at the same time
 
 DIR is a finished output of tools/run_policy_study.py. It is the run without faults and is only read: its content is
 hashed before and after. Public Zenodo data only, from committed code only; 2019 also needs the tag of the protocol.
@@ -58,7 +59,10 @@ hashed before and after. Public Zenodo data only, from committed code only; 2019
    "Báo". If a month, an outage or a night is missing or there twice, it says "incomplete" for every policy of that criterion, and "chưa đủ" for the whole table. How many there must be is in policy_study.yaml. A
    fault that is not there is accepted only if the original data of its day cannot have it. study.yaml holds commit, data
    version and every setting.
-7. The 15th is the main result. The files of any other day of the month say "secondary".
+7. The 15th is the main result. The files of any other day of the month say "secondary", and have only the policies of
+   `secondary_fault_day_policies` in policy_study.yaml (protocol, change 58). These days may run at the same time as each
+   other, each in its own folder, once the 15th is finished; their script_time.csv is then no measurement to report.
+8. --jobs changes only how long it takes. The script of A is timed before any other policy starts.
 
 The policy study must come from the same commit, data and settings. A session that was stopped goes on where it stopped,
 after checking that the finished cases are whole and belong to this study. Copies are deleted as soon as their cases are finished.
@@ -72,6 +76,8 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import fcntl
+import functools
 import hashlib
 import io
 import itertools
@@ -84,10 +90,12 @@ import signal
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 import traceback
 from collections import Counter
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -239,7 +247,7 @@ def place(home: Path) -> Path:
     pipeline["source"]["path"] = str(home / "data.csv")
     ops |= {"pipeline_config": str(home / "pipeline.yaml"), "store_dir": str(home), "mlflow_tracking_uri": f"sqlite:///{home / 'mlflow.db'}"}
     for name, content in (("pipeline.yaml", pipeline), ("ops.yaml", ops)):
-        (home / name).write_text(yaml.safe_dump(content, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        write(home / name, yaml.safe_dump(content, sort_keys=False, allow_unicode=True))
     if (home / "mlflow.db").exists():
         with contextlib.closing(sqlite3.connect(home / "mlflow.db")) as con, con:
             con.execute("UPDATE experiments SET artifact_location = replace(artifact_location, ?, ?)", (old.as_uri() + "/", home.as_uri() + "/"))
@@ -314,6 +322,7 @@ def extra_pass(work: Path, name: str, original: Path, s: dict, feed: Feed, wante
     if not (state := nightly.store_state(config)):
         (home / "data.csv").write_bytes(feed.evening(begins - ONE_DAY))
         state = nightly.begin(config)
+    nightly.note_lost_time(config)
 
     def remember(day):
         kept[str(day.date())] = memory(config)
@@ -329,6 +338,7 @@ def extra_pass(work: Path, name: str, original: Path, s: dict, feed: Feed, wante
     elif done and (wanted.get(done) and not (work / "snapshots" / f"{done.date()}-{name}").exists() or done - 2 * ONE_DAY in wanted):
         remember(done)
     for day in pd.date_range(done + ONE_DAY if done else begins, ends):
+        may_go_on(work)
         (home / "data.csv").write_bytes(feed.evening(day - ONE_DAY))
         nightly.confirmed_night(config, day)
         remember(day)
@@ -589,6 +599,8 @@ def from_days(days: list[dict], fault: str, day: pd.Timestamp, detected_on, corr
     of the clean run again, and from the largest difference of a forecast that was made again."""
     t = pd.DataFrame(days).assign(date=lambda x: pd.to_datetime(x["date"]))
     bad, first = t[t["status"] != "right"], t["date"].iloc[0]
+    if len(unknown := bad[(bad["status"] == "wrong") & ~np.isfinite(bad["error_median"].astype(float))]):  # a sum would take it as 0
+        raise SystemExit(f"{fault} of {day.date()}: wrong forecasts without a deviation of the median on {unknown['date'].dt.date.astype(str).tolist()}")
     # An outage is over with the next scheduled evening. A wrong number in the file never leaves by itself.
     over = fault == OUTAGE or corrected_on is not None
     recovery = back = None
@@ -993,6 +1005,38 @@ def identity_of(identity: dict, name: str, fault: str, day: pd.Timestamp) -> dic
     return {**identity, "policy": name, "fault": fault, "fault_day": str(day.date())}
 
 
+STOP = "stop"  # in the work folder: a policy failed, so the others stop too
+
+
+def may_go_on(work: Path) -> None:
+    """Asked between two nights and between two faults."""
+    if (work / STOP).exists():
+        raise SystemExit("Stopped, because another policy failed")
+
+
+def alone(work_of_policy):
+    """Only one process at a time works on a policy of a study, also when two sessions are started by mistake."""
+    @functools.wraps(work_of_policy)
+    def inner(out: Path, original: Path, s: dict, identity: dict, name: str, *more):
+        path = Path(out) / "work" / f"{name}.lock"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "w") as held:
+            try:
+                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise SystemExit(f"Another process still works on policy {name} in {out}: wait until it has stopped, then start again") from None
+            return work_of_policy(out, original, s, identity, name, *more)
+    return inner
+
+
+@alone
+def pass_of(out: Path, original: Path, s: dict, identity: dict, name: str, wanted: dict[pd.Timestamp, bool]) -> None:
+    work, clean = Path(out) / "work", Path(original) / "runs" / name
+    extra_pass(work, name, clean, s, Feed(s), wanted)
+    check_pass(work, name, clean, s)
+
+
+@alone
 def cases_of(out: Path, original: str, s: dict, identity: dict, name: str, day: str) -> None:
     """Every fault of one policy on one day. Finished ones are kept."""
     out, original, day, feed = Path(out), Path(original), pd.Timestamp(day), Feed(s)
@@ -1002,6 +1046,7 @@ def cases_of(out: Path, original: str, s: dict, identity: dict, name: str, day: 
         path, mine = case_file(out, day, name, fault), identity_of(identity, name, fault, day)
         if finished(path, mine, s, feed) is not None:
             continue
+        may_go_on(work)
         results = []
 
         def follow(check: str) -> Case:
@@ -1066,13 +1111,14 @@ NUMBERS = ["injected", "recovered", "wrong_and_missing", "total_deviation"]
 
 
 def per_fault(cases: pd.DataFrame, s: dict, feed: Feed, day_of_month: int, policy: str, check: str) -> pd.DataFrame:
-    """What every kind of fault did to one policy with one check. `gap`: not every injection of the year is there, once."""
+    """What every kind of fault did to one policy with one check. `gap`: not every injection of the year is there, once, or
+    there was no day that could have this fault: then nothing was seen, which is not the same as no difference."""
     c, days = cases[cases["not_injected"].isna() & (cases["policy"] == policy) & (cases["check"] == check)], fault_days(s, day_of_month)
     if len(empty := c[c[["outcome", "wrong_days", "missing_days", "total_deviation"]].isna().any(axis=1)]):  # a sum would take it as 0
         raise SystemExit(f"cases without a number that the verdict needs: {empty[['policy', 'check', 'fault', 'fault_day']].values.tolist()}")
     c = c.assign(injected=1, recovered=c["outcome"].eq("recovered"), wrong_and_missing=c["wrong_days"] + c["missing_days"])
     found = c.groupby("fault")[[*NUMBERS, "wrong_days", "missing_days"]].sum().reindex([*FAULTS, OUTAGE], fill_value=0)
-    return found.assign(gap=[len(days) != s["calendar"]["months"] or c.loc[c["fault"] == fault, "fault_day"].tolist() != [str(d.date()) for d in days if feed.can_have(d, fault)] for fault in found.index])
+    return found.assign(gap=[len(days) != s["calendar"]["months"] or c.loc[c["fault"] == fault, "fault_day"].tolist() != [str(d.date()) for d in days if feed.can_have(d, fault)] or not found.loc[fault, "injected"] for fault in found.index])
 
 
 # Scenario, how B and C are answered, and the check of A it is held against.
@@ -1381,6 +1427,7 @@ def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame,
     for name in s["policies"]:
         c, _, gap = of_policy(name, (*FAULTS, OUTAGE))
         m, late, once = metrics.set_index("policy").loc[name], c["outcome"].eq(NOT_RECOVERED), s["policies"][name] == "once"
+        lost = len(calendar) - int(m["evenings_timed"])  # known to be lost: each is one of the attempts without a time
         add("Thời gian khôi phục, thao tác thủ công, chi phí", name, int((~late).sum()), len(c), None,
             f"recovered; {NOT_RECOVERED}: {int(late.sum())}; over every injection: wrong forecasts {int(c['wrong_days'].sum())}, missing {int(c['missing_days'].sum())}, total deviation {c['total_deviation'].sum():.2f}; "
             f"among recovered cases only, main recovery time, from the first wrong or missing forecast to the end of the last: mean {c['recovery_days'].mean():.2f} days; beside it, to the first right one: "
@@ -1390,9 +1437,10 @@ def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame,
             f"cost of the run without faults, in which the machine's work caused by the faults is not included: training in the year {int(m['fits_in_the_year'])} fits, {m['fit_seconds_in_the_year']:.1f} s; "
             f"first training {int(m['first_fits'])} fits, {m['first_fit_seconds']:.1f} s; extra fits of the warm-up {int(m['warm_up_fits'])}, {m['warm_up_seconds']:.1f} s; "
             f"{int(m['evenings_timed'])} whole evenings {m['evening_seconds']:.1f} s, from receiving the data to the end, with their training, stopped attempts and reruns ({int(m['attempts_timed'])} attempts, {int(m['attempts_without_a_time'])} more cut off without a time)"
+            + (f"; {lost} of {len(calendar)} nights lost their time, so the real seconds are more" if 0 < lost <= m["attempts_without_a_time"] else "")
             + (f"; the script of A itself: {int(script['nights'])} nights {script['night_seconds']:.1f} s, first training {script['setup_seconds']:.1f} s" if script and once else ""),
-            gap or ("no running time of the script of A" if once and not script else "") or ("" if m["evenings_timed"] == len(calendar) else f"{int(m['evenings_timed'])} of {len(calendar)} evenings were timed"))
-    for c in compared.itertuples():
+            gap or ("no running time of the script of A" if once and not script else "") or ("" if 0 <= lost <= m["attempts_without_a_time"] else f"{int(m['evenings_timed'])} of {len(calendar)} evenings were timed"))
+    for c in compared[compared["policy"].isin(s["policies"]) & compared["against"].isin(s["policies"])].itertuples():
         add("Độ chính xác", c.policy, None, None, None, f"against {c.against}: {c.verdict} (gain {c.gain:.4f}, {c.gain_low:.4f} to {c.gain_high:.4f})")
     table = pd.DataFrame(rows)
     # Evidence is shared: where one policy lacks a part of it, nobody passes that criterion.
@@ -1408,12 +1456,16 @@ def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame,
 SHA256 = ["store_sha256_before_kill", "store_sha256_after_kill", "store_sha256_after_catching_up"]
 
 
+def measured_file(out: Path, name: str) -> Path:
+    return out / "measured" / f"{name}.json"
+
+
 def read_measured(out: Path, name: str, keys) -> dict:
     """What `keep_measured` wrote, if all of it is still there."""
-    path = out / "measured" / f"{name}.json"
+    path = measured_file(out, name)
     try:
         kept = json.loads(path.read_text(encoding="utf-8"))
-        whole = kept["sha256"] == sha256(json.dumps(kept["values"]))
+        whole = kept.pop("sha256") == sha256(json.dumps(kept)) and "values" in kept
     except (OSError, ValueError, KeyError, TypeError):
         whole = False
     if not whole:
@@ -1428,13 +1480,15 @@ def refuse_no_number(name: str, values: dict, keys) -> None:
         raise SystemExit(f"{name}: not one measured number each: {wrong}")
 
 
-def keep_measured(out: Path, name: str, values: dict, keys) -> None:
+def keep_measured(out: Path, name: str, values: dict, keys, **beside) -> None:
     """Two things cannot be made again from what is kept: how far a restored night is from the first one, and seconds. They
-    get a file of their own with its hash before any table is written, and it must give back what was measured."""
+    get a file of their own with its hash before any table is written, and it must give back what was measured. `beside`: what
+    else belongs to them, the machine of the seconds."""
     refuse_no_number(name, values, keys)
-    write(out / "measured" / f"{name}.json", json.dumps({"values": values, "sha256": sha256(json.dumps(values))}))
+    if not measured_file(out, name).exists():  # the first number that was measured is the result, and no later one takes its place
+        write(measured_file(out, name), json.dumps({"values": values, **beside, "sha256": sha256(json.dumps({"values": values, **beside}))}))
     if read_measured(out, name, keys) != values:
-        raise SystemExit(f"{name}: the file does not have what was measured")
+        raise SystemExit(f"{name}: {measured_file(out, name)} does not have what was measured now, and is not replaced")
 
 
 SECONDS = ("setup_seconds", "night_seconds")
@@ -1505,6 +1559,17 @@ def kind_of(day_of_month: int) -> str:
     return f"fault study, day {day_of_month}"
 
 
+def of_day(s: dict, day_of_month: int) -> dict:
+    """The values of this study. The secondary days only ask whether the result of B and C against A depends on the day, so
+    they have the policies that policy_study.yaml names for them (protocol, change 58)."""
+    if day_of_month == main_day():
+        return s
+    names = read(nightly.CONFIG)["secondary_fault_day_policies"]
+    if other := [n for n in names if n not in s["policies"]]:
+        raise SystemExit(f"secondary_fault_day_policies names policies that the policy study does not have: {other}")
+    return {**s, "policies": {n: kind for n, kind in s["policies"].items() if n in names}, "comparisons": [pair for pair in s["comparisons"] if set(pair) <= set(names)]}
+
+
 def main_day_first(year: int, day_of_month: int, policy_study: str) -> None:
     """The other days of a year with a tag come after the main one (protocol, change 41). `policy_study`: its content."""
     if nightly.locked(year) and day_of_month != main_day() and not any(
@@ -1512,41 +1577,93 @@ def main_day_first(year: int, day_of_month: int, policy_study: str) -> None:
         raise SystemExit(f"Day {day_of_month} of {year} comes after day {main_day()}, which is not finished for this policy study (protocol, change 41)")
 
 
-def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: dict, own_process: bool = True) -> pd.DataFrame:
-    """`identity`: the commit and data of this study, kept with every case. `own_process`: give each policy and day a process of its own, one after another, so that MLflow frees its memory."""
+def end_with_the_study() -> None:
+    """In the new process, before its step. Python leaves it waiting for work, with all its memory, when the study that started
+    it is killed. It must end too, at once: the next session goes on from what is whole, as after any other kill."""
+    def end():
+        multiprocessing.parent_process().join()
+        os._exit(1)
+
+    threading.Thread(target=end, daemon=True).start()
+
+
+def in_own_process(step, *args) -> None:
+    """MLflow frees its memory only with its process."""
+    with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn"), initializer=end_with_the_study) as pool:
+        try:
+            pool.submit(step, *args).result()
+        except BrokenProcessPool:
+            raise SystemExit(f"The process for {step.__name__} of policy {args[4]} was killed (out of memory?): start again to go on") from None
+
+
+def side_by_side(whole_policy, names: list[str], jobs: int, work: Path) -> None:
+    """One thread per policy, which only waits for the process of its policy. The first failure stops the others before their
+    next night or fault, and is the one that is raised."""
+    with ThreadPoolExecutor(jobs) as pool:
+        waiting = [pool.submit(whole_policy, name) for name in names]
+        try:
+            for one in as_completed(waiting):
+                one.result()
+        except BaseException:
+            write(work / STOP, "")
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+
+
+def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: dict, own_process: bool = True, jobs: int = 1) -> pd.DataFrame:
+    """`identity`: the commit and data of this study, kept with every case. `own_process`: give each policy and day a process of
+    its own. `jobs`: how many policies at the same time; with more than one, each extra pass has its own process too. Every
+    file and folder in `work` belongs to one policy (`pass`/B, memory-B, …; only A has `script`). The ledger is locked by
+    whoever writes a line, and only this process writes what was measured."""
     work, days, feed, before = out / "work", fault_days(s, day_of_month), Feed(s), content_hash(original)
+    nights = [(name, night) for name in s["policies"] for night in nights_to_restore(s, days[0])]
+
+    def note_file(path):
+        nightly.note_once(out, kind_of(day_of_month), s["year"], part=path.relative_to(out).as_posix(), sha256=hashlib.sha256(path.read_bytes()).hexdigest())
 
     def open_cases(name, day):
         return any(finished(case_file(out, day, name, fault), identity_of(identity, name, fault, day), s, feed) is None for fault in (*FAULTS, OUTAGE))
 
     for name, day, fault in itertools.product(s["policies"], days, (*FAULTS, OUTAGE)):  # an earlier session may have stopped between a case and the ledger
         if finished(path := case_file(out, day, name, fault), identity_of(identity, name, fault, day), s, feed) is not None:
-            nightly.note_once(out, kind_of(day_of_month), s["year"], part=path.relative_to(out).as_posix(), sha256=hashlib.sha256(path.read_bytes()).hexdigest())
-    for name, kind in s["policies"].items():
-        if not any(open_cases(name, day) for day in days):
-            continue
-        clean = original / "runs" / name
-        if kind == "once":
-            began = time.perf_counter()
-            traditional_setup(work / "script", s, feed)
-            setup = time.perf_counter() - began
-            took = check_script(work / "script", s, feed, nightly.loop_results(clean / "ops.yaml")[0][nightly.SHOWN])
-            keep_measured(out, "script_time", {"setup_seconds": setup, "night_seconds": took["night_seconds"]}, SECONDS)
-        else:
-            extra_pass(work, name, clean, s, feed, {day: open_cases(name, day) for day in days})
-            check_pass(work, name, clean, s)
+            note_file(path)
+    for name, keys in (("script_time", lambda: SECONDS), ("restored", lambda: [night_key(*x) for x in nights if kept_night(original, identity["commit"], *x)[1] is not None])):
+        if measured_file(out, name).exists():
+            read_measured(out, name, keys())
+            note_file(measured_file(out, name))
+    (work / STOP).unlink(missing_ok=True)
+    to_do = [name for name in s["policies"] if any(open_cases(name, day) for day in days)]
+    for name in (n for n in to_do if s["policies"][n] == "once"):  # machine time is a result: nothing of this study runs beside it
+        began = time.perf_counter()
+        traditional_setup(work / "script", s, feed)
+        setup = time.perf_counter() - began
+        took = check_script(work / "script", s, feed, nightly.loop_results(original / "runs" / name / "ops.yaml")[0][nightly.SHOWN])
+        if not measured_file(out, "script_time").exists():  # an earlier session timed it, and only its working folder is made again
+            keep_measured(out, "script_time", {"setup_seconds": setup, "night_seconds": took["night_seconds"]}, SECONDS, machine=nightly.machine())
+            note_file(measured_file(out, "script_time"))
+
+    def step(own, f, *args):
+        in_own_process(f, *args) if own else f(*args)
+
+    def whole_policy(name):
+        if s["policies"][name] != "once":
+            step(jobs > 1, pass_of, out, original, s, identity, name, {day: open_cases(name, day) for day in days})
         for day in days:
             if open_cases(name, day):
-                if own_process:
-                    with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
-                        pool.submit(cases_of, str(out), str(original), s, identity, name, str(day.date())).result()
-                else:
-                    cases_of(out, original, s, identity, name, day)
+                step(own_process or jobs > 1, cases_of, out, original, s, identity, name, str(day.date()))
             shutil.rmtree(work / "snapshots" / f"{day.date()}-{name}", ignore_errors=True)
         shutil.rmtree(work / "pass" / name, ignore_errors=True)
-    apart = {night_key(name, night): restored(work, original, identity["commit"], name, night)["largest_difference"] for name in s["policies"] for night in nights_to_restore(s, days[0])}
-    apart = {key: x for key, x in apart.items() if x is not None}  # None: that night cannot be made again, and restored.csv says why
-    keep_measured(out, "restored", apart, list(apart))
+
+    if jobs > 1:
+        side_by_side(whole_policy, to_do, jobs, work)
+    else:
+        for name in to_do:
+            whole_policy(name)
+    if not measured_file(out, "restored").exists():
+        apart = {night_key(*x): restored(work, original, identity["commit"], *x)["largest_difference"] for x in nights}
+        apart = {key: x for key, x in apart.items() if x is not None}  # None: that night cannot be made again, and restored.csv says why
+        keep_measured(out, "restored", apart, list(apart))
+        note_file(measured_file(out, "restored"))
     made = derived(out, original, s, day_of_month, identity)
     texts = nightly.as_text(made)
     for name, text in texts.items():
@@ -1566,7 +1683,10 @@ def main():
     ap.add_argument("--output", type=Path, required=True)
     ap.add_argument("--day", type=int, choices=rule["options"], default=rule["current"], help="day of the month that gets the fault")
     ap.add_argument("--reason", help="why a year with a tag is started again in another folder")
+    ap.add_argument("--jobs", type=int, default=1, help="policies at the same time (1: one after another); each has a process of its own, with its memory")
     args = ap.parse_args()
+    if args.jobs < 1:
+        ap.error("--jobs starts at 1")
     original, out = args.policy_study.resolve(), args.output.resolve()
     if out.is_relative_to(original) or original.is_relative_to(out):
         raise SystemExit("The output needs a folder of its own, outside the policy study")
@@ -1577,16 +1697,17 @@ def main():
     nightly.check_seal(original, s["year"])
     nightly.refuse_other_libraries(original)
     nightly.refuse_incomplete(original, nightly.incomplete_tables(original, s))  # only now: this makes its tables again, with this code
-    content = content_hash(original)
+    s, content = of_day(s, args.day), content_hash(original)
     main_day_first(s["year"], args.day, content)
-    done = nightly.start(out, nightly.plain({
-        "commit": commit, **version, "fault_day_of_month": args.day, "day_of_the_month": role_of(args.day), "faults": [*FAULTS, OUTAGE], "checks_of_a": list(A_CHECKS), "answers_of_b_and_c": [SYSTEM, *ANSWERED],
-        "policy_study": {"folder": str(original), "commit": known["commit"], "content_sha256": content}, "values": s}), kind_of(args.day), s["year"], read(nightly.CONFIG), args.reason,
-        lambda: incomplete_tables(out, original, s, args.day, {"commit": commit, **version}))
-    if done:
-        print(f"The {kind_of(args.day)} in {out} is finished. Nothing was run. Its results:")
-    else:
-        run_study(out, original, s, args.day, {"commit": commit, **version})
+    with nightly.held(out):
+        done = nightly.start(out, nightly.plain({
+            "commit": commit, **version, "fault_day_of_month": args.day, "day_of_the_month": role_of(args.day), "faults": [*FAULTS, OUTAGE], "checks_of_a": list(A_CHECKS), "answers_of_b_and_c": [SYSTEM, *ANSWERED],
+            "policy_study": {"folder": str(original), "commit": known["commit"], "content_sha256": content}, "values": s}), kind_of(args.day), s["year"], read(nightly.CONFIG), args.reason,
+            lambda: incomplete_tables(out, original, s, args.day, {"commit": commit, **version}))
+        if done:
+            print(f"The {kind_of(args.day)} in {out} is finished. Nothing was run. Its results:")
+        else:
+            run_study(out, original, s, args.day, {"commit": commit, **version}, jobs=args.jobs)
     print(pd.read_csv(out / "summary.csv").to_string(index=False))
     print((out / "criteria.csv").read_text(encoding="utf-8"))
 

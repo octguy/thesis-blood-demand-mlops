@@ -728,3 +728,119 @@ def test_every_worktree_sees_the_same_ledger(monkeypatch, tmp_path):
         monkeypatch.setattr(study, "ROOT", place)
         found.add(tool.ledger())
     assert found == {main / ".git" / "bloodcast-study-starts.jsonl"}
+
+
+@pytest.mark.parametrize("torn", ["", "2018-", "TEXT,1,12.3"])
+def test_the_time_of_a_night_that_was_lost_is_said_to_be_lost(small, monkeypatch, torn):
+    """Stopped after the night was in the store, before its time was in the log or in the middle of that line."""
+    out, s = small
+    config = tool.write_config(out / "runs" / "B", "B", s)
+    log, real, last = config.parent / tool.EVENINGS, tool.confirmed_night, []
+
+    def stops(config, d):
+        real(config, d)
+        if d == day(2):
+            lines = log.read_text().splitlines(True)
+            log.write_text("".join(lines[:-1]) + torn.replace("TEXT", str(d.date())))
+            raise KeyboardInterrupt
+        last.append(d)
+
+    monkeypatch.setattr(tool, "confirmed_night", stops)
+    with pytest.raises(KeyboardInterrupt):
+        tool.run_policy(config, s)
+    tool.run_policy(config, s)
+    monkeypatch.setattr(tool, "confirmed_night", real)
+    lines = tool.evenings(config)
+    assert [x for x in lines if not x[2]] == [[str(day(2).date()), "1", ""]] and len(last) == 15
+    paid = tool.cost(tool.loop_results(config)[1])
+    assert (paid["evenings_timed"], paid["attempts_without_a_time"]) == (15, 1) and paid["attempts_timed"] == len(lines) - 1
+    assert paid["evening_seconds"] == pytest.approx(sum(float(x[2]) for x in lines if x[2]))
+    before = log.read_bytes()
+    tool.note_lost_time(config)
+    assert log.read_bytes() == before  # said once
+
+
+def test_a_torn_line_of_an_attempt_that_stopped_is_of_the_next_day(tmp_path, monkeypatch):
+    config = tmp_path / "ops.yaml"
+    config.write_text(yaml.safe_dump({"simulation": {"start": "2018-01-01"}}))
+    for done, whole, then in ((None, "", "2018-01-01,0,\n"), ("2018-01-01", "2018-01-01,1,2.5\n", "2018-01-02,0,\n")):
+        monkeypatch.setattr(tool, "store_state", lambda c, done=done: {"last_run_day": done})
+        (tmp_path / tool.EVENINGS).write_text(whole + "2018-0")
+        assert [",".join(x) + "\n" for x in tool.evenings(config)] == ([whole] if whole else [])
+        tool.note_lost_time(config)
+        assert (tmp_path / tool.EVENINGS).read_text() == whole + then
+
+
+def test_a_stop_while_the_configuration_is_written_leaves_the_old_one(small, monkeypatch):
+    out, s = small
+    config, real = tool.write_config(out / "runs" / "B", "B", s), Path.write_text
+    before = config.read_bytes()
+
+    def half(self, text, **how):
+        real(self, text[: len(text) // 2], **how)
+        if self.name.startswith("ops.yaml"):
+            raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+        patch.setattr(Path, "write_text", half)
+        tool.write_config(config.parent, "B", s)
+    assert config.read_bytes() == before
+
+
+def test_a_seal_without_its_line_is_not_registered_when_a_part_is_lost(begun):
+    (begun.out / "case.json").write_text("1")
+    tool.note(begun.out, tool.KIND, 2018, "progress", part="case.json", sha256=hashlib.sha256(b"1").hexdigest())
+    (begun.out / "case.json").write_text("2")
+    tool.write(begun.out / tool.SEAL, json.dumps(tool.digests(begun.out), indent=1))
+    with pytest.raises(SystemExit, match="case.json is gone or was changed.*Nothing was registered"):
+        begun()
+    assert [r["event"] for r in tool.ledger_lines()] == ["start", "progress"]
+
+
+def test_a_study_is_finished_once(begun):
+    tool.finish(begun.out, tool.KIND, 2018)
+    first, ledger = (begun.out / tool.SEAL).read_bytes(), tool.ledger().read_bytes()
+    (begun.out / "metrics.csv").write_text("a\n2\n")
+    with pytest.raises(SystemExit, match="finished before.*Nothing was sealed"):
+        tool.finish(begun.out, tool.KIND, 2018)
+    assert (begun.out / tool.SEAL).read_bytes() == first and tool.ledger().read_bytes() == ledger
+    with tool.the_ledger() as (_, add):  # begun again in the same folder, with a reason: that one can be finished too
+        add(event="start", study=tool.KIND, year=2018, folder=str(begun.out), going_on=False)
+    tool.finish(begun.out, tool.KIND, 2018)
+    assert [r["event"] for r in tool.ledger_lines()] == ["start", "finished", "start", "finished"]
+
+
+def test_one_session_at_a_time_in_a_folder(tmp_path):
+    code = "import sys; sys.path.insert(0, 'tools'); import run_policy_study as tool; from pathlib import Path\nwith tool.held(Path(sys.argv[1])): print('in')"
+    other = lambda out: subprocess.run([sys.executable, "-c", code, str(out)], cwd=ROOT, capture_output=True, text=True)  # noqa: E731
+    out = tmp_path / "o"
+    with tool.held(out):
+        assert "Another session works in" in other(out).stderr
+        (out / "a").write_text("x")
+    assert other(out).stdout == "in\n" and [p.name for p in out.iterdir()] == ["a"]
+    with pytest.raises(SystemExit, match="refused"), tool.held(tmp_path / "new"):
+        raise SystemExit("refused")
+    assert not (tmp_path / "new").exists()
+
+
+def test_every_machine_that_a_study_ran_on_is_kept(begun, monkeypatch):
+    one = (begun.out / tool.LIBRARIES).read_bytes()
+    assert begun() is False and (begun.out / tool.LIBRARIES).read_bytes() == one  # the same machine changes nothing
+    here = tool.machine()
+    for other in ({**here, "cpu": "another"}, {**here, "cpu": "another"}, here):
+        monkeypatch.setattr(tool, "machine", lambda other=other: other)
+        assert begun() is False
+    kept = json.loads((begun.out / tool.LIBRARIES).read_text())
+    assert kept["machine"] == here and tool.machines(kept) == [here, {**here, "cpu": "another"}] and tool.machines(json.loads(one)) == [here]
+
+
+def test_the_packages_do_not_depend_on_the_order_they_are_found_in(monkeypatch):
+    class Found:
+        def __init__(self, name, version):
+            self.metadata, self.version = {"Name": name}, version
+
+    found = [Found("Typing_Extensions", "2"), Found("numpy", "1.10"), Found("typing-extensions", "2"), Found("numpy", "1.9"), Found(None, "7")]
+    for order in (found, found[::-1]):
+        monkeypatch.setattr(tool, "distributions", lambda order=order: order)
+        assert tool.installed()["packages"] == {"numpy": "1.10, 1.9", "typing-extensions": "2"}
+        assert list(tool.installed()["packages"]) == ["numpy", "typing-extensions"]
