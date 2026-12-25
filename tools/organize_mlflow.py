@@ -646,7 +646,7 @@ def version_runs(s: Study, page: str, words: dict, uri: str) -> list[Wanted]:
     judged, data = {r["new_version"]: r for r in f.retrainings}, {n: r for r in f.learned for n in r["versions"]}
     for v in f.versions:
         r, d = judged.get(v.number), data[v.number]
-        fit = r["what"] if r else "first model" if v.reason == "initial" else "shadow"
+        fit = r["what"] if r else "first model" if v.reason == "initial" else "blocked" if v.blocked else "shadow"
         params, days = {"model": v.model, "version": v.number, "learned_until": str(d["last_day"])}, f.inputs[v.number]
         note = text["version"].format(number=v.number, policy=c, year=s.year, model=model_of[v.number], fit=text["fits"][fit], day=day(v.day), days=d["days"], last=day(d["last_day"]), first_shown=day(days.index[0]) if len(days) else "–", last_shown=day(days.index[-1]) if len(days) else "–",
                                       code=past.load_code(uri, registered, v.number), uri=uri, name=registered, commit=s.known["commit"], data=s.known["data_dvc_md5"]).strip()
