@@ -1,6 +1,6 @@
 # Giao thức rà soát phương pháp, trước khi khóa năm 2019
 
-**Khóa ngày 25/12/2026, sau khi người làm khóa luận đồng ý với các quy tắc và trước khi chạy phép thử nào.** Riêng mục III.b (nhân nhu cầu với một tỷ lệ) **chưa được chạy** cho đến khi người làm khóa luận đồng ý riêng. Hai bản nháp trước đã được rà soát độc lập và sửa. Nếu phải đổi quy tắc sau khi đã thấy kết quả thì ghi vào mục "Thay đổi", không sửa phần đã khóa. Chỉ dùng số liệu đến 31/12/2018. Làm **một lần**; sau đó phương pháp được giữ nguyên dù kết quả thế nào, rồi mới khóa và chạy năm 2019.
+**Khóa ngày 25/12/2026, sau khi người làm khóa luận đồng ý với các quy tắc và trước khi chạy phép thử nào.** Riêng mục III.b (nhân nhu cầu với một tỷ lệ) **không được chạy**, theo quyết định của người làm khóa luận (xem mục "Thay đổi"). Hai bản nháp trước đã được rà soát độc lập và sửa. Nếu phải đổi quy tắc sau khi đã thấy kết quả thì ghi vào mục "Thay đổi", không sửa phần đã khóa. Chỉ dùng số liệu đến 31/12/2018. Làm **một lần**; sau đó phương pháp được giữ nguyên dù kết quả thế nào, rồi mới khóa và chạy năm 2019.
 
 ## Vì sao cần vòng này
 
@@ -144,4 +144,7 @@ Lỗi được đưa vào ngày 15 mỗi tháng của 2018, như bản chạy th
 
 ## Thay đổi
 
-Chưa có.
+1. **25/12/2026, trước khi chạy phép thử nào: III.b không được chạy.** Người làm khóa luận chỉ dùng nhu cầu đã thật sự xảy ra, không nhân nhu cầu với tỷ lệ nào. Áp dụng câu đã khóa ở cuối III.b:
+    - C được ghi "chưa đủ bằng chứng" và không được khuyên dùng, dù III.a cho kết quả thế nào. III.a vẫn được chạy và báo.
+    - Huấn luyện lại (S3) chỉ đạt theo điều kiện thứ nhất ở phần IV: pinball thấp hơn S2 rõ ràng khi gộp và cùng hướng ở cả hai năm. Điều kiện "có ích khi nhu cầu thay đổi" không dùng nữa.
+    - Vì vậy cấu hình khuyên dùng cao nhất có thể là S3 (B). Báo cáo phải nêu rằng C không được khuyên dùng vì **thiếu dữ liệu để thử**, không phải vì đã chứng minh là không có ích.
