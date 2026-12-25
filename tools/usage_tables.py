@@ -26,16 +26,23 @@ RANGES = {"served": "after adjustment", "raw": "before adjustment"}
 NOT_ADJUSTED = "the median, not adjusted"
 
 BETTER, WORSE, NOT_TOLD_APART = "clearly better", "clearly worse", "not told apart"  # protocol, section 3: by the whole interval
-NO_DIFFERENCE = "không có khác biệt nào xảy ra"  # change 54: the same loss on every day, so there was nothing to compare
+NO_DIFFERENCE = "không có khác biệt nào xảy ra"  # change 54: the same forecast on every day, so there was nothing to compare
 VERDICTS = (BETTER, WORSE, NOT_TOLD_APART, NO_DIFFERENCE)
-ADVICE = {BETTER: "dùng được làm điểm bắt đầu", WORSE: "nên dùng trung bình 7 ngày"}  # change 49, by the daily error alone
+ADVICE = {BETTER: "có thể tham khảo", WORSE: "kém hơn trung bình 7 ngày"}  # change 49, by the daily error alone
 NO_ADVICE = "chưa đủ bằng chứng"
 
 
-def told(reference: pd.Series, candidate: pd.Series, boot: dict) -> dict:
-    """`study.compare` with its verdict. Positive: the candidate has the lower loss."""
+def same_forecast(a: pd.DataFrame, b: pd.DataFrame) -> bool:
+    """Equal numbers on every day, up to rounding. An equal loss is not enough: 5 too low and 5 too high cost the same."""
+    a, b = a.to_numpy(dtype=float), b.to_numpy(dtype=float)
+    return not beyond_rounding(np.abs(a - b).max(), np.abs(a).max(), np.abs(b).max())
+
+
+def told(reference: pd.Series, candidate: pd.Series, boot: dict, same: bool) -> dict:
+    """`study.compare` of two losses with its verdict. Positive: the candidate has the lower loss. `same`: whether the
+    forecasts themselves are the same (`same_forecast`, all three quantiles)."""
     c = study.compare(reference, candidate, boot)
-    if not beyond_rounding((reference - candidate).abs().max(), reference.abs().max(), candidate.abs().max()):
+    if same:
         return {**c, "verdict": NO_DIFFERENCE}
     return {**c, "verdict": BETTER if c["gain_low"] > 0 else WORSE if c["gain_high"] < 0 else NOT_TOLD_APART}
 
@@ -68,11 +75,11 @@ def hospital(shown: dict[str, pd.DataFrame], plain: pd.Series, average: pd.DataF
         error, plain_error = (f[mid] - y).abs(), (plain.reindex(y.index) - y).abs()
         if plain_error.isna().any() or not average.index.equals(f.index):
             raise ValueError(f"The references do not cover the days of {name}")
-        usual = told(plain_error, error, boot)
+        usual = told(plain_error, error, boot, same_forecast(plain.reindex(y.index).to_frame(), f[[mid]]))  # the plain average is one number
         upper, reference = study.daily_loss(f, [high]), study.daily_loss(average, [high])
         rows.append({"policy": name, "days": len(f), "unit": UNIT, "conclusion": ADVICE.get(usual["verdict"], NO_ADVICE),
                      "error_against": PLAIN, "mae": error.mean(), "reference_mae": plain_error.mean(), **named("mae", usual),
-                     "upper_against": AVERAGE, "upper_pinball": upper.mean(), "reference_upper_pinball": reference.mean(), **named("upper", told(reference, upper, boot)),
+                     "upper_against": AVERAGE, "upper_pinball": upper.mean(), "reference_upper_pinball": reference.mean(), **named("upper", told(reference, upper, boot, same_forecast(average[q], f[q]))),
                      **misses(f, q), **named("reference", misses(average, q))})
     return pd.DataFrame(rows)
 
@@ -172,7 +179,7 @@ def against_references(tables: dict[str, dict[str, pd.DataFrame]], references: d
             for measure, view, loss in (*(("pinball", v, pinball) for v in RANGES), ("mae", "served", error)):
                 mine, theirs = loss(views[view]), loss(r)
                 rows.append({"policy": name, "against": reference, "measure": measure, "range": RANGES[view] if measure == "pinball" else NOT_ADJUSTED, "unit": UNIT,
-                             "days": len(mine), "value": mine.mean(), "reference_value": theirs.mean(), **told(theirs, mine, s["bootstrap"])})
+                             "days": len(mine), "value": mine.mean(), "reference_value": theirs.mean(), **told(theirs, mine, s["bootstrap"], same_forecast(r[q], views[view][q]))})
     return pd.DataFrame(rows)
 
 
@@ -190,8 +197,9 @@ def old_and_new(spans: dict[str, list[tuple]], new: dict[str, pd.DataFrame], old
     for policy, parts in spans.items():
         for day, until, model in parts:
             f, g = (x[model].loc[day:until] for x in (new, old))
-            a, b = (study.daily_loss(x[~x.index.isin(gaps)], q) for x in (f, g))
-            c = told(b, a, s["bootstrap"]) if len(a) >= s["refit_comparison_days"] else {"gain": (b - a).mean(), "gain_pct": 100 * (b - a).mean() / b.mean()}
+            f, g = (x[~x.index.isin(gaps)] for x in (f, g))
+            a, b = (study.daily_loss(x, q) for x in (f, g))
+            c = told(b, a, s["bootstrap"], same_forecast(g[q], f[q])) if len(a) >= s["refit_comparison_days"] else {"gain": (b - a).mean(), "gain_pct": 100 * (b - a).mean() / b.mean()}
             rows.append({"policy": policy, "refit_on": day.date(), "until": until.date(), "model": model, "days": len(a), "unit": UNIT, "new_pinball": a.mean(), "old_pinball": b.mean(), **c})
     found = pd.DataFrame(rows)
     return found.reindex(columns=[*columns, *(c for c in found if c not in columns)])

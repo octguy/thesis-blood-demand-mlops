@@ -9,7 +9,17 @@ from time import monotonic
 from typing import Any
 
 import httpx
+import pandas as pd
 import streamlit as st
+
+CREDIT = "Nguồn dữ liệu: Zenodo 14651033, CC BY 4.0"
+RULE = {
+    "error_too_high": "Pinball loss cao",
+    "coverage_too_low": "Độ phủ gốc thấp",
+    "upper_misses": "Vượt cận trên đã hiệu chỉnh",
+    "lower_misses": "Nhu cầu thấp hơn khoảng dự báo",
+    "demand_drift": "PSI drift nhu cầu",
+}
 
 EVENT = {
     "train": "Train",
@@ -440,13 +450,37 @@ def _transport_controls(bundle, frame, direction):
 def _describe_clock(state) -> str:
     year = str(state.get("last_run_day") or state.get("ops_start") or "")[:4]
     if state.get("replay_completed"):
-        return f"Đã chạy hết dữ liệu {year}. Chạy `./demo reset` rồi `./demo up` để làm lại."
+        return f"Hệ thống đã chạy hết dữ liệu thật của năm {year}."
     seconds = int(os.getenv("DEMO_SECONDS_PER_DAY", "300"))
     pace = f"{seconds // 60} phút" if seconds % 60 == 0 else f"{seconds} giây"
     return f"Hệ thống tự chạy trên dữ liệu thật năm {year}. Mỗi {pace} tương ứng một ngày."
 
 
-def show_overlay(get, render_live, render_snapshot, client, rules):
+def grafana_link(base: str, env: str, target_date: str, first_date: str | None = None) -> str:
+    """Link to the operations dashboard showing the same store and the same days as the page: the store of `env`, from the
+    first day of operation (90 days before the target when it is not known) to the end of the target day, UTC."""
+    day = pd.Timestamp(str(target_date)[:10])
+    start = pd.Timestamp(first_date) if first_date else day - pd.Timedelta(days=90)
+
+    def ms(stamp: pd.Timestamp) -> int:
+        return int(stamp.tz_localize("UTC").timestamp() * 1000)
+
+    end = ms(day + pd.Timedelta(days=1)) - 1
+    board = "bloodcast-operations-dev" if env == "dev" else "bloodcast-operations"
+    return (f"{base.rstrip('/')}/d/{board}/operations?orgId=1"
+            f"&var-env=bloodcast-{env}&from={ms(start)}&to={end}")
+
+
+def _about_the_sandbox(env: str, state: dict, target_date: str | None) -> None:
+    """Where the sandbox gets its data and where its operations are shown. The forecast page itself says neither."""
+    base = os.environ.get("BLOODCAST_GRAFANA_URL", "").strip()
+    if target_date and base.startswith(("https://", "http://")):
+        st.markdown(f"[Vận hành (Grafana)]({grafana_link(base, env, target_date, state.get('ops_start'))})")
+    if "Zenodo" in str((state.get("display") or {}).get("data_source")):  # the licence asks for it wherever the public data is shown
+        st.caption(CREDIT)
+
+
+def show_overlay(get, render_live, render_snapshot, client):
     st.html(_TIMELINE_STYLE)
     try:
         info = _fetch_envs(get)
@@ -487,7 +521,7 @@ def show_overlay(get, render_live, render_snapshot, client, rules):
                     st.rerun()
             snapshot = recorded_snapshot(bundle, frame)
             st.info(
-                f"Demo · Đang xem lại {state.get('bc_env', 'prod').title()} tại dự báo ngày "
+                f"Đang xem lại {state.get('bc_env', 'prod').title()} tại dự báo ngày "
                 f"{date.fromisoformat(str(snapshot['latest']['target_date'])[:10]):%d/%m/%Y}."
             )
             render_snapshot(state.get("bc_env", "prod"), snapshot)
@@ -495,7 +529,7 @@ def show_overlay(get, render_live, render_snapshot, client, rules):
         with (
             st.container(key="bc_overlay"),
             st.popover(
-                "Demo · Phát lại",
+                "Phát lại",
                 icon=":material/schedule:",
                 key="bc_clock",
                 on_change="rerun",
@@ -508,22 +542,28 @@ def show_overlay(get, render_live, render_snapshot, client, rules):
                 horizontal=True,
                 key="bc_env",
                 on_change=_clear_timeline,
-            )
+            ) if len(options) > 1 else options[0]  # nothing to choose: no choice is shown
             if state.get("bc_view_env", "prod") != env:
                 state["bc_view_env"] = env
                 st.rerun()
-            if env == "prod" and not bundle:
+            if bundle:
+                about, shown_day = snapshot.get("state") or {}, snapshot["latest"]["target_date"]
+            else:
                 try:
-                    st.caption(_describe_clock(get("/state", env="prod")))
+                    about = get("/state", env=env)
                 except httpx.HTTPError:
+                    about = {}
                     st.caption("Mất kết nối API.")
+                shown_day = about.get("last_run_day")
+                if env == "prod" and about:
+                    st.caption(_describe_clock(about))
             if bundle:
                 if st.button("Mới nhất"):
                     _clear_timeline()
                     st.rerun()
                 _transport_controls(bundle, frame, direction)
             else:
-                if st.button("Phát lại"):
+                if st.button("Xem lại từng ngày"):
                     try:
                         recording = get("/replay/bundle", env=env, timeout=15.0)
                     except httpx.HTTPError:
@@ -541,11 +581,12 @@ def show_overlay(get, render_live, render_snapshot, client, rules):
                     elif state.get("demo_notice"):
                         st.success(state.pop("demo_notice"))
                     _render_lab_controls(
-                        get, client, rules, bool(info.get("demo_controls"))
+                        get, client, RULE, bool(info.get("demo_controls"))
                     )
+            _about_the_sandbox(env, about, shown_day)
 
     overlay()
     if not state.get("bc_bundle"):
         if state.get("bc_env") == "dev":
-            st.info("Demo · Đang xem môi trường Dev. Thao tác tại đây không ảnh hưởng Prod.")
+            st.info("Đang xem môi trường Dev. Thao tác tại đây không ảnh hưởng Prod.")
         render_live(state.get("bc_env", "prod"))

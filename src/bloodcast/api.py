@@ -31,7 +31,7 @@ from prometheus_client import (
 )
 from prometheus_client.core import GaugeMetricFamily
 
-from .ops.store import Store, export_zip, reported_days, target_coverage
+from .ops.store import SNAPSHOT_DAYS, Store, export_zip, reported_days, target_coverage
 
 app = FastAPI(
     title="bloodcast API",
@@ -391,7 +391,7 @@ def export(env: str = Query("prod", description="Environment: prod or dev")) -> 
 @app.get("/snapshot")
 def snapshot(
     env: str = Query("prod", description="Environment: prod or dev"),
-    days: int = Query(366, ge=1, le=366),
+    days: int = Query(366, ge=1, le=SNAPSHOT_DAYS),
 ) -> dict:
     """Batched read-only dashboard snapshot (single SQLite read transaction, DB/WAL-invalidated cache)."""
     path, sig_before = _db_sig(env)

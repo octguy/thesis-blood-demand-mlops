@@ -191,3 +191,14 @@ Một tiêu chí "đạt" bị trượt trong diễn tập 2018 thì sửa code 
     - Cảnh báo đếm số ngày **vượt cận trên**, không phải số ngày nằm ngoài khoảng.
     - Bảng ở điểm 46 là quy tắc về **bằng chứng**. Nó không cân lợi ích với chi phí; chi phí được báo bên cạnh.
     - Mốc trung bình 7 ngày ở mục 1 có cộng trung vị sai số quá khứ. Bảng phải gọi tên khác với trung bình 7 ngày thuần túy ở điểm 49.
+
+**25/12/2026, theo góp ý của giảng viên và quyết định của người làm khóa luận, trước khi chạy năm 2019.**
+
+55. **Câu kết luận của điểm 49 chỉ nêu kết quả, không khuyên dùng một con số khác.** Tốt hơn rõ ràng thì "có thể tham khảo"; kém hơn rõ ràng thì "kém hơn trung bình 7 ngày"; còn lại vẫn là "chưa đủ bằng chứng". Các câu cũ trong điểm 49 bị thay. Lý do: phép so trên 2017 và 2018 cho thấy chuyển sang trung bình 7 ngày sau một tuần, một tháng hay ba tháng kém thì sai nhiều hơn ([giao thức độ tin cậy](giao-thuc-do-tin-cay.md), phần I). Cách tính không đổi.
+56. **Lần chạy 2019 có thêm hai bậc ở giữa, S1 và S2, và lưu thêm ba thứ.** Bảng cho kỹ sư ([giao thức độ tin cậy](giao-thuc-do-tin-cay.md), phần II) cần chúng, và sau khi chạy xong thì không lấy lại được.
+    - **S1** là A thêm kiểm tra dữ liệu mỗi tối. **S2** là S1 thêm chỉnh khoảng dự báo. B là S2 thêm huấn luyện lại. Cả hai đi qua cùng vòng lặp hằng đêm và cùng các lỗi như B và C.
+    - **Phần chính vẫn là A, B và C,** với ba phép so và quy tắc khuyến nghị ở điểm 46. S1 và S2 chỉ giải thích phần nào tạo ra khác biệt; kết quả của chúng không đổi khuyến nghị về dự báo ở điểm 46. Dự báo và điểm số của A, B, C không đổi.
+    - **Số phép so tăng:** thêm S1 với A, S2 với S1 và B với S2, tức từ ba lên sáu; bảng lỗi cũng có thêm hai chính sách so với A. So nhiều hơn thì dễ gặp một khác biệt "rõ ràng" do ngẫu nhiên hơn, và nhóm không hiệu chỉnh cho việc này. Vì vậy các phép so thêm chỉ dùng để giải thích, và báo cáo phải nêu đủ cả sáu.
+    - **Làm lại hai đêm thay vì một:** đêm sau ngày có lỗi đầu tiên, trước lần huấn luyện lại đầu tiên trong năm, và đêm cuối năm, sau mọi lần huấn luyện lại. Tiêu chí "Tái lập được" chỉ đạt khi cả hai đêm cho cùng con số.
+    - **Đếm cả lần chạy lại sau khi xác nhận.** Khi lỗi làm một ngày thật trông bất thường, hệ thống dừng, người trực xác nhận rồi chạy lại. Trước đây chỉ lần xác nhận được đếm. Nay lần chạy lại có cột riêng và nằm trong số thao tác do lỗi gây ra. Trên 2018 không có lần xác nhận nào như vậy, nên các số cũ không đổi.
+    - **Ghi máy đã đo thời gian:** tên bộ xử lý, số nhân và kiến trúc, cạnh phiên bản thư viện; không ghi tên máy hay tên người dùng. Chạy tiếp trên máy khác không bị từ chối, nhưng bảng thời gian nói rõ nếu hai nghiên cứu được đo trên hai máy khác nhau.

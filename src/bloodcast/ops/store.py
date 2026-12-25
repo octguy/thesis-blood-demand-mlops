@@ -44,6 +44,9 @@ from pathlib import Path
 # A second process (a manual control behind the nightly run, the API reading) waits this long for the lock
 # instead of failing at once with "database is locked".
 BUSY_TIMEOUT_SECONDS = 120
+# Scored days that one snapshot may hold. The forecast page compares a year, and needs the 7 days before it and one more day for
+# each day that cannot be compared because a number is missing: two years leave room for that.
+SNAPSHOT_DAYS = 2 * 366
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS forecasts (

@@ -11,7 +11,7 @@ Vì sao chọn điểm này:
   khi báo đúng phân vị thật của nhu cầu (Gneiting & Raftery 2007). Trung bình trên nhiều phân vị tỷ lệ với một xấp xỉ của CRPS
   (CRPS = 2 × tích phân pinball loss trên mọi phân vị).
 - Ở phân vị 0,5, pinball loss bằng nửa sai số tuyệt đối của trung vị, nên điểm đọc được theo đơn vị của dữ liệu
-  (túi với sổ bệnh viện; Zenodo không ghi đơn vị).
+  (túi; nguồn Zenodo không ghi đơn vị, xem configs/public/ops_zenodo_dev2018.yaml).
 - Không cần giả định chi phí thiếu / dư. Công thức chi phí của bài báo gốc trên Zenodo dùng hệ số do tác giả
   tự đặt, không đo được từ dữ liệu, nên không dùng để chọn model.
 Độ phủ của khoảng dự báo được giám sát riêng (quy tắc coverage_too_low), không gộp vào điểm.

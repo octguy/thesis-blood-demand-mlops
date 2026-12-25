@@ -13,7 +13,7 @@ stopped on it (ops/policies.py). The nightly run reads the same log (ops/receive
 Nothing here changes the upstream file, the operational store or a forecast.
 
 A value is unusual by the check of the nights (policies.beyond), and typing one is asked about under every configuration.
-Only the nights of the policies `scheduled` and `pool` stop on it. An unusual value is shown with a key.
+Only the nights of the policies that look at the data first (received.asks) stop on it. An unusual value is shown with a key.
 The key stands for one user, those numbers and the log as it was then: after any other save the question is asked again.
 
 Exit status: 0 saved, 1 refused, 3 unusual value that needs --confirm KEY.
@@ -104,7 +104,7 @@ def _units(cell: str) -> int | None:
 def _number(text, name: str) -> int:
     text = str(text if text is not None else "").strip()
     if not text:
-        raise Refused(f"Chưa nhập số {name}. Nhập 0 nếu không có đơn vị nào; chọn \"Chưa biết\" nếu chưa có số liệu.")
+        raise Refused(f"Chưa nhập số {name}. Nhập 0 nếu không có túi nào; chọn \"Chưa biết\" nếu chưa có số liệu.")
     if re.fullmatch(r"-\s*[0-9]+([.,][0-9]+)?", text):
         raise Refused(f"Số {name} không được âm.")
     if not re.fullmatch(r"[0-9]{1,6}", text):

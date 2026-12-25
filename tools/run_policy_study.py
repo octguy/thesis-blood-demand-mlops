@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Run policies A, B and C of docs/giao-thuc-2019-v2.md through the real nightly loop, and check them against the replay.
+"""Run policies A, S1, S2, B and C of docs/giao-thuc-2019-v2.md through the real nightly loop, and check them against the replay.
 
     .venv/bin/python tools/run_policy_study.py --year 2018 --output DIR
 
 1. Each policy runs night by night in its own store, MLflow database and data folder under DIR/runs/. A night sees only
    the days before it. A policy that is finished is not run again, and one that was stopped goes on where it stopped.
-   The data has no fault, so an unusual value that stops a night of B or C is real: this script plays the person who
+   The data has no fault, so an unusual value that stops a night of any policy but A is real: this script plays the person who
    confirms it the same evening. Every confirmation is counted, for A too, whose weekly checklist meets the same days.
    An invalid refit stops the study (protocol, change 40); the real system keeps the model before it.
 2. The same policies are computed a second time by bloodcast.policy, from forecasts made here by the study's backtest.
 3. Model in use, alerts, decisions, confirmations and quantiles must agree on every day. If not: no score is written, the first
    differing day is named and the exit status is 1.
-4. Only then are the scores written, next to the average of the last seven days.
+4. Only then are the scores written, next to the average of the last seven days. A, B and C are the result; S1 (A with the data
+   check) and S2 (S1 with the interval step) only explain which part makes a difference (protocol, change 56).
 5. interval_adjustment.csv explains the difference between A and B: the forecasts of A with the interval step of B, no model
-   fitted again (protocol, change 45). It is no fourth policy, so the other tables do not have it. recommendation.csv applies
+   fitted again (protocol, change 45). It is no policy of the study, so the other tables do not have it. recommendation.csv applies
    the rule of change 46 to comparisons.csv and names the row that applied.
 6. Secondary tables (protocol, changes 49 to 51; tools/usage_tables.py): hospital.csv, engineer.csv, against_references.csv
    with ARIMA beside the average, and refits.csv with the old and the new version after each scheduled refit. They are made
@@ -39,6 +40,7 @@ import json
 import os
 import platform
 import sqlite3
+import subprocess
 import sys
 import time
 from collections import Counter
@@ -103,6 +105,16 @@ def compared_value(place: dict, identity: dict) -> float:
     if entry.get("data_dvc_md5") != identity["data_dvc_md5"]:
         raise SystemExit(f"{place['value']} was compared on other data")
     return entry["chosen"]
+
+
+def plain(settings: dict) -> dict:
+    """The settings as study.yaml gives them back, in their order: of two equal models the first one wins (protocol, change 40)."""
+    return yaml.safe_load(yaml.safe_dump(settings, sort_keys=False))
+
+
+def in_order(settings) -> str:
+    """Two settings are the same if these are: an equal dict can have its keys in another order."""
+    return json.dumps(settings, default=str)
 
 
 def loop_spec(spec: dict) -> dict:
@@ -179,7 +191,7 @@ def write_config(home: Path, name: str, s: dict) -> Path:
     kind = s["policies"][name]
     pool = {m: loop_spec(spec) for m, spec in s["specs"].items()}
     numbers = {**{k: s[k] for k in ("cadence_days", "extreme_value_ratio", "comparison_days", "recheck_days", "shadow_days", "margin_percent")}, "models": pool}
-    adjusted = kind != "once" and s["calibration_days"] is not None
+    adjusted = kind not in policies.RAW and s["calibration_days"] is not None
     ops = {
         "pipeline_config": str(home / "pipeline.yaml"), "daily_feed": True, "source_nrows": s["source_rows"], "target_series": s["target_series"],
         "quantiles": s["quantiles"], "model": pool[s["starting_model"]],
@@ -187,7 +199,7 @@ def write_config(home: Path, name: str, s: dict) -> Path:
         "calibration": {"window_days": s["calibration_days"], "gamma": s["calibration_gamma"]} if adjusted else None,
         # The warm-up. Policy A has no calendar, so one fit measures the reference level of its alerts.
         "initial_validation": {"start": str(warm_up_start(s).date()), "end": str((pd.Timestamp(s["start"]) - pd.Timedelta(days=1)).date()),
-                               "refit_every_days": s["warm_up_days"] if kind == "once" else s["cadence_days"]},
+                               "refit_every_days": s["warm_up_days"] if kind in policies.FIXED else s["cadence_days"]},
         "simulation": {"start": s["start"], "end": s["end"]},
         "monitoring": {"window_days": s["miss_window_days"], "rules": {policies.ALERT: s["alert_level"]} if kind == "pool" else {}},
         "experiment": f"policy-{name}", "registered_model": f"policy-{name}", "store_dir": str(home), "store_name": name,
@@ -439,7 +451,7 @@ def settings(s: dict, kind: str) -> policy.Settings:
     return policy.Settings(
         alert_level=s["alert_level"] if kind == "pool" else None, shadow_days=s["shadow_days"], margin_percent=s["margin_percent"], gate="better",
         recheck_days=s["recheck_days"], monitor_days=s["miss_window_days"], compare_days=s["comparison_days"],
-        calibration_days=None if kind == "once" else s["calibration_days"], calibration_gamma=s["calibration_gamma"])
+        calibration_days=None if kind in policies.RAW else s["calibration_days"], calibration_gamma=s["calibration_gamma"])
 
 
 def independent(out: Path, s: dict) -> tuple[dict, pd.DataFrame, pd.DatetimeIndex, dict, dict]:
@@ -456,7 +468,7 @@ def independent(out: Path, s: dict) -> tuple[dict, pd.DataFrame, pd.DatetimeInde
     demand, gaps = frame["y"].loc[begins:ends], missing[missing >= begins]
     if s["year"] == s["chosen_on_year"]:
         reconcile(calendar, fixed, s)
-    made = {name: policy.replay({m: f[q] for m, f in ({start: fixed} if kind == "once" else calendar).items()}, demand, start, settings(s, kind), s["start"], unscored=gaps)
+    made = {name: policy.replay({m: f[q] for m, f in ({start: fixed} if kind in policies.FIXED else calendar).items()}, demand, start, settings(s, kind), s["start"], unscored=gaps)
             for name, kind in s["policies"].items()}
     return made, average.assign(y_true=frame["y"].reindex(average.index)), gaps, unusual_nights(s, frame, missing), calendar
 
@@ -600,12 +612,13 @@ def policies_of(s: dict) -> tuple[str, str, str]:
     return tuple(next(name for name, kind in s["policies"].items() if kind == wanted) for wanted in ("once", "scheduled", "pool"))
 
 
-def comparison(losses: dict, name: str, reference: str, s: dict) -> dict:
-    """Positive: `name` has the lower pinball."""
-    return {"policy": name, "against": reference, "block_days": s["bootstrap"]["block_days"], **usage.told(losses[reference], losses[name], s["bootstrap"])}
+def comparison(served: dict[str, pd.DataFrame], name: str, reference: str, s: dict) -> dict:
+    """`served`: the served quantiles of the scored days. Positive: `name` has the lower pinball."""
+    q, mine, theirs = s["quantiles"], served[name], served[reference]
+    return {"policy": name, "against": reference, "block_days": s["bootstrap"]["block_days"], **usage.told(study.daily_loss(theirs, q), study.daily_loss(mine, q), s["bootstrap"], usage.same_forecast(theirs[q], mine[q]))}
 
 
-def interval_adjustment(out: Path, s: dict, loops: dict, losses: dict, gaps) -> pd.DataFrame:
+def interval_adjustment(out: Path, s: dict, loops: dict, served: dict, gaps) -> pd.DataFrame:
     """Protocol, change 45: the stored forecasts of A with the interval step of B, as `policy.replay` makes it from the
     warm-up on. The same path must first give the interval that B served from the forecasts of the model B uses."""
     (a, b, _), q, start = policies_of(s), s["quantiles"], s["starting_model"]
@@ -620,8 +633,7 @@ def interval_adjustment(out: Path, s: dict, loops: dict, losses: dict, gaps) -> 
         raise SystemExit(f"The interval step does not give the interval that policy {b} served (largest difference {apart}), so it says nothing about {a}")
     name, table = f"{a}, {INTERVAL_OF} {b}", adjusted(f"{start}-once").assign(y_true=loops[a][0]["y_true"])
     shown = views(table, q)["served"]
-    found = {**losses, name: study.daily_loss(shown, q)}
-    return pd.DataFrame([{**comparison(found, name, reference, s), **study.score(shown, q), f"check_on_{b}": apart} for reference in (a, b)])
+    return pd.DataFrame([{**comparison({**served, name: shown}, name, reference, s), **study.score(shown, q), f"check_on_{b}": apart} for reference in (a, b)])
 
 
 def recommendation(compared: pd.DataFrame, s: dict) -> pd.DataFrame:
@@ -665,13 +677,13 @@ def secondary(out: Path, s: dict, loops: dict, average: pd.DataFrame, gaps, cale
 
 
 def tables_of(out: Path, s: dict, loops: dict, replays: dict, average: pd.DataFrame, gaps, calendar: dict) -> dict:
-    q, daily, metrics, monthly, losses, logs = s["quantiles"], [], [], [], {}, []
+    q, daily, metrics, monthly, served, logs = s["quantiles"], [], [], [], {}, []
     shown = average[q].set_axis(policy.RAW, axis=1).join(average[q].set_axis(policy.SERVED, axis=1))
     tables = {name: table for name, (table, _) in loops.items()}
     tables[AVERAGE] = shown.assign(model="ma7", model_version="", alert_open=False, y_true=average["y_true"].where(~average.index.isin(gaps)))
     for name, table in tables.items():
         view = views(table, q)
-        losses[name] = study.daily_loss(view["served"], q)
+        served[name] = view["served"]
         raw = study.score(view["raw"], q)
         row = {"policy": name, **study.score(view["served"], q), "raw_pinball": raw["pinball"], "raw_coverage_80": raw["coverage_80"]}
         if name in loops:
@@ -679,20 +691,20 @@ def tables_of(out: Path, s: dict, loops: dict, replays: dict, average: pd.DataFr
             logs.append(events.assign(policy=name))
             count = events.loc[events["decision"].notna(), "event"].map(EVENTS).value_counts()
             opened = table["alert_open"].astype(bool)
-            # Manual work: B and C ask about these days, one by one, and the night runs again once; the person of A meets
+            # Manual work: every policy but A asks about these days, one by one, and the night runs again once; the person of A meets
             # them on their own list, and no night of A stopped. Two numbers, not added up (protocol, change 39).
             asked, once = events.loc[events["event"] == "value_confirmed", "date"], s["policies"][name] == "once"
             row |= {"confirmations": confirmations_of_a(s) if once else len(asked), "reruns_of_real_days": 0 if once else asked.nunique()}
             row |= {"alerts": int((opened & ~opened.shift(fill_value=False)).sum()), "alert_days": int(opened.sum()), **{column: int(count.get(e, 0)) for column, e in COUNTS.items()}, **cost(events), "abandoned_versions": events.attrs["abandoned_versions"]}
         metrics.append(row)
-        daily.append(table.assign(policy=name, pinball=losses[name], raw_pinball=study.daily_loss(view["raw"], q), error=table["served_median"] - table["y_true"],
+        daily.append(table.assign(policy=name, pinball=study.daily_loss(view["served"], q), raw_pinball=study.daily_loss(view["raw"], q), error=table["served_median"] - table["y_true"],
                                   covered=table["y_true"].between(table["served_lower"], table["served_upper"]).where(table["y_true"].notna()),
                                   above=(table["y_true"] > table["served_upper"]).where(table["y_true"].notna())))
         monthly += [{"policy": name, "month": str(m), **study.score(part, q)} for m, part in view["served"].groupby(view["served"].index.to_period("M"))]
-    compared = pd.DataFrame([comparison(losses, name, reference, s) for name, reference in s["comparisons"]])
+    compared = pd.DataFrame([comparison(served, name, reference, s) for name, reference in s["comparisons"]])
     results = {"daily_scores": pd.concat(daily).reset_index().set_index("policy").reset_index(), "metrics": pd.DataFrame(metrics), "monthly": pd.DataFrame(monthly),
                "events": pd.concat(logs), "comparisons": compared, "recommendation": recommendation(compared, s),
-               "interval_adjustment": interval_adjustment(out, s, loops, losses, gaps),
+               "interval_adjustment": interval_adjustment(out, s, loops, served, gaps),
                # What the replay decided, for the fault study to hold the stores against (`nights_log` there).
                "replay_events": pd.DataFrame([{"policy": name, "date": e["date"].date(), "event": e["event"], "candidate": e.get("candidate")} for name, (_, events) in replays.items() for e in events],
                                              columns=["policy", "date", "event", "candidate"]),
@@ -791,22 +803,49 @@ def check_commit(plan: dict, year: int) -> str:
 def claim(out: Path, what: dict) -> None:
     """One folder holds one study. A later session must come from the same commit, data and values."""
     path = out / "study.yaml"
-    if not path.exists() and out.is_dir() and any(p.name != "study.yaml.part" for p in out.iterdir()):
+    if not path.exists() and out.is_dir() and any(p.name not in ("study.yaml.part", LIBRARIES, f"{LIBRARIES}.part") for p in out.iterdir()):
         raise SystemExit(f"{out} is not empty and does not say which study made its content: use a new folder")
     if not path.exists():
+        write(out / LIBRARIES, json.dumps(installed(), indent=1))
         write(path, yaml.safe_dump(what, sort_keys=False, allow_unicode=True))
     same_study(out, what)
+    refuse_other_libraries(out)
     with open(out / SESSIONS, "a", encoding="utf-8") as log:  # not in study.yaml, which other studies have hashed
         log.write(datetime.now(UTC).isoformat(timespec="seconds") + "\n")
 
 
 def same_study(out: Path, what: dict) -> None:
-    if read(out / "study.yaml") != what:
+    if in_order(read(out / "study.yaml")) != in_order(what):
         raise SystemExit(f"{out} holds a study of another commit, data version or setting: use a new folder")
 
 
+def machine() -> dict:
+    """What the seconds depend on, and nothing that names the computer or its user."""
+    try:
+        said = subprocess.run(["lscpu"], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"}).stdout
+    except OSError:  # not on every system
+        said = ""
+    model = next((v.strip() for k, _, v in (line.partition(":") for line in said.splitlines()) if k.strip() == "Model name"), None)
+    return {"cpu": model or platform.processor() or "unknown", "cores": os.cpu_count(), "architecture": platform.machine()}
+
+
+def installed() -> dict:
+    """The versions of Python and of every library that is installed here, and the machine. Another machine is no reason to
+    refuse (`refuse_other_libraries`); tools/engineer_table.py says so beside the seconds."""
+    return {"machine": machine(), "python": platform.python_version(), "packages": {d.metadata["Name"].lower(): d.version for d in sorted(distributions(), key=lambda d: d.metadata["Name"].lower())}}
+
+
+def refuse_other_libraries(out: Path) -> None:
+    """The last digits of a table can depend on them, so another version would look like a changed table."""
+    if not (out / LIBRARIES).is_file():
+        raise SystemExit(f"{out} does not say with which library versions it was started, so it cannot be checked or gone on with")
+    then, now = ({"python": v["python"], **v["packages"]} for v in (json.loads((out / LIBRARIES).read_text(encoding="utf-8")), installed()))
+    if other := [f"{k} {then.get(k, 'not there')} then, {now.get(k, 'not there')} now" for k in sorted(then.keys() | now.keys()) if then.get(k) != now.get(k)]:
+        raise SystemExit(f"{out} is used with other library versions than it was started with ({'; '.join(other)}): install those and start again. This says nothing about its results")
+
+
 # --- what is finished -----------------------------------------------------------------------------------------------
-KIND, SEAL, SESSIONS = "policy study", "seal.json", "sessions.log"
+KIND, SEAL, SESSIONS, LIBRARIES = "policy study", "seal.json", "sessions.log", "libraries.json"
 
 
 def digests(folder: Path) -> dict[str, str]:
@@ -920,6 +959,7 @@ def start(out: Path, what: dict, kind: str, year: int, plan: dict, reason: str |
         same_study(out, what)
         if problem := broken_seal(out):
             raise SystemExit(f"{out} is not as it was when its study finished ({problem}): put it back as it was. Nothing was run")
+        refuse_other_libraries(out)
         refuse_incomplete(out, incomplete())
     if not plan["years"][year]["required_tag"]:
         return sealed or claim(out, what) or False
@@ -929,10 +969,12 @@ def start(out: Path, what: dict, kind: str, year: int, plan: dict, reason: str |
         begun = max((i for i, r in enumerate(mine) if r["event"] == "start" and r["folder"] == str(out) and not r["going_on"]), default=None)
         here = [] if begun is None else [r for r in mine[begun:] if r["folder"] == str(out)]
         if sealed:
-            if not here and not any(r.get("seal_sha256") == seal_digest(out) for r in mine):
-                raise SystemExit(f"{out} is finished, but the ledger has no start of it: it was not made as a study of {year}")
-            if not any(r.get("seal_sha256") == seal_digest(out) for r in mine):  # stopped between the seal and this line
-                add(event="finished", study=kind, year=year, folder=str(out), **finished_line(out))
+            if not any(r.get("seal_sha256") == seal_digest(out) for r in mine):
+                if not here:
+                    raise SystemExit(f"{out} is finished, but the ledger has no start of it: it was not made as a study of {year}")
+                if any(r["event"] == "finished" for r in here):
+                    raise SystemExit(f"{out} was finished before with another seal: put it back as it was. Nothing was registered")
+                add(event="finished", study=kind, year=year, folder=str(out), **finished_line(out))  # stopped between the seal and this line
             return True
         going_on = bool(here) and (out / "study.yaml").exists()
         if going_on and (problem := lost_parts(out, here)):
@@ -942,7 +984,7 @@ def start(out: Path, what: dict, kind: str, year: int, plan: dict, reason: str |
                              f"what the protocol says or a machine that failed (protocol, change 35); the old results are kept")
         claim(out, what)
         add(event="start", study=kind, year=year, folder=str(out), going_on=going_on, reason=reason, **{k: v for k, v in what.items() if k == "commit" or k.startswith("data_")},
-            python=platform.python_version(), packages={d.metadata["Name"].lower(): d.version for d in sorted(distributions(), key=lambda d: d.metadata["Name"].lower())})
+            **installed())
     return False
 
 
@@ -956,7 +998,7 @@ def main():
     commit, cfg, rules, out = check_commit(plan, args.year), read(study.CONFIG), read(THRESHOLDS), args.output.resolve()
     identity = {"commit": commit, **study.data_version()}
     s = resolve(args.year, plan, cfg, rules, identity)
-    if start(out, yaml.safe_load(yaml.safe_dump({**identity, "values": s})), KIND, args.year, plan, args.reason, lambda: incomplete_tables(out, s)):
+    if start(out, plain({**identity, "values": s}), KIND, args.year, plan, args.reason, lambda: incomplete_tables(out, s)):
         print(f"The {KIND} in {out} is finished. Nothing was run. Its results:")
     else:
         run_study(out, s)

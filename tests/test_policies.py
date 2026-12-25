@@ -92,7 +92,7 @@ def make(tmp_path, empty_mlflow, monkeypatch):
         write(home / "data.csv", demand(nights) if y is None else y, missing)
         if kind != "once":
             mark_unknown(home / f"{name}.db", missing)
-        numbers, once = {**RULES, "models": copy.deepcopy(POOL), **changed}, kind == "once"
+        numbers, once = {**RULES, "models": copy.deepcopy(POOL), **changed}, kind in policies.FIXED
         (home / "pipe.yaml").write_text(yaml.safe_dump({
             "source": {"name": "zenodo_platelet", "path": str(home / "data.csv"), "start_date": str(FIRST.date())},
             "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], **LEVELS}}))
@@ -101,7 +101,7 @@ def make(tmp_path, empty_mlflow, monkeypatch):
             "store_name": name, "store_dir": str(home), "registered_model": name, "mlflow_tracking_uri": f"sqlite:///{home / 'm.db'}",
             "model": copy.deepcopy(POOL["weekly"]), "simulation": {"start": str(START.date()), "end": str(day(nights - 1).date())},
             "initial_validation": {"start": str(day(-WARM_UP).date()), "end": str(day(-1).date()), "refit_every_days": WARM_UP if once else numbers["cadence_days"]},
-            "calibration": None if once else {"window_days": ERRORS, "gamma": 0.0},
+            "calibration": None if kind in policies.RAW else {"window_days": ERRORS, "gamma": 0.0},
             "monitoring": {"window_days": WINDOW, "rules": {"upper_misses": LEVEL} if kind == "pool" else {}},
             "policy": {"kind": kind, **{k: numbers[k] for k in policies.NUMBERS[kind]}},
         }
@@ -201,7 +201,7 @@ def test_no_number_is_guessed(make):
             policies.check({**good, "policy": {**good["policy"], "extreme_value_ratio": ratio}})
 
 
-@pytest.mark.parametrize("kind", ["once", "scheduled", "pool"])
+@pytest.mark.parametrize("kind", list(policies.NUMBERS))
 def test_a_policy_has_no_alert_that_only_tells_people_and_no_psi(make, monkeypatch, kind):
     ops = yaml.safe_load(open(make.config(kind, 1, name="refused")))
     for extra in ({"score_ratio_warning": 1.5}, {"coverage_drop": 0.15}, {"lower_misses": 6}, {"psi_warning": 0.1}):
@@ -235,6 +235,37 @@ def test_once_never_changes_its_model_or_its_interval(make):
     assert [(e, n) for e, n, _ in happened(ctx)] == [("train", 0), ("promote", 0)]
     assert_equal_to_replay(ctx)
     assert all(r["served_upper"] is None for r in ctx.store.query("SELECT served_upper FROM forecasts"))
+
+
+@pytest.mark.parametrize("kind, shown_as_made", [("checked", True), ("adjusted", False)])
+def test_the_rungs_between_a_and_b_look_at_the_data_and_never_fit_again(make, kind, shown_as_made):
+    """S1 has the forecasts of A to the last digit where no value is wrong, S2 those with the interval step alone."""
+    ctx, plain = make(kind, 25, missing=[day(8)]), make("once", 25, missing=[day(8)], name="plain")
+    for c in (ctx, plain):
+        nights(c, 25)
+    assert [(e, n) for e, n, _ in happened(ctx) if e != "value_confirmed"] == [("train", 0), ("promote", 0)]
+    assert [(n, d["day"]) for _, n, d in happened(ctx, "value_confirmed")] == [(9, str(day(8).date()))] and not happened(plain, "value_confirmed")
+    assert_equal_to_replay(ctx)
+    pd.testing.assert_frame_equal(served(ctx)[reference.RAW], served(plain)[reference.RAW])
+    assert (served(ctx)[reference.SERVED].to_numpy() == served(ctx)[reference.RAW].to_numpy()).all() == shown_as_made
+
+
+@pytest.mark.parametrize("kind", ["checked", "adjusted"])
+def test_the_rungs_between_a_and_b_stop_like_b(make, kind):
+    y = demand(12)
+    y.loc[day(5)] = 0
+    ctx = make(kind, 12, y=y)
+    nights(ctx, 6)
+    with pytest.raises(policies.UnusualValue):
+        run_day(ctx, day(6))
+
+
+def test_each_rung_has_exactly_its_own_parts(make):
+    checked, adjusted = (yaml.safe_load(open(make.config(kind, 20, name=kind))) for kind in ("checked", "adjusted"))
+    policies.check(checked), policies.check(adjusted)
+    for wrong in ({**checked, "calibration": adjusted["calibration"]}, {**adjusted, "calibration": None}, {**checked, "policy": {**checked["policy"], "cadence_days": 9}}):
+        with pytest.raises(ValueError):
+            policies.check(wrong)
 
 
 def test_scheduled_refits_exactly_on_the_calendar_and_trains_on_every_scored_day(make):
