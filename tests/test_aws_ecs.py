@@ -439,6 +439,19 @@ def test_install_checks_the_commit_and_the_data_and_can_be_repeated(host):
     assert not list(host["root"].glob("*/.new.*"))
 
 
+def test_install_replaces_the_empty_folders_docker_made_but_no_files(host):
+    """A task started before the release was installed makes Docker create the mounted folders."""
+    release = host["root"] / "releases" / host["sha"]
+    for folder in ("release.git", "app/docker/prometheus"):
+        (release / folder).mkdir(parents=True)
+    done = host["run"]("install", host["sha"])
+    assert done.returncode == 0 and "chạy lại task" in done.stdout, done.stderr
+    assert (release / "app/demo").is_file()
+    (release / "app/demo").unlink()
+    done = host["run"]("install", host["sha"])
+    assert done.returncode == 1 and "dở dang" in done.stderr and (release / "release.git/HEAD").is_file()
+
+
 def test_install_refuses_another_commit_and_altered_data(host):
     other = "d" * 40
     shutil.copy(host["bucket"] / f"releases/release-{host['sha']}.tar.gz", host["bucket"] / f"releases/release-{other}.tar.gz")
@@ -476,11 +489,22 @@ def test_a_damaged_backup_is_neither_uploaded_nor_restored(host):
     (host["tmp"] / "corrupt").touch()
     assert host["run"]("backup", "store_prod2019", APP).returncode != 0
     assert not list((host["bucket"] / "backups").iterdir())
-    archive = host["tmp"] / "bad.tar"
+    archive = host["tmp"] / "store_prod2019-bad.tar"
     archive.write_text("bad")
     (host["tmp"] / "docker.log").unlink()
     assert host["run"]("restore", "store_prod2019", APP, str(archive)).returncode != 0
-    assert "store restore" not in (host["tmp"] / "docker.log").read_text()
+    assert "store restore" not in (host["tmp"] / "docker.log").read_text() and "store verify" in _log(host)
+
+
+def test_a_backup_of_the_other_year_is_not_restored(host):
+    assert host["run"]("install", host["sha"]).returncode == 0
+    assert host["run"]("backup", "store_rehearsal2018", APP).returncode == 0
+    archive = next((host["bucket"] / "backups").iterdir())
+    (host["tmp"] / "docker.log").unlink()
+    done = host["run"]("restore", "store_prod2019", APP, str(archive))
+    assert done.returncode == 1 and "store_prod2019" in done.stderr and " run " not in f" {_log(host)}"
+    assert host["run"]("restore", "store_rehearsal2018", APP, str(archive)).returncode == 0
+    assert "store restore" in _log(host)
 
 
 def _log(host):
@@ -561,6 +585,29 @@ def test_the_machine_reports_a_change_once_and_retries_a_failed_mail(live):
     (live["tmp"] / "alerts").write_text(json.dumps({"data": {"alerts": []}}))
     assert live["run"]("watch").returncode == 0
     assert _mail(live).count("\n") == 2
+
+
+def test_a_stopped_application_is_not_reported_as_all_clear(live):
+    (live["root"] / "state/store_prod2019/ops").mkdir(parents=True, exist_ok=True)
+    (live["root"] / "state/store_prod2019/ops/store_prod2019.db").touch()
+    (live["tmp"] / "unhealthy").touch()
+    assert live["run"]("watch").returncode == 0
+    (live["tmp"] / "running").write_text("mlflow prefect-server bootstrap")  # starting: bootstrap has not finished yet
+    (live["tmp"] / "unhealthy").unlink()
+    assert live["run"]("watch").returncode == 0
+    before = _mail(live)
+    for running in ("mlflow prefect-server verifier api dashboard prometheus", ""):  # the scheduler alone, then everything
+        (live["tmp"] / "running").write_text(running)
+        assert live["run"]("watch").returncode == 0
+        assert _mail(live).removeprefix(before) == "scheduler không chạy: ứng dụng đã dừng hoặc task đang được thay\n"
+
+
+def test_a_machine_that_never_made_a_backup_says_so(live):
+    old = time.time() - 27 * 3600
+    os.utime(live["root"] / ".host-ready", (old, old))
+    assert live["run"]("watch").returncode == 0 and "26 giờ" in _mail(live)
+    assert live["run"]("backup-live").returncode == 0
+    assert live["run"]("watch").returncode == 0 and _mail(live).endswith("Không còn vấn đề nào.\n")
 
 
 @pytest.mark.parametrize("fault, text", [

@@ -87,9 +87,9 @@ Từng action, lý do, PassRole, quyền rộng còn lại và các đường v�
 |---|---|---|
 | Task, ECS agent hoặc cả máy ngừng | CloudWatch: ECS không còn gửi số đo | 10 phút trở lên |
 | Phần cứng hoặc hệ điều hành lỗi | CloudWatch: `StatusCheckFailed` | khoảng 3 phút |
-| Một container chết hoặc không khỏe, RAM trống dưới 512 MiB, ổ đĩa trên 80%, sao lưu lỗi hoặc quá 26 giờ, luật Prometheus đang bật | `bloodcast-host watch` trên máy, mỗi 5 phút | 5 phút |
+| Một container chết hoặc không khỏe, `scheduler` không còn chạy, RAM trống dưới 512 MiB, ổ đĩa trên 80%, sao lưu lỗi, quá 26 giờ không có bản sao lưu mới, luật Prometheus đang bật | `bloodcast-host watch` trên máy, mỗi 5 phút | 5 phút |
 
-Tất cả gửi email qua SNS. **Phải bấm xác nhận trong thư đầu tiên của AWS**, nếu không sẽ không nhận được gì. Tắt máy có chủ ý khi `service_enabled = true` cũng gây một email "service im lặng".
+Tất cả gửi email qua SNS. **Phải bấm xác nhận trong thư đầu tiên của AWS**, nếu không sẽ không nhận được gì. Dừng có chủ ý cũng gây email: tắt máy khi `service_enabled = true` ("service im lặng"), hoặc dừng ứng dụng khi máy còn chạy ("scheduler không chạy").
 
 ## Chi phí
 
@@ -240,7 +240,7 @@ aws ssm start-session --target <INSTANCE_ID> --document-name bloodcast-demo-view
 |---|---|---|---|
 | 8501 | 8501 | Dự báo (web) | không |
 | 3300 | 3300 | Grafana, nếu bật | tài khoản Grafana |
-| 8000 | 8000 | API, và trang `/operations` khi nó đã vào `main` (chỉ người vận hành) | không, chỉ đọc |
+| 8000 | 8000 | API, và trang `/operations` (chỉ người vận hành) | không, chỉ đọc |
 | 9090 | 9090 | Prometheus (chỉ người vận hành) | không |
 | 4200 | 4200 | Prefect (chỉ người vận hành) | không, **thao tác được** |
 | 5000 | 15000 | MLflow (chỉ người vận hành) | không, **thao tác được** |
@@ -259,7 +259,7 @@ Security group không có luật vào, nên từ internet không tới được 
 
 ## 6. Sao lưu và khôi phục
 
-**Tự động:** sau 3 giờ chạy và rồi mỗi 24 giờ, máy tự tạm ngừng lịch, sao lưu lên S3 và chạy tiếp; web vẫn mở. Làm ngay: `sudo bloodcast-host backup-live`. Đang sao lưu thì mọi lệnh làm đổi trạng thái bị từ chối, trừ tạm ngừng lịch. Ngược lại, khi một lệnh `flows submit` đang chạy thì lượt sao lưu tự động báo lỗi và chờ ngày sau; cần thì chạy tay.
+**Tự động:** sau 3 giờ chạy và rồi mỗi 24 giờ (mỗi lần bật máy tính lại từ đầu, nên phiên dưới 3 giờ **không** tự sao lưu: chạy tay trước khi tắt), máy tự tạm ngừng lịch, sao lưu lên S3 và chạy tiếp; web vẫn mở. Làm ngay: `sudo bloodcast-host backup-live`. Đang sao lưu thì mọi lệnh làm đổi trạng thái bị từ chối, trừ tạm ngừng lịch. Ngược lại, khi một lệnh `flows submit` đang chạy thì lượt sao lưu tự động báo lỗi và chờ ngày sau; cần thì chạy tay.
 
 ### Mất điện hoặc bị ngắt giữa lúc sao lưu
 
@@ -285,7 +285,6 @@ sudo bloodcast-host backup-live              # rồi làm lại bản sao lưu
 
 **Khôi phục bị ngắt giữa chừng:** dữ liệu cũ nằm trong `.restore-old` của từng phần (`ops`, `mlflow`, `prefect`), và ba phần có thể đang ở hai thời điểm khác nhau. Giữ `desired-count 0`, tạo snapshot của ổ dữ liệu, chuyển cả thư mục kho ra ngoài `/srv/bloodcast/state/` (đừng xóa), chạy lại `bloodcast-host install <SHA>` để tạo thư mục trống, rồi `restore` lại cùng tệp.
 
-
 **Khôi phục thử:** tải bản trên S3 về thư mục tạm, khôi phục và kiểm tra từng tệp SQLite, không đụng dữ liệu đang chạy:
 
 ```bash
@@ -303,11 +302,20 @@ aws ecs update-service --cluster bloodcast-demo --service bloodcast-demo --desir
 sudo bloodcast-host flows schedule --resume            # trên EC2, khi scheduler đã chạy; bỏ qua nếu năm đã xong
 ```
 
-Khôi phục: làm như trên nhưng thay lệnh `backup` bằng `restore <kho> <image> <tệp.tar>`. Script từ chối chạy khi còn container đang ghi, và kiểm tra bản sao lưu trước khi thay dữ liệu.
+Trong lúc dừng, **đừng chạy `terraform apply`**: nó đặt lại số task theo `service_enabled` và có thể bật ứng dụng giữa lúc khôi phục.
+
+**Khôi phục:** làm như trên, và chạy thêm hai lệnh dưới **sau** lệnh `backup`. Đừng bỏ `backup`: khôi phục thay hẳn trạng thái hiện tại, không giữ lại bản nào.
+
+```bash
+sudo bash -c '. /etc/bloodcast-host.env; aws s3 cp --region "$REGION" "s3://$BUCKET/backups/<tệp.tar>" /srv/bloodcast/'
+sudo bloodcast-host restore prod_zenodo_2019 <ECR>@<DIGEST ứng dụng> /srv/bloodcast/<tệp.tar>
+```
+
+Script từ chối khi còn container đang ghi, khi tệp là của kho khác (nhận theo tên tệp, nên đừng đổi tên), và kiểm tra mã băm trước khi thay dữ liệu. Bản sao lưu nào cũng được chụp lúc lịch đang dừng, nên sau khi khôi phục phải `schedule --resume`.
 
 ## 7. Tắt, cập nhật, xóa
 
 - **Tạm nghỉ:** `quiesce`, rồi `aws ec2 stop-instances`. Bật lại thì ECS tự chạy lại task, sau đó `schedule --resume`.
-- **Cập nhật phiên bản:** chép image, đưa gói mới lên S3, `bloodcast-host install <SHA mới>` **trước**, rồi mới đổi `release` và `app_digest` để `apply`. Sao lưu trước khi cập nhật.
+- **Cập nhật phiên bản:** chép image, đưa gói mới lên S3, `bloodcast-host install <SHA mới>`. Rồi `flows quiesce --timeout 900`, `backup-live`, đổi `release` và `app_digest`, `apply`; khi `scheduler` mới đã chạy thì `flows schedule --resume`. Lỡ `apply` trước khi `install`: cài xong, chạy `aws ecs update-service --cluster bloodcast-demo --service bloodcast-demo --force-new-deployment`.
 - **Thay máy (AMI mới):** sao lưu, `desired-count 0`, `terraform apply -replace=aws_instance.host`, rồi bật lại. Ổ dữ liệu được gắn sang máy mới.
 - **Xóa hẳn:** tải bản sao lưu về, tự xóa nội dung bucket (cả các phiên bản cũ), rồi `terraform destroy`. Còn lại và vẫn tính tiền: repository ECR, snapshot cuối của ổ dữ liệu. Tham số mật khẩu cũng còn lại.

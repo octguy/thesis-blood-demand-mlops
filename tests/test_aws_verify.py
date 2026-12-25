@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import copy
+import http.client
 import importlib.util
 import json
+import threading
 from pathlib import Path
 
 import pytest
@@ -177,6 +179,26 @@ def test_recovery_counts_only_when_its_users_reach_it_again(tmp_path, monkeypatc
     record = json.loads((tmp_path / "restart-api.json").read_text())
     assert killed == ["old"] and record["same_task"] is True and record["address"] == ["172.17.0.5", "172.17.0.9"]
     assert (record["recovered_seconds"] is not None) is reached
+
+
+@pytest.mark.parametrize("error", [ConnectionRefusedError(), http.client.IncompleteRead(b"")])
+def test_an_api_that_disappears_counts_as_failed_calls(monkeypatch, error):
+    current, stop, calls = {"api": None}, threading.Event(), []
+
+    def step():  # nothing to call, then an answer, then an outage
+        turns.append(1)
+        current["api"] = None if len(turns) == 1 else "http://x"
+        return len(turns) > 3
+
+    def get(url):
+        if len(turns) == 3:
+            raise error
+
+    turns = []
+    monkeypatch.setattr(stop, "wait", lambda every: step())
+    monkeypatch.setattr(verify, "_get", get)
+    verify._viewer(current, stop, calls, threading.Lock())
+    assert [ok for _, ok in calls] == [True, False]
 
 
 def test_only_grafana_may_be_absent():

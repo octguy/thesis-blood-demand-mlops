@@ -14,6 +14,7 @@ Anywhere:
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import subprocess
 import sys
@@ -126,25 +127,26 @@ def _memory(pid):
     return int((path / "memory.current").read_text()) - int(stat["inactive_file"]), int(events["oom_kill"])
 
 
+def _viewer(current, stop, calls, lock, every=1):
+    """One simulated viewer. Until the API first runs there is nothing to call; after that, an API that is gone is a failed call."""
+    while not stop.wait(every):
+        if not (base := current["api"]):
+            continue
+        start = time.monotonic()
+        try:
+            _get(f"{base}/forecasts/latest")
+            ok = True
+        except (OSError, http.client.HTTPException):
+            ok = False
+        with lock:
+            calls.append([round((time.monotonic() - start) * 1000), ok])
+
+
 def sample(folder, minutes, viewers, every=5):
     folder.mkdir(parents=True, exist_ok=True)
     stop, calls, lock = threading.Event(), [], threading.Lock()
     current = {"api": None}
-
-    def viewer():
-        while not stop.wait(1):
-            if not (base := current["api"]):
-                continue
-            start = time.monotonic()
-            try:
-                _get(f"{base}/forecasts/latest")
-                ok = True
-            except OSError:
-                ok = False
-            with lock:
-                calls.append([round((time.monotonic() - start) * 1000), ok])
-
-    threads = [threading.Thread(target=viewer, daemon=True) for _ in range(viewers)]
+    threads = [threading.Thread(target=_viewer, args=(current, stop, calls, lock), daemon=True) for _ in range(viewers)]
     for t in threads:
         t.start()
     end = time.monotonic() + minutes * 60
@@ -164,10 +166,11 @@ def sample(folder, minutes, viewers, every=5):
                     row["ram"][name] = {"id": c["id"][:12], "used": used, "limit": c["limit"], "oom_kills": kills}
             row["oom_killed"] = [n for n, c in containers.items() if c["oom_killed"]]
             running = containers.get("api", {}).get("status") == "running"
-            current["api"] = f"http://{containers['api']['ip']}:8000" if running else None
+            if running:  # otherwise keep the last address: the viewers must notice the outage
+                current["api"] = f"http://{containers['api']['ip']}:8000"
             try:
                 row["forecast_day"] = json.loads(_get(_url(containers, "api")))["latest_forecast_date"] if running else None
-            except OSError:
+            except (OSError, http.client.HTTPException):
                 row["forecast_day"] = None
             with lock:
                 row["calls"], calls[:] = list(calls), []

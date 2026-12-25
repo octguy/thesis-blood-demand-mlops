@@ -73,6 +73,12 @@ install_release() {
   [ -e "$ROOT/.host-ready" ] || fail "máy chưa chuẩn bị xong; xem /var/log/cloud-init-output.log"
   require_gateway
   mkdir -p "$ROOT/releases" "$ROOT/zenodo"
+  # Task chạy trước khi cài gói thì Docker tự tạo sẵn các thư mục rỗng ở đây; đó không phải bản đã cài.
+  if [ -d "$dest" ] && [ ! -e "$dest/app/demo" ]; then
+    [ -z "$(find "$dest" ! -type d -print -quit)" ] || fail "$dest dở dang nhưng có tệp; xem lại rồi tự chuyển nó đi chỗ khác"
+    rm -rf "$dest"
+    echo "Task đã chạy trước khi cài gói: cài xong phải cho ECS chạy lại task (README, mục 7)."
+  fi
   if [ ! -d "$dest" ]; then
     WORK=$(mktemp -d "$ROOT/releases/.new.XXXXXX")
     aws s3 cp --region "$REGION" "s3://$BUCKET/releases/release-$sha.tar.gz" "$WORK/release.tar.gz"
@@ -305,7 +311,13 @@ problems() {
 import json, sys
 for name in sorted({a["labels"]["alertname"] for a in json.load(sys.stdin)["data"]["alerts"] if a["state"] == "firing"}):
     print("Prometheus:", name)' || echo "không đọc được cảnh báo của Prometheus"
-    if [ -n "$(find "$ROOT/backups/.uploaded" -mmin +1560 2>/dev/null)" ]; then echo "bản sao lưu gần nhất đã quá 26 giờ"; fi
+    # Chưa có bản nào thì tính từ lúc máy chuẩn bị xong.
+    path="$ROOT/backups/.uploaded"
+    [ -e "$path" ] || path="$ROOT/.host-ready"
+    [ -z "$(find "$path" -mmin +1560)" ] || echo "đã quá 26 giờ không có bản sao lưu mới"
+  elif [ -z "$(container bootstrap)" ] && compgen -G "$ROOT/state/*/ops/*.db" >/dev/null; then
+    # Từng chạy mà giờ không còn. Phải nói ra, nếu không mọi vấn đề phía trên biến mất và máy gửi nhầm email "đã ổn định".
+    echo "scheduler không chạy: ứng dụng đã dừng hoặc task đang được thay"
   fi
   ! systemctl is-failed --quiet bloodcast-backup.service || echo "lần sao lưu tự động gần nhất bị lỗi"
 }
@@ -347,6 +359,8 @@ case "${1:-}" in
     job_lock
     require_stopped "$2"
     require_whole "$2"
+    # Bản của năm khác vẫn đúng mã băm; khôi phục nó là mất kho đang có.
+    [[ ${4##*/} == "$2"-*.tar ]] || fail "${4##*/} không phải bản sao lưu của kho $2 (tên phải là $2-<giờ>.tar)"
     pull "$3"
     store_tool "$ROOT/state/$2" "$3" verify <"$4"
     store_tool "$ROOT/state/$2" "$3" restore "${PARTS[@]}" <"$4" ;;
