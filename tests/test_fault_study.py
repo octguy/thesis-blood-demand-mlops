@@ -245,6 +245,12 @@ def test_policy_a_that_checks_before_the_forecast(ran):
     lost = a.loc[tool.OUTAGE]
     assert (lost["detected_on"], lost["missing_days"], lost["wrong_days"], lost["corrections"], lost["reruns"], lost["rerun_error"], lost["outcome"]) == ("2018-06-09", 1, 0, 0, 1, 0, "recovered")
 
+    # The wrong value was removed before the forecast was issued: that is "blocked" (protocol, section 4), so nobody missed it.
+    assert data["blocked"].eq(True).all() and data["real_demand_of_missed"].isna().all()
+    later = ran["cases"].loc["A"].loc[["weekly", "monthly", "daily"]]
+    assert later.loc[(slice(None), list(tool.FAULTS)), "blocked"].eq(False).all()
+    assert later.xs(tool.TEN_TIMES, level="fault")["real_demand_of_missed"].eq(tool.Feed(ran["s"]).number(FAULT_DAY)).all()
+    assert ran["summary"].set_index(["policy", "check", "fault"]).loc[("A", tool.EVENING), "blocked"].dropna().tolist() == [1] * 5
 
 def test_what_the_list_does_not_show_the_evening_check_does_not_show_either(ran, tmp_path):
     s, feed = {**ran["s"], "extreme_value_ratio": 99}, tool.Feed(ran["s"])
@@ -255,6 +261,7 @@ def test_what_the_list_does_not_show_the_evening_check_does_not_show_either(ran,
 
 
 def test_a_stop_that_is_answered_late_is_missing_days(ran):
+    assert not row["blocked"] and row["real_demand_of_missed"] == feed.number(FAULT_DAY)
     for name in "BC":
         for check, missing, acts in ((tool.NEXT_MORNING, 1, "2018-06-09"), (tool.NEXT_MONDAY, 3, "2018-06-11")):
             t, main = ran["cases"].loc[name, check], ran["cases"].loc[name, tool.SYSTEM]

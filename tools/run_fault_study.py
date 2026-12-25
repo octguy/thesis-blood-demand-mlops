@@ -623,7 +623,7 @@ class Case:
         self.last = pd.Timestamp(s["end"])
         self.detected_on = self.detected_by = self.corrected_on = self.next_day = self.same_again = None
         self.learned = False  # does a model in use at the end know the wrong number?
-        self.blocked = None if fault == OUTAGE else False  # did the system stop before the next forecast was out?
+        self.blocked = None if fault == OUTAGE else False  # was a wrong value kept out of the next forecast (protocol, section 4)?
         self.again = []  # difference between each forecast that the person made again and the clean one
         self.work = dict.fromkeys(("checks", "corrections", "reruns"), 0)
         self.routine = 0  # checks that took place while the fault was there, with or without it
@@ -683,7 +683,7 @@ class Case:
             **from_days(self.days, self.fault, self.day, self.detected_on, self.corrected_on, self.same_again, rerun_error, tolerance),
             "wrong_number_in_data_at_the_end": self.in_file, "wrong_number_in_model_at_the_end": self.learned,
             # Late: at least one forecast was already out, or its evening over, when the person knew.
-            "corrected": None if self.corrected_on is None else IN_TIME if (self.blocked or self.check == EVENING) and self.corrected_on == self.day else LATE,
+            "corrected": None if self.corrected_on is None else IN_TIME if self.blocked and self.corrected_on == self.day else LATE,
             "corrected_on": self.corrected_on and str(self.corrected_on.date()),
             **self.work, "confirmations": len(self.confirmed), "manual_actions": sum(self.work.values()) + len(self.confirmed), "routine_checks_while_open": self.routine,
             # The number a person would have had to notice, where the check of the newest value let ten times as much pass.
@@ -764,7 +764,7 @@ def traditional_case(home: Path, case: Case) -> dict:
         if today == case.day:
             case.next_day = why or ("right" if right else "wrong")
             if case.fault != OUTAGE:
-                case.blocked = shown is None
+                case.blocked = shown is None or case.corrected_on == case.day  # no forecast, or the value removed before it (check EVENING)
         if right and not case.in_file and (today > case.day or case.corrected_on is not None):
             case.same_again = tomorrow  # its only memory is the file, and that is the original again
             break
