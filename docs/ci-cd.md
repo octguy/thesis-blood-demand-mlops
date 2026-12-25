@@ -72,7 +72,7 @@ For the last case, the job `changes` ties the merge commit to the event: its tar
 - **Publish again:** open the `ci` run of that push to `main` and choose Re-run all jobs. This also moves `:main` back to that commit if a newer one was published, so deploy by digest. A manual run never publishes.
 - **New test file:** nothing to do, it runs in the `rest` group. To move a slow file to its own group, edit `env` of the `test` job in `ci.yml`; `rest` excludes it automatically.
 - **Vulnerability scan:** a fixable CRITICAL or HIGH finding in either image fails the check, so it blocks the merge gate and the release. There is no ignore list. On 25/12/2026 the newest SQLite plugin (4.1.3) had four such HIGH findings, CVE-2026-97044, -97048, -97049 and -97053, so **the Grafana check is expected to fail until a fixed plugin is released**. Its binaries cannot be removed one by one: Grafana then rejects the plugin's signature.
-- **Dependabot:** opens monthly pull requests for actions and base images; nothing merges by itself. Python packages are excluded because an upgrade can change model results.
+- **Pinned versions:** actions, base images and tools are updated by hand; nothing proposes updates. Check them monthly, because a pinned digest receives no security patches.
 
 ## Deploy or roll back an image
 
@@ -87,7 +87,7 @@ Copy both lines into the settings file on the server, then run `docker compose p
 
 ## Upgrade Grafana or its SQLite plugin
 
-Change the tag and digest in `docker/grafana/Dockerfile`, or `PLUGIN_VERSION` and `PLUGIN_SHA256`. Dependabot proposes only patch releases of Grafana, and never the plugin. Stay on 12.4 (supported until 24/05/2027): version 13 moves dashboards to a new storage, and its guide warns of "database is locked" with SQLite.
+Change the tag and digest in `docker/grafana/Dockerfile`, or `PLUGIN_VERSION` and `PLUGIN_SHA256`. Stay on 12.4 (supported until 24/05/2027): version 13 moves dashboards to a new storage, and its guide warns of "database is locked" with SQLite.
 
 `tools/smoke_grafana.py` then checks the built image on both CPU types: versions, plugin signature, both stores, every SQL query of the dashboards, that viewers cannot save, and that nothing is downloaded at start. It cannot check these, so do them by hand once per minor version:
 
