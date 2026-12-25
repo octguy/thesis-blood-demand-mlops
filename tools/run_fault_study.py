@@ -1450,9 +1450,13 @@ def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame,
 SHA256 = ["store_sha256_before_kill", "store_sha256_after_kill", "store_sha256_after_catching_up"]
 
 
+def measured_file(out: Path, name: str) -> Path:
+    return out / "measured" / f"{name}.json"
+
+
 def read_measured(out: Path, name: str, keys) -> dict:
     """What `keep_measured` wrote, if all of it is still there."""
-    path = out / "measured" / f"{name}.json"
+    path = measured_file(out, name)
     try:
         kept = json.loads(path.read_text(encoding="utf-8"))
         whole = kept["sha256"] == sha256(json.dumps(kept["values"]))
@@ -1474,9 +1478,10 @@ def keep_measured(out: Path, name: str, values: dict, keys) -> None:
     """Two things cannot be made again from what is kept: how far a restored night is from the first one, and seconds. They
     get a file of their own with its hash before any table is written, and it must give back what was measured."""
     refuse_no_number(name, values, keys)
-    write(out / "measured" / f"{name}.json", json.dumps({"values": values, "sha256": sha256(json.dumps(values))}))
+    if not measured_file(out, name).exists():  # the first number that was measured is the result, and no later one takes its place
+        write(measured_file(out, name), json.dumps({"values": values, "sha256": sha256(json.dumps(values))}))
     if read_measured(out, name, keys) != values:
-        raise SystemExit(f"{name}: the file does not have what was measured")
+        raise SystemExit(f"{name}: {measured_file(out, name)} does not have what was measured now, and is not replaced")
 
 
 SECONDS = ("setup_seconds", "night_seconds")
@@ -1604,13 +1609,21 @@ def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: d
     file and folder in `work` belongs to one policy (`pass`/B, memory-B, …; only A has `script`). The ledger is locked by
     whoever writes a line, and only this process writes what was measured."""
     work, days, feed, before = out / "work", fault_days(s, day_of_month), Feed(s), content_hash(original)
+    nights = [(name, night) for name in s["policies"] for night in nights_to_restore(s, days[0])]
+
+    def note_file(path):
+        nightly.note_once(out, kind_of(day_of_month), s["year"], part=path.relative_to(out).as_posix(), sha256=hashlib.sha256(path.read_bytes()).hexdigest())
 
     def open_cases(name, day):
         return any(finished(case_file(out, day, name, fault), identity_of(identity, name, fault, day), s, feed) is None for fault in (*FAULTS, OUTAGE))
 
     for name, day, fault in itertools.product(s["policies"], days, (*FAULTS, OUTAGE)):  # an earlier session may have stopped between a case and the ledger
         if finished(path := case_file(out, day, name, fault), identity_of(identity, name, fault, day), s, feed) is not None:
-            nightly.note_once(out, kind_of(day_of_month), s["year"], part=path.relative_to(out).as_posix(), sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+            note_file(path)
+    for name, keys in (("script_time", lambda: SECONDS), ("restored", lambda: [night_key(*x) for x in nights if kept_night(original, identity["commit"], *x)[1] is not None])):
+        if measured_file(out, name).exists():
+            read_measured(out, name, keys())
+            note_file(measured_file(out, name))
     (work / STOP).unlink(missing_ok=True)
     to_do = [name for name in s["policies"] if any(open_cases(name, day) for day in days)]
     for name in (n for n in to_do if s["policies"][n] == "once"):  # machine time is a result: nothing of this study runs beside it
@@ -1618,7 +1631,9 @@ def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: d
         traditional_setup(work / "script", s, feed)
         setup = time.perf_counter() - began
         took = check_script(work / "script", s, feed, nightly.loop_results(original / "runs" / name / "ops.yaml")[0][nightly.SHOWN])
-        keep_measured(out, "script_time", {"setup_seconds": setup, "night_seconds": took["night_seconds"]}, SECONDS)
+        if not measured_file(out, "script_time").exists():  # an earlier session timed it, and only its working folder is made again
+            keep_measured(out, "script_time", {"setup_seconds": setup, "night_seconds": took["night_seconds"]}, SECONDS)
+            note_file(measured_file(out, "script_time"))
 
     def step(own, f, *args):
         in_own_process(f, *args) if own else f(*args)
@@ -1637,9 +1652,11 @@ def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: d
     else:
         for name in to_do:
             whole_policy(name)
-    apart = {night_key(name, night): restored(work, original, identity["commit"], name, night)["largest_difference"] for name in s["policies"] for night in nights_to_restore(s, days[0])}
-    apart = {key: x for key, x in apart.items() if x is not None}  # None: that night cannot be made again, and restored.csv says why
-    keep_measured(out, "restored", apart, list(apart))
+    if not measured_file(out, "restored").exists():
+        apart = {night_key(*x): restored(work, original, identity["commit"], *x)["largest_difference"] for x in nights}
+        apart = {key: x for key, x in apart.items() if x is not None}  # None: that night cannot be made again, and restored.csv says why
+        keep_measured(out, "restored", apart, list(apart))
+        note_file(measured_file(out, "restored"))
     made = derived(out, original, s, day_of_month, identity)
     texts = nightly.as_text(made)
     for name, text in texts.items():

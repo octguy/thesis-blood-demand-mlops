@@ -1586,6 +1586,45 @@ def test_a_case_that_an_earlier_session_did_not_note_is_noted_when_the_study_goe
         assert len(nightly.ledger_lines()) == len(paths)
 
 
+def test_what_was_measured_first_is_the_result_also_after_a_stop(tmp_path, monkeypatch):
+    """A second measurement took the place of the first: a restored night that failed by 0.123 was sealed as 0."""
+    monkeypatch.setattr(nightly, "ledger", lambda: tmp_path / "ledger.jsonl")
+    monkeypatch.setattr(nightly, "locked", lambda year: True)
+    out, s, prepared = tmp_path / "o", {"year": 2019, "end": "2019-12-31", "policies": {"A": "once"}}, []
+    seconds, apart, stops = iter((1.0, 2.0, 3.0)), iter((0.123, 0.0)), ["cases", "seal"]
+    for name, answer in {"Feed": None, "fault_days": [FAULT_DAY], "content_hash": "same", "finished": None, "derived": {"summary": None}, "kept_night": ({}, "recipe")}.items():
+        monkeypatch.setattr(tool, name, lambda *a, answer=answer: answer)
+    monkeypatch.setattr(nightly, "loop_results", lambda store: (pd.DataFrame(columns=nightly.SHOWN),))
+    monkeypatch.setattr(nightly, "as_text", lambda made: {})
+    monkeypatch.setattr(tool, "traditional_setup", lambda *a: prepared.append(1))
+    monkeypatch.setattr(tool, "check_script", lambda *a: {"night_seconds": next(seconds)})
+    monkeypatch.setattr(tool, "restored", lambda *a: {"largest_difference": next(apart) if a[-1] == nights[0] else 0.5})
+    nights = tool.nights_to_restore(s, FAULT_DAY)
+
+    def until(name):
+        if stops[:1] == [name]:
+            raise RuntimeError(f"stopped at the {stops.pop(0)}")
+
+    monkeypatch.setattr(tool, "in_own_process", lambda *a: until("cases"))
+    monkeypatch.setattr(nightly, "finish", lambda *a: until("seal"))
+    for match in ("cases", "seal"):
+        with pytest.raises(RuntimeError, match=match):
+            tool.run_study(out, tmp_path, s, FAULT_DAY.day, IDENTITY)
+    tool.run_study(out, tmp_path, s, FAULT_DAY.day, IDENTITY)
+    assert len(prepared) == 3  # the script is there again each time, and its first time counts
+    assert tool.read_measured(out, "script_time", tool.SECONDS)["night_seconds"] == 1.0
+    keys = [tool.night_key("A", night) for night in nights]
+    assert tool.read_measured(out, "restored", keys) == dict(zip(keys, (0.123, 0.5)))
+    noted = {r["part"]: r["sha256"] for r in nightly.ledger_lines()}
+    assert noted == {f"measured/{n}.json": hashlib.sha256(tool.measured_file(out, n).read_bytes()).hexdigest() for n in ("script_time", "restored")} and len(nightly.ledger_lines()) == 2
+    with pytest.raises(SystemExit, match="is not replaced"):
+        tool.keep_measured(out, "restored", dict.fromkeys(keys, 0.0), keys)
+    tool.measured_file(out, "restored").write_text(tool.measured_file(out, "restored").read_text().replace("0.123", "0.0"))
+    with pytest.raises(SystemExit, match="not as it was measured"):
+        tool.run_study(out, tmp_path, s, FAULT_DAY.day, IDENTITY)
+    assert "restored.json is gone or was changed" in nightly.lost_parts(out, nightly.ledger_lines())
+
+
 # --- the table of tools/engineer_table.py -------------------------------------------------------------------------------
 @pytest.fixture
 def whole(ran, tmp_path, monkeypatch):
