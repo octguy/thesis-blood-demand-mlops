@@ -114,7 +114,7 @@ Như vậy, giữ GHCR đồng nghĩa với cần IP công khai hoặc NAT.
 
 ## Lộ trình
 
-Lộ trình theo phương án A. Mỗi giai đoạn chỉ bắt đầu khi điều kiện vào đã đủ. Lệnh cụ thể nằm ở [infra/ecs/README.md](../infra/ecs/README.md); ở đây chỉ có thứ tự và điều kiện.
+Lộ trình theo phương án A. Mỗi giai đoạn chỉ bắt đầu khi điều kiện vào đã đủ. Lệnh cụ thể nằm ở [infra/ecs/README.md](../infra/ecs/README.md); danh sách kiểm cho lần đầu ở [TRIEN-KHAI.md](../infra/ecs/TRIEN-KHAI.md).
 
 | # | Giai đoạn | Điều kiện vào | Làm gì | Xong khi |
 |---|---|---|---|---|

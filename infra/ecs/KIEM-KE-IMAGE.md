@@ -38,7 +38,7 @@ Hai mục không ghim có nghĩa: build lại cùng commit vào ngày khác có 
 
 | Ở đâu | Có sẵn | Còn thiếu |
 |---|---|---|
-| Máy cá nhân | Terraform 1.17.3, provider `hashicorp/aws` 6.75.0, AWS CLI 2.44.0, Docker 29.10.1, buildx 0.39.0, git, gh, jq | **`session-manager-plugin`** (bắt buộc cho `aws ssm start-session` và chuyển tiếp cổng; tải từ trang tài liệu AWS Systems Manager). Docker daemon đang tắt; chưa thử `imagetools` khi daemon tắt. Quyền đọc package GHCR: `gh` hiện không có `read:packages` |
+| Máy cá nhân | Terraform 1.17.3, provider `hashicorp/aws` 6.75.0, AWS CLI 2.44.0, Docker 29.10.1, buildx 0.39.0, git, gh, jq | **`session-manager-plugin`** (bắt buộc cho `aws ssm start-session` và chuyển tiếp cổng; tải từ trang tài liệu AWS Systems Manager). Quyền đọc package GHCR: `gh` hiện không có `read:packages` |
 | Máy EC2, lần khởi động đầu | AMI ECS `2023.0.20261221`: ECS agent 1.108.4, Docker 25.0.18 | `amazon-ssm-agent`, `awscli-2`, `git-core` từ kho Amazon Linux 2023 (không ghim). `prom/prometheus` v2.55.1, `sha256:2659f4c2…`, 114 MB, Docker Hub. Dữ liệu Zenodo, kiểm tra SHA-256 |
 | CI trên GitHub | Tự tải mọi thứ ở bảng trên, trừ phần Grafana; và Terraform 1.17.3 (37 MB, `releases.hashicorp.com`, ghim SHA-256) để chạy test hạ tầng | Không cần cài gì ở máy cá nhân để build |
 

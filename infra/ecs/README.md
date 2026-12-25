@@ -4,6 +4,8 @@
 
 Hệ thống **phát lại** (`replay`) năm 2019 từ dữ liệu công khai Zenodo. Không đưa dữ liệu bệnh viện lên đây.
 
+**Lần đầu triển khai: làm theo [TRIEN-KHAI.md](TRIEN-KHAI.md)**, có thứ tự, điểm duyệt và chỗ phải dừng.
+
 | Thuật ngữ | Nghĩa |
 |---|---|
 | Task | Một nhóm container chạy cùng nhau trên một máy |
@@ -31,7 +33,7 @@ Vì sao như vậy:
 - **Một máy, một task:** năm container dùng chung tệp SQLite, và chỉ được có một `scheduler`. Không có dự phòng: máy hỏng thì ngừng cho đến khi thay máy.
 - **Không dùng Fargate:** ổ EBS do ECS gắn bị xóa mỗi lần thay task, và container chỉ được chờ nhau tối đa 120 giây.
 - **Không có ALB và NAT:** hai khoản này tính tiền theo giờ dù không ai dùng.
-- **Container lỗi** được khởi động lại tại chỗ. Khi cập nhật, task cũ dừng hẳn rồi task mới mới chạy, nên có gián đoạn.
+- **Container lỗi** được khởi động lại tại chỗ. Khi cập nhật, task cũ dừng hẳn rồi task mới mới chạy, nên có gián đoạn, ít nhất khoảng một phút: `scheduler` và `verifier` không tự thoát khi được yêu cầu dừng, ECS chờ 60 giây rồi mới tắt hẳn.
 - **Địa chỉ:** container vẫn gọi nhau bằng tên như trong Compose (`mlflow:5000`, `api:8000`). Tên trỏ về địa chỉ cố định của máy trên mạng bridge (`172.17.0.1`), nên không phụ thuộc IP của container, vốn đổi được sau khi khởi động lại. Không dùng `links` vì Docker sẽ gỡ ở bản 30.
 - **Mạng:** các container nằm chung một mạng bridge. Lớp tách `prod`/`front` của Compose không còn, nên `dashboard` về mặt kỹ thuật với tới được MLflow và Prefect.
 
