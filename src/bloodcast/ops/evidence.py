@@ -127,29 +127,32 @@ def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None, *
         mlflow.log_metrics({"pinball": ctx.scorer.period(preds[ctx.quantiles]), "days": len(preds)})
     if not ctx.save_bundles:
         return preds, {}
+    spec = model_cfg or ctx.ops["model"]
     return preds, {
         "evaluation-attempt.json": json_bytes({"run_id": attempt_id, "phase": phase}),
         **({"gate-id.json": json_bytes(attempt_id)} if phase == "quality_gate" else {}),
         "fold-models.zip": stream.getvalue(),
-        "environment.json": json_bytes(environment_snapshot()),
-        "configuration.json": json_bytes(
-            {
-                "pipeline": configuration(ctx.pcfg),
-                "operations": configuration(ctx.ops),
-                "model": model_cfg or ctx.ops["model"],
-                "source_sha256": _file_sha256(ctx.pcfg["source"]["path"]),
-                "git_commit": _git_commit(),
-                "code_sha256": code_sha256(),
-                "identity": getattr(ctx, "identity", None),
-                "champion_version": champion,
-                "evaluation_start": str(pd.Timestamp(start).date()),
-                "refit_every_days": refit_days,
-                "excluded_dates": sorted(
-                    str(d.date()) for d in ctx.imputed if d <= hist.index[-1]
-                ),
-            }
-        ),
+        **origin(ctx, spec, hist.index[-1], champion_version=champion,
+                 evaluation_start=str(pd.Timestamp(start).date()), refit_every_days=refit_days),
         "inputs.csv": csv_bytes(hist.rename_axis("date"), index=True),
+    }
+
+
+def origin(ctx, spec, last_day, **more):
+    """The environment and the configuration of a fitted model, whose inputs end on `last_day`."""
+    return {
+        "environment.json": json_bytes(environment_snapshot()),
+        "configuration.json": json_bytes({
+            "pipeline": configuration(ctx.pcfg),
+            "operations": configuration(ctx.ops),
+            "model": spec,
+            "source_sha256": _file_sha256(ctx.pcfg["source"]["path"]),
+            "git_commit": _git_commit(),
+            "code_sha256": code_sha256(),
+            "identity": getattr(ctx, "identity", None),
+            "excluded_dates": sorted(str(d.date()) for d in ctx.imputed if d <= last_day),
+            **more,
+        }),
     }
 
 
