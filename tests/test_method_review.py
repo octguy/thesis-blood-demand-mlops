@@ -2,6 +2,7 @@
 result is made here."""
 
 import copy
+import shutil
 import sys
 from pathlib import Path
 
@@ -231,7 +232,7 @@ STUDY = {"commit": "c", "data_dvc_md5": "d", "policy_sha256": "p"}
 
 def work(*args, study=STUDY):
     w = tool.Work(*args)
-    w.study, w.start = dict(study), {"reason": None, "earlier_folders": []}
+    w.study, w.start = dict(study), {"folder": "a", "reason": None, "earlier_folders": []}
     return w
 
 
@@ -325,7 +326,7 @@ def test_parts_i_to_iiia_run_go_on_after_a_stop_and_refuse_changed_results(input
     (tmp_path / "whole" / "II" / "decisions.csv").write_text("x")
     with pytest.raises(SystemExit, match="Part II .*changed: 1"):
         tool.run_part(whole, "IV")
-    (tmp_path / "stopped" / "I" / "result.yaml").write_text(yaml.safe_dump({"made_from": {}, "study": STUDY, "cadence_days": 1}))
+    (tmp_path / "stopped" / "I" / "result.yaml").write_text(yaml.safe_dump({**first, "cadence_days": 1}))
     tool.seal(tmp_path / "stopped" / "I")
     with pytest.raises(SystemExit, match="another result of part I"):
         tool.run_part(stopped, "IV")
@@ -450,10 +451,10 @@ def test_the_servers_of_other_work_are_refused(port, tmp_path):
 
 def test_a_kept_file_that_was_changed_is_refused(tmp_path):
     path, table = tmp_path / "a.csv", pd.DataFrame({"x": [0.1 + 0.2, 1 / 3]})
-    assert tool.kept(path, STUDY, lambda: table).equals(table) and tool.kept(path, STUDY, lambda: pytest.fail("made again")).equals(table)
+    assert tool.kept(path, STUDY, "x", lambda: table).equals(table) and tool.kept(path, STUDY, "x", lambda: pytest.fail("made again")).equals(table)
     path.write_text("x\n1\n")
     with pytest.raises(SystemExit, match="not the file"):
-        tool.kept(path, STUDY, lambda: table)
+        tool.kept(path, STUDY, "x", lambda: table)
 
 
 def test_there_is_no_part_iii_b(monkeypatch):
@@ -531,12 +532,12 @@ def test_2_every_start_is_in_the_ledger_and_another_folder_needs_a_reason(tmp_pa
     what, a, b = {"commit": "c"}, tmp_path / "a", tmp_path / "b"
     first = tool.begin(a, what, "I", None)
     again = tool.begin(a, what, "II", None)
-    assert first == again == {"reason": None, "earlier_folders": []}
+    assert first == again == {"folder": str(a), "reason": None, "earlier_folders": []}
     for empty in (None, "  "):
         with pytest.raises(SystemExit, match="--reason"):
             tool.begin(b, what, "I", empty)
     assert not b.exists()
-    assert tool.begin(b, what, "I", "the machine failed") == {"reason": "the machine failed", "earlier_folders": [str(a)]}
+    assert tool.begin(b, what, "I", "the machine failed") == {"folder": str(b), "reason": "the machine failed", "earlier_folders": [str(a)]}
     assert tool.begin(b, what, "II", None)["reason"] == "the machine failed"  # kept for the results of later parts
     tool.begin(tmp_path / "k", what, tool.KNOWN, None)  # repeats known results, so it is noted and needs no reason
     starts = [r for r in nightly.ledger_lines() if r["event"] == "start"]
@@ -604,7 +605,7 @@ def review_book(tmp_path, monkeypatch):
 
     old = mlflow.get_tracking_uri()
     tool.tracking(None, tmp_path, "t")
-    book = tool.ReviewBook(f"sqlite:///{tmp_path / 'mlflow.db'}", "t", {"policy_sha256": "p"}, CFG, pd.DataFrame())
+    book = tool.ReviewBook(f"sqlite:///{tmp_path / 'mlflow.db'}", "t", STUDY, CFG, pd.DataFrame())
     return book, lambda: mlflow.set_tracking_uri(old)
 
 
@@ -704,3 +705,148 @@ def test_a_model_that_cannot_run_in_the_warm_up_is_named(inputs, tmp_path, monke
     monkeypatch.setattr(nightly, "rolling_origin_quantiles", lambda frame, spec, *a, **k: (_ for _ in ()).throw(ValueError("too few rows")) if "seasonal" in str(spec) else real(frame, spec, *a, **k))
     with pytest.raises(SystemExit, match="weekly.*2017.*warm_up.*too few rows"):
         tool.forecasts(work(tmp_path, inputs, Book(), 1), [(2017, m, 90, "warm_up") for m in inputs.specs])
+
+
+# --- the recheck of 276e5a4 -------------------------------------------------------------------------------------------
+def carry(source, target):
+    """A table with its checksum, as somebody would copy it from another cache."""
+    for suffix in (".csv", ".sha256"):
+        shutil.copy(source.with_suffix(suffix), target.with_suffix(suffix))
+
+
+def test_recheck_1_a_table_of_another_cache_is_refused_with_its_checksum(tmp_path, inputs):
+    T = tool.origin_days(REVIEW_SMALL, 2017)[3]
+    make = lambda n: tool.origin_file(tmp_path / str(n), inputs, STUDY, 2017, T, n, False)  # noqa: E731
+    make(90), make(7)
+    a, b = (tmp_path / str(n) / "origins" / f"{T.date()}.csv" for n in (90, 7))
+    carry(a, b)
+    with pytest.raises(SystemExit, match="not the file"):
+        make(7)
+
+    w, gate = work(tmp_path, inputs, Book(), 1), {"chosen": "G2", "tolerance": {"G1": 1.0, "G2": 1.0}}
+    tool.pool_of(w, 2018, 90, gate)
+    kept = tmp_path / "forecasts" / "2018-weekly-every90-G2-period.csv"
+    carry(kept.with_name("2018-weekly-every90-G2-decisions.csv"), kept)  # the same identity, another role
+    with pytest.raises(SystemExit, match="not the file"):
+        tool.pool_of(w, 2018, 90, gate)
+
+
+def test_recheck_1_forecasts_of_another_cadence_are_refused_and_an_unmarked_file_is_made_again(tmp_path, inputs):
+    w = work(tmp_path, inputs, Book(), 1)
+    one = lambda n: tool.forecasts(w, [(2018, "strong", n, "period")])[2018, "strong", n, "period"]  # noqa: E731
+    right = {n: one(n) for n in (90, 30)}
+    a, b = (tmp_path / "forecasts" / f"2018-strong-every{n}-period.csv" for n in (90, 30))
+    before = b.read_bytes()
+    carry(a, b)
+    with pytest.raises(SystemExit, match="not the file"):
+        one(30)
+    b.with_suffix(".marker").unlink()  # as when the session stopped before it was written
+    pd.testing.assert_frame_equal(one(30), right[30])
+    assert b.read_bytes() == before
+
+
+@pytest.fixture
+def main(tmp_path, monkeypatch, inputs):
+    """The real main on made-up data, with its own ledger and parts that only say their name."""
+    monkeypatch.setattr(nightly, "ledger", lambda: tmp_path / "ledger.jsonl")
+    monkeypatch.setattr(nightly, "check_commit", lambda *a: "c")
+    monkeypatch.setattr(tool, "load_inputs", lambda *a: (inputs, {}))
+    monkeypatch.setattr(tool, "ReviewBook", lambda *a: Book())
+    monkeypatch.setattr(tool, "tracking", lambda *a: "uri")
+    for name in ("part_i", "part_ii", "part_iiia", "part_iv", "part_known"):
+        monkeypatch.setattr(tool, name, lambda w, home, *a: {"chosen": home.name})
+
+    def run(out, part, *more):
+        more = [*more, "--reference", str(tmp_path / "reference")] if part == tool.KNOWN else more
+        monkeypatch.setattr(sys, "argv", ["x", "--part", part, "--output", str(out), *more])
+        tool.main()
+
+    return run
+
+
+def test_recheck_2_a_second_session_in_the_folder_is_refused_until_the_last_ledger_line(main, tmp_path, monkeypatch):
+    out, tried = tmp_path / "a", []
+
+    def second(where):
+        ledger = nightly.ledger().read_bytes()
+        with pytest.raises(SystemExit, match="Another session"):
+            main(out, "I")
+        assert nightly.ledger().read_bytes() == ledger
+        tried.append(where)
+
+    monkeypatch.setattr(tool, "part_i", lambda *a: second("in the part") or {"chosen": "x"})
+    real = tool.finished
+    monkeypatch.setattr(tool, "finished", lambda *a: (second("before the last line"), real(*a)))
+    main(out, "I")
+    assert set(tried) == {"in the part", "before the last line"}
+    monkeypatch.setattr(tool, "finished", real)
+    main(out, "I")  # free again
+    with pytest.raises(SystemExit, match="--reason"):
+        main(tmp_path / "b", "I")
+    assert not (tmp_path / "b").exists()
+
+
+@pytest.mark.parametrize("next_part", ["I", "II"])
+def test_recheck_3_a_seal_that_the_ledger_missed_is_registered_by_the_next_session(main, tmp_path, monkeypatch, next_part):
+    out, real = tmp_path / "a", tool.finished
+    with monkeypatch.context() as m:
+        m.setattr(tool, "finished", lambda *a: (_ for _ in ()).throw(RuntimeError("the machine went down")))
+        with pytest.raises(RuntimeError):
+            main(out, "I")
+    assert (out / "I" / nightly.SEAL).exists() and tool.finished is real
+    with monkeypatch.context() as m:  # and the next part does not finish either
+        m.setattr(tool, "part_ii", lambda *a: (_ for _ in ()).throw(RuntimeError("the machine went down")))
+        try:
+            main(out, next_part)
+        except RuntimeError:
+            assert next_part == "II"
+    shutil.rmtree(out / "I")
+    with pytest.raises(SystemExit, match="lost a part"):
+        main(out, "I")
+
+
+def test_recheck_4_results_sealed_for_another_folder_or_part_are_refused(main, tmp_path):
+    a, b, c = (tmp_path / n for n in "abc")
+    main(a, "I")
+    shutil.copytree(a, b)
+    for part in ("I", "II"):
+        with pytest.raises(SystemExit, match="another folder"):
+            main(b, part, "--reason", "the machine failed")
+    main(c, "I", "--reason", "the machine failed")
+    main(c, "I")  # going on needs no reason, and the first one stays
+    assert tool.read(c / "I" / "result.yaml")["start"] == {"folder": str(c), "reason": "the machine failed", "earlier_folders": [str(a), str(b)]}
+    k = tmp_path / "k"
+    main(k, tool.KNOWN), main(k, tool.KNOWN)
+    shutil.rmtree(k / tool.KNOWN)
+    shutil.copytree(a / "I", k / tool.KNOWN)
+    with pytest.raises(SystemExit, match="is part I"):
+        main(k, tool.KNOWN)
+
+
+@pytest.mark.parametrize("changed", ["commit", "data_dvc_md5"])
+def test_recheck_5_other_data_or_another_commit_is_another_run(tmp_path, monkeypatch, changed):
+    book, back = review_book(tmp_path, monkeypatch)
+    try:
+        other = copy.copy(book)
+        other.identity = {**book.identity, changed: "other"}
+        a, b, again = (x.replayed("m", "alert", {"starting_model": "m"}, {"x": 1}, {}) for x in (book, other, book))
+        assert a == again != b
+    finally:
+        back()
+
+
+@pytest.mark.parametrize("value", [1e-5, 1e-12, 0.0734])
+def test_recheck_6_a_tolerance_is_still_a_number_when_it_is_read_back(tmp_path, monkeypatch, inputs, value):
+    monkeypatch.setattr(tool, "part_i", lambda *a: {"gate": {"tolerance": {"G1": np.float64(value), "G2": value}}})
+    w = work(tmp_path, inputs, Book(), 1)
+    made = tool.run_part(w, "I")
+    limit = tool.run_part(w, "I")["gate"]["tolerance"]
+    assert limit == made["gate"]["tolerance"] == {"G1": value, "G2": value}
+    assert tool.blocks("G3", False, {"G1": 1.0, "G2": 1.0, "test_pinball": 4.0, "issued_pinball": 3.0}, limit)
+
+
+def test_any_other_error_of_a_model_names_it_too(inputs, tmp_path, monkeypatch):
+    monkeypatch.setattr(nightly, "rolling_origin_quantiles", lambda *a, **k: (_ for _ in ()).throw(MemoryError("no room")))
+    with pytest.raises(MemoryError) as problem:
+        tool.forecasts(work(tmp_path, inputs, Book(), 1), [(2017, "weekly", 90, "warm_up")])
+    assert "weekly" in problem.value.__notes__[0]

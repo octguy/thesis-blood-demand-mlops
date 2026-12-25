@@ -23,7 +23,9 @@ The rules are locked in that document and every number is in configs/public/meth
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
+import fcntl
 import hashlib
 import io
 import json
@@ -213,35 +215,46 @@ class Work:
             return [f.result() for f in [pool.submit(function, *j) for j in jobs]]
 
 
-def made_for(path: Path, what: dict) -> None:
-    """Beside a file on disk: all that decides its content. One that was made for something else is refused, not used again."""
-    mark, text = path.with_suffix(".made_for.json"), json.dumps(plain(what), indent=1, sort_keys=True, ensure_ascii=False)
-    if not path.exists():
-        write(mark, text)
-    elif not mark.exists() or mark.read_text(encoding="utf-8") != text:
-        raise SystemExit(f"{path} was made for something else (commit, data, setting, cadence, gate or tolerance): use a new folder")
+def marker(what: dict, role: str, content: bytes) -> str:
+    """One checksum over all that decides a file, which table of it this is, and its content."""
+    return hashlib.sha256(json.dumps([plain(what), role], sort_keys=True).encode() + b"\n" + content).hexdigest()
 
 
-def kept(path: Path, what: dict, make) -> pd.DataFrame:
-    """The table of `path`, made if it is not there, with `what` it was made for. Always read back from the file, so a session that goes on sees the same
-    digits. A file that is not as it was written is refused."""
+def check_marker(path: Path, mark: Path, what: dict, role: str) -> None:
+    if not mark.exists() or mark.read_text(encoding="utf-8") != marker(what, role, path.read_bytes()):
+        raise SystemExit(f"{path} is not the file that was written here: it was changed, or made for something else (commit, data, setting, cadence, gate, tolerance or role)")
+
+
+def kept(path: Path, what: dict, role: str, make) -> pd.DataFrame:
+    """The table of `path`, made if it is not there. Always read back from the file, so a session that goes on sees the same
+    digits. One that is not as it was written, for this `what` and this `role`, is refused."""
     mark = path.with_suffix(".sha256")
-    made_for(path, what)
     if not path.exists():
         text = make().to_csv(index=False)
-        write(mark, hashlib.sha256(text.encode()).hexdigest())
+        write(mark, marker(what, role, text.encode()))
         write(path, text)
-    content = path.read_bytes()
-    if not mark.exists() or mark.read_text(encoding="utf-8") != hashlib.sha256(content).hexdigest():
-        raise SystemExit(f"{path} is not the file that was written: delete it, so that it is made again")
-    return pd.read_csv(io.BytesIO(content), float_precision="round_trip")
+    check_marker(path, mark, what, role)
+    return pd.read_csv(io.BytesIO(path.read_bytes()), float_precision="round_trip")
 
 
-def rolled(out: Path, name: str, spec: dict, period: dict, refit_days: int, frame: pd.DataFrame, model: str) -> None:
-    try:
-        nightly.forecast(out, name, spec, [(period["start"], period["end"], refit_days)], frame, NO_GAPS)
-    except Exception as problem:
-        raise SystemExit(f"The model {model} cannot be run for {name}: {problem}. The study stops here") from problem
+def rolled(out: Path, name: str, what: dict, model: str, *args) -> pd.DataFrame:
+    """nightly.forecast(out, name, *args), whose file also gets the marker of this review. A file without one was left by a
+    session that stopped in between: it is made again."""
+    path = out / "forecasts" / f"{name}.csv"
+    mark = path.with_suffix(".marker")
+    if path.exists() and not mark.exists():
+        path.unlink()
+    if not path.exists():
+        try:
+            nightly.forecast(out, name, *args)
+        except ValueError as problem:
+            raise SystemExit(f"The model {model} cannot be run for {name}: {problem}. The study stops here") from problem
+        except Exception as problem:  # the machine or a library: the traceback says for which model
+            problem.add_note(f"while the model {model} was run for {name}")
+            raise
+        write(mark, marker(what, "forecasts", path.read_bytes()))
+    check_marker(path, mark, what, "forecasts")
+    return nightly.forecast(out, name, *args)
 
 
 def forecasts(w: Work, wanted: list[tuple[int, str, int, str]], end: dict | None = None) -> dict[tuple, pd.DataFrame]:
@@ -253,10 +266,11 @@ def forecasts(w: Work, wanted: list[tuple[int, str, int, str]], end: dict | None
         if part == "period" and end:
             period["end"] = end.get(year, period["end"])
         name = f"{year}-{model}-every{cadence}-{part}" + ("" if period["end"] == year_rules(i.review, year)[part]["end"] else f"-to-{period['end']}")
-        jobs[year, model, cadence, part] = (w.out, name, i.specs[model], period, study.effective_refit_days(cadence, period["start"], period["end"]), i.frame, model)
-        made_for(w.out / "forecasts" / f"{name}.csv", {"study": w.study, "year": year, "model": model, "cadence_days": cadence, "part_of_year": part, "period": period})
-    w.run(rolled, [j for j in jobs.values() if not (w.out / "forecasts" / f"{j[1]}.csv").exists()])
-    made = {k: nightly.forecast(out, name, spec, [(p["start"], p["end"], n)], frame, NO_GAPS) for k, (out, name, spec, p, n, frame, _) in jobs.items()}
+        what = {"study": w.study, "year": year, "model": model, "cadence_days": cadence, "part_of_year": part, "period": period}
+        refits = [(period["start"], period["end"], study.effective_refit_days(cadence, period["start"], period["end"]))]
+        jobs[year, model, cadence, part] = (w.out, name, what, model, i.specs[model], refits, i.frame, NO_GAPS)
+    w.run(rolled, [j for j in jobs.values() if not (w.out / "forecasts" / f"{j[1]}.marker").exists()])
+    made = {k: rolled(*j) for k, j in jobs.items()}
     for (year, model, cadence, part), f in made.items():
         w.book.replayed(f"{model} · every {cadence} days · {part} {year}", "forecasts", {"model": model, "cadence_days": cadence, "part_of_year": part, "year": year, "from": str(f.index[0].date()), "to": str(f.index[-1].date()), "spec": json.dumps(i.specs[model])},
                         study.score(f, i.q), {"forecasts.csv": f.to_csv(index_label="date")})
@@ -384,7 +398,7 @@ def origin_trials(i: Inputs, year: int, T: pd.Timestamp, cadence: int, damaged: 
 
 def origin_file(out: Path, i: Inputs, study_: dict, year: int, T: pd.Timestamp, cadence: int, damaged: bool) -> pd.DataFrame:
     what = {"study": study_, "year": year, "origin": str(T.date()), "cadence_days": cadence, "damaged": damaged}
-    return kept(out / "origins" / f"{T.date()}.csv", what, lambda: origin_trials(i, year, T, cadence, damaged))
+    return kept(out / "origins" / f"{T.date()}.csv", what, "origin", lambda: origin_trials(i, year, T, cadence, damaged))
 
 
 def gated_calendar(spec: dict, frame: pd.DataFrame, warm: pd.DataFrame, period: dict, cadence: int, gate: str, tolerance: dict, window_days: int, q: list) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -442,7 +456,7 @@ def gated_file(out: Path, i: Inputs, study_: dict, model: str, year: int, cadenc
             made["period"] = f.rename_axis("date").reset_index()
         return made[what]
 
-    f, decided = (kept(name.with_name(f"{name.name}-{what}.csv"), what_for, lambda what=what: make(what)) for what in ("period", "decisions"))
+    f, decided = (kept(name.with_name(f"{name.name}-{what}.csv"), what_for, what, lambda what=what: make(what)) for what in ("period", "decisions"))
     f = f.assign(date=pd.to_datetime(f["date"])).set_index("date")
     f.columns = [float(c) if c != "y_true" else c for c in f.columns]
     return f, decided
@@ -789,7 +803,13 @@ def fault_values(s: dict, chosen: dict, names) -> dict:
     return {**s, **{k: chosen[k] for k in ("starting_model", "cadence_days", "alert_level")}, "policies": {k: RUNGS[k] for k in names}, "comparisons": []}
 
 
-def fault_part(home: Path, s: dict, identity: dict, day_of_month: int, own_process: bool = True) -> None:
+def fault_part(home: Path, *args, **options) -> None:
+    """In a process of its own, which can live on for a while when its session is stopped: so it holds the folder itself."""
+    with only_session(home):
+        run_faults(home, *args, **options)
+
+
+def run_faults(home: Path, s: dict, identity: dict, day_of_month: int, own_process: bool = True) -> None:
     """S0, S1 and S2 through the real nightly loop, held against the replay; then the five data faults and the outage for S0
     and S1, with the machinery and the tables of tools/run_fault_study.py. Runs in a process of its own: MLflow goes by the
     address that was set last."""
@@ -801,7 +821,7 @@ def fault_part(home: Path, s: dict, identity: dict, day_of_month: int, own_proce
     frame, missing = nightly.make_frame(s)
     start, first, last = s["starting_model"], nightly.warm_up_start(s), pd.Timestamp(s["end"])
     never = study.effective_refit_days(0, s["start"], s["end"])
-    fixed = nightly.forecast(home, f"{start}-once", s["specs"][start], [(first, pd.Timestamp(s["start"]) - ONE_DAY, never), (s["start"], last, never)], frame, missing)
+    fixed = rolled(home, f"{start}-once", {"study": identity, "values": s, "model": start}, start, s["specs"][start], [(first, pd.Timestamp(s["start"]) - ONE_DAY, never), (s["start"], last, never)], frame, missing)
     apart = []
     for name, kind in s["policies"].items():
         loop, events = loops[name]
@@ -980,6 +1000,9 @@ class ReviewBook(thresholds.ThresholdBook):
         book.year = year
         return book
 
+    def _key(self, *what) -> str:
+        return super()._key(self.identity["commit"], self.identity["data_dvc_md5"], *what)
+
     def replayed(self, name: str, test: str, settings: dict, metrics: dict, files: dict) -> str:
         """The settings alone do not tell two years or two tests apart, and one key has one run."""
         return super().replayed(name, test, {**settings, "test": test, **({} if self.year is None else {"year": self.year})}, metrics, files)
@@ -989,8 +1012,8 @@ class ReviewBook(thresholds.ThresholdBook):
 
 
 def plain(value):
-    """Without the types of numpy, for YAML."""
-    return yaml.safe_load(json.dumps(value, ensure_ascii=False, default=lambda v: v.item() if hasattr(v, "item") else str(v)))
+    """Without the types of numpy, for YAML. Read back as JSON: YAML would take 1e-05 for a text."""
+    return json.loads(json.dumps(value, ensure_ascii=False, default=lambda v: v.item() if hasattr(v, "item") else str(v)))
 
 
 def decide(w: Work, home: Path, name: str, table: pd.DataFrame, result: dict) -> None:
@@ -1008,30 +1031,34 @@ def before(part: str) -> tuple:
     return () if part == KNOWN else PARTS[: PARTS.index(part)]
 
 
-def sealed_result(out: Path, part: str, study_: dict) -> dict:
-    """The result of a finished part. Refused if a file of it changed, if another commit, data, settings or code made it, or if
-    it was not made from the results of every earlier part that are here."""
-    home = out / part
+def sealed_result(w: Work, part: str) -> dict:
+    """The result of a finished part. Refused if a file of it changed, if another commit, data, settings or code made it, if it
+    is another part or was sealed for another folder, or if it was not made from every earlier result that is here."""
+    home = w.out / part
     if problem := nightly.broken_seal(home):
-        raise SystemExit(f"Part {part} in {out} is not finished, or not as it was when it finished ({problem}): run --part {part} first")
+        raise SystemExit(f"Part {part} in {w.out} is not finished, or not as it was when it finished ({problem}): run --part {part} first")
     result = read(home / "result.yaml")
-    if result.get("study") != study_:
-        raise SystemExit(f"Part {part} in {out} was made by another commit, data, code or setting: it is not used")
+    if result["part"] != part:
+        raise SystemExit(f"{home} is part {result['part']}, not part {part}: it is not used")
+    if result["study"] != w.study:
+        raise SystemExit(f"Part {part} in {w.out} was made by another commit, data, code or setting: it is not used")
+    if result["start"] != w.start:
+        raise SystemExit(f"Part {part} in {w.out} was sealed for another folder or another start ({result['start']}): begin in a new, empty folder")
     for earlier in before(part):
         if earlier not in result["made_from"]:
-            raise SystemExit(f"Part {part} in {out} does not say which part {earlier} it was made from")
-        if nightly.seal_digest(out / earlier) != result["made_from"][earlier]:
-            raise SystemExit(f"Part {part} was made from another result of part {earlier} than the one in {out}")
+            raise SystemExit(f"Part {part} in {w.out} does not say which part {earlier} it was made from")
+        if nightly.seal_digest(w.out / earlier) != result["made_from"][earlier]:
+            raise SystemExit(f"Part {part} was made from another result of part {earlier} than the one in {w.out}")
     return result
 
 
 def run_part(w: Work, part: str, reference: Path | None = None) -> dict:
     """One part after the parts before it. A finished one is only read."""
     home = w.out / part
-    earlier = {p: sealed_result(w.out, p, w.study) for p in before(part)}
+    earlier = {p: sealed_result(w, p) for p in before(part)}
     if (home / nightly.SEAL).exists():
         print(f"Part {part} is finished. Nothing was run.")
-        return sealed_result(w.out, part, w.study)
+        return sealed_result(w, part)
     home.mkdir(parents=True, exist_ok=True)
     source = plain({"study": w.study, "made_from": {p: nightly.seal_digest(w.out / p) for p in earlier}})
     if any(p.name != "source.yaml.part" for p in home.iterdir()) and (not (home / "source.yaml").exists() or read(home / "source.yaml") != source):
@@ -1044,10 +1071,29 @@ def run_part(w: Work, part: str, reference: Path | None = None) -> dict:
     return result
 
 
+@contextlib.contextmanager
+def only_session(folder: Path):
+    """Nobody else works in the folder meanwhile. The lock ends with the process, however it ends."""
+    folder.mkdir(parents=True, exist_ok=True)
+    handle = os.open(folder, os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit(f"Another session is at work in {folder}: wait until it ends. Nothing was run") from None
+        try:
+            yield
+        finally:
+            with contextlib.suppress(OSError):  # it is only removed when nothing was begun in it
+                folder.rmdir()
+    finally:
+        os.close(handle)
+
+
 def begin(out: Path, what: dict, part: str, reason: str | None) -> dict:
     """Claim the folder and write this start to the ledger. Going on in a folder needs no reason, if all that was finished in it
     is still there; another folder after the first does. `known` repeats what is known, so it is noted and nothing more.
-    Returns the reason the folder was begun with, and the folders that were begun before it."""
+    Returns the folder, the reason it was begun with, and the folders that were begun before it."""
     with nightly.the_ledger() as (lines, add):
         mine = [r for r in lines if r["study"] == KIND and r["part"] != KNOWN]
         begun = max((n for n, r in enumerate(mine) if r["event"] == "start" and r["folder"] == str(out) and not r["going_on"]), default=None)
@@ -1061,7 +1107,7 @@ def begin(out: Path, what: dict, part: str, reason: str | None) -> dict:
         nightly.claim(out, what)
         add(event="start", study=KIND, year=None, part=part, folder=str(out), going_on=going_on, reason=reason, **{k: v for k, v in what.items() if k == "commit" or k.startswith("data_")},
             python=platform.python_version(), packages={d.metadata["Name"].lower(): d.version for d in sorted(distributions(), key=lambda d: d.metadata["Name"].lower())})
-    return {"reason": here[0]["reason"] if going_on else reason, "earlier_folders": earlier}
+    return {"folder": str(out), "reason": here[0]["reason"] if going_on else None if part == KNOWN else reason, "earlier_folders": earlier}
 
 
 def finished(out: Path, part: str) -> None:
@@ -1070,6 +1116,14 @@ def finished(out: Path, part: str) -> None:
     with nightly.the_ledger() as (lines, add):
         if not any(line.items() <= r.items() for r in lines):
             add(event="progress", study=KIND, year=None, **line)
+
+
+def register(w: Work, part: str) -> None:
+    """The seals of this part and of those before it that the ledger does not have yet, each checked first."""
+    for p in (*before(part), part):
+        if part != KNOWN and (w.out / p / nightly.SEAL).exists():
+            sealed_result(w, p)
+            finished(w.out, p)
 
 
 def tracking(uri: str | None, out: Path, experiment: str) -> str:
@@ -1083,6 +1137,25 @@ def tracking(uri: str | None, out: Path, experiment: str) -> str:
     if mlflow.get_experiment_by_name(experiment) is None:
         mlflow.create_experiment(experiment, artifact_location=None if uri.startswith("http") else (out / "mlflow-artifacts").as_uri())
     return uri
+
+
+def carry_out(args, review: dict, out: Path) -> None:
+    commit = nightly.check_commit(read(nightly.CONFIG), review["known"]["year"])
+    data = {"commit": commit, **study.data_version()}
+    inputs, loop = load_inputs(review, data)
+    started = begin(out, plain({**data, "review": review, "values": loop}), args.part, args.reason)
+    holidays, code = study.file_hash(study.HOLIDAYS), [*basis.STUDY_CODE, Path(nightly.__file__).resolve(), Path(__file__).resolve()]
+    identity = {**data, "code_sha256": study.code_version(), "settings_sha256": study.file_hash(study.CONFIG), "holidays_sha256": holidays, "features": {**inputs.cfg["features"], "holidays": holidays},
+                "review_settings_sha256": study.file_hash(CONFIG), "policy_sha256": thresholds.policy_version(code)}
+    uri = tracking(args.tracking_uri, out, review["experiment"])
+    book = ReviewBook(uri, review["experiment"], identity, inputs.cfg, inputs.frame)
+    book.rules = {"review": review}
+    w = Work(out, inputs, book, args.workers)
+    w.loop, w.identity, w.study, w.start = loop, data, plain(identity), started
+    register(w, args.part)
+    result = run_part(w, args.part, args.reference)
+    register(w, args.part)
+    print(yaml.safe_dump(result, sort_keys=False, allow_unicode=True))
 
 
 def main():
@@ -1099,22 +1172,8 @@ def main():
     review, out = read(CONFIG), args.output.resolve()
     if args.reference and out.is_relative_to(args.reference.resolve()):
         raise SystemExit("The reference is only read: give another output")
-    commit = nightly.check_commit(read(nightly.CONFIG), review["known"]["year"])
-    data = {"commit": commit, **study.data_version()}
-    inputs, loop = load_inputs(review, data)
-    started = begin(out, plain({**data, "review": review, "values": loop}), args.part, args.reason)
-    holidays, code = study.file_hash(study.HOLIDAYS), [*basis.STUDY_CODE, Path(nightly.__file__).resolve(), Path(__file__).resolve()]
-    identity = {**data, "code_sha256": study.code_version(), "settings_sha256": study.file_hash(study.CONFIG), "holidays_sha256": holidays, "features": {**inputs.cfg["features"], "holidays": holidays},
-                "review_settings_sha256": study.file_hash(CONFIG), "policy_sha256": thresholds.policy_version(code)}
-    uri = tracking(args.tracking_uri, out, review["experiment"])
-    book = ReviewBook(uri, review["experiment"], identity, inputs.cfg, inputs.frame)
-    book.rules = {"review": review}
-    w = Work(out, inputs, book, args.workers)
-    w.loop, w.identity, w.study, w.start = loop, data, plain(identity), started
-    result = run_part(w, args.part, args.reference)
-    if args.part != KNOWN:
-        finished(out, args.part)
-    print(yaml.safe_dump(result, sort_keys=False, allow_unicode=True))
+    with only_session(out):
+        carry_out(args, review, out)
 
 
 if __name__ == "__main__":
