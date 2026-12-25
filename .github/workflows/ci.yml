@@ -94,12 +94,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [evidence, nightly, demo, rest]
+        group: [evidence, nightly, demo, infra, rest]
     env:
       # The slowest files run in their own groups. `rest` is EVERY other file, so a new test file always runs.
       evidence: tests/test_verification_evidence.py
       nightly: tests/test_bundle.py tests/test_controls.py tests/test_daily.py
       demo: tests/test_demo_controls.py tests/test_demo_script.py tests/test_evaluate_production.py tests/test_extra_2018.py
+      infra: tests/test_aws_ecs.py tests/test_aws_replay.py tests/test_aws_verify.py # the only group with Terraform
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -115,11 +116,25 @@ jobs:
           pip install --require-hashes --no-deps -r requirements.lock.txt
           pip install --no-deps -e .
           pip check
+      # The runner has no Terraform. The checksum is the one HashiCorp publishes in terraform_<version>_SHA256SUMS; change both
+      # together. Without this step the infrastructure tests fail, because tests/conftest.py accepts no skip on GitHub Actions.
+      - name: Install Terraform (official release, pinned)
+        if: matrix.group == 'infra'
+        env:
+          VERSION: 1.17.3
+          SHA256: c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
+        run: |
+          zip="$RUNNER_TEMP/terraform.zip"
+          curl -fsSL --retry 3 -o "$zip" "https://releases.hashicorp.com/terraform/$VERSION/terraform_${VERSION}_linux_amd64.zip"
+          echo "$SHA256  $zip" | sha256sum --check --strict -
+          unzip -q "$zip" terraform -d "$RUNNER_TEMP/terraform-bin"
+          echo "$RUNNER_TEMP/terraform-bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/terraform-bin/terraform" version
       - name: Unit + integration test (dữ liệu giả)
         env:
           GROUP: ${{ matrix.group }}
         run: |
-          read -ra slow <<< "$evidence $nightly $demo"
+          read -ra slow <<< "$evidence $nightly $demo $infra"
           if [[ "$GROUP" == rest ]]; then
             files=(tests "${slow[@]/#/--ignore=}")
           else

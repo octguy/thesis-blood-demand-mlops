@@ -4,6 +4,9 @@ import json
 import os
 import re
 import subprocess
+import sys
+import zipfile
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -513,3 +516,47 @@ def test_every_test_group_exists():
     assert set(groups) == {*job["env"], "rest"}
     for files in job["env"].values():
         assert all((ROOT / f).is_file() for f in files.split())
+    run = next(s["run"] for s in job["steps"] if "pytest" in s.get("run", ""))
+    assert set(re.search(r'<<< "(.*)"', run)[1].split()) == {f"${name}" for name in job["env"]}  # `rest` leaves out every other group
+
+
+@pytest.mark.parametrize("on_ci", [True, False])
+def test_infrastructure_tests_cannot_be_skipped_on_ci(tmp_path, on_ci):
+    """Without the tools: skipped on a laptop, red on GitHub Actions."""
+    env = {**os.environ, "PATH": str(tmp_path), "GITHUB_ACTIONS": "true" if on_ci else "", "PYTHONDONTWRITEBYTECODE": "1"}
+    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_aws_ecs.py", "-k", "without_grafana"],
+                       cwd=ROOT, env=env, capture_output=True, text=True)
+    assert (r.returncode == 1) is on_ci, r.stdout
+    assert ("skipped on CI" in r.stdout) is on_ci and (" skipped" in r.stdout.splitlines()[-1]) is not on_ci, r.stdout
+
+
+def test_every_infrastructure_test_runs_in_the_group_with_terraform():
+    job = _load("ci.yml")[0]["jobs"]["test"]
+    assert set(job["env"]["infra"].split()) == {f"tests/{f.name}" for f in (ROOT / "tests").glob("test_aws_*.py")}
+    install = next(s for s in job["steps"] if "Terraform" in s.get("name", ""))
+    assert install["if"] == "matrix.group == 'infra'" and "continue-on-error" not in install
+    needs = {f.name for f in (ROOT / "tests").glob("test_*.py") if re.search(r"""\[\s*["']terraform["']""", f.read_text(encoding="utf-8"))}
+    assert needs and all(n.startswith("test_aws_") for n in needs)
+
+
+@pytest.mark.parametrize("genuine", [True, False])
+def test_terraform_is_installed_only_with_the_pinned_checksum(tmp_path, genuine):
+    """Runs the real step with a stand-in for the download."""
+    install = next(s for s in _load("ci.yml")[0]["jobs"]["test"]["steps"] if "Terraform" in s.get("name", ""))
+    file = tmp_path / "download.zip"
+    with zipfile.ZipFile(file, "w") as z:
+        entry = zipfile.ZipInfo("terraform")
+        entry.external_attr = 0o755 << 16
+        z.writestr(entry, "#!/bin/sh\necho stand-in\n")
+    (tmp_path / "bin").mkdir()
+    curl = tmp_path / "bin/curl"
+    curl.write_text(f'#!/bin/sh\nfor url; do :; done\necho "$url" >"{tmp_path}/url"\nwhile [ "$1" != -o ]; do shift; done\ncp "{file}" "$2"\n')
+    curl.chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "RUNNER_TEMP": str(tmp_path), "GITHUB_PATH": str(tmp_path / "path"), **install["env"]}
+    if genuine:
+        env["SHA256"] = sha256(file.read_bytes()).hexdigest()
+    r = subprocess.run(["bash", "-eo", "pipefail", "-c", install["run"]], env=env, capture_output=True, text=True)
+    assert (r.returncode == 0) is genuine, r.stderr
+    assert (tmp_path / "path").exists() is (tmp_path / "terraform-bin").exists() is genuine
+    version = install["env"]["VERSION"]
+    assert (tmp_path / "url").read_text().strip() == f"https://releases.hashicorp.com/terraform/{version}/terraform_{version}_linux_amd64.zip"
