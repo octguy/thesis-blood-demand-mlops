@@ -95,12 +95,29 @@ def test_the_check_of_the_range_before_and_after_the_adjustment():
 
 def test_the_same_forecast_every_day_is_no_difference_and_not_an_unsure_one():
     rng = np.random.default_rng(3)
-    loss = pd.Series(rng.uniform(1, 5, 120), DAYS)
-    assert usage.told(loss, loss.copy(), S["bootstrap"])["verdict"] == "không có khác biệt nào xảy ra"
-    assert usage.told(loss, loss * (1 + 1e-15), S["bootstrap"])["verdict"] == "không có khác biệt nào xảy ra"  # only rounding
-    other = loss.copy()
-    other.iloc[50] += 1e-3
-    assert usage.told(loss, other, S["bootstrap"])["verdict"] == "not told apart"
+    f = shown(100, y=pd.Series(100 + rng.normal(0, 5, 120), DAYS))
+
+    def verdicts(g):
+        return set(usage.against_references({"B": {"raw": g, "served": g}}, {"ARIMA": f}, S)["verdict"])
+
+    assert verdicts(f.copy()) == {"không có khác biệt nào xảy ra"}
+    assert verdicts(f.assign(**{}).mul({0.1: 1 + 1e-15, 0.5: 1, 0.9: 1, "y_true": 1})) == {"không có khác biệt nào xảy ra"}  # only rounding
+    other = f.copy()
+    other.loc[DAYS[50], 0.9] += 1e-3
+    assert verdicts(other) == {"not told apart"}
+
+
+def test_an_equal_loss_of_another_forecast_is_not_no_difference():
+    """5 below and 5 above the demand cost the same, and are not the same forecast."""
+    y = pd.Series(100.0, DAYS)
+    low, high = (shown(95, below=15.0, above=25.0, y=y), shown(105, below=25.0, above=15.0, y=y))
+    assert low[Q].iloc[0].tolist() == [80, 95, 120] and high[Q].iloc[0].tolist() == [80, 105, 120]
+    table = usage.against_references({"B": {"raw": low, "served": low}}, {"ARIMA": high}, S)
+    assert table["gain"].abs().max() < 1e-12 and set(table["verdict"]) == {"not told apart"}
+    user = usage.hospital({"B": low}, pd.Series(105.0, DAYS), high, S).iloc[0]
+    assert (user["mae_verdict"], user["upper_verdict"]) == ("not told apart", "not told apart")
+    refits = usage.old_and_new({"B": [(DAYS[0], DAYS[-1], "m")]}, {"m": low}, {"m": high}, S, [])
+    assert refits["verdict"].tolist() == ["not told apart"]
 
 
 # --- change 50 ------------------------------------------------------------------------------------------------------

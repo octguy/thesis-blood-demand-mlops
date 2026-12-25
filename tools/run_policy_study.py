@@ -600,12 +600,13 @@ def policies_of(s: dict) -> tuple[str, str, str]:
     return tuple(next(name for name, kind in s["policies"].items() if kind == wanted) for wanted in ("once", "scheduled", "pool"))
 
 
-def comparison(losses: dict, name: str, reference: str, s: dict) -> dict:
-    """Positive: `name` has the lower pinball."""
-    return {"policy": name, "against": reference, "block_days": s["bootstrap"]["block_days"], **usage.told(losses[reference], losses[name], s["bootstrap"])}
+def comparison(served: dict[str, pd.DataFrame], name: str, reference: str, s: dict) -> dict:
+    """`served`: the served quantiles of the scored days. Positive: `name` has the lower pinball."""
+    q, mine, theirs = s["quantiles"], served[name], served[reference]
+    return {"policy": name, "against": reference, "block_days": s["bootstrap"]["block_days"], **usage.told(study.daily_loss(theirs, q), study.daily_loss(mine, q), s["bootstrap"], usage.same_forecast(theirs[q], mine[q]))}
 
 
-def interval_adjustment(out: Path, s: dict, loops: dict, losses: dict, gaps) -> pd.DataFrame:
+def interval_adjustment(out: Path, s: dict, loops: dict, served: dict, gaps) -> pd.DataFrame:
     """Protocol, change 45: the stored forecasts of A with the interval step of B, as `policy.replay` makes it from the
     warm-up on. The same path must first give the interval that B served from the forecasts of the model B uses."""
     (a, b, _), q, start = policies_of(s), s["quantiles"], s["starting_model"]
@@ -620,8 +621,7 @@ def interval_adjustment(out: Path, s: dict, loops: dict, losses: dict, gaps) -> 
         raise SystemExit(f"The interval step does not give the interval that policy {b} served (largest difference {apart}), so it says nothing about {a}")
     name, table = f"{a}, {INTERVAL_OF} {b}", adjusted(f"{start}-once").assign(y_true=loops[a][0]["y_true"])
     shown = views(table, q)["served"]
-    found = {**losses, name: study.daily_loss(shown, q)}
-    return pd.DataFrame([{**comparison(found, name, reference, s), **study.score(shown, q), f"check_on_{b}": apart} for reference in (a, b)])
+    return pd.DataFrame([{**comparison({**served, name: shown}, name, reference, s), **study.score(shown, q), f"check_on_{b}": apart} for reference in (a, b)])
 
 
 def recommendation(compared: pd.DataFrame, s: dict) -> pd.DataFrame:
@@ -665,13 +665,13 @@ def secondary(out: Path, s: dict, loops: dict, average: pd.DataFrame, gaps, cale
 
 
 def tables_of(out: Path, s: dict, loops: dict, replays: dict, average: pd.DataFrame, gaps, calendar: dict) -> dict:
-    q, daily, metrics, monthly, losses, logs = s["quantiles"], [], [], [], {}, []
+    q, daily, metrics, monthly, served, logs = s["quantiles"], [], [], [], {}, []
     shown = average[q].set_axis(policy.RAW, axis=1).join(average[q].set_axis(policy.SERVED, axis=1))
     tables = {name: table for name, (table, _) in loops.items()}
     tables[AVERAGE] = shown.assign(model="ma7", model_version="", alert_open=False, y_true=average["y_true"].where(~average.index.isin(gaps)))
     for name, table in tables.items():
         view = views(table, q)
-        losses[name] = study.daily_loss(view["served"], q)
+        served[name] = view["served"]
         raw = study.score(view["raw"], q)
         row = {"policy": name, **study.score(view["served"], q), "raw_pinball": raw["pinball"], "raw_coverage_80": raw["coverage_80"]}
         if name in loops:
@@ -685,14 +685,14 @@ def tables_of(out: Path, s: dict, loops: dict, replays: dict, average: pd.DataFr
             row |= {"confirmations": confirmations_of_a(s) if once else len(asked), "reruns_of_real_days": 0 if once else asked.nunique()}
             row |= {"alerts": int((opened & ~opened.shift(fill_value=False)).sum()), "alert_days": int(opened.sum()), **{column: int(count.get(e, 0)) for column, e in COUNTS.items()}, **cost(events), "abandoned_versions": events.attrs["abandoned_versions"]}
         metrics.append(row)
-        daily.append(table.assign(policy=name, pinball=losses[name], raw_pinball=study.daily_loss(view["raw"], q), error=table["served_median"] - table["y_true"],
+        daily.append(table.assign(policy=name, pinball=study.daily_loss(view["served"], q), raw_pinball=study.daily_loss(view["raw"], q), error=table["served_median"] - table["y_true"],
                                   covered=table["y_true"].between(table["served_lower"], table["served_upper"]).where(table["y_true"].notna()),
                                   above=(table["y_true"] > table["served_upper"]).where(table["y_true"].notna())))
         monthly += [{"policy": name, "month": str(m), **study.score(part, q)} for m, part in view["served"].groupby(view["served"].index.to_period("M"))]
-    compared = pd.DataFrame([comparison(losses, name, reference, s) for name, reference in s["comparisons"]])
+    compared = pd.DataFrame([comparison(served, name, reference, s) for name, reference in s["comparisons"]])
     results = {"daily_scores": pd.concat(daily).reset_index().set_index("policy").reset_index(), "metrics": pd.DataFrame(metrics), "monthly": pd.DataFrame(monthly),
                "events": pd.concat(logs), "comparisons": compared, "recommendation": recommendation(compared, s),
-               "interval_adjustment": interval_adjustment(out, s, loops, losses, gaps),
+               "interval_adjustment": interval_adjustment(out, s, loops, served, gaps),
                # What the replay decided, for the fault study to hold the stores against (`nights_log` there).
                "replay_events": pd.DataFrame([{"policy": name, "date": e["date"].date(), "event": e["event"], "candidate": e.get("candidate")} for name, (_, events) in replays.items() for e in events],
                                              columns=["policy", "date", "event", "candidate"]),

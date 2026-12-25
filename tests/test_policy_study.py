@@ -171,6 +171,14 @@ def test_git_check_sees_every_tracked_file_and_new_code_only(monkeypatch, tmp_pa
     assert tool.check_commit(PLAN, 2018)
 
 
+def test_two_policies_with_equal_losses_and_other_forecasts_are_not_called_the_same():
+    days, q = pd.date_range("2018-01-01", periods=40), [0.1, 0.5, 0.9]
+    served = {name: pd.DataFrame({0.1: 80.0, 0.5: mid, 0.9: 120.0, "y_true": 100.0}, index=days) for name, mid in (("A", 95.0), ("B", 105.0), ("C", 105.0))}
+    s = {"quantiles": q, "bootstrap": {"block_days": 3, "sensitivity_block_days": [2], "draws": 20, "seed": 1, "confidence_percent": 95}}
+    assert tool.comparison(served, "B", "A", s)["verdict"] == "not told apart"
+    assert tool.comparison(served, "C", "B", s)["verdict"] == "không có khác biệt nào xảy ra"
+
+
 def test_a_folder_belongs_to_one_study(tmp_path):
     tool.claim(tmp_path / "o", {"commit": "a"})
     before = tool.digests(tmp_path / "o")
@@ -431,10 +439,10 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
         assert adjusted.loc[reference, "gain"] == pytest.approx(metrics.loc[reference, "pinball"] - adjusted.loc[reference, "pinball"])
     assert (adjusted["mean_width"] != metrics.loc["A", "mean_width"]).all()
     loops, gaps = {p: tool.loop_results(out / "runs" / p / "ops.yaml") for p in "ABC"}, [day(3)]
-    losses = {p: study.daily_loss(tool.views(loops[p][0].assign(y_true=daily.loc[p, "y_true"]), s["quantiles"])["served"], s["quantiles"]) for p in "AB"}
+    served = {p: tool.views(loops[p][0].assign(y_true=daily.loc[p, "y_true"]), s["quantiles"])["served"] for p in "AB"}
     other = {**loops, "B": (loops["B"][0].assign(served_upper=lambda t: t["served_upper"] + 1e-6), loops["B"][1])}
     with pytest.raises(SystemExit, match="does not give the interval that policy B served"):
-        tool.interval_adjustment(out, s, other, losses, gaps)
+        tool.interval_adjustment(out, s, other, served, gaps)
     assert len(results["recommendation"]) == 1
 
     switch = {"event": "switch", "date": day(14), "candidate": "last", "active": "weekly"}
