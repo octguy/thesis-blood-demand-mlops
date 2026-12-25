@@ -149,6 +149,7 @@ Giảm tiếp: chỉ khi `docker stats` cho thấy đủ RAM thì mới thử `c
 
 ## 1. Chuẩn bị
 
+- Danh sách image, phiên bản và phần mềm còn thiếu: [KIEM-KE-IMAGE.md](KIEM-KE-IMAGE.md).
 - Commit cần triển khai đã nằm trên `main` và CI đã phát hành **cả hai** image. Image Grafana chỉ có sau khi nhánh `ci/harden-pipeline` vào `main`; lấy digest trong artifact `release-<sha>` của lượt chạy đó.
 - Lấy đúng commit đó về máy: Terraform đọc cấu hình trong `configs/public/` của thư mục đang đứng.
 
