@@ -233,6 +233,13 @@ def sync_run_outcomes(ctx: Context, versions) -> None:
                     replay_champion_pinball=np.mean([r["score"] for r in on_time]),
                     replay_champion_coverage=np.mean([r["covered"] if r["served_covered"] is None else r["served_covered"] for r in on_time]))
 
+        elif ctx.store.query("SELECT 1 FROM forecasts WHERE role = 'champion' AND model_version = ? AND target_date < ? LIMIT 1",
+                             (version, state["last_run_day"])):
+            # Its days have passed and none has a value (any more). MLflow keeps the averages sent earlier: a count of 0
+            # says that they no longer hold.
+            metrics.update(replay_champion_days=0, replay_champion_mae_days=0)
+            for tag in {"replay_champion_start", "replay_champion_end"} & set(client.get_run(run_id).data.tags):
+                client.delete_tag(run_id, tag)
         elif version == state["champion"]:
             # The seed run can have observations from a previous replay. Retain their dates.
             metrics["replay_champion_days"] = 0

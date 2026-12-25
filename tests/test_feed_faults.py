@@ -252,7 +252,9 @@ def test_after_the_only_scored_day_is_withdrawn_no_error_and_no_last_day_is_give
     monkeypatch.setattr(mlflow.MlflowClient, "log_batch", lambda self, run_id, metrics=(), *a, **kw: logged.extend(metrics) or real(self, run_id, metrics, *a, **kw))
     feed.night("2019-01-03")
     said = {m.key: m.value for m in logged if m.key.startswith("replay_champion")}
-    assert said == {"replay_champion_days": 0} and not any(math.isnan(m.value) for m in logged)
+    assert said == {"replay_champion_days": 0, "replay_champion_mae_days": 0} and not any(math.isnan(m.value) for m in logged)
+    left = [r.data for r in mlflow.search_runs(search_all_experiments=True, output_format="list") if "replay_champion_mae" in r.data.metrics]
+    assert left and all(r.metrics["replay_champion_mae_days"] == 0 and "replay_champion_end" not in r.tags for r in left)
     monkeypatch.setenv("BLOODCAST_DB", str(feed.db))
     from bloodcast.api import app
 
