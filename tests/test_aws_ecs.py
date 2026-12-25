@@ -108,7 +108,9 @@ def test_environment_differs_from_compose_only_where_intended(task, compose):
            "BLOODCAST_PERIOD_START", "BLOODCAST_PERIOD_END", "BLOODCAST_MLFLOW_DEV_URL", "BLOODCAST_PREFECT_URL", "BLOODCAST_MLFLOW_URL",
            "BLOODCAST_GRAFANA_URL", "GF_AUTH_ANONYMOUS_ENABLED",
            # Links to ports 8000 and 9090: not set here, so the page hides them, because viewers may not reach those ports.
-           "BLOODCAST_OPERATIONS_URL", "BLOODCAST_PROMETHEUS_URL"}
+           "BLOODCAST_OPERATIONS_URL", "BLOODCAST_PROMETHEUS_URL",
+           "MLFLOW_SERVER_ENABLE_JOB_EXECUTION"}  # only here is there a memory limit that its unused job processes would reach
+    assert _env(task["by_name"]["mlflow"])["MLFLOW_SERVER_ENABLE_JOB_EXECUTION"] == "false"
     # Empty, for the workbench that is not deployed, or (the password) a secret here.
     dropped = {"BLOODCAST_DB", "BLOODCAST_DOCKER_SERVER", "MLFLOW_S3_ENDPOINT_URL", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
                "AWS_DEFAULT_REGION", "GF_SECURITY_ADMIN_PASSWORD", "GF_AUTH_ANONYMOUS_ORG_ROLE"}

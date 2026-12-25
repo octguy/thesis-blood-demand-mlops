@@ -99,7 +99,8 @@ locals {
       command = ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000",
         "--backend-store-uri", "sqlite:////mlflow/mlflow.db", "--artifacts-destination", "/mlflow/artifacts",
       "--allowed-hosts", "mlflow:5000,localhost:5000,localhost:${local.ports.mlflow},127.0.0.1:${local.ports.mlflow}"]
-      env    = {}
+      # MLflow tự bật 8 tiến trình chạy việc nền cho GenAI, hệ thống không dùng. Để nguyên thì vừa bật đã chạm trần 2 GiB.
+      env    = { MLFLOW_SERVER_ENABLE_JOB_EXECUTION = "false" }
       mounts = { mlflow = ["/mlflow", false] }
       port   = 5000
       health = "http://localhost:5000/health"
