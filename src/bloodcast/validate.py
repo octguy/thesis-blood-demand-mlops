@@ -22,7 +22,9 @@ class Check:
 
 
 class DataValidationError(Exception):
-    pass
+    """`failed`: each check that failed -> the days it is about, where the check knows them."""
+
+    failed: dict[str, list] = {}
 
 
 def validate(
@@ -71,6 +73,7 @@ def validate(
     )
 
     negatives = int((d["y"] < 0).sum())
+    days_of = {"non_negative": sorted(set(d.loc[d["y"] < 0, "date"]))}
     add("non_negative", "ERROR", negatives == 0, f"{negatives} giá trị âm")
 
     dupes = int(d.duplicated(["series", "date"]).sum())
@@ -125,7 +128,9 @@ def validate(
     failed = [c for c in checks if c.level == "ERROR" and not c.passed]
     if failed:
         lines = "\n".join(f"- {c.name}: {c.detail}" for c in failed)
-        raise DataValidationError(f"Dữ liệu không đạt kiểm tra:\n{lines}")
+        error = DataValidationError(f"Dữ liệu không đạt kiểm tra:\n{lines}")
+        error.failed = {c.name: days_of.get(c.name, []) for c in failed}
+        raise error
     return checks
 
 

@@ -24,13 +24,15 @@ hashed before and after. Public Zenodo data only, from committed code only; 2019
    - The person sees the file as it is and never the right one. A day on the checklist is held against its source, so a
      wrong number is found there also when the real one is on the list too.
    - Outage: the night runs in a child process, which is killed after the model has forecast and before anything is
-     committed. The run of the next evening takes place as scheduled.
+     committed. The run of the next evening takes place as scheduled. If nothing was killed the study ends. An outage is
+     noticed only if something says so: the log of attempts, the schedule, or no forecast on the list of A.
    A check takes place in the morning (protocol, change 4), so it sees the rows up to the day before and the forecast
    that was made the evening before.
 3. How long a case is followed: until the memory equals that of the pass on the same evening, because equal memory and
    equal data make every later night equal; otherwise to the end of the year, and then it is "chưa khôi phục đến hết năm".
-   For a recovered case `recovery_days` counts to the last wrong forecast, `days_to_first_right` to the first right one.
-   They differ when a corrected number still has an effect weeks later.
+   The main recovery time, `recovery_days`, runs from the first wrong or missing forecast to the end of the last one. Beside
+   it, `days_to_first_right` runs to the first right one. They differ when a corrected number still has an effect weeks
+   later. `largest_error_after_correction` and `difference_ends_on` say how much a correction still differs, and until when.
 4. Manual work. Only actions that the fault causes are counted per case: looking when the system stops, correcting, running
    again, confirming a real day that the fault made look unusual. The routine checks of A take place with or without a
    fault. They are counted for the whole year, in a column of their own, and never added to the others.
@@ -40,10 +42,13 @@ hashed before and after. Public Zenodo data only, from committed code only; 2019
    A), outages.csv (the whole store after each killed night against the moment before it, and after catching up against the
    clean run), false_stops.csv, nights.csv (last training day of every night), restored.csv (a night made again from its
    DVC version) and criteria.csv, which says passed or failed only where the protocol says "Đạt" and gives counts where it
-   says "Báo". If a month, an outage or a night is missing or there twice, it says "incomplete" and judges nothing.
-   study.yaml holds commit, data version and every setting.
+   says "Báo". If a month, an outage or a night is missing or there twice, it says "incomplete" and judges nothing. A
+   fault that is not there is accepted only if the original data of its day cannot have it. study.yaml holds commit, data
+   version and every setting.
+7. The 15th is the main result. The files of any other day of the month say "secondary".
 
-A session that was stopped goes on where it stopped. Copies are deleted as soon as their cases are finished.
+The policy study must come from the same commit, data and settings. A session that was stopped goes on where it stopped,
+after checking that the finished cases are whole and belong to this study. Copies are deleted as soon as their cases are finished.
 """
 
 from __future__ import annotations
@@ -79,14 +84,14 @@ from bloodcast import sources
 from bloodcast.features import build_features
 from bloodcast.models import make_model
 from bloodcast.ops import policies, received
+from bloodcast.pipeline import fill_missing
 from bloodcast.validate import DataValidationError
 
 study, read = nightly.study, nightly.read
 BASIS = ROOT / "configs/public/basis_study.yaml"
-MISSING, TWICE, NEGATIVE, TEN_TIMES, ZERO = FAULTS = ("missing day", "duplicated day", "negative number", "one zero too many", "zero instead of empty")
+FAULTS, MISSING, TWICE, NEGATIVE, TEN_TIMES, ZERO = nightly.FAULTS, nightly.MISSING, nightly.TWICE, nightly.NEGATIVE, nightly.TEN_TIMES, nightly.ZERO
+CHECKS, checklist, write = nightly.CHECKS, nightly.checklist, nightly.write
 OUTAGE = "outage"
-# When policy A is checked (protocol, section 4 and change 4).
-CHECKS = {"daily": lambda day: True, "weekly": lambda day: day.day_name() == "Monday", "monthly": lambda day: day.is_month_start}
 SYSTEM = "system"  # B and C: a person looks only when the system stops
 ONE_DAY = pd.Timedelta(days=1)
 WEEK = len(sources.WEEKDAYS) * ONE_DAY
@@ -132,36 +137,6 @@ class Feed:
         return self.header + b"".join(lines)
 
 
-def checklist(content: bytes, evening: pd.Timestamp, s: dict) -> set[tuple[str, pd.Timestamp]]:
-    """What a person finds who goes through the file by the list of the protocol: days that are missing or there twice,
-    negative numbers, 0, and more than the ratio times the usual level. The file has no dates, only the day of the week,
-    so the person counts along: the same weekday twice is a day entered twice, a weekday left out is a missing day."""
-    header, *lines = content.decode("utf-8-sig").splitlines()
-    names, days, found = header.split(","), {}, set()
-    weekday, demand = [names.index(w) for w in sources.WEEKDAYS], [names.index(d) for d in ("D1", "D2")]
-    day = before = None
-    for line in lines:
-        cells = line.split(",")
-        now = next(i for i, column in enumerate(weekday) if float(cells[column]))
-        if day is None:
-            day = pd.Timestamp(s["source"]["start_date"])
-        elif now == before:
-            found.add((TWICE, day))
-            continue
-        else:
-            step = (now - before) % len(weekday)
-            found |= {(MISSING, day + n * ONE_DAY) for n in range(1, step)}
-            day += step * ONE_DAY
-        before, days[day] = now, sum(float(cells[i]) for i in demand)
-    found |= {(MISSING, d) for d in pd.date_range(day + ONE_DAY, evening)}
-    y = pd.Series(days).asfreq("D")
-    y = y.fillna(y.shift(s["fill_from_days_before"]))
-    level = y.rolling(s["features"]["level_window"], min_periods=s["features"]["level_min_periods"]).mean().shift(1)
-    for kind, hit in ((NEGATIVE, y < 0), (ZERO, y == 0), (TEN_TIMES, y > s["extreme_value_ratio"] * level)):
-        found |= {(kind, d) for d in y.index[hit] if d in days}
-    return found
-
-
 # --- policy A -------------------------------------------------------------------------------------------------------
 def traditional_setup(home: Path, s: dict, feed: Feed) -> None:
     """Before the year begins: fit the starting model once on all data up to then, and save it."""
@@ -170,7 +145,7 @@ def traditional_setup(home: Path, s: dict, feed: Feed) -> None:
     home.mkdir(parents=True, exist_ok=True)
     first = pd.Timestamp(s["start"])
     (home / "data.csv").write_bytes(feed.evening(first - ONE_DAY))
-    (home / "script.yaml").write_text(yaml.safe_dump({k: s[k] for k in ("source", "target_series", "fill_from_days_before", "features", "holidays_file")}), encoding="utf-8")
+    (home / "script.yaml").write_text(yaml.safe_dump({k: s[k] for k in ("source", "target_series", "features", "holidays_file")}), encoding="utf-8")
     frame, missing = traditional_frame(home, first)
     model = make_model(s["specs"][s["starting_model"]]).fit(frame[(frame.index < first) & ~frame.index.isin(missing)])
     (home / "model.pkl").write_bytes(pickle.dumps(FeatureModel(model, columns=list(getattr(model, "required_columns", [])))))
@@ -182,22 +157,22 @@ def traditional_frame(home: Path, tomorrow: pd.Timestamp) -> tuple[pd.DataFrame,
     y = raw.demand[raw.demand["series"] == s["target_series"]].set_index("date")["y"]
     y = y.reindex(pd.date_range(y.index[0], tomorrow - ONE_DAY, name="date"))
     missing = y.index[y.isna()]
-    y = y.fillna(y.shift(s["fill_from_days_before"]))
+    y = fill_missing(y)
     y.loc[tomorrow] = np.nan
     return build_features(y, raw.exog, {**s["features"], "holidays": read(s["holidays_file"])["holidays"]}), missing
 
 
 def traditional_night(home: Path, tomorrow: pd.Timestamp, before_writing=None) -> None:
     """The whole nightly script of policy A: read the file as it is, make the inputs of tomorrow, forecast with the saved
-    model, add one line to forecasts.csv. It knows the date from the calendar and fills a day without a number from the
-    week before, as section 1 of the protocol does for every policy. Nothing is checked and no error is caught."""
+    model, add one line to forecasts.csv. It knows the date from the calendar and fills a day without a number by the
+    rule of every policy (protocol, section 1 and change 29). Nothing is checked and no error is caught."""
     frame, _ = traditional_frame(home, tomorrow)
     model = pickle.loads((home / "model.pkl").read_bytes())
     forecast = model.predict(None, frame.loc[[tomorrow]])[0]
     if before_writing:
         before_writing()
     with open(home / "forecasts.csv", "a", encoding="utf-8") as out:
-        out.write(",".join([str(tomorrow.date()), *(repr(float(v)) for v in forecast)]) + "\n")
+        out.write(script_line(tomorrow, forecast))
 
 
 def traditional_forecast(home: Path, day: pd.Timestamp) -> list[float] | None:
@@ -370,8 +345,8 @@ def _hold_script(home: str, day: str, reached) -> None:
     traditional_night(Path(home), pd.Timestamp(day), before_writing=hold)
 
 
-def killed(target, place_: Path, day: pd.Timestamp) -> None:
-    """Start the night in a process of its own and kill it at the point where the model has forecast."""
+def killed(target, place_: Path, day: pd.Timestamp) -> signal.Signals:
+    """Start the night in a process of its own and kill it at the point where the model has forecast. Returns what ended it."""
     context = multiprocessing.get_context("spawn")
     reached = context.Event()
     child = context.Process(target=target, args=(str(place_), str(day.date()), reached))
@@ -386,45 +361,75 @@ def killed(target, place_: Path, day: pd.Timestamp) -> None:
         child.join()
     if child.exitcode != -signal.SIGKILL:
         raise RuntimeError(f"The night of {day.date()} was not killed (exit status {child.exitcode})")
+    return signal.SIGKILL
 
 
-# The two records the loop keeps of attempts that came to nothing. Everything else in the store is compared.
+def lose_the_night(target, place_: Path, day: pd.Timestamp) -> None:
+    """An outage counts only if the process was really killed (protocol, change 26)."""
+    if killed(target, place_, day) != signal.SIGKILL:
+        raise RuntimeError(f"The night of {day.date()} was not killed: there was no outage to study")
+
+
+def signs_of_a_lost_night(config: Path, night: pd.Timestamp) -> str | None:
+    """What a person can read in the store of the loop the evening after: an attempt that did not end, or a night the schedule
+    has passed and the store does not have. Nothing to read is no detection."""
+    found = []
+    if nightly.query(config, f"SELECT 1 FROM night_runs WHERE forecast_date = '{night.date()}' AND status IN ('started', 'interrupted')"):
+        found.append("night log: unfinished attempt")
+    if pd.Timestamp(nightly.store_state(config)["last_run_day"]) < night:
+        found.append("schedule: no such night")
+    return "; ".join(found) or None
+
+
+# The two records the loop keeps of attempts that came to nothing. They are counted (`attempts`), not compared. Of the
+# first one, the attempts that succeeded are compared like everything else (protocol, change 25).
 ATTEMPT_LOG, LOST_FITS = "night_runs", "abandoned_versions"
-# Clock readings, random ids and folder names (the hashed configurations hold them): two runs of the same night never share them.
-OWN = {"recorded_at", "issued_at", "trace_id", "flow_run_id", "mlflow_run_id", "run_id", "experiment_id", "at", "step_seconds", "fit_seconds", "warm_up_seconds", "config_sha256", "pipeline_config_sha256", "path", "entered_at"}
+# Clock readings, random ids and folder names (the hashed configurations hold them): two runs of the same night never share
+# the value, but where one has a value the other has one too. A link to MLflow must also lead to a run there.
+LINKS, NO_RUN = {"mlflow_run_id", "run_id"}, "a run that MLflow does not have"
+OWN = LINKS | {"recorded_at", "issued_at", "trace_id", "flow_run_id", "experiment_id", "at", "step_seconds", "fit_seconds", "warm_up_seconds", "config_sha256", "pipeline_config_sha256", "path", "entered_at"}
 VERSIONS = {"model_version", "version", "champion", "challenger", "replaced", "initial_version"}
 
 
 def store_content(config: Path, same_run: bool) -> dict[str, list[str]]:
-    """Every row of every table of the store, and what people said (entries.db), as sorted text. Left out: the log of
-    attempts. `same_run`: to be held against the same store at another moment, so nothing else is left out. Otherwise two
-    runs are compared: the fields of OWN are dropped, and a model goes by its name, training day and data, because the
+    """Every row of every table of the store, and what people said (entries.db), as sorted text. Left out: attempts
+    that did not succeed. `same_run`: to be held against the same store at another moment, so nothing else is left out.
+    Otherwise two runs are compared: of the fields of OWN only whether they are filled, and a model goes by its name, training day and data, because the
     numbers of versions also count fits of nights that were lost."""
-    def rows(path, only=None):
-        with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as con:
-            con.row_factory = sqlite3.Row
-            names = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'") if r[0] != ATTEMPT_LOG and (only is None or r[0] in only)]
-            return {name: [dict(r) for r in con.execute(f'SELECT * FROM "{name}"')] for name in names}
-
-    tables = rows(store_path(config))
+    with contextlib.closing(sqlite3.connect(f"file:{store_path(config)}?mode=ro", uri=True)) as con:
+        con.row_factory = sqlite3.Row
+        names = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+        tables = {name: [dict(r) for r in con.execute(f'SELECT * FROM "{name}"') if name != ATTEMPT_LOG or r["status"] == "ok"] for name in names}
     if (log := received.folder(store_path(config)) / "entries.db").exists():
-        tables |= rows(log, only=("entries",))  # its table `reads` is the log of attempts of the data file
+        # Its tables `reads` and `recoveries` are the log of attempts of the data file (`attempts` counts them). What a
+        # recovery changes for a later night is the first forecast that may use an entry, which is in this view.
+        with contextlib.closing(sqlite3.connect(f"file:{log}?mode=ro", uri=True)) as con:
+            con.row_factory = sqlite3.Row
+            tables["entries"] = [dict(r) for r in con.execute(f"SELECT * FROM {received.ENTRIES}")]
     if same_run:
         return {name: sorted(json.dumps(r, sort_keys=True, default=lambda v: hashlib.sha256(v).hexdigest()) for r in found) for name, found in tables.items()}
+    with contextlib.closing(sqlite3.connect(f"file:{config.parent / 'mlflow.db'}?mode=ro", uri=True)) as con:
+        in_mlflow = {r[0] for r in con.execute("SELECT run_uuid FROM runs WHERE lifecycle_stage = 'active' AND status = 'FINISHED'")}
     learned = {v: r["as_of"] for v, r in nightly.store_state(config)["runs"].items()}
     models = {r["model_version"]: "{model} {day} {data_dvc_md5}".format(day=learned[r["model_version"]], **json.loads(r["details"])) for r in tables["model_events"] if r["event"] == "train"}
+
+    def own(key, value):
+        return value if value in (None, "") else NO_RUN if key in LINKS and value not in in_mlflow else "filled"
 
     def plain(value, key=None):
         if isinstance(value, str) and value[:1] in ("{", "["):
             value = json.loads(value)
         if isinstance(value, dict):
-            return {models.get(k, k) if key == "runs" else k: plain(v, k) for k, v in value.items() if k not in OWN}
+            return {models.get(k, k) if key == "runs" else k: own(k, v) if k in OWN else plain(v, k) for k, v in value.items()}
         if isinstance(value, list):
             return [plain(v) for v in value]
         if isinstance(value, bytes):
             return hashlib.sha256(value).hexdigest()
         return models.get(value, value) if key in VERSIONS else value
 
+    for r in tables.get("entries", ()):  # as it was saved, it also says whether a night was open just then
+        del r["used_from"]
+    tables[ATTEMPT_LOG] = [{"forecast_date": r["forecast_date"], "status": r["status"]} for r in tables[ATTEMPT_LOG]]
     tables["state"] = [{"key": r["key"], "value": plain({r["key"]: json.loads(r["value"])})} for r in tables["state"] if r["key"] != LOST_FITS]
     return {name: sorted(json.dumps(plain(r), sort_keys=True, ensure_ascii=False) for r in found) for name, found in tables.items()}
 
@@ -439,15 +444,27 @@ def store_differences(mine: dict[str, list[str]], theirs: dict[str, list[str]]) 
     return "; ".join(found)
 
 
-def attempts(config: Path) -> dict[str, int]:
-    """What a killed night leaves on purpose or outside the store: its line in the log, and its fits in MLflow."""
+def lost_links(content: dict[str, list[str]]) -> str:
+    """Nights whose data version, commit or MLflow run cannot be found any more. Two stores that both lost them are equal."""
+    nights = [json.loads(r) for r in content["data_versions"]]
+    lost = {n["forecast_date"] for n in nights if not n["dvc_md5"] or not n["recipe"]["identity"].get("git_head") or n["mlflow_run_id"] in (None, "", NO_RUN)}
+    lost |= {n["forecast_date"] for n in nights if any(m["run_id"] in (None, "", NO_RUN) for m in n["recipe"]["models"].values())}
+    return f"no link to data, commit or MLflow for {sorted(lost)}" if lost else ""
+
+
+def attempts(config: Path, night: pd.Timestamp) -> dict[str, int]:
+    """What a killed night leaves on purpose or outside the store: its line in the log, its reading of the data
+    file that had to be given up, and its fits in MLflow. `night`: the one that was lost."""
     def count(sql):
         return nightly.query(config, sql)[0]["n"]
 
     with contextlib.closing(sqlite3.connect(f"file:{config.parent / 'mlflow.db'}?mode=ro", uri=True)) as con:
         versions = con.execute("SELECT COUNT(*) FROM model_versions").fetchone()[0]
         running = con.execute("SELECT COUNT(*) FROM runs WHERE status = 'RUNNING'").fetchone()[0]
+    with contextlib.closing(sqlite3.connect(f"file:{received.folder(store_path(config)) / 'entries.db'}?mode=ro", uri=True)) as con:
+        given_up = con.execute("SELECT COUNT(*) FROM recoveries WHERE night = ?", (str(night.date()),)).fetchone()[0]
     return {
+        "reads_given_up": given_up,
         "unfinished_attempts": count("SELECT COUNT(*) AS n FROM night_runs WHERE status IN ('started', 'interrupted')"),
         "mlflow_left_over": running + versions - count("SELECT COUNT(*) AS n FROM model_events WHERE event = 'train'"),
     }
@@ -467,16 +484,19 @@ def loader_refused(error: Exception) -> bool:
 def is_the_fault(error: Exception, fault: str, day: pd.Timestamp) -> bool:
     """Did the data check for this fault stop the night, about this day? Nothing else is a detection."""
     if fault == MISSING:
-        return isinstance(error, policies.UnknownDays) and day in error.days
+        return isinstance(error, policies.UnknownDays) and error.days == [day]
     if fault == TWICE:  # the second row is read as the same weekday of the next week, which may be in the next month
-        return isinstance(error, received.LaterRow) and day + WEEK in error.days or loader_refused(error) and str((day + WEEK).date()) in str(error)
-    if fault == NEGATIVE:  # the check names no day; the original file has no negative number, or the clean run had stopped
-        return isinstance(error, DataValidationError) and failed_checks(error) == ["non_negative"]
+        return isinstance(error, received.LaterRow) and error.days == [day + WEEK] or loader_refused(error) and str((day + WEEK).date()) in str(error)
+    if fault == NEGATIVE:
+        return isinstance(error, DataValidationError) and error.failed == {"non_negative": [day]}
     return isinstance(error, policies.UnusualValue) and error.day == day and (error.value == 0) == (fault == ZERO)
 
 
-def failed_checks(error: Exception) -> list[str]:
-    return [line[2:].split(":")[0].split("[")[0] for line in str(error).splitlines() if line.startswith("- ")]
+def about_real_data(error: Exception, case: Case) -> bool:
+    """A question the person can answer without correcting anything: a day the source lacks, or a number that is right."""
+    if isinstance(error, policies.UnknownDays):
+        return not any(d in case.feed.rows for d in error.days)
+    return isinstance(error, policies.UnusualValue) and not (case.in_file and error.day == case.day)
 
 
 class Case:
@@ -488,7 +508,7 @@ class Case:
         self.last = pd.Timestamp(s["end"])
         self.detected_on = self.detected_by = self.corrected_on = self.next_day = self.same_again = None
         self.blocked = None if fault == OUTAGE else False  # did the system stop before the next forecast was out?
-        self.again = None  # difference between the forecast made again after the correction and the clean one
+        self.again = []  # difference between each forecast that the person made again and the clean one
         self.work = dict.fromkeys(("checks", "corrections", "reruns"), 0)
         self.routine = 0  # checks that took place while the fault was there, with or without it
         self.confirmed = set()  # real days that look unusual in this case and did not in the clean run
@@ -521,7 +541,7 @@ class Case:
         return bool(about)
 
     def made_again(self, day: pd.Timestamp, shown: list[float]) -> None:
-        self.again = difference(shown, self.clean.loc[day])
+        self.again.append(difference(shown, self.clean.loc[day]))
 
     def issued(self, day: pd.Timestamp, shown: list[float] | None, why: str = "") -> bool:
         """Record what was there for `day` on the evening before it. True if it is the forecast of the clean run."""
@@ -548,6 +568,13 @@ class Case:
             back = None if right.empty else (right.iloc[0] - (bad["date"].iloc[0] if len(bad) else first)).days
         after = t[t["date"] > (self.corrected_on or self.day + ONE_DAY)] if over else t.iloc[:0]
         errors, tolerance = t["error"].dropna(), self.s["agreement_tolerance"]
+        if len(self.again) != self.work["reruns"]:
+            raise RuntimeError(f"{self.policy}, {self.fault}, {self.day.date()}: {self.work['reruns']} forecasts were made again and {len(self.again)} compared")
+        again_right = all(x <= tolerance for x in self.again)
+        off, ends = after.loc[after["status"] != "right", "date"], None
+        if over and not (off.empty and again_right):
+            last = off.iloc[-1] if len(off) else self.detected_on  # without a wrong day it is the forecast made again that differs
+            ends = NOT_RECOVERED if last == t["date"].iloc[-1] else str((last + ONE_DAY).date())
         return {
             "policy": self.policy, "check": self.check, "fault": self.fault, "fault_day": str(self.day.date()),
             "detected": self.detected_on is not None, "detected_on": self.detected_on and str(self.detected_on.date()), "detected_by": self.detected_by,
@@ -560,10 +587,12 @@ class Case:
             # The number a person would have had to notice, where the check of the newest value let ten times as much pass.
             "real_demand_of_missed": self.feed.number(self.day) if self.fault == TEN_TIMES and not self.blocked else None,
             "correct_again_on": None if recovery is None else str((bad["date"].iloc[-1] + ONE_DAY if len(bad) else first).date()),
-            "rerun_error": self.again, "rerun_right": None if self.again is None else self.again <= tolerance,
+            "rerun_error": max(self.again, default=None), "reruns_right": sum(x <= tolerance for x in self.again),
             "wrong_days_after_correction": int((after["status"] != "right").sum()) if over else None,
-            "largest_error_after_correction": after["error"].max() if len(after) else None,
-            "equal_after_correction": bool((after["status"] == "right").all() and (self.again is None or self.again <= tolerance)) if over else None,
+            # Of a correction that still differs from the clean run: by how much, and the first day without a difference.
+            "largest_error_after_correction": max([*after["error"].dropna(), *self.again], default=None) if over else None,
+            "difference_ends_on": ends,
+            "equal_after_correction": bool(off.empty and again_right) if over else None,
             "memory_clean_again_on": self.same_again and str(self.same_again.date()), "followed_until": self.days[-1]["date"], "nights_run": self.nights, **self.extra,
         }
 
@@ -573,23 +602,29 @@ def script_record(home: Path) -> str:
     return path.read_text(encoding="utf-8") if path.exists() else ""
 
 
-def script_differences(home: Path, clean: pd.DataFrame, tolerance: float) -> str:
-    """The only record policy A keeps, held against the clean run. A lost day is not in it: the script never makes one up,
-    and `missing_days` says so."""
+def script_line(day: pd.Timestamp, forecast) -> str:
+    return ",".join([str(day.date()), *(repr(float(v)) for v in forecast)]) + "\n"
+
+
+def script_differences(home: Path, clean: pd.DataFrame, tolerance: float, until: pd.Timestamp, lost: pd.Timestamp) -> str:
+    """The only record policy A keeps, held against the clean run up to `until`. Every day must be there except `lost`, the
+    one whose night was killed: the script never makes one up, and `missing_days` says so."""
     text, found = script_record(home), []
     if text and not text.endswith("\n"):
         found.append("a half-made line")
     lines = [line.split(",") for line in text.splitlines()]
     if len({line[0] for line in lines}) != len(lines):
         found.append("a day twice")
+    if absent := {str(d.date()) for d in clean.loc[:until].index if d != lost} - {line[0] for line in lines}:
+        found.append(f"no forecast of {len(absent)} days")
     if any(len(v) != 3 or difference([*map(float, v)] * 2, clean.loc[pd.Timestamp(d)]) > tolerance for d, *v in lines):
         found.append("other forecasts")
     return ", ".join(found)
 
 
 def traditional_case(home: Path, case: Case) -> dict:
-    issued = home / "forecasts.csv"
-    issued.unlink(missing_ok=True)
+    before = "".join(script_line(d, case.clean.loc[d, nightly.SHOWN[:3]]) for d in case.clean.loc[: case.day].index)
+    (home / "forecasts.csv").write_text(before, encoding="utf-8")  # what the script had issued by then
     due = CHECKS[case.check]
     has_forecast = True  # the evening before the fault was a normal one
     for today in pd.date_range(case.day, case.last - ONE_DAY):
@@ -601,8 +636,7 @@ def traditional_case(home: Path, case: Case) -> dict:
             case.made_again(today, traditional_forecast(home, today))
         (home / "data.csv").write_bytes(case.file(today))
         if case.fault == OUTAGE and today == case.day:
-            before = script_record(home)
-            killed(_hold_script, home, tomorrow)
+            lose_the_night(_hold_script, home, tomorrow)
             why = "process killed"
             case.extra = {"store_after_kill": "" if script_record(home) == before else "forecasts.csv has changed"}
         else:
@@ -626,7 +660,7 @@ def traditional_case(home: Path, case: Case) -> dict:
             break
     if case.fault == OUTAGE:
         late = traditional_forecast(home, case.day + ONE_DAY)
-        case.extra |= {"store_after_catching_up": script_differences(home, case.clean, case.s["agreement_tolerance"]),
+        case.extra |= {"store_after_catching_up": script_differences(home, case.clean, case.s["agreement_tolerance"], pd.Timestamp(case.days[-1]["date"]), case.day + ONE_DAY),
                        "late_forecast_right": late and difference(late, case.clean.loc[case.day + ONE_DAY]) <= case.s["agreement_tolerance"]}
     return case.result()
 
@@ -639,7 +673,7 @@ def what_stopped(error: Exception) -> str:
         return "a day without a number"
     if isinstance(error, received.LaterRow):
         return "a row for a day to come"
-    return "validation: " + ", ".join(failed_checks(error)) if failed_checks(error) else "a row of another month"
+    return "validation: " + ", ".join(error.failed) if isinstance(error, DataValidationError) else "a row of another month"
 
 
 def loop_again(config: Path, night: pd.Timestamp, content: bytes) -> list[float]:
@@ -667,6 +701,8 @@ def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: 
             (home / "data.csv").write_bytes(case.file(today))
             try:
                 nightly.one_night(config, tomorrow, arrived=today)
+                if stopped:
+                    case.made_again(tomorrow, loop_forecast(config, tomorrow))
                 return stopped
             except (DataValidationError, ValueError) as error:  # the checks and the loader; what is not about data is raised again below
                 if case.in_file and is_the_fault(error, case.fault, case.day):
@@ -676,7 +712,7 @@ def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: 
                     case.work["checks"] += 1  # the person looks because the system stopped
                     case.found(today, stopped)
                     continue
-                if str(error) in asked:  # the answer changed nothing
+                if str(error) in asked or not about_real_data(error, case):  # the answer changed nothing, or there is none
                     raise
                 asked.add(str(error))
                 case.confirmed |= {*nightly.answer(config, error)} - already  # real data that needs a person
@@ -694,21 +730,23 @@ def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: 
                     else:
                         entry.save(config, today.date(), unknown=True, by=nightly.PERSON)
                 before = store_content(config, same_run=True)
-                killed(_hold_loop, config, tomorrow)
+                lose_the_night(_hold_loop, config, tomorrow)
                 shown = loop_forecast(config, tomorrow)
                 case.extra = {"forecast_same_evening": shown is not None, "store_after_kill": store_differences(store_content(config, same_run=True), before)}
                 case.issued(tomorrow, shown, "process killed")
                 case.next_day = "process killed"
                 continue
             if case.fault == OUTAGE and today == case.day + ONE_DAY:  # the scheduled run also makes up the lost night
+                if signs := signs_of_a_lost_night(config, today):
+                    case.detected_on, case.detected_by = today, signs
                 evening(today, today)  # the file already holds the number of today
                 late = loop_forecast(config, today)
-                case.detected_on, case.detected_by = today, "night log: unfinished attempt"
                 case.extra["late_forecast_right"] = difference(late, case.clean.loc[today]) <= case.s["agreement_tolerance"]
             stopped = evening(today, tomorrow)
             right = case.issued(tomorrow, loop_forecast(config, tomorrow))
             if case.fault == OUTAGE and today == case.day + ONE_DAY:
-                case.extra["store_after_catching_up"] = store_differences(store_content(config, same_run=False), json.loads(caught_up.read_text(encoding="utf-8")))
+                content = store_content(config, same_run=False)
+                case.extra["store_after_catching_up"] = "; ".join(filter(None, [store_differences(content, json.loads(caught_up.read_text(encoding="utf-8"))), lost_links(content)]))
             if today == case.day:
                 case.next_day = f"stopped by {stopped}, then {'right' if right else 'wrong'}" if stopped else "right" if right else "wrong"
             now, then = memory(config), kept[str(tomorrow.date())]
@@ -719,7 +757,7 @@ def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: 
         alerts = "SELECT date, rule, level FROM alerts WHERE date < '{}'".format(max(d["date"] for d in case.days))  # an alert is about the day before the night
         case.extra["alerts_that_differ"] = len({tuple(r.values()) for r in nightly.query(config, alerts)} ^ {tuple(r.values()) for r in nightly.query(clean_config, alerts)})
         if case.fault == OUTAGE:
-            case.extra |= attempts(config)
+            case.extra |= attempts(config, case.day + ONE_DAY)
         return case.result()
     finally:
         shutil.rmtree(home, ignore_errors=True)
@@ -735,25 +773,63 @@ def fault_days(s: dict, day_of_month: int) -> list[pd.Timestamp]:
     return [first + pd.Timedelta(days=day_of_month - 1) for first in pd.date_range(s["start"], s["end"], freq="MS")]
 
 
-def write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_name(path.name + ".part")
-    partial.write_text(text, encoding="utf-8")
-    partial.replace(path)
-
-
 def case_file(out: Path, day: pd.Timestamp, name: str, fault: str) -> Path:
     return out / "cases" / f"{day.date()}-{name}-{fault.replace(' ', '-')}.json"
 
 
-def cases_of(out: Path, original: str, s: dict, name: str, day: str) -> None:
+def wanted_checks(s: dict, feed: Feed, name: str, fault: str, day: pd.Timestamp, detected_on: pd.Timestamp | None) -> list[str]:
+    """The cases that one fault must have. "none": the day cannot have this fault, which only its real demand decides.
+    `detected_on`: when the system of B or C noticed the fault. If that was not before the first Monday, a person looks too."""
+    if not feed.can_have(day, fault):
+        return ["none"]
+    if s["policies"][name] == "once":
+        return list(CHECKS)
+    monday = next(d for d in pd.date_range(day + ONE_DAY, day + WEEK) if CHECKS["weekly"](d))
+    return [SYSTEM, "weekly"] if fault != OUTAGE and (detected_on is None or detected_on >= monday) else [SYSTEM]
+
+
+def finished(path: Path, identity: dict, s: dict, feed: Feed) -> list[dict] | None:
+    """The cases of an earlier session, if they belong to this study and are whole. None if they are still to be made."""
+    if not path.exists():
+        return None
+    kept, day, problems = json.loads(path.read_text(encoding="utf-8")), pd.Timestamp(identity["fault_day"]), []
+    if kept.get("identity") != identity:
+        problems.append("made for something else")
+    cases = kept.get("cases") or []
+    rows = [c["row"] for c in cases]
+    seen = next((r["detected_on"] for r in rows if r.get("check") == SYSTEM), None)
+    if [r["check"] or "none" for r in rows] != wanted_checks(s, feed, identity["policy"], identity["fault"], day, seen and pd.Timestamp(seen)):
+        problems.append("not every check is there")
+    for row, days in ((c["row"], c["days"]) for c in cases):
+        if any(row[k] != identity[k] for k in ("policy", "fault", "fault_day")):
+            problems.append("a row of another case")
+        if row["check"] is None:
+            continue
+        status, end = Counter(d["status"] for d in days), row["memory_clean_again_on"] or s["end"]
+        if [d["date"] for d in days] != [str(d.date()) for d in pd.date_range(day + ONE_DAY, end)]:
+            problems.append("days are missing")
+        if (status["wrong"], status["missing"], len(days), end) != (row["wrong_days"], row["missing_days"], row["nights_run"], row["followed_until"]):
+            problems.append("the counts are not those of its days")
+        bad = [d["date"] for d in days if d["status"] != "right"]
+        if (row["first_bad_day"], row["last_bad_day"]) != ((bad[0], bad[-1]) if bad else (None, None)):
+            problems.append("the wrong days are not those of its days")
+    if problems:
+        raise SystemExit(f"{path} cannot be used ({', '.join(dict.fromkeys(problems))}): delete it, or use a new folder")
+    return cases
+
+
+def identity_of(identity: dict, name: str, fault: str, day: pd.Timestamp) -> dict:
+    return {**identity, "policy": name, "fault": fault, "fault_day": str(day.date())}
+
+
+def cases_of(out: Path, original: str, s: dict, identity: dict, name: str, day: str) -> None:
     """Every fault of one policy on one day. Finished ones are kept."""
     out, original, day, feed = Path(out), Path(original), pd.Timestamp(day), Feed(s)
     clean_config, work = original / "runs" / name / "ops.yaml", out / "work"
     clean = nightly.loop_results(clean_config)[0][nightly.SHOWN]
     for fault in (*FAULTS, OUTAGE):
-        path = case_file(out, day, name, fault)
-        if path.exists():
+        path, mine = case_file(out, day, name, fault), identity_of(identity, name, fault, day)
+        if finished(path, mine, s, feed) is not None:
             continue
         results = []
 
@@ -765,7 +841,7 @@ def cases_of(out: Path, original: str, s: dict, name: str, day: str) -> None:
                 kept = json.loads((work / f"memory-{name}.json").read_text())
                 caught_up = work / f"store-{name}-{(day + 2 * ONE_DAY).date()}.json"
                 row = loop_case(work / "snapshots" / f"{day.date()}-{name}", work / "cases" / path.stem / check, case, kept, clean_config, caught_up)
-            results.append({"row": row, "days": [{**{k: row[k] for k in ("policy", "check", "fault", "fault_day")}, **d} for d in case.days if d["status"] != "right"]})
+            results.append({"row": row, "days": case.days})
             return case
 
         if not feed.can_have(day, fault):
@@ -773,12 +849,9 @@ def cases_of(out: Path, original: str, s: dict, name: str, day: str) -> None:
         elif s["policies"][name] == "once":
             for check in CHECKS:
                 follow(check)
-        else:
-            case = follow(SYSTEM)
-            monday = next(d for d in pd.date_range(day + ONE_DAY, periods=7) if CHECKS["weekly"](d))
-            if fault != OUTAGE and (case.detected_on is None or case.detected_on >= monday):
-                follow("weekly")
-        write(path, json.dumps(results, default=lambda v: v.item()))
+        elif "weekly" in wanted_checks(s, feed, name, fault, day, follow(SYSTEM).detected_on):
+            follow("weekly")
+        write(path, json.dumps({"identity": mine, "cases": results}, default=lambda v: v.item()))
         print(f"{day.date()} {name} {fault}: " + "; ".join(f"{r['row']['check']}: wrong {r['row'].get('wrong_days')}, missing {r['row'].get('missing_days')}" for r in results), flush=True)
 
 
@@ -789,25 +862,28 @@ def summary(cases: pd.DataFrame, s: dict) -> pd.DataFrame:
         rows.append({
             "policy": policy, "check": check, "fault": fault, "injected": len(c), "detected": int(c["detected"].sum()),
             "blocked": None if fault == OUTAGE else int(c["blocked"].sum()), "recovered": len(days),
-            "recovery_days_mean": days.mean(), "recovery_days_max": days.max(), "days_to_first_right_mean": c["days_to_first_right"].mean(), "wrong_days": int(c["wrong_days"].sum()), "missing_days": int(c["missing_days"].sum()),
+            "main_recovery_days_mean": days.mean(), "main_recovery_days_max": days.max(), "days_to_first_right_mean": c["days_to_first_right"].mean(), "wrong_days": int(c["wrong_days"].sum()), "missing_days": int(c["missing_days"].sum()),
             "largest_error": c["largest_error"].max(), "largest_error_median": c["largest_error_median"].max(),
             **{k: int(c[k].sum()) for k in ("checks", "confirmations", "corrections", "reruns", "manual_actions")},
-            "routine_checks_in_the_year": routine_checks(s, check), "reruns_right": int(c["rerun_right"].eq(True).sum()),
+            "routine_checks_in_the_year": routine_checks(s, check), "reruns_right": int(c["reruns_right"].sum()),
             "equal_after_correction": int(c["equal_after_correction"].eq(True).sum()), "wrong_days_after_correction": int(c["wrong_days_after_correction"].fillna(0).sum()),
+            "largest_error_after_correction": c["largest_error_after_correction"].max(), "difference_ends_on": "; ".join(c["difference_ends_on"].dropna()) or None,
             NOT_RECOVERED: int(c["outcome"].eq(NOT_RECOVERED).sum()),
         })
     return pd.DataFrame(rows)
 
 
-def tables(out: Path, s: dict, days: list[pd.Timestamp]) -> pd.DataFrame:
-    kept = [r for fault in (*FAULTS, OUTAGE) for name in s["policies"] for day in days for r in json.loads(case_file(out, day, name, fault).read_text())]
+def tables(out: Path, s: dict, feed: Feed, identity: dict, days: list[pd.Timestamp], role: str) -> pd.DataFrame:
+    kept = [r for fault in (*FAULTS, OUTAGE) for name in s["policies"] for day in days
+            for r in finished(case_file(out, day, name, fault), identity_of(identity, name, fault, day), s, feed)]
     cases = pd.DataFrame([r["row"] for r in kept])
     if "not_injected" not in cases:
         cases["not_injected"] = None
     made = summary(cases, s)
     columns = ["policy", "check", "fault", "fault_day", "date", "status", "error", "error_median", "why"]
-    for name, table in (("cases", cases), ("wrong_days", pd.DataFrame([d for r in kept for d in r["days"]], columns=columns)), ("summary", made)):
-        write(out / f"{name}.csv", table.to_csv(index=False))
+    wrong = [{**r["row"], **d} for r in kept for d in r["days"] if d["status"] != "right"]
+    for name, table in (("cases", cases), ("wrong_days", pd.DataFrame(wrong, columns=columns)), ("summary", made)):
+        write(out / f"{name}.csv", table.assign(day_of_the_month=role).to_csv(index=False))
     return made
 
 
@@ -837,12 +913,45 @@ def nights_log(original: Path, s: dict) -> pd.DataFrame:
     return t.assign(past_only=(t["last_training_day"] < t["date"]) & (t["last_data_day"] < t["date"]))  # ISO dates; an unknown one is not past
 
 
-def restored(work: Path, original: Path, s: dict, name: str, night: pd.Timestamp) -> dict:
+def lost_origin(home: Path, night: pd.Timestamp, commit: str) -> str:
+    """Why the night cannot be made again from what was kept: its data version, its commit, its MLflow run and that of its
+    model must all be there and say the same thing. Empty if they do."""
+    config, found = home / "ops.yaml", []
+    row = next(iter(nightly.query(config, f"SELECT * FROM data_versions WHERE forecast_date = '{night.date()}'")), None)
+    if row is None or not row["recipe"]:
+        return "the store has no recipe of this night"
+    recipe, state = json.loads(row["recipe"]), nightly.store_state(config)
+    issued = {f["role"]: f for f in nightly.query(config, f"SELECT * FROM forecasts WHERE target_date = '{night.date()}'")}
+    if not row["dvc_md5"] or (row["dvc_md5"], row["file_sha256"]) != (recipe["data"]["dvc_md5"], recipe["data"]["sha256"]):
+        found.append("the store and the recipe name different data")
+    elif not received._cached(received.folder(store_path(config)) / ".dvc" / "cache", row["dvc_md5"]).is_file():
+        found.append("DVC does not have the data")
+    if {recipe["identity"].get("git_head"), *(f["git_head"] for f in issued.values())} != {commit}:
+        found.append("another commit, or none")
+    with contextlib.closing(sqlite3.connect(f"file:{home / 'mlflow.db'}?mode=ro", uri=True)) as con:
+        done = {r[0] for r in con.execute("SELECT run_uuid FROM runs WHERE lifecycle_stage = 'active' AND status = 'FINISHED'")}
+        said = dict(con.execute("SELECT key, value FROM params WHERE run_uuid = ?", (row["mlflow_run_id"],)))
+    wanted = {"forecast_date": str(night.date()), "data_dvc_md5": row["dvc_md5"], "data_file_sha256": row["file_sha256"], "git_head": commit,
+              "night_recipe_sha256": hashlib.sha256(row["recipe"].encode()).hexdigest()}
+    if row["mlflow_run_id"] not in done or {k: said.get(k) for k in wanted} != wanted:
+        found.append("MLflow does not have the run of this night, or says something else")
+    if set(recipe["models"]) != set(issued) or any(
+            m["version"] != issued[role]["model_version"] or m["run_id"] not in done or m["run_id"] != state["runs"].get(m["version"], {}).get("run_id") for role, m in recipe["models"].items()):
+        found.append("MLflow does not have the run of the model, or the recipe names another model")
+    numbers = ("lower", "forecast", "upper", "served_lower", "served_upper")
+    if {role: {k: f[k] for k in numbers} for role, f in issued.items()} != {role: {k: f.get(k) for k in numbers} for role, f in recipe["forecasts"].items()}:
+        found.append("the store and the recipe have different forecasts")
+    return "; ".join(found)
+
+
+def restored(work: Path, original: Path, s: dict, commit: str, name: str, night: pd.Timestamp) -> dict:
     """One night made again as tools/restore_night.py does it: the data file by its DVC hash, the model by its MLflow
     run, the interval offset of the recipe. MLflow and the one version needed are copied, so DIR is only read."""
     import mlflow
 
-    home = original / "runs" / name
+    home, about = original / "runs" / name, {"policy": name, "night": str(night.date())}
+    if problem := lost_origin(home, night, commit):
+        return {**about, "problem": problem, "largest_difference": None}
     row, = nightly.query(home / "ops.yaml", f"SELECT dvc_md5, recipe, mlflow_run_id FROM data_versions WHERE forecast_date = '{night.date()}'")
     recipe, copy = json.loads(row["recipe"]), work / "restored" / name
     shutil.rmtree(copy, ignore_errors=True)
@@ -854,13 +963,13 @@ def restored(work: Path, original: Path, s: dict, name: str, night: pd.Timestamp
     again = restore_night.forecast_again(recipe, received.restore_version(copy, recipe["data"], copy / "data.csv"))
     pairs = [(value, again[role][k]) for role, issued in recipe["forecasts"].items() for k, value in issued.items() if value is not None]
     shutil.rmtree(copy)
-    return {"policy": name, "night": str(night.date()), "data_dvc_md5": row["dvc_md5"], "data_sha256": recipe["data"]["sha256"], "commit": recipe["identity"].get("git_head"),
-            "mlflow_night_run": row["mlflow_run_id"], "mlflow_model_run": recipe["models"]["champion"]["run_id"], "numbers_compared": len(pairs), "largest_difference": difference(*zip(*pairs))}
+    return {**about, "problem": None, "data_dvc_md5": row["dvc_md5"], "data_sha256": recipe["data"]["sha256"], "commit": commit, "mlflow_night_run": row["mlflow_run_id"],
+            "mlflow_model_run": recipe["models"]["champion"]["run_id"], "numbers_compared": len(pairs), "largest_difference": difference(*zip(*pairs))}
 
 
 def main_check(s: dict, policy: str) -> str:
     """The weekly check is the main result of A (protocol, section 4). B and C tell the person themselves."""
-    return "weekly" if s["policies"][policy] == "once" else SYSTEM
+    return nightly.MAIN_CHECK if s["policies"][policy] == "once" else SYSTEM
 
 
 def not_complete(found: pd.DataFrame, wanted: pd.DataFrame) -> str:
@@ -876,7 +985,7 @@ def expected(**values) -> pd.DataFrame:
     return pd.MultiIndex.from_product([[str(getattr(v, "date", lambda v=v: v)()) for v in vs] for vs in values.values()], names=list(values)).to_frame(index=False)
 
 
-def criteria(s: dict, days: list[pd.Timestamp], cases: pd.DataFrame, stops: pd.DataFrame, nights: pd.DataFrame, again: pd.DataFrame, original: Path) -> pd.DataFrame:
+def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame, stops: pd.DataFrame, nights: pd.DataFrame, again: pd.DataFrame, original: Path) -> pd.DataFrame:
     """The table of the protocol, row by row and policy by policy, under the names it has there. The evidence is held
     against the calendar first: with a night, a month or an outage missing or there twice, nothing is judged."""
     rows, checked = [], [name for name, kind in s["policies"].items() if kind != "once"]
@@ -890,13 +999,20 @@ def criteria(s: dict, days: list[pd.Timestamp], cases: pd.DataFrame, stops: pd.D
     def every(goal, policy, hit: pd.Series, detail="", gap=""):
         add(goal, policy, int(hit.sum()), len(hit), bool(hit.all()), detail, gap or ("" if len(hit) else "nothing to judge"))
 
-    def of_policy(name, faults, checks=None):
-        """The cases of the policy, and whether there is one for every fault day and kind of check."""
-        checks = checks or [main_check(s, name)]
+    def of_policy(name, faults):
+        """The cases with the main check, those that could not be made, and what is missing of all that should be there.
+        Whether a fault could be made, and whether a person had to look as well, follows from the original data and from
+        when the system noticed the fault, not from what the cases say about themselves."""
         c = cases[(cases["policy"] == name) & cases["fault"].isin(faults)]
-        skipped, c = c[c["not_injected"].notna()], c[c["not_injected"].isna() & c["check"].isin(checks)]
-        everywhere = pd.concat([c, *(skipped.assign(check=check) for check in checks)])
-        return c, skipped, not_complete(everywhere, expected(fault=faults, fault_day=days, check=checks))
+        c = c.assign(check=c["check"].where(c["not_injected"].isna(), "none"))
+        noticed = c[c["check"] == SYSTEM].drop_duplicates(["fault", "fault_day"]).set_index(["fault", "fault_day"])["detected_on"]
+        wanted = []
+        for fault in faults:
+            for day in days:
+                on = noticed.get((fault, str(day.date())))
+                wanted += [(fault, str(day.date()), check) for check in wanted_checks(s, feed, name, fault, day, pd.Timestamp(on) if pd.notna(on) else None)]
+        gap = not_complete(c, pd.DataFrame(wanted, columns=["fault", "fault_day", "check"]))
+        return c[c["check"] == main_check(s, name)], c[c["check"] == "none"], gap
 
     for name in s["policies"]:
         mine = nights[nights["policy"] == name]
@@ -917,13 +1033,14 @@ def criteria(s: dict, days: list[pd.Timestamp], cases: pd.DataFrame, stops: pd.D
     for name in checked:
         mine, gap = stops[stops["policy"] == name], not_complete(nights[nights["policy"] == name], expected(date=calendar))
         kinds = ", ".join(f"{why} {int((mine['why'] == why).sum())}" for why in ("high demand", "real 0", "real gap"))
-        add("Báo nhầm (B, C)", name, len(mine), len(calendar), None, f"{kinds}; days checked: the newest one of each night, {(calendar[0] - ONE_DAY).date()} to {(calendar[-1] - ONE_DAY).date()}", gap)
-    for name, kind in s["policies"].items():
-        c, _, gap = of_policy(name, FAULTS, list(CHECKS) if kind == "once" else None)
+        add("Báo nhầm (B, C)", name, mine["night"].nunique(), len(calendar), None, f"nights that stopped; days a person had to confirm {len(mine)} ({kinds}); days checked: the newest one of each night, {(calendar[0] - ONE_DAY).date()} to {(calendar[-1] - ONE_DAY).date()}", gap)
+    for name in s["policies"]:
+        _, _, gap = of_policy(name, FAULTS)
         c = cases[(cases["policy"] == name) & (cases["fault"] != OUTAGE) & cases["detected"].eq(True)]  # with the additional weekly check
-        equal = c["equal_after_correction"].eq(True)
-        every("Dự báo đúng trở lại sau khi sửa", name, equal, f"forecasts made again that are right: {int(c['rerun_right'].eq(True).sum())}/{int(c['rerun_right'].notna().sum())}; not equal: "
-              + str(c.loc[~equal, ["check", "fault", "fault_day", "wrong_days_after_correction"]].values.tolist()), gap)
+        equal, made, compared_again = c["equal_after_correction"].eq(True), int(c["reruns"].sum()), int(c["rerun_error"].notna().sum())
+        gap = gap or (f"{made} forecasts were made again and {compared_again} compared" if made != compared_again else "")
+        every("Dự báo đúng trở lại sau khi sửa", name, equal, f"forecasts made again that are right: {int(c['reruns_right'].sum())}/{made}; not equal, with the days, the largest difference and the first day without one: "
+              + str(c.loc[~equal, ["check", "fault", "fault_day", "wrong_days_after_correction", "largest_error_after_correction", "difference_ends_on"]].values.tolist()), gap)
     for name in s["policies"]:
         c, _, gap = of_policy(name, (OUTAGE,))
         same = c["store_after_kill"].isna() & c["store_after_catching_up"].isna()  # an empty text is read back as NaN
@@ -931,30 +1048,33 @@ def criteria(s: dict, days: list[pd.Timestamp], cases: pd.DataFrame, stops: pd.D
               + str(c.loc[~same, ["fault_day", "store_after_kill", "store_after_catching_up"]].values.tolist()), gap)
     for name in s["policies"]:
         mine = again[again["policy"] == name]
-        every("Tái lập được", name, mine["largest_difference"] <= s["agreement_tolerance"], "", not_complete(mine, expected(night=[days[0] + ONE_DAY])))
+        every("Tái lập được", name, mine["problem"].isna() & (mine["largest_difference"] <= s["agreement_tolerance"]), "; ".join(mine["problem"].dropna()), not_complete(mine, expected(night=[days[0] + ONE_DAY])))
     for name in s["policies"]:
         c, _, gap = of_policy(name, (*FAULTS, OUTAGE))
         m, late = metrics.set_index("policy").loc[name], c["outcome"].eq(NOT_RECOVERED)
         add("Thời gian khôi phục, thao tác thủ công, chi phí", name, int((~late).sum()), len(c), None,
-            f"recovered; mean recovery of these {c['recovery_days'].mean():.2f} days; {NOT_RECOVERED}: {int(late.sum())}; actions caused by the faults {int(c['manual_actions'].sum())}; "
+            f"recovered; main recovery time, from the first wrong or missing forecast to the end of the last: mean {c['recovery_days'].mean():.2f} days; beside it, to the first right one: "
+            f"mean {c['days_to_first_right'].mean():.2f} days; {NOT_RECOVERED}: {int(late.sum())}; actions caused by the faults {int(c['manual_actions'].sum())}; "
             f"routine checks in the year {({check: routine_checks(s, check) for check in CHECKS} if s['policies'][name] == 'once' else 0)}; "
-            f"confirmations of real days in the year {int(m['confirmations'])}; fits {int(m['fits'])}, fit seconds {m['fit_seconds']:.1f}", gap)
+            f"confirmations of real days in the year {int(m['confirmations'])}; "
+            f"cost of the run without faults, in which the machine's work caused by the faults is not included: training in the year {int(m['fits_in_the_year'])} fits, {m['fit_seconds_in_the_year']:.1f} s; "
+            f"training before the year {int(m['fits_before_the_year'])} fits, {m['fit_seconds_before_the_year']:.1f} s; {int(m['nights_timed'])} nights {m['night_seconds']:.1f} s, their training included", gap)
     for c in compared.itertuples():
         add("Độ chính xác", c.policy, None, None, None, f"against {c.against}: {c.verdict} (gain {c.gain:.4f}, {c.gain_low:.4f} to {c.gain_high:.4f})")
     return pd.DataFrame(rows)
 
 
-def evidence(out: Path, original: Path, s: dict, days: list[pd.Timestamp]) -> None:
+def evidence(out: Path, original: Path, s: dict, feed: Feed, commit: str, days: list[pd.Timestamp], role: str) -> None:
     cases, night = pd.read_csv(out / "cases.csv"), days[0] + ONE_DAY
     main = cases[[not isinstance(c, str) or c == main_check(s, p) for p, c in zip(cases["policy"], cases["check"])]]
-    faults = ["policy", "check", "fault", "fault_day", "not_injected", "blocked", "next_day_forecast", "detected_on", "detected_by", "outcome", "correct_again_on", "recovery_days", "manual_actions", "checks", "corrections", "reruns", "confirmations", "rerun_right", "real_demand_of_missed", "equal_after_correction"]
-    outages = ["policy", "fault_day", "forecast_same_evening", "store_after_kill", "store_after_catching_up", "unfinished_attempts", "mlflow_left_over", "late_forecast_right", "outcome", "correct_again_on", "wrong_days"]
-    again = pd.DataFrame([restored(out / "work", original, s, name, night) for name in s["policies"]])
+    faults = ["policy", "check", "fault", "fault_day", "not_injected", "blocked", "next_day_forecast", "detected_on", "detected_by", "outcome", "correct_again_on", "recovery_days", "manual_actions", "checks", "corrections", "reruns", "confirmations", "reruns_right", "real_demand_of_missed", "equal_after_correction", "largest_error_after_correction", "difference_ends_on"]
+    outages = ["policy", "fault_day", "detected_by", "forecast_same_evening", "store_after_kill", "store_after_catching_up", "unfinished_attempts", "reads_given_up", "mlflow_left_over", "late_forecast_right", "outcome", "correct_again_on", "wrong_days"]
+    again = pd.DataFrame([restored(out / "work", original, s, commit, name, night) for name in s["policies"]])
     made = {"faults": main.loc[main["fault"] != OUTAGE, faults], "outages": main.loc[main["fault"] == OUTAGE, outages],
             "false_stops": false_stops(original, s), "nights": nights_log(original, s), "restored": again}
-    made["criteria"] = criteria(s, days, cases, made["false_stops"], made["nights"], again, original)
+    made["criteria"] = criteria(s, feed, days, cases, made["false_stops"], made["nights"], again, original)
     for name, table in made.items():
-        write(out / f"{name}.csv", table.to_csv(index=False))
+        write(out / f"{name}.csv", table.assign(day_of_the_month=role).to_csv(index=False))
 
 
 def content_hash(folder: Path) -> str:
@@ -966,17 +1086,32 @@ def content_hash(folder: Path) -> str:
 
 def finished_study(folder: Path) -> dict:
     """The settings of the run without faults, if it is finished and its two ways of computing agreed."""
-    if not (folder / "study.yaml").is_file() or not (folder / "metrics.csv").is_file() or len(pd.read_csv(folder / "differences.csv")):
+    tables = ("daily_scores", "metrics", "monthly", "events", "comparisons", "after_switches", "differences")
+    if not all((folder / name).is_file() for name in ("study.yaml", *(f"{t}.csv" for t in tables))) or len(pd.read_csv(folder / "differences.csv")):
         raise SystemExit(f"{folder} is not a finished policy study")
     return read(folder / "study.yaml")
 
 
-def run_study(out: Path, original: Path, s: dict, day_of_month: int, own_process: bool = True) -> pd.DataFrame:
-    """`own_process`: give each policy and day a process of its own, one after another, so that MLflow frees its memory."""
-    work, days, feed, before = out / "work", fault_days(s, day_of_month), Feed(s), content_hash(original)
+def same_origin(known: dict, commit: str, version: dict) -> None:
+    """The run without faults must come from this commit, this data and the committed settings, like the faults."""
+    now = {"commit": commit, **version, "values": nightly.resolve(known["values"]["year"], read(nightly.CONFIG), read(study.CONFIG), read(nightly.THRESHOLDS), version)}
+    now = yaml.safe_load(yaml.safe_dump(now))
+    if wrong := [k for k in now.keys() | known.keys() - {"sessions"} if known.get(k) != now.get(k)]:
+        raise SystemExit(f"The policy study is not one of this commit, data and settings (different: {', '.join(sorted(wrong))}): make it again")
+
+
+def role_of(day_of_month: int) -> str:
+    """Only one day of the month gives the result; the others show how much the day matters (protocol, change 31)."""
+    main = read(BASIS)["checks"]["fault_day_of_month"]["current"]
+    return f"main (day {day_of_month})" if day_of_month == main else f"secondary (day {day_of_month})"
+
+
+def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: dict, own_process: bool = True) -> pd.DataFrame:
+    """`identity`: the commit and data of this study, kept with every case. `own_process`: give each policy and day a process of its own, one after another, so that MLflow frees its memory."""
+    work, days, feed, before, role = out / "work", fault_days(s, day_of_month), Feed(s), content_hash(original), role_of(day_of_month)
 
     def open_cases(name, day):
-        return any(not case_file(out, day, name, fault).exists() for fault in (*FAULTS, OUTAGE))
+        return any(finished(case_file(out, day, name, fault), identity_of(identity, name, fault, day), s, feed) is None for fault in (*FAULTS, OUTAGE))
 
     for name, kind in s["policies"].items():
         if not any(open_cases(name, day) for day in days):
@@ -992,13 +1127,13 @@ def run_study(out: Path, original: Path, s: dict, day_of_month: int, own_process
             if open_cases(name, day):
                 if own_process:
                     with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
-                        pool.submit(cases_of, str(out), str(original), s, name, str(day.date())).result()
+                        pool.submit(cases_of, str(out), str(original), s, identity, name, str(day.date())).result()
                 else:
-                    cases_of(out, original, s, name, day)
+                    cases_of(out, original, s, identity, name, day)
             shutil.rmtree(work / "snapshots" / f"{day.date()}-{name}", ignore_errors=True)
         shutil.rmtree(work / "pass" / name, ignore_errors=True)
-    made = tables(out, s, days)
-    evidence(out, original, s, days)
+    made = tables(out, s, feed, identity, days, role)
+    evidence(out, original, s, feed, identity["commit"], days, role)
     if content_hash(original) != before:
         raise SystemExit(f"{original} changed while the faults were studied: these results are not valid")
     shutil.rmtree(work, ignore_errors=True)
@@ -1018,12 +1153,11 @@ def main():
     known = finished_study(original)
     s = known["values"]
     commit, version = nightly.check_commit(read(nightly.CONFIG), s["year"]), study.data_version()
-    if known["data_dvc_md5"] != version["data_dvc_md5"]:
-        raise SystemExit("The policy study used another version of the data")
+    same_origin(known, commit, version)
     nightly.claim(out, yaml.safe_load(yaml.safe_dump({
-        "commit": commit, **version, "fault_day_of_month": args.day, "faults": [*FAULTS, OUTAGE], "checks_of_a": list(CHECKS),
+        "commit": commit, **version, "fault_day_of_month": args.day, "day_of_the_month": role_of(args.day), "faults": [*FAULTS, OUTAGE], "checks_of_a": list(CHECKS),
         "policy_study": {"folder": str(original), "commit": known["commit"], "content_sha256": content_hash(original)}, "values": s})))
-    print(run_study(out, original, s, args.day).to_string(index=False))
+    print(run_study(out, original, s, args.day, {"commit": commit, **version}).to_string(index=False))
     print((out / "criteria.csv").read_text(encoding="utf-8"))
 
 

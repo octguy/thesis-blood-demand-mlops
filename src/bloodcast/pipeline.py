@@ -124,6 +124,14 @@ def source_identity(*configs: str, data: str | None = None) -> dict[str, str]:
     return out
 
 
+FILL_FROM_DAYS_BEFORE = 7
+
+
+def fill_missing(y: pd.Series) -> pd.Series:
+    """A missing day gets the number of the same weekday a week before; if that is missing too, of the last day before it."""
+    return y.fillna(y.shift(FILL_FROM_DAYS_BEFORE)).ffill()
+
+
 def _series_frame(
     data: sources.SourceData, name: str, through=None
 ) -> tuple[pd.Series, pd.DatetimeIndex]:
@@ -139,7 +147,7 @@ def _series_frame(
         y = y.reindex(pd.date_range(y.index[0], through, freq="D", name=y.index.name))
     imputed = y.index[y.isna()]
     if len(imputed):
-        y = y.fillna(y.shift(7)).ffill()
+        y = fill_missing(y)
     return y, imputed
 
 
