@@ -929,10 +929,12 @@ def start(out: Path, what: dict, kind: str, year: int, plan: dict, reason: str |
         begun = max((i for i, r in enumerate(mine) if r["event"] == "start" and r["folder"] == str(out) and not r["going_on"]), default=None)
         here = [] if begun is None else [r for r in mine[begun:] if r["folder"] == str(out)]
         if sealed:
-            if not here and not any(r.get("seal_sha256") == seal_digest(out) for r in mine):
-                raise SystemExit(f"{out} is finished, but the ledger has no start of it: it was not made as a study of {year}")
-            if not any(r.get("seal_sha256") == seal_digest(out) for r in mine):  # stopped between the seal and this line
-                add(event="finished", study=kind, year=year, folder=str(out), **finished_line(out))
+            if not any(r.get("seal_sha256") == seal_digest(out) for r in mine):
+                if not here:
+                    raise SystemExit(f"{out} is finished, but the ledger has no start of it: it was not made as a study of {year}")
+                if any(r["event"] == "finished" for r in here):
+                    raise SystemExit(f"{out} was finished before with another seal: put it back as it was. Nothing was registered")
+                add(event="finished", study=kind, year=year, folder=str(out), **finished_line(out))  # stopped between the seal and this line
             return True
         going_on = bool(here) and (out / "study.yaml").exists()
         if going_on and (problem := lost_parts(out, here)):

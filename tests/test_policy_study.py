@@ -193,6 +193,32 @@ def test_a_folder_belongs_to_one_study(tmp_path):
         tool.claim(tmp_path / "o", {"commit": "b"})
 
 
+@pytest.fixture
+def begun(tmp_path, monkeypatch):
+    """A study of a year with a tag, started in an empty folder. begin() -> what a further start says."""
+    monkeypatch.setattr(tool, "ledger", lambda: tmp_path / "ledger.jsonl")
+    monkeypatch.setattr(tool, "locked", lambda year: True)
+    looked = []
+    begin = lambda: tool.start(tmp_path / "o", {"commit": "a"}, tool.KIND, 2018, {"years": {2018: {"required_tag": "t"}}}, None, lambda: looked.append(1) or "")  # noqa: E731
+    assert begin() is False
+    begin.out, begin.looked = tmp_path / "o", looked
+    (begin.out / "metrics.csv").write_text("a\n1\n")
+    return begin
+
+
+def test_a_finished_study_is_not_registered_again_with_another_seal(begun):
+    finished = lambda: [r["seal_sha256"] for r in tool.ledger_lines() if r["event"] == "finished"]  # noqa: E731
+    tool.write(begun.out / tool.SEAL, json.dumps(tool.digests(begun.out), indent=1))
+    assert begun() is True and begun() is True  # stopped before the line: it is added, once
+    first = finished()
+    assert first == [tool.seal_digest(begun.out)]
+    (begun.out / "metrics.csv").write_text("a\n2\n")
+    tool.write(begun.out / tool.SEAL, json.dumps(tool.digests(begun.out), indent=1))
+    with pytest.raises(SystemExit, match="finished before with another seal"):
+        begun()
+    assert finished() == first
+
+
 def test_differences_are_found_on_their_day():
     days = pd.date_range("2018-01-01", periods=4)
     table = pd.DataFrame({"model": "a", "alert_open": False, "y_true": 7.0, **{c: 1.0 for c in tool.SHOWN}}, index=days)
