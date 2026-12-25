@@ -98,4 +98,4 @@ Các thay đổi dưới đây được ghi trước khi chạy bất kỳ phép
 
 - **F.1 chọn 5 lần, thay cho 3 lần.** Mức 3 báo nhầm 2 trong 1.068 ngày thật; mức 5 không báo nhầm ngày nào và bắt 1.031 trong 1.068 lần gõ thừa số 0. Xem thêm sau khi có kết quả: mức 4 cũng không báo nhầm và bắt 1.051 lần. Mức 4 không có trong danh sách định trước nên không được chọn. Cảnh báo cũ trong code (3 lần phân vị 99%) bắt 948 lần.
 - **Shadow 28 ngày là lựa chọn thực tế, không phải kết luận chắc chắn.** Với 10.000 lần lấy mẫu, 8 trong 10 hạt giống chọn 21 ngày; với 50.000 lần thì cả 10 đều chọn 21. Tỷ lệ mô hình kém lọt qua gần như nhau: 12,0% với 21 ngày, 11,2% với 28 ngày. Nhóm giữ 28 theo đúng quy tắc đã định; mức này chặt hơn một chút và chờ thêm 7 ngày.
-- **Mức cảnh báo 7 trong 28 ngày** giữ nguyên với mọi độ dài khối, số lần lấy mẫu và hạt giống đã thử, nhưng đổi khi dùng khoảng tin cậy 99%.
+- **Mức cảnh báo 7 trong 28 ngày** giữ nguyên với mọi độ dài khối, số lần lấy mẫu và hạt giống đã thử, kể cả với khoảng tin cậy 99%. Nhưng ở 99%, mức này không còn tốt hơn rõ ràng so với không cảnh báo. (Sửa 25/12/2026: bản trước viết nhầm là mức được chọn thay đổi.)

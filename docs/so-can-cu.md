@@ -37,7 +37,7 @@ Tóm tắt để đọc nhanh những giá trị có ảnh hưởng đến dự 
 | Trung bình 7 ngày gần nhất | Bỏ đi thì kết quả gần như không đổi (0,0024) |
 | Chỉnh khoảng dự báo theo 56 ngày | Độ phủ gần 80% hơn trung bình 3,6 điểm phần trăm, chưa rõ ràng |
 | Shadow đúng 28 ngày | Không phân biệt được với 21 ngày: 8 trong 10 hạt giống ngẫu nhiên khác chọn 21 |
-| Mức ý nghĩa 95%, khối 14 ngày, 10.000 lần lấy mẫu | Quy ước. Mức cảnh báo đổi khi dùng 99%; độ dài shadow đổi khi đổi số lần lấy mẫu hoặc hạt giống |
+| Mức ý nghĩa 95%, khối 14 ngày, 10.000 lần lấy mẫu | Quy ước. Với 99%, mức cảnh báo vẫn là 7 nhưng không còn tốt hơn rõ ràng so với không cảnh báo; độ dài shadow đổi khi đổi số lần lấy mẫu hoặc hạt giống |
 | Ba phân vị có trọng số bằng nhau | Nếu chỉ xét phân vị 0,9 thì Lasso đứng đầu, không phải mô hình khởi đầu |
 
 ## 4. Một sự kiện đứng sau kết quả của cảnh báo
@@ -45,15 +45,15 @@ Tóm tắt để đọc nhanh những giá trị có ảnh hưởng đến dự 
 Trong phép thử năm 2018, mức 7 dẫn đến bốn lần thay mô hình: bốn trong bảy mô hình (Ridge, ElasticNet, LightGBM, XGBoost) cùng được thay bằng hồi quy phân vị vào ngày 25 và 26/04/2018 (với shadow 14 ngày; với shadow 28 ngày thì vào ngày 09 và 10/05). Bốn lần thay này có chung nguyên nhân và chung kết quả, nên chỉ đáng tin như **một** lần quan sát, không phải bốn. Khoảng tin cậy không cho thấy điều đó: nó lấy mẫu lại các ngày, không lấy mẫu lại các sự kiện.
 
 - Mô hình được thay vào chính là mô hình khởi đầu của hệ thống. Vì vậy kết quả chỉ nói: nếu bắt đầu bằng một mô hình kém hơn thì cảnh báo có thể đưa về mô hình tốt. Với mô hình khởi đầu thật, cảnh báo không dẫn đến lần thay nào trong 2018 và không có lợi gì đo được.
-- Các mức bên cạnh không cho kết quả tương tự: pinball là 3,9942 ở mức 4, 4,0049 ở mức 5, 3,9880 ở mức 6, 3,9436 ở mức 7, 3,9797 ở mức 8 và 3,9857 khi không có cảnh báo. Một mức thật sự tốt thường có các mức lân cận cũng khá tốt.
-- Với cửa sổ so 14 hoặc 84 ngày, cảnh báo cùng thời điểm lại chọn HistGBDT thay vì hồi quy phân vị. Đó là toàn bộ khác biệt giữa các cửa sổ.
+- Với shadow 14 ngày, là cách mức 7 được chọn, các mức bên cạnh không cho kết quả tương tự: pinball là 3,9942 ở mức 4, 4,0049 ở mức 5, 3,9880 ở mức 6, 3,9436 ở mức 7, 3,9797 ở mức 8 và 3,9857 khi không có cảnh báo. Một mức thật sự tốt thường có các mức lân cận cũng khá tốt. Với shadow 28 ngày, mức 4 và mức 6 cũng giảm khoảng 0,025 so với không cảnh báo, chưa rõ ràng (khoảng tin cậy từ −0,010 đến 0,071); mức 7 giảm 0,0401. Mức 5 và mức 8 gần như không khác (−0,006 và 0,005).
+- Với cửa sổ so 14, 56 hoặc 84 ngày, cảnh báo cùng thời điểm lại chọn HistGBDT thay vì hồi quy phân vị. Đó là toàn bộ khác biệt giữa các cửa sổ.
 
 Mức 7 và cửa sổ 28 ngày vẫn được dùng vì quy tắc chọn đã khóa trước khi chạy. Báo cáo không được viết rằng phép thử *chứng minh* cảnh báo có ích.
 
 ## 5. Không ảnh hưởng đến kết quả
 
 - **Hạt giống của ba mô hình cây:** mười hạt giống cho dự báo giống hệt nhau, vì với thông số đang dùng các mô hình không lấy mẫu ngẫu nhiên theo dòng hay cột.
-- **Khoảng cách 28 ngày giữa hai lần so mô hình:** 14, 28 và 56 ngày cho cùng kết quả trên 2018.
+- **Khoảng cách 28 ngày giữa hai lần so mô hình:** với mức cảnh báo 7 đang dùng, 14, 28 và 56 ngày cho cùng kết quả trên 2018. Ở mức 4 và 5 thì kết quả có khác.
 - **Nhịp huấn luyện lại khi chọn mô hình khởi đầu (30 ngày):** nhịp nào từ 1 đến 90 ngày cũng cho cùng mô hình khởi đầu.
 - **Biến trễ 7, 14 và 28 ngày:** không mô hình nào đang dùng nhóm này. Với thông số đã dò, mô hình khởi đầu có chọn chúng, nên không được viết là biến trễ dài vô ích.
 
