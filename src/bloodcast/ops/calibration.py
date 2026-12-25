@@ -10,13 +10,17 @@ backtest 2019, tức là quá hẹp. Cách sửa ở đây có căn cứ trong t
 - Adaptive conformal inference (ACI, Gibbs & Candès 2021): dữ liệu theo thời gian không hoán đổi được (nhu cầu
   tăng dần, mùa vụ), nên α được chỉnh mỗi ngày: α ← α + γ (α_mục_tiêu − lỗi), với lỗi = 1 nếu số thật rơi ra
   ngoài khoảng ĐÃ PHỤC VỤ. Trượt nhiều thì α giảm → khoảng rộng ra, và ngược lại. γ = 0 là CQR cửa sổ trượt.
-  Bài báo chứng minh tỷ lệ lỗi dài hạn hội tụ về α_mục_tiêu với mọi chuỗi dữ liệu.
 
-Khác bài báo: khi α ≤ 0 bài báo cho khoảng vô hạn; ở đây lấy điểm lệch lớn nhất trong cửa sổ (khoảng hữu hạn để
-hiển thị được). Cận dưới không âm và hai cận không vượt qua trung vị.
+Hai bảo đảm về độ phủ trong các bài báo KHÔNG áp dụng cho cách làm ở đây (docs/giao-thuc-2019-v2.md, điểm 54):
+- Bảo đảm của CQR cần dữ liệu hoán đổi được. Cửa sổ trượt trên chuỗi thời gian không có điều kiện đó.
+- Bảo đảm dài hạn của ACI cần γ > 0 và khoảng vô hạn khi α ≤ 0. Ở đây khi α ≤ 0 lấy điểm lệch lớn nhất trong cửa sổ,
+  để khoảng hữu hạn và hiển thị được; với γ = 0 thì α không hề được chỉnh.
+Độ phủ thật vì vậy phải đo trên dữ liệu. Cách chỉnh chỉ nhắm tới tổng tỷ lệ nằm trong khoảng, không nhắm tới tỷ lệ
+mỗi phía. Cận dưới không âm và hai cận không vượt qua trung vị.
 
-Model, quality gate, shadow và giám sát sức khỏe model vẫn dùng phân vị gốc của model; chỉ khoảng hiển thị cho
-người dùng (API, dashboard) là khoảng đã hiệu chỉnh. Vì vậy hiệu chỉnh không làm đổi model nào được chọn.
+So sánh các model và chạy bóng dùng phân vị gốc của model. Nhưng ở chính sách C, cảnh báo đếm số ngày nhu cầu vượt
+cận trên ĐÃ PHỤC VỤ, và cảnh báo mở một lần so sánh. Vì vậy hiệu chỉnh có thể làm đổi việc có so sánh hay không và
+so vào ngày nào, rồi qua đó đổi model được dùng.
 """
 
 from __future__ import annotations

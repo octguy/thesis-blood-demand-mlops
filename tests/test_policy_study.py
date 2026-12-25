@@ -2,6 +2,7 @@
 
 import copy
 import hashlib
+import io
 import itertools
 import json
 import os
@@ -170,6 +171,33 @@ def test_git_check_sees_every_tracked_file_and_new_code_only(monkeypatch, tmp_pa
     assert tool.check_commit(PLAN, 2018)
 
 
+def test_two_policies_with_equal_losses_and_other_forecasts_are_not_called_the_same():
+    days, q = pd.date_range("2018-01-01", periods=40), [0.1, 0.5, 0.9]
+    served = {name: pd.DataFrame({0.1: 80.0, 0.5: mid, 0.9: 120.0, "y_true": 100.0}, index=days) for name, mid in (("A", 95.0), ("B", 105.0), ("C", 105.0))}
+    s = {"quantiles": q, "bootstrap": {"block_days": 3, "sensitivity_block_days": [2], "draws": 20, "seed": 1, "confidence_percent": 95}}
+    assert tool.comparison(served, "B", "A", s)["verdict"] == "not told apart"
+    assert tool.comparison(served, "C", "B", s)["verdict"] == "không có khác biệt nào xảy ra"
+
+
+def test_the_order_of_the_pool_is_kept_and_compared(tmp_path, monkeypatch):
+    """The first of two equal models wins (protocol, change 40), so a study with the pool in another order is another study."""
+    pool, seen = {"ridge": {"a": 1}, "lasso": {"a": 2}}, []
+    for name, answer in {"check_commit": "c", "resolve": {"specs": pool}}.items():
+        monkeypatch.setattr(tool, name, lambda *a, answer=answer: answer)
+    monkeypatch.setattr(study, "data_version", dict)
+    monkeypatch.setattr(tool, "start", lambda out, what, *a: seen.append(what))
+    monkeypatch.setattr(tool, "run_study", lambda *a: None)
+    monkeypatch.setattr(tool.pd, "read_csv", lambda *a: pd.DataFrame())
+    monkeypatch.setattr(sys, "argv", ["x", "--year", "2018", "--output", str(tmp_path / "o")])
+    tool.main()
+    assert list(seen[0]["values"]["specs"]) == ["ridge", "lasso"]
+    tool.claim(tmp_path / "o", seen[0])
+    assert list(tool.read(tmp_path / "o" / "study.yaml")["values"]["specs"]) == ["ridge", "lasso"]
+    tool.same_study(tmp_path / "o", seen[0])
+    with pytest.raises(SystemExit, match="another commit, data version or setting"):
+        tool.same_study(tmp_path / "o", {"commit": "c", "values": {"specs": dict(reversed(pool.items()))}})
+
+
 def test_a_folder_belongs_to_one_study(tmp_path):
     tool.claim(tmp_path / "o", {"commit": "a"})
     before = tool.digests(tmp_path / "o")
@@ -182,6 +210,32 @@ def test_a_folder_belongs_to_one_study(tmp_path):
     (tmp_path / "o" / "study.yaml").unlink()
     with pytest.raises(SystemExit, match="does not say which study"):
         tool.claim(tmp_path / "o", {"commit": "b"})
+
+
+@pytest.fixture
+def begun(tmp_path, monkeypatch):
+    """A study of a year with a tag, started in an empty folder. begin() -> what a further start says."""
+    monkeypatch.setattr(tool, "ledger", lambda: tmp_path / "ledger.jsonl")
+    monkeypatch.setattr(tool, "locked", lambda year: True)
+    looked = []
+    begin = lambda: tool.start(tmp_path / "o", {"commit": "a"}, tool.KIND, 2018, {"years": {2018: {"required_tag": "t"}}}, None, lambda: looked.append(1) or "")  # noqa: E731
+    assert begin() is False
+    begin.out, begin.looked = tmp_path / "o", looked
+    (begin.out / "metrics.csv").write_text("a\n1\n")
+    return begin
+
+
+def test_a_finished_study_is_not_registered_again_with_another_seal(begun):
+    finished = lambda: [r["seal_sha256"] for r in tool.ledger_lines() if r["event"] == "finished"]  # noqa: E731
+    tool.write(begun.out / tool.SEAL, json.dumps(tool.digests(begun.out), indent=1))
+    assert begun() is True and begun() is True  # stopped before the line: it is added, once
+    first = finished()
+    assert first == [tool.seal_digest(begun.out)]
+    (begun.out / "metrics.csv").write_text("a\n2\n")
+    tool.write(begun.out / tool.SEAL, json.dumps(tool.digests(begun.out), indent=1))
+    with pytest.raises(SystemExit, match="finished before with another seal"):
+        begun()
+    assert finished() == first
 
 
 def test_differences_are_found_on_their_day():
@@ -245,6 +299,7 @@ def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
         "year": 2018, "chosen_on_year": 2019, "start": str(START.date()), "end": str(last.date()), "source_rows": raw_rows, "calendar": {"forecast_days": 16, "missing_dates": [str(day(3).date())], "scored_days": 15, "real_rows": raw_rows, "months": 1}, "warm_up_days": 20, "starting_model": "weekly", "cadence_days": 6,
         "alert_level": 2, "extreme_value_ratio": 2.1, "miss_window_days": 4, "comparison_days": 5, "recheck_days": 5, "shadow_days": 3, "margin_percent": 1, "calibration_days": 12, "calibration_gamma": 0.0,
         "policies": PLAN["policies"], "comparisons": PLAN["comparisons"], "agreement_tolerance": 1e-8, "fill_from_days_before": 7, "still_better_days": 5,
+        "plain_average_days": 7, "independence": {"permutations": 50, "seed": 1}, "arima": {"season_days": 7, "skipped_days": 14}, "refit_comparison_days": 5,
         "bootstrap": {"block_days": 3, "sensitivity_block_days": [2, 4], "draws": 50, "seed": 1}, "quantiles": [0.1, 0.5, 0.9], "average_lookback_days": None,
         "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], **LEVELS}, "holidays_file": str(tmp_path / "holidays.yaml"),
         "source": {"name": "zenodo_platelet", "path": str(tmp_path / "data.csv"), "start_date": str(FIRST.date())}, "target_series": "platelet_total",
@@ -252,11 +307,17 @@ def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
     }
 
 
-CUT = {  # table -> what is left of it
-    "recommendation": [lambda t: t.iloc[:0], lambda t: pd.concat([t, t]), lambda t: t.assign(row=1)], "interval_adjustment": [lambda t: t.iloc[:1], lambda t: t.iloc[1:], lambda t: t.iloc[[0, 0]]],
-    "comparisons": [lambda t: t.iloc[1:]], "metrics": [lambda t: t.iloc[1:]], "monthly": [lambda t: t.iloc[1:]], "daily_scores": [lambda t: t.iloc[1:]],
-    "events": [lambda t: t[t["event"] != "comparison"], lambda t: t[t["event"] != "value_confirmed"], lambda t: t[t["event"] != "train"]],
-    "after_switches": [lambda t: t.iloc[:0]], "replay_events": [lambda t: t.iloc[1:]]}
+def damaged(text: str) -> dict[str, str | None]:
+    """What can be left of a table: rows, columns, values or half a row are gone, or one row stands in for another."""
+    lines, t = text.splitlines(True), pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False)
+    ways = {"no file": None, "header only": lines[0], "the last row lost": "".join(lines[:-1]), "the last row twice": "".join([*lines, lines[-1]]), "cut inside the last row": text[: -(len(lines[-1]) // 2) - 1]}
+    if len(lines) == 1:  # a table that is rightly empty
+        return {"no file": None, "no header": ""}
+    if len(lines) > 2:
+        ways |= {"a row for another": "".join([*lines[:-1], lines[1]]), "cut inside a row in the middle": "".join([lines[0], lines[1].split(",")[0] + "\n", *lines[2:]])}
+    ways |= {f"no column {c}": t.drop(columns=c).to_csv(index=False) for c in t}
+    ways |= {f"{c} emptied": t.assign(**{c: ""}).to_csv(index=False) for c in t if t[c].ne("").any()}
+    return ways
 
 
 def partial_results_are_not_finished(out, s, monkeypatch):
@@ -268,17 +329,33 @@ def partial_results_are_not_finished(out, s, monkeypatch):
         tool.run_study(out, s)
     assert not (out / tool.SEAL).exists()
     monkeypatch.setattr(tool, "write", write)
-    for name, damages in CUT.items():
-        for damage in [*damages, None]:
-            path = out / f"{name}.csv"
-            path.write_bytes(whole[path])
-            assert tool.incomplete_tables(out, s) == ""
-            path.unlink() if damage is None else damage(pd.read_csv(path)).to_csv(path, index=False)
-            assert f"{name}.csv" in tool.incomplete_tables(out, s) or name in ("comparisons", "replay_events", "events"), name
-            assert tool.incomplete_tables(out, s), name
+    assert "recommendation.csv: line 2" in tool.incomplete_tables(out, s)
+    (out / "recommendation.csv").write_bytes(whole[out / "recommendation.csv"])
+    assert tool.incomplete_tables(out, s) == ""
+    made = tool.as_text(tool.derived(out, s))
+    assert set(made) == {p.stem for p in whole}  # so every table is held against its evidence
+    for name, text in made.items():
+        path = out / f"{name}.csv"
+        for way, left in damaged(text).items():
+            path.unlink() if left is None else path.write_text(left)
+            assert f"{name}.csv" in tool.unlike(out, made), (name, way)
         path.write_bytes(whole[path])
-    # The command itself, on a sealed study with one of the two comparisons.
+    # What an outside reviewer got through: rows of keys only, half a last row, no column with the check of the interval step.
     path = out / "interval_adjustment.csv"
+    t, text = pd.read_csv(path), path.read_text()
+    last = text.splitlines()[-1]
+    for left in (t[["policy", "against"]].to_csv(index=False), text[: text.rindex(last)] + ",".join(f'"{x}"' for x in t.iloc[-1][["policy", "against"]]) + "\n", t.drop(columns="check_on_B").to_csv(index=False)):
+        path.write_text(left)
+        assert "interval_adjustment.csv" in tool.incomplete_tables(out, s)
+    path.write_bytes(whole[path])
+    # A forecast that a finished study lost is not computed again.
+    lost = out / "forecasts" / "arima.csv"
+    lost.rename(lost.with_suffix(".away"))
+    write(out / tool.SEAL, "{}")
+    assert "arima.csv is gone from a finished study" in tool.incomplete_tables(out, s) and not lost.exists()
+    (out / tool.SEAL).unlink()
+    lost.with_suffix(".away").rename(lost)
+    # The command itself, on a sealed study with one of the two comparisons.
     pd.read_csv(path).iloc[:1].to_csv(path, index=False)
     write(out / tool.SEAL, json.dumps(tool.digests(out), indent=1))
     with monkeypatch.context() as patch:
@@ -390,7 +467,7 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     assert (metrics.loc[list("ABC"), "evening_seconds"] > metrics.loc[list("ABC"), "night_seconds"]).all()
     assert results["comparisons"][["policy", "against"]].values.tolist() == [["C", "A"], ["B", "A"], ["C", "B"]]
     assert {"gain_low", "gain_low_block2", "gain_low_block4"} <= set(results["comparisons"])
-    assert {p.name for p in out.glob("*.csv")} == {f"{n}.csv" for n in ("daily_scores", "metrics", "monthly", "events", "comparisons", "after_switches", "differences", "replay_events", "recommendation", "interval_adjustment")}
+    assert {p.name for p in out.glob("*.csv")} == {f"{n}.csv" for n in ("daily_scores", "metrics", "monthly", "events", "comparisons", "after_switches", "differences", "replay_events", "recommendation", "interval_adjustment", "hospital", "engineer", "against_references", "refits")}
     daily = results["daily_scores"].set_index(["policy", "date"])
     assert daily.loc[("A", day(15)), "y_true"] == 150 + 6 * 14 and np.isnan(daily.loc[("C", day(3)), "pinball"])
     after, gain = results["after_switches"], results["comparisons"].set_index(["policy", "against"])["gain"]
@@ -407,10 +484,10 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
         assert adjusted.loc[reference, "gain"] == pytest.approx(metrics.loc[reference, "pinball"] - adjusted.loc[reference, "pinball"])
     assert (adjusted["mean_width"] != metrics.loc["A", "mean_width"]).all()
     loops, gaps = {p: tool.loop_results(out / "runs" / p / "ops.yaml") for p in "ABC"}, [day(3)]
-    losses = {p: study.daily_loss(tool.views(loops[p][0].assign(y_true=daily.loc[p, "y_true"]), s["quantiles"])["served"], s["quantiles"]) for p in "AB"}
+    served = {p: tool.views(loops[p][0].assign(y_true=daily.loc[p, "y_true"]), s["quantiles"])["served"] for p in "AB"}
     other = {**loops, "B": (loops["B"][0].assign(served_upper=lambda t: t["served_upper"] + 1e-6), loops["B"][1])}
     with pytest.raises(SystemExit, match="does not give the interval that policy B served"):
-        tool.interval_adjustment(out, s, other, losses, gaps)
+        tool.interval_adjustment(out, s, other, served, gaps)
     assert len(results["recommendation"]) == 1
 
     switch = {"event": "switch", "date": day(14), "candidate": "last", "active": "weekly"}
