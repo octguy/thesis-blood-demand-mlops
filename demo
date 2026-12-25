@@ -579,7 +579,7 @@ Không bổ sung được thì ./demo seal --incomplete đóng gói đúng nhữ
   docker save "$(setting BLOODCAST_GRAFANA_IMAGE)" | gzip >"$out/images/bloodcast-grafana.tar.gz"
   printf 'bloodcast.tar.gz %s\nbloodcast-grafana.tar.gz %s\n' "$app" "$grafana" >"$out/images/images.txt"
   say "Kiểm chứng, so sánh, khôi phục thử và đóng gói (trong image đã chạy, không có mạng)"
-  sed -n 's/^[A-Z_]*\(KEY\|PASSWORD\|SECRET\|TOKEN\)=//p' "$SETTINGS" \
+  sed -nE 's/^[A-Z_]*(KEY|PASSWORD|SECRET|TOKEN)=//p' "$SETTINGS" \
     | docker run --rm -i --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
         -v "$(realpath "$tar"):/backup/$(basename "$tar"):ro" -v "$(realpath "$out"):/bundle" -v "$PWD/$DATA:/app/$DATA:ro" "$app" \
         python tools/make_bundle.py --backup "/backup/$(basename "$tar")" --config "$(prod_config)" --out /bundle \
