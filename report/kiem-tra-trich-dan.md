@@ -91,6 +91,16 @@ Chương 2 đến 5 và phụ lục được viết lại. Các câu dưới đ�
 
 Thêm nguồn `skensemble` (https://scikit-learn.org/stable/modules/ensemble.html, mục 1.11.1.1 và 1.11.1.2.3) cho câu về HistGBDT: cộng nhiều cây, mỗi cây mới được khớp để giảm hàm mất mát khi đã có các cây trước.
 
+## Câu mới hoặc đổi nghĩa, chờ kiểm tra, 25/12/2026 (vòng hai)
+
+Không thêm nguồn nào. Ba câu dưới đây dùng nguồn đã có trong báo cáo cho một ý mới.
+
+| Câu trong báo cáo | Khóa | Bằng chứng đã ghi ở đâu |
+|---|---|---|
+| Ở Hà Lan, cách tự chọn theo 12 tuần gần nhất còn kém trung bình trượt 5 tuần và 7 tuần. | `turkulainen2022` | `docs/can-cu-tai-lieu.md`, hình 5, tr. 6 |
+| Ông cũng khuyên dùng nhiều giai đoạn kiểm tra. | `tashman2000` | `docs/can-cu-tai-lieu.md`, tr. 5 |
+| Yurdakul và Naranjo đưa ra cách tính ngưỡng theo cỡ mẫu. Với số ngày của nhóm, ngưỡng đó là 0.195. (con số do nhóm tính) | `yurdakul2020` | `docs/can-cu-tai-lieu.md`, công thức (4.1) |
+
 ## Nguồn mới, chưa có trong báo cáo
 
 Gemini 4 Neon XHigh kiểm tra ngày 24/12/2026, mỗi lần một nguồn. Các nguồn khác làm căn cứ cho cách tính được ghi ở `docs/can-cu-tai-lieu.md`.

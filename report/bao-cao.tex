@@ -194,7 +194,7 @@ Một nghiên cứu sau đó đưa dự báo vào quyết định tồn kho: m�
 
 Liang và cộng sự dùng dữ liệu của một bệnh viện ở Nam Ninh, Trung Quốc, trong bốn năm 2016--2019 để tính trực tiếp lượng tiểu cầu cần đặt, trong đó nhu cầu cấp cứu được ưu tiên hơn nhu cầu thường \cite{liang2026}. Bộ Zenodo dùng trong khóa luận trùng tên, tác giả và nội dung dữ liệu với nghiên cứu này (Mục~\ref{sec:dulieu}). Công trình đó tối ưu chi phí đặt hàng, còn khóa luận dự báo nhu cầu, nên hai bộ kết quả không so sánh trực tiếp được.
 
-Turkulainen và cộng sự xây dựng một hệ thống tự chọn phương pháp dự báo, thử trên nhu cầu hồng cầu theo tuần của Phần Lan và Hà Lan \cite{turkulainen2022}. Trên dữ liệu thật, phần lớn khác biệt giữa các phương pháp không có ý nghĩa thống kê. Điểm chung với khóa luận là không giả định một phương pháp luôn tốt. Điểm khác là khóa luận giữ một mô hình phục vụ, và chỉ so lại các mô hình khi có cảnh báo.
+Turkulainen và cộng sự xây dựng một hệ thống tự chọn phương pháp dự báo, thử trên nhu cầu hồng cầu theo tuần của Phần Lan và Hà Lan \cite{turkulainen2022}. Trên dữ liệu thật, phần lớn khác biệt giữa các phương pháp không có ý nghĩa thống kê. Ở Hà Lan, cách tự chọn theo 12 tuần gần nhất còn kém trung bình trượt 5 tuần và 7 tuần. Điểm chung với khóa luận là không giả định một phương pháp luôn tốt. Điểm khác là khóa luận giữ một mô hình phục vụ, và chỉ so lại các mô hình khi có cảnh báo.
 
 \section{Dự báo phân vị và hàm pinball}
 Hồi quy phân vị mở rộng khái niệm phân vị mẫu sang mô hình tuyến tính, bằng cách giải một bài toán cực tiểu có trọng số không đối xứng \cite{koenker1978}. Phân vị mức $\tau$ là giá trị mà nhu cầu không vượt quá với xác suất $\tau$. Với giá trị thực $y$ và dự báo phân vị $\hat q_\tau$, hàm mất mát pinball là
@@ -230,13 +230,15 @@ ElasticNet & Kết hợp hai cách phạt trên \cite{sklinear} & Phân vị ph�
 HistGBDT & Cộng nhiều cây quyết định; mỗi cây mới được thêm để giảm hàm mất mát của các cây trước \cite{skensemble} & Học riêng ba phân vị\\
 LightGBM & Cùng nguyên lý, cách dựng cây khác \cite{lightgbm} & Học riêng ba phân vị\\
 XGBoost & Cùng nguyên lý, cách dựng cây khác \cite{xgboost} & Học riêng ba phân vị\\\midrule
-Trung bình 7 ngày & Không học gì từ biến đầu vào. Dùng làm mốc & Phân vị phần dư\\\bottomrule
+Trung bình 7 ngày cộng sai số quá khứ & Không học gì từ biến đầu vào. Dùng làm mốc & Phân vị phần dư\\\bottomrule
 \end{tabularx}\end{table}
 Ridge, Lasso, ElasticNet và trung bình 7 ngày chỉ cho một số dự báo. Để có khoảng, hệ thống cộng \emph{phân vị phần dư} vào số đó. Phần dư là $r_i=y_i-\hat y_i$, tức thực tế trừ dự báo trên dữ liệu học. Với $R$ là tập mọi phần dư trong lịch sử học,
 \begin{equation}
 \hat q_{\tau}(x)=\hat y(x)+Q_\tau(R).
 \end{equation}
-Cách này cho mọi ngày cùng một độ rộng khoảng. Phần dư lấy trên chính dữ liệu học thường nhỏ hơn sai số của dự báo thật \cite{fpp3}. Nhóm suy ra rằng khoảng dựng từ phần dư có thể hẹp hơn mức cần. Hồi quy phân vị và ba mô hình cây không dùng cách này.
+Trung vị của dự báo cũng được cộng trung vị phần dư. Vì vậy mốc này hơi khác \emph{trung bình 7 ngày thuần túy}, tức trung bình cộng của 7 ngày liền trước. Khi báo cáo viết ``trung bình 7 ngày'' mà không nói thêm thì đó là mốc có cộng sai số quá khứ.
+
+Cộng phân vị phần dư cho mọi ngày cùng một độ rộng khoảng. Phần dư lấy trên chính dữ liệu học thường nhỏ hơn sai số của dự báo thật \cite{fpp3}. Nhóm suy ra rằng khoảng dựng từ phần dư có thể hẹp hơn mức cần. Hồi quy phân vị và ba mô hình cây không dùng cách này.
 
 \subsection{Dự báo phần lệch so với mức nền}\label{sec:mucnen}
 Nhu cầu trung bình của bộ dữ liệu tăng qua từng năm. Dự báo của cây quyết định là hằng số trên từng vùng, nên cây ngoại suy kém \cite{sktree}. Để cả bảy mô hình theo được mức mới, hệ thống không dự báo thẳng nhu cầu mà dự báo phần lệch so với \emph{mức nền}. Mức nền $m_t$ là trung bình nhu cầu của 90 ngày trước ngày $t$. Mô hình học $d_t=y_t-m_t$, sau đó cộng mức nền trở lại:
@@ -246,7 +248,7 @@ Nhu cầu trung bình của bộ dữ liệu tăng qua từng năm. Dự báo c�
 Các biến lấy từ nhu cầu quá khứ cũng được tính theo phần lệch này. Độ dài 90 ngày được so với các độ dài khác ở Bảng~\ref{tab:nc-so-bo-sung}.
 
 \section{Đánh giá cuốn chiếu theo thời gian}\label{sec:danhgia}
-Với chuỗi thời gian, dữ liệu kiểm tra phải đứng sau dữ liệu huấn luyện. Trong đánh giá cuốn chiếu, mốc dự báo tiến dần theo thời gian, mỗi dự báo chỉ dùng quan sát trước đó, và sai số được lấy trung bình trên mọi mốc \cite{fpp3}. Tashman cho rằng nhiều mốc dự báo và ước lượng lại hệ số làm phép đánh giá ngoài mẫu hiệu quả và đáng tin hơn so với một mốc duy nhất \cite{tashman2000}.
+Với chuỗi thời gian, dữ liệu kiểm tra phải đứng sau dữ liệu huấn luyện. Trong đánh giá cuốn chiếu, mốc dự báo tiến dần theo thời gian, mỗi dự báo chỉ dùng quan sát trước đó, và sai số được lấy trung bình trên mọi mốc \cite{fpp3}. Tashman cho rằng nhiều mốc dự báo và ước lượng lại hệ số làm phép đánh giá ngoài mẫu hiệu quả và đáng tin hơn so với một mốc duy nhất \cite{tashman2000}. Ông cũng khuyên dùng nhiều giai đoạn kiểm tra. Khóa luận chưa làm được điều này (Mục~\ref{sec:gioihan2018}).
 
 Bergmeir và cộng sự chỉ ra rằng kiểm định chéo K phần vẫn hợp lệ cho mô hình tự hồi quy thuần khi sai số không tương quan \cite{bergmeir2018}. Khóa luận không dựa vào điều kiện này mà đánh giá theo đúng thứ tự vận hành: mỗi đêm chỉ biết dữ liệu đến hôm trước.
 
@@ -279,11 +281,14 @@ Phiên bản trước của hệ thống có cảnh báo PSI. Thiết kế hiệ
 \section{Khoảng tin cậy bằng lấy mẫu lại theo khối}\label{sec:bootstrap}
 Hai phương án được so trên cùng các ngày, nên đại lượng cần xét là chênh lệch điểm từng ngày $d_t=\bar L^{(1)}_t-\bar L^{(2)}_t$. Trung bình của $d_t$ trong một năm có thể khác 0 chỉ vì ngẫu nhiên. Lấy mẫu lại (bootstrap) cho biết mức ngẫu nhiên đó: rút lại nhiều lần các ngày của năm, mỗi lần tính lại trung bình, rồi xem các trung bình trải rộng đến đâu.
 
-Các ngày liền nhau có thể phụ thuộc nhau, nên rút từng ngày riêng lẻ sẽ phá vỡ cấu trúc này. Künsch đề xuất rút từng khối quan sát liên tiếp cho chuỗi dừng \cite{kunsch1989}. Khóa luận dùng các khối \so{nc/khoi} ngày, được phép chồng lên nhau và không nối cuối năm với đầu năm. Mỗi khoảng tin cậy dùng \so{nc/mau} lần rút với hạt giống ngẫu nhiên \so{nc/hat}. Phân vị 2.5\% và 97.5\% của các trung bình là khoảng tin cậy 95\%. Khối 7 và 28 ngày được báo kèm.
+Các ngày liền nhau có thể phụ thuộc nhau, nên rút từng ngày riêng lẻ sẽ phá vỡ cấu trúc này. Künsch đề xuất rút từng khối quan sát liên tiếp cho chuỗi dừng \cite{kunsch1989}. Khóa luận dùng các khối \so{nc/khoi} ngày, được phép chồng lên nhau và không nối cuối năm với đầu năm. Mỗi khoảng tin cậy dùng \so{nc/mau} lần rút với hạt giống ngẫu nhiên \so{nc/hat}. Phân vị 2.5\% và 97.5\% của các trung bình là khoảng tin cậy 95\%. Khối 7 và 28 ngày được báo kèm. Độ dài 14 ngày được chọn trước, không phải vì nó thận trọng hơn.
+
+% 92--94%: docs/giao-thuc-2019-v2.md, thay đổi 54
+Mức 95\% là mức danh nghĩa. Trong mô phỏng của nhóm với 365 ngày và khối 14 ngày, khoảng tin cậy chứa giá trị thật trong khoảng 92--94\% số lần. Vì vậy kết luận ``rõ'' được đưa ra dễ hơn một chút so với mức 95\%.
 
 MacKinnon viết rằng 9\,999 lần rút không phải là quá nhiều khi chi phí tính toán không đáng lo, trong bối cảnh tính giá trị P \cite{mackinnon2007}. Cùng tài liệu nhận xét rằng với một mẫu có hạn, các phương pháp rút theo khối nhìn chung không tốt lắm, và thường cần mẫu khá lớn mới chọn được độ dài khối phù hợp. Vì vậy các khoảng tin cậy trong báo cáo chỉ là ước lượng gần đúng.
 
-Từ đây, ``tốt hơn rõ'' nghĩa là cả khoảng tin cậy nằm về phía tốt hơn. ``Kém rõ'' là ngược lại. Khi khoảng chứa 0, báo cáo viết ``chưa phân biệt''. Chưa phân biệt được không chứng minh hai phương án bằng nhau.
+Từ đây, ``tốt hơn rõ'' nghĩa là cả khoảng tin cậy nằm về phía tốt hơn. ``Kém rõ'' là ngược lại. Khi khoảng chứa 0, báo cáo viết ``chưa phân biệt''. Chưa phân biệt được không chứng minh hai phương án bằng nhau. Khi hai phương án cho cùng một dự báo ở mọi ngày, báo cáo viết ``không có khác biệt nào xảy ra'', vì khi đó không có gì để so.
 
 \section{MLOps}\label{sec:mlops}
 \subsection{Vấn đề mà MLOps giải quyết}
@@ -309,12 +314,26 @@ Khóa luận so ba cách vận hành cùng một mô hình khởi đầu. Ba ch�
 \begin{description}[style=nextline,leftmargin=1cm]
 \item[A. Một mô hình, người kiểm tra hằng tuần.] Mô hình được huấn luyện một lần rồi giữ nguyên. Khoảng dự báo không được chỉnh. Không có kiểm tra tự động: một người xem lại số liệu theo danh sách vào mỗi thứ Hai. Đây là quy trình do nhóm mô tả để làm mốc, không phải quan sát tại một bệnh viện.
 \item[B. Huấn luyện lại theo lịch.] Mô hình được huấn luyện lại \so{nc/nhip} ngày một lần. Khoảng dự báo được chỉnh mỗi đêm. Hệ thống tự kiểm tra số liệu, lưu phiên bản dữ liệu và chạy bù đêm bị lỡ.
-\item[C. Theo lịch, thêm cảnh báo và so bảy mô hình.] Giống B. Khi dự báo thấp hơn thực tế quá nhiều lần, hệ thống so cả bảy mô hình, cho mô hình tốt hơn chạy song song, rồi mới thay.
+\item[C. Theo lịch, thêm cảnh báo và so bảy mô hình.] Giống B. Khi có quá nhiều ngày nhu cầu thật vượt cận trên, hệ thống so cả bảy mô hình và cho mô hình tốt hơn chạy song song. Nếu mô hình đó vẫn tốt hơn, hệ thống tự thay, không cần người duyệt.
 \end{description}
 
 % ---------- 3 ----------
 \chapter{Phân tích và thiết kế hệ thống}\label{ch:thietke}
 Chương này mô tả thiết kế hiện tại. Phiên bản trước của hệ thống dùng một mô hình khác và một quy trình thay mô hình khác. Nó được tóm tắt ở Phụ lục~\ref{app:cu}, vì Chương~\ref{ch:2019} vẫn báo cáo lần chạy của phiên bản đó.
+
+\section{Bản trình diễn vẫn chạy thiết kế cũ}\label{sec:demo-cu}
+\textbf{Bản trình diễn đang cài đặt chưa chạy thiết kế trong chương này.} Thiết kế hiện tại mới chạy trong công cụ nghiên cứu, trên dữ liệu năm 2018. Bảng~\ref{tab:demo-cu} nêu những phần khác nhau. Các phần còn lại của chương mô tả thiết kế hiện tại, trừ khi có ghi khác.
+\begin{table}[H]\caption{Bản trình diễn đang cài đặt khác thiết kế hiện tại ở đâu}\label{tab:demo-cu}\small
+\begin{tabularx}{\linewidth}{@{}p{3.3cm} Y Y@{}}\toprule
+Phần & Bản trình diễn đang chạy & Thiết kế trong chương này\\\midrule
+Mô hình & Ridge, hai biến & Hồi quy phân vị tuyến tính, \so{nc/bien/quantile_regression/cot} biến\\[3pt]
+Khi có cảnh báo & Từ 6 ngày vượt cận trên trong 28 ngày thì huấn luyện lại Ridge & Từ \so{nc/canh-bao} ngày vượt thì so bảy mô hình (chỉ ở C)\\[3pt]
+Trước khi dùng bản mới & Qua cổng chất lượng, được kém tối đa 5\%, rồi chạy song song 14 ngày & Huấn luyện lại theo lịch: dùng ngay nếu dự báo hợp lệ. Đổi loại mô hình: phải tốt hơn, chạy song song \so{nc/song-song} ngày\\[3pt]
+Ngày mới nhất bị thiếu & Điền tạm và vẫn dự báo, trong một giới hạn & Dừng cho đến khi có số hoặc có người ghi ``chưa biết''\\[3pt]
+Số 0 và số cao khác thường & Chỉ hỏi lại khi nhập qua trang nhập số liệu; đêm không dừng & Đêm dừng cho đến khi có người xem lại\\[3pt]
+Cảnh báo & Tám quy tắc, trong đó có PSI, sai số và độ phủ & Một quy tắc: số ngày vượt cận trên\\\bottomrule
+\end{tabularx}\nguon{\code{configs/public/ops\_zenodo\_prod2019.yaml} và mã nguồn, 25/12/2026}\end{table}
+Trang dự báo, API, Grafana, hai bản MLflow và Prefect đều có trong bản trình diễn, nhưng hiển thị kết quả của thiết kế cũ.
 
 \section{Người dùng và yêu cầu}
 Hệ thống có năm vai trò. Mỗi vai trò làm việc trên một màn hình riêng. Người dùng bệnh viện không phải đọc chi tiết kỹ thuật, và người giám sát không vô tình thay đổi hệ thống.
@@ -325,7 +344,7 @@ Người dùng bệnh viện & Trang dự báo, chỉ đọc & Xem dự báo ng�
 Người nhập số liệu & Trang nhập số liệu, phải đăng nhập & Nhập số của ngày còn thiếu, sửa số sai, xác nhận số khác thường, ghi ``chưa biết''\\
 Người giám sát & Grafana, chỉ đọc & Xem trạng thái đêm chạy, chất lượng dự báo, cảnh báo và quyết định về mô hình\\
 Kỹ sư học máy & MLflow (hai bản) & So sánh thí nghiệm, xem bản ghi huấn luyện và phiên bản mô hình\\
-Người bảo trì & Prefect và lệnh \code{./demo} & Xem nhật ký, tạm dừng, quay về mô hình trước, sao lưu\\\bottomrule
+Người bảo trì & Prefect và lệnh \code{./demo} & Xem nhật ký, tạm dừng, sao lưu, quay về mô hình trước (chưa dùng được với B và C)\\\bottomrule
 \end{tabularx}\end{table}
 \todo{vai trò người dùng và yêu cầu chính thức của bệnh viện, nếu đã khảo sát.}
 
@@ -334,7 +353,7 @@ Hệ thống phải làm được các việc sau:
 \item phát hành đúng một dự báo cho mỗi ngày, và chấm dự báo khi có số thật;
 \item không dự báo từ số liệu có dấu hiệu sai khi chưa có người xem lại;
 \item chỉ thay loại mô hình khi mô hình mới đã tốt hơn trên những ngày có số thật;
-\item cho phép tạm dừng việc tự thay mô hình và quay về mô hình trước.
+\item cho phép tạm dừng việc tự thay mô hình, và quay về mô hình trước. Phần quay về chưa làm được với B và C (Mục~\ref{sec:canthiep}).
 \end{itemize}
 Ngoài ra có bốn ràng buộc: không dùng thông tin tương lai; một đêm lỗi giữa chừng không để lại trạng thái dở dang; mỗi dự báo truy được về dữ liệu, cấu hình và mã nguồn; dữ liệu bệnh viện không rời máy được phép.
 
@@ -347,9 +366,9 @@ Bảng~\ref{tab:nc-quyet-dinh} liệt kê các giá trị ảnh hưởng đến 
 Các dòng trong bảng không có cùng mức căn cứ:
 \begin{itemize}
 \item \textbf{Có số liệu ủng hộ rõ:} dùng nhu cầu của ngày hôm trước; chạy song song trước khi thay mô hình; hỏi lại số cao hơn \so{nc/khac-thuong} lần mức nền.
-\item \textbf{Lựa chọn thực tế:} huấn luyện lại \so{nc/nhip} ngày một lần, mức nền 90 ngày, chỉnh khoảng bằng \so{nc/chinh} ngày. Chúng không tốt hơn rõ so với cách đơn giản nhất.
+\item \textbf{Lựa chọn thực tế:} huấn luyện lại \so{nc/nhip} ngày một lần, mức nền 90 ngày, chỉnh khoảng bằng \so{nc/chinh} ngày. Chúng không tốt hơn rõ so với cách đơn giản nhất: không huấn luyện lại, không dùng mức nền, không chỉnh khoảng.
 \item \textbf{Chỉ dựa trên một đợt cảnh báo:} mức \so{nc/canh-bao} ngày trong 28 ngày, và cửa sổ 28 ngày để so bảy mô hình.
-\item \textbf{Quy ước:} khoảng dự báo 80\%, khoảng cách 28 ngày giữa hai lần so, khối \so{nc/khoi} ngày, \so{nc/mau} lần lấy mẫu, mức tin cậy 95\%.
+\item \textbf{Quy ước:} khoảng dự báo 80\%, khoảng cách 28 ngày giữa hai lần so, khối \so{nc/khoi} ngày, \so{nc/mau} lần lấy mẫu, mức tin cậy danh nghĩa 95\%.
 \end{itemize}
 Với phần lớn giá trị, giá trị đang dùng được giữ vì không giá trị nào khác tốt hơn rõ. Điều này không chứng minh giá trị đang dùng là tốt nhất.
 
@@ -464,7 +483,7 @@ Khi số được sửa muộn, các dự báo đã làm từ số sai vẫn n�
 \end{figure}
 
 \subsection{Huấn luyện lại theo lịch (B và C)}
-Cứ \so{nc/nhip} ngày, tính từ ngày bắt đầu, mô hình được huấn luyện lại trên toàn bộ lịch sử. Loại mô hình, biến và thông số giữ nguyên. Bản mới được dùng ngay nếu dự báo của nó hợp lệ. Không có phép so chất lượng hay thời gian chạy song song nào trước đó: hệ thống chỉ kiểm tra dự báo có đủ ba phân vị, hữu hạn và tăng dần. Nếu dữ liệu học có số sai chưa bị phát hiện thì bản mới học luôn số sai đó.
+Cứ \so{nc/nhip} ngày, tính từ ngày bắt đầu, mô hình được huấn luyện lại trên toàn bộ lịch sử. Loại mô hình, biến và thông số giữ nguyên. Bản mới được dùng ngay nếu dự báo của nó hợp lệ. Không có phép so chất lượng hay thời gian chạy song song nào trước đó: hệ thống chỉ kiểm tra dự báo có đủ ba phân vị, hữu hạn và tăng dần. Bản mới vì vậy có thể kém bản cũ. Mục~\ref{sec:cu-moi} so hai bản sau mỗi lần huấn luyện lại; phép so này được tính sau và không chặn bản mới. Nếu dữ liệu học có số sai chưa bị phát hiện thì bản mới học luôn số sai đó.
 
 \subsection{Cảnh báo và so bảy mô hình (chỉ C)}
 Cảnh báo mở khi có ít nhất \so{nc/canh-bao} ngày vượt cận trên trong 28 ngày gần nhất. Với khoảng 80\%, trung bình 28 ngày có 2.8 ngày vượt nếu đúng 10\% số ngày vượt cận trên. Cách chỉnh khoảng chỉ nhắm tới tổng 80\% số ngày nằm trong khoảng, không bảo đảm 10\% mỗi phía. Cửa sổ 28 ngày gồm bốn tuần trọn, nên mỗi thứ trong tuần xuất hiện bốn lần.
@@ -474,7 +493,7 @@ Khi cảnh báo mở, hệ thống chấm cả bảy mô hình trên 28 ngày g�
 \subsection{Chạy song song và thay (chỉ C)}
 Mô hình được đề xuất dự báo cùng các ngày với mô hình đang dùng trong \so{nc/song-song} ngày có số thật. Người dùng không thấy dự báo của nó. Hết thời gian này, mô hình mới được thay vào khi pinball trước khi chỉnh khoảng thấp hơn. Việc thay diễn ra tự động, không cần người duyệt. Bằng nhau thì giữ mô hình cũ. Mọi lần so, đề xuất, thay và từ chối đều được ghi lại.
 
-\subsection{Can thiệp của người bảo trì}
+\subsection{Can thiệp của người bảo trì}\label{sec:canthiep}
 Người bảo trì có thể tạm dừng việc tự thay mô hình, hoặc quay về mô hình trước. Dự báo hằng đêm vẫn chạy. Lệnh quay về hiện chỉ chạy đúng với phiên bản cũ của hệ thống; với B và C nó báo lỗi và phải được sửa trước khi đưa vào sử dụng. Cả hai thao tác yêu cầu ghi người thực hiện và lý do. Các thao tác này không được dùng trong các lần chạy thử ở Chương~\ref{ch:2018}.
 
 \section{Giám sát}\label{sec:giamsat}
@@ -502,7 +521,7 @@ Trang nhập số liệu yêu cầu đăng nhập và mặc định tắt. Các 
 % ---------- 4 ----------
 \chapter{Hiện thực hệ thống}\label{ch:hienthuc}
 \section{Phần nào đã chạy ở đâu}\label{sec:trangthai}
-Thiết kế ở Chương~\ref{ch:thietke} đã được viết thành mã và có kiểm thử, trừ lệnh quay về mô hình trước cho B và C. Bản trình diễn vẫn chạy thiết kế cũ. Bảng~\ref{tab:trangthai} nêu trạng thái ngày 25/12/2026.
+Thiết kế ở Chương~\ref{ch:thietke} đã được viết thành mã và có kiểm thử, trừ lệnh quay về mô hình trước cho B và C. Bản trình diễn vẫn chạy thiết kế cũ (Mục~\ref{sec:demo-cu}). Bảng~\ref{tab:trangthai} nêu trạng thái ngày 25/12/2026.
 \begin{table}[H]\caption{Trạng thái của từng phần}\label{tab:trangthai}\small
 \begin{tabularx}{\linewidth}{@{}p{4.6cm} Y@{}}\toprule
 Phần & Đã chạy ở đâu\\\midrule
@@ -631,11 +650,12 @@ Bản trình diễn chạy bằng Docker Compose trên một máy chủ. Lệnh 
 % ---------- 5 ----------
 % Mọi con số kết quả trong chương này lấy từ report/generated, sinh bởi tools/report_study_tables.py.
 \chapter{Phương pháp và kết quả trên năm 2018}\label{ch:2018}
-Kết quả chính của năm 2018 gồm bốn ý:
+Kết quả chính của năm 2018 gồm năm ý:
 \begin{itemize}
 \item Hồi quy phân vị tuyến tính có pinball thấp nhất trong bảy mô hình, và thấp hơn trung bình 7 ngày \so{nc/mo-hinh/hon-ma7}\%. Năm trong sáu mô hình còn lại chưa phân biệt được với nó.
 \item Vận hành theo lịch (B) và theo lịch có cảnh báo (C) \textbf{không chính xác hơn} việc giữ một mô hình (A). Chênh lệch pinball là \so{vh2018/C-A}, và khoảng tin cậy chứa 0.
 \item Khác biệt đo được là độ phủ: \so{vh2018/C/phu}\% ở B và C, \so{vh2018/A/phu}\% ở A, với mục tiêu 80\%. Khoảng dự báo rộng hơn để đổi lấy điều đó.
+\item Giữa C và B, \textbf{không có khác biệt nào xảy ra}: hai cách cho cùng một dự báo trong cả năm. Năm 2018 vì vậy không nói gì về giá trị của phần thêm ở C.
 \item \coso{vh2018-loi}{Khi lỗi được cố ý đưa vào số liệu, B và C chặn được bốn trong năm loại lỗi ở mọi lần thử\so{vh2018-loi/cau/chan-du}. Loại thứ năm, gõ thừa một số 0, vẫn lọt qua khi số thật nhỏ (Mục~\ref{sec:dualoi}).}{\cho{một câu tóm tắt phép thử đưa lỗi vào, Mục~\ref{sec:dualoi}}}
 \end{itemize}
 Vì vậy lý do dùng B hoặc C nằm ở việc chặn số liệu lỗi, khả năng truy vết và độ phủ, không nằm ở độ chính xác. Độ phủ tốt hơn đến từ việc chỉnh khoảng mỗi đêm, và năm 2018 cũng là năm dùng để chọn cách chỉnh này. Khi lượt chạy đêm bị ngắt, ba chính sách như nhau.
@@ -673,7 +693,7 @@ Cách chia này theo nguyên tắc ở Mục~\ref{sec:danhgia}: dữ liệu dùn
 
 \textbf{Thế nào là ``rõ''.} Một cách được gọi là tốt hơn rõ khi điểm trung bình tốt hơn và toàn bộ khoảng tin cậy 95\% nằm về phía tốt hơn. Nếu khoảng này chứa 0 thì báo cáo viết ``chưa phân biệt được''. Khoảng tin cậy được tính như ở Mục~\ref{sec:bootstrap}, với \so{nc/mau} lần lấy mẫu.
 
-\textbf{Khi nào thì đổi.} Quy tắc của từng bước được viết ra trước khi chạy bước đó, trừ những chỗ được nêu riêng. Các phép so bổ sung chỉ thay một giá trị đang dùng khi có giá trị khác tốt hơn rõ. Hệ quả là nhiều giá trị được giữ chỉ vì chưa có gì tốt hơn rõ. \textbf{Điều đó không chứng minh chúng là tốt nhất.}
+\textbf{Khi nào thì đổi.} Quy tắc của từng bước được viết ra trước khi chạy bước đó, trừ những chỗ được nêu riêng. Các phép so bổ sung chỉ thay một giá trị đang dùng khi có giá trị khác tốt hơn rõ. Hệ quả là nhiều giá trị được giữ chỉ vì chưa có gì tốt hơn rõ. \textbf{Điều đó không chứng minh chúng là tốt nhất.} Đây là quy tắc về bằng chứng. Nó không cân lợi ích với chi phí; chi phí máy được báo riêng.
 
 \section{Chọn biến}\label{sec:chonbien}
 Trên năm 2018, chỉ \so{nc/bien/ro2018/ten} được lợi rõ từ các biến chọn thêm. Với sáu mô hình còn lại, các biến này có thể giúp hoặc không.
@@ -695,7 +715,7 @@ Hồi quy phân vị tuyến tính có pinball thấp nhất trên năm 2018 nê
 
 Mỗi mô hình được thử đúng \so{nc/mo-hinh/cau-hinh} bộ thông số trên năm 2017, để không mô hình nào được dò kỹ hơn. Bộ tốt nhất của mỗi mô hình được chấm trên năm 2018, với cách huấn luyện lại 30 ngày một lần.
 
-So với trung bình 7 ngày, mô hình được chọn giảm pinball \so{nc/mo-hinh/hon-ma7/muc}, tức \so{nc/mo-hinh/hon-ma7}\%, khoảng tin cậy \so{nc/mo-hinh/hon-ma7/khoang}. Phần lợi này rõ, nhưng trung bình 7 ngày là một mốc dễ và mô hình được chọn trên chính năm 2018. \todo{so với ARIMA có mùa vụ theo tuần, lấy từ bảng của giao thức điểm 50.}
+So với trung bình 7 ngày, mô hình được chọn giảm pinball \so{nc/mo-hinh/hon-ma7/muc}, tức \so{nc/mo-hinh/hon-ma7}\%, khoảng tin cậy \so{nc/mo-hinh/hon-ma7/khoang}. Phần lợi này rõ, nhưng trung bình 7 ngày là một mốc dễ và mô hình được chọn trên chính năm 2018. So với ARIMA, một phương pháp cổ điển, phần lợi chưa phân biệt được (Mục~\ref{sec:moc}). Vì vậy năm 2018 chưa cho thấy học máy tốt hơn phương pháp cổ điển.
 
 Thứ hạng phụ thuộc vào cách chấm. Nếu chỉ chấm phân vị 0.9, tức phạt dự báo thấp nặng gấp chín lần dự báo cao, thì Lasso đứng đầu. Đây là cách chấm dự báo, không phải số đo thiếu máu, vì khóa luận không có dữ liệu tồn kho. Nhóm cho ba phân vị trọng số bằng nhau theo quy ước, vì chưa có ý kiến của bệnh viện về việc thiếu hay thừa nghiêm trọng hơn.
 
@@ -706,9 +726,9 @@ Huấn luyện lại không làm dự báo năm 2018 tốt hơn rõ, ở bất k
 
 \bang{nc-nhip}{bảng nhịp huấn luyện lại}
 
-Nhịp \so{nc/nhip} ngày chỉ giảm pinball \so{nc/nhip/loi} so với không huấn luyện lại, khoảng tin cậy \so{nc/nhip/khoang}. Quy tắc đặt trước là lấy nhịp thưa nhất trong các nhịp không kém rõ nhịp tốt nhất, vì nhịp thưa tốn ít hơn. Quy tắc này chỉ chọn giữa các nhịp có huấn luyện lại, như đã ghi trước trong giao thức. Nếu tính cả phương án không huấn luyện lại, chính quy tắc này sẽ chọn phương án đó. Vì vậy 90 ngày trả lời câu hỏi ``nếu huấn luyện lại thì bao lâu một lần''; câu hỏi ``có nên huấn luyện lại không'' được trả lời bằng phép so A với B.
+Trong các nhịp có huấn luyện lại, nhịp \so{nc/nhip} ngày có pinball thấp nhất. Nó chỉ giảm pinball \so{nc/nhip/loi} so với không huấn luyện lại, khoảng tin cậy \so{nc/nhip/khoang}, tức chưa phân biệt được. Quy tắc đặt trước là lấy nhịp thưa nhất trong các nhịp không kém rõ nhịp tốt nhất, vì nhịp thưa tốn ít hơn. Quy tắc này chỉ chọn giữa các nhịp có huấn luyện lại, như đã ghi trước trong giao thức. Nếu tính cả phương án không huấn luyện lại, chính quy tắc này sẽ chọn phương án đó. Vì vậy 90 ngày trả lời câu hỏi ``nếu huấn luyện lại thì bao lâu một lần''; câu hỏi ``có nên huấn luyện lại không'' được trả lời bằng phép so A với B.
 
-Nghiên cứu về tiểu cầu ở Canada cũng so các nhịp 1, 7, 30 và 90 ngày, và nhận xét rằng nhìn chung các mô hình được lợi khi huấn luyện lại thường xuyên hơn \cite{motamedi2024}. Trong bài đó (cửa sổ học hai năm), MAE trung bình của Lasso gần như không đổi giữa nhịp 7, 30 và 90 ngày (5,15; 5,12; 5,13). Với rừng ngẫu nhiên, MAE trung bình tăng (5,17; 5,42; 5,84) nhưng RMSE lại giảm (6,30; 6,13; 6,06). Các khác biệt giữa các nhịp không được kiểm định. Dữ liệu của khóa luận không cho thấy lợi ích của việc huấn luyện lại thường xuyên hơn. Hai kết quả dùng dữ liệu và mô hình khác nhau, nên không mâu thuẫn trực tiếp.
+Nghiên cứu về tiểu cầu ở Canada cũng so các nhịp 1, 7, 30 và 90 ngày, và nhận xét rằng nhìn chung các mô hình được lợi khi huấn luyện lại thường xuyên hơn \cite{motamedi2024}. Trong bài đó (cửa sổ học hai năm), MAE trung bình của Lasso gần như không đổi giữa nhịp 7, 30 và 90 ngày (5.15; 5.12; 5.13). Với rừng ngẫu nhiên, MAE trung bình tăng (5.17; 5.42; 5.84) nhưng RMSE lại giảm (6.30; 6.13; 6.06). Các khác biệt giữa các nhịp không được kiểm định. Dữ liệu của khóa luận không cho thấy lợi ích của việc huấn luyện lại thường xuyên hơn. Hai kết quả dùng dữ liệu và mô hình khác nhau, nên không mâu thuẫn trực tiếp.
 
 \section{Cảnh báo, so mô hình và chạy song song}\label{sec:nguong}
 \subsection{Mức mở cảnh báo}
@@ -763,11 +783,11 @@ Hệ thống dừng và hỏi lại khi số mới nhập cao hơn \so{nc/khac-t
 Khi mỗi số bị gõ thừa một số 0, mức này phát hiện \so{nc/khac-thuong/bat} trên \so{nc/khac-thuong/ngay} lần. Những lần bỏ sót đều là ngày có nhu cầu nhỏ: 4 gõ thành 40 vẫn nằm trong mức bình thường. Mục~\ref{sec:dualoi} cho thấy hậu quả của một lần như vậy.
 
 \section{Những cảnh báo đã bỏ}\label{sec:canhbaobo}
-Phiên bản trước còn bảy cảnh báo chỉ để báo cho người: nhiều ngày thấp hơn cận dưới, sai số cao (hai mức), độ phủ giảm (hai mức) và PSI (hai mức). Chúng được bỏ vì không cảnh báo nào được theo sau bởi 28 ngày có pinball cao hơn rõ.
+Phiên bản trước còn bảy cảnh báo chỉ để báo cho người: nhiều ngày thấp hơn cận dưới, sai số cao (hai mức), độ phủ giảm (hai mức) và PSI (hai mức). Chúng được bỏ vì trên năm 2017 và 2018, với cách đặt của nhóm, không cảnh báo nào được theo sau bởi 28 ngày có pinball cao hơn rõ.
 
 \bang{nc-canh-bao-bo}{bảng các cảnh báo đã bỏ}
 
-PSI mức 1 có mức tăng pinball lớn nhất, nhưng khoảng tin cậy chứa 0 và các lần mở chỉ rơi vào vài ngày. PSI mức 2 mở quá ít để tính. Kết quả này không chứng minh các cảnh báo đó vô ích. Có một việc chưa được thử: chúng có thể giúp nhận ra số liệu gõ sai mà bước kiểm tra bỏ sót hay không.
+PSI mức 1 có mức tăng pinball lớn nhất, nhưng khoảng tin cậy chứa 0 và các lần mở chỉ rơi vào vài ngày. PSI mức 2 mở quá ít để tính. Yurdakul và Naranjo đưa ra cách tính ngưỡng theo cỡ mẫu \cite{yurdakul2020}. Với số ngày của nhóm, ngưỡng đó là 0.195, và nó cũng không cho kết quả rõ. Kết quả này không chứng minh các cảnh báo đó vô ích. Có một việc chưa được thử: chúng có thể giúp nhận ra số liệu gõ sai mà bước kiểm tra bỏ sót hay không.
 
 Độ dài 28 ngày dùng để chấm sau mỗi lần mở cảnh báo cũng cần nói rõ. Lý do chọn số này được viết \textbf{sau khi} đã có kết quả, và không độ dài nào khác được thử.
 
@@ -795,12 +815,35 @@ Trong phần này, cách A cũng đi qua cùng vòng lặp để ba kết quả 
 
 Điểm khác nhau thấy được là độ phủ. A phủ \so{vh2018/A/phu}\% số ngày, B và C phủ \so{vh2018/C/phu}\%. Số ngày thực tế cao hơn cận trên giảm từ \so{vh2018/A/tren} xuống \so{vh2018/C/tren}. Đổi lại, khoảng rộng trung bình \so{vh2018/C/rong} túi thay vì \so{vh2018/A/rong}.
 
-A và B khác nhau ở nhiều điểm cùng lúc: huấn luyện lại, chỉnh khoảng, kiểm tra số liệu và chạy bù. Vì vậy chênh lệch giữa A và B không quy được cho riêng việc huấn luyện lại. Tương tự, C khác B ở cả một chuỗi gồm cảnh báo, so mô hình, chạy song song và thay.
+A và B khác nhau ở nhiều điểm cùng lúc: huấn luyện lại, chỉnh khoảng, kiểm tra số liệu và chạy bù. Vì vậy chênh lệch giữa A và B không quy được cho riêng việc huấn luyện lại.
+% regenerate after the 2018 rehearsal (metrics.csv: raw_coverage_80)
+Trước khi chỉnh khoảng, độ phủ của B là 76.4\%, không cao hơn 76.7\% của A. Phần tăng độ phủ đến từ bước chỉnh khoảng, không đến từ huấn luyện lại. Năm 2018 cũng là năm dùng để chọn bước này, nên đây không phải bằng chứng độc lập. Tương tự, C khác B ở cả một chuỗi gồm cảnh báo, so mô hình, chạy song song và thay.
+
+\subsection{So với trung bình 7 ngày và ARIMA}\label{sec:moc}
+Người dùng ở bệnh viện cần biết hai điều: dự báo thường lệch bao nhiêu, và cận trên bao được những ngày nhu cầu cao đến đâu. Hai kết quả này không rõ ràng như nhau, nên luôn phải đọc cùng nhau. Các số dưới đây là của C; B cho cùng số. Các số ở mục này và Mục~\ref{sec:cu-moi} lấy từ một lần tính thử trên năm 2018 và sẽ được tính lại cùng lần diễn tập cuối.
+\begin{itemize}
+% regenerate after the 2018 rehearsal (hospital.csv)
+\item \textbf{Sai số thường ngày: tốt hơn rõ.} Trung vị dự báo lệch trung bình 12.15 túi mỗi ngày (MAE). Trung bình 7 ngày thuần túy lệch 13.16 túi. Mức giảm là 1.00 túi, khoảng tin cậy $[0.39,\,1.56]$.
+% regenerate after the 2018 rehearsal (hospital.csv)
+\item \textbf{Cận trên trong những ngày nhu cầu cao: chưa phân biệt được.} Pinball ở mức 0.9 là 3.04, so với 3.05 của trung bình 7 ngày cộng sai số quá khứ. Mức giảm là 0.01, khoảng tin cậy $[-0.14,\,0.18]$. Cả hai cận trên đều bị vượt 44 ngày.
+\end{itemize}
+Kết quả thứ hai là cách chấm cận trên, không phải số đo thiếu máu, vì khóa luận không có dữ liệu tồn kho.
+
+ARIMA có mùa vụ theo tuần là mốc thứ hai. Nó chỉ dùng nhu cầu quá khứ, dự báo trước một ngày và được ước lượng lại 90 ngày một lần.
+% regenerate after the 2018 rehearsal (against_references.csv)
+Trước khi chỉnh khoảng, pinball của B và C là 3.905, của ARIMA là 3.959. Mức giảm là 0.054, tức 1.4\%, khoảng tin cậy $[-0.021,\,0.122]$. \textbf{Mô hình của hệ thống tốt hơn rõ trung bình 7 ngày, nhưng chưa phân biệt được với ARIMA.} Mốc ARIMA được thêm sau khi đã chọn mô hình và không tham gia việc chọn.
+
+\subsection{Bản cũ và bản mới sau mỗi lần huấn luyện lại}\label{sec:cu-moi}
+Ở B và C, bản mới được dùng ngay mà không so chất lượng với bản cũ. Để biết điều đó có hại không, sau mỗi lần huấn luyện lại, bản cũ được giữ nguyên và dự báo cùng các ngày với bản mới, cho đến lần huấn luyện lại kế tiếp. Phép so dùng pinball trước khi chỉnh khoảng. Nó được tính sau và không ảnh hưởng dự báo nào.
+% regenerate after the 2018 rehearsal (refits.csv)
+\textbf{Bản huấn luyện ngày 28/09/2018 kém rõ bản mà nó thay.} Mức giảm pinball là $-0.026$, khoảng tin cậy $[-0.052,\,-0.004]$, trên 90 ngày. Kết luận không đổi với khối 7 và 28 ngày. Hai giai đoạn đủ 90 ngày còn lại, bắt đầu ngày 01/04/2018 và 30/06/2018, chưa phân biệt được. Lần huấn luyện ngày 27/12/2018 chỉ có 5 ngày để so nên không có kết luận.
+
+Đây chỉ là ba giai đoạn, và không có hiệu chỉnh cho việc so nhiều lần. Kết quả cho thấy huấn luyện lại có thể làm dự báo kém đi trong một giai đoạn. Nó không cho biết điều này hay xảy ra đến đâu.
 
 \subsection{Diễn biến trong năm}
 \bang{vh2018-hoat-dong}{bảng việc hệ thống đã làm}
 
-B và C cho cùng một dự báo trong cả năm. Ở C, cảnh báo mở \so{vh2018/C/canh-bao} lần, kéo dài \so{vh2018/C/ngay-canh-bao} ngày. Hệ thống so bảy mô hình, đề xuất một mô hình khác và cho chạy song song, nhưng năm kết thúc trước khi đủ 28 ngày. Vì vậy chưa có lần thay nào, và năm 2018 không cho biết C hơn hay kém B về độ chính xác.
+B và C cho cùng một dự báo trong cả năm, nên giữa hai cách không có khác biệt nào xảy ra. Ở C, cảnh báo mở \so{vh2018/C/canh-bao} lần, kéo dài \so{vh2018/C/ngay-canh-bao} ngày. Hệ thống so bảy mô hình, đề xuất một mô hình khác và cho chạy song song, nhưng năm kết thúc trước khi đủ 28 ngày. Vì vậy chưa có lần thay nào, và năm 2018 không nói gì về giá trị của C so với B.
 
 \hinh[0.95]{generated/vh2018-28-ngay.pdf}{Pinball và độ phủ trung bình 28 ngày của ba cách vận hành, năm 2018. B và C trùng nhau}{\code{\so{vh2018/thu-muc}}, mã băm \so{vh2018/seal}}
 
