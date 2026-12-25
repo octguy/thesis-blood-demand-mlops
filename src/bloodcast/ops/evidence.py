@@ -145,6 +145,8 @@ def origin(ctx, spec, last_day, **more):
         "configuration.json": json_bytes({
             "pipeline": configuration(ctx.pcfg),
             "operations": configuration(ctx.ops),
+            # In the order of the settings, which decides between equal scores. The keys of this file are sorted.
+            **({"model_pool_order": list(pool)} if (pool := (ctx.ops.get("policy") or {}).get("models")) else {}),
             "model": spec,
             "source_sha256": _file_sha256(ctx.pcfg["source"]["path"]),
             "git_commit": _git_commit(),

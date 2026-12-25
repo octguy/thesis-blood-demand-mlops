@@ -267,6 +267,8 @@ def test_every_version_keeps_the_evidence_of_the_first(make, tmp_path):
         kept[d["version"]] = set(manifest)
         said = json.loads((folder / "configuration.json").read_text())
         assert said["operations"]["policy"] == ctx.ops["policy"] and said["model"]["name"] == d["model"]
+        # Equal scores go to the first model of the pool (protocol, change 40), and the keys of the file are sorted.
+        assert said["model_pool_order"] == list(ctx.ops["policy"]["models"]) != sorted(ctx.ops["policy"]["models"])
         assert said["excluded_dates"] == ([str(day(8).date())] if night > 8 else [])
         assert json.loads((folder / "parameters.json").read_text()) == params and params["data_dvc_md5"] == "d" * 32
         table = pd.read_csv(folder / "training.csv")
