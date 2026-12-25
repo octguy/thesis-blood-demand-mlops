@@ -25,11 +25,15 @@ from report_tables import GRID, INK, Refused, sha256, tex
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "configs/public"
 MODEL = {"quantile_regression": "Hồi quy phân vị tuyến tính", "ridge": "Ridge", "lasso": "Lasso", "elasticnet": "ElasticNet",
-         "hist_gbdt": "HistGBDT", "lightgbm": "LightGBM", "xgboost": "XGBoost", "ma7": "Trung bình 7 ngày"}
+         "hist_gbdt": "HistGBDT", "lightgbm": "LightGBM", "xgboost": "XGBoost", "ma7": "Trung bình 7 ngày cộng sai số quá khứ"}
 GROUP = {"weekday": "thứ trong tuần", "holiday": "ngày lễ", "holiday_window": "tuần trước và sau lễ", "short_lags": "nhu cầu 2 và 3 ngày trước",
          "medium_lags": "nhu cầu 1, 2 và 4 tuần trước", "weather": "thời tiết hôm trước"}
 KIND = {"once": "một mô hình, người kiểm tra hằng tuần", "scheduled": "huấn luyện lại theo lịch", "pool": "theo lịch, thêm cảnh báo và so bảy mô hình"}
-AVERAGE = "average of 7 days"
+AVERAGE, OLD_AVERAGE = "average of 7 days plus past errors", "average of 7 days"  # the name in tools/usage_tables.py, and the one before it
+NO_DIFFERENCE = "không có khác biệt nào xảy ra"  # both policies gave the same forecast on every day (protocol, change 54)
+# The verdicts of comparisons.csv: how the report prints each, and whether an interval may carry it.
+VERDICT = {"clearly better": ("tốt hơn rõ", lambda r: r.gain_low > 0), "clearly worse": ("kém rõ", lambda r: r.gain_high < 0),
+           "not told apart": ("chưa phân biệt", lambda r: r.gain_low <= 0 <= r.gain_high), NO_DIFFERENCE: (NO_DIFFERENCE, lambda r: max(abs(r.gain), abs(r.gain_low), abs(r.gain_high)) < 1e-8)}
 FAULT = {"missing day": "Thiếu một ngày", "duplicated day": "Trùng một ngày", "negative number": "Số âm", "zero instead of empty": "Số 0 thay cho ô trống",
          "one zero too many": "Gõ thừa một số 0", "outage": "Ngắt giữa đêm"}
 CHECK = {"daily": "mỗi ngày", "weekly": "mỗi tuần", "monthly": "mỗi tháng"}
@@ -354,11 +358,13 @@ def policies(folder, chosen):
     b.year, b.values = pd.Timestamp(v["start"]).year, v
     b.prefix, year = f"vh{b.year}", b.year
     need(not len(b.csv("differences.csv")), f"{folder}: the loop and the replay disagree")
+    need(OLD_AVERAGE not in m.index, f"{folder} is from before protocol change 54: its metrics.csv says {OLD_AVERAGE!r} instead of {AVERAGE!r}, and its comparisons.csv cannot say that no difference occurred. "
+         "Run tools/run_policy_study.py again, then the fault study on it")
     need(set(m.index) == {*v["policies"], AVERAGE}, f"{folder}: metrics.csv lacks a policy")
     need(m["days"].eq(v["calendar"]["scored_days"]).all(), f"{folder}: not every day has a score")
     for k, x in chosen.items():
         need(v[k] == x, f"{folder}: {k} is {v[k]}, but reports/thesis_study chose {x}")
-    b.names = {p: f"{p}, {KIND[k]}" for p, k in v["policies"].items()} | {AVERAGE: "Trung bình 7 ngày"}
+    b.names = {p: f"{p}, {KIND[k]}" for p, k in v["policies"].items()} | {AVERAGE: MODEL["ma7"]}
     n, days = b.numbers, v["calendar"]["scored_days"]
     n |= {"ngay": days, "commit": s["commit"][:12], "du-lieu": s["data_sha256"][:12]}
     rows = []
@@ -368,10 +374,11 @@ def policies(folder, chosen):
         n |= {f"{key}/pinball": p3(r["pinball"]), f"{key}/mae": f"{r['mae']:.2f}", f"{key}/phu": pct(r["coverage_80"]), f"{key}/tren": int(r["days_above"]), f"{key}/rong": f"{r['mean_width']:.1f}"}
     b.table("chinh-sach", f"Ba cách vận hành trên {days} ngày của năm {year}, chấm trên khoảng người dùng nhìn thấy", "Y r r r r r r", "Cách vận hành & Pinball & MAE & Độ phủ (\\%) & Ngày vượt & Ngày dưới & Độ rộng", rows,
             ". Ngày vượt, ngày dưới: thực tế nằm trên, nằm dưới khoảng")
-    rows, state = [], {"not told apart": "chưa phân biệt", "clearly better": "tốt hơn rõ", "clearly worse": "kém rõ"}
+    rows = []
     for r in b.csv("comparisons.csv").itertuples():
-        verdict = "như nhau" if r.gain == 0 else "tốt hơn rõ" if r.gain_low > 0 else "kém rõ" if r.gain_high < 0 else "chưa phân biệt"
-        need(r.verdict not in state or verdict in ("như nhau", state[r.verdict]), f"{folder}: the verdict of {r.policy} against {r.against} contradicts its interval")
+        need(r.verdict in VERDICT, f"{folder}: comparisons.csv has an unknown verdict for {r.policy} against {r.against}: {r.verdict!r}")
+        verdict, possible = VERDICT[r.verdict]
+        need(possible(r), f"{folder}: the verdict of {r.policy} against {r.against}, {r.verdict!r}, contradicts its interval")
         rows.append((f"{r.policy} so với {r.against}", g4(r.gain), ci(r.gain_low, r.gain_high), ci(r.gain_low_block7, r.gain_high_block7), ci(r.gain_low_block28, r.gain_high_block28), verdict))
         n |= {f"{r.policy}-{r.against}": f"{abs(r.gain):.4f}", f"{r.policy}-{r.against}/dau": f"${r.gain:.4f}$", f"{r.policy}-{r.against}/khoang": ci(r.gain_low, r.gain_high), f"{r.policy}-{r.against}/ket-luan": verdict}
     b.table("chenh-lech", f"Mức giảm pinball giữa các cách vận hành năm {year} và khoảng tin cậy 95\\% theo độ dài khối", "Y r r r r p{2.4cm}", "Cặp & Mức giảm & 14 ngày & 7 ngày & 28 ngày & Kết luận", rows, ". Số dương: cách nêu trước tốt hơn")
