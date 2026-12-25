@@ -10,7 +10,11 @@ import os
 import shutil
 import signal
 import sqlite3
+import subprocess
 import sys
+import time
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import mlflow
@@ -198,6 +202,134 @@ def answered_for_real(config, s, feed, clean, kept, fault, broken_day, acts):
 def test_the_finished_study_is_untouched_and_the_copies_are_gone(ran):
     assert digest(ran["study"]) == ran["before"]
     assert sorted(p.name for p in ran["out"].iterdir()) == sorted(["cases", "measured", nightly.SEAL, *(f"{n}.csv" for n in ("cases", "controls", "criteria", "false_stops", "faults", "nights", "outages", "real_gaps", "restored", "script_time", "summary", "verdicts", "wrong_days"))])
+
+
+class Patched:
+    """A step in the spawned process, with what the fixture changes in this one. While the file `sudden` is there, the cases of C fail or die."""
+
+    def __init__(self, name, sudden):
+        self.__name__, self.sudden = name, sudden
+
+    def __call__(self, out, original, s, identity, policy, *more):
+        mlflow.utils.environment._infer_requirements = lambda *a, **k: ["mlflow"]
+        received.add_version = lambda home, path, sha256, cache=None: {"dvc_md5": hashlib.md5(Path(path).read_bytes()).hexdigest(), "size": Path(path).stat().st_size, "sha256": sha256, "file": "received.csv"}
+        if self.__name__ == "cases_of" and policy == "C" and self.sudden.exists():
+            if self.sudden.read_text() == "dies":
+                os._exit(1)
+            raise RuntimeError("no more disk")
+        getattr(tool, self.__name__)(out, original, s, identity, policy, *more)
+
+
+@pytest.mark.parametrize("how, says", [("fails", "no more disk"), ("dies", "cases_of of policy C was killed")])
+def test_policies_side_by_side_give_the_same_tables_also_after_a_stop(ran, tmp_path, monkeypatch, how, says):
+    out, sudden, real, processes = tmp_path / "out", tmp_path / "sudden", tool.in_own_process, []
+
+    def spawned(step, *args):
+        processes.append((step.__name__, args[4]))
+        real(Patched(step.__name__, sudden), *args)
+
+    monkeypatch.setattr(tool, "in_own_process", spawned)
+    monkeypatch.setattr(nightly, "ledger", lambda: tmp_path / "ledger.jsonl")
+    run = lambda: tool.run_study(out, ran["study"], ran["s"], FAULT_DAY.day, IDENTITY, jobs=3)  # noqa: E731
+    sudden.write_text(how)
+    with pytest.raises((RuntimeError, SystemExit), match=says):
+        run()
+    assert not (out / nightly.SEAL).exists() and not list(out.glob("*.csv"))
+    kept = {p: p.stat().st_mtime_ns for p in (out / "cases").iterdir()}
+    sudden.unlink()
+    run()
+    assert {p: p.stat().st_mtime_ns for p in kept} == kept and not (out / "work").exists()  # finished cases are not made again
+    assert sorted(set(processes)) == sorted([("pass_of", "B"), ("pass_of", "C"), ("cases_of", "A"), ("cases_of", "B"), ("cases_of", "C")])
+    theirs = {p.name: p.read_bytes() for p in ran["out"].glob("*.csv")}
+    mine = {p.name: p.read_bytes() for p in out.glob("*.csv")}
+    assert mine.keys() == theirs.keys()
+    unlike = {}
+    for name in sorted(n for n in mine if mine[n] != theirs[n]):
+        one, two = (pd.read_csv(io.BytesIO(files[name]), dtype=str, keep_default_na=False) for files in (mine, theirs))
+        assert list(one) == list(two) and len(one) == len(two), name
+        unlike[name] = {(r["policy"] if "policy" in one else "A", r["goal"] if name == "criteria.csv" else c) for c in one for (_, r), x, y in zip(one.iterrows(), one[c], two[c]) if x != y}
+    # The times of the script of A. The hash of a whole store of B or C also covers its own MLflow ids and times, so no two runs share it, one after another or not.
+    hashes = {(policy, c) for policy in "BC" for c in tool.SHA256}
+    assert unlike == {"script_time.csv": {("A", "setup_seconds"), ("A", "night_seconds")}, "criteria.csv": {("A", "Thời gian khôi phục, thao tác thủ công, chi phí")}, "cases.csv": hashes, "outages.csv": hashes}
+
+
+@pytest.mark.parametrize("jobs", [1, 3])
+def test_the_script_of_a_is_timed_before_any_other_work(tmp_path, monkeypatch, jobs):
+    """C comes first here: the order of the settings does not decide it."""
+    did, s = [], {"year": 2018, "end": "2018-12-31", "policies": {"C": "pool", "A": "once", "B": "scheduled"}}
+    for name, answer in {"Feed": None, "fault_days": [FAULT_DAY], "content_hash": "same", "finished": None, "restored": {"largest_difference": 0.0}, "derived": {"summary": None}, "keep_measured": None}.items():
+        monkeypatch.setattr(tool, name, lambda *a, answer=answer: answer)
+    monkeypatch.setattr(tool, "traditional_setup", lambda *a: did.append("setup"))
+    monkeypatch.setattr(tool, "check_script", lambda *a: did.append("script") or {"night_seconds": 1.0})
+    monkeypatch.setattr(tool.nightly, "loop_results", lambda store: (pd.DataFrame(columns=nightly.SHOWN),))
+    monkeypatch.setattr(tool, "in_own_process", lambda step, *args: did.append((step.__name__, args[4])))
+    monkeypatch.setattr(tool, "pass_of", lambda *args: did.append(("pass_of", args[4])))
+    if jobs > 1:
+        monkeypatch.setattr(tool.pass_of, "__name__", "pass_of")
+    monkeypatch.setattr(nightly, "finish", lambda *a: None)
+    monkeypatch.setattr(nightly, "as_text", lambda made: {})
+    tool.run_study(tmp_path / "o", tmp_path, s, FAULT_DAY.day, IDENTITY, jobs=jobs)
+    assert did[:2] == ["setup", "script"] and sorted(did[2:]) == [("cases_of", "A"), ("cases_of", "B"), ("cases_of", "C"), ("pass_of", "B"), ("pass_of", "C")]
+    for name in "BC":
+        assert did.index(("pass_of", name)) < did.index(("cases_of", name))
+
+
+def test_a_policy_that_another_process_still_works_on_is_refused(tmp_path):
+    mine = tool.alone(lambda out, original, s, identity, name, *more: tool.alone(lambda *a: "inner")(out, original, s, identity, more[0]))
+    assert mine(tmp_path, None, None, None, "B", "C") == "inner"  # another policy goes on
+    with pytest.raises(SystemExit, match="still works on policy B"):
+        mine(tmp_path, None, None, None, "B", "B")
+    assert mine(tmp_path, None, None, None, "B", "C") == "inner"  # and the lock is gone with its owner
+
+
+def test_the_others_stop_before_their_next_night_when_a_policy_fails(tmp_path):
+    did = []
+
+    def whole_policy(name):
+        if name == "B":
+            raise ValueError("no more disk")
+        with pytest.raises(SystemExit, match="another policy failed"):
+            for _ in range(500):
+                tool.may_go_on(tmp_path)
+                did.append(name)
+                time.sleep(0.02)
+        raise SystemExit("stopped")
+
+    with pytest.raises(ValueError, match="no more disk"):
+        tool.side_by_side(whole_policy, ["A", "B", "C"], 2, tmp_path)
+    assert (tmp_path / tool.STOP).exists() and len(did) < 500  # C may begin, and stops the same way
+
+
+@pytest.mark.parametrize("at_work", [True, False])
+def test_a_process_ends_with_the_study_that_started_it(tmp_path, at_work):
+    """A killed study left processes that waited for ever, each with its memory. `at_work`: in its step, or waiting for one."""
+    said = tmp_path / "pid"
+    step = f"['sh', '-c', 'echo $PPID > {said}.new; mv {said}.new {said}; exec sleep {8 if at_work else 0}']"
+    then = f"tool.in_own_process(subprocess.run, {step})" if at_work else f"pool = tool.ProcessPoolExecutor(1, mp_context=tool.multiprocessing.get_context('spawn'), initializer=tool.end_with_the_study); pool.submit(subprocess.run, {step}).result(); time.sleep(60)"
+    study = subprocess.Popen([sys.executable, "-c", f"import subprocess, sys, time; sys.path.insert(0, 'tools'); import run_fault_study as tool; {then}"], cwd=tool.ROOT)
+    for _ in range(600):
+        if said.exists():
+            break
+        time.sleep(0.1)
+    worker = Path("/proc") / said.read_text().strip()
+    assert worker.exists() and int(worker.name) != study.pid
+    study.kill()
+    study.wait()
+    for _ in range(50):  # before its step is over
+        if not worker.exists():
+            break
+        time.sleep(0.1)
+    assert not worker.exists()
+
+
+def test_notes_of_several_days_at_the_same_time_are_whole_lines(tmp_path, monkeypatch):
+    """The secondary days run beside each other and write into one ledger."""
+    monkeypatch.setattr(nightly, "ledger", lambda: tmp_path / "ledger.jsonl")
+    monkeypatch.setattr(nightly, "locked", lambda year: True)
+    with ThreadPoolExecutor(3) as pool:
+        for one in [pool.submit(nightly.note_once, tmp_path / f"day-{d}", tool.kind_of(d), 2019, part=f"case-{i}", sha256="x" * 64) for i in range(40) for d in (1, 8, 22)]:
+            one.result()
+    assert Counter(r["study"] for r in nightly.ledger_lines()) == {tool.kind_of(d): 40 for d in (1, 8, 22)}
 
 
 def test_tables_edited_after_the_end_are_refused(ran, tmp_path):

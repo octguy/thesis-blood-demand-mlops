@@ -3,6 +3,7 @@
 
     .venv/bin/python tools/run_fault_study.py --policy-study DIR --output NEW_DIR            # faults on the 15th
     .venv/bin/python tools/run_fault_study.py --policy-study DIR --output NEW_DIR_8 --day 8  # is the day important?
+    .venv/bin/python tools/run_fault_study.py ... --jobs 3                                    # three policies at the same time
 
 DIR is a finished output of tools/run_policy_study.py. It is the run without faults and is only read: its content is
 hashed before and after. Public Zenodo data only, from committed code only; 2019 also needs the tag of the protocol.
@@ -59,6 +60,7 @@ hashed before and after. Public Zenodo data only, from committed code only; 2019
    fault that is not there is accepted only if the original data of its day cannot have it. study.yaml holds commit, data
    version and every setting.
 7. The 15th is the main result. The files of any other day of the month say "secondary".
+8. --jobs changes only how long it takes. The script of A is timed before any other policy starts.
 
 The policy study must come from the same commit, data and settings. A session that was stopped goes on where it stopped,
 after checking that the finished cases are whole and belong to this study. Copies are deleted as soon as their cases are finished.
@@ -72,6 +74,8 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import fcntl
+import functools
 import hashlib
 import io
 import itertools
@@ -84,10 +88,12 @@ import signal
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 import traceback
 from collections import Counter
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -329,6 +335,7 @@ def extra_pass(work: Path, name: str, original: Path, s: dict, feed: Feed, wante
     elif done and (wanted.get(done) and not (work / "snapshots" / f"{done.date()}-{name}").exists() or done - 2 * ONE_DAY in wanted):
         remember(done)
     for day in pd.date_range(done + ONE_DAY if done else begins, ends):
+        may_go_on(work)
         (home / "data.csv").write_bytes(feed.evening(day - ONE_DAY))
         nightly.confirmed_night(config, day)
         remember(day)
@@ -993,6 +1000,38 @@ def identity_of(identity: dict, name: str, fault: str, day: pd.Timestamp) -> dic
     return {**identity, "policy": name, "fault": fault, "fault_day": str(day.date())}
 
 
+STOP = "stop"  # in the work folder: a policy failed, so the others stop too
+
+
+def may_go_on(work: Path) -> None:
+    """Asked between two nights and between two faults."""
+    if (work / STOP).exists():
+        raise SystemExit("Stopped, because another policy failed")
+
+
+def alone(work_of_policy):
+    """Only one process at a time works on a policy of a study, also when two sessions are started by mistake."""
+    @functools.wraps(work_of_policy)
+    def inner(out: Path, original: Path, s: dict, identity: dict, name: str, *more):
+        path = Path(out) / "work" / f"{name}.lock"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "w") as held:
+            try:
+                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise SystemExit(f"Another process still works on policy {name} in {out}: wait until it has stopped, then start again") from None
+            return work_of_policy(out, original, s, identity, name, *more)
+    return inner
+
+
+@alone
+def pass_of(out: Path, original: Path, s: dict, identity: dict, name: str, wanted: dict[pd.Timestamp, bool]) -> None:
+    work, clean = Path(out) / "work", Path(original) / "runs" / name
+    extra_pass(work, name, clean, s, Feed(s), wanted)
+    check_pass(work, name, clean, s)
+
+
+@alone
 def cases_of(out: Path, original: str, s: dict, identity: dict, name: str, day: str) -> None:
     """Every fault of one policy on one day. Finished ones are kept."""
     out, original, day, feed = Path(out), Path(original), pd.Timestamp(day), Feed(s)
@@ -1002,6 +1041,7 @@ def cases_of(out: Path, original: str, s: dict, identity: dict, name: str, day: 
         path, mine = case_file(out, day, name, fault), identity_of(identity, name, fault, day)
         if finished(path, mine, s, feed) is not None:
             continue
+        may_go_on(work)
         results = []
 
         def follow(check: str) -> Case:
@@ -1512,8 +1552,44 @@ def main_day_first(year: int, day_of_month: int, policy_study: str) -> None:
         raise SystemExit(f"Day {day_of_month} of {year} comes after day {main_day()}, which is not finished for this policy study (protocol, change 41)")
 
 
-def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: dict, own_process: bool = True) -> pd.DataFrame:
-    """`identity`: the commit and data of this study, kept with every case. `own_process`: give each policy and day a process of its own, one after another, so that MLflow frees its memory."""
+def end_with_the_study() -> None:
+    """In the new process, before its step. Python leaves it waiting for work, with all its memory, when the study that started
+    it is killed. It must end too, at once: the next session goes on from what is whole, as after any other kill."""
+    def end():
+        multiprocessing.parent_process().join()
+        os._exit(1)
+
+    threading.Thread(target=end, daemon=True).start()
+
+
+def in_own_process(step, *args) -> None:
+    """MLflow frees its memory only with its process."""
+    with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn"), initializer=end_with_the_study) as pool:
+        try:
+            pool.submit(step, *args).result()
+        except BrokenProcessPool:
+            raise SystemExit(f"The process for {step.__name__} of policy {args[4]} was killed (out of memory?): start again to go on") from None
+
+
+def side_by_side(whole_policy, names: list[str], jobs: int, work: Path) -> None:
+    """One thread per policy, which only waits for the process of its policy. The first failure stops the others before their
+    next night or fault, and is the one that is raised."""
+    with ThreadPoolExecutor(jobs) as pool:
+        waiting = [pool.submit(whole_policy, name) for name in names]
+        try:
+            for one in as_completed(waiting):
+                one.result()
+        except BaseException:
+            write(work / STOP, "")
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+
+
+def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: dict, own_process: bool = True, jobs: int = 1) -> pd.DataFrame:
+    """`identity`: the commit and data of this study, kept with every case. `own_process`: give each policy and day a process of
+    its own. `jobs`: how many policies at the same time; with more than one, each extra pass has its own process too. Every
+    file and folder in `work` belongs to one policy (`pass`/B, memory-B, …; only A has `script`). The ledger is locked by
+    whoever writes a line, and only this process writes what was measured."""
     work, days, feed, before = out / "work", fault_days(s, day_of_month), Feed(s), content_hash(original)
 
     def open_cases(name, day):
@@ -1522,28 +1598,32 @@ def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: d
     for name, day, fault in itertools.product(s["policies"], days, (*FAULTS, OUTAGE)):  # an earlier session may have stopped between a case and the ledger
         if finished(path := case_file(out, day, name, fault), identity_of(identity, name, fault, day), s, feed) is not None:
             nightly.note_once(out, kind_of(day_of_month), s["year"], part=path.relative_to(out).as_posix(), sha256=hashlib.sha256(path.read_bytes()).hexdigest())
-    for name, kind in s["policies"].items():
-        if not any(open_cases(name, day) for day in days):
-            continue
-        clean = original / "runs" / name
-        if kind == "once":
-            began = time.perf_counter()
-            traditional_setup(work / "script", s, feed)
-            setup = time.perf_counter() - began
-            took = check_script(work / "script", s, feed, nightly.loop_results(clean / "ops.yaml")[0][nightly.SHOWN])
-            keep_measured(out, "script_time", {"setup_seconds": setup, "night_seconds": took["night_seconds"]}, SECONDS)
-        else:
-            extra_pass(work, name, clean, s, feed, {day: open_cases(name, day) for day in days})
-            check_pass(work, name, clean, s)
+    (work / STOP).unlink(missing_ok=True)
+    to_do = [name for name in s["policies"] if any(open_cases(name, day) for day in days)]
+    for name in (n for n in to_do if s["policies"][n] == "once"):  # machine time is a result: nothing of this study runs beside it
+        began = time.perf_counter()
+        traditional_setup(work / "script", s, feed)
+        setup = time.perf_counter() - began
+        took = check_script(work / "script", s, feed, nightly.loop_results(original / "runs" / name / "ops.yaml")[0][nightly.SHOWN])
+        keep_measured(out, "script_time", {"setup_seconds": setup, "night_seconds": took["night_seconds"]}, SECONDS)
+
+    def step(own, f, *args):
+        in_own_process(f, *args) if own else f(*args)
+
+    def whole_policy(name):
+        if s["policies"][name] != "once":
+            step(jobs > 1, pass_of, out, original, s, identity, name, {day: open_cases(name, day) for day in days})
         for day in days:
             if open_cases(name, day):
-                if own_process:
-                    with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
-                        pool.submit(cases_of, str(out), str(original), s, identity, name, str(day.date())).result()
-                else:
-                    cases_of(out, original, s, identity, name, day)
+                step(own_process or jobs > 1, cases_of, out, original, s, identity, name, str(day.date()))
             shutil.rmtree(work / "snapshots" / f"{day.date()}-{name}", ignore_errors=True)
         shutil.rmtree(work / "pass" / name, ignore_errors=True)
+
+    if jobs > 1:
+        side_by_side(whole_policy, to_do, jobs, work)
+    else:
+        for name in to_do:
+            whole_policy(name)
     apart = {night_key(name, night): restored(work, original, identity["commit"], name, night)["largest_difference"] for name in s["policies"] for night in nights_to_restore(s, days[0])}
     apart = {key: x for key, x in apart.items() if x is not None}  # None: that night cannot be made again, and restored.csv says why
     keep_measured(out, "restored", apart, list(apart))
@@ -1566,7 +1646,10 @@ def main():
     ap.add_argument("--output", type=Path, required=True)
     ap.add_argument("--day", type=int, choices=rule["options"], default=rule["current"], help="day of the month that gets the fault")
     ap.add_argument("--reason", help="why a year with a tag is started again in another folder")
+    ap.add_argument("--jobs", type=int, default=1, help="policies at the same time (1: one after another); each has a process of its own, with its memory")
     args = ap.parse_args()
+    if args.jobs < 1:
+        ap.error("--jobs starts at 1")
     original, out = args.policy_study.resolve(), args.output.resolve()
     if out.is_relative_to(original) or original.is_relative_to(out):
         raise SystemExit("The output needs a folder of its own, outside the policy study")
@@ -1586,7 +1669,7 @@ def main():
     if done:
         print(f"The {kind_of(args.day)} in {out} is finished. Nothing was run. Its results:")
     else:
-        run_study(out, original, s, args.day, {"commit": commit, **version})
+        run_study(out, original, s, args.day, {"commit": commit, **version}, jobs=args.jobs)
     print(pd.read_csv(out / "summary.csv").to_string(index=False))
     print((out / "criteria.csv").read_text(encoding="utf-8"))
 
