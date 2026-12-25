@@ -44,12 +44,13 @@ def same_forecast(a: pd.DataFrame, b: pd.DataFrame) -> bool:
 
 
 def told(reference: pd.Series, candidate: pd.Series, boot: dict, same: bool) -> dict:
-    """`study.compare` of two losses with its verdict. Positive: the candidate has the lower loss. `same`: whether the
-    forecasts themselves are the same (`same_forecast`, all three quantiles)."""
+    """`study.compare` of two losses with its verdict. Positive: the candidate has the lower loss. Clear is only what both the
+    whole interval and the observed difference say. `same`: whether the forecasts themselves are the same (`same_forecast`,
+    all three quantiles)."""
     c = study.compare(reference, candidate, boot)
     if same:
         return {**c, "verdict": NO_DIFFERENCE}
-    return {**c, "verdict": BETTER if c["gain_low"] > 0 else WORSE if c["gain_high"] < 0 else NOT_TOLD_APART}
+    return {**c, "verdict": BETTER if min(c["gain_low"], c["gain"]) > 0 else WORSE if max(c["gain_high"], c["gain"]) < 0 else NOT_TOLD_APART}
 
 
 def named(prefix: str, values: dict) -> dict:

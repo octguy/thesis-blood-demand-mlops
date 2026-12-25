@@ -193,3 +193,12 @@ def test_only_whole_forecasts_of_the_same_days_can_be_the_same():
         x.loc[DAYS[0]] = 1e9
     small.loc[DAYS[1], 0.1], large.loc[DAYS[1], 0.1] = 1e-4, 2e-4
     assert not usage.same_forecast(small, large) and usage.same_forecast(small, small.copy())
+
+
+@pytest.mark.parametrize("gain, low, high, said", [(1, 0.5, 2, usage.BETTER), (-0.1, 0.5, 2, usage.NOT_TOLD_APART), (0, 0.5, 2, usage.NOT_TOLD_APART), (1, -0.5, 2, usage.NOT_TOLD_APART),
+                                                   (-1, -2, -0.5, usage.WORSE), (0.1, -2, -0.5, usage.NOT_TOLD_APART), (-1, -2, 0.5, usage.NOT_TOLD_APART)])
+def test_clear_needs_the_interval_and_the_observed_difference_on_one_side(monkeypatch, gain, low, high, said):
+    """Protocol, section 3. The interval of a bootstrap can lie on one side of 0 and the observed difference on the other."""
+    monkeypatch.setattr(usage.study, "compare", lambda *a: {"gain": gain, "gain_low": low, "gain_high": high})
+    assert usage.told(None, None, {}, False)["verdict"] == said
+    assert usage.told(None, None, {}, True)["verdict"] == usage.NO_DIFFERENCE
