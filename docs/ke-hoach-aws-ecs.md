@@ -1,6 +1,6 @@
 # Kế hoạch AWS: chạy trên Amazon ECS
 
-**Trạng thái (25/12/2026): đã chọn ECS, chưa triển khai.** Trong repo chưa có cluster, task definition hay service ECS nào. Mã Terraform ở [infra/aws](../infra/aws/README.md) là bản nháp cho **một máy EC2 chạy Docker Compose**: không đúng hướng này, không `apply`.
+**Trạng thái (25/12/2026): đã chọn ECS, chưa triển khai.** Bản nháp Terraform cho phương án A nằm ở [infra/ecs](../infra/ecs/README.md): mới kiểm tra offline, chưa `plan`, chưa `apply`. Mã Terraform ở [infra/aws](../infra/aws/README.md) là bản nháp cho **một máy EC2 chạy Docker Compose**: không đúng hướng này, không `apply`.
 
 Mới chốt một điều: dùng ECS. Launch type, nơi lưu trạng thái, cách truy cập, registry và đường ra internet **còn mở** (mục [Quyết định còn mở](#quyết-định-còn-mở)); phần nào ghi "đề xuất" là chưa được duyệt.
 
@@ -68,6 +68,8 @@ Nguồn AWS: [1] [image từ registry ngoài AWS](https://docs.aws.amazon.com/Am
 | **B. Fargate**, mọi container trong một task, EBS của task | Không quản lý máy chủ; giữ nguyên SQLite | Mỗi lần thay task phải khôi phục từ bản sao lưu; cả hệ thống dừng và chạy cùng nhau |
 | **C. Fargate**, nhiều service, MLflow và Prefect trên RDS, artifact trên kho dùng chung như S3 | Tách được service, đúng kiểu cloud nhất | Kho vận hành vẫn là SQLite: phải viết lại `ops/store.py`, API và nguồn dữ liệu Grafana mới tách được; tốn RDS |
 
+Bản nháp trong `infra/ecs` theo phương án A, truy cập qua Systems Manager, image trên ECR, subnet công khai có IP công khai. Đây là **giả định của bản nháp**, chưa phải quyết định cuối.
+
 Đề xuất, **chưa duyệt**: A cho demo, vì không phải sửa kho dữ liệu sát hạn. C là hướng dài hạn.
 
 ### 2. Truy cập
@@ -115,7 +117,7 @@ Như vậy, giữ GHCR đồng nghĩa với cần IP công khai hoặc NAT.
 
 Nếu gom mọi container vào một task, kiểm tra hạn mức số container trong một task definition trước khi viết.
 
-**Chi phí:** chưa ước tính, vì phụ thuộc launch type, RDS, ALB, NAT, VPC endpoint và nơi lưu log. Con số trong `infra/aws/README.md` chỉ đúng cho bản nháp EC2.
+**Chi phí:** ước tính cho phương án A, kèm phần Free Tier, nằm ở [infra/ecs/README.md](../infra/ecs/README.md#chi-phí). Phương án B và C chưa ước tính. Con số trong `infra/aws/README.md` chỉ đúng cho bản nháp EC2.
 
 ## Phần dùng lại được từ bản nháp EC2
 

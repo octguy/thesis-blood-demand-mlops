@@ -1,0 +1,213 @@
+# Bản demo phát lại trên Amazon ECS
+
+**Trạng thái: bản nháp, chưa `plan`, chưa `apply`.** Mới kiểm tra offline: định dạng Terraform, nội dung task so với `docker-compose.yml`, và các script chạy với lệnh giả (`tests/test_aws_ecs.py`). Chưa chạy `terraform validate` cho phần tài nguyên AWS vì cần tải provider.
+
+Hệ thống **phát lại** (`replay`) năm 2019 từ dữ liệu công khai Zenodo. Không đưa dữ liệu bệnh viện lên đây.
+
+| Thuật ngữ | Nghĩa |
+|---|---|
+| Task | Một nhóm container chạy cùng nhau trên một máy |
+| Execution role | Quyền để ECS kéo image, đọc secret và ghi nhật ký; ứng dụng không dùng được |
+| Digest | Mã SHA-256 của image; khác tag ở chỗ không thể trỏ sang nội dung khác |
+| Gói phát hành | Kho Git rút gọn chỉ có một commit: chứa cấu hình, và để `verify` tra commit |
+| SSM | AWS Systems Manager: vào máy và chuyển tiếp cổng mà không mở cổng nào ra internet |
+
+## Kiến trúc
+
+```mermaid
+flowchart LR
+  U[Người xem] -- chuyển tiếp cổng qua SSM --> H
+  subgraph H[Một máy EC2 trong cluster ECS, không có luật vào]
+    T[Một task, 9 container] --> D[(Ổ EBS riêng: SQLite, MLflow, Prefect)]
+  end
+  E[ECR có sẵn] -- image theo digest --> T
+  S[S3 riêng tư] -- gói phát hành --> H
+  H -- bản sao lưu --> S
+  T --> L[CloudWatch Logs, giữ 7 ngày]
+```
+
+Vì sao như vậy:
+
+- **Một máy, một task:** năm container dùng chung tệp SQLite, và chỉ được có một `scheduler`. Không có dự phòng: máy hỏng thì ngừng cho đến khi thay máy.
+- **Không dùng Fargate:** ổ EBS do ECS gắn bị xóa mỗi lần thay task, và container chỉ được chờ nhau tối đa 120 giây.
+- **Không có ALB và NAT:** hai khoản này tính tiền theo giờ dù không ai dùng.
+- **Container lỗi** được khởi động lại tại chỗ. Khi cập nhật, task cũ dừng hẳn rồi task mới mới chạy, nên có gián đoạn.
+- **Mạng:** các container nằm chung một mạng bridge. Lớp tách `prod`/`front` của Compose không còn, nên `dashboard` về mặt kỹ thuật với tới được MLflow và Prefect.
+
+## Tài nguyên Terraform sẽ tạo (24)
+
+| Nhóm | Tài nguyên |
+|---|---|
+| Mạng (6) | VPC, internet gateway, subnet, route table và liên kết, security group không có luật vào |
+| Máy (3) | EC2 `m7i-flex.large`, ổ hệ thống 30 GB đi kèm; ổ dữ liệu EBS 20 GB và phép gắn ổ |
+| ECS (4) | Cluster, task definition, service, log group |
+| Lưu trữ (2) | Bucket S3 và cấu hình chặn công khai |
+| IAM (8) | Role máy, 2 policy gắn sẵn, 1 policy riêng, instance profile; execution role và policy; policy người xem |
+| Chi phí (1) | Budget cảnh báo qua email |
+
+Không do Terraform quản lý:
+
+- **Repository ECR `bloodcast`** đã có sẵn: cấu hình chỉ đọc nó (`data`), nên `apply` không tạo trùng và `destroy` không xóa. Cả hai image nằm chung ở đây, tag `<sha>` và `grafana-<sha>`.
+- **VPC mặc định:** không đụng tới.
+- **Mật khẩu Grafana:** tự tạo bằng tay ở bước 2.
+- **Role `AWSServiceRoleForECS`:** AWS tự tạo khi tài khoản dùng ECS lần đầu.
+
+Nếu sau này muốn Terraform quản lý ECR, thay `data "aws_ecr_repository"` bằng khối dưới đây và chỉ `apply` khi `plan` ghi `1 to import`, `0 to destroy`. Chưa cần cho bản demo.
+
+```hcl
+import {
+  to = aws_ecr_repository.images
+  id = "bloodcast"
+}
+resource "aws_ecr_repository" "images" {
+  name                 = "bloodcast"
+  image_tag_mutability = "IMMUTABLE"
+  encryption_configuration { encryption_type = "AES256" }
+  lifecycle { prevent_destroy = true }
+}
+```
+
+## Quyền IAM
+
+| Ai | Được làm gì |
+|---|---|
+| Máy EC2 | `AmazonEC2ContainerServiceforEC2Role` (tham gia ECS, kéo image), `AmazonSSMManagedInstanceCore` (SSM); đọc `releases/*`, đọc và ghi `backups/*` trong đúng một bucket |
+| Execution role | Kéo image từ đúng repository `bloodcast`; ghi vào đúng một log group; đọc đúng một tham số mật khẩu. `ecr:GetAuthorizationToken` buộc phải là `*` |
+| Container | Không có quyền AWS nào; không lấy được quyền của máy (IMDSv2, hop limit 1) |
+| Người xem | Chỉ chuyển tiếp cổng tới máy này, không có shell. Policy được tạo nhưng **không gắn cho ai** |
+
+Hai policy gắn sẵn do AWS viết và rộng hơn mức tối thiểu: `AmazonSSMManagedInstanceCore` cho máy đọc mọi tham số Parameter Store trong tài khoản, `AmazonEC2ContainerServiceforEC2Role` cho kéo mọi image ECR.
+
+Người chạy `apply` cần quyền tạo các tài nguyên trên, gồm tạo IAM role, `iam:PassRole` và `iam:CreateServiceLinkedRole`.
+
+## Chi phí
+
+Giá Singapore theo bảng giá công khai ngày 25/12/2026, chưa thuế, 730 giờ/tháng.
+
+| Khoản | Đơn giá (USD) | Chạy liên tục | 40 giờ/tháng | Tắt máy cả tháng |
+|---|---|---:|---:|---:|
+| EC2 `m7i-flex.large` | 0,1197/giờ | 87,4 | 4,8 | 0 |
+| IPv4 công khai | 0,005/giờ | 3,7 | 0,2 | 0 |
+| EBS gp3 50 GB | 0,096/GB-tháng | 4,8 | 4,8 | 4,8 |
+| ECR, S3, nhật ký, snapshot (ước lượng) | 0,10/GB; 0,70/GB nhật ký | 1–2 | dưới 1 | dưới 1 |
+| **Tổng** | | **khoảng 98** | **khoảng 11** | **khoảng 5–6** |
+
+ECS trên EC2, SSM cho EC2, tham số Parameter Store loại standard: AWS ghi là không tính thêm tiền. Lưu lượng đi ra internet chưa tính, dự kiến nhỏ.
+
+### Free Tier: đừng cho rằng miễn phí
+
+Chưa xác minh loại tài khoản. Xem Billing → Free Tier và Credits trước khi `apply`.
+
+| Loại tài khoản | Điều cần biết |
+|---|---|
+| Mở từ 15/07/2025 | Nhận 100 USD credit, có thể thêm tối đa 100. `m7i-flex.large` nằm trong danh sách được dùng, nhưng **trừ vào credit**: chạy liên tục thì 100 USD hết trong khoảng một tháng |
+| — gói Free | Hết credit hoặc hết 6 tháng thì tài khoản **bị đóng băng, mất truy cập dữ liệu**. Tải bản sao lưu về trước lúc đó |
+| — gói Paid | Hết credit thì tính tiền thẻ |
+| Mở trước đó (Legacy) | Không tìm thấy ưu đãi nào cho máy 8 GB. Coi mọi khoản trong bảng trên là phải trả |
+
+Các khoản dễ phát sinh ngoài dự tính: quên tắt máy (khoảng 3 USD/ngày); ổ đĩa và snapshot vẫn tính tiền khi máy tắt; Budget chỉ gửi email, **không tự tắt máy**.
+
+Cách giữ rẻ nhất: chỉ bật khi diễn tập và khi demo. Cả năm 2019 chạy hết khoảng 6 giờ ở tốc độ 60 giây mỗi đêm.
+
+Giảm tiếp: chỉ khi `docker stats` cho thấy đủ RAM thì mới thử `c7i-flex.large` (4 GB, 0,0978 USD/giờ). Phải giảm `reserve` trong `task/main.tf` trước, nếu không ECS không xếp được task.
+
+## 1. Chuẩn bị
+
+- Commit cần triển khai đã nằm trên `main` và CI đã phát hành **cả hai** image. Image Grafana chỉ có sau khi nhánh `ci/harden-pipeline` vào `main`; lấy digest trong artifact `release-<sha>` của lượt chạy đó.
+- Lấy đúng commit đó về máy: Terraform đọc cấu hình trong `configs/public/` của thư mục đang đứng.
+
+```bash
+export AWS_PROFILE=<PROFILE> AWS_REGION=ap-southeast-1
+git switch --detach origin/main
+export SHA=$(git rev-parse HEAD)
+export ECR=$(aws ecr describe-repositories --repository-names bloodcast --query 'repositories[0].repositoryUri' --output text)
+```
+
+Đăng nhập cả GHCR và ECR, đặt `BLOODCAST_IMAGE` và `BLOODCAST_GRAFANA_IMAGE` theo `release.env`, rồi chép image:
+
+```bash
+docker buildx imagetools create -t "$ECR:$SHA" "$BLOODCAST_IMAGE"
+docker buildx imagetools create -t "$ECR:grafana-$SHA" "$BLOODCAST_GRAFANA_IMAGE"
+docker buildx imagetools inspect "$ECR:$SHA" --format '{{.Manifest.Digest}}'
+docker buildx imagetools inspect "$ECR:grafana-$SHA" --format '{{.Manifest.Digest}}'
+```
+
+Repository đặt tag IMMUTABLE: đẩy lại cùng một tag sẽ bị từ chối, đó là chủ ý.
+
+## 2. Mật khẩu Grafana
+
+Tạo trong console: Systems Manager → Parameter Store → Create parameter, loại **Standard**, **SecureString**, khóa mặc định `alias/aws/ssm`, tên `/bloodcast-demo/grafana-admin-password`. Làm ở console để mật khẩu không nằm trong lịch sử shell.
+
+## 3. Tạo hạ tầng, chưa chạy ứng dụng
+
+Chép `terraform.tfvars.example` thành `terraform.tfvars` và điền; để `service_enabled = false`.
+
+```bash
+cd infra/ecs
+terraform init                      # tải provider hashicorp/aws từ registry.terraform.io
+terraform validate
+terraform plan -out demo.tfplan     # phải là 24 to add, 0 to change, 0 to destroy
+terraform apply demo.tfplan         # từ đây bắt đầu tính tiền
+./make-release.sh "$SHA" /tmp
+aws s3 cp "/tmp/release-$SHA.tar.gz" "s3://$(terraform output -raw bucket)/releases/"
+aws ssm start-session --target "$(terraform output -raw instance_id)"
+```
+
+Trên máy EC2:
+
+```bash
+sudo cloud-init status --wait       # lỗi: xem /var/log/cloud-init-output.log
+sudo bloodcast-host install <SHA>
+```
+
+## 4. Diễn tập 2018, rồi chạy 2019
+
+Đặt `service_enabled = true`, giữ `run = "rehearsal2018"`, rồi `plan` và `apply`. Trên máy EC2:
+
+```bash
+sudo docker ps -a                   # bootstrap: Exited (0)
+sudo docker stats --no-stream       # ghi lại RAM lúc train, chỉnh reserve và limit
+sudo bloodcast-host flows status
+```
+
+Trước khi tin bản này, thử đủ bốn việc: dừng một container (`docker kill`) và xem nó tự chạy lại rồi các dịch vụ khác vẫn gọi được nó; tắt và bật máy; sao lưu; khôi phục.
+
+Đạt rồi thì đổi `run = "prod2019"` và `apply`. Trạng thái hai năm nằm ở hai thư mục riêng.
+
+Khi năm đã chạy hết: `sudo bloodcast-host flows submit verify`. Mã thoát 0 là đủ và đúng; 3 là đúng nhưng năm chưa chạy hết.
+
+## 5. Xem
+
+Mỗi cổng một cửa sổ terminal. Cổng hai đầu phải trùng nhau.
+
+```bash
+aws ssm start-session --target <INSTANCE_ID> --document-name AWS-StartPortForwardingSession \
+  --parameters '{"portNumber":["8501"],"localPortNumber":["8501"]}'
+```
+
+| Cổng | Giao diện | Đăng nhập |
+|---|---|---|
+| 8501 | Dự báo (web) | không |
+| 3300 | Grafana | `admin` |
+| 4200 | Prefect | không, **thao tác được** |
+| 15000 | MLflow | không, **thao tác được** |
+
+## 6. Sao lưu và khôi phục
+
+```bash
+sudo bloodcast-host flows quiesce --timeout 900        # trên EC2; lỗi thì dừng ở đây
+aws ecs update-service --cluster bloodcast-demo --service bloodcast-demo --desired-count 0    # máy cá nhân
+aws ecs wait services-stable --cluster bloodcast-demo --services bloodcast-demo
+sudo bloodcast-host backup prod_zenodo_2019 <ECR>@<DIGEST ứng dụng>                            # trên EC2
+aws ecs update-service --cluster bloodcast-demo --service bloodcast-demo --desired-count 1    # máy cá nhân
+sudo bloodcast-host flows schedule --resume            # trên EC2, khi scheduler đã chạy; bỏ qua nếu năm đã xong
+```
+
+Khôi phục: làm như trên nhưng thay lệnh `backup` bằng `restore <kho> <image> <tệp.tar>`. Script từ chối chạy khi còn container đang ghi, và kiểm tra bản sao lưu trước khi thay dữ liệu.
+
+## 7. Tắt, cập nhật, xóa
+
+- **Tạm nghỉ:** `quiesce`, rồi `aws ec2 stop-instances`. Bật lại thì ECS tự chạy lại task, sau đó `schedule --resume`.
+- **Cập nhật phiên bản:** chép image, đưa gói mới lên S3, `bloodcast-host install <SHA mới>` **trước**, rồi mới đổi `release` và hai digest để `apply`. Sao lưu trước khi cập nhật.
+- **Thay máy (AMI mới):** sao lưu, `desired-count 0`, `terraform apply -replace=aws_instance.host`, rồi bật lại. Ổ dữ liệu được gắn sang máy mới.
+- **Xóa hẳn:** tải bản sao lưu về, tự xóa nội dung bucket, rồi `terraform destroy`. Còn lại và vẫn tính tiền: repository ECR, snapshot cuối của ổ dữ liệu. Tham số mật khẩu cũng còn lại.
