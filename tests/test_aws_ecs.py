@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import json
@@ -23,22 +24,19 @@ GRAFANA = "registry.invalid/bloodcast@sha256:" + "b" * 64
 SHA = "c" * 40
 
 
-def _terraform(folder, *args):
+def _evaluate(folder, expression, variables):
+    """The value of a Terraform expression inside a module without providers. Uses `console`: no plan, no state, no download."""
     if not shutil.which("terraform"):
         pytest.skip("needs the terraform CLI")
-    # An empty plugin directory: nothing can be downloaded, whatever the configuration asks for.
     (folder / ".none").mkdir(exist_ok=True)
-    env = {"PATH": os.environ["PATH"], "HOME": str(folder), "TF_CLI_ARGS_init": f"-plugin-dir={folder / '.none'}", "CHECKPOINT_DISABLE": "1"}
-    done = subprocess.run(["terraform", *args], cwd=folder, env=env, capture_output=True, text=True, check=False)
-    assert done.returncode == 0, done.stdout + done.stderr
-    return done.stdout
-
-
-def _outputs(folder, variables):
     (folder / "test.tfvars.json").write_text(json.dumps(variables), encoding="utf-8")
-    _terraform(folder, "init", "-input=false", "-backend=false")
-    _terraform(folder, "plan", "-input=false", "-var-file=test.tfvars.json", "-out=plan")
-    return {k: v["value"] for k, v in json.loads(_terraform(folder, "show", "-json", "plan"))["planned_values"]["outputs"].items()}
+    env = {"PATH": os.environ["PATH"], "HOME": str(folder), "CHECKPOINT_DISABLE": "1"}
+    init = ["terraform", "init", "-input=false", "-backend=false", f"-plugin-dir={folder / '.none'}"]
+    subprocess.run(init, cwd=folder, env=env, capture_output=True, check=True)
+    done = subprocess.run(["terraform", "console", "-var-file=test.tfvars.json"], cwd=folder, env=env, capture_output=True, text=True, check=False,
+                          input=f"base64encode(jsonencode({expression}))\n")  # base64: the console escapes ${ in strings
+    assert done.returncode == 0, done.stderr
+    return json.loads(base64.b64decode(done.stdout.strip().strip('"')))
 
 
 @pytest.fixture(scope="module", params=["prod2019", "rehearsal2018"])
@@ -46,7 +44,8 @@ def task(request, tmp_path_factory):
     root = tmp_path_factory.mktemp(request.param)
     shutil.copytree(ECS / "task", root / "infra/ecs/task", ignore=shutil.ignore_patterns(".terraform*"))
     shutil.copytree(ROOT / "configs/public", root / "configs/public")
-    out = _outputs(root / "infra/ecs/task", {
+    expression = "{containers = local.containers, volumes = local.volumes, store = local.store, ports = local.ports, host_ports = local.host_ports, gateway = local.gateway}"
+    out = _evaluate(root / "infra/ecs/task", expression, {
         "run": request.param, "release": SHA, "app_image": APP, "grafana_image": GRAFANA, "seconds_per_night": 60, "release_note": "",
         "region": "test", "log_group": "test", "grafana_password_arn": "arn:test",
     })
@@ -135,6 +134,8 @@ def test_the_task_respects_ecs_rules(task):
     assert len(containers) <= 10  # a quota that AWS does not raise
     # An 8 GB machine offers ECS well under 8192 MiB; leave room for the agent and the operating system.
     assert sum(c["memoryReservation"] for c in containers) <= 6144
+    # Even with every service at its ceiling the machine has room, counting the 4 GiB of swap from user-data.sh.
+    assert sum(c["memory"] for c in containers if c["name"] != "bootstrap") <= 7168 + 4096
     assert all(c["memory"] > c["memoryReservation"] for c in containers)
     hosts = [p["hostPort"] for c in containers for p in c["portMappings"]]
     assert len(hosts) == len(set(hosts)) and set(hosts) == set(task["host_ports"].values())
@@ -199,18 +200,126 @@ def test_the_service_never_runs_two_writers_and_takes_no_inbound_traffic():
 def test_the_boot_script_renders_to_valid_bash(tmp_path):
     for name in ("user-data.sh", "bloodcast-host.sh"):
         shutil.copy(ECS / name, tmp_path)
-    (tmp_path / "main.tf").write_text(
-        'output "out" { value = templatefile("${path.module}/user-data.sh", { cluster = "demo", volume_id = "vol-0123", region = "test",'
-        ' bucket = "files", host_script = file("${path.module}/bloodcast-host.sh") }) }', encoding="utf-8")
-    script = _outputs(tmp_path, {})["out"]
+    script = _evaluate(tmp_path, 'templatefile("user-data.sh", { cluster = "demo", volume_id = "vol-0123", region = "test", bucket = "files",'
+                       ' topic = "arn:topic", host_script = file("bloodcast-host.sh") })', {})
     assert len(script.encode()) < 16384  # the EC2 limit
     assert "ECS_CLUSTER=demo" in script and (ECS / "bloodcast-host.sh").read_text(encoding="utf-8") in script
     assert subprocess.run(["bash", "-n"], input=script, text=True, check=False).returncode == 0
     # The agent must be held back before anything that can fail, or containers would write to the system disk.
+    # Without it the log driver on EC2 uses the machine's role, which may not write logs.
+    assert "ECS_ENABLE_AWSLOGS_EXECUTIONROLE_OVERRIDE=true" in script
+    assert "TOPIC=arn:topic" in script and "enable --now bloodcast-watch.timer bloodcast-backup.timer" in script
     assert script.index("ConditionPathIsMountPoint") < script.index("dnf install") < script.index("mount /srv/bloodcast")
 
 
+# --- Permissions: the text of every policy, before AWS sees it ------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def iam(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("iam")
+    shutil.copy(ECS / "iam/main.tf", folder)
+    return _evaluate(folder, "{trust = local.trust, policies = local.policies, document = local.viewer_document}", {
+        "account": "111122223333", "region": "test-1", "name": "demo", "repository": "images", "bucket": "demo-files", "log_group": "/ecs/demo",
+        "password_parameter": "/demo/password"})
+
+
+def _list(value):
+    return value if isinstance(value, list) else [value]
+
+
+def _allowed(policy):
+    return {(action, resource) for s in policy["Statement"] for action in _list(s["Action"]) for resource in _list(s["Resource"])}
+
+
+def test_a_wildcard_resource_appears_only_where_aws_documents_it(iam):
+    unscoped = {"ecs:DiscoverPollEndpoint", "ecr:GetAuthorizationToken", "ssm:UpdateInstanceInformation", "ssmmessages:CreateControlChannel",
+                "ssmmessages:CreateDataChannel", "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel"}
+    for name, policy in iam["policies"].items():
+        assert all(s["Effect"] == "Allow" for s in policy["Statement"]), name
+        assert not any("*" in action for action, _ in _allowed(policy)), name
+        assert {action for action, resource in _allowed(policy) if resource == "*"} <= unscoped, name
+
+
+def test_the_machine_can_neither_read_the_password_nor_delete_nor_change_iam(iam):
+    host = _allowed(iam["policies"]["host"])
+    actions = {a for a, _ in host}
+    assert not {a for a in actions if a.split(":")[0] in ("iam", "sts", "kms", "secretsmanager", "logs", "ec2") or "Delete" in a or "Create" in a} - {
+        "ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel"}
+    assert not actions & {"ssm:GetParameter", "ssm:GetParameters", "s3:ListBucket", "ecs:CreateCluster", "ecr:PutImage"}
+    assert {r for a, r in host if a == "s3:PutObject"} == {"arn:aws:s3:::demo-files/backups/*"}
+    # What the ECS agent and SSM agent need to work at all.
+    assert {"ecs:RegisterContainerInstance", "ecs:Poll", "ecs:DiscoverPollEndpoint", "ecs:StartTelemetrySession", "ecs:SubmitTaskStateChange",
+            "ecs:SubmitContainerStateChange", "ssm:UpdateInstanceInformation", "ssmmessages:OpenControlChannel"} <= actions
+
+
+def test_the_execution_role_reads_one_password_and_writes_one_log(iam):
+    logs = "arn:aws:logs:test-1:111122223333:log-group:/ecs/demo:log-stream:*"
+    pull = {(a, "arn:aws:ecr:test-1:111122223333:repository/images") for a in ("ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer")}
+    assert _allowed(iam["policies"]["execution"]) == pull | {
+        ("ecr:GetAuthorizationToken", "*"), ("logs:CreateLogStream", logs), ("logs:PutLogEvents", logs),
+        ("ssm:GetParameters", "arn:aws:ssm:test-1:111122223333:parameter/demo/password")}
+
+
+def test_each_role_can_be_used_only_by_its_service(iam):
+    trusted = {k: [s["Principal"] for s in v["Statement"]] for k, v in iam["trust"].items()}
+    assert trusted == {"host": [{"Service": "ec2.amazonaws.com"}], "execution": [{"Service": "ecs-tasks.amazonaws.com"}]}
+    passed = {s["Resource"]: s["Condition"]["StringEquals"].get("iam:PassedToService") for s in iam["policies"]["pass_role"]["Statement"] if s["Action"] == "iam:PassRole"}
+    assert passed == {"arn:aws:iam::111122223333:role/demo-host": "ec2.amazonaws.com", "arn:aws:iam::111122223333:role/demo-execution": "ecs-tasks.amazonaws.com"}
+
+
+def test_a_viewer_reaches_two_ports_and_no_shell(iam):
+    document, policy = iam["document"], iam["policies"]["viewer"]
+    pattern = re.compile(document["parameters"]["portNumber"]["allowedPattern"])
+    assert [p for p in range(65536) if pattern.search(str(p))] == [3300, 8501]
+    assert not any(pattern.search(p) for p in ("", " 8501", "8501 ", "85010", "4200,8501", "8501;4200", "localhost:8501", "0x2135"))
+    # The port on the machine comes from the checked parameter alone, and nothing names another host.
+    assert document["sessionType"] == "Port" and set(document["parameters"]) == {"portNumber", "localPortNumber"}
+    assert document["properties"] == {"portNumber": "{{ portNumber }}", "type": "LocalPortForwarding", "localPortNumber": "{{ localPortNumber }}"}
+    starts = {s["Sid"]: s for s in policy["Statement"] if s["Action"] == "ssm:StartSession"}
+    assert set(starts) == {"OpenToThisMachine", "OnlyTheViewerPorts"}
+    assert starts["OnlyTheViewerPorts"]["Resource"] == "arn:aws:ssm:test-1:111122223333:document/demo-viewer"
+    assert starts["OpenToThisMachine"]["Condition"] == {"StringEquals": {"ssm:resourceTag/Name": "demo"}, "Bool": {"ssm:SessionDocumentAccessCheck": "true"}}
+    own = next(s for s in policy["Statement"] if s["Sid"] == "OwnSessions")
+    assert own["Condition"] == {"StringEquals": {"ssm:resourceTag/aws:ssmmessages:session-id": "${aws:userid}"}}
+    assert {a for a, _ in _allowed(policy)} == {"ssm:StartSession", "ssm:TerminateSession", "ssm:ResumeSession", "ssmmessages:OpenDataChannel"}
+
+
+def test_terraform_attaches_only_these_policies():
+    main = (ECS / "main.tf").read_text(encoding="utf-8")
+    assert not re.search(r"policy_attachment|managed_policy_arns|iam::aws:policy|aws_iam_user|task_role_arn", main)
+    assert set(re.findall(r'module\.iam\.policies\["(\w+)"\]', main)) == {"host", "execution", "viewer"}  # pass_role is documentation only
+    # Silence means the machine is dead, so missing data must raise this alarm.
+    alarm = main[main.index('"service_silent"'):main.index('"host_failed"')]
+    assert re.search(r'treat_missing_data\s*=\s*"breaching"', alarm) and "aws_sns_topic.alerts.arn" in alarm
+
+
 # --- The commands on the machine, with stand-ins for aws, docker and curl -----------------------------------------------
+
+FAKE_DOCKER = r"""
+import json, os, pathlib, sqlite3, sys
+T, a = pathlib.Path(os.environ["T"]), sys.argv[1:]
+with (T / "docker.log").open("a") as f: f.write(" ".join(a) + "\n")
+running = (T / "running").read_text().split() if (T / "running").exists() else []
+if a[0] == "ps":
+    f = a[a.index("--filter") + 1]
+    if f == "health=unhealthy": print("id" if (T / "unhealthy").exists() else "", end="")
+    elif f.split("=")[-1] in running: print("id")
+elif a[0] == "inspect":
+    print("app@sha256:x" if "Image" in a[2] else os.environ["BLOODCAST_ROOT"] + "/state/store_prod2019/ops")
+elif a[0] == "exec":
+    if "status" in a: print(json.dumps({"prefect": {"schedule_paused": (T / "paused").exists()}}))
+    if "quiesce" in a and (T / "busy").exists(): sys.exit(2)
+elif a[0] == "run":
+    if "backup" in a: print("archive")
+    else:
+        sys.stdin.read()
+        if (T / "corrupt").exists(): sys.exit(1)
+        if "restore" in a and not (T / "empty").exists():
+            for v in [a[i + 1].split(":")[0] for i, x in enumerate(a) if x == "-v"]:
+                db = sqlite3.connect(v + "/x.db"); db.execute("CREATE TABLE IF NOT EXISTS t (a)"); db.commit(); db.close()
+elif a[0] == "login": sys.stdin.read()
+"""
+
 
 @pytest.fixture
 def host(tmp_path):
@@ -235,20 +344,24 @@ def host(tmp_path):
     subprocess.run(["bash", str(repo / "infra/ecs/make-release.sh"), "HEAD", str(bucket / "releases")], check=True, capture_output=True)
     stubs = {
         "aws": 'case "$1 $2" in "s3 cp") f() { case "$1" in s3://files/*) echo "$T/bucket/${1#s3://files/}";; *) echo "$1";; esac; }; '
-               'cp "$(f "$5")" "$(f "$6")";; "ecr get-login-password") echo x;; *) exit 9;; esac',
-        "curl": '[ "${@: -1}" = https://data.invalid/d.zip ] && cp "$T/data.zip" "${@: -2:1}"',
-        "docker": 'echo "$*" >>"$T/docker.log"; case "$1" in ps) case "$*" in *="$(cat "$T/running" 2>/dev/null || echo none)") echo id;; esac;; '
-                  'run) case "$*" in *" backup "*) echo archive;; *) cat >/dev/null; [ ! -e "$T/corrupt" ];; esac;; login) cat >/dev/null;; esac',
+               'cp "$(f "$5")" "$(f "$6")";; "ecr get-login-password") echo x;; '
+               '"sns publish") [ ! -e "$T/sns-down" ] && echo "${10}" >>"$T/mail";; *) exit 9;; esac',
+        "curl": 'case "${@: -1}" in http://127.0.0.1:9090/*) cat "$T/alerts";; esac; [ "${@: -1}" = https://data.invalid/d.zip ] && cp "$T/data.zip" "${@: -2:1}" || case "${@: -1}" in http:*) ;; *) exit 1;; esac',
         "ip": 'echo "3: docker0    inet $(cat "$T/docker0" 2>/dev/null || echo 172.17.0.1)/16 brd 172.17.255.255 scope global docker0"',
+        "systemctl": '[ -e "$T/backup-failed" ]',
         "install": 'echo "$3:$5 $6" >>"$T/owners"; shift 5; mkdir -p "$@"',  # ownership needs root
     }
     for name, body in stubs.items():
         (bin_ / name).write_text(f"#!/bin/bash\n{body}\n")
         (bin_ / name).chmod(0o755)
-    (tmp_path / "host.env").write_text("REGION=test\nBUCKET=files\nCLUSTER=demo\n")
+    (bin_ / "docker").write_text(f"#!/usr/bin/env python3\n{FAKE_DOCKER}")
+    (bin_ / "docker").chmod(0o755)
+    (tmp_path / "host.env").write_text("REGION=test\nBUCKET=files\nCLUSTER=demo\nTOPIC=arn:topic\n")
+    (tmp_path / "alerts").write_text(json.dumps({"data": {"alerts": []}}))
+    (tmp_path / "meminfo").write_text("MemAvailable:    4000000 kB\n")
     (root / ".host-ready").touch()
     env = {"PATH": f"{bin_}:{os.environ['PATH']}", "HOME": str(tmp_path), "T": str(tmp_path), "BLOODCAST_ROOT": str(root),
-           "BLOODCAST_HOST_ENV": str(tmp_path / "host.env")}
+           "BLOODCAST_HOST_ENV": str(tmp_path / "host.env"), "MEMINFO": str(tmp_path / "meminfo")}
 
     def run(*args):
         return subprocess.run(["bash", str(ECS / "bloodcast-host.sh"), *args], env=env, capture_output=True, text=True, check=False)
@@ -312,3 +425,93 @@ def test_a_damaged_backup_is_neither_uploaded_nor_restored(host):
     (host["tmp"] / "docker.log").unlink()
     assert host["run"]("restore", "store_prod2019", APP, str(archive)).returncode != 0
     assert "store restore" not in (host["tmp"] / "docker.log").read_text()
+
+
+def _log(host):
+    return (host["tmp"] / "docker.log").read_text()
+
+
+@pytest.fixture
+def live(host):
+    assert host["run"]("install", host["sha"]).returncode == 0
+    (host["tmp"] / "running").write_text("bootstrap scheduler mlflow prefect-server verifier api dashboard prometheus grafana")
+    return host
+
+
+def test_a_live_backup_pauses_the_schedule_and_always_resumes_it(live):
+    done = live["run"]("backup-live")
+    assert done.returncode == 0, done.stderr
+    log = _log(live)
+    assert log.index("flows quiesce") < log.index("store backup") < log.index("store verify") < log.index("schedule --resume")
+    assert len(list((live["bucket"] / "backups").iterdir())) == 1
+    for fault in ("busy", "corrupt"):  # a night that does not end; an archive that does not verify
+        (live["tmp"] / fault).touch()
+        (live["tmp"] / "docker.log").write_text("")
+        assert live["run"]("backup-live").returncode != 0
+        assert "schedule --resume" in _log(live), fault
+        assert ("store backup" in _log(live)) is (fault == "corrupt")
+        (live["tmp"] / fault).unlink()
+    assert len(list((live["bucket"] / "backups").iterdir())) == 1
+
+
+def test_a_live_backup_leaves_an_operators_pause_alone(live):
+    (live["tmp"] / "paused").touch()
+    assert live["run"]("backup-live").returncode == 0
+    assert "schedule --resume" not in _log(live)
+
+
+def test_only_old_local_copies_of_the_same_store_are_removed(live):
+    folder = live["root"] / "backups"
+    folder.mkdir()
+    for name in ("store_prod2019-1", "store_prod2019-2", "store_prod2019-3", "store_rehearsal2018-1"):
+        (folder / f"{name}.tar").touch()
+    assert live["run"]("backup-live").returncode == 0
+    kept = {p.name for p in folder.glob("*.tar")}
+    assert len(kept) == 4 and "store_prod2019-1.tar" not in kept and "store_rehearsal2018-1.tar" in kept
+
+
+def test_a_trial_restore_uses_the_copy_on_s3_and_never_the_live_state(live):
+    (live["bucket"] / "backups/b.tar").write_text("archive")
+    done = live["run"]("restore-check", APP, "b.tar")
+    assert done.returncode == 0, done.stderr
+    assert "/state/" not in "".join(line for line in _log(live).splitlines() if line.startswith("run"))
+    assert not list(live["root"].glob(".restore-check.*"))
+    for fault in ("corrupt", "empty"):
+        (live["tmp"] / fault).touch()
+        assert live["run"]("restore-check", APP, "b.tar").returncode != 0, fault
+        (live["tmp"] / fault).unlink()
+    assert live["run"]("restore-check", APP, "../releases/x.tar").returncode != 0
+
+
+def _mail(host):
+    return (host["tmp"] / "mail").read_text() if (host["tmp"] / "mail").exists() else ""
+
+
+def test_the_machine_reports_a_change_once_and_retries_a_failed_mail(live):
+    assert live["run"]("watch").returncode == 0 and _mail(live) == ""  # healthy from the start: silence
+    (live["tmp"] / "alerts").write_text(json.dumps({"data": {"alerts": [{"state": "firing", "labels": {"alertname": "NightlyRunMissing"}},
+                                                                        {"state": "pending", "labels": {"alertname": "ApiDown"}}]}}))
+    (live["tmp"] / "sns-down").touch()
+    assert live["run"]("watch").returncode != 0 and _mail(live) == ""
+    (live["tmp"] / "sns-down").unlink()
+    for _ in range(3):
+        assert live["run"]("watch").returncode == 0
+    assert _mail(live) == "Prometheus: NightlyRunMissing\n"
+    (live["tmp"] / "alerts").write_text(json.dumps({"data": {"alerts": []}}))
+    assert live["run"]("watch").returncode == 0
+    assert _mail(live).count("\n") == 2
+
+
+@pytest.mark.parametrize("fault, text", [
+    ("memory", "RAM"), ("container", "verifier"), ("unhealthy", "không khỏe"), ("backup-failed", "sao lưu tự động"), ("prometheus", "Prometheus")])
+def test_each_problem_on_the_machine_is_reported(live, fault, text):
+    if fault == "memory":
+        (live["tmp"] / "meminfo").write_text("MemAvailable:    100000 kB\n")
+    elif fault == "container":
+        (live["tmp"] / "running").write_text("bootstrap scheduler mlflow prefect-server api dashboard prometheus grafana")
+    elif fault == "prometheus":
+        (live["tmp"] / "alerts").write_text("not json")
+    else:
+        (live["tmp"] / fault).touch()
+    assert live["run"]("watch").returncode == 0
+    assert text in _mail(live)

@@ -92,8 +92,14 @@ variable "grafana_password_parameter" {
   default     = "/bloodcast-demo/grafana-admin-password"
 }
 
+variable "backup_days" {
+  description = "Số ngày giữ một bản sao lưu trên S3"
+  type        = number
+  default     = 30
+}
+
 variable "alert_email" {
-  description = "Nơi nhận cảnh báo chi phí. Đặt trong terraform.tfvars (git bỏ qua)"
+  description = "Nơi nhận cảnh báo vận hành và chi phí. Đặt trong terraform.tfvars (git bỏ qua)"
   type        = string
 }
 

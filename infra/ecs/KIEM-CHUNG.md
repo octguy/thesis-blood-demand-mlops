@@ -43,15 +43,18 @@
 Kiểm tra tay, ghi lại người làm và giờ:
 
 - Ba người mở dashboard cùng lúc qua SSM bằng tài khoản người xem. API nhanh không có nghĩa là Streamlit nhanh.
-- Tài khoản người xem **không** mở được shell trên máy.
+- **Người xem.** Dùng một tài khoản chỉ gắn policy `bloodcast-demo-viewer`. Phải mở được cổng 8501 và 3300. Phải bị từ chối: `start-session` không kèm document; document `AWS-StartSSHSession`, `AWS-StartPortForwardingSession`, `AWS-StartPortForwardingSessionToRemoteHost`; document riêng với cổng 4200, 5000, 9090, 22; bỏ trống `portNumber`; `ssm send-command`.
+- **Email cảnh báo.** Đã bấm xác nhận SNS. `docker stop` container `dashboard`: có email trong 10 phút. `systemctl stop ecs` khi service đang chạy: có email "service-silent" trong 20 phút. Chạy lại: có email báo ổn định.
+- **Quyền của máy.** Máy hiện trong cluster, có số đo `MemoryUtilization`, có nhật ký trên CloudWatch, SSM mở được. Trên máy, `aws ssm get-parameter` và `aws s3 rm` phải bị từ chối.
+- **Sao lưu tự động.** `backup-live` chạy xong khi web vẫn mở, lịch chạy tiếp; `restore-check` với tệp đó đạt.
 - `sudo bloodcast-host flows submit verify` trả mã 0 khi năm đã chạy hết.
 
 ## Thiếu sót đã biết
 
 - **Với `scheduler` và `verifier`, tiêu chí 8 chỉ đo việc container chạy lại**, vì chúng không có địa chỉ để gọi. Việc `scheduler` chạy đêm tiếp theo được chứng minh ở bước C và E; `verifier` được chứng minh khi `submit verify` chạy xong.
-- **Cảnh báo không gửi cho ai.** Prometheus có luật nhưng không có Alertmanager; phải mở Grafana mới thấy. Tiêu chí 11 chỉ chứng minh luật hoạt động.
-- **Máy chết thì không có gì báo**, vì Prometheus nằm trên chính máy đó. Có thể thêm CloudWatch alarm và email SNS; chưa thêm, cần bạn quyết định.
-- **RAM và ổ đĩa của máy chỉ được đo khi chạy `verify.py`**, không có cảnh báo thường trực.
+- **Cảnh báo chưa được thử thật.** Email và CloudWatch alarm đã có trong cấu hình, mới test với lệnh giả. Tiêu chí 11 chỉ chứng minh luật Prometheus bật; việc email tới nơi nằm ở phần kiểm tra tay.
+- **Máy chết lâu hơn thời gian sao lưu gần nhất thì mất phần dữ liệu ở giữa** (tối đa 24 giờ) nếu ổ dữ liệu cũng hỏng. Ổ còn thì không mất.
+- **Mức trần RAM cộng lại vượt RAM thật.** Không tính `bootstrap`, tổng trần vừa với RAM cộng 4 GB swap; máy sẽ chậm chứ chưa chắc đứng. Tiêu chí 3–5 mới trả lời được.
 - **Địa chỉ giữa các container chưa được thử thật.** Bản nháp trỏ tên dịch vụ về `172.17.0.1` thay cho `links`. Test offline chỉ chứng minh mọi nơi gọi đều đi qua địa chỉ và cổng này; việc Docker trên AMI của ECS có chuyển tiếp đúng hay không thì phải xem runtime. Tiêu chí 2 cho biết ngay khi vừa khởi động, tiêu chí 8 cho biết sau khi container chết. `restart-*.json` ghi IP trước và sau; nếu không container nào đổi IP thì tình huống khó nhất chưa xảy ra, và báo cáo phải nói rõ điều đó. Nếu trượt: bỏ `restartPolicy` để ECS thay cả task, đổi lại mỗi lần lỗi gián đoạn lâu hơn.
 
 ## Trình tự (diễn tập 2018)
@@ -94,7 +97,7 @@ aws ecs describe-tasks --cluster bloodcast-demo --tasks $(aws ecs list-tasks --c
 aws logs describe-log-streams --log-group-name /ecs/bloodcast-demo > logs.json
 ```
 
-Lấy `task.json` ngay sau bước A, vì bước D và E thay task. Chép `$E` lên `s3://<BUCKET>/backups/evidence/` rồi tải về cùng thư mục:
+Lấy `task.json` ngay sau bước A, vì bước D và E thay task. Chép `$E` lên `s3://<BUCKET>/backups/evidence/` (tự xóa sau 30 ngày) rồi tải về cùng thư mục:
 
 ```bash
 python3 infra/ecs/verify.py judge <THƯ_MỤC> --app-digest sha256:... --grafana-digest sha256:...
@@ -116,7 +119,7 @@ python3 infra/ecs/verify.py judge <THƯ_MỤC> --app-digest sha256:... --grafana
 | Máy và IP | khoảng 14 giờ × 0,1247 (chuẩn bị 2, diễn tập 6, bản demo 6) | 1,8 |
 | Ổ đĩa 50 GB | một tuần | 1,1 |
 | ECR, S3, nhật ký, snapshot | ước lượng | dưới 1 |
-| **Tổng một tuần, có tắt máy** | | **khoảng 4** |
+| **Tổng một tuần, có tắt máy** | | **khoảng 3–4** |
 | Nếu quên tắt máy cả tuần | 168 giờ | khoảng 23 |
 
 Chưa thuế. Mỗi lần phải làm lại diễn tập thêm khoảng 0,8 USD. Phần Free Tier xem [README](README.md#chi-phí).
@@ -127,8 +130,8 @@ Chưa thuế. Mỗi lần phải làm lại diễn tập thêm khoảng 0,8 USD.
 |---|---|
 | Xem `plan` | Chỉ đọc: `ecr:Describe*`, `ecr:ListTagsForResource`, `ec2:Describe*`, `ssm:GetParameter` cho AMI công khai, `sts:GetCallerIdentity` |
 | Chép image | `ecr:GetAuthorizationToken` và quyền đẩy, chỉ trên repository `bloodcast` |
-| `apply`, `destroy` | Tạo, đọc, sửa, xóa các tài nguyên trong README: EC2/VPC, ECS, S3, CloudWatch Logs, Budgets, IAM role và policy tên `bloodcast-demo-*`; `iam:PassRole` cho hai role đó; `iam:CreateServiceLinkedRole` cho ECS |
+| `apply`, `destroy` | Tạo, đọc, sửa, xóa các tài nguyên trong README: EC2/VPC, ECS, S3, CloudWatch Logs và alarm, SNS, SSM document, Budgets, IAM role và policy tên `bloodcast-demo-*`; `iam:PassRole` cho hai role đó; `iam:CreateServiceLinkedRole` cho ECS |
 | Kiểm chứng | `ssm:StartSession` tới máy, `ecs:UpdateService`, `ecs:DescribeServices`, `ecs:ListTasks`, `ecs:DescribeTasks`, `ec2:StopInstances`, `ec2:StartInstances`, `logs:DescribeLogStreams`, đọc bucket |
-| Người xem | Chỉ policy `bloodcast-demo-port-forward`, do bạn tự gắn |
+| Người xem | Chỉ policy `bloodcast-demo-viewer`, do bạn tự gắn |
 
-Đợt kiểm chứng không cần thêm quyền nào cho máy EC2 hay container so với README.
+Từng action: [IAM.md](IAM.md). Đợt kiểm chứng không cần thêm quyền nào cho máy EC2 hay container so với README.

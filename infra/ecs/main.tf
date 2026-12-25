@@ -20,6 +20,11 @@ provider "aws" {
 
 data "aws_caller_identity" "current" {}
 
+locals {
+  bucket    = "${var.name}-${data.aws_caller_identity.current.account_id}"
+  log_group = "/ecs/${var.name}"
+}
+
 # --- Image: repository có sẵn, chỉ đọc. Digest chưa có trên ECR thì plan dừng ở đây. ------------------------------
 
 data "aws_ecr_repository" "images" {
@@ -94,8 +99,28 @@ resource "aws_security_group" "host" {
 
 # --- S3: gói phát hành đưa lên, bản sao lưu đưa về ----------------------------------------------------------------
 
+# Tên cố định để mọi quyền IAM hiện đầy đủ ngay trong plan. Có mã tài khoản vì tên bucket là duy nhất toàn cầu.
 resource "aws_s3_bucket" "files" {
-  bucket_prefix = "${var.name}-"
+  bucket = local.bucket
+}
+
+# Ghi đè hay xóa nhầm một bản sao lưu vẫn lấy lại được trong 30 ngày.
+resource "aws_s3_bucket_versioning" "files" {
+  bucket = aws_s3_bucket.files.id
+  versioning_configuration { status = "Enabled" }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "files" {
+  bucket = aws_s3_bucket.files.id
+  rule {
+    id     = "expire"
+    status = "Enabled"
+    filter { prefix = "backups/" }
+    expiration { days = var.backup_days }
+    noncurrent_version_expiration { noncurrent_days = 30 }
+    abort_incomplete_multipart_upload { days_after_initiation = 1 }
+  }
+  depends_on = [aws_s3_bucket_versioning.files]
 }
 
 resource "aws_s3_bucket_public_access_block" "files" {
@@ -106,47 +131,28 @@ resource "aws_s3_bucket_public_access_block" "files" {
   restrict_public_buckets = true
 }
 
-# --- Quyền của máy EC2 --------------------------------------------------------------------------------------------
+# --- Quyền: toàn văn từng policy nằm trong module iam; giải thích ở IAM.md. Ứng dụng không gọi API của AWS nên không có task role.
+
+module "iam" {
+  source             = "./iam"
+  account            = data.aws_caller_identity.current.account_id
+  region             = var.region
+  name               = var.name
+  repository         = var.ecr_repository
+  bucket             = local.bucket
+  log_group          = local.log_group
+  password_parameter = var.grafana_password_parameter
+}
 
 resource "aws_iam_role" "host" {
-  name = "${var.name}-host"
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Action    = "sts:AssumeRole"
-      Principal = { Service = "ec2.amazonaws.com" }
-    }]
-  })
+  name               = "${var.name}-host"
+  assume_role_policy = module.iam.trust["host"]
 }
 
-resource "aws_iam_role_policy_attachment" "host" {
-  for_each = toset([
-    "arn:aws:iam::aws:policy/service-role/AmazonEC2ContainerServiceforEC2Role",
-    "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore",
-  ])
-  role       = aws_iam_role.host.name
-  policy_arn = each.value
-}
-
-resource "aws_iam_role_policy" "files" {
-  name = "release-and-backup"
-  role = aws_iam_role.host.id
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Effect   = "Allow"
-        Action   = "s3:GetObject"
-        Resource = "${aws_s3_bucket.files.arn}/releases/*"
-      },
-      {
-        Effect   = "Allow"
-        Action   = ["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload"]
-        Resource = "${aws_s3_bucket.files.arn}/backups/*"
-      },
-    ]
-  })
+resource "aws_iam_role_policy" "host" {
+  name   = "host"
+  role   = aws_iam_role.host.id
+  policy = module.iam.policies["host"]
 }
 
 resource "aws_iam_instance_profile" "host" {
@@ -154,49 +160,28 @@ resource "aws_iam_instance_profile" "host" {
   role = aws_iam_role.host.name
 }
 
-# --- Quyền ECS dùng để khởi động container. Ứng dụng không gọi API của AWS nên không có task role. ------------------
-
 resource "aws_iam_role" "execution" {
-  name = "${var.name}-execution"
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Action    = "sts:AssumeRole"
-      Principal = { Service = "ecs-tasks.amazonaws.com" }
-      Condition = { StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id } }
-    }]
-  })
+  name               = "${var.name}-execution"
+  assume_role_policy = module.iam.trust["execution"]
 }
 
 resource "aws_iam_role_policy" "execution" {
-  name = "pull-log-secret"
-  role = aws_iam_role.execution.id
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Effect   = "Allow"
-        Action   = "ecr:GetAuthorizationToken"
-        Resource = "*"
-      },
-      {
-        Effect   = "Allow"
-        Action   = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
-        Resource = data.aws_ecr_repository.images.arn
-      },
-      {
-        Effect   = "Allow"
-        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
-        Resource = "${aws_cloudwatch_log_group.app.arn}:*"
-      },
-      {
-        Effect   = "Allow"
-        Action   = "ssm:GetParameters"
-        Resource = local.grafana_password_arn
-      },
-    ]
-  })
+  name   = "execution"
+  role   = aws_iam_role.execution.id
+  policy = module.iam.policies["execution"]
+}
+
+# Policy được tạo nhưng chưa gắn cho ai.
+resource "aws_iam_policy" "viewer" {
+  name   = "${var.name}-viewer"
+  policy = module.iam.policies["viewer"]
+}
+
+resource "aws_ssm_document" "viewer" {
+  name            = "${var.name}-viewer"
+  document_type   = "Session"
+  document_format = "JSON"
+  content         = module.iam.viewer_document
 }
 
 # --- Máy trong cluster --------------------------------------------------------------------------------------------
@@ -227,6 +212,7 @@ resource "aws_instance" "host" {
     volume_id   = aws_ebs_volume.data.id
     region      = var.region
     bucket      = aws_s3_bucket.files.bucket
+    topic       = aws_sns_topic.alerts.arn
     host_script = file("${path.module}/bloodcast-host.sh")
   })
 
@@ -250,7 +236,7 @@ resource "aws_instance" "host" {
 
   depends_on = [
     aws_route_table_association.public,
-    aws_iam_role_policy_attachment.host,
+    aws_iam_role_policy.host,
   ]
 }
 
@@ -263,10 +249,6 @@ resource "aws_volume_attachment" "data" {
 
 # --- ECS ----------------------------------------------------------------------------------------------------------
 
-locals {
-  grafana_password_arn = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter/${trimprefix(var.grafana_password_parameter, "/")}"
-}
-
 resource "aws_ecs_cluster" "main" {
   name = var.name
   setting {
@@ -276,7 +258,7 @@ resource "aws_ecs_cluster" "main" {
 }
 
 resource "aws_cloudwatch_log_group" "app" {
-  name              = "/ecs/${var.name}"
+  name              = local.log_group
   retention_in_days = 7
 }
 
@@ -290,7 +272,7 @@ module "task" {
   release_note         = var.release_note
   region               = var.region
   log_group            = aws_cloudwatch_log_group.app.name
-  grafana_password_arn = local.grafana_password_arn
+  grafana_password_arn = module.iam.password_parameter_arn
 }
 
 resource "aws_ecs_task_definition" "app" {
@@ -330,30 +312,51 @@ resource "aws_ecs_service" "app" {
   depends_on = [aws_volume_attachment.data, aws_iam_role_policy.execution]
 }
 
-# --- Người xem: chỉ chuyển tiếp cổng, không có shell. Policy được tạo nhưng chưa gắn cho ai. -----------------------
+# --- Cảnh báo vận hành: máy tự báo khi còn sống (bloodcast-host watch); CloudWatch báo khi máy hay task đã chết. -----
 
-resource "aws_iam_policy" "viewer" {
-  name = "${var.name}-port-forward"
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Effect = "Allow"
-        Action = "ssm:StartSession"
-        Resource = [
-          aws_instance.host.arn,
-          "arn:aws:ssm:${var.region}::document/AWS-StartPortForwardingSession",
-        ]
-        # Không có điều kiện này, bỏ trống tên document sẽ mở được shell.
-        Condition = { BoolIfExists = { "ssm:SessionDocumentAccessCheck" = "true" } }
-      },
-      {
-        Effect   = "Allow"
-        Action   = ["ssm:TerminateSession", "ssm:ResumeSession"]
-        Resource = ["arn:aws:ssm:*:*:session/$${aws:username}-*", "arn:aws:ssm:*:*:session/$${aws:userid}-*"]
-      },
-    ]
-  })
+resource "aws_sns_topic" "alerts" {
+  name = "${var.name}-alerts"
+}
+
+# AWS gửi thư xác nhận; chưa bấm xác nhận thì không nhận được cảnh báo nào.
+resource "aws_sns_topic_subscription" "email" {
+  topic_arn = aws_sns_topic.alerts.arn
+  protocol  = "email"
+  endpoint  = var.alert_email
+}
+
+# ECS gửi số đo này mỗi phút khi task đang chạy. Mất số đo nghĩa là task, ECS agent hoặc cả máy đã ngừng.
+resource "aws_cloudwatch_metric_alarm" "service_silent" {
+  alarm_name          = "${var.name}-service-silent"
+  alarm_description   = "Không còn số đo từ ECS trong 10 phút: task, ECS agent hoặc máy đã ngừng."
+  namespace           = "AWS/ECS"
+  metric_name         = "MemoryUtilization"
+  dimensions          = { ClusterName = aws_ecs_cluster.main.name, ServiceName = aws_ecs_service.app.name }
+  statistic           = "SampleCount"
+  period              = 300
+  evaluation_periods  = 2
+  comparison_operator = "LessThanThreshold"
+  threshold           = 1
+  treat_missing_data  = "breaching"
+  actions_enabled     = var.service_enabled # chưa bật ứng dụng thì không báo
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
+}
+
+resource "aws_cloudwatch_metric_alarm" "host_failed" {
+  alarm_name          = "${var.name}-host-failed"
+  alarm_description   = "EC2 không qua kiểm tra trạng thái của AWS."
+  namespace           = "AWS/EC2"
+  metric_name         = "StatusCheckFailed"
+  dimensions          = { InstanceId = aws_instance.host.id }
+  statistic           = "Maximum"
+  period              = 60
+  evaluation_periods  = 3
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 1
+  treat_missing_data  = "notBreaching" # tắt máy có chủ ý thì không có số đo
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
 }
 
 # --- Cảnh báo chi phí ---------------------------------------------------------------------------------------------

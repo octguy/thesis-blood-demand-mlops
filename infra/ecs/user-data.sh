@@ -12,7 +12,9 @@ EOF
 systemctl daemon-reload
 cat >/etc/ecs/ecs.config <<'EOF'
 ECS_CLUSTER=${cluster}
-ECS_RESERVED_MEMORY=256
+ECS_RESERVED_MEMORY=512
+# Ghi nhật ký bằng execution role; thiếu dòng này thì ECS dùng quyền của máy, vốn không có quyền ghi.
+ECS_ENABLE_AWSLOGS_EXECUTIONROLE_OVERRIDE=true
 ECS_AVAILABLE_LOGGING_DRIVERS=["json-file","awslogs"]
 EOF
 
@@ -20,6 +22,7 @@ cat >/etc/bloodcast-host.env <<'EOF'
 REGION=${region}
 BUCKET=${bucket}
 CLUSTER=${cluster}
+TOPIC=${topic}
 EOF
 cat >/usr/local/bin/bloodcast-host <<'BLOODCAST_HOST_SCRIPT'
 ${host_script}
@@ -52,3 +55,13 @@ echo "UUID=$(blkid -p -s UUID -o value "$device") /srv/bloodcast ext4 defaults,n
 systemctl daemon-reload
 mount /srv/bloodcast
 touch /srv/bloodcast/.host-ready
+
+# Máy tự kiểm tra mỗi 5 phút, tự sao lưu mỗi ngày (lần đầu sau 3 giờ chạy; máy thường không bật cả ngày).
+unit() {
+  printf '[Unit]\nDescription=bloodcast %s\n[Service]\nType=oneshot\nExecStart=/usr/local/bin/bloodcast-host %s\n' "$1" "$2" >"/etc/systemd/system/bloodcast-$1.service"
+  printf '[Unit]\nDescription=bloodcast %s\n[Timer]\nOnBootSec=%s\nOnUnitActiveSec=%s\n[Install]\nWantedBy=timers.target\n' "$1" "$3" "$4" >"/etc/systemd/system/bloodcast-$1.timer"
+}
+unit watch watch 10min 5min
+unit backup backup-live 3h 24h
+systemctl daemon-reload
+systemctl enable --now bloodcast-watch.timer bloodcast-backup.timer

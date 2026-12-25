@@ -35,15 +35,17 @@ Vì sao như vậy:
 - **Địa chỉ:** container vẫn gọi nhau bằng tên như trong Compose (`mlflow:5000`, `api:8000`). Tên trỏ về địa chỉ cố định của máy trên mạng bridge (`172.17.0.1`), nên không phụ thuộc IP của container, vốn đổi được sau khi khởi động lại. Không dùng `links` vì Docker sẽ gỡ ở bản 30.
 - **Mạng:** các container nằm chung một mạng bridge. Lớp tách `prod`/`front` của Compose không còn, nên `dashboard` về mặt kỹ thuật với tới được MLflow và Prefect.
 
-## Tài nguyên Terraform sẽ tạo (24)
+## Tài nguyên Terraform sẽ tạo (29)
 
 | Nhóm | Tài nguyên |
 |---|---|
 | Mạng (6) | VPC, internet gateway, subnet, route table và liên kết, security group không có luật vào |
 | Máy (3) | EC2 `m7i-flex.large`, ổ hệ thống 30 GB đi kèm; ổ dữ liệu EBS 20 GB và phép gắn ổ |
 | ECS (4) | Cluster, task definition, service, log group |
-| Lưu trữ (2) | Bucket S3 và cấu hình chặn công khai |
-| IAM (8) | Role máy, 2 policy gắn sẵn, 1 policy riêng, instance profile; execution role và policy; policy người xem |
+| Lưu trữ (4) | Bucket S3, chặn công khai, giữ phiên bản cũ, tự xóa bản sao lưu sau 30 ngày |
+| IAM (6) | Role máy, policy, instance profile; execution role và policy; policy người xem |
+| SSM (1) | Session document chỉ cho cổng 8501 và 3300 |
+| Cảnh báo (4) | Topic SNS, đăng ký email, 2 CloudWatch alarm |
 | Chi phí (1) | Budget cảnh báo qua email |
 
 Không do Terraform quản lý:
@@ -72,28 +74,61 @@ resource "aws_ecr_repository" "images" {
 
 | Ai | Được làm gì |
 |---|---|
-| Máy EC2 | `AmazonEC2ContainerServiceforEC2Role` (tham gia ECS, kéo image), `AmazonSSMManagedInstanceCore` (SSM); đọc `releases/*`, đọc và ghi `backups/*` trong đúng một bucket |
-| Execution role | Kéo image từ đúng repository `bloodcast`; ghi vào đúng một log group; đọc đúng một tham số mật khẩu. `ecr:GetAuthorizationToken` buộc phải là `*` |
+| Máy EC2 | Vào đúng cluster này, Session Manager, kéo image `bloodcast`, đọc `releases/*`, đọc và ghi `backups/*`, gửi cảnh báo |
+| Execution role | Kéo image `bloodcast`, ghi một log group, đọc một tham số mật khẩu |
 | Container | Không có quyền AWS nào; không lấy được quyền của máy (IMDSv2, hop limit 1) |
-| Người xem | Chỉ chuyển tiếp cổng tới máy này, không có shell. Policy được tạo nhưng **không gắn cho ai** |
+| Người xem | Chỉ chuyển tiếp tới cổng 8501 và 3300, không có shell. Policy được tạo nhưng **không gắn cho ai** |
 
-Hai policy gắn sẵn do AWS viết và rộng hơn mức tối thiểu: `AmazonSSMManagedInstanceCore` cho máy đọc mọi tham số Parameter Store trong tài khoản, `AmazonEC2ContainerServiceforEC2Role` cho kéo mọi image ECR.
+Từng action, lý do, PassRole, quyền rộng còn lại và các đường vòng: [IAM.md](IAM.md).
 
-Người chạy `apply` cần quyền tạo các tài nguyên trên, gồm tạo IAM role, `iam:PassRole` và `iam:CreateServiceLinkedRole`.
+## Cảnh báo
+
+| Tình huống | Ai phát hiện | Sau bao lâu |
+|---|---|---|
+| Task, ECS agent hoặc cả máy ngừng | CloudWatch: ECS không còn gửi số đo | 10 phút trở lên |
+| Phần cứng hoặc hệ điều hành lỗi | CloudWatch: `StatusCheckFailed` | khoảng 3 phút |
+| Một container chết hoặc không khỏe, RAM trống dưới 512 MiB, ổ đĩa trên 80%, sao lưu lỗi hoặc quá 26 giờ, luật Prometheus đang bật | `bloodcast-host watch` trên máy, mỗi 5 phút | 5 phút |
+
+Tất cả gửi email qua SNS. **Phải bấm xác nhận trong thư đầu tiên của AWS**, nếu không sẽ không nhận được gì. Tắt máy có chủ ý khi `service_enabled = true` cũng gây một email "service im lặng".
 
 ## Chi phí
 
-Giá Singapore theo bảng giá công khai ngày 25/12/2026, chưa thuế, 730 giờ/tháng.
+Giá Singapore, chưa thuế, 730 giờ/tháng. Đọc ngày 25/12/2026 từ bảng giá công khai (`pricing.us-east-1.amazonaws.com/offers/v1.0/aws/<dịch vụ>/current/ap-southeast-1/index.json`), không cần đăng nhập.
 
-| Khoản | Đơn giá (USD) | Chạy liên tục | 40 giờ/tháng | Tắt máy cả tháng |
-|---|---|---:|---:|---:|
-| EC2 `m7i-flex.large` | 0,1197/giờ | 87,4 | 4,8 | 0 |
-| IPv4 công khai | 0,005/giờ | 3,7 | 0,2 | 0 |
-| EBS gp3 50 GB | 0,096/GB-tháng | 4,8 | 4,8 | 4,8 |
-| ECR, S3, nhật ký, snapshot (ước lượng) | 0,10/GB; 0,70/GB nhật ký | 1–2 | dưới 1 | dưới 1 |
-| **Tổng** | | **khoảng 98** | **khoảng 11** | **khoảng 5–6** |
+| Khoản | Đơn giá (USD) |
+|---|---|
+| EC2 `m7i-flex.large`, Linux, On-Demand | 0,1197/giờ |
+| IPv4 công khai | 0,005/giờ |
+| EBS gp3 / snapshot | 0,096 / 0,05 mỗi GB-tháng |
+| S3 Standard | 0,025/GB-tháng; 0,005 mỗi 1.000 lần ghi |
+| ECR | 0,10/GB-tháng |
+| CloudWatch Logs | 0,70/GB ghi vào; 0,03/GB-tháng lưu |
+| CloudWatch alarm | 0,10/alarm-tháng; bảng giá ghi 10 alarm đầu là 0 |
+| SNS email | 1.000 thư đầu mỗi tháng là 0 |
+| Lưu lượng ra internet | 0,12/GB sau phần miễn phí chung |
 
-ECS trên EC2, SSM cho EC2, tham số Parameter Store loại standard: AWS ghi là không tính thêm tiền. Lưu lượng đi ra internet chưa tính, dự kiến nhỏ.
+**Chi phí khi chạy** (tính theo giờ, mất khi tắt máy):
+
+| | 14 giờ thử | 40 giờ | 730 giờ |
+|---|---:|---:|---:|
+| EC2 | 1,68 | 4,79 | 87,38 |
+| IPv4 | 0,07 | 0,20 | 3,65 |
+| Nhật ký (giả định 1 GB cho 730 giờ) | 0,01 | 0,04 | 0,73 |
+| **Cộng** | **1,76** | **5,03** | **91,76** |
+
+**Chi phí lưu** (trả cả khi tắt máy, cho đến khi xóa):
+
+| | Mỗi tháng | Mỗi tuần |
+|---|---:|---:|
+| EBS 50 GB (30 hệ thống + 20 dữ liệu) | 4,80 | 1,10 |
+| ECR (giả định 3 GB) | 0,30 | 0,07 |
+| S3 (giả định 10 GB bản sao lưu) | 0,25 | 0,06 |
+| 2 alarm (nếu không được miễn phí) | 0,20 | 0,05 |
+| **Cộng** | **5,55** | **1,28** |
+
+**Tổng:** thử 14 giờ rồi xóa trong một tuần khoảng **3**; 40 giờ trong tháng khoảng **10,6**; chạy liên tục khoảng **97,3**; tắt máy cả tháng khoảng **5,6**.
+
+Ba con số giả định (nhật ký, ECR, S3) chưa đo được vì chưa có image và bản sao lưu thật. Lưu lượng ra internet coi là 0. ECS trên EC2, SSM cho EC2, tham số loại standard: AWS ghi là không tính thêm tiền. Giá AWS Budgets không có trong bảng giá công khai đã đọc.
 
 ### Free Tier: đừng cho rằng miễn phí
 
@@ -147,7 +182,7 @@ Chép `terraform.tfvars.example` thành `terraform.tfvars` và điền; để `s
 cd infra/ecs
 terraform init                      # tải provider hashicorp/aws từ registry.terraform.io
 terraform validate
-terraform plan -out demo.tfplan     # phải là 24 to add, 0 to change, 0 to destroy
+terraform plan -out demo.tfplan     # phải là 29 to add, 0 to change, 0 to destroy
 terraform apply demo.tfplan         # từ đây bắt đầu tính tiền
 ./make-release.sh "$SHA" /tmp
 aws s3 cp "/tmp/release-$SHA.tar.gz" "s3://$(terraform output -raw bucket)/releases/"
@@ -182,7 +217,7 @@ Khi năm đã chạy hết: `sudo bloodcast-host flows submit verify`. Mã thoá
 Mỗi cổng một cửa sổ terminal. Cổng trên máy người xem phải đúng như bảng, vì các liên kết mở theo số đó. Riêng MLflow dùng hai số khác nhau.
 
 ```bash
-aws ssm start-session --target <INSTANCE_ID> --document-name AWS-StartPortForwardingSession \
+aws ssm start-session --target <INSTANCE_ID> --document-name bloodcast-demo-viewer \
   --parameters '{"portNumber":["8501"],"localPortNumber":["8501"]}'
 ```
 
@@ -190,12 +225,24 @@ aws ssm start-session --target <INSTANCE_ID> --document-name AWS-StartPortForwar
 |---|---|---|---|
 | 8501 | 8501 | Dự báo (web) | không |
 | 3300 | 3300 | Grafana | `admin` |
-| 4200 | 4200 | Prefect | không, **thao tác được** |
-| 5000 | 15000 | MLflow | không, **thao tác được** |
+| 4200 | 4200 | Prefect (chỉ người vận hành) | không, **thao tác được** |
+| 5000 | 15000 | MLflow (chỉ người vận hành) | không, **thao tác được** |
 
-Máy EC2 còn mở 8000 (API, chỉ đọc) và 9090 (Prometheus) để container gọi nhau. Security group không có luật vào nên từ internet không tới được cổng nào, nhưng ai có quyền chuyển tiếp cổng thì tới được cả hai.
+Prefect và MLflow: người vận hành dùng document `AWS-StartPortForwardingSession`. Người xem nên có tài khoản Grafana vai trò Viewer, không dùng chung `admin` ([vì sao](IAM.md#rà-các-đường-vòng)).
+
+Máy EC2 còn mở 8000 (API, chỉ đọc) và 9090 (Prometheus) để container gọi nhau. Security group không có luật vào nên từ internet không tới được cổng nào, nhưng người vận hành chuyển tiếp cổng thì tới được cả hai.
 
 ## 6. Sao lưu và khôi phục
+
+**Tự động:** sau 3 giờ chạy và rồi mỗi 24 giờ, máy tự tạm ngừng lịch, sao lưu lên S3 và chạy tiếp; web vẫn mở. Làm ngay: `sudo bloodcast-host backup-live`. Máy bị tắt đột ngột giữa lúc sao lưu thì lịch có thể vẫn tạm ngừng: chạy `sudo bloodcast-host flows schedule --resume`.
+
+**Khôi phục thử:** tải bản trên S3 về thư mục tạm, khôi phục và kiểm tra từng tệp SQLite, không đụng dữ liệu đang chạy:
+
+```bash
+sudo bloodcast-host restore-check <ECR>@<DIGEST ứng dụng> <tệp.tar>
+```
+
+**Sao lưu khi đã dừng dịch vụ** (trước khi cập nhật hoặc thay máy):
 
 ```bash
 sudo bloodcast-host flows quiesce --timeout 900        # trên EC2; lỗi thì dừng ở đây
@@ -213,4 +260,4 @@ Khôi phục: làm như trên nhưng thay lệnh `backup` bằng `restore <kho> 
 - **Tạm nghỉ:** `quiesce`, rồi `aws ec2 stop-instances`. Bật lại thì ECS tự chạy lại task, sau đó `schedule --resume`.
 - **Cập nhật phiên bản:** chép image, đưa gói mới lên S3, `bloodcast-host install <SHA mới>` **trước**, rồi mới đổi `release` và hai digest để `apply`. Sao lưu trước khi cập nhật.
 - **Thay máy (AMI mới):** sao lưu, `desired-count 0`, `terraform apply -replace=aws_instance.host`, rồi bật lại. Ổ dữ liệu được gắn sang máy mới.
-- **Xóa hẳn:** tải bản sao lưu về, tự xóa nội dung bucket, rồi `terraform destroy`. Còn lại và vẫn tính tiền: repository ECR, snapshot cuối của ổ dữ liệu. Tham số mật khẩu cũng còn lại.
+- **Xóa hẳn:** tải bản sao lưu về, tự xóa nội dung bucket (cả các phiên bản cũ), rồi `terraform destroy`. Còn lại và vẫn tính tiền: repository ECR, snapshot cuối của ổ dữ liệu. Tham số mật khẩu cũng còn lại.

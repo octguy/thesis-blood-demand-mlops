@@ -6,3 +6,4 @@ output "store" { value = module.task.store }
 output "ports" { value = module.task.ports }           # trên máy người xem
 output "host_ports" { value = module.task.host_ports } # trên máy EC2
 output "viewer_policy_arn" { value = aws_iam_policy.viewer.arn }
+output "viewer_document" { value = aws_ssm_document.viewer.name }
