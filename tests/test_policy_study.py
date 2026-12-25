@@ -1,9 +1,13 @@
 """The policy study: where its values come from, what it refuses, and one small whole study on synthetic days."""
 
 import copy
+import getpass
 import hashlib
+import io
+import itertools
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -168,16 +172,96 @@ def test_git_check_sees_every_tracked_file_and_new_code_only(monkeypatch, tmp_pa
     assert tool.check_commit(PLAN, 2018)
 
 
+def test_two_policies_with_equal_losses_and_other_forecasts_are_not_called_the_same():
+    days, q = pd.date_range("2018-01-01", periods=40), [0.1, 0.5, 0.9]
+    served = {name: pd.DataFrame({0.1: 80.0, 0.5: mid, 0.9: 120.0, "y_true": 100.0}, index=days) for name, mid in (("A", 95.0), ("B", 105.0), ("C", 105.0))}
+    s = {"quantiles": q, "bootstrap": {"block_days": 3, "sensitivity_block_days": [2], "draws": 20, "seed": 1, "confidence_percent": 95}}
+    assert tool.comparison(served, "B", "A", s)["verdict"] == "not told apart"
+    assert tool.comparison(served, "C", "B", s)["verdict"] == "không có khác biệt nào xảy ra"
+
+
+def test_the_order_of_the_pool_is_kept_and_compared(tmp_path, monkeypatch):
+    """The first of two equal models wins (protocol, change 40), so a study with the pool in another order is another study."""
+    pool, seen = {"ridge": {"a": 1}, "lasso": {"a": 2}}, []
+    for name, answer in {"check_commit": "c", "resolve": {"specs": pool}}.items():
+        monkeypatch.setattr(tool, name, lambda *a, answer=answer: answer)
+    monkeypatch.setattr(study, "data_version", dict)
+    monkeypatch.setattr(tool, "start", lambda out, what, *a: seen.append(what))
+    monkeypatch.setattr(tool, "run_study", lambda *a: None)
+    monkeypatch.setattr(tool.pd, "read_csv", lambda *a: pd.DataFrame())
+    monkeypatch.setattr(sys, "argv", ["x", "--year", "2018", "--output", str(tmp_path / "o")])
+    tool.main()
+    assert list(seen[0]["values"]["specs"]) == ["ridge", "lasso"]
+    tool.claim(tmp_path / "o", seen[0])
+    assert list(tool.read(tmp_path / "o" / "study.yaml")["values"]["specs"]) == ["ridge", "lasso"]
+    tool.same_study(tmp_path / "o", seen[0])
+    with pytest.raises(SystemExit, match="another commit, data version or setting"):
+        tool.same_study(tmp_path / "o", {"commit": "c", "values": {"specs": dict(reversed(pool.items()))}})
+
+
 def test_a_folder_belongs_to_one_study(tmp_path):
     tool.claim(tmp_path / "o", {"commit": "a"})
+    before = tool.digests(tmp_path / "o")
     tool.claim(tmp_path / "o", {"commit": "a"})
-    assert len(tool.read(tmp_path / "o" / "study.yaml")["sessions"]) == 2
+    assert len((tmp_path / "o" / tool.SESSIONS).read_text().splitlines()) == 2
+    assert tool.digests(tmp_path / "o") == before and set(before) == {"study.yaml", "libraries.json"}  # what a fault study has hashed
     with pytest.raises(SystemExit, match="new folder"):
         tool.claim(tmp_path / "o", {"commit": "b"})
     (tmp_path / "o" / "forecasts").mkdir()
     (tmp_path / "o" / "study.yaml").unlink()
     with pytest.raises(SystemExit, match="does not say which study"):
         tool.claim(tmp_path / "o", {"commit": "b"})
+
+
+@pytest.fixture
+def begun(tmp_path, monkeypatch):
+    """A study of a year with a tag, started in an empty folder. begin() -> what a further start says."""
+    monkeypatch.setattr(tool, "ledger", lambda: tmp_path / "ledger.jsonl")
+    monkeypatch.setattr(tool, "locked", lambda year: True)
+    looked = []
+    begin = lambda: tool.start(tmp_path / "o", {"commit": "a"}, tool.KIND, 2018, {"years": {2018: {"required_tag": "t"}}}, None, lambda: looked.append(1) or "")  # noqa: E731
+    assert begin() is False
+    begin.out, begin.looked = tmp_path / "o", looked
+    (begin.out / "metrics.csv").write_text("a\n1\n")
+    return begin
+
+
+def test_a_finished_study_is_not_registered_again_with_another_seal(begun):
+    finished = lambda: [r["seal_sha256"] for r in tool.ledger_lines() if r["event"] == "finished"]  # noqa: E731
+    tool.write(begun.out / tool.SEAL, json.dumps(tool.digests(begun.out), indent=1))
+    assert begun() is True and begun() is True  # stopped before the line: it is added, once
+    first = finished()
+    assert first == [tool.seal_digest(begun.out)]
+    (begun.out / "metrics.csv").write_text("a\n2\n")
+    tool.write(begun.out / tool.SEAL, json.dumps(tool.digests(begun.out), indent=1))
+    with pytest.raises(SystemExit, match="finished before with another seal"):
+        begun()
+    assert finished() == first
+
+
+def test_a_study_is_only_checked_with_the_libraries_it_was_made_with(begun, monkeypatch):
+    tool.finish(begun.out, tool.KIND, 2018)
+    assert begun() is True and begun.looked == [1]
+    there = tool.installed()
+    assert there["packages"]["numpy"] == np.__version__
+    monkeypatch.setattr(tool, "installed", lambda: {**there, "packages": {**there["packages"], "numpy": "0.1"}})
+    with pytest.raises(SystemExit, match=f"other library versions than it was started with .numpy {np.__version__} then, 0.1 now"):
+        begun()
+    (begun.out / tool.SEAL).unlink()
+    with pytest.raises(SystemExit, match="other library versions"):  # nor gone on with
+        tool.claim(begun.out, {"commit": "a"})
+    assert begun.looked == [1]  # no table was made again
+
+
+def test_another_machine_is_kept_beside_the_versions_and_is_no_reason_to_refuse(begun, monkeypatch):
+    here = json.loads((begun.out / tool.LIBRARIES).read_text())["machine"]
+    assert here == tool.machine() and set(here) == {"cpu", "cores", "architecture"} and all(here.values())
+    assert not {tool.platform.node(), getpass.getuser()} & {str(v) for v in here.values()}
+    monkeypatch.setattr(tool, "machine", lambda: {**here, "cpu": "another"})
+    tool.refuse_other_libraries(begun.out)
+    monkeypatch.setattr(tool, "machine", lambda: here)
+    monkeypatch.setattr(tool.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError()))
+    assert tool.machine()["cores"] == here["cores"] and tool.machine()["cpu"]  # a system without lscpu
 
 
 def test_differences_are_found_on_their_day():
@@ -234,13 +318,14 @@ def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
     last = day(15)
     raw_rows = len(pd.date_range(FIRST, last)) - 1
     out = tmp_path / "out"
-    for name in "ABC":
+    for name in PLAN["policies"]:
         (out / "runs" / name).mkdir(parents=True)
         (out / "runs" / name / "mlflow.db").write_bytes(empty_mlflow.read_bytes())
     return out, {
         "year": 2018, "chosen_on_year": 2019, "start": str(START.date()), "end": str(last.date()), "source_rows": raw_rows, "calendar": {"forecast_days": 16, "missing_dates": [str(day(3).date())], "scored_days": 15, "real_rows": raw_rows, "months": 1}, "warm_up_days": 20, "starting_model": "weekly", "cadence_days": 6,
         "alert_level": 2, "extreme_value_ratio": 2.1, "miss_window_days": 4, "comparison_days": 5, "recheck_days": 5, "shadow_days": 3, "margin_percent": 1, "calibration_days": 12, "calibration_gamma": 0.0,
         "policies": PLAN["policies"], "comparisons": PLAN["comparisons"], "agreement_tolerance": 1e-8, "fill_from_days_before": 7, "still_better_days": 5,
+        "plain_average_days": 7, "independence": {"permutations": 50, "seed": 1}, "arima": {"season_days": 7, "skipped_days": 14}, "refit_comparison_days": 5,
         "bootstrap": {"block_days": 3, "sensitivity_block_days": [2, 4], "draws": 50, "seed": 1}, "quantiles": [0.1, 0.5, 0.9], "average_lookback_days": None,
         "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], **LEVELS}, "holidays_file": str(tmp_path / "holidays.yaml"),
         "source": {"name": "zenodo_platelet", "path": str(tmp_path / "data.csv"), "start_date": str(FIRST.date())}, "target_series": "platelet_total",
@@ -248,11 +333,82 @@ def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
     }
 
 
+def damaged(text: str) -> dict[str, str | None]:
+    """What can be left of a table: rows, columns, values or half a row are gone, or one row stands in for another."""
+    lines, t = text.splitlines(True), pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False)
+    ways = {"no file": None, "header only": lines[0], "the last row lost": "".join(lines[:-1]), "the last row twice": "".join([*lines, lines[-1]]), "cut inside the last row": text[: -(len(lines[-1]) // 2) - 1]}
+    if len(lines) == 1:  # a table that is rightly empty
+        return {"no file": None, "no header": ""}
+    if len(lines) > 2:
+        ways |= {"a row for another": "".join([*lines[:-1], lines[1]]), "cut inside a row in the middle": "".join([lines[0], lines[1].split(",")[0] + "\n", *lines[2:]])}
+    ways |= {f"no column {c}": t.drop(columns=c).to_csv(index=False) for c in t}
+    ways |= {f"{c} emptied": t.assign(**{c: ""}).to_csv(index=False) for c in t if t[c].ne("").any()}
+    return ways
+
+
+def partial_results_are_not_finished(out, s, monkeypatch):
+    """Before the seal, and where somebody sealed them nevertheless."""
+    write, ledger = tool.write, tool.ledger().read_bytes()
+    whole = {p: p.read_bytes() for p in out.glob("*.csv")}
+    monkeypatch.setattr(tool, "write", lambda path, text: write(path, "".join(text.splitlines(True)[:1]) if path.name == "recommendation.csv" else text))
+    with pytest.raises(SystemExit, match="recommendation.csv"):
+        tool.run_study(out, s)
+    assert not (out / tool.SEAL).exists()
+    monkeypatch.setattr(tool, "write", write)
+    assert "recommendation.csv: line 2" in tool.incomplete_tables(out, s)
+    (out / "recommendation.csv").write_bytes(whole[out / "recommendation.csv"])
+    assert tool.incomplete_tables(out, s) == ""
+    made = tool.as_text(tool.derived(out, s))
+    assert set(made) == {p.stem for p in whole}  # so every table is held against its evidence
+    for name, text in made.items():
+        path = out / f"{name}.csv"
+        for way, left in damaged(text).items():
+            path.unlink() if left is None else path.write_text(left)
+            assert f"{name}.csv" in tool.unlike(out, made), (name, way)
+        path.write_bytes(whole[path])
+    # What an outside reviewer got through: rows of keys only, half a last row, no column with the check of the interval step.
+    path = out / "interval_adjustment.csv"
+    t, text = pd.read_csv(path), path.read_text()
+    last = text.splitlines()[-1]
+    for left in (t[["policy", "against"]].to_csv(index=False), text[: text.rindex(last)] + ",".join(f'"{x}"' for x in t.iloc[-1][["policy", "against"]]) + "\n", t.drop(columns="check_on_B").to_csv(index=False)):
+        path.write_text(left)
+        assert "interval_adjustment.csv" in tool.incomplete_tables(out, s)
+    path.write_bytes(whole[path])
+    # A forecast that a finished study lost is not computed again.
+    lost = out / "forecasts" / "arima.csv"
+    lost.rename(lost.with_suffix(".away"))
+    write(out / tool.SEAL, "{}")
+    assert "arima.csv is gone from a finished study" in tool.incomplete_tables(out, s) and not lost.exists()
+    (out / tool.SEAL).unlink()
+    lost.with_suffix(".away").rename(lost)
+    # The command itself, on a sealed study with one of the two comparisons.
+    pd.read_csv(path).iloc[:1].to_csv(path, index=False)
+    write(out / tool.SEAL, json.dumps(tool.digests(out), indent=1))
+    with monkeypatch.context() as patch:
+        for name, answer in {"check_commit": "abc", "resolve": s}.items():
+            patch.setattr(tool, name, lambda *a, answer=answer: answer)
+        patch.setattr(study, "data_version", dict)
+        patch.setattr(sys, "argv", ["x", "--year", "2018", "--output", str(out)])
+        with pytest.raises(SystemExit, match="interval_adjustment.csv"):
+            tool.main()
+    path.write_bytes(whole[path])
+    (out / tool.SEAL).unlink()
+    assert tool.ledger().read_bytes() == ledger and {p: p.read_bytes() for p in out.glob("*.csv")} == whole
+
+
 def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     from bloodcast import flows
 
     out, s = small
     night, ran = flows.night.fn, []
+    # As in a year with a tag: every finished night is in the ledger.
+    monkeypatch.setattr(tool, "ledger", lambda: out.parent / "ledger.jsonl")
+    monkeypatch.setattr(tool, "locked", lambda year: True)
+    what, plan = tool.plain({"commit": "abc", "values": s}), {"years": {2018: {"required_tag": "locked"}}}
+    begin = lambda: tool.start(out, what, tool.KIND, 2018, plan, None)  # noqa: E731
+    (out / "study.yaml").write_text(yaml.safe_dump(what, sort_keys=False))  # the databases of the fixture are there already
+    (out / "libraries.json").write_text(json.dumps(tool.installed()))
+    assert begin() is False
 
     def stops_once(ctx, d):
         if len(ran) == 9:
@@ -264,23 +420,68 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     monkeypatch.setattr(flows.night, "fn", stops_once)
     with pytest.raises(RuntimeError, match="went down"):
         tool.run_study(out, s)
+    # Half a backup: study.yaml is there and the stores are not, or are older. That is not going on.
+    kept, home = tool.digests(out), out / "runs" / "A"
+    for name in ("A.db", "mlflow.db", tool.EVENINGS):
+        (home / name).rename(home / "away")
+        with pytest.raises(SystemExit, match=f"lost a part.*policy A was finished up to {day(8).date()}, and {name} is gone.*--reason"):
+            begin()
+        (home / "away").rename(home / name)
+    state = tool.store_state
+    monkeypatch.setattr(tool, "store_state", lambda config: {**state(config), "last_run_day": str(day(7).date())})
+    with pytest.raises(SystemExit, match=f"up to {day(8).date()}, and its store ends on {day(7).date()}"):
+        begin()
+    monkeypatch.setattr(tool, "store_state", state)
+    assert tool.digests(out) == kept and begin() is False
     results = tool.run_study(out, s)
+    lines = tool.ledger_lines()
+    assert [(r["event"], r.get("going_on")) for r in lines if r["event"] != "progress"] == [("start", False), ("start", True), ("finished", None)]
+    assert [(r["part"], r["last_night"]) for r in lines if r["event"] == "progress"] == [(p, str(day(n).date())) for p in PLAN["policies"] for n in range(16)]
+    assert lines[-1]["tables"] == {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in out.glob("*.csv")}
+    # Finished: a further start runs nothing, writes nothing, and says so.
+    whole, ledger = {p: p.read_bytes() for p in out.rglob("*") if p.is_file()}, tool.ledger().read_bytes()
+    assert begin() is True
+    assert whole == {p: p.read_bytes() for p in out.rglob("*") if p.is_file()} and ledger == tool.ledger().read_bytes()
+    tool.check_seal(out, 2018)
+    sealed = json.loads((out / tool.SEAL).read_text())
+    assert {"metrics.csv", "study.yaml", "runs/C/C.db", "runs/C/mlflow.db", "runs/C/evenings.csv", "forecasts/ma7.csv"} <= set(sealed)
+    events = (out / "events.csv").read_text()
+    (out / "events.csv").write_text("".join(x for x in events.splitlines(True) if "value_confirmed" not in x))
+    for refused in (begin, lambda: tool.check_seal(out, 2018)):
+        with pytest.raises(SystemExit, match="changed: 1 files, e.g. events.csv"):
+            refused()
+    (out / "events.csv").write_text(events)
+    (out / tool.SEAL).rename(out.parent / "seal")
+    partial_results_are_not_finished(out, s, monkeypatch)
+    with pytest.raises(SystemExit, match="its seal is gone"):
+        begin()
+    (out.parent / "seal").rename(out / tool.SEAL)
+    # Stopped while the seal was written: the half of it is no part of the next one.
+    (out / f"{tool.SEAL}.part").write_text("{")
+    assert tool.digests(out) == sealed
+    (out / f"{tool.SEAL}.part").unlink()
+    # Stopped between the seal and the ledger: the next start only adds the line.
+    tool.ledger().write_text("".join(ledger.decode().splitlines(True)[:-1]))
+    with pytest.raises(SystemExit, match="ledger does not know it"):
+        tool.check_seal(out, 2018)
+    assert begin() is True and [r["event"] for r in tool.ledger_lines()][-2:] == ["progress", "finished"]
+    tool.check_seal(out, 2018)
     nights = [r for r in ran if r != "stopped"]
     twice = pd.Series(nights).value_counts()
     events = results["events"][results["events"]["event"] == "value_confirmed"]
     confirmed = [(p, str(d.date())) for p, d in zip(events["policy"], events["date"])]
-    # The person confirms each real value that stops B or C, and the night runs again. Nothing stops A.
-    assert len(twice) == 3 * 16 and sorted(twice[twice == 2].index) == sorted(confirmed) and twice.max() == 2
+    # The person confirms each real value that stops any policy but A, and the night runs again. Nothing stops A.
+    assert len(twice) == len(PLAN["policies"]) * 16 and sorted(twice[twice == 2].index) == sorted(confirmed) and twice.max() == 2
     gap = events[events["details"].map(lambda d: json.loads(d)["value"] is None)]  # day 3 has no row: its night is that of day 4
-    assert gap[["policy", "date"]].values.tolist() == [["B", day(4)], ["C", day(4)]]
-    assert {p for p, _ in confirmed} == {"B", "C"} and ("B", str(day(12).date())) in confirmed and ("C", str(day(3).date())) in confirmed
+    assert gap[["policy", "date"]].values.tolist() == [[p, day(4)] for p in ("S1", "S2", "B", "C")]
+    assert {p for p, _ in confirmed} == {"S1", "S2", "B", "C"} and ("B", str(day(12).date())) in confirmed and ("C", str(day(3).date())) in confirmed
     # A stops nobody: its person meets the same days on the list of Monday the 11th, the last one, so up to the 10th.
     days = [json.loads(d)["day"] for d in events.loc[events["policy"] == "B", "details"]]
     by_monday = [d for d in days if d <= "2018-06-10"]
     assert len(by_monday) == 7 and results["metrics"].set_index("policy").loc[["A", "B", "C"], "confirmations"].tolist() == [7, 9, 9]
 
     metrics = results["metrics"].set_index("policy")
-    assert metrics["days"].tolist() == [15] * 4  # the day without demand is not scored, the last day is
+    assert metrics["days"].tolist() == [15] * (len(PLAN["policies"]) + 1)  # the day without demand is not scored, the last day is
     assert metrics.loc[["A", "B"], "fits_in_the_year"].tolist() == [0, 2] and metrics.loc["C", "switches"] >= 1 and metrics.loc["C", "pinball"] < metrics.loc["A", "pinball"]
     # The first model itself, and beside it the extra warm-up of 20 days: one fit for A, one every six days for B and C.
     assert metrics.loc[list("ABC"), "first_fits"].tolist() == [1] * 3 and metrics.loc[list("ABC"), "warm_up_fits"].tolist() == [1, 4, 4]
@@ -291,15 +492,34 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     stopped = pd.Series([p for p, _ in nights]).value_counts()  # one attempt of A was the machine that went down, before the night began
     assert metrics.loc[list("BC"), "attempts_timed"].tolist() == [stopped["B"], stopped["C"]] and metrics.loc["A", "attempts_timed"] == 17
     assert (metrics.loc[list("ABC"), "evening_seconds"] > metrics.loc[list("ABC"), "night_seconds"]).all()
-    assert results["comparisons"][["policy", "against"]].values.tolist() == [["C", "A"], ["B", "A"], ["C", "B"]]
+    assert results["comparisons"][["policy", "against"]].values.tolist() == PLAN["comparisons"] == [["C", "A"], ["B", "A"], ["C", "B"], ["S1", "A"], ["S2", "S1"], ["B", "S2"]]
+    # S1 is A with questions about its data, so with real data it says the same. S2 differs from it by the interval alone.
+    assert results["comparisons"].set_index(["policy", "against"]).loc[("S1", "A"), "verdict"] == tool.usage.NO_DIFFERENCE and metrics.loc["S1", "confirmations"] > 0
+    assert metrics.loc["S1", "raw_pinball"] == metrics.loc["S2", "raw_pinball"] == metrics.loc["A", "raw_pinball"] and metrics.loc["S2", "pinball"] != metrics.loc["A", "pinball"]
     assert {"gain_low", "gain_low_block2", "gain_low_block4"} <= set(results["comparisons"])
-    assert {p.name for p in out.glob("*.csv")} == {f"{n}.csv" for n in ("daily_scores", "metrics", "monthly", "events", "comparisons", "after_switches", "differences")}
+    assert {p.name for p in out.glob("*.csv")} == {f"{n}.csv" for n in ("daily_scores", "metrics", "monthly", "events", "comparisons", "after_switches", "differences", "replay_events", "recommendation", "interval_adjustment", "hospital", "engineer", "against_references", "refits")}
     daily = results["daily_scores"].set_index(["policy", "date"])
     assert daily.loc[("A", day(15)), "y_true"] == 150 + 6 * 14 and np.isnan(daily.loc[("C", day(3)), "pinball"])
     after, gain = results["after_switches"], results["comparisons"].set_index(["policy", "against"])["gain"]
     assert len(after) == metrics.loc["C", "switches"] and after["full_period"].all() and after["still_better"].notna().all()
     assert gain["C", "A"] == pytest.approx(metrics.loc["A", "pinball"] - metrics.loc["C", "pinball"]) and gain["C", "A"] > 0
     assert 1 <= metrics.loc["C", "alerts"] <= metrics.loc["C", "alert_days"] and set(metrics.loc[list("ABC"), "abandoned_versions"]) == {0}
+
+    # The forecasts of A with the interval step of B (protocol, change 45): no policy of the study, and only the interval is another.
+    adjusted, name = results["interval_adjustment"].set_index("against"), "A, with the interval step of B"
+    assert adjusted.index.tolist() == ["A", "B"] and set(adjusted["policy"]) == {name} and name not in {*results["metrics"]["policy"], *results["comparisons"]["policy"]}
+    assert (adjusted["check_on_B"] <= s["agreement_tolerance"]).all() and (adjusted["mae"] == metrics.loc["A", "mae"]).all() and (adjusted["days"] == 15).all()
+    assert {"pinball", "coverage_80", "mean_width", "days_above", "gain_low_block2", "gain_low_block4", "verdict"} <= set(adjusted)
+    assert metrics.loc["S2", "pinball"] == pytest.approx(adjusted.loc["A", "pinball"])  # the loop of S2 serves what change 45 computes
+    for reference in "AB":
+        assert adjusted.loc[reference, "gain"] == pytest.approx(metrics.loc[reference, "pinball"] - adjusted.loc[reference, "pinball"])
+    assert (adjusted["mean_width"] != metrics.loc["A", "mean_width"]).all()
+    loops, gaps = {p: tool.loop_results(out / "runs" / p / "ops.yaml") for p in "ABC"}, [day(3)]
+    served = {p: tool.views(loops[p][0].assign(y_true=daily.loc[p, "y_true"]), s["quantiles"])["served"] for p in "AB"}
+    other = {**loops, "B": (loops["B"][0].assign(served_upper=lambda t: t["served_upper"] + 1e-6), loops["B"][1])}
+    with pytest.raises(SystemExit, match="does not give the interval that policy B served"):
+        tool.interval_adjustment(out, s, other, served, gaps)
+    assert len(results["recommendation"]) == 1
 
     switch = {"event": "switch", "date": day(14), "candidate": "last", "active": "weekly"}
     pool = {m: study.read_forecasts(out / "forecasts" / f"{m}.csv") for m in s["specs"]}
@@ -337,6 +557,26 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     with pytest.raises(SystemExit, match=f"First: policy B, {day(1).date()}, raw_upper"):
         tool.run_study(out, s)
     assert not (out / "metrics.csv").exists()
+
+
+def test_the_recommendation_is_the_first_row_of_the_rule_that_is_true():
+    """All 27 ways in which the three comparisons can end (protocol, change 46)."""
+    better, worse, same = "clearly better", "clearly worse", "not told apart"
+    s = {"policies": {"A": "once", "B": "scheduled", "C": "pool"}}
+    rows, applied = {}, {1: 0, 2: 0, 3: 0, 4: 0}
+    for ca, ba, cb in itertools.product((better, worse, same), repeat=3):
+        t = pd.DataFrame({"policy": ["C", "B", "C"], "against": ["A", "A", "B"], "verdict": [ca, ba, cb]})
+        r, = tool.recommendation(t, s).to_dict("records")
+        expected = 1 if (ca, cb) == (better, better) else 2 if ba == better else 3 if ca == better else 4
+        assert r["row"] == expected, (ca, ba, cb)
+        assert r["worse_than_A"] == {(False, False): "không", (True, False): "B kém hơn A", (False, True): "C kém hơn A", (True, True): "B kém hơn A; C kém hơn A"}[ba == worse, ca == worse]
+        assert (r["C_against_A"], r["B_against_A"], r["C_against_B"]) == (ca, ba, cb)
+        rows[expected], applied[expected] = r["recommendation"], applied[expected] + 1
+    assert applied == {1: 3, 2: 8, 3: 4, 4: 12} and sum(applied.values()) == 27
+    assert rows == {1: "C", 2: "B, vì phần thêm của C chưa cho thấy giá trị", 3: "C tốt hơn A nhưng chưa rõ nhờ phần nào; không khuyên riêng B hay C, cần thêm dữ liệu",
+                    4: "Giữ dự báo của A. Không có lý do về độ chính xác để dùng B hay C"}
+    with pytest.raises(ValueError, match="Not a verdict"):
+        tool.recommendation(t.assign(verdict="better"), s)
 
 
 # --- the calendar, an invalid refit and the ledger --------------------------------------------------------------------
@@ -394,6 +634,7 @@ def test_a_night_with_an_invalid_refit_ends_the_run_and_a_restart_does_not_pass_
     for _ in range(2):  # day 6 is the first refit day
         with pytest.raises(SystemExit, match=f"Policy B, {day(6).date()}"):
             tool.run_policy(config, s)
+        assert tool.query(config, "SELECT MAX(target_date) AS d FROM forecasts") == [{"d": str(day(6).date())}]
 
 
 def test_each_start_of_a_locked_year_is_in_the_ledger(tmp_path, monkeypatch):
@@ -416,6 +657,61 @@ def test_each_start_of_a_locked_year_is_in_the_ledger(tmp_path, monkeypatch):
     lines = [json.loads(x) for x in (tmp_path / "ledger.jsonl").read_text().splitlines()]
     assert [(Path(x["folder"]).name, x["going_on"], x["reason"]) for x in lines] == [("one", False, None), ("one", True, None), ("two", False, "the machine lost its disk"), ("faults", False, None)]
     assert all((x["commit"], x["data_dvc_md5"], x["data_sha256"], x["packages"]["numpy"]) == ("abc", "d", "s", np.__version__) and x["time"] and x["python"] for x in lines)
+
+
+def test_a_night_that_was_stopped_inside_its_transaction_is_undone_before_it_is_read(tmp_path):
+    """The machine goes down with half a transaction in the file: SQLite must undo it, which a reader alone cannot."""
+    from bloodcast.ops.store import Store
+
+    config, db = tmp_path / "ops.yaml", tmp_path / "A.db"
+    config.write_text("store_name: A")
+    store = Store(db)
+    store.conn.execute("INSERT INTO state (key, value) VALUES ('last_run_day', '\"2018-01-02\"')")
+    store.conn.commit()
+    store.conn.close()
+    code = ("import os, sqlite3, sys; con = sqlite3.connect(sys.argv[1]); con.execute('PRAGMA cache_size = 1'); con.execute('CREATE TABLE more (x)'); "
+            "con.executemany('INSERT INTO more VALUES (?)', [('y' * 4000,)] * 200); os._exit(1)")
+    subprocess.run([sys.executable, "-c", code, str(db)])
+    assert (tmp_path / "A.db-journal").exists()
+    assert tool.store_state(config) == {"last_run_day": "2018-01-02"} and not (tmp_path / "A.db-journal").exists()
+
+
+def test_a_ledger_line_that_was_not_finished_is_dropped_and_what_it_said_is_noted_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(tool, "ledger", lambda: tmp_path / "ledger.jsonl")
+    monkeypatch.setattr(tool, "locked", lambda year: True)
+    out, kind = tmp_path / "o", "fault study, day 15"
+    go = lambda: tool.start(out, {"commit": "a"}, kind, 2019, PLAN, None)  # noqa: E731
+    assert go() is False
+    before = tool.ledger().read_bytes()
+    tool.note(out, kind, 2019, "progress", part="B", last_night="2019-01-01")
+    line = tool.ledger().read_bytes()[len(before):]
+    for cut in (1, len(line) // 2, len(line) - 1):
+        tool.ledger().write_bytes(before + line[:cut])
+        assert len(tool.ledger_lines()) == 1
+        for _ in range(2):
+            tool.note_once(out, kind, 2019, part="B", last_night="2019-01-01")
+        assert [r.get("last_night") for r in tool.ledger_lines()] == [None, "2019-01-01"]
+    tool.ledger().write_bytes(before + b'{"half')
+    assert go() is False and [r["going_on"] for r in tool.ledger_lines()] == [False, True]
+
+
+def test_a_finished_part_that_was_changed_or_a_new_beginning(tmp_path, monkeypatch):
+    monkeypatch.setattr(tool, "ledger", lambda: tmp_path / "ledger.jsonl")
+    out, kind = tmp_path / "o", "fault study, day 15"
+    go = lambda place=out, reason=None: tool.start(place, {"commit": "a"}, kind, 2019, PLAN, reason)  # noqa: E731
+    assert go() is False
+    (out / "case.json").write_text("1")
+    tool.note(out, kind, 2019, "progress", part="case.json", sha256=hashlib.sha256(b"1").hexdigest())
+    assert go() is False
+    for damage in (lambda p: p.write_text("2"), lambda p: p.unlink()):
+        damage(out / "case.json")
+        with pytest.raises(SystemExit, match="case.json is gone or was changed"):
+            go()
+    # The disk was lost and the folder is begun anew, with a reason: what the first try had finished is not asked for.
+    out.rename(tmp_path / "old")
+    with pytest.raises(SystemExit, match="Go on there"):
+        go()
+    assert go(reason="the disk failed") is False and go() is False
 
 
 def test_every_worktree_sees_the_same_ledger(monkeypatch, tmp_path):

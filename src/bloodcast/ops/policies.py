@@ -2,6 +2,8 @@
 
 The `policy` block of the operations configuration switches this on, and replaces the `retraining` block:
 - `once` (A):      the first model serves for ever.
+- `checked` (S1):  as A, and every night looks at the data first, as below (docs/giao-thuc-phuong-phap.md, part IV).
+- `adjusted` (S2): as S1, and the interval is adjusted every night. Still nothing is fitted again.
 - `scheduled` (B): the model in use is fitted again every `cadence_days`, counted from the first day of operation.
 - `pool` (C):      as B, and an open `upper_misses` alert makes the loop compare every model of `models`. The best one,
                    if better than the one in use, runs next to it for `shadow_days` and then replaces it if it won.
@@ -10,7 +12,7 @@ configuration only: the block above, `monitoring` (window and level of the alert
 `initial_validation`, which is the warm-up: its first day starts the refit calendar used before operation begins.
 A missing number is an error, never a default.
 
-Before anything else, a night of `scheduled` or `pool` looks at the data the way the person's checklist does (changes 1, 2,
+Before anything else, a night of every policy but `once` looks at the data the way the person's checklist does (changes 1, 2,
 6 and 11 to 13 at the end of the protocol). A day without a number stops the night, however old it is, until the number
 arrives or a person marks the day as unknown (ops/entry.py); only then is it filled. A row for a day that cannot have
 arrived yet stops it too (received.refuse_later). Demand of 0, or above `extreme_value_ratio` times the usual level of the days
@@ -43,9 +45,12 @@ from .daily import _challenger_calibration, _data_tag, _identity_tags, _remember
 
 NUMBERS = {
     "once": set(),
+    "checked": {"extreme_value_ratio"},
+    "adjusted": {"extreme_value_ratio"},
     "scheduled": {"cadence_days", "extreme_value_ratio"},
     "pool": {"cadence_days", "extreme_value_ratio", "comparison_days", "recheck_days", "shadow_days", "margin_percent", "models"},
 }
+FIXED, RAW = ("once", "checked", "adjusted"), ("once", "checked")  # kinds that never fit again, and that serve the raw interval
 # Settings of the usual retraining, gate and shadow that never start any of them.
 NO_REVIEW = {"schedule_days": None, "trigger_rules": [], "shadow_days": math.inf}
 ALERT = "upper_misses"
@@ -79,10 +84,11 @@ def check(ops: dict, start=None) -> None:
         raise ValueError("Operation must begin on simulation.start, the day after the warm-up ends")
     if ops["calibration"] and days < ops["calibration"]["window_days"]:
         raise ValueError("The warm-up is shorter than the calibration window")
-    if policy["kind"] == "once":
-        if ops["calibration"]:
-            raise ValueError("Policy 'once' serves the raw interval: calibration must be null")
-    elif warm_up["refit_every_days"] != policy["cadence_days"]:
+    if policy["kind"] in RAW and ops["calibration"]:
+        raise ValueError(f"Policy '{policy['kind']}' serves the raw interval: calibration must be null")
+    if policy["kind"] == "adjusted" and not ops["calibration"]:
+        raise ValueError("Policy 'adjusted' adjusts the interval: calibration must be given")
+    if policy["kind"] not in FIXED and warm_up["refit_every_days"] != policy["cadence_days"]:
         raise ValueError("The warm-up must use the cadence of the policy")
     if policy["kind"] == "pool" and (
         any(spec.get("name") != name for name, spec in policy["models"].items())
@@ -101,7 +107,7 @@ class UnusualValue(DataValidationError):
 
     def __init__(self, day: pd.Timestamp, value: float, level: float, ratio: float):
         self.day, self.value, self.level, self.ratio = day, value, level, ratio
-        super().__init__(f"{day.date()}: {value:g} đơn vị là bất thường (bằng 0, hoặc cao hơn {ratio:g} lần mức nền {level:.1f}). Sửa số nếu sai; "
+        super().__init__(f"{day.date()}: {value:g} túi là bất thường (bằng 0, hoặc cao hơn {ratio:g} lần mức nền {level:.1f}). Sửa số nếu sai; "
                          f"nếu đúng thì xác nhận trên trang nhập số liệu, hoặc: python -m bloodcast.ops.entry confirm --config CONFIG --day {day.date()} --by NAME")
 
 
@@ -255,9 +261,12 @@ def _calendar_forecasts(ctx, spec: dict, days: pd.DatetimeIndex, cost: dict) -> 
 
 
 def _register(ctx, T, spec: dict, as_of, reason: str, role: str, **details) -> str | None:
-    """Fit and register one version, then check its forecast for T. None if that forecast cannot be served."""
+    """Fit and register one version, then check its forecast for T. None if that forecast cannot be served. The version keeps
+    the files that the first one has, except those of the evaluation that came before that one (protocol, change 47)."""
+    train = _train(ctx, as_of)
     version = ctx.registry.train_and_register(
-        _train(ctx, as_of), model_spec(ctx, spec), as_of.date(), {"reason": reason, "role": role, **_identity_tags(ctx)},
+        train, model_spec(ctx, spec), as_of.date(), {"reason": reason, "role": role, **_identity_tags(ctx)},
+        evidence=evidence.origin(ctx, spec, as_of - pd.Timedelta(days=1), as_of=str(as_of.date()), reason=reason) if ctx.save_bundles else None,
         dataset_input=evidence.public(ctx),
     )
     _remember_version(ctx, version)
@@ -352,7 +361,7 @@ def step(ctx, T, s: InUse, incidents: list[dict], target_alpha: float) -> InUse:
         alert = next((a for a in incidents if a["rule"] == ALERT), None)
         if alert and not s.challenger:
             _compare(ctx, T, s, alert, target_alpha)
-    if policy["kind"] != "once" and refit_day(ctx.ops, T) == T:
+    if policy["kind"] not in FIXED and refit_day(ctx.ops, T) == T:
         _refit(ctx, T, s)
     return s
 

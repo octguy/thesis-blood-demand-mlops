@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import copy
 import hashlib
+import itertools
 import json
 import multiprocessing
 import sys
@@ -106,14 +107,22 @@ def plain(value):
 
 def nearer(reference: pd.Series, candidate: pd.Series, aims: tuple[float, float], boot: dict) -> dict:
     """How much closer the candidate's coverage is to its own aim than the reference's is to its own, from paired blocks of
-    days. Both series are daily shares of models whose interval held the demand."""
+    days. Both series are daily shares of models whose interval held the demand.
+    The interval is that of a difference with signs, not of absolute values, which have no fair interval near 0
+    (docs/giao-thuc-2019-v2.md, change 54). A deviation has the sign that was observed. If its own interval holds 0, both
+    signs are possible: gain_low and gain_high then hold the intervals of all cases, so `clearly` needs every case to agree."""
     if not reference.index.equals(candidate.index):
         raise ValueError("Both options must cover the same days")
     main = automatic_block(reference - candidate) if boot["block_days"] == "automatic" else boot["block_days"]
     out = {"gain": float(abs(reference.mean() - aims[0]) - abs(candidate.mean() - aims[1]))}
     for block in (main, *boot["sensitivity_block_days"]):
-        off = [abs(study.resampled_means(s, block, boot["draws"], boot["seed"]) - aim) for s, aim in ((reference, aims[0]), (candidate, aims[1]))]
-        low, high = np.quantile(off[0] - off[1], study.interval_ends(boot))
+        sides = []  # of each deviation: the draws with every sign it may have
+        for s, aim in ((reference, aims[0]), (candidate, aims[1])):
+            off = study.resampled_means(s, block, boot["draws"], boot["seed"]) - aim
+            low, high = np.quantile(off, study.interval_ends(boot))
+            sides.append([off, -off] if low <= 0 <= high else [off * np.sign(s.mean() - aim)])
+        cases = np.array([np.quantile(a - b, study.interval_ends(boot)) for a, b in itertools.product(*sides)])
+        low, high = cases[:, 0].min(), cases[:, 1].max()
         suffix = "" if block == main else f"_block{block}"
         out |= {f"gain_low{suffix}": float(low), f"gain_high{suffix}": float(high)}
     return thresholds.settled(out, 1.0)

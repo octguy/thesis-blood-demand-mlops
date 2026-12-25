@@ -178,6 +178,28 @@ def test_coverage_is_judged_by_its_distance_from_its_own_level():
     assert basis.interval_quantiles(80) == Q and basis.interval_quantiles(95) == [0.025, 0.5, 0.975]
 
 
+def test_nearer_takes_the_sign_of_a_deviation_only_where_it_is_certain():
+    boot = {**BOOT, "sensitivity_block_days": []}
+    rng = np.random.default_rng(1)
+    noise = pd.Series(rng.normal(0, 0.05, 364), DAYS)
+    noise -= noise.mean()
+    mean = lambda s: study.resampled_means(s, 14, boot["draws"], boot["seed"])  # noqa: E731
+    ends = lambda d: np.quantile(d, study.interval_ends(boot))  # noqa: E731
+    # both deviations are certain, on different sides of 0.8: the signed difference -(a - 0.8) - (b - 0.8)
+    a, b = 0.6 + noise, 0.85 + 0.5 * noise
+    made = basis.nearer(a, b, (0.8, 0.8), boot)
+    assert made["gain"] == pytest.approx(0.15) and [made["gain_low"], made["gain_high"]] == pytest.approx(ends(-(mean(a) - 0.8) - (mean(b) - 0.8)))
+    # the candidate lies at its level: no side is certain, so the interval holds both signs of its deviation
+    b = 0.8 + pd.Series(rng.permutation(noise), DAYS) + 0.001
+    cases = [ends(-(mean(a) - 0.8) - sign * (mean(b) - 0.8)) for sign in (1, -1)]
+    made = basis.nearer(a, b, (0.8, 0.8), boot)
+    assert ends(mean(b) - 0.8)[0] < 0 < ends(mean(b) - 0.8)[1]
+    assert [made["gain_low"], made["gain_high"]] == pytest.approx([min(c[0] for c in cases), max(c[1] for c in cases)]) and basis.clearly(made) == 1
+    # the reference lies at its level too: every case would have to agree, and they cannot
+    made = basis.nearer(b, b.shift(1, fill_value=0.8) - 0.002, (0.8, 0.8), boot)
+    assert made["gain_low"] < 0 < made["gain_high"] and basis.clearly(made) == 0
+
+
 def test_starting_model_and_cadence():
     losses = {("a", 30): loss(4), ("b", 30): loss(4.1), ("a", 90): loss(4.2), ("b", 90): loss(4.1)}
     table, entry = basis.leader_by_cadence(losses, [30, 90], 30, BOOT)

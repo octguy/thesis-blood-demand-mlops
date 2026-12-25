@@ -12,9 +12,9 @@ hashed before and after. Public Zenodo data only, from committed code only; 2019
    of the protocol and must end with the same memory; otherwise nothing is measured. After every night the pass also
    keeps a hash of everything a later night reads (`memory`).
 2. Cases. Each starts from its snapshot and goes on, one evening at a time, with the data file as it stood that evening.
-   - B and C are the nightly loop itself. When it stops, the person corrects the row and runs the night again the same
-     evening. Only the data check that belongs to the injected fault, for the injected day, is a detection
-     (`is_the_fault`); a stop about real data is answered as in the clean run, and any other error ends the study.
+   - B and C are the nightly loop itself, and so are S1 and S2, which are treated like them everywhere (protocol, change
+     56). When it stops, the person corrects the row and runs the night again the same evening. Only the
+     data check that belongs to the injected fault, for the injected day, is a detection (`is_the_fault`); a stop about real data is answered as in the clean run, and any other error ends the study.
      A fault the loop does not notice stays in the file. That case is run a second time with a person who goes through
      the checklist every Monday, corrects the row and makes the forecast of that Monday again with
      tools/restore_night.py: the loop itself never runs a day twice.
@@ -28,33 +28,44 @@ hashed before and after. Public Zenodo data only, from committed code only; 2019
      noticed only if something says so: the log of attempts, the schedule, or no forecast on the list of A.
    A check takes place in the morning (protocol, change 4), so it sees the rows up to the day before and the forecast
    that was made the evening before.
+   - Secondary scenarios (protocol, change 44), marked in the column `scenario`. The fault stands in the file from the evening
+     of its day, the 15th, on. A with the check "evening, before the forecast" goes through the same list on that evening, so
+     what the list shows is seen on the 15th and corrected before the forecast of the 16th is computed; nothing is run again.
+     The outage hits the evening of the 15th after the check, so it is seen on the evening of the 16th. Of B and C, "answered
+     the next morning" and "answered the next Monday morning" are derived from the recorded cases by `answered_late`.
 3. How long a case is followed: until the memory equals that of the pass on the same evening, because equal memory and
    equal data make every later night equal; otherwise to the end of the year, and then it is "chưa khôi phục đến hết năm".
    The main recovery time, `recovery_days`, runs from the first wrong or missing forecast to the end of the last one. Beside
    it, `days_to_first_right` runs to the first right one. They differ when a corrected number still has an effect weeks
    later. `largest_error_after_correction` and `difference_ends_on` say how much a correction still differs, and until when.
 4. Manual work. Only actions that the fault causes are counted per case: looking when the system stops, correcting, running
-   again, confirming a real day that the fault made look unusual. The routine checks of A take place with or without a
-   fault. They are counted for the whole year, in a column of their own, and never added to the others.
+   again (`reruns`), confirming a real day that the fault made look unusual, and running again after that
+   (`reruns_after_confirmation`; change 56). The routine checks of A take place with or without a fault. They are counted for the whole year, in a column of their own, and never added to the others.
    The morning check of the last day of the year takes place too. No evening of the year follows it, so a fault found only
    then is corrected and still not recovered.
 5. Tables: cases.csv (one row per case and kind of check), wrong_days.csv (every forecast that was wrong or missing),
    summary.csv (per policy, check and fault: a mean recovery time is only over the cases that recovered, so it stands
    beside the wrong and missing days and the total deviation of every injection), verdicts.csv (B and C against the weekly
-   check of A, by the rule of protocol change 33) and script_time.csv (what the script of A takes in the year without faults).
+   check of A, by the rule of protocol change 33), controls.csv (which controls that recommends, and whether it still holds
+   in the secondary scenarios: change 46), real_gaps.csv (a day the source really lacks, by when B and C are answered: change
+   52; no injected fault, so it is in no other table) and script_time.csv (what the script of A takes in the year without faults).
 6. Evidence for the table "Tiêu chí đạt" of the protocol: faults.csv (one row per injected fault, with the main check of
    A), outages.csv (the whole store after each killed night against the moment before it, and after catching up against the
    clean run, with its hash at each moment), false_stops.csv, nights.csv (last training day of every model of every night,
-   shadow and compared ones included, and whether MLflow has the run of that night), restored.csv (a night made again from its
-   DVC version) and criteria.csv, which says passed or failed only where the protocol says "Đạt" and gives counts where it
-   says "Báo". If a month, an outage or a night is missing or there twice, it says "incomplete" for every
-   policy of that criterion, and "chưa đủ" for the whole table. How many there must be is in policy_study.yaml. A
+   shadow and compared ones included, and whether MLflow has the run of that night), restored.csv (two nights of every
+   policy made again from their DVC version, the first after the first fault day and the last of the year) and
+   criteria.csv, which says passed or failed only where the protocol says "Đạt" and gives counts where it says
+   "Báo". If a month, an outage or a night is missing or there twice, it says "incomplete" for every policy of that criterion, and "chưa đủ" for the whole table. How many there must be is in policy_study.yaml. A
    fault that is not there is accepted only if the original data of its day cannot have it. study.yaml holds commit, data
    version and every setting.
 7. The 15th is the main result. The files of any other day of the month say "secondary".
 
 The policy study must come from the same commit, data and settings. A session that was stopped goes on where it stopped,
 after checking that the finished cases are whole and belong to this study. Copies are deleted as soon as their cases are finished.
+A finished study is sealed and only shows its results, as in tools/run_policy_study.py. It counts as finished only if every
+table is, to the last byte, what the case files, DIR and the folder `measured` give when it is made again (`incomplete_tables`).
+That folder has the numbers that nothing else can give again, with their hash: seconds, and the difference of each
+restored night. For 2019 the ledger has every finished case, and days 1, 8 and 22 begin only when the 15th of the same policy study is finished.
 """
 
 from __future__ import annotations
@@ -62,6 +73,8 @@ from __future__ import annotations
 import argparse
 import contextlib
 import hashlib
+import io
+import itertools
 import json
 import multiprocessing
 import os
@@ -99,6 +112,14 @@ study, read = nightly.study, nightly.read
 BASIS = ROOT / "configs/public/basis_study.yaml"
 FAULTS, MISSING, TWICE, NEGATIVE, TEN_TIMES, ZERO = nightly.FAULTS, nightly.MISSING, nightly.TWICE, nightly.NEGATIVE, nightly.TEN_TIMES, nightly.ZERO
 CHECKS, checklist, write = nightly.CHECKS, nightly.checklist, nightly.write
+not_complete, expected = nightly.not_complete, nightly.expected
+# The secondary scenarios (protocol, change 44). Of A: the same checklist every evening, on the file just received, before the
+# forecast is computed. Of B and C: when the person acts after the system has stopped, by the check days of A.
+EVENING = "evening, before the forecast"
+A_CHECKS = {**CHECKS, EVENING: CHECKS["daily"]}
+NEXT_MORNING, NEXT_MONDAY = "system, answered the next morning", "system, answered the next Monday morning"
+ANSWERED = {NEXT_MORNING: CHECKS["daily"], NEXT_MONDAY: CHECKS[nightly.MAIN_CHECK]}
+MAIN_RUN, SECONDARY = "main run", "secondary (protocol, change 44)"
 OUTAGE = "outage"
 SYSTEM = "system"  # B and C: a person looks only when the system stops
 ONE_DAY = pd.Timedelta(days=1)
@@ -106,6 +127,7 @@ WEEK = len(sources.WEEKDAYS) * ONE_DAY
 NOT_RECOVERED = "chưa khôi phục đến hết năm"
 NOT_ENOUGH = "chưa đủ"
 EQUAL = "equal"  # written out, because an empty cell cannot be told from evidence that is gone
+LESS, MORE, SAME, MIXED = "ít thiệt hại hơn", "nhiều thiệt hại hơn", "như nhau", "mỗi chỉ số một hướng"  # protocol, change 33
 IN_TIME, LATE = "before the forecast was issued", "after a forecast was issued"
 
 
@@ -134,6 +156,10 @@ class Feed:
     def can_have(self, day: pd.Timestamp, fault: str) -> bool:
         """A day the source does not have cannot be broken, and a real 0 stays 0 whatever is done to its sign or length."""
         return fault == OUTAGE or (day in self.rows and (fault in (MISSING, TWICE) or self.number(day) != 0))
+
+    def why_not(self, day: pd.Timestamp) -> str:
+        """Of a fault that the day cannot have."""
+        return "the real demand of the day is 0" if day in self.rows else "the source has no row for the day"
 
     def number(self, day: pd.Timestamp) -> float:
         """The real demand of the day."""
@@ -497,8 +523,10 @@ def lost_nights(config: Path, commit: str | None = None) -> dict[str, str]:
         problems = [own_run(row, commit, done, said)]
         if any(m["run_id"] not in done for m in json.loads(row["recipe"])["models"].values()):
             problems.append("MLflow does not have the run of the model")
-        if not received.recipe_path(received.folder(store_path(config)), hashlib.sha256(row["recipe"].encode()).hexdigest()).is_file():
-            problems.append("the file of the recipe is gone")
+        try:
+            received.read_recipe(received.folder(store_path(config)), sha256(row["recipe"]))
+        except (OSError, RuntimeError):
+            problems.append("the file of the recipe is gone or was changed")
         if any(problems):
             lost[row["forecast_date"]] = "; ".join(filter(None, problems))
     return lost
@@ -556,6 +584,41 @@ def about_real_data(error: Exception, case: Case) -> bool:
     return isinstance(error, policies.UnusualValue) and not (case.in_file and error.day == case.day)
 
 
+def from_days(days: list[dict], fault: str, day: pd.Timestamp, detected_on, corrected_on, same_again, rerun_error: float | None, tolerance: float) -> dict:
+    """Everything a case says that follows from its days, from when the person knew and corrected, from when the memory was that
+    of the clean run again, and from the largest difference of a forecast that was made again."""
+    t = pd.DataFrame(days).assign(date=lambda x: pd.to_datetime(x["date"]))
+    bad, first = t[t["status"] != "right"], t["date"].iloc[0]
+    # An outage is over with the next scheduled evening. A wrong number in the file never leaves by itself.
+    over = fault == OUTAGE or corrected_on is not None
+    recovery = back = None
+    if same_again is not None:  # everything the policy remembers is that of the clean run again
+        recovery = (bad["date"].iloc[-1] + ONE_DAY - bad["date"].iloc[0]).days if len(bad) else 0
+    if over:
+        right = t[(t["date"] > bad["date"].iloc[0]) & (t["status"] == "right")]["date"] if len(bad) else t["date"].iloc[:1]
+        back = None if right.empty else (right.iloc[0] - (bad["date"].iloc[0] if len(bad) else first)).days
+    after = t[t["date"] > (corrected_on or day + ONE_DAY)] if over else t.iloc[:0]
+    errors, again_right = t["error"].dropna(), rerun_error is None or rerun_error <= tolerance
+    off, ends = after.loc[after["status"] != "right", "date"], None
+    if over and not (off.empty and again_right):
+        last = off.iloc[-1] if len(off) else detected_on  # without a wrong day it is the forecast made again that differs
+        ends = NOT_RECOVERED if last == t["date"].iloc[-1] else str((last + ONE_DAY).date())
+    return {
+        "wrong_days": int((t["status"] == "wrong").sum()), "missing_days": int((t["status"] == "missing").sum()),
+        "first_bad_day": None if bad.empty else str(bad["date"].iloc[0].date()), "last_bad_day": None if bad.empty else str(bad["date"].iloc[-1].date()),
+        "total_deviation": float(t.loc[t["status"] == "wrong", "error_median"].sum()),  # a missing day has none
+        "largest_error": errors.max() if len(errors) else None, "largest_error_median": t["error_median"].max() if len(errors) else None,
+        "outcome": NOT_RECOVERED if same_again is None else "recovered", "recovery_days": recovery, "days_to_first_right": back,
+        "correct_again_on": None if recovery is None else str((bad["date"].iloc[-1] + ONE_DAY if len(bad) else first).date()),
+        "wrong_days_after_correction": int((after["status"] != "right").sum()) if over else None,
+        # Of a correction that still differs from the clean run: by how much, and the first day without a difference.
+        "largest_error_after_correction": max([*after["error"].dropna(), *([] if rerun_error is None else [rerun_error])], default=None) if over else None,
+        "difference_ends_on": ends,
+        "equal_after_correction": bool(off.empty and again_right) if over else None,
+        "followed_until": days[-1]["date"], "nights_run": len(days),
+    }
+
+
 class Case:
     """What happened to one fault under one policy, evening by evening."""
 
@@ -565,37 +628,40 @@ class Case:
         self.last = pd.Timestamp(s["end"])
         self.detected_on = self.detected_by = self.corrected_on = self.next_day = self.same_again = None
         self.learned = False  # does a model in use at the end know the wrong number?
-        self.blocked = None if fault == OUTAGE else False  # did the system stop before the next forecast was out?
+        self.blocked = None if fault == OUTAGE else False  # was a wrong value kept out of the next forecast (protocol, section 4)?
         self.again = []  # difference between each forecast that the person made again and the clean one
         self.work = dict.fromkeys(("checks", "corrections", "reruns"), 0)
         self.routine = 0  # checks that took place while the fault was there, with or without it
         self.confirmed = set()  # real days that look unusual in this case and did not in the clean run
-        self.days, self.nights, self.extra = [], 0, {}
+        self.confirmed_reruns = 0  # nights that ran again only because such a day had stopped them; what they give is what was issued
+        self.days, self.extra = [], {}
 
     def file(self, evening: pd.Timestamp) -> bytes:
         return self.feed.evening(evening, self.day if self.in_file else None, self.fault)
 
-    def found(self, today: pd.Timestamp, how: str) -> None:
-        """The person knows, corrects the row if it is wrong and runs the night again, all on the same day."""
+    def found(self, today: pd.Timestamp, how: str, rerun: bool = True) -> None:
+        """The person knows, corrects the row if it is wrong and runs the night again, all on the same day. `rerun` False:
+        the night has not run yet, so there is nothing to run again."""
         self.detected_on, self.detected_by = today, how
-        self.work["reruns"] += 1
+        self.work["reruns"] += rerun
         if self.in_file:
             self.work["corrections"] += 1
             self.in_file, self.corrected_on = False, today
 
     def look(self, today: pd.Timestamp, has_forecast: bool) -> bool:
-        """The checklist on the morning of `today`, from the file at hand only. The person holds every day on the list
-        against its source, so they find the fault if its day is there for whatever reason. True if they found it."""
-        yesterday = today - ONE_DAY
+        """The checklist on the morning of `today`, or on its evening before the forecast is computed, from the file at hand
+        only. The person holds every day on the list against its source, so they find the fault if its day is there for
+        whatever reason. True if they found it."""
+        newest = today if self.check == EVENING else today - ONE_DAY
         self.routine += 1
-        listed = checklist(self.file(yesterday), yesterday, self.s)
+        listed = checklist(self.file(newest), newest, self.s)
         about = sorted(kind for kind, d in listed if self.in_file and d == self.day)
         if not has_forecast:
             about.append("no forecast")
         # Our own count, not what the person knows: right numbers that are on the list only because of the fault.
-        self.confirmed |= {d for _, d in listed - checklist(self.feed.evening(yesterday), yesterday, self.s) if d != self.day}
+        self.confirmed |= {d for _, d in listed - checklist(self.feed.evening(newest), newest, self.s) if d != self.day}
         if about:
-            self.found(today, "checklist: " + ", ".join(about))
+            self.found(today, "checklist: " + ", ".join(about), rerun=self.check != EVENING or not has_forecast)
         return bool(about)
 
     def made_again(self, day: pd.Timestamp, shown: list[float]) -> None:
@@ -610,52 +676,27 @@ class Case:
             row |= {"error": difference(shown, clean), "error_median": abs(shown[median] - clean[median])}
             row["status"] = "right" if row["error"] <= self.s["agreement_tolerance"] else "wrong"
         self.days.append(row)
-        self.nights += 1
         return row["status"] == "right"
 
     def result(self) -> dict:
-        t = pd.DataFrame(self.days).assign(date=lambda x: pd.to_datetime(x["date"]))
-        bad, first = t[t["status"] != "right"], t["date"].iloc[0]
-        # An outage is over with the next scheduled evening. A wrong number in the file never leaves by itself.
-        over = self.fault == OUTAGE or self.corrected_on is not None
-        recovery = back = None
-        if self.same_again is not None:  # everything the policy remembers is that of the clean run again
-            recovery = (bad["date"].iloc[-1] + ONE_DAY - bad["date"].iloc[0]).days if len(bad) else 0
-        if over:
-            right = t[(t["date"] > bad["date"].iloc[0]) & (t["status"] == "right")]["date"] if len(bad) else t["date"].iloc[:1]
-            back = None if right.empty else (right.iloc[0] - (bad["date"].iloc[0] if len(bad) else first)).days
-        after = t[t["date"] > (self.corrected_on or self.day + ONE_DAY)] if over else t.iloc[:0]
-        errors, tolerance = t["error"].dropna(), self.s["agreement_tolerance"]
+        tolerance, rerun_error = self.s["agreement_tolerance"], max(self.again, default=None)
         if len(self.again) != self.work["reruns"]:
             raise RuntimeError(f"{self.policy}, {self.fault}, {self.day.date()}: {self.work['reruns']} forecasts were made again and {len(self.again)} compared")
-        again_right = all(x <= tolerance for x in self.again)
-        off, ends = after.loc[after["status"] != "right", "date"], None
-        if over and not (off.empty and again_right):
-            last = off.iloc[-1] if len(off) else self.detected_on  # without a wrong day it is the forecast made again that differs
-            ends = NOT_RECOVERED if last == t["date"].iloc[-1] else str((last + ONE_DAY).date())
         return {
             "policy": self.policy, "check": self.check, "fault": self.fault, "fault_day": str(self.day.date()),
             "detected": self.detected_on is not None, "detected_on": self.detected_on and str(self.detected_on.date()), "detected_by": self.detected_by,
             "next_day_forecast": self.next_day, "blocked": self.blocked,
-            "wrong_days": int((t["status"] == "wrong").sum()), "missing_days": int((t["status"] == "missing").sum()),
-            "first_bad_day": None if bad.empty else str(bad["date"].iloc[0].date()), "last_bad_day": None if bad.empty else str(bad["date"].iloc[-1].date()),
-            "total_deviation": float(t.loc[t["status"] == "wrong", "error_median"].sum()),  # a missing day has none
+            **from_days(self.days, self.fault, self.day, self.detected_on, self.corrected_on, self.same_again, rerun_error, tolerance),
             "wrong_number_in_data_at_the_end": self.in_file, "wrong_number_in_model_at_the_end": self.learned,
             # Late: at least one forecast was already out, or its evening over, when the person knew.
             "corrected": None if self.corrected_on is None else IN_TIME if self.blocked and self.corrected_on == self.day else LATE,
-            "largest_error": errors.max() if len(errors) else None, "largest_error_median": t["error_median"].max() if len(errors) else None,
-            "outcome": NOT_RECOVERED if self.same_again is None else "recovered", "recovery_days": recovery, "days_to_first_right": back,
-            **self.work, "confirmations": len(self.confirmed), "manual_actions": sum(self.work.values()) + len(self.confirmed), "routine_checks_while_open": self.routine,
+            "corrected_on": self.corrected_on and str(self.corrected_on.date()),
+            **self.work, "confirmations": len(self.confirmed), "reruns_after_confirmation": self.confirmed_reruns,
+            "manual_actions": sum(self.work.values()) + len(self.confirmed) + self.confirmed_reruns, "routine_checks_while_open": self.routine,
             # The number a person would have had to notice, where the check of the newest value let ten times as much pass.
             "real_demand_of_missed": self.feed.number(self.day) if self.fault == TEN_TIMES and not self.blocked else None,
-            "correct_again_on": None if recovery is None else str((bad["date"].iloc[-1] + ONE_DAY if len(bad) else first).date()),
-            "rerun_error": max(self.again, default=None), "reruns_right": sum(x <= tolerance for x in self.again),
-            "wrong_days_after_correction": int((after["status"] != "right").sum()) if over else None,
-            # Of a correction that still differs from the clean run: by how much, and the first day without a difference.
-            "largest_error_after_correction": max([*after["error"].dropna(), *self.again], default=None) if over else None,
-            "difference_ends_on": ends,
-            "equal_after_correction": bool(off.empty and again_right) if over else None,
-            "memory_clean_again_on": self.same_again and str(self.same_again.date()), "followed_until": self.days[-1]["date"], "nights_run": self.nights, **self.extra,
+            "rerun_error": rerun_error, "reruns_right": sum(x <= tolerance for x in self.again),
+            "memory_clean_again_on": self.same_again and str(self.same_again.date()), **self.extra,
         }
 
 
@@ -689,21 +730,26 @@ def script_differences(home: Path, clean: pd.DataFrame, tolerance: float, until:
 
 
 def traditional_case(home: Path, case: Case) -> dict:
+    """The fault is in the file from the evening of its day on. The morning checks see it the next morning at the earliest.
+    The check EVENING sees it on that same evening, before the forecast. An outage comes after that check, so it is seen on
+    the next evening: then the lost forecast is made late and that of the next day in time."""
     before = "".join(script_line(d, case.clean.loc[d, nightly.SHOWN[:3]]) for d in case.clean.loc[: case.day].index)
     (home / "forecasts.csv").write_text(before, encoding="utf-8")  # what the script had issued by then
     (home / "history.csv").unlink(missing_ok=True)
-    due = CHECKS[case.check]
+    due, before_forecast = A_CHECKS[case.check], case.check == EVENING
     has_forecast = True  # the evening before the fault was a normal one
 
-    def morning(today):
-        if today > case.day and (case.in_file or not has_forecast) and due(today) and case.look(today, has_forecast):
+    def check(today):
+        reruns = case.work["reruns"]
+        if (case.in_file or not has_forecast) and due(today) and case.look(today, has_forecast) and case.work["reruns"] > reruns:
             (home / "data.csv").write_bytes(case.file(today - ONE_DAY))
             traditional_night(home, today)  # late: it replaces what was there for today, after the evening it was needed
             case.made_again(today, traditional_forecast(home, today))
 
     for today in pd.date_range(case.day, case.last - ONE_DAY):
         tomorrow, why = today + ONE_DAY, ""
-        morning(today)
+        if before_forecast or today > case.day:
+            check(today)
         (home / "data.csv").write_bytes(case.file(today))
         if case.fault == OUTAGE and today == case.day:
             lose_the_night(_hold_script, home, tomorrow)
@@ -725,12 +771,13 @@ def traditional_case(home: Path, case: Case) -> dict:
         if today == case.day:
             case.next_day = why or ("right" if right else "wrong")
             if case.fault != OUTAGE:
-                case.blocked = shown is None
-        elif right and not case.in_file:
+                case.blocked = shown is None or case.corrected_on == case.day  # no forecast, or the value removed before it (check EVENING)
+        if right and not case.in_file and (today > case.day or case.corrected_on is not None):
             case.same_again = tomorrow  # its only memory is the file, and that is the original again
             break
     else:
-        morning(case.last)  # the last check of the year; its evening would forecast a day outside it
+        if not before_forecast:
+            check(case.last)  # the last check of the year; its evening would forecast a day outside it
     if case.fault == OUTAGE:
         late = traditional_forecast(home, case.day + ONE_DAY)
         case.extra |= {"store_after_catching_up": script_differences(home, case.clean, case.s["agreement_tolerance"], pd.Timestamp(case.days[-1]["date"]), case.day + ONE_DAY) or EQUAL,
@@ -797,7 +844,9 @@ def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: 
                 if str(error) in asked or not about_real_data(error, case):  # the answer changed nothing, or there is none
                     raise
                 asked.add(str(error))
-                case.confirmed |= {*nightly.answer(config, error)} - already  # real data that needs a person
+                about = {*nightly.answer(config, error)}  # real data that needs a person
+                case.confirmed |= about - already
+                case.confirmed_reruns += not about & already  # with such a day the night of the clean run stopped too
 
     def morning(today):
         if case.check != SYSTEM and case.in_file and today > case.day and CHECKS[case.check](today) and case.look(today, has_forecast=True):
@@ -853,10 +902,40 @@ def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: 
         shutil.rmtree(home, ignore_errors=True)
 
 
+def answered_late(main: dict, check: str, s: dict) -> dict:
+    """The case `main` of B or C if nobody acts on the evening of the stop, but first on a morning of `check` (protocol, change
+    44). It is derived, not simulated again: the night stays stopped, so on every evening until then no forecast exists when
+    the evening ends. Each of those days is one missing forecast, also when it is made up later, and none is wrong. Then the
+    person corrects the row once and runs the nights again once, as in `main`, and the system catches up. After that every
+    evening is that of `main`, or of the clean run where the memory of `main` was that of the clean run already. The tests and
+    the trial of the protocol drive the real loop through such cases and find the same.
+    A fault that the system did not notice stops nothing, so there is nothing to answer. An outage does not stop the system
+    either: the run of the next evening takes place by itself and makes up for the lost night, whoever is there."""
+    row, kept = main["row"], main["days"]
+    if row["fault"] == OUTAGE or not row["detected"]:
+        return {"row": {**row, "check": check}, "days": kept}
+    if not row["blocked"] or row["detected_on"] != row["fault_day"] or row["corrected_on"] != row["detected_on"]:
+        raise RuntimeError(f"{row['policy']}, {row['fault']}, {row['fault_day']}: only a night that stopped before its forecast and was answered at once can be derived")
+    day, end = pd.Timestamp(row["fault_day"]), pd.Timestamp(s["end"])
+    acts = first_check(check, day)
+    if acts >= end:
+        raise RuntimeError(f"Nobody could answer the stop of {day.date()} before the last evening of the year")
+    same_again = row["memory_clean_again_on"] and max(pd.Timestamp(row["memory_clean_again_on"]), acts + ONE_DAY)
+    of_main, days = {d["date"]: d for d in kept}, []
+    for d in pd.date_range(day + ONE_DAY, same_again or end):
+        nothing = {"date": str(d.date()), "status": "missing", "error": None, "error_median": None, "why": "the system had stopped and nobody had acted"}
+        equal = {"date": str(d.date()), "status": "right", "error": 0.0, "error_median": 0.0, "why": "equal memory and data"}
+        days.append(nothing if d <= acts else of_main.get(str(d.date()), equal))
+    return {"days": days, "row": {
+        **row, "check": check, "next_day_forecast": f"stopped by {row['detected_by']}, and nobody acted before {acts.date()}",
+        **from_days(days, row["fault"], day, day, acts, same_again, row["rerun_error"], s["agreement_tolerance"]),
+        "corrected": LATE, "corrected_on": str(acts.date()), "memory_clean_again_on": same_again and str(same_again.date())}}
+
+
 # --- the study ------------------------------------------------------------------------------------------------------
 def routine_checks(s: dict, check: str) -> int:
     """How often the person goes through the checklist in the whole year, fault or no fault."""
-    return 0 if check == SYSTEM else sum(map(CHECKS[check], pd.date_range(s["start"], s["end"])))
+    return 0 if check not in A_CHECKS else sum(map(A_CHECKS[check], pd.date_range(s["start"], s["end"])))
 
 
 def fault_days(s: dict, day_of_month: int) -> list[pd.Timestamp]:
@@ -873,13 +952,13 @@ def wanted_checks(s: dict, feed: Feed, name: str, fault: str, day: pd.Timestamp,
     if not feed.can_have(day, fault):
         return ["none"]
     if s["policies"][name] == "once":
-        return list(CHECKS)
+        return list(A_CHECKS)
     monday = next(d for d in pd.date_range(day + ONE_DAY, day + WEEK) if CHECKS["weekly"](d))
     return [SYSTEM, "weekly"] if fault != OUTAGE and (detected_on is None or detected_on >= monday) else [SYSTEM]
 
 
 def finished(path: Path, identity: dict, s: dict, feed: Feed) -> list[dict] | None:
-    """The cases of an earlier session, if they belong to this study and are whole. None if they are still to be made."""
+    """The cases of an earlier session, if they belong to this study, are whole and say what follows from their days. None if they are still to be made."""
     if not path.exists():
         return None
     kept, day, problems = json.loads(path.read_text(encoding="utf-8")), pd.Timestamp(identity["fault_day"]), []
@@ -895,16 +974,18 @@ def finished(path: Path, identity: dict, s: dict, feed: Feed) -> list[dict] | No
             problems.append("a row of another case")
         if row["check"] is None:
             continue
-        status, end = Counter(d["status"] for d in days), row["memory_clean_again_on"] or s["end"]
+        end = row["memory_clean_again_on"] or s["end"]
         if [d["date"] for d in days] != [str(d.date()) for d in pd.date_range(day + ONE_DAY, end)]:
             problems.append("days are missing")
-        if (status["wrong"], status["missing"], len(days), end) != (row["wrong_days"], row["missing_days"], row["nights_run"], row["followed_until"]):
-            problems.append("the counts are not those of its days")
-        bad = [d["date"] for d in days if d["status"] != "right"]
-        if (row["first_bad_day"], row["last_bad_day"]) != ((bad[0], bad[-1]) if bad else (None, None)):
-            problems.append("the wrong days are not those of its days")
+            continue
+        found, same_again = row["detected_on"] and pd.Timestamp(row["detected_on"]), row["memory_clean_again_on"] and pd.Timestamp(row["memory_clean_again_on"])
+        again = from_days(days, row["fault"], day, found, found if row["corrections"] else None, same_again, row["rerun_error"], s["agreement_tolerance"])
+        if wrong := [k for k, v in again.items() if row.get(k, "absent") != v]:
+            problems.append(f"{', '.join(wrong)} not those of its days")
+        if (row["reruns"] == 0) != (row["rerun_error"] is None) or (row["reruns_right"] == row["reruns"]) != (row["rerun_error"] is None or row["rerun_error"] <= s["agreement_tolerance"]):
+            problems.append("the forecasts made again contradict their largest difference")
     if problems:
-        raise SystemExit(f"{path} cannot be used ({', '.join(dict.fromkeys(problems))}): delete it, or use a new folder")
+        raise SystemExit(f"{path} cannot be used ({', '.join(dict.fromkeys(problems))}): put it back as it was written, or use a new folder")
     return cases
 
 
@@ -935,14 +1016,19 @@ def cases_of(out: Path, original: str, s: dict, identity: dict, name: str, day: 
             return case
 
         if not feed.can_have(day, fault):
-            results.append({"row": {"policy": name, "check": None, "fault": fault, "fault_day": str(day.date()), "not_injected": "the source has no such day, or its number is 0"}, "days": []})
+            results.append({"row": {"policy": name, "check": None, "fault": fault, "fault_day": str(day.date()), "not_injected": feed.why_not(day)}, "days": []})
         elif s["policies"][name] == "once":
-            for check in CHECKS:
+            for check in A_CHECKS:
                 follow(check)
         elif "weekly" in wanted_checks(s, feed, name, fault, day, follow(SYSTEM).detected_on):
             follow("weekly")
         write(path, json.dumps({"identity": mine, "cases": results}, default=lambda v: v.item()))
+        nightly.note(out, kind_of(day.day), s["year"], "progress", part=path.relative_to(out).as_posix(), sha256=hashlib.sha256(path.read_bytes()).hexdigest())
         print(f"{day.date()} {name} {fault}: " + "; ".join(f"{r['row']['check']}: wrong {r['row'].get('wrong_days')}, missing {r['row'].get('missing_days')}" for r in results), flush=True)
+
+
+def scenario_of(check: str | None) -> str:
+    return SECONDARY if check == EVENING or check in ANSWERED else MAIN_RUN
 
 
 def summary(cases: pd.DataFrame, s: dict) -> pd.DataFrame:
@@ -950,7 +1036,7 @@ def summary(cases: pd.DataFrame, s: dict) -> pd.DataFrame:
     for (policy, check, fault), c in cases[cases["not_injected"].isna()].groupby(["policy", "check", "fault"], sort=False):
         days = c["recovery_days"].dropna()
         rows.append({
-            "policy": policy, "check": check, "fault": fault, "injected": len(c), "detected": int(c["detected"].sum()),
+            "policy": policy, "check": check, "scenario": scenario_of(check), "fault": fault, "injected": len(c), "detected": int(c["detected"].sum()),
             "blocked": None if fault == OUTAGE else int(c["blocked"].sum()), "recovered": len(days),
             NOT_RECOVERED: int(c["outcome"].eq(NOT_RECOVERED).sum()), "wrong_days": int(c["wrong_days"].sum()), "missing_days": int(c["missing_days"].sum()),
             "total_deviation": c["total_deviation"].sum(), "last_bad_day": max(c["last_bad_day"].dropna(), default=None),
@@ -958,7 +1044,7 @@ def summary(cases: pd.DataFrame, s: dict) -> pd.DataFrame:
             "main_recovery_days_mean_among_recovered_cases": days.mean(), "main_recovery_days_max_among_recovered_cases": days.max(), "days_to_first_right_mean": c["days_to_first_right"].mean(),
             "corrected_before_issue": int(c["corrected"].eq(IN_TIME).sum()), "corrected_late": int(c["corrected"].eq(LATE).sum()),
             "largest_error": c["largest_error"].max(), "largest_error_median": c["largest_error_median"].max(),
-            **{k: int(c[k].sum()) for k in ("checks", "confirmations", "corrections", "reruns", "manual_actions")},
+            **{k: int(c[k].sum()) for k in ("checks", "confirmations", "corrections", "reruns", "reruns_after_confirmation", "manual_actions")},
             "routine_checks_in_the_year": routine_checks(s, check), "reruns_right": int(c["reruns_right"].sum()),
             "equal_after_correction": int(c["equal_after_correction"].eq(True).sum()), "wrong_days_after_correction": int(c["wrong_days_after_correction"].fillna(0).sum()),
             "largest_error_after_correction": c["largest_error_after_correction"].max(), "difference_ends_on": "; ".join(c["difference_ends_on"].dropna()) or None,
@@ -972,39 +1058,78 @@ def verdict(mine: pd.Series, theirs: pd.Series) -> str:
     better = [mine["recovered"] > theirs["recovered"], *(beyond_rounding(theirs[k] - mine[k], mine[k], theirs[k]) for k in ("wrong_and_missing", "total_deviation"))]
     worse = [mine["recovered"] < theirs["recovered"], *(beyond_rounding(mine[k] - theirs[k], mine[k], theirs[k]) for k in ("wrong_and_missing", "total_deviation"))]
     if any(better) and any(worse):
-        return "mỗi chỉ số một hướng"
-    return "ít thiệt hại hơn" if any(better) else "nhiều thiệt hại hơn" if any(worse) else "như nhau"
+        return MIXED
+    return LESS if any(better) else MORE if any(worse) else SAME
+
+
+NUMBERS = ["injected", "recovered", "wrong_and_missing", "total_deviation"]
+
+
+def per_fault(cases: pd.DataFrame, s: dict, feed: Feed, day_of_month: int, policy: str, check: str) -> pd.DataFrame:
+    """What every kind of fault did to one policy with one check. `gap`: not every injection of the year is there, once."""
+    c, days = cases[cases["not_injected"].isna() & (cases["policy"] == policy) & (cases["check"] == check)], fault_days(s, day_of_month)
+    if len(empty := c[c[["outcome", "wrong_days", "missing_days", "total_deviation"]].isna().any(axis=1)]):  # a sum would take it as 0
+        raise SystemExit(f"cases without a number that the verdict needs: {empty[['policy', 'check', 'fault', 'fault_day']].values.tolist()}")
+    c = c.assign(injected=1, recovered=c["outcome"].eq("recovered"), wrong_and_missing=c["wrong_days"] + c["missing_days"])
+    found = c.groupby("fault")[[*NUMBERS, "wrong_days", "missing_days"]].sum().reindex([*FAULTS, OUTAGE], fill_value=0)
+    return found.assign(gap=[len(days) != s["calendar"]["months"] or c.loc[c["fault"] == fault, "fault_day"].tolist() != [str(d.date()) for d in days if feed.can_have(d, fault)] for fault in found.index])
+
+
+# Scenario, how B and C are answered, and the check of A it is held against.
+SITUATIONS = ((MAIN_RUN, SYSTEM, nightly.MAIN_CHECK), (SECONDARY, SYSTEM, EVENING), *((SECONDARY, check, nightly.MAIN_CHECK) for check in ANSWERED))
+
+
+def controls(cases: pd.DataFrame, s: dict, feed: Feed, day_of_month: int) -> pd.DataFrame:
+    """The second half of change 46: the controls of B and C to recommend, by kind of fault. `recommended_in_main_run` if that says
+    LESS (change 33). `still_holds`: is that also so in a scenario of change 44, where one side at a time is another one?
+    Empty where nothing was recommended. The controls work without fitting again and without changing the model."""
+    a, rows = next(name for name, kind in s["policies"].items() if kind == "once"), []
+    for name in (n for n in s["policies"] if n != a):
+        main = {}
+        for scenario, check, check_of_a in SITUATIONS:
+            mine, theirs = per_fault(cases, s, feed, day_of_month, name, check), per_fault(cases, s, feed, day_of_month, a, check_of_a)
+            for fault in mine.index:
+                x, y = mine.loc[fault], theirs.loc[fault]
+                said = NOT_ENOUGH if x["gap"] or y["gap"] else verdict(x, y)
+                advice = main.setdefault(fault, None if said == NOT_ENOUGH else said == LESS)
+                rows.append({"policy": name, "fault": fault, "scenario": scenario, "check": check, f"check_of_{a}": check_of_a,
+                             **{k: v for n in ("injected", "recovered", "wrong_days", "missing_days", "total_deviation") for k, v in ((n, x[n]), (f"{n}_of_{a}", y[n]))},
+                             "verdict": said, "recommended_in_main_run": advice, "still_holds": None if scenario == MAIN_RUN or not advice or said == NOT_ENOUGH else said == LESS})
+    return pd.DataFrame(rows)
 
 
 def verdicts(cases: pd.DataFrame, s: dict, feed: Feed, day_of_month: int) -> pd.DataFrame:
     """B and C against A with its weekly check, per kind of fault. The totals are only shown: how often each fault occurs
     was set by the study, so they conclude nothing. Without every injection of the year there is no verdict."""
-    numbers, rows = ["injected", "recovered", "wrong_and_missing", "total_deviation"], []
-    c = cases[cases["not_injected"].isna()].assign(injected=1, recovered=lambda t: t["outcome"].eq("recovered"), wrong_and_missing=lambda t: t["wrong_days"] + t["missing_days"])
-    c = c[[check == main_check(s, name) for name, check in zip(c["policy"], c["check"])]]
-    days = fault_days(s, day_of_month)
+    rows = []
     for name, reference in ((b, a) for b, x in s["policies"].items() if x != "once" for a, y in s["policies"].items() if y == "once"):
-        mine, theirs = (c[c["policy"] == p].groupby("fault")[numbers].sum().reindex([*FAULTS, OUTAGE], fill_value=0) for p in (name, reference))
-        gaps = {fault: len(days) != s["calendar"]["months"] or any(c.loc[(c["policy"] == p) & (c["fault"] == fault), "fault_day"].tolist() != [str(d.date()) for d in days if feed.can_have(d, fault)] for p in (name, reference)) for fault in mine.index}
+        mine, theirs = (per_fault(cases, s, feed, day_of_month, p, main_check(s, p)) for p in (name, reference))
+        gaps = mine.pop("gap") | theirs.pop("gap")
         for fault in [*mine.index, "total"]:
             a, b = (t.sum() if fault == "total" else t.loc[fault] for t in (mine, theirs))
-            rows.append({"policy": name, "against": f"{reference}, {nightly.MAIN_CHECK} check", "fault": fault, **{k: v for n in numbers for k, v in ((n, a[n]), (f"{n}_of_{reference}", b[n]))},
+            rows.append({"policy": name, "against": f"{reference}, {nightly.MAIN_CHECK} check", "fault": fault, **{k: v for n in NUMBERS for k, v in ((n, a[n]), (f"{n}_of_{reference}", b[n]))},
                          "verdict": None if fault == "total" else NOT_ENOUGH if gaps[fault] else verdict(a, b)})
-    return pd.DataFrame(rows).astype({k: int for n in numbers[:3] for k in rows[0] if k.startswith(n)})
+    return pd.DataFrame(rows).astype({k: int for n in NUMBERS[:3] for k in rows[0] if k.startswith(n)})
 
 
-def tables(out: Path, s: dict, feed: Feed, identity: dict, days: list[pd.Timestamp], role: str) -> pd.DataFrame:
-    kept = [r for fault in (*FAULTS, OUTAGE) for name in s["policies"] for day in days
-            for r in finished(case_file(out, day, name, fault), identity_of(identity, name, fault, day), s, feed)]
-    cases = pd.DataFrame([r["row"] for r in kept])
+def with_late_answers(cases: list[dict], s: dict) -> list[dict]:
+    """The cases of one fault, and those that change 44 derives from what the system of B or C noticed."""
+    return [*cases, *(answered_late(c, check, s) for c in cases if c["row"]["check"] == SYSTEM for check in ANSWERED)]
+
+
+def tables(out: Path, s: dict, feed: Feed, identity: dict, days: list[pd.Timestamp]) -> dict[str, pd.DataFrame]:
+    """The tables of the cases, from the case files."""
+    kept = []
+    for fault, name, day in itertools.product((*FAULTS, OUTAGE), s["policies"], days):
+        if (cases := finished(path := case_file(out, day, name, fault), identity_of(identity, name, fault, day), s, feed)) is None:
+            raise SystemExit(f"{path} is not there")
+        kept += with_late_answers(cases, s)
+    cases = pd.DataFrame([{**r["row"], "scenario": scenario_of(r["row"]["check"])} for r in kept])
     if "not_injected" not in cases:
         cases["not_injected"] = None
-    made = summary(cases, s)
-    columns = ["policy", "check", "fault", "fault_day", "date", "status", "error", "error_median", "why"]
-    wrong = [{**r["row"], **d} for r in kept for d in r["days"] if d["status"] != "right"]
-    for name, table in (("cases", cases), ("wrong_days", pd.DataFrame(wrong, columns=columns)), ("summary", made)):
-        write(out / f"{name}.csv", table.assign(day_of_the_month=role).to_csv(index=False))
-    return made
+    columns = ["policy", "check", "scenario", "fault", "fault_day", "date", "status", "error", "error_median", "why"]
+    wrong = [{**r["row"], "scenario": scenario_of(r["row"]["check"]), **d} for r in kept for d in r["days"] if d["status"] != "right"]
+    return {"cases": cases, "wrong_days": pd.DataFrame(wrong, columns=columns), "summary": summary(cases, s)}
 
 
 # --- 3. evidence for the criteria of the protocol -------------------------------------------------------------------
@@ -1018,11 +1143,38 @@ def false_stops(original: Path, s: dict) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["policy", "night", "day", "value", "level", "ratio", "why"])
 
 
+REAL_GAP = "ngày thật bị thiếu"
+
+
+def first_check(check: str, evening: pd.Timestamp) -> pd.Timestamp:
+    """The first morning after `evening` on which the person of `check` acts."""
+    return next(d for d in pd.date_range(evening + ONE_DAY, evening + WEEK) if ANSWERED[check](d))
+
+
+def real_gaps(stops: pd.DataFrame, s: dict) -> pd.DataFrame:
+    """Protocol, change 52: the stops of B and C on days that the source really lacks, by when the person answers. In the main
+    run that is the same evening, so no forecast is missing. Answered late, the system stays stopped, so there is none for
+    every day from the night that stopped to the day of the answer; then the nights run again and catch up. A year
+    without such a day has rows of 0. This is counted apart: no injected fault, and no other table has it."""
+    rows, end = [], pd.Timestamp(s["end"])
+    for name in (n for n, kind in s["policies"].items() if kind != "once"):
+        mine = stops[(stops["policy"] == name) & (stops["why"] == "real gap")]
+        nights = sorted(set(pd.to_datetime(mine["night"])))
+        for check in (SYSTEM, *ANSWERED):
+            late = {} if check == SYSTEM else {night: min(first_check(check, night - ONE_DAY), end) for night in nights}
+            missing = sorted({d for night, acts in late.items() for d in pd.date_range(night, acts)})
+            rows.append({"policy": name, "fault": REAL_GAP, "scenario": scenario_of(check), "check": check, "days": len(mine), "stops": len(nights),
+                         "missing_days": len(missing), "missing_dates": "; ".join(str(d.date()) for d in missing) or None})
+    return pd.DataFrame(rows)
+
+
 def nights_log(original: Path, s: dict, commit: str) -> pd.DataFrame:
     """What every night of the finished run was made from: the last day each model learned from, as its training run in
     MLflow recorded it, and the last day of the data file. `past_only` is about every model of the night: the one in use, the one in
-    shadow, any fitted in it, and all those of a comparison. `run_problem`: the MLflow run is not that of this night."""
-    parts = []
+    shadow, any fitted in it, and all those of a comparison. `run_problem`: the MLflow run is not that of this night.
+    `not_in_store`: a shadow or a comparison that the replay has in this night and the store does not, so that nobody can say
+    what it learned from."""
+    parts, replayed = [], pd.read_csv(original / "replay_events.csv")
     for name in s["policies"]:
         config = original / "runs" / name / "ops.yaml"
         with contextlib.closing(sqlite3.connect(f"file:{config.parent / 'mlflow.db'}?mode=ro", uri=True)) as con:
@@ -1038,6 +1190,17 @@ def nights_log(original: Path, s: dict, commit: str) -> pd.DataFrame:
                 known = d.get("learned", [])
                 compared.setdefault(r["date"], []).extend([*known, *[[None, None, None]] * (d["fits"] - len(known))])
 
+        decided, running, expected_shadow = replayed[replayed["policy"] == name], False, set()
+        for d in (str(d.date()) for d in pd.date_range(s["start"], s["end"])):
+            for event in decided.loc[decided["date"] == d, "event"]:  # in their order: one may end and another begin
+                running = {"shadow start": True, "switch": False, "rejection": False}.get(event, running)
+            if running:
+                expected_shadow.add(d)
+        held = {r["date"] for r in nightly.query(config, "SELECT date FROM model_events WHERE event = 'comparison'")}
+        absent = {d: ["the forecast of the model in shadow"] for d in expected_shadow - in_shadow.keys()}
+        for d in set(decided.loc[decided["event"] == "comparison", "date"]) - held:
+            absent.setdefault(d, []).append("the comparison")
+
         def past(t):
             day, shadow = t["date"], t["shadow_last_training_day"]
             good = [last is not None and last < day for last in fitted.get(day, [])] + [last is not None and last < first <= day for _, first, last in compared.get(day, [])]
@@ -1047,8 +1210,9 @@ def nights_log(original: Path, s: dict, commit: str) -> pd.DataFrame:
         rows = nightly.query(config, "SELECT f.target_date AS date, f.model_version, d.last_data_date AS last_data_day FROM forecasts f LEFT JOIN data_versions d ON d.forecast_date = f.target_date WHERE f.role = 'champion' ORDER BY f.target_date")
         parts.append(pd.DataFrame(rows).assign(policy=name, last_training_day=lambda t: t["model_version"].map(runs).map(learned), shadow_version=lambda t: t["date"].map(in_shadow),
                                               shadow_last_training_day=lambda t: t["shadow_version"].map(runs).map(learned), models_fitted=lambda t: t["date"].map(lambda d: len(fitted.get(d, []))),
-                                              compared_fits=lambda t: t["date"].map(lambda d: len(compared.get(d, []))), run_problem=lambda t: t["date"].map(lost)).assign(past_only=lambda t: t.apply(past, axis=1)))
-    return pd.concat(parts)[["policy", "date", "model_version", "last_training_day", "last_data_day", "shadow_version", "shadow_last_training_day", "models_fitted", "compared_fits", "past_only", "run_problem"]]
+                                              compared_fits=lambda t: t["date"].map(lambda d: len(compared.get(d, []))), run_problem=lambda t: t["date"].map(lost),
+                                              not_in_store=lambda t: t["date"].map({d: ", ".join(x) for d, x in absent.items()})).assign(past_only=lambda t: t.apply(past, axis=1)))
+    return pd.concat(parts)[["policy", "date", "model_version", "last_training_day", "last_data_day", "shadow_version", "shadow_last_training_day", "models_fitted", "compared_fits", "past_only", "run_problem", "not_in_store"]]
 
 
 def lost_origin(home: Path, night: pd.Timestamp, commit: str) -> str:
@@ -1082,28 +1246,46 @@ def lost_origin(home: Path, night: pd.Timestamp, commit: str) -> str:
     return "; ".join(found)
 
 
-def restored(work: Path, original: Path, s: dict, commit: str, name: str, night: pd.Timestamp) -> dict:
+def kept_night(original: Path, commit: str, name: str, night: pd.Timestamp) -> tuple[dict, dict | None]:
+    """What was kept of one night, as restored.csv says it, and its recipe. Without a recipe: why it cannot be made again."""
+    home, about = original / "runs" / name, {"policy": name, "night": str(night.date())}
+    if problem := lost_origin(home, night, commit):
+        return {**about, "problem": problem}, None
+    row, = nightly.query(home / "ops.yaml", f"SELECT dvc_md5, mlflow_run_id FROM data_versions WHERE forecast_date = '{night.date()}'")
+    recipe = received.read_recipe(received.folder(store_path(home / "ops.yaml")), in_mlflow(home / "ops.yaml")[1][row["mlflow_run_id"]]["night_recipe_sha256"])
+    return {**about, "problem": None, "data_dvc_md5": row["dvc_md5"], "data_sha256": recipe["data"]["sha256"], "commit": commit, "mlflow_night_run": row["mlflow_run_id"],
+            "mlflow_model_run": recipe["models"]["champion"]["run_id"], "numbers_compared": sum(v is not None for issued in recipe["forecasts"].values() for v in issued.values())}, recipe
+
+
+def nights_to_restore(s: dict, first_fault: pd.Timestamp) -> list[pd.Timestamp]:
+    """One night before the first refit of the year, and the last one, after every refit (protocol, change 56)."""
+    return [first_fault + ONE_DAY, pd.Timestamp(s["end"])]
+
+
+def night_key(name: str, night) -> str:
+    """The name of one restored night in measured/restored.json."""
+    return f"{name}, {pd.Timestamp(night).date()}"
+
+
+def restored(work: Path, original: Path, commit: str, name: str, night: pd.Timestamp) -> dict:
     """One night made again as tools/restore_night.py does it: the data file by its DVC hash, the model by its MLflow
     run, the interval offset of the recipe. MLflow and the one version needed are copied, so DIR is only read."""
     import mlflow
 
-    home, about = original / "runs" / name, {"policy": name, "night": str(night.date())}
-    if problem := lost_origin(home, night, commit):
-        return {**about, "problem": problem, "largest_difference": None}
-    row, = nightly.query(home / "ops.yaml", f"SELECT dvc_md5, mlflow_run_id FROM data_versions WHERE forecast_date = '{night.date()}'")
-    recipe = received.read_recipe(received.folder(store_path(home / "ops.yaml")), in_mlflow(home / "ops.yaml")[1][row["mlflow_run_id"]]["night_recipe_sha256"])
-    copy = work / "restored" / name
+    home, (about, recipe) = original / "runs" / name, kept_night(original, commit, name, night)
+    if recipe is None:
+        return {**about, "largest_difference": None}
+    copy = work / "restored" / f"{name}-{night.date()}"  # MLflow keeps a database open by its path
     shutil.rmtree(copy, ignore_errors=True)
-    kept = received._cached(copy / ".dvc" / "cache", row["dvc_md5"])
+    kept = received._cached(copy / ".dvc" / "cache", about["data_dvc_md5"])
     kept.parent.mkdir(parents=True)
-    shutil.copyfile(received._cached(received.folder(store_path(home / "ops.yaml")) / ".dvc" / "cache", row["dvc_md5"]), kept)
+    shutil.copyfile(received._cached(received.folder(store_path(home / "ops.yaml")) / ".dvc" / "cache", about["data_dvc_md5"]), kept)
     shutil.copyfile(home / "mlflow.db", copy / "mlflow.db")
     mlflow.set_tracking_uri(f"sqlite:///{copy / 'mlflow.db'}")
     again = restore_night.forecast_again(recipe, received.restore_version(copy, recipe["data"], copy / "data.csv"))
     pairs = [(value, again[role][k]) for role, issued in recipe["forecasts"].items() for k, value in issued.items() if value is not None]
     shutil.rmtree(copy)
-    return {**about, "problem": None, "data_dvc_md5": row["dvc_md5"], "data_sha256": recipe["data"]["sha256"], "commit": commit, "mlflow_night_run": row["mlflow_run_id"],
-            "mlflow_model_run": recipe["models"]["champion"]["run_id"], "numbers_compared": len(pairs), "largest_difference": difference(*zip(*pairs))}
+    return {**about, "largest_difference": difference(*zip(*pairs))}
 
 
 def main_check(s: dict, policy: str) -> str:
@@ -1111,17 +1293,17 @@ def main_check(s: dict, policy: str) -> str:
     return nightly.MAIN_CHECK if s["policies"][policy] == "once" else SYSTEM
 
 
-def not_complete(found: pd.DataFrame, wanted: pd.DataFrame) -> str:
-    """Is there exactly one row for every key of `wanted`, and none besides? What is wrong, or nothing."""
-    keys = list(wanted)
-    a, b = (Counter(t[keys].astype(str).itertuples(index=False, name=None)) for t in (found, wanted))
-    absent, extra = b - a, a - b
-    return "" if not absent and not extra else f"{absent.total()} of {b.total()} missing, {extra.total()} there twice or unexpected, e.g. {next(iter(absent + extra))}"
-
-
-def expected(**values) -> pd.DataFrame:
-    """Every combination of the values, as text."""
-    return pd.MultiIndex.from_product([[str(getattr(v, "date", lambda v=v: v)()) for v in vs] for vs in values.values()], names=list(values)).to_frame(index=False)
+def wanted_cases(cases: pd.DataFrame, s: dict, feed: Feed, days: list[pd.Timestamp], name: str, faults) -> pd.DataFrame:
+    """The keys of all cases that one policy must have, "none" where a fault could not be made. Whether it could, and whether a
+    person had to look as well, follows from the original data and from when the system noticed the fault, not from what the
+    cases say about themselves."""
+    c = cases[(cases["policy"] == name) & (cases["check"] == SYSTEM)]
+    noticed, wanted = c.drop_duplicates(["fault", "fault_day"]).set_index(["fault", "fault_day"])["detected_on"], []
+    for fault, day in itertools.product(faults, days):
+        on = noticed.get((fault, str(day.date())))
+        simulated = wanted_checks(s, feed, name, fault, day, pd.Timestamp(on) if pd.notna(on) else None)
+        wanted += [(name, fault, str(day.date()), check) for check in [*simulated, *(ANSWERED if SYSTEM in simulated else ())]]
+    return pd.DataFrame(wanted, columns=["policy", "fault", "fault_day", "check"])
 
 
 def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame, stops: pd.DataFrame, nights: pd.DataFrame, again: pd.DataFrame, original: Path, script: dict | None = None) -> pd.DataFrame:
@@ -1144,18 +1326,10 @@ def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame,
         add(goal, policy, int(hit.sum()), len(hit), bool(hit.all()), detail, gap or ("" if len(hit) else "nothing to judge"))
 
     def of_policy(name, faults):
-        """The cases with the main check, those that could not be made, and what is missing of all that should be there.
-        Whether a fault could be made, and whether a person had to look as well, follows from the original data and from
-        when the system noticed the fault, not from what the cases say about themselves."""
+        """The cases with the main check, those that could not be made, and what is missing of all that should be there."""
         c = cases[(cases["policy"] == name) & cases["fault"].isin(faults)]
         c = c.assign(check=c["check"].where(c["not_injected"].isna(), "none"))
-        noticed = c[c["check"] == SYSTEM].drop_duplicates(["fault", "fault_day"]).set_index(["fault", "fault_day"])["detected_on"]
-        wanted = []
-        for fault in faults:
-            for day in days:
-                on = noticed.get((fault, str(day.date())))
-                wanted += [(fault, str(day.date()), check) for check in wanted_checks(s, feed, name, fault, day, pd.Timestamp(on) if pd.notna(on) else None)]
-        gap = not_complete(c, pd.DataFrame(wanted, columns=["fault", "fault_day", "check"]))
+        gap = not_complete(c, wanted_cases(c, s, feed, days, name, faults))
         return c[c["check"] == main_check(s, name)], c[c["check"] == "none"], gap
 
     for name in s["policies"]:
@@ -1165,7 +1339,8 @@ def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame,
         unscored = compared_days["served_median"].isna().sum() or abs(int(compared_days["pinball"].notna().sum()) - s["calendar"]["scored_days"])
         every("Hai cách tính cho cùng kết quả", name, ~mine["date"].isin(differs.loc[differs["policy"] == name, "date"]), "",
               gap or not_complete(compared_days, expected(date=calendar)) or (f"{unscored} days without a forecast or a score" if unscored else ""))
-        every("Không dùng số liệu tương lai", name, mine["past_only"], "", gap)
+        absent = mine.loc[mine["not_in_store"].notna(), ["date", "not_in_store"]].values.tolist()
+        every("Không dùng số liệu tương lai", name, mine["past_only"], "", gap or (f"the replay has what the store lacks: {absent}" if absent else ""))
     for goal, faults in (("Chặn thiếu ngày, trùng ngày, số âm (B, C)", (MISSING, TWICE, NEGATIVE)), ("Chặn số 0 thay cho ô trống (B, C)", (ZERO,)), ("Chặn gõ thừa một số 0 (B, C)", (TEN_TIMES,))):
         for name in checked:
             c, skipped, gap = of_policy(name, faults)
@@ -1183,7 +1358,7 @@ def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame,
         add("Báo nhầm (B, C)", name, mine["night"].nunique(), len(calendar), None, f"nights that stopped; days a person had to confirm {len(mine)} ({kinds}); days checked: the newest one of each night, {(calendar[0] - ONE_DAY).date()} to {(calendar[-1] - ONE_DAY).date()}", gap)
     for name in s["policies"]:
         _, _, gap = of_policy(name, FAULTS)
-        c = cases[(cases["policy"] == name) & (cases["fault"] != OUTAGE) & cases["detected"].eq(True)]  # with the additional weekly check
+        c = cases[(cases["policy"] == name) & (cases["fault"] != OUTAGE) & cases["detected"].eq(True) & cases["check"].isin([SYSTEM, *CHECKS])]  # with the additional weekly check, without change 44
         equal, made, compared_again = c["equal_after_correction"].eq(True), int(c["reruns"].sum()), int(c["rerun_error"].notna().sum())
         silent = int((c["reruns"].ne(1) | c["rerun_error"].isna() | c["corrections"].ne(1) | c["corrected"].isna()).sum())  # each one is a row corrected and a forecast made again
         gap = gap or (f"{silent} of {len(c)} corrections do not say how the forecast that was made again compares" if silent else f"{made} forecasts were made again and {compared_again} compared" if made != compared_again else "")
@@ -1202,7 +1377,7 @@ def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame,
         mine, logged = again[again["policy"] == name], nights[nights["policy"] == name]
         lost = logged.loc[logged["run_problem"].notna(), ["date", "run_problem"]].values.tolist()
         every("Tái lập được", name, mine["problem"].isna() & (mine["largest_difference"] <= s["agreement_tolerance"]) & (not lost), "; ".join([*mine["problem"].dropna(), *([f"nights whose own run, model or recipe is not there: {lost}"] if lost else [])]),
-              not_complete(mine, expected(night=[days[0] + ONE_DAY])) or not_complete(logged, expected(date=calendar)))
+              not_complete(mine, expected(night=nights_to_restore(s, days[0]))) or not_complete(logged, expected(date=calendar)))
     for name in s["policies"]:
         c, _, gap = of_policy(name, (*FAULTS, OUTAGE))
         m, late, once = metrics.set_index("policy").loc[name], c["outcome"].eq(NOT_RECOVERED), s["policies"][name] == "once"
@@ -1233,68 +1408,120 @@ def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame,
 SHA256 = ["store_sha256_before_kill", "store_sha256_after_kill", "store_sha256_after_catching_up"]
 
 
-def evidence(out: Path, original: Path, s: dict, feed: Feed, commit: str, days: list[pd.Timestamp], role: str) -> None:
-    cases, night = pd.read_csv(out / "cases.csv"), days[0] + ONE_DAY
+def read_measured(out: Path, name: str, keys) -> dict:
+    """What `keep_measured` wrote, if all of it is still there."""
+    path = out / "measured" / f"{name}.json"
+    try:
+        kept = json.loads(path.read_text(encoding="utf-8"))
+        whole = kept["sha256"] == sha256(json.dumps(kept["values"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        whole = False
+    if not whole:
+        raise SystemExit(f"{path} is not there, or not as it was measured")
+    refuse_no_number(name, kept["values"], keys)
+    return kept["values"]
+
+
+def refuse_no_number(name: str, values: dict, keys) -> None:
+    """Differences and seconds: finite and not negative, one for every key."""
+    if wrong := {k: values.get(k) for k in {**dict.fromkeys(keys), **values} if k not in keys or not isinstance(values.get(k), (int, float)) or not 0 <= values[k] < float("inf")}:
+        raise SystemExit(f"{name}: not one measured number each: {wrong}")
+
+
+def keep_measured(out: Path, name: str, values: dict, keys) -> None:
+    """Two things cannot be made again from what is kept: how far a restored night is from the first one, and seconds. They
+    get a file of their own with its hash before any table is written, and it must give back what was measured."""
+    refuse_no_number(name, values, keys)
+    write(out / "measured" / f"{name}.json", json.dumps({"values": values, "sha256": sha256(json.dumps(values))}))
+    if read_measured(out, name, keys) != values:
+        raise SystemExit(f"{name}: the file does not have what was measured")
+
+
+SECONDS = ("setup_seconds", "night_seconds")
+
+
+def measured(out: Path, original: Path, s: dict, commit: str, nights: list[pd.Timestamp]) -> dict[str, pd.DataFrame]:
+    """The two tables with measured numbers; the rest of them is made again."""
+    again = [kept_night(original, commit, name, night) for name in s["policies"] for night in nights]
+    apart = read_measured(out, "restored", [night_key(about["policy"], about["night"]) for about, recipe in again if recipe is not None])
+    seconds = read_measured(out, "script_time", SECONDS)
+    return {"restored": pd.DataFrame([{**about, "largest_difference": apart.get(night_key(about["policy"], about["night"]))} for about, _ in again]),
+            "script_time": pd.DataFrame([{"setup_seconds": seconds["setup_seconds"], "nights": len(pd.date_range(s["start"], s["end"])), "night_seconds": seconds["night_seconds"]}])}
+
+
+def derived(out: Path, original: Path, s: dict, day_of_month: int, identity: dict) -> dict[str, pd.DataFrame]:
+    """Every table, from the case files, the run without faults and what was measured; writes nothing."""
+    days, feed, commit = fault_days(s, day_of_month), Feed(s), identity["commit"]
+    made = {**tables(out, s, feed, identity, days), **measured(out, original, s, commit, nights_to_restore(s, days[0]))}
+    cases = pd.read_csv(io.StringIO(made["cases"].to_csv(index=False)))  # with the types that a reader of the file sees
     main = cases[[not isinstance(c, str) or c == main_check(s, p) for p, c in zip(cases["policy"], cases["check"])]]
-    faults = ["policy", "check", "fault", "fault_day", "not_injected", "blocked", "next_day_forecast", "detected_on", "detected_by", "outcome", "correct_again_on", "recovery_days", "manual_actions", "checks", "corrections", "reruns", "confirmations", "reruns_right", "real_demand_of_missed", "equal_after_correction", "largest_error_after_correction", "difference_ends_on"]
+    faults = ["policy", "check", "fault", "fault_day", "not_injected", "blocked", "next_day_forecast", "detected_on", "detected_by", "outcome", "correct_again_on", "recovery_days", "manual_actions", "checks", "corrections", "reruns", "confirmations", "reruns_after_confirmation", "reruns_right", "real_demand_of_missed", "equal_after_correction", "largest_error_after_correction", "difference_ends_on"]
     outages = ["policy", "fault_day", "detected_by", "forecast_same_evening", "store_after_kill", "store_after_catching_up", *SHA256, "unfinished_attempts", "reads_given_up", "mlflow_left_over", "late_forecast_right", "outcome", "correct_again_on", "wrong_days"]
-    again = pd.DataFrame([restored(out / "work", original, s, commit, name, night) for name in s["policies"]])
-    made = {"faults": main.loc[main["fault"] != OUTAGE, faults], "outages": main.loc[main["fault"] == OUTAGE, outages],
-            "false_stops": false_stops(original, s), "nights": nights_log(original, s, commit), "restored": again, "verdicts": verdicts(cases, s, feed, days[0].day)}
-    script = out / "script_time.csv"
-    made["criteria"] = criteria(s, feed, days, cases, made["false_stops"], made["nights"], again, original, pd.read_csv(script).iloc[0].to_dict() if script.exists() else None)
-    for name, table in made.items():
-        write(out / f"{name}.csv", table.assign(day_of_the_month=role).to_csv(index=False))
+    made |= {"faults": main.loc[main["fault"] != OUTAGE, faults], "outages": main.loc[main["fault"] == OUTAGE, outages], "false_stops": false_stops(original, s),
+             "nights": nights_log(original, s, commit), "verdicts": verdicts(cases, s, feed, day_of_month), "controls": controls(cases, s, feed, day_of_month)}
+    made["real_gaps"] = real_gaps(made["false_stops"], s)
+    made["criteria"] = criteria(s, feed, days, cases, made["false_stops"], made["nights"], made["restored"], original, made["script_time"].iloc[0].to_dict())
+    return {name: table.assign(day_of_the_month=role_of(day_of_month)) for name, table in made.items()}
+
+
+def incomplete_tables(out: Path, original: Path, s: dict, day_of_month: int, identity: dict) -> str:
+    """What is wrong with the tables of a sealed study, or nothing: they are all made again from its evidence and compared."""
+    try:
+        return nightly.unlike(out, nightly.as_text(derived(out, original, s, day_of_month, identity)))
+    except SystemExit as problem:  # the evidence itself is not whole
+        return str(problem)
 
 
 def content_hash(folder: Path) -> str:
-    total = hashlib.sha256()
-    for path in sorted(p for p in folder.rglob("*") if p.is_file()):
-        total.update(str(path.relative_to(folder)).encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
-    return total.hexdigest()
+    return sha256(json.dumps(nightly.digests(folder)))
 
 
-def finished_study(folder: Path) -> dict:
-    """The settings of the run without faults, if it is finished and its two ways of computing agreed."""
-    tables = ("daily_scores", "metrics", "monthly", "events", "comparisons", "after_switches", "differences")
-    if not all((folder / name).is_file() for name in ("study.yaml", *(f"{t}.csv" for t in tables))) or len(pd.read_csv(folder / "differences.csv")):
+def known_study(folder: Path) -> dict:
+    """What the run without faults was made with. This alone is read before commit, tag and settings are checked."""
+    if not (folder / "study.yaml").is_file():
         raise SystemExit(f"{folder} is not a finished policy study")
-    known = read(folder / "study.yaml")
-    s, (scores, metrics, monthly, events, compared) = known["values"], (pd.read_csv(folder / f"{t}.csv") for t in tables[:5])
-    names = [*s["policies"], nightly.AVERAGE]
-    for name in names:
-        mine = scores[scores["policy"] == name].assign(date=lambda t: pd.to_datetime(t["date"])).set_index("date")
-        nightly.check_scores(s, f"{name} in {folder}", mine["y_true"])
-        if mine[nightly.SHOWN].isna().any(axis=None) or not mine["pinball"].notna().equals(mine["y_true"].notna()):
-            raise SystemExit(f"{folder} is not a finished policy study: {name} has days without a forecast or a score")
-    months = [str(m) for m in pd.period_range(s["start"], s["end"], freq="M")]
-    if (sorted(metrics["policy"]) != sorted(names) or metrics["days"].ne(s["calendar"]["scored_days"]).any() or sorted(zip(monthly["policy"], monthly["month"])) != sorted((n, m) for n in names for m in months)
-            or not set(s["policies"]) <= set(events["policy"]) or compared[["policy", "against"]].values.tolist() != [list(c) for c in s["comparisons"]]):
-        raise SystemExit(f"{folder} is not a finished policy study: a table lacks rows")
-    return known
+    return read(folder / "study.yaml")
 
 
 def same_origin(known: dict, commit: str, version: dict) -> None:
     """The run without faults must come from this commit, this data and the committed settings, like the faults."""
     now = {"commit": commit, **version, "values": nightly.resolve(known["values"]["year"], read(nightly.CONFIG), read(study.CONFIG), read(nightly.THRESHOLDS), version)}
-    now = yaml.safe_load(yaml.safe_dump(now))
-    if wrong := [k for k in now.keys() | known.keys() - {"sessions"} if known.get(k) != now.get(k)]:
+    now = nightly.plain(now)
+    if wrong := [k for k in now.keys() | known.keys() if nightly.in_order(known.get(k)) != nightly.in_order(now.get(k))]:
         raise SystemExit(f"The policy study is not one of this commit, data and settings (different: {', '.join(sorted(wrong))}): make it again")
+
+
+def main_day() -> int:
+    return read(BASIS)["checks"]["fault_day_of_month"]["current"]
 
 
 def role_of(day_of_month: int) -> str:
     """Only one day of the month gives the result; the others show how much the day matters (protocol, change 31)."""
-    main = read(BASIS)["checks"]["fault_day_of_month"]["current"]
-    return f"main (day {day_of_month})" if day_of_month == main else f"secondary (day {day_of_month})"
+    return f"main (day {day_of_month})" if day_of_month == main_day() else f"secondary (day {day_of_month})"
+
+
+def kind_of(day_of_month: int) -> str:
+    """The name of this study in the ledger."""
+    return f"fault study, day {day_of_month}"
+
+
+def main_day_first(year: int, day_of_month: int, policy_study: str) -> None:
+    """The other days of a year with a tag come after the main one (protocol, change 41). `policy_study`: its content."""
+    if nightly.locked(year) and day_of_month != main_day() and not any(
+            (r["event"], r["study"], r["year"], r.get("policy_study")) == ("finished", kind_of(main_day()), year, policy_study) for r in nightly.ledger_lines()):
+        raise SystemExit(f"Day {day_of_month} of {year} comes after day {main_day()}, which is not finished for this policy study (protocol, change 41)")
 
 
 def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: dict, own_process: bool = True) -> pd.DataFrame:
     """`identity`: the commit and data of this study, kept with every case. `own_process`: give each policy and day a process of its own, one after another, so that MLflow frees its memory."""
-    work, days, feed, before, role = out / "work", fault_days(s, day_of_month), Feed(s), content_hash(original), role_of(day_of_month)
+    work, days, feed, before = out / "work", fault_days(s, day_of_month), Feed(s), content_hash(original)
 
     def open_cases(name, day):
         return any(finished(case_file(out, day, name, fault), identity_of(identity, name, fault, day), s, feed) is None for fault in (*FAULTS, OUTAGE))
 
+    for name, day, fault in itertools.product(s["policies"], days, (*FAULTS, OUTAGE)):  # an earlier session may have stopped between a case and the ledger
+        if finished(path := case_file(out, day, name, fault), identity_of(identity, name, fault, day), s, feed) is not None:
+            nightly.note_once(out, kind_of(day_of_month), s["year"], part=path.relative_to(out).as_posix(), sha256=hashlib.sha256(path.read_bytes()).hexdigest())
     for name, kind in s["policies"].items():
         if not any(open_cases(name, day) for day in days):
             continue
@@ -1302,8 +1529,9 @@ def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: d
         if kind == "once":
             began = time.perf_counter()
             traditional_setup(work / "script", s, feed)
-            took = {"setup_seconds": time.perf_counter() - began, **check_script(work / "script", s, feed, nightly.loop_results(clean / "ops.yaml")[0][nightly.SHOWN])}
-            write(out / "script_time.csv", pd.DataFrame([took]).assign(day_of_the_month=role).to_csv(index=False))
+            setup = time.perf_counter() - began
+            took = check_script(work / "script", s, feed, nightly.loop_results(clean / "ops.yaml")[0][nightly.SHOWN])
+            keep_measured(out, "script_time", {"setup_seconds": setup, "night_seconds": took["night_seconds"]}, SECONDS)
         else:
             extra_pass(work, name, clean, s, feed, {day: open_cases(name, day) for day in days})
             check_pass(work, name, clean, s)
@@ -1316,12 +1544,19 @@ def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: d
                     cases_of(out, original, s, identity, name, day)
             shutil.rmtree(work / "snapshots" / f"{day.date()}-{name}", ignore_errors=True)
         shutil.rmtree(work / "pass" / name, ignore_errors=True)
-    made = tables(out, s, feed, identity, days, role)
-    evidence(out, original, s, feed, identity["commit"], days, role)
+    apart = {night_key(name, night): restored(work, original, identity["commit"], name, night)["largest_difference"] for name in s["policies"] for night in nights_to_restore(s, days[0])}
+    apart = {key: x for key, x in apart.items() if x is not None}  # None: that night cannot be made again, and restored.csv says why
+    keep_measured(out, "restored", apart, list(apart))
+    made = derived(out, original, s, day_of_month, identity)
+    texts = nightly.as_text(made)
+    for name, text in texts.items():
+        write(out / f"{name}.csv", text)
     if content_hash(original) != before:
         raise SystemExit(f"{original} changed while the faults were studied: these results are not valid")
+    nightly.refuse_incomplete(out, nightly.unlike(out, texts))
     shutil.rmtree(work, ignore_errors=True)
-    return made
+    nightly.finish(out, kind_of(day_of_month), s["year"])
+    return made["summary"]
 
 
 def main():
@@ -1335,14 +1570,24 @@ def main():
     original, out = args.policy_study.resolve(), args.output.resolve()
     if out.is_relative_to(original) or original.is_relative_to(out):
         raise SystemExit("The output needs a folder of its own, outside the policy study")
-    known = finished_study(original)
+    known = known_study(original)
     s = known["values"]
     commit, version = nightly.check_commit(read(nightly.CONFIG), s["year"]), study.data_version()
     same_origin(known, commit, version)
-    nightly.start(out, yaml.safe_load(yaml.safe_dump({
-        "commit": commit, **version, "fault_day_of_month": args.day, "day_of_the_month": role_of(args.day), "faults": [*FAULTS, OUTAGE], "checks_of_a": list(CHECKS),
-        "policy_study": {"folder": str(original), "commit": known["commit"], "content_sha256": content_hash(original)}, "values": s})), f"fault study, day {args.day}", s["year"], read(nightly.CONFIG), args.reason)
-    print(run_study(out, original, s, args.day, {"commit": commit, **version}).to_string(index=False))
+    nightly.check_seal(original, s["year"])
+    nightly.refuse_other_libraries(original)
+    nightly.refuse_incomplete(original, nightly.incomplete_tables(original, s))  # only now: this makes its tables again, with this code
+    content = content_hash(original)
+    main_day_first(s["year"], args.day, content)
+    done = nightly.start(out, nightly.plain({
+        "commit": commit, **version, "fault_day_of_month": args.day, "day_of_the_month": role_of(args.day), "faults": [*FAULTS, OUTAGE], "checks_of_a": list(A_CHECKS), "answers_of_b_and_c": [SYSTEM, *ANSWERED],
+        "policy_study": {"folder": str(original), "commit": known["commit"], "content_sha256": content}, "values": s}), kind_of(args.day), s["year"], read(nightly.CONFIG), args.reason,
+        lambda: incomplete_tables(out, original, s, args.day, {"commit": commit, **version}))
+    if done:
+        print(f"The {kind_of(args.day)} in {out} is finished. Nothing was run. Its results:")
+    else:
+        run_study(out, original, s, args.day, {"commit": commit, **version})
+    print(pd.read_csv(out / "summary.csv").to_string(index=False))
     print((out / "criteria.csv").read_text(encoding="utf-8"))
 
 
