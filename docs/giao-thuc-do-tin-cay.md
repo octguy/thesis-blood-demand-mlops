@@ -1,6 +1,6 @@
 # Giao thức: hai câu hỏi của giảng viên
 
-**BẢN NHÁP, 25/12/2026.** Giảng viên nhận xét hướng làm đúng nhưng còn thiếu hai thứ: người dùng chưa có cách đánh giá dự báo đáng tin đến đâu (quan trọng), và kỹ sư chưa có cách đánh giá MLOps có thật sự tốt hơn ở khía cạnh nào không. Người làm khóa luận đã đồng ý coi hai phần này là kết quả chính. Quy tắc dưới đây được khóa sau khi người làm khóa luận xem và đồng ý.
+**Phần I khóa ngày 25/12/2026** theo quyết định của người làm khóa luận. **Phần II còn là bản nháp.** Giảng viên nhận xét hướng làm đúng nhưng còn thiếu hai thứ: người dùng chưa có cách đánh giá dự báo đáng tin đến đâu (quan trọng), và kỹ sư chưa có cách đánh giá MLOps có thật sự tốt hơn ở khía cạnh nào không. Người làm khóa luận đã đồng ý coi hai phần này là kết quả chính. Quy tắc dưới đây được khóa sau khi người làm khóa luận xem và đồng ý.
 
 Pinball, bootstrap theo cặp (khối 14 ngày, kèm 7 và 28; 10.000 lần; hạt giống 42) và nghĩa của "rõ ràng" giữ như [giao thức 2019](giao-thuc-2019-v2.md) và [giao thức rà soát phương pháp](giao-thuc-phuong-phap.md). Chỉ dùng nhu cầu đã thật sự xảy ra.
 
@@ -12,18 +12,22 @@ Pinball, bootstrap theo cặp (khối 14 ngày, kèm 7 và 28; 10.000 lần; h�
 2. **Sai số trung bình,** là một trong ba con số chính, đứng cạnh dự báo và khoảng dự báo. Đây là MAE nguyên gốc, tính bằng túi: trung bình của |dự báo − thực tế| trên 28 ngày gần nhất đã có số thực. Không đổi thành phần trăm, điểm hay nhãn. Không đặt sai số của trung bình 7 ngày ở đây: người đọc sẽ hiểu nhầm đó là nhu cầu trung bình.
 3. **"Lịch sử nhu cầu gần nhất",** ba con số để người dùng tự đối chiếu với dự báo: trung bình 7 ngày qua, trung bình 7 ngày trước đó, và nhu cầu đúng 7 ngày trước (cùng thứ của tuần trước). Đây là số đã xảy ra, không phải dự báo. Ngày chưa có số thật thì ghi "chưa có", không điền thay.
 4. **"28 ngày qua, nhu cầu thật có nằm trong mức đã báo không?"** Một dải 28 ô, mỗi ô một ngày: trong mức, cao hơn (đỏ), thấp hơn. Dưới dải là số ngày của từng loại và lần cao hơn nhiều nhất, mỗi loại có một chấm cùng màu với ô. Hai đầu dải ghi ngày đầu và ngày cuối. 28 ngày là cửa sổ giám sát đang dùng.
-5. **Một câu kết luận,** và lý do của nó (bảng dưới). Câu này nằm ngay dưới con số dự báo. Khi trang cảnh báo thì **chỉ ô có con số dự báo** đổi nền và màu chữ, có biểu tượng cảnh báo cạnh con số và lý do ngay dưới; phần còn lại của trang giữ nguyên để không làm loãng sự chú ý. Màu không bao giờ đứng một mình: luôn có biểu tượng và chữ. Dòng cuối so với cách lấy trung bình 7 ngày bằng câu đầy đủ: "Từ đầu năm đến nay, dự báo sai ít hơn cách lấy trung bình 7 ngày: … so với … túi". Câu này chỉ tính những ngày đã có số thật và nói đúng chiều của kết quả, kể cả khi dự báo sai nhiều hơn.
+5. **Một câu kết luận,** và lý do của nó (bảng dưới). Câu này nằm ngay dưới con số dự báo. Khi trang cảnh báo thì **chỉ ô có con số dự báo** đổi nền và màu chữ, có biểu tượng cảnh báo cạnh con số và lý do ngay dưới; phần còn lại của trang giữ nguyên để không làm loãng sự chú ý. Màu không bao giờ đứng một mình: luôn có biểu tượng và chữ. Dòng cuối so với cách lấy trung bình 7 ngày bằng câu đầy đủ: "Trong 365 ngày qua, dự báo sai ít hơn cách lấy trung bình 7 ngày: … so với … túi" (chưa đủ 365 ngày thì ghi số ngày thật có). Câu này chỉ tính những ngày đã có số thật và nói đúng chiều của kết quả, kể cả khi dự báo sai nhiều hơn.
 
 **Bố cục:** ô dự báo rộng hơn hai ô bên cạnh để câu cảnh báo ít xuống dòng; chữ trong ô thẳng lề trái với các tiêu đề bên dưới, kể cả khi ô có nền; nhãn của ba con số lịch sử nằm dưới con số. Trên điện thoại, ô dự báo chiếm trọn một hàng.
 
 **Trang là bản mô phỏng đúng như khi vận hành thật,** không phải bản trình diễn: không có dòng ghi chú "dữ liệu mẫu", và mọi con số chỉ dùng những gì đã biết trước ngày dự báo.
 
+Xét từ trên xuống, dòng đầu tiên đúng là câu được hiện:
+
 | Câu kết luận | Khi nào |
 |---|---|
-| **Dùng được làm điểm bắt đầu** | 365 ngày gần nhất tốt hơn trung bình 7 ngày rõ ràng, dữ liệu đủ đến hôm nay, không có điều nào dưới đây |
-| **Cần kiểm tra thêm** | Như trên, nhưng gần đây có **nhiều ngày nhu cầu cao hơn mức đã báo** (phép so 1) |
-| **Nên dùng trung bình 7 ngày** | Trung bình 7 ngày đang tốt hơn dự báo trong khoảng thời gian chọn ở phép so 2 |
-| **Chưa có kết luận** | Dữ liệu chưa đủ đến hôm nay, hoặc 365 ngày gần nhất chưa đủ bằng chứng |
+| **Chưa có kết luận** | Thiếu số thật của hôm qua, hoặc dự báo cho ngày mai chưa có |
+| **Nên dùng trung bình 7 ngày** | Đã có đủ 365 ngày chấm được, và 365 ngày gần nhất **kém hơn trung bình 7 ngày rõ ràng** (sai số tuyệt đối, bootstrap theo cặp như trên) |
+| **Cần kiểm tra thêm** | Từ **7 trên 28** ngày gần nhất có nhu cầu cao hơn mức đã báo |
+| **Dùng được làm điểm bắt đầu** | Còn lại |
+
+Khi chưa đủ 365 ngày, câu "dùng được" dựa trên kết quả lúc chọn mô hình: tốt hơn trung bình 7 ngày rõ ràng trên từng năm 2017 và 2018. Trang luôn hiện số ngày đã chấm, để người đọc biết kết quả dựa trên bao nhiêu ngày.
 
 Câu kết luận nói về **dự báo nhu cầu**, không phải số túi cần đặt.
 
@@ -64,13 +68,13 @@ Phép so 1. Không khoảng nào báo trước được ngày mai, nên giữ **
 
 Mức 7 trên 28 chỉ có một đợt, 21–31/12/2018; gần một nửa số lần lấy mẫu không có ngày cảnh báo nào nên khoảng của nó chỉ để tham khảo. Câu cảnh báo vì vậy chỉ tả điều đã xảy ra, không nói rằng ngày mai sẽ cao hơn.
 
-**Còn phải chọn, thấy sau khi chạy:** xét 365 ngày vào đầu mỗi tháng của 2018, dự báo luôn sai ít hơn trung bình 7 ngày, nhưng ở 4 trên 12 tháng (tháng 4, 5, 7, 8) khoảng tin cậy chạm 0. Theo bảng trên, trang sẽ ghi "Chưa có kết luận" ở những tháng đó. Đề nghị: trang chỉ ghi "Chưa có kết luận" khi dữ liệu thiếu hoặc trễ, còn lại ghi "Dùng được làm điểm bắt đầu" trừ khi 365 ngày kém hơn rõ ràng. Chờ người làm khóa luận quyết định.
+**Một thay đổi sau khi đã thấy kết quả.** Bản trước đòi 365 ngày phải *tốt hơn* rõ ràng thì mới ghi "dùng được". Vào đầu mỗi tháng của 2018, dự báo luôn sai ít hơn, nhưng ở 4 trên 12 tháng (tháng 4, 5, 7, 8) khoảng tin cậy chạm 0, và trang sẽ ghi "Chưa có kết luận". Người làm khóa luận chọn, 25/12/2026: ghi "dùng được" trừ khi 365 ngày *kém hơn* rõ ràng. Báo cáo nêu rõ thay đổi này có sau khi thấy số liệu, và nó làm trang dễ nói "dùng được" hơn.
 
 **Kiểm tra trên 2019:** hai khoảng thời gian đã chọn được giữ nguyên. Năm 2019 báo sai số của những ngày có và không có nhãn "kiểm tra thêm". Không chọn lại, kể cả khi 2019 cho kết quả ngược.
 
 **Giới hạn phải ghi:** 7 phép so, không hiệu chỉnh cho việc so nhiều lần. Các ngày có cảnh báo thường liền nhau nên số đợt riêng biệt ít hơn nhiều so với số ngày. Từ kết quả 2018 đã có, nhóm đã biết trước một điều: hệ thống thua trung bình 7 ngày trong 14% số đêm khi xét 28 ngày, và ở 92% số đêm đó nó lại tốt hơn trong 28 ngày tiếp theo. "Dữ liệu trễ" là điều kiện có sẵn, không thử được trên 2017–2018.
 
-**Người dùng có hiểu trang không?** Nếu gặp được nhân viên bệnh viện thì cho xem trang và hỏi bốn câu: số nào là dự báo; khoảng này nghĩa là gì; hôm nay anh/chị có dùng con số này không, vì sao; nếu trang ghi "kiểm tra thêm" thì anh/chị làm gì. Ghi lại câu trả lời, không tính điểm. Nếu không gặp được thì báo cáo ghi là **chưa được thử với người dùng**.
+**Người dùng có hiểu trang không?** Một điều dưỡng đã xem trang và cho là đủ tốt (người làm khóa luận kể lại, 25/12/2026). Đây là nhận xét của một người, không theo bộ câu hỏi, nên báo cáo chỉ ghi đúng như vậy và **không** gọi là đã thử với người dùng.
 
 ## II. Kỹ sư: MLOps có tốt hơn không, ở khía cạnh nào?
 
@@ -103,3 +107,7 @@ Bảng xuất hiện ở ba nơi, cùng một nguồn: chương kết quả củ
 2. Hai phép so ở phần I chạy trên cấu hình đang dùng; chạy lại một lần nếu cấu hình được khuyên dùng khác đi, rồi giữ nguyên.
 3. Quy tắc phần I và II được chép vào giao thức 2019 trước khi khóa.
 4. Trang dự báo và bảng được làm song song. Không đưa lên bản đang chạy khi chưa hỏi.
+
+## Quy tắc dừng
+
+Người làm khóa luận đồng ý, 25/12/2026. Sau vòng này, phương pháp chỉ đổi vì một trong ba lý do: lỗi làm đổi một con số đã báo; một khẳng định sai; yêu cầu của giảng viên.
