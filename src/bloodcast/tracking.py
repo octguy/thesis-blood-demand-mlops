@@ -68,62 +68,180 @@ WORKFLOWS = {
 FINISHED = "attributes.status = 'FINISHED'"
 
 
-def _view_tags(label, fields, note, *, key="bloodcast", order=None, charts=(),
-               search_filter=FINISHED):
-    columns = {}
-    for field in fields.split():
-        namespace, name = field.split(".")
-        width = {"model": 160, "features": 280, "selected_columns": 280}.get(name)
-        columns[f"{namespace}.`{name}`"] = width or max(110, len(name) * 8 + 24)
+# One readable name and one colour per model, in every table and chart (tag mlflow.runColor).
+AVERAGE = "ma7"
+MODELS = {
+    "quantile_regression": ("Quantile regression", "#1f6feb"),
+    "lasso": ("Lasso", "#2e8b57"),
+    "ridge": ("Ridge", "#d97706"),
+    "elasticnet": ("ElasticNet", "#7c3aed"),
+    "hist_gbdt": ("HistGBDT", "#0891b2"),
+    "lightgbm": ("LightGBM", "#be185d"),
+    "xgboost": ("XGBoost", "#854d0e"),
+    AVERAGE: ("7-day average + past errors", "#6b7280"),  # not the plain average: it adds the quantiles of its past errors
+}
+
+
+def algorithm(kind, name=None):
+    """The model's name in the configuration, else the one that its kind stands for."""
+    return name or {"gradient_boosting": "hist_gbdt"}.get(kind, str(kind).removesuffix("_resq"))
+
+
+def in_words(n):
+    """A small count as a Vietnamese word, so that it is not taken for one of the numbers beside it."""
+    words = ("không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín", "mười")
+    return words[n] if 0 <= n < len(words) else str(n)
+
+
+def model_name(model):
+    return MODELS.get(model, (model,))[0]
+
+
+def model_tags(model):
+    """Tags that name a model and give its runs their colour."""
+    return {"algorithm": model, **({"mlflow.runColor": MODELS[model][1]} if model in MODELS else {})}
+
+
+def saved_view(key, label, fields, *, widths=None, order=None, ascending=True, sections=(), search_filter=FINISHED):
+    """The experiment tags of one saved view. `sections`: (title, charts) pairs, shown in this order; none is empty."""
+    widths = widths or {}
+    columns = {f"{space}.`{name}`": widths.get(name, 110) for space, name in (f.split(".") for f in fields.split())}
     state = {
-        "selectedColumns": list(columns),
-        "columnOrder": list(columns),
-        "columnWidths": columns,
-        "searchFilter": search_filter,
-        "runsHiddenMode": "SHOW_ALL",
+        "selectedColumns": list(columns), "columnOrder": list(columns), "columnWidths": columns,
+        "searchFilter": search_filter, "runsHiddenMode": "SHOW_ALL",
     }
     if order:
-        state.update(orderByKey=f"metrics.`{order}`", orderByAsc=True)
-    if charts:
-        sections = {}
-        cards = []
-        for i, chart in enumerate(charts):
-            group = "Daily evidence" if chart["type"] == "LINE" else label
-            if chart.get("metricKey", "").startswith("daily_shadow_"):
-                group = "Shadow evidence"
-            section = sections.setdefault(group, f"{key}-section-{len(sections)}")
-            cards.append({
-                **chart, "uuid": f"{key}-chart-{i}", "metricSectionId": section,
-                "runsCountToCompare": 20, "deleted": False, "isGenerated": False,
-            })
+        state.update(orderByKey=f"metrics.`{order}`", orderByAsc=ascending)
+    if sections:
         state.update(
             isAccordionReordered=True,
             compareRunSections=[{
-                "uuid": section, "name": group, "display": True, "isReordered": True,
-                "deleted": False, "isGenerated": False,
-            } for group, section in sections.items()],
-            compareRunCharts=cards,
+                "uuid": f"{key}-section-{i}", "name": title, "display": True, "isReordered": True,
+                "deleted": False, "isGenerated": False, "columns": min(len(charts), 3),
+            } for i, (title, charts) in enumerate(sections)],
+            compareRunCharts=[{
+                **chart, "uuid": f"{key}-chart-{i}-{j}", "metricSectionId": f"{key}-section-{i}",
+                "runsCountToCompare": 20, "deleted": False, "isGenerated": False,
+            } for i, (_, charts) in enumerate(sections) for j, chart in enumerate(charts)],
         )
     return {
         "mlflow.experimentKind": "custom_model_development",
-        "mlflow.note.content": f"{note}\n\nOpen **Views → {label}**."
-        + (" Switch to **Chart view** for the charts." if charts else ""),
         f"mlflow.sharedViewState.{key}": json.dumps(
-            {"name": label, "createdAt": 0, "state": json.dumps(state)}
-        ),
+            {"name": label, "createdAt": 0, "state": json.dumps(state)}, ensure_ascii=False),
     }
 
 
-def _bar(metric):
-    return {"type": "BAR", "metricKey": metric}
+def _view_tags(label, fields, note, *, key="bloodcast", order=None, charts=(),
+               search_filter=FINISHED):
+    names = [f.split(".")[1] for f in fields.split()]
+    wide = {"model": 160, "features": 280, "selected_columns": 280}
+    sections = {}
+    for chart in charts:
+        group = "Daily evidence" if chart["type"] == "LINE" else label
+        if chart.get("metricKey", "").startswith("daily_shadow_"):
+            group = "Shadow evidence"
+        sections.setdefault(group, []).append(chart)
+    return {
+        **saved_view(key, label, fields, widths={n: wide.get(n) or max(110, len(n) * 8 + 24) for n in names},
+                     order=order, sections=tuple(sections.items()), search_filter=search_filter),
+        "mlflow.note.content": f"{note}\n\nOpen **Views → {label}**."
+        + (" Switch to **Chart view** for the charts." if charts else ""),
+    }
 
 
-def _scatter(x, y):
+def _bar(metric, title=None):
+    return {"type": "BAR", "metricKey": metric, **({"displayName": title} if title else {})}
+
+
+def _scatter(x, y, title=None):
     return {
         "type": "SCATTER",
         "xaxis": {"key": x, "type": "METRIC"},
         "yaxis": {"key": y, "type": "METRIC"},
+        **({"displayName": title} if title else {}),
     }
+
+
+def write_compared_models(client, experiment_id, models, *, tags=None, params=None, datasets=()):
+    """One finished run per compared model, best pinball first: {model: (metrics, tags)}. A model that already has a
+    finished run with the same `tags` is left alone, so a retry after an outage adds nothing twice."""
+    from mlflow.entities import Metric, Param
+
+    tags = {k: str(v) for k, v in (tags or {}).items()}
+    same = " AND ".join([FINISHED, *(f"tags.`{k}` = '{v}'" for k, v in tags.items())])
+    there = {r.data.tags.get("algorithm") for r in client.search_runs([experiment_id], same, max_results=1000)}
+    for model, (metrics, own) in sorted(models.items(), key=lambda m: m[1][0]["pinball"]):
+        if model in there:
+            continue
+        run = client.create_run(experiment_id, run_name=model_name(model),
+                                tags={**development.tags(), **tags, **model_tags(model), **own}).info.run_id
+        now = time.time_ns() // 1_000_000
+        client.log_batch(run, metrics=[Metric(k, float(v), now, 0) for k, v in metrics.items()],
+                         params=[Param(k, str(v)) for k, v in (params or {}).items()])
+        if datasets:
+            client.log_inputs(run, list(datasets))
+        client.set_terminated(run)
+
+
+COMPARED = "So sánh mô hình"
+
+
+def starting_model_page(year, days, target, models):
+    """Experiment tags of the page on which the starting model was chosen (`publish_starting_models`)."""
+    return {
+        "mlflow.note.content": (
+            f"Chọn mô hình khởi đầu.\n\n{in_words(models).capitalize()} mô hình và mốc so sánh (trung bình 7 ngày + sai số quá khứ), "
+            f"cùng {days} ngày của năm {year}, cùng dữ liệu và cùng cách chấm.\n\n"
+            "`better_than_7day_avg` = số pinball thấp hơn mốc so sánh, càng dài càng tốt; hai cột `_low` và `_high` là hai "
+            "đầu của khoảng tin cậy. Các mô hình sát nhau, và sát nhau thì không chứng minh được mô hình nào thắng: xem "
+            "`clearly_better` trước khi nói mô hình nào hơn."),
+        "stage": "model selection", "target": target,
+        **saved_view(
+            "overview", "Overview",
+            "tags.selected tags.clearly_better metrics.better_than_7day_avg metrics.pinball metrics.mae metrics.coverage_80 metrics.mean_width",
+            widths={"better_than_7day_avg": 160}, order="pinball"),
+        **saved_view(
+            "compare", COMPARED, "tags.selected tags.clearly_better metrics.better_than_7day_avg metrics.mae metrics.coverage_80",
+            order="pinball", sections=(
+                ("Mô hình nào sai ít hơn?", (
+                    _bar("better_than_7day_avg", "Tốt hơn trung bình 7 ngày + sai số quá khứ (pinball)"), _bar("mae", "Sai số trung bình, MAE (túi)"))),
+                ("Khoảng dự báo có đáng tin không?", (
+                    _bar("coverage_80", "Tỷ lệ ngày nằm trong khoảng"),
+                    _scatter("mean_width", "coverage_80", "Độ rộng (túi) và độ phủ"))),
+            )),
+    }
+
+
+def publish_starting_models(client, name, scores, *, starting, year, days, target="platelet_total", datasets=()):
+    """The page that compares the models from which the starting one was chosen. Returns the experiment id.
+
+    `scores`: {model: metrics} with the names of MODELS, the yardstick AVERAGE included. Every model has pinball, mae,
+    coverage_80 and mean_width; every model but the yardstick also has better_than_7day_avg and the two ends of its
+    interval, better_than_7day_avg_low and better_than_7day_avg_high (vs_ma7_gain, _low and _high of the trials of
+    tools/run_thesis_study.py). Nothing is computed here but the word in `clearly_better`.
+    The nightly system never calls this. tools/organize_mlflow.py can: from bloodcast.tracking import publish_starting_models.
+    An experiment that exists keeps its other tags, and a model that is already there is not written again.
+    """
+    gain = "better_than_7day_avg"
+    needed = {"pinball", "mae", "coverage_80", "mean_width"}
+    if AVERAGE not in scores or starting not in scores:
+        raise ValueError(f"scores must hold the yardstick {AVERAGE!r} and the starting model {starting!r}")
+    for model, found in scores.items():
+        wanted = needed if model == AVERAGE else needed | {gain, f"{gain}_low", f"{gain}_high"}
+        if model not in MODELS or set(found) != wanted or not all(math.isfinite(v) for v in found.values()):
+            raise ValueError(f"{model}: expected a known model with exactly {sorted(wanted)}, all finite")
+    page = starting_model_page(year, days, target, len(scores) - 1)
+    existing = client.get_experiment_by_name(name)
+    experiment_id = existing.experiment_id if existing else client.create_experiment(name)
+    for key, value in page.items():
+        client.set_experiment_tag(experiment_id, key, value)
+    write_compared_models(client, experiment_id, {
+        model: (found, {
+            "clearly_better": "baseline" if model == AVERAGE else "yes" if found[f"{gain}_low"] > 0 else "not proven",
+            "selected": "baseline" if model == AVERAGE else "starting model" if model == starting else "in the pool",
+        }) for model, found in scores.items()
+    }, tags={"stage": "model selection", "year": year}, params={"evaluated_days": days}, datasets=datasets)
+    return experiment_id
 
 
 def _line(metric, *additional, title=None):
@@ -204,8 +322,8 @@ def training_view_tags(label):
         label,
         "params.as_of params.model_kind params.selected_columns params.reason tags.model_version "
         "tags.operational_status tags.shadow_decision tags.shadow_start tags.shadow_end tags.shadow_decision_date tags.outcome_as_of metrics.backtest_pinball metrics.gate_champion_pinball "
-        "metrics.shadow_days metrics.shadow_pinball metrics.shadow_champion_pinball metrics.replay_champion_days "
-        "metrics.replay_champion_pinball metrics.replay_champion_mae metrics.replay_champion_coverage",
+        "metrics.shadow_days metrics.shadow_pinball metrics.shadow_champion_pinball metrics.live_days "
+        "metrics.live_pinball metrics.live_mae metrics.live_coverage_80",
         "Public 2018 replay. Open the training runs for feature sets, validation evidence and "
         "model artifacts. Use the Model Registry for version lineage and promotion outcomes.",
         charts=(
@@ -528,7 +646,7 @@ def log_dataset(frame, *, name, context, source=ZENODO_SOURCE):
     """Native MLflow dataset input (name, digest, source, context) on the active run. PUBLIC data only.
 
     The digest is the SHA-256 of the table as CSV, so two runs on the same table show the same digest.
-    Callers must not call this for hospital data.
+    Callers must not call this for hospital data. The nightly system names its data in ops/records.py instead.
     """
     import mlflow
 
