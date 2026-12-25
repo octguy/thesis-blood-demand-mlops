@@ -2,6 +2,7 @@
 
 import copy
 import hashlib
+import itertools
 import json
 import os
 import subprocess
@@ -347,13 +348,28 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     assert (metrics.loc[list("ABC"), "evening_seconds"] > metrics.loc[list("ABC"), "night_seconds"]).all()
     assert results["comparisons"][["policy", "against"]].values.tolist() == [["C", "A"], ["B", "A"], ["C", "B"]]
     assert {"gain_low", "gain_low_block2", "gain_low_block4"} <= set(results["comparisons"])
-    assert {p.name for p in out.glob("*.csv")} == {f"{n}.csv" for n in ("daily_scores", "metrics", "monthly", "events", "comparisons", "after_switches", "differences", "replay_events")}
+    assert {p.name for p in out.glob("*.csv")} == {f"{n}.csv" for n in ("daily_scores", "metrics", "monthly", "events", "comparisons", "after_switches", "differences", "replay_events", "recommendation", "interval_adjustment")}
     daily = results["daily_scores"].set_index(["policy", "date"])
     assert daily.loc[("A", day(15)), "y_true"] == 150 + 6 * 14 and np.isnan(daily.loc[("C", day(3)), "pinball"])
     after, gain = results["after_switches"], results["comparisons"].set_index(["policy", "against"])["gain"]
     assert len(after) == metrics.loc["C", "switches"] and after["full_period"].all() and after["still_better"].notna().all()
     assert gain["C", "A"] == pytest.approx(metrics.loc["A", "pinball"] - metrics.loc["C", "pinball"]) and gain["C", "A"] > 0
     assert 1 <= metrics.loc["C", "alerts"] <= metrics.loc["C", "alert_days"] and set(metrics.loc[list("ABC"), "abandoned_versions"]) == {0}
+
+    # The forecasts of A with the interval step of B (protocol, change 45): no fourth policy, and only the interval is another.
+    adjusted, name = results["interval_adjustment"].set_index("against"), "A, with the interval step of B"
+    assert adjusted.index.tolist() == ["A", "B"] and set(adjusted["policy"]) == {name} and name not in {*results["metrics"]["policy"], *results["comparisons"]["policy"]}
+    assert (adjusted["check_on_B"] <= s["agreement_tolerance"]).all() and (adjusted["mae"] == metrics.loc["A", "mae"]).all() and (adjusted["days"] == 15).all()
+    assert {"pinball", "coverage_80", "mean_width", "days_above", "gain_low_block2", "gain_low_block4", "verdict"} <= set(adjusted)
+    for reference in "AB":
+        assert adjusted.loc[reference, "gain"] == pytest.approx(metrics.loc[reference, "pinball"] - adjusted.loc[reference, "pinball"])
+    assert (adjusted["mean_width"] != metrics.loc["A", "mean_width"]).all()
+    loops, gaps = {p: tool.loop_results(out / "runs" / p / "ops.yaml") for p in "ABC"}, [day(3)]
+    losses = {p: study.daily_loss(tool.views(loops[p][0].assign(y_true=daily.loc[p, "y_true"]), s["quantiles"])["served"], s["quantiles"]) for p in "AB"}
+    other = {**loops, "B": (loops["B"][0].assign(served_upper=lambda t: t["served_upper"] + 1e-6), loops["B"][1])}
+    with pytest.raises(SystemExit, match="does not give the interval that policy B served"):
+        tool.interval_adjustment(out, s, other, losses, gaps)
+    assert len(results["recommendation"]) == 1
 
     switch = {"event": "switch", "date": day(14), "candidate": "last", "active": "weekly"}
     pool = {m: study.read_forecasts(out / "forecasts" / f"{m}.csv") for m in s["specs"]}
@@ -391,6 +407,26 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     with pytest.raises(SystemExit, match=f"First: policy B, {day(1).date()}, raw_upper"):
         tool.run_study(out, s)
     assert not (out / "metrics.csv").exists()
+
+
+def test_the_recommendation_is_the_first_row_of_the_rule_that_is_true():
+    """All 27 ways in which the three comparisons can end (protocol, change 46)."""
+    better, worse, same = "clearly better", "clearly worse", "not told apart"
+    s = {"policies": {"A": "once", "B": "scheduled", "C": "pool"}}
+    rows, applied = {}, {1: 0, 2: 0, 3: 0, 4: 0}
+    for ca, ba, cb in itertools.product((better, worse, same), repeat=3):
+        t = pd.DataFrame({"policy": ["C", "B", "C"], "against": ["A", "A", "B"], "verdict": [ca, ba, cb]})
+        r, = tool.recommendation(t, s).to_dict("records")
+        expected = 1 if (ca, cb) == (better, better) else 2 if ba == better else 3 if ca == better else 4
+        assert r["row"] == expected, (ca, ba, cb)
+        assert r["worse_than_A"] == {(False, False): "không", (True, False): "B kém hơn A", (False, True): "C kém hơn A", (True, True): "B kém hơn A; C kém hơn A"}[ba == worse, ca == worse]
+        assert (r["C_against_A"], r["B_against_A"], r["C_against_B"]) == (ca, ba, cb)
+        rows[expected], applied[expected] = r["recommendation"], applied[expected] + 1
+    assert applied == {1: 3, 2: 8, 3: 4, 4: 12} and sum(applied.values()) == 27
+    assert rows == {1: "C", 2: "B, vì phần thêm của C chưa cho thấy giá trị", 3: "C tốt hơn A nhưng chưa rõ nhờ phần nào; không khuyên riêng B hay C, cần thêm dữ liệu",
+                    4: "Giữ dự báo của A. Không có lý do về độ chính xác để dùng B hay C"}
+    with pytest.raises(ValueError, match="Not a verdict"):
+        tool.recommendation(t.assign(verdict="better"), s)
 
 
 # --- the calendar, an invalid refit and the ledger --------------------------------------------------------------------

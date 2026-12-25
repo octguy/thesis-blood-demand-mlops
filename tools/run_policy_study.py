@@ -12,6 +12,9 @@
 3. Model in use, alerts, decisions, confirmations and quantiles must agree on every day. If not: no score is written, the first
    differing day is named and the exit status is 1.
 4. Only then are the scores written, next to the average of the last seven days.
+5. interval_adjustment.csv explains the difference between A and B: the forecasts of A with the interval step of B, no model
+   fitted again (protocol, change 45). It is no fourth policy, so the other tables do not have it. recommendation.csv applies
+   the rule of change 46 to comparisons.csv and names the row that applied.
 
 The days of the year are in the configuration. The data is held against them before a run, and the results after it.
 Public Zenodo data only, from committed code only. 2019 also needs the git tag that locks the protocol, and each of its
@@ -193,6 +196,8 @@ def write_config(home: Path, name: str, s: dict) -> Path:
 
 # --- 1. the nightly loop --------------------------------------------------------------------------------------------
 AVERAGE = "average of 7 days"  # shown beside the policies
+BETTER, WORSE, NOT_TOLD_APART = "clearly better", "clearly worse", "not told apart"  # protocol, section 3: by the whole interval
+INTERVAL_OF = "with the interval step of"
 PERSON = "policy-study"  # the name under which this script confirms
 EVENINGS = "evenings.csv"  # one line per attempt of a night: day, whether it finished, seconds
 
@@ -421,6 +426,14 @@ def unusual_nights(s: dict, frame: pd.DataFrame, missing) -> dict[pd.Timestamp, 
     return asked
 
 
+def settings(s: dict, kind: str) -> policy.Settings:
+    """The numbers of one kind of policy, as the replay takes them."""
+    return policy.Settings(
+        alert_level=s["alert_level"] if kind == "pool" else None, shadow_days=s["shadow_days"], margin_percent=s["margin_percent"], gate="better",
+        recheck_days=s["recheck_days"], monitor_days=s["miss_window_days"], compare_days=s["comparison_days"],
+        calibration_days=None if kind == "once" else s["calibration_days"], calibration_gamma=s["calibration_gamma"])
+
+
 def independent(out: Path, s: dict) -> tuple[dict, pd.DataFrame, pd.DatetimeIndex, dict, dict]:
     """Policy -> its replay (daily table, events), the seven-day average, the days without real demand, the nights that
     need a confirmation, and every model's forecasts on the shared refit calendar."""
@@ -435,14 +448,8 @@ def independent(out: Path, s: dict) -> tuple[dict, pd.DataFrame, pd.DatetimeInde
     demand, gaps = frame["y"].loc[begins:ends], missing[missing >= begins]
     if s["year"] == s["chosen_on_year"]:
         reconcile(calendar, fixed, s)
-    made = {}
-    for name, kind in s["policies"].items():
-        pool = {start: fixed} if kind == "once" else calendar
-        settings = policy.Settings(
-            alert_level=s["alert_level"] if kind == "pool" else None, shadow_days=s["shadow_days"], margin_percent=s["margin_percent"], gate="better",
-            recheck_days=s["recheck_days"], monitor_days=s["miss_window_days"], compare_days=s["comparison_days"],
-            calibration_days=None if kind == "once" else s["calibration_days"], calibration_gamma=s["calibration_gamma"])
-        made[name] = policy.replay({m: f[q] for m, f in pool.items()}, demand, start, settings, s["start"], unscored=gaps)
+    made = {name: policy.replay({m: f[q] for m, f in ({start: fixed} if kind == "once" else calendar).items()}, demand, start, settings(s, kind), s["start"], unscored=gaps)
+            for name, kind in s["policies"].items()}
     return made, average.assign(y_true=frame["y"].reindex(average.index)), gaps, unusual_nights(s, frame, missing), calendar
 
 
@@ -580,6 +587,53 @@ def after_switches(events: list[dict], s: dict, calendar: dict, gaps) -> pd.Data
     return pd.DataFrame(rows, columns=["date", "old_model", "new_model", "days", "full_period", *(f"{view}{c}" for view in ("", "raw_") for c in ("old_pinball", "new_pinball", "still_better"))])
 
 
+def policies_of(s: dict) -> tuple[str, str, str]:
+    """The names of A, B and C."""
+    return tuple(next(name for name, kind in s["policies"].items() if kind == wanted) for wanted in ("once", "scheduled", "pool"))
+
+
+def comparison(losses: dict, name: str, reference: str, s: dict) -> dict:
+    c = study.compare(losses[reference], losses[name], s["bootstrap"])  # positive: `name` has the lower pinball
+    verdict = BETTER if c["gain_low"] > 0 else WORSE if c["gain_high"] < 0 else NOT_TOLD_APART
+    return {"policy": name, "against": reference, "block_days": s["bootstrap"]["block_days"], **c, "verdict": verdict}
+
+
+def interval_adjustment(out: Path, s: dict, loops: dict, losses: dict, gaps) -> pd.DataFrame:
+    """Protocol, change 45: the stored forecasts of A with the interval step of B, as `policy.replay` makes it from the
+    warm-up on. The same path must first give the interval that B served from the forecasts of the model B uses."""
+    (a, b, _), q, start = policies_of(s), s["quantiles"], s["starting_model"]
+
+    def adjusted(name: str) -> pd.DataFrame:
+        f = study.read_forecasts(out / "forecasts" / f"{name}.csv")
+        return policy.replay({start: f[q]}, f["y_true"], start, settings(s, "scheduled"), s["start"], unscored=gaps)[0]
+
+    issued = loops[b][0]
+    apart = (adjusted(start)[policy.SERVED] - issued[policy.SERVED]).abs().max(axis=None, skipna=False)
+    if not apart <= s["agreement_tolerance"]:
+        raise SystemExit(f"The interval step does not give the interval that policy {b} served (largest difference {apart}), so it says nothing about {a}")
+    name, table = f"{a}, {INTERVAL_OF} {b}", adjusted(f"{start}-once").assign(y_true=loops[a][0]["y_true"])
+    shown = views(table, q)["served"]
+    found = {**losses, name: study.daily_loss(shown, q)}
+    return pd.DataFrame([{**comparison(found, name, reference, s), **study.score(shown, q), f"check_on_{b}": apart} for reference in (a, b)])
+
+
+def recommendation(compared: pd.DataFrame, s: dict) -> pd.DataFrame:
+    """Protocol, change 46: the first of its four rows that is true, in its words. About the forecasts only; what the fault
+    study says about operations is in controls.csv there."""
+    said, (a, b, c) = compared.set_index(["policy", "against"])["verdict"], policies_of(s)
+    if unknown := set(said) - {BETTER, WORSE, NOT_TOLD_APART}:
+        raise ValueError(f"Not a verdict: {unknown}")
+    better = {pair: said[pair] == BETTER for pair in ((c, a), (c, b), (b, a))}
+    rows = ((f"{c} tốt hơn {a}, và {c} tốt hơn {b}", better[c, a] and better[c, b], c),
+            (f"{b} tốt hơn {a}", better[b, a], f"{b}, vì phần thêm của {c} chưa cho thấy giá trị"),
+            (f"{c} tốt hơn {a}", better[c, a], f"{c} tốt hơn {a} nhưng chưa rõ nhờ phần nào; không khuyên riêng {b} hay {c}, cần thêm dữ liệu"),
+            ("Còn lại", True, f"Giữ dự báo của {a}. Không có lý do về độ chính xác để dùng {b} hay {c}"))
+    n, (condition, _, advice) = next((n, row) for n, row in enumerate(rows, 1) if row[1])
+    worse = "; ".join(f"{name} kém hơn {a}" for name in (b, c) if said[name, a] == WORSE)
+    return pd.DataFrame([{"row": n, "condition": condition, "recommendation": advice, f"worse_than_{a}": worse or "không",
+                          **{f"{name}_against_{reference}": said[name, reference] for name, reference in ((c, a), (b, a), (c, b))}}])
+
+
 def write_results(out: Path, s: dict, loops: dict, replays: dict, average: pd.DataFrame, gaps, calendar: dict) -> dict:
     q, daily, metrics, monthly, losses, logs = s["quantiles"], [], [], [], {}, []
     shown = average[q].set_axis(policy.RAW, axis=1).join(average[q].set_axis(policy.SERVED, axis=1))
@@ -605,13 +659,10 @@ def write_results(out: Path, s: dict, loops: dict, replays: dict, average: pd.Da
                                   covered=table["y_true"].between(table["served_lower"], table["served_upper"]).where(table["y_true"].notna()),
                                   above=(table["y_true"] > table["served_upper"]).where(table["y_true"].notna())))
         monthly += [{"policy": name, "month": str(m), **study.score(part, q)} for m, part in view["served"].groupby(view["served"].index.to_period("M"))]
-    compared = []
-    for name, reference in s["comparisons"]:
-        c = study.compare(losses[reference], losses[name], s["bootstrap"])  # positive: `policy` has the lower pinball
-        verdict = "clearly better" if c["gain_low"] > 0 else "clearly worse" if c["gain_high"] < 0 else "not told apart"
-        compared.append({"policy": name, "against": reference, "block_days": s["bootstrap"]["block_days"], **c, "verdict": verdict})
+    compared = pd.DataFrame([comparison(losses, name, reference, s) for name, reference in s["comparisons"]])
     results = {"daily_scores": pd.concat(daily).reset_index().set_index("policy").reset_index(), "metrics": pd.DataFrame(metrics), "monthly": pd.DataFrame(monthly),
-               "events": pd.concat(logs), "comparisons": pd.DataFrame(compared),
+               "events": pd.concat(logs), "comparisons": compared, "recommendation": recommendation(compared, s),
+               "interval_adjustment": interval_adjustment(out, s, loops, losses, gaps),
                # What the replay decided, for the fault study to hold the stores against (`nights_log` there).
                "replay_events": pd.DataFrame([{"policy": name, "date": e["date"].date(), "event": e["event"], "candidate": e.get("candidate")} for name, (_, events) in replays.items() for e in events],
                                              columns=["policy", "date", "event", "candidate"]),
@@ -823,7 +874,8 @@ def main():
         print(f"The {KIND} in {out} is finished. Nothing was run. Its results:")
     else:
         run_study(out, s)
-    print(pd.read_csv(out / "comparisons.csv").to_string(index=False))
+    for name in ("comparisons", "recommendation"):
+        print(pd.read_csv(out / f"{name}.csv").to_string(index=False))
 
 
 if __name__ == "__main__":
