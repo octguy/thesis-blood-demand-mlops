@@ -191,3 +191,7 @@ Một tiêu chí "đạt" bị trượt trong diễn tập 2018 thì sửa code 
     - Cảnh báo đếm số ngày **vượt cận trên**, không phải số ngày nằm ngoài khoảng.
     - Bảng ở điểm 46 là quy tắc về **bằng chứng**. Nó không cân lợi ích với chi phí; chi phí được báo bên cạnh.
     - Mốc trung bình 7 ngày ở mục 1 có cộng trung vị sai số quá khứ. Bảng phải gọi tên khác với trung bình 7 ngày thuần túy ở điểm 49.
+
+**25/12/2026, theo góp ý của giảng viên và quyết định của người làm khóa luận, trước khi chạy năm 2019.**
+
+55. **Câu kết luận của điểm 49 chỉ nêu kết quả, không khuyên dùng một con số khác.** Tốt hơn rõ ràng thì "có thể tham khảo"; kém hơn rõ ràng thì "kém hơn trung bình 7 ngày"; còn lại vẫn là "chưa đủ bằng chứng". Các câu cũ trong điểm 49 bị thay. Lý do: phép so trên 2017 và 2018 cho thấy chuyển sang trung bình 7 ngày sau một tuần, một tháng hay ba tháng kém thì sai nhiều hơn ([giao thức độ tin cậy](giao-thuc-do-tin-cay.md), phần I). Cách tính không đổi.

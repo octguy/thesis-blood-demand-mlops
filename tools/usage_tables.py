@@ -28,7 +28,7 @@ NOT_ADJUSTED = "the median, not adjusted"
 BETTER, WORSE, NOT_TOLD_APART = "clearly better", "clearly worse", "not told apart"  # protocol, section 3: by the whole interval
 NO_DIFFERENCE = "không có khác biệt nào xảy ra"  # change 54: the same forecast on every day, so there was nothing to compare
 VERDICTS = (BETTER, WORSE, NOT_TOLD_APART, NO_DIFFERENCE)
-ADVICE = {BETTER: "dùng được làm điểm bắt đầu", WORSE: "nên dùng trung bình 7 ngày"}  # change 49, by the daily error alone
+ADVICE = {BETTER: "có thể tham khảo", WORSE: "kém hơn trung bình 7 ngày"}  # change 49, by the daily error alone
 NO_ADVICE = "chưa đủ bằng chứng"
 
 

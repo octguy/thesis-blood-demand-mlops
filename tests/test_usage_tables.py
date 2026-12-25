@@ -76,7 +76,7 @@ def test_the_two_results_of_the_hospital_user():
     assert a["mae_gain"] == pytest.approx(a["reference_mae"] - a["mae"]) and a["mae_gain_low"] > 0 and a["mae_gain_pct"] == pytest.approx(100 * a["mae_gain"] / a["reference_mae"])
     # 0.9 a "túi" for each one that the bound was too low, 0.1 for each that it was too high
     assert a["upper_pinball"] == pytest.approx((0.9 * (2 + 5) + 0.1 * 30 + 116 * 0.1 * 10) / 120)
-    assert table["conclusion"].tolist() == ["dùng được làm điểm bắt đầu", "nên dùng trung bình 7 ngày", "dùng được làm điểm bắt đầu"] and set(table["unit"]) == {"túi"}
+    assert table["conclusion"].tolist() == ["có thể tham khảo", "kém hơn trung bình 7 ngày", "có thể tham khảo"] and set(table["unit"]) == {"túi"}
     y = pd.Series(100 + np.random.default_rng(0).normal(0, 5, 120), DAYS)
     unsure = usage.hospital({"A": shown(100.5, y=y)}, pd.Series(99.5, DAYS), shown(100, y=y), S)
     assert unsure["conclusion"].tolist() == ["chưa đủ bằng chứng"]
