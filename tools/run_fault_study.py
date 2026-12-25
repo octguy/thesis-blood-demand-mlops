@@ -47,7 +47,8 @@ hashed before and after. Public Zenodo data only, from committed code only; 2019
    summary.csv (per policy, check and fault: a mean recovery time is only over the cases that recovered, so it stands
    beside the wrong and missing days and the total deviation of every injection), verdicts.csv (B and C against the weekly
    check of A, by the rule of protocol change 33), controls.csv (which controls that recommends, and whether it still holds
-   in the secondary scenarios: change 46) and script_time.csv (what the script of A takes in the year without faults).
+   in the secondary scenarios: change 46), real_gaps.csv (a day the source really lacks, by when B and C are answered: change
+   52; no injected fault, so it is in no other table) and script_time.csv (what the script of A takes in the year without faults).
 6. Evidence for the table "Tiêu chí đạt" of the protocol: faults.csv (one row per injected fault, with the main check of
    A), outages.csv (the whole store after each killed night against the moment before it, and after catching up against the
    clean run, with its hash at each moment), false_stops.csv, nights.csv (last training day of every model of every night,
@@ -909,7 +910,7 @@ def answered_late(main: dict, check: str, s: dict) -> dict:
     if not row["blocked"] or row["detected_on"] != row["fault_day"] or row["corrected_on"] != row["detected_on"]:
         raise RuntimeError(f"{row['policy']}, {row['fault']}, {row['fault_day']}: only a night that stopped before its forecast and was answered at once can be derived")
     day, end = pd.Timestamp(row["fault_day"]), pd.Timestamp(s["end"])
-    acts = next(d for d in pd.date_range(day + ONE_DAY, day + WEEK) if ANSWERED[check](d))
+    acts = first_check(check, day)
     if acts >= end:
         raise RuntimeError(f"Nobody could answer the stop of {day.date()} before the last evening of the year")
     same_again = row["memory_clean_again_on"] and max(pd.Timestamp(row["memory_clean_again_on"]), acts + ONE_DAY)
@@ -1130,6 +1131,31 @@ def false_stops(original: Path, s: dict) -> pd.DataFrame:
             d = json.loads(r["details"])
             rows.append({"policy": name, "night": r["date"], **{k: d[k] for k in ("day", "value", "level", "ratio")}, "why": "real gap" if d["value"] is None else "real 0" if d["value"] == 0 else "high demand"})
     return pd.DataFrame(rows, columns=["policy", "night", "day", "value", "level", "ratio", "why"])
+
+
+REAL_GAP = "ngày thật bị thiếu"
+
+
+def first_check(check: str, evening: pd.Timestamp) -> pd.Timestamp:
+    """The first morning after `evening` on which the person of `check` acts."""
+    return next(d for d in pd.date_range(evening + ONE_DAY, evening + WEEK) if ANSWERED[check](d))
+
+
+def real_gaps(stops: pd.DataFrame, s: dict) -> pd.DataFrame:
+    """Protocol, change 52: the stops of B and C on days that the source really lacks, by when the person answers. In the main
+    run that is the same evening, so no forecast is missing. Answered late, the system stays stopped, so there is none for
+    every day from the night that stopped to the day of the answer; then the nights run again and catch up. A year
+    without such a day has rows of 0. This is counted apart: no injected fault, and no other table has it."""
+    rows, end = [], pd.Timestamp(s["end"])
+    for name in (n for n, kind in s["policies"].items() if kind != "once"):
+        mine = stops[(stops["policy"] == name) & (stops["why"] == "real gap")]
+        nights = sorted(set(pd.to_datetime(mine["night"])))
+        for check in (SYSTEM, *ANSWERED):
+            late = {} if check == SYSTEM else {night: min(first_check(check, night - ONE_DAY), end) for night in nights}
+            missing = sorted({d for night, acts in late.items() for d in pd.date_range(night, acts)})
+            rows.append({"policy": name, "fault": REAL_GAP, "scenario": scenario_of(check), "check": check, "days": len(mine), "stops": len(nights),
+                         "missing_days": len(missing), "missing_dates": "; ".join(str(d.date()) for d in missing) or None})
+    return pd.DataFrame(rows)
 
 
 def nights_log(original: Path, s: dict, commit: str) -> pd.DataFrame:
@@ -1362,13 +1388,14 @@ def evidence(out: Path, original: Path, s: dict, feed: Feed, commit: str, days: 
     again = pd.DataFrame([restored(out / "work", original, s, commit, name, night) for name in s["policies"]])
     made = {"faults": main.loc[main["fault"] != OUTAGE, faults], "outages": main.loc[main["fault"] == OUTAGE, outages],
             "false_stops": false_stops(original, s), "nights": nights_log(original, s, commit), "restored": again, "verdicts": verdicts(cases, s, feed, days[0].day), "controls": controls(cases, s, feed, days[0].day)}
+    made["real_gaps"] = real_gaps(made["false_stops"], s)
     script = out / "script_time.csv"
     made["criteria"] = criteria(s, feed, days, cases, made["false_stops"], made["nights"], again, original, pd.read_csv(script).iloc[0].to_dict() if script.exists() else None)
     for name, table in made.items():
         write(out / f"{name}.csv", table.assign(day_of_the_month=role).to_csv(index=False))
 
 
-TABLES = ("cases", "wrong_days", "summary", "script_time", "faults", "outages", "false_stops", "nights", "restored", "verdicts", "controls", "criteria")
+TABLES = ("cases", "wrong_days", "summary", "script_time", "faults", "outages", "false_stops", "nights", "restored", "verdicts", "controls", "criteria", "real_gaps")
 FOR_ALL = ("Hai cách tính cho cùng kết quả", "Không dùng số liệu tương lai", "Dự báo đúng trở lại sau khi sửa", "Chịu được ngắt giữa chừng", "Tái lập được", "Thời gian khôi phục, thao tác thủ công, chi phí")
 FOR_CHECKED = ("Chặn thiếu ngày, trùng ngày, số âm (B, C)", "Chặn số 0 thay cho ô trống (B, C)", "Chặn gõ thừa một số 0 (B, C)", "Báo nhầm (B, C)")
 
@@ -1388,6 +1415,7 @@ def incomplete_tables(out: Path, original: Path, s: dict, feed: Feed, days: list
     situations = pd.DataFrame(SITUATIONS, columns=["scenario", "check", f"check_of_{a}"])
     goals = [*itertools.product(FOR_ALL, s["policies"]), *itertools.product(FOR_CHECKED, checked), *(("Độ chính xác", name) for name, _ in s["comparisons"]), ("Cả bảng", "all")]
     return nightly.rows_lacking(found, {
+        "real_gaps": real_gaps(false_stops(original, s), s)[["policy", "check", "days", "missing_days"]],
         "cases": wanted, "summary": made[["policy", "check", "fault"]].drop_duplicates(), "wrong_days": cases.loc[cases.index.repeat(bad.astype(int)), [*keys, "check"]],
         "faults": main.loc[main["fault"] != OUTAGE, keys], "outages": main.loc[main["fault"] == OUTAGE, ["policy", "fault_day"]], "verdicts": expected(policy=checked, fault=[*all_faults, "total"]),
         "controls": expected(policy=checked, fault=all_faults).merge(situations, how="cross"), "nights": expected(policy=s["policies"], date=pd.date_range(s["start"], s["end"])),

@@ -36,19 +36,19 @@ IDENTITY = {"commit": _git_head(), "data_dvc_md5": "m", "data_dvc_folder_md5": "
 STOPPED_AT_ONCE = {tool.MISSING: "a day without a number", tool.TWICE: "a row for a day to come", tool.NEGATIVE: "validation: non_negative", tool.TEN_TIMES: "check of the newest value", tool.ZERO: "check of the newest value"}
 
 
-def world(tmp):
+def world(tmp, gap=GAP):
     rng, days = np.random.default_rng(4), pd.date_range(FIRST, day(NIGHTS - 1))
     weekly = np.array([0, 25, 5, 30, 10, 20, -10])
     y = pd.Series([60.0 + weekly[d.day_of_week] + max(d - START, pd.Timedelta(0)).days * 6 for d in days], days) + np.round(rng.normal(0, 2, len(days)))
     y.loc[day(10)] = 0  # real: every run has to confirm it
-    write(tmp / "data.csv", y, missing=[GAP])  # real too: every run has to be told that nothing is known
+    write(tmp / "data.csv", y, missing=[gap])  # real too: every run has to be told that nothing is known
     raw = pd.read_csv(tmp / "data.csv")
     raw["D1"], raw["D2"] = 10 * (raw["D2"] > 0), raw["D2"] - 10 * (raw["D2"] > 0)  # both parts of the demand are used
     raw.to_csv(tmp / "data.csv", index=False)
     (tmp / "holidays.yaml").write_text("holidays: []\n")
     return {
         "year": 2018, "chosen_on_year": 2019, "start": str(START.date()), "end": str(days[-1].date()), "source_rows": len(days) - 1,
-        "calendar": {"forecast_days": NIGHTS, "missing_dates": [str(GAP.date())], "scored_days": NIGHTS - 1, "real_rows": len(days) - 1, "months": 1}, "warm_up_days": 20, "starting_model": "average", "cadence_days": 6,
+        "calendar": {"forecast_days": NIGHTS, "missing_dates": [str(gap.date())], "scored_days": NIGHTS - 1, "real_rows": len(days) - 1, "months": 1}, "warm_up_days": 20, "starting_model": "average", "cadence_days": 6,
         "alert_level": 2, "extreme_value_ratio": 3, "miss_window_days": 4, "comparison_days": 5, "recheck_days": 5, "shadow_days": 3, "margin_percent": 1,
         "calibration_days": 12, "calibration_gamma": 0.0, "policies": {"A": "once", "B": "scheduled", "C": "pool"}, "comparisons": [["C", "A"], ["B", "A"], ["C", "B"]],
         "agreement_tolerance": 1e-8, "fill_from_days_before": 7, "still_better_days": 5,
@@ -193,7 +193,7 @@ def answered_for_real(config, s, feed, clean, kept, fault, broken_day, acts):
 # --- the run as a whole -----------------------------------------------------------------------------------------------
 def test_the_finished_study_is_untouched_and_the_copies_are_gone(ran):
     assert digest(ran["study"]) == ran["before"]
-    assert sorted(p.name for p in ran["out"].iterdir()) == sorted(["cases", nightly.SEAL, *(f"{n}.csv" for n in ("cases", "controls", "criteria", "false_stops", "faults", "nights", "outages", "restored", "script_time", "summary", "verdicts", "wrong_days"))])
+    assert sorted(p.name for p in ran["out"].iterdir()) == sorted(["cases", nightly.SEAL, *(f"{n}.csv" for n in ("cases", "controls", "criteria", "false_stops", "faults", "nights", "outages", "real_gaps", "restored", "script_time", "summary", "verdicts", "wrong_days"))])
 
 
 def test_tables_edited_after_the_end_are_refused(ran, tmp_path):
@@ -306,6 +306,80 @@ def test_the_real_loop_of_c_gives_what_is_derived_for_a_late_answer(ran, tmp_pat
     assert [(d["date"], d["status"]) for d in derived["days"]] == [(d["date"], d["status"]) for d in days]
     assert derived["row"]["memory_clean_again_on"] == str(same_again.date()) and len(late) == 3 and max(late.values()) <= 1e-8
     assert made & {"comparison", "proposal", "promote", "reject", "train"}, made  # it caught up through a decision of C
+
+
+def stops_on(*gaps, end="2021-12-31"):
+    found = pd.DataFrame([{"policy": name, "night": str((pd.Timestamp(d) + tool.ONE_DAY).date()), "day": d, "why": why} for name in "BC" for d, why in gaps], columns=["policy", "night", "day", "why"])
+    return tool.real_gaps(found, {"policies": {"A": "once", "B": "scheduled", "C": "pool"}, "end": end}).set_index(["policy", "check"])
+
+
+def test_a_day_the_source_lacks_is_counted_apart_by_when_it_is_answered():
+    """Protocol, change 52: a Friday without a number, in a made-up year."""
+    t = stops_on(("2021-07-02", "real gap"), ("2021-08-06", "real 0"))
+    assert set(t["fault"]) == {tool.REAL_GAP} and (t["days"] == 1).all() and sorted(set(t.index.get_level_values("policy"))) == ["B", "C"]
+    for name in "BC":
+        assert t.loc[(name, tool.SYSTEM), ["missing_days", "scenario"]].tolist() == [0, tool.MAIN_RUN] and pd.isna(t.loc[(name, tool.SYSTEM), "missing_dates"])
+        assert t.loc[(name, tool.NEXT_MORNING), ["missing_days", "missing_dates", "scenario"]].tolist() == [1, "2021-07-03", tool.SECONDARY]
+        assert t.loc[(name, tool.NEXT_MONDAY), ["missing_days", "missing_dates"]].tolist() == [3, "2021-07-03; 2021-07-04; 2021-07-05"]
+
+
+def test_a_year_that_lacks_no_day_has_rows_of_0_and_no_day_is_counted_twice():
+    t = stops_on(("2021-08-06", "high demand"))
+    assert len(t) == 6 and (t[["days", "stops", "missing_days"]] == 0).all(axis=None) and t["missing_dates"].isna().all()
+    # The Saturday after the Friday is lacking too: nobody was there, so it is the same wait until Monday.
+    t = stops_on(("2021-07-02", "real gap"), ("2021-07-03", "real gap"))
+    assert t.loc["B", "missing_days"].to_dict() == {tool.SYSTEM: 0, tool.NEXT_MORNING: 2, tool.NEXT_MONDAY: 3}
+    assert stops_on(("2021-07-02", "real gap"), end="2021-07-04").loc[("B", tool.NEXT_MONDAY), "missing_days"] == 2  # no forecast after the year
+
+
+@pytest.mark.parametrize("check, missing", [(tool.NEXT_MORNING, 1), (tool.NEXT_MONDAY, 3)])
+def test_the_real_loop_waits_for_the_answer_about_a_day_the_source_lacks(tmp_path, empty_mlflow, monkeypatch, check, missing):  # noqa: F811
+    monkeypatch.setattr("mlflow.utils.environment._infer_requirements", lambda *a, **k: ["mlflow"])
+    monkeypatch.setattr(received, "add_version", lambda home, path, sha256, cache=None: {"dvc_md5": "0", "size": 0, "sha256": sha256, "file": "received.csv"})
+    old, s = mlflow.get_tracking_uri(), world(tmp_path, gap=FAULT_DAY)
+    feed, last = tool.Feed(s), day(12)
+
+    def started(name):
+        home = tmp_path / name / "runs" / "B"
+        home.mkdir(parents=True)
+        shutil.copyfile(empty_mlflow, home / "mlflow.db")
+        config = nightly.write_config(home, "B", s)
+        (home / "data.csv").write_bytes(feed.evening(START - tool.ONE_DAY))
+        nightly.begin(config)
+        return config
+
+    def night(config, d, arrived):
+        (config.parent / "data.csv").write_bytes(feed.evening(arrived))
+        nightly.one_night(config, d, arrived=arrived)
+
+    def answered(config, d, arrived):
+        while True:
+            try:
+                return night(config, d, arrived)
+            except (policies.UnusualValue, policies.UnknownDays) as stop:
+                nightly.answer(config, stop)
+
+    try:
+        main = started("main")
+        for d in pd.date_range(START, last):
+            answered(main, d, d - tool.ONE_DAY)
+        late, stopped, acts = started("late"), FAULT_DAY + tool.ONE_DAY, tool.first_check(check, FAULT_DAY)
+        for d in pd.date_range(START, FAULT_DAY):
+            answered(late, d, d - tool.ONE_DAY)
+        for today in pd.date_range(FAULT_DAY, acts - tool.ONE_DAY):  # every evening until then: nobody is there
+            with pytest.raises(policies.UnknownDays):
+                night(late, stopped, today)
+        lost = [d for d in pd.date_range(START, acts) if tool.loop_forecast(late, d) is None]
+        for d in pd.date_range(stopped, acts):
+            answered(late, d, acts - tool.ONE_DAY)
+        for d in pd.date_range(acts + tool.ONE_DAY, last):
+            answered(late, d, d - tool.ONE_DAY)
+        assert all(tool.loop_forecast(main, d) is not None for d in pd.date_range(START, last))
+        assert max(tool.difference(tool.loop_forecast(late, d), tool.loop_forecast(main, d)) for d in pd.date_range(START, last)) <= s["agreement_tolerance"]
+    finally:
+        mlflow.set_tracking_uri(old)
+    row = stops_on((str(FAULT_DAY.date()), "real gap"), end=s["end"]).loc[("B", check)]
+    assert len(lost) == missing == row["missing_days"] and "; ".join(str(d.date()) for d in lost) == row["missing_dates"]
 
 
 def test_a_part_of_the_results_is_not_a_finished_study(ran, tmp_path, monkeypatch):
@@ -725,6 +799,9 @@ def test_the_evidence_has_one_row_per_injection_and_per_outage(ran):
     real = tool.Feed(ran["s"]).number(FAULT_DAY)
     assert rows.loc[("A", tool.TEN_TIMES), "real_demand_of_missed"] == real and rows["real_demand_of_missed"].notna().sum() == 1  # B and C caught it
     assert stops.astype({"value": object}).fillna({"value": "unknown"})[["policy", "day", "value", "why"]].values.tolist() == [[name, str(d.date()), value, why] for name in "BC" for d, value, why in ((day(10), 0, "real 0"), (GAP, "unknown", "real gap"))]
+    gaps = pd.read_csv(ran["out"] / "real_gaps.csv")  # 17 June is a Sunday, so the next morning is the Monday
+    assert gaps[["policy", "check", "days", "missing_days"]].values.tolist() == [[name, check, 1, n] for name in "BC" for check, n in ((tool.SYSTEM, 0), (tool.NEXT_MORNING, 1), (tool.NEXT_MONDAY, 1))]
+    assert tool.REAL_GAP not in {f for n in ("cases", "summary", "verdicts", "controls") for f in pd.read_csv(ran["out"] / f"{n}.csv")["fault"].dropna()}
     assert len(nights) == 3 * NIGHTS and (nights["last_data_day"] < nights["date"]).all() and nights.groupby("policy")["last_training_day"].nunique()["A"] == 1
     assert again["largest_difference"].tolist() == [0, 0, 0] and again[["data_dvc_md5", "mlflow_night_run", "mlflow_model_run"]].notna().all(axis=None)
 
