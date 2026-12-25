@@ -42,8 +42,9 @@ def refuse_production(uri):
     try:
         client.get_registered_model(prod["registered_model"])
         found.append(f"registered model {prod['registered_model']!r}")
-    except mlflow.exceptions.MlflowException:
-        pass
+    except mlflow.exceptions.MlflowException as error:
+        if error.error_code != "RESOURCE_DOES_NOT_EXIST":  # no answer is not the answer "no"
+            raise SystemExit(f"Refused: {uri} does not say whether it holds {prod['registered_model']!r} ({error.error_code})") from error
     if found:
         raise SystemExit(
             f"Refused: {uri} holds Production ({', '.join(found)}, named in {PRODUCTION_CONFIG.name}). "
