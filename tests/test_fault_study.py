@@ -1640,6 +1640,21 @@ def test_a_stop_while_a_configuration_is_written_leaves_the_old_one(tmp_path, mo
     assert {k: v for k, v in digest(tmp_path).items() if not k.endswith(".part")} == before
 
 
+def test_a_fault_that_no_day_could_have_says_nothing(ran):
+    """Nothing was injected on either side, and 0 against 0 was "no difference"."""
+    class Never(tool.Feed):
+        def can_have(self, day, fault):
+            return fault != tool.TEN_TIMES and super().can_have(day, fault)
+
+    cases, feed = pd.read_csv(ran["out"] / "cases.csv"), Never(ran["s"])
+    none = cases[cases["fault"] != tool.TEN_TIMES]
+    said = tool.verdicts(none, ran["s"], feed, FAULT_DAY.day).set_index(["policy", "fault"])["verdict"]
+    assert all(said[p, tool.TEN_TIMES] == tool.NOT_ENOUGH for p in "BC") and said["B", tool.MISSING] != tool.NOT_ENOUGH
+    held = tool.controls(none, ran["s"], feed, FAULT_DAY.day)
+    held = held[held["fault"] == tool.TEN_TIMES]
+    assert set(held["verdict"]) == {tool.NOT_ENOUGH} and held["recommended_in_main_run"].isna().all()
+
+
 # --- the table of tools/engineer_table.py -------------------------------------------------------------------------------
 @pytest.fixture
 def whole(ran, tmp_path, monkeypatch):

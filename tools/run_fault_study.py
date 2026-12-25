@@ -1109,13 +1109,14 @@ NUMBERS = ["injected", "recovered", "wrong_and_missing", "total_deviation"]
 
 
 def per_fault(cases: pd.DataFrame, s: dict, feed: Feed, day_of_month: int, policy: str, check: str) -> pd.DataFrame:
-    """What every kind of fault did to one policy with one check. `gap`: not every injection of the year is there, once."""
+    """What every kind of fault did to one policy with one check. `gap`: not every injection of the year is there, once, or
+    there was no day that could have this fault: then nothing was seen, which is not the same as no difference."""
     c, days = cases[cases["not_injected"].isna() & (cases["policy"] == policy) & (cases["check"] == check)], fault_days(s, day_of_month)
     if len(empty := c[c[["outcome", "wrong_days", "missing_days", "total_deviation"]].isna().any(axis=1)]):  # a sum would take it as 0
         raise SystemExit(f"cases without a number that the verdict needs: {empty[['policy', 'check', 'fault', 'fault_day']].values.tolist()}")
     c = c.assign(injected=1, recovered=c["outcome"].eq("recovered"), wrong_and_missing=c["wrong_days"] + c["missing_days"])
     found = c.groupby("fault")[[*NUMBERS, "wrong_days", "missing_days"]].sum().reindex([*FAULTS, OUTAGE], fill_value=0)
-    return found.assign(gap=[len(days) != s["calendar"]["months"] or c.loc[c["fault"] == fault, "fault_day"].tolist() != [str(d.date()) for d in days if feed.can_have(d, fault)] for fault in found.index])
+    return found.assign(gap=[len(days) != s["calendar"]["months"] or c.loc[c["fault"] == fault, "fault_day"].tolist() != [str(d.date()) for d in days if feed.can_have(d, fault)] or not found.loc[fault, "injected"] for fault in found.index])
 
 
 # Scenario, how B and C are answered, and the check of A it is held against.
