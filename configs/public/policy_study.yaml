@@ -1,4 +1,4 @@
-# So sánh ba chính sách qua vòng lặp hằng đêm thật (docs/giao-thuc-2019-v2.md, tools/run_policy_study.py).
+# So sánh các chính sách qua vòng lặp hằng đêm thật (docs/giao-thuc-2019-v2.md, tools/run_policy_study.py).
 # Tệp này chỉ giữ những số chưa có ở nơi khác. Mô hình, nhịp huấn luyện lại và các ngưỡng đọc từ reports/thesis_study/;
 # bộ biến và bootstrap từ thesis_study.yaml; độ dài khởi động và số ngày nhìn tiếp sau khi thay từ threshold_study.yaml.
 # Giá trị đã đọc được chép vào ops.yaml và study.yaml của từng lần chạy.
@@ -11,8 +11,10 @@ years:
          forecast_days: 365, missing_dates: [], scored_days: 365, real_rows: 1096, months: 12}
   2019: {start: "2019-01-01", end: "2019-12-31", source_rows: 1461, required_tag: prod2019-protocol-v2,
          forecast_days: 365, missing_dates: ["2019-03-01"], scored_days: 364, real_rows: 1460, months: 12}
-policies: {A: once, B: scheduled, C: pool}
-comparisons: [[C, A], [B, A], [C, B]]     # [chính sách, so với]
+# A, B và C là phần chính. S1 và S2 là hai bậc ở giữa, chỉ để giải thích (giao thức, thay đổi 56): S1 thêm kiểm tra dữ liệu vào A,
+# S2 thêm chỉnh khoảng vào S1, B thêm huấn luyện lại vào S2.
+policies: {A: once, S1: checked, S2: adjusted, B: scheduled, C: pool}
+comparisons: [[C, A], [B, A], [C, B], [S1, A], [S2, S1], [B, S2]]     # [chính sách, so với]; ba phép đầu dùng cho thay đổi 46
 
 # Mỗi số của chính sách lấy từ mục nào của 4_selected_thresholds.yaml. Cửa sổ đếm ngày vượt khoảng và cửa sổ so mô hình
 # là hai số riêng, hiện cùng lấy một mục.
