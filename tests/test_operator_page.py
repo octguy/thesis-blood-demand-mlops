@@ -577,7 +577,8 @@ def test_dashboard_defaults_and_english_text():
 def test_the_image_pins_the_plugin_by_checksum_and_downloads_nothing_at_start():
     docker = (GRAFANA / "Dockerfile").read_text()
     assert "PLUGIN_VERSION=4.1.3" in docker and re.search(r"PLUGIN_SHA256=[0-9a-f]{64}", docker)
-    assert 'sha256sum -c' in docker and "grafana/grafana:11.3.1@sha256:" in docker
+    assert 'sha256sum -c' in docker and re.search(r"^FROM grafana/grafana:12\.4\.\d+@sha256:[0-9a-f]{64}$", docker, re.M)
+    assert "GF_PLUGINS_PREINSTALL_DISABLED=true" in docker  # Grafana downloads its default apps otherwise
     assert "GF_INSTALL_PLUGINS" not in docker and "grafana-cli" not in docker
 
 

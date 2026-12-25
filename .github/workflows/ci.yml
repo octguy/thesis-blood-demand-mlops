@@ -1,69 +1,223 @@
-# CI: chạy mỗi lần push và mỗi pull request.
+# CI: checks every pull request and every change to main. A pull request that changes an image input also builds, tests and
+# scans the images, with a read-only token. A push to main publishes them after all checks pass.
+# A manual run checks everything, images included, and never publishes.
 # Chỉ dùng dữ liệu sinh ra trong test (dữ liệu giả), KHÔNG tải dữ liệu nào và KHÔNG có dữ liệu bệnh viện.
+# For a branch without a pull request, use the Run workflow button. Operations guide: docs/ci-cd.md
 name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
+    # `edited` covers a changed target branch, which needs a new answer. It also fires for the title and description; those
+    # repeat everything too, because a run that skipped its jobs could be taken for a passed one.
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A new commit cancels the older run, except after a push to main, where a release must not be cut off halfway.
+# The event is part of the group so that a manual run on main cannot replace a release waiting for its turn.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   privacy:
     name: privacy guard
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Không có dữ liệu, model, secret, ảnh sổ trong repo
         run: python3 tools/check_privacy.py --tracked
 
   secrets:
     name: secret scan (gitleaks)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Quét toàn bộ lịch sử commit
         # Chạy bằng uid của runner để git không báo "dubious ownership" với thư mục checkout.
-        run: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/repo zricethezav/gitleaks:v8.18.4 detect --source /repo --no-banner --redact -v
+        run: >
+          docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD":/repo
+          zricethezav/gitleaks:v8.18.4@sha256:75bdb2b2f4db213cde0b8295f13a88d6b333091bbfbf3012a4e083d00d31caba
+          detect --source /repo --no-banner --redact -v
 
   lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - run: pip install ruff==0.17.6
       # Chỉ lỗi thật (cú pháp, tên chưa định nghĩa, import thừa), không ép kiểu viết.
       - run: ruff check --select E9,F src tests tools notebooks
-      - name: Luật cảnh báo Prometheus
+      - name: GitHub Actions workflows
         run: >
-          docker run --rm --network none -v "$PWD/docker/prometheus":/p:ro --entrypoint promtool
-          prom/prometheus:v2.55.1 test rules /p/tests/alerts_test.yml
+          docker run --rm --network none -e SHELLCHECK_OPTS=--severity=warning -v "$PWD":/repo:ro -w /repo
+          rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+      - name: Shell scripts (errors only)
+        run: shellcheck --severity=error demo docker/grafana/entrypoint.sh .githooks/pre-commit
+      - name: Compose files are valid (dummy values, not secrets)
+        env:
+          GRAFANA_ADMIN_PASSWORD: ci-only
+          BLOODCAST_PRESENTER_KEY: ci-only
+        run: |
+          docker compose -f docker-compose.yml --profile maintenance config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.demo.yml -f docker/compose.presenter.yml config --quiet
+      - name: Prometheus configuration and alert rules
+        run: |
+          promtool() {
+            docker run --rm --network none -v "$PWD/docker/prometheus":/etc/prometheus:ro --entrypoint promtool \
+              prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3 "$@"
+          }
+          promtool check config /etc/prometheus/prometheus.yml
+          promtool test rules /etc/prometheus/tests/alerts_test.yml
 
   test:
+    name: test (${{ matrix.group }})
     needs: [privacy]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [evidence, nightly, demo, rest]
+    env:
+      # The slowest files run in their own groups. `rest` is EVERY other file, so a new test file always runs.
+      evidence: tests/test_verification_evidence.py
+      nightly: tests/test_bundle.py tests/test_controls.py tests/test_daily.py
+      demo: tests/test_demo_controls.py tests/test_demo_script.py tests/test_evaluate_production.py tests/test_extra_2018.py
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # one test needs the previous commit and is skipped without it
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: |
-            requirements.lock.txt
-            docker/requirements.services.txt
-      - name: Cài đúng phiên bản đã khóa (kèm phụ thuộc giao diện/dịch vụ)
+          cache-dependency-path: requirements.lock.txt
+      - name: Install the locked versions (same command as docker/Dockerfile)
         run: |
-          pip install -r requirements.lock.txt -r docker/requirements.services.txt
+          pip install --require-hashes --no-deps -r requirements.lock.txt
           pip install --no-deps -e .
+          pip check
       - name: Unit + integration test (dữ liệu giả)
-        run: python -m pytest -q
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          read -ra slow <<< "$evidence $nightly $demo"
+          if [[ "$GROUP" == rest ]]; then
+            files=(tests "${slow[@]/#/--ignore=}")
+          else
+            read -ra files <<< "${!GROUP}"
+          fi
+          python -m pytest -q --durations=15 "${files[@]}"
+
+  # Decides whether the image check is needed. A path filter on a separate workflow could not be required for merging:
+  # when it does not start, its check stays pending forever; when it is not required, its failure blocks nothing.
+  changes:
+    name: image inputs changed?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      image: ${{ steps.diff.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # a pull request is checked out as a merge commit; the target branch is needed to verify it
+          persist-credentials: false
+      - name: Compare with the target branch
+        id: diff
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        # The list is everything that the two Dockerfiles copy into an image, and the workflows that build it.
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            image=false # only main gets here, and its publish job builds, tests and scans the same image
+          elif [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            image=true # a manual run checks everything
+          else
+            # GitHub prepares the merge commit in the background, so just after a change of the target it can still be the
+            # merge with the old one. Every job of this run uses that same commit, so the run must not pass.
+            # The merged target must hold all of the target named by the event, and nothing from outside that branch.
+            # The first half matters when the old target is an ancestor of the new one; asking for equality instead would
+            # reject a good merge whenever the target advances around the time of the event.
+            if ! git merge-base --is-ancestor "$BASE_SHA" HEAD^1 ||
+               ! git merge-base --is-ancestor HEAD^1 "refs/remotes/origin/$BASE_REF" ||
+               [[ "$(git rev-parse --verify --quiet HEAD^2)" != "$HEAD_SHA" ]]; then
+              echo "::error::This run did not get the merge of the pull request into $BASE_REF. Close and reopen the pull request."
+              exit 1
+            fi
+            rc=0
+            git diff --quiet --no-renames HEAD^1 HEAD -- \
+              src configs tools ':(glob)notebooks/*.py' docker .dockerignore pyproject.toml requirements.lock.txt \
+              .github/workflows/ci.yml .github/workflows/docker.yml || rc=$?
+            case "$rc" in
+              0) image=false ;;
+              1) image=true ;;
+              *) exit "$rc" ;; # no answer is not "unchanged"
+            esac
+          fi
+          echo "image=$image" | tee -a "$GITHUB_OUTPUT"
+
+  app-image:
+    name: app image
+    needs: [privacy, changes]
+    if: needs.changes.outputs.image == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/docker.yml
+    with:
+      image: app
+
+  # Grafana is optional and has no job here: docker-check.yml builds, tests and scans it every week. To release it, add a
+  # job like publish-app with `image: grafana`; docker.yml then pushes it only after the same smoke test and full scan.
+
+  # Require "merge checks passed for main" before merging to main: adding or renaming a job above needs no change in the
+  # repository settings. The name holds the target branch, so a result for another target never counts, and only a pull
+  # request run can report it. The job must always run, because GitHub accepts a skipped required check as passed.
+  passed:
+    name: ${{ github.event_name == 'pull_request' && format('merge checks passed for {0}', github.base_ref) || format('ci summary ({0})', github.event_name) }}
+    if: always()
+    needs: [privacy, secrets, lint, test, changes, app-image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job must succeed; images may be skipped only when their inputs did not change
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '
+            {"true": "success", "false": "skipped"}[.changes.outputs.image] as $image
+            | (del(.["app-image"]) | all(.[]; .result == "success"))
+            and $image != null and .["app-image"].result == $image
+          ' <<< "$RESULTS"
+
+  # Not after `passed`: after a push its image job is skipped, and GitHub also skips jobs that come after a skipped one.
+  publish-app:
+    name: publish app
+    needs: [privacy, secrets, lint, test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker.yml
+    with:
+      image: app
+      publish: true

@@ -1,0 +1,26 @@
+# Builds, smoke-tests and scans the images of a branch without publishing them, with a read-only token.
+# The Monday run finds vulnerabilities disclosed since the last change. Pull requests are checked in ci.yml instead, so
+# that the result counts for the required check "merge checks passed for main".
+name: docker-check
+
+on:
+  schedule:
+    - cron: "0 1 * * 1" # Monday 08:00 in Vietnam
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-check-${{ github.ref }}
+
+jobs:
+  app:
+    uses: ./.github/workflows/docker.yml
+    with:
+      image: app
+
+  grafana:
+    uses: ./.github/workflows/docker.yml
+    with:
+      image: grafana

@@ -1,4 +1,4 @@
-"""Writes dashboards/operations.json (Production) and operations-dev.json. Run: python docker/grafana/generate_operations.py
+"""Writes dashboards/operations.json (Production), operations-dev.json and the panels of the API page (operations_page.py). Run: python docker/grafana/generate_operations.py
 
 Each dashboard reads one store, named by its hidden `env` data source variable; a link from the forecast page sets
 `from` and `to`. Dev is stepped by hand, so its dashboard leaves out what only the nightly schedule records. Everything shown comes from the stored rows and the stored
@@ -429,7 +429,36 @@ def dev_board():
     return board
 
 
+def page_board(board):
+    """What src/bloodcast/operations_page.py needs of a dashboard: the same SQL and looks, without Grafana's format."""
+    def look(override):
+        p = {q["id"]: q["value"] for q in override["properties"] if isinstance(q, dict)}
+        return {"color": p["color"]["fixedColor"], "width": p.get("custom.lineWidth", 2), "line": p.get("custom.lineWidth", 2) > 0,
+                "dash": "custom.lineStyle" in p, "points": "custom.showPoints" in p}
+
+    panels = []
+    for p in board["panels"]:
+        if p["type"] == "row":
+            continue
+        base, over = p["fieldConfig"]["defaults"], p["fieldConfig"]["overrides"]
+        values = {o["matcher"]["options"]: q["value"] for o in over for q in o["properties"] if isinstance(q, dict) and q["id"] == "mappings"}
+        values.update({"value": base["mappings"]} if base.get("mappings") else {})
+        custom = base.get("custom", {})
+        panels.append({
+            "type": p["type"], "title": p["title"], "description": p["description"], "sql": p["targets"][0]["queryText"], "unit": base.get("unit"),
+            "colors": {n: {k: v["color"] for m in ms for k, v in m["options"].items()} for n, ms in values.items()},
+            "hidden": [o["matcher"]["options"] for o in over if {"id": "custom.hidden", "value": True} in o["properties"]],
+            "series": {o["matcher"]["options"]: look(o) for o in over} if p["type"] == "timeseries" else {},
+            "gap": (custom.get("spanNulls") or 0) // 1000, "minimum": custom.get("axisSoftMin"), "symlog": "scaleDistribution" in custom})
+    names = {p["id"]: p["title"] for p in board["panels"]}
+    return {"panels": panels, "variables": {v["name"]: v["query"] for v in board["templating"]["list"] if v["type"] == "query"},
+            "annotations": [{"sql": a["target"]["queryText"], "span": "timeEnd" in a["target"]["timeColumns"],
+                             "panels": [names[i] for i in a["filter"]["ids"]]} for a in board["annotations"]["list"]]}
+
+
 if __name__ == "__main__":
+    page = Path(__file__).parents[2] / "src/bloodcast/operations_panels.json"
+    page.write_text(json.dumps({"prod": page_board(dashboard), "dev": page_board(dev_board())}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     # Each links property sits alone on one line, so the image's entrypoint can drop it when its address is not
     # configured (Production MLflow: `"title": "MLflow"`; Prefect: `"title": "Prefect"`).
     links = json.dumps({"id": "links", "value": [{"title": "MLflow", "url": "${__data.fields.link}", "targetBlank": True}]})
