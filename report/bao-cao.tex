@@ -194,7 +194,7 @@ Một nghiên cứu sau đó đưa dự báo vào quyết định tồn kho: m�
 
 Liang và cộng sự dùng dữ liệu của một bệnh viện ở Nam Ninh, Trung Quốc, trong bốn năm 2016--2019 để tính trực tiếp lượng tiểu cầu cần đặt, trong đó nhu cầu cấp cứu được ưu tiên hơn nhu cầu thường \cite{liang2026}. Bộ Zenodo dùng trong khóa luận trùng tên, tác giả và nội dung dữ liệu với nghiên cứu này (Mục~\ref{sec:dulieu}). Công trình đó tối ưu chi phí đặt hàng, còn khóa luận dự báo nhu cầu, nên hai bộ kết quả không so sánh trực tiếp được.
 
-Turkulainen và cộng sự xây dựng một hệ thống tự chọn phương pháp dự báo, thử trên nhu cầu hồng cầu theo tuần của Phần Lan và Hà Lan \cite{turkulainen2022}. Trên dữ liệu thật, phần lớn khác biệt giữa các phương pháp không có ý nghĩa thống kê. Ở Hà Lan, cách tự chọn theo 12 tuần gần nhất còn kém trung bình trượt 5 tuần và 7 tuần. Điểm chung với khóa luận là không giả định một phương pháp luôn tốt. Điểm khác là khóa luận giữ một mô hình phục vụ, và chỉ so lại các mô hình khi có cảnh báo.
+Turkulainen và cộng sự xây dựng một hệ thống tự chọn phương pháp dự báo, thử trên nhu cầu hồng cầu theo tuần của Phần Lan và Hà Lan \cite{turkulainen2022}. Trên dữ liệu thật, phần lớn khác biệt giữa các phương pháp không có ý nghĩa thống kê. Ở Hà Lan, sai số phần trăm (MAPE) của cách tự chọn theo 12 tuần gần nhất còn cao hơn một chút so với trung bình trượt 5 tuần và 7 tuần, dù chênh lệch này cũng không có ý nghĩa thống kê. Điểm chung với khóa luận là không giả định một phương pháp luôn tốt. Điểm khác là khóa luận giữ một mô hình phục vụ, và chỉ so lại các mô hình khi có cảnh báo.
 
 \section{Dự báo phân vị và hàm pinball}
 Hồi quy phân vị mở rộng khái niệm phân vị mẫu sang mô hình tuyến tính, bằng cách giải một bài toán cực tiểu có trọng số không đối xứng \cite{koenker1978}. Phân vị mức $\tau$ là giá trị mà nhu cầu không vượt quá với xác suất $\tau$. Với giá trị thực $y$ và dự báo phân vị $\hat q_\tau$, hàm mất mát pinball là
@@ -787,7 +787,7 @@ Phiên bản trước còn bảy cảnh báo chỉ để báo cho người: nhi�
 
 \bang{nc-canh-bao-bo}{bảng các cảnh báo đã bỏ}
 
-PSI mức 1 có mức tăng pinball lớn nhất, nhưng khoảng tin cậy chứa 0 và các lần mở chỉ rơi vào vài ngày. PSI mức 2 mở quá ít để tính. Yurdakul và Naranjo đưa ra cách tính ngưỡng theo cỡ mẫu \cite{yurdakul2020}. Với số ngày của nhóm, ngưỡng đó là 0.195, và nó cũng không cho kết quả rõ. Kết quả này không chứng minh các cảnh báo đó vô ích. Có một việc chưa được thử: chúng có thể giúp nhận ra số liệu gõ sai mà bước kiểm tra bỏ sót hay không.
+PSI mức 1 có mức tăng pinball lớn nhất, nhưng khoảng tin cậy chứa 0 và các lần mở chỉ rơi vào vài ngày. PSI mức 2 mở quá ít để tính. Yurdakul và Naranjo đưa ra công thức tính ngưỡng gần đúng theo hai cỡ mẫu, số khoảng và mức ý nghĩa, với giả định các quan sát độc lập \cite{yurdakul2020}. Với 365 ngày tham chiếu, 56 ngày gần đây, 5 khoảng và mức ý nghĩa 5\%, nhóm tính được ngưỡng 0.195, và nó cũng không cho kết quả rõ. Kết quả này không chứng minh các cảnh báo đó vô ích. Có một việc chưa được thử: chúng có thể giúp nhận ra số liệu gõ sai mà bước kiểm tra bỏ sót hay không.
 
 Độ dài 28 ngày dùng để chấm sau mỗi lần mở cảnh báo cũng cần nói rõ. Lý do chọn số này được viết \textbf{sau khi} đã có kết quả, và không độ dài nào khác được thử.
 

@@ -91,9 +91,9 @@ Chương 2 đến 5 và phụ lục được viết lại. Các câu dưới đ�
 
 Thêm nguồn `skensemble` (https://scikit-learn.org/stable/modules/ensemble.html, mục 1.11.1.1 và 1.11.1.2.3) cho câu về HistGBDT: cộng nhiều cây, mỗi cây mới được khớp để giảm hàm mất mát khi đã có các cây trước.
 
-## Câu mới hoặc đổi nghĩa, chờ kiểm tra, 25/12/2026 (vòng hai)
+## Câu mới hoặc đổi nghĩa, đã kiểm tra, 25/12/2026 (vòng hai)
 
-Không thêm nguồn nào. Ba câu dưới đây dùng nguồn đã có trong báo cáo cho một ý mới.
+Không thêm nguồn nào. Ba câu dưới đây dùng nguồn đã có trong báo cáo cho một ý mới. Gemini 4 Neon XHigh kiểm tra, mỗi lần một nguồn: câu về Tashman đúng (tr. 441 của tạp chí); câu về Turkulainen được thêm MAPE và "không có ý nghĩa thống kê"; câu về ngưỡng PSI được thêm đủ các đại lượng của công thức (4.1), và 0.195 được tính lại đúng.
 
 | Câu trong báo cáo | Khóa | Bằng chứng đã ghi ở đâu |
 |---|---|---|
