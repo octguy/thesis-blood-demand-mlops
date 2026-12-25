@@ -211,7 +211,7 @@ def test_tables_edited_after_the_end_are_refused(ran, tmp_path):
     nightly.check_seal(out, 2018)
     study = shutil.copytree(ran["study"], tmp_path / "study", ignore=shutil.ignore_patterns("runs"))
     with pytest.raises(SystemExit, match="gone: .* runs/A"):
-        tool.finished_study(study)
+        nightly.check_seal(study, 2018)
 
 
 def test_a_stopped_session_goes_on_where_it_stopped(ran):
@@ -440,7 +440,7 @@ def test_a_part_of_the_results_is_not_a_finished_study(ran, tmp_path, monkeypatc
     (out / "controls.csv").unlink()
     write(out / "study.yaml", "a: 1\n")
     write(out / nightly.SEAL, json.dumps(nightly.digests(out)))
-    for where, name, answer in ((nightly, "check_commit", IDENTITY["commit"]), (tool, "same_origin", None), (tool, "finished_study", {"values": s, "commit": "c"}), (nightly, "same_study", None)):
+    for where, name, answer in ((nightly, "check_commit", IDENTITY["commit"]), (tool, "same_origin", None), (tool, "known_study", {"values": s, "commit": "c"}), (nightly, "same_study", None)):
         monkeypatch.setattr(where, name, lambda *a, answer=answer: answer)
     monkeypatch.setattr(nightly.study, "data_version", lambda: {k: v for k, v in IDENTITY.items() if k != "commit"})
     monkeypatch.setattr(sys, "argv", ["x", "--policy-study", str(ran["study"]), "--output", str(out), "--day", "8"])
@@ -449,6 +449,7 @@ def test_a_part_of_the_results_is_not_a_finished_study(ran, tmp_path, monkeypatc
     # The same of the run without faults: a table that its own seal does not miss.
     study = shutil.copytree(ran["study"], tmp_path / "study", ignore=shutil.ignore_patterns("runs", "hospital.csv"))
     (study / "runs").symlink_to(ran["study"] / "runs")
+    nightly.finish(study, nightly.KIND, 2018)
     monkeypatch.setattr(sys, "argv", ["x", "--policy-study", str(study), "--output", str(tmp_path / "other")])
     with pytest.raises(SystemExit, match="hospital.csv is not there"):
         tool.main()
@@ -1037,8 +1038,9 @@ def test_a_skipped_fault_says_why(ran):
 
 def accepted(folder):
     """What the command asks of the run without faults, after commit, data and settings."""
-    known = tool.finished_study(folder)
-    nightly.refuse_incomplete(folder, nightly.incomplete_tables(folder, known["values"]))
+    s = tool.known_study(folder)["values"]
+    nightly.check_seal(folder, s["year"])
+    nightly.refuse_incomplete(folder, nightly.incomplete_tables(folder, s))
 
 
 def test_a_policy_study_with_an_emptied_table_is_not_finished(ran, tmp_path):
@@ -1290,6 +1292,26 @@ def test_refusals(ran, tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="Commit these"):
         start(unfinished, tmp_path / "o")
     assert not (tmp_path / "o").exists()
+
+
+def test_no_table_is_read_before_commit_tag_and_settings_are_checked(tmp_path, monkeypatch):
+    (tmp_path / "study.yaml").write_text(yaml.safe_dump({"values": {"year": 2018}}))
+    nightly.write(tmp_path / nightly.SEAL, "{}")
+    monkeypatch.setattr(sys, "argv", ["x", "--policy-study", str(tmp_path), "--output", str(tmp_path.parent / "o")])
+    monkeypatch.setattr(nightly, "digests", lambda *a: pytest.fail("a table was read"))
+    monkeypatch.setattr(nightly.study, "data_version", dict)
+
+    def refuse(*a):
+        raise SystemExit("not from here")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(nightly, "check_commit", refuse)
+        with pytest.raises(SystemExit, match="not from here"):
+            tool.main()
+    monkeypatch.setattr(nightly, "check_commit", lambda *a: "c")
+    monkeypatch.setattr(tool, "same_origin", refuse)
+    with pytest.raises(SystemExit, match="not from here"):
+        tool.main()
 
 
 def test_the_policy_study_must_be_of_this_commit_data_and_settings(monkeypatch):

@@ -1442,13 +1442,11 @@ def content_hash(folder: Path) -> str:
     return sha256(json.dumps(nightly.digests(folder)))
 
 
-def finished_study(folder: Path) -> dict:
-    """What the run without faults was made with, if it is finished and sealed. Its tables are looked at in `main`."""
+def known_study(folder: Path) -> dict:
+    """What the run without faults was made with. This alone is read before commit, tag and settings are checked."""
     if not (folder / "study.yaml").is_file():
         raise SystemExit(f"{folder} is not a finished policy study")
-    known = read(folder / "study.yaml")
-    nightly.check_seal(folder, known["values"]["year"])
-    return known
+    return read(folder / "study.yaml")
 
 
 def same_origin(known: dict, commit: str, version: dict) -> None:
@@ -1537,10 +1535,11 @@ def main():
     original, out = args.policy_study.resolve(), args.output.resolve()
     if out.is_relative_to(original) or original.is_relative_to(out):
         raise SystemExit("The output needs a folder of its own, outside the policy study")
-    known = finished_study(original)
+    known = known_study(original)
     s = known["values"]
     commit, version = nightly.check_commit(read(nightly.CONFIG), s["year"]), study.data_version()
     same_origin(known, commit, version)
+    nightly.check_seal(original, s["year"])
     nightly.refuse_incomplete(original, nightly.incomplete_tables(original, s))  # only now: this makes its tables again, with this code
     content = content_hash(original)
     main_day_first(s["year"], args.day, content)
