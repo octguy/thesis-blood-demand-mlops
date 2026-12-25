@@ -245,6 +245,7 @@ def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
         "year": 2018, "chosen_on_year": 2019, "start": str(START.date()), "end": str(last.date()), "source_rows": raw_rows, "calendar": {"forecast_days": 16, "missing_dates": [str(day(3).date())], "scored_days": 15, "real_rows": raw_rows, "months": 1}, "warm_up_days": 20, "starting_model": "weekly", "cadence_days": 6,
         "alert_level": 2, "extreme_value_ratio": 2.1, "miss_window_days": 4, "comparison_days": 5, "recheck_days": 5, "shadow_days": 3, "margin_percent": 1, "calibration_days": 12, "calibration_gamma": 0.0,
         "policies": PLAN["policies"], "comparisons": PLAN["comparisons"], "agreement_tolerance": 1e-8, "fill_from_days_before": 7, "still_better_days": 5,
+        "plain_average_days": 7, "independence": {"permutations": 50, "seed": 1}, "arima": {"season_days": 7, "skipped_days": 14}, "refit_comparison_days": 5,
         "bootstrap": {"block_days": 3, "sensitivity_block_days": [2, 4], "draws": 50, "seed": 1}, "quantiles": [0.1, 0.5, 0.9], "average_lookback_days": None,
         "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], **LEVELS}, "holidays_file": str(tmp_path / "holidays.yaml"),
         "source": {"name": "zenodo_platelet", "path": str(tmp_path / "data.csv"), "start_date": str(FIRST.date())}, "target_series": "platelet_total",
@@ -256,7 +257,8 @@ CUT = {  # table -> what is left of it
     "recommendation": [lambda t: t.iloc[:0], lambda t: pd.concat([t, t]), lambda t: t.assign(row=1)], "interval_adjustment": [lambda t: t.iloc[:1], lambda t: t.iloc[1:], lambda t: t.iloc[[0, 0]]],
     "comparisons": [lambda t: t.iloc[1:]], "metrics": [lambda t: t.iloc[1:]], "monthly": [lambda t: t.iloc[1:]], "daily_scores": [lambda t: t.iloc[1:]],
     "events": [lambda t: t[t["event"] != "comparison"], lambda t: t[t["event"] != "value_confirmed"], lambda t: t[t["event"] != "train"]],
-    "after_switches": [lambda t: t.iloc[:0]], "replay_events": [lambda t: t.iloc[1:]]}
+    "after_switches": [lambda t: t.iloc[:0]], "replay_events": [lambda t: t.iloc[1:]],
+    "hospital": [lambda t: t.iloc[1:]], "engineer": [lambda t: t.iloc[1:]], "against_references": [lambda t: t.iloc[:-1], lambda t: t[t["measure"] != "mae"]], "refits": [lambda t: t.iloc[1:]]}
 
 
 def partial_results_are_not_finished(out, s, monkeypatch):
@@ -390,7 +392,7 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     assert (metrics.loc[list("ABC"), "evening_seconds"] > metrics.loc[list("ABC"), "night_seconds"]).all()
     assert results["comparisons"][["policy", "against"]].values.tolist() == [["C", "A"], ["B", "A"], ["C", "B"]]
     assert {"gain_low", "gain_low_block2", "gain_low_block4"} <= set(results["comparisons"])
-    assert {p.name for p in out.glob("*.csv")} == {f"{n}.csv" for n in ("daily_scores", "metrics", "monthly", "events", "comparisons", "after_switches", "differences", "replay_events", "recommendation", "interval_adjustment")}
+    assert {p.name for p in out.glob("*.csv")} == {f"{n}.csv" for n in ("daily_scores", "metrics", "monthly", "events", "comparisons", "after_switches", "differences", "replay_events", "recommendation", "interval_adjustment", "hospital", "engineer", "against_references", "refits")}
     daily = results["daily_scores"].set_index(["policy", "date"])
     assert daily.loc[("A", day(15)), "y_true"] == 150 + 6 * 14 and np.isnan(daily.loc[("C", day(3)), "pinball"])
     after, gain = results["after_switches"], results["comparisons"].set_index(["policy", "against"])["gain"]

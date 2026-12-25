@@ -15,6 +15,9 @@
 5. interval_adjustment.csv explains the difference between A and B: the forecasts of A with the interval step of B, no model
    fitted again (protocol, change 45). It is no fourth policy, so the other tables do not have it. recommendation.csv applies
    the rule of change 46 to comparisons.csv and names the row that applied.
+6. Secondary tables (protocol, changes 49 to 51; tools/usage_tables.py): hospital.csv, engineer.csv, against_references.csv
+   with ARIMA beside the average, and refits.csv with the old and the new version after each scheduled refit. They are made
+   after the nights, from stored forecasts, and change none of the tables above.
 
 The days of the year are in the configuration. The data is held against them before a run, and the results after it.
 Public Zenodo data only, from committed code only. 2019 also needs the git tag that locks the protocol, and each of its
@@ -49,7 +52,9 @@ import run_thesis_study as study  # first: it sets the thread limits and the pat
 
 import numpy as np
 import pandas as pd
+import usage_tables as usage
 import yaml
+from usage_tables import ARIMA, AVERAGE, BETTER, VERDICTS, WORSE
 
 from bloodcast import policy, sources
 from bloodcast.backtest import rolling_origin_quantiles
@@ -128,7 +133,7 @@ def resolve(year: int, plan: dict, cfg: dict, rules: dict, identity: dict) -> di
         "calendar": {k: plan["years"][year][k] for k in CALENDAR},  # only this script knows it: write_config does not pass it on
         "warm_up_days": len(pd.date_range(rules["warm_up"]["start"], rules["warm_up"]["end"])),
         "starting_model": start, "cadence_days": n, **values, "extreme_value_ratio": compared_value(plan["extreme_value_ratio"], identity),
-        **{k: plan[k] for k in ("policies", "comparisons", "calibration_gamma", "agreement_tolerance", "fill_from_days_before")},
+        **{k: plan[k] for k in ("policies", "comparisons", "calibration_gamma", "agreement_tolerance", "fill_from_days_before", "plain_average_days", "independence", "arima", "refit_comparison_days")},
         "still_better_days": rules["natural_truth_days"], "bootstrap": rules["bootstrap"], "quantiles": cfg["quantiles"],
         "average_lookback_days": cfg["lookback_days"], "features": cfg["features"], "holidays_file": str(study.HOLIDAYS),
         "source": {"name": "zenodo_platelet", "path": str(study.DATA), "start_date": "2016-01-01"}, "target_series": "platelet_total",
@@ -196,8 +201,6 @@ def write_config(home: Path, name: str, s: dict) -> Path:
 
 
 # --- 1. the nightly loop --------------------------------------------------------------------------------------------
-AVERAGE = "average of 7 days"  # shown beside the policies
-BETTER, WORSE, NOT_TOLD_APART = "clearly better", "clearly worse", "not told apart"  # protocol, section 3: by the whole interval
 INTERVAL_OF = "with the interval step of"
 PERSON = "policy-study"  # the name under which this script confirms
 EVENINGS = "evenings.csv"  # one line per attempt of a night: day, whether it finished, seconds
@@ -389,13 +392,14 @@ def make_frame(s: dict) -> tuple[pd.DataFrame, pd.DatetimeIndex]:
     return build_features(y.fillna(y.shift(s["fill_from_days_before"])).ffill(), weather, {**s["features"], "holidays": holidays}), missing
 
 
-def forecast(out: Path, name: str, spec: dict, periods: list, frame: pd.DataFrame, missing) -> pd.DataFrame:
-    """Walk forward over the periods, each with its own refit calendar. Kept on disk, to the last digit, with its digest.
-    A kept file is used again only as it was written, for these days, quantiles and demand (protocol, change 42)."""
+def forecast(out: Path, name: str, spec: dict, periods: list, frame: pd.DataFrame, missing, make=rolling_origin_quantiles) -> pd.DataFrame:
+    """Walk forward over the periods (first fit, last day, days between fits), each with its own refit calendar. Kept on disk,
+    to the last digit, with its digest. A kept file is used again only as it was written, for these days, quantiles and
+    demand (protocol, change 42)."""
     path = out / "forecasts" / f"{name}.csv"
     mark = path.with_suffix(".sha256")
     if not path.exists():
-        parts = [rolling_origin_quantiles(frame, spec, str(pd.Timestamp(a).date()), n, str(pd.Timestamp(b).date()), exclude_train=missing) for a, b, n in periods]
+        parts = [make(frame, spec, str(pd.Timestamp(a).date()), n, str(pd.Timestamp(b).date()), exclude_train=missing) for a, b, n in periods]
         path.parent.mkdir(parents=True, exist_ok=True)
         partial = path.with_suffix(".part")
         pd.concat(parts).astype(float).to_csv(partial, index_label="date")
@@ -594,9 +598,8 @@ def policies_of(s: dict) -> tuple[str, str, str]:
 
 
 def comparison(losses: dict, name: str, reference: str, s: dict) -> dict:
-    c = study.compare(losses[reference], losses[name], s["bootstrap"])  # positive: `name` has the lower pinball
-    verdict = BETTER if c["gain_low"] > 0 else WORSE if c["gain_high"] < 0 else NOT_TOLD_APART
-    return {"policy": name, "against": reference, "block_days": s["bootstrap"]["block_days"], **c, "verdict": verdict}
+    """Positive: `name` has the lower pinball."""
+    return {"policy": name, "against": reference, "block_days": s["bootstrap"]["block_days"], **usage.told(losses[reference], losses[name], s["bootstrap"])}
 
 
 def interval_adjustment(out: Path, s: dict, loops: dict, losses: dict, gaps) -> pd.DataFrame:
@@ -622,7 +625,7 @@ def recommendation(compared: pd.DataFrame, s: dict) -> pd.DataFrame:
     """Protocol, change 46: the first of its four rows that is true, in its words. About the forecasts only; what the fault
     study says about operations is in controls.csv there."""
     said, (a, b, c) = compared.set_index(["policy", "against"])["verdict"], policies_of(s)
-    if unknown := set(said) - {BETTER, WORSE, NOT_TOLD_APART}:
+    if unknown := set(said) - {*VERDICTS}:
         raise ValueError(f"Not a verdict: {unknown}")
     better = {pair: said[pair] == BETTER for pair in ((c, a), (c, b), (b, a))}
     rows = ((f"{c} tốt hơn {a}, và {c} tốt hơn {b}", better[c, a] and better[c, b], c),
@@ -633,6 +636,29 @@ def recommendation(compared: pd.DataFrame, s: dict) -> pd.DataFrame:
     worse = "; ".join(f"{name} kém hơn {a}" for name in (b, c) if said[name, a] == WORSE)
     return pd.DataFrame([{"row": n, "condition": condition, "recommendation": advice, f"worse_than_{a}": worse or "không",
                           **{f"{name}_against_{reference}": said[name, reference] for name, reference in ((c, a), (b, a), (c, b))}}])
+
+
+def scheduled_refits(events: pd.DataFrame) -> list[tuple]:
+    """The refits of the model in use that the calendar asked for, not the first fit and not the model of a shadow."""
+    trained = events[events["event"] == "train"]
+    return [(day, d["model"]) for day, d in zip(trained["date"], map(json.loads, trained["details"])) if d["reason"] == "calendar" and d["role"] == "champion"]
+
+
+def secondary(out: Path, s: dict, loops: dict, average: pd.DataFrame, gaps, calendar: dict) -> dict[str, pd.DataFrame]:
+    """The tables of protocol changes 49 to 51, from the finished loops and forecasts made here outside of them."""
+    (frame, missing), q, n = make_frame(s), s["quantiles"], s["cadence_days"]
+    shown = {name: views(table, q) for name, (table, _) in loops.items()}
+    scored = lambda f: f[~f.index.isin(gaps)]  # noqa: E731
+    arima = forecast(out, "arima", usage.arima_spec(s), [(s["start"], s["end"], n)], frame, missing, usage.arima_quantiles)
+    spans = {name: usage.refit_spans(scheduled_refits(events), s["end"]) for name, (_, events) in loops.items()}
+    # The version before a refit is the one of the refit before it, `n` days earlier, which was not fitted again.
+    before, step = {}, pd.Timedelta(days=n)
+    for m in dict.fromkeys(m for parts in spans.values() for *_, m in parts):
+        parts = sorted({(day, until) for found in spans.values() for day, until, model in found if model == m})
+        before[m] = pd.concat([forecast(out, f"{m}-before-{day.date()}", s["specs"][m], [(day - step, until, 2 * n)], frame, missing).loc[day:] for day, until in parts])
+    return {"hospital": usage.hospital({name: v["served"] for name, v in shown.items()}, usage.plain_average(frame["y"], s["plain_average_days"]), scored(average), s),
+            "engineer": usage.engineer(shown, s), "against_references": usage.against_references(shown, {ARIMA: scored(arima), AVERAGE: scored(average)}, s),
+            "refits": usage.old_and_new(spans, calendar, before, s, gaps)}
 
 
 def write_results(out: Path, s: dict, loops: dict, replays: dict, average: pd.DataFrame, gaps, calendar: dict) -> dict:
@@ -667,7 +693,8 @@ def write_results(out: Path, s: dict, loops: dict, replays: dict, average: pd.Da
                # What the replay decided, for the fault study to hold the stores against (`nights_log` there).
                "replay_events": pd.DataFrame([{"policy": name, "date": e["date"].date(), "event": e["event"], "candidate": e.get("candidate")} for name, (_, events) in replays.items() for e in events],
                                              columns=["policy", "date", "event", "candidate"]),
-               "after_switches": pd.concat([after_switches(events, s, calendar, gaps).assign(policy=name) for name, (_, events) in replays.items()])}
+               "after_switches": pd.concat([after_switches(events, s, calendar, gaps).assign(policy=name) for name, (_, events) in replays.items()]),
+               **secondary(out, s, loops, average, gaps, calendar)}
     for name, table in results.items():
         write(out / f"{name}.csv", table.to_csv(index=False))
     return results
@@ -696,7 +723,7 @@ def rows_lacking(found: dict[str, pd.DataFrame], wanted: dict[str, pd.DataFrame]
     return "; ".join(f"{name}.csv: {problem}" for name, keys in wanted.items() if (problem := not_complete(found[name], keys)))
 
 
-TABLES = ("daily_scores", "metrics", "monthly", "events", "comparisons", "recommendation", "interval_adjustment", "replay_events", "after_switches", "differences")
+TABLES = ("daily_scores", "metrics", "monthly", "events", "comparisons", "recommendation", "interval_adjustment", "replay_events", "after_switches", "differences", "hospital", "engineer", "against_references", "refits")
 
 
 def incomplete_tables(out: Path, s: dict) -> str:
@@ -714,11 +741,14 @@ def incomplete_tables(out: Path, s: dict) -> str:
             if r.event == "proposal" and s["shadow_days"]:  # two events of the replay, one of the loop
                 decided.append((r.policy, r.date, "shadow start"))
     decided = pd.DataFrame(decided, columns=["policy", "date", "event"])
+    refits = [(name, *r) for name, part in stored.groupby("policy") for r in scheduled_refits(part)] if len(stored) else []
     problem = rows_lacking(found, {
         "daily_scores": expected(policy=names, date=pd.date_range(s["start"], s["end"])), "metrics": expected(policy=names),
         "monthly": expected(policy=names, month=pd.period_range(s["start"], s["end"], freq="M")), "events": stored[["policy", "date", "event"]],
         "comparisons": pd.DataFrame(s["comparisons"], columns=["policy", "against"]), "interval_adjustment": expected(policy=[f"{a}, {INTERVAL_OF} {b}"], against=[a, b]),
-        "replay_events": decided, "after_switches": decided.loc[decided["event"] == "switch", ["policy", "date"]]})
+        "replay_events": decided, "after_switches": decided.loc[decided["event"] == "switch", ["policy", "date"]],
+        "hospital": expected(policy=s["policies"]), "engineer": expected(policy=s["policies"], range=usage.RANGES.values()), "refits": pd.DataFrame(refits, columns=["policy", "refit_on", "model"]),
+        "against_references": expected(policy=s["policies"], against=[ARIMA, AVERAGE], measure=["pinball"], range=usage.RANGES.values()).pipe(lambda t: pd.concat([t, t.drop_duplicates(["policy", "against"]).assign(measure="mae", range=usage.NOT_ADJUSTED)]))})
     if len(found["differences"]):
         problem = "; ".join(filter(None, [problem, "differences.csv: the loop and the replay differ"]))
     # One row, and the one that follows from the comparisons.
