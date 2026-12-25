@@ -18,10 +18,25 @@ MLflow ở đây là bàn làm việc của kỹ sư: nơi giữ bằng chứng 
 | Cả hệ thống có hơn không, khi dữ liệu có lỗi thì sao | `6. Chính sách và lỗi 2018` |
 | Kết quả thử cuối | `7. Thử cuối 2019` (chỉ có sau khi nhập kết quả 2019) |
 
-Mỗi trang 1 đến 5 có hai khung nhìn, mở bằng đường dẫn trong mô tả hoặc nút Views ở góc trên bên phải:
+Mỗi trang 1 đến 5 mở ở khung nhìn **Câu hỏi và trả lời**: mỗi quyết định còn hiệu lực là một dòng, có câu hỏi và câu trả lời. Bấm vào tên lượt để đọc lý do; các lượt thử của câu hỏi đó nằm ở mục **Child runs**. Các khung nhìn khác ở nút Views góc trên bên phải, hoặc theo đường dẫn "Biểu đồ" trong mô tả:
 
-- **Chỉ quyết định**: mỗi câu hỏi một dòng, có giá trị được chọn. Chỉ hiện các quyết định đã xong và còn hiệu lực (thẻ `thesis.accepted`). Bảng cắt ngắn cột Description; bấm vào tên lượt để đọc cả câu trả lời.
-- **Mọi lượt thử, sai số thấp trước**: chỉ so các lượt trong cùng một phép thử và cùng một năm.
+| Khung nhìn | Trang | Trả lời |
+|---|---|---|
+| So sánh | 2, 3 | Mô hình hoặc lịch huấn luyện nào sai ít hơn, và hơn bao nhiêu so với mốc so |
+| Theo thời gian | 2, 3 | Sai vào lúc nào trong năm. Chỉ có mô hình khởi đầu và mốc so |
+| Sai ở đâu | 2 | Sai nhiều ở ngày thường, cuối tuần, ngày lễ, hay khi dự báo cao hoặc thấp |
+| Tinh chỉnh … | 2 | Thiết lập nào của mô hình đó cho sai số thấp nhất |
+| Mọi lượt thử | 1 đến 5 | Chỉ so các lượt trong cùng một phép thử và cùng một năm |
+
+Mốc so là **trung bình 7 ngày + sai số quá khứ**. Mỗi lượt ở trang 2 và 3 còn có tệp `model_report.png` (sai khi nào, ở đâu, dựa vào biến nào) và `worst_20_days.csv` (20 ngày sai nhiều nhất).
+
+Khi đọc các nhóm ngày:
+
+- Nhóm chỉ dựa trên điều biết trước ngày đó. Không chia theo nhu cầu thật: ở những ngày nhu cầu cao, mô hình nào cũng có vẻ dự báo thấp.
+- "Dự báo cao" và "dự báo thấp" là 20% cao nhất và thấp nhất so với dự báo của 90 ngày trước đó, tính theo từng mô hình. Vì vậy số ngày của mỗi mô hình hơi khác nhau. 28 ngày đầu năm không được xếp.
+- Năm 2018 chỉ có 17 ngày lễ, quá ít để xếp hạng các mô hình.
+
+Một số lượt thử phục vụ nhiều câu hỏi cùng lúc nên không nằm dưới câu hỏi nào. Thẻ `not_linked` của lượt ghi lý do.
 
 Trang 6 và 7 được nhập từ thư mục kết quả. Giờ của lượt chạy ở đó là giờ nhập. Ngày chạy thật nằm ở thẻ `study_started`.
 
@@ -63,9 +78,17 @@ sha256sum BAN_SAO.db > BAN_SAO.sha256
 - Bản sao phải được làm trong vòng một giờ, là một tệp riêng (không phải liên kết cứng) và giống hệt kho hiện tại. Nếu ai đó ghi thêm vào MLflow sau khi sao lưu thì phải sao lưu lại.
 - Một thư mục kết quả chỉ được nhận khi dữ liệu của nó là tệp công khai và chính công cụ đã tạo ra nó làm lại được mọi bảng, giống đến từng byte. Phần lỗi phải đi cùng phần chính sách mà nó dựa vào.
 - Chỉ các bảng có tên trong công cụ, `study.yaml` và `seal.json` được đưa vào MLflow.
+- Khi thử trên bản sao `sqlite:///TỆP`, thêm `--artifacts THU_MUC`: bản sao thư mục artifact, nơi có tệp của các lượt chạy.
 
 Hoàn tác tất cả: `--undo BAN_SAO.sha256.undo.json --apply`. Nhãn và mô tả cũ được trả lại, thí nghiệm cũ được mang về, còn các trang do công cụ tạo thì được cất đi. Nếu bị ngắt giữa chừng, chạy lại đúng lệnh đó. Nhật ký chỉ dùng được cho kho mà nó được ghi.
 
 Nếu ai đó đã sửa một mô tả, hoặc đã sửa hay thêm lượt chạy vào một trang do công cụ tạo, công cụ báo `CONFLICT` và giữ nguyên chỗ đó. Hai thứ không trả lại được là giờ "Last modified" và giờ xóa mà MLflow tự ghi.
+
+**Phần ở lại sau khi hoàn tác.** MLflow không cho xóa số đo và tệp đã ghi vào một lượt chạy. Với mỗi lượt được so ở trang 2 và 3 (50 lượt), những thứ sau ở lại:
+
+- số đo `daily_abs_error`, `mae_28d`, `coverage_28d`; `mae_…`, `coverage_…`, `days_…` của năm nhóm ngày; `below_q10`, `below_q50`, `below_q90`
+- tệp `model_report.png`, `worst_20_days.csv`, `learned_by_refit.csv`
+
+Chúng được tính từ `forecasts.csv` và `refits.csv` có sẵn của lượt, không huấn luyện lại. Trước khi ghi, công cụ tính lại MAE và độ phủ từ các tệp đó và dừng nếu khác số đã lưu. Số đo, tham số và tệp cũ không đổi. Lượt nào được đặt tên dễ đọc thì tên cũ nằm ở thẻ `original_name`; hoàn tác trả lại tên cũ.
 
 Tên trang, lời giải thích và danh sách thí nghiệm cũ nằm trong `configs/public/mlflow_pages.yaml`. Thí nghiệm không có trong danh sách thì công cụ chỉ báo, không động vào. Danh sách Experiments xếp theo lần sửa cuối; khi thứ tự 0 đến 7 bị xáo, chạy lại công cụ.
