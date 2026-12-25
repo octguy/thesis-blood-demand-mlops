@@ -17,9 +17,11 @@ What it does, and nothing else:
    MLflow shows the time of the import as the time of the run; tags give the real dates, the commit and the hashes.
 
 Existing metrics, parameters, run names and times are never written. They are compared before and after. `gc` is never called.
-It refuses the Production store. With --apply it needs FILE, the output of `sha256sum BACKUP.db > FILE`, and the backup must be
-sound and hold exactly the experiments and runs of the store. Before its first change it writes a journal with every old
-value (FILE + ".undo.json" unless --journal says otherwise).
+The store is the workbench (http://127.0.0.1:15001) or, for a trial, sqlite:///FILE; anything else is refused, and Production too.
+A study is taken only if its data is the public file and the checks of its own runner accept it. --apply waits for the locked
+year: it needs the policy study of 2019 from the tag prod2019-protocol-v2. It also needs FILE, the output of
+`sha256sum BACKUP.db > FILE`: a backup of the last hour that holds exactly what the store holds. Before its first change it
+writes a journal with every old value (FILE + ".undo.json" unless --journal says otherwise).
 """
 
 from __future__ import annotations
@@ -31,14 +33,17 @@ import json
 import math
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
+from collections import Counter
 from contextlib import closing
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Callable
 
@@ -51,22 +56,31 @@ from mlflow.entities import Metric, Param, ViewType
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "src")]
 
+import run_fault_study as faults
+import run_policy_study as nightly
+import run_thesis_study as study
 import track_zenodo
 from bloodcast.tracking import _view_tags
 
+WORKBENCH = "http://127.0.0.1:15001"  # the only server this tool may change; besides it only a database file, for a trial
+NEEDED_TABLES = {"alembic_version", "experiments", "experiment_tags", "runs", "tags", "metrics", "latest_metrics", "params", "registered_models", "registered_model_tags", "registered_model_aliases", "model_versions"}
+BACKUP_AGE = 3600  # seconds; an older backup may miss what was done since
 PAGES = ROOT / "configs/public/mlflow_pages.yaml"
 STUDIES = ROOT / "configs/public/policy_study.yaml"
 RESULTS = ROOT / "reports/thesis_study"
 NOTE, KIND = "mlflow.note.content", "mlflow.experimentKind"
 PAGE, BY, KEY = "thesis.page", "thesis.organized_by", "thesis.import_key"
+ACCEPTED = "thesis.accepted"  # on the decisions that hold now: finished, not failed, and not made again since
 GENERATION, PURPOSE, REPLACED = "thesis.generation", "thesis.purpose", "thesis.replaced_by"
 END = "<!-- thesis:organized -->"  # what stands below it in a description was there before this tool
+NEW = "0" * 6  # stands for a number that MLflow has still to give; long enough that no text grows past its limit later
+NEW_RUN = "0" * 32
 LONGEST = {"experiment": 5000, "run": 8000, "model": 5000}  # MLflow refuses longer tags
-SEAL, SESSIONS = "seal.json", "sessions.log"
-UNFINISHED = {"incomplete", "chưa đủ"}
-POLICY_TABLES = ("metrics", "comparisons", "monthly", "daily_scores", "events", "after_switches", "differences", "replay_events")
-FAULT_TABLES = ("summary", "criteria", "cases", "faults", "outages", "nights", "restored", "false_stops", "wrong_days")
-NEW_FAULT_TABLES = ("verdicts", "script_time")  # studies that were made before the seal do not have them
+# What a study may bring into MLflow, by name. Anything else in its folder stays there, sessions.log too: no seal covers it.
+POLICY_TABLES = ("differences", "daily_scores", "metrics", "monthly", "events", "comparisons", "recommendation", "interval_adjustment", "replay_events", "after_switches", "hospital", "engineer", "against_references", "refits")
+FAULT_TABLES = ("cases", "wrong_days", "summary", "restored", "script_time", "faults", "outages", "false_stops", "nights", "verdicts", "controls", "real_gaps", "criteria")
+VERDICTS = (faults.LESS, faults.MORE, faults.SAME, faults.MIXED, faults.NOT_ENOUGH)
+SHOWN_SETTINGS = ("start", "end", "starting_model")  # the text settings that become parameters; numbers all do
 DECISIONS, TRIALS = "Chỉ quyết định", "Mọi lượt thử, sai số thấp trước"
 BY_NAME, BY_TIME = "tags.`mlflow.runName`", "attributes.`start_time`"
 NUMBER = r"(-?\d+(?:\.\d+)?)"
@@ -97,6 +111,38 @@ def rows(path: Path) -> list[dict[str, str]]:
 
 
 # --- the store ------------------------------------------------------------------------------------------------------
+def database(uri: str) -> Path | None:
+    """The file of an sqlite address."""
+    return Path(uri.removeprefix("sqlite:///")).resolve() if uri.startswith("sqlite:///") else None
+
+
+def check_database(path: Path) -> None:
+    """Whether a file is an MLflow database of this version. Reads only: MLflow itself would fill an empty file."""
+    from mlflow.store.db.utils import _get_latest_schema_revision
+
+    if not path.is_file():
+        stop(f"there is no database {path}")
+    try:
+        with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as db:
+            tables = {name for name, in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            version = db.execute("SELECT version_num FROM alembic_version").fetchall() if NEEDED_TABLES <= tables else None
+    except sqlite3.DatabaseError as error:
+        stop(f"{path} is not a sound SQLite database ({error})")
+    if version != [(_get_latest_schema_revision(),)]:
+        stop(f"{path} is not a database of MLflow {mlflow.__version__}")
+
+
+def check_address(uri: str) -> str:
+    """Only the workbench, or a database file. There is no way around this."""
+    uri = uri.rstrip("/")
+    if uri == WORKBENCH:
+        return uri
+    if not uri.startswith("sqlite:///") or "?" in uri:
+        stop(f"{uri} is neither the workbench ({WORKBENCH}) nor sqlite:///FILE")
+    check_database(database(uri))
+    return uri
+
+
 class Store:
     def __init__(self, uri: str):
         self.uri, self.client = uri, mlflow.MlflowClient(tracking_uri=uri, registry_uri=uri)
@@ -126,6 +172,10 @@ class Store:
     def all_runs(self) -> list:
         return self.runs([e.experiment_id for e in self.experiments.values()])
 
+    def identity(self) -> dict[str, int]:
+        """When every experiment was made: two stores share numbers and names, but not these times."""
+        return {e.experiment_id: e.creation_time for e in self.experiments.values()}
+
 
 def evidence(runs: list) -> dict[str, str]:
     """What must never change, for every run: name, times, status, metrics and parameters."""
@@ -135,8 +185,30 @@ def evidence(runs: list) -> dict[str, str]:
     ]).encode()).hexdigest() for r in runs}
 
 
+def contents(store: Store, runs: list) -> dict[str, dict]:
+    """All that this tool reads or changes, by object, in a form that two stores can be compared in."""
+    return {
+        "experiments": {e.experiment_id: (e.name, e.lifecycle_stage, e.creation_time, e.last_update_time) for e in store.experiments.values()},
+        "experiment tags and descriptions": {e.experiment_id: dict(e.tags) for e in store.experiments.values()},
+        "states of runs": {r.info.run_id: r.info.lifecycle_stage for r in runs},
+        "metrics, parameters, names or times of runs": evidence(runs),
+        "run tags and descriptions": {r.info.run_id: dict(r.data.tags) for r in runs},
+        "registered models": {m.name: (m.description, dict(m.tags), {k: str(v) for k, v in m.aliases.items()}) for m in every(store.client.search_registered_models)},
+        "model versions": {(v.name, str(v.version)): (v.run_id, v.source, v.description, dict(v.tags)) for v in every(store.client.search_model_versions)},
+    }
+
+
+def every(search) -> list:
+    found, token = [], None
+    while True:
+        page = search(max_results=1000, page_token=token)
+        found += page
+        if not (token := page.token):
+            return found
+
+
 def check_backup(record: Path, store: Store, runs: list) -> dict:
-    """The backup named in `record` must be whole and hold what the store holds now."""
+    """The backup named in `record` must be whole, new, no part of the live store, and hold what the store holds now."""
     if not record.is_file():
         stop(f"{record} does not exist. Make a backup, then `sha256sum BACKUP.db > {record}`")
     parts = record.read_text(encoding="utf-8").strip().split(maxsplit=1)
@@ -145,24 +217,34 @@ def check_backup(record: Path, store: Store, runs: list) -> dict:
     path = (record.resolve().parent / parts[1].lstrip("*")).resolve()
     if not path.is_file():
         stop(f"the backup {path} does not exist")
+    if (live := database(store.uri)) and os.path.samefile(live, path):
+        stop("the backup is the store itself")
+    if path.stat().st_nlink > 1 or any(path.with_name(path.name + end).exists() for end in ("-wal", "-shm", "-journal")):
+        stop(f"the backup {path} has another name (a hard link) or is a database in use. Make a real copy")
+    if not -60 <= (age := time.time() - path.stat().st_mtime) <= BACKUP_AGE:
+        stop(f"the backup {path} is of {datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat(timespec='seconds')}: it must be from the last hour" if age > 0 else f"the backup {path} has a time in the future")
     with path.open("rb") as f:
         if hashlib.file_digest(f, "sha256").hexdigest() != parts[0]:
             stop(f"the backup {path} does not match its SHA-256 in {record}")
-    if store.uri.startswith("sqlite:///") and path == Path(store.uri.removeprefix("sqlite:///")).resolve():
-        stop("the backup is the store itself")
-    try:
-        with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro&immutable=1", uri=True)) as db:
-            sound = db.execute("PRAGMA integrity_check").fetchone()[0]
-            kept = {(str(i), name, stage) for i, name, stage in db.execute("SELECT experiment_id, name, lifecycle_stage FROM experiments")}
-            kept_runs = set(db.execute("SELECT run_uuid, lifecycle_stage FROM runs"))
-    except sqlite3.DatabaseError as error:
-        stop(f"the backup {path} is not a sound SQLite database ({error})")
-    if sound != "ok":
-        stop(f"the backup {path} is not a sound SQLite database ({sound})")
-    if kept != {(e.experiment_id, e.name, e.lifecycle_stage) for e in store.experiments.values()}:
-        stop(f"the backup {path} does not hold the same experiments as the store. Make a new one")
-    if kept_runs != {(r.info.run_id, r.info.lifecycle_stage) for r in runs}:
-        stop(f"the backup {path} does not hold the same runs as the store. Make a new one")
+    check_database(path)
+    with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as db:
+        if (sound := db.execute("PRAGMA integrity_check").fetchone()[0]) != "ok":
+            stop(f"the backup {path} is not a sound SQLite database ({sound})")
+        # The server shows only the last value of a metric, so the history is held against those.
+        if db.execute("SELECT COUNT(*) FROM latest_metrics l WHERE NOT EXISTS (SELECT 1 FROM metrics m WHERE m.run_uuid = l.run_uuid AND m.key = l.key AND m.step = l.step AND m.timestamp = l.timestamp)").fetchone()[0]:
+            stop(f"the backup {path} lacks values of metrics")
+        counts = [db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("metrics", "params")]
+    if live:
+        with closing(sqlite3.connect(f"{live.as_uri()}?mode=ro", uri=True)) as db:
+            if counts != [db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("metrics", "params")]:
+                stop(f"the backup {path} does not hold as many metrics and parameters as the store. Make a new one")
+    with tempfile.TemporaryDirectory(prefix="organize-mlflow-") as folder:  # MLflow reads a copy, so the backup stays as it is
+        copy = Path(shutil.copyfile(path, Path(folder) / "backup.db"))
+        kept = Store(f"sqlite:///{copy}")
+        then, now = contents(kept, kept.all_runs()), contents(store, runs)
+    for what in now:
+        if wrong := [k for k in now[what].keys() | then[what].keys() if now[what].get(k) != then[what].get(k)]:
+            stop(f"the backup {path} does not hold the same {what} as the store ({len(wrong)} differ). Make a new one")
     return {"file": str(path), "sha256": parts[0]}
 
 
@@ -195,6 +277,14 @@ class Decisions:
         return newest
 
 
+def final_year(studies: list[Study]) -> str:
+    """Why nothing may be applied yet, or nothing: the workbench is put in order after the locked year (docs/mlflow-plan.md, D22)."""
+    for year, plan in nightly.read(nightly.CONFIG)["years"].items():
+        if (tag := plan["required_tag"]) and not any(s.kind == "policy" and s.year == year for s in studies):  # load_study has seen its tag, its seal and the ledger
+            return f"the finished policy study of {year}, made from the commit tagged {tag}, must be given with --policy-study"
+    return ""
+
+
 def said(run, pattern: str) -> tuple[str, ...]:
     """The numbers in the answer of a decision run. An answer that says something else stops the tool."""
     if not (found := re.search(pattern, run.data.tags.get(NOTE, ""))):
@@ -208,8 +298,25 @@ def agree(what: str, in_store, in_files) -> str:
     return str(in_store)
 
 
+def told(what: str, in_file, in_words: str | None, digits: int = 4) -> str:
+    """A number of a result file as text. The decision run must have said the same."""
+    number = f"{float(in_file):.{digits}f}"
+    if in_words is not None:
+        agree(what, in_words, number)
+    return vn(number)
+
+
+def the_row(table: str, **where) -> dict:
+    """The only row of a result table with these values."""
+    found = [r for r in rows(RESULTS / f"{table}.csv") if all(r[k] == str(v) for k, v in where.items())]
+    if len(found) != 1:
+        stop(f"{table}.csv has {len(found)} rows for {where}, and there must be one")
+    return found[0]
+
+
 def answers(d: Decisions, words: dict) -> tuple[dict, dict]:
-    """Every value the texts use, and the run that each link opens."""
+    """Every value the texts use, and the run that each link opens. Each number comes from reports/thesis_study/ and must be
+    the one of the decision run; the tool stops where they differ."""
     predictors, models, cadence, thresholds = (read(RESULTS / f"{i}_selected_{n}.yaml") for i, n in enumerate(("predictors", "models", "cadence", "thresholds"), 1))
     verdicts, extra = (read(RESULTS / "basis" / n) for n in ("verdicts.yaml", "extra_verdicts.yaml"))
     chosen, basis = (lambda run: run.data.params.get("chosen")), d.basis()
@@ -224,53 +331,72 @@ def answers(d: Decisions, words: dict) -> tuple[dict, dict]:
          "calibration": agree("the calibration window", chosen(runs["calibration"]), limits["calibration_window_days"])}
     agree("the gate", chosen(runs["gate"]), limits["gate"])
     for name, file in (("the starting model of the cadence", cadence), ("the starting model of the thresholds", thresholds)):
-        if "starting_model" in file:
-            agree(name, a["start_model"], file["starting_model"])
+        agree(name, a["start_model"], file["starting_model"])
+
+    values = {**verdicts["values"], **extra["values"]}
+    for test, run in basis.items():
+        if (known := values.get(test.removeprefix("extra "))) is None:
+            stop(f"the decision about {test!r} has no result in {RESULTS.name}/basis")
+        agree(f"the verdict about {test}", run.data.tags["verdict"], known["verdict"])
+    if len(basis) != len(values):
+        stop(f"{d.pages['basis']['name']} has decisions about {len(basis)} values, and {RESULTS.name}/basis about {len(values)}")
     for key, test, value in (("monitor", "monitor_days", limits["monitor_days"]), ("recheck", "recheck_days", limits["recheck_days"]), ("interval", "interval_percent", None), ("extreme", "extreme_value_ratio", None)):
-        if test not in basis:
-            stop(f"{d.pages['basis']['name']} has no decision about {test}")
-        known = verdicts["values"][test]
-        agree(f"the verdict about {test}", basis[test].data.tags["verdict"], known["verdict"])
-        a[key] = agree(test, chosen(basis[test]), known["chosen"])
+        a[key] = agree(test, chosen(basis[test]), values[test]["chosen"])
         if value is not None:
             agree(test, a[key], value)
     runs["basis"] = basis["extreme_value_ratio"]
 
-    groups = json.loads(chosen(runs["predictors"]))
-    if {m: v["added"] for m, v in predictors["models"].items()} != groups:
+    groups = {m: v["added"] for m, v in predictors["models"].items()}
+    if json.loads(chosen(runs["predictors"])) != groups:
         stop("the predictors of the decision run are not those of 1_selected_predictors.yaml")
     named = lambda model: ", ".join(words["groups"][g] for g in groups[model])
     a |= {"start_model_name": words["models"][a["start_model"]], "start_groups": named(a["start_model"]), "group_rows": "\n".join(f"| {words['models'][m]} | {named(m)} |" for m in groups)}
 
     pinball, tied = said(runs["models"], rf"lowest pinball on 2018, {NUMBER}\. Not told apart from it: (.+?)\. Every model stays in the pool")
-    tied = tied.split(", ")
-    a |= {"start_pinball": vn(pinball), "tied_count": len(tied), "tied_names": ", ".join(words["models"][m] for m in tied), "pool_count": len(models["pool"])}
-    values = said(runs["cadence"], rf"\({NUMBER}, (\d+) fits\)\..*It is not told apart from no retraining \({NUMBER}\): pinball lower by {NUMBER} \(.*?95% CI {NUMBER} to {NUMBER}")
-    a |= dict(zip(("cadence_pinball", "cadence_fits", "no_retrain_pinball", "cadence_gain", "cadence_low", "cadence_high"), map(vn, values)))
-    a |= dict(zip(("alert_gain", "alert_low", "alert_high"), map(vn, said(runs["alert"], rf"clearly better than no alert \(saves {NUMBER}, 95% CI {NUMBER} to {NUMBER}\)"))))
-    a |= dict(zip(("shadow_gain", "shadow_low", "shadow_high"), map(vn, said(runs["shadow"], rf"clearly better than no shadow \(lowers the share by {NUMBER}, 95% CI {NUMBER} to {NUMBER}\)"))))
+    close = [r["model"] for r in rows(RESULTS / "2_model_trials.csv") if r["step"] == "score" and "not told apart from the starting" in r["outcome"]]
+    agree("the models that are not told apart from the starting model", sorted(tied.split(", ")), sorted(close))
+    a |= {"start_pinball": told("the pinball of the starting model", the_row("2_model_trials", step="score", model=a["start_model"])["pinball"], pinball),
+          "tied_count": len(close), "tied_names": ", ".join(words["models"][m] for m in models["pool"] if m in close), "pool_count": len(models["pool"])}
+    one, words_ = cadence["starting_model_summary"], said(runs["cadence"], rf"\({NUMBER}, (\d+) fits\)\..*It is not told apart from no retraining \({NUMBER}\): pinball lower by {NUMBER} \(.*?95% CI {NUMBER} to {NUMBER}")
+    for key, column, text in zip(("cadence_pinball", "cadence_fits", "no_retrain_pinball", "cadence_gain", "cadence_low", "cadence_high"),
+                                 ("chosen_pinball", "chosen_fits", "no_retrain_pinball", "vs_no_retrain_gain", "vs_no_retrain_gain_low", "vs_no_retrain_gain_high"), words_):
+        a[key] = told(f"{column} of the cadence", one[column], text, 0 if column == "chosen_fits" else 4)
+    if cadence["beats_no_retrain"]:
+        stop("3_selected_cadence.yaml says that the cadence beats no retraining, and the texts say that they are not told apart")
+
+    def gain(key, run, pattern, row, prefix):
+        for part, column, text in zip(("gain", "low", "high"), (prefix, f"{prefix}_low", f"{prefix}_high"), said(run, pattern)):
+            a[f"{key}_{part}"] = told(f"the {part} of the {key} decision", row[column], text)
+    mean = {"role": "decision"}
+    gain("alert", runs["alert"], rf"clearly better than no alert \(saves {NUMBER}, 95% CI {NUMBER} to {NUMBER}\)", the_row("4_alert", option=a["alert"], **mean), "vs_first_gain")
+    gain("shadow", runs["shadow"], rf"clearly better than no shadow \(lowers the share by {NUMBER}, 95% CI {NUMBER} to {NUMBER}\)", the_row("4_shadow_defects", shadow_days=a["shadow"], group="all", defect="all"), "vs_none_gain")
     said(runs["margin"], rf"(No margin above {re.escape(a['margin'])}% is clearly better)")
-    said(runs["gate"], r"(The 5% tolerance is dropped)")
-    a |= dict(zip(("coverage_with", "coverage_without"), map(vn, said(runs["calibration"], rf"brings coverage closer to {a['interval']}%: coverage {NUMBER} with it and {NUMBER} without"))))
+    tolerance, = re.fullmatch(r"within_(\d+)_percent", thresholds["thresholds"]["gate"]["tested"][-1]).groups()
+    said(runs["gate"], rf"(The {tolerance}% tolerance is dropped)")
+    a["tolerance"] = tolerance
+    covered = said(runs["calibration"], rf"brings coverage closer to {a['interval']}%: coverage {NUMBER} with it and {NUMBER} without")
+    for key, window, text in zip(("coverage_with", "coverage_without"), (a["calibration"], "none"), covered):
+        row = the_row("4_calibration", window_days=window)
+        a[key] = told(f"the coverage with the window {window}", row["coverage_80"], text, len(text.partition(".")[2]))
     said(runs["recheck"], r"(The choice of test 1 stands)")
     a["recheck_alert"] = agree("the alert level after the recheck", chosen(runs["recheck"]), a["alert"])
 
-    settings = {"alert_level": a["alert"], "shadow_days": a["shadow"], "margin_percent": a["margin"], "recheck_days": a["recheck"], "monitor_days": a["monitor"], "calibration_days": a["calibration"]}
-    with_alert = {r.data.params["starting_model"]: r for r in d.alert_trials if "starting_model" in r.data.params and re.search(rf"level {a['alert']}, shadow {a['shadow']}, margin {a['margin']}%, recheck {a['recheck']}$", r.info.run_name)
-                  and all(r.data.params.get(k, v) == v for k, v in settings.items())}
-    without = [r for r in d.alert_trials if r.info.run_name == f"{a['start_model']} · no alert"]
-    if set(with_alert) != set(models["pool"]) or len(without) != 1:
-        stop("the trials of the chosen thresholds are not there for every starting model")
-    mine = with_alert[a["start_model"]].data.metrics
-    if mine["switches"] or not math.isclose(mine["pinball"], without[0].data.metrics["pinball"], abs_tol=1e-8):
+    def trial(name: str, row: dict) -> dict:
+        """A row of a result table, if every trial of that name in MLflow has its numbers."""
+        found = [r for r in d.alert_trials if r.info.run_name == name]
+        if not found or any(not math.isclose(r.data.metrics.get(k, math.nan), float(row[k]), abs_tol=1e-6) for r in found for k in ("pinball", "switches")):
+            stop(f"the trials named {name!r} are not there, or have other numbers than the result tables")
+        return row
+    settings = f"level {a['alert']}, shadow {a['shadow']}, margin {a['margin']}%, recheck {a['recheck']}"
+    with_alert = {m: trial(f"{m} · {settings}", the_row("4_margin", option=a["margin"], start=m)) for m in models["pool"]}
+    mine, without = with_alert[a["start_model"]], trial(f"{a['start_model']} · no alert", the_row("4_alert", option="none", start=a["start_model"]))
+    if float(mine["switches"]) or not math.isclose(float(mine["pinball"]), float(without["pinball"]), abs_tol=1e-8):
         stop("the alert changes the result of the starting model, and the texts say that it does not")
-    a |= {"switches": round(sum(r.data.metrics["switches"] for r in with_alert.values())), "starts": len(with_alert), "start_switches": round(mine["switches"]),
-          "start_with_alert": vn(mine["pinball"], 4), "start_without_alert": vn(without[0].data.metrics["pinball"], 4)}
+    a |= {"switches": round(sum(float(r["switches"]) for r in with_alert.values())), "starts": len(with_alert), "start_switches": round(float(mine["switches"])),
+          "start_with_alert": told("", mine["pinball"], None), "start_without_alert": told("", without["pinball"], None)}
 
-    counts = {}
-    for r in basis.values():
-        counts[r.data.tags["verdict"]] = counts.get(r.data.tags["verdict"], 0) + 1
-    a |= {"basis_total": len(basis), "kept_count": counts.get("kept", 0), "changed_count": counts.get("changed", 0), "chance": re.match(r"(\d+) comparisons", extra["chance"]).group(1),
+    counts = Counter(v["verdict"] for v in values.values())
+    a |= {"basis_total": len(values), "kept_count": counts["kept"], "changed_count": counts["changed"], "chance": re.match(r"(\d+) comparisons", extra["chance"]).group(1),
           "verdict_rows": "\n".join(f"| {capital(words['verdicts'][v])} | {n} |" for v, n in sorted(counts.items(), key=lambda x: -x[1]))}
     return a, runs
 
@@ -280,115 +406,88 @@ def answers(d: Decisions, words: dict) -> tuple[dict, dict]:
 class Study:
     folder: Path
     kind: str  # policy or fault
-    known: dict
+    known: dict  # study.yaml
     year: int
     content: str  # one hash for every file but the seal and the times of the sessions
-    seal: str | None
     tags: dict = field(default_factory=dict)
 
     def table(self, name: str) -> list[dict[str, str]]:
         return rows(self.folder / f"{name}.csv")
 
 
-def digests(folder: Path) -> dict[str, str]:
-    """As in tools/run_policy_study.py: the seal does not cover itself and the times of the sessions."""
-    return {name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(folder.rglob("*")) if p.is_file() and (name := p.relative_to(folder).as_posix()) not in (SEAL, SESSIONS)}
-
-
-def git(*args: str) -> str:
-    return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=True).stdout.strip()
+def public_data() -> dict[str, str]:
+    """What the public demand file is, as Git knows it: the data of the committed results, and the DVC pointer."""
+    return {"data_dvc_md5": read(RESULTS / "4_selected_thresholds.yaml")["data_dvc_md5"], "data_dvc_folder_md5": read(study.POINTER)["outs"][0]["md5"]}
 
 
 def tags_of(commit: str) -> list[str]:
     try:
-        return git("tag", "--points-at", commit).splitlines()
+        return study.git("tag", "--points-at", commit).splitlines()
     except subprocess.CalledProcessError:
         return []
 
 
-def in_ledger(seal: str) -> bool:
-    """Whether the ledger of the locked year knows this seal (tools/run_policy_study.py writes it when a study finishes)."""
-    book = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")) / "bloodcast-study-starts.jsonl"
-    lines = book.read_bytes().split(b"\n")[:-1] if book.is_file() else []
-    return any(r.get("event") == "finished" and r.get("seal_sha256") == seal for r in map(json.loads, lines))
+def started(folder: Path, kind: str, year: int) -> tuple[list[str], str]:
+    """When the study was started, as times and nothing else, and where that is written. No seal covers sessions.log."""
+    if nightly.locked(year):
+        times = [x["time"] for x in nightly.ledger_lines() if (x["event"], x["study"], x["year"], x["folder"]) == ("start", kind, year, str(folder))]
+        if times:
+            return times, "the ledger of the studies"
+    path = folder / nightly.SESSIONS
+    try:
+        times = [datetime.fromisoformat(x).astimezone(UTC).isoformat(timespec="seconds") for x in (path.read_text(encoding="utf-8").splitlines() if path.is_file() else [])]
+    except ValueError:
+        stop(f"{path} holds something else than times")
+    return times, f"{nightly.SESSIONS}, which the seal does not cover"
 
 
-def load_study(folder: Path, kind: str, unsealed: bool) -> Study:
-    """A finished folder, as it was when it finished. Anything else is refused."""
+def load_study(folder: Path, kind: str, policies: list[Study]) -> Study:
+    """A finished study of the public data, accepted by the checks of the runner that made it: its seal, the ledger of a locked
+    year, and every table made again from the evidence and compared to the last byte."""
     folder = folder.resolve()
-    no = lambda why: stop(f"{folder} is not a finished {kind} study, or was changed: {why}")
-    needed = [f"{t}.csv" for t in (POLICY_TABLES if kind == "policy" else FAULT_TABLES)] + ["study.yaml"]
-    if missing := [n for n in needed if not (folder / n).is_file()]:
-        no(f"{', '.join(missing)} missing")
-    if (folder / "work").exists():
-        no("work/ is still there")
-    known, now, seal = read(folder / "study.yaml"), digests(folder), None
-    values = known["values"]
-    year = int(values.get("year") or str(values["start"])[:4])
-    if (kind == "fault") != ("policy_study" in known):
-        no(f"study.yaml is not one of a {kind} study")
-    if (folder / SEAL).is_file():
-        then = json.loads((folder / SEAL).read_text(encoding="utf-8"))
-        if wrong := sorted({*then.items()} ^ {*now.items()}):
-            no(f"{len({n for n, _ in wrong})} files differ from {SEAL}, e.g. {wrong[0][0]}")
-        seal = hashlib.sha256((folder / SEAL).read_bytes()).hexdigest()
-    plan = read(STUDIES)["years"].get(year)
-    if plan is None:
-        no(f"{year} is not a year of {STUDIES.name}")
-    tag = plan["required_tag"]
-    if seal is None and (tag or not unsealed):
-        no(f"there is no {SEAL}" + ("" if tag else " (a study from before the seal needs --allow-unsealed)"))
-    if tag and (tag not in tags_of(known["commit"]) or not in_ledger(seal)):
-        no(f"{year} counts only from the commit tagged {tag} and with its seal in the ledger of the studies")
-    if seal and kind == "fault" and (missing := [n for n in NEW_FAULT_TABLES if f"{n}.csv" not in now]):
-        no(f"{', '.join(missing)} missing")
+    no = lambda why: stop(f"{folder} is not a finished {kind} study of the public data: {why}")
+    if not (folder / "study.yaml").is_file():
+        no("there is no study.yaml")
+    known, public = read(folder / "study.yaml"), public_data()
+    if not isinstance(known, dict) or not isinstance(known.get("values"), dict) or (kind == "fault") != ("policy_study" in known):
+        no("study.yaml is not one of this kind of study")
+    values, source = known["values"], known["values"].get("source") or {}
+    if any(known.get(k) != v for k, v in public.items()) or source.get("name") != "zenodo_platelet":
+        no("its data is not the public file")
+    path = next((p for p in (Path(source.get("path", "")), study.DATA) if p.is_file() and study.file_hash(p, "md5") == public["data_dvc_md5"]), None)
+    if path is None or study.file_hash(path) != known.get("data_sha256"):
+        no("the public file is not at hand, or is not the one it names, so its tables cannot be made again")
+    year, plan = values.get("year"), nightly.read(nightly.CONFIG)["years"]
+    if year not in plan or not re.fullmatch(r"[0-9a-f]{40}", str(known.get("commit"))):
+        no("it names no year of policy_study.yaml, or no commit")
+    if (tag := plan[year]["required_tag"]) and tag not in tags_of(known["commit"]):
+        no(f"{year} counts only from the commit tagged {tag}")
+    holidays = Path(values.get("holidays_file", ""))
+    values = {**values, "source": {**source, "path": str(path)}, "holidays_file": str(holidays if holidays.is_file() else study.HOLIDAYS)}
+    try:
+        nightly.check_seal(folder, year)
+        if kind == "policy":
+            problem = nightly.incomplete_tables(folder, values)
+        else:
+            day, original = known["fault_day_of_month"], next((p for p in policies if p.content == known["policy_study"]["content_sha256"]), None)
+            if original is None:
+                no("the policy study it was made from is not given with --policy-study")
+            problem = faults.incomplete_tables(folder, original.folder, values, day, {k: known[k] for k in ("commit", "data_dvc_md5", "data_dvc_folder_md5", "data_sha256")})
+        nightly.check_seal(folder, year)
+    except (KeyError, TypeError, ValueError, LookupError, OSError, sqlite3.Error, AttributeError) as error:
+        no(f"the checks of the runner cannot read it ({type(error).__name__}: {error}); it was made by other code, or is damaged")
+    if problem:
+        no(problem)
 
-    s = Study(folder, kind, known, year, hashlib.sha256(json.dumps(now).encode()).hexdigest(), seal)
-    policies = list(values["policies"])
-    months = (int(str(values["end"])[:4]) - int(str(values["start"])[:4])) * 12 + int(str(values["end"])[5:7]) - int(str(values["start"])[5:7]) + 1
-    if kind == "policy":
-        metrics, daily = s.table("metrics"), s.table("daily_scores")
-        names = [r["policy"] for r in metrics]
-        days = (date.fromisoformat(str(values["end"])) - date.fromisoformat(str(values["start"]))).days + 1
-        if s.table("differences"):
-            no("its two ways of computing do not agree (differences.csv)")
-        if len(set(names)) != len(names) or set(policies) - set(names) or len(names) != len(policies) + 1:
-            no("metrics.csv does not have one row for every policy and one for the average")
-        if any(int(float(r["days"])) != values["calendar"]["scored_days"] for r in metrics) or any(sum(r["policy"] == n for r in daily) != days for n in names):
-            no("days are missing")
-        if any(sum(r["policy"] == n for r in s.table("monthly")) != months for n in names) or [[r["policy"], r["against"]] for r in s.table("comparisons")] != [list(c) for c in values["comparisons"]]:
-            no("a table lacks rows")
-    else:
-        cases, criteria = s.table("cases"), s.table("criteria")
-        if any(r["result"] in UNFINISHED for r in criteria) or any(r["verdict"] in UNFINISHED for r in (s.table("verdicts") if "verdicts.csv" in now else [])):
-            no("its own table says that evidence is missing")
-        for policy in policies:
-            for fault in known["faults"]:
-                if sum((r["policy"], r["fault"]) == (policy, fault) and (r["check"] == main_check(s, policy) or bool(r.get("not_injected"))) for r in cases) != months:  # a fault that the day cannot have is a row too
-                    no(f"policy {policy} does not have {months} cases of {fault!r}")
-    sessions = [str(x) for x in known.get("sessions") or ((folder / SESSIONS).read_text().split() if (folder / SESSIONS).is_file() else [])]
-    s.tags = {"imported": "true", "import_note": "copied from a finished study folder; the time of this run is the time of the import", "study_year": str(year), "study_folder": str(folder),
-              "study_commit": known["commit"], "study_git_tag": tag or "none; only a locked year needs one", "study_folder_sha256": s.content, "study_seal": f"verified, sha256 {seal}" if seal else "none; the study was made before folders were sealed",
-              "study_started": sessions[0] if sessions else "not recorded in the folder", **({"study_sessions": ", ".join(sessions)} if len(sessions) > 1 else {}),
+    s = Study(folder, kind, known, year, faults.content_hash(folder))
+    times, where = started(folder, nightly.KIND if kind == "policy" else faults.kind_of(day), year)
+    s.tags = {"imported": "true", "import_note": "copied from a finished study folder; the time of this run is the time of the import", "study_year": str(year), "study_folder": folder.name,
+              "study_commit": known["commit"], "study_git_tag": tag or "none; only a locked year needs one", "study_folder_sha256": s.content, "study_seal": f"verified, sha256 {nightly.seal_digest(folder)}",
+              "study_started": times[0] if times else "not recorded in the folder", **({"study_sessions": ", ".join(times)} if len(times) > 1 else {}), "study_started_source": where,
               "data_sha256": known["data_sha256"], "data_dvc_md5": known["data_dvc_md5"]}
     if kind == "fault":
-        s.tags |= {"fault_day": known["day_of_the_month"], "policy_study_commit": known["policy_study"]["commit"], "policy_study_sha256": known["policy_study"]["content_sha256"]}
+        s.tags |= {"fault_day": faults.role_of(day), "policy_study_commit": original.known["commit"], "policy_study_sha256": original.content}
     return s
-
-
-def main_check(s: Study, policy: str) -> str:
-    """A is looked at once a week, B and C tell the person themselves (docs/giao-thuc-2019-v2.md, section 4)."""
-    return "weekly" if s.known["values"]["policies"][policy] == "once" else "system"
-
-
-def made_from(s: Study, policy: Study) -> bool:
-    """Whether the fault study was made from this policy study. Before the seal, the hash was computed in another way."""
-    if s.known["policy_study"]["content_sha256"] == policy.content:
-        return True
-    old = hashlib.sha256()
-    for p in sorted(p for p in policy.folder.rglob("*") if p.is_file()):
-        old.update(str(p.relative_to(policy.folder)).encode() + b"\0" + hashlib.sha256(p.read_bytes()).digest())
-    return s.known["policy_study"]["content_sha256"] == old.hexdigest()
 
 
 # --- the runs this tool makes ---------------------------------------------------------------------------------------
@@ -404,29 +503,27 @@ class Wanted:
     files: list = field(default_factory=list)
 
 
-def split_row(row: dict, skip: set, prefix: str = "") -> tuple[dict, dict]:
-    """The numbers of a table row as metrics, everything else that is not empty as parameters."""
-    metrics, params = {}, {}
+def numbers_of(row: dict, skip: set, prefix: str = "") -> dict:
+    """The numbers of a table row. Its texts stay in the table: only names and words that this tool knows become tags."""
+    found = {}
     for k, v in row.items():
-        if k in skip or v in ("", None):
-            continue
         try:
-            number = float(v)
-        except ValueError:
-            number = math.nan
-        if math.isfinite(number):
-            metrics[prefix + k] = number
-        else:
-            params[prefix + k] = v
-    return metrics, params
+            if k not in skip and math.isfinite(number := float(v)):
+                found[prefix + k] = number
+        except (TypeError, ValueError):
+            pass
+    return found
 
 
 def settings_of(s: Study) -> dict:
-    return {k: str(v) for k, v in s.known["values"].items() if isinstance(v, (int, float, str)) and k != "holidays_file"}
+    return {k: str(v) for k, v in s.known["values"].items() if isinstance(v, (int, float)) or k in SHOWN_SETTINGS}
 
 
 def tables_of(s: Study) -> list[Path]:
-    return [*sorted(s.folder.glob("*.csv")), *(p for n in ("study.yaml", SEAL, SESSIONS) if (p := s.folder / n).is_file())]
+    names = [f"{t}.csv" for t in (POLICY_TABLES if s.kind == "policy" else FAULT_TABLES)] + ["study.yaml", nightly.SEAL]
+    if lost := [n for n in names if not (s.folder / n).is_file()]:
+        stop(f"{s.folder} lacks {', '.join(lost)}")
+    return [s.folder / n for n in names]
 
 
 def markdown(head: list[str], body: list[list]) -> str:
@@ -457,64 +554,59 @@ def policy_runs(s: Study, page: str, words: dict) -> list[Wanted]:
                  [[f"{r['policy']} với {r['against']}", vn(float(r["gain"]), 4), f"{vn(float(r['gain_low']), 4)} đến {vn(float(r['gain_high']), 4)}", words["comparison_verdicts"][r["verdict"]]] for r in compared])))
     numbers, verdicts = {}, {}
     for r in compared:
-        got = split_row(r, {"policy", "against", "verdict"}, f"{r['policy']} vs {r['against']}/")[0]
-        numbers, verdicts = numbers | got, verdicts | {f"verdict {r['policy']} vs {r['against']}": r["verdict"]}
-    main = Wanted(page, f"policy/{short}/comparison", f"1 · So sánh {', '.join(kinds)} năm {s.year}", note, {**s.tags, **verdicts, "kind": "comparison", "section": f"1 {s.year}", "answer": answer}, settings_of(s), numbers, tables_of(s))
+        numbers, verdicts = numbers | numbers_of(r, {"policy", "against", "verdict"}, f"{r['policy']} vs {r['against']}/"), verdicts | {f"verdict {r['policy']} vs {r['against']}": r["verdict"]}
+    main = Wanted(page, f"policy/{short}/comparison", f"1 · So sánh {', '.join(kinds)} năm {s.year}", note, {**s.tags, **verdicts, "kind": "comparison", "section": f"1 {s.year}", "answer": answer, "summary": note}, settings_of(s), numbers, tables_of(s))
     runs = [main]
     for i, r in enumerate(metrics, 2):
-        numbers, texts = split_row(r, {"policy"})
-        runs.append(Wanted(page, f"policy/{short}/{r['policy']}", f"{i} · {what[r['policy']]}", f"Sai số {vn(float(r['pinball']), 4)}, độ phủ {vn(100 * float(r['coverage_80']), 1)}%. {what[r['policy']]}. Số liệu chép nguyên từ `metrics.csv`; các bảng nằm ở lượt \"{main.name}\".", {**s.tags, "kind": "policy", "policy": r["policy"]}, settings_of(s) | texts, numbers))
+        runs.append(Wanted(page, f"policy/{short}/{r['policy']}", f"{i} · {what[r['policy']]}", f"Sai số {vn(float(r['pinball']), 4)}, độ phủ {vn(100 * float(r['coverage_80']), 1)}%. {what[r['policy']]}. Số liệu chép nguyên từ `metrics.csv`; các bảng nằm ở lượt \"{main.name}\".", {**s.tags, "kind": "policy", "policy": r["policy"]}, settings_of(s), numbers_of(r, {"policy"})))
     return runs
 
 
-def fault_runs(s: Study, page: str, words: dict, policy: Study | None) -> list[Wanted]:
-    summary, criteria = s.table("summary"), s.table("criteria")
-    policies, short = list(s.known["values"]["policies"]), s.content[:12]
-    day, first = s.known["fault_day_of_month"], str(s.known["day_of_the_month"]).startswith("main")
+def fault_runs(s: Study, page: str, words: dict) -> list[Wanted]:
+    summary, criteria, verdicts = s.table("summary"), s.table("criteria"), [r for r in s.table("verdicts") if r["verdict"]]
+    policies, kinds, short = s.known["values"]["policies"], [*nightly.FAULTS, faults.OUTAGE], s.content[:12]
+    day, first = s.known["fault_day_of_month"], s.known["fault_day_of_month"] == faults.main_day()
     order, extra = (3, "") if first else (4, f", ngày {day}")
-    verdicts = s.table("verdicts") if (s.folder / "verdicts.csv").is_file() else []
-    main = {(r["policy"], r["fault"]): r for r in summary if r["check"] == main_check(s, r["policy"])}
+    main = {(r["policy"], r["fault"]): r for r in summary if r["check"] == faults.main_check(s.known["values"], r["policy"])}
+    base = next(p for p, k in policies.items() if k == "once")
+    judging = list(dict.fromkeys(r["policy"] for r in verdicts))
+    if unknown := {r["verdict"] for r in verdicts} - {*VERDICTS}:
+        stop(f"{s.folder}: unknown verdicts {sorted(unknown)}")
 
-    def cell(policy_, fault):
-        if not (r := main.get((policy_, fault))):
-            return "không đưa lỗi vào được"
-        bad = int(float(r["wrong_days"])) + int(float(r["missing_days"]))
-        return f"{bad} ngày; {int(float(r['recovered']))}/{int(float(r['injected']))}"
+    def bad(p, f):
+        return int(float(main[p, f]["wrong_days"])) + int(float(main[p, f]["missing_days"]))
 
-    judged = [r for r in criteria if r["result"] in ("passed", "failed") and r["policy"] != "all"]  # "all" is the row about the whole table
-    failed = [r for r in judged if r["result"] == "failed"]
-    parts = [f"Khi đưa lỗi vào **ngày {day}** mỗi tháng năm {s.year}{'' if first else ' (kết quả phụ, để xem ngày đưa lỗi có quan trọng không)'}. Mỗi ô: số ngày dự báo sai hoặc thiếu trong cả năm; số lần khôi phục trên số lần đưa lỗi. A được người kiểm tra mỗi tuần, B và C tự báo.",
-             markdown(["Lỗi", *policies], [[capital(words["faults"][f]), *(cell(p, f) for p in policies)] for f in s.known["faults"]])]
-    bad_days = lambda p, f: sum(int(float(main[p, f][k])) for k in ("wrong_days", "missing_days")) if (p, f) in main else 0
-    base = next(p for p in policies if main_check(s, p) == "weekly")
-    if worse := [f"{p} ở lỗi {words['faults'][f]}" for f in s.known["faults"] for p in policies if (base, f) in main and bad_days(p, f) > bad_days(base, f)]:
-        parts.append(f"**Có nhiều ngày sai hơn {base}:** {'; '.join(worse)}.")
-    if verdicts:
-        mine = [r for r in verdicts if r["verdict"]]
-        names = list(dict.fromkeys(r["policy"] for r in mine))
-        parts.append(markdown(["Kết luận so với A", *names], [[capital(words["faults"][f]), *(next((r["verdict"] for r in mine if (r["policy"], r["fault"]) == (p, f)), "") for p in names)] for f in s.known["faults"]]))
-    else:
-        parts.append("Thư mục này thuộc định dạng cũ, chưa có bảng kết luận theo từng loại lỗi (`verdicts.csv`).")
-    parts.append(f"Tiêu chí có mức đạt: {len(judged) - len(failed)}/{len(judged)} dòng đạt" + (f"; **không đạt:** {'; '.join(sorted({r['goal'] + ' (' + r['policy'] + ')' for r in failed}))}." if failed else "."))
-    if policy and not made_from(s, policy):
-        parts.append(f"**Chú ý:** phần lỗi được làm từ một lần chạy chính sách khác (commit `{s.known['policy_study']['commit'][:7]}`), không phải lần ở mục trên (commit `{policy.known['commit'][:7]}`).")
+    def cell(p, f):
+        return f"{bad(p, f)} ngày; {int(float(main[p, f]['recovered']))}/{int(float(main[p, f]['injected']))}" if (p, f) in main else "không đưa lỗi vào được"
+
+    # Short, for the description of the page: all days of the month must fit into it.
+    parts = []
+    for p in judging:
+        found = {v: [words["faults"][r["fault"]] for r in verdicts if (r["policy"], r["verdict"]) == (p, v)] for v in VERDICTS}
+        parts.append(f"{p}: " + ", ".join(f"{v} ở {len(f)}" + (f" ({', '.join(f)})" if v == faults.MORE else "") for v, f in found.items() if f))
+    brief = f"**Khi dữ liệu có lỗi, ngày {day} mỗi tháng{'' if first else ' (kết quả phụ)'}.** Trên {len(kinds)} loại lỗi, so với {base}: {'; '.join(parts)}."
+
+    judged = Counter(r["result"] for r in criteria if r["policy"] != "all" and r["result"] != "report")  # "all" is the row about the whole table
+    failed = sorted({f"{r['goal']} ({r['policy']})" for r in criteria if r["policy"] != "all" and r["result"] == "failed"})
+    note = "\n\n".join((
+        f"Khi đưa lỗi vào **ngày {day}** mỗi tháng năm {s.year}{'' if first else ' (kết quả phụ, để xem ngày đưa lỗi có quan trọng không)'}. Mỗi ô: số ngày dự báo sai hoặc thiếu trong cả năm; số lần khôi phục trên số lần đưa lỗi. {base} được người kiểm tra mỗi tuần, các chính sách khác tự báo.",
+        markdown(["Lỗi", *policies], [[capital(words["faults"][f]), *(cell(p, f) for p in policies)] for f in kinds]),
+        markdown([f"Kết luận so với {base}", *judging], [[capital(words["faults"][f]), *(next((r["verdict"] for r in verdicts if (r["policy"], r["fault"]) == (p, f)), "") for p in judging)] for f in kinds]),
+        f"Tiêu chí có mức đạt: {judged['passed']} dòng đạt, {judged['failed']} không đạt, {judged['incomplete']} chưa đủ bằng chứng." + (f" **Không đạt:** {'; '.join(failed)}." if failed else "")))
     comparison = f"{'6' if first else '8'} · Kết luận phần lỗi năm {s.year}{extra}"
-    tags = {**s.tags, "matches_policy_study": "not checked" if policy is None else "yes" if made_from(s, policy) else "no"}
-    numbers = {f"{r['policy']}/{r['goal']}/{k}": float(r[k]) for r in criteria for k in ("hits", "of") if r[k]}
-    results = {f"{r['goal']}/{r['policy']}": r["result"] for r in criteria}
-    # MLflow allows only some signs in the name of a metric
-    clean = lambda d: {re.sub(r"[^\w./: -]", "", k): v for k, v in d.items()}
-    runs = [Wanted(page, f"fault/{short}/comparison", comparison, "\n\n".join(parts), {**tags, "kind": "comparison", "section": f"{order} {day:02d}"}, settings_of(s) | {"fault_day_of_month": str(day)} | clean({k: v for k, v in results.items() if v != "report"}), clean(numbers), tables_of(s))]
-    for fault in s.known["faults"]:
-        numbers, texts = {}, {}
+    clean = lambda text: re.sub(r"[^\w./: -]", "", text)  # MLflow allows only some signs in the name of a metric
+    numbers = {clean(f"{r['policy']}/{r['goal']}/{k}"): float(r[k]) for r in criteria for k in ("hits", "of") if r[k]}
+    results = {clean(f"{r['goal']}/{r['policy']}"): r["result"] for r in criteria if r["result"] != "report"}
+    runs = [Wanted(page, f"fault/{short}/comparison", comparison, note, {**s.tags, "kind": "comparison", "section": f"{order} {day:02d}", "summary": brief}, settings_of(s) | {"fault_day_of_month": str(day)} | results, numbers, tables_of(s))]
+    for f in kinds:
+        numbers = {}
         for r in summary:
-            if r["fault"] == fault:
-                got = split_row(r, {"policy", "check", "fault", "day_of_the_month"}, f"{r['policy']} {r['check']}/")
-                numbers, texts = numbers | got[0], texts | got[1]
-        judged_ = {f"verdict {r['policy']} vs A": r["verdict"] for r in verdicts if r["fault"] == fault and r["verdict"]}
-        first_line = "Số ngày sai hoặc thiếu: " + ", ".join(f"{p} {bad_days(p, fault)}" if (p, fault) in main else f"{p} không thử được" for p in policies)
-        table = markdown(["Chính sách", "Kết quả"], [[p, cell(p, fault)] for p in policies])
-        runs.append(Wanted(page, f"fault/{short}/{fault}", f"{'7' if first else '9'} · Lỗi {words['faults'][fault]}{extra}", f"{first_line}.\n\n{table}\n\nMỗi ô: số ngày sai hoặc thiếu; số lần khôi phục trên số lần đưa lỗi. Số liệu chép nguyên từ `summary.csv`; các bảng nằm ở lượt \"{comparison}\".", {**tags, **judged_, "kind": "fault", "fault": fault}, settings_of(s) | texts, numbers))
+            if r["fault"] == f:
+                numbers |= numbers_of(r, {"policy", "check", "scenario", "fault", "day_of_the_month"}, f"{r['policy']} {clean(r['check'])}/")
+        said_ = {f"verdict {r['policy']} vs {base}": r["verdict"] for r in verdicts if r["fault"] == f}
+        first_line = "Số ngày sai hoặc thiếu: " + ", ".join(f"{p} {bad(p, f)}" if (p, f) in main else f"{p} không thử được" for p in policies)
+        table = markdown(["Chính sách", "Kết quả"], [[p, cell(p, f)] for p in policies])
+        runs.append(Wanted(page, f"fault/{short}/{f}", f"{'7' if first else '9'} · Lỗi {words['faults'][f]}{extra}", f"{first_line}.\n\n{table}\n\nMỗi ô: số ngày sai hoặc thiếu; số lần khôi phục trên số lần đưa lỗi. Số liệu chép nguyên từ `summary.csv`; các bảng nằm ở lượt \"{comparison}\".", {**s.tags, **said_, "kind": "fault", "fault": f}, settings_of(s), numbers))
     return runs
 
 
@@ -529,19 +621,16 @@ class Step:
 class Plan:
     """Compares the store with what is wanted. Every phase reads the store again, so that a second run finds nothing to do."""
 
-    def __init__(self, store: Store, url: str, policy: list[Study], faults: list[Study]):
+    def __init__(self, store: Store, url: str, studies: list[Study]):
         self.store, self.url, self.config = store, url.rstrip("/"), read(PAGES)
         self.pages, self.journal = self.config["pages"], None
-        self.answers, self.chosen = answers(Decisions(store, self.pages), self.config)
+        decisions = Decisions(store, self.pages)
+        self.answers, self.chosen = answers(decisions, self.config)
+        self.marks = {}  # what this session has marked as accepted
+        # A basis comparison that was made again has several decisions, and only the newest holds.
+        self.accepted = {k: list(decisions.basis().values()) if k == "basis" else [r for r in found if r.data.tags.get("verdict") != "failed"] for k, found in decisions.found.items()}
         self.archive = {n: (g, purpose) for g, names in self.config["archive"].items() for n, purpose in names.items()}
-        self.imports, self.warnings = [], []
-        for s in policy:
-            self.imports += policy_runs(s, self.page_of(s), self.config)
-        for s in faults:
-            same = next((p for p in policy if p.year == s.year), None)
-            self.imports += fault_runs(s, self.page_of(s), self.config, same)
-            if same and not made_from(s, same):
-                self.warnings.append(f"{s.folder} was made from another policy study than {same.folder}. The page and a tag will say so")
+        self.imports = [w for s in studies for w in (policy_runs if s.kind == "policy" else fault_runs)(s, f"results_{s.year}", self.config)]
         known = {p["name"] for p in self.pages.values()} | set(self.archive)
         self.unknown = [e.name for e in store.experiments.values() if e.lifecycle_stage == "active" and e.name not in known]
         for p in self.pages.values():
@@ -550,13 +639,10 @@ class Plan:
             if (e := store.experiments.get(p["name"])) and PAGE not in e.tags:
                 stop(f"an experiment named {p['name']!r} exists and was not made by this tool")
 
-    def page_of(self, s: Study) -> str:
-        return f"results_{s.year}"
-
     # links
     def id_of(self, page: str) -> str:
         e = self.store.active(self.pages[page]["name"])
-        return e.experiment_id if e else "NEW"
+        return e.experiment_id if e else NEW
 
     def view(self, page: str, key: str) -> str:
         return f"{self.url}/#/experiments/{self.id_of(page)}/runs?viewStateShareKey={key}&workflowType=machine_learning"
@@ -574,11 +660,19 @@ class Plan:
             if e:  # taken back by an earlier undo
                 if page.startswith("results_") and not any(w.page == page for w in self.imports):
                     continue
-                steps.append(Step(f"open the page {p['name']!r} again", {"kind": "reopen", "id": e.experiment_id, "name": p["name"]}, lambda plan, i=e.experiment_id: plan.store.client.restore_experiment(i)))
+                steps.append(Step(f"open the page {p['name']!r} again", {"kind": "reopen", "id": e.experiment_id, "name": p["name"], "tags": dict(e.tags), "runs": {r.info.run_id: {"wrote": look_of(r), "note": r.data.tags.get(NOTE)} for r in self.store.runs([e.experiment_id])}}, lambda plan, i=e.experiment_id: plan.store.client.restore_experiment(i)))
             else:
-                steps.append(Step(f"create the page {p['name']!r}", {"kind": "create", "name": p["name"]},
-                                  lambda plan, n=p["name"], k=page: plan.store.client.create_experiment(n, tags={PAGE: k, BY: plan.journal.id, KIND: "custom_model_development"})))
+                entry = {"kind": "create", "name": p["name"], "tags": {PAGE: page, KIND: "custom_model_development"}}
+                steps.append(Step(f"create the page {p['name']!r}", entry, lambda plan, entry=entry: plan.create(entry)))
         return steps
+
+    def create(self, entry: dict) -> None:
+        entry["tags"][BY] = self.journal.id
+        self.journal.save()
+        # A server knows where its files belong. For a database file they go beside it, and not into the current folder.
+        place = {"artifact_location": (path.parent / f"{path.stem}-artifacts" / entry["tags"][PAGE]).as_uri()} if (path := database(self.store.uri)) else {}
+        entry["id"] = self.store.client.create_experiment(entry["name"], tags=entry["tags"], **place)
+        self.journal.save()
 
     # phase 2
     def guides(self) -> list[Wanted]:
@@ -604,6 +698,8 @@ class Plan:
         for w in [*self.guides(), *self.imports]:
             mine = kept[w.page].get(w.key, [])
             whole = [r for r in mine if r.info.status == "FINISHED"]
+            if too_long := [k for k, v in {**w.tags, NOTE: airy(w.note)}.items() if len(v) > LONGEST["run"]]:
+                stop(f"{', '.join(too_long)} of the run {w.name!r} is too long for MLflow, which keeps {LONGEST['run']} signs")
             for r in mine:
                 if r not in whole[:1] and r.info.lifecycle_stage == "active":  # an import that was stopped halfway
                     steps.append(Step(f"put aside the unfinished run {r.info.run_name!r}", {"kind": "drop run", "id": r.info.run_id, "name": r.info.run_name}, lambda plan, i=r.info.run_id: plan.store.client.delete_run(i)))
@@ -613,16 +709,17 @@ class Plan:
                 if other:
                     stop(f"{self.pages[w.page]['name']!r} already holds another {family} study ({other[0]}). Undo that import first")
             if not whole:
-                steps.append(Step(f"{'write' if w.page == 'start' else 'import'} the run {w.name!r} into {self.pages[w.page]['name']!r} ({len(w.metrics)} numbers, {len(w.files)} files)", {"kind": "run", "key": w.key, "page": self.pages[w.page]["name"], "name": w.name}, lambda plan, w=w: plan.write_run(w)))
+                entry = {"kind": "run", "key": w.key, "page": self.pages[w.page]["name"], "name": w.name, "note": airy(w.note), "files": [p.name for p in w.files]}
+                steps.append(Step(f"{'write' if w.page == 'start' else 'import'} the run {w.name!r} into {self.pages[w.page]['name']!r} ({len(w.metrics)} numbers, {len(w.files)} files)", entry, lambda plan, w=w, entry=entry: plan.write_run(w, entry)))
             elif whole[0].info.lifecycle_stage == "deleted":
-                steps.append(Step(f"open the run {w.name!r} again", {"kind": "reopen run", "id": whole[0].info.run_id, "name": w.name}, lambda plan, i=whole[0].info.run_id: plan.store.client.restore_run(i)))
+                steps.append(Step(f"open the run {w.name!r} again", {"kind": "reopen run", "id": whole[0].info.run_id, "name": w.name, "wrote": look_of(whole[0]), "note": whole[0].data.tags.get(NOTE)}, lambda plan, i=whole[0].info.run_id: plan.store.client.restore_run(i)))
         return steps
 
-    def write_run(self, w: Wanted) -> None:
+    def write_run(self, w: Wanted, entry: dict) -> None:
         client, experiment = self.store.client, self.id_of(w.page)
         tags = {**w.tags, KEY: w.key, BY: self.journal.id, NOTE: airy(w.note), "import_date": datetime.now(UTC).isoformat(timespec="seconds")}
-        if too_long := [k for k, v in tags.items() if len(v) > LONGEST["run"]]:
-            stop(f"{', '.join(too_long)} of the run {w.name!r} is too long for MLflow")
+        entry["wrote"] = {"name": w.name, "tags": {k: v for k, v in tags.items() if k not in (NOTE, "import_date")}, "params": w.params, "metrics": {k: repr(float(v)) for k, v in w.metrics.items()}}
+        self.journal.save()
         run = client.create_run(experiment, tags=tags, run_name=w.name).info.run_id
         now = int(time.time() * 1000)
         metrics, params = [Metric(k, v, now, 0) for k, v in w.metrics.items()], [Param(k, v) for k, v in w.params.items()]
@@ -647,14 +744,14 @@ class Plan:
             else:
                 table.append(f"| [{p['title']}]({self.view(page, 'decisions')}) | {p['question']} | {capital(p['answer'].format_map(self.answers))} |")
         guide = self.kept("start").get("guide/archive", [])
-        link = self.run_link(self.id_of("start"), guide[0].info.run_id if guide else "NEW")
+        link = self.run_link(self.id_of("start"), guide[0].info.run_id if guide else NEW_RUN)
         return self.pages["start"]["note"].format_map({**self.answers, "rows": "\n".join(table), "decisions": DECISIONS, "trials": TRIALS, "archived_count": sum(n in self.store.experiments for n in self.archive), "archive_link": link}).strip()
 
     def sections(self, page: str) -> list[tuple[str, str, str | None]]:
-        """(order, text, short answer) of every comparison run that the page has or will get."""
-        there = {r[0].info.run_id: (r[0].data.tags["section"], r[0].data.tags[NOTE], r[0].data.tags.get("answer"), k) for k, r in self.kept(page).items() if r[0].data.tags.get("kind") == "comparison"}
-        keys = {x[3] for x in there.values()}
-        return sorted([x[:3] for x in there.values()] + [(w.tags["section"], w.note, w.tags.get("answer")) for w in self.imports if w.page == page and w.tags["kind"] == "comparison" and w.key not in keys], key=lambda x: x[0])
+        """(order, short text with a link to its tables, short answer) of every comparison run that the page has or will get."""
+        there = {k: found[0] for k, found in self.kept(page).items() if found[0].data.tags.get("kind") == "comparison"}
+        found = [(r.data.tags, r.info.run_id) for r in there.values()] + [(w.tags, NEW_RUN) for w in self.imports if w.page == page and w.tags["kind"] == "comparison" and w.key not in there]
+        return sorted(((t["section"], f"{t['summary']}\n\n[Bảng đầy đủ và các tệp CSV]({self.run_link(self.id_of(page), run)})", t.get("answer")) for t, run in found), key=lambda x: x[0])
 
     @staticmethod
     def short(sections) -> str:
@@ -687,7 +784,7 @@ class Plan:
         more = {"predictors": "params.model tags.round tags.candidate tags.outcome", "models": "params.model tags.step tags.settings tags.outcome", "cadence": "params.model params.cadence_days tags.role tags.outcome",
                 "thresholds": "tags.test params.starting_model metrics.switches", "basis": "tags.test tags.period params.model"}[page]
         newest = self.pages[page]["decision_order"] == "newest"
-        return saved("decisions", DECISIONS, f"{first} attributes.Description", "tags.kind = 'decision'", BY_TIME if newest else BY_NAME, not newest) | \
+        return saved("decisions", DECISIONS, f"{first} attributes.Description", f"tags.kind = 'decision' and tags.`{ACCEPTED}` = 'yes' and attributes.status = 'FINISHED'", BY_TIME if newest else BY_NAME, not newest) | \
             saved("trials", TRIALS, f"{more} metrics.pinball metrics.mae metrics.coverage_80 metrics.mean_width", "tags.kind = 'trial'", "metrics.`pinball`", True)
 
     def tag_step(self, target: str, id_: str, name: str, key: str, old: str | None, new: str) -> list[Step]:
@@ -697,7 +794,12 @@ class Plan:
             stop(f"{key} of {name!r} has {len(new)} signs, and MLflow keeps {LONGEST[target]}")
         what = {NOTE: "the description", KIND: "the kind (model training)"}.get(key, f"the saved view {key.rsplit('.', 1)[1]!r}" if "sharedViewState" in key else f"the tag {key}")
         setter = {"experiment": "set_experiment_tag", "run": "set_tag"}[target]
-        return [Step(f"{'set' if old is None else 'change'} {what} of {name!r}", {"kind": f"{target} tag", "id": id_, "name": name, "key": key, "old": old, "new": new}, lambda plan: getattr(plan.store.client, setter)(id_, key, new))]
+        return [Step(f"{'set' if old is None else 'change'} {what} of {name!r}", {"kind": f"{target} tag", "id": id_, "name": name, "key": key, "old": old, "new": new}, lambda plan: plan.set_tag(setter, id_, key, new))]
+
+    def set_tag(self, setter: str, id_: str, key: str, new: str) -> None:
+        getattr(self.store.client, setter)(id_, key, new)
+        if key == ACCEPTED:
+            self.marks[id_] = new
 
     @staticmethod
     def keep(text: str, old: str | None) -> str:
@@ -714,7 +816,11 @@ class Plan:
             tags = e.tags if e else {}
             wanted = {KIND: "custom_model_development", PAGE: page, NOTE: self.keep(self.note_of(page), tags.get(NOTE)), **self.views_of(page)}
             for key, new in wanted.items():
-                steps += self.tag_step("experiment", e.experiment_id if e else "NEW", p["name"], key, tags.get(key), new)
+                steps += self.tag_step("experiment", e.experiment_id if e else NEW, p["name"], key, tags.get(key), new)
+        for page, runs in self.accepted.items():
+            for run in runs:
+                now = self.marks.get(run.info.run_id, run.data.tags.get(ACCEPTED))
+                steps += self.tag_step("run", run.info.run_id, run.info.run_name, ACCEPTED, now, "yes")
         kept = self.kept("start")
         for w in self.guides():
             for r in kept.get(w.key, [])[:1]:
@@ -785,9 +891,20 @@ class Journal:
     def begin(cls, path: Path, store: Store, backup: dict, steps: list[Step]) -> Journal:
         if path.exists():
             stop(f"the journal {path} exists. Give another place with --journal; an old journal is needed to undo what it holds")
-        j = cls(path, {"id": uuid.uuid4().hex, "store": store.uri, "begun": datetime.now(UTC).isoformat(timespec="seconds"), "finished": None, "backup": backup,
-                       "tool_commit": git("rev-parse", "HEAD"), "planned": [s.entry for s in steps], "done": []})
+        j = cls(path, {"id": uuid.uuid4().hex, "store": store.uri, "experiments_made_at": store.identity(), "begun": datetime.now(UTC).isoformat(timespec="seconds"), "finished": None, "backup": backup,
+                       "tool_commit": study.git("rev-parse", "HEAD"), "planned": [s.text for s in steps], "done": []})
         j.save()
+        return j
+
+    @classmethod
+    def load(cls, path: Path, store: Store) -> Journal:
+        """Only for the store it was written for: numbers and names of experiments are the same in many stores."""
+        if not path.is_file():
+            stop(f"there is no journal {path}")
+        j = cls(path, json.loads(path.read_text(encoding="utf-8")))
+        made, now = j.content.get("experiments_made_at"), store.identity()
+        if not made or j.content["store"] != store.uri or any(now.get(i) != t for i, t in made.items()):
+            stop(f"the journal {path} belongs to another store ({j.content['store']})")
         return j
 
     def save(self) -> None:
@@ -815,8 +932,6 @@ def show(phases: list[tuple[str, list[Step]]], plan: Plan) -> int:
                 print(f"  - {s.text}")
     if plan.unknown:
         print(f"\nNot in {PAGES.name}, so left alone: {', '.join(map(repr, plan.unknown))}")
-    for w in plan.warnings:
-        print(f"\nWARNING: {w}")
     counts = {title: len(steps) for title, steps in phases if steps}
     total = sum(counts.values())
     print(f"\nTotal: {total} changes" + (f" ({', '.join(f'{k.lower()} {v}' for k, v in counts.items())})" if total else ". The store is already in order"))
@@ -841,11 +956,49 @@ def apply(plan: Plan, runs: list, journal: Journal) -> None:
 
 
 # --- undo -----------------------------------------------------------------------------------------------------------
-def undo(store: Store, journal: dict, only: str | None, do: bool) -> int:
+def look_of(run) -> dict:
+    """What a person can change of a run, but its description, which is looked at on its own."""
+    return {"name": run.info.run_name, "tags": {k: v for k, v in run.data.tags.items() if not k.startswith("mlflow.") and k != "import_date"},
+            "params": dict(run.data.params), "metrics": {k: repr(v) for k, v in run.data.metrics.items()}}
+
+
+def changed_run(client, run, entry: dict | None, entries: list[dict]) -> bool:
+    """Whether a person changed a run that the tool wrote or opened again. A run that was cut off holds a part of it."""
+    if entry is None:
+        return True
+    wrote, now = entry["wrote"], look_of(run)
+    notes = {entry["note"], *(v for x in entries if x["kind"] == "run tag" and x["id"] == run.info.run_id and x["key"] == NOTE for v in (x["old"], x["new"]))}
+    if now["name"] != wrote["name"] or run.data.tags.get(NOTE) not in notes or any(k not in wrote[part] or wrote[part][k] != v for part in ("tags", "params", "metrics") for k, v in now[part].items()):
+        return True
+    if "files" not in entry:
+        return False
+    folders = {a.path for a in client.list_artifacts(run.info.run_id)}
+    return bool(folders - {"study"} or {Path(a.path).name for a in client.list_artifacts(run.info.run_id, "study")} - set(entry["files"]))
+
+
+def touched(store: Store, e, entry: dict, journal: dict) -> str:
+    """What was done to a page since the tool made it or opened it again, or nothing."""
+    entries, allowed = journal["done"], {k: {v} for k, v in entry["tags"].items()}
+    for x in entries:
+        if x["kind"] == "experiment tag" and x["id"] == e.experiment_id:
+            allowed.setdefault(x["key"], set()).update((x["old"], x["new"]))
+    found = [f"{k} was changed" for k, v in e.tags.items() if v not in allowed.get(k, ())]
+    if e.name != entry["name"]:
+        found.append(f"it is now named {e.name!r}")
+    mine = {(x["key"], journal["id"]): x for x in entries if x["kind"] == "run" and x["page"] == entry["name"]}
+    for run in store.runs([e.experiment_id], ViewType.ACTIVE_ONLY):
+        known = entry.get("runs", {}).get(run.info.run_id) or mine.get((run.data.tags.get(KEY), run.data.tags.get(BY)))
+        if known is None:
+            found.append(f"the run {run.info.run_name!r} was added")
+        elif changed_run(store.client, run, known, entries):
+            found.append(f"the run {run.info.run_name!r} was changed")
+    return "; ".join(found)
+
+
+def undo(store: Store, book: Journal, only: str | None, do: bool) -> int:
     """Take back what the journal holds, the last change first. A value that somebody changed since is reported and kept."""
-    client, done, kept = store.client, 0, []
+    client, journal, done, kept = store.client, book.content, 0, []
     by_id = {e.experiment_id: e for e in store.experiments.values()}
-    made = {x["name"] for x in journal["done"] if x["kind"] in ("create", "reopen")}
     if only and only not in {x["name"] for x in journal["done"] if x["kind"] == "archive"}:
         stop(f"the journal did not archive an experiment named {only!r}")
 
@@ -857,23 +1010,53 @@ def undo(store: Store, journal: dict, only: str | None, do: bool) -> int:
             for call in calls:
                 call()
 
+    def page_of(x):
+        """A page is found by its number, or by the mark of this journal if the tool was cut off before it noted the number."""
+        return by_id.get(x.get("id")) or next((e for e in by_id.values() if x["kind"] == "create" and e.tags.get(BY) == journal["id"]), None)
+
+    pages = {e.experiment_id: x for x in journal["done"] if x["kind"] in ("create", "reopen") and (e := page_of(x))}
+    page_names = {x["name"] for x in pages.values()}
+    conflicts = {i for i, x in pages.items() if not only and by_id[i].lifecycle_stage == "active" and (why := touched(store, by_id[i], x, journal)) and (kept.append(f"the page {x['name']!r} ({why})") or True)}
+    written = {(x["key"], journal["id"]): x for x in journal["done"] if x["kind"] == "run"}
+
+    def of_a_page(run) -> bool:
+        return run.info.experiment_id in pages
+
     entries = [x for x in reversed(journal["done"]) if not only or (x["name"] == only and x["kind"] in ("archive", "experiment tag"))]
     for x in entries:
         kind, name = x["kind"], x["name"]
         if kind == "archive":
-            e = by_id.get(x["id"])
+            e, before = by_id.get(x["id"]), x["runs_deleted_before"]
+
+            def restore(x=x):
+                x["restoring"] = True  # MLflow brings back every run, also those that were deleted before
+                x.pop("restored", None)
+                book.save()
+                client.restore_experiment(x["id"])
+
+            def delete_again(x=x):
+                for i in x["runs_deleted_before"]:
+                    if client.get_run(i).info.lifecycle_stage == "active":
+                        client.delete_run(i)
+                x["restored"] = True
+                book.save()
+
             if e and e.lifecycle_stage == "deleted":
-                before = x["runs_deleted_before"]
-                act(f"restore {name!r}" + (f" and keep its {len(before)} runs deleted that were deleted before" if before else ""), lambda: client.restore_experiment(x["id"]), *(lambda i=i: client.delete_run(i) for i in before))
-        elif kind in ("experiment tag", "run tag") and name not in made:
+                act(f"restore {name!r}" + (f" and keep its {len(before)} runs deleted that were deleted before" if before else ""), restore, delete_again)
+            elif e and x.get("restoring") and not x.get("restored"):
+                act(f"finish the restoring of {name!r}: delete again its {len(before)} runs that were deleted before", delete_again)
+        elif kind in ("experiment tag", "run tag"):
             if kind == "experiment tag":
+                if x["id"] in pages:
+                    continue  # it goes with its page
                 e = by_id.get(x["id"])
                 now = e.tags.get(x["key"]) if e else None
                 back, away = client.set_experiment_tag, client.delete_experiment_tag
             else:
-                if any(y["kind"] == "run" and y["name"] == name for y in journal["done"]):
+                run = client.get_run(x["id"])
+                if of_a_page(run):
                     continue
-                now, back, away = client.get_run(x["id"]).data.tags.get(x["key"]), client.set_tag, client.delete_tag
+                now, back, away = run.data.tags.get(x["key"]), client.set_tag, client.delete_tag
             if now == x["old"]:
                 continue
             if now != x["new"]:
@@ -896,19 +1079,28 @@ def undo(store: Store, journal: dict, only: str | None, do: bool) -> int:
             else:
                 act(f"put back {x['key']} of the registered model {name!r}", lambda: client.set_registered_model_tag(name, x["key"], x["old"]))
         elif kind in ("run", "reopen run"):
-            e = store.active(x["page"]) if kind == "run" else None
-            if (kind == "run" and x["page"] in made) or (kind == "run" and not e):
-                continue  # it goes with its page
-            found = [r.info.run_id for r in store.runs([e.experiment_id], ViewType.ACTIVE_ONLY) if r.data.tags.get(KEY) == x["key"] and r.data.tags.get(BY) == journal["id"]] if e else [x["id"]]
-            for i in found:
-                if client.get_run(i).info.lifecycle_stage == "active":
-                    act(f"archive the run {name!r}", lambda i=i: client.delete_run(i))
+            if kind == "run":
+                e = store.active(x["page"])
+                if x["page"] in page_names or not e:
+                    continue  # it goes with its page
+                found = [r for r in store.runs([e.experiment_id], ViewType.ACTIVE_ONLY) if r.data.tags.get(KEY) == x["key"] and r.data.tags.get(BY) == journal["id"]]
+            else:
+                found = [r for r in [client.get_run(x["id"])] if r.info.lifecycle_stage == "active" and not of_a_page(r)]
+            for r in found:
+                if changed_run(client, r, written.get((x.get("key"), journal["id"])) if kind == "run" else x, journal["done"]):
+                    kept.append(f"the run {name!r}")
+                else:
+                    act(f"archive the run {name!r}", lambda i=r.info.run_id: client.delete_run(i))
+        elif kind == "drop run":
+            r = client.get_run(x["id"])
+            if r.info.lifecycle_stage == "deleted" and r.info.experiment_id not in conflicts and by_id[r.info.experiment_id].lifecycle_stage == "active":
+                act(f"bring back the unfinished run {name!r}", lambda i=x["id"]: client.restore_run(i))
         elif kind in ("create", "reopen"):
-            e = store.active(name)
-            if e and (kind == "reopen" or e.tags.get(BY) == journal["id"]):
-                act(f"archive the page {name!r}, which this tool made", lambda: client.delete_experiment(e.experiment_id))
+            e = page_of(x)
+            if e and e.lifecycle_stage == "active" and e.experiment_id not in conflicts:
+                act(f"archive the page {name!r}, which this tool {'made' if kind == 'create' else 'opened again'}", lambda: client.delete_experiment(e.experiment_id))
     for text in kept:
-        print(f"  ! somebody changed {text} since; it is left as it is")
+        print(f"  ! CONFLICT: somebody changed {text} since; it is left as it is")
     print(f"{done} changes {'taken back' if do else 'to take back. Add --apply to do it'}." if done else "Nothing to take back.")
     return len(kept)
 
@@ -919,7 +1111,6 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--mlflow-url", help="address of MLflow in the browser, for the links; the tracking URI if that is an http address")
     ap.add_argument("--policy-study", type=Path, action="append", default=[], help="finished folder of tools/run_policy_study.py; again for another year")
     ap.add_argument("--fault-study", type=Path, action="append", default=[], help="finished folder of tools/run_fault_study.py; again for another day or year")
-    ap.add_argument("--allow-unsealed", action="store_true", help="also import a study from before folders were sealed; never for a locked year")
     ap.add_argument("--apply", action="store_true", help="make the changes; without it they are only printed")
     ap.add_argument("--backup-record", type=Path, help="output of `sha256sum BACKUP.db`")
     ap.add_argument("--journal", type=Path, help="where the old values are written")
@@ -928,36 +1119,37 @@ def main(argv: list[str] | None = None) -> None:
     args = ap.parse_args(argv)
     if not track_zenodo.PRODUCTION_CONFIG.is_file():
         stop(f"{track_zenodo.PRODUCTION_CONFIG} is missing, so Production cannot be told from the workbench")
-    if args.tracking_uri.startswith("sqlite:///") and not Path(args.tracking_uri.removeprefix("sqlite:///")).is_file():
-        stop("there is no such database")
-    track_zenodo.refuse_production(args.tracking_uri)
-    store = Store(args.tracking_uri)
+    uri = check_address(args.tracking_uri)
+    track_zenodo.refuse_production(uri)
+    store = Store(uri)
     if args.undo:
-        journal = json.loads(args.undo.read_text(encoding="utf-8"))
-        if journal["store"].rstrip("/") != args.tracking_uri.rstrip("/"):
-            print(f"Note: the journal was written for {journal['store']}")
-        if any(x["kind"] == "archive" and (e := store.experiments.get(x["name"])) is not None and e.experiment_id != x["id"] for x in journal["done"]):
-            stop("this journal belongs to another store")
-        if undo(store, journal, args.only, args.apply):
+        if undo(store, Journal.load(args.undo, store), args.only, args.apply):
             raise SystemExit(1)
         return
     if args.only:
         stop("--only belongs to --undo")
-    url = args.mlflow_url or (args.tracking_uri if args.tracking_uri.startswith("http") else None)
+    url = args.mlflow_url or (uri if uri == WORKBENCH else None)
     if not url:
         stop("give --mlflow-url, the address for the links")
-    studies = [[load_study(p, kind, args.allow_unsealed) for p in folders] for kind, folders in (("policy", args.policy_study), ("fault", args.fault_study))]
-    for group in studies:
-        if len({(s.year, s.known.get("fault_day_of_month")) for s in group}) != len(group):
-            stop("two folders are the same kind of study of the same year")
-    plan = Plan(store, url, *studies)
+    studies = []
+    for kind, folders in (("policy", args.policy_study), ("fault", args.fault_study)):
+        for folder in folders:
+            studies.append(load_study(folder, kind, [s for s in studies if s.kind == "policy"]))
+    if len({(s.kind, s.year, s.known.get("fault_day_of_month")) for s in studies}) != len(studies):
+        stop("two folders are the same kind of study of the same year")
+    plan = Plan(store, url, studies)
     phases = plan.steps()
     total = show(phases, plan)
+    waiting = final_year(studies)
     if not args.apply:
+        if total and waiting:
+            print(f"--apply would be refused: {waiting}.")
         print("Nothing was changed. Add --apply and --backup-record to do it." if total else "")
         return
     if not total:
         return
+    if waiting:
+        stop(waiting)
     if not args.backup_record:
         stop("--apply needs --backup-record")
     runs = store.all_runs()

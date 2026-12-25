@@ -157,14 +157,14 @@ pages:
       | [1. Cảnh báo]({alert_link}) | {alert} trong {monitor} ngày | Sai số giảm {alert_gain} so với không cảnh báo (95%: {alert_low} đến {alert_high}), tính trung bình khi bắt đầu từ từng mô hình |
       | [2. Chạy song song]({shadow_link}) | {shadow} ngày | Tỷ lệ mô hình hỏng lọt qua giảm {shadow_gain} (95%: {shadow_low} đến {shadow_high}) |
       | [3. Mức thắng tối thiểu]({margin_link}) | {margin}% | Không mức cao hơn nào tốt hơn rõ ràng |
-      | [4. Điều kiện đề xuất]({gate_link}) | phải tốt hơn | Bỏ mức cho phép kém 5% của thiết kế cũ |
+      | [4. Điều kiện đề xuất]({gate_link}) | phải tốt hơn | Bỏ mức cho phép kém {tolerance}% của thiết kế cũ |
       | [5. Chỉnh khoảng]({calibration_link}) | {calibration} ngày | Độ phủ {coverage_with} khi có chỉnh, {coverage_without} khi không |
       | [6. Thử lại mức cảnh báo]({recheck_link}) | vẫn là {recheck_alert} | Đổi khoảng cách giữa hai lần so không làm đổi lựa chọn |
 
       [{decisions}]({decision_link}) · [{trials}]({trial_link})
 
       **Giới hạn, phải đọc.**
-      - Mức {alert}/{monitor} **không được chứng minh là tối ưu**. Với các giá trị đã chọn có {switches} lần thay trên {starts} mô hình bắt đầu, và toàn bộ phần lợi đến từ một sự kiện.
+      - Mức {alert}/{monitor} **không được chứng minh là tối ưu**. Với các giá trị đã chọn có {switches} lần thay trên {starts} mô hình bắt đầu; phần lợi không trải đều trong năm (`docs/so-can-cu.md`, mục 4).
       - Mô hình khởi đầu thật có {start_switches} lần thay: sai số {start_with_alert} khi có cảnh báo và {start_without_alert} khi không, nên **không được lợi gì**.
       - Shadow đo bằng mô hình hỏng do nhóm tạo ra và {shadow} ngày là lựa chọn thực tế, không phải độ dài đã chứng minh.
       - Lượt tên `warm-up` chấm trên giai đoạn trước năm 2018, nên sai số thấp hơn không có nghĩa là tốt hơn. Chỉ so các lượt trong cùng một phép thử (cột `test`).
@@ -191,7 +191,7 @@ pages:
 
       [{decisions}]({decision_link}) · [{trials}]({trial_link}) · ví dụ: [mức báo số cao bất thường, {extreme} lần]({run_link})
 
-      **Khi có nhiều lượt cùng tên,** phép so đã được chạy lại; lượt mới nhất là lượt có hiệu lực. Bảng trên chỉ đếm lượt mới nhất.
+      **Khi một phép so được chạy lại,** chỉ lượt mới nhất có hiệu lực. Bảng trên và khung nhìn "{decisions}" chỉ gồm các lượt đó.
 
       **Giới hạn.** "Giữ" không có nghĩa là đã chứng minh tốt nhất. Riêng phần bổ sung có {chance} phép so có thể làm đổi một giá trị, nên vài kết quả có thể do ngẫu nhiên. Trang này trộn lượt của năm 2017 và 2018: chỉ so các lượt trong cùng một phép so.
 
