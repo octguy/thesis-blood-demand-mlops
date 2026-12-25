@@ -465,6 +465,18 @@ def test_only_a_night_that_stopped_at_once_can_be_answered_late(ran):
         tool.answered_late(kept, tool.NEXT_MONDAY, {**ran["s"], "end": "2018-06-11"})
 
 
+@pytest.mark.parametrize("column", ["outcome", "wrong_days", "missing_days", "total_deviation"])
+def test_a_case_without_a_number_of_the_verdict_is_refused(ran, column):
+    """An empty total deviation was added as 0, and the fault then did less harm."""
+    cases, feed = pd.read_csv(ran["out"] / "cases.csv"), tool.Feed(ran["s"])
+    row = cases.index[(cases["policy"] == "C") & (cases["check"] == tool.SYSTEM) & (cases["fault"] == tool.ZERO)]
+    cases[column] = cases[column].astype(object)
+    cases.loc[row, column] = None
+    for judge in (tool.verdicts, tool.controls):
+        with pytest.raises(SystemExit, match=f"without a number that the verdict needs: .*'C', 'system', '{tool.ZERO}'"):
+            judge(cases, ran["s"], feed, FAULT_DAY.day)
+
+
 def test_the_controls_to_recommend_and_whether_that_still_holds(ran):
     t = pd.read_csv(ran["out"] / "controls.csv").set_index(["policy", "check", "check_of_A", "fault"]).sort_index()
     assert len(t) == 2 * 4 * 6
