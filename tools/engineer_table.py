@@ -198,7 +198,7 @@ def of_metrics(f: Studies, name: str, **columns) -> dict:
     return dict(zip(columns, numbers(row, *columns.values())))
 
 
-SAME_DAYS = "dự báo người dùng thấy trùng nhau ở mọi ngày"
+SAME_DAYS = "dự báo người dùng thấy trùng nhau ở mọi ngày được chấm"  # a day without a real demand has no score, so it cannot make a policy better or worse
 
 
 def row_1(f: Studies, name: str, _) -> dict:
@@ -241,7 +241,21 @@ def row_3(f: Studies, name: str, fault: str) -> dict:
 def answered(f: Studies, name: str, fault: str, situation: tuple[str, str]) -> tuple[str, list[float], list[float]]:
     """The verdict of change 33 in this situation, and the numbers of the policy and of A."""
     row = f.one("controls", f.fault, policy=name, fault=fault, check=situation[0], **{f"check_of_{f.a}": situation[1]})
-    return OF_FAULT.get(row["verdict"], NOT_ENOUGH), numbers(row, "injected", *HARMS), numbers(row, *(f"{n}_of_{f.a}" for n in ("injected", *HARMS)))
+    return OF_FAULT.get(row["verdict"], NOT_ENOUGH), numbers(row, "injected", *HARMS), beside_it(f, row)
+
+
+def beside_it(f: Studies, row) -> list[float]:
+    return numbers(row, *(f"{n}_of_{f.a}" for n in ("injected", *HARMS)))
+
+
+def of_a_in(f: Studies, fault: str, situation: tuple[str, str]) -> list[float]:
+    """The numbers of A in this situation stand in the line of every policy. A gap in one line hides nothing of the others."""
+    for name in (others := sorted(f.others, key=lambda n: n != f.b)):
+        try:
+            return beside_it(f, f.one("controls", f.fault, policy=name, fault=fault, check=situation[0], **{f"check_of_{f.a}": situation[1]}))
+        except Missing:
+            if name == others[-1]:
+                raise
 
 
 def row_4(row: str):
@@ -297,13 +311,14 @@ def row_7(f: Studies, name: str, _) -> dict:
     if name != f.c:
         return without_part(name)
     switches, = numbers(f.one("metrics", policy=name), "switches")
-    if switches:
-        c, conclusion = f.pinball(name, f.b)
-        return {"against": f.b, "conclusion": conclusion, **gain(c), "note": other_blocks(c, f.s)}
     q = f.s["quantiles"]
-    if not usage.same_forecast(f.served(f.b)[q], f.served(name)[q]):  # the forecasts themselves, not what a table says of them
+    if usage.same_forecast(f.served(f.b)[q], f.served(name)[q]):  # first of all, and the forecasts themselves, not what a table says of them
+        why = f"dù mô hình đã đổi {number(switches)} lần" if switches else "vì không có lần đổi mô hình nào: năm này không cho biết giá trị của phần này"
+        return {"against": f.b, "conclusion": SAME, "gain": 0.0, "note": f"{SAME_DAYS}, {why}"}
+    if not switches:
         return {"against": f.b, "conclusion": NOT_ENOUGH, "note": f"bằng chứng tự mâu thuẫn: không lần đổi nào mà dự báo của {f.c} khác {f.b}"}
-    return {"against": f.b, "conclusion": SAME, "gain": 0.0, "note": f"{SAME_DAYS}, vì không có lần đổi mô hình nào: năm này không cho biết giá trị của phần này"}
+    c, conclusion = f.pinball(name, f.b)
+    return {"against": f.b, "conclusion": conclusion, **gain(c), "note": other_blocks(c, f.s)}
 
 
 ACTIONS = ("checks", "confirmations", "corrections", "reruns", "reruns_after_confirmation")
@@ -349,10 +364,15 @@ def row_8(f: Studies, name: str, _) -> dict:
 def machine(f: Studies, name: str) -> tuple[float, str]:
     """The seconds that were measured, and what has no time, if anything: then they are a lower bound."""
     if name == f.a:
-        nights, *seconds = numbers(f.one("script_time", f.fault), "nights", "setup_seconds", "night_seconds")
-        cut = 0
+        row, counts, parts = f.one("script_time", f.fault), ("nights",), ("setup_seconds", "night_seconds")
     else:
-        nights, cut, *seconds = numbers(f.one("metrics", policy=name), "evenings_timed", "attempts_without_a_time", "evening_seconds", "first_fit_seconds", "warm_up_seconds")
+        row, counts, parts = f.one("metrics", policy=name), ("evenings_timed", "attempts_without_a_time"), ("evening_seconds", "first_fit_seconds", "warm_up_seconds")
+    found = {c: pd.to_numeric(row.get(c), errors="coerce") for c in (*counts, *parts)}
+    if blank := [c for c, v in found.items() if pd.isna(v)]:  # its seconds are not known, and the others stay known
+        if set(parts) <= set(blank):
+            raise Missing(f"không có số ở cột {', '.join(blank)}")
+        return sum(float(found[c]) for c in parts if c not in blank), f"không có số ở cột {', '.join(blank)}"
+    nights, cut, seconds = found[counts[0]], found.get("attempts_without_a_time", 0), [float(found[c]) for c in parts]
     lost = f.s["calendar"]["forecast_days"] - nights
     if lost < 0:
         raise Missing(f"có thời gian của nhiều đêm hơn số đêm trong năm của {name}")
@@ -385,7 +405,11 @@ def shown(f: Studies, row: int, name: str, fault: str | None) -> dict:
     if row == 2:
         return {"độ phủ (%)": 100 * of_metrics(f, name, x="coverage_80")["x"], **of_metrics(f, name, pinball="pinball", **{"độ rộng (túi)": "mean_width"})}
     if row in (5, *PER_FAULT):
-        found = harm_of(f, name, faults.OUTAGE if row == 5 else fault) if row in (3, 5) else answered(f, f.b if name == f.a else name, fault, next(iter(SITUATIONS[row])))[2 if name == f.a else 1]
+        if row in (3, 5):
+            found = harm_of(f, name, faults.OUTAGE if row == 5 else fault)
+        else:
+            first = next(iter(SITUATIONS[row]))
+            found = of_a_in(f, fault, first) if name == f.a else answered(f, name, fault, first)[1]
         return dict(zip(("số lần đưa vào", *HARMS.values()), found))
     if row == 7:
         return of_metrics(f, name, **{"cảnh báo": "alerts", "so mô hình": "comparisons", "đề xuất": "proposals", "đổi": "switches", "từ chối": "rejections"})
@@ -398,13 +422,16 @@ def shown(f: Studies, row: int, name: str, fault: str | None) -> dict:
 JUDGES = {1: row_1, 2: row_2, 3: row_3, **{row: row_4(row) for row in SITUATIONS}, 5: row_5, 6: row_6, 7: row_7, 8: row_8, 9: row_9}
 
 
-def rung(f: Studies, row: int, fault: str | None) -> dict:
-    """Beside rows 2 and 3: the part alone, by the rule of the same row."""
+def rung(f: Studies, row: int, fault: str | None, lacking: dict) -> dict:
+    """Beside rows 2 and 3: the part alone, by the rule of the same row. `lacking`: the policies with an empty cell, and why."""
     kind, below = (ADJUSTED, CHECKED) if row == 2 else (CHECKED, None)
     label = "S2 so với S1" if row == 2 else f"S1 so với {f.a}"
     try:
         name = f.of_kind(kind)
-        return {"rung": label, "rung_conclusion": f.coverage(name, f.of_kind(below))[1] if row == 2 else row_3(f, name, fault)["conclusion"], "rung_note": ""}
+        reference = f.of_kind(below) if row == 2 else f.a
+        if gaps := [lacking[n] for n in (name, reference) if n in lacking]:
+            raise Missing(said(dict.fromkeys(gaps)))
+        return {"rung": label, "rung_conclusion": f.coverage(name, reference)[1] if row == 2 else row_3(f, name, fault)["conclusion"], "rung_note": ""}
     except Missing as why:
         return {"rung": label, "rung_conclusion": NOT_ENOUGH, "rung_note": str(why)}
 
@@ -432,7 +459,7 @@ def aspects(f: Studies, only=tuple(ROWS)) -> pd.DataFrame:
                 judged["note"] = said(dict.fromkeys([*filter(None, [judged.get("note")]), *(x for x in about if x not in (judged.get("note") or ""))]))
                 rows.append({"row": row, "aspect": aspect, "fault": FAULT_NAMES.get(fault), "policy": name, **{k: json.dumps(v, ensure_ascii=False) for k, v in cells.items()},
                              **dict.fromkeys(("against", "conclusion", "gain", "gain_low", "gain_high")), "condition": condition, "part": part,
-                             **dict.fromkeys(("rung", "rung_conclusion", "rung_note")), **(rung(f, row, fault) if row in (2, 3) else {}), **judged})
+                             **dict.fromkeys(("rung", "rung_conclusion", "rung_note")), **(rung(f, row, fault, lacking) if row in (2, 3) else {}), **judged})
     return pd.DataFrame(rows)
 
 

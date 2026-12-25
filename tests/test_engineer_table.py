@@ -162,6 +162,10 @@ def test_the_refits_need_the_policy_that_lacks_only_them(tmp_path, world):
     (0, usage.NO_DIFFERENCE, tool.SAME, "không cho biết giá trị"), (0, usage.BETTER, tool.SAME, "không cho biết giá trị"), (2, usage.BETTER, tool.BETTER, ""), (2, usage.WORSE, tool.WORSE, ""), (2, usage.NOT_TOLD_APART, tool.NOT_ENOUGH, "")])
 def test_alerts_and_switches(world, switches, verdict, wanted, note):
     world.metrics.loc["C", ["alerts", "switches"]], world.pairs["C", "B"] = (3, switches), verdict
+    if switches:  # equal forecasts come first, also after a switch
+        r = world.said(7, "C")
+        assert (r["conclusion"], r["gain"]) == (tool.SAME, 0) and pd.isna(r["gain_low"]) and "đã đổi 2 lần" in r["note"] and "không cho biết" not in r["note"]
+        world.shown["C"] = world.forecast(half=5, middle=1.0)
     r = world.said(7, "C")
     assert (r["conclusion"], r["against"]) == (wanted, "B") and note in r["note"] and json.loads(r["C"])["cảnh báo"] == 3
     if not switches:  # the forecasts themselves are asked, whatever comparisons.csv says
@@ -202,6 +206,19 @@ def test_the_part_alone_stands_beside_rows_2_and_3(tmp_path):
     assert (r["rung"], r["conclusion"]) == ("S2 so với S1", tool.SAME) and r["rung_conclusion"] == five.read().coverage("S2", "S1")[1] != tool.NOT_ENOUGH
     r = five.said(3, fault="số âm")
     assert (r["rung"], r["rung_conclusion"], r["conclusion"]) == ("S1 so với A", tool.BETTER, tool.SAME)
+    five.metrics.loc["S2", "coverage_80"] = np.nan  # no direction beside an empty cell, here too
+    r = five.said(2)
+    assert (r["rung_conclusion"], r["conclusion"]) == (tool.NOT_ENOUGH, tool.SAME) and "coverage_80" in r["rung_note"] and json.loads(r["S2"]) == {}
+
+
+@pytest.mark.parametrize("row", tool.SITUATIONS)
+def test_a_gap_in_the_line_of_b_hides_nothing_of_c(world, row):
+    first = next(iter(tool.SITUATIONS[row]))
+    world.controls.loc[("C", faults.MISSING, *first), "wrong_days"] = 0
+    world.controls["wrong_days"] = world.controls["wrong_days"].astype(float)
+    world.controls.loc[("B", faults.MISSING, *first), "wrong_days"] = np.nan
+    b, c = (world.said(row, name, "thiếu ngày") for name in "BC")
+    assert (b["conclusion"], c["conclusion"]) == (tool.NOT_ENOUGH, tool.BETTER) and json.loads(c["A"])["dự báo sai"] == 1 and json.loads(c["B"]) == {}
 
 
 # --- 3, 4 and 5: faults -------------------------------------------------------------------------------------------------
@@ -362,6 +379,11 @@ def test_the_time_of_the_machine(world):
     world.metrics.loc["B", ["evenings_timed", "attempts_without_a_time"]] = [57, 0]
     assert world.said(9)["conclusion"] == tool.DEARER and json.loads(world.said(9)["B"]) == {"giây, ít nhất (3 đêm và 0 lượt chạy không có thời gian)": 210}
     assert world.said(9, "C")["conclusion"] == tool.SAME
+    world.metrics.loc["B", "warm_up_seconds"] = np.nan  # a blank part is not known either, and the rest still is
+    r = world.said(9)
+    assert r["conclusion"] == tool.DEARER and "warm_up_seconds" in r["note"] and list(json.loads(r["B"]).values()) == [206]
+    world.metrics.loc["B", "evening_seconds"] = 50.0
+    assert world.said(9)["conclusion"] == tool.NOT_ENOUGH
     world.script["nights"] = 58
     assert world.said(9, "C")["conclusion"] == tool.NOT_ENOUGH and "A: 2 đêm" in world.said(9, "C")["note"]
     assert world.said(9)["conclusion"] == tool.NOT_ENOUGH  # nothing is sure where the time of A itself is a lower bound

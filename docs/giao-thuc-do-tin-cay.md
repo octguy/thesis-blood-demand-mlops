@@ -109,7 +109,7 @@ Bảng so B với A và C với A. A là cách làm đơn giản: huấn luyện
 | Khía cạnh | Số và tệp | Quy tắc |
 |---|---|---|
 | 1. Độ chính xác | pinball, `comparisons.csv`; MAE đứng cạnh, không quyết định | mục 3 của giao thức 2019 |
-| 2. Khoảng dự báo | độ phủ so với 80% và pinball trên khoảng người dùng thấy | Dự báo người dùng thấy trùng nhau ở mọi ngày: không khác, chênh lệch 0, không có khoảng tin cậy. Nếu không: gần 80% hơn rõ ràng (có dấu, thay đổi 54) **và** pinball không kém rõ ràng: tốt hơn. Độ phủ và pinball ngược hướng nhau, cả hai đều rõ ràng: mỗi chỉ số một hướng. Xa hơn rõ ràng và pinball không tốt hơn rõ ràng: kém hơn. Còn lại: chưa đủ bằng chứng |
+| 2. Khoảng dự báo | độ phủ so với 80% và pinball trên khoảng người dùng thấy | Dự báo người dùng thấy trùng nhau ở mọi ngày được chấm: không khác, chênh lệch 0, không có khoảng tin cậy. Nếu không: gần 80% hơn rõ ràng (có dấu, thay đổi 54) **và** pinball không kém rõ ràng: tốt hơn. Độ phủ và pinball ngược hướng nhau, cả hai đều rõ ràng: mỗi chỉ số một hướng. Xa hơn rõ ràng và pinball không tốt hơn rõ ràng: kém hơn. Còn lại: chưa đủ bằng chứng |
 | 3. Dữ liệu sai | `summary.csv`, **năm loại lỗi, mỗi loại một hàng**; bốn số riêng: số lần khôi phục, số dự báo sai, số dự báo thiếu, tổng độ lệch | tốt hơn khi số lần khôi phục không giảm, ba số còn lại không tăng, và ít nhất một số tốt lên; ngược lại hoàn toàn là kém hơn; có tốt có kém là mỗi chỉ số một hướng. Lỗi không đưa vào được lần nào, hoặc thay đổi 33 không có kết luận (`verdicts.csv`): chưa đủ bằng chứng |
 | 4a. Dữ liệu sai, khi người của B và C trả lời muộn | `controls.csv`, năm loại, bốn số như hàng 3 | quy tắc của hàng 3, với kịch bản có người xử lý vào **sáng thứ Hai kế tiếp**, tức cùng lịch với người của A. Kịch bản sáng hôm sau đứng cạnh, không quyết định |
 | 4b. Dữ liệu sai, khi người của A kiểm tra mỗi tối | `controls.csv`, năm loại, bốn số như hàng 3 | quy tắc của hàng 3, với kịch bản kiểm tra mỗi tối của thay đổi 44 |
@@ -142,7 +142,7 @@ Mỗi hàng ghi số của A, B và C, chênh lệch và khoảng tin cậy nế
 
 - *Hàng 3, 4a và 4b: thiếu dự báo cũng là thiệt hại.* Thay đổi 33 cộng dự báo sai với dự báo thiếu thành một số. Trong một lần thử 2018, B thiếu 46 dự báo còn A có 46 dự báo sai: tổng bằng nhau, và B được ghi "tốt hơn". Nay bốn số được so riêng. **Sửa đổi này làm bảng ít có lợi cho MLOps hơn:** một kết luận "tốt hơn" chỉ có thể giữ nguyên hoặc thành "mỗi chỉ số một hướng", và không kết luận nào khác trở thành "tốt hơn". Kết luận theo thay đổi 33 trong các tệp của nghiên cứu lỗi giữ nguyên.
 - *Hàng 8* dùng cùng cách so: một số bằng nhau thì không phải là một hướng khác. Hai chính sách phải nhận cùng số lỗi ở từng loại. Sửa đổi này có thể lợi hoặc hại cho MLOps như nhau; kết luận 2018 không đổi.
-- *Hàng 2 và 7:* dự báo trùng nhau được xét trước tiên, bằng chính các dự báo.
+- *Hàng 2 và 7:* dự báo trùng nhau được xét trước tiên, bằng chính các dự báo của những ngày được chấm. Ngày không có nhu cầu thật (01/03/2019) không có điểm, nên không làm chính sách nào tốt hơn hay kém hơn.
 - *Hàng 5* dùng quy tắc của hàng 3, vì sự cố làm thiếu dự báo. Kết luận 2018 không đổi: không khác.
 - *Hàng 9:* thiếu thời gian thì chỉ còn kết luận được "tốn hơn", khi phần đo được đã nhiều hơn toàn bộ của A. Các giây còn thiếu chỉ có thể làm con số lớn thêm, nên không kết luận sẽ là giấu một chi phí của MLOps.
 - *Hàng 6 và 7* nêu cặp được so, để không bị đọc thành "C so với A".
