@@ -80,9 +80,9 @@ def ran(tmp_path_factory, empty_mlflow):  # noqa: F811
     tmp_study, add = tmp / "study", received.add_version
 
     def version(home, path, sha256, cache=None):
-        """A real DVC version takes two seconds, so only the night that is restored later has one."""
+        """A real DVC version takes two seconds, so only the two nights that are restored later have one."""
         content = Path(path).read_bytes()
-        if home.is_relative_to(tmp_study) and content == kept_night:
+        if home.is_relative_to(tmp_study) and content.splitlines()[-1] in newest:
             return add(home, path, sha256, cache)
         return {"dvc_md5": hashlib.md5(content).hexdigest(), "size": len(content), "sha256": sha256, "file": "received.csv"}
 
@@ -90,7 +90,7 @@ def ran(tmp_path_factory, empty_mlflow):  # noqa: F811
     for name in [k for k in os.environ if k.startswith(nightly.OVERRIDES)]:
         patch.delenv(name)
     s, study, out = world(tmp), tmp_study, tmp / "out"
-    kept_night = received.file_until({**s["source"], "nrows": s["source_rows"]}, {}, FAULT_DAY + tool.ONE_DAY)
+    newest = {received.file_until({**s["source"], "nrows": s["source_rows"]}, {}, night).splitlines()[-1] for night in tool.nights_to_restore(s, FAULT_DAY)}
     for name in "ABC":
         (study / "runs" / name).mkdir(parents=True)
         shutil.copyfile(empty_mlflow, study / "runs" / name / "mlflow.db")
@@ -825,6 +825,24 @@ def test_successful_attempts_and_links_belong_to_the_comparison(ran, tmp_path, d
 
 
 # --- evidence for the criteria of the protocol ------------------------------------------------------------------------
+@pytest.mark.parametrize("asked, confirmed", [(6, 1), (10, 0)])
+def test_a_night_run_again_for_a_real_day_is_counted_only_if_the_fault_caused_it(follow, monkeypatch, asked, confirmed):
+    """The night asks about a real day once more than its data makes it. About day 10 the clean run was asked too."""
+    real, answer, left = nightly.one_night, nightly.answer, [policies.UnusualValue(day(asked), 66.0, 60.0, 2.0)]
+    mine = left[0]
+
+    def asks(config, night, arrived=None):
+        if left:
+            raise left.pop()
+        return real(config, night, arrived)
+
+    monkeypatch.setattr(nightly, "one_night", asks)
+    monkeypatch.setattr(nightly, "answer", lambda config, stop: [stop.day] if stop is mine else answer(config, stop))
+    row = follow(tool.NEGATIVE)
+    assert not left and (row["confirmations"], row["reruns_after_confirmation"]) == (confirmed, confirmed)
+    assert (row["checks"], row["corrections"], row["reruns"], row["reruns_right"], row["manual_actions"]) == (1, 1, 1, 1, 3 + 2 * confirmed)
+
+
 def test_every_forecast_made_again_is_compared(ran, follow, monkeypatch):
     for policy in "BC":
         rows = ran["cases"].loc[(policy, tool.SYSTEM)].loc[list(tool.FAULTS)]
@@ -845,7 +863,7 @@ def test_the_criteria_say_what_happened_and_judge_only_where_the_protocol_does(r
     for name in "ABC":
         for goal in ("Hai cách tính cho cùng kết quả", "Không dùng số liệu tương lai"):
             assert got[goal, name] == ("passed", NIGHTS, NIGHTS)
-        assert got["Chịu được ngắt giữa chừng", name] == got["Tái lập được", name] == ("passed", 1, 1)
+        assert got["Chịu được ngắt giữa chừng", name] == ("passed", 1, 1) and got["Tái lập được", name] == ("passed", 2, 2)
         assert "same evening: 0/1" in c.loc[("Chịu được ngắt giữa chừng", name), "detail"]
         cost = ("Thời gian khôi phục, thao tác thủ công, chi phí", name)
         assert got[cost] == ("report", 6, 6)
@@ -881,7 +899,7 @@ def test_the_evidence_has_one_row_per_injection_and_per_outage(ran):
     assert gaps[["policy", "check", "days", "missing_days"]].values.tolist() == [[name, check, 1, n] for name in "BC" for check, n in ((tool.SYSTEM, 0), (tool.NEXT_MORNING, 1), (tool.NEXT_MONDAY, 1))]
     assert tool.REAL_GAP not in {f for n in ("cases", "summary", "verdicts", "controls") for f in pd.read_csv(ran["out"] / f"{n}.csv")["fault"].dropna()}
     assert len(nights) == 3 * NIGHTS and (nights["last_data_day"] < nights["date"]).all() and nights.groupby("policy")["last_training_day"].nunique()["A"] == 1
-    assert again["largest_difference"].tolist() == [0, 0, 0] and again[["data_dvc_md5", "mlflow_night_run", "mlflow_model_run"]].notna().all(axis=None)
+    assert again[["policy", "night", "largest_difference"]].values.tolist() == [[name, night, 0] for name in "ABC" for night in ("2018-06-09", ran["s"]["end"])] and again[["data_dvc_md5", "mlflow_night_run", "mlflow_model_run"]].notna().all(axis=None)
 
 
 def test_false_stops_count_a_night_once_and_every_confirmation(ran):
@@ -948,6 +966,8 @@ def test_incomplete_evidence_gives_no_verdict(ran):
     one = lambda t: t.index == t.index[t["policy"] == "B"][5]  # noqa: E731
     assert results("nights", lambda t: t[~one(t)]) == nights == results("nights", lambda t: pd.concat([t, t[one(t)]]))
     assert results("restored", lambda t: t[t["policy"] != "A"]) == {("Tái lập được", "A")}
+    for night in ("2018-06-09", ran["s"]["end"]):  # one of the two nights is not enough
+        assert results("restored", lambda t, night=night: t[(t["policy"] != "C") | (t["night"] != night)]) == {("Tái lập được", "C")}
 
     # A row that says "could not be made" excuses nothing: the demand of the 8th is not 0, and a night can always be lost.
     def excused(fault):
@@ -1390,7 +1410,7 @@ def test_a_case_that_an_earlier_session_did_not_note_is_noted_when_the_study_goe
         monkeypatch.setattr(tool, name, lambda *a, answer=answer: answer)
     monkeypatch.setattr(nightly, "finish", lambda *a: None)
     monkeypatch.setattr(nightly, "as_text", lambda made: {})
-    out, s = tmp_path / "o", {"year": 2019, "policies": {"A": "once", "B": "schedule"}}
+    out, s = tmp_path / "o", {"year": 2019, "end": "2019-12-31", "policies": {"A": "once", "B": "schedule"}}
     paths = [tool.case_file(out, FAULT_DAY, name, fault) for name in s["policies"] for fault in (*tool.FAULTS, tool.OUTAGE)]
     for path in paths:
         nightly.write(path, path.name)
@@ -1415,7 +1435,7 @@ def whole(ran, tmp_path, monkeypatch):
     monkeypatch.setattr(tool.study, "data_version", lambda: identity)
     monkeypatch.setattr(tool, "same_origin", lambda *a: None)  # tested where it is; this study has settings of its own
     monkeypatch.setattr(tool, "main_day", lambda: FAULT_DAY.day)
-    monkeypatch.setattr(engineer, "found_again", lambda f, name: (True, "x", "x"))  # only one night of this study has a real DVC version
+    monkeypatch.setattr(engineer, "found_again", lambda f, name: (True, "x", "x"))  # only two nights of this study have a real DVC version
     return policy, fault
 
 

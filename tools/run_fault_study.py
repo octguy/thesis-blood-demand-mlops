@@ -12,9 +12,9 @@ hashed before and after. Public Zenodo data only, from committed code only; 2019
    of the protocol and must end with the same memory; otherwise nothing is measured. After every night the pass also
    keeps a hash of everything a later night reads (`memory`).
 2. Cases. Each starts from its snapshot and goes on, one evening at a time, with the data file as it stood that evening.
-   - B and C are the nightly loop itself. When it stops, the person corrects the row and runs the night again the same
-     evening. Only the data check that belongs to the injected fault, for the injected day, is a detection
-     (`is_the_fault`); a stop about real data is answered as in the clean run, and any other error ends the study.
+   - B and C are the nightly loop itself, and so are S1 and S2, which are treated like them everywhere (protocol, change
+     56). When it stops, the person corrects the row and runs the night again the same evening. Only the
+     data check that belongs to the injected fault, for the injected day, is a detection (`is_the_fault`); a stop about real data is answered as in the clean run, and any other error ends the study.
      A fault the loop does not notice stays in the file. That case is run a second time with a person who goes through
      the checklist every Monday, corrects the row and makes the forecast of that Monday again with
      tools/restore_night.py: the loop itself never runs a day twice.
@@ -39,8 +39,8 @@ hashed before and after. Public Zenodo data only, from committed code only; 2019
    it, `days_to_first_right` runs to the first right one. They differ when a corrected number still has an effect weeks
    later. `largest_error_after_correction` and `difference_ends_on` say how much a correction still differs, and until when.
 4. Manual work. Only actions that the fault causes are counted per case: looking when the system stops, correcting, running
-   again, confirming a real day that the fault made look unusual. The routine checks of A take place with or without a
-   fault. They are counted for the whole year, in a column of their own, and never added to the others.
+   again (`reruns`), confirming a real day that the fault made look unusual, and running again after that
+   (`reruns_after_confirmation`; change 56). The routine checks of A take place with or without a fault. They are counted for the whole year, in a column of their own, and never added to the others.
    The morning check of the last day of the year takes place too. No evening of the year follows it, so a fault found only
    then is corrected and still not recovered.
 5. Tables: cases.csv (one row per case and kind of check), wrong_days.csv (every forecast that was wrong or missing),
@@ -52,10 +52,10 @@ hashed before and after. Public Zenodo data only, from committed code only; 2019
 6. Evidence for the table "Tiêu chí đạt" of the protocol: faults.csv (one row per injected fault, with the main check of
    A), outages.csv (the whole store after each killed night against the moment before it, and after catching up against the
    clean run, with its hash at each moment), false_stops.csv, nights.csv (last training day of every model of every night,
-   shadow and compared ones included, and whether MLflow has the run of that night), restored.csv (a night made again from its
-   DVC version) and criteria.csv, which says passed or failed only where the protocol says "Đạt" and gives counts where it
-   says "Báo". If a month, an outage or a night is missing or there twice, it says "incomplete" for every
-   policy of that criterion, and "chưa đủ" for the whole table. How many there must be is in policy_study.yaml. A
+   shadow and compared ones included, and whether MLflow has the run of that night), restored.csv (two nights of every
+   policy made again from their DVC version, the first after the first fault day and the last of the year) and
+   criteria.csv, which says passed or failed only where the protocol says "Đạt" and gives counts where it says
+   "Báo". If a month, an outage or a night is missing or there twice, it says "incomplete" for every policy of that criterion, and "chưa đủ" for the whole table. How many there must be is in policy_study.yaml. A
    fault that is not there is accepted only if the original data of its day cannot have it. study.yaml holds commit, data
    version and every setting.
 7. The 15th is the main result. The files of any other day of the month say "secondary".
@@ -64,8 +64,8 @@ The policy study must come from the same commit, data and settings. A session th
 after checking that the finished cases are whole and belong to this study. Copies are deleted as soon as their cases are finished.
 A finished study is sealed and only shows its results, as in tools/run_policy_study.py. It counts as finished only if every
 table is, to the last byte, what the case files, DIR and the folder `measured` give when it is made again (`incomplete_tables`).
-That folder has the numbers that nothing else can give again, with their hash: seconds, and the difference of a restored night. For 2019 the ledger has every
-finished case, and days 1, 8 and 22 begin only when the 15th of the same policy study is finished.
+That folder has the numbers that nothing else can give again, with their hash: seconds, and the difference of each
+restored night. For 2019 the ledger has every finished case, and days 1, 8 and 22 begin only when the 15th of the same policy study is finished.
 """
 
 from __future__ import annotations
@@ -633,6 +633,7 @@ class Case:
         self.work = dict.fromkeys(("checks", "corrections", "reruns"), 0)
         self.routine = 0  # checks that took place while the fault was there, with or without it
         self.confirmed = set()  # real days that look unusual in this case and did not in the clean run
+        self.confirmed_reruns = 0  # nights that ran again only because such a day had stopped them; what they give is what was issued
         self.days, self.extra = [], {}
 
     def file(self, evening: pd.Timestamp) -> bytes:
@@ -690,7 +691,8 @@ class Case:
             # Late: at least one forecast was already out, or its evening over, when the person knew.
             "corrected": None if self.corrected_on is None else IN_TIME if self.blocked and self.corrected_on == self.day else LATE,
             "corrected_on": self.corrected_on and str(self.corrected_on.date()),
-            **self.work, "confirmations": len(self.confirmed), "manual_actions": sum(self.work.values()) + len(self.confirmed), "routine_checks_while_open": self.routine,
+            **self.work, "confirmations": len(self.confirmed), "reruns_after_confirmation": self.confirmed_reruns,
+            "manual_actions": sum(self.work.values()) + len(self.confirmed) + self.confirmed_reruns, "routine_checks_while_open": self.routine,
             # The number a person would have had to notice, where the check of the newest value let ten times as much pass.
             "real_demand_of_missed": self.feed.number(self.day) if self.fault == TEN_TIMES and not self.blocked else None,
             "rerun_error": rerun_error, "reruns_right": sum(x <= tolerance for x in self.again),
@@ -842,7 +844,9 @@ def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: 
                 if str(error) in asked or not about_real_data(error, case):  # the answer changed nothing, or there is none
                     raise
                 asked.add(str(error))
-                case.confirmed |= {*nightly.answer(config, error)} - already  # real data that needs a person
+                about = {*nightly.answer(config, error)}  # real data that needs a person
+                case.confirmed |= about - already
+                case.confirmed_reruns += not about & already  # with such a day the night of the clean run stopped too
 
     def morning(today):
         if case.check != SYSTEM and case.in_file and today > case.day and CHECKS[case.check](today) and case.look(today, has_forecast=True):
@@ -1040,7 +1044,7 @@ def summary(cases: pd.DataFrame, s: dict) -> pd.DataFrame:
             "main_recovery_days_mean_among_recovered_cases": days.mean(), "main_recovery_days_max_among_recovered_cases": days.max(), "days_to_first_right_mean": c["days_to_first_right"].mean(),
             "corrected_before_issue": int(c["corrected"].eq(IN_TIME).sum()), "corrected_late": int(c["corrected"].eq(LATE).sum()),
             "largest_error": c["largest_error"].max(), "largest_error_median": c["largest_error_median"].max(),
-            **{k: int(c[k].sum()) for k in ("checks", "confirmations", "corrections", "reruns", "manual_actions")},
+            **{k: int(c[k].sum()) for k in ("checks", "confirmations", "corrections", "reruns", "reruns_after_confirmation", "manual_actions")},
             "routine_checks_in_the_year": routine_checks(s, check), "reruns_right": int(c["reruns_right"].sum()),
             "equal_after_correction": int(c["equal_after_correction"].eq(True).sum()), "wrong_days_after_correction": int(c["wrong_days_after_correction"].fillna(0).sum()),
             "largest_error_after_correction": c["largest_error_after_correction"].max(), "difference_ends_on": "; ".join(c["difference_ends_on"].dropna()) or None,
@@ -1253,6 +1257,16 @@ def kept_night(original: Path, commit: str, name: str, night: pd.Timestamp) -> t
             "mlflow_model_run": recipe["models"]["champion"]["run_id"], "numbers_compared": sum(v is not None for issued in recipe["forecasts"].values() for v in issued.values())}, recipe
 
 
+def nights_to_restore(s: dict, first_fault: pd.Timestamp) -> list[pd.Timestamp]:
+    """One night before the first refit of the year, and the last one, after every refit (protocol, change 56)."""
+    return [first_fault + ONE_DAY, pd.Timestamp(s["end"])]
+
+
+def night_key(name: str, night) -> str:
+    """The name of one restored night in measured/restored.json."""
+    return f"{name}, {pd.Timestamp(night).date()}"
+
+
 def restored(work: Path, original: Path, commit: str, name: str, night: pd.Timestamp) -> dict:
     """One night made again as tools/restore_night.py does it: the data file by its DVC hash, the model by its MLflow
     run, the interval offset of the recipe. MLflow and the one version needed are copied, so DIR is only read."""
@@ -1261,7 +1275,7 @@ def restored(work: Path, original: Path, commit: str, name: str, night: pd.Times
     home, (about, recipe) = original / "runs" / name, kept_night(original, commit, name, night)
     if recipe is None:
         return {**about, "largest_difference": None}
-    copy = work / "restored" / name
+    copy = work / "restored" / f"{name}-{night.date()}"  # MLflow keeps a database open by its path
     shutil.rmtree(copy, ignore_errors=True)
     kept = received._cached(copy / ".dvc" / "cache", about["data_dvc_md5"])
     kept.parent.mkdir(parents=True)
@@ -1363,7 +1377,7 @@ def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame,
         mine, logged = again[again["policy"] == name], nights[nights["policy"] == name]
         lost = logged.loc[logged["run_problem"].notna(), ["date", "run_problem"]].values.tolist()
         every("Tái lập được", name, mine["problem"].isna() & (mine["largest_difference"] <= s["agreement_tolerance"]) & (not lost), "; ".join([*mine["problem"].dropna(), *([f"nights whose own run, model or recipe is not there: {lost}"] if lost else [])]),
-              not_complete(mine, expected(night=[days[0] + ONE_DAY])) or not_complete(logged, expected(date=calendar)))
+              not_complete(mine, expected(night=nights_to_restore(s, days[0]))) or not_complete(logged, expected(date=calendar)))
     for name in s["policies"]:
         c, _, gap = of_policy(name, (*FAULTS, OUTAGE))
         m, late, once = metrics.set_index("policy").loc[name], c["outcome"].eq(NOT_RECOVERED), s["policies"][name] == "once"
@@ -1426,22 +1440,22 @@ def keep_measured(out: Path, name: str, values: dict, keys) -> None:
 SECONDS = ("setup_seconds", "night_seconds")
 
 
-def measured(out: Path, original: Path, s: dict, commit: str, night: pd.Timestamp) -> dict[str, pd.DataFrame]:
+def measured(out: Path, original: Path, s: dict, commit: str, nights: list[pd.Timestamp]) -> dict[str, pd.DataFrame]:
     """The two tables with measured numbers; the rest of them is made again."""
-    again = [kept_night(original, commit, name, night) for name in s["policies"]]
-    apart = read_measured(out, "restored", [about["policy"] for about, recipe in again if recipe is not None])
+    again = [kept_night(original, commit, name, night) for name in s["policies"] for night in nights]
+    apart = read_measured(out, "restored", [night_key(about["policy"], about["night"]) for about, recipe in again if recipe is not None])
     seconds = read_measured(out, "script_time", SECONDS)
-    return {"restored": pd.DataFrame([{**about, "largest_difference": apart.get(about["policy"])} for about, _ in again]),
+    return {"restored": pd.DataFrame([{**about, "largest_difference": apart.get(night_key(about["policy"], about["night"]))} for about, _ in again]),
             "script_time": pd.DataFrame([{"setup_seconds": seconds["setup_seconds"], "nights": len(pd.date_range(s["start"], s["end"])), "night_seconds": seconds["night_seconds"]}])}
 
 
 def derived(out: Path, original: Path, s: dict, day_of_month: int, identity: dict) -> dict[str, pd.DataFrame]:
     """Every table, from the case files, the run without faults and what was measured; writes nothing."""
     days, feed, commit = fault_days(s, day_of_month), Feed(s), identity["commit"]
-    made = {**tables(out, s, feed, identity, days), **measured(out, original, s, commit, days[0] + ONE_DAY)}
+    made = {**tables(out, s, feed, identity, days), **measured(out, original, s, commit, nights_to_restore(s, days[0]))}
     cases = pd.read_csv(io.StringIO(made["cases"].to_csv(index=False)))  # with the types that a reader of the file sees
     main = cases[[not isinstance(c, str) or c == main_check(s, p) for p, c in zip(cases["policy"], cases["check"])]]
-    faults = ["policy", "check", "fault", "fault_day", "not_injected", "blocked", "next_day_forecast", "detected_on", "detected_by", "outcome", "correct_again_on", "recovery_days", "manual_actions", "checks", "corrections", "reruns", "confirmations", "reruns_right", "real_demand_of_missed", "equal_after_correction", "largest_error_after_correction", "difference_ends_on"]
+    faults = ["policy", "check", "fault", "fault_day", "not_injected", "blocked", "next_day_forecast", "detected_on", "detected_by", "outcome", "correct_again_on", "recovery_days", "manual_actions", "checks", "corrections", "reruns", "confirmations", "reruns_after_confirmation", "reruns_right", "real_demand_of_missed", "equal_after_correction", "largest_error_after_correction", "difference_ends_on"]
     outages = ["policy", "fault_day", "detected_by", "forecast_same_evening", "store_after_kill", "store_after_catching_up", *SHA256, "unfinished_attempts", "reads_given_up", "mlflow_left_over", "late_forecast_right", "outcome", "correct_again_on", "wrong_days"]
     made |= {"faults": main.loc[main["fault"] != OUTAGE, faults], "outages": main.loc[main["fault"] == OUTAGE, outages], "false_stops": false_stops(original, s),
              "nights": nights_log(original, s, commit), "verdicts": verdicts(cases, s, feed, day_of_month), "controls": controls(cases, s, feed, day_of_month)}
@@ -1530,8 +1544,8 @@ def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: d
                     cases_of(out, original, s, identity, name, day)
             shutil.rmtree(work / "snapshots" / f"{day.date()}-{name}", ignore_errors=True)
         shutil.rmtree(work / "pass" / name, ignore_errors=True)
-    apart = {name: restored(work, original, identity["commit"], name, days[0] + ONE_DAY)["largest_difference"] for name in s["policies"]}
-    apart = {name: x for name, x in apart.items() if x is not None}  # None: that night cannot be made again, and restored.csv says why
+    apart = {night_key(name, night): restored(work, original, identity["commit"], name, night)["largest_difference"] for name in s["policies"] for night in nights_to_restore(s, days[0])}
+    apart = {key: x for key, x in apart.items() if x is not None}  # None: that night cannot be made again, and restored.csv says why
     keep_measured(out, "restored", apart, list(apart))
     made = derived(out, original, s, day_of_month, identity)
     texts = nightly.as_text(made)

@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Run policies A, B and C of docs/giao-thuc-2019-v2.md through the real nightly loop, and check them against the replay.
+"""Run policies A, S1, S2, B and C of docs/giao-thuc-2019-v2.md through the real nightly loop, and check them against the replay.
 
     .venv/bin/python tools/run_policy_study.py --year 2018 --output DIR
 
 1. Each policy runs night by night in its own store, MLflow database and data folder under DIR/runs/. A night sees only
    the days before it. A policy that is finished is not run again, and one that was stopped goes on where it stopped.
-   The data has no fault, so an unusual value that stops a night of B or C is real: this script plays the person who
+   The data has no fault, so an unusual value that stops a night of any policy but A is real: this script plays the person who
    confirms it the same evening. Every confirmation is counted, for A too, whose weekly checklist meets the same days.
    An invalid refit stops the study (protocol, change 40); the real system keeps the model before it.
 2. The same policies are computed a second time by bloodcast.policy, from forecasts made here by the study's backtest.
 3. Model in use, alerts, decisions, confirmations and quantiles must agree on every day. If not: no score is written, the first
    differing day is named and the exit status is 1.
-4. Only then are the scores written, next to the average of the last seven days.
+4. Only then are the scores written, next to the average of the last seven days. A, B and C are the result; S1 (A with the data
+   check) and S2 (S1 with the interval step) only explain which part makes a difference (protocol, change 56).
 5. interval_adjustment.csv explains the difference between A and B: the forecasts of A with the interval step of B, no model
-   fitted again (protocol, change 45). It is no fourth policy, so the other tables do not have it. recommendation.csv applies
+   fitted again (protocol, change 45). It is no policy of the study, so the other tables do not have it. recommendation.csv applies
    the rule of change 46 to comparisons.csv and names the row that applied.
 6. Secondary tables (protocol, changes 49 to 51; tools/usage_tables.py): hospital.csv, engineer.csv, against_references.csv
    with ARIMA beside the average, and refits.csv with the old and the new version after each scheduled refit. They are made
@@ -39,6 +40,7 @@ import json
 import os
 import platform
 import sqlite3
+import subprocess
 import sys
 import time
 from collections import Counter
@@ -689,7 +691,7 @@ def tables_of(out: Path, s: dict, loops: dict, replays: dict, average: pd.DataFr
             logs.append(events.assign(policy=name))
             count = events.loc[events["decision"].notna(), "event"].map(EVENTS).value_counts()
             opened = table["alert_open"].astype(bool)
-            # Manual work: B and C ask about these days, one by one, and the night runs again once; the person of A meets
+            # Manual work: every policy but A asks about these days, one by one, and the night runs again once; the person of A meets
             # them on their own list, and no night of A stopped. Two numbers, not added up (protocol, change 39).
             asked, once = events.loc[events["event"] == "value_confirmed", "date"], s["policies"][name] == "once"
             row |= {"confirmations": confirmations_of_a(s) if once else len(asked), "reruns_of_real_days": 0 if once else asked.nunique()}
@@ -817,9 +819,20 @@ def same_study(out: Path, what: dict) -> None:
         raise SystemExit(f"{out} holds a study of another commit, data version or setting: use a new folder")
 
 
+def machine() -> dict:
+    """What the seconds depend on, and nothing that names the computer or its user."""
+    try:
+        said = subprocess.run(["lscpu"], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"}).stdout
+    except OSError:  # not on every system
+        said = ""
+    model = next((v.strip() for k, _, v in (line.partition(":") for line in said.splitlines()) if k.strip() == "Model name"), None)
+    return {"cpu": model or platform.processor() or "unknown", "cores": os.cpu_count(), "architecture": platform.machine()}
+
+
 def installed() -> dict:
-    """The versions of Python and of every library that is installed here."""
-    return {"python": platform.python_version(), "packages": {d.metadata["Name"].lower(): d.version for d in sorted(distributions(), key=lambda d: d.metadata["Name"].lower())}}
+    """The versions of Python and of every library that is installed here, and the machine. Another machine is no reason to
+    refuse (`refuse_other_libraries`); tools/engineer_table.py says so beside the seconds."""
+    return {"machine": machine(), "python": platform.python_version(), "packages": {d.metadata["Name"].lower(): d.version for d in sorted(distributions(), key=lambda d: d.metadata["Name"].lower())}}
 
 
 def refuse_other_libraries(out: Path) -> None:
