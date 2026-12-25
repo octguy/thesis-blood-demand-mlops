@@ -148,14 +148,14 @@ Tiểu cầu đắt và có hạn dùng ngắn. Nghiên cứu ở Hamilton, Cana
 Có được một mô hình dự báo chưa đủ để dùng hằng ngày. Dữ liệu mới đến mỗi ngày, nhu cầu có thể thay đổi, mô hình cũ có thể kém đi, và mô hình mới chưa chắc tốt hơn. Turkulainen và cộng sự ghi nhận rằng không có một phương pháp dự báo nhu cầu máu nào tốt ở mọi nơi, và kết quả tốt trong quá khứ không bảo đảm cho tương lai \cite{turkulainen2022}. Vì vậy khóa luận tập trung vào quy trình vận hành quanh mô hình.
 
 \section{Mục tiêu}
-\todo{mục tiêu chính thức theo đề cương đã duyệt.} Trong khi chờ bản chính thức, khóa luận dùng bốn mục tiêu làm việc:
+Khóa luận có bốn mục tiêu:
 \begin{enumerate}
-\item Dự báo nhu cầu tiểu cầu cho ngày kế tiếp bằng trung vị và khoảng dự báo 80\%.
-\item Theo dõi chất lượng dự báo mỗi ngày và cảnh báo khi chất lượng giảm.
-\item Chỉ thay loại mô hình sau khi ứng viên thắng trong phép so bảy mô hình và trong thời gian chạy song song.
-\item Lưu đủ bằng chứng để một người khác kiểm tra và tính lại lịch sử vận hành.
+\item Dự báo nhu cầu tiểu cầu cho ngày kế tiếp, và vận hành việc đó hằng ngày bằng một quy trình MLOps.
+\item Giúp nhân viên bệnh viện tự đánh giá dự báo đáng tin đến đâu.
+\item Đo xem MLOps tốt hơn ở khía cạnh nào và phải trả giá gì, so với một mô hình huấn luyện một lần và được người kiểm tra hằng tuần.
+\item Lưu đủ bằng chứng để người khác kiểm tra và làm lại được kết quả.
 \end{enumerate}
-Câu hỏi nghiên cứu đi kèm: một quy trình MLOps có thể ứng phó với thay đổi của nhu cầu, và dùng các dự báo đã có số thực để quyết định giữ hay thay mô hình, đến mức nào. \todo{xác nhận câu hỏi nghiên cứu với giảng viên.}
+Câu hỏi nghiên cứu: so với cách làm đơn giản đó, MLOps tốt hơn ở khía cạnh nào, và người dùng dựa vào đâu để biết khi nào nên tin dự báo? \todo{giảng viên xác nhận mục tiêu và câu hỏi nghiên cứu.}
 
 \section{Phạm vi}
 \begin{itemize}
