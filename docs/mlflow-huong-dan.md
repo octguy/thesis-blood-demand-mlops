@@ -40,6 +40,16 @@ Một số lượt thử phục vụ nhiều câu hỏi cùng lúc nên không n
 
 Trang 6 và 7 được nhập từ thư mục kết quả. Giờ của lượt chạy ở đó là giờ nhập. Ngày chạy thật nằm ở thẻ `study_started`.
 
+**Bên trong chính sách C** (trang 6 và 7). Ba lượt có tên bắt đầu bằng "C ·" trả lời ba câu hỏi:
+
+| Lượt | Có gì |
+|---|---|
+| Lần huấn luyện lại có đáng không? | Bản cũ và bản mới cùng dự báo những ngày sau mỗi lần huấn luyện lại. Hình `retrainings.png` có khoảng tin cậy. Đây là mô tả, không gộp thành một kết luận chung |
+| Dữ liệu thay đổi gì? | Mỗi bản dữ liệu mà mô hình đã học, đặt cạnh bản trước |
+| Đêm nào có vấn đề? | Chuyện gì xảy ra và hệ thống đưa ra dự báo nào |
+
+Mỗi bản mô hình của C là một lượt "C · bản …", và cũng nằm ở mục Models với tên như `policy-C-2018`. Phần mô tả có đoạn code để tải mô hình và lệnh dự báo lại. Lệnh đó so với dự báo đã lưu và không huấn luyện. Đây là bản sao để xem và dùng thử; hệ thống đang chạy không lấy mô hình ở đây.
+
 ## Kho lưu trữ
 
 33 thí nghiệm của các thiết kế cũ đã được cất, không bị xóa. Trong **0. Bắt đầu ở đây**, mở lượt **2 · Kho lưu trữ**: mỗi thí nghiệm có một dòng giải thích và một đường dẫn. Danh sách Experiments không hiện chúng, chỉ đường dẫn mở được.
@@ -83,6 +93,9 @@ sha256sum BAN_SAO.db > BAN_SAO.sha256
 Hoàn tác tất cả: `--undo BAN_SAO.sha256.undo.json --apply`. Nhãn và mô tả cũ được trả lại, thí nghiệm cũ được mang về, còn các trang do công cụ tạo thì được cất đi. Nếu bị ngắt giữa chừng, chạy lại đúng lệnh đó. Nhật ký chỉ dùng được cho kho mà nó được ghi.
 
 Nếu ai đó đã sửa một mô tả, hoặc đã sửa hay thêm lượt chạy vào một trang do công cụ tạo, công cụ báo `CONFLICT` và giữ nguyên chỗ đó. Hai thứ không trả lại được là giờ "Last modified" và giờ xóa mà MLflow tự ghi.
+
+- Khi nhập kết quả chính sách, công cụ tải các bản mô hình của C và kiểm tra rằng chúng cho lại đúng từng dự báo đã lưu. Nếu không, công cụ dừng. Thêm `--without-versions` để nhập phần còn lại mà không có các bản mô hình.
+- Hoàn tác xóa mô hình đã đăng ký `policy-C-…` do công cụ tạo ra, vì MLflow không có kho lưu trữ cho mô hình. Tệp của mô hình vẫn nằm trong các lượt đã cất, nên chạy lại công cụ thì có lại. Nếu có người đã sửa mô tả hoặc thêm alias thì công cụ để nguyên và báo.
 
 **Phần ở lại sau khi hoàn tác.** MLflow không cho xóa số đo và tệp đã ghi vào một lượt chạy. Với mỗi lượt được so ở trang 2 và 3 (50 lượt), những thứ sau ở lại:
 
