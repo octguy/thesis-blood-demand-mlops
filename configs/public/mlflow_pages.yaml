@@ -217,6 +217,8 @@ pages:
 
       {sections}
 
+      {inside}
+
       **Giới hạn.** Năm 2018 cũng là năm đã dùng để chọn mô hình và ngưỡng, nên đây là buổi diễn tập, không phải bằng chứng độc lập.
 
       **Nguồn.** Kết quả được nhập từ thư mục, không chạy trong MLflow. Giờ của lượt chạy là giờ nhập; ngày chạy thật ở thẻ `study_started`. Các bảng CSV nằm trong mục Artifacts của lượt so sánh. Đọc thêm: `docs/giao-thuc-2019-v2.md`.
@@ -230,6 +232,8 @@ pages:
       **Câu hỏi.** Lặp lại phép so của trang 6 trên năm 2019, với giao thức đã khóa trước khi chạy.
 
       {sections}
+
+      {inside}
 
       **Giới hạn, phải đọc.** Nhóm đã xem năm 2019 trước đó, nên đây không phải kiểm tra trên dữ liệu chưa từng thấy. Chỉ có một năm thử, của một bệnh viện.
 
@@ -380,3 +384,79 @@ not_linked:                   # lượt thử không thuộc riêng câu hỏi n
     1-alert: Dùng chung cho các câu hỏi về cách tính thống kê
     3-margin: Dùng chung cho các câu hỏi về cách tính thống kê
     6-recheck: Dùng chung cho các câu hỏi về cách tính thống kê
+
+versions:                     # các bản mô hình của chính sách C trong một lần so chính sách; số liệu do công cụ điền
+  topic: Bên trong chính sách C
+  page: "**Bên trong chính sách {policy}.** Từng lần huấn luyện lại, dữ liệu và các đêm có vấn đề nằm ở các lượt có tên bắt đầu bằng \"{policy} ·\". Biểu đồ: {views}"
+  registered: |
+    Các bản mô hình mà chính sách {policy} đã học trong năm {year}: {count} bản. Mở từng bản để lấy đoạn code dùng lại.
+
+    Bản sao từ thư mục kết quả, chỉ để xem và dùng thử. Hệ thống đang chạy không lấy mô hình ở đây.
+  too_short: quá ít ngày
+  fits:
+    first model: bản đầu tiên
+    retraining: huấn luyện lại theo lịch
+    switch of model: huấn luyện lại, có đổi mô hình
+    shadow: chạy song song, không dùng để dự báo chính thức
+  short_fits:                 # trong tên lượt; lần huấn luyện lại thì ghi số ngày so
+    first model: bản đầu tiên
+    shadow: chạy song song, {model}
+  retrainings:
+    question: Lần huấn luyện lại có đáng không?
+    none: Không có lần huấn luyện lại nào theo lịch
+    switch: Lần có đổi mô hình, không phải huấn luyện lại đơn thuần
+    note: |
+      **Cách so.** Bản cũ và bản mới cùng dự báo những ngày sau lần huấn luyện lại, đến lần kế tiếp hoặc hết năm. Cả hai dùng dự báo trước khi chỉnh khoảng. Mô hình được tải từ bản đã lưu, không học thêm; các bản này cho lại đúng từng dự báo mà hệ thống đã lưu. Số dương: bản mới tốt hơn. Khoảng tin cậy 95% lấy theo khối 14 ngày; đoạn ngắn hơn {shortest} ngày không có khoảng.
+
+      **Giới hạn.** Đây là mô tả, không dùng để chọn cấu hình. Mỗi lần chỉ có tối đa khoảng 90 ngày, nên không gộp thành một câu "huấn luyện lại có lợi". Câu hỏi chung nằm ở phép so chính sách.
+
+      **Xem thêm.** Mục Artifacts: `retrainings.png` (hình có khoảng tin cậy), `retrainings.csv`. Mục Child runs: từng lần, kèm dự báo của hai bản theo ngày.
+  data:
+    question: Dữ liệu thay đổi gì?
+    note: |
+      Mỗi dòng là một bản dữ liệu mà mô hình đã học, đặt cạnh bản học lần trước. Số sau dấu ± là độ lệch chuẩn. Đơn vị: túi mỗi ngày.
+
+      Mỗi đêm hệ thống lưu một bản dữ liệu. Cả {nights} bản nằm trong `data_versions.csv` (mục Artifacts), cũng so với bản của đêm trước; `data_of_the_versions.csv` là bảng trên.
+  nights:
+    question: Đêm nào có vấn đề?
+    none: Không đêm nào trong {nights} đêm có vấn đề
+    some: "{n} trong {nights} đêm có vấn đề"
+    nothing_new: Không có dự báo mới, giữ dự báo cũ
+    more: "Còn {n} đêm nữa trong `{file}`."
+    note: |
+      Tính là có vấn đề: thiếu số liệu, số liệu đến muộn hoặc bị sửa, số phải hỏi lại, thiếu thời tiết, một đêm phải chạy lại, hoặc một đêm không có dự báo mới. Cảnh báo về độ chính xác không nằm ở đây.
+
+      Đây là dữ liệu thật của năm, không có lỗi do nhóm đưa vào. Phần thử lỗi nằm ở các lượt riêng.
+  problems:
+    value_confirmed: "số của ngày {detail} bất thường, đã hỏi lại và xác nhận"
+    missing_confirmed: "chưa có số của ngày {detail}, đã xác nhận là chưa biết"
+    weather_filled: "thiếu thời tiết của ngày {detail}, dùng số của ngày trước đó"
+    refit_invalid: "lần huấn luyện cho dự báo không dùng được"
+    imputed: "điền thay số của ngày {detail}"
+    late_days: "số đến muộn của ngày {detail}"
+    changed_days: "số bị sửa của ngày {detail}"
+    removed_days: "số bị xóa của ngày {detail}"
+    retry: "phải chạy lại {detail} lần"
+    old_forecast_kept: "không có dự báo mới"
+  version: |
+    Bản {number} của chính sách {policy}. {model}, {fit}, học ngày {day} trên {days} ngày dữ liệu đến hết {last}.
+
+    **Dùng lại mô hình này**
+
+    ```python
+    {code}
+    ```
+
+    `days.csv` có sẵn các biến đầu vào của những ngày từ {first_shown} đến {last_shown}. Muốn dự báo ngày khác thì đưa vào một bảng có cùng các cột.
+
+    **Chạy lại dự báo và so với số đã lưu** (không huấn luyện)
+
+    ```
+    .venv/bin/python tools/mlflow_versions.py --tracking-uri {uri} --model {name} --version {number}
+    ```
+
+    **Huấn luyện lại từ đầu.** Mã nguồn ở commit `{commit}`, dữ liệu có mã DVC `{data}`. Lệnh sau chạy lại cả năm, mọi chính sách:
+
+    ```
+    .venv/bin/python tools/run_policy_study.py --year {year} --output THU_MUC_MOI
+    ```

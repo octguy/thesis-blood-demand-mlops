@@ -165,6 +165,7 @@ def lab(tmp_path, template, monkeypatch):
     monkeypatch.setattr(tool.study, "DATA", data)
     monkeypatch.setattr(nightly, "incomplete_tables", lambda *a: "")
     monkeypatch.setattr(tool.faults, "incomplete_tables", lambda *a: "")
+    monkeypatch.setattr(tool.past, "find", lambda *a: None)  # the invented folders hold no loop; tests/test_mlflow_versions.py has one
     monkeypatch.setattr(nightly, "ledger", lambda: tmp_path / "INVENTED_ledger.jsonl")
     return Lab(tmp_path, template)
 
@@ -394,7 +395,7 @@ def test_the_runners_decide_what_is_a_finished_study(lab, ran, tmp_path, monkeyp
     policy, faults = whole(ran, tmp_path, monkeypatch)
     args = ["--policy-study", policy, "--fault-study", faults]
     lab.apply(*args)
-    runs = lab.runs("6. Chính sách và lỗi 2018")
+    runs = [r for r in lab.runs("6. Chính sách và lỗi 2018").values() if r.data.tags["kind"] not in ("question", "version")]
     assert len(runs) == 1 + 4 + 1 + 6 and "ít thiệt hại hơn" in lab.note("6. Chính sách và lỗi 2018")
     assert {f"{t}.csv" for t in (*tool.POLICY_TABLES, *tool.FAULT_TABLES)} == {p.name for f in (policy, faults) for p in f.glob("*.csv")}  # none forgotten
     for name in ("cases", "verdicts", "criteria"):
@@ -410,6 +411,42 @@ def test_the_runners_decide_what_is_a_finished_study(lab, ran, tmp_path, monkeyp
     seal(policy)
     with pytest.raises(SystemExit, match="daily_scores.csv: line 6 is not what the evidence gives"):
         lab.run("--policy-study", policy)
+
+
+def test_the_versions_of_c_come_with_their_models_and_go_again(lab, ran, tmp_path, monkeypatch, capsys):  # noqa: F811
+    """A small study that was really run: its saved models, imported, loaded from MLflow, and taken back."""
+    policy, _ = whole(ran, tmp_path, monkeypatch)
+    page, name, args = "6. Chính sách và lỗi 2018", "policy-C-2018", ["--policy-study", policy]
+    before = lab.dump()
+    journal = lab.apply(*args)
+    runs, versions = lab.runs(page), {v.version: v for v in lab.client.search_model_versions(f"name = '{name}'")}
+    asked = {n: r for n, r in runs.items() if r.data.tags["kind"] == "question"}
+    assert len(asked) == 3 and all(r.data.tags["answer"] and r.data.tags["question"] in n for n, r in asked.items())
+    mine = [r for r in runs.values() if r.data.tags["kind"] == "version"]
+    assert len(mine) == len(versions) > 1
+    judged = [r for r in mine if r.data.tags["fit"] == "retraining"]
+    assert judged and all(r.data.metrics["mae_gain"] == pytest.approx(r.data.metrics["mae_old"] - r.data.metrics["mae_new"]) for r in judged)
+    assert all(f"so {r.data.metrics['compared_days']:.0f} ngày" in r.info.run_name for r in judged)  # a short comparison shows at once
+    assert not any("data_added_mean" in r.data.metrics for r in mine if r.data.tags["fit"] == "first model")  # nothing was there before
+    parent = next(r for n, r in asked.items() if "huấn luyện lại" in n).info.run_id
+    assert {r.data.tags[tool.questions.PARENT] for r in judged} == {parent}
+    monkeypatch.setattr(mlflow, "set_tracking_uri", lambda uri, real=mlflow.set_tracking_uri: real(lab.uri))
+    for number, v in versions.items():  # the command and the code of the description, as they stand there
+        assert v.description == lab.client.get_run(v.run_id).data.tags[NOTE] and f"--model {name} --version {number}" in v.description
+        assert tool.past.forecast_again(lab.uri, name, str(number)) == 0
+    exec(versions[max(versions)].description.split("```python\n")[1].split("```")[0], {})
+    capsys.readouterr()
+    lab.run(*args)
+    assert "Total: 0 changes" in capsys.readouterr().out
+    lab.run("--undo", journal, "--apply")
+    after = lab.dump()
+    assert after["models"] == before["models"] and after["model tags"] == before["model tags"]
+    lab.apply(*args)  # and once more: the runs are opened again and the models are registered again
+    assert len(lab.client.search_model_versions(f"name = '{name}'")) == len(versions)
+    lab.client.update_model_version(name, "1", "A person wrote this.")
+    with pytest.raises(SystemExit):
+        lab.run("--undo", sorted(lab.folder.glob("*.undo.json"))[-1], "--apply")
+    assert lab.client.get_registered_model(name)
 
 
 def test_a_study_of_older_code_is_refused_in_plain_words(lab, studies, monkeypatch):
