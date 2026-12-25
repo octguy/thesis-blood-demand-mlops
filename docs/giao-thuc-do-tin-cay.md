@@ -99,24 +99,24 @@ Bảng so B với A và C với A. A là cách làm đơn giản: huấn luyện
 
 | Kết luận trong bảng | Lấy từ |
 |---|---|
-| **tốt hơn** | "tốt hơn rõ ràng" (mục 3), "ít thiệt hại hơn" (thay đổi 33), hoặc ít hơn khi đếm số lần và thời gian |
-| **kém hơn** (hàng 8 và 9: **tốn hơn**) | "kém hơn rõ ràng", "nhiều thiệt hại hơn", hoặc nhiều hơn khi đếm |
-| **mỗi chỉ số một hướng** | thay đổi 33, và hàng 2 dưới đây |
-| **không khác** | "không có khác biệt nào xảy ra" (thay đổi 54), "như nhau", hoặc hai số đếm bằng nhau |
-| **chưa đủ bằng chứng** | "chưa phân biệt được", hoặc thiếu lần thử |
+| **tốt hơn** | "tốt hơn rõ ràng" (mục 3), "ít thiệt hại hơn" (hàng 5, thay đổi 33), hoặc không số nào kém đi và ít nhất một số tốt lên (hàng 3, 4a, 4b, 8), hoặc ít thời gian hơn |
+| **kém hơn** (hàng 8 và 9: **tốn hơn**) | "kém hơn rõ ràng", "nhiều thiệt hại hơn", hoặc ngược lại với dòng trên |
+| **mỗi chỉ số một hướng** | có số tốt lên và có số kém đi (hàng 3, 4a, 4b, 8), và hàng 2 dưới đây |
+| **không khác** | "không có khác biệt nào xảy ra" (thay đổi 54), "như nhau", hoặc mọi số bằng nhau |
+| **chưa đủ bằng chứng** | "chưa phân biệt được", hoặc thiếu lần thử, hoặc thiếu một số mà quy tắc cần |
 
 | Khía cạnh | Số và tệp | Quy tắc |
 |---|---|---|
 | 1. Độ chính xác | pinball, `comparisons.csv`; MAE đứng cạnh, không quyết định | mục 3 của giao thức 2019 |
-| 2. Khoảng dự báo | độ phủ so với 80% và pinball trên khoảng người dùng thấy | gần 80% hơn rõ ràng (có dấu, thay đổi 54) **và** pinball không kém rõ ràng: tốt hơn. Độ phủ và pinball ngược hướng nhau, cả hai đều rõ ràng: mỗi chỉ số một hướng. Xa hơn rõ ràng và pinball không tốt hơn rõ ràng: kém hơn. Còn lại: chưa đủ bằng chứng |
-| 3. Dữ liệu sai | `verdicts.csv`, **năm loại lỗi, mỗi loại một hàng** | thay đổi 33 |
-| 4a. Dữ liệu sai, khi người của B và C trả lời muộn | `controls.csv`, năm loại | thay đổi 33, với kịch bản có người xử lý vào **sáng thứ Hai kế tiếp**, tức cùng lịch với người của A. Kịch bản sáng hôm sau đứng cạnh, không quyết định |
-| 4b. Dữ liệu sai, khi người của A kiểm tra mỗi tối | `controls.csv`, năm loại | thay đổi 33, với kịch bản kiểm tra mỗi tối của thay đổi 44 |
+| 2. Khoảng dự báo | độ phủ so với 80% và pinball trên khoảng người dùng thấy | Dự báo người dùng thấy trùng nhau ở mọi ngày: không khác, chênh lệch 0, không có khoảng tin cậy. Nếu không: gần 80% hơn rõ ràng (có dấu, thay đổi 54) **và** pinball không kém rõ ràng: tốt hơn. Độ phủ và pinball ngược hướng nhau, cả hai đều rõ ràng: mỗi chỉ số một hướng. Xa hơn rõ ràng và pinball không tốt hơn rõ ràng: kém hơn. Còn lại: chưa đủ bằng chứng |
+| 3. Dữ liệu sai | `summary.csv`, **năm loại lỗi, mỗi loại một hàng**; bốn số riêng: số lần khôi phục, số dự báo sai, số dự báo thiếu, tổng độ lệch | tốt hơn khi số lần khôi phục không giảm, ba số còn lại không tăng, và ít nhất một số tốt lên; ngược lại hoàn toàn là kém hơn; có tốt có kém là mỗi chỉ số một hướng. Lỗi không đưa vào được lần nào, hoặc thay đổi 33 không có kết luận (`verdicts.csv`): chưa đủ bằng chứng |
+| 4a. Dữ liệu sai, khi người của B và C trả lời muộn | `controls.csv`, năm loại, bốn số như hàng 3 | quy tắc của hàng 3, với kịch bản có người xử lý vào **sáng thứ Hai kế tiếp**, tức cùng lịch với người của A. Kịch bản sáng hôm sau đứng cạnh, không quyết định |
+| 4b. Dữ liệu sai, khi người của A kiểm tra mỗi tối | `controls.csv`, năm loại, bốn số như hàng 3 | quy tắc của hàng 3, với kịch bản kiểm tra mỗi tối của thay đổi 44 |
 | 5. Hệ thống ngừng giữa đêm | `verdicts.csv`, hàng sự cố | thay đổi 33 |
-| 6. Huấn luyện lại | pinball, B so với S2 (B bỏ phần huấn luyện lại) | mục 3. `refits.csv` đứng cạnh, không quyết định |
-| 7. Cảnh báo và đổi mô hình | pinball, C so với B; số lần cảnh báo và số lần đổi | mục 3. Không lần đổi nào thì ghi "không khác" và thêm: năm này không cho biết giá trị của phần này. Ô của B là "–", vì B không có phần này |
-| 8. Công của người | số thao tác trong năm, **hai số không cộng vào nhau** (thay đổi 18): khi dữ liệu đúng (kiểm tra định kỳ, xác nhận, chạy lại), và riêng phần do 60 lỗi gây ra | hai số cùng ít hơn: tốt hơn; cùng nhiều hơn: tốn hơn; bằng nhau cả hai: không khác; còn lại: mỗi chỉ số một hướng. Số lỗi không ai nhận ra đứng cạnh, vì lỗi bị bỏ qua thì không tốn thao tác nào |
-| 9. Thời gian máy | giây cho cả năm, gồm huấn luyện; A lấy từ `script_time.csv`, B và C từ `metrics.csv` | ít hơn hay nhiều hơn |
+| 6. Huấn luyện lại, B so với S2 | pinball; S2 là B bỏ phần huấn luyện lại | mục 3. `refits.csv` đứng cạnh, không quyết định. Ô của C ghi "dùng chung bằng chứng của B" |
+| 7. Cảnh báo và đổi mô hình, C so với B | pinball; số lần cảnh báo và số lần đổi | mục 3. Không lần đổi nào thì so thẳng dự báo của hai chính sách; trùng nhau thì ghi "không khác" và thêm: năm này không cho biết giá trị của phần này. Ô của B là "–", vì B không có phần này |
+| 8. Công của người | số thao tác trong năm, **hai số không cộng vào nhau** (thay đổi 18): khi dữ liệu đúng (kiểm tra định kỳ, xác nhận, chạy lại), và riêng phần do 60 lỗi gây ra | không số nào nhiều hơn và ít nhất một số ít hơn: tốt hơn; ngược lại: tốn hơn; bằng nhau cả hai: không khác; một ít hơn, một nhiều hơn: mỗi chỉ số một hướng. Hai chính sách phải nhận cùng số lần đưa vào ở từng loại lỗi, và loại nào cũng có ít nhất một lần; nếu không: chưa đủ bằng chứng. Số lỗi không ai nhận ra đứng cạnh, vì lỗi bị bỏ qua thì không tốn thao tác nào |
+| 9. Thời gian máy | giây cho cả năm, gồm huấn luyện; A lấy từ `script_time.csv`, B và C từ `metrics.csv` | ít hơn hay nhiều hơn. Thiếu thời gian của đêm hay lượt chạy nào thì chưa đủ bằng chứng; số giây ghi là "ít nhất", kèm số đêm và số lượt không có thời gian |
 
 **Phần nào tạo ra khác biệt:** cạnh hàng 2 và 3 ghi thêm phép so từng bậc, S2 so với S1 cho chỉnh khoảng và S1 so với A cho kiểm tra dữ liệu, cùng quy tắc. Vì vậy lần chạy 2019 gồm năm chính sách: A, S1, S2, B, C. Một bảng nhỏ thứ hai ghi kết luận của cả S1, S2, B và C so với A cho mọi hàng, để thấy mỗi khía cạnh bắt đầu tốt lên hay kém đi từ bậc nào. Nếu vòng rà soát phương pháp khuyên dùng S1 hoặc S2 thì bậc đó cũng có câu tổng kết riêng.
 
@@ -124,9 +124,9 @@ Bảng so B với A và C với A. A là cách làm đơn giản: huấn luyện
 
 Mỗi hàng ghi số của A, B và C, chênh lệch và khoảng tin cậy nếu có, kết luận, và **điều kiện** để kết luận đó đúng. Hàng 3 luôn kèm "khi có người sửa ngay trong tối". Hàng 2 luôn kèm: quy tắc khó kết luận khi chính A đã gần 80%. Hàng 8 luôn kèm "khi người của A kiểm tra mỗi tuần một lần".
 
-**Từng lần huấn luyện lại có đáng không** cũng là phần mô tả riêng, hiện trong MLflow. Tại mỗi lần huấn luyện lại của C, mô hình cũ và mô hình mới cùng dự báo những ngày sau đó, cho đến lần huấn luyện lại kế tiếp hoặc hết năm. Cả hai dùng dự báo trước khi chỉnh khoảng, vì mức chỉnh phụ thuộc vào lịch sử của mô hình đang chạy. Ghi chênh lệch MAE và pinball, khoảng tin cậy 95% theo khối 14 ngày, và số ngày so. Mô hình được tải lại từ bản đã lưu, không học thêm. Phần này không đổi kết luận nào trong bảng, không dùng để chọn cấu hình, và không gộp thành một câu "huấn luyện lại có lợi": mỗi lần chỉ có tối đa khoảng 90 ngày, và câu hỏi chung đã có phép so B với S2. Các lần không phân biệt được cũng phải hiện đủ.
+**Từng lần huấn luyện lại có đáng không** cũng là phần mô tả riêng, hiện trong MLflow. Tại mỗi lần huấn luyện lại của C, mô hình cũ và mô hình mới cùng dự báo những ngày sau đó, cho đến lần huấn luyện lại kế tiếp hoặc hết năm. Cả hai dùng dự báo trước khi chỉnh khoảng, vì mức chỉnh phụ thuộc vào lịch sử của mô hình đang chạy. Ghi chênh lệch MAE và pinball, khoảng tin cậy 95% theo khối 14 ngày, và số ngày so. Mô hình được tải lại từ bản đã lưu, không học thêm. Phần này không đổi kết luận nào trong bảng, không dùng để chọn cấu hình, và không gộp thành một câu "huấn luyện lại có lợi": mỗi lần chỉ có tối đa khoảng 90 ngày, và câu hỏi chung đã có phép so B với S2. Các lần không phân biệt được cũng phải hiện đủ. Phần này do `tools/organize_mlflow.py` tạo ra sau khi chạy, không phải do nghiên cứu; `refits.csv` của nghiên cứu là một bảng khác, có được bằng cách huấn luyện lại mô hình cũ và mới, chỉ có pinball, và chỉ có khoảng tin cậy khi đoạn so dài từ 28 ngày.
 
-**Câu tổng kết do quy tắc tạo ra,** một câu cho B và một câu cho C, liệt kê theo thứ tự: tốt hơn ở …; kém hơn hoặc tốn hơn ở …; mỗi chỉ số một hướng ở …; không khác ở …; chưa đủ bằng chứng ở …. Mọi hàng đều có mặt trong câu, kể cả khi bất lợi. Không viết "MLOps tốt hơn" mà không nêu khía cạnh.
+**Câu tổng kết do quy tắc tạo ra,** một câu cho B và một câu cho C, liệt kê theo thứ tự: tốt hơn ở …; kém hơn hoặc tốn hơn ở …; mỗi chỉ số một hướng ở …; không khác ở …; chưa đủ bằng chứng ở …. Hàng 6 và 7 luôn nêu cặp được so: "huấn luyện lại, B so với S2" và "cảnh báo và đổi mô hình, C so với B". Mọi hàng đều có mặt trong câu, kể cả khi bất lợi. Không viết "MLOps tốt hơn" mà không nêu khía cạnh.
 
 **Đã biết trên 2018, trước khi khóa:** độ chính xác chưa phân biệt được. Độ phủ của B là 80,3%, của A là 76,7%, nhưng khi chỉ thêm bước chỉnh khoảng vào A thì pinball **kém hơn rõ ràng** (−0,026 [−0,046; −0,002]; khối 7 ngày thì khoảng chạm 0). Bốn trong năm loại lỗi "ít thiệt hại hơn", lỗi thừa một số 0 "mỗi chỉ số một hướng". Hệ thống ngừng "như nhau". Huấn luyện lại không có lợi rõ. C giống hệt B. Quay về mô hình trước **chưa làm được** dưới B và C.
 
@@ -136,6 +136,15 @@ Mỗi hàng ghi số của A, B và C, chênh lệch và khoảng tin cậy nế
 - *Hàng 2* xử lý hai chiều như nhau. Quy tắc cũ chỉ ghi "mỗi chỉ số một hướng" khi độ phủ tốt lên mà pinball kém đi, không ghi cho chiều ngược lại. Kết luận 2018 không đổi.
 - *Hàng 7* của B đổi từ "không khác" thành "–": không có gì được thử thì không phải là một kết quả.
 - *Hàng 8* không cộng kiểm tra định kỳ vào thao tác do lỗi, đúng thay đổi 18. Trên 2018: A 53 và 118, B 0 và 177. Kết luận không đổi: mỗi chỉ số một hướng.
+
+**Sửa lần hai, sau một lượt rà soát độc lập có dùng các lần thử của 2018,** trước khi khóa và trước khi có kết quả lỗi nào của năm chính sách hay kết quả nào của 2019 (thay đổi 59 của giao thức 2019):
+
+- *Hàng 3, 4a và 4b: thiếu dự báo cũng là thiệt hại.* Thay đổi 33 cộng dự báo sai với dự báo thiếu thành một số. Trong một lần thử 2018, B thiếu 46 dự báo còn A có 46 dự báo sai: tổng bằng nhau, và B được ghi "tốt hơn". Nay bốn số được so riêng. **Sửa đổi này làm bảng ít có lợi cho MLOps hơn:** một kết luận "tốt hơn" chỉ có thể giữ nguyên hoặc thành "mỗi chỉ số một hướng", và không kết luận nào khác trở thành "tốt hơn". Kết luận theo thay đổi 33 trong các tệp của nghiên cứu lỗi giữ nguyên.
+- *Hàng 8* dùng cùng cách so: một số bằng nhau thì không phải là một hướng khác. Hai chính sách phải nhận cùng số lỗi ở từng loại. Sửa đổi này có thể lợi hoặc hại cho MLOps như nhau; kết luận 2018 không đổi.
+- *Hàng 2 và 7:* dự báo trùng nhau được xét trước tiên, bằng chính các dự báo.
+- *Hàng 9:* thiếu thời gian thì không kết luận. Trước đây vẫn ghi "tốn hơn" nếu phần đo được đã nhiều hơn A.
+- *Hàng 6 và 7* nêu cặp được so, để không bị đọc thành "C so với A".
+- *Thiếu số thì không kết luận:* ô trống không bao giờ đứng cạnh một kết luận có hướng. Thiếu kịch bản sáng hôm sau thì hàng 4a vẫn giữ kết luận của sáng thứ Hai.
 
 Bảng xuất hiện ở ba nơi, cùng một nguồn: chương kết quả của báo cáo, trang quyết định trong MLflow, và phần kết luận.
 

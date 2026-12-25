@@ -202,3 +202,12 @@ Một tiêu chí "đạt" bị trượt trong diễn tập 2018 thì sửa code 
     - **Làm lại hai đêm thay vì một:** đêm sau ngày có lỗi đầu tiên, trước lần huấn luyện lại đầu tiên trong năm, và đêm cuối năm, sau mọi lần huấn luyện lại. Tiêu chí "Tái lập được" chỉ đạt khi cả hai đêm cho cùng con số.
     - **Đếm cả lần chạy lại sau khi xác nhận.** Khi lỗi làm một ngày thật trông bất thường, hệ thống dừng, người trực xác nhận rồi chạy lại. Trước đây chỉ lần xác nhận được đếm. Nay lần chạy lại có cột riêng và nằm trong số thao tác do lỗi gây ra. Trên 2018 không có lần xác nhận nào như vậy, nên các số cũ không đổi.
     - **Ghi máy đã đo thời gian:** tên bộ xử lý, số nhân và kiến trúc, cạnh phiên bản thư viện; không ghi tên máy hay tên người dùng. Chạy tiếp trên máy khác không bị từ chối, nhưng bảng thời gian nói rõ nếu hai nghiên cứu được đo trên hai máy khác nhau.
+
+**Sau một lượt rà soát độc lập bảng cho kỹ sư, trước khi có kết quả lỗi nào của năm chính sách và trước khi chạy năm 2019.**
+
+59. **Bảng cho kỹ sư dùng quy tắc chặt hơn khi so các số đếm** ([giao thức độ tin cậy](giao-thuc-do-tin-cay.md), phần II). Người rà soát có dùng các lần thử của 2018, nên điểm này được sửa sau khi đã thấy số 2018.
+    - **Dữ liệu sai (hàng 3, 4a, 4b):** số lần khôi phục, số dự báo sai, số dự báo thiếu và tổng độ lệch được so riêng. "Tốt hơn" chỉ khi không số nào kém đi và ít nhất một số tốt lên; có tốt có kém là "mỗi chỉ số một hướng". Điểm 33 cộng dự báo sai với dự báo thiếu, nên một chính sách không đưa ra dự báo nào có thể được ghi là ít thiệt hại hơn. **Quy tắc mới làm bảng ít có lợi cho MLOps hơn.** Điểm 33, `verdicts.csv`, `controls.csv` và khuyến nghị ở điểm 46 giữ nguyên; bảng áp dụng thêm quy tắc này lên các số đã lưu.
+    - **Công của người (hàng 8):** cùng cách so, trên cùng số lỗi ở từng loại. Sửa đổi này có thể lợi hoặc hại cho MLOps như nhau; kết luận 2018 không đổi. Loại lỗi không đưa vào được lần nào thì chưa đủ bằng chứng.
+    - **Dự báo trùng nhau (hàng 2 và 7)** được xét trước tiên: không khác, chênh lệch 0, không có khoảng tin cậy.
+    - **Thiếu số thì chưa đủ bằng chứng,** kể cả thời gian máy: khi đó số giây chỉ là mức thấp nhất.
+    - **Hàng 6 và 7** luôn nêu cặp được so: B so với S2, và C so với B.
