@@ -23,7 +23,8 @@ The days of the year are in the configuration. The data is held against them bef
 Public Zenodo data only, from committed code only. 2019 also needs the git tag that locks the protocol, and each of its
 starts is written to a ledger outside the output. Another folder for the same year needs --reason (protocol, change 35).
 
-A finished folder is sealed: seal.json has the SHA-256 of every file. Started again, it only shows its results. For 2019 the
+A finished folder is sealed: seal.json has the SHA-256 of every file. Started again, it only shows its results, once every
+table is, to the last byte, what the stores and the kept forecasts give when it is made again. For 2019 the
 ledger also has every finished night and the hashes of the finished tables, so a folder that lost a part of what was
 made is not gone on with as if nothing had happened (protocol, change 42).
 """
@@ -399,6 +400,8 @@ def forecast(out: Path, name: str, spec: dict, periods: list, frame: pd.DataFram
     path = out / "forecasts" / f"{name}.csv"
     mark = path.with_suffix(".sha256")
     if not path.exists():
+        if (out / SEAL).exists():
+            raise SystemExit(f"{path} is gone from a finished study: nothing was computed again")
         parts = [make(frame, spec, str(pd.Timestamp(a).date()), n, str(pd.Timestamp(b).date()), exclude_train=missing) for a, b, n in periods]
         path.parent.mkdir(parents=True, exist_ok=True)
         partial = path.with_suffix(".part")
@@ -661,7 +664,7 @@ def secondary(out: Path, s: dict, loops: dict, average: pd.DataFrame, gaps, cale
             "refits": usage.old_and_new(spans, calendar, before, s, gaps)}
 
 
-def write_results(out: Path, s: dict, loops: dict, replays: dict, average: pd.DataFrame, gaps, calendar: dict) -> dict:
+def tables_of(out: Path, s: dict, loops: dict, replays: dict, average: pd.DataFrame, gaps, calendar: dict) -> dict:
     q, daily, metrics, monthly, losses, logs = s["quantiles"], [], [], [], {}, []
     shown = average[q].set_axis(policy.RAW, axis=1).join(average[q].set_axis(policy.SERVED, axis=1))
     tables = {name: table for name, (table, _) in loops.items()}
@@ -695,8 +698,6 @@ def write_results(out: Path, s: dict, loops: dict, replays: dict, average: pd.Da
                                              columns=["policy", "date", "event", "candidate"]),
                "after_switches": pd.concat([after_switches(events, s, calendar, gaps).assign(policy=name) for name, (_, events) in replays.items()]),
                **secondary(out, s, loops, average, gaps, calendar)}
-    for name, table in results.items():
-        write(out / f"{name}.csv", table.to_csv(index=False))
     return results
 
 
@@ -713,56 +714,25 @@ def expected(**values) -> pd.DataFrame:
     return pd.MultiIndex.from_product([[str(getattr(v, "date", lambda v=v: v)()) for v in vs] for vs in values.values()], names=list(values)).to_frame(index=False)
 
 
-def read_tables(out: Path, names) -> tuple[dict[str, pd.DataFrame], str]:
-    """The tables as they are on the disk, or which files are not there."""
-    lost = [f"{n}.csv" for n in names if not (path := out / f"{n}.csv").is_file() or not path.stat().st_size]
-    return ({}, f"{', '.join(lost)} is not there, or empty") if lost else ({n: pd.read_csv(out / f"{n}.csv") for n in names}, "")
+def unlike(out: Path, made: dict[str, str]) -> str:
+    """Which tables on the disk are not, to the last byte, the text that was made from the evidence, or nothing. So no row,
+    column, key or value can be lost, repeated or changed, whatever the table."""
+    problems = []
+    for name, text in made.items():
+        path, wanted = out / f"{name}.csv", text.encode()
+        if not path.is_file():
+            problems.append(f"{path.name} is not there")
+        elif (found := path.read_bytes()) != wanted:
+            a, b = found.splitlines(True), wanted.splitlines(True)
+            line = next((i for i, (x, y) in enumerate(zip(a, b), 1) if x != y), min(len(a), len(b)) + 1)
+            problems.append(f"{path.name}: line {line} is not what the evidence gives ({len(a)} lines, expected {len(b)})")
+    return "; ".join(problems)
 
 
-def rows_lacking(found: dict[str, pd.DataFrame], wanted: dict[str, pd.DataFrame]) -> str:
-    return "; ".join(f"{name}.csv: {problem}" for name, keys in wanted.items() if (problem := not_complete(found[name], keys)))
-
-
-TABLES = ("daily_scores", "metrics", "monthly", "events", "comparisons", "recommendation", "interval_adjustment", "replay_events", "after_switches", "differences", "hospital", "engineer", "against_references", "refits")
-
-
-def incomplete_tables(out: Path, s: dict) -> str:
-    """What the tables on the disk lack of the rows that the settings and the stores ask for, or nothing. Asked before a
-    study is sealed and again when somebody uses a sealed one."""
-    found, problem = read_tables(out, TABLES)
-    if problem:
-        return problem
-    names, (a, b, _), decided = [*s["policies"], AVERAGE], policies_of(s), []
-    stored = pd.DataFrame([{"policy": name, **r} for name in s["policies"] for r in query(out / "runs" / name / "ops.yaml", "SELECT date, event, details FROM model_events")],
-                          columns=["policy", "date", "event", "details"])
-    for r in stored[stored["event"].isin(list(EVENTS))].itertuples():
-        if json.loads(r.details).get("decision") is not None:
-            decided.append((r.policy, r.date, EVENTS[r.event]))
-            if r.event == "proposal" and s["shadow_days"]:  # two events of the replay, one of the loop
-                decided.append((r.policy, r.date, "shadow start"))
-    decided = pd.DataFrame(decided, columns=["policy", "date", "event"])
-    refits = [(name, *r) for name, part in stored.groupby("policy") for r in scheduled_refits(part)] if len(stored) else []
-    problem = rows_lacking(found, {
-        "daily_scores": expected(policy=names, date=pd.date_range(s["start"], s["end"])), "metrics": expected(policy=names),
-        "monthly": expected(policy=names, month=pd.period_range(s["start"], s["end"], freq="M")), "events": stored[["policy", "date", "event"]],
-        "comparisons": pd.DataFrame(s["comparisons"], columns=["policy", "against"]), "interval_adjustment": expected(policy=[f"{a}, {INTERVAL_OF} {b}"], against=[a, b]),
-        "replay_events": decided, "after_switches": decided.loc[decided["event"] == "switch", ["policy", "date"]],
-        "hospital": expected(policy=s["policies"]), "engineer": expected(policy=s["policies"], range=usage.RANGES.values()), "refits": pd.DataFrame(refits, columns=["policy", "refit_on", "model"]),
-        "against_references": expected(policy=s["policies"], against=[ARIMA, AVERAGE], measure=["pinball"], range=usage.RANGES.values()).pipe(lambda t: pd.concat([t, t.drop_duplicates(["policy", "against"]).assign(measure="mae", range=usage.NOT_ADJUSTED)]))})
-    if len(found["differences"]):
-        problem = "; ".join(filter(None, [problem, "differences.csv: the loop and the replay differ"]))
-    # One row, and the one that follows from the comparisons.
-    if not problem and (out / "recommendation.csv").read_text(encoding="utf-8") != recommendation(found["comparisons"], s).to_csv(index=False):
-        problem = "recommendation.csv: not the one row that follows from comparisons.csv"
-    return problem
-
-
-def run_study(out: Path, s: dict) -> dict:
-    check_source(s)
-    configs = {name: write_config(out / "runs" / name, name, s) for name in s["policies"]}
-    for config in configs.values():
-        run_policy(config, s)
-    loops = {name: loop_results(config) for name, config in configs.items()}
+def derived(out: Path, s: dict) -> dict[str, pd.DataFrame]:
+    """Every table, from what the nights left (stores, logs) and the kept forecasts; writes no table. If the loop and the
+    replay differ, only the table that says so."""
+    loops = {name: loop_results(out / "runs" / name / "ops.yaml") for name in s["policies"]}
     replays, average, gaps, unusual, calendar = independent(out, s)
     last = pd.Timestamp(s["end"])  # no night follows it, so its demand is read from the source
     for name, (table, _) in loops.items():
@@ -771,14 +741,37 @@ def run_study(out: Path, s: dict) -> dict:
         check_scores(s, f"policy {name}", table["y_true"])
     check_scores(s, AVERAGE, average["y_true"].where(~average.index.isin(gaps)))
     found = pd.concat([differences(*loops[name], *replays[name], s["agreement_tolerance"], None if s["policies"][name] == "once" else unusual).assign(policy=name) for name in loops])
-    found.to_csv(out / "differences.csv", index=False)
+    return {"differences": found, **({} if len(found) else tables_of(out, s, loops, replays, average, gaps, calendar))}
+
+
+def as_text(tables: dict[str, pd.DataFrame]) -> dict[str, str]:
+    return {name: table.to_csv(index=False) for name, table in tables.items()}
+
+
+def incomplete_tables(out: Path, s: dict) -> str:
+    """What is wrong with the tables of a sealed study, or nothing: they are all made again from its evidence and compared."""
+    try:
+        made = derived(out, s)
+    except SystemExit as problem:  # the evidence itself is not whole
+        return str(problem)
+    return unlike(out, as_text(made)) or ("differences.csv: the loop and the replay differ" if len(made["differences"]) else "")
+
+
+def run_study(out: Path, s: dict) -> dict:
+    check_source(s)
+    configs = {name: write_config(out / "runs" / name, name, s) for name in s["policies"]}
+    for config in configs.values():
+        run_policy(config, s)
+    results = derived(out, s)
+    texts, found = as_text(results), results["differences"]
+    for name, text in texts.items():
+        write(out / f"{name}.csv", text)
     if len(found):
         first = found.sort_values("date", kind="stable").iloc[0]
         raise SystemExit(f"The loop and the replay differ on {found['date'].nunique()} days. First: policy {first['policy']}, {first['date'].date()}, "
                          f"{first['what']}: loop {first['loop']}, replay {first['replay']}. No score was written; see {out / 'differences.csv'}")
-    print(f"The loop and the replay agree on all {len(average)} days of {len(loops)} policies", flush=True)
-    results = write_results(out, s, loops, replays, average, gaps, calendar)
-    refuse_incomplete(out, incomplete_tables(out, s))
+    print(f"The loop and the replay agree on all {len(expected_days(s)[0])} days of {len(s['policies'])} policies", flush=True)
+    refuse_incomplete(out, unlike(out, texts))
     finish(out, KIND, s["year"])
     return results
 

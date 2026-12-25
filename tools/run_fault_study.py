@@ -62,7 +62,8 @@ hashed before and after. Public Zenodo data only, from committed code only; 2019
 
 The policy study must come from the same commit, data and settings. A session that was stopped goes on where it stopped,
 after checking that the finished cases are whole and belong to this study. Copies are deleted as soon as their cases are finished.
-A finished study is sealed and only shows its results, as in tools/run_policy_study.py. For 2019 the ledger has every
+A finished study is sealed and only shows its results, as in tools/run_policy_study.py. It counts as finished only if every
+table is, to the last byte, what the case files and DIR give when it is made again (`incomplete_tables`). For 2019 the ledger has every
 finished case, and days 1, 8 and 22 begin only when the 15th of the same policy study is finished.
 """
 
@@ -71,6 +72,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import hashlib
+import io
 import itertools
 import json
 import multiprocessing
@@ -1108,18 +1110,19 @@ def with_late_answers(cases: list[dict], s: dict) -> list[dict]:
     return [*cases, *(answered_late(c, check, s) for c in cases if c["row"]["check"] == SYSTEM for check in ANSWERED)]
 
 
-def tables(out: Path, s: dict, feed: Feed, identity: dict, days: list[pd.Timestamp], role: str) -> pd.DataFrame:
-    kept = [r for fault in (*FAULTS, OUTAGE) for name in s["policies"] for day in days
-            for r in with_late_answers(finished(case_file(out, day, name, fault), identity_of(identity, name, fault, day), s, feed), s)]
+def tables(out: Path, s: dict, feed: Feed, identity: dict, days: list[pd.Timestamp]) -> dict[str, pd.DataFrame]:
+    """The tables of the cases, from the case files."""
+    kept = []
+    for fault, name, day in itertools.product((*FAULTS, OUTAGE), s["policies"], days):
+        if (cases := finished(path := case_file(out, day, name, fault), identity_of(identity, name, fault, day), s, feed)) is None:
+            raise SystemExit(f"{path} is not there")
+        kept += with_late_answers(cases, s)
     cases = pd.DataFrame([{**r["row"], "scenario": scenario_of(r["row"]["check"])} for r in kept])
     if "not_injected" not in cases:
         cases["not_injected"] = None
-    made = summary(cases, s)
     columns = ["policy", "check", "scenario", "fault", "fault_day", "date", "status", "error", "error_median", "why"]
     wrong = [{**r["row"], "scenario": scenario_of(r["row"]["check"]), **d} for r in kept for d in r["days"] if d["status"] != "right"]
-    for name, table in (("cases", cases), ("wrong_days", pd.DataFrame(wrong, columns=columns)), ("summary", made)):
-        write(out / f"{name}.csv", table.assign(day_of_the_month=role).to_csv(index=False))
-    return made
+    return {"cases": cases, "wrong_days": pd.DataFrame(wrong, columns=columns), "summary": summary(cases, s)}
 
 
 # --- 3. evidence for the criteria of the protocol -------------------------------------------------------------------
@@ -1236,28 +1239,36 @@ def lost_origin(home: Path, night: pd.Timestamp, commit: str) -> str:
     return "; ".join(found)
 
 
-def restored(work: Path, original: Path, s: dict, commit: str, name: str, night: pd.Timestamp) -> dict:
+def kept_night(original: Path, commit: str, name: str, night: pd.Timestamp) -> tuple[dict, dict | None]:
+    """What was kept of one night, as restored.csv says it, and its recipe. Without a recipe: why it cannot be made again."""
+    home, about = original / "runs" / name, {"policy": name, "night": str(night.date())}
+    if problem := lost_origin(home, night, commit):
+        return {**about, "problem": problem}, None
+    row, = nightly.query(home / "ops.yaml", f"SELECT dvc_md5, mlflow_run_id FROM data_versions WHERE forecast_date = '{night.date()}'")
+    recipe = received.read_recipe(received.folder(store_path(home / "ops.yaml")), in_mlflow(home / "ops.yaml")[1][row["mlflow_run_id"]]["night_recipe_sha256"])
+    return {**about, "problem": None, "data_dvc_md5": row["dvc_md5"], "data_sha256": recipe["data"]["sha256"], "commit": commit, "mlflow_night_run": row["mlflow_run_id"],
+            "mlflow_model_run": recipe["models"]["champion"]["run_id"], "numbers_compared": sum(v is not None for issued in recipe["forecasts"].values() for v in issued.values())}, recipe
+
+
+def restored(work: Path, original: Path, commit: str, name: str, night: pd.Timestamp) -> dict:
     """One night made again as tools/restore_night.py does it: the data file by its DVC hash, the model by its MLflow
     run, the interval offset of the recipe. MLflow and the one version needed are copied, so DIR is only read."""
     import mlflow
 
-    home, about = original / "runs" / name, {"policy": name, "night": str(night.date())}
-    if problem := lost_origin(home, night, commit):
-        return {**about, "problem": problem, "largest_difference": None}
-    row, = nightly.query(home / "ops.yaml", f"SELECT dvc_md5, mlflow_run_id FROM data_versions WHERE forecast_date = '{night.date()}'")
-    recipe = received.read_recipe(received.folder(store_path(home / "ops.yaml")), in_mlflow(home / "ops.yaml")[1][row["mlflow_run_id"]]["night_recipe_sha256"])
+    home, (about, recipe) = original / "runs" / name, kept_night(original, commit, name, night)
+    if recipe is None:
+        return {**about, "largest_difference": None}
     copy = work / "restored" / name
     shutil.rmtree(copy, ignore_errors=True)
-    kept = received._cached(copy / ".dvc" / "cache", row["dvc_md5"])
+    kept = received._cached(copy / ".dvc" / "cache", about["data_dvc_md5"])
     kept.parent.mkdir(parents=True)
-    shutil.copyfile(received._cached(received.folder(store_path(home / "ops.yaml")) / ".dvc" / "cache", row["dvc_md5"]), kept)
+    shutil.copyfile(received._cached(received.folder(store_path(home / "ops.yaml")) / ".dvc" / "cache", about["data_dvc_md5"]), kept)
     shutil.copyfile(home / "mlflow.db", copy / "mlflow.db")
     mlflow.set_tracking_uri(f"sqlite:///{copy / 'mlflow.db'}")
     again = restore_night.forecast_again(recipe, received.restore_version(copy, recipe["data"], copy / "data.csv"))
     pairs = [(value, again[role][k]) for role, issued in recipe["forecasts"].items() for k, value in issued.items() if value is not None]
     shutil.rmtree(copy)
-    return {**about, "problem": None, "data_dvc_md5": row["dvc_md5"], "data_sha256": recipe["data"]["sha256"], "commit": commit, "mlflow_night_run": row["mlflow_run_id"],
-            "mlflow_model_run": recipe["models"]["champion"]["run_id"], "numbers_compared": len(pairs), "largest_difference": difference(*zip(*pairs))}
+    return {**about, "largest_difference": difference(*zip(*pairs))}
 
 
 def main_check(s: dict, policy: str) -> str:
@@ -1380,47 +1391,49 @@ def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame,
 SHA256 = ["store_sha256_before_kill", "store_sha256_after_kill", "store_sha256_after_catching_up"]
 
 
-def evidence(out: Path, original: Path, s: dict, feed: Feed, commit: str, days: list[pd.Timestamp], role: str) -> None:
-    cases, night = pd.read_csv(out / "cases.csv"), days[0] + ONE_DAY
+def measured(out: Path, original: Path, s: dict, commit: str, night: pd.Timestamp) -> dict[str, pd.DataFrame]:
+    """The two tables with numbers that nothing kept can give again: how far a night that was made again is from the first
+    one, and seconds. Only those numbers are read from the disk, and each must be there; all the rest is made again."""
+    def read_number(name: str, column: str, **row) -> float:
+        path = out / f"{name}.csv"
+        t = pd.read_csv(path, float_precision="round_trip") if path.is_file() and path.stat().st_size else pd.DataFrame()
+        t = t.reindex(columns=[column, *row])
+        found = t.loc[(t[list(row)] == pd.Series(row, dtype=object)).all(axis=1), column]
+        number = pd.to_numeric(found, errors="coerce")
+        if len(found) != 1 or not np.isfinite(number.iloc[0]):
+            raise SystemExit(f"{path.name}: no {column}{''.join(f' of {v}' for v in row.values())}, or not one number")
+        return number.iloc[0]
+
+    again = [(name, *kept_night(original, commit, name, night)) for name in s["policies"]]
+    return {"restored": pd.DataFrame([{**about, "largest_difference": None if recipe is None else read_number("restored", "largest_difference", policy=name)} for name, about, recipe in again]),
+            "script_time": script_time(read_number("script_time", "setup_seconds"), len(pd.date_range(s["start"], s["end"])), read_number("script_time", "night_seconds"))}
+
+
+def script_time(setup_seconds: float, nights: int, night_seconds: float) -> pd.DataFrame:
+    return pd.DataFrame([{"setup_seconds": setup_seconds, "nights": nights, "night_seconds": night_seconds}])
+
+
+def derived(out: Path, original: Path, s: dict, day_of_month: int, identity: dict) -> dict[str, pd.DataFrame]:
+    """Every table, from the case files, the run without faults and what was `measured`; writes nothing."""
+    days, feed, commit = fault_days(s, day_of_month), Feed(s), identity["commit"]
+    made = {**tables(out, s, feed, identity, days), **measured(out, original, s, commit, days[0] + ONE_DAY)}
+    cases = pd.read_csv(io.StringIO(made["cases"].to_csv(index=False)))  # with the types that a reader of the file sees
     main = cases[[not isinstance(c, str) or c == main_check(s, p) for p, c in zip(cases["policy"], cases["check"])]]
     faults = ["policy", "check", "fault", "fault_day", "not_injected", "blocked", "next_day_forecast", "detected_on", "detected_by", "outcome", "correct_again_on", "recovery_days", "manual_actions", "checks", "corrections", "reruns", "confirmations", "reruns_right", "real_demand_of_missed", "equal_after_correction", "largest_error_after_correction", "difference_ends_on"]
     outages = ["policy", "fault_day", "detected_by", "forecast_same_evening", "store_after_kill", "store_after_catching_up", *SHA256, "unfinished_attempts", "reads_given_up", "mlflow_left_over", "late_forecast_right", "outcome", "correct_again_on", "wrong_days"]
-    again = pd.DataFrame([restored(out / "work", original, s, commit, name, night) for name in s["policies"]])
-    made = {"faults": main.loc[main["fault"] != OUTAGE, faults], "outages": main.loc[main["fault"] == OUTAGE, outages],
-            "false_stops": false_stops(original, s), "nights": nights_log(original, s, commit), "restored": again, "verdicts": verdicts(cases, s, feed, days[0].day), "controls": controls(cases, s, feed, days[0].day)}
+    made |= {"faults": main.loc[main["fault"] != OUTAGE, faults], "outages": main.loc[main["fault"] == OUTAGE, outages], "false_stops": false_stops(original, s),
+             "nights": nights_log(original, s, commit), "verdicts": verdicts(cases, s, feed, day_of_month), "controls": controls(cases, s, feed, day_of_month)}
     made["real_gaps"] = real_gaps(made["false_stops"], s)
-    script = out / "script_time.csv"
-    made["criteria"] = criteria(s, feed, days, cases, made["false_stops"], made["nights"], again, original, pd.read_csv(script).iloc[0].to_dict() if script.exists() else None)
-    for name, table in made.items():
-        write(out / f"{name}.csv", table.assign(day_of_the_month=role).to_csv(index=False))
+    made["criteria"] = criteria(s, feed, days, cases, made["false_stops"], made["nights"], made["restored"], original, made["script_time"].iloc[0].to_dict())
+    return {name: table.assign(day_of_the_month=role_of(day_of_month)) for name, table in made.items()}
 
 
-TABLES = ("cases", "wrong_days", "summary", "script_time", "faults", "outages", "false_stops", "nights", "restored", "verdicts", "controls", "criteria", "real_gaps")
-FOR_ALL = ("Hai cách tính cho cùng kết quả", "Không dùng số liệu tương lai", "Dự báo đúng trở lại sau khi sửa", "Chịu được ngắt giữa chừng", "Tái lập được", "Thời gian khôi phục, thao tác thủ công, chi phí")
-FOR_CHECKED = ("Chặn thiếu ngày, trùng ngày, số âm (B, C)", "Chặn số 0 thay cho ô trống (B, C)", "Chặn gõ thừa một số 0 (B, C)", "Báo nhầm (B, C)")
-
-
-def incomplete_tables(out: Path, original: Path, s: dict, feed: Feed, days: list[pd.Timestamp]) -> str:
-    """What the tables on the disk lack of the rows that the settings, the original data and the run without faults ask for,
-    or nothing. Asked before a study is sealed and again when somebody uses a sealed one."""
-    found, problem = nightly.read_tables(out, TABLES)
-    if problem:
-        return problem
-    a, checked = (next(n for n, kind in s["policies"].items() if kind == "once"), [n for n, kind in s["policies"].items() if kind != "once"])
-    all_faults, cases = [*FAULTS, OUTAGE], found["cases"]
-    cases["check"] = cases["check"].fillna("none")
-    wanted = pd.concat([wanted_cases(cases, s, feed, days, name, all_faults) for name in s["policies"]])
-    made, main = wanted[wanted["check"] != "none"], wanted[wanted["check"].isin(["none"]) | (wanted["check"] == wanted["policy"].map(lambda p: main_check(s, p)))]
-    keys, bad = ["policy", "fault", "fault_day"], cases["wrong_days"].fillna(0) + cases["missing_days"].fillna(0)
-    situations = pd.DataFrame(SITUATIONS, columns=["scenario", "check", f"check_of_{a}"])
-    goals = [*itertools.product(FOR_ALL, s["policies"]), *itertools.product(FOR_CHECKED, checked), *(("Độ chính xác", name) for name, _ in s["comparisons"]), ("Cả bảng", "all")]
-    return nightly.rows_lacking(found, {
-        "real_gaps": real_gaps(false_stops(original, s), s)[["policy", "check", "days", "missing_days"]],
-        "cases": wanted, "summary": made[["policy", "check", "fault"]].drop_duplicates(), "wrong_days": cases.loc[cases.index.repeat(bad.astype(int)), [*keys, "check"]],
-        "faults": main.loc[main["fault"] != OUTAGE, keys], "outages": main.loc[main["fault"] == OUTAGE, ["policy", "fault_day"]], "verdicts": expected(policy=checked, fault=[*all_faults, "total"]),
-        "controls": expected(policy=checked, fault=all_faults).merge(situations, how="cross"), "nights": expected(policy=s["policies"], date=pd.date_range(s["start"], s["end"])),
-        "restored": expected(policy=s["policies"], night=[days[0] + ONE_DAY]), "false_stops": false_stops(original, s)[["policy", "night", "day"]],
-        "script_time": expected(day_of_the_month=[role_of(days[0].day)]), "criteria": pd.DataFrame(goals, columns=["goal", "policy"])})
+def incomplete_tables(out: Path, original: Path, s: dict, day_of_month: int, identity: dict) -> str:
+    """What is wrong with the tables of a sealed study, or nothing: they are all made again from its evidence and compared."""
+    try:
+        return nightly.unlike(out, nightly.as_text(derived(out, original, s, day_of_month, identity)))
+    except SystemExit as problem:  # the evidence itself is not whole
+        return str(problem)
 
 
 def content_hash(folder: Path) -> str:
@@ -1428,19 +1441,11 @@ def content_hash(folder: Path) -> str:
 
 
 def finished_study(folder: Path) -> dict:
-    """The settings of the run without faults, if it is finished and its two ways of computing agreed."""
-    if not all((folder / name).is_file() for name in ("study.yaml", *(f"{t}.csv" for t in nightly.TABLES))) or len(pd.read_csv(folder / "differences.csv")):
+    """What the run without faults was made with, if it is finished and sealed. Its tables are looked at in `main`."""
+    if not (folder / "study.yaml").is_file():
         raise SystemExit(f"{folder} is not a finished policy study")
     known = read(folder / "study.yaml")
     nightly.check_seal(folder, known["values"]["year"])
-    s, (scores, metrics) = known["values"], (pd.read_csv(folder / f"{t}.csv") for t in ("daily_scores", "metrics"))
-    for name in (*s["policies"], nightly.AVERAGE):
-        mine = scores[scores["policy"] == name].assign(date=lambda t: pd.to_datetime(t["date"])).set_index("date")
-        nightly.check_scores(s, f"{name} in {folder}", mine["y_true"])
-        if mine[nightly.SHOWN].isna().any(axis=None) or not mine["pinball"].notna().equals(mine["y_true"].notna()):
-            raise SystemExit(f"{folder} is not a finished policy study: {name} has days without a forecast or a score")
-    if (problem := nightly.incomplete_tables(folder, s)) or metrics["days"].ne(s["calendar"]["scored_days"]).any():
-        raise SystemExit(f"{folder} is not a finished policy study: a table lacks rows ({problem or 'metrics.csv: scored days'})")
     return known
 
 
@@ -1490,8 +1495,9 @@ def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: d
         if kind == "once":
             began = time.perf_counter()
             traditional_setup(work / "script", s, feed)
-            took = {"setup_seconds": time.perf_counter() - began, **check_script(work / "script", s, feed, nightly.loop_results(clean / "ops.yaml")[0][nightly.SHOWN])}
-            write(out / "script_time.csv", pd.DataFrame([took]).assign(day_of_the_month=role).to_csv(index=False))
+            setup = time.perf_counter() - began
+            took = script_time(setup, **check_script(work / "script", s, feed, nightly.loop_results(clean / "ops.yaml")[0][nightly.SHOWN]))
+            write(out / "script_time.csv", took.assign(day_of_the_month=role).to_csv(index=False))
         else:
             extra_pass(work, name, clean, s, feed, {day: open_cases(name, day) for day in days})
             check_pass(work, name, clean, s)
@@ -1504,14 +1510,18 @@ def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: d
                     cases_of(out, original, s, identity, name, day)
             shutil.rmtree(work / "snapshots" / f"{day.date()}-{name}", ignore_errors=True)
         shutil.rmtree(work / "pass" / name, ignore_errors=True)
-    made = tables(out, s, feed, identity, days, role)
-    evidence(out, original, s, feed, identity["commit"], days, role)
+    again = pd.DataFrame([restored(work, original, identity["commit"], name, days[0] + ONE_DAY) for name in s["policies"]])
+    write(out / "restored.csv", again.assign(day_of_the_month=role).to_csv(index=False))
+    made = derived(out, original, s, day_of_month, identity)
+    texts = nightly.as_text(made)
+    for name, text in texts.items():
+        write(out / f"{name}.csv", text)
     if content_hash(original) != before:
         raise SystemExit(f"{original} changed while the faults were studied: these results are not valid")
-    nightly.refuse_incomplete(out, incomplete_tables(out, original, s, feed, days))
+    nightly.refuse_incomplete(out, nightly.unlike(out, texts))
     shutil.rmtree(work, ignore_errors=True)
     nightly.finish(out, kind_of(day_of_month), s["year"])
-    return made
+    return made["summary"]
 
 
 def main():
@@ -1529,12 +1539,13 @@ def main():
     s = known["values"]
     commit, version = nightly.check_commit(read(nightly.CONFIG), s["year"]), study.data_version()
     same_origin(known, commit, version)
+    nightly.refuse_incomplete(original, nightly.incomplete_tables(original, s))  # only now: this makes its tables again, with this code
     content = content_hash(original)
     main_day_first(s["year"], args.day, content)
     done = nightly.start(out, yaml.safe_load(yaml.safe_dump({
         "commit": commit, **version, "fault_day_of_month": args.day, "day_of_the_month": role_of(args.day), "faults": [*FAULTS, OUTAGE], "checks_of_a": list(A_CHECKS), "answers_of_b_and_c": [SYSTEM, *ANSWERED],
         "policy_study": {"folder": str(original), "commit": known["commit"], "content_sha256": content}, "values": s})), kind_of(args.day), s["year"], read(nightly.CONFIG), args.reason,
-        lambda: incomplete_tables(out, original, s, Feed(s), fault_days(s, args.day)))
+        lambda: incomplete_tables(out, original, s, args.day, {"commit": commit, **version}))
     if done:
         print(f"The {kind_of(args.day)} in {out} is finished. Nothing was run. Its results:")
     else:

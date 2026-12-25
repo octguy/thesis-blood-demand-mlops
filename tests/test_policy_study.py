@@ -2,6 +2,7 @@
 
 import copy
 import hashlib
+import io
 import itertools
 import json
 import os
@@ -253,12 +254,17 @@ def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
     }
 
 
-CUT = {  # table -> what is left of it
-    "recommendation": [lambda t: t.iloc[:0], lambda t: pd.concat([t, t]), lambda t: t.assign(row=1)], "interval_adjustment": [lambda t: t.iloc[:1], lambda t: t.iloc[1:], lambda t: t.iloc[[0, 0]]],
-    "comparisons": [lambda t: t.iloc[1:]], "metrics": [lambda t: t.iloc[1:]], "monthly": [lambda t: t.iloc[1:]], "daily_scores": [lambda t: t.iloc[1:]],
-    "events": [lambda t: t[t["event"] != "comparison"], lambda t: t[t["event"] != "value_confirmed"], lambda t: t[t["event"] != "train"]],
-    "after_switches": [lambda t: t.iloc[:0]], "replay_events": [lambda t: t.iloc[1:]],
-    "hospital": [lambda t: t.iloc[1:]], "engineer": [lambda t: t.iloc[1:]], "against_references": [lambda t: t.iloc[:-1], lambda t: t[t["measure"] != "mae"]], "refits": [lambda t: t.iloc[1:]]}
+def damaged(text: str) -> dict[str, str | None]:
+    """What can be left of a table: rows, columns, values or half a row are gone, or one row stands in for another."""
+    lines, t = text.splitlines(True), pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False)
+    ways = {"no file": None, "header only": lines[0], "the last row lost": "".join(lines[:-1]), "the last row twice": "".join([*lines, lines[-1]]), "cut inside the last row": text[: -(len(lines[-1]) // 2) - 1]}
+    if len(lines) == 1:  # a table that is rightly empty
+        return {"no file": None, "no header": ""}
+    if len(lines) > 2:
+        ways |= {"a row for another": "".join([*lines[:-1], lines[1]]), "cut inside a row in the middle": "".join([lines[0], lines[1].split(",")[0] + "\n", *lines[2:]])}
+    ways |= {f"no column {c}": t.drop(columns=c).to_csv(index=False) for c in t}
+    ways |= {f"{c} emptied": t.assign(**{c: ""}).to_csv(index=False) for c in t if t[c].ne("").any()}
+    return ways
 
 
 def partial_results_are_not_finished(out, s, monkeypatch):
@@ -270,17 +276,33 @@ def partial_results_are_not_finished(out, s, monkeypatch):
         tool.run_study(out, s)
     assert not (out / tool.SEAL).exists()
     monkeypatch.setattr(tool, "write", write)
-    for name, damages in CUT.items():
-        for damage in [*damages, None]:
-            path = out / f"{name}.csv"
-            path.write_bytes(whole[path])
-            assert tool.incomplete_tables(out, s) == ""
-            path.unlink() if damage is None else damage(pd.read_csv(path)).to_csv(path, index=False)
-            assert f"{name}.csv" in tool.incomplete_tables(out, s) or name in ("comparisons", "replay_events", "events"), name
-            assert tool.incomplete_tables(out, s), name
+    assert "recommendation.csv: line 2" in tool.incomplete_tables(out, s)
+    (out / "recommendation.csv").write_bytes(whole[out / "recommendation.csv"])
+    assert tool.incomplete_tables(out, s) == ""
+    made = tool.as_text(tool.derived(out, s))
+    assert set(made) == {p.stem for p in whole}  # so every table is held against its evidence
+    for name, text in made.items():
+        path = out / f"{name}.csv"
+        for way, left in damaged(text).items():
+            path.unlink() if left is None else path.write_text(left)
+            assert f"{name}.csv" in tool.unlike(out, made), (name, way)
         path.write_bytes(whole[path])
-    # The command itself, on a sealed study with one of the two comparisons.
+    # What an outside reviewer got through: rows of keys only, half a last row, no column with the check of the interval step.
     path = out / "interval_adjustment.csv"
+    t, text = pd.read_csv(path), path.read_text()
+    last = text.splitlines()[-1]
+    for left in (t[["policy", "against"]].to_csv(index=False), text[: text.rindex(last)] + ",".join(f'"{x}"' for x in t.iloc[-1][["policy", "against"]]) + "\n", t.drop(columns="check_on_B").to_csv(index=False)):
+        path.write_text(left)
+        assert "interval_adjustment.csv" in tool.incomplete_tables(out, s)
+    path.write_bytes(whole[path])
+    # A forecast that a finished study lost is not computed again.
+    lost = out / "forecasts" / "arima.csv"
+    lost.rename(lost.with_suffix(".away"))
+    write(out / tool.SEAL, "{}")
+    assert "arima.csv is gone from a finished study" in tool.incomplete_tables(out, s) and not lost.exists()
+    (out / tool.SEAL).unlink()
+    lost.with_suffix(".away").rename(lost)
+    # The command itself, on a sealed study with one of the two comparisons.
     pd.read_csv(path).iloc[:1].to_csv(path, index=False)
     write(out / tool.SEAL, json.dumps(tool.digests(out), indent=1))
     with monkeypatch.context() as patch:
