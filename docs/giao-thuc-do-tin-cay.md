@@ -12,12 +12,12 @@ Pinball, bootstrap theo cặp (khối 14 ngày, kèm 7 và 28; 10.000 lần; h�
 2. **Sai số trung bình,** là một trong ba con số chính, đứng cạnh dự báo và khoảng dự báo. Đây là MAE nguyên gốc, tính bằng túi: trung bình của |dự báo − thực tế| trên 28 ngày gần nhất đã có số thực. Không đổi thành phần trăm, điểm hay nhãn. Không đặt sai số của trung bình 7 ngày ở đây: người đọc sẽ hiểu nhầm đó là nhu cầu trung bình.
 3. **Nhu cầu thật gần đây,** ba con số để người dùng tự đối chiếu với dự báo: trung bình 7 ngày qua, trung bình 7 ngày trước đó, và nhu cầu đúng 7 ngày trước (cùng thứ của tuần trước). Đây là số đã xảy ra, không phải dự báo. Ngày chưa có số thật thì ghi "chưa có", không điền thay.
 4. **"28 ngày qua, nhu cầu thật có nằm trong mức đã báo không?"** Một dải 28 ô, mỗi ô một ngày: trong mức, cao hơn (đỏ), thấp hơn. Dưới dải là số ngày của từng loại và lần cao hơn nhiều nhất. 28 ngày là cửa sổ giám sát đang dùng.
-5. **Một câu kết luận,** và lý do của nó (bảng dưới). Câu này nằm ngay dưới ngày dự báo, không có khung riêng. Khi là "kiểm tra thêm" hoặc "nên dùng trung bình 7 ngày" thì cả thẻ đổi nền màu cảnh báo, ngày và câu kết luận đổi màu chữ, và có biểu tượng cảnh báo ở trên cùng. Màu không bao giờ đứng một mình: luôn có biểu tượng và chữ. Kết quả so với trung bình 7 ngày nằm ở đây, bằng câu đầy đủ: "Cả năm …, dự báo sai ít hơn cách lấy trung bình 7 ngày: … so với … túi", lấy từ nghiên cứu đã khóa.
+5. **Một câu kết luận,** và lý do của nó (bảng dưới). Câu này nằm ngay dưới con số dự báo. Khi trang cảnh báo thì **chỉ ô có con số dự báo** đổi nền và màu chữ, có biểu tượng cảnh báo cạnh con số và lý do ngay dưới; phần còn lại của trang giữ nguyên để không làm loãng sự chú ý. Màu không bao giờ đứng một mình: luôn có biểu tượng và chữ. Kết quả so với trung bình 7 ngày nằm ở dòng cuối, bằng câu đầy đủ: "Cả năm …, dự báo sai ít hơn cách lấy trung bình 7 ngày: … so với … túi", lấy từ nghiên cứu đã khóa.
 
 | Câu kết luận | Khi nào |
 |---|---|
 | **Dùng được làm điểm bắt đầu** | Kết quả cả năm là "tốt hơn trung bình 7 ngày rõ ràng" (thay đổi 49), dữ liệu đủ đến hôm nay, không có dấu hiệu nào dưới đây |
-| **Dùng được, nhưng kiểm tra thêm** | Như trên, nhưng có ít nhất một dấu hiệu **đã qua phép thử** |
+| **Cần kiểm tra thêm** | Như trên, nhưng có ít nhất một dấu hiệu **đã qua phép thử** |
 | **Nên dùng trung bình 7 ngày** | Kết quả cả năm là kém hơn rõ ràng; hoặc đang có một dấu hiệu mà phép thử cho thấy lúc đó trung bình 7 ngày tốt hơn rõ ràng |
 | **Chưa có kết luận** | Dữ liệu chưa đủ đến hôm nay, hoặc kết quả cả năm là "chưa đủ bằng chứng" |
 
