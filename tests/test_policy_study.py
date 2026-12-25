@@ -392,7 +392,7 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     # As in a year with a tag: every finished night is in the ledger.
     monkeypatch.setattr(tool, "ledger", lambda: out.parent / "ledger.jsonl")
     monkeypatch.setattr(tool, "locked", lambda year: True)
-    what, plan = {"commit": "abc", "values": yaml.safe_load(yaml.safe_dump(s))}, {"years": {2018: {"required_tag": "locked"}}}
+    what, plan = tool.plain({"commit": "abc", "values": s}), {"years": {2018: {"required_tag": "locked"}}}
     begin = lambda: tool.start(out, what, tool.KIND, 2018, plan, None)  # noqa: E731
     (out / "study.yaml").write_text(yaml.safe_dump(what, sort_keys=False))  # the databases of the fixture are there already
     (out / "libraries.json").write_text(json.dumps(tool.installed()))
