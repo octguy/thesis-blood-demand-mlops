@@ -1462,7 +1462,7 @@ def read_measured(out: Path, name: str, keys) -> dict:
     path = measured_file(out, name)
     try:
         kept = json.loads(path.read_text(encoding="utf-8"))
-        whole = kept["sha256"] == sha256(json.dumps(kept["values"]))
+        whole = kept.pop("sha256") == sha256(json.dumps(kept)) and "values" in kept
     except (OSError, ValueError, KeyError, TypeError):
         whole = False
     if not whole:
@@ -1477,12 +1477,13 @@ def refuse_no_number(name: str, values: dict, keys) -> None:
         raise SystemExit(f"{name}: not one measured number each: {wrong}")
 
 
-def keep_measured(out: Path, name: str, values: dict, keys) -> None:
+def keep_measured(out: Path, name: str, values: dict, keys, **beside) -> None:
     """Two things cannot be made again from what is kept: how far a restored night is from the first one, and seconds. They
-    get a file of their own with its hash before any table is written, and it must give back what was measured."""
+    get a file of their own with its hash before any table is written, and it must give back what was measured. `beside`: what
+    else belongs to them, the machine of the seconds."""
     refuse_no_number(name, values, keys)
     if not measured_file(out, name).exists():  # the first number that was measured is the result, and no later one takes its place
-        write(measured_file(out, name), json.dumps({"values": values, "sha256": sha256(json.dumps(values))}))
+        write(measured_file(out, name), json.dumps({"values": values, **beside, "sha256": sha256(json.dumps({"values": values, **beside}))}))
     if read_measured(out, name, keys) != values:
         raise SystemExit(f"{name}: {measured_file(out, name)} does not have what was measured now, and is not replaced")
 
@@ -1635,7 +1636,7 @@ def run_study(out: Path, original: Path, s: dict, day_of_month: int, identity: d
         setup = time.perf_counter() - began
         took = check_script(work / "script", s, feed, nightly.loop_results(original / "runs" / name / "ops.yaml")[0][nightly.SHOWN])
         if not measured_file(out, "script_time").exists():  # an earlier session timed it, and only its working folder is made again
-            keep_measured(out, "script_time", {"setup_seconds": setup, "night_seconds": took["night_seconds"]}, SECONDS)
+            keep_measured(out, "script_time", {"setup_seconds": setup, "night_seconds": took["night_seconds"]}, SECONDS, machine=nightly.machine())
             note_file(measured_file(out, "script_time"))
 
     def step(own, f, *args):

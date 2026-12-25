@@ -829,6 +829,9 @@ def claim(out: Path, what: dict) -> None:
         write(path, yaml.safe_dump(what, sort_keys=False, allow_unicode=True))
     same_study(out, what)
     refuse_other_libraries(out)
+    kept = json.loads((out / LIBRARIES).read_text(encoding="utf-8"))
+    if (here := machine()) not in machines(kept):  # `machine` stays the first one
+        write(out / LIBRARIES, json.dumps({**kept, "machines": [*machines(kept), here]}, indent=1))
     with open(out / SESSIONS, "a", encoding="utf-8") as log:  # not in study.yaml, which other studies have hashed
         log.write(datetime.now(UTC).isoformat(timespec="seconds") + "\n")
 
@@ -846,6 +849,11 @@ def machine() -> dict:
         said = ""
     model = next((v.strip() for k, _, v in (line.partition(":") for line in said.splitlines()) if k.strip() == "Model name"), None)
     return {"cpu": model or platform.processor() or "unknown", "cores": os.cpu_count(), "architecture": platform.machine()}
+
+
+def machines(kept: dict) -> list[dict]:
+    """Every machine that a study ran on, from its libraries.json. A study that never moved has only `machine`."""
+    return kept.get("machines") or [m for m in [kept.get("machine")] if m]
 
 
 def installed() -> dict:

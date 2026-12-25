@@ -821,3 +821,14 @@ def test_one_session_at_a_time_in_a_folder(tmp_path):
     with pytest.raises(SystemExit, match="refused"), tool.held(tmp_path / "new"):
         raise SystemExit("refused")
     assert not (tmp_path / "new").exists()
+
+
+def test_every_machine_that_a_study_ran_on_is_kept(begun, monkeypatch):
+    one = (begun.out / tool.LIBRARIES).read_bytes()
+    assert begun() is False and (begun.out / tool.LIBRARIES).read_bytes() == one  # the same machine changes nothing
+    here = tool.machine()
+    for other in ({**here, "cpu": "another"}, {**here, "cpu": "another"}, here):
+        monkeypatch.setattr(tool, "machine", lambda other=other: other)
+        assert begun() is False
+    kept = json.loads((begun.out / tool.LIBRARIES).read_text())
+    assert kept["machine"] == here and tool.machines(kept) == [here, {**here, "cpu": "another"}] and tool.machines(json.loads(one)) == [here]
