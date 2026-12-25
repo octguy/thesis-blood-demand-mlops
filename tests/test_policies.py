@@ -18,7 +18,7 @@ from test_daily import _dump
 from bloodcast import policy as reference
 from bloodcast.backtest import rolling_origin_quantiles
 from bloodcast.ops import policies, registry
-from bloodcast.ops.daily import bootstrap, load_context, model_spec, propose_challenger, run_day
+from bloodcast.ops.daily import bootstrap, flush_run_outcomes, load_context, model_spec, propose_challenger, run_day
 from bloodcast.sources import MONTHS, WEEKDAYS
 
 Q = [0.1, 0.5, 0.9]
@@ -276,8 +276,9 @@ def test_scheduled_refits_exactly_on_the_calendar_and_trains_on_every_scored_day
     trained = [ctx.registry.client.get_run(ctx.registry.run_metadata[d["version"]]["run_id"]).data.params for _, _, d in fits]
     assert [p["train_end"] for p in trained] == [str(day(n).date()) for n in (-1, 7, 17)]  # night 8 has no real demand
     assert int(trained[2]["n_train"]) - int(trained[1]["n_train"]) == 9  # nights 9 to 17
+    flush_run_outcomes(ctx, strict=True)
     version = ctx.registry.client.get_model_version("t", fits[1][2]["version"])
-    assert version.tags["data_dvc_md5"] == trained[1]["data_dvc_md5"] == "d" * 32
+    assert version.tags["data_version"] == "d" * 8 and trained[1]["data_dvc_md5"] == "d" * 32
     used = {r["target_date"]: r["model_version"] for r in ctx.store.query("SELECT * FROM forecasts")}
     assert [used[str(day(n).date())] for n in (8, 9, 17, 18)] == [fits[i][2]["version"] for i in (0, 1, 1, 2)]
     assert_equal_to_replay(ctx)
@@ -410,15 +411,13 @@ def test_pool_equals_the_replay_over_several_switches_and_records_each_decision(
     # and an alert, its comparison and its switch, all strictly between two refits
     assert any(not any(a <= r <= b for r in refits) for a, b in shadows if dict((n, e) for e, n in mine if e in ("switch", "rejection"))[b] == "switch")
 
-    from bloodcast.ops.daily import flush_run_outcomes
-
     flush_run_outcomes(ctx, strict=True)
     client = ctx.registry.client
     runs = client.search_runs([client.get_experiment_by_name("t-decisions").experiment_id], max_results=1000)
     assert len(runs) == len(mine)
-    look = next(r for r in runs if r.data.tags["event"] == "comparison")
-    assert {f"pinball_{m}" for m in POOL} | {"misses", "alert_level", "fits"} <= set(look.data.metrics)
-    assert look.data.params["data_dvc_md5"] == "d" * 32 and look.data.tags["decision"].startswith(("propose", "no better"))
+    look = next(r for r in runs if r.data.tags["decision_type"] == "comparison")
+    assert {"pinball_in_use", "pinball_candidate", "misses", "alert_level", "fits"} <= set(look.data.metrics)
+    assert look.data.params["data_dvc_md5"] == "d" * 32 and look.data.tags["outcome"].endswith(("proposed", "better model"))
     ctx.store.set_state({"last_policy_row": 0})  # a crash before the last commit publishes nothing twice
     policies.publish(ctx)
     assert len(client.search_runs(runs[0].info.experiment_id, max_results=1000)) == len(mine)
@@ -527,6 +526,6 @@ def test_the_usual_loop_never_enters_the_policy_step(tmp_path, monkeypatch):
     ctx.ops["retraining"]["gate"]["tolerance"] = 50.0
     version = propose_challenger(ctx, {**ctx.ops["model"], "columns": ["lag_1", "lag_7"]})["challenger"]
     params = ctx.registry.client.get_run(ctx.store.get_state()["runs"][version]["run_id"]).data.params
-    assert params["data_dvc_md5"] == ctx.registry.client.get_model_version(ctx.registry.name, version).tags["data_dvc_md5"] == "e" * 32
+    assert params["data_dvc_md5"] == "e" * 32 and ctx.registry.client.get_model_version(ctx.registry.name, version).tags["data_version"] == "e" * 8
     ctx.store.close()
     next(started, None)

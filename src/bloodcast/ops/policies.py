@@ -36,11 +36,12 @@ import numpy as np
 import pandas as pd
 from mlflow.entities import Metric, Param
 
+from .. import development
 from ..models import make_model
 from ..policy import ROUNDING, lowest
 from ..tracking import FINISHED
 from ..validate import DataValidationError
-from . import evidence, received
+from . import evidence, received, records
 from .daily import _challenger_calibration, _data_tag, _identity_tags, _remember_version, _train, model_spec
 
 NUMBERS = {
@@ -265,9 +266,9 @@ def _register(ctx, T, spec: dict, as_of, reason: str, role: str, **details) -> s
     the files that the first one has, except those of the evaluation that came before that one (protocol, change 47)."""
     train = _train(ctx, as_of)
     version = ctx.registry.train_and_register(
-        train, model_spec(ctx, spec), as_of.date(), {"reason": reason, "role": role, **_identity_tags(ctx)},
+        train, model_spec(ctx, spec), as_of.date(), {"reason": reason, **_identity_tags(ctx)},
         evidence=evidence.origin(ctx, spec, as_of - pd.Timedelta(days=1), as_of=str(as_of.date()), reason=reason) if ctx.save_bundles else None,
-        dataset_input=evidence.public(ctx),
+        datasets=[records.dataset(ctx, ctx.data, records.data_version(ctx), "training", train.index[0], train.index[-1])] if evidence.public(ctx) else (),
     )
     _remember_version(ctx, version)
     details = {"role": role, "model": spec["name"], "model_kind": spec.get("kind"), "as_of": str(as_of.date()),
@@ -380,15 +381,24 @@ def publish(ctx) -> None:
         exp, key = evidence.auxiliary_experiment(ctx, "decisions"), f"{row['rowid']}@{row['recorded_at']}"
         if client.search_runs([exp], f"tags.policy_event = '{key}' AND {FINISHED}", max_results=1):
             continue
-        run = client.create_run(exp, run_name=f"{row['date']} · {row['event']} · {details['model']}", tags={
-            "policy_event": key, "event": row["event"], "decision": details["decision"], "registered_model": ctx.registry.name}).info.run_id
-        numbers = {f"pinball_{m}": v for m, v in details.pop("scores", {}).items()}
+        name, inputs = f"{row['date']} · {row['event']} · {details['model']}", []
+        tags = {"event": row["event"], "decision": details["decision"], "registered_model": ctx.registry.name}
+        if evidence.public(ctx):
+            whole = dict(details)
+            name, tags, numbers, inputs = records.decision(ctx, row, details)
+            if row["event"] == "comparison":  # before the decision run: that one says that all of this is written
+                records.compared_models(ctx, evidence.auxiliary_experiment(ctx, "comparisons"), key, row, whole, tags, inputs)
+        else:
+            numbers = {f"pinball_{m}": v for m, v in details.pop("scores", {}).items()}
+        run = client.create_run(exp, run_name=name, tags={"policy_event": key, **development.tags(), **tags}).info.run_id
         numbers |= {k: details.pop(k) for k in list(details) if isinstance(details[k], (int, float))}
         client.log_batch(
             run, metrics=[Metric(k, float(v), time.time_ns() // 1_000_000, 0) for k, v in numbers.items()],
             params=[Param(k, str(v)) for k, v in {"forecast_date": row["date"], "model_version": row["model_version"], **details,
                                                   **(ctx.identity or {})}.items()],
         )
+        if inputs:
+            client.log_inputs(run, inputs)
         client.set_terminated(run)
     if rows:
         ctx.store.set_state({"last_policy_row": rows[-1]["rowid"]})

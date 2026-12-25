@@ -163,7 +163,7 @@ def test_identity_is_recorded_on_training_and_gate_evaluations(history):
     assert train
     for run in train:
         params = run.data.params
-        assert {"git_head", "git_dirty", "code_sha256", "config_sha256", "data_sha256", "git_commit"} <= params.keys()
+        assert {"git_head", "git_dirty", "code_sha256", "config_sha256", "data_sha256"} <= params.keys()
         assert params["config_sha256"] == sha256(Path(history["cfg"]).read_bytes()).hexdigest()
     gate_runs = client.search_runs(
         [client.get_experiment_by_name("ops-prod-test-evaluations").experiment_id], "tags.phase = 'quality_gate'")

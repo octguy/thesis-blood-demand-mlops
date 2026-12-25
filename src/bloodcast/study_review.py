@@ -130,7 +130,7 @@ def _delta(candidate, incumbent):
 def _lineage(run):
     p, t = run.data.params, run.data.tags
     source = p.get("data_sha256") or t.get("source_sha256") or p.get("development_sha256")
-    revision = p.get("git_commit") or t.get("git_commit") or t.get("source_revision") or p.get("verification_revision")
+    revision = p.get("git_commit") or t.get("git_commit") or t.get("source_revision") or p.get("verification_revision") or p.get("git_head")
     parts = [f"Source SHA-256: {source}" if source else "Source and settings are recorded with the run"]
     if revision:
         parts.append(f"code {revision}")

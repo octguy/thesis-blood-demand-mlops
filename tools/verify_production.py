@@ -1881,7 +1881,8 @@ def main():
         received = files_by_night(Path(args.source), raw.index)
         check_versions(R, CHECKS[16], data.get("data_versions"), received, ops_start, last_run)
     if args.mlflow_uri:
-        names = [ops["experiment"], ops["experiment"] + "-evaluations", ops.get("production_experiment") or ops["experiment"] + "-production"]
+        names = [ops["experiment"], ((ops.get("mlflow_experiments") or {}).get("evaluations") or {}).get("name") or ops["experiment"] + "-evaluations",
+                 ops.get("production_experiment") or ops["experiment"] + "-production"]
         try:
             runs = production_runs(args.mlflow_uri, names)
             registry = registered_runs(args.mlflow_uri, state["registered_model"])
