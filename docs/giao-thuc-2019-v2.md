@@ -202,3 +202,10 @@ Một tiêu chí "đạt" bị trượt trong diễn tập 2018 thì sửa code 
     - **Làm lại hai đêm thay vì một:** đêm sau ngày có lỗi đầu tiên, trước lần huấn luyện lại đầu tiên trong năm, và đêm cuối năm, sau mọi lần huấn luyện lại. Tiêu chí "Tái lập được" chỉ đạt khi cả hai đêm cho cùng con số.
     - **Đếm cả lần chạy lại sau khi xác nhận.** Khi lỗi làm một ngày thật trông bất thường, hệ thống dừng, người trực xác nhận rồi chạy lại. Trước đây chỉ lần xác nhận được đếm. Nay lần chạy lại có cột riêng và nằm trong số thao tác do lỗi gây ra. Trên 2018 không có lần xác nhận nào như vậy, nên các số cũ không đổi.
     - **Ghi máy đã đo thời gian:** tên bộ xử lý, số nhân và kiến trúc, cạnh phiên bản thư viện; không ghi tên máy hay tên người dùng. Chạy tiếp trên máy khác không bị từ chối, nhưng bảng thời gian nói rõ nếu hai nghiên cứu được đo trên hai máy khác nhau.
+57. **MLflow ghi lại rõ hơn; dự báo và quy tắc không đổi.** Chỉ những gì được *ghi* vào MLflow thay đổi. Không mô hình, ngưỡng, dự báo, quyết định, phép so hay con số nào trong các bảng đổi theo.
+    - Mỗi lần huấn luyện, mỗi lần kiểm tra, mỗi đêm và mỗi quyết định ghi tên phiên bản dữ liệu và những ngày đã dùng. Mỗi bản mô hình ghi vì sao được huấn luyện, học từ những ngày nào, thay bản nào, đang ở đâu và kết quả đến nay.
+    - Khi cảnh báo mở một lần so mô hình, mỗi mô hình được so có một lượt riêng và có biểu đồ. Phần mô tả nói rõ rằng ít ngày và kết quả sát nhau không chứng minh mô hình nào thắng.
+    - Kết quả của bản đang dùng được ghi theo từng ngày, nên vẽ được theo thời gian.
+    - Chỉ áp dụng cho dữ liệu công khai. Với dữ liệu bệnh viện, không thứ nào ở trên được ghi.
+    - Phần này được ghi sau khi đêm đã lưu xong. MLflow hỏng thì đêm vẫn chạy như trước và phần còn thiếu được ghi vào đêm sau.
+    - **Đã kiểm tra** bằng cách chạy A, S1, S2, B và C qua vòng lặp thật từ 28/09 đến 31/12/2018, trước và sau khi sửa, rồi so từng dòng đã lưu và từng bảng kết quả. Chỉ thời gian chạy khác nhau. Năm 2019 không được chạy.

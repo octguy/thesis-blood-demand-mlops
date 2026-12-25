@@ -119,6 +119,14 @@ Với `daily_feed: true` (cấu hình Production và diễn tập 2018), mỗi �
 
 **Quy tắc cho MAE báo cáo:** so dự báo đã phát hành với giá trị mới nhất nhận được. Ngày đến trễ và ngày được sửa đều được tính và có nhãn (`late`, `corrected`); giá trị đầu tiên vẫn được giữ. Bảng `monitoring` giữ nguyên những gì từng đêm đã thấy, nên cảnh báo và quyết định cũ không đổi. Màn phát lại lịch sử cũng hiện giá trị của đêm đó, nên có thể khác MAE báo cáo ở những ngày này.
 
+**Tên và mô tả của các thí nghiệm** (chỉ dữ liệu công khai có mô tả). Mặc định các thí nghiệm mang tên `<experiment>-nights`, `-decisions`, `-evaluations` và `-comparisons`. Muốn tên hay mô tả khác thì thêm vào tệp cấu hình vận hành trước đêm đầu tiên; đổi tên giữa chừng sẽ mở một thí nghiệm mới:
+
+```yaml
+mlflow_experiments:
+  nights: {name: platelet-demand-nightly}
+  training: {description: "Dòng đầu viết chữ thường, không dùng Markdown."}
+```
+
 **Khôi phục một đêm** từ mã lượt chạy MLflow, rồi dự báo lại và so với bản đã phát hành:
 
 ```bash
