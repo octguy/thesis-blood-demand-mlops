@@ -1,6 +1,6 @@
 # Builds, smoke-tests and scans ONE image: the application (docker/Dockerfile) or Grafana (docker/grafana), each for amd64
-# and arm64 on a runner of that CPU type (no emulation). One call per image, so that a vulnerable Grafana stops only its
-# own release. Reusable only. The builds always get a read-only token; the release job gets what the caller grants.
+# and arm64 on a runner of that CPU type (no emulation). One call per image; every call runs the full
+# scan. Reusable only. The builds always get a read-only token; the release job gets what the caller grants.
 # - Checks (ci.yml on a pull request that changes an image input, docker-check.yml weekly): nothing is pushed.
 # - ci.yml, after a push to main and every check passed: publish: true. The release job starts only when both builds
 #   passed. It pushes them to the GitHub Container Registry (GHCR), joins them as :<commit> and :main and records the
@@ -15,10 +15,6 @@ on:
         description: app or grafana
         type: string
         required: true
-      scan:
-        description: "false: only build and smoke-test. Ignored when publishing: a release is always scanned."
-        type: boolean
-        default: true
       publish:
         description: Push the images to GHCR (only has an effect after a push to main)
         type: boolean
@@ -109,7 +105,7 @@ jobs:
       - name: Scan for fixable CRITICAL/HIGH vulnerabilities (any finding stops the release)
         id: scan
         # Also after a failed smoke test, so that one run shows both results. The failed step still fails the job.
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && (inputs.scan || inputs.publish) }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:
           TRIVY_EXIT_ON_EOL: "1" # an OS out of support gets no new findings, which would look clean

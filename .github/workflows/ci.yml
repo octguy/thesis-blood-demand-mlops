@@ -149,7 +149,7 @@ jobs:
         # The list is everything that the two Dockerfiles copy into an image, and the workflows that build it.
         run: |
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            image=false # only main gets here, and its publish jobs build, test and scan the same images
+            image=false # only main gets here, and its publish job builds, tests and scans the same image
           elif [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
             image=true # a manual run checks everything
           else
@@ -186,29 +186,8 @@ jobs:
     with:
       image: app
 
-  # Decides about merging: Grafana must build, start and answer every dashboard query.
-  grafana-works:
-    name: grafana works, not scanned
-    needs: [privacy, changes]
-    if: needs.changes.outputs.image == 'true'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/docker.yml
-    with:
-      image: grafana
-      scan: false
-
-  # Decides about nothing but tells the truth: red means that Grafana cannot be released. The publish job repeats this
-  # check and cannot be passed by. Merging stays possible, because a fix can depend on a release of someone else.
-  grafana-releasable:
-    name: grafana can be released
-    needs: [privacy, changes]
-    if: needs.changes.outputs.image == 'true'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/docker.yml
-    with:
-      image: grafana
+  # Grafana is optional and has no job here: docker-check.yml builds, tests and scans it every week. To release it, add a
+  # job like publish-app with `image: grafana`; docker.yml then pushes it only after the same smoke test and full scan.
 
   # Require "merge checks passed for main" before merging to main: adding or renaming a job above needs no change in the
   # repository settings. The name holds the target branch, so a result for another target never counts, and only a pull
@@ -216,7 +195,7 @@ jobs:
   passed:
     name: ${{ github.event_name == 'pull_request' && format('merge checks passed for {0}', github.base_ref) || format('ci summary ({0})', github.event_name) }}
     if: always()
-    needs: [privacy, secrets, lint, test, changes, app-image, grafana-works, grafana-releasable]
+    needs: [privacy, secrets, lint, test, changes, app-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -224,19 +203,13 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          releasable=$(jq -r '.["grafana-releasable"].result' <<< "$RESULTS")
-          if [[ "$releasable" != success && "$releasable" != skipped ]]; then
-            echo "::warning::Grafana cannot be released (check: $releasable). Merging does not publish it."
-            echo "**Grafana cannot be released** (check: $releasable). Merging does not publish it." >> "$GITHUB_STEP_SUMMARY"
-          fi
           jq -e '
             {"true": "success", "false": "skipped"}[.changes.outputs.image] as $image
-            | (del(.["app-image"], .["grafana-works"], .["grafana-releasable"]) | all(.[]; .result == "success"))
-            and $image != null and .["app-image"].result == $image and .["grafana-works"].result == $image
+            | (del(.["app-image"]) | all(.[]; .result == "success"))
+            and $image != null and .["app-image"].result == $image
           ' <<< "$RESULTS"
 
-  # Two releases that do not wait for each other. Not after `passed`: after a push its image jobs are skipped, and GitHub
-  # also skips jobs that come after a skipped one.
+  # Not after `passed`: after a push its image job is skipped, and GitHub also skips jobs that come after a skipped one.
   publish-app:
     name: publish app
     needs: [privacy, secrets, lint, test]
@@ -247,16 +220,4 @@ jobs:
     uses: ./.github/workflows/docker.yml
     with:
       image: app
-      publish: true
-
-  publish-grafana:
-    name: publish grafana
-    needs: [privacy, secrets, lint, test]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    permissions:
-      contents: read
-      packages: write
-    uses: ./.github/workflows/docker.yml
-    with:
-      image: grafana
       publish: true
