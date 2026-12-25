@@ -41,7 +41,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "configs/public/decisions.yaml"
-CONFIGS = ("thesis_study.yaml", "threshold_study.yaml", "basis_study.yaml", "policy_study.yaml", "extra_basis_study.yaml")
+CONFIGS = ("thesis_study.yaml", "threshold_study.yaml", "basis_study.yaml", "policy_study.yaml", "extra_basis_study.yaml", "forecast_page.yaml")
 EXTRA_NAMES = {"fill_from_days_before": "missing_day_fill", "missing_day.options": "missing_day_fill", "schedule_start.offset_days": "schedule_start", "features.lags": "lag_1", "missing_day.median_of": "missing_day_median_of", "missing_day.score_days": "missing_day_score_days", "equal weights of the three quantiles": "quantile_weights"}
 SEALED = "sealed"  # the section of the registry for values that only a finished run used
 CODE = "code"  # the section of the registry for constants that are in no settings file

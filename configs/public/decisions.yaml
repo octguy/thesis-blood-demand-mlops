@@ -182,6 +182,10 @@ extra_basis_study.yaml:
   "missing_day_settings.score_days": {basis: consequence, source: {file: configs/public/extra_basis_study.yaml, at: missing_day.score_days}, note: "change 21 of the protocol: the number in use with two smaller and two larger ones. They only show whether the conclusion changes; none is chosen"}
   "alerts.score_days": {basis: consequence, copy_of: "threshold_study.yaml: monitor_days", note: "the alerts count over this window, so 28 days after an opening the window holds only days that came after it (docs/giao-thuc-can-cu-bo-sung.md, change 22). This reason was written after the results of part I were known, and no other length was tried"}
 
+# Các số khác của trang ({file, value}) đọc từ nơi đã chọn chúng nên không có mục ở đây. Khoảng 7, 28 và 90 ngày đã được thử trên 2017 và 2018.
+forecast_page.yaml:
+  "comparison_days": {basis: consequence, source: "docs/giao-thuc-do-tin-cay.md, part I, comparison 2", note: "the rule written before the run: none of 7, 28 and 90 days qualified (following the advice cost 0.96, 0.99 and 2.03 a day), so the page never advises it, and only warns when the last 365 days are clearly worse. 365 = one whole year. That never happened in 2018"}
+
 # Chỉ khối monitoring của tệp này còn được dùng: các chính sách mới lấy cảnh báo khác từ đây (tools/run_policy_study.py), nhưng
 # window_days và upper_misses được thay bằng giá trị của nghiên cứu. Mọi con số còn lại (mô hình, năm, chỉnh khoảng, lịch huấn
 # luyện lại, gate, shadow, trace, source_nrows) chỉ hệ thống cũ đã đóng băng dùng, nên không có mục ở đây. score_ratio_critical
