@@ -927,15 +927,21 @@ def part_known(w: Work, home: Path, reference: Path) -> dict:
     trials = pd.read_csv(study.OUT / "3_cadence_trials.csv")
     made = forecasts(w, [(year, t.model, t.window, "period") for t in trials.itertuples()])
     loss = {key[1:3]: study.daily_loss(f, i.q) for key, f in made.items()}
+    # As stage_cadence: the refit cadence with the lowest pinball of each model, and of equals the longest.
+    best = {m: min((n for x, n in loss if x == m and n != 0), key=lambda n: (loss[m, n].mean(), -n)) for m in trials["model"].unique()}
     mine = []
     for t in trials.itertuples():
         row = study.score(made[year, t.model, t.window, "period"], i.q)
         if t.window != 0:
             row |= {f"vs_no_retrain_{x}": v for x, v in study.compare(loss[t.model, 0], loss[t.model, t.window], boot).items()}
+        if t.window != best[t.model]:
+            row |= {f"best_{x}": v for x, v in study.compare(loss[t.model, t.window], loss[t.model, best[t.model]], boot).items()}
         mine.append(row)
     mine = pd.DataFrame(mine)
+    if left_out := [c for c in trials.columns if c.startswith(("best_", "vs_no_retrain_", "pinball")) and c not in mine.columns]:
+        raise SystemExit(f"Columns of 3_cadence_trials.csv that were not made again: {left_out}")
     theirs = trials[[c for c in mine.columns if c in trials.columns]]
-    held("3_cadence_trials.csv: scores and gains over no refit, every model and cadence", largest_difference(mine, theirs), rounded, theirs.size)
+    held("3_cadence_trials.csv: scores, gains of the best cadence and over no refit, every model and cadence", largest_difference(mine, theirs), rounded, theirs.size)
 
     pool = pool_of(w, year, now["cadence_days"])
     replays, alert = replays_of(w, year, pool, start), pd.read_csv(study.OUT / "4_alert.csv")
