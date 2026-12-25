@@ -1655,6 +1655,17 @@ def test_a_fault_that_no_day_could_have_says_nothing(ran):
     assert set(held["verdict"]) == {tool.NOT_ENOUGH} and held["recommended_in_main_run"].isna().all()
 
 
+@pytest.mark.parametrize("lost", [None, float("nan"), float("inf")])
+def test_a_wrong_forecast_without_a_deviation_is_refused(lost):
+    days = [{"date": "2018-01-09", "status": "wrong", "error": 5.0, "error_median": 5.0, "why": None}, {"date": "2018-01-10", "status": "wrong", "error": 5.0, "error_median": lost, "why": None},
+            {"date": "2018-01-11", "status": "missing", "error": None, "error_median": None, "why": "x"}, {"date": "2018-01-12", "status": "right", "error": 0.0, "error_median": 0.0, "why": None}]
+    about = (tool.MISSING, pd.Timestamp("2018-01-08"), None, None, None, None, 1e-8)
+    with pytest.raises(SystemExit, match=r"without a deviation of the median on \['2018-01-10'\]"):
+        tool.from_days(days, *about)
+    days[1]["error_median"] = 2.0
+    assert tool.from_days(days, *about)["total_deviation"] == 7.0  # a missing day has none, and that is no gap
+
+
 # --- the table of tools/engineer_table.py -------------------------------------------------------------------------------
 @pytest.fixture
 def whole(ran, tmp_path, monkeypatch):

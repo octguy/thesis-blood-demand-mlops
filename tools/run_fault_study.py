@@ -599,6 +599,8 @@ def from_days(days: list[dict], fault: str, day: pd.Timestamp, detected_on, corr
     of the clean run again, and from the largest difference of a forecast that was made again."""
     t = pd.DataFrame(days).assign(date=lambda x: pd.to_datetime(x["date"]))
     bad, first = t[t["status"] != "right"], t["date"].iloc[0]
+    if len(unknown := bad[(bad["status"] == "wrong") & ~np.isfinite(bad["error_median"].astype(float))]):  # a sum would take it as 0
+        raise SystemExit(f"{fault} of {day.date()}: wrong forecasts without a deviation of the median on {unknown['date'].dt.date.astype(str).tolist()}")
     # An outage is over with the next scheduled evening. A wrong number in the file never leaves by itself.
     over = fault == OUTAGE or corrected_on is not None
     recovery = back = None
