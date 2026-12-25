@@ -247,7 +247,7 @@ def place(home: Path) -> Path:
     pipeline["source"]["path"] = str(home / "data.csv")
     ops |= {"pipeline_config": str(home / "pipeline.yaml"), "store_dir": str(home), "mlflow_tracking_uri": f"sqlite:///{home / 'mlflow.db'}"}
     for name, content in (("pipeline.yaml", pipeline), ("ops.yaml", ops)):
-        (home / name).write_text(yaml.safe_dump(content, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        write(home / name, yaml.safe_dump(content, sort_keys=False, allow_unicode=True))
     if (home / "mlflow.db").exists():
         with contextlib.closing(sqlite3.connect(home / "mlflow.db")) as con, con:
             con.execute("UPDATE experiments SET artifact_location = replace(artifact_location, ?, ?)", (old.as_uri() + "/", home.as_uri() + "/"))
@@ -322,6 +322,7 @@ def extra_pass(work: Path, name: str, original: Path, s: dict, feed: Feed, wante
     if not (state := nightly.store_state(config)):
         (home / "data.csv").write_bytes(feed.evening(begins - ONE_DAY))
         state = nightly.begin(config)
+    nightly.note_lost_time(config)
 
     def remember(day):
         kept[str(day.date())] = memory(config)
@@ -1423,6 +1424,7 @@ def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame,
     for name in s["policies"]:
         c, _, gap = of_policy(name, (*FAULTS, OUTAGE))
         m, late, once = metrics.set_index("policy").loc[name], c["outcome"].eq(NOT_RECOVERED), s["policies"][name] == "once"
+        lost = len(calendar) - int(m["evenings_timed"])  # known to be lost: each is one of the attempts without a time
         add("Thời gian khôi phục, thao tác thủ công, chi phí", name, int((~late).sum()), len(c), None,
             f"recovered; {NOT_RECOVERED}: {int(late.sum())}; over every injection: wrong forecasts {int(c['wrong_days'].sum())}, missing {int(c['missing_days'].sum())}, total deviation {c['total_deviation'].sum():.2f}; "
             f"among recovered cases only, main recovery time, from the first wrong or missing forecast to the end of the last: mean {c['recovery_days'].mean():.2f} days; beside it, to the first right one: "
@@ -1432,8 +1434,9 @@ def criteria(s: dict, feed: Feed, days: list[pd.Timestamp], cases: pd.DataFrame,
             f"cost of the run without faults, in which the machine's work caused by the faults is not included: training in the year {int(m['fits_in_the_year'])} fits, {m['fit_seconds_in_the_year']:.1f} s; "
             f"first training {int(m['first_fits'])} fits, {m['first_fit_seconds']:.1f} s; extra fits of the warm-up {int(m['warm_up_fits'])}, {m['warm_up_seconds']:.1f} s; "
             f"{int(m['evenings_timed'])} whole evenings {m['evening_seconds']:.1f} s, from receiving the data to the end, with their training, stopped attempts and reruns ({int(m['attempts_timed'])} attempts, {int(m['attempts_without_a_time'])} more cut off without a time)"
+            + (f"; {lost} of {len(calendar)} nights lost their time, so the real seconds are more" if 0 < lost <= m["attempts_without_a_time"] else "")
             + (f"; the script of A itself: {int(script['nights'])} nights {script['night_seconds']:.1f} s, first training {script['setup_seconds']:.1f} s" if script and once else ""),
-            gap or ("no running time of the script of A" if once and not script else "") or ("" if m["evenings_timed"] == len(calendar) else f"{int(m['evenings_timed'])} of {len(calendar)} evenings were timed"))
+            gap or ("no running time of the script of A" if once and not script else "") or ("" if 0 <= lost <= m["attempts_without_a_time"] else f"{int(m['evenings_timed'])} of {len(calendar)} evenings were timed"))
     for c in compared[compared["policy"].isin(s["policies"]) & compared["against"].isin(s["policies"])].itertuples():
         add("Độ chính xác", c.policy, None, None, None, f"against {c.against}: {c.verdict} (gain {c.gain:.4f}, {c.gain_low:.4f} to {c.gain_high:.4f})")
     table = pd.DataFrame(rows)

@@ -209,14 +209,14 @@ def write_config(home: Path, name: str, s: dict) -> Path:
     pipeline = {"source": {**s["source"], "path": str(home / "data.csv")}, "features": {**s["features"], "holidays_file": s["holidays_file"]}}
     home.mkdir(parents=True, exist_ok=True)
     for file, content in (("pipeline.yaml", pipeline), ("ops.yaml", ops)):
-        (home / file).write_text(yaml.safe_dump(content, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        write(home / file, yaml.safe_dump(content, sort_keys=False, allow_unicode=True))
     return home / "ops.yaml"
 
 
 # --- 1. the nightly loop --------------------------------------------------------------------------------------------
 INTERVAL_OF = "with the interval step of"
 PERSON = "policy-study"  # the name under which this script confirms
-EVENINGS = "evenings.csv"  # one line per attempt of a night: day, whether it finished, seconds
+EVENINGS = "evenings.csv"  # one line per attempt of a night: day, whether it finished, seconds (empty: the time was lost)
 
 
 def evening(home: Path, s: dict, day: pd.Timestamp) -> None:
@@ -293,6 +293,24 @@ def confirmed_night(config: Path, day: pd.Timestamp) -> None:
                 log.write(f"{day.date()},{finished},{time.perf_counter() - began!r}\n")
 
 
+def evenings(config: Path) -> list[list[str]]:
+    """Every whole line of the log."""
+    log = config.parent / EVENINGS
+    return [line.split(",") for line in log.read_text(encoding="utf-8").split("\n")[:-1]] if log.exists() else []
+
+
+def note_lost_time(config: Path) -> None:
+    """Before a session goes on. The one before it may have been stopped after a night was in the store and before its time
+    was in the log, or in the middle of that line. That time cannot be known any more, and the log says so."""
+    log, done, lines = config.parent / EVENINGS, store_state(config).get("last_run_day"), evenings(config)
+    whole = "".join(",".join(line) + "\n" for line in lines)
+    torn = log.exists() and log.read_text(encoding="utf-8") != whole
+    if done and not any(day == done and finished == "1" for day, finished, _ in lines):
+        write(log, whole + f"{done},1,\n")
+    elif torn:  # of an attempt that stopped
+        write(log, whole + f"{pd.Timestamp(done or read(config)['simulation']['start']).date() + pd.Timedelta(days=1 if done else 0)},0,\n")
+
+
 def begin(config: Path) -> dict:
     """Prepare the policy for its first night, unless that was done. Returns the state of its store."""
     import mlflow
@@ -324,6 +342,7 @@ def run_policy(config: Path, s: dict) -> None:
     if not store_state(config):
         evening(config.parent, s, pd.Timestamp(ops["simulation"]["start"]))
     done = begin(config)["last_run_day"]
+    note_lost_time(config)
     refuse_invalid_refit(config)  # one that ended an earlier session: no further night may follow it
     if done:  # an earlier session may have stopped between its last night and the ledger
         note_once(config.parents[2], KIND, s["year"], part=ops["store_name"], last_night=done)
@@ -379,9 +398,8 @@ def loop_results(config: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
         "alert_open": [any(a["rule"] == policies.ALERT for a in incidents[d]) for d in f["target_date"]], "y_true": f["target_date"].map(actual).astype(float),
     })
     events.attrs["night_seconds"] = [r["seconds"] for r in query(config, "SELECT seconds FROM night_runs WHERE status = 'ok'")]
-    log = config.parent / EVENINGS
-    events.attrs["evenings"] = [line.split(",") for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
-    # A process that was killed could not write its line there, only its start in the store.
+    events.attrs["evenings"] = evenings(config)
+    # A process that was killed could not write its line there, only its start in the store (or see `note_lost_time`).
     events.attrs["attempts_without_a_time"] = query(config, "SELECT COUNT(*) AS n FROM night_runs WHERE status IN ('started', 'interrupted')")[0]["n"]
     # Versions of a night that was stopped and run again: their fits are in no event, but they were paid for.
     events.attrs["abandoned_versions"] = len(store_state(config).get("abandoned_versions", []))
@@ -578,11 +596,12 @@ def cost(events: pd.DataFrame) -> dict:
     details, total = [json.loads(d) for d in events["details"]], lambda rows, k: sum(d.get(k, 0) for d in rows)
     first, year = ([d for d in details if (d.get("reason") == "initial") == so] for so in (True, False))
     timed = [x for x in events.attrs["night_seconds"] if x is not None]
+    known = [(day, done, float(x)) for day, done, x in events.attrs["evenings"] if x]
     return {"fits_in_the_year": total(year, "fits"), "fit_seconds_in_the_year": total(year, "fit_seconds"),
             "first_fits": total(first, "fits"), "first_fit_seconds": total(first, "fit_seconds"),
             "warm_up_fits": total(details, "warm_up_fits"), "warm_up_seconds": total(details, "warm_up_seconds"),
-            "evening_seconds": sum(float(x) for *_, x in events.attrs["evenings"]), "evenings_timed": len({d for d, done, _ in events.attrs["evenings"] if done == "1"}),
-            "attempts_timed": len(events.attrs["evenings"]), "attempts_without_a_time": events.attrs["attempts_without_a_time"],
+            "evening_seconds": sum(x for *_, x in known), "evenings_timed": len({d for d, done, _ in known if done == "1"}),
+            "attempts_timed": len(known), "attempts_without_a_time": events.attrs["attempts_without_a_time"] + len(events.attrs["evenings"]) - len(known),
             "night_seconds": sum(timed), "nights_timed": len(timed)}
 
 

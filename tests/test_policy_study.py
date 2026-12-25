@@ -728,3 +728,60 @@ def test_every_worktree_sees_the_same_ledger(monkeypatch, tmp_path):
         monkeypatch.setattr(study, "ROOT", place)
         found.add(tool.ledger())
     assert found == {main / ".git" / "bloodcast-study-starts.jsonl"}
+
+
+@pytest.mark.parametrize("torn", ["", "2018-", "TEXT,1,12.3"])
+def test_the_time_of_a_night_that_was_lost_is_said_to_be_lost(small, monkeypatch, torn):
+    """Stopped after the night was in the store, before its time was in the log or in the middle of that line."""
+    out, s = small
+    config = tool.write_config(out / "runs" / "B", "B", s)
+    log, real, last = config.parent / tool.EVENINGS, tool.confirmed_night, []
+
+    def stops(config, d):
+        real(config, d)
+        if d == day(2):
+            lines = log.read_text().splitlines(True)
+            log.write_text("".join(lines[:-1]) + torn.replace("TEXT", str(d.date())))
+            raise KeyboardInterrupt
+        last.append(d)
+
+    monkeypatch.setattr(tool, "confirmed_night", stops)
+    with pytest.raises(KeyboardInterrupt):
+        tool.run_policy(config, s)
+    tool.run_policy(config, s)
+    monkeypatch.setattr(tool, "confirmed_night", real)
+    lines = tool.evenings(config)
+    assert [x for x in lines if not x[2]] == [[str(day(2).date()), "1", ""]] and len(last) == 15
+    paid = tool.cost(tool.loop_results(config)[1])
+    assert (paid["evenings_timed"], paid["attempts_without_a_time"]) == (15, 1) and paid["attempts_timed"] == len(lines) - 1
+    assert paid["evening_seconds"] == pytest.approx(sum(float(x[2]) for x in lines if x[2]))
+    before = log.read_bytes()
+    tool.note_lost_time(config)
+    assert log.read_bytes() == before  # said once
+
+
+def test_a_torn_line_of_an_attempt_that_stopped_is_of_the_next_day(tmp_path, monkeypatch):
+    config = tmp_path / "ops.yaml"
+    config.write_text(yaml.safe_dump({"simulation": {"start": "2018-01-01"}}))
+    for done, whole, then in ((None, "", "2018-01-01,0,\n"), ("2018-01-01", "2018-01-01,1,2.5\n", "2018-01-02,0,\n")):
+        monkeypatch.setattr(tool, "store_state", lambda c, done=done: {"last_run_day": done})
+        (tmp_path / tool.EVENINGS).write_text(whole + "2018-0")
+        assert [",".join(x) + "\n" for x in tool.evenings(config)] == ([whole] if whole else [])
+        tool.note_lost_time(config)
+        assert (tmp_path / tool.EVENINGS).read_text() == whole + then
+
+
+def test_a_stop_while_the_configuration_is_written_leaves_the_old_one(small, monkeypatch):
+    out, s = small
+    config, real = tool.write_config(out / "runs" / "B", "B", s), Path.write_text
+    before = config.read_bytes()
+
+    def half(self, text, **how):
+        real(self, text[: len(text) // 2], **how)
+        if self.name.startswith("ops.yaml"):
+            raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+        patch.setattr(Path, "write_text", half)
+        tool.write_config(config.parent, "B", s)
+    assert config.read_bytes() == before

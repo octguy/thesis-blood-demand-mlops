@@ -1625,6 +1625,21 @@ def test_what_was_measured_first_is_the_result_also_after_a_stop(tmp_path, monke
     assert "restored.json is gone or was changed" in nightly.lost_parts(out, nightly.ledger_lines())
 
 
+def test_a_stop_while_a_configuration_is_written_leaves_the_old_one(tmp_path, monkeypatch):
+    for name, content in {"ops.yaml": {"store_dir": "/old", "store_name": "B"}, "pipeline.yaml": {"source": {}}}.items():
+        (tmp_path / name).write_text(yaml.safe_dump(content))
+    before, real = digest(tmp_path), Path.write_text
+
+    def half(self, text, **how):
+        real(self, text[: len(text) // 2], **how)
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+        patch.setattr(Path, "write_text", half)
+        tool.place(tmp_path)
+    assert {k: v for k, v in digest(tmp_path).items() if not k.endswith(".part")} == before
+
+
 # --- the table of tools/engineer_table.py -------------------------------------------------------------------------------
 @pytest.fixture
 def whole(ran, tmp_path, monkeypatch):
