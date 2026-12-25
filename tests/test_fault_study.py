@@ -104,6 +104,10 @@ def ran(tmp_path_factory, empty_mlflow):  # noqa: F811
             shutil.copytree(out / "work" / "pass" / "B" / "artifacts", tmp / "artifacts")
             raise RuntimeError("the machine went down")
         calls.append((case.policy, case.check, case.fault))
+        if case.policy == "C" and not (tmp / "snapshot-C").exists():
+            shutil.copytree(snapshot, tmp / "snapshot-C")
+            shutil.copyfile(out / "work" / "memory-C.json", tmp / "memory-C.json")
+            shutil.copytree(out / "work" / "pass" / "C" / "artifacts", tmp / "artifacts-C")
         return real(snapshot, home, case, kept, clean, caught_up)
 
     def counted(config, d, arrived=None):
@@ -283,6 +287,24 @@ def test_the_real_loop_gives_what_is_derived_for_a_late_answer(ran, follow, tmp_
     assert [(d["date"], d["status"]) for d in derived["days"]] == [(d["date"], d["status"]) for d in days]
     assert derived["row"]["memory_clean_again_on"] == str(same_again.date())
     assert list(late) == ["2018-06-09", "2018-06-10", "2018-06-11"] and max(late.values()) <= 1e-8
+
+
+def test_the_real_loop_of_c_gives_what_is_derived_for_a_late_answer(ran, tmp_path):
+    main, = json.loads(tool.case_file(ran["out"], FAULT_DAY, "C", tool.ZERO).read_text())["cases"]
+    derived = tool.answered_late(main, tool.NEXT_MONDAY, ran["s"])
+    models = ran["out"] / "work" / "pass" / "C"  # the models of the pass, where MLflow looks for them
+    models.mkdir(parents=True)
+    (models / "artifacts").symlink_to(ran["tmp"] / "artifacts-C")
+    clean = nightly.loop_results(ran["study"] / "runs/C/ops.yaml")[0][nightly.SHOWN]
+    try:
+        config = tool.place(tool.copy_home(ran["tmp"] / "snapshot-C", tmp_path / "late"))
+        days, same_again, late = answered_for_real(config, ran["s"], tool.Feed(ran["s"]), clean, json.loads((ran["tmp"] / "memory-C.json").read_text()), tool.ZERO, FAULT_DAY, day(10))
+        made = {r["event"] for r in nightly.query(config, f"SELECT event FROM model_events WHERE date > '{day(8).date()}'")}
+    finally:
+        shutil.rmtree(ran["out"] / "work")
+    assert [(d["date"], d["status"]) for d in derived["days"]] == [(d["date"], d["status"]) for d in days]
+    assert derived["row"]["memory_clean_again_on"] == str(same_again.date()) and len(late) == 3 and max(late.values()) <= 1e-8
+    assert made & {"comparison", "proposal", "promote", "reject", "train"}, made  # it caught up through a decision of C
 
 
 def test_only_a_night_that_stopped_at_once_can_be_answered_late(ran):
