@@ -16,7 +16,7 @@ Số nguồn: 44. Số thứ tự trùng với số trong báo cáo hiện tại
 - `liang2026`: đã đọc cả bản thảo tác giả lẫn bản đăng trên tạp chí. Hai bản giống nhau ở các ý báo cáo dùng: một bệnh viện ở Nam Ninh, trung tâm máu cấp cho 54 bệnh viện, 2016-2019, 1.460 ngày, ưu tiên nhu cầu cấp cứu, và biến thời tiết thường dự báo tốt khi đứng riêng.
 - `prefectdeploy`: trường `parameters` là giá trị mặc định của tham số mà deployment truyền vào mỗi lần chạy.
 - `potgieter2023`: bài viết nói thẳng rằng các ngưỡng 0.10 và 0.25 không xét cỡ mẫu và số nhóm.
-- Bốn nguồn vẫn chỉ đọc được tóm tắt: `motamedi2025`, `koenker1978`, `yurdakul2018`, `kunsch1989`. `tashman2000` đã đọc toàn văn ngày 24/12. Tóm tắt đủ đỡ cho câu trích.
+- Ba nguồn vẫn chỉ đọc được tóm tắt: `motamedi2025`, `koenker1978`, `kunsch1989`. `yurdakul2020` (bài tạp chí, thay cho luận án 2018 của cùng tác giả) đã đọc toàn văn ngày 25/12. `tashman2000` đã đọc toàn văn ngày 24/12. Tóm tắt đủ đỡ cho câu trích.
 
 | # | Khóa | URL đã mở | Đã đọc 23/12 | Nguồn nói gì | Câu trong báo cáo mà nguồn này đỡ |
 |---|---|---|---|---|---|
@@ -36,7 +36,7 @@ Số nguồn: 44. Số thứ tự trùng với số trong báo cáo hiện tại
 | 14 | `gibbs2021` | https://arxiv.org/abs/2106.00170 | Toàn văn (bản arXiv) | Tóm tắt: phương pháp thích nghi giữ độ phủ dài hạn khi phân phối thay đổi theo thời gian. | Gibbs và Candès đề xuất phương pháp thích nghi (ACI), trong đó mức α được cập nhật theo từng lần trúng hay trượt, để giữ độ phủ dài hạn khi phân phối thay đổi. |
 | 15 | `barber2023` | https://arxiv.org/abs/2202.13415 và https://api.crossref.org/works?query=conformal+prediction+beyond+exchangeability+barber | Toàn văn (bản arXiv) | Tóm tắt: conformal dựa trên tính hoán đổi; trôi dạt làm giả thiết bị vi phạm. Số tập, trang và DOI lấy từ Crossref. | Dữ liệu trôi theo thời gian vi phạm giả thiết này. |
 | 16 | `zliobaite2010` | https://arxiv.org/abs/1010.4784 | Toàn văn (bản arXiv) | Tóm tắt: trôi dạt khái niệm là khi dữ liệu áp dụng khác dữ liệu huấn luyện. | Trôi dạt là khi dữ liệu lúc áp dụng khác với dữ liệu lúc huấn luyện. |
-| 17 | `yurdakul2018` | https://scholarworks.wmich.edu/dissertations/3208/ | Tóm tắt (tệp luận án lỗi 403) | Tóm tắt luận án: ngưỡng 0.10 và 0.25 là quy tắc kinh nghiệm, không xét sai lầm loại I, II. | Chúng là quy tắc kinh nghiệm, không xét đến xác suất sai lầm loại I và loại II. |
+| 17 | `yurdakul2020` | https://doi.org/10.21314/JRMV.2020.227 | Toàn văn, bản nhà xuất bản (đọc 25/12) | Tr. 89: "These benchmarks are used without reference to statistical type I or type II error rates." Tr. 96: ngưỡng đúng thay đổi nhiều theo hai cỡ mẫu. | Chúng là quy tắc kinh nghiệm, không xét đến xác suất sai lầm loại I và loại II. |
 | 18 | `potgieter2023` | https://arxiv.org/html/2307.11878v4 | Toàn văn (bản arXiv) | Công thức PSI; các ngưỡng tùy tiện, không xét cỡ mẫu và số nhóm. | Chúng cũng bỏ qua cỡ mẫu và số khoảng, nên cùng một ngưỡng có ý nghĩa khác nhau ở các mẫu khác nhau. |
 | 19 | `kunsch1989` | https://api.crossref.org/works/10.1214/aos/1176347265 | Tóm tắt (OpenAlex; trang Project Euclid chặn) | Tóm tắt: jackknife và bootstrap theo khối quan sát liên tiếp cho dữ liệu dừng. Trang Project Euclid không trả nội dung. | Künsch đề xuất lấy mẫu lại theo từng khối quan sát liên tiếp cho chuỗi dừng. |
 | 20 | `killick2012` | https://arxiv.org/abs/1101.1438 và https://api.crossref.org/works?query=Optimal+Detection+of+Changepoints+killick | Toàn văn (bản arXiv) | Bài đặt tên phương pháp là Pruned Exact Linear Time (PELT), tìm nghiệm chính xác với chi phí có thể tuyến tính theo số quan sát trong điều kiện nhất định. Số tập, trang và DOI lấy từ Crossref. | Thuật toán PELT tìm nghiệm tối ưu chính xác với chi phí tuyến tính trong điều kiện nhất định. |
@@ -105,7 +105,7 @@ Gemini 4 Neon XHigh kiểm tra ngày 24/12/2026, mỗi lần một nguồn. Các
 | Nguồn | Lý do |
 |---|---|
 | Motamedi, Li, Down, European Journal of Operational Research 2025 | Không mở được tóm tắt. Thay bằng `motamedi2025`. |
-| Siddiqi 2006 (sách về thẻ điểm tín dụng), từng dùng cho ngưỡng PSI | Sách, không mở được. Thay bằng `yurdakul2018` và `potgieter2023`. Chú thích trong `src/bloodcast/ops/monitor.py` đã được sửa ở commit `d10cc35`. |
+| Siddiqi 2006 (sách về thẻ điểm tín dụng), từng dùng cho ngưỡng PSI | Sách, không mở được. Thay bằng `yurdakul2020` và `potgieter2023`. Chú thích trong `src/bloodcast/ops/monitor.py` đã được sửa ở commit `d10cc35`. |
 | Schilling và cộng sự, JMIR 2022 | Trang trả về rỗng. |
 | Luo, Chen, Journal of the Operational Research Society | Mở được nhưng không xác nhận bệnh viện ở Nam Ninh. Địa điểm nay dẫn từ `liang2026`. |
 | Polyzotis và cộng sự 2018; Meinshausen, Bühlmann 2010; Zou, Hastie 2005; Makridakis và cộng sự 2022; sách của Chip Huyen | Chưa mở và báo cáo không cần đến. |
@@ -115,5 +115,5 @@ Gemini 4 Neon XHigh kiểm tra ngày 24/12/2026, mỗi lần một nguồn. Các
 - Địa điểm Nam Ninh đã có nguồn (`liang2026`). Đơn vị đo vẫn chưa có nguồn, nên báo cáo giữ dấu TODO cho việc này.
 - `liang2026` không dẫn mã Zenodo. Báo cáo nối hai nguồn vì trùng tên, tác giả và nội dung dữ liệu, và có ghi rõ như vậy.
 - `killick2012`: toàn văn có tên PELT, nên cách gọi trong báo cáo đã được xác nhận.
-- Bốn nguồn chỉ đọc được tóm tắt: `motamedi2025`, `koenker1978`, `yurdakul2018`, `kunsch1989`. Các câu dẫn những nguồn này không đi xa hơn tóm tắt.
+- Ba nguồn chỉ đọc được tóm tắt: `motamedi2025`, `koenker1978`, `kunsch1989`. Các câu dẫn những nguồn này không đi xa hơn tóm tắt.
 - Tài liệu phần mềm là trang "latest" hoặc "stable", nội dung có thể đổi theo phiên bản.
