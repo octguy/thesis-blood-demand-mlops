@@ -173,7 +173,7 @@ def write_config(home: Path, name: str, s: dict) -> Path:
     kind = s["policies"][name]
     pool = {m: loop_spec(spec) for m, spec in s["specs"].items()}
     numbers = {**{k: s[k] for k in ("cadence_days", "extreme_value_ratio", "comparison_days", "recheck_days", "shadow_days", "margin_percent")}, "models": pool}
-    adjusted = kind != "once" and s["calibration_days"] is not None
+    adjusted = kind not in policies.RAW and s["calibration_days"] is not None
     ops = {
         "pipeline_config": str(home / "pipeline.yaml"), "daily_feed": True, "source_nrows": s["source_rows"], "target_series": s["target_series"],
         "quantiles": s["quantiles"], "model": pool[s["starting_model"]],
@@ -181,7 +181,7 @@ def write_config(home: Path, name: str, s: dict) -> Path:
         "calibration": {"window_days": s["calibration_days"], "gamma": s["calibration_gamma"]} if adjusted else None,
         # The warm-up. Policy A has no calendar, so one fit measures the reference level of its alerts.
         "initial_validation": {"start": str(warm_up_start(s).date()), "end": str((pd.Timestamp(s["start"]) - pd.Timedelta(days=1)).date()),
-                               "refit_every_days": s["warm_up_days"] if kind == "once" else s["cadence_days"]},
+                               "refit_every_days": s["warm_up_days"] if kind in policies.FIXED else s["cadence_days"]},
         "simulation": {"start": s["start"], "end": s["end"]},
         "monitoring": {"window_days": s["miss_window_days"], "rules": {policies.ALERT: s["alert_level"]} if kind == "pool" else {}},
         "experiment": f"policy-{name}", "registered_model": f"policy-{name}", "store_dir": str(home), "store_name": name,
@@ -432,7 +432,7 @@ def settings(s: dict, kind: str) -> policy.Settings:
     return policy.Settings(
         alert_level=s["alert_level"] if kind == "pool" else None, shadow_days=s["shadow_days"], margin_percent=s["margin_percent"], gate="better",
         recheck_days=s["recheck_days"], monitor_days=s["miss_window_days"], compare_days=s["comparison_days"],
-        calibration_days=None if kind == "once" else s["calibration_days"], calibration_gamma=s["calibration_gamma"])
+        calibration_days=None if kind in policies.RAW else s["calibration_days"], calibration_gamma=s["calibration_gamma"])
 
 
 def independent(out: Path, s: dict) -> tuple[dict, pd.DataFrame, pd.DatetimeIndex, dict, dict]:
@@ -449,7 +449,7 @@ def independent(out: Path, s: dict) -> tuple[dict, pd.DataFrame, pd.DatetimeInde
     demand, gaps = frame["y"].loc[begins:ends], missing[missing >= begins]
     if s["year"] == s["chosen_on_year"]:
         reconcile(calendar, fixed, s)
-    made = {name: policy.replay({m: f[q] for m, f in ({start: fixed} if kind == "once" else calendar).items()}, demand, start, settings(s, kind), s["start"], unscored=gaps)
+    made = {name: policy.replay({m: f[q] for m, f in ({start: fixed} if kind in policies.FIXED else calendar).items()}, demand, start, settings(s, kind), s["start"], unscored=gaps)
             for name, kind in s["policies"].items()}
     return made, average.assign(y_true=frame["y"].reindex(average.index)), gaps, unusual_nights(s, frame, missing), calendar
 

@@ -148,7 +148,7 @@ def confirmation(store_path: str | Path, day, night) -> dict | None:
 
 def asks(ops: dict) -> bool:
     """Do the nights of this configuration stop to ask a person about their data (ops/policies.py)?"""
-    return (ops.get("policy") or {}).get("kind") in ("scheduled", "pool")
+    return (ops.get("policy") or {}).get("kind") in ("checked", "adjusted", "scheduled", "pool")
 
 
 def marked_unknown(store_path: str | Path, night) -> dict[str, dict]:
