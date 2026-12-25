@@ -1,6 +1,6 @@
 # Giao thức: hai câu hỏi của giảng viên
 
-**BẢN NHÁP, 25/12/2026. Chưa chạy phép thử nào.** Giảng viên nhận xét hướng làm đúng nhưng còn thiếu hai thứ: người dùng chưa có cách đánh giá dự báo đáng tin đến đâu (quan trọng), và kỹ sư chưa có cách đánh giá MLOps có thật sự tốt hơn ở khía cạnh nào không. Người làm khóa luận đã đồng ý coi hai phần này là kết quả chính. Quy tắc dưới đây được khóa sau khi người làm khóa luận xem và đồng ý.
+**BẢN NHÁP, 25/12/2026.** Giảng viên nhận xét hướng làm đúng nhưng còn thiếu hai thứ: người dùng chưa có cách đánh giá dự báo đáng tin đến đâu (quan trọng), và kỹ sư chưa có cách đánh giá MLOps có thật sự tốt hơn ở khía cạnh nào không. Người làm khóa luận đã đồng ý coi hai phần này là kết quả chính. Quy tắc dưới đây được khóa sau khi người làm khóa luận xem và đồng ý.
 
 Pinball, bootstrap theo cặp (khối 14 ngày, kèm 7 và 28; 10.000 lần; hạt giống 42) và nghĩa của "rõ ràng" giữ như [giao thức 2019](giao-thuc-2019-v2.md) và [giao thức rà soát phương pháp](giao-thuc-phuong-phap.md). Chỉ dùng nhu cầu đã thật sự xảy ra.
 
@@ -16,44 +16,34 @@ Pinball, bootstrap theo cặp (khối 14 ngày, kèm 7 và 28; 10.000 lần; h�
 
 **Bố cục:** ô dự báo rộng hơn hai ô bên cạnh để câu cảnh báo ít xuống dòng; chữ trong ô thẳng lề trái với các tiêu đề bên dưới, kể cả khi ô có nền; nhãn của ba con số lịch sử nằm dưới con số. Trên điện thoại, ô dự báo chiếm trọn một hàng.
 
-**Trang là bản mô phỏng đúng như khi vận hành thật,** không phải bản trình diễn: không có dòng ghi chú "dữ liệu mẫu", và mọi con số chỉ dùng những gì đã biết trước ngày dự báo. "Kết quả cả năm" trong bảng dưới là kết quả của **năm gần nhất đã kết thúc**, không phải của năm đang chạy.
+**Trang là bản mô phỏng đúng như khi vận hành thật,** không phải bản trình diễn: không có dòng ghi chú "dữ liệu mẫu", và mọi con số chỉ dùng những gì đã biết trước ngày dự báo.
 
 | Câu kết luận | Khi nào |
 |---|---|
-| **Dùng được làm điểm bắt đầu** | Kết quả cả năm là "tốt hơn trung bình 7 ngày rõ ràng" (thay đổi 49), dữ liệu đủ đến hôm nay, không có dấu hiệu nào dưới đây |
-| **Cần kiểm tra thêm** | Như trên, nhưng có ít nhất một dấu hiệu **đã qua phép thử** |
-| **Nên dùng trung bình 7 ngày** | Kết quả cả năm là kém hơn rõ ràng; hoặc đang có một dấu hiệu mà phép thử cho thấy lúc đó trung bình 7 ngày tốt hơn rõ ràng |
-| **Chưa có kết luận** | Dữ liệu chưa đủ đến hôm nay, hoặc kết quả cả năm là "chưa đủ bằng chứng" |
+| **Dùng được làm điểm bắt đầu** | 365 ngày gần nhất tốt hơn trung bình 7 ngày rõ ràng, dữ liệu đủ đến hôm nay, không có điều nào dưới đây |
+| **Cần kiểm tra thêm** | Như trên, nhưng gần đây có **nhiều ngày nhu cầu cao hơn mức đã báo** (phép so 1) |
+| **Nên dùng trung bình 7 ngày** | Trung bình 7 ngày đang tốt hơn dự báo trong khoảng thời gian chọn ở phép so 2 |
+| **Chưa có kết luận** | Dữ liệu chưa đủ đến hôm nay, hoặc 365 ngày gần nhất chưa đủ bằng chứng |
 
-Câu kết luận nói về **dự báo nhu cầu**, không phải số túi cần đặt. Kết quả 28 ngày gần nhất chỉ là số liệu để xem, **không** tự đổi câu kết luận: năm 2018, hệ thống thua trung bình 7 ngày trong 14% số đêm, và ở 92% số đêm đó nó lại tốt hơn trong 28 ngày tiếp theo.
+Câu kết luận nói về **dự báo nhu cầu**, không phải số túi cần đặt.
 
-### Phép thử: khi trang nói "kiểm tra thêm", sai số có thật sự lớn hơn không?
+### Hai phép so trên 2017 và 2018
 
-Trước đây trang có nhãn "độ tin cậy thấp" và nhóm đã bỏ vì các mức không có căn cứ. Lần này một dấu hiệu chỉ được hiện khi số liệu cho thấy nó có ý nghĩa.
+**Trang không dùng số liệu 2017–2018.** Mỗi ngày, trang chỉ đếm trên những ngày vừa qua. Hai năm đó chỉ dùng một lần, trước khi vận hành, để chọn đếm trên bao nhiêu ngày thay vì tự đặt ra một con số.
 
-**Số liệu:** dự báo mà người dùng thấy, của cấu hình được khuyên dùng sau vòng rà soát phương pháp, trên từng ngày của 2017 và 2018. Mọi dấu hiệu chỉ dùng thông tin có trước khi dự báo được đưa ra.
+Bản trước có năm dấu hiệu D1–D5 và chỉ hiện dấu hiệu nào qua phép thử. Theo ý người làm khóa luận, 25/12/2026, chỉ còn một: nhiều ngày nhu cầu cao hơn mức đã báo. Đây là một **điều đã xảy ra**, nên trang luôn được nói; không cần phép thử nào cho phép. Bốn dấu hiệu kia bỏ khi chưa chạy.
 
-**Các dấu hiệu được thử.** Không mức nào được dò tìm: mức lấy từ hệ thống đang chạy, hoặc từ định nghĩa.
+**Số liệu:** dự báo mà người dùng thấy, từng ngày của 2017 và 2018; mỗi ngày chỉ dùng số đã biết đến hôm trước. Chạy lần đầu trên cấu hình đang dùng (B). Nếu vòng rà soát phương pháp đổi cấu hình thì chạy lại đúng các quy tắc này, và kết quả sau được dùng.
 
-| Dấu hiệu | Định nghĩa | Mức lấy từ đâu |
-|---|---|---|
-| D1. Nhiều ngày vượt cận trên | từ 7 ngày trở lên trong 28 ngày gần nhất | mức cảnh báo của hệ thống (mức mới, nếu vòng rà soát đổi) |
-| D2. Khoảng dự báo chứa quá ít ngày | dưới 18 trên 28 ngày | phần giữa 95% của phân phối nhị thức với xác suất 0,8; giả định các ngày độc lập |
-| D3. Hôm qua số thực nằm ngoài khoảng | có / không | định nghĩa |
-| D4. Gần đợt nghỉ dài | ngày dự báo, hoặc một trong 7 ngày trước nó, nằm trong lịch nghỉ | 7 ngày là cửa sổ của biến trung bình mà mô hình dùng |
-| D5. Đang thua trung bình 7 ngày | sai số 28 ngày gần nhất lớn hơn của trung bình 7 ngày thuần túy | định nghĩa |
+**Phép so 1: đếm ngày cao hơn trên 7, 28 hay 90 ngày?** Nếu khoảng dự báo đúng thì mỗi ngày có 10% khả năng cao hơn cận trên. "Nhiều" là số ngày nhỏ nhất mà khả năng gặp do may rủi dưới 5% (nhị thức, coi các ngày độc lập): **3 trên 7, 7 trên 28, 15 trên 90**. Mức 7 trên 28 trùng với mức cảnh báo đã chọn của hệ thống. Đo tỷ lệ ngày kế tiếp lại cao hơn mức đã báo, khi có và không có cảnh báo. Chọn khoảng có chênh lệch lớn nhất trong số các khoảng có chênh lệch rõ ràng khi gộp hai năm và cùng hướng ở từng năm. Không khoảng nào đạt thì giữ 7 trên 28 của hệ thống, và báo cáo ghi rằng câu này chỉ tả điều đã xảy ra, không báo trước được ngày mai.
 
-**Một dấu hiệu được hiện là "kiểm tra thêm"** khi đủ hai điều: sai số tuyệt đối trung bình (túi) của những ngày có dấu hiệu lớn hơn những ngày không có dấu hiệu **rõ ràng** khi gộp hai năm; và cùng hướng ở cả hai năm. Trong mỗi lần lấy mẫu, hai trung bình được tính lại từ tổng và số ngày. Năm nào không có ngày nào có dấu hiệu thì điều thứ hai không đạt.
+**Phép so 2: xét 7, 28, 90 hay 365 ngày để khuyên dùng trung bình 7 ngày?** Quy tắc thử: sai số trung bình của dự báo trong khoảng đó lớn hơn của trung bình 7 ngày thì khuyên dùng trung bình 7 ngày cho ngày mai. Đo trên những ngày có lời khuyên: trung bình 7 ngày có thật sự sai ít hơn không. Một khoảng đạt khi trung bình 7 ngày tốt hơn rõ ràng khi gộp hai năm và cùng hướng ở từng năm; nếu nhiều khoảng đạt thì chọn khoảng cho sai số cả giai đoạn thấp nhất khi làm theo lời khuyên. Không khoảng nào đạt thì chỉ khuyên khi 365 ngày gần nhất **kém hơn rõ ràng**: đủ dài để có đủ số ngày, và thắng thua do may rủi không làm đổi lời khuyên. Khoảng 365 ngày chỉ thử được trên 2018, vì dữ liệu bắt đầu từ 2016; mọi khoảng đều được báo thêm riêng cho 2018 để so ngang nhau.
 
-**Một dấu hiệu dẫn đến "nên dùng trung bình 7 ngày"** khi, trên riêng những ngày có dấu hiệu, sai số của trung bình 7 ngày thấp hơn của hệ thống rõ ràng khi gộp hai năm, và cùng hướng ở cả hai năm.
+**Báo kèm, không dùng để quyết định:** số ngày và số đợt của mỗi quy tắc, sai số khi làm theo và khi luôn dùng dự báo.
 
-Dấu hiệu không đạt thì không hiện, và báo cáo ghi lại là đã thử. Không dấu hiệu nào đạt thì trang chỉ có ba câu kết luận còn lại, và báo cáo viết rằng nhóm **không tìm được** cách báo trước ngày dễ sai. Khi đó khoảng dự báo và số liệu 28 ngày là cách đánh giá duy nhất.
+**Kiểm tra trên 2019:** hai khoảng thời gian đã chọn được giữ nguyên. Năm 2019 báo sai số của những ngày có và không có nhãn "kiểm tra thêm". Không chọn lại, kể cả khi 2019 cho kết quả ngược.
 
-**Báo kèm, không dùng để quyết định:** số ngày và số đợt riêng biệt có mỗi dấu hiệu; tỷ lệ ngày nằm ngoài khoảng, có và không có dấu hiệu; và cùng phép so cho riêng độ rộng của khoảng (rộng hơn hay hẹp hơn mức giữa của năm trước), để biết có nên ghi "khoảng rộng hơn thường lệ" hay không.
-
-**Kiểm tra trên 2019:** các dấu hiệu đã chọn được giữ nguyên. Năm 2019 báo sai số của những ngày có và không có nhãn "kiểm tra thêm". Không chọn lại, kể cả khi 2019 cho kết quả ngược.
-
-**Giới hạn phải ghi:** 10 phép so để quyết định, không hiệu chỉnh cho việc so nhiều lần. Các dấu hiệu chồng lên nhau, nhất là D1 và D2. Ngày có nhu cầu lớn thường cũng có sai số lớn tính bằng túi. "Dữ liệu trễ" là một điều kiện có sẵn, không phải dấu hiệu được thử, vì số liệu 2017–2018 không có ngày nào như vậy.
+**Giới hạn phải ghi:** 7 phép so, không hiệu chỉnh cho việc so nhiều lần. Các ngày có cảnh báo thường liền nhau nên số đợt riêng biệt ít hơn nhiều so với số ngày. Từ kết quả 2018 đã có, nhóm đã biết trước một điều: hệ thống thua trung bình 7 ngày trong 14% số đêm khi xét 28 ngày, và ở 92% số đêm đó nó lại tốt hơn trong 28 ngày tiếp theo. "Dữ liệu trễ" là điều kiện có sẵn, không thử được trên 2017–2018.
 
 **Người dùng có hiểu trang không?** Nếu gặp được nhân viên bệnh viện thì cho xem trang và hỏi bốn câu: số nào là dự báo; khoảng này nghĩa là gì; hôm nay anh/chị có dùng con số này không, vì sao; nếu trang ghi "kiểm tra thêm" thì anh/chị làm gì. Ghi lại câu trả lời, không tính điểm. Nếu không gặp được thì báo cáo ghi là **chưa được thử với người dùng**.
 
@@ -85,6 +75,6 @@ Bảng xuất hiện ở ba nơi, cùng một nguồn: chương kết quả củ
 ## Thứ tự
 
 1. Vòng rà soát phương pháp chạy trước và chọn cấu hình được khuyên dùng.
-2. Phép thử ở phần I chạy **một lần** trên cấu hình đó, rồi giữ nguyên.
+2. Hai phép so ở phần I chạy trên cấu hình đang dùng; chạy lại một lần nếu cấu hình được khuyên dùng khác đi, rồi giữ nguyên.
 3. Quy tắc phần I và II được chép vào giao thức 2019 trước khi khóa.
 4. Trang dự báo và bảng được làm song song. Không đưa lên bản đang chạy khi chưa hỏi.
