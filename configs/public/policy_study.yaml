@@ -15,6 +15,9 @@ years:
 # S2 thêm chỉnh khoảng vào S1, B thêm huấn luyện lại vào S2.
 policies: {A: once, S1: checked, S2: adjusted, B: scheduled, C: pool}
 comparisons: [[C, A], [B, A], [C, B], [S1, A], [S2, S1], [B, S2]]     # [chính sách, so với]; ba phép đầu dùng cho thay đổi 46
+# Ba ngày lỗi phụ (1, 8, 22) chỉ hỏi kết luận về B và C so với A có phụ thuộc vào ngày trong tháng không, nên không chạy S1 và S2
+# (giao thức, thay đổi 58). Ngày chính 15 chạy đủ năm chính sách. Chỉ tools/run_fault_study.py đọc mục này.
+secondary_fault_day_policies: [A, B, C]
 
 # Mỗi số của chính sách lấy từ mục nào của 4_selected_thresholds.yaml. Cửa sổ đếm ngày vượt khoảng và cửa sổ so mô hình
 # là hai số riêng, hiện cùng lấy một mục.

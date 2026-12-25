@@ -33,18 +33,24 @@ NO_ADVICE = "chưa đủ bằng chứng"
 
 
 def same_forecast(a: pd.DataFrame, b: pd.DataFrame) -> bool:
-    """Equal numbers on every day, up to rounding. An equal loss is not enough: 5 too low and 5 too high cost the same."""
+    """Equal numbers on every day, each up to its own rounding. An equal loss is not enough: 5 too low and 5 too high cost the
+    same. A number that is not there is no answer: a comparison with it would never find a difference."""
+    if not a.index.equals(b.index) or list(a) != list(b):
+        raise ValueError(f"Not the same days and quantiles: {a.shape} {list(a)} and {b.shape} {list(b)}")
     a, b = a.to_numpy(dtype=float), b.to_numpy(dtype=float)
-    return not beyond_rounding(np.abs(a - b).max(), np.abs(a).max(), np.abs(b).max())
+    if not (np.isfinite(a).all() and np.isfinite(b).all()):
+        raise ValueError("A forecast without a number cannot be compared")
+    return not any(beyond_rounding(abs(x - y), x, y) for x, y in zip(a.flat, b.flat))
 
 
 def told(reference: pd.Series, candidate: pd.Series, boot: dict, same: bool) -> dict:
-    """`study.compare` of two losses with its verdict. Positive: the candidate has the lower loss. `same`: whether the
-    forecasts themselves are the same (`same_forecast`, all three quantiles)."""
+    """`study.compare` of two losses with its verdict. Positive: the candidate has the lower loss. Clear is only what both the
+    whole interval and the observed difference say. `same`: whether the forecasts themselves are the same (`same_forecast`,
+    all three quantiles)."""
     c = study.compare(reference, candidate, boot)
     if same:
         return {**c, "verdict": NO_DIFFERENCE}
-    return {**c, "verdict": BETTER if c["gain_low"] > 0 else WORSE if c["gain_high"] < 0 else NOT_TOLD_APART}
+    return {**c, "verdict": BETTER if min(c["gain_low"], c["gain"]) > 0 else WORSE if max(c["gain_high"], c["gain"]) < 0 else NOT_TOLD_APART}
 
 
 def named(prefix: str, values: dict) -> dict:
@@ -75,7 +81,7 @@ def hospital(shown: dict[str, pd.DataFrame], plain: pd.Series, average: pd.DataF
         error, plain_error = (f[mid] - y).abs(), (plain.reindex(y.index) - y).abs()
         if plain_error.isna().any() or not average.index.equals(f.index):
             raise ValueError(f"The references do not cover the days of {name}")
-        usual = told(plain_error, error, boot, same_forecast(plain.reindex(y.index).to_frame(), f[[mid]]))  # the plain average is one number
+        usual = told(plain_error, error, boot, same_forecast(plain.reindex(y.index).to_frame(mid), f[[mid]]))  # the plain average is one number
         upper, reference = study.daily_loss(f, [high]), study.daily_loss(average, [high])
         rows.append({"policy": name, "days": len(f), "unit": UNIT, "conclusion": ADVICE.get(usual["verdict"], NO_ADVICE),
                      "error_against": PLAIN, "mae": error.mean(), "reference_mae": plain_error.mean(), **named("mae", usual),

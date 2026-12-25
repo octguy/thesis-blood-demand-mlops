@@ -39,6 +39,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import sqlite3
 import subprocess
 import sys
@@ -209,14 +210,14 @@ def write_config(home: Path, name: str, s: dict) -> Path:
     pipeline = {"source": {**s["source"], "path": str(home / "data.csv")}, "features": {**s["features"], "holidays_file": s["holidays_file"]}}
     home.mkdir(parents=True, exist_ok=True)
     for file, content in (("pipeline.yaml", pipeline), ("ops.yaml", ops)):
-        (home / file).write_text(yaml.safe_dump(content, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        write(home / file, yaml.safe_dump(content, sort_keys=False, allow_unicode=True))
     return home / "ops.yaml"
 
 
 # --- 1. the nightly loop --------------------------------------------------------------------------------------------
 INTERVAL_OF = "with the interval step of"
 PERSON = "policy-study"  # the name under which this script confirms
-EVENINGS = "evenings.csv"  # one line per attempt of a night: day, whether it finished, seconds
+EVENINGS = "evenings.csv"  # one line per attempt of a night: day, whether it finished, seconds (empty: the time was lost)
 
 
 def evening(home: Path, s: dict, day: pd.Timestamp) -> None:
@@ -293,6 +294,24 @@ def confirmed_night(config: Path, day: pd.Timestamp) -> None:
                 log.write(f"{day.date()},{finished},{time.perf_counter() - began!r}\n")
 
 
+def evenings(config: Path) -> list[list[str]]:
+    """Every whole line of the log."""
+    log = config.parent / EVENINGS
+    return [line.split(",") for line in log.read_text(encoding="utf-8").split("\n")[:-1]] if log.exists() else []
+
+
+def note_lost_time(config: Path) -> None:
+    """Before a session goes on. The one before it may have been stopped after a night was in the store and before its time
+    was in the log, or in the middle of that line. That time cannot be known any more, and the log says so."""
+    log, done, lines = config.parent / EVENINGS, store_state(config).get("last_run_day"), evenings(config)
+    whole = "".join(",".join(line) + "\n" for line in lines)
+    torn = log.exists() and log.read_text(encoding="utf-8") != whole
+    if done and not any(day == done and finished == "1" for day, finished, _ in lines):
+        write(log, whole + f"{done},1,\n")
+    elif torn:  # of an attempt that stopped
+        write(log, whole + f"{pd.Timestamp(done or read(config)['simulation']['start']).date() + pd.Timedelta(days=1 if done else 0)},0,\n")
+
+
 def begin(config: Path) -> dict:
     """Prepare the policy for its first night, unless that was done. Returns the state of its store."""
     import mlflow
@@ -324,6 +343,7 @@ def run_policy(config: Path, s: dict) -> None:
     if not store_state(config):
         evening(config.parent, s, pd.Timestamp(ops["simulation"]["start"]))
     done = begin(config)["last_run_day"]
+    note_lost_time(config)
     refuse_invalid_refit(config)  # one that ended an earlier session: no further night may follow it
     if done:  # an earlier session may have stopped between its last night and the ledger
         note_once(config.parents[2], KIND, s["year"], part=ops["store_name"], last_night=done)
@@ -379,9 +399,8 @@ def loop_results(config: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
         "alert_open": [any(a["rule"] == policies.ALERT for a in incidents[d]) for d in f["target_date"]], "y_true": f["target_date"].map(actual).astype(float),
     })
     events.attrs["night_seconds"] = [r["seconds"] for r in query(config, "SELECT seconds FROM night_runs WHERE status = 'ok'")]
-    log = config.parent / EVENINGS
-    events.attrs["evenings"] = [line.split(",") for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
-    # A process that was killed could not write its line there, only its start in the store.
+    events.attrs["evenings"] = evenings(config)
+    # A process that was killed could not write its line there, only its start in the store (or see `note_lost_time`).
     events.attrs["attempts_without_a_time"] = query(config, "SELECT COUNT(*) AS n FROM night_runs WHERE status IN ('started', 'interrupted')")[0]["n"]
     # Versions of a night that was stopped and run again: their fits are in no event, but they were paid for.
     events.attrs["abandoned_versions"] = len(store_state(config).get("abandoned_versions", []))
@@ -578,11 +597,12 @@ def cost(events: pd.DataFrame) -> dict:
     details, total = [json.loads(d) for d in events["details"]], lambda rows, k: sum(d.get(k, 0) for d in rows)
     first, year = ([d for d in details if (d.get("reason") == "initial") == so] for so in (True, False))
     timed = [x for x in events.attrs["night_seconds"] if x is not None]
+    known = [(day, done, float(x)) for day, done, x in events.attrs["evenings"] if x]
     return {"fits_in_the_year": total(year, "fits"), "fit_seconds_in_the_year": total(year, "fit_seconds"),
             "first_fits": total(first, "fits"), "first_fit_seconds": total(first, "fit_seconds"),
             "warm_up_fits": total(details, "warm_up_fits"), "warm_up_seconds": total(details, "warm_up_seconds"),
-            "evening_seconds": sum(float(x) for *_, x in events.attrs["evenings"]), "evenings_timed": len({d for d, done, _ in events.attrs["evenings"] if done == "1"}),
-            "attempts_timed": len(events.attrs["evenings"]), "attempts_without_a_time": events.attrs["attempts_without_a_time"],
+            "evening_seconds": sum(x for *_, x in known), "evenings_timed": len({d for d, done, _ in known if done == "1"}),
+            "attempts_timed": len(known), "attempts_without_a_time": events.attrs["attempts_without_a_time"] + len(events.attrs["evenings"]) - len(known),
             "night_seconds": sum(timed), "nights_timed": len(timed)}
 
 
@@ -810,6 +830,9 @@ def claim(out: Path, what: dict) -> None:
         write(path, yaml.safe_dump(what, sort_keys=False, allow_unicode=True))
     same_study(out, what)
     refuse_other_libraries(out)
+    kept = json.loads((out / LIBRARIES).read_text(encoding="utf-8"))
+    if (here := machine()) not in machines(kept):  # `machine` stays the first one
+        write(out / LIBRARIES, json.dumps({**kept, "machines": [*machines(kept), here]}, indent=1))
     with open(out / SESSIONS, "a", encoding="utf-8") as log:  # not in study.yaml, which other studies have hashed
         log.write(datetime.now(UTC).isoformat(timespec="seconds") + "\n")
 
@@ -829,10 +852,25 @@ def machine() -> dict:
     return {"cpu": model or platform.processor() or "unknown", "cores": os.cpu_count(), "architecture": platform.machine()}
 
 
+def machines(kept: dict) -> list[dict]:
+    """Every machine that a study ran on, from its libraries.json. A study that never moved has only `machine`."""
+    return kept.get("machines") or [m for m in [kept.get("machine")] if m]
+
+
+def packages() -> dict[str, str]:
+    """Name as pip compares it -> version, or every version if there are several, whatever the order they are found in. What an
+    interrupted installation left without a name cannot be imported and is left out."""
+    found = {}
+    for d in distributions():
+        if d.metadata and (name := d.metadata["Name"]):
+            found.setdefault(re.sub(r"[-_.]+", "-", name).lower(), set()).add(str(d.version))
+    return {name: ", ".join(sorted(found[name])) for name in sorted(found)}
+
+
 def installed() -> dict:
     """The versions of Python and of every library that is installed here, and the machine. Another machine is no reason to
     refuse (`refuse_other_libraries`); tools/engineer_table.py says so beside the seconds."""
-    return {"machine": machine(), "python": platform.python_version(), "packages": {d.metadata["Name"].lower(): d.version for d in sorted(distributions(), key=lambda d: d.metadata["Name"].lower())}}
+    return {"machine": machine(), "python": platform.python_version(), "packages": packages()}
 
 
 def refuse_other_libraries(out: Path) -> None:
@@ -871,9 +909,14 @@ def refuse_incomplete(out: Path, problem: str) -> None:
 
 
 def finish(out: Path, kind: str, year: int) -> None:
-    write(out / SEAL, json.dumps(digests(out), indent=1))
-    if locked(year):
-        note(out, kind, year, "finished", **finished_line(out))
+    seal = json.dumps(digests(out), indent=1)
+    if not locked(year):
+        return write(out / SEAL, seal)
+    with the_ledger() as (lines, add):
+        if any(r["event"] == "finished" for r in since_begun(lines, out, kind, year)):
+            raise SystemExit(f"The {kind} of {year} in {out} was finished before, and that is what counts: put its seal back. Nothing was sealed")
+        write(out / SEAL, seal)
+        add(event="finished", study=kind, year=year, folder=str(out), **finished_line(out))
 
 
 def broken_seal(folder: Path) -> str:
@@ -925,6 +968,32 @@ def note(out: Path, kind: str, year: int, event: str, **more) -> None:
             add(event=event, study=kind, year=year, folder=str(out), **more)
 
 
+@contextlib.contextmanager
+def held(out: Path):
+    """The folder of a study belongs to one session from its start to its end. The lock is on the folder itself, so it leaves
+    no file, and the system takes it back from a process that dies."""
+    new = not out.exists()
+    out.mkdir(parents=True, exist_ok=True)
+    folder = os.open(out, os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(folder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit(f"Another session works in {out}: wait until it has stopped. Nothing was run") from None
+        yield
+    finally:
+        if new and not any(out.iterdir()):  # refused
+            out.rmdir()
+        os.close(folder)
+
+
+def since_begun(lines: list[dict], out: Path, kind: str, year: int) -> list[dict]:
+    """The lines about this folder from its last beginning on."""
+    mine = [r for r in lines if (r["study"], r["year"], r["folder"]) == (kind, year, str(out))]
+    begun = max((i for i, r in enumerate(mine) if r["event"] == "start" and not r["going_on"]), default=None)
+    return [] if begun is None else mine[begun:]
+
+
 def note_once(out: Path, kind: str, year: int, **what) -> None:
     """Progress that an earlier session made and had no time to note."""
     if locked(year) and not any(r["folder"] == str(out) and what.items() <= r.items() for r in ledger_lines()):
@@ -966,14 +1035,15 @@ def start(out: Path, what: dict, kind: str, year: int, plan: dict, reason: str |
     with the_ledger() as (lines, add):
         mine = [r for r in lines if (r["study"], r["year"]) == (kind, year)]
         before = [r["folder"] for r in mine if r["event"] == "start"]
-        begun = max((i for i, r in enumerate(mine) if r["event"] == "start" and r["folder"] == str(out) and not r["going_on"]), default=None)
-        here = [] if begun is None else [r for r in mine[begun:] if r["folder"] == str(out)]
+        here = since_begun(lines, out, kind, year)
         if sealed:
             if not any(r.get("seal_sha256") == seal_digest(out) for r in mine):
                 if not here:
                     raise SystemExit(f"{out} is finished, but the ledger has no start of it: it was not made as a study of {year}")
                 if any(r["event"] == "finished" for r in here):
                     raise SystemExit(f"{out} was finished before with another seal: put it back as it was. Nothing was registered")
+                if problem := lost_parts(out, here):
+                    raise SystemExit(f"{out} is sealed, but not with all that was made in it ({problem}): put that back. Nothing was registered")
                 add(event="finished", study=kind, year=year, folder=str(out), **finished_line(out))  # stopped between the seal and this line
             return True
         going_on = bool(here) and (out / "study.yaml").exists()
@@ -998,10 +1068,11 @@ def main():
     commit, cfg, rules, out = check_commit(plan, args.year), read(study.CONFIG), read(THRESHOLDS), args.output.resolve()
     identity = {"commit": commit, **study.data_version()}
     s = resolve(args.year, plan, cfg, rules, identity)
-    if start(out, plain({**identity, "values": s}), KIND, args.year, plan, args.reason, lambda: incomplete_tables(out, s)):
-        print(f"The {KIND} in {out} is finished. Nothing was run. Its results:")
-    else:
-        run_study(out, s)
+    with held(out):
+        if start(out, plain({**identity, "values": s}), KIND, args.year, plan, args.reason, lambda: incomplete_tables(out, s)):
+            print(f"The {KIND} in {out} is finished. Nothing was run. Its results:")
+        else:
+            run_study(out, s)
     for name in ("comparisons", "recommendation"):
         print(pd.read_csv(out / f"{name}.csv").to_string(index=False))
 

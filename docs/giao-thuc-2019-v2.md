@@ -202,6 +202,10 @@ Một tiêu chí "đạt" bị trượt trong diễn tập 2018 thì sửa code 
     - **Làm lại hai đêm thay vì một:** đêm sau ngày có lỗi đầu tiên, trước lần huấn luyện lại đầu tiên trong năm, và đêm cuối năm, sau mọi lần huấn luyện lại. Tiêu chí "Tái lập được" chỉ đạt khi cả hai đêm cho cùng con số.
     - **Đếm cả lần chạy lại sau khi xác nhận.** Khi lỗi làm một ngày thật trông bất thường, hệ thống dừng, người trực xác nhận rồi chạy lại. Trước đây chỉ lần xác nhận được đếm. Nay lần chạy lại có cột riêng và nằm trong số thao tác do lỗi gây ra. Trên 2018 không có lần xác nhận nào như vậy, nên các số cũ không đổi.
     - **Ghi máy đã đo thời gian:** tên bộ xử lý, số nhân và kiến trúc, cạnh phiên bản thư viện; không ghi tên máy hay tên người dùng. Chạy tiếp trên máy khác không bị từ chối, nhưng bảng thời gian nói rõ nếu hai nghiên cứu được đo trên hai máy khác nhau.
+58. **Ba ngày lỗi phụ (1, 8 và 22) chỉ chạy A, B và C.** Ngày chính 15 vẫn chạy đủ năm chính sách, và thay đổi 41 giữ nguyên ở mọi điểm khác.
+    - **Lý do:** ba ngày phụ chỉ kiểm tra một điều: kết luận về B và C so với A có phụ thuộc vào ngày trong tháng hay không. S1 và S2 dùng để giải thích phần nào tạo ra khác biệt, và phần giải thích đó chỉ lấy từ ngày 15 (thay đổi 56). Bỏ hai chính sách này ở ngày phụ thì không mất kết luận nào, chỉ bớt thời gian chạy. Điều chưa biết: S1 và S2 có phụ thuộc vào ngày trong tháng hay không; báo cáo không được nói gì về điều đó.
+    - **Chạy cùng lúc:** các chính sách của một ngày có thể chạy song song, và ba ngày phụ có thể chạy song song với nhau sau khi ngày 15 đã xong. Cách chạy chỉ đổi thời gian chờ, không đổi kết quả: mỗi chính sách và mỗi ngày có tệp riêng, còn sổ ghi chung chỉ cho một nơi ghi tại một thời điểm.
+    - **Thời gian máy của A** được đo trước khi các chính sách khác của cùng nghiên cứu bắt đầu. Báo cáo chỉ dùng số đo của ngày 15; số đo của ngày phụ có thể bị các ngày khác đang chạy làm chậm, nên không dùng.
 
 **Sau một lượt rà soát độc lập bảng cho kỹ sư, trước khi có kết quả lỗi nào của năm chính sách và trước khi chạy năm 2019.**
 
