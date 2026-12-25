@@ -94,14 +94,22 @@ variable "grafana_password_parameter" {
 }
 
 variable "backup_days" {
-  description = "Số ngày giữ một bản sao lưu trên S3"
+  description = "Số ngày giữ một bản sao lưu trên S3, tính từ lúc tạo. Hết hạn thì xóa KỂ CẢ bản cuối cùng; giữ lâu hơn: README, mục 8"
   type        = number
-  default     = 30
+  default     = 90
+  validation {
+    condition     = var.backup_days >= 90
+    error_message = "Phải giữ ít nhất 90 ngày để còn bản sao lưu sau buổi báo cáo."
+  }
 }
 
 variable "alert_email" {
   description = "Nơi nhận cảnh báo vận hành và chi phí. Đặt trong terraform.tfvars (git bỏ qua)"
   type        = string
+  validation {
+    condition     = can(regex("^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$", var.alert_email))
+    error_message = "Cần một địa chỉ email thật để nhận cảnh báo."
+  }
 }
 
 variable "budget_usd" {

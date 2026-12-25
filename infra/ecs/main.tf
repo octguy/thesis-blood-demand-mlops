@@ -43,7 +43,9 @@ data "aws_ecr_image" "grafana" {
   image_digest    = var.grafana_digest
 }
 
-# --- Mạng: VPC riêng, một subnet công khai, chỉ có chiều đi ra. Không đụng VPC mặc định. ---------------------------
+# --- Mạng: VPC riêng, một subnet công khai, không nhận kết nối vào. Không đụng VPC mặc định. -----------------------
+# IP công khai và internet gateway là đường RA duy nhất của máy: SSM, ECS, ECR, S3... Bỏ chúng mà không thay bằng NAT hay đủ
+# VPC endpoint thì máy không vào được cluster và SSM cũng không mở được (README, mục Mạng).
 
 # Không phải zone nào cũng có loại máy này.
 data "aws_ec2_instance_type_offerings" "zones" {
@@ -106,7 +108,7 @@ resource "aws_s3_bucket" "files" {
   bucket = local.bucket
 }
 
-# Ghi đè hay xóa nhầm một bản sao lưu vẫn lấy lại được trong 30 ngày.
+# Ghi đè hay xóa nhầm một bản sao lưu vẫn lấy lại được trong 30 ngày. Hết `backup_days` thì xóa cả bản cuối cùng: README, mục 8.
 resource "aws_s3_bucket_versioning" "files" {
   bucket = aws_s3_bucket.files.id
   versioning_configuration { status = "Enabled" }
@@ -207,7 +209,7 @@ resource "aws_instance" "host" {
   ami                         = data.aws_ssm_parameter.ecs_ami.insecure_value
   instance_type               = var.instance_type
   subnet_id                   = aws_subnet.public.id
-  associate_public_ip_address = true # chỉ để đi ra; rẻ hơn NAT gateway
+  associate_public_ip_address = true # chỉ để đi ra (security group không có luật vào); rẻ hơn NAT gateway
   vpc_security_group_ids      = [aws_security_group.host.id]
   iam_instance_profile        = aws_iam_instance_profile.host.name
   user_data = templatefile("${path.module}/user-data.sh", {

@@ -45,6 +45,7 @@ Kiểm tra tay, ghi lại người làm và giờ:
 - Ba người mở dashboard cùng lúc qua SSM bằng tài khoản người xem. API nhanh không có nghĩa là Streamlit nhanh.
 - **Người xem.** Dùng một tài khoản chỉ gắn policy `bloodcast-demo-viewer`. Phải mở được cổng 8501. Phải bị từ chối: `start-session` không kèm document; document `AWS-StartSSHSession`, `AWS-StartPortForwardingSession`, `AWS-StartPortForwardingSessionToRemoteHost`; document riêng với cổng 3300, 4200, 5000, 8000, 9090, 22; bỏ trống `portNumber`; `ssm send-command`.
 - **Email cảnh báo.** Đã bấm xác nhận SNS. `docker stop` container `dashboard`: có email trong 10 phút. `systemctl stop ecs` khi service đang chạy: có email "service-silent" trong 20 phút. Chạy lại: có email báo ổn định.
+- **Mạng.** `aws ec2 describe-security-groups --filters Name=group-name,Values=bloodcast-demo-host --query 'SecurityGroups[0].IpPermissions'` trả về `[]`. Từ mạng ngoài, `nc -vz -w 5 <IP công khai> <cổng>` với 22, 3300, 4200, 5000, 8000, 8501, 9090 đều không kết nối được, trong khi SSM vẫn mở được dashboard. Vòng `curl` ở README bước 3 không có dòng `000`.
 - **Quyền của máy.** Máy hiện trong cluster, có số đo `MemoryUtilization`, có nhật ký trên CloudWatch, SSM mở được. Trên máy, `aws ssm get-parameter` và `aws s3 rm` phải bị từ chối.
 - **Sao lưu tự động.** `backup-live` chạy xong khi web vẫn mở, lịch chạy tiếp; `restore-check` với tệp đó đạt.
 - **Mất điện giữa lúc sao lưu.** Chạy `backup-live`, khi có tệp `*.tar.part` thì `aws ec2 stop-instances --force`. Bật lại: lịch vẫn dừng, có email "bị ngắt", không có tệp mới trên S3, `backup-live` không bật lịch, `schedule --resume` chạy tiếp được. Làm lại một lần nữa khi đã `schedule --pause` từ trước: lịch phải vẫn dừng và **không** có email "bị ngắt".
@@ -99,7 +100,7 @@ aws ecs describe-tasks --cluster bloodcast-demo --tasks $(aws ecs list-tasks --c
 aws logs describe-log-streams --log-group-name /ecs/bloodcast-demo > logs.json
 ```
 
-Lấy `task.json` ngay sau bước A, vì bước D và E thay task. Chép `$E` lên `s3://<BUCKET>/backups/evidence/` (tự xóa sau 30 ngày) rồi tải về cùng thư mục:
+Lấy `task.json` ngay sau bước A, vì bước D và E thay task. Chép `$E` lên `s3://<BUCKET>/backups/evidence/` (tự xóa sau 90 ngày) rồi tải về cùng thư mục:
 
 ```bash
 python3 infra/ecs/verify.py judge <THƯ_MỤC> --app-digest sha256:...

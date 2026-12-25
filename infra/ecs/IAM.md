@@ -82,7 +82,7 @@ Còn cần quyền tạo, đọc, sửa, xóa các tài nguyên trong [README](R
 ## Quyền rộng còn lại
 
 - **`*` của Session Manager trên máy:** thu hẹp sai thì mất đường vào máy duy nhất, nên giữ theo tài liệu AWS và chỉ siết sau khi đã thử thật.
-- **Ai có root trên máy thì đọc được mật khẩu Grafana** (nếu bật) qua `docker inspect`, và ghi đè được bản sao lưu. Bucket giữ phiên bản cũ 30 ngày.
+- **Ai có root trên máy thì đọc được mật khẩu Grafana** (nếu bật) qua `docker inspect`, và ghi đè được bản sao lưu. Bucket giữ phiên bản bị ghi đè thêm 30 ngày.
 - **Máy vẫn đăng ký được tên giả vào cluster này**, vì đó là việc ECS agent cần làm.
 
 ## Đã kiểm tra bằng gì

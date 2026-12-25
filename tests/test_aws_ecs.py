@@ -37,7 +37,8 @@ def _evaluate(folder, expression, variables):
     subprocess.run(init, cwd=folder, env=env, capture_output=True, check=True)
     done = subprocess.run(["terraform", "console", "-var-file=test.tfvars.json"], cwd=folder, env=env, capture_output=True, text=True, check=False,
                           input=f"base64encode(jsonencode({expression}))\n")  # base64: the console escapes ${ in strings
-    assert done.returncode == 0, done.stderr
+    # The console reports a refused variable on stdout and still exits with 0.
+    assert done.returncode == 0 and done.stdout.isascii(), done.stdout + done.stderr
     return json.loads(base64.b64decode(done.stdout.strip().strip('"')))
 
 
@@ -217,6 +218,31 @@ def test_the_service_never_runs_two_writers_and_takes_no_inbound_traffic():
     assert re.search(r"http_put_response_hop_limit\s*=\s*1\b", main) and re.search(r'http_tokens\s*=\s*"required"', main)
     # The registry and the default VPC exist outside this configuration: read only, never created, changed or deleted.
     assert not re.search(r'resource\s+"aws_(ecr_|default_|ssm_parameter|secretsmanager)', main)
+
+
+def test_the_machine_can_reach_out_although_nothing_can_reach_in():
+    """SSM is the only way in and needs a way out. Without a public address there would have to be a NAT gateway or endpoints."""
+    main = (ECS / "main.tf").read_text(encoding="utf-8")
+    assert re.search(r"associate_public_ip_address\s*=\s*true\b", main) and "aws_vpc_endpoint" not in main
+    assert re.search(r'cidr_block\s*=\s*"0\.0\.0\.0/0"\s*\n\s*gateway_id\s*=\s*aws_internet_gateway\.main\.id', main)
+    egress = re.search(r"egress \{(.*?)\n  \}", main, re.DOTALL).group(1)
+    assert main.count("egress {") == 1 and re.search(r"from_port\s*=\s*443\b", egress) and re.search(r"to_port\s*=\s*443\b", egress)
+    # The boot script needs the network at once, so the route must exist before the machine.
+    machine = main[main.index('resource "aws_instance" "host"'):]
+    assert "aws_route_table_association.public" in machine[:machine.index("\n}")]
+
+
+@pytest.mark.parametrize("name, value, accepted", [
+    ("backup_days", 90, True), ("backup_days", 30, False), ("alert_email", "someone@example.invalid", True), ("alert_email", "", False)])
+def test_short_retention_and_a_missing_address_are_refused(tmp_path, name, value, accepted):
+    shutil.copy(ECS / "variables.tf", tmp_path)
+    values = {"release": SHA, "app_digest": "sha256:" + "a" * 64, "alert_email": "a@example.invalid", name: value}
+    if accepted:
+        assert _evaluate(tmp_path, f"var.{name}", values) == value
+        assert _evaluate(tmp_path, "var.backup_days", values) >= 90  # the default too
+    else:
+        with pytest.raises(AssertionError, match="90 ngày|email"):
+            _evaluate(tmp_path, f"var.{name}", values)
 
 
 def test_the_boot_script_renders_to_valid_bash(tmp_path):
