@@ -172,3 +172,24 @@ def test_the_old_version_is_held_against_the_new_one_until_the_next_refit():
     assert pd.isna(table.loc[1, ["gain_low", "gain_high", "verdict"]]).all()  # fewer than 28 days: numbers only
     empty = usage.old_and_new({"A": []}, {}, {}, S, [])
     assert empty.empty and {"policy", "refit_on", "model"} <= set(empty)
+
+
+def test_only_whole_forecasts_of_the_same_days_can_be_the_same():
+    """One day without a number hid every other difference; the largest number of the year set the rounding of all."""
+    f = shown(100, y=pd.Series(100.0, DAYS))[Q]
+    other = f.copy()
+    other.loc[DAYS[3], 0.5] = 90.0
+    for lost in (np.nan, np.inf):
+        for a, b in ((f, other), (other, f)):
+            a, b = a.copy(), b.copy()
+            a.loc[DAYS[0], 0.1] = lost
+            with pytest.raises(ValueError, match="without a number"):
+                usage.same_forecast(a, b)
+    for wrong in (f.iloc[1:], f.iloc[::-1], f[Q[:2]], f.shift(freq="D")):
+        with pytest.raises(ValueError, match="Not the same days and quantiles"):
+            usage.same_forecast(f, wrong)
+    small, large = f.copy(), f.copy()
+    for x in (small, large):
+        x.loc[DAYS[0]] = 1e9
+    small.loc[DAYS[1], 0.1], large.loc[DAYS[1], 0.1] = 1e-4, 2e-4
+    assert not usage.same_forecast(small, large) and usage.same_forecast(small, small.copy())
