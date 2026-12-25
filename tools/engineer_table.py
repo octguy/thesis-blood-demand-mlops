@@ -382,7 +382,8 @@ def machine(f: Studies, name: str) -> tuple[float, str]:
 def other_machines(f: Studies) -> str:
     """The seconds of A come from the fault study and those of the others from the policy study, and each may have moved."""
     kept = [nightly.machines(json.loads(path.read_text(encoding="utf-8"))) for folder in (f.policy, f.fault) if (path := folder / nightly.LIBRARIES).is_file()]
-    seen = [m for i, m in enumerate(every := [m for ms in kept for m in ms]) if m not in every[:i]]
+    every = [m for ms in kept for m in ms]
+    seen = [m for i, m in enumerate(every) if m not in every[:i]]
     if len(kept) < 2 or not all(kept) or len(seen) < 2:
         return ""
     return f"hai nghiên cứu được đo trên {len(seen)} máy khác nhau: " + " và ".join(f"{m['cpu']}, {m['cores']} nhân, {m['architecture']}" for m in seen)
