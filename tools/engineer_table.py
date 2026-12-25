@@ -32,7 +32,7 @@ What row 8 counts, in two numbers that are never added up (docs/giao-thuc-2019-v
 What row 9 counts: for A script_time.csv `setup_seconds` (its one training) + `night_seconds`. For B and C metrics.csv
 `evening_seconds` + `first_fit_seconds` + `warm_up_seconds`. Evenings hold the refits of the year, so `fit_seconds_in_the_year` is
 not added (protocol, change 38), nor `night_seconds`, which are the same nights again. If a night or an attempt has no time, the sum is a
-lower bound and the row has no verdict.
+lower bound. Then the only possible verdict is that B or C costs more, if its known part alone is above the whole time of A.
 """
 
 from __future__ import annotations
@@ -260,7 +260,7 @@ def row_4(row: str):
 
 
 def row_5(f: Studies, name: str, _) -> dict:
-    return {"against": f.a, "conclusion": of_change_33(f, name, faults.OUTAGE)}
+    return row_3(f, name, faults.OUTAGE)  # an outage leaves days without a forecast: here above all they must not be hidden in a sum
 
 
 def refits_beside(f: Studies) -> str:
@@ -370,7 +370,9 @@ def other_machines(f: Studies) -> str:
 def row_9(f: Studies, name: str, _) -> dict:
     (mine, gap), (theirs, gap_of_a) = machine(f, name), machine(f, f.a)
     if gap or gap_of_a:
-        judged = {"conclusion": NOT_ENOUGH, "note": said([f"{n}: {x}, nên số giây là mức thấp nhất" if x else "" for n, x in ((name, gap), (f.a, gap_of_a))])}
+        # What has no time only adds seconds: a policy whose known part is already more than all of A costs more, whatever is missing.
+        surely = not gap_of_a and beyond_rounding(mine - theirs, mine, theirs)
+        judged = {"conclusion": DEARER if surely else NOT_ENOUGH, "note": said([f"{n}: {x}, nên số giây là mức thấp nhất" if x else "" for n, x in ((name, gap), (f.a, gap_of_a))])}
     else:
         judged = {"conclusion": by_count([mine], [theirs]), "gain": theirs - mine, "note": ""}
     return {"against": f.a, **judged, "note": said([judged["note"], other_machines(f)])}
@@ -382,11 +384,8 @@ def shown(f: Studies, row: int, name: str, fault: str | None) -> dict:
         return of_metrics(f, name, pinball="pinball", MAE="mae") | (of_metrics(f, name, **{"số lần huấn luyện lại": "fits_in_the_year"}) if row == 6 and name != f.c else {})
     if row == 2:
         return {"độ phủ (%)": 100 * of_metrics(f, name, x="coverage_80")["x"], **of_metrics(f, name, pinball="pinball", **{"độ rộng (túi)": "mean_width"})}
-    if row == 5:
-        t = f.one("verdicts", f.fault, policy=f.b if name == f.a else name, fault=fault)
-        return dict(zip(("số lần đưa vào", "khôi phục", "dự báo sai hoặc thiếu", "tổng độ lệch (túi)"), numbers(t, *(f"{n}_of_{f.a}" if name == f.a else n for n in faults.NUMBERS))))
-    if row in PER_FAULT:
-        found = harm_of(f, name, fault) if row == 3 else answered(f, f.b if name == f.a else name, fault, next(iter(SITUATIONS[row])))[2 if name == f.a else 1]
+    if row in (5, *PER_FAULT):
+        found = harm_of(f, name, faults.OUTAGE if row == 5 else fault) if row in (3, 5) else answered(f, f.b if name == f.a else name, fault, next(iter(SITUATIONS[row])))[2 if name == f.a else 1]
         return dict(zip(("số lần đưa vào", *HARMS.values()), found))
     if row == 7:
         return of_metrics(f, name, **{"cảnh báo": "alerts", "so mô hình": "comparisons", "đề xuất": "proposals", "đổi": "switches", "từ chối": "rejections"})

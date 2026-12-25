@@ -113,11 +113,11 @@ Bảng so B với A và C với A. A là cách làm đơn giản: huấn luyện
 | 3. Dữ liệu sai | `summary.csv`, **năm loại lỗi, mỗi loại một hàng**; bốn số riêng: số lần khôi phục, số dự báo sai, số dự báo thiếu, tổng độ lệch | tốt hơn khi số lần khôi phục không giảm, ba số còn lại không tăng, và ít nhất một số tốt lên; ngược lại hoàn toàn là kém hơn; có tốt có kém là mỗi chỉ số một hướng. Lỗi không đưa vào được lần nào, hoặc thay đổi 33 không có kết luận (`verdicts.csv`): chưa đủ bằng chứng |
 | 4a. Dữ liệu sai, khi người của B và C trả lời muộn | `controls.csv`, năm loại, bốn số như hàng 3 | quy tắc của hàng 3, với kịch bản có người xử lý vào **sáng thứ Hai kế tiếp**, tức cùng lịch với người của A. Kịch bản sáng hôm sau đứng cạnh, không quyết định |
 | 4b. Dữ liệu sai, khi người của A kiểm tra mỗi tối | `controls.csv`, năm loại, bốn số như hàng 3 | quy tắc của hàng 3, với kịch bản kiểm tra mỗi tối của thay đổi 44 |
-| 5. Hệ thống ngừng giữa đêm | `verdicts.csv`, hàng sự cố | thay đổi 33 |
+| 5. Hệ thống ngừng giữa đêm | `summary.csv`, hàng sự cố, bốn số như hàng 3 | quy tắc của hàng 3 |
 | 6. Huấn luyện lại, B so với S2 | pinball; S2 là B bỏ phần huấn luyện lại | mục 3. `refits.csv` đứng cạnh, không quyết định. Ô của C ghi "dùng chung bằng chứng của B" |
 | 7. Cảnh báo và đổi mô hình, C so với B | pinball; số lần cảnh báo và số lần đổi | mục 3. Không lần đổi nào thì so thẳng dự báo của hai chính sách; trùng nhau thì ghi "không khác" và thêm: năm này không cho biết giá trị của phần này. Ô của B là "–", vì B không có phần này |
 | 8. Công của người | số thao tác trong năm, **hai số không cộng vào nhau** (thay đổi 18): khi dữ liệu đúng (kiểm tra định kỳ, xác nhận, chạy lại), và riêng phần do 60 lỗi gây ra | không số nào nhiều hơn và ít nhất một số ít hơn: tốt hơn; ngược lại: tốn hơn; bằng nhau cả hai: không khác; một ít hơn, một nhiều hơn: mỗi chỉ số một hướng. Hai chính sách phải nhận cùng số lần đưa vào ở từng loại lỗi, và loại nào cũng có ít nhất một lần; nếu không: chưa đủ bằng chứng. Số lỗi không ai nhận ra đứng cạnh, vì lỗi bị bỏ qua thì không tốn thao tác nào |
-| 9. Thời gian máy | giây cho cả năm, gồm huấn luyện; A lấy từ `script_time.csv`, B và C từ `metrics.csv` | ít hơn hay nhiều hơn. Thiếu thời gian của đêm hay lượt chạy nào thì chưa đủ bằng chứng; số giây ghi là "ít nhất", kèm số đêm và số lượt không có thời gian |
+| 9. Thời gian máy | giây cho cả năm, gồm huấn luyện; A lấy từ `script_time.csv`, B và C từ `metrics.csv` | ít hơn hay nhiều hơn. Thiếu thời gian của đêm hay lượt chạy nào thì số giây ghi là "ít nhất", kèm số đêm và số lượt không có thời gian. Khi đó chỉ được ghi "tốn hơn", nếu riêng phần đo được đã nhiều hơn toàn bộ thời gian của A; ngoài ra là chưa đủ bằng chứng |
 
 **Phần nào tạo ra khác biệt:** cạnh hàng 2 và 3 ghi thêm phép so từng bậc, S2 so với S1 cho chỉnh khoảng và S1 so với A cho kiểm tra dữ liệu, cùng quy tắc. Vì vậy lần chạy 2019 gồm năm chính sách: A, S1, S2, B, C. Một bảng nhỏ thứ hai ghi kết luận của cả S1, S2, B và C so với A cho mọi hàng, để thấy mỗi khía cạnh bắt đầu tốt lên hay kém đi từ bậc nào. Nếu vòng rà soát phương pháp khuyên dùng S1 hoặc S2 thì bậc đó cũng có câu tổng kết riêng.
 
@@ -143,7 +143,8 @@ Mỗi hàng ghi số của A, B và C, chênh lệch và khoảng tin cậy nế
 - *Hàng 3, 4a và 4b: thiếu dự báo cũng là thiệt hại.* Thay đổi 33 cộng dự báo sai với dự báo thiếu thành một số. Trong một lần thử 2018, B thiếu 46 dự báo còn A có 46 dự báo sai: tổng bằng nhau, và B được ghi "tốt hơn". Nay bốn số được so riêng. **Sửa đổi này làm bảng ít có lợi cho MLOps hơn:** một kết luận "tốt hơn" chỉ có thể giữ nguyên hoặc thành "mỗi chỉ số một hướng", và không kết luận nào khác trở thành "tốt hơn". Kết luận theo thay đổi 33 trong các tệp của nghiên cứu lỗi giữ nguyên.
 - *Hàng 8* dùng cùng cách so: một số bằng nhau thì không phải là một hướng khác. Hai chính sách phải nhận cùng số lỗi ở từng loại. Sửa đổi này có thể lợi hoặc hại cho MLOps như nhau; kết luận 2018 không đổi.
 - *Hàng 2 và 7:* dự báo trùng nhau được xét trước tiên, bằng chính các dự báo.
-- *Hàng 9:* thiếu thời gian thì không kết luận. Trước đây vẫn ghi "tốn hơn" nếu phần đo được đã nhiều hơn A.
+- *Hàng 5* dùng quy tắc của hàng 3, vì sự cố làm thiếu dự báo. Kết luận 2018 không đổi: không khác.
+- *Hàng 9:* thiếu thời gian thì chỉ còn kết luận được "tốn hơn", khi phần đo được đã nhiều hơn toàn bộ của A. Các giây còn thiếu chỉ có thể làm con số lớn thêm, nên không kết luận sẽ là giấu một chi phí của MLOps.
 - *Hàng 6 và 7* nêu cặp được so, để không bị đọc thành "C so với A".
 - *Thiếu số thì không kết luận:* ô trống không bao giờ đứng cạnh một kết luận có hướng. Thiếu kịch bản sáng hôm sau thì hàng 4a vẫn giữ kết luận của sáng thứ Hai.
 

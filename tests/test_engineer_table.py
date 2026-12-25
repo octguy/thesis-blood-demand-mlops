@@ -49,7 +49,7 @@ class World:
         self.controls = pd.DataFrame([{"policy": n, "fault": f, "check": c, "check_of_A": a, **{k + x: v for k, v in {"injected": 2, **HARM}.items() for x in ("", "_of_A")}, "verdict": faults.SAME}
                                       for n in others for f in faults.FAULTS for _, c, a in faults.SITUATIONS]).set_index(["policy", "fault", "check", "check_of_A"])
         routine = faults.routine_checks(self.s, "weekly")
-        self.summary = pd.DataFrame([{"policy": n, "check": WHO[n], "fault": f, "injected": 2, "detected": 2, **HARM, **FEW, "manual_actions": 2, "routine_checks_in_the_year": routine if n == "A" else 0} for n in names for f in faults.FAULTS]).set_index(["policy", "fault"])
+        self.summary = pd.DataFrame([{"policy": n, "check": WHO[n], "fault": f, "injected": 2, "detected": 2, **HARM, **FEW, "manual_actions": 2, "routine_checks_in_the_year": routine if n == "A" else 0} for n in names for f in (*faults.FAULTS, faults.OUTAGE)]).set_index(["policy", "fault"])
         self.refits = pd.DataFrame([{"policy": "B", "verdict": usage.WORSE}, {"policy": "B", "verdict": None}])
         self.restored = pd.DataFrame([{"policy": n, "night": night, "problem": None, "largest_difference": 0.0} for n in names for night in NIGHTS]).set_index(["policy", "night"])
         self.machines = {}
@@ -206,9 +206,9 @@ def test_the_part_alone_stands_beside_rows_2_and_3(tmp_path):
 
 # --- 3, 4 and 5: faults -------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("verdict, wanted", [(faults.LESS, tool.BETTER), (faults.MORE, tool.WORSE), (faults.MIXED, tool.MIXED), (faults.SAME, tool.SAME), (faults.NOT_ENOUGH, tool.NOT_ENOUGH), (None, tool.NOT_ENOUGH)])
-def test_the_outage_has_the_verdict_of_change_33(world, verdict, wanted):
+def test_the_outage_follows_the_numbers_and_needs_a_verdict_of_change_33(world, verdict, wanted):
     world.verdicts.loc[[("B", faults.OUTAGE)], "verdict"] = verdict
-    assert world.said(5)["conclusion"] == wanted and world.said(5, "C")["conclusion"] == tool.SAME
+    assert world.said(5)["conclusion"] == (tool.NOT_ENOUGH if wanted == tool.NOT_ENOUGH else tool.SAME) and world.said(5, "C")["conclusion"] == tool.SAME
 
 
 DOMINANCE = [
@@ -218,15 +218,16 @@ DOMINANCE = [
 
 
 @pytest.mark.parametrize("numbers, wanted", DOMINANCE)
-@pytest.mark.parametrize("row", [3, *tool.SITUATIONS])
+@pytest.mark.parametrize("row", [3, 5, *tool.SITUATIONS])
 def test_a_missing_forecast_is_a_harm_too(world, row, numbers, wanted):
-    if row == 3:
-        world.harm("B", faults.MISSING, **numbers)
+    if row in (3, 5):
+        world.harm("B", faults.MISSING if row == 3 else faults.OUTAGE, **numbers)
     else:
         for k, v in numbers.items():
             world.controls.loc[("B", faults.MISSING, *next(iter(tool.SITUATIONS[row]))), k] = v
-    r = world.said(row, fault="thiếu ngày")
-    assert r["conclusion"] == wanted and world.said(row, "C", "thiếu ngày")["conclusion"] == tool.SAME
+    kind = None if row == 5 else "thiếu ngày"
+    r = world.said(row, fault=kind)
+    assert r["conclusion"] == wanted and world.said(row, "C", kind)["conclusion"] == tool.SAME
     names = {"recovered": "khôi phục", "wrong_days": "dự báo sai", "missing_days": "dự báo thiếu", "total_deviation": "tổng độ lệch (túi)"}
     assert json.loads(r["B"]) == {"số lần đưa vào": 2, **{names[k]: v for k, v in {**HARM, **numbers}.items()}} and json.loads(r["A"]) == {"số lần đưa vào": 2, **{names[k]: v for k, v in HARM.items()}}
 
@@ -349,20 +350,21 @@ def test_the_time_of_the_machine(world):
     world.metrics.loc["B", "evening_seconds"] = 80.0
     assert world.said(9)["conclusion"] == tool.BETTER and world.said(9)["gain"] == 10
     world.metrics.loc["B", "attempts_without_a_time"] = 1  # some seconds are not known
-    for seconds in (80.0, 200.0):  # no verdict, also where the known part alone is more than A takes
+    for seconds, wanted in ((80.0, tool.NOT_ENOUGH), (200.0, tool.DEARER)):  # the known part alone is more than A takes: more seconds cannot change that
         world.metrics.loc["B", "evening_seconds"] = seconds
         r = world.said(9)
-        assert r["conclusion"] == tool.NOT_ENOUGH and pd.isna(r["gain"]) and "mức thấp nhất" in r["note"]
+        assert r["conclusion"] == wanted and pd.isna(r["gain"]) and "mức thấp nhất" in r["note"]
         assert json.loads(r["B"]) == {"giây, ít nhất (0 đêm và 1 lượt chạy không có thời gian)": seconds + 10}
     here, there = ({"cpu": cpu, "cores": 4, "architecture": "x"} for cpu in ("one", "other"))
     for machines, named in (({"policy": here}, False), ({"policy": here, "fault": here}, False), ({"policy": here, "fault": there}, True)):
         world.machines = machines
         assert ("one, 4 nhân, x và other, 4 nhân, x" in world.said(9)["note"]) == named
     world.metrics.loc["B", ["evenings_timed", "attempts_without_a_time"]] = [57, 0]
-    assert world.said(9)["conclusion"] == tool.NOT_ENOUGH and json.loads(world.said(9)["B"]) == {"giây, ít nhất (3 đêm và 0 lượt chạy không có thời gian)": 210}
+    assert world.said(9)["conclusion"] == tool.DEARER and json.loads(world.said(9)["B"]) == {"giây, ít nhất (3 đêm và 0 lượt chạy không có thời gian)": 210}
     assert world.said(9, "C")["conclusion"] == tool.SAME
     world.script["nights"] = 58
     assert world.said(9, "C")["conclusion"] == tool.NOT_ENOUGH and "A: 2 đêm" in world.said(9, "C")["note"]
+    assert world.said(9)["conclusion"] == tool.NOT_ENOUGH  # nothing is sure where the time of A itself is a lower bound
     script = world.script
     for rows in (0, 2):  # an empty table, or one too many
         world.script = pd.concat([script, script]).iloc[:rows]
@@ -370,7 +372,7 @@ def test_the_time_of_the_machine(world):
 
 
 # --- what is missing, and yes or no -------------------------------------------------------------------------------------
-@pytest.mark.parametrize("file, rows", [("metrics.csv", {7, 8, 9}), ("comparisons.csv", {1}), ("daily_scores.csv", {2, 7}), ("verdicts.csv", {3, 5, 8}), ("summary.csv", {3, 8}), ("script_time.csv", {9})])
+@pytest.mark.parametrize("file, rows", [("metrics.csv", {7, 8, 9}), ("comparisons.csv", {1}), ("daily_scores.csv", {2, 7}), ("verdicts.csv", {3, 5, 8}), ("summary.csv", {3, 5, 8}), ("script_time.csv", {9})])
 def test_a_missing_file_is_named_and_loses_no_row(world, file, rows):
     world.without = [file]
     t = world.table()
