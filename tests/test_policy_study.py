@@ -832,3 +832,15 @@ def test_every_machine_that_a_study_ran_on_is_kept(begun, monkeypatch):
         assert begun() is False
     kept = json.loads((begun.out / tool.LIBRARIES).read_text())
     assert kept["machine"] == here and tool.machines(kept) == [here, {**here, "cpu": "another"}] and tool.machines(json.loads(one)) == [here]
+
+
+def test_the_packages_do_not_depend_on_the_order_they_are_found_in(monkeypatch):
+    class Found:
+        def __init__(self, name, version):
+            self.metadata, self.version = {"Name": name}, version
+
+    found = [Found("Typing_Extensions", "2"), Found("numpy", "1.10"), Found("typing-extensions", "2"), Found("numpy", "1.9"), Found(None, "7")]
+    for order in (found, found[::-1]):
+        monkeypatch.setattr(tool, "distributions", lambda order=order: order)
+        assert tool.installed()["packages"] == {"numpy": "1.10, 1.9", "typing-extensions": "2"}
+        assert list(tool.installed()["packages"]) == ["numpy", "typing-extensions"]

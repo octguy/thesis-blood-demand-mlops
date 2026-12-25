@@ -39,6 +39,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import sqlite3
 import subprocess
 import sys
@@ -856,10 +857,20 @@ def machines(kept: dict) -> list[dict]:
     return kept.get("machines") or [m for m in [kept.get("machine")] if m]
 
 
+def packages() -> dict[str, str]:
+    """Name as pip compares it -> version, or every version if there are several, whatever the order they are found in. What an
+    interrupted installation left without a name cannot be imported and is left out."""
+    found = {}
+    for d in distributions():
+        if d.metadata and (name := d.metadata["Name"]):
+            found.setdefault(re.sub(r"[-_.]+", "-", name).lower(), set()).add(str(d.version))
+    return {name: ", ".join(sorted(found[name])) for name in sorted(found)}
+
+
 def installed() -> dict:
     """The versions of Python and of every library that is installed here, and the machine. Another machine is no reason to
     refuse (`refuse_other_libraries`); tools/engineer_table.py says so beside the seconds."""
-    return {"machine": machine(), "python": platform.python_version(), "packages": {d.metadata["Name"].lower(): d.version for d in sorted(distributions(), key=lambda d: d.metadata["Name"].lower())}}
+    return {"machine": machine(), "python": platform.python_version(), "packages": packages()}
 
 
 def refuse_other_libraries(out: Path) -> None:
