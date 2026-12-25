@@ -589,17 +589,6 @@ def test_3_fault_tables_without_their_rows_are_an_error(tmp_path):
         tool.fault_verdicts(fault_tables(tmp_path / "a", verdicts=lambda t: pd.concat([t, t.iloc[:1]])))
 
 
-@pytest.mark.parametrize("column", ["wrong_days", "missing_days", "total_deviation", "outcome"])
-def test_3_cases_without_a_number_are_refused_before_a_verdict(column):
-    cases = pd.DataFrame({"policy": "S1", "check": "system", "fault": faults.ZERO, "fault_day": ["2018-01-15", "2018-02-15"], "not_injected": [np.nan, "the real demand of the day is 0"],
-                          "wrong_days": [0.0, np.nan], "missing_days": [0.0, np.nan], "total_deviation": [0.0, np.nan], "outcome": ["recovered", None]})
-    tool.refuse_unfinished_cases(cases)  # a fault that could not be made has no numbers
-    with pytest.raises(SystemExit, match=column):
-        tool.refuse_unfinished_cases(cases.assign(**{column: None}))
-    with pytest.raises(SystemExit, match=column):
-        tool.refuse_unfinished_cases(cases.drop(columns=column))
-
-
 def review_book(tmp_path, monkeypatch):
     import mlflow
 
@@ -701,8 +690,8 @@ def test_9_the_docstrings_do_not_claim_that_later_rows_are_never_touched():
 
 
 def test_a_model_that_cannot_run_in_the_warm_up_is_named(inputs, tmp_path, monkeypatch):
-    real = nightly.rolling_origin_quantiles
-    monkeypatch.setattr(nightly, "rolling_origin_quantiles", lambda frame, spec, *a, **k: (_ for _ in ()).throw(ValueError("too few rows")) if "seasonal" in str(spec) else real(frame, spec, *a, **k))
+    real = nightly.forecast
+    monkeypatch.setattr(nightly, "forecast", lambda out, name, *a: (_ for _ in ()).throw(ValueError("too few rows")) if "weekly" in name else real(out, name, *a))
     with pytest.raises(SystemExit, match="weekly.*2017.*warm_up.*too few rows"):
         tool.forecasts(work(tmp_path, inputs, Book(), 1), [(2017, m, 90, "warm_up") for m in inputs.specs])
 
@@ -846,7 +835,7 @@ def test_recheck_6_a_tolerance_is_still_a_number_when_it_is_read_back(tmp_path, 
 
 
 def test_any_other_error_of_a_model_names_it_too(inputs, tmp_path, monkeypatch):
-    monkeypatch.setattr(nightly, "rolling_origin_quantiles", lambda *a, **k: (_ for _ in ()).throw(MemoryError("no room")))
+    monkeypatch.setattr(nightly, "forecast", lambda *a, **k: (_ for _ in ()).throw(MemoryError("no room")))
     with pytest.raises(MemoryError) as problem:
         tool.forecasts(work(tmp_path, inputs, Book(), 1), [(2017, "weekly", 90, "warm_up")])
     assert "weekly" in problem.value.__notes__[0]

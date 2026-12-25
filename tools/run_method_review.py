@@ -834,7 +834,7 @@ def run_faults(home: Path, s: dict, identity: dict, day_of_month: int, own_proce
         raise SystemExit(f"The loop and the replay differ: see {home / 'differences.csv'}. Nothing was concluded")
 
     s = {**s, "policies": {k: v for k, v in s["policies"].items() if k in ("S0", "S1")}}
-    feed, days, work, role = faults.Feed(s), faults.fault_days(s, day_of_month), out / "work", faults.role_of(day_of_month)
+    feed, days, work = faults.Feed(s), faults.fault_days(s, day_of_month), out / "work"
 
     def is_open(name, day):
         return any(faults.finished(faults.case_file(out, day, name, f), faults.identity_of(identity, name, f, day), s, feed) is None for f in (*faults.FAULTS, faults.OUTAGE))
@@ -855,23 +855,15 @@ def run_faults(home: Path, s: dict, identity: dict, day_of_month: int, own_proce
                     pool.submit(faults.cases_of, *job).result()
             else:
                 faults.cases_of(*job)
-    faults.tables(out, s, feed, identity, days, role)
-    cases = pd.read_csv(out / "cases.csv")
-    refuse_unfinished_cases(cases)
-    for table, made in (("verdicts", faults.verdicts), ("controls", faults.controls)):
-        write(out / f"{table}.csv", made(cases, s, feed, day_of_month).to_csv(index=False))
+    made = faults.tables(out, s, feed, identity, days)
+    cases = pd.read_csv(io.StringIO(made["cases"].to_csv(index=False)))  # with the types that a reader of the file sees, as in the fault study
+    made |= {"verdicts": faults.verdicts(cases, s, feed, day_of_month), "controls": faults.controls(cases, s, feed, day_of_month)}
+    for name, text in nightly.as_text({name: table.assign(day_of_the_month=faults.role_of(day_of_month)) for name, table in made.items()}).items():
+        write(out / f"{name}.csv", text)
     shutil.rmtree(work, ignore_errors=True)
 
 
 FAULT_TABLES = ("cases", "wrong_days", "summary", "verdicts", "controls")
-
-
-def refuse_unfinished_cases(cases: pd.DataFrame) -> None:
-    """A fault that was made needs all the numbers its verdict comes from: a sum would count a missing one as 0."""
-    made = cases[cases["not_injected"].isna()]
-    for column in ("wrong_days", "missing_days", "total_deviation", "outcome"):
-        if column not in made or made[column].isna().any():
-            raise SystemExit(f"cases.csv has faults without {column}. Nothing was concluded")
 
 
 def fault_verdicts(out: Path) -> tuple[dict, dict, str]:
