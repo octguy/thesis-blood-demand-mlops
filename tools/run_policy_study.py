@@ -890,9 +890,14 @@ def refuse_incomplete(out: Path, problem: str) -> None:
 
 
 def finish(out: Path, kind: str, year: int) -> None:
-    write(out / SEAL, json.dumps(digests(out), indent=1))
-    if locked(year):
-        note(out, kind, year, "finished", **finished_line(out))
+    seal = json.dumps(digests(out), indent=1)
+    if not locked(year):
+        return write(out / SEAL, seal)
+    with the_ledger() as (lines, add):
+        if any(r["event"] == "finished" for r in since_begun(lines, out, kind, year)):
+            raise SystemExit(f"The {kind} of {year} in {out} was finished before, and that is what counts: put its seal back. Nothing was sealed")
+        write(out / SEAL, seal)
+        add(event="finished", study=kind, year=year, folder=str(out), **finished_line(out))
 
 
 def broken_seal(folder: Path) -> str:
@@ -944,6 +949,32 @@ def note(out: Path, kind: str, year: int, event: str, **more) -> None:
             add(event=event, study=kind, year=year, folder=str(out), **more)
 
 
+@contextlib.contextmanager
+def held(out: Path):
+    """The folder of a study belongs to one session from its start to its end. The lock is on the folder itself, so it leaves
+    no file, and the system takes it back from a process that dies."""
+    new = not out.exists()
+    out.mkdir(parents=True, exist_ok=True)
+    folder = os.open(out, os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(folder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit(f"Another session works in {out}: wait until it has stopped. Nothing was run") from None
+        yield
+    finally:
+        if new and not any(out.iterdir()):  # refused
+            out.rmdir()
+        os.close(folder)
+
+
+def since_begun(lines: list[dict], out: Path, kind: str, year: int) -> list[dict]:
+    """The lines about this folder from its last beginning on."""
+    mine = [r for r in lines if (r["study"], r["year"], r["folder"]) == (kind, year, str(out))]
+    begun = max((i for i, r in enumerate(mine) if r["event"] == "start" and not r["going_on"]), default=None)
+    return [] if begun is None else mine[begun:]
+
+
 def note_once(out: Path, kind: str, year: int, **what) -> None:
     """Progress that an earlier session made and had no time to note."""
     if locked(year) and not any(r["folder"] == str(out) and what.items() <= r.items() for r in ledger_lines()):
@@ -985,14 +1016,15 @@ def start(out: Path, what: dict, kind: str, year: int, plan: dict, reason: str |
     with the_ledger() as (lines, add):
         mine = [r for r in lines if (r["study"], r["year"]) == (kind, year)]
         before = [r["folder"] for r in mine if r["event"] == "start"]
-        begun = max((i for i, r in enumerate(mine) if r["event"] == "start" and r["folder"] == str(out) and not r["going_on"]), default=None)
-        here = [] if begun is None else [r for r in mine[begun:] if r["folder"] == str(out)]
+        here = since_begun(lines, out, kind, year)
         if sealed:
             if not any(r.get("seal_sha256") == seal_digest(out) for r in mine):
                 if not here:
                     raise SystemExit(f"{out} is finished, but the ledger has no start of it: it was not made as a study of {year}")
                 if any(r["event"] == "finished" for r in here):
                     raise SystemExit(f"{out} was finished before with another seal: put it back as it was. Nothing was registered")
+                if problem := lost_parts(out, here):
+                    raise SystemExit(f"{out} is sealed, but not with all that was made in it ({problem}): put that back. Nothing was registered")
                 add(event="finished", study=kind, year=year, folder=str(out), **finished_line(out))  # stopped between the seal and this line
             return True
         going_on = bool(here) and (out / "study.yaml").exists()
@@ -1017,10 +1049,11 @@ def main():
     commit, cfg, rules, out = check_commit(plan, args.year), read(study.CONFIG), read(THRESHOLDS), args.output.resolve()
     identity = {"commit": commit, **study.data_version()}
     s = resolve(args.year, plan, cfg, rules, identity)
-    if start(out, plain({**identity, "values": s}), KIND, args.year, plan, args.reason, lambda: incomplete_tables(out, s)):
-        print(f"The {KIND} in {out} is finished. Nothing was run. Its results:")
-    else:
-        run_study(out, s)
+    with held(out):
+        if start(out, plain({**identity, "values": s}), KIND, args.year, plan, args.reason, lambda: incomplete_tables(out, s)):
+            print(f"The {KIND} in {out} is finished. Nothing was run. Its results:")
+        else:
+            run_study(out, s)
     for name in ("comparisons", "recommendation"):
         print(pd.read_csv(out / f"{name}.csv").to_string(index=False))
 

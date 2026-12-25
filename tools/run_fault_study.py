@@ -1695,14 +1695,15 @@ def main():
     nightly.refuse_incomplete(original, nightly.incomplete_tables(original, s))  # only now: this makes its tables again, with this code
     s, content = of_day(s, args.day), content_hash(original)
     main_day_first(s["year"], args.day, content)
-    done = nightly.start(out, nightly.plain({
-        "commit": commit, **version, "fault_day_of_month": args.day, "day_of_the_month": role_of(args.day), "faults": [*FAULTS, OUTAGE], "checks_of_a": list(A_CHECKS), "answers_of_b_and_c": [SYSTEM, *ANSWERED],
-        "policy_study": {"folder": str(original), "commit": known["commit"], "content_sha256": content}, "values": s}), kind_of(args.day), s["year"], read(nightly.CONFIG), args.reason,
-        lambda: incomplete_tables(out, original, s, args.day, {"commit": commit, **version}))
-    if done:
-        print(f"The {kind_of(args.day)} in {out} is finished. Nothing was run. Its results:")
-    else:
-        run_study(out, original, s, args.day, {"commit": commit, **version}, jobs=args.jobs)
+    with nightly.held(out):
+        done = nightly.start(out, nightly.plain({
+            "commit": commit, **version, "fault_day_of_month": args.day, "day_of_the_month": role_of(args.day), "faults": [*FAULTS, OUTAGE], "checks_of_a": list(A_CHECKS), "answers_of_b_and_c": [SYSTEM, *ANSWERED],
+            "policy_study": {"folder": str(original), "commit": known["commit"], "content_sha256": content}, "values": s}), kind_of(args.day), s["year"], read(nightly.CONFIG), args.reason,
+            lambda: incomplete_tables(out, original, s, args.day, {"commit": commit, **version}))
+        if done:
+            print(f"The {kind_of(args.day)} in {out} is finished. Nothing was run. Its results:")
+        else:
+            run_study(out, original, s, args.day, {"commit": commit, **version}, jobs=args.jobs)
     print(pd.read_csv(out / "summary.csv").to_string(index=False))
     print((out / "criteria.csv").read_text(encoding="utf-8"))
 

@@ -785,3 +785,39 @@ def test_a_stop_while_the_configuration_is_written_leaves_the_old_one(small, mon
         patch.setattr(Path, "write_text", half)
         tool.write_config(config.parent, "B", s)
     assert config.read_bytes() == before
+
+
+def test_a_seal_without_its_line_is_not_registered_when_a_part_is_lost(begun):
+    (begun.out / "case.json").write_text("1")
+    tool.note(begun.out, tool.KIND, 2018, "progress", part="case.json", sha256=hashlib.sha256(b"1").hexdigest())
+    (begun.out / "case.json").write_text("2")
+    tool.write(begun.out / tool.SEAL, json.dumps(tool.digests(begun.out), indent=1))
+    with pytest.raises(SystemExit, match="case.json is gone or was changed.*Nothing was registered"):
+        begun()
+    assert [r["event"] for r in tool.ledger_lines()] == ["start", "progress"]
+
+
+def test_a_study_is_finished_once(begun):
+    tool.finish(begun.out, tool.KIND, 2018)
+    first, ledger = (begun.out / tool.SEAL).read_bytes(), tool.ledger().read_bytes()
+    (begun.out / "metrics.csv").write_text("a\n2\n")
+    with pytest.raises(SystemExit, match="finished before.*Nothing was sealed"):
+        tool.finish(begun.out, tool.KIND, 2018)
+    assert (begun.out / tool.SEAL).read_bytes() == first and tool.ledger().read_bytes() == ledger
+    with tool.the_ledger() as (_, add):  # begun again in the same folder, with a reason: that one can be finished too
+        add(event="start", study=tool.KIND, year=2018, folder=str(begun.out), going_on=False)
+    tool.finish(begun.out, tool.KIND, 2018)
+    assert [r["event"] for r in tool.ledger_lines()] == ["start", "finished", "start", "finished"]
+
+
+def test_one_session_at_a_time_in_a_folder(tmp_path):
+    code = "import sys; sys.path.insert(0, 'tools'); import run_policy_study as tool; from pathlib import Path\nwith tool.held(Path(sys.argv[1])): print('in')"
+    other = lambda out: subprocess.run([sys.executable, "-c", code, str(out)], cwd=ROOT, capture_output=True, text=True)  # noqa: E731
+    out = tmp_path / "o"
+    with tool.held(out):
+        assert "Another session works in" in other(out).stderr
+        (out / "a").write_text("x")
+    assert other(out).stdout == "in\n" and [p.name for p in out.iterdir()] == ["a"]
+    with pytest.raises(SystemExit, match="refused"), tool.held(tmp_path / "new"):
+        raise SystemExit("refused")
+    assert not (tmp_path / "new").exists()
