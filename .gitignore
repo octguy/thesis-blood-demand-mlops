@@ -52,3 +52,11 @@ mlflow.db
 
 # --- Tài liệu tham khảo bản quyền (chỉ lưu cục bộ) ---
 docs/references/*.pdf
+
+# --- Terraform: trạng thái và biến có thể chứa thông tin tài khoản; .terraform.lock.hcl thì nên commit ---
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+infra/aws/replay.settings

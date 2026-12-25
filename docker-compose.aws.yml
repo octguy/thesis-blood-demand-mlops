@@ -1,0 +1,54 @@
+# Lớp phủ cho bản demo PHÁT LẠI (replay) trên một máy EC2, truy cập riêng qua SSM. Đây không phải bản live: dữ liệu công
+# khai Zenodo hết ngày 31/12/2019, nên OPS_MODE được ghi cứng là replay. Không dùng cùng docker-compose.demo.yml.
+# Cách chạy: infra/aws/README.md
+#
+#   docker compose -p bloodcast --env-file /opt/bloodcast/replay.settings \
+#     -f docker-compose.yml -f docker-compose.aws.yml up -d --no-build
+#
+# mem_limit là mức trần để một dịch vụ lỗi không kéo sập cả máy 8 GB, chưa phải số đo. Đo bằng `docker stats` khi diễn tập.
+
+services:
+  mlflow:
+    mem_limit: 2g
+
+  # Bàn làm việc ML không cần cho demo. Bật lại bằng --profile workbench.
+  mlflow-dev:
+    profiles: ["workbench"]
+
+  prefect-server:
+    mem_limit: 1g
+
+  bootstrap:
+    image: ${BLOODCAST_IMAGE:?Đặt BLOODCAST_IMAGE là digest trên ECR}
+    mem_limit: 2g
+    environment:
+      OPS_CONFIG: ${OPS_CONFIG:?Đặt OPS_CONFIG tường minh}
+      BLOODCAST_RELEASE_NOTE: ${BLOODCAST_RELEASE_NOTE:-}   # lý do khi cố ý đổi cấu hình hoặc dữ liệu
+
+  scheduler:
+    mem_limit: 2g
+    environment:
+      OPS_MODE: replay
+      DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-60}
+      BLOODCAST_RELEASE_NOTE: ${BLOODCAST_RELEASE_NOTE:-}
+
+  # Lượt `verify` tra commit của bản phát hành trong kho Git này; thiếu nó thì mục kiểm tra đó bị bỏ qua.
+  verifier:
+    mem_limit: 1536m
+    volumes:
+      - ${BLOODCAST_GIT_DIR:?Đặt BLOODCAST_GIT_DIR}:/release.git:ro
+
+  api:
+    mem_limit: 512m
+
+  dashboard:
+    mem_limit: 512m
+
+  prometheus:
+    mem_limit: 512m
+
+  grafana:
+    mem_limit: 512m
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "false"   # Grafana truy vấn được toàn bộ kho vận hành: phải đăng nhập
+      BLOODCAST_STORE_NAME: ${BLOODCAST_STORE_NAME:?Phải khớp store_name trong OPS_CONFIG}

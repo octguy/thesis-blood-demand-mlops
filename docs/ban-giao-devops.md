@@ -138,6 +138,7 @@ flowchart TB
   - Bật biến `BLOODCAST_DEMO_OVERLAY=1`, `BLOODCAST_DEMO_CONTROLS=1`, `BLOODCAST_PRESENTER_KEY`, `BLOODCAST_DEV_DASHBOARD=1`, và mount nguồn dữ liệu `bloodcast-dev.yml` cho Grafana.
   - Script `./demo` quản lý 2 project Compose tách biệt trên cùng máy: `bloodcast-demo` (cổng gốc hoặc `+10000`) và `bloodcast-staging` (cổng `+20000` hoặc `+30000`, chạy `configs/public/ops_zenodo_rehearsal2018.yaml`).
 - **Yêu cầu cho DevOps:** Môi trường Production thực tế **CHỈ** triển khai từ `docker-compose.yml` (hoặc manifest tương đương) với `OPS_MODE=live`, tuyệt đối **không** gắn `docker-compose.demo.yml` hay `compose.presenter.yml`.
+- **Ngoại lệ, dữ liệu Zenodo:** không dùng `OPS_MODE=live` với các cấu hình `ops_zenodo_*`. Dữ liệu hết ngày 31/12/2019 nên bản live chạy bù cả năm rồi lỗi từ đêm 02/01/2020. Bản demo trên AWS chạy `replay` bằng `docker-compose.aws.yml` (xem [infra/aws/README.md](../infra/aws/README.md)).
 
 ---
 
@@ -217,7 +218,7 @@ flowchart TB
 | **Bắt buộc / Secret** | `GRAFANA_ADMIN_PASSWORD` | *(bắt buộc, không có mặc định)* | Thiếu biến này `docker compose` sẽ báo lỗi ngay. Cần quản lý qua Secrets Manager. |
 | **Bắt buộc / Secret (tùy chọn R2/S3)** | `MLFLOW_ARTIFACTS_DEST`, `MLFLOW_S3_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION` | Local `/mlflow/artifacts`; S3 mẫu `s3://thesis-blood-demand-private/mlflow`, region `auto` | Bật khi đẩy artifact MLflow (dữ liệu công khai) lên Cloudflare R2 / MinIO. Cũng có thể cấu hình riêng `MLFLOW_DEV_ARTIFACTS_DEST` cho Workbench. |
 | **Vận hành Production** | `OPS_CONFIG` | `configs/public/ops_zenodo_dev2018.yaml` (nên đặt tường minh `ops_zenodo_prod2019.yaml` hoặc config live) | Đường dẫn file YAML cấu hình vòng lặp vận hành. |
-| | `OPS_MODE` | `replay` (Production thật đặt **`live`**) | `live`: chạy cron hằng đêm (`0 20 * * *`, có thể chỉnh `--cron`). `replay`: phát lại từng ngày theo `DEMO_SECONDS_PER_DAY`. |
+| | `OPS_MODE` | `replay` (Production thật đặt **`live`**; dữ liệu Zenodo chỉ dùng `replay`) | `live`: chạy cron hằng đêm (`0 20 * * *`, có thể chỉnh `--cron`). `replay`: phát lại từng ngày theo `DEMO_SECONDS_PER_DAY`. |
 | | `BLOODCAST_STORE_DIR`, `BLOODCAST_DB` | `/ops`, *(rỗng = tự suy ra `<store_name>.db` từ `OPS_CONFIG`)* | Thư mục chứa file SQLite vận hành. |
 | | `BLOODCAST_STORE_NAME` | `public_zenodo_dev2018` | Phải khớp khóa `store_name` trong `OPS_CONFIG` để Grafana datasource `bloodcast-prod.yml` mở đúng file `/ops/$BLOODCAST_STORE_NAME.db`. |
 | | `BLOODCAST_IMAGE`, `BLOODCAST_GRAFANA_IMAGE` | `bloodcast:local`, `bloodcast-grafana:local` | Trên Production nên ghim bằng immutable digest từ GHCR (`...@sha256:...`). |
@@ -439,7 +440,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/
 ### 6.2. Triển khai bằng `docker-compose.yml` gốc (không dùng lớp phủ demo)
 ```bash
 cp .env.example .env
-# Chỉnh .env: đặt GRAFANA_ADMIN_PASSWORD, OPS_CONFIG, BLOODCAST_STORE_NAME, OPS_MODE=live, BLOODCAST_IMAGE
+# Chỉnh .env: đặt GRAFANA_ADMIN_PASSWORD, OPS_CONFIG, BLOODCAST_STORE_NAME, BLOODCAST_IMAGE, OPS_MODE (live chỉ khi nguồn có số mới mỗi ngày; Zenodo: replay)
 
 docker compose --project-name bloodcast-prod up -d --no-build
 docker compose --project-name bloodcast-prod exec scheduler python -m bloodcast.flows status
