@@ -495,7 +495,7 @@ def show_overlay(get, render_live, render_snapshot, client):
                     st.rerun()
             snapshot = recorded_snapshot(bundle, frame)
             st.info(
-                f"Demo · Đang xem lại {state.get('bc_env', 'prod').title()} tại dự báo ngày "
+                f"Đang xem lại {state.get('bc_env', 'prod').title()} tại dự báo ngày "
                 f"{date.fromisoformat(str(snapshot['latest']['target_date'])[:10]):%d/%m/%Y}."
             )
             render_snapshot(state.get("bc_env", "prod"), snapshot)
@@ -503,7 +503,7 @@ def show_overlay(get, render_live, render_snapshot, client):
         with (
             st.container(key="bc_overlay"),
             st.popover(
-                "Demo · Phát lại",
+                "Phát lại",
                 icon=":material/schedule:",
                 key="bc_clock",
                 on_change="rerun",
@@ -555,5 +555,5 @@ def show_overlay(get, render_live, render_snapshot, client):
     overlay()
     if not state.get("bc_bundle"):
         if state.get("bc_env") == "dev":
-            st.info("Demo · Đang xem môi trường Dev. Thao tác tại đây không ảnh hưởng Prod.")
+            st.info("Đang xem môi trường Dev. Thao tác tại đây không ảnh hưởng Prod.")
         render_live(state.get("bc_env", "prod"))
