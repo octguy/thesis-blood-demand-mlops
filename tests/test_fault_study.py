@@ -1449,10 +1449,13 @@ def test_a_finished_study_is_read_as_its_tools_write_it(whole, ran):
     assert not t["note"].str.contains("thiếu tệp|không có số|không đủ").any() and (t[["A", "B", "C"]] != "{}").all(axis=None)
     b = t[t["policy"] == "B"].set_index("row")
     assert set(b.loc[3, "conclusion"]) == {engineer.BETTER} and b.loc[5, "conclusion"] == engineer.SAME
-    held = pd.read_csv(fault / "controls.csv").set_index(["policy", "check", "check_of_A"])[["fault", "verdict"]]
+    held = pd.read_csv(fault / "controls.csv").set_index(["policy", "check", "check_of_A", "fault"])
+    harms = ("recovered", "wrong_days", "missing_days", "total_deviation")
     for row, situation in (("4a", (tool.NEXT_MONDAY, "weekly")), ("4b", (tool.SYSTEM, tool.EVENING))):
-        wanted = held.loc[("B", *situation)].set_index("fault")["verdict"].loc[list(tool.FAULTS)].map(engineer.OF_FAULT)
-        assert b.loc[row, "conclusion"].tolist() == wanted.tolist()
+        for said, fault_, cell in zip(b.loc[row, "conclusion"], tool.FAULTS, b.loc[row, "B"]):
+            x = held.loc[("B", *situation, fault_)]
+            assert list(json.loads(cell).values())[1:] == [x[k] for k in harms] and said == engineer.harm("", [x["injected"], *(x[k] for k in harms)], [x["injected_of_A"], *(x[f"{k}_of_A"] for k in harms)])
+    assert engineer.BETTER not in set(b.loc["4a", "conclusion"])  # answered on the same Monday, the forecasts of B are missing where those of A are wrong
     actions, m = ran["summary"].set_index(["policy", "check", "fault"])["manual_actions"], pd.read_csv(policy / "metrics.csv").set_index("policy")
     clean = m.loc["B", ["confirmations", "reruns_of_real_days"]].sum()
     assert list(json.loads(b.loc[8, "B"]).values()) == [clean, actions.loc["B", "system"].loc[list(tool.FAULTS)].sum()]

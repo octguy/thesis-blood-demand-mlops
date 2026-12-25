@@ -17,8 +17,10 @@ Output, all from the same rows:
 - aspects.md: the same three as text, for the report and for a note in MLflow. Its main table has A, B and C; a second one has
   only the conclusions, of S1 and S2 too.
 
-No rule and no bootstrap of its own. Verdicts about pinball are those of comparisons.csv; where that file lacks a pair,
-`nightly.comparison` makes it from the stored forecasts. Coverage is compared by `basis.nearer`, faults by verdicts.csv and controls.csv.
+No bootstrap of its own. Verdicts about pinball are those of comparisons.csv; where that file lacks a pair,
+`nightly.comparison` makes it from the stored forecasts. Coverage is compared by `basis.nearer`. Rows 3, 4a and 4b
+hold recovered faults, wrong forecasts, missing forecasts and total deviation against each other one by one (docs/giao-thuc-2019-v2.md, change 59),
+from summary.csv and controls.csv; where change 33 has no verdict they have none either. Row 5 is the verdict of change 33 itself.
 "Clearly" also asks that the gain itself lies on the side of its interval (`basis.clearly`; docs/giao-thuc-phuong-phap.md, change 2).
 
 What row 8 counts, in two numbers that are never added up (docs/giao-thuc-2019-v2.md, change 18):
@@ -29,7 +31,8 @@ What row 8 counts, in two numbers that are never added up (docs/giao-thuc-2019-v
   routine ones; `confirmations` there are only days the run without faults did not ask about. The outage is no data fault and is left out.
 What row 9 counts: for A script_time.csv `setup_seconds` (its one training) + `night_seconds`. For B and C metrics.csv
 `evening_seconds` + `first_fit_seconds` + `warm_up_seconds`. Evenings hold the refits of the year, so `fit_seconds_in_the_year` is
-not added (protocol, change 38), nor `night_seconds`, which are the same nights again.
+not added (protocol, change 38), nor `night_seconds`, which are the same nights again. If a night or an attempt has no time, the sum is a
+lower bound and the row has no verdict.
 """
 
 from __future__ import annotations
@@ -59,7 +62,8 @@ BETTER, WORSE, DEARER, MIXED, SAME, NOT_ENOUGH = "tốt hơn", "kém hơn", "t�
 OF_PINBALL = {usage.BETTER: BETTER, usage.WORSE: WORSE, usage.NOT_TOLD_APART: NOT_ENOUGH, usage.NO_DIFFERENCE: SAME}
 OF_FAULT = {faults.LESS: BETTER, faults.MORE: WORSE, faults.MIXED: MIXED, faults.SAME: SAME, faults.NOT_ENOUGH: NOT_ENOUGH}
 NO_PART = "–"  # the policy does not have this part of MLOps, so nothing was tried
-IN_THE_SENTENCE = (("tốt hơn", (BETTER,)), ("kém hơn hoặc tốn hơn", (WORSE, DEARER)), (MIXED, (MIXED,)), (SAME, (SAME,)), (NOT_ENOUGH, (NOT_ENOUGH,)))
+SHARED = "dùng chung bằng chứng của B"  # row 6 of C: the pair is B and S2, so C has no evidence of its own
+IN_THE_SENTENCE = (("tốt hơn", (BETTER,)), ("kém hơn hoặc tốn hơn", (WORSE, DEARER)), (MIXED, (MIXED,)), (SAME, (SAME,)), (NOT_ENOUGH, (NOT_ENOUGH,)), (SHARED, (SHARED,)))
 FAULT_NAMES = dict(zip(faults.FAULTS, ("thiếu ngày", "trùng ngày", "số âm", "gõ thừa một số 0", "ghi 0 thay ô trống")))
 TRIAL, FINAL = "bản thử", "chính thức"
 YES, NO = "có", "không"
@@ -69,6 +73,7 @@ S_NAMES = {CHECKED: "S1", ADJUSTED: "S2"}
 SITUATIONS = {"4a": {(faults.NEXT_MONDAY, nightly.MAIN_CHECK): "trả lời sáng thứ Hai kế tiếp", (faults.NEXT_MORNING, nightly.MAIN_CHECK): "trả lời sáng hôm sau"},
               "4b": {(faults.SYSTEM, faults.EVENING): "người của A kiểm tra mỗi tối"}}
 PER_FAULT = (3, *SITUATIONS)
+PAIRS = {6: ("B", "S2"), 7: ("C", "B")}  # these rows are not about the difference from A, and their name says so
 # Row -> aspect, the condition under which its conclusion is true, the part of MLOps it comes from.
 ROWS = {
     1: ("Độ chính xác", "một năm, một bệnh viện, dữ liệu đúng", "mọi phần làm đổi dự báo: chỉnh khoảng, huấn luyện lại; ở C thêm đổi mô hình"),
@@ -77,8 +82,8 @@ ROWS = {
     "4a": ("Dữ liệu sai, khi người của B và C trả lời muộn", "khi người của B và C xử lý vào sáng thứ Hai kế tiếp, cùng lịch với người của A", "kiểm tra dữ liệu mỗi đêm"),
     "4b": ("Dữ liệu sai, khi người của A kiểm tra mỗi tối", "khi người của A kiểm tra mỗi tối, trước khi có dự báo; người của B và C sửa ngay trong tối", "kiểm tra dữ liệu mỗi đêm"),
     5: ("Hệ thống ngừng giữa đêm", "lượt chạy tối hôm sau vẫn diễn ra đúng lịch", "ghi trọn từng đêm và chạy bù"),
-    6: ("Huấn luyện lại", "một năm, dữ liệu đúng; so B với S2, không so với A", "huấn luyện lại theo lịch"),
-    7: ("Cảnh báo và đổi mô hình", "một năm, dữ liệu đúng; so C với B, không so với A", "cảnh báo, so mô hình, chạy thử song song, đổi mô hình"),
+    6: ("Huấn luyện lại, B so với S2", "một năm, dữ liệu đúng; so B với S2, không so với A", "huấn luyện lại theo lịch"),
+    7: ("Cảnh báo và đổi mô hình, C so với B", "một năm, dữ liệu đúng; so C với B, không so với A", "cảnh báo, so mô hình, chạy thử song song, đổi mô hình"),
     8: ("Công của người", "khi người của A kiểm tra mỗi tuần một lần", "kiểm tra tự động thay cho kiểm tra định kỳ"),
     9: ("Thời gian máy", "chỉ là thời gian máy của năm không có lỗi, một lần đo", "toàn bộ hệ thống chạy hằng đêm"),
 }
@@ -113,9 +118,10 @@ class Studies:
         t = self.table(name, folder)
         if lacking := keys.keys() - set(t):
             raise Missing(f"{name}.csv không có cột {', '.join(sorted(lacking))}")
-        t = t[(t[list(keys)] == pd.Series(keys)).all(axis=1)]
+        if keys:
+            t = t[(t[list(keys)] == pd.Series(keys)).all(axis=1)]
         if len(t) != 1:
-            raise Missing(f"{name}.csv có {len(t)} dòng cho {', '.join(map(str, keys.values()))}, cần đúng một")
+            raise Missing(f"{name}.csv có {len(t)} dòng{' cho ' if keys else ''}{', '.join(map(str, keys.values()))}, cần đúng một")
         return t.iloc[0]
 
     def of_kind(self, kind: str) -> str:
@@ -141,6 +147,8 @@ class Studies:
             c = self.one("comparisons", policy=name, against=reference).to_dict()
         else:
             c = nightly.comparison({n: self.served(n) for n in (name, reference)}, name, reference, self.s)
+        if c["verdict"] not in OF_PINBALL:
+            raise Missing(f"comparisons.csv không có kết luận cho {name} so với {reference}")
         said = OF_PINBALL[c["verdict"]]
         numbers(c, "gain", "gain_low", "gain_high")
         return c, NOT_ENOUGH if (said == BETTER and basis.clearly(c) != 1) or (said == WORSE and basis.clearly(c) != -1) else said
@@ -151,11 +159,11 @@ class Studies:
         that says together with the pinball of the same range."""
         q = self.s["quantiles"]
         mine, theirs = self.served(name), self.served(reference)
+        if usage.same_forecast(theirs[q], mine[q]):  # first of all: equal forecasts have no difference to estimate
+            return {"gain": 0.0}, SAME
         inside, reference_inside = (f["y_true"].between(f[q[0]], f[q[-1]]).astype(float) for f in (mine, theirs))
         level = q[-1] - q[0]
         c, (_, pinball) = basis.nearer(reference_inside, inside, (level, level), self.s["bootstrap"]), self.pinball(name, reference)
-        if usage.same_forecast(theirs[q], mine[q]):
-            return c, SAME
         return c, {1: MIXED if pinball == WORSE else BETTER, -1: MIXED if pinball == BETTER else WORSE, 0: NOT_ENOUGH}[basis.clearly(c)]
 
 
@@ -190,6 +198,9 @@ def of_metrics(f: Studies, name: str, **columns) -> dict:
     return dict(zip(columns, numbers(row, *columns.values())))
 
 
+SAME_DAYS = "dự báo người dùng thấy trùng nhau ở mọi ngày"
+
+
 def row_1(f: Studies, name: str, _) -> dict:
     c, conclusion = f.pinball(name, f.a)
     return {"against": f.a, "conclusion": conclusion, **gain(c), "note": other_blocks(c, f.s)}
@@ -197,30 +208,59 @@ def row_1(f: Studies, name: str, _) -> dict:
 
 def row_2(f: Studies, name: str, _) -> dict:
     c, conclusion = f.coverage(name, f.a)
+    if conclusion == SAME:
+        return {"against": f.a, "conclusion": SAME, **c, "note": SAME_DAYS}
     pinball = f.pinball(name, f.a)[1]
     return {"against": f.a, "conclusion": conclusion, **gain(c, 100), "note": said([f"pinball trên khoảng này: {pinball}", other_blocks(c, f.s)])}
 
 
-def fault_verdict(f: Studies, name: str, fault: str) -> str:
+HARMS = {"recovered": "khôi phục", "wrong_days": "dự báo sai", "missing_days": "dự báo thiếu", "total_deviation": "tổng độ lệch (túi)"}
+
+
+def of_change_33(f: Studies, name: str, fault: str) -> str:
     row = f.one("verdicts", f.fault, policy=name, against=f"{f.a}, {nightly.MAIN_CHECK} check", fault=fault)
-    return OF_FAULT[row["verdict"]] if pd.notna(row["verdict"]) else NOT_ENOUGH
+    return OF_FAULT.get(row["verdict"], NOT_ENOUGH)
+
+
+def harm(stored: str, mine: list[float], theirs: list[float]) -> str:
+    """Both lists: injections, then HARMS. Better only if nothing got worse (change 59). `stored`: the verdict of change 33, which
+    has none where an injection is missing."""
+    if stored == NOT_ENOUGH or mine[0] != theirs[0] or not mine[0]:
+        return NOT_ENOUGH
+    return by_count([-mine[1], *mine[2:]], [-theirs[1], *theirs[2:]], WORSE)  # more recovered is less harm
+
+
+def harm_of(f: Studies, name: str, fault: str) -> list[float]:
+    return numbers(f.one("summary", f.fault, policy=name, check=faults.main_check(f.s, name), fault=fault), "injected", *HARMS)
 
 
 def row_3(f: Studies, name: str, fault: str) -> dict:
-    return {"against": f.a, "conclusion": fault_verdict(f, name, fault)}
+    return {"against": f.a, "conclusion": harm(of_change_33(f, name, fault), harm_of(f, name, fault), harm_of(f, f.a, fault))}
+
+
+def answered(f: Studies, name: str, fault: str, situation: tuple[str, str]) -> tuple[str, list[float], list[float]]:
+    """The verdict of change 33 in this situation, and the numbers of the policy and of A."""
+    row = f.one("controls", f.fault, policy=name, fault=fault, check=situation[0], **{f"check_of_{f.a}": situation[1]})
+    return OF_FAULT.get(row["verdict"], NOT_ENOUGH), numbers(row, "injected", *HARMS), numbers(row, *(f"{n}_of_{f.a}" for n in ("injected", *HARMS)))
 
 
 def row_4(row: str):
     def judge(f: Studies, name: str, fault: str) -> dict:
-        """The verdict of controls.csv as it stands, whatever row 3 says."""
-        found = [(text, f.one("controls", f.fault, policy=name, fault=fault, check=check, **{f"check_of_{f.a}": of_a})["verdict"]) for (check, of_a), text in SITUATIONS[row].items()]
-        (_, first), *beside = [(text, OF_FAULT[v] if pd.notna(v) else NOT_ENOUGH) for text, v in found]
-        return {"against": f.a, "conclusion": first, "note": said(f"nếu {text}: {conclusion}" for text, conclusion in beside)}
+        """The first situation decides, whatever row 3 says. One beside it that is not there takes nothing away."""
+        first, *beside = SITUATIONS[row]
+        notes = []
+        for situation in beside:
+            try:
+                stored, mine, theirs = answered(f, name, fault, situation)
+                notes.append(f"nếu {SITUATIONS[row][situation]}: {harm(stored, mine, theirs)} ({', '.join(f'{k} {number(v)}' for k, v in zip(HARMS.values(), mine[1:]))})")
+            except Missing as why:
+                notes.append(f"nếu {SITUATIONS[row][situation]}: {NOT_ENOUGH} ({why})")
+        return {"against": f.a, "conclusion": harm(*answered(f, name, fault, first)), "note": said(notes)}
     return judge
 
 
 def row_5(f: Studies, name: str, _) -> dict:
-    return {"against": f.a, "conclusion": fault_verdict(f, name, faults.OUTAGE)}
+    return {"against": f.a, "conclusion": of_change_33(f, name, faults.OUTAGE)}
 
 
 def refits_beside(f: Studies) -> str:
@@ -228,7 +268,7 @@ def refits_beside(f: Studies) -> str:
     t = t[t["policy"] == f.b]
     count = t["verdict"].value_counts()
     return (f"refits.csv, {len(t)} lần huấn luyện lại của {f.b}, bản mới so với bản cũ: tốt hơn rõ ràng {count.get(usage.BETTER, 0)}, kém hơn rõ ràng {count.get(usage.WORSE, 0)}, "
-            f"chưa phân biệt được {count.get(usage.NOT_TOLD_APART, 0)}, quá ngắn để so {int(t['verdict'].isna().sum())}")
+            f"chưa phân biệt được {count.get(usage.NOT_TOLD_APART, 0)}, dự báo trùng nhau {count.get(usage.NO_DIFFERENCE, 0)}, quá ngắn để so {int(t['verdict'].isna().sum())}")
 
 
 def without_part(name: str) -> dict:
@@ -238,7 +278,8 @@ def without_part(name: str) -> dict:
 def row_6(f: Studies, name: str, _) -> dict:
     if f.kinds[name] in (CHECKED, ADJUSTED):
         return without_part(name)
-    of_c = f"phép so đo trên {f.b}; {f.c} huấn luyện lại theo cùng lịch" if name == f.c else ""
+    if name == f.c:
+        return {"against": None, "conclusion": SHARED, "note": f"{f.c} huấn luyện lại theo cùng lịch; số và kết luận ở ô của {f.b}"}
     try:
         beside = refits_beside(f)
     except Missing as why:
@@ -246,21 +287,23 @@ def row_6(f: Studies, name: str, _) -> dict:
     try:
         reference = f.of_kind(ADJUSTED)
         c, conclusion = f.pinball(f.b, reference)
+        of_reference = f"pinball của {reference}: {number(of_metrics(f, reference, x='pinball')['x'])}"
     except Missing as why:
-        return {"against": "S2", "conclusion": NOT_ENOUGH, "note": said([str(why), of_c, beside])}
-    return {"against": reference, "conclusion": conclusion, **gain(c), "note": said([f"pinball của {reference}: {number(of_metrics(f, reference, x='pinball')['x'])}", of_c, other_blocks(c, f.s), beside])}
+        return {"against": S_NAMES[ADJUSTED], "conclusion": NOT_ENOUGH, "note": said([str(why), beside])}
+    return {"against": reference, "conclusion": conclusion, **gain(c), "note": said([of_reference, other_blocks(c, f.s), beside])}
 
 
 def row_7(f: Studies, name: str, _) -> dict:
     if name != f.c:
         return without_part(name)
     switches, = numbers(f.one("metrics", policy=name), "switches")
-    c, conclusion = f.pinball(name, f.b)
     if switches:
+        c, conclusion = f.pinball(name, f.b)
         return {"against": f.b, "conclusion": conclusion, **gain(c), "note": other_blocks(c, f.s)}
-    if conclusion != SAME:
-        return {"against": f.b, "conclusion": NOT_ENOUGH, **gain(c), "note": f"bằng chứng tự mâu thuẫn: không lần đổi nào mà dự báo của {f.c} khác {f.b}"}
-    return {"against": f.b, "conclusion": SAME, **gain(c), "note": "không có lần đổi mô hình nào: năm này không cho biết giá trị của phần này"}
+    q = f.s["quantiles"]
+    if not usage.same_forecast(f.served(f.b)[q], f.served(name)[q]):  # the forecasts themselves, not what a table says of them
+        return {"against": f.b, "conclusion": NOT_ENOUGH, "note": f"bằng chứng tự mâu thuẫn: không lần đổi nào mà dự báo của {f.c} khác {f.b}"}
+    return {"against": f.b, "conclusion": SAME, "gain": 0.0, "note": f"{SAME_DAYS}, vì không có lần đổi mô hình nào: năm này không cho biết giá trị của phần này"}
 
 
 ACTIONS = ("checks", "confirmations", "corrections", "reruns", "reruns_after_confirmation")
@@ -285,33 +328,35 @@ def work(f: Studies, name: str) -> dict:
     return {"khi dữ liệu đúng": routine.pop() + confirmed + reruns, f"riêng do {int(sum(numbers(r, 'injected')[0] for r in rows))} lỗi gây ra": caused}
 
 
-def by_count(mine: list[float], theirs: list[float]) -> str:
-    """Fewer everywhere, more everywhere, equal everywhere, or not one direction."""
+def by_count(mine: list[float], theirs: list[float], more_is: str = DEARER) -> str:
+    """Better: nothing higher and something lower. The mirror image: `more_is`. A tie in one of them alone is no second direction."""
     less, more = ([beyond_rounding(sign * (b - a), a, b) for a, b in zip(mine, theirs)] for sign in (1, -1))
-    return BETTER if all(less) else DEARER if all(more) else MIXED if any(less) or any(more) else SAME
+    return MIXED if any(less) and any(more) else BETTER if any(less) else more_is if any(more) else SAME
 
 
 def row_8(f: Studies, name: str, _) -> dict:
-    if NOT_ENOUGH in {fault_verdict(f, name, fault) for fault in faults.FAULTS}:
+    if NOT_ENOUGH in {of_change_33(f, name, fault) for fault in faults.FAULTS}:
         raise Missing("không đủ các lần đưa lỗi")
+    tried = {n: [numbers(f.one("summary", f.fault, policy=n, check=faults.main_check(f.s, n), fault=fault), "injected", "detected") for fault in faults.FAULTS] for n in (name, f.a)}
+    if any(x != y or not x for (x, _), (y, _) in zip(tried[name], tried[f.a])):
+        raise Missing(f"{name} và {f.a} không nhận cùng số lỗi ở từng loại, hoặc có loại không đưa vào được lần nào")
     mine, theirs = work(f, name), work(f, f.a)
-    if list(mine) != list(theirs):
-        raise Missing(f"{name} và {f.a} không nhận cùng số lỗi")
-    found = {n: [f.one("summary", f.fault, policy=n, check=faults.main_check(f.s, n), fault=fault) for fault in faults.FAULTS] for n in (name, f.a)}
     # A fault that nobody notices costs no action, so it must stand beside the count.
-    unseen = ", ".join(f"{n} {int(sum(r['injected'] - r['detected'] for r in rows))}" for n, rows in found.items())
+    unseen = ", ".join(f"{n} {int(sum(x - seen for x, seen in rows))}" for n, rows in tried.items())
     return {"against": f.a, "conclusion": by_count(list(mine.values()), list(theirs.values())), "note": f"lỗi không ai nhận ra thì không tốn thao tác nào: {unseen}"}
 
 
-def machine(f: Studies, name: str) -> float:
+def machine(f: Studies, name: str) -> tuple[float, str]:
+    """The seconds that were measured, and what has no time, if anything: then they are a lower bound."""
     if name == f.a:
-        row, = (r for _, r in f.table("script_time", f.fault).iterrows())
-        nights, *seconds = numbers(row, "nights", "setup_seconds", "night_seconds")
+        nights, *seconds = numbers(f.one("script_time", f.fault), "nights", "setup_seconds", "night_seconds")
+        cut = 0
     else:
-        nights, *seconds = numbers(f.one("metrics", policy=name), "evenings_timed", "evening_seconds", "first_fit_seconds", "warm_up_seconds")
-    if nights != f.s["calendar"]["forecast_days"]:
-        raise Missing(f"chỉ có thời gian của {int(nights)} đêm của {name}")
-    return sum(seconds)
+        nights, cut, *seconds = numbers(f.one("metrics", policy=name), "evenings_timed", "attempts_without_a_time", "evening_seconds", "first_fit_seconds", "warm_up_seconds")
+    lost = f.s["calendar"]["forecast_days"] - nights
+    if lost < 0:
+        raise Missing(f"có thời gian của nhiều đêm hơn số đêm trong năm của {name}")
+    return sum(seconds), f"{int(lost)} đêm và {int(cut)} lượt chạy không có thời gian" if lost or cut else ""
 
 
 def other_machines(f: Studies) -> str:
@@ -323,11 +368,12 @@ def other_machines(f: Studies) -> str:
 
 
 def row_9(f: Studies, name: str, _) -> dict:
-    mine, theirs = machine(f, name), machine(f, f.a)
-    conclusion, (cut,) = by_count([mine], [theirs]), numbers(f.one("metrics", policy=name), "attempts_without_a_time")
-    if cut and conclusion != DEARER:  # the seconds of an attempt that was cut off are not known, so there are more
-        conclusion = NOT_ENOUGH
-    return {"against": f.a, "conclusion": conclusion, "gain": theirs - mine, "note": said([f"{int(cut)} lượt bị ngắt không có thời gian, nên số của {name} là mức thấp nhất" if cut else "", other_machines(f)])}
+    (mine, gap), (theirs, gap_of_a) = machine(f, name), machine(f, f.a)
+    if gap or gap_of_a:
+        judged = {"conclusion": NOT_ENOUGH, "note": said([f"{n}: {x}, nên số giây là mức thấp nhất" if x else "" for n, x in ((name, gap), (f.a, gap_of_a))])}
+    else:
+        judged = {"conclusion": by_count([mine], [theirs]), "gain": theirs - mine, "note": ""}
+    return {"against": f.a, **judged, "note": said([judged["note"], other_machines(f)])}
 
 
 def shown(f: Studies, row: int, name: str, fault: str | None) -> dict:
@@ -336,18 +382,18 @@ def shown(f: Studies, row: int, name: str, fault: str | None) -> dict:
         return of_metrics(f, name, pinball="pinball", MAE="mae") | (of_metrics(f, name, **{"số lần huấn luyện lại": "fits_in_the_year"}) if row == 6 and name != f.c else {})
     if row == 2:
         return {"độ phủ (%)": 100 * of_metrics(f, name, x="coverage_80")["x"], **of_metrics(f, name, pinball="pinball", **{"độ rộng (túi)": "mean_width"})}
-    if row in (3, 5):
+    if row == 5:
         t = f.one("verdicts", f.fault, policy=f.b if name == f.a else name, fault=fault)
         return dict(zip(("số lần đưa vào", "khôi phục", "dự báo sai hoặc thiếu", "tổng độ lệch (túi)"), numbers(t, *(f"{n}_of_{f.a}" if name == f.a else n for n in faults.NUMBERS))))
-    if row in SITUATIONS:
-        out = {}
-        for (check, of_a), text in SITUATIONS[row].items():
-            t = f.one("controls", f.fault, policy=f.b if name == f.a else name, fault=fault, check=check, **{f"check_of_{f.a}": of_a})
-            out["dự báo sai hoặc thiếu" + (f", {text}" if row == "4a" and name != f.a else "")] = sum(numbers(t, *(f"{n}_of_{f.a}" if name == f.a else n for n in ("wrong_days", "missing_days"))))
-        return out
+    if row in PER_FAULT:
+        found = harm_of(f, name, fault) if row == 3 else answered(f, f.b if name == f.a else name, fault, next(iter(SITUATIONS[row])))[2 if name == f.a else 1]
+        return dict(zip(("số lần đưa vào", *HARMS.values()), found))
     if row == 7:
         return of_metrics(f, name, **{"cảnh báo": "alerts", "so mô hình": "comparisons", "đề xuất": "proposals", "đổi": "switches", "từ chối": "rejections"})
-    return work(f, name) if row == 8 else {"giây": machine(f, name)}
+    if row == 8:
+        return work(f, name)
+    seconds, gap = machine(f, name)
+    return {f"giây, ít nhất ({gap})" if gap else "giây": seconds}
 
 
 JUDGES = {1: row_1, 2: row_2, 3: row_3, **{row: row_4(row) for row in SITUATIONS}, 5: row_5, 6: row_6, 7: row_7, 8: row_8, 9: row_9}
@@ -359,7 +405,7 @@ def rung(f: Studies, row: int, fault: str | None) -> dict:
     label = "S2 so với S1" if row == 2 else f"S1 so với {f.a}"
     try:
         name = f.of_kind(kind)
-        return {"rung": label, "rung_conclusion": f.coverage(name, f.of_kind(below))[1] if row == 2 else fault_verdict(f, name, fault), "rung_note": ""}
+        return {"rung": label, "rung_conclusion": f.coverage(name, f.of_kind(below))[1] if row == 2 else row_3(f, name, fault)["conclusion"], "rung_note": ""}
     except Missing as why:
         return {"rung": label, "rung_conclusion": NOT_ENOUGH, "rung_note": str(why)}
 
@@ -380,8 +426,10 @@ def aspects(f: Studies, only=tuple(ROWS)) -> pd.DataFrame:
                 try:
                     judged = JUDGES[row](f, name, fault)
                 except Missing as why:
-                    judged = {"against": f.a, "conclusion": NOT_ENOUGH, "note": str(why)}
-                about = [] if judged["conclusion"] == NO_PART else [lacking[n] for n in dict.fromkeys((f.a, f.b, name)) if n in lacking]  # B too: C is held against it
+                    judged = {"against": PAIRS[row][1] if row in PAIRS else f.a, "conclusion": NOT_ENOUGH, "note": str(why)}
+                if judged["conclusion"] in (BETTER, WORSE, DEARER, MIXED) and {name, judged["against"]} & lacking.keys():  # no direction beside an empty cell
+                    judged["conclusion"] = NOT_ENOUGH
+                about = [] if judged["conclusion"] in (NO_PART, SHARED) else [lacking[n] for n in dict.fromkeys((f.a, f.b, name)) if n in lacking]  # B too: C is held against it
                 judged["note"] = said(dict.fromkeys([*filter(None, [judged.get("note")]), *(x for x in about if x not in (judged.get("note") or ""))]))
                 rows.append({"row": row, "aspect": aspect, "fault": FAULT_NAMES.get(fault), "policy": name, **{k: json.dumps(v, ensure_ascii=False) for k, v in cells.items()},
                              **dict.fromkeys(("against", "conclusion", "gain", "gain_low", "gain_high")), "condition": condition, "part": part,
@@ -462,7 +510,7 @@ def named(rows: pd.DataFrame) -> str:
     for row, group in rows.groupby("row", sort=False):
         aspect, condition, _ = ROWS[row]
         extra = [", ".join(group["fault"].dropna())] if row in PER_FAULT else []
-        out.append(aspect[0].lower() + aspect[1:].replace(",", "") + (f" ({'; '.join([*extra, *([condition] if row in (3, 8) else [])])})" if row in (*PER_FAULT, 8) else ""))
+        out.append(aspect[0].lower() + (aspect[1:] if row in PAIRS else aspect[1:].replace(",", "")) + (f" ({'; '.join([*extra, *([condition] if row in (3, 8) else [])])})" if row in (*PER_FAULT, 8) else ""))
     return ", ".join(out) or "không khía cạnh nào"
 
 
@@ -470,7 +518,7 @@ def sentence(table: pd.DataFrame, name: str, a: str, trial: bool) -> str:
     mine = table[(table["policy"] == name) & (table["conclusion"] != NO_PART)]
     if unknown := set(mine["conclusion"]) - {x for _, xs in IN_THE_SENTENCE for x in xs}:
         raise ValueError(f"Not a conclusion of the table: {unknown}")
-    return (f"[{TRIAL}] " if trial else "") + f"{name} so với {a}: " + "; ".join(f"{words} ở {named(mine[mine['conclusion'].isin(which)])}" for words, which in IN_THE_SENTENCE) + "."
+    return (f"[{TRIAL}] " if trial else "") + f"{name} so với {a}: " + "; ".join(f"{words} ở {named(mine[mine['conclusion'].isin(which)])}" for words, which in IN_THE_SENTENCE if words != SHARED or SHARED in set(mine["conclusion"])) + "."
 
 
 def number(v: float, digits: int = 3) -> str:
@@ -492,7 +540,7 @@ def as_text(table: pd.DataFrame, trace: pd.DataFrame, sentences: pd.DataFrame, f
         cells = ["; ".join(f"{k} {number(v)}" for k, v in json.loads(first[label]).items()) or "không có số" for label in main]
         verdicts = []
         for _, r in pair.iterrows():
-            away = "" if r["against"] == f.a or pd.isna(r["against"]) else f" (so với {r['against']})"
+            away = "" if r["against"] == f.a or pd.isna(r["against"]) else f" ({r['policy']} so với {r['against']})"
             amount = "" if pd.isna(r["gain"]) else f" {number(r['gain'])}" + ("" if pd.isna(r["gain_low"]) else f" [{number(r['gain_low'])}; {number(r['gain_high'])}]")
             verdicts.append(f"**{r['conclusion']}**{away}{amount}")
         out.append(line([row, first["aspect"] + (f": {fault}" if pd.notna(fault) else ""), *cells, *verdicts, first["condition"], first["part"]]))
@@ -506,7 +554,7 @@ def as_text(table: pd.DataFrame, trace: pd.DataFrame, sentences: pd.DataFrame, f
     out += ["", f"Chênh lệch: số dương là chính sách làm tốt hơn bên được so. Trong ngoặc vuông là khoảng tin cậy 95% (bootstrap theo cặp, khối {boot['block_days']} ngày). Hàng 2 tính bằng điểm phần trăm gần mức 80% hơn; hàng 9 bằng giây.",
             "", "## Kết luận của từng bậc", "", line(["Hàng", "Khía cạnh", *f.others]), line(["---"] * (2 + len(f.others))),
             *(line([row, ROWS[row][0] + (f": {fault}" if pd.notna(fault) else ""), *each.set_index("policy")["conclusion"].loc[f.others]]) for (row, fault), each in table.groupby(["row", "fault"], sort=False, dropna=False)),
-            "", f"So với {f.a}, trừ hàng 6 ({f.b} so với bậc không huấn luyện lại) và hàng 7 ({f.c} so với {f.b}). “{NO_PART}”: chính sách không có phần này. Số và ghi chú của từng ô nằm trong aspects.csv.",
+            "", f"So với {f.a}, trừ hàng 6 và 7: tên hàng ghi cặp được so. “{NO_PART}”: chính sách không có phần này. Số và ghi chú của từng ô nằm trong aspects.csv.",
             *([] if len(f.others) > 2 else ["Nghiên cứu này không chạy S1 và S2."]),
             "", "## Ghi chú của từng hàng", "", *notes, "", "## Truy vết", "", line(["Câu hỏi", "Chính sách", "Trả lời", "Bằng chứng", "Ghi chú"]), line(["---"] * 5),
             *(line([r["question"], r["policy"], f"**{r['answer']}**", r["evidence"] or "không có", r["note"]]) for _, r in trace.iterrows()), "", origin, ""]
