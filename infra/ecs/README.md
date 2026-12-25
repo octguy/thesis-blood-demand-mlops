@@ -168,7 +168,7 @@ Giá Singapore, chưa thuế, 730 giờ/tháng. Đọc ngày 25/12/2026 từ b�
 
 **Tổng:** thử 14 giờ rồi xóa trong một tuần khoảng **3**; 40 giờ trong tháng khoảng **10,6**; chạy liên tục khoảng **97,3**; tắt máy cả tháng khoảng **5,6**.
 
-**S3 phụ thuộc số bản được giữ:** mỗi bản sao lưu là một bản đầy đủ và giữ 90 ngày, nên tiền S3 mỗi tháng = số bản × dung lượng mỗi bản (GB) × 0,025. 10 GB chỉ là giả định; ví dụ chạy liên tục 90 ngày với bản 0,5 GB thì là 45 GB, khoảng 1,1 USD/tháng. Đo dung lượng bản đầu tiên rồi tính lại.
+**S3 phụ thuộc số bản được giữ:** mỗi bản sao lưu là một bản đầy đủ và giữ 90 ngày, nên tiền S3 mỗi tháng = số bản × dung lượng mỗi bản (GB) × 0,025. 10 GB chỉ là giả định; chạy thử ở máy cá nhân, bản cuối năm nặng 56 MB, nên 90 bản khoảng 5 GB. Đo lại bản đầu tiên trên AWS.
 
 Ba con số giả định (nhật ký, ECR, S3) chưa đo được vì chưa có image và bản sao lưu thật. Lưu lượng ra internet coi là 0. ECS trên EC2, SSM cho EC2, tham số loại standard: AWS ghi là không tính thêm tiền. Giá AWS Budgets không có trong bảng giá công khai đã đọc.
 

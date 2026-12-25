@@ -23,6 +23,19 @@
 
 `judge` chỉ in `PASS` khi số đo mang mã máy EC2; số liệu giả hoặc đo ở máy cá nhân in `GIẢ LẬP` và trả mã 3.
 
+### Chạy thử container ở máy cá nhân (26/12/2026)
+
+Dựng 7 container ứng dụng đúng lệnh, biến, mức trần RAM và ổ gắn mà `task/main.tf` sinh ra, với dữ liệu bịa, 10 giây mỗi đêm, hết cả năm 2018. **Không phải bằng chứng runtime trên AWS:** máy arm64, image cũ (`e011294`) kèm mã nguồn mới, Prometheus giả, không có ECS agent.
+
+| Đã thấy | Kết quả |
+|---|---|
+| RAM cao nhất | `mlflow` 1,0 GiB (51% mức trần), `scheduler` 846 MiB, `verifier` 256 MiB, `prefect-server` 224 MiB, `api` và `dashboard` dưới 60 MiB. Chưa đo `bootstrap` |
+| MLflow để mặc định | Chạm trần 2 GiB ngay khi khởi động vì 8 tiến trình nền; đã tắt trong `task/main.tf` |
+| Gọi nhau qua `172.17.0.1` | Được, kể cả sau khi IP container đổi. Các cổng của ứng dụng phải đi qua một bộ chuyển tiếp thay thế, do giới hạn của Docker Desktop |
+| Giết `dashboard`, `mlflow`, `prefect-server`, `scheduler` | Chạy lại sau 2–8 giây; một vòng lặp đóng vai ECS agent |
+| `backup-live`, `restore`, `restore-check` | Khôi phục đúng số dòng của bản sao lưu, rồi chạy tiếp được. Bản sao lưu cuối năm nặng 56 MB |
+| `flows submit verify` | **Chưa thử được:** image cũ không có công cụ này |
+
 ## Tiêu chí
 
 | # | Tiêu chí | Đạt khi | Bằng chứng |

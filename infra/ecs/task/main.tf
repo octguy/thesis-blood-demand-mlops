@@ -92,7 +92,7 @@ locals {
   probe = "import urllib.request; urllib.request.urlopen('%s')"
 
   # reserve: phần RAM ECS giữ chỗ (tổng phải vừa máy 8 GB). limit: mức trần, vượt là container bị dừng.
-  # Đây là giá trị khởi đầu, CHƯA ĐO; chỉnh theo `docker stats` khi diễn tập 2018.
+  # Mới đo ở máy cá nhân với dữ liệu bịa (KIEM-CHUNG.md), CHƯA ĐO trên AWS; chỉnh khi diễn tập 2018.
   services = {
     mlflow = {
       reserve = 1024, limit = 2048
