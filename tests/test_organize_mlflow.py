@@ -54,10 +54,10 @@ def four(*numbers):
     return tuple(f"{float(n):.4f}" for n in numbers)
 
 
-def fill(uri):
+def fill(uri, files=None):
     """The five current experiments with their decisions, three old ones, one unknown, one deleted before."""
     client = mlflow.MlflowClient(uri, uri)
-    ids = {n: client.create_experiment(n) for n in [*CURRENT, OLD, OLD_WITH_NOTE, "thesis-checks", UNKNOWN, "deleted-long-ago"]}
+    ids = {n: client.create_experiment(n, artifact_location=files and f"{files}/{i}") for i, n in enumerate( [*CURRENT, OLD, OLD_WITH_NOTE, "thesis-checks", UNKNOWN, "deleted-long-ago"])}
     predictors, models, cadence, thresholds, basis, *_ = (ids[n] for n in CURRENT)
     limits = {k: v["chosen"] for k, v in result("4_selected_thresholds.yaml")["thresholds"].items()}
     start, pool = result("2_selected_models.yaml")["starting_model"], list(result("2_selected_models.yaml")["pool"])
@@ -66,31 +66,31 @@ def fill(uri):
     def decide(experiment, name, chosen, note, start=None, **tags):
         return finished(client, experiment, name, {"kind": "decision", NOTE: note, **tags}, {"chosen": chosen}, start=start)
 
-    decide(predictors, "selected predictors, all models", json.dumps({m: v["added"] for m, v in result("1_selected_predictors.yaml")["models"].items()}), "Predictors.")
+    decide(predictors, "selected predictors, all models", json.dumps({m: v["added"] for m, v in result("1_selected_predictors.yaml")["models"].items()}), "Predictors.", round="final")
     close = [r["model"] for r in tool.rows(tool.RESULTS / "2_model_trials.csv") if "not told apart from the starting" in r["outcome"]]
-    decide(models, "starting model and pool", start, f"{start} has the lowest pinball on 2018, {four(table_row('2_model_trials', step='score', model=start)['pinball'])[0]}. Not told apart from it: {', '.join(close)}. Every model stays in the pool.")
+    decide(models, "starting model and pool", start, f"{start} has the lowest pinball on 2018, {four(table_row('2_model_trials', step='score', model=start)['pinball'])[0]}. Not told apart from it: {', '.join(close)}. Every model stays in the pool.", step="score on 2018")
     c = result("3_selected_cadence.yaml")
     one = c["starting_model_summary"]
     made, never, gain, low, high = four(*(one[k] for k in ("chosen_pinball", "no_retrain_pinball", "vs_no_retrain_gain", "vs_no_retrain_gain_low", "vs_no_retrain_gain_high")))
     decide(cadence, "cadence decision", c["chosen_cadence_days"], f"Chose {c['chosen_cadence_days']}-day retraining for {start} ({made}, {one['chosen_fits']} fits). It is not told apart from no retraining ({never}): pinball lower by {gain} (1%, 95% CI {low} to {high}; negative means higher).")
     row = table_row("4_alert", option=alert, role="decision")
-    decide(thresholds, "1-alert decision", alert, "It is clearly better than no alert (saves {}, 95% CI {} to {}).".format(*four(row["vs_first_gain"], row["vs_first_gain_low"], row["vs_first_gain_high"])))
+    decide(thresholds, "1-alert decision", alert, "It is clearly better than no alert (saves {}, 95% CI {} to {}).".format(*four(row["vs_first_gain"], row["vs_first_gain_low"], row["vs_first_gain_high"])), test="1-alert")
     row = table_row("4_shadow_defects", shadow_days=shadow, group="all", defect="all")
-    decide(thresholds, "2-shadow decision", shadow, "It is clearly better than no shadow (lowers the share by {}, 95% CI {} to {}).".format(*four(row["vs_none_gain"], row["vs_none_gain_low"], row["vs_none_gain_high"])))
-    decide(thresholds, "3-margin decision", margin, f"No margin above {margin}% is clearly better.")
-    decide(thresholds, "4-gate decision", limits["gate"], "The 5% tolerance is dropped.")
+    decide(thresholds, "2-shadow decision", shadow, "It is clearly better than no shadow (lowers the share by {}, 95% CI {} to {}).".format(*four(row["vs_none_gain"], row["vs_none_gain_low"], row["vs_none_gain_high"])), test="2-shadow")
+    decide(thresholds, "3-margin decision", margin, f"No margin above {margin}% is clearly better.", test="3-margin")
+    decide(thresholds, "4-gate decision", limits["gate"], "The 5% tolerance is dropped.", test="4-gate")
     values = {**result("basis/verdicts.yaml")["values"], **{f"extra {k}": v for k, v in result("basis/extra_verdicts.yaml")["values"].items()}}
     covered = four(*(table_row("4_calibration", window_days=w)["coverage_80"] for w in (limits["calibration_window_days"], "none")))
-    decide(thresholds, "5-calibration decision", limits["calibration_window_days"], f"The adjustment brings coverage closer to {values['interval_percent']['chosen']}%: coverage {covered[0]} with it and {covered[1]} without.")
-    decide(thresholds, "6-recheck decision", alert, "The choice of test 1 stands.")
+    decide(thresholds, "5-calibration decision", limits["calibration_window_days"], f"The adjustment brings coverage closer to {values['interval_percent']['chosen']}%: coverage {covered[0]} with it and {covered[1]} without.", test="5-calibration")
+    decide(thresholds, "6-recheck decision", alert, "The choice of test 1 stands.", test="6-recheck")
     for m in pool:
         row = table_row("4_margin", option=margin, start=m)
-        finished(client, thresholds, f"{m} · level {alert}, shadow {shadow}, margin {margin}%, recheck {limits['recheck_days']}", {"kind": "trial"}, {"starting_model": m}, {k: float(row[k]) for k in ("switches", "pinball")})
+        finished(client, thresholds, f"{m} · level {alert}, shadow {shadow}, margin {margin}%, recheck {limits['recheck_days']}", {"kind": "trial", "test": "3-margin"}, {"starting_model": m}, {k: float(row[k]) for k in ("switches", "pinball")})
     row = table_row("4_alert", option="none", start=start)
-    finished(client, thresholds, f"{start} · no alert", {"kind": "trial"}, {"starting_model": start}, {k: float(row[k]) for k in ("switches", "pinball")})
+    finished(client, thresholds, f"{start} · no alert", {"kind": "trial", "test": "1-alert"}, {"starting_model": start}, {k: float(row[k]) for k in ("switches", "pinball")})
     decide(basis, "interval_percent decision", "an older answer", "Old.", start=1_000, test="interval_percent", verdict="cannot tell apart")
     for test, v in values.items():
-        decide(basis, f"{test} decision", v["chosen"], "New.", start=2_000, test=test, verdict=v["verdict"])
+        decide(basis, f"{test} decision", v["chosen"], "0 of 45 chosen values stand at the end." if test == "extra ends_of_lists" else "New.", start=2_000, test=test, verdict=v["verdict"])
     broken = client.create_run(cadence, run_name="broken decision", tags={"kind": "decision"}).info.run_id
     client.set_terminated(broken, "FAILED")
     decide(predictors, "a check that failed", "nothing", "It failed.", verdict="failed")
@@ -331,6 +331,19 @@ def test_imported_numbers_are_those_of_the_tables(lab, studies):
     note = lab.note("6. Chính sách và lỗi 2018")
     assert "chưa thấy B hoặc C dự báo chính xác hơn A" in note and "B: ít thiệt hại hơn ở 5, nhiều thiệt hại hơn ở 1" in note
     assert "0 dòng đạt, 1 không đạt, 0 chưa đủ" in runs["6 · Kết luận phần lỗi năm 2018"].data.tags[NOTE]
+
+
+def test_the_steps_between_a_and_b_do_not_change_the_answer(tmp_path):
+    """S1 and S2 only explain (protocol, change 56): even a clear gain of theirs is not one of B or C."""
+    folder = policy_folder(tmp_path / "INVENTED_policy")
+    known = tool.read(folder / "study.yaml")
+    known["values"]["policies"] |= {"S1": "checked", "S2": "adjusted"}
+    metrics, compared = tool.rows(folder / "metrics.csv"), tool.rows(folder / "comparisons.csv")
+    table(folder, "metrics", [*metrics[:-1], *({**metrics[0], "policy": s} for s in ("S1", "S2")), metrics[-1]])
+    table(folder, "comparisons", [*compared, *({**compared[0], "policy": s, "against": a, "verdict": "clearly better"} for s, a in (("S1", "A"), ("S2", "S1"), ("B", "S2")))])
+    main = tool.policy_runs(tool.Study(folder, "policy", known, 2018, "c" * 64), "results_2018", CONFIG)[0]
+    assert main.tags["answer"] == "chưa thấy B hoặc C dự báo chính xác hơn A"
+    assert "S1 với A" in main.note and main.tags["verdict S1 vs A"] == "clearly better"
 
 
 @pytest.mark.parametrize("spoil, why", [

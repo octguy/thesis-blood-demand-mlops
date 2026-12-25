@@ -16,7 +16,13 @@ What it does, and nothing else:
 3. Imports. A finished study folder becomes one run per policy, one per kind of fault and one with the tables and verdicts.
    MLflow shows the time of the import as the time of the run; tags give the real dates, the commit and the hashes.
 
-Existing metrics, parameters, run names and times are never written. They are compared before and after. `gc` is never called.
+4. Questions. Every accepted decision gets its question, answer and topic, and every trial its decision as the parent run
+   (tools/mlflow_questions.py). A trial that serves several questions says so instead. Nothing is guessed.
+5. Evidence. The compared models of steps 2 and 3 get their error over the year and by group of days, a picture and two
+   tables, from the forecasts they keep (tools/mlflow_evidence.py), and a readable name; the old name goes into a tag.
+   MLflow cannot take back an added metric or file: --undo lists these and leaves them.
+
+Existing metrics, parameters, times and files are never changed. They are compared before and after. `gc` is never called.
 The store is the workbench (http://127.0.0.1:15001) or, for a trial, sqlite:///FILE; anything else is refused, and Production too.
 A study is taken only if its data is the public file and the checks of its own runner accept it. --apply waits for the locked
 year: it needs the policy study of 2019 from the tag prod2019-protocol-v2. It also needs FILE, the output of
@@ -56,11 +62,12 @@ from mlflow.entities import Metric, Param, ViewType
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "src")]
 
+import mlflow_evidence as proof
+import mlflow_questions as questions
 import run_fault_study as faults
 import run_policy_study as nightly
 import run_thesis_study as study
 import track_zenodo
-from bloodcast.tracking import _view_tags
 
 WORKBENCH = "http://127.0.0.1:15001"  # the only server this tool may change; besides it only a database file, for a trial
 NEEDED_TABLES = {"alembic_version", "experiments", "experiment_tags", "runs", "tags", "metrics", "latest_metrics", "params", "registered_models", "registered_model_tags", "registered_model_aliases", "model_versions"}
@@ -81,8 +88,9 @@ POLICY_TABLES = ("differences", "daily_scores", "metrics", "monthly", "events", 
 FAULT_TABLES = ("cases", "wrong_days", "summary", "restored", "script_time", "faults", "outages", "false_stops", "nights", "verdicts", "controls", "real_gaps", "criteria")
 VERDICTS = (faults.LESS, faults.MORE, faults.SAME, faults.MIXED, faults.NOT_ENOUGH)
 SHOWN_SETTINGS = ("start", "end", "starting_model")  # the text settings that become parameters; numbers all do
-DECISIONS, TRIALS = "Chỉ quyết định", "Mọi lượt thử, sai số thấp trước"
-BY_NAME, BY_TIME = "tags.`mlflow.runName`", "attributes.`start_time`"
+DECISIONS, TRIALS = "Câu hỏi và trả lời", "Mọi lượt thử, sai số thấp trước"
+BY_NAME = "tags.`mlflow.runName`"
+OLD_NAME, MARK, ALGORITHM, OVER_TIME = "original_name", "thesis.evidence", "algorithm", "over_time"
 NUMBER = r"(-?\d+(?:\.\d+)?)"
 
 
@@ -177,12 +185,18 @@ class Store:
         return {e.experiment_id: e.creation_time for e in self.experiments.values()}
 
 
-def evidence(runs: list) -> dict[str, str]:
+def evidence(runs: list) -> dict[str, dict]:
     """What must never change, for every run: name, times, status, metrics and parameters."""
-    return {r.info.run_id: hashlib.sha256(json.dumps([
-        r.info.experiment_id, r.info.run_name, r.info.start_time, r.info.end_time, r.info.status,
-        sorted((k, repr(v)) for k, v in r.data.metrics.items()), sorted(r.data.params.items()),
-    ]).encode()).hexdigest() for r in runs}
+    return {r.info.run_id: {"run": (r.info.experiment_id, r.info.start_time, r.info.end_time, r.info.status), "name": r.info.run_name,
+                            "metrics": {k: repr(v) for k, v in r.data.metrics.items()}, "params": dict(r.data.params)} for r in runs}
+
+
+def kept_all(before: dict, run) -> bool:
+    """Whether a run still has all it had. Only the numbers of tools/mlflow_evidence.py may be new, and a new name leaves the old one in a tag."""
+    now = evidence([run])[run.info.run_id]
+    added = now["metrics"].keys() - before["metrics"].keys()
+    return now["run"] == before["run"] and now["params"] == before["params"] and before["name"] in (now["name"], run.data.tags.get(OLD_NAME)) and \
+        added <= proof.ADDED and {k: v for k, v in now["metrics"].items() if k not in added} == before["metrics"]
 
 
 def contents(store: Store, runs: list) -> dict[str, dict]:
@@ -542,8 +556,9 @@ def policy_runs(s: Study, page: str, words: dict) -> list[Wanted]:
     what = {n: f"Chính sách {n}: {words['policies'][k]}" for n, k in kinds.items()}
     average = next(r["policy"] for r in metrics if r["policy"] not in kinds)
     what[average] = "Mốc so: trung bình 7 ngày"
-    better = [r for r in compared if kinds[r["against"]] == "once" and r["verdict"] == "clearly better"]
-    others = [r["policy"] for r in compared if kinds[r["against"]] == "once"]
+    # The steps between A and B only explain (protocol, change 56), so the answer is about B and C.
+    judged = [r for r in compared if kinds[r["against"]] == "once" and kinds[r["policy"]] in ("scheduled", "pool")]
+    better, others = [r for r in judged if r["verdict"] == "clearly better"], [r["policy"] for r in judged]
     basis = next(n for n, k in kinds.items() if k == "once")
     answer = (f"{' và '.join(r['policy'] for r in better)} chính xác hơn {basis} rõ ràng" if better else f"chưa thấy {' hoặc '.join(sorted(others))} dự báo chính xác hơn {basis}")
     note = "\n\n".join((
@@ -611,6 +626,11 @@ def fault_runs(s: Study, page: str, words: dict) -> list[Wanted]:
 
 
 # --- the plan -------------------------------------------------------------------------------------------------------
+def questions_of(config: dict) -> list[str]:
+    """The pages with decisions, in their order."""
+    return [p for p in config["pages"] if p in config["questions"]]
+
+
 @dataclass
 class Step:
     text: str
@@ -621,7 +641,8 @@ class Step:
 class Plan:
     """Compares the store with what is wanted. Every phase reads the store again, so that a second run finds nothing to do."""
 
-    def __init__(self, store: Store, url: str, studies: list[Study]):
+    def __init__(self, store: Store, url: str, studies: list[Study], artifacts: Path | None = None):
+        self.files, self.found = proof.Files(store.client, store.uri, artifacts), {}
         self.store, self.url, self.config = store, url.rstrip("/"), read(PAGES)
         self.pages, self.journal = self.config["pages"], None
         decisions = Decisions(store, self.pages)
@@ -629,6 +650,8 @@ class Plan:
         self.marks = {}  # what this session has marked as accepted
         # A basis comparison that was made again has several decisions, and only the newest holds.
         self.accepted = {k: list(decisions.basis().values()) if k == "basis" else [r for r in found if r.data.tags.get("verdict") != "failed"] for k, found in decisions.found.items()}
+        self.accepted["basis"] += [r for r in decisions.found["basis"] if r.data.tags.get("round") == "final"]
+        self.tuned = self.settings_tried()
         self.archive = {n: (g, purpose) for g, names in self.config["archive"].items() for n, purpose in names.items()}
         self.imports = [w for s in studies for w in (policy_runs if s.kind == "policy" else fault_runs)(s, f"results_{s.year}", self.config)]
         known = {p["name"] for p in self.pages.values()} | set(self.archive)
@@ -761,31 +784,63 @@ class Plan:
         if page == "start":
             return self.start_note()
         p = self.pages[page]
-        links = {"decisions": DECISIONS, "trials": TRIALS, "decision_link": self.view(page, "decisions"), "trial_link": self.view(page, "trials"), "question": p["question"]}
+        links = {"decisions": DECISIONS, "trials": TRIALS, "decision_link": self.view(page, "decisions"), "trial_link": self.view(page, "trials"), "question": p["question"],
+                 "views": " · ".join(f"[{label}]({self.view(page, key)}&compareRunsMode=CHART)" for key, label, *_ in ([] if page.startswith("results_") else self.chart_views(page)))}
         if page.startswith("results_"):
             sections = self.sections(page)
             return p["note"].format_map({"answer": self.short(sections), "sections": "\n\n".join(text for _, text, _ in sections)}).strip()
         opened = {f"{k}_link": self.run_link(r.info.experiment_id, r.info.run_id) for k, r in self.chosen.items()}
         return p["note"].format_map({**self.answers, **opened, **links, "run_link": opened.get(f"{page}_link")}).strip()
 
-    def views_of(self, page: str) -> dict:
-        def saved(key, label, columns, where, by, ascending):
-            tag = f"mlflow.sharedViewState.{key}"
-            view = json.loads(_view_tags(label, columns, "", key=key, search_filter=where)[tag])
-            state = json.loads(view["state"]) | {"orderByKey": by, "orderByAsc": ascending}
-            state["columnWidths"]["attributes.`Description`"] = 420
-            return {tag: json.dumps(view | {"state": json.dumps(state)})}
+    def settings_tried(self) -> dict[str, list[str]]:
+        """The parameters that were varied, of every model that was tuned over more than one setting."""
+        tried = {}
+        for r in self.trials("models"):
+            if r.data.tags.get("step") == "tuning on 2017":
+                tried.setdefault(r.data.params["model"], []).append({k: v for k, v in r.data.params.items() if k.startswith("hp_")})
+        found = {}
+        for model, settings in tried.items():
+            columns = {k: tuple(s.get(k) for s in settings) for k in settings[0]}
+            varied = {v: k for k, v in reversed(columns.items()) if len(set(v)) > 1}  # of two that always agree, the first
+            if varied:
+                found[model] = [k for k in columns if k in varied.values()]
+        return found
 
+    def views_of(self, page: str) -> dict:
+        view = questions.saved_view
         if page == "start":
-            return saved("results", "Đọc từ đây", "attributes.Description", "", BY_NAME, True)
+            return view("results", "Đọc từ đây", "attributes.Description", "", BY_NAME, True)
         if page.startswith("results_"):
-            return saved("results", "Kết luận trước, chi tiết sau", "attributes.Description tags.study_started tags.study_commit", "", BY_NAME, True)
-        first = {"thresholds": "params.chosen tags.verdict", "basis": "params.chosen tags.verdict"}.get(page, "params.chosen")
+            return view("results", "Kết luận trước, chi tiết sau", "attributes.Description tags.study_started tags.study_commit", "", BY_NAME, True)
         more = {"predictors": "params.model tags.round tags.candidate tags.outcome", "models": "params.model tags.step tags.settings tags.outcome", "cadence": "params.model params.cadence_days tags.role tags.outcome",
                 "thresholds": "tags.test params.starting_model metrics.switches", "basis": "tags.test tags.period params.model"}[page]
-        newest = self.pages[page]["decision_order"] == "newest"
-        return saved("decisions", DECISIONS, f"{first} attributes.Description", f"tags.kind = 'decision' and tags.`{ACCEPTED}` = 'yes' and attributes.status = 'FINISHED'", BY_TIME if newest else BY_NAME, not newest) | \
-            saved("trials", TRIALS, f"{more} metrics.pinball metrics.mae metrics.coverage_80 metrics.mean_width", "tags.kind = 'trial'", "metrics.`pinball`", True)
+        first = "tags.topic tags.question tags.answer params.candidates" if page == "basis" else "tags.question tags.answer params.candidates"
+        found = view("decisions", DECISIONS, first, f"tags.kind = 'decision' and tags.`{ACCEPTED}` = 'yes' and attributes.status = 'FINISHED'", "tags.`topic`" if page == "basis" else "tags.`question`", True) | \
+            view("trials", TRIALS, f"{more} metrics.pinball metrics.mae metrics.coverage_80 metrics.mean_width", "tags.kind = 'trial'", "metrics.`pinball`", True)
+        for key, label, *rest in self.chart_views(page):
+            found |= view(key, label, *rest)
+        return found
+
+    def chart_views(self, page: str) -> list[tuple]:
+        """The arguments of `saved_view` for every view of a page that opens with charts."""
+        bar, line, scatter, by = questions.bar, questions.line, questions.scatter, "metrics.`pinball`"
+        over_time = ("Sai số và độ phủ của 28 ngày gần nhất, theo ngày", [line(proof.ERROR_28), line(proof.COVERAGE_28)])
+        if page == "cadence":
+            mine = f"tags.kind = 'trial' and params.model = '{self.answers['start_model']}'"
+            return [("compare", "So sánh lịch huấn luyện", "metrics.vs_no_retrain_gain_pct metrics.vs_no_retrain_gain metrics.vs_no_retrain_gain_low metrics.vs_no_retrain_gain_high metrics.pinball metrics.fits", mine, "metrics.`vs_no_retrain_gain`", False,
+                     [("Giảm bao nhiêu % sai số nhờ huấn luyện lại? (dưới 0: kém hơn)", [bar("vs_no_retrain_gain_pct"), scatter("fits", "vs_no_retrain_gain_pct")])]),
+                    ("time", "Theo thời gian", "metrics.mae metrics.coverage_80", f"{mine} and tags.{OVER_TIME} = 'yes'", by, True, [over_time])]
+        if page != "models":
+            return []
+        scored, holidays = "tags.step = 'score on 2018' and tags.kind = 'trial'", sum(d.year == 2018 for d in proof.holidays_of(study.HOLIDAYS))
+        return [("compare", "So sánh", "metrics.pinball metrics.vs_ma7_gain metrics.mae metrics.coverage_80 metrics.mean_width", scored, by, True,
+                 [("Giảm bao nhiêu sai số so với mốc so?", [bar("vs_ma7_gain"), bar("mae")]), ("Khoảng dự báo có chứa đủ 80% số ngày không?", [bar("coverage_80"), scatter("mean_width", "coverage_80")])]),
+                ("time", "Theo thời gian", "metrics.mae metrics.coverage_80", f"{scored} and tags.{OVER_TIME} = 'yes'", by, True, [over_time]),
+                ("where", "Sai ở đâu", " ".join(f"metrics.{what}_{g}" for g in proof.GROUPS for what in ("mae", "days")), scored, by, True,
+                 [("Sai số trung bình theo nhóm ngày (MAE, túi)", [bar(f"mae_{g}") for g in proof.GROUPS if g != "holiday"]),
+                  (f"Ngày lễ: chỉ {holidays} ngày, quá ít để xếp hạng mô hình", [bar("mae_holiday"), bar("coverage_holiday")]), ("Ba mức dự báo có đúng tỷ lệ không? (đúng: 0,1 và 0,9)", [bar("below_q10"), bar("below_q90")])]),
+                *((f"tuning_{m}", f"Tinh chỉnh {capital(self.config['models'][m])}", " ".join(f"params.{p}" for p in varied) + " metrics.pinball metrics.mae metrics.fit_seconds", f"tags.step = 'tuning on 2017' and params.model = '{m}' and tags.kind = 'trial'", by, True,
+                   [("Thiết lập nào cho sai số thấp nhất năm 2017?", [questions.parallel(varied, ["pinball"]), scatter("fit_seconds", "pinball")])]) for m, varied in sorted(self.tuned.items()))]
 
     def tag_step(self, target: str, id_: str, name: str, key: str, old: str | None, new: str) -> list[Step]:
         if old == new:
@@ -828,6 +883,97 @@ class Plan:
         return steps
 
     # phase 4
+    def trials(self, page: str) -> list:
+        e = self.store.active(self.pages[page]["name"])
+        return self.store.runs([e.experiment_id], ViewType.ACTIVE_ONLY, "tags.kind = 'trial' and attributes.status = 'FINISHED'")
+
+    def label(self, text: str, name: str, wanted: list[tuple]) -> list[Step]:
+        """One step for many labels of runs. `wanted`: (run, key, value). Nothing if all are there."""
+        changes = [{"id": r.info.run_id, "key": k, "old": r.data.tags.get(k), "new": v} for r, k, v in wanted if r.data.tags.get(k) != v]
+        if long := [c["key"] for c in changes if len(c["new"]) > LONGEST["run"]]:
+            stop(f"{long[0]} of {name!r} is too long for MLflow, which keeps {LONGEST['run']} signs")
+
+        def do(plan):
+            for c in changes:
+                plan.store.client.set_tag(c["id"], c["key"], c["new"])
+        return [Step(text.format(n=len({c["id"] for c in changes})), {"kind": "run tags", "name": name, "changes": changes}, do)] if changes else []
+
+    def ask(self) -> list[Step]:
+        """The question, answer and topic of every accepted decision, and the decision of every trial."""
+        steps, words = [], self.config
+        chosen = {k: json.loads(r.data.params["chosen"]) for k in ("predictors", "basis") for r in self.accepted[k] if r.data.tags.get("round") == "final"}
+        repeated = f"{sum(set(v) != set(chosen['predictors'].get(m, ())) for m, v in chosen['basis'].items())} trong {len(chosen['basis'])} mô hình có bộ biến khác" if len(chosen) == 2 else ""
+        for page in questions_of(words):
+            name = self.pages[page]["name"]
+            fresh = {r.info.run_id: r for r in self.store.runs([self.id_of(page)], ViewType.ACTIVE_ONLY, "attributes.status = 'FINISHED'")}
+            accepted = [fresh[r.info.run_id] for r in self.accepted[page]]
+            known = questions.decisions_by_key(page, accepted)
+            said = {r.info.run_id: questions.asked(page, r, words, self.pages[page]["answer"].format_map(self.answers), repeated) for r in accepted}
+            steps += self.label(f"write question, answer and topic on {{n}} decisions of {name!r}", name, [(r, k, v) for r in accepted for k, v in said[r.info.run_id].items()])
+            below, alone = {}, {}
+            for r in fresh.values():
+                if r.data.tags.get("kind") == "trial":
+                    parent, reason = questions.parent_of(page, r, known, words["not_linked"])
+                    (below.setdefault(parent.info.run_id, []) if parent else alone.setdefault(reason, [])).append(r)
+                elif page == "basis" and r.data.tags.get("round") not in (None, "final") and ("final", "") in known:
+                    below.setdefault(known["final", ""].info.run_id, []).append(r)
+            for parent, runs in below.items():
+                steps += self.label(f"put {{n}} runs under {said[parent][questions.QUESTION]!r}", said[parent][questions.QUESTION], [(r, questions.PARENT, parent) for r in runs])
+            for reason, runs in alone.items():
+                steps += self.label(f"say of {{n}} trials of {name!r} why they belong to no single question: {reason}", reason, [(r, questions.UNLINKED, reason) for r in runs])
+        return steps
+
+    # phase 5
+    def prove(self) -> list[Step]:
+        """The evidence of every compared model of steps 2 and 3, and its readable name."""
+        scored = [r for r in self.trials("models") if r.data.tags.get("step") == "score on 2018"]
+        steps, compared = [], [("models", r) for r in scored] + [("cadence", r) for r in self.trials("cadence")]
+        if not compared:
+            return []
+        if len(yardstick := [r for r in scored if r.data.params.get("model") == proof.YARDSTICK]) != 1:
+            stop(f"{self.pages['models']['name']} has {len(yardstick)} finished runs of the yardstick, and there must be one")
+        for page, r in compared:
+            model, i = r.data.params["model"], r.info.run_id
+            shown = capital(self.config["models"][model])
+            if page == "cadence":
+                days = r.data.tags["cadence_days"]
+                often = {"0": "không huấn luyện lại", "1": "mỗi ngày"}.get(days, f"{days} ngày một lần")
+                name, title = f"{capital(often)} · {shown}", f"{shown}, {often if days == '0' else f'huấn luyện lại {often}'}"
+            else:
+                name, title = shown, shown if model == proof.YARDSTICK else f"{shown}, huấn luyện lại {r.data.params['refit_days']} ngày một lần"
+            if i not in self.found:
+                self.found[i] = proof.evidence_of(self.files, r, yardstick[0], model, title, study.HOLIDAYS)
+            e, tags = self.found[i], r.data.tags
+            if tags.get(MARK) not in (None, e.mark):
+                stop(f"the evidence of {name!r} was made from other files or by another version, and MLflow cannot take metrics back")
+            wrong = [k for k, v in e.last().items() if k in r.data.metrics and not math.isclose(r.data.metrics[k], v, rel_tol=1e-9, abs_tol=1e-12)]
+            if wrong:
+                stop(f"{wrong[0]} of the run {name!r} exists with another value")
+            before = tags.get(NOTE)
+            note = airy(e.note())
+            wanted = {OLD_NAME: tags.get(OLD_NAME, r.info.run_name), ALGORITHM: model, NOTE: before if before and before.startswith(note) else f"{note}\n\n{before}" if before else note}
+            if page == "models":
+                wanted["mlflow.runColor"] = e.color
+            if (page == "models" and model in (self.answers["start_model"], proof.YARDSTICK)) or (page == "cadence" and model == self.answers["start_model"] and tags["cadence_days"] in ("0", self.answers["cadence"])):
+                wanted[OVER_TIME] = "yes"
+            steps += self.label(f"describe {name!r} and keep its old name in a tag", name, [(r, k, v) for k, v in wanted.items()])
+            if r.info.run_name != name:
+                steps.append(Step(f"rename {r.info.run_name!r} to {name!r}", {"kind": "rename", "id": i, "name": name, "old": r.info.run_name, "new": name}, lambda plan, i=i, name=name: plan.store.client.update_run(i, name=name)))
+            if tags.get(MARK) is None:
+                entry = {"kind": "evidence", "id": i, "name": name, "mark": e.mark, "metrics": sorted(e.last()), "files": e.files()}
+                steps.append(Step(f"add {len(e.last())} metrics and {len(e.files())} files to {name!r} (these stay after an undo)", entry, lambda plan, r=r, e=e: plan.write_evidence(r, e)))
+        return steps
+
+    def write_evidence(self, run, e: proof.Evidence) -> None:
+        metrics = e.metrics()
+        for i in range(0, len(metrics), 1000):  # a metric that is there already with the same day and value is not written twice
+            self.store.client.log_batch(run.info.run_id, metrics=metrics[i:i + 1000])
+        with tempfile.TemporaryDirectory(prefix="organize-mlflow-") as folder:
+            for path in e.write(Path(folder)):
+                self.files.write(run, path)
+        self.store.client.set_tag(run.info.run_id, MARK, e.mark)  # last, so that a half-written run is written again
+
+    # phase 6
     def put_away(self) -> list[Step]:
         steps = []
         for name, (generation, purpose) in self.archive.items():
@@ -843,7 +989,7 @@ class Plan:
                               lambda plan, i=e.experiment_id: plan.store.client.delete_experiment(i)))
         return steps
 
-    # phase 5
+    # phase 7
     def mark_models(self) -> list[Step]:
         steps, label = [], "Lịch sử: mô hình của lần chạy lại năm 2018 với thiết kế cũ. Không dùng cho hệ thống hiện tại."
         for m in self.store.client.search_registered_models(max_results=1000):
@@ -856,7 +1002,7 @@ class Plan:
                 steps.append(Step(f"add a line to the description of the registered model {m.name!r}", {"kind": "model description", "name": m.name, "old": m.description, "new": new}, lambda plan, n=m.name, v=new: plan.store.client.update_registered_model(n, v)))
         return steps
 
-    # phase 6
+    # phase 8
     def sort_pages(self) -> list[Step]:
         """The list of experiments shows the last modified first, and nothing else can be saved. Renaming an experiment to the
         name it has counts as a change, so the pages are touched from the last to the first."""
@@ -872,7 +1018,7 @@ class Plan:
                 plan.store.client.rename_experiment(plan.store.active(name).experiment_id, name)
         return [Step("put the pages 0 to 7 on top of the list of experiments, in this order (only 'last modified' changes)", {"kind": "order", "name": "pages"}, touch)]
 
-    PHASES = (("Pages", make_pages), ("Runs", make_runs), ("Descriptions and views", describe), ("Archive", put_away), ("Registered models", mark_models), ("Order", sort_pages))
+    PHASES = (("Pages", make_pages), ("Runs", make_runs), ("Descriptions and views", describe), ("Questions", ask), ("Evidence", prove), ("Archive", put_away), ("Registered models", mark_models), ("Order", sort_pages))
 
     def steps(self) -> list[tuple[str, list[Step]]]:
         found = [(title, phase(self)) for title, phase in self.PHASES]
@@ -946,13 +1092,13 @@ def apply(plan: Plan, runs: list, journal: Journal) -> None:
             step.do(plan)
         plan.store.refresh()
     left = [s.text for _, steps in plan.steps() for s in steps]
-    now = evidence(plan.store.all_runs())
-    if changed := [r for r, digest in before.items() if now.get(r) != digest]:
+    now = {r.info.run_id: r for r in plan.store.all_runs()}
+    if changed := [r for r, was in before.items() if r not in now or not kept_all(was, now[r])]:
         raise SystemExit(f"{len(changed)} runs do not have the metrics, parameters, name or times they had, e.g. {changed[0]}. Look at them before anything else; the backup is {journal.content['backup']['file']}")
     if left:
         raise SystemExit(f"{len(left)} changes are still open, e.g.: {left[0]}")
     journal.end()
-    print(f"\nDone. All {len(before)} earlier runs still have the same metrics, parameters, names and times.\nTo undo: --undo {journal.path}")
+    print(f"\nDone. All {len(before)} earlier runs still have the metrics, parameters and times they had, and their names or, where renamed, the old name in the tag {OLD_NAME}.\nTo undo: --undo {journal.path}")
 
 
 # --- undo -----------------------------------------------------------------------------------------------------------
@@ -997,7 +1143,8 @@ def touched(store: Store, e, entry: dict, journal: dict) -> str:
 
 def undo(store: Store, book: Journal, only: str | None, do: bool) -> int:
     """Take back what the journal holds, the last change first. A value that somebody changed since is reported and kept."""
-    client, journal, done, kept = store.client, book.content, 0, []
+    client, journal, done, kept, stay = store.client, book.content, 0, [], []
+    runs_now = {r.info.run_id: r for r in store.all_runs()} if not only and any(x["kind"] in ("run tags", "rename", "evidence") for x in journal["done"]) else {}
     by_id = {e.experiment_id: e for e in store.experiments.values()}
     if only and only not in {x["name"] for x in journal["done"] if x["kind"] == "archive"}:
         stop(f"the journal did not archive an experiment named {only!r}")
@@ -1065,6 +1212,31 @@ def undo(store: Store, book: Journal, only: str | None, do: bool) -> int:
                 act(f"remove {x['key']} of {name!r}", lambda: away(x["id"], x["key"]))
             else:
                 act(f"put back {x['key']} of {name!r}", lambda: back(x["id"], x["key"], x["old"]))
+        elif kind == "run tags":
+            back = []
+            for c in reversed(x["changes"]):
+                now = runs_now[c["id"]].data.tags.get(c["key"])
+                if now == c["old"]:
+                    continue
+                if now != c["new"]:
+                    kept.append(f"{c['key']} of the run {runs_now[c['id']].info.run_name!r}")
+                else:
+                    back.append(c)
+            if back:
+                act(f"take back {len(back)} labels: {name!r}", *(lambda c=c: client.delete_tag(c["id"], c["key"]) if c["old"] is None else client.set_tag(c["id"], c["key"], c["old"]) for c in back))
+        elif kind == "rename":
+            if (now := runs_now[x["id"]].info.run_name) == x["old"]:
+                continue
+            if now != x["new"]:
+                kept.append(f"the name of the run {now!r}")
+            else:
+                act(f"give {name!r} its old name {x['old']!r}", lambda: client.update_run(x["id"], name=x["old"]))
+        elif kind == "evidence":
+            r = runs_now[x["id"]]
+            if r.data.tags.get(MARK) == x["mark"]:
+                act(f"remove the mark of the evidence of {name!r}", lambda: client.delete_tag(x["id"], MARK))
+            if x["metrics"][0] in r.data.metrics:
+                stay.append(x)
         elif kind in ("model tag", "model description"):
             m = client.get_registered_model(name)
             now = m.tags.get(x["key"]) if kind == "model tag" else m.description
@@ -1099,6 +1271,8 @@ def undo(store: Store, book: Journal, only: str | None, do: bool) -> int:
             e = page_of(x)
             if e and e.lifecycle_stage == "active" and e.experiment_id not in conflicts:
                 act(f"archive the page {name!r}, which this tool {'made' if kind == 'create' else 'opened again'}", lambda: client.delete_experiment(e.experiment_id))
+    if stay:
+        print(f"\nThese stay, because MLflow cannot take them back. They change nothing that was there before:\n  metrics {', '.join(stay[0]['metrics'])}\n  files {', '.join(sorted({f for x in stay for f in x['files']}))}\n  in {len(stay)} runs: {', '.join(x['id'] for x in stay)}")
     for text in kept:
         print(f"  ! CONFLICT: somebody changed {text} since; it is left as it is")
     print(f"{done} changes {'taken back' if do else 'to take back. Add --apply to do it'}." if done else "Nothing to take back.")
@@ -1111,6 +1285,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--mlflow-url", help="address of MLflow in the browser, for the links; the tracking URI if that is an http address")
     ap.add_argument("--policy-study", type=Path, action="append", default=[], help="finished folder of tools/run_policy_study.py; again for another year")
     ap.add_argument("--fault-study", type=Path, action="append", default=[], help="finished folder of tools/run_fault_study.py; again for another day or year")
+    ap.add_argument("--artifacts", type=Path, help="with sqlite:///FILE: the copy of the artifact folder, where the files of the runs lie")
     ap.add_argument("--apply", action="store_true", help="make the changes; without it they are only printed")
     ap.add_argument("--backup-record", type=Path, help="output of `sha256sum BACKUP.db`")
     ap.add_argument("--journal", type=Path, help="where the old values are written")
@@ -1137,7 +1312,9 @@ def main(argv: list[str] | None = None) -> None:
             studies.append(load_study(folder, kind, [s for s in studies if s.kind == "policy"]))
     if len({(s.kind, s.year, s.known.get("fault_day_of_month")) for s in studies}) != len(studies):
         stop("two folders are the same kind of study of the same year")
-    plan = Plan(store, url, studies)
+    if args.artifacts and not (database(uri) and args.artifacts.is_dir()):
+        stop("--artifacts is an existing folder, and only for sqlite:///FILE")
+    plan = Plan(store, url, studies, args.artifacts)
     phases = plan.steps()
     total = show(phases, plan)
     waiting = final_year(studies)
