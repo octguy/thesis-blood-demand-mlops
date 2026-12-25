@@ -1,6 +1,6 @@
 # Giao thức rà soát phương pháp, trước khi khóa năm 2019
 
-**BẢN NHÁP 3, chưa khóa, chưa chạy phép thử nào.** Hai bản trước đã được rà soát độc lập và sửa trước khi chạy. Bản này được khóa sau khi người làm khóa luận đồng ý. Chỉ dùng số liệu đến 31/12/2018. Làm **một lần**; sau đó phương pháp được giữ nguyên dù kết quả thế nào, rồi mới khóa và chạy năm 2019.
+**Khóa ngày 25/12/2026, sau khi người làm khóa luận đồng ý với các quy tắc và trước khi chạy phép thử nào.** Riêng mục III.b (nhân nhu cầu với một tỷ lệ) **chưa được chạy** cho đến khi người làm khóa luận đồng ý riêng. Hai bản nháp trước đã được rà soát độc lập và sửa. Nếu phải đổi quy tắc sau khi đã thấy kết quả thì ghi vào mục "Thay đổi", không sửa phần đã khóa. Chỉ dùng số liệu đến 31/12/2018. Làm **một lần**; sau đó phương pháp được giữ nguyên dù kết quả thế nào, rồi mới khóa và chạy năm 2019.
 
 ## Vì sao cần vòng này
 
@@ -73,10 +73,24 @@ Nếu nhiều cổng được dùng thì lấy cổng đạt ở nhiều nhóm h
 
 ## III. Hệ thống có phản ứng với thay đổi nhu cầu không?
 
-Trong hai năm, cảnh báo chỉ mở 16 lần vào 8 ngày khác nhau, quá ít để kết luận. Vì vậy đưa vào một thay đổi đã biết: lấy nhu cầu **thật** và nhân mọi ngày từ mốc $T$ trở đi với cùng một tỷ lệ. Đây là **số liệu thật đã được nhóm sửa, không phải diễn biến đã xảy ra**, và báo cáo phải gọi đúng như vậy.
+### III.a. Các đợt tăng thật, xem trước
 
-- **Độ lớn dùng để quyết định:** với mọi ranh giới giữa hai cửa sổ 28 ngày liền nhau từ 01/01/2017 đến 31/12/2018 (được vắt qua năm), lấy trung bình sau chia trung bình trước; bỏ ranh giới có ngày không có số thật hoặc trung bình trước bằng 0. Mức tăng là tỷ lệ lớn nhất, mức giảm là tỷ lệ nhỏ nhất, không làm tròn. Hai mức này chỉ dùng để thử, hệ thống không biết chúng.
-- Báo thêm ±10, ±20, ±40% (các mức đã dùng trong phép thử shadow) để thấy hệ thống bắt đầu phản ứng từ đâu.
+Dùng nhu cầu đúng như đã xảy ra. Với mọi ranh giới giữa hai cửa sổ 28 ngày liền nhau từ 01/01/2017 đến 31/12/2018 (được vắt qua năm), lấy trung bình sau chia trung bình trước; bỏ ranh giới có ngày không có số thật hoặc trung bình trước bằng 0. Lấy lần lượt đợt tăng lớn nhất, rồi đợt lớn nhất kế tiếp cách các đợt đã lấy ít nhất 56 ngày, cho đến khi không còn đợt nào từ 10% trở lên. Mức 10% do nhóm đặt chỉ để giới hạn độ dài bảng, không dùng để kết luận. Việc chọn đợt chỉ dùng nhu cầu, không dùng dự báo hay cảnh báo.
+
+| Đợt tăng | 24/02/2017 | 05/07/2017 | 08/11/2017 | 05/01/2018 | 15/03/2018 | 16/05/2018 | 30/11/2018 |
+|---|---|---|---|---|---|---|---|
+| Tăng | 38,9% | 13,1% | 18,5% | 25,5% | 53,8% | 12,3% | 28,5% |
+
+Với từng đợt, báo: cảnh báo có mở trong 56 ngày sau đó không và sau bao nhiêu ngày, có đổi mô hình không, và pinball của B và C. Đợt cuối chỉ còn 32 ngày trước khi hết năm 2018 nên được ghi là chưa đủ ngày.
+
+**Phần này không đủ để kết luận "rõ ràng" một mình,** vì hai lý do biết trước: chỉ có bảy đợt; và khi xáo trộn ngẫu nhiên thứ tự các tuần (2.000 lần), đợt tăng lớn nhất do ngẫu nhiên cũng thường khoảng 31%, và 5% số lần đạt trên 43%. Chỉ đợt 53,8% vượt mức đó. Hai đợt lớn nhất đến ngay sau Tết Nguyên đán, tức là phần lớn là nhu cầu trở lại bình thường sau kỳ nghỉ.
+
+### III.b. Đưa vào một thay đổi có độ lớn của đợt thật
+
+Để có đủ mốc so sánh, lấy nhu cầu thật và nhân mọi ngày từ mốc $T$ trở đi với cùng một tỷ lệ. Tỷ lệ **lấy từ các đợt thật**, không do nhóm đặt. Đây là **số liệu thật đã được nhóm sửa, không phải diễn biến đã xảy ra**, và báo cáo phải gọi đúng như vậy.
+
+- **Độ lớn dùng để quyết định:** mức tăng lớn nhất (+53,8%, ranh giới 15/03/2018) và mức giảm lớn nhất (−28,2%, ranh giới 02/02/2018) theo cách tính ở III.a, dùng giá trị không làm tròn. Đây là mức **dễ nhất** cho cảnh báo: nếu cảnh báo không phản ứng ở mức này thì cũng khó phản ứng ở mức nhỏ hơn.
+- Sáu mức tăng thật còn lại được báo kèm, để thấy cảnh báo bắt đầu phản ứng từ mức nào. Nếu chỉ phản ứng ở mức lớn nhất thì phải nói đúng như vậy.
 - 36 mốc mỗi năm còn đủ 90 ngày trong năm. Bảy mô hình khởi đầu, lấy trung bình; kết quả của mô hình khởi đầu thật luôn được báo cạnh số trung bình. Trước mốc, mọi chính sách giữ đúng trạng thái của nó; sau mốc, biến trễ, huấn luyện lại, chỉnh khoảng và cổng (nếu có) chạy trên chuỗi đã sửa. Bootstrap theo khối 13 mốc, vì mỗi mốc đo 90 ngày.
 
 **Cảnh báo phản ứng** nếu, ở mức tăng, tỷ lệ mốc có cảnh báo **chuyển từ đóng sang mở** trong 56 ngày sau mốc (hai cửa sổ 28 ngày) cao hơn rõ ràng so với cùng mốc khi không sửa. Mốc đang có cảnh báo hoặc shadow được báo riêng.
@@ -93,6 +107,10 @@ Trong hai năm, cảnh báo chỉ mở 16 lần vào 8 ngày khác nhau, quá í
 **Huấn luyện lại có ích khi nhu cầu thay đổi** nếu S3 so với S2 (phần IV) đạt cùng hai điều (1) và (2), tính trên trung bình của mức tăng và mức giảm. Hai mức có trọng số bằng nhau vì không có căn cứ để coi hướng nào hay xảy ra hơn. Với C, nhu cầu giảm chỉ được báo kèm, vì cảnh báo chỉ đếm ngày vượt cận trên.
 
 Báo kèm: số ngày đến lần huấn luyện lại đầu tiên có dữ liệu sau thay đổi, số ngày dùng mô hình mới, và số mốc **không có cơ hội** phản ứng trong 90 ngày. Không thấy lợi ích ở những mốc này không phải là lỗi của việc cập nhật.
+
+Kết luận về C phải nêu cả III.a. Nếu III.b cho kết luận "đạt" nhưng trong III.a, tính chung các đợt còn đủ 56 ngày, pinball của C cao hơn B thì viết "chưa đủ bằng chứng" thay cho "đạt".
+
+**Nếu III.b không được chạy:** C được ghi "chưa đủ bằng chứng" và không được khuyên dùng; huấn luyện lại chỉ được xét bằng số gộp hai năm.
 
 **Dự đoán:** các mô hình dùng nhu cầu vài ngày gần nhất nên có thể tự theo kịp. Khi đó cảnh báo ít mở, và huấn luyện lại hay đổi mô hình cũng ít có ích.
 
@@ -123,3 +141,7 @@ Lỗi được đưa vào ngày 15 mỗi tháng của 2018, như bản chạy th
 1. Ghi kết quả và các thay đổi vào [giao thức 2019](giao-thuc-2019-v2.md), rồi giữ nguyên phương pháp. Ý tưởng mới được ghi vào hướng phát triển.
 2. Chạy lại bản thử 2018: với thiết lập cũ, kết quả phải trùng bản đã lưu; với thiết lập mới, vòng lặp phải trùng bản phát lại. Sau đó khóa giao thức và chạy 2019 một lần, gồm A, B, C và thêm S1, S2.
 3. Năm 2019 báo từng cặp bậc liền nhau với cùng chỉ số và cùng nghĩa của "rõ ràng", chỉ trên nhu cầu đã xảy ra và chỉ trên một năm đó. Không lặp lại điều kiện hai năm và phép nhân nhu cầu. Cấu hình đã khuyên không đổi và không được chọn lại. Nếu 2019 cho kết quả ngược thì báo đúng như vậy.
+
+## Thay đổi
+
+Chưa có.
