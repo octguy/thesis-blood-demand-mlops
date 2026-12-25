@@ -39,19 +39,20 @@ def test_the_four_conclusions_of_two_series(mean, unsure, said):
 
 def test_ratios_come_from_the_sums_of_each_draw_and_a_zero_denominator_is_no_evidence():
     n = 43
-    many, few, all_ = np.full(n, 6), np.full(n, 1), np.full(n, 7)
+    series = lambda x: pd.Series(np.asarray(x, dtype=float), range(n))  # noqa: E731
+    many, few, all_ = (series(np.full(n, x)) for x in (6, 1, 7))
     made = tool.ratio_compare((many, all_), (few, all_), 8, BOOT)
     assert made["gain"] == pytest.approx(5 / 7) and made["conclusion"] == tool.BENEFIT
     assert tool.ratio_compare((few, all_), (many, all_), 8, BOOT)["conclusion"] == tool.HARM
     assert tool.ratio_compare((few, all_), (few, all_), 8, BOOT)["conclusion"] == tool.NO_DIFFERENCE
-    waves = np.where(np.arange(n) % 20 < 10, 2, 0)
+    waves = series(np.where(np.arange(n) % 20 < 10, 2, 0))
     assert tool.ratio_compare((waves, all_), (few, all_), 8, BOOT)["conclusion"] == tool.NOT_ENOUGH
     # Unequal denominators: the ratio of the sums, not the mean of the ratios.
-    size = np.arange(1, n + 1)
+    size = series(np.arange(1, n + 1))
     draws = tool.origin_draws(n, 8, BOOT)
     made = tool.ratio_compare((few, size), 0.0, 8, BOOT)
-    assert made["gain"] == pytest.approx(n / size.sum()) and made["gain_low"] == pytest.approx(np.quantile(few[draws].sum(1) / size[draws].sum(1), 0.025))
-    for denominators in (np.zeros(n), np.eye(1, n)[0]):  # never, or not in every draw
+    assert made["gain"] == pytest.approx(n / size.sum()) and made["gain_low"] == pytest.approx(np.quantile(few.to_numpy()[draws].sum(1) / size.to_numpy()[draws].sum(1), 0.025))
+    for denominators in map(series, (np.zeros(n), np.eye(1, n)[0])):  # never, or not in every draw
         assert tool.ratio_compare((few * (denominators > 0), denominators), (few, all_), 8, BOOT)["conclusion"] == tool.NOT_ENOUGH
 
 
@@ -132,7 +133,7 @@ def made_up_trials():
         for m in "ab":
             for group, defect, far, new in ((tool.NORMAL, "none", 1, 4.2), (tool.MODEL, "shift", 5, 9.0), (tool.DATA, "x2", 1, 4.2), (tool.LIVE, "late", 1, 7.0)):
                 noise, luck = rng.uniform(0, 0.1), rng.normal(0, 0.05)
-                rows.append({"year": 2018, "origin": str(T.date()), "model": m, "group": group, "defect": defect, "invalid": False, "stopped_days": 0, "G2": far + noise, "G1": far - 1 + noise,
+                rows.append({"year": 2018, "origin": str(T.date()), "model": m, "group": group, "defect": defect, "invalid": False, "stopped_on": "", "G2": far + noise, "G1": far - 1 + noise, "test_pinball": 9.0, "issued_pinball": 9.0,
                              "new_loss": new + luck, "old_loss": 4.2, "new_long_loss": new if n < 36 else np.nan, "old_long_loss": 4.2 if n < 36 else np.nan})
     return pd.DataFrame(rows)
 
@@ -156,9 +157,11 @@ def test_from_trials_to_a_gate():
 
 def test_a_gate_stops_only_strictly_above_and_keeps_the_condition_of_g0():
     limit = {"G1": 1.0, "G2": 2.0}
-    assert not tool.blocks("G3", False, {"G1": 1.0, "G2": 2.0}, limit) and tool.blocks("G2", False, {"G1": 0, "G2": 2.001}, limit) and not tool.blocks("G1", False, {"G1": 0, "G2": 9}, limit)
-    assert tool.blocks("G3", False, {"G1": 1.1, "G2": 0}, limit) and tool.blocks("G3", False, {"G1": 0, "G2": 9}, limit) and not tool.blocks("G0", False, {"G1": 9, "G2": 9}, limit)
-    assert all(tool.blocks(g, True, {"G1": 0, "G2": 0}, limit) for g in tool.GATES)
+    real, sizes = tool.blocks, {"test_pinball": 4.0, "issued_pinball": 3.0}
+    blocks = lambda gate, invalid, m, limit: real(gate, invalid, {**m, **sizes}, limit)  # noqa: E731
+    assert not blocks("G3", False, {"G1": 1.0, "G2": 2.0}, limit) and blocks("G2", False, {"G1": 0, "G2": 2.001}, limit) and not blocks("G1", False, {"G1": 0, "G2": 9}, limit)
+    assert blocks("G3", False, {"G1": 1.1, "G2": 0}, limit) and blocks("G3", False, {"G1": 0, "G2": 9}, limit) and not blocks("G0", False, {"G1": 9, "G2": 9}, limit)
+    assert all(blocks(g, True, {"G1": 0, "G2": 0}, limit) for g in tool.GATES)
     with pytest.raises(SystemExit, match="change 40"):
         tool.gate_tolerance(made_up_trials().assign(invalid=True), 95)
 
@@ -223,14 +226,27 @@ def test_switching_models_can_never_pass_without_iii_b():
 
 
 # --- the parts on made-up years ---------------------------------------------------------------------------------------
+STUDY = {"commit": "c", "data_dvc_md5": "d", "policy_sha256": "p"}
+
+
+def work(*args, study=STUDY):
+    w = tool.Work(*args)
+    w.study, w.start = dict(study), {"reason": None, "earlier_folders": []}
+    return w
+
+
 class Book:
     """Notes what would be logged."""
 
-    def __init__(self):
-        self.names = []
+    def of(self, year):
+        return self
 
-    def replayed(self, name, *_):
+    def __init__(self):
+        self.names, self.files = [], {}
+
+    def replayed(self, name, test, settings, metrics, files):
         self.names.append(name)
+        self.files[test] = files
         return "run"
 
     def decided(self, name, result, table):
@@ -274,13 +290,13 @@ def inputs():
 
 
 def test_parts_i_to_iiia_run_go_on_after_a_stop_and_refuse_changed_results(inputs, tmp_path, monkeypatch):
-    whole, stopped = (tool.Work(tmp_path / n, inputs, Book(), 1) for n in ("whole", "stopped"))
+    whole, stopped = (work(tmp_path / n, inputs, Book(), 1) for n in ("whole", "stopped"))
     with pytest.raises(SystemExit, match="run --part I first"):
         tool.run_part(whole, "II")
     for part in ("I", "II", "IIIa"):
         tool.run_part(whole, part)
     first, second = (tool.read(tmp_path / "whole" / p / "result.yaml") for p in ("I", "II"))
-    assert first["cadence_days"] in (30, 90) and second["gate"]["chosen"] in tool.GATES and second["gate"]["distinct_periods"] == 5
+    assert first["study"] == STUDY and first["cadence_days"] in (30, 90) and second["gate"]["chosen"] in tool.GATES and second["gate"]["distinct_periods"] == 5
     assert {"1_starting_model.csv", "2_cadence.csv", "3_alert_level.csv", "result.yaml", "seal.json"} <= {p.name for p in (tmp_path / "whole" / "I").iterdir()}
     assert "II gate_evidence" in whole.book.names and "refits of 2017" in whole.book.names
 
@@ -309,7 +325,7 @@ def test_parts_i_to_iiia_run_go_on_after_a_stop_and_refuse_changed_results(input
     (tmp_path / "whole" / "II" / "decisions.csv").write_text("x")
     with pytest.raises(SystemExit, match="Part II .*changed: 1"):
         tool.run_part(whole, "IV")
-    (tmp_path / "stopped" / "I" / "result.yaml").write_text(yaml.safe_dump({"made_from": {}, "cadence_days": 1}))
+    (tmp_path / "stopped" / "I" / "result.yaml").write_text(yaml.safe_dump({"made_from": {}, "study": STUDY, "cadence_days": 1}))
     tool.seal(tmp_path / "stopped" / "I")
     with pytest.raises(SystemExit, match="another result of part I"):
         tool.run_part(stopped, "IV")
@@ -320,7 +336,7 @@ def test_nothing_decided_for_an_origin_uses_its_day_or_a_later_one(inputs, caden
     T = pd.Timestamp("2018-06-04")
     other = made_up(change=T)
     a, b = (tool.origin_trials(i, 2018, T, cadence, True) for i in (inputs, other))
-    before = ["model", "group", "defect", "invalid", "stopped_days", "G1", "G2"]
+    before = ["model", "group", "defect", "invalid", "stopped_on", "G1", "G2"]
     pd.testing.assert_frame_equal(a[before], b[before])
     assert not np.allclose(a["new_loss"], b["new_loss"])  # which days after it do change
     # The day before is known, and is used.
@@ -350,7 +366,7 @@ def test_forecasts_and_replays_before_a_day_do_not_change_with_it(inputs, tmp_pa
     T, year = pd.Timestamp("2018-06-04"), 2018
     shown = []
     for n, i in enumerate((inputs, made_up(change=T))):
-        w = tool.Work(tmp_path / str(n), i, Book(), 1)
+        w = work(tmp_path / str(n), i, Book(), 1)
         gate = {"chosen": "G3", "tolerance": {"G1": 0.0, "G2": 0.0}}
         for g in (None, gate):
             pool = tool.pool_of(w, year, 30, g)
@@ -387,7 +403,7 @@ def test_the_gate_keeps_the_last_accepted_copy_until_the_next_refit(inputs):
 
 
 def test_the_ladder_adds_one_part_at_a_time(inputs, tmp_path):
-    w = tool.Work(tmp_path, inputs, Book(), 1)
+    w = work(tmp_path, inputs, Book(), 1)
     chosen = {"starting_model": "quantile_regression", "cadence_days": 30, "alert_level": 4}
     shown = tool.ladder(w, chosen, {"chosen": "G0", "tolerance": {}})
     for rungs in shown.values():
@@ -434,10 +450,10 @@ def test_the_servers_of_other_work_are_refused(port, tmp_path):
 
 def test_a_kept_file_that_was_changed_is_refused(tmp_path):
     path, table = tmp_path / "a.csv", pd.DataFrame({"x": [0.1 + 0.2, 1 / 3]})
-    assert tool.kept(path, lambda: table).equals(table) and tool.kept(path, lambda: pytest.fail("made again")).equals(table)
+    assert tool.kept(path, STUDY, lambda: table).equals(table) and tool.kept(path, STUDY, lambda: pytest.fail("made again")).equals(table)
     path.write_text("x\n1\n")
     with pytest.raises(SystemExit, match="not the file"):
-        tool.kept(path, lambda: table)
+        tool.kept(path, STUDY, lambda: table)
 
 
 def test_there_is_no_part_iii_b(monkeypatch):
@@ -445,3 +461,246 @@ def test_there_is_no_part_iii_b(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["x", "--part", "IIIb", "--output", "nowhere"])
     with pytest.raises(SystemExit):
         tool.main()
+
+
+# --- findings of the outside review of 1ec0a82 ------------------------------------------------------------------------
+def test_1_the_kept_copy_that_learned_wrong_numbers_is_the_one_that_is_scored(inputs):
+    T, days = pd.Timestamp("2018-06-04"), 7
+    made = tool.origin_trials(inputs, 2018, T, days, True)
+    y, _ = tool.spoiled(inputs, T, 2)
+    after = pd.date_range(T, periods=days)
+    for name, spec in inputs.specs.items():
+        kept = tool.fitted(spec, inputs.features(y), T - pd.Timedelta(days=days))  # it saw 21 of the 28 wrong days
+        clean = tool.fitted(spec, inputs.frame, T - pd.Timedelta(days=days))
+        real, right = (tool.losses_of(tool.predicted(m, inputs.frame, after, Q), inputs.demand, Q).mean() for m in (kept, clean))
+        row = made[(made["model"] == name) & (made["defect"] == "x2")].iloc[0]
+        assert row["old_loss"] == pytest.approx(real, abs=1e-12) and real != pytest.approx(right, abs=1e-6)
+    with_long = tool.origin_trials(inputs, 2018, T, 90, True)  # the old copy of 90 days ago saw none of them
+    assert with_long.groupby("model")["old_loss"].nunique().eq(1).all()
+
+
+def test_2_a_result_of_another_commit_or_without_an_earlier_part_is_refused(tmp_path, inputs, monkeypatch):
+    for part, function in (("I", "part_i"), ("II", "part_ii"), ("IIIa", "part_iiia")):
+        monkeypatch.setattr(tool, function, lambda *a: {"chosen": "x"})
+        tool.run_part(work(tmp_path, inputs, Book(), 1), part)
+    for changed in ({"commit": "other"}, {"data_dvc_md5": "other"}, {"policy_sha256": "other"}):
+        with pytest.raises(SystemExit, match="another commit, data, code or setting"):
+            tool.run_part(work(tmp_path, inputs, Book(), 1, study={**STUDY, **changed}), "II")
+    path = tmp_path / "IIIa" / "result.yaml"
+    result = tool.read(path)
+    del result["made_from"]["I"]  # it does not say which part I it used
+    path.write_text(yaml.safe_dump(result))
+    tool.seal(tmp_path / "IIIa")
+    with pytest.raises(SystemExit, match="does not say"):
+        tool.run_part(work(tmp_path, inputs, Book(), 1), "IV")
+
+
+def test_2_a_half_done_part_of_another_commit_is_not_gone_on_with(tmp_path, inputs, monkeypatch):
+    def stopped(w, home, before):
+        (home / "origins.csv").write_text("x")
+        raise RuntimeError("the machine went down")
+
+    monkeypatch.setattr(tool, "part_i", stopped)
+    with pytest.raises(RuntimeError):
+        tool.run_part(work(tmp_path, inputs, Book(), 1), "I")
+    monkeypatch.setattr(tool, "part_i", lambda *a: {"chosen": "x"})
+    with pytest.raises(SystemExit, match="begun from another commit"):
+        tool.run_part(work(tmp_path, inputs, Book(), 1, study={**STUDY, "commit": "other"}), "I")
+    w = work(tmp_path, inputs, Book(), 1)
+    w.start = {"reason": "the machine failed", "earlier_folders": ["a"]}
+    assert tool.run_part(w, "I")["start"] == tool.read(tmp_path / "I" / "result.yaml")["start"] == w.start
+
+
+def test_2_cached_files_belong_to_one_cadence_gate_and_tolerance(tmp_path, inputs):
+    w = work(tmp_path, inputs, Book(), 1)
+    gate = lambda limit: {"chosen": "G2", "tolerance": {"G1": limit, "G2": limit}}  # noqa: E731
+    tool.pool_of(w, 2018, 90, gate(-1.0))
+    tool.pool_of(w, 2018, 90, gate(-1.0))
+    with pytest.raises(SystemExit, match="made for something else"):
+        tool.pool_of(w, 2018, 90, gate(1e9))
+    with pytest.raises(SystemExit, match="made for something else"):
+        tool.pool_of(work(tmp_path, inputs, Book(), 1, study={**STUDY, "commit": "other"}), 2018, 90)
+    T = tool.origin_days(REVIEW_SMALL, 2017)[3]
+    tool.origin_file(tmp_path, inputs, STUDY, 2017, T, 90, False)
+    with pytest.raises(SystemExit, match="made for something else"):
+        tool.origin_file(tmp_path, inputs, STUDY, 2017, T, 30, False)
+
+
+def test_2_every_start_is_in_the_ledger_and_another_folder_needs_a_reason(tmp_path, monkeypatch):
+    monkeypatch.setattr(nightly, "ledger", lambda: tmp_path / "ledger.jsonl")
+    what, a, b = {"commit": "c"}, tmp_path / "a", tmp_path / "b"
+    first = tool.begin(a, what, "I", None)
+    again = tool.begin(a, what, "II", None)
+    assert first == again == {"reason": None, "earlier_folders": []}
+    for empty in (None, "  "):
+        with pytest.raises(SystemExit, match="--reason"):
+            tool.begin(b, what, "I", empty)
+    assert not b.exists()
+    assert tool.begin(b, what, "I", "the machine failed") == {"reason": "the machine failed", "earlier_folders": [str(a)]}
+    assert tool.begin(b, what, "II", None)["reason"] == "the machine failed"  # kept for the results of later parts
+    tool.begin(tmp_path / "k", what, tool.KNOWN, None)  # repeats known results, so it is noted and needs no reason
+    starts = [r for r in nightly.ledger_lines() if r["event"] == "start"]
+    assert [(r["folder"], r["part"]) for r in starts] == [(str(a), "I"), (str(a), "II"), (str(b), "I"), (str(b), "II"), (str(tmp_path / "k"), "known")]
+
+
+def test_2_a_finished_part_that_is_gone_stops_the_folder(tmp_path, monkeypatch, inputs):
+    monkeypatch.setattr(nightly, "ledger", lambda: tmp_path / "ledger.jsonl")
+    monkeypatch.setattr(tool, "part_i", lambda *a: {"chosen": "x"})
+    out = tmp_path / "a"
+    tool.begin(out, {"commit": "c"}, "I", None)
+    w = work(out, inputs, Book(), 1)
+    tool.run_part(w, "I")
+    tool.finished(out, "I"), tool.finished(out, "I")
+    assert len([r for r in nightly.ledger_lines() if r["event"] == "progress"]) == 1
+    (out / "I" / "seal.json").unlink()
+    with pytest.raises(SystemExit, match="lost a part"):
+        tool.begin(out, {"commit": "c"}, "II", None)
+
+
+@pytest.mark.parametrize("bad", [None, float("nan"), "", "it hild", faults.NOT_ENOUGH, True])
+@pytest.mark.parametrize("fault", faults.FAULTS)
+def test_3_only_the_four_verdicts_count(bad, fault):
+    good = {**dict.fromkeys(faults.FAULTS, faults.LESS)}
+    assert tool.judge_checks(good)["passes"]
+    made = tool.judge_checks({**good, fault: bad})
+    assert not made["passes"] and made["without_a_verdict"] == [fault]
+
+
+def fault_tables(folder, verdicts=None, controls=None):
+    folder.mkdir(exist_ok=True)
+    every = [*faults.FAULTS, faults.OUTAGE]
+    main = pd.DataFrame({"policy": "S1", "fault": every, "verdict": faults.LESS})
+    more = pd.DataFrame([{"policy": "S1", "fault": f, "scenario": s, "check": c, "check_of_S0": of, "verdict": faults.SAME} for s, c, of in faults.SITUATIONS for f in every])
+    (verdicts(main) if verdicts else main).to_csv(folder / "verdicts.csv", index=False)
+    (controls(more) if controls else more).to_csv(folder / "controls.csv", index=False)
+    return folder
+
+
+def test_3_fault_tables_without_their_rows_are_an_error(tmp_path):
+    said, late, outage = tool.fault_verdicts(fault_tables(tmp_path / "a"))
+    assert set(said) == set(faults.FAULTS) and len(late) == 3 and outage == faults.LESS
+    said, _, _ = tool.fault_verdicts(fault_tables(tmp_path / "a", verdicts=lambda t: t.assign(verdict=t["verdict"].where(t["fault"] != faults.ZERO))))
+    assert not tool.judge_checks(said)["passes"]
+    for cut in (lambda t: t.iloc[:0], lambda t: t[t["check"] != faults.NEXT_MONDAY], lambda t: t.iloc[1:], lambda t: pd.concat([t, t.iloc[:1]])):
+        with pytest.raises(SystemExit, match="controls.csv"):
+            tool.fault_verdicts(fault_tables(tmp_path / "a", controls=cut))
+    with pytest.raises(SystemExit, match="verdicts.csv"):
+        tool.fault_verdicts(fault_tables(tmp_path / "a", verdicts=lambda t: pd.concat([t, t.iloc[:1]])))
+
+
+@pytest.mark.parametrize("column", ["wrong_days", "missing_days", "total_deviation", "outcome"])
+def test_3_cases_without_a_number_are_refused_before_a_verdict(column):
+    cases = pd.DataFrame({"policy": "S1", "check": "system", "fault": faults.ZERO, "fault_day": ["2018-01-15", "2018-02-15"], "not_injected": [np.nan, "the real demand of the day is 0"],
+                          "wrong_days": [0.0, np.nan], "missing_days": [0.0, np.nan], "total_deviation": [0.0, np.nan], "outcome": ["recovered", None]})
+    tool.refuse_unfinished_cases(cases)  # a fault that could not be made has no numbers
+    with pytest.raises(SystemExit, match=column):
+        tool.refuse_unfinished_cases(cases.assign(**{column: None}))
+    with pytest.raises(SystemExit, match=column):
+        tool.refuse_unfinished_cases(cases.drop(columns=column))
+
+
+def review_book(tmp_path, monkeypatch):
+    import mlflow
+
+    old = mlflow.get_tracking_uri()
+    tool.tracking(None, tmp_path, "t")
+    book = tool.ReviewBook(f"sqlite:///{tmp_path / 'mlflow.db'}", "t", {"policy_sha256": "p"}, CFG, pd.DataFrame())
+    return book, lambda: mlflow.set_tracking_uri(old)
+
+
+def test_4_each_year_and_test_has_its_own_run(tmp_path, monkeypatch):
+    book, back = review_book(tmp_path, monkeypatch)
+    try:
+        call = lambda b, name, test: b.replayed(name, test, {"starting_model": "m"}, {"x": 1}, {})  # noqa: E731
+        runs = [call(book.of(2017), "m", "alert"), call(book.of(2018), "m", "alert"), call(book.of(2018), "m", "other")]
+        assert len(set(runs)) == 3 and call(book.of(2017), "m", "alert") == runs[0]
+        assert [book.client.get_run(r).data.params["year"] for r in runs] == ["2017", "2018", "2018"]
+    finally:
+        back()
+
+
+@pytest.mark.parametrize("gate, notes", [("G0", 0), ("G2", 2)])
+def test_4_and_8_part_iv_logs_its_tables_and_carries_the_notes_of_a_gate(tmp_path, inputs, monkeypatch, gate, notes):
+    def faults_were_run(function, home, *_):
+        assert function is tool.fault_part
+        fault_tables(home / "faults")
+        for name in ("cases", "wrong_days", "summary"):
+            (home / "faults" / f"{name}.csv").write_text(name)
+        (home / "differences.csv").write_text("none")
+
+    monkeypatch.setattr(tool, "alone", faults_were_run)
+    w = work(tmp_path, inputs, Book(), 1)
+    w.loop, w.identity = {}, {}
+    (tmp_path / "IV").mkdir()
+    before = {"I": {"starting_model": "quantile_regression", "cadence_days": 90, "alert_level": 4}, "II": {"gate": {"chosen": gate, "tolerance": {"G1": 1.0, "G2": 1.0}}}, "IIIa": {"pinball_over_rises_with_every_day": {}}}
+    made = tool.part_iv(w, tmp_path / "IV", before)
+    assert set(w.book.files["IV rungs"]) == {"rungs.csv"} and set(w.book.files["IV loop"]) == {"differences.csv"}
+    assert set(w.book.files["IV faults"]) == {f"{n}.csv" for n in ("cases", "wrong_days", "summary", "verdicts", "controls")}
+    assert len(made["notes"]) == notes and made["rungs"]["S1"]["passes"] and made["chosen"] != "S4"
+
+
+def test_5_the_90_day_measure_holds_one_copy_for_90_days(inputs):
+    T, spec = pd.Timestamp("2018-06-04"), inputs.specs["weekly"]
+    row = tool.origin_trials(inputs, 2018, T, 7, False).set_index("model").loc["weekly"]
+    for column, before in (("new", T), ("old", T - pd.Timedelta(days=7))):
+        f = tool.predicted(tool.fitted(spec, inputs.frame, before), inputs.frame, pd.date_range(T, periods=90), Q)
+        losses = tool.losses_of(f, inputs.demand, Q)
+        assert row[f"{column}_long_loss"] == pytest.approx(losses.mean()) and row[f"{column}_loss"] == pytest.approx(losses.iloc[:7].mean())
+
+
+def test_6_equal_shares_are_no_difference_and_other_origins_are_refused():
+    nothing, seven, many = (pd.Series(float(x), range(43)) for x in (0, 7, 77))
+    assert tool.ratio_compare((nothing, many), (nothing, seven), 8, BOOT)["conclusion"] == tool.NO_DIFFERENCE
+    assert tool.ratio_compare((nothing + 11, many), (nothing + 1, seven), 8, BOOT)["conclusion"] == tool.NO_DIFFERENCE
+    late = seven.set_axis(range(1, 44))
+    with pytest.raises(ValueError, match="same origins"):
+        tool.ratio_compare((seven, seven), (late, late), 8, BOOT)
+
+
+def test_6_other_forecasts_with_the_same_pinball_are_a_difference():
+    days = pd.date_range("2018-03-01", periods=10)
+    table = lambda low: pd.DataFrame({"served_lower": low, "served_median": 50.0, "served_upper": high, "y_true": 50.0, "alert_open": False}, days) if (high := 100 - low) else None  # noqa: E731
+    one, other = table(40.0), table(40.0)
+    other["served_lower"], other["served_upper"] = 35.0, 55.0  # 5 more below, 5 less above: the same loss
+    made = tool.around(days[0], 10, one, other, [], Q)
+    assert made["pinball_b"] == pytest.approx(made["pinball_c"]) and not made["same_forecasts"]
+    assert tool.around(days[0], 10, one, one.copy(), [], Q)["same_forecasts"]
+
+
+def test_7_a_g1_that_is_only_rounding_does_not_block():
+    m = {"G1": 4 * (1 + 1e-14) - 4, "G2": 0.0, "test_pinball": 4.0, "issued_pinball": 4.0}
+    assert m["G1"] > 0 and not tool.blocks("G1", False, m, {"G1": 0.0, "G2": 0.0})
+    assert tool.blocks("G1", False, {**m, "G1": 1e-6}, {"G1": 0.0, "G2": 0.0})
+    with pytest.raises(ValueError, match="G1"):
+        tool.blocks("G1", False, {**m, "G1": np.nan}, {"G1": 0.0, "G2": 0.0})
+
+
+def test_8_stopped_days_are_listed_once_an_origin():
+    t = pd.DataFrame([{"origin": "2018-05-01", "model": m, "group": tool.DATA, "defect": "x2", "stopped_on": "2018-04-09; 2018-04-10"} for m in "abc"] + [{"origin": "2018-05-08", "model": m, "group": tool.DATA, "defect": "x2", "stopped_on": ""} for m in "abc"])
+    made = tool.stopped_by_the_check(t)
+    assert made[["origin", "defect", "day"]].values.tolist() == [["2018-05-01", "x2", "2018-04-09"], ["2018-05-01", "x2", "2018-04-10"]]
+
+
+def test_8_the_results_say_what_the_protocol_asks_for():
+    table = pd.DataFrame({"option": ["a", "b"], "rank_2017": [2, 1], "rank_2018": [1, 2]})
+    said = tool.rank_statement(table, "a")
+    assert "a 2 và 1" in said and "không ổn định" in said and "2017" in said and "2018" in said
+    assert "không ổn định" not in tool.rank_statement(table.assign(rank_2018=[2, 1]), "a")
+    assert tool.gate_notes({"chosen": "G0"}) == []
+    notes = " ".join(tool.gate_notes({"chosen": "G2"}))
+    assert "hai cấu hình" in notes and "G2" in notes and "tạm" in notes and "vòng lặp" in notes
+    silent = " ".join(tool.silent_levels([4, 8], [8]))
+    assert "8" in silent and "chưa từng mở" in silent and "không có cảnh báo" in silent
+    assert "thiếu dữ liệu" in tool.judge_switching()["why"]
+
+
+def test_9_the_docstrings_do_not_claim_that_later_rows_are_never_touched():
+    words = (tool.__doc__ + tool.load_inputs.__doc__).replace("\n", " ")
+    assert "nothing later exists" not in words and "no row after 2018" not in words and "hash" in words
+
+
+def test_a_model_that_cannot_run_in_the_warm_up_is_named(inputs, tmp_path, monkeypatch):
+    real = nightly.rolling_origin_quantiles
+    monkeypatch.setattr(nightly, "rolling_origin_quantiles", lambda frame, spec, *a, **k: (_ for _ in ()).throw(ValueError("too few rows")) if "seasonal" in str(spec) else real(frame, spec, *a, **k))
+    with pytest.raises(SystemExit, match="weekly.*2017.*warm_up.*too few rows"):
+        tool.forecasts(work(tmp_path, inputs, Book(), 1), [(2017, m, 90, "warm_up") for m in inputs.specs])
