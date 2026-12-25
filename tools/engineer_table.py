@@ -1,0 +1,546 @@
+#!/usr/bin/env python3
+"""Say aspect by aspect whether policies B and C do better than A (docs/giao-thuc-do-tin-cay.md, part II).
+
+    .venv/bin/python tools/engineer_table.py --policy-study DIR --fault-study DIR --output NEW_DIR
+    .venv/bin/python tools/engineer_table.py ... --unsealed-trial     # folders that are not finished studies of this commit
+
+Reads one finished policy study and the main fault study made from it, and writes nothing into them. Both must be whole, sealed and
+of this commit, data and settings, as tools/run_fault_study.py asks. With --unsealed-trial nothing of that is checked: a
+file that is missing makes its rows "chưa đủ bằng chứng", and every output says "bản thử".
+
+Output, all from the same rows:
+- aspects.csv: one line per aspect and policy. Rows 3 and 4 have one line per kind of fault. A, B and C are JSON objects of
+  named numbers. `gain` is above 0 when the policy does better than what stands in `against`.
+- traceability.csv: three questions, yes or no, with the evidence. No evidence is a no.
+- sentences.csv: the summary of B and of C, which names every aspect.
+- aspects.md: the same three as text, for the report and for a note in MLflow.
+
+No rule and no bootstrap of its own. Verdicts about pinball are those of comparisons.csv; where that file lacks a pair,
+`nightly.comparison` makes it from the stored forecasts. Coverage is compared by `basis.nearer`, faults by verdicts.csv and controls.csv.
+"Clearly" also asks that the gain itself lies on the side of its interval (`basis.clearly`; docs/giao-thuc-phuong-phap.md, change 2).
+
+What row 8 counts, each action once:
+- without faults: summary.csv `routine_checks_in_the_year` (A: its weekly check; B and C: 0), and metrics.csv
+  `confirmations` and `reruns_of_real_days`;
+- with the faults: the same, and summary.csv `manual_actions` over the five data faults with the main check. That is checks +
+  confirmations + corrections + reruns. `checks` there are looks because the system stopped, so 0 for A, whose looks are the
+  routine ones; `confirmations` there are only days the run without faults did not ask about. The outage is no data fault and is left out.
+What row 9 counts: for A script_time.csv `setup_seconds` (its one training) + `night_seconds`. For B and C metrics.csv
+`evening_seconds` + `first_fit_seconds` + `warm_up_seconds`. Evenings hold the refits of the year, so `fit_seconds_in_the_year` is
+not added (protocol, change 38), nor `night_seconds`, which are the same nights again.
+"""
+
+from __future__ import annotations
+
+import argparse
+import functools
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+import run_fault_study as faults  # first: it sets the thread limits and the path to src
+
+import pandas as pd
+import run_basis_study as basis
+import usage_tables as usage
+
+from bloodcast.policy import beyond_rounding
+
+nightly, study = faults.nightly, faults.study
+
+BETTER, WORSE, DEARER, MIXED, SAME, NOT_ENOUGH = "tốt hơn", "kém hơn", "tốn hơn", "mỗi chỉ số một hướng", "không khác", "chưa đủ bằng chứng"
+OF_PINBALL = {usage.BETTER: BETTER, usage.WORSE: WORSE, usage.NOT_TOLD_APART: NOT_ENOUGH, usage.NO_DIFFERENCE: SAME}
+OF_FAULT = {faults.LESS: BETTER, faults.MORE: WORSE, faults.MIXED: MIXED, faults.SAME: SAME, faults.NOT_ENOUGH: NOT_ENOUGH}
+IN_THE_SENTENCE = (("tốt hơn", (BETTER,)), ("kém hơn hoặc tốn hơn", (WORSE, DEARER)), (MIXED, (MIXED,)), (SAME, (SAME,)), (NOT_ENOUGH, (NOT_ENOUGH,)))
+FAULT_NAMES = dict(zip(faults.FAULTS, ("thiếu ngày", "trùng ngày", "số âm", "gõ thừa một số 0", "ghi 0 thay ô trống")))
+TRIAL, FINAL = "bản thử", "chính thức"
+YES, NO = "có", "không"
+CHECKED, ADJUSTED = "checked", "adjusted"  # the kinds of S1 and S2 (bloodcast.ops.policies)
+S_NAMES = {CHECKED: "S1", ADJUSTED: "S2"}
+SITUATIONS = {(faults.SYSTEM, faults.EVENING): "người của A kiểm tra mỗi tối trước khi đưa dự báo", (faults.NEXT_MORNING, nightly.MAIN_CHECK): "người của B, C trả lời sáng hôm sau",
+              (faults.NEXT_MONDAY, nightly.MAIN_CHECK): "người của B, C trả lời sáng thứ Hai kế tiếp"}
+# Row -> aspect, the condition under which its conclusion is true, the part of MLOps it comes from.
+ROWS = {
+    1: ("Độ chính xác", "một năm, một bệnh viện, dữ liệu đúng", "mọi phần làm đổi dự báo: chỉnh khoảng, huấn luyện lại; ở C thêm đổi mô hình"),
+    2: ("Khoảng dự báo", "một năm, dữ liệu đúng, so với mức 80%", "chỉnh khoảng mỗi đêm; phép so với A gồm cả huấn luyện lại"),
+    3: ("Dữ liệu sai", "khi có người sửa ngay trong tối", "kiểm tra dữ liệu mỗi đêm"),
+    4: ("Dữ liệu sai, khi người trả lời muộn", "phải đúng ở cả hai kịch bản: người của A kiểm tra mỗi tối; người của B, C trả lời muộn", "kiểm tra dữ liệu mỗi đêm"),
+    5: ("Hệ thống ngừng giữa đêm", "lượt chạy tối hôm sau vẫn diễn ra đúng lịch", "ghi trọn từng đêm và chạy bù"),
+    6: ("Huấn luyện lại", "một năm, dữ liệu đúng; so B với S2, không so với A", "huấn luyện lại theo lịch"),
+    7: ("Cảnh báo và đổi mô hình", "một năm, dữ liệu đúng; so C với B, không so với A", "cảnh báo, so mô hình, chạy thử song song, đổi mô hình"),
+    8: ("Công của người", "khi người của A kiểm tra mỗi tuần một lần", "kiểm tra tự động thay cho kiểm tra định kỳ"),
+    9: ("Thời gian máy", "chỉ là thời gian máy của năm không có lỗi, một lần đo", "toàn bộ hệ thống chạy hằng đêm"),
+}
+# Kind of policy -> a test that brings the model before the one in use back under that very policy. There is none: tests/test_controls.py
+# does it in the loop without a policy, and `controls.rollback` needs a promotion and a gate that the policies do not record.
+ROLLBACK_TESTS: dict[str, str] = {}
+
+
+class Missing(Exception):
+    """A number that a rule needs is not in the folders."""
+
+
+class Studies:
+    """The two folders, by table. `s`: the values of the study."""
+
+    def __init__(self, policy: Path, fault: Path, s: dict, commit: str):
+        self.policy, self.fault, self.s, self.commit, self.kept = policy, fault, s, commit, {}
+        self.a, self.b, self.c = nightly.policies_of(s)
+        self.names = {"A": self.a, "B": self.b, "C": self.c}
+
+    def table(self, name: str, folder: Path | None = None) -> pd.DataFrame:
+        path = (folder or self.policy) / f"{name}.csv"
+        if path not in self.kept:
+            if not path.is_file():
+                raise Missing(f"thiếu tệp {path.name}")
+            self.kept[path] = pd.read_csv(path, low_memory=False)
+        return self.kept[path]
+
+    def one(self, name: str, folder: Path | None = None, **keys) -> pd.Series:
+        """The only row with these keys."""
+        t = self.table(name, folder)
+        if lacking := keys.keys() - set(t):
+            raise Missing(f"{name}.csv không có cột {', '.join(sorted(lacking))}")
+        t = t[(t[list(keys)] == pd.Series(keys)).all(axis=1)]
+        if len(t) != 1:
+            raise Missing(f"{name}.csv có {len(t)} dòng cho {', '.join(map(str, keys.values()))}, cần đúng một")
+        return t.iloc[0]
+
+    def of_kind(self, kind: str) -> str:
+        """The name of a rung between A and B, if the study ran it."""
+        if name := next((n for n, k in self.s["policies"].items() if k == kind), None):
+            return name
+        raise Missing(f"phép so này không có trong thư mục: nghiên cứu không chạy {S_NAMES[kind]}")
+
+    def served(self, name: str) -> pd.DataFrame:
+        """What the user saw on every scored day, in the form the study scores."""
+        t = self.table("daily_scores")
+        t = t[t["policy"] == name].assign(date=lambda x: pd.to_datetime(x["date"])).set_index("date")
+        f = nightly.views(t, self.s["quantiles"])["served"]
+        if not f.index.equals(nightly.expected_days(self.s)[1]) or f.isna().any(axis=None):
+            raise Missing(f"daily_scores.csv không có đủ các ngày được chấm của {name}")
+        return f
+
+    @functools.cache  # asked for by several rows, and a bootstrap takes seconds
+    def pinball(self, name: str, reference: str) -> tuple[dict, str]:
+        """The comparison of the study and what the table says about it."""
+        pairs = self.table("comparisons")
+        if ((pairs["policy"] == name) & (pairs["against"] == reference)).any():
+            c = self.one("comparisons", policy=name, against=reference).to_dict()
+        else:
+            c = nightly.comparison({n: self.served(n) for n in (name, reference)}, name, reference, self.s)
+        said = OF_PINBALL[c["verdict"]]
+        numbers(c, "gain", "gain_low", "gain_high")
+        return c, NOT_ENOUGH if (said == BETTER and basis.clearly(c) != 1) or (said == WORSE and basis.clearly(c) != -1) else said
+
+    @functools.cache
+    def coverage(self, name: str, reference: str) -> tuple[dict, str]:
+        """How much nearer the share of days inside the range is to its level, by the signed comparison of change 54, and what
+        that says together with the pinball of the same range."""
+        q = self.s["quantiles"]
+        mine, theirs = self.served(name), self.served(reference)
+        inside, reference_inside = (f["y_true"].between(f[q[0]], f[q[-1]]).astype(float) for f in (mine, theirs))
+        level = q[-1] - q[0]
+        c, (_, pinball) = basis.nearer(reference_inside, inside, (level, level), self.s["bootstrap"]), self.pinball(name, reference)
+        if usage.same_forecast(theirs[q], mine[q]):
+            return c, SAME
+        return c, {1: MIXED if pinball == WORSE else BETTER, -1: WORSE, 0: NOT_ENOUGH}[basis.clearly(c)]
+
+
+def numbers(row, *columns) -> list[float]:
+    """These cells, each a real number. An empty one is never taken as 0."""
+    found = [pd.to_numeric(row.get(c), errors="coerce") for c in columns]
+    if wrong := [c for c, v in zip(columns, found) if pd.isna(v)]:
+        raise Missing(f"không có số ở cột {', '.join(wrong)}")
+    return [float(v) for v in found]
+
+
+def other_blocks(c: dict, s: dict) -> str:
+    """The block lengths beside the main one that do not say the same."""
+    if other := [str(b) for b in s["bootstrap"]["sensitivity_block_days"] if basis.clearly(c, f"_block{b}") != basis.clearly(c)]:
+        return f"khối {' và '.join(other)} ngày cho kết luận khác khối {s['bootstrap']['block_days']} ngày"
+    return ""
+
+
+def gain(c: dict, unit: float = 1) -> dict:
+    return {k: c[k] * unit for k in ("gain", "gain_low", "gain_high")}
+
+
+def said(notes) -> str:
+    return "; ".join(filter(None, notes))
+
+
+# --- the rows ---------------------------------------------------------------------------------------------------------
+# Each gives the numbers of A, B and C by itself, so that they are also shown where the rule has no answer, and
+# `judge`: what the rule says about one policy.
+def of_metrics(f: Studies, name: str, **columns) -> dict:
+    row = f.one("metrics", policy=name)
+    return dict(zip(columns, numbers(row, *columns.values())))
+
+
+def row_1(f: Studies, name: str, _) -> dict:
+    c, conclusion = f.pinball(name, f.a)
+    return {"against": f.a, "conclusion": conclusion, **gain(c), "note": other_blocks(c, f.s)}
+
+
+def row_2(f: Studies, name: str, _) -> dict:
+    c, conclusion = f.coverage(name, f.a)
+    pinball = f.pinball(name, f.a)[1]
+    return {"against": f.a, "conclusion": conclusion, **gain(c, 100), "note": said([f"pinball trên khoảng này: {pinball}", other_blocks(c, f.s)])}
+
+
+def fault_verdict(f: Studies, name: str, fault: str) -> str:
+    row = f.one("verdicts", f.fault, policy=name, against=f"{f.a}, {nightly.MAIN_CHECK} check", fault=fault)
+    return OF_FAULT[row["verdict"]] if pd.notna(row["verdict"]) else NOT_ENOUGH
+
+
+def row_3(f: Studies, name: str, fault: str) -> dict:
+    return {"against": f.a, "conclusion": fault_verdict(f, name, fault)}
+
+
+def row_4(f: Studies, name: str, fault: str) -> dict:
+    first = fault_verdict(f, name, fault)
+    if first != BETTER:
+        return {"against": f.a, "conclusion": NOT_ENOUGH, "note": f"không xét, vì hàng 3 của lỗi này là “{first}”"}
+    found = {text: f.one("controls", f.fault, policy=name, fault=fault, check=check, **{f"check_of_{f.a}": of_a})["verdict"] for (check, of_a), text in SITUATIONS.items()}
+    lost = [f"{text} (“{verdict}”)" for text, verdict in found.items() if verdict != faults.LESS]
+    return {"against": f.a, "conclusion": NOT_ENOUGH if lost else BETTER, "note": f"không còn đúng khi {'; khi '.join(lost)}" if lost else ""}
+
+
+def row_5(f: Studies, name: str, _) -> dict:
+    return {"against": f.a, "conclusion": fault_verdict(f, name, faults.OUTAGE)}
+
+
+def refits_beside(f: Studies) -> str:
+    t = f.table("refits")
+    t = t[t["policy"] == f.b]
+    count = t["verdict"].value_counts()
+    return (f"refits.csv, {len(t)} lần huấn luyện lại của {f.b}, bản mới so với bản cũ: tốt hơn rõ ràng {count.get(usage.BETTER, 0)}, kém hơn rõ ràng {count.get(usage.WORSE, 0)}, "
+            f"chưa phân biệt được {count.get(usage.NOT_TOLD_APART, 0)}, quá ngắn để so {int(t['verdict'].isna().sum())}")
+
+
+def row_6(f: Studies, name: str, _) -> dict:
+    of_c = f"phép so đo trên {f.b}; {f.c} huấn luyện lại theo cùng lịch" if name == f.c else ""
+    try:
+        beside = refits_beside(f)
+    except Missing as why:
+        beside = str(why)
+    try:
+        reference = f.of_kind(ADJUSTED)
+        c, conclusion = f.pinball(f.b, reference)
+    except Missing as why:
+        return {"against": "S2", "conclusion": NOT_ENOUGH, "note": said([str(why), of_c, beside])}
+    return {"against": reference, "conclusion": conclusion, **gain(c), "note": said([f"pinball của {reference}: {number(of_metrics(f, reference, x='pinball')['x'])}", of_c, other_blocks(c, f.s), beside])}
+
+
+def row_7(f: Studies, name: str, _) -> dict:
+    if name == f.b:
+        return {"against": f.a, "conclusion": SAME, "note": f"{f.b} và {f.a} đều không có phần này, nên không có gì được thử"}
+    switches, = numbers(f.one("metrics", policy=name), "switches")
+    c, conclusion = f.pinball(name, f.b)
+    if switches:
+        return {"against": f.b, "conclusion": conclusion, **gain(c), "note": other_blocks(c, f.s)}
+    if conclusion != SAME:
+        return {"against": f.b, "conclusion": NOT_ENOUGH, **gain(c), "note": f"bằng chứng tự mâu thuẫn: không lần đổi nào mà dự báo của {f.c} khác {f.b}"}
+    return {"against": f.b, "conclusion": SAME, **gain(c), "note": "không có lần đổi mô hình nào: năm này không cho biết giá trị của phần này"}
+
+
+ACTIONS = ("checks", "confirmations", "corrections", "reruns")
+
+
+def work(f: Studies, name: str) -> dict:
+    """Actions of a person in the year: without faults, and with every data fault of the study (see the top of this file)."""
+    check, once = faults.main_check(f.s, name), name == f.a
+    confirmed, reruns = numbers(f.one("metrics", policy=name), "confirmations", "reruns_of_real_days")
+    rows = [f.one("summary", f.fault, policy=name, check=check, fault=fault) for fault in faults.FAULTS]
+    routine = {numbers(r, "routine_checks_in_the_year")[0] for r in rows}
+    if routine != {float(faults.routine_checks(f.s, check))}:
+        raise Missing(f"summary.csv ghi số lần kiểm tra định kỳ của {name} không đúng với lịch")
+    caused = 0.0
+    for r in rows:
+        total, checks, *others = numbers(r, "manual_actions", *ACTIONS)
+        if total != checks + sum(others) or (once and checks):
+            raise Missing(f"summary.csv: số thao tác của {name} không bằng tổng các phần, hoặc đếm lần kiểm tra định kỳ hai lần")
+        caused += total
+    clean = routine.pop() + confirmed + reruns
+    return {"khi dữ liệu đúng": clean, f"khi có {int(sum(numbers(r, 'injected')[0] for r in rows))} lỗi": clean + caused}
+
+
+def by_count(mine: list[float], theirs: list[float]) -> str:
+    """Fewer everywhere, more everywhere, equal everywhere, or not one direction."""
+    less, more = ([beyond_rounding(sign * (b - a), a, b) for a, b in zip(mine, theirs)] for sign in (1, -1))
+    return BETTER if all(less) else DEARER if all(more) else MIXED if any(less) or any(more) else SAME
+
+
+def row_8(f: Studies, name: str, _) -> dict:
+    if NOT_ENOUGH in {fault_verdict(f, name, fault) for fault in faults.FAULTS}:
+        raise Missing("không đủ các lần đưa lỗi")
+    mine, theirs = work(f, name), work(f, f.a)
+    if list(mine) != list(theirs):
+        raise Missing(f"{name} và {f.a} không nhận cùng số lỗi")
+    found = {n: [f.one("summary", f.fault, policy=n, check=faults.main_check(f.s, n), fault=fault) for fault in faults.FAULTS] for n in (name, f.a)}
+    # A fault that nobody notices costs no action, so it must stand beside the count.
+    unseen = ", ".join(f"{n} {int(sum(r['injected'] - r['detected'] for r in rows))}" for n, rows in found.items())
+    asked = int(sum(r["confirmations"] for r in found[name]))
+    return {"against": f.a, "conclusion": by_count(list(mine.values()), list(theirs.values())),
+            "note": said([f"lỗi không ai nhận ra thì không tốn thao tác nào: {unseen}", f"có {asked} lần xác nhận do lỗi gây ra; lần chạy lại sau đó không được nghiên cứu đếm" if asked else ""])}
+
+
+def machine(f: Studies, name: str) -> float:
+    if name == f.a:
+        row, = (r for _, r in f.table("script_time", f.fault).iterrows())
+        nights, *seconds = numbers(row, "nights", "setup_seconds", "night_seconds")
+    else:
+        nights, *seconds = numbers(f.one("metrics", policy=name), "evenings_timed", "evening_seconds", "first_fit_seconds", "warm_up_seconds")
+    if nights != f.s["calendar"]["forecast_days"]:
+        raise Missing(f"chỉ có thời gian của {int(nights)} đêm của {name}")
+    return sum(seconds)
+
+
+def row_9(f: Studies, name: str, _) -> dict:
+    mine, theirs = machine(f, name), machine(f, f.a)
+    conclusion, (cut,) = by_count([mine], [theirs]), numbers(f.one("metrics", policy=name), "attempts_without_a_time")
+    if cut and conclusion != DEARER:  # the seconds of an attempt that was cut off are not known, so there are more
+        conclusion = NOT_ENOUGH
+    return {"against": f.a, "conclusion": conclusion, "gain": theirs - mine, "note": f"{int(cut)} lượt bị ngắt không có thời gian, nên số của {name} là mức thấp nhất" if cut else ""}
+
+
+def shown(f: Studies, row: int, name: str, fault: str | None) -> dict:
+    """The numbers of one policy in one row."""
+    if row in (1, 6):
+        return of_metrics(f, name, pinball="pinball", MAE="mae") | (of_metrics(f, name, **{"số lần huấn luyện lại": "fits_in_the_year"}) if row == 6 and name != f.c else {})
+    if row == 2:
+        return {"độ phủ (%)": 100 * of_metrics(f, name, x="coverage_80")["x"], **of_metrics(f, name, pinball="pinball", **{"độ rộng (túi)": "mean_width"})}
+    if row in (3, 5):
+        t = f.one("verdicts", f.fault, policy=f.b if name == f.a else name, fault=fault)
+        return dict(zip(("số lần đưa vào", "khôi phục", "dự báo sai hoặc thiếu", "tổng độ lệch (túi)"), numbers(t, *(f"{n}_of_{f.a}" if name == f.a else n for n in faults.NUMBERS))))
+    if row == 4:
+        out = {}
+        for (check, of_a), text in SITUATIONS.items():
+            t = f.one("controls", f.fault, policy=f.b if name == f.a else name, fault=fault, check=check, **{f"check_of_{f.a}": of_a})
+            out[f"dự báo sai hoặc thiếu khi {text}"] = sum(numbers(t, *(f"{n}_of_{f.a}" if name == f.a else n for n in ("wrong_days", "missing_days"))))
+        return out
+    if row == 7:
+        return of_metrics(f, name, **{"cảnh báo": "alerts", "so mô hình": "comparisons", "đề xuất": "proposals", "đổi": "switches", "từ chối": "rejections"})
+    return work(f, name) if row == 8 else {"giây": machine(f, name)}
+
+
+JUDGES = {1: row_1, 2: row_2, 3: row_3, 4: row_4, 5: row_5, 6: row_6, 7: row_7, 8: row_8, 9: row_9}
+
+
+def rung(f: Studies, row: int, fault: str | None) -> dict:
+    """Beside rows 2 and 3: the part alone, by the rule of the same row."""
+    kind, below = (ADJUSTED, CHECKED) if row == 2 else (CHECKED, None)
+    label = "S2 so với S1" if row == 2 else f"S1 so với {f.a}"
+    try:
+        name = f.of_kind(kind)
+        return {"rung": label, "rung_conclusion": f.coverage(name, f.of_kind(below))[1] if row == 2 else fault_verdict(f, name, fault), "rung_note": ""}
+    except Missing as why:
+        return {"rung": label, "rung_conclusion": NOT_ENOUGH, "rung_note": str(why)}
+
+
+def aspects(f: Studies, only=tuple(ROWS)) -> pd.DataFrame:
+    """Every row for B and for C. A row whose numbers are not there stays, and says what is missing."""
+    rows = []
+    for row, (aspect, condition, part) in ((n, ROWS[n]) for n in only):
+        for fault in faults.FAULTS if row in (3, 4) else [faults.OUTAGE if row == 5 else None]:
+            cells, lacking = {}, []
+            for label, name in f.names.items():
+                try:
+                    cells[label] = shown(f, row, name, fault)
+                except Missing as why:
+                    cells[label] = {}
+                    lacking.append(str(why))
+            for name in (f.b, f.c):
+                try:
+                    judged = JUDGES[row](f, name, fault)
+                except Missing as why:
+                    judged = {"against": f.a, "conclusion": NOT_ENOUGH, "note": str(why)}
+                judged["note"] = said(dict.fromkeys([*filter(None, [judged.get("note")]), *(x for x in lacking if x not in (judged.get("note") or ""))]))
+                rows.append({"row": row, "aspect": aspect, "fault": FAULT_NAMES.get(fault), "policy": name, **{k: json.dumps(v, ensure_ascii=False) for k, v in cells.items()},
+                             **dict.fromkeys(("against", "conclusion", "gain", "gain_low", "gain_high")), "condition": condition, "part": part,
+                             **dict.fromkeys(("rung", "rung_conclusion", "rung_note")), **(rung(f, row, fault) if row in (2, 3) else {}), **judged})
+    return pd.DataFrame(rows)
+
+
+# --- yes or no --------------------------------------------------------------------------------------------------------
+QUESTIONS = ("Từ một dự báo bất kỳ, có tìm được đúng dữ liệu, mã nguồn và mô hình không?", "Làm lại đêm đó có ra cùng con số không?", "Quay về mô hình trước có làm được không?")
+A_KEEPS_NOTHING = ("tập lệnh của A chỉ ghi dự báo và một mô hình, không lưu phiên bản dữ liệu hay mã nguồn. Các dòng của A trong nights.csv và restored.csv là của vòng lặp mà nghiên cứu "
+                   "cho A đi qua (thay đổi 7), không phải của quy trình A")
+
+
+def passes(test: str) -> bool:
+    """Run the test: that it exists does not say that it passes."""
+    return not subprocess.run([sys.executable, "-m", "pytest", "-q", test], cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT / "src")}, capture_output=True).returncode
+
+
+def found_again(f: Studies, name: str) -> tuple[bool, str, str]:
+    """Every night of the year, not only the restored one: its run in the log of the fault study, and its data, commit, recipe
+    and model in what the policy study kept."""
+    evidence = "nights.csv (run_problem); tools/run_fault_study.py::lost_origin trên mọi đêm; tests/test_fault_study.py::test_a_night_whose_origin_is_lost_is_not_made_again"
+    days, log = nightly.expected_days(f.s)[0], f.table("nights", f.fault)
+    log = log[log["policy"] == name]
+    if problem := nightly.not_complete(log, nightly.expected(date=days)):
+        raise Missing(f"nights.csv không đủ các đêm ({problem})")
+    home = f.policy / "runs" / name
+    if not (home / "ops.yaml").is_file() or not (home / "mlflow.db").is_file():
+        raise Missing(f"thiếu kho của {name} trong runs/")
+    lost = {str(d.date()) for d in days if faults.lost_origin(home, d, f.commit)} | set(log.loc[log["run_problem"].notna(), "date"])
+    return not lost, evidence, f"{len(days) - len(lost)} trên {len(days)} đêm tìm được đủ" + (f"; thiếu từ {min(lost)}" if lost else "")
+
+
+def made_again(f: Studies, name: str) -> tuple[bool, str, str]:
+    evidence = "restored.csv; tests/test_fault_study.py::test_a_night_whose_origin_is_lost_is_not_made_again"
+    row = f.one("restored", f.fault, policy=name)
+    if pd.notna(row["problem"]):
+        return False, evidence, f"đêm {row['night']}: {row['problem']}"
+    apart, = numbers(row, "largest_difference")
+    return apart <= f.s["agreement_tolerance"], evidence, f"chỉ thử một đêm, {row['night']}, trong {f.s['calendar']['forecast_days']} đêm; lệch lớn nhất {apart:g}"
+
+
+def rolled_back(f: Studies, name: str) -> tuple[bool, str, str]:
+    kind = f.s["policies"][name]
+    if not (test := ROLLBACK_TESTS.get(kind)):
+        return False, "", f"không có phép thử nào cho chính sách này. tests/test_controls.py chỉ thử vòng lặp không theo chính sách của {name}"
+    return passes(test), test, "đã chạy phép thử khi tạo bảng"
+
+
+def traceability(f: Studies) -> pd.DataFrame:
+    rows = []
+    for question, ask in zip(QUESTIONS, (found_again, made_again, rolled_back)):
+        for name in f.names.values():
+            if name == f.a:
+                yes, evidence, note = False, "tools/run_fault_study.py::traditional_night", "A chỉ có một mô hình cả năm, không có mô hình trước" if ask is rolled_back else A_KEEPS_NOTHING
+            else:
+                try:
+                    yes, evidence, note = ask(f, name)
+                except Missing as why:
+                    yes, evidence, note = False, "", f"không có bằng chứng: {why}"
+            rows.append({"question": question, "policy": name, "answer": YES if yes else NO, "evidence": evidence, "note": note})
+    return pd.DataFrame(rows)
+
+
+# --- in words ---------------------------------------------------------------------------------------------------------
+def named(rows: pd.DataFrame) -> str:
+    """The aspects of these rows, faults of one row together, with the condition that must always stand beside it."""
+    out = []
+    for row, group in rows.groupby("row", sort=True):
+        aspect, condition, _ = ROWS[row]
+        extra = [", ".join(group["fault"].dropna())] if row in (3, 4) else []
+        out.append(aspect[0].lower() + aspect[1:].replace(",", "") + (f" ({'; '.join([*extra, *([condition] if row in (3, 8) else [])])})" if row in (3, 4, 8) else ""))
+    return ", ".join(out) or "không khía cạnh nào"
+
+
+def sentence(table: pd.DataFrame, name: str, a: str, trial: bool) -> str:
+    mine = table[table["policy"] == name]
+    if unknown := set(mine["conclusion"]) - {x for _, xs in IN_THE_SENTENCE for x in xs}:
+        raise ValueError(f"Not a conclusion of the table: {unknown}")
+    return (f"[{TRIAL}] " if trial else "") + f"{name} so với {a}: " + "; ".join(f"{words} ở {named(mine[mine['conclusion'].isin(which)])}" for words, which in IN_THE_SENTENCE) + "."
+
+
+def number(v: float, digits: int = 3) -> str:
+    """As it is written in Vietnamese; whole numbers without decimals."""
+    text = f"{v:.0f}" if float(v).is_integer() else f"{v:.{digits}f}"
+    return text.replace("-", "−").replace(".", ",")
+
+
+def as_text(table: pd.DataFrame, trace: pd.DataFrame, sentences: pd.DataFrame, f: Studies, trial: bool, origin: str) -> str:
+    """Markdown. One line per aspect, B and C side by side."""
+    line = lambda cells: "| " + " | ".join(str(c).replace("|", "/") for c in cells) + " |"  # noqa: E731
+    title = f"MLOps so với cách làm đơn giản, năm {f.s['year']}" + (f" ({TRIAL})" if trial else "")
+    out = [f"# {title}", "", *([f"**{TRIAL.capitalize()}:** thư mục không được kiểm tra là đã xong, không dùng làm kết quả.", ""] if trial else []), *sentences["sentence"].map(lambda x: f"- {x}"), "", "## Từng khía cạnh", "",
+           line(["Hàng", "Khía cạnh", *f.names, f"{f.b} so với {f.a}", f"{f.c} so với {f.a}", "Điều kiện", "Phần tạo ra"]), line(["---"] * 9)]
+    notes = []
+    for (row, fault), pair in table.groupby(["row", "fault"], sort=False, dropna=False):
+        first, name = pair.iloc[0], f"Hàng {row}" + (f", {fault}" if pd.notna(fault) else "")
+        cells = ["; ".join(f"{k} {number(v)}" for k, v in json.loads(first[label]).items()) or "không có số" for label in ("A", "B", "C")]
+        verdicts = []
+        for _, r in pair.iterrows():
+            away = "" if r["against"] == f.a else f" (so với {r['against']})"
+            amount = "" if pd.isna(r["gain"]) else f" {number(r['gain'])}" + ("" if pd.isna(r["gain_low"]) else f" [{number(r['gain_low'])}; {number(r['gain_high'])}]")
+            verdicts.append(f"**{r['conclusion']}**{away}{amount}")
+        out.append(line([row, first["aspect"] + (f": {fault}" if pd.notna(fault) else ""), *cells, *verdicts, first["condition"], first["part"]]))
+        said_ = {r["policy"]: r["note"] for _, r in pair.iterrows() if r["note"]}
+        if len(said_) == len(pair) and len(set(said_.values())) == 1:
+            said_ = {" và ".join(said_): next(iter(said_.values()))}
+        notes += [f"- {name}, {who}: {text}." for who, text in said_.items()]
+        if pd.notna(first["rung"]):
+            notes.append(f"- {name}, riêng phần này, {first['rung']}: {first['rung_conclusion']}{'; ' + first['rung_note'] if first['rung_note'] else ''}.")
+    boot = f.s["bootstrap"]
+    out += ["", f"Chênh lệch: số dương là chính sách làm tốt hơn bên được so. Trong ngoặc vuông là khoảng tin cậy 95% (bootstrap theo cặp, khối {boot['block_days']} ngày). Hàng 2 tính bằng điểm phần trăm gần mức 80% hơn; hàng 9 bằng giây.",
+            "", "## Ghi chú của từng hàng", "", *notes, "", "## Truy vết", "", line(["Câu hỏi", "Chính sách", "Trả lời", "Bằng chứng", "Ghi chú"]), line(["---"] * 5),
+            *(line([r["question"], r["policy"], f"**{r['answer']}**", r["evidence"] or "không có", r["note"]]) for _, r in trace.iterrows()), "", origin, ""]
+    return "\n".join(out)
+
+
+# --- the two folders ----------------------------------------------------------------------------------------------------
+def finished(policy: Path, fault: Path) -> Studies:
+    """Two finished studies of this commit that belong together, or nothing. The same questions as in tools/run_fault_study.py."""
+    known = faults.known_study(policy)
+    s = known["values"]
+    commit, version = nightly.check_commit(nightly.read(nightly.CONFIG), s["year"]), study.data_version()
+    faults.same_origin(known, commit, version)
+    nightly.check_seal(policy, s["year"])
+    nightly.refuse_other_libraries(policy)
+    nightly.refuse_incomplete(policy, nightly.incomplete_tables(policy, s))
+    if not (fault / "study.yaml").is_file():
+        raise SystemExit(f"{fault} is not a finished fault study")
+    of_faults, day = nightly.read(fault / "study.yaml"), faults.main_day()
+    wanted = {"commit": commit, **version, "values": s, "fault_day_of_month": day}
+    if wrong := [k for k, v in wanted.items() if nightly.in_order(of_faults.get(k)) != nightly.in_order(v)]:
+        raise SystemExit(f"{fault} is not the main fault study of this commit, data and settings (different: {', '.join(wrong)})")
+    if of_faults["policy_study"]["content_sha256"] != faults.content_hash(policy):
+        raise SystemExit(f"{fault} was made from another policy study than {policy}")
+    nightly.check_seal(fault, s["year"])
+    nightly.refuse_other_libraries(fault)
+    nightly.refuse_incomplete(fault, faults.incomplete_tables(fault, policy, s, day, {"commit": commit, **version}))
+    return Studies(policy, fault, s, commit)
+
+
+def trial_of(policy: Path, fault: Path) -> Studies:
+    """Folders of any commit. A policy folder without its study.yaml is read with the values of the fault study."""
+    known = next((nightly.read(folder / "study.yaml") for folder in (policy, fault) if (folder / "study.yaml").is_file()), None)
+    if known is None:
+        raise SystemExit("Neither folder has a study.yaml, so nobody can say which settings they were made with")
+    if nightly.locked(known["values"]["year"]):
+        raise SystemExit(f"{known['values']['year']} has a locked protocol: its results are read only from finished studies")
+    return Studies(policy, fault, known["values"], known.get("policy_study", known)["commit"])
+
+
+def make(f: Studies, trial: bool) -> dict[str, str]:
+    """File name -> content."""
+    table, trace = aspects(f), traceability(f)
+    sentences = pd.DataFrame([{"policy": name, "sentence": sentence(table, name, f.a, trial)} for name in (f.b, f.c)])
+    seals = "; ".join(f"{what} `{folder.name}`" + ("" if trial else f", seal.json {nightly.seal_digest(folder)}") for what, folder in (("nghiên cứu chính sách", f.policy), ("nghiên cứu lỗi", f.fault)))
+    origin = f"Nguồn ({TRIAL if trial else FINAL}): {seals}; commit của nghiên cứu {f.commit}. Tạo bởi tools/engineer_table.py, không sửa tay."
+    csv = {name: t.assign(status=TRIAL if trial else FINAL).to_csv(index=False) for name, t in (("aspects.csv", table), ("traceability.csv", trace), ("sentences.csv", sentences))}
+    return {**csv, "aspects.md": as_text(table, trace, sentences, f, trial, origin)}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--policy-study", type=Path, required=True, help="finished output of tools/run_policy_study.py")
+    ap.add_argument("--fault-study", type=Path, required=True, help="finished output of tools/run_fault_study.py on the main day")
+    ap.add_argument("--output", type=Path, required=True)
+    ap.add_argument("--unsealed-trial", action="store_true", help="read folders that are not finished studies of this commit; every output says so")
+    args = ap.parse_args()
+    policy, fault, out = (p.resolve() for p in (args.policy_study, args.fault_study, args.output))
+    if any(out.is_relative_to(d) or d.is_relative_to(out) for d in (policy, fault)):
+        raise SystemExit("The output needs a folder of its own, outside the two studies")
+    f = trial_of(policy, fault) if args.unsealed_trial else finished(policy, fault)
+    files = make(f, args.unsealed_trial)
+    if not args.unsealed_trial:  # reading changed nothing
+        for folder in (policy, fault):
+            nightly.check_seal(folder, f.s["year"])
+    for name, text in files.items():
+        nightly.write(out / name, text)
+    print(files["aspects.md"])
+
+
+if __name__ == "__main__":
+    main()
