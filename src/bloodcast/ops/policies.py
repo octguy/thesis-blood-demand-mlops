@@ -7,6 +7,9 @@ The `policy` block of the operations configuration switches this on, and replace
 - `scheduled` (B): the model in use is fitted again every `cadence_days`, counted from the first day of operation.
 - `pool` (C):      as B, and an open `upper_misses` alert makes the loop compare every model of `models`. The best one,
                    if better than the one in use, runs next to it for `shadow_days` and then replaces it if it won.
+With `refit_gate` (optional; protocol, change 60) a scheduled refit replaces the copy before it only if both forecast the
+`window_days` days before it alike: a mean distance over the quantiles above `tolerance` keeps the old copy until the next
+refit. That holds for the model in use, the one in shadow and every model of a comparison, as if each had been in use all year.
 `run_day` still scores, raises alerts, adjusts the interval, forecasts and writes. The numbers come from the
 configuration only: the block above, `monitoring` (window and level of the alert), `calibration` and
 `initial_validation`, which is the warm-up: its first day starts the refit calendar used before operation begins.
@@ -38,7 +41,7 @@ from mlflow.entities import Metric, Param
 
 from .. import development
 from ..models import make_model
-from ..policy import ROUNDING, lowest
+from ..policy import ROUNDING, beyond_rounding, lowest
 from ..tracking import FINISHED
 from ..validate import DataValidationError
 from . import evidence, received, records
@@ -55,7 +58,7 @@ FIXED, RAW = ("once", "checked", "adjusted"), ("once", "checked")  # kinds that 
 # Settings of the usual retraining, gate and shadow that never start any of them.
 NO_REVIEW = {"schedule_days": None, "trigger_rules": [], "shadow_days": math.inf}
 ALERT = "upper_misses"
-RECORDED = ("comparison", "proposal", "promote", "reject", "refit_invalid")  # a training run already records each fit
+RECORDED = ("comparison", "proposal", "promote", "reject", "refit_invalid", "refit_blocked")  # a training run already records each fit
 
 
 def check(ops: dict, start=None) -> None:
@@ -64,6 +67,10 @@ def check(ops: dict, start=None) -> None:
     if policy.get("kind") not in NUMBERS:
         raise ValueError(f"policy.kind must be one of {sorted(NUMBERS)}")
     wanted, given = {"kind"} | NUMBERS[policy["kind"]], {k for k, v in policy.items() if v is not None}
+    if policy["kind"] not in FIXED and (gate := policy.get("refit_gate")) is not None:  # optional
+        given.remove("refit_gate")
+        if set(gate) != {"tolerance", "window_days"} or not (gate["tolerance"] >= 0 and math.isfinite(gate["tolerance"])) or not (isinstance(gate["window_days"], int) and gate["window_days"] > 0):
+            raise ValueError("policy.refit_gate needs a tolerance of at least 0 and a whole number of window_days, and nothing else")
     if wanted != given:
         raise ValueError(f"policy: missing {sorted(wanted - given)}, unknown {sorted(given - wanted)}")
     if not 0 < policy.get("extreme_value_ratio", 1) < math.inf:
@@ -234,26 +241,73 @@ def _as_of(ctx, version: str) -> pd.Timestamp:
     return pd.Timestamp(ctx.store.get_state()["runs"][version]["as_of"])
 
 
-def _fitted(ctx, spec: dict, as_of, cost: dict):
-    """The model as the calendar has it from `as_of` on: an invalid refit leaves the one before it in use. `cost` also
-    keeps what each fit learned from: the model, the first day it may forecast and the last day it was trained on."""
+def _fit(ctx, spec: dict, as_of, cost: dict, extra: str = ""):
+    """The model fitted on the days before `as_of`, or None if it gives no valid forecast. `cost` also keeps what each fit
+    learned from: the model, the first day it may forecast and the last day it was trained on. `extra`: another name there."""
     model, train = make_model(model_spec(ctx, spec)), _train(ctx, as_of)
     began = time.perf_counter()
     model.fit(train)
-    cost["fits"] += 1
-    cost["fit_seconds"] += time.perf_counter() - began
-    cost.setdefault("learned", []).append([spec["name"], str(as_of.date()), str(train.index.max().date())])
+    cost[f"{extra}fits"] = cost.get(f"{extra}fits", 0) + 1
+    cost[f"{extra}fit_seconds"] = cost.get(f"{extra}fit_seconds", 0.0) + time.perf_counter() - began
+    cost.setdefault(f"{extra}learned", []).append([spec["name"], str(as_of.date()), str(train.index.max().date())])
     if valid(model.predict(ctx.frame.loc[[as_of]])):
         return model
     cost["invalid_fits"] = cost.get("invalid_fits", 0) + 1
-    return _fitted(ctx, spec, refit_day(ctx.ops, as_of - pd.Timedelta(days=1)), cost)
+    return None
 
 
-def _calendar_forecasts(ctx, spec: dict, days: pd.DatetimeIndex, cost: dict) -> pd.DataFrame:
-    """Forecasts of past days, each by the model fitted on the calendar's last refit day up to that day."""
-    parts = []
-    for as_of, block in days.groupby([refit_day(ctx.ops, d) for d in days]).items():
-        model = _fitted(ctx, spec, as_of, cost)
+def _fitted(ctx, spec: dict, as_of, cost: dict, extra: str = "") -> tuple:
+    """The model as the calendar has it from `as_of` on, and its day: an invalid refit leaves the one before it in use."""
+    while (model := _fit(ctx, spec, as_of, cost, extra)) is None:
+        as_of = refit_day(ctx.ops, as_of - pd.Timedelta(days=1))
+    return model, as_of
+
+
+def _distance(ctx, T, new, old) -> float:
+    """How far apart two copies of a model forecast the days before T, in the unit of the demand: the mean over days and
+    quantiles, before the interval is adjusted. `new`, `old`: from days with their inputs to quantiles."""
+    window = ctx.frame.loc[pd.date_range(T - pd.Timedelta(days=ctx.ops["policy"]["refit_gate"]["window_days"]), T - pd.Timedelta(days=1))]
+    apart = float(np.abs(np.asarray(new(window), dtype=float) - np.asarray(old(window), dtype=float)).mean())
+    if not math.isfinite(apart):
+        raise ValueError(f"The refit of {pd.Timestamp(T).date()} cannot be held against the copy before it: one of them has no forecast for a past day")
+    return apart
+
+
+def _blocked(ctx, apart: float) -> bool:
+    limit = ctx.ops["policy"]["refit_gate"]["tolerance"]
+    return beyond_rounding(apart - limit, apart, limit)
+
+
+def _copies(ctx, spec: dict, wanted: list, cost: dict, counted: bool = True) -> dict:
+    """Refit day -> the copy that serves from it on, and the day that copy was fitted. With a gate, that needs every refit
+    since operation began. The fits that nothing but the gate asks for are kept apart in `cost`, as is each blocked refit."""
+    begins, ops, found = pd.Timestamp(ctx.ops["simulation"]["start"]), ctx.ops, {}
+    kind = lambda day: "" if counted and day in wanted else "gate_"  # noqa: E731
+    if ops["policy"].get("refit_gate") is None:
+        return {day: _fitted(ctx, spec, day, cost) for day in wanted}
+    found |= {day: _fitted(ctx, spec, day, cost) for day in wanted if day < begins}  # the warm-up has no gate
+    if max(wanted) < begins:
+        return found
+    active = _fitted(ctx, spec, begins, cost, kind(begins))
+    for day in pd.date_range(begins, max(wanted), freq=pd.Timedelta(days=ops["policy"]["cadence_days"])):
+        if day > begins and (new := _fit(ctx, spec, day, cost, kind(day))) is not None:
+            if _blocked(ctx, apart := _distance(ctx, day, new.predict, active[0].predict)):
+                cost.setdefault("blocked", {})[f"{spec['name']} {day.date()}"] = apart
+            else:
+                active = new, day
+        if day in wanted:
+            found[day] = active
+    return found
+
+
+def _calendar_forecasts(ctx, spec: dict, days: pd.DatetimeIndex, cost: dict, copies: dict | None = None) -> pd.DataFrame:
+    """Forecasts of past days, each by the copy that the calendar has on that day. `copies` receives them."""
+    blocks, parts = days.groupby([refit_day(ctx.ops, d) for d in days]), []
+    serving = _copies(ctx, spec, sorted(blocks), cost)
+    if copies is not None:
+        copies.update(serving)
+    for as_of, block in blocks.items():
+        model, _ = serving[as_of]
         parts.append(pd.DataFrame(model.predict(ctx.frame.loc[block]), index=block, columns=ctx.quantiles))
     out = pd.concat(parts).sort_index()
     if not np.isfinite(out.to_numpy(dtype=float)).all():
@@ -261,9 +315,10 @@ def _calendar_forecasts(ctx, spec: dict, days: pd.DatetimeIndex, cost: dict) -> 
     return out
 
 
-def _register(ctx, T, spec: dict, as_of, reason: str, role: str, **details) -> str | None:
-    """Fit and register one version, then check its forecast for T. None if that forecast cannot be served. The version keeps
-    the files that the first one has, except those of the evaluation that came before that one (protocol, change 47)."""
+def _register(ctx, T, spec: dict, as_of, reason: str, role: str, replaces: str | None = None) -> str | None:
+    """Fit and register one version, then check its forecast for T, and hold it against the version it `replaces` if there
+    is a gate. None if it is not to be used. The version keeps the files that the first one has, except those of the
+    evaluation that came before that one (protocol, change 47)."""
     train = _train(ctx, as_of)
     version = ctx.registry.train_and_register(
         train, model_spec(ctx, spec), as_of.date(), {"reason": reason, **_identity_tags(ctx)},
@@ -271,14 +326,22 @@ def _register(ctx, T, spec: dict, as_of, reason: str, role: str, **details) -> s
         datasets=[records.dataset(ctx, ctx.data, records.data_version(ctx), "training", train.index[0], train.index[-1])] if evidence.public(ctx) else (),
     )
     _remember_version(ctx, version)
-    details = {"role": role, "model": spec["name"], "model_kind": spec.get("kind"), "as_of": str(as_of.date()),
-               **details, **_data_tag(ctx)}
-    ctx.store.event(T.date(), "train", version, reason=reason, fits=1, fit_seconds=ctx.registry.fit_seconds[version], **details)
     forecast = np.asarray(ctx.registry.predict(version, ctx.frame.loc[[T]]), dtype=float).ravel()
-    if valid(forecast):
-        return version
-    ctx.store.event(T.date(), "refit_invalid", version, forecast=str(forecast.tolist()), decision="not used", **details)
-    return None
+    good, gate, apart, blocked = valid(forecast), ctx.ops["policy"].get("refit_gate"), None, False
+    if good and gate and replaces:
+        apart = _distance(ctx, T, *(lambda days, v=v: ctx.registry.predict(v, days) for v in (version, replaces)))
+        blocked = _blocked(ctx, apart)
+    details = {"role": role, "model": spec["name"], "model_kind": spec.get("kind"), "as_of": str(as_of.date()),
+               **({"kept" if blocked else "replaced": replaces} if replaces else {}), **_data_tag(ctx)}
+    ctx.store.event(T.date(), "train", version, reason=reason, fits=1, fit_seconds=ctx.registry.fit_seconds[version], **details,
+                    **({} if apart is None else {"distance": apart}))
+    if not good:
+        ctx.store.event(T.date(), "refit_invalid", version, forecast=str(forecast.tolist()), decision="not used", **details)
+    elif blocked:
+        ctx.store.event(T.date(), "refit_blocked", version, decision="keep the copy before it", distance=apart, **gate, **details)
+        logging.getLogger("bloodcast.night").warning("%s: the refit of %s is not used, its forecasts are %.4g away from version %s (at most %.4g). That version stays until the next refit",
+                                                     T.date(), spec["name"], apart, replaces, gate["tolerance"])
+    return version if good and not blocked else None
 
 
 def _adopt(ctx, s: InUse) -> None:
@@ -313,7 +376,8 @@ def _compare(ctx, T, s: InUse, alert: dict, target_alpha: float) -> None:
         return  # the warm-up adjusts intervals only: it is no evidence about models
     ctx.store.set_state({"last_comparison": str(T.date())})
     days, cost, active = scored[-p["comparison_days"]:], {"fits": 0, "fit_seconds": 0.0}, s.champion_spec["name"]
-    forecasts = {name: _calendar_forecasts(ctx, spec, days, cost) for name, spec in p["models"].items()}
+    copies = {name: {} for name in p["models"]}
+    forecasts = {name: _calendar_forecasts(ctx, spec, days, cost, copies[name]) for name, spec in p["models"].items()}
     scores = {name: ctx.scorer.period(f) for name, f in forecasts.items()}
     best = next(iter(lowest({name: loss for name, loss in scores.items() if name != active})), None)
     better = best is not None and lower(scores[best], scores[active])
@@ -324,7 +388,10 @@ def _compare(ctx, T, s: InUse, alert: dict, target_alpha: float) -> None:
     if not better:
         return
     spec, cost, cal = p["models"][best], {"fits": 0, "fit_seconds": 0.0}, ctx.ops["calibration"]
-    version = _register(ctx, T, spec, refit_day(ctx.ops, T), "alert:" + ALERT, "challenger (shadow)")
+    now = refit_day(ctx.ops, T)
+    if p.get("refit_gate"):  # the copy that serves now can be an older one
+        _, now = copies[best].get(now) or _copies(ctx, spec, [now], cost, counted=False)[now]
+    version = _register(ctx, T, spec, now, "alert:" + ALERT, "challenger (shadow)")
     if version is None:
         return
     seed = forecasts[best]  # its own errors move its interval, so they may have to reach further back than the comparison
@@ -345,12 +412,13 @@ def _compare(ctx, T, s: InUse, alert: dict, target_alpha: float) -> None:
 
 
 def _refit(ctx, T, s: InUse) -> None:
-    """Fit the model in use, and one in shadow, on every scored day before T. No gate and no shadow for these."""
+    """Fit the model in use, and one in shadow, on every scored day before T. Each goes on with the copy it has if the new one
+    is not to be used. No shadow for these."""
     if s.trained_until < T:
-        if version := _register(ctx, T, s.champion_spec, T, "calendar", "champion", replaced=s.champion):
+        if version := _register(ctx, T, s.champion_spec, T, "calendar", "champion", s.champion):
             s.champion, s.trained_until = version, T
     if s.challenger and _as_of(ctx, s.challenger) < T:
-        s.challenger = _register(ctx, T, s.challenger_spec, T, "calendar", "challenger (shadow)", replaced=s.challenger) or s.challenger
+        s.challenger = _register(ctx, T, s.challenger_spec, T, "calendar", "challenger (shadow)", s.challenger) or s.challenger
 
 
 def step(ctx, T, s: InUse, incidents: list[dict], target_alpha: float) -> InUse:

@@ -281,8 +281,9 @@ def refits_beside(f: Studies) -> str:
     t = f.table("refits")
     t = t[t["policy"] == f.b]
     count = t["verdict"].value_counts()
+    gate = f"; cổng chặn {number(numbers(f.one('metrics', policy=f.b), 'blocked_refits')[0])} lần, khi đó bản cũ vẫn được dùng" if f.s.get("refit_gate") else ""
     return (f"refits.csv, {len(t)} lần huấn luyện lại của {f.b}, bản mới so với bản cũ: tốt hơn rõ ràng {count.get(usage.BETTER, 0)}, kém hơn rõ ràng {count.get(usage.WORSE, 0)}, "
-            f"chưa phân biệt được {count.get(usage.NOT_TOLD_APART, 0)}, dự báo trùng nhau {count.get(usage.NO_DIFFERENCE, 0)}, quá ngắn để so {int(t['verdict'].isna().sum())}")
+            f"chưa phân biệt được {count.get(usage.NOT_TOLD_APART, 0)}, dự báo trùng nhau {count.get(usage.NO_DIFFERENCE, 0)}, quá ngắn để so {int(t['verdict'].isna().sum())}{gate}")
 
 
 def without_part(name: str) -> dict:

@@ -256,7 +256,7 @@ def sync_run_outcomes(ctx: Context, versions) -> None:
         active = version == state.get("challenger")
         decisions = ctx.store.query(
             """SELECT date, event, details FROM model_events
-               WHERE model_version=? AND event IN ('promote','reject','shadow_abort','refit_invalid') ORDER BY rowid DESC LIMIT 1""",
+               WHERE model_version=? AND event IN ('promote','reject','shadow_abort','refit_invalid','refit_blocked') ORDER BY rowid DESC LIMIT 1""",
             (version,),
         )
         decision = decisions[0] if decisions else {}
@@ -313,7 +313,7 @@ def sync_run_outcomes(ctx: Context, versions) -> None:
                 (version,),
             )
             status = "rolled_back" if restored else {
-                "reject": "rejected", "shadow_abort": "shadow_aborted", "refit_invalid": "rejected",
+                "reject": "rejected", "shadow_abort": "shadow_aborted", "refit_invalid": "rejected", "refit_blocked": "rejected",
             }.get(decision.get("event"), "rejected" if lost else "replaced")
         tags = {} if plain else {**tags, "operational_status": status}
         if public:
@@ -337,11 +337,11 @@ def sync_run_outcomes(ctx: Context, versions) -> None:
 
 
 def _unmentioned(ctx: Context, state: dict) -> list[str]:
-    """Versions that never were in use or in shadow, so that no state names them: a refit without a valid forecast, whose
+    """Versions that never were in use or in shadow, so that no state names them: a refit that was refused, whose
     decision MLflow does not have yet, and the fits of nights that were lost."""
     if not evidence.public(ctx):
         return []
-    refused = ctx.store.query("SELECT model_version FROM model_events WHERE event = 'refit_invalid' AND rowid > ?", (state.get("last_policy_row", 0),))
+    refused = ctx.store.query("SELECT model_version FROM model_events WHERE event IN ('refit_invalid', 'refit_blocked') AND rowid > ?", (state.get("last_policy_row", 0),))
     return [r["model_version"] for r in refused] + [a["version"] for a in state.get("abandoned_versions", [])]
 
 

@@ -154,6 +154,12 @@ def test_the_refits_need_the_policy_that_lacks_only_them(tmp_path, world):
     assert r["conclusion"] == tool.SHARED == "dùng chung bằng chứng của B" and pd.isna(r["against"]) and pd.isna(r["gain"])
     five.refits = pd.DataFrame([{"policy": "B", "verdict": v} for v in (usage.NO_DIFFERENCE, usage.NO_DIFFERENCE, usage.BETTER, None)])
     assert "4 lần huấn luyện lại" in five.said(6)["note"] and "dự báo trùng nhau 2" in five.said(6)["note"]
+    assert "cổng" not in five.said(6)["note"]  # a study without the gate says nothing of it
+    five.s["refit_gate"] = {"tolerance": 1.5, "window_days": 4}
+    assert "không có số ở cột blocked_refits" in five.said(6)["note"]
+    five.metrics["blocked_refits"] = 0
+    five.metrics.loc["B", "blocked_refits"] = 2
+    assert "4 lần huấn luyện lại" in five.said(6)["note"] and "cổng chặn 2 lần" in five.said(6)["note"]
     five.pairs["B", "S2"] = usage.NOT_TOLD_APART  # a pair that the study did compare is read, not made again
     assert five.said(6)["conclusion"] == tool.NOT_ENOUGH
 

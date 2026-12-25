@@ -26,7 +26,7 @@ RETRAININGS, DATA, NIGHTS, PICTURE = "retrainings.csv", "data_versions.csv", "pr
 RAW = ("lower", "forecast", "upper")
 TOO_SHORT = "too few days"
 IN_USE = "champion"
-NIGHT_EVENTS = ("value_confirmed", "weather_filled", "refit_invalid")
+NIGHT_EVENTS = ("value_confirmed", "weather_filled", "refit_invalid", "refit_blocked")
 
 
 def vn(number: float, digits: int = 2) -> str:
@@ -39,11 +39,12 @@ class Version:
     day: pd.Timestamp  # it learned from the days before
     model: str
     reason: str  # initial, calendar or comparison
-    in_use: bool  # and not beside the model in use
+    in_use: bool  # and not beside the model in use, nor stopped by the gate for refits
     replaced: str | None
     folder: Path  # the saved model
     issued: pd.DataFrame = field(repr=False)  # its raw forecasts in the store
     predict: object = field(default=None, repr=False)
+    blocked: bool = False
 
 
 @dataclass
@@ -69,11 +70,11 @@ def saved_models(folder: Path) -> dict[str, Path]:
 def versions_of(folder: Path, query) -> list[Version]:
     places, forecasts = saved_models(folder), pd.DataFrame(query("SELECT * FROM forecasts ORDER BY target_date"))
     forecasts.index = pd.DatetimeIndex(forecasts["target_date"], name="date")
-    found = []
+    found, stopped = [], {str(r["model_version"]) for r in query("SELECT model_version FROM model_events WHERE event = 'refit_blocked'")}
     for r in query("SELECT * FROM model_events WHERE event = 'train' ORDER BY rowid"):
         d, number = json.loads(r["details"]), str(r["model_version"])
-        found.append(Version(number, pd.Timestamp(r["date"]), d["model"], d["reason"], d.get("role", IN_USE) == IN_USE, d.get("replaced"), places[number],
-                             forecasts[forecasts["model_version"].astype(str) == number]))
+        found.append(Version(number, pd.Timestamp(r["date"]), d["model"], d["reason"], d.get("role", IN_USE) == IN_USE and number not in stopped, d.get("replaced"), places[number],
+                             forecasts[forecasts["model_version"].astype(str) == number], blocked=number in stopped))
     return found
 
 
@@ -173,6 +174,8 @@ def find(folder: Path, s: dict, nightly, tools) -> Findings | None:
     retrainings, pairs, inputs = [], {}, {}
     for v in versions:
         days = v.issued.index
+        if v.blocked:  # it served no day: what it would have said until the next refit
+            days = pd.date_range(v.day, min(v.day + pd.Timedelta(days=s["cadence_days"] - 1), pd.Timestamp(s["end"])))
         if v in calendar:
             (_, until, _), old = tools.refit_spans([(x.day, x.model) for x in calendar], s["end"])[calendar.index(v)], by_number[v.replaced]
             days = pd.date_range(v.day, until)

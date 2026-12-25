@@ -8,6 +8,8 @@
    The data has no fault, so an unusual value that stops a night of any policy but A is real: this script plays the person who
    confirms it the same evening. Every confirmation is counted, for A too, whose weekly checklist meets the same days.
    An invalid refit stops the study (protocol, change 40); the real system keeps the model before it.
+   A scheduled refit of B and C whose forecasts of the last weeks are too far from those of the copy before it is not used
+   (gate G2; protocol, change 60). The loop and the replay each work that out for themselves.
 2. The same policies are computed a second time by bloodcast.policy, from forecasts made here by the study's backtest.
 3. Model in use, alerts, decisions, confirmations and quantiles must agree on every day. If not: no score is written, the first
    differing day is named and the exit status is 1.
@@ -68,19 +70,20 @@ from bloodcast.pipeline import FILL_FROM_DAYS_BEFORE, fill_missing
 
 CONFIG = ROOT / "configs/public/policy_study.yaml"
 THRESHOLDS = ROOT / "configs/public/threshold_study.yaml"
+REVIEW = ROOT / "configs/public/method_review.yaml"
 CODE = ("src", "tools", "configs")  # a file here can change a result although git does not know it
 # Any of these can send a run to another store or MLflow, or mark it as development. run_thesis_study.py sets the last one.
 OVERRIDES, OURS = ("MLFLOW_", "BLOODCAST_"), {"MLFLOW_DISABLE_AGENT_HINT": "1"}
 STORED_DECIMALS = 6  # of 3_cadence_trials.csv, as run_thesis_study.py writes it
-LOSSES = {"champion_pinball": "active_pinball", "challenger_pinball": "candidate_pinball"}  # loop -> replay
+NUMBERS_OF = {"champion_pinball": "active_pinball", "challenger_pinball": "candidate_pinball", "distance": "distance"}  # of a decision: loop -> replay
 SHOWN = [*policy.RAW, *policy.SERVED]
 MISSING, TWICE, NEGATIVE, TEN_TIMES, ZERO = FAULTS = ("missing day", "duplicated day", "negative number", "one zero too many", "zero instead of empty")
 # When a person goes through the checklist of policy A (protocol, section 4 and change 4). The weekly check is the main result.
 CHECKS = {"daily": lambda day: True, "weekly": lambda day: day.day_name() == "Monday", "monthly": lambda day: day.is_month_start}
 MAIN_CHECK = "weekly"
-EVENTS = {"comparison": "comparison", "proposal": "proposal", "promote": "switch", "reject": "rejection", "refit_invalid": "invalid refit"}
+EVENTS = {"comparison": "comparison", "proposal": "proposal", "promote": "switch", "reject": "rejection", "refit_invalid": "invalid refit", "refit_blocked": "blocked refit"}
 CALENDAR = ("forecast_days", "missing_dates", "scored_days", "real_rows", "months")  # of a year in policy_study.yaml
-COUNTS = {"comparisons": "comparison", "proposals": "proposal", "switches": "switch", "rejections": "rejection", "invalid_refits": "invalid refit"}
+COUNTS = {"comparisons": "comparison", "proposals": "proposal", "switches": "switch", "rejections": "rejection", "invalid_refits": "invalid refit", "blocked_refits": "blocked refit"}
 
 
 # --- what to run ----------------------------------------------------------------------------------------------------
@@ -106,6 +109,20 @@ def compared_value(place: dict, identity: dict) -> float:
     if entry.get("data_dvc_md5") != identity["data_dvc_md5"]:
         raise SystemExit(f"{place['value']} was compared on other data")
     return entry["chosen"]
+
+
+def chosen_gate(place: dict, identity: dict, cadence: int) -> dict:
+    """What the method round chose for scheduled refits: how far two copies may be apart, over how many days."""
+    found, base = read(study.OUT / place["file"]), read(study.OUT / place["cadence_file"])
+    if found["gate"]["chosen"] != place["gate"]:
+        raise SystemExit(f"{place['file']} chose gate {found['gate']['chosen']}, and the loop has {place['gate']} only")
+    if any(x["study"]["data_dvc_md5"] != identity["data_dvc_md5"] for x in (found, base)):
+        raise SystemExit("The gate was chosen on other data")
+    if base["cadence_days"] != cadence:
+        raise SystemExit(f"The gate was chosen for refits every {base['cadence_days']} days, not {cadence}")
+    if found["study"]["review_settings_sha256"] != study.file_hash(REVIEW):
+        raise SystemExit(f"{REVIEW.name} is not the one the gate was chosen with")
+    return {"tolerance": found["gate"]["tolerance"][place["gate"]], "window_days": read(REVIEW)["part_II"]["window_days"]}
 
 
 def plain(settings: dict) -> dict:
@@ -147,6 +164,7 @@ def resolve(year: int, plan: dict, cfg: dict, rules: dict, identity: dict) -> di
         "calendar": {k: plan["years"][year][k] for k in CALENDAR},  # only this script knows it: write_config does not pass it on
         "warm_up_days": len(pd.date_range(rules["warm_up"]["start"], rules["warm_up"]["end"])),
         "starting_model": start, "cadence_days": n, **values, "extreme_value_ratio": compared_value(plan["extreme_value_ratio"], identity),
+        "refit_gate": chosen_gate(plan["refit_gate"], identity, n),
         **{k: plan[k] for k in ("policies", "comparisons", "calibration_gamma", "agreement_tolerance", "fill_from_days_before", "plain_average_days", "independence", "arima", "refit_comparison_days")},
         "still_better_days": rules["natural_truth_days"], "bootstrap": rules["bootstrap"], "quantiles": cfg["quantiles"],
         "average_lookback_days": cfg["lookback_days"], "features": cfg["features"], "holidays_file": str(study.HOLIDAYS),
@@ -196,7 +214,7 @@ def write_config(home: Path, name: str, s: dict) -> Path:
     ops = {
         "pipeline_config": str(home / "pipeline.yaml"), "daily_feed": True, "source_nrows": s["source_rows"], "target_series": s["target_series"],
         "quantiles": s["quantiles"], "model": pool[s["starting_model"]],
-        "policy": {"kind": kind, **{k: v for k, v in numbers.items() if k in policies.NUMBERS[kind]}},
+        "policy": {"kind": kind, **{k: v for k, v in numbers.items() if k in policies.NUMBERS[kind]}, **({"refit_gate": s["refit_gate"]} if s.get("refit_gate") and kind not in policies.FIXED else {})},
         "calibration": {"window_days": s["calibration_days"], "gamma": s["calibration_gamma"]} if adjusted else None,
         # The warm-up. Policy A has no calendar, so one fit measures the reference level of its alerts.
         "initial_validation": {"start": str(warm_up_start(s).date()), "end": str((pd.Timestamp(s["start"]) - pd.Timedelta(days=1)).date()),
@@ -450,6 +468,84 @@ def forecast(out: Path, name: str, spec: dict, periods: list, frame: pd.DataFram
     return made
 
 
+def gated(s: dict, tolerance: float, window_days: int, decided: Path):
+    """The backtest of a year whose scheduled refits have to pass the gate, computed apart from the loop: a copy that is too
+    far from the last accepted one never serves. What was decided at each refit is written to `decided`. The warm-up has no gate."""
+    def make(frame, spec, first, step, last, exclude_train):
+        copies = {}
+        out = rolling_origin_quantiles(frame, spec, first, step, last, exclude_train, capture=lambda model, fold, origin, *_: copies.update({origin: model}))
+        if pd.Timestamp(first) != pd.Timestamp(s["start"]):
+            return out
+        (_, active), *refits = copies.items()
+        rows = []
+        for day, new in refits:
+            days = frame[(frame.index < day) & (frame.index >= day - pd.Timedelta(days=window_days))]
+            distance = float(np.mean([np.abs(a - b) for a, b in zip(new.predict(days), active.predict(days))]))
+            blocked = policy.beyond_rounding(distance - tolerance, distance, tolerance)
+            if blocked:
+                served = out.index[(out.index >= day) & (out.index < day + pd.Timedelta(days=step))]
+                if not policies.valid(out.loc[day, spec["quantiles"]]):  # `forecast` refuses it as soon as it stands in the year
+                    raise SystemExit(f"The refit of {day.date()} gives no valid forecast. The replay has no rule for that")
+                out.loc[served, spec["quantiles"]] = active.predict(frame.loc[served])
+            else:
+                active = new
+            rows.append({"date": day.date(), "distance": distance, "blocked": blocked})
+        decided.parent.mkdir(parents=True, exist_ok=True)
+        text = pd.DataFrame(rows, columns=["date", "distance", "blocked"]).to_csv(index=False)
+        write(decided, text)
+        write(decided.with_suffix(".sha256"), hashlib.sha256(text.encode()).hexdigest())
+        return out
+    return make
+
+
+def calendar_of(out: Path, s: dict, frame: pd.DataFrame, missing) -> tuple[dict, dict]:
+    """Every model on the shared refit calendar, warm-up included, and with a gate what was decided at each refit of the year."""
+    begins, n, gate, forecasts, refits = warm_up_start(s), s["cadence_days"], s.get("refit_gate"), {}, {}
+    for m, spec in s["specs"].items():
+        decided = out / "forecasts" / f"{m}-refits.csv"
+        make = gated(s, **gate, decided=decided) if gate else rolling_origin_quantiles
+        forecasts[m] = forecast(out, m, spec, [(begins, pd.Timestamp(s["start"]) - pd.Timedelta(days=1), n), (s["start"], s["end"], n)], frame, missing, make)
+        if gate:
+            mark = decided.with_suffix(".sha256")
+            if not decided.exists() or not mark.exists() or mark.read_text(encoding="utf-8") != hashlib.sha256(decided.read_bytes()).hexdigest():
+                raise SystemExit(f"{decided} is not the file that was written: delete {m}.csv too, so that both are made again")
+            refits[m] = pd.read_csv(decided, parse_dates=["date"], float_precision="round_trip").set_index("date")
+            if not refits[m].index.equals(pd.date_range(s["start"], s["end"], freq=pd.Timedelta(days=n))[1:]):
+                raise SystemExit(f"{decided} has other refits than the calendar")
+    return forecasts, refits
+
+
+def with_refits(table: pd.DataFrame, events: list[dict], refits: dict) -> tuple[list[dict], list[tuple]]:
+    """The events of a replay with the blocked refits of the model in use and of the one in shadow, each at the end of its
+    day, and every measure the loop must have found for them: (day, model, distance, blocked). A comparison also has the
+    blocked refits of every model up to the last day it looks at."""
+    if not refits:
+        return events, []
+    made, held, waiting, shadow = [], [], list(events), None
+    scored = table.index[table["y_true"].notna()]
+    for day in table.index:
+        started = None  # the model that came into shadow, or into use, on this very day
+        while waiting and waiting[0]["date"] == day:
+            e = waiting.pop(0)
+            if e["event"] == "comparison":
+                last = scored[scored < day][-1]
+                e = {**e, "blocked": {f"{m} {d.date()}": x for m, r in refits.items() for d, x in r.loc[r["blocked"], "distance"].items() if d <= last}}
+            if e["event"] == "proposal":
+                started = e["candidate"]
+            shadow = {"shadow start": e.get("candidate"), "switch": None, "rejection": None}.get(e["event"], shadow)
+            made.append(e)
+        for m in filter(None, (table.at[day, "model"], shadow)):
+            if day not in refits[m].index:
+                continue
+            distance, blocked = refits[m].loc[day, ["distance", "blocked"]]
+            if m == started and not blocked:  # it was fitted on this day already, for the proposal
+                continue
+            held.append((day, m, float(distance), bool(blocked)))
+            if blocked:
+                made.append({"date": day, "event": "blocked refit", "active": table.at[day, "model"], "candidate": m, "distance": float(distance)})
+    return made, held
+
+
 def unusual_nights(s: dict, frame: pd.DataFrame, missing) -> dict[pd.Timestamp, list[tuple]]:
     """Night -> what a person has to answer in it, as (day, number): the newest day is a real 0 or above the ratio times
     the usual level, or it has no number (None). The first night also asks about every earlier day without one."""
@@ -473,23 +569,24 @@ def settings(s: dict, kind: str) -> policy.Settings:
         calibration_days=None if kind in policies.RAW else s["calibration_days"], calibration_gamma=s["calibration_gamma"])
 
 
-def independent(out: Path, s: dict) -> tuple[dict, pd.DataFrame, pd.DatetimeIndex, dict, dict]:
-    """Policy -> its replay (daily table, events), the seven-day average, the days without real demand, the nights that
-    need a confirmation, and every model's forecasts on the shared refit calendar."""
+def independent(out: Path, s: dict) -> tuple[dict, pd.DataFrame, pd.DatetimeIndex, dict, dict, dict]:
+    """Policy -> its replay (daily table, events, what each refit measured), the seven-day average, the days without real
+    demand, the nights that need a confirmation, and every model's forecasts and refits on the shared refit calendar."""
     frame, missing = make_frame(s)
     begins, ends, q, n = warm_up_start(s), pd.Timestamp(s["end"]), s["quantiles"], s["cadence_days"]
     before, year = (begins, pd.Timestamp(s["start"]) - pd.Timedelta(days=1)), (s["start"], ends)
-    calendar = {m: forecast(out, m, spec, [(*before, n), (*year, n)], frame, missing) for m, spec in s["specs"].items()}
+    calendar, refits = calendar_of(out, s, frame, missing)
     start = s["starting_model"]
     never = study.effective_refit_days(0, s["start"], s["end"])
     fixed = forecast(out, f"{start}-once", s["specs"][start], [(*before, never), (*year, never)], frame, missing)
     average = forecast(out, "ma7", study.average_spec(q, s["average_lookback_days"]), [(*year, n)], frame, missing)
     demand, gaps = frame["y"].loc[begins:ends], missing[missing >= begins]
     if s["year"] == s["chosen_on_year"]:
-        reconcile(calendar, fixed, s)
+        reconcile({m: f for m, f in calendar.items() if m not in refits or not refits[m]["blocked"].any()}, fixed, s)  # step 3 had no gate
     made = {name: policy.replay({m: f[q] for m, f in ({start: fixed} if kind in policies.FIXED else calendar).items()}, demand, start, settings(s, kind), s["start"], unscored=gaps)
             for name, kind in s["policies"].items()}
-    return made, average.assign(y_true=frame["y"].reindex(average.index)), gaps, unusual_nights(s, frame, missing), calendar
+    made = {name: (table, *with_refits(table, events, {} if s["policies"][name] in policies.FIXED else refits)) for name, (table, events) in made.items()}
+    return made, average.assign(y_true=frame["y"].reindex(average.index)), gaps, unusual_nights(s, frame, missing), calendar, refits
 
 
 def reconcile(calendar: dict, fixed: pd.DataFrame, s: dict) -> None:
@@ -546,15 +643,18 @@ def confirmations_of_a(s: dict) -> int:
 
 
 # --- 3. agreement ---------------------------------------------------------------------------------------------------
-def differences(loop: pd.DataFrame, events: pd.DataFrame, table: pd.DataFrame, expected: list[dict], tolerance: float, unusual: dict | None = None) -> pd.DataFrame:
-    """Days on which the loop and the replay differ, with what differs. `unusual`: night -> the
-    (day, number) pairs that a person must have confirmed in it, each once."""
+def differences(loop: pd.DataFrame, events: pd.DataFrame, table: pd.DataFrame, expected: list[dict], tolerance: float, unusual: dict | None = None, held: list[tuple] = ()) -> pd.DataFrame:
+    """Days on which the loop and the replay differ, with what differs. `unusual`: night -> the (day, number)
+    pairs that a person must have confirmed in it, each once. `held`: what each scheduled refit measured, accepted ones too."""
     index, found = loop.index.union(table.index), []
     a, b = loop.reindex(index), table.reindex(index)
     decided = [(d, EVENTS[e], m, json.loads(x)) for d, e, m, x, why in zip(*(events[c] for c in ("date", "event", "model", "details", "decision"))) if pd.notna(why)]
-    # A comparison names no candidate, only every model's score; an end of a shadow has the losses of both.
-    mine = [(d, e, None if e == "comparison" else m, x.get("scores") if e == "comparison" else {k: x[k] for k in LOSSES if k in x}) for d, e, m, x in decided]
-    theirs = [(e["date"], e["event"], e.get("candidate"), e.get("scores", {k: e[v] for k, v in LOSSES.items() if v in e})) for e in expected if e["event"] != "shadow start"]  # part of the proposal in the loop
+    # A comparison names no candidate, only every model's score and blocked refits; an end of a shadow has the losses of both.
+    mine = [(d, e, None if e == "comparison" else m, {**x["scores"], **x.get("blocked", {})} if e == "comparison" else {k: x[k] for k in NUMBERS_OF if k in x}) for d, e, m, x in decided]
+    theirs = [(e["date"], e["event"], e.get("candidate"), {**e["scores"], **e.get("blocked", {})} if e["event"] == "comparison" else {k: e[v] for k, v in NUMBERS_OF.items() if v in e})
+              for e in expected if e["event"] != "shadow start"]  # part of the proposal in the loop
+    trained, stopped = events[events["event"] == "train"], {*events.loc[events["event"] == "refit_blocked", "model_version"]}
+    measured = [(d, m, json.loads(x)["distance"], v in stopped) for d, m, v, x in zip(*(trained[c] for c in ("date", "model", "model_version", "details"))) if "distance" in json.loads(x)]
     said = lambda found: ", ".join(e if m is None else f"{e} {m}" for _, e, m, _ in found)  # noqa: E731
     close = lambda x, y: x.keys() == y.keys() and all(abs(x[k] - y[k]) <= tolerance for k in x)  # noqa: E731
     confirmed, asked = {}, lambda pairs: ", ".join(sorted(f"{pd.Timestamp(d).date()}: {'unknown' if v is None else f'{v:.12g}'}" for d, v in pairs))
@@ -577,7 +677,10 @@ def differences(loop: pd.DataFrame, events: pd.DataFrame, table: pd.DataFrame, e
         if said(x) != said(y):
             differs("decisions", said(x), said(y))
         elif not all(close(a_[3], b_[3]) for a_, b_ in zip(x, y)):
-            differs("losses of a decision", str([e[3] for e in x]), str([e[3] for e in y]))
+            differs("numbers of a decision", str([e[3] for e in x]), str([e[3] for e in y]))
+        x, y = ([e[1:] for e in found_ if e[0] == day] for found_ in (measured, held))
+        if [(m, b_) for m, _, b_ in x] != [(m, b_) for m, _, b_ in y] or not all(abs(a_[1] - b_[1]) <= tolerance for a_, b_ in zip(x, y)):
+            differs("refits", str(x), str(y))
         if (said_ := asked(confirmed.get(day, []))) != (needed := asked((unusual or {}).get(day, []))):
             differs("confirmation", said_, needed)
     return pd.DataFrame(found, columns=["date", "what", "loop", "replay"])
@@ -599,6 +702,7 @@ def cost(events: pd.DataFrame) -> dict:
     timed = [x for x in events.attrs["night_seconds"] if x is not None]
     known = [(day, done, float(x)) for day, done, x in events.attrs["evenings"] if x]
     return {"fits_in_the_year": total(year, "fits"), "fit_seconds_in_the_year": total(year, "fit_seconds"),
+            "gate_fits": total(year, "gate_fits"), "gate_fit_seconds": total(year, "gate_fit_seconds"),
             "first_fits": total(first, "fits"), "first_fit_seconds": total(first, "fit_seconds"),
             "warm_up_fits": total(details, "warm_up_fits"), "warm_up_seconds": total(details, "warm_up_seconds"),
             "evening_seconds": sum(x for *_, x in known), "evenings_timed": len({d for d, done, _ in known if done == "1"}),
@@ -679,24 +783,43 @@ def scheduled_refits(events: pd.DataFrame) -> list[tuple]:
     return [(day, d["model"]) for day, d in zip(trained["date"], map(json.loads, trained["details"])) if d["reason"] == "calendar" and d["role"] == "champion"]
 
 
-def secondary(out: Path, s: dict, loops: dict, average: pd.DataFrame, gaps, calendar: dict) -> dict[str, pd.DataFrame]:
+def both_copies(out: Path, s: dict, spans: dict, calendar: dict, refits: dict, frame: pd.DataFrame, missing) -> tuple[dict, dict]:
+    """Model -> forecasts of the copy of each refit, and of the last accepted copy before it, which was not fitted again. If the
+    refit was blocked, the second is what served."""
+    new, old, n = {}, {}, s["cadence_days"]
+    for m in dict.fromkeys(m for parts in spans.values() for *_, m in parts):
+        new[m], parts = calendar[m].copy(), []
+        stopped = set(refits[m].index[refits[m]["blocked"]]) if refits else set()
+        for day, until in sorted({(day, until) for found in spans.values() for day, until, model in found if model == m}):
+            if day in stopped:
+                own = forecast(out, f"{m}-blocked-{day.date()}", s["specs"][m], [(day, until, 2 * n)], frame, missing)
+                new[m].loc[own.index, s["quantiles"]] = own[s["quantiles"]]
+                parts.append(calendar[m].loc[day:until])
+                continue
+            fitted = day - pd.Timedelta(days=n)
+            while fitted in stopped:
+                fitted -= pd.Timedelta(days=n)
+            parts.append(forecast(out, f"{m}-before-{day.date()}", s["specs"][m], [(fitted, until, 2 * n + (day - fitted).days)], frame, missing).loc[day:])
+        old[m] = pd.concat(parts)
+    return new, old
+
+
+def secondary(out: Path, s: dict, loops: dict, average: pd.DataFrame, gaps, calendar: dict, refits: dict) -> dict[str, pd.DataFrame]:
     """The tables of protocol changes 49 to 51, from the finished loops and forecasts made here outside of them."""
     (frame, missing), q, n = make_frame(s), s["quantiles"], s["cadence_days"]
     shown = {name: views(table, q) for name, (table, _) in loops.items()}
     scored = lambda f: f[~f.index.isin(gaps)]  # noqa: E731
     arima = forecast(out, "arima", usage.arima_spec(s), [(s["start"], s["end"], n)], frame, missing, usage.arima_quantiles)
     spans = {name: usage.refit_spans(scheduled_refits(events), s["end"]) for name, (_, events) in loops.items()}
-    # The version before a refit is the one of the refit before it, `n` days earlier, which was not fitted again.
-    before, step = {}, pd.Timedelta(days=n)
-    for m in dict.fromkeys(m for parts in spans.values() for *_, m in parts):
-        parts = sorted({(day, until) for found in spans.values() for day, until, model in found if model == m})
-        before[m] = pd.concat([forecast(out, f"{m}-before-{day.date()}", s["specs"][m], [(day - step, until, 2 * n)], frame, missing).loc[day:] for day, until in parts])
+    compared = usage.old_and_new(spans, *both_copies(out, s, spans, calendar, refits, frame, missing), s, gaps)
+    if refits:  # which of the two copies served on these days
+        compared.insert(4, "in_use", ["old" if refits[m].at[pd.Timestamp(d), "blocked"] else "new" for d, m in zip(compared["refit_on"], compared["model"])])
     return {"hospital": usage.hospital({name: v["served"] for name, v in shown.items()}, usage.plain_average(frame["y"], s["plain_average_days"]), scored(average), s),
             "engineer": usage.engineer(shown, s), "against_references": usage.against_references(shown, {ARIMA: scored(arima), AVERAGE: scored(average)}, s),
-            "refits": usage.old_and_new(spans, calendar, before, s, gaps)}
+            "refits": compared}
 
 
-def tables_of(out: Path, s: dict, loops: dict, replays: dict, average: pd.DataFrame, gaps, calendar: dict) -> dict:
+def tables_of(out: Path, s: dict, loops: dict, replays: dict, average: pd.DataFrame, gaps, calendar: dict, refits: dict) -> dict:
     q, daily, metrics, monthly, served, logs = s["quantiles"], [], [], [], {}, []
     shown = average[q].set_axis(policy.RAW, axis=1).join(average[q].set_axis(policy.SERVED, axis=1))
     tables = {name: table for name, (table, _) in loops.items()}
@@ -726,10 +849,10 @@ def tables_of(out: Path, s: dict, loops: dict, replays: dict, average: pd.DataFr
                "events": pd.concat(logs), "comparisons": compared, "recommendation": recommendation(compared, s),
                "interval_adjustment": interval_adjustment(out, s, loops, served, gaps),
                # What the replay decided, for the fault study to hold the stores against (`nights_log` there).
-               "replay_events": pd.DataFrame([{"policy": name, "date": e["date"].date(), "event": e["event"], "candidate": e.get("candidate")} for name, (_, events) in replays.items() for e in events],
+               "replay_events": pd.DataFrame([{"policy": name, "date": e["date"].date(), "event": e["event"], "candidate": e.get("candidate")} for name, (_, events, _) in replays.items() for e in events],
                                              columns=["policy", "date", "event", "candidate"]),
-               "after_switches": pd.concat([after_switches(events, s, calendar, gaps).assign(policy=name) for name, (_, events) in replays.items()]),
-               **secondary(out, s, loops, average, gaps, calendar)}
+               "after_switches": pd.concat([after_switches(events, s, calendar, gaps).assign(policy=name) for name, (_, events, _) in replays.items()]),
+               **secondary(out, s, loops, average, gaps, calendar, refits)}
     return results
 
 
@@ -765,15 +888,16 @@ def derived(out: Path, s: dict) -> dict[str, pd.DataFrame]:
     """Every table, from what the nights left (stores, logs) and the kept forecasts; writes no table. If the loop and the
     replay differ, only the table that says so."""
     loops = {name: loop_results(out / "runs" / name / "ops.yaml") for name in s["policies"]}
-    replays, average, gaps, unusual, calendar = independent(out, s)
+    replays, average, gaps, unusual, calendar, refits = independent(out, s)
     last = pd.Timestamp(s["end"])  # no night follows it, so its demand is read from the source
     for name, (table, _) in loops.items():
         if last not in gaps:
             table.loc[last, "y_true"] = average.at[last, "y_true"]
         check_scores(s, f"policy {name}", table["y_true"])
     check_scores(s, AVERAGE, average["y_true"].where(~average.index.isin(gaps)))
-    found = pd.concat([differences(*loops[name], *replays[name], s["agreement_tolerance"], None if s["policies"][name] == "once" else unusual).assign(policy=name) for name in loops])
-    return {"differences": found, **({} if len(found) else tables_of(out, s, loops, replays, average, gaps, calendar))}
+    found = pd.concat([differences(*loops[name], table, events, s["agreement_tolerance"], None if s["policies"][name] == "once" else unusual, held).assign(policy=name)
+                       for name, (table, events, held) in replays.items()])
+    return {"differences": found, **({} if len(found) else tables_of(out, s, loops, replays, average, gaps, calendar, refits))}
 
 
 def as_text(tables: dict[str, pd.DataFrame]) -> dict[str, str]:

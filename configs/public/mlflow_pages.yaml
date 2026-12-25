@@ -398,9 +398,11 @@ versions:                     # các bản mô hình của chính sách C trong 
     retraining: huấn luyện lại theo lịch
     switch of model: huấn luyện lại, có đổi mô hình
     shadow: chạy song song, không dùng để dự báo chính thức
+    blocked: huấn luyện lại theo lịch nhưng bị giữ lại, không bao giờ được dùng
   short_fits:                 # trong tên lượt; lần huấn luyện lại thì ghi số ngày so
     first model: bản đầu tiên
     shadow: chạy song song, {model}
+    blocked: bị giữ lại, {model}
   retrainings:
     question: Lần huấn luyện lại có đáng không?
     none: Không có lần huấn luyện lại nào theo lịch
@@ -432,6 +434,7 @@ versions:                     # các bản mô hình của chính sách C trong 
     missing_confirmed: "chưa có số của ngày {detail}, đã xác nhận là chưa biết"
     weather_filled: "thiếu thời tiết của ngày {detail}, dùng số của ngày trước đó"
     refit_invalid: "lần huấn luyện cho dự báo không dùng được"
+    refit_blocked: "bản huấn luyện lại bị giữ lại vì dự báo khác bản trước quá nhiều, bản trước vẫn được dùng"
     imputed: "điền thay số của ngày {detail}"
     late_days: "số đến muộn của ngày {detail}"
     changed_days: "số bị sửa của ngày {detail}"

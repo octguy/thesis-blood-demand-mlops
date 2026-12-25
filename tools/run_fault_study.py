@@ -442,8 +442,8 @@ ATTEMPT_LOG, LOST_FITS = "night_runs", "abandoned_versions"
 # Clock readings, random ids and folder names (the hashed configurations hold them): two runs of the same night never share
 # the value, but where one has a value the other has one too. A link to MLflow must also lead to a run there.
 LINKS, NO_RUN = {"mlflow_run_id", "run_id"}, "a run that MLflow does not have"
-OWN = LINKS | {"recorded_at", "issued_at", "trace_id", "flow_run_id", "experiment_id", "at", "step_seconds", "fit_seconds", "warm_up_seconds", "config_sha256", "pipeline_config_sha256", "path", "entered_at"}
-VERSIONS = {"model_version", "version", "champion", "challenger", "replaced", "initial_version"}
+OWN = LINKS | {"recorded_at", "issued_at", "trace_id", "flow_run_id", "experiment_id", "at", "step_seconds", "fit_seconds", "gate_fit_seconds", "warm_up_seconds", "config_sha256", "pipeline_config_sha256", "path", "entered_at"}
+VERSIONS = {"model_version", "version", "champion", "challenger", "replaced", "kept", "replaces", "active_version", "initial_version"}
 
 
 def store_content(config: Path, same_run: bool) -> dict[str, list[str]]:
@@ -829,6 +829,11 @@ def learned_from_it(config: Path, case: Case) -> bool:
                                         for v in (state["champion"], state["challenger"]) if v)
 
 
+def blocked_refits(config: Path, until: str) -> set[str]:
+    """The scheduled refits up to one day that the gate did not let into use (protocol, change 60)."""
+    return {f"{r['date']} {json.loads(r['details'])['model']}" for r in nightly.query(config, f"SELECT date, details FROM model_events WHERE event = 'refit_blocked' AND date <= '{until}'")}
+
+
 def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: Path, caught_up: Path) -> dict:
     """`caught_up`: the content of the clean store on the evening after next, for an outage."""
     from bloodcast.ops import entry
@@ -907,6 +912,8 @@ def loop_case(snapshot: Path, home: Path, case: Case, kept: dict, clean_config: 
         case.extra["memory_still_different"] = "; ".join(k for k in then if now[k] != then[k]) or None
         alerts = "SELECT date, rule, level FROM alerts WHERE date < '{}'".format(max(d["date"] for d in case.days))  # an alert is about the day before the night
         case.extra["alerts_that_differ"] = len({tuple(r.values()) for r in nightly.query(config, alerts)} ^ {tuple(r.values()) for r in nightly.query(clean_config, alerts)})
+        here, clean = (blocked_refits(c, max(d["date"] for d in case.days)) for c in (config, clean_config))
+        case.extra |= {"refits_blocked_by_the_fault": "; ".join(sorted(here - clean)) or None, "refits_blocked_without_it_only": "; ".join(sorted(clean - here)) or None}
         if case.fault == OUTAGE:
             case.extra |= attempts(config, case.day + ONE_DAY)
         return case.result()
@@ -1227,14 +1234,15 @@ def nights_log(original: Path, s: dict, commit: str) -> pd.DataFrame:
             learned = dict(con.execute("SELECT run_uuid, value FROM params WHERE key = 'train_end'"))
         runs = {version: r["run_id"] for version, r in nightly.store_state(config)["runs"].items()}
         in_shadow = {r["target_date"]: r["model_version"] for r in nightly.query(config, "SELECT target_date, model_version FROM forecasts WHERE role = 'challenger'")}
-        fitted, compared, lost = {}, {}, lost_nights(config, commit)
+        fitted, compared, gate, lost = {}, {}, {}, lost_nights(config, commit)
         for r in nightly.query(config, "SELECT date, event, model_version, details FROM model_events"):
             d = json.loads(r["details"])
             if r["event"] == "train":
                 fitted.setdefault(r["date"], []).append(learned.get(runs.get(r["model_version"])))
             elif r["event"] in ("comparison", "proposal"):  # a fit that says nothing about its days is not known to be of the past
-                known = d.get("learned", [])
-                compared.setdefault(r["date"], []).extend([*known, *[[None, None, None]] * (d["fits"] - len(known))])
+                for kind, rows in (("", compared), ("gate_", gate)):
+                    known = d.get(f"{kind}learned", [])
+                    rows.setdefault(r["date"], []).extend([*known, *[[None, None, None]] * (d.get(f"{kind}fits", 0) - len(known))])
 
         decided, running, expected_shadow = replayed[replayed["policy"] == name], False, set()
         for d in (str(d.date()) for d in pd.date_range(s["start"], s["end"])):
@@ -1249,16 +1257,17 @@ def nights_log(original: Path, s: dict, commit: str) -> pd.DataFrame:
 
         def past(t):
             day, shadow = t["date"], t["shadow_last_training_day"]
-            good = [last is not None and last < day for last in fitted.get(day, [])] + [last is not None and last < first <= day for _, first, last in compared.get(day, [])]
+            good = [last is not None and last < day for last in fitted.get(day, [])] + [last is not None and last < first <= day for _, first, last in [*compared.get(day, []), *gate.get(day, [])]]
             return isinstance(t["last_training_day"], str) and t["last_training_day"] < day and isinstance(t["last_data_day"], str) and t["last_data_day"] < day and (
                 day not in in_shadow or isinstance(shadow, str) and shadow < day) and all(good)
 
         rows = nightly.query(config, "SELECT f.target_date AS date, f.model_version, d.last_data_date AS last_data_day FROM forecasts f LEFT JOIN data_versions d ON d.forecast_date = f.target_date WHERE f.role = 'champion' ORDER BY f.target_date")
         parts.append(pd.DataFrame(rows).assign(policy=name, last_training_day=lambda t: t["model_version"].map(runs).map(learned), shadow_version=lambda t: t["date"].map(in_shadow),
                                               shadow_last_training_day=lambda t: t["shadow_version"].map(runs).map(learned), models_fitted=lambda t: t["date"].map(lambda d: len(fitted.get(d, []))),
-                                              compared_fits=lambda t: t["date"].map(lambda d: len(compared.get(d, []))), run_problem=lambda t: t["date"].map(lost),
+                                              compared_fits=lambda t: t["date"].map(lambda d: len(compared.get(d, []))),
+                                              gate_fits=lambda t: t["date"].map(lambda d: len(gate.get(d, []))), run_problem=lambda t: t["date"].map(lost),
                                               not_in_store=lambda t: t["date"].map({d: ", ".join(x) for d, x in absent.items()})).assign(past_only=lambda t: t.apply(past, axis=1)))
-    return pd.concat(parts)[["policy", "date", "model_version", "last_training_day", "last_data_day", "shadow_version", "shadow_last_training_day", "models_fitted", "compared_fits", "past_only", "run_problem", "not_in_store"]]
+    return pd.concat(parts)[["policy", "date", "model_version", "last_training_day", "last_data_day", "shadow_version", "shadow_last_training_day", "models_fitted", "compared_fits", "gate_fits", "past_only", "run_problem", "not_in_store"]]
 
 
 def lost_origin(home: Path, night: pd.Timestamp, commit: str) -> str:
