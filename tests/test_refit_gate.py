@@ -18,6 +18,7 @@ from test_policies import FIRST, LEVELS, POOL, START, Q, day, demand, empty_mlfl
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
+import mlflow_versions as past  # noqa: E402
 import run_fault_study as faults  # noqa: E402
 import run_policy_study as tool  # noqa: E402
 
@@ -172,6 +173,15 @@ def test_both_copies_are_scored_and_the_table_says_which_was_in_use(ran):
         if len(set(results["daily_scores"].set_index(["policy", "date"]).loc[r.policy].loc[served.index, "model"])) == 1:
             assert getattr(r, f"{r.in_use}_pinball") == pytest.approx(served.mean(), abs=1e-9)
             assert r.in_use == "new" or r.new_pinball != r.old_pinball
+
+
+def test_the_report_in_mlflow_compares_each_retraining_on_the_days_of_the_study(ran):
+    """A blocked refit ends the comparison before it: without that, the days of two or three periods were taken as one."""
+    out, s, results = ran
+    study = results["refits"][lambda t: (t["policy"] == "C") & (t["in_use"] == "new")]
+    assert (results["refits"].query("policy == 'C'")["in_use"] == "old").any()
+    found = past.find(out, s, tool, tool.usage).retrainings
+    assert [(str(r["retrained_on"]), str(r["until"]), r["new_model"]) for r in found] == [(str(a), str(b), m) for a, b, m in study[["refit_on", "until", "model"]].itertuples(index=False)]
 
 
 @pytest.mark.parametrize("changed", [{"shadow_days": 0}, {"cadence_days": 4, "alert_level": 3}])

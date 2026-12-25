@@ -45,6 +45,7 @@ class Version:
     issued: pd.DataFrame = field(repr=False)  # its raw forecasts in the store
     predict: object = field(default=None, repr=False)
     blocked: bool = False
+    shadow: bool = False
 
 
 @dataclass
@@ -74,7 +75,7 @@ def versions_of(folder: Path, query) -> list[Version]:
     for r in query("SELECT * FROM model_events WHERE event = 'train' ORDER BY rowid"):
         d, number = json.loads(r["details"]), str(r["model_version"])
         found.append(Version(number, pd.Timestamp(r["date"]), d["model"], d["reason"], d.get("role", IN_USE) == IN_USE and number not in stopped, d.get("replaced"), places[number],
-                             forecasts[forecasts["model_version"].astype(str) == number], blocked=number in stopped))
+                             forecasts[forecasts["model_version"].astype(str) == number], blocked=number in stopped, shadow=d.get("role", IN_USE) != IN_USE))
     return found
 
 
@@ -171,13 +172,15 @@ def find(folder: Path, s: dict, nightly, tools) -> Findings | None:
     check(versions, frame)
     by_number, shortest = {v.number: v for v in versions}, s.get("refit_comparison_days") or yaml.safe_load(nightly.CONFIG.read_text(encoding="utf-8"))["refit_comparison_days"]
     calendar = [v for v in versions if v.reason == "calendar" and v.in_use]
+    scheduled = [v for v in versions if v.reason == "calendar" and not v.shadow]  # a blocked refit also ends the comparison before it, as in refits.csv
+    until_of = {v.number: until for v, (_, until, _) in zip(scheduled, tools.refit_spans([(x.day, x.model) for x in scheduled], s["end"]))}
     retrainings, pairs, inputs = [], {}, {}
     for v in versions:
         days = v.issued.index
         if v.blocked:  # it served no day: what it would have said until the next refit
             days = pd.date_range(v.day, min(v.day + pd.Timedelta(days=s["cadence_days"] - 1), pd.Timestamp(s["end"])))
         if v in calendar:
-            (_, until, _), old = tools.refit_spans([(x.day, x.model) for x in calendar], s["end"])[calendar.index(v)], by_number[v.replaced]
+            until, old = until_of[v.number], by_number[v.replaced]
             days = pd.date_range(v.day, until)
         scored = frame.loc[days[~days.isin(missing)]]
         both = forecast(v, scored).add_suffix("_new").assign(y_true=scored["y"])
