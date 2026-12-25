@@ -17,7 +17,7 @@ from test_daily import _dump
 
 from bloodcast import policy as reference
 from bloodcast.backtest import rolling_origin_quantiles
-from bloodcast.ops import policies
+from bloodcast.ops import policies, registry
 from bloodcast.ops.daily import bootstrap, load_context, model_spec, propose_challenger, run_day
 from bloodcast.sources import MONTHS, WEEKDAYS
 
@@ -278,6 +278,39 @@ def test_every_version_keeps_the_evidence_of_the_first(make, tmp_path):
     assert first >= {"training.csv", "configuration.json", "model.json", "environment.json", "parameters.json"}
     assert later and all(files == first - of_the_evaluation for files in later)
     assert {d["role"] for _, _, d in happened(ctx, "train") if "role" in d} == {"champion", "challenger (shadow)"}
+
+
+@pytest.mark.parametrize("stops_at", [1, 2])  # the first model, and a refit
+def test_a_registered_version_always_has_its_files(make, monkeypatch, stops_at):
+    """Stopped while the files are written: MLflow must not have a version without them, not even an abandoned one."""
+    publish, calls = registry.publish, []
+
+    def stops(*args):
+        calls.append(args)
+        if len(calls) == stops_at:
+            raise KeyboardInterrupt("the machine went down")
+        return publish(*args)
+
+    monkeypatch.setattr(registry, "publish", stops)
+    client = mlflow.MlflowClient
+    versions = lambda: {str(v.version): {f.path for f in client().list_artifacts(v.run_id)} for v in client().search_model_versions("name='t'")}  # noqa: E731
+    if stops_at == 1:
+        with pytest.raises(KeyboardInterrupt):
+            make("scheduled", 7, cadence_days=3)
+        assert versions() == {}
+        return
+    ctx = make("scheduled", 7, cadence_days=3)
+    nights(ctx, 3)
+    with pytest.raises(KeyboardInterrupt):
+        run_day(ctx, day(3))
+    assert set(versions()) == {"1"}
+    nights(ctx, 7, since=3)
+    assert set(versions()) == {"1", "2", "3"} and all({"manifest.json", "training.csv", "configuration.json"} <= files for files in versions().values())
+    assert not ctx.store.get_state().get("abandoned_versions")
+    for v in client().search_model_versions("name='t'"):  # what log_model did before, when it registered the model itself
+        assert v.source.startswith("models:/m-") and client().get_run(v.run_id).data.tags["model_version"] == str(v.version)
+        links = json.loads(client().get_logged_model(v.source.removeprefix("models:/")).tags["mlflow.modelVersions"])
+        assert [str(x["version"]) for x in links] == [str(v.version)]
 
 
 def test_no_version_of_private_data_has_a_file_with_days(make, monkeypatch):
