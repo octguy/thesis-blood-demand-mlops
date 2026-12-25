@@ -60,13 +60,13 @@ The third check stays red for as long as the finding is there, and the gate adds
 
 ### Which result counts
 
-The gate is named after the target branch, for example `merge checks passed for main`. Manual and push runs report `ci summary (...)` instead, so they can never stand in for it.
+The gate is named after the target branch, for example `merge checks passed for main`. Manual and push runs report `ci summary (...)` instead, so they can never count as a pass.
 
 | What happens | Effect on `merge checks passed for main` |
 |---|---|
 | The target changes to `main` | The result for the old target has another name. Merging stays blocked until the new run, which starts by itself, passes |
 | The title or description is edited | Everything runs again. Runs are never shortened, because GitHub accepts a skipped job as passed |
-| A manual or push run succeeds | None |
+| A manual run on the commit of an open pull request | It cannot allow a merge, but it can block one: GitHub [evaluates only the newest run of each workflow](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks), so an earlier pass may no longer count. Close and reopen the pull request for a new run. To check only the images, run `docker-check` instead |
 | GitHub hands the run a merge with the old target | The run fails. Close and reopen the pull request; "Re-run jobs" would use the same merge |
 
 For the last case, the job `changes` ties the merge commit to the event: its target side must contain the target commit named in the event and must itself be on the target branch, and its other side must be the head commit named in the event. Requiring the target side to *equal* the event's commit would fail good runs when the target advances around the time of the event.

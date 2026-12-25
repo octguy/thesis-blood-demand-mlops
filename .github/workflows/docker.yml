@@ -40,6 +40,16 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
+      - name: Only the two known images
+        # Any other name would build the application and skip both smoke tests.
+        env:
+          IMAGE_KIND: ${{ inputs.image }}
+        run: |
+          case "$IMAGE_KIND" in
+            app | grafana) ;;
+            *) echo "::error::Unknown image '$IMAGE_KIND': use app or grafana."; exit 1 ;;
+          esac
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -163,6 +173,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push both builds, join them, record the digest
+        id: push
         env:
           IMAGE_KIND: ${{ inputs.image }}
         run: |
@@ -183,8 +194,7 @@ jobs:
           # A digest (sha256:...) never points at other content; a tag can be overwritten.
           digest=$(jq -er .digest <<< "$manifest")
           printf '# Commit %s, %s only\n%s=%s@%s\n' "$GITHUB_SHA" "$IMAGE_KIND" "$variable" "$img" "$digest" > release.env
-          docker buildx imagetools create -t "$img:main" "$img:$GITHUB_SHA"
-          { echo "### Published: $IMAGE_KIND"; echo '```'; cat release.env; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "img=$img" >> "$GITHUB_OUTPUT"
 
       - name: Save release.env (the input of a deployment)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -194,3 +204,13 @@ jobs:
           if-no-files-found: error
           retention-days: 90
           overwrite: true # a re-run of the same workflow run replaces it
+
+      # Last, so that `main` never points at a release without its release.env.
+      - name: Move the tag main to this release
+        env:
+          IMAGE_KIND: ${{ inputs.image }}
+          IMG: ${{ steps.push.outputs.img }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create -t "$IMG:main" "$IMG:$GITHUB_SHA"
+          { echo "### Published: $IMAGE_KIND"; echo '```'; cat release.env; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

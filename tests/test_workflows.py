@@ -253,8 +253,8 @@ def _reported_name(event, base=""):
 
 
 class _Commit:
-    """The checks of one head commit, under GitHub's documented rule: the newest result of the required name decides, and
-    `skipped` counts as success. This is a model; docs/ci-cd.md lists what must be seen on GitHub itself."""
+    """The checks of one head commit, under GitHub's documented rules: only the newest run of a workflow counts, whatever
+    started it, and `skipped` counts as success. This is a model; docs/ci-cd.md lists what must be seen on GitHub itself."""
 
     def __init__(self):
         self.checks = {}
@@ -263,7 +263,7 @@ class _Commit:
         if event == "pull_request" and action not in _load("ci.yml")[1]["pull_request"]["types"]:
             return
         assert _load("ci.yml")[0]["jobs"]["passed"]["if"] == "always()"
-        self.checks[_reported_name(event, base)] = "success" if _gate(image, **results) else "failure"
+        self.checks = {_reported_name(event, base): "success" if _gate(image, **results) else "failure"}
 
     @property
     def may_merge(self):
@@ -289,6 +289,12 @@ def test_a_manual_or_push_run_never_reports_the_required_name():
         failed.run("pull_request", "main", **{"app-image": "failure"})
         failed.run(event)
         assert not failed.may_merge
+        passed = _Commit()
+        passed.run("pull_request", "main")
+        assert passed.may_merge
+        passed.run(event)  # hides the pull request run: blocks until that is started again, and never allows
+        assert not passed.may_merge
+    assert "A manual run on the commit of an open pull request" in (ROOT / "docs/ci-cd.md").read_text(encoding="utf-8")
 
 
 def test_a_title_edit_repeats_every_check_and_cannot_turn_a_failure_into_a_pass():
@@ -448,7 +454,7 @@ def test_an_os_that_the_scanner_does_not_know_fails(tmp_path, trivy, ok):
 
 @pytest.mark.parametrize("image, suffix, variable", [("app", "", "BLOODCAST_IMAGE"), ("grafana", "-grafana", "BLOODCAST_GRAFANA_IMAGE")])
 @pytest.mark.parametrize("missing, platforms", [(None, "amd64 arm64"), ("arm64", "amd64 arm64"), (None, "amd64")])
-def test_a_release_pushes_only_its_own_image_and_moves_main_last(tmp_path, image, suffix, variable, missing, platforms):
+def test_a_release_pushes_only_its_own_image_and_not_yet_main(tmp_path, image, suffix, variable, missing, platforms):
     (tmp_path / "images").mkdir()
     for arch in ("amd64", "arm64"):
         if arch != missing:
@@ -458,7 +464,7 @@ def test_a_release_pushes_only_its_own_image_and_moves_main_last(tmp_path, image
     _fake(tmp_path / "bin", "docker", f"""case "$*" in load) cat > /dev/null;; *inspect*) echo '{index}';; *) echo "$@" >> pushed;; esac""")
     r = subprocess.run(["bash", "-e", "-c", _step("release", "Push both builds")["run"]], cwd=tmp_path, capture_output=True, text=True,
                        env={**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "Owner/Repo", "GITHUB_SHA": "abc",
-                            "IMAGE_KIND": image, "GITHUB_STEP_SUMMARY": str(tmp_path / "summary")})
+                            "IMAGE_KIND": image, "GITHUB_OUTPUT": str(tmp_path / "output")})
     pushed = (tmp_path / "pushed").read_text().split("\n")[:-1] if (tmp_path / "pushed").exists() else []
     if missing:
         assert (r.returncode, r.stderr, pushed) == (1, "", [])  # stopped by the check of the files, not by an error
@@ -466,11 +472,37 @@ def test_a_release_pushes_only_its_own_image_and_moves_main_last(tmp_path, image
     img, join = f"ghcr.io/owner/repo{suffix}", "buildx imagetools create -t"
     steps = [f"push {img}:abc-amd64", f"push {img}:abc-arm64", f"{join} {img}:abc {img}:abc-amd64 {img}:abc-arm64"]
     if platforms == "amd64":
-        assert r.returncode == 1 and pushed == steps  # `main` does not move
+        assert r.returncode == 1 and pushed == steps and not (tmp_path / "output").exists()
         return
     assert r.returncode == 0, r.stderr
-    assert pushed == [*steps, f"{join} {img}:main {img}:abc"]
+    assert pushed == steps and (tmp_path / "output").read_text() == f"img={img}\n"
     assert (tmp_path / "release.env").read_text() == f"# Commit abc, {image} only\n{variable}={img}@sha256:1\n"
+
+
+@pytest.mark.parametrize("name, ok", [("app", True), ("grafana", True), ("grafna", False), ("", False), ("App", False)])
+def test_an_unknown_image_stops_before_anything_is_built(tmp_path, name, ok):
+    first = _load("docker.yml")[0]["jobs"]["image"]["steps"][0]
+    assert first["env"] == {"IMAGE_KIND": "${{ inputs.image }}"} and "if" not in first
+    r = subprocess.run(["bash", "-e", "-c", first["run"]], capture_output=True, text=True, env={**os.environ, "IMAGE_KIND": name})
+    assert (r.returncode == 0) is ok and ("::error::" in r.stdout) is not ok
+
+
+def test_main_moves_last_and_only_after_release_env_is_saved(tmp_path):
+    steps = _load("docker.yml")[0]["jobs"]["release"]["steps"]
+    push, save, move = steps[-3:]
+    assert push["id"] == "push" and save["with"]["path"] == "release.env" and save["with"]["if-no-files-found"] == "error"
+    assert not any("if" in s or "continue-on-error" in s for s in steps)  # each step needs every earlier one
+    assert [":main" in s.get("run", "") for s in steps] == [False] * (len(steps) - 1) + [True]
+    assert move["env"] == {"IMAGE_KIND": "${{ inputs.image }}", "IMG": "${{ steps.push.outputs.img }}"}
+    (tmp_path / "release.env").write_text("X=1\n")
+    for code in (0, 1):
+        _fake(tmp_path / "bin", "docker", f'echo "$@" >> pushed; exit {code}')
+        (tmp_path / "summary").unlink(missing_ok=True)
+        r = subprocess.run(["bash", "-e", "-c", move["run"]], cwd=tmp_path, capture_output=True, text=True, env={
+            **os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "GITHUB_SHA": "abc", "IMAGE_KIND": "app", "IMG": "ghcr.io/o/r",
+            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary")})
+        assert r.returncode == code and (tmp_path / "summary").exists() is (code == 0)  # no "Published" after a failure
+    assert set((tmp_path / "pushed").read_text().splitlines()) == {"buildx imagetools create -t ghcr.io/o/r:main ghcr.io/o/r:abc"}
 
 
 def test_only_the_release_job_after_all_builds_touches_the_registry():
