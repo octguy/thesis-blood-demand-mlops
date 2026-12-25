@@ -131,10 +131,11 @@ def test_a_late_forecast_gives_no_conclusion_and_names_its_day():
     assert "Chưa có kết luận Chưa có dự báo cho ngày mai. Dự báo mới nhất là cho ngày 31/12/2018" in page.text
 
 
-@pytest.mark.parametrize(("source", "said"), [("Dữ liệu thật công khai Zenodo 14651033 (CC BY 4.0)", True), ("Sổ của bệnh viện", False), (None, False)])
-def test_only_the_public_data_has_its_source_named(source, said):
-    app = show(scored(NORMAL), {**DEMO, "display": {"data_source": source}})
-    assert (dash.CREDIT in [c.value for c in app.caption]) == said
+def test_nothing_stands_below_the_forecast(monkeypatch):
+    """Where the data comes from and where operations are shown is said by the sandbox, not by the page."""
+    monkeypatch.setenv("BLOODCAST_GRAFANA_URL", "https://grafana.example")
+    app = show(scored(NORMAL), {**DEMO, "display": {"data_source": "Zenodo 14651033"}})
+    assert [c.value for c in app.caption] == ["Dự báo nhu cầu, không phải số lượng cần đặt hàng."] and not app.markdown
 
 
 def test_without_any_forecast_the_page_says_so():

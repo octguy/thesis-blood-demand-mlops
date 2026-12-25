@@ -20,7 +20,6 @@ API = os.environ.get("BLOODCAST_API_URL", "http://127.0.0.1:8000")
 REFRESH = os.environ.get("DASHBOARD_REFRESH", "10s")
 
 UNIT = "túi"
-CREDIT = "Nguồn dữ liệu: Zenodo 14651033, CC BY 4.0"
 WEEKDAYS = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"]
 CONCLUSION = {
     rel.NONE: "Chưa có kết luận",
@@ -162,21 +161,6 @@ def _mode() -> str:
         return "light"
 
 
-def grafana_link(base: str, env: str, target_date: str, first_date: str | None = None) -> str:
-    """Link to the operations dashboard showing the same store and the same days as the page: the store of `env`, from the
-    first scored day (90 days before the target when there is none) to the end of the target day, UTC."""
-    day = pd.Timestamp(str(target_date)[:10])
-    start = pd.Timestamp(first_date) if first_date else day - pd.Timedelta(days=90)
-
-    def ms(stamp: pd.Timestamp) -> int:
-        return int(stamp.tz_localize("UTC").timestamp() * 1000)
-
-    end = ms(day + pd.Timedelta(days=1)) - 1
-    board = "bloodcast-operations-dev" if env == "dev" else "bloodcast-operations"
-    return (f"{base.rstrip('/')}/d/{board}/operations?orgId=1"
-            f"&var-env=bloodcast-{env}&from={ms(start)}&to={end}")
-
-
 def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
     state, latest = snap.get("state") or {}, snap.get("latest")
     rows = pd.DataFrame(snap.get("monitoring") or [])
@@ -190,12 +174,6 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
     st.subheader(f"Dự báo nhu cầu {'tiểu cầu' if target == 'platelet_total' else show.get('series_label') or target or 'máu'}")
     st.caption("Dự báo nhu cầu, không phải số lượng cần đặt hàng.")
     st.html(card(seen, _mode()))
-    grafana = os.environ.get("BLOODCAST_GRAFANA_URL", "").strip()
-    if grafana.startswith(("https://", "http://")):
-        first = str(rows["date"].min())[:10] if len(rows) else None
-        st.markdown(f"[Vận hành (Grafana)]({grafana_link(grafana, env, latest['target_date'], first)})")
-    if "Zenodo" in str(show.get("data_source")):  # the licence asks for it wherever the public data is shown
-        st.caption(CREDIT)
 
 
 def _render_live(env: str) -> None:

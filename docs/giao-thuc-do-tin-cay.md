@@ -44,7 +44,7 @@ Câu kết luận nói về **dự báo nhu cầu**, không phải số túi c�
 - Ngày vận hành đầu tiên chưa có số thật nào trong hệ thống, nên trang ghi "Chưa có kết luận".
 - Khi chạy theo lịch thật mà chưa có dự báo mới, trang giữ con số cũ, ghi rõ nó là của ngày nào, và ghi "Chưa có kết luận".
 
-**Nguồn dữ liệu:** một dòng nhỏ ở cuối trang, chỉ khi trang đang dùng dữ liệu Zenodo, vì giấy phép CC BY 4.0 yêu cầu ghi nguồn. Trang chạy bằng dữ liệu của bệnh viện không có dòng này.
+**Nguồn dữ liệu và liên kết vận hành** không nằm trên trang mà nằm trong bảng "Phát lại" của bản mô phỏng (theo ý người làm khóa luận, 25/12/2026). Bảng đó ghi nguồn khi dữ liệu là của Zenodo, vì giấy phép CC BY 4.0 yêu cầu. Trang chạy tại bệnh viện không có bảng này.
 
 ### Hai phép so trên 2017 và 2018
 

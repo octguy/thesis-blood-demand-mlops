@@ -694,16 +694,12 @@ def test_grafana_link_appears_only_when_configured_and_carries_environment_and_d
 
     from streamlit.testing.v1 import AppTest
 
-    snap = {"state": {"target_series": "platelet_total"}, "latest": {"target_date": "2019-03-02", "forecast": 30, "lower": 20, "upper": 40,
-                                                                      "role": "champion", "model_version": "1"}, "monitoring": [], "alerts": []}
-    monkeypatch.setenv("T_SNAP", json.dumps(snap))
 
     def page(env):
         def run_page():
-            import json as j
             import os
-            from bloodcast import dashboard
-            dashboard._render_dashboard_body(os.environ["T_ENV"], j.loads(os.environ["T_SNAP"]))
+            from bloodcast import replay_player
+            replay_player._about_the_sandbox(os.environ["T_ENV"], {}, "2019-03-02")
         monkeypatch.setenv("T_ENV", env)
         return AppTest.from_function(run_page).run(timeout=60)
 
@@ -726,7 +722,7 @@ def test_grafana_link_appears_only_when_configured_and_carries_environment_and_d
 
 
 def test_grafana_link_range_starts_with_the_data_and_ends_with_the_viewed_day():
-    from bloodcast.dashboard import grafana_link
+    from bloodcast.replay_player import grafana_link
 
     ms = lambda text: str(int(pd.Timestamp(text, tz="UTC").timestamp() * 1000))
     url = grafana_link("https://g.example/", "dev", "2018-04-25", "2018-01-01")
@@ -739,7 +735,7 @@ def test_product_page_has_no_replay_or_environment_wording():
     src = re.sub(r'^"""(.*?)"""', "", src, flags=re.S)
     ui = "\n".join(re.findall(r'"([^"\n]*)"', src))
     assert not re.search(r"\b(demo|replay|Prod|Dev|Phát lại)\b", ui)
-    assert "Vận hành" in ui and "Grafana" in ui
+    assert "Vận hành" not in ui and "Grafana" not in ui and "Zenodo" not in ui  # the sandbox says these
 
 
 def test_nothing_of_the_old_operations_tab_is_left():

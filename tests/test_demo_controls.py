@@ -461,9 +461,14 @@ def test_replay_wording_exists_only_in_the_overlay(monkeypatch):
 
     monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
     monkeypatch.setenv("DEMO_SECONDS_PER_DAY", "300")
+    monkeypatch.setenv("BLOODCAST_GRAFANA_URL", "https://grafana.example")
     app.run()
     assert not app.exception
     assert "5 phút" in _page_text(app)
+    assert replay_player.CREDIT not in _page_text(app)  # not public data
+    state["display"] = {"data_source": "Zenodo 14651033"}
+    app.run()
+    assert replay_player.CREDIT in _page_text(app) and "[Vận hành (Grafana)](https://grafana.example/" in _page_text(app)
     app.radio(key="bc_env").set_value("dev").run()
     assert "Dev" in " ".join(i.value for i in app.info)
 
@@ -539,7 +544,7 @@ def test_dashboard_defaults_to_live_and_isolates_recorded_demo(monkeypatch):
     app.run()
     assert app.radio(key="bc_env").value == "prod"
     assert not app.text_input
-    next(b for b in app.button if b.label == "Phát lại").click().run()
+    next(b for b in app.button if b.label == "Xem lại từng ngày").click().run()
     assert not app.exception and not app.get("iframe")
     assert requests[-1] == ("/replay/bundle", "prod")
     assert renders[-1][0] == "prod" and renders[-1][1]["latest"]["target_date"] == "2018-01-01"
@@ -548,7 +553,7 @@ def test_dashboard_defaults_to_live_and_isolates_recorded_demo(monkeypatch):
     assert requests[-1] == ("/snapshot", "dev")
     assert [t.label for t in app.text_input] == ["Khóa điều khiển"]
     app.session_state["presenter"] = "test"
-    next(b for b in app.button if b.label == "Phát lại").click().run()
+    next(b for b in app.button if b.label == "Xem lại từng ngày").click().run()
     assert "presenter" not in app.session_state
     assert requests[-1] == ("/replay/bundle", "dev")
     next(b for b in app.button if b.label == "Mới nhất").click().run()
@@ -581,7 +586,7 @@ def test_replay_shows_date_play_and_latest_and_tucks_the_rest_away(monkeypatch):
         return shown, tucked
 
     app = AppTest.from_string("from bloodcast.dashboard import page\npage()").run()
-    next(b for b in app.button if b.label == "Phát lại").click().run()
+    next(b for b in app.button if b.label == "Xem lại từng ngày").click().run()
     assert not app.exception
     shown, tucked = controls(app)
     assert shown == ["Môi trường", "Mới nhất", "Ngày phát lại", "Phát"]  # environment, Latest, Date, Play
