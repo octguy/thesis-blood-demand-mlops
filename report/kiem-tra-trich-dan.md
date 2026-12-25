@@ -65,6 +65,30 @@ Số nguồn: 44. Số thứ tự trùng với số trong báo cáo hiện tại
 | 43 | `streamlit` | https://docs.streamlit.io/get-started/fundamentals/main-concepts | Trang tài liệu | Ứng dụng viết bằng tệp Python; chạy lại khi người dùng tương tác. | Trang web viết bằng Streamlit, một thư viện dựng ứng dụng tương tác từ tệp Python. |
 | 44 | `dvc` | https://doc.dvc.org/user-guide/project-structure/dvc-files | Trang tài liệu | Tệp .dvc nhỏ, chứa mã băm và đường dẫn, đưa vào Git thay cho dữ liệu. | Git chỉ giữ tệp con trỏ DVC: một tệp nhỏ ghi mã băm và đường dẫn, còn dữ liệu nằm ở kho riêng. |
 
+## Câu mới hoặc đổi nghĩa, chờ kiểm tra, 25/12/2026
+
+Chương 2 đến 5 và phụ lục được viết lại. Các câu dưới đây mới, hoặc dùng nguồn cũ cho ý khác. Người kiểm tra độc lập cần mở nguồn và so từng câu. `sktss` không còn được dẫn và `mackinnon2007` được thêm, nên số thứ tự ở các bảng khác không còn trùng với số trong báo cáo.
+
+| Câu trong báo cáo | Khóa | Bằng chứng đã ghi ở đâu |
+|---|---|---|
+| MacKinnon viết rằng 9 999 lần rút không phải là quá nhiều khi chi phí tính toán không đáng lo, trong bối cảnh tính giá trị P. | `mackinnon2007` | `docs/can-cu-tai-lieu.md`, tr. 5 |
+| Cùng tài liệu nhận xét rằng cách rút theo khối nhìn chung không cho kết quả tốt lắm khi mẫu nhỏ. (câu liền sau, không lặp khóa) | `mackinnon2007` | `docs/can-cu-tai-lieu.md`, tr. 19–20 |
+| Tashman cũng mô tả cách chia dữ liệu thành ba phần: học, chọn phương pháp và kiểm tra. Ông lưu ý rằng xem trước phần kiểm tra trong khi chọn phương pháp sẽ làm hỏng phép đánh giá. | `tashman2000` | `docs/can-cu-tai-lieu.md`, tr. 6 và tr. 2 |
+| Nên có nhiều giai đoạn kiểm tra thay vì một, nhưng bốn năm dữ liệu không đủ cho việc đó. (vế sau là nhận xét của nhóm) | `tashman2000` | `docs/can-cu-tai-lieu.md`, tr. 5 |
+| Nghiên cứu về tiểu cầu ở Canada cũng so các nhịp 1, 7, 30 và 90 ngày, và nhận xét rằng nhìn chung các mô hình được lợi khi huấn luyện lại thường xuyên hơn. | `motamedi2024` | `docs/can-cu-tai-lieu.md`, tr. 11 và tr. 23–25 |
+| Điểm khác là khóa luận giữ một mô hình phục vụ, và chỉ so lại các mô hình khi có cảnh báo. (so với hệ thống tự chọn phương pháp của Turkulainen) | `turkulainen2022` | Bảng trên, dòng 3 |
+| Phần dư lấy trên chính dữ liệu học thường nhỏ hơn sai số của dự báo thật, nên khoảng có thể hẹp hơn mức cần. (vế sau là suy luận của nhóm) | `fpp3` | Bảng trên, dòng 10 |
+| Dự báo của cây quyết định là hằng số trên từng vùng, nên cây không đi ra ngoài các mức đã thấy khi học. | `sktree` | Bảng trên, dòng 30 |
+| Các biến được chuẩn hóa trước, và phép chuẩn hóa chỉ học từ dữ liệu huấn luyện để không làm rò rỉ dữ liệu. (trước đây nói về Ridge) | `skpitfall` | Bảng trên, dòng 32 |
+| Hồi quy phân vị tuyến tính: tổng có trọng số của các biến, học trực tiếp từng phân vị. | `koenker1978` | Bảng trên, dòng 6; chỉ đọc tóm tắt |
+| Ridge: hồi quy tuyến tính, phạt bình phương của hệ số. | `hoerl1970` | Bảng trên, dòng 9 |
+| Lasso: phạt giá trị tuyệt đối của hệ số. ElasticNet: kết hợp hai cách phạt. | `sklinear` | Bảng trên, dòng 29, **mới chỉ ghi phần Ridge**; cần mở lại trang để xem phần Lasso và ElasticNet |
+| LightGBM, XGBoost: cùng nguyên lý, cách dựng cây khác. | `lightgbm`, `xgboost` | Bảng trên, dòng 21 và 22, **chỉ đọc để xác nhận tên**; vế "cách dựng cây khác" cần được kiểm tra |
+| Gibbs và Candès đề xuất phương pháp thích nghi, trong đó mức α được cập nhật theo từng lần trúng hay trượt, để giữ độ phủ dài hạn khi phân phối thay đổi. | `gibbs2021` | Bảng trên, dòng 14 |
+| Künsch đề xuất rút từng khối quan sát liên tiếp cho chuỗi dừng. | `kunsch1989` | Bảng trên, dòng 19; chỉ đọc tóm tắt |
+| Giao dịch hoặc được ghi trọn vẹn hoặc không ghi gì, kể cả khi chương trình hay máy dừng giữa chừng. | `sqlite` | Bảng trên, dòng 39 |
+| Trang dự báo viết bằng Streamlit, một thư viện dựng ứng dụng tương tác từ tệp Python. | `streamlit` | Bảng trên, dòng 43 |
+
 ## Nguồn mới, chưa có trong báo cáo
 
 Gemini 4 Neon XHigh kiểm tra ngày 24/12/2026, mỗi lần một nguồn. Các nguồn khác làm căn cứ cho cách tính được ghi ở `docs/can-cu-tai-lieu.md`.
