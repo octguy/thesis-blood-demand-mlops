@@ -93,26 +93,39 @@ Mức 7 trên 28 chỉ có một đợt, 21–31/12/2018; gần một nửa số
 
 ## II. Kỹ sư: MLOps có tốt hơn không, ở khía cạnh nào?
 
-Một bảng duy nhất, mỗi hàng một khía cạnh, **các hàng được chốt trước khi chạy 2019**. Bảng do mã tạo ra từ các kết quả đã khóa, không gõ tay. Không có điểm tổng hợp và không có trọng số.
+Một bảng duy nhất, mỗi hàng một khía cạnh, **các hàng và quy tắc được chốt trước khi chạy 2019**. Bảng do mã tạo ra từ các tệp kết quả đã khóa, không gõ tay. Không có điểm tổng hợp và không có trọng số.
 
-| Khía cạnh | Đo bằng | Quy tắc kết luận | Phần nào của MLOps |
-|---|---|---|---|
-| 1. Độ chính xác | pinball, B so với A, C so với A; MAE đứng cạnh | mục 3 của giao thức 2019 | mọi phần |
-| 2. Khoảng dự báo | độ phủ so với 80%, có dấu; độ rộng đứng cạnh | "gần 80% hơn rõ ràng", thay đổi 54 | chỉnh khoảng mỗi đêm (S2 so với S1) |
-| 3. Dữ liệu sai | năm loại lỗi, **mỗi loại một hàng** | thay đổi 33 | kiểm tra dữ liệu (S1 so với S0) |
-| 4. Dữ liệu sai, khi người trả lời muộn | như hàng 3, hai kịch bản của thay đổi 44 | còn đúng / không còn đúng | kiểm tra dữ liệu |
-| 5. Hệ thống ngừng | số ngày đến khi khôi phục, số dự báo thiếu | thay đổi 33 | chạy lại tự động |
-| 6. Huấn luyện lại | pinball S3 so với S2; bản mới so với bản cũ sau mỗi lần (thay đổi 51) | mục 3 | huấn luyện theo lịch |
-| 7. Cảnh báo và đổi mô hình | pinball C so với B, số lần đổi | mục 3 | C |
-| 8. Công của người | số lần kiểm tra định kỳ, xác nhận, sửa, chạy lại | chỉ báo số: ít hơn / nhiều hơn | mọi phần |
-| 9. Thời gian máy | giây mỗi năm và mỗi đêm | chỉ báo số | mọi phần |
-| 10. Truy vết | với một dự báo bất kỳ: tìm được đúng dữ liệu, mã nguồn và mô hình; làm lại được; quay về bản trước được | có / không, kèm tên phép kiểm thử | hạ tầng, **không phải kết quả so sánh** |
+Bảng so B với A và C với A. A là cách làm đơn giản: huấn luyện một lần, người kiểm tra hằng tuần. Mỗi ô nhận đúng một trong năm kết luận:
 
-Mỗi hàng ghi: số của A, B và C; chênh lệch và khoảng tin cậy nếu có; kết luận bằng đúng từ của quy tắc; và **điều kiện** để kết luận đó đúng. Ví dụ hàng 3 luôn kèm "khi có người sửa ngay trong tối".
+| Kết luận trong bảng | Lấy từ |
+|---|---|
+| **tốt hơn** | "tốt hơn rõ ràng" (mục 3), "ít thiệt hại hơn" (thay đổi 33), hoặc ít hơn khi đếm số lần và thời gian |
+| **kém hơn** (hàng 8 và 9: **tốn hơn**) | "kém hơn rõ ràng", "nhiều thiệt hại hơn", hoặc nhiều hơn khi đếm |
+| **mỗi chỉ số một hướng** | thay đổi 33, và hàng 2 dưới đây |
+| **không khác** | "không có khác biệt nào xảy ra" (thay đổi 54), "như nhau", hoặc hai số đếm bằng nhau |
+| **chưa đủ bằng chứng** | "chưa phân biệt được", hoặc thiếu lần thử |
 
-**Câu tổng kết do quy tắc tạo ra:** "MLOps tốt hơn ở: …; kém hơn hoặc tốn hơn ở: …; không khác ở: …; chưa đủ bằng chứng ở: …". Không khía cạnh nào được bỏ khỏi câu này, kể cả khi bất lợi.
+| Khía cạnh | Số và tệp | Quy tắc |
+|---|---|---|
+| 1. Độ chính xác | pinball, `comparisons.csv`; MAE đứng cạnh, không quyết định | mục 3 của giao thức 2019 |
+| 2. Khoảng dự báo | độ phủ so với 80% và pinball trên khoảng người dùng thấy | gần 80% hơn rõ ràng (có dấu, thay đổi 54) **và** pinball không kém rõ ràng: tốt hơn. Gần hơn rõ ràng nhưng pinball kém rõ ràng: mỗi chỉ số một hướng. Xa hơn rõ ràng: kém hơn. Còn lại: chưa đủ bằng chứng |
+| 3. Dữ liệu sai | `verdicts.csv`, **năm loại lỗi, mỗi loại một hàng** | thay đổi 33 |
+| 4. Dữ liệu sai, khi người trả lời muộn | `controls.csv`, năm loại, chỉ những loại "tốt hơn" ở hàng 3 | còn đúng ở **cả** hai kịch bản của thay đổi 44: tốt hơn. Không còn đúng ở một kịch bản: chưa đủ bằng chứng, và nêu kịch bản đó |
+| 5. Hệ thống ngừng giữa đêm | `verdicts.csv`, hàng sự cố | thay đổi 33 |
+| 6. Huấn luyện lại | pinball, B so với S2 (B bỏ phần huấn luyện lại) | mục 3. `refits.csv` đứng cạnh, không quyết định |
+| 7. Cảnh báo và đổi mô hình | pinball, C so với B; số lần cảnh báo và số lần đổi | mục 3. Không lần đổi nào thì ghi "không khác" và thêm: năm này không cho biết giá trị của phần này |
+| 8. Công của người | số thao tác trong năm: kiểm tra định kỳ, xác nhận, sửa, chạy lại; **hai số**, khi dữ liệu đúng và khi có 60 lỗi | hai số cùng ít hơn: tốt hơn; cùng nhiều hơn: tốn hơn; ngược nhau: mỗi chỉ số một hướng |
+| 9. Thời gian máy | giây cho cả năm, gồm huấn luyện; A lấy từ `script_time.csv`, B và C từ `metrics.csv` | ít hơn hay nhiều hơn |
 
-**Đã biết trên 2018:** độ chính xác chưa phân biệt được; độ phủ 80,3% so với 76,7%; bốn trong năm loại lỗi "ít thiệt hại hơn", lỗi thừa một số 0 "mỗi chỉ số một hướng"; hệ thống ngừng "như nhau"; huấn luyện lại không có lợi rõ; C giống hệt B; quay về bản trước **chưa làm được** dưới B và C.
+**Phần nào tạo ra khác biệt:** cạnh hàng 2 và 3 ghi thêm phép so từng bậc, S2 so với S1 cho chỉnh khoảng và S1 so với A cho kiểm tra dữ liệu, cùng quy tắc.
+
+**Truy vết là bảng riêng, có hoặc không,** vì đây là khả năng của hệ thống chứ không phải kết quả so sánh. Ba câu hỏi, mỗi câu kèm tên phép kiểm thử: từ một dự báo bất kỳ, có tìm được đúng dữ liệu, mã nguồn và mô hình không; làm lại đêm đó có ra cùng con số không (`restored.csv`, lệch không quá 1e-8); quay về mô hình trước có làm được không.
+
+Mỗi hàng ghi số của A, B và C, chênh lệch và khoảng tin cậy nếu có, kết luận, và **điều kiện** để kết luận đó đúng. Hàng 3 luôn kèm "khi có người sửa ngay trong tối". Hàng 8 luôn kèm "khi người của A kiểm tra mỗi tuần một lần".
+
+**Câu tổng kết do quy tắc tạo ra,** một câu cho B và một câu cho C, liệt kê theo thứ tự: tốt hơn ở …; kém hơn hoặc tốn hơn ở …; mỗi chỉ số một hướng ở …; không khác ở …; chưa đủ bằng chứng ở …. Mọi hàng đều có mặt trong câu, kể cả khi bất lợi. Không viết "MLOps tốt hơn" mà không nêu khía cạnh.
+
+**Đã biết trên 2018, trước khi khóa:** độ chính xác chưa phân biệt được. Độ phủ của B là 80,3%, của A là 76,7%, nhưng khi chỉ thêm bước chỉnh khoảng vào A thì pinball **kém hơn rõ ràng** (−0,026 [−0,046; −0,002]; khối 7 ngày thì khoảng chạm 0). Bốn trong năm loại lỗi "ít thiệt hại hơn", lỗi thừa một số 0 "mỗi chỉ số một hướng". Hệ thống ngừng "như nhau". Huấn luyện lại không có lợi rõ. C giống hệt B. Quay về mô hình trước **chưa làm được** dưới B và C.
 
 Bảng xuất hiện ở ba nơi, cùng một nguồn: chương kết quả của báo cáo, trang quyết định trong MLflow, và phần kết luận.
 
