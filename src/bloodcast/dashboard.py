@@ -27,13 +27,14 @@ CONCLUSION = {
     rel.CHECK: "Cần kiểm tra thêm",
     rel.USABLE: "Có thể tham khảo",
 }
+BOX = {rel.NONE: "", rel.CHECK: " warning", rel.USABLE: " usable"}  # a coloured box for a warning, green words without one
 WHERE = {rel.INSIDE: "trong mức", rel.ABOVE: "cao hơn", rel.BELOW: "thấp hơn"}
 
 COLOURS = {
     "light": {"text": "#262b36", "muted": "#5b6472", "border": "#d9dde3", "card": "#ffffff", "inside": "#4a9d70", "above": "#c62828",
-              "below": "#6b7482", "warning": "#b45309", "warning-text": "#7a4200", "warning-surface": "#fdf0d5"},
+              "below": "#6b7482", "warning": "#b45309", "warning-text": "#7a4200", "warning-surface": "#fdf0d5", "usable": "#1f7a48"},
     "dark": {"text": "#f4f3f1", "muted": "#b3b1ac", "border": "#3b3a37", "card": "#201f1d", "inside": "#3f8f64", "above": "#ff6b6b",
-             "below": "#b3b1ac", "warning": "#fbbf24", "warning-text": "#ffd98a", "warning-surface": "#3b2c0b"},
+             "below": "#b3b1ac", "warning": "#fbbf24", "warning-text": "#ffd98a", "warning-surface": "#3b2c0b", "usable": "#6fd09a"},
 }
 # st.html keeps no <svg>, so the sign is a mask filled with the colour of the warning.
 SIGN = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cmask id='m'%3E%3Crect width='24' height='24' fill='white'/%3E"
@@ -48,6 +49,7 @@ STYLE = """
 .bc .n{font-weight:650;line-height:1.25;white-space:nowrap;font-size:25px}.bc .n span{font-size:14px;font-weight:400}.bc .f .n{font-size:34px}
 .bc .f.warning{background:var(--warning-surface);border-radius:8px;padding:10px 12px;margin-left:-12px}
 .bc .f.warning .n,.bc .f.warning .l,.bc .f.warning .x{color:var(--warning-text)}
+.bc .f.usable .x b{color:var(--usable)}
 .bc .n .sign{display:inline-block;width:30px;height:30px;vertical-align:-4px;margin-right:6px;background:var(--warning);-webkit-mask:url("SIGN") center/contain no-repeat;mask:url("SIGN") center/contain no-repeat}
 .bc .h{font-size:13px;font-weight:600;margin-bottom:6px}
 .bc .m{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:16px;margin-bottom:18px;font-size:13px;color:var(--muted)}
@@ -133,7 +135,7 @@ def card(seen: rel.Reliability, mode: str = "light") -> str:
     error = "chưa có" if seen.error is None else f"{_decimal(seen.error)} <span>{UNIT}</span>"
     return f"""<style>{STYLE}</style><div class="bc" style="{colours}">
 <div class="d" role="heading" aria-level="2">{weekday}, {day:%d/%m/%Y}</div><div class="g">
-<div class="f{' warning' if warned else ''}"><div class="l">Dự báo nhu cầu</div><div class="n">{sign}{seen.forecast:.0f} <span>{UNIT}</span></div><div class="x"><b>{CONCLUSION[seen.conclusion]}</b>{reason(seen)}</div></div>
+<div class="f{BOX[seen.conclusion]}"><div class="l">Dự báo nhu cầu</div><div class="n">{sign}{seen.forecast:.0f} <span>{UNIT}</span></div><div class="x"><b>{CONCLUSION[seen.conclusion]}</b>{reason(seen)}</div></div>
 <div><div class="l">Sai số trung bình</div><div class="n">{error}</div><div class="x">{f'{n} ngày gần nhất' if n else '&nbsp;'}</div></div>
 <div><div class="l">Có thể thấp đến – cao đến</div><div class="n">{seen.lower:.0f} – {seen.upper:.0f} <span>{UNIT}</span></div><div class="x">cho ngày {day:%d/%m}</div></div></div>
 <div class="h" role="heading" aria-level="3">Lịch sử nhu cầu gần nhất</div><div class="m"><div><b>{_bags(seen.last_seven)}</b>Trung bình 7 ngày qua</div><div><b>{_bags(seen.last_week)}</b>Trung bình tuần trước <span class="w">({monday:%d/%m}–{monday + 6 * rel.DAY:%d/%m})</span></div><div><b>{_bags(seen.same_weekday)}</b>{weekday} tuần trước ({day - 7 * rel.DAY:%d/%m})</div></div>

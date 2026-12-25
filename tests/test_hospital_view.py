@@ -67,7 +67,7 @@ def test_a_usual_day_shows_the_five_parts_in_bags():
                  "Trong mức: 27 ngày Cao hơn: 0 ngày Thấp hơn: 1 ngày"):
         assert part in page.text, part
     assert page.labels == ["Từ 03/12 đến 30/12: 27 ngày trong mức, 0 ngày cao hơn, 1 ngày thấp hơn"]
-    assert not any("warning" in (c or "") for c in page.classes)
+    assert page.classes.count("f usable") == 1 and not any("warning" in (c or "") for c in page.classes)
 
 
 def test_a_warning_colours_one_box_and_has_a_sign_and_a_reason():
@@ -113,6 +113,7 @@ def test_a_clearly_worse_year_is_a_reason_to_warn_after_the_first_one(actual, sa
 def test_the_first_day_shows_the_forecast_and_what_is_not_there_yet():
     page = read(show(pd.DataFrame()))
     assert "79 túi Chưa có kết luận Chưa có số thật của hôm qua (30/12)" in page.text
+    assert "f" in page.classes and not {"f usable", "f warning"} & set(page.classes)
     assert page.text.count("chưa có") == 4  # the error and the three numbers of recent demand
     assert "Chưa có ngày nào có số thật." in page.text and "Chưa có ngày nào so được" in page.text
 
@@ -159,7 +160,7 @@ def test_both_modes_have_the_same_colours_and_the_text_can_be_read():
 
     assert dash.COLOURS["light"].keys() == dash.COLOURS["dark"].keys()
     for mode, c in dash.COLOURS.items():
-        for text, ground in (("text", "card"), ("muted", "card"), ("warning-text", "warning-surface")):
+        for text, ground in (("text", "card"), ("muted", "card"), ("warning-text", "warning-surface"), ("usable", "card")):
             assert contrast(c[text], c[ground]) >= 4.5, (mode, text)
         for mark, ground in (("inside", "card"), ("above", "card"), ("below", "card"), ("warning", "warning-surface")):
             assert contrast(c[mark], c[ground]) >= 3, (mode, mark)
