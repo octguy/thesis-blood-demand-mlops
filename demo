@@ -90,7 +90,7 @@ compose() {
   env -u COMPOSE_FILE -u COMPOSE_PROFILES -u OPS_CONFIG -u OPS_MODE -u BLOODCAST_DB -u MLFLOW_ARTIFACTS_DEST \
     -u PROD_CONFIG -u DEMO_SECONDS_PER_DAY -u BLOODCAST_IMAGE_ID -u BLOODCAST_DOCKER_SERVER \
     BLOODCAST_PERIOD_START="$(period start)" BLOODCAST_PERIOD_END="$(period end)" \
-    BLOODCAST_STORE_NAME="$(store_name)" \
+    BLOODCAST_STORE_NAME="$(store_name)" COMPOSE_PROFILES=grafana \
     BLOODCAST_GIT_DIR="$(cd "$(git rev-parse --git-common-dir)" && pwd)" \
     docker compose --project-name "$PROJECT" --env-file "$SETTINGS" \
     -f docker-compose.yml -f docker-compose.demo.yml -f docker/compose.presenter.yml "$@"
@@ -270,6 +270,7 @@ addresses() {
   local base=http://127.0.0.1
   cat <<ADDR
 Dự báo (web)            $base:$(setting DASHBOARD_PORT)
+Vận hành                $base:$(setting API_PORT)/operations
 Vận hành (Grafana)      $base:$(setting GRAFANA_PORT)
 MLflow Production       $base:$(setting MLFLOW_PORT)/#/models?workflowType=machine_learning    hồ sơ các lần chạy thật
 MLflow bàn làm việc     $base:$(setting MLFLOW_DEV_PORT)    nơi kỹ sư ML làm việc
@@ -579,7 +580,7 @@ Không bổ sung được thì ./demo seal --incomplete đóng gói đúng nhữ
   docker save "$(setting BLOODCAST_GRAFANA_IMAGE)" | gzip >"$out/images/bloodcast-grafana.tar.gz"
   printf 'bloodcast.tar.gz %s\nbloodcast-grafana.tar.gz %s\n' "$app" "$grafana" >"$out/images/images.txt"
   say "Kiểm chứng, so sánh, khôi phục thử và đóng gói (trong image đã chạy, không có mạng)"
-  sed -n 's/^[A-Z_]*\(KEY\|PASSWORD\|SECRET\|TOKEN\)=//p' "$SETTINGS" \
+  sed -nE 's/^[A-Z_]*(KEY|PASSWORD|SECRET|TOKEN)=//p' "$SETTINGS" \
     | docker run --rm -i --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
         -v "$(realpath "$tar"):/backup/$(basename "$tar"):ro" -v "$(realpath "$out"):/bundle" -v "$PWD/$DATA:/app/$DATA:ro" "$app" \
         python tools/make_bundle.py --backup "/backup/$(basename "$tar")" --config "$(prod_config)" --out /bundle \

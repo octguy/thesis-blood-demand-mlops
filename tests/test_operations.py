@@ -472,7 +472,7 @@ def test_base_compose_works_without_the_overlay_and_pins_third_party_images():
     for name in ("api", "dashboard"):
         env = base[name]["environment"]
         assert env["PREFECT_API_URL"] == "http://prefect-server:4200/api"
-        for key, port in (("GRAFANA", "GRAFANA_PORT:-3300"), ("MLFLOW", "MLFLOW_PORT:-5000")):
+        for key, port in (("OPERATIONS", "API_PORT:-8000"), ("PROMETHEUS", "PROMETHEUS_PORT:-9090"), ("MLFLOW", "MLFLOW_PORT:-5000")):
             assert f"${{{port}}}" in env[f"BLOODCAST_{key}_URL"] and "127.0.0.1" in env[f"BLOODCAST_{key}_URL"]
         # Operator links stay off in a base deployment, which may be public.
         assert env["BLOODCAST_PREFECT_URL"] == "${BLOODCAST_PREFECT_URL:-}"

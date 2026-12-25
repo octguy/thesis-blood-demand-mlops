@@ -47,6 +47,14 @@ Mọi thông số (hiệu chỉnh khoảng, ngưỡng giám sát, lịch train l
 | MLflow bàn làm việc | thí nghiệm, nghiên cứu, Dev 2018 | kỹ sư ML |
 | Prefect | từng lượt chạy đêm và nhật ký | kỹ sư |
 
+**Trang Vận hành** (`http://127.0.0.1:8000/operations`) do API phục vụ và hiện cùng số liệu với dashboard Operations của Grafana (cùng câu
+SQL), không cần container, plugin hay mật khẩu riêng. Trang không có đăng nhập, như các đường khác của API: giữ cổng 8000 ở `127.0.0.1` và mở
+từ xa qua SSH hoặc SSM tunnel. Trang tự tải lại mỗi phút; chọn ngày ở ô *Day shown*. Cảnh báo dịch vụ và đồ thị tải của API mở ở Prometheus.
+
+Ngoài `./demo`, Grafana là tùy chọn: đặt `GRAFANA_ADMIN_PASSWORD` trong `.env` rồi chạy `docker compose --profile grafana up -d`; volume
+`grafana-data` và cấu hình cũ được giữ nguyên. Khi nâng cấp từ bản có Grafana, container cũ vẫn chạy cho tới khi dừng nó:
+`docker compose --profile grafana stop grafana`.
+
 Liên kết Grafana trên trang dự báo mở đúng dashboard (**Operations · Prod** hoặc **Operations · Dev**) và đúng khoảng ngày đang xem. Hàng **Now** (các ô có `latest` ở tiêu đề) luôn là trạng thái hiện tại, không theo ngày.
 
 **Cảnh báo bảo mật:** các máy chủ này không có đăng nhập và chỉ nghe trên `127.0.0.1`. Ai mở được Grafana đều truy vấn được toàn bộ kho vận hành (chỉ đọc), và ai tới được cổng API đều đọc được `/export.zip`. Giữ chúng ở `127.0.0.1`, hoặc đặt sau một lớp đăng nhập nếu mở ra ngoài.

@@ -31,4 +31,6 @@ for file in "$src"/*.json; do
   sed "$drop; s|__MLFLOW_URL__|$mlflow|g; s|__PREFECT_URL__|$prefect|g; s|__MLFLOW_DEV_URL__|$bench|g; s|__TIME_FROM__|$from|g; s|__TIME_TO__|$to|g" "$file" > "$out/$(basename "$file")"
 done
 [ -n "${BLOODCAST_RENDER_ONLY:-}" ] && exit 0
+# Grafana would otherwise start with the well-known password admin.
+[ -n "${GF_SECURITY_ADMIN_PASSWORD:-}" ] || { echo 'Set GRAFANA_ADMIN_PASSWORD in .env (see .env.example).' >&2; exit 1; }
 exec /run.sh "$@"
