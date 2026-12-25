@@ -1,6 +1,7 @@
 """The policy study: where its values come from, what it refuses, and one small whole study on synthetic days."""
 
 import copy
+import hashlib
 import json
 import os
 import sys
@@ -198,9 +199,21 @@ def test_differences_are_found_on_their_day():
     for k, wrong in ((0, '{"scores": {"a": 2.0, "b": 1.1}}'), (1, lost.replace("1.0", "1.1"))):
         assert find(table, events.assign(details=[wrong if n == k else x for n, x in enumerate(events["details"])]))["what"].tolist() == ["losses of a decision"]
     assert set(find(table.iloc[1:])["date"]) == {days[0]}
-    said = pd.concat([events, pd.DataFrame({"date": [days[1]], "event": ["value_confirmed"], "decision": [None]})])
-    look = lambda e, nights: tool.differences(table, e, table, expected, 1e-8, nights)[["date", "what"]].values.tolist()  # noqa: E731
-    assert look(said, [days[1]]) == [] and look(said, []) == look(events, [days[1]]) == [[days[1], "confirmation"]]
+
+
+def test_a_confirmation_counts_only_for_its_day_its_number_and_once():
+    """Two wrong confirmations on the right night were accepted when only the nights were compared."""
+    night, right = pd.Timestamp("2018-01-02"), [("2018-01-01", 0.0), ("2017-12-30", None)]
+    table = pd.DataFrame({"model": "a", "alert_open": False, "y_true": 7.0, **{c: 1.0 for c in tool.SHOWN}}, index=[night])
+
+    def look(said, needed=right):
+        events = pd.DataFrame({"date": night, "event": "value_confirmed", "model": None, "decision": None, "details": [json.dumps({"day": d, "value": v}) for d, v in said]}, index=range(len(said)))
+        return tool.differences(table, events, table, [], 1e-8, {night: [(pd.Timestamp(d), v) for d, v in needed]} if needed else None)["what"].tolist()
+
+    assert look(right) == look(right[::-1]) == look([], []) == []
+    for said in ([("2018-01-01", 3.0), right[1]], [("2017-12-31", 0.0), right[1]], [right[0], ("2017-12-30", 5.0)], [*right, right[0]], right[:1], []):
+        assert look(said) == ["confirmation"]
+    assert look(right, []) == ["confirmation"]
 
 
 @pytest.fixture
@@ -225,7 +238,7 @@ def small(tmp_path, monkeypatch, empty_mlflow):  # noqa: F811
         (out / "runs" / name).mkdir(parents=True)
         (out / "runs" / name / "mlflow.db").write_bytes(empty_mlflow.read_bytes())
     return out, {
-        "year": 2018, "chosen_on_year": 2019, "start": str(START.date()), "end": str(last.date()), "source_rows": raw_rows, "warm_up_days": 20, "starting_model": "weekly", "cadence_days": 6,
+        "year": 2018, "chosen_on_year": 2019, "start": str(START.date()), "end": str(last.date()), "source_rows": raw_rows, "calendar": {"forecast_days": 16, "missing_dates": [str(day(3).date())], "scored_days": 15, "real_rows": raw_rows, "months": 1}, "warm_up_days": 20, "starting_model": "weekly", "cadence_days": 6,
         "alert_level": 2, "extreme_value_ratio": 2.1, "miss_window_days": 4, "comparison_days": 5, "recheck_days": 5, "shadow_days": 3, "margin_percent": 1, "calibration_days": 12, "calibration_gamma": 0.0,
         "policies": PLAN["policies"], "comparisons": PLAN["comparisons"], "agreement_tolerance": 1e-8, "fill_from_days_before": 7, "still_better_days": 5,
         "bootstrap": {"block_days": 3, "sensitivity_block_days": [2, 4], "draws": 50, "seed": 1}, "quantiles": [0.1, 0.5, 0.9], "average_lookback_days": None,
@@ -269,9 +282,15 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     metrics = results["metrics"].set_index("policy")
     assert metrics["days"].tolist() == [15] * 4  # the day without demand is not scored, the last day is
     assert metrics.loc[["A", "B"], "fits_in_the_year"].tolist() == [0, 2] and metrics.loc["C", "switches"] >= 1 and metrics.loc["C", "pinball"] < metrics.loc["A", "pinball"]
-    # The warm-up of 20 days takes one fit for A and one every six days for B and C; then comes the first model itself.
-    assert metrics.loc[list("ABC"), "fits_before_the_year"].tolist() == [2, 5, 5]
-    assert (metrics.loc[list("ABC"), ["fit_seconds_before_the_year", "night_seconds"]] > 0).all(axis=None) and metrics.loc[list("ABC"), "nights_timed"].tolist() == [16] * 3
+    # The first model itself, and beside it the extra warm-up of 20 days: one fit for A, one every six days for B and C.
+    assert metrics.loc[list("ABC"), "first_fits"].tolist() == [1] * 3 and metrics.loc[list("ABC"), "warm_up_fits"].tolist() == [1, 4, 4]
+    assert (metrics.loc[list("ABC"), ["first_fit_seconds", "warm_up_seconds", "night_seconds"]] > 0).all(axis=None) and metrics.loc[list("ABC"), "nights_timed"].tolist() == [16] * 3
+    # Evenings: the attempts that stopped are in them, and so is the loading that comes before the night's own clock.
+    asked = events.groupby("policy")["date"].nunique()
+    assert metrics.loc[list("ABC"), "evenings_timed"].tolist() == [16] * 3 and metrics.loc[list("ABC"), "reruns_of_real_days"].tolist() == [0, asked["B"], asked["C"]]
+    stopped = pd.Series([p for p, _ in nights]).value_counts()  # one attempt of A was the machine that went down, before the night began
+    assert metrics.loc[list("BC"), "attempts_timed"].tolist() == [stopped["B"], stopped["C"]] and metrics.loc["A", "attempts_timed"] == 17
+    assert (metrics.loc[list("ABC"), "evening_seconds"] > metrics.loc[list("ABC"), "night_seconds"]).all()
     assert results["comparisons"][["policy", "against"]].values.tolist() == [["C", "A"], ["B", "A"], ["C", "B"]]
     assert {"gain_low", "gain_low_block2", "gain_low_block4"} <= set(results["comparisons"])
     assert {p.name for p in out.glob("*.csv")} == {f"{n}.csv" for n in ("daily_scores", "metrics", "monthly", "events", "comparisons", "after_switches", "differences")}
@@ -283,9 +302,14 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     assert 1 <= metrics.loc["C", "alerts"] <= metrics.loc["C", "alert_days"] and set(metrics.loc[list("ABC"), "abandoned_versions"]) == {0}
 
     switch = {"event": "switch", "date": day(14), "candidate": "last", "active": "weekly"}
-    assert tool.after_switches([switch], s, out, [])["still_better"].tolist() == [None]  # two days left of five
-
     pool = {m: study.read_forecasts(out / "forecasts" / f"{m}.csv") for m in s["specs"]}
+    late = tool.after_switches([switch], s, pool, [day(3)])
+    assert late["still_better"].tolist() == late["raw_still_better"].tolist() == [None]  # two days left of five
+    # The interval the new model shows after the switch is the one the loop served while it was in use.
+    first = next(e for e in tool.independent(out, s)[0]["C"][1] if e["event"] == "switch")
+    c = daily.loc["C"].loc[first["date"] :].iloc[: s["still_better_days"]]
+    assert set(c["model"]) == {first["candidate"]} and after["new_pinball"].iloc[0] == pytest.approx(c["pinball"].mean()) and after["raw_new_pinball"].iloc[0] == pytest.approx(c["raw_pinball"].mean())
+    assert after["new_pinball"].iloc[0] != after["raw_new_pinball"].iloc[0]
     fixed = study.read_forecasts(out / "forecasts" / "weekly-once.csv")
     score = lambda f: round(study.daily_loss(f.loc[s["start"] :], s["quantiles"]).mean(), tool.STORED_DECIMALS)  # noqa: E731
     trials = pd.DataFrame([*({"model": m, "window": 6, "pinball": score(f)} for m, f in pool.items()), {"model": "weekly", "window": 0, "pinball": score(fixed)}])
@@ -298,15 +322,113 @@ def test_whole_study_agrees_and_goes_on_where_it_stopped(small, monkeypatch):
     (out / "3_cadence_trials.csv").unlink()
 
     monkeypatch.setattr(flows.night, "fn", lambda *a: pytest.fail("a finished policy ran again"))
-    spoiled, kept = out / "forecasts" / "ma7.csv", (out / "forecasts" / "ma7.csv").read_text()
-    study.read_forecasts(spoiled).assign(y_true=9876.0).to_csv(spoiled, index_label="date")
-    assert tool.run_study(out, s)["metrics"]["pinball"].tolist() == results["metrics"]["pinball"].tolist()  # demand comes from the source
-    spoiled.write_text(kept)
     path = out / "forecasts" / "weekly.csv"
-    f = study.read_forecasts(path)
+    mark, f = path.with_suffix(".sha256"), study.read_forecasts(path)
     f.loc[day(1), 0.9] += 1e-6
+    for changed, says in ((f, "not the file that was written"), (f.assign(y_true=f["y_true"] + 1), "other days, quantiles or demand"), (f.iloc[1:], "other days, quantiles or demand")):
+        changed.to_csv(path, index_label="date")
+        if says.startswith("other"):  # even with a digest of its own
+            mark.write_text(hashlib.sha256(path.read_bytes()).hexdigest())
+        with pytest.raises(SystemExit, match=says):
+            tool.run_study(out, s)
     f.to_csv(path, index_label="date")
+    mark.write_text(hashlib.sha256(path.read_bytes()).hexdigest())
     (out / "metrics.csv").unlink()
     with pytest.raises(SystemExit, match=f"First: policy B, {day(1).date()}, raw_upper"):
         tool.run_study(out, s)
     assert not (out / "metrics.csv").exists()
+
+
+# --- the calendar, an invalid refit and the ledger --------------------------------------------------------------------
+def test_the_calendar_of_the_year_is_held_against_the_data_and_the_results(small, tmp_path, monkeypatch):
+    out, s = small
+    tool.check_source(s)
+    for wrong in ({"missing_dates": []}, {"missing_dates": [str(day(4).date())]}, {"real_rows": s["source_rows"] + 1}, {"scored_days": 16}, {"forecast_days": 15}, {"months": 2}):
+        monkeypatch.setattr(tool, "run_policy", lambda *a: pytest.fail("a run began on other days than the calendar has"))
+        with pytest.raises(SystemExit, match=f"{next(iter(wrong))}.*, expected"):
+            tool.run_study(out, {**s, "calendar": {**s["calendar"], **wrong}})
+    y = pd.Series(1.0, pd.date_range(s["start"], s["end"]))
+    y[day(3)] = np.nan
+    tool.check_scores(s, "x", y)
+    moved = y.rename(index={day(15): day(16)})
+    for bad in (y.iloc[1:], y.fillna(1), y.shift(1, fill_value=1.0), moved, pd.concat([y, y.iloc[:1]])):
+        with pytest.raises(SystemExit, match="The results of x"):
+            tool.check_scores(s, "x", bad)
+
+
+def test_the_committed_calendar_and_who_may_read_it(stages, tmp_path):
+    for year, missing, scored, rows in ((2018, [], 365, 1096), (2019, ["2019-03-01"], 364, 1460)):
+        s = tool.resolve(year, PLAN, CFG, RULES, IDENTITY)
+        assert s["calendar"] == {"forecast_days": 365, "missing_dates": missing, "scored_days": scored, "real_rows": rows, "months": 12}
+        days, to_score = tool.expected_days(s)
+        assert (len(days), len(to_score)) == (365, scored) and rows == s["source_rows"] - len(missing)
+        for name in "ABC":  # the nightly loop must meet the missing day unprepared
+            home = tmp_path / f"{year}{name}"
+            tool.write_config(home, name, s)
+            for file in ("ops.yaml", "pipeline.yaml"):
+                text = (home / file).read_text()
+                assert "2019-03-01" not in text and not any(k in text for k in tool.CALENDAR)
+
+
+@pytest.mark.parametrize("event, details", [("refit_invalid", {"model": "m"}), ("comparison", {"model": "m", "invalid_fits": 1})])
+def test_an_invalid_refit_stops_the_study(monkeypatch, tmp_path, event, details):
+    config = tmp_path / "ops.yaml"
+    config.write_text("store_name: B\n")
+    rows = [{"date": "2018-01-02", "event": "train", "details": '{"model": "m"}'}]
+    monkeypatch.setattr(tool, "query", lambda *a: rows)
+    tool.refuse_invalid_refit(config)
+    rows.append({"date": "2018-04-01", "event": event, "details": json.dumps(details)})
+    for call in (tool.refuse_invalid_refit, tool.loop_results):
+        with pytest.raises(SystemExit, match="Policy B, 2018-04-01.*change 40"):
+            call(config)
+
+
+def test_a_night_with_an_invalid_refit_ends_the_run_and_a_restart_does_not_pass_it(small, monkeypatch):
+    out, s = small
+    config = tool.write_config(out / "runs" / "B", "B", s)
+    from bloodcast.ops.registry import Registry
+
+    real = Registry.predict
+    broken = lambda self, v, f: real(self, v, f) if int(v) == 1 else np.full((len(f), 3), np.nan)  # noqa: E731
+    monkeypatch.setattr(Registry, "predict", broken)
+    for _ in range(2):  # day 6 is the first refit day
+        with pytest.raises(SystemExit, match=f"Policy B, {day(6).date()}"):
+            tool.run_policy(config, s)
+
+
+def test_each_start_of_a_locked_year_is_in_the_ledger(tmp_path, monkeypatch):
+    monkeypatch.setattr(tool, "ledger", lambda: tmp_path / "ledger.jsonl")
+    what = {"commit": "abc", "data_dvc_md5": "d", "data_sha256": "s", "values": {}}
+    go = lambda name, year=2019, kind="policy study", reason=None: tool.start(tmp_path / name, what, kind, year, PLAN, reason)  # noqa: E731
+    go("free", 2018)
+    assert not (tmp_path / "ledger.jsonl").exists()  # only a year with a tag
+    go("one")
+    go("one")  # goes on
+    for reason in (None, " "):
+        with pytest.raises(SystemExit, match="was started in .*one.*--reason"):
+            go("two", reason=reason)
+    assert not (tmp_path / "two").exists()
+    (tmp_path / "one").rename(tmp_path / "gone")
+    with pytest.raises(SystemExit, match="--reason"):  # the same name, but nothing to go on with
+        go("one")
+    go("two", reason="the machine lost its disk")
+    go("faults", kind="fault study, day 15")  # a study of its own
+    lines = [json.loads(x) for x in (tmp_path / "ledger.jsonl").read_text().splitlines()]
+    assert [(Path(x["folder"]).name, x["going_on"], x["reason"]) for x in lines] == [("one", False, None), ("one", True, None), ("two", False, "the machine lost its disk"), ("faults", False, None)]
+    assert all((x["commit"], x["data_dvc_md5"], x["data_sha256"], x["packages"]["numpy"]) == ("abc", "d", "s", np.__version__) and x["time"] and x["python"] for x in lines)
+
+
+def test_every_worktree_sees_the_same_ledger(monkeypatch, tmp_path):
+    import subprocess
+
+    run = lambda cwd, *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=cwd, check=True, capture_output=True)  # noqa: E731
+    main = tmp_path / "main"
+    main.mkdir()
+    run(main, "init", "-q")
+    run(main, "commit", "--allow-empty", "-qm", "x")
+    run(main, "worktree", "add", "-q", str(tmp_path / "other"))
+    found = set()
+    for place in (main, tmp_path / "other"):
+        monkeypatch.setattr(study, "ROOT", place)
+        found.add(tool.ledger())
+    assert found == {main / ".git" / "bloodcast-study-starts.jsonl"}

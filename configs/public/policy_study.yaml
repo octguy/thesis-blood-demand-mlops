@@ -3,9 +3,14 @@
 # bộ biến và bootstrap từ thesis_study.yaml; độ dài khởi động và số ngày nhìn tiếp sau khi thay từ threshold_study.yaml.
 # Giá trị đã đọc được chép vào ops.yaml và study.yaml của từng lần chạy.
 study_version: v2
+# source_rows: số ngày theo lịch từ 01/01/2016, giới hạn trên khi đọc tệp. Bốn số sau là lịch viết trước của năm (giao thức,
+# thay đổi 36): số liệu được đối chiếu trước khi chạy, kết quả được đối chiếu ở cuối, khác thì dừng. real_rows: số dòng
+# thật trong tệp; months: số tháng, tức số lần đưa mỗi lỗi vào. Hệ thống hằng đêm không nhận được những số này.
 years:
-  2018: {start: "2018-01-01", end: "2018-12-31", source_rows: 1096, required_tag: null}
-  2019: {start: "2019-01-01", end: "2019-12-31", source_rows: 1461, required_tag: prod2019-protocol-v2}
+  2018: {start: "2018-01-01", end: "2018-12-31", source_rows: 1096, required_tag: null,
+         forecast_days: 365, missing_dates: [], scored_days: 365, real_rows: 1096, months: 12}
+  2019: {start: "2019-01-01", end: "2019-12-31", source_rows: 1461, required_tag: prod2019-protocol-v2,
+         forecast_days: 365, missing_dates: ["2019-03-01"], scored_days: 364, real_rows: 1460, months: 12}
 policies: {A: once, B: scheduled, C: pool}
 comparisons: [[C, A], [B, A], [C, B]]     # [chính sách, so với]
 

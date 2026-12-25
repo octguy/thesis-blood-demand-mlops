@@ -143,6 +143,14 @@ basis_study.yaml:
 policy_study.yaml:
   "years.2018.source_rows": {basis: consequence, source: "the first and last day used", note: "days from 2016-01-01 to 2018-12-31: 366 + 365 + 365 = 1096"}
   "years.2019.source_rows": {basis: consequence, source: "the first and last day used", note: "days from 2016-01-01 to 2019-12-31: 1096 + 365 = 1461"}
+  "years.2018.forecast_days": {basis: consequence, source: "docs/giao-thuc-2019-v2.md, change 36", note: "one forecast for each day of 2018"}
+  "years.2018.scored_days": {basis: consequence, source: "docs/giao-thuc-2019-v2.md, change 36", note: "365 forecasts, and the source lacks no day of 2018"}
+  "years.2018.real_rows": {basis: consequence, source: "docs/giao-thuc-2019-v2.md, change 36", note: "1096 calendar days, none missing"}
+  "years.2018.months": {basis: consequence, source: "docs/giao-thuc-2019-v2.md, change 20", note: "one injection of each fault a month: 12"}
+  "years.2019.forecast_days": {basis: consequence, source: "docs/giao-thuc-2019-v2.md, change 36", note: "one forecast for each day of 2019"}
+  "years.2019.scored_days": {basis: consequence, source: "docs/giao-thuc-2019-v2.md, change 36", note: "365 forecasts minus 2019-03-01, which the source does not have"}
+  "years.2019.real_rows": {basis: consequence, source: "docs/giao-thuc-2019-v2.md, change 36", note: "1461 calendar days minus 2019-03-01"}
+  "years.2019.months": {basis: consequence, source: "docs/giao-thuc-2019-v2.md, change 20", note: "one injection of each fault a month: 12"}
   "calibration_gamma": {basis: comparison, value: 0.0, source: {file: "reports/thesis_study/basis/calibration_gamma.csv", row: {option: 0}}, if_changed: "Coverage is 0.0086 away from 80% with 0, and between 0.0004 and 0.0023 further away with 0.005 to 0.05.", note: "kept: no value above 0 is clearly better"}
   "agreement_tolerance": {basis: comparison, value: 1.0e-08, source: {file: "reports/thesis_study/basis/agreement_tolerance.csv", row: {option: 1.0e-08}}, if_changed: "Nothing changes from 1e-6 to 1e-12: the two ways of computing differ by 0, and the two most alike models by 5.76.", note: "kept: it lies between rounding and the smallest difference of two models"}
   "fill_from_days_before": {basis: comparison, value: 7, source: {file: "reports/thesis_study/basis/extra_missing_day.csv", row: {value: "missing_day_fill", option: 7, role: "decision"}}, if_changed: "Pinball 3.9609 with the number of 7 days before; 0.0059 lower with that of the day before and 0.0019 lower with the median of the last four same weekdays; none clearly.", note: "kept: no other way was clearly better over the 28 days after each of 337 missing days of 2018, but both others had a lower pinball, so 7 is not shown to be best. A filled day costs 0.0142 (7 days before), 0.0083 (day before) and 0.0123 (median) pinball a day against the true number."}
