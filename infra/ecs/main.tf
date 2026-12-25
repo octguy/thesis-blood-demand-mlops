@@ -23,6 +23,7 @@ data "aws_caller_identity" "current" {}
 locals {
   bucket    = "${var.name}-${data.aws_caller_identity.current.account_id}"
   log_group = "/ecs/${var.name}"
+  grafana   = var.grafana_digest != ""
 }
 
 # --- Image: repository có sẵn, chỉ đọc. Digest chưa có trên ECR thì plan dừng ở đây. ------------------------------
@@ -37,6 +38,7 @@ data "aws_ecr_image" "app" {
 }
 
 data "aws_ecr_image" "grafana" {
+  count           = local.grafana ? 1 : 0
   repository_name = data.aws_ecr_repository.images.name
   image_digest    = var.grafana_digest
 }
@@ -141,7 +143,8 @@ module "iam" {
   repository         = var.ecr_repository
   bucket             = local.bucket
   log_group          = local.log_group
-  password_parameter = var.grafana_password_parameter
+  password_parameter = local.grafana ? var.grafana_password_parameter : ""
+  viewer_ports       = concat([module.task.ports.dashboard], local.grafana ? [module.task.ports.grafana] : [])
 }
 
 resource "aws_iam_role" "host" {
@@ -267,7 +270,7 @@ module "task" {
   run                  = var.run
   release              = var.release
   app_image            = "${data.aws_ecr_repository.images.repository_url}@${data.aws_ecr_image.app.image_digest}"
-  grafana_image        = "${data.aws_ecr_repository.images.repository_url}@${data.aws_ecr_image.grafana.image_digest}"
+  grafana_image        = local.grafana ? "${data.aws_ecr_repository.images.repository_url}@${data.aws_ecr_image.grafana[0].image_digest}" : ""
   seconds_per_night    = var.seconds_per_night
   release_note         = var.release_note
   region               = var.region

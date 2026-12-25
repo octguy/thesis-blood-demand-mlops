@@ -23,7 +23,7 @@ Bản demo **phát lại** (`OPS_MODE=replay`) năm 2019 từ dữ liệu công 
 Sai một giả định thì xem lại các bảng bên dưới.
 
 - Image `bloodcast` lấy từ GHCR, nơi CI đang đẩy lên ([docker.yml](../.github/workflows/docker.yml)), và GHCR ở chế độ riêng tư như repo.
-- Có triển khai Grafana. Compose hiện bắt buộc đặt mật khẩu quản trị cho nó, nên có ít nhất một secret.
+- Grafana là tùy chọn, mặc định tắt (cập nhật 25/12/2026: chưa có image nào qua bước quét lỗ hổng). Khi bật mới cần secret mật khẩu quản trị.
 - Lúc chạy, ứng dụng không cần gọi internet; đường ra internet chỉ để kéo image và nạp dữ liệu Zenodo. Chưa kiểm chứng trên ECS.
 
 ## Dịch vụ AWS

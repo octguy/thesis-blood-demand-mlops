@@ -10,7 +10,7 @@ variable "name" {
 }
 
 variable "ecr_repository" {
-  description = "Repository ECR đã có sẵn, chứa cả hai image. Terraform chỉ đọc, không tạo, không sửa, không xóa"
+  description = "Repository ECR đã có sẵn, chứa image đã chép từ GHCR. Terraform chỉ đọc, không tạo, không sửa, không xóa"
   type        = string
   default     = "bloodcast"
 }
@@ -34,11 +34,12 @@ variable "app_digest" {
 }
 
 variable "grafana_digest" {
-  description = "Digest của image Grafana trên ECR"
+  description = "Để trống: không chạy Grafana. Chỉ điền digest từ artifact release-grafana-<sha>, tức image đã qua bước quét"
   type        = string
+  default     = ""
   validation {
-    condition     = can(regex("^sha256:[0-9a-f]{64}$", var.grafana_digest))
-    error_message = "Cần dạng sha256:<64 ký tự hex>."
+    condition     = can(regex("^(sha256:[0-9a-f]{64})?$", var.grafana_digest))
+    error_message = "Để trống, hoặc cần dạng sha256:<64 ký tự hex>."
   }
 }
 
@@ -87,7 +88,7 @@ variable "data_gb" {
 }
 
 variable "grafana_password_parameter" {
-  description = "Tên tham số SecureString chứa mật khẩu Grafana. Tự tạo bằng tay để mật khẩu không vào state"
+  description = "Tên tham số SecureString chứa mật khẩu Grafana; chỉ dùng khi bật Grafana. Tự tạo bằng tay để mật khẩu không vào state"
   type        = string
   default     = "/bloodcast-demo/grafana-admin-password"
 }

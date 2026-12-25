@@ -296,7 +296,7 @@ problems() {
     [ "$(df -Pk "$path" | awk 'END {print int($3 * 100 / ($3 + $4))}')" -lt 80 ] || echo "ổ đĩa $path đầy trên 80%"
   done
   if [ -n "$(container scheduler)" ]; then
-    for name in mlflow prefect-server scheduler verifier api dashboard prometheus grafana; do
+    for name in mlflow prefect-server scheduler verifier api dashboard prometheus; do
       [ -n "$(container "$name")" ] || echo "container $name không chạy"
     done
     health=$(docker ps -q --filter health=unhealthy)

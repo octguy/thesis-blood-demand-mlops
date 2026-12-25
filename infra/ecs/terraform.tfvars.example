@@ -1,7 +1,6 @@
 # Chép thành terraform.tfvars (git bỏ qua) rồi điền. Không đặt mật khẩu ở đây.
 release        = "" # SHA đầy đủ của commit trên main
 app_digest     = "" # sha256:... của image ứng dụng trên ECR
-grafana_digest = "" # sha256:... của image Grafana trên ECR
 alert_email    = ""
 
 run             = "rehearsal2018" # rồi "prod2019"

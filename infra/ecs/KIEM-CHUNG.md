@@ -27,23 +27,23 @@
 
 | # | Tiêu chí | Đạt khi | Bằng chứng |
 |---|---|---|---|
-| 1 | Image | Đúng hai digest đã duyệt; kéo trong 15 phút | `task.json` |
-| 2 | Sức khỏe | 8 dịch vụ chạy và khỏe, `bootstrap` thoát mã 0, Prometheus đọc được API, các container gọi được nhau bằng tên | `snapshot-start.json` |
+| 1 | Image | Đúng digest đã duyệt, không có container ngoài danh sách; kéo trong 15 phút | `task.json` |
+| 2 | Sức khỏe | 7 dịch vụ chạy và khỏe, `bootstrap` thoát mã 0, Prometheus đọc được API, các container gọi được nhau bằng tên | `snapshot-start.json` |
 | 3 | RAM container | Đo ít nhất 60 phút, có cả `bootstrap`; không container nào vượt 80% mức trần | `samples-*.jsonl` |
 | 4 | Hết RAM | Không container nào bị dừng vì hết RAM | `samples-*.jsonl` |
 | 5 | Máy | Luôn trống ít nhất 512 MiB RAM; swap dưới 1 GiB; ổ đĩa dưới 80% | `samples-*.jsonl` |
 | 6 | API | 5 người xem giả gọi mỗi giây: p95 dưới 1 giây, lỗi dưới 1% | `samples-*.jsonl` |
 | 7 | Kịp lịch | Ít nhất 90% số đêm theo lịch, ở tốc độ 60 giây mỗi đêm | `samples-*.jsonl` |
-| 8 | Tự phục hồi | Giết lần lượt 8 container: mỗi cái chạy lại trong 3 phút, task không bị thay, nơi dùng nó gọi lại được | `restart-*.json` |
+| 8 | Tự phục hồi | Giết lần lượt 7 container: mỗi cái chạy lại trong 3 phút, task không bị thay, nơi dùng nó gọi lại được | `restart-*.json` |
 | 9 | Tắt, bật máy | Máy khởi động lại, lịch sử và bản phát hành còn nguyên | `snapshot-before-stop`, `snapshot-after-stop` |
-| 10 | Nhật ký | Cả 9 container có dòng nhật ký trên CloudWatch | `logs.json` |
+| 10 | Nhật ký | Cả 8 container có dòng nhật ký trên CloudWatch | `logs.json` |
 | 11 | Cảnh báo | Ngừng lịch quá 15 phút thì `NightlyRunMissing` bật; chạy lại thì tắt | `snapshot-alert`, `snapshot-alert-cleared` |
 | 12 | Khôi phục | Kho đã chạy khác đi, khôi phục về đúng lúc sao lưu, rồi chạy tiếp được | `snapshot-backup`, `-drift`, `-restored`, `-resumed` |
 
 Kiểm tra tay, ghi lại người làm và giờ:
 
 - Ba người mở dashboard cùng lúc qua SSM bằng tài khoản người xem. API nhanh không có nghĩa là Streamlit nhanh.
-- **Người xem.** Dùng một tài khoản chỉ gắn policy `bloodcast-demo-viewer`. Phải mở được cổng 8501 và 3300. Phải bị từ chối: `start-session` không kèm document; document `AWS-StartSSHSession`, `AWS-StartPortForwardingSession`, `AWS-StartPortForwardingSessionToRemoteHost`; document riêng với cổng 4200, 5000, 9090, 22; bỏ trống `portNumber`; `ssm send-command`.
+- **Người xem.** Dùng một tài khoản chỉ gắn policy `bloodcast-demo-viewer`. Phải mở được cổng 8501. Phải bị từ chối: `start-session` không kèm document; document `AWS-StartSSHSession`, `AWS-StartPortForwardingSession`, `AWS-StartPortForwardingSessionToRemoteHost`; document riêng với cổng 3300, 4200, 5000, 8000, 9090, 22; bỏ trống `portNumber`; `ssm send-command`.
 - **Email cảnh báo.** Đã bấm xác nhận SNS. `docker stop` container `dashboard`: có email trong 10 phút. `systemctl stop ecs` khi service đang chạy: có email "service-silent" trong 20 phút. Chạy lại: có email báo ổn định.
 - **Quyền của máy.** Máy hiện trong cluster, có số đo `MemoryUtilization`, có nhật ký trên CloudWatch, SSM mở được. Trên máy, `aws ssm get-parameter` và `aws s3 rm` phải bị từ chối.
 - **Sao lưu tự động.** `backup-live` chạy xong khi web vẫn mở, lịch chạy tiếp; `restore-check` với tệp đó đạt.
@@ -61,7 +61,7 @@ Kiểm tra tay, ghi lại người làm và giờ:
 
 ## Trình tự (diễn tập 2018)
 
-Hạ tầng đã `apply` với `service_enabled = false` và đã `bloodcast-host install` ([README](README.md), bước 1–3). Diễn tập dùng `seconds_per_night = 60` như bản demo. Trên máy EC2, bằng root:
+Nếu bật Grafana: thêm `grafana` vào vòng lặp ở bước B và `--grafana-digest` ở bước F. Hạ tầng đã `apply` với `service_enabled = false` và đã `bloodcast-host install` ([README](README.md), bước 1–3). Diễn tập dùng `seconds_per_night = 60` như bản demo. Trên máy EC2, bằng root:
 
 ```bash
 V="python3 /srv/bloodcast/releases/<SHA>/app/infra/ecs/verify.py"; E=/srv/bloodcast/evidence
@@ -73,7 +73,7 @@ $V sample $E --minutes 90 &             # chạy TRƯỚC khi bật service đ�
 **B. Giết container (8).** Mỗi container đã chạy ít nhất một phút:
 
 ```bash
-for c in dashboard grafana prometheus verifier api mlflow prefect-server scheduler; do $V restart $E $c; sleep 90; done
+for c in dashboard prometheus verifier api mlflow prefect-server scheduler; do $V restart $E $c; sleep 90; done
 ```
 
 **C. Cảnh báo (11).**
@@ -102,7 +102,7 @@ aws logs describe-log-streams --log-group-name /ecs/bloodcast-demo > logs.json
 Lấy `task.json` ngay sau bước A, vì bước D và E thay task. Chép `$E` lên `s3://<BUCKET>/backups/evidence/` (tự xóa sau 30 ngày) rồi tải về cùng thư mục:
 
 ```bash
-python3 infra/ecs/verify.py judge <THƯ_MỤC> --app-digest sha256:... --grafana-digest sha256:...
+python3 infra/ecs/verify.py judge <THƯ_MỤC> --app-digest sha256:...
 ```
 
 | Mã thoát | Nghĩa |

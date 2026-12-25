@@ -36,7 +36,7 @@ LIMITS = {
     "recovery_seconds": 180,
     "pull_seconds": 900,
 }
-SERVICES = ("mlflow", "prefect-server", "scheduler", "verifier", "api", "dashboard", "prometheus", "grafana")
+SERVICES = ("mlflow", "prefect-server", "scheduler", "verifier", "api", "dashboard", "prometheus")  # and grafana, when it is switched on
 URLS = {
     "mlflow": (5000, "/health"), "prefect-server": (4200, "/api/health"), "api": (8000, "/health"),
     "dashboard": (8501, "/_stcore/health"), "prometheus": (9090, "/-/ready"), "grafana": (3000, "/api/health"),
@@ -113,7 +113,7 @@ def snapshot(folder, name):
     _save(folder, f"snapshot-{name}", {
         **_stamp(), "containers": containers, "status": json.loads(done.stdout.strip().splitlines()[-1]),
         "alerts": json.loads(_get(f"{base}/alerts"))["data"]["alerts"],
-        "reach": {f"{u} -> {t}": _reaches(containers, u, t) for t, users in USERS.items() for u in users},
+        "reach": {f"{u} -> {t}": _reaches(containers, u, t) for t in USERS for u in _users(containers, t)},
         "targets": [t["health"] for t in json.loads(_get(f"{base}/targets"))["data"]["activeTargets"]],
     })
 
@@ -182,8 +182,15 @@ def _disk(path):
     return int(line[2]) / (int(line[2]) + int(line[3]))
 
 
+def _users(containers, target):
+    """Who calls `target`. Only Grafana may be absent; any other missing container counts as one that cannot reach it."""
+    return [u for u in USERS.get(target, ()) if u != "grafana" or u in containers]
+
+
 def _reaches(containers, user, target):
     """Through the name the application uses, from inside the container that uses it."""
+    if user not in containers:
+        return False
     port, path = URLS[target]
     url = f"http://{target}:{port}{path}"
     probe = (["wget", "-q", "-T", "5", "-O", "/dev/null", url] if user in ("prometheus", "grafana")
@@ -206,7 +213,7 @@ def restart(folder, name, patience=600):
                 _get(_url(now, name), timeout=5)
         except OSError:
             continue
-        record["users"] = {u: _reaches(now, u, name) for u in USERS.get(name, ())}
+        record["users"] = {u: _reaches(now, u, name) for u in _users(before, name)}
         if all(record["users"].values()):
             record["recovered_seconds"] = round(time.monotonic() - start, 1)
             break
@@ -230,6 +237,7 @@ def _state(snap):
 def judge(folder, app_digest=None, grafana_digest=None):
     """[(criterion, True / False / None when evidence is missing, what was seen)]"""
     out = []
+    services = (*SERVICES, "grafana") if grafana_digest else SERVICES
 
     def add(name, needed, check):
         if any(n is None or n == [] for n in needed):
@@ -251,14 +259,15 @@ def judge(folder, app_digest=None, grafana_digest=None):
     def pulled():
         t = task["tasks"][0]
         by_name = {c["name"]: c for c in t["containers"]}
-        wrong = [n for n in SERVICES if n != "prometheus" and not by_name[n]["image"].endswith("@" + (grafana_digest if n == "grafana" else app_digest))]
+        wrong = sorted(set(by_name) - {*services, "bootstrap"})  # an undeclared container is wrong too
+        wrong += [n for n in services if n != "prometheus" and not by_name[n]["image"].endswith("@" + (grafana_digest if n == "grafana" else app_digest))]
         seconds = _seconds(t["pullStoppedAt"]) - _seconds(t["pullStartedAt"])
         return not wrong and seconds <= LIMITS["pull_seconds"], f"kéo image {seconds:.0f} giây; sai digest: {wrong or 'không'}"
-    add("image đúng digest, kéo được từ ECR", [task, app_digest, grafana_digest], pulled)
+    add("image đúng digest, kéo được từ ECR", [task, app_digest], pulled)
 
     def healthy():
         c = snaps["start"]["containers"]
-        down = [n for n in SERVICES if c[n]["status"] != "running" or c[n]["health"] not in (None, "healthy")]
+        down = [n for n in services if c[n]["status"] != "running" or c[n]["health"] not in (None, "healthy")]
         boot = c["bootstrap"]["status"] == "exited" and c["bootstrap"]["exit_code"] == 0
         up = snaps["start"]["targets"] and set(snaps["start"]["targets"]) == {"up"}
         cut = [k for k, ok in snaps["start"]["reach"].items() if not ok]
@@ -272,7 +281,7 @@ def judge(folder, app_digest=None, grafana_digest=None):
         for r in rows:
             for n, m in r["ram"].items():
                 peak[n] = max(peak.get(n, 0), m["used"] / m["limit"])
-        unseen = [n for n in (*SERVICES, "bootstrap") if n not in peak]
+        unseen = [n for n in (*services, "bootstrap") if n not in peak]
         top = max(peak, key=peak.get)
         ok = minutes >= LIMITS["sample_minutes"] and not unseen and peak[top] <= LIMITS["ram_share_of_limit"]
         return ok, f"{minutes:.0f} phút đo; cao nhất {top} {peak[top]:.0%} mức trần; chưa đo: {unseen or 'không'}"
@@ -306,7 +315,7 @@ def judge(folder, app_digest=None, grafana_digest=None):
         return expected > 0 and done >= LIMITS["progress_share"] * expected, f"{done} đêm, theo lịch phải khoảng {expected:.0f}"
     add("chạy kịp lịch mỗi đêm", [rows, snaps["start"]], progress)
 
-    drills = {n: _read(folder, f"restart-{n}") for n in SERVICES}
+    drills = {n: _read(folder, f"restart-{n}") for n in services}
     missing = [n for n, d in drills.items() if d is None]
 
     def restarts():
@@ -325,7 +334,7 @@ def judge(folder, app_digest=None, grafana_digest=None):
 
     def logged():
         names = {s["logStreamName"].split("/")[1] for s in logs["logStreams"] if s.get("lastEventTimestamp")}
-        absent = {*SERVICES, "bootstrap"} - names
+        absent = {*services, "bootstrap"} - names
         return not absent, f"không có nhật ký: {sorted(absent) or 'không'}"
     add("nhật ký của mọi container có trên CloudWatch", [logs], logged)
 
@@ -363,13 +372,13 @@ def main(argv=None):
         if name == "snapshot":
             p.add_argument("name")
         if name == "restart":
-            p.add_argument("container", choices=SERVICES)
+            p.add_argument("container", choices=(*SERVICES, "grafana"))
         if name == "sample":
             p.add_argument("--minutes", type=float, default=60)
             p.add_argument("--viewers", type=int, default=5)
         if name == "judge":
             p.add_argument("--app-digest")
-            p.add_argument("--grafana-digest")
+            p.add_argument("--grafana-digest", help="only when Grafana is switched on")
     a = parser.parse_args(argv)
     if a.command == "snapshot":
         snapshot(a.folder, a.name)

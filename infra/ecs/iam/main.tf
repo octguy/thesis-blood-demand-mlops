@@ -11,7 +11,14 @@ variable "name" { type = string }
 variable "repository" { type = string }
 variable "bucket" { type = string }
 variable "log_group" { type = string }
-variable "password_parameter" { type = string }
+variable "password_parameter" {
+  description = "Để trống: không cấp quyền đọc mật khẩu"
+  type        = string
+}
+variable "viewer_ports" {
+  description = "Các cổng trên máy mà người xem được chuyển tiếp tới"
+  type        = list(number)
+}
 
 locals {
   here       = "${var.region}:${var.account}"
@@ -20,6 +27,7 @@ locals {
   topic      = "arn:aws:sns:${local.here}:${var.name}-alerts"
   parameter  = "arn:aws:ssm:${local.here}:parameter/${trimprefix(var.password_parameter, "/")}"
   roles      = { for r in ["host", "execution"] : r => "arn:aws:iam::${var.account}:role/${var.name}-${r}" }
+  viewer     = "^(${join("|", var.viewer_ports)})$"
   pull       = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
 
   trust = {
@@ -66,12 +74,13 @@ locals {
     }
     execution = {
       Version = "2012-10-17"
-      Statement = [
+      Statement = concat([
         { Sid = "EcrLogin", Effect = "Allow", Action = "ecr:GetAuthorizationToken", Resource = "*" },
         { Sid = "EcrPull", Effect = "Allow", Action = local.pull, Resource = local.repository },
         { Sid = "Logs", Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = "arn:aws:logs:${local.here}:log-group:${var.log_group}:log-stream:*" },
+        ], var.password_parameter == "" ? [] : [
         { Sid = "GrafanaPassword", Effect = "Allow", Action = "ssm:GetParameters", Resource = local.parameter },
-      ]
+      ])
     }
     # Không gắn cho ai. Máy được nhận ra qua tag vì mã máy chỉ có sau khi tạo.
     viewer = {
@@ -109,14 +118,14 @@ locals {
     }
   }
 
-  # Người xem chỉ tới được dashboard và Grafana, không tới Prefect và MLflow (không đăng nhập mà thao tác được).
+  # Người xem chỉ tới được dashboard (và Grafana nếu bật), không tới Prefect và MLflow (không đăng nhập mà thao tác được).
   viewer_document = {
     schemaVersion = "1.0"
-    description   = "Port forwarding to the dashboard and Grafana only"
+    description   = "Port forwarding to the viewer pages only"
     sessionType   = "Port"
     parameters = {
-      portNumber      = { type = "String", description = "Port on the machine", allowedPattern = "^(8501|3300)$" }
-      localPortNumber = { type = "String", description = "Port on the viewer's computer", allowedPattern = "^(8501|3300)$" }
+      portNumber      = { type = "String", description = "Port on the machine", allowedPattern = local.viewer }
+      localPortNumber = { type = "String", description = "Port on the viewer's computer", allowedPattern = local.viewer }
     }
     properties = { portNumber = "{{ portNumber }}", type = "LocalPortForwarding", localPortNumber = "{{ localPortNumber }}" }
   }

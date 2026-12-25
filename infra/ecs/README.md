@@ -18,7 +18,7 @@ Hệ thống **phát lại** (`replay`) năm 2019 từ dữ liệu công khai Ze
 flowchart LR
   U[Người xem] -- chuyển tiếp cổng qua SSM --> H
   subgraph H[Một máy EC2 trong cluster ECS, không có luật vào]
-    T[Một task, 9 container] --> D[(Ổ EBS riêng: SQLite, MLflow, Prefect)]
+    T[Một task, 8 container] --> D[(Ổ EBS riêng: SQLite, MLflow, Prefect)]
   end
   E[ECR có sẵn] -- image theo digest --> T
   S[S3 riêng tư] -- gói phát hành --> H
@@ -44,15 +44,15 @@ Vì sao như vậy:
 | ECS (4) | Cluster, task definition, service, log group |
 | Lưu trữ (4) | Bucket S3, chặn công khai, giữ phiên bản cũ, tự xóa bản sao lưu sau 30 ngày |
 | IAM (6) | Role máy, policy, instance profile; execution role và policy; policy người xem |
-| SSM (1) | Session document chỉ cho cổng 8501 và 3300 |
+| SSM (1) | Session document chỉ cho cổng 8501 (thêm 3300 nếu bật Grafana) |
 | Cảnh báo (4) | Topic SNS, đăng ký email, 2 CloudWatch alarm |
 | Chi phí (1) | Budget cảnh báo qua email |
 
 Không do Terraform quản lý:
 
-- **Repository ECR `bloodcast`** đã có sẵn: cấu hình chỉ đọc nó (`data`), nên `apply` không tạo trùng và `destroy` không xóa. Cả hai image nằm chung ở đây, tag `<sha>` và `grafana-<sha>`.
+- **Repository ECR `bloodcast`** đã có sẵn: cấu hình chỉ đọc nó (`data`), nên `apply` không tạo trùng và `destroy` không xóa. Image ứng dụng có tag `<sha>`.
 - **VPC mặc định:** không đụng tới.
-- **Mật khẩu Grafana:** tự tạo bằng tay ở bước 2.
+- **Mật khẩu Grafana:** chỉ khi bật Grafana, tự tạo bằng tay (bước 2).
 - **Role `AWSServiceRoleForECS`:** AWS tự tạo khi tài khoản dùng ECS lần đầu.
 
 Nếu sau này muốn Terraform quản lý ECR, thay `data "aws_ecr_repository"` bằng khối dưới đây và chỉ `apply` khi `plan` ghi `1 to import`, `0 to destroy`. Chưa cần cho bản demo.
@@ -75,9 +75,9 @@ resource "aws_ecr_repository" "images" {
 | Ai | Được làm gì |
 |---|---|
 | Máy EC2 | Vào đúng cluster này, Session Manager, kéo image `bloodcast`, đọc `releases/*`, đọc và ghi `backups/*`, gửi cảnh báo |
-| Execution role | Kéo image `bloodcast`, ghi một log group, đọc một tham số mật khẩu |
+| Execution role | Kéo image `bloodcast`, ghi một log group; thêm quyền đọc một tham số mật khẩu nếu bật Grafana |
 | Container | Không có quyền AWS nào; không lấy được quyền của máy (IMDSv2, hop limit 1) |
-| Người xem | Chỉ chuyển tiếp tới cổng 8501 và 3300, không có shell. Policy được tạo nhưng **không gắn cho ai** |
+| Người xem | Chỉ chuyển tiếp tới cổng 8501 (và 3300 nếu bật Grafana), không có shell. Policy được tạo nhưng **không gắn cho ai** |
 
 Từng action, lý do, PassRole, quyền rộng còn lại và các đường vòng: [IAM.md](IAM.md).
 
@@ -150,7 +150,7 @@ Giảm tiếp: chỉ khi `docker stats` cho thấy đủ RAM thì mới thử `c
 ## 1. Chuẩn bị
 
 - Danh sách image, phiên bản và phần mềm còn thiếu: [KIEM-KE-IMAGE.md](KIEM-KE-IMAGE.md).
-- Commit cần triển khai đã nằm trên `main` và CI đã phát hành **cả hai** image. Image Grafana chỉ có sau khi nhánh `ci/harden-pipeline` vào `main`; lấy digest trong artifact `release-<sha>` của lượt chạy đó.
+- Commit cần triển khai đã nằm trên `main` và lượt CI của lần push đó có artifact **`release-app-<sha>`**. Artifact này có khi nhánh `ci/split-grafana-release` đã vào `main`; nó chỉ được tạo sau khi image qua test và quét, và giữ 90 ngày.
 - Lấy đúng commit đó về máy: Terraform đọc cấu hình trong `configs/public/` của thư mục đang đứng.
 
 ```bash
@@ -160,18 +160,30 @@ export SHA=$(git rev-parse HEAD)
 export ECR=$(aws ecr describe-repositories --repository-names bloodcast --query 'repositories[0].repositoryUri' --output text)
 ```
 
-Đăng nhập cả GHCR và ECR, đặt `BLOODCAST_IMAGE` và `BLOODCAST_GRAFANA_IMAGE` theo `release.env`, rồi chép image:
+Lấy digest mà CI đã duyệt. `gh` cần quyền đọc Actions; máy phải đăng nhập GHCR (quyền `read:packages`) và ECR.
 
 ```bash
-docker buildx imagetools create -t "$ECR:$SHA" "$BLOODCAST_IMAGE"
-docker buildx imagetools create -t "$ECR:grafana-$SHA" "$BLOODCAST_GRAFANA_IMAGE"
-docker buildx imagetools inspect "$ECR:$SHA" --format '{{.Manifest.Digest}}'
-docker buildx imagetools inspect "$ECR:grafana-$SHA" --format '{{.Manifest.Digest}}'
+RUN=$(gh run list --workflow ci.yml --branch main --event push --commit "$SHA" --json databaseId --jq '.[0].databaseId')
+OUT=$(mktemp -d)
+gh run download "$RUN" --name "release-app-$SHA" --dir "$OUT"
+grep -qx "# Commit $SHA, app only" "$OUT/release.env" && export BLOODCAST_IMAGE=$(sed -n 's/^BLOODCAST_IMAGE=//p' "$OUT/release.env")
+```
+
+Chép sang ECR, rồi so digest. **Khác nhau thì dừng:** ECR đang giữ thứ CI chưa kiểm tra.
+
+```bash
+docker buildx imagetools create -t "$ECR:$SHA" "${BLOODCAST_IMAGE:?chưa có digest}"
+APP_DIGEST=$(aws ecr describe-images --repository-name bloodcast --image-ids imageTag="$SHA" --query 'imageDetails[0].imageDigest' --output text)
+if [ "$APP_DIGEST" = "${BLOODCAST_IMAGE#*@}" ]; then echo "app_digest = \"$APP_DIGEST\""; else echo "KHÁC DIGEST, DỪNG LẠI"; fi
 ```
 
 Repository đặt tag IMMUTABLE: đẩy lại cùng một tag sẽ bị từ chối, đó là chủ ý.
 
-## 2. Mật khẩu Grafana
+## 2. Grafana: tùy chọn, mặc định tắt
+
+Bỏ qua bước này nếu không dùng Grafana: không cần image, digest, mật khẩu hay cổng nào cho nó. Prometheus vẫn chạy và vẫn gửi cảnh báo.
+
+Muốn bật thì phải có artifact `release-grafana-<sha>`. CI chỉ tạo nó khi image qua bước quét; ngày 25/12/2026 chưa có bản nào qua. **Không dùng image Grafana lấy từ chỗ khác.** SHA của nó có thể khác SHA của ứng dụng. Chép và so digest như bước 1 (biến `BLOODCAST_GRAFANA_IMAGE`, tag `grafana-<sha>`), điền `grafana_digest`, rồi tạo mật khẩu. Email cảnh báo của máy không theo dõi riêng Grafana: nó chết thì tự khởi động lại nhưng không có email báo.
 
 Tạo trong console: Systems Manager → Parameter Store → Create parameter, loại **Standard**, **SecureString**, khóa mặc định `alias/aws/ssm`, tên `/bloodcast-demo/grafana-admin-password`. Làm ở console để mật khẩu không nằm trong lịch sử shell.
 
@@ -225,13 +237,23 @@ aws ssm start-session --target <INSTANCE_ID> --document-name bloodcast-demo-view
 | `portNumber` (EC2) | `localPortNumber` (máy người xem) | Giao diện | Đăng nhập |
 |---|---|---|---|
 | 8501 | 8501 | Dự báo (web) | không |
-| 3300 | 3300 | Grafana | `admin` |
+| 3300 | 3300 | Grafana, nếu bật | tài khoản Grafana |
+| 8000 | 8000 | API, và trang `/operations` khi nó đã vào `main` (chỉ người vận hành) | không, chỉ đọc |
+| 9090 | 9090 | Prometheus (chỉ người vận hành) | không |
 | 4200 | 4200 | Prefect (chỉ người vận hành) | không, **thao tác được** |
 | 5000 | 15000 | MLflow (chỉ người vận hành) | không, **thao tác được** |
 
-Prefect và MLflow: người vận hành dùng document `AWS-StartPortForwardingSession`. Người xem nên có tài khoản Grafana vai trò Viewer, không dùng chung `admin` ([vì sao](IAM.md#rà-các-đường-vòng)).
+Các cổng "chỉ người vận hành" dùng document `AWS-StartPortForwardingSession`; người xem bị từ chối. Ví dụ trang vận hành:
 
-Máy EC2 còn mở 8000 (API, chỉ đọc) và 9090 (Prometheus) để container gọi nhau. Security group không có luật vào nên từ internet không tới được cổng nào, nhưng người vận hành chuyển tiếp cổng thì tới được cả hai.
+```bash
+aws ssm start-session --target <INSTANCE_ID> --document-name AWS-StartPortForwardingSession \
+  --parameters '{"portNumber":["8000"],"localPortNumber":["8000"]}'
+# rồi mở http://127.0.0.1:8000/operations
+```
+
+Không mở 8000 cho người xem: cổng này có cả `/export.zip` (toàn bộ kho vận hành) và `/metrics`, không riêng một trang. Web ở 8501 vì vậy không hiện liên kết tới trang vận hành. Nếu bật Grafana, cấp cho người xem tài khoản vai trò Viewer, không dùng chung `admin` ([vì sao](IAM.md#rà-các-đường-vòng)).
+
+Security group không có luật vào, nên từ internet không tới được cổng nào.
 
 ## 6. Sao lưu và khôi phục
 
@@ -284,6 +306,6 @@ Khôi phục: làm như trên nhưng thay lệnh `backup` bằng `restore <kho> 
 ## 7. Tắt, cập nhật, xóa
 
 - **Tạm nghỉ:** `quiesce`, rồi `aws ec2 stop-instances`. Bật lại thì ECS tự chạy lại task, sau đó `schedule --resume`.
-- **Cập nhật phiên bản:** chép image, đưa gói mới lên S3, `bloodcast-host install <SHA mới>` **trước**, rồi mới đổi `release` và hai digest để `apply`. Sao lưu trước khi cập nhật.
+- **Cập nhật phiên bản:** chép image, đưa gói mới lên S3, `bloodcast-host install <SHA mới>` **trước**, rồi mới đổi `release` và `app_digest` để `apply`. Sao lưu trước khi cập nhật.
 - **Thay máy (AMI mới):** sao lưu, `desired-count 0`, `terraform apply -replace=aws_instance.host`, rồi bật lại. Ổ dữ liệu được gắn sang máy mới.
 - **Xóa hẳn:** tải bản sao lưu về, tự xóa nội dung bucket (cả các phiên bản cũ), rồi `terraform destroy`. Còn lại và vẫn tính tiền: repository ECR, snapshot cuối của ổ dữ liệu. Tham số mật khẩu cũng còn lại.

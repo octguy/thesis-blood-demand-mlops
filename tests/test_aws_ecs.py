@@ -41,18 +41,19 @@ def _evaluate(folder, expression, variables):
     return json.loads(base64.b64decode(done.stdout.strip().strip('"')))
 
 
-@pytest.fixture(scope="module", params=["prod2019", "rehearsal2018"])
+@pytest.fixture(scope="module", params=[("prod2019", False), ("rehearsal2018", False), ("prod2019", True)], ids=["prod2019", "rehearsal2018", "with-grafana"])
 def task(request, tmp_path_factory):
-    root = tmp_path_factory.mktemp(request.param)
+    run, grafana = request.param
+    root = tmp_path_factory.mktemp(run)
     shutil.copytree(ECS / "task", root / "infra/ecs/task", ignore=shutil.ignore_patterns(".terraform*"))
     shutil.copytree(ROOT / "configs/public", root / "configs/public")
     expression = "{containers = local.containers, volumes = local.volumes, store = local.store, ports = local.ports, host_ports = local.host_ports, gateway = local.gateway}"
     out = _evaluate(root / "infra/ecs/task", expression, {
-        "run": request.param, "release": SHA, "app_image": APP, "grafana_image": GRAFANA, "seconds_per_night": 60, "release_note": "",
-        "region": "test", "log_group": "test", "grafana_password_arn": "arn:test",
+        "run": run, "release": SHA, "app_image": APP, "seconds_per_night": 60, "release_note": "", "region": "test", "log_group": "test",
+        **({"grafana_image": GRAFANA, "grafana_password_arn": "arn:test"} if grafana else {}),
     })
-    ops = yaml.safe_load((ROOT / f"configs/public/ops_zenodo_{request.param}.yaml").read_text(encoding="utf-8"))
-    return {"run": request.param, "ops": ops, "by_name": {c["name"]: c for c in out["containers"]}, **out}
+    ops = yaml.safe_load((ROOT / f"configs/public/ops_zenodo_{run}.yaml").read_text(encoding="utf-8"))
+    return {"run": run, "grafana": grafana, "ops": ops, "by_name": {c["name"]: c for c in out["containers"]}, **out}
 
 
 @pytest.fixture(scope="module")
@@ -62,10 +63,10 @@ def compose(tmp_path_factory, task):
     env_file = tmp_path_factory.mktemp("compose") / "env"
     env_file.write_text(f"GRAFANA_ADMIN_PASSWORD=not-a-real-password\nMLFLOW_PORT=15000\nBLOODCAST_IMAGE={APP}\n", encoding="utf-8")
     env = {k: os.environ[k] for k in ("PATH", "HOME", "DOCKER_CONFIG") if k in os.environ}
-    done = subprocess.run(["docker", "compose", "-p", "test", "--env-file", str(env_file), "-f", "docker-compose.yml", "config", "--format", "json"],
+    done = subprocess.run(["docker", "compose", "-p", "test", "--env-file", str(env_file), "-f", "docker-compose.yml", "--profile", "grafana", "config", "--format", "json"],
                           capture_output=True, text=True, cwd=ROOT, env=env, check=False)
     assert done.returncode == 0, done.stderr
-    return {k: v for k, v in json.loads(done.stdout)["services"].items() if k != "mlflow-dev"}
+    return {k: v for k, v in json.loads(done.stdout)["services"].items() if k != "mlflow-dev" and (k != "grafana" or task["grafana"])}
 
 
 def _env(container):
@@ -104,7 +105,9 @@ def test_environment_differs_from_compose_only_where_intended(task, compose):
     # Address, year and access settings are this deployment's own; the rest must be the same.
     own = {"OPS_CONFIG", "OPS_MODE", "DEMO_SECONDS_PER_DAY", "BLOODCAST_IMAGE_ID", "BLOODCAST_RELEASE_NOTE", "BLOODCAST_STORE_NAME",
            "BLOODCAST_PERIOD_START", "BLOODCAST_PERIOD_END", "BLOODCAST_MLFLOW_DEV_URL", "BLOODCAST_PREFECT_URL", "BLOODCAST_MLFLOW_URL",
-           "BLOODCAST_GRAFANA_URL", "GF_AUTH_ANONYMOUS_ENABLED"}
+           "BLOODCAST_GRAFANA_URL", "GF_AUTH_ANONYMOUS_ENABLED",
+           # Links to ports 8000 and 9090: not set here, so the page hides them, because viewers may not reach those ports.
+           "BLOODCAST_OPERATIONS_URL", "BLOODCAST_PROMETHEUS_URL"}
     # Empty, for the workbench that is not deployed, or (the password) a secret here.
     dropped = {"BLOODCAST_DB", "BLOODCAST_DOCKER_SERVER", "MLFLOW_S3_ENDPOINT_URL", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
                "AWS_DEFAULT_REGION", "GF_SECURITY_ADMIN_PASSWORD", "GF_AUTH_ANONYMOUS_ORG_ROLE"}
@@ -119,15 +122,31 @@ def test_environment_differs_from_compose_only_where_intended(task, compose):
 
 def test_it_is_a_private_replay_of_the_configured_year(task):
     names = task["by_name"]
-    scheduler, grafana = _env(names["scheduler"]), _env(names["grafana"])
+    scheduler = _env(names["scheduler"])
     assert scheduler["OPS_MODE"] == "replay" and scheduler["OPS_CONFIG"].endswith(f"{task['run']}.yaml")
-    assert grafana["BLOODCAST_STORE_NAME"] == task["store"] == task["ops"]["store_name"]
-    assert {"start": grafana["BLOODCAST_PERIOD_START"], "end": grafana["BLOODCAST_PERIOD_END"]} == task["ops"]["simulation"]
-    assert grafana["GF_AUTH_ANONYMOUS_ENABLED"] == "false"
-    assert [s["name"] for s in names["grafana"]["secrets"]] == ["GF_SECURITY_ADMIN_PASSWORD"]
+    assert task["store"] == task["ops"]["store_name"]
+    if task["grafana"]:
+        grafana = _env(names["grafana"])
+        assert grafana["BLOODCAST_STORE_NAME"] == task["store"]
+        assert {"start": grafana["BLOODCAST_PERIOD_START"], "end": grafana["BLOODCAST_PERIOD_END"]} == task["ops"]["simulation"]
+        assert grafana["GF_AUTH_ANONYMOUS_ENABLED"] == "false"
+        assert [s["name"] for s in names["grafana"]["secrets"]] == ["GF_SECURITY_ADMIN_PASSWORD"]
     assert not any("DEMO_CONTROLS" in e or "PRESENTER" in e or "PASSWORD" in e for c in names.values() for e in _env(c))
     assert "127.0.0.1:15000" in " ".join(names["mlflow"]["command"])  # MLflow refuses unknown Host headers
     assert all("@sha256:" in c["image"] for c in names.values())
+
+
+def test_without_grafana_nothing_of_it_is_left(task):
+    left = {"containers": "grafana" in task["by_name"], "host_ports": "grafana" in task["host_ports"], "ports": "grafana" in task["ports"],
+            "volumes": bool({"grafana-data", "provisioning", "dashboards"} & set(task["volumes"])),
+            "link": bool(_env(task["by_name"]["dashboard"])["BLOODCAST_GRAFANA_URL"]),
+            "secret": any(c["secrets"] for c in task["containers"])}
+    assert set(left.values()) == {task["grafana"]}, left
+    assert "prometheus" in task["by_name"]
+    # Off unless someone gives a digest, and then no image is looked up in the registry.
+    main, variables = ((ECS / f).read_text(encoding="utf-8") for f in ("main.tf", "variables.tf"))
+    assert re.search(r'variable "grafana_digest" \{[^}]*default\s*=\s*""', variables)
+    assert re.search(r'data "aws_ecr_image" "grafana" \{\s*count\s*=\s*local\.grafana \? 1 : 0', main)
 
 
 def test_the_task_respects_ecs_rules(task):
@@ -177,14 +196,15 @@ def test_containers_call_each_other_through_an_address_that_survives_a_restart(t
         if used:
             calls[c["name"]] = set(used)
     flows = {"mlflow", "prefect-server"}
-    assert calls == {"bootstrap": flows, "scheduler": flows, "verifier": flows, "dashboard": {"api"}, "prometheus": {"api"}, "grafana": {"prometheus"}}
+    assert calls == {"bootstrap": flows, "scheduler": flows, "verifier": flows, "dashboard": {"api"}, "prometheus": {"api"},
+                     **({"grafana": {"prometheus"}} if task["grafana"] else {})}
     # The machine is checked for the same address before the application may start.
     assert f"GATEWAY={task['gateway']}\n" in (ECS / "bloodcast-host.sh").read_text(encoding="utf-8")
 
 
 def test_browser_links_use_the_viewers_ports(task):
     ports, names = task["ports"], task["by_name"]
-    for name in ("api", "dashboard", "grafana"):
+    for name in ("api", "dashboard", *(["grafana"] if task["grafana"] else [])):
         env = _env(names[name])
         assert env["BLOODCAST_MLFLOW_URL"] == f"http://127.0.0.1:{ports['mlflow']}" and env["BLOODCAST_PREFECT_URL"] == f"http://127.0.0.1:{ports['prefect']}"
     assert f"127.0.0.1:{ports['mlflow']}" in " ".join(names["mlflow"]["command"])
@@ -220,13 +240,14 @@ def test_the_boot_script_renders_to_valid_bash(tmp_path):
 
 # --- Permissions: the text of every policy, before AWS sees it ------------------------------------------------------------
 
-@pytest.fixture(scope="module")
-def iam(tmp_path_factory):
+@pytest.fixture(scope="module", params=[False, True], ids=["no-grafana", "with-grafana"])
+def iam(request, tmp_path_factory):
     folder = tmp_path_factory.mktemp("iam")
     shutil.copy(ECS / "iam/main.tf", folder)
-    return _evaluate(folder, "{trust = local.trust, policies = local.policies, document = local.viewer_document}", {
+    out = _evaluate(folder, "{trust = local.trust, policies = local.policies, document = local.viewer_document}", {
         "account": "111122223333", "region": "test-1", "name": "demo", "repository": "images", "bucket": "demo-files", "log_group": "/ecs/demo",
-        "password_parameter": "/demo/password"})
+        "password_parameter": "/demo/password" if request.param else "", "viewer_ports": [8501, 3300] if request.param else [8501]})
+    return {**out, "grafana": request.param}
 
 
 def _list(value):
@@ -258,12 +279,12 @@ def test_the_machine_can_neither_read_the_password_nor_delete_nor_change_iam(iam
             "ecs:SubmitContainerStateChange", "ssm:UpdateInstanceInformation", "ssmmessages:OpenControlChannel"} <= actions
 
 
-def test_the_execution_role_reads_one_password_and_writes_one_log(iam):
+def test_the_execution_role_writes_one_log_and_reads_the_password_only_for_grafana(iam):
     logs = "arn:aws:logs:test-1:111122223333:log-group:/ecs/demo:log-stream:*"
     pull = {(a, "arn:aws:ecr:test-1:111122223333:repository/images") for a in ("ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer")}
     assert _allowed(iam["policies"]["execution"]) == pull | {
-        ("ecr:GetAuthorizationToken", "*"), ("logs:CreateLogStream", logs), ("logs:PutLogEvents", logs),
-        ("ssm:GetParameters", "arn:aws:ssm:test-1:111122223333:parameter/demo/password")}
+        ("ecr:GetAuthorizationToken", "*"), ("logs:CreateLogStream", logs), ("logs:PutLogEvents", logs)} | (
+        {("ssm:GetParameters", "arn:aws:ssm:test-1:111122223333:parameter/demo/password")} if iam["grafana"] else set())
 
 
 def test_each_role_can_be_used_only_by_its_service(iam):
@@ -273,10 +294,10 @@ def test_each_role_can_be_used_only_by_its_service(iam):
     assert passed == {"arn:aws:iam::111122223333:role/demo-host": "ec2.amazonaws.com", "arn:aws:iam::111122223333:role/demo-execution": "ecs-tasks.amazonaws.com"}
 
 
-def test_a_viewer_reaches_two_ports_and_no_shell(iam):
+def test_a_viewer_reaches_only_the_viewer_pages_and_no_shell(iam):
     document, policy = iam["document"], iam["policies"]["viewer"]
     pattern = re.compile(document["parameters"]["portNumber"]["allowedPattern"])
-    assert [p for p in range(65536) if pattern.search(str(p))] == [3300, 8501]
+    assert [p for p in range(65536) if pattern.search(str(p))] == ([3300, 8501] if iam["grafana"] else [8501])
     assert not any(pattern.search(p) for p in ("", " 8501", "8501 ", "85010", "4200,8501", "8501;4200", "localhost:8501", "0x2135"))
     # The port on the machine comes from the checked parameter alone, and nothing names another host.
     assert document["sessionType"] == "Port" and set(document["parameters"]) == {"portNumber", "localPortNumber"}
@@ -469,7 +490,7 @@ def _log(host):
 @pytest.fixture
 def live(host):
     assert host["run"]("install", host["sha"]).returncode == 0
-    (host["tmp"] / "running").write_text("bootstrap scheduler mlflow prefect-server verifier api dashboard prometheus grafana")
+    (host["tmp"] / "running").write_text("bootstrap scheduler mlflow prefect-server verifier api dashboard prometheus")
     return host
 
 
@@ -548,7 +569,7 @@ def test_each_problem_on_the_machine_is_reported(live, fault, text):
     if fault == "memory":
         (live["tmp"] / "meminfo").write_text("MemAvailable:    100000 kB\n")
     elif fault == "container":
-        (live["tmp"] / "running").write_text("bootstrap scheduler mlflow prefect-server api dashboard prometheus grafana")
+        (live["tmp"] / "running").write_text("bootstrap scheduler mlflow prefect-server api dashboard prometheus")
     elif fault == "prometheus":
         (live["tmp"] / "alerts").write_text("not json")
     else:

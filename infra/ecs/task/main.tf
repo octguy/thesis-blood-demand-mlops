@@ -14,14 +14,23 @@ variable "release" {
   type        = string
 }
 variable "app_image" { type = string }
-variable "grafana_image" { type = string }
+variable "grafana_image" {
+  description = "Để trống: không chạy Grafana"
+  type        = string
+  default     = ""
+}
 variable "seconds_per_night" { type = number }
 variable "release_note" { type = string }
 variable "region" { type = string }
 variable "log_group" { type = string }
-variable "grafana_password_arn" { type = string }
+variable "grafana_password_arn" {
+  type    = string
+  default = ""
+}
 
 locals {
+  grafana = var.grafana_image != ""
+
   config = "configs/public/ops_zenodo_${var.run}.yaml"
   # Tên kho và năm phát lại lấy từ chính tệp cấu hình, không gõ lại bằng tay.
   ops   = yamldecode(file("${path.module}/../../../${local.config}"))
@@ -34,7 +43,8 @@ locals {
   prometheus_image = "prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3"
 
   # Đường dẫn trên máy EC2. Mỗi năm phát lại có thư mục trạng thái riêng nên diễn tập không đụng bản demo.
-  volumes = {
+  volumes = { for name, path in local.all_volumes : name => path if local.grafana || !contains(["grafana-data", "provisioning", "dashboards"], name) }
+  all_volumes = {
     ops             = "${local.state}/ops"
     mlflow          = "${local.state}/mlflow"
     prefect         = "${local.state}/prefect"
@@ -52,16 +62,16 @@ locals {
   # thời và sẽ bị gỡ ở Docker 30. `bloodcast-host install` kiểm tra địa chỉ này trước khi chạy ứng dụng.
   gateway = "172.17.0.1"
   # Cổng trên máy EC2. Dịch vụ được container khác gọi phải giữ đúng số cổng trong địa chỉ mà chúng gọi.
-  host_ports = { mlflow = 5000, prefect-server = 4200, api = 8000, prometheus = 9090, dashboard = 8501, grafana = 3300 }
+  host_ports = merge(local.grafana ? { grafana = 3300 } : {}, { mlflow = 5000, prefect-server = 4200, api = 8000, prometheus = 9090, dashboard = 8501 })
 
   # Cổng trên máy người xem sau khi chuyển tiếp qua SSM, dùng cho các liên kết mà trình duyệt mở.
   # MLflow dùng 15000 vì macOS thường chiếm 5000.
-  ports = { mlflow = 15000, prefect = 4200, dashboard = 8501, grafana = 3300 }
+  ports = merge(local.grafana ? { grafana = 3300 } : {}, { mlflow = 15000, prefect = 4200, dashboard = 8501 })
   links_env = {
     BLOODCAST_MLFLOW_URL     = "http://127.0.0.1:${local.ports.mlflow}"
     BLOODCAST_PREFECT_URL    = "http://127.0.0.1:${local.ports.prefect}"
-    BLOODCAST_GRAFANA_URL    = "http://127.0.0.1:${local.ports.grafana}"
-    BLOODCAST_MLFLOW_DEV_URL = "" # không chạy bàn làm việc ML
+    BLOODCAST_GRAFANA_URL    = local.grafana ? "http://127.0.0.1:${local.ports.grafana}" : "" # rỗng thì web ẩn liên kết
+    BLOODCAST_MLFLOW_DEV_URL = ""                                                             # không chạy bàn làm việc ML
   }
 
   app_env = {
@@ -168,6 +178,7 @@ locals {
       calls    = ["api"]
       optional = true
     }
+    # Tùy chọn, mặc định tắt.
     grafana = {
       reserve = 256, limit = 512
       image   = var.grafana_image
@@ -229,7 +240,7 @@ locals {
     # Thời gian các container khác chờ dịch vụ này. Bootstrap train model nên cần lâu hơn.
     contains(["mlflow", "prefect-server"], name) ? { startTimeout = 600 } : {},
     name == "bootstrap" ? { startTimeout = 3600 } : {},
-  )]
+  ) if name != "grafana" || local.grafana]
 }
 
 output "containers" { value = local.containers }

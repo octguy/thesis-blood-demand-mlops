@@ -26,7 +26,11 @@ def _snap(day, boot="one", **extra):
 
 @pytest.fixture
 def evidence():
-    names = (*verify.SERVICES, "bootstrap")
+    return _evidence(verify.SERVICES)
+
+
+def _evidence(services):
+    names = (*services, "bootstrap")
     rows = [{"instance_id": "i-0", "at": 60.0 * i, "available_mib": 2000, "swap_mib": 10, "disk": {"/": 0.4, "/srv/bloodcast": 0.1},
              "ram": {n: {"id": "x", "used": 500 * MIB, "limit": 1000 * MIB, "oom_kills": 0} for n in names}, "oom_killed": [],
              "forecast_day": f"2018-{1 + i // 28:02}-{1 + i % 28:02}" if i < 56 else f"2018-03-{i - 55:02}", "calls": [[50, True]] * 20}
@@ -35,25 +39,25 @@ def evidence():
     data = {
         "samples": rows,
         "task": {"tasks": [{"pullStartedAt": "2026-12-26T10:00:00+07:00", "pullStoppedAt": "2026-12-26T10:03:00.5+07:00",
-                            "containers": [{"name": n, "image": f"r/x@{GRAFANA if n == 'grafana' else APP}"} for n in verify.SERVICES]}]},
+                            "containers": [{"name": n, "image": f"r/x@{GRAFANA if n == 'grafana' else APP}"} for n in services]}]},
         "logs": {"logStreams": [{"logStreamName": f"store/{n}/1", "lastEventTimestamp": 1} for n in names]},
         "snapshot-start": _snap("2018-01-01"), "snapshot-alert": _snap("2018-04-01", alerts=alert), "snapshot-alert-cleared": _snap("2018-04-02"),
         "snapshot-before-stop": _snap("2018-04-03"), "snapshot-after-stop": _snap("2018-04-03", boot="two"),
         "snapshot-backup": _snap("2018-04-10"), "snapshot-drift": _snap("2018-04-13"),
         "snapshot-restored": _snap("2018-04-10"), "snapshot-resumed": _snap("2018-04-12"),
     }
-    for n in verify.SERVICES:
+    for n in services:
         data[f"restart-{n}"] = {"instance_id": "i-0", "recovered_seconds": 70, "same_task": True, "users": {}, "address": ["a", "b"]}
     return data
 
 
-def _judge(folder, data, capsys):
+def _judge(folder, data, capsys, *more):
     for name, value in data.items():
         if name == "samples":
             (folder / "samples-1.jsonl").write_text("".join(json.dumps(r) + "\n" for r in value))
         else:
             (folder / f"{name}.json").write_text(json.dumps(value))
-    code = verify.main(["judge", str(folder), "--app-digest", APP, "--grafana-digest", GRAFANA])
+    code = verify.main(["judge", str(folder), "--app-digest", APP, *more])
     return code, capsys.readouterr().out
 
 
@@ -61,6 +65,16 @@ def test_complete_evidence_from_ec2_passes(tmp_path, evidence, capsys):
     code, text = _judge(tmp_path, evidence, capsys)
     assert code == 0, text
     assert text.count("PASS") == 12
+
+
+def test_grafana_is_judged_exactly_when_it_was_declared(tmp_path, evidence, capsys):
+    data = _evidence((*verify.SERVICES, "grafana"))
+    data["snapshot-start"]["containers"]["grafana"] = {"status": "running", "health": None, "exit_code": 0}
+    code, text = _judge(tmp_path, data, capsys, "--grafana-digest", GRAFANA)
+    assert code == 0, text
+    assert _judge(tmp_path, data, capsys)[0] == 1  # running although nobody approved its image
+    evidence["restart-grafana"] = None
+    assert _judge(tmp_path, evidence, capsys, "--grafana-digest", GRAFANA)[0] != 0  # declared but missing
 
 
 @pytest.mark.parametrize("where", ["samples", "snapshot-start", "restart-api"])
@@ -163,3 +177,8 @@ def test_recovery_counts_only_when_its_users_reach_it_again(tmp_path, monkeypatc
     record = json.loads((tmp_path / "restart-api.json").read_text())
     assert killed == ["old"] and record["same_task"] is True and record["address"] == ["172.17.0.5", "172.17.0.9"]
     assert (record["recovered_seconds"] is not None) is reached
+
+
+def test_only_grafana_may_be_absent():
+    assert verify._users({}, "api") == ["dashboard", "prometheus"] and not verify._reaches({}, "dashboard", "api")
+    assert verify._users({}, "prometheus") == [] and verify._users({"grafana": {}}, "prometheus") == ["grafana"]

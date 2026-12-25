@@ -37,7 +37,7 @@ Trust: `ecs-tasks.amazonaws.com`, chỉ khi `aws:SourceAccount` là tài khoản
 | `ecr:GetAuthorizationToken` | `*` (bắt buộc) | Đăng nhập ECR |
 | Ba action kéo image như trên | Repository `bloodcast` | Kéo image của task |
 | `logs:CreateLogStream`, `PutLogEvents` | Log group `/ecs/bloodcast-demo` | Nhật ký container |
-| `ssm:GetParameters` | Một tham số mật khẩu Grafana | Đưa mật khẩu vào container |
+| `ssm:GetParameters` (**chỉ khi bật Grafana**) | Một tham số mật khẩu Grafana | Đưa mật khẩu vào container |
 
 Không cần `kms:Decrypt` vì tham số dùng khóa mặc định.
 
@@ -46,7 +46,7 @@ Không cần `kms:Decrypt` vì tham số dùng khóa mặc định.
 | Action | Tài nguyên và điều kiện |
 |---|---|
 | `ssm:StartSession` | Máy có tag `Name = bloodcast-demo`, và `ssm:SessionDocumentAccessCheck = true` |
-| `ssm:StartSession` | Document `bloodcast-demo-viewer`, chỉ nhận cổng 8501 (dashboard) và 3300 (Grafana) |
+| `ssm:StartSession` | Document `bloodcast-demo-viewer`, chỉ nhận cổng 8501 (dashboard); thêm 3300 khi bật Grafana |
 | `ssm:TerminateSession`, `ResumeSession`, `ssmmessages:OpenDataChannel` | Chỉ phiên do chính người đó mở |
 
 ### Rà các đường vòng
@@ -57,12 +57,13 @@ Không cần `kms:Decrypt` vì tham số dùng khóa mặc định.
 | `SSM-SessionManagerRunShell`, `AWS-StartSSHSession`, `AWS-StartInteractiveCommand`, `AWS-StartNonInteractiveCommand` | Bị từ chối | Mô phỏng |
 | Chuyển tiếp cổng tùy ý (`AWS-StartPortForwardingSession`) | Bị từ chối | Mô phỏng |
 | Nhảy sang máy khác (`AWS-StartPortForwardingSessionToRemoteHost`) | Bị từ chối. Document riêng cũng không có tham số `host` | Mô phỏng, test offline |
-| Cổng khác trong document riêng (4200, 5000, 9090, 22...) | Mẫu `^(8501\|3300)$` chỉ khớp 2 trong 65.536 giá trị. Theo tài liệu, AWS kiểm tra mẫu ở API rồi SSM Agent kiểm tra lại | Test offline bằng `re` của Python, **chưa thử thật** với Java và Go |
+| Cổng khác trong document riêng (4200, 5000, 8000, 9090, 22...) | Mẫu `^(8501)$` chỉ khớp 1 trong 65.536 giá trị (2 khi bật Grafana). Theo tài liệu, AWS kiểm tra mẫu ở API rồi SSM Agent kiểm tra lại | Test offline bằng `re` của Python, **chưa thử thật** với Java và Go |
 | Run Command, ECS Exec, sửa hoặc tạo document, gắn tag cho máy khác | Bị từ chối | Mô phỏng |
 | **Quyền khác đang có trên cùng tài khoản người xem** | **Không chặn được.** IAM cộng dồn: gắn thêm `AdministratorAccess` hay `AmazonSSMFullAccess` thì giới hạn mất tác dụng | Giả định phải giữ |
-| **Đưa mật khẩu `admin` của Grafana cho người xem** | **Vòng được một phần.** Admin tạo được nguồn dữ liệu trỏ tới `prefect-server:4200` hay `mlflow:5000` rồi gọi qua Grafana. Hãy tạo cho họ tài khoản Grafana vai trò Viewer; vai trò này không thêm được nguồn dữ liệu | Tài liệu Grafana, **chưa thử thật** |
+| **Trang `/operations` của API (cổng 8000)** | Người xem **không** tới được. Mở 8000 cho họ là mở cả `/export.zip` và `/metrics`; muốn họ xem thì nên hiện nội dung đó trong web ở 8501 | Đọc mã API, test offline |
+| **Đưa mật khẩu `admin` của Grafana cho người xem** (khi bật Grafana) | **Vòng được một phần.** Admin tạo được nguồn dữ liệu trỏ tới `prefect-server:4200` hay `mlflow:5000` rồi gọi qua Grafana. Hãy tạo cho họ tài khoản Grafana vai trò Viewer; vai trò này không thêm được nguồn dữ liệu | Tài liệu Grafana, **chưa thử thật** |
 | Dashboard chạy mã lạ nếu Streamlit bị khai thác | Container `dashboard` với tới MLflow và Prefect trong mạng bridge | Đọc cấu hình |
-| Máy khác được đặt cùng tag `Name` | Người xem tới được cổng 8501 và 3300 của máy đó | Đọc policy |
+| Máy khác được đặt cùng tag `Name` | Người xem tới được cổng 8501 (và 3300) của máy đó | Đọc policy |
 
 Phiên chuyển tiếp cổng **không ghi được nội dung** (giới hạn của Session Manager); chỉ CloudTrail cho biết ai mở phiên lúc nào.
 
@@ -81,7 +82,7 @@ Còn cần quyền tạo, đọc, sửa, xóa các tài nguyên trong [README](R
 ## Quyền rộng còn lại
 
 - **`*` của Session Manager trên máy:** thu hẹp sai thì mất đường vào máy duy nhất, nên giữ theo tài liệu AWS và chỉ siết sau khi đã thử thật.
-- **Ai có root trên máy thì đọc được mật khẩu Grafana** qua `docker inspect`, và ghi đè được bản sao lưu. Bucket giữ phiên bản cũ 30 ngày.
+- **Ai có root trên máy thì đọc được mật khẩu Grafana** (nếu bật) qua `docker inspect`, và ghi đè được bản sao lưu. Bucket giữ phiên bản cũ 30 ngày.
 - **Máy vẫn đăng ký được tên giả vào cluster này**, vì đó là việc ECS agent cần làm.
 
 ## Đã kiểm tra bằng gì
