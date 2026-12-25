@@ -376,6 +376,10 @@ def test_the_time_of_the_machine(world):
     for machines, named in (({"policy": here}, False), ({"policy": here, "fault": here}, False), ({"policy": here, "fault": there}, True)):
         world.machines = machines
         assert ("one, 4 nhân, x và other, 4 nhân, x" in world.said(9)["note"]) == named
+    policy, fault = world.read().policy, world.read().fault
+    for folder, moved in ((policy, {"machine": here}), (fault, {"machine": here, "machines": [here, there]})):  # one of them went on elsewhere
+        (folder / nightly.LIBRARIES).write_text(json.dumps(moved))
+    assert "2 máy khác nhau" in tool.other_machines(tool.trial_of(policy, fault))
     world.metrics.loc["B", ["evenings_timed", "attempts_without_a_time"]] = [57, 0]
     assert world.said(9)["conclusion"] == tool.DEARER and json.loads(world.said(9)["B"]) == {"giây, ít nhất (3 đêm và 0 lượt chạy không có thời gian)": 210}
     assert world.said(9, "C")["conclusion"] == tool.SAME

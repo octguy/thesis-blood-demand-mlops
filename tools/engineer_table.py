@@ -380,11 +380,12 @@ def machine(f: Studies, name: str) -> tuple[float, str]:
 
 
 def other_machines(f: Studies) -> str:
-    """The seconds of A come from the fault study and those of the others from the policy study."""
-    kept = [json.loads(path.read_text(encoding="utf-8")).get("machine") for folder in (f.policy, f.fault) if (path := folder / nightly.LIBRARIES).is_file()]
-    if len(kept) < 2 or None in kept or kept[0] == kept[1]:
+    """The seconds of A come from the fault study and those of the others from the policy study, and each may have moved."""
+    kept = [nightly.machines(json.loads(path.read_text(encoding="utf-8"))) for folder in (f.policy, f.fault) if (path := folder / nightly.LIBRARIES).is_file()]
+    seen = [m for i, m in enumerate(every := [m for ms in kept for m in ms]) if m not in every[:i]]
+    if len(kept) < 2 or not all(kept) or len(seen) < 2:
         return ""
-    return "hai nghiên cứu được đo trên hai máy khác nhau: " + " và ".join(f"{m['cpu']}, {m['cores']} nhân, {m['architecture']}" for m in kept)
+    return f"hai nghiên cứu được đo trên {len(seen)} máy khác nhau: " + " và ".join(f"{m['cpu']}, {m['cores']} nhân, {m['architecture']}" for m in seen)
 
 
 def row_9(f: Studies, name: str, _) -> dict:
