@@ -470,7 +470,7 @@ def faults(folder, run):
     n |= {f"cau/{name}": "" for name, true in {
         "ngat": all(at("outage", p, "recovered") <= at("outage", once, "recovered") and lost("outage", p) >= lost("outage", once) for p in others),
         "thao-tac": all(work[p] > work[once] for p in others),
-        "go-thua": all(lost(typo, p) > lost(typo, once) for p in others),
+        "go-thua": all(lost(typo, p) > lost(typo, once) and at(typo, p, "total_deviation") < at(typo, once, "total_deviation") for p in others),
         "chan-du": all(at(f, p, "blocked") == at(f, p, "injected") for f in data if f != typo for p in others),
         "it-hon": all(lost(f, p) < lost(f, once) for f in data if f != typo for p in others),
         "nhip": drift[0] < drift[1] < drift[2],

@@ -737,9 +737,11 @@ Chạy song song có ích rõ. Không có bước này, \so{nc/song-song/0/lot}\
 
 Phép thử tạo ra các bản sao cố ý làm sai của mô hình đang dùng, ví dụ dự báo lệch đi một tỷ lệ cố định, khoảng bị thu hẹp, hoặc dữ liệu vào trễ một ngày. Một bản sao được tính là hỏng khi pinball cả năm 2018 của nó cao hơn bản gốc. Các bản sao được thử ở \so{nc/goc} mốc thời gian, mỗi tuần một mốc.
 
+Hai tỷ lệ trên phụ thuộc vào cách đặt phép thử. Một nhóm bản sao chỉ hỏng khi đã phục vụ, nên phép thử coi như chúng đã qua bước so. Không có chạy song song thì nhóm này luôn lọt, theo đúng cách đặt bài. Vì vậy phép thử cho biết chạy song song bắt được bao nhiêu trong các lỗi được đưa vào. Nó không cho biết những lỗi đó hay xảy ra trong thực tế.
+
 \bang{nc-song-song}{bảng số ngày chạy song song}
 
-Quy tắc là lấy số ngày ngắn nhất có tỷ lệ lọt không cao hơn rõ so với tỷ lệ tốt nhất. Chọn 28 hay 21 ngày thì sát nhau: khi đổi hạt giống ngẫu nhiên của phép lấy mẫu lại, \so{nc/hat-giong/21} trong \so{nc/hat-giong} hạt giống chọn 21 ngày. Cột cuối của bảng dựa trên \so{nc/song-song/cap} cặp mô hình bình thường. Với 28 ngày, khoảng ba trong mười quyết định vẫn sai khi xem lại 90 ngày sau đó.
+Quy tắc là lấy số ngày ngắn nhất có tỷ lệ lọt không cao hơn rõ so với tỷ lệ tốt nhất. Chọn 28 hay 21 ngày thì sát nhau: khi đổi hạt giống ngẫu nhiên của phép lấy mẫu lại, \so{nc/hat-giong/21} trong \so{nc/hat-giong} hạt giống chọn 21 ngày. Cột cuối của bảng dựa trên \so{nc/song-song/cap} cặp mô hình bình thường. Với 28 ngày, khoảng ba trong mười quyết định vẫn sai khi xem lại 90 ngày kể từ lúc bắt đầu chạy song song. Trong 90 ngày này có cả 28 ngày đã dùng để quyết định, nên tỷ lệ đúng thật sự về sau có thể thấp hơn.
 
 \subsection{Điều kiện để thay mô hình}
 Mô hình mới chỉ cần tốt hơn, không cần hơn một tỷ lệ tối thiểu. Các mức 1\%, 2\% và 5\% đã được thử và không mức nào tốt hơn rõ. Mức 5\% kém rõ.
@@ -825,7 +827,7 @@ Cách kết luận cho từng loại lỗi được chọn sau lần diễn tậ
 
 \subsection{Kết quả}
 \coso{vh2018-loi}{%
-\textbf{Bốn loại lỗi dễ nhận ra đều bị chặn trước khi có dự báo ở B và C}\so{vh2018-loi/cau/chan-du}, còn ở A chúng làm sai dự báo cho đến lần kiểm tra kế tiếp\so{vh2018-loi/cau/it-hon}. Với lỗi gõ thừa một số 0 thì ngược lại: B và C có nhiều dự báo sai hơn A\so{vh2018-loi/cau/go-thua}. Với sự cố ngắt giữa chừng, B và C không tốt hơn A\so{vh2018-loi/cau/ngat}.
+\textbf{Bốn loại lỗi dễ nhận ra đều bị chặn trước khi có dự báo ở B và C}\so{vh2018-loi/cau/chan-du}, còn ở A chúng làm sai dự báo cho đến lần kiểm tra kế tiếp\so{vh2018-loi/cau/it-hon}. Với lỗi gõ thừa một số 0, mỗi chỉ số cho một kết quả khác nhau\so{vh2018-loi/cau/go-thua}. B và C có nhiều dự báo sai hơn A: \so{vh2018-loi/one zero too many/B/sai} so với \so{vh2018-loi/one zero too many/A/sai}. Nhưng tổng độ lệch của chúng nhỏ hơn nhiều: \so{vh2018-loi/one zero too many/B/lech} so với \so{vh2018-loi/one zero too many/A/lech} đơn vị. Với sự cố ngắt giữa chừng, B và C không tốt hơn A\so{vh2018-loi/cau/ngat}.
 }{\cho{kết luận chính của phép thử đưa lỗi vào năm 2018. Lần chạy lại chưa xong; lệnh sinh số ở đầu Phụ lục~\ref{app:thamso}}}
 
 \bang{vh2018-loi-bang}{bảng kết quả theo từng loại lỗi: số lần chặn được, khôi phục trên số lần đưa vào, dự báo sai, dự báo thiếu, tổng độ lệch, thao tác}
