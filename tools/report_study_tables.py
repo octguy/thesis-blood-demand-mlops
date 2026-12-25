@@ -1,12 +1,15 @@
 """Write the tables, charts and inline numbers of the policy and fault studies for the thesis.
 
-    python tools/report_study_tables.py --policy-study DIR [--fault-study DIR] --out report/generated
+    python tools/report_study_tables.py --policy-study DIR [--fault-study DIR [--engineer-table DIR] [--other-day DIR ...]]
+        --out report/generated
 
 Reads reports/thesis_study/ and the configuration (files nc-*), one finished run of tools/run_policy_study.py and one of
 tools/run_fault_study.py on it (files vh<year>-*, the year is that of the run). Nothing is typed by hand: every file starts
 with the folder it comes from and the SHA-256 of each input, and every table shows the first twelve digits of the hash over
 those. A folder without all its evidence is refused before anything is written, and so is a sentence whose conclusion the
 numbers no longer support. Without --fault-study the fault tables of that year are removed, so that none outlives its run.
+--engineer-table is the output of tools/engineer_table.py on the same two folders; a trial is refused. --other-day is a fault
+study of another day of the month: it may hold fewer policies, and each day stands by itself, never added to the main one.
 The thesis reads inline numbers as \\so{nc/...} and \\so{vh2018/...}.
 
 Exit status: 0 written, 2 refused.
@@ -28,7 +31,7 @@ MODEL = {"quantile_regression": "Hồi quy phân vị tuyến tính", "ridge": "
          "hist_gbdt": "HistGBDT", "lightgbm": "LightGBM", "xgboost": "XGBoost", "ma7": "Trung bình 7 ngày cộng sai số quá khứ"}
 GROUP = {"weekday": "thứ trong tuần", "holiday": "ngày lễ", "holiday_window": "tuần trước và sau lễ", "short_lags": "nhu cầu 2 và 3 ngày trước",
          "medium_lags": "nhu cầu 1, 2 và 4 tuần trước", "weather": "thời tiết hôm trước"}
-KIND = {"once": "một mô hình, người kiểm tra hằng tuần", "scheduled": "huấn luyện lại theo lịch", "pool": "theo lịch, thêm cảnh báo và so bảy mô hình"}
+KIND = {"once": "một mô hình, người kiểm tra hằng tuần", "checked": "như A, thêm kiểm tra số liệu mỗi đêm", "adjusted": "như S1, thêm chỉnh khoảng mỗi đêm", "scheduled": "huấn luyện lại theo lịch", "pool": "theo lịch, thêm cảnh báo và so bảy mô hình"}
 AVERAGE, OLD_AVERAGE = "average of 7 days plus past errors", "average of 7 days"  # the name in tools/usage_tables.py, and the one before it
 NO_DIFFERENCE = "không có khác biệt nào xảy ra"  # both policies gave the same forecast on every day (protocol, change 54)
 # The verdicts of comparisons.csv: how the report prints each, and whether an interval may carry it.
@@ -42,7 +45,10 @@ OLD_ALERT = {"alert_lower_misses": "Nhiều ngày thấp hơn cận dưới", "a
              "alert_coverage_drop": "Độ phủ giảm, mức 1", "alert_coverage_drop_critical": "Độ phủ giảm, mức 2", "alert_psi_warning": "PSI, mức 1", "alert_psi_critical": "PSI, mức 2"}
 POLICY_FILES = ("study.yaml", "metrics.csv", "comparisons.csv", "daily_scores.csv", "monthly.csv", "events.csv", "differences.csv")
 FAULT_FILES = ("study.yaml", "cases.csv", "summary.csv", "verdicts.csv", "criteria.csv", "false_stops.csv", "script_time.csv")
-COLOUR = {"once": "#f47230", "scheduled": "#00b894", "pool": "#257de0"}
+ENGINEER_FILES = ("aspects.csv", "traceability.csv", "sentences.csv", "aspects.md")
+FINAL, NO_PART = "chính thức", "–"  # of tools/engineer_table.py: not a trial; the policy does not have this part
+FAULT_VERDICTS = ("ít thiệt hại hơn", "nhiều thiệt hại hơn", "như nhau", "mỗi chỉ số một hướng")
+COLOUR = {"once": "#f47230", "checked": "#8a5cd1", "adjusted": "#c2456e", "scheduled": "#00b894", "pool": "#257de0"}
 
 
 def need(condition, message):
@@ -364,6 +370,10 @@ def policies(folder, chosen):
     need(m["days"].eq(v["calendar"]["scored_days"]).all(), f"{folder}: not every day has a score")
     for k, x in chosen.items():
         need(v[k] == x, f"{folder}: {k} is {v[k]}, but reports/thesis_study chose {x}")
+    need(set(v["policies"].values()) <= KIND.keys() and {"once", "scheduled", "pool"} <= set(v["policies"].values()), f"{folder}: unknown policies, or not all of the three main ones: {v['policies']}")
+    pairs = b.csv("comparisons.csv")[["policy", "against"]].apply(tuple, axis=1).tolist()
+    need(sorted(pairs) == sorted(map(tuple, v["comparisons"])), f"{folder}: comparisons.csv does not have the comparisons that were declared")
+    v["policies"] = dict(sorted(v["policies"].items(), key=lambda x: list(KIND).index(x[1])))  # study.yaml has them by name, the tables from the simplest on
     b.names = {p: f"{p}, {KIND[k]}" for p, k in v["policies"].items()} | {AVERAGE: MODEL["ma7"]}
     n, days = b.numbers, v["calendar"]["scored_days"]
     n |= {"ngay": days, "commit": s["commit"][:12], "du-lieu": s["data_sha256"][:12]}
@@ -372,7 +382,7 @@ def policies(folder, chosen):
         r, key = m.loc[p], "tb7" if p == AVERAGE else p
         rows.append((name, p3(r["pinball"]), f"{r['mae']:.2f}", pct(r["coverage_80"]), int(r["days_above"]), int(r["days_below"]), f"{r['mean_width']:.1f}"))
         n |= {f"{key}/pinball": p3(r["pinball"]), f"{key}/mae": f"{r['mae']:.2f}", f"{key}/phu": pct(r["coverage_80"]), f"{key}/tren": int(r["days_above"]), f"{key}/rong": f"{r['mean_width']:.1f}"}
-    b.table("chinh-sach", f"Ba cách vận hành trên {days} ngày của năm {year}, chấm trên khoảng người dùng nhìn thấy", "Y r r r r r r", "Cách vận hành & Pinball & MAE & Độ phủ (\\%) & Ngày vượt & Ngày dưới & Độ rộng", rows,
+    b.table("chinh-sach", f"Các cách vận hành trên {days} ngày của năm {year}, chấm trên khoảng người dùng nhìn thấy", "Y r r r r r r", "Cách vận hành & Pinball & MAE & Độ phủ (\\%) & Ngày vượt & Ngày dưới & Độ rộng", rows,
             ". Ngày vượt, ngày dưới: thực tế nằm trên, nằm dưới khoảng")
     rows = []
     for r in b.csv("comparisons.csv").itertuples():
@@ -413,7 +423,8 @@ def faults(folder, run):
     need(str(s["day_of_the_month"]).startswith("main"), f"{folder} is not the main fault study: {s['day_of_the_month']}")
     need(s["policy_study"]["content_sha256"] == content_hash(run.folder), f"{folder} was not made from {run.folder} as it is now")
     n, table, kinds = b.numbers, b.csv("summary.csv"), run.values["policies"]
-    once = next(p for p, k in kinds.items() if k == "once")
+    once, others = next(p for p, k in kinds.items() if k == "once"), [p for p, k in kinds.items() if k != "once"]
+    led = [p for p, k in kinds.items() if k in ("scheduled", "pool")]  # B and C: the sentences of the report speak of these two
     main = table[table["check"] == table["policy"].map({p: "weekly" if p == once else "system" for p in kinds})].set_index(["fault", "policy"])
     need(set(main.index) == {(f, p) for f in FAULT for p in kinds}, f"{folder}: summary.csv lacks a fault or a policy")
 
@@ -431,14 +442,13 @@ def faults(folder, run):
         total = mine[["recovered", "injected", "wrong_days", "missing_days", "total_deviation", "manual_actions"]].sum()
         rows.append(("\\textbf{Cộng}" if i == 0 else "", p, "", *row(total)))
         n |= {f"{p}/{k}": x for k, x in zip(("khoi-phuc", "sai", "thieu", "lech", "thao-tac"), row(total))} | {f"{p}/dua-vao": int(total["injected"])}
-    b.table("bang", f"Kết quả khi đưa lỗi vào năm {run.year}, tính trên mọi lần đưa lỗi", "Y l r r r r r r",
+    b.table("bang", f"Kết quả khi đưa lỗi vào năm {run.year}, tính trên mọi lần đưa lỗi", "p{2.9cm} l r r r r r r",
             "Lỗi & Cách & Chặn được & Khôi phục & Dự báo sai & Dự báo thiếu & Tổng độ lệch & Thao tác", rows,
-            f". {once}: {KIND['once']}; " + "; ".join(f"{p}: {KIND[k]}" for p, k in kinds.items() if p != once))
+            f". {once}: {KIND['once']}; " + "; ".join(f"{p}: {KIND[k]}" for p, k in kinds.items() if p != once), long=True)
     verdict = b.csv("verdicts.csv")
-    others = [p for p in kinds if p != once]
     at = verdict[verdict["fault"] != "total"].set_index(["fault", "policy"])["verdict"]
-    need(set(at.index) == {(f, p) for f in FAULT for p in others} and at.isin(["ít thiệt hại hơn", "nhiều thiệt hại hơn", "như nhau", "mỗi chỉ số một hướng"]).all(), f"{folder}: verdicts.csv lacks a verdict")
-    b.table("ket-luan", f"So với {once} ({KIND['once']}): mức thiệt hại theo từng loại lỗi, năm {run.year}", "Y " + "l " * len(others), "Lỗi & " + " & ".join(others),
+    need(set(at.index) == {(f, p) for f in FAULT for p in others} and at.isin(FAULT_VERDICTS).all(), f"{folder}: verdicts.csv lacks a verdict")
+    b.table("ket-luan", f"So với {once} ({KIND['once']}): mức thiệt hại theo từng loại lỗi, năm {run.year}", "Y " + "p{2.5cm} " * len(others), "Lỗi & " + " & ".join(others),
             [(name, *(at[(f, p)] for p in others)) for f, name in FAULT.items()], ". Quy tắc: xét số lần khôi phục, số dự báo sai hoặc thiếu, và tổng độ lệch")
     a, rows = table[(table["policy"] == once) & (table["fault"] != "outage")], []
     for check, name in CHECK.items():
@@ -455,10 +465,10 @@ def faults(folder, run):
     for goal, g in judged.groupby("goal", sort=False):
         at = g.set_index("policy")
         rows.append((tex(goal), *(f"{int(at.loc[p, 'hits'])}/{int(at.loc[p, 'of'])}, {RESULT[at.loc[p, 'result']]}" if p in at.index else "không xét" for p in kinds)))
-    b.table("tieu-chi", f"Các tiêu chí có đạt hoặc không đạt, năm {run.year}", "Y " + "l " * len(kinds), "Tiêu chí & " + " & ".join(kinds), rows)
+    b.table("tieu-chi", f"Các tiêu chí có đạt hoặc không đạt, năm {run.year}", "Y " + "p{1.9cm} " * len(kinds), "Tiêu chí & " + " & ".join(kinds), rows)
     n |= {"tieu-chi": f"{int(last['hits'])}/{int(last['of'])}", "tieu-chi/ket-luan": RESULT[last["result"]], "bao-nham": len(b.csv("false_stops.csv")), "lan-dua": int(main.xs(once, level="policy")["injected"].sum())}
     cases = b.csv("cases.csv")
-    missed = cases[(cases["policy"] == others[-1]) & (cases["fault"] == "one zero too many") & cases["blocked"].ne(True) & cases["not_injected"].isna()].drop_duplicates("fault_day")
+    missed = cases[(cases["policy"] == led[-1]) & (cases["fault"] == "one zero too many") & cases["blocked"].ne(True) & cases["not_injected"].isna()].drop_duplicates("fault_day")
     n["lot"] = len(missed)
     n["lot/ngay"] = ", ".join(pd.to_datetime(missed["fault_day"]).dt.strftime("%d/%m/%Y")) or "không có"
     n["lot/so"] = ", ".join(f"{x:.0f}" for x in missed["real_demand_of_missed"]) or "không có"
@@ -475,11 +485,11 @@ def faults(folder, run):
     work = {p: main.xs(p, level="policy")["manual_actions"].sum() for p in kinds}
     drift = [a.loc[a["check"] == c, "total_deviation"].sum() for c in CHECK]
     n |= {f"cau/{name}": "" for name, true in {
-        "ngat": all(at("outage", p, "recovered") <= at("outage", once, "recovered") and lost("outage", p) >= lost("outage", once) for p in others),
-        "thao-tac": all(work[p] > work[once] for p in others),
-        "go-thua": all(lost(typo, p) > lost(typo, once) and at(typo, p, "total_deviation") < at(typo, once, "total_deviation") for p in others),
-        "chan-du": all(at(f, p, "blocked") == at(f, p, "injected") for f in data if f != typo for p in others),
-        "it-hon": all(lost(f, p) < lost(f, once) for f in data if f != typo for p in others),
+        "ngat": all(at("outage", p, "recovered") <= at("outage", once, "recovered") and lost("outage", p) >= lost("outage", once) for p in led),
+        "thao-tac": all(work[p] > work[once] for p in led),
+        "go-thua": all(lost(typo, p) > lost(typo, once) and at(typo, p, "total_deviation") < at(typo, once, "total_deviation") for p in led),
+        "chan-du": all(at(f, p, "blocked") == at(f, p, "injected") for f in data if f != typo for p in led),
+        "it-hon": all(lost(f, p) < lost(f, once) for f in data if f != typo for p in led),
         "nhip": drift[0] < drift[1] < drift[2],
         "kip": n["ngat/kip"] == 0 and all(at("outage", p, "recovered") == at("outage", p, "injected") for p in kinds),
         "khong-bao-nham": n["bao-nham"] == 0}.items() if true}
@@ -488,7 +498,83 @@ def faults(folder, run):
     return b
 
 
-# --- 4. charts -----------------------------------------------------------------------------------------------------------
+def other_days(folders, run):
+    """The same faults on other days of the month: a table of its own, one column per day. Nothing is added up over days."""
+    found = {}
+    for folder in folders:
+        b = Source(folder, ("study.yaml", "summary.csv", "verdicts.csv", "criteria.csv"), f"{run.prefix}-loi-ngay")
+        s, last = b.yaml("study.yaml"), b.csv("criteria.csv").iloc[-1]
+        need(last["goal"] == "Cả bảng" and last["result"] in ("passed", "failed"), f"{folder} is not marked complete: the last row of criteria.csv says {last['goal']!r}, {last['result']!r}")
+        need(str(s["day_of_the_month"]).startswith("secondary"), f"{folder} is not a fault study of another day: {s['day_of_the_month']}")
+        need(s["policy_study"]["content_sha256"] == content_hash(run.folder), f"{folder} was not made from {run.folder} as it is now")
+        day = int(s["fault_day_of_month"])
+        need(day not in found, f"two fault studies of day {day}")
+        found[day] = b
+    kinds, days = run.values["policies"], sorted(found)
+    led = [p for p, k in kinds.items() if k in ("scheduled", "pool")]  # S1 and S2 are not run on these days
+    cells = {}
+    for day, b in found.items():
+        blocked = b.csv("summary.csv").query("check == 'system'").set_index(["fault", "policy"])
+        verdict = b.csv("verdicts.csv").set_index(["fault", "policy"])["verdict"]
+        for f in FAULT:
+            for p in led:
+                need((f, p) in blocked.index and verdict.get((f, p)) in FAULT_VERDICTS, f"{b.folder}: no result of {p} for {f}")
+                r = blocked.loc[(f, p)]
+                cells[(f, p, day)] = verdict[(f, p)] + ("" if f == "outage" else f"; chặn {int(r['blocked'])}/{int(r['injected'])}")
+    out = Source(found[days[0]].folder, (), f"{run.prefix}-loi-ngay")
+    out.inputs = {f"{b.shown}/{n}": h for _, b in sorted(found.items()) for n, h in b.inputs.items()}
+    out.table("bang", f"Kết luận khi đưa lỗi vào ngày khác trong tháng, năm {run.year}, so với cách kiểm tra hằng tuần", "Y l " + "p{3.3cm} " * len(days), "Lỗi & Cách & " + " & ".join(f"Ngày {d}" for d in days),
+              [(name if i == 0 else "", p, *(cells[(f, p, d)] for d in days)) for f, name in FAULT.items() for i, p in enumerate(led)], ". Phép thử phụ, mỗi ngày đọc riêng")
+    return out
+
+
+# --- 4. the table of the engineers -----------------------------------------------------------------------------------------
+def engineers(folder, run, fault_run):
+    """tools/engineer_table.py made the conclusions; here they are only set in LaTeX."""
+    b = Source(folder, ENGINEER_FILES, f"{run.prefix}-ky-su")
+    aspects, trace, said = b.csv("aspects.csv"), b.csv("traceability.csv"), b.csv("sentences.csv")
+    for t in (aspects, trace, said):
+        need(len(t) and t["status"].eq(FINAL).all(), f"{folder} is a trial, not a result")
+    origin = (folder / "aspects.md").read_text(encoding="utf-8")
+    for of in (run, fault_run):
+        need((of.folder / "seal.json").is_file() and sha256(of.folder / "seal.json") in origin, f"{folder} was not made from {of.folder} as it is now")
+    kinds = run.values["policies"]
+    once, others = next(p for p, k in kinds.items() if k == "once"), [p for p, k in kinds.items() if k != "once"]
+    led = [p for p, k in kinds.items() if k in ("scheduled", "pool")]
+    aspects["row"], aspects["fault"] = aspects["row"].astype(str), aspects["fault"].fillna("")
+    keys = list(dict.fromkeys(zip(aspects["row"], aspects["fault"])))
+    at = aspects.set_index(["row", "fault", "policy"])
+    need(at.index.is_unique and set(at.index) == {(*k, p) for k in keys for p in others}, f"{folder}: aspects.csv lacks a policy or has a row twice")
+
+    def shown(v):
+        return f"{v:.0f}" if float(v).is_integer() else f"{v:.3f}" if abs(v) < 10 else f"{v:.1f}"
+
+    def aspect(k):
+        return tex(at.loc[(*k, led[0]), "aspect"] + (f": {k[1]}" if k[1] else ""))
+
+    def judged(r):
+        away = "" if pd.isna(r["against"]) or r["against"] == once else f" (so với {tex(str(r['against']))})"
+        amount = "" if pd.isna(r["gain"]) else f" ${r['gain']:.3f}$" + ("" if pd.isna(r["gain_low"]) else f" $[{r['gain_low']:.3f};\\,{r['gain_high']:.3f}]$")
+        return f"\\textbf{{{tex(r['conclusion'])}}}{away}{amount}"
+
+    rows = []
+    for k in keys:
+        first = at.loc[(*k, led[0])]
+        cells = ["; ".join(f"{tex(name)} {shown(v)}" for name, v in json.loads(first[p]).items()) or "không có số" for p in (once, *led)]
+        rows.append((aspect(k), *cells, *(judged(at.loc[(*k, p)]) for p in led)))
+    b.table("bang", f"MLOps so với cách làm đơn giản theo từng khía cạnh, năm {run.year}", "p{2.1cm}p{2.2cm}p{2.2cm}p{2.2cm}p{2.3cm}p{2.3cm}", "Khía cạnh & " + " & ".join((once, *led)) + " & " + " & ".join(f"{p} so với {once}" for p in led), rows,
+            ". Số dương: tốt hơn bên được so. Trong ngoặc vuông: khoảng tin cậy 95\\%. Khoảng dự báo tính bằng điểm phần trăm gần mức 80\\% hơn, thời gian máy bằng giây", long=True)
+    b.table("dieu-kien", "Kết luận của từng khía cạnh đúng trong điều kiện nào và do phần nào tạo ra", "p{4.0cm}p{5.6cm}p{5.0cm}", "Khía cạnh & Điều kiện & Phần tạo ra",
+            [tuple(tex(x) for x in r) for r in aspects.drop_duplicates("row")[["aspect", "condition", "part"]].itertuples(index=False)], long=True)
+    b.table("tung-bac", f"Kết luận khi thêm từng phần của MLOps, năm {run.year}", "p{4.3cm}" + "p{2.35cm}" * len(others), "Khía cạnh & " + " & ".join(others),
+            [(aspect(k), *(tex(at.loc[(*k, p), "conclusion"]) for p in others)) for k in keys], f". {'; '.join(f'{p}: {KIND[k]}' for p, k in kinds.items())}. Dấu {NO_PART}: không có phần này", long=True)
+    b.table("truy-vet", "Khả năng truy vết và quay lại của từng cách vận hành", "p{5.2cm} l l p{6.4cm}", "Câu hỏi & Cách & Trả lời & Ghi chú",
+            [(tex(r.question), r.policy, f"\\textbf{{{tex(r.answer)}}}", "" if pd.isna(r.note) else tex(r.note)) for r in trace.itertuples()], long=True)
+    b.numbers |= {f"cau/{r.policy}": tex(r.sentence) for r in said.itertuples()}
+    return b
+
+
+# --- 5. charts -----------------------------------------------------------------------------------------------------------
 def plot():
     import matplotlib
     matplotlib.use("Agg")
@@ -543,7 +629,7 @@ def year_chart(b, path):
     axes[1].axhline(80, color=INK, linewidth=1.2, dashes=(5, 3), zorder=1)
     ticks = pd.date_range(f"{b.year}-01-01", f"{b.year}-12-31", freq="MS")
     axes[1].set_xticks(ticks, [f"{x.month}/{b.year}" if x.month == 1 else str(x.month) for x in ticks])
-    figure.legend(*axes[0].get_legend_handles_labels(), loc="outside lower center", ncols=3, frameon=False, fontsize=8.5, labelcolor=INK)
+    figure.legend(*axes[0].get_legend_handles_labels(), loc="outside lower center", ncols=min(len(seen), 2), frameon=False, fontsize=8.5, labelcolor=INK)
     figure.savefig(path, metadata={"CreationDate": None, "Subject": f"{b.shown} {b.seal}"})
     plt.close(figure)
 
@@ -553,17 +639,27 @@ def main():
     ap.add_argument("--thesis-study", type=Path, default=ROOT / "reports/thesis_study")
     ap.add_argument("--policy-study", required=True, type=Path)
     ap.add_argument("--fault-study", type=Path)
+    ap.add_argument("--engineer-table", type=Path)
+    ap.add_argument("--other-day", type=Path, action="append", default=[])
     ap.add_argument("--out", required=True, type=Path)
     args = ap.parse_args()
+    if (args.engineer_table or args.other_day) and not args.fault_study:
+        ap.error("--engineer-table and --other-day need --fault-study")
     try:
         choices = study(args.thesis_study.resolve())
         run = policies(args.policy_study.resolve(), choices.chosen)
-        sources = [choices, run, *([faults(args.fault_study.resolve(), run)] if args.fault_study else [])]
+        sources = [choices, run]
+        if args.fault_study:
+            sources.append(faults(args.fault_study.resolve(), run))
+        if args.engineer_table:
+            sources.append(engineers(args.engineer_table.resolve(), run, sources[-1]))
+        if args.other_day:
+            sources.append(other_days([p.resolve() for p in args.other_day], run))
     except (Refused, OSError, KeyError, IndexError, TypeError, ValueError) as exc:
         print(f"refused: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
     args.out.mkdir(parents=True, exist_ok=True)
-    for old in args.out.glob(f"{run.prefix}-loi-*"):
+    for old in (*args.out.glob(f"{run.prefix}-loi-*"), *args.out.glob(f"{run.prefix}-ky-su-*")):
         old.unlink()
     for b in sources:
         b.macros()
