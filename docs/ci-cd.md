@@ -132,15 +132,8 @@ Private repositories pay for runner minutes beyond the plan's allowance, and eac
 - **Main:** the application is built once, by the publish job. Each build is kept as an artifact for one day until both CPU types of that image have passed; only then does its release job push them, so a failed build leaves nothing of that image in GHCR. To repeat a release more than a day later, re-run all jobs, not only the failed one. The artifacts count towards the storage of the plan; their size is not measured yet. This repeats the pull request build on purpose: the merged commit is a different one, and a pull request may not publish.
 - **To spend less:** build only amd64 on pull requests. An arm64-only failure would then appear on `main`, where it stops publishing but no longer blocks the merge.
 
-## Remaining steps for AWS
+## AWS
 
-None of these exist yet. The Terraform and Compose files for the replay demo are in pull request 12.
+Nothing deploys to AWS yet. The configuration for the replay demo on Amazon ECS is in [infra/ecs](../infra/ecs/README.md); the stages, conditions and open decisions are in [ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md) (both Vietnamese). The first deployment is made by hand: it copies the digest that `ci.yml` released to ECR and compares it. A deployment workflow follows only after that deployment works.
 
-1. **Update pull request 12 to this flow.** Its guide starts the `docker` workflow by hand to publish; that is no longer needed, since each commit on `main` publishes after its checks. If several merges land while a run is in progress, GitHub keeps only the newest waiting run: re-run the cancelled run of the wanted commit if it was skipped. Its guide also builds Grafana on the server and uses one ECR repository; the published Grafana image can replace that, with a second repository.
-2. **ECR:** two repositories with immutable tags, copied from GHCR **by digest** with `docker buildx imagetools create`, then compare the digests.
-3. **OIDC role:** trust limited to this repository and one GitHub environment; permission limited to pushing to the two ECR repositories and starting the deployment on one instance.
-4. **GitHub environment** with a required reviewer, if the plan supports it on private repositories.
-5. **Deployment workflow,** started by hand with a commit: read `release.env`, copy to ECR, then on the server through SSM: pause the schedule, back up, pull, start, check health, resume; restore the earlier digests on failure.
-6. **Server secrets** in SSM Parameter Store or Secrets Manager. None in GitHub, none in the repository.
-7. **More Terraform checks in CI:** the `infra` test group evaluates the ECS task and IAM modules without a provider. `validate` of the whole configuration is still done by hand, because it downloads the AWS provider (178 MB) in every run; remote state before more than one person applies.
-8. **Rehearse** on public Zenodo data. Hospital data must not go to this environment.
+Not covered: `terraform validate` in CI, because it downloads the AWS provider (178 MB) in every run, and remote Terraform state, needed before more than one person applies. Hospital data must not go to this environment.
