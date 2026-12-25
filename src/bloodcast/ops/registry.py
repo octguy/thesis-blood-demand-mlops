@@ -137,7 +137,7 @@ class Registry:
         tags: dict,
         metrics: dict[str, float] | None = None,
         evidence=None,
-        dataset_input: bool = False,
+        datasets=(),
     ) -> str:
         """Train model trên `train` (đã bỏ dòng thiếu y), log lên MLflow, đăng ký phiên bản mới."""
         if not FeatureModel.__module__.startswith("bloodcast."):
@@ -195,10 +195,8 @@ class Registry:
             )
             if metrics:
                 mlflow.log_metrics(metrics, model_id=info.model_id)
-            if dataset_input:  # Zenodo only: the dataset record names that source
-                from ..tracking import log_dataset
-
-                log_dataset(train, name="training data", context="training")
+            if datasets:  # Zenodo only: the dataset record names that source
+                self.client.log_inputs(run.info.run_id, list(datasets))
             if evidence:
                 publish(self.client, run.info.run_id, {
                     **evidence, "training.csv": csv_bytes(train.rename_axis("date"), index=True),
@@ -217,19 +215,8 @@ class Registry:
                     "Operational versions use champion and challenger aliases."
                 ),
             )
-        self.client.set_model_version_tag(self.name, version, "as_of", str(as_of))
-        self.client.set_model_version_tag(self.name, version, "model_kind", model_kind)
-        self.client.update_model_version(
-            self.name, version,
-            description=f"Training run {run.info.run_id}. Reason: {tags.get('reason', 'train')}.",
-        )
-        self.client.set_model_version_tag(
-            self.name, version, "selected_columns", cols_tag
-        )
-
-        if "data_dvc_md5" in tags:
-            self.client.set_model_version_tag(self.name, version, "data_dvc_md5", tags["data_dvc_md5"])
-
+        # What it was trained on is in the parameters of its run. For public data, ops/records.py says more after the night.
+        self.client.update_model_version(self.name, version, description=f"Reason: {tags.get('reason', 'train')}.")
         self.fit_seconds[version] = seconds
         self.run_metadata[version] = {
             "experiment_id": run.info.experiment_id,

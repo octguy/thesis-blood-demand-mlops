@@ -977,7 +977,7 @@ def test_private_bundles_are_skipped_when_only_evaluations_are_outside(book_ops_
         ctx.store.close()
 
 
-@pytest.mark.parametrize("fixture, sources", [("book_ops_config", 0), ("ops_config", 1)])
+@pytest.mark.parametrize("fixture, sources", [("book_ops_config", 0), ("ops_config", 2)])  # the days it learned from, and those it was tried on
 def test_only_zenodo_training_names_the_zenodo_dataset(request, fixture, sources):
     ctx = load_context(request.getfixturevalue(fixture)[0])
     try:
@@ -1003,8 +1003,8 @@ def test_every_registered_version_records_its_source_and_code(ops_config):
         bootstrap(ctx, "2019-01-01")
         run_id = ctx.registry.client.get_model_version("t_forecast", "1").run_id
         params = ctx.registry.client.get_run(run_id).data.params
-        assert len(params["source_sha256"]) == len(params["code_sha256"]) == 64
-        assert params["git_commit"]
+        assert len(params["data_sha256"]) == len(params["code_sha256"]) == 64
+        assert params["git_head"] and not {"source_sha256", "git_commit"} & set(params)  # each said once
         # Evaluations are recorded whether or not tracing is switched on.
         assert ctx.registry.client.get_experiment_by_name("ops-test-evaluations") is not None
     finally:

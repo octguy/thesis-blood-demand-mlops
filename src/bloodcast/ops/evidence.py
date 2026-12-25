@@ -1,6 +1,7 @@
 """Evidence from the actual training and gate evaluations."""
 
 import json
+from contextlib import suppress
 from io import BytesIO
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -19,7 +20,8 @@ from ..artifacts import (
 )
 from ..pipeline import _file_sha256, _git_commit
 from .. import development, privacy
-from ..tracking import environment_snapshot, log_dataset, trace_work
+from ..tracking import algorithm, environment_snapshot, model_tags, trace_work
+from . import records
 
 
 def public(ctx):
@@ -28,11 +30,12 @@ def public(ctx):
     )
 
 
-def training_experiment(name, private):
+def training_experiment(name, private, evaluations=None):
     """Select the training experiment. Private artifacts may only be written to PRIVATE_REPORTS.
 
     Return False when an existing private experiment (training or evaluations) stores artifacts elsewhere: its
-    runs still record parameters and scores, but no bundle containing daily values.
+    runs still record parameters and scores, but no bundle containing daily values. `evaluations`: the name of that
+    experiment, if the configuration gives one.
     """
     client = mlflow.MlflowClient()
     if private and client.get_experiment_by_name(name) is None:
@@ -42,7 +45,7 @@ def training_experiment(name, private):
     if not private:
         return True
     # A missing evaluations experiment is created next to this one, see auxiliary_experiment.
-    evaluations = client.get_experiment_by_name(f"{name}-evaluations")
+    evaluations = client.get_experiment_by_name(evaluations or f"{name}-evaluations")
     return all(_stored_privately(e.artifact_location) for e in (experiment, evaluations) if e is not None)
 
 
@@ -78,11 +81,15 @@ def auxiliary_experiment(ctx, suffix):
     client = ctx.registry.client
     tags = {RETENTION_TAG: trace_policy(ctx.ops)[1]} if suffix == "inference" else None
     base = ctx.ops["experiment"]
-    name = f"{base}-{suffix}"
+    name = records.experiment_name(ctx.ops, suffix)
+    page = records.page(ctx.ops, suffix) if suffix in records.SUFFIXES and public(ctx) else None
     experiment = client.get_experiment_by_name(name)
     if experiment is not None:
         if tags:
             _tag_retention(client, experiment, tags[RETENTION_TAG])
+        if page:
+            with suppress(mlflow.exceptions.MlflowException):  # an evaluation is part of a night, and its page is not
+                records.complete(client, experiment, page)
         return experiment.experiment_id
     parent = client.get_experiment_by_name(base)
     uri = parent.artifact_location
@@ -90,7 +97,7 @@ def auxiliary_experiment(ctx, suffix):
     try:
         return client.create_experiment(
             name, artifact_location=location,
-            tags=tags,
+            tags=tags or page,
         )
     except mlflow.exceptions.MlflowException:
         experiment = client.get_experiment_by_name(name)
@@ -103,21 +110,25 @@ def auxiliary_experiment(ctx, suffix):
 
 def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None, *, phase="quality_gate", champion=None):
     """Record every rolling evaluation as its own MLflow run, including candidates that fail."""
-    stream = BytesIO()
+    stream, spec = BytesIO(), model_cfg or ctx.ops["model"]
+    begins, ends = pd.Timestamp(start), pd.Timestamp(end) if end is not None else hist.index[-1]
+    about = {}
+    if public(ctx):  # hospital runs carry none of this
+        about = {"stage": "validation", "data_version": records.short(records.data_version(ctx)), **model_tags(algorithm(spec.get("kind"), spec.get("name")))}
     with (
         mlflow.start_run(
             experiment_id=auxiliary_experiment(ctx, "evaluations"), run_name=phase,
-            nested=mlflow.active_run() is not None, tags={"phase": phase, **development.tags()},
+            nested=mlflow.active_run() is not None, tags={"phase": phase, **about, **development.tags()},
         ) as run,
         FoldArchive(stream) as capture,
     ):
         attempt_id = run.info.run_id
         if public(ctx):  # hospital runs carry no dataset input
-            log_dataset(hist, name=f"{phase} inputs", context="evaluation")
+            ctx.registry.client.log_inputs(attempt_id, [records.dataset(ctx, ctx.data, records.data_version(ctx), "evaluation", begins, ends)])
         mlflow.log_params({
             "evaluation_start": str(pd.Timestamp(start).date()),
             "refit_days": refit_days,
-            "model_spec": json_bytes(model_cfg or ctx.ops["model"]).decode(),
+            "model_spec": json_bytes(spec).decode(),
             "registered_model": ctx.registry.name,
             **({"champion_version": champion} if champion else {}),
             **(getattr(ctx, "identity", None) or {}),
@@ -127,7 +138,6 @@ def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None, *
         mlflow.log_metrics({"pinball": ctx.scorer.period(preds[ctx.quantiles]), "days": len(preds)})
     if not ctx.save_bundles:
         return preds, {}
-    spec = model_cfg or ctx.ops["model"]
     return preds, {
         "evaluation-attempt.json": json_bytes({"run_id": attempt_id, "phase": phase}),
         **({"gate-id.json": json_bytes(attempt_id)} if phase == "quality_gate" else {}),

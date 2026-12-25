@@ -319,7 +319,7 @@ def test_snapshot_replay_bundle_keeps_only_known_observations(dual_env, monkeypa
     assert state["outcomes_pending"] == []
     run = mlflow.get_run(state["runs"]["1"]["run_id"]).data
     assert run.tags["outcome_as_of"] == "2019-01-02"
-    assert run.metrics["replay_champion_days"] == 1
+    assert run.metrics["live_days"] == 1
 
     bundle = client.get("/replay/bundle", params={"env": "prod"}).json()
     assert len(bundle["forecasts"]) >= 3
@@ -1422,7 +1422,7 @@ def test_p1_init_preserves_writer_at_publication(dual_env, tmp_path, monkeypatch
                 comparison = json.loads(json.loads(view["mlflow.sharedViewState.bloodcast"])["state"])
                 assert "tags.`model_version`" in comparison["selectedColumns"]
                 assert comparison["columnWidths"]["metrics.`shadow_champion_pinball`"] > 100
-                assert run.metrics["replay_champion_days"] == len(days)
+                assert run.metrics["live_days"] == len(days)
                 assert run.tags["replay_champion_end"] == days[-1]["date"]
                 assert "shadow_pinball" not in run.metrics
         finally:

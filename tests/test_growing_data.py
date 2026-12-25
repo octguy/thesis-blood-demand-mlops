@@ -166,8 +166,8 @@ def test_a_late_day_is_used_next_and_scored_without_touching_what_was_decided(fe
     seed = feed.state()["runs"]["1"]["run_id"]
     metrics = mlflow.MlflowClient().get_run(seed).data.metrics
     reported = [r["abs_error"] for r in reported_days(Store(feed.db, readonly=True))]
-    assert len(reported) == metrics["replay_champion_mae_days"] == 9
-    assert metrics["replay_champion_mae"] == pytest.approx(sum(reported) / 9)
+    assert len(reported) == metrics["live_days"] == 9
+    assert metrics["live_mae"] == pytest.approx(sum(reported) / 9)
 
 
 # --- The release check ----------------------------------------------------------------------------------------------

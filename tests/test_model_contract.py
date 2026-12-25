@@ -315,8 +315,8 @@ def test_registry_enforces_narrow_column_contract_after_mlflow_reload(tmp_path, 
             tr, spec, "2024-05-20", {"reason": "contract_check"}
         )
         mv = reg.client.get_model_version("contract_model", ver)
-        assert mv.tags["model_kind"] == kind
-        assert mv.tags["selected_columns"] == ",".join(cols)
+        params = reg.client.get_run(mv.run_id).data.params
+        assert (params["model_kind"], params["selected_columns"]) == (kind, ",".join(cols))
 
         pred_mem = reg.predict(ver, te)
         assert pred_mem.shape == (len(te), 3)
