@@ -37,6 +37,13 @@ Khi chưa đủ 365 ngày, câu "có thể tham khảo" dựa trên kết quả 
 
 Câu kết luận nói về **dự báo nhu cầu**, không phải số túi cần đặt.
 
+**Cách đọc các trường hợp chưa nói rõ,** chốt khi làm trang (nhánh `forecast-page`, `b7c01b5`):
+
+- 28 và 365 ngày là những ngày gần nhất **có số thật**, nên có thể trải dài hơn chừng đó ngày trên lịch. Chưa đủ 28 ngày thì trang ghi số ngày thật có; từ 7 ngày cao hơn trở lên vẫn cảnh báo.
+- Một ngày chỉ được so với trung bình 7 ngày khi cả 7 ngày trước nó có số thật. Thiếu một ngày thì mất tối đa 8 ngày so sánh.
+- Ngày vận hành đầu tiên chưa có số thật nào trong hệ thống, nên trang ghi "Chưa có kết luận".
+- Khi chạy theo lịch thật mà chưa có dự báo mới, trang giữ con số cũ, ghi rõ nó là của ngày nào, và ghi "Chưa có kết luận".
+
 ### Hai phép so trên 2017 và 2018
 
 **Trang không dùng số liệu 2017–2018.** Mỗi ngày, trang chỉ đếm trên những ngày vừa qua. Hai năm đó chỉ dùng một lần, trước khi vận hành, để chọn đếm trên bao nhiêu ngày thay vì tự đặt ra một con số.
