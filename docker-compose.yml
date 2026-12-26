@@ -3,8 +3,8 @@
 # tự kiểm tra). Tệp này không cần lớp phủ docker-compose.demo.yml để chạy.
 #
 # Triển khai bằng tay (tên project do Compose lấy từ tên thư mục, hoặc đặt bằng --project-name):
-#   cp .env.example .env              # đặt GRAFANA_ADMIN_PASSWORD
-#   docker compose up -d --build
+#   docker compose up -d --build                      # không cần mật khẩu nào
+#   docker compose --profile grafana up -d --build    # thêm Grafana: đặt GRAFANA_ADMIN_PASSWORD trong .env trước
 # Dữ liệu: chỉ nguồn công khai Zenodo (tải trước vào data/external/zenodo_procurement/, xem ./demo up). Mặc định
 # OPS_CONFIG là năm Dev 2018; muốn chạy năm khác phải đặt OPS_CONFIG tường minh.
 #
@@ -15,7 +15,7 @@
 #
 # Giao diện:  Dashboard http://127.0.0.1:8501 · MLflow http://127.0.0.1:5000 · Prefect http://127.0.0.1:4200
 #             MLflow bàn làm việc http://127.0.0.1:5001 (Production dùng MLflow riêng ở :5000; cả hai không đăng nhập)
-#             API http://127.0.0.1:8000/docs · Grafana http://127.0.0.1:3300 · Prometheus http://127.0.0.1:9090
+#             API http://127.0.0.1:8000/docs · Vận hành http://127.0.0.1:8000/operations · Prometheus http://127.0.0.1:9090
 #             (đổi cổng bằng các biến *_PORT; các liên kết trên dashboard theo đúng các cổng đó)
 # Image bên thứ ba (Prometheus, Grafana) ghim theo digest để chạy lại ra đúng phiên bản đã thử.
 
@@ -154,7 +154,9 @@ services:
       # Địa chỉ mà trình duyệt mở được, dùng cho các liên kết trên dashboard. Liên kết Prefect (thao tác vận hành) mặc định tắt
       # vì bản triển khai gốc có thể công khai; lớp phủ demo bật nó.
       BLOODCAST_PREFECT_URL: ${BLOODCAST_PREFECT_URL:-}
-      BLOODCAST_GRAFANA_URL: ${BLOODCAST_GRAFANA_URL:-http://127.0.0.1:${GRAFANA_PORT:-3300}}
+      BLOODCAST_GRAFANA_URL: ${BLOODCAST_GRAFANA_URL:-}   # trống: không có liên kết (Grafana là tùy chọn)
+      BLOODCAST_OPERATIONS_URL: ${BLOODCAST_OPERATIONS_URL:-http://127.0.0.1:${API_PORT:-8000}}
+      BLOODCAST_PROMETHEUS_URL: ${BLOODCAST_PROMETHEUS_URL:-http://127.0.0.1:${PROMETHEUS_PORT:-9090}}
       BLOODCAST_MLFLOW_URL: ${BLOODCAST_MLFLOW_URL:-http://127.0.0.1:${MLFLOW_PORT:-5000}}
     ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
     volumes:
@@ -180,7 +182,9 @@ services:
       BLOODCAST_API_URL: http://api:8000
       # Địa chỉ mà trình duyệt mở được (theo các cổng *_PORT), dùng cho các liên kết trên dashboard.
       BLOODCAST_PREFECT_URL: ${BLOODCAST_PREFECT_URL:-}
-      BLOODCAST_GRAFANA_URL: ${BLOODCAST_GRAFANA_URL:-http://127.0.0.1:${GRAFANA_PORT:-3300}}
+      BLOODCAST_GRAFANA_URL: ${BLOODCAST_GRAFANA_URL:-}   # trống: không có liên kết (Grafana là tùy chọn)
+      BLOODCAST_OPERATIONS_URL: ${BLOODCAST_OPERATIONS_URL:-http://127.0.0.1:${API_PORT:-8000}}
+      BLOODCAST_PROMETHEUS_URL: ${BLOODCAST_PROMETHEUS_URL:-http://127.0.0.1:${PROMETHEUS_PORT:-9090}}
       BLOODCAST_MLFLOW_URL: ${BLOODCAST_MLFLOW_URL:-http://127.0.0.1:${MLFLOW_PORT:-5000}}
     ports: ["127.0.0.1:${DASHBOARD_PORT:-8501}:8501"]
     depends_on:
@@ -200,16 +204,17 @@ services:
     depends_on: [api]
     networks: [front]
 
-  # Grafana: giám sát vận hành. Image dựng từ docker/grafana (Grafana ghim digest + plugin SQLite đã kiểm tra SHA-256), đọc kho
+  # Grafana, tùy chọn (--profile grafana): trang /operations của API đã hiện cùng dữ liệu vận hành. Image dựng từ docker/grafana (Grafana ghim digest + plugin SQLite đã kiểm tra SHA-256), đọc kho
   # vận hành ở chế độ chỉ đọc. Ai mở được Grafana đều truy vấn được toàn bộ kho vận hành: giữ ở 127.0.0.1 hoặc sau đăng nhập.
   grafana:
+    profiles: ["grafana"]
     logging: *logging
     build:
       context: docker/grafana
     image: ${BLOODCAST_GRAFANA_IMAGE:-bloodcast-grafana:local}
     restart: unless-stopped
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Đặt GRAFANA_ADMIN_PASSWORD trong file .env (xem .env.example)}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}   # trống: Grafana từ chối khởi động (entrypoint.sh)
       GF_AUTH_ANONYMOUS_ENABLED: "true"          # xem không cần đăng nhập (chỉ mở trên 127.0.0.1)
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_ANALYTICS_REPORTING_ENABLED: "false"

@@ -31,6 +31,7 @@ from prometheus_client import (
 )
 from prometheus_client.core import GaugeMetricFamily
 
+from . import operations_page
 from .ops.store import SNAPSHOT_DAYS, Store, export_zip, reported_days, target_coverage
 
 app = FastAPI(
@@ -190,6 +191,9 @@ def _query(sql: str, params: tuple = (), env: str = "prod") -> list[dict]:
         return s.query(sql, params)
     finally:
         s.conn.close()
+
+
+app.include_router(operations_page.router(_query))
 
 
 def _read_state(env: str = "prod") -> dict:

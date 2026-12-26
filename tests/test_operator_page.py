@@ -577,7 +577,8 @@ def test_dashboard_defaults_and_english_text():
 def test_the_image_pins_the_plugin_by_checksum_and_downloads_nothing_at_start():
     docker = (GRAFANA / "Dockerfile").read_text()
     assert "PLUGIN_VERSION=4.1.3" in docker and re.search(r"PLUGIN_SHA256=[0-9a-f]{64}", docker)
-    assert 'sha256sum -c' in docker and "grafana/grafana:11.3.1@sha256:" in docker
+    assert 'sha256sum -c' in docker and re.search(r"^FROM grafana/grafana:12\.4\.\d+@sha256:[0-9a-f]{64}$", docker, re.M)
+    assert "GF_PLUGINS_PREINSTALL_DISABLED=true" in docker  # Grafana downloads its default apps otherwise
     assert "GF_INSTALL_PLUGINS" not in docker and "grafana-cli" not in docker
 
 
@@ -719,6 +720,23 @@ def test_grafana_link_appears_only_when_configured_and_carries_environment_and_d
         assert query["var-env"] == [f"bloodcast-{env}"]
         assert query["to"] == [str(int(pd.Timestamp("2019-03-02 23:59:59.999", tz="UTC").timestamp() * 1000))]
         assert int(query["from"][0]) < int(query["to"][0])
+
+
+def test_operations_link_appears_only_when_configured_and_carries_environment_and_days(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    def page():
+        from bloodcast import replay_player
+        replay_player._about_the_sandbox("dev", {"ops_start": "2018-01-01"}, "2018-03-02")
+
+    def links():
+        return [m.value for m in AppTest.from_function(page).run(timeout=60).markdown if "Vận hành" in m.value]
+
+    monkeypatch.delenv("BLOODCAST_GRAFANA_URL", raising=False)
+    monkeypatch.delenv("BLOODCAST_OPERATIONS_URL", raising=False)
+    assert not links()
+    monkeypatch.setenv("BLOODCAST_OPERATIONS_URL", "https://api.example/")
+    assert links() == ["[Vận hành](https://api.example/operations?env=dev&end=2018-03-02&start=2018-01-01)"]
 
 
 def test_grafana_link_range_starts_with_the_data_and_ends_with_the_viewed_day():

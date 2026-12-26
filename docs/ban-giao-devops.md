@@ -128,7 +128,7 @@ flowchart TB
 | `api` | `bloodcast` | `8000:8000` | `front`, `bench` | `ops-data:/ops:ro`, `./configs:/app/configs:ro` | FastAPI + Uvicorn chỉ đọc (không chạy model, không thấy `mlflow` Prod). Cung cấp REST API, `/metrics`, `/export.zip`. Có healthcheck `/health`. |
 | `dashboard` | `bloodcast` | `8501:8501` | `front` | — | Streamlit 1.68.0 chỉ đọc, gọi `http://api:8000`. Tự poll `/snapshot` mỗi `DASHBOARD_REFRESH` (`10s`). |
 | `prometheus` | `prom/prometheus:v2.55.1@sha256:2659f4c2...` | `9090:9090` | `front` | `prometheus-data:/prometheus`, `prometheus.yml`, `alerts.yml` (`:ro`) | Scrape `api:8000/metrics` mỗi 15s, giữ dữ liệu 15 ngày (`--storage.tsdb.retention.time=15d`). |
-| `grafana` | `bloodcast-grafana` (`docker/grafana/Dockerfile`) | `3300:3000` | `front` | `grafana-data:/var/lib/grafana`, `ops-data:/ops:ro`, provisioning & dashboards (`:ro`) | Grafana 11.3.1 (ghim digest) + plugin `frser-sqlite-datasource` 4.1.3 tích hợp sẵn. Đọc Prometheus và đọc trực tiếp SQLite `mode=ro`. |
+| `grafana` | `bloodcast-grafana` (`docker/grafana/Dockerfile`) | `3300:3000` | `front` | `grafana-data:/var/lib/grafana`, `ops-data:/ops:ro`, provisioning & dashboards (`:ro`) | Grafana 12.4.18 (ghim digest) + plugin `frser-sqlite-datasource` 4.1.3 tích hợp sẵn. Đọc Prometheus và đọc trực tiếp SQLite `mode=ro`. |
 | `maintenance` | `bloodcast` | — | `prod`, `bench`, `front` | `ops-data`, `mlflow-data`, `mlflow-dev-data`, `prefect-data` (RW) | Thuộc `profiles: ["maintenance"]`, không chạy cùng `up`. Dùng cho `store backup/verify/restore` và `tools/check_demo.py`. |
 
 ### 2.3. Phân biệt Sản phẩm lõi vs. Lớp phủ Demo
@@ -138,6 +138,8 @@ flowchart TB
   - Bật biến `BLOODCAST_DEMO_OVERLAY=1`, `BLOODCAST_DEMO_CONTROLS=1`, `BLOODCAST_PRESENTER_KEY`, `BLOODCAST_DEV_DASHBOARD=1`, và mount nguồn dữ liệu `bloodcast-dev.yml` cho Grafana.
   - Script `./demo` quản lý 2 project Compose tách biệt trên cùng máy: `bloodcast-demo` (cổng gốc hoặc `+10000`) và `bloodcast-staging` (cổng `+20000` hoặc `+30000`, chạy `configs/public/ops_zenodo_rehearsal2018.yaml`).
 - **Yêu cầu cho DevOps:** Môi trường Production thực tế **CHỈ** triển khai từ `docker-compose.yml` (hoặc manifest tương đương) với `OPS_MODE=live`, tuyệt đối **không** gắn `docker-compose.demo.yml` hay `compose.presenter.yml`.
+- **Ngoại lệ, dữ liệu Zenodo:** không dùng `OPS_MODE=live` với các cấu hình `ops_zenodo_*`. Dữ liệu hết ngày 31/12/2019 nên bản live chạy bù cả năm rồi lỗi từ đêm 02/01/2020. Bản demo trên AWS cũng chạy `replay`.
+- **Hướng AWS: Amazon ECS, chưa triển khai.** Kế hoạch và các quyết định còn mở: [ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md). Mã ECS ở [infra/ecs](../infra/ecs/README.md).
 
 ---
 
@@ -150,7 +152,7 @@ flowchart TB
    - **Không bao giờ sửa alias `champion`/`challenger` trực tiếp trên MLflow UI.** Vòng lặp đọc phiên bản từ SQLite và tự đồng bộ alias ngược lại MLflow (`publish_aliases`).
    - `scheduler` phải chạy **1 replica duy nhất** với `limit=1` trong `prefect.serve(...)` để mọi lệnh ghi (`nightly`, `rollback`, `pause`, `resume`, `challenger`) xếp hàng tuần tự, tránh xung đột lock SQLite.
    - `api`, `grafana`, `verifier` bắt buộc đọc `ops-data` ở chế độ `:ro` và mở SQLite bằng `mode=ro`. Kho SQLite sử dụng **rollback journal mặc định** (không chuyển sang chế độ WAL khi volume đang mount `:ro` cho container khác, vì SQLite WAL cần tạo file `-shm`).
-   - **Cảnh báo nếu đưa lên Kubernetes / Multi-node:** Không bao giờ đặt SQLite lên NFS / EFS / SMB (dễ hỏng DB do file locking). Nếu chạy K8s, các pod dùng chung `ops-data` (`bootstrap`, `scheduler`, `verifier`, `api`, `grafana`) phải chia sẻ block volume cùng node (hoặc lên kế hoạch phối hợp team backend nâng cấp Ops Store sang PostgreSQL).
+   - **Cảnh báo nếu đưa lên ECS / Kubernetes / Multi-node:** Không bao giờ đặt SQLite lên NFS / EFS / SMB (dễ hỏng DB do file locking). Nếu chạy K8s, các pod dùng chung `ops-data` (`bootstrap`, `scheduler`, `verifier`, `api`, `grafana`) phải chia sẻ block volume cùng node (hoặc lên kế hoạch phối hợp team backend nâng cấp Ops Store sang PostgreSQL).
 
 2. **Tách biệt tuyệt đối 2 MLflow & Nguyên tắc "Chuyển mã, không chuyển model" (Quyết định D20):**
    - `mlflow` (Prod) và `mlflow-dev` (Workbench) phải có backend DB, artifact storage và mạng hoàn toàn tách biệt.
@@ -192,11 +194,13 @@ flowchart TB
 | Thành phần | Đường dẫn | Chi tiết hiện tại |
 |---|---|---|
 | App Dockerfile | `docker/Dockerfile` | Multi-stage (`deps` → `runtime`), base `python:3.12-slim-bookworm@sha256:632b142d...`. Cài thêm `libgomp1` (LightGBM/XGBoost) và `git` (cho `verifier`). Chạy non-root `USER app` (uid 1000). Đóng gói wheel vào `/app/dist/bloodcast-*.whl`. |
-| Grafana Dockerfile | `docker/grafana/Dockerfile` | Multi-stage (`alpine:3.20@sha256:d9e853e8...` tải `frser-sqlite-datasource` v4.1.3 kiểm SHA-256 → `grafana/grafana:11.3.1@sha256:fa801ab6...`). Plugin để tại `/opt/grafana-plugins` (ngoài volume `/var/lib/grafana`). Chạy `USER 472`. |
+| Grafana Dockerfile | `docker/grafana/Dockerfile` | Multi-stage (`alpine:3.20@sha256:d9e853e8...` tải `frser-sqlite-datasource` v4.1.3 kiểm SHA-256 → `grafana/grafana:12.4.18@sha256:89a5cff8...`). Plugin để tại `/opt/grafana-plugins` (ngoài volume `/var/lib/grafana`). Chạy `USER 472`. |
 | Build Context Allowlist | `.dockerignore` | Dùng cơ chế allowlist (`*` trước, sau đó mở `!src/`, `!configs/`, chặn `configs/hospital*`, chặn toàn bộ `data/`, `.env*`, `*.db`, `mlruns/`, `*.ipynb`). |
 | Dependency Lock | `requirements.lock.txt`, `docker/requirements.services.txt`, `pyproject.toml` | Khóa toàn bộ package kèm SHA-256 cho `x86_64` & `aarch64`. `prefect==3.9.6`, `streamlit==1.68.0`. Cập nhật/kiểm tra hash bằng `tools/lock_hashes.py`. |
 
 ### 4.2. CI/CD hiện tại & Git Hooks
+> **Update 25/12/2026:** the two workflow entries below describe the setup of 23/12. For the current one, see [ci-cd.md](ci-cd.md).
+
 - **`.github/workflows/ci.yml`** (chạy trên `push`, `pull_request`, `workflow_dispatch`):
   1. `privacy`: chạy `python3 tools/check_privacy.py --tracked` (chặn commit `data/*`, `models/*`, `mlruns/*`, `*private_reports*`, `configs/hospital*`, `*.env`, `*.db`, `*.sqlite*`, `*.xlsx`, `*.heic`, ảnh ngoài thư mục báo cáo).
   2. `secrets`: chạy `zricethezav/gitleaks:v8.18.4` quét toàn bộ lịch sử commit (`fetch-depth: 0`).
@@ -206,7 +210,7 @@ flowchart TB
   - Build song song native không giả lập trên `ubuntu-24.04` (`amd64`) và `ubuntu-24.04-arm` (`arm64`), dùng GHA buildx cache.
   - Tự kiểm tra `/app/data/external` rỗng và không có file `hospital` trong `/app/configs`.
   - Quét lỗ hổng bằng `aquasecurity/trivy-action@v0.36.0` (`severity: CRITICAL,HIGH`, `ignore-unfixed: true`, fail build nếu có lỗ hổng có bản vá).
-  - Trên PR: chỉ build + scan. Trên `push` nhánh `main`: push tag `:<sha>-amd64`, `:<sha>-arm64`, sau đó job `manifest` gộp thành multi-arch manifest `ghcr.io/octguy/thesis-blood-demand-mlops:<sha>` và `:main`, xuất `digest` bất biến.
+  - Trên PR: chỉ build + scan. Trên `push` nhánh `main`: khi cả hai loại CPU đều đạt, job `release` push tag `:<sha>-amd64`, `:<sha>-arm64` rồi gộp thành multi-arch manifest `ghcr.io/octguy/thesis-blood-demand-mlops:<sha>` và `:main`, xuất `digest` bất biến.
   - **Thiếu sót hiện tại:** Chưa có job build/scan/push cho `docker/grafana/Dockerfile` và chưa có job CD triển khai sang Staging/Production.
 - **`.githooks/pre-commit`:** Chạy `tools/check_privacy.py --staged` (mỗi máy dev cần chạy `git config core.hooksPath .githooks`).
 
@@ -217,7 +221,7 @@ flowchart TB
 | **Bắt buộc / Secret** | `GRAFANA_ADMIN_PASSWORD` | *(bắt buộc, không có mặc định)* | Thiếu biến này `docker compose` sẽ báo lỗi ngay. Cần quản lý qua Secrets Manager. |
 | **Bắt buộc / Secret (tùy chọn R2/S3)** | `MLFLOW_ARTIFACTS_DEST`, `MLFLOW_S3_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION` | Local `/mlflow/artifacts`; S3 mẫu `s3://thesis-blood-demand-private/mlflow`, region `auto` | Bật khi đẩy artifact MLflow (dữ liệu công khai) lên Cloudflare R2 / MinIO. Cũng có thể cấu hình riêng `MLFLOW_DEV_ARTIFACTS_DEST` cho Workbench. |
 | **Vận hành Production** | `OPS_CONFIG` | `configs/public/ops_zenodo_dev2018.yaml` (nên đặt tường minh `ops_zenodo_prod2019.yaml` hoặc config live) | Đường dẫn file YAML cấu hình vòng lặp vận hành. |
-| | `OPS_MODE` | `replay` (Production thật đặt **`live`**) | `live`: chạy cron hằng đêm (`0 20 * * *`, có thể chỉnh `--cron`). `replay`: phát lại từng ngày theo `DEMO_SECONDS_PER_DAY`. |
+| | `OPS_MODE` | `replay` (Production thật đặt **`live`**; dữ liệu Zenodo chỉ dùng `replay`) | `live`: chạy cron hằng đêm (`0 20 * * *`, có thể chỉnh `--cron`). `replay`: phát lại từng ngày theo `DEMO_SECONDS_PER_DAY`. |
 | | `BLOODCAST_STORE_DIR`, `BLOODCAST_DB` | `/ops`, *(rỗng = tự suy ra `<store_name>.db` từ `OPS_CONFIG`)* | Thư mục chứa file SQLite vận hành. |
 | | `BLOODCAST_STORE_NAME` | `public_zenodo_dev2018` | Phải khớp khóa `store_name` trong `OPS_CONFIG` để Grafana datasource `bloodcast-prod.yml` mở đúng file `/ops/$BLOODCAST_STORE_NAME.db`. |
 | | `BLOODCAST_IMAGE`, `BLOODCAST_GRAFANA_IMAGE` | `bloodcast:local`, `bloodcast-grafana:local` | Trên Production nên ghim bằng immutable digest từ GHCR (`...@sha256:...`). |
@@ -317,6 +321,8 @@ Phần này chia thành **3 mức độ ưu tiên** để kỹ sư DevOps lập 
   - Bổ sung cảnh báo sớm khi lượt chạy đêm thất bại (ví dụ: Prefect webhook/automation khi flow `nightly` rơi vào trạng thái `Failed`/`Crashed`, hoặc xuất thêm metric Prometheus từ bảng `night_runs` khi trạng thái gần nhất là `failed` — hiện `NightlyRunMissing` ở chế độ `live` phải đợi 26 giờ mới kêu).
 
 #### [P0-3] Bổ sung Build/Scan/Push cho `bloodcast-grafana` trong CI
+> **Update 25/12/2026:** implemented in the workflows. A fixable CRITICAL or HIGH finding in the Grafana image blocks the release. See [ci-cd.md](ci-cd.md).
+
 - **Hiện trạng:** `.github/workflows/docker.yml` chỉ build/scan/push `bloodcast`, chưa xử lý `docker/grafana/Dockerfile`. Khi triển khai ở server vẫn phải build local Grafana.
 - **Cần hoàn thiện:**
   - Thêm job build multi-arch (`amd64`, `arm64`) + Trivy scan (`CRITICAL,HIGH`) + push lên GHCR (`ghcr.io/<owner>/<repo>-grafana:<sha>` và `:main`) kèm manifest digest trong `.github/workflows/docker.yml`.
@@ -439,7 +445,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/
 ### 6.2. Triển khai bằng `docker-compose.yml` gốc (không dùng lớp phủ demo)
 ```bash
 cp .env.example .env
-# Chỉnh .env: đặt GRAFANA_ADMIN_PASSWORD, OPS_CONFIG, BLOODCAST_STORE_NAME, OPS_MODE=live, BLOODCAST_IMAGE
+# Chỉnh .env: đặt GRAFANA_ADMIN_PASSWORD, OPS_CONFIG, BLOODCAST_STORE_NAME, BLOODCAST_IMAGE, OPS_MODE (live chỉ khi nguồn có số mới mỗi ngày; Zenodo: replay)
 
 docker compose --project-name bloodcast-prod up -d --no-build
 docker compose --project-name bloodcast-prod exec scheduler python -m bloodcast.flows status
@@ -463,7 +469,7 @@ docker compose --project-name bloodcast-prod exec scheduler python -m bloodcast.
 
 Để tránh làm lại, kỹ sư DevOps và chủ dự án/team ML nên thống nhất 7 câu hỏi sau ngay trong buổi kick-off bàn giao:
 
-1. **Hạ tầng đích:** Production chạy trên 1–2 VM Docker Compose (gọn, phù hợp SQLite single-writer) hay Kubernetes?
+1. **Hạ tầng đích:** Bản demo trên AWS đã chọn **Amazon ECS**; còn phải chốt launch type (EC2 hay Fargate), nơi lưu trạng thái, cách truy cập, registry và đường ra internet ([ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md)). Bản chạy tại bệnh viện (on-premise) chưa chốt: VM Docker Compose hay Kubernetes?
 2. **Phạm vi dữ liệu giai đoạn 1:** Triển khai hệ thống chạy live cho dữ liệu công khai/cloud trước, hay triển khai trực tiếp on-premise trong mạng bệnh viện?
 3. **Phương thức truy cập & Xác thực:** Dùng SSO của đơn vị (OIDC/SAML/LDAP), Cloudflare Access, hay VPN nội bộ + Basic Auth? Nhóm người dùng nào được vào Dashboard, Grafana, MLflow, Prefect?
 4. **Kênh nhận cảnh báo trực (On-call):** Alertmanager gửi về kênh nào (Telegram / Slack / Microsoft Teams / Email / PagerDuty) và SLA phản hồi cho `critical` vs `warning`?

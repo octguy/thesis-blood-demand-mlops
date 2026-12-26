@@ -1,4 +1,4 @@
-"""Keep MLflow's default artifacts out of the repository's mlruns/."""
+"""Keep MLflow's default artifacts out of the repository's mlruns/, and let CI skip no infrastructure test."""
 
 import os
 import sys
@@ -23,3 +23,13 @@ def _keep_main_module():
     main = sys.modules["__main__"]
     yield
     sys.modules["__main__"] = main
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item):
+    """A missing tool may skip an infrastructure test on a laptop. On GitHub Actions that would be a green check of nothing."""
+    report = yield
+    if report.skipped and item.path.name.startswith("test_aws_") and os.environ.get("GITHUB_ACTIONS") == "true":
+        report.outcome = "failed"
+        report.longrepr = f"skipped on CI, which counts as a failure: {report.longrepr}"
+    return report

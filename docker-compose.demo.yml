@@ -52,6 +52,7 @@ services:
       BLOODCAST_DEV_SEED_DB: /ops/dev_replay_2018_seed.db
       BLOODCAST_DEV_CONFIG: configs/public/ops_zenodo_dev2018.yaml
       BLOODCAST_PREFECT_URL: http://127.0.0.1:${PREFECT_PORT:-4200}
+      BLOODCAST_GRAFANA_URL: http://127.0.0.1:${GRAFANA_PORT:-3300}
       BLOODCAST_DEMO_CONTROLS: "1"
       BLOODCAST_DEMO_OVERLAY: "1"
     volumes:
@@ -70,6 +71,7 @@ services:
     environment:
       BLOODCAST_PREFECT_URL: http://127.0.0.1:${PREFECT_PORT:-4200}
       OPS_CONFIG: ${PROD_CONFIG:-configs/public/ops_zenodo_prod2019.yaml}
+      BLOODCAST_GRAFANA_URL: http://127.0.0.1:${GRAFANA_PORT:-3300}
       BLOODCAST_DEMO_OVERLAY: "1"
       DEMO_SECONDS_PER_DAY: ${DEMO_SECONDS_PER_DAY:-20}
 

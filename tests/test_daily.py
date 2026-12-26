@@ -6,6 +6,7 @@ cache trong bộ nhớ) phải cho kết quả GIỐNG HỆT chạy liền một
 
 import json
 import sqlite3
+from types import SimpleNamespace
 
 import mlflow
 import numpy as np
@@ -13,6 +14,7 @@ import pandas as pd
 import pytest
 import yaml
 
+from bloodcast.ops import daily
 from bloodcast.ops.compare import _score
 from bloodcast.ops.daily import (
     bootstrap,
@@ -751,6 +753,16 @@ def test_gate_scores_only_days_the_champion_did_not_train_on(ops_config):
     assert candidate.metrics["backtest_pinball"] == details["candidate_pinball"]
     assert candidate.metrics["gate_champion_pinball"] == details["champion_pinball"]
     assert "backtest_served_coverage" not in candidate.metrics
+
+
+def test_live_mode_cannot_go_past_the_end_of_a_finished_source():
+    """Why the demo on AWS is a replay: the last day that can be forecast is the day after the last row."""
+    ctx = SimpleNamespace(
+        store=SimpleNamespace(get_state=lambda: {"ops_start": "2019-01-01", "last_run_day": "2020-01-01"}),
+        frame=pd.DataFrame({"y": 1.0}, index=pd.date_range("2019-12-01", "2020-01-01")),
+    )
+    with pytest.raises(ValueError, match="2020-01-02"):
+        daily._run_day(ctx, "2020-01-02")
 
 
 def test_run_day_refuses_skipped_or_repeated_days(ops_config):

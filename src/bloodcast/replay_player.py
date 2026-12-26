@@ -484,8 +484,12 @@ def _under_the_bar() -> bool:
 
 def _about_the_sandbox(env: str, state: dict, target_date: str | None) -> None:
     """Where the sandbox gets its data and where its operations are shown. The forecast page itself says neither."""
+    operations = os.environ.get("BLOODCAST_OPERATIONS_URL", "").strip()
+    if target_date and operations.startswith(("https://", "http://")) and not _under_the_bar():  # the bar has its own link
+        first = f"&start={str(state['ops_start'])[:10]}" if state.get("ops_start") else ""
+        st.markdown(f"[Vận hành]({operations.rstrip('/')}/operations?env={env}&end={str(target_date)[:10]}{first})")
     base = os.environ.get("BLOODCAST_GRAFANA_URL", "").strip()
-    if target_date and base.startswith(("https://", "http://")) and not _under_the_bar():  # the bar has its own link
+    if target_date and base.startswith(("https://", "http://")) and not _under_the_bar():
         st.markdown(f"[Vận hành (Grafana)]({grafana_link(base, env, target_date, state.get('ops_start'))})")
     if "Zenodo" in str((state.get("display") or {}).get("data_source")):  # the licence asks for it wherever the public data is shown
         st.caption(CREDIT)

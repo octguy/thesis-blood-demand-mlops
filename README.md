@@ -28,14 +28,14 @@ Mọi thông số được chọn trên 2018. Năm 2019 **không phải tập ki
 | Muốn làm gì | Làm ở đâu |
 |---|---|
 | Khởi động, dừng, xóa làm lại | `./demo up`, `./demo down`, `./demo reset` (reset hỏi xác nhận, `--yes` cho script) |
-| Biết ngay hệ thống có đúng giờ không: đêm gần nhất, đêm tới, model, shadow, cảnh báo | Grafana (Vận hành), hoặc `./demo status` |
+| Biết ngay hệ thống có đúng giờ không: đêm gần nhất, đêm tới, model, shadow, cảnh báo | Trang **Vận hành** (`/operations` của API), hoặc `./demo status` |
 | Xem dự báo ngày mai và số thực | Dự báo (web) |
 | Lấy địa chỉ các giao diện | `./demo open` |
 | Xem từng lượt chạy, lỗi, nhật ký | Prefect (`./demo open`), hoặc `./demo logs scheduler` |
 | Xem lần train, quyết định gate, phiên bản model của Production | MLflow Production (`ops-public-zenodo-prod`, Model Registry) |
 | Làm việc ML (thí nghiệm, nghiên cứu, Dev 2018) | MLflow bàn làm việc, cổng riêng; không đăng nhập, chỉ `127.0.0.1` |
 | Biết Production chạy bản phát hành nào | `./demo status` |
-| Xem sai số, độ phủ, thời gian chạy từng đêm, lỗi theo thời gian | Grafana (Vận hành) |
+| Xem sai số, độ phủ, thời gian chạy từng đêm, lỗi theo thời gian | Trang **Vận hành** (`/operations` của API) |
 | Lấy toàn bộ dữ liệu thô của Production | `./demo export` |
 | Tính lại độc lập toàn bộ lịch sử từ dữ liệu gốc | Prefect: việc `verify`, hoặc `./demo verify` |
 | Chạy lại các nghiên cứu Dev 2018 | `./demo study` |
@@ -54,6 +54,7 @@ Production chỉ tiến lên theo lịch của Prefect; người giám sát ch�
 | Trình bày demo, vận hành hằng ngày, quay về model trước, xử lý cảnh báo | [Hướng dẫn vận hành](docs/van-hanh.md) |
 | Chạy lại thí nghiệm, chọn biến, so sánh chính sách | [Chạy lại nghiên cứu mô hình](docs/nghien-cuu.md) |
 | Kiểm tra bằng chứng và khả năng tái lập trong MLflow | [Danh mục nghiên cứu MLflow](docs/mlflow-study-inventory.md) |
+| CI/CD, image releases, path to AWS | [CI/CD guide](docs/ci-cd.md) |
 | Quyết định và kết quả đến 23/12/2026 | [Báo cáo tiến độ](docs/meetings/2026-12-20-bao-cao-tien-do.md) |
 
 ## Phạm vi dự báo

@@ -31,6 +31,32 @@ def test_blocks_hospital_and_secret_paths():
     assert len(bad) == 12
 
 
+def test_blocks_cloud_credentials_and_state():
+    bad = [
+        ".dvc/config.local",
+        "infra/ecs/replay.settings",
+        "infra/ecs/terraform.tfvars",
+        "infra/ecs/terraform.tfstate",
+        "infra/ecs/terraform.tfstate.backup",
+        "infra/ecs/demo.tfplan",
+        "infra/ecs/id.pem",
+        "server.key",
+    ]
+    assert [p for p, _ in cp.violations(bad)] == bad
+    assert (
+        cp.violations(
+            [
+                "infra/ecs/main.tf",
+                "infra/ecs/.terraform.lock.hcl",
+                "infra/ecs/replay.settings.example",
+                "infra/ecs/terraform.tfvars.example",
+                ".dvc/config",
+            ]
+        )
+        == []
+    )
+
+
 def test_allows_normal_repo_files():
     assert (
         cp.violations(

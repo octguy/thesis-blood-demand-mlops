@@ -34,6 +34,9 @@ ops = ["prefect==3.9.6", "streamlit==1.68.0"]
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+bloodcast = ["operations_panels.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
