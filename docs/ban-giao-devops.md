@@ -138,8 +138,8 @@ flowchart TB
   - Bật biến `BLOODCAST_DEMO_OVERLAY=1`, `BLOODCAST_DEMO_CONTROLS=1`, `BLOODCAST_PRESENTER_KEY`, `BLOODCAST_DEV_DASHBOARD=1`, và mount nguồn dữ liệu `bloodcast-dev.yml` cho Grafana.
   - Script `./demo` quản lý 2 project Compose tách biệt trên cùng máy: `bloodcast-demo` (cổng gốc hoặc `+10000`) và `bloodcast-staging` (cổng `+20000` hoặc `+30000`, chạy `configs/public/ops_zenodo_rehearsal2018.yaml`).
 - **Yêu cầu cho DevOps:** Môi trường Production thực tế **CHỈ** triển khai từ `docker-compose.yml` (hoặc manifest tương đương) với `OPS_MODE=live`, tuyệt đối **không** gắn `docker-compose.demo.yml` hay `compose.presenter.yml`.
-- **Ngoại lệ, dữ liệu Zenodo:** không dùng `OPS_MODE=live` với các cấu hình `ops_zenodo_*`. Dữ liệu hết ngày 31/12/2019 nên bản live chạy bù cả năm rồi lỗi từ đêm 02/01/2020. Bản demo trên AWS cũng chạy `replay`.
-- **Hướng AWS: Amazon ECS, chưa triển khai.** Kế hoạch và các quyết định còn mở: [ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md). Mã ECS ở [infra/ecs](../infra/ecs/README.md).
+- **Ngoại lệ, dữ liệu Zenodo:** không dùng `OPS_MODE=live` với các cấu hình `ops_zenodo_*`. Dữ liệu hết ngày 31/12/2019 nên bản live chạy bù cả năm rồi lỗi từ đêm 02/01/2020. Bản trên AWS cũng chạy `replay`, mỗi ngày thật một đêm.
+- **Hướng AWS: Amazon ECS, chưa triển khai.** Kế hoạch và các quyết định: [ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md). Mã ECS ở [infra/ecs](../infra/ecs/README.md).
 
 ---
 
@@ -222,7 +222,7 @@ flowchart TB
 | **Bắt buộc / Secret (tùy chọn R2/S3)** | `MLFLOW_ARTIFACTS_DEST`, `MLFLOW_S3_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION` | Local `/mlflow/artifacts`; S3 mẫu `s3://thesis-blood-demand-private/mlflow`, region `auto` | Bật khi đẩy artifact MLflow (dữ liệu công khai) lên Cloudflare R2 / MinIO. Cũng có thể cấu hình riêng `MLFLOW_DEV_ARTIFACTS_DEST` cho Workbench. |
 | **Vận hành Production** | `OPS_CONFIG` | `configs/public/ops_zenodo_dev2018.yaml` (nên đặt tường minh `ops_zenodo_prod2019.yaml` hoặc config live) | Đường dẫn file YAML cấu hình vòng lặp vận hành. |
 | | `OPS_MODE` | `replay` (Production thật đặt **`live`**; dữ liệu Zenodo chỉ dùng `replay`) | `live`: chạy cron hằng đêm (`0 20 * * *`, có thể chỉnh `--cron`). `replay`: phát lại từng ngày theo `DEMO_SECONDS_PER_DAY`. |
-| | `BLOODCAST_STORE_DIR`, `BLOODCAST_DB` | `/ops`, *(rỗng = tự suy ra `<store_name>.db` từ `OPS_CONFIG`)* | Thư mục chứa file SQLite vận hành. |
+| | `BLOODCAST_STORE_DIR`, `BLOODCAST_DB` | `/ops`, *(rỗng = tự suy ra `<store_name>.db` từ `OPS_CONFIG`)* | Thư mục chứa file SQLite vận hành. Bỏ qua khi có `BLOODCAST_STORE_URL` (`postgresql://máy/database`, chỉ dùng trên AWS; từ chối dữ liệu bệnh viện). |
 | | `BLOODCAST_STORE_NAME` | `public_zenodo_dev2018` | Phải khớp khóa `store_name` trong `OPS_CONFIG` để Grafana datasource `bloodcast-prod.yml` mở đúng file `/ops/$BLOODCAST_STORE_NAME.db`. |
 | | `BLOODCAST_IMAGE`, `BLOODCAST_GRAFANA_IMAGE` | `bloodcast:local`, `bloodcast-grafana:local` | Trên Production nên ghim bằng immutable digest từ GHCR (`...@sha256:...`). |
 | | `BLOODCAST_TRACE_PUBLIC` | `1` | Bật MLflow tracing cho nguồn công khai (nguồn riêng tư tự động tắt trong code). |
@@ -469,7 +469,7 @@ docker compose --project-name bloodcast-prod exec scheduler python -m bloodcast.
 
 Để tránh làm lại, kỹ sư DevOps và chủ dự án/team ML nên thống nhất 7 câu hỏi sau ngay trong buổi kick-off bàn giao:
 
-1. **Hạ tầng đích:** Bản demo trên AWS đã chọn **Amazon ECS**; còn phải chốt launch type (EC2 hay Fargate), nơi lưu trạng thái, cách truy cập, registry và đường ra internet ([ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md)). Bản chạy tại bệnh viện (on-premise) chưa chốt: VM Docker Compose hay Kubernetes?
+1. **Hạ tầng đích:** Bản trên AWS đã chốt: Amazon ECS, một máy EC2 cho dịch vụ 24/7, Fargate cho `nightly`, RDS PostgreSQL ([ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md)). Bản chạy tại bệnh viện (on-premise) chưa chốt: VM Docker Compose hay Kubernetes?
 2. **Phạm vi dữ liệu giai đoạn 1:** Triển khai hệ thống chạy live cho dữ liệu công khai/cloud trước, hay triển khai trực tiếp on-premise trong mạng bệnh viện?
 3. **Phương thức truy cập & Xác thực:** Dùng SSO của đơn vị (OIDC/SAML/LDAP), Cloudflare Access, hay VPN nội bộ + Basic Auth? Nhóm người dùng nào được vào Dashboard, Grafana, MLflow, Prefect?
 4. **Kênh nhận cảnh báo trực (On-call):** Alertmanager gửi về kênh nào (Telegram / Slack / Microsoft Teams / Email / PagerDuty) và SLA phản hồi cho `critical` vs `warning`?

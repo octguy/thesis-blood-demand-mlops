@@ -134,6 +134,8 @@ Private repositories pay for runner minutes beyond the plan's allowance, and eac
 
 ## AWS
 
-Nothing deploys to AWS yet. The configuration for the replay demo on Amazon ECS is in [infra/ecs](../infra/ecs/README.md); the stages, conditions and open decisions are in [ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md) (both Vietnamese). The first deployment is made by hand: it copies the digest that `ci.yml` released to ECR and compares it. A deployment workflow follows only after that deployment works.
+Nothing deploys to AWS yet. The configuration (Amazon ECS with one EC2 machine, Fargate nights and RDS PostgreSQL) is in [infra/ecs](../infra/ecs/README.md); the decisions are in [ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md) (both Vietnamese). The first deployment is made by hand: it copies the digest that `ci.yml` released to ECR and compares it. A deployment workflow follows only after that deployment works.
+
+AWS runs the stock Grafana image, not the one of this repository. The test group `postgres` in `ci.yml` asks every dashboard query on the stock Grafana with a real PostgreSQL, and prints how much memory Grafana and Prometheus use.
 
 Not covered: `terraform validate` in CI, because it downloads the AWS provider (178 MB) in every run, and remote Terraform state, needed before more than one person applies. Hospital data must not go to this environment.

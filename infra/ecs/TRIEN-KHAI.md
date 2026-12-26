@@ -1,70 +1,121 @@
-# Danh sách kiểm cho lần triển khai đầu
+# Lần triển khai đầu tiên
 
-**Trạng thái: chưa chạy bước nào trên AWS.** Lệnh chi tiết nằm ở [README](README.md); ở đây là thứ tự, kết quả phải thấy và chỗ phải dừng. Bốn điểm **DUYỆT** cần một người đồng ý rõ ràng trước khi đi tiếp.
+**Trạng thái: chưa chạy bước nào.** Làm theo đúng thứ tự. Chỗ ghi **DUYỆT** cần một người đồng ý rõ ràng trước khi đi tiếp. Thuật ngữ nằm ở đầu [README](README.md).
 
-## Đầu vào còn thiếu
+| Thuật ngữ mới | Nghĩa |
+|---|---|
+| MFA | Mã sáu số trên điện thoại, cần thêm khi đăng nhập |
+| State | Tệp Terraform dùng để nhớ mình đã tạo những gì |
 
-| Cần | Dùng ở đâu | Ai cung cấp |
-|---|---|---|
-| Email nhận cảnh báo | `alert_email`; thiếu thì `plan` dừng | Nhóm |
-| Người duyệt `apply` | Điểm duyệt 2, 3, 4 | Nhóm |
-| Loại gói AWS và credit còn lại | Billing → Free Tier, Credits. Gói Free hết hạn thì mất cả dữ liệu | Chủ tài khoản |
-| Ngày báo cáo | Tính ngày rà dọn ([README, mục 8](README.md#8-giữ-bản-cuối-trước-khi-dọn)). Không chặn triển khai | Nhóm |
+Chọn **một** thư mục repo và luôn chạy Terraform ở đó, vì `terraform.tfstate` chỉ nằm trong thư mục này.
 
-## Trên máy cá nhân, làm một lần
+## Mở phiên đăng nhập
 
-1. Cài `session-manager-plugin` theo trang tài liệu AWS Systems Manager. **Không có nó thì không vào được máy.**
-2. Cho `gh` đọc package rồi đăng nhập GHCR. Lệnh đầu mở trình duyệt để bạn xác nhận:
-
-   ```bash
-   gh auth refresh -h github.com -s read:packages
-   gh auth token | docker login ghcr.io -u "$(gh api user --jq .login)" --password-stdin
-   ```
-
-3. Mở Docker Desktop (cần cho bước chép image).
-4. Chọn **một** thư mục repo và luôn chạy Terraform ở đó. `terraform.tfstate` chỉ nằm trong `infra/ecs` của thư mục này và git bỏ qua nó: xóa thư mục hay worktree là mất, và Terraform không còn biết mình đã tạo gì. Sau mỗi `apply`, chép tệp đó sang một chỗ riêng ngoài repo.
-
-## Trước khi tạo gì (chỉ đọc)
+Làm lại mỗi khi phiên hết hạn. Lệnh đầu hỏi mã MFA; gõ mã trong terminal của bạn, không gửi cho ai.
 
 ```bash
-export AWS_PROFILE=<PROFILE> AWS_REGION=ap-southeast-1
-aws sts get-caller-identity --query Account --output text     # đúng tài khoản của nhóm
-aws service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A --query Quota.Value --output text   # ít nhất 2 (vCPU)
-aws ec2 describe-instance-type-offerings --filters Name=instance-type,Values=m7i-flex.large --query 'length(InstanceTypeOfferings)'   # khác 0
-aws ecr describe-repositories --repository-names bloodcast --query 'repositories[0].imageTagMutability' --output text   # IMMUTABLE
-session-manager-plugin --version && docker info --format '{{.ServerVersion}}'
+cd infra/ecs
+export AWS_REGION=ap-southeast-1
+aws sts get-caller-identity --profile thesis --query Arn --output text
+eval "$(aws configure export-credentials --profile thesis --format env)"
+unset AWS_PROFILE
 ```
 
-Hạn mức là 0 hoặc 1 thì dừng: phải xin tăng ở Service Quotas và chờ AWS trả lời.
+Dòng `eval` cần thiết vì Terraform không dùng được phiên MFA mà AWS CLI đã lưu. Nó chỉ có tác dụng trong terminal đang mở. Đừng in các biến đó ra màn hình.
 
 ## Trình tự
 
-| # | Việc | Phải thấy | Không thấy thì |
-|---|---|---|---|
-| 1 | **DUYỆT 1:** merge PR bằng **merge commit** | CI trên `main` xanh, có artifact `release-app-<sha>`. Mất khoảng 25–30 phút | Đọc lượt CI đỏ, sửa bằng PR mới. Chưa có gì trên AWS |
-| 2 | README bước 1: lấy digest, chép sang ECR | In ra dòng `app_digest = "sha256:…"` | `KHÁC DIGEST` thì dừng. `denied` là chưa đăng nhập GHCR hoặc ECR |
-| 3 | Điền `terraform.tfvars`, `plan` | `29 to add, 0 to change, 0 to destroy`; `service_enabled = false` | Có `change` hay `destroy`: dừng, đang dùng nhầm state |
-| 4 | **DUYỆT 2:** `apply`. Từ đây tính tiền, khoảng 3 USD/ngày khi máy bật | Xong không lỗi; có thư của AWS, **bấm xác nhận** | Lỗi giữa chừng: đọc lỗi, `plan` lại. Bỏ hẳn: `terraform destroy` |
-| 5 | Chờ máy, vào bằng SSM, kiểm tra đường ra | `Online`; `cloud-init` ghi `done`; vòng `curl` không có `000` | [README, bước 3](README.md#3-tạo-hạ-tầng-chưa-chạy-ứng-dụng) |
-| 6 | Kiểm tra máy đã vào cluster | `aws ecs list-container-instances --cluster bloodcast-demo` có một dòng | Trên máy: `sudo systemctl status ecs`; dừng thì `sudo systemctl start ecs` |
-| 7 | Đưa gói lên S3, `bloodcast-host install <SHA>` | `Đã cài <SHA>` | Xem dòng lỗi; chạy lại được nhiều lần |
-| 8 | **DUYỆT 3:** `service_enabled = true`, diễn tập 2018. Bật `verify.py sample` **trước** | `bootstrap` thoát mã 0, 7 container chạy | `service_enabled = false`, `apply`, đọc nhật ký rồi sửa |
-| 9 | Làm đủ [KIEM-CHUNG.md](KIEM-CHUNG.md) | `verify.py judge` trả mã 0, xong phần kiểm tra tay | Mã 1 hoặc 2 thì không sang 2019 |
-| 10 | **DUYỆT 4:** sao lưu, `run = "prod2019"`, `apply` | `flows status` cho thấy năm 2019 | Trạng thái 2018 vẫn còn riêng: đổi lại `run` |
-| 11 | Khoảng 6 giờ sau: `flows submit verify`, `restore-check` | Mã 0 ở cả hai | Giữ nguyên máy, đọc báo cáo của `verify` |
+### 1. Image
 
-Bước 1–7 làm được trong một buổi sáng. Bước 8–9 cần khoảng 6 giờ, bước 10–11 thêm 6 giờ nữa: **đừng tính có bản 2019 đã kiểm chứng ngay trong ngày đầu**.
+Merge PR vào `main` và chờ CI xanh, rồi chép image sang ECR. `<SHA>` là commit trên `main`:
 
-`apply` lần đầu có thể báo lỗi vì role hoặc service-linked role vừa tạo chưa kịp có hiệu lực. Chờ một phút, `plan` lại, thấy chỉ còn phần chưa tạo thì `apply` tiếp.
+```bash
+gh run download --name "release-app-<SHA>" --dir /tmp/release   # có dòng BLOODCAST_IMAGE=ghcr.io/...@sha256:...
+docker buildx imagetools create --tag "<ECR>/bloodcast:<SHA>" "<BLOODCAST_IMAGE>"
+```
 
-## Quay lại
+Digest trên ECR phải trùng digest của GHCR.
 
-| Đang ở | Cách quay lại | Còn tính tiền |
+### 2. Lịch sử 2019 (máy cá nhân, chạy một lần)
+
+```bash
+./make-history.sh "<BLOODCAST_IMAGE>" 2019-11-30 ~/bloodcast-history.tar
+```
+
+Phải thấy dòng `Xong`. Ở máy phát triển, 20 đêm mất khoảng một phút, nên 334 đêm mất khoảng 20 phút, chưa tính các đêm có train.
+
+### 3. Ba mật khẩu
+
+Tạo ngẫu nhiên, đi thẳng vào SSM, không hiện ra màn hình:
+
+```bash
+for name in db-password db-reader-password grafana-password; do
+  aws ssm put-parameter --name "/bloodcast/$name" --type SecureString --value "$(openssl rand -hex 24)" --query Version
+done
+```
+
+### 4. Tạo hạ tầng
+
+```bash
+cp terraform.tfvars.example terraform.tfvars   # điền app_digest và alert_email
+terraform init
+terraform plan -out=demo.tfplan
+```
+
+Phải thấy `0 to change, 0 to destroy`. **DUYỆT:** từ lệnh sau trở đi bắt đầu tính tiền, khoảng 1,5 USD mỗi ngày.
+
+```bash
+terraform apply demo.tfplan
+```
+
+Mất khoảng 10–15 phút, chủ yếu chờ RDS. AWS gửi một thư, **bấm xác nhận trong thư**, nếu không sẽ không nhận được cảnh báo. Chép `terraform.tfstate` sang một chỗ riêng ngoài repo.
+
+| Lỗi có thể gặp | Cách xử lý |
+|---|---|
+| Role vừa tạo chưa có hiệu lực | Chờ một phút, `plan` và `apply` lại |
+| `FreeTierRestrictionError` | Gói Free không cho cấu hình đó. Đọc tên thiết lập trong thông báo rồi giảm xuống |
+| Bỏ hẳn | README, mục Dọn dẹp |
+
+### 5. Nạp lịch sử
+
+```bash
+aws s3 cp ~/bloodcast-history.tar "s3://$(terraform output -raw bucket)/history/2019.tar"
+./job.sh load "s3://$(terraform output -raw bucket)/history/2019.tar"
+```
+
+Phải thấy `LOADED, last night 2019-11-30`. Đã có lịch sử thì lệnh này từ chối, không ghi đè.
+
+### 6. Bật các trang 24/7
+
+Đặt `service_enabled = true` rồi `plan`, `apply`. Chờ khoảng 5 phút:
+
+```bash
+aws ecs describe-services --cluster bloodcast --services bloodcast --query 'services[0].[runningCount,events[0].message]'
+aws ecs describe-tasks --cluster bloodcast --tasks $(aws ecs list-tasks --cluster bloodcast --service-name bloodcast --query 'taskArns[]' --output text) \
+  --query 'tasks[0].containers[].[name,lastStatus,healthStatus]' --output table
+```
+
+Phải thấy `1`, và năm container `RUNNING` (`config` đã `STOPPED` là đúng). Mở dashboard và Grafana theo [README](README.md#xem-các-trang).
+
+### 7. Chạy thử một đêm
+
+```bash
+./job.sh night
+```
+
+Phải thấy `NIGHT OK, last forecast 2019-12-01` rồi `BACKUP OK`. Dashboard phải đổi sang ngày mới.
+
+### 8. Bật lịch
+
+**DUYỆT:** từ đây mỗi ngày dùng mất một ngày của tháng 12/2019. Đặt `nightly_enabled = true` rồi `plan`, `apply`.
+
+## Kiểm tra sau khi bật
+
+| Việc | Cách làm | Đạt khi |
 |---|---|---|
-| Sau bước 4, chưa có dữ liệu cần giữ | `terraform destroy`. Bucket đã có tệp thì phải tự xóa nội dung trước, gồm cả phiên bản cũ | ECR; snapshot cuối của ổ dữ liệu, tự xóa trong EC2 → Snapshots |
-| Ứng dụng lỗi | `service_enabled = false`, `apply` | Máy và ổ đĩa |
-| Hỏng dữ liệu | [README, mục 6](README.md#6-sao-lưu-và-khôi-phục): `backup` trước, rồi `restore` | Máy và ổ đĩa |
-| Bản mới lỗi | [README, mục 7](README.md#7-tắt-cập-nhật-xóa) với `release` và `app_digest` cũ | Máy và ổ đĩa |
-| Nghỉ qua đêm | `flows quiesce`, `backup-live`, `aws ec2 stop-instances` | Ổ đĩa, khoảng 0,2 USD/ngày |
-
-ECS không tự quay về bản cũ, vì bản mới có thể đã ghi vào kho.
+| Lịch tự chạy | Chờ qua 20:00, xem nhật ký tiền tố `nightly` | Có `NIGHT OK` mà không ai gọi |
+| Cảnh báo tới nơi | `./job.sh run rollback --by thử` (thiếu `--reason` nên lỗi, không đổi gì) | Nhận thư trong vài phút |
+| Đủ bộ nhớ | `aws cloudwatch get-metric-statistics` cho `AWS/ECS` `MemoryUtilization`, hoặc xem trong console | Dưới 85% khi đang mở mọi trang |
+| Tự hồi phục | Trong console EC2, khởi động lại máy | Các trang tự trở lại, dữ liệu còn nguyên |
+| Sao lưu dùng được | README, mục Sao lưu | `verify` báo `OK` |
+| Không có cổng vào | `aws ec2 describe-security-groups --filters Name=group-name,Values='bloodcast-*' --query 'SecurityGroups[].IpPermissions[].IpRanges'` | Rỗng |
