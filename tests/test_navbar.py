@@ -146,5 +146,5 @@ def test_the_replay_control_under_the_bar(monkeypatch, in_bar, environments):
     assert not app.exception
     where = "Prod tại " if len(environments) > 1 else ""
     assert f"Đang xem lại {where}dự báo ngày 01/10/2018." in [info.value for info in app.info]
-    assert any("Vận hành (Grafana)" in text.value for text in app.markdown) is not in_bar  # the bar has that link
-    assert replay_player.CREDIT in [caption.value for caption in app.caption]
+    shown = " ".join(text.value for text in [*app.markdown, *app.caption])
+    assert "Vận hành" not in shown and "Zenodo" not in shown

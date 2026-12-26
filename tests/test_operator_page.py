@@ -690,70 +690,12 @@ def test_page_has_no_tab_bar_and_no_operations_section():
     assert not AppTest.from_function(page).run().tabs
 
 
-def test_grafana_link_appears_only_when_configured_and_carries_environment_and_day(monkeypatch):
-    from urllib.parse import parse_qs, urlsplit
-
-    from streamlit.testing.v1 import AppTest
-
-
-    def page(env):
-        def run_page():
-            import os
-            from bloodcast import replay_player
-            replay_player._about_the_sandbox(os.environ["T_ENV"], {}, "2019-03-02")
-        monkeypatch.setenv("T_ENV", env)
-        return AppTest.from_function(run_page).run(timeout=60)
-
-    def links(app):
-        return [m.value for m in app.markdown if "Grafana" in m.value]
-
-    monkeypatch.delenv("BLOODCAST_GRAFANA_URL", raising=False)
-    assert not links(page("prod"))
-    monkeypatch.setenv("BLOODCAST_GRAFANA_URL", "https://grafana.example")
-    for env in ("prod", "dev"):
-        (link,) = links(page(env))
-        url = re.fullmatch(r"\[Vận hành \(Grafana\)\]\((.+)\)", link)[1]
-        parts = urlsplit(url)
-        board = {"prod": "bloodcast-operations", "dev": "bloodcast-operations-dev"}[env]
-        assert (parts.scheme, parts.netloc, parts.path) == ("https", "grafana.example", f"/d/{board}/operations")
-        query = parse_qs(parts.query)
-        assert query["var-env"] == [f"bloodcast-{env}"]
-        assert query["to"] == [str(int(pd.Timestamp("2019-03-02 23:59:59.999", tz="UTC").timestamp() * 1000))]
-        assert int(query["from"][0]) < int(query["to"][0])
-
-
-def test_operations_link_appears_only_when_configured_and_carries_environment_and_days(monkeypatch):
-    from streamlit.testing.v1 import AppTest
-
-    def page():
-        from bloodcast import replay_player
-        replay_player._about_the_sandbox("dev", {"ops_start": "2018-01-01"}, "2018-03-02")
-
-    def links():
-        return [m.value for m in AppTest.from_function(page).run(timeout=60).markdown if "Vận hành" in m.value]
-
-    monkeypatch.delenv("BLOODCAST_GRAFANA_URL", raising=False)
-    monkeypatch.delenv("BLOODCAST_OPERATIONS_URL", raising=False)
-    assert not links()
-    monkeypatch.setenv("BLOODCAST_OPERATIONS_URL", "https://api.example/")
-    assert links() == ["[Vận hành](https://api.example/operations?env=dev&end=2018-03-02&start=2018-01-01)"]
-
-
-def test_grafana_link_range_starts_with_the_data_and_ends_with_the_viewed_day():
-    from bloodcast.replay_player import grafana_link
-
-    ms = lambda text: str(int(pd.Timestamp(text, tz="UTC").timestamp() * 1000))
-    url = grafana_link("https://g.example/", "dev", "2018-04-25", "2018-01-01")
-    assert url == f"https://g.example/d/bloodcast-operations-dev/operations?orgId=1&var-env=bloodcast-dev&from={ms('2018-01-01')}&to={ms('2018-04-25 23:59:59.999')}"
-    assert f"from={ms('2018-01-25')}&" in grafana_link("https://g.example", "prod", "2018-04-25", None)  # no scored night yet: 90 days back
-
-
 def test_product_page_has_no_replay_or_environment_wording():
     src = (ROOT / "src" / "bloodcast" / "dashboard.py").read_text(encoding="utf-8")
     src = re.sub(r'^"""(.*?)"""', "", src, flags=re.S)
     ui = "\n".join(re.findall(r'"([^"\n]*)"', src))
     assert not re.search(r"\b(demo|replay|Prod|Dev|Phát lại)\b", ui)
-    assert "Vận hành" not in ui and "Grafana" not in ui and "Zenodo" not in ui  # the sandbox says these
+    assert "Vận hành" not in ui and "Grafana" not in ui and "Zenodo" not in ui
 
 
 def test_nothing_of_the_old_operations_tab_is_left():

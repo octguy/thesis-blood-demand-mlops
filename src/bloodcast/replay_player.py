@@ -9,10 +9,8 @@ from time import monotonic
 from typing import Any
 
 import httpx
-import pandas as pd
 import streamlit as st
 
-CREDIT = "Nguồn dữ liệu: Zenodo 14651033, CC BY 4.0"
 RULE = {
     "error_too_high": "Pinball loss cao",
     "coverage_too_low": "Độ phủ gốc thấp",
@@ -462,37 +460,9 @@ def _describe_clock(state) -> str:
     return f"Hệ thống tự chạy trên dữ liệu thật năm {year}. Mỗi {pace} tương ứng một ngày."
 
 
-def grafana_link(base: str, env: str, target_date: str, first_date: str | None = None) -> str:
-    """Link to the operations dashboard showing the same store and the same days as the page: the store of `env`, from the
-    first day of operation (90 days before the target when it is not known) to the end of the target day, UTC."""
-    day = pd.Timestamp(str(target_date)[:10])
-    start = pd.Timestamp(first_date) if first_date else day - pd.Timedelta(days=90)
-
-    def ms(stamp: pd.Timestamp) -> int:
-        return int(stamp.tz_localize("UTC").timestamp() * 1000)
-
-    end = ms(day + pd.Timedelta(days=1)) - 1
-    board = "bloodcast-operations-dev" if env == "dev" else "bloodcast-operations"
-    return (f"{base.rstrip('/')}/d/{board}/operations?orgId=1"
-            f"&var-env=bloodcast-{env}&from={ms(start)}&to={end}")
-
-
 def _under_the_bar() -> bool:
     """Whether the page is shown inside the navigation bar (docker/navbar), which opens it with ?embed=true."""
     return bool(st.context.is_embedded)
-
-
-def _about_the_sandbox(env: str, state: dict, target_date: str | None) -> None:
-    """Where the sandbox gets its data and where its operations are shown. The forecast page itself says neither."""
-    operations = os.environ.get("BLOODCAST_OPERATIONS_URL", "").strip()
-    if target_date and operations.startswith(("https://", "http://")) and not _under_the_bar():  # the bar has its own link
-        first = f"&start={str(state['ops_start'])[:10]}" if state.get("ops_start") else ""
-        st.markdown(f"[Vận hành]({operations.rstrip('/')}/operations?env={env}&end={str(target_date)[:10]}{first})")
-    base = os.environ.get("BLOODCAST_GRAFANA_URL", "").strip()
-    if target_date and base.startswith(("https://", "http://")) and not _under_the_bar():
-        st.markdown(f"[Vận hành (Grafana)]({grafana_link(base, env, target_date, state.get('ops_start'))})")
-    if "Zenodo" in str((state.get("display") or {}).get("data_source")):  # the licence asks for it wherever the public data is shown
-        st.caption(CREDIT)
 
 
 def show_overlay(get, render_live, render_snapshot, client):
@@ -563,15 +533,12 @@ def show_overlay(get, render_live, render_snapshot, client):
             if state.get("bc_view_env", "prod") != env:
                 state["bc_view_env"] = env
                 st.rerun()
-            if bundle:
-                about, shown_day = snapshot.get("state") or {}, snapshot["latest"]["target_date"]
-            else:
+            if not bundle:
                 try:
                     about = get("/state", env=env)
                 except httpx.HTTPError:
                     about = {}
                     st.caption("Mất kết nối API.")
-                shown_day = about.get("last_run_day")
                 if env == "prod" and about:
                     st.caption(_describe_clock(about))
             if bundle:
@@ -600,7 +567,6 @@ def show_overlay(get, render_live, render_snapshot, client):
                     _render_lab_controls(
                         get, client, RULE, bool(info.get("demo_controls"))
                     )
-            _about_the_sandbox(env, about, shown_day)
 
     overlay()
     if not state.get("bc_bundle"):

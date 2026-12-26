@@ -465,10 +465,9 @@ def test_replay_wording_exists_only_in_the_overlay(monkeypatch):
     app.run()
     assert not app.exception
     assert "5 phút" in _page_text(app)
-    assert replay_player.CREDIT not in _page_text(app)  # not public data
     state["display"] = {"data_source": "Zenodo 14651033"}
     app.run()
-    assert replay_player.CREDIT in _page_text(app) and "[Vận hành (Grafana)](https://grafana.example/" in _page_text(app)
+    assert "Vận hành" not in _page_text(app) and "Zenodo" not in _page_text(app)
     app.radio(key="bc_env").set_value("dev").run()
     assert "Dev" in " ".join(i.value for i in app.info)
 
