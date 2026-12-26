@@ -24,6 +24,7 @@ import hashlib
 import json
 import logging
 import os
+import sqlite3
 import time
 from contextlib import suppress
 from dataclasses import dataclass
@@ -507,6 +508,10 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
         if strict:
             raise
         logging.getLogger(__name__).exception("MLflow outcomes pending, SQLite committed")
+        # What was noted down so far did reach MLflow. Left open, the transaction would keep the write lock, and the night
+        # that comes next could not log its start.
+        with suppress(sqlite3.Error):
+            ctx.store.commit()
 
 
 def _commit(ctx: Context, aliases_changed: bool, previous=()) -> None:

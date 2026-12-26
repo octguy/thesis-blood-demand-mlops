@@ -435,8 +435,11 @@ def _nights(config: str, mode: str, until: str | None, schedule: dict | None) ->
                 _release_gate(ctx, ctx.store.get_state(), config)
                 results.append(night(ctx, str(d.date())))
             except Exception:
-                received.give_up(ctx.store.path)
-                with contextlib.suppress(sqlite3.ProgrammingError):  # closed already when the data could not be read
+                # Neither may hide the error that stopped the night. The store is closed already when the data could not be
+                # read, and the next start gives the night up again.
+                with contextlib.suppress(sqlite3.Error):
+                    received.give_up(ctx.store.path)
+                with contextlib.suppress(sqlite3.Error):
                     ctx.store.close()
                 raise
         else:
@@ -573,7 +576,7 @@ VERIFIER = "tools/verify_production.py"
 RELEASE_GIT_DIR = "/release.git"  # mounted read-only by docker-compose.demo.yml
 
 
-def _verification_snapshot(store: str) -> bytes:
+def _verification_snapshot(store: str | Path) -> bytes:
     # A night commits SQLite before publishing its MLflow evidence and recording the finished attempt.
     deadline = time.monotonic() + 60
     while True:
@@ -605,7 +608,7 @@ def verify_flow():
         if (ops.get("tracking_role") != "production" or source["name"] != "zenodo_platelet"
                 or privacy.is_private(source, pipeline, config)):
             raise RuntimeError("Verification requires a public Zenodo Production configuration.")
-        store = os.path.join(os.environ["BLOODCAST_STORE_DIR"], f"{ops['store_name']}.db")
+        store = database.configured(ops)
         with tempfile.TemporaryDirectory() as tmp:
             history = Path(tmp) / "export.zip"
             history.write_bytes(_verification_snapshot(store))

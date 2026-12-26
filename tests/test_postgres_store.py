@@ -625,6 +625,77 @@ def test_a_study_never_empties_the_store_of_a_deployment(both, monkeypatch):
         mlflow.set_tracking_uri(old)
 
 
+@pytest.mark.parametrize("kind", ["sqlite", pytest.param("postgres", marks=needs_postgres)])
+def test_an_mlflow_error_does_not_keep_the_store_locked(kind, place, tmp_path, monkeypatch):
+    """Otherwise the next night waits for its own process and cannot log its start."""
+    from types import SimpleNamespace
+
+    from bloodcast.ops import daily
+
+    store = Store(place if kind == "postgres" else tmp_path / "a.db")
+    store.set_state({"outcomes_pending": ["1"]})
+    store.commit()
+
+    def publish(ctx, versions):
+        ctx.store.set_state({"reached_mlflow": True})
+        raise mlflow.exceptions.MlflowException("stopped answering")
+
+    monkeypatch.setattr(daily, "sync_run_outcomes", publish)
+    monkeypatch.setattr(daily, "_unmentioned", lambda *_: [])
+    daily.flush_run_outcomes(SimpleNamespace(store=store))
+    assert not store.conn.in_transaction
+    assert store.get_state() == {"outcomes_pending": ["1"], "reached_mlflow": True}  # still to be repeated
+    monkeypatch.setattr("bloodcast.ops.store.NIGHT_LOG_TIMEOUT_SECONDS", 1)
+    night_started(store.path, "2019-01-02")
+    store.close()
+    assert [r["status"] for r in rows(store.path, "night_runs")] == ["started"]
+
+
+@pytest.mark.parametrize("kind", ["sqlite", pytest.param("postgres", marks=needs_postgres)])
+def test_the_error_that_stopped_a_night_is_the_one_shown(kind, place, tmp_path, monkeypatch):
+    import logging
+    from types import SimpleNamespace
+
+    from bloodcast import flows
+
+    monkeypatch.setenv("BLOODCAST_STORE_DIR", str(tmp_path))
+    store = Store(place if kind == "postgres" else tmp_path / "a.db")
+    store.set_state({"ops_start": "2019-01-01", "last_run_day": "2019-01-04", "champion_spec": {}, "available_features": [], "shadow_days": 1, "ops_end": None})
+    store.commit()
+    ctx = SimpleNamespace(store=store, ops={"daily_feed": True, "simulation": {"end": "2019-01-31"}})
+
+    def load(config, recover=False, **_):
+        if recover:
+            return ctx
+        raise ValueError("line 7 of the source cannot be read")
+
+    monkeypatch.setattr(flows, "_load", load)
+    monkeypatch.setattr(flows, "get_run_logger", lambda: logging.getLogger("test"))
+    with pytest.raises(ValueError, match="line 7 of the source"):
+        flows._nights("ops.yaml", "replay", None, None)
+
+
+@pytest.mark.parametrize("url", ["", "postgresql://db.test/bloodcast"])
+def test_verify_reads_the_store_of_the_configuration(url, monkeypatch, tmp_path):
+    import logging
+
+    from bloodcast import flows
+
+    config = Path(__file__).parents[1] / "configs/public/ops_zenodo_prod2019.yaml"
+    for key, value in {"OPS_CONFIG": str(config), "BLOODCAST_STORE_URL": url, "BLOODCAST_STORE_DIR": str(tmp_path)}.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.chdir(config.parents[2])
+    read = []
+    monkeypatch.setattr(flows, "_verification_snapshot", lambda store: read.append(store) or b"")
+    monkeypatch.setattr(flows, "create_markdown_artifact", lambda **_: None)
+    monkeypatch.setattr(flows, "get_run_logger", lambda: logging.getLogger("test"))
+    monkeypatch.setattr(flows, "VERIFIER", "/nonexistent.py")
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://mlflow.test")
+    with pytest.raises(RuntimeError):
+        flows.verify_flow.fn()
+    assert read == [f"{url}#prod_zenodo_2019" if url else tmp_path / "prod_zenodo_2019.db"]
+
+
 def test_the_studies_refuse_the_address_of_a_deployment(monkeypatch, tmp_path):
     from bloodcast.ops.compare import compare
 
