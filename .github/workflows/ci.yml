@@ -182,6 +182,7 @@ jobs:
             rc=0
             git diff --quiet --no-renames HEAD^1 HEAD -- \
               src configs tools ':(glob)notebooks/*.py' docker .dockerignore pyproject.toml requirements.lock.txt \
+              reports/thesis_study/basis/verdicts.yaml reports/thesis_study/4_selected_thresholds.yaml \
               .github/workflows/ci.yml .github/workflows/docker.yml || rc=$?
             case "$rc" in
               0) image=false ;;
