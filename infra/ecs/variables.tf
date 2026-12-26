@@ -67,6 +67,12 @@ variable "nightly_enabled" {
   default     = false
 }
 
+variable "web_enabled" {
+  description = "Mở trang công khai qua CloudFront. Trang dự báo ai cũng xem được; phần còn lại cần đăng nhập (web-user.sh)"
+  type        = bool
+  default     = false
+}
+
 variable "instance_type" {
   description = "Máy 24/7. Cả CPU ARM (t4g) và x86 đều được: image có đủ hai loại"
   type        = string

@@ -17,8 +17,16 @@ variable "host_ip" {
   type        = string
 }
 variable "secrets" {
-  description = "ARN tham số SSM của ba mật khẩu: writer, reader, grafana"
-  type        = object({ writer = string, reader = string, grafana = string })
+  description = "ARN tham số SSM: ba mật khẩu writer, reader, grafana và khóa web giữa CloudFront với máy EC2"
+  type        = object({ writer = string, reader = string, grafana = string, web = string })
+}
+variable "web" {
+  description = "Có trang công khai qua CloudFront hay không. Biến riêng vì lần apply đầu chưa biết address"
+  type        = bool
+}
+variable "address" {
+  description = "Tên miền của CloudFront; để trống khi web = false"
+  type        = string
 }
 
 locals {
@@ -30,18 +38,29 @@ locals {
   # Image gốc, ghim digest (danh sách manifest: chạy được cả arm64 và amd64). Cùng digest với docker-compose.yml và
   # docker/grafana/Dockerfile. Grafana ở đây không cần plugin SQLite nên không cần image tự dựng.
   prometheus_image = "prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3"
+  navbar_image     = "nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce"
   grafana_image    = "grafana/grafana:12.4.18@sha256:89a5cff883122647a8e6bedd628d747264cc657c0bdedc04e9e281388bff8dcc"
 
   # Cổng trên máy EC2. Container gọi nhau qua địa chỉ của máy và cổng đã mở: IP của container đổi sau khi khởi động lại,
   # địa chỉ này thì không. Fargate cũng gọi MLflow ở đây.
-  host_ports = { mlflow = 5000, api = 8000, prometheus = 9090, grafana = 3300, dashboard = 8501 }
+  host_ports = { mlflow = 5000, api = 8000, prometheus = 9090, grafana = 3300, dashboard = 8501, navbar = 8500 }
 
   # Cổng trên máy người xem sau khi chuyển tiếp qua SSM. MLflow dùng 15000 vì macOS thường chiếm 5000.
   ports = { grafana = 3300, dashboard = 8501, mlflow = 15000 }
   links_env = {
-    BLOODCAST_MLFLOW_URL  = "http://127.0.0.1:${local.ports.mlflow}"
-    BLOODCAST_GRAFANA_URL = "http://127.0.0.1:${local.ports.grafana}"
+    BLOODCAST_MLFLOW_URL  = var.web ? "https://${var.address}/mlflow" : "http://127.0.0.1:${local.ports.mlflow}"
+    BLOODCAST_GRAFANA_URL = var.web ? "https://${var.address}/grafana" : "http://127.0.0.1:${local.ports.grafana}"
   }
+
+  # Sau CloudFront, Grafana nằm dưới /grafana/ và không hỏi lại mật khẩu: CloudFront đã bắt đăng nhập, và cổng chung chỉ
+  # cho xem. Cổng riêng của Grafana trên máy vẫn chỉ tới được qua SSM.
+  grafana_web_env = { for k, v in {
+    GF_AUTH_ANONYMOUS_ENABLED     = tostring(var.web)
+    GF_AUTH_ANONYMOUS_ORG_ROLE    = "Viewer"
+    GF_SERVER_ROOT_URL            = "https://${var.address}/grafana/"
+    GF_SERVER_SERVE_FROM_SUB_PATH = "true"
+    GF_LIVE_MAX_CONNECTIONS       = "0"
+  } : k => v if var.web || k == "GF_AUTH_ANONYMOUS_ENABLED" }
 
   # Địa chỉ database không chứa mật khẩu: libpq đọc PGPASSWORD, do ECS đưa vào từ SSM. `require`: luôn mã hóa đường truyền.
   db_env  = { PGSSLMODE = "require" }
@@ -54,8 +73,8 @@ locals {
   probe = "import urllib.request; urllib.request.urlopen('%s')"
 
   # reserve: phần RAM ECS giữ chỗ. limit: mức trần, vượt là container bị dừng.
-  service = {
-    # Chạy một lần rồi thoát: chép cấu hình Prometheus và Grafana của đúng commit này sang volume dùng chung.
+  pages = {
+    # Chạy một lần rồi thoát: chép cấu hình Prometheus, Grafana và thanh điều hướng của đúng commit này sang volume dùng chung.
     config = {
       reserve = 32, limit = 128, once = true
       command = ["sh", "docker/grafana/aws/render.sh", "/config"]
@@ -107,12 +126,11 @@ locals {
     grafana = {
       reserve = 160, limit = 512
       image   = local.grafana_image
-      env = {
+      env = merge(local.grafana_web_env, {
         BLOODCAST_DB_HOST                         = var.db_host
         BLOODCAST_DB_SSLMODE                      = "require"
         GF_PATHS_PROVISIONING                     = "/config/provisioning"
         GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH = "/config/dashboards/operations.json"
-        GF_AUTH_ANONYMOUS_ENABLED                 = "false" # Grafana truy vấn được toàn bộ kho vận hành: phải đăng nhập
         GF_ANALYTICS_REPORTING_ENABLED            = "false"
         GF_ANALYTICS_CHECK_FOR_UPDATES            = "false"
         GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES     = "false"
@@ -121,7 +139,7 @@ locals {
         GF_DATE_FORMATS_FULL_DATE                 = "YYYY-MM-DD HH:mm:ss"
         GF_DATE_FORMATS_INTERVAL_DAY              = "D MMM"
         GF_DATE_FORMATS_INTERVAL_MONTH            = "MMM YYYY"
-      }
+      })
       secrets  = { GF_SECURITY_ADMIN_PASSWORD = var.secrets.grafana, BLOODCAST_READER_PASSWORD = var.secrets.reader }
       mounts   = { config = ["/config", true], grafana-data = ["/var/lib/grafana", false] }
       port     = 3000
@@ -130,6 +148,31 @@ locals {
       optional = true
     }
   }
+
+  # Cổng chung chỉ đọc: thanh điều hướng, trang dự báo, Grafana, MLflow. Là thứ duy nhất CloudFront tới được.
+  navbar = {
+    reserve = 24, limit = 128
+    image   = local.navbar_image
+    env = {
+      NGINX_ENVSUBST_FILTER       = "^BLOODCAST_BAR_"
+      NGINX_ENVSUBST_TEMPLATE_DIR = "/config/navbar/templates"
+      BLOODCAST_BAR_FORECAST      = "${var.host_ip}:${local.host_ports.dashboard}"
+      BLOODCAST_BAR_GRAFANA       = "${var.host_ip}:${local.host_ports.grafana}"
+      BLOODCAST_BAR_MLFLOW        = "${var.host_ip}:${local.host_ports.mlflow}"
+      BLOODCAST_BAR_MLFLOW_DEV    = ""
+      BLOODCAST_BAR_DASHBOARD     = "bloodcast-operations"
+      BLOODCAST_BAR_MODEL         = local.ops.registered_model
+      BLOODCAST_BAR_DECISIONS     = "${local.ops.experiment}-production"
+      BLOODCAST_BAR_CREDIT        = ""
+      BLOODCAST_BAR_RUNS          = "[]"
+    }
+    secrets  = { BLOODCAST_BAR_ORIGIN_KEY = var.secrets.web }
+    mounts   = { config = ["/config", true] }
+    port     = 8080
+    after    = { config = "SUCCESS" }
+    optional = true
+  }
+  service = merge(local.pages, { for k, v in { navbar = local.navbar } : k => v if var.web })
 
   nightly = {
     limit   = 2048

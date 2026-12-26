@@ -38,6 +38,7 @@ map $request_method:$uri $grafana_allowed {
     "~^(GET|HEAD):/grafana/public/[\w./@+-]+$" 1;
     "~^GET:/grafana/api/health$" 1;
     "~^GET:/grafana/api/(dashboards/uid|folders)/[\w-]+$" 1;
+    # Từ Grafana 12.4, trình duyệt tải dashboard qua địa chỉ này.
     "~^GET:/grafana/apis/dashboard\.grafana\.app/v1beta1/namespaces/default/dashboards/[\w-]+/dto$" 1;
     "~^GET:/grafana/api/annotations$" 1;
     "~^GET:/grafana/api/prometheus/grafana/api/v1/rules$" 1;
@@ -64,6 +65,9 @@ map $http_x_forwarded_proto $outer_scheme { default $http_x_forwarded_proto; "" 
 server {
     listen 8080;
     server_tokens off;
+    # Trên AWS, chỉ CloudFront biết khóa này (infra/ecs/web/login.js). Để trống: không kiểm tra.
+    set $origin_key "${BLOODCAST_BAR_ORIGIN_KEY}";
+    if ($http_x_bloodcast_origin != $origin_key) { return 403; }
     absolute_redirect off;
     client_max_body_size 1m;
     resolver 127.0.0.11 valid=10s ipv6=off;   # DNS của Docker: một phần tắt thì proxy vẫn chạy

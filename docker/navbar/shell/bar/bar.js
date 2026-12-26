@@ -20,6 +20,10 @@ class Missing extends Error {}
 
 async function ask(url) {
   const answer = await fetch(url, { signal: AbortSignal.timeout(GIVE_UP), cache: "no-store" });
+  if (answer.status === 401) {  // only at the public address, where the edge asks for a login
+    location.replace(`/bar/login.html?next=${encodeURIComponent(location.pathname)}`);
+    return new Promise(() => {});
+  }
   if (!answer.ok) throw Object.assign(new Error(url), { status: answer.status });
   return answer;
 }
