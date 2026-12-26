@@ -80,15 +80,14 @@ def test_grafana_only_shows_dashboards():
     allowed = _allowed("grafana_allowed")
     dto = "/grafana/apis/dashboard.grafana.app/v1beta1/namespaces/default/dashboards/bloodcast-operations/dto"
     assert allowed("GET", dto)
-    assert not allowed("GET", dto.removesuffix("/dto"))
+    assert not allowed("GET", dto.replace("/v1beta1/", "/v2/"))
     assert not allowed("GET", dto.replace("/default/", "/other/"))
     for method in ("PUT", "POST", "PATCH", "DELETE"):
         assert not allowed(method, dto)
     assert allowed("GET", "/grafana/d/bloodcast-operations/operations") and allowed("POST", "/grafana/api/ds/query")
-    opened = "/grafana/apis/dashboard.grafana.app/v1beta1/namespaces/default/dashboards/bloodcast-operations"
-    assert allowed("GET", opened + "/dto")
+    opened = dto.removesuffix("/dto")
     for method, path in [
-        ("GET", opened), ("PUT", opened), ("DELETE", opened), ("POST", opened + "/dto"), ("GET", "/grafana/apis/dashboard.grafana.app/v1beta1/namespaces/default/dashboards"),
+        ("GET", opened), ("PUT", opened), ("DELETE", opened), ("GET", opened.rsplit("/", 1)[0]),
         ("GET", "/grafana/login"), ("POST", "/grafana/login"), ("GET", "/grafana/api/admin/settings"), ("POST", "/grafana/api/dashboards/db"),
         ("DELETE", "/grafana/api/dashboards/uid/bloodcast-operations"), ("POST", "/grafana/api/annotations"), ("PUT", "/grafana/api/user/password"),
         ("GET", "/grafana/api/datasources"), ("POST", "/grafana/api/snapshots"), ("GET", "/grafana/explore"), ("GET", "/grafana/api/live/ws"),
