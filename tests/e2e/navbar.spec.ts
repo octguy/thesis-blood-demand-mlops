@@ -9,7 +9,7 @@ const dashboard = operations + '?orgId=1&theme=light&kiosk=1';
 const training = 'workflowType=machine_learning';
 const model = 'platelet-demand';
 const decisions = 'decisions';
-const registry = '/mlflow/ajax-api/2.0/mlflow/registered-models/get?name=' + model;
+const registry = '/mlflow/ajax-api/2.0/mlflow/registered-models/search?max_results=10';
 const experiment = '/mlflow/ajax-api/2.0/mlflow/experiments/get-by-name?experiment_name=' + decisions;
 const modelHome = `/mlflow/#/models/${model}?${training}`;
 const run = '/experiments/42/runs/abc123?tab=metrics';
@@ -50,7 +50,7 @@ const test = base.extend<{ backend: Backend }>({
         if ([forecastHealth, '/mlflow/health', '/mlflow-dev/health'].includes(address))
           return route.fulfill({ body: 'ok' });
         if (address === grafanaHealth) return route.fulfill({ json: { database: 'ok' } });
-        if (address === registry) return route.fulfill({ json: { registered_model: { name: model } } });
+        if (address === registry) return route.fulfill({ json: { registered_models: [{ name: model }] } });
         if (address === experiment) return route.fulfill({ json: { experiment: {
           name: decisions, experiment_id: '42', tags: [
             { key: 'owner', value: 'ops' }, { key: 'mlflow.sharedViewState.audit+view', value: '{}' },

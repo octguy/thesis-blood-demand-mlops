@@ -219,6 +219,14 @@ FROM n WHERE status != 'started' AND {within('forecast_date')} ORDER BY forecast
 """
 TRAINING_RUN = f"(({state('runs')})::jsonb -> f.model_version ->> 'run_id')"
 TRAINING_EXP = f"(({state('runs')})::jsonb -> f.model_version ->> 'experiment_id')"
+
+
+def later_column(name):
+    """A column of night_runs that a store of an older version does not have yet: the name then means the NULL outside."""
+    return f"(SELECT (SELECT {name} FROM night_runs x WHERE x.rowid = night_runs.rowid) FROM (SELECT NULL::text AS {name}) absent)"
+
+
+LOG_URL, RUNNER = later_column("log_url"), later_column("runner")
 FLOW_RUNS = f"""
 SELECT n.forecast_date AS day, n.status_now || COALESCE(' · ' || n.error_class || COALESCE(': ' || n.error_message, ''), '') AS status, COALESCE('v' || f.model_version, '') AS model,
   CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(COALESCE(v.dvc_md5, d.data_seen_sha256), 1, 8) || COALESCE(' · to ' || CASE WHEN v.last_data_date IS NOT NULL
@@ -226,15 +234,16 @@ SELECT n.forecast_date AS day, n.status_now || COALESCE(' · ' || n.error_class 
   CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(COALESCE((SELECT (c.value ->> 'name') || ' · ' FROM {each(state('configurations'))} AS c(value)
     WHERE c.value ->> 'sha256' = f.config_sha256), '') || substr(f.config_sha256, 1, 8), 'not recorded') END AS configuration,
   CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(f.git_head, 1, 7), 'not recorded') END AS "commit", n.seconds,
-  COALESCE(n.runner, CASE WHEN COALESCE(n.flow_run_id, '') != '' THEN 'flow run' ELSE 'attempt' END) || ' …' ||
-    right(COALESCE(n.runner_id, NULLIF(n.flow_run_id, ''), n.attempt_id), 8)
+  COALESCE(n.by_whom, CASE WHEN COALESCE(n.flow_run_id, '') != '' THEN 'flow run' ELSE 'attempt' END) || ' …' ||
+    right(COALESCE(n.their_id, NULLIF(n.flow_run_id, ''), n.attempt_id), 8)
     || CASE WHEN {LIVE} THEN ' · ' || {clock('n.started_at', 'YYYY-MM-DD HH24:MI:SS')} || COALESCE(' – ' || {clock('n.finished_at', 'HH24:MI:SS')}, ', end not recorded') || ' UTC' ELSE '' END AS run,
   CASE WHEN n.log != '' THEN 'open' ELSE 'not recorded' END AS log,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || {text(state('registered_model'))} || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.config_sha256 IS NULL OR {TRAINING_RUN} IS NULL OR {TRAINING_EXP} IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || {TRAINING_EXP} || '/runs/' || {TRAINING_RUN} || '/artifacts/config.yaml' END AS configuration_link,
   n.log AS log_link
-FROM (SELECT night_runs.*, rowid AS id,
-    CASE WHEN COALESCE(log_url, '') != '' THEN log_url WHEN '__PREFECT_URL__' = '' OR NOT {PROD} OR COALESCE(flow_run_id, '') = '' OR COALESCE(runner, 'Prefect') != 'Prefect' THEN ''
+FROM (SELECT attempt_id, forecast_date, started_at, finished_at, seconds, status, error_class, error_message, flow_run_id, rowid AS id,
+    {RUNNER} AS by_whom, {later_column('runner_id')} AS their_id,
+    CASE WHEN COALESCE({LOG_URL}, '') != '' THEN {LOG_URL} WHEN '__PREFECT_URL__' = '' OR NOT {PROD} OR COALESCE(flow_run_id, '') = '' OR COALESCE({RUNNER}, 'Prefect') != 'Prefect' THEN ''
          ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS log,
     CASE WHEN status = 'started' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.rowid > night_runs.rowid) THEN 'interrupted'
          WHEN status = 'started' THEN 'running' ELSE status END AS status_now FROM night_runs WHERE {within('forecast_date')}) n

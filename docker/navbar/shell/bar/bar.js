@@ -19,9 +19,10 @@ const config = fetch("/bar/config.json").then((answer) => answer.json());
 class Missing extends Error {}
 
 async function ask(url) {
-  const answer = await fetch(url, { signal: AbortSignal.timeout(GIVE_UP), cache: "no-store" });
-  if (answer.status === 401) {  // only at the public address, where the edge asks for a login
-    location.replace(`/bar/login.html?next=${encodeURIComponent(location.pathname)}`);
+  // With this header Cloudflare Access answers 401 once the login has expired; without it, a redirect that a script cannot follow.
+  const answer = await fetch(url, { signal: AbortSignal.timeout(GIVE_UP), cache: "no-store", headers: { "X-Requested-With": "XMLHttpRequest" } });
+  if (answer.status === 401) {
+    location.reload();  // the page itself is redirected to the login
     return new Promise(() => {});
   }
   if (!answer.ok) throw Object.assign(new Error(url), { status: answer.status });
@@ -40,16 +41,20 @@ async function named(url, what) {
 async function modelPage() {
   const { model } = await config;
   if (!model) return `/models?${TRAINING}`;
-  const name = encodeURIComponent(model);
-  await named(`/mlflow/ajax-api/2.0/mlflow/registered-models/get?name=${name}`, "Chưa có mô hình nào được đăng ký.");
+  // A server holds one model. Its name can change with a release before this setting does, so it is asked for.
+  const { registered_models: known = [] } = await named("/mlflow/ajax-api/2.0/mlflow/registered-models/search?max_results=10", "Chưa có mô hình nào được đăng ký.");
+  if (!known.length) throw new Missing("Chưa có mô hình nào được đăng ký.");
+  const name = encodeURIComponent((known.find((one) => one.name === model) || known[0]).name);
   return `/models/${name}?${TRAINING}`;
 }
 
 async function decisionsPage() {
   const { decisions } = await config;
   if (!decisions) return `/experiments?${TRAINING}`;
-  const found = await named(`/mlflow/ajax-api/2.0/mlflow/experiments/get-by-name?experiment_name=${encodeURIComponent(decisions)}`,
+  const byName = (name) => named(`/mlflow/ajax-api/2.0/mlflow/experiments/get-by-name?experiment_name=${encodeURIComponent(name)}`,
     "Chưa có quyết định nào được ghi lại.");
+  // The name after a release that this setting does not know yet.
+  const found = await byName(decisions).catch((error) => { if (error instanceof Missing && decisions !== "decisions") return byName("decisions"); throw error; });
   // The columns that matter are saved with the experiment as a shared view; without one MLflow shows its own columns.
   // Not on a phone: there MLflow puts the names of the runs behind all columns of the view.
   const prefix = "mlflow.sharedViewState.";

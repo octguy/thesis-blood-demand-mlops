@@ -3,6 +3,7 @@
     python -m bloodcast.cloud load s3://bucket/history/2019.tar   # once: fill the empty database and artifact store
     python -m bloodcast.cloud night                               # every evening: one night, then a backup
     python -m bloodcast.cloud run rollback --reason "..." --by "..."  # a command of bloodcast.flows, then a backup
+    python -m bloodcast.cloud upgrade                             # an older history gets this version's names and records now
     python -m bloodcast.cloud save                                # a backup now
 
 A backup and a history to load are the same thing: the archive of `python -m bloodcast.ops.store backup` with the parts
@@ -367,6 +368,14 @@ def _prepare(ops: dict) -> None:
     _wait_for_mlflow()
 
 
+def _bring_up_to_date(ops: dict, place: str) -> None:
+    """A history of an older version gets the columns, names and records of this one, so that a deployment needs no hand work."""
+    from .ops.upgrade import bring_up_to_date
+
+    for renamed in bring_up_to_date(place, ops, os.environ["MLFLOW_TRACKING_URI"]):
+        _say(f"renamed in MLflow: {renamed}")
+
+
 def _release_claim(place: str) -> None:
     store = Store(place)
     try:
@@ -426,6 +435,11 @@ def night(cron: str) -> int:
     if not _claim(place, datetime.now(UTC)):
         _say("A scheduled night already ran in the last 12 hours; this tick does nothing")
         return 0
+    try:
+        _bring_up_to_date(ops, place)
+    except Exception:
+        _release_claim(place)  # no forecast was made: the night can be started again today
+        raise
     if code := _flows("night", "--mode", "replay", "--cron", cron, "--store-schedule"):
         saved = _state(place).get("last_run_day")
         if saved == before:
@@ -443,7 +457,9 @@ def night(cron: str) -> int:
 
 
 def run(arguments: list[str]) -> int:
-    _prepare(_ops())
+    ops = _ops()
+    _prepare(ops)
+    _bring_up_to_date(ops, database.configured(ops))
     code = _flows(*arguments)
     if code == 0:
         save()
@@ -457,12 +473,18 @@ def main(argv: list[str] | None = None) -> int:
     loading.add_argument("address")
     loading.add_argument("--replace", action="store_true", help="save the present history, then replace it")
     commands.add_parser("save")
+    commands.add_parser("upgrade", help="bring an older history up to this version now instead of with the next night, then a backup")
     commands.add_parser("night").add_argument("--cron", default="0 20 * * *", help="stored for the pages; it schedules nothing")
     commands.add_parser("run").add_argument("arguments", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     try:
         if args.command == "load":
             load(args.address, args.replace)
+        elif args.command == "upgrade":
+            ops = _ops()
+            _wait_for_mlflow()
+            _bring_up_to_date(ops, database.configured(ops))
+            save()
         elif args.command == "save":
             save()
         elif args.command == "night":

@@ -16,7 +16,7 @@ variable "ecr_repository" {
 }
 
 variable "app_digest" {
-  description = "Digest của image ứng dụng trên ECR"
+  description = "Digest của image ứng dụng trên ECR ở lần triển khai đầu; về sau deploy.py đổi bản"
   type        = string
   validation {
     condition     = can(regex("^sha256:[0-9a-f]{64}$", var.app_digest))
@@ -67,10 +67,24 @@ variable "nightly_enabled" {
   default     = false
 }
 
-variable "web_enabled" {
-  description = "Mở trang công khai qua CloudFront. Trang dự báo ai cũng xem được; phần còn lại cần đăng nhập (web-user.sh)"
-  type        = bool
-  default     = false
+variable "github_subject" {
+  description = "Lượt chạy GitHub Actions được triển khai bản mới (CD.md). Để trống: không có"
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.github_subject == "" || can(regex("^repo:[^*?]+:ref:refs/heads/main$", var.github_subject))
+    error_message = "Cần dạng repo:...:ref:refs/heads/main, không có ký tự đại diện."
+  }
+}
+
+variable "web_domain" {
+  description = "Tên miền của trang công khai, ví dụ bloodcast.example.com, đi qua Cloudflare Tunnel (tunnel.sh). Để trống: không có trang công khai"
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.web_domain == "" || can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+[a-z]{2,}$", var.web_domain))
+    error_message = "Chỉ ghi tên miền, không có https:// hay dấu / (hoặc để trống)."
+  }
 }
 
 variable "instance_type" {

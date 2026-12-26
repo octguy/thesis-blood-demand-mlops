@@ -999,3 +999,13 @@ def test_the_image_has_git_for_the_release_check():
     """Without git the checker skips the release check, and a full, correct year could never be COMPLETE."""
     runtime = (ROOT / "docker/Dockerfile").read_text(encoding="utf-8").rsplit("\nFROM ", 1)[1]
     assert re.search(r"apt-get install [^&]*\bgit\b", runtime)
+
+
+def test_the_reviewed_change_of_names_needs_no_note_and_any_other_does(tmp_path, monkeypatch):
+    """An automatic deployment to AWS has no note, so a change that was reviewed as code is listed beside the configuration."""
+    accepted = yaml.safe_load((ROOT / flows.ACCEPTED_CHANGES).read_text(encoding="utf-8"))
+    now = flows._sha256(str(ROOT / "configs/public/ops_zenodo_prod2019.yaml"), str(ROOT / "configs/public/zenodo_daily.yaml"))
+    assert accepted[-1]["to"] == now, "the Production configuration changed: AWS will stop at the first night unless the change is accepted here"
+    monkeypatch.chdir(ROOT)
+    assert "names" in flows._accepted_change(accepted[-1]["from"], now)
+    assert flows._accepted_change("0" * 64, now) == flows._accepted_change(now, "0" * 64) == flows._accepted_change(now, now) == ""

@@ -3,11 +3,12 @@
 #   ./job.sh load s3://TEN-BUCKET/history/2019.tar     nạp lịch sử vào database trống
 #   ./job.sh night                                     chạy một đêm ngay bây giờ
 #   ./job.sh run rollback --reason "..." --by "..."    lệnh vận hành: rollback, pause, resume
+#   ./job.sh upgrade                                   đưa lịch sử của bản cũ lên bản này ngay, không chờ đêm sau
 #   ./job.sh save                                      sao lưu ngay
 # Cần: đã `terraform apply` ở thư mục này, có aws CLI và jq.
 set -euo pipefail
 cd "$(dirname "$0")"
-case "${1:-}" in load | night | run | save) ;; *) sed -n '2,6p' "$0"; exit 2 ;; esac
+case "${1:-}" in load | night | run | save | upgrade) ;; *) sed -n '2,7p' "$0"; exit 2 ;; esac
 
 outputs=$(terraform output -json)
 value() { jq -er --arg k "$1" '.[$k].value' <<<"$outputs"; }

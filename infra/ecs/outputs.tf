@@ -1,10 +1,10 @@
 output "instance_id" { value = aws_instance.host.id }
-output "web_address" { value = var.web_enabled ? "https://${aws_cloudfront_distribution.web[0].domain_name}" : null }
-output "web_store" { value = var.web_enabled ? aws_cloudfront_key_value_store.web[0].arn : null }
+output "web_address" { value = var.web_domain == "" ? null : "https://${var.web_domain}" }
 output "bucket" { value = aws_s3_bucket.files.bucket }
 output "cluster" { value = aws_ecs_cluster.main.name }
 output "service" { value = aws_ecs_service.app.name }
-output "nightly_task" { value = aws_ecs_task_definition.nightly.arn }
+output "nightly_task" { value = aws_ecs_task_definition.nightly.arn_without_revision }
+output "deploy_role" { value = one([for name, role in aws_iam_role.all : role.arn if name == "deploy"]) }
 output "schedule" { value = aws_scheduler_schedule.nightly.name }
 output "subnet" { value = aws_subnet.public.id }
 output "nightly_security_group" { value = aws_security_group.all["nightly"].id }

@@ -65,9 +65,6 @@ map $http_x_forwarded_proto $outer_scheme { default $http_x_forwarded_proto; "" 
 server {
     listen 8080;
     server_tokens off;
-    # Trên AWS, chỉ CloudFront biết khóa này (infra/ecs/web/login.js). Để trống: không kiểm tra.
-    set $origin_key "${BLOODCAST_BAR_ORIGIN_KEY}";
-    if ($http_x_bloodcast_origin != $origin_key) { return 403; }
     absolute_redirect off;
     client_max_body_size 1m;
     resolver 127.0.0.11 valid=10s ipv6=off;   # DNS của Docker: một phần tắt thì proxy vẫn chạy

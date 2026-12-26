@@ -224,6 +224,17 @@ def _only_one(config: str, needed: bool = True):
         yield mine
 
 
+ACCEPTED_CHANGES = "configs/public/accepted_changes.yaml"
+
+
+def _accepted_change(before: str | None, after: str | None) -> str:
+    """The reason for exactly this change of configuration, if it was reviewed and committed; else empty, and a person decides."""
+    if before == after or not os.path.isfile(ACCEPTED_CHANGES):
+        return ""
+    with open(ACCEPTED_CHANGES, encoding="utf-8") as stream:
+        return next((c["reason"] for c in yaml.safe_load(stream) or [] if (c["from"], c["to"]) == (before, after)), "")
+
+
 def _release_gate(ctx, state: dict, config: str, bootstrapping: bool = False, starting: bool = False) -> None:
     """Record the release on the first night, refuse to go on when it changed in a way nobody decided.
 
@@ -258,6 +269,8 @@ def _release_gate(ctx, state: dict, config: str, bootstrapping: bool = False, st
                              for k in ("changed", "removed") if found[k])
         else:  # the release keeps the data it started with; each night records its own version in data_versions
             now["data_sha256"] = stored["data_sha256"]
+    if stored is not None and not note and not past:
+        note = _accepted_change(stored["config_bundle_sha256"], now["config_bundle_sha256"])
     # What was accepted when the services started holds for the night after it, and only for that one.
     accepted = {"past": past, "last_run_day": state.get("last_run_day")}
     if past and stored == now and state.get("releases", [{}])[-1].get("accepted") == accepted:

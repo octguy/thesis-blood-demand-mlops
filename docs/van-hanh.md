@@ -2,6 +2,8 @@
 
 Dành cho người trình bày demo và người trực hệ thống. Mọi thao tác dùng một lệnh: `./demo`. Chạy `./demo` không đối số để xem danh sách.
 
+Tài liệu này nói về bản chạy bằng Docker Compose. Bản trên AWS: [infra/ecs](../infra/ecs/README.md).
+
 ## Bắt đầu
 
 ```bash
@@ -35,7 +37,7 @@ Hai hành vi của chính sách Production, thêm sau rà soát thiết kế tr�
 
 ### Về năm 2019, nói thẳng
 
-Mọi thông số (hiệu chỉnh khoảng, ngưỡng giám sát, lịch train lại, chính sách Adaptive 6) được chọn trên 2018. Năm 2019 **không phải tập kiểm tra chưa từng thấy**: ngày 06/12/2026 đã chạy một backtest và một lượt replay 2019 với chính sách cũ hơn (commit `bebdd04`, `bb19072`, `7d37a41`). Vì vậy đây là một lượt chạy Production theo giao thức đã đóng băng trước khi chạy. Không chỉnh bất cứ thứ gì theo kết quả 2019. Muốn đổi thông số thì chọn lại trên 2018 và ghi lý do.
+Mọi thông số (hiệu chỉnh khoảng, ngưỡng giám sát, lịch train lại, chính sách Adaptive 6) được chọn trên 2018. Năm 2019 **không phải tập kiểm tra chưa từng thấy**: ngày 06/12/2026 đã chạy một backtest và một lượt replay 2019 với chính sách cũ hơn (commit `bebdd04`, `bb19072`, `7d37a41`). Vì vậy đây là một lượt chạy Production theo giao thức đã đóng băng trước khi chạy. Không chỉnh bất cứ thứ gì theo kết quả 2019. Muốn đổi thông số thì chọn lại trên 2018 và ghi lý do. Ngày 27/12/2026, sau khi đã biết kết quả, tên các thí nghiệm và mô hình trong cấu hình Production 2019 cùng cách ghi bản ghi đã được đổi; chạy lại cả năm từ kho trống cho đúng 447 dự báo, 22 cảnh báo và 19 sự kiện mô hình như cũ (chênh lệch lớn nhất 1,4 × 10⁻¹³ túi).
 
 ## Trang dự báo
 
@@ -66,7 +68,7 @@ Ngoài `./demo`, Grafana là tùy chọn: đặt `GRAFANA_ADMIN_PASSWORD` trong 
 `grafana-data` và cấu hình cũ được giữ nguyên. Khi nâng cấp từ bản có Grafana, container cũ vẫn chạy cho tới khi dừng nó:
 `docker compose --profile grafana stop grafana`.
 
-Mở Grafana theo địa chỉ do `./demo open` in ra, chọn **Operations · Prod** hoặc **Operations · Dev** và khoảng ngày muốn xem. Hàng **Now** (các ô có `latest` ở tiêu đề) luôn là trạng thái hiện tại, không theo ngày.
+Mở Grafana theo địa chỉ do `./demo open` in ra, chọn **Operations · Prod** hoặc **Operations · Dev** và khoảng ngày muốn xem. Hàng **Now** (các ô có `latest` ở tiêu đề) luôn là trạng thái hiện tại, không theo ngày. Tiêu đề như "last 28 nights at each date" nghĩa là mỗi điểm tính trên 28 đêm kết thúc ở ngày đó. Vùng tô là thời gian một cảnh báo mở; chỉ vào mép trên để xem ngày và ngưỡng. Bảng **Decisions** ghi mỗi quyết định một dòng, từ lúc kiểm tra ứng viên đến khi dùng hoặc loại; phần **Shadow model** (gập lại) so ứng viên với bản đang dùng trên cùng những đêm. Dashboard **Service** chỉ có những gì là thời gian thật.
 
 **Trên máy chạy Compose**, các máy chủ này (trừ trang nhập số liệu, mặc định tắt) không có đăng nhập và chỉ nghe trên `127.0.0.1`. Ai mở được Grafana đều truy vấn được toàn bộ kho vận hành (chỉ đọc), và ai tới được cổng API đều đọc được `/export.zip`. Giữ chúng ở `127.0.0.1`, hoặc đặt sau một lớp đăng nhập nếu mở ra ngoài.
 
@@ -234,7 +236,7 @@ Người giám sát chỉ quan sát; kỹ sư chỉ can thiệp khi có cảnh b
 | `NightlyRunMissing` | Chưa ghi nhận đêm mới trong 15 phút (chế độ replay; 26 giờ khi chạy thật) | Mở Prefect, xem lượt `nightly` bị lỗi. Lượt chạy sau tự bù những ngày còn thiếu. Giữ `./demo speed` dưới 900 giây |
 | `ForecastScoreTooHigh` hoặc `ForecastScoreCritical` | Pinball trung bình vượt ngưỡng cảnh báo hoặc nghiêm trọng. Ưu tiên mức nghiêm trọng khi vượt cả hai | Đối chiếu số thực trước. Nếu dữ liệu đúng, xem quyết định gần nhất của gate và báo kỹ sư cân nhắc `./demo rollback` |
 
-Prometheus chỉ hiển thị cảnh báo; hệ thống chưa gửi email hay tin nhắn.
+Prometheus chỉ hiển thị cảnh báo; bản này chưa gửi email hay tin nhắn. Bản trên AWS thì [có gửi email](../infra/ecs/README.md#khi-có-thư-cảnh-báo).
 
 ## Bảo trì (chỉ kỹ sư, khi có sự cố)
 

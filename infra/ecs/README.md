@@ -1,8 +1,8 @@
 # Bloodcast trên AWS
 
-**Trạng thái (26/12/2026): đang chạy trên AWS.** Lịch sử đến 30/11/2019 đã nạp; một đêm chạy tay trên Fargate và bản sao lưu của nó đã được kiểm tra. Trang công khai (`web_enabled`) và lịch mỗi đêm (`nightly_enabled`) được bật riêng.
+**Trạng thái (27/12/2026): đang chạy.** Trang công khai có đăng nhập, và bản mới tự lên sau mỗi lần merge ([CD.md](CD.md)). Lịch mỗi đêm (`nightly_enabled`) **chưa bật**.
 
-Lần đầu triển khai: làm theo [TRIEN-KHAI.md](TRIEN-KHAI.md). Quyền của từng thành phần: [IAM.md](IAM.md). Chỉ dùng dữ liệu công khai Zenodo; chương trình từ chối dữ liệu bệnh viện.
+Lần đầu triển khai: làm theo [TRIEN-KHAI.md](TRIEN-KHAI.md). Quyền của từng thành phần: [IAM.md](IAM.md). Tự triển khai bản mới: [CD.md](CD.md). Chỉ dùng dữ liệu công khai Zenodo; chương trình từ chối dữ liệu bệnh viện.
 
 | Thuật ngữ | Nghĩa |
 |---|---|
@@ -11,38 +11,15 @@ Lần đầu triển khai: làm theo [TRIEN-KHAI.md](TRIEN-KHAI.md). Quyền c�
 | RDS | Database do AWS vận hành: tự vá lỗi, tự sao lưu |
 | EventBridge Scheduler | Đồng hồ hẹn giờ của AWS |
 | SSM | AWS Systems Manager: xem trang nội bộ qua chuyển tiếp cổng, không mở cổng nào ra internet |
-| CloudFront | Mạng phân phối của AWS: cấp một địa chỉ HTTPS và đứng giữa người xem với máy EC2 |
+| Cloudflare Tunnel | Đường nối do máy EC2 tự mở ra Cloudflare; yêu cầu của người xem đi ngược vào qua đó, nên máy không mở cổng nào |
+| Cloudflare Access | Lớp đăng nhập của Cloudflare: nhập email, nhận mã; chỉ email trong danh sách mới vào được |
 | Digest | Mã SHA-256 của image; không thể trỏ sang nội dung khác như tag |
 
 ## Kiến trúc
 
-```mermaid
-flowchart LR
-  U[Người xem] -- HTTPS --> F[CloudFront<br/>đăng nhập khi xem Vận hành và Mô hình] --> B
-  O[Người vận hành] -- SSM --> H
-  C[EventBridge Scheduler<br/>20:00 mỗi ngày] --> N
-  subgraph AWS
-    subgraph H[Máy 1: EC2 t4g.small, 24/7]
-      B[Cổng chung chỉ đọc]
-      M[MLflow]
-      A[FastAPI]
-      D[Dashboard]
-      P[Prometheus]
-      G[Grafana]
-    end
-    N[Máy 2: Fargate<br/>nightly, vài phút mỗi đêm]
-    R[(RDS PostgreSQL<br/>kho vận hành + MLflow)]
-    S[(S3<br/>model, dữ liệu nguồn, sao lưu)]
-  end
-  N -- ghi run, model --> M
-  N --> R
-  N --> S
-  M --> R
-  M --> S
-  B --> D & G & M
-  A -- chỉ đọc --> R
-  G -- chỉ đọc --> R
-```
+![Kiến trúc Bloodcast trên AWS](../../docs/figures/2026-12-27-fig-aws-architecture.png)
+
+Các số trong hình được giải thích ở [README chính](../../README.md#kiến-trúc-trên-aws). Bản sửa được: [SVG](../../docs/figures/2026-12-27-fig-aws-architecture.svg).
 
 | Quyết định | Vì sao |
 |---|---|
@@ -50,9 +27,36 @@ flowchart LR
 | RDS PostgreSQL | Hai nơi cùng đọc và ghi, nên tệp SQLite trên một máy không dùng được nữa |
 | Máy EC2 không giữ dữ liệu cần sao lưu | Hỏng thì tạo máy mới. Chỉ mất số đo Prometheus và tài khoản tạo thêm trong Grafana |
 | Không có Prefect | Trên AWS chỉ có một việc mỗi ngày, EventBridge Scheduler làm đủ. Bản chạy ở máy cá nhân vẫn dùng Prefect |
-| CloudFront trước cổng chung | Có sẵn địa chỉ HTTPS cố định, không cần tên miền hay chứng chỉ, gần như không tốn tiền |
+| Cloudflare Tunnel cho trang công khai | Máy không mở cổng nào ra internet, đường truyền được mã hóa tới tận máy, có sẵn đăng nhập bằng email, không tốn thêm tiền. CloudFront đòi AWS xác minh tài khoản mới trước |
 | Không ALB, không NAT gateway | Hai khoản này tính tiền theo giờ dù không ai dùng |
 | Lịch sử chạy sẵn đến 30/11/2019 | Dữ liệu hết ngày 31/12/2019. Chừa lại tháng 12 thì có 31 đêm chạy thật, mỗi ngày thật một đêm |
+
+### Phương án đã bỏ
+
+| Phương án | Vì sao bỏ |
+|---|---|
+| Một máy 8 GB chạy mọi thứ, SQLite | Khoảng 97 USD/tháng; máy phải đủ lớn cho lúc train dù chỉ train vài phút |
+| Tất cả trên Fargate | Đắt hơn cho các trang 24/7 |
+| Kubernetes (EKS) | Riêng phần điều khiển đã khoảng 73 USD/tháng |
+| ALB và Cognito để đăng nhập | Khoảng 26 USD/tháng, trong khi Cloudflare không tốn thêm |
+
+<details>
+<summary>Hình của phương án một máy, <b>không còn đúng</b> với hệ thống đang chạy</summary>
+
+![Thiết kế cũ: một máy EC2 chạy mọi thứ](../../docs/figures/2026-12-26-fig-aws-architecture.png)
+
+[Bản SVG](../../docs/figures/2026-12-26-fig-aws-architecture.svg)
+
+</details>
+
+### Mở rộng sau này
+
+| Khi cần | Đổi gì |
+|---|---|
+| Nhiều người xem hơn | `instance_type` lớn hơn |
+| Database không được ngừng | `db_multi_az = true`, giá RDS gấp đôi |
+| Nhiều bệnh viện | Mỗi nơi một schema và một lịch riêng, chung RDS và MLflow |
+| Dữ liệu bệnh viện | Chưa được phép. Quyết định về pháp lý và bảo mật trước, rồi mới sửa code |
 
 Lịch chạy mỗi đêm một ngày kế tiếp của năm 2019. Hết 31/12/2019, lượt chạy vẫn báo thành công nhưng không tạo dự báo mới.
 
@@ -69,12 +73,12 @@ Gọi trùng hai lần trong 12 giờ thì lần sau tự bỏ qua, nên không 
 | Từ | Tới | Cổng |
 |---|---|---|
 | Internet | bất cứ đâu | **không có** |
-| CloudFront | cổng chung trên máy EC2 | 8500, chỉ khi `web_enabled = true` |
 | `nightly` | MLflow trên máy EC2 | 5000 |
 | `nightly`, máy EC2 | RDS | 5432, bắt buộc mã hóa |
 | `nightly`, máy EC2 | AWS, Docker Hub | 443, chỉ chiều đi |
+| Máy EC2 | Cloudflare Tunnel | 7844, chỉ chiều đi, khi có `web_domain` |
 
-Máy EC2 và Fargate có IP công khai. Fargate chỉ dùng để đi ra; máy EC2 chỉ nhận kết nối từ CloudFront. Database nằm ở subnet không có đường ra internet.
+Máy EC2 và Fargate có IP công khai, nhưng chỉ để đi ra. Database nằm ở subnet không có đường ra internet.
 
 Kết nối tới RDS được mã hóa (`sslmode=require`) nhưng chưa kiểm tra chứng chỉ của máy chủ. Chấp nhận được vì cả hai đầu ở trong cùng VPC; muốn chặt hơn thì đưa chứng chỉ gốc của RDS vào image và đổi sang `verify-full`.
 
@@ -95,7 +99,9 @@ Giá Singapore tra ngày 26/12/2026, chưa thuế, 730 giờ mỗi tháng:
 
 `t4g.small` có thể tính thêm tiền CPU nếu chạy nặng liên tục nhiều giờ. AWS Budgets gửi thư ở 50%, 80% và 100% của `budget_usd`, nhưng **không tự tắt gì**. Gói Free hết hạn hay hết credit thì AWS đóng tài khoản, nên phải tải bản sao lưu về trước đó.
 
-### Bộ nhớ, đo trên máy cá nhân
+### Bộ nhớ
+
+Trên AWS, ngày 27/12/2026, sáu giờ đầu gần như chưa có người xem: các trang 24/7 dùng trung bình 72%, cao nhất 75% phần bộ nhớ được cấp. Đo trên máy cá nhân, để biết thành phần nào nặng:
 
 | Thành phần | Đỉnh hoặc mức dùng | Trần |
 |---|---|---|
@@ -106,7 +112,7 @@ Giá Singapore tra ngày 26/12/2026, chưa thuế, 730 giờ mỗi tháng:
 | `nightly`, đêm có train (đo ở thiết kế cũ) | 846 MB | 2048 MB |
 | Prometheus, Grafana | CI in ra ở job `test`, bước "The pages of the AWS deployment" | 384 MB, 512 MB |
 
-Số liệu trên là ước lượng, **chưa đo trên AWS**. Nếu máy 2 GB thiếu RAM, đổi `instance_type = "c7i-flex.large"` (4 GB, đắt hơn khoảng 56 USD/tháng); không phải sửa gì khác.
+Chưa đo khi nhiều người mở trang cùng lúc. Nếu máy 2 GB thiếu RAM, đổi `instance_type = "c7i-flex.large"` (4 GB, đắt hơn khoảng 56 USD/tháng); không phải sửa gì khác.
 
 ## Vận hành
 
@@ -118,28 +124,24 @@ Mọi lệnh chạy ở `infra/ecs`, sau khi [mở phiên đăng nhập](TRIEN-K
 | Quay lại model trước | `./job.sh run rollback --reason "..." --by "..."` |
 | Tạm dừng, chạy lại việc tự train | `./job.sh run pause --reason "..." --by "..."`, `./job.sh run resume --by "..."` |
 | Sao lưu ngay | `./job.sh save` |
+| Đưa lịch sử của bản cũ lên bản đang chạy, không chờ đêm sau ([CD.md](CD.md#lịch-sử-do-bản-cũ-ghi)) | `./job.sh upgrade` |
 | Dừng hẳn lịch mỗi đêm | `nightly_enabled = false`, rồi `apply` |
 
 ### Trang công khai
 
-`terraform output web_address` cho địa chỉ. Trang **Dự báo** ai cũng xem được. **Vận hành** (Grafana) và **Mô hình** (MLflow) cần đăng nhập, và chỉ để xem.
-
-```bash
-./web-user.sh add an       # tạo, hoặc cấp mật khẩu mới; mật khẩu hiện một lần
-./web-user.sh remove an
-./web-user.sh list
-```
+Địa chỉ là `web_domain`. Trang nào cũng cần đăng nhập, kể cả Dự báo: nhập email, nhận mã. Grafana và MLflow ở đây chỉ để xem.
 
 | Lớp | Chặn gì |
 |---|---|
-| [`web/login.js`](web/login.js), chạy tại CloudFront | Yêu cầu vào Vận hành và Mô hình khi chưa đăng nhập. Mật khẩu và cookie bị bỏ khỏi yêu cầu trước khi đi tiếp. Phiên hết hạn sau 12 giờ, khi đóng trình duyệt, hoặc khi người dùng bị xóa hay đổi mật khẩu |
-| Luật mạng | Mọi địa chỉ không phải của CloudFront |
-| Khóa `web-key` mà nginx đòi | CloudFront của người khác |
+| Cloudflare Access | Ai không có email trong danh sách |
+| `cloudflared` trên máy, tự kiểm tra chữ ký của phiên đăng nhập | Yêu cầu không qua Access. Lỡ Access bị tắt thì trang đóng lại, không mở ra |
+| Luật mạng | Mọi kết nối từ internet vào máy |
 | Danh sách cho phép của nginx (`docker/navbar`) | Mọi yêu cầu ghi vào Grafana hoặc MLflow |
 
-- Đoạn từ CloudFront tới máy đi bằng HTTP, chưa mã hóa. Chấp nhận được vì trang chỉ để xem, dữ liệu công khai, và không có mật khẩu trong đó. Dữ liệu bệnh viện thì **không** dùng cách này.
-- CloudFront không giới hạn số lần thử mật khẩu. Vì vậy mật khẩu do script tạo (96 bit ngẫu nhiên), không tự đặt.
-- Tắt: `web_enabled = false`, rồi `apply`. Bật lại thì địa chỉ và người dùng đều mới.
+- Thêm hoặc bớt người xem: Cloudflare Zero Trust → Access → Applications → ứng dụng của tên miền → Policies.
+- Mở lần đầu: [TRIEN-KHAI.md](TRIEN-KHAI.md#9-mở-trang-công-khai).
+- Tắt: `web_domain = ""`, rồi `apply`.
+- Cloudflare giải mã yêu cầu ở giữa đường nên đọc được nội dung trang. Chấp nhận được với dữ liệu công khai; dữ liệu bệnh viện thì **không** dùng cách này.
 
 ### Xem các trang qua SSM
 
@@ -151,18 +153,16 @@ aws ssm start-session --target "$(terraform output -raw instance_id)" \
   --parameters portNumber=8501,localPortNumber=8501
 ```
 
-Dashboard ở http://127.0.0.1:8501. Grafana: thay cả hai số bằng `3300`, tài khoản `admin`; khi có trang công khai thì mở http://127.0.0.1:3300/grafana/login. MLflow không có đăng nhập nên chỉ dành cho người vận hành:
+Dashboard ở http://127.0.0.1:8501. Grafana: thay cả hai số bằng `3300`, tài khoản `admin`; khi có trang công khai thì Grafana nằm ở http://127.0.0.1:3300/grafana/login. MLflow không có đăng nhập nên chỉ dành cho người vận hành:
 
 ```bash
 aws ssm start-session --target "$(terraform output -raw instance_id)" \
   --document-name AWS-StartPortForwardingSession --parameters portNumber=5000,localPortNumber=15000
 ```
 
-### Giám sát dự báo
+### Một đêm trên Grafana
 
-Trên Grafana, bảng **Flow runs** của **Operations · Prod** đọc từ PostgreSQL: mỗi đêm một dòng, có phiên bản mô hình, phiên bản dữ liệu và ngày cuối trong đó, cấu hình, commit. Cột `run` ghi task ECS đã chạy đêm đó, cột `log` mở đúng luồng nhật ký CloudWatch của task (cần đăng nhập AWS). Task tự đọc tên mình từ địa chỉ nội bộ của ECS, không gọi dịch vụ AWS nào; không đọc được thì đêm vẫn chạy.
-
-Dashboard **Service** đọc Prometheus. Khi pinball trung bình vượt ngưỡng nghiêm trọng, `ForecastScoreCritical` thay cho `ForecastScoreTooHigh`. Nếu ngưỡng cảnh báo bằng hoặc cao hơn ngưỡng nghiêm trọng thì chỉ có mức nghiêm trọng. Các luật Prometheus này không gửi thư qua CloudWatch.
+Bảng **Flow runs** của **Operations · Prod** có mỗi đêm một dòng: phiên bản mô hình, phiên bản dữ liệu và ngày cuối trong đó, cấu hình, commit. Cột `run` ghi task ECS đã chạy đêm đó, cột `log` mở đúng luồng nhật ký CloudWatch (cần đăng nhập AWS). Đêm nạp từ lịch sử không có địa chỉ nhật ký nên ghi `not recorded`. Task đọc tên của mình từ địa chỉ nội bộ của ECS, không gọi dịch vụ AWS nào; không đọc được thì đêm vẫn chạy.
 
 ### Khi có thư cảnh báo
 
@@ -200,22 +200,26 @@ docker run --rm -i <IMAGE> python -m bloodcast.ops.store verify < <TỆP>.tar
 
 ## Cập nhật bản mới
 
-1. Chép image mới sang ECR, đổi `app_digest`, `plan`, `apply`. Các trang gián đoạn vài phút; bản mới lỗi thì ECS tự quay về bản trước.
-2. Nếu bản mới cố ý đổi cấu hình hoặc dữ liệu, điền `release_note`. Không điền thì đêm đầu tiên dừng lại và báo lỗi.
+GitHub Actions tự làm sau mỗi lần merge vào `main`: xem [CD.md](CD.md). Các trang gián đoạn vài phút; bản mới lỗi thì ECS tự quay về bản trước. Khi CD đang tắt, chạy cùng script đó từ máy cá nhân (cần Docker, đã đăng nhập GHCR và AWS):
+
+```bash
+git fetch origin && python3 deploy.py --repo octguy/thesis-blood-demand-mlops --commit <SHA>
+```
 
 ## Dọn dẹp
 
 1. Tải bản sao lưu cuối về và kiểm tra như trên.
 2. Đặt `db_protected = false`, `service_enabled = false`, `nightly_enabled = false`, rồi `apply`.
 3. Xóa nội dung bucket, gồm cả phiên bản cũ, rồi `terraform destroy`.
-4. Còn tính tiền: bản cuối của RDS (`bloodcast-final`), image trên ECR, bốn tham số SSM (miễn phí).
+4. Còn tính tiền: bản cuối của RDS (`bloodcast-final`), image trên ECR, các mật khẩu trong SSM (miễn phí). Ở Cloudflare: xóa Tunnel `bloodcast-aws`, bản ghi DNS và ứng dụng Access.
 
 ## Giới hạn
 
-- Trang công khai cần cả CloudFront lẫn máy EC2; máy hỏng thì địa chỉ vẫn còn nhưng báo lỗi.
+- Trang công khai cần cả Cloudflare lẫn máy EC2; máy hỏng thì địa chỉ vẫn còn nhưng báo lỗi.
+- Tên miền, danh sách email và Tunnel nằm ở Cloudflare, ngoài Terraform.
 - Một máy, một database, một zone: máy hay zone hỏng thì các trang ngừng cho đến khi thay. `db_multi_az = true` thêm database dự phòng, giá RDS gấp đôi.
 - Phiên bản DVC và công thức của từng đêm nằm trong thư mục `versions/` trên S3 và trong mỗi bản sao lưu. Muốn dựng lại một đêm thì mở bản sao lưu trên máy cá nhân rồi chạy `tools/restore_night.py` với `--data-folder <THƯ MỤC>/ops/prod_zenodo_2019-data`.
-- Nhật ký nhập số liệu bằng tay dùng được với PostgreSQL và nằm trong mỗi bản sao lưu, nhưng ECS không chạy trang nhập. Để trống `BLOODCAST_ENTRY_URL` để trang dự báo không hiện liên kết nhập liệu.
+- Nhật ký nhập số liệu bằng tay dùng được với PostgreSQL và nằm trong mỗi bản sao lưu, nhưng trang nhập chưa được triển khai trên AWS.
 - Trace MLflow cũ hơn 30 ngày không được tự xóa trên AWS như ở bản chạy bằng Prefect.
 - `terraform.tfstate` chỉ nằm trên máy của người chạy `apply`. Mất tệp này thì Terraform không còn biết mình đã tạo gì.
 - Bộ kiểm tra độc lập (`verify`) chưa chạy trên AWS; muốn dùng thì tải bản sao lưu về máy cá nhân.

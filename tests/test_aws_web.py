@@ -1,166 +1,115 @@
-"""The public address (infra/ecs/web.tf): who gets past the login at the edge, checked by running that program with a stand-in store."""
+"""The public address: the script that sets up the Cloudflare Tunnel (infra/ecs/tunnel.sh), run against stand-ins for Cloudflare and AWS."""
 
 import json
 import os
 import re
-import shutil
 import subprocess
-from base64 import b64encode
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 ECS = ROOT / "infra/ecs"
-WEB = (ECS / "web.tf").read_text(encoding="utf-8")
-LOGIN = (ECS / "web/login.js").read_text(encoding="utf-8")
-CONF = (ROOT / "docker/navbar/default.conf.template").read_text(encoding="utf-8")
-PASSWORD = "made-up-for-this-test"
-COOKIE = "__Host-bloodcast"
+HOST = "a.example.com"
+APP = {"domain": HOST, "aud": "our-app"}
+TUNNEL = {"id": "t1", "name": "bloodcast-aws", "status": "healthy"}
 
-# Runs a list of steps. {"cookie": n} uses the cookie that step n got; {"store": {...}} changes the store; {"clock": s} moves the time.
-RUNNER = r"""
-const crypto = require('crypto');
-const steps = JSON.parse(require('fs').readFileSync(0, 'utf8'));
-const data = {}; let ahead = 0; const real = Date.now; Date.now = () => real() + ahead * 1000;
-const cf = { kvs: () => ({ exists: async (k) => k in data, get: async (k) => { if (!(k in data)) throw new Error('KeyNotFound'); return data[k]; } }) };
-PROGRAM
-(async () => {
-  const out = [];
-  for (const step of steps) {
-    if (step.store) for (const k in step.store) { if (step.store[k] === null) delete data[k]; else data[k] = step.store[k]; }
-    if (step.clock) ahead += step.clock;
-    if (!step.uri) { out.push(null); continue; }
-    const cookies = {};
-    if (step.cookie !== undefined) cookies['__Host-bloodcast'] = { value: typeof step.cookie === 'number' ? out[step.cookie].cookies['__Host-bloodcast'].value : step.cookie };
-    if (step.forge) cookies['__Host-bloodcast'].value = cookies['__Host-bloodcast'].value.replace(new RegExp(step.forge[0]), step.forge[1]);
-    const headers = {}; for (const k in step.headers || {}) headers[k] = { value: step.headers[k] };
-    out.push(await handler({ request: { method: step.method || 'GET', uri: step.uri, querystring: {}, headers, cookies } }));
-  }
-  console.log(JSON.stringify(out));
-})();
+# Every call and what it sent are written to a log. Nothing here reaches the network.
+AWS = r"""#!/usr/bin/env bash
+line="$*" value=""
+while [ $# -gt 0 ]; do case "$1" in --value) value=$(cat "${2#file://}") ;; --cli-input-json) echo "Invalid JSON received" >&2; exit 252 ;; esac; shift; done
+jq -nc --arg c "$line" --arg v "$value" '{aws: $c, value: $v}' >> "$LOG"
+"""
+CURL = r"""#!/usr/bin/env bash
+method="" sent=null url="${*: -1}" all="$*"
+while [ $# -gt 0 ]; do case "$1" in -X) method=$2 ;; -K) grep -q 'Bearer made-up-token' "$2" || exit 9 ;; --data-binary) sent=$(cat) ;; esac; shift; done
+jq -nc --arg m "$method" --arg u "${url#https://api.cloudflare.com/client/v4}" --arg a "$all" --argjson b "$sent" '{method: $m, url: $u, line: $a, body: $b}' >> "$LOG"
+case "$method $url" in
+  "GET "*"/cfd_tunnel?"*) r=$TUNNELS ;;
+  "GET "*/token) r='"the-made-up-tunnel-key"' ;;
+  "GET "*"/access/apps?"*) r=$APPS ;;
+  "GET "*/access/organizations) r='{"auth_domain": "team.cloudflareaccess.com"}' ;;
+  "GET "*"/zones?"*) r='[{"id": "z0", "name": "ample.com"}, {"id": "z1", "name": "example.com"}]' ;;
+  "GET "*"/dns_records?"*) r=$RECORDS ;;
+  "POST "*/cfd_tunnel) r='{"id": "t2"}' ;;
+  *) r='{}' ;;
+esac
+jq -nc --argjson r "$r" --argjson ok "${OK:-true}" '{success: $ok, errors: [], result: $r}'
 """
 
 
-def _record(password=PASSWORD, salt="0a1b"):
-    import hashlib
+def _run(folder, *args, tunnels=(), apps=(APP,), records=(), ok="true"):
+    for name, text in {"aws": AWS, "curl": CURL}.items():
+        (folder / name).write_text(text)
+        (folder / name).chmod(0o755)
+    log = folder / "log"
+    log.write_text("")
+    env = {"PATH": f"{folder}:{os.environ['PATH']}", "LOG": str(log), "OK": ok, "APPS": json.dumps(apps), "TUNNELS": json.dumps(tunnels), "RECORDS": json.dumps(records),
+           "CLOUDFLARE_API_TOKEN": "made-up-token", "CLOUDFLARE_ACCOUNT_ID": "acc"}
+    done = subprocess.run(["bash", str(ECS / "tunnel.sh"), *args], env=env, capture_output=True, text=True, check=False)
+    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    assert "made-up-token" not in json.dumps(calls) and "made-up-token" not in done.stdout + done.stderr  # never on a command line
+    return done, [c for c in calls if c.get("method") != "GET"]
 
-    return f"{salt}:{hashlib.sha256((salt + password).encode()).hexdigest()}"
 
-
-READY = {"store": {"origin-key": "the-origin-key", "session-key": "the-session-key", "user.an": _record()}}
-
-
-def _run(*steps):
-    if not shutil.which("node"):
-        assert not os.environ.get("CI"), "CI must run the login"
-        pytest.skip("needs node")
-    program = LOGIN.replace("import cf from 'cloudfront';\n", "").replace("const crypto = require('crypto');\n", "")
-    assert "import " not in program and "require(" not in program
-    done = subprocess.run(["node", "-e", RUNNER.replace("PROGRAM", program)], input=json.dumps(steps), capture_output=True, text=True, check=False)
+@pytest.mark.parametrize(("tunnels", "used"), [([], "t2"), ([TUNNEL], "t1"), ([{**TUNNEL, "id": "t9", "name": "bloodcast-aws-old"}], "t2")])
+def test_setup_makes_one_tunnel_that_wants_a_login_and_stores_its_key(tmp_path, tunnels, used):
+    done, changes = _run(tmp_path, "setup", HOST, tunnels=tunnels)
     assert done.returncode == 0, done.stderr
-    return json.loads(done.stdout)
+    assert [c["method"] for c in changes if "method" in c] == (["PUT"] if used == "t1" else ["POST", "PUT"])
+    route, key = changes[-2], changes[-1]
+    assert route["url"] == f"/accounts/acc/cfd_tunnel/{used}/configurations"
+    first, last = route["body"]["config"]["ingress"]
+    assert first["hostname"] == HOST and first["originRequest"]["access"] == {"required": True, "teamName": "team", "audTag": ["our-app"]}
+    assert last == {"service": "http_status:404"}
+    assert key["value"] == "the-made-up-tunnel-key" and key["aws"].startswith("ssm put-parameter --name /bloodcast/tunnel-token --type SecureString --overwrite ")
+    assert "the-made-up-tunnel-key" not in key["aws"] + done.stdout + done.stderr
 
 
-def _basic(name="an", password=PASSWORD):
-    return {"uri": "/bar/login", "method": "POST", "headers": {"authorization": "Basic " + b64encode(f"{name}:{password}".encode()).decode()}}
+def test_the_tunnel_leads_to_the_navigation_bar():
+    address = re.search(r'host_ip += "([\d.]+)"', (ECS / "main.tf").read_text(encoding="utf-8")).group(1)
+    port = re.search(r"host_ports = \{.*navbar = (\d+)", (ECS / "task/main.tf").read_text(encoding="utf-8")).group(1)
+    assert f"bar=http://{address}:{port} " in (ECS / "tunnel.sh").read_text(encoding="utf-8")
 
 
-def _passed(answer):
-    return "uri" in answer  # the request itself goes on to the machine; anything else is an answer of the edge
+@pytest.mark.parametrize("apps", [[], [{"domain": "b.example.com", "aud": "x"}]])
+def test_without_a_login_in_front_nothing_is_changed(tmp_path, apps):
+    done, changes = _run(tmp_path, "setup", HOST, apps=apps)
+    assert done.returncode != 0 and changes == []
 
 
-@pytest.mark.parametrize("uri", ["/", "/bar/bar.js", "/bar/config.json", "/bar/login.html", "/forecast/", "/forecast/_stcore/stream", "/forecast/static/js/index.CbQtRkVt.js", "/healthz"])
-def test_the_forecast_is_open_to_everyone(uri):
-    answer = _run(READY, {"uri": uri})[1]
-    assert _passed(answer) and answer["headers"]["x-bloodcast-origin"]["value"] == "the-origin-key"
+OLD = {"id": "r1", "type": "CNAME", "content": "old.example.net", "proxied": True}
 
 
-@pytest.mark.parametrize("uri", [
-    "/van-hanh", "/mo-hinh", "/mo-hinh/quyet-dinh", "/grafana/d/bloodcast-operations/operations", "/grafana/api/ds/query", "/mlflow/", "/mlflow/graphql", "/mlflow-dev/", "/unknown",
-    # nginx would turn these into /grafana/ or /mlflow/ after the check
-    "/bar/../grafana/api/health", "/bar/%2e%2e/grafana/api/health", "/forecast/%2E%2E/mlflow/", "/forecast/..%2fmlflow/", "//grafana/", "/bar//../mlflow/", "/forecast/..", "/bar/..\\mlflow/",
-    "/BAR/x", "/forecast", "/forecastx/", "/bar/login/../../mlflow/"])
-def test_everything_else_needs_a_login(uri):
-    answers = _run(READY, {"uri": uri}, {"uri": uri, "method": "POST"}, {"uri": uri, "headers": {"sec-fetch-dest": "document"}})[1:]
-    assert not any(_passed(a) for a in answers)
-    assert [a["statusCode"] for a in answers] == [401, 401, 302]
-    assert "the-origin-key" not in json.dumps(answers)
+@pytest.mark.parametrize(("records", "method", "url"), [([], "POST", "/zones/z1/dns_records"), ([OLD, {"id": "r2", "type": "TXT", "content": "x"}], "PUT", "/zones/z1/dns_records/r1")])
+def test_point_changes_one_record_and_says_what_it_was(tmp_path, records, method, url):
+    done, changes = _run(tmp_path, "point", HOST, tunnels=[TUNNEL], records=records)
+    assert done.returncode == 0, done.stderr
+    assert [(c["method"], c["url"]) for c in changes] == [(method, url)]
+    assert changes[0]["body"] == {"type": "CNAME", "name": HOST, "content": "t1.cfargotunnel.com", "proxied": True, "ttl": 1}
+    assert ("CNAME old.example.net proxied=true" in done.stdout) == bool(records)
 
 
-def test_a_login_opens_the_rest_and_nothing_secret_goes_on():
-    _, reply, page = _run(READY, _basic(), {"uri": "/grafana/api/ds/query", "method": "POST", "cookie": 1, "headers": {"authorization": "Basic abc"}})
-    assert reply["statusCode"] == 200 and "Max-Age" not in reply["cookies"][COOKIE]["attributes"]
-    assert {"Secure", "HttpOnly", "SameSite=Lax", "Path=/"} == set(reply["cookies"][COOKIE]["attributes"].split("; "))
-    assert _passed(page) and COOKIE not in page["cookies"] and "authorization" not in page["headers"]
-    assert PASSWORD not in json.dumps(reply)
+@pytest.mark.parametrize("wrong", [
+    {"tunnels": []}, {"tunnels": [{**TUNNEL, "status": "down"}]}, {"tunnels": [TUNNEL], "records": [OLD, {**OLD, "id": "r2", "type": "AAAA"}]}, {"tunnels": [TUNNEL], "ok": "false"}])
+def test_point_changes_nothing_when_it_could_break_the_address(tmp_path, wrong):
+    done, changes = _run(tmp_path, "point", HOST, **wrong)
+    assert done.returncode != 0 and changes == []
 
 
-@pytest.mark.parametrize("attempt", [
-    _basic(password="wrong"), _basic(password=""), _basic(name="nobody"), _basic(name=""), _basic(name="AN"), _basic(name="an:x"), {**_basic(), "method": "GET"},
-    {"uri": "/bar/login", "method": "POST"}, {"uri": "/bar/login", "method": "POST", "headers": {"authorization": "Bearer x"}},
-    {"uri": "/bar/login", "method": "POST", "headers": {"authorization": "Basic %%%"}},
-    # the names of the other entries in the store are not users
-    _basic(name="session-key", password="x"), _basic(name="../origin-key", password="x")])
-def test_a_wrong_login_is_refused(attempt):
-    answer = _run(READY, attempt)[1]
-    assert answer["statusCode"] == 401 and "cookies" not in answer
+@pytest.mark.parametrize("args", [[], ["other", HOST], ["setup"], ["setup", "https://a.example.com"], ["setup", "a.example.com/x"], ["point", "a.example.org"]])
+def test_wrong_arguments_change_nothing(tmp_path, args):
+    done, changes = _run(tmp_path, *args, tunnels=[TUNNEL])
+    assert done.returncode != 0 and changes == []
 
 
-@pytest.mark.parametrize("cookie", ["", "an", "an.9999999999.", "an.9999999999." + "0" * 64, "an.9999999999.x.y", "nobody.9999999999." + "0" * 64])
-def test_an_invented_cookie_is_refused(cookie):
-    assert _run(READY, {"uri": "/mlflow/", "cookie": cookie})[1]["statusCode"] == 401
+def test_the_machine_reaches_only_the_addresses_of_the_tunnel():
+    main = (ECS / "main.tf").read_text(encoding="utf-8")
+    rule = re.search(r'egress_rule" "tunnel" \{(.*?)\n\}', main, re.S).group(1)
+    assert re.findall(r'"([\d./]+)"', rule) == ["198.41.192.0/24", "198.41.200.0/24"] and re.findall(r"_port += (\d+)", rule) == ["7844", "7844"]
+    assert 'var.web_domain == "" ? []' in rule
 
 
-@pytest.mark.parametrize("change", [[r"^an\.", "binh."], [r"\.\d{10}\.", ".9999999999."], [r"^", " "], [r".$", ""]])
-def test_a_changed_cookie_is_refused(change):
-    both = {"store": {**READY["store"], "user.binh": _record("other", "ff")}}
-    answers = _run(both, _basic(), {"uri": "/mlflow/", "cookie": 1}, {"uri": "/mlflow/", "cookie": 1, "forge": change})
-    assert _passed(answers[2]) and answers[3]["statusCode"] == 401
-
-
-@pytest.mark.parametrize("change", [{"clock": 12 * 3600 + 5}, {"store": {"user.an": None}}, {"store": {"user.an": _record("a new one", "77")}}, {"store": {"session-key": "another"}}])
-def test_a_session_ends_after_its_time_or_when_the_user_changes(change):
-    answers = _run(READY, _basic(), {"uri": "/mlflow/", "cookie": 1}, change, {"uri": "/mlflow/", "cookie": 1})
-    assert _passed(answers[2]) and answers[4]["statusCode"] == 401
-
-
-def test_an_empty_store_closes_everything():
-    """Right after the first apply, before web-user.sh has run."""
-    assert [a["statusCode"] for a in _run({"uri": "/"}, {"uri": "/mlflow/"}, _basic())] == [503, 401, 401]
-
-
-@pytest.mark.parametrize(("asked", "next_page"), [("/van-hanh", "/van-hanh"), ("/mo-hinh/quyet-dinh", "/mo-hinh/quyet-dinh"), ("//evil.example", "/"), ("/a:b", "/")])
-def test_after_the_login_the_browser_stays_on_this_site(asked, next_page):
-    from urllib.parse import quote
-
-    answer = _run(READY, {"uri": asked, "headers": {"sec-fetch-dest": "document"}})[1]
-    assert answer["headers"]["location"]["value"] == "/bar/login.html?next=" + quote(next_page, safe="")
-    page = (ROOT / "docker/navbar/shell/bar/login.js").read_text(encoding="utf-8")
-    assert r'/^\/[\w/-]*$/.test(wanted) && !wanted.includes("//")' in page
-
-
-def test_the_program_fits_the_limits_of_the_edge():
-    assert len(LOGIN.encode()) < 10 * 1024
-    assert not re.search(r"\?\.|\?\?|setTimeout|fetch\(|class ", LOGIN)  # not in runtime 2.0
-    assert 'runtime                      = "cloudfront-js-2.0"' in WEB
-
-
-def test_the_machine_answers_only_cloudfront_and_only_with_the_key():
-    assert "cidr" not in WEB and re.search(r"prefix_list_id\s+= data.aws_ec2_managed_prefix_list.cloudfront.id", WEB)
-    assert set(re.findall(r"(?:from|to)_port\s+= (\S+)", WEB)) == {"module.task.host_ports.navbar"}
-    server = CONF[CONF.index("server {"):]
-    assert "if ($http_x_bloodcast_origin != $origin_key) { return 403; }" in server[:server.index("location")]
-    assert 'viewer_protocol_policy   = "redirect-to-https"' in WEB
-
-
-def test_every_part_of_the_address_exists_only_when_it_is_turned_on():
-    for kind, body in re.findall(r'resource "(\w+)" "\w+" \{(.*?)\n\}', WEB, re.S):
-        assert re.search(r"count\s+= local\.web\n", body), kind
-    assert "var.web_enabled ? 1 : 0" in WEB
-
-
-def test_no_password_or_key_is_written_down():
-    script = (ECS / "web-user.sh").read_text(encoding="utf-8")
-    assert "origin-key" not in WEB and "custom_header" not in WEB  # both would put the key into the state
-    assert "file:///dev/stdin" in script and not re.search(r'--(?:value|puts)\b', script)  # nor on a command line
+def test_the_bar_asks_for_a_login_again_when_the_session_ends():
+    script = (ROOT / "docker/navbar/shell/bar/bar.js").read_text(encoding="utf-8")
+    assert '"X-Requested-With": "XMLHttpRequest"' in script and "location.reload()" in script

@@ -141,7 +141,7 @@ def test_every_link_of_the_bar_is_an_address_that_can_be_opened():
 def test_mlflow_is_opened_by_name_in_training_mode():
     assert 'TRAINING = "workflowType=machine_learning"' in SCRIPT
     assert not re.search(r"experiments/\d", SCRIPT)  # never a fixed number: another store has others
-    assert "experiments/get-by-name?experiment_name=" in SCRIPT and "registered-models/get?name=" in SCRIPT
+    assert "experiments/get-by-name?experiment_name=" in SCRIPT and "registered-models/search?" in SCRIPT
     # This one turns off the registry page that shows aliases; the advert has its own setting.
     assert "dismiss_next_model_registry_ui" not in SCRIPT and "_mlflow_model_registry_promo_modal_dismissed_v1" in SCRIPT
 

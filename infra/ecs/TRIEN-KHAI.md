@@ -1,6 +1,6 @@
 # Lần triển khai đầu tiên
 
-**Trạng thái (26/12/2026): bước 1–7 đã chạy.** Làm theo đúng thứ tự. Chỗ ghi **DUYỆT** cần một người đồng ý rõ ràng trước khi đi tiếp. Thuật ngữ nằm ở đầu [README](README.md).
+**Trạng thái (27/12/2026): đã chạy hết, trừ bước 8 (lịch mỗi đêm).** Dùng lại tài liệu này khi dựng từ đầu. Làm theo đúng thứ tự. Chỗ ghi **DUYỆT** cần một người đồng ý rõ ràng trước khi đi tiếp. Thuật ngữ nằm ở đầu [README](README.md).
 
 | Thuật ngữ mới | Nghĩa |
 |---|---|
@@ -34,7 +34,7 @@ gh run download --name "release-app-<SHA>" --dir /tmp/release   # có dòng BLOO
 docker buildx imagetools create --tag "<ECR>/bloodcast:<SHA>" "<BLOODCAST_IMAGE>"
 ```
 
-Digest trên ECR phải trùng digest của GHCR.
+Digest trên ECR phải trùng digest của GHCR. Image hơn 1 GB cho cả hai loại CPU, nên mạng chậm dễ bị đứt giữa chừng; chạy lại lệnh đó thì phần đã gửi không phải gửi lại.
 
 ### 2. Lịch sử 2019 (máy cá nhân, chạy một lần)
 
@@ -44,12 +44,12 @@ Digest trên ECR phải trùng digest của GHCR.
 
 Phải thấy dòng `Xong`. Ở máy phát triển, 20 đêm mất khoảng một phút, nên 334 đêm mất khoảng 20 phút, chưa tính các đêm có train.
 
-### 3. Ba mật khẩu và một khóa
+### 3. Ba mật khẩu
 
 Tạo ngẫu nhiên, đi thẳng vào SSM, không hiện ra màn hình:
 
 ```bash
-for name in db-password db-reader-password grafana-password web-key; do
+for name in db-password db-reader-password grafana-password; do
   aws ssm put-parameter --name "/bloodcast/$name" --type SecureString --value "$(openssl rand -hex 24)" --query Version
 done
 ```
@@ -95,7 +95,7 @@ aws ecs describe-tasks --cluster bloodcast --tasks $(aws ecs list-tasks --cluste
   --query 'tasks[0].containers[].[name,lastStatus,healthStatus]' --output table
 ```
 
-Phải thấy `1`, và năm container `RUNNING` (`config` đã `STOPPED` là đúng). Mở dashboard và Grafana theo [README](README.md#xem-các-trang).
+Phải thấy `1`, và năm container `RUNNING` (`config` đã `STOPPED` là đúng). Mở dashboard và Grafana theo [README](README.md#xem-các-trang-qua-ssm).
 
 ### 7. Chạy thử một đêm
 
@@ -111,14 +111,28 @@ Phải thấy `NIGHT OK, last forecast 2019-12-01` rồi `BACKUP OK`. Dashboard 
 
 ### 9. Mở trang công khai
 
-**DUYỆT:** từ đây ai có địa chỉ cũng xem được trang dự báo. Image phải có thư mục `docker/navbar`. Đặt `web_enabled = true` rồi `plan`, `apply`; CloudFront mất khoảng 5 phút. Sau đó:
+Cần một tên miền ở Cloudflare, và một token có quyền sửa Tunnel, DNS và đọc Access. Image phải có thư mục `docker/navbar`.
 
-```bash
-./web-user.sh add <TÊN>            # chạy trước khi mở trang: chưa có khóa thì mọi trang trả 503
-terraform output -raw web_address
-```
+1. Trong Cloudflare Zero Trust, tạo ứng dụng Access cho tên miền, với danh sách email được vào.
+2. Tạo Tunnel và cất khóa của nó vào SSM. Phải chạy trước khi `apply`, nếu không các trang không khởi động được:
 
-Phải thấy: trang dự báo mở được khi chưa đăng nhập; Vận hành và Mô hình đòi đăng nhập, rồi mở được.
+   ```bash
+   set -a; . ../../.env; set +a       # CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+   ./tunnel.sh setup <TÊN MIỀN>
+   ```
+
+3. Đặt `web_domain = "<TÊN MIỀN>"` rồi `plan`, `apply`. Các trang gián đoạn vài phút.
+4. **DUYỆT:** từ đây tên miền dẫn vào AWS. Lệnh in ra bản ghi cũ để quay về được:
+
+   ```bash
+   ./tunnel.sh point <TÊN MIỀN>
+   ```
+
+Phải thấy: chưa đăng nhập thì địa chỉ nào cũng dẫn tới trang của Cloudflare; đăng nhập rồi thì cả ba tab mở được.
+
+### 10. Bật CD
+
+Làm theo [CD.md](CD.md#bật-làm-một-lần). Từ đây không cần chép image bằng tay nữa.
 
 ## Kiểm tra sau khi bật
 
@@ -129,5 +143,4 @@ Phải thấy: trang dự báo mở được khi chưa đăng nhập; Vận hàn
 | Đủ bộ nhớ | `aws cloudwatch get-metric-statistics` cho `AWS/ECS` `MemoryUtilization`, hoặc xem trong console | Dưới 85% khi đang mở mọi trang |
 | Tự hồi phục | Trong console EC2, khởi động lại máy | Các trang tự trở lại, dữ liệu còn nguyên |
 | Sao lưu dùng được | README, mục Sao lưu | `verify` báo `OK` |
-| Không vào thẳng máy được | `curl -m 5 http://<IP CỦA MÁY>:8500/` từ máy cá nhân | Hết giờ chờ |
-| Không cấp quyền vào trực tiếp theo dải IPv4 | `aws ec2 describe-security-groups --filters Name=group-name,Values='bloodcast-*' --query 'SecurityGroups[].IpPermissions[].IpRanges'` | Rỗng |
+| Không có cổng vào | `aws ec2 describe-security-groups --filters Name=group-name,Values='bloodcast-*' --query 'SecurityGroups[].IpPermissions[].IpRanges'` | Rỗng |

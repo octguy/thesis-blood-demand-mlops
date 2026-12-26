@@ -1,5 +1,7 @@
 # Giao thức phát lại Production năm 2019
 
+> Ngày 27/12/2026, sau khi đã biết kết quả, tên các thí nghiệm và mô hình trong cấu hình Production 2019 cùng cách ghi bản ghi đã được đổi; chạy lại cả năm từ kho trống cho đúng 447 dự báo, 22 cảnh báo và 19 sự kiện mô hình như cũ (chênh lệch lớn nhất 1,4 × 10⁻¹³ túi).
+
 Mọi lựa chọn dưới đây được chốt trước đêm 2019 đầu tiên và chỉ dựa trên dữ liệu đến 31/12/2018. Tag `prod2019-protocol-v1` ghi commit, SHA-256 của cấu hình và dữ liệu, và mã của hai image được dùng.
 
 Tên gọi của lần chạy: **phát lại Production theo giao thức cố định**. Đây không phải kiểm tra trên dữ liệu chưa thấy: ngày 06/12/2026 nhóm đã chạy một backtest và một lần phát lại 2019 với chính sách cũ hơn (commit `bebdd04`, `bb19072`, `7d37a41`).

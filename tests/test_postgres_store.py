@@ -360,7 +360,8 @@ def aws(both, tmp_path, monkeypatch):
     monkeypatch.setattr(cloud, "_s3", lambda: s3)
     monkeypatch.setattr(cloud, "_wait_for_mlflow", lambda: None)
     for key, value in {"OPS_CONFIG": str(config), "BLOODCAST_STORE_URL": url, "BLOODCAST_FILES": "s3://files",
-                       "MLFLOW_BACKEND_STORE_URI": url.replace("postgresql:", "postgresql+psycopg:")}.items():
+                       "MLFLOW_BACKEND_STORE_URI": url.replace("postgresql:", "postgresql+psycopg:"),
+                       "MLFLOW_TRACKING_URI": url.replace("postgresql:", "postgresql+psycopg:")}.items():
         monkeypatch.setenv(key, value)
     monkeypatch.setattr(database, "READER", f"reader_{name}")
     yield cloud, s3, archive, f"{url}#{path.stem}", path
@@ -952,3 +953,70 @@ def test_the_studies_refuse_the_address_of_a_deployment(monkeypatch, tmp_path):
     with pytest.raises(ValueError, match="store overrides"):
         compare(tmp_path / "out")
     assert not (tmp_path / "out").exists()
+
+
+@needs_postgres
+def test_a_history_of_the_version_before_goes_on_by_itself(aws, tmp_path, monkeypatch, capsys):
+    """What an automatic deployment meets on AWS: old names in MLflow, a store without the later columns, no decision records.
+    The board can be read at once, the next night brings everything up to date first, and it forecasts under the new names."""
+    import json
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "docker/grafana"))
+    import operations_postgres
+
+    from bloodcast.ops import decisions
+
+    cloud, _, archive, place, _ = aws
+    assert cloud.main(["load", str(archive)]) == 0
+    uri = os.environ["MLFLOW_BACKEND_STORE_URI"]
+    client = mlflow.MlflowClient(uri)
+    before = {e.name: e.experiment_id for e in client.search_experiments()}
+    versions = {v.version: v.run_id for v in client.search_model_versions("name='both'")}
+    assert {"both", "both-evaluations"} <= set(before) and versions
+    conn = database.connect(place, 10)
+    for column in ("runner", "runner_id", "log_url"):
+        conn.script(f"ALTER TABLE night_runs DROP COLUMN {column}")
+    conn.script("ALTER TABLE night_details DROP COLUMN baseline")
+    conn.script("DELETE FROM state WHERE key IN ('decision_records', 'decision_runs', 'shadow_trials', 'shadow_flag', 'notes', 'configurations')")
+    conn.script("INSERT INTO night_runs (attempt_id, forecast_date, started_at, status, flow_run_id) VALUES ('a', '2019-01-05', '2026-12-26T00:00:00+00:00', 'ok', 'flow-12345678')")
+    conn.close()
+
+    def board(sql):
+        store = Store(place, readonly=True)
+        try:
+            return store.query(sql.replace("$__from", "0").replace("$__to", "9999999999999").replace("${env}", "bloodcast-prod").replace("__MLFLOW_URL__", "http://m").replace("__PREFECT_URL__", ""))
+        finally:
+            store.conn.close()
+
+    [night] = board(operations_postgres.FLOW_RUNS)
+    assert (night["run"], night["log"]) == ("flow run …12345678", "not recorded") and night["dataset"].endswith("2019-01-04")
+    assert board(operations_postgres.DECISIONS) == [] and board(operations_postgres.CHALLENGER)[0]["value"] == "not recorded"
+
+    ops = {**yaml.safe_load(Path(os.environ["OPS_CONFIG"]).read_text()), "experiment": "training", "registered_model": "platelet-demand"}
+    config = tmp_path / "new.yaml"
+    config.write_text(yaml.safe_dump(ops))
+    # An attempt that broke off after the first name is taken up again.
+    client.rename_experiment(before["both-evaluations"], "evaluations")
+    for _ in range(2):
+        cloud._bring_up_to_date(ops, place)
+    after = {e.name: e.experiment_id for e in client.search_experiments()}
+    assert (after["training"], after["evaluations"]) == (before["both"], before["both-evaluations"]) and not [n for n in after if n.startswith("both")]
+    assert {v.version: v.run_id for v in client.search_model_versions("name='platelet-demand'")} == versions
+    assert client.get_model_version_by_alias("platelet-demand", "champion")
+    assert capsys.readouterr().out.count("renamed in MLflow") == len([n for n in before if n.startswith("both")])  # the model and the rest, once
+    told = board(operations_postgres.DECISIONS)
+    assert told and told[-1]["why"] == "first model" and "/#/models/platelet-demand/versions/1" in told[-1]["candidate_link"]
+
+    old = mlflow.get_tracking_uri()
+    try:
+        ctx = load_context(str(config))
+        last = pd.Timestamp(ctx.store.get_state()["last_run_day"])
+        run_day(ctx, last + pd.Timedelta(days=1))
+        state = ctx.store.get_state()
+        assert state["last_run_day"] == str((last + pd.Timedelta(days=1)).date()) and state["outcomes_pending"] == []
+        found = client.search_runs([client.get_experiment_by_name("decisions").experiment_id], "tags.run_type = 'decision'")
+        assert len(found) == len(decisions.records_of(ctx.store)[0])  # also the decisions from before
+        ctx.store.close()
+    finally:
+        mlflow.set_tracking_uri(old)
+    assert json.loads(json.dumps(state["decision_runs"]))
