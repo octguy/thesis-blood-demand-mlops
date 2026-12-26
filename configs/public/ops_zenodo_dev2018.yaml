@@ -17,9 +17,9 @@ target_series: platelet_total     # Zenodo chỉ có tiểu cầu; tổng = cấ
 # Chỉ dùng để hiển thị (dashboard, báo cáo), không ảnh hưởng model hay quyết định.
 display:
   series_label: "tiểu cầu (tổng cấp cứu + thường)"
-  # Dataset và bài báo gốc không ghi đơn vị của D1/D2 (túi, đơn vị điều trị hay đơn vị người lớn; tài liệu 13),
-  # nên ghi "đơn vị", không ghi "túi".
-  unit: "đơn vị"
+  # Mọi nơi người dùng đọc đều ghi "túi" (quyết định của người làm khóa luận, 25/12/2026). Lưu ý: dataset và bài báo gốc
+  # không ghi đơn vị của D1/D2 (túi, đơn vị điều trị hay đơn vị người lớn; tài liệu 13).
+  unit: "túi"
   data_source: "Dữ liệu thật công khai Zenodo 14651033 (CC BY 4.0): một bệnh viện ở Nam Ninh, Trung Quốc, 2016–2018, phát lại từng đêm năm dev 2018. Không phải dữ liệu của bệnh viện trong khóa luận."
 
 # [cận dưới, dự báo chính, cận trên]. Lý do:

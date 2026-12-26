@@ -1,0 +1,33 @@
+% Thư mục faults_2018_v3, mã băm chung 324c41d3c5bb1996e224b30d7498a6e850f6e1a13f78b071c602b220b2776fda. Sinh bởi tools/report_study_tables.py, không sửa tay.
+% faults_2018_v3: study.yaml SHA-256 2350159f2c8a846658adad78e351bbcca637c8c7ba5b582c7584155c65e86f96
+% faults_2018_v3: cases.csv SHA-256 1a7fa4949558816f3b54c764f25b27f48161e60d878293cabcab38430c931541
+% faults_2018_v3: summary.csv SHA-256 94eb0e838a2747dbd2d30d10091bb56d9d3b458e546b77dbe5f9e8b1be19ba22
+% faults_2018_v3: verdicts.csv SHA-256 4a15c6a78aade451a5617bdc5cc67e3e18e93a7bc99aa0b2e3122b861f6d8e92
+% faults_2018_v3: criteria.csv SHA-256 d58400e7884da8ff82d35a0f05df184b28607ce8f0caba531de5b0f6e8aac5d2
+% faults_2018_v3: false_stops.csv SHA-256 d59e740d4c743d48b5ae461c7639145bccba2fa7c3d37fd465b204d2ab47c991
+% faults_2018_v3: script_time.csv SHA-256 7da11574a087959c26b47f1bf3b5a9dcf5906699ba7eaa2a0c305a91148594ed
+\begin{table}[H]\caption{Kết quả khi đưa lỗi vào năm 2018, tính trên mọi lần đưa lỗi}\label{tab:vh2018-loi-bang}\small
+\begin{tabularx}{\linewidth}{@{}Y l r r r r r r@{}}\toprule
+Lỗi & Cách & Chặn được & Khôi phục & Dự báo sai & Dự báo thiếu & Tổng độ lệch & Thao tác\\\midrule
+Thiếu một ngày & A & 0/12 & 12/12 & 46 & 0 & 140 & 24\\
+ & B & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & C & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+Trùng một ngày & A & 0/12 & 12/12 & 34 & 0 & 239 & 24\\
+ & B & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & C & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+Số âm & A & 0/12 & 12/12 & 46 & 0 & 939 & 24\\
+ & B & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & C & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+Số 0 thay cho ô trống & A & 0/12 & 12/12 & 46 & 0 & 479 & 24\\
+ & B & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & C & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+Gõ thừa một số 0 & A & 0/12 & 11/12 & 132 & 0 & 4328 & 22\\
+ & B & 11/12 & 11/12 & 319 & 0 & 91 & 33\\
+ & C & 11/12 & 11/12 & 319 & 0 & 91 & 33\\
+Ngắt giữa đêm & A &  & 12/12 & 0 & 12 & 0 & 2\\
+ & B &  & 12/12 & 0 & 12 & 0 & 0\\
+ & C &  & 12/12 & 0 & 12 & 0 & 0\\
+\textbf{Cộng} & A &  & 71/72 & 304 & 12 & 6125 & 120\\
+ & B &  & 71/72 & 319 & 12 & 91 & 177\\
+ & C &  & 71/72 & 319 & 12 & 91 & 177\\\bottomrule
+\end{tabularx}\nguon{\code{faults\_2018\_v3}, mã băm 324c41d3c5bb. A: một mô hình, người kiểm tra hằng tuần; B: huấn luyện lại theo lịch; C: theo lịch, thêm cảnh báo và so bảy mô hình}\end{table}

@@ -1,0 +1,164 @@
+# Một địa chỉ cho cả hệ thống: thanh điều hướng (trang tĩnh trong shell/) và ba phần phía sau nó.
+#   /  /van-hanh  /mo-hinh  /mo-hinh/quyet-dinh  /thu-nghiem   trang có thanh điều hướng
+#   /forecast/  /grafana/  /mlflow/  /mlflow-dev/              các phần, hiện trong khung dưới thanh
+# Cách bật, tắt: docs/van-hanh.md, mục "Một địa chỉ chung".
+#
+# CHỈ ĐỌC: MLflow không có đăng nhập và nhận lệnh ghi. Proxy chỉ cho qua các yêu cầu nằm trong danh sách dưới đây (phương
+# thức + đường dẫn), mọi thứ khác bị từ chối 403. Khi nâng cấp MLflow hoặc Grafana mà một màn hình thiếu dữ liệu, xem
+# các dòng 403 trong nhật ký, kiểm tra yêu cầu đó chỉ đọc rồi mới thêm vào danh sách. Thử bằng tests/test_navbar.py.
+
+map $request_method:$uri $mlflow_allowed {
+    default 0;
+    "~^(GET|HEAD):/mlflow(-dev)?/$" 1;
+    "~^(GET|HEAD):/mlflow(-dev)?/(health|version|get-artifact|model-versions/get-artifact)$" 1;
+    "~^(GET|HEAD):/mlflow(-dev)?/static-files/[\w./-]+$" 1;
+    "~^GET:/mlflow(-dev)?/ajax-api/2\.0/mlflow/experiments/(get|get-by-name|search)$" 1;
+    "~^GET:/mlflow(-dev)?/ajax-api/2\.0/mlflow/(runs/get|artifacts/list|get-trace-artifact)$" 1;
+    "~^GET:/mlflow(-dev)?/ajax-api/2\.0/mlflow/metrics/(get-history|get-history-bulk|get-history-bulk-interval)$" 1;
+    "~^GET:/mlflow(-dev)?/ajax-api/2\.0/mlflow/registered-models/(get|search|alias|get-latest-versions)$" 1;
+    "~^GET:/mlflow(-dev)?/ajax-api/2\.0/mlflow/model-versions/(get|search|get-download-uri)$" 1;
+    "~^GET:/mlflow(-dev)?/ajax-api/2\.0/mlflow/logged-models/[\w-]+(/artifacts/(directories|files))?$" 1;
+    "~^GET:/mlflow(-dev)?/ajax-api/3\.0/mlflow/(server-info|ui-telemetry|get-trace-artifact|traces/get|traces/batchGet)$" 1;
+    "~^GET:/mlflow(-dev)?/ajax-api/3\.0/mlflow/traces/tr-[\w-]+$" 1;
+    # Tìm kiếm: MLflow dùng POST vì điều kiện tìm dài, không thay đổi gì.
+    "~^POST:/mlflow(-dev)?/ajax-api/2\.0/mlflow/(experiments|runs|logged-models)/search$" 1;
+    "~^POST:/mlflow(-dev)?/ajax-api/2\.0/?mlflow/experiments/search-datasets$" 1;
+    "~^POST:/mlflow(-dev)?/ajax-api/2\.0/mlflow/registered-models/get-latest-versions$" 1;
+    "~^POST:/mlflow(-dev)?/ajax-api/3\.0/mlflow/(traces/search|traces/metrics|datasets/search)$" 1;
+    # Trang chi tiết một lần chạy. GraphQL của MLflow 3.18 không có thao tác ghi nào (tests/test_navbar.py kiểm tra).
+    "~^POST:/mlflow(-dev)?/graphql$" 1;
+}
+
+# Grafana: xem dashboard và hỏi dữ liệu của nó. Không có trang đăng nhập, không có API quản trị.
+map $request_method:$uri $grafana_allowed {
+    default 0;
+    "~^(GET|HEAD):/grafana/d/[\w-]+(/[\w-]+)?$" 1;
+    "~^(GET|HEAD):/grafana/public/[\w./@+-]+$" 1;
+    "~^GET:/grafana/api/health$" 1;
+    "~^GET:/grafana/api/(dashboards/uid|folders)/[\w-]+$" 1;
+    "~^GET:/grafana/api/annotations$" 1;
+    "~^GET:/grafana/api/prometheus/grafana/api/v1/rules$" 1;
+    "~^GET:/grafana/api/plugins/[\w-]+/settings$" 1;
+    "~^POST:/grafana/api/ds/query$" 1;
+}
+
+# Trang dự báo: Streamlit chỉ cần GET và một websocket; tải tệp lên (PUT) không được dùng.
+map $request_method $forecast_allowed { default 0; GET 1; HEAD 1; }
+
+# Mở thẳng địa chỉ của một phần (gõ tay, "mở trong thẻ mới", liên kết từ Grafana sang MLflow) thì về trang có thanh điều
+# hướng. Trình duyệt giữ phần sau dấu # khi chuyển hướng, nên liên kết tới một lần chạy vẫn mở đúng lần chạy đó.
+map $http_sec_fetch_dest:$uri $under_the_bar {
+    default "";
+    "document:/forecast/" /;
+    "document:/mlflow/" /mo-hinh;
+    "document:/mlflow-dev/" /thu-nghiem;
+    "~^document:/grafana/d/" /van-hanh$is_args$args;
+}
+
+map $http_upgrade $connection_header { default upgrade; "" ""; }
+map $http_x_forwarded_proto $outer_scheme { default $http_x_forwarded_proto; "" $scheme; }
+
+server {
+    listen 8080;
+    server_tokens off;
+    absolute_redirect off;
+    client_max_body_size 1m;
+    resolver 127.0.0.11 valid=10s ipv6=off;   # DNS của Docker: một phần tắt thì proxy vẫn chạy
+    gzip on;
+    gzip_proxied any;
+    gzip_min_length 1024;
+    gzip_types text/css application/javascript text/javascript application/json image/svg+xml;
+
+    set $forecast_upstream "${BLOODCAST_BAR_FORECAST}";
+    set $grafana_upstream "${BLOODCAST_BAR_GRAFANA}";
+    set $mlflow_upstream "${BLOODCAST_BAR_MLFLOW}";
+    set $mlflow_dev_upstream "${BLOODCAST_BAR_MLFLOW_DEV}";
+
+    proxy_http_version 1.1;
+    proxy_connect_timeout 5s;
+    proxy_read_timeout 60s;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto $outer_scheme;
+    proxy_set_header Upgrade "";
+    proxy_set_header Connection "";
+
+    root /usr/share/bloodcast-bar;
+    error_page 404 /bar/404.html;
+    error_page 502 503 504 /bar/unavailable.html;
+    location = /bar/404.html { internal; }
+    location = /bar/unavailable.html { internal; add_header Cache-Control "no-store" always; }
+
+    location = /healthz { access_log off; default_type text/plain; return 200 "ok\n"; }
+    location ~ ^/(van-hanh|mo-hinh|mo-hinh/quyet-dinh)?$ { try_files /index.html =404; include /etc/nginx/bar-headers.conf; }
+    location = /thu-nghiem {
+        if ($mlflow_dev_upstream = "") { return 404; }
+        try_files /index.html =404;
+        include /etc/nginx/bar-headers.conf;
+    }
+    location /bar/ { try_files $uri =404; include /etc/nginx/bar-headers.conf; }
+    location = /bar/config.json {
+        default_type application/json;
+        add_header Cache-Control "no-store" always;
+        return 200 '{"dashboard":"${BLOODCAST_BAR_DASHBOARD}","model":"${BLOODCAST_BAR_MODEL}","decisions":"${BLOODCAST_BAR_DECISIONS}","workbench":"${BLOODCAST_BAR_MLFLOW_DEV}"}';
+    }
+    location / { return 404; }
+
+    location /forecast/ {
+        if ($under_the_bar) { return 302 $under_the_bar; }
+        error_page 403 = @read_only;
+        if ($forecast_allowed = 0) { return 403; }
+        rewrite ^/forecast(/.*)$ $1 break;
+        proxy_pass http://$forecast_upstream;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $outer_scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_header;
+        proxy_read_timeout 1h;
+        add_header Content-Security-Policy "frame-ancestors 'self'" always;
+    }
+
+    location /grafana/ {
+        if ($under_the_bar) { return 302 $under_the_bar; }
+        error_page 403 = @read_only;
+        if ($grafana_allowed = 0) { return 403; }
+        proxy_pass http://$grafana_upstream;
+        # Grafana vẫn cấm nhúng ở địa chỉ riêng của nó; chỉ trang cùng địa chỉ này được hiện nó trong khung.
+        proxy_hide_header X-Frame-Options;
+        add_header Content-Security-Policy "frame-ancestors 'self'" always;
+    }
+
+    # Giao diện MLflow luôn hỏi hai tính năng không dùng ở đây (cổng LLM, trợ lý). Trả lời sẵn "không có" để nó không báo lỗi;
+    # không yêu cầu nào tới MLflow.
+    location ~ ^/mlflow(-dev)?/ajax-api/2\.0/mlflow/gateway-proxy$ { if ($request_method != GET) { return 403; } default_type application/json; return 200 '{"endpoints":[]}'; }
+    location ~ ^/mlflow(-dev)?/ajax-api/3\.0/mlflow/assistant/config$ {
+        if ($request_method != GET) { return 403; }
+        default_type application/json;
+        return 200 '{"providers":{},"projects":{},"remote_access_allowed":false,"can_edit_server_settings":false}';
+    }
+    location ~ ^/mlflow(-dev)?/ajax-api/3\.0/mlflow/assistant/providers$ { if ($request_method != GET) { return 403; } default_type application/json; return 200 '{"providers":[]}'; }
+
+    location ~ ^/mlflow(?<bench>-dev)?/ {
+        if ($under_the_bar) { return 302 $under_the_bar; }
+        set $store $mlflow_upstream;
+        if ($bench) { set $store $mlflow_dev_upstream; }
+        if ($store = "") { return 404; }
+        error_page 403 = @read_only;
+        if ($mlflow_allowed = 0) { return 403; }
+        rewrite ^/mlflow(?:-dev)?(/.*)$ $1 break;
+        proxy_pass http://$store;
+        # MLflow chỉ nhận tên máy chủ trong --allowed-hosts và từ chối Origin lạ. Yêu cầu tới đây đều chỉ đọc nên bỏ Origin.
+        proxy_set_header Host $store;
+        proxy_set_header Origin "";
+        # Kiểu hiển thị khi nằm dưới thanh; chèn ngay từ đầu để bảng không bị vẽ lại.
+        proxy_set_header Accept-Encoding "";
+        sub_filter '</head>' '<link rel="stylesheet" href="/bar/mlflow.css"></head>';
+        proxy_set_header Upgrade "";
+        proxy_set_header Connection "";
+        proxy_hide_header X-Frame-Options;
+        add_header Content-Security-Policy "frame-ancestors 'self'" always;
+    }
+    location @read_only {
+        default_type application/json;
+        return 403 '{"error_code":"PERMISSION_DENIED","message":"Trang này chỉ để xem, không thay đổi được dữ liệu."}';
+    }
+}

@@ -11,6 +11,14 @@ from typing import Any
 import httpx
 import streamlit as st
 
+RULE = {
+    "error_too_high": "Pinball loss cao",
+    "coverage_too_low": "Độ phủ gốc thấp",
+    "upper_misses": "Vượt cận trên đã hiệu chỉnh",
+    "lower_misses": "Nhu cầu thấp hơn khoảng dự báo",
+    "demand_drift": "PSI drift nhu cầu",
+}
+
 EVENT = {
     "train": "Train",
     "gate_pass": "Quality gate: PASS",
@@ -274,6 +282,12 @@ _TIMELINE_STYLE = """
 }
 </style>
 """
+# Under the navigation bar the control has its own line at the top right of the page instead of floating over it.
+_TIMELINE_STYLE_IN_BAR = """
+<style>
+.st-key-bc_overlay { align-items: flex-end; }
+</style>
+"""
 _SPEEDS = (1, 5, 15, 30, 60)
 _MILESTONES = {
     "01/01/2018 · Đầu năm (ngày 1)": None,
@@ -336,7 +350,7 @@ def recorded_snapshot(bundle, frame):
         "display": {
             field: meta.get(field) for field in ("series_label", "data_source", "unit")
         },
-        "nominal_coverage": meta.get("nominal_coverage", 0.8),
+        "nominal_coverage": meta.get("nominal_coverage"),
         "last_run_day": day,
         "run_mode": meta.get("run_mode"),
         "ops_end": meta.get("ops_end"),
@@ -440,14 +454,19 @@ def _transport_controls(bundle, frame, direction):
 def _describe_clock(state) -> str:
     year = str(state.get("last_run_day") or state.get("ops_start") or "")[:4]
     if state.get("replay_completed"):
-        return f"Đã chạy hết dữ liệu {year}. Chạy `./demo reset` rồi `./demo up` để làm lại."
+        return f"Hệ thống đã chạy hết dữ liệu thật của năm {year}."
     seconds = int(os.getenv("DEMO_SECONDS_PER_DAY", "300"))
     pace = f"{seconds // 60} phút" if seconds % 60 == 0 else f"{seconds} giây"
     return f"Hệ thống tự chạy trên dữ liệu thật năm {year}. Mỗi {pace} tương ứng một ngày."
 
 
-def show_overlay(get, render_live, render_snapshot, client, rules):
-    st.html(_TIMELINE_STYLE)
+def _under_the_bar() -> bool:
+    """Whether the page is shown inside the navigation bar (docker/navbar), which opens it with ?embed=true."""
+    return bool(st.context.is_embedded)
+
+
+def show_overlay(get, render_live, render_snapshot, client):
+    st.html(_TIMELINE_STYLE_IN_BAR if _under_the_bar() else _TIMELINE_STYLE)
     try:
         info = _fetch_envs(get)
     except httpx.HTTPError:
@@ -469,6 +488,7 @@ def show_overlay(get, render_live, render_snapshot, client, rules):
 
     @st.fragment(run_every=interval)
     def overlay():
+        control = st.container(key="bc_overlay")  # first, so that it stands above the page when it does not float
         bundle = state.get("bc_bundle")
         if bundle:
             transport = state.get("bc_transport")
@@ -486,16 +506,17 @@ def show_overlay(get, render_live, render_snapshot, client, rules):
                     state.pop("bc_transport", None)
                     st.rerun()
             snapshot = recorded_snapshot(bundle, frame)
+            where = f"{state.get('bc_env', 'prod').title()} tại " if len(options) > 1 else ""
             st.info(
-                f"Demo · Đang xem lại {state.get('bc_env', 'prod').title()} tại dự báo ngày "
+                f"Đang xem lại {where}dự báo ngày "
                 f"{date.fromisoformat(str(snapshot['latest']['target_date'])[:10]):%d/%m/%Y}."
             )
             render_snapshot(state.get("bc_env", "prod"), snapshot)
 
         with (
-            st.container(key="bc_overlay"),
+            control,
             st.popover(
-                "Demo · Phát lại",
+                "Phát lại",
                 icon=":material/schedule:",
                 key="bc_clock",
                 on_change="rerun",
@@ -508,22 +529,25 @@ def show_overlay(get, render_live, render_snapshot, client, rules):
                 horizontal=True,
                 key="bc_env",
                 on_change=_clear_timeline,
-            )
+            ) if len(options) > 1 else options[0]  # nothing to choose: no choice is shown
             if state.get("bc_view_env", "prod") != env:
                 state["bc_view_env"] = env
                 st.rerun()
-            if env == "prod" and not bundle:
+            if not bundle:
                 try:
-                    st.caption(_describe_clock(get("/state", env="prod")))
+                    about = get("/state", env=env)
                 except httpx.HTTPError:
+                    about = {}
                     st.caption("Mất kết nối API.")
+                if env == "prod" and about:
+                    st.caption(_describe_clock(about))
             if bundle:
                 if st.button("Mới nhất"):
                     _clear_timeline()
                     st.rerun()
                 _transport_controls(bundle, frame, direction)
             else:
-                if st.button("Phát lại"):
+                if st.button("Xem lại từng ngày"):
                     try:
                         recording = get("/replay/bundle", env=env, timeout=15.0)
                     except httpx.HTTPError:
@@ -541,11 +565,11 @@ def show_overlay(get, render_live, render_snapshot, client, rules):
                     elif state.get("demo_notice"):
                         st.success(state.pop("demo_notice"))
                     _render_lab_controls(
-                        get, client, rules, bool(info.get("demo_controls"))
+                        get, client, RULE, bool(info.get("demo_controls"))
                     )
 
     overlay()
     if not state.get("bc_bundle"):
         if state.get("bc_env") == "dev":
-            st.info("Demo · Đang xem môi trường Dev. Thao tác tại đây không ảnh hưởng Prod.")
+            st.info("Đang xem môi trường Dev. Thao tác tại đây không ảnh hưởng Prod.")
         render_live(state.get("bc_env", "prod"))

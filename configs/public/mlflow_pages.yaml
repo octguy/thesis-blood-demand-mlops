@@ -1,0 +1,465 @@
+# Bố cục của MLflow bàn làm việc: tên trang, lời giải thích và danh sách thí nghiệm cũ được phép đưa vào kho lưu trữ.
+# Chỉ tools/organize_mlflow.py đọc tệp này. Chỗ trong ngoặc nhọn được công cụ điền từ các lượt quyết định trong MLflow,
+# từ reports/thesis_study/ và từ thư mục kết quả; không gõ tay kết quả vào đây.
+
+groups:                       # tên nhóm biến trong giao-thuc-so-sanh.md
+  weekday: thứ trong tuần
+  weather: thời tiết
+  holiday: ngày lễ
+  holiday_window: những ngày quanh lễ
+  short_lags: nhu cầu 2 và 3 ngày trước
+  medium_lags: nhu cầu 7, 14 và 28 ngày trước
+models:
+  quantile_regression: hồi quy phân vị
+  ridge: Ridge
+  lasso: Lasso
+  elasticnet: ElasticNet
+  hist_gbdt: HistGBDT
+  lightgbm: LightGBM
+  xgboost: XGBoost
+  ma7: trung bình 7 ngày + sai số quá khứ
+verdicts:                     # nhãn của các phép so tìm căn cứ
+  kept: giữ, không mức nào khác tốt hơn rõ ràng
+  practical choice: lựa chọn thực dụng
+  no effect: không ảnh hưởng đến dự báo
+  changed: đã đổi sau khi so
+  cannot tell apart: chưa phân biệt được
+  not enough openings: quá ít lần báo để kết luận
+comparison_verdicts:
+  clearly better: tốt hơn rõ ràng
+  clearly worse: kém hơn rõ ràng
+  not told apart: chưa phân biệt được
+  no difference: không khác gì
+policies:                     # theo cách cập nhật mô hình trong policy_study.yaml
+  once: học một lần, không cập nhật
+  scheduled: huấn luyện lại theo lịch
+  checked: như A, thêm kiểm tra dữ liệu
+  adjusted: như S1, thêm chỉnh khoảng dự báo
+  pool: theo lịch, thêm cảnh báo và so bảy mô hình
+faults:
+  missing day: thiếu ngày
+  duplicated day: trùng ngày
+  negative number: số âm
+  one zero too many: gõ thừa một số 0
+  zero instead of empty: ghi 0 thay vì để trống
+  outage: máy ngắt giữa chừng
+
+pages:
+  start:
+    name: 0. Bắt đầu ở đây
+    note: |
+      Đọc trang này trước. Bấm mũi tên ở cuối dòng này để mở bảng chỉ đường.
+
+      **Hệ thống làm gì.** Mỗi tối, hệ thống dự báo tổng nhu cầu tiểu cầu của ngày hôm sau cho một bệnh viện, gồm một số giữa và một khoảng {interval}%. Kho này giữ bằng chứng cho từng lựa chọn. Nhân viên bệnh viện dùng trang dự báo và Grafana, không dùng MLflow.
+
+      **Đã chọn gì**
+
+      | Phần | Đang dùng | Chắc đến đâu |
+      |---|---|---|
+      | Mô hình khởi đầu | {start_model_name} | Sai số thấp nhất năm 2018, nhưng {tied_count} mô hình khác chưa phân biệt được với nó |
+      | Huấn luyện lại | {cadence} ngày một lần | Chưa phân biệt được với không huấn luyện lại |
+      | Cảnh báo | {alert} trong {monitor} ngày vượt cận trên | Chưa phải mức tối ưu; mô hình khởi đầu không được lợi gì trong năm 2018 |
+      | Chạy song song trước khi thay (shadow) | {shadow} ngày | Rõ ràng hơn không chạy; độ dài chính xác thì chưa chắc |
+      | Mức thắng tối thiểu để thay | {margin}% | Không mức cao hơn nào tốt hơn rõ ràng |
+      | Chỉnh khoảng dự báo | theo {calibration} ngày | Độ phủ gần {interval}% hơn, chưa rõ ràng |
+      | So lại sau khi giữ mô hình cũ | ít nhất {recheck} ngày | Không ảnh hưởng đến kết quả 2018 |
+
+      **Xem câu hỏi nào ở đâu** (sai số là pinball, thấp hơn là tốt hơn)
+
+      | Trang | Câu hỏi | Trả lời ngắn |
+      |---|---|---|
+      {rows}
+
+      **Đọc một trang.** Mỗi trang 1 đến 5 mở ở khung nhìn "{decisions}"; các khung nhìn khác nằm ở nút Views. Mỗi câu hỏi là một dòng; bấm vào tên lượt để xem các lượt thử của nó ở mục Child runs. Nếu thấy màn hình "Send your first trace", hãy bấm **Model training** ở góc trên bên trái.
+
+      **Kho lưu trữ.** {archived_count} thí nghiệm của các thiết kế cũ đã được cất đi, không bị xóa. [Mở danh sách và đường dẫn đến từng thí nghiệm]({archive_link}).
+
+      Hướng dẫn: `docs/mlflow-huong-dan.md`.
+  predictors:
+    name: thesis-v2-1-predictors
+    title: 1. Biến đầu vào
+    question: Mỗi mô hình nên dùng những biến nào?
+    answer: "{start_model_name} dùng {start_groups}"
+    decision_order: newest
+    note: |
+      1 · Biến đầu vào: mỗi mô hình có bộ biến riêng. Bấm mũi tên để xem cách chọn.
+
+      **Câu hỏi.** {question}
+
+      **Trả lời.** Ngoài nhu cầu hôm qua và trung bình 7 ngày mà mô hình nào cũng có, mỗi mô hình chọn thêm:
+
+      | Mô hình | Nhóm biến được chọn, theo thứ tự |
+      |---|---|
+      {group_rows}
+
+      [Lượt chốt bộ biến]({run_link}) · [{decisions}]({decision_link}) · [{trials}]({trial_link})
+
+      **Cách chọn.** Thêm từng nhóm biến, chấm trên năm 2017. Mỗi vòng có một lượt quyết định.
+
+      **Giới hạn.** Bộ biến được chọn trên một năm của một bệnh viện. Trang 5 thử lại với thiết lập khác và một số mô hình có bộ biến hơi khác.
+
+      **Đọc thêm.** `notebooks/13_thesis_predictors.ipynb`, `docs/giao-thuc-so-sanh.md`
+
+      **Chạy lại.** `.venv/bin/python tools/run_thesis_study.py --stage predictors --tracking-uri URI`
+  models:
+    name: thesis-v2-2-models
+    title: 2. Mô hình khởi đầu
+    question: Bắt đầu bằng mô hình nào?
+    answer: "{start_model_name}, sai số {start_pinball}; {tied_count} mô hình khác chưa phân biệt được với nó"
+    decision_order: newest
+    note: |
+      2 · Mô hình khởi đầu: {start_model_name}, chưa chắc hơn {tied_count} mô hình khác. Bấm mũi tên để xem thêm.
+
+      **Câu hỏi.** {question}
+
+      **Trả lời.** {start_model_name} (`{start_model}`) có sai số thấp nhất năm 2018: {start_pinball}. Chưa phân biệt được với nó: {tied_names}. Cả {pool_count} mô hình được giữ lại để so khi có cảnh báo.
+
+      [Lượt chốt mô hình khởi đầu]({run_link}) · [{decisions}]({decision_link}) · [{trials}]({trial_link})
+
+      **Biểu đồ.** {views}
+
+      **Cách chọn.** Thông số dò trên năm 2017, chấm mô hình trên năm 2018.
+
+      **Giới hạn.** Một bệnh viện, một năm chấm. "Thấp nhất" không có nghĩa là đã chứng minh tốt nhất.
+
+      **Đọc thêm.** `notebooks/14_thesis_models.ipynb`, `docs/giao-thuc-so-sanh.md`
+
+      **Chạy lại.** `.venv/bin/python tools/run_thesis_study.py --stage models --tracking-uri URI`
+  cadence:
+    name: thesis-v2-3-cadence
+    title: 3. Nhịp huấn luyện lại
+    question: Bao lâu huấn luyện lại một lần?
+    answer: "{cadence} ngày; chưa phân biệt được với không huấn luyện lại"
+    decision_order: newest
+    note: |
+      3 · Huấn luyện lại: {cadence} ngày một lần, chưa chắc hơn không huấn luyện lại. Bấm mũi tên để xem thêm.
+
+      **Câu hỏi.** {question}
+
+      **Trả lời.** {cadence} ngày, tức {cadence_fits} lần học trong năm 2018. Sai số {cadence_pinball}, so với {no_retrain_pinball} khi không huấn luyện lại. Chênh lệch {cadence_gain} (khoảng tin cậy 95% từ {cadence_low} đến {cadence_high}), nên **chưa phân biệt được**.
+
+      [Lượt chốt nhịp]({run_link}) · [{decisions}]({decision_link}) · [{trials}]({trial_link})
+
+      **Biểu đồ.** {views}
+
+      **Cách chọn.** Thử các nhịp trên năm 2018, lấy nhịp thưa nhất không kém rõ ràng nhịp tốt nhất.
+
+      **Giới hạn.** Kết quả phụ thuộc vào ngày bắt đầu lịch (trang 5, phép so `extra schedule_start`). Không nên nói {cadence} ngày là nhịp tối ưu.
+
+      **Đọc thêm.** `notebooks/15_thesis_cadence.ipynb`, `docs/giao-thuc-so-sanh.md`, `docs/so-can-cu.md`
+
+      **Chạy lại.** `.venv/bin/python tools/run_thesis_study.py --stage cadence --tracking-uri URI`
+  thresholds:
+    name: thesis-v2-4-thresholds
+    title: 4. Ngưỡng thay mô hình
+    question: Khi nào cảnh báo, và khi nào mới thay mô hình?
+    answer: "Cảnh báo khi {alert} trong {monitor} ngày vượt cận trên, chạy song song {shadow} ngày; không giúp gì cho mô hình khởi đầu trong năm 2018"
+    decision_order: name
+    note: |
+      4 · Ngưỡng: cảnh báo {alert}/{monitor} ngày, shadow {shadow} ngày; chưa phải mức tối ưu. Bấm mũi tên để xem thêm.
+
+      **Câu hỏi.** {question}
+
+      | Phép thử | Đã chọn | Kết quả năm 2018 |
+      |---|---|---|
+      | [1. Cảnh báo]({alert_link}) | {alert} trong {monitor} ngày | Sai số giảm {alert_gain} so với không cảnh báo (95%: {alert_low} đến {alert_high}), tính trung bình khi bắt đầu từ từng mô hình |
+      | [2. Chạy song song]({shadow_link}) | {shadow} ngày | Tỷ lệ mô hình hỏng lọt qua giảm {shadow_gain} (95%: {shadow_low} đến {shadow_high}) |
+      | [3. Mức thắng tối thiểu]({margin_link}) | {margin}% | Không mức cao hơn nào tốt hơn rõ ràng |
+      | [4. Điều kiện đề xuất]({gate_link}) | phải tốt hơn | Bỏ mức cho phép kém {tolerance}% của thiết kế cũ |
+      | [5. Chỉnh khoảng]({calibration_link}) | {calibration} ngày | Độ phủ {coverage_with} khi có chỉnh, {coverage_without} khi không |
+      | [6. Thử lại mức cảnh báo]({recheck_link}) | vẫn là {recheck_alert} | Đổi khoảng cách giữa hai lần so không làm đổi lựa chọn |
+
+      [{decisions}]({decision_link}) · [{trials}]({trial_link})
+
+      **Giới hạn, phải đọc.**
+      - Mức {alert}/{monitor} **không được chứng minh là tối ưu**. Với các giá trị đã chọn có {switches} lần thay trên {starts} mô hình bắt đầu; phần lợi không trải đều trong năm (`docs/so-can-cu.md`, mục 4).
+      - Mô hình khởi đầu thật có {start_switches} lần thay: sai số {start_with_alert} khi có cảnh báo và {start_without_alert} khi không, nên **không được lợi gì**.
+      - Shadow đo bằng mô hình hỏng do nhóm tạo ra và {shadow} ngày là lựa chọn thực tế, không phải độ dài đã chứng minh.
+      - Lượt tên `warm-up` chấm trên giai đoạn trước năm 2018, nên sai số thấp hơn không có nghĩa là tốt hơn. Chỉ so các lượt trong cùng một phép thử (cột `test`).
+
+      **Đọc thêm.** `notebooks/16_thesis_thresholds.ipynb`, `docs/giao-thuc-nguong.md`, `docs/so-can-cu.md` mục 4
+
+      **Chạy lại.** `.venv/bin/python tools/run_threshold_study.py --tracking-uri URI`
+  basis:
+    name: thesis-v2-basis
+    title: 5. Căn cứ của các giá trị còn lại
+    question: Vì sao dùng từng con số còn lại trong cấu hình?
+    answer: "{basis_total} phép so. {kept_count} giá trị được giữ vì không mức nào khác tốt hơn rõ ràng, {changed_count} giá trị đã đổi; phần còn lại xem trong trang"
+    decision_order: name
+    note: |
+      5 · Căn cứ: {basis_total} phép so cho các con số còn lại trong cấu hình. Bấm mũi tên để xem thêm.
+
+      **Câu hỏi.** {question}
+
+      **Trả lời.** Mỗi con số có một lượt quyết định, tên bắt đầu bằng tên của con số trong cấu hình.
+
+      | Kết luận | Số phép so |
+      |---|---|
+      {verdict_rows}
+
+      [{decisions}]({decision_link}) · [{trials}]({trial_link}) · ví dụ: [mức báo số cao bất thường, {extreme} lần]({run_link})
+
+      **Khi một phép so được chạy lại,** chỉ lượt mới nhất có hiệu lực. Bảng trên và khung nhìn "{decisions}" chỉ gồm các lượt đó.
+
+      **Giới hạn.** "Giữ" không có nghĩa là đã chứng minh tốt nhất. Riêng phần bổ sung có {chance} phép so có thể làm đổi một giá trị, nên vài kết quả có thể do ngẫu nhiên. Trang này trộn lượt của năm 2017 và 2018: chỉ so các lượt trong cùng một phép so.
+
+      **Đọc thêm.** `docs/so-can-cu.md`, `docs/giao-thuc-can-cu.md`, `docs/giao-thuc-can-cu-bo-sung.md`, `configs/public/decisions.yaml`
+
+      **Chạy lại.** `tools/run_basis_study.py --stage foundation` và `tools/run_extra_basis_study.py --stage trees`, kèm `--tracking-uri URI`; các bước khác ghi ở đầu hai tệp.
+  results_2018:
+    name: 6. Chính sách và lỗi 2018
+    title: 6. Chính sách và lỗi 2018
+    question: Cả hệ thống có hơn cách làm thường không?
+    note: |
+      6 · Năm 2018: {answer}. Bấm mũi tên để xem thêm.
+
+      **Câu hỏi.** So ba cách vận hành trên năm 2018 rồi đưa lỗi vào dữ liệu: A học một lần, B huấn luyện lại theo lịch, C thêm cảnh báo và thay mô hình.
+
+      {sections}
+
+      {inside}
+
+      **Giới hạn.** Năm 2018 cũng là năm đã dùng để chọn mô hình và ngưỡng, nên đây là buổi diễn tập, không phải bằng chứng độc lập.
+
+      **Nguồn.** Kết quả được nhập từ thư mục, không chạy trong MLflow. Giờ của lượt chạy là giờ nhập; ngày chạy thật ở thẻ `study_started`. Các bảng CSV nằm trong mục Artifacts của lượt so sánh. Đọc thêm: `docs/giao-thuc-2019-v2.md`.
+  results_2019:
+    name: 7. Thử cuối 2019
+    title: 7. Thử cuối 2019
+    question: Kết quả có giữ được sang năm 2019 không?
+    note: |
+      7 · Năm 2019: {answer}. Bấm mũi tên để xem thêm.
+
+      **Câu hỏi.** Lặp lại phép so của trang 6 trên năm 2019, với giao thức đã khóa trước khi chạy.
+
+      {sections}
+
+      {inside}
+
+      **Giới hạn, phải đọc.** Nhóm đã xem năm 2019 trước đó, nên đây không phải kiểm tra trên dữ liệu chưa từng thấy. Chỉ có một năm thử, của một bệnh viện.
+
+      **Nguồn.** Kết quả được nhập từ thư mục, không chạy trong MLflow. Giờ của lượt chạy là giờ nhập; ngày chạy thật ở thẻ `study_started`. Các bảng CSV nằm trong mục Artifacts của lượt so sánh. Đọc thêm: `docs/giao-thuc-2019-v2.md`.
+
+# Thí nghiệm không có trong danh sách này thì công cụ chỉ báo, không động vào.
+generations:
+  first:
+    label: Thế hệ 1, bốn chính sách cũ và môi trường Dev 2018
+    replaced_by: các trang 0 đến 7
+  thesis_v1:
+    label: Thế hệ 2, bản đầu (v1) của nghiên cứu khóa luận
+    replaced_by: các thí nghiệm thesis-v2
+archive:
+  first:
+    Default: Thí nghiệm trống mà MLflow tự tạo
+    ops-public-zenodo-dev2018: Huấn luyện của môi trường Dev, chạy lại năm 2018
+    ops-public-zenodo-dev2018-inference: Vết dự báo của môi trường Dev
+    ops-public-zenodo-dev2018-evaluations: Đánh giá mô hình của môi trường Dev
+    zenodo-2018-gates: Điều kiện cho mô hình mới vào thử
+    development-studies-ledger: Sổ các lần chạy nghiên cứu cũ
+    zenodo-2018-backtest: Chấm dự báo năm 2018 của thiết kế cũ
+    zenodo-2018-predictor-fit-attempts: Từng lần khớp mô hình khi chọn biến
+    zenodo-2018-policies: So bốn chính sách cập nhật cũ
+    zenodo-2018-versions: Các phiên bản mô hình của bốn chính sách cũ
+    zenodo-2018-recovered-replay: Chạy lại từng ngày, ngưỡng cũ
+    zenodo-2018-recovered-replay-evaluations: Đánh giá mô hình của lần chạy lại
+    zenodo-2018-retrain-schedule: So lịch huấn luyện lại, thiết kế cũ
+    zenodo-2018-calibration: So cách chỉnh khoảng, thiết kế cũ
+    zenodo-2018-alert-thresholds: So ngưỡng cảnh báo, thiết kế cũ
+    zenodo-2018-decision-hindsight: Xem lại các quyết định thay mô hình cũ
+    zenodo-2018-recovered-replay-validation_p95: Chạy lại, ngưỡng lấy từ phân vị 95
+    zenodo-2018-recovered-replay-validation_p95-evaluations: Đánh giá của lần chạy lại phân vị 95
+    zenodo-2018-recovered-replay-validation_max: Chạy lại, ngưỡng lấy từ mức cao nhất
+    zenodo-2018-recovered-replay-validation_max-evaluations: Đánh giá của lần chạy lại mức cao nhất
+    zenodo-2018-recovered-replay-schedule_only: Chạy lại, chỉ theo lịch
+    zenodo-2018-recovered-replay-schedule_only-evaluations: Đánh giá của lần chạy lại theo lịch
+    zenodo-2018-median-correction: Thử sửa sai lệch của số giữa
+    zenodo-2018-threshold-variants: So các biến thể ngưỡng cũ
+    zenodo-change-points: Tìm ngày nhu cầu đổi mức
+    zenodo-2018-size-aware-alert: Thử cảnh báo theo độ lớn của sai số
+    zenodo-2018-refit-frequency: Thử tần suất khớp lại, thiết kế cũ
+    zenodo-2018-selection: So chín mô hình, thiết kế cũ
+    zenodo-2018-enrichment: Thử thêm biến cho bộ biến cũ
+    zenodo-2018-screening: Sàng lọc từng biến, thiết kế cũ
+  thesis_v1:
+    thesis-1-predictors: Chọn biến, bản v1
+    thesis-2-models: So mô hình, bản v1
+    thesis-checks: Kiểm tra thêm, bản v1
+archived_models:              # chỉ thêm nhãn; không đổi alias, không đổi phiên bản
+  - recovered_replay_dev2018
+  - recovered_replay_dev2018_validation_p95
+  - recovered_replay_dev2018_validation_max
+  - recovered_replay_dev2018_schedule_only
+
+# Mỗi quyết định còn hiệu lực có một câu hỏi, một câu trả lời và một chủ đề. Câu trả lời luôn lấy từ tham số `chosen` của
+# chính quyết định đó ({value}); ở đây chỉ có câu hỏi, đơn vị và cách đọc giá trị. Quyết định không có câu hỏi thì công cụ dừng.
+values:                       # cách đọc các giá trị không phải là số
+  none: Không dùng
+  base: Thiết lập ban đầu
+  tuned: Thiết lập đã tinh chỉnh
+  better: Phải tốt hơn mô hình đang dùng
+  equal weights: Nặng như nhau
+  stop: "Dừng: không nhóm nào còn lại giảm được sai số"
+questions:
+  predictors:
+    topic: Biến đầu vào
+    final: {question: "1 · Mỗi mô hình dùng những biến nào?", answer: page}
+    round: {question: "2 · {model}, vòng {round}: thêm nhóm biến nào?", answer: "{value}"}
+  models:
+    topic: Mô hình khởi đầu
+    score on 2018: {question: "1 · Bắt đầu bằng mô hình nào?", answer: page}
+    tuning on 2017: {question: "2 · Thiết lập nào tốt nhất cho {model}?", answer: "{value}", topic: Thiết lập mô hình}
+  cadence:
+    topic: Huấn luyện lại
+    cadence: {question: "1 · Bao lâu huấn luyện lại một lần?", answer: page}
+  thresholds:
+    topic: Cảnh báo và thay mô hình
+    1-alert: {question: "1 · Bao nhiêu ngày vượt cận trên trong cửa sổ đếm thì cảnh báo?", answer: "{value} ngày"}
+    2-shadow: {question: "2 · Chạy song song bao lâu trước khi thay mô hình?", answer: "{value} ngày"}
+    3-margin: {question: "3 · Phải hơn bao nhiêu phần trăm mới thay?", answer: "Hơn {value}%"}
+    4-gate: {question: "4 · Mô hình mới phải đạt điều kiện nào mới được đề xuất?", answer: "{value}"}
+    5-calibration: {question: "5 · Chỉnh khoảng dự báo theo bao nhiêu ngày gần nhất?", answer: "{value} ngày", topic: Khoảng dự báo}
+    6-recheck: {question: "6 · So lại thường xuyên hơn thì mức cảnh báo có đổi không?", answer: "Mức được chọn khi thử lại là {value} ngày"}
+  basis:
+    topic: Cách so sánh
+    final: {question: "Chọn lại biến với thiết lập đã tinh chỉnh thì bộ biến có đổi không?", answer: repeated, topic: Biến đầu vào}
+    level_window: {question: "Mức nền tính từ bao nhiêu ngày gần nhất?", answer: "{value} ngày", topic: Biến đầu vào}
+    level_min_periods: {question: "Cần ít nhất bao nhiêu ngày mới tính mức nền?", answer: "{value} ngày", topic: Biến đầu vào}
+    recent_mean_days: {question: "Trung bình gần đây tính trên mấy ngày?", answer: "{value} ngày", topic: Biến đầu vào}
+    short_lags: {question: "Dùng nhu cầu của những ngày gần nào?", answer: "{value} ngày trước", topic: Biến đầu vào}
+    medium_lags: {question: "Dùng nhu cầu của những tuần trước nào?", answer: "{value} ngày trước", topic: Biến đầu vào}
+    holiday_side_days: {question: "Tính bao nhiêu ngày trước và sau lễ?", answer: "{value} ngày", topic: Biến đầu vào}
+    stage_1_settings: {question: "Chọn biến với thiết lập ban đầu hay thiết lập đã tinh chỉnh?", answer: "{value}", topic: Biến đầu vào}
+    extra lag_1: {question: "Có cần nhu cầu của ngày hôm qua không?", answer: "{value}", values: {1: Có, none: Không}, topic: Biến đầu vào}
+    interval_percent: {question: "Khoảng dự báo nên chứa bao nhiêu phần trăm số ngày?", answer: "{value}%", topic: Khoảng dự báo}
+    calibration_days: {question: "Chỉnh khoảng dự báo theo bao nhiêu ngày gần nhất?", answer: "{value} ngày", topic: Khoảng dự báo}
+    calibration_gamma: {question: "Mức chỉnh khoảng có tự nhanh lên khi khoảng đang sai không?", answer: "Tốc độ (gamma) {value}", topic: Khoảng dự báo}
+    monitor_days: {question: "Đếm số ngày vượt cận trong bao nhiêu ngày gần nhất?", answer: "{value} ngày", topic: Cảnh báo và thay mô hình}
+    compare_days: {question: "So các mô hình trên bao nhiêu ngày gần nhất?", answer: "{value} ngày", topic: Cảnh báo và thay mô hình}
+    recheck_days: {question: "Giữ mô hình cũ rồi thì bao lâu sau mới so lại?", answer: "Ít nhất {value} ngày", topic: Cảnh báo và thay mô hình}
+    origin_every_days: {question: "Các mốc thử chạy song song cách nhau mấy ngày?", answer: "{value} ngày"}
+    origin_block: {question: "Gộp mấy mốc thử liền nhau thành một khối?", answer: "{value} mốc"}
+    natural_truth_days: {question: "Nhìn tiếp bao nhiêu ngày để biết mô hình nào thật sự tốt hơn?", answer: "{value} ngày"}
+    development_refit_days: {question: "Mô hình khởi đầu có phụ thuộc vào nhịp huấn luyện lại khi thử không?", answer: "Dùng {value} ngày khi thử", topic: Huấn luyện lại}
+    extra schedule_start: {question: "Bắt đầu lịch huấn luyện muộn hơn thì kết quả có đổi không?", answer: "Dùng lịch lùi {value} ngày", topic: Huấn luyện lại}
+    block_days: {question: "Khối bootstrap dài bao nhiêu ngày?", answer: "{value} ngày"}
+    draws: {question: "Lấy mẫu lại bao nhiêu lần?", answer: "{value} lần"}
+    seeds: {question: "Đổi hạt giống ngẫu nhiên thì kết luận có đổi không?", answer: "Dùng hạt giống {value}"}
+    confidence_percent: {question: "Dùng khoảng tin cậy bao nhiêu phần trăm?", answer: "{value}%"}
+    agreement_tolerance: {question: "Hai cách tính lệch nhau bao nhiêu thì vẫn coi là một?", answer: "{value} túi"}
+    extra quantile_weights: {question: "Khi chấm điểm, ba mức dự báo có nên nặng như nhau không?", answer: "{value}"}
+    extra ends_of_lists: {question: "Còn giá trị nào ở đầu danh sách mà chưa thử tiếp không?", answer: "{0} trong {1} giá trị", from_note: '^(\d+) of (\d+) chosen values'}
+    extreme_value_ratio: {question: "Số nhập cao gấp mấy lần thường lệ thì hỏi lại?", answer: "{value} lần", topic: Lỗi dữ liệu}
+    fault_day_of_month: {question: "Đưa lỗi thử vào ngày nào trong tháng?", answer: "Ngày {value}", topic: Lỗi dữ liệu}
+    extra missing_day_fill: {question: "Thiếu số của một ngày thì điền bằng số nào?", answer: "Số của {value} ngày trước", topic: Lỗi dữ liệu}
+    extra missing_day_median_of: {question: "Lấy trung vị của mấy tuần thì cách điền số có đổi không?", answer: "Dùng {value} tuần", topic: Lỗi dữ liệu}
+    extra missing_day_score_days: {question: "Chấm trên bao nhiêu ngày thì cách điền số có đổi không?", answer: "Dùng {value} ngày", topic: Lỗi dữ liệu}
+    extra alert_upper_misses: {question: "Báo khi nhiều ngày cao hơn cận trên: dùng mức nào?", answer: "{value} ngày", topic: Cảnh báo và thay mô hình}
+    extra alert_lower_misses: {question: "Báo khi nhiều ngày thấp hơn cận dưới: dùng mức nào?", answer: "{value} ngày", topic: Cảnh báo và thay mô hình}
+    extra alert_score_ratio_warning: {question: "Báo khi sai số tăng (mức chú ý): dùng mức nào?", answer: "{value} lần", topic: Cảnh báo và thay mô hình}
+    extra alert_score_ratio_critical: {question: "Báo khi sai số tăng (mức nặng): dùng mức nào?", answer: "{value} lần", topic: Cảnh báo và thay mô hình}
+    extra alert_coverage_drop: {question: "Báo khi độ phủ giảm (mức chú ý): dùng mức nào?", answer: "{value}", topic: Cảnh báo và thay mô hình}
+    extra alert_coverage_drop_critical: {question: "Báo khi độ phủ giảm (mức nặng): dùng mức nào?", answer: "{value}", topic: Cảnh báo và thay mô hình}
+    extra alert_psi_warning: {question: "Báo khi phân bố nhu cầu đổi (mức chú ý): dùng mức nào?", answer: "{value}", topic: Cảnh báo và thay mô hình}
+    extra alert_psi_critical: {question: "Báo khi phân bố nhu cầu đổi (mức nặng): dùng mức nào?", answer: "{value}", topic: Cảnh báo và thay mô hình}
+per_model:                    # các phép so của trang 5 lặp lại cho từng mô hình: tên là [extra ]MÔ_HÌNH_THÔNG_SỐ hoặc grid_edge_MÔ_HÌNH
+  topic: Thiết lập mô hình
+  grid_edge: {question: "{model}: mở rộng danh sách thiết lập có tốt hơn không?", answer: "{value}"}
+  min_samples_leaf: {question: "{model}: mỗi lá cần ít nhất bao nhiêu ngày?", answer: "{value} ngày"}
+  min_child_samples: {question: "{model}: mỗi lá cần ít nhất bao nhiêu ngày?", answer: "{value} ngày"}
+  min_child_weight: {question: "{model}: mỗi lá cần trọng số ít nhất bao nhiêu?", answer: "{value}"}
+  l2_regularization: {question: "{model}: phạt L2 mạnh đến đâu?", answer: "{value}"}
+  reg_lambda: {question: "{model}: phạt L2 mạnh đến đâu?", answer: "{value}"}
+  learning_rate: {question: "{model}: học chậm hơn có tốt hơn không?", answer: "{value}"}
+  max_leaf_nodes: {question: "{model}: mỗi cây có mấy lá?", answer: "{value}"}
+  num_leaves: {question: "{model}: mỗi cây có mấy lá?", answer: "{value}"}
+  max_leaves: {question: "{model}: mỗi cây có mấy lá?", answer: "{value}"}
+  random_state_2017: {question: "{model}: đổi hạt giống thì dự báo năm 2017 có đổi không?", answer: "Dùng hạt giống {value}"}
+  random_state_2018: {question: "{model}: đổi hạt giống thì dự báo năm 2018 có đổi không?", answer: "Dùng hạt giống {value}"}
+not_linked:                   # lượt thử không thuộc riêng câu hỏi nào; lý do ghi vào thẻ của lượt
+  models:
+    feature check on 2018: Kiểm tra lại bộ biến của trang 1 trên năm 2018, không quyết định gì
+  thresholds:
+    warm-up: Chạy đoạn trước năm 2018, dùng chung cho mọi phép thử của trang này
+  basis:
+    extra alerts: Dùng chung cho mọi câu hỏi về cảnh báo của trang này
+    1-alert: Dùng chung cho các câu hỏi về cách tính thống kê
+    3-margin: Dùng chung cho các câu hỏi về cách tính thống kê
+    6-recheck: Dùng chung cho các câu hỏi về cách tính thống kê
+
+versions:                     # các bản mô hình của chính sách C trong một lần so chính sách; số liệu do công cụ điền
+  topic: Bên trong chính sách C
+  page: "**Bên trong chính sách {policy}.** Từng lần huấn luyện lại, dữ liệu và các đêm có vấn đề nằm ở các lượt có tên bắt đầu bằng \"{policy} ·\". Biểu đồ: {views}"
+  registered: |
+    Các bản mô hình mà chính sách {policy} đã học trong năm {year}: {count} bản. Mở từng bản để lấy đoạn code dùng lại.
+
+    Bản sao từ thư mục kết quả, chỉ để xem và dùng thử. Hệ thống đang chạy không lấy mô hình ở đây.
+  too_short: quá ít ngày
+  fits:
+    first model: bản đầu tiên
+    retraining: huấn luyện lại theo lịch
+    switch of model: huấn luyện lại, có đổi mô hình
+    shadow: chạy song song, không dùng để dự báo chính thức
+    blocked: huấn luyện lại theo lịch nhưng bị giữ lại, không bao giờ được dùng
+  short_fits:                 # trong tên lượt; lần huấn luyện lại thì ghi số ngày so
+    first model: bản đầu tiên
+    shadow: chạy song song, {model}
+    blocked: bị giữ lại, {model}
+  retrainings:
+    question: Lần huấn luyện lại có đáng không?
+    none: Không có lần huấn luyện lại nào theo lịch
+    switch: Lần có đổi mô hình, không phải huấn luyện lại đơn thuần
+    note: |
+      **Cách so.** Bản cũ và bản mới cùng dự báo những ngày sau lần huấn luyện lại, đến lần kế tiếp hoặc hết năm. Cả hai dùng dự báo trước khi chỉnh khoảng. Mô hình được tải từ bản đã lưu, không học thêm; các bản này cho lại đúng từng dự báo mà hệ thống đã lưu. Số dương: bản mới tốt hơn. Khoảng tin cậy 95% lấy theo khối 14 ngày; đoạn ngắn hơn {shortest} ngày không có khoảng.
+
+      **Giới hạn.** Đây là mô tả, không dùng để chọn cấu hình. Mỗi lần chỉ có tối đa khoảng 90 ngày, nên không gộp thành một câu "huấn luyện lại có lợi". Câu hỏi chung nằm ở phép so chính sách.
+
+      **Xem thêm.** Mục Artifacts: `retrainings.png` (hình có khoảng tin cậy), `retrainings.csv`. Mục Child runs: từng lần, kèm dự báo của hai bản theo ngày.
+  data:
+    question: Dữ liệu thay đổi gì?
+    note: |
+      Mỗi dòng là một bản dữ liệu mà mô hình đã học, đặt cạnh bản học lần trước. Số sau dấu ± là độ lệch chuẩn. Đơn vị: túi mỗi ngày.
+
+      Mỗi đêm hệ thống lưu một bản dữ liệu. Cả {nights} bản nằm trong `data_versions.csv` (mục Artifacts), cũng so với bản của đêm trước; `data_of_the_versions.csv` là bảng trên.
+  nights:
+    question: Đêm nào có vấn đề?
+    none: Không đêm nào trong {nights} đêm có vấn đề
+    some: "{n} trong {nights} đêm có vấn đề"
+    nothing_new: Không có dự báo mới, giữ dự báo cũ
+    more: "Còn {n} đêm nữa trong `{file}`."
+    note: |
+      Tính là có vấn đề: thiếu số liệu, số liệu đến muộn hoặc bị sửa, số phải hỏi lại, thiếu thời tiết, một đêm phải chạy lại, hoặc một đêm không có dự báo mới. Cảnh báo về độ chính xác không nằm ở đây.
+
+      Đây là dữ liệu thật của năm, không có lỗi do nhóm đưa vào. Phần thử lỗi nằm ở các lượt riêng.
+  problems:
+    value_confirmed: "số của ngày {detail} bất thường, đã hỏi lại và xác nhận"
+    missing_confirmed: "chưa có số của ngày {detail}, đã xác nhận là chưa biết"
+    weather_filled: "thiếu thời tiết của ngày {detail}, dùng số của ngày trước đó"
+    refit_invalid: "lần huấn luyện cho dự báo không dùng được"
+    refit_blocked: "bản huấn luyện lại bị giữ lại vì dự báo khác bản trước quá nhiều, bản trước vẫn được dùng"
+    imputed: "điền thay số của ngày {detail}"
+    late_days: "số đến muộn của ngày {detail}"
+    changed_days: "số bị sửa của ngày {detail}"
+    removed_days: "số bị xóa của ngày {detail}"
+    retry: "phải chạy lại {detail} lần"
+    old_forecast_kept: "không có dự báo mới"
+  version: |
+    Bản {number} của chính sách {policy}. {model}, {fit}, học ngày {day} trên {days} ngày dữ liệu đến hết {last}.
+
+    **Dùng lại mô hình này**
+
+    ```python
+    {code}
+    ```
+
+    `days.csv` có sẵn các biến đầu vào của những ngày từ {first_shown} đến {last_shown}. Muốn dự báo ngày khác thì đưa vào một bảng có cùng các cột.
+
+    **Chạy lại dự báo và so với số đã lưu** (không huấn luyện)
+
+    ```
+    .venv/bin/python tools/mlflow_versions.py --tracking-uri {uri} --model {name} --version {number}
+    ```
+
+    **Huấn luyện lại từ đầu.** Mã nguồn ở commit `{commit}`, dữ liệu có mã DVC `{data}`. Lệnh sau chạy lại cả năm, mọi chính sách:
+
+    ```
+    .venv/bin/python tools/run_policy_study.py --year {year} --output THU_MUC_MOI
+    ```

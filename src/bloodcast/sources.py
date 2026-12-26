@@ -177,3 +177,26 @@ def load_hospital_log(cfg: dict) -> SourceData:
     return SourceData(
         demand=demand, notes=notes + [f"Giá trị dự báo: {cfg['measure']}."]
     )
+
+
+@register("hospital_daily")
+def load_hospital_daily(cfg: dict) -> SourceData:
+    """The hospital's table of daily totals, under the data contract (hospital.read_daily).
+
+    Not a public source, so results may only be written under data/private_reports/.
+    cfg: path, metadata (what the file declares), product (a code of hospital.PRODUCTS), start_date (= coverage_start), and
+    optionally weather: {path, columns: {name used by the features: column of the weather file}}.
+    """
+    from .hospital import ContractError, daily_column, read_daily
+
+    demand, notes = read_daily(cfg["path"], cfg["metadata"])
+    daily_column(cfg)  # refuses a product that the table does not declare
+    if str(cfg["start_date"]) != str(cfg["metadata"]["coverage_start"]):
+        raise ContractError([f"start_date {cfg['start_date']} khác coverage_start {cfg['metadata']['coverage_start']}"])
+    demand = demand[demand["series"] == f"{cfg['product']}_ALL"].reset_index(drop=True)
+    exog = pd.DataFrame()
+    if weather := cfg.get("weather"):
+        table = pd.read_csv(Path(weather["path"]), parse_dates=["date"]).set_index("date")[list(weather["columns"].values())]
+        # Only up to the last day of the table: a night must not see the weather of days that have not come.
+        exog = table.set_axis(list(weather["columns"]), axis=1).astype(float).loc[cfg["start_date"] : demand["date"].iloc[-1]]
+    return SourceData(demand=demand, exog=exog, notes=notes)

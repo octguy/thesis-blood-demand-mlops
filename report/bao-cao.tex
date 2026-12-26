@@ -40,6 +40,10 @@
 % Số trong câu chữ lấy từ gói đã niêm phong: \so{2019/adaptive_6_retry/pinball}. Tên sai làm việc biên dịch dừng lại.
 \newcommand{\so}[1]{\ifcsname so@#1\endcsname\csname so@#1\endcsname\else\errmessage{Khong co so lieu #1}\fi}
 \InputIfFileExists{generated/so-lieu}{}{}
+% Sinh bởi tools/report_study_tables.py: các phép so (nc), một năm chạy ba cách vận hành (vh2018), đưa lỗi vào (vh2018-loi)
+\InputIfFileExists{generated/nc-so-lieu}{}{}
+\InputIfFileExists{generated/vh2018-so-lieu}{}{}
+\InputIfFileExists{generated/vh2018-loi-so-lieu}{}{}
 % \coso{2019}{câu có số}{chỗ chờ}: dùng câu có số khi đã sinh số liệu của năm đó.
 \makeatletter\newcommand{\coso}[1]{\ifcsname so@#1/seal\endcsname\expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi}\makeatother
 % Bảng sinh từ gói; khi chưa có gói thì hiện chỗ chờ.
@@ -77,25 +81,29 @@ KHOA \todo{tên khoa}\par}
 \chapter*{Danh mục từ viết tắt và thuật ngữ}
 {\small\begin{tabularx}{\linewidth}{@{}l Y@{}}\toprule
 Thuật ngữ & Nghĩa dùng trong báo cáo\\\midrule
-Adaptive 6 & Chính sách huấn luyện lại theo lịch 90 ngày, cộng thêm kích hoạt khi có ít nhất 6 ngày vượt cận trên trong 28 ngày\\
+A, B, C & Ba cách vận hành được so sánh. A: một mô hình, người kiểm tra hằng tuần. B: huấn luyện lại theo lịch. C: theo lịch, thêm cảnh báo và so bảy mô hình (Mục~\ref{sec:abc})\\
+Adaptive 6 & Chính sách của phiên bản cũ, chỉ còn trong Chương~\ref{ch:2019} và Phụ lục~\ref{app:cu}\\
 API & Giao diện lập trình ứng dụng\\
-Bootstrap & Bước khởi tạo kho vận hành và phiên bản mô hình đầu tiên; trong thống kê là phép lấy mẫu lại có hoàn lại\\
+Bootstrap & Phép lấy mẫu lại có hoàn lại, dùng để tính khoảng tin cậy\\
 Champion & Phiên bản mô hình đang phục vụ dự báo\\
-Challenger & Phiên bản mô hình ứng viên, đang được so với champion\\
+Challenger & Phiên bản mô hình đang chạy song song để so với champion\\
 CI & Tích hợp liên tục: tự kiểm tra mã nguồn sau mỗi thay đổi\\
 CQR & Hồi quy phân vị có hiệu chỉnh conformal (conformalized quantile regression)\\
-Dev, Production & Môi trường phát triển (năm 2018) và môi trường vận hành (năm 2019)\\
+Dev, Production & Môi trường phát triển và môi trường vận hành\\
 Độ phủ & Tỷ lệ ngày có giá trị thực nằm trong khoảng dự báo\\
-Gate & Cổng chất lượng: phép so ứng viên với champion trước khi chạy song song\\
+Đưa lỗi vào & Cố ý làm hỏng một bản sao của số liệu để xem hệ thống phản ứng ra sao (fault injection)\\
 GBDT & Cây quyết định tăng cường gradient\\
+Khoảng tin cậy & Khoảng cho biết một chênh lệch đo được có thể dao động đến đâu do ngẫu nhiên\\
 MA7 & Trung bình trượt bảy ngày\\
 MAE, RMSE & Sai số tuyệt đối trung bình, căn của sai số bình phương trung bình\\
 MLOps & Vận hành hệ thống học máy (machine learning operations)\\
-Phân vị gốc, phân vị phục vụ & Phân vị do mô hình tính ra, và phân vị sau hiệu chỉnh được hiển thị cho người dùng\\
+Mức nền & Trung bình nhu cầu của 90 ngày trước ngày dự báo\\
+Ngày vượt & Ngày có giá trị thực cao hơn cận trên của khoảng dự báo\\
+Phân vị gốc, phân vị phục vụ & Phân vị do mô hình tính ra, và phân vị sau khi chỉnh, được hiển thị cho người dùng\\
+Phân vị phần dư (ResQ) & Cách tạo khoảng dự báo từ sai số trong quá khứ (residual quantiles)\\
 Pinball & Hàm mất mát phân vị, càng thấp càng tốt\\
-PSI & Chỉ số ổn định phân phối (population stability index)\\
-ResQ & Phân vị phần dư (residual quantiles)\\
-Shadow & Chạy song song: ứng viên dự báo cùng ngày với champion nhưng không phục vụ\\\bottomrule
+PSI & Chỉ số ổn định phân phối (population stability index), đã thử và bỏ\\
+Shadow & Chạy song song: mô hình mới dự báo cùng ngày với mô hình đang dùng nhưng người dùng không thấy\\\bottomrule
 \end{tabularx}}
 
 % ---------- Tóm tắt ----------
@@ -140,14 +148,14 @@ Tiểu cầu đắt và có hạn dùng ngắn. Nghiên cứu ở Hamilton, Cana
 Có được một mô hình dự báo chưa đủ để dùng hằng ngày. Dữ liệu mới đến mỗi ngày, nhu cầu có thể thay đổi, mô hình cũ có thể kém đi, và mô hình mới chưa chắc tốt hơn. Turkulainen và cộng sự ghi nhận rằng không có một phương pháp dự báo nhu cầu máu nào tốt ở mọi nơi, và kết quả tốt trong quá khứ không bảo đảm cho tương lai \cite{turkulainen2022}. Vì vậy khóa luận tập trung vào quy trình vận hành quanh mô hình.
 
 \section{Mục tiêu}
-\todo{mục tiêu chính thức theo đề cương đã duyệt.} Trong khi chờ bản chính thức, khóa luận dùng bốn mục tiêu làm việc:
+Khóa luận có bốn mục tiêu:
 \begin{enumerate}
-\item Dự báo nhu cầu tiểu cầu cho ngày kế tiếp bằng trung vị và khoảng dự báo 80\%.
-\item Theo dõi chất lượng dự báo mỗi ngày và cảnh báo khi chất lượng giảm.
-\item Chỉ thay mô hình sau khi ứng viên đã qua cổng chất lượng và chạy song song.
-\item Lưu đủ bằng chứng để một người khác kiểm tra và tính lại lịch sử vận hành.
+\item Dự báo nhu cầu tiểu cầu cho ngày kế tiếp, và vận hành việc đó hằng ngày bằng một quy trình MLOps.
+\item Giúp nhân viên bệnh viện tự đánh giá dự báo đáng tin đến đâu.
+\item Đo xem MLOps tốt hơn ở khía cạnh nào và phải trả giá gì, so với một mô hình huấn luyện một lần và được người kiểm tra hằng tuần.
+\item Lưu đủ bằng chứng để người khác kiểm tra và làm lại được kết quả.
 \end{enumerate}
-Câu hỏi nghiên cứu đi kèm: một quy trình MLOps có thể ứng phó với thay đổi của nhu cầu, và dùng các dự báo đã có số thực để quyết định giữ hay thay mô hình, đến mức nào. \todo{xác nhận câu hỏi nghiên cứu với giảng viên.}
+Câu hỏi nghiên cứu: so với cách làm đơn giản đó, MLOps tốt hơn ở khía cạnh nào, và người dùng dựa vào đâu để biết khi nào nên tin dự báo? \todo{giảng viên xác nhận mục tiêu và câu hỏi nghiên cứu.}
 
 \section{Phạm vi}
 \begin{itemize}
@@ -180,20 +188,20 @@ Chương~\ref{ch:lythuyet} trình bày cơ sở lý thuyết. Chương~\ref{ch:t
 % ---------- 2 ----------
 \chapter{Cơ sở lý thuyết và công trình liên quan}\label{ch:lythuyet}
 \section{Dự báo nhu cầu tiểu cầu}
-Motamedi và cộng sự so sánh ARIMA, Prophet, Lasso, rừng ngẫu nhiên và mạng LSTM trên dữ liệu truyền tiểu cầu hằng ngày từ 2010 đến 2018 của bốn bệnh viện ở Hamilton, và đánh giá bằng cửa sổ trượt \cite{motamedi2024}. Các mô hình nhiều biến nhìn chung chính xác nhất. Khi có đủ dữ liệu, mô hình chuỗi thời gian đơn giản cũng có thể đủ dùng. Khác với nghiên cứu đó, bộ Zenodo dùng trong khóa luận không có xét nghiệm hay thông tin người bệnh.
+Motamedi và cộng sự so sánh ARIMA, Prophet, Lasso, rừng ngẫu nhiên và mạng LSTM trên dữ liệu truyền tiểu cầu hằng ngày từ 2010 đến 2018 của bốn bệnh viện ở Hamilton, và đánh giá bằng cửa sổ trượt \cite{motamedi2024}. Các mô hình nhiều biến nhìn chung chính xác nhất; chúng dùng cả số liệu lâm sàng. Khi có đủ dữ liệu, mô hình chuỗi thời gian đơn giản cũng có thể đủ dùng. Khác với nghiên cứu đó, bộ Zenodo dùng trong khóa luận không có xét nghiệm hay thông tin người bệnh.
 
 Một nghiên cứu sau đó đưa dự báo vào quyết định tồn kho: mức tồn mục tiêu thay đổi theo dự báo, nhằm giảm cả thiếu hụt lẫn hủy hàng \cite{motamedi2025}. Khóa luận dừng ở bước dự báo và không mô hình hóa tồn kho.
 
 Liang và cộng sự dùng dữ liệu của một bệnh viện ở Nam Ninh, Trung Quốc, trong bốn năm 2016--2019 để tính trực tiếp lượng tiểu cầu cần đặt, trong đó nhu cầu cấp cứu được ưu tiên hơn nhu cầu thường \cite{liang2026}. Bộ Zenodo dùng trong khóa luận trùng tên, tác giả và nội dung dữ liệu với nghiên cứu này (Mục~\ref{sec:dulieu}). Công trình đó tối ưu chi phí đặt hàng, còn khóa luận dự báo nhu cầu, nên hai bộ kết quả không so sánh trực tiếp được.
 
-Turkulainen và cộng sự xây dựng một hệ thống tự chọn phương pháp dự báo, thử trên dữ liệu của Phần Lan và Hà Lan \cite{turkulainen2022}. Điểm chung với khóa luận là không giả định một phương pháp luôn tốt. Điểm khác là khóa luận giữ một mô hình phục vụ và chỉ thay khi mô hình mới qua hai bước so sánh.
+Turkulainen và cộng sự xây dựng một hệ thống tự chọn phương pháp dự báo, thử trên nhu cầu hồng cầu theo tuần của Phần Lan và Hà Lan \cite{turkulainen2022}. Trên dữ liệu thật, phần lớn khác biệt giữa các phương pháp không có ý nghĩa thống kê. Ở Hà Lan, sai số phần trăm (MAPE) của cách tự chọn theo 12 tuần gần nhất còn cao hơn một chút so với trung bình trượt 5 tuần và 7 tuần, dù chênh lệch này cũng không có ý nghĩa thống kê. Điểm chung với khóa luận là không giả định một phương pháp luôn tốt. Điểm khác là khóa luận giữ một mô hình phục vụ, và chỉ so lại các mô hình khi có cảnh báo.
 
 \section{Dự báo phân vị và hàm pinball}
 Hồi quy phân vị mở rộng khái niệm phân vị mẫu sang mô hình tuyến tính, bằng cách giải một bài toán cực tiểu có trọng số không đối xứng \cite{koenker1978}. Phân vị mức $\tau$ là giá trị mà nhu cầu không vượt quá với xác suất $\tau$. Với giá trị thực $y$ và dự báo phân vị $\hat q_\tau$, hàm mất mát pinball là
 \begin{equation}
 L_\tau(y,\hat q_\tau)=\max\bigl(\tau(y-\hat q_\tau),\,(\tau-1)(y-\hat q_\tau)\bigr).\label{eq:pinball}
 \end{equation}
-Khi $\tau=0.9$, dự báo thấp hơn thực tế bị phạt nặng gấp chín lần dự báo cao hơn cùng một khoảng. Khi $\tau=0.5$, hàm này bằng một nửa sai số tuyệt đối.
+Khi $\tau=0.9$, dự báo thấp hơn thực tế bị phạt nặng gấp chín lần dự báo cao hơn cùng một khoảng. Đây là hệ quả của mức 0.9, không phải chi phí của bệnh viện. Khi $\tau=0.5$, hàm này bằng một nửa sai số tuyệt đối.
 
 Khóa luận dự báo ba phân vị 0.1, 0.5 và 0.9. Điểm của một ngày là trung bình ba giá trị:
 \begin{equation}
@@ -203,59 +211,84 @@ Khóa luận dự báo ba phân vị 0.1, 0.5 và 0.9. Điểm của một ngày
 
 Các phân vị được ước lượng riêng có thể cắt nhau, ví dụ phân vị 0.1 cao hơn phân vị 0.5. Sắp xếp lại các giá trị là một cách sửa đã được chứng minh không làm ước lượng xa phân vị thật hơn trong mẫu hữu hạn \cite{chernozhukov2010}. Hệ thống sắp xếp ba phân vị của từng ngày và chặn dưới ở 0.
 
-\section{Ridge kèm phân vị phần dư}\label{sec:ridge}
-Hồi quy Ridge thêm một lượng dương nhỏ vào đường chéo của $X^\top X$. Ước lượng có độ chệch, nhưng có thể đạt sai số bình phương trung bình nhỏ hơn khi các biến tương quan với nhau \cite{hoerl1970}. Bài toán tối ưu là
+\section{Các mô hình được so sánh}\label{sec:mohinh}
+\subsection{Hồi quy phân vị tuyến tính}
+Hồi quy phân vị tuyến tính là mô hình khởi đầu của hệ thống. Với mỗi mức $\tau$, mô hình tìm hệ số làm tổng pinball trên dữ liệu học nhỏ nhất, cộng thêm một mức phạt lên độ lớn của hệ số:
 \begin{equation}
-\hat\beta=\arg\min_{\beta}\ \lVert y-X\beta\rVert_2^2+\alpha\lVert\beta\rVert_2^2 .
+\hat\beta_\tau=\arg\min_{\beta_0,\,\beta}\ \frac1n\sum_{i=1}^{n}L_\tau\bigl(d_i,\,\beta_0+x_i^\top\beta\bigr)+\alpha\lVert\beta\rVert_1 .\label{eq:qr}
 \end{equation}
-Mức phạt phụ thuộc vào độ lớn của hệ số, nên các biến cần được chuẩn hóa trước \cite{sklinear}.
+Ở đây $x_i$ là các biến đầu vào của ngày $i$, $d_i$ là đại lượng cần dự báo, và $\alpha$ là mức phạt. Mức phạt làm hệ số nhỏ lại và có thể đưa một số hệ số về đúng 0. Hệ thống học ba bộ hệ số riêng cho ba phân vị, nên độ rộng của khoảng dự báo có thể thay đổi theo từng ngày. Các biến được chuẩn hóa trước, và phép chuẩn hóa chỉ học từ dữ liệu huấn luyện để không làm rò rỉ dữ liệu \cite{skpitfall}.
 
-Ridge chỉ cho một dự báo điểm. Để có khoảng dự báo, hệ thống cộng phân vị của phần dư vào dự báo điểm. Với tập $R$ gồm phần dư $r_i=y_i-\hat y_i$ của 365 dòng huấn luyện gần nhất,
+\subsection{Sáu mô hình còn lại và mốc trung bình 7 ngày}
+\begin{table}[H]\caption{Bảy loại mô hình và mốc so sánh}\label{tab:baymohinh}\small
+\begin{tabularx}{\linewidth}{@{}p{3.6cm} Y p{4.4cm}@{}}\toprule
+Mô hình & Cách hoạt động & Khoảng dự báo\\\midrule
+Hồi quy phân vị tuyến tính & Mô hình tuyến tính ước lượng thẳng các phân vị \cite{koenker1978}. Ở đây mỗi phân vị có một bộ hệ số & Học riêng ba phân vị\\
+Ridge & Hồi quy tuyến tính, phạt bình phương của hệ số \cite{hoerl1970} & Phân vị phần dư\\
+Lasso & Hồi quy tuyến tính, phạt giá trị tuyệt đối của hệ số \cite{sklinear} & Phân vị phần dư\\
+ElasticNet & Kết hợp hai cách phạt trên \cite{sklinear} & Phân vị phần dư\\
+HistGBDT & Cộng nhiều cây quyết định; mỗi cây mới được thêm để giảm hàm mất mát của các cây trước \cite{skensemble} & Học riêng ba phân vị\\
+LightGBM & Cùng nguyên lý, cách dựng cây khác \cite{lightgbm} & Học riêng ba phân vị\\
+XGBoost & Cùng nguyên lý, cách dựng cây khác \cite{xgboost} & Học riêng ba phân vị\\\midrule
+Trung bình 7 ngày cộng sai số quá khứ & Không học gì từ biến đầu vào. Dùng làm mốc & Phân vị phần dư\\\bottomrule
+\end{tabularx}\end{table}
+Ridge, Lasso, ElasticNet và trung bình 7 ngày chỉ cho một số dự báo. Để có khoảng, hệ thống cộng \emph{phân vị phần dư} vào số đó. Phần dư là $r_i=y_i-\hat y_i$, tức thực tế trừ dự báo trên dữ liệu học. Với $R$ là tập mọi phần dư trong lịch sử học,
 \begin{equation}
 \hat q_{\tau}(x)=\hat y(x)+Q_\tau(R).
 \end{equation}
-Cách làm này được gọi là \code{ridge\_resq} trong mã nguồn. Có ba điểm cần lưu ý:
-\begin{itemize}
-\item Cửa sổ 365 ngày chỉ áp dụng cho phần dư. Hệ số Ridge vẫn được ước lượng trên toàn bộ lịch sử có trước ngày huấn luyện.
-\item Mọi ngày có cùng độ rộng khoảng cho đến lần huấn luyện sau, trừ khi cận dưới bị chặn ở 0. Mô hình không biết ngày nào khó dự báo hơn.
-\item Phần dư được tính trên chính dữ liệu huấn luyện. Sai số trên dữ liệu huấn luyện thường lạc quan hơn sai số của dự báo thật \cite{fpp3}, nên khoảng gốc có thể hẹp. Phần hiệu chỉnh ở Mục~\ref{sec:cqr} nhằm bù cho việc này.
-\end{itemize}
+Trung vị của dự báo cũng được cộng trung vị phần dư. Vì vậy mốc này hơi khác \emph{trung bình 7 ngày thuần túy}, tức trung bình cộng của 7 ngày liền trước. Khi báo cáo viết ``trung bình 7 ngày'' mà không nói thêm thì đó là mốc có cộng sai số quá khứ.
 
-Mức phạt $\alpha$ được chọn trong 31 giá trị cách đều theo thang logarit từ 0.001 đến 100, bằng năm lần chia theo thời gian. Trong mỗi lần chia, tập huấn luyện luôn đứng trước tập kiểm tra \cite{sktss}. Bước chuẩn hóa nằm trong cùng một \code{Pipeline} với Ridge, nên chỉ học từ phần huấn luyện của từng lần chia và không làm rò rỉ dữ liệu \cite{skpitfall}.
+Cộng phân vị phần dư cho mọi ngày cùng một độ rộng khoảng. Phần dư lấy trên chính dữ liệu học thường nhỏ hơn sai số của dự báo thật \cite{fpp3}. Nhóm suy ra rằng khoảng dựng từ phần dư có thể hẹp hơn mức cần. Hồi quy phân vị và ba mô hình cây không dùng cách này.
 
-Các mô hình cây dùng để so sánh là HistGBDT của scikit-learn, XGBoost \cite{xgboost} và LightGBM \cite{lightgbm}. Dự báo của cây quyết định là hằng số trên từng vùng, nên cây ngoại suy kém \cite{sktree}. Điểm này liên quan đến phần thảo luận kết quả ở Mục~\ref{sec:chonmohinh}.
+\subsection{Dự báo phần lệch so với mức nền}\label{sec:mucnen}
+Nhu cầu trung bình của bộ dữ liệu tăng qua từng năm. Dự báo của cây quyết định là hằng số trên từng vùng, nên cây ngoại suy kém \cite{sktree}. Để cả bảy mô hình theo được mức mới, hệ thống không dự báo thẳng nhu cầu mà dự báo phần lệch so với \emph{mức nền}. Mức nền $m_t$ là trung bình nhu cầu của 90 ngày trước ngày $t$. Mô hình học $d_t=y_t-m_t$, sau đó cộng mức nền trở lại:
+\begin{equation}
+\hat q_{\tau,t}=\max\bigl(0,\ m_t+\hat d_{\tau,t}\bigr).
+\end{equation}
+Các biến lấy từ nhu cầu quá khứ cũng được tính theo phần lệch này. Độ dài 90 ngày được so với các độ dài khác ở Bảng~\ref{tab:nc-so-bo-sung}.
 
-\section{Đánh giá cuốn chiếu theo thời gian}
-Với chuỗi thời gian, dữ liệu kiểm tra phải đứng sau dữ liệu huấn luyện. Trong đánh giá cuốn chiếu, mốc dự báo tiến dần theo thời gian, mỗi dự báo chỉ dùng quan sát trước đó, và sai số được lấy trung bình trên mọi mốc \cite{fpp3}. Tashman cho rằng nhiều mốc dự báo và ước lượng lại hệ số làm phép đánh giá ngoài mẫu hiệu quả và đáng tin hơn so với một mốc duy nhất \cite{tashman2000}.
+\section{Đánh giá cuốn chiếu theo thời gian}\label{sec:danhgia}
+Với chuỗi thời gian, dữ liệu kiểm tra phải đứng sau dữ liệu huấn luyện. Trong đánh giá cuốn chiếu, mốc dự báo tiến dần theo thời gian, mỗi dự báo chỉ dùng quan sát trước đó, và sai số được lấy trung bình trên mọi mốc \cite{fpp3}. Tashman cho rằng nhiều mốc dự báo và ước lượng lại hệ số làm phép đánh giá ngoài mẫu hiệu quả và đáng tin hơn so với một mốc duy nhất \cite{tashman2000}. Ông cũng khuyên dùng nhiều giai đoạn kiểm tra. Khóa luận chưa làm được điều này (Mục~\ref{sec:gioihan2018}).
 
 Bergmeir và cộng sự chỉ ra rằng kiểm định chéo K phần vẫn hợp lệ cho mô hình tự hồi quy thuần khi sai số không tương quan \cite{bergmeir2018}. Khóa luận không dựa vào điều kiện này mà đánh giá theo đúng thứ tự vận hành: mỗi đêm chỉ biết dữ liệu đến hôm trước.
 
+Tashman cũng mô tả cách chia dữ liệu thành ba phần: học, chọn phương pháp và kiểm tra. Ông lưu ý rằng xem trước phần kiểm tra trong khi chọn phương pháp sẽ làm hỏng phép đánh giá \cite{tashman2000}. Khóa luận chia vai trò theo năm (Mục~\ref{sec:vaitronam}), nhưng nhóm đã xem năm 2019 từ trước, nên năm này không còn là phần kiểm tra chưa từng thấy.
+
 \section{Hiệu chỉnh khoảng dự báo}\label{sec:cqr}
-Độ phủ là tỷ lệ ngày có giá trị thực nằm trong khoảng dự báo. Khoảng 80\% có mục tiêu độ phủ 80\%. Hồi quy phân vị có hiệu chỉnh conformal (CQR) dùng sai lệch trên một tập hiệu chỉnh để nới hoặc thu khoảng dự báo, và có bảo đảm độ phủ trong mẫu hữu hạn \cite{romano2019}. Với cận dưới $l_i$ và cận trên $u_i$, điểm sai lệch của ngày $i$ là
+Độ phủ là tỷ lệ ngày có giá trị thực nằm trong khoảng dự báo. Khoảng 80\% có mục tiêu độ phủ 80\%. Hồi quy phân vị có hiệu chỉnh conformal (CQR) dùng sai lệch trên một tập hiệu chỉnh để nới hoặc thu khoảng dự báo, và có bảo đảm độ phủ trong mẫu hữu hạn khi dữ liệu có thể hoán đổi \cite{romano2019}. Chuỗi nhu cầu hằng ngày không thỏa điều kiện này, nên độ phủ ở đây là kết quả đo, không phải bảo đảm. Với cận dưới $l_i$ và cận trên $u_i$, điểm sai lệch của ngày $i$ là
 \begin{equation}
 s_i=\max(l_i-y_i,\ y_i-u_i).
 \end{equation}
 Điểm này dương khi giá trị thực nằm ngoài khoảng và âm khi nằm trong. Gọi $q$ là giá trị nhỏ thứ $k=\lceil(n+1)(1-\alpha)\rceil$ trong $n$ điểm gần nhất, với $\alpha=0.2$. Khoảng phục vụ là $[\,l-q,\ u+q\,]$, trong đó cận dưới không nhỏ hơn 0 và trung vị luôn nằm trong khoảng.
 
-Bảo đảm của phương pháp conformal dựa trên giả thiết dữ liệu có thể hoán đổi. Dữ liệu trôi theo thời gian vi phạm giả thiết này \cite{barber2023}. Hệ thống dùng cửa sổ trượt 56 ngày để ưu tiên sai lệch gần đây. Đây là một cách làm thực dụng: khóa luận đo độ phủ thực tế, không khẳng định bảo đảm lý thuyết.
+Bảo đảm của phương pháp conformal dựa trên giả thiết dữ liệu có thể hoán đổi. Dữ liệu trôi theo thời gian vi phạm giả thiết này \cite{barber2023}. Hệ thống dùng \so{nc/chinh} ngày gần nhất đã có số thật để ưu tiên sai lệch gần đây. Mỗi đêm $q$ được tính lại, và cả hai cận được dịch cùng một lượng $q$. Khi $q$ âm, khoảng hẹp lại. Đây là một cách làm thực dụng: khóa luận đo độ phủ thực tế, không khẳng định bảo đảm lý thuyết.
 
-Gibbs và Candès đề xuất phương pháp thích nghi (ACI), trong đó mức $\alpha$ được cập nhật theo từng lần trúng hay trượt, để giữ độ phủ dài hạn khi phân phối thay đổi \cite{gibbs2021}. Mã nguồn có sẵn bước cập nhật
+Gibbs và Candès đề xuất phương pháp thích nghi, trong đó mức $\alpha$ được cập nhật theo từng lần trúng hay trượt, để giữ độ phủ dài hạn khi phân phối thay đổi \cite{gibbs2021}:
 \begin{equation}
 \alpha_{t+1}=\alpha_t+\gamma(\alpha-\mathrm{err}_t),
 \end{equation}
-với $\mathrm{err}_t=1$ khi ngày $t$ nằm ngoài khoảng. Cấu hình hiện tại đặt $\gamma=0$, nên hệ thống đang chạy CQR với cửa sổ trượt, không phải ACI.
+với $\mathrm{err}_t=1$ khi ngày $t$ nằm ngoài khoảng. Khóa luận đã thử bốn giá trị $\gamma$ lớn hơn 0 và không giá trị nào đưa độ phủ gần 80\% hơn một cách rõ ràng (Bảng~\ref{tab:nc-so-bo-sung}). Hệ thống đặt $\gamma=0$, tức là không dùng bước cập nhật này.
 
-\section{Trôi dạt dữ liệu và chỉ số PSI}
-Trôi dạt là khi dữ liệu lúc áp dụng khác với dữ liệu lúc huấn luyện \cite{zliobaite2010}. PSI so tỷ lệ quan sát của hai giai đoạn trên cùng các khoảng giá trị. Với $p_i$ và $r_i$ là tỷ lệ của giai đoạn gần đây và giai đoạn tham chiếu ở khoảng $i$,
+\section{Trôi dạt dữ liệu và chỉ số PSI}\label{sec:psi}
+Trôi dạt là khi dữ liệu lúc áp dụng khác với dữ liệu lúc huấn luyện \cite{zliobaite2010}. Chỉ số ổn định phân phối (PSI) là một cách đo trôi dạt. PSI so tỷ lệ quan sát của hai giai đoạn trên cùng các khoảng giá trị. Với $p_i$ và $r_i$ là tỷ lệ của giai đoạn gần đây và giai đoạn tham chiếu ở khoảng $i$,
 \begin{equation}
 \mathrm{PSI}=\sum_i (p_i-r_i)\ln\frac{p_i}{r_i}.
 \end{equation}
-Hai ngưỡng thường dùng là 0.10 và 0.25. Chúng là quy tắc kinh nghiệm, không xét đến xác suất sai lầm loại I và loại II \cite{yurdakul2018}. Chúng cũng bỏ qua cỡ mẫu và số khoảng, nên cùng một ngưỡng có ý nghĩa khác nhau ở các mẫu khác nhau \cite{potgieter2023}. Trong khóa luận, PSI chỉ dùng để báo cho người, không tự kích hoạt huấn luyện lại. Lý do được nêu ở Bảng~\ref{tab:quyetdinh}.
+Hai ngưỡng thường dùng là 0.10 và 0.25. Chúng là quy tắc kinh nghiệm, không xét đến xác suất sai lầm loại I và loại II \cite{yurdakul2020}. Chúng cũng bỏ qua cỡ mẫu và số khoảng, nên cùng một ngưỡng có ý nghĩa khác nhau ở các mẫu khác nhau \cite{potgieter2023}.
 
-\section{Khoảng tin cậy bằng bootstrap theo khối}
-Hai chính sách được so trên cùng các ngày, nên đại lượng cần xét là chênh lệch điểm từng ngày $d_t=\bar L^{A}_t-\bar L^{B}_t$. Các chênh lệch liền nhau có thể phụ thuộc nhau, nên lấy mẫu lại từng ngày riêng lẻ sẽ phá vỡ cấu trúc này. Künsch đề xuất lấy mẫu lại theo từng khối quan sát liên tiếp cho chuỗi dừng \cite{kunsch1989}.
+Phiên bản trước của hệ thống có cảnh báo PSI. Thiết kế hiện tại đã bỏ cảnh báo này sau khi đo trên năm 2017 và 2018 (Mục~\ref{sec:canhbaobo}). PSI được nêu ở đây vì đã được thử, không phải vì đang được dùng.
 
-Khóa luận lấy 2\,000 mẫu bootstrap theo khối 14 ngày, tính trung bình $d_t$ của mỗi mẫu, và lấy phân vị 2.5\% và 97.5\% làm khoảng tin cậy 95\%. Khối không vắt qua ngày thiếu dữ liệu. Độ dài khối 7 và 28 ngày được báo kèm để thấy kết quả phụ thuộc vào lựa chọn này ra sao. Khoảng tin cậy chứa 0 được ghi là chưa phân biệt được hai phương án. Nó không chứng minh hai phương án bằng nhau.
+\section{Khoảng tin cậy bằng lấy mẫu lại theo khối}\label{sec:bootstrap}
+Hai phương án được so trên cùng các ngày, nên đại lượng cần xét là chênh lệch điểm từng ngày $d_t=\bar L^{(1)}_t-\bar L^{(2)}_t$. Trung bình của $d_t$ trong một năm có thể khác 0 chỉ vì ngẫu nhiên. Lấy mẫu lại (bootstrap) cho biết mức ngẫu nhiên đó: rút lại nhiều lần các ngày của năm, mỗi lần tính lại trung bình, rồi xem các trung bình trải rộng đến đâu.
+
+Các ngày liền nhau có thể phụ thuộc nhau, nên rút từng ngày riêng lẻ sẽ phá vỡ cấu trúc này. Künsch đề xuất rút từng khối quan sát liên tiếp cho chuỗi dừng \cite{kunsch1989}. Khóa luận dùng các khối \so{nc/khoi} ngày, được phép chồng lên nhau và không nối cuối năm với đầu năm. Mỗi khoảng tin cậy dùng \so{nc/mau} lần rút với hạt giống ngẫu nhiên \so{nc/hat}. Phân vị 2.5\% và 97.5\% của các trung bình là khoảng tin cậy 95\%. Khối 7 và 28 ngày được báo kèm. Độ dài 14 ngày được chọn trước, không phải vì nó thận trọng hơn.
+
+% 92--94%: docs/giao-thuc-2019-v2.md, thay đổi 54
+Mức 95\% là mức danh nghĩa. Trong mô phỏng của nhóm với 365 ngày và khối 14 ngày, khoảng tin cậy chứa giá trị thật trong khoảng 92--94\% số lần. Vì vậy kết luận ``rõ'' được đưa ra dễ hơn một chút so với mức 95\%.
+
+MacKinnon viết rằng 9\,999 lần rút không phải là quá nhiều khi chi phí tính toán không đáng lo, trong bối cảnh tính giá trị P \cite{mackinnon2007}. Cùng tài liệu nhận xét rằng với một mẫu có hạn, các phương pháp rút theo khối nhìn chung không tốt lắm, và thường cần mẫu khá lớn mới chọn được độ dài khối phù hợp. Vì vậy các khoảng tin cậy trong báo cáo chỉ là ước lượng gần đúng.
+
+Từ đây, ``tốt hơn rõ'' nghĩa là cả khoảng tin cậy nằm về phía tốt hơn. ``Kém rõ'' là ngược lại. Khi khoảng chứa 0, báo cáo viết ``chưa phân biệt''. Chưa phân biệt được không chứng minh hai phương án bằng nhau. Khi hai phương án cho cùng một dự báo ở mọi ngày, báo cáo viết ``không có khác biệt nào xảy ra'', vì khi đó không có gì để so.
 
 \section{MLOps}\label{sec:mlops}
 \subsection{Vấn đề mà MLOps giải quyết}
@@ -276,498 +309,605 @@ Kreuzberger và cộng sự tổng hợp các nguyên tắc, thành phần, vai 
 \item[Nguồn gốc và khả năng tái lập.] Trong khóa luận, một kết quả được gọi là tái lập khi huấn luyện lại từ dữ liệu, cấu hình và mã nguồn đã ghi cho ra cùng con số trong biên sai số đã công bố. Tái lập được không có nghĩa là dự báo đủ tốt.
 \end{description}
 
+\subsection{Ba cách vận hành được so sánh}\label{sec:abc}
+Khóa luận so ba cách vận hành cùng một mô hình khởi đầu. Ba chữ A, B, C được dùng thống nhất từ đây đến hết báo cáo.
+\begin{description}[style=nextline,leftmargin=1cm]
+\item[A. Một mô hình, người kiểm tra hằng tuần.] Mô hình được huấn luyện một lần rồi giữ nguyên. Khoảng dự báo không được chỉnh. Không có kiểm tra tự động: một người xem lại số liệu theo danh sách vào mỗi thứ Hai. Đây là quy trình do nhóm mô tả để làm mốc, không phải quan sát tại một bệnh viện.
+\item[B. Huấn luyện lại theo lịch.] Mô hình được huấn luyện lại \so{nc/nhip} ngày một lần. Khoảng dự báo được chỉnh mỗi đêm. Hệ thống tự kiểm tra số liệu, lưu phiên bản dữ liệu và chạy bù đêm bị lỡ.
+\item[C. Theo lịch, thêm cảnh báo và so bảy mô hình.] Giống B. Khi có quá nhiều ngày nhu cầu thật vượt cận trên, hệ thống so cả bảy mô hình và cho mô hình tốt hơn chạy song song. Nếu mô hình đó vẫn tốt hơn, hệ thống tự thay, không cần người duyệt.
+\end{description}
+
 % ---------- 3 ----------
 \chapter{Phân tích và thiết kế hệ thống}\label{ch:thietke}
+Chương này mô tả thiết kế hiện tại. Phiên bản trước của hệ thống dùng một mô hình khác và một quy trình thay mô hình khác. Nó được tóm tắt ở Phụ lục~\ref{app:cu}, vì Chương~\ref{ch:2019} vẫn báo cáo lần chạy của phiên bản đó.
+
+\section{Bản trình diễn vẫn chạy thiết kế cũ}\label{sec:demo-cu}
+\textbf{Bản trình diễn đang cài đặt chưa chạy thiết kế trong chương này.} Thiết kế hiện tại mới chạy trong công cụ nghiên cứu, trên dữ liệu năm 2018. Bảng~\ref{tab:demo-cu} nêu những phần khác nhau. Các phần còn lại của chương mô tả thiết kế hiện tại, trừ khi có ghi khác.
+\begin{table}[H]\caption{Bản trình diễn đang cài đặt khác thiết kế hiện tại ở đâu}\label{tab:demo-cu}\small
+\begin{tabularx}{\linewidth}{@{}p{3.3cm} Y Y@{}}\toprule
+Phần & Bản trình diễn đang chạy & Thiết kế trong chương này\\\midrule
+Mô hình & Ridge, hai biến & Hồi quy phân vị tuyến tính, \so{nc/bien/quantile_regression/cot} biến\\[3pt]
+Khi có cảnh báo & Từ 6 ngày vượt cận trên trong 28 ngày thì huấn luyện lại Ridge & Từ \so{nc/canh-bao} ngày vượt thì so bảy mô hình (chỉ ở C)\\[3pt]
+Trước khi dùng bản mới & Qua cổng chất lượng, được kém tối đa 5\%, rồi chạy song song 14 ngày & Huấn luyện lại theo lịch: dùng ngay nếu dự báo hợp lệ. Đổi loại mô hình: phải tốt hơn, chạy song song \so{nc/song-song} ngày\\[3pt]
+Ngày mới nhất bị thiếu & Điền tạm và vẫn dự báo, trong một giới hạn & Dừng cho đến khi có số hoặc có người ghi ``chưa biết''\\[3pt]
+Số 0 và số cao khác thường & Chỉ hỏi lại khi nhập qua trang nhập số liệu; đêm không dừng & Đêm dừng cho đến khi có người xem lại\\[3pt]
+Cảnh báo & Tám quy tắc, trong đó có PSI, sai số và độ phủ & Một quy tắc: số ngày vượt cận trên\\\bottomrule
+\end{tabularx}\nguon{\code{configs/public/ops\_zenodo\_prod2019.yaml} và mã nguồn, 25/12/2026}\end{table}
+Trang dự báo, API, Grafana, hai bản MLflow và Prefect đều có trong bản trình diễn, nhưng hiển thị kết quả của thiết kế cũ.
+
 \section{Người dùng và yêu cầu}
-Hệ thống có bốn vai trò. Mỗi vai trò làm việc trên một giao diện riêng, để người dùng bệnh viện không phải đọc chi tiết kỹ thuật và người giám sát không vô tình thay đổi hệ thống.
-\begin{table}[H]\caption{Vai trò và giao diện}\label{tab:vaitro}\small
-\begin{tabularx}{\linewidth}{@{}p{3.4cm} p{3.3cm} Y@{}}\toprule
-Vai trò & Giao diện & Việc cần làm\\\midrule
-Người dùng bệnh viện & Trang web Streamlit & Xem dự báo ngày kế tiếp, so với tồn kho nhập tay, xem sổ đối chiếu\\
-Người giám sát MLOps & Grafana, chỉ đọc & Xem trạng thái đêm chạy, chất lượng dự báo, cảnh báo và quyết định mô hình\\
-Kỹ sư học máy & MLflow (hai bản) & So sánh thí nghiệm, xem bản ghi huấn luyện, phiên bản và quyết định\\
-Người bảo trì & Prefect và lệnh \code{./demo} & Xem nhật ký, tạm dừng, quay về mô hình trước, đề xuất ứng viên, kiểm chứng\\\bottomrule
+Hệ thống có năm vai trò. Mỗi vai trò làm việc trên một màn hình riêng. Người dùng bệnh viện không phải đọc chi tiết kỹ thuật, và người giám sát không vô tình thay đổi hệ thống.
+\begin{table}[H]\caption{Vai trò và màn hình}\label{tab:vaitro}\small
+\begin{tabularx}{\linewidth}{@{}p{3.4cm} p{3.6cm} Y@{}}\toprule
+Vai trò & Màn hình & Việc cần làm\\\midrule
+Người dùng bệnh viện & Trang dự báo, chỉ đọc & Xem dự báo ngày kế tiếp, so với tồn kho tự nhập, xem lại 28 ngày gần nhất\\
+Người nhập số liệu & Trang nhập số liệu, phải đăng nhập & Nhập số của ngày còn thiếu, sửa số sai, xác nhận số khác thường, ghi ``chưa biết''\\
+Người giám sát & Grafana, chỉ đọc & Xem trạng thái đêm chạy, chất lượng dự báo, cảnh báo và quyết định về mô hình\\
+Kỹ sư học máy & MLflow (hai bản) & So sánh thí nghiệm, xem bản ghi huấn luyện và phiên bản mô hình\\
+Người bảo trì & Prefect và lệnh \code{./demo} & Xem nhật ký, tạm dừng, sao lưu, quay về mô hình trước (chưa dùng được với B và C)\\\bottomrule
 \end{tabularx}\end{table}
 \todo{vai trò người dùng và yêu cầu chính thức của bệnh viện, nếu đã khảo sát.}
 
-Yêu cầu chức năng gồm: phát hành đúng một dự báo cho mỗi ngày; chấm dự báo khi có số thực; cảnh báo; xét và thay mô hình có kiểm soát; cho phép tạm dừng và quay về mô hình trước. Yêu cầu phi chức năng gồm: không dùng thông tin tương lai; một đêm lỗi giữa chừng không để lại trạng thái dở dang; mọi con số truy được về dữ liệu, cấu hình và mã nguồn; dữ liệu bệnh viện không rời máy được phép.
+Hệ thống phải làm được các việc sau:
+\begin{itemize}
+\item phát hành đúng một dự báo cho mỗi ngày, và chấm dự báo khi có số thật;
+\item không dự báo từ số liệu có dấu hiệu sai khi chưa có người xem lại;
+\item chỉ thay loại mô hình khi mô hình mới đã tốt hơn trên những ngày có số thật;
+\item cho phép tạm dừng việc tự thay mô hình, và quay về mô hình trước. Phần quay về chưa làm được với B và C (Mục~\ref{sec:canthiep}).
+\end{itemize}
+Ngoài ra có bốn ràng buộc: không dùng thông tin tương lai; một đêm lỗi giữa chừng không để lại trạng thái dở dang; mỗi dự báo truy được về dữ liệu, cấu hình và mã nguồn; dữ liệu bệnh viện không rời máy được phép.
 
-\section{Các quyết định thiết kế}
-Bảng~\ref{tab:quyetdinh} ghi các quyết định chính, lý do đã được ghi nhận và cái giá của chúng.
-{\small\begin{longtable}{@{}p{3.9cm}p{5.7cm}p{4.9cm}@{}}
-\caption{Quyết định thiết kế, lý do và đánh đổi}\label{tab:quyetdinh}\\\toprule
-Quyết định & Lý do & Đánh đổi\\\midrule\endfirsthead
-\toprule Quyết định & Lý do & Đánh đổi\\\midrule\endhead\bottomrule\endfoot
+\section{Các quyết định thiết kế}\label{sec:quyetdinh}
+\subsection{Giá trị đã được so sánh}
+Bảng~\ref{tab:nc-quyet-dinh} liệt kê các giá trị ảnh hưởng đến dự báo hoặc đến quyết định của hệ thống. Mỗi dòng ghi giá trị đã chọn, những gì đã đem so, kết quả và cái giá phải trả. Cách so và số liệu đầy đủ nằm ở Chương~\ref{ch:2018}.
+
+\bang{nc-quyet-dinh}{bảng quyết định: giá trị, đã so với gì, kết quả, cái giá}
+
+Các dòng trong bảng không có cùng mức căn cứ:
+\begin{itemize}
+\item \textbf{Có số liệu ủng hộ rõ:} dùng nhu cầu của ngày hôm trước; chạy song song trước khi thay mô hình; hỏi lại số cao hơn \so{nc/khac-thuong} lần mức nền.
+\item \textbf{Lựa chọn thực tế:} huấn luyện lại \so{nc/nhip} ngày một lần, mức nền 90 ngày, chỉnh khoảng bằng \so{nc/chinh} ngày. Chúng không tốt hơn rõ so với cách đơn giản nhất: không huấn luyện lại, không dùng mức nền, không chỉnh khoảng.
+\item \textbf{Chỉ dựa trên một đợt cảnh báo:} mức \so{nc/canh-bao} ngày trong 28 ngày, và cửa sổ 28 ngày để so bảy mô hình.
+\item \textbf{Quy ước:} khoảng dự báo 80\%, khoảng cách 28 ngày giữa hai lần so, khối \so{nc/khoi} ngày, \so{nc/mau} lần lấy mẫu, mức tin cậy danh nghĩa 95\%.
+\end{itemize}
+Với phần lớn giá trị, giá trị đang dùng được giữ vì không giá trị nào khác tốt hơn rõ. Điều này không chứng minh giá trị đang dùng là tốt nhất.
+
+\subsection{Lựa chọn về cấu trúc}
+Các lựa chọn ở Bảng~\ref{tab:cautruc} không được chọn bằng phép so số liệu. Chúng dựa trên lập luận.
+\begin{table}[H]\caption{Lựa chọn về cấu trúc hệ thống}\label{tab:cautruc}\small
+\begin{tabularx}{\linewidth}{@{}p{4.1cm} Y p{4.6cm}@{}}\toprule
+Lựa chọn & Lý do & Cái giá\\\midrule
 SQLite là lịch sử chính thức, MLflow đi theo & Tránh hai nơi lệch nhau khi một đêm lỗi giữa chừng & MLflow có thể chậm hơn kho; cần bước đồng bộ lại\\[3pt]
-Chuyển mã nguồn và cấu hình, không chuyển mô hình & Dữ liệu bệnh viện không có trên máy phát triển và không được đưa vào Git hay image & Production phải tự huấn luyện, nên cần đủ tài nguyên và bước kiểm tra riêng\\[3pt]
+Chuyển mã nguồn và cấu hình, không chuyển mô hình & Dữ liệu bệnh viện không có trên máy phát triển và không được đưa vào Git hay image & Production phải tự huấn luyện\\[3pt]
 Hai bản MLflow tách rời & Thí nghiệm của kỹ sư không lẫn với hồ sơ Production & Phải mở hai nơi để so sánh\\[3pt]
-Không huấn luyện lại mỗi ngày & Nếu làm vậy, thời điểm huấn luyện lại và bước chạy song song mất ý nghĩa, mô hình dễ chạy theo nhiễu, và có 365 phiên bản mỗi năm & Mô hình chậm hơn trước thay đổi nhanh\\[3pt]
-Cổng chất lượng chỉ là bộ lọc thô, dung sai 5\% & Thay nhầm chỉ làm giảm độ chính xác tạm thời, nên ưu tiên không chặn nhầm mô hình tốt & Ứng viên kém nhẹ vẫn được chạy song song. Mức 5\% chưa có căn cứ thống kê\\[3pt]
-Chạy song song 14 ngày có số thực & 28 đến 42 ngày chỉ dự đoán hướng tốt hơn một ít nhưng làm chậm việc thay mô hình & Mẫu ngắn, quyết định nhiễu\\[3pt]
-Hòa thì thay & Ứng viên được huấn luyện trên dữ liệu mới hơn & Có thể thay mà không có lợi ích đo được\\[3pt]
-PSI chỉ cảnh báo & Nhu cầu đổi phân phối chưa chắc làm dự báo kém đi & Người giám sát phải tự xem xét\\[3pt]
-Kích hoạt khi có 6 ngày vượt cận trên trong 28 ngày & Giảm báo động giả so với mức 4 ngày & Phản ứng chậm hơn\\[3pt]
-Khoảng 80\% thay vì 95\% & Khoảng 1\,090 ngày huấn luyện chỉ có khoảng 27 ngày ở mỗi đuôi 2.5\%, so với 109 ngày ở mỗi đuôi 10\% & Theo thiết kế, hai trong mười ngày nằm ngoài khoảng\\
-\end{longtable}}
+Dừng khi số liệu có dấu hiệu sai & Dự báo từ số sai có thể kéo dài nhiều ngày sau đó & Không có dự báo cho đến khi có người xem lại\\[3pt]
+Trang nhập số liệu tách khỏi trang dự báo & Người chỉ xem không thể sửa số liệu & Thêm một dịch vụ phải bật và quản lý mật khẩu\\\bottomrule
+\end{tabularx}\end{table}
 
 \section{Kiến trúc}
 \begin{figure}[H]\centering
 \begin{tikzpicture}[every node/.style={font=\small},
  b/.style={draw,rounded corners=2pt,align=center,minimum height=1.05cm,text width=2.75cm,fill=blue!4},
  u/.style={b,fill=green!8},s/.style={b,fill=orange!10},>={Latex}]
-\node[s](data) at (0,0){Dữ liệu nguồn\\(Zenodo)};
+\node[s](data) at (0,0){Số liệu từng ngày\\(phiên bản DVC)};
 \node[b](pre) at (4,0){Prefect\\vòng lặp hằng đêm};
 \node[s](sql) at (8,0){Kho SQLite\\lịch sử chính thức};
 \node[b](mlf) at (4,-2.1){MLflow Production\\bản ghi, phiên bản};
 \node[b](api) at (8,-2.1){API chỉ đọc\\FastAPI};
 \node[b](gra) at (12,0){Grafana\\chỉ đọc};
 \node[b](prom) at (12,-2.1){Prometheus};
-\node[u](web) at (8,-4.2){Trang web\\Streamlit};
+\node[u](web) at (8,-4.2){Trang dự báo\\Streamlit};
+\node[u](nhap) at (0,2.1){Trang nhập số liệu\\có đăng nhập};
 \node[b,dashed](dev) at (0,-2.1){MLflow Dev\\bàn làm việc};
 \node[b,dashed](git) at (0,-4.2){Git, image\\mã và cấu hình};
+\draw[->](nhap)--(data);
 \draw[->](data)--(pre);\draw[->](pre)--(sql);\draw[->](pre)--(mlf);
 \draw[->](sql)--(gra);\draw[->](sql)--(api);\draw[->](api)--(web);\draw[->](api)--(prom);\draw[->](prom)--(gra);
 \draw[->,dashed](dev)--(git);\draw[->,dashed](git)-|(2,-.35)--(2.45,-.35);
 \end{tikzpicture}
 \caption{Các thành phần và luồng dữ liệu}\label{fig:kientruc}\nguon{tổng hợp từ mã nguồn và tệp Docker Compose. Nét đứt: phía phát triển}
 \end{figure}
-Luồng ghi chỉ đi một chiều: vòng lặp hằng đêm ghi vào SQLite, rồi đồng bộ sang MLflow. Trang web đọc qua API. Grafana đọc trực tiếp kho SQLite và các chỉ số Prometheus. Không giao diện hiển thị nào ghi vào lịch sử dự báo.
+Luồng ghi chỉ đi một chiều: vòng lặp hằng đêm ghi vào SQLite, rồi đồng bộ sang MLflow. Trang dự báo đọc qua API. Grafana đọc trực tiếp kho SQLite và các chỉ số Prometheus. Trang nhập số liệu ghi vào một nhật ký số liệu riêng. Không màn hình nào ghi vào lịch sử dự báo.
 
 \subsection{Hai môi trường}
-\textbf{Dev} phát lại năm 2018 và chỉ được đọc 1\,096 dòng đầu của tệp dữ liệu, tức đến hết 31/12/2018. \textbf{Production} phát lại năm 2019 và là cấu hình duy nhất được đọc trọn tệp. Hai môi trường có kho SQLite, MLflow, mạng và volume riêng. Hai cấu hình dùng chung mô hình, phần hiệu chỉnh, cổng chất lượng và bước chạy song song. Chúng khác nhau ở năm, tên kho, chính sách và mức lưu vết.
+\textbf{Dev} là môi trường phát triển. Nó chỉ được đọc dữ liệu đến hết 31/12/2018. \textbf{Production} là môi trường vận hành, và là nơi duy nhất được đọc trọn tệp dữ liệu. Hai môi trường có kho SQLite, MLflow, mạng và vùng lưu trữ riêng.
 
-Một thay đổi đi từ Dev sang Production dưới dạng một commit và một image. Lệnh khởi động từ chối mã chưa commit. Khi mã, cấu hình hoặc dữ liệu đã đổi so với kho đang có, người bảo trì phải ghi lý do phát hành.
+Một thay đổi đi từ Dev sang Production dưới dạng một commit và một image. Lệnh khởi động từ chối mã chưa commit. Khi mã, cấu hình hoặc dữ liệu quá khứ đã đổi so với kho đang có, người bảo trì phải ghi lý do phát hành.
 
 \section{Vòng lặp hằng đêm}\label{sec:dem}
 \begin{figure}[H]\centering
 \begin{tikzpicture}[node distance=.42cm,every node/.style={font=\small},
  b/.style={draw,rounded corners=2pt,align=center,minimum height=1.45cm,text width=2.05cm,fill=blue!4},>={Latex}]
-\node[b](a){1. Nhận số thực ngày $T-1$};
-\node[b,right=of a](c){2. Chấm điểm, hiệu chỉnh, cảnh báo};
-\node[b,right=of c](d){3. Kết thúc chạy song song nếu đủ ngày};
-\node[b,right=of d](e){4. Xét huấn luyện lại, cổng chất lượng};
-\node[b,right=of e](f){5. Phát hành dự báo ngày $T$};
-\node[b,below=.75cm of f,fill=orange!10](g){6. Lưu trạng thái, xác nhận giao dịch};
-\node[b,left=of g,fill=orange!10](h){7. Đồng bộ MLflow};
-\draw[->](a)--(c);\draw[->](c)--(d);\draw[->](d)--(e);\draw[->](e)--(f);\draw[->](f)--(g);\draw[->](g)--(h);
+\node[b](a){1. Nhận số liệu, lưu phiên bản};
+\node[b,right=of a,fill=red!6](k){2. Kiểm tra. Có dấu hiệu sai thì dừng};
+\node[b,right=of k](c){3. Chấm dự báo cũ};
+\node[b,right=of c](d){4. Đếm ngày vượt, xét cảnh báo};
+\node[b,right=of d](e){5. Xét chạy song song, so, huấn luyện lại};
+\node[b,below=.75cm of e](f){6. Dự báo ngày $T$, chỉnh khoảng};
+\node[b,left=of f,fill=orange!10](g){7. Ghi tất cả một lần};
+\node[b,left=of g,fill=orange!10](h){8. Đồng bộ MLflow};
+\draw[->](a)--(k);\draw[->](k)--(c);\draw[->](c)--(d);\draw[->](d)--(e);\draw[->](e)--(f);\draw[->](f)--(g);\draw[->](g)--(h);
 \end{tikzpicture}
-\caption{Các bước của một đêm}\label{fig:dem}\nguon{tổng hợp từ mã nguồn \code{ops/daily.py}}
+\caption{Các bước của một đêm}\label{fig:dem}\nguon{tổng hợp từ mã nguồn \code{ops/daily.py} và \code{ops/policies.py}}
 \end{figure}
+Mỗi đêm phát hành dự báo cho đúng một ngày $T$, từ số liệu đến hết ngày $T-1$.
 \begin{enumerate}
-\item Hệ thống nhận số thực của ngày $T-1$.
-\item Dự báo của ngày $T-1$ được chấm điểm. Trạng thái hiệu chỉnh, chỉ số 28 ngày và cảnh báo được cập nhật. PSI được tính bảy ngày một lần.
-\item Nếu ứng viên đang chạy song song và đã đủ 14 ngày có số thực, hệ thống quyết định thay hoặc loại.
-\item Hệ thống xét có cần huấn luyện lại hay không. Nếu có, ứng viên phải qua cổng chất lượng.
-\item Champion phát hành dự báo cho ngày $T$. Challenger, nếu có, cũng dự báo nhưng không được phục vụ.
-\item Phân vị gốc, phân vị phục vụ, thời điểm phát hành, mã commit, mã băm cấu hình và mã lượt chạy được lưu.
+\item Hệ thống nhận số liệu của ngày $T-1$, cùng các ngày đến trễ hoặc vừa được sửa, rồi lưu tệp thành một phiên bản DVC.
+\item Số liệu được kiểm tra theo Mục~\ref{sec:kiemtra}. Nếu có dấu hiệu sai, đêm dừng ở đây. Không có gì được chấm hay huấn luyện từ số đó.
+\item Dự báo của ngày $T-1$ được chấm với số thật.
+\item Hệ thống đếm số ngày vượt cận trên trong 28 ngày gần nhất và mở hoặc đóng cảnh báo.
+\item Nếu một mô hình đang chạy song song đã đủ ngày, hệ thống quyết định thay hoặc giữ. Nếu cảnh báo đang mở, hệ thống so bảy mô hình. Nếu đến lịch, mô hình được huấn luyện lại.
+\item Mô hình đang dùng dự báo ngày $T$, và khoảng dự báo được chỉnh. Mô hình chạy song song cũng dự báo, nhưng người dùng không thấy. Nếu ba phân vị không hợp lệ thì không có dự báo nào được phát hành.
+\item Dự báo, điểm, cảnh báo, quyết định và nguồn gốc của chúng được ghi trong một lần.
+\item Kết quả được đồng bộ sang MLflow.
 \end{enumerate}
-Các bước từ 1 đến 6 nằm trong một giao dịch SQLite. Giao dịch của SQLite hoặc được ghi trọn vẹn hoặc không ghi gì, kể cả khi chương trình hay máy dừng giữa chừng \cite{sqlite}. Vì vậy một đêm lỗi không để lại dự báo mà thiếu điểm, hoặc quyết định mà thiếu dự báo. Đồng bộ MLflow chạy sau khi giao dịch hoàn tất. Nếu bước này lỗi, việc đồng bộ được ghi là còn nợ và thử lại ở đêm sau. Riêng dấu vết của dự báo được gửi sang MLflow ngay trước khi giao dịch hoàn tất. Một đêm đã ghi không được chạy lại, nên nếu gửi sau, đêm bị ngắt đúng lúc đó sẽ thiếu dấu vết. MLflow vẫn cần thiết trước đó: champion được tải từ kho phiên bản, và khi không tải được, đêm đó thất bại mà không ghi dự báo.
+Bước 7 là một giao dịch SQLite. Giao dịch hoặc được ghi trọn vẹn hoặc không ghi gì, kể cả khi chương trình hay máy dừng giữa chừng \cite{sqlite}. Nếu bước 8 lỗi, việc đồng bộ được ghi là còn nợ và thử lại ở đêm sau.
 
-Nếu hệ thống bỏ lỡ một số đêm, các đêm đó được chạy bù theo đúng thứ tự. Mỗi ngày chỉ có một dự báo của champion.
+Nếu hệ thống bỏ lỡ một số đêm, các đêm đó được chạy bù theo đúng thứ tự, không bỏ qua đêm nào. Mỗi lúc chỉ một lượt được chạy trên một kho. Ở cách vận hành A, chỉ có việc dự báo hằng đêm, không có các bước 2, 4 và 5.
 
-\section{Vòng đời mô hình}\label{sec:vongdoi}
+\section{Kiểm tra số liệu và sửa số sai}\label{sec:kiemtra}
+\subsection{Khi nào đêm dừng}
+\begin{table}[H]\caption{Các kiểm tra số liệu trước khi dự báo}\label{tab:kiemtra}\small
+\begin{tabularx}{\linewidth}{@{}p{3.3cm} Y p{5.2cm}@{}}\toprule
+Lỗi & Cách nhận ra & Người cần làm\\\midrule
+Thiếu ngày & Một ngày đến hết $T-1$ chưa có số và chưa ai ghi ``chưa biết'' & Nhập số, hoặc ghi ``chưa biết''\\
+Trùng ngày & Có dòng của một ngày sau ngày cần nhận & Xóa dòng thừa\\
+Số âm & Một trong hai số nhỏ hơn 0 & Sửa số\\
+Số 0 & Tổng của ngày mới nhất bằng 0 & Sửa, hoặc xác nhận số đúng\\
+Số cao khác thường & Tổng của ngày mới nhất cao hơn \so{nc/khac-thuong} lần mức nền & Sửa, hoặc xác nhận số đúng\\\bottomrule
+\end{tabularx}\end{table}
+Khi đêm dừng, dự báo mới chưa được phát hành. Sau khi số được sửa hoặc xác nhận, đêm đó được chạy lại. Mỗi lần xác nhận chỉ đúng cho số đang có. Nếu số đổi, hệ thống hỏi lại.
+
+Danh sách này không bắt được mọi lỗi. Một số bị gõ nhầm mà vẫn lớn hơn 0 và chưa đến \so{nc/khac-thuong} lần mức nền sẽ đi qua. Ví dụ, khi nhu cầu thật rất nhỏ, gõ thừa một số 0 vẫn cho ra một số trông bình thường.
+
+Ngày được ghi ``chưa biết'' được điền tạm bằng số của bảy ngày trước để tính các biến đầu vào. Số điền tạm không dùng để huấn luyện và không được chấm điểm. Thời tiết bị thiếu lấy theo ngày gần nhất có số.
+
+\subsection{Sửa số của một ngày đã qua}
+Số cũ không bị xóa. Mỗi lần nhập hoặc sửa ghi lại người nhập, thời điểm, số cũ, số mới, lý do và phiên bản dữ liệu. Dự báo đã phát hành không đổi. Sai số được tính lại theo số mới nhất, còn những gì từng đêm đã thấy lúc đó vẫn được giữ, nên quyết định cũ vẫn đọc lại được.
+
+Khi số được sửa muộn, các dự báo đã làm từ số sai vẫn nằm trong \so{nc/chinh} ngày dùng để chỉnh khoảng. Vì vậy dự báo sau khi sửa có thể còn khác với trường hợp không có lỗi trong một thời gian.
+
+\section{Thay mô hình}\label{sec:vongdoi}
 \begin{figure}[H]\centering
 \begin{tikzpicture}[node distance=.55cm,every node/.style={font=\small},
- b/.style={draw,rounded corners=2pt,align=center,minimum height=1.35cm,text width=2.75cm,fill=blue!4},>={Latex}]
-\node[b](a){Ứng viên\\theo lịch, cảnh báo\\hoặc đề xuất};
-\node[b,right=of a](g){Cổng chất lượng\\28 ngày\\dung sai 5\%};
-\node[b,right=of g](s){Chạy song song\\14 ngày};
-\node[b,right=of s,fill=green!8](p){Thay champion};
-\node[b,below=.8cm of g,fill=red!6](f){Dừng, giữ\\champion};
-\node[b,below=.8cm of s,fill=red!6](r){Loại ứng viên};
+ b/.style={draw,rounded corners=2pt,align=center,minimum height=1.5cm,text width=2.75cm,fill=blue!4},>={Latex}]
+\node[b](a){Cảnh báo\\\so{nc/canh-bao} ngày vượt\\trong 28 ngày};
+\node[b,right=of a](g){So bảy mô hình\\trên 28 ngày\\gần nhất};
+\node[b,right=of g](s){Chạy song song\\\so{nc/song-song} ngày có\\số thật};
+\node[b,right=of s,fill=green!8](p){Thay mô hình};
+\node[b,below=.8cm of g,fill=red!6](f){Không mô hình nào\\tốt hơn: giữ};
+\node[b,below=.8cm of s,fill=red!6](r){Không tốt hơn:\\giữ};
 \draw[->](a)--(g);\draw[->](g)--(s);\draw[->](s)--(p);\draw[->](g)--(f);\draw[->](s)--(r);
 \end{tikzpicture}
-\caption{Quy trình đưa ứng viên vào phục vụ}\label{fig:vongdoi}\nguon{tổng hợp từ mã nguồn}
+\caption{Từ cảnh báo đến thay mô hình, chỉ có ở cách vận hành C}\label{fig:vongdoi}\nguon{tổng hợp từ mã nguồn}
 \end{figure}
 
-\subsection{Khi nào xét ứng viên}
-Chính sách của Production là \code{adaptive\_6\_retry}. Một lần xét bắt đầu trong ba trường hợp:
+\subsection{Huấn luyện lại theo lịch (B và C)}
+Cứ \so{nc/nhip} ngày, tính từ ngày bắt đầu, mô hình được huấn luyện lại trên toàn bộ lịch sử. Loại mô hình, biến và thông số giữ nguyên. Bản mới được dùng ngay nếu dự báo của nó hợp lệ. Không có phép so chất lượng hay thời gian chạy song song nào trước đó: hệ thống chỉ kiểm tra dự báo có đủ ba phân vị, hữu hạn và tăng dần. Bản mới vì vậy có thể kém bản cũ. Mục~\ref{sec:cu-moi} so hai bản sau mỗi lần huấn luyện lại; phép so này được tính sau và không chặn bản mới. Nếu dữ liệu học có số sai chưa bị phát hiện thì bản mới học luôn số sai đó.
+
+\subsection{Cảnh báo và so bảy mô hình (chỉ C)}
+Cảnh báo mở khi có ít nhất \so{nc/canh-bao} ngày vượt cận trên trong 28 ngày gần nhất. Với khoảng 80\%, trung bình 28 ngày có 2.8 ngày vượt nếu đúng 10\% số ngày vượt cận trên. Cách chỉnh khoảng chỉ nhắm tới tổng 80\% số ngày nằm trong khoảng, không bảo đảm 10\% mỗi phía. Cửa sổ 28 ngày gồm bốn tuần trọn, nên mỗi thứ trong tuần xuất hiện bốn lần.
+
+Khi cảnh báo mở, hệ thống chấm cả bảy mô hình trên 28 ngày gần nhất, mỗi mô hình chỉ dùng dữ liệu có trước từng ngày. Một mô hình khác chỉ được đề xuất khi nó có pinball thấp nhất và thấp hơn mô hình đang dùng. Hai lần so cách nhau ít nhất 28 ngày.
+
+\subsection{Chạy song song và thay (chỉ C)}
+Mô hình được đề xuất dự báo cùng các ngày với mô hình đang dùng trong \so{nc/song-song} ngày có số thật. Người dùng không thấy dự báo của nó. Hết thời gian này, mô hình mới được thay vào khi pinball trước khi chỉnh khoảng thấp hơn. Việc thay diễn ra tự động, không cần người duyệt. Bằng nhau thì giữ mô hình cũ. Mọi lần so, đề xuất, thay và từ chối đều được ghi lại.
+
+\subsection{Can thiệp của người bảo trì}\label{sec:canthiep}
+Người bảo trì có thể tạm dừng việc tự thay mô hình, hoặc quay về mô hình trước. Dự báo hằng đêm vẫn chạy. Lệnh quay về hiện chỉ chạy đúng với phiên bản cũ của hệ thống; với B và C nó báo lỗi và phải được sửa trước khi đưa vào sử dụng. Cả hai thao tác yêu cầu ghi người thực hiện và lý do. Các thao tác này không được dùng trong các lần chạy thử ở Chương~\ref{ch:2018}.
+
+\section{Giám sát}\label{sec:giamsat}
+Thiết kế hiện tại chỉ có một cảnh báo về chất lượng dự báo: ngày vượt cận trên. Bảy cảnh báo chỉ để báo cho người của phiên bản cũ, trong đó có hai mức PSI, đã được bỏ (Mục~\ref{sec:canhbaobo}). Hệ thống vẫn ghi pinball, sai số và độ phủ của mỗi đêm để người giám sát xem.
+
+Bên cạnh đó, Prometheus có bốn quy tắc kỹ thuật: API ngừng, kho không đọc được, thiếu lượt chạy đêm, và điểm dự báo quá cao. Quy tắc thứ tư còn lại từ phiên bản cũ. Prometheus chỉ xác định cảnh báo; việc gửi thông báo cần thêm Alertmanager \cite{prometheus}. Hệ thống chưa cài thành phần này, nên cảnh báo chỉ hiện trên màn hình, không gửi thư hay tin nhắn.
+
+\section{Truy vết và làm lại một dự báo}\label{sec:congthuc}
+Mỗi đêm lưu một \emph{công thức}: danh sách đủ để làm lại đúng dự báo của đêm đó. Công thức gồm:
 \begin{itemize}
-\item \textbf{Theo lịch:} đã đủ 90 ngày kể từ lần xét trước.
-\item \textbf{Theo cảnh báo:} thực tế vượt cận trên phục vụ ít nhất 6 ngày trong 28 ngày gần nhất, cảnh báo vừa mở, và đã đủ 14 ngày kể từ lần xét trước.
-\item \textbf{Thử lại:} cảnh báo trên vẫn mở, đã đủ 14 ngày kể từ lần xét trước, không có ứng viên đang chạy song song, và tự động hóa không bị tạm dừng.
+\item phiên bản DVC và mã băm của tệp số liệu mà đêm đó đã đọc;
+\item cách tính biến, mã commit và mã băm của cấu hình;
+\item phiên bản mô hình và bản ghi huấn luyện trên MLflow;
+\item lượng chỉnh khoảng $q$, phân vị gốc và phân vị đã phát hành.
 \end{itemize}
-Phần thử lại được thêm ngày 22/12/2026. Trước đó, một cảnh báo bị chặn đúng đêm đầu tiên, ví dụ do đang chạy song song, sẽ không bao giờ được xét lại. Trong lượt phát lại 2018 cũ bằng gradient boosting, phần thử lại không lần nào được kích hoạt, nên năm 2018 không cho biết nó có lợi hay có hại. Khi phát lại chính sách trên năm 2018 với Ridge, kết quả cũng vậy: phần thử lại không được kích hoạt lần nào, và dự báo trùng hoàn toàn với chính sách không có phần này. \coso{2018}{Trong diễn tập 2018, phần thử lại được kích hoạt \so{2018/retries} lần.}{\cho{số lần thử lại trong diễn tập 2018}.} \coso{2019}{Trong lần chạy 2019, phần này được kích hoạt \so{2019/retries} lần, vào ngày 20/12.}{\cho{số lần thử lại trong lần chạy 2019}.}
+Từ mã của một lượt chạy, công cụ \code{tools/restore\_night.py} lấy lại đúng tệp số liệu, tính lại biến, tải lại đúng phiên bản mô hình, rồi so dự báo mới với dự báo đã phát hành. Công cụ báo giống, khác, hoặc không khôi phục được kèm lý do.
 
-Mọi lần xét, kể cả lần không qua cổng, đều đặt lại mốc 90 ngày. Khoảng cách tối thiểu 14 ngày được đặt theo quy ước, chưa có căn cứ.
-
-\subsection{Cổng chất lượng}
-Ứng viên dùng cùng loại mô hình và cùng biến với champion, nhưng học thêm dữ liệu mới. Cổng chất lượng so pinball gốc của ứng viên và champion trên 28 ngày gần nhất. Ngày nào champion đã dùng để huấn luyện thì không được tính, nên cửa sổ có thể ngắn hơn. Ứng viên qua cổng khi
-\begin{equation}
-\bar L_{\text{ứng viên}}\le 1.05\,\bar L_{\text{champion}} .
-\end{equation}
-Phép so này chưa cân bằng. Trong 28 ngày đó, ứng viên được huấn luyện lại mỗi 7 ngày, còn champion giữ nguyên. Điều này có thể làm ứng viên trông tốt hơn. Nhóm quyết định giữ cách làm này và nêu nó là hạn chế.
-
-\subsection{Chạy song song và thay mô hình}
-Ứng viên qua cổng được huấn luyện trên toàn bộ dữ liệu trước ngày $T$ và đăng ký vào MLflow. Sau đó nó dự báo cùng các ngày với champion. Khi đủ 14 ngày có số thực, hệ thống so pinball gốc trung bình. Ứng viên bằng hoặc tốt hơn thì thay champion, kém hơn thì bị loại.
-
-\subsection{Can thiệp của người bảo trì}
-\begin{itemize}
-\item \textbf{Tạm dừng} việc tự huấn luyện và thay mô hình. Dự báo và giám sát hằng đêm vẫn chạy.
-\item \textbf{Quay về} champion trước đó. Thay đổi có hiệu lực từ dự báo kế tiếp, và tự động hóa bị tạm dừng.
-\item \textbf{Đề xuất} một ứng viên khác loại mô hình hoặc khác biến. Ứng viên phải được duyệt trong danh mục và vẫn phải qua cổng chất lượng rồi chạy song song.
-\end{itemize}
-Quay về và tạm dừng yêu cầu ghi người thực hiện và lý do. Trong lần chạy 2019, giao thức không cho phép dùng các thao tác này.
-
-\section{Giám sát và cảnh báo}\label{sec:giamsat}
-\begin{table}[H]\caption{Các quy tắc giám sát}\label{tab:rule}\small
-\begin{tabularx}{\linewidth}{@{}p{3.1cm} Y p{3.2cm}@{}}\toprule
-Quy tắc & Điều kiện & Hành động\\\midrule
-Vượt cận trên & Ít nhất 6 trong 28 ngày cao hơn cận trên phục vụ & Cảnh báo và xét huấn luyện lại\\
-Dưới cận dưới & Ít nhất 6 trong 28 ngày thấp hơn cận dưới phục vụ & Chỉ cảnh báo\\
-Sai số cao & Pinball 28 ngày cao hơn 1.5 lần mức tham chiếu; nghiêm trọng khi vượt mức cao nhất của năm kiểm định & Chỉ cảnh báo\\
-Độ phủ thấp & Độ phủ gốc thấp hơn tham chiếu 0.15; nghiêm trọng khi thấp hơn mức thấp nhất của năm kiểm định & Chỉ cảnh báo\\
-Trôi dạt nhu cầu & PSI trên 0.10; nghiêm trọng khi trên 0.25 & Chỉ cảnh báo\\\bottomrule
-\end{tabularx}\end{table}
-Cửa sổ 28 ngày gồm bốn tuần trọn, nên mỗi thứ trong tuần xuất hiện đúng bốn lần. PSI so 56 ngày gần nhất với 365 ngày trước ngày huấn luyện champion, chia thành năm khoảng theo phân vị của giai đoạn tham chiếu. Với 56 ngày, mỗi khoảng trung bình có khoảng 11 ngày.
-
-Mỗi sự cố chỉ báo một lần khi bắt đầu, và báo thêm khi nặng lên. Cách này tránh lặp lại cùng một cảnh báo mỗi đêm. Các quy tắc 28 ngày chỉ hoạt động khi đã có đủ 28 ngày được chấm, nên trong bốn tuần đầu hệ thống chưa cảnh báo được bằng các quy tắc này.
-
-Mức 6 ngày thay cho 4 ngày dựa trên một phép tính giả định các ngày độc lập và mỗi ngày có xác suất 10\% vượt cận trên. Khi mô hình hoạt động đúng thiết kế, mức 4 ngày cho khoảng 6.4 báo động giả mỗi năm, mức 6 ngày cho khoảng 2.1. Giả định độc lập không đúng hoàn toàn với chuỗi thời gian, nên hai con số chỉ dùng để so sánh hai mức. Khi phát lại năm 2018 với Ridge và chính sách \code{adaptive\_6\_retry}, cảnh báo ở mức 6 ngày mở bốn đợt, tổng cộng 29 ngày. Lượt diễn tập đếm 28 ngày, vì lịch sử hằng đêm dừng trước khi chấm ngày 31/12.
-
-Bên cạnh đó, Prometheus có bốn quy tắc kỹ thuật: API ngừng, kho không đọc được, thiếu lượt chạy đêm, và điểm dự báo quá cao. Prometheus chỉ xác định cảnh báo; việc gửi thông báo cần thêm Alertmanager \cite{prometheus}. Hệ thống chưa cài thành phần này, nên cảnh báo chỉ hiển thị trên màn hình, không gửi thư hay tin nhắn.
+Làm lại được một dự báo không có nghĩa là dự báo đó đủ tốt. Nó chỉ cho phép trả lời câu hỏi: con số này đến từ đâu.
 
 \section{Bảo vệ dữ liệu bệnh viện}
 Dữ liệu bệnh viện, mô hình và kết quả sinh từ dữ liệu này không được đưa vào Git hay image. Mã nguồn từ chối ghi kết quả của dữ liệu bệnh viện ra ngoài thư mục riêng, và từ chối gửi chúng tới một máy chủ MLflow ở xa. Hệ thống tích hợp liên tục quét thông tin bí mật và tệp bị cấm. Git chỉ giữ tệp con trỏ DVC: một tệp nhỏ ghi mã băm và đường dẫn, còn dữ liệu nằm ở kho riêng \cite{dvc}.
 
-Các dịch vụ trong bản trình diễn không có đăng nhập và chỉ mở trên địa chỉ nội bộ \code{127.0.0.1}. Đây là giới hạn của bản trình diễn. Triển khai tại bệnh viện cần xác thực và phân quyền.
+Trang nhập số liệu yêu cầu đăng nhập và mặc định tắt. Các dịch vụ khác trong bản trình diễn không có đăng nhập. Tất cả chỉ mở trên địa chỉ nội bộ \code{127.0.0.1}. Đây là giới hạn của bản trình diễn. Triển khai tại bệnh viện cần xác thực và phân quyền cho mọi màn hình.
 
 % ---------- 4 ----------
 \chapter{Hiện thực hệ thống}\label{ch:hienthuc}
-Các ảnh chụp trong chương này lấy ngày 23/12/2026 từ lần chạy Production năm 2019, sau khi đêm cuối cùng chạy xong. Trạng thái trong ảnh là của ngày dự báo 31/12/2019.
+\section{Phần nào đã chạy ở đâu}\label{sec:trangthai}
+Thiết kế ở Chương~\ref{ch:thietke} đã được viết thành mã và có kiểm thử, trừ lệnh quay về mô hình trước cho B và C. Bản trình diễn vẫn chạy thiết kế cũ (Mục~\ref{sec:demo-cu}). Bảng~\ref{tab:trangthai} nêu trạng thái ngày 25/12/2026.
+\begin{table}[H]\caption{Trạng thái của từng phần}\label{tab:trangthai}\small
+\begin{tabularx}{\linewidth}{@{}p{4.6cm} Y@{}}\toprule
+Phần & Đã chạy ở đâu\\\midrule
+Vòng lặp hằng đêm, kiểm tra số liệu, ba cách vận hành A, B, C & Chạy trọn năm 2018 bằng công cụ nghiên cứu, gọi đúng mã của vòng lặp thật từng đêm một. Mỗi cách có kho, MLflow và dữ liệu riêng. Chưa chạy qua Prefect và Docker\\[3pt]
+Bản trình diễn bằng Docker (trang dự báo, API, Grafana, MLflow, Prefect) & Vẫn dùng cấu hình của phiên bản cũ: mô hình Ridge, chính sách Adaptive 6, cổng chất lượng, chạy song song 14 ngày\\[3pt]
+Trang nhập số liệu & Có trong bản trình diễn, mặc định tắt\\[3pt]
+Chương trình kiểm chứng độc lập, gói niêm phong & Viết cho phiên bản cũ (Mục~\ref{sec:bangchung})\\\bottomrule
+\end{tabularx}\end{table}
+Vì vậy các ảnh chụp cũ không còn minh họa đúng thiết kế hiện tại. Những chỗ cần ảnh mới được đánh dấu trong bài.
 
-\section{Dữ liệu và đặc trưng}
-Một hàm duy nhất tạo đặc trưng cho cả huấn luyện, đánh giá và dự báo hằng đêm. Cách này tránh việc mô hình học trên một định nghĩa biến và dự báo trên một định nghĩa khác. Đặc trưng của ngày $T$ chỉ dùng nhu cầu đến ngày $T-1$ và lịch đã biết trước.
+\section{Dữ liệu và biến đầu vào}
+Một hàm duy nhất tạo biến cho cả huấn luyện, đánh giá và dự báo hằng đêm. Cách này tránh việc mô hình học trên một định nghĩa và dự báo trên một định nghĩa khác. Biến của ngày $T$ chỉ dùng nhu cầu và thời tiết đến ngày $T-1$, cùng lịch đã biết trước.
 
-Mô hình khởi đầu dùng hai biến:
+Mô hình khởi đầu dùng \so{nc/bien/quantile_regression/cot} biến, thuộc sáu nhóm:
 \begin{itemize}
-\item \code{roll\_sum\_7}: tổng nhu cầu của bảy ngày trước đó.
-\item \code{holiday\_x\_weekday}: bằng 1 khi ngày dự báo thuộc kỳ nghỉ lễ và rơi vào thứ Hai đến thứ Sáu.
+\item hai biến bắt buộc cho mọi mô hình: nhu cầu của ngày hôm trước và trung bình 7 ngày, đều trừ đi mức nền;
+\item nhu cầu của 2 và 3 ngày trước, trừ đi mức nền;
+\item bảy cột cho bảy ngày trong tuần;
+\item ngày dự báo có phải ngày lễ không, và có phải ngày lễ rơi vào thứ Hai đến thứ Sáu không;
+\item ngày dự báo có nằm trong tuần trước hoặc tuần sau kỳ lễ không;
+\item thời tiết của ngày hôm trước: nhiệt độ cao nhất, thấp nhất và có mưa không.
 \end{itemize}
-Ngày thiếu được điền bằng số của cùng thứ trong tuần trước; nếu không có thì dùng ngày liền trước. Giá trị điền chỉ dùng để tính đặc trưng, không dùng làm nhãn huấn luyện và không được chấm điểm. Độ nhạy của quy tắc này được đo trên năm 2018 bằng cách lần lượt bỏ ngày đầu của từng tháng rồi chấm 28 ngày sau đó. So với chuỗi đầy đủ, pinball trung bình tăng 0.16\% với quy tắc đang dùng, 0.07\% với trung vị của bốn tuần và 0.50\% với ngày liền trước. Chênh lệch dưới mức 1\% đặt trước, nên quy tắc được giữ.
 
-\section{Trang web cho người dùng bệnh viện}
-Trang web viết bằng Streamlit, một thư viện dựng ứng dụng tương tác từ tệp Python \cite{streamlit}. Trang chỉ có nội dung dự báo:
+\section{Trang dự báo cho người dùng bệnh viện}
+Trang dự báo viết bằng Streamlit, một thư viện dựng ứng dụng tương tác từ tệp Python \cite{streamlit}. Trang chỉ đọc, và chỉ có nội dung dự báo:
 \begin{itemize}
-\item Trung vị và khoảng phục vụ 80\% cho ngày kế tiếp, đặt cạnh trung bình 7 ngày và trung bình của cùng thứ trong tuần.
-\item Dải trạng thái cho biết gần đây khoảng dự báo có đáng tin hay không. Dải này cần ít nhất 7 ngày đã có số thực.
-\item Ô nhập tồn kho để xem chênh lệch với trung vị và hai cận. Đây là phép trừ, không phải khuyến nghị đặt hàng.
-\item Sổ đối chiếu 14 ngày, tải được dưới dạng CSV.
+\item Ngày được dự báo, trung vị, khoảng 80\%, và mức chênh của trung vị so với trung bình 7 ngày.
+\item Bốn ô số liệu: trung vị; khoảng dự báo và số ngày nằm trong khoảng trên 28 ngày gần nhất; sai số trung bình 28 ngày; số ngày cao hơn khoảng và lần vượt lớn nhất.
+\item Trung bình của bốn ngày gần nhất có cùng thứ trong tuần.
+\item Ô nhập tồn kho để xem phần chênh với trung vị và hai cận. Đây là phép trừ, không phải khuyến nghị đặt hàng.
+\item Biểu đồ số thật và khoảng dự báo theo 30, 60, 90 ngày hoặc toàn bộ.
+\item Sổ đối chiếu 28 ngày gần nhất, tải được dưới dạng CSV.
 \end{itemize}
-Trang ghi rõ đây là dự báo nhu cầu, không phải số lượng cần đặt hàng.
-\hinh{web-du-bao}{Trang dự báo sau đêm cuối của lần chạy 2019. Dải đỏ báo độ tin cậy thấp: 19 trên 28 ngày gần nhất nằm trong khoảng}{ảnh chụp trang web, 23/12/2026}
-\hinh{web-ton-kho}{Đối chiếu với tồn kho giả định 80 đơn vị}{ảnh chụp trang web, 23/12/2026. Số 80 do người viết nhập}
-\hinh{web-so-doi-chieu}{Sổ đối chiếu 14 ngày}{ảnh chụp trang web, 23/12/2026}
+Trang ghi rõ đây là dự báo nhu cầu, không phải số lượng cần đặt hàng. Khi dữ liệu cũ hơn mức bình thường, trang hiện lời nhắc. Dải màu báo dự báo đáng tin hay không của phiên bản trước đã được bỏ.
+
+\cho{ảnh trang dự báo: thẻ dự báo và bốn ô số liệu, sau khi bản trình diễn chạy cấu hình mới.}
+
+\cho{ảnh phần đối chiếu tồn kho trên trang dự báo.}
+
+\cho{ảnh sổ đối chiếu 28 ngày trên trang dự báo.}
+
+\section{Trang nhập số liệu}\label{sec:nhaplieu}
+Trang nhập số liệu là một ứng dụng FastAPI riêng, chạy ở cổng khác với trang dự báo. Trang mặc định tắt. Người bảo trì bật trang bằng một lệnh và đặt mật khẩu cho một người dùng. Trang hiện:
+\begin{itemize}
+\item ngày hiện tại của hệ thống, dự báo kế tiếp và hạn để số vừa nhập kịp dùng;
+\item các ngày còn thiếu trong 60 ngày gần nhất;
+\item các số khác thường đang làm đêm dừng, kèm nút ``Số này đúng'';
+\item ô nhập một ngày, gồm số cấp cứu và số thường, hoặc chọn ``Chưa biết'';
+\item phần nhập nhiều ngày bằng cách dán hoặc tải lên một bảng CSV;
+\item nhật ký: ai nhập, lúc nào, số cũ, số mới, lý do, dự báo đầu tiên dùng số này và phiên bản dữ liệu.
+\end{itemize}
+
+Trang từ chối ngày trong tương lai, ngày trước khi dữ liệu bắt đầu, số âm, số lẻ, ngày trùng, và số giống hệt số đang có. Số 0 và số cao hơn \so{nc/khac-thuong} lần mức nền được hỏi lại trước khi lưu. Khi nhập nhiều ngày, một dòng sai làm cả bảng không được lưu, và trang nêu số dòng cùng lý do. Sửa một ngày đã có phải chọn lý do từ một danh sách cố định. Trang không có ô ghi chú tự do, để tránh việc ghi thông tin người bệnh.
+
+Dự báo đã phát hành không đổi khi số được sửa. Trong bản trình diễn, nếu số bị sửa đã được dùng cho một dự báo trước đó, đêm kế tiếp dừng cho đến khi kỹ sư chấp nhận thay đổi. Dòng lệnh dành cho kỹ sư dùng cùng một đoạn mã với trang.
+
+\cho{ảnh trang nhập số liệu: nhập một ngày và danh sách ngày còn thiếu.}
+
+\cho{ảnh trang nhập số liệu: nhập nhiều ngày bằng bảng, có một dòng bị từ chối.}
+
+\cho{ảnh trang nhập số liệu: hỏi xác nhận một số khác thường.}
 
 \section{API chỉ đọc}
-API viết bằng FastAPI, có tài liệu OpenAPI sinh tự động từ mã \cite{fastapi}. Mười đường dẫn công khai trả về danh sách môi trường, tình trạng, dự báo mới nhất, lịch sử dự báo, giám sát, cảnh báo, sự kiện mô hình, trạng thái, gói xuất toàn bộ lịch sử và ảnh chụp dữ liệu cho trang web. API mở kho ở chế độ chỉ đọc. Các thao tác trình diễn trên Dev nằm ở nhóm đường dẫn riêng và cần khóa của người trình bày.
-\hinh[0.8]{api}{Tài liệu API}{ảnh chụp trang \code{/docs}, 23/12/2026}
+API viết bằng FastAPI, có tài liệu OpenAPI sinh tự động từ mã \cite{fastapi}. Mười đường dẫn công khai trả về danh sách môi trường, tình trạng, dự báo mới nhất, lịch sử dự báo, giám sát, cảnh báo, sự kiện mô hình, trạng thái, gói xuất toàn bộ lịch sử và ảnh chụp dữ liệu cho trang dự báo. API mở kho ở chế độ chỉ đọc. Các thao tác trình diễn trên Dev nằm ở nhóm đường dẫn riêng và cần khóa của người trình bày.
+\hinh[0.8]{api}{Tài liệu API}{ảnh chụp trang \code{/docs}, 23/12/2026. Danh sách đường dẫn không đổi từ đó}
 
 \section{Grafana cho người giám sát}
-Bảng điều khiển và nguồn dữ liệu của Grafana được nạp từ tệp khi khởi động \cite{grafana}, nên chúng có phiên bản trong Git. Người dùng không sửa được bảng trên giao diện. Có ba bảng: \emph{Operations · Prod}, \emph{Operations · Dev} và \emph{Service}. Sau khi lần chạy 2019 kết thúc, từng ô trên ba bảng được kiểm tra xem có dữ liệu hay không, và các biểu đồ chất lượng của bảng Production được đối chiếu với gói bằng chứng 2019. Lần kiểm tra này tìm thấy một lỗi: bảng Dev mở mặc định ở năm 2019 trong khi kho Dev chứa năm 2018, nên bốn biểu đồ trống. Lỗi đã được sửa sau commit phát hành \code{46280f9}. Bảng Production, hai image và gói 2019 không đổi (\code{docs/kiem-tra-man-hinh.md}).
+Bảng điều khiển và nguồn dữ liệu của Grafana được nạp từ tệp khi khởi động \cite{grafana}, nên chúng có phiên bản trong Git. Người dùng không sửa được bảng trên giao diện. Có ba bảng: \emph{Operations · Prod}, \emph{Operations · Dev} và \emph{Service}.
 
-Bảng Operations đọc trực tiếp kho SQLite và gồm: tình trạng đêm chạy, champion, tiến độ chạy song song, lần xét kế tiếp, cảnh báo đang mở, pinball, độ phủ, số ngày vượt cận, PSI, thời gian chạy từng đêm, danh sách quyết định và danh sách lượt chạy. Mỗi quyết định liên kết sang bản ghi MLflow, mỗi lượt chạy liên kết sang nhật ký Prefect. Mỗi lượt chạy còn ghi commit, mã băm cấu hình và mã băm dữ liệu đã tạo ra dự báo.
-\hinh{grafana-hien-tai}{Trạng thái và cảnh báo đang mở trên Grafana}{ảnh chụp Grafana, 23/12/2026}
-\hinh{grafana-chi-so}{Bốn chỉ số giám sát của năm 2019 trên Grafana. Vùng xám là lúc cảnh báo mở, vạch đứng là lúc có quyết định mô hình}{ảnh chụp Grafana, 23/12/2026}
-\hinh{grafana-service}{Bảng Service}{ảnh chụp Grafana, 23/12/2026}
+Bảng Operations đọc trực tiếp kho SQLite. Nó gồm tình trạng đêm chạy, mô hình đang dùng, mô hình đang chạy song song, cảnh báo đang mở, pinball, độ phủ, số ngày vượt, thời gian chạy từng đêm, danh sách quyết định và danh sách lượt chạy. Mỗi quyết định liên kết sang bản ghi MLflow. Mỗi lượt chạy ghi commit, mã băm cấu hình và mã băm dữ liệu.
+
+Các bảng này được viết cho phiên bản cũ. Chúng vẫn còn ô PSI, các mức cảnh báo cũ và ghi chú về cổng chất lượng. Phần này chưa được cập nhật theo thiết kế ở Chương~\ref{ch:thietke}.
+
+\cho{ảnh bảng Operations: trạng thái và cảnh báo, sau khi cập nhật theo thiết kế mới.}
+
+\cho{ảnh bảng Operations: các biểu đồ chất lượng, sau khi bỏ ô PSI.}
+
+\cho{ảnh bảng Service.}
 
 \section{MLflow cho kỹ sư học máy}
-Có hai bản MLflow với kho, volume và mạng riêng:
+Có hai bản MLflow với kho, vùng lưu trữ và mạng riêng:
 \begin{itemize}
-\item \textbf{Bàn làm việc} chứa thí nghiệm, nghiên cứu 2018 và các lượt phát lại Dev.
-\item \textbf{Production} chỉ chứa những gì vòng lặp Production ghi: bản ghi huấn luyện, đánh giá hằng ngày, quyết định ở cổng và ở bước chạy song song, dấu vết dự báo và kho phiên bản.
+\item \textbf{Bàn làm việc} chứa thí nghiệm, các phép so ở Chương~\ref{ch:2018} và các lượt chạy Dev.
+\item \textbf{Production} chỉ chứa những gì vòng lặp Production ghi: bản ghi huấn luyện, đánh giá hằng ngày, quyết định và kho phiên bản mô hình.
 \end{itemize}
-Kỹ sư chuyển mã và cấu hình bằng commit và image. Bản ghi hay mô hình không được chép từ bàn làm việc sang Production.
+Bản ghi hay mô hình không được chép từ bàn làm việc sang Production.
 
-Mỗi bản ghi huấn luyện lưu khoảng dữ liệu, siêu tham số, danh sách biến, phiên bản thư viện, commit, mã băm dữ liệu và mã băm cấu hình. Mỗi dự báo Production có một dấu vết và được giữ lại toàn bộ. Dev lấy mẫu 5\% và xóa sau 30 ngày.
-\hinh[0.62]{mlflow-v2}{Bản ghi huấn luyện của phiên bản v2 trên MLflow Production}{ảnh chụp MLflow, 23/12/2026}
+Mỗi bản ghi huấn luyện lưu khoảng dữ liệu, thông số, danh sách biến, phiên bản thư viện, commit, mã băm dữ liệu và mã băm cấu hình. Mỗi đêm có một bản ghi mang mã DVC của tệp số liệu, để có thể làm lại đêm đó. Ở cách vận hành C, mỗi lần so bảy mô hình được ghi lại cùng kết quả, kể cả khi không mô hình nào được đề xuất.
+
+\cho{ảnh bản ghi huấn luyện của hồi quy phân vị tuyến tính trên MLflow, có danh sách biến và mã băm dữ liệu.}
 
 \section{Prefect cho người bảo trì}
 \begin{table}[H]\caption{Các công việc được đăng ký trên Prefect}\label{tab:prefect}\small
 \begin{tabularx}{\linewidth}{@{}p{3.6cm} Y@{}}\toprule
 Tên & Chức năng\\\midrule
 \code{nightly-replay} hoặc \code{nightly-live} & Chạy một đêm. Bản phát lại đi một ngày dữ liệu sau mỗi khoảng thời gian cố định. Bản live chạy theo giờ hằng ngày, mặc định 20:00, và chạy bù các đêm bị lỡ\\
-\code{challenger} & Đưa một ứng viên đã duyệt vào quy trình ở Mục~\ref{sec:vongdoi}\\
+\code{challenger} & Đưa một mô hình khác đã duyệt vào quy trình thay của phiên bản cũ\\
 \code{pause}, \code{resume} & Dừng và cho phép lại việc tự huấn luyện, thay mô hình\\
-\code{rollback} & Quay về champion trước\\
+\code{rollback} & Quay về mô hình trước (chưa dùng được với B và C)\\
 \code{verify} & Chạy chương trình kiểm chứng độc lập và công bố báo cáo\\
 \code{trace-retention} & Xóa dấu vết đã quá hạn ở những cấu hình có đặt hạn\\\bottomrule
 \end{tabularx}\end{table}
-Một lượt \code{nightly} lỗi được thử lại tối đa hai lần, cách nhau 10 giây. Mọi lần thử, kể cả lần lỗi hoặc bị ngắt, đều được ghi vào kho với giờ thật và thời gian của từng bước. Phiên bản mô hình sinh ra trong một đêm lỗi được đánh dấu là bỏ đi, không bị nhầm với phiên bản đã phục vụ.
-\hinh[0.85]{prefect-deployments}{Các công việc trên Prefect}{ảnh chụp Prefect, 23/12/2026}
+Một lượt \code{nightly} lỗi được thử lại tối đa hai lần, cách nhau 10 giây. Mọi lần thử, kể cả lần lỗi hoặc bị ngắt, đều được ghi vào kho với giờ thật và thời gian của từng bước. Phiên bản mô hình sinh ra trong một đêm lỗi được đánh dấu là bỏ đi.
+\hinh[0.85]{prefect-deployments}{Các công việc trên Prefect}{ảnh chụp Prefect, 23/12/2026. Danh sách công việc không đổi từ đó}
 
-\section{Bằng chứng, kiểm chứng và tái lập}\label{sec:bangchung}
-Ba khái niệm này trả lời ba nhu cầu khác nhau. Bằng chứng cho biết chuyện gì đã được ghi. Kiểm chứng cho biết lịch sử có nhất quán với dữ liệu gốc và quy tắc hay không. Tái lập cho biết mô hình có huấn luyện lại được hay không.
+\section{Bằng chứng, làm lại và kiểm chứng}\label{sec:bangchung}
+\subsection{Bằng chứng của mỗi đêm}
+Mỗi đêm lưu số liệu đã đọc, giá trị đã điền tạm, biến đầu vào, phân vị gốc và phân vị phục vụ, lượng chỉnh khoảng, điểm số, cảnh báo, quyết định và nguồn gốc của từng dòng. Giờ ghi trong kho là giờ thật khi máy chạy. Ngày dự báo là ngày của dữ liệu. Hai loại thời gian này không được trộn.
 
-\subsection{Bằng chứng}
-Mỗi đêm lưu đầu vào, giá trị đã điền, đặc trưng, phân vị gốc và phân vị phục vụ, trạng thái hiệu chỉnh, điểm số, cảnh báo, quyết định và nguồn gốc của từng dòng. Gói xuất là một tệp nén gồm mỗi bảng một tệp CSV, trạng thái cuối và bản kê có mã băm của từng tệp.
+\subsection{Hai cách tính độc lập một phần}
+Mỗi lần chạy ba cách vận hành được tính theo hai đường. Đường thứ nhất là vòng lặp thật, chạy từng đêm và chỉ thấy số liệu đến hôm trước. Đường thứ hai là một bản phát lại, tính cùng quy tắc từ các dự báo có sẵn. Nghiên cứu chỉ được coi là xong khi hai đường khớp ở mọi ngày: cùng mô hình, cùng ngày cảnh báo, và dự báo lệch không quá $10^{-8}$. Hai đường dùng chung cách tạo biến, cách tính pinball và cách chỉnh khoảng, nên một lỗi ở các phần này có thể không bị phát hiện.
 
-Giờ ghi trong kho là giờ thật khi máy chạy. Ngày dự báo là ngày của dữ liệu. Hai loại thời gian này không được trộn, và hệ thống không lùi giờ để giống một năm vận hành thật.
-
-\subsection{Kiểm chứng độc lập}
-Chương trình \code{tools/verify\_production.py} không dùng mã của hệ thống. Các quy tắc được viết lại từ định nghĩa, để một lỗi thiết kế lộ ra dưới dạng sai lệch thay vì bị lặp lại. Chương trình có 19 phép kiểm tra, thuộc các nhóm sau:
-\begin{itemize}
-\item bản kê, mã băm và số dòng; số thực khớp với dữ liệu gốc;
-\item mỗi ngày có đúng một dự báo của champion, phát hành trước ngày đích, bởi phiên bản được huấn luyện trước đó;
-\item điểm số, khoảng phục vụ, cảnh báo và lịch sử sự cố được tính lại;
-\item khoảng cách giữa các lần xét, kết luận ở cổng chất lượng và ở bước chạy song song đúng quy tắc;
-\item can thiệp thủ công, số thứ tự phiên bản và trạng thái cuối nhất quán;
-\item mọi dự báo và điểm ở cổng chất lượng được dựng lại bằng cách huấn luyện từ dữ liệu gốc;
-\item mỗi quyết định có bản ghi MLflow từ một commit sạch; mỗi ngày có đúng một lượt chạy thành công.
-\end{itemize}
-Kết luận có ba mức. \code{COMPLETE}: mọi phép kiểm tra chạy và đạt trên đủ số đêm. \code{INCOMPLETE}: không có lỗi, nhưng có phép bị bỏ qua hoặc lịch sử chưa đủ. \code{FAILED}: có ít nhất một sai lệch.
-
-Hai công cụ kiểm chứng và tái lập ban đầu chỉ huấn luyện lại được gradient boosting. Chúng được mở rộng cho Ridge trước khi chạy lại các nghiên cứu, vì nếu không, phép huấn luyện lại bị bỏ qua và kết luận không thể là \code{COMPLETE}.
-
-\subsection{Tái lập}
-Chương trình \code{tools/reproduce\_run.py} đọc một bản ghi MLflow, huấn luyện lại từ dữ liệu và cấu hình đã ghi rồi so với kết quả đã lưu, với biên sai số $10^{-8}$. Ngày 21/12/2026, các nghiên cứu 2018 theo cấu hình cũ đã được chạy lại trên một kho MLflow tách riêng và khớp trong biên này. Ngày 23/12/2026, gói diễn tập 2018 với Ridge được tái lập trong một thư mục trống, chỉ dùng những gì có trong gói. Chương trình kiểm chứng đạt 19 trên 19 phép, và ba tệp so sánh chính sách tính lại trùng từng byte với tệp trong gói. Phép này chạy trên cùng máy ARM với lần diễn tập. Cùng gói đó cũng được tái lập trên một máy x86-64 khác: vẫn đạt 19 phép, và sai lệch lớn nhất trong ba tệp là $8.5\times10^{-14}$ (số đo ghi ở \code{docs/tai-lap.md}). Gói 2019 được tái lập theo cùng cách trong cùng ngày; kết quả nằm ở Mục~\ref{sec:goi2019}.
-
-Ngày 23/12/2026, lượt phát lại trọn năm 2018 với Ridge được chạy lại trên hai máy x86-64 và so với tệp tham chiếu ghi trên máy ARM (aarch64). Cả 435 dự báo khớp với sai lệch lớn nhất dưới $10^{-13}$, và 16 sự kiện mô hình giống nhau (\code{docs/tai-lap.md}). Mọi phép đo tái lập ở đây dùng mô hình Ridge và cùng phiên bản thư viện. Chương trình kiểm chứng cũng dùng chung với hệ thống cách suy ra ngày từ tệp nguồn, nên một sai sót ở bước đó có thể không bị phát hiện.
+\subsection{Công cụ của phiên bản cũ}
+Chương trình kiểm chứng \code{tools/verify\_production.py} gồm 19 phép kiểm tra, viết riêng để tính lại lịch sử từ dữ liệu gốc mà không dùng mã của hệ thống. Cùng với gói niêm phong có mã băm và công cụ \code{tools/reproduce\_run.py}, nó thuộc phiên bản cũ và là bằng chứng cho lần chạy ở Chương~\ref{ch:2019}. Nó chưa được mở rộng cho ba cách vận hành A, B, C. Nó cũng không dựng lại được một lịch sử có ngày đến trễ hoặc ngày được sửa: khi gặp trường hợp này, nó báo không đạt.
 
 \section{Kiểm thử và tích hợp liên tục}
-Bộ kiểm thử tự động chỉ dùng dữ liệu giả. Nội dung gồm: không rò rỉ thông tin tương lai, quy tắc của vòng lặp đêm, hiệu chỉnh, chương trình kiểm chứng, quyền riêng tư và các lệnh vận hành. Mỗi lần đẩy mã, hệ thống tích hợp liên tục chạy kiểm tra quyền riêng tư, quét bí mật, kiểm tra lỗi tĩnh, kiểm thử quy tắc Prometheus và bộ kiểm thử. Một quy trình riêng dựng image cho hai kiến trúc amd64 và arm64 và quét lỗ hổng. Trên commit phát hành \code{46280f9}, bộ kiểm thử có 622 phép và tất cả đều đạt. Khi chạy lại từ bản mã nguồn đóng gói, 621 phép đạt và một phép bị bỏ qua, vì phép này cần một commit cũ hơn mà bản đóng gói không chứa.
+Bộ kiểm thử tự động không dùng dữ liệu bệnh viện. Nội dung gồm: không rò rỉ thông tin tương lai, quy tắc của vòng lặp đêm và ba cách vận hành, chỉnh khoảng, nhập và sửa số liệu, làm lại một đêm, quyền riêng tư và các lệnh vận hành. Mỗi lần đẩy mã, hệ thống tích hợp liên tục chạy kiểm tra quyền riêng tư, quét bí mật, kiểm tra lỗi tĩnh, kiểm thử quy tắc Prometheus và bộ kiểm thử. Một quy trình riêng dựng image cho hai kiến trúc amd64 và arm64 và quét lỗ hổng.
+
+Mọi giá trị trong cấu hình được ghi trong một sổ quyết định, kèm lý do và phép so đã dùng. Một công cụ báo lỗi khi một giá trị bị đổi mà chưa được so lại. Các bảng và con số ở Chương~\ref{ch:2018} được sinh tự động từ tệp kết quả, và mỗi bảng ghi mã băm của nguồn.
 
 \section{Hạ tầng và phần việc của thành viên cùng nhóm}\label{sec:hatang}
 Phần hạ tầng do \todo{họ tên thành viên phụ trách hạ tầng} thực hiện. Theo lịch sử Git, phần này gồm hai giai đoạn. Giai đoạn đầu dựng cấu hình Kubernetes một nút, Argo CD và Ansible. Ngày 20/12/2026 các phần này được gỡ, vì hướng hạ tầng chuyển sang một pipeline đơn giản chạy ở máy rồi trên AWS. Giai đoạn sau dùng Terraform trên một bộ giả lập AWS chạy cục bộ, và nằm trên một nhánh Git riêng. Nhánh này có vòng lặp và bảng giám sát riêng, chưa gộp với hệ thống mô tả ở đây.
 
-Hệ thống mô tả trong báo cáo chạy bằng Docker Compose trên một máy chủ. Lệnh \code{./demo} gom các thao tác khởi động, xem trạng thái, kiểm chứng, xuất, sao lưu, khôi phục, niêm phong và đổi nhịp chạy. Khóa luận chưa kiểm chứng việc triển khai trọn vẹn trên AWS. \todo{phần hạ tầng do thành viên cùng nhóm mô tả và xác nhận.}
+Bản trình diễn chạy bằng Docker Compose trên một máy chủ. Lệnh \code{./demo} gom các thao tác khởi động, xem trạng thái, bật trang nhập số liệu, xuất, sao lưu và khôi phục. Khóa luận chưa kiểm chứng việc triển khai trọn vẹn trên AWS. \todo{phần hạ tầng do thành viên cùng nhóm mô tả và xác nhận.}
 
 % ---------- 5 ----------
+% Mọi con số kết quả trong chương này lấy từ report/generated, sinh bởi tools/report_study_tables.py.
 \chapter{Phương pháp và kết quả trên năm 2018}\label{ch:2018}
+Kết quả chính của năm 2018 gồm năm ý:
+\begin{itemize}
+\item Hồi quy phân vị tuyến tính có pinball thấp nhất trong bảy mô hình, và thấp hơn trung bình 7 ngày \so{nc/mo-hinh/hon-ma7}\%. Năm trong sáu mô hình còn lại chưa phân biệt được với nó.
+\item Vận hành theo lịch (B) và theo lịch có cảnh báo (C) \textbf{không chính xác hơn} việc giữ một mô hình (A). Chênh lệch pinball là \so{vh2018/C-A}, và khoảng tin cậy chứa 0.
+\item Khác biệt đo được là độ phủ: \so{vh2018/C/phu}\% ở B và C, \so{vh2018/A/phu}\% ở A, với mục tiêu 80\%. Khoảng dự báo rộng hơn để đổi lấy điều đó.
+\item Giữa C và B, \textbf{không có khác biệt nào xảy ra}: hai cách cho cùng một dự báo trong cả năm. Năm 2018 vì vậy không nói gì về giá trị của phần thêm ở C.
+\item \coso{vh2018-loi}{Khi lỗi được cố ý đưa vào số liệu, B và C chặn được bốn trong năm loại lỗi ở mọi lần thử\so{vh2018-loi/cau/chan-du}. Loại thứ năm, gõ thừa một số 0, vẫn lọt qua khi số thật nhỏ (Mục~\ref{sec:dualoi}).}{\cho{một câu tóm tắt phép thử đưa lỗi vào, Mục~\ref{sec:dualoi}}}
+\end{itemize}
+Vì vậy lý do dùng B hoặc C nằm ở việc chặn số liệu lỗi, khả năng truy vết và độ phủ, không nằm ở độ chính xác. Độ phủ tốt hơn đến từ việc chỉnh khoảng mỗi đêm, và năm 2018 cũng là năm dùng để chọn cách chỉnh này. Khi lượt chạy đêm bị ngắt, ba chính sách như nhau.
+
 \section{Dữ liệu}\label{sec:dulieu}
-Bộ Zenodo 14651033 được công bố kèm mã nguồn của một nghiên cứu về mua máu \cite{liang2026}, theo giấy phép CC BY 4.0 \cite{zenodo}. Tệp dữ liệu có hai chuỗi nhu cầu tiểu cầu hằng ngày từ 01/01/2016 đến 31/12/2019: cấp cứu và thường. Khóa luận dự báo tổng của hai chuỗi. Chuỗi cấp cứu không được dự báo riêng, vì trong năm 2019 có 47\% số ngày bằng 0 và trung vị dự báo sẽ bằng 0.
+Bộ Zenodo 14651033 có tên và tác giả trùng với một nghiên cứu về mua máu \cite{liang2026}, và được công bố theo giấy phép CC BY 4.0 \cite{zenodo}. Bài báo mô tả nguồn là một bệnh viện ở Nam Ninh, Trung Quốc; phụ lục của bài gọi là một ngân hàng máu ở Nam Ninh. Tệp dữ liệu có hai chuỗi nhu cầu tiểu cầu hằng ngày từ 01/01/2016 đến 31/12/2019: cấp cứu và thường. Khóa luận dự báo tổng của hai chuỗi.
 
-Bài báo cho biết dữ liệu là nhu cầu tiểu cầu của một bệnh viện ở Nam Ninh, lấy từ hồ sơ của trung tâm máu khu vực cung cấp cho 54 bệnh viện trong thành phố \cite{liang2026}. Bài báo không nêu tên bệnh viện. Trang Zenodo không nêu địa điểm và bài báo không dẫn mã của bộ dữ liệu; khóa luận nối hai nguồn với nhau vì trùng tên, trùng tác giả và trùng nội dung dữ liệu.
+Bài báo cho biết dữ liệu là nhu cầu tiểu cầu của một bệnh viện ở Nam Ninh, lấy từ hồ sơ của trung tâm máu khu vực cung cấp cho 54 bệnh viện trong thành phố \cite{liang2026}. Bài báo không nêu tên bệnh viện. Trang Zenodo không nêu địa điểm và bài báo không dẫn mã của bộ dữ liệu; khóa luận nối hai nguồn với nhau vì trùng tên, trùng tác giả và trùng nội dung dữ liệu. Vì vậy nơi xuất xứ của dữ liệu chỉ là rất có khả năng, chưa chắc chắn.
 
-Tệp dữ liệu không có cột ngày, và tên các cột thứ trong tuần lệch một ngày. Khóa luận dựng lại ngày từ thứ tự dòng, thứ trong tuần, tháng và năm, rồi dừng nếu có dòng nào không khớp. Ngày thiếu 01/03/2019 được suy ra từ bước này, không phải do nguồn công bố (\code{src/bloodcast/sources.py}).
+Tệp dữ liệu không có cột ngày, và tên các cột thứ trong tuần lệch một ngày. Khóa luận dựng lại ngày từ thứ tự dòng, thứ trong tuần, tháng và năm, rồi dừng nếu có dòng nào không khớp. Ngày thiếu 01/03/2019 được suy ra từ bước này, không phải do nguồn công bố (\code{src/bloodcast/sources.py}). Phụ lục của bài báo ghi 364 ngày hợp lệ trong năm 2019, khớp với một ngày thiếu.
 
-Cả hai nguồn không ghi một ngày nhu cầu được đếm bằng đơn vị nào, nên báo cáo viết ``đơn vị'', không viết ``túi''. \todo{đơn vị đo của bộ dữ liệu, nếu hỏi được tác giả.}
-\begin{table}[H]\caption{Cách dùng dữ liệu theo thời gian}\label{tab:data}\small
+Ngày lễ không có trong tệp. Chúng được lấy từ một lịch nghỉ lễ Trung Quốc bên ngoài, gồm ba kỳ nghỉ dài: Tết Nguyên đán, Quốc tế Lao động và Quốc khánh. Nếu bệnh viện không ở Trung Quốc thì các biến ngày lễ là sai.
+
+Bài báo và tệp dữ liệu chỉ ghi ``unit'' và không định nghĩa. Báo cáo viết ``túi'' cho dễ hiểu; đây là cách nhóm đọc chữ này, không phải định nghĩa của nguồn, và không con số nào được quy đổi.
+
+\section{Vai trò của từng năm}\label{sec:vaitronam}
+\begin{table}[H]\caption{Mỗi năm dữ liệu được dùng vào việc gì}\label{tab:data}\small
 \begin{tabularx}{\linewidth}{@{}l l Y@{}}\toprule
-Giai đoạn & Thời gian & Mục đích\\\midrule
-Lịch sử & 01/01/2016--31/12/2017 & Huấn luyện ban đầu; đặc trưng đầy đủ từ 30/01/2016\\
-Phát triển & 01/01/2018--31/12/2018 & Chọn biến, mô hình, hiệu chỉnh, chính sách; diễn tập vận hành\\
-Production & 01/01/2019--31/12/2019 & Phát lại theo giao thức cố định; thiếu một ngày 01/03/2019\\\bottomrule
+Năm & Vai trò & Quyết định dựa trên năm này\\\midrule
+2016 & Chỉ để học & Không có. Dữ liệu học bắt đầu từ 30/01/2016, khi đã đủ 28 ngày lịch sử cho các biến\\
+2017 & Chọn cách xây mô hình & Nhóm biến và thông số của từng mô hình\\
+2018 & Chọn cách vận hành & Mô hình khởi đầu, nhịp huấn luyện lại, cảnh báo, số ngày so và chạy song song, chỉnh khoảng; diễn tập ba cách vận hành\\
+2019 & So sánh cuối cùng & Không quyết định nào. Ba cách vận hành chạy theo giao thức đã khóa\\\bottomrule
 \end{tabularx}\end{table}
+Cách chia này theo nguyên tắc ở Mục~\ref{sec:danhgia}: dữ liệu dùng để chọn thì không dùng để chấm lần cuối. Có hai điểm yếu phải nói trước.
 
-\section{Quy trình nghiên cứu}
-Các bước được thực hiện theo thứ tự: chọn biến và mô hình, chọn tham số hiệu chỉnh, chọn lịch huấn luyện lại, chọn ngưỡng, so sánh chính sách, rồi diễn tập trọn quy trình. Mọi bước chỉ dùng dữ liệu đến hết 31/12/2018. Mỗi dự báo là dự báo trước một ngày.
+\textbf{Chỉ có một năm để kiểm tra, và năm đó không còn mới với nhóm.} Nhóm đã xem năm 2019 trong các lượt chạy của phiên bản trước. Không quyết định nào ở chương này được tính từ số liệu năm 2019, nhưng nhóm không thể coi như mình chưa biết gì về năm đó.
 
-Hai loại pinball được dùng cho hai mục đích. Pinball \emph{gốc} chấm phân vị của mô hình, dùng khi chọn mô hình, ở cổng chất lượng, khi chạy song song và khi giám sát. Pinball \emph{phục vụ} chấm khoảng sau hiệu chỉnh, là chỉ số chính khi so sánh chính sách, vì đó là khoảng người dùng nhìn thấy.
+\textbf{Năm 2018 cũng đã được xem trước.} Thiết kế hiện tại là lần thứ hai. Lần đầu, một lỗi của cách tạo biến được phát hiện khi chấm trên chính năm 2018. Nhóm sửa phần nền tảng bằng dữ liệu 2016--2017 rồi mới chấm lại năm 2018. Các con số năm 2018 dưới đây vì vậy có thể đẹp hơn thực tế, vì cùng một năm vừa dùng để chọn vừa dùng để báo cáo.
 
-\subsection{Quy tắc quyết định đặt trước}\label{sec:quytac}
-Trước khi có kết quả Ridge, nhóm đặt sẵn các quy tắc ở Bảng~\ref{tab:quytac} để không đổi tham số theo từng chênh lệch nhỏ. Các mức 1\%, 2\% và 8 trên 12 tháng, cùng khoảng cách 14 ngày giữa hai lần xét, \textbf{được đặt theo quy ước}. Ba mức đầu do công cụ trợ lý AI đề xuất và nhóm chấp nhận, như đã ghi trong giao thức. Không có thí nghiệm hay tài liệu nào chứng minh chúng là mức đúng.
-\begin{table}[H]\caption{Quy tắc quyết định đặt trước cho nghiên cứu 2018 với Ridge}\label{tab:quytac}\small
-\begin{tabularx}{\linewidth}{@{}p{3.6cm} Y@{}}\toprule
-Quyết định & Quy tắc\\\midrule
-Hiệu chỉnh khoảng & Giữ cửa sổ 56 ngày, $\gamma=0$, trừ khi cách khác tốt hơn ít nhất 1\% và độ phủ không xa mức 80\% hơn\\
-Lịch huấn luyện lại & Giữ 90 ngày, trừ khi 30 hoặc 180 ngày tốt hơn ít nhất 1\%\\
-Ngưỡng cảnh báo & Giữ nguyên, chỉ báo cáo kết quả chạy lại\\
-Chính sách & Giữ \code{adaptive\_6\_retry}, trừ khi kém lịch 90 ngày hơn 1\%\\
-Mô hình khởi đầu & Dừng để xem lại nếu Ridge kém gradient boosting hơn 2\% khi phát lại trọn năm 2018\\
-Quy tắc điền ngày thiếu & Chỉ đổi nếu kém hơn 1\% trong 28 ngày sau đó và thua ở ít nhất 8 trên 12 tháng\\\bottomrule
-\end{tabularx}\end{table}
-Quy tắc cho chính sách nghiêng về phương án đang dùng: hòa, hoặc kém không quá 1\%, vẫn được giữ. Vì vậy việc giữ \code{adaptive\_6\_retry} không có nghĩa là chính sách này được chứng minh là tốt nhất. Kết quả áp dụng các quy tắc này nằm ở Mục~\ref{sec:ketquaridge}.
+\section{Cách chấm và quy tắc quyết định}\label{sec:quytac}
+\textbf{Cách chấm.} Hệ thống đi tới từng ngày. Mỗi dự báo chỉ dùng số liệu có trước ngày đó. Điểm chính là pinball trung bình của ba phân vị 0.1, 0.5 và 0.9; thấp hơn là tốt hơn.
+
+\textbf{Hai loại điểm.} Khi so các mô hình với nhau, pinball được tính trên khoảng \emph{trước khi chỉnh}, để thấy chất lượng của chính mô hình. Khi so các mức cảnh báo và ba cách vận hành, pinball được tính trên khoảng \emph{người dùng nhìn thấy}. Hai loại số này không so trực tiếp với nhau được.
+
+\textbf{Thế nào là ``rõ''.} Một cách được gọi là tốt hơn rõ khi điểm trung bình tốt hơn và toàn bộ khoảng tin cậy 95\% nằm về phía tốt hơn. Nếu khoảng này chứa 0 thì báo cáo viết ``chưa phân biệt được''. Khoảng tin cậy được tính như ở Mục~\ref{sec:bootstrap}, với \so{nc/mau} lần lấy mẫu.
+
+\textbf{Khi nào thì đổi.} Quy tắc của từng bước được viết ra trước khi chạy bước đó, trừ những chỗ được nêu riêng. Các phép so bổ sung chỉ thay một giá trị đang dùng khi có giá trị khác tốt hơn rõ. Hệ quả là nhiều giá trị được giữ chỉ vì chưa có gì tốt hơn rõ. \textbf{Điều đó không chứng minh chúng là tốt nhất.} Đây là quy tắc về bằng chứng. Nó không cân lợi ích với chi phí; chi phí máy được báo riêng.
+
+\section{Chọn biến}\label{sec:chonbien}
+Trên năm 2018, chỉ \so{nc/bien/ro2018/ten} được lợi rõ từ các biến chọn thêm. Với sáu mô hình còn lại, các biến này có thể giúp hoặc không.
+
+Mọi mô hình bắt đầu bằng hai biến: nhu cầu hôm trước và trung bình 7 ngày gần nhất, đều tính theo độ lệch so với mức nền 90 ngày. Sau đó có \so{nc/bien/nhom} nhóm biến để thêm: thứ trong tuần; ngày lễ; tuần trước và sau lễ; nhu cầu 2 và 3 ngày trước; nhu cầu 7, 14, 28 ngày trước cùng trung bình 28 ngày; thời tiết hôm trước. Mỗi vòng thêm nhóm làm giảm pinball năm 2017 nhiều nhất, và dừng khi không nhóm nào làm giảm nữa.
+
+\bang{nc-bien}{bảng nhóm biến của từng mô hình}
+
+Nhóm nhu cầu 7, 14 và 28 ngày trước không được mô hình nào chọn. Kết quả này gắn với bộ thông số dùng lúc chọn biến, nên không có nghĩa là các biến đó vô ích.
+
+Riêng nhu cầu hôm trước được thử bỏ. Khi bỏ, pinball trung bình của bảy mô hình tăng \so{nc/lag1/phan-tram}\% và cả bảy đều kém đi. Đây là một trong ít giá trị có căn cứ rõ từ dữ liệu.
 
 \section{Chọn mô hình}\label{sec:chonmohinh}
-\subsection{Lựa chọn ban đầu và lý do thay đổi}
-Hệ thống được dựng lần đầu với gradient boosting, dùng 31 biến gồm cả ba biến thời tiết. Đây là lựa chọn chủ quan, chưa dựa trên so sánh. Sau đó bảy loại mô hình và hai mô hình cơ sở được so trên năm 2018. Mỗi mô hình được chọn biến riêng, dự báo trước một ngày và huấn luyện lại mỗi 30 ngày. Khoảng dự báo chưa qua hiệu chỉnh.
-\begin{table}[H]\caption{So sánh mô hình trên năm 2018, trước hiệu chỉnh}\label{tab:model}\small\centering
-\begin{tabular}{@{}lrrrrr@{}}\toprule
-Mô hình & Pinball & MAE & Độ phủ (\%) & Vượt cận trên (\%) & Độ rộng\\\midrule
-Ridge + ResQ & 3.976 & 12.37 & 75.3 & 14.8 & 35.96\\
-ElasticNet + ResQ & 3.987 & 12.39 & 75.6 & 14.8 & 35.79\\
-Hồi quy phân vị tuyến tính & 3.990 & 12.37 & 78.9 & 15.1 & 39.66\\
-Lasso + ResQ & 3.991 & 12.40 & 75.6 & 14.8 & 35.81\\
-\emph{MA7 + ResQ (cơ sở)} & 4.228 & 13.17 & 77.3 & 12.6 & 38.50\\
-HistGBDT & 4.256 & 13.19 & 71.5 & 20.8 & 33.78\\
-XGBoost & 4.261 & 12.99 & 72.1 & 21.4 & 35.73\\
-LightGBM & 4.273 & 13.13 & 72.3 & 20.5 & 34.96\\
-\emph{Trung bình theo thứ + ResQ (cơ sở)} & 4.648 & 14.00 & 74.5 & 17.8 & 38.47\\\bottomrule
-\end{tabular}\nguon{MLflow, \code{zenodo-2018-selection}; tệp \code{reports/zenodo\_selection.csv}}\end{table}
+Hồi quy phân vị tuyến tính có pinball thấp nhất trên năm 2018 nên được chọn làm mô hình khởi đầu. Mức chọn này không chắc chắn: chỉ \so{nc/mo-hinh/kem-ro} kém nó rõ, còn năm mô hình khác chưa phân biệt được.
 
-Trên năm 2018, các mô hình tuyến tính tốt hơn các mô hình cây. Pinball gốc của Ridge là 3.976, ba mô hình tuyến tính còn lại từ 3.987 đến 3.991, ba mô hình cây từ 4.256 đến 4.273. Bốn mô hình tuyến tính thấp hơn MA7 từ 5.6\% đến 6.0\%. Ba mô hình cây không tốt hơn MA7.
+\bang{nc-mo-hinh}{bảng so bảy mô hình}
 
-Chênh lệch giữa bốn mô hình tuyến tính dưới 0.4\%, nên chúng gần như ngang nhau. Số liệu này không cho phép nói Ridge tốt hơn hẳn ba mô hình còn lại. Ridge được dùng vì có pinball thấp nhất trong bảng, với hiểu biết rằng một mô hình tuyến tính khác cũng có thể cho kết quả tương đương.
+\hinh[0.85]{generated/nc-mo-hinh.pdf}{Chênh lệch pinball so với hồi quy phân vị tuyến tính, năm 2018. Vạch ngang là khoảng tin cậy 95\%}{\code{reports/thesis\_study}, mã băm \so{nc/seal}}
 
-Không mô hình nào đạt độ phủ 80\% trước hiệu chỉnh. Các mô hình cây có 20.5\% đến 21.4\% số ngày vượt cận trên, trong khi mục tiêu là 10\%. Một giải thích có thể là nhu cầu năm 2018 cao hơn trung bình của các dòng huấn luyện (08/01/2016--31/12/2017) 15.7\%, còn cây quyết định ngoại suy kém \cite{sktree}. Đây là giả thuyết, chưa được kiểm tra bằng thí nghiệm riêng.
+Mỗi mô hình được thử đúng \so{nc/mo-hinh/cau-hinh} bộ thông số trên năm 2017, để không mô hình nào được dò kỹ hơn. Bộ tốt nhất của mỗi mô hình được chấm trên năm 2018, với cách huấn luyện lại 30 ngày một lần.
 
-Kết quả ở Bảng~\ref{tab:model} có thể lạc quan: biến được chọn và mô hình được chấm trên cùng năm 2018.
+So với trung bình 7 ngày, mô hình được chọn giảm pinball \so{nc/mo-hinh/hon-ma7/muc}, tức \so{nc/mo-hinh/hon-ma7}\%, khoảng tin cậy \so{nc/mo-hinh/hon-ma7/khoang}. Phần lợi này rõ, nhưng trung bình 7 ngày là một mốc dễ và mô hình được chọn trên chính năm 2018. So với ARIMA, một phương pháp cổ điển, phần lợi chưa phân biệt được (Mục~\ref{sec:moc}). Vì vậy năm 2018 chưa cho thấy học máy tốt hơn phương pháp cổ điển.
 
-\subsection{Biến được dùng}
-Cả bốn mô hình tuyến tính đều chọn cùng hai biến: \code{roll\_sum\_7} và \code{holiday\_x\_weekday}. Mô hình khởi đầu vì vậy là Ridge kèm phân vị của 365 phần dư gần nhất, với hai biến này.
+Thứ hạng phụ thuộc vào cách chấm. Nếu chỉ chấm phân vị 0.9, tức phạt dự báo thấp nặng gấp chín lần dự báo cao, thì Lasso đứng đầu. Đây là cách chấm dự báo, không phải số đo thiếu máu, vì khóa luận không có dữ liệu tồn kho. Nhóm cho ba phân vị trọng số bằng nhau theo quy ước, vì chưa có ý kiến của bệnh viện về việc thiếu hay thừa nghiêm trọng hơn.
 
-Ba biến thời tiết không được loại mô hình nào chọn. Khi thêm từng biến vào bộ biến đã chọn, 4 trong 21 trường hợp làm kết quả xấu đi rõ; trường hợp nặng nhất kém 3.05\%. Nhóm bỏ thời tiết vì không thấy tác động có ý nghĩa trên năm 2018. Kết luận này chỉ áp dụng cho bộ dữ liệu và năm này. Nó cũng khác với nghiên cứu gốc trên cùng nguồn dữ liệu, trong đó các biến thời tiết thường có khả năng dự báo tốt khi đứng riêng \cite{liang2026}. Nghiên cứu gốc tối ưu chi phí đặt hàng, dùng mô hình khác và đánh giá trên giai đoạn khác, nên khóa luận không giải thích được chắc chắn sự khác biệt này.
+Không mô hình nào đạt độ phủ 80\% trước khi chỉnh. Đây là lý do có bước chỉnh khoảng ở Mục~\ref{sec:chinhkhoang}.
 
-Thêm nhu cầu của ngày hôm trước (\code{lag\_1}) vào Ridge giảm pinball từ 3.976 xuống 3.861, tức 2.89\%. Khoảng tin cậy 95\% từ $-0.34\%$ đến $+6.32\%$ có chứa 0, nên biến này không được thêm vào.
+\section{Nhịp huấn luyện lại}\label{sec:nhip}
+Huấn luyện lại không làm dự báo năm 2018 tốt hơn rõ, ở bất kỳ nhịp nào.
 
-\section{Kết quả cũ với gradient boosting}\label{sec:cu}
-Gradient boosting là lựa chọn chủ quan ban đầu, và kết quả chọn mô hình ở Mục~\ref{sec:chonmohinh} trái với lựa chọn đó. Mục này chỉ tóm tắt kết quả vận hành của cấu hình cũ, vì một số lựa chọn về quy trình đã dựa trên chúng. \textbf{Không con số nào về dự báo trong mục này mô tả hệ thống hiện tại.} Các lần xét của lượt chạy cũ nằm ở Phụ lục~\ref{app:cu}.
-\begin{table}[H]\caption{Kết quả cũ: bốn chính sách trên năm 2018, mô hình gradient boosting}\label{tab:policycu}\small\centering
-\begin{tabular}{@{}lrrrr@{}}\toprule
-Chính sách & Pinball phục vụ & Pinball gốc & Độ phủ (\%) & Ngày vượt cận trên\\\midrule
-Giữ nguyên mô hình & 4.256 & 4.412 & 79.7 & 53\\
-Theo lịch 90 ngày & 4.216 & 4.373 & 78.4 & 54\\
-Lịch + 4 ngày vượt & 4.220 & 4.384 & 78.6 & 50\\
-Lịch + 6 ngày vượt & 4.095 & 4.184 & 79.7 & 44\\\bottomrule
-\end{tabular}\nguon{MLflow, \code{zenodo-2018-policies}, cấu hình cũ}\end{table}
-Chính sách kích hoạt ở 6 ngày có pinball thấp hơn chính sách theo lịch 2.87\%, với khoảng tin cậy từ $-0.02\%$ đến $+5.47\%$ với khối 14 ngày (số dương: tốt hơn). Khoảng này chứa 0. Với khối 7 ngày, khoảng là $+0.27\%$ đến $+5.26\%$ và không chứa 0; với khối 28 ngày thì lại chứa 0. Kết luận phụ thuộc vào độ dài khối, nên dữ liệu chưa đủ để kết luận. Khoảng 92\% lợi ích đến từ nửa cuối tháng 5 và tháng 12.
+\bang{nc-nhip}{bảng nhịp huấn luyện lại}
 
-Bước chạy song song cũng nhiễu. Trong 728 cặp so sánh hồi cứu giữa các phiên bản, mô hình tốt hơn trong 14 ngày chỉ tiếp tục tốt hơn trong 28 ngày sau đó ở 47.4\% trường hợp. Với 28 và 42 ngày, tỷ lệ là 53.8\% và 60.8\%. Các cặp này chồng lấp về thời gian, nên không phải 728 quan sát độc lập.
+Trong các nhịp có huấn luyện lại, nhịp \so{nc/nhip} ngày có pinball thấp nhất. Nó chỉ giảm pinball \so{nc/nhip/loi} so với không huấn luyện lại, khoảng tin cậy \so{nc/nhip/khoang}, tức chưa phân biệt được. Quy tắc đặt trước là lấy nhịp thưa nhất trong các nhịp không kém rõ nhịp tốt nhất, vì nhịp thưa tốn ít hơn. Quy tắc này chỉ chọn giữa các nhịp có huấn luyện lại, như đã ghi trước trong giao thức. Nếu tính cả phương án không huấn luyện lại, chính quy tắc này sẽ chọn phương án đó. Vì vậy 90 ngày trả lời câu hỏi ``nếu huấn luyện lại thì bao lâu một lần''; câu hỏi ``có nên huấn luyện lại không'' được trả lời bằng phép so A với B.
 
-\paragraph{Tháng 12/2018.}
-Nhu cầu trung bình tháng 12 là 87.8 đơn vị mỗi ngày, so với 70.6 trong mười một tháng trước. Tỷ lệ nhu cầu tháng 12 so với phần còn lại của năm là 1.04 năm 2016, 0.91 năm 2017, 1.24 năm 2018 và 1.31 năm 2019. Đợt tăng xuất hiện trong hai năm sau mà không có trong hai năm đầu. Bốn năm dữ liệu chưa đủ để biết đây có phải tính mùa vụ không. Nguyên nhân chưa biết. Trong 28 ngày cuối năm, khoảng dự báo chỉ phủ 16 ngày. Cảnh báo mở ngày 17/12, nhưng ứng viên ngày 18/12 kém champion 8.3\% nên bị cổng chất lượng từ chối. Hệ thống phát hiện được suy giảm nhưng không khắc phục được.
+Nghiên cứu về tiểu cầu ở Canada cũng so các nhịp 1, 7, 30 và 90 ngày, và nhận xét rằng nhìn chung các mô hình được lợi khi huấn luyện lại thường xuyên hơn \cite{motamedi2024}. Trong bài đó (cửa sổ học hai năm), MAE trung bình của Lasso gần như không đổi giữa nhịp 7, 30 và 90 ngày (5.15; 5.12; 5.13). Với rừng ngẫu nhiên, MAE trung bình tăng (5.17; 5.42; 5.84) nhưng RMSE lại giảm (6.30; 6.13; 6.06). Các khác biệt giữa các nhịp không được kiểm định. Dữ liệu của khóa luận không cho thấy lợi ích của việc huấn luyện lại thường xuyên hơn. Hai kết quả dùng dữ liệu và mô hình khác nhau, nên không mâu thuẫn trực tiếp.
 
-\section{Kết quả chạy lại với Ridge}\label{sec:ketquaridge}
-Tham số hiệu chỉnh, lịch và ngưỡng trước đây được chọn khi mô hình là gradient boosting, nên không mặc nhiên còn đúng với Ridge. Các nghiên cứu dưới đây được chạy lại và áp dụng quy tắc ở Mục~\ref{sec:quytac}. Mỗi nghiên cứu có cách huấn luyện lại và số ngày chấm riêng, nên pinball chỉ so được trong cùng một bảng.
+\section{Cảnh báo, so mô hình và chạy song song}\label{sec:nguong}
+\subsection{Mức mở cảnh báo}
+Mức \so{nc/canh-bao} ngày vượt trong 28 ngày có pinball thấp nhất trong các mức đã thử. Quy tắc là lấy mức cao nhất, tức ít việc nhất, mà không kém rõ so với mức tốt nhất. \textbf{Với mô hình khởi đầu thật, cảnh báo chưa từng dẫn đến lần thay nào trong năm 2018}, nên không có lợi ích nào đo được cho chính hệ thống này.
 
-% Dòng "recovered": số lấy từ nghiên cứu được chạy lại ở commit affee7c, hoàn tất ngày 23/12/2026 (UTC); trùng với lượt đầu.
-\subsection{Hiệu chỉnh khoảng dự báo}
-Lưới gồm 25 cách: cửa sổ 28, 56, 91, 182 và 365 ngày, kết hợp với $\gamma$ bằng 0, 0.005, 0.01, 0.02 và 0.05. Cấu hình hiện dùng 56 ngày và $\gamma=0$, được chọn từ lưới cũ với gradient boosting. Bảng~\ref{tab:hieuchinh} nêu năm cách có $\gamma=0$.
-% recovered: zenodo-2018-calibration
-\begin{table}[H]\caption{Hiệu chỉnh khoảng với Ridge trên 364 ngày của năm 2018}\label{tab:hieuchinh}\small\centering
-\begin{tabular}{@{}lrrr@{}}\toprule
-Cách hiệu chỉnh & Pinball & Độ phủ (\%) & Độ rộng\\\midrule
-Không hiệu chỉnh & 3.984 & 76.4 & 36.01\\
-28 ngày, $\gamma=0$ & 4.047 & 82.1 & 43.40\\
-\textbf{56 ngày, $\gamma=0$ (đang dùng)} & 3.990 & 79.7 & 39.35\\
-91 ngày, $\gamma=0$ & 3.996 & 80.0 & 39.32\\
-182 ngày, $\gamma=0$ & 3.979 & 77.2 & 37.59\\
-365 ngày, $\gamma=0$ & 3.986 & 75.5 & 35.72\\\bottomrule
-\end{tabular}\nguon{MLflow, \code{zenodo-2018-calibration}}\end{table}
-Với Ridge, hiệu chỉnh đưa độ phủ từ 76.4\% lên 79.7\% và làm khoảng rộng thêm khoảng 9\%. Nó không giảm pinball: 3.990 so với 3.984 khi không hiệu chỉnh. Lợi ích của bước này là độ phủ gần mục tiêu hơn, không phải dự báo chính xác hơn.
+Mô hình khởi đầu được chọn vì tốt nhất trên năm 2018. Nếu chỉ thử từ nó thì việc đổi sang mô hình khác gần như chắc chắn trông có hại. Vì vậy mỗi mức được chạy bảy lần, mỗi lần khởi đầu bằng một mô hình, rồi lấy trung bình.
 
-Pinball thấp nhất trong cả 25 cách là 3.979, ở cửa sổ 182 ngày. Mức này chỉ thấp hơn cách đang dùng 0.3\%, còn độ phủ 77.2\% thì xa mục tiêu hơn. Các cách có $\gamma>0$ có pinball từ 3.988 đến 4.062. Không cách nào tốt hơn 1\%, nên cấu hình 56 ngày và $\gamma=0$ được giữ.
+\bang{nc-canh-bao}{bảng mức cảnh báo}
 
-\subsection{Lịch huấn luyện lại}
-Bốn phương án được so: không huấn luyện lại, và huấn luyện lại mỗi 30, 90, 180 ngày.
+\bang{nc-canh-bao-mo-hinh}{bảng tác dụng của cảnh báo theo mô hình khởi đầu}
 
-% recovered: zenodo-2018-retrain-schedule
-\begin{table}[H]\caption{Lịch huấn luyện lại với Ridge trên năm 2018, không có cổng chất lượng và chạy song song}\label{tab:lich}\small\centering
-\begin{tabular}{@{}lr@{}}\toprule
-Huấn luyện lại & Pinball gốc\\\midrule
-Không & 4.004\\
-Mỗi 180 ngày & 3.985\\
-\textbf{Mỗi 90 ngày (đang dùng)} & 3.978\\
-Mỗi 30 ngày & 3.979\\\bottomrule
-\end{tabular}\nguon{MLflow, \code{zenodo-2018-retrain-schedule}}\end{table}
-Phương án tốt nhất và kém nhất chênh nhau dưới 0.7\%. Lịch 30 và 180 ngày không tốt hơn 90 ngày, nên lịch 90 ngày được giữ. Tần suất 1 và 7 ngày được xét riêng ở Mục~\ref{sec:bosung}.
+Mức giảm trung bình là \so{nc/canh-bao/loi}, khoảng tin cậy \so{nc/canh-bao/khoang}. Con số này phải đọc cùng bốn điều:
+\begin{itemize}
+\item \textbf{Nó đến từ một sự kiện.} Bốn lần thay (\so{nc/canh-bao/thay/ten}) xảy ra vào hai ngày 25 và 26/04/2018, có cùng nguyên nhân và cùng đổi sang hồi quy phân vị tuyến tính. Bốn lần này chỉ đáng tin như một lần quan sát. Khoảng tin cậy không cho thấy điều đó, vì nó lấy mẫu lại các ngày, không lấy mẫu lại các sự kiện.
+\item \textbf{Các mức bên cạnh không tốt.} Mức 5 và 6 ngày có pinball cao hơn khi không có cảnh báo. Một mức thật sự tốt thường có các mức lân cận cũng khá tốt.
+\item \textbf{Cảnh báo rất hiếm.} Trên hai năm 2017 và 2018, tính cả bảy mô hình, nó chỉ mở \so{nc/canh-bao/lan} lần, vào \so{nc/canh-bao/ngay} ngày khác nhau. Số này quá ít để biết cảnh báo có báo trước được lúc dự báo xấu đi hay không.
+\item \textbf{Nó chỉ giúp khi bắt đầu bằng một mô hình kém hơn.} Kết quả cho thấy cảnh báo có thể đưa hệ thống về một mô hình tốt hơn, nếu mô hình đang dùng chưa phải là mô hình tốt.
+\end{itemize}
+Nhóm dùng mức \so{nc/canh-bao} vì quy tắc chọn đã khóa trước khi chạy. Phép thử không cho phép nói đây là mức tối ưu.
 
-\subsection{Ngưỡng cảnh báo}
-Hai quy tắc sai số và độ phủ được thử với ba cặp ngưỡng. Năm kiểm định là 2017, năm phát lại là 2018.
-% recovered: zenodo-2018-alert-thresholds
-\begin{table}[H]\caption{Ngưỡng sai số và độ phủ với Ridge}\label{tab:nguong}\small
-\begin{tabularx}{\linewidth}{@{}Y r r r r@{}}\toprule
-Ngưỡng (tỷ số sai số; mức giảm độ phủ) & \multicolumn{2}{r}{Ngày vượt, 2017} & \multicolumn{2}{r@{}}{Số cảnh báo, 2018}\\
- & sai số & độ phủ & sai số & độ phủ\\\midrule
-\textbf{Đặt tay: 1.5; 0.15 (đang dùng)} & 47 & 33 & 0 & 4\\
-Phân vị 0.95 của năm kiểm định: 1.569; 0.165 & 17 & 16 & 0 & 2\\
-Mức xấu nhất của năm kiểm định: 1.686; 0.273 & 0 & 0 & 0 & 0\\\bottomrule
-\end{tabularx}\nguon{MLflow, \code{zenodo-2018-alert-thresholds}}\end{table}
-Quy tắc sai số không báo lần nào trong năm 2018, kể cả trong đợt tăng tháng 12. Quy tắc độ phủ báo 4 lần, tổng cộng 26 ngày. Hai quy tắc này không kích hoạt huấn luyện lại, và theo quy tắc đặt trước, ngưỡng được giữ nguyên.
+\subsection{Số ngày dùng để so bảy mô hình}
+Khi so bằng 14, 56 hoặc 84 ngày thay cho 28 ngày, pinball kém đi \so{nc/cua-so-so/mat} và kém rõ. Tuy vậy toàn bộ khác biệt này cũng đến từ đợt cảnh báo tháng 04/2018 nói trên: với các cửa sổ kia, HistGBDT được chọn thay cho hồi quy phân vị tuyến tính. Căn cứ của số 28 vì vậy cũng yếu như căn cứ của mức cảnh báo.
 
-\subsection{So sánh chính sách}
-Bốn chính sách được so theo pinball phục vụ. Hai cặp so sánh chính được định trước: theo lịch so với giữ nguyên, và Adaptive 6 so với theo lịch.
+\subsection{Số ngày chạy song song}\label{sec:songsong}
+Chạy song song có ích rõ. Không có bước này, \so{nc/song-song/0/lot}\% mô hình hỏng được đưa vào dùng. Với \so{nc/song-song} ngày, tỷ lệ còn \so{nc/song-song/28/lot}\%.
 
-Thêm phần thử lại không đổi kết quả trên năm 2018, nên Adaptive 6 và Adaptive 6 có thử lại nằm chung một dòng ở Bảng~\ref{tab:policy}.
-\begin{table}[H]\caption{Bốn chính sách với Ridge trên 365 ngày của năm 2018}\label{tab:policy}\small\centering
-\begin{tabular}{@{}lrrrr@{}}\toprule
-Chính sách & Pinball phục vụ & Pinball gốc & Độ phủ (\%) & Ngày vượt cận trên\\\midrule
-Giữ nguyên mô hình & 4.022 & 4.004 & 79.7 & 52\\
-Theo lịch 90 ngày & 3.984 & 3.982 & 79.2 & 46\\
-Lịch + 4 ngày vượt & 3.971 & 3.975 & 79.2 & 46\\
-Lịch + 6 ngày vượt (có hoặc không thử lại) & 3.976 & 3.978 & 80.0 & 42\\\bottomrule
-\end{tabular}\nguon{MLflow, \code{zenodo-2018-policies}; tệp \code{reports/zenodo\_policy\_comparison.csv}}\end{table}
+Phép thử tạo ra các bản sao cố ý làm sai của mô hình đang dùng, ví dụ dự báo lệch đi một tỷ lệ cố định, khoảng bị thu hẹp, hoặc dữ liệu vào trễ một ngày. Một bản sao được tính là hỏng khi pinball cả năm 2018 của nó cao hơn bản gốc. Các bản sao được thử ở \so{nc/goc} mốc thời gian, mỗi tuần một mốc.
 
-\begin{table}[H]\caption{Chênh lệch pinball phục vụ và khoảng tin cậy 95\% theo độ dài khối. Số âm: chính sách nêu trước tốt hơn}\label{tab:ci}\small
-\begin{tabularx}{\linewidth}{@{}Y r r r r@{}}\toprule
-Cặp & Chênh lệch & 7 ngày & 14 ngày & 28 ngày\\\midrule
-Theo lịch so với giữ nguyên & $-0.038$ & $[-0.095,\,0.004]$ & $[-0.101,\,0.005]$ & $[-0.081,\,0.004]$\\
-Adaptive 6 so với theo lịch & $-0.008$ & $[-0.021,\,0.003]$ & $[-0.023,\,0.003]$ & $[-0.027,\,0.004]$\\\bottomrule
-\end{tabularx}\nguon{tính từ dự báo đã phát hành trong MLflow \code{zenodo-2018-policies}, bootstrap 2000 lần, hạt giống 42}\end{table}
-Adaptive 6 thấp hơn lịch 90 ngày 0.2\%, và lịch 90 ngày thấp hơn giữ nguyên mô hình 0.95\%. Cả hai khoảng tin cậy đều chứa 0 ở cả ba độ dài khối. Dữ liệu năm 2018 vì vậy chưa cho thấy kích hoạt theo cảnh báo tốt hơn huấn luyện theo lịch.
+Hai tỷ lệ trên phụ thuộc vào cách đặt phép thử. Một nhóm bản sao chỉ hỏng khi đã phục vụ, nên phép thử coi như chúng đã qua bước so. Không có chạy song song thì nhóm này luôn lọt, theo đúng cách đặt bài. Vì vậy phép thử cho biết chạy song song bắt được bao nhiêu trong các lỗi được đưa vào. Nó không cho biết những lỗi đó hay xảy ra trong thực tế.
 
-Cặp phụ Adaptive 6 so với giữ nguyên có chênh lệch $-0.046$, tức 1.1\%, với khoảng $[-0.110,\,-0.003]$ ở khối 14 ngày. Khoảng này không chứa 0, nhưng sát 0 và không thuộc hai cặp so sánh chính, nên chỉ được xem là gợi ý.
+\bang{nc-song-song}{bảng số ngày chạy song song}
 
-Theo quy tắc đặt trước, \code{adaptive\_6\_retry} được giữ vì không kém lịch 90 ngày hơn 1\%. Mức 4 ngày có pinball thấp nhất trong bảng, nhưng chỉ hơn mức 6 ngày 0.1\%. Lần vượt cận trên lớn nhất là 64.6 đơn vị với hai chính sách đầu và 63.6 với hai chính sách thích ứng, nên trường hợp xấu nhất gần như không đổi.
+Quy tắc là lấy số ngày ngắn nhất có tỷ lệ lọt không cao hơn rõ so với tỷ lệ tốt nhất. Chọn 28 hay 21 ngày thì sát nhau: khi đổi hạt giống ngẫu nhiên của phép lấy mẫu lại, \so{nc/hat-giong/21} trong \so{nc/hat-giong} hạt giống chọn 21 ngày. Cột cuối của bảng dựa trên \so{nc/song-song/cap} cặp mô hình bình thường. Với 28 ngày, khoảng ba trong mười quyết định vẫn sai khi xem lại 90 ngày kể từ lúc bắt đầu chạy song song. Trong 90 ngày này có cả 28 ngày đã dùng để quyết định, nên tỷ lệ đúng thật sự về sau có thể thấp hơn.
 
-\begin{table}[H]\caption{Các lần xét của \code{adaptive\_6\_retry} với Ridge trong lượt phát lại chính sách 2018}\label{tab:decisionridge}\small
-\begin{tabularx}{\linewidth}{@{}l l r Y r@{}}\toprule
-Ngày xét & Kích hoạt & Ở cổng & Kết thúc chạy song song & Khi song song\\\midrule
-29/01 & vượt cận trên & $-$0.5\% & 12/02, v2 thay v1 & $-$0.6\%\\
-05/04 & vượt cận trên & +1.9\% & 19/04, v3 thay v2 & $-$0.3\%\\
-04/07 & lịch & +1.1\% & 18/07, v4 thay v3 & $-$1.6\%\\
-02/10 & lịch & +0.1\% & 16/10, v5 thay v4 & $-$1.7\%\\
-18/12 & vượt cận trên & $-$0.2\% & chưa xong khi hết năm & \\\bottomrule
-\end{tabularx}\nguon{MLflow, \code{zenodo-2018-policies}. Số dương: ứng viên kém hơn champion}\end{table}
-Cả năm lần xét đều qua cổng chất lượng và không ứng viên nào bị loại khi chạy song song. Ba lần, ứng viên kém champion ở cổng nhưng vẫn qua nhờ dung sai 5\%. Các mức chênh đều dưới 2\%, tức là trên các ngày được so, phiên bản mới và phiên bản cũ dự báo gần giống nhau về chất lượng.
+\subsection{Điều kiện để thay mô hình}
+Mô hình mới chỉ cần tốt hơn, không cần hơn một tỷ lệ tối thiểu. Các mức 1\%, 2\% và 5\% đã được thử và không mức nào tốt hơn rõ. Mức 5\% kém rõ.
 
-% recovered: zenodo-2018-decision-hindsight
-Một nghiên cứu hồi cứu riêng, với các ngày quyết định khác Bảng~\ref{tab:decisionridge}, xem lại 90 ngày sau mỗi quyết định. Chỉ một trong bốn quyết định có đủ 90 ngày là đúng hướng. Pinball của hai phiên bản trong 90 ngày đó chênh nhau nhiều nhất 0.02. Chạy song song vì vậy chưa cho thấy khả năng chọn đúng phiên bản tốt hơn, nhưng chọn sai cũng gây thiệt hại nhỏ trên năm này.
+Phiên bản trước cho phép mô hình mới kém hơn tối đa 5\% ở bước đầu. Mức này được bỏ. Trong \so{nc/song-song/thu} bản sao hỏng, số lọt qua là \so{nc/dieu-kien/khong} khi không có điều kiện nào, \so{nc/dieu-kien/nam} với dung sai 5\%, và \so{nc/dieu-kien/tot-hon} khi bắt buộc phải tốt hơn. Phép đo này được làm sau khi đã quyết định bỏ, nên chỉ để xác nhận.
 
-\subsection{Ridge so với gradient boosting trong trọn quy trình}
-\begin{table}[H]\caption{Pinball phục vụ khi phát lại trọn năm 2018 bằng hai mô hình}\label{tab:ridgegb}\small\centering
-\begin{tabular}{@{}lrrr@{}}\toprule
-Chính sách & Gradient boosting & Ridge & Thay đổi\\\midrule
-Giữ nguyên mô hình & 4.256 & 4.022 & $-$5.5\%\\
-Theo lịch 90 ngày & 4.216 & 3.984 & $-$5.5\%\\
-Lịch + 4 ngày vượt & 4.220 & 3.971 & $-$5.9\%\\
-Lịch + 6 ngày vượt & 4.095 & 3.976 & $-$2.9\%\\\bottomrule
-\end{tabular}\nguon{tệp \code{reports/zenodo\_policy\_comparison.csv}, bản trước và sau khi đổi mô hình}\end{table}
-Ridge có pinball thấp hơn ở cả bốn chính sách, nên quy tắc dừng 2\% không bị kích hoạt. Với Ridge, bốn chính sách chênh nhau nhiều nhất 1.3\%, nhỏ hơn mức giảm do đổi mô hình ở mọi dòng của bảng. So sánh này không có khoảng tin cậy. Ridge và hai biến của nó cũng được chọn trên chính năm 2018, nên kết quả có thể nghiêng về Ridge.
+\section{Chỉnh khoảng dự báo}\label{sec:chinhkhoang}
+Chỉnh khoảng bằng \so{nc/chinh} ngày gần nhất đưa độ phủ năm 2018 từ \so{nc/chinh/khong/phu}\% lên \so{nc/chinh/phu}\%. Cái giá là khoảng rộng thêm \so{nc/chinh/rong}\% và pinball tăng từ \so{nc/chinh/khong/pinball} lên \so{nc/chinh/pinball}. Bước này làm khoảng trung thực hơn, không làm dự báo chính xác hơn.
 
-\subsection{Tháng 12/2018 với Ridge}\label{sec:thang12ridge}
-Các số ở đây lấy từ lượt phát lại chính sách, không phải từ diễn tập. Trong 28 ngày cuối năm, khoảng phục vụ của \code{adaptive\_6\_retry} phủ 19 trên 28 ngày và có 8 ngày vượt cận trên. Lượt cũ bằng gradient boosting phủ 16 trên 28 ngày, với 11 ngày vượt. Trong tháng 12, dự báo của \code{adaptive\_6\_retry} vẫn thấp hơn thực tế trung bình 7.5 đơn vị mỗi ngày, và pinball phục vụ là 5.07, so với 3.98 của cả năm.
+\bang{nc-chinh-khoang}{bảng chỉnh khoảng}
 
-Ridge giảm mức hụt nhưng không giải quyết được đợt tăng. Cảnh báo mở ngày 17/12, giống lượt cũ. Ứng viên ngày 18/12 qua cổng và còn đang chạy song song khi hết năm, nên chưa thể thay champion trong năm 2018. Mô hình giữ nguyên từ đầu năm phủ 20 trên 28 ngày, tức là huấn luyện lại không giúp độ phủ trong đoạn này. Tuy vậy, trong tháng 12, chính sách thích ứng có pinball phục vụ thấp hơn mô hình giữ nguyên (5.07 so với 5.37) và mức hụt trung bình nhỏ hơn (7.5 so với 8.6 đơn vị).
+Bảng trên chỉ tính cho mô hình khởi đầu. Khi tính trung bình bảy mô hình, độ phủ cũng gần 80\% hơn, nhưng chưa phân biệt được rõ. Vì vậy đây được xem là lựa chọn thực tế. Độ phủ 80\% là mục tiêu, không phải điều được bảo đảm cho từng tháng.
 
-\subsection{Diễn tập năm 2018}\label{sec:dientap}
-Diễn tập chạy trọn quy trình Production trên năm 2018 bằng đúng mã nguồn và image dự kiến dùng cho năm 2019. Diễn tập đạt khi đủ 365 trên 365 đêm, chương trình kiểm chứng kết luận \code{COMPLETE} với 19 trên 19 phép kiểm tra, và khôi phục thử từ bản sao lưu thành công. Trong diễn tập, bộ lập lịch bị dừng một lần có chủ đích để kiểm tra việc chạy bù.
+\section{Mức coi một số là khác thường}\label{sec:khacthuong}
+Hệ thống dừng và hỏi lại khi số mới nhập cao hơn \so{nc/khac-thuong} lần mức nền. Trong các mức đã thử, đây là mức nhỏ nhất không báo nhầm ngày nào trong \so{nc/khac-thuong/ngay} ngày thật.
 
-\bang{2018-phat-hanh}{mã commit, image và mã băm của diễn tập 2018}
+\bang{nc-so-khac-thuong}{bảng mức coi một số là khác thường}
 
-\bang{2018-van-hanh}{kết quả diễn tập 2018: số đêm, số lần lỗi, kết luận kiểm chứng, thời gian mỗi đêm}
+Khi mỗi số bị gõ thừa một số 0, mức này phát hiện \so{nc/khac-thuong/bat} trên \so{nc/khac-thuong/ngay} lần. Những lần bỏ sót đều là ngày có nhu cầu nhỏ: 4 gõ thành 40 vẫn nằm trong mức bình thường. Mục~\ref{sec:dualoi} cho thấy hậu quả của một lần như vậy.
 
-\bang{2018-quyet-dinh}{bảng quyết định mô hình trong diễn tập 2018 với Ridge}
+\section{Những cảnh báo đã bỏ}\label{sec:canhbaobo}
+Phiên bản trước còn bảy cảnh báo chỉ để báo cho người: nhiều ngày thấp hơn cận dưới, sai số cao (hai mức), độ phủ giảm (hai mức) và PSI (hai mức). Chúng được bỏ vì trên năm 2017 và 2018, với cách đặt của nhóm, không cảnh báo nào được theo sau bởi 28 ngày có pinball cao hơn rõ.
 
-\bang{2018-canh-bao}{bảng cảnh báo trong diễn tập 2018 với Ridge}
+\bang{nc-canh-bao-bo}{bảng các cảnh báo đã bỏ}
 
-\bang{cuoi-nam}{độ phủ và sai số trong tháng 12/2018 của diễn tập, đặt cạnh Mục~\ref{sec:cu} và Mục~\ref{sec:thang12ridge}}
+PSI mức 1 có mức tăng pinball lớn nhất, nhưng khoảng tin cậy chứa 0 và các lần mở chỉ rơi vào vài ngày. PSI mức 2 mở quá ít để tính. Yurdakul và Naranjo đưa ra công thức tính ngưỡng gần đúng theo hai cỡ mẫu, số khoảng và mức ý nghĩa, với giả định các quan sát độc lập \cite{yurdakul2020}. Với 365 ngày tham chiếu, 56 ngày gần đây, 5 khoảng và mức ý nghĩa 5\%, nhóm tính được ngưỡng 0.195, và nó cũng không cho kết quả rõ. Kết quả này không chứng minh các cảnh báo đó vô ích. Có một việc chưa được thử: chúng có thể giúp nhận ra số liệu gõ sai mà bước kiểm tra bỏ sót hay không.
 
-Hai dòng năm 2019 trong Bảng~\ref{tab:cuoi-nam} được bàn ở Mục~\ref{sec:chatluong2019}.
+Độ dài 28 ngày dùng để chấm sau mỗi lần mở cảnh báo cũng cần nói rõ. Lý do chọn số này được viết \textbf{sau khi} đã có kết quả, và không độ dài nào khác được thử.
 
-\coso{2018}{Phần đánh giá của gói diễn tập cho đúng các số của Bảng~\ref{tab:policy}. Nó có thêm MA7 kèm phân vị phần dư, với pinball \so{2018/ma7/pinball}. Chính sách đang dùng thấp hơn mức này 0.252, khoảng tin cậy $[-0.413,\,-0.043]$.
+\section{Các phép so bổ sung}\label{sec:phepso}
+Sau khi chọn xong, nhóm xem lại những giá trị còn chưa có căn cứ. Trong Bảng~\ref{tab:nc-so-bo-sung}, không giá trị nào khác tốt hơn rõ, nên không giá trị nào bị đổi.
 
-Diễn tập đạt cả ba điều kiện: đủ \so{2018/nights} đêm, đạt \so{2018/pass} trên 19 phép kiểm tra, và khôi phục thử thành công. Bộ lập lịch bị dừng ở đêm 180 rồi tự chạy tiếp. Đêm đang dở được chạy lại, và cả hai lần chạy đều còn trong lịch sử.
+\bang{nc-so-bo-sung}{bảng các phép so bổ sung}
 
-Các con số tháng 12 của diễn tập trùng với lượt phát lại ở Mục~\ref{sec:thang12ridge}. Bảng~\ref{tab:cuoi-nam} cho thấy giới hạn chính của hệ thống trong năm 2018: khi nhu cầu tăng, độ phủ giảm từ \so{2018/truoc/coverage}\% xuống \so{2018/thang12/coverage}\%. Giám sát phát hiện việc này vào ngày 17/12. Ở lượt cũ bằng gradient boosting, cổng chất lượng từ chối ứng viên ngày 18/12 vì ứng viên kém champion 8.3\%. Với Ridge, ứng viên cùng ngày tốt hơn champion 0.2\% nên qua cổng, nhưng phải chạy song song 14 ngày và chưa thay được mô hình trước khi hết năm. Như vậy, ở cả hai lượt, hệ thống không khắc phục kịp trong tháng 12. Kiểm chứng và tái lập chỉ cho biết lịch sử được ghi đúng và chạy lại được. Chúng không cho biết dự báo đủ tin cậy cho bệnh viện.}{}
+Ngoài bảng này còn \so{nc/phep-so/cay} phép so về thông số của ba mô hình cây, cũng không phép nào thắng rõ. Cả đợt có \so{nc/phep-so/tong} phép so có thể làm đổi một giá trị. Mỗi phép dùng mức 95\% và \textbf{không có hiệu chỉnh cho việc so nhiều lần}. Với số lượng này, một vài kết quả ``rõ'' có thể chỉ do ngẫu nhiên.
 
-\section{Phân tích bổ sung trên năm 2018}\label{sec:bosung}
-Báo cáo tiến độ ngày 20/12/2026 nêu bốn phân tích nằm ngoài quy trình chính. Phương pháp được viết và commit trước khi chạy (\code{docs/phan-tich-bo-sung-2018.md}, commit \code{f75413f}). Năm 2018 khi đó đã được xem nhiều lần, nên đây là phân tích thăm dò. Không kết quả nào làm đổi mô hình, chính sách hay tham số. Trong mục này, chênh lệch dương nghĩa là kém hơn, và khoảng tin cậy 95\% dùng khối 14 ngày.
+Nhóm cũng lặp lại \so{nc/thong-ke/quyet-dinh} quyết định với số lần lấy mẫu và hạt giống khác. Có \so{nc/thong-ke/doi} quyết định thay đổi, đều về số ngày chạy song song.
 
-\subsection{Điểm thay đổi của nhu cầu theo tuần}
-Mục đích là đánh dấu lúc mức nhu cầu đổi, để đọc kết quả sau khi chạy. Thuật toán PELT tìm nghiệm tối ưu chính xác với chi phí tuyến tính trong điều kiện nhất định \cite{killick2012}. Nó được dùng thay cho quy tắc dựa trên độ lệch tuyệt đối trung vị, vốn đã bỏ sót đợt tăng mùa xuân. Dữ liệu là tổng nhu cầu của các tuần đủ bảy ngày, tách riêng các tuần Tết. Mức phạt được chọn trên 2016--2017 sao cho không quá 5\% chuỗi mô phỏng không có thay đổi bị báo nhầm.
+\section{Diễn tập ba cách vận hành trên năm 2018}\label{sec:dientap}
+\subsection{Cách chạy}
+Ba cách vận hành ở Mục~\ref{sec:abc} chạy qua đủ \so{vh2018/ngay} đêm của năm 2018, với cùng mô hình khởi đầu, cùng dữ liệu học đến 31/12/2017 và cùng số liệu vào mỗi tối. Kết quả được tính bằng hai đường: vòng lặp thật chạy từng đêm, và một bản phát lại tính từ dự báo có sẵn. Hai đường khớp nhau ở mọi ngày về mô hình được dùng, cảnh báo, lần thay và dự báo.
 
-PELT tìm được một mốc: tuần bắt đầu ngày 09/01/2017, mức trung bình tăng từ 409 lên 489 đơn vị mỗi tuần. Mốc này còn khi giảm nửa mức phạt và mất khi tăng gấp đôi. Thuật toán không tìm thấy mốc nào trong năm 2018. Nó cũng bỏ sót đợt tăng mùa xuân 2018 và không báo gì cho tháng 12, nên chưa giải quyết được hạn chế của quy tắc cũ.
+Trong phần này, cách A cũng đi qua cùng vòng lặp để ba kết quả so được với nhau. Quy trình thật của A, tức không có kiểm tra tự động, chỉ được đo ở Mục~\ref{sec:dualoi}.
 
-Sau khi lần chạy 2019 được niêm phong, cùng thuật toán với mức phạt đã cố định được áp dụng cho chuỗi đến hết năm 2019. Lần này có hai mốc: tuần 12/03/2018, mức trung bình từ 440 lên 539 đơn vị mỗi tuần, và tuần 11/11/2019, từ 539 lên 736. Mốc tháng 01/2017 không còn. Với nửa mức phạt có bốn mốc, với mức phạt gấp đôi chỉ có một mốc ở tuần 10/12/2018. Vị trí các mốc như vậy thay đổi khi có thêm dữ liệu và khi đổi mức phạt. Kết quả chỉ dùng để tham khảo khi đọc lại lịch sử. Mốc tháng 11/2019 trùng với ngày cảnh báo trôi dạt nhu cầu mở lần cuối trong năm, và đoạn sau mốc này chỉ có 7 tuần.
+\subsection{Độ chính xác và độ phủ}
+\textbf{Trên năm 2018, B và C không chính xác hơn A.} Pinball của C cao hơn A \so{vh2018/C-A}, khoảng tin cậy của mức giảm là \so{vh2018/C-A/khoang}. Dữ liệu chưa đủ để phân biệt hai cách. Như vậy không có nghĩa là hai cách đã được chứng minh ngang nhau.
 
-\subsection{Huấn luyện lại mỗi 1, 7 và 90 ngày}
-Phép so này tách riêng ảnh hưởng của tần suất, không có cổng chất lượng và chạy song song.
-\begin{table}[H]\caption{Tần suất huấn luyện lại với Ridge trên 365 ngày của năm 2018}\label{tab:tansuat}\small\centering
-\begin{tabular}{@{}lrrrrrr@{}}\toprule
-Mỗi & Số lần & Pinball gốc & Pinball phục vụ & MAE & Độ phủ (\%) & Ngày vượt cận trên\\\midrule
-1 ngày & 365 & 3.971 & 3.975 & 12.37 & 79.5 & 42\\
-7 ngày & 53 & 3.987 & 3.989 & 12.41 & 80.0 & 41\\
-90 ngày & 5 & 3.978 & 3.983 & 12.36 & 78.9 & 47\\\bottomrule
-\end{tabular}\nguon{\code{reports/zenodo\_extra\_2018/refit\_summary.csv}}\end{table}
-So với 90 ngày, pinball gốc chênh $-0.008$ $[-0.036,\,0.015]$ khi huấn luyện lại mỗi ngày và $+0.008$ $[-0.018,\,0.030]$ khi huấn luyện lại mỗi tuần. Dữ liệu không phân biệt được ba tần suất, trong khi huấn luyện mỗi ngày cần 365 lần thay vì 5 lần.
+\bang{vh2018-chinh-sach}{bảng ba cách vận hành}
 
-\subsection{Cộng sai lệch trung vị của 14 ngày gần nhất}
-Trung vị dự báo được cộng thêm trung vị của sai lệch trong 14 ngày gần nhất, để thử phản ứng nhanh hơn khi nhu cầu đổi mức. Cách này \textbf{làm dự báo kém đi}. Với chính sách \code{adaptive\_6\_retry}, sai lệch trung bình giảm từ 2.8 xuống 0.3 đơn vị, nhưng MAE tăng từ 12.36 lên 13.24, và trong tháng 12 tăng từ 15.6 lên 19.1. Pinball ba phân vị tăng 0.15 $[0.03,\,0.20]$. Với chính sách giữ nguyên mô hình, MAE tăng từ 12.34 lên 13.18 và pinball tăng 0.14 $[0.03,\,0.19]$. Phép cộng không được đưa vào hệ thống.
+\bang{vh2018-chenh-lech}{bảng chênh lệch giữa ba cách vận hành}
 
-\subsection{Cảnh báo có xét độ lớn}
-Quy tắc đang dùng đếm số ngày vượt cận trên. Quy tắc thử nghiệm cộng độ lớn của các lần vượt trong 28 ngày, với ngưỡng là mức lớn nhất của năm tham chiếu 2017. Với ngưỡng này, quy tắc \textbf{không mở lần nào trong năm 2018}, nên bỏ qua cả đợt tăng tháng 12. Trong cùng năm, quy tắc đếm mở 7 đợt, 72 ngày với chính sách giữ nguyên, và 4 đợt, 60 ngày với chính sách theo lịch. Quy tắc đếm cũng mở 3 đợt trong năm 2017. Phân tích chỉ so thời điểm mở cảnh báo, chưa đo ảnh hưởng đến việc huấn luyện lại. Quy tắc đếm được giữ.
+Điểm khác nhau thấy được là độ phủ. A phủ \so{vh2018/A/phu}\% số ngày, B và C phủ \so{vh2018/C/phu}\%. Số ngày thực tế cao hơn cận trên giảm từ \so{vh2018/A/tren} xuống \so{vh2018/C/tren}. Đổi lại, khoảng rộng trung bình \so{vh2018/C/rong} túi thay vì \so{vh2018/A/rong}.
+
+A và B khác nhau ở nhiều điểm cùng lúc: huấn luyện lại, chỉnh khoảng, kiểm tra số liệu và chạy bù. Vì vậy chênh lệch giữa A và B không quy được cho riêng việc huấn luyện lại.
+% regenerate after the 2018 rehearsal (metrics.csv: raw_coverage_80)
+Trước khi chỉnh khoảng, độ phủ của B là 76.4\%, không cao hơn 76.7\% của A. Phần tăng độ phủ đến từ bước chỉnh khoảng, không đến từ huấn luyện lại. Năm 2018 cũng là năm dùng để chọn bước này, nên đây không phải bằng chứng độc lập. Tương tự, C khác B ở cả một chuỗi gồm cảnh báo, so mô hình, chạy song song và thay.
+
+\subsection{So với trung bình 7 ngày và ARIMA}\label{sec:moc}
+Người dùng ở bệnh viện cần biết hai điều: dự báo thường lệch bao nhiêu, và cận trên bao được những ngày nhu cầu cao đến đâu. Hai kết quả này không rõ ràng như nhau, nên luôn phải đọc cùng nhau. Các số dưới đây là của C; B cho cùng số. Các số ở mục này và Mục~\ref{sec:cu-moi} lấy từ một lần tính thử trên năm 2018 và sẽ được tính lại cùng lần diễn tập cuối.
+\begin{itemize}
+% regenerate after the 2018 rehearsal (hospital.csv)
+\item \textbf{Sai số thường ngày: tốt hơn rõ.} Trung vị dự báo lệch trung bình 12.15 túi mỗi ngày (MAE). Trung bình 7 ngày thuần túy lệch 13.16 túi. Mức giảm là 1.00 túi, khoảng tin cậy $[0.39,\,1.56]$.
+% regenerate after the 2018 rehearsal (hospital.csv)
+\item \textbf{Cận trên trong những ngày nhu cầu cao: chưa phân biệt được.} Pinball ở mức 0.9 là 3.04, so với 3.05 của trung bình 7 ngày cộng sai số quá khứ. Mức giảm là 0.01, khoảng tin cậy $[-0.14,\,0.18]$. Cả hai cận trên đều bị vượt 44 ngày.
+\end{itemize}
+Kết quả thứ hai là cách chấm cận trên, không phải số đo thiếu máu, vì khóa luận không có dữ liệu tồn kho.
+
+ARIMA có mùa vụ theo tuần là mốc thứ hai. Nó chỉ dùng nhu cầu quá khứ, dự báo trước một ngày và được ước lượng lại 90 ngày một lần.
+% regenerate after the 2018 rehearsal (against_references.csv)
+Trước khi chỉnh khoảng, pinball của B và C là 3.905, của ARIMA là 3.959. Mức giảm là 0.054, tức 1.4\%, khoảng tin cậy $[-0.021,\,0.122]$. \textbf{Mô hình của hệ thống tốt hơn rõ trung bình 7 ngày, nhưng chưa phân biệt được với ARIMA.} Mốc ARIMA được thêm sau khi đã chọn mô hình và không tham gia việc chọn.
+
+\subsection{Bản cũ và bản mới sau mỗi lần huấn luyện lại}\label{sec:cu-moi}
+Ở B và C, bản mới được dùng ngay mà không so chất lượng với bản cũ. Để biết điều đó có hại không, sau mỗi lần huấn luyện lại, bản cũ được giữ nguyên và dự báo cùng các ngày với bản mới, cho đến lần huấn luyện lại kế tiếp. Phép so dùng pinball trước khi chỉnh khoảng. Nó được tính sau và không ảnh hưởng dự báo nào.
+% regenerate after the 2018 rehearsal (refits.csv)
+\textbf{Bản huấn luyện ngày 28/09/2018 kém rõ bản mà nó thay.} Mức giảm pinball là $-0.026$, khoảng tin cậy $[-0.052,\,-0.004]$, trên 90 ngày. Kết luận không đổi với khối 7 và 28 ngày. Hai giai đoạn đủ 90 ngày còn lại, bắt đầu ngày 01/04/2018 và 30/06/2018, chưa phân biệt được. Lần huấn luyện ngày 27/12/2018 chỉ có 5 ngày để so nên không có kết luận.
+
+Đây chỉ là ba giai đoạn, và không có hiệu chỉnh cho việc so nhiều lần. Kết quả cho thấy huấn luyện lại có thể làm dự báo kém đi trong một giai đoạn. Nó không cho biết điều này hay xảy ra đến đâu.
+
+\subsection{Diễn biến trong năm}
+\bang{vh2018-hoat-dong}{bảng việc hệ thống đã làm}
+
+B và C cho cùng một dự báo trong cả năm, nên giữa hai cách không có khác biệt nào xảy ra. Ở C, cảnh báo mở \so{vh2018/C/canh-bao} lần, kéo dài \so{vh2018/C/ngay-canh-bao} ngày. Hệ thống so bảy mô hình, đề xuất một mô hình khác và cho chạy song song, nhưng năm kết thúc trước khi đủ 28 ngày. Vì vậy chưa có lần thay nào, và năm 2018 không nói gì về giá trị của C so với B.
+
+\hinh[0.95]{generated/vh2018-28-ngay.pdf}{Pinball và độ phủ trung bình 28 ngày của ba cách vận hành, năm 2018. B và C trùng nhau}{\code{\so{vh2018/thu-muc}}, mã băm \so{vh2018/seal}}
+
+\bang{vh2018-thang}{bảng kết quả theo tháng}
+
+Độ phủ trung bình cả năm che đi những tháng kém. Trong tháng 12/2018, độ phủ của cả A và C chỉ là \so{vh2018/C/thang12/phu}\%. Cảnh báo có mở trong đợt này, nhưng quá trình so và chạy song song cần ít nhất bốn tuần. Với một đợt tăng ngắn, C phát hiện được nhưng không kịp sửa.
+
+\subsection{Chi phí máy}
+Cả năm, các đêm chạy mất \so{vh2018/A/ca-nam} phút ở A, \so{vh2018/B/ca-nam} phút ở B và \so{vh2018/C/ca-nam} phút ở C. Đây chỉ là thời gian máy tính trên một máy chủ. Nó không gồm công xây dựng hệ thống, công bảo trì, hay việc xử lý lỗi ở mục sau. Khóa luận không đo chi phí hoặc khối lượng việc của bệnh viện.
+
+\section{Đưa lỗi vào để thử hệ thống}\label{sec:dualoi}
+\subsection{Cách thử}
+Có sáu loại lỗi. Năm loại là lỗi số liệu: thiếu một ngày, một ngày bị ghi hai lần, số âm, gõ thừa một số 0, và ghi 0 thay cho ô trống. Loại thứ sáu là sự cố: lượt chạy đêm bị ngắt sau khi đã dự báo nhưng trước khi ghi kết quả. Mỗi loại được đưa vào ngày 15 của từng tháng năm 2018, tức 12 lần, trên một bản sao của dữ liệu. Lần chạy không lỗi được dùng để đối chiếu.
+
+Phép thử cần giả định về con người:
+\begin{itemize}
+\item Khi biết có lỗi, người vận hành sửa số liệu và chạy lại ngay trong ngày, như nhau ở cả ba cách.
+\item Ở B và C, họ biết lỗi khi hệ thống dừng và báo.
+\item Ở A, họ chỉ biết khi xem lại số liệu theo danh sách vào sáng thứ Hai. \textbf{Lịch kiểm tra hằng tuần là giả định của nhóm}, không phải quan sát tại bệnh viện. Kết quả được tính thêm cho kiểm tra mỗi ngày và mỗi tháng.
+\end{itemize}
+Một dự báo bị tính là sai khi nó khác dự báo của lần chạy không lỗi, dù chỉ khác rất ít. Vì vậy bảng còn có \emph{tổng độ lệch}: cộng phần chênh của trung vị dự báo qua mọi ngày và mọi lần đưa lỗi. Lỗi không ai phát hiện vẫn được tính vào các cột này.
+
+Cách kết luận cho từng loại lỗi được chọn sau lần diễn tập đầu và trước khi chạy năm 2019. Chỉ viết ``ít thiệt hại hơn'' khi không chỉ số nào trong ba chỉ số xấu hơn và ít nhất một chỉ số tốt hơn: số lần khôi phục, số dự báo sai hoặc thiếu, và tổng độ lệch.
+
+\subsection{Kết quả}
+\coso{vh2018-loi}{%
+\textbf{Bốn loại lỗi dễ nhận ra đều bị chặn trước khi có dự báo ở B và C}\so{vh2018-loi/cau/chan-du}, còn ở A chúng làm sai dự báo cho đến lần kiểm tra kế tiếp\so{vh2018-loi/cau/it-hon}. Với lỗi gõ thừa một số 0, mỗi chỉ số cho một kết quả khác nhau\so{vh2018-loi/cau/go-thua}. B và C có nhiều dự báo sai hơn A: \so{vh2018-loi/one zero too many/B/sai} so với \so{vh2018-loi/one zero too many/A/sai}. Nhưng tổng độ lệch của chúng nhỏ hơn nhiều: \so{vh2018-loi/one zero too many/B/lech} so với \so{vh2018-loi/one zero too many/A/lech} túi. Với sự cố ngắt giữa chừng, B và C không tốt hơn A\so{vh2018-loi/cau/ngat}.
+}{\cho{kết luận chính của phép thử đưa lỗi vào năm 2018. Lần chạy lại chưa xong; lệnh sinh số ở đầu Phụ lục~\ref{app:thamso}}}
+
+\bang{vh2018-loi-bang}{bảng kết quả theo từng loại lỗi: số lần chặn được, khôi phục trên số lần đưa vào, dự báo sai, dự báo thiếu, tổng độ lệch, thao tác}
+
+\bang{vh2018-loi-ket-luan}{bảng kết luận theo từng loại lỗi, B và C so với A}
+
+\coso{vh2018-loi}{%
+\textbf{Một lần gõ sai đủ để ảnh hưởng rất lâu.} Có \so{vh2018-loi/lot} trong 12 lần gõ thừa số 0 không bị chặn: ngày \so{vh2018-loi/lot/ngay}, nhu cầu thật là \so{vh2018-loi/lot/so} túi. Số nhỏ nhân mười vẫn nằm dưới mức hỏi lại. B và C sau đó huấn luyện lại trên số sai này, nên có tổng cộng \so{vh2018-loi/one zero too many/B/sai} dự báo khác đi ở B và \so{vh2018-loi/one zero too many/C/sai} ở C, so với \so{vh2018-loi/one zero too many/A/sai} ở A. Tổng độ lệch lần lượt là \so{vh2018-loi/one zero too many/B/lech}, \so{vh2018-loi/one zero too many/C/lech} và \so{vh2018-loi/one zero too many/A/lech} túi. Hai con số này phải đọc cùng nhau, vì đếm số ngày không cho biết mỗi ngày lệch nhiều hay ít.
+
+\textbf{Sự cố ngắt giữa chừng.} Không cách nào có dự báo cho ngày hôm sau ngay trong buổi tối bị ngắt\so{vh2018-loi/cau/kip}. Lượt chạy theo lịch của tối kế tiếp đưa cả ba cách trở lại bình thường. Phép thử chỉ ngắt ở một điểm, nên không cho biết hệ thống có chịu được mọi kiểu hỏng hay không.
+
+\textbf{Thao tác của người.} B và C cần nhiều thao tác do lỗi gây ra hơn A\so{vh2018-loi/cau/thao-tac}: \so{vh2018-loi/B/thao-tac} ở B, \so{vh2018-loi/C/thao-tac} ở C và \so{vh2018-loi/A/thao-tac} ở A. Lý do là mỗi lần hệ thống dừng, người vận hành phải xem, sửa rồi chạy lại. Mặt khác, A có thêm \so{vh2018-loi/A/weekly/dinh-ky} lần kiểm tra định kỳ trong năm mà B và C không có. Hai loại việc này khác nhau nên được đếm riêng, không cộng lại. Kết quả không cho phép nói B và C giảm việc cho bệnh viện.
+}{}
+
+\bang{vh2018-loi-kiem-tra}{bảng kết quả của A khi người kiểm tra mỗi ngày, mỗi tuần và mỗi tháng}
+
+\coso{vh2018-loi}{%
+\textbf{Kết quả của A phụ thuộc vào giả định về lịch kiểm tra.} Kiểm tra càng thưa thì tổng độ lệch càng lớn\so{vh2018-loi/cau/nhip}. Nếu ở nơi áp dụng có người xem số liệu mỗi sáng, khoảng cách giữa A và B hoặc C sẽ nhỏ hơn.
+
+\textbf{Báo nhầm.} Trong cả năm 2018, hệ thống không dừng nhầm đêm nào khi số liệu đúng\so{vh2018-loi/cau/khong-bao-nham}.
+}{}
+
+\bang{vh2018-loi-tieu-chi}{bảng các tiêu chí đạt hoặc không đạt của phép thử đưa lỗi vào}
+
+\subsection{Cách đọc}
+Phép thử này cho biết hệ thống xử lý được loại lỗi nào. Nó không cho biết các lỗi đó xảy ra bao nhiêu lần trong thực tế, vì loại lỗi và số lần đều do nhóm đặt. Tổng của sáu loại lỗi vì vậy chỉ để tham khảo. Hệ thống phát hiện một số lỗi; nó không ngăn được việc nhập sai.
+
+\section{Giới hạn của kết quả năm 2018}\label{sec:gioihan2018}
+\begin{itemize}
+\item \textbf{Một chuỗi số liệu.} Dữ liệu là của một bệnh viện. Kết quả không suy ra được cho nơi khác.
+\item \textbf{Mỗi quyết định dựa trên một năm.} Tashman khuyên dùng nhiều giai đoạn kiểm tra khi đánh giá một chuỗi, nhưng cách này cần chuỗi dài \cite{tashman2000}. Theo nhóm, bốn năm dữ liệu là chưa đủ.
+\item \textbf{Năm 2018 vừa để chọn vừa để báo cáo.} Mô hình khởi đầu, nhịp và các ngưỡng đều được chọn trên chính năm này.
+\item \textbf{So nhiều lần.} \so{nc/phep-so/tong} phép so bổ sung không được hiệu chỉnh cho số lượng.
+\item \textbf{Cảnh báo ít dữ liệu.} Căn cứ của mức cảnh báo và của cửa sổ so mô hình là một sự kiện.
+\item \textbf{Con người là giả định.} Lịch kiểm tra của A và việc sửa lỗi ngay trong ngày chưa được quan sát ở bệnh viện nào.
+\item \textbf{Lịch nghỉ lễ là suy đoán có căn cứ.} Quốc gia của bệnh viện chỉ là rất có khả năng.
+\end{itemize}
 
 % ---------- 6 ----------
 \chapter{Phát lại Production trên năm 2019}\label{ch:2019}
@@ -813,11 +953,11 @@ Hai cặp so sánh chính là theo lịch so với giữ nguyên, và Adaptive 6
 
 Chính sách đang dùng thấp hơn MA7 6.8\%, và khoảng tin cậy không chứa 0 ở cả ba độ dài khối. Đây là cặp phụ.
 
-Pinball năm 2019 cao hơn năm 2018 (\so{2019/adaptive_6_retry/pinball} so với \so{2018/adaptive_6_retry/pinball}). Hai con số này không so trực tiếp được, vì nhu cầu năm 2019 cao hơn và biến động mạnh hơn: trung bình 82.6 đơn vị mỗi ngày với độ lệch chuẩn 23.9, so với 72.1 và 18.3 của năm 2018.
+Pinball năm 2019 cao hơn năm 2018 (\so{2019/adaptive_6_retry/pinball} so với \so{2018/adaptive_6_retry/pinball}). Hai con số này không so trực tiếp được, vì nhu cầu năm 2019 cao hơn và biến động mạnh hơn: trung bình 82.6 túi mỗi ngày với độ lệch chuẩn 23.9, so với 72.1 và 18.3 của năm 2018.
 
-Sai số dồn vào hai tháng. Tháng 2 có pinball 8.55 và tháng 12 là 9.17, trong khi các tháng 4 đến 9 đều dưới 4.3. Hai tháng này chiếm 28\% tổng pinball của năm. Đầu tháng 2, nhu cầu tăng lên 142 và 188 đơn vị trong hai ngày 01 và 02, rồi giảm còn 9 và 5 đơn vị trong hai ngày 04 và 05, dịp Tết. Cận trên khi đó khoảng 104 đến 111 và cận dưới khoảng 35 đến 42. Trong tháng 12, ba ngày 05, 13 và 15 có nhu cầu 208, 186 và 207 đơn vị, trong khi cận trên từ 120 đến 134. Nếu không tính ba ngày này, pinball của tháng 12 là 5.51. Cả tháng 12 cũng có mức cao hơn: không tính ba ngày trên, nhu cầu trung bình vẫn là 95.4 đơn vị mỗi ngày, so với 80.4 trong mười một tháng trước. Biến ngày lễ hiện có không giúp mô hình dự báo được những ngày như vậy. Bộ dữ liệu không ghi nguyên nhân.
+Sai số dồn vào hai tháng. Tháng 2 có pinball 8.55 và tháng 12 là 9.17, trong khi các tháng 4 đến 9 đều dưới 4.3. Hai tháng này chiếm 28\% tổng pinball của năm. Đầu tháng 2, nhu cầu tăng lên 142 và 188 túi trong hai ngày 01 và 02, rồi giảm còn 9 và 5 túi trong hai ngày 04 và 05, dịp Tết. Cận trên khi đó khoảng 104 đến 111 và cận dưới khoảng 35 đến 42. Trong tháng 12, ba ngày 05, 13 và 15 có nhu cầu 208, 186 và 207 túi, trong khi cận trên từ 120 đến 134. Nếu không tính ba ngày này, pinball của tháng 12 là 5.51. Cả tháng 12 cũng có mức cao hơn: không tính ba ngày trên, nhu cầu trung bình vẫn là 95.4 túi mỗi ngày, so với 80.4 trong mười một tháng trước. Biến ngày lễ hiện có không giúp mô hình dự báo được những ngày như vậy. Bộ dữ liệu không ghi nguyên nhân.
 
-Độ phủ cả năm là \so{2019/adaptive_6_retry/coverage}\%, gần mục tiêu 80\%, nhưng không đều: 90\% trong tháng 3 và tháng 4, 68\% trong tháng 8 và tháng 10, 71\% trong tháng 12. Trong 28 ngày cuối năm, khoảng phủ 19 ngày, bằng cuối năm 2018. Bảng~\ref{tab:cuoi-nam} cho thấy tháng 01/2019 chưa hồi phục sau đợt tăng cuối năm 2018: độ phủ \so{2019/thang1/coverage}\% và thực tế vẫn cao hơn trung vị \so{2019/thang1/bias} đơn vị mỗi ngày. Từ tháng 2 đến tháng 12, hai số này là \so{2019/sau/coverage}\% và \so{2019/sau/bias} đơn vị.
+Độ phủ cả năm là \so{2019/adaptive_6_retry/coverage}\%, gần mục tiêu 80\%, nhưng không đều: 90\% trong tháng 3 và tháng 4, 68\% trong tháng 8 và tháng 10, 71\% trong tháng 12. Trong 28 ngày cuối năm, khoảng phủ 19 ngày, bằng cuối năm 2018. Bảng~\ref{tab:cuoi-nam} cho thấy tháng 01/2019 chưa hồi phục sau đợt tăng cuối năm 2018: độ phủ \so{2019/thang1/coverage}\% và thực tế vẫn cao hơn trung vị \so{2019/thang1/bias} túi mỗi ngày. Từ tháng 2 đến tháng 12, hai số này là \so{2019/sau/coverage}\% và \so{2019/sau/bias} túi.
 
 \IfFileExists{generated/2019-28-ngay.pdf}{\hinh{generated/2019-28-ngay.pdf}{Pinball phục vụ và độ phủ, trung bình trượt 28 ngày, năm 2019}{gói 2019, mã băm \so{2019/seal}}}{\cho{hình diễn biến pinball và độ phủ 28 ngày trong năm 2019}}
 
@@ -913,7 +1053,7 @@ Năm 2019 không làm thay đổi kết luận này. Chính sách thích ứng k
 \begin{itemize}
 \item Mô hình không biết nguyên nhân của các đợt tăng. Cả lượt chạy cũ và lượt phát lại với Ridge đều không theo kịp tháng 12/2018. Tháng 2 và tháng 12/2019 cũng vậy.
 \item Khoảng dự báo có cùng độ rộng cho mọi ngày giữa hai lần huấn luyện, trước hiệu chỉnh.
-\item Bảo đảm lý thuyết của phương pháp conformal không áp dụng trọn vẹn cho chuỗi thời gian có trôi dạt.
+\item Cách chỉnh khoảng của hệ thống dùng cửa sổ trượt trên chuỗi thời gian, nên bảo đảm độ phủ của CQR không áp dụng.
 \end{itemize}
 \subsection{Về vận hành}
 \begin{itemize}
@@ -962,21 +1102,22 @@ Tái lập được lịch sử chỉ cho biết các con số đúng với quy 
 \bibitem{gibbs2021} I. Gibbs, E. Candès, ``Adaptive conformal inference under distribution shift,'' \textit{Advances in Neural Information Processing Systems}, vol. 34, 2021. \url{https://arxiv.org/abs/2106.00170}.
 \bibitem{barber2023} R. F. Barber, E. J. Candès, A. Ramdas, R. J. Tibshirani, ``Conformal prediction beyond exchangeability,'' \textit{The Annals of Statistics}, vol. 51, no. 2, pp. 816--845, 2023. doi: \url{10.1214/23-AOS2276}. \url{https://arxiv.org/abs/2202.13415}.
 \bibitem{zliobaite2010} I. Žliobaitė, ``Learning under concept drift: an overview,'' arXiv:1010.4784, 2010. \url{https://arxiv.org/abs/1010.4784}.
-\bibitem{yurdakul2018} B. Yurdakul, ``Statistical properties of population stability index,'' luận án tiến sĩ, Western Michigan University, 2018. \url{https://scholarworks.wmich.edu/dissertations/3208/}.
+\bibitem{yurdakul2020} B. Yurdakul, J. Naranjo, ``Statistical properties of the population stability index,'' \textit{Journal of Risk Model Validation}, vol. 14, no. 4, pp. 89--100, 2020. doi: \url{10.21314/JRMV.2020.227}.
 \bibitem{potgieter2023} C. J. Potgieter, C. Van Zyl, W. D. Schutte, F. Lombard, ``The population resemblance statistic: A chi-square measure of fit for banking,'' arXiv:2307.11878, 2023. \url{https://arxiv.org/abs/2307.11878}.
 \bibitem{kunsch1989} H. R. Künsch, ``The jackknife and the bootstrap for general stationary observations,'' \textit{The Annals of Statistics}, vol. 17, no. 3, pp. 1217--1241, 1989. doi: \url{10.1214/aos/1176347265}.
+\bibitem{mackinnon2007} J. G. MacKinnon, ``Bootstrap hypothesis testing,'' QED Working Paper 1127, Queen's University, 2007.
 \bibitem{killick2012} R. Killick, P. Fearnhead, I. A. Eckley, ``Optimal detection of changepoints with a linear computational cost,'' \textit{Journal of the American Statistical Association}, vol. 107, no. 500, pp. 1590--1598, 2012. doi: \url{10.1080/01621459.2012.737745}. \url{https://arxiv.org/abs/1101.1438}.
 \bibitem{xgboost} T. Chen, C. Guestrin, ``XGBoost: A scalable tree boosting system,'' KDD, 2016. \url{https://arxiv.org/abs/1603.02754}.
 \bibitem{lightgbm} G. Ke và cộng sự, ``LightGBM: A highly efficient gradient boosting decision tree,'' \textit{Advances in Neural Information Processing Systems}, vol. 30, 2017.
 \bibitem{sculley2015} D. Sculley và cộng sự, ``Hidden technical debt in machine learning systems,'' \textit{Advances in Neural Information Processing Systems}, vol. 28, 2015.
-\bibitem{paleyes2022} A. Paleyes, R.-G. Urma, N. D. Lawrence, ``Challenges in deploying machine learning: A survey of case studies,'' \textit{ACM Computing Surveys}, vol. 55, no. 6, pp. 1--29, 2022. doi: \url{10.1145/3533378}.
+\bibitem{paleyes2022} A. Paleyes, R.-G. Urma, N. D. Lawrence, ``Challenges in deploying machine learning: A survey of case studies,'' \textit{ACM Computing Surveys}, vol. 55, no. 6, bài 114, 29 trang, 2022. doi: \url{10.1145/3533378}.
 \bibitem{amershi2019} S. Amershi và cộng sự, ``Software engineering for machine learning: A case study,'' ICSE-SEIP, pp. 291--300, 2019. doi: \url{10.1109/ICSE-SEIP.2019.00042}.
 \bibitem{polyzotis2017} N. Polyzotis, S. Roy, S. E. Whang, M. Zinkevich, ``Data management challenges in production machine learning,'' SIGMOD, pp. 1723--1726, 2017. doi: \url{10.1145/3035918.3054782}.
 \bibitem{kreuzberger2023} D. Kreuzberger, N. Kühl, S. Hirschl, ``Machine learning operations (MLOps): Overview, definition, and architecture,'' \textit{IEEE Access}, vol. 11, pp. 31866--31879, 2023. doi: \url{10.1109/ACCESS.2023.3262138}.
 \bibitem{breck2017} E. Breck, S. Cai, E. Nielsen, M. Salib, D. Sculley, ``The ML test score: A rubric for ML production readiness and technical debt reduction,'' IEEE Big Data, pp. 1123--1132, 2017. doi: \url{10.1109/BigData.2017.8258038}.
 \bibitem{sklinear} scikit-learn, ``Linear models,'' tài liệu chính thức. \url{https://scikit-learn.org/stable/modules/linear_model.html}.
+\bibitem{skensemble} scikit-learn, ``Ensembles: Gradient boosting, random forests, bagging, voting, stacking,'' tài liệu chính thức, mục 1.11.1. \url{https://scikit-learn.org/stable/modules/ensemble.html}.
 \bibitem{sktree} scikit-learn, ``Decision trees,'' tài liệu chính thức. \url{https://scikit-learn.org/stable/modules/tree.html}.
-\bibitem{sktss} scikit-learn, ``TimeSeriesSplit,'' tài liệu chính thức. \url{https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html}.
 \bibitem{skpitfall} scikit-learn, ``Common pitfalls and recommended practices,'' tài liệu chính thức. \url{https://scikit-learn.org/stable/common_pitfalls.html}.
 \bibitem{mlflowtracking} MLflow, ``MLflow Tracking,'' tài liệu chính thức. \url{https://mlflow.org/docs/latest/ml/tracking/}.
 \bibitem{mlflowregistry} MLflow, ``MLflow Model Registry,'' tài liệu chính thức. \url{https://mlflow.org/docs/latest/ml/model-registry/}.
@@ -1000,26 +1141,49 @@ Danh sách tự sinh từ các dấu \textbf{[TODO]} trong bài.
 \par\vspace{6pt}{\small\singlespacing\setlength{\parindent}{0pt}\listoftodos}
 
 \chapter{Tham số chính và căn cứ}\label{app:thamso}
-{\small\begin{longtable}{@{}p{5cm}p{3cm}p{6.5cm}@{}}
-\caption{Tham số vận hành và mức căn cứ}\label{tab:thamso}\\\toprule
-Tham số & Giá trị & Căn cứ\\\midrule\endfirsthead
-\toprule Tham số & Giá trị & Căn cứ\\\midrule\endhead\bottomrule\endfoot
-Phân vị & 0.1, 0.5, 0.9 & Số ngày ở mỗi đuôi; trung vị ít bị kéo bởi ngày cực đoan\\
-Cửa sổ phần dư & 365 ngày & Theo danh mục ứng viên của nghiên cứu chọn mô hình. Lý do chọn đúng 365 chưa được ghi lại\\
-Cửa sổ hiệu chỉnh & 56 ngày, $\gamma=0$ & Lưới 2018 với Ridge: không cách nào tốt hơn 1\%; giữ theo quy tắc đặt trước\\
-Cửa sổ giám sát & 28 ngày & Bốn tuần trọn\\
-Ngưỡng vượt cận & 6 trong 28 ngày & Phép tính báo động giả với giả định độc lập\\
-Ngưỡng sai số, độ phủ & 1.5 lần; 0.15 & Đặt tay; giữ theo quy tắc đặt trước, có báo kết quả chạy lại với Ridge\\
-Ngưỡng PSI & 0.10; 0.25 & Quy ước\\
-Lịch huấn luyện lại & 90 ngày & Nghiên cứu 2018 với Ridge: 30 và 180 ngày không tốt hơn 1\%; giữ theo quy tắc đặt trước\\
-Khoảng cách giữa hai lần xét & 14 ngày & Quy ước, chưa có căn cứ\\
-Dung sai cổng chất lượng & 5\% & Vai trò lọc thô; con số chưa có căn cứ thống kê\\
-Thời gian chạy song song & 14 ngày & Đánh đổi giữa độ nhiễu và độ trễ\\
-Khối bootstrap & 14 ngày & Định trước; báo kèm 7 và 28 ngày\\
-\end{longtable}}
-\chapter{Các lần xét trong lượt chạy cũ}\label{app:cu}
-Bảng này thuộc lượt phát lại năm 2018 bằng gradient boosting, tóm tắt ở Mục~\ref{sec:cu}. Nó không mô tả hệ thống hiện tại.
-\begin{table}[H]\caption{Kết quả cũ: các lần xét của chính sách 6 ngày vượt, mô hình gradient boosting}\label{tab:decision}\small
+Hai bảng dưới đây được sinh từ tệp cấu hình và sổ quyết định trong kho mã. Mọi bảng, biểu đồ và con số của năm 2018 trong Chương~\ref{ch:2018} được sinh bằng một lệnh:
+\begin{verbatim}
+PYTHONPATH=src python tools/report_study_tables.py \
+    --policy-study <thư mục diễn tập> --fault-study <thư mục đưa lỗi vào> \
+    --out report/generated
+\end{verbatim}
+Lệnh này dừng nếu thiếu tệp hoặc nếu phép thử đưa lỗi vào chưa hoàn tất. Mỗi tệp sinh ra ghi thư mục nguồn và mã băm SHA-256 của các tệp đầu vào.
+
+\bang{nc-tham-so}{bảng tham số vận hành và căn cứ}
+
+\bang{nc-mo-hinh-tham-so}{bảng thông số của bảy mô hình}
+
+\chapter{Phiên bản trước của hệ thống}\label{app:cu}
+Phụ lục này giữ lại phần cần thiết của phiên bản trước, vì lần chạy năm 2019 ở Chương~\ref{ch:2019} dùng phiên bản đó. \textbf{Không con số nào ở đây mô tả hệ thống hiện tại.} Cách chấm và biến đầu vào của hai phiên bản khác nhau, nên các con số không so trực tiếp với Chương~\ref{ch:2018} được.
+
+\section{Thiết kế của phiên bản trước}\label{sec:cu}
+\begin{table}[H]\caption{Khác nhau giữa phiên bản trước và phiên bản hiện tại}\label{tab:khacnhau}\small
+\begin{tabularx}{\linewidth}{@{}p{3.2cm} Y Y@{}}\toprule
+Phần & Phiên bản trước & Phiên bản hiện tại\\\midrule
+Mô hình khởi đầu & Ridge, khoảng dự báo lấy từ 365 phần dư gần nhất; trước đó nữa là gradient boosting & Hồi quy phân vị tuyến tính\\
+Biến đầu vào & Hai biến: tổng 7 ngày gần nhất, ngày lễ theo thứ & Độ lệch so với mức nền 90 ngày, và các nhóm biến chọn trên năm 2017\\
+Huấn luyện lại & Theo lịch 90 ngày, hoặc sớm hơn khi có 6 ngày vượt trong 28 ngày & Chỉ theo lịch \so{nc/nhip} ngày\\
+Khi có cảnh báo & Huấn luyện lại cùng loại mô hình & So bảy loại mô hình, cảnh báo ở mức \so{nc/canh-bao} ngày\\
+Điều kiện thay & Kém không quá 5\% trên 28 ngày, chạy song song 14 ngày, bằng nhau thì thay & Phải tốt hơn, chạy song song \so{nc/song-song} ngày, bằng nhau thì giữ\\
+Cảnh báo & Tám quy tắc, có PSI, sai số, độ phủ & Một quy tắc: ngày vượt cận trên\\\bottomrule
+\end{tabularx}\nguon{lịch sử mã nguồn và \code{docs/giao-thuc-2019-v2.md}}\end{table}
+Phiên bản này có tên chính sách \code{adaptive\_6\_retry}: nếu lần xét theo cảnh báo không thay được mô hình, hệ thống xét lại sau 14 ngày.
+
+\begin{table}[H]\caption{Phiên bản trước: pinball trên khoảng người dùng thấy khi phát lại trọn năm 2018 bằng hai mô hình}\label{tab:ridgegb}\small\centering
+\begin{tabular}{@{}lrrr@{}}\toprule
+Chính sách & Gradient boosting & Ridge & Thay đổi\\\midrule
+Giữ nguyên mô hình & 4.256 & 4.022 & $-$5.5\%\\
+Theo lịch 90 ngày & 4.216 & 3.984 & $-$5.5\%\\
+Lịch + 4 ngày vượt & 4.220 & 3.971 & $-$5.9\%\\
+Lịch + 6 ngày vượt & 4.095 & 3.976 & $-$2.9\%\\\bottomrule
+\end{tabular}\nguon{tệp \code{reports/zenodo\_policy\_comparison.csv}, bản trước và sau khi đổi mô hình}\end{table}
+Ridge và hai biến của nó được chọn trên chính năm 2018, nên bảng này có thể nghiêng về Ridge. So sánh không có khoảng tin cậy.
+
+\bang{cuoi-nam}{độ phủ và sai số của phiên bản trước quanh cuối năm 2018}
+
+Bảng~\ref{tab:cuoi-nam} được giữ vì Chương~\ref{ch:2019} dẫn đến nó.
+
+\begin{table}[H]\caption{Phiên bản trước: các lần xét của chính sách 6 ngày vượt trong năm 2018, mô hình gradient boosting}\label{tab:decision}\small
 \begin{tabularx}{\linewidth}{@{}l Y r l@{}}\toprule
 Ngày 2018 & Kết quả & Ứng viên so với champion & Kích hoạt\\\midrule
 01/04 & Không qua cổng & +7.4\% & lịch\\
@@ -1030,5 +1194,13 @@ Ngày 2018 & Kết quả & Ứng viên so với champion & Kích hoạt\\\midrul
 10/11 & Loại v3 & +6.0\% & kết thúc chạy song song\\
 18/12 & Không qua cổng & +8.3\% & vượt cận trên\\\bottomrule
 \end{tabularx}\nguon{lượt phát lại 2018 cũ. Số dương: ứng viên kém hơn champion}\end{table}
-Phiên bản v3 tốt hơn 8.5\% ở cổng chất lượng nhưng kém 6.0\% khi chạy song song. Hai bước so sánh vì vậy có thể cho kết luận trái nhau.
+
+\section{Các phân tích bổ sung của phiên bản trước}\label{sec:bosung}
+Bốn phân tích sau được làm trên năm 2018 với Ridge. Phương pháp được viết trước khi chạy (\code{docs/phan-tich-bo-sung-2018.md}, commit \code{f75413f}), nhưng năm 2018 khi đó đã được xem nhiều lần. Trong mục này, chênh lệch dương nghĩa là kém hơn.
+\begin{description}[style=nextline,leftmargin=1cm]
+\item[Tìm lúc nhu cầu đổi mức.] Thuật toán PELT \cite{killick2012} tìm được một mốc, tuần bắt đầu ngày 09/01/2017, và không tìm thấy mốc nào trong năm 2018. Kết quả đổi khi đổi mức phạt của thuật toán, nên chỉ để tham khảo.
+\item[Huấn luyện lại mỗi 1, 7 và 90 ngày.] Pinball trước khi chỉnh là 3.971, 3.987 và 3.978. Dữ liệu không phân biệt được ba nhịp.
+\item[Cộng sai lệch trung vị của 14 ngày gần nhất.] Cách này làm dự báo kém đi: pinball tăng 0.15, khoảng tin cậy $[0.03,\,0.20]$. Nó không được dùng.
+\item[Cảnh báo có xét độ lớn.] Quy tắc này cộng độ lớn của các lần vượt thay vì đếm số ngày. Với ngưỡng lấy từ năm 2017, nó không mở lần nào trong năm 2018, kể cả trong đợt tăng tháng 12. Nó không được dùng.
+\end{description}
 \end{document}

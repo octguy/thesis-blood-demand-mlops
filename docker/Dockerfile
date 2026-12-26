@@ -46,9 +46,11 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY src ./src
 COPY configs ./configs
+COPY reports/thesis_study/basis/verdicts.yaml ./reports/thesis_study/basis/
+COPY reports/thesis_study/4_selected_thresholds.yaml ./reports/thesis_study/
 COPY tools/init_demo_env.py tools/check_demo.py tools/track_zenodo.py tools/run_development_studies.py \
      tools/verify_production.py tools/reproduce_run.py tools/evaluate_production.py tools/make_bundle.py \
-     tools/compare_servers.py ./tools/
+     tools/compare_servers.py tools/restore_night.py ./tools/
 # Nghiên cứu 2018 (tools/run_development_studies.py) cần các script chọn biến; không đưa notebook .ipynb vào image.
 COPY notebooks/freeze_predictors.py notebooks/_fit_tracking.py notebooks/_selection_core.py \
      notebooks/_selection_study.py notebooks/_study_sources.py notebooks/_recovered.py \

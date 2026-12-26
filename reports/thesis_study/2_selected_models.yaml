@@ -1,0 +1,153 @@
+stage: models
+study_version: v2
+tuned_on:
+- '2017-01-01'
+- '2017-12-31'
+scored_on:
+- '2018-01-01'
+- '2018-12-31'
+commit: d0f79c50eefbbe8d80cf51d91f3149efb547132b
+data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+starting_model: quantile_regression
+pool:
+  ridge:
+    columns:
+    - dev_lag_1
+    - dev_roll_mean_7
+    - weekday_Monday
+    - weekday_Tuesday
+    - weekday_Wednesday
+    - weekday_Thursday
+    - weekday_Friday
+    - weekday_Saturday
+    - weekday_Sunday
+    - dev_lag_2
+    - dev_lag_3
+    - exog_max_temp
+    - exog_min_temp
+    - exog_rainy
+    params:
+      alpha: 300
+  lasso:
+    columns:
+    - dev_lag_1
+    - dev_roll_mean_7
+    - dev_lag_2
+    - dev_lag_3
+    - weekday_Monday
+    - weekday_Tuesday
+    - weekday_Wednesday
+    - weekday_Thursday
+    - weekday_Friday
+    - weekday_Saturday
+    - weekday_Sunday
+    - exog_max_temp
+    - exog_min_temp
+    - exog_rainy
+    params:
+      alpha: 0.5
+  elasticnet:
+    columns:
+    - dev_lag_1
+    - dev_roll_mean_7
+    - weekday_Monday
+    - weekday_Tuesday
+    - weekday_Wednesday
+    - weekday_Thursday
+    - weekday_Friday
+    - weekday_Saturday
+    - weekday_Sunday
+    - dev_lag_2
+    - dev_lag_3
+    - exog_max_temp
+    - exog_min_temp
+    - exog_rainy
+    params:
+      alpha: 1
+      l1_ratio: 0.2
+  quantile_regression:
+    columns:
+    - dev_lag_1
+    - dev_roll_mean_7
+    - weekday_Monday
+    - weekday_Tuesday
+    - weekday_Wednesday
+    - weekday_Thursday
+    - weekday_Friday
+    - weekday_Saturday
+    - weekday_Sunday
+    - exog_max_temp
+    - exog_min_temp
+    - exog_rainy
+    - holiday
+    - holiday_x_weekday
+    - dev_lag_2
+    - dev_lag_3
+    - week_before_holiday
+    - week_after_holiday
+    params:
+      alpha: 0.015
+  hist_gbdt:
+    columns:
+    - dev_lag_1
+    - dev_roll_mean_7
+    - weekday_Monday
+    - weekday_Tuesday
+    - weekday_Wednesday
+    - weekday_Thursday
+    - weekday_Friday
+    - weekday_Saturday
+    - weekday_Sunday
+    - holiday
+    - holiday_x_weekday
+    - exog_max_temp
+    - exog_min_temp
+    - exog_rainy
+    - dev_lag_2
+    - dev_lag_3
+    - week_before_holiday
+    - week_after_holiday
+    params:
+      max_iter: 300
+      learning_rate: 0.02
+      max_leaf_nodes: 3
+  lightgbm:
+    columns:
+    - dev_lag_1
+    - dev_roll_mean_7
+    - weekday_Monday
+    - weekday_Tuesday
+    - weekday_Wednesday
+    - weekday_Thursday
+    - weekday_Friday
+    - weekday_Saturday
+    - weekday_Sunday
+    - holiday
+    - holiday_x_weekday
+    - week_before_holiday
+    - week_after_holiday
+    params:
+      n_estimators: 150
+      learning_rate: 0.02
+      num_leaves: 7
+  xgboost:
+    columns:
+    - dev_lag_1
+    - dev_roll_mean_7
+    - holiday
+    - holiday_x_weekday
+    - dev_lag_2
+    - dev_lag_3
+    - weekday_Monday
+    - weekday_Tuesday
+    - weekday_Wednesday
+    - weekday_Thursday
+    - weekday_Friday
+    - weekday_Saturday
+    - weekday_Sunday
+    - week_before_holiday
+    - week_after_holiday
+    params:
+      n_estimators: 300
+      learning_rate: 0.02
+      max_leaves: 7

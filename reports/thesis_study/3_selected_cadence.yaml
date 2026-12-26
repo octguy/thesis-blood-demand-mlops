@@ -1,0 +1,138 @@
+stage: cadence
+study_version: v2
+evaluated_on:
+- '2018-01-01'
+- '2018-12-31'
+commit: 8f23a2822dd1928772e14e1b7a8f016fa554d4e4
+data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+starting_model: quantile_regression
+windows:
+- 1
+- 3
+- 7
+- 30
+- 90
+- 0
+best_cadence_days: 90
+chosen_cadence_days: 90
+beats_no_retrain: false
+starting_model_summary:
+  best_cadence_days: 90
+  coarsest_indistinguishable_days: 90
+  best_pinball: 3.9047866906031556
+  chosen_pinball: 3.9047866906031556
+  chosen_fits: 5
+  chosen_fit_seconds: 1.2637900412082672
+  no_retrain_pinball: 3.9056422782039695
+  beats_no_retrain: false
+  vs_no_retrain_gain: 0.0008555876008142088
+  vs_no_retrain_gain_pct: 0.02190645071590262
+  vs_no_retrain_gain_low: -0.01596710702479084
+  vs_no_retrain_gain_high: 0.01350647786312392
+  vs_no_retrain_gain_low_block7: -0.01843641580150759
+  vs_no_retrain_gain_high_block7: 0.01861976604171761
+  vs_no_retrain_gain_low_block28: -0.012044908619641607
+  vs_no_retrain_gain_high_block28: 0.012776615425892389
+reference_models:
+  ridge:
+    best_cadence_days: 1
+    coarsest_indistinguishable_days: 90
+    best_pinball: 3.9427830754882796
+    chosen_pinball: 3.9451486585128013
+    chosen_fits: 5
+    chosen_fit_seconds: 0.10113714006729424
+    no_retrain_pinball: 3.939937400302346
+    beats_no_retrain: false
+    vs_no_retrain_gain: -0.005211258210455537
+    vs_no_retrain_gain_pct: -0.13226753831306132
+    vs_no_retrain_gain_low: -0.024896201257115766
+    vs_no_retrain_gain_high: 0.01488762025311427
+    vs_no_retrain_gain_low_block7: -0.02301333364115103
+    vs_no_retrain_gain_high_block7: 0.01377081405024349
+    vs_no_retrain_gain_low_block28: -0.026810578965939323
+    vs_no_retrain_gain_high_block28: 0.008511634328205417
+  lasso:
+    best_cadence_days: 90
+    coarsest_indistinguishable_days: 90
+    best_pinball: 3.9351441935222233
+    chosen_pinball: 3.9351441935222233
+    chosen_fits: 5
+    chosen_fit_seconds: 0.10039453487843275
+    no_retrain_pinball: 3.920287045701071
+    beats_no_retrain: false
+    vs_no_retrain_gain: -0.0148571478211522
+    vs_no_retrain_gain_pct: -0.37898112173812193
+    vs_no_retrain_gain_low: -0.03432302743890658
+    vs_no_retrain_gain_high: 0.00451432570678257
+    vs_no_retrain_gain_low_block7: -0.03466311043861506
+    vs_no_retrain_gain_high_block7: 0.007485766539514401
+    vs_no_retrain_gain_low_block28: -0.03562002698384306
+    vs_no_retrain_gain_high_block28: 0.004240424776597378
+  elasticnet:
+    best_cadence_days: 90
+    coarsest_indistinguishable_days: 90
+    best_pinball: 3.972408622532047
+    chosen_pinball: 3.972408622532047
+    chosen_fits: 5
+    chosen_fit_seconds: 0.17807828192599118
+    no_retrain_pinball: 3.9610084389489333
+    beats_no_retrain: false
+    vs_no_retrain_gain: -0.011400183583113573
+    vs_no_retrain_gain_pct: -0.28781013115282955
+    vs_no_retrain_gain_low: -0.023578543543766
+    vs_no_retrain_gain_high: -0.0003682202747631838
+    vs_no_retrain_gain_low_block7: -0.0231788281854827
+    vs_no_retrain_gain_high_block7: 0.0009163284996898752
+    vs_no_retrain_gain_low_block28: -0.02426036153490154
+    vs_no_retrain_gain_high_block28: 5.501294914869996e-06
+  hist_gbdt:
+    best_cadence_days: 1
+    coarsest_indistinguishable_days: 90
+    best_pinball: 3.961301686804287
+    chosen_pinball: 3.9840351197327317
+    chosen_fits: 5
+    chosen_fit_seconds: 4.026477775070816
+    no_retrain_pinball: 3.9566696652641467
+    beats_no_retrain: false
+    vs_no_retrain_gain: -0.027365454468584977
+    vs_no_retrain_gain_pct: -0.6916284851583147
+    vs_no_retrain_gain_low: -0.06439388526091926
+    vs_no_retrain_gain_high: 0.01211051338595631
+    vs_no_retrain_gain_low_block7: -0.06261026543936596
+    vs_no_retrain_gain_high_block7: 0.012439651391143778
+    vs_no_retrain_gain_low_block28: -0.06412659347752775
+    vs_no_retrain_gain_high_block28: 0.007520653298680224
+  lightgbm:
+    best_cadence_days: 3
+    coarsest_indistinguishable_days: 90
+    best_pinball: 3.999295054059387
+    chosen_pinball: 4.027983382215143
+    chosen_fits: 5
+    chosen_fit_seconds: 0.4525957510340959
+    no_retrain_pinball: 4.045147565327434
+    beats_no_retrain: false
+    vs_no_retrain_gain: 0.017164183112290635
+    vs_no_retrain_gain_pct: 0.424315376264927
+    vs_no_retrain_gain_low: -0.02868537110284785
+    vs_no_retrain_gain_high: 0.052102413066976175
+    vs_no_retrain_gain_low_block7: -0.028576376041205536
+    vs_no_retrain_gain_high_block7: 0.05937787234973514
+    vs_no_retrain_gain_low_block28: -0.0273748384651306
+    vs_no_retrain_gain_high_block28: 0.04358511461072905
+  xgboost:
+    best_cadence_days: 3
+    coarsest_indistinguishable_days: 90
+    best_pinball: 3.9980775706444547
+    chosen_pinball: 4.024640365534555
+    chosen_fits: 5
+    chosen_fit_seconds: 2.171108396956697
+    no_retrain_pinball: 4.0060871189882485
+    beats_no_retrain: false
+    vs_no_retrain_gain: -0.01855324654630612
+    vs_no_retrain_gain_pct: -0.4631263873011281
+    vs_no_retrain_gain_low: -0.054292481422413955
+    vs_no_retrain_gain_high: 0.011689500627850399
+    vs_no_retrain_gain_low_block7: -0.05192480095496993
+    vs_no_retrain_gain_high_block7: 0.013253664932490788
+    vs_no_retrain_gain_low_block28: -0.05276048215224635
+    vs_no_retrain_gain_high_block28: 0.012207128612473842

@@ -1,0 +1,41 @@
+# Lớp phủ tùy chọn: một địa chỉ chung có thanh "Bloodcast | Dự báo | Vận hành | Mô hình". Không dùng tệp này thì hệ thống
+# chạy y như cũ. Cách bật, tắt, quay lại: docs/van-hanh.md, mục "Một địa chỉ chung".
+#   docker compose -f docker-compose.yml -f docker-compose.navbar.yml up -d
+# Grafana là dịch vụ có sẵn duy nhất bị đổi: nó phải biết mình nằm dưới /grafana/.
+
+services:
+  navbar:
+    # Image chính thức, ghim theo digest như Prometheus và Grafana. Chỉ có tệp cấu hình và trang tĩnh được gắn vào.
+    image: nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: 50m, max-file: "10"}}
+    environment:
+      NGINX_ENVSUBST_FILTER: ^BLOODCAST_BAR_
+      BLOODCAST_BAR_FORECAST: dashboard:8501
+      BLOODCAST_BAR_GRAFANA: grafana:3000
+      BLOODCAST_BAR_MLFLOW: mlflow:5000
+      # Tab "Thử nghiệm" chỉ hiện khi có địa chỉ này, ví dụ mlflow-dev:5000.
+      BLOODCAST_BAR_MLFLOW_DEV: ${BLOODCAST_BAR_MLFLOW_DEV:-}
+      BLOODCAST_BAR_DASHBOARD: ${BLOODCAST_BAR_DASHBOARD:-bloodcast-operations}
+      # Tên trong MLflow (không phải mã số). Trống: mở danh sách mô hình hoặc danh sách thí nghiệm.
+      BLOODCAST_BAR_MODEL: ${BLOODCAST_BAR_MODEL:-}
+      BLOODCAST_BAR_DECISIONS: ${BLOODCAST_BAR_DECISIONS:-}
+    ports: ["127.0.0.1:${BAR_PORT:-8500}:8080"]
+    volumes:
+      - ./docker/navbar/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./docker/navbar/bar-headers.conf:/etc/nginx/bar-headers.conf:ro
+      - ./docker/navbar/shell:/usr/share/bloodcast-bar:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      retries: 4
+    networks: [front, prod, bench]
+
+  grafana:
+    environment:
+      # Địa chỉ chung, nên ai mở địa chỉ cũ của Grafana cũng được đưa về đây.
+      GF_SERVER_ROOT_URL: ${BLOODCAST_BAR_URL:-http://127.0.0.1:${BAR_PORT:-8500}}/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_LIVE_MAX_CONNECTIONS: "0"   # không dùng kênh đẩy trực tiếp (dashboard tự làm mới); proxy không mở kênh này
+      # Liên kết từ dashboard sang một lần chạy trong MLflow mở dưới cùng thanh điều hướng.
+      BLOODCAST_MLFLOW_URL: ${BLOODCAST_BAR_URL:-http://127.0.0.1:${BAR_PORT:-8500}}/mlflow

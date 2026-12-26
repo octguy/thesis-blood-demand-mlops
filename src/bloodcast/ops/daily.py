@@ -35,16 +35,17 @@ import numpy as np
 import pandas as pd
 import yaml
 from mlflow import MlflowClient
-from mlflow.entities import Metric, MlflowExperimentLocation, RunTag
+from mlflow.entities import Metric, MlflowExperimentLocation, Param, RunTag
 
-from .. import sources
-from ..artifacts import code_sha256, csv_bytes
+from .. import development, sources
+from ..artifacts import configuration, csv_bytes
 from ..backtest import rolling_origin_quantiles
 from ..features import build_features
 from ..models import quantile_model_spec
-from ..pipeline import _file_sha256, _git_commit, _resolve_config, _series_frame, source_identity
+from ..pipeline import _resolve_config, _series_frame, source_identity
 from ..privacy import check_output_dir, check_tracking_uri, is_private
 from ..tracking import (
+    FINISHED,
     SHADOW_EVENTS,
     production_experiment_name,
     publish_gates,
@@ -53,13 +54,13 @@ from ..tracking import (
     trace_gaps,
     trace_work,
 )
-from ..validate import validate
-from . import calibration, evidence
+from ..validate import DataValidationError, validate
+from . import calibration, evidence, received, records
 from .candidates import validate_candidate
 from .monitor import evaluate_rules, psi
 from .registry import Registry
 from .scoring import QuantileScore
-from .store import Store, _now, night_committed
+from .store import Store, _now, night_committed, reported_days
 
 
 @dataclass
@@ -82,6 +83,8 @@ class Context:
     # Dòng nguồn như đã nhận (ngày, nhu cầu, cột ngoại sinh đang dùng), chưa điền ngày thiếu.
     source_rows: pd.DataFrame | None = None
     flow_run_id: str | None = None  # lượt chạy Prefect của đêm này, do task `night` gán
+    data: sources.SourceData | None = None  # dữ liệu như đã đọc, để kéo dài lịch khi ngày mới nhất chưa đến
+    data_version: dict | None = None  # phiên bản DVC của tệp dữ liệu đêm này (received.add_version)
     attempt: tuple | None = None  # lần chạy đang ghi trong night_runs (store.night_started), do task `night` gán
 
 
@@ -136,6 +139,33 @@ def _night_inputs(ctx: Context, T, y_day) -> dict:
     }
 
 
+def _demand_frame(data, target: str, features: dict, through=None):
+    """Demand by day with missing days filled, the days not to train on or score, and the features of every day up to
+    the day after the last one. `through`: extend to this day although the source does not have it yet."""
+    total, imputed = _series_frame(data, target, through)
+    # Tomorrow has predictors but no label. Keep it out of observed and imputed demand.
+    history = total.copy()
+    history.loc[total.index[-1] + pd.Timedelta(days=1)] = np.nan
+    return total, set(imputed) | set(data.unscored), build_features(history, data.exog, features)
+
+
+def _allowed_gaps(ops: dict, pcfg: dict) -> int | None:
+    """Policies have no number of days that may be missing: they fill every gap (A) or ask about each one (B, C)."""
+    return None if ops.get("policy") else pcfg.get("validation", {}).get("max_missing_days", 0)
+
+
+def _wait_no_longer(ctx: Context, T) -> None:
+    """The latest days have not arrived: treat them like any other missing day, within the allowed number."""
+    yesterday = T - pd.Timedelta(days=1)
+    try:
+        validate(ctx.data, [ctx.target], _allowed_gaps(ctx.ops, ctx.pcfg), through=yesterday,
+                 exog_used=bool(ctx.pcfg["features"].get("exogenous")), exog_filled=bool(ctx.ops.get("policy")))
+    except DataValidationError as exc:
+        raise DataValidationError(f"Đêm {T.date()}: {exc}") from exc
+    ctx.total, ctx.imputed, ctx.frame = _demand_frame(ctx.data, ctx.target, ctx.pcfg["features"], yesterday)
+    ctx.scorer.actual = ctx.total
+
+
 def refresh_incidents(incidents, fired, checked, observed_date) -> list[dict]:
     """Retain the original start through severity changes and unchecked PSI days."""
     first = {a["rule"]: a["first_seen"] for a in incidents}
@@ -175,14 +205,24 @@ def publish_aliases(ctx: Context) -> None:
 
 
 def sync_run_outcomes(ctx: Context, versions) -> None:
-    """Publish dated evidence from committed observations, including partial shadows."""
+    """Publish dated evidence from committed observations, including partial shadows.
+
+    `live_*` are the days a version was in use. A public store with a policy says the same of a version in shadow, next to
+    `live_pinball_of_model_in_use` of those days, and puts the rest in words (records.describe_version). The review of the older
+    stores (study_review.py, tools/compare_servers.py) reads the tags and `shadow_*` instead, so every other store keeps them.
+    """
     if ctx.store.conn.in_transaction:
         raise RuntimeError("Cannot publish uncommitted outcomes")
     state = ctx.store.get_state()
     client = ctx.registry.client
     runs = state.get("runs", {})
+    public = evidence.public(ctx)
+    plain = public and bool(ctx.ops.get("policy"))
     for version in versions:
         run_id = runs.get(version, {}).get("run_id")
+        lost = next((a["run_id"] for a in state.get("abandoned_versions", []) if a["version"] == version), None)
+        if not run_id and lost:
+            run_id = lost
         if not run_id:
             # Older stores predate the persisted run mapping.
             run_id = client.get_model_version(ctx.registry.name, version).run_id
@@ -191,33 +231,50 @@ def sync_run_outcomes(ctx: Context, versions) -> None:
 
         tags = {"outcome_as_of": state["last_run_day"] or state["ops_start"]}
         metrics = {}
-        served = ctx.store.query(
-            """SELECT MIN(date) AS first, MAX(date) AS last, COUNT(*) AS days,
-                      AVG(score) AS pinball, AVG(abs_error) AS mae,
-                      AVG(COALESCE(served_covered, covered)) AS coverage
-               FROM monitoring WHERE actual IS NOT NULL AND model_version=?""",
-            (version,),
-        )[0]
-        if served["days"]:
-            metrics.update({
-                f"replay_champion_{key}": served[key]
-                for key in ("days", "pinball", "mae", "coverage")
-            })
-            tags.update(replay_champion_start=served["first"], replay_champion_end=served["last"])
+        # Counts, dates and errors are of the same days: also those whose value came late, none that was withdrawn. A late
+        # day has no pinball score and no coverage.
+        served = [r for r in reported_days(ctx.store) if r["model_version"] == version]
+        if served:
+            metrics.update(live_days=len(served), live_mae=np.mean([r["abs_error"] for r in served]))
+            tags.update(replay_champion_start=served[0]["date"], replay_champion_end=served[-1]["date"])
+            if on_time := [r for r in served if r["score"] is not None]:
+                metrics.update({
+                    "live_pinball": np.mean([r["score"] for r in on_time]),
+                    records.coverage_key(ctx): np.mean([r["covered"] if r["served_covered"] is None else r["served_covered"] for r in on_time])})
 
+        elif ctx.store.query("SELECT 1 FROM forecasts WHERE role = 'champion' AND model_version = ? AND target_date < ? LIMIT 1",
+                             (version, state["last_run_day"])):
+            # Its days have passed and none has a value (any more). MLflow keeps the averages sent earlier: a count of 0
+            # says that they no longer hold.
+            metrics["live_days"] = 0
+            for tag in {"replay_champion_start", "replay_champion_end"} & set(client.get_run(run_id).data.tags):
+                client.delete_tag(run_id, tag)
         elif version == state["champion"]:
             # The seed run can have observations from a previous replay. Retain their dates.
-            metrics["replay_champion_days"] = 0
+            metrics["live_days"] = 0
 
         active = version == state.get("challenger")
         decisions = ctx.store.query(
             """SELECT date, event, details FROM model_events
-               WHERE model_version=? AND event IN ('promote','reject','shadow_abort') ORDER BY rowid DESC LIMIT 1""",
+               WHERE model_version=? AND event IN ('promote','reject','shadow_abort','refit_invalid','refit_blocked') ORDER BY rowid DESC LIMIT 1""",
             (version,),
         )
         decision = decisions[0] if decisions else {}
         detail = json.loads(decision.get("details", "{}"))
-        if active or "shadow_days" in detail:
+        if plain:
+            days = None
+            if active:
+                days = [tuple(pair) for pair in state["shadow_scores"]]
+            elif not served and not decision and version != state["champion"]:  # refitted during its shadow
+                days = [(r["champion_pinball"], r["challenger_pinball"]) for r in _matched_days(ctx, version)]
+            if days is not None:
+                metrics["live_days"] = len(days)
+                if days:
+                    metrics["live_pinball_of_model_in_use"], metrics["live_pinball"] = np.mean(days, axis=0)
+            elif decision.get("event") in ("reject", "shadow_abort") and detail.get("shadow_days"):
+                metrics.update(live_days=detail["shadow_days"], live_pinball=detail["challenger_pinball"],
+                               live_pinball_of_model_in_use=detail["champion_pinball"])
+        elif active or "shadow_days" in detail:
             tags.update(
                 shadow_required_days=state["shadow_days"],
                 shadow_decision="pending" if active else decision["event"],
@@ -242,12 +299,13 @@ def sync_run_outcomes(ctx: Context, versions) -> None:
                        WHERE f.role='challenger' AND f.model_version=? AND m.actual IS NOT NULL""",
                     (version,),
                 )[0]
-                tags.update(shadow_start=span["first"], shadow_end=span["last"])
+                if span["first"]:  # else: refitted during its shadow, and this version has no scored day yet
+                    tags.update(shadow_start=span["first"], shadow_end=span["last"])
 
         if active:
             status = "shadow"
         elif version == state["champion"]:
-            status = "champion" if served["days"] else "champion_awaiting_actuals"
+            status = "champion" if served else "champion_awaiting_actuals"
         else:
             restored = ctx.store.query(
                 """SELECT 1 FROM model_events WHERE event='rollback'
@@ -255,16 +313,36 @@ def sync_run_outcomes(ctx: Context, versions) -> None:
                 (version,),
             )
             status = "rolled_back" if restored else {
-                "reject": "rejected", "shadow_abort": "shadow_aborted",
-            }.get(decision.get("event"), "replaced")
-        tags["operational_status"] = status
-        # Step zero keeps the latest timestamp authoritative even after a Dev rewind.
-        now = time.time_ns() // 1_000_000
+                "reject": "rejected", "shadow_abort": "shadow_aborted", "refit_invalid": "rejected", "refit_blocked": "rejected",
+            }.get(decision.get("event"), "rejected" if lost else "replaced")
+        tags = {} if plain else {**tags, "operational_status": status}
+        if public:
+            shadow = {"live_days": "shadow_days", "live_pinball": "shadow_pinball", "live_pinball_of_model_in_use": "shadow_champion_pinball"}
+            seen = metrics if plain or served else {new: metrics[old] for new, old in shadow.items() if old in metrics} or metrics
+            tags |= records.describe_version(ctx, version, run_id, {
+                "champion": "in use", "champion_awaiting_actuals": "in use", "shadow": "shadow", "rejected": "rejected",
+                "shadow_aborted": "rejected"}.get(status, "replaced"), seen, {**detail, **decision})
+        # With a policy the averages are a line over the year: step = operating day since the first one, time = its date.
+        # An older store can go back to an earlier day with the same runs, where the highest step would show a value that no
+        # longer holds: step zero keeps the latest one. Its line by day is in the daily evidence.
+        now, step = time.time_ns() // 1_000_000, 0
+        if ctx.ops.get("policy"):
+            today = pd.Timestamp(state["last_run_day"] or state["ops_start"])
+            now, step = int(today.timestamp() * 1000), (today - pd.Timestamp(state["ops_start"])).days
         client.log_batch(
             run_id,
-            metrics=[Metric(k, float(v), now, 0) for k, v in metrics.items()],
+            metrics=[Metric(k, float(v), now, step) for k, v in metrics.items()],
             tags=[RunTag(k, str(v)) for k, v in tags.items()],
         )
+
+
+def _unmentioned(ctx: Context, state: dict) -> list[str]:
+    """Versions that never were in use or in shadow, so that no state names them: a refit that was refused, whose
+    decision MLflow does not have yet, and the fits of nights that were lost."""
+    if not evidence.public(ctx):
+        return []
+    refused = ctx.store.query("SELECT model_version FROM model_events WHERE event IN ('refit_invalid', 'refit_blocked') AND rowid > ?", (state.get("last_policy_row", 0),))
+    return [r["model_version"] for r in refused] + [a["version"] for a in state.get("abandoned_versions", [])]
 
 
 def _matched_days(ctx: Context, version: str | None = None) -> list[dict]:
@@ -339,6 +417,51 @@ def _publish_production(ctx: Context, env: str, state: dict, production: str) ->
     publish_version_days(client, state, days, production=production, identity=ctx.identity)
 
 
+def _publish_nights(ctx: Context) -> None:
+    """One MLflow run per night: the data it used and, for public data, the forecast it made. Hospital values stay in
+    the private store and its recipe. A night that MLflow missed is published by the next one."""
+    client, home = ctx.registry.client, received.folder(ctx.store.path)
+    for row in ctx.store.query("SELECT * FROM data_versions WHERE mlflow_run_id IS NULL ORDER BY forecast_date"):
+        digest = received.write_recipe(home, row["recipe"])
+        recipe = json.loads(row["recipe"])
+        exp = evidence.auxiliary_experiment(ctx, "nights")
+        # The time of the night tells this run from the same night of an earlier history (reset, same inputs).
+        key = f"{digest}@{row['recorded_at']}"
+        found = client.search_runs([exp], f"tags.night_key = '{key}' AND {FINISHED}", max_results=1)
+        if found:
+            run_id = found[0].info.run_id
+        else:
+            tags, inputs = records.night(ctx, row, recipe) if evidence.public(ctx) else ({}, [])
+            run_id = client.create_run(exp, run_name=f"night {row['forecast_date']}", tags={
+                "night_key": key, "origin": "night", "registered_model": ctx.registry.name,
+                **({development.TAG: row["evidence"]} if row["evidence"] else {}),
+                "mlflow.note.content": "One night: the data version it used and the forecast it made. Restore and "
+                "rerun it: python tools/restore_night.py --run-id <this run>", **tags,
+            }).info.run_id
+            params = {
+                "forecast_date": row["forecast_date"], "data_dvc_md5": row["dvc_md5"],
+                "data_file_sha256": row["file_sha256"], "data_last_date": row["last_data_date"],
+                "data_row_count": row["row_count"], "data_folder": str(home.resolve()), "night_recipe_sha256": digest,
+                **{k: ",".join(json.loads(row[k])) or "(none)" for k in ("late_days", "changed_days", "removed_days")},
+                "observed_day_missing": recipe["observed_day_missing"],
+                **{f"{role}_version": m["version"] for role, m in recipe["models"].items()},
+                # The hash of the data file is there already, as data_file_sha256.
+                **{k: v for k, v in recipe["identity"].items() if k != "data_sha256"},
+            }
+            values = recipe["forecasts"] if evidence.public(ctx) else {}
+            now = time.time_ns() // 1_000_000
+            client.log_batch(
+                run_id, params=[Param(k, str(v)[:6000]) for k, v in params.items()],
+                metrics=[Metric(f"{role}_{k}", v, now, 0) for role, f in values.items()
+                         for k, v in f.items() if v is not None],
+            )
+            if inputs:
+                client.log_inputs(run_id, inputs)
+            client.set_terminated(run_id)
+        ctx.store.conn.execute(
+            "UPDATE data_versions SET mlflow_run_id = ? WHERE forecast_date = ?", (run_id, row["forecast_date"]))
+
+
 def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
     """Batch replay writes and retry missed updates after a tracking outage."""
     try:
@@ -348,7 +471,7 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
         if pending or retired:
             for run_id in retired:
                 ctx.registry.client.set_tag(run_id, "operational_status", "previous_replay")
-            sync_run_outcomes(ctx, pending)
+            sync_run_outcomes(ctx, sorted({*pending, *_unmentioned(ctx, state)}))
             # Only the two public demo stores share the gate experiment.
             production = production_experiment_name(ctx.ops) if ctx.ops.get("tracking_role") == "production" else None
             env = {
@@ -373,6 +496,11 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
                     ctx.store.set_state({"last_gate_row": gates[-1]["rowid"]})
             if production and evidence.public(ctx):
                 _publish_production(ctx, env, state, production)
+            _publish_nights(ctx)
+            if ctx.ops.get("policy"):
+                from . import policies
+
+                policies.publish(ctx)
             ctx.store.set_state({"outcomes_pending": [], "retired_runs_pending": []})
             ctx.store.commit()
     except Exception:
@@ -386,6 +514,8 @@ def _commit(ctx: Context, aliases_changed: bool, previous=()) -> None:
     pending = set(state.get("outcomes_pending", []))
     pending.update(v for v in (*previous, state["champion"], state["challenger"]) if v)
     ctx.store.set_state({"outcomes_pending": sorted(pending)})
+    if development.enabled():  # never removed: only a reset store can become evidence
+        ctx.store.set_state({"evidence": development.MARK})
     if aliases_changed:
         ctx.store.set_state({"aliases_pending": True})
     ctx.store.commit()
@@ -401,17 +531,24 @@ def load_context(
     store_path: str | Path | None = None,
     *,
     sync_aliases: bool = True,
+    source_path: str | Path | None = None,
 ) -> Context:
-    """Đọc cấu hình và dữ liệu. `reset=True` xóa kho vận hành và registered model để bắt đầu từ đầu."""
+    """Đọc cấu hình và dữ liệu. `reset=True` xóa kho vận hành và registered model để bắt đầu từ đầu.
+    `source_path`: đọc tệp này thay cho tệp trong cấu hình (tệp đã nhận đến đêm nay, xem ops/received.py)."""
     ops = yaml.safe_load(Path(config_path).read_text(encoding="utf-8"))
+    records.check(ops)
+    if ops.get("policy"):
+        from . import policies
+
+        policies.check(ops)
     pcfg = _resolve_config(
         yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))
     )
-    if (source_nrows := ops.get("source_nrows")) is not None:
-        source = pcfg["source"]
-        if source["name"] != "zenodo_platelet" or type(source_nrows) is not int or source_nrows < 1:
-            raise ValueError("source_nrows requires a positive Zenodo row count")
-        source["nrows"] = min(source.get("nrows") or source_nrows, source_nrows)
+    received.limit_rows(ops, pcfg["source"])
+    if ops.get("policy"):
+        policies.check_features(ops, pcfg)
+    if source_path is not None:
+        pcfg["source"]["path"] = str(source_path)
 
     quantiles = [float(q) for q in ops["quantiles"]]
     if len(quantiles) != 3 or quantiles != sorted(quantiles):
@@ -430,21 +567,15 @@ def load_context(
     check_tracking_uri(tracking_uri, pcfg["source"], *configs)
     data = sources.load(pcfg["source"])
     target = ops["target_series"]
-    validate(data, [target], pcfg.get("validation", {}).get("max_missing_days", 0))
-    total, imputed = _series_frame(data, target)
-    imputed = set(imputed) | set(data.unscored)
-
+    validate(data, [target], _allowed_gaps(ops, pcfg),
+             exog_used=bool(pcfg["features"].get("exogenous")), exog_filled=bool(ops.get("policy")))
     # Feature của ngày T chỉ dùng dữ liệu trước T, nên tính một lần cho cả chuỗi là tương đương
     # với tính lại mỗi đêm (đã kiểm chứng bằng tests/test_features.py).
-    # Tomorrow has predictors but no label. Keep it out of observed and imputed demand.
-    tomorrow = total.index[-1] + pd.Timedelta(days=1)
-    history = total.copy()
-    history.loc[tomorrow] = np.nan
-    frame = build_features(history, data.exog, pcfg["features"])
+    total, imputed, frame = _demand_frame(data, target, pcfg["features"])
 
     mlflow.set_tracking_uri(tracking_uri)
     save_bundles = evidence.training_experiment(
-        ops["experiment"], is_private(pcfg["source"], *configs)
+        ops["experiment"], is_private(pcfg["source"], *configs), records.experiment_name(ops, "evaluations")
     )
     model_name = ops["registered_model"]
     if reset:
@@ -476,6 +607,7 @@ def load_context(
         identity=source_identity(
             config_path, ops["pipeline_config"], data=pcfg["source"]["path"]
         ),
+        data=data,
     )
     if os.getenv("BLOODCAST_TRACE_PUBLIC") == "1" and evidence.public(ctx):
         ctx.registry.trace_enabled = True
@@ -562,6 +694,28 @@ def _abandoned_before(ctx: Context, version: str) -> list[dict]:
     return abandoned
 
 
+def _data_tag(ctx: Context) -> dict:
+    """The DVC version of the data this night uses, when it has one."""
+    return {"data_dvc_md5": ctx.data_version["dvc_md5"]} if ctx.data_version else {}
+
+
+def _identity_tags(ctx: Context) -> dict:
+    """Code, configuration and data that a version comes from."""
+    return {
+        **(ctx.identity or {}),
+        **_data_tag(ctx),
+    }
+
+
+def _remember_version(ctx: Context, version: str) -> None:
+    if abandoned := _abandoned_before(ctx, version):
+        ctx.store.set_state({"abandoned_versions": abandoned})
+    metadata = ctx.registry.run_metadata.get(version)
+    if metadata:
+        runs = ctx.store.get_state().get("runs", {})
+        ctx.store.set_state({"runs": {**runs, version: metadata}})
+
+
 def _register_evaluated(
     ctx, day, spec, reason, preds, score, champion_score=None, served=None, files=None,
     champion_version=None,
@@ -588,18 +742,16 @@ def _register_evaluated(
     gate_id = (
         json.loads(files["gate-id.json"]) if files and "gate-id.json" in files else None
     )
+    train = _train(ctx, day)
     version = ctx.registry.train_and_register(
-        _train(ctx, day),
+        train,
         spec,
         day.date(),
         {
             "reason": reason,
             **({"gate_id": gate_id} if gate_id else {}),
             **({"champion_version": champion_version} if champion_version else {}),
-            **(ctx.identity or {}),
-            "source_sha256": _file_sha256(ctx.pcfg["source"]["path"]),
-            "git_commit": _git_commit(),
-            "code_sha256": code_sha256(),
+            **_identity_tags(ctx),
             "evaluation": "initial_validation"
             if champion_score is None
             else "quality_gate",
@@ -608,14 +760,10 @@ def _register_evaluated(
         },
         metrics,
         files,
-        dataset_input=evidence.public(ctx),
+        datasets=[records.dataset(ctx, ctx.data, records.data_version(ctx), context, first, last) for context, first, last in (
+            ("training", train.index[0], train.index[-1]), ("validation", preds.index.min(), preds.index.max()))] if evidence.public(ctx) else (),
     )
-    if abandoned := _abandoned_before(ctx, version):
-        ctx.store.set_state({"abandoned_versions": abandoned})
-    metadata = ctx.registry.run_metadata.get(version)
-    if metadata:
-        runs = ctx.store.get_state().get("runs", {})
-        ctx.store.set_state({"runs": {**runs, version: metadata}})
+    _remember_version(ctx, version)
     return version
 
 
@@ -670,7 +818,16 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         )
 
     start = pd.Timestamp(start)
+    policy = ctx.ops.get("policy")
+    if policy:
+        from . import policies
+
+        policies.check(ctx.ops, start)
+    if start > ctx.frame.index[-1]:  # the days right before operation have no number: missing days like any other
+        _wait_no_longer(ctx, start)
+    retraining = policy or ctx.ops["retraining"]
     iv = ctx.ops["initial_validation"]
+    began = time.perf_counter()
     val, files = evidence.evaluate(
         ctx, _backtest,
         ctx.frame[ctx.frame.index < start],
@@ -679,6 +836,7 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         iv["end"],
         phase="initial_validation",
     )
+    warm_up_seconds = time.perf_counter() - began
     preds = val[ctx.quantiles]
 
     summary = pd.DataFrame(
@@ -745,7 +903,8 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         ctx.registry.client.set_tag(attempt, "evidence_run_id", trained["run_id"])
     champ_kind = ctx.ops["model"].get("kind")
     ctx.store.event(
-        start.date(), "train", champion, reason="initial", model_kind=champ_kind
+        start.date(), "train", champion, reason="initial", model_kind=champ_kind,
+        **(policies.first_fit(ctx, champion, warm_up_seconds) if policy else {}),
     )
     ctx.store.event(
         start.date(),
@@ -780,24 +939,26 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
             "champion_spec": ctx.ops["model"],
             "challenger_spec": None,
             "available_features": available_features,
-            "shadow_days": int(ctx.ops["retraining"]["shadow_days"]),
+            "shadow_days": retraining.get("shadow_days") if policy else int(retraining["shadow_days"]),
             "last_train": str(start.date()),
             "challenger": None,
             "shadow_start": None,
             "shadow_scores": [],
             "active_alerts": [],
             "policy": {
-                **ctx.ops["retraining"],
+                **retraining,
                 "upper_misses": ctx.ops["monitoring"]["rules"].get("upper_misses"),
                 "lower_misses": ctx.ops["monitoring"]["rules"].get("lower_misses"),
-                "retry_while_open": bool(ctx.ops["retraining"].get("retry_while_open", False)),
-                "psi_every_days": ctx.ops["monitoring"]["psi_every_days"],
+                "retry_while_open": bool(retraining.get("retry_while_open", False)),
+                **({} if policy else {"psi_every_days": ctx.ops["monitoring"]["psi_every_days"]}),
                 # For display only (the page draws the limits). Decisions read the configuration, not these.
                 "window_days": ctx.ops["monitoring"]["window_days"],
-                "psi_window_days": ctx.ops["monitoring"]["psi_window_days"],
-                "psi_reference_days": ctx.ops["monitoring"]["psi_reference_days"],
-                "psi_warning": ctx.ops["monitoring"]["rules"]["psi_warning"],
-                "psi_critical": ctx.ops["monitoring"]["rules"]["psi_critical"],
+                **({} if policy else {
+                    "psi_window_days": ctx.ops["monitoring"]["psi_window_days"],
+                    "psi_reference_days": ctx.ops["monitoring"]["psi_reference_days"],
+                    "psi_warning": ctx.ops["monitoring"]["rules"]["psi_warning"],
+                    "psi_critical": ctx.ops["monitoring"]["rules"]["psi_critical"],
+                }),
             },
             "incidents": [],
             "psi_demand": None,
@@ -806,6 +967,7 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
             **cal_state,
         }
     )
+    received.remember(ctx.store, received.day_digests(ctx.data), None)
     _commit(ctx, aliases_changed=True)
     return summary
 
@@ -876,10 +1038,18 @@ def _run_day(ctx: Context, T) -> dict:
             "(mỗi ngày chạy đúng một lần, không bỏ ngày; dùng catch_up để chạy bù)."
         )
 
+    if T > ctx.frame.index[-1]:
+        _wait_no_longer(ctx, T)
     if T not in ctx.frame.index:
         raise ValueError(f"Missing history or predictors for forecast on {T.date()}")
+    if ctx.ops.get("policy"):  # before anything is scored, fitted or forecast
+        from . import policies
+
+        confirmed = policies.look_at_data(ctx, T)
     total, scorer, store, registry = ctx.total, ctx.scorer, ctx.store, ctx.registry
-    mon, rt = ctx.ops["monitoring"], ctx.ops["retraining"]
+    mon, rt = ctx.ops["monitoring"], ctx.ops.get("retraining")
+    if ctx.ops.get("policy"):  # steps 3 and 4 below stay idle, policies.step decides instead
+        rt = policies.NO_REVIEW
     rules_cfg = {
         **mon["rules"],
         **st.get("rule_thresholds", {}),
@@ -924,6 +1094,25 @@ def _run_day(ctx: Context, T) -> dict:
     step = StepTimer(T.date())
     step("ingest")
     inputs = _night_inputs(ctx, T, y_day)
+    digests = received.day_digests(ctx.data)
+    news = received.changes(store, digests, expected=y_day)
+    received.remember(store, digests, news)
+    if ctx.ops.get("policy"):
+        policies.record_inputs(ctx, T, news, confirmed)
+    # A value that came late or was corrected goes to `actuals`, from which the reported error is taken
+    # (store.reported_days). `monitoring` keeps what the night saw, so past alerts and decisions stay as they were.
+    rescored = []
+    for day in map(pd.Timestamp, [*news["late"], *news["changed"]] if news else []):
+        if start <= day < y_day and day in ctx.source_rows.index and day not in ctx.imputed:
+            store.insert("actuals", {"date": str(day.date()), "series": ctx.target,
+                                     "y": float(ctx.source_rows.y[day])}, replace=True)
+            rescored += [r["model_version"] for r in store.query(
+                "SELECT model_version FROM forecasts WHERE target_date = ? AND role = 'champion'", (str(day.date()),))]
+    # A day that has no number any more is taken out of the reported error too.
+    for day in map(pd.Timestamp, [*news["removed"], *(d for d in news["changed"] if pd.Timestamp(d) in ctx.imputed)] if news else []):
+        if store.conn.execute("DELETE FROM actuals WHERE date = ? AND series = ?", (str(day.date()), ctx.target)).rowcount:
+            rescored += [r["model_version"] for r in store.query(
+                "SELECT model_version FROM forecasts WHERE target_date = ? AND role = 'champion'", (str(day.date()),))]
     if y_day >= start:
         if y_day not in ctx.imputed:
             store.insert(
@@ -1015,7 +1204,7 @@ def _run_day(ctx: Context, T) -> dict:
                     (c, scorer.day([ch["lower"], ch["forecast"], ch["upper"]], y_day))
                 )
 
-            stats = {
+            stats = {} if ctx.ops.get("policy") else {  # a policy has no alert that only tells people, and no PSI
                 "rolling_score": float(np.mean(scores)) if full else None,
                 "rolling_coverage": float(np.mean(covs)) if full else None,
                 "psi_demand": None,
@@ -1030,7 +1219,7 @@ def _run_day(ctx: Context, T) -> dict:
             if full and rules_cfg.get("lower_misses") is not None:
                 lower = f["served_lower"] if f["served_lower"] is not None else f["lower"]
                 stats["lower_misses"] = sum(r["lower_miss"] for r in recent) + int(total[y_day] < lower)
-            if (T - start).days % mon["psi_every_days"] == 0 and full:
+            if "psi_demand" in stats and (T - start).days % mon["psi_every_days"] == 0 and full:
                 ref = total[(total.index < champion_trained_until)].iloc[
                     -mon["psi_reference_days"] :
                 ]
@@ -1047,7 +1236,7 @@ def _run_day(ctx: Context, T) -> dict:
             # Quy tắc PSI chỉ được đánh giá mỗi psi_every_days ngày nên giữ nguyên trạng thái giữa các lần đo.
             # Ghi cảnh báo khi một quy tắc bắt đầu vượt ngưỡng, hoặc nặng lên (WARNING → CRITICAL); giảm mức thì không.
             checked = {"error_too_high", "coverage_too_low", "upper_misses", "lower_misses"} | (
-                {"demand_drift"} if stats["psi_demand"] is not None else set()
+                {"demand_drift"} if stats.get("psi_demand") is not None else set()
             )
             now = {(a["rule"], a["level"]) for a in fired}
             rank = {"WARNING": 1, "CRITICAL": 2}
@@ -1188,6 +1377,13 @@ def _run_day(ctx: Context, T) -> dict:
             cal_state["challenger"] = _challenger_calibration(ctx, cand, target_alpha)
         last_train = T
 
+    if ctx.ops.get("policy") and not paused:
+        now = policies.step(ctx, T, policies.InUse(champion, champion_spec, champion_trained_until, challenger,
+                                                   challenger_spec, shadow_start, shadow_scores, cal_state), incidents, target_alpha)
+        champion, champion_spec, champion_trained_until = now.champion, now.champion_spec, now.trained_until
+        challenger, challenger_spec = now.challenger, now.challenger_spec
+        shadow_start, shadow_scores, last_train = now.shadow_start, now.shadow_scores, champion_trained_until
+
     # 5. Dự báo cho ngày T
     step("forecast")
     row = ctx.frame.loc[[T]]
@@ -1206,6 +1402,9 @@ def _run_day(ctx: Context, T) -> dict:
                 },
             ) as span:
                 lo, mid, hi = (float(v) for v in registry.predict(version, row)[0])
+            if ctx.ops.get("policy") and not policies.valid([lo, mid, hi]):  # a refit was only checked on its own day
+                raise policies.InvalidForecast(f"{T.date()}: version {version} ({role}) gives {[lo, mid, hi]}, not three finite "
+                                               "quantiles in increasing order. No forecast was issued")
             out[role] = {
                 "lower": lo,
                 "forecast": mid,
@@ -1287,15 +1486,33 @@ def _run_day(ctx: Context, T) -> dict:
             "calibration": json.dumps({k: {n: float(v) if n != "scores" else v for n, v in c.items()}
                                        for k, c in used_calibration.items()}),
             "step_seconds": json.dumps(step.seconds),
+            "evidence": development.MARK if development.enabled() else None,
         },
     )
+    if ctx.data_version:
+        runs = store.get_state().get("runs", {})
+        recipe = {
+            "forecast_date": str(T.date()), "data": ctx.data_version, "target": ctx.target,
+            "quantiles": ctx.quantiles, "pipeline": configuration(ctx.pcfg), "identity": ctx.identity,
+            "observed_day_missing": y_day in ctx.imputed,
+            "models": {role: {"version": v, "run_id": runs.get(v, {}).get("run_id")}
+                       for role, v in (("champion", champion), ("challenger", challenger)) if v},
+            "calibration_q": {role: c["q"] for role, c in used_calibration.items()}, "forecasts": out,
+        }
+        store.insert("data_versions", {
+            "forecast_date": str(T.date()), "dvc_md5": ctx.data_version["dvc_md5"],
+            "file_sha256": ctx.data_version["sha256"], "last_data_date": str(ctx.source_rows.index[-1].date()),
+            "row_count": len(ctx.source_rows),
+            **{f"{k}_days": json.dumps(news[k] if news else []) for k in ("late", "changed", "removed")},
+            "recipe": received.recipe_text(recipe), "evidence": development.MARK if development.enabled() else None,
+        })
     if ctx.attempt:
         night_committed(store, ctx.attempt)
     _commit(
         ctx,
         st.get("aliases_pending", False)
         or (champion, challenger) != (st["champion"], st["challenger"]),
-        previous=(st["champion"], st["challenger"]),
+        previous=(st["champion"], st["challenger"], *rescored),
     )
 
     new_events = store.query(

@@ -5,7 +5,13 @@ import pandas as pd
 import pytest
 
 from bloodcast.backtest import rolling_origin
-from bloodcast.models import QuantileSetModel, make_model, model_quantile, quantile_member_specs
+from bloodcast.models import (
+    QuantileSetModel,
+    make_model,
+    model_quantile,
+    quantile_member_specs,
+    quantile_model_spec,
+)
 from bloodcast.ops.scoring import QuantileScore
 
 
@@ -95,3 +101,54 @@ def test_one_ridge_quantile_equals_that_column_of_the_production_model(q, column
     assert one.shape == (20,) and np.array_equal(one, whole[:, column])
     assert model_quantile(spec) == q
     assert len(rolling_origin(frame, spec, "2018-04-11", 10)) == 20
+
+
+def test_lookback_days_none_uses_all_training_residuals():
+    idx = pd.date_range("2020-01-01", periods=100)
+    # First 50 days have residual -10, last 50 days have residual +10
+    y = np.concatenate([np.full(50, 40.0), np.full(50, 60.0)])
+    frame = pd.DataFrame({"y": y, "roll_mean_7": np.full(100, 50.0), "x": np.zeros(100)}, index=idx)
+    recent = make_model(quantile_model_spec({"kind": "residual_quantile", "base": "moving_average_7", "lookback_days": 50}, [0.5])).fit(frame)
+    all_hist = make_model(quantile_model_spec({"kind": "residual_quantile", "base": "moving_average_7", "lookback_days": None}, [0.5])).fit(frame)
+    assert recent.predict(frame.iloc[:1])[0, 0] == pytest.approx(60.0)
+    assert all_hist.predict(frame.iloc[:1])[0, 0] == pytest.approx(50.0)
+
+    lin_recent = make_model(quantile_model_spec({"kind": "ridge_resq", "columns": ["x"], "lookback_days": 50, "params": {"n_alphas": 1, "alpha_min": 1.0, "alpha_max": 1.0, "cv_splits": 2}}, [0.5])).fit(frame)
+    lin_all = make_model(quantile_model_spec({"kind": "ridge_resq", "columns": ["x"], "lookback_days": None, "params": {"n_alphas": 1, "alpha_min": 1.0, "alpha_max": 1.0, "cv_splits": 2}}, [0.5])).fit(frame)
+    assert lin_recent.predict(frame.iloc[:1])[0, 0] == pytest.approx(60.0)
+    assert lin_all.predict(frame.iloc[:1])[0, 0] == pytest.approx(50.0)
+
+
+@pytest.mark.parametrize("kind", ["ridge_resq", "quantile_regression", "gradient_boosting", "lightgbm", "xgboost"])
+def test_anchored_model_extrapolates_level_shifts_and_preserves_negative_deviations(kind):
+    """When demand rises +100 above everything seen in training, an anchored model must shift predictions by +100."""
+    rng = np.random.default_rng(11)
+    n = 120
+    idx = pd.date_range("2024-01-01", periods=n)
+    level = np.full(n, 50.0)
+    dev = rng.normal(0.0, 5.0, size=n)
+    # y fluctuates both below and above level (so y - level is frequently negative)
+    y = level + 0.6 * dev + rng.normal(0.0, 2.0, size=n)
+    train = pd.DataFrame({"y": y, "level_90": level, "dev_lag_1": dev}, index=idx)
+
+    params = {"n_alphas": 1, "alpha_min": 1.0, "alpha_max": 1.0, "cv_splits": 2} if kind == "ridge_resq" else (
+        {"max_iter": 30, "random_state": 0} if kind == "gradient_boosting" else (
+            {"n_estimators": 30, "random_state": 0} if kind in ("lightgbm", "xgboost") else {"alpha": 0.01}
+        )
+    )
+    spec = quantile_model_spec(
+        {"kind": kind, "columns": ["dev_lag_1"], "target_anchor": "level_90", "lookback_days": None, "params": params},
+        [0.1, 0.5, 0.9],
+    )
+    model = make_model(spec).fit(train)
+    assert model.required_columns == ["level_90", "dev_lag_1"]
+
+    test_low = pd.DataFrame({"level_90": [50.0, 50.0], "dev_lag_1": [-10.0, 10.0]})
+    test_high = pd.DataFrame({"level_90": [150.0, 150.0], "dev_lag_1": [-10.0, 10.0]})
+    p_low = model.predict(test_low)
+    p_high = model.predict(test_high)
+    # Exact shift-equivariance: predictions shift by +100 even for tree models!
+    np.testing.assert_allclose(p_high, p_low + 100.0, atol=1e-5)
+    # Negative deviations are preserved (q10 sits well below level_90=50)
+    assert p_low[0, 0] < 46.0
+    assert (p_low[:, 0] <= p_low[:, 1]).all() and (p_low[:, 1] <= p_low[:, 2]).all()

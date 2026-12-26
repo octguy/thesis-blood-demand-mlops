@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 import contextlib
+import hashlib
 import json
 import re
 import shutil
@@ -30,6 +31,7 @@ from bloodcast.ops.store import (
     verify_backup,
 )
 from bloodcast.profiles import _diff
+from bloodcast.sources import SourceData
 from bloodcast.tracking import environment_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -53,6 +55,7 @@ def test_prod_config_differs_from_dev_only_in_the_intended_keys():
         "simulation.start",
         "simulation.end",
         "source_nrows",
+        "daily_feed",  # Production receives one day per night; Dev replays the whole file
         "monitoring.rules.upper_misses",  # Adaptive 6
         "monitoring.rules.lower_misses",  # warning only
         "retraining.retry_while_open",
@@ -287,6 +290,40 @@ def test_corrupt_or_incomplete_backup_changes_nothing(tmp_path):
     assert same_as_before() and not _leftovers(live)
 
 
+def test_restore_needs_the_same_parts_and_keeps_an_empty_one(tmp_path):
+    live = _fill(tmp_path / "live", "live")
+    create_backup({"ops": live["ops"]}, tmp_path / "ops-only")
+    before = _read(live)
+    with pytest.raises(BackupError, match="does not contain .*mlflow.*prefect"):
+        restore_backup(tmp_path / "ops-only", live)
+    assert _read(live) == before and not _leftovers(live)
+
+    empty = {"ops": live["ops"], "prefect": tmp_path / "empty"}
+    empty["prefect"].mkdir()
+    create_backup(empty, tmp_path / "with-empty")
+    for older in (False, True):  # an older backup has no folder for an empty part
+        if older:
+            (tmp_path / "with-empty/prefect").rmdir()
+        (empty["prefect"] / "later.txt").write_text("written after the backup")
+        assert restore_backup(tmp_path / "with-empty", empty) == ["ops", "prefect"]
+        assert list(empty["prefect"].iterdir()) == []
+
+
+def test_cleanup_failure_after_the_swap_is_not_a_failed_restore(tmp_path, monkeypatch, capsys):
+    live = _fill(tmp_path / "live", "before")
+    create_backup(live, tmp_path / "backup")
+    (live["mlflow"] / "artifacts/1/model.bin").write_bytes(b"after" * 10)
+
+    def refuse(path, ignore_errors=False):
+        raise OSError("read-only")
+
+    monkeypatch.setattr(shutil, "rmtree", refuse)
+    assert restore_backup(tmp_path / "backup", live) == ["mlflow", "ops", "prefect"]
+    monkeypatch.undo()
+    assert _read(live)["artifact"] == b"befor"
+    assert "Restored, but" in capsys.readouterr().err
+
+
 def test_failure_while_swapping_puts_every_part_back(tmp_path, monkeypatch):
     live = _fill(tmp_path / "live", "live")
     create_backup(live, tmp_path / "backup")
@@ -406,6 +443,16 @@ def test_production_proposals_come_only_from_the_committed_catalog(tmp_path, mon
         assert run.returncode == 1 and "commit" in run.stderr and "bàn làm việc" in run.stderr, refused
 
 
+def _gate_context(cfg, data, store, state):
+    """What the check reads of a night's context: the data that the night loaded, and the store."""
+    y = pd.read_csv(data).iloc[:, -1].astype(float)
+    demand = pd.DataFrame({"date": pd.date_range("2019-01-01", periods=len(y)), "series": "y", "y": y})
+    return SimpleNamespace(
+        data=SourceData(demand), identity={"data_sha256": flows.current_release(str(cfg))["data_sha256"]},
+        store=SimpleNamespace(set_state=state.update, commit=lambda: None, query=store.query),
+    )
+
+
 def test_release_gate_records_new_commits_and_refuses_unrecorded_changes(tmp_path, monkeypatch):
     data = tmp_path / "data.csv"
     data.write_text("a\n1\n")
@@ -414,8 +461,7 @@ def test_release_gate_records_new_commits_and_refuses_unrecorded_changes(tmp_pat
     cfg = tmp_path / "ops.yaml"
     cfg.write_text(yaml.safe_dump({"pipeline_config": str(pipe)}))
     state = {}
-    ctx = SimpleNamespace(store=SimpleNamespace(
-        set_state=lambda new: state.update(new), commit=lambda: None))
+    ctx = _gate_context(cfg, data, Store(tmp_path / "ops.db"), state)
     monkeypatch.delenv("BLOODCAST_ALLOW_DIRTY", raising=False)
     monkeypatch.delenv("BLOODCAST_RELEASE_NOTE", raising=False)
     monkeypatch.setenv("BLOODCAST_SOURCE_REVISION", "a" * 40 + "-dirty")
@@ -456,7 +502,7 @@ def test_release_gate_reads_a_store_with_the_old_name_of_the_configuration_hash(
     old = {**now, "config_sha256": now["config_bundle_sha256"]}
     del old["config_bundle_sha256"]
     state = {"release": old, "releases": [old]}
-    ctx = SimpleNamespace(store=SimpleNamespace(set_state=lambda new: state.update(new), commit=lambda: None))
+    ctx = _gate_context(cfg, data, Store(tmp_path / "ops.db"), state)
     flows._release_gate(ctx, state, str(cfg))
     assert len(state["releases"]) == 1  # the same release under the old name is not a new one
     cfg.write_text(yaml.safe_dump({"pipeline_config": str(pipe), "changed": True}))
@@ -516,10 +562,18 @@ def test_demo_script_help_lists_every_operation_in_vietnamese():
 # --- Night log ---------------------------------------------------------------------------------------------------
 
 
+def _night_context(store, tmp_path):
+    """A night stores its data file as a DVC version before it forecasts, so it needs a real file."""
+    data = tmp_path / "data.csv"
+    data.write_text("a\n1\n")
+    return SimpleNamespace(store=store, pcfg={"source": {"path": str(data)}},
+                           identity={"data_sha256": hashlib.sha256(data.read_bytes()).hexdigest()})
+
+
 def test_night_log_records_each_attempt_outside_the_nights_own_transaction(tmp_path, monkeypatch):
     path = tmp_path / "ops.db"
     store = Store(path)
-    ctx = SimpleNamespace(store=store)
+    ctx = _night_context(store, tmp_path)
     monkeypatch.setattr(flows, "run_day", lambda ctx, day: {"date": day})
     assert flows.night.fn(ctx, "2019-01-01") == {"date": "2019-01-01"}
 
@@ -566,7 +620,7 @@ def test_a_process_killed_after_the_commit_leaves_a_success_without_an_end(tmp_p
 
 def test_night_log_never_hides_the_original_error_or_fails_a_good_night(tmp_path, monkeypatch):
     store = Store(tmp_path / "ops.db")
-    ctx = SimpleNamespace(store=store)
+    ctx = _night_context(store, tmp_path)
     monkeypatch.setattr(store_mod.sqlite3, "connect", lambda *a, **k: (_ for _ in ()).throw(sqlite3.OperationalError("locked")))
     monkeypatch.setattr(flows, "run_day", lambda ctx, day: {"date": day})
     assert flows.night.fn(ctx, "2019-01-01") == {"date": "2019-01-01"}  # a good night survives a broken log
@@ -605,7 +659,7 @@ def test_a_night_that_cannot_even_write_its_start_row_still_shows_when_it_fails(
     holder = sqlite3.connect(path, timeout=1, check_same_thread=False)
     holder.execute("BEGIN IMMEDIATE")  # another writer holds the store
     threading.Timer(1.0, holder.rollback).start()
-    ctx = SimpleNamespace(store=store)
+    ctx = _night_context(store, tmp_path)
 
     def lock_timeout(ctx, day):
         raise sqlite3.OperationalError("database is locked")
@@ -724,6 +778,57 @@ def test_pausing_drops_overdue_ticks_but_waits_for_real_work(monkeypatch):
     assert [r.name for r in client.runs] == ["night", "rollback", "submitted"]
     client.paused = False
     assert flows.quiesce("replay", timeout=60) == 0 and client.runs == []
+
+
+def test_pausing_sees_a_night_behind_many_ticks_and_never_ends_a_live_one(monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace as NS
+
+    from bloodcast import flows
+
+    started = datetime.now(UTC) - timedelta(days=2)
+    monkeypatch.setattr(flows, "_container_started", lambda: started)
+
+    def run(name, state, pid=None, age=timedelta(days=1)):
+        stamp = datetime.now(UTC) - age
+        return NS(id=name, name=name, state=NS(type=NS(name=state), timestamp=stamp), auto_scheduled=True,
+                  deployment_id="n", expected_start_time=stamp, infrastructure_pid=pid)
+
+    class Client:
+        runs = [*(run(f"late{n}", "SCHEDULED") for n in range(50)), run("night", "RUNNING")]
+        crashed = []
+
+        def pause_deployment(self, _):
+            pass
+
+        def create_variable(self, _):
+            pass
+
+        def read_flow_runs(self, offset=0, **_):
+            return self.runs[offset:offset + 20]
+
+        def delete_flow_run(self, id):
+            self.runs = [r for r in self.runs if r.id != id]
+
+        def set_flow_run_state(self, id, *_, **__):
+            self.crashed.append(id)
+            self.delete_flow_run(id)
+
+    client = Client()
+    monkeypatch.setattr(flows, "_client", lambda: nullcontext(client))
+    monkeypatch.setattr(flows, "_nightly", lambda *_: NS(id="n"))
+    assert flows.quiesce("replay", timeout=0) == 2  # running for a day with no recorded process: still alive
+    assert [r.name for r in client.runs] == ["night"] and client.crashed == []
+
+    # Dead for certain: its process is gone, or it last moved before this container started.
+    client.runs = [run("gone", "RUNNING", pid="host:999999999"), run("before", "PENDING", age=timedelta(days=3))]
+    assert flows.quiesce("replay", timeout=0) == 0 and client.crashed == ["gone", "before"]
+
+
+def test_container_start_is_in_the_past():
+    from bloodcast import flows
+
+    assert datetime(2020, 1, 1, tzinfo=UTC) < flows._container_started() < datetime.now(UTC)
 
 
 def test_an_operator_command_waits_for_one_night_not_for_every_overdue_tick(monkeypatch):

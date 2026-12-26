@@ -83,12 +83,13 @@ class WeekdayAverage:
 class _FeatureRegressor:
     """One output per row, with a fixed feature contract and a screening baseline."""
 
-    def __init__(self, name, model, columns, quantile):
+    def __init__(self, name, model, columns, quantile, *, clip_zero: bool = True):
         self.name = name
         self.model = model
         self.requested_columns = list(columns) if columns is not None else None
         self.columns: list[str] = []
         self.quantile = quantile
+        self.clip_zero = clip_zero
 
     @property
     def required_columns(self) -> list[str]:
@@ -106,16 +107,23 @@ class _FeatureRegressor:
     def predict(self, frame: pd.DataFrame) -> np.ndarray:
         _resolve_columns(frame, self.columns)
         if hasattr(self, "constant_"):
-            return np.full(len(frame), max(0.0, self.constant_))
-        # Nhu cầu không thể âm
-        return np.clip(self.model.predict(frame[self.columns]), 0, None)
+            val = max(0.0, self.constant_) if self.clip_zero else float(self.constant_)
+            return np.full(len(frame), val)
+        preds = np.asarray(self.model.predict(frame[self.columns]), dtype=float)
+        # Nhu cầu không thể âm (khi dự báo trực tiếp mức nhu cầu)
+        return np.clip(preds, 0, None) if self.clip_zero else preds
 
 
 class GradientBoostingModel(_FeatureRegressor):
     """Histogram gradient boosting with point or quantile loss."""
 
     def __init__(
-        self, name: str, params: dict | None = None, columns: list[str] | None = None
+        self,
+        name: str,
+        params: dict | None = None,
+        columns: list[str] | None = None,
+        *,
+        clip_zero: bool = True,
     ):
         self.params = params or {}
         q = (
@@ -123,32 +131,47 @@ class GradientBoostingModel(_FeatureRegressor):
             if self.params.get("loss") == "quantile"
             else None
         )
-        super().__init__(name, HistGradientBoostingRegressor(**self.params), columns, q)
+        super().__init__(
+            name,
+            HistGradientBoostingRegressor(**self.params),
+            columns,
+            q,
+            clip_zero=clip_zero,
+        )
 
 
 class LinearQuantileModel(_FeatureRegressor):
     """Fit one linear quantile directly, scaling only on this fold's training rows."""
 
-    def __init__(self, name, quantile, params=None, columns=None):
+    def __init__(self, name, quantile, params=None, columns=None, *, clip_zero: bool = True):
         regressor = QuantileRegressor(
             **{"alpha": 0.0, **(params or {})}, quantile=quantile
         )
         model = Pipeline([("scaler", StandardScaler()), ("quantile", regressor)])
-        super().__init__(name, model, columns, quantile)
+        super().__init__(name, model, columns, quantile, clip_zero=clip_zero)
 
 
 class ResidualQuantileModel:
-    """Baseline + phân vị q của sai số (y − baseline) trên `lookback_days` ngày train gần nhất.
+    """Baseline + phân vị q của sai số (y − baseline) trên `lookback_days` ngày train gần nhất (None = toàn bộ).
 
     Cách đơn giản nhất để có khoảng dự báo từ một baseline: "trung bình 7 ngày, cộng phân vị q của sai số
     trong quá khứ". Dùng làm mốc so sánh cho khoảng dự báo của gradient boosting.
     """
 
-    def __init__(self, name: str, base: str, quantile: float, lookback_days: int = 365):
+    def __init__(
+        self,
+        name: str,
+        base: str,
+        quantile: float,
+        lookback_days: int | None = 365,
+        *,
+        clip_zero: bool = True,
+    ):
         self.name = name
         self.base = WeekdayAverage() if base == "weekday_avg" else BaselineModel(base)
         self.quantile = quantile
-        self.lookback_days = lookback_days
+        self.lookback_days = None if lookback_days is None else int(lookback_days)
+        self.clip_zero = clip_zero
         self.offset = 0.0
 
     @property
@@ -157,13 +180,14 @@ class ResidualQuantileModel:
 
     def fit(self, train: pd.DataFrame) -> "ResidualQuantileModel":
         self.base.fit(train)
-        recent = train.iloc[-self.lookback_days :]
+        recent = train if self.lookback_days is None else train.iloc[-self.lookback_days :]
         residuals = recent["y"].to_numpy() - self.base.predict(recent)
         self.offset = float(np.quantile(residuals, self.quantile))
         return self
 
     def predict(self, frame: pd.DataFrame) -> np.ndarray:
-        return np.clip(self.base.predict(frame) + self.offset, 0, None)
+        raw = self.base.predict(frame) + self.offset
+        return np.clip(raw, 0, None) if self.clip_zero else raw
 
 
 LINEAR_RESQ_KINDS = {"lasso_resq", "ridge_resq", "elasticnet_resq"}
@@ -188,9 +212,10 @@ class LinearResidualQuantileModel:
         quantiles: list[float],
         params: dict | None = None,
         columns: list[str] | None = None,
-        lookback_days: int = 365,
+        lookback_days: int | None = 365,
         *,
         kind: str = "lasso_resq",
+        clip_zero: bool = True,
     ):
         if kind not in LINEAR_RESQ_KINDS:
             raise ValueError(f"Unknown linear residual model: {kind}")
@@ -201,7 +226,8 @@ class LinearResidualQuantileModel:
         self.quantiles = [float(q) for q in quantiles]
         self.params = {**LINEAR_CV_DEFAULTS, **(params or {})}
         self.requested_columns = list(columns) if columns is not None else None
-        self.lookback_days = int(lookback_days)
+        self.lookback_days = None if lookback_days is None else int(lookback_days)
+        self.clip_zero = clip_zero
         self.columns: list[str] = []
         self.pipe_: Pipeline | None = None
         self.mean_: float = 0.0
@@ -256,7 +282,9 @@ class LinearResidualQuantileModel:
             self.coef_ = pd.Series(fitted.coef_, index=self.columns, dtype=float)
             yhat = self.pipe_.predict(X_arr)
 
-        residuals = (y_arr - yhat)[-self.lookback_days :]
+        residuals = y_arr - yhat
+        if self.lookback_days is not None:
+            residuals = residuals[-self.lookback_days :]
         self.offsets_ = np.quantile(residuals, self.quantiles).astype(float)
         return self
 
@@ -268,7 +296,9 @@ class LinearResidualQuantileModel:
 
     def predict(self, frame: pd.DataFrame) -> np.ndarray:
         raw = self.predict_base(frame)[:, None] + self.offsets_[None, :]
-        return np.sort(np.clip(raw, 0.0, None), axis=1)
+        if self.clip_zero:
+            raw = np.clip(raw, 0.0, None)
+        return np.sort(raw, axis=1)
 
 
 class LinearResidualSingleQuantileModel(LinearResidualQuantileModel):
@@ -369,6 +399,43 @@ class QuantileSetModel:
         )
 
 
+class AnchoredQuantileModel:
+    """Dự báo độ lệch so với một cột mức nền nhân quả (`anchor`), rồi cộng lại mức nền đó.
+
+    `fit` học trên mục tiêu `y - anchor` (không cắt âm bên trong); `predict` trả về
+    `max(0, anchor + inner.predict(frame))` đã sắp xếp không giao nhau. Nhờ tính bất biến dịch chuyển
+    của hàm pinball, tối ưu pinball trên `y - anchor` tương đương tối ưu trên `y`, đồng thời giúp cả
+    mô hình cây lẫn mô hình tuyến tính ngoại suy được xu hướng tăng/giảm của mức nhu cầu.
+    """
+
+    def __init__(self, inner, anchor: str):
+        if not anchor or anchor == "y":
+            raise ValueError("target_anchor phải là tên cột feature hợp lệ, khác 'y'")
+        self.inner = inner
+        self.anchor = anchor
+        self.name = getattr(inner, "name", "anchored")
+        self.quantiles = getattr(inner, "quantiles", None)
+
+    @property
+    def required_columns(self) -> list[str]:
+        inner_cols = list(getattr(self.inner, "required_columns", []))
+        return list(dict.fromkeys([self.anchor, *inner_cols]))
+
+    def fit(self, train: pd.DataFrame) -> "AnchoredQuantileModel":
+        _resolve_columns(train, [self.anchor])
+        shifted = train.assign(y=train["y"].to_numpy(dtype=float) - train[self.anchor].to_numpy(dtype=float))
+        self.inner.fit(shifted)
+        return self
+
+    def predict(self, frame: pd.DataFrame) -> np.ndarray:
+        _resolve_columns(frame, [self.anchor])
+        level = frame[self.anchor].to_numpy(dtype=float)
+        raw = np.asarray(self.inner.predict(frame), dtype=float)
+        if raw.ndim == 1:
+            return np.clip(level + raw, 0.0, None)
+        return np.sort(np.clip(level[:, None] + raw, 0.0, None), axis=1)
+
+
 # These specs carry their quantile at the top level, outside estimator parameters.
 QUANTILE_MEMBER_KINDS = {
     "residual_quantile",
@@ -403,34 +470,46 @@ def quantile_member_specs(base: dict, quantiles: list[float]) -> list[dict]:
 def quantile_model_spec(base: dict, quantiles: list[float]) -> dict:
     """Chuẩn hóa mọi cấu hình model phân vị về một spec thống nhất cho backtest và vòng lặp vận hành."""
     kind = base.get("kind")
+    anchor = base.get("target_anchor")
     if kind in LINEAR_RESQ_KINDS:
-        return {
+        out = {
             "name": base.get("name", "forecast_model"),
             "kind": kind,
             "quantiles": list(quantiles),
             "params": base.get("params"),
             "columns": base.get("columns"),
-            "lookback_days": base.get("lookback_days", 365),
+            "lookback_days": base["lookback_days"] if "lookback_days" in base else 365,
         }
-    return {
+        if anchor:
+            out["target_anchor"] = anchor
+        return out
+    inner_base = {k: v for k, v in base.items() if k != "target_anchor"}
+    out = {
         "name": base.get("name", "forecast_model"),
         "kind": "quantile_set",
         "quantiles": list(quantiles),
-        "model": base,
+        "model": inner_base,
     }
+    if anchor:
+        out["target_anchor"] = anchor
+    return out
 
 
 def make_model(spec: dict):
+    anchor = spec.get("target_anchor")
+    if anchor:
+        inner_spec = {k: v for k, v in spec.items() if k != "target_anchor"}
+        inner_spec["_clip_zero"] = False
+        return AnchoredQuantileModel(make_model(inner_spec), anchor)
+
+    clip_zero = bool(spec.get("_clip_zero", True))
     kind = spec.get("kind", spec["name"])
     if kind == "quantile_set":
-        return QuantileSetModel(
-            spec["name"],
-            spec["quantiles"],
-            [
-                make_model(s)
-                for s in quantile_member_specs(spec["model"], spec["quantiles"])
-            ],
-        )
+        members = [
+            make_model({**s, "_clip_zero": clip_zero})
+            for s in quantile_member_specs(spec["model"], spec["quantiles"])
+        ]
+        return QuantileSetModel(spec["name"], spec["quantiles"], members)
 
     if kind in LINEAR_RESQ_KINDS:
         single = "quantile" in spec
@@ -441,7 +520,8 @@ def make_model(spec: dict):
             kind=kind,
             params=spec.get("params"),
             columns=spec.get("columns"),
-            lookback_days=spec.get("lookback_days", 365),
+            lookback_days=spec["lookback_days"] if "lookback_days" in spec else 365,
+            clip_zero=clip_zero,
         )
 
     if kind in BASELINE_COLUMNS:
@@ -451,7 +531,10 @@ def make_model(spec: dict):
 
     if kind == "gradient_boosting":
         return GradientBoostingModel(
-            spec["name"], spec.get("params"), columns=spec.get("columns")
+            spec["name"],
+            spec.get("params"),
+            columns=spec.get("columns"),
+            clip_zero=clip_zero,
         )
 
     if kind in ("lightgbm", "xgboost"):
@@ -469,7 +552,9 @@ def make_model(spec: dict):
             estimator = XGBRegressor(
                 **params, objective="reg:quantileerror", quantile_alpha=q
             )
-        return _FeatureRegressor(spec["name"], estimator, spec.get("columns"), q)
+        return _FeatureRegressor(
+            spec["name"], estimator, spec.get("columns"), q, clip_zero=clip_zero
+        )
 
     if kind == "quantile_regression":
         return LinearQuantileModel(
@@ -477,6 +562,7 @@ def make_model(spec: dict):
             float(spec["quantile"]),
             spec.get("params"),
             spec.get("columns"),
+            clip_zero=clip_zero,
         )
 
     if kind == "residual_quantile":
@@ -484,7 +570,8 @@ def make_model(spec: dict):
             spec["name"],
             spec["base"],
             float(spec["quantile"]),
-            spec.get("lookback_days", 365),
+            spec["lookback_days"] if "lookback_days" in spec else 365,
+            clip_zero=clip_zero,
         )
     raise ValueError(f"Model không hỗ trợ: {kind}")
 

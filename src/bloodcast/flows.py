@@ -35,7 +35,9 @@ import contextlib
 import csv
 import hashlib
 import json
+import logging
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -54,19 +56,44 @@ from prefect.artifacts import create_markdown_artifact
 from prefect.cache_policies import NO_CACHE
 from prefect.states import Completed
 
-from . import privacy
+from . import development, privacy
 from .artifacts import json_bytes
-from .ops import controls
+from .ops import controls, received
 from .ops.candidates import candidate_from_config
 from .ops.daily import bootstrap, flush_run_outcomes, load_context, propose_challenger, publish_aliases, run_day
 from .ops.evidence import trace_policy
-from .ops.store import close_stale_attempts, export_zip, night_finished, night_started
+from .ops.store import close_stale_attempts, export_zip, night_finished, night_started, reported_days
 from .tracking import environment_snapshot, prune_inference_traces
 
 
 @task(cache_policy=NO_CACHE)
-def _load(config: str, reset: bool = False):
-    return load_context(config, reset=reset)
+def _load(config: str, reset: bool = False, before=None, arrived=None, recover: bool = False):
+    """`before`: with `daily_feed: true`, first bring in every day before this one. Without it, use what is there.
+    `recover`, only for the one who holds the store (received.owned): settle the nights that died first, then bring in
+    every day before the next forecast, so that what was repaired since a night stopped counts at once.
+    `arrived`: the newest day that can be in the file by now. Policies B and C stop on a later row. Not known in a
+    replay, whose file already holds the whole year."""
+    ops, source, store = received.upstream(config)
+    if recover and store.exists():
+        close_stale_attempts(store)  # also after the last night, when no new attempt would settle them
+    if not ops.get("daily_feed"):
+        return load_context(config, reset=reset)
+    path = received.folder(store) / "received.csv"
+    if arrived is not None and received.asks(ops):
+        received.refuse_later(source, arrived)
+    if before is not None:
+        received.receive(source, path, before, night=not reset, restart=reset)
+    elif recover and (following := received.next_night(store)) is not None:
+        received.give_up(store)
+        try:
+            received.receive(source, path, following)
+        except ValueError:  # an unreadable source stops the night, not the start of the services
+            if not path.exists():
+                raise
+            logging.getLogger("bloodcast.night").exception("The source cannot be read: starting with the data of the last night")
+    elif not path.exists():
+        received.receive(source, path, received.next_night(store) or ops["simulation"]["start"])
+    return load_context(config, reset=reset, source_path=path)
 
 
 @task(cache_policy=NO_CACHE, retries=2, retry_delay_seconds=10)
@@ -88,6 +115,8 @@ def night(ctx, day: str) -> dict:
         attempt = night_started(path, day, run_id)
     ctx.attempt = attempt
     try:
+        ctx.data_version = received.add_version(
+            received.folder(path), ctx.pcfg["source"]["path"], ctx.identity["data_sha256"])
         result = run_day(ctx, day)
     except BaseException as exc:
         night_finished(path, attempt, exc)
@@ -128,7 +157,7 @@ def _night_summary(result: dict) -> dict:
 
 def _report(results: list[dict]) -> str:
     lines = [
-        "| Forecast Date | Champion Forecast [80% Interval] | Shadow Challenger | New Alerts | Model Events |",
+        "| Forecast Date | Champion Forecast [Interval] | Shadow Challenger | New Alerts | Model Events |",
         "|---|---|---|---|---|",
     ]
 
@@ -185,15 +214,28 @@ def current_release(config: str) -> dict:
     }
 
 
-def _release_gate(ctx, state: dict, config: str, bootstrapping: bool = False) -> None:
+@contextlib.contextmanager
+def _only_one(config: str, needed: bool = True):
+    """Hold the store while nights run or the history starts. Yields whether it is held; `needed`: refuse if it is not."""
+    with received.owned(received.upstream(config)[2]) as mine:
+        if needed and not mine:
+            raise RuntimeError("Another night or start is running on this store. Wait until it ends")
+        yield mine
+
+
+def _release_gate(ctx, state: dict, config: str, bootstrapping: bool = False, starting: bool = False) -> None:
     """Record the release on the first night, refuse to go on when it changed in a way nobody decided.
 
-    A new commit with the same configuration and data is a normal release and is recorded. A different
-    configuration or data needs a deliberate, recorded decision: BLOODCAST_RELEASE_NOTE (./demo up --release "...").
+    A new commit with the same configuration and data is a normal release and is recorded. New days, also late ones,
+    are the same data grown. A different configuration, or a past day that was changed or removed, needs a deliberate, recorded decision: BLOODCAST_RELEASE_NOTE (./demo up --release "...").
     An image built from uncommitted changes is refused unless BLOODCAST_ALLOW_DIRTY=1 (rehearsal from a working tree).
+    BLOODCAST_DEVELOPMENT_MODE=1 refuses nothing; the change is still recorded (development.py).
+    `starting`: the services start. Past days that changed are left to the next night, which stops on them.
     """
     now = current_release(config)
-    if now["dirty"] and os.environ.get("BLOODCAST_ALLOW_DIRTY") != "1":
+    now["data_sha256"] = ctx.identity["data_sha256"]
+    free = development.enabled()
+    if now["dirty"] and not free and os.environ.get("BLOODCAST_ALLOW_DIRTY") != "1":
         raise RuntimeError(
             "This image was built from uncommitted changes. Commit, build the release again, or set "
             "BLOODCAST_ALLOW_DIRTY=1 for a rehearsal (./demo up --dirty)."
@@ -202,17 +244,37 @@ def _release_gate(ctx, state: dict, config: str, bootstrapping: bool = False) ->
     if stored is not None and "config_sha256" in stored:  # the name of this hash before 22/12/2026
         stored = {("config_bundle_sha256" if k == "config_sha256" else k): v for k, v in stored.items()}
     note = os.environ.get("BLOODCAST_RELEASE_NOTE", "").strip()
-    if stored is not None and not note and (
-        stored["config_bundle_sha256"] != now["config_bundle_sha256"] or stored["data_sha256"] != now["data_sha256"]
+    past = ""
+    if starting and stored is not None and not note:
+        now["data_sha256"] = stored["data_sha256"]
+    elif stored is not None:  # also when the file is the one of the release: a day may have come and gone since
+        found = received.changes(ctx.store, received.day_digests(ctx.data))
+        if found is None:
+            if stored["data_sha256"] != now["data_sha256"]:
+                past = "this history does not know which days it received"
+        elif found["changed"] or found["removed"]:
+            past = "; ".join(f"{k} past days: {', '.join(found[k][:5])}{' ...' if len(found[k]) > 5 else ''}"
+                             for k in ("changed", "removed") if found[k])
+        else:  # the release keeps the data it started with; each night records its own version in data_versions
+            now["data_sha256"] = stored["data_sha256"]
+    # What was accepted when the services started holds for the night after it, and only for that one.
+    accepted = {"past": past, "last_run_day": state.get("last_run_day")}
+    if past and stored == now and state.get("releases", [{}])[-1].get("accepted") == accepted:
+        return
+    if stored is not None and not note and not free and (
+        stored["config_bundle_sha256"] != now["config_bundle_sha256"] or past
     ):
         raise RuntimeError(
             "The configuration or the data differs from the ones this Production history started with "
-            f"(stored config {str(stored['config_bundle_sha256'])[:12]}, now {str(now['config_bundle_sha256'])[:12]}). "
+            f"(stored config {str(stored['config_bundle_sha256'])[:12]}, now {str(now['config_bundle_sha256'])[:12]}"
+            f"{'; ' + past if past else ''}). "
             "If this is a deliberate release, run ./demo up --release \"reason\"."
         )
-    if stored is None or stored != now:
+    if stored is None or stored != now or past:
         history = [*state.get("releases", []), {"at": datetime.now(UTC).isoformat(timespec="seconds"), **now,
-                   "note": "bootstrap" if bootstrapping else (note or "new image, same configuration and data")}]
+                   "note": "bootstrap" if bootstrapping else (note or "; ".join(filter(None, (
+                       development.MARK if free else "new image, same configuration and data", past)))),
+                   **({"accepted": accepted} if past else {}), **({"evidence": development.MARK} if free else {})}]
         ctx.store.set_state({"release": now, "releases": history})
         ctx.store.commit()
 
@@ -227,18 +289,23 @@ def bootstrap_flow(
 
     With if_empty=True, keeps existing state untouched (safe on container restarts).
     """
+    with _only_one(config, needed=not if_empty) as mine:
+        return _bootstrap(config, start, if_empty, mine)
+
+
+def _bootstrap(config: str, start: str | None, if_empty: bool, mine: bool) -> dict:
     log = get_run_logger()
     ops = yaml.safe_load(open(config, encoding="utf-8"))
     start = start or ops["simulation"]["start"]
 
     if if_empty:
-        ctx = _load(config)
+        ctx = _load(config, recover=mine)  # while a night runs the services start on the data it has read
         st = ctx.store.get_state()
         ctx.store.close()
         if st:
             ctx = _load(config)
             try:
-                _release_gate(ctx, st, config)
+                _release_gate(ctx, st, config, starting=bool(ops.get("daily_feed")))
             finally:
                 ctx.store.close()
             log.info(
@@ -246,8 +313,12 @@ def bootstrap_flow(
                 st["last_run_day"],
             )
             return st
+        if not mine:
+            raise RuntimeError("Another start is running on this store. Wait until it ends")
 
-    ctx = _load(config, reset=True)
+    ctx = _load(config, reset=True, before=start)
+    ctx.data_version = received.add_version(  # as every night does, so the first model names its data too
+        received.folder(ctx.store.path), ctx.pcfg["source"]["path"], ctx.identity["data_sha256"])
     val = bootstrap(ctx, start)
     st = ctx.store.get_state()
     _release_gate(ctx, st, config, bootstrapping=True)
@@ -281,10 +352,14 @@ def nightly_flow(
     `schedule` ({"every_seconds": N} or {"cron": "..."}) is the schedule this deployment runs on. It is stored in
     the state as `schedule`, next to `last_run_at`, so readers can tell whether the pipeline is on time.
     """
+    with _only_one(config):
+        return _nights(config, _mode(mode), until, schedule)  # a deployment stored in Prefect can still carry the old name
+
+
+def _nights(config: str, mode: str, until: str | None, schedule: dict | None) -> list[dict]:
     log = get_run_logger()
-    mode = _mode(mode)  # a deployment stored in Prefect can still carry the old name
-    ctx = _load(config)
-    close_stale_attempts(ctx.store.path)  # also after the last night, when no new attempt would settle them
+    ctx = _load(config, recover=True)
+    fed = ctx.ops.get("daily_feed", False)
     st = ctx.store.get_state()
     if not st:
         ctx.store.close()
@@ -292,11 +367,12 @@ def nightly_flow(
             "Operational store is not bootstrapped: run bootstrap_flow first."
         )
 
-    try:
-        _release_gate(ctx, st, config)
-    except RuntimeError:
-        ctx.store.close()
-        raise
+    if not fed:  # otherwise before each night, on the data that night received
+        try:
+            _release_gate(ctx, st, config)
+        except RuntimeError:
+            ctx.store.close()
+            raise
     nxt = (
         pd.Timestamp(st["ops_start"])
         if st["last_run_day"] is None
@@ -350,10 +426,21 @@ def nightly_flow(
             _stop_own_schedule(log)
         return []
 
-    results = [
-        night(ctx, str(d.date()))
-        for d in pd.date_range(nxt, pd.Timestamp(until), freq="D")
-    ]
+    results = []
+    for d in pd.date_range(nxt, pd.Timestamp(until), freq="D"):
+        if fed:
+            ctx.store.close()
+            try:
+                ctx = _load(config, before=d, arrived=pd.Timestamp(until) - pd.Timedelta(days=1) if mode == "live" else None)
+                _release_gate(ctx, ctx.store.get_state(), config)
+                results.append(night(ctx, str(d.date())))
+            except Exception:
+                received.give_up(ctx.store.path)
+                with contextlib.suppress(sqlite3.ProgrammingError):  # closed already when the data could not be read
+                    ctx.store.close()
+                raise
+        else:
+            results.append(night(ctx, str(d.date())))
 
     replay_done = bool(
         mode == "replay"
@@ -738,14 +825,16 @@ def _busy_runs(client) -> list:
     from prefect.client.schemas.sorting import FlowRunSort
 
     active = [StateType[name] for name in (*BUSY, "SCHEDULED")]
-    runs = client.read_flow_runs(
+    runs: dict = {}  # every page: a running night can stand behind more overdue ticks than one page holds
+    while page := [r for r in client.read_flow_runs(
         flow_run_filter=FlowRunFilter(state=FlowRunFilterState(type=FlowRunFilterStateType(any_=active))),
-        sort=FlowRunSort.EXPECTED_START_TIME_ASC,  # the overdue runs first, not the 200 future ticks
-        limit=50,
-    )
+        sort=FlowRunSort.EXPECTED_START_TIME_ASC,
+        offset=len(runs),
+    ) if r.id not in runs]:
+        runs.update((r.id, r) for r in page)
     horizon = datetime.now(UTC) + timedelta(seconds=5)
     live = []
-    for r in runs:
+    for r in runs.values():
         if r.state.type.name in BUSY:
             if _abandoned(r):
                 _mark_crashed(client, r)
@@ -756,14 +845,21 @@ def _busy_runs(client) -> list:
     return live
 
 
+def _container_started() -> datetime:
+    """When process 1 of this container started. No process of an earlier container is still alive."""
+    ticks = int(Path("/proc/1/stat").read_text().rsplit(")", 1)[1].split()[19])  # field 22, starttime
+    boot = next(int(line.split()[1]) for line in Path("/proc/stat").read_text().splitlines() if line.startswith("btime"))
+    return datetime.fromtimestamp(boot + ticks / os.sysconf("SC_CLK_TCK"), UTC)
+
+
 def _abandoned(run) -> bool:
     """A run left Running or Submitting by a process that was killed: its process no longer exists in this container
-    (the scheduler runs the flows), or it never got one and has been waiting for over ten minutes."""
+    (the scheduler runs the flows), or it last changed state before this container started. A run with no recorded
+    process is otherwise still alive, however long it takes: calling it dead would let a backup copy live writes."""
+    if run.state and run.state.timestamp and run.state.timestamp < _container_started():
+        return True
     pid = str(getattr(run, "infrastructure_pid", None) or "").rsplit(":", 1)[-1]
-    if pid.isdigit():
-        return not os.path.exists(f"/proc/{pid}")
-    stamp = run.state.timestamp if run.state else None
-    return bool(stamp and datetime.now(UTC) - stamp > timedelta(minutes=10))
+    return pid.isdigit() and not os.path.exists(f"/proc/{pid}")
 
 
 def _mark_crashed(client, run) -> None:
@@ -813,7 +909,12 @@ def quiesce(mode: str, timeout: float) -> int:
             _set_hold(client, True)
             client.pause_deployment(deployment.id)
         deadline = time.monotonic() + timeout
-        while (busy := _drop_overdue_ticks(client, deployment, _busy_runs(client))) and time.monotonic() < deadline:
+
+        def look() -> list:
+            return _drop_overdue_ticks(client, deployment, _busy_runs(client))
+
+        # Look twice before saying nothing runs: a run that ends between two pages moves the next one past the reader.
+        while (busy := look() or look()) and time.monotonic() < deadline:
             time.sleep(2)
     print(json.dumps({"paused": deployment is not None, "busy": [r.name for r in busy]}))
     return 0 if not busy else 2
@@ -858,7 +959,7 @@ def status(config: str, mode: str) -> int:
         try:
             state = store.get_state()
             events = store.query("SELECT date, event, model_version, details FROM model_events ORDER BY rowid DESC LIMIT 5")
-            last = store.query("SELECT date, score, covered FROM monitoring ORDER BY date DESC LIMIT 1")
+            last = [{k: r[k] for k in ("date", "score", "covered")} for r in reported_days(store, 1)]
             alerts = store.query("SELECT COUNT(*) AS n FROM alerts")[0]["n"]
         finally:
             store.conn.close()
@@ -911,7 +1012,11 @@ def status(config: str, mode: str) -> int:
 
 
 def ready(config: str, mode: str) -> int:
-    """Whether the finished replay can be sealed: one JSON line that names everything still missing."""
+    """Whether the finished replay can be sealed: one JSON line that names everything still missing.
+    In development mode nothing is checked and nothing is held back, but the answer is never "ready"."""
+    if development.enabled():
+        print(json.dumps({"ready": False, "checked": False, "missing": [development.MARK]}))
+        return 0
     from .ops.readiness import missing_evidence
     from .ops.store import Store
 

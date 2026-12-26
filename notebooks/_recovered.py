@@ -25,10 +25,11 @@ def start(config_path: str, study: str):
 
 
 def trial(config_path: str, ops: dict, name: str, params: dict, metrics: dict, tags: dict | None = None):
+    from bloodcast import development
     from bloodcast.pipeline import source_identity
 
     identity = source_identity(config_path, ops["pipeline_config"])
-    with mlflow.start_run(experiment_id=_experiment_id, run_name=name):
+    with mlflow.start_run(experiment_id=_experiment_id, run_name=name, tags=development.tags()):
         mlflow.set_tags({"protocol_status": f"recovered_from_{REVISION}", "study_role": "trial", **(tags or {})})
         mlflow.log_params({**identity, **{k: ("" if v is None else v) for k, v in params.items()}})
         mlflow.log_metrics({k: float(v) for k, v in metrics.items() if v is not None and math.isfinite(float(v))})

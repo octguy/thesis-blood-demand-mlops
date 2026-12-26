@@ -407,6 +407,7 @@ Khi đưa hệ thống từ dữ liệu công khai Zenodo sang dữ liệu thậ
 
 1. **Đường ống thu nạp dữ liệu hằng ngày (Daily Data Drop / ETL):**
    - Dữ liệu bệnh viện phải tuân thủ **Data Contract v0.3** (`src/bloodcast/hospital.py`): nhật ký cấp phát theo dòng đã **ẩn danh tại nguồn** (không chứa họ tên, mã bệnh nhân, số hồ sơ bệnh án), có khai báo `day_cutoff_local` (ví dụ `07:00`), `coverage_start`, `coverage_end`, `row_unit`, `has_abo`, `has_returns`.
+   - Nếu bệnh viện chỉ có **bảng tổng theo ngày**, dùng contract 0.4 trong cùng tệp (`read_daily`): mỗi dòng một ngày, khai báo số xuất hay số ròng, giờ chốt ngày (được ghi `unknown` khi chưa xác nhận), khoảng ngày và mọi cột. Ngày không có dòng là không biết, không phải 0.
    - Thiết kế cơ chế tự động xuất file CSV từ hệ thống HIS/ngân hàng máu sau giờ chốt ngày nghiệp vụ → truyền qua kênh mã hóa nội bộ (SFTP/internal MinIO/mount chỉ đọc) → xác thực checksum & chạy kiểm tra contract trước giờ `nightly` (`20:00`).
 2. **Triển khai On-Premise / Air-gapped:**
    - Toàn bộ `ops-data`, `mlflow-data`, `backups`, dữ liệu nguồn bệnh viện và bản xuất `/export.zip` **tuyệt đối nằm trong mạng nội bộ bệnh viện**, không đồng bộ lên Cloudflare R2 công cộng hay cloud bên ngoài.

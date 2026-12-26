@@ -30,6 +30,15 @@ def test_validation_stops_on_negative_value():
         validate(_data(dates, [1.0, 2.0, -1.0, 3.0, 4.0]), ["s"])
 
 
+@pytest.mark.parametrize("allowed, warned", [(0, ["extreme_values[s]"]), (None, [])])
+def test_a_high_value_is_judged_in_one_place_only(allowed, warned):
+    """Runs without a policy keep their warning. In a policy run (None) policies.look_at_newest holds the newest day against
+    its usual level, with a limit that was compared on real days."""
+    values = [*np.full(99, 10.0), 1000.0]
+    checks = validate(_data(pd.date_range("2020-01-01", periods=100), values), ["s"], allowed)
+    assert [c.name for c in checks if not c.passed] == warned
+
+
 def test_wape_is_share_of_units_missed():
     from bloodcast.evaluate import accuracy_metrics
 

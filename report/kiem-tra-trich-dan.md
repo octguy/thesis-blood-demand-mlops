@@ -16,7 +16,7 @@ Số nguồn: 44. Số thứ tự trùng với số trong báo cáo hiện tại
 - `liang2026`: đã đọc cả bản thảo tác giả lẫn bản đăng trên tạp chí. Hai bản giống nhau ở các ý báo cáo dùng: một bệnh viện ở Nam Ninh, trung tâm máu cấp cho 54 bệnh viện, 2016-2019, 1.460 ngày, ưu tiên nhu cầu cấp cứu, và biến thời tiết thường dự báo tốt khi đứng riêng.
 - `prefectdeploy`: trường `parameters` là giá trị mặc định của tham số mà deployment truyền vào mỗi lần chạy.
 - `potgieter2023`: bài viết nói thẳng rằng các ngưỡng 0.10 và 0.25 không xét cỡ mẫu và số nhóm.
-- Năm nguồn vẫn chỉ đọc được tóm tắt: `motamedi2025`, `koenker1978`, `tashman2000`, `yurdakul2018`, `kunsch1989`. Tóm tắt đủ đỡ cho câu trích.
+- Ba nguồn vẫn chỉ đọc được tóm tắt: `motamedi2025`, `koenker1978`, `kunsch1989`. `yurdakul2020` (bài tạp chí, thay cho luận án 2018 của cùng tác giả) đã đọc toàn văn ngày 25/12. `tashman2000` đã đọc toàn văn ngày 24/12. Tóm tắt đủ đỡ cho câu trích.
 
 | # | Khóa | URL đã mở | Đã đọc 23/12 | Nguồn nói gì | Câu trong báo cáo mà nguồn này đỡ |
 |---|---|---|---|---|---|
@@ -30,13 +30,13 @@ Số nguồn: 44. Số thứ tự trùng với số trong báo cáo hiện tại
 | 8 | `chernozhukov2010` | https://arxiv.org/abs/0704.3649 | Toàn văn (bản arXiv) | Tóm tắt: đường cong sau khi sắp xếp lại gần đường cong thật hơn trong mẫu hữu hạn. | Sắp xếp lại các giá trị là một cách sửa đã được chứng minh không làm ước lượng xa phân vị thật hơn trong mẫu hữu hạn. |
 | 9 | `hoerl1970` | https://homepages.math.uic.edu/~lreyzin/papers/ridge.pdf | Toàn văn (phần đầu bài) | Tóm tắt trong bản PDF: thêm lượng dương nhỏ vào đường chéo, ước lượng chệch với sai số bình phương trung bình nhỏ hơn. Trang nhà xuất bản trả lỗi 403. | Ước lượng có độ chệch, nhưng có thể đạt sai số bình phương trung bình nhỏ hơn khi các biến tương quan với nhau. |
 | 10 | `fpp3` | https://otexts.com/fpp3/tscv.html | Toàn văn (mục 5.8 và 5.10) | Mục 5.10: mốc dự báo cuốn chiếu, lấy trung bình sai số; sai số từ phần dư nhỏ hơn sai số dự báo thật. | Sai số trên dữ liệu huấn luyện thường lạc quan hơn sai số của dự báo thật , nên khoảng gốc có thể hẹp. // Trong đánh giá cuốn chiếu, mốc dự báo tiến dần theo thời gian, mỗi dự báo chỉ dùng quan sát trước đó, và sai số được lấy trung bình trên mọi mốc. |
-| 11 | `tashman2000` | https://iaorifors.com/paper/33593 | Tóm tắt (IAOR) | Tóm tắt do IAOR lưu: nhiều mốc dự báo, ước lượng lại hệ số và nhiều giai đoạn kiểm tra làm phép đánh giá hiệu quả và đáng tin hơn. Trang nhà xuất bản trả lỗi 403. | Tashman cho rằng nhiều mốc dự báo và ước lượng lại hệ số làm phép đánh giá ngoài mẫu hiệu quả và đáng tin hơn so với một mốc duy nhất. |
+| 11 | `tashman2000` | Tệp PDF của nhóm (14 trang) | Toàn văn, đọc 24/12 | Tr. 437: nhiều mốc dự báo, ước lượng lại hệ số và nhiều giai đoạn kiểm tra làm phép đánh giá hiệu quả và đáng tin hơn. | Tashman cho rằng nhiều mốc dự báo và ước lượng lại hệ số làm phép đánh giá ngoài mẫu hiệu quả và đáng tin hơn so với một mốc duy nhất. |
 | 12 | `bergmeir2018` | https://robjhyndman.com/publications/cv-time-series/ | Toàn văn (bản tác giả) | Tóm tắt trên trang tác giả: kiểm định chéo K phần dùng được cho mô hình tự hồi quy thuần khi sai số không tương quan. | Bergmeir và cộng sự chỉ ra rằng kiểm định chéo K phần vẫn hợp lệ cho mô hình tự hồi quy thuần khi sai số không tương quan. |
 | 13 | `romano2019` | https://arxiv.org/abs/1905.03222 | Toàn văn (bản arXiv) | Tóm tắt: kết hợp conformal với hồi quy phân vị, có bảo đảm độ phủ trong mẫu hữu hạn. | Hồi quy phân vị có hiệu chỉnh conformal (CQR) dùng sai lệch trên một tập hiệu chỉnh để nới hoặc thu khoảng dự báo, và có bảo đảm độ phủ trong mẫu hữu hạn. |
 | 14 | `gibbs2021` | https://arxiv.org/abs/2106.00170 | Toàn văn (bản arXiv) | Tóm tắt: phương pháp thích nghi giữ độ phủ dài hạn khi phân phối thay đổi theo thời gian. | Gibbs và Candès đề xuất phương pháp thích nghi (ACI), trong đó mức α được cập nhật theo từng lần trúng hay trượt, để giữ độ phủ dài hạn khi phân phối thay đổi. |
 | 15 | `barber2023` | https://arxiv.org/abs/2202.13415 và https://api.crossref.org/works?query=conformal+prediction+beyond+exchangeability+barber | Toàn văn (bản arXiv) | Tóm tắt: conformal dựa trên tính hoán đổi; trôi dạt làm giả thiết bị vi phạm. Số tập, trang và DOI lấy từ Crossref. | Dữ liệu trôi theo thời gian vi phạm giả thiết này. |
 | 16 | `zliobaite2010` | https://arxiv.org/abs/1010.4784 | Toàn văn (bản arXiv) | Tóm tắt: trôi dạt khái niệm là khi dữ liệu áp dụng khác dữ liệu huấn luyện. | Trôi dạt là khi dữ liệu lúc áp dụng khác với dữ liệu lúc huấn luyện. |
-| 17 | `yurdakul2018` | https://scholarworks.wmich.edu/dissertations/3208/ | Tóm tắt (tệp luận án lỗi 403) | Tóm tắt luận án: ngưỡng 0.10 và 0.25 là quy tắc kinh nghiệm, không xét sai lầm loại I, II. | Chúng là quy tắc kinh nghiệm, không xét đến xác suất sai lầm loại I và loại II. |
+| 17 | `yurdakul2020` | https://doi.org/10.21314/JRMV.2020.227 | Toàn văn, bản nhà xuất bản (đọc 25/12) | Tr. 89: "These benchmarks are used without reference to statistical type I or type II error rates." Tr. 96: ngưỡng đúng thay đổi nhiều theo hai cỡ mẫu. | Chúng là quy tắc kinh nghiệm, không xét đến xác suất sai lầm loại I và loại II. |
 | 18 | `potgieter2023` | https://arxiv.org/html/2307.11878v4 | Toàn văn (bản arXiv) | Công thức PSI; các ngưỡng tùy tiện, không xét cỡ mẫu và số nhóm. | Chúng cũng bỏ qua cỡ mẫu và số khoảng, nên cùng một ngưỡng có ý nghĩa khác nhau ở các mẫu khác nhau. |
 | 19 | `kunsch1989` | https://api.crossref.org/works/10.1214/aos/1176347265 | Tóm tắt (OpenAlex; trang Project Euclid chặn) | Tóm tắt: jackknife và bootstrap theo khối quan sát liên tiếp cho dữ liệu dừng. Trang Project Euclid không trả nội dung. | Künsch đề xuất lấy mẫu lại theo từng khối quan sát liên tiếp cho chuỗi dừng. |
 | 20 | `killick2012` | https://arxiv.org/abs/1101.1438 và https://api.crossref.org/works?query=Optimal+Detection+of+Changepoints+killick | Toàn văn (bản arXiv) | Bài đặt tên phương pháp là Pruned Exact Linear Time (PELT), tìm nghiệm chính xác với chi phí có thể tuyến tính theo số quan sát trong điều kiện nhất định. Số tập, trang và DOI lấy từ Crossref. | Thuật toán PELT tìm nghiệm tối ưu chính xác với chi phí tuyến tính trong điều kiện nhất định. |
@@ -65,12 +65,57 @@ Số nguồn: 44. Số thứ tự trùng với số trong báo cáo hiện tại
 | 43 | `streamlit` | https://docs.streamlit.io/get-started/fundamentals/main-concepts | Trang tài liệu | Ứng dụng viết bằng tệp Python; chạy lại khi người dùng tương tác. | Trang web viết bằng Streamlit, một thư viện dựng ứng dụng tương tác từ tệp Python. |
 | 44 | `dvc` | https://doc.dvc.org/user-guide/project-structure/dvc-files | Trang tài liệu | Tệp .dvc nhỏ, chứa mã băm và đường dẫn, đưa vào Git thay cho dữ liệu. | Git chỉ giữ tệp con trỏ DVC: một tệp nhỏ ghi mã băm và đường dẫn, còn dữ liệu nằm ở kho riêng. |
 
+## Câu mới hoặc đổi nghĩa, đã kiểm tra 25/12/2026
+
+Chương 2 đến 5 và phụ lục được viết lại. Các câu dưới đây mới, hoặc dùng nguồn cũ cho ý khác. Gemini 4 Neon XHigh mở từng nguồn, mỗi lần một nguồn, và so từng câu ngày 25/12/2026. Bảng ghi câu **trước** khi sửa. `sktss` không còn được dẫn và `mackinnon2007` được thêm, nên số thứ tự ở các bảng khác không còn trùng với số trong báo cáo.
+
+| Câu trong báo cáo | Khóa | Bằng chứng đã ghi ở đâu | Kết quả |
+|---|---|---|---|
+| MacKinnon viết rằng 9 999 lần rút không phải là quá nhiều khi chi phí tính toán không đáng lo, trong bối cảnh tính giá trị P. | `mackinnon2007` | `docs/can-cu-tai-lieu.md`, tr. 5 | Đúng nguồn (tr. 5) |
+| Cùng tài liệu nhận xét rằng cách rút theo khối nhìn chung không cho kết quả tốt lắm khi mẫu nhỏ. (câu liền sau, không lặp khóa) | `mackinnon2007` | `docs/can-cu-tai-lieu.md`, tr. 19–20 | **Đã sửa:** nguồn viết về mẫu hữu hạn và độ dài khối, ở tr. 20, không viết "khi mẫu nhỏ" |
+| Tashman cũng mô tả cách chia dữ liệu thành ba phần: học, chọn phương pháp và kiểm tra. Ông lưu ý rằng xem trước phần kiểm tra trong khi chọn phương pháp sẽ làm hỏng phép đánh giá. | `tashman2000` | `docs/can-cu-tai-lieu.md`, tr. 6 và tr. 2 | Đúng nguồn |
+| Nên có nhiều giai đoạn kiểm tra thay vì một, nhưng bốn năm dữ liệu không đủ cho việc đó. (vế sau là nhận xét của nhóm) | `tashman2000` | `docs/can-cu-tai-lieu.md`, tr. 5 | **Đã sửa:** tách nhận xét về bốn năm dữ liệu ra khỏi trích dẫn, thêm điều kiện chuỗi dài |
+| Nghiên cứu về tiểu cầu ở Canada cũng so các nhịp 1, 7, 30 và 90 ngày, và nhận xét rằng nhìn chung các mô hình được lợi khi huấn luyện lại thường xuyên hơn. | `motamedi2024` | `docs/can-cu-tai-lieu.md`, tr. 11 và tr. 23–25 | Đúng nguồn (tr. 11, 24–25) |
+| Điểm khác là khóa luận giữ một mô hình phục vụ, và chỉ so lại các mô hình khi có cảnh báo. (so với hệ thống tự chọn phương pháp của Turkulainen) | `turkulainen2022` | Bảng trên, dòng 3 | Đúng nguồn |
+| Phần dư lấy trên chính dữ liệu học thường nhỏ hơn sai số của dự báo thật, nên khoảng có thể hẹp hơn mức cần. (vế sau là suy luận của nhóm) | `fpp3` | Bảng trên, dòng 10 | **Đã sửa:** tách suy luận của nhóm về độ rộng khoảng ra khỏi trích dẫn |
+| Dự báo của cây quyết định là hằng số trên từng vùng, nên cây không đi ra ngoài các mức đã thấy khi học. | `sktree` | Bảng trên, dòng 30 | **Đã sửa:** nguồn chỉ nói cây ngoại suy kém |
+| Các biến được chuẩn hóa trước, và phép chuẩn hóa chỉ học từ dữ liệu huấn luyện để không làm rò rỉ dữ liệu. (trước đây nói về Ridge) | `skpitfall` | Bảng trên, dòng 32 | Đúng nguồn |
+| Hồi quy phân vị tuyến tính: tổng có trọng số của các biến, học trực tiếp từng phân vị. | `koenker1978` | Bảng trên, dòng 6; chỉ đọc tóm tắt | **Đã sửa:** theo tóm tắt; ý về bộ hệ số riêng là mô tả của nhóm |
+| Ridge: hồi quy tuyến tính, phạt bình phương của hệ số. | `hoerl1970` | Bảng trên, dòng 9 | Đúng nguồn |
+| Lasso: phạt giá trị tuyệt đối của hệ số. ElasticNet: kết hợp hai cách phạt. | `sklinear` | Bảng trên, dòng 29, **mới chỉ ghi phần Ridge**; cần mở lại trang để xem phần Lasso và ElasticNet | Đúng nguồn (mục 1.1.3 và 1.1.5) |
+| LightGBM, XGBoost: cùng nguyên lý, cách dựng cây khác. | `lightgbm`, `xgboost` | Bảng trên, dòng 21 và 22, **chỉ đọc để xác nhận tên**; vế "cách dựng cây khác" cần được kiểm tra | Đúng nguồn: LightGBM dựng cây theo lá, XGBoost mô tả cách tìm điểm chia riêng |
+| Gibbs và Candès đề xuất phương pháp thích nghi, trong đó mức α được cập nhật theo từng lần trúng hay trượt, để giữ độ phủ dài hạn khi phân phối thay đổi. | `gibbs2021` | Bảng trên, dòng 14 | Đúng nguồn |
+| Künsch đề xuất rút từng khối quan sát liên tiếp cho chuỗi dừng. | `kunsch1989` | Bảng trên, dòng 19; chỉ đọc tóm tắt | Đúng nguồn (tóm tắt) |
+| Giao dịch hoặc được ghi trọn vẹn hoặc không ghi gì, kể cả khi chương trình hay máy dừng giữa chừng. | `sqlite` | Bảng trên, dòng 39 | Đúng nguồn |
+| Trang dự báo viết bằng Streamlit, một thư viện dựng ứng dụng tương tác từ tệp Python. | `streamlit` | Bảng trên, dòng 43 | Đúng nguồn |
+
+Thêm nguồn `skensemble` (https://scikit-learn.org/stable/modules/ensemble.html, mục 1.11.1.1 và 1.11.1.2.3) cho câu về HistGBDT: cộng nhiều cây, mỗi cây mới được khớp để giảm hàm mất mát khi đã có các cây trước.
+
+## Câu mới hoặc đổi nghĩa, đã kiểm tra, 25/12/2026 (vòng hai)
+
+Không thêm nguồn nào. Ba câu dưới đây dùng nguồn đã có trong báo cáo cho một ý mới. Gemini 4 Neon XHigh kiểm tra, mỗi lần một nguồn: câu về Tashman đúng (tr. 441 của tạp chí); câu về Turkulainen được thêm MAPE và "không có ý nghĩa thống kê"; câu về ngưỡng PSI được thêm đủ các đại lượng của công thức (4.1), và 0.195 được tính lại đúng.
+
+| Câu trong báo cáo | Khóa | Bằng chứng đã ghi ở đâu |
+|---|---|---|
+| Ở Hà Lan, cách tự chọn theo 12 tuần gần nhất còn kém trung bình trượt 5 tuần và 7 tuần. | `turkulainen2022` | `docs/can-cu-tai-lieu.md`, hình 5, tr. 6 |
+| Ông cũng khuyên dùng nhiều giai đoạn kiểm tra. | `tashman2000` | `docs/can-cu-tai-lieu.md`, tr. 5 |
+| Yurdakul và Naranjo đưa ra cách tính ngưỡng theo cỡ mẫu. Với số ngày của nhóm, ngưỡng đó là 0.195. (con số do nhóm tính) | `yurdakul2020` | `docs/can-cu-tai-lieu.md`, công thức (4.1) |
+
+## Nguồn mới, chưa có trong báo cáo
+
+Gemini 4 Neon XHigh kiểm tra ngày 24/12/2026, mỗi lần một nguồn. Các nguồn khác làm căn cứ cho cách tính được ghi ở `docs/can-cu-tai-lieu.md`.
+
+| Nguồn | Đã mở | Kết quả | Được dẫn cho câu nào |
+|---|---|---|---|
+| Lopez 1998, *FRBNY Economic Policy Review* 4(3), tr. 119–124 | Toàn văn (PDF của Fed New York) | Đúng ý, phải sửa cách viết: "low power" nói về cả hai phép kiểm định; 5,1% đến 81,7% chỉ là của phép đếm số lần vượt; bài không nói đến pinball. Tập và số lấy từ địa chỉ của Fed New York và RePEc vì tệp không ghi | Phép kiểm định dựa trên số lần vượt có thể khó phát hiện mô hình sai. |
+| Christoffersen 1998, *International Economic Review* 39(4), tr. 841–862 | Tóm tắt, https://ideas.repec.org/a/ier/iecrev/v39y1998i4p841-62.html | Đỡ được câu, không phải sửa | Chỉ kiểm tra độ phủ trung bình của dự báo khoảng là chưa đủ khi độ biến động thay đổi theo thời gian. |
+
 ## Nguồn đã bỏ
 
 | Nguồn | Lý do |
 |---|---|
 | Motamedi, Li, Down, European Journal of Operational Research 2025 | Không mở được tóm tắt. Thay bằng `motamedi2025`. |
-| Siddiqi 2006 (sách về thẻ điểm tín dụng), từng dùng cho ngưỡng PSI | Sách, không mở được. Thay bằng `yurdakul2018` và `potgieter2023`. Chú thích trong `src/bloodcast/ops/monitor.py` đã được sửa ở commit `d10cc35`. |
+| Siddiqi 2006 (sách về thẻ điểm tín dụng), từng dùng cho ngưỡng PSI | Sách, không mở được. Thay bằng `yurdakul2020` và `potgieter2023`. Chú thích trong `src/bloodcast/ops/monitor.py` đã được sửa ở commit `d10cc35`. |
 | Schilling và cộng sự, JMIR 2022 | Trang trả về rỗng. |
 | Luo, Chen, Journal of the Operational Research Society | Mở được nhưng không xác nhận bệnh viện ở Nam Ninh. Địa điểm nay dẫn từ `liang2026`. |
 | Polyzotis và cộng sự 2018; Meinshausen, Bühlmann 2010; Zou, Hastie 2005; Makridakis và cộng sự 2022; sách của Chip Huyen | Chưa mở và báo cáo không cần đến. |
@@ -80,5 +125,5 @@ Số nguồn: 44. Số thứ tự trùng với số trong báo cáo hiện tại
 - Địa điểm Nam Ninh đã có nguồn (`liang2026`). Đơn vị đo vẫn chưa có nguồn, nên báo cáo giữ dấu TODO cho việc này.
 - `liang2026` không dẫn mã Zenodo. Báo cáo nối hai nguồn vì trùng tên, tác giả và nội dung dữ liệu, và có ghi rõ như vậy.
 - `killick2012`: toàn văn có tên PELT, nên cách gọi trong báo cáo đã được xác nhận.
-- Năm nguồn chỉ đọc được tóm tắt: `motamedi2025`, `koenker1978`, `tashman2000`, `yurdakul2018`, `kunsch1989`. Các câu dẫn những nguồn này không đi xa hơn tóm tắt.
+- Ba nguồn chỉ đọc được tóm tắt: `motamedi2025`, `koenker1978`, `kunsch1989`. Các câu dẫn những nguồn này không đi xa hơn tóm tắt.
 - Tài liệu phần mềm là trang "latest" hoặc "stable", nội dung có thể đổi theo phiên bản.

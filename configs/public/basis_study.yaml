@@ -1,0 +1,42 @@
+# Phép so làm căn cứ cho từng giá trị (khóa trước khi chạy: docs/giao-thuc-can-cu.md).
+# Mỗi mục: current = giá trị đang dùng; options = các mức được so, gồm cả "không có" khi có nghĩa.
+choose_on: {start: "2017-01-01", end: "2017-12-31"}
+confirm_on: {start: "2018-01-01", end: "2018-12-31"}
+
+foundation:                     # chọn trên 2017, trung bình bảy mô hình
+  level_window:       {current: 90, options: [none, 28, 56, 90, 180, 365]}
+  level_min_periods:  {current: 28, options: [14, 28, 56]}
+  recent_mean_days:   {current: 7, options: [none, 7, 14, 28]}
+  short_lags:         {current: [2, 3], options: [[2], [2, 3], [2, 3, 4, 5, 6]]}
+  medium_lags:        {current: [7, 14, 28], options: [[7], [7, 14], [7, 14, 28]]}
+  holiday_side_days:  {current: 7, options: [3, 7, 14]}
+  stage_1_settings:   {current: base, options: [base, tuned]}
+  interval_percent:   {current: 80, options: [50, 80, 90, 95]}
+
+grid_edges:                     # mở rộng một bước ở mọi cạnh mà bước 2 đã chọn
+  elasticnet: {alpha: [3, 10], l1_ratio: [0.05, 0.1]}
+  hist_gbdt:  {max_iter: [600, 1000]}
+  xgboost:    {n_estimators: [600, 1000]}
+
+development_refit_days: {current: 30, options: [1, 3, 7, 30, 90]}   # đọc từ bước 3, không chạy thêm
+
+policy:                         # phát lại trên 2018, trung bình bảy mô hình khởi đầu
+  calibration_days:   {current: 56, options: [none, 28, 56, 84, 112]}
+  calibration_gamma:  {current: 0, options: [0, 0.005, 0.01, 0.02, 0.05]}
+  monitor_days:       {current: 28, options: [14, 28, 56]}
+  compare_days:       {current: 28, options: [14, 28, 56, 84]}
+  recheck_days:       {current: 28, options: [14, 28, 56]}
+
+statistics:                     # kết luận có đổi không
+  block_days:         {current: 14, options: [1, 7, 14, 28, automatic]}
+  draws:              {current: 10000, options: [1000, 10000, 50000]}
+  confidence_percent: {current: 95, options: [90, 95, 99]}
+  seeds:              [42, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  origin_every_days:  {current: 7, options: [1, 7, 14]}
+  origin_block:       {current: 6, options: [3, 6, 12]}
+  natural_truth_days: {current: 90, options: [30, 60, 90, 120]}
+
+checks:
+  extreme_value_ratio:  {current: 3, options: [1.5, 2, 3, 5]}
+  fault_day_of_month:   {current: 15, options: [1, 8, 15, 22]}
+  agreement_tolerance:  {current: 1.0e-8, options: [1.0e-6, 1.0e-8, 1.0e-10, 1.0e-12]}

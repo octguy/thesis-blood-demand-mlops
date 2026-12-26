@@ -44,6 +44,7 @@ OPS_MAY_DIFFER = {
     "initial_validation",
     "simulation",
     "experiment",
+    "mlflow_experiments",
     "registered_model",
     "store_dir",
     "store_name",

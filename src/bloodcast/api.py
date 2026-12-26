@@ -32,11 +32,11 @@ from prometheus_client import (
 from prometheus_client.core import GaugeMetricFamily
 
 from . import operations_page
-from .ops.store import Store, export_zip
+from .ops.store import SNAPSHOT_DAYS, Store, export_zip, reported_days, target_coverage
 
 app = FastAPI(
     title="bloodcast API",
-    description="Read-only blood demand forecasts (median and 80% prediction interval), monitoring, and model lifecycle state.",
+    description="Read-only blood demand forecasts (median and prediction interval), monitoring, and model lifecycle state.",
 )
 
 # Prometheus metrics: HTTP technical metrics + live business/model gauges read from the operational store.
@@ -248,16 +248,6 @@ def _parse_json_obj(raw: Any) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def _infer_upper_miss_threshold(st: dict[str, Any], alerts: list[dict]) -> int | None:
-    th = (st.get("policy") or {}).get("upper_misses") or (st.get("rule_thresholds") or {}).get("upper_misses")
-    if th is not None:
-        return int(round(float(th)))
-    for row in reversed(alerts):
-        if row.get("rule") == "upper_misses" and row.get("threshold") is not None:
-            return int(round(float(row["threshold"])))
-    return None
-
-
 def _spec_summary(
     spec: dict | None, available_features: list[str] | None
 ) -> tuple[str, int]:
@@ -350,10 +340,16 @@ def monitoring(
     days: int = Query(28, ge=1, le=366),
     env: str = Query("prod", description="Environment: prod or dev"),
 ) -> list[dict]:
-    """Monitoring records for the most recent `days`: forecast, actual, pinball score, and interval coverage."""
-    return _query(
-        "SELECT * FROM monitoring ORDER BY date DESC LIMIT ?", (days,), env=env
-    )
+    """The most recent scored days, newest first: forecast, latest value received, error, pinball and coverage.
+    `scored` marks days whose value came late or was corrected; `first_actual` is the value the night used."""
+    path = _db_path(env)
+    if not path.exists():
+        raise HTTPException(503, f"Operational store ({env}) not found: {path}.")
+    s = Store(path, readonly=True)
+    try:
+        return reported_days(s, days)[::-1]
+    finally:
+        s.conn.close()
 
 
 @app.get("/alerts")
@@ -399,7 +395,7 @@ def export(env: str = Query("prod", description="Environment: prod or dev")) -> 
 @app.get("/snapshot")
 def snapshot(
     env: str = Query("prod", description="Environment: prod or dev"),
-    days: int = Query(366, ge=1, le=366),
+    days: int = Query(366, ge=1, le=SNAPSHOT_DAYS),
 ) -> dict:
     """Batched read-only dashboard snapshot (single SQLite read transaction, DB/WAL-invalidated cache)."""
     path, sig_before = _db_sig(env)
@@ -427,14 +423,9 @@ def snapshot(
         n_forecasts = int(
             s.query("SELECT COUNT(*) AS n FROM forecasts WHERE role='champion'")[0]["n"]
         )
-        scored_info = s.query(
-            "SELECT COUNT(*) AS n, MAX(date) AS last_d FROM monitoring"
-        )[0]
-        n_scored = int(scored_info["n"])
-        last_scored_date = scored_info["last_d"]
-
-        mon_desc = s.query("SELECT * FROM monitoring ORDER BY date DESC LIMIT ?", (days,))
-        mon = list(reversed(mon_desc))
+        reported = reported_days(s)
+        n_scored, mon = len(reported), reported[-days:]
+        last_scored_date = reported[-1]["date"] if reported else None
 
         alerts_rows = s.query("SELECT * FROM alerts ORDER BY date DESC, rowid DESC LIMIT 200")
         events_rows = s.query("SELECT * FROM model_events ORDER BY date, rowid")
@@ -536,7 +527,6 @@ def replay_bundle(
     display = st.get("display") or {}
     champ_spec = st.get("champion_spec") or {}
     rules = st.get("rule_thresholds") or {}
-    upper_th = _infer_upper_miss_threshold(st, alerts_rows)
     parsed_events = [
         {
             "d": r["date"],
@@ -571,11 +561,10 @@ def replay_bundle(
             "unit": str(display.get("unit") or st.get("score_unit", "units")),
             "data_source": str(display.get("data_source") or ""),
             "target_series": str(st.get("target_series") or ""),
-            "nominal_coverage": float(st.get("nominal_coverage") or 0.8),
+            "nominal_coverage": target_coverage(st),
             "reference_score": _round_opt(st.get("reference_score"), 3),
             "reference_coverage": _round_opt(st.get("reference_coverage"), 3),
             "score_ratio_warning": _round_opt(rules.get("score_ratio_warning", 1.5), 2) or 1.5,
-            "upper_miss_threshold": upper_th,
             "shadow_days": int(st.get("shadow_days") or 14),
             "ops_start": str(st.get("ops_start") or ""),
             "ops_end": str(st.get("ops_end") or ""),
