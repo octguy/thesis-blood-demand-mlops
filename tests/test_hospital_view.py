@@ -61,9 +61,9 @@ NORMAL = [70] * 16 + [40] + [70] * 11
 
 def test_a_usual_day_shows_the_five_parts_in_bags():
     page = read(show(scored(NORMAL)))
-    for part in ("Thứ Hai, 31/12/2018", "Dự báo nhu cầu 79 túi Có thể tham khảo", "Sai số trung bình 2,0 túi 28 ngày gần nhất",
+    for part in ("Thứ Hai, 31/12/2018", "Dự báo nhu cầu 79 túi Có thể tham khảo", "Sai số trung bình 2,0 túi 28 ngày có số thật",
                  "Có thể thấp đến – cao đến 56 – 98 túi cho ngày 31/12", "70 túi Trung bình 7 ngày qua", "70 túi Trung bình tuần trước (24/12–30/12)",
-                 "70 túi Thứ Hai tuần trước (24/12)", "28 ngày qua, nhu cầu thật có nằm trong mức đã báo không?", "03/12 30/12",
+                 "70 túi Thứ Hai tuần trước (24/12)", "28 ngày có số thật gần nhất, nhu cầu thật có nằm trong mức đã báo không?", "03/12 30/12",
                  "Trong mức: 27 ngày Cao hơn: 0 ngày Thấp hơn: 1 ngày"):
         assert part in page.text, part
     assert page.labels == ["Từ 03/12 đến 30/12: 27 ngày trong mức, 0 ngày cao hơn, 1 ngày thấp hơn"]
@@ -73,7 +73,7 @@ def test_a_usual_day_shows_the_five_parts_in_bags():
 def test_a_warning_colours_one_box_and_has_a_sign_and_a_reason():
     page = read(show(scored([70] * 21 + [150] * 7)))
     assert "Cần kiểm tra thêm Gần đây nhu cầu hay cao hơn mức đã báo" in page.text
-    assert "Cao hơn: 7 ngày , nhiều nhất 41 túi" in page.text
+    assert "Cao hơn: 7 ngày , vượt mức cao đã báo nhiều nhất 41 túi" in page.text
     assert page.classes.count("f warning") == 1 and page.labels[0] == "Cảnh báo"
     assert sum("warning" in (c or "") for c in page.classes) == 1
 
@@ -83,10 +83,10 @@ def test_an_excess_below_half_a_bag_is_not_called_zero():
 
 
 @pytest.mark.parametrize(("ours", "average", "says"), [
-    (13.8, 16.2, "Trong 365 ngày qua, dự báo sai ít hơn cách lấy trung bình 7 ngày: 13,8 so với 16,2 túi."),
-    (16.2, 13.8, "Trong 365 ngày qua, dự báo sai nhiều hơn cách lấy trung bình 7 ngày: 16,2 so với 13,8 túi."),
-    (13.81, 13.84, "Trong 365 ngày qua, dự báo sai ít hơn cách lấy trung bình 7 ngày: 13,81 so với 13,84 túi."),
-    (2.0, 2.0, "Trong 365 ngày qua, dự báo sai ngang với cách lấy trung bình 7 ngày: 2,0 so với 2,0 túi."),
+    (13.8, 16.2, "Trong 365 ngày so được, dự báo sai ít hơn cách lấy trung bình 7 ngày: 13,8 so với 16,2 túi."),
+    (16.2, 13.8, "Trong 365 ngày so được, dự báo sai nhiều hơn cách lấy trung bình 7 ngày: 16,2 so với 13,8 túi."),
+    (13.81, 13.84, "Trong 365 ngày so được, dự báo sai ít hơn cách lấy trung bình 7 ngày: 13,81 so với 13,84 túi."),
+    (2.0, 2.0, "Trong 365 ngày so được, dự báo sai ngang với cách lấy trung bình 7 ngày: 2,0 so với 2,0 túi."),
 ])
 def test_the_last_line_says_the_direction_of_the_result(ours, average, says):
     assert dash.against_the_average(rel.Reliability(rel.USABLE, compared_days=365, error_year=ours, average_error_year=average)) == says
@@ -94,12 +94,12 @@ def test_the_last_line_says_the_direction_of_the_result(ours, average, says):
 
 def test_the_last_line_names_the_real_number_of_days():
     rows = scored([60, 80] * 20, forecast=[60.0, 80.0] * 20)
-    assert "Trong 33 ngày qua, dự báo sai ít hơn" in read(show(rows)).text
+    assert "Trong 33 ngày so được, dự báo sai ít hơn" in show(rows).markdown[-1].value
     rows["forecast"] = 200.0
-    assert "Trong 33 ngày qua, dự báo sai nhiều hơn" in read(show(rows)).text
+    assert "Trong 33 ngày so được, dự báo sai nhiều hơn" in show(rows).markdown[-1].value
 
 
-OFTEN, WORSE = "Gần đây nhu cầu hay cao hơn mức đã báo", "Trong 365 ngày qua, dự báo sai nhiều hơn cách lấy trung bình 7 ngày"
+OFTEN, WORSE = "Gần đây nhu cầu hay cao hơn mức đã báo", "Trong 365 ngày so được, dự báo sai nhiều hơn cách lấy trung bình 7 ngày"
 
 
 @pytest.mark.parametrize(("actual", "says"), [([60, 80] * 190, WORSE), ([60, 80] * 186 + [150] * 8, f"{OFTEN} {WORSE}")])
@@ -115,7 +115,7 @@ def test_the_first_day_shows_the_forecast_and_what_is_not_there_yet():
     assert "79 túi Chưa có kết luận Chưa có số thật của hôm qua (30/12)" in page.text
     assert "f" in page.classes and not {"f usable", "f warning"} & set(page.classes)
     assert page.text.count("chưa có") == 4  # the error and the three numbers of recent demand
-    assert "Chưa có ngày nào có số thật." in page.text and "Chưa có ngày nào so được" in page.text
+    assert "Chưa có ngày nào có số thật." in page.text and "Chưa có ngày nào so được" in show(pd.DataFrame()).markdown[-1].value
 
 
 def test_a_missing_day_is_said_and_never_filled():
@@ -123,7 +123,7 @@ def test_a_missing_day_is_said_and_never_filled():
     rows.loc[rows["date"] == "2018-12-24", "actual"] = None
     page = read(show(rows))
     assert "chưa có Trung bình 7 ngày qua" in page.text and "chưa có Thứ Hai tuần trước (24/12)" in page.text
-    assert "27 ngày qua, nhu cầu thật" in page.text
+    assert "27 ngày có số thật gần nhất, nhu cầu thật" in page.text
 
 
 def test_a_late_forecast_gives_no_conclusion_and_names_its_day():
@@ -151,7 +151,7 @@ def test_without_any_forecast_the_page_says_so():
 
 def test_the_words_the_rules_forbid_are_not_in_the_page():
     source = Path(dash.__file__).read_text(encoding="utf-8").lower()
-    for words in ("khoảng dự báo", "chứa số thực", "cận trên", "cận dưới", "trung vị", "8 trên 10", "mục tiêu", "dữ liệu mẫu", "đơn vị", "nên dùng"):
+    for words in ("khoảng dự báo", "chứa số thực", "cận trên", "cận dưới", "mục tiêu", "dữ liệu mẫu", "đơn vị", "nên dùng"):
         assert words not in source, words
 
 
@@ -211,6 +211,7 @@ def test_month_choice_and_missing_days():
     app.selectbox[0].select("11/2018").run()
     assert any("500 túi" in m.value for m in app.markdown)
 
+
 @pytest.mark.parametrize(("actual", "message"), [
     (None, "Nguồn chưa có số thực tế ngày 01/03/2019"),
     (98, "98 túi**, trong mức đã báo"),
@@ -222,3 +223,10 @@ def test_outcome_is_separate_from_the_forecast(actual, message):
     app = show(rows, latest=latest, review_actual=actual)
     assert any(message in m.value for m in app.markdown)
     assert read(app).text == read(show(rows, latest=latest)).text
+
+def test_reading_guide_explains_the_card_and_holds_the_long_comparison():
+    app = show(scored(NORMAL))
+    guide = next(e for e in app.expander if e.label == "Cách đọc")
+    for phrase in ("trung vị", "hôm trước", "8 trong 10", "chênh lệch", "28 ngày lịch", "ít nhất 7 ngày", "365 ngày", "95%", "ngày so được"):
+        assert phrase in " ".join(m.value for m in guide.markdown)
+        assert phrase not in read(app).text

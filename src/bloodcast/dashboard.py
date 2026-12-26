@@ -60,7 +60,6 @@ STYLE = """
 .bc .k{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px}
 .bc .k s{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--inside)}
 .bc .k s.above{background:var(--above)}.bc .k s.below{background:var(--below)}
-.bc .e{font-size:13px;color:var(--muted);margin-top:10px}
 @media(max-width:560px){.bc .g{grid-template-columns:1fr 1fr}.bc .f{grid-column:1/-1}.bc .m{grid-template-columns:1fr 1fr 1fr;gap:10px}.bc .n{font-size:22px}}
 """.replace("SIGN", SIGN)
 
@@ -88,7 +87,7 @@ def _bags(value: float | None) -> str:
 def reason(seen: rel.Reliability) -> str:
     """Why the page says what it says; nothing more to say when the forecast is usable."""
     said = {rel.OFTEN_ABOVE: "Gần đây nhu cầu hay cao hơn mức đã báo",
-            rel.WORSE_YEAR: f"Trong {seen.compared_days} ngày qua, dự báo sai nhiều hơn cách lấy trung bình 7 ngày"}
+            rel.WORSE_YEAR: f"Trong {seen.compared_days} ngày so được, dự báo sai nhiều hơn cách lấy trung bình 7 ngày"}
     if seen.warnings:
         return "<br>".join(said[why] for why in seen.warnings)
     if seen.missing == "yesterday":
@@ -105,7 +104,7 @@ def against_the_average(seen: rel.Reliability) -> str:
         return "Chưa có ngày nào so được với cách lấy trung bình 7 ngày."
     how = "ít hơn" if ours < simple else "nhiều hơn" if ours > simple else "ngang với"
     digits = 1 if ours == simple or _decimal(ours) != _decimal(simple) else 2
-    return (f"Trong {seen.compared_days} ngày qua, dự báo sai {how} cách lấy trung bình 7 ngày: "
+    return (f"Trong {seen.compared_days} ngày so được, dự báo sai {how} cách lấy trung bình 7 ngày: "
             f"{_decimal(ours, digits)} so với {_decimal(simple, digits)} {UNIT}.")
 
 
@@ -117,9 +116,9 @@ def _strip(seen: rel.Reliability) -> str:
     cells = "".join(f'<i class="{day.where}" title="{day.date:%d/%m}: {day.demand:.0f} {UNIT}, {WHERE[day.where]}"></i>' for day in seen.days)
     most = ""
     if seen.above:
-        most = f", nhiều nhất {f'{seen.largest_above:.0f}' if round(seen.largest_above) else 'chưa đến 1'} {UNIT}"
+        most = f", vượt mức cao đã báo nhiều nhất {f'{seen.largest_above:.0f}' if round(seen.largest_above) else 'chưa đến 1'} {UNIT}"
     spoken = f"Từ {first:%d/%m} đến {last:%d/%m}: {seen.inside} ngày trong mức, {seen.above} ngày cao hơn, {seen.below} ngày thấp hơn"
-    return f"""<div class="h" role="heading" aria-level="3">{n} ngày qua, nhu cầu thật có nằm trong mức đã báo không?</div>
+    return f"""<div class="h" role="heading" aria-level="3">{n} ngày có số thật gần nhất, nhu cầu thật có nằm trong mức đã báo không?</div>
 <div class="p" role="img" aria-label="{spoken}">{cells}</div>
 <div class="a"><span>{first:%d/%m}</span><span>{last:%d/%m}</span></div>
 <div class="k"><span><s class="inside"></s>Trong mức: <b>{seen.inside} ngày</b></span><span><s class="above"></s>Cao hơn: <b>{seen.above} ngày</b>{most}</span><span><s class="below"></s>Thấp hơn: <b>{seen.below} ngày</b></span></div>"""
@@ -135,11 +134,11 @@ def card(seen: rel.Reliability, mode: str = "light") -> str:
     return f"""<style>{STYLE}</style><div class="bc" style="{colours}">
 <div class="d" role="heading" aria-level="2">{weekday}, {day:%d/%m/%Y}</div><div class="g">
 <div class="f{BOX[seen.conclusion]}"><div class="l">Dự báo nhu cầu</div><div class="n">{sign}{seen.forecast:.0f} <span>{UNIT}</span></div><div class="x"><b>{CONCLUSION[seen.conclusion]}</b>{reason(seen)}</div></div>
-<div><div class="l">Sai số trung bình</div><div class="n">{error}</div><div class="x">{f'{n} ngày gần nhất' if n else '&nbsp;'}</div></div>
+<div><div class="l">Sai số trung bình</div><div class="n">{error}</div><div class="x">{f'{n} ngày có số thật' if n else '&nbsp;'}</div></div>
 <div><div class="l">Có thể thấp đến – cao đến</div><div class="n">{seen.lower:.0f} – {seen.upper:.0f} <span>{UNIT}</span></div><div class="x">cho ngày {day:%d/%m}</div></div></div>
 <div class="h" role="heading" aria-level="3">Lịch sử nhu cầu gần nhất</div><div class="m"><div><b>{_bags(seen.last_seven)}</b>Trung bình 7 ngày qua</div><div><b>{_bags(seen.last_week)}</b>Trung bình tuần trước <span class="w">({monday:%d/%m}–{monday + 6 * rel.DAY:%d/%m})</span></div><div><b>{_bags(seen.same_weekday)}</b>{weekday} tuần trước ({day - 7 * rel.DAY:%d/%m})</div></div>
 {_strip(seen)}
-<div class="e">{against_the_average(seen)}</div></div>"""
+</div>"""
 
 
 @st.cache_resource
@@ -214,6 +213,23 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
             where = "cao hơn" if actual > seen.upper else "thấp hơn" if actual < seen.lower else "trong"
             st.write(f"**Thực tế ngày {seen.target:%d/%m} (biết sau khi dự báo): {_bags(actual)}**, {where} mức đã báo.")
     st.html(card(seen, _mode()))
+    with st.expander("Cách đọc"):
+        st.markdown("""
+**Dự báo** là trung vị nhu cầu ước tính cho ngày ghi trên thẻ, dùng thông tin đến hết hôm trước.
+
+**Mức thấp – cao** được tính để khoảng 8 trong 10 ngày có nhu cầu nằm trong mức này.
+Thực tế có thể thấp hơn hoặc cao hơn. Số túi vượt mức được tính từ mức cao đã báo của chính ngày đó.
+
+**Sai số trung bình** là trung bình số túi chênh lệch giữa dự báo và thực tế, dù cao hay thấp.
+Tính trước khi làm tròn. Mỗi ô là một ngày có số thật và dự báo. Bỏ qua ngày thiếu số nên 28 ô có thể kéo dài hơn 28 ngày lịch.
+
+**Có thể tham khảo** chỉ có nghĩa là chưa có cảnh báo, kể cả khi mới có ít ngày. Nếu thiếu dự báo hoặc số thật hôm qua thì chưa có kết luận.
+Trang cảnh báo khi có ít nhất 7 ngày vượt mức cao trong tối đa 28 ngày vừa chấm, hoặc khi đã so đủ 365 ngày và dự báo sai nhiều hơn rõ ràng so với cách lấy trung bình 7 ngày.
+
+**So sánh** chỉ tính ngày có đủ số thật của cả 7 ngày liền trước. Chênh lệch nhỏ có thể do ngẫu nhiên.
+Chỉ coi là kém hơn rõ ràng khi toàn bộ khoảng tin cậy 95% của phần sai số tăng thêm nằm trên 0.
+""")
+        st.write(against_the_average(seen))
     _monthly(snap, seen.target)
 
 

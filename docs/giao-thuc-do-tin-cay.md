@@ -8,17 +8,19 @@ Pinball, bootstrap theo cặp (khối 14 ngày, kèm 7 và 28; 10.000 lần; h�
 
 ### Trang dự báo hiển thị gì
 
+**Sửa ngày 26/12/2026 sau khi đã thấy kết quả.** Mục "Cách đọc" giải thích trung vị, thời điểm dự báo, sai số, mục tiêu khoảng 8 trong 10 ngày và cả hai điều kiện cảnh báo. Đưa phép so dài hạn vào đây. Ghi rõ số ngày có số thật, số ngày so được và mức cao dùng để tính số túi vượt. Không đổi quy tắc hay kết quả.
+
 **Sửa ngày 26/12/2026 sau khi đã thấy kết quả.** "Xem ngày khác" dùng lịch thay thanh trượt. Khi xem lại, ghi riêng số thực tế biết sau khi dự báo và đối chiếu với mức đã báo, hoặc ghi nguồn chưa có số. Số này không tham gia đánh giá của ngày đó.
 
 **Sửa ngày 26/12/2026 sau khi đã thấy kết quả.** Trang dự báo vẫn chỉ đọc. Thêm liên kết đến trang nhập số đã dùng riêng, cần đăng nhập. Khi không có địa chỉ thì báo chưa bật nhập liệu.
 
 **Sửa ngày 26/12/2026 sau khi đã thấy kết quả.** Thêm mục thu gọn "Xem theo tháng". Chỉ tính đến hết ngày trước ngày dự báo đang xem, kể cả khi xem lại. Bảng ghi số đã dùng, dự báo, mức đã báo và sai số tuyệt đối từng ngày. Tổng, sai số trung bình và số ngày ngoài mức chỉ dùng số thật. Ghi rõ các ngày bị bỏ ra, không điền thay. Giữ nguyên quy tắc cảnh báo và kết quả đã ghi.
 
-1. **Dự báo nhu cầu,** và **"Có thể thấp đến – cao đến"**, viết "56 – 98 túi" kèm ngày được dự báo. Trang không dùng chữ "khoảng dự báo", "chứa số thực" hay "cận trên". Ba con số này làm tròn đến túi nguyên khi hiển thị; mọi phép tính vẫn dùng số chưa làm tròn. Trang không ghi mục tiêu "8 trên 10 ngày", theo ý người làm khóa luận: dải 28 ngày cho thấy điều thật sự đã xảy ra. Mục tiêu 80% vẫn được nêu trong báo cáo và phần của kỹ sư.
+1. **Dự báo nhu cầu,** và **"Có thể thấp đến – cao đến"**, viết "56 – 98 túi" kèm ngày được dự báo. Trang không dùng chữ "khoảng dự báo", "chứa số thực" hay "cận trên". Ba con số này làm tròn đến túi nguyên khi hiển thị; mọi phép tính vẫn dùng số chưa làm tròn.
 2. **Sai số trung bình,** là một trong ba con số chính, đứng cạnh dự báo và khoảng dự báo. Đây là MAE nguyên gốc, tính bằng túi: trung bình của |dự báo − thực tế| trên 28 ngày gần nhất đã có số thực. Không đổi thành phần trăm, điểm hay nhãn. Không đặt sai số của trung bình 7 ngày ở đây: người đọc sẽ hiểu nhầm đó là nhu cầu trung bình.
 3. **"Lịch sử nhu cầu gần nhất",** ba con số để người dùng tự đối chiếu với dự báo: trung bình 7 ngày qua, trung bình tuần trước (từ thứ Hai đến Chủ Nhật của tuần lịch trước, ghi kèm ngày đầu và ngày cuối), và nhu cầu đúng 7 ngày trước (cùng thứ của tuần trước). Cùng thứ của tuần trước luôn nằm trong tuần đó. Khi dự báo cho thứ Hai, hai số trung bình trùng nhau vì là cùng bảy ngày. Đây là số đã xảy ra, không phải dự báo. Ngày chưa có số thật thì ghi "chưa có", không điền thay.
-4. **"28 ngày qua, nhu cầu thật có nằm trong mức đã báo không?"** Một dải 28 ô, mỗi ô một ngày: trong mức, cao hơn (đỏ), thấp hơn. Dưới dải là số ngày của từng loại và lần cao hơn nhiều nhất, mỗi loại có một chấm cùng màu với ô. Hai đầu dải ghi ngày đầu và ngày cuối. 28 ngày là cửa sổ giám sát đang dùng.
-5. **Một câu kết luận,** và lý do của nó (bảng dưới). Câu này nằm ngay dưới con số dự báo. Khi trang cảnh báo thì **chỉ ô có con số dự báo** đổi nền và màu chữ, có biểu tượng cảnh báo cạnh con số và lý do ngay dưới; phần còn lại của trang giữ nguyên để không làm loãng sự chú ý. Khi trang ghi "Có thể tham khảo" thì riêng dòng chữ đó màu xanh lá, không tô nền; khi chưa có kết luận thì chữ màu xám. Màu xanh chỉ có nghĩa là hôm nay không có điều nào để cảnh báo, không có nghĩa là dự báo sẽ đúng. Màu không bao giờ đứng một mình: luôn có biểu tượng và chữ. Dòng cuối so với cách lấy trung bình 7 ngày bằng câu đầy đủ: "Trong 365 ngày qua, dự báo sai ít hơn cách lấy trung bình 7 ngày: … so với … túi" (chưa đủ 365 ngày thì ghi số ngày thật có). Câu này chỉ tính những ngày đã có số thật và nói đúng chiều của kết quả, kể cả khi dự báo sai nhiều hơn.
+4. **"28 ngày có số thật gần nhất, nhu cầu thật có nằm trong mức đã báo không?"** Một dải 28 ô, mỗi ô một ngày: trong mức, cao hơn (đỏ), thấp hơn. Dưới dải là số ngày của từng loại và lần cao hơn nhiều nhất, mỗi loại có một chấm cùng màu với ô. Hai đầu dải ghi ngày đầu và ngày cuối. 28 ngày là cửa sổ giám sát đang dùng.
+5. **Một câu kết luận,** và lý do của nó (bảng dưới). Câu này nằm ngay dưới con số dự báo. Khi trang cảnh báo thì **chỉ ô có con số dự báo** đổi nền và màu chữ, có biểu tượng cảnh báo cạnh con số và lý do ngay dưới; phần còn lại của trang giữ nguyên để không làm loãng sự chú ý. Khi trang ghi "Có thể tham khảo" thì riêng dòng chữ đó màu xanh lá, không tô nền; khi chưa có kết luận thì chữ màu xám. Màu xanh chỉ có nghĩa là hôm nay không có điều nào để cảnh báo, không có nghĩa là dự báo sẽ đúng. Màu không bao giờ đứng một mình: luôn có biểu tượng và chữ. Dòng cuối mục "Cách đọc" so với cách lấy trung bình 7 ngày bằng câu đầy đủ: "Trong 365 ngày so được, dự báo sai ít hơn cách lấy trung bình 7 ngày: … so với … túi" (chưa đủ 365 ngày thì ghi số ngày thật có). Câu này chỉ tính những ngày đã có số thật và nói đúng chiều của kết quả, kể cả khi dự báo sai nhiều hơn.
 
 **Bố cục:** ô dự báo rộng hơn hai ô bên cạnh để câu cảnh báo ít xuống dòng; chữ trong ô thẳng lề trái với các tiêu đề bên dưới, kể cả khi ô có nền; nhãn của ba con số lịch sử nằm dưới con số. Trên điện thoại, ô dự báo chiếm trọn một hàng.
 
@@ -35,7 +37,7 @@ Xét từ trên xuống, dòng đầu tiên đúng là câu được hiện:
 Hai điều làm trang cảnh báo:
 
 1. Từ **7 trên 28** ngày gần nhất có nhu cầu cao hơn mức đã báo. Trang ghi: "Gần đây nhu cầu hay cao hơn mức đã báo".
-2. Đã có đủ 365 ngày chấm được, và 365 ngày gần nhất **kém hơn trung bình 7 ngày rõ ràng** (sai số tuyệt đối, bootstrap theo cặp như trên). Trang ghi: "Trong 365 ngày qua, dự báo sai nhiều hơn cách lấy trung bình 7 ngày".
+2. Đã có đủ 365 ngày chấm được, và 365 ngày gần nhất **kém hơn trung bình 7 ngày rõ ràng** (sai số tuyệt đối, bootstrap theo cặp như trên). Trang ghi: "Trong 365 ngày so được, dự báo sai nhiều hơn cách lấy trung bình 7 ngày".
 
 **Trang không khuyên dùng một con số khác.** Bản khóa đầu tiên cùng ngày có câu "Nên dùng trung bình 7 ngày". Người làm khóa luận bỏ câu đó, 25/12/2026: phép so 2 cho thấy nghe theo lời khuyên này thì sai nhiều hơn ở 7, 28 và 90 ngày, còn ở 365 ngày thì chưa có lần nào để kiểm chứng. Trang chỉ nói điều đã xảy ra, và người dùng tự quyết định.
 
