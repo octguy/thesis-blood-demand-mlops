@@ -134,10 +134,12 @@ def archive_package(folder, output):
                 archive.write(path, path.relative_to(folder))
 
 
-def evaluation_plot(data):
+def evaluation_plot(data, title=""):
+    """`title`: the name of the run, which says the day, the version and the outcome."""
     from io import BytesIO
 
     import pandas as pd
+    from matplotlib.dates import AutoDateLocator, ConciseDateFormatter
     from matplotlib.figure import Figure
 
     frame = pd.read_csv(BytesIO(data))
@@ -148,7 +150,7 @@ def evaluation_plot(data):
     dates = pd.to_datetime(frame[date])
     figure = Figure(figsize=(9, 4), layout="constrained")
     show = figure.subplots(2, 1, sharex=True, gridspec_kw={"height_ratios": [2, 1]})
-    show[0].plot(dates, frame[actual], label="Actual", color="#1d3557", linewidth=1)
+    show[0].plot(dates, frame[actual], label="Real demand", color="#1d3557", linewidth=1)
     if {"lower", "upper"} <= set(frame):
         show[0].fill_between(
             dates,
@@ -156,21 +158,25 @@ def evaluation_plot(data):
             frame.upper,
             color="#69a297",
             alpha=0.25,
-            label="Forecast interval",
+            label="Range, 10 % to 90 %",
         )
     point = next((k for k in ("forecast", "y_pred") if k in frame), None)
     if point:
         show[0].plot(
-            dates, frame[point], label="Forecast", color="#bb5522", linewidth=1
+            dates, frame[point], label="Middle forecast", color="#bb5522", linewidth=1
         )
         show[1].plot(dates, frame[actual] - frame[point], color="#bb5522", linewidth=1)
         show[1].axhline(0, color="#52616b", linewidth=0.6)
-        show[1].set_ylabel("Residual")
+        show[1].set_ylabel("Real − forecast\n(units)")
     elif {"lower", "upper"} <= set(frame):
         show[1].plot(dates, frame.upper - frame.lower, color="#52616b", linewidth=1)
-        show[1].set_ylabel("Interval width")
-    show[0].set_ylabel("Demand")
-    show[0].legend(loc="upper left")
+        show[1].set_ylabel("Width of range\n(units)")
+    show[0].set_ylabel("Demand (units per day)")
+    show[0].legend(loc="upper left", ncols=3, fontsize="small")
+    show[0].set_title(f"{title}\n{dates.min():%Y-%m-%d} to {dates.max():%Y-%m-%d}".strip(), fontsize="medium")
+    places = AutoDateLocator(minticks=3, maxticks=8)
+    show[1].xaxis.set_major_locator(places)
+    show[1].xaxis.set_major_formatter(ConciseDateFormatter(places))
     buf = BytesIO()
     figure.savefig(buf, format="png", dpi=115)
     return buf.getvalue()
@@ -190,7 +196,7 @@ def publish(client, run_id, files):
     }
     if "predictions.csv" in files:
         data = files["predictions.csv"]
-        plot = evaluation_plot(data.read_bytes() if isinstance(data, Path) else data)
+        plot = evaluation_plot(data.read_bytes() if isinstance(data, Path) else data, run.info.run_name or "")
         if plot:
             files["evaluation.png"] = plot
     with TemporaryDirectory() as tmp:

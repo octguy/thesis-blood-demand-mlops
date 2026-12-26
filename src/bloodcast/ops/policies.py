@@ -44,7 +44,7 @@ from ..models import make_model
 from ..policy import ROUNDING, beyond_rounding, lowest
 from ..tracking import FINISHED
 from ..validate import DataValidationError
-from . import evidence, received, records
+from . import baseline, evidence, received, records
 from .daily import _challenger_calibration, _data_tag, _identity_tags, _remember_version, _train, model_spec
 
 NUMBERS = {
@@ -383,6 +383,10 @@ def _compare(ctx, T, s: InUse, alert: dict, target_alpha: float) -> None:
     better = best is not None and lower(scores[best], scores[active])
     found = {"active_model": active, "scores": scores, "misses": alert["value"], "alert_level": alert["threshold"],
              "alert_since": alert["first_seen"], "first_day": str(days[0].date()), "last_day": str(days[-1].date()), **_data_tag(ctx)}
+    if best is not None:
+        y = ctx.total.reindex(days)
+        found |= baseline.flat(baseline.certainty(days, *(ctx.scorer._loss(y, forecasts[m].reindex(days).to_numpy(dtype=float)) for m in (best, active))))
+    found["average_pinball"] = baseline.score(ctx, days)
     ctx.store.event(T.date(), "comparison", s.champion, model=active, decision=f"propose {best}" if better else "no better model",
                     **found, **cost)
     if not better:

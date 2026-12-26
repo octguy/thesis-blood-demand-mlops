@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS night_details (
     forecast_date TEXT PRIMARY KEY, flow_run_id TEXT,
     rows_seen INTEGER, rows_new INTEGER, observed_date TEXT, observed_value REAL, data_seen_sha256 TEXT,
     imputed INTEGER, imputed_value REAL, impute_rule TEXT, impute_reason TEXT,
-    features TEXT, calibration TEXT, step_seconds TEXT, recorded_at TEXT, evidence TEXT
+    features TEXT, calibration TEXT, step_seconds TEXT, recorded_at TEXT, evidence TEXT, baseline TEXT
 );
 CREATE TABLE IF NOT EXISTS received_days (
     date TEXT PRIMARY KEY, sha256 TEXT NOT NULL
@@ -110,7 +110,7 @@ RECORDED = ("actuals", "monitoring", "alerts", "incident_history", "model_events
 ADDED_COLUMNS = {
     "forecasts": ("issued_at", "git_head", "config_sha256", "flow_run_id", "trace_id"),
     **{table: ("recorded_at",) for table in RECORDED},
-    "night_details": ("recorded_at", "evidence"),
+    "night_details": ("recorded_at", "evidence", "baseline"),
     "night_runs": ("runner", "runner_id", "log_url"),
 }
 

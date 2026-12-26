@@ -10,6 +10,13 @@
 [data-component-id="mlflow.experiment_page.shared_view.banner"],
 [data-component-id*="modelsnextuitoggleswitch"],
 label:has(+ [data-component-id*="modelsnextuitoggleswitch"]),
+/* Nothing of this system is there, or the proxy refuses it. Traces stay: every forecast is one. */
+[data-component-id="mlflow.sidebar.prompts_tab_link"],
+[data-component-id="mlflow.sidebar.settings_tab_link"],
+[data-component-id="mlflow.experiment_list_table.create_experiment"],
+[data-component-id="mlflow.home.experiments.create"],
+[data-component-id="mlflow.experiment_list_view.bulk_delete_button"],
+[data-component-id="mlflow.logged_model.details.delete_button"],
 [data-testid="descriptionEditButton"],
 [data-testid="experiment-metadata-editor-edit-button"],
 [data-testid^="editable-table-button-"],

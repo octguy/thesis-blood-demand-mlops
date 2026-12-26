@@ -219,7 +219,8 @@ def reproduce_model_run(client, run, folder, name=None, version=None, bundle=Non
     kind = p.get("model_kind", "gradient_boosting")
     need(kind in KINDS, f"model kind {kind!r}: only {' and '.join(KINDS)} are rebuilt here")
     need(params, "the run has no hp_* params")
-    need(kind != "ridge_resq" or "lookback_days" in p, "the run lacks the lookback_days param")
+    window = p.get("quantile_window_days") or p.get("lookback_days")  # its name in runs before 27/12/2026
+    need(kind != "ridge_resq" or window, "the run lacks the quantile_window_days param")
     quantiles = [float(q) for q in p["quantiles"].strip("[]").split(",")]
     rows_ok = say(len(train) == int(p.get("n_train", len(train))), f"training rows: {len(train)} (run says {p.get('n_train', 'n/a')})")
     try:
@@ -231,7 +232,7 @@ def reproduce_model_run(client, run, folder, name=None, version=None, bundle=Non
     if schema is not None:
         X = X.astype({c.name: c.type.to_numpy() for c in schema.inputs if c.name in X})
     mine = predict_set(train.assign(**{c: X[c] for c in cols}), train.assign(**{c: X[c] for c in cols}), cols, target, params, quantiles,
-                       kind, int(p.get("lookback_days", 365)))
+                       kind, int(window or 365))
     served = np.asarray(model.predict(X), float)
     diff = float(np.abs(mine - served).max())
     ok = say(diff <= TOLERANCE, f"retrained model equals the logged model on {len(train)} training rows: max difference {diff:.3g}")

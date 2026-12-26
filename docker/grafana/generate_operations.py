@@ -262,7 +262,7 @@ def trial_line(names):
 SHADOW_TITLE = f"SELECT COALESCE(json_extract({TRIAL}, '$.title'), json_extract({state('shadow_flag')}, '$.text'), 'no trial recorded') AS value"
 WHO = of_trial("who", ("what", "candidate", "in service", "differs"))
 PROGRESS = of_trial("progress", ("what", "said"))
-PERFORMANCE = of_trial("performance", ("measure", "candidate", "in service", "difference", "better"))
+PERFORMANCE = of_trial("performance", ("measure", "candidate", "in service", "7-day average", "difference", "better"))
 TRIAL_DEMAND = trial_line(("real", "candidate", "c_lower", "c_upper", "in_service", "a_lower", "a_upper"))
 TRIAL_RUNNING = trial_line(("running", "zero")).replace("json_extract(r.value, '$.zero') AS zero", "0 AS zero")
 TRIAL_NIGHTS = of_trial("nights", ("day", "real", "candidate", "in_service", "error_candidate", "error_in_service", "pinball_candidate", "pinball_in_service", "closer"))

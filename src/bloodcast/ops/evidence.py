@@ -21,7 +21,7 @@ from ..artifacts import (
 from ..pipeline import _file_sha256, _git_commit
 from .. import development, privacy
 from ..tracking import algorithm, environment_snapshot, model_tags, trace_work
-from . import records
+from . import baseline, records
 
 
 def public(ctx):
@@ -131,6 +131,7 @@ def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None, *
         mlflow.log_params({
             "evaluation_start": str(pd.Timestamp(start).date()),
             "refit_days": refit_days,
+            "checked_with": "separate models, each fitted before the days it is checked on",
             "model_spec": json_bytes(spec).decode(),
             "registered_model": ctx.registry.name,
             **({"champion_version": champion} if champion else {}),
@@ -138,7 +139,8 @@ def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None, *
         })
         with trace_work(phase, enabled=ctx.registry.trace_enabled, run_id=attempt_id, tags=lambda: common):
             preds = backtest(ctx, hist, start, refit_days, end, model_cfg, capture=capture)
-        mlflow.log_metrics({"pinball": ctx.scorer.period(preds[ctx.quantiles]), "days": len(preds)})
+        simple = baseline.score(ctx, preds.index)
+        mlflow.log_metrics({"pinball": ctx.scorer.period(preds[ctx.quantiles]), "days": len(preds), **({} if simple is None else {"average_pinball": simple})})
     if not ctx.save_bundles:
         return preds, {}
     return preds, {

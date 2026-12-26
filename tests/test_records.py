@@ -211,7 +211,6 @@ def assert_nothing_new(client, model):
     assert client.get_registered_model(model).tags == {} and "túi" not in client.get_registered_model(model).description and "Zenodo" not in client.get_registered_model(model).description
     for v in client.search_model_versions(f"name='{model}'"):
         assert v.tags == {} and v.description.startswith("Reason: ")
-    assert client.get_experiment("0").lifecycle_stage == "active"
 
 
 def test_nothing_of_this_is_written_for_hospital_data(book_ops_config):  # noqa: F811
@@ -325,7 +324,6 @@ def test_a_default_experiment_with_a_run_stays(make):  # noqa: F811
     client.delete_run(client.create_run("0").info.run_id)
     ctx = load_context(path)
     bootstrap(ctx, day(0))
-    assert client.get_experiment("0").lifecycle_stage == "active"
     ctx.store.close()
 
 

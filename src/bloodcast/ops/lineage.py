@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 
+from . import baseline
+
 DATA_EVENTS = ("value_confirmed", "weather_filled")  # about the data, not about a model
 MANUAL = ("rollback", "pause", "resume")
 
@@ -108,6 +110,17 @@ def _why(first: str, d: dict, follows: str | None) -> str:
     return {"calendar": "schedule", "schedule": "schedule", "initial": "first model", "": "not recorded"}.get(kind, f"manual · {d.get('reason')}")
 
 
+def _simple(average, active) -> tuple[float | None, str]:
+    """The 7-day average on the same nights, against the version in service."""
+    change = percent(average, active)
+    return change, "" if change is None else f"{baseline.NAME} {signed(change)}"
+
+
+def _sure(change: float | None, d: dict) -> str:
+    found = baseline.of_event(d, change)
+    return signed(change) + (f" ({baseline.said(found)})" if found and change is not None else "")
+
+
 def _name(d: dict) -> str:
     return str(d.get("model") or d.get("model_kind") or "")
 
@@ -117,20 +130,25 @@ def _check(first: str, events: list[dict], details: dict[str, dict]) -> dict:
     d, train = details[first], details.get("train", {})
     if first in ("gate_pass", "gate_fail"):
         verdict, change = "passed" if first == "gate_pass" else "failed", percent(d.get("candidate_pinball"), d.get("champion_pinball"))
-        return {"verdict": verdict, "difference": change, "nights": d.get("gate_days"), "text": " · ".join(filter(None, (verdict, signed(change), f"{d.get('gate_days')} nights before it" + (f" ({d['gate_start']} to {d['gate_end']})" if d.get("gate_end") else ""))))}
+        simple, words = _simple(d.get("average_pinball"), d.get("champion_pinball"))
+        return {"verdict": verdict, "difference": change, "nights": d.get("gate_days"), "certainty": baseline.of_event(d, change), "average": simple, "text": " · ".join(filter(None, (verdict, _sure(change, d), f"{d.get('gate_days')} nights before it" + (f" ({d['gate_start']} to {d['gate_end']})" if d.get("gate_end") else ""), words)))}
     if first == "comparison":
         scores, active = d["scores"], d["active_model"]
         others = {m: v for m, v in scores.items() if m != active}
         proposed = d["decision"].removeprefix("propose ") if d["decision"].startswith("propose ") else None
         best = proposed or min(others, key=others.get, default=None)
         change = percent(others.get(best), scores[active])
+        simple, words = _simple(d.get("average_pinball"), scores[active])
         verdict = "passed" if proposed else "none better"
         if "refit_invalid" in details:
             verdict = "failed, first forecast not valid"
-        return {"verdict": verdict, "difference": change, "nights": None, "first_day": d["first_day"], "last_day": d["last_day"], "best": best, "models": len(scores),
-                "text": f"{verdict} · best of {len(scores)} models: {best} {signed(change)} · {d['first_day']} to {d['last_day']}"}
+        return {"verdict": verdict, "difference": change, "nights": None, "first_day": d["first_day"], "last_day": d["last_day"], "best": best, "models": len(scores), "certainty": baseline.of_event(d, change), "average": simple,
+                "text": " · ".join(filter(None, (verdict, f"best of {len(scores)} models: {best} {_sure(change, d)}", f"{d['first_day']} to {d['last_day']}", words)))}
     if train.get("reason") == "initial":
-        return {"verdict": "first model", "text": "no version to compare with"}
+        p = details.get("promote", {})
+        simple, words = _simple(p.get("average_pinball"), p.get("reference_pinball"))
+        return {"verdict": "first model", "average": simple, "first_day": p.get("first_day"), "last_day": p.get("last_day"),
+                "text": " · ".join(filter(None, ("no version to compare with", f"pinball {p['reference_pinball']:.3g} on {p['first_day']} to {p['last_day']}" if p.get("last_day") else "", words)))}
     if first in MANUAL:
         return {"verdict": "not used", "text": "not used, a person decided"}
     if "refit_invalid" in details:

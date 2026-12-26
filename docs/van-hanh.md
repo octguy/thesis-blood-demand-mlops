@@ -245,7 +245,7 @@ Production chạy theo lịch mỗi đêm; không có nút chạy tay và ngư�
 | Quay về model trước | `./demo rollback "lý do" "tên"` |
 | Sao lưu / khôi phục | `./demo backup` · `./demo restore TỆP` |
 | Tính lại độc lập toàn bộ lịch sử từ dữ liệu gốc | Grafana → **Maintenance** → Prefect: `verify` → Quick run; báo cáo ở tab Artifacts của lượt chạy. Hoặc `./demo verify` |
-| Nhật ký một đêm lỗi | Grafana, bảng **Flow runs** (đêm lỗi xếp đầu), cột `logs` mở thẳng lượt Prefect đó; hoặc `./demo open` → Prefect → Runs → lượt `nightly` → tab Logs |
+| Nhật ký một đêm lỗi | Grafana, bảng **Flow runs** (đêm lỗi xếp đầu), cột `log` mở thẳng lượt Prefect đó; hoặc `./demo open` → Prefect → Runs → lượt `nightly` → tab Logs |
 | Nhật ký dòng lệnh của scheduler | `./demo logs scheduler` |
 
 Cột `logs` chỉ có cho Production và khi có `BLOODCAST_PREFECT_URL` (lớp phủ demo đã đặt); lượt không có mã lượt chạy thì không có liên kết. Dashboard Dev không có bảng này vì Dev không chạy theo lịch.

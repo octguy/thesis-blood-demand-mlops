@@ -60,6 +60,7 @@ from ..validate import DataValidationError, validate
 from . import calibration, database, evidence, received, records
 from .candidates import validate_candidate
 from .lineage import Decisions
+from . import baseline
 from .monitor import PSI, evaluate_rules, psi
 from .registry import Registry
 from .scoring import QuantileScore
@@ -394,6 +395,8 @@ def _labels(ctx: Context, lineage: Decisions, event: dict, details: dict) -> dic
 
 
 def _publish_production(ctx: Context, env: str, state: dict, production: str, lineage: Decisions) -> None:
+    from . import shadow
+
     """Production role: shadow decisions, and the daily pinball of every version as metric steps."""
     client = ctx.registry.client
     decisions = ctx.store.query(
@@ -418,12 +421,13 @@ def _publish_production(ctx: Context, env: str, state: dict, production: str, li
         alerts[scored] = len(json.loads(r["incidents"] or "[]"))
         if r["psi_demand"] is not None and r["psi_checked_date"]:
             psi_days[r["psi_checked_date"]] = r["psi_demand"]
+    simple = shadow.simple_scores(ctx.store, state["quantiles"])
     days = [
         {
             "version": r["model_version"], "role": "champion", "date": r["date"], "pinball": r["score"],
             "abs_error": r["abs_error"], "covered": r["covered"], "served_covered": r["served_covered"],
             "psi": psi_days.get(r["date"]), "open_alerts": alerts.get(r["date"]),
-            "calibration_offset": offsets.get(r["date"]),
+            "calibration_offset": offsets.get(r["date"]), "average_pinball": simple.get(r["date"]),
         }
         for r in ctx.store.query("SELECT * FROM monitoring WHERE actual IS NOT NULL AND score IS NOT NULL")
     ]
@@ -970,6 +974,8 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         champion,
         reason="initial champion",
         model_kind=champ_kind,
+        reference_pinball=float(row[f"{ctx.scorer.key}_per_day"]), average_pinball=baseline.score(ctx, preds.index),
+        first_day=str(preds.index.min().date()), last_day=str(preds.index.max().date()),
     )
 
     available_features = [c for c in ctx.frame.columns if c != "y"]
@@ -1028,6 +1034,20 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
     received.remember(ctx.store, received.day_digests(ctx.data), None)
     _commit(ctx, aliases_changed=True)
     return summary
+
+
+def _simple(ctx: Context, T) -> list | None:
+    """The forecast of the 7-day average for this night, kept for comparison."""
+    made = baseline.forecasts(ctx.total[ctx.total.index < T], ctx.imputed, [T], ctx.quantiles).iloc[0]
+    return [float(v) for v in made] if made.notna().all() else None
+
+
+def _beside(ctx: Context, candidate: pd.DataFrame, active: pd.DataFrame) -> dict:
+    """What a reader needs beside the two scores of a check: how certain their difference is, and the score of a simple method.
+    The decision is taken without it."""
+    y = ctx.total.reindex(candidate.index)
+    losses = [ctx.scorer._loss(y, frame[ctx.quantiles].to_numpy(dtype=float)) for frame in (candidate, active)]
+    return {**baseline.flat(baseline.certainty(candidate.index, *losses)), "average_pinball": baseline.score(ctx, candidate.index)}
 
 
 def _challenger_calibration(
@@ -1410,6 +1430,7 @@ def _run_day(ctx: Context, T) -> dict:
             },
             candidate_spec=champion_spec,
             gate_days=len(cand),
+            **_beside(ctx, cand, champ_pred),
             gate_start=str(cand.index.min().date()),
             gate_end=str(cand.index.max().date()),
         )
@@ -1555,6 +1576,7 @@ def _run_day(ctx: Context, T) -> dict:
             "calibration": json.dumps({k: {n: float(v) if n != "scores" else v for n, v in c.items()}
                                        for k, c in used_calibration.items()}),
             "step_seconds": json.dumps(step.seconds),
+            "baseline": json.dumps(_simple(ctx, T)),
             "evidence": development.MARK if development.enabled() else None,
         },
     )
@@ -1661,6 +1683,7 @@ def propose_challenger(
         },
         candidate_spec=candidate_model,
         gate_days=len(cand),
+        **_beside(ctx, cand, champ_pred),
         gate_start=str(cand.index.min().date()),
         gate_end=str(cand.index.max().date()),
     )

@@ -78,7 +78,7 @@ def test_the_usual_loop(store, tmp_path):  # noqa: F811
     records = lineage.build(kept)
     assert_one_story(SimpleNamespace(store=kept), records)
     against_the_decisions(kept, shadow.trials(kept, records), records)
-    assert records[-1]["why"] == "first model" and records[-1]["check"]["text"] == "no version to compare with"
+    assert records[-1]["why"] == "first model" and records[-1]["check"]["text"].startswith("no version to compare with · pinball ")
     # What may still come: a check that failed after one that was tried again, a stopped trial, a person.
     served, last = kept.get_state()["champion"], "2019-03-01"
     for event, version, details in (
@@ -111,3 +111,56 @@ def test_the_section_shows_the_trial_of_the_day_viewed(store):  # noqa: F811
     first = min(t["from"] for t in trials)
     before = str((pd.Timestamp(first) - pd.Timedelta(days=1)).date())
     assert run(store, OPS["trial"][0]["targets"][0]["rawQueryText"], last=before).empty
+
+
+def test_a_difference_is_only_called_clear_when_enough_nights_say_so():
+    from bloodcast.ops import baseline
+
+    days, rng = pd.date_range("2019-01-01", periods=60), np.random.default_rng(0)
+    noise = rng.normal(0, 0.2, 60)
+    active = np.full(60, 5.0)
+    assert baseline.certainty(days, active - 1 + noise, active)["verdict"] == "clearly better" and baseline.certainty(days, active + 1 + noise, active)["verdict"] == "clearly worse"
+    same = baseline.certainty(days, active + noise, active)
+    assert same["verdict"] == "not certain" and same["low"] < 0 < same["high"]
+    few = baseline.certainty(days[:14], (active - 1)[:14], active[:14])
+    assert few["low"] is None and baseline.said(few) == "not certain: 14 nights are too few for an interval"
+
+
+def test_the_simple_average_uses_only_the_days_before():
+    from bloodcast.ops import baseline
+
+    days = pd.date_range("2018-01-01", periods=60)
+    total = pd.Series(np.arange(60, dtype=float), index=days)
+    made = baseline.forecasts(total, {days[20]}, [days[40]], [0.1, 0.5, 0.9])
+    assert made.iloc[0].tolist() == [pytest.approx(40.0)] * 3  # the mean of 33 to 39, plus the error of 4 it always made
+    total.iloc[40:] = 999
+    pd.testing.assert_frame_equal(made, baseline.forecasts(total, {days[20]}, [days[40]], [0.1, 0.5, 0.9]))
+
+
+def test_every_decision_and_night_has_the_simple_average_beside_it(store):  # noqa: F811
+    kept = Store(store, readonly=True)
+    records, trials = decisions.records_of(kept)
+    nights = kept.query("SELECT forecast_date, baseline FROM night_details")
+    kept.conn.close()
+    assert all(json.loads(n["baseline"]) for n in nights)
+    for r in records:
+        assert "7-day average" in r["check"]["text"] and r["check"]["average"] is not None
+        if "nights" in r["trial"]:
+            assert "too few for an interval" in r["trial"]["text"] and "7-day average" in r["trial"]["text"]
+    assert all(row["7-day average"] != "not compared" for t in trials for row in t["performance"][:-1])
+
+
+def test_what_a_linear_model_learned_gives_back_its_forecast():
+    from bloodcast.models import make_model
+    from bloodcast.ops import registry
+
+    rng, days = np.random.default_rng(1), pd.date_range("2018-01-01", periods=300)
+    train = pd.DataFrame({"a": rng.normal(50, 9, 300), "b": rng.integers(0, 2, 300).astype(float)}, index=days)
+    train["y"] = 20 + 0.5 * train["a"] - 3 * train["b"] + rng.normal(0, 1, 300)
+    spec = {"kind": "ridge_resq", "name": "ridge_resq", "quantiles": [0.1, 0.5, 0.9], "columns": ["a", "b"], "params": {"cv_splits": 3, "n_alphas": 5, "alpha_min": 0.01, "alpha_max": 10.0}, "lookback_days": 200}
+    model = make_model(spec)
+    model.fit(train)
+    known = registry.learned(model)
+    by_hand = known["intercept"] + sum(known["coefficients"][c] * train[c] for c in ("a", "b"))
+    np.testing.assert_allclose(model.predict(train)[:, 1], by_hand + known["added"]["50 %"], rtol=1e-9)
+    assert " · a 0.49" in registry.in_words(known) and "(was" in registry.in_words(known, {**known, "alpha": 99.0})

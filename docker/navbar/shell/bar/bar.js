@@ -162,6 +162,7 @@ function show() {
 }
 
 function mark(link, current) {
+  if (link.hasAttribute("aria-current") === current) return;
   if (current) {
     link.setAttribute("aria-current", "page");
     link.scrollIntoView({ block: "nearest", inline: "nearest" });  // four tabs are wider than a phone
@@ -194,6 +195,10 @@ setInterval(() => {
   const inside = insideOf(shown);
   const hash = !inside || pageOf(inside) === pageOf(shown.home) ? "" : `#${inside}`;
   if (location.hash !== hash) history.replaceState(null, "", location.pathname + hash);
+  if (shown.tab && inside) {  // the marked tab is the one of the page MLflow shows, whichever link led there
+    const models = inside.startsWith("/models");
+    for (const link of sub.querySelectorAll("a")) mark(link, (link.pathname === "/mo-hinh") === models);
+  }
 }, 500);
 
 // A part that stops answering while it is open, or that was away, is watched only while it is on the screen.
@@ -234,6 +239,6 @@ config.then(({ workbench }) => {
   const link = bar.querySelector('a[href="/thu-nghiem"]');
   link.hidden = !workbench;
   // A direct visit marked this tab while it was still hidden and could not scroll.
-  if (workbench && link.hasAttribute("aria-current")) mark(link, true);
+  if (workbench && link.hasAttribute("aria-current")) link.scrollIntoView({ block: "nearest", inline: "nearest" });
 });
 show();

@@ -8,13 +8,27 @@ from __future__ import annotations
 
 
 
+import json
+
 import numpy as np
 import pandas as pd
 
 from ..evaluate import pinball_daily
-from . import lineage
+from . import baseline, lineage, registry
 
-FEW = 30  # nights: below this the text says that a difference may be chance
+def simple_scores(store, quantiles: list[float]) -> dict[str, float]:
+    """Night -> pinball loss of the 7-day average, for the nights that have a real number."""
+    rows = store.query("SELECT d.forecast_date AS day, d.baseline, m.actual FROM night_details d JOIN monitoring m ON m.date = d.forecast_date WHERE d.baseline IS NOT NULL AND m.actual IS NOT NULL")
+    return {r["day"]: float(pinball_daily(np.array([r["actual"]], dtype=float), np.array([made], dtype=float), np.asarray(quantiles))[0]) for r in rows if (made := json.loads(r["baseline"]))}
+
+
+def _simple_rows(store, nights: list[dict]) -> list[dict] | None:
+    """The nights as the 7-day average forecast them, or None when one is missing: only the same nights are compared."""
+    kept = {r["forecast_date"]: json.loads(r["baseline"] or "null") for r in store.query("SELECT forecast_date, baseline FROM night_details")}
+    if not all(kept.get(n["day"]) for n in nights):
+        return None
+    return [{"actual": n["actual"], "s_lower": kept[n["day"]][0], "s_forecast": kept[n["day"]][1], "s_upper": kept[n["day"]][2], "s_served_lower": None, "s_served_upper": None,
+             "s_score": float(pinball_daily(np.array([n["actual"]], dtype=float), np.array([kept[n["day"]]], dtype=float), np.array(n["q"]))[0])} for n in nights]
 
 
 def _nights(store, versions: list[str], quantiles: list[float], limit: int | None) -> tuple[list[dict], int]:
@@ -29,6 +43,7 @@ def _nights(store, versions: list[str], quantiles: list[float], limit: int | Non
     scored = [r for r in rows if r["actual"] is not None and r["score"] is not None][:limit]
     end = scored[-1]["day"] if limit and len(scored) == limit else last
     for r in scored:
+        r["q"] = quantiles
         r["c_score"] = float(pinball_daily(np.array([r["actual"]], dtype=float), np.array([[r["c_lower"], r["c_forecast"], r["c_upper"]]], dtype=float), np.asarray(quantiles))[0])
     return scored, sum(1 for r in rows if (r["actual"] is None or r["score"] is None) and r["day"] < end)
 
@@ -40,19 +55,20 @@ def _side(rows: list[dict], p: str) -> dict:
     return {"error": np.abs(y - mid), "score": np.array([r[f"{p}score"] for r in rows], dtype=float), "inside": (low <= y) & (y <= high), "above": y > high, "below": y < low, "width": high - low}
 
 
-def _performance(rows: list[dict], unit: str) -> list[dict]:
-    c, a = _side(rows, "c_"), _side(rows, "")
+def _performance(rows: list[dict], unit: str, simple: list[dict] | None) -> list[dict]:
+    c, a, s = _side(rows, "c_"), _side(rows, ""), _side(simple, "s_") if simple else None
+    third = [s["error"].mean(), s["score"].mean(), s["inside"].sum(), s["above"].sum(), s["below"].sum(), s["width"].mean(), None] if s else [None] * 7
     lines = [
         (f"average error ({unit})", c["error"].mean(), a["error"].mean(), "lower", 2), ("pinball loss", c["score"].mean(), a["score"].mean(), "lower", 3),
         ("nights inside the range", c["inside"].sum(), a["inside"].sum(), "higher", 0), ("nights above the range", c["above"].sum(), a["above"].sum(), "lower", 0),
         ("nights below the range", c["below"].sum(), a["below"].sum(), "lower", 0), (f"average width of the range ({unit})", c["width"].mean(), a["width"].mean(), "narrower", 1),
         ("nights it was closer", (c["error"] < a["error"]).sum(), (a["error"] < c["error"]).sum(), "higher", 0)]
     out = []
-    for what, mine, theirs, good, digits in lines:
+    for (what, mine, theirs, good, digits), plain in zip(lines, third, strict=True):
         gap = float(mine) - float(theirs)
         equal = abs(gap) < 0.5 * 10 ** -digits
         better = "equal" if equal else "candidate" if (gap > 0) == (good == "higher") else "in service"
-        out.append({"measure": what, "candidate": f"{mine:.{digits}f}", "in service": f"{theirs:.{digits}f}", "difference": "0" if equal else f"{gap:+.{digits}f}".replace("-", "−"),
+        out.append({"measure": what, "candidate": f"{mine:.{digits}f}", "in service": f"{theirs:.{digits}f}", baseline.NAME: "not compared" if plain is None else f"{plain:.{digits}f}", "difference": "0" if equal else f"{gap:+.{digits}f}".replace("-", "−"),
                     "better": f"{better} (narrower)" if good == "narrower" and not equal else better})
     return out
 
@@ -66,11 +82,17 @@ def _side_by_side(state: dict, record: dict, version: str, against: str) -> list
     for what, value in (
         ("version", lambda v, r: f"v{v}"), ("model kind", lambda v, r: r.get("model_kind") or kinds.get(v)), ("inputs", lambda v, r: r.get("columns")),
         ("settings", lambda v, r: r.get("settings")), ("trained on", lambda v, r: f"{r['train_start']} to {r['train_end']}" if r.get("train_end") else None),
+        ("learned", lambda v, r: registry.in_words(r.get("learned")) or "no plain coefficients"),
         ("dataset version", lambda v, r: r.get("data_version")),
     ):
         mine, theirs = (value(v, runs.get(v, {})) or "not recorded" for v in (version, against))
         lines.append({"what": what, "candidate": str(mine), "in service": str(theirs), "differs": "yes" if mine != theirs else "same"})
     return lines
+
+
+def _average(scores: dict[str, float], nights: list[dict]) -> float | None:
+    found = [scores.get(n["day"]) for n in nights]
+    return float(np.mean(found)) if found and None not in found else None
 
 
 def rule(state: dict) -> tuple[float, str]:
@@ -113,7 +135,7 @@ def trials(store, records: list[dict] | None = None) -> list[dict]:
         else:
             head = f"v{version} beside v{against}, {begun} to {last}, {r['outcome']}"
             stand = f"{r['outcome']}: pinball {lineage.signed(change)}" if means else r["outcome"]
-        few = f" {len(nights)} nights are few: a difference this small may be chance." if len(nights) < FEW else ""
+        sure = baseline.certainty([n["day"] for n in nights], [n["c_score"] for n in nights], [n["score"] for n in nights]) if nights else None
         due = str((pd.Timestamp(begun) + pd.Timedelta(days=int(planned) + left_out)).date()) if running and planned else r["on"]
         total, line = 0.0, []
         for n in nights:
@@ -127,13 +149,13 @@ def trials(store, records: list[dict] | None = None) -> list[dict]:
                 "closer": "equal" if abs(errors[0] - errors[1]) < 1e-9 else "candidate" if errors[0] < errors[1] else "in service"})
         out.append({
             "id": r["id"], "from": begun, "to": last, "running": running, "version": version, "against": against, "title": head,
-            "means": means, "would_win": bool(would) if means else None,
+            "means": means, "certainty": sure, "average": _average(simple_scores(store, state["quantiles"]), nights), "would_win": bool(would) if means else None,
             "who": [*_side_by_side(state, r, version, against)],
             "progress": [{"what": k, "said": v} for k, v in (
                 ("status", "running" if running else "finished"), ("nights compared", f"{len(nights)} of {planned}" + (f", {left_out} without a real number left out of both sides" if left_out else "")),
                 ("started", begun), ("decision expected" if running else "decided", str(due)), ("why it started", r["why"]), ("decision record", r["id"]),
-                ("rule", says), ("where it stands" if running else "result", stand + "." + few))],
-            "performance": _performance(nights, unit) if nights else [], "nights": line})
+                ("rule", says), ("where it stands" if running else "result", stand), ("how certain", baseline.said(sure) or "no night scored yet"))],
+            "performance": _performance(nights, unit, _simple_rows(store, nights)) if nights else [], "nights": line})
     return out
 
 

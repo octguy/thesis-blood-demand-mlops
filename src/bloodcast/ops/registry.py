@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 import mlflow
+import numpy as np
 import pandas as pd
 from mlflow import MlflowClient
 from mlflow.models import infer_signature
@@ -28,7 +29,7 @@ from ..artifacts import csv_bytes, json_bytes, publish
 from ..features import feature_columns
 from ..models import GradientBoostingModel, StatsModel, make_model
 from ..run_tags import run_name, why
-from ..tracking import runtime, trace_work
+from ..tracking import trace_work
 
 
 def _split_usage(model) -> dict:
@@ -67,6 +68,34 @@ def _split_usage(model) -> dict:
         "unused_in_splits": ",".join(sorted(set(inner.required_columns) - used))
         or "(none)",
     }
+
+
+def learned(model) -> dict | None:
+    """What a linear model learned, in the units of its inputs: forecast = intercept + sum of coefficient times input, then the
+    added quantiles of its past errors. None for a model that has no such numbers."""
+    inner = getattr(model, "inner", model)
+    pipe, coefficients = getattr(inner, "pipe_", None), getattr(inner, "coef_", None)
+    if pipe is None or coefficients is None or not len(coefficients) or not hasattr(inner, "offsets_"):
+        return None
+    scaler, fitted = pipe.named_steps["scaler"], pipe[-1]
+    plain = np.asarray(fitted.coef_, dtype=float) / scaler.scale_
+    return {"alpha": float(inner.alpha_), "intercept": float(fitted.intercept_ - (plain * scaler.mean_).sum()),
+            "coefficients": {str(c): float(v) for c, v in zip(inner.columns, plain, strict=True)},
+            "added": {f"{100 * q:g} %": float(v) for q, v in zip(inner.quantiles, inner.offsets_, strict=True)}}
+
+
+def flat(known: dict) -> dict[str, float]:
+    return {"learned_alpha": known["alpha"], "learned_intercept": known["intercept"], **{f"learned_coef_{k}": v for k, v in known["coefficients"].items()},
+            **{f"learned_added_q{k.removesuffix(' %')}": v for k, v in known["added"].items()}}
+
+
+def in_words(known: dict | None, before: dict | None = None) -> str:
+    """`alpha 10 · roll_sum_7 0.132 (was 0.129) · ...`, four digits: the full numbers are in learned.json."""
+    if not known:
+        return ""
+    parts = {"alpha": known["alpha"], "intercept": known["intercept"], **known["coefficients"], **{f"{k} end": v for k, v in known["added"].items()}}
+    old = {} if not before else {"alpha": before["alpha"], "intercept": before["intercept"], **before["coefficients"], **{f"{k} end": v for k, v in before["added"].items()}}
+    return " · ".join(f"{k} {v:.4g}" + (f" (was {old[k]:.4g})" if k in old and f"{old[k]:.4g}" != f"{v:.4g}" else "") for k, v in parts.items())
 
 
 class FeatureModel(mlflow.pyfunc.PythonModel):
@@ -162,7 +191,6 @@ class Registry:
             mlflow.log_params(
                 {
                     "as_of": str(as_of),
-                    "runtime": runtime(),
                     "train_start": str(train.index[0].date()),
                     "train_end": str(train.index[-1].date()),
                     "n_train": len(train),
@@ -170,7 +198,7 @@ class Registry:
                     "model_kind": model_kind,
                     "quantiles": ",".join(str(q) for q in spec.get("quantiles", [])),
                     **{f"hp_{k}": v for k, v in (inner.get("params") or {}).items()},
-                    **({"lookback_days": spec["lookback_days"]} if "lookback_days" in spec else {}),
+                    **({"quantile_window_days": spec["lookback_days"]} if "lookback_days" in spec else {}),
                     **({"target_anchor": spec["target_anchor"]} if spec.get("target_anchor") else {}),
                 }
             )
@@ -201,6 +229,10 @@ class Registry:
                 input_example=sig_X.head(1) if evidence else None,
                 code_paths=[str(Path(__file__).resolve().parents[1])],
             )
+            known = learned(model)
+            if known:
+                mlflow.log_metrics(flat(known))
+                mlflow.log_dict(known, "learned.json")
             if metrics:
                 mlflow.log_metrics(metrics, model_id=info.model_id)
             if datasets:  # Zenodo only: the dataset record names that source
@@ -234,8 +266,8 @@ class Registry:
             "as_of": str(as_of),
             # What the comparison of two versions shows beside each other (ops/shadow.py).
             "model_kind": model_kind, "columns": ", ".join(used_cols) if len(used_cols) <= 12 else f"{len(used_cols)} columns",
-            "settings": ", ".join(f"{k}={v}" for k, v in {**(inner.get("params") or {}), **({"lookback_days": spec["lookback_days"]} if "lookback_days" in spec else {})}.items()) or "none",
-            "train_start": str(train.index[0].date()), "train_end": str(train.index[-1].date()),
+            "settings": ", ".join(f"{k}={v}" for k, v in {**(inner.get("params") or {}), **({"quantile_window_days": spec["lookback_days"]} if "lookback_days" in spec else {})}.items()) or "none",
+            "learned": known, "train_start": str(train.index[0].date()), "train_end": str(train.index[-1].date()),
             "data_version": ((labels or {}).get("data_id") or "").rpartition(" · ")[2] or None,
         }
         self._cache[version] = wrapper

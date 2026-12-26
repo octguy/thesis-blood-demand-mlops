@@ -160,7 +160,7 @@ aws ssm start-session --target "$(terraform output -raw instance_id)" \
 
 ### Giám sát dự báo
 
-Trên Grafana, bảng **Flow runs** ngay dưới **Open alerts** của **Operations · Prod** đọc lịch sử từ PostgreSQL. Xem log trong CloudWatch, nhóm `/ecs/bloodcast`, tiền tố `nightly`. AWS không chạy Prefect nên bảng không có liên kết tới log Prefect.
+Trên Grafana, bảng **Flow runs** của **Operations · Prod** đọc từ PostgreSQL: mỗi đêm một dòng, có phiên bản mô hình, phiên bản dữ liệu và ngày cuối trong đó, cấu hình, commit. Cột `run` ghi task ECS đã chạy đêm đó, cột `log` mở đúng luồng nhật ký CloudWatch của task (cần đăng nhập AWS). Task tự đọc tên mình từ địa chỉ nội bộ của ECS, không gọi dịch vụ AWS nào; không đọc được thì đêm vẫn chạy.
 
 Dashboard **Service** đọc Prometheus. Khi pinball trung bình vượt ngưỡng nghiêm trọng, `ForecastScoreCritical` thay cho `ForecastScoreTooHigh`. Nếu ngưỡng cảnh báo bằng hoặc cao hơn ngưỡng nghiêm trọng thì chỉ có mức nghiêm trọng. Các luật Prometheus này không gửi thư qua CloudWatch.
 

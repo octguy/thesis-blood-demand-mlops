@@ -770,7 +770,7 @@ def production_view_tags(start: str, end: str):
         "real time it was written. Lower pinball is better. The gate allows a relative increase up to tolerance_pct.",
         key="production",
         charts=(
-            _line("daily_pinball", title="Daily pinball while champion"),
+            _line("daily_pinball", "daily_average_pinball", title="Pinball loss of each night in service, beside the 7-day average"),
             _line("daily_shadow_pinball_challenger", "daily_shadow_pinball_champion",
                   title="Matched daily shadow pinball"),
             _line("daily_abs_error", title="Daily absolute error"),
@@ -938,7 +938,7 @@ def publish_shadow_decisions(client, environment, state, events, *, production, 
 
 DAILY_MEASURES = {
     k: f"daily_{k}"
-    for k in ("pinball", "abs_error", "covered", "served_covered", "psi", "calibration_offset", "open_alerts")
+    for k in ("pinball", "abs_error", "covered", "served_covered", "psi", "calibration_offset", "open_alerts", "average_pinball")
 }
 
 

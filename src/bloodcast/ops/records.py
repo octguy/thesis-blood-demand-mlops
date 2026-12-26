@@ -112,6 +112,7 @@ def label_experiments(ctx) -> None:
     """The same names and a description on the experiments. What changes from run to run says `see runs`; what is there
     already stays."""
     client, ops = ctx.registry.client, ctx.ops
+    hide_empty_default(client)
     model = client.get_registered_model(ctx.registry.name)
     if "Hệ thống:" not in (model.description or "") and not model.tags:  # a public model gets a whole card (model_card)
         client.update_registered_model(ctx.registry.name, description=f"Dự báo nhu cầu của ngày mai. `@champion` là bản đang dùng.\n\n{system(ops)}")
@@ -274,12 +275,13 @@ def model_card(ops: dict, source: dict) -> str:
     low, _, high = ops["quantiles"]
     challenger = " `@challenger` là bản đang chạy thử song song." if policy_of(ops) in ("C", "retraining") else ""
     since = f" từ {pd.Timestamp(source['start_date']).year}" if source.get("start_date") else ""
-    return f"""**Dự báo nhu cầu tiểu cầu của ngày mai** cho một bệnh viện: số giữa, mức thấp và mức cao.
+    return f"""**Dự báo nhu cầu tiểu cầu của ngày mai** (trước một ngày) cho một bệnh viện: số giữa, mức thấp và mức cao.
 
 - **Dùng để:** tham khảo khi lập kế hoạch cho ngày hôm sau.
 - **Không dùng để:** quyết định số túi cần đặt; dự báo cho bệnh viện khác khi chưa huấn luyện lại.
 - **Học từ:** nhu cầu thật mỗi ngày{since}, Zenodo 14651033, {LICENCE}. Nhu cầu = {SERIES[ops['target_series']]}.
 - **Thay đổi khi nào:** {changes_when(ops)}.
+- **Vì sao mô hình này:** bảy loại mô hình (Ridge, Lasso, ElasticNet, hồi quy phân vị, HistGBDT, LightGBM, XGBoost) và trung bình 7 ngày đã được so trên năm 2018, trước khi vận hành. Các mô hình tuyến tính đứng đầu và sát nhau; Ridge được giữ vì đơn giản và ổn định, không phải vì đã chứng minh là tốt nhất. Bảng so sánh: MLflow Development, thí nghiệm chọn mô hình khởi đầu; lập luận: `configs/public/decisions.yaml` và báo cáo khóa luận.
 - **Giới hạn:** một bệnh viện; mục tiêu {100 * (high - low):.0f}% số ngày nằm trong khoảng là mức mong muốn, không phải cam kết.
 
 `@champion` là bản đang dùng.{challenger}
@@ -359,10 +361,10 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
 
     `status`: in use | shadow | replaced | rejected. `live`: its metrics of the days in use or in shadow. `decision`: the last
     event that promoted or rejected it, with its details."""
-    from . import explained  # it uses the words of this module
+    from . import explained, registry  # it uses the words of this module
 
     client, name = ctx.registry.client, ctx.registry.name
-    known, params, trained = client.get_model_version(name, version), _params(client, run_id), _training(ctx, version)
+    stored, params, trained = client.get_model_version(name, version), _params(client, run_id), _training(ctx, version)
     reason = trained.get("reason") or params.get("reason", "")
     blocked, switched = decision.get("event") == "refit_blocked", decision.get("event") == "promote"
     refused = blocked or decision.get("event") == "refit_invalid"
@@ -387,18 +389,21 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
     elif refused:
         text += " Không được dùng, vì dự báo đầu tiên của nó không hợp lệ."
     text = "\n\n".join(filter(None, [text, _results(ctx, status, promoted, live, bool(replaced) and not promoted)]))
-    on_run = {**tags, NOTE: explained.noted(ctx, text, params.get("config_sha256")), **({"replaces_version": replaced} if replaced else {})}
-    if "status" not in known.tags:  # the first time
+    runs = ctx.store.get_state().get("runs", {})
+    known, old = (runs.get(str(v), {}).get("learned") for v in (version, replaced or decision.get("kept") or trained.get("replaced")))
+    learned = f"\n\nĐã học: {registry.in_words(known, old)}. Dự báo = intercept + tổng (hệ số × đầu vào), rồi cộng phân vị sai số cũ." if known else ""
+    on_run = {**tags, NOTE: explained.noted(ctx, text + learned, params.get("config_sha256")), **({"replaces_version": replaced} if replaced else {})}
+    if "status" not in stored.tags:  # the first time
         model = algorithm(params["model_kind"], trained.get("model"))
         on_run |= {"stage": "training", **model_tags(model)}
         describe_model(ctx)
         complete(client, client.get_experiment_by_name(ctx.ops["experiment"]), page(ctx.ops, "training"))
         hide_empty_default(client)
-    if known.description != text:
-        client.update_model_version(name, version, description=text)
+    if stored.description != text + learned:
+        client.update_model_version(name, version, description=text + learned)
     # `status` comes last: as long as it is missing, all of this is written again.
     for key in reversed(ON_VERSIONS):
-        if known.tags.get(key) != tags[key]:
+        if stored.tags.get(key) != tags[key]:
             client.set_model_version_tag(name, version, key, tags[key])
     return on_run
 

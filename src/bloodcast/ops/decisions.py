@@ -17,7 +17,7 @@ from mlflow.entities import LoggedModelOutput, Metric, Param, RunTag
 
 from .. import development
 from ..tracking import declare_source
-from . import evidence, explained, lineage, notes, records, shadow
+from . import baseline, evidence, explained, lineage, notes, records, shadow
 
 KEY = "decision_key"  # the same decision of the same history; a history that starts over has other times
 
@@ -32,9 +32,21 @@ def refresh(ctx) -> None:
         logging.getLogger("bloodcast.night").exception("The decision records could not be brought up to date")
 
 
-def store_records(store) -> list[dict]:
+def records_of(store) -> tuple[list[dict], list[dict]]:
+    """The decisions, each with how certain its trial is and how the 7-day average did on the same nights, and the trials."""
     built = lineage.build(store)
     found = shadow.trials(store, built)
+    trial = {t["id"]: t for t in found}
+    for r in built:
+        if t := trial.get(r["id"]):
+            simple = lineage.percent(t["average"], t["means"][1]) if t["average"] is not None and t["means"] else None
+            r["trial"] |= {"certainty": t["certainty"], "average": simple}
+            r["trial"]["text"] = " · ".join(filter(None, (r["trial"]["text"], baseline.said(t["certainty"]), f"{baseline.NAME} {lineage.signed(simple)}" if simple is not None else "")))
+    return built, found
+
+
+def store_records(store) -> list[dict]:
+    built, found = records_of(store)
     store.set_state({"shadow_trials": found, "shadow_flag": shadow.flag(store.get_state(), built, found), "notes": notes.build(store.get_state())})
     store.set_state({"decision_records": [{**lineage.shown(r), "version": r["versions"][-1] if r["versions"] else None, "status": r["status"], "on": r["on"],
                                            "from": r["service"].get("from"), "rows": r["rows"]} for r in built]})
@@ -49,15 +61,17 @@ def _wanted(ctx, r: dict, key: str) -> dict:
     period = f"{service['from']} – {'now' if service['current'] else service['to']}" if service else "never"
     params = {
         "started": r["started"], "trigger": r["why"] if public else r["trigger"], "compared_with": f"v{r['compared_with']}" if r["compared_with"] else "none",
-        "model_kind": r["kind"] or "none", "quality_check": check["verdict"], "check_days": " to ".join(filter(None, (check.get("first_day"), check.get("last_day")))) or "see the gate run",
+        "model_kind": r["kind"] or "none", "quality_check": check["verdict"], "check_certainty": (check.get("certainty") or {}).get("verdict", "not used"), "check_days": " to ".join(filter(None, (check.get("first_day"), check.get("last_day")))) or "see the gate run",
         "dataset": r["dataset"] or "not recorded",
-        **({"shadow_trial": "used" if "nights" in trial else trial["text"]} if settled else {}),
+        **({"shadow_trial": "used" if "nights" in trial else trial["text"], "trial_certainty": (trial.get("certainty") or {}).get("verdict", "not used")} if settled else {}),
     }
-    metrics = {"check_difference_pct": check.get("difference"), "check_nights": check.get("nights"), "check_distance": check.get("distance"),
+    sure = {f"{k}_{end}": (part.get("certainty") or {}).get(end) for k, part in (("check", check), ("trial", trial)) for end in ("low", "high")}
+    metrics = {**sure, "check_7day_average_pct": check.get("average"), "trial_7day_average_pct": trial.get("average"), "check_difference_pct": check.get("difference"), "check_nights": check.get("nights"), "check_distance": check.get("distance"),
                "trial_difference_pct": trial.get("difference"), "trial_nights": trial.get("nights", 0), "service_nights": service.get("nights", 0)}
-    for name in ("check_difference_pct", "trial_difference_pct"):
-        if metrics[name] is None and settled:
-            params[name] = "not used"
+    for name, value in metrics.items():
+        if value is None and settled and name not in ("check_nights", "check_distance"):
+            part = check if name.startswith("check") else trial
+            params[name] = "too few nights" if part.get("certainty") and name.endswith(("_low", "_high")) else "not used"
     tags = {
         **records.labels(ctx, "decision", r["started"], version=version, trigger=r["trigger"], outcome=r["outcome"], decision=r["id"]),
         "mlflow.runName": records.run_name(r["started"], "decision", version, r["outcome"]), KEY: key, "in_service": period,
@@ -84,7 +98,7 @@ def publish(ctx) -> dict[str, str]:
     client, state = ctx.registry.client, ctx.store.get_state()
     kept, experiment = dict(state.get("decision_runs", {})), None
     at = {e["rowid"]: e["recorded_at"] for e in ctx.store.query("SELECT rowid, recorded_at FROM model_events")}
-    for r in reversed(lineage.build(ctx.store)):
+    for r in reversed(records_of(ctx.store)[0]):
         key = f"{r['id']}@{at[r['rows'][0]]}"
         wanted = _wanted(ctx, r, key)
         digest = hashlib.sha256(json.dumps(wanted, sort_keys=True).encode()).hexdigest()
