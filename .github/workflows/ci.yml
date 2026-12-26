@@ -11,9 +11,9 @@ on:
   push:
     branches: [main]
   pull_request:
-    # `edited` covers a changed target branch, which needs a new answer. It also fires for the title and description; those
-    # repeat everything too, because a run that skipped its jobs could be taken for a passed one.
-    types: [opened, synchronize, reopened, edited]
+    # A new pull request and every new commit in it. Not a new title, description or target branch, and not a merge or close:
+    # after a change of the target, use "Update branch" or close and reopen the pull request.
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
