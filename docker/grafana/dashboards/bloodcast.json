@@ -255,7 +255,7 @@
   {
    "id": 7,
    "type": "timeseries",
-   "title": "Rolling Pinball Loss vs Reference & Warning Threshold",
+   "title": "Rolling Pinball Loss vs Reference & Alert Thresholds",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -319,6 +319,21 @@
         }
        }
       ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Critical Threshold"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e02f44"
+        }
+       }
+      ]
      }
     ]
    },
@@ -346,6 +361,11 @@
      "refId": "C",
      "expr": "bloodcast_score_warning_threshold",
      "legendFormat": "Warning Threshold"
+    },
+    {
+     "refId": "D",
+     "expr": "bloodcast_score_critical_threshold",
+     "legendFormat": "Critical Threshold"
     }
    ]
   },

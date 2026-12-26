@@ -278,6 +278,7 @@ def test_grafana_prometheus_and_english_ops_ui_consistency():
     assert "bloodcast_served_rolling_coverage" in joined
     assert "bloodcast_rolling_coverage" in joined
     assert "bloodcast_score_warning_threshold" in joined
+    assert "bloodcast_score_critical_threshold" in joined
 
     rules = {r["alert"]: r for r in alerts["groups"][0]["rules"]}
     assert "bloodcast_replay_completed == 0" in rules["NightlyRunMissing"]["expr"]
