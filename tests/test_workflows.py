@@ -531,7 +531,7 @@ def test_a_pull_request_builds_the_images_once():
     assert started == ["ci.yml"]
 
 
-def _run_tests(tmp_path, python, part=1, files="abcdefgh", first=("b", "h", "e")):
+def _run_tests(tmp_path, python, part=1, files="abcdefgh", first=("b", "h", "e"), **env):
     """Runs the real test step of one part with a stand-in for pytest. Returns the process and the files in the order they were started."""
     (tmp_path / "tests").mkdir(exist_ok=True)
     for f in files:
@@ -542,7 +542,7 @@ def _run_tests(tmp_path, python, part=1, files="abcdefgh", first=("b", "h", "e")
     run = next(s["run"] for s in _load("ci.yml")[0]["jobs"]["test"]["steps"] if "pytest" in s.get("run", ""))
     lists = {f"FIRST_{n}": " ".join(f"tests/test_{f}.py" for f in names) for n, names in enumerate(first, 1)}
     r = subprocess.run(["bash", "-e", "-c", run], cwd=tmp_path, capture_output=True, text=True,
-                       env={**os.environ, "PATH": f"{home / 'bin'}:{os.environ['PATH']}", "RUNNER_TEMP": str(home), "PART": str(part), **lists, "AT_ONCE": "1"})
+                       env={**os.environ, "PATH": f"{home / 'bin'}:{os.environ['PATH']}", "RUNNER_TEMP": str(home), "PART": str(part), **lists, "AT_ONCE": "1", **env})
     return r, [Path(f).stem.removeprefix("test_") for f in (home / "started").read_text().split()] if (home / "started").exists() else []
 
 
@@ -557,6 +557,14 @@ def test_the_parts_run_every_test_file_once_and_the_slow_ones_first(tmp_path):
         assert started[0] == "bhe"[part - 1] and len(started) in (2, 3)
         ran += started
     assert sorted(ran) == list("abcdefgh")
+
+
+def test_the_parts_agree_on_machines_that_sort_names_differently(tmp_path):
+    """Each part counts the files by itself. In the order of another language two files ran on no machine, and nothing said so."""
+    files = ["b", "h", "e", *(name for n in ("review", "operations", "study") for name in (n, f"{n}_loop", f"{n}_page"))]
+    ran = [f for part, language in ((1, "en_US.UTF-8"), (2, "en_US.UTF-8"), (3, "C.UTF-8"))
+           for f in _run_tests(tmp_path, "echo 3 passed", part, files, LC_ALL=language)[1]]
+    assert sorted(ran) == sorted(files)
 
 
 def test_the_part_with_the_tools_has_every_file_that_needs_them():

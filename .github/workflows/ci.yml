@@ -185,7 +185,8 @@ jobs:
           }
           export -f one
           { printf '%s\n' "${mine[@]}"
-            printf '%s\n' tests/test_*.py | grep -vxFf <(printf '%s\n' "${listed[@]}") | awk -v part="$PART" 'NR % 3 == part - 1'; } > "$LOGS/files"
+            # Sorted the same way on every machine: each part counts for itself, and must not miss or repeat a file.
+            printf '%s\n' tests/test_*.py | LC_ALL=C sort | grep -vxFf <(printf '%s\n' "${listed[@]}") | awk -v part="$PART" 'NR % 3 == part - 1'; } > "$LOGS/files"
           xargs -P "$AT_ONCE" -I{} bash -c 'one "$1"' _ {} < "$LOGS/files"
           echo "Longest:"; sort -k2,2nr "$LOGS/results" | sed -n 1,8p
           grep -hE '^[0-9.]+s (call|setup) ' "$LOGS"/*.log | sort -rn | sed -n 1,15p
