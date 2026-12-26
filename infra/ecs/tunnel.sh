@@ -36,8 +36,9 @@ case "$action" in
       {hostname: $h, service: $s, originRequest: {access: {required: true, teamName: $t, audTag: [$a]}}}, {service: "http_status:404"}]}}' |
       cloudflare PUT "$account/cfd_tunnel/$id/configurations" >/dev/null
     token=$(cloudflare GET "$account/cfd_tunnel/$id/token" | jq -r .result)
-    TOKEN=$token jq -n '{Name: "/bloodcast/tunnel-token", Type: "SecureString", Value: env.TOKEN, Overwrite: true}' |
-      aws ssm put-parameter --cli-input-json file:///dev/stdin --query Version --output text >/dev/null
+    [[ "$token" =~ ^[A-Za-z0-9+/=_-]{20,}$ ]] || { echo "Cloudflare không trả về khóa của Tunnel" >&2; exit 1; }
+    # Khóa đi qua một ống riêng, không nằm trên dòng lệnh. (--cli-input-json không đọc được từ ống.)
+    aws ssm put-parameter --name /bloodcast/tunnel-token --type SecureString --overwrite --value file://<(printf %s "$token") --query Version --output text >/dev/null
     echo "Xong: Tunnel $name đã sẵn sàng, khóa đã nằm trong SSM." ;;
   point)
     [ "$(jq -r .status <<<"$tunnel")" = healthy ] || { echo "Tunnel $name chưa nối, nên chưa trỏ tên miền" >&2; exit 1; }

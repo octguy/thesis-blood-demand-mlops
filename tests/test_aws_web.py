@@ -16,7 +16,9 @@ TUNNEL = {"id": "t1", "name": "bloodcast-aws", "status": "healthy"}
 
 # Every call and what it sent are written to a log. Nothing here reaches the network.
 AWS = r"""#!/usr/bin/env bash
-jq -c --arg c "$*" '{aws: $c, body: .}' >> "$LOG"
+line="$*" value=""
+while [ $# -gt 0 ]; do case "$1" in --value) value=$(cat "${2#file://}") ;; --cli-input-json) echo "Invalid JSON received" >&2; exit 252 ;; esac; shift; done
+jq -nc --arg c "$line" --arg v "$value" '{aws: $c, value: $v}' >> "$LOG"
 """
 CURL = r"""#!/usr/bin/env bash
 method="" sent=null url="${*: -1}" all="$*"
@@ -24,7 +26,7 @@ while [ $# -gt 0 ]; do case "$1" in -X) method=$2 ;; -K) grep -q 'Bearer made-up
 jq -nc --arg m "$method" --arg u "${url#https://api.cloudflare.com/client/v4}" --arg a "$all" --argjson b "$sent" '{method: $m, url: $u, line: $a, body: $b}' >> "$LOG"
 case "$method $url" in
   "GET "*"/cfd_tunnel?"*) r=$TUNNELS ;;
-  "GET "*/token) r='"the-tunnel-key"' ;;
+  "GET "*/token) r='"the-made-up-tunnel-key"' ;;
   "GET "*"/access/apps?"*) r=$APPS ;;
   "GET "*/access/organizations) r='{"auth_domain": "team.cloudflareaccess.com"}' ;;
   "GET "*"/zones?"*) r='[{"id": "z0", "name": "ample.com"}, {"id": "z1", "name": "example.com"}]' ;;
@@ -60,8 +62,8 @@ def test_setup_makes_one_tunnel_that_wants_a_login_and_stores_its_key(tmp_path, 
     first, last = route["body"]["config"]["ingress"]
     assert first["hostname"] == HOST and first["originRequest"]["access"] == {"required": True, "teamName": "team", "audTag": ["our-app"]}
     assert last == {"service": "http_status:404"}
-    assert key["body"] == {"Name": "/bloodcast/tunnel-token", "Type": "SecureString", "Value": "the-tunnel-key", "Overwrite": True}
-    assert "the-tunnel-key" not in key["aws"] + done.stdout + done.stderr
+    assert key["value"] == "the-made-up-tunnel-key" and key["aws"].startswith("ssm put-parameter --name /bloodcast/tunnel-token --type SecureString --overwrite ")
+    assert "the-made-up-tunnel-key" not in key["aws"] + done.stdout + done.stderr
 
 
 def test_the_tunnel_leads_to_the_navigation_bar():
