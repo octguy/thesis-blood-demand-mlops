@@ -226,5 +226,10 @@ runs.addEventListener("change", () => { location.href = new URL(location.pathnam
 addEventListener("pageshow", (event) => {  // back from another run: the list says again which one this is
   if (event.persisted) runs.value = [...runs.options].find((option) => new URL(option.value).origin === location.origin)?.value;
 });
-config.then(({ workbench }) => { bar.querySelector('a[href="/thu-nghiem"]').hidden = !workbench; });
+config.then(({ workbench }) => {
+  const link = bar.querySelector('a[href="/thu-nghiem"]');
+  link.hidden = !workbench;
+  // A direct visit marked this tab while it was still hidden and could not scroll.
+  if (workbench && link.hasAttribute("aria-current")) mark(link, true);
+});
 show();
