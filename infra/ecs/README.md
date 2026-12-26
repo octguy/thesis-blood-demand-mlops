@@ -2,7 +2,7 @@
 
 **Trạng thái (26/12/2026): đang chạy trên AWS.** Lịch sử đến 30/11/2019 đã nạp; một đêm chạy tay trên Fargate và bản sao lưu của nó đã được kiểm tra. Trang công khai (`web_domain`) và lịch mỗi đêm (`nightly_enabled`) được bật riêng.
 
-Lần đầu triển khai: làm theo [TRIEN-KHAI.md](TRIEN-KHAI.md). Quyền của từng thành phần: [IAM.md](IAM.md). Chỉ dùng dữ liệu công khai Zenodo; chương trình từ chối dữ liệu bệnh viện.
+Lần đầu triển khai: làm theo [TRIEN-KHAI.md](TRIEN-KHAI.md). Quyền của từng thành phần: [IAM.md](IAM.md). Tự triển khai bản mới: [CD.md](CD.md). Chỉ dùng dữ liệu công khai Zenodo; chương trình từ chối dữ liệu bệnh viện.
 
 | Thuật ngữ | Nghĩa |
 |---|---|
@@ -191,8 +191,11 @@ docker run --rm -i <IMAGE> python -m bloodcast.ops.store verify < <TỆP>.tar
 
 ## Cập nhật bản mới
 
-1. Chép image mới sang ECR, đổi `app_digest`, `plan`, `apply`. Các trang gián đoạn vài phút; bản mới lỗi thì ECS tự quay về bản trước.
-2. Nếu bản mới cố ý đổi cấu hình hoặc dữ liệu, điền `release_note`. Không điền thì đêm đầu tiên dừng lại và báo lỗi.
+GitHub Actions tự làm sau mỗi lần merge vào `main`: xem [CD.md](CD.md). Các trang gián đoạn vài phút; bản mới lỗi thì ECS tự quay về bản trước. Khi CD đang tắt, chạy cùng script đó từ máy cá nhân (cần Docker, đã đăng nhập GHCR và AWS):
+
+```bash
+git fetch origin && python3 deploy.py --repo octguy/thesis-blood-demand-mlops --commit <SHA>
+```
 
 ## Dọn dẹp
 

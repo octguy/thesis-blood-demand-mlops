@@ -20,7 +20,7 @@ flowchart LR
     MAIN["Push to main"] --> CI
     CI -->|"push to main, all checks passed"| IMG
     IMG -->|"publish: true"| REG["GHCR<br/>:commit, :main, release.env"]
-    REG -.->|"not built yet"| AWS["AWS deployment"]
+    REG -->|"release on main, when switched on"| AWS["deploy-aws.yml<br/>AWS, through a one-hour role"]
 ```
 
 | Workflow | Runs on | Token | Publishes |
@@ -28,6 +28,7 @@ flowchart LR
 | `ci.yml` | pull request, push to `main`, by hand | read; `packages: write` only for the release job inside `publish-app` | only after a push to `main`, once privacy, secrets, lint and tests pass |
 | `docker-check.yml` | Mondays 08:00 (Vietnam), by hand | read | never |
 | `docker.yml` | only when called by the two above | builds: read; release job: what the caller grants | only with `publish: true` after a push to `main` |
+| `deploy-aws.yml` | started by `ci.yml` after a release, by hand | read; `id-token: write` to sign in to AWS | never; it moves AWS to a released image |
 
 ## Runners
 
@@ -141,7 +142,7 @@ Runs of a public repository use no paid minutes. What remains is time:
 
 ## AWS
 
-Nothing deploys to AWS yet. The configuration (Amazon ECS with one EC2 machine, Fargate nights and RDS PostgreSQL) is in [infra/ecs](../infra/ecs/README.md); the decisions are in [ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md) (both Vietnamese). The first deployment is made by hand: it copies the digest that `ci.yml` released to ECR and compares it. A deployment workflow follows only after that deployment works.
+The system runs on Amazon ECS with one EC2 machine, Fargate nights and RDS PostgreSQL: [infra/ecs](../infra/ecs/README.md); the decisions are in [ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md) (both Vietnamese). The first deployment was made by hand. After that, `deploy-aws.yml` moves AWS to every release on `main` whose image has new content, while the repository variable `AWS_DEPLOY_ENABLED` is `true`: [CD.md](../infra/ecs/CD.md). It runs apart from `ci.yml`, because a newer commit cancels `ci.yml` but must not cut off a deployment. It never changes the infrastructure; that stays with `terraform apply` by hand.
 
 AWS runs the stock Grafana image, not the one of this repository. The job `test` starts a throwaway PostgreSQL, asks every dashboard query on the stock Grafana with it, and prints how much memory Grafana and Prometheus use.
 

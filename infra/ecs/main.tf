@@ -35,7 +35,17 @@ data "aws_ecr_repository" "images" {
 
 data "aws_ecr_image" "app" {
   repository_name = data.aws_ecr_repository.images.name
-  image_digest    = var.app_digest
+  image_digest    = aws_ssm_parameter.app_digest.insecure_value
+}
+
+# Bản đang chạy. `app_digest` chỉ là giá trị đầu tiên; sau đó deploy.py ghi vào đây, nên `apply` không kéo ứng dụng về bản cũ.
+resource "aws_ssm_parameter" "app_digest" {
+  name           = "/${trim(var.secrets_prefix, "/")}/app-digest"
+  type           = "String"
+  insecure_value = var.app_digest # không phải bí mật
+  lifecycle {
+    ignore_changes = [insecure_value]
+  }
 }
 
 # --- Mạng: VPC riêng. Subnet công khai chỉ để đi RA (rẻ hơn NAT gateway); database ở subnet không có đường ra internet.
@@ -252,12 +262,21 @@ module "iam" {
   log_group      = local.log_group
   secrets_prefix = var.secrets_prefix
   viewer_ports   = [module.task.ports.dashboard, module.task.ports.grafana]
+  github_subject = var.github_subject
+}
+
+# Cho GitHub Actions vào role `deploy` mà không lưu khóa nào: GitHub ký một token cho từng lượt chạy, AWS kiểm tra chữ ký.
+resource "aws_iam_openid_connect_provider" "github" {
+  count          = var.github_subject == "" ? 0 : 1
+  url            = "https://token.actions.githubusercontent.com"
+  client_id_list = ["sts.amazonaws.com"]
 }
 
 resource "aws_iam_role" "all" {
   for_each           = module.iam.trust
   name               = "${var.name}-${each.key}"
   assume_role_policy = each.value
+  depends_on         = [aws_iam_openid_connect_provider.github]
 }
 
 resource "aws_iam_role_policy" "all" {
@@ -363,6 +382,7 @@ resource "aws_ecs_task_definition" "service" {
   execution_role_arn       = aws_iam_role.all["execution"].arn
   task_role_arn            = aws_iam_role.all["service"].arn
   container_definitions    = jsonencode(module.task.containers.service)
+  track_latest             = true # deploy.py cũng đăng ký bản mới
 
   dynamic "volume" {
     for_each = module.task.volumes
@@ -387,6 +407,7 @@ resource "aws_ecs_task_definition" "nightly" {
   execution_role_arn       = aws_iam_role.all["execution"].arn
   task_role_arn            = aws_iam_role.all["nightly"].arn
   container_definitions    = jsonencode(module.task.containers.nightly)
+  track_latest             = true
 
   runtime_platform {
     operating_system_family = "LINUX"
@@ -430,7 +451,7 @@ resource "aws_scheduler_schedule" "nightly" {
     role_arn = aws_iam_role.all["scheduler"].arn
 
     ecs_parameters {
-      task_definition_arn = aws_ecs_task_definition.nightly.arn
+      task_definition_arn = aws_ecs_task_definition.nightly.arn_without_revision # luôn chạy bản mới nhất
       launch_type         = "FARGATE"
       network_configuration {
         subnets          = [aws_subnet.public.id]

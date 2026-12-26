@@ -1,0 +1,64 @@
+# Moves AWS to the image that ci.yml released for one commit. ci.yml starts it after every release on main; by hand it also goes
+# back to an older commit. What it changes, how to switch it off and what to do when it fails: infra/ecs/CD.md
+# No AWS key is stored: GitHub signs a token for each run, and AWS accepts only runs of this repository on main.
+name: deploy-aws
+run-name: deploy ${{ inputs.commit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full SHA of a commit on main
+        type: string
+        required: true
+      only_if_changed:
+        description: Do nothing when the image has the same content as the running one
+        type: boolean
+        default: false
+      note:
+        description: Reason, only when the configuration or the data changed on purpose
+        type: string
+        default: ""
+
+permissions: {}
+
+# One at a time and never cut off halfway, unlike ci.yml. A newer one waits; of several waiting ones only the newest runs.
+concurrency:
+  group: deploy-aws
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 58 # shorter than the credentials
+    permissions:
+      actions: read # release.env of the CI run
+      contents: read
+      id-token: write # the signed token for AWS
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # compares the commit with the running one
+          persist-credentials: false
+      - name: Log in to GHCR (read only)
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: AWS credentials for one hour
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE }} # not a secret, but it holds the account number and the log is public
+          role-duration-seconds: 3600
+          aws-region: ap-southeast-1
+          mask-aws-account-id: true
+      - name: Deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit }}
+          NOTE: ${{ inputs.note }}
+          ONLY: ${{ inputs.only_if_changed && '--only-if-changed' || '' }}
+        run: python3 infra/ecs/deploy.py --repo "$GITHUB_REPOSITORY" --commit "$COMMIT" --note="$NOTE" $ONLY
