@@ -144,7 +144,7 @@ def monthly_history(rows: pd.DataFrame, target: pd.Timestamp) -> pd.DataFrame:
     if "actual" not in history:
         history["actual"] = np.nan
     history["error"] = (history["actual"] - history["forecast"]).abs()
-    history["where"] = np.where(history[["actual", "lower", "upper"]].notna().all(axis=1),
+    history["where"] = np.where(history[["actual", "forecast", "lower", "upper"]].notna().all(axis=1),
                                 where(history["actual"], history["lower"], history["upper"]), "")
     return history
 

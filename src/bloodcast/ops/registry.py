@@ -71,17 +71,21 @@ def _split_usage(model) -> dict:
 
 
 def learned(model) -> dict | None:
-    """What a linear model learned, in the units of its inputs: forecast = intercept + sum of coefficient times input, then the
+    """What a linear model learned, in the units of its inputs: forecast = [anchor +] intercept + sum of coefficient times input, then the
     added quantiles of its past errors. None for a model that has no such numbers."""
+    anchor = getattr(model, "anchor", None)
     inner = getattr(model, "inner", model)
     pipe, coefficients = getattr(inner, "pipe_", None), getattr(inner, "coef_", None)
     if pipe is None or coefficients is None or not len(coefficients) or not hasattr(inner, "offsets_"):
         return None
     scaler, fitted = pipe.named_steps["scaler"], pipe[-1]
     plain = np.asarray(fitted.coef_, dtype=float) / scaler.scale_
-    return {"alpha": float(inner.alpha_), "intercept": float(fitted.intercept_ - (plain * scaler.mean_).sum()),
-            "coefficients": {str(c): float(v) for c, v in zip(inner.columns, plain, strict=True)},
-            "added": {f"{100 * q:g} %": float(v) for q, v in zip(inner.quantiles, inner.offsets_, strict=True)}}
+    out = {"alpha": float(inner.alpha_), "intercept": float(fitted.intercept_ - (plain * scaler.mean_).sum()),
+           "coefficients": {str(c): float(v) for c, v in zip(inner.columns, plain, strict=True)},
+           "added": {f"{100 * q:g} %": float(v) for q, v in zip(inner.quantiles, inner.offsets_, strict=True)}}
+    if anchor:
+        out["anchor"] = str(anchor)
+    return out
 
 
 def flat(known: dict) -> dict[str, float]:
@@ -90,12 +94,13 @@ def flat(known: dict) -> dict[str, float]:
 
 
 def in_words(known: dict | None, before: dict | None = None) -> str:
-    """`alpha 10 · roll_sum_7 0.132 (was 0.129) · ...`, four digits: the full numbers are in learned.json."""
+    """`[anchor level_90 · ]alpha 10 · roll_sum_7 0.132 (was 0.129) · ...`, four digits: the full numbers are in learned.json."""
     if not known:
         return ""
     parts = {"alpha": known["alpha"], "intercept": known["intercept"], **known["coefficients"], **{f"{k} end": v for k, v in known["added"].items()}}
     old = {} if not before else {"alpha": before["alpha"], "intercept": before["intercept"], **before["coefficients"], **{f"{k} end": v for k, v in before["added"].items()}}
-    return " · ".join(f"{k} {v:.4g}" + (f" (was {old[k]:.4g})" if k in old and f"{old[k]:.4g}" != f"{v:.4g}" else "") for k, v in parts.items())
+    prefix = f"anchor {known['anchor']} · " if known.get("anchor") else ""
+    return prefix + " · ".join(f"{k} {v:.4g}" + (f" (was {old[k]:.4g})" if k in old and f"{old[k]:.4g}" != f"{v:.4g}" else "") for k, v in parts.items())
 
 
 class FeatureModel(mlflow.pyfunc.PythonModel):

@@ -62,7 +62,7 @@ def _performance(rows: list[dict], unit: str, simple: list[dict] | None) -> list
         (f"average error ({unit})", c["error"].mean(), a["error"].mean(), "lower", 2), ("pinball loss", c["score"].mean(), a["score"].mean(), "lower", 3),
         ("nights inside the range", c["inside"].sum(), a["inside"].sum(), "higher", 0), ("nights above the range", c["above"].sum(), a["above"].sum(), "lower", 0),
         ("nights below the range", c["below"].sum(), a["below"].sum(), "lower", 0), (f"average width ({unit})", c["width"].mean(), a["width"].mean(), "narrower", 1),
-        ("nights it was closer", (c["error"] < a["error"]).sum(), (a["error"] < c["error"]).sum(), "higher", 0)]
+        ("nights it was closer", (c["error"] < a["error"] - 1e-9).sum(), (a["error"] < c["error"] - 1e-9).sum(), "higher", 0)]
     out = []
     for (what, mine, theirs, good, digits), plain in zip(lines, third, strict=True):
         gap = float(mine) - float(theirs)

@@ -285,9 +285,9 @@ Lớp phủ [thanh điều hướng](../docker-compose.navbar.yml) thêm `navbar
 - **Grafana (`docker/grafana/`):**
   - Trên Compose, cấu hình nguồn dữ liệu và tối đa 3 dashboard bằng tệp:
     - `Operations · Prod` (`operations.json`, nguồn SQLite `bloodcast-prod` — màn hình mặc định): trạng thái pipeline, đêm gần nhất, có mô hình đang chạy thử hay không, `Forecast quality alerts`, `Flow runs`, phần `Shadow model` (gập lại), sai số, pinball, tỷ lệ trong khoảng, số ngày ngoài khoảng, PSI và bảng `Decisions` (mỗi quyết định một dòng, cùng bản ghi với thí nghiệm `decisions` của MLflow). Mỗi điểm của đường trung bình tính trên số đêm ghi trong tiêu đề, kết thúc ở ngày đó. `BLOODCAST_DASHBOARD_REFRESH=off` khi kỳ chạy đã xong.
-    - `Operations · Dev` (`operations-dev.json`, 14 panels, nguồn SQLite `bloodcast-dev` — chỉ render khi `BLOODCAST_DEV_DASHBOARD=1`).
+    - `Operations · Dev` (`operations-dev.json`, nguồn SQLite `bloodcast-dev` — chỉ render khi `BLOODCAST_DEV_DASHBOARD=1`): tương tự `Operations · Prod` nhưng bỏ trạng thái lịch chạy và bảng `Flow runs`.
     - `Service` (`bloodcast.json`, 5 panels, nguồn Prometheus): chỉ những gì là thời gian thật: API có trả lời không, có đọc được kho không, tỷ lệ yêu cầu lỗi, số yêu cầu và độ trễ theo trang. Chất lượng dự báo nằm ở `Operations`, theo ngày dự báo.
-  - Trên ECS, `docker/grafana/aws/render.sh` tạo hai dashboard từ image ứng dụng. `Service` đọc Prometheus. `Operations · Prod` dùng `operations-postgres.json` và tài khoản chỉ đọc trên RDS. Bảng `Flow runs` nằm ngay dưới `Open alerts`. Xem log trong CloudWatch vì AWS không chạy Prefect.
+  - Trên ECS, `docker/grafana/aws/render.sh` tạo hai dashboard từ image ứng dụng. `Service` đọc Prometheus. `Operations · Prod` dùng `operations-postgres.json` và tài khoản chỉ đọc trên RDS. Bảng `Flow runs` nằm ngay dưới `Forecast quality alerts`. Xem log trong CloudWatch vì AWS không chạy Prefect.
   - Sửa bố cục dashboard Operations phải sửa `docker/grafana/generate_operations.py` rồi sinh lại JSON (không sửa tay trên Grafana UI vì sẽ mất khi rebuild).
 
 ### 4.7. Lịch chạy Prefect (`src/bloodcast/flows.py`)

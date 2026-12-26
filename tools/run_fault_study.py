@@ -85,6 +85,7 @@ import json
 import multiprocessing
 import os
 import pickle
+import re
 import shutil
 import signal
 import sqlite3
@@ -443,7 +444,7 @@ ATTEMPT_LOG, LOST_FITS = "night_runs", "abandoned_versions"
 # the value, but where one has a value the other has one too. A link to MLflow must also lead to a run there.
 LINKS, NO_RUN = {"mlflow_run_id", "run_id"}, "a run that MLflow does not have"
 OWN = LINKS | {"recorded_at", "issued_at", "trace_id", "flow_run_id", "experiment_id", "at", "step_seconds", "fit_seconds", "gate_fit_seconds", "warm_up_seconds", "config_sha256", "pipeline_config_sha256", "path", "entered_at"}
-VERSIONS = {"model_version", "version", "champion", "challenger", "replaced", "kept", "replaces", "active_version", "initial_version"}
+VERSIONS = {"model_version", "version", "champion", "challenger", "against", "replaced", "kept", "replaces", "active_version", "initial_version"}
 
 
 def store_content(config: Path, same_run: bool) -> dict[str, list[str]]:
@@ -471,6 +472,17 @@ def store_content(config: Path, same_run: bool) -> dict[str, list[str]]:
     def own(key, value):
         return value if value in (None, "") else NO_RUN if key in LINKS and value not in in_mlflow else "filled"
 
+    version_token = re.compile(r"\bv(\d+)\b")
+
+    def remap_versions(value):
+        if isinstance(value, str):
+            return version_token.sub(lambda m: f"v[{models[m.group(1)]}]" if m.group(1) in models else m.group(0), value)
+        if isinstance(value, list):
+            return [remap_versions(v) for v in value]
+        if isinstance(value, dict):
+            return {k: remap_versions(v) for k, v in value.items()}
+        return value
+
     def plain(value, key=None):
         if isinstance(value, str) and value[:1] in ("{", "["):
             value = json.loads(value)
@@ -486,13 +498,13 @@ def store_content(config: Path, same_run: bool) -> dict[str, list[str]]:
             items = [plain(v, key) for v in value]
             if key == "configurations":
                 # Moving a copied store to another folder changes only paths inside ops.yaml (and thus its sha256),
-                # which appends a second entry with identical settings; keep the first entry for each distinct setting.
-                seen, kept = set(), []
+                # which appends a consecutive entry with identical settings; collapse adjacent identical settings only.
+                kept, last_sig = [], None
                 for item in items:
                     sig = json.dumps({k: v for k, v in item.items() if k != "since"}, sort_keys=True, ensure_ascii=False)
-                    if sig not in seen:
-                        seen.add(sig)
+                    if sig != last_sig:
                         kept.append(item)
+                        last_sig = sig
                 return kept
             return items
         if isinstance(value, bytes):
@@ -502,7 +514,16 @@ def store_content(config: Path, same_run: bool) -> dict[str, list[str]]:
     for r in tables.get("entries", ()):  # as it was saved, it also says whether a night was open just then
         del r["used_from"]
     tables[ATTEMPT_LOG] = [{"forecast_date": r["forecast_date"], "status": r["status"]} for r in tables[ATTEMPT_LOG]]
-    tables["state"] = [{"key": r["key"], "value": plain({r["key"]: json.loads(r["value"])})} for r in tables["state"] if r["key"] != LOST_FITS]
+    tables["state"] = [
+        {
+            "key": r["key"],
+            "value": remap_versions(plain({r["key"]: json.loads(r["value"])}))
+            if r["key"] in ("decision_records", "shadow_trials", "shadow_flag")
+            else plain({r["key"]: json.loads(r["value"])}),
+        }
+        for r in tables["state"]
+        if r["key"] != LOST_FITS
+    ]
     return {name: sorted(json.dumps(plain(r), sort_keys=True, ensure_ascii=False) for r in found) for name, found in tables.items()}
 
 

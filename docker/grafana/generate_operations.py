@@ -92,12 +92,16 @@ SELECT (SELECT 'v' || f.model_version || COALESCE(' since ' || (
 # Written after every night by ops/decisions.py from the stored rows (ops/lineage.py, ops/shadow.py).
 CHALLENGER = f"SELECT COALESCE(json_extract({state('shadow_flag')}, '$.text'), 'not recorded') AS value"
 # Next review, as ops/daily.py allows it: never a date while paused or while a shadow runs.
+SCHEDULE_DAYS = f"COALESCE({policy('schedule_days')}, {policy('cadence_days')})"
+MIN_GAP = f"COALESCE({policy('min_days_between')}, {policy('recheck_days')})"
+TRIGGER_RULES = f"COALESCE({policy('trigger_rules')}, CASE WHEN {policy('kind')} = 'pool' THEN '[\"upper_misses\"]' ELSE '[]' END)"
+RETRY_OPEN = f"(COALESCE({policy('retry_while_open')}, 0) != 0 OR COALESCE({policy('kind')} = 'pool', 0) != 0)"
 NEXT_REVIEW = f"""
 WITH p AS (
   SELECT json_extract({state('last_train')}, '$') AS trained, json_extract({state('last_run_day')}, '$') AS day,
-         {policy('schedule_days')} AS schedule_days, {policy('min_days_between')} AS gap,
-         json_array_length({policy('trigger_rules')}) AS triggers, {policy('retry_while_open')} AS retry,
-         (SELECT COUNT(*) FROM json_each({state('incidents')}) i, json_each({policy('trigger_rules')}) t
+         {SCHEDULE_DAYS} AS schedule_days, {MIN_GAP} AS gap,
+         json_array_length({TRIGGER_RULES}) AS triggers, {RETRY_OPEN} AS retry,
+         (SELECT COUNT(*) FROM json_each({state('incidents')}) i, json_each({TRIGGER_RULES}) t
            WHERE json_extract(i.value, '$.rule') = t.value) AS open_triggers
 ), d AS (
   SELECT *, CASE WHEN schedule_days IS NOT NULL THEN MAX(date(day, '+1 day'), date(trained, '+' || schedule_days || ' days')) END AS scheduled,
@@ -131,13 +135,13 @@ SELECT json_extract(i.value, '$.rule') AS rule,
     ELSE printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) END AS "value / limit",
   CASE
     WHEN NOT h.newest THEN '—'
-    WHEN NOT EXISTS (SELECT 1 FROM json_each({policy('trigger_rules')}) t WHERE t.value = json_extract(i.value, '$.rule')) THEN 'Monitor only'
+    WHEN NOT EXISTS (SELECT 1 FROM json_each({TRIGGER_RULES}) t WHERE t.value = json_extract(i.value, '$.rule')) THEN 'Monitor only'
     WHEN {state('automation_paused')} IS NOT NULL AND {state('automation_paused')} != 'null' THEN 'Blocked: paused'
     WHEN json_extract({state('challenger')}, '$') IS NOT NULL THEN 'Blocked: shadow'
-    WHEN {policy('retry_while_open')} AND json_extract({state('last_train')}, '$') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract({state('last_run_day')}, '$'), '+1 day'),
-         date(json_extract({state('last_train')}, '$'), '+' || COALESCE({policy('min_days_between')}, 0) || ' days'))
-    WHEN {policy('schedule_days')} IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract({state('last_run_day')}, '$'), '+1 day'),
-         date(json_extract({state('last_train')}, '$'), '+' || {policy('schedule_days')} || ' days'))
+    WHEN {RETRY_OPEN} AND json_extract({state('last_train')}, '$') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract({state('last_run_day')}, '$'), '+1 day'),
+         date(json_extract({state('last_train')}, '$'), '+' || COALESCE({MIN_GAP}, 0) || ' days'))
+    WHEN {SCHEDULE_DAYS} IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract({state('last_run_day')}, '$'), '+1 day'),
+         date(json_extract({state('last_train')}, '$'), '+' || {SCHEDULE_DAYS} || ' days'))
     ELSE 'Monitor only' END AS action,
   CASE json_extract(i.value, '$.level') WHEN 'CRITICAL' THEN 'critical' ELSE 'warning' END AS severity,
   json_extract(i.value, '$.first_seen') AS since,
@@ -210,6 +214,7 @@ FROM n WHERE status != 'started' AND {within('forecast_date')} ORDER BY forecast
 # another version. `run`: what started the attempt and the end of its id there, because the beginning is a time and equal for
 # neighbours. Each *_link is empty where the deployment has no such address. (No SQL comments in a query: it is one line.)
 TRAINING_RUN = f"json_extract({state('runs')}, '$.\"' || f.model_version || '\".run_id')"
+TRAINING_EXP = f"json_extract({state('runs')}, '$.\"' || f.model_version || '\".experiment_id')"
 FLOW_RUNS = f"""
 SELECT n.forecast_date AS day, n.status_now || COALESCE(' · ' || n.error_class || COALESCE(': ' || n.error_message, ''), '') AS status, COALESCE('v' || f.model_version, '') AS model,
   CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(COALESCE(v.dvc_md5, d.data_seen_sha256), 1, 8) || COALESCE(' · to ' || CASE WHEN v.last_data_date IS NOT NULL
@@ -222,7 +227,7 @@ SELECT n.forecast_date AS day, n.status_now || COALESCE(' · ' || n.error_class 
     || CASE WHEN {LIVE} THEN ' · ' || strftime('%Y-%m-%d %H:%M:%S', n.started_at) || COALESCE(' – ' || strftime('%H:%M:%S', n.finished_at), ', end not recorded') || ' UTC' ELSE '' END AS run,
   CASE WHEN n.log != '' THEN 'open' ELSE '' END AS log,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract({state('registered_model')}, '$') || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link,
-  CASE WHEN '__MLFLOW_URL__' = '' OR {TRAINING_RUN} IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || json_extract({state('runs')}, '$."' || f.model_version || '".experiment_id') || '/runs/' || {TRAINING_RUN} || '/artifacts/config.yaml' END AS configuration_link,
+  CASE WHEN '__MLFLOW_URL__' = '' OR f.config_sha256 IS NULL OR {TRAINING_RUN} IS NULL OR {TRAINING_EXP} IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || {TRAINING_EXP} || '/runs/' || {TRAINING_RUN} || '/artifacts/config.yaml' END AS configuration_link,
   n.log AS log_link
 FROM (SELECT *, rowid AS id,
     CASE WHEN COALESCE(log_url, '') != '' THEN log_url WHEN '__PREFECT_URL__' = '' OR NOT {PROD} OR COALESCE(flow_run_id, '') = '' OR COALESCE(runner, 'Prefect') != 'Prefect' THEN ''

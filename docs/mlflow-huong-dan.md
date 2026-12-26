@@ -138,7 +138,7 @@ Trace của một dự báo có thêm:
 
 **Tên lượt chạy** luôn theo một thứ tự: ngày mô phỏng · loại · phiên bản · kết quả hoặc lý do. Ví dụ `2019-12-20 · train · v7 · alert: upper_misses`, `2019-12-20 · gate · v7 · pass`, `2019-12-20 → 2019-12-30 · monitoring · v7 · shadow`, `2019-12-05 · decision · v6 · discarded on 2019-12-19`.
 
-**Một quyết định là một lượt** trong thí nghiệm `...-decisions`, mở khi bắt đầu kiểm tra ứng viên và cập nhật đến khi ứng viên được dùng hoặc bị loại. Bảng **Decisions** của Grafana dùng đúng các bản ghi này. Lọc `tags.decision_id = '...'` để thấy lượt kiểm tra, huấn luyện và chạy thử của cùng quyết định.
+**Một quyết định là một lượt** trong thí nghiệm `decisions` (hoặc `...-decisions` nếu cấu hình đặt tên thí nghiệm riêng), mở khi bắt đầu kiểm tra ứng viên và cập nhật đến khi ứng viên được dùng hoặc bị loại. Bảng **Decisions** của Grafana dùng đúng các bản ghi này. Lọc `tags.decision_id = '...'` để thấy lượt kiểm tra, huấn luyện và chạy thử của cùng quyết định.
 
 **Đọc một con số.** Lượt kiểm tra, quyết định và điểm từng đêm luôn có thêm điểm của **trung bình 7 ngày** trên đúng những đêm đó: không hơn được mốc này thì con số không chứng minh gì. Mỗi chênh lệch có khoảng tin cậy 95 % (khối 14 đêm liền nhau) và một câu: `clearly better`, `not certain` hoặc `clearly worse`. Dưới 28 đêm thì không tính khoảng và ghi rõ là quá ít đêm. Quy tắc quyết định **không** dùng khoảng này.
 

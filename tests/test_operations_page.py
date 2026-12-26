@@ -173,3 +173,58 @@ def test_grafana_is_optional_and_never_starts_with_a_default_password(tmp_path):
     r = subprocess.run(["sh", str(ROOT / "docker/grafana/entrypoint.sh")], capture_output=True, text=True, env={
         "PATH": os.environ["PATH"], "GF_SECURITY_ADMIN_PASSWORD": "", "BLOODCAST_DASHBOARD_SRC": str(ROOT / "docker/grafana/dashboards"), "BLOODCAST_DASHBOARD_OUT": str(tmp_path)})
     assert r.returncode == 1 and "GRAFANA_ADMIN_PASSWORD" in r.stderr
+
+
+@pytest.mark.parametrize(("kind", "extra", "next_review", "alert_action"), [
+    ("scheduled", {"cadence_days": 90}, "2019-05-11", "Monitor only"),
+    ("pool", {"cadence_days": 90, "recheck_days": 14, "upper_misses": 6}, "2019-04-11 · retry", "Retrain 2019-04-11"),
+])
+def test_policy_b_and_c_stores_show_next_review_and_alert_action(client, kind, extra, next_review, alert_action):
+    from bloodcast.ops import notes
+
+    store = Store(client.app.state.folder / "prod.db")
+    store.set_state({"policy": {"kind": kind, "window_days": 28, "retry_while_open": False, **extra}})
+    store.set_state({"notes": notes.build(store.get_state())})
+    store.close()
+    html = client.get("/operations").text
+    assert next_review in _section(html, "Next review")
+    assert alert_action in _section(html, "Forecast quality alerts")
+
+
+def test_notes_respects_explicit_empty_trigger_rules():
+    from bloodcast.ops import notes
+
+    built = notes.build({"policy": {"window_days": 28, "upper_misses": 6, "trigger_rules": []}})
+    assert "starts a check" not in built["misses"]
+    built_pool = notes.build({"policy": {"kind": "pool", "window_days": 28, "upper_misses": 6}})
+    assert "starts a check" in built_pool["misses"]
+
+
+def test_learned_anchor_explained_baseline_and_shadow_tie():
+    import numpy as np
+    import pandas as pd
+
+    from bloodcast.models import make_model
+    from bloodcast.ops import baseline, explained, registry, shadow
+
+    days = pd.date_range("2025-01-01", periods=60)
+    frame = pd.DataFrame({"y": 50 + np.arange(60) * 0.2, "level_90": 50.0, "dev_lag_1": np.arange(60) * 0.1}, index=days)
+    model = make_model({"name": "ridge", "kind": "ridge_resq", "params": {"n_alphas": 1, "alpha_min": 1.0, "alpha_max": 1.0, "cv_splits": 2},
+                        "columns": ["dev_lag_1"], "quantiles": [0.1, 0.5, 0.9], "target_anchor": "level_90"}).fit(frame)
+    known = registry.learned(model)
+    assert known and known["anchor"] == "level_90"
+    assert registry.in_words(known).startswith("anchor level_90 · ")
+
+    cfg_entry = [{"sha256": "a" * 64, "name": "ops.yaml", "since": "2025-01-01",
+                  "settings": {"operations": {"quantiles": [0.1, 0.5, 0.9], "monitoring": {"window_days": 28, "rules": {}},
+                                              "policy": {"kind": "once"}, "model": {"kind": "ridge_resq"}}}}]
+    assert "config.yaml" in explained.summary(cfg_entry, "a" * 64, stored=True)
+    assert "config.yaml" not in explained.summary(cfg_entry, "a" * 64, stored=False)
+
+    empty = baseline.forecasts(pd.Series(dtype=float), set(), [pd.Timestamp("2025-01-01")], [0.1, 0.5, 0.9])
+    assert empty.isna().all().all() and list(empty.columns) == [0.1, 0.5, 0.9]
+
+    rows = [{"actual": 10.0, "forecast": 9.0, "lower": 8.0, "upper": 12.0, "served_lower": None, "served_upper": None, "score": 0.5,
+             "c_forecast": 9.0 + 1e-12, "c_lower": 8.0, "c_upper": 12.0, "c_served_lower": None, "c_served_upper": None, "c_score": 0.5}]
+    closer = next(r for r in shadow._performance(rows, "bags", None) if r["measure"] == "nights it was closer")
+    assert closer["candidate"] == "0" and closer["in service"] == "0"

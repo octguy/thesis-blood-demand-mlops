@@ -183,7 +183,8 @@ def render(query, env: str, start: date | None, end: date | None, dialect: str =
     titles = {}
     for name, sql in board["variables"].items():
         try:
-            titles["${" + name + "}"] = str(next(iter(run(sql[dialect])[0].values())))
+            got = run(sql[dialect])
+            titles["${" + name + "}"] = str(next(iter(got[0].values()))) if got else ""
         except sqlite3.Error:
             titles["${" + name + "}"] = ""
     done = query("SELECT value FROM state WHERE key = 'replay_completed'", env=env)
@@ -229,7 +230,7 @@ def render(query, env: str, start: date | None, end: date | None, dialect: str =
     anchors = " · ".join(f'<a href="{escape(u, True)}" target="_blank" rel="noopener noreferrer">{t}</a>' for t, u in links)
     everything = urlencode({"env": env})
     # Closed to one line when this store never had a trial.
-    has_trial = any("<tr><td>" in t for t in trial)
+    has_trial = any("<tr><td" in t for t in trial)
     shadow = (f'<details class="block" open><summary><b>{escape(heading)}</b></summary><div class="charts">{"".join(trial)}</div></details>'
               if has_trial else f'<p class="block">{escape(heading)}</p>')
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

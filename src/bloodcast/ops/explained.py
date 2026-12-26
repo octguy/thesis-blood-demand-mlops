@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import yaml
 
+from .. import run_tags
 from ..artifacts import configuration
 from . import records
 
@@ -45,7 +46,7 @@ def changes(before: dict, after: dict) -> list[str]:
     return [f"{k.partition('.')[2]}: {a.get(k, 'không có')} → {b.get(k, 'không có')}" for k in sorted({*a, *b}) if a.get(k) != b.get(k)]
 
 
-def summary(known: list[dict], digest: str) -> str:
+def summary(known: list[dict], digest: str, *, stored: bool = True) -> str:
     at = next((i for i, c in enumerate(known) if c["sha256"] == digest), None)
     if at is None:
         return f"{HEAD}:** không được lưu lại."
@@ -68,12 +69,15 @@ def summary(known: list[dict], digest: str) -> str:
         lines["Khác cấu hình trước"] = f"từ {known[at]['since']}: " + ("; ".join(diff[:12]) or "chỉ khác lời chú thích")
     else:
         lines["Khác cấu hình trước"] = "không, đây là cấu hình đầu tiên của hệ thống"
-    return f"{HEAD}** `{known[at]['name']}`, đầy đủ trong tệp `config.yaml` ở tab Artifacts:\n\n" + "\n".join(f"- {k}: {v}" for k, v in lines.items())
+    where = ", đầy đủ trong tệp `config.yaml` ở tab Artifacts" if stored else ""
+    return f"{HEAD}** `{known[at]['name']}`{where}:\n\n" + "\n".join(f"- {k}: {v}" for k, v in lines.items())
 
 
 def noted(ctx, text: str, digest: str | None = None) -> str:
     """A description with the summary of the configuration below it."""
-    return f"{text}\n\n{summary(ctx.store.get_state().get('configurations', []), digest or (ctx.identity or {}).get('config_sha256'))}"
+    known = ctx.store.get_state().get("configurations", [])
+    target = digest or (ctx.identity or {}).get("config_sha256")
+    return f"{text}\n\n{summary(known, target, stored=bool(ctx.save_bundles and any(c['sha256'] == target for c in known)))}"
 
 
 def complete_runs(ctx) -> int:
@@ -87,11 +91,13 @@ def complete_runs(ctx) -> int:
         page = client.search_runs(ids, f"tags.{FILE} = '{WAITING}'", max_results=500, page_token=token) if ids else []
         for run in page:
             digest, tags = run.data.tags.get("config_sha256"), run.data.tags
-            if ctx.save_bundles and digest in texts:  # private values never enter a server whose files are not private
+            stored = bool(ctx.save_bundles and digest in texts)
+            if stored:  # private values never enter a server whose files are not private
                 client.log_text(run.info.run_id, texts[digest], DONE)
             if HEAD not in (note := tags.get(records.NOTE, "")):
-                client.set_tag(run.info.run_id, records.NOTE, f"{note}\n\n{summary(known, digest)}".strip())
-            client.set_tag(run.info.run_id, FILE, DONE if ctx.save_bundles and digest in texts else "not stored for private data")
+                client.set_tag(run.info.run_id, records.NOTE, f"{note}\n\n{summary(known, digest, stored=stored)}".strip())
+            tag = DONE if stored else ("not stored for private data" if not ctx.save_bundles else run_tags.UNKNOWN)
+            client.set_tag(run.info.run_id, FILE, tag)
             done += 1
         token = getattr(page, "token", None)
         if not token:

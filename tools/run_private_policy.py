@@ -57,11 +57,29 @@ def from_dev(s: dict, private: dict) -> dict:
     return {**s, "specs": specs, "starting_model": found["starting_model"], "cadence_days": found["cadence_days"]}
 
 
+PRODUCTS = {
+    "RBC": ("red-cell-demand", "khối hồng cầu"),
+    "PLT": ("platelet-demand", "tiểu cầu"),
+    "FFP": ("plasma-demand", "huyết tương"),
+}
+
+
 def prepare(home: Path, s: dict, name: str) -> Path:
+    import mlflow
+
     config = study.write_config(home, name, s)
     ops = study.read(config)
     del ops["source_nrows"]  # a limit of the public file only
+    model_name, series_label = PRODUCTS.get(s["source"].get("product"), (f"{s['target_series'].lower()}-demand", s["target_series"]))
+    ops["experiment"] = "training"
+    ops["registered_model"] = model_name
+    ops["tracking_role"] = "production"
+    ops["tracing"] = {"inference_sample_rate": 1.0, "retention_days": None}
+    ops["display"] = {"series_label": series_label, "unit": "túi", "data_source": "Bảng tổng theo ngày của bệnh viện"}
     study.write(config, yaml.safe_dump(ops, sort_keys=False, allow_unicode=True))
+    client = mlflow.MlflowClient(tracking_uri=ops["mlflow_tracking_uri"])
+    if client.get_experiment_by_name("training") is None:
+        client.create_experiment("training", artifact_location=(home / "artifacts" / "training").as_uri())
     return config
 
 

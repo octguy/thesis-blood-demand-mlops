@@ -19,6 +19,8 @@ CLEARLY = {"better": "clearly better", "worse": "clearly worse", "open": "not ce
 
 def forecasts(total: pd.Series, imputed, days, quantiles) -> pd.DataFrame:
     """[low, middle, high] for each day, from the days before it. A filled day counts in the average, not in the errors."""
+    if total.empty:
+        return pd.DataFrame.from_dict({day: [np.nan] * len(quantiles) for day in days}, orient="index", columns=list(quantiles), dtype=float)
     average = total.rolling(DAYS, min_periods=DAYS).mean().shift(1)
     average.loc[total.index[-1] + pd.Timedelta(days=1)] = total.iloc[-DAYS:].mean()  # the day after the last number
     errors = (total - average.reindex(total.index)).drop(index=[d for d in imputed if d in total.index]).dropna()

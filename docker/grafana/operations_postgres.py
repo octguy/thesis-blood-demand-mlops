@@ -103,12 +103,18 @@ SELECT (SELECT 'v' || f.model_version || COALESCE(' since ' || (
   FROM (SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date <= {ASOF} ORDER BY target_date DESC LIMIT 1) f) AS value
 """
 CHALLENGER = f"SELECT COALESCE({text(state('shadow_flag'), 'text')}, 'not recorded') AS value"
+SCHEDULE_DAYS = f"COALESCE({policy('schedule_days')}, {policy('cadence_days')})"
+MIN_GAP = f"COALESCE({policy('min_days_between')}, {policy('recheck_days')})"
+TRIGGER_RULES = (f"CASE WHEN jsonb_typeof((({state('policy')})::jsonb -> 'trigger_rules')) = 'array' "
+                 f"THEN ({state('policy')})::jsonb -> 'trigger_rules' "
+                 f"WHEN {text(state('policy'), 'kind')} = 'pool' THEN '[\"upper_misses\"]'::jsonb ELSE '[]'::jsonb END")
+RETRY_OPEN = f"({true(state('policy'), 'retry_while_open')} OR COALESCE({text(state('policy'), 'kind')} = 'pool', false))"
 NEXT_REVIEW = f"""
 WITH p AS (
   SELECT {LAST_TRAIN} AS trained, {LAST_DAY} AS day,
-         {policy('schedule_days')} AS schedule_days, {policy('min_days_between')} AS gap,
-         (SELECT COUNT(*) FROM {each(text(state('policy'), 'trigger_rules'))}) AS triggers, {true(state('policy'), 'retry_while_open')} AS retry,
-         (SELECT COUNT(*) FROM {each(state('incidents'))} AS i(value), {each(text(state('policy'), 'trigger_rules'))} AS t(value)
+         {SCHEDULE_DAYS} AS schedule_days, {MIN_GAP} AS gap,
+         (SELECT COUNT(*) FROM jsonb_array_elements({TRIGGER_RULES})) AS triggers, {RETRY_OPEN} AS retry,
+         (SELECT COUNT(*) FROM {each(state('incidents'))} AS i(value), jsonb_array_elements({TRIGGER_RULES}) AS t(value)
            WHERE i.value ->> 'rule' = t.value #>> '{{}}') AS open_triggers
 ), d AS (
   SELECT p.*, CASE WHEN schedule_days IS NOT NULL AND day IS NOT NULL AND trained IS NOT NULL
@@ -140,13 +146,13 @@ SELECT i.value ->> 'rule' AS rule,
     ELSE {fixed(VALUE, 3)} || ' > ' || {fixed(LIMIT, 3)} END AS "value / limit",
   CASE
     WHEN NOT h.newest THEN '—'
-    WHEN NOT EXISTS (SELECT 1 FROM {each(text(state('policy'), 'trigger_rules'))} AS t(value) WHERE t.value #>> '{{}}' = i.value ->> 'rule') THEN 'Monitor only'
+    WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements({TRIGGER_RULES}) AS t(value) WHERE t.value #>> '{{}}' = i.value ->> 'rule') THEN 'Monitor only'
     WHEN {PAUSED} THEN 'Blocked: paused'
     WHEN {CHALLENGER_VERSION} IS NOT NULL THEN 'Blocked: shadow'
-    WHEN {true(state('policy'), 'retry_while_open')} AND {LAST_TRAIN} IS NOT NULL
-      THEN 'Retrain ' || GREATEST({later(LAST_DAY, 1)}, {later(LAST_TRAIN, f"COALESCE({policy('min_days_between')}, 0)")})
-    WHEN {policy('schedule_days')} IS NOT NULL
-      THEN 'Retrain ' || GREATEST({later(LAST_DAY, 1)}, {later(LAST_TRAIN, policy('schedule_days'))})
+    WHEN {RETRY_OPEN} AND {LAST_TRAIN} IS NOT NULL
+      THEN 'Retrain ' || GREATEST({later(LAST_DAY, 1)}, {later(LAST_TRAIN, f"COALESCE({MIN_GAP}, 0)")})
+    WHEN {SCHEDULE_DAYS} IS NOT NULL
+      THEN 'Retrain ' || GREATEST({later(LAST_DAY, 1)}, {later(LAST_TRAIN, SCHEDULE_DAYS)})
     ELSE 'Monitor only' END AS action,
   CASE i.value ->> 'level' WHEN 'CRITICAL' THEN 'critical' ELSE 'warning' END AS severity,
   i.value ->> 'first_seen' AS since,
@@ -212,6 +218,7 @@ SELECT {epoch('forecast_date')} AS time,
 FROM n WHERE status != 'started' AND {within('forecast_date')} ORDER BY forecast_date, id
 """
 TRAINING_RUN = f"(({state('runs')})::jsonb -> f.model_version ->> 'run_id')"
+TRAINING_EXP = f"(({state('runs')})::jsonb -> f.model_version ->> 'experiment_id')"
 FLOW_RUNS = f"""
 SELECT n.forecast_date AS day, n.status_now || COALESCE(' · ' || n.error_class || COALESCE(': ' || n.error_message, ''), '') AS status, COALESCE('v' || f.model_version, '') AS model,
   CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(COALESCE(v.dvc_md5, d.data_seen_sha256), 1, 8) || COALESCE(' · to ' || CASE WHEN v.last_data_date IS NOT NULL
@@ -224,7 +231,7 @@ SELECT n.forecast_date AS day, n.status_now || COALESCE(' · ' || n.error_class 
     || CASE WHEN {LIVE} THEN ' · ' || {clock('n.started_at', 'YYYY-MM-DD HH24:MI:SS')} || COALESCE(' – ' || {clock('n.finished_at', 'HH24:MI:SS')}, ', end not recorded') || ' UTC' ELSE '' END AS run,
   CASE WHEN n.log != '' THEN 'open' ELSE '' END AS log,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || {text(state('registered_model'))} || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link,
-  CASE WHEN '__MLFLOW_URL__' = '' OR {TRAINING_RUN} IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || (({state('runs')})::jsonb -> f.model_version ->> 'experiment_id') || '/runs/' || {TRAINING_RUN} || '/artifacts/config.yaml' END AS configuration_link,
+  CASE WHEN '__MLFLOW_URL__' = '' OR f.config_sha256 IS NULL OR {TRAINING_RUN} IS NULL OR {TRAINING_EXP} IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || {TRAINING_EXP} || '/runs/' || {TRAINING_RUN} || '/artifacts/config.yaml' END AS configuration_link,
   n.log AS log_link
 FROM (SELECT night_runs.*, rowid AS id,
     CASE WHEN COALESCE(log_url, '') != '' THEN log_url WHEN '__PREFECT_URL__' = '' OR NOT {PROD} OR COALESCE(flow_run_id, '') = '' OR COALESCE(runner, 'Prefect') != 'Prefect' THEN ''

@@ -84,3 +84,16 @@ def test_the_period_may_not_reach_the_days_kept_untouched(private):
         tool.settings({**private, "untouched_from": "2025-12-31"})
     with pytest.raises(SystemExit, match="missing"):
         tool.settings({k: v for k, v in private.items() if k != "policy"})
+
+
+def test_prepare_uses_production_mlflow_and_display_names(private, tmp_path):
+    s = tool.settings(private)
+    home = tmp_path / "run_c"
+    config = tool.prepare(home, s, "C")
+    ops = yaml.safe_load(config.read_text(encoding="utf-8"))
+    assert ops["experiment"] == "training"
+    assert ops["registered_model"] == "red-cell-demand"
+    assert ops["tracking_role"] == "production"
+    assert ops["tracing"] == {"inference_sample_rate": 1.0, "retention_days": None}
+    assert ops["display"]["series_label"] == "khối hồng cầu" and ops["display"]["unit"] == "túi"
+    assert "source_nrows" not in ops

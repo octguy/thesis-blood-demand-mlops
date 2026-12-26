@@ -249,7 +249,7 @@ Production chạy theo lịch mỗi đêm; không có nút chạy tay và ngư�
 | Nhật ký một đêm lỗi | Grafana, bảng **Flow runs** (đêm lỗi xếp đầu), cột `log` mở thẳng lượt Prefect đó; hoặc `./demo open` → Prefect → Runs → lượt `nightly` → tab Logs |
 | Nhật ký dòng lệnh của scheduler | `./demo logs scheduler` |
 
-Cột `logs` chỉ có cho Production và khi có `BLOODCAST_PREFECT_URL` (lớp phủ demo đã đặt); lượt không có mã lượt chạy thì không có liên kết. Dashboard Dev không có bảng này vì Dev không chạy theo lịch.
+Cột `log` chỉ có cho Production khi lượt chạy có địa chỉ nhật ký (qua `BLOODCAST_PREFECT_URL` với Prefect, `BLOODCAST_RUN_LOGS` hoặc `log_url` CloudWatch trên AWS); lượt không có mã hoặc địa chỉ lượt chạy thì không có liên kết. Dashboard Dev không có bảng này vì Dev không chạy theo lịch.
 
 Chi tiết ba lệnh đầu:
 

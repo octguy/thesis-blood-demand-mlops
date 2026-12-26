@@ -227,12 +227,12 @@ def _days_table(days: pd.DataFrame) -> str:
         if issued:
             bags = rel.whole_forecast(day["forecast"], day["lower"], day["upper"])
             forecast, said = f"{bags:.0f}", f"{day['lower']:.0f} – {day['upper']:.0f}"
-        if place:
+        if place and issued:
             missed = str(abs(int(used) - int(forecast)))
         result = f'<i aria-hidden="true">{MARK[place]}</i>{WHERE[place]}' if place else "không tính"
         outside = ' class="out"' if place in (rel.ABOVE, rel.BELOW) else ""
         lines.append(f'<tr{outside}><th scope="row">{date:%d/%m}</th><td>{used}</td><td>{forecast}</td><td class="w">{said}</td>'
-                     f'<td class="r">{result}</td><td>{missed if place else "–"}</td></tr>')
+                     f'<td class="r">{result}</td><td>{missed if place and issued else "–"}</td></tr>')
     return ('<table><thead><tr><th scope="col">Ngày</th><th scope="col">Đã dùng</th><th scope="col">Dự kiến</th><th scope="col">Mức đã báo</th>'
             f'<th scope="col" class="r">Kết quả</th><th scope="col">Lệch</th></tr></thead><tbody>{"".join(lines)}</tbody></table>')
 

@@ -277,3 +277,18 @@ def test_month_uses_only_prior_actuals_and_the_shown_limits():
     assert march.forecast.iloc[0] == 69 and march.actual.isna().tolist() == [True, False, True, False]
     assert rel.month_totals(march) == (155, 3.25, 1)
     assert rel.month_totals(march.iloc[:1]) == (None, None, 0)
+
+
+def test_month_table_handles_null_forecast_without_crashing():
+    from bloodcast import dashboard
+
+    rows = pd.DataFrame({
+        "date": ["2019-03-01", "2019-03-02"],
+        "actual": [60.0, 62.0], "forecast": [None, 61.0],
+        "lower": [50.0, 50.0], "upper": [70.0, 70.0],
+        "served_lower": [50.0, 50.0], "served_upper": [70.0, 70.0],
+    })
+    history = rel.monthly_history(rows, pd.Timestamp("2019-03-03"))
+    assert history["where"].tolist() == ["", rel.INSIDE]
+    html = dashboard._days_table(history)
+    assert "không tính" in html and "trong mức" in html

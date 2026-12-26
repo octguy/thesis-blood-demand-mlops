@@ -1013,9 +1013,16 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
             "active_alerts": [],
             "policy": {
                 **retraining,
+                **({
+                    "schedule_days": retraining.get("cadence_days"),
+                    "min_days_between": retraining.get("recheck_days"),
+                    "trigger_rules": ["upper_misses"] if retraining.get("kind") == "pool" else [],
+                    "retry_while_open": retraining.get("kind") == "pool",
+                } if policy else {
+                    "retry_while_open": bool(retraining.get("retry_while_open", False)),
+                }),
                 "upper_misses": ctx.ops["monitoring"]["rules"].get("upper_misses"),
                 "lower_misses": ctx.ops["monitoring"]["rules"].get("lower_misses"),
-                "retry_while_open": bool(retraining.get("retry_while_open", False)),
                 "psi_every_days": ctx.ops["monitoring"].get("psi_every_days", PSI["psi_every_days"]),
                 # For display only (the page draws the limits). Decisions read the configuration, not these.
                 "window_days": ctx.ops["monitoring"]["window_days"],
