@@ -2,7 +2,28 @@
 # Chỉ tồn tại khi web_enabled = true. Người dùng và khóa do web-user.sh ghi, không nằm trong state.
 
 locals {
-  web = var.web_enabled ? 1 : 0
+  web    = var.web_enabled ? 1 : 0
+  domain = var.web_enabled && var.web_domain != "" ? 1 : 0
+  # Địa chỉ mà người xem gõ.
+  web_address = !var.web_enabled ? "" : var.web_domain != "" ? var.web_domain : aws_cloudfront_distribution.web[0].domain_name
+}
+
+# Chứng chỉ miễn phí của AWS cho tên miền riêng. AWS chỉ cấp, và tự gia hạn, khi DNS có bản ghi xác nhận. DNS nằm ngoài
+# Terraform nên lần đầu `apply` chờ ở đây tới khi có bản ghi đó: xem README, mục Tên miền riêng.
+resource "aws_acm_certificate" "web" {
+  count             = local.domain
+  provider          = aws.global
+  domain_name       = var.web_domain
+  validation_method = "DNS"
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_acm_certificate_validation" "web" {
+  count           = local.domain
+  provider        = aws.global
+  certificate_arn = aws_acm_certificate.web[0].arn
 }
 
 # Địa chỉ cố định, để thay hay khởi động lại máy thì CloudFront vẫn tìm thấy. Giá bằng địa chỉ tự cấp mà nó thay chỗ.
@@ -56,6 +77,7 @@ resource "aws_cloudfront_distribution" "web" {
   http_version    = "http2and3"
   is_ipv6_enabled = true
   price_class     = "PriceClass_200" # có châu Á
+  aliases         = local.domain == 1 ? [var.web_domain] : []
 
   origin {
     origin_id   = "host"
@@ -87,6 +109,9 @@ resource "aws_cloudfront_distribution" "web" {
   }
 
   viewer_certificate {
-    cloudfront_default_certificate = true
+    cloudfront_default_certificate = local.domain == 0
+    acm_certificate_arn            = local.domain == 1 ? aws_acm_certificate_validation.web[0].certificate_arn : null
+    ssl_support_method             = local.domain == 1 ? "sni-only" : null
+    minimum_protocol_version       = local.domain == 1 ? "TLSv1.2_2021" : null
   }
 }

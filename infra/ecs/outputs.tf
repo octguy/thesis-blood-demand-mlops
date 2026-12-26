@@ -1,5 +1,6 @@
 output "instance_id" { value = aws_instance.host.id }
-output "web_address" { value = var.web_enabled ? "https://${aws_cloudfront_distribution.web[0].domain_name}" : null }
+output "web_address" { value = var.web_enabled ? "https://${local.web_address}" : null }
+output "web_target" { value = var.web_enabled ? aws_cloudfront_distribution.web[0].domain_name : null } # tên miền riêng trỏ CNAME vào đây
 output "web_store" { value = var.web_enabled ? aws_cloudfront_key_value_store.web[0].arn : null }
 output "bucket" { value = aws_s3_bucket.files.bucket }
 output "cluster" { value = aws_ecs_cluster.main.name }

@@ -1,4 +1,4 @@
-// Chạy ở CloudFront, trước mọi yêu cầu. Trang dự báo mở cho mọi người; phần còn lại cần đăng nhập.
+// Chạy ở CloudFront, trước mọi yêu cầu. Chưa đăng nhập thì chỉ thấy trang đăng nhập.
 // Mật khẩu được kiểm tra tại đây và bị bỏ khỏi yêu cầu, nên không bao giờ đi qua đoạn HTTP từ CloudFront tới máy EC2.
 // Kho khóa (web-user.sh ghi, không nằm trong state của Terraform):
 //   origin-key   máy EC2 chỉ trả lời yêu cầu có khóa này, nên không đi vòng qua CloudFront được
@@ -11,7 +11,7 @@ const store = cf.kvs();
 
 const COOKIE = '__Host-bloodcast';
 const HOURS = 12;
-const OPEN = /^\/(bar\/[\w.\/-]*|forecast\/[\w.\/@+-]*|healthz)?$/;
+const OPEN = /^\/bar\/(login\.(html|css|js)|icon\.svg)$/; // đúng những tệp mà trang đăng nhập cần
 const NAME = /^[a-z0-9-]{1,32}$/;
 
 function answer(status, text, body, headers) {
@@ -70,9 +70,7 @@ async function handler(event) {
   const request = event.request;
   try {
     if (request.uri === '/bar/login') return await login(request);
-    // nginx giải mã %2e và gộp ".." trước khi chọn trang, nên các địa chỉ như vậy không bao giờ được coi là trang mở.
-    const open = OPEN.test(request.uri) && request.uri.indexOf('..') < 0 && request.uri.indexOf('//') < 0;
-    if (!open && !(await signedIn(request))) {
+    if (!OPEN.test(request.uri) && !(await signedIn(request))) {
       const to = request.headers['sec-fetch-dest'];
       if (request.method === 'GET' && to && to.value === 'document') {
         const next = /^\/[\w\/-]*$/.test(request.uri) && request.uri.indexOf('//') < 0 ? request.uri : '/';

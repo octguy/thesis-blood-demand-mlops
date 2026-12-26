@@ -68,9 +68,19 @@ variable "nightly_enabled" {
 }
 
 variable "web_enabled" {
-  description = "Mở trang công khai qua CloudFront. Trang dự báo ai cũng xem được; phần còn lại cần đăng nhập (web-user.sh)"
+  description = "Mở trang công khai qua CloudFront. Trang nào cũng cần đăng nhập; người dùng tạo bằng web-user.sh"
   type        = bool
   default     = false
+}
+
+variable "web_domain" {
+  description = "Tên miền riêng cho trang công khai, ví dụ bloodcast.example.com. Để trống: dùng địa chỉ *.cloudfront.net"
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.web_domain == "" || can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+[a-z]{2,}$", var.web_domain))
+    error_message = "Chỉ ghi tên miền, không có https:// hay dấu / (hoặc để trống)."
+  }
 }
 
 variable "instance_type" {

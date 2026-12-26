@@ -111,14 +111,14 @@ Phải thấy `NIGHT OK, last forecast 2019-12-01` rồi `BACKUP OK`. Dashboard 
 
 ### 9. Mở trang công khai
 
-**DUYỆT:** từ đây ai có địa chỉ cũng xem được trang dự báo. Image phải có thư mục `docker/navbar`. Đặt `web_enabled = true` rồi `plan`, `apply`; CloudFront mất khoảng 5 phút. Sau đó:
+**DUYỆT:** từ đây máy nhận kết nối từ CloudFront. Trang nào cũng cần đăng nhập. Image phải có thư mục `docker/navbar`. Đặt `web_enabled = true` rồi `plan`, `apply`; CloudFront mất khoảng 5 phút. Sau đó:
 
 ```bash
 ./web-user.sh add <TÊN>            # chạy trước khi mở trang: chưa có khóa thì mọi trang trả 503
 terraform output -raw web_address
 ```
 
-Phải thấy: trang dự báo mở được khi chưa đăng nhập; Vận hành và Mô hình đòi đăng nhập, rồi mở được.
+Phải thấy: mọi địa chỉ đều dẫn tới trang đăng nhập; đăng nhập rồi thì cả ba tab mở được.
 
 ## Kiểm tra sau khi bật
 
