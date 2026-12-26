@@ -14,6 +14,7 @@ import pandas as pd
 import streamlit as st
 
 from bloodcast import reliability as rel
+from bloodcast import tour
 from bloodcast.ops.store import SNAPSHOT_DAYS
 
 API = os.environ.get("BLOODCAST_API_URL", "http://127.0.0.1:8000")
@@ -132,10 +133,10 @@ def card(seen: rel.Reliability, mode: str = "light") -> str:
     sign = '<span class="sign" role="img" aria-label="Cảnh báo"></span>' if warned else ""
     error = "chưa có" if seen.error is None else f"{_decimal(seen.error)} <span>{UNIT}</span>"
     return f"""<style>{STYLE}</style><div class="bc" style="{colours}">
-<div class="d" role="heading" aria-level="2">{weekday}, {day:%d/%m/%Y}</div><div class="g">
+<div class="d" role="heading" aria-level="2"><span class="when">{weekday}, {day:%d/%m/%Y}</span></div><div class="g">
 <div class="f{BOX[seen.conclusion]}"><div class="l">Dự báo nhu cầu</div><div class="n">{sign}{seen.forecast:.0f} <span>{UNIT}</span></div><div class="x"><b>{CONCLUSION[seen.conclusion]}</b>{reason(seen)}</div></div>
-<div><div class="l">Sai số trung bình</div><div class="n">{error}</div><div class="x">{f'{n} ngày có số thật' if n else '&nbsp;'}</div></div>
-<div><div class="l">Có thể thấp đến – cao đến</div><div class="n">{seen.lower:.0f} – {seen.upper:.0f} <span>{UNIT}</span></div><div class="x">cho ngày {day:%d/%m}</div></div></div>
+<div class="error"><div class="l">Sai số trung bình</div><div class="n">{error}</div><div class="x">{f'{n} ngày có số thật' if n else '&nbsp;'}</div></div>
+<div class="range"><div class="l">Có thể thấp đến – cao đến</div><div class="n">{seen.lower:.0f} – {seen.upper:.0f} <span>{UNIT}</span></div><div class="x">cho ngày {day:%d/%m}<br>{tour.IN_RANGE}</div></div></div>
 <div class="h" role="heading" aria-level="3">Lịch sử nhu cầu gần nhất</div><div class="m"><div><b>{_bags(seen.last_seven)}</b>Trung bình 7 ngày qua</div><div><b>{_bags(seen.last_week)}</b>Trung bình tuần trước <span class="w">({monday:%d/%m}–{monday + 6 * rel.DAY:%d/%m})</span></div><div><b>{_bags(seen.same_weekday)}</b>{weekday} tuần trước ({day - 7 * rel.DAY:%d/%m})</div></div>
 {_strip(seen)}
 </div>"""
@@ -188,32 +189,13 @@ def _monthly(snap: dict, target: pd.Timestamp) -> None:
         }, hide_index=True)
 
 
-def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
-    state, latest = snap.get("state") or {}, snap.get("latest")
-    rows = pd.DataFrame(snap.get("monitoring") or [])
-    today = pd.Timestamp.today() if follows_calendar(state) else None
-    seen = rel.assess(rows, latest, _rules(), today)
-    url = os.getenv("BLOODCAST_ENTRY_URL", "").strip() if env == "prod" else ""
-    if url.startswith(("https://", "http://")):
-        st.link_button("Nhập số túi đã dùng hôm nay ở trang riêng (cần đăng nhập)", url)
-    else:
-        st.caption("Bản này chỉ để xem. Trang riêng để nhập số túi đã dùng chưa được bật ở đây.")
-    if seen.target is None:
-        st.info(f"{CONCLUSION[seen.conclusion]}: {reason(seen)[0].lower()}{reason(seen)[1:]}.")
-        return
+def overlay_on() -> bool:
+    """The presenter's version of the page, for technical readers. Hospital staff never have it."""
+    return os.getenv("BLOODCAST_DEMO_OVERLAY") == "1"
 
-    target, show = state.get("target_series"), state.get("display") or {}
-    st.subheader(f"Dự báo nhu cầu {'tiểu cầu' if target == 'platelet_total' else show.get('series_label') or target or 'máu'}")
-    st.caption("Dự báo nhu cầu, không phải số lượng cần đặt hàng.")
-    if "review_actual" in snap:
-        actual = snap["review_actual"]
-        if actual is None:
-            st.write(f"Nguồn chưa có số thực tế ngày {seen.target:%d/%m/%Y}.")
-        else:
-            where = "cao hơn" if actual > seen.upper else "thấp hơn" if actual < seen.lower else "trong"
-            st.write(f"**Thực tế ngày {seen.target:%d/%m} (biết sau khi dự báo): {_bags(actual)}**, {where} mức đã báo.")
-    st.html(card(seen, _mode()))
-    with st.expander("Cách đọc"):
+
+def _definitions(seen: rel.Reliability) -> None:
+    with st.expander("Định nghĩa kỹ thuật"):
         st.markdown("""
 **Dự báo** là trung vị nhu cầu ước tính cho ngày ghi trên thẻ, dùng thông tin đến hết hôm trước.
 
@@ -230,7 +212,39 @@ Trang cảnh báo khi có ít nhất 7 ngày vượt mức cao trong tối đa 2
 Chỉ coi là kém hơn rõ ràng khi toàn bộ khoảng tin cậy 95% của phần sai số tăng thêm nằm trên 0.
 """)
         st.write(against_the_average(seen))
-    _monthly(snap, seen.target)
+
+
+def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
+    state, latest = snap.get("state") or {}, snap.get("latest")
+    rows = pd.DataFrame(snap.get("monitoring") or [])
+    today = pd.Timestamp.today() if follows_calendar(state) else None
+    seen = rel.assess(rows, latest, _rules(), today)
+    url = os.getenv("BLOODCAST_ENTRY_URL", "").strip() if env == "prod" else ""
+    with st.container(key="bc_entry"):  # the tour finds this place by its key
+        if url.startswith(("https://", "http://")):
+            st.link_button("Nhập số túi đã dùng hôm nay ở trang riêng (cần đăng nhập)", url)
+        else:
+            st.caption("Bản này chỉ để xem. Trang riêng để nhập số túi đã dùng chưa được bật ở đây.")
+    if seen.target is None:
+        st.info(f"{CONCLUSION[seen.conclusion]}: {reason(seen)[0].lower()}{reason(seen)[1:]}.")
+        return
+
+    target, show = state.get("target_series"), state.get("display") or {}
+    st.subheader(f"Dự báo nhu cầu {'tiểu cầu' if target == 'platelet_total' else show.get('series_label') or target or 'máu'}")
+    st.caption("Dự báo nhu cầu, không phải số lượng cần đặt hàng.")
+    if "review_actual" in snap:
+        actual = snap["review_actual"]
+        if actual is None:
+            st.write(f"Nguồn chưa có số thực tế ngày {seen.target:%d/%m/%Y}.")
+        else:
+            where = "cao hơn" if actual > seen.upper else "thấp hơn" if actual < seen.lower else "trong"
+            st.write(f"**Thực tế ngày {seen.target:%d/%m} (biết sau khi dự báo): {_bags(actual)}**, {where} mức đã báo.")
+    tour.show(seen, f"{WEEKDAYS[seen.target.day_of_week]}, {seen.target:%d/%m/%Y}")
+    st.html(card(seen, _mode()))
+    if overlay_on():
+        _definitions(seen)
+    with st.container(key="bc_month"):
+        _monthly(snap, seen.target)
 
 
 def _render_live(env: str) -> None:
@@ -257,7 +271,7 @@ def _render_live(env: str) -> None:
 
 
 def page() -> None:
-    if os.getenv("BLOODCAST_DEMO_OVERLAY") == "1":
+    if overlay_on():
         from bloodcast.replay_player import show_overlay
 
         show_overlay(get, _render_live, _render_dashboard_body, _http_client)

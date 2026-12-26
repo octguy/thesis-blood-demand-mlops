@@ -10,6 +10,7 @@ import pytest
 
 from bloodcast import dashboard as dash
 from bloodcast import reliability as rel
+from bloodcast import tour
 
 LATEST = {"target_date": "2018-12-31", "lower": 60, "forecast": 79.4, "upper": 90, "served_lower": 55.7, "served_upper": 98.2}
 DEMO = {"run_mode": "demo", "target_series": "platelet_total"}
@@ -92,7 +93,8 @@ def test_the_last_line_says_the_direction_of_the_result(ours, average, says):
     assert dash.against_the_average(rel.Reliability(rel.USABLE, compared_days=365, error_year=ours, average_error_year=average)) == says
 
 
-def test_the_last_line_names_the_real_number_of_days():
+def test_the_last_line_names_the_real_number_of_days(monkeypatch):
+    monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
     rows = scored([60, 80] * 20, forecast=[60.0, 80.0] * 20)
     assert "Trong 33 ngày so được, dự báo sai ít hơn" in show(rows).markdown[-1].value
     rows["forecast"] = 200.0
@@ -110,7 +112,8 @@ def test_a_clearly_worse_year_is_a_reason_to_warn_after_the_first_one(actual, sa
     assert page.classes.count("f warning") == 1 and page.labels[0] == "Cảnh báo"
 
 
-def test_the_first_day_shows_the_forecast_and_what_is_not_there_yet():
+def test_the_first_day_shows_the_forecast_and_what_is_not_there_yet(monkeypatch):
+    monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
     page = read(show(pd.DataFrame()))
     assert "79 túi Chưa có kết luận Chưa có số thật của hôm qua (30/12)" in page.text
     assert "f" in page.classes and not {"f usable", "f warning"} & set(page.classes)
@@ -225,9 +228,58 @@ def test_outcome_is_separate_from_the_forecast(actual, message):
     assert any(message in m.value for m in app.markdown)
     assert read(app).text == read(show(rows, latest=latest)).text
 
-def test_reading_guide_explains_the_card_and_holds_the_long_comparison():
+
+DEFINED = ("trung vị", "hôm trước", "8 trong 10", "chênh lệch", "28 ngày lịch", "ít nhất 7 ngày", "365 ngày", "95%", "ngày so được")
+
+
+def test_only_the_presenter_sees_the_technical_definitions(monkeypatch):
     app = show(scored(NORMAL))
-    guide = next(e for e in app.expander if e.label == "Cách đọc")
-    for phrase in ("trung vị", "hôm trước", "8 trong 10", "chênh lệch", "28 ngày lịch", "ít nhất 7 ngày", "365 ngày", "95%", "ngày so được"):
-        assert phrase in " ".join(m.value for m in guide.markdown)
-        assert phrase not in read(app).text
+    assert [e.label for e in app.expander] == ["Xem theo tháng"]
+    assert not any(word in str(app.markdown) for word in ("trung vị", "95%", "ngày so được"))
+    monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
+    app = show(scored(NORMAL))
+    assert [e.label for e in app.expander] == ["Định nghĩa kỹ thuật", "Xem theo tháng"]
+    said = " ".join(m.value for m in app.expander[0].markdown)
+    for phrase in DEFINED:
+        assert phrase in said, phrase
+
+
+def said(step):
+    return "".join(part if isinstance(part, str) else part["say"] for part in step["text"])
+
+
+def test_the_tour_says_four_plain_sentences_with_the_numbers_of_the_card():
+    seen = rel.assess(scored(NORMAL), LATEST, dash._rules())
+    steps = tour.steps(seen, "Thứ Hai, 31/12/2018")
+    assert [said(step) for step in steps] == [
+        "Đây là số túi dự kiến sẽ dùng trong ngày ghi ở đầu thẻ: 79 túi cho Thứ Hai, 31/12/2018.",
+        "Khoảng 8 trong 10 ngày, số túi thật sự dùng nằm trong mức 56\u00a0–\u00a098; những ngày còn lại có thể thấp hơn hoặc cao hơn.",
+        "Dự báo thường lệch khoảng 2,0 túi, cao hơn hoặc thấp hơn; đây là trung bình của 28 ngày gần nhất đã có số thật.",
+        "Muốn xem một ngày đã qua, mở Xem theo tháng; số túi đã dùng thì nhập ở trang riêng, xem dòng ở phía trên thẻ.",
+    ]
+    for word in ("trung vị", "sai số", "tin cậy", "xác suất", "%", "dự báo điểm"):
+        assert word not in " ".join(map(said, steps)).lower()
+
+
+def test_the_tour_points_only_at_places_that_are_on_the_page():
+    app = show(scored(NORMAL))
+    classes = {name for names in read(app).classes for name in (names or "").split()}
+    source = Path(dash.__file__).read_text(encoding="utf-8")
+    for step in tour.steps(rel.assess(scored(NORMAL), LATEST, dash._rules()), ""):
+        for where in sum(step["spots"], []):
+            name = where.split(".")[-1]
+            assert name in classes or f'key="{name.removeprefix("st-key-")}"' in source, where
+
+
+def test_the_tour_on_the_first_day_names_no_number_that_is_not_there():
+    steps = tour.steps(rel.assess(pd.DataFrame(), LATEST, dash._rules()), "Thứ Hai, 31/12/2018")
+    assert "chưa có ngày nào có số thật" in said(steps[2])
+
+
+def test_the_card_says_what_the_range_means_without_the_tour():
+    assert "56 – 98 túi cho ngày 31/12 khoảng 8 trong 10 ngày nằm trong mức này" in read(show(scored(NORMAL))).text
+
+
+def test_the_tour_needs_nothing_from_outside():
+    for text in (tour.HTML, tour.CSS, Path(tour.__file__).with_name("tour.js").read_text(encoding="utf-8")):
+        assert "http" not in text and "@import" not in text and "url(" not in text
