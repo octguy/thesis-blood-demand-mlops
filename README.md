@@ -37,7 +37,7 @@ Mọi thông số được chọn trên 2018. Năm 2019 **không phải tập ki
 | Nhập số túi đã dùng hôm nay | Mở liên kết trang riêng trên trang dự báo và đăng nhập. Nếu chưa bật, người vận hành dùng [`./demo entry on TÊN`](docs/van-hanh.md#nhập-số-liệu-bằng-tay). |
 | Lấy địa chỉ các giao diện | `./demo open` |
 | Xem từng lượt chạy, lỗi, nhật ký | Prefect (`./demo open`), hoặc `./demo logs scheduler` |
-| Xem lần train, quyết định gate, phiên bản model của Production | MLflow Production (`ops-public-zenodo-prod`, Model Registry) |
+| Xem lần train, quyết định gate, phiên bản model của Production | MLflow Production (`training`, Model Registry) |
 | Làm việc ML (thí nghiệm, nghiên cứu, Dev 2018) | MLflow bàn làm việc, cổng riêng; không đăng nhập, chỉ `127.0.0.1` |
 | Biết Production chạy bản phát hành nào | `./demo status` |
 | Xem sai số, độ phủ, thời gian chạy từng đêm, lỗi theo thời gian | Trang **Vận hành** (`/operations` của API) |

@@ -1,6 +1,6 @@
 """Model registry trên MLflow: đăng ký phiên bản model và gắn alias.
 
-- Mỗi lần train tạo một phiên bản mới của registered model (ví dụ `platelet_total_forecast`).
+- Mỗi lần train tạo một phiên bản mới của registered model (ví dụ `platelet-demand`).
   Một phiên bản gồm cả bộ model phân vị (trung vị + hai cận của khoảng dự báo), xem models.QuantileSetModel.
 - Alias `champion`: phiên bản đang dùng thật.
 - Alias `challenger`: phiên bản mới đang chạy shadow, chưa được dùng thật.
@@ -27,6 +27,7 @@ from .. import development
 from ..artifacts import csv_bytes, json_bytes, publish
 from ..features import feature_columns
 from ..models import GradientBoostingModel, StatsModel, make_model
+from ..run_tags import run_name, why
 from ..tracking import runtime, trace_work
 
 
@@ -125,6 +126,7 @@ class Registry:
         self.name = model_name
         self.client = MlflowClient()
         self._cache: dict[str, FeatureModel] = {}
+        self._ids: dict[str, str | None] = {}
         self.run_metadata: dict[str, dict] = {}
         self.fit_seconds: dict[str, float] = {}  # versions fitted by this process
         self.trace_enabled = False
@@ -138,8 +140,10 @@ class Registry:
         metrics: dict[str, float] | None = None,
         evidence=None,
         datasets=(),
+        labels: dict | None = None,
     ) -> str:
-        """Train model trên `train` (đã bỏ dòng thiếu y), log lên MLflow, đăng ký phiên bản mới."""
+        """Train model trên `train` (đã bỏ dòng thiếu y), log lên MLflow, đăng ký phiên bản mới.
+        `labels`: bộ thẻ chung của run_tags.py; số phiên bản được điền sau khi đăng ký."""
         if not FeatureModel.__module__.startswith("bloodcast."):
             # The model is pickled under this name; outside this process nobody could load it.
             raise RuntimeError(f"bloodcast was imported as {FeatureModel.__module__}; refusing to register a model")
@@ -149,10 +153,11 @@ class Registry:
         if tags.get("evaluation"):
             note += (" Training and evaluation dates can overlap. The backtest used separate models fitted only on data "
                      "before each test block. This version was fitted afterwards.")
+        day = (labels or {}).get("decision_date", as_of)
         with mlflow.start_run(
-            run_name=f"{as_of} · {model_kind} · {tags.get('reason', 'train')}",
+            run_name=run_name(day, "train", "", "not registered"),
             nested=mlflow.active_run() is not None,
-            tags={**development.tags(), "origin": "training", "mlflow.note.content": note},
+            tags={**development.tags(), "origin": "training", "mlflow.note.content": note, **(labels or {})},
         ) as run:
             mlflow.log_params(
                 {
@@ -169,7 +174,7 @@ class Registry:
                     **({"target_anchor": spec["target_anchor"]} if spec.get("target_anchor") else {}),
                 }
             )
-            with trace_work("operational training", enabled=self.trace_enabled, run_id=run.info.run_id):
+            with trace_work("operational training", enabled=self.trace_enabled, run_id=run.info.run_id, tags=lambda: labels or {}):
                 model = make_model(spec)
                 if isinstance(model, StatsModel):
                     raise ValueError(
@@ -208,7 +213,7 @@ class Registry:
                 })
             # Last: a run that stops before this line leaves no version, so no version lacks its files.
             version = str(mlflow.register_model(f"models:/{info.model_id}", self.name).version)
-            mlflow.set_tag("model_version", version)
+            mlflow.set_tags({"model_version": version, "mlflow.runName": run_name(day, "train", version, why(tags.get("reason", "")))})
 
         if not self.client.get_registered_model(self.name).description:
             self.client.update_registered_model(
@@ -227,9 +232,24 @@ class Registry:
             "n_features": len(used_cols),
             "n_split_features": usage.get("n_split_features"),
             "as_of": str(as_of),
+            # What the comparison of two versions shows beside each other (ops/shadow.py).
+            "model_kind": model_kind, "columns": ", ".join(used_cols) if len(used_cols) <= 12 else f"{len(used_cols)} columns",
+            "settings": ", ".join(f"{k}={v}" for k, v in {**(inner.get("params") or {}), **({"lookback_days": spec["lookback_days"]} if "lookback_days" in spec else {})}.items()) or "none",
+            "train_start": str(train.index[0].date()), "train_end": str(train.index[-1].date()),
+            "data_version": ((labels or {}).get("data_id") or "").rpartition(" · ")[2] or None,
         }
         self._cache[version] = wrapper
         return version
+
+    def model_id(self, version: str) -> str | None:
+        """MLflow's own id of the logged model behind a version, for links between records."""
+        if version not in self._ids:
+            source = self.client.get_model_version(self.name, version).source or ""
+            self._ids[version] = source.removeprefix("models:/") if source.startswith("models:/m-") else None
+        return self._ids[version]
+
+    def columns(self, version: str) -> list[str]:
+        return list(self._cache[version].columns) if version in self._cache else []
 
     def set_alias(self, alias: str, version: str) -> None:
         self.client.set_registered_model_alias(self.name, alias, version)

@@ -1,0 +1,149 @@
+"""The trial of a candidate beside the version in service, in numbers and words, for the section "Shadow model".
+
+Read from the stored rows only. The decision itself is taken in ops/daily.py and ops/policies.py: the two means here are the
+means it compared, over the same nights, and tests/test_decisions_table.py holds the verdict against the one that was stored.
+"""
+
+from __future__ import annotations
+
+
+
+import numpy as np
+import pandas as pd
+
+from ..evaluate import pinball_daily
+from . import lineage
+
+FEW = 30  # nights: below this the text says that a difference may be chance
+
+
+def _nights(store, versions: list[str], quantiles: list[float], limit: int | None) -> tuple[list[dict], int]:
+    """(nights with a real number, count of nights without one). As the decision counts them: the first `limit` with a score."""
+    marks = ", ".join("?" * len(versions))
+    rows = store.query(
+        f"""SELECT f.target_date AS day, m.actual, m.score, m.lower, m.forecast, m.upper, m.served_lower, m.served_upper, m.model_version AS version,
+                   f.lower AS c_lower, f.forecast AS c_forecast, f.upper AS c_upper, f.served_lower AS c_served_lower, f.served_upper AS c_served_upper, f.model_version AS c_version
+            FROM forecasts f LEFT JOIN monitoring m ON m.date = f.target_date
+            WHERE f.role = 'challenger' AND f.model_version IN ({marks}) ORDER BY f.target_date""", tuple(versions))
+    last = store.query("SELECT MAX(target_date) AS day FROM forecasts WHERE role = 'champion'")[0]["day"]
+    scored = [r for r in rows if r["actual"] is not None and r["score"] is not None][:limit]
+    end = scored[-1]["day"] if limit and len(scored) == limit else last
+    for r in scored:
+        r["c_score"] = float(pinball_daily(np.array([r["actual"]], dtype=float), np.array([[r["c_lower"], r["c_forecast"], r["c_upper"]]], dtype=float), np.asarray(quantiles))[0])
+    return scored, sum(1 for r in rows if (r["actual"] is None or r["score"] is None) and r["day"] < end)
+
+
+def _side(rows: list[dict], p: str) -> dict:
+    y = np.array([r["actual"] for r in rows], dtype=float)
+    pick = lambda name: np.array([r[f"{p}served_{name}"] if r[f"{p}served_{name}"] is not None else r[f"{p}{name}"] for r in rows], dtype=float)  # noqa: E731
+    low, high, mid = pick("lower"), pick("upper"), np.array([r[f"{p}forecast"] for r in rows], dtype=float)
+    return {"error": np.abs(y - mid), "score": np.array([r[f"{p}score"] for r in rows], dtype=float), "inside": (low <= y) & (y <= high), "above": y > high, "below": y < low, "width": high - low}
+
+
+def _performance(rows: list[dict], unit: str) -> list[dict]:
+    c, a = _side(rows, "c_"), _side(rows, "")
+    lines = [
+        (f"average error ({unit})", c["error"].mean(), a["error"].mean(), "lower", 2), ("pinball loss", c["score"].mean(), a["score"].mean(), "lower", 3),
+        ("nights inside the range", c["inside"].sum(), a["inside"].sum(), "higher", 0), ("nights above the range", c["above"].sum(), a["above"].sum(), "lower", 0),
+        ("nights below the range", c["below"].sum(), a["below"].sum(), "lower", 0), (f"average width of the range ({unit})", c["width"].mean(), a["width"].mean(), "narrower", 1),
+        ("nights it was closer", (c["error"] < a["error"]).sum(), (a["error"] < c["error"]).sum(), "higher", 0)]
+    out = []
+    for what, mine, theirs, good, digits in lines:
+        gap = float(mine) - float(theirs)
+        equal = abs(gap) < 0.5 * 10 ** -digits
+        better = "equal" if equal else "candidate" if (gap > 0) == (good == "higher") else "in service"
+        out.append({"measure": what, "candidate": f"{mine:.{digits}f}", "in service": f"{theirs:.{digits}f}", "difference": "0" if equal else f"{gap:+.{digits}f}".replace("-", "−"),
+                    "better": f"{better} (narrower)" if good == "narrower" and not equal else better})
+    return out
+
+
+def _side_by_side(state: dict, record: dict, version: str, against: str) -> list[dict]:
+    runs, kinds = state.get("runs", {}), {}
+    if state.get("champion") == against:
+        kinds[against] = (state.get("champion_spec") or {}).get("kind")
+    kinds[version] = record["kind"]
+    lines = []
+    for what, value in (
+        ("version", lambda v, r: f"v{v}"), ("model kind", lambda v, r: r.get("model_kind") or kinds.get(v)), ("inputs", lambda v, r: r.get("columns")),
+        ("settings", lambda v, r: r.get("settings")), ("trained on", lambda v, r: f"{r['train_start']} to {r['train_end']}" if r.get("train_end") else None),
+        ("dataset version", lambda v, r: r.get("data_version")),
+    ):
+        mine, theirs = (value(v, runs.get(v, {})) or "not recorded" for v in (version, against))
+        lines.append({"what": what, "candidate": str(mine), "in service": str(theirs), "differs": "yes" if mine != theirs else "same"})
+    return lines
+
+
+def rule(state: dict) -> tuple[float, str]:
+    """(margin in percent, the rule in words), from the stored policy."""
+    margin = (state.get("policy") or {}).get("margin_percent")
+    if margin is None:
+        return 0.0, "promoted if its mean pinball loss over the trial is not above that of the version in service"
+    return float(margin), "promoted only if its mean pinball loss over the trial is lower" + (f" by at least {margin:g} %" if margin else "")
+
+
+def wins(state: dict, candidate: float, active: float) -> bool:
+    from .policies import lower
+
+    margin = (state.get("policy") or {}).get("margin_percent")
+    return candidate <= active if margin is None else lower(candidate, active * (1 - margin / 100))
+
+
+def trials(store, records: list[dict] | None = None) -> list[dict]:
+    """Every trial, oldest first."""
+    state, out = store.get_state(), []
+    unit = (state.get("display") or {}).get("unit", "units")
+    unit = "bags" if unit == "túi" else unit
+    planned = state.get("shadow_days")
+    for r in reversed(records if records is not None else lineage.build(store)):
+        if "nights" not in r["trial"]:
+            continue
+        running = r["status"] == "trial"
+        nights, left_out = _nights(store, r["versions"], state["quantiles"], None if running else r["trial"]["nights"])
+        version, against = r["versions"][-1], r["compared_with"]
+        begun = r["trial"].get("from") or r["started"]
+        last = nights[-1]["day"] if nights else begun
+        margin, says = rule(state)
+        means = [float(np.mean([n[k] for n in nights])) for k in ("c_score", "score")] if nights else None
+        change = lineage.percent(*means) if means else None
+        would = means and wins(state, *means)
+        if running:
+            head = f"v{version} on trial beside v{against}, night {len(nights)} of {planned}"
+            stand = (f"would be {'promoted' if would else 'discarded'} if the trial ended today: pinball {lineage.signed(change)}" if means else "no night scored yet")
+            stand += f"; provisional until night {planned}"
+        else:
+            head = f"v{version} beside v{against}, {begun} to {last}, {r['outcome']}"
+            stand = f"{r['outcome']}: pinball {lineage.signed(change)}" if means else r["outcome"]
+        few = f" {len(nights)} nights are few: a difference this small may be chance." if len(nights) < FEW else ""
+        due = str((pd.Timestamp(begun) + pd.Timedelta(days=int(planned) + left_out)).date()) if running and planned else r["on"]
+        total, line = 0.0, []
+        for n in nights:
+            total += n["c_score"] - n["score"]
+            errors = abs(n["actual"] - n["c_forecast"]), abs(n["actual"] - n["forecast"])
+            line.append({
+                "day": n["day"], "real": n["actual"], "candidate": n["c_forecast"], "in_service": n["forecast"],
+                "c_lower": n["c_served_lower"] if n["c_served_lower"] is not None else n["c_lower"], "c_upper": n["c_served_upper"] if n["c_served_upper"] is not None else n["c_upper"],
+                "a_lower": n["served_lower"] if n["served_lower"] is not None else n["lower"], "a_upper": n["served_upper"] if n["served_upper"] is not None else n["upper"],
+                "error_candidate": errors[0], "error_in_service": errors[1], "pinball_candidate": n["c_score"], "pinball_in_service": n["score"], "running": total,
+                "closer": "equal" if abs(errors[0] - errors[1]) < 1e-9 else "candidate" if errors[0] < errors[1] else "in service"})
+        out.append({
+            "id": r["id"], "from": begun, "to": last, "running": running, "version": version, "against": against, "title": head,
+            "means": means, "would_win": bool(would) if means else None,
+            "who": [*_side_by_side(state, r, version, against)],
+            "progress": [{"what": k, "said": v} for k, v in (
+                ("status", "running" if running else "finished"), ("nights compared", f"{len(nights)} of {planned}" + (f", {left_out} without a real number left out of both sides" if left_out else "")),
+                ("started", begun), ("decision expected" if running else "decided", str(due)), ("why it started", r["why"]), ("decision record", r["id"]),
+                ("rule", says), ("where it stands" if running else "result", stand + "." + few))],
+            "performance": _performance(nights, unit) if nights else [], "nights": line})
+    return out
+
+
+def flag(state: dict, records: list[dict], found: list[dict]) -> dict:
+    """Is a trial running, in one line. Never a bare dash."""
+    if found and found[-1]["running"]:
+        return {"active": True, "text": f"yes · {found[-1]['title'].replace(' on trial beside ', ' against ')}"}
+    if not state.get("shadow_days"):
+        return {"active": False, "text": "no · this setup does not use shadow trials"}
+    if not found:
+        return {"active": False, "text": "no · no candidate has been on trial yet"}
+    last = next(r for r in records if r["id"] == found[-1]["id"])
+    return {"active": False, "text": f"no · no candidate on trial; last trial v{found[-1]['version']}, {last['outcome']}"}

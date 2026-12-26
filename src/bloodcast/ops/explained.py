@@ -1,0 +1,95 @@
+"""Which configuration a run used, in words and as a file, without internet.
+
+Every run gets `config.yaml` (the settings that decide a result, no path and no secret) and a short summary in its description,
+with what changed since the configuration before. A new run says `config_file = to be written`; the end of each night completes
+all of these, so a run that MLflow missed is completed by a later night.
+"""
+
+from __future__ import annotations
+
+import yaml
+
+from ..artifacts import configuration
+from . import records
+
+FILE, WAITING, DONE, HEAD = "config_file", "to be written", "config.yaml", "**Cấu hình"
+RULES = {
+    "error_too_high": "pinball trung bình", "score_ratio_warning": "pinball vượt mức tham chiếu, cảnh báo", "score_ratio_critical": "pinball vượt mức tham chiếu, nghiêm trọng",
+    "coverage_drop": "độ phủ giảm, cảnh báo", "coverage_drop_critical": "độ phủ giảm, nghiêm trọng", "psi_warning": "nhu cầu lệch (PSI), cảnh báo",
+    "psi_critical": "nhu cầu lệch (PSI), nghiêm trọng", "upper_misses": "số ngày vượt mức cao", "lower_misses": "số ngày dưới mức thấp"}
+
+
+def settings(ctx) -> dict:
+    return {"operations": configuration(ctx.ops), "pipeline": configuration(ctx.pcfg)}
+
+
+def remember(ctx, day) -> None:
+    """Keep each configuration this history used, in order, in the state. Called in the transaction of a night."""
+    digest = (ctx.identity or {}).get("config_sha256")
+    known = ctx.store.get_state().get("configurations", [])
+    if digest and digest not in [c["sha256"] for c in known]:
+        ctx.store.set_state({"configurations": [*known, {"sha256": digest, "name": ctx.config_file, "since": str(day), "settings": settings(ctx)}]})
+
+
+def _flat(value, prefix="") -> dict[str, str]:
+    if not isinstance(value, dict):
+        return {prefix: str(value)}
+    return {k: v for name, part in value.items() for k, v in _flat(part, f"{prefix}.{name}" if prefix else str(name)).items()}
+
+
+def changes(before: dict, after: dict) -> list[str]:
+    a, b = _flat(before), _flat(after)
+    return [f"{k.partition('.')[2]}: {a.get(k, 'không có')} → {b.get(k, 'không có')}" for k in sorted({*a, *b}) if a.get(k) != b.get(k)]
+
+
+def summary(known: list[dict], digest: str) -> str:
+    at = next((i for i, c in enumerate(known) if c["sha256"] == digest), None)
+    if at is None:
+        return f"{HEAD}:** không được lưu lại."
+    ops, model = known[at]["settings"]["operations"], known[at]["settings"]["operations"].get("model") or {}
+    monitoring, gate = ops["monitoring"], (ops.get("retraining") or {}).get("gate")
+    policy = ops.get("policy") or {}
+    shadow = policy.get("shadow_days") if policy else (ops.get("retraining") or {}).get("shadow_days")
+    inner = model.get("model") or model
+    lines = {
+        "Mô hình": " · ".join(filter(None, (str(inner.get("kind") or inner.get("name")), f"học {model['lookback_days']} ngày gần nhất" if model.get("lookback_days") else ""))),
+        "Đầu vào": ", ".join(model["columns"]) if model.get("columns") else "mọi biến của pipeline",
+        "Đổi mô hình": records.changes_when(ops),
+        "Kiểm tra ứng viên": f"{gate['days']} ngày gần nhất, được kém tối đa {100 * gate['tolerance']:g}%" if gate and not policy else "theo chính sách ở dòng trên",
+        "Chạy thử song song": f"{shadow} ngày" if shadow else "không dùng",
+        "Khoảng dự báo": f"phân vị {ops['quantiles'][0]:g} đến {ops['quantiles'][-1]:g}" + (f", chỉnh theo {ops['calibration']['window_days']} ngày gần nhất" if ops.get("calibration") else ", không chỉnh"),
+        "Cảnh báo": f"xét {monitoring['window_days']} ngày gần nhất: " + ("; ".join(f"{RULES.get(k, k)} {v}" for k, v in (monitoring.get("rules") or {}).items() if v is not None) or "không có"),
+    }
+    if at:
+        diff = changes(known[at - 1]["settings"], known[at]["settings"])
+        lines["Khác cấu hình trước"] = f"từ {known[at]['since']}: " + ("; ".join(diff[:12]) or "chỉ khác lời chú thích")
+    else:
+        lines["Khác cấu hình trước"] = "không, đây là cấu hình đầu tiên của hệ thống"
+    return f"{HEAD}** `{known[at]['name']}`, đầy đủ trong tệp `config.yaml` ở tab Artifacts:\n\n" + "\n".join(f"- {k}: {v}" for k, v in lines.items())
+
+
+def noted(ctx, text: str, digest: str | None = None) -> str:
+    """A description with the summary of the configuration below it."""
+    return f"{text}\n\n{summary(ctx.store.get_state().get('configurations', []), digest or (ctx.identity or {}).get('config_sha256'))}"
+
+
+def complete_runs(ctx) -> int:
+    """Write the file and the summary of every run that still waits for them."""
+    client, known = ctx.registry.client, ctx.store.get_state().get("configurations", [])
+    texts = {c["sha256"]: f"# {c['name']} · SHA-256 {c['sha256']}\n# used from {c['since']}\n" + yaml.safe_dump(c["settings"], allow_unicode=True, sort_keys=False) for c in known}
+    names = {records.experiment_name(ctx.ops, part) for part in records.ABOUT}
+    ids = [e.experiment_id for e in (client.get_experiment_by_name(n) for n in names) if e is not None and e.lifecycle_stage == "active"]
+    done, token = 0, None
+    while True:
+        page = client.search_runs(ids, f"tags.{FILE} = '{WAITING}'", max_results=500, page_token=token) if ids else []
+        for run in page:
+            digest, tags = run.data.tags.get("config_sha256"), run.data.tags
+            if ctx.save_bundles and digest in texts:  # private values never enter a server whose files are not private
+                client.log_text(run.info.run_id, texts[digest], DONE)
+            if HEAD not in (note := tags.get(records.NOTE, "")):
+                client.set_tag(run.info.run_id, records.NOTE, f"{note}\n\n{summary(known, digest)}".strip())
+            client.set_tag(run.info.run_id, FILE, DONE if ctx.save_bundles and digest in texts else "not stored for private data")
+            done += 1
+        token = getattr(page, "token", None)
+        if not token:
+            return done

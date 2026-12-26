@@ -13,17 +13,19 @@ is written, so the first line there has no Markdown.
 from __future__ import annotations
 
 import json
+import os
 from contextlib import suppress
 
 import pandas as pd
 
 from ..tracking import (
-    COMPARED, ZENODO_SOURCE, _bar, algorithm, in_words, model_tags, saved_view, write_compared_models,
+    COMPARED, FINISHED, ZENODO_SOURCE, _bar, algorithm, in_words, model_name, model_tags, saved_view, write_compared_models,
 )
+from ..run_tags import COMMON as EACH, SHORT, common, experiment_name, labelled, release, run_name, source_name, version as shown_version, why  # noqa: F401 - names for the callers
 from . import received
 
 DATASET, UNIT, BAGS, LICENCE = "platelet_demand_daily", "bags", "túi", "CC BY 4.0"
-SHOWN = 8  # characters of a data version in a digest or a tag; the whole value is in the profile of the dataset
+SHOWN = SHORT  # characters of a data version in a digest or a tag; the whole value is in the profile of the dataset
 NOTE = "mlflow.note.content"
 COLUMNS = {"max_temp": "MaxTemp", "min_temp": "MinTemp", "rainy": "rainy"}  # as the file names them
 SERIES = {"platelet_total": "D1 + D2", "platelet_emergency": "D1", "platelet_regular": "D2"}
@@ -42,6 +44,88 @@ def policy_of(ops: dict) -> str:
 
 def coverage_key(ctx) -> str:
     return f"live_coverage_{round(100 * (ctx.quantiles[-1] - ctx.quantiles[0]))}"
+
+
+# --- the tags that every record has ---------------------------------------------------------------------------------
+def _made_with(ctx, day) -> dict:
+    """Commit, configuration and data of the night for `day`: from its stored rows when it is over, else those of now."""
+    now, day = ctx.identity or {}, str(day)
+    commit = now.get("git_head")
+    found = {"commit": commit, "dirty": now.get("git_dirty") == "true", "config": now.get("config_sha256"), "sha256": now.get("data_sha256"),
+             "version": (ctx.data_version or {}).get("dvc_md5") or now.get("data_sha256"), "image": os.environ.get("BLOODCAST_IMAGE_ID")}
+    if rows := ctx.store.query("SELECT git_head, config_sha256 FROM forecasts WHERE target_date = ? AND role = 'champion'", (day,)):
+        found["config"] = rows[0]["config_sha256"]
+        if rows[0]["git_head"] != commit:
+            image = [r.get("image_id") for r in ctx.store.get_state().get("releases", []) if r.get("commit") == rows[0]["git_head"]]
+            found |= {"commit": rows[0]["git_head"], "dirty": False, "image": image[-1] if image else None}
+    if rows := ctx.store.query("SELECT dvc_md5, file_sha256 FROM data_versions WHERE forecast_date = ?", (day,)):
+        found |= {"sha256": rows[0]["file_sha256"], "version": rows[0]["dvc_md5"]}
+    return found
+
+
+def known_through(ctx, day) -> str | None:
+    """The last day that had a number on the evening before `day`."""
+    if ctx.source_rows is None:
+        return None
+    known = ctx.source_rows.index[ctx.source_rows.index < pd.Timestamp(day)]
+    return str(known[-1].date()) if len(known) else None
+
+
+def config_name(ctx, digest) -> str | None:
+    if digest == (ctx.identity or {}).get("config_sha256"):
+        return ctx.config_file
+    return next((c["name"] for c in ctx.store.get_state().get("configurations", []) if c["sha256"] == digest), None)
+
+
+def labels(ctx, run_type: str, day, *, version="", trigger="", outcome="", decision="") -> dict[str, str]:
+    """The tag set of run_tags.py for one record about the night of `day`. Identities only, so also for private data."""
+    made = _made_with(ctx, day)
+    return common(
+        run_type=run_type, series=ctx.target, registered_model=ctx.registry.name,
+        model_version=version, trigger=trigger, outcome=outcome, decision_date=day, decision_id=decision, data_through=known_through(ctx, day),
+        data_id=labelled(source_name(ctx.pcfg["source"]), made["version"]), data_sha256=made["sha256"],
+        config_id=labelled(config_name(ctx, made["config"]) or "configuration", made["config"]), config_sha256=made["config"], config_file="see its runs" if run_type in ("inference", "alias") else "to be written",
+        git_commit=f"{made['commit']}-dirty" if made["commit"] and made["dirty"] else made["commit"], release=release(made["commit"], made["image"]))
+
+
+ABOUT = {
+    "training": "Mỗi lượt là một lần huấn luyện một phiên bản. Vì sao huấn luyện và số phận của nó nằm ở decisions.",
+    "evaluations": "Mỗi lượt là một lần kiểm tra trên những ngày đã qua, trước khi một mô hình được dùng. Thuộc về một lượt ở decisions.",
+    "decisions": "Mỗi lượt là một quyết định trọn vẹn về một ứng viên. Các bước nằm ở evaluations và training, cùng decision_id.",
+    "nights": "Mỗi lượt là một đêm: dữ liệu và phiên bản đã dùng. Từng dự báo nằm ở inference.",
+    "comparisons": "Mỗi lượt là một mô hình trong một lần so sánh do cảnh báo. Kết luận nằm ở decisions.",
+    "inference": "Không có lượt chạy, chỉ có trace: mỗi trace là một dự báo đã đưa ra. Mở tab Traces. Phiên bản đã dùng nằm ở training.",
+    "production": "Mỗi lượt là một lần kiểm tra, một kết quả chạy thử, hoặc điểm từng ngày của một phiên bản. Kết luận nằm ở decisions.",
+}
+
+
+def system(ops: dict) -> str:
+    """Which system this server holds, said once here and not in the name or the tags of every run."""
+    role = "Production" if ops.get("tracking_role") == "production" else "Development"
+    period = ops.get("simulation") or {}
+    mode = f" Chạy mô phỏng từng đêm từ {period['start']} đến {period['end']}; mọi ngày trong tên và thẻ là ngày mô phỏng." if (
+        period.get("end") and os.environ.get("OPS_MODE") != "live") else ""
+    return f"Hệ thống: {role}, chuỗi {ops['target_series']}. Khi nào đổi mô hình: {changes_when(ops)}.{mode}"
+
+
+def label_experiments(ctx) -> None:
+    """The same names and a description on the experiments. What changes from run to run says `see runs`; what is there
+    already stays."""
+    client, ops = ctx.registry.client, ctx.ops
+    model = client.get_registered_model(ctx.registry.name)
+    if "Hệ thống:" not in (model.description or "") and not model.tags:  # a public model gets a whole card (model_card)
+        client.update_registered_model(ctx.registry.name, description=f"Dự báo nhu cầu của ngày mai. `@champion` là bản đang dùng.\n\n{system(ops)}")
+    kinds = {
+        experiment_name(ops, part): (part, kind) for part, kind in (
+            ("training", "training"), ("evaluations", "evaluation"), ("decisions", "decision"), ("nights", "night"), ("comparisons", "comparison"),
+            ("inference", "inference"), ("production", "gate, shadow, monitoring"))}
+    period = ops.get("simulation") or {}
+    for name, (part, kind) in kinds.items():
+        experiment = client.get_experiment_by_name(name)
+        if experiment is not None and "release" not in experiment.tags:
+            complete(client, experiment, {NOTE: f"{ABOUT[part]}\n\n{system(ops)}", **dict.fromkeys(common(**dict.fromkeys(EACH, "")), "see runs"), **{
+                "run_type": kind, "series": ctx.target, "registered_model": ctx.registry.name,
+                "decision_date": f"{period.get('start', '')} → {period.get('end', '')}" if period else "see runs"}})
 
 
 # --- the data -------------------------------------------------------------------------------------------------------
@@ -100,10 +184,6 @@ def check(ops: dict) -> None:
             raise ValueError(f"mlflow_experiments.{part}: expected name and description of one of {', '.join(SUFFIXES)}, or a description of training")
 
 
-def experiment_name(ops: dict, suffix: str) -> str:
-    return ((ops.get("mlflow_experiments") or {}).get(suffix) or {}).get("name") or f"{ops['experiment']}-{suffix}"
-
-
 def page(ops: dict, part: str) -> dict[str, str]:
     """Tags of a new experiment: what a run of it is, and the table view "Overview"."""
     policy, monitoring = ops.get("policy") or {}, ops["monitoring"]
@@ -115,9 +195,12 @@ def page(ops: dict, part: str) -> dict[str, str]:
             "tags.status tags.role tags.trigger tags.algorithm metrics.live_pinball metrics.live_mae metrics.live_coverage_80 "
             "metrics.live_days tags.trained_through", {"status": 75, "role": 85, "trigger": 75, "algorithm": 140, "live_mae": 80, "live_coverage_80": 130, "trained_through": 120}),
         "decisions": (
-            "decision", "Mỗi lượt là một quyết định: so mô hình, đề xuất, đổi hoặc giữ, kèm số liệu đã dùng.",
-            "tags.outcome tags.trigger tags.candidate tags.model_in_use metrics.pinball_candidate metrics.pinball_in_use metrics.misses",
-            {"outcome": 125, "trigger": 70, "candidate": 110, "model_in_use": 140, "pinball_candidate": 128, "pinball_in_use": 112}),
+            "decision", "Mỗi lượt là một quyết định trọn vẹn: kiểm tra ứng viên, chạy thử song song, dùng hoặc loại.\n\n"
+            "Các bước của nó nằm trong thí nghiệm huấn luyện và kiểm tra; lọc theo `decision_id` để thấy tất cả. "
+            "Chênh lệch là ứng viên so với bản đang dùng, số âm là tốt hơn.",
+            "tags.decision_date tags.model_version tags.outcome tags.trigger metrics.check_difference_pct metrics.trial_difference_pct "
+            "metrics.trial_nights metrics.service_nights tags.in_service params.compared_with",
+            {"decision_date": 110, "outcome": 210, "check_difference_pct": 160, "trial_difference_pct": 150, "in_service": 190}),
         "evaluations": (
             "validation", "Mỗi lượt là một lần kiểm tra trên những ngày đã qua, trước khi một mô hình được dùng.",
             "tags.algorithm metrics.pinball metrics.days params.evaluation_start", {"algorithm": 145, "evaluation_start": 130}),
@@ -135,8 +218,9 @@ def page(ops: dict, part: str) -> dict[str, str]:
             "tags.comparison tags.decision metrics.better_than_in_use metrics.pinball params.first_day params.last_day", {"better_than_in_use": 150}),
     }[part]
     given = (ops.get("mlflow_experiments") or {}).get(part) or {}
-    return {NOTE: given.get("description") or note, "stage": stage, "target": ops["target_series"], "policy": policy_of(ops),
-            **saved_view("overview", "Overview", fields, widths={f.split(".")[1]: 90 for f in fields.split()} | widths)}
+    return {NOTE: given.get("description") or f"{note}\n\n{system(ops)}", "stage": stage, "target": ops["target_series"],
+            **saved_view("overview", "Overview", fields, widths={f.split(".")[1]: 90 for f in fields.split()} | widths,
+                         **({"order": "tags.`decision_date`", "ascending": False, "search_filter": f"{FINISHED} AND tags.run_type = 'decision'"} if part == "decisions" else {}))}
 
 
 def complete(client, experiment, wanted: dict) -> None:
@@ -198,7 +282,9 @@ def model_card(ops: dict, source: dict) -> str:
 - **Thay đổi khi nào:** {changes_when(ops)}.
 - **Giới hạn:** một bệnh viện; mục tiêu {100 * (high - low):.0f}% số ngày nằm trong khoảng là mức mong muốn, không phải cam kết.
 
-`@champion` là bản đang dùng.{challenger}"""
+`@champion` là bản đang dùng.{challenger}
+
+{system(ops)}"""
 
 
 def describe_model(ctx) -> None:
@@ -273,6 +359,8 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
 
     `status`: in use | shadow | replaced | rejected. `live`: its metrics of the days in use or in shadow. `decision`: the last
     event that promoted or rejected it, with its details."""
+    from . import explained  # it uses the words of this module
+
     client, name = ctx.registry.client, ctx.registry.name
     known, params, trained = client.get_model_version(name, version), _params(client, run_id), _training(ctx, version)
     reason = trained.get("reason") or params.get("reason", "")
@@ -299,10 +387,10 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
     elif refused:
         text += " Không được dùng, vì dự báo đầu tiên của nó không hợp lệ."
     text = "\n\n".join(filter(None, [text, _results(ctx, status, promoted, live, bool(replaced) and not promoted)]))
-    on_run = {**tags, NOTE: text, **({"replaces_version": replaced} if replaced else {})}
+    on_run = {**tags, NOTE: explained.noted(ctx, text, params.get("config_sha256")), **({"replaces_version": replaced} if replaced else {})}
     if "status" not in known.tags:  # the first time
         model = algorithm(params["model_kind"], trained.get("model"))
-        on_run |= {"stage": "training", "policy": policy_of(ctx.ops), **model_tags(model), "mlflow.runName": f"v{version} · {model} · {params['as_of']}"}
+        on_run |= {"stage": "training", **model_tags(model)}
         describe_model(ctx)
         complete(client, client.get_experiment_by_name(ctx.ops["experiment"]), page(ctx.ops, "training"))
         hide_empty_default(client)
@@ -363,7 +451,7 @@ def decision(ctx, row: dict, d: dict) -> tuple[str, dict, dict, list]:
         "promote": "model replaced", "reject": "model kept", "refit_invalid": "version not used", "refit_blocked": "version not used"}[event]
     reason = _training(ctx, row["model_version"]).get("reason", "") if event in ("refit_invalid", "refit_blocked") else "alert"
     tags = {"stage": "decision", "decision_type": event, "trigger": trigger(reason), "outcome": outcome, "model_in_use": old, "candidate": new,
-            "data_version": d["data_dvc_md5"][:SHOWN] if "data_dvc_md5" in d else "unknown", "policy": policy_of(ctx.ops),
+            "data_version": d["data_dvc_md5"][:SHOWN] if "data_dvc_md5" in d else "unknown",
             NOTE: _decision_text(ctx, event, d, row["model_version"], old, new)}
     metrics = {}
     if new in scores and old in scores:
@@ -376,19 +464,21 @@ def decision(ctx, row: dict, d: dict) -> tuple[str, dict, dict, list]:
         d.pop(said, None)
     name = {"comparison": f"compare {len(scores)} models", "proposal": f"propose {new}", "promote": f"switch to {new}",
             "reject": f"keep {old}", "refit_invalid": f"refuse a refit of {new}", "refit_blocked": f"block a refit of {new}"}[event]
-    return f"{row['date']} · {name}", tags, metrics, inputs
+    return f"{row['date']} · {event} · {shown_version(row['model_version'])} · {name}", tags, metrics, inputs
 
 
-def compared_models(ctx, experiment_id: str, key: str, row: dict, d: dict, tags: dict, inputs: list) -> None:
+def compared_models(ctx, experiment_id: str, key: str, row: dict, d: dict, tags: dict, inputs: list, decision: str = "") -> None:
     """One run per model of a comparison that an alert opened, and a chart view of its own. `key`: names the decision."""
     client, scores, old = ctx.registry.client, d["scores"], d["active_model"]
     better = d["decision"].startswith("propose")
     write_compared_models(client, experiment_id, {
         model: ({"pinball": loss, "better_than_in_use": scores[old] - loss},
                 {"decision": "in use" if model == old else "proposed" if better and model == tags["candidate"] else "not chosen",
-                 "stage": "model comparison", "data_version": tags["data_version"], "policy": tags["policy"]})
+                 "stage": "model comparison", "data_version": tags["data_version"],
+                 **labels(ctx, "comparison", row["date"], trigger="alert", decision=decision,
+                          outcome="in use" if model == old else "proposed" if better and model == tags["candidate"] else "not chosen")})
         for model, loss in scores.items()
-    }, tags={"comparison": row["date"], "policy_event": key},
+    }, tags={"comparison": row["date"], "policy_event": key}, name=lambda model, own: f"{row['date']} · comparison · {model_name(model)} · {own['outcome']}",
         params={"first_day": d["first_day"], "last_day": d["last_day"], "evaluated_days": ctx.ops["policy"]["comparison_days"]}, datasets=inputs)
     day = pd.Timestamp(row["date"])
     for tag, value in saved_view(

@@ -105,3 +105,37 @@ Nếu ai đó đã sửa một mô tả, hoặc đã sửa hay thêm lượt ch�
 Chúng được tính từ `forecasts.csv` và `refits.csv` có sẵn của lượt, không huấn luyện lại. Trước khi ghi, công cụ tính lại MAE và độ phủ từ các tệp đó và dừng nếu khác số đã lưu. Số đo, tham số và tệp cũ không đổi. Lượt nào được đặt tên dễ đọc thì tên cũ nằm ở thẻ `original_name`; hoàn tác trả lại tên cũ.
 
 Tên trang, lời giải thích và danh sách thí nghiệm cũ nằm trong `configs/public/mlflow_pages.yaml`. Thí nghiệm không có trong danh sách thì công cụ chỉ báo, không động vào. Danh sách Experiments xếp theo lần sửa cuối; khi thứ tự 0 đến 7 bị xáo, chạy lại công cụ.
+
+## Thẻ và tên của mọi bản ghi
+
+Mọi lượt chạy, thí nghiệm và trace của hệ thống vận hành có cùng một bộ thẻ, cùng tên, dựng bởi một hàm (`src/bloodcast/run_tags.py`). `none` nghĩa là thẻ không áp dụng cho bản ghi đó, `not recorded` nghĩa là không ai lưu, `see runs` ở thí nghiệm nghĩa là xem từng lượt. Chính sách và môi trường không nằm trong thẻ: mỗi hệ thống có máy chủ MLflow riêng, và mô tả của thí nghiệm, của mô hình đã nói điều đó một lần.
+
+| Thẻ | Nghĩa |
+|---|---|
+| `run_type` | Loại bản ghi: training, evaluation, gate, shadow, monitoring, night, decision, comparison, inference, replay, backtest |
+| `series` | Chuỗi số liệu được dự báo |
+| `registered_model` | Tên mô hình trong Model Registry |
+| `model_version` | Phiên bản mô hình mà bản ghi nói tới |
+| `trigger` | Vì sao có bản ghi: initial, schedule, alert, manual |
+| `outcome` | Kết quả: đang dùng, bị loại, đạt, không đạt... |
+| `decision_date` | Ngày mô phỏng (YYYY-MM-DD): đêm dự báo cho ngày này |
+| `decision_id` | Mã của quyết định; lọc theo mã này thấy trọn câu chuyện của một ứng viên |
+| `data_through` | Ngày cuối cùng đã có số liệu vào tối hôm đó |
+| `data_id` | Nguồn dữ liệu · 8 ký tự đầu của phiên bản (mã DVC, hoặc SHA-256 của tệp khi không có DVC) |
+| `data_sha256` | SHA-256 đầy đủ của tệp dữ liệu |
+| `config_id` | Tên tệp cấu hình · 8 ký tự đầu của SHA-256 |
+| `config_sha256` | SHA-256 đầy đủ của tệp cấu hình |
+| `config_file` | Tệp cấu hình đọc được, ở tab Artifacts của lượt chạy |
+| `git_commit` | Commit đầy đủ của mã đã chạy |
+| `release` | Bản phát hành: commit · image |
+
+Trace của một dự báo có thêm:
+
+| Thẻ | Nghĩa |
+|---|---|
+| `role` | champion (đang dùng) hoặc challenger (chạy thử) |
+| `flow_run_id` | Mã lượt chạy của đêm đó |
+
+**Tên lượt chạy** luôn theo một thứ tự: ngày mô phỏng · loại · phiên bản · kết quả hoặc lý do. Ví dụ `2019-12-20 · train · v7 · alert: upper_misses`, `2019-12-20 · gate · v7 · pass`, `2019-12-20 → 2019-12-30 · monitoring · v7 · shadow`, `2019-12-05 · decision · v6 · discarded on 2019-12-19`.
+
+**Một quyết định là một lượt** trong thí nghiệm `...-decisions`, mở khi bắt đầu kiểm tra ứng viên và cập nhật đến khi ứng viên được dùng hoặc bị loại. Bảng **Decisions** của Grafana dùng đúng các bản ghi này. Lọc `tags.decision_id = '...'` để thấy lượt kiểm tra, huấn luyện và chạy thử của cùng quyết định.

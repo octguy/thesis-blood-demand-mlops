@@ -285,7 +285,7 @@ def test_a_night_while_mlflow_is_down_is_logged_by_the_next_one(feed, monkeypatc
     feed.until("2019-01-02")
     flows.bootstrap_flow.fn(feed.cfg)
     publish = daily._publish_nights
-    monkeypatch.setattr(daily, "_publish_nights", lambda ctx: (_ for _ in ()).throw(mlflow.MlflowException("down")))
+    monkeypatch.setattr(daily, "_publish_nights", lambda *_: (_ for _ in ()).throw(mlflow.MlflowException("down")))
     feed.night("2019-01-01")
     assert feed.rows("SELECT mlflow_run_id FROM data_versions") == [{"mlflow_run_id": None}]
     monkeypatch.setattr(daily, "_publish_nights", publish)

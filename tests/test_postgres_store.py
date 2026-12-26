@@ -47,7 +47,7 @@ from test_daily import _fake_zenodo  # noqa: E402
 URL = os.environ.get("BLOODCAST_TEST_POSTGRES", "")
 needs_postgres = pytest.mark.skipif(not URL, reason="BLOODCAST_TEST_POSTGRES is not set")
 NIGHTS = 24
-CLOCK = {"recorded_at", "issued_at", "started_at", "finished_at", "seconds", "attempt_id", "trace_id", "flow_run_id", "run_id", "step_seconds"}
+CLOCK = {"recorded_at", "issued_at", "started_at", "finished_at", "seconds", "attempt_id", "trace_id", "flow_run_id", "run_id", "step_seconds", "decision_runs", "configurations", "runner_id"}
 
 
 @pytest.fixture
@@ -149,7 +149,7 @@ def test_the_same_nights_leave_the_same_rows(both):
         assert a == b, table
         # The last three are written by the nightly flow, not by run_day: test_the_daily_feed_goes_on_from_a_new_machine_every_night.
         assert a or table in ("night_runs", "received_days", "data_versions"), f"{table} is empty, so nothing was compared"
-    a, b = ({r["key"]: without_clock(json.loads(r["value"])) for r in rows(both[k][0], "state") if not r["key"].endswith("_at")} for k in ("sqlite", "postgres"))
+    a, b = ({r["key"]: without_clock(json.loads(r["value"])) for r in rows(both[k][0], "state") if not r["key"].endswith("_at") and r["key"] not in CLOCK} for k in ("sqlite", "postgres"))
     assert a == b
     evidence = [rows(both[k][0], "gate_evidence") for k in ("sqlite", "postgres")]
     assert [r["event_row"] for r in evidence[0]] == [r["event_row"] for r in evidence[1]]
@@ -883,7 +883,7 @@ def test_an_mlflow_error_does_not_keep_the_store_locked(kind, place, tmp_path, m
     store.set_state({"outcomes_pending": ["1"]})
     store.commit()
 
-    def publish(ctx, versions):
+    def publish(ctx, versions, lineage):
         ctx.store.set_state({"reached_mlflow": True})
         raise mlflow.exceptions.MlflowException("stopped answering")
 

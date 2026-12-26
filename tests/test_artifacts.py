@@ -191,7 +191,7 @@ def test_study_inventory_counts_finished_runs_and_manifests_after_pagination():
     from bloodcast.tracking import ARTIFACT_TAG, FINISHED, study_inventory
 
     names = {
-        "ops-public-zenodo-dev2018": "2",
+        "training": "2",
         "zenodo-2018-screening": "9",
         "separate-study": "11",
     }

@@ -7,6 +7,7 @@ import json
 import math
 import os
 import platform
+import re
 import subprocess
 import time
 from contextlib import contextmanager, suppress
@@ -15,6 +16,7 @@ from importlib.metadata import PackageNotFoundError, distributions, version
 from pathlib import Path
 
 from . import development
+from .run_tags import COMMON, INFERENCE, experiment_name
 
 # Keep comparable units together. A gate is an evaluation, even when training stops.
 VIEWS = {
@@ -54,16 +56,12 @@ PILOT_VIEW_KEY = "bloodcast-pilot"
 
 
 OPERATING_EXPERIMENTS = {
-    "ops-public-zenodo-prod": "Huấn luyện Prod",
-    "ops-public-zenodo-dev2018-prod-adaptive6": "Huấn luyện Prod",  # earlier stores
-    "ops-public-zenodo-dev2018": "Huấn luyện Dev",
+    "training": "Huấn luyện",
 }
 WORKFLOWS = {
     "zenodo-2018-selection": "Model selection",
     "zenodo-2018-policies": "Policy comparison",
-    "ops-public-zenodo-dev2018": "Dev operations",
-    "ops-public-zenodo-prod": "Prod operations",
-    "ops-public-zenodo-dev2018-prod-adaptive6": "Prod operations",  # earlier stores
+    "training": "Operations",
 }
 FINISHED = "attributes.status = 'FINISHED'"
 
@@ -111,7 +109,7 @@ def saved_view(key, label, fields, *, widths=None, order=None, ascending=True, s
         "searchFilter": search_filter, "runsHiddenMode": "SHOW_ALL",
     }
     if order:
-        state.update(orderByKey=f"metrics.`{order}`", orderByAsc=ascending)
+        state.update(orderByKey=order if "`" in order else f"metrics.`{order}`", orderByAsc=ascending)
     if sections:
         state.update(
             isAccordionReordered=True,
@@ -162,9 +160,10 @@ def _scatter(x, y, title=None):
     }
 
 
-def write_compared_models(client, experiment_id, models, *, tags=None, params=None, datasets=()):
+def write_compared_models(client, experiment_id, models, *, tags=None, params=None, datasets=(), name=None):
     """One finished run per compared model, best pinball first: {model: (metrics, tags)}. A model that already has a
-    finished run with the same `tags` is left alone, so a retry after an outage adds nothing twice."""
+    finished run with the same `tags` is left alone, so a retry after an outage adds nothing twice. `name(model, its tags)`: the
+    name of its run; without it, the name of the model."""
     from mlflow.entities import Metric, Param
 
     tags = {k: str(v) for k, v in (tags or {}).items()}
@@ -173,7 +172,7 @@ def write_compared_models(client, experiment_id, models, *, tags=None, params=No
     for model, (metrics, own) in sorted(models.items(), key=lambda m: m[1][0]["pinball"]):
         if model in there:
             continue
-        run = client.create_run(experiment_id, run_name=model_name(model),
+        run = client.create_run(experiment_id, run_name=name(model, own) if name else model_name(model),
                                 tags={**development.tags(), **tags, **model_tags(model), **own}).info.run_id
         now = time.time_ns() // 1_000_000
         client.log_batch(run, metrics=[Metric(k, float(v), now, 0) for k, v in metrics.items()],
@@ -446,8 +445,11 @@ def _cohort_view(client, exp, tags):
 
 
 @contextmanager
-def trace_work(name, *, enabled, run_id=None, attributes=None, destination=None):
-    """Record explicit metadata. Keep exceptions out of MLflow's automatic capture."""
+def trace_work(name, *, enabled, run_id=None, attributes=None, destination=None, tags=None, model=None):
+    """Record explicit metadata. Keep exceptions out of MLflow's automatic capture.
+
+    `tags`, `model`: functions that give the common tags (run_tags.py) and the id of the logged model. MLflow reads the commit
+    from a .git folder, which the image does not have, so its own field is filled from the tags."""
     if not enabled:
         yield None
         return
@@ -462,6 +464,12 @@ def trace_work(name, *, enabled, run_id=None, attributes=None, destination=None)
     except Exception:  # noqa: BLE001 - optional tracing cannot fail the workload
         yield None
         return
+    with suppress(Exception):
+        said = {k: str(v) for k, v in (tags() if tags else {}).items()}
+        commit, model_id = said.get("git_commit", ""), model() if model else None
+        mlflow.update_current_trace(
+            tags=said, metadata={"mlflow.source.git.commit": commit} if re.fullmatch(r"[0-9a-f]{40}(-dirty)?", commit) else None,
+            **({"model_id": model_id} if model_id else {}))
     try:
         yield span
     except BaseException:
@@ -473,10 +481,20 @@ def trace_work(name, *, enabled, run_id=None, attributes=None, destination=None)
             span_context.__exit__(None, None, None)
 
 
+def describe_trace(span, inputs, outputs, asked, answered):
+    """The values of one public forecast on its trace, and the two short texts of the list of traces. Never for private data."""
+    import mlflow
+
+    with suppress(Exception):
+        span.set_inputs(inputs)
+        span.set_outputs(outputs)
+        mlflow.update_current_trace(request_preview=asked, response_preview=answered)
+
+
 def _traces_forecast(trace, row):
     """Whether this stored trace is the inference that issued this forecast row."""
     spans = [s for s in trace.data.spans if s.name == "forecast inference"]
-    if len(spans) != 1 or spans[0].status.status_code == "ERROR":
+    if len(spans) != 1 or spans[0].status.status_code == "ERROR" or {*COMMON, *INFERENCE} - set(trace.info.tags):
         return False
     seen = spans[0].attributes
     keys = ["target_date", "role", "model_version"]
@@ -530,7 +548,7 @@ def prune_inference_traces(client, name, *, apply=False):
     if experiment is not None and experiment.tags.get("bloodcast.trace_retention") == "keep":
         return None, 0
     if (
-        not name.endswith("-inference")
+        not name.endswith("inference")
         or experiment is None
         or experiment.tags.get("bloodcast.trace_retention") != "inference-30d"
     ):
@@ -673,9 +691,12 @@ def _hashes(identity):
 
 
 def record(
-    client, experiment_id, name, params, metrics, tags, *, evidence=None, artifacts=None, data_sha256=None
+    client, experiment_id, name, params, metrics, tags, *, evidence=None, artifacts=None, data_sha256=None, labels=None, shown=None
 ):
-    """Retry a report import or committed gate without duplicating finished evidence."""
+    """Retry a report import or committed gate without duplicating finished evidence.
+
+    `labels`: more tags, and `shown`: the name of the run. Neither is part of the evidence, so an older run of the same
+    evidence is found again whatever it was called."""
     from mlflow.entities import Metric, Param, RunTag
 
     from .artifacts import json_bytes, publish
@@ -711,7 +732,7 @@ def record(
 
     params = {**source_identity(), **params}
     run = client.create_run(
-        experiment_id, run_name=name, tags={"evidence_sha256": digest, **development.tags()}
+        experiment_id, run_name=shown or name, tags={"evidence_sha256": digest, **development.tags(), **(labels or {})}
     )
     run_id = run.info.run_id
     try:
@@ -773,7 +794,9 @@ def production_experiment(client, name, start, end):
             existing = client.get_experiment_by_name(name)
             if not existing:
                 raise
-    apply_view_tags(client, existing, production_view_tags(start, end))
+    for key, value in production_view_tags(start, end).items():
+        if key not in existing.tags:  # what somebody wrote there stays
+            client.set_experiment_tag(existing.experiment_id, key, value)
     return existing.experiment_id
 
 
@@ -791,11 +814,12 @@ def _gate_champion(event, details, files):
     return None
 
 
-def publish_gates(client, environment, state, events, *, files=None, production=None, identity=None):
+def publish_gates(client, environment, state, events, *, files=None, production=None, identity=None, labels=None):
     """Record the observed comparison separately from any registered training run.
 
     `production`: name of the Production experiment when the store has the Production role (all its gates go there,
     whatever the year); otherwise the decisions go to the development gates experiment (2018 dates only).
+    `labels(event, details)`: the common tags and the name of one run (ops/daily.py).
     """
     gates = [
         e
@@ -862,13 +886,14 @@ def publish_gates(client, environment, state, events, *, files=None, production=
             },
             artifacts=artifacts,
             data_sha256=(identity or {}).get("data_sha256"),
+            **(labels(event, d) if labels else {}),
         )
 
 
 SHADOW_EVENTS = ("promote", "reject", "shadow_abort", "rollback")
 
 
-def publish_shadow_decisions(client, environment, state, events, *, production, identity=None, days=None):
+def publish_shadow_decisions(client, environment, state, events, *, production, identity=None, days=None, labels=None):
     """Record each shadow decision (promote, reject, abort) and rollback of a Production store, one run each.
 
     `days(event, details)`: CSV bytes of the matched days the decision was taken on, or None without a shadow.
@@ -907,6 +932,7 @@ def publish_shadow_decisions(client, environment, state, events, *, production, 
             },
             artifacts={"shadow_days.csv": table} if table else None,
             data_sha256=(identity or {}).get("data_sha256"),
+            **(labels(event, d) if labels else {}),
         )
 
 
@@ -916,12 +942,13 @@ DAILY_MEASURES = {
 }
 
 
-def publish_version_days(client, state, days, *, production, identity=None):
+def publish_version_days(client, state, days, *, production, identity=None, labels=None):
     """Daily measures per model version as metric steps.
 
     `days`: dicts with version, role (champion|shadow), date, pinball and, for shadow rows, champion_pinball.
     A champion row may also hold the other DAILY_MEASURES; one that is absent or None is not logged.
     Step is the operating day (0 = first night). The timestamp is the real time of writing, never a data date.
+    `labels(version, first day, last day, role)`: the common tags and the name, written again with every new day.
     Rows at or before the stored receipt are skipped, so a retry after an outage adds nothing twice.
     """
     from mlflow.entities import Metric, Param, RunTag
@@ -982,11 +1009,18 @@ def publish_version_days(client, state, days, *, production, identity=None):
                     ],
                     tags=[RunTag(receipt, part[-1]["date"])],
                 )
+        if labels:
+            dates = sorted(d["date"] for d in rows)
+            said = labels(number, dates[0], dates[-1], "champion" if any(d["role"] == "champion" for d in rows) else "shadow")
+            wanted = {**said["labels"], "mlflow.runName": said["shown"]}
+            there = client.get_run(run_id).data.tags
+            if changed := {k: v for k, v in wanted.items() if there.get(k) != v}:
+                client.log_batch(run_id, tags=[RunTag(k, v) for k, v in changed.items()])
 
 
 def production_experiment_name(ops):
     """Name of the Production decisions experiment, from the operations configuration, never from a year."""
-    return ops.get("production_experiment") or f"{ops['experiment']}-production"
+    return experiment_name(ops, "production")
 
 
 def pd_timestamp(value):

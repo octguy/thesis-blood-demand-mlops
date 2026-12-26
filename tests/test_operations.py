@@ -60,10 +60,8 @@ def test_prod_config_differs_from_dev_only_in_the_intended_keys():
         "monitoring.rules.lower_misses",  # warning only
         "retraining.retry_while_open",
         "retraining.trigger_rules",  # Adaptive 6
-        "experiment",
-        "tracking_role",  # selects the Production records; absent in Dev
+        "tracking_role",  # selects the Production records
         "tracing",  # every Production forecast is traced and the traces are kept; Dev samples 5 % for 30 days
-        "registered_model",
         "store_name",
         "output_dir",
         "mlflow_tracking_uri",
@@ -75,15 +73,15 @@ def test_prod_config_differs_from_dev_only_in_the_intended_keys():
     assert (prod["retraining"]["min_days_between"], prod["retraining"]["schedule_days"]) == (14, 90)
     assert prod["initial_validation"] == {"start": "2018-01-01", "end": "2018-12-31", "refit_every_days": 30}
     assert prod["simulation"] == {"start": "2019-01-01", "end": "2019-12-31"}
-    assert prod["registered_model"] == "platelet_total_forecast_prod"
-    assert prod["experiment"] == "ops-public-zenodo-prod"
+    assert prod["registered_model"] == "platelet-demand"
+    assert prod["experiment"] == "training"
     assert prod["tracing"] == {"inference_sample_rate": 1.0, "retention_days": None}
-    assert prod["tracking_role"] == "production" and "tracking_role" not in _load(DEV)
+    assert prod["tracking_role"] == "production" and _load(DEV)["tracking_role"] == "development"
     assert prod["store_name"] == "prod_zenodo_2019"
     assert prod["mlflow_tracking_uri"] == "sqlite:///mlflow-prod.db" != _load(DEV)["mlflow_tracking_uri"]
-    # Production and Dev never share a store, a model name or an experiment.
+    # Production and Dev never share a store or an MLflow server, so their experiments and models have the same names.
     dev = _load(DEV)
-    for key in ("store_name", "registered_model", "experiment", "output_dir"):
+    for key in ("store_name", "mlflow_tracking_uri", "output_dir"):
         assert prod[key] != dev[key]
 
 
@@ -702,7 +700,7 @@ def test_the_rehearsal_is_production_on_another_year():
     prod = _load(PROD)
     assert set(_diff(prod, rehearsal, set())) == {
         "display.data_source", "source_nrows", "initial_validation.start", "initial_validation.end",
-        "simulation.start", "simulation.end", "experiment", "registered_model", "store_name", "output_dir",
+        "simulation.start", "simulation.end", "store_name", "output_dir",
         "mlflow_tracking_uri",
     }
     assert rehearsal["source_nrows"] == 1096  # cannot read 2019

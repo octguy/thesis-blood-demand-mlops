@@ -36,7 +36,7 @@ def refuse_production(uri):
     client = mlflow.MlflowClient(tracking_uri=uri, registry_uri=uri)
     found = [
         f"experiment {name!r}"
-        for name in (prod["experiment"], prod["experiment"] + "-evaluations", prod["experiment"] + "-inference")
+        for name in ("evaluations", "inference", "monitoring")
         if client.get_experiment_by_name(name) is not None
     ]
     try:

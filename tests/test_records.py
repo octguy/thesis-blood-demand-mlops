@@ -11,7 +11,7 @@ from test_daily import book_ops_config, ops_config  # noqa: F401
 from test_policies import LEVEL, POOL, RULES, WARM_UP, WINDOW, day, demand, empty_mlflow, happened, make, nights  # noqa: F401
 from test_unusual_day import evenings  # noqa: F401
 
-from bloodcast import tracking
+from bloodcast import run_tags, tracking
 from bloodcast.ops import evidence, received, records
 from bloodcast.ops.daily import bootstrap, flush_run_outcomes, load_context, run_day
 
@@ -73,9 +73,9 @@ def test_status_follows_a_promotion_and_a_refit_the_same_night(make):  # noqa: F
     assert f"Thay bản {won['replaced']} từ ngày" in version.description and found[won["replaced"]][0] == "replaced"
     for v in client.search_model_versions("name='t'"):
         run = client.get_run(v.run_id).data
-        assert run.tags["mlflow.note.content"] == v.description and "*" not in v.description and not HEX.search(v.description) and v.run_id not in v.description
+        assert run.tags["mlflow.note.content"].startswith(v.description + "\n\n**Cấu hình") and "*" not in v.description and not HEX.search(v.description) and v.run_id not in v.description
         assert f"{run.params['train_start']} đến {run.params['train_end']} ({run.params['n_train']} ngày)" in v.description
-        assert {"stage", "trigger", "algorithm", "trained_through", "data_version", "model_version", "policy"} <= set(run.tags)
+        assert {"stage", "trigger", "algorithm", "trained_through", "data_version", "model_version"} <= set(run.tags)
         assert not {"operational_status", "outcome_as_of", "shadow_decision"} & set(run.tags)
         assert not [m for m in run.metrics if m.startswith(("replay_", "shadow_"))]
         served = [r for r in ctx.store.query("SELECT * FROM monitoring WHERE actual IS NOT NULL") if r["model_version"] == str(v.version)]
@@ -144,7 +144,7 @@ def test_an_outage_is_made_up_for_without_writing_twice(make, monkeypatch):  # n
     client, looks, asked = ctx.registry.client, happened(ctx, "comparison"), happened(ctx, "comparison", "proposal")
     compared = [r for r in runs(client, "t-comparisons") if r.info.status == "FINISHED"]
     assert sorted((r.data.tags["comparison"], r.data.tags["algorithm"]) for r in compared) == sorted((str(day(n).date()), m) for _, n, _ in looks for m in POOL)
-    assert len([r for r in runs(client, "t-decisions") if r.info.status == "FINISHED"]) == len(asked)
+    assert len([r for r in runs(client, "t-decisions") if r.info.status == "FINISHED" and r.data.tags["run_type"] == "decision step"]) == len(asked)
 
 
 def test_the_averages_of_a_version_are_a_line_over_the_year(make):  # noqa: F811
@@ -199,15 +199,16 @@ def test_without_a_dvc_version_the_file_hash_names_the_data(ops_config):  # noqa
 
 
 def assert_nothing_new(client, model):
-    """No dataset, no tag, no words, no page, no comparison."""
+    """No dataset, no result in a tag or in words, no page, no comparison. The common tags name versions and days only."""
     for experiment in client.search_experiments():
-        assert set(experiment.tags) <= {evidence.RETENTION_TAG}, experiment.name
+        assert set(experiment.tags) <= {evidence.RETENTION_TAG, records.NOTE, *run_tags.COMMON}, experiment.name
+        assert "Zenodo" not in str(experiment.tags) and "túi" not in str(experiment.tags)
         assert not experiment.name.endswith("-comparisons")
         for run in client.search_runs([experiment.experiment_id]):
             assert not run.inputs.dataset_inputs
-            assert not {"stage", "status", "trigger", "data_version", "algorithm", "mlflow.runColor", "outcome", "data_problem"} & set(run.data.tags)
+            assert not {"stage", "status", "data_version", "algorithm", "mlflow.runColor", "data_problem"} & set(run.data.tags)
             assert not re.search("Học dữ liệu|Kết quả|Đêm trước|pinball \\d", run.data.tags.get("mlflow.note.content", ""))
-    assert client.get_registered_model(model).tags == {} and "Zenodo" not in client.get_registered_model(model).description
+    assert client.get_registered_model(model).tags == {} and "túi" not in client.get_registered_model(model).description and "Zenodo" not in client.get_registered_model(model).description
     for v in client.search_model_versions(f"name='{model}'"):
         assert v.tags == {} and v.description.startswith("Reason: ")
     assert client.get_experiment("0").lifecycle_stage == "active"
@@ -231,7 +232,7 @@ def test_nothing_of_this_is_written_for_a_policy_on_private_data(make, monkeypat
     list(live(ctx, 33))
     assert happened(ctx, "comparison")
     assert_nothing_new(ctx.registry.client, "t")
-    told = next(r for r in runs(ctx.registry.client, "t-decisions") if r.data.tags["event"] == "comparison")
+    told = next(r for r in runs(ctx.registry.client, "t-decisions") if r.data.tags.get("event") == "comparison")
     assert {f"pinball_{m}" for m in POOL} <= set(told.data.metrics)  # what it said before
 
 
@@ -305,13 +306,13 @@ def test_experiments_keep_their_names_unless_the_configuration_gives_others(make
     bootstrap(ctx, day(0))
     client = ctx.registry.client
     names = {e.name: e for e in client.search_experiments()}
-    assert set(names) == {"n", "platelet-demand-validation"}  # and "Default", which held nothing, is out of view
+    assert set(names) == {"n", "n-decisions", "platelet-demand-validation"}  # and "Default", which held nothing, is out of view
     assert client.get_experiment("0").lifecycle_stage == "deleted"
     assert names["n"].tags["mlflow.note.content"] == "Câu của tôi." and names["platelet-demand-validation"].tags["mlflow.note.content"] == "Kiểm tra."
     client.set_experiment_tag(names["n"].experiment_id, "mlflow.note.content", "Sửa tay.")
     for e in names.values():
         columns = state_of(e, "overview")["selectedColumns"]
-        assert columns and "tags.`algorithm`" in columns
+        assert columns and ("tags.`algorithm`" in columns or "tags.`outcome`" in columns)
     ctx.store.close()
     for wrong in ({"inference": {"name": "x"}}, {"training": {"name": "x"}}, {"nights": {"note": "x"}}):
         with pytest.raises(ValueError, match="mlflow_experiments"):
@@ -367,7 +368,7 @@ def test_a_policy_without_an_alert_has_no_comparison_page(make):  # noqa: F811
     ctx = make("scheduled", 6, cadence_days=3)
     list(live(ctx, 6))
     names = {e.name for e in ctx.registry.client.search_experiments()}
-    assert names == {"t", "t-evaluations", "t-nights"}
+    assert names == {"t", "t-evaluations", "t-nights", "t-decisions"}
 
 
 SCORES = {m: {"pinball": 3.9 + i / 100, "mae": 12.0, "coverage_80": 0.77, "mean_width": 30.0, "better_than_7day_avg": 0.3 - i / 50,

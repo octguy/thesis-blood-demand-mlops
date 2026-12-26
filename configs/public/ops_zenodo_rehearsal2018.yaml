@@ -59,12 +59,12 @@ retraining:
     refit_days: 7
     tolerance: 0.05
   shadow_days: 14
-experiment: ops-public-zenodo-rehearsal2018
+experiment: training              # cùng tên ở mọi hệ thống: mỗi hệ thống có máy chủ MLflow riêng (src/bloodcast/run_tags.py)
 tracking_role: production
 tracing:
   inference_sample_rate: 1.0
   retention_days: null
-registered_model: platelet_total_forecast_rehearsal2018
+registered_model: platelet-demand  # mô hình dự báo gì, không nói nguồn, năm hay môi trường
 store_dir: data/ops
 store_name: rehearsal_zenodo_2018
 output_dir: reports/ops-public-zenodo-rehearsal2018

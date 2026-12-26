@@ -13,6 +13,11 @@ from __future__ import annotations
 import numpy as np
 
 
+# How PSI is measured where a configuration does not say it: the settings of configs/public/ops_zenodo_prod2019.yaml, which
+# give the reasons. They change no forecast and no decision.
+PSI = {"psi_every_days": 7, "psi_window_days": 56, "psi_reference_days": 365, "psi_bins": 5}
+
+
 def psi(reference: np.ndarray, current: np.ndarray, bins: int = 10) -> float:
     """Population Stability Index. < 0,1 ổn định; 0,1–0,25 thay đổi vừa; > 0,25 thay đổi lớn
     (ngưỡng quy ước, không xét cỡ mẫu: Potgieter và cộng sự 2023, arXiv 2307.11878; không riêng cho nhu cầu máu).

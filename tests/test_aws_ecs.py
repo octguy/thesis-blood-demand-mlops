@@ -146,7 +146,7 @@ def test_the_public_address_adds_one_container_and_changes_only_grafana_and_link
     mlflow = public["service"]["mlflow"]["command"]
     assert env["BLOODCAST_BAR_MLFLOW"] in mlflow[mlflow.index("--allowed-hosts") + 1].split(",")  # nginx sends this name
     ops = yaml.safe_load((ROOT / public["config"]).read_text(encoding="utf-8"))
-    assert env["BLOODCAST_BAR_MODEL"] == ops["registered_model"] and env["BLOODCAST_BAR_DECISIONS"] == f"{ops['experiment']}-production"
+    assert env["BLOODCAST_BAR_MODEL"] == ops["registered_model"] and env["BLOODCAST_BAR_DECISIONS"] == "decisions"
     assert "mlflow_experiments" not in ops  # it could name that experiment otherwise (records.experiment_name)
     grafana = _env(public["service"]["grafana"])
     # The edge has asked for a login; a visitor is a Viewer, and the bar lets no other request through.

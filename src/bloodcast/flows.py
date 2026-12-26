@@ -63,6 +63,7 @@ from .ops.candidates import candidate_from_config
 from .ops.daily import bootstrap, flush_run_outcomes, load_context, propose_challenger, publish_aliases, run_day
 from .ops.evidence import trace_policy
 from .ops.store import close_stale_attempts, export_zip, night_finished, night_started, reported_days
+from .run_tags import experiment_name
 from .tracking import environment_snapshot, prune_inference_traces
 
 
@@ -653,7 +654,7 @@ def retention_flow(config: str = "configs/public/ops_zenodo_dev2018.yaml") -> in
     with open(config, encoding="utf-8") as stream:
         ops = yaml.safe_load(stream)
     client = MlflowClient(os.environ.get("MLFLOW_TRACKING_URI", ops["mlflow_tracking_uri"]))
-    name = f"{ops['experiment']}-inference"
+    name = experiment_name(ops, "inference")
     if client.get_experiment_by_name(name) is None:
         get_run_logger().info("No inference traces to prune: %s does not exist.", name)
         return None

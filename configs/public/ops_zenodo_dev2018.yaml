@@ -96,8 +96,9 @@ retraining:
   # là đúng khi so hai model trên 90 ngày sau đó (quyết định 10/11 chỉ có 52 ngày trong 2018). Chưa so với độ dài khác.
   shadow_days: 14
 
-experiment: ops-public-zenodo-dev2018
-registered_model: platelet_total_forecast_dev2018
+tracking_role: development         # quality gate của bản Dev cũng vào bảng so sánh gate của workbench
+experiment: training              # cùng tên ở mọi hệ thống: mỗi hệ thống có máy chủ MLflow riêng (src/bloodcast/run_tags.py)
+registered_model: platelet-demand  # mô hình dự báo gì, không nói nguồn, năm hay môi trường
 store_dir: data/ops
 store_name: public_zenodo_dev2018  # kho vận hành: data/ops/public_zenodo_dev2018.db
 output_dir: reports/ops-public-zenodo-dev2018

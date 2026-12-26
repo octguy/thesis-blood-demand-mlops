@@ -77,8 +77,8 @@ Trên [AWS](../infra/ecs/README.md#trang-công-khai), CloudFront cho xem **Dự 
 
 ```bash
 # trong .env (tên trong MLflow, không phải mã số; để trống thì mở danh sách):
-#   BLOODCAST_BAR_MODEL=platelet_total_forecast_prod
-#   BLOODCAST_BAR_DECISIONS=ops-public-zenodo-prod-production
+#   BLOODCAST_BAR_MODEL=platelet-demand
+#   BLOODCAST_BAR_DECISIONS=decisions
 #   BLOODCAST_BAR_URL=https://...        # chỉ khi mở qua tên miền; mặc định http://127.0.0.1:8500
 C="docker compose -f docker-compose.yml -f docker-compose.navbar.yml"
 $C up -d navbar grafana                  # bật: http://127.0.0.1:8500 (đổi cổng bằng BAR_PORT)
@@ -103,7 +103,7 @@ $C rm -sf navbar && docker compose up -d grafana   # tắt và quay lại như t
 | Xem dự báo ngày mai và số thực | Dự báo (web) |
 | Lấy địa chỉ các giao diện | `./demo open` |
 | Xem từng lượt chạy, lỗi, nhật ký | Prefect (`./demo open`), hoặc `./demo logs scheduler` |
-| Xem lần train, quyết định gate, phiên bản model của Production | MLflow Production (thí nghiệm `ops-public-zenodo-prod`, Model Registry) |
+| Xem lần train, quyết định gate, phiên bản model của Production | MLflow Production (thí nghiệm `training`, Model Registry) |
 | Làm việc ML: thí nghiệm, nghiên cứu, Dev 2018 | Grafana → **Workbench** → MLflow bàn làm việc (`export MLFLOW_TRACKING_URI=...`, xem bên dưới) |
 | Biết Production đang chạy bản phát hành nào | `./demo status` (dòng "Bản phát hành") |
 | Xem sai số, độ phủ, thời gian chạy từng đêm, lỗi theo thời gian | Grafana (Vận hành) |

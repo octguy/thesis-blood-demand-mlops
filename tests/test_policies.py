@@ -17,7 +17,7 @@ from test_daily import _dump
 
 from bloodcast import policy as reference
 from bloodcast.backtest import rolling_origin_quantiles
-from bloodcast.ops import policies, registry
+from bloodcast.ops import lineage, policies, registry
 from bloodcast.ops.daily import bootstrap, flush_run_outcomes, load_context, model_spec, propose_challenger, run_day
 from bloodcast.sources import MONTHS, WEEKDAYS
 
@@ -202,18 +202,16 @@ def test_no_number_is_guessed(make):
 
 
 @pytest.mark.parametrize("kind", list(policies.NUMBERS))
-def test_a_policy_has_no_alert_that_only_tells_people_and_no_psi(make, monkeypatch, kind):
+def test_a_policy_has_no_alert_that_only_tells_people(make, kind):
     ops = yaml.safe_load(open(make.config(kind, 1, name="refused")))
     for extra in ({"score_ratio_warning": 1.5}, {"coverage_drop": 0.15}, {"lower_misses": 6}, {"psi_warning": 0.1}):
         with pytest.raises(ValueError, match="has no use for"):
             policies.check({**ops, "monitoring": {**ops["monitoring"], "rules": {**ops["monitoring"]["rules"], **extra}}})
     with pytest.raises(ValueError, match="psi_every_days"):
         policies.check({**ops, "monitoring": {**ops["monitoring"], "psi_every_days": 7}})
-    monkeypatch.setattr("bloodcast.ops.daily.psi", lambda *a: pytest.fail("PSI was computed"))
     ctx = make(kind, 25)
     nights(ctx, 25)
     assert {r["rule"] for r in ctx.store.query("SELECT rule FROM alerts")} == ({policies.ALERT} if kind == "pool" else set())
-    assert ctx.store.query("SELECT COUNT(*) AS n FROM incident_history WHERE psi_demand IS NOT NULL") == [{"n": 0}]
 
 
 def test_equal_up_to_rounding_is_a_tie():
@@ -413,14 +411,15 @@ def test_pool_equals_the_replay_over_several_switches_and_records_each_decision(
 
     flush_run_outcomes(ctx, strict=True)
     client = ctx.registry.client
-    runs = client.search_runs([client.get_experiment_by_name("t-decisions").experiment_id], max_results=1000)
+    everything = client.search_runs([client.get_experiment_by_name("t-decisions").experiment_id], max_results=1000)
+    runs = [r for r in everything if r.data.tags["run_type"] == "decision step"]
     assert len(runs) == len(mine)
     look = next(r for r in runs if r.data.tags["decision_type"] == "comparison")
     assert {"pinball_in_use", "pinball_candidate", "misses", "alert_level", "fits"} <= set(look.data.metrics)
     assert look.data.params["data_dvc_md5"] == "d" * 32 and look.data.tags["outcome"].endswith(("proposed", "better model"))
     ctx.store.set_state({"last_policy_row": 0})  # a crash before the last commit publishes nothing twice
-    policies.publish(ctx)
-    assert len(client.search_runs(runs[0].info.experiment_id, max_results=1000)) == len(mine)
+    policies.publish(ctx, lineage.Decisions(ctx.store), {})
+    assert len(client.search_runs(runs[0].info.experiment_id, max_results=1000)) == len(everything)
 
 
 @pytest.mark.parametrize("gap", [22, 40])
@@ -529,3 +528,21 @@ def test_the_usual_loop_never_enters_the_policy_step(tmp_path, monkeypatch):
     assert params["data_dvc_md5"] == "e" * 32 and ctx.registry.client.get_model_version(ctx.registry.name, version).tags["data_version"] == "e" * 8
     ctx.store.close()
     next(started, None)
+
+
+@pytest.mark.parametrize("kind", ["once", "checked", "scheduled", "pool"])
+def test_every_policy_measures_the_shift_of_demand_without_acting_on_it(make, monkeypatch, kind):
+    """PSI is stored once a week. Whatever it is, forecasts, decisions and alerts stay the same."""
+    from bloodcast.ops import daily
+
+    seen = []
+    for name, found in (("a", 0.5), ("b", 99.0)):
+        monkeypatch.setattr(daily, "psi", lambda *_, found=found: found)
+        ctx = make(kind, 40, name=name)
+        nights(ctx, 40)
+        checks = ctx.store.query("SELECT DISTINCT psi_checked_date, psi_demand FROM incident_history WHERE psi_demand IS NOT NULL")
+        assert len(checks) >= 3 and {c["psi_demand"] for c in checks} == {found}
+        seen.append([ctx.store.query(q) for q in (
+            "SELECT target_date, role, lower, forecast, upper, served_lower, served_upper FROM forecasts ORDER BY target_date, role",
+            "SELECT date, event, model_version FROM model_events ORDER BY rowid", "SELECT date, rule, level FROM alerts", "SELECT incidents FROM incident_history ORDER BY forecast_date")])
+    assert seen[0] == seen[1]
