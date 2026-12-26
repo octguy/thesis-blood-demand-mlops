@@ -483,7 +483,18 @@ def store_content(config: Path, same_run: bool) -> dict[str, list[str]]:
                 return {k: own("run_id", v) if k == "run" else own("config_sha256", v) if k in ("key", "sha256") else models.get(v, v) if k == "linked" else plain(v, k) for k, v in value.items()}
             return {models.get(k, k) if key == "runs" else k: own(k, v) if k in OWN else plain(v, k) for k, v in value.items()}
         if isinstance(value, list):
-            return [plain(v, key) for v in value]
+            items = [plain(v, key) for v in value]
+            if key == "configurations":
+                # Moving a copied store to another folder changes only paths inside ops.yaml (and thus its sha256),
+                # which appends a second entry with identical settings; keep the first entry for each distinct setting.
+                seen, kept = set(), []
+                for item in items:
+                    sig = json.dumps({k: v for k, v in item.items() if k != "since"}, sort_keys=True, ensure_ascii=False)
+                    if sig not in seen:
+                        seen.add(sig)
+                        kept.append(item)
+                return kept
+            return items
         if isinstance(value, bytes):
             return hashlib.sha256(value).hexdigest()
         return models.get(value, value) if key in VERSIONS else value
