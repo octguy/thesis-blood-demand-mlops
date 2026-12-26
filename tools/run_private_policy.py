@@ -2,8 +2,10 @@
 
     python tools/run_private_policy.py --config configs/hospital_rbc.yaml
 
-Nothing is chosen on the private data: models, predictors, cadence, alert, gate and shadow come from reports/thesis_study/
-through run_policy_study.resolve. The configuration (configs/templates/hospital_daily.example.yaml) names only the
+Models, predictors, cadence, alert, gate and shadow come from reports/thesis_study/ through run_policy_study.resolve. Only
+the starting model may be chosen on the private data, with `choose_starting_model: true`: the one of the locked models
+with the lowest pinball loss on Dev, the rule of the public study. Dev is the warm-up, the days right before operation, so
+the choice sees nothing of the operation. The configuration (configs/templates/hospital_daily.example.yaml) names the
 source, the period, the policy and the holidays. Each night reads the table as it stood the evening before, and a
 question of the night about real data is answered as in the public study: the value is right, or the day is unknown.
 The output folder must lie under data/private_reports/. A run that was stopped goes on where it was.
@@ -22,9 +24,12 @@ import pandas as pd
 import yaml
 
 from bloodcast import privacy, sources
-from bloodcast.ops import received
+from bloodcast.backtest import rolling_origin_quantiles
+from bloodcast.ops import daily, received
+from bloodcast.pipeline import _resolve_config
+from bloodcast.policy import lowest
 
-WANTED = {"policy", "start", "end", "untouched_from", "source", "target_series", "holidays_file", "output"}
+WANTED = {"policy", "choose_starting_model", "start", "end", "untouched_from", "source", "target_series", "holidays_file", "output"}
 
 
 def settings(private: dict) -> dict:
@@ -37,6 +42,23 @@ def settings(private: dict) -> dict:
     locked = study.resolve(2018, plan, study.read(study.study.CONFIG), study.read(study.THRESHOLDS), {**study.study.data_version()})
     return {**locked, **{k: str(private[k]) for k in ("start", "end")}, "source": private["source"], "target_series": private["target_series"],
             "holidays_file": str(Path(private["holidays_file"]).resolve()), "source_rows": None}
+
+
+def score_on_dev(s: dict) -> pd.DataFrame:
+    """Every locked model on the known days of the warm-up, fitted on the days before and again at the cadence of the policy.
+    Reads the table as it stood the evening before operation begins."""
+    begins = pd.Timestamp(s["start"])
+    data = received.read(s["source"], received.file_until(s["source"], {}, begins))
+    features = _resolve_config({"features": {**s["features"], "holidays_file": s["holidays_file"]}})["features"]
+    first, last = study.warm_up_start(s), begins - pd.Timedelta(days=1)
+    _, unknown, frame = daily._demand_frame(data, s["target_series"], features, last)
+    rows = []
+    for name, spec in s["specs"].items():
+        f = rolling_origin_quantiles(frame[frame.index < begins], spec, str(first.date()), s["cadence_days"], str(last.date()), exclude_train=unknown)
+        f = f[~f.index.isin(list(unknown))]
+        rows.append({"model": name, "pinball": float(study.study.daily_loss(f, s["quantiles"]).mean()), "mae": float((f[s["quantiles"][1]] - f["y_true"]).abs().mean()),
+                     "days": len(f), "first": f.index.min().date(), "last": f.index.max().date()})
+    return pd.DataFrame(rows).sort_values("pinball", kind="stable")
 
 
 def prepare(home: Path, s: dict, name: str) -> Path:
@@ -56,7 +78,7 @@ def summary(config: Path, s: dict, commit: str) -> tuple[pd.DataFrame, dict]:
     error = lambda column: float((scored[column] - scored["y_true"]).abs().mean())  # noqa: E731
     inside = lambda kind: float(scored["y_true"].between(scored[f"{kind}_lower"], scored[f"{kind}_upper"]).mean())  # noqa: E731
     return table, {
-        "commit": commit, "policy": study.read(config)["policy"]["kind"], "start": s["start"], "end": s["end"], "nights": len(table), "scored_days": len(scored),
+        "commit": commit, "policy": study.read(config)["policy"]["kind"], "starting_model": study.read(config)["model"]["name"], "start": s["start"], "end": s["end"], "nights": len(table), "scored_days": len(scored),
         "mean_demand": float(scored["y_true"].mean()), "mae": error("served_median"), "mae_average_7": error("average_7"),
         "coverage_raw": inside("raw"), "coverage_served": inside("served"), "nominal_coverage": float(np.ptp([s["quantiles"][0], s["quantiles"][-1]])),
         "models_used": {k: int(v) for k, v in table["model"].value_counts().items()}, "nights_with_an_open_alert": int(table["alert_open"].sum()),
@@ -77,6 +99,12 @@ def main() -> None:
         raise SystemExit(f"Commit the code first, so that the run can be repeated:\n{changed}")
     config = home / "ops.yaml"
     if not config.exists():
+        if private["choose_starting_model"]:
+            dev = score_on_dev(s)
+            s["starting_model"] = lowest(dict(zip(dev["model"], dev["pinball"])))[0]
+            home.mkdir(parents=True, exist_ok=True)
+            dev.to_csv(home / "dev.csv", index=False)
+            print(dev.to_string(index=False), f"\nstarting model: {s['starting_model']}", flush=True)
         prepare(home, s, name)
     evening = lambda day: (home / "data.csv").write_bytes(received.file_until(s["source"], {}, day))  # noqa: E731
     begins, ends = pd.Timestamp(s["start"]), pd.Timestamp(s["end"])

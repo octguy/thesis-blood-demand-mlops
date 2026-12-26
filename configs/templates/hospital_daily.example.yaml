@@ -1,7 +1,8 @@
 # Template for tools/run_private_policy.py: one policy, night by night, on the hospital's table of daily totals.
 #   cp configs/templates/hospital_daily.example.yaml configs/hospital_NAME.yaml   # git ignores configs/hospital*.yaml
-# Every other setting is the locked one of the public study, so nothing here is chosen on the hospital's data.
+# Every other setting is the locked one of the public study.
 policy: C                         # A, S1, S2, B or C (configs/public/policy_study.yaml)
+choose_starting_model: true       # Dev: the best of the locked models on the 112 days before start. false: the locked one
 start: "YYYY-MM-DD"               # first forecast day; the table needs about 8 months before it
 end: "YYYY-MM-DD"
 untouched_from: "YYYY-MM-DD"      # first day kept for a later test: the run refuses to reach it. null: none is kept
