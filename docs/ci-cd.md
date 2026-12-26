@@ -80,6 +80,7 @@ For the last case, the job `changes` ties the merge commit to the event: its tar
 
 ## Everyday use
 
+- **Merging:** only by squash, and the commit on `main` gets the title and the description of the pull request. Write the title as a Conventional Commit. Never put `[skip ci]` in a title or description: GitHub then starts no CI for that commit on `main`, so it is not checked there and no image is published. This happened with #19, when the setting still joined the messages of all commits. The next merge publishes the missing changes too.
 - **Branch without a pull request:** a push no longer starts CI. Use Actions → ci → Run workflow and choose the branch.
 - **Publish again:** open the `ci` run of that push to `main` and choose Re-run all jobs. This also moves `:main` back to that commit if a newer one was published, so deploy by digest. A manual run never publishes.
 - **Infrastructure tests:** `tests/test_aws_*.py` need Terraform, which the job `test` installs (pinned version and SHA-256 in `ci.yml`; change both together). On a laptop they are skipped when Terraform or Docker Compose is missing. On GitHub Actions a skipped one **fails**, so the check cannot be green without having run them.
