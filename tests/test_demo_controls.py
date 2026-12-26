@@ -596,7 +596,7 @@ def test_replay_shows_date_play_and_latest_and_tucks_the_rest_away(monkeypatch):
     app.date_input[0].set_value(pd.Timestamp("2018-01-02").date()).run()
     shown, tucked = controls(app)
     assert shown == ["Môi trường", "Mới nhất", "Ngày muốn xem", "Phát"]  # environment, Latest, Date, Play
-    assert tucked == ["Tốc độ", "Đến cảnh báo hoặc quyết định tiếp theo"]  # the timeline already goes to any day
+    assert tucked == ["Tốc độ", "Đến ngày bắt đầu cảnh báo hoặc đổi mô hình"]  # the timeline already goes to any day
     assert "Hướng dẫn phát lại" not in [e.label for e in app.expander]  # no tutorial text
     app.date_input[0].set_value(pd.Timestamp("2018-01-03").date()).run()
     assert app.session_state["bc_frame"] == 2
@@ -1072,9 +1072,8 @@ def test_p2_controller_creation_serialization_and_consistent_snapshot_reads(dual
     assert all(f["d"] != "2019-01-05" for f in bundle["forecasts"])
 
 
-def test_p2_replay_bundle_version_kinds_and_causal_next_event(dual_env, monkeypatch):
+def test_p2_replay_bundle_version_kinds_and_store(dual_env, monkeypatch):
     from bloodcast.ops.store import Store
-    from bloodcast.replay_player import _next_event
 
     monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
 
@@ -1091,7 +1090,21 @@ def test_p2_replay_bundle_version_kinds_and_causal_next_event(dual_env, monkeypa
     assert vk["1"] == "gradient_boosting"
     assert vk["2"] == "ridge_resq"
 
-    assert _next_event(bundle, 0) == 1
+
+
+def test_the_jump_stops_where_the_page_begins_to_warn_or_another_model_takes_over():
+    from bloodcast.replay_player import _next_event
+    from bloodcast.reliability import load_rules
+
+    days = pd.date_range("2019-01-01", periods=40).strftime("%Y-%m-%d")
+    bundle = {"meta": {"policy": {"upper_misses": 6}}, "alerts": [{"d": days[5], "r": "demand_drift", "lvl": "CRITICAL", "val": 1, "th": 1}],
+              "forecasts": [{"d": d, "f": 50, "lo": 40, "hi": 60, "v": "1" if n < 30 else "2"} for n, d in enumerate(days)],
+              "monitoring": [{"d": d, "f": 50, "lo": 40, "hi": 60, "a": 50} for d in days],
+              "incidents": {d: [{"rule": "upper_misses", "level": "WARNING"}] for d in days[10:15]}}
+    rules = load_rules()
+    assert _next_event(bundle, 0, rules) == (10, "trang bắt đầu có cảnh báo")  # not day 5: that alert is not on the page
+    assert _next_event(bundle, 10, rules) == (30, "mô hình v2 thay v1")
+    assert _next_event(bundle, 30, rules) is None
 
 
 def test_p1_reset_post_swap_mlflow_outage_returns_committed_state_and_recovers(dual_env, monkeypatch):

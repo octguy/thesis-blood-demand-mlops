@@ -1,5 +1,7 @@
 // The list of all months: a row or the list tells Streamlit which month to open. Texts and numbers come from months.py.
 let wanted = null; // the month just picked: its days come into view once they are drawn
+let timer = 0;
+for (const own of ["wheel", "touchmove", "keydown", "pointerdown"]) document.addEventListener(own, () => { wanted = null; }, { passive: true, capture: true });
 
 export default function ({ data, parentElement, setTriggerValue }) {
   const body = parentElement.querySelector("tbody"), list = parentElement.querySelector("select");
@@ -8,12 +10,17 @@ export default function ({ data, parentElement, setTriggerValue }) {
     if (month === data.chosen) bring(); else setTriggerValue("month", month);
   };
 
-  function bring(tries = 30) {
-    const days = document.querySelector(".st-key-bc_month_days");
-    if (!days?.textContent.includes("Tháng " + wanted)) { if (tries) setTimeout(bring, 100, tries - 1); return; }
-    wanted = null;
-    days.style.scrollMarginTop = "12px";
-    days.scrollIntoView({ block: "start" });
+  // Streamlit may still be moving things while it draws, so the days are held at the top for a moment, unless the reader scrolls.
+  function bring(until = performance.now() + 3000) {
+    const days = document.querySelector(".st-key-bc_month_days"), left = until - performance.now();
+    if (!wanted || !days || left < 0) { wanted = null; return; }
+    if (days.textContent.includes("Tháng " + wanted)) {
+      if (left > 800) until = performance.now() + 800;
+      days.style.scrollMarginTop = "12px";
+      if (Math.abs(days.getBoundingClientRect().top - 12) > 4) days.scrollIntoView({ block: "start" });
+    }
+    clearTimeout(timer);
+    timer = setTimeout(bring, 100, until);
   }
 
   const drawn = JSON.stringify(data);

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import os
 from datetime import date
-from bisect import bisect_right
 from time import monotonic
 from typing import Any
 
 import httpx
 import streamlit as st
+
+from bloodcast import reliability as rel
 
 RULE = {
     "error_too_high": "Pinball loss cao",
@@ -356,12 +357,23 @@ def recorded_snapshot(bundle, frame):
     }
 
 
-def _next_event(bundle, frame):
-    days = [row["d"] for row in bundle["forecasts"]]
-    upcoming = [bisect_right(days, row["d"]) for row in bundle["alerts"]]
-    event_days = {event["d"] for event in bundle.get("events", []) if event["ev"] != "value_confirmed"}
-    upcoming.extend(i for i, day in enumerate(days) if day in event_days)
-    return min((i for i in upcoming if frame < i < len(days)), default=len(days) - 1)
+def _next_event(bundle, frame, rules):
+    """The next day on which something begins that a reader sees: the page gives a warning it did not give the day before, or
+    another model takes over. Returns the day and what it is, or None."""
+    def warnings(index):
+        return set(rel.assess_snapshot(recorded_snapshot(bundle, index), rules).warnings)
+
+    days, before = bundle["forecasts"], warnings(frame)
+    for index in range(frame + 1, len(days)):
+        now, said = warnings(index), []
+        if now - before:
+            said.append("trang bắt đầu có cảnh báo")
+        if str(days[index].get("v")) != str(days[index - 1].get("v")):
+            said.append(f"mô hình v{days[index]['v']} thay v{days[index - 1]['v']}")
+        if said:
+            return index, " và ".join(said)
+        before = now
+    return None
 
 
 def _clear_timeline():
@@ -371,11 +383,30 @@ def _clear_timeline():
         "bc_transport",
         "bc_seek_origin",
         "bc_seek_changed",
+        "bc_stopped",
         "presenter",
         "demo_notice",
         "demo_error",
     ):
         st.session_state.pop(key, None)
+
+
+# Streamlit takes a typed date only when the field is left with its calendar closed, so Enter does both for the reader.
+_enter = st.components.v2.component("bloodcast_enter", js="""
+export default function () {
+  const take = event => {
+    const field = event.key === "Enter" && event.target.closest?.("[data-testid=stDateInputField]");
+    if (!field) return;
+    event.target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    setTimeout(() => {
+      if (!field.contains(document.activeElement)) field.querySelector("[role=spinbutton]").focus();
+      document.activeElement.blur();
+    }, 150);
+  };
+  document.addEventListener("keydown", take, true);
+  return () => document.removeEventListener("keydown", take, true);
+}
+""")
 
 
 def _transport_controls(bundle, frame, direction):
@@ -388,6 +419,7 @@ def _transport_controls(bundle, frame, direction):
         state["bc_bundle"] = bundle
         state["bc_frame"] = min(last, max(0, index))
         state.pop("bc_transport", None)
+        state.pop("bc_stopped", None)
 
     # Keep the seek widget stable while the date advances. Updating its value
     # on timer ticks can echo a stale browser widget state as a scrub action.
@@ -417,10 +449,9 @@ def _transport_controls(bundle, frame, direction):
             key=seek_key,
             on_change=scrub,
         )
+        _enter(key="bc_enter", height=1)
         if chosen and chosen.isoformat() not in days:
             st.warning("Không có dự báo cho ngày đã chọn. Trang vẫn hiện ngày trước khi chọn.")
-        if state.pop("bc_seek_changed", False):
-            st.rerun()
     if st.button("Tạm dừng" if direction else "Phát", disabled=not last):
         if direction:
             seek(frame)
@@ -438,9 +469,13 @@ def _transport_controls(bundle, frame, direction):
             "Tốc độ", _SPEEDS, key="bc_speed", on_change=change_speed,
             format_func=lambda n: f"{n} ngày/s",
         )
-        if st.button("Đến cảnh báo hoặc quyết định tiếp theo", disabled=frame == last):
-            seek(_next_event(bundle, frame))
-            st.rerun()
+        if st.button("Đến ngày bắt đầu cảnh báo hoặc đổi mô hình", disabled=frame == last):
+            found = _next_event(bundle, frame, rel.load_rules())
+            if found:
+                seek(found[0])
+                state["bc_stopped"] = (found[0], f"Dừng ở ngày này vì {found[1]}.")
+                st.rerun()
+            st.info("Từ đây đến ngày cuối không có cảnh báo mới và không đổi mô hình.")
 
 
 def _describe_clock(state) -> str:
@@ -474,6 +509,8 @@ def show_overlay(get, render_live, render_snapshot, client):
 
     @st.fragment(run_every=interval)
     def overlay():
+        if state.pop("bc_seek_changed", False):  # before anything is drawn: never two pages at once
+            st.rerun()
         control = st.container()
         bundle = state.get("bc_bundle")
         if bundle:
@@ -497,6 +534,9 @@ def show_overlay(get, render_live, render_snapshot, client):
                 f"Đang xem lại {where}dự báo ngày "
                 f"{date.fromisoformat(str(snapshot['latest']['target_date'])[:10]):%d/%m/%Y}."
             )
+            stopped = state.get("bc_stopped")
+            if stopped and stopped[0] == frame:
+                st.info(stopped[1])
             # Keep the outcome outside the snapshot used to assess the forecast.
             day = snapshot["latest"]["target_date"]
             actual = next((r["a"] for r in bundle["monitoring"] if r["d"] == day), None)

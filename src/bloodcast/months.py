@@ -21,9 +21,9 @@ th,td{padding:0 4px;height:40px;border-bottom:1px solid var(--st-border-color);t
 thead th{font-size:13px;vertical-align:bottom;padding-bottom:6px;opacity:.75}
 th:first-child{text-align:left}
 tbody tr{cursor:pointer}
-tbody tr:hover{background:var(--st-secondary-background-color)}
+@media(hover:hover){tbody tr:hover{background:var(--st-secondary-background-color)}}
 tr[aria-current] td,tr[aria-current] button{font-weight:700}
-small{display:block;font-size:12px;opacity:.75}
+small{display:inline-block;width:100%;font-size:12px;opacity:.75;text-decoration:none}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;min-height:40px;width:100%;text-align:left;text-decoration:underline;cursor:pointer}
 select{font:inherit;font-size:16px;color:inherit;background:var(--st-background-color);border:1px solid var(--st-border-color);border-radius:8px;min-height:44px;padding:4px 10px;margin-left:8px}
 button:focus-visible,select:focus-visible{outline:3px solid #2f80ed;outline-offset:2px}

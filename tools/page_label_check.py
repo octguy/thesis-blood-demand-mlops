@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Were the days the forecast page marked "Cần kiểm tra thêm" really worse? (docs/giao-thuc-do-tin-cay.md, part I, "Kiểm tra trên 2019")
 
-    .venv/bin/python tools/page_label_check.py --store OPS.db --rule old,new --output NEW_FILE.csv
+    .venv/bin/python tools/page_label_check.py --store OPS.db --rule old,level,new --output NEW_FILE.csv
     .venv/bin/python tools/page_label_check.py --policy-study DIR --rule old --output NEW_FILE.csv
 
-Rule "old" looks at the last 28 days and the last 365 days only, as the page did until 26/12/2026. Rule "new" also warns while the
-system's own alert about the error was open. That alert is stored in the operations store, night by night, so "new" needs --store;
-a policy study has no such limit, and there both rules say the same.
+Rules: "old", the page until 26/12/2026: 7 of the last 28 days above the range, or a clearly worse year. "level": the same with the
+system's own alert about days above the range (`upper_misses`, its level is in the policy of the store) in place of the 7.
+"new", the page as it is: "level", and also while the system's alert about the error (`error_too_high`) was open.
+Those alerts are stored in the operations store, night by night, so "level" and "new" need --store.
 Reads the forecasts, demand and alerts of one store (a copy), or daily_scores.csv of one finished policy study, and asks the page itself (`bloodcast.reliability.assess`) what it would have
 said every morning, from the first day of the study on, as after a new installation: days before the study are not known to it.
 Writes one line per policy and conclusion: number of days and of separate episodes, mean error in bags, and the share of days with
@@ -40,9 +41,10 @@ from bloodcast.evaluate import contiguous_block_indices
 
 
 def conclusions(days: pd.DataFrame, rules: rel.Rules, alerts: dict | None = None) -> pd.DataFrame:
-    """What the page said for each day, knowing only the days before it. alerts: the rules that were open for each day."""
+    """What the page said for each day, knowing only the days before it. alerts: the rules that were open for
+    each day, of a system with its own level for days above the range; None: the page counts by its own settings."""
     rows = days.rename(columns={"y_true": "actual", "raw_median": "forecast", "raw_lower": "lower", "raw_upper": "upper"}).assign(target_date=days["date"])
-    said = [rel.assess(rows.iloc[:i], rows.iloc[i].to_dict(), rules, alerts=(alerts or {}).get(rows.iloc[i]["date"], ())) for i in range(len(rows))]
+    said = [rel.assess(rows.iloc[:i], rows.iloc[i].to_dict(), rules, alerts=(alerts or {}).get(rows.iloc[i]["date"], ()), system_counts=alerts is not None) for i in range(len(rows))]
     return pd.DataFrame({"conclusion": [s.conclusion for s in said], "reasons": ["; ".join(s.warnings) for s in said],
                          "error": (days["raw_median"] - days["y_true"]).abs().to_numpy(), "above": days["above"].where(days["y_true"].notna()).astype(float).to_numpy()}, index=pd.DatetimeIndex(days["date"]))
 
@@ -69,7 +71,7 @@ def table(scores: pd.DataFrame, policies: list[str], rules: rel.Rules, alerts: d
     found = []
     for policy in policies:
         told = conclusions(scores[scores["policy"] == policy].sort_values("date").reset_index(drop=True), rules, alerts)
-        for said in (rel.CALM, rel.CHECK, rel.NONE):
+        for said in (rel.CALM, rel.CHECK, rel.FEW, rel.NONE):
             mine = told["conclusion"] == said
             row = {"policy": policy, "conclusion": said, "days": int(mine.sum()), "scored_days": int((mine & told["error"].notna()).sum()), "episodes": int((mine & ~mine.shift(fill_value=False)).sum()),
                    "mean_error": told.loc[mine, "error"].mean(), "share_above": told.loc[mine, "above"].mean(),
@@ -84,8 +86,9 @@ def from_store(path: Path) -> tuple[pd.DataFrame, dict]:
         days = pd.read_sql("SELECT f.target_date AS date, f.forecast AS raw_median, f.lower AS raw_lower, f.upper AS raw_upper, f.served_lower, f.served_upper, a.y AS y_true "
                            "FROM forecasts f LEFT JOIN actuals a ON a.date = f.target_date AND a.series = f.series WHERE f.role = 'champion' ORDER BY f.target_date", db, parse_dates=["date"])
         nights = db.execute("SELECT forecast_date, incidents FROM incident_history").fetchall()
+        policy = json.loads(dict(db.execute("SELECT key, value FROM state")).get("policy") or "{}")
     _, upper = rel.served_range(days.rename(columns={"raw_lower": "lower", "raw_upper": "upper"}))
-    alerts = {pd.Timestamp(day): {item["rule"] for item in json.loads(open_alerts)} for day, open_alerts in nights}
+    alerts = {pd.Timestamp(day): {item["rule"] for item in json.loads(open_alerts)} for day, open_alerts in nights} if rel.system_counts(policy) else {}
     return days.assign(policy="store", above=days["y_true"] > upper), alerts
 
 
@@ -94,25 +97,28 @@ def main() -> None:
     source = ap.add_mutually_exclusive_group(required=True)
     source.add_argument("--policy-study", type=Path)
     source.add_argument("--store", type=Path)
-    ap.add_argument("--rule", default="new", help="old, new or old,new")
+    ap.add_argument("--rule", default="new", help="old, level, new, or several with commas")
     ap.add_argument("--output", type=Path, required=True)
     a = ap.parse_args()
     asked = a.rule.split(",")
-    if not set(asked) <= {"old", "new"}:
-        raise SystemExit("--rule is old, new or old,new")
+    if not set(asked) <= {"old", "level", "new"}:
+        raise SystemExit("--rule is old, level or new")
     if a.output.exists():
         raise SystemExit(f"{a.output} is already there")
     if a.policy_study and a.policy_study.resolve() in a.output.resolve().parents:
         raise SystemExit("The output must stand outside the study: a finished study takes no new file")
     if a.policy_study:
-        if "new" in asked:
-            raise SystemExit("A policy study stores no alert about the error: use --rule old, or --store")
+        if asked != ["old"]:
+            raise SystemExit("A policy study stores no alerts: use --rule old, or --store")
         policies = list(yaml.safe_load((a.policy_study / "study.yaml").read_text(encoding="utf-8"))["values"]["policies"])
         scores, alerts = pd.read_csv(a.policy_study / "daily_scores.csv", parse_dates=["date"]), {}
     else:
         policies, (scores, alerts) = ["store"], from_store(a.store)
+        if set(asked) - {"old"} and not alerts:
+            raise SystemExit("This store has no level for days above the range: use --rule old")
+    known = {"old": None, "level": {day: open_alerts & {rel.ABOVE_ALERT} for day, open_alerts in alerts.items()}, "new": alerts}
     rules = rel.load_rules(ROOT)
-    made = pd.concat([table(scores, policies, rules, alerts if rule == "new" else None).assign(rule=rule) for rule in asked], ignore_index=True)
+    made = pd.concat([table(scores, policies, rules, known[rule]).assign(rule=rule) for rule in asked], ignore_index=True)
     made.insert(0, "rule", made.pop("rule"))
     made.to_csv(a.output, index=False)
     print(made.to_string(index=False))

@@ -28,7 +28,7 @@ def year(demand):
 def test_a_day_is_marked_only_from_what_was_known_before_it():
     told = check.conclusions(year([50] * 30 + [90] * 7 + [50] * 40), RULES)
     said = told["conclusion"].tolist()
-    assert said[0] == rel.NONE and set(said[1:37]) == {rel.CALM}  # the seventh high day itself comes too late for its own morning
+    assert said[0] == rel.NONE and set(said[1:7]) == {rel.FEW} and set(said[7:37]) == {rel.CALM}  # the seventh high day itself comes too late for its own morning
     assert said[37] == rel.CHECK and said[37 + 21] == rel.CHECK and said[37 + 22] == rel.CALM
     assert told["reasons"].iloc[37] == rel.OFTEN_ABOVE
 
@@ -72,7 +72,7 @@ def test_a_finished_study_gets_no_new_file(tmp_path, monkeypatch):
         check.main()
 
 
-def a_store(tmp_path):
+def a_store(tmp_path, policy=None):
     from bloodcast.ops.store import Store
 
     store = Store(tmp_path / "ops.db")
@@ -82,17 +82,24 @@ def a_store(tmp_path):
         store.insert("actuals", dict(date=day, series="s", y=50 if n < 20 else 58))
         open_alerts = [{"rule": rel.ERROR_ALERT, "level": "CRITICAL"}] if n >= 25 else [{"rule": "demand_drift", "level": "WARNING"}]
         store.insert("incident_history", dict(forecast_date=day, incidents=json.dumps(open_alerts)))
+    store.set_state({"policy": policy or {}})
     store.close()
     return tmp_path / "ops.db"
 
 
 def test_the_new_rule_reads_the_alert_stored_for_each_day_and_the_old_one_does_not(tmp_path, monkeypatch):
     out = tmp_path / "labels.csv"
-    monkeypatch.setattr(sys, "argv", ["x", "--store", str(a_store(tmp_path)), "--rule", "old,new", "--output", str(out)])
+    monkeypatch.setattr(sys, "argv", ["x", "--store", str(a_store(tmp_path, {"upper_misses": 6})), "--rule", "old,level,new", "--output", str(out)])
     check.main()
     made = pd.read_csv(out).set_index(["rule", "conclusion"])
-    assert made.loc[("old", rel.CHECK), "days"] == 0 and made.loc[("new", rel.CHECK), "days"] == 15
+    assert made.loc[("old", rel.CHECK), "days"] == made.loc[("level", rel.CHECK), "days"] == 0 and made.loc[("new", rel.CHECK), "days"] == 15
     assert made.loc[("new", rel.CHECK), "reasons"] == rel.HIGH_ERROR and made.loc[("new", rel.CHECK), "mean_error"] == 8
+
+
+def test_a_store_without_a_level_of_its_own_has_only_the_old_rule(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["x", "--store", str(a_store(tmp_path)), "--output", str(tmp_path / "labels.csv")])
+    with pytest.raises(SystemExit, match="no level"):
+        check.main()
 
 
 def test_a_study_cannot_be_asked_for_the_new_rule(tmp_path, monkeypatch):

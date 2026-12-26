@@ -80,6 +80,22 @@ def test_a_warning_colours_one_box_and_has_a_sign_and_a_reason():
     assert sum("warning" in (c or "") for c in page.classes) == 1
 
 
+def strip(rows):
+    return re.findall(r'<(i class="\w+"|u)', show(rows).get("html")[0].proto.body.split('class="p"')[1].split('class="a"')[0])
+
+
+def test_the_strip_always_has_28_places_and_a_gap_for_a_skipped_day():
+    assert len(strip(scored(NORMAL))) == 28
+    few = scored([70, 70, 120])
+    assert strip(few) == ['i class="empty"'] * 25 + ['i class="inside"'] * 2 + ['i class="above"']
+    page = read(show(few))
+    assert "mới có 3 ngày" in page.text and "Chưa đủ ngày để nhận xét" in page.text and "ô trống: chưa có ngày 28/12 – 30/12" in page.text
+    gone = scored([70] * 40)
+    gone.loc[gone["date"] == "2018-12-24", "actual"] = None
+    places = strip(gone)
+    assert len(places) == 29 and places.count("u") == 1 and places[-7] == "u"
+
+
 def test_the_smallest_excess_is_one_bag():
     assert "nhiều nhất 1 túi" in read(show(scored([70] * 27 + [109]))).text
 
@@ -98,6 +114,7 @@ def test_the_last_line_names_the_real_number_of_days(monkeypatch):
     monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
     rows = scored([60, 80] * 20, forecast=[60.0, 80.0] * 20)
     assert "Trong 33 ngày so được, dự báo sai ít hơn" in show(rows).markdown[-1].value
+    assert "không chứa 0" in show(rows).markdown[-1].value
     rows["forecast"] = 200.0
     assert "Trong 33 ngày so được, dự báo sai nhiều hơn" in show(rows).markdown[-1].value
 
@@ -257,7 +274,7 @@ def test_outcome_is_separate_from_the_forecast(actual, message):
     assert read(app).text == read(show(rows, latest=latest)).text
 
 
-DEFINED = ("trung vị", "hôm trước", "8 trong 10", "chênh lệch", "28 ngày lịch", "ít nhất 7 ngày", "365 ngày", "95%", "ngày so được")
+DEFINED = ("trung vị", "hôm trước", "8 trong 10", "chênh lệch", "28 ngày lịch", "10%", "90%", "chưa làm tròn", "Dự báo đầu tiên", "ít nhất 7 ngày", "365 ngày", "95%", "ngày so được")
 
 
 def test_only_the_presenter_sees_the_technical_definitions(monkeypatch):
@@ -324,3 +341,15 @@ def test_a_recorded_day_knows_only_the_alerts_open_when_it_was_forecast():
 def test_the_tour_needs_nothing_from_outside():
     for text in (tour.HTML, tour.CSS, Path(tour.__file__).with_name("tour.js").read_text(encoding="utf-8")):
         assert "http" not in text and "@import" not in text and "url(" not in text
+
+
+def test_the_definitions_name_the_level_that_is_in_force(monkeypatch):
+    monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
+    said = " ".join(m.value for m in show(scored(NORMAL), {**DEMO, "policy": {"upper_misses": 6, "window_days": 28}}).expander[0].markdown)
+    assert "ít nhất 6 ngày trong 28 ngày" in said and "ít nhất 7 ngày" not in said
+
+
+@pytest.mark.parametrize(("low", "high", "says"), [(-2.5, -0.5, "không chứa 0"), (-1.0, 0.4, "chứa 0 nên chưa chắc"), (0.5, 2.0, "không chứa 0")])
+def test_the_difference_is_given_with_its_interval_in_both_directions(low, high, says):
+    seen = rel.Reliability(rel.CALM, compared_days=365, error_year=13.0, average_error_year=14.0, extra=(low, high))
+    assert says in dash.against_the_average(seen) and "95%" in dash.against_the_average(seen)

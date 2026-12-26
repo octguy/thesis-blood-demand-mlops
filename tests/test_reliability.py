@@ -114,7 +114,8 @@ def test_the_first_day_of_operation():
 
 def test_a_few_days_are_counted_as_they_are():
     seen = say(days(3))
-    assert (len(seen.days), seen.compared_days, seen.conclusion) == (3, 0, rel.CALM)
+    assert (len(seen.days), seen.compared_days, seen.conclusion) == (3, 0, rel.FEW)
+    assert (say(days(6)).conclusion, say(days(7)).conclusion) == (rel.FEW, rel.CALM)  # one day is not an average
     assert seen.error == 5.0 and seen.last_seven is None and seen.error_year is None
 
 
@@ -198,6 +199,25 @@ def test_the_error_alert_of_the_system_is_a_reason_of_its_own():
     assert say(without(days(60), "2018-12-30"), alerts={rel.ERROR_ALERT}).conclusion == rel.NONE
 
 
+def test_the_alert_of_the_system_replaces_the_level_of_the_page_where_there_is_one():
+    """One source of truth: with a level in the policy the alert decides, whatever the page would count."""
+    def snap(above, alerts, policy):
+        rows = days(60, above=above).to_dict("records")
+        return {"state": {"active_alerts": alerts, "policy": policy}, "latest": FORECAST, "monitoring": rows}
+
+    opened, own = [[rel.ABOVE_ALERT, "WARNING"]], {"upper_misses": 6}
+    said = lambda *a: rel.assess_snapshot(snap(*a), RULES).warnings  # noqa: E731
+    assert said(6, opened, own) == (rel.OFTEN_ABOVE,) and said(8, [], own) == ()
+    for policy in ({"upper_misses": None}, {}, None):
+        assert said(6, opened, policy) == () and said(7, [], policy) == (rel.OFTEN_ABOVE,)
+
+
+def test_the_interval_is_given_in_both_directions_when_asked():
+    better, worse = say(days(400, error=1.0), interval=True), say(days(400, error=40.0), interval=True)
+    assert better.extra[1] < 0 < worse.extra[0] and say(days(400, error=1.0)).extra is None
+    assert better.extra[0] <= better.error_year - better.average_error_year <= better.extra[1]
+
+
 def test_the_shown_whole_numbers_and_the_count_never_disagree():
     """Whatever the limits: a whole number of bags is outside exactly when it is outside the numbers on the page. For whole
     bags that is also the comparison with the exact limits, as long as the range holds a whole number."""
@@ -220,6 +240,7 @@ def test_the_shown_whole_numbers_and_the_count_never_disagree():
 
 def test_119_bags_against_118_and_a_part_is_above_and_the_page_says_118():
     low, high = rel.served_range(pd.DataFrame({"lower": [66.5], "upper": [118.7]}))
+    assert rel.served_range(pd.DataFrame({"lower": [62.47], "upper": [91.99]}))[0][0] == 63 and rel.where(62, 63, 91) == rel.BELOW  # 15/07/2019
     assert (low[0], high[0]) == (67, 118) and rel.where(119, 67, 118) == rel.ABOVE and rel.where(118, 67, 118) == rel.INSIDE
 
 
