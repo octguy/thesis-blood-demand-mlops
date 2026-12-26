@@ -1238,7 +1238,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 230
+          "value": 210
          }
         ]
        },
@@ -1250,7 +1250,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 85
+          "value": 78
          }
         ]
        },
@@ -1262,7 +1262,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 85
+          "value": 78
          }
         ]
        },
@@ -1274,7 +1274,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 85
+          "value": 78
          }
         ]
        },
@@ -1286,7 +1286,45 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 110
+          "value": 100
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "measure"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "auto",
+           "wrapText": true
+          }
+         },
+         {
+          "id": "custom.wrapText",
+          "value": true
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "better"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "auto",
+           "wrapText": true
+          }
+         },
+         {
+          "id": "custom.wrapText",
+          "value": true
          }
         ]
        }
@@ -1440,10 +1478,6 @@
          {
           "id": "custom.axisLabel",
           "value": "night of the trial"
-         },
-         {
-          "id": "decimals",
-          "value": 0
          }
         ]
        }
@@ -1743,10 +1777,6 @@
          {
           "id": "custom.axisLabel",
           "value": "night of the trial"
-         },
-         {
-          "id": "decimals",
-          "value": 0
          }
         ]
        }

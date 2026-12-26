@@ -791,7 +791,7 @@
    "gridPos": {
     "x": 9,
     "y": 1,
-    "w": 7,
+    "w": 6,
     "h": 3
    },
    "targets": [
@@ -863,7 +863,7 @@
     "uid": "${env}"
    },
    "gridPos": {
-    "x": 16,
+    "x": 15,
     "y": 1,
     "w": 5,
     "h": 3
@@ -926,9 +926,9 @@
     "uid": "${env}"
    },
    "gridPos": {
-    "x": 21,
+    "x": 20,
     "y": 1,
-    "w": 3,
+    "w": 4,
     "h": 3
    },
    "targets": [
@@ -1669,7 +1669,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 230
+          "value": 210
          }
         ]
        },
@@ -1681,7 +1681,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 85
+          "value": 78
          }
         ]
        },
@@ -1693,7 +1693,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 85
+          "value": 78
          }
         ]
        },
@@ -1705,7 +1705,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 85
+          "value": 78
          }
         ]
        },
@@ -1717,7 +1717,45 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 110
+          "value": 100
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "measure"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "auto",
+           "wrapText": true
+          }
+         },
+         {
+          "id": "custom.wrapText",
+          "value": true
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "better"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "auto",
+           "wrapText": true
+          }
+         },
+         {
+          "id": "custom.wrapText",
+          "value": true
          }
         ]
        }
@@ -1871,10 +1909,6 @@
          {
           "id": "custom.axisLabel",
           "value": "night of the trial"
-         },
-         {
-          "id": "decimals",
-          "value": 0
          }
         ]
        }
@@ -2174,10 +2208,6 @@
          {
           "id": "custom.axisLabel",
           "value": "night of the trial"
-         },
-         {
-          "id": "decimals",
-          "value": 0
          }
         ]
        }

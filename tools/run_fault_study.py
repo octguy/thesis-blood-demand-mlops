@@ -475,9 +475,15 @@ def store_content(config: Path, same_run: bool) -> dict[str, list[str]]:
         if isinstance(value, str) and value[:1] in ("{", "["):
             value = json.loads(value)
         if isinstance(value, dict):
+            if key == "configurations":
+                return {k: own("config_sha256", v) if k == "sha256" else plain(v, k) for k, v in value.items()}
+            if key == "decision_runs":
+                return {k: plain(v, "decision_run") for k, v in value.items()}
+            if key == "decision_run":
+                return {k: own("run_id", v) if k == "run" else own("config_sha256", v) if k in ("key", "sha256") else models.get(v, v) if k == "linked" else plain(v, k) for k, v in value.items()}
             return {models.get(k, k) if key == "runs" else k: own(k, v) if k in OWN else plain(v, k) for k, v in value.items()}
         if isinstance(value, list):
-            return [plain(v) for v in value]
+            return [plain(v, key) for v in value]
         if isinstance(value, bytes):
             return hashlib.sha256(value).hexdigest()
         return models.get(value, value) if key in VERSIONS else value

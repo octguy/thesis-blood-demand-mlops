@@ -386,7 +386,7 @@ def by_night(title, description, sql, x, y, w, h, overrides=(), axis=None):
     made.update(type="trend")
     made["targets"] = [target(sql, columns=())]
     made["options"]["xField"] = "night"
-    made["fieldConfig"]["overrides"].append({"matcher": {"id": "byName", "options": "night"}, "properties": [{"id": "custom.axisLabel", "value": "night of the trial"}, {"id": "decimals", "value": 0}]})
+    made["fieldConfig"]["overrides"].append({"matcher": {"id": "byName", "options": "night"}, "properties": [{"id": "custom.axisLabel", "value": "night of the trial"}]})
     return made
 
 
@@ -423,10 +423,10 @@ panels = [
     stat("Pipeline" + LATEST, "State of the nightly run. late: the next night did not come within 15 minutes or 3 intervals (26 h for a daily schedule). failed: the last attempt failed. period finished: every planned night is done.", PIPELINE, 0, 4, y=1,
          mappings=[*colors(**{"on time": GREEN, "late": ORANGE, "failed": RED, "period finished": BLUE})]),
     stat("Last run" + LATEST, "The night that ran last, by the day it forecasts, and how far the planned period is. On the clock of the server it ended at ${real_clock}.", LAST_RUN, 4, 5, y=1),
-    stat("Shadow active" + LATEST, "Whether a candidate forecasts beside the version in service without being used: its version, the nights done and planned, and what it is compared with. If not, why not.", CHALLENGER, 9, 7, y=1,
+    stat("Shadow active" + LATEST, "Whether a candidate forecasts beside the version in service without being used: its version, the nights done and planned, and what it is compared with. If not, why not.", CHALLENGER, 9, 6, y=1,
          mappings=begins(yes=PURPLE), size=13),
-    stat("Next review" + LATEST, "Next scheduled quality check of a new candidate, and the first day an alert may start one (alert:). Not a date while automatic changes are paused or a trial runs.", NEXT_REVIEW, 16, 5, y=1, size=14),
-    stat("Auto" + LATEST, "Whether the system may change models by itself, now.", AUTOMATION, 21, 3, y=1,
+    stat("Next review" + LATEST, "Next scheduled quality check of a new candidate, and the first day an alert may start one (alert:). Not a date while automatic changes are paused or a trial runs.", NEXT_REVIEW, 15, 5, y=1, size=14),
+    stat("Auto" + LATEST, "Whether the system may change models by itself, now.", AUTOMATION, 20, 4, y=1,
          mappings=colors(on=GREEN)),
 ]
 panels += [
@@ -454,7 +454,7 @@ trial["collapsed"] = True
 trial["panels"] = [
     table("Shadow · who", "The candidate and the version in service beside each other. inputs and settings are those each was trained with.", WHO, Y + 1, 12, 12, x=0, overrides=[*widths(what=115, differs=70), *wraps("candidate", "in service")]),
     table("Shadow · progress and rule", "The trial that runs on the day shown, otherwise the last finished one. Nights without a real number are left out of both sides.", PROGRESS, Y + 1, 12, 12, x=12, overrides=[*widths(what=150), *wraps("said")]),
-    table("Shadow · performance on the same nights", "Both forecast the same nights, only the version in service was used. Range: as shown to readers; narrower is better when as many nights are inside. The decision compares the mean pinball loss.", PERFORMANCE, Y + 13, 12, 9, x=0, overrides=[*widths(measure=230, candidate=85, in_service=85, difference=85), {"matcher": {"id": "byName", "options": "7-day average"}, "properties": [{"id": "custom.width", "value": 110}]}]),
+    table("Shadow · performance on the same nights", "Both forecast the same nights, only the version in service was used. Range: as shown to readers; narrower is better when as many nights are inside. The decision compares the mean pinball loss.", PERFORMANCE, Y + 13, 12, 9, x=0, overrides=[*widths(measure=210, candidate=78, in_service=78, difference=78), {"matcher": {"id": "byName", "options": "7-day average"}, "properties": [{"id": "custom.width", "value": 100}]}, *wraps("measure", "better")]),
     by_night("Shadow · running difference in pinball loss", "Sum over the nights so far of the loss of the candidate minus the loss of the version in service. Below zero the candidate is ahead.", TRIAL_RUNNING, 12, Y + 13, 12, 9, overrides=[
         line("running", PURPLE, points=True, shown="candidate minus in service"), line("zero", GRAY, dash=True, width=1, shown="equal")]),
     by_night("Shadow · real demand and both forecasts", "Real demand of each night of the trial, the middle forecast of both, and their ranges as thin lines.", TRIAL_DEMAND, 0, Y + 22, 24, 9, axis="${note_unit}", overrides=[
