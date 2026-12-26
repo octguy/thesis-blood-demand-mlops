@@ -26,7 +26,7 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-from .. import privacy, sources
+from .. import hospital, privacy, sources
 from ..pipeline import _file_sha256
 from ..validate import DataValidationError
 from .store import Store, _now
@@ -212,7 +212,7 @@ def _merged_totals(source: dict, header: bytes, lines: list[bytes], entries: dic
         if emergency:
             raise ValueError("nguồn này chỉ có tổng số mỗi ngày: nhập tổng vào ô thường, và 0 vào ô cấp cứu.")
         cells = rows[day].rstrip(b"\r\n").decode().split(",") if day in rows else [""] * len(names)
-        cells[names.index("date")], cells[names.index(source["column"])] = str(day.date()), str(total)
+        cells[names.index("date")], cells[names.index(hospital.daily_column(source))] = str(day.date()), str(total)
         rows[day] = ",".join(cells).encode() + end
     return dict(sorted(rows.items()))
 
@@ -221,7 +221,7 @@ def both_numbers(source: dict, demand: pd.DataFrame) -> pd.DataFrame:
     """The two numbers of an entry, as the columns `emergency` and `regular`, for every day of the source."""
     units = demand.pivot(index="date", columns="series", values="y")
     if source["name"] == TOTALS:
-        return pd.DataFrame({"emergency": units[source["series"]] * 0, "regular": units[source["series"]]})
+        return pd.DataFrame({"emergency": units[f"{source['product']}_ALL"] * 0, "regular": units[f"{source['product']}_ALL"]})
     return units[["platelet_emergency", "platelet_regular"]].set_axis(["emergency", "regular"], axis=1)
 
 

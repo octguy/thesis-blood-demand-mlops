@@ -8,6 +8,7 @@ from test_policies import FIRST, LEVELS, day, demand, empty_mlflow, make  # noqa
 from test_unusual_day import RATIO, evenings, rows, usual_level  # noqa: F401  (fixtures)
 
 from bloodcast import privacy, sources
+from bloodcast.hospital import ContractError
 from bloodcast.ops import entry, policies
 
 LAST = 9
@@ -31,7 +32,7 @@ def hospital(evenings, make, monkeypatch, tmp_path):  # noqa: F811
             ops = yaml.safe_load(open(path))
             pipe = yaml.safe_load(open(ops["pipeline_config"]))
             table(tmp_path / name / "data.csv", y, missing)
-            pipe["source"] = {"name": "hospital_daily", "path": str(tmp_path / name / "data.csv"), "start_date": str(FIRST.date()), "series": "RBC_ALL", "column": "red"}
+            pipe["source"] = source(tmp_path / name / "data.csv", FIRST.date(), "2018-12-31")
             open(ops["pipeline_config"], "w").write(yaml.safe_dump(pipe))
             open(path, "w").write(yaml.safe_dump({**ops, "target_series": "RBC_ALL"}))
             return path
@@ -101,26 +102,44 @@ def test_a_total_can_be_entered_and_corrected_but_not_split(hospital):
     assert rows(run, "SELECT y FROM actuals ORDER BY date DESC LIMIT 1")[0]["y"] == 64
 
 
-def source(path, **more):
-    return {"name": "hospital_daily", "path": str(path), "start_date": "2025-01-01", "series": "RBC_ALL", "column": "red", **more}
+def contract(first="2025-01-01", last="2025-12-31", **more):
+    return {"contract_version": "0.4", "layout": "daily_totals", "counts": "issued", "day_cutoff_local": "unknown", "coverage_start": str(first), "coverage_end": str(last),
+            "columns": {"red": "RBC"}, "not_used": ["plasma"], **more}
 
 
-def test_an_empty_cell_is_unknown_and_the_weather_ends_with_the_table(tmp_path):
-    (tmp_path / "t.csv").write_text("date,red\n2025-01-01,5\n2025-01-02,\n2025-01-04,0\n")
+def source(path, first="2025-01-01", last="2025-12-31", **more):
+    return {"name": "hospital_daily", "path": str(path), "start_date": str(first), "product": "RBC", "metadata": contract(first, last), **more}
+
+
+def test_an_empty_cell_or_an_absent_day_is_unknown_and_the_weather_ends_with_the_table(tmp_path):
+    (tmp_path / "t.csv").write_text("date,red,plasma\n2025-01-01,5,1\n2025-01-02,,1\n2025-01-04,0,1\n")
     pd.DataFrame({"date": pd.date_range("2024-12-30", "2025-01-09"), "hot": range(11)}).to_csv(tmp_path / "w.csv", index=False)
     data = sources.load(source(tmp_path / "t.csv", weather={"path": str(tmp_path / "w.csv"), "columns": {"max_temp": "hot"}}))
-    assert data.demand["y"].isna().tolist() == [False, True, False] and data.demand["y"].iloc[2] == 0
+    assert data.demand["y"].isna().tolist() == [False, True, False] and data.demand["y"].iloc[2] == 0 and set(data.demand["series"]) == {"RBC_ALL"}
     assert data.exog["max_temp"].tolist() == [2, 3, 4, 5]  # 3 January has no line, yet its weather is known
+    assert "CHƯA XÁC NHẬN" in " ".join(data.notes) and "không có dòng (= không biết): 1" in " ".join(data.notes)
 
 
 @pytest.mark.parametrize(("lines", "why"), [
-    ("2025-01-02,5\n2025-01-01,5\n", "tăng dần"), ("2025-01-01,5\n2025-01-01,5\n", "một dòng"), ("01/02/2025,5\n", "YYYY-MM-DD"),
-    ("2025-01-01,-1\n", "số nguyên"), ("2025-01-01,2.5\n", "số nguyên"), ("2024-12-31,5\n", "start_date"),
+    ("2025-01-02,5,1\n2025-01-01,5,1\n", "thứ tự"), ("2025-01-01,5,1\n2025-01-01,5,1\n", "hai dòng"), ("01/02/2025,5,1\n", "YYYY-MM-DD"),
+    ("2025-01-01,-1,1\n", "số nguyên"), ("2025-01-01,2.5,1\n", "số nguyên"), ("2024-12-31,5,1\n", "ngoài khoảng"), ("", "không có dòng nào"),
 ])
-def test_a_table_that_could_be_read_wrongly_is_refused(tmp_path, lines, why):
-    (tmp_path / "t.csv").write_text("date,red\n" + lines)
-    with pytest.raises(ValueError, match=why):
+def test_a_table_that_breaks_the_contract_is_refused(tmp_path, lines, why):
+    (tmp_path / "t.csv").write_text("date,red,plasma\n" + lines)
+    with pytest.raises(ContractError, match=why):
         sources.load(source(tmp_path / "t.csv"))
+
+
+@pytest.mark.parametrize(("change", "why"), [
+    ({"counts": "maybe"}, "counts"), ({"day_cutoff_local": "7h"}, "day_cutoff_local"), ({"columns": {"red": "BLOOD"}}, "chế phẩm"), ({"not_used": []}, "không có trong contract"),
+    ({"columns": {"red": "RBC", "plasma": "RBC"}, "not_used": []}, "hai cột"), ({"contract_version": "0.3"}, "0.4"), ({"patient": "x"}, "metadata lạ"), ({"coverage_end": "2024-01-01"}, "thứ tự"),
+])
+def test_what_the_table_does_not_say_must_be_declared(tmp_path, change, why):
+    (tmp_path / "t.csv").write_text("date,red,plasma\n2025-01-01,5,1\n")
+    with pytest.raises(ContractError, match=why):
+        sources.load(source(tmp_path / "t.csv", metadata=contract(**change)))
+    with pytest.raises(ContractError, match="counts"):
+        sources.load(source(tmp_path / "t.csv", metadata={k: v for k, v in contract().items() if k != "counts"}))
 
 
 def test_results_of_the_hospital_stay_in_the_private_folder(tmp_path):

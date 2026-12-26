@@ -40,7 +40,7 @@ from types import SimpleNamespace
 import pandas as pd
 import yaml
 
-from .. import development
+from .. import development, hospital
 from . import received
 from .store import Store
 
@@ -211,7 +211,7 @@ class Desk:
         header, rows = received.merged(self.source, entries)
         names = [n.strip() for n in header.decode("utf-8-sig").strip().split(",")]
         if self.source["name"] == received.TOTALS:
-            totals = {d: _units(line.decode().strip("\r\n").split(",")[names.index(self.source["column"])]) for d, line in rows.items() if d <= self.today}
+            totals = {d: _units(line.decode().strip("\r\n").split(",")[names.index(hospital.daily_column(self.source))]) for d, line in rows.items() if d <= self.today}
             return {d: (None if n is None else 0, n) for d, n in totals.items()}
         at = names.index("D1"), names.index("D2")
         return {d: tuple(_units(line.decode().strip().split(",")[i]) for i in at) for d, line in rows.items() if d <= self.today}

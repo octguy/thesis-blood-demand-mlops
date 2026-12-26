@@ -19,6 +19,11 @@ Từ 0.3 (theo hình dạng sổ viết tay, tài liệu 17): nhóm máu và tú
 - has_returns: false → cột event_type không bắt buộc (mọi dòng là ISSUE), không cần returns_booked_on.
 - Ô còn dấu ditto ("//", nghĩa là "như dòng trên") là lỗi: phải thay bằng giá trị dòng trên khi chép sổ.
 File 0.2 vẫn đọc được (coi như has_abo và has_returns đều true).
+
+Bảng tổng theo ngày (0.4, read_daily): dùng khi bệnh viện chỉ có bảng tổng in sẵn, không có nhật ký từng lần cấp phát.
+Mỗi dòng một ngày có ghi ngày, mỗi cột một chế phẩm. Khác nhật ký ở chỗ ngày không có dòng là KHÔNG BIẾT, không phải 0.
+Những gì bảng tổng không cho biết phải khai báo, không suy ra: giờ chốt ngày (được ghi `unknown`), số trong bảng là
+số xuất hay số ròng. Cột có trong file mà không dùng phải được kể tên, cột lạ bị từ chối.
 """
 
 from __future__ import annotations
@@ -59,6 +64,18 @@ METADATA = {
     "coverage_end": "YYYY-MM-DD, ngày nghiệp vụ cuối cùng file phủ đủ",
     "has_abo": "true/false (từ 0.3): file có cột abo và rh không",
     "has_returns": "true/false (từ 0.3): file có ghi túi trả về (event_type RETURN) không",
+}
+DAILY_VERSION = "0.4"
+UNCONFIRMED = "unknown"
+DAILY_METADATA = {
+    "contract_version": DAILY_VERSION,
+    "layout": "daily_totals",
+    "counts": "issued (số xuất) hoặc net (xuất trừ trả): số trong bảng là gì",
+    "day_cutoff_local": f"HH:MM giờ Việt Nam, hoặc {UNCONFIRMED} nếu bệnh viện chưa xác nhận",
+    "coverage_start": "YYYY-MM-DD, ngày đầu tiên của bảng",
+    "coverage_end": "YYYY-MM-DD, ngày cuối cùng của bảng",
+    "columns": "{tên cột: mã chế phẩm trong PRODUCTS}",
+    "not_used": "danh sách cột có trong file nhưng không dùng",
 }
 MEASURES = ("issued", "returned", "net")  # net = issued − returned
 _UNKNOWN = -1.0  # đánh dấu tạm "không biết" khi gộp, đổi lại thành NaN ở cuối
@@ -366,3 +383,81 @@ def to_demand(table: pd.DataFrame, measure: str) -> pd.DataFrame:
     )
     total["series"] = total["product"] + "_ALL"
     return pd.concat([detail, total[["date", "series", "y"]]], ignore_index=True)
+
+
+def _check_daily_metadata(meta: dict | None) -> list[str]:
+    meta = meta or {}
+    problems = [f"thiếu metadata '{k}' ({v})" for k, v in DAILY_METADATA.items() if k not in meta]
+    problems += [f"metadata lạ '{k}'" for k in meta if k not in DAILY_METADATA]
+    if problems:
+        return problems
+    if str(meta["contract_version"]) != DAILY_VERSION or meta["layout"] != "daily_totals":
+        problems.append(f"bảng tổng theo ngày cần contract_version {DAILY_VERSION!r} và layout 'daily_totals'")
+    if meta["counts"] not in ("issued", "net"):
+        problems.append(f"counts {meta['counts']!r} phải là issued hoặc net")
+    if meta["day_cutoff_local"] != UNCONFIRMED and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(meta["day_cutoff_local"])):
+        problems.append(f"day_cutoff_local {meta['day_cutoff_local']!r} không đúng dạng HH:MM và không phải {UNCONFIRMED}")
+    start, end = _date(meta["coverage_start"]), _date(meta["coverage_end"])
+    if start is None or end is None or end < start:
+        problems.append("coverage_start, coverage_end phải là YYYY-MM-DD và theo đúng thứ tự")
+    columns, unused = meta["columns"], meta["not_used"]
+    if not isinstance(columns, dict) or not columns or not isinstance(unused, list):
+        problems.append("columns phải là bảng {cột: chế phẩm} không rỗng, not_used phải là danh sách")
+    else:
+        if bad := sorted(set(columns.values()) - set(PRODUCTS)):
+            problems.append(f"chế phẩm không có trong contract {bad}; chỉ nhận {list(PRODUCTS)}")
+        if len(set(columns.values())) < len(columns):
+            problems.append("một chế phẩm được khai báo ở hai cột")
+        if twice := sorted(set(columns) & set(unused)):
+            problems.append(f"cột vừa dùng vừa khai báo không dùng: {twice}")
+    return problems
+
+
+def read_daily(path: str | Path, metadata: dict | None) -> tuple[pd.DataFrame, list[str]]:
+    """Đọc và kiểm tra bảng tổng theo ngày. Trả về (date, series, y) với series `<chế phẩm>_ALL`, và ghi chú. Sai thì
+    ContractError. Ô trống là NaN. Ngày không có dòng thì không có trong kết quả: không biết, không phải 0."""
+    if problems := _check_daily_metadata(metadata):
+        raise ContractError(problems)
+    raw = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+    raw.columns = [c.strip() for c in raw.columns]
+    raw = raw.apply(lambda s: s.str.strip())
+    columns, known = metadata["columns"], {"date", *metadata["columns"], *metadata["not_used"]}
+    if missing := [c for c in ("date", *columns) if c not in raw.columns]:
+        problems.append(f"thiếu cột bắt buộc {missing}")
+    if unknown := [c for c in raw.columns if c not in known]:
+        problems.append(f"cột không có trong contract {unknown}; không nhận để tránh lọt thông tin ngoài hợp đồng")
+    if problems:
+        raise ContractError(problems)
+
+    dates = pd.to_datetime(raw["date"].where(raw["date"].str.fullmatch(r"\d{4}-\d{2}-\d{2}")), format="%Y-%m-%d", errors="coerce")
+    start, end = _date(metadata["coverage_start"]), _date(metadata["coverage_end"])
+    checks = [
+        (dates.isna(), "date", "ngày không đúng dạng YYYY-MM-DD"),
+        (dates.duplicated() & dates.notna(), "date", "ngày có hai dòng"),
+        (dates.diff() < pd.Timedelta(0), "date", "ngày không theo thứ tự"),
+        ((dates < start) | (dates > end), "date", f"ngày nằm ngoài khoảng khai báo {start.date()} → {end.date()}"),
+        *((~raw[c].str.fullmatch(r"\d*"), c, f"số ở cột {c} không phải số nguyên từ 0 trở lên hay ô trống") for c in columns),
+    ]
+    problems = [f"{int(bad.sum())} {what} ({_examples(bad, raw, column)})" for bad, column, what in checks if bad.any()]
+    if raw.empty:
+        problems.append("bảng không có dòng nào")
+    if problems:
+        raise ContractError(problems)
+
+    out = pd.concat([pd.DataFrame({"date": dates, "series": f"{product}_ALL", "y": pd.to_numeric(raw[c].where(raw[c] != "")).astype(float)})
+                     for c, product in columns.items()], ignore_index=True)
+    absent = len(pd.date_range(start, dates.iloc[-1])) - len(raw)
+    cutoff = metadata["day_cutoff_local"]
+    return out, [
+        f"Contract {DAILY_VERSION}, bảng tổng theo ngày: {len(raw)} dòng, {dates.iloc[0].date()} → {dates.iloc[-1].date()}, số {metadata['counts']}.",
+        f"Ngày không có dòng (= không biết): {absent}. Ô trống (= không biết): {int(out['y'].isna().sum())}.",
+        "Giờ chốt ngày: " + ("CHƯA XÁC NHẬN với bệnh viện." if cutoff == UNCONFIRMED else f"{cutoff}."),
+    ]
+
+
+def daily_column(source: dict) -> str:
+    """The column of the table that holds the product which this source is read for."""
+    found = [c for c, product in ((source.get("metadata") or {}).get("columns") or {}).items() if product == source.get("product")]
+    if len(found) != 1:
+        raise ContractError([f"product {source.get('product')!r} không có trong metadata.columns"])
+    return found[0]
