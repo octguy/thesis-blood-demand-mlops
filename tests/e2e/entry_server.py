@@ -25,11 +25,11 @@ def main():
         pipe = yaml.safe_load(Path("configs/public/zenodo_daily.yaml").read_text())
         pipe["source"].update(path=str(root / "fake.csv"), start_date="2017-01-01")
         (root / "pipe.yaml").write_text(yaml.safe_dump(pipe))
-        ops = dict(store_dir=folder, store_name="test", daily_feed=True,
-                   pipeline_config=str(root / "pipe.yaml"), target_series="platelet_total")
+        ops = {"store_dir": folder, "store_name": "test", "daily_feed": True,
+               "pipeline_config": str(root / "pipe.yaml"), "target_series": "platelet_total"}
         (root / "ops.yaml").write_text(yaml.safe_dump(ops))
         store = Store(root / "test.db")
-        store.set_state(dict(ops_start="2019-01-01", last_run_day="2019-01-03", run_mode="replay"))
+        store.set_state({"ops_start": "2019-01-01", "last_run_day": "2019-01-03", "run_mode": "replay"})
         store.commit()
         store.close()
 
