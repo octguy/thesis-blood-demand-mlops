@@ -121,9 +121,14 @@ jobs:
           VERSION: 1.17.3
           SHA256: c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
         run: |
-          zip="$RUNNER_TEMP/terraform.zip"
-          curl -fsSL --retry 3 -o "$zip" "https://releases.hashicorp.com/terraform/$VERSION/terraform_${VERSION}_linux_amd64.zip"
-          echo "$SHA256  $zip" | sha256sum --check --strict -
+          # Kept on the server, because this download takes minutes from there. The checksum is verified every time.
+          zip="$HOME/.cache/bloodcast-ci/terraform_${VERSION}_linux_amd64.zip"
+          mkdir -p "$(dirname "$zip")"
+          if ! echo "$SHA256  $zip" | sha256sum --check --status -; then
+            curl -fsSL --retry 3 -o "$zip.part" "https://releases.hashicorp.com/terraform/$VERSION/terraform_${VERSION}_linux_amd64.zip"
+            echo "$SHA256  $zip.part" | sha256sum --check --strict -
+            mv "$zip.part" "$zip"
+          fi
           unzip -q "$zip" terraform -d "$RUNNER_TEMP/terraform-bin"
           echo "$RUNNER_TEMP/terraform-bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/terraform-bin/terraform" version

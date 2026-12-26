@@ -590,7 +590,7 @@ def test_terraform_is_installed_only_with_the_pinned_checksum(tmp_path, genuine)
     curl = tmp_path / "bin/curl"
     curl.write_text(f'#!/bin/sh\nfor url; do :; done\necho "$url" >"{tmp_path}/url"\nwhile [ "$1" != -o ]; do shift; done\ncp "{file}" "$2"\n')
     curl.chmod(0o755)
-    env = {**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "RUNNER_TEMP": str(tmp_path), "GITHUB_PATH": str(tmp_path / "path"), **install["env"]}
+    env = {**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "HOME": str(tmp_path), "RUNNER_TEMP": str(tmp_path), "GITHUB_PATH": str(tmp_path / "path"), **install["env"]}
     if genuine:
         env["SHA256"] = sha256(file.read_bytes()).hexdigest()
     r = subprocess.run(["bash", "-eo", "pipefail", "-c", install["run"]], env=env, capture_output=True, text=True)
@@ -598,3 +598,13 @@ def test_terraform_is_installed_only_with_the_pinned_checksum(tmp_path, genuine)
     assert (tmp_path / "path").exists() is (tmp_path / "terraform-bin").exists() is genuine
     version = install["env"]["VERSION"]
     assert (tmp_path / "url").read_text().strip() == f"https://releases.hashicorp.com/terraform/{version}/terraform_{version}_linux_amd64.zip"
+    kept = tmp_path / ".cache/bloodcast-ci" / f"terraform_{version}_linux_amd64.zip"
+    assert kept.exists() is genuine
+    if genuine:  # the next run takes the kept file, unless its content is no longer the pinned one
+        for changed in (False, True):
+            (tmp_path / "url").unlink(missing_ok=True)
+            subprocess.run(["rm", "-rf", str(tmp_path / "terraform-bin")], check=True)
+            if changed:
+                kept.write_bytes(b"other")
+            assert subprocess.run(["bash", "-eo", "pipefail", "-c", install["run"]], env=env, capture_output=True).returncode == 0
+            assert (tmp_path / "url").exists() is changed

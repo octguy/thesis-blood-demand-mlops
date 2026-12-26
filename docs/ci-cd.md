@@ -39,7 +39,7 @@ Everything runs on two servers of ours, so it uses no paid GitHub minutes. Each 
 | `oracle-vps` | `self-hosted, Linux, ARM64` | 4 cores, 24 GB; also serves the public site | only the arm64 image |
 
 - **Needed on both:** Docker with Compose and Buildx, git, jq, curl. On `paid-vps` also Python 3.12 with venv, unzip and shellcheck.
-- **State stays between jobs.** A job installs only into `$RUNNER_TEMP`, which the runner empties, and removes its own containers and images. A checked image that will be published waits in Docker on its server for the job `push`, so keep one runner per CPU type.
+- **State stays between jobs.** A job installs only into `$RUNNER_TEMP`, which the runner empties, and removes its own containers and images. Only downloads are kept: pip's cache and Terraform in `~/.cache/bloodcast-ci`, whose checksum is verified every time. A checked image that will be published waits in Docker on its server for the job `push`, so keep one runner per CPU type.
 - **A server that is off:** its jobs wait up to 24 hours, then fail. Status: Settings → Actions → Runners, or `systemctl status 'actions.runner.*'` on the server.
 - **Trust.** A workflow can do anything that the user `github-runner` can, and membership of the group `docker` amounts to root. Keep the repository private, do not run pull requests from forks, and give that user no `sudo`.
 
