@@ -99,7 +99,7 @@ server {
     location = /bar/config.json {
         default_type application/json;
         add_header Cache-Control "no-store" always;
-        return 200 '{"dashboard":"${BLOODCAST_BAR_DASHBOARD}","model":"${BLOODCAST_BAR_MODEL}","decisions":"${BLOODCAST_BAR_DECISIONS}","workbench":"${BLOODCAST_BAR_MLFLOW_DEV}"}';
+        return 200 '{"dashboard":"${BLOODCAST_BAR_DASHBOARD}","model":"${BLOODCAST_BAR_MODEL}","decisions":"${BLOODCAST_BAR_DECISIONS}","workbench":"${BLOODCAST_BAR_MLFLOW_DEV}","credit":"${BLOODCAST_BAR_CREDIT}","runs":${BLOODCAST_BAR_RUNS}}';
     }
     location / { return 404; }
 

@@ -85,6 +85,7 @@ $C rm -sf navbar && docker compose up -d grafana   # tắt và quay lại như t
 - **Chỉ đọc.** MLflow không có đăng nhập và nhận lệnh ghi, nên proxy chỉ cho qua các yêu cầu có trong danh sách của `docker/navbar/default.conf.template`; còn lại trả 403. Danh sách này không bảo vệ các cổng riêng 5000, 5001, 3300: vẫn giữ chúng ở `127.0.0.1`.
 - **Nâng cấp MLflow hoặc Grafana:** chạy `tests/test_navbar.py`. Nếu một màn hình thiếu dữ liệu, tìm dòng 403 trong `$C logs navbar`, và chỉ thêm yêu cầu đó vào danh sách khi nó không ghi gì.
 - **Đổi kho MLflow:** đổi hai tên ở trên rồi chạy lại lệnh bật.
+- **Danh sách chọn lần chạy** (góc phải) chỉ hiện khi `BLOODCAST_BAR_RUNS` có từ hai mục, ví dụ `[{"name":"Tiểu cầu","url":"https://a.example"},{"name":"Hồng cầu","url":"https://b.example"}]`. Mỗi lần chạy là một địa chỉ riêng. Lần chạy dùng dữ liệu bệnh viện phải nằm sau lớp đăng nhập, và đặt `BLOODCAST_BAR_CREDIT=none` vì nó không dùng bộ Zenodo.
 - **Tab "Thử nghiệm"** (bàn làm việc MLflow) chỉ hiện khi đặt `BLOODCAST_BAR_MLFLOW_DEV=mlflow-dev:5000`. Tab này cũng chỉ đọc.
 - Grafana là dịch vụ có sẵn duy nhất bị đổi: khi bật, địa chỉ cũ của nó tự chuyển về địa chỉ chung. Trình duyệt nhớ lần chuyển này (301), nên sau khi tắt, máy đã mở địa chỉ cũ có thể phải xóa bộ nhớ đệm.
 - `navbar` nối cả ba mạng `front`, `prod`, `bench` vì phải tới được cả Grafana lẫn hai MLflow.

@@ -214,5 +214,17 @@ setInterval(async () => {
   }
 }, CHECK_EVERY);
 
+// The runs that can be chosen, each at an address of its own; the part that is open stays open in the other run.
+const runs = document.querySelector(".runs");
+config.then(({ runs: known, credit }) => {
+  document.querySelector(".credit").hidden = credit === "none";
+  for (const { name, url } of known) runs.add(new Option(name, url, false, new URL(url).origin === location.origin));
+  if (!known.some(({ url }) => new URL(url).origin === location.origin)) runs.selectedIndex = -1;  // opened at another address
+  runs.hidden = known.length < 2;
+});
+runs.addEventListener("change", () => { location.href = new URL(location.pathname, runs.value).href; });
+addEventListener("pageshow", (event) => {  // back from another run: the list says again which one this is
+  if (event.persisted) runs.value = [...runs.options].find((option) => new URL(option.value).origin === location.origin)?.value;
+});
 config.then(({ workbench }) => { bar.querySelector('a[href="/thu-nghiem"]').hidden = !workbench; });
 show();
