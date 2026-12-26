@@ -1,5 +1,5 @@
 # Chép thành terraform.tfvars (git bỏ qua) rồi điền. Không đặt mật khẩu ở đây.
-app_digest  = "" # sha256:... của image ứng dụng trên ECR
+app_digest  = "" # sha256:... của image ứng dụng trên ECR, chỉ dùng ở lần đầu
 alert_email = "" # bắt buộc: để trống thì plan dừng
 
 service_enabled = false # true sau khi `job.sh load` báo LOADED

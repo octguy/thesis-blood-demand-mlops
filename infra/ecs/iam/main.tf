@@ -12,6 +12,11 @@ variable "repository" { type = string }
 variable "bucket" { type = string }
 variable "log_group" { type = string }
 variable "secrets_prefix" { type = string }
+variable "github_subject" {
+  description = "Để trống: không có role nào cho GitHub Actions"
+  type        = string
+  default     = ""
+}
 variable "viewer_ports" {
   description = "Các cổng trên máy mà người xem được chuyển tiếp tới"
   type        = list(number)
@@ -24,6 +29,8 @@ locals {
   topic      = "arn:aws:sns:${local.here}:${var.name}-alerts"
   bucket     = "arn:aws:s3:::${var.bucket}"
   nightly    = "arn:aws:ecs:${local.here}:task-definition/${var.name}-nightly"
+  pages      = "arn:aws:ecs:${local.here}:task-definition/${var.name}-service"
+  digest     = "arn:aws:ssm:${local.here}:parameter/${trim(var.secrets_prefix, "/")}/app-digest"
   parameters = { for k, v in { writer = "db-password", reader = "db-reader-password", grafana = "grafana-password", tunnel = "tunnel-token" } :
   k => "arn:aws:ssm:${local.here}:parameter/${trim(var.secrets_prefix, "/")}/${v}" }
   roles  = { for r in ["host", "execution", "service", "nightly", "scheduler"] : r => "arn:aws:iam::${var.account}:role/${var.name}-${r}" }
@@ -32,7 +39,20 @@ locals {
 
   # host: máy EC2. execution: ECS dùng để kéo image, đọc mật khẩu, mở nhật ký. service và nightly: quyền của chính ứng dụng.
   trusted = { host = "ec2", execution = "ecs-tasks", service = "ecs-tasks", nightly = "ecs-tasks", scheduler = "scheduler" }
-  trust = { for role, service in local.trusted : role => {
+  trust   = merge(local.service_trust, var.github_subject == "" ? {} : { deploy = local.github_trust })
+  # Chỉ lượt chạy trên đúng nhánh của đúng repo. Không có ký tự đại diện, nên pull request và nhánh khác bị từ chối.
+  github_trust = {
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow", Action = "sts:AssumeRoleWithWebIdentity"
+      Principal = { Federated = "arn:aws:iam::${var.account}:oidc-provider/token.actions.githubusercontent.com" }
+      Condition = { StringEquals = {
+        "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+        "token.actions.githubusercontent.com:sub" = var.github_subject
+      } }
+    }]
+  }
+  service_trust = { for role, service in local.trusted : role => {
     Version = "2012-10-17"
     Statement = [merge(
       { Effect = "Allow", Action = "sts:AssumeRole", Principal = { Service = "${service}.amazonaws.com" } },
@@ -96,6 +116,25 @@ locals {
         { Sid       = "WithItsRoles", Effect = "Allow", Action = "iam:PassRole", Resource = [local.roles.execution, local.roles.nightly]
           Condition = { StringEquals = { "iam:PassedToService" = "ecs-tasks.amazonaws.com" } }
         },
+      ]
+    }
+    # GitHub Actions (deploy.py): đổi phiên bản ứng dụng, không đụng hạ tầng. Không xóa được gì.
+    deploy = {
+      Version = "2012-10-17"
+      Statement = [
+        # Hai action này không nhận tài nguyên.
+        { Sid = "NoResourceLevel", Effect = "Allow", Action = ["ecr:GetAuthorizationToken", "ecs:DescribeTaskDefinition"], Resource = "*" },
+        { Sid = "CopyImage", Effect = "Allow", Resource = local.repository, Action = concat(local.pull, [
+          "ecr:DescribeImages", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart", "ecr:CompleteLayerUpload", "ecr:PutImage",
+        ]) },
+        { Sid = "NewRevision", Effect = "Allow", Action = "ecs:RegisterTaskDefinition", Resource = ["${local.pages}:*", "${local.nightly}:*"] },
+        { Sid = "SwitchService", Effect = "Allow", Action = ["ecs:DescribeServices", "ecs:UpdateService"], Resource = "arn:aws:ecs:${local.here}:service/${var.name}/${var.name}" },
+        { Sid = "FindTasks", Effect = "Allow", Action = "ecs:ListTasks", Resource = "*", Condition = { ArnEquals = { "ecs:cluster" = local.cluster } } },
+        { Sid = "WatchTasks", Effect = "Allow", Action = "ecs:DescribeTasks", Resource = "arn:aws:ecs:${local.here}:task/${var.name}/*" },
+        { Sid       = "RolesOfTheTasks", Effect = "Allow", Action = "iam:PassRole", Resource = [local.roles.execution, local.roles.service, local.roles.nightly]
+          Condition = { StringEquals = { "iam:PassedToService" = "ecs-tasks.amazonaws.com" } }
+        },
+        { Sid = "RecordTheVersion", Effect = "Allow", Action = "ssm:PutParameter", Resource = local.digest },
       ]
     }
     # Policy của chủ đề SNS, không phải của role. Câu cho EventBridge theo đúng mẫu của AWS, vốn không kèm điều kiện.

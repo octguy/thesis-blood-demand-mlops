@@ -1,6 +1,6 @@
 # Quyền IAM
 
-**Trạng thái: chưa role hay policy nào được tạo.** Toàn văn nằm ở [iam/main.tf](iam/main.tf); trang này giải thích và ghi rõ điều gì đã kiểm tra bằng cách nào.
+**Trạng thái (27/12/2026): năm role đầu đã được tạo và đang dùng; `bloodcast-deploy` chỉ có khi đặt `github_subject`.** Toàn văn nằm ở [iam/main.tf](iam/main.tf); trang này giải thích và ghi rõ điều gì đã kiểm tra bằng cách nào.
 
 | Thuật ngữ | Nghĩa |
 |---|---|
@@ -12,7 +12,7 @@
 
 Không dùng policy có sẵn của AWS, không có access key, không có IAM user. **Không role nào xóa được tệp trên S3.**
 
-## Năm role
+## Sáu role
 
 | Role | Ai dùng | Được làm gì |
 |---|---|---|
@@ -21,6 +21,7 @@ Không dùng policy có sẵn của AWS, không có access key, không có IAM u
 | `bloodcast-service` | Container của task 24/7 | Đọc và ghi `mlflow/*` trên S3 |
 | `bloodcast-nightly` | Container `nightly` | Đọc `mlflow`, `source`, `versions`, `history`, `backups`; ghi `mlflow`, `source`, `versions`, `backups` |
 | `bloodcast-scheduler` | EventBridge Scheduler | Chạy đúng task `bloodcast-nightly` trong cluster này, và giao hai role mà task đó cần |
+| `bloodcast-deploy` | GitHub Actions, chỉ lượt chạy trên `main` của repo này | Chép image vào ECR, đăng ký bản mới cho hai task, đổi bản của service, ghi `app-digest`. Không đụng mạng, quyền hay database; không xóa được gì. Vì chọn được image nên gián tiếp có quyền của ứng dụng: xem [CD.md](CD.md#rủi-ro-còn-lại) |
 
 Ba role của container và role của Scheduler chỉ dùng được từ chính tài khoản này (`aws:SourceAccount`).
 

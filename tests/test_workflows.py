@@ -383,7 +383,7 @@ def test_third_party_code_is_pinned():
 def test_images_are_published_only_after_every_check_on_main():
     jobs = _load("ci.yml")[0]["jobs"]
     assert jobs["passed"]["if"] == "always()"  # a skipped required check counts as passed on GitHub
-    assert set(jobs["passed"]["needs"]) == set(jobs) - {"passed", "publish-app"}
+    assert set(jobs["passed"]["needs"]) == set(jobs) - {"passed", "publish-app", "deploy-app"}
     # The image jobs are skipped on main, and GitHub skips whatever depends on a skipped job, even indirectly.
     assert set(jobs["publish-app"]["needs"]) == set(jobs["passed"]["needs"]) - {"changes", *NO_IMAGES}
     assert not any("if" in jobs[j] for j in jobs["publish-app"]["needs"])
@@ -521,9 +521,25 @@ def test_only_the_publishing_job_can_write_packages():
     assert not any("permissions" in j for j in check["jobs"].values())
     assert {n: j["permissions"] for n, j in ci["jobs"].items() if "permissions" in j} == {
         **dict.fromkeys(NO_IMAGES, {"contents": "read"}),
-        "publish-app": {"contents": "read", "packages": "write"}}
+        "publish-app": {"contents": "read", "packages": "write"}, "deploy-app": {"actions": "write"}}
     assert [n for f in (check, ci) for n, j in f["jobs"].items() if j.get("with", {}).get("publish")] == ["publish-app"]
     assert _load("docker.yml")[1]["workflow_call"]["inputs"]["publish"]["default"] is False
+
+
+def test_only_a_release_on_main_starts_a_deployment_that_nothing_cuts_off():
+    start = _load("ci.yml")[0]["jobs"]["deploy-app"]
+    assert start["needs"] == ["publish-app"] and start["if"] == "github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ENABLED == 'true'"
+    assert [s["run"] for s in start["steps"]] == ['gh workflow run deploy-aws.yml --repo "$GITHUB_REPOSITORY" --ref main -f commit="$GITHUB_SHA" -f only_if_changed=true']
+    flow, on = _load("deploy-aws.yml")
+    assert set(on) == {"workflow_dispatch"} and flow["concurrency"] == {"group": "deploy-aws", "cancel-in-progress": False} and flow["permissions"] == {}
+    job = flow["jobs"]["deploy"]
+    assert job["if"] == "github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ENABLED == 'true'"
+    assert job["permissions"] == {"actions": "read", "contents": "read", "id-token": "write", "packages": "read"}
+    aws = next(s["with"] for s in job["steps"] if "configure-aws-credentials" in s.get("uses", ""))
+    assert aws["mask-aws-account-id"] is True and "aws-access-key-id" not in aws and job["timeout-minutes"] * 60 < aws["role-duration-seconds"]
+    # What a person types reaches the shell only as a variable, never as text of the script.
+    assert not any("${{" in s.get("run", "") for s in job["steps"])
+    assert not any("id-token" in (j.get("permissions") or {}) for f in WORKFLOWS.glob("*.yml") if f.name != "deploy-aws.yml" for j in _load(f.name)[0]["jobs"].values())
 
 
 def test_a_pull_request_builds_the_images_once():
@@ -574,7 +590,7 @@ def test_the_part_with_the_tools_has_every_file_that_needs_them():
     listed = [f for names in lists for f in names]
     assert len(set(listed)) == len(listed) and all((ROOT / f).is_file() for f in listed)
     here = {f"tests/{p.name}" for p in (ROOT / "tests").glob("test_*.py") if p.name.startswith(("test_aws_", "test_postgres_"))}
-    assert here <= set(lists[0]) and len(here) == 3
+    assert here <= set(lists[0]) and len(here) == 4
     assert all(s.get("if", "").endswith("matrix.part == 1") for s in job["steps"] if "docker" in s.get("run", "") or "terraform_" in s.get("run", "") or "smoke_aws" in s.get("run", ""))
 
 

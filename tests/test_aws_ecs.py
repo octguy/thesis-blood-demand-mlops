@@ -256,11 +256,14 @@ def test_the_boot_script_renders_to_valid_bash(tmp_path):
 
 @pytest.fixture(scope="module")
 def iam(tmp_path_factory):
-    folder = tmp_path_factory.mktemp("iam")
+    return _iam(tmp_path_factory.mktemp("iam"))
+
+
+def _iam(folder, **more):
     shutil.copy(ECS / "iam/main.tf", folder)
     return _evaluate(folder, "{trust = local.trust, policies = local.policies, document = local.viewer_document, parameters = local.parameters}", {
         "account": "111122223333", "region": "test-1", "name": "demo", "repository": "images", "bucket": "demo-files", "log_group": "/ecs/demo",
-        "secrets_prefix": "/demo", "viewer_ports": [8501, 3300]})
+        "secrets_prefix": "/demo", "viewer_ports": [8501, 3300], **more})
 
 
 def _list(value):
@@ -273,7 +276,10 @@ def _allowed(policy):
 
 def test_a_wildcard_resource_appears_only_where_aws_documents_it(iam):
     unscoped = {"ecs:DiscoverPollEndpoint", "ecr:GetAuthorizationToken", "ssm:UpdateInstanceInformation", "ssmmessages:CreateControlChannel",
-                "ssmmessages:CreateDataChannel", "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel"}
+                "ssmmessages:CreateDataChannel", "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel",
+                "ecs:DescribeTaskDefinition", "ecs:ListTasks"}
+    listing = next(s for s in iam["policies"]["deploy"]["Statement"] if s["Action"] == "ecs:ListTasks")
+    assert listing["Condition"] == {"ArnEquals": {"ecs:cluster": "arn:aws:ecs:test-1:111122223333:cluster/demo"}}
     for name, policy in iam["policies"].items():
         assert all(s["Effect"] == "Allow" for s in policy["Statement"]), name
         assert not any("*" in action for action, _ in _allowed(policy)), name
@@ -336,6 +342,40 @@ def test_each_role_can_be_used_only_by_its_service(iam):
     passed = {(r.rsplit("demo-")[-1], s["Condition"]["StringEquals"]["iam:PassedToService"].removesuffix(".amazonaws.com"))
               for s in iam["policies"]["pass_role"]["Statement"] if s["Action"] == "iam:PassRole" for r in _list(s["Resource"])}
     assert passed == set(trusted.items())
+
+
+def test_github_can_change_the_version_and_nothing_else(iam, tmp_path):
+    assert "deploy" not in iam["trust"]  # off by default
+    subject = "repo:me@1/app@2:ref:refs/heads/main"
+    trust = _iam(tmp_path, github_subject=subject)["trust"]["deploy"]["Statement"]
+    assert len(trust) == 1 and trust[0]["Action"] == "sts:AssumeRoleWithWebIdentity"
+    assert trust[0]["Condition"] == {"StringEquals": {"token.actions.githubusercontent.com:aud": "sts.amazonaws.com", "token.actions.githubusercontent.com:sub": subject}}
+    allowed, here = _allowed(iam["policies"]["deploy"]), "test-1:111122223333"
+    assert {(a, r) for a, r in allowed if not a.startswith("ecr:")} == {
+        ("ecs:DescribeTaskDefinition", "*"), ("ecs:ListTasks", "*"), ("ecs:DescribeTasks", f"arn:aws:ecs:{here}:task/demo/*"),
+        *(("ecs:RegisterTaskDefinition", f"arn:aws:ecs:{here}:task-definition/demo-{n}:*") for n in ("service", "nightly")),
+        *((f"ecs:{a}", f"arn:aws:ecs:{here}:service/demo/demo") for a in ("DescribeServices", "UpdateService")),
+        *(("iam:PassRole", f"arn:aws:iam::111122223333:role/demo-{r}") for r in ("execution", "service", "nightly")),
+        ("ssm:PutParameter", f"arn:aws:ssm:{here}:parameter/demo/app-digest")}
+    images = {(a, r) for a, r in allowed if a.startswith("ecr:")}
+    assert {a for a, r in images if r != f"arn:aws:ecr:{here}:repository/images"} == {"ecr:GetAuthorizationToken"} and not any("Delete" in a for a, _ in images)
+
+
+@pytest.mark.parametrize(("subject", "accepted"), [
+    ("", True), ("repo:me@1/app@2:ref:refs/heads/main", True), ("repo:me/*:ref:refs/heads/main", False), ("repo:me/app:pull_request", False), ("repo:me/app:ref:refs/heads/other", False)])
+def test_only_main_of_one_repository_can_be_trusted(tmp_path, subject, accepted):
+    shutil.copy(ECS / "variables.tf", tmp_path)
+    values = {"app_digest": "sha256:" + "a" * 64, "alert_email": "a@example.invalid", "github_subject": subject}
+    if accepted:
+        assert _evaluate(tmp_path, "var.github_subject", values) == subject
+    else:
+        with pytest.raises(AssertionError):
+            _evaluate(tmp_path, "var.github_subject", values)
+
+
+def test_a_version_deployed_by_github_survives_the_next_apply():
+    assert re.search(r'"app_digest" \{.*?ignore_changes = \[insecure_value\]', MAIN, re.S) and MAIN.count("var.app_digest") == 1
+    assert len(re.findall(r"track_latest +?= true", MAIN)) == 2 and "aws_ecs_task_definition.nightly.arn_without_revision #" in MAIN
 
 
 def test_only_the_two_alarm_services_can_send_mail(iam):

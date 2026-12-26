@@ -16,7 +16,7 @@ variable "ecr_repository" {
 }
 
 variable "app_digest" {
-  description = "Digest của image ứng dụng trên ECR"
+  description = "Digest của image ứng dụng trên ECR ở lần triển khai đầu; về sau deploy.py đổi bản"
   type        = string
   validation {
     condition     = can(regex("^sha256:[0-9a-f]{64}$", var.app_digest))
@@ -65,6 +65,16 @@ variable "nightly_enabled" {
   description = "true: mỗi ngày 20:00 giờ Việt Nam chạy một đêm. Mỗi đêm dùng mất một ngày của dữ liệu 2019"
   type        = bool
   default     = false
+}
+
+variable "github_subject" {
+  description = "Lượt chạy GitHub Actions được triển khai bản mới (CD.md). Để trống: không có"
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.github_subject == "" || can(regex("^repo:[^*?]+:ref:refs/heads/main$", var.github_subject))
+    error_message = "Cần dạng repo:...:ref:refs/heads/main, không có ký tự đại diện."
+  }
 }
 
 variable "web_domain" {

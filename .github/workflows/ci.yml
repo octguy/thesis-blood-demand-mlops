@@ -105,7 +105,7 @@ jobs:
       # PostgreSQL or Terraform. EVERY other file goes to one of the parts, so a new test file always runs.
       FIRST_1: >-
         tests/test_fault_study.py tests/test_postgres_store.py tests/test_selection.py tests/test_aws_ecs.py
-        tests/test_aws_web.py
+        tests/test_aws_web.py tests/test_aws_deploy.py
       FIRST_2: >-
         tests/test_verification_evidence.py tests/test_daily.py tests/test_feed_faults.py
       FIRST_3: >-
@@ -297,3 +297,17 @@ jobs:
     with:
       image: app
       publish: true
+
+  # Only starts deploy-aws.yml, which runs on its own: a newer commit cancels this run, but must not cut off a deployment.
+  deploy-app:
+    name: start the deployment
+    needs: [publish-app]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-aws.yml --repo "$GITHUB_REPOSITORY" --ref main -f commit="$GITHUB_SHA" -f only_if_changed=true
