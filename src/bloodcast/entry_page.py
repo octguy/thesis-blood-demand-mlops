@@ -219,7 +219,7 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
     day = form.get("day") or _day(desk.today)
     unknown = form.get("known") == "no"
     reasons = "".join(f'<option value="{k}"{" selected" if form.get("reason") == k else ""}>{escape(v)}</option>' for k, v in entry.REASONS.items())
-    gaps = ("Các ngày chưa có số liệu: " + ", ".join(f'<a href="?day={_day(d)}">{_day(d)}</a>' for d in missing) + "."
+    gaps = ("Các ngày chưa có số liệu: " + ", ".join(f'<a href="./?day={_day(d)}">{_day(d)}</a>' for d in missing) + "."
             if missing else "60 ngày gần đây đều đã có số liệu.")
     first = desk.usable(reading)
     deadline = (f"Dự báo tiếp theo là cho ngày {_day(desk.next)}; số lưu trước khi lượt dự báo đó chạy là kịp." if reading is None else

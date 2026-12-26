@@ -244,10 +244,19 @@ def test_the_page_says_what_happened(desk, monkeypatch):
     assert "01/01/2019</a>" in client.get("/").text  # the missing day is offered
     bad = post(client, day="01/01/2019", emergency="<b>x", regular="2")
     assert bad.status_code == 422 and "số nguyên" in bad.text and "<b>x" not in bad.text
+    assert 'href="./?day=01/01/2019"' in bad.text
     assert post(client, day="01/01/2019", emergency=a, regular=b).status_code == 303
     assert "kịp cho dự báo tiếp theo" in client.get("/").text
     client.post("/logout", data={"token": client.get("/").text.split('name="token" value="')[1].split('"')[0]})
     assert "Nhật ký" not in client.get("/").text
+
+
+def test_entry_reports_the_missing_year_column_in_vietnamese(desk, monkeypatch):
+    data = pd.read_csv(desk.path).drop(columns="Y2019")
+    data.to_csv(desk.path, index=False)
+    answer = post(signed_in(page(desk, monkeypatch)), day="01/01/2019", emergency=7, regular=20)
+    assert answer.status_code == 422 and "Tệp thiếu cột Y2019 để ghi ngày 01/01/2019" in answer.text
+    assert log(desk) == []
 
 
 def test_the_public_api_has_no_way_to_enter_data():
