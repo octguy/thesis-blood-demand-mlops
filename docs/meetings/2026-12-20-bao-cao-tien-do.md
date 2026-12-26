@@ -45,7 +45,7 @@ Bản trình diễn dùng dữ liệu nhu cầu tiểu cầu công khai Zenodo 1
 | Kiểm chứng độc lập | Đạt 19/19 | Đạt 19/19 |
 | Trace dự báo đọc lại được | 435/435 | 447/447 |
 
-Bộ kiểm thử có 622 test đạt trên commit `46280f9`. Từ gói 2019, một máy x86-64 khác tính lại được cùng kết quả, sai lệch lớn nhất 7,11 × 10⁻¹⁴. Từ trang dự báo, mỗi trang xem cần nhiều nhất 2 lần bấm, chạy tác vụ kiểm chứng cần 5 lần (đo bằng trình duyệt tự động, chưa có người dùng thật). Chi tiết từng việc: [bản nghiệm thu](../nghiem-thu-viec-2-21.md).
+Bộ kiểm thử có 622 test đạt trên commit `46280f9`. Từ gói 2019, một máy x86-64 khác tính lại được cùng kết quả, sai lệch lớn nhất 7,11 × 10⁻¹⁴. Từ trang dự báo, mỗi trang xem cần nhiều nhất 2 lần bấm, chạy tác vụ kiểm chứng cần 5 lần (đo bằng trình duyệt tự động, chưa có người dùng thật). Chi tiết từng việc: [bản nghiệm thu](https://github.com/octguy/thesis-blood-demand-mlops/blob/fc4dacb/docs/nghiem-thu-viec-2-21.md).
 
 ---
 
@@ -177,7 +177,7 @@ Sau lần chạy 2019, PELT được chạy trên 2016–2019 với đúng tham 
 
 ### 3.5. Lần chạy 2019
 
-Giao thức được cố định trước đêm đầu tiên. Hệ thống chạy một lần ngày 23/12/2026, không ai can thiệp ([nhật ký](../nhat-ky-2019.md)). Năm 2019 **không phải tập kiểm tra chưa từng xem**: ngày 06/12/2026 nhóm đã chạy backtest và replay trên năm này.
+Giao thức được cố định trước đêm đầu tiên. Hệ thống chạy một lần ngày 23/12/2026, không ai can thiệp ([nhật ký](../luu-tru/nhat-ky-2019.md)). Năm 2019 **không phải tập kiểm tra chưa từng xem**: ngày 06/12/2026 nhóm đã chạy backtest và replay trên năm này.
 
 **Bảng 3.5. Chất lượng dự báo (364 ngày, năm 2019):**
 

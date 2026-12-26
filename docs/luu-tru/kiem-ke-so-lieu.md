@@ -1,5 +1,7 @@
 # Kiểm kê số liệu
 
+> **Lưu trữ.** Hồ sơ của các lần chạy cũ, không còn đúng với hệ thống hiện tại và không được cập nhật nữa.
+
 Lập ngày 24/12/2026. Đây là danh sách mọi con số cần kiểm tra lại, kèm kết quả kiểm tra khi đã có.
 
 **Tiến độ:** đã kiểm nhóm dữ liệu (DL) và điểm số (DS). Nhóm DB, NN, VH **chưa kiểm**. Các giá trị tự chọn (GT) mới có vài phép so thăm dò, ở mục 3.8.
