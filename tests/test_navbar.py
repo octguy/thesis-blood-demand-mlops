@@ -56,7 +56,7 @@ def test_mlflow_graphql_changes_nothing():
 
 @pytest.mark.parametrize("path", [
     "/mlflow/api/2.0/mlflow/runs/search", "/mlflow/ajax-api/2.0/mlflow/gateway-proxy", "/mlflow/ajax-api/3.0/mlflow/assistant/config",
-    "/mlflow/ajax-api/2.0/mlflow-artifacts/artifacts/x", "/mlflow/ajax-api/2.0/mlflow/runs/get/../delete", "/mlflow/metrics", "/mlflowx/",
+    "/mlflow/ajax-api/2.0/mlflow-artifacts/artifacts", "/mlflow/api/2.0/mlflow-artifacts/artifacts/x", "/mlflow/ajax-api/2.0/mlflow/runs/get/../delete", "/mlflow/metrics", "/mlflowx/",
 ])
 def test_reads_the_screens_do_not_need_are_refused_too(path):
     assert not _allowed("mlflow_allowed")("GET", path)
@@ -69,7 +69,7 @@ def test_ready_made_answers_are_for_reading_only():
 
 def test_what_the_mlflow_screens_read_is_allowed():
     allowed = _allowed("mlflow_allowed")
-    for path in ("/", "/static-files/static/js/main.00d66947.js", "/get-artifact", "/ajax-api/2.0/mlflow/registered-models/get",
+    for path in ("/", "/static-files/static/js/main.00d66947.js", "/get-artifact", "/ajax-api/2.0/mlflow-artifacts/artifacts/1/0a1b/artifacts/model.json", "/ajax-api/2.0/mlflow/registered-models/get",
                  "/ajax-api/2.0/mlflow/experiments/get-by-name", "/ajax-api/2.0/mlflow/logged-models/m-0a1b", "/ajax-api/3.0/mlflow/server-info"):
         assert allowed("GET", "/mlflow" + path), path
     for path in SEARCHES:
