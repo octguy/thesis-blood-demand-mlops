@@ -20,7 +20,7 @@ Mọi số liệu dùng bộ công khai Zenodo 14651033: nhu cầu tiểu cầu 
 
 Giảng viên nhận xét hướng làm đúng, nhưng còn thiếu hai phần: cách để người dùng biết dự báo đáng tin đến đâu, và cách để kỹ sư biết MLOps có tốt hơn ở khía cạnh nào không. Hai phần này nay là kết quả chính của khóa luận.
 
-**Người dùng.** Trang dự báo cho thấy dự báo gần đây sai bao nhiêu túi, và trong 28 ngày qua có bao nhiêu ngày nhu cầu cao hơn mức đã báo. Dưới con số dự báo có một câu kết luận: "Có thể tham khảo", "Cần kiểm tra thêm" hoặc "Chưa có kết luận". Câu này chỉ tóm tắt những gì đã xảy ra. Khi thử trên năm 2017 và 2018, nhóm chưa tìm được dấu hiệu nào báo trước rằng ngày mai sẽ sai nhiều (Mục 2). Năm 2019, trong 54 ngày trang cảnh báo, dự báo sai trung bình 24,3 túi, so với 12,6 túi ở các ngày khác. Đây là dấu hiệu tốt, nhưng chưa đủ bằng chứng (Mục 5.2).
+**Người dùng.** Trang dự báo cho thấy dự báo gần đây sai bao nhiêu túi, và trong 28 ngày qua có bao nhiêu ngày nhu cầu cao hơn mức đã báo. Dưới con số dự báo có một câu kết luận: "Có thể tham khảo", "Cần kiểm tra thêm" hoặc "Chưa có kết luận". Câu này chỉ tóm tắt những gì đã xảy ra. Khi thử trên năm 2017 và 2018, nhóm chưa tìm được dấu hiệu nào báo trước rằng ngày mai sẽ sai nhiều (Mục 2). Năm 2019, trong 54 ngày trang cảnh báo, dự báo sai trung bình 24,3 túi, so với 12,6 túi ở những ngày trang ghi "Có thể tham khảo". Như vậy vẫn chưa đủ bằng chứng rằng cảnh báo có ích (Mục 5.2).
 
 **Kỹ sư.** So với một mô hình huấn luyện một lần và được người kiểm tra mỗi tuần, trên hai năm 2018 và 2019:
 
@@ -28,6 +28,7 @@ Giảng viên nhận xét hướng làm đúng, nhưng còn thiếu hai phần: 
 - **Chưa đủ bằng chứng** ở độ chính xác, khoảng dự báo và việc huấn luyện lại, ở cả hai năm.
 - **Chưa thấy lợi ích** từ phần cảnh báo và đổi mô hình. Năm 2019 phần này đã đổi mô hình hai lần, nhưng chưa phân biệt được dự báo có tốt hơn hay không.
 - **Không khác** khi hệ thống ngừng giữa đêm.
+- **Có được có mất** về công của người: bớt việc kiểm tra định kỳ, nhưng thêm thao tác khi có lỗi. Nếu người ta vốn đã kiểm tra số liệu mỗi tối thì lợi thế chặn dữ liệu sai không còn, và năm 2018 còn kém hơn ở lỗi gõ thừa một số 0.
 - **Tốn hơn** về thời gian máy, khoảng 5 đến 11 phút cho cả một năm.
 - **Chưa làm được** việc quay về mô hình trước.
 
@@ -45,7 +46,7 @@ Kết quả này không cho thấy MLOps làm dự báo chính xác hơn. Lợi 
 | Khi có cảnh báo | Từ 6 ngày vượt trong 28 ngày thì huấn luyện lại | Từ 7 ngày vượt thì so bảy mô hình | Phép thử năm 2018 (Mục 4) |
 | Chạy song song trước khi thay | 14 ngày, bằng nhau thì thay | 28 ngày, phải tốt hơn mới thay | Phép thử với mô hình cố ý làm hỏng |
 | Cho phép kém tối đa 5% | Có | Bỏ | Mô hình mới nay phải tốt hơn |
-| Bảy cảnh báo chỉ để xem | Có | Bỏ | Không loại nào được theo sau bởi giai đoạn dự báo kém đi rõ ràng |
+| Bảy cảnh báo chỉ để xem | Có | Bỏ | Sáu loại không được theo sau bởi giai đoạn dự báo kém đi rõ ràng; loại còn lại (PSI 0,25) mở quá ít lần để kết luận |
 | Số 0 hoặc số cao khác thường | Vẫn dự báo | Dừng cho đến khi có người xem | Phép thử đưa lỗi vào |
 
 ## 2. Người dùng: dự báo ngày mai đáng tin đến đâu?
@@ -109,12 +110,14 @@ Theo quy tắc đã viết, nhóm giữ mức 7 trong 28 ngày của hệ thốn
 
 <!-- TR/trial_49_54/whole/hospital.csv, dòng B: mae, reference_mae, mae_gain*, upper_pinball, reference_upper_pinball, upper_gain*, days_above, reference_days_above; metrics.csv cho mức 44 ngày -->
 
+Bảng này dùng số của cấu hình đầy đủ B (Mục 3.1). Với cấu hình khuyên dùng S1, cả hai kết luận giống hệt: sai số 12,14 túi, pinball của mức cao 3,00, nhu cầu vượt mức cao 51 ngày. <!-- TR/R2018_paid/hospital.csv, dòng S1 -->
+
 | Câu hỏi | Hệ thống | Mốc so | Chênh lệch | Kết luận |
 |--------|---:|------:|------|-----|
 | Mỗi ngày thường lệch bao nhiêu túi? | 12,15 | 13,15 (trung bình 7 ngày) | ít hơn 1,00 túi [0,39; 1,56] | tốt hơn rõ ràng |
 | Mức "cao đến" bao được ngày nhu cầu cao đến đâu? (pinball của mức cao) | 3,04 | 3,05 (trung bình 7 ngày + sai số quá khứ) | 0,01 [−0,14; 0,18] | chưa phân biệt được |
 
-Hai mốc khác nhau. "Trung bình 7 ngày" chỉ là một con số. "Trung bình 7 ngày + sai số quá khứ" có thêm mức thấp và mức cao, lấy từ các lần lệch trước đó, nên so được cả khoảng. Nhu cầu vượt mức cao 44 ngày ở cả hai cách. Vì vậy chưa thể nói hệ thống giúp tránh thiếu máu tốt hơn; khóa luận cũng không có số liệu tồn kho.
+Hai mốc khác nhau. "Trung bình 7 ngày" chỉ là một con số. "Trung bình 7 ngày + sai số quá khứ" có thêm mức thấp và mức cao, lấy từ các lần lệch trước đó, nên so được cả khoảng. Nhu cầu vượt mức cao 44 ngày ở cả B và mốc so. Vì vậy chưa thể nói hệ thống giúp tránh thiếu máu tốt hơn; khóa luận cũng không có số liệu tồn kho.
 
 ### 2.5. Giới hạn đã biết
 
@@ -166,12 +169,12 @@ Trong năm 2018, B và C cho cùng một dự báo ở mọi ngày, nên dùng c
 **Cách đọc các hàng dễ hiểu nhầm**
 
 - **Hàng 1 và 6.** Chưa có bằng chứng rằng vận hành phức tạp hơn giúp dự báo đúng hơn. Khi so riêng từng lần huấn luyện lại năm 2018, bản mới ngày 28/09 còn **kém rõ ràng** bản cũ (pinball −0,026 [−0,052; −0,004]). Hai lần khác chưa phân biệt được, lần cuối chỉ có 5 ngày để so. Năm 2019, ba lần đủ dài của B đều chưa phân biệt được. <!-- 2019: TR/R2019/P/refits.csv -->  <!-- TR/trial_49_54/whole/refits.csv -->
-- **Hàng 2.** Độ phủ tăng đến từ bước chỉnh khoảng, không đến từ huấn luyện lại: trước khi chỉnh, độ phủ của B là 76,4%, còn của A là 76,7%. Khi chỉ thêm bước chỉnh này vào A, pinball kém đi rõ ràng (−0,026 [−0,046; −0,002]). Khoảng rộng hơn, bao được nhiều ngày hơn, nhưng phải trả giá. Năm 2019 thì khác: bước này đưa độ phủ từ 72,3% lên 79,7%, và pinball không kém đi (0,035 [−0,039; 0,177], chưa phân biệt được). Hai năm cho hai kết quả khác nhau. <!-- 2019: TR/R2019/P/metrics.csv, comparisons.csv, S2–S1 --> <!-- TR/trial_49_54/whole/metrics.csv: raw_coverage_80; interval_adjustment.csv, against A -->
+- **Hàng 2.** Độ phủ tăng đến từ bước chỉnh khoảng, không đến từ huấn luyện lại: trước khi chỉnh, độ phủ của B là 76,4%, còn của A là 76,7%. Khi chỉ thêm bước chỉnh này vào A, pinball kém đi rõ ràng (−0,026 [−0,046; −0,002]). Khoảng rộng hơn, bao được nhiều ngày hơn, nhưng phải trả giá. Năm 2019 thì khác: bước này đưa độ phủ từ 72,3% lên 79,7%, và pinball không kém đi rõ ràng (0,035 [−0,039; 0,177], chưa phân biệt được). Hai năm cho hai kết quả khác nhau. <!-- 2019: TR/R2019/P/metrics.csv, comparisons.csv, S2–S1 --> <!-- TR/trial_49_54/whole/metrics.csv: raw_coverage_80; interval_adjustment.csv, against A -->
 - **Hàng 3, 4a và 4b.** Lợi thế ở hàng 3 phụ thuộc vào một giả định: người của B và C sửa ngay trong tối, còn người của A chỉ xem mỗi tuần. Nếu người của B và C đến thứ Hai mới xử lý (4a), hệ thống không đưa ra dự báo sai nhưng để thiếu dự báo: năm 2019 thiếu 48 đêm cho mỗi loại lỗi. Nếu người của A kiểm tra mỗi tối (4b) thì hai bên như nhau, trừ lỗi gõ thừa số 0 năm 2018, khi B và C kém hơn. Lợi ích vì vậy là máy làm thay việc kiểm tra mỗi tối.
 - **Gõ thừa một số 0.** Năm 2019 hệ thống chặn cả 12 lần. Năm 2018 hệ thống chặn 11 trong 12 lần. Lần lọt qua là 4 bị gõ thành 40, một số trông vẫn bình thường. B và C đã học từ số sai này, nên dự báo lệch rất nhỏ nhưng kéo dài đến hết năm. A lệch ít ngày hơn nhưng lệch nhiều túi hơn hẳn. <!-- TR/faults_2018_v3/summary.csv, verdicts.csv, cases.csv; docs/giao-thuc-2019-v2.md điểm 32 -->
-- **Đổi ngày đưa lỗi vào.** Kết quả chính đưa lỗi vào ngày 15 mỗi tháng. Khi thử lại với ngày 1, 8 và 22 của năm 2018, B và C ít thiệt hại hơn A ở cả năm loại lỗi, kể cả gõ thừa một số 0, và như nhau khi hệ thống ngừng giữa đêm. Năm 2019 cũng cho kết quả như vậy ở cả ba ngày thử. Ba lần thử này là phụ, không thay kết quả chính. <!-- TR/R2018_home_sec/F1, F8, F22: verdicts.csv; TR/R2019/F1, F8, F22: verdicts.csv -->
+- **Đổi ngày đưa lỗi vào.** Kết quả chính đưa lỗi vào ngày 15 mỗi tháng. Khi thử lại với ngày 1, 8 và 22 của năm 2018, B và C ít thiệt hại hơn A ở cả năm loại lỗi, kể cả gõ thừa một số 0, và như nhau khi hệ thống ngừng giữa đêm. Năm 2019 cũng cho kết quả như vậy ở cả ba ngày thử; riêng ngày 1 chỉ đưa được 11 trên 12 lần cho mỗi loại dữ liệu sai, vì tệp gốc thiếu ngày 01/03/2019. Ba lần thử này là phụ, không thay kết quả chính. <!-- TR/R2018_home_sec/F1, F8, F22: verdicts.csv; TR/R2019/F1, F8, F22: verdicts.csv -->
 - **Hàng 7.** Cảnh báo mở một lần vào tháng 12/2018, nhưng năm kết thúc trước khi chạy song song đủ 28 ngày. Năm 2018 vì vậy **không cho biết** phần này có giá trị hay không. Năm 2019 thì có: phần này đã chạy trọn hai lần, nhưng chưa thấy dự báo tốt hơn (Mục 5.2).
-- **Hàng 8.** Khi dữ liệu đúng, A cần 53 thao tác mỗi năm, còn B và C gần như không cần. Khi có lỗi, B và C cần nhiều thao tác hơn A. Hai thao tác của B và C năm 2019 là do ngày 01/03/2019 thật sự bị thiếu trong tệp gốc: hệ thống đã dừng lại và hỏi. Ngoài lần này, hệ thống không dừng nhầm đêm nào. <!-- TR/R2019/F15/false_stops.csv, real_gaps.csv; criteria.csv "Báo nhầm" -->
+- **Hàng 8.** Khi dữ liệu đúng, A cần 53 thao tác mỗi năm, còn B và C gần như không cần. Khi có lỗi, B và C cần nhiều thao tác hơn A. Hai thao tác của B và C năm 2019 (một lần xác nhận, một lần chạy lại) là do ngày 01/03/2019 thật sự bị thiếu trong tệp gốc: hệ thống đã dừng lại và hỏi. Ngoài lần này, hệ thống không dừng nhầm đêm nào. <!-- TR/R2019/F15/false_stops.csv, real_gaps.csv; criteria.csv "Báo nhầm" -->
 - **Hàng 9.** Hai năm đo trên hai máy khác nhau, nên chỉ so trong cùng một năm.
 - **Lỗi do nhóm đưa vào.** Kết quả cho biết hệ thống xử lý được lỗi nào, không cho biết lỗi đó hay xảy ra ngoài thực tế.
 
@@ -262,7 +265,7 @@ Mỗi con số trong cấu hình có một dòng trong sổ quyết định: đ�
 - Có 39 phép so bổ sung, không hiệu chỉnh cho việc so nhiều lần. Một vài kết quả "rõ ràng" có thể do ngẫu nhiên.
 - Các bài báo đã đọc hỗ trợ cách làm, nhưng không bài nào đủ để tự nó chọn ra một con số.
 
-**So với phương pháp thống kê cổ điển.** Theo gợi ý từ tài liệu, nhóm thêm ARIMA làm mốc thứ hai. Trên năm 2018, trước khi chỉnh khoảng, pinball của mô hình là 3,905, của ARIMA là 3,959; chênh lệch 0,054 [−0,021; 0,122], **chưa phân biệt được**. Vì vậy chưa thể nói học máy tốt hơn phương pháp cổ điển trên dữ liệu này. <!-- TR/trial_49_54/whole/against_references.csv, B, ARIMA, pinball, before adjustment -->
+**So với phương pháp thống kê cổ điển.** Theo gợi ý từ tài liệu, nhóm thêm ARIMA làm mốc thứ hai. Trên năm 2018, trước khi chỉnh khoảng, pinball của mô hình (cấu hình B) là 3,905, của ARIMA là 3,959; chênh lệch 0,054 [−0,021; 0,122], **chưa phân biệt được**. Vì vậy chưa thể nói học máy tốt hơn phương pháp cổ điển trên dữ liệu này. <!-- TR/trial_49_54/whole/against_references.csv, B, ARIMA, pinball, before adjustment -->
 
 **Rà soát phương pháp trước khi khóa.** Nhóm viết thêm một vòng kiểm tra, chạy một lần: các lựa chọn của năm 2018 có đứng vững trên năm 2017 không, có nên chặn một bản huấn luyện lại kém không, và từng phần của hệ thống có ích gì. Đã biết trước một điểm: mô hình khởi đầu đứng cuối trong bảy mô hình khi chấm trên năm 2017 và đứng đầu trên năm 2018, nên thứ hạng mô hình không ổn định. <!-- docs/giao-thuc-phuong-phap.md, phần I, "Đã biết" --> Kết quả: mô hình khởi đầu, nhịp 90 ngày và mức cảnh báo 7 được giữ, vì trên năm 2017 không lựa chọn nào khác tốt hơn rõ ràng. Điều này không chứng minh chúng là tốt nhất. Thêm một cổng chặn, và chỉ khuyên dùng phần kiểm tra số liệu (Mục 3.4). <!-- reports/thesis_study/method_review/I/result.yaml -->
 
@@ -295,7 +298,7 @@ Phép thử gọi đúng các hàm chạy đêm của hệ thống, nhưng khôn
 | S2 với S1 | −0,026 [−0,046; −0,002], kém rõ ràng | 0,035 [−0,039; 0,177], chưa phân biệt được |
 | B với S2 | 0,013 [−0,006; 0,028], chưa phân biệt được | −0,018 [−0,042; 0,008], chưa phân biệt được |
 
-<!-- 2018: TR/trial_49_54/whole/comparisons.csv, metrics.csv -->
+<!-- 2018: TR/R2018_paid/comparisons.csv, metrics.csv; 2019: TR/R2019/P -->
 
 | Cách | Pinball 2018 | Sai số TB 2018 (túi) | Độ phủ 2018 | Pinball 2019 | Sai số TB 2019 (túi) | Độ phủ 2019 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -334,7 +337,7 @@ Quy tắc khuyến nghị đã viết trước. Với kết quả 2018, nó cho:
 
 <!-- TR/label_2019.csv, dòng S1 (tools/page_label_check.py). Hai ngày "Chưa có kết luận" không có trong bảng. Đợt: 21/01-05/02 (16 ngày), 28/03, 01-06/11, 21/11, 27-28/11, 04-31/12 (28 ngày). Bộ đếm "usable" có 309 ngày, 308 ngày có số thật -->
 
-Trong những ngày trang cảnh báo, dự báo sai gần gấp đôi: nhiều hơn 11,6 túi mỗi ngày [−0,6; 24,0]. Hai đợt cảnh báo dài rơi đúng vào hai giai đoạn khó nhất của năm: 16 ngày đến hết 05/02 (ngay trước Tết và mùng Một) và 28 ngày của tháng 12. Đây là dấu hiệu tốt đầu tiên cho câu cảnh báo, nhưng **chưa đủ bằng chứng**: khoảng tin cậy còn chứa số 0, và 44 trên 54 ngày nằm trong hai đợt. Cảnh báo cũng không cho biết ngày mai có vượt mức cao hay không: tỷ lệ vượt ở hai loại ngày như nhau.
+Trong những ngày trang cảnh báo, dự báo sai gần gấp đôi: nhiều hơn 11,6 túi mỗi ngày [−0,6; 24,0]. Hai đợt cảnh báo dài rơi đúng vào hai giai đoạn khó nhất của năm: 16 ngày đến hết 05/02 (ngay trước Tết và mùng Một) và 28 ngày của tháng 12. Tuy vậy, **chưa đủ bằng chứng** để nói cảnh báo có ích, vì ba lý do. Khoảng tin cậy còn chứa số 0. 44 trên 54 ngày nằm trong hai đợt. Và số ngày cảnh báo nhiều như vậy là do khoảng dự báo của S1 quá hẹp: với S2, cùng con số dự báo nhưng khoảng được chỉnh, trang chỉ cảnh báo 7 ngày, và sai số những ngày đó còn thấp hơn ngày thường (7,7 so với 14,5 túi). <!-- TR/label_2019.csv, dòng S2 --> Cảnh báo cũng không cho biết ngày mai có vượt mức cao hay không: tỷ lệ vượt ở hai loại ngày như nhau. Bảng không tính hai ngày "Chưa có kết luận" (01/01 và 02/03) và ngày 01/03 không có số thật.
 
 **Khi đưa lỗi vào, năm 2019:** xem hàng 3 đến 5 ở Mục 3.2. Cả 33 tiêu chí có chấm điểm đều đạt. Cả ba lần thử phụ với ngày 1, 8 và 22 cũng đạt mọi tiêu chí. <!-- TR/R2019/F15, F1, F8, F22: criteria.csv -->
 
