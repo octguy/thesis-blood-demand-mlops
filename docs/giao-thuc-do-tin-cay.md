@@ -1,6 +1,6 @@
 # Giao thức: hai câu hỏi của giảng viên
 
-**Phần I khóa ngày 25/12/2026**; người làm khóa luận đã duyệt cả quy tắc lẫn cách trình bày của trang (commit `0ce5865`). **Phần II khóa ngày 26/12/2026,** trước khi chạy năm 2019, cùng giao thức 2019 (tag `prod2019-protocol-v2`). Giảng viên nhận xét hướng làm đúng nhưng còn thiếu hai thứ: người dùng chưa có cách đánh giá dự báo đáng tin đến đâu (quan trọng), và kỹ sư chưa có cách đánh giá MLOps có thật sự tốt hơn ở khía cạnh nào không. Người làm khóa luận đã đồng ý coi hai phần này là kết quả chính. Quy tắc dưới đây được khóa sau khi người làm khóa luận xem và đồng ý.
+Phần I mô tả trang dự báo hiện nay; các phép so trên 2017 và 2018 trong đó giữ nguyên như lần chạy 25/12/2026. **Phần II khóa ngày 26/12/2026,** trước khi chạy năm 2019, cùng giao thức 2019 (tag `prod2019-protocol-v2`). Giảng viên nhận xét hướng làm đúng nhưng còn thiếu hai thứ: người dùng chưa có cách đánh giá dự báo đáng tin đến đâu (quan trọng), và kỹ sư chưa có cách đánh giá MLOps có thật sự tốt hơn ở khía cạnh nào không. Người làm khóa luận đã đồng ý coi hai phần này là kết quả chính. Quy tắc dưới đây được khóa sau khi người làm khóa luận xem và đồng ý.
 
 Pinball, bootstrap theo cặp (khối 14 ngày, kèm 7 và 28; 10.000 lần; hạt giống 42) và nghĩa của "rõ ràng" giữ như [giao thức 2019](giao-thuc-2019-v2.md) và [giao thức rà soát phương pháp](giao-thuc-phuong-phap.md). Chỉ dùng nhu cầu đã thật sự xảy ra.
 
@@ -8,54 +8,44 @@ Pinball, bootstrap theo cặp (khối 14 ngày, kèm 7 và 28; 10.000 lần; h�
 
 ### Trang dự báo hiển thị gì
 
-**Sửa ngày 26/12/2026 sau khi đã thấy kết quả.** Mục "Cách đọc" giải thích trung vị, thời điểm dự báo, sai số, mục tiêu khoảng 8 trong 10 ngày và cả hai điều kiện cảnh báo. Đưa phép so dài hạn vào đây. Ghi rõ số ngày có số thật, số ngày so được và mức cao dùng để tính số túi vượt. Không đổi quy tắc hay kết quả.
+Câu chữ và quy tắc nhãn dưới đây được sửa ngày 26/12/2026, **sau khi đã thấy kết quả 2019**, vì ngày 31/07 và 31/12/2019 mang cùng một nhãn trong khi sai số trung bình là 8,5 và 27,3 túi; do đó năm 2019 không phải là phép thử độc lập cho quy tắc mới.
 
-**Sửa ngày 26/12/2026 sau khi đã thấy kết quả.** "Xem ngày khác" dùng lịch thay thanh trượt. Khi xem lại, ghi riêng số thực tế biết sau khi dự báo và đối chiếu với mức đã báo, hoặc ghi nguồn chưa có số. Số này không tham gia đánh giá của ngày đó.
+Nhân viên chỉ thấy trang này, chỉ để đọc. Mọi con số trên thẻ chỉ dùng những gì đã biết trước ngày dự báo.
 
-**Sửa ngày 26/12/2026 sau khi đã thấy kết quả.** Trang dự báo vẫn chỉ đọc. Thêm liên kết đến trang nhập số đã dùng riêng, cần đăng nhập. Khi không có địa chỉ thì báo chưa bật nhập liệu.
+1. **"Dự kiến dùng",** kèm một câu nhận xét và lý do (bảng dưới). Dưới tiêu đề trang có dòng "Không phải số lượng cần đặt hàng."
+2. **"Sai số trung bình",** tính bằng túi: trung bình của |dự báo − thực tế| trên 28 ngày gần nhất có số, tính trước khi làm tròn. Dưới 7 ngày thì ghi "mới có N ngày".
+3. **"Có thể thấp đến – cao đến",** ví dụ "57 – 120 túi", từ phân vị 10% đến 90%, kèm dòng "khoảng 8 trong 10 ngày nằm trong mức này". Khi trang đang cảnh báo, dòng này đổi thành "mục tiêu: 8 trong 10 ngày nằm trong mức này".
+4. **"Lịch sử nhu cầu gần nhất":** trung bình 7 ngày qua, trung bình tuần lịch trước (thứ Hai đến Chủ Nhật), và nhu cầu đúng 7 ngày trước. Thiếu số thì ghi "chưa có", không điền thay.
+5. **Dải 28 ô:** mỗi ô một ngày, trong mức, cao hơn hoặc thấp hơn, kèm số ngày mỗi loại và lần vượt mức cao nhiều nhất. Dải luôn có 28 chỗ; chưa đủ ngày thì chỗ thừa để trống. Ngày bị bỏ qua để lại một khoảng hở và được nêu tên: "Không tính 01/03 vì chưa có số."
+6. **"Xem theo tháng":** bảng tất cả các tháng (đã dùng, sai số trung bình, số ngày ngoài mức), rồi mọi ngày của tháng được chọn, đến hết hôm trước. Tổng và sai số chỉ dùng ngày có số; ngày thiếu được nêu tên.
+7. **"Hướng dẫn nhanh":** bốn bước. Liên kết tới trang nhập số chỉ hiện khi có địa chỉ (`BLOODCAST_ENTRY_URL`).
 
-**Sửa ngày 26/12/2026 sau khi đã thấy kết quả.** Thêm mục thu gọn "Xem theo tháng". Chỉ tính từ ngày đầu tiên trong lịch sử được tải đến hết ngày trước ngày dự báo đang xem, kể cả khi xem lại. Ghi rõ ngày đầu và cuối nếu chỉ có một phần tháng. Bảng ghi số đã dùng, dự báo, mức đã báo và sai số tuyệt đối từng ngày. Tổng, sai số trung bình và số ngày ngoài mức chỉ dùng số thật. Ghi rõ các ngày bị bỏ ra, không điền thay. Giữ nguyên quy tắc cảnh báo và kết quả đã ghi.
+**Số nguyên.** Nhu cầu là số túi nguyên, nên trang ghi số nguyên nhỏ nhất và lớn nhất nằm trong mức đã tính. So với hai số này luôn cho cùng kết quả như so với mức chưa làm tròn, nên chữ và số đếm không thể trái nhau. Nếu mức quá hẹp, không chứa số nguyên nào, trang dùng số nguyên gần nhất.
 
-**Sửa ngày 26/12/2026 sau khi đã thấy kết quả.** Thêm "Hướng dẫn nhanh" bốn bước thay mục "Cách đọc", và một dòng dưới mức thấp – cao: khoảng 8 trong 10 ngày nằm trong mức này. Định nghĩa đầy đủ chuyển sang "Định nghĩa kỹ thuật", chỉ hiện ở bản trình diễn. Không đổi quy tắc hay kết quả.
+**Câu nhận xét.** Xét từ trên xuống, dòng đầu tiên đúng là câu được hiện:
 
-1. **Dự báo nhu cầu,** và **"Có thể thấp đến – cao đến"**, viết "56 – 98 túi" kèm ngày được dự báo. Trang không dùng chữ "khoảng dự báo", "chứa số thực" hay "cận trên". Ba con số này làm tròn đến túi nguyên khi hiển thị; mọi phép tính vẫn dùng số chưa làm tròn.
-2. **Sai số trung bình,** là một trong ba con số chính, đứng cạnh dự báo và khoảng dự báo. Đây là MAE nguyên gốc, tính bằng túi: trung bình của |dự báo − thực tế| trên 28 ngày gần nhất đã có số thực. Không đổi thành phần trăm, điểm hay nhãn. Không đặt sai số của trung bình 7 ngày ở đây: người đọc sẽ hiểu nhầm đó là nhu cầu trung bình.
-3. **"Lịch sử nhu cầu gần nhất",** ba con số để người dùng tự đối chiếu với dự báo: trung bình 7 ngày qua, trung bình tuần trước (từ thứ Hai đến Chủ Nhật của tuần lịch trước, ghi kèm ngày đầu và ngày cuối), và nhu cầu đúng 7 ngày trước (cùng thứ của tuần trước). Cùng thứ của tuần trước luôn nằm trong tuần đó. Khi dự báo cho thứ Hai, hai số trung bình trùng nhau vì là cùng bảy ngày. Đây là số đã xảy ra, không phải dự báo. Ngày chưa có số thật thì ghi "chưa có", không điền thay.
-4. **"28 ngày có số thật gần nhất, nhu cầu thật có nằm trong mức đã báo không?"** Một dải 28 ô, mỗi ô một ngày: trong mức, cao hơn (đỏ), thấp hơn. Dưới dải là số ngày của từng loại và lần cao hơn nhiều nhất, mỗi loại có một chấm cùng màu với ô. Hai đầu dải ghi ngày đầu và ngày cuối. 28 ngày là cửa sổ giám sát đang dùng.
-5. **Một câu kết luận,** và lý do của nó (bảng dưới). Câu này nằm ngay dưới con số dự báo. Khi trang cảnh báo thì **chỉ ô có con số dự báo** đổi nền và màu chữ, có biểu tượng cảnh báo cạnh con số và lý do ngay dưới; phần còn lại của trang giữ nguyên để không làm loãng sự chú ý. Khi trang ghi "Có thể tham khảo" thì riêng dòng chữ đó màu xanh lá, không tô nền; khi chưa có kết luận thì chữ màu xám. Màu xanh chỉ có nghĩa là hôm nay không có điều nào để cảnh báo, không có nghĩa là dự báo sẽ đúng. Màu không bao giờ đứng một mình: luôn có biểu tượng và chữ. Dòng cuối mục "Cách đọc" so với cách lấy trung bình 7 ngày bằng câu đầy đủ: "Trong 365 ngày so được, dự báo sai ít hơn cách lấy trung bình 7 ngày: … so với … túi" (chưa đủ 365 ngày thì ghi số ngày thật có). Câu này chỉ tính những ngày đã có số thật và nói đúng chiều của kết quả, kể cả khi dự báo sai nhiều hơn.
-
-**Bố cục:** ô dự báo rộng hơn hai ô bên cạnh để câu cảnh báo ít xuống dòng; chữ trong ô thẳng lề trái với các tiêu đề bên dưới, kể cả khi ô có nền; nhãn của ba con số lịch sử nằm dưới con số. Trên điện thoại, ô dự báo chiếm trọn một hàng.
-
-**Trang là bản mô phỏng đúng như khi vận hành thật,** không phải bản trình diễn: không có dòng ghi chú "dữ liệu mẫu", và mọi con số trên thẻ dự báo chỉ dùng những gì đã biết trước ngày dự báo.
-
-Xét từ trên xuống, dòng đầu tiên đúng là câu được hiện:
-
-| Câu kết luận | Khi nào |
+| Câu | Khi nào |
 |---|---|
-| **Chưa có kết luận** | Thiếu số thật của hôm qua, hoặc dự báo cho ngày mai chưa có |
-| **Cần kiểm tra thêm** | Có ít nhất một trong hai điều dưới đây, và trang ghi rõ điều nào |
-| **Có thể tham khảo** | Còn lại |
+| **Chưa có kết luận** | Thiếu số của hôm qua, hoặc chưa có dự báo cho ngày mai |
+| **Cần kiểm tra thêm** | Có ít nhất một trong ba lý do dưới đây; trang ghi rõ lý do nào |
+| **Chưa đủ ngày để nhận xét** | Mới có dưới 7 ngày để chấm |
+| **Chưa có cảnh báo** | Còn lại. Không có nghĩa là dự báo sẽ đúng |
 
-Hai điều làm trang cảnh báo:
+1. **"Gần đây nhu cầu hay cao hơn mức đã báo":** hệ thống đang mở cảnh báo `upper_misses` khi ra dự báo này. Mức nằm trong cấu hình của hệ thống (tiểu cầu 2019: 6 trên 28 ngày). Chỉ hệ thống không có mức riêng, ví dụ S1, mới dùng 7 trên 28 của trang.
+2. **"28 ngày gần nhất dự báo sai nhiều hơn bình thường":** hệ thống đang mở cảnh báo `error_too_high`. Hệ thống không có ngưỡng này thì lý do không bao giờ hiện.
+3. **"Trong 365 ngày so được, dự báo sai nhiều hơn cách lấy trung bình 7 ngày":** đã so đủ 365 ngày và kém hơn rõ ràng (bootstrap theo cặp như trên).
 
-1. Từ **7 trên 28** ngày gần nhất có nhu cầu cao hơn mức đã báo. Trang ghi: "Gần đây nhu cầu hay cao hơn mức đã báo".
-2. Đã có đủ 365 ngày chấm được, và 365 ngày gần nhất **kém hơn trung bình 7 ngày rõ ràng** (sai số tuyệt đối, bootstrap theo cặp như trên). Trang ghi: "Trong 365 ngày so được, dự báo sai nhiều hơn cách lấy trung bình 7 ngày".
+Hai lý do đầu đọc cảnh báo đã lưu, nên trang này và màn hình vận hành nói cùng một điều. Khi xem lại một ngày cũ, trang chỉ dùng cảnh báo đang mở lúc đó.
 
-**Trang không khuyên dùng một con số khác.** Bản khóa đầu tiên cùng ngày có câu "Nên dùng trung bình 7 ngày". Người làm khóa luận bỏ câu đó, 25/12/2026: phép so 2 cho thấy nghe theo lời khuyên này thì sai nhiều hơn ở 7, 28 và 90 ngày, còn ở 365 ngày thì chưa có lần nào để kiểm chứng. Trang chỉ nói điều đã xảy ra, và người dùng tự quyết định.
+**Màu và bố cục.** Chỉ ô có con số dự báo đổi nền khi cảnh báo, kèm biểu tượng và chữ; câu "Chưa có cảnh báo" không có màu. Trên điện thoại 390 × 664, dự báo, sai số và mức thấp – cao nằm trong màn hình đầu.
 
-Khi chưa đủ 365 ngày, câu "có thể tham khảo" dựa trên kết quả lúc chọn mô hình: tốt hơn trung bình 7 ngày rõ ràng trên từng năm 2017 và 2018. Trang luôn hiện số ngày đã chấm, để người đọc biết kết quả dựa trên bao nhiêu ngày.
+**Trang không khuyên dùng một con số khác,** vì phép so 2 dưới đây cho thấy làm theo lời khuyên đó thì sai nhiều hơn.
 
-Câu kết luận nói về **dự báo nhu cầu**, không phải số túi cần đặt.
+**Ngày thiếu số.** 28 và 365 ngày là những ngày gần nhất có số, nên có thể dài hơn trên lịch. Một ngày chỉ được so với trung bình 7 ngày khi cả 7 ngày trước nó có số. Để tính dự báo tiếp theo, mô hình tạm dùng số của cùng thứ tuần trước, nếu cũng thiếu thì dùng ngày liền trước; số tạm không được chấm và không hiện trên trang.
 
-**Cách đọc các trường hợp chưa nói rõ,** chốt khi làm trang (nhánh `forecast-page`, `b7c01b5`):
+**Dự báo quá hạn.** Dự báo được dùng đến hết ngày của nó. Sau đó trang giữ con số cũ, ghi rõ ngày, và ghi "Chưa có kết luận".
 
-- 28 và 365 ngày là những ngày gần nhất **có số thật**, nên có thể trải dài hơn chừng đó ngày trên lịch. Chưa đủ 28 ngày thì trang ghi số ngày thật có; từ 7 ngày cao hơn trở lên vẫn cảnh báo.
-- Một ngày chỉ được so với trung bình 7 ngày khi cả 7 ngày trước nó có số thật. Thiếu một ngày thì mất tối đa 8 ngày so sánh.
-- Dự báo của một ngày được dùng cho đến hết ngày đó. Dự báo thiếu con số giữa, mức thấp hoặc mức cao thì coi như chưa có dự báo.
-- Ngày vận hành đầu tiên chưa có số thật nào trong hệ thống, nên trang ghi "Chưa có kết luận".
-- Khi chạy theo lịch thật mà chưa có dự báo mới, trang giữ con số cũ, ghi rõ nó là của ngày nào, và ghi "Chưa có kết luận".
-
-**Nguồn dữ liệu và liên kết vận hành** không hiện trên trang và cũng không hiện trong bảng "Xem ngày khác" của bản mô phỏng (theo ý người làm khóa luận, 26/12/2026).
+**Bản trình diễn** có thêm "Xem ngày khác" và "Định nghĩa kỹ thuật". Số thực tế của ngày xem lại được ghi riêng và không tham gia đánh giá.
 
 ### Hai phép so trên 2017 và 2018
 
@@ -111,9 +101,17 @@ Mức 7 trên 28 chỉ có một đợt, 21–31/12/2018; gần một nửa số
 
 Với S1, tám ngày có cảnh báo 7 trên 28 đều không có nhu cầu cao hơn mức đã báo vào hôm sau. Tám ngày là quá ít để kết luận, nhưng điều này càng cho thấy câu cảnh báo chỉ tả điều đã xảy ra, không báo trước ngày mai. Sai số trung bình của S1 thấp hơn trung bình 7 ngày rõ ràng ở cả hai năm: 11,37 so với 12,45 túi (2017) và 12,14 so với 13,15 túi (2018).
 
-**Một thay đổi sau khi đã thấy kết quả.** Bản trước đòi 365 ngày phải *tốt hơn* rõ ràng thì mới ghi "có thể tham khảo". Vào đầu mỗi tháng của 2018, dự báo luôn sai ít hơn, nhưng ở 4 trên 12 tháng (tháng 4, 5, 7, 8) khoảng tin cậy chạm 0, và trang sẽ ghi "Chưa có kết luận". Người làm khóa luận chọn, 25/12/2026: ghi "có thể tham khảo" trừ khi 365 ngày *kém hơn* rõ ràng. Báo cáo nêu rõ thay đổi này có sau khi thấy số liệu, và nó làm trang dễ nói "có thể tham khảo" hơn.
+**Một thay đổi sau khi đã thấy kết quả.** Bản trước đòi 365 ngày phải *tốt hơn* rõ ràng thì mới ghi "có thể tham khảo". Vào đầu mỗi tháng của 2018, dự báo luôn sai ít hơn, nhưng ở 4 trên 12 tháng (tháng 4, 5, 7, 8) khoảng tin cậy chạm 0, và trang sẽ ghi "Chưa có kết luận". Người làm khóa luận chọn, 25/12/2026: ghi "có thể tham khảo" (nay là "Chưa có cảnh báo") trừ khi 365 ngày *kém hơn* rõ ràng. Báo cáo nêu rõ thay đổi này có sau khi thấy số liệu, và nó làm trang dễ nói "có thể tham khảo" hơn.
 
-**Kiểm tra trên 2019:** hai khoảng thời gian đã chọn được giữ nguyên. Năm 2019 báo sai số của những ngày có và không có nhãn "kiểm tra thêm". Bảng do `tools/page_label_check.py` tạo từ kết quả lần chạy chính sách. Công cụ hỏi lại chính trang dự báo xem mỗi sáng trang sẽ ghi gì, và coi như hệ thống mới được cài ngày 01/01/2019: trang không biết gì về các năm trước, nên phép so 365 ngày gần như không thể cảnh báo trong năm này. Chênh lệch có khoảng tin cậy theo khối 14 ngày; số lần lấy mẫu không có đủ hai loại ngày được ghi kèm. Ngày không có số thật vẫn có nhãn nhưng không vào sai số. Bảng này chỉ mô tả các ngày đã qua: nó không chứng minh được cảnh báo báo trước ngày xấu, hay nghe theo cảnh báo thì tốt hơn, nhất là khi các ngày có nhãn chỉ nằm trong một đợt. Không chọn lại, kể cả khi 2019 cho kết quả ngược.
+**Kiểm tra trên 2019:** `tools/page_label_check.py` hỏi lại chính trang dự báo xem mỗi sáng trang sẽ ghi gì, và coi như hệ thống mới được cài ngày 01/01/2019, nên phép so 365 ngày gần như không thể cảnh báo trong năm này. Công cụ tính được ba quy tắc: `old` (7 trên 28 của trang), `level` (mức của hệ thống) và `new` (thêm cảnh báo sai số). Kết quả trên bản ghi tiểu cầu 2019, chênh lệch so với các ngày "Chưa có cảnh báo", khoảng tin cậy 95% theo khối 14 ngày:
+
+| Quy tắc | Ngày cảnh báo (số đợt) | Sai số ngày cảnh báo / không cảnh báo, túi | Chênh lệch | Ngày vượt mức cao: cảnh báo / không |
+|---|---|---|---|---|
+| `old` | 8 (2) | 13,0 / 15,3 | −2,4 [−6,0; 4,6] | 0% / 11,8% |
+| `level` | 27 (5) | 27,6 / 14,3 | +13,3 [0,6; 39,2] | 11,1% / 11,6% |
+| `new` | 89 (7) | 20,6 / 13,5 | +7,1 [0,8; 18,4] | 9,2% / 12,3% |
+
+Quy tắc mới được viết sau khi thấy năm 2019 nên bảng này chỉ mô tả, không chứng minh cảnh báo có ích. Không quy tắc nào báo trước được một ngày vượt mức cao.
 
 **Giới hạn phải ghi:** 7 phép so, không hiệu chỉnh cho việc so nhiều lần. Các ngày có cảnh báo thường liền nhau nên số đợt riêng biệt ít hơn nhiều so với số ngày. Từ kết quả 2018 đã có, nhóm đã biết trước một điều: hệ thống thua trung bình 7 ngày trong 14% số đêm khi xét 28 ngày, và ở 92% số đêm đó nó lại tốt hơn trong 28 ngày tiếp theo. "Dữ liệu trễ" là điều kiện có sẵn, không thử được trên 2017–2018.
 
