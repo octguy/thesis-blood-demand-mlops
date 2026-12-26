@@ -2,6 +2,8 @@
 
 > Đề tài: **Xây dựng hệ thống MLOps dự báo nhu cầu sử dụng chế phẩm máu tại bệnh viện**
 
+[Cài đặt để phát triển và lấy dữ liệu không cần Docker](#cài-đặt-để-phát-triển) · [Báo cáo ngày 26/12/2026](docs/meetings/2026-12-26-bao-cao-tien-do.md)
+
 ## Chạy demo
 
 Cần Docker (kèm Compose v2), Python 3 và kết nối mạng trong lần chạy đầu. Chỉ dùng dữ liệu công khai Zenodo.
@@ -16,7 +18,7 @@ Cần Docker (kèm Compose v2), Python 3 và kết nối mạng trong lần ch�
 ### Bạn sẽ thấy gì
 
 - **Development là năm 2018.** Môi trường Dev (đã phát lại đến 25/04/2018) để thử, đề xuất model và quay về mà không đụng Production.
-- **Production là cả năm 2019, bắt đầu từ kho trống.** Bootstrap đo mức tham chiếu trên 2018 rồi mỗi đêm của 2019 là **một lượt `nightly` của Prefect**: nạp số thực, chấm điểm, cảnh báo, train lại khi cần, phát hành dự báo mới. Mặc định 60 giây thực là một đêm, nên cả năm cần khoảng 6 giờ. Không có lịch sử dựng sẵn.
+- **Production là cả năm 2019, bắt đầu từ kho trống.** Bootstrap đo mức tham chiếu trên 2018 rồi mỗi đêm của 2019 là **một lượt `nightly` của Prefect**: nạp số thực, chấm điểm, cảnh báo, train lại khi cần, phát hành dự báo mới. Mặc định 20 giây thực là một đêm, nên cả năm cần khoảng 2 giờ nếu chạy kịp lịch. Không có lịch sử dựng sẵn.
 - Cấu hình Production là một tệp đọc được: [`configs/public/ops_zenodo_prod2019.yaml`](configs/public/ops_zenodo_prod2019.yaml).
 
 ### Về năm 2019, nói thẳng
@@ -29,7 +31,8 @@ Mọi thông số được chọn trên 2018. Năm 2019 **không phải tập ki
 |---|---|
 | Khởi động, dừng, xóa làm lại | `./demo up`, `./demo down`, `./demo reset` (reset hỏi xác nhận, `--yes` cho script) |
 | Biết ngay hệ thống có đúng giờ không: đêm gần nhất, đêm tới, model, shadow, cảnh báo | Trang **Vận hành** (`/operations` của API), hoặc `./demo status` |
-| Xem dự báo ngày mai và số thực | Dự báo (web) |
+| Xem dự báo, số thực và tổng đã dùng | Dự báo (web) → Xem ngày khác hoặc Xem theo tháng |
+| Nhập số túi đã dùng hôm nay | Mở liên kết trang riêng trên trang dự báo và đăng nhập. Nếu chưa bật, người vận hành dùng [`./demo entry on TÊN`](docs/van-hanh.md#nhập-số-liệu-bằng-tay). |
 | Lấy địa chỉ các giao diện | `./demo open` |
 | Xem từng lượt chạy, lỗi, nhật ký | Prefect (`./demo open`), hoặc `./demo logs scheduler` |
 | Xem lần train, quyết định gate, phiên bản model của Production | MLflow Production (`ops-public-zenodo-prod`, Model Registry) |
@@ -55,7 +58,7 @@ Production chỉ tiến lên theo lịch của Prefect; người giám sát ch�
 | Chạy lại thí nghiệm, chọn biến, so sánh chính sách | [Chạy lại nghiên cứu mô hình](docs/nghien-cuu.md) |
 | Kiểm tra bằng chứng và khả năng tái lập trong MLflow | [Danh mục nghiên cứu MLflow](docs/mlflow-study-inventory.md) |
 | CI/CD, image releases, path to AWS | [CI/CD guide](docs/ci-cd.md) |
-| Quyết định và kết quả đến 23/12/2026 | [Báo cáo tiến độ](docs/meetings/2026-12-20-bao-cao-tien-do.md) |
+| Quyết định và kết quả đến 26/12/2026 | [Báo cáo tiến độ](docs/meetings/2026-12-26-bao-cao-tien-do.md) |
 
 ## Phạm vi dự báo
 
@@ -86,11 +89,39 @@ thesis-blood-demand-mlops/
 
 ## Cài đặt để phát triển
 
+Dùng Python 3.12. Trên Debian/Ubuntu, LightGBM cần thư viện hệ thống `libgomp1` (`sudo apt install libgomp1`). Chạy từ thư mục gốc của dự án.
+
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/pip install -e .
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/pip install -e ".[ops]"
 git config core.hooksPath .githooks              # bật hook chặn commit dữ liệu / secret
-.venv/bin/python -m pytest -q                    # chạy toàn bộ bộ test
+.venv/bin/python -m pytest -q tests/test_reliability.py  # một tệp
+.venv/bin/python -m pytest -q                            # toàn bộ
 ```
+
+### Dữ liệu tiểu cầu công khai, không cần Docker
+
+Các lệnh sau lấy đúng tệp của [Zenodo 14651033](https://zenodo.org/records/14651033) mà `./demo` dùng, kiểm tra SHA-256 của cả ZIP và CSV, rồi đặt CSV vào đường dẫn trong `configs/public/zenodo_daily.yaml`. Dùng Bash trên Linux, cần `curl`, `unzip` và `sha256sum`.
+
+```bash
+(
+  set -eu
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  csv='data+code/All16-19_feature+demand.csv'
+  dest="data/external/zenodo_procurement/extracted/$csv"
+  curl -fL 'https://zenodo.org/records/14651033/files/data%2Bcode.zip?download=1' -o "$tmp/data.zip"
+  echo "020019181ef072f9e0b2547f6c2fefa1bc4ebfa9c3489a7c3ae92916e87b9d97  $tmp/data.zip" | sha256sum -c -
+  unzip -p "$tmp/data.zip" "$csv" > "$tmp/data.csv"
+  echo "31bb59b343dd6d01cebfa683be6de87e9adb14b0ed59d0aade4806ed0d80b6d4  $tmp/data.csv" | sha256sum -c -
+  mkdir -p "$(dirname "$dest")"
+  cp -n "$tmp/data.csv" "$dest"
+  cmp "$tmp/data.csv" "$dest"
+)
+```
+
+Nếu tệp đã có và khác nội dung, `cmp` báo lỗi và tệp cũ được giữ nguyên. Riêng `tools/run_thesis_study.py` đọc cùng CSV tại `data/external/All16-19_feature+demand.csv`. Để chạy nghiên cứu này, dùng `cp -n 'data/external/zenodo_procurement/extracted/data+code/All16-19_feature+demand.csv' data/external/`.
+
+### Dữ liệu bệnh viện
 
 Chỉ người có quyền mới cần bước này. Để kéo bộ dữ liệu đã làm sạch (`data/hospital_demand/`, ẩn danh) từ private R2 bucket:
 

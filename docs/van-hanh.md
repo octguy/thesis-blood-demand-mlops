@@ -17,14 +17,14 @@ Production prod_zenodo_2019.db · chế độ replay
   Model          champion v2 · shadow v3 ngày 5/14
   Cảnh báo mở    không
   Tự động        đang bật (train lại, đổi model)
-  Lịch           đang chạy, 60 giây mỗi đêm · đêm tới 2026-12-23 09:13:03 UTC
+  Lịch           đang chạy, 20 giây mỗi đêm · đêm tới 2026-12-23 09:12:23 UTC
   Đang chạy      không
   Dịch vụ        9 dịch vụ, tất cả ổn
 ```
 
 ## Bạn thấy gì
 
-- **Production** là năm 2019, chạy từ kho trống. Bootstrap đo mức tham chiếu trên 2018, rồi **mỗi đêm là một lượt `nightly` của Prefect**: nạp số thực, kiểm tra dữ liệu, chấm dự báo cũ, phát hành dự báo mới, cập nhật cảnh báo, và khi đủ điều kiện thì train, chạy shadow, thay hoặc giữ champion. Mặc định 60 giây thực là một đêm (cả năm khoảng 6 giờ). Hết 31/12/2019 thì dừng.
+- **Production** là năm 2019, chạy từ kho trống. Bootstrap đo mức tham chiếu trên 2018, rồi **mỗi đêm là một lượt `nightly` của Prefect**: nạp số thực, kiểm tra dữ liệu, chấm dự báo cũ, phát hành dự báo mới, cập nhật cảnh báo, và khi đủ điều kiện thì train, chạy shadow, thay hoặc giữ champion. Mặc định 20 giây thực là một đêm (cả năm khoảng 2 giờ nếu chạy kịp lịch). Hết 31/12/2019 thì dừng.
 - **Dev** là năm 2018 đã phát lại đến 25/04/2018, để thử mà không đụng Production. Điều khiển Dev cần khóa (`./demo key`).
 - Cấu hình Production là tệp đọc được `configs/public/ops_zenodo_prod2019.yaml`. Thời gian ghi của mỗi lượt chạy là giờ thật; chỉ các ngày của 2019 là phát lại từ dữ liệu có sẵn.
 
@@ -44,13 +44,14 @@ Trang dành cho nhân viên bệnh viện, chỉ đọc. Nội dung, câu chữ 
 - **Ba câu kết luận,** xét theo thứ tự: "Chưa có kết luận" (thiếu số thật của hôm qua, hoặc chưa có dự báo cho ngày mai), "Cần kiểm tra thêm", "Có thể tham khảo". Trang không khuyên dùng một con số khác.
 - **Hai lý do cảnh báo:** từ 7 trên 28 ngày gần nhất có nhu cầu cao hơn mức đã báo; hoặc 365 ngày gần nhất kém hơn trung bình 7 ngày rõ ràng. Có cả hai thì ghi cả hai.
 - **Ngày chưa có số thật** không được chấm và không được điền. 28 và 365 ngày là những ngày gần nhất *có số thật*, nên có thể trải dài hơn 28 hay 365 ngày trên lịch. Một ngày chỉ so được với trung bình 7 ngày khi cả 7 ngày trước nó đều có số thật; vì vậy 7 ngày đầu sau khi bắt đầu vận hành chưa so được.
-- Biểu đồ, cảnh báo của hệ thống và chi tiết từng ngày nằm ở Grafana, không ở trang này.
+- **Xem theo tháng** cho biết tổng đã dùng, sai số và số ngày ngoài mức đã báo, đến hết hôm trước. **Cách đọc** giải thích các con số và màu cảnh báo.
+- Trong demo, **Xem ngày khác** cho chọn ngày trên lịch. Số thực của ngày đó được ghi riêng vì chỉ biết sau khi đã dự báo.
 
 ## Ai dùng địa chỉ nào
 
 | Địa chỉ (`./demo open`) | Dùng để | Ai |
 |---|---|---|
-| Dự báo (web) | dự báo ngày mai, số thực, đồ thị dự báo | mọi người |
+| Dự báo (web) | dự báo, số thực, bảng theo tháng | mọi người |
 | Vận hành (Grafana) | đúng giờ không, thời gian và lỗi từng đêm, sai số, độ phủ, cảnh báo | người giám sát |
 | MLflow Production | hồ sơ các lần chạy thật: train, gate, shadow, model registry | người giám sát, kỹ sư |
 | MLflow bàn làm việc | thí nghiệm, nghiên cứu, Dev 2018 | kỹ sư ML |
@@ -64,7 +65,7 @@ Ngoài `./demo`, Grafana là tùy chọn: đặt `GRAFANA_ADMIN_PASSWORD` trong 
 `grafana-data` và cấu hình cũ được giữ nguyên. Khi nâng cấp từ bản có Grafana, container cũ vẫn chạy cho tới khi dừng nó:
 `docker compose --profile grafana stop grafana`.
 
-Liên kết Grafana trên trang dự báo mở đúng dashboard (**Operations · Prod** hoặc **Operations · Dev**) và đúng khoảng ngày đang xem. Hàng **Now** (các ô có `latest` ở tiêu đề) luôn là trạng thái hiện tại, không theo ngày.
+Mở Grafana theo địa chỉ do `./demo open` in ra, chọn **Operations · Prod** hoặc **Operations · Dev** và khoảng ngày muốn xem. Hàng **Now** (các ô có `latest` ở tiêu đề) luôn là trạng thái hiện tại, không theo ngày.
 
 **Cảnh báo bảo mật:** các máy chủ này (trừ trang nhập số liệu, mặc định tắt) không có đăng nhập và chỉ nghe trên `127.0.0.1`. Ai mở được Grafana đều truy vấn được toàn bộ kho vận hành (chỉ đọc), và ai tới được cổng API đều đọc được `/export.zip`. Giữ chúng ở `127.0.0.1`, hoặc đặt sau một lớp đăng nhập nếu mở ra ngoài.
 
@@ -170,13 +171,13 @@ Mã thoát: 0 là giống, 1 là khác, 2 là không khôi phục được (có 
 
 ### Nhập số liệu bằng tay
 
-Dùng khi một ngày chưa có số liệu, hoặc số liệu của một ngày bị sai. Trang này **mặc định tắt**, chạy riêng, phải đăng nhập và chỉ nghe trên `127.0.0.1`. Trang dự báo và Grafana không đổi, vẫn chỉ đọc.
+Dùng khi một ngày chưa có số liệu, hoặc số liệu của một ngày bị sai. Trang này **mặc định tắt**, chạy riêng, phải đăng nhập và chỉ nghe trên `127.0.0.1`. Trang dự báo và Grafana vẫn chỉ đọc.
 
 ```bash
 ./demo entry on TÊN
 ```
 
-Lệnh hỏi mật khẩu (chỉ lưu mã băm trong `.env.demo`) và in địa chỉ. Mỗi lần bật chỉ có một người dùng. Tắt bằng `./demo entry off`; số liệu đã nhập được giữ.
+Lệnh hỏi mật khẩu (chỉ lưu mã băm trong `.env.demo`) và in địa chỉ. Mỗi lần bật chỉ có một người dùng. Tắt bằng `./demo entry off` vẫn giữ số liệu đã nhập. Khi bật hoặc tắt, demo cập nhật liên kết trên trang dự báo đang chạy. Địa chỉ mặc định chỉ dùng trên máy đó. Khi cấu hình Compose riêng, đặt `BLOODCAST_ENTRY_URL` theo địa chỉ trang nhập mà trình duyệt truy cập được. Để trống nếu chưa bật.
 
 | Nhập gì | Hệ thống làm gì |
 |---|---|
@@ -228,7 +229,7 @@ Người giám sát chỉ quan sát; kỹ sư chỉ can thiệp khi có cảnh b
 | `ApiDown` | API không trả lời quá 2 phút | `./demo logs api`, rồi khởi động lại dịch vụ |
 | `OpsStoreUnreadable` | API không đọc được kho SQLite | Kiểm tra volume và quyền ghi; kiểm tra bootstrap đã chạy (`./demo logs bootstrap`) |
 | `NightlyRunMissing` | Chưa ghi nhận đêm mới trong 15 phút (chế độ replay; 26 giờ khi chạy thật) | Mở Prefect, xem lượt `nightly` bị lỗi. Lượt chạy sau tự bù những ngày còn thiếu. Giữ `./demo speed` dưới 900 giây |
-| `ForecastScoreTooHigh` | Sai số trung bình vượt ngưỡng | Đối chiếu số thực trước. Nếu dữ liệu đúng, xem quyết định gần nhất của gate và báo kỹ sư cân nhắc `./demo rollback` |
+| `ForecastScoreTooHigh` hoặc `ForecastScoreCritical` | Pinball trung bình vượt ngưỡng cảnh báo hoặc nghiêm trọng. Ưu tiên mức nghiêm trọng khi vượt cả hai | Đối chiếu số thực trước. Nếu dữ liệu đúng, xem quyết định gần nhất của gate và báo kỹ sư cân nhắc `./demo rollback` |
 
 Prometheus chỉ hiển thị cảnh báo; hệ thống chưa gửi email hay tin nhắn.
 
