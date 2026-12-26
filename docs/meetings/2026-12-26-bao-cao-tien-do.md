@@ -14,15 +14,24 @@ Bảng 2019: TR/R2019/P, F15, F1, F8, F22, table (chạy một lần, mã 87f873
 
 ## 1. Thay đổi về kết luận
 
+**Kết luận chung.** Nhu cầu có thay đổi trong giai đoạn nghiên cứu: trung bình năm 2019 cao hơn năm 2018 khoảng 15%. Dù vậy:
+
+- **Con số dự báo:** Mô hình huấn luyện một lần vẫn tốt hơn `MA7 + ResQ` ở cả tám quý. Chưa thấy huấn luyện lại hay đổi mô hình giúp dự báo chính xác hơn một cách rõ ràng.
+- **Khoảng dự báo:** Đây là điểm yếu. Năm 2019, khoảng của mô hình này chỉ bao được 72,3% số ngày; có hiệu chỉnh mỗi đêm thì đạt 79,7%.
+- **Lợi ích đo được của MLOps:** Giảm ảnh hưởng của dữ liệu sai, khi có người sửa ngay trong tối.
+- **Chưa thử:** Thay đổi nhu cầu đột ngột hơn mức có trong dữ liệu, và lỗi trong mã nguồn của hệ thống.
+
+<!-- Tám quý: pinball trung bình theo quý của A và mốc, từ daily_scores.csv của R2018_paid và R2019/P -->
+
 | Vấn đề | Báo cáo trước | Hiện nay | Vì sao đổi |
 |---|-----|-----|----|
 | Mô hình khởi đầu | Ridge | Quantile regression | Chọn lại sau khi đổi cách tạo biến (Mục 3.1) |
-| Mô hình tuyến tính và mô hình cây | Đủ căn cứ để chọn nhóm tuyến tính; cả ba mô hình cây kém `MA7 + ResQ` | Không còn đủ căn cứ. So với mô hình khởi đầu chỉ LightGBM kém rõ ràng; HistGBDT và XGBoost chưa phân biệt được | Sau khi đổi biến và thông số, mô hình cây giảm sai số nhiều nhất (Hình 4) |
+| Mô hình tuyến tính và mô hình cây | Đủ căn cứ để chọn nhóm tuyến tính; cả ba mô hình cây kém `MA7 + ResQ` | Không còn đủ căn cứ: so với mô hình khởi đầu, chỉ LightGBM kém rõ ràng | Sau khi đổi biến và thông số, mô hình cây giảm sai số nhiều nhất (Hình 4) |
 | Biến thời tiết | Bỏ, 0/7 mô hình chọn | Dùng lại, 5/7 mô hình chọn, gồm mô hình khởi đầu | Chọn lại với cách tạo biến mới |
-| MLOps có ích gì | Mới chỉ xét độ chính xác, chưa chứng minh được lợi ích | Có lợi ích đo được: chặn dữ liệu sai trước khi có dự báo. Độ chính xác vẫn chưa chứng minh được | Thêm phép thử đưa lỗi vào (Mục 2.2) |
+| MLOps có ích gì | Mới chỉ xét độ chính xác, chưa chứng minh được lợi ích | Chặn dữ liệu sai trước khi có dự báo; độ chính xác vẫn chưa chứng minh được | Thêm phép thử đưa lỗi vào (Mục 2.2) |
 | Cấu hình khuyên dùng | Adaptive 6 | S1: mô hình cố định, kiểm tra số liệu tự động mỗi đêm | Chỉ phần này cho thấy lợi ích trên cả 2017 và 2018 (Mục 2.3) |
 | Hiệu chỉnh khoảng | Cải thiện độ phủ, không cải thiện pinball | Pinball kém rõ ràng năm 2018; chưa phân biệt được năm 2019 | Tách riêng để so (S2 với S1) |
-| Độ phủ năm 2019 | 78,8%, gần mục tiêu 80% | Cấu hình khuyên dùng S1 chỉ đạt 72,3% [67,0; 77,7]; có hiệu chỉnh thì 79,7% (Hình 6) | S1 không hiệu chỉnh khoảng |
+| Độ phủ năm 2019 | 78,8%, gần mục tiêu 80% | S1 chỉ đạt 72,3% [67,0; 77,7]; có hiệu chỉnh thì 79,7% (Hình 6) | S1 không hiệu chỉnh khoảng |
 | So với phương pháp thống kê cổ điển | Chưa so | Chưa phân biệt được với ARIMA, ở cả hai năm | Thêm ARIMA làm mốc (Mục 2.4) |
 | Quay về mô hình trước | Có lệnh `rollback` | Lệnh này **chưa chạy được** với hai cách huấn luyện lại mới (B, C) | Quy trình huấn luyện lại đã đổi |
 
@@ -240,7 +249,7 @@ Dòng "Báo cáo trước" chỉ để tham khảo: chưa tính khoảng tin c�
 
 *Hình 7. Pinball giảm bao nhiêu phần trăm, năm 2018 và 2019. Vạch cắt số 0 nghĩa là chưa phân biệt được. "Mô hình" là mô hình của A. Dấu \*: `MA7 + ResQ`.*
 
-- **Mô hình tốt hơn `MA7 + ResQ` ở cả hai năm:** pinball giảm 7,4% năm 2018 và 12,5% năm 2019, đều rõ ràng, dù không huấn luyện lại.
+- **Mô hình tốt hơn `MA7 + ResQ` ở cả hai năm:** pinball giảm 7,4% năm 2018 và 12,5% năm 2019, đều rõ ràng, dù không huấn luyện lại. Theo từng quý, mức giảm là 4,1; 9,9; 6,4 và 9,0% năm 2018, và 16,9; 11,3; 7,8 và 11,1% năm 2019, trong khi nhu cầu trung bình tăng từ 72,1 lên 82,6 túi mỗi ngày.
 - **Đổi mô hình tự động chưa thấy lợi ích.** Năm 2019, C đổi hai lần. Lần đầu (20/09, sang Lasso) tốt hơn 2,0% trong shadow nhưng kém 0,7% trong 90 ngày sau đó. Lần hai (19/12, sang Ridge) chỉ có 13 ngày để theo dõi.
 - **Huấn luyện lại chưa thấy lợi ích.** Trong sáu lần đủ 90 ngày của B ở hai năm, một lần (28/09/2018) kém bản cũ rõ ràng, năm lần chưa phân biệt được.
 
@@ -248,10 +257,11 @@ Dòng "Báo cáo trước" chỉ để tham khảo: chưa tính khoảng tin c�
 
 1. **Khoảng dự báo của cấu hình khuyên dùng quá hẹp** trong năm 2019 (Mục 1).
 2. **`rollback` chưa chạy được với B và C.**
-3. **Lỗi và lịch làm việc của người là giả định.** Lỗi do nhóm đưa vào, không cho biết lỗi đó hay xảy ra ngoài thực tế.
-4. **Ngày lễ là lúc dự báo kém nhất.** Trong 17 ngày lễ của năm 2018, MAE của bảy mô hình là 16,7–19,7 túi, so với 12,2–12,5 túi cả năm.
-5. **So nhiều lần.** Có 39 phép so bổ sung, không hiệu chỉnh cho việc so nhiều lần. Một vài kết quả "rõ ràng" có thể do ngẫu nhiên.
-6. **Bộ kiểm thử đầy đủ chưa chạy lại** trên commit cuối.
+3. **Lỗi và lịch làm việc của người là giả định.** Lỗi do nhóm đưa vào, không cho biết lỗi đó hay xảy ra ngoài thực tế. Chưa thử lỗi trong mã nguồn.
+4. **Chưa thử thay đổi nhu cầu mạnh hơn mức có thật.** Nhóm không tạo đợt tăng giả.
+5. **Ngày lễ là lúc dự báo kém nhất.** Trong 17 ngày lễ của năm 2018, MAE của bảy mô hình là 16,7–19,7 túi, so với 12,2–12,5 túi cả năm.
+6. **So nhiều lần.** Có 39 phép so bổ sung, không hiệu chỉnh cho việc so nhiều lần. Một vài kết quả "rõ ràng" có thể do ngẫu nhiên.
+7. **Bộ kiểm thử đầy đủ chưa chạy lại** trên commit cuối.
 
 ## 6. Vấn đề cần trao đổi và kế hoạch
 
