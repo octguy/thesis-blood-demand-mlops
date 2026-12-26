@@ -94,12 +94,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [evidence, nightly, demo, infra, rest]
+        group: [evidence, nightly, demo, studies, feed, records, infra, rest]
     env:
       # The slowest files run in their own groups. `rest` is EVERY other file, so a new test file always runs.
       evidence: tests/test_verification_evidence.py
       nightly: tests/test_bundle.py tests/test_controls.py tests/test_daily.py
       demo: tests/test_demo_controls.py tests/test_demo_script.py tests/test_evaluate_production.py tests/test_extra_2018.py
+      studies: tests/test_fault_study.py tests/test_refit_gate.py tests/test_policy_study.py tests/test_basis_study.py tests/test_extra_basis_study.py tests/test_method_review.py
+      feed: tests/test_entry.py tests/test_entry_asks.py tests/test_growing_data.py tests/test_feed_faults.py tests/test_policies.py tests/test_unusual_day.py
+      records: tests/test_organize_mlflow.py tests/test_production_2019.py tests/test_records.py tests/test_selection.py tests/test_model_contract.py
       infra: tests/test_aws_ecs.py tests/test_aws_verify.py # the only group with Terraform
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -134,7 +137,7 @@ jobs:
         env:
           GROUP: ${{ matrix.group }}
         run: |
-          read -ra slow <<< "$evidence $nightly $demo $infra"
+          read -ra slow <<< "$evidence $nightly $demo $studies $feed $records $infra"
           if [[ "$GROUP" == rest ]]; then
             files=(tests "${slow[@]/#/--ignore=}")
           else
