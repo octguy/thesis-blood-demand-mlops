@@ -276,7 +276,7 @@ def month_page(name: str, days: pd.DataFrame, target: pd.Timestamp, mode: str = 
     first, last = days.index[0], days.index[-1]
     part = "" if first.is_month_start and last.is_month_end else f" ({_dates(days.index)})"
     missing = days.index[days["actual"].isna()]
-    note = f"Thiếu số ngày {_dates(missing)}. Thiếu quá {rel.LATE_DAYS} ngày thì ghi “không có số”.<br>" if len(missing) else ""
+    note = f"Thiếu số ngày {_dates(missing)}.<br>" if len(missing) else ""
     return f"""<style>{STYLE}</style><div class="bm" style="{_colours(mode)}"><div class="d" role="heading" aria-level="3">Tháng {name}{part}</div>
 <div class="note">{note}Lệch: số đã dùng trừ số dự kiến.</div>
 {_days_table(days, target)}</div>"""

@@ -49,7 +49,7 @@ def test_the_smaller_limit_holds_for_entry_receipt_and_the_night(desk, of_pipeli
     source = yaml.safe_load(open(pipeline(desk.cfg)))["source"]
     edit(pipeline(desk.cfg), source={**source, "nrows": of_pipeline})
     edit(desk.cfg, source_nrows=of_ops)
-    with pytest.raises(entry.Refused, match="730 dòng"):
+    with pytest.raises(entry.Refused, match="chỉ được đặt để đọc 730 ngày"):
         entry.save(desk.cfg, "2019-01-01", *usual(desk, "2019-01-01"), by="lan")
     assert table(desk.db, "entries") == []
     ctx = load_context(desk.cfg)

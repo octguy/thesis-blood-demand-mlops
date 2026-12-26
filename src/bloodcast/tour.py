@@ -54,7 +54,7 @@ def steps(seen: rel.Reliability, day: str) -> list[dict]:
          "text": f"Trong {n} ngày gần nhất, dự báo lệch trung bình {error}{bags}, cao hơn hoặc thấp hơn."
          if n else "Ô này cho biết dự báo lệch trung bình bao nhiêu túi; hiện chưa có ngày nào để tính."},
         {"places": [".bc .range"],
-         "text": f"Mức {limits} đặt ra để khoảng 8 trong 10 ngày số túi thật sự dùng nằm trong đó." + (f" {n} ngày gần nhất: {seen.inside} ngày." if n else "")},
+         "text": f"Mức {limits} đặt ra để khoảng 8 trong 10 ngày số túi thật sự dùng nằm trong đó." + (f" {n} ngày gần nhất có {seen.inside} ngày như vậy." if n else "")},
         {"places": [".st-key-bc_month"], "text": "Muốn xem lịch sử dự đoán, mở Xem theo tháng."},
     ]
 

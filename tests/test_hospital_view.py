@@ -244,7 +244,7 @@ def test_a_month_shows_every_day_and_names_the_days_without_a_number():
     app.run()
     assert not app.exception and not app.dataframe
     page = month(app)
-    assert ("Tháng 12/2018 (01/12–30/12) Thiếu số ngày 01/12. Thiếu quá 7 ngày thì ghi “không có số”. "
+    assert ("Tháng 12/2018 (01/12–30/12) Thiếu số ngày 01/12. "
             "Lệch: số đã dùng trừ số dự kiến. Ngày") in page.text
     assert "2.075" not in page.text  # the totals are in the list of the months, once
     assert len(page.rows) == 30
@@ -348,7 +348,7 @@ def test_the_tour_says_four_plain_sentences_with_the_numbers_of_the_card():
     assert [step["text"] for step in steps] == [
         "Đây là số túi dự kiến sẽ dùng trong ngày ghi ở đầu thẻ: 79\u00a0túi cho Thứ Hai, 31/12/2018.",
         "Trong 28 ngày gần nhất, dự báo lệch trung bình 2,0\u00a0túi, cao hơn hoặc thấp hơn.",
-        "Mức 56\u00a0–\u00a098\u00a0túi đặt ra để khoảng 8 trong 10 ngày số túi thật sự dùng nằm trong đó. 28 ngày gần nhất: 27 ngày.",
+        "Mức 56\u00a0–\u00a098\u00a0túi đặt ra để khoảng 8 trong 10 ngày số túi thật sự dùng nằm trong đó. 28 ngày gần nhất có 27 ngày như vậy.",
         "Muốn xem lịch sử dự đoán, mở Xem theo tháng.",
     ]
     for word in ("trung vị", "sai số", "tin cậy", "xác suất", "%", "dự báo điểm"):
