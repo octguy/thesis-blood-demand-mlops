@@ -197,7 +197,10 @@ ngay,cap_cuu,thuong,chua_biet,ly_do
 09/01/2018,2,58,,Nhập nhầm số
 ```
 
-Mỗi lần lưu ghi lại ai, lúc nào, số cũ, số mới, lý do và phiên bản DVC. Nhật ký chỉ thêm, không sửa, nằm trong `<kho>-data/entries.db` và có trong `./demo backup`. Không nhập thông tin người bệnh; trang không có ô ghi chú tự do.
+Mỗi lần lưu ghi lại ai, lúc nào, số cũ, số mới, lý do và phiên bản DVC. Nhật ký chỉ thêm, không sửa. Không nhập thông tin người bệnh.
+
+- Với SQLite, nhật ký nằm trong `<kho>-data/entries.db` và có trong `./demo backup`. Dữ liệu bệnh viện chỉ dùng SQLite trên máy tại chỗ.
+- Với PostgreSQL, nhật ký nằm trong cùng kho với dự báo. Khi chuyển máy, hệ thống ghép lại số đã nhập với tệp nguồn. Bản sao lưu trên đám mây giữ nhật ký, mã kiểm tra và tệp dữ liệu của các phiên bản mà máy chạy đêm đã tạo.
 
 - **Dự báo đã phát hành không bao giờ đổi.** Nếu lượt chạy đêm đã đọc dữ liệu, số vừa nhập dành cho đêm sau và trang ghi "KHÔNG KỊP".
 - **Sửa một ngày mà đêm trước đã dùng** là đổi dữ liệu quá khứ: đêm sau dừng cho đến khi kỹ sư chấp nhận bằng `./demo up --release "lý do"`.
@@ -205,7 +208,7 @@ Mỗi lần lưu ghi lại ai, lúc nào, số cũ, số mới, lý do và phiê
 - **Sửa một ngày thành "chưa biết"** thì ngày đó không còn trong sai số và số ngày đã đối chiếu, tính từ đêm sau. Cảnh báo cũ và nhật ký giữ nguyên.
 - **Thiếu từ 7 ngày liền:** tệp nguồn không ghi ngày, nên các ngày sau khoảng trống sẽ bị đọc sai ngày. Trang từ chối và nêu khoảng còn thiếu. Nhập ít nhất một ngày ở giữa trước, hoặc nhập cả khoảng trong một bảng.
 - **Đêm đã dừng hoặc bị ngắt giữa chừng:** nhập hoặc sửa số rồi chạy lại. Số nhập sau khi đêm đó đọc dữ liệu vẫn được dùng cho lần chạy lại. Nhật ký thêm một dòng về lần khôi phục (bảng `recoveries`), các dòng cũ giữ nguyên.
-- **Mỗi lúc chỉ một lượt chạy đêm** cho một kho (khóa `<kho>-data/night.lock`). Lượt thứ hai bị từ chối. Dịch vụ khởi động lại, tạm dừng hay quay về trong lúc đó không động đến dữ liệu lượt đang chạy đã đọc.
+- **Mỗi lúc chỉ một lượt chạy đêm** cho một kho. SQLite dùng tệp `<kho>-data/night.lock`. PostgreSQL giữ khóa trong phiên kết nối, kể cả khi hai lượt chạy trên hai máy khác nhau. Lượt thứ hai bị từ chối. Dịch vụ khởi động lại, tạm dừng hay quay về trong lúc đó không động đến dữ liệu lượt đang chạy đã đọc.
 - **Tải tệp lên** mà tệp trống hoặc bị đứt giữa chừng thì không lưu gì, kể cả bảng đang dán.
 - Số nhập tay được ưu tiên hơn tệp nguồn. Nếu tệp nguồn về sau có thêm thông tin cho ngày đó (ví dụ thời tiết), ngày đó được tính là đã đổi.
 

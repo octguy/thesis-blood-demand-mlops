@@ -4,7 +4,7 @@ The store and everything that reads it are written against Python's `sqlite3` co
 connection for a file. For PostgreSQL it returns `Postgres`, which offers the part of that interface the project uses
 and behaves the same where the two databases differ:
 
-- one writer at a time: the first write of a transaction takes an advisory lock, as SQLite locks the file;
+- one writer at a time per SQLite file: the store and the entry log have separate advisory locks;
 - `rowid`: an identity column of that name, hidden from `SELECT *`. Its values may have gaps after a rollback;
 - values: a number compared with a text column is compared as text; NaN is stored as NULL; true and false are 1 and 0;
 - errors: raised as the `sqlite3` classes, so a caller handles one family.
@@ -24,6 +24,9 @@ import sqlite3
 from pathlib import Path
 
 LOCK = 0x626C6F6F  # "bloo": one advisory lock per schema, see Postgres._begin
+ENTRY_LOCK = 0x656E7472  # saves and the short read before a forecast
+READER = "bloodcast_reader"  # the API and Grafana sign in with this role; it can only read the operational store
+NIGHT_LOCK = 0x6E696768  # one session for the entire night
 WRITES = re.compile(r"\s*(INSERT|UPDATE|DELETE)\b", re.IGNORECASE)
 STAR = re.compile(r"SELECT\s+\*", re.IGNORECASE)
 SCHEMA_NAME = re.compile(r"[a-z_][a-z0-9_]{0,62}")
@@ -83,6 +86,7 @@ def _value(value):
 def translate(sql: str, params) -> str:
     """`?` and `:name` placeholders to the ones of psycopg. Without parameters the text is sent as it is."""
     sql = re.sub(r"json_extract\((\w+), '\$\.(\w+)'\)", r"(\1::jsonb ->> '\2')", sql)
+    sql = sql.replace("date(e.used_from, '-1 day')", "to_char(e.used_from::date - 1, 'YYYY-MM-DD')")
     if not params:
         return sql
     sql = sql.replace("%", "%%")
@@ -113,7 +117,15 @@ class Cursor:
         return self._rows
 
 
+def query(conn, sql: str, params=()) -> list[dict]:
+    cur = conn.execute(sql, params)
+    names = [d[0] for d in cur.description]
+    return [dict(zip(names, row)) for row in cur]
+
+
 class Postgres:
+    write_lock = LOCK
+
     def __init__(self, place: str, timeout: float, readonly: bool = False):
         import psycopg
 
@@ -141,14 +153,15 @@ class Postgres:
         self._conn.execute("BEGIN" if write else "BEGIN ISOLATION LEVEL REPEATABLE READ")
         if write:
             try:
-                self._lock()
+                self.lock(self.write_lock)
             except Exception:
                 self._conn.rollback()
                 raise
 
-    def _lock(self) -> None:
+    def lock(self, key: int) -> None:
         """Held until the end of the transaction; taking it again in the same transaction does nothing new."""
-        self._conn.execute("SELECT pg_advisory_xact_lock(%s, hashtext(%s))", (LOCK, self.schema))
+        with _Translated():
+            self._conn.execute("SELECT pg_advisory_xact_lock(%s, hashtext(%s))", (key, self.schema))
 
     def execute(self, sql: str, params=()) -> Cursor:
         verb = sql.strip().upper()
@@ -162,7 +175,7 @@ class Postgres:
                 if not self.in_transaction:
                     self._begin(write=True)
                 else:
-                    self._lock()
+                    self.lock(self.write_lock)
             values = {k: _value(v) for k, v in params.items()} if isinstance(params, dict) else [_value(v) for v in params]
             return Cursor(self._conn.execute(translate(sql, params), values or None), bool(STAR.search(sql)))
 
@@ -171,8 +184,9 @@ class Postgres:
             self._conn.execute(sql)
 
     def has_table(self, name: str) -> bool:
+        """Also when this role may not read it: a backup must then fail, not leave the table out (information_schema hides it)."""
         return bool(self.execute(
-            "SELECT 1 FROM information_schema.tables WHERE table_schema = ? AND table_name = ?",
+            "SELECT 1 FROM pg_catalog.pg_tables WHERE schemaname = ? AND tablename = ?",
             (self.schema or "public", name)).fetchall())
 
     def columns(self, table: str) -> set[str]:

@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tarfile
 import threading
@@ -23,13 +24,15 @@ import yaml
 from fastapi.testclient import TestClient
 
 from bloodcast import api as api_mod
-from bloodcast.ops import database
+from bloodcast.ops import database, entry, received
 from bloodcast.ops.daily import bootstrap, load_context, run_day
 from bloodcast.ops.store import (
+    ENTRY_TABLES,
     KEYS_AND_LOGS,
     BackupError,
     Store,
     close_stale_attempts,
+    copy_from_postgres,
     copy_to_postgres,
     export_zip,
     night_finished,
@@ -357,8 +360,10 @@ def aws(both, tmp_path, monkeypatch):
     for key, value in {"OPS_CONFIG": str(config), "BLOODCAST_STORE_URL": url, "BLOODCAST_FILES": "s3://files",
                        "MLFLOW_BACKEND_STORE_URI": url.replace("postgresql:", "postgresql+psycopg:")}.items():
         monkeypatch.setenv(key, value)
+    monkeypatch.setattr(database, "READER", f"reader_{name}")
     yield cloud, s3, archive, f"{url}#{path.stem}", path
     admin.script(f'DROP DATABASE "{name}" WITH (FORCE)')
+    admin.script(f'DROP ROLE IF EXISTS "{database.READER}"')
     admin.close()
 
 
@@ -494,7 +499,7 @@ def test_a_store_from_before_the_later_tables_can_be_saved_upgraded_and_read(aws
     old.close()
     assert cloud.main(["save"]) == 0 and len(s3.keys("files", "backups/")) == 1
     Store(place).close()  # as the first night of the new version does
-    reader = place.replace("postgres@", f"{cloud.READER}@")
+    reader = place.replace("postgres@", f"{database.READER}@")
     assert [rows(reader, table) for table in LATER_TABLES] == [[], []]
     assert len(export_zip(reader)) > 1000
 
@@ -504,17 +509,93 @@ def test_the_reader_reads_the_store_and_nothing_else(aws, monkeypatch):
     cloud, _, archive, place, _ = aws
     monkeypatch.setenv("BLOODCAST_READER_PASSWORD", "it's %s a \"test\"")
     assert cloud.main(["load", str(archive)]) == 0
-    reader = place.replace("postgres@", f"{cloud.READER}@")
+    reader = place.replace("postgres@", f"{database.READER}@")
     store = Store(reader, readonly=True)
     assert store.get_state()["champion"] and database.exists(reader)
     with pytest.raises(sqlite3.OperationalError, match="permission denied"):
         store.conn.execute("SELECT * FROM public.runs")
+    with pytest.raises(sqlite3.OperationalError, match="permission denied"):
+        store.conn.execute("SELECT * FROM entries")
+    store.conn.close()
+    owner = database.connect(place, 10)
+    owner.script(f"DROP TABLE {', '.join(ENTRY_TABLES)}")
+    owner.close()
+    Store(place).close()  # made again by a later version: the reader is given new tables, but never the entry log
+    store = Store(reader, readonly=True)
+    for table in ENTRY_TABLES:
+        with pytest.raises(sqlite3.OperationalError, match="permission denied"):
+            store.conn.execute(f"SELECT * FROM {table}")
     store.conn.close()
     writer = database.connect(reader, 5)
     writer.script("SET default_transaction_read_only = off")
     with pytest.raises(sqlite3.OperationalError, match="permission denied"):
         writer.execute("DELETE FROM alerts")
     writer.close()
+
+
+def _enter(place, day="2018-12-31", used_from="2019-01-01"):
+    with received.log_for(place) as log:
+        log.execute("INSERT INTO entries (day, action, emergency, regular, old_known, confirmed, entered_by, entered_at, dvc_md5, file_sha256, used_from) "
+                    "VALUES (?, 'sửa', 4, 21, 1, 0, 'lan', '2026-01-01', 'a', 'b', ?)", (day, used_from))
+        log.commit()
+
+
+@needs_postgres
+def test_entries_beside_an_empty_state_are_a_history_too(aws, tmp_path, capsys):
+    """A replay that started over and stopped leaves them. Nothing in S3 may change before they are saved."""
+    cloud, s3, archive, place, _ = aws
+    assert cloud.main(["load", str(archive)]) == 0
+    _enter(place)
+    Store(place, reset=True).close()
+    before = {key: (s3.root / "files" / key).read_bytes() for key in s3.keys("files", "")}
+    assert cloud.main(["load", str(archive)]) == 1 and "already has a history" in capsys.readouterr().out
+    assert {key: (s3.root / "files" / key).read_bytes() for key in s3.keys("files", "")} == before
+    assert cloud.main(["load", str(archive), "--replace"]) == 0, capsys.readouterr().out
+    with received.log_for(place) as log:
+        assert log.execute("SELECT COUNT(*) FROM entries").fetchone()[0] == 0
+    assert len(s3.keys("files", "backups/")) == 1
+    with tarfile.open(s3.root / "files" / s3.keys("files", "backups/")[0]) as tar:
+        tar.extractall(tmp_path / "saved", filter="data")
+    logs = list((tmp_path / "saved").rglob("entries.db"))
+    assert len(logs) == 1 and [r[0] for r in sqlite3.connect(logs[0]).execute("SELECT entered_by FROM entries")] == ["lan"]
+
+
+@needs_postgres
+def test_an_old_entry_log_never_replaces_the_one_of_a_backup(aws, tmp_path, monkeypatch):
+    """The data folder of a laptop has its log as a file; on AWS the log is in the store."""
+    cloud, s3, archive, place, _ = aws
+    monkeypatch.setenv("BLOODCAST_STORE_DIR", str(tmp_path / "machine"))
+    assert cloud.main(["load", str(archive)]) == 0
+    home = received.folder(place)
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "entries.db").write_bytes(b"older")
+    (home / "received.csv").write_text("1")
+    _enter(place)
+    with tarfile.open(s3.root / "files" / cloud.save().removeprefix("s3://files/")) as tar:
+        tar.extractall(tmp_path / "saved", filter="data")
+    assert s3.keys("files", "versions/") == ["versions/received.csv"]
+    log = next((tmp_path / "saved").rglob("entries.db"))
+    assert sqlite3.connect(log).execute("SELECT COUNT(*) FROM entries").fetchone()[0] == 1
+
+
+@needs_postgres
+def test_a_role_that_does_not_own_the_store(place, tmp_path):
+    """It may use a schema made for it. And a table it may not read stops a backup; it is not left out of it."""
+    name = place.split("#")[1]
+    role, theirs = f"night_{name}", place.replace("postgres@", f"night_{name}@")
+    admin = database.connect(place, 10)
+    try:
+        admin.script(f'CREATE SCHEMA "{name}"; CREATE ROLE "{role}" LOGIN; GRANT USAGE, CREATE ON SCHEMA "{name}" TO "{role}"')
+        with received.log_for(theirs):
+            pass
+        Store(theirs).close()
+        _enter(place)
+        admin.script("ALTER TABLE entries OWNER TO postgres")
+        with pytest.raises(sqlite3.OperationalError, match="permission denied"):
+            copy_from_postgres(theirs, tmp_path / "copy.db")
+    finally:
+        admin.script(f'DROP SCHEMA "{name}" CASCADE; DROP ROLE "{role}"')
+        admin.close()
 
 
 @needs_postgres
@@ -534,8 +615,6 @@ def test_every_table_of_the_schema_is_copied_and_can_be_replaced_by_key():
 
 
 def test_the_files_of_a_night_never_take_the_address_of_the_database_for_a_folder(monkeypatch, tmp_path):
-    from bloodcast.ops import received
-
     monkeypatch.setenv("BLOODCAST_STORE_DIR", str(tmp_path))
     assert received.folder("postgresql://host:5432/bloodcast#prod_2019") == tmp_path / "prod_2019-data"
 
@@ -564,7 +643,6 @@ def test_the_daily_feed_goes_on_from_a_new_machine_every_night(tmp_path, monkeyp
     """On AWS each night starts on an empty machine and only the database remembers. The forecasts are those of a SQLite store
     on one machine, and the history still fits its source data, unless a past day was changed."""
     from bloodcast import cloud, flows
-    from bloodcast.ops import entry
 
     monkeypatch.setenv("BLOODCAST_ALLOW_DIRTY", "1")
     old, seen, name = mlflow.get_tracking_uri(), {}, f"f_{uuid.uuid4().hex[:12]}"
@@ -588,15 +666,21 @@ def test_the_daily_feed_goes_on_from_a_new_machine_every_night(tmp_path, monkeyp
                         flows.night.fn(ctx, str(day.date()))
                 finally:
                     ctx.store.close()
+                if n == 1:
+                    saved = entry.save(config, "2019-01-02", 8, 23, reason="typing", by="lan")
+                    if kind == "postgres":
+                        shutil.rmtree(received.folder(database.configured(ops)))
             store = Store(database.configured(ops), readonly=True)
+            [version] = store.query("SELECT dvc_md5, file_sha256 FROM data_versions WHERE forecast_date = '2019-01-03'")
+            assert version == {key: saved[key] for key in version}
             assert not store.get_state().get("outcomes_pending"), kind  # the results of each model reached MLflow
             seen[kind] = [store.query(q) for q in (
                 "SELECT target_date, role, forecast, lower, upper, served_lower, served_upper FROM forecasts ORDER BY target_date, role",
                 "SELECT date, sha256 FROM received_days ORDER BY date", "SELECT forecast_date, dvc_md5, last_data_date FROM data_versions ORDER BY forecast_date")]
             store.conn.close()
         assert seen["postgres"] == seen["sqlite"] and [len(rows) for rows in seen["sqlite"]] == [4, 733, 4]
-        with pytest.raises(entry.Refused, match="PostgreSQL"):
-            entry.Desk(config)
+        assert entry.history(config)[0]["entered_by"] == "lan"
+        assert not list((tmp_path / "postgres").rglob("entries.db"))
         full = tmp_path / "sqlite/fake.csv"
         cloud._check_source(ops, tmp_path / f"sqlite/ops/{name}.db", full)
         lines = full.read_text().splitlines()
@@ -609,6 +693,167 @@ def test_the_daily_feed_goes_on_from_a_new_machine_every_night(tmp_path, monkeyp
         conn = database.connect(f"{URL}#{name}", 10)
         conn.script(f'DROP SCHEMA IF EXISTS "{name}" CASCADE')
         conn.close()
+
+
+@pytest.fixture
+def desk(tmp_path, place, monkeypatch):
+    config, _ = _feed_config(tmp_path, place.split("#")[1])
+    monkeypatch.setenv("BLOODCAST_STORE_URL", URL)
+    monkeypatch.setenv("BLOODCAST_STORE_DIR", str(tmp_path / "first"))
+    store = Store(place)
+    store.set_state({"ops_start": "2019-01-01", "last_run_day": "2019-01-01"})
+    store.close()
+    return config
+
+
+@needs_postgres
+def test_a_save_during_a_night_waits_only_for_the_read(desk, place, monkeypatch):
+    from types import SimpleNamespace
+
+    from test_entry import page, signed_in
+
+    target = received.folder(place) / "received.csv"
+    source = entry.Desk(desk).source
+    received.receive(source, target, "2019-01-02", night=True, store_path=place)
+    before = target.read_bytes()
+    store = Store(place)
+    try:
+        with store.write():
+            store.set_state({"last_run_day": "2019-01-02"})
+            saved = entry.save(desk, "2019-01-01", 9, 21, by="lan", reason="typing")
+            assert not saved["in_time"] and saved["used_from"] == "2019-01-03"
+            client = signed_in(page(SimpleNamespace(cfg=desk), monkeypatch))
+            assert "đang chạy" in client.get("/").text
+    finally:
+        store.close()
+    received.give_up(place)
+    received.receive(source, target, "2019-01-02", store_path=place)
+    assert target.read_bytes() == before
+    received.receive(source, target, "2019-01-03", store_path=place)
+    assert b",9,21\n" in target.read_bytes().splitlines(keepends=True)[-2]
+    assert entry.history(desk)[0]["first_night"] == "2019-01-03"
+
+
+@needs_postgres
+def test_a_dead_night_releases_ownership_and_its_late_entries(desk, place, tmp_path, monkeypatch):
+    code = """
+import sys
+from bloodcast.ops import received
+_, source, place = received.upstream(sys.argv[1])
+with received.owned(place) as mine:
+    assert mine
+    received.receive(source, received.folder(place) / 'received.csv', '2019-01-02', night=True, store_path=place)
+    print('ready', flush=True)
+    sys.stdin.read()
+"""
+    with subprocess.Popen([sys.executable, "-c", code, desk], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as child:
+        try:
+            assert child.stdout.readline() == "ready\n"
+            monkeypatch.setenv("BLOODCAST_STORE_DIR", str(tmp_path / "other"))
+            with received.owned(place) as mine:
+                assert not mine
+        finally:
+            child.kill()
+    with received.owned(place) as mine:
+        assert mine
+        assert not entry.save(desk, "2019-01-01", by="lan", unknown=True, reason="typing")["in_time"]
+        assert not received.marked_unknown(place, "2019-01-02")
+        received.give_up(place)
+        assert received.marked_unknown(place, "2019-01-02")["2019-01-01"]["entered_by"] == "lan"
+        assert entry.history(desk)[0]["first_night"] == "2019-01-02"
+        Store(place, reset=True).close()
+        assert received.marked_unknown(place, "2019-01-02")
+
+
+@needs_postgres
+@pytest.mark.parametrize("day, loads", [("2018-12-31", True), ("2018-12-30", False)])
+def test_a_backup_from_before_the_first_night_knows_what_was_entered_since(desk, place, tmp_path, day, loads):
+    """The history began with the file as it was. A number entered since then waits for the first night; another change
+    of the file is still refused."""
+    from bloodcast import cloud
+
+    ops, source, _ = received.upstream(desk)
+    store = Store(place)
+    with store.write():
+        store.set_state({"last_run_day": None, "release": {"data_sha256": "0" * 64}})
+        digests = received.day_digests(received.read(source, received.file_until(source, {}, "2019-01-01")))
+        if not loads:
+            digests[day] = "0" * 64
+        received.remember(store, digests, None)
+    store.close()
+    entry.save(desk, "2018-12-31", 7, 22, by="lan", reason="typing")
+    local = tmp_path / f"{place.split('#')[1]}.db"
+    copy_from_postgres(place, local)
+    if loads:
+        cloud._check_source(ops, local, Path(source["path"]))
+    else:
+        with pytest.raises(cloud.CloudError, match="not the data"):
+            cloud._check_source(ops, local, Path(source["path"]))
+
+
+@needs_postgres
+def test_two_saves_see_each_other_in_order(desk):
+    from concurrent.futures import ThreadPoolExecutor
+
+    start = threading.Barrier(2)
+
+    def save(name):
+        start.wait()
+        try:
+            entry.save(desk, "2019-01-01", 10, 22, by=name, reason="typing")
+        except entry.Refused as exc:
+            assert "đã được ghi đúng như vậy" in str(exc)
+            return False
+        return True
+
+    with ThreadPoolExecutor(2) as pool:
+        assert sum(pool.map(save, ("lan", "mai"))) == 1
+    assert len(entry.history(desk)) == 1
+
+
+@needs_postgres
+def test_entry_log_round_trip_preserves_ids_and_cutoffs(desk, place, tmp_path, monkeypatch):
+    source = entry.Desk(desk).source
+    target = received.folder(place) / "received.csv"
+    received.receive(source, target, "2019-01-02", night=True, store_path=place)
+    entry.confirm(desk, "2019-01-01", by="lan")
+    received.give_up(place)
+    history = entry.history(desk)
+    assert received.confirmation(place, "2019-01-01", "2019-01-02") == history[0]
+    local = tmp_path / f"{place.split('#')[1]}.db"
+    counts = copy_from_postgres(place, local)
+    assert all(counts[name] == 1 for name in ENTRY_TABLES)
+    monkeypatch.setenv("BLOODCAST_STORE_URL", "")
+    monkeypatch.setenv("BLOODCAST_STORE_DIR", str(tmp_path))
+    assert entry.history(desk) == history
+    with pytest.raises(BackupError, match="already has rows"):
+        copy_to_postgres(local, place)
+    with database.connect(place, 10) as conn:
+        conn.script(f'DROP SCHEMA "{conn.schema}" CASCADE')
+    conn.close()
+    monkeypatch.setenv("BLOODCAST_STORE_URL", URL)
+    assert copy_to_postgres(local, place) == counts
+    assert entry.history(desk) == history
+    received.receive(source, target, "2019-01-02", night=True, store_path=place)
+    entry.confirm(desk, "2019-01-01", by="mai")
+    received.give_up(place)
+    assert [(r["id"], r["first_night"]) for r in entry.history(desk)] == [(2, "2019-01-02"), (1, "2019-01-02")]
+
+
+@needs_postgres
+def test_a_failed_csv_save_rolls_back_the_whole_table(desk, monkeypatch):
+    add = entry._add
+
+    def fail_after_insert(log, row):
+        add(log, row)
+        if row["day"] == "2019-01-01":
+            raise RuntimeError("interrupted")
+
+    monkeypatch.setattr(entry, "_add", fail_after_insert)
+    table = "ngay,cap_cuu,thuong,ly_do\n31/12/2018,9,20,typing\n01/01/2019,8,23,typing"
+    with pytest.raises(RuntimeError, match="interrupted"):
+        entry.save_csv(desk, table, by="lan")
+    assert entry.history(desk) == []
 
 
 @needs_postgres

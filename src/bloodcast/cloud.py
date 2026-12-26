@@ -31,10 +31,9 @@ from urllib.parse import urlsplit
 import yaml
 
 from .ops import database
-from .ops.store import Store, copy_from_postgres, copy_to_postgres, create_backup, verify_backup
+from .ops.store import ENTRY_TABLES, KEYS_AND_LOGS, BackupError, Store, copy_from_postgres, copy_to_postgres, create_backup, has_table, verify_backup
 
 ARTIFACTS, SOURCE, VERSIONS, BACKUPS = "mlflow/artifacts", "source", "versions", "backups"
-READER = "bloodcast_reader"  # the API and Grafana sign in with this role; it can only read the operational store
 CLAIM = "scheduled_night_at"
 ONE_NIGHT_PER = timedelta(hours=12)  # the scheduler may deliver one tick twice; a second night would skip a day ahead
 
@@ -111,7 +110,8 @@ def _keep_versions(s3, bucket: str, home: Path) -> int:
         return 0
     there = {item["Key"].removeprefix(VERSIONS + "/") for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=VERSIONS + "/")
              for item in page.get("Contents", [])}
-    passing = {"night.lock", *(p.relative_to(home).as_posix() for p in (home / ".dvc" / "tmp").rglob("*"))}
+    # The entry log travels with the store. A copy from here would replace the entries of a backup with older ones.
+    passing = {"night.lock", "entries.db", "entries.db-journal", "entries.db-wal", "entries.db-shm", *(p.relative_to(home).as_posix() for p in (home / ".dvc" / "tmp").rglob("*"))}
     return upload(s3, home, bucket, VERSIONS, frozenset({n for n in there if n.startswith((".dvc/cache/", "nights/"))} | passing))
 
 
@@ -220,14 +220,15 @@ def _grant_reader(place: str) -> None:
     try:
         with conn:
             conn.execute("BEGIN IMMEDIATE")
-            verb = "ALTER" if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = ?", (READER,)).fetchone() else "CREATE"
-            schema, role = sql.Identifier(conn.schema), sql.Identifier(READER)
+            verb = "ALTER" if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = ?", (database.READER,)).fetchone() else "CREATE"
+            schema, role = sql.Identifier(conn.schema), sql.Identifier(database.READER)
+            tables = sql.SQL(", ").join(sql.Identifier(conn.schema, table) for table in KEYS_AND_LOGS)
             for text in ("{verb} ROLE {role} LOGIN PASSWORD {password}", "ALTER ROLE {role} SET default_transaction_read_only = on",
                          "ALTER ROLE {role} SET search_path = {schema}",  # Grafana cannot name a schema itself
-                         "GRANT USAGE ON SCHEMA {schema} TO {role}", "GRANT SELECT ON ALL TABLES IN SCHEMA {schema} TO {role}",
-                         # and on the tables a later version adds (store._ensure_schema)
+                         "GRANT USAGE ON SCHEMA {schema} TO {role}", "GRANT SELECT ON {tables} TO {role}",
+                         # and on the tables a later version adds (store._ensure_schema), except the entry log (store.ensure_entry_schema)
                          "ALTER DEFAULT PRIVILEGES IN SCHEMA {schema} GRANT SELECT ON TABLES TO {role}"):
-                conn.script(sql.SQL(text).format(verb=sql.SQL(verb), role=role, schema=schema, password=sql.Literal(password)))
+                conn.script(sql.SQL(text).format(verb=sql.SQL(verb), role=role, schema=schema, tables=tables, password=sql.Literal(password)))
     finally:
         conn.close()
 
@@ -254,12 +255,19 @@ def load(address: str, replace: bool = False) -> None:
             if not path.is_file():
                 raise CloudError(f"The archive has no {path.relative_to(work / 'history')}")
         _check_source(ops, store, source / Path(ops["source_path"]).name)
-        if database.exists(place) and _state(place):
+        if database.exists(place) and _has_rows(place):
             if not replace:
                 raise CloudError("The operational store already has a history; nothing was loaded")
             _say("replacing the present history; it is saved first")
-            save()
-            Store(place, reset=True).close()  # empty from here on: an interrupted load is visible, and can be repeated
+            current = Store(place)
+            try:
+                with current.write():
+                    # A save between the backup and the reset would be lost from both histories.
+                    current.conn.lock(database.ENTRY_LOCK)
+                    save()
+                    current.conn.script(f'DROP SCHEMA "{current.conn.schema}" CASCADE')
+            finally:
+                current.close()
         # Files first: a database that points at missing files would look complete.
         _say(f"archive of {manifest['created_at']}, {len(manifest['files'])} files, checksums match")
         _say(f"artifacts: {upload(s3, work / 'history/mlflow/artifacts', bucket, ARTIFACTS)} files")
@@ -279,11 +287,21 @@ def _state(place) -> dict:
         store.conn.close()
 
 
+def _has_rows(place: str) -> bool:
+    """A replay started over leaves an empty state beside the numbers people entered; those are a history too."""
+    store = Store(place, readonly=True)
+    try:
+        return any(has_table(store.conn, name) and store.query(f"SELECT 1 FROM {name} LIMIT 1") for name in (*KEYS_AND_LOGS, *ENTRY_TABLES))
+    finally:
+        store.conn.close()
+
+
 def _check_source(ops: dict, store: Path, data: Path) -> None:
     """A history with a daily feed names the shorter file it began with, so there every day it received is compared."""
     from .flows import _sha256
 
-    expected = (_state(store).get("release") or {}).get("data_sha256")
+    state = _state(store)
+    expected = (state.get("release") or {}).get("data_sha256")
     if not expected or expected == _sha256(str(data)):
         return
     if ops.get("daily_feed"):
@@ -292,12 +310,23 @@ def _check_source(ops: dict, store: Path, data: Path) -> None:
 
         source = yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))["source"]
         received.limit_rows(ops, source)
+        source["path"] = str(data)
+        night, not_used = state.get("last_run_day") or state.get("ops_start"), set()
+        if night and (received.folder(store) / "entries.db").exists():
+            with received.log_for(store) as log:
+                entries = received.latest_entries(log, night)
+            if not state.get("last_run_day"):  # saved before the first night: the history may have begun without them
+                not_used = set(entries)
+            content = received.file_until(source, entries, night)
+            inputs = received.read(source, content)
+        else:
+            inputs = sources.load(source)
         history = Store(store, readonly=True)
         try:
-            found = received.changes(history, received.day_digests(sources.load({**source, "path": str(data)})))
+            found = received.changes(history, received.day_digests(inputs))
         finally:
             history.conn.close()
-        if found is not None and not (found["changed"] or found["removed"]):
+        if found is not None and not {*found["changed"], *found["removed"]} - not_used:
             return
     raise CloudError("The source data in the archive is not the data this history was made from")
 
@@ -418,7 +447,7 @@ def main(argv: list[str] | None = None) -> int:
             return night(args.cron)
         else:
             return run(args.arguments)
-    except (CloudError, OSError, RuntimeError) as exc:
+    except (CloudError, BackupError, OSError, RuntimeError) as exc:
         _say(f"FAILED: {exc}")
         return 1
     return 0

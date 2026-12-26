@@ -181,7 +181,7 @@ docker run --rm -i <IMAGE> python -m bloodcast.ops.store verify < <TỆP>.tar
 
 - Một máy, một database, một zone: máy hay zone hỏng thì các trang ngừng cho đến khi thay. `db_multi_az = true` thêm database dự phòng, giá RDS gấp đôi.
 - Phiên bản DVC và công thức của từng đêm nằm trong thư mục `versions/` trên S3 và trong mỗi bản sao lưu. Muốn dựng lại một đêm thì mở bản sao lưu trên máy cá nhân rồi chạy `tools/restore_night.py` với `--data-folder <THƯ MỤC>/ops/prod_zenodo_2019-data`.
-- Trang nhập số liệu bằng tay không dùng được với PostgreSQL.
+- Nhật ký nhập số liệu bằng tay dùng được với PostgreSQL và nằm trong mỗi bản sao lưu, nhưng trang nhập chưa được triển khai trên AWS.
 - Trace MLflow cũ hơn 30 ngày không được tự xóa trên AWS như ở bản chạy bằng Prefect.
 - `terraform.tfstate` chỉ nằm trên máy của người chạy `apply`. Mất tệp này thì Terraform không còn biết mình đã tạo gì.
 - Bộ kiểm tra độc lập (`verify`) chưa chạy trên AWS; muốn dùng thì tải bản sao lưu về máy cá nhân.

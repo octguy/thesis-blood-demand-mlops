@@ -7,10 +7,10 @@
     python -m bloodcast.ops.entry password NAME        # a line for BLOODCAST_ENTRY_USERS (entry_page.py)
 
 `save` (one day: this command and the web page) and `save_csv` (several days: the web page) are the only ways in, with
-the same checks. They add rows to the log of the store's data folder and a DVC version of the data file with them.
+the same checks. They add rows to the store's entry log and a DVC version of the data file with them.
 `confirm` changes no number: it adds a row that says who looked at a value and found it right, for the night that
 stopped on it (ops/policies.py). The nightly run reads the same log (ops/received.py).
-Nothing here changes the upstream file, the operational store or a forecast.
+Nothing here changes the upstream file or a forecast.
 
 A value is unusual by the check of the nights (policies.beyond), and typing one is asked about under every configuration.
 Only the nights of the policies that look at the data first (received.asks) stop on it. An unusual value is shown with a key.
@@ -120,8 +120,6 @@ class Desk:
         self.ops = ops
         if not ops.get("daily_feed"):
             raise Refused("Cấu hình này không nhận dữ liệu từng ngày (daily_feed).")
-        if database.is_postgres(self.store):  # the log of entries is a file that would be gone with the machine
-            raise Refused("Nhập tay chưa dùng được với kho PostgreSQL.")
         if not database.exists(self.store):
             raise Refused("Kho vận hành chưa được khởi tạo.")
         store = Store(self.store, readonly=True)
@@ -203,8 +201,9 @@ class Desk:
         out = []
         for day, why in found.items():
             value = tuple(int(v) for v in known.loc[day])
-            last = log.execute("SELECT * FROM entries WHERE day = ? ORDER BY id DESC LIMIT 1", (str(day.date()),)).fetchone()
-            if not (last and last["confirmed"] and (last["emergency"], last["regular"]) == value):
+            last = log.execute("SELECT confirmed, emergency, regular FROM entries WHERE day = ? ORDER BY id DESC LIMIT 1",
+                               (str(day.date()),)).fetchone()
+            if not (last and last[0] and last[1:] == value):
                 out.append((day, why, _key(log, by, [(day, value, received.CONFIRMED, value)], [why])))
         return out
 
@@ -266,7 +265,7 @@ def _fields(day, emergency, regular, unknown: bool, reason: str) -> tuple[pd.Tim
 def _saving(config: str | Path):
     """The desk and its log, locked: one save at a time, none while a night reads the data, all of it or nothing."""
     desk = Desk(config)
-    with contextlib.closing(received.entry_log(desk.home)) as log:
+    with received.log_for(desk.store) as log:
         log.execute("BEGIN IMMEDIATE")
         try:
             yield Desk(config), log  # a night may have ended while this waited
@@ -472,8 +471,8 @@ def confirm(config: str | Path, day, *, by: str, confirmed: str | None = None) -
 
 def history(config: str | Path, limit: int = 30) -> list[dict]:
     desk = Desk(config)
-    with contextlib.closing(received.entry_log(desk.home)) as log:
-        return [dict(r) for r in log.execute(f"SELECT * FROM {received.ENTRIES} ORDER BY id DESC LIMIT ?", (limit,))]
+    with received.log_for(desk.store) as log:
+        return database.query(log, f"SELECT * FROM {received.ENTRIES} ORDER BY id DESC LIMIT ?", (limit,))
 
 
 # --- Passwords of the page ------------------------------------------------------------------------------------------
