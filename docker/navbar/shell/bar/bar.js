@@ -166,7 +166,7 @@ function mark(link, current) {
 
 document.querySelector("header").addEventListener("click", (event) => {
   const link = event.target.closest("a");
-  if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  if (!link || link.origin !== location.origin || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   const inBar = bar.contains(link), here = inBar ? tabOf(location.pathname) === link.pathname : location.pathname === link.pathname;
   if (here && shown.mlflow && shown.state === "open") {  // pressing the open tab goes back to its first page

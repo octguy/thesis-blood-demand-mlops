@@ -86,9 +86,17 @@ def test_grafana_only_shows_dashboards():
         assert not allowed(method, path), (method, path)
 
 
+def test_the_bar_credits_the_public_data_as_its_licence_asks():
+    credit = re.search(r'<span class="credit">(.*?)</span>', (BAR / "shell/index.html").read_text(encoding="utf-8")).group(1)
+    assert "Liang" in credit and "https://doi.org/10.5281/zenodo.14651033" in credit
+    assert "CC BY 4.0" in credit and "https://creativecommons.org/licenses/by/4.0/" in credit
+    assert credit.count("<a ") == credit.count('target="_blank" rel="noopener')  # these leave the bar, so they open a new tab
+    assert "link.origin !== location.origin" in SCRIPT  # the bar does not take them for its own parts
+
+
 def test_every_link_of_the_bar_is_an_address_that_can_be_opened():
     page = (BAR / "shell/index.html").read_text(encoding="utf-8")
-    links = set(re.findall(r'<a href="([^"]+)"', page))
+    links = {link for link in re.findall(r'<a href="([^"]+)"', page) if not link.startswith("https://")}
     assert links == {"/", "/van-hanh", "/mo-hinh", "/mo-hinh/quyet-dinh", "/thu-nghiem"}
     parts = SCRIPT[SCRIPT.index("const PARTS"):SCRIPT.index("const main")]
     assert set(re.findall(r'^  "(/[^"]*)": \{', parts, re.M)) == links
