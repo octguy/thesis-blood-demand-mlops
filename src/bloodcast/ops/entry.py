@@ -41,7 +41,7 @@ import pandas as pd
 import yaml
 
 from .. import development, hospital
-from . import received
+from . import database, received
 from .store import Store
 
 # A fixed list: a free text field would sooner or later hold something about a patient.
@@ -120,7 +120,9 @@ class Desk:
         self.ops = ops
         if not ops.get("daily_feed"):
             raise Refused("Cấu hình này không nhận dữ liệu từng ngày (daily_feed).")
-        if not self.store.exists():
+        if database.is_postgres(self.store):  # the log of entries is a file that would be gone with the machine
+            raise Refused("Nhập tay chưa dùng được với kho PostgreSQL.")
+        if not database.exists(self.store):
             raise Refused("Kho vận hành chưa được khởi tạo.")
         store = Store(self.store, readonly=True)
         try:

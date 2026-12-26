@@ -27,7 +27,8 @@ from fastapi.testclient import TestClient
 
 from bloodcast import api as api_mod
 from bloodcast.ops.daily import bootstrap, load_context, run_day
-from bloodcast.ops.store import Store, night_finished, night_started
+from bloodcast.ops import database
+from bloodcast.ops.store import Store, copy_to_postgres, night_finished, night_started
 
 sys.path.insert(0, str(Path(__file__).parent))
 from test_daily import _fake_zenodo  # noqa: E402
@@ -120,10 +121,34 @@ def sql_of(title):
 
 def run(db, sql, first="2019-01-01", last="2019-12-31", mlflow="http://mlflow.test", env="bloodcast-prod", prefect="http://prefect.test"):
     ms = lambda d: int(pd.Timestamp(d, tz="UTC").timestamp() * 1000)
-    sql = (sql.replace("$__from", str(ms(first))).replace("$__to", str(ms(last) + 86399999)).replace("__MLFLOW_URL__", mlflow)
-           .replace("__PREFECT_URL__", prefect).replace("${env}", env))
+    fill = lambda text: (text.replace("$__from", str(ms(first))).replace("$__to", str(ms(last) + 86399999)).replace("__MLFLOW_URL__", mlflow)
+                         .replace("__PREFECT_URL__", prefect).replace("${env}", env))
+    original, sql = sql, fill(sql)
     with connect(db) as conn:
-        return pd.DataFrame([dict(r) for r in conn.execute(sql)])
+        rows = [dict(r) for r in conn.execute(sql)]
+    if os.environ.get("BLOODCAST_TEST_POSTGRES"):
+        same_on_postgres(db, original, fill, rows)
+    return pd.DataFrame(rows)
+
+
+def same_on_postgres(db, original, fill, rows):
+    """The translated query on a copy of the store in PostgreSQL returns the same rows (test_postgres_store.py)."""
+    sys.path.insert(0, str(GRAFANA))
+    from generate_operations import TO_POSTGRES
+
+    schema = "copy_" + hashlib.sha256(Path(db).read_bytes()).hexdigest()[:20]
+    place = f"{os.environ['BLOODCAST_TEST_POSTGRES']}#{schema}"
+    if not database.exists(place):
+        copy_to_postgres(Path(db), place)
+    reader = Store(place, readonly=True)
+    try:
+        got = reader.query(fill(TO_POSTGRES[original]))
+    finally:
+        reader.conn.close()
+    assert [list(r) for r in got] == [list(r) for r in rows]
+    for a, b in zip(got, rows, strict=True):
+        for key in a:
+            assert a[key] == (pytest.approx(b[key], rel=1e-9, abs=1e-12) if isinstance(b[key], float) else b[key]), (key, a, b)
 
 
 def edited(db, tmp_path, **state):

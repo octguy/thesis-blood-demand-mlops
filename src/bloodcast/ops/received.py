@@ -29,6 +29,7 @@ import yaml
 from .. import hospital, privacy, sources
 from ..pipeline import _file_sha256
 from ..validate import DataValidationError
+from . import database
 from .store import Store, _now
 
 TOTALS = "hospital_daily"  # the source with one dated line and one number per day (sources.load_hospital_daily)
@@ -45,6 +46,10 @@ class LaterRow(DataValidationError):
 
 
 def folder(store_path: str | Path) -> Path:
+    # With a database these files are only the workspace of the machine that runs the night, which may be a new one each time:
+    # the night writes its data file again from the source, and what it received before is in the store (received_days).
+    if database.is_postgres(store_path):
+        return Path(os.environ.get("BLOODCAST_STORE_DIR", "data/ops")) / f"{store_path.partition('#')[2] or 'public'}-data"
     store_path = Path(store_path)
     return store_path.parent / f"{store_path.stem}-data"
 
@@ -62,13 +67,16 @@ def limit_rows(ops: dict, source: dict) -> None:
         source["nrows"] = min(limits)
 
 
-def upstream(config: str | Path) -> tuple[dict, dict, Path]:
+def upstream(config: str | Path) -> tuple[dict, dict, Path | str]:
     """The operations settings, the source they read and the path of their store."""
     ops = yaml.safe_load(Path(config).read_text(encoding="utf-8"))
     source = yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))["source"]
     limit_rows(ops, source)
-    store = Path(os.environ.get("BLOODCAST_STORE_DIR", ops["store_dir"])) / f"{ops['store_name']}.db"
-    privacy.check_output_dir(store.resolve().parent, source, config, ops["pipeline_config"])
+    store = database.configured(ops)
+    if database.is_postgres(store):
+        privacy.check_store_url(store, source, config, ops["pipeline_config"])
+    else:
+        privacy.check_output_dir(store.resolve().parent, source, config, ops["pipeline_config"])
     return ops, source, store
 
 
@@ -282,7 +290,7 @@ def receive(source: dict, target: Path, before, night: bool = False, restart: bo
 
 def next_night(store_path: str | Path) -> pd.Timestamp | None:
     """The day of the next forecast. None before the store has been started."""
-    if not Path(store_path).exists():
+    if not database.exists(store_path):
         return None
     store = Store(store_path, readonly=True)
     try:

@@ -24,6 +24,7 @@ import hashlib
 import json
 import logging
 import os
+import sqlite3
 import time
 from contextlib import suppress
 from dataclasses import dataclass
@@ -43,7 +44,7 @@ from ..backtest import rolling_origin_quantiles
 from ..features import build_features
 from ..models import quantile_model_spec
 from ..pipeline import _resolve_config, _series_frame, source_identity
-from ..privacy import check_output_dir, check_tracking_uri, is_private
+from ..privacy import check_output_dir, check_store_url, check_tracking_uri, is_private
 from ..tracking import (
     FINISHED,
     SHADOW_EVENTS,
@@ -55,7 +56,7 @@ from ..tracking import (
     trace_work,
 )
 from ..validate import DataValidationError, validate
-from . import calibration, evidence, received, records
+from . import calibration, database, evidence, received, records
 from .candidates import validate_candidate
 from .monitor import evaluate_rules, psi
 from .registry import Registry
@@ -507,6 +508,10 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
         if strict:
             raise
         logging.getLogger(__name__).exception("MLflow outcomes pending, SQLite committed")
+        # What was noted down so far did reach MLflow. Left open, the transaction would keep the write lock, and the night
+        # that comes next could not log its start.
+        with suppress(sqlite3.Error):
+            ctx.store.commit()
 
 
 def _commit(ctx: Context, aliases_changed: bool, previous=()) -> None:
@@ -523,6 +528,20 @@ def _commit(ctx: Context, aliases_changed: bool, previous=()) -> None:
         publish_aliases(ctx)
     if not ctx.defer_outcomes:
         flush_run_outcomes(ctx)
+
+
+def _refuse_to_empty(place: str) -> None:
+    """A study or a bootstrap started where BLOODCAST_STORE_URL is set must not remove the history of the deployment."""
+    if not database.exists(place):
+        return
+    store = Store(place, readonly=True)
+    try:
+        if store.get_state():
+            raise RuntimeError(
+                "The PostgreSQL store already has a history and is not emptied. For a study unset BLOODCAST_STORE_URL; to "
+                "replace the history use `python -m bloodcast.cloud load ADDRESS --replace`, which saves it first.")
+    finally:
+        store.conn.close()
 
 
 def load_context(
@@ -556,11 +575,15 @@ def load_context(
             "quantiles phải là 3 phân vị tăng dần: [cận dưới, dự báo chính, cận trên]"
         )
 
-    store_dir = Path(os.environ.get("BLOODCAST_STORE_DIR", ops["store_dir"]))
-    db = Path(store_path or store_dir / f"{ops['store_name']}.db")
-    check_output_dir(
-        db.resolve().parent, pcfg["source"], config_path, ops["pipeline_config"]
-    )
+    db = Path(store_path) if store_path else database.configured(ops)
+    if database.is_postgres(db):
+        check_store_url(db, pcfg["source"], config_path, ops["pipeline_config"])
+        if reset:
+            _refuse_to_empty(db)
+    else:
+        check_output_dir(
+            db.resolve().parent, pcfg["source"], config_path, ops["pipeline_config"]
+        )
     # Trong Docker Compose, biến môi trường trỏ tới MLflow server và volume của kho vận hành.
     tracking_uri = os.environ.get("MLFLOW_TRACKING_URI", ops["mlflow_tracking_uri"])
     configs = (config_path, ops["pipeline_config"])
@@ -1083,7 +1106,7 @@ def _run_day(ctx: Context, T) -> dict:
     if cal and challenger and cal_state["challenger"][0] is None:
         # An existing shadow may predate per-version calibration.
         cal_state["challenger"] = (target_alpha, [])
-    events_before = store.query("SELECT COUNT(*) AS n FROM model_events")[0]["n"]
+    events_before = store.query("SELECT COALESCE(MAX(rowid), 0) AS n FROM model_events")[0]["n"]
 
     y_day = T - pd.Timedelta(days=1)
     todays_alerts, new_incidents = [], []

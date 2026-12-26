@@ -1,4 +1,4 @@
-"""Kho dữ liệu vận hành (SQLite): nơi hệ thống ghi dự báo, số thực tế, kết quả giám sát, cảnh báo
+"""Kho dữ liệu vận hành (tệp SQLite, hoặc PostgreSQL khi có BLOODCAST_STORE_URL; database.py): nơi hệ thống ghi dự báo, số thực tế, kết quả giám sát, cảnh báo
 và lịch sử model. API và dashboard chỉ đọc từ đây.
 
 Bảng:
@@ -40,6 +40,8 @@ import zipfile
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+
+from . import database
 
 # A second process (a manual control behind the nightly run, the API reading) waits this long for the lock
 # instead of failing at once with "database is locked".
@@ -111,16 +113,48 @@ ADDED_COLUMNS = {
 }
 
 
+# What INSERT OR REPLACE replaces by, where the database has no such statement.
+KEYS = {
+    "forecasts": ("target_date", "series", "role"), "actuals": ("date", "series"), "monitoring": ("date",),
+    "incident_history": ("forecast_date",), "gate_evidence": ("event_row",), "state": ("key",),
+    "night_details": ("forecast_date",), "received_days": ("date",), "data_versions": ("forecast_date",), "night_runs": ("attempt_id",),
+}
+
+
+KEYS_AND_LOGS = (*KEYS, "alerts", "model_events")  # every table
+LATER_TABLES = ("received_days", "data_versions")  # a PostgreSQL store from before them gets them when a night opens it
+
+
+def _columns(conn, table: str) -> set[str]:
+    if isinstance(conn, database.Postgres):
+        return conn.columns(table)
+    return {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def has_table(conn, name: str) -> bool:
+    if isinstance(conn, database.Postgres):
+        return conn.has_table(name)
+    return bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchall())
+
+
 def _missing_columns(conn) -> list[tuple[str, str]]:
     return [
         (table, column) for table, columns in ADDED_COLUMNS.items()
-        for column in columns if column not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        for column in columns if column not in _columns(conn, table)
     ]
 
 
 def _ensure_schema(conn) -> None:
     """Create missing tables and add missing columns."""
-    conn.executescript(SCHEMA)
+    if isinstance(conn, database.Postgres):
+        # The last tables of the first and of the later schema; the role that runs a night need not own the schema.
+        if not (conn.has_table("night_runs") and conn.has_table("data_versions")):
+            conn.execute("BEGIN IMMEDIATE")  # two processes may start on an empty database
+            with conn:
+                conn.script(f'CREATE SCHEMA IF NOT EXISTS "{conn.schema or "public"}"')
+                conn.script(database.postgres_schema(SCHEMA))
+    else:
+        conn.executescript(SCHEMA)
     if _missing_columns(conn):
         conn.execute("BEGIN IMMEDIATE")
         with conn:
@@ -134,13 +168,18 @@ def _now() -> str:
 
 class Store:
     def __init__(self, path: str | Path, reset: bool = False, readonly: bool = False):
-        path = Path(path)
-        self.path = path
+        self.path = path = path if database.is_postgres(path) else Path(path)
         if readonly:
             # API và dashboard chỉ đọc: mở ở chế độ read-only, không tạo bảng, không cần quyền ghi thư mục.
-            self.conn = sqlite3.connect(
-                f"file:{path.resolve()}?mode=ro", uri=True, timeout=BUSY_TIMEOUT_SECONDS
-            )
+            self.conn = database.connect(path, BUSY_TIMEOUT_SECONDS, readonly=True)
+            return
+        if database.is_postgres(path):
+            self.conn = database.connect(path, BUSY_TIMEOUT_SECONDS)
+            if reset:
+                self.conn.execute("BEGIN IMMEDIATE")
+                with self.conn:
+                    self.conn.script(f'DROP SCHEMA IF EXISTS "{self.conn.schema}" CASCADE')
+            _ensure_schema(self.conn)
             return
         path.parent.mkdir(parents=True, exist_ok=True)
         if reset and path.exists():
@@ -162,6 +201,10 @@ class Store:
         cols = ", ".join(row)
         marks = ", ".join("?" for _ in row)
         verb = "INSERT OR REPLACE" if replace else "INSERT"
+        if replace and isinstance(self.conn, database.Postgres):
+            verb, keys = "INSERT", KEYS[table]
+            self.conn.execute(
+                f"DELETE FROM {table} WHERE {' AND '.join(f'{k} = ?' for k in keys)}", [row[k] for k in keys])
         self.conn.execute(
             f"{verb} INTO {table} ({cols}) VALUES ({marks})", list(row.values())
         )
@@ -240,7 +283,7 @@ def close_stale_attempts(path: str | Path) -> int:
     import logging
 
     try:
-        conn = sqlite3.connect(path, timeout=NIGHT_LOG_TIMEOUT_SECONDS)
+        conn = database.connect(path, NIGHT_LOG_TIMEOUT_SECONDS)
         try:
             _ensure_schema(conn)
             with conn:
@@ -261,7 +304,7 @@ def night_started(path: str | Path, forecast_date: str, flow_run_id: str | None 
 
     attempt, began = uuid.uuid4().hex, _now()
     try:
-        conn = sqlite3.connect(path, timeout=NIGHT_LOG_TIMEOUT_SECONDS)
+        conn = database.connect(path, NIGHT_LOG_TIMEOUT_SECONDS)
         try:
             _ensure_schema(conn)  # also upgrades a store from before this table
             with conn:
@@ -309,7 +352,7 @@ def night_finished(path: str | Path, started: tuple | None, error: BaseException
         None if error is None else type(error).__name__, message or None,
     )
     try:
-        conn = sqlite3.connect(path, timeout=NIGHT_LOG_END_TIMEOUT_SECONDS)
+        conn = database.connect(path, NIGHT_LOG_END_TIMEOUT_SECONDS)
         try:
             with conn:
                 if error is not None and conn.execute(
@@ -381,7 +424,7 @@ def reported_days(store, days: int | None = None) -> list[dict]:
            FROM forecasts f JOIN actuals a ON a.date = f.target_date AND a.series = f.series
            LEFT JOIN monitoring m ON m.date = f.target_date
            WHERE f.role = 'champion' ORDER BY f.target_date DESC LIMIT ?""",
-        (-1 if days is None else days,),
+        (10**9 if days is None else days,),  # all of them: a negative limit means that in SQLite only
     )
     return rows[::-1]
 
@@ -403,6 +446,8 @@ def export_zip(path: str | Path) -> bytes:
             try:
                 cur = s.conn.execute(f"SELECT * FROM {table} ORDER BY rowid")
             except sqlite3.OperationalError:  # older stores lack some tables
+                if isinstance(s.conn, database.Postgres):  # there it means a real failure
+                    raise
                 continue
             out = io.StringIO()
             writer = csv.writer(out, lineterminator="\n")
@@ -466,6 +511,61 @@ def sqlite_snapshot(source: Path, target: Path) -> None:
     finally:
         dst.close()
         src.close()
+
+
+def copy_to_postgres(source: Path, target: str) -> dict[str, int]:
+    """Load a finished SQLite store into an empty PostgreSQL store, in one transaction. Returns the rows per table.
+
+    `rowid` is copied too, because the state remembers some of its values.
+    """
+    old = Store(source, readonly=True)
+    new = Store(target)
+    try:
+        with new.write():
+            tables = [name for name in KEYS_AND_LOGS if has_table(old.conn, name)]
+            filled = [name for name in tables if new.query(f"SELECT 1 FROM {name} LIMIT 1")]
+            if filled:
+                raise BackupError(f"The target already has rows in {', '.join(filled)}; nothing was loaded")
+            counts = {}
+            for name in tables:
+                rows = old.query(f"SELECT rowid AS rowid, * FROM {name}")
+                for row in rows:
+                    new.conn.execute(
+                        f"INSERT INTO {name} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
+                new.conn.execute(
+                    f"SELECT setval(pg_get_serial_sequence('{name}', 'rowid'), "
+                    f"(SELECT COALESCE(MAX(rowid), 0) + 1 FROM {name}), false)")
+                counts[name] = len(rows)
+                if new.query(f"SELECT COUNT(*) AS n FROM {name}")[0]["n"] != len(rows):
+                    raise BackupError(f"{name}: the row count differs after loading")
+        return counts
+    finally:
+        old.conn.close()
+        new.close()
+
+
+def copy_from_postgres(source: str, target: Path) -> dict[str, int]:
+    """The reverse of `copy_to_postgres`: one committed state of the store as a new SQLite file."""
+    old = Store(source, readonly=True)
+    new = Store(target)
+    counts = {}
+    try:
+        old.conn.execute("BEGIN")  # one snapshot for all tables
+        with new.write():
+            for name in KEYS_AND_LOGS:
+                if name in LATER_TABLES and not has_table(old.conn, name):
+                    continue
+                rows = old.query(f"SELECT rowid AS rowid, * FROM {name} ORDER BY rowid")
+                for row in rows:
+                    if name == "gate_evidence":  # its key is the rowid in SQLite
+                        row.pop("rowid")
+                    new.conn.execute(
+                        f"INSERT INTO {name} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
+                counts[name] = len(rows)
+    finally:
+        old.conn.close()
+        new.close()
+    return counts
 
 
 def _files(root: Path):
