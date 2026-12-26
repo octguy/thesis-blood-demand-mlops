@@ -132,7 +132,7 @@ Gộp năm 2017 và 2018, quy tắc viết trước, chạy một lần.
 
 <!-- docs/giao-thuc-phuong-phap.md; reports/thesis_study/method_review/ I, II, IIIa, IV -->
 
-Khuyến nghị được khóa trước khi chạy 2019 nên không đổi theo năm 2019. Tuy vậy, độ phủ 72,3% của S1 là lý do mạnh nhất để xem lại bước hiệu chỉnh khoảng khi có thêm dữ liệu.
+Vì vậy nhóm khuyên dùng S1, tức A thêm kiểm tra số liệu mỗi đêm. Khuyến nghị được khóa trước khi chạy 2019 nên không đổi theo năm 2019. Tuy vậy, độ phủ 72,3% của S1 là lý do mạnh nhất để xem lại bước hiệu chỉnh khoảng khi có thêm dữ liệu.
 
 ### 2.4. So với ARIMA
 
@@ -216,7 +216,7 @@ Dòng "Báo cáo trước" chỉ để tham khảo: chưa tính khoảng tin c�
 
 ![Độ phủ của khoảng dự báo](../figures/bao-cao-2026-12-26/do-phu.png)
 
-*Hình 6. Độ phủ của khoảng 80%, năm 2018 và 2019.*
+*Hình 6. Độ phủ của khoảng 80%, năm 2018 và 2019. A và S1 cho cùng dự báo khi dữ liệu đúng; chỉ S1 là cấu hình khuyên dùng.*
 
 **Bảng 4b. Sáu phép so served pinball đã định trước:**
 
