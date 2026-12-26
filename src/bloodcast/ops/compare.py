@@ -116,7 +116,7 @@ def compare(output: Path):
         os.getenv(k)
         for k in (
             "MLFLOW_TRACKING_URI", "MLFLOW_REGISTRY_URI", "MLFLOW_RUN_ID",
-            "BLOODCAST_STORE_DIR",
+            "BLOODCAST_STORE_DIR", "BLOODCAST_STORE_URL",
         )
     ):
         raise ValueError(

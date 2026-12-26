@@ -200,7 +200,7 @@ ngay,cap_cuu,thuong,chua_biet,ly_do
 Mỗi lần lưu ghi lại ai, lúc nào, số cũ, số mới, lý do và phiên bản DVC. Nhật ký chỉ thêm, không sửa. Không nhập thông tin người bệnh.
 
 - Với SQLite, nhật ký nằm trong `<kho>-data/entries.db` và có trong `./demo backup`. Dữ liệu bệnh viện chỉ dùng SQLite trên máy tại chỗ.
-- Với PostgreSQL, nhật ký nằm trong cùng kho với dự báo. Khi chuyển máy, hệ thống ghép lại số đã nhập với tệp nguồn. Bản sao lưu trên đám mây giữ nhật ký và mã kiểm tra của từng phiên bản, không giữ các tệp trong bộ nhớ đệm DVC của máy cũ.
+- Với PostgreSQL, nhật ký nằm trong cùng kho với dự báo. Khi chuyển máy, hệ thống ghép lại số đã nhập với tệp nguồn. Bản sao lưu trên đám mây giữ nhật ký, mã kiểm tra và tệp dữ liệu của các phiên bản mà máy chạy đêm đã tạo.
 
 - **Dự báo đã phát hành không bao giờ đổi.** Nếu lượt chạy đêm đã đọc dữ liệu, số vừa nhập dành cho đêm sau và trang ghi "KHÔNG KỊP".
 - **Sửa một ngày mà đêm trước đã dùng** là đổi dữ liệu quá khứ: đêm sau dừng cho đến khi kỹ sư chấp nhận bằng `./demo up --release "lý do"`.

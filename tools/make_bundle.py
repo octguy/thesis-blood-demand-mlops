@@ -32,7 +32,7 @@ from bloodcast.ops.store import BackupError, export_zip, restore_backup, sqlite_
 from bloodcast.privacy import is_private
 
 TOOLS = Path(__file__).resolve().parent
-OVERRIDES = ("MLFLOW_TRACKING_URI", "MLFLOW_REGISTRY_URI", "MLFLOW_RUN_ID", "BLOODCAST_STORE_DIR")
+OVERRIDES = ("MLFLOW_TRACKING_URI", "MLFLOW_REGISTRY_URI", "MLFLOW_RUN_ID", "BLOODCAST_STORE_DIR", "BLOODCAST_STORE_URL")
 ENOUGH, NOT_ENOUGH = "ĐỦ BẰNG CHỨNG", "KHÔNG ĐỦ BẰNG CHỨNG"
 FLOW_RUN = ("id", "name", "state_type", "state_name", "expected_start_time", "start_time", "end_time", "parameters")
 LOG = ("timestamp", "level", "name", "flow_run_id", "task_run_id", "message")

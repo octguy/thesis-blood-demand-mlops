@@ -366,10 +366,7 @@ def monitoring(
 ) -> list[dict]:
     """The most recent scored days, newest first: forecast, latest value received, error, pinball and coverage.
     `scored` marks days whose value came late or was corrected; `first_actual` is the value the night used."""
-    path = _db_path(env)
-    if not path.exists():
-        raise HTTPException(503, f"Operational store ({env}) not found: {path}.")
-    s = Store(path, readonly=True)
+    s = Store(_existing(env), readonly=True)
     try:
         return reported_days(s, days)[::-1]
     finally:

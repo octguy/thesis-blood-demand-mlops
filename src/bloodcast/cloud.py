@@ -6,7 +6,7 @@
     python -m bloodcast.cloud save                                # a backup now
 
 A backup and a history to load are the same thing: the archive of `python -m bloodcast.ops.store backup` with the parts
-`ops` (the operational store as SQLite), `mlflow` (mlflow.db and artifacts/) and, here, `source` (the public input data).
+`ops` (the operational store as SQLite, and the data version and recipe of every night), `mlflow` (mlflow.db and artifacts/) and, here, `source` (the public input data).
 So a history made on a laptop loads on AWS, and a backup made on AWS opens on a laptop.
 
 Environment: OPS_CONFIG, BLOODCAST_STORE_URL and MLFLOW_BACKEND_STORE_URI (PostgreSQL, without a password: libpq reads
@@ -31,10 +31,9 @@ from urllib.parse import urlsplit
 import yaml
 
 from .ops import database
-from .ops.store import KEYS_AND_LOGS, Store, copy_from_postgres, copy_to_postgres, create_backup, verify_backup
+from .ops.store import ENTRY_TABLES, KEYS_AND_LOGS, BackupError, Store, copy_from_postgres, copy_to_postgres, create_backup, has_table, verify_backup
 
-ARTIFACTS, SOURCE, BACKUPS = "mlflow/artifacts", "source", "backups"
-READER = "bloodcast_reader"  # the API and Grafana sign in with this role; it can only read the operational store
+ARTIFACTS, SOURCE, VERSIONS, BACKUPS = "mlflow/artifacts", "source", "versions", "backups"
 CLAIM = "scheduled_night_at"
 ONE_NIGHT_PER = timedelta(hours=12)  # the scheduler may deliver one tick twice; a second night would skip a day ahead
 
@@ -89,11 +88,31 @@ def download(s3, bucket: str, prefix: str, target: Path) -> int:
     return count
 
 
-def upload(s3, source: Path, bucket: str, prefix: str) -> int:
-    files = [p for p in sorted(source.rglob("*")) if p.is_file()]
-    for path in files:
-        s3.upload_file(str(path), bucket, f"{prefix}/{path.relative_to(source).as_posix()}")
-    return len(files)
+def upload(s3, source: Path, bucket: str, prefix: str, but: frozenset = frozenset()) -> int:
+    """`but`: names to leave out, relative to `source`."""
+    names = {p.relative_to(source).as_posix(): p for p in sorted(source.rglob("*")) if p.is_file()}
+    wanted = [name for name in names if name not in but]
+    for name in wanted:
+        s3.upload_file(str(names[name]), bucket, f"{prefix}/{name}")
+    return len(wanted)
+
+
+def _versions(store) -> Path:
+    from .ops.received import folder  # loads the whole pipeline, which a test of the AWS files does without
+
+    return folder(store)
+
+
+def _keep_versions(s3, bucket: str, home: Path) -> int:
+    """The data versions (DVC) and recipes of the nights this machine ran. The machine is gone after the night, so they
+    are added to those of earlier nights in S3. One that is there already has the same content: its name is its hash."""
+    if not home.is_dir():
+        return 0
+    there = {item["Key"].removeprefix(VERSIONS + "/") for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=VERSIONS + "/")
+             for item in page.get("Contents", [])}
+    # The entry log travels with the store. A copy from here would replace the entries of a backup with older ones.
+    passing = {"night.lock", "entries.db", "entries.db-journal", "entries.db-wal", "entries.db-shm", *(p.relative_to(home).as_posix() for p in (home / ".dvc" / "tmp").rglob("*"))}
+    return upload(s3, home, bucket, VERSIONS, frozenset({n for n in there if n.startswith((".dvc/cache/", "nights/"))} | passing))
 
 
 # --- MLflow's database -----------------------------------------------------------------------------------------------
@@ -201,12 +220,14 @@ def _grant_reader(place: str) -> None:
     try:
         with conn:
             conn.execute("BEGIN IMMEDIATE")
-            verb = "ALTER" if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = ?", (READER,)).fetchone() else "CREATE"
-            schema, role = sql.Identifier(conn.schema), sql.Identifier(READER)
+            verb = "ALTER" if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = ?", (database.READER,)).fetchone() else "CREATE"
+            schema, role = sql.Identifier(conn.schema), sql.Identifier(database.READER)
             tables = sql.SQL(", ").join(sql.Identifier(conn.schema, table) for table in KEYS_AND_LOGS)
             for text in ("{verb} ROLE {role} LOGIN PASSWORD {password}", "ALTER ROLE {role} SET default_transaction_read_only = on",
                          "ALTER ROLE {role} SET search_path = {schema}",  # Grafana cannot name a schema itself
-                         "GRANT USAGE ON SCHEMA {schema} TO {role}", "GRANT SELECT ON {tables} TO {role}"):
+                         "GRANT USAGE ON SCHEMA {schema} TO {role}", "GRANT SELECT ON {tables} TO {role}",
+                         # and on the tables a later version adds (store._ensure_schema), except the entry log (store.ensure_entry_schema)
+                         "ALTER DEFAULT PRIVILEGES IN SCHEMA {schema} GRANT SELECT ON TABLES TO {role}"):
                 conn.script(sql.SQL(text).format(verb=sql.SQL(verb), role=role, schema=schema, tables=tables, password=sql.Literal(password)))
     finally:
         conn.close()
@@ -234,7 +255,7 @@ def load(address: str, replace: bool = False) -> None:
             if not path.is_file():
                 raise CloudError(f"The archive has no {path.relative_to(work / 'history')}")
         _check_source(ops, store, source / Path(ops["source_path"]).name)
-        if database.exists(place) and _state(place):
+        if database.exists(place) and _has_rows(place):
             if not replace:
                 raise CloudError("The operational store already has a history; nothing was loaded")
             _say("replacing the present history; it is saved first")
@@ -251,6 +272,7 @@ def load(address: str, replace: bool = False) -> None:
         _say(f"archive of {manifest['created_at']}, {len(manifest['files'])} files, checksums match")
         _say(f"artifacts: {upload(s3, work / 'history/mlflow/artifacts', bucket, ARTIFACTS)} files")
         _say(f"source data: {upload(s3, source, bucket, SOURCE)} files")
+        _say(f"data versions and recipes: {_keep_versions(s3, bucket, _versions(store))} files")
         _say(f"MLflow: {copy_mlflow(f'sqlite:///{mlflow_db}', os.environ['MLFLOW_BACKEND_STORE_URI'], replace)}")
         _say(f"store: {copy_to_postgres(store, place)}")  # last: its state marks the deployment as loaded
     _grant_reader(place)
@@ -261,6 +283,15 @@ def _state(place) -> dict:
     store = Store(place, readonly=True)
     try:
         return store.get_state()
+    finally:
+        store.conn.close()
+
+
+def _has_rows(place: str) -> bool:
+    """A replay started over leaves an empty state beside the numbers people entered; those are a history too."""
+    store = Store(place, readonly=True)
+    try:
+        return any(has_table(store.conn, name) and store.query(f"SELECT 1 FROM {name} LIMIT 1") for name in (*KEYS_AND_LOGS, *ENTRY_TABLES))
     finally:
         store.conn.close()
 
@@ -280,10 +311,12 @@ def _check_source(ops: dict, store: Path, data: Path) -> None:
         source = yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))["source"]
         received.limit_rows(ops, source)
         source["path"] = str(data)
-        night = state.get("last_run_day") or state.get("ops_start")
+        night, not_used = state.get("last_run_day") or state.get("ops_start"), set()
         if night and (received.folder(store) / "entries.db").exists():
             with received.log_for(store) as log:
                 entries = received.latest_entries(log, night)
+            if not state.get("last_run_day"):  # saved before the first night: the history may have begun without them
+                not_used = set(entries)
             content = received.file_until(source, entries, night)
             inputs = received.read(source, content)
         else:
@@ -293,7 +326,7 @@ def _check_source(ops: dict, store: Path, data: Path) -> None:
             found = received.changes(history, received.day_digests(inputs))
         finally:
             history.conn.close()
-        if found is not None and not (found["changed"] or found["removed"]):
+        if found is not None and not {*found["changed"], *found["removed"]} - not_used:
             return
     raise CloudError("The source data in the archive is not the data this history was made from")
 
@@ -310,6 +343,8 @@ def save() -> str:
         copy_mlflow(os.environ["MLFLOW_BACKEND_STORE_URI"], f"sqlite:///{parts['mlflow'] / 'mlflow.db'}")
         download(s3, bucket, ARTIFACTS, parts["mlflow"] / "artifacts")
         download(s3, bucket, SOURCE, parts["source"])
+        _keep_versions(s3, bucket, _versions(database.configured(ops)))
+        download(s3, bucket, VERSIONS, _versions(parts["ops"] / f"{ops['store_name']}.db"))
         manifest = create_backup(parts, work / "backup")
         verify_backup(work / "backup")
         now = datetime.now(UTC)
@@ -365,12 +400,18 @@ def night(cron: str) -> int:
     if not (database.exists(place) and _state(place)):
         raise CloudError("The operational store is empty; load a history first")
     _prepare(ops)
+    before = _state(place).get("last_run_day")
     if not _claim(place, datetime.now(UTC)):
         _say("A scheduled night already ran in the last 12 hours; this tick does nothing")
         return 0
     if code := _flows("night", "--mode", "replay", "--cron", cron, "--store-schedule"):
-        _release_claim(place)  # so the night can be started again by hand today
-        _say(f"NIGHT FAILED, exit code {code}")
+        saved = _state(place).get("last_run_day")
+        if saved == before:
+            _release_claim(place)  # so the night can be started again by hand today
+            _say(f"NIGHT FAILED, exit code {code}")
+        else:  # the forecast of this evening is there: started again today, the command would go on to the next day
+            _say(f"NIGHT FAILED after the forecast of {saved} was saved, exit code {code}; do not start it again today")
+            save()
         return code
     state = _state(place)
     # The metric filter in infra/ecs/main.tf counts this line; without it for 26 hours an alarm goes out.
@@ -406,7 +447,7 @@ def main(argv: list[str] | None = None) -> int:
             return night(args.cron)
         else:
             return run(args.arguments)
-    except (CloudError, OSError, RuntimeError) as exc:
+    except (CloudError, BackupError, OSError, RuntimeError) as exc:
         _say(f"FAILED: {exc}")
         return 1
     return 0

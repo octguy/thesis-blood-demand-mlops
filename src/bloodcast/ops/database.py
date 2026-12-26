@@ -25,6 +25,7 @@ from pathlib import Path
 
 LOCK = 0x626C6F6F  # "bloo": one advisory lock per schema, see Postgres._begin
 ENTRY_LOCK = 0x656E7472  # saves and the short read before a forecast
+READER = "bloodcast_reader"  # the API and Grafana sign in with this role; it can only read the operational store
 NIGHT_LOCK = 0x6E696768  # one session for the entire night
 WRITES = re.compile(r"\s*(INSERT|UPDATE|DELETE)\b", re.IGNORECASE)
 STAR = re.compile(r"SELECT\s+\*", re.IGNORECASE)
@@ -183,8 +184,9 @@ class Postgres:
             self._conn.execute(sql)
 
     def has_table(self, name: str) -> bool:
+        """Also when this role may not read it: a backup must then fail, not leave the table out (information_schema hides it)."""
         return bool(self.execute(
-            "SELECT 1 FROM information_schema.tables WHERE table_schema = ? AND table_name = ?",
+            "SELECT 1 FROM pg_catalog.pg_tables WHERE schemaname = ? AND tablename = ?",
             (self.schema or "public", name)).fetchall())
 
     def columns(self, table: str) -> set[str]:

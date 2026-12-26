@@ -135,7 +135,7 @@ aws ssm start-session --target "$(terraform output -raw instance_id)" \
 
 | Thư | Nghĩa | Làm gì |
 |---|---|---|
-| "một lượt chạy trên Fargate đã lỗi" | Đêm đó lỗi. Kho vận hành không bị ghi dở | Đọc nhật ký ở CloudWatch, nhóm `/ecs/bloodcast`, tiền tố `nightly`. Sửa rồi `./job.sh night` |
+| "một lượt chạy trên Fargate đã lỗi" | Đêm đó lỗi. Kho vận hành không bị ghi dở | Đọc nhật ký ở CloudWatch, nhóm `/ecs/bloodcast`, tiền tố `nightly`. Dòng `NIGHT FAILED, exit code ...`: sửa rồi `./job.sh night`. Dòng `NIGHT FAILED after the forecast of ... was saved`: dự báo đã lưu, chỉ bước sau đó lỗi, nên **không** chạy lại trong ngày |
 | `night-missing` | Hơn 26 giờ không có đêm nào xong | Xem lịch có đang bật không, rồi `./job.sh night` |
 | `service-silent` | Các trang 24/7 đã ngừng | Xem ECS → cluster `bloodcast` → service → Events |
 | `host-failed` | Máy EC2 hỏng | `terraform apply -replace=aws_instance.host` |
@@ -180,6 +180,8 @@ docker run --rm -i <IMAGE> python -m bloodcast.ops.store verify < <TỆP>.tar
 ## Giới hạn
 
 - Một máy, một database, một zone: máy hay zone hỏng thì các trang ngừng cho đến khi thay. `db_multi_az = true` thêm database dự phòng, giá RDS gấp đôi.
+- Phiên bản DVC và công thức của từng đêm nằm trong thư mục `versions/` trên S3 và trong mỗi bản sao lưu. Muốn dựng lại một đêm thì mở bản sao lưu trên máy cá nhân rồi chạy `tools/restore_night.py` với `--data-folder <THƯ MỤC>/ops/prod_zenodo_2019-data`.
+- Nhật ký nhập số liệu bằng tay dùng được với PostgreSQL và nằm trong mỗi bản sao lưu, nhưng trang nhập chưa được triển khai trên AWS.
 - Trace MLflow cũ hơn 30 ngày không được tự xóa trên AWS như ở bản chạy bằng Prefect.
 - `terraform.tfstate` chỉ nằm trên máy của người chạy `apply`. Mất tệp này thì Terraform không còn biết mình đã tạo gì.
 - Bộ kiểm tra độc lập (`verify`) chưa chạy trên AWS; muốn dùng thì tải bản sao lưu về máy cá nhân.
