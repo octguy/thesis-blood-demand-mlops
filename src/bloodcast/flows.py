@@ -1000,6 +1000,9 @@ def main() -> None:
         default="0 20 * * *",
         help="live: nightly cron schedule (default 20:00)",
     )
+    p.add_argument("--store-schedule", action="store_true",
+                   help="night: an outside scheduler starts this command at --cron; record that for the pages")
+    p.add_argument("--until", default=None, metavar="YYYY-MM-DD", help="night: run every night up to this forecast date")
     p.add_argument(
         "--if-empty",
         action="store_true",
@@ -1025,7 +1028,7 @@ def main() -> None:
     if a.command == "bootstrap":
         bootstrap_flow(**params, if_empty=a.if_empty)
     elif a.command == "night":
-        nightly_flow(**params, mode=a.mode)
+        nightly_flow(**params, mode=a.mode, until=a.until, schedule={"cron": a.cron} if a.store_schedule else None)
     elif a.command == "challenger":
         # Local development only; the Production deployment takes a catalog name and nothing else.
         with open(a.candidate_config, encoding="utf-8") as stream:

@@ -495,6 +495,28 @@ def copy_to_postgres(source: Path, target: str) -> dict[str, int]:
         new.close()
 
 
+def copy_from_postgres(source: str, target: Path) -> dict[str, int]:
+    """The reverse of `copy_to_postgres`: one committed state of the store as a new SQLite file."""
+    old = Store(source, readonly=True)
+    new = Store(target)
+    counts = {}
+    try:
+        old.conn.execute("BEGIN")  # one snapshot for all tables
+        with new.write():
+            for name in KEYS_AND_LOGS:
+                rows = old.query(f"SELECT rowid AS rowid, * FROM {name} ORDER BY rowid")
+                for row in rows:
+                    if name == "gate_evidence":  # its key is the rowid in SQLite
+                        row.pop("rowid")
+                    new.conn.execute(
+                        f"INSERT INTO {name} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
+                counts[name] = len(rows)
+    finally:
+        old.conn.close()
+        new.close()
+    return counts
+
+
 def _files(root: Path):
     for path in sorted(root.rglob("*")):
         rel = path.relative_to(root)

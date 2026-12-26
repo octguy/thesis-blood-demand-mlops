@@ -7,8 +7,10 @@ variable set, tests/test_operator_page.py also runs every dashboard query on bot
 from __future__ import annotations
 
 import os
+import shutil
 import sqlite3
 import sys
+import tarfile
 import threading
 import time
 import uuid
@@ -32,6 +34,7 @@ from bloodcast.ops.store import (
     export_zip,
     night_finished,
     night_started,
+    verify_backup,
 )
 from bloodcast.privacy import PrivacyError, check_store_url
 
@@ -282,3 +285,151 @@ def test_hospital_data_never_goes_to_a_database_server():
     with pytest.raises(PrivacyError):
         check_store_url("postgresql://db.test/x", private, "configs/hospital.yaml")
     check_store_url("", private, "configs/hospital.yaml")
+
+
+# ---------------------------------------------------------------- the AWS jobs (bloodcast.cloud), with a folder as S3
+
+class FolderS3:
+    """The four calls bloodcast.cloud makes. Object names stay plain text, as in S3."""
+
+    def __init__(self, root):
+        self.root = root
+
+    def _path(self, bucket, key):
+        return self.root / bucket / key
+
+    def download_file(self, bucket, key, target):
+        Path(target).write_bytes(self._path(bucket, key).read_bytes())
+
+    def upload_file(self, source, bucket, key):
+        self._path(bucket, key).parent.mkdir(parents=True, exist_ok=True)
+        self._path(bucket, key).write_bytes(Path(source).read_bytes())
+
+    def keys(self, bucket, prefix=""):
+        root = self.root / bucket
+        return [k for p in sorted(root.rglob("*")) if p.is_file() and (k := p.relative_to(root).as_posix()).startswith(prefix)]
+
+    def get_paginator(self, _):
+        folder = self
+
+        class Pages:
+            def paginate(self, Bucket, Prefix):  # noqa: N803 - the names boto3 uses
+                yield {}
+                yield {"Contents": [{"Key": k} for k in folder.keys(Bucket, Prefix)]}
+
+        return Pages()
+
+
+@pytest.fixture
+def aws(both, tmp_path, monkeypatch):
+    """An empty database and bucket, and the history of the SQLite nights as an archive."""
+    from bloodcast import cloud
+    from bloodcast.ops.store import create_backup
+
+    path, config = both["sqlite"]
+    home = path.parents[1]
+    mlflow_part, source = tmp_path / "mlflow", tmp_path / "source"
+    for folder in (mlflow_part, source):
+        folder.mkdir()
+    (mlflow_part / "mlflow.db").write_bytes((home / "mlflow.db").read_bytes())
+    (mlflow_part / "artifacts").symlink_to(home / "artifacts")
+    (source / "fake.csv").write_bytes((home / "fake.csv").read_bytes())
+    parts = {"ops": path.parent, "mlflow": tmp_path / "whole", "source": source}
+    shutil.copytree(mlflow_part, parts["mlflow"])
+    create_backup(parts, tmp_path / "backup")
+    archive = tmp_path / "history.tar"
+    with tarfile.open(archive, "w") as tar:
+        tar.add(tmp_path / "backup", arcname=".")
+
+    name = f"aws_{uuid.uuid4().hex[:12]}"
+    admin = database.connect(URL, 10)
+    admin.script(f'CREATE DATABASE "{name}"')
+    url = f"{URL.rpartition('/')[0]}/{name}"
+    s3 = FolderS3(tmp_path / "s3")
+    monkeypatch.setattr(cloud, "_s3", lambda: s3)
+    monkeypatch.setattr(cloud, "_wait_for_mlflow", lambda: None)
+    for key, value in {"OPS_CONFIG": str(config), "BLOODCAST_STORE_URL": url, "BLOODCAST_FILES": "s3://files",
+                       "MLFLOW_BACKEND_STORE_URI": url.replace("postgresql:", "postgresql+psycopg:")}.items():
+        monkeypatch.setenv(key, value)
+    yield cloud, s3, archive, f"{url}#{path.stem}", path
+    admin.script(f'DROP DATABASE "{name}" WITH (FORCE)')
+    admin.close()
+
+
+@needs_postgres
+def test_a_history_loads_and_comes_back_as_a_backup(aws, tmp_path, capsys):
+    cloud, s3, archive, place, original = aws
+    assert cloud.main(["night"]) == 1 and "load a history first" in capsys.readouterr().out
+    assert cloud.main(["load", str(archive)]) == 0
+    assert cloud.main(["load", str(archive)]) == 1  # never over an existing history
+    assert "already has a history" in capsys.readouterr().out
+
+    address = cloud.save()
+    work = tmp_path / "again"
+    with tarfile.open(s3.root / "files" / address.removeprefix("s3://files/")) as tar:
+        tar.extractall(work, filter="data")
+    verify_backup(work)
+    for table in KEYS_AND_LOGS:
+        assert rows(original, table) == rows(place, table) == rows(work / "ops" / original.name, table), table
+    before, after = (sqlite3.connect(p) for p in (tmp_path / "whole/mlflow.db", work / "mlflow/mlflow.db"))
+    names = [r[0] for r in before.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+    filled = 0
+    for name in names:
+        pair = [sorted(map(repr, c.execute(f'SELECT * FROM "{name}"'))) for c in (before, after)]
+        assert pair[0] == pair[1], name
+        filled += bool(pair[0])
+    assert filled > 10
+    files = lambda root: {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    assert files(tmp_path / "whole/artifacts") == files(work / "mlflow/artifacts") != {}
+
+
+@needs_postgres
+def test_the_server_can_add_runs_after_a_load(aws):
+    """The sequences continue after the copied rows; otherwise the first new experiment would fail."""
+    cloud, _, archive, _, _ = aws
+    assert cloud.main(["load", str(archive)]) == 0
+    client = mlflow.MlflowClient(os.environ["MLFLOW_BACKEND_STORE_URI"])
+    known = {e.experiment_id for e in client.search_experiments()}
+    assert client.create_experiment("new", artifact_location="/tmp/none") not in known
+
+
+@needs_postgres
+def test_one_tick_is_one_night(aws, monkeypatch, capsys):
+    cloud, s3, archive, place, _ = aws
+    assert cloud.main(["load", str(archive)]) == 0
+    calls = []
+    monkeypatch.setattr(cloud, "_flows", lambda *a: calls.append(a) or (1 if len(calls) == 1 else 0))
+    assert cloud.main(["night"]) == 1 and "NIGHT FAILED" in capsys.readouterr().out and not s3.keys("files", "backups/")
+    assert cloud.main(["night"]) == 0  # a failed night can be started again at once
+    assert "NIGHT OK" in capsys.readouterr().out and len(s3.keys("files", "backups/")) == 1
+    assert cloud.main(["night"]) == 0  # the same tick delivered twice
+    assert len(calls) == 2 and "does nothing" in capsys.readouterr().out
+    assert calls[0] == ("night", "--mode", "replay", "--cron", "0 20 * * *", "--store-schedule")
+    assert cloud.main(["run", "rollback", "--reason", "x y", "--by", "me"]) == 0
+    assert calls[-1] == ("rollback", "--reason", "x y", "--by", "me") and len(s3.keys("files", "backups/")) == 2
+
+
+@needs_postgres
+def test_the_reader_reads_the_store_and_nothing_else(aws, monkeypatch):
+    cloud, _, archive, place, _ = aws
+    monkeypatch.setenv("BLOODCAST_READER_PASSWORD", "it's %s a \"test\"")
+    assert cloud.main(["load", str(archive)]) == 0
+    reader = place.replace("postgres@", f"{cloud.READER}@")
+    store = Store(reader, readonly=True)
+    assert store.get_state()["champion"] and database.exists(reader)
+    with pytest.raises(sqlite3.OperationalError, match="permission denied"):
+        store.conn.execute("SELECT * FROM public.runs")
+    store.conn.close()
+    writer = database.connect(reader, 5)
+    writer.script("SET default_transaction_read_only = off")
+    with pytest.raises(sqlite3.OperationalError, match="permission denied"):
+        writer.execute("DELETE FROM alerts")
+    writer.close()
+
+
+@needs_postgres
+def test_source_data_that_does_not_belong_to_the_history_is_refused(aws, tmp_path, monkeypatch, capsys):
+    cloud, s3, archive, place, _ = aws
+    monkeypatch.setattr(cloud, "_state", lambda p: {"release": {"data_sha256": "0" * 64}})
+    assert cloud.main(["load", str(archive)]) == 1
+    assert "not the data this history was made from" in capsys.readouterr().out and not s3.root.exists()

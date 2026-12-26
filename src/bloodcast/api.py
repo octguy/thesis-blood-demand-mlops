@@ -916,6 +916,8 @@ class _OpsCollector:
             else ("", 0)
         )
         run_mode = str(st.get("run_mode") or ("replay" if st.get("ops_end") else ""))
+        if run_mode == "replay" and "cron" in (st.get("schedule") or {}):
+            run_mode = "replay-daily"  # one simulated night per real day: late after 26 hours, not 15 minutes
 
         info = GaugeMetricFamily(
             "bloodcast_info",
