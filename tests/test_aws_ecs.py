@@ -14,6 +14,7 @@ import pytest
 import yaml
 
 from bloodcast import cloud
+from bloodcast.ops import database
 
 ROOT = Path(__file__).resolve().parents[1]
 ECS = ROOT / "infra/ecs"
@@ -80,14 +81,14 @@ def test_only_mlflow_and_the_night_can_write_the_database(task):
         "mlflow": {"PGPASSWORD": "arn:writer"}, "api": {"PGPASSWORD": "arn:reader"},
         "grafana": {"GF_SECURITY_ADMIN_PASSWORD": "arn:grafana", "BLOODCAST_READER_PASSWORD": "arn:reader"},
         "nightly": {"PGPASSWORD": "arn:writer", "BLOODCAST_READER_PASSWORD": "arn:reader"}}
-    assert _env(task["service"]["api"])["BLOODCAST_STORE_URL"] == f"postgresql://{cloud.READER}@db.invalid:5432/bloodcast"
+    assert _env(task["service"]["api"])["BLOODCAST_STORE_URL"] == f"postgresql://{database.READER}@db.invalid:5432/bloodcast"
     for c in [*task["service"].values(), task["nightly"]]:
         assert not any(re.search(r"PASSWORD|SECRET|KEY", k) for k in _env(c)), c["name"]
         assert "://bloodcast:" not in json.dumps(c)  # an address with a password in it
         if any(k.endswith(("STORE_URL", "STORE_URI")) for k in _env(c)) or c["name"] == "mlflow":
             assert _env(c)["PGSSLMODE"] == "require"
     datasource = yaml.safe_load((ROOT / "docker/grafana/aws/datasources.yml").read_text(encoding="utf-8"))["datasources"][0]
-    assert datasource["user"] == cloud.READER and _env(task["service"]["grafana"])["BLOODCAST_DB_SSLMODE"] == "require"
+    assert datasource["user"] == database.READER and _env(task["service"]["grafana"])["BLOODCAST_DB_SSLMODE"] == "require"
     assert _env(task["service"]["grafana"])["GF_AUTH_ANONYMOUS_ENABLED"] == "false"
 
 
