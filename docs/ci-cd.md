@@ -64,8 +64,8 @@ The gate is named after the target branch, for example `merge checks passed for 
 
 | What happens | Effect on `merge checks passed for main` |
 |---|---|
-| The target changes to `main` | The result for the old target has another name. Merging stays blocked until the new run, which starts by itself, passes |
-| The title or description is edited | Everything runs again. Runs are never shortened, because GitHub accepts a skipped job as passed |
+| The target changes to `main` | The result for the old target has another name. No run starts by itself: use "Update branch", or close and reopen the pull request |
+| The title or description is edited, or the pull request is merged or closed | Nothing runs for the pull request. A merge starts the run of `main` |
 | A manual run on the commit of an open pull request | It cannot allow a merge, but it can block one: GitHub [evaluates only the newest run of each workflow](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks), so an earlier pass may no longer count. Close and reopen the pull request for a new run. To check only the images, run `docker-check` instead |
 | GitHub hands the run a merge with the old target | The run fails. Close and reopen the pull request; "Re-run jobs" would use the same merge |
 
@@ -133,8 +133,9 @@ Change the tag and digest in `docker/grafana/Dockerfile`, or `PLUGIN_VERSION` an
 
 Runs of a public repository use no paid minutes. What remains is time:
 
-- **Every push to a pull request, and every edit of its title or description,** repeats everything and cancels the run in progress. Finish the text before opening the pull request.
+- **Every push to a pull request** repeats everything and cancels its run in progress.
 - **Up-to-date branches:** after each merge to `main`, every other open pull request needs an update and a full run before it can merge.
+- **Several merges in a row:** only the newest commit on `main` is checked to the end and published. A newer merge cancels the run of the older one, whose changes it contains. `:main` stays on the last finished release until then. Re-running an old run also cancels a newer one that is still going.
 - **Main:** the application is built again by the publish job, on purpose: the merged commit is a different one, and a pull request may not publish. Each checked image is kept as an artifact for one day and is pushed only after both CPU types have passed. If one push fails, the other may leave a `:<commit>-<cpu>` tag behind, but `:<commit>` and `:main` do not move.
 - **Storage on GitHub:** only the build cache and the small `release.env`.
 

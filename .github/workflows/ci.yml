@@ -11,19 +11,20 @@ on:
   push:
     branches: [main]
   pull_request:
-    # `edited` covers a changed target branch, which needs a new answer. It also fires for the title and description; those
-    # repeat everything too, because a run that skipped its jobs could be taken for a passed one.
-    types: [opened, synchronize, reopened, edited]
+    # A new pull request and every new commit in it. Not a new title, description or target branch, and not a merge or close:
+    # after a change of the target, use "Update branch" or close and reopen the pull request.
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A new commit cancels the older run, except after a push to main, where a release must not be cut off halfway.
+# A new commit cancels the older run, also on main, where the newer commit contains the older one. A release that is cut off
+# halfway does no harm: the tag main moves in its last step, so it stays on the release before until the newer one is ready.
 # The event is part of the group so that a manual run on main cannot replace a release waiting for its turn.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+  cancel-in-progress: true
 
 jobs:
   privacy:

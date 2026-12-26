@@ -134,7 +134,9 @@ def test_a_manual_run_cannot_replace_or_cancel_a_waiting_release():
     flow, on = _load("ci.yml")
     assert on["push"] == {"branches": ["main"]}
     assert flow["concurrency"] == {"group": "ci-${{ github.event_name }}-${{ github.ref }}",
-                                   "cancel-in-progress": "${{ github.event_name != 'push' }}"}
+                                   "cancel-in-progress": True}
+    # A newer commit may cut off the release of an older one, because the tag `main` moves last.
+    assert "Move the tag main" in _load("docker.yml")[0]["jobs"]["release"]["steps"][-1]["name"]
 
 
 @pytest.fixture
@@ -274,9 +276,9 @@ def test_a_result_for_the_old_target_does_not_count_after_a_change_of_target():
     commit = _Commit()
     commit.run("pull_request", "stacked", "false", **NO_IMAGES)
     assert commit.checks == {"merge checks passed for stacked": "success"} and not commit.may_merge
-    commit.run("pull_request", "main", "true", action="edited", **{"app-image": "failure"})
+    commit.run("pull_request", "main", "true", action="synchronize", **{"app-image": "failure"})
     assert not commit.may_merge
-    commit.run("pull_request", "main", "true", action="edited")
+    commit.run("pull_request", "main", "true", action="synchronize")
     assert commit.may_merge
 
 
@@ -297,21 +299,21 @@ def test_a_manual_or_push_run_never_reports_the_required_name():
     assert "A manual run on the commit of an open pull request" in (ROOT / "docs/ci-cd.md").read_text(encoding="utf-8")
 
 
-def test_a_title_edit_repeats_every_check_and_cannot_turn_a_failure_into_a_pass():
+def test_a_title_edit_starts_nothing_and_skipped_jobs_cannot_turn_a_failure_into_a_pass():
     commit = _Commit()
     commit.run("pull_request", "main", test="failure")
-    commit.run("pull_request", "main", action="edited", test="failure")
+    commit.run("pull_request", "main", action="edited")
+    assert not commit.may_merge  # the failure stays
+    commit.run("pull_request", "main", action="synchronize", **{j: "skipped" for j in ("privacy", "secrets", "lint", "test", "changes", *NO_IMAGES)})
     assert not commit.may_merge
-    commit.run("pull_request", "main", action="edited", **{j: "skipped" for j in ("privacy", "secrets", "lint", "test", "changes", *NO_IMAGES)})
-    assert not commit.may_merge
-    # No job may look at why the run started: skipping work for a title edit is what would make a false pass possible.
+    # No job may look at why the run started: skipping work for some reason is what would make a false pass possible.
     text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
     assert "github.event.action" not in text and "github.event.changes" not in text
 
 
-def test_every_kind_of_pull_request_change_starts_a_run():
+def test_only_a_new_pull_request_and_a_new_commit_start_a_run():
     assert set(_load("ci.yml")[1]["pull_request"]) == {"types"}  # a branch or path filter would leave the check pending
-    assert set(_load("ci.yml")[1]["pull_request"]["types"]) == {"opened", "synchronize", "reopened", "edited"}
+    assert set(_load("ci.yml")[1]["pull_request"]["types"]) == {"opened", "synchronize", "reopened"}  # not a new title, a merge or a close
 
 
 def test_no_other_job_can_report_the_required_name():
