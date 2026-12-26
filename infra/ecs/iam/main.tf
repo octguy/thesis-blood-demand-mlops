@@ -82,9 +82,9 @@ locals {
     nightly = {
       Version = "2012-10-17"
       Statement = [
-        { Sid = "Read", Effect = "Allow", Action = "s3:GetObject", Resource = [for p in ["mlflow", "source", "history", "backups"] : "${local.bucket}/${p}/*"] },
-        { Sid = "Write", Effect = "Allow", Action = ["s3:PutObject", "s3:AbortMultipartUpload"], Resource = [for p in ["mlflow", "source", "backups"] : "${local.bucket}/${p}/*"] },
-        { Sid = "List", Effect = "Allow", Action = "s3:ListBucket", Resource = local.bucket, Condition = { StringLike = { "s3:prefix" = ["mlflow/*", "source/*"] } } },
+        { Sid = "Read", Effect = "Allow", Action = "s3:GetObject", Resource = [for p in ["mlflow", "source", "versions", "history", "backups"] : "${local.bucket}/${p}/*"] },
+        { Sid = "Write", Effect = "Allow", Action = ["s3:PutObject", "s3:AbortMultipartUpload"], Resource = [for p in ["mlflow", "source", "versions", "backups"] : "${local.bucket}/${p}/*"] },
+        { Sid = "List", Effect = "Allow", Action = "s3:ListBucket", Resource = local.bucket, Condition = { StringLike = { "s3:prefix" = ["mlflow/*", "source/*", "versions/*"] } } },
       ]
     }
     scheduler = {
