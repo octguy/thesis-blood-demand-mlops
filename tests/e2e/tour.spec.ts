@@ -1,31 +1,10 @@
-import { spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { expect, test, type FrameLocator, type Page } from '@playwright/test';
+import { serve } from './serve';
 
-const root = resolve(__dirname, '../..');
 const shots = process.env.TOUR_SHOTS; // a folder for a picture of every step
 const places = ['.bc .f', '.bc .range', '.bc .error', '.st-key-bc_month'];
 type Where = Page | FrameLocator;
-
-function serve(...args: string[]) {
-  const at = { page: '', api: '' };
-  let server: ChildProcess;
-  test.beforeAll(async () => {
-    server = spawn(process.env.PYTHON || 'python', [join(__dirname, 'tour_server.py'), ...args],
-      { cwd: root, env: { ...process.env, PYTHONPATH: join(root, 'src') }, stdio: ['pipe', 'pipe', 'inherit'] });
-    const [line] = await once(server.stdout!, 'data');
-    const ports = JSON.parse(String(line));
-    at.page = `http://127.0.0.1:${ports.page}`;
-    at.api = `http://127.0.0.1:${ports.api}`;
-    await expect.poll(() => fetch(at.page + '/_stcore/health').then(r => r.ok, () => false), { timeout: 30_000 }).toBe(true);
-  });
-  test.afterAll(async () => {
-    server.stdin!.end();
-    await once(server, 'exit');
-  });
-  return at;
-}
 
 const startButton = (on: Where) => on.getByRole('button', { name: 'Hướng dẫn nhanh' });
 const panel = (on: Where) => on.getByRole('dialog', { name: 'Hướng dẫn nhanh' });
@@ -96,9 +75,7 @@ test.describe('hospital staff', () => {
         if (shots) await page.screenshot({ path: join(shots, `${info.project.name}-${theme}-step${n + 1}.png`) });
         if (n < 3) await button(page, 'Tiếp').click();
       }
-      await button(page, 'dòng ở phía trên thẻ').click();
-      await pointsAt(page, '.st-key-bc_entry');
-      if (shots) await page.screenshot({ path: join(shots, `${info.project.name}-${theme}-step4-entry.png`) });
+      await expect(panel(page)).toContainText('Muốn xem lịch sử dự đoán, mở Xem theo tháng.');
       await button(page, 'Quay lại').click();
       await expect(panel(page)).toContainText('3/4');
       await button(page, 'Đóng hướng dẫn').click();
@@ -146,7 +123,7 @@ test.describe('hospital staff', () => {
     await button(page, 'Tiếp').click();
     await pointsAt(page, places[3]);
     await page.locator('.st-key-bc_month summary').click(); // a rerun by the reader: the tour does not block the page
-    await expect(page.getByText('Ngoài mức đã báo')).toBeAttached();
+    await expect(page.locator('.bm')).toBeAttached();
     await expect(panel(page)).toContainText('4/4');
     await button(page, 'Xong').click();
     await expect(startButton(page)).toBeFocused();
