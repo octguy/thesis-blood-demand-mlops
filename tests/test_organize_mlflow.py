@@ -6,6 +6,7 @@ import csv
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import sys
@@ -274,6 +275,49 @@ def test_apply_twice_is_stable_and_undo_gives_back_the_same_store(lab, studies, 
     lab.run(*studies)
     assert "already in order" in capsys.readouterr().out
     assert len(lab.runs("6. Chính sách và lỗi 2018")) == 1 + 4 + 1 + len(FAULTS)
+
+
+def test_a_store_with_the_old_names_gets_the_plain_ones_and_nothing_else_changes(lab, studies, capsys):
+    lab.apply(*studies)
+    wanted, back = lab.dump(), {new: old for old, new in tool.OLD_KEYS.items()}
+    pages = [p for p in CONFIG["pages"].values() if "old_name" in p]
+    assert [p["name"] for p in pages] == ["predictors", "models", "cadence", "thresholds", "basis"]
+    for p in pages:  # as an older version of the tool left it
+        lab.client.rename_experiment(lab.experiment(p["name"]).experiment_id, p["old_name"])
+    with closing(sqlite3.connect(lab.db)) as db:
+        for table_ in ("experiment_tags", "tags", "registered_model_tags", "model_version_tags"):
+            for new, old in back.items():
+                db.execute(f"UPDATE {table_} SET key = ? WHERE key = ?", (old, new))
+        db.commit()
+    older = lab.dump()
+    assert "thesis.page" in str(older) and "workbench." not in str(older["experiment tags"] + older["run tags"])
+    capsys.readouterr()
+    lab.run(*studies)
+    planned = capsys.readouterr().out
+    assert "rename the experiment 'thesis-v2-2-models' to 'models'" in planned and "Names: 6" in planned
+    assert lab.dump() == older
+    journal = lab.apply(*studies)
+    plain = lambda dump: {k: sorted(re.sub(r"thesis\.(?=page|org|imp|acc|gen|pur|rep|evi)", "workbench.", r) for r in v) for k, v in dump.items()}  # noqa: E731
+    assert plain(lab.dump()) == plain(wanted)
+    for e in lab.client.search_experiments(ViewType.ALL):  # the archive cannot be changed, and is read as it is
+        assert any(k.startswith("thesis.") for k in e.tags) == (e.lifecycle_stage == "deleted" and tool.PURPOSE.split(".")[1] in str(e.tags))
+    lab.run(*studies)
+    assert "already in order" in capsys.readouterr().out
+    lab.run("--undo", journal, "--apply")
+    assert lab.dump() == older
+
+
+def test_two_experiments_for_one_page_stop_the_tool(lab):
+    lab.client.create_experiment("thesis-v2-2-models")
+    with pytest.raises(SystemExit, match="both 'thesis-v2-2-models' and 'models'"):
+        lab.run()
+
+
+def test_a_journal_with_the_old_tags_is_left_to_the_version_that_wrote_it(lab):
+    journal = lab.apply()
+    journal.write_text(json.dumps({k: v for k, v in json.loads(journal.read_text()).items() if k != "tag_keys"}))
+    with pytest.raises(SystemExit, match="older version of this tool"):
+        lab.run("--undo", journal)
 
 
 def test_undo_keeps_what_somebody_wrote_since_and_can_bring_back_one_experiment(lab, capsys):
@@ -547,6 +591,9 @@ def test_the_2019_page_with_an_invented_study(lab, monkeypatch):
 
 def test_apply_waits_for_the_locked_year(lab, studies, monkeypatch, capsys):
     monkeypatch.setattr(tool, "final_year", FINAL_YEAR)
+    lab.run(*studies)
+    assert "would be refused" not in capsys.readouterr().out  # a copy in a file may be put in order at any time
+    monkeypatch.setattr(tool, "WORKBENCH", lab.uri)
     before = lab.dump()
     lab.run(*studies)
     assert "--apply would be refused: the finished policy study of 2019" in capsys.readouterr().out

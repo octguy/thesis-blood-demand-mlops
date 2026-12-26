@@ -303,6 +303,12 @@ def check_cadence_stage(doc: dict, identity: dict, cfg: dict, model_doc: dict) -
 
 
 # --- MLflow ---------------------------------------------------------------------------------------------------------
+def connect(uri: str):
+    import mlflow
+
+    return mlflow.MlflowClient(uri, uri)
+
+
 class Book:
     """Writes trials and decisions to one MLflow experiment."""
 
@@ -797,10 +803,20 @@ STAGES = {
 }
 
 
-def experiment_name(cfg: dict, stage: str) -> str:
-    prefix = cfg.get("experiment_prefix", "thesis")
-    suffix, _ = STAGES[stage]
-    return f"{prefix}-{suffix}"
+# How the names of the experiments ended until 27/12/2026, after `experiment_prefix` of the settings.
+OLD_ENDINGS = {"predictors": "1-predictors", "models": "2-models", "cadence": "3-cadence", "thresholds": "4-thresholds"}
+
+
+def experiment_name(client, cfg: dict, stage: str) -> str:
+    """The plain name of the experiment of a stage. A store that still has it under the old name goes on with that one:
+    its finished trials are found by their data, code and settings, not by the name."""
+    old = f"{cfg.get('experiment_prefix', 'thesis')}-{OLD_ENDINGS.get(stage, stage)}"
+    here = [n for n in (stage, old) if (e := client.get_experiment_by_name(n)) and e.lifecycle_stage == "active"]
+    if len(here) == 2:
+        raise SystemExit(f"MLflow has both {stage} and {old}, so it is not known which one holds the finished trials. Rename or delete the wrong one")
+    if here == [old]:
+        print(f"This MLflow still has the old name {old}, which is used now. tools/organize_mlflow.py renames it to {stage}", flush=True)
+    return here[0] if here else stage
 
 
 def main():
@@ -813,7 +829,7 @@ def main():
     identity = {"commit": commit, **data_version(), "code_sha256": code_version(), "settings_sha256": file_hash(CONFIG), "holidays_sha256": file_hash(HOLIDAYS),
                 "features": {**cfg["features"], "holidays": file_hash(HOLIDAYS)}}
     frame, (_, stage) = load_frame(cfg), STAGES[args.stage]
-    book = Book(args.tracking_uri, experiment_name(cfg, args.stage), identity, cfg, frame)
+    book = Book(args.tracking_uri, experiment_name(connect(args.tracking_uri), cfg, args.stage), identity, cfg, frame)
     began = time.perf_counter()
     with ProcessPoolExecutor(args.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
         print(json.dumps(stage(pool, book, cfg, frame), indent=1, ensure_ascii=False))

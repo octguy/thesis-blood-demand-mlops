@@ -1010,7 +1010,7 @@ def main():
     monitoring, holidays = yaml.safe_load(OTHER_ALERTS.read_text(encoding="utf-8"))["monitoring"], study.file_hash(study.HOLIDAYS)
     identity = {"commit": commit, **study.data_version(), "code_sha256": study.code_version(), "settings_sha256": study.file_hash(study.CONFIG), "holidays_sha256": holidays, "features": {**cfg["features"], "holidays": holidays},
                 "threshold_settings_sha256": study.file_hash(thresholds.CONFIG), "basis_settings_sha256": study.file_hash(basis.CONFIG), "extra_settings_sha256": study.file_hash(CONFIG), "policy_sha256": code_version()}
-    book, began = ExtraBook(args.tracking_uri, f"{cfg['experiment_prefix']}-{basis.EXPERIMENT}", identity, cfg, None), time.perf_counter()
+    book, began = ExtraBook(args.tracking_uri, study.experiment_name(study.connect(args.tracking_uri), cfg, basis.EXPERIMENT), identity, cfg, None), time.perf_counter()
     with ProcessPoolExecutor(args.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
         run_stage(make_context(pool, book, cfg, basis_rules, rules, extra, plan, monitoring), args.stage)
     print(f"done in {time.perf_counter() - began:.0f} s")

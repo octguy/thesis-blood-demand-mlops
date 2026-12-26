@@ -10,11 +10,11 @@ MLflow ở đây là bàn làm việc của kỹ sư: nơi giữ bằng chứng 
 
 | Muốn biết | Mở |
 |---|---|
-| Mỗi mô hình dùng biến nào | `thesis-v2-1-predictors` |
-| Vì sao bắt đầu bằng mô hình đó | `thesis-v2-2-models` |
-| Bao lâu huấn luyện lại một lần | `thesis-v2-3-cadence` |
-| Khi nào cảnh báo, khi nào thay mô hình | `thesis-v2-4-thresholds` |
-| Căn cứ của các con số còn lại | `thesis-v2-basis` |
+| Mỗi mô hình dùng biến nào | `predictors` |
+| Vì sao bắt đầu bằng mô hình đó | `models` |
+| Bao lâu huấn luyện lại một lần | `cadence` |
+| Khi nào cảnh báo, khi nào thay mô hình | `thresholds` |
+| Căn cứ của các con số còn lại | `basis` |
 | Cả hệ thống có hơn không, khi dữ liệu có lỗi thì sao | `6. Chính sách và lỗi 2018` |
 | Kết quả thử cuối | `7. Thử cuối 2019` (chỉ có sau khi nhập kết quả 2019) |
 
@@ -72,9 +72,11 @@ Hai việc cần mang thí nghiệm cũ trở lại trước:
 
 ## Sắp xếp và hoàn tác
 
+Từ ngày 27/12/2026 các thí nghiệm có tên ngắn (`predictors`, `models`, `cadence`, `thresholds`, `basis`) và thẻ của công cụ bắt đầu bằng `workbench.`. Kho cũ còn tên `thesis-v2-…` vẫn chạy được: các công cụ nghiên cứu dùng tiếp tên cũ và báo rõ, còn `organize_mlflow.py` đổi tên. Các lượt thử đã xong vẫn được nhận ra, vì chúng được tìm theo dữ liệu, mã và thiết lập, không theo tên.
+
 Công cụ chỉ in kế hoạch cho đến khi có `--apply`. Nó chỉ nhận địa chỉ bàn làm việc `http://127.0.0.1:15001`, hoặc `sqlite:///TỆP` khi thử trên một bản sao. Mọi địa chỉ khác đều bị từ chối.
 
-**`--apply` chỉ chạy sau lần thử năm 2019.** Phải có thẻ Git `prod2019-protocol-v2` và thư mục đã đóng dấu của phần so chính sách năm 2019, làm từ đúng commit có thẻ đó. Đưa thư mục này vào bằng `--policy-study`.
+**Trên bàn làm việc, `--apply` chỉ chạy sau lần thử năm 2019** (bản sao `sqlite:///TỆP` thì lúc nào cũng được). Phải có thẻ Git `prod2019-protocol-v2` và thư mục đã đóng dấu của phần so chính sách năm 2019, làm từ đúng commit có thẻ đó. Đưa thư mục này vào bằng `--policy-study`.
 
 Ngay trước khi làm, sao lưu cơ sở dữ liệu:
 

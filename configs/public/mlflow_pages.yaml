@@ -76,7 +76,8 @@ pages:
 
       Hướng dẫn: `docs/mlflow-huong-dan.md`.
   predictors:
-    name: thesis-v2-1-predictors
+    name: predictors
+    old_name: thesis-v2-1-predictors
     title: 1. Biến đầu vào
     question: Mỗi mô hình nên dùng những biến nào?
     answer: "{start_model_name} dùng {start_groups}"
@@ -102,7 +103,8 @@ pages:
 
       **Chạy lại.** `.venv/bin/python tools/run_thesis_study.py --stage predictors --tracking-uri URI`
   models:
-    name: thesis-v2-2-models
+    name: models
+    old_name: thesis-v2-2-models
     title: 2. Mô hình khởi đầu
     question: Bắt đầu bằng mô hình nào?
     answer: "{start_model_name}, sai số {start_pinball}; {tied_count} mô hình khác chưa phân biệt được với nó"
@@ -126,7 +128,8 @@ pages:
 
       **Chạy lại.** `.venv/bin/python tools/run_thesis_study.py --stage models --tracking-uri URI`
   cadence:
-    name: thesis-v2-3-cadence
+    name: cadence
+    old_name: thesis-v2-3-cadence
     title: 3. Nhịp huấn luyện lại
     question: Bao lâu huấn luyện lại một lần?
     answer: "{cadence} ngày; chưa phân biệt được với không huấn luyện lại"
@@ -150,7 +153,8 @@ pages:
 
       **Chạy lại.** `.venv/bin/python tools/run_thesis_study.py --stage cadence --tracking-uri URI`
   thresholds:
-    name: thesis-v2-4-thresholds
+    name: thresholds
+    old_name: thesis-v2-4-thresholds
     title: 4. Ngưỡng thay mô hình
     question: Khi nào cảnh báo, và khi nào mới thay mô hình?
     answer: "Cảnh báo khi {alert} trong {monitor} ngày vượt cận trên, chạy song song {shadow} ngày; không giúp gì cho mô hình khởi đầu trong năm 2018"
@@ -181,7 +185,8 @@ pages:
 
       **Chạy lại.** `.venv/bin/python tools/run_threshold_study.py --tracking-uri URI`
   basis:
-    name: thesis-v2-basis
+    name: basis
+    old_name: thesis-v2-basis
     title: 5. Căn cứ của các giá trị còn lại
     question: Vì sao dùng từng con số còn lại trong cấu hình?
     answer: "{basis_total} phép so. {kept_count} giá trị được giữ vì không mức nào khác tốt hơn rõ ràng, {changed_count} giá trị đã đổi; phần còn lại xem trong trang"
@@ -246,7 +251,7 @@ generations:
     replaced_by: các trang 0 đến 7
   thesis_v1:
     label: Thế hệ 2, bản đầu (v1) của nghiên cứu khóa luận
-    replaced_by: các thí nghiệm thesis-v2
+    replaced_by: các trang 1 đến 5
 archive:
   first:
     Default: Thí nghiệm trống mà MLflow tự tạo

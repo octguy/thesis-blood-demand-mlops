@@ -21,7 +21,7 @@ Bản v1 phát hiện bốn điểm yếu của nền tảng mô hình cần s�
 - **Cách chấm:** đi tiến từng ngày; mỗi dự báo chỉ dùng dữ liệu trước ngày đó. Mọi mô hình trong một bước được chấm trên cùng các ngày.
 - **Chỉ số:** pinball trung bình của ba phân vị 0,1; 0,5; 0,9 quyết định, tính trước khi chỉnh khoảng mỗi đêm. MAE và bias (dự báo trừ thực tế) dùng để giải thích.
 - **Có lợi (cho suy luận thống kê):** khoảng tin cậy 95% của mức giảm pinball nằm hoàn toàn trên 0. Block bootstrap theo cặp, khối 14 ngày, 10.000 lần lấy mẫu. Khối 7 và 28 ngày báo kèm để kiểm tra độ nhạy, không đổi quyết định.
-- **Ghi lại:** mọi lần thử được lưu trong MLflow (`thesis-v2-1-predictors`, `thesis-v2-2-models`) cùng dự báo từng ngày, phiên bản dữ liệu DVC và commit, kể cả lần không được chọn.
+- **Ghi lại:** mọi lần thử được lưu trong MLflow (`predictors`, `models`) cùng dự báo từng ngày, phiên bản dữ liệu DVC và commit, kể cả lần không được chọn.
 
 ## Bước 1. Chọn nhóm biến cho từng mô hình (chọn trên 2017)
 

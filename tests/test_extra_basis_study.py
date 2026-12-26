@@ -429,12 +429,12 @@ def finished(tmp_path_factory):
     patch.setattr(study, "git", lambda *_: "")  # nothing changed since the commit "c"
     real = basis.sources.load
     with ThreadPoolExecutor(1) as pool:
-        study.stage_cadence(pool, study.Book(uri, "thesis-v2-3-cadence", identity, cfg, frame), cfg, frame)
+        study.stage_cadence(pool, study.Book(uri, "cadence", identity, cfg, frame), cfg, frame)
         own = {**BASIS, "grid_edges": {}}
-        make = lambda: extra.make_context(pool, extra.ExtraBook(uri, "thesis-v2-basis", identity, cfg, None), cfg, own, rules, small, PLAN, MONITORING)  # noqa: E731
+        make = lambda: extra.make_context(pool, extra.ExtraBook(uri, "basis", identity, cfg, None), cfg, own, rules, small, PLAN, MONITORING)  # noqa: E731
         extra.run_stage(make(), "edges")  # before the thresholds exist
         early = yaml.safe_load((extra.OUT / "extra_verdicts.yaml").read_text())["values"]["ends_of_lists"]
-        thresholds.run_study(pool, thresholds.ThresholdBook(uri, "thesis-v2-4-thresholds", identity, cfg, frame), cfg, rules, frame)
+        thresholds.run_study(pool, thresholds.ThresholdBook(uri, "thresholds", identity, cfg, frame), cfg, rules, frame)
         ctx = make()  # MLflow writes to the experiment that was opened last
         has = lambda: (p := extra.OUT / "extra_verdicts.yaml").is_file() and "lightgbm_reg_lambda" in p.read_text()  # noqa: E731
         patch.setattr(basis.sources, "load", lambda c: asked.append((c["nrows"], has())) or real(c))

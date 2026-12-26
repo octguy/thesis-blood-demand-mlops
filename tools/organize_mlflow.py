@@ -7,7 +7,8 @@
     .venv/bin/python tools/organize_mlflow.py --tracking-uri URI --undo JOURNAL [--only EXPERIMENT] [--apply]  # takes it back
 
 What it does, and nothing else:
-1. Pages. The five current experiments keep their names and get a description and two saved views. New experiments: a start
+0. Names. The experiments of the study tools and the tags of this tool get plain names where they still have the old ones.
+1. Pages. The five current experiments get a description and two saved views. New experiments: a start
    page, and one page per year for the results of the policy and fault studies. Names, texts and the list of old experiments
    are in configs/public/mlflow_pages.yaml. Every result in a text is read from the decision runs, held against
    reports/thesis_study/, or read from a study folder. A decision run that is missing, there twice or different stops the tool.
@@ -28,8 +29,8 @@ What it does, and nothing else:
 
 Existing metrics, parameters, times and files are never changed. They are compared before and after. `gc` is never called.
 The store is the workbench (http://127.0.0.1:15001) or, for a trial, sqlite:///FILE; anything else is refused, and Production too.
-A study is taken only if its data is the public file and the checks of its own runner accept it. --apply waits for the locked
-year: it needs the policy study of 2019 from the tag prod2019-protocol-v2. It also needs FILE, the output of
+A study is taken only if its data is the public file and the checks of its own runner accept it. --apply to the workbench waits for
+the locked year (a copy in a file does not): it needs the policy study of 2019 from the tag prod2019-protocol-v2. It also needs FILE, the output of
 `sha256sum BACKUP.db > FILE`: a backup of the last hour that holds exactly what the store holds. Before its first change it
 writes a journal with every old value (FILE + ".undo.json" unless --journal says otherwise).
 """
@@ -82,9 +83,9 @@ PAGES = ROOT / "configs/public/mlflow_pages.yaml"
 STUDIES = ROOT / "configs/public/policy_study.yaml"
 RESULTS = ROOT / "reports/thesis_study"
 NOTE, KIND = "mlflow.note.content", "mlflow.experimentKind"
-PAGE, BY, KEY = "thesis.page", "thesis.organized_by", "thesis.import_key"
-ACCEPTED = "thesis.accepted"  # on the decisions that hold now: finished, not failed, and not made again since
-GENERATION, PURPOSE, REPLACED = "thesis.generation", "thesis.purpose", "thesis.replaced_by"
+PAGE, BY, KEY = "workbench.page", "workbench.organized_by", "workbench.import_key"
+ACCEPTED = "workbench.accepted"  # on the decisions that hold now: finished, not failed, and not made again since
+GENERATION, PURPOSE, REPLACED = "workbench.generation", "workbench.purpose", "workbench.replaced_by"
 END = "<!-- thesis:organized -->"  # what stands below it in a description was there before this tool
 NEW = "0" * 6  # stands for a number that MLflow has still to give; long enough that no text grows past its limit later
 NEW_RUN = "0" * 32
@@ -96,7 +97,8 @@ VERDICTS = (faults.LESS, faults.MORE, faults.SAME, faults.MIXED, faults.NOT_ENOU
 SHOWN_SETTINGS = ("start", "end", "starting_model")  # the text settings that become parameters; numbers all do
 DECISIONS, TRIALS = "Câu hỏi và trả lời", "Mọi lượt thử, sai số thấp trước"
 BY_NAME = "tags.`mlflow.runName`"
-OLD_NAME, MARK, ALGORITHM, OVER_TIME = "original_name", "thesis.evidence", "algorithm", "over_time"
+OLD_NAME, MARK, ALGORITHM, OVER_TIME = "original_name", "workbench.evidence", "algorithm", "over_time"
+OLD_KEYS = {f"thesis.{k.split('.')[1]}": k for k in (PAGE, BY, KEY, MARK, ACCEPTED, GENERATION, PURPOSE, REPLACED)}  # until 27/12/2026
 NUMBER = r"(-?\d+(?:\.\d+)?)"
 
 
@@ -146,6 +148,13 @@ def check_database(path: Path) -> None:
         stop(f"{path} is not a database of MLflow {mlflow.__version__}")
 
 
+def neutral(tags: dict) -> dict:
+    """Tags with the keys of today. Those of an older version of this tool are read as if they had been moved already."""
+    for old in OLD_KEYS.keys() & tags.keys():
+        tags[OLD_KEYS[old]] = tags.pop(old)
+    return tags
+
+
 def check_address(uri: str) -> str:
     """Only the workbench, or a database file. There is no way around this."""
     uri = uri.rstrip("/")
@@ -158,22 +167,41 @@ def check_address(uri: str) -> str:
 
 
 class Store:
+    """What the server holds. An experiment or tag that still has its old name is shown under the new one, so that a plan reads
+    the same before and after `Plan.rename`, which alone looks at the old names (`old_names`, `old_tags`)."""
+
     def __init__(self, uri: str):
         self.uri, self.client = uri, mlflow.MlflowClient(tracking_uri=uri, registry_uri=uri)
         self.refresh()
 
     def refresh(self) -> None:
-        self.experiments, token = {}, None
+        self.experiments, self.old_names, self.old_tags, token = {}, {}, [], None
         while True:
             page = self.client.search_experiments(view_type=ViewType.ALL, max_results=1000, page_token=token)
             self.experiments |= {e.name: e for e in page}
             if not (token := page.token):
                 break
+        for p in read(PAGES)["pages"].values():
+            if (old := p.get("old_name")) in self.experiments and self.experiments[old].lifecycle_stage == "active":
+                if p["name"] in self.experiments:
+                    stop(f"the store has both {old!r} and {p['name']!r}, so it is not known which one to keep")
+                e = self.experiments.pop(old)
+                self.old_names[e.experiment_id], e._name = old, p["name"]
+                self.experiments[e.name] = e
+        for e in self.experiments.values():
+            self.read_tags("experiment", e.experiment_id, e.tags, e.lifecycle_stage == "active")
+
+    def read_tags(self, what: str, id_: str, tags: dict, active: bool) -> None:
+        if active:  # MLflow changes no tag of an archived experiment; there the old key stays, and is read as the new one
+            self.old_tags += [{"what": what, "id": id_, "old": k, "new": OLD_KEYS[k], "value": tags[k]} for k in sorted(OLD_KEYS.keys() & tags.keys())]
+        neutral(tags)
 
     def runs(self, ids: list[str], view=ViewType.ALL, where: str = "") -> list:
         found, token = [], None
         while ids:
             page = self.client.search_runs(ids, where, view, 1000, page_token=token)
+            for r in page:
+                neutral(r.data.tags)
             found += page
             if not (token := page.token):
                 break
@@ -213,8 +241,8 @@ def contents(store: Store, runs: list) -> dict[str, dict]:
         "states of runs": {r.info.run_id: r.info.lifecycle_stage for r in runs},
         "metrics, parameters, names or times of runs": evidence(runs),
         "run tags and descriptions": {r.info.run_id: dict(r.data.tags) for r in runs},
-        "registered models": {m.name: (m.description, dict(m.tags), {k: str(v) for k, v in m.aliases.items()}) for m in every(store.client.search_registered_models)},
-        "model versions": {(v.name, str(v.version)): (v.run_id, v.source, v.description, dict(v.tags)) for v in every(store.client.search_model_versions)},
+        "registered models": {m.name: (m.description, dict(m.tags), {k: str(v) for k, v in m.aliases.items()}) for m in every(store.client.search_registered_models) if neutral(m.tags) is not None},
+        "model versions": {(v.name, str(v.version)): (v.run_id, v.source, v.description, dict(v.tags)) for v in every(store.client.search_model_versions) if neutral(v.tags) is not None},
     }
 
 
@@ -739,7 +767,7 @@ class Plan:
         known = {p["name"] for p in self.pages.values()} | set(self.archive)
         self.unknown = [e.name for e in store.experiments.values() if e.lifecycle_stage == "active" and e.name not in known]
         for p in self.pages.values():
-            if p["name"].startswith("thesis-"):
+            if "old_name" in p:  # made by a study tool
                 continue
             if (e := store.experiments.get(p["name"])) and PAGE not in e.tags:
                 stop(f"an experiment named {p['name']!r} exists and was not made by this tool")
@@ -755,12 +783,32 @@ class Plan:
     def run_link(self, experiment: str, run: str) -> str:
         return f"{self.url}/#/experiments/{experiment}/runs/{run}?workflowType=machine_learning"
 
+    # phase 0
+    def rename(self) -> list[Step]:
+        """The old names of the experiments and of the tags of this tool become those of today."""
+        steps, client, store = [], self.store.client, self.store
+        for i, old in store.old_names.items():
+            new = next(e.name for e in store.experiments.values() if e.experiment_id == i)
+            steps.append(Step(f"rename the experiment {old!r} to {new!r}", {"kind": "rename experiment", "id": i, "name": new, "old": old, "new": new}, lambda plan, i=i, new=new: client.rename_experiment(i, new)))
+        changes = [*store.old_tags]
+        ids = [e.experiment_id for e in store.experiments.values() if e.lifecycle_stage == "active"]
+        for what, found in (("run", raw_runs(client, ids)), ("model", every(client.search_registered_models)), ("version", every(client.search_model_versions))):
+            for x in found:
+                i, tags = (x.info.run_id, x.data.tags) if what == "run" else (x.name if what == "model" else [x.name, str(x.version)], x.tags)
+                changes += [{"what": what, "id": i, "old": k, "new": OLD_KEYS[k], "value": tags[k]} for k in sorted(OLD_KEYS.keys() & tags.keys())]
+        if changes:
+            def move(plan):
+                for c in changes:
+                    move_tag(client, c, c["old"], c["new"])
+            steps.append(Step(f"give {len(changes)} tags of this tool their plain keys (thesis.* becomes workbench.*)", {"kind": "tag keys", "name": "tags", "changes": changes}, move))
+        return steps
+
     # phase 1
     def make_pages(self) -> list[Step]:
         steps = []
         for page, p in self.pages.items():
             e = self.store.experiments.get(p["name"])
-            if (e and e.lifecycle_stage == "active") or p["name"].startswith("thesis-") or (page.startswith("results_") and not any(w.page == page for w in self.imports) and e is None):
+            if (e and e.lifecycle_stage == "active") or "old_name" in p or (page.startswith("results_") and not any(w.page == page for w in self.imports) and e is None):
                 continue
             if e:  # taken back by an earlier undo
                 if page.startswith("results_") and not any(w.page == page for w in self.imports):
@@ -855,7 +903,7 @@ class Plan:
             if name not in there:
                 note = self.config["versions"]["registered"].format(policy=policy, year=mine[0].tags["study_year"], count=len(mine)).strip()
                 steps.append(Step(f"register the model {name!r}", {"kind": "register", "name": name, "note": note}, lambda plan, n=name, note=note: plan.store.client.create_registered_model(n, tags={BY: plan.journal.id}, description=note)))
-            elif BY not in there[name].tags:
+            elif BY not in neutral(there[name].tags):
                 stop(f"a registered model named {name!r} exists and was not made by this tool")
             known = {str(v.version) for v in client.search_model_versions(f"name = '{name}'")} if name in there else set()
             for w in mine:
@@ -1121,7 +1169,7 @@ class Plan:
         for m in self.store.client.search_registered_models(max_results=1000):
             if m.name not in self.config["archived_models"]:
                 continue
-            if (old := m.tags.get(GENERATION)) != (new := self.config["generations"]["first"]["label"]):
+            if (old := neutral(m.tags).get(GENERATION)) != (new := self.config["generations"]["first"]["label"]):
                 steps.append(Step(f"tag the registered model {m.name!r} as historical", {"kind": "model tag", "name": m.name, "key": GENERATION, "old": old, "new": new}, lambda plan, n=m.name, v=new: plan.store.client.set_registered_model_tag(n, GENERATION, v)))
             if not (m.description or "").startswith(label):
                 new = f"{label}\n\n{m.description or ''}".strip()
@@ -1144,11 +1192,11 @@ class Plan:
                 plan.store.client.rename_experiment(plan.store.active(name).experiment_id, name)
         return [Step("put the pages 0 to 7 on top of the list of experiments, in this order (only 'last modified' changes)", {"kind": "order", "name": "pages"}, touch)]
 
-    PHASES = (("Pages", make_pages), ("Runs", make_runs), ("Saved models", register), ("Descriptions and views", describe), ("Questions", ask), ("Evidence", prove), ("Archive", put_away), ("Registered models", mark_models), ("Order", sort_pages))
+    PHASES = (("Names", rename), ("Pages", make_pages), ("Runs", make_runs), ("Saved models", register), ("Descriptions and views", describe), ("Questions", ask), ("Evidence", prove), ("Archive", put_away), ("Registered models", mark_models), ("Order", sort_pages))
 
     def steps(self) -> list[tuple[str, list[Step]]]:
         found = [(title, phase(self)) for title, phase in self.PHASES]
-        if any(s for _, s in found[:-1]) and not found[-1][1] and any(s.entry["kind"] in ("create", "reopen") for s in found[0][1]):
+        if any(s for _, s in found[:-1]) and not found[-1][1] and any(s.entry["kind"] in ("create", "reopen") for s in found[1][1]):
             found[-1] = (found[-1][0], [Step("put the pages 0 to 7 on top of the list of experiments, in this order (only 'last modified' changes)", {"kind": "order", "name": "pages"}, lambda plan: None)])
         return found
 
@@ -1163,7 +1211,7 @@ class Journal:
     def begin(cls, path: Path, store: Store, backup: dict, steps: list[Step]) -> Journal:
         if path.exists():
             stop(f"the journal {path} exists. Give another place with --journal; an old journal is needed to undo what it holds")
-        j = cls(path, {"id": uuid.uuid4().hex, "store": store.uri, "experiments_made_at": store.identity(), "begun": datetime.now(UTC).isoformat(timespec="seconds"), "finished": None, "backup": backup,
+        j = cls(path, {"id": uuid.uuid4().hex, "tag_keys": "workbench", "store": store.uri, "experiments_made_at": store.identity(), "begun": datetime.now(UTC).isoformat(timespec="seconds"), "finished": None, "backup": backup,
                        "tool_commit": study.git("rev-parse", "HEAD"), "planned": [s.text for s in steps], "done": []})
         j.save()
         return j
@@ -1174,6 +1222,8 @@ class Journal:
         if not path.is_file():
             stop(f"there is no journal {path}")
         j = cls(path, json.loads(path.read_text(encoding="utf-8")))
+        if j.content.get("tag_keys") != "workbench":
+            stop(f"the journal {path} was written by an older version of this tool, with other names of tags. Undo it with that version (commit {j.content.get('tool_commit')}), after the newer journals are undone")
         made, now = j.content.get("experiments_made_at"), store.identity()
         if not made or j.content["store"] != store.uri or any(now.get(i) != t for i, t in made.items()):
             stop(f"the journal {path} belongs to another store ({j.content['store']})")
@@ -1267,6 +1317,26 @@ def touched(store: Store, e, entry: dict, journal: dict) -> str:
     return "; ".join(found)
 
 
+def raw_runs(client, ids: list[str]) -> list:
+    """The active runs with the tags as they are in the store."""
+    found, token = [], None
+    while ids:
+        page = client.search_runs(ids, "", ViewType.ACTIVE_ONLY, 1000, page_token=token)
+        found += page
+        if not (token := page.token):
+            break
+    return found
+
+
+def move_tag(client, c: dict, old: str, new: str) -> None:
+    """The new key first: a tool that is cut off leaves both, and the next run finishes it."""
+    i = [c["id"]] if isinstance(c["id"], str) else c["id"]
+    put, away = {"experiment": (client.set_experiment_tag, client.delete_experiment_tag), "run": (client.set_tag, client.delete_tag),
+                 "model": (client.set_registered_model_tag, client.delete_registered_model_tag), "version": (client.set_model_version_tag, client.delete_model_version_tag)}[c["what"]]
+    put(*i, new, c["value"])
+    away(*i, old)
+
+
 def undo(store: Store, book: Journal, only: str | None, do: bool) -> int:
     """Take back what the journal holds, the last change first. A value that somebody changed since is reported and kept."""
     client, journal, done, kept, stay = store.client, book.content, 0, [], []
@@ -1357,6 +1427,27 @@ def undo(store: Store, book: Journal, only: str | None, do: bool) -> int:
                 kept.append(f"the name of the run {now!r}")
             else:
                 act(f"give {name!r} its old name {x['old']!r}", lambda: client.update_run(x["id"], name=x["old"]))
+        elif kind == "rename experiment":
+            if (now := client.get_experiment(x["id"]).name) == x["old"]:
+                continue
+            if now != x["new"]:
+                kept.append(f"the name of the experiment {now!r}")
+            else:
+                act(f"give the experiment {name!r} its old name {x['old']!r}", lambda: client.rename_experiment(x["id"], x["old"]))
+        elif kind == "tag keys":
+            def tags_of(c):
+                i = c["id"]
+                return {"experiment": lambda: client.get_experiment(i).tags, "run": lambda: client.get_run(i).data.tags,
+                        "model": lambda: client.get_registered_model(i).tags, "version": lambda: client.get_model_version(*i).tags}[c["what"]]()
+            back = []
+            for c in x["changes"]:
+                now = tags_of(c).get(c["new"])
+                if now is not None and now != c["value"] and do:
+                    kept.append(f"{c['new']} of {c['what']} {c['id']}")
+                elif now is not None:
+                    back.append(c)
+            if back:
+                act(f"give {len(back)} tags their old keys", *(lambda c=c: move_tag(client, c, c["new"], c["old"]) for c in back))
         elif kind == "evidence":
             r = runs_now[x["id"]]
             if r.data.tags.get(MARK) == x["mark"]:
@@ -1462,7 +1553,7 @@ def main(argv: list[str] | None = None) -> None:
     plan = Plan(store, url, studies, args.artifacts)
     phases = plan.steps()
     total = show(phases, plan)
-    waiting = final_year(studies)
+    waiting = final_year(studies) if uri == WORKBENCH else ""  # a copy in a file is for trying, at any time
     if not args.apply:
         if total and waiting:
             print(f"--apply would be refused: {waiting}.")

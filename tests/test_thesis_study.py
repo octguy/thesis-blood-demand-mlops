@@ -69,9 +69,6 @@ def test_locked_settings_are_even_and_use_known_columns(invented_file):
     assert {m["base"].get("target_anchor") for m in CFG["models"].values()} == {CFG["target_anchor"]}
     assert CFG["lookback_days"] is None
     assert all(m["base"].get("lookback_days") is None for m in CFG["models"].values())
-    assert study.experiment_name(CFG, "predictors") == "thesis-v2-1-predictors"
-    assert study.experiment_name(CFG, "models") == "thesis-v2-2-models"
-    assert study.experiment_name(CFG, "cadence") == "thesis-v2-3-cadence"
     frame = study.load_frame(CFG)
     units = [c for columns in CFG["predictors"]["candidates"].values() for c in columns]
     assert set(units) | set(CFG["predictors"]["initial"]) | {CFG["target_anchor"]} <= set(frame.columns)
@@ -336,3 +333,15 @@ def test_another_confidence_level_moves_the_ends_of_the_interval():
     usual, narrow, wide = study.compare(a, b, boot), *(study.compare(a, b, {**boot, "confidence_percent": c}) for c in (90, 99))
     assert study.interval_ends(boot) == pytest.approx([0.025, 0.975]) and study.interval_ends({"confidence_percent": 99}) == pytest.approx([0.005, 0.995])
     assert wide["gain_low"] < usual["gain_low"] < narrow["gain_low"] < narrow["gain_high"] < usual["gain_high"] < wide["gain_high"]
+
+
+def test_new_experiments_have_plain_names_and_an_old_store_keeps_its_own(tmp_path, capsys):
+    client = study.connect(f"sqlite:///{tmp_path}/m.db")
+    assert [study.experiment_name(client, CFG, s) for s in ("predictors", "models", "cadence", "thresholds", "basis")] == ["predictors", "models", "cadence", "thresholds", "basis"]
+    old = client.create_experiment("thesis-v2-3-cadence")
+    assert study.experiment_name(client, CFG, "cadence") == "thesis-v2-3-cadence" and "organize_mlflow.py renames it to cadence" in capsys.readouterr().out
+    client.rename_experiment(old, "cadence")
+    assert study.experiment_name(client, CFG, "cadence") == "cadence"
+    client.create_experiment("thesis-v2-3-cadence")
+    with pytest.raises(SystemExit, match="both cadence and thesis-v2-3-cadence"):
+        study.experiment_name(client, CFG, "cadence")

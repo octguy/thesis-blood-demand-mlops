@@ -518,7 +518,7 @@ def cadence_losses(ctx: Context, windows: list[int]) -> dict:
     """(model, cadence) -> (daily loss, run) of the finished cadence trials."""
     cfg, wanted = ctx.cfg, [(m, w) for m in ctx.cfg["models"] for w in windows]
     frame = study.load_frame(cfg)
-    found = thresholds.stored(ctx.book, study.experiment_name(cfg, "cadence"), [thresholds.pool_job(cfg, ctx.chosen, frame, m, cfg["score"], w, "2018") for m, w in wanted])
+    found = thresholds.stored(ctx.book, study.experiment_name(ctx.book.client, cfg, "cadence"), [thresholds.pool_job(cfg, ctx.chosen, frame, m, cfg["score"], w, "2018") for m, w in wanted])
     return {(m, w): (study.daily_loss(check_forecasts(f"{m} at {w} days", f["forecasts"], *cfg["score"].values(), cfg["quantiles"], frame["y"]), cfg["quantiles"]), f["run_id"]) for (m, w), f in zip(wanted, found)}
 
 
@@ -1009,7 +1009,7 @@ def main():
     holidays = study.file_hash(study.HOLIDAYS)
     identity = {"commit": commit, **study.data_version(), "code_sha256": study.code_version(), "settings_sha256": study.file_hash(study.CONFIG), "holidays_sha256": holidays, "features": {**cfg["features"], "holidays": holidays},
                 "threshold_settings_sha256": study.file_hash(thresholds.CONFIG), "basis_settings_sha256": study.file_hash(CONFIG), "policy_sha256": thresholds.policy_version(BASIS_CODE), "study_code_sha256": study_code()}
-    book, began = BasisBook(args.tracking_uri, f"{cfg['experiment_prefix']}-{EXPERIMENT}", identity, cfg, None), time.perf_counter()
+    book, began = BasisBook(args.tracking_uri, study.experiment_name(study.connect(args.tracking_uri), cfg, EXPERIMENT), identity, cfg, None), time.perf_counter()
     with ProcessPoolExecutor(args.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
         run_stage(make_context(pool, book, cfg, basis, rules), args.stage)
     print(f"done in {time.perf_counter() - began:.0f} s")
