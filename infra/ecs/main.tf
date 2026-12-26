@@ -18,6 +18,15 @@ provider "aws" {
   }
 }
 
+# CloudFront chỉ nhận chứng chỉ ở vùng này.
+provider "aws" {
+  alias  = "global"
+  region = "us-east-1"
+  default_tags {
+    tags = { Project = var.name }
+  }
+}
+
 data "aws_caller_identity" "current" {}
 
 locals {
@@ -343,7 +352,7 @@ module "task" {
   host_ip      = local.host_ip
   secrets      = module.iam.parameters
   web          = var.web_enabled
-  address      = var.web_enabled ? aws_cloudfront_distribution.web[0].domain_name : ""
+  address      = local.web_address
 }
 
 resource "aws_ecs_task_definition" "service" {

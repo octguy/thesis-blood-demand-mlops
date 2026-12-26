@@ -73,6 +73,16 @@ variable "web_enabled" {
   default     = false
 }
 
+variable "web_domain" {
+  description = "Tên miền riêng cho trang công khai, ví dụ bloodcast.example.com. Để trống: dùng địa chỉ *.cloudfront.net"
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.web_domain == "" || can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+[a-z]{2,}$", var.web_domain))
+    error_message = "Chỉ ghi tên miền, không có https:// hay dấu / (hoặc để trống)."
+  }
+}
+
 variable "instance_type" {
   description = "Máy 24/7. Cả CPU ARM (t4g) và x86 đều được: image có đủ hai loại"
   type        = string

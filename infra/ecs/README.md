@@ -141,6 +141,22 @@ Mọi lệnh chạy ở `infra/ecs`, sau khi [mở phiên đăng nhập](TRIEN-K
 - CloudFront không giới hạn số lần thử mật khẩu. Vì vậy mật khẩu do script tạo (96 bit ngẫu nhiên), không tự đặt.
 - Tắt: `web_enabled = false`, rồi `apply`. Bật lại thì địa chỉ và người dùng đều mới.
 
+### Tên miền riêng
+
+Không bắt buộc. Tên miền có thể nằm ở bất kỳ nhà cung cấp DNS nào, ví dụ Cloudflare.
+
+1. Đặt `web_domain = "bloodcast.example.com"` rồi `apply`. Lệnh sẽ chờ ở `aws_acm_certificate_validation`.
+2. Trong lúc nó chờ, mở terminal khác, lấy bản ghi xác nhận và thêm vào DNS dưới dạng CNAME. **Giữ bản ghi này mãi**, AWS cần nó để tự gia hạn chứng chỉ:
+
+   ```bash
+   arn=$(aws acm list-certificates --region us-east-1 --query "CertificateSummaryList[?DomainName=='<TÊN MIỀN>'].CertificateArn" --output text)
+   aws acm describe-certificate --region us-east-1 --certificate-arn "$arn" --query 'Certificate.DomainValidationOptions[0].ResourceRecord'
+   ```
+
+3. `apply` xong thì thêm CNAME từ tên miền tới `terraform output -raw web_target`.
+
+Ở Cloudflare, cả hai bản ghi để **DNS only** (đám mây xám): CloudFront đã lo HTTPS, qua thêm một lớp nữa chỉ khó tìm lỗi hơn.
+
 ### Xem các trang qua SSM
 
 Mở một cửa sổ terminal cho mỗi trang và giữ nó mở:
