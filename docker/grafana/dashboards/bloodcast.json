@@ -3,7 +3,7 @@
  "title": "Service",
  "timezone": "browser",
  "schemaVersion": 39,
- "version": 2,
+ "version": 3,
  "refresh": "10s",
  "time": {
   "from": "now-30m",
@@ -13,7 +13,8 @@
   {
    "id": 1,
    "type": "stat",
-   "title": "Next-Day Forecast (Median)",
+   "title": "API",
+   "description": "Whether Prometheus reaches the API now.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -21,21 +22,44 @@
    "gridPos": {
     "x": 0,
     "y": 0,
-    "w": 4,
+    "w": 8,
     "h": 4
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short",
+     "noValue": "no answer",
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "1": {
+         "text": "answers",
+         "color": "green"
+        },
+        "0": {
+         "text": "does not answer",
+         "color": "red"
+        }
+       }
+      }
+     ],
      "color": {
-      "mode": "fixed",
-      "fixedColor": "text"
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
      }
     },
     "overrides": []
    },
    "options": {
-    "colorMode": "none",
+    "colorMode": "value",
     "graphMode": "none",
     "reduceOptions": {
      "calcs": [
@@ -46,55 +70,15 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "bloodcast_forecast"
+     "expr": "max(up{job=\"bloodcast-api\"})"
     }
    ]
   },
   {
    "id": 2,
    "type": "stat",
-   "title": "Rolling Pinball Loss",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prometheus"
-   },
-   "gridPos": {
-    "x": 4,
-    "y": 0,
-    "w": 4,
-    "h": 4
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "decimals": 2,
-     "color": {
-      "mode": "fixed",
-      "fixedColor": "text"
-     }
-    },
-    "overrides": []
-   },
-   "options": {
-    "colorMode": "none",
-    "graphMode": "none",
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ]
-    }
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "bloodcast_rolling_score"
-    }
-   ]
-  },
-  {
-   "id": 3,
-   "type": "stat",
-   "title": "Served Coverage (Calibrated)",
+   "title": "Operational store",
+   "description": "Whether the API can read the store of forecasts now.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -102,21 +86,44 @@
    "gridPos": {
     "x": 8,
     "y": 0,
-    "w": 4,
+    "w": 8,
     "h": 4
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "percentunit",
+     "noValue": "no answer",
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "1": {
+         "text": "readable",
+         "color": "green"
+        },
+        "0": {
+         "text": "not readable",
+         "color": "red"
+        }
+       }
+      }
+     ],
      "color": {
-      "mode": "fixed",
-      "fixedColor": "text"
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
      }
     },
     "overrides": []
    },
    "options": {
-    "colorMode": "none",
+    "colorMode": "value",
     "graphMode": "none",
     "reduceOptions": {
      "calcs": [
@@ -127,54 +134,15 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "bloodcast_served_rolling_coverage or bloodcast_rolling_coverage"
+     "expr": "bloodcast_store_up"
     }
    ]
   },
   {
-   "id": 4,
+   "id": 3,
    "type": "stat",
-   "title": "Raw Model Coverage",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prometheus"
-   },
-   "gridPos": {
-    "x": 12,
-    "y": 0,
-    "w": 4,
-    "h": 4
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "percentunit",
-     "color": {
-      "mode": "fixed",
-      "fixedColor": "text"
-     }
-    },
-    "overrides": []
-   },
-   "options": {
-    "colorMode": "none",
-    "graphMode": "none",
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ]
-    }
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "bloodcast_rolling_coverage"
-    }
-   ]
-  },
-  {
-   "id": 5,
-   "type": "stat",
-   "title": "Active Champion Version",
+   "title": "Failed requests, last 5 minutes",
+   "description": "Share of requests that ended with a server error (5xx).",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -182,382 +150,58 @@
    "gridPos": {
     "x": 16,
     "y": 0,
-    "w": 4,
+    "w": 8,
     "h": 4
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "decimals": 0,
-     "color": {
-      "mode": "fixed",
-      "fixedColor": "text"
-     }
-    },
-    "overrides": []
-   },
-   "options": {
-    "colorMode": "none",
-    "graphMode": "none",
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ]
-    }
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "bloodcast_champion_version"
-    }
-   ]
-  },
-  {
-   "id": 6,
-   "type": "stat",
-   "title": "Time Since Last Store Write",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prometheus"
-   },
-   "gridPos": {
-    "x": 20,
-    "y": 0,
-    "w": 4,
-    "h": 4
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "s",
-     "color": {
-      "mode": "fixed",
-      "fixedColor": "text"
-     }
-    },
-    "overrides": []
-   },
-   "options": {
-    "colorMode": "none",
-    "graphMode": "none",
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ]
-    }
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "time() - bloodcast_last_run_timestamp_seconds"
-    }
-   ]
-  },
-  {
-   "id": 7,
-   "type": "timeseries",
-   "title": "Rolling Pinball Loss vs Reference & Alert Thresholds",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prometheus"
-   },
-   "gridPos": {
-    "x": 0,
-    "y": 4,
-    "w": 12,
-    "h": 8
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "custom": {
-      "lineWidth": 2,
-      "fillOpacity": 0
-     }
-    },
-    "overrides": [
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Rolling Pinball Loss"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#257de0"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Validation Reference"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#8c8c8c"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Warning Threshold"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#f47230"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Critical Threshold"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#e02f44"
-        }
-       }
-      ]
-     }
-    ]
-   },
-   "options": {
-    "legend": {
-     "displayMode": "list",
-     "placement": "bottom"
-    },
-    "tooltip": {
-     "mode": "multi"
-    }
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "bloodcast_rolling_score",
-     "legendFormat": "Rolling Pinball Loss"
-    },
-    {
-     "refId": "B",
-     "expr": "bloodcast_reference_score",
-     "legendFormat": "Validation Reference"
-    },
-    {
-     "refId": "C",
-     "expr": "bloodcast_score_warning_threshold",
-     "legendFormat": "Warning Threshold"
-    },
-    {
-     "refId": "D",
-     "expr": "bloodcast_score_critical_threshold",
-     "legendFormat": "Critical Threshold"
-    }
-   ]
-  },
-  {
-   "id": 8,
-   "type": "timeseries",
-   "title": "Interval Coverage (Served vs Raw vs Target)",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prometheus"
-   },
-   "gridPos": {
-    "x": 12,
-    "y": 4,
-    "w": 12,
-    "h": 8
    },
    "fieldConfig": {
     "defaults": {
      "unit": "percentunit",
-     "min": 0,
-     "max": 1,
-     "custom": {
-      "lineWidth": 2,
-      "fillOpacity": 0
-     }
-    },
-    "overrides": [
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Served Coverage (Calibrated)"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#257de0"
-        }
-       }
-      ]
+     "noValue": "no answer",
+     "mappings": [],
+     "color": {
+      "mode": "thresholds"
      },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Raw Model Coverage"
-      },
-      "properties": [
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
        {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#f47230"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Target Coverage"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#2ea043"
-        }
+        "color": "text",
+        "value": null
        }
       ]
      }
-    ]
+    },
+    "overrides": []
    },
    "options": {
-    "legend": {
-     "displayMode": "list",
-     "placement": "bottom"
-    },
-    "tooltip": {
-     "mode": "multi"
+    "colorMode": "value",
+    "graphMode": "none",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
     }
    },
    "targets": [
     {
      "refId": "A",
-     "expr": "bloodcast_served_rolling_coverage",
-     "legendFormat": "Served Coverage (Calibrated)"
-    },
-    {
-     "refId": "B",
-     "expr": "bloodcast_rolling_coverage",
-     "legendFormat": "Raw Model Coverage"
-    },
-    {
-     "refId": "C",
-     "expr": "bloodcast_nominal_coverage",
-     "legendFormat": "Target Coverage"
-    }
-   ]
-  },
-  {
-   "id": 9,
-   "type": "timeseries",
-   "title": "Cumulative Model Alerts",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prometheus"
-   },
-   "gridPos": {
-    "x": 0,
-    "y": 12,
-    "w": 8,
-    "h": 8
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "custom": {
-      "lineWidth": 2,
-      "fillOpacity": 0
-     }
-    },
-    "overrides": [
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "CRITICAL"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#e02f44"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "WARNING"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "#f47230"
-        }
-       }
-      ]
-     }
-    ]
-   },
-   "options": {
-    "legend": {
-     "displayMode": "list",
-     "placement": "bottom"
-    },
-    "tooltip": {
-     "mode": "multi"
-    }
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "bloodcast_alerts{level=\"CRITICAL\"}",
-     "legendFormat": "CRITICAL"
-    },
-    {
-     "refId": "B",
-     "expr": "bloodcast_alerts{level=\"WARNING\"}",
-     "legendFormat": "WARNING"
+     "expr": "sum(rate(bloodcast_http_requests_total{status=~\"5..\"}[5m])) / clamp_min(sum(rate(bloodcast_http_requests_total[5m])), 1e-9) or vector(0)"
     }
    ]
   },
   {
    "id": 10,
    "type": "timeseries",
-   "title": "API Requests / sec by Route",
+   "title": "Requests per second, by page",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
-    "x": 8,
-    "y": 12,
-    "w": 8,
-    "h": 8
+    "x": 0,
+    "y": 4,
+    "w": 12,
+    "h": 9
    },
    "fieldConfig": {
     "defaults": {
@@ -584,21 +228,22 @@
      "expr": "sum by (path) (rate(bloodcast_http_requests_total[1m]))",
      "legendFormat": "{{path}}"
     }
-   ]
+   ],
+   "description": "Requests the API answered, mean over the last minute, real time."
   },
   {
    "id": 11,
    "type": "timeseries",
-   "title": "API p95 Latency (s)",
+   "title": "Slowest 5 % of answers (p95, seconds), by page",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
-    "x": 16,
-    "y": 12,
-    "w": 8,
-    "h": 8
+    "x": 12,
+    "y": 4,
+    "w": 12,
+    "h": 9
    },
    "fieldConfig": {
     "defaults": {
@@ -625,10 +270,12 @@
      "expr": "histogram_quantile(0.95, sum by (le, path) (rate(bloodcast_http_request_seconds_bucket[5m])))",
      "legendFormat": "{{path}}"
     }
-   ]
+   ],
+   "description": "95 of 100 requests are answered faster than this, over the last 5 minutes, real time."
   }
  ],
  "tags": [
   "bloodcast"
- ]
+ ],
+ "description": "The API and its store in real time. How good the forecasts are is on Operations, by forecast day."
 }

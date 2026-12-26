@@ -37,6 +37,20 @@
     "options": []
    },
    {
+    "name": "real_clock",
+    "type": "query",
+    "hide": 2,
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "${env}"
+    },
+    "refresh": 2,
+    "query": "SELECT COALESCE(to_char(((((SELECT value FROM state WHERE key = 'last_run_at'))::jsonb #>> '{}'))::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC', 'not recorded') AS value",
+    "current": {},
+    "options": [],
+    "definition": "SELECT COALESCE(to_char(((((SELECT value FROM state WHERE key = 'last_run_at'))::jsonb #>> '{}'))::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC', 'not recorded') AS value"
+   },
+   {
     "name": "window",
     "type": "query",
     "hide": 2,
@@ -45,10 +59,10 @@
      "uid": "${env}"
     },
     "refresh": 2,
-    "query": "SELECT COALESCE(', ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || 'd', '') AS value",
+    "query": "SELECT COALESCE(COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights', 'nights of a full window') AS value",
     "current": {},
     "options": [],
-    "definition": "SELECT COALESCE(', ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || 'd', '') AS value"
+    "definition": "SELECT COALESCE(COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights', 'nights of a full window') AS value"
    },
    {
     "name": "psi_window",
@@ -59,10 +73,52 @@
      "uid": "${env}"
     },
     "refresh": 2,
-    "query": "SELECT COALESCE(', ' || (((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{psi_window_days}')::float8 || 'd', '') || CASE WHEN (((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{psi_warning}')::float8 IS NULL THEN ' (limits not recorded)' ELSE '' END AS value",
+    "query": "SELECT COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{psi_window_days}')::float8 || ' days of demand', 'days of demand') AS value",
     "current": {},
     "options": [],
-    "definition": "SELECT COALESCE(', ' || (((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{psi_window_days}')::float8 || 'd', '') || CASE WHEN (((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{psi_warning}')::float8 IS NULL THEN ' (limits not recorded)' ELSE '' END AS value"
+    "definition": "SELECT COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{psi_window_days}')::float8 || ' days of demand', 'days of demand') AS value"
+   },
+   {
+    "name": "limit_above",
+    "type": "query",
+    "hide": 2,
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "${env}"
+    },
+    "refresh": 2,
+    "query": "SELECT COALESCE('alert from ' || (((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{upper_misses}')::float8 || ' nights above', 'no alert limit above') AS value",
+    "current": {},
+    "options": [],
+    "definition": "SELECT COALESCE('alert from ' || (((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{upper_misses}')::float8 || ' nights above', 'no alert limit above') AS value"
+   },
+   {
+    "name": "limit_below",
+    "type": "query",
+    "hide": 2,
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "${env}"
+    },
+    "refresh": 2,
+    "query": "SELECT COALESCE('alert from ' || (((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{lower_misses}')::float8 || ' nights below', 'no alert limit below') AS value",
+    "current": {},
+    "options": [],
+    "definition": "SELECT COALESCE('alert from ' || (((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{lower_misses}')::float8 || ' nights below', 'no alert limit below') AS value"
+   },
+   {
+    "name": "shadow",
+    "type": "query",
+    "hide": 2,
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "${env}"
+    },
+    "refresh": 2,
+    "query": "SELECT COALESCE((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) ->> 'title', (((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), 'no trial recorded') AS value",
+    "current": {},
+    "options": [],
+    "definition": "SELECT COALESCE((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) ->> 'title', (((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), 'no trial recorded') AS value"
    }
   ]
  },
@@ -71,36 +127,15 @@
    {
     "name": "Alert: pinball",
     "enable": true,
-    "iconColor": "rgba(160,160,160,0.28)",
+    "hide": true,
+    "iconColor": "rgba(255,152,48,0.20)",
     "datasource": {
      "type": "grafana-postgresql-datasource",
      "uid": "${env}"
     },
     "target": {
      "refId": "Anno",
-     "rawSql": "SELECT EXTRACT(EPOCH FROM (first_seen)::date)::bigint AS time, EXTRACT(EPOCH FROM (last_seen)::date)::bigint + 86400 AS \"timeEnd\", rule AS text, rule AS tags FROM ( SELECT j.value ->> 'rule' AS rule, j.value ->> 'first_seen' AS first_seen, MAX(forecast_date) AS last_seen FROM incident_history, LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof((incidents)::jsonb) = 'array' THEN (incidents)::jsonb ELSE '[]'::jsonb END) AS j(value) GROUP BY 1, 2) seen WHERE rule IN ('error_too_high')",
-     "rawQuery": true,
-     "editorMode": "code",
-     "format": "table"
-    },
-    "filter": {
-     "exclude": false,
-     "ids": [
-      13
-     ]
-    }
-   },
-   {
-    "name": "Alert: coverage",
-    "enable": true,
-    "iconColor": "rgba(160,160,160,0.28)",
-    "datasource": {
-     "type": "grafana-postgresql-datasource",
-     "uid": "${env}"
-    },
-    "target": {
-     "refId": "Anno",
-     "rawSql": "SELECT EXTRACT(EPOCH FROM (first_seen)::date)::bigint AS time, EXTRACT(EPOCH FROM (last_seen)::date)::bigint + 86400 AS \"timeEnd\", rule AS text, rule AS tags FROM ( SELECT j.value ->> 'rule' AS rule, j.value ->> 'first_seen' AS first_seen, MAX(forecast_date) AS last_seen FROM incident_history, LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof((incidents)::jsonb) = 'array' THEN (incidents)::jsonb ELSE '[]'::jsonb END) AS j(value) GROUP BY 1, 2) seen WHERE rule IN ('coverage_too_low')",
+     "rawSql": "SELECT EXTRACT(EPOCH FROM (first_seen)::date)::bigint AS time, EXTRACT(EPOCH FROM (last_seen)::date)::bigint + 86400 AS \"timeEnd\", 'Alert open ' || first_seen || ' to ' || last_seen || ': ' || CASE rule WHEN 'upper_misses' THEN trunc(threshold) || ' or more nights above the range within ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'lower_misses' THEN trunc(threshold) || ' or more nights below the range within ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'error_too_high' THEN 'pinball loss over ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights above ' || to_char(threshold, 'FM99999990.000') WHEN 'coverage_too_low' THEN 'share inside the range over ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights below ' || to_char(threshold * 100, 'FM99999990.0') || '%' ELSE 'demand of the last ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{psi_window_days}')::float8 || ' ', '') || 'days differs from the training data, PSI above ' || to_char(threshold, 'FM99999990.00') END AS text, rule AS tags FROM ( SELECT j.value ->> 'rule' AS rule, j.value ->> 'first_seen' AS first_seen, MAX(forecast_date) AS last_seen, MIN((j.value ->> 'threshold')::float8) AS threshold FROM incident_history, LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof((incidents)::jsonb) = 'array' THEN (incidents)::jsonb ELSE '[]'::jsonb END) AS j(value) GROUP BY 1, 2) seen WHERE rule IN ('error_too_high')",
      "rawQuery": true,
      "editorMode": "code",
      "format": "table"
@@ -113,16 +148,17 @@
     }
    },
    {
-    "name": "Alert: misses",
+    "name": "Alert: coverage",
     "enable": true,
-    "iconColor": "rgba(160,160,160,0.28)",
+    "hide": true,
+    "iconColor": "rgba(255,152,48,0.20)",
     "datasource": {
      "type": "grafana-postgresql-datasource",
      "uid": "${env}"
     },
     "target": {
      "refId": "Anno",
-     "rawSql": "SELECT EXTRACT(EPOCH FROM (first_seen)::date)::bigint AS time, EXTRACT(EPOCH FROM (last_seen)::date)::bigint + 86400 AS \"timeEnd\", rule AS text, rule AS tags FROM ( SELECT j.value ->> 'rule' AS rule, j.value ->> 'first_seen' AS first_seen, MAX(forecast_date) AS last_seen FROM incident_history, LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof((incidents)::jsonb) = 'array' THEN (incidents)::jsonb ELSE '[]'::jsonb END) AS j(value) GROUP BY 1, 2) seen WHERE rule IN ('upper_misses', 'lower_misses')",
+     "rawSql": "SELECT EXTRACT(EPOCH FROM (first_seen)::date)::bigint AS time, EXTRACT(EPOCH FROM (last_seen)::date)::bigint + 86400 AS \"timeEnd\", 'Alert open ' || first_seen || ' to ' || last_seen || ': ' || CASE rule WHEN 'upper_misses' THEN trunc(threshold) || ' or more nights above the range within ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'lower_misses' THEN trunc(threshold) || ' or more nights below the range within ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'error_too_high' THEN 'pinball loss over ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights above ' || to_char(threshold, 'FM99999990.000') WHEN 'coverage_too_low' THEN 'share inside the range over ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights below ' || to_char(threshold * 100, 'FM99999990.0') || '%' ELSE 'demand of the last ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{psi_window_days}')::float8 || ' ', '') || 'days differs from the training data, PSI above ' || to_char(threshold, 'FM99999990.00') END AS text, rule AS tags FROM ( SELECT j.value ->> 'rule' AS rule, j.value ->> 'first_seen' AS first_seen, MAX(forecast_date) AS last_seen, MIN((j.value ->> 'threshold')::float8) AS threshold FROM incident_history, LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof((incidents)::jsonb) = 'array' THEN (incidents)::jsonb ELSE '[]'::jsonb END) AS j(value) GROUP BY 1, 2) seen WHERE rule IN ('coverage_too_low')",
      "rawQuery": true,
      "editorMode": "code",
      "format": "table"
@@ -135,16 +171,17 @@
     }
    },
    {
-    "name": "Alert: PSI",
+    "name": "Alert: misses above",
     "enable": true,
-    "iconColor": "rgba(160,160,160,0.28)",
+    "hide": true,
+    "iconColor": "rgba(255,152,48,0.20)",
     "datasource": {
      "type": "grafana-postgresql-datasource",
      "uid": "${env}"
     },
     "target": {
      "refId": "Anno",
-     "rawSql": "SELECT EXTRACT(EPOCH FROM (first_seen)::date)::bigint AS time, EXTRACT(EPOCH FROM (last_seen)::date)::bigint + 86400 AS \"timeEnd\", rule AS text, rule AS tags FROM ( SELECT j.value ->> 'rule' AS rule, j.value ->> 'first_seen' AS first_seen, MAX(forecast_date) AS last_seen FROM incident_history, LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof((incidents)::jsonb) = 'array' THEN (incidents)::jsonb ELSE '[]'::jsonb END) AS j(value) GROUP BY 1, 2) seen WHERE rule IN ('demand_drift')",
+     "rawSql": "SELECT EXTRACT(EPOCH FROM (first_seen)::date)::bigint AS time, EXTRACT(EPOCH FROM (last_seen)::date)::bigint + 86400 AS \"timeEnd\", 'Alert open ' || first_seen || ' to ' || last_seen || ': ' || CASE rule WHEN 'upper_misses' THEN trunc(threshold) || ' or more nights above the range within ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'lower_misses' THEN trunc(threshold) || ' or more nights below the range within ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'error_too_high' THEN 'pinball loss over ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights above ' || to_char(threshold, 'FM99999990.000') WHEN 'coverage_too_low' THEN 'share inside the range over ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights below ' || to_char(threshold * 100, 'FM99999990.0') || '%' ELSE 'demand of the last ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{psi_window_days}')::float8 || ' ', '') || 'days differs from the training data, PSI above ' || to_char(threshold, 'FM99999990.00') END AS text, rule AS tags FROM ( SELECT j.value ->> 'rule' AS rule, j.value ->> 'first_seen' AS first_seen, MAX(forecast_date) AS last_seen, MIN((j.value ->> 'threshold')::float8) AS threshold FROM incident_history, LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof((incidents)::jsonb) = 'array' THEN (incidents)::jsonb ELSE '[]'::jsonb END) AS j(value) GROUP BY 1, 2) seen WHERE rule IN ('upper_misses')",
      "rawQuery": true,
      "editorMode": "code",
      "format": "table"
@@ -157,16 +194,17 @@
     }
    },
    {
-    "name": "Model decisions",
+    "name": "Alert: misses below",
     "enable": true,
-    "iconColor": "rgba(120,120,255,0.8)",
+    "hide": true,
+    "iconColor": "rgba(242,204,12,0.20)",
     "datasource": {
      "type": "grafana-postgresql-datasource",
      "uid": "${env}"
     },
     "target": {
      "refId": "Anno",
-     "rawSql": "SELECT EXTRACT(EPOCH FROM (e.date)::date)::bigint AS time, CASE event WHEN 'promote' THEN 'Promote v' || model_version || ' ← v' || (e.details::jsonb ->> 'replaced') WHEN 'reject' THEN 'Reject v' || model_version WHEN 'gate_fail' THEN 'Gate fail' ELSE 'Rollback to v' || model_version END AS text, 'decision' AS tags FROM model_events e WHERE event IN ('promote', 'reject', 'gate_fail', 'rollback') AND NOT (event = 'promote' AND (e.details::jsonb ->> 'replaced') IS NULL)",
+     "rawSql": "SELECT EXTRACT(EPOCH FROM (first_seen)::date)::bigint AS time, EXTRACT(EPOCH FROM (last_seen)::date)::bigint + 86400 AS \"timeEnd\", 'Alert open ' || first_seen || ' to ' || last_seen || ': ' || CASE rule WHEN 'upper_misses' THEN trunc(threshold) || ' or more nights above the range within ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'lower_misses' THEN trunc(threshold) || ' or more nights below the range within ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'error_too_high' THEN 'pinball loss over ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights above ' || to_char(threshold, 'FM99999990.000') WHEN 'coverage_too_low' THEN 'share inside the range over ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights below ' || to_char(threshold * 100, 'FM99999990.0') || '%' ELSE 'demand of the last ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{psi_window_days}')::float8 || ' ', '') || 'days differs from the training data, PSI above ' || to_char(threshold, 'FM99999990.00') END AS text, rule AS tags FROM ( SELECT j.value ->> 'rule' AS rule, j.value ->> 'first_seen' AS first_seen, MAX(forecast_date) AS last_seen, MIN((j.value ->> 'threshold')::float8) AS threshold FROM incident_history, LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof((incidents)::jsonb) = 'array' THEN (incidents)::jsonb ELSE '[]'::jsonb END) AS j(value) GROUP BY 1, 2) seen WHERE rule IN ('lower_misses')",
      "rawQuery": true,
      "editorMode": "code",
      "format": "table"
@@ -174,12 +212,86 @@
     "filter": {
      "exclude": false,
      "ids": [
-      12,
+      16
+     ]
+    }
+   },
+   {
+    "name": "Alert: PSI",
+    "enable": true,
+    "hide": true,
+    "iconColor": "rgba(255,152,48,0.20)",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "${env}"
+    },
+    "target": {
+     "refId": "Anno",
+     "rawSql": "SELECT EXTRACT(EPOCH FROM (first_seen)::date)::bigint AS time, EXTRACT(EPOCH FROM (last_seen)::date)::bigint + 86400 AS \"timeEnd\", 'Alert open ' || first_seen || ' to ' || last_seen || ': ' || CASE rule WHEN 'upper_misses' THEN trunc(threshold) || ' or more nights above the range within ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'lower_misses' THEN trunc(threshold) || ' or more nights below the range within ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'error_too_high' THEN 'pinball loss over ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights above ' || to_char(threshold, 'FM99999990.000') WHEN 'coverage_too_low' THEN 'share inside the range over ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{window_days}')::float8, (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights below ' || to_char(threshold * 100, 'FM99999990.0') || '%' ELSE 'demand of the last ' || COALESCE((((SELECT value FROM state WHERE key = 'policy'))::jsonb #>> '{psi_window_days}')::float8 || ' ', '') || 'days differs from the training data, PSI above ' || to_char(threshold, 'FM99999990.00') END AS text, rule AS tags FROM ( SELECT j.value ->> 'rule' AS rule, j.value ->> 'first_seen' AS first_seen, MAX(forecast_date) AS last_seen, MIN((j.value ->> 'threshold')::float8) AS threshold FROM incident_history, LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof((incidents)::jsonb) = 'array' THEN (incidents)::jsonb ELSE '[]'::jsonb END) AS j(value) GROUP BY 1, 2) seen WHERE rule IN ('demand_drift')",
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "table"
+    },
+    "filter": {
+     "exclude": false,
+     "ids": [
+      17
+     ]
+    }
+   },
+   {
+    "name": "Show changes of the version in service",
+    "enable": true,
+    "hide": false,
+    "iconColor": "rgba(120,120,255,0.8)",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "${env}"
+    },
+    "target": {
+     "refId": "Anno",
+     "rawSql": "SELECT EXTRACT(EPOCH FROM ((r.value ->> 'from'))::date)::bigint AS time, 'v' || (r.value ->> 'version') || ' goes into service' || COALESCE(', replaces ' || NULLIF(r.value ->> 'compared with', ''), '') || ' (' || (r.value ->> 'why') || ')' AS text, 'decision' AS tags FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'decision_records'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'decision_records'))::jsonb ELSE '[]'::jsonb END) AS r(value) WHERE r.value ->> 'from' IS NOT NULL AND r.value ->> 'version' IS NOT NULL AND r.value ->> 'compared with' != ''",
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "table"
+    },
+    "filter": {
+     "exclude": false,
+     "ids": [
       13,
       14,
       15,
       16,
-      17
+      17,
+      18
+     ]
+    }
+   },
+   {
+    "name": "Show discarded candidates",
+    "enable": true,
+    "hide": false,
+    "iconColor": "rgba(150,150,150,0.5)",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "${env}"
+    },
+    "target": {
+     "refId": "Anno",
+     "rawSql": "SELECT EXTRACT(EPOCH FROM ((r.value ->> 'on'))::date)::bigint AS time, COALESCE('v' || (r.value ->> 'version'), 'a candidate') || ': ' || (r.value ->> 'outcome') AS text, 'discarded' AS tags FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'decision_records'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'decision_records'))::jsonb ELSE '[]'::jsonb END) AS r(value) WHERE r.value ->> 'status' IN ('discarded', 'stopped') AND r.value ->> 'on' IS NOT NULL",
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "table"
+    },
+    "filter": {
+     "exclude": false,
+     "ids": [
+      13,
+      14,
+      15,
+      16,
+      17,
+      18
      ]
     }
    }
@@ -342,7 +454,7 @@
    "id": 5,
    "type": "stat",
    "title": "Pipeline · latest",
-   "description": "State of the nightly run, now. late: no night for 15 minutes or 3 intervals (26 h for a cron schedule), the NightlyRunMissing rule; failed: the last attempt failed; finished: the configured period is done.",
+   "description": "State of the nightly run. late: the next night did not come within 15 minutes or 3 intervals (26 h for a daily schedule). failed: the last attempt failed. period finished: every planned night is done.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "${env}"
@@ -350,7 +462,7 @@
    "gridPos": {
     "x": 0,
     "y": 1,
-    "w": 4,
+    "w": 5,
     "h": 3
    },
    "targets": [
@@ -360,7 +472,7 @@
       "type": "grafana-postgresql-datasource",
       "uid": "${env}"
      },
-     "rawSql": "SELECT CASE WHEN (SELECT status FROM night_runs ORDER BY rowid DESC LIMIT 1) = 'failed' THEN 'failed' WHEN COALESCE((((SELECT value FROM state WHERE key = 'replay_completed'))::jsonb #>> '{}') IN ('true', '1'), false) THEN 'finished' WHEN (SELECT value FROM state WHERE key = 'schedule') IS NULL OR (SELECT value FROM state WHERE key = 'last_run_at') IS NULL THEN 'unknown' WHEN EXTRACT(EPOCH FROM now()) - EXTRACT(EPOCH FROM (((SELECT value FROM state WHERE key = 'last_run_at'))::jsonb #>> '{}')::timestamptz) > CASE WHEN (((SELECT value FROM state WHERE key = 'schedule'))::jsonb #>> '{every_seconds}')::float8 IS NULL THEN 93600 ELSE GREATEST(900, 3 * (((SELECT value FROM state WHERE key = 'schedule'))::jsonb #>> '{every_seconds}')::float8) END THEN 'late' ELSE 'on time' END AS value",
+     "rawSql": "SELECT CASE WHEN (SELECT status FROM night_runs ORDER BY rowid DESC LIMIT 1) = 'failed' THEN 'failed' WHEN COALESCE((((SELECT value FROM state WHERE key = 'replay_completed'))::jsonb #>> '{}') IN ('true', '1'), false) THEN 'period finished' WHEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') IS NULL THEN 'no night yet' WHEN (SELECT value FROM state WHERE key = 'schedule') IS NULL OR (((SELECT value FROM state WHERE key = 'last_run_at'))::jsonb #>> '{}') IS NULL THEN 'no schedule stored' WHEN EXTRACT(EPOCH FROM now()) - EXTRACT(EPOCH FROM (((SELECT value FROM state WHERE key = 'last_run_at'))::jsonb #>> '{}')::timestamptz) > CASE WHEN (((SELECT value FROM state WHERE key = 'schedule'))::jsonb #>> '{every_seconds}')::float8 IS NULL THEN 93600 ELSE GREATEST(900, 3 * (((SELECT value FROM state WHERE key = 'schedule'))::jsonb #>> '{every_seconds}')::float8) END THEN 'late' ELSE 'on time' END AS value",
      "rawQuery": true,
      "editorMode": "code",
      "format": "table"
@@ -412,13 +524,9 @@
          "text": "failed",
          "color": "red"
         },
-        "finished": {
-         "text": "finished",
+        "period finished": {
+         "text": "period finished",
          "color": "blue"
-        },
-        "unknown": {
-         "text": "unknown",
-         "color": "gray"
         }
        }
       }
@@ -431,15 +539,15 @@
    "id": 6,
    "type": "stat",
    "title": "Last run · latest",
-   "description": "When the last night finished (real clock).",
+   "description": "The night that ran last, by the day it forecasts, and how far the planned period is. On the clock of the server it ended at ${real_clock}.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "${env}"
    },
    "gridPos": {
-    "x": 4,
+    "x": 5,
     "y": 1,
-    "w": 5,
+    "w": 6,
     "h": 3
    },
    "targets": [
@@ -449,71 +557,7 @@
       "type": "grafana-postgresql-datasource",
       "uid": "${env}"
      },
-     "rawSql": "SELECT EXTRACT(EPOCH FROM (((SELECT value FROM state WHERE key = 'last_run_at'))::jsonb #>> '{}')::timestamptz)::bigint * 1000 AS value",
-     "rawQuery": true,
-     "editorMode": "code",
-     "format": "table"
-    }
-   ],
-   "options": {
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "fields": "/^value$/"
-    },
-    "textMode": "value",
-    "colorMode": "value",
-    "graphMode": "none",
-    "wideLayout": true,
-    "text": {
-     "valueSize": 16
-    }
-   },
-   "fieldConfig": {
-    "defaults": {
-     "noValue": "—",
-     "color": {
-      "mode": "thresholds"
-     },
-     "thresholds": {
-      "mode": "absolute",
-      "steps": [
-       {
-        "color": "text",
-        "value": null
-       }
-      ]
-     },
-     "mappings": [],
-     "unit": "dateTimeAsIso"
-    },
-    "overrides": []
-   }
-  },
-  {
-   "id": 7,
-   "type": "stat",
-   "title": "Challenger · latest",
-   "description": "Shadow progress now: version, days scored / shadow days, running mean pinball of challenger / champion.",
-   "datasource": {
-    "type": "grafana-postgresql-datasource",
-    "uid": "${env}"
-   },
-   "gridPos": {
-    "x": 9,
-    "y": 1,
-    "w": 5,
-    "h": 3
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "datasource": {
-      "type": "grafana-postgresql-datasource",
-      "uid": "${env}"
-     },
-     "rawSql": "SELECT CASE WHEN (((SELECT value FROM state WHERE key = 'challenger'))::jsonb #>> '{}') IS NULL THEN '—' ELSE 'v' || (((SELECT value FROM state WHERE key = 'challenger'))::jsonb #>> '{}') || ' · day ' || COUNT(s.value) || '/' || (((SELECT value FROM state WHERE key = 'shadow_days'))::jsonb #>> '{}') || COALESCE(' · ' || to_char(COALESCE(AVG((s.value ->> 1)::float8), 0), 'FM99999990.000') || ' / ' || to_char(COALESCE(AVG((s.value ->> 0)::float8), 0), 'FM99999990.000'), '') END AS value FROM (SELECT 1) one LEFT JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_scores'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_scores'))::jsonb ELSE '[]'::jsonb END) AS s(value) ON true",
+     "rawSql": "SELECT CASE WHEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') IS NULL THEN 'no night yet' ELSE 'night of ' || (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') || ' · ' || CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'run_mode'))::jsonb #>> '{}'), 'replay') = 'live' THEN 'finished ' || COALESCE(to_char(((((SELECT value FROM state WHERE key = 'last_run_at'))::jsonb #>> '{}'))::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC', 'at an unknown time') ELSE 'day ' || (((((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}'))::date - ((((SELECT value FROM state WHERE key = 'ops_start'))::jsonb #>> '{}'))::date + 1) || COALESCE(' of ' || (((((SELECT value FROM state WHERE key = 'ops_end'))::jsonb #>> '{}'))::date - ((((SELECT value FROM state WHERE key = 'ops_start'))::jsonb #>> '{}'))::date + 1), '') END END AS value",
      "rawQuery": true,
      "editorMode": "code",
      "format": "table"
@@ -555,18 +599,92 @@
    }
   },
   {
-   "id": 8,
+   "id": 7,
    "type": "stat",
-   "title": "Next review · latest",
-   "description": "Next scheduled quality-gate review, and the first day a new alert may start one (alert:); not a date while automation is paused or a shadow runs.",
+   "title": "Shadow active · latest",
+   "description": "Whether a candidate forecasts beside the version in service without being used: its version, the nights done and planned, and what it is compared with. If not, why not.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "${env}"
    },
    "gridPos": {
-    "x": 14,
+    "x": 11,
     "y": 1,
-    "w": 6,
+    "w": 7,
+    "h": 3
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${env}"
+     },
+     "rawSql": "SELECT COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), 'not recorded') AS value",
+     "rawQuery": true,
+     "editorMode": "code",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "/^value$/"
+    },
+    "textMode": "value",
+    "colorMode": "value",
+    "graphMode": "none",
+    "wideLayout": true,
+    "text": {
+     "valueSize": 13
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "noValue": "—",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     },
+     "mappings": [
+      {
+       "type": "regex",
+       "options": {
+        "pattern": "^(yes.*)$",
+        "result": {
+         "text": "$1",
+         "color": "purple"
+        }
+       }
+      }
+     ]
+    },
+    "overrides": []
+   }
+  },
+  {
+   "id": 8,
+   "type": "stat",
+   "title": "Next review · latest",
+   "description": "Next scheduled quality check of a new candidate, and the first day an alert may start one (alert:). Not a date while automatic changes are paused or a trial runs.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "${env}"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 1,
+    "w": 4,
     "h": 3
    },
    "targets": [
@@ -594,7 +712,7 @@
     "graphMode": "none",
     "wideLayout": true,
     "text": {
-     "valueSize": 16
+     "valueSize": 14
     }
    },
    "fieldConfig": {
@@ -627,9 +745,9 @@
     "uid": "${env}"
    },
    "gridPos": {
-    "x": 20,
+    "x": 22,
     "y": 1,
-    "w": 4,
+    "w": 2,
     "h": 3
    },
    "targets": [
@@ -693,8 +811,8 @@
   {
    "id": 10,
    "type": "table",
-   "title": "Open alerts",
-   "description": "Forecast quality alerts at the last night up to the day shown. Since is when the alert first opened, possibly before it became critical. Value, limit and severity are from the night shown. Action is known only for the latest night. Monitor only means this rule does not trigger retraining, even with Auto on.",
+   "title": "Forecast quality alerts",
+   "description": "Open at the last night up to the day shown. They are not system faults: the nightly run works. Since is when the alert first opened, possibly before it became critical. Value, limit and severity are from the night shown. Action is known only for the latest night. Monitor only means this rule does not start a retraining, even with Auto on.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "${env}"
@@ -772,7 +890,7 @@
    "id": 11,
    "type": "table",
    "title": "Flow runs",
-   "description": "Nightly flow runs in the time range, failed first, then interrupted, then newest. logs opens the Prefect run with its log (Production only, when the run has an id). commit, config and data are the code, configuration and source file (SHA-256) behind the forecast of that run.",
+   "description": "One row per attempt of a night, failed first, then interrupted, then newest. day: the day it forecasts. model: the version in service. dataset: the version of the data this night used and the last day in it; a corrected or typed-in day gives another version. model and configuration open the page in MLflow that explains them. run: what started it and the end of its id there, and in live operation the times it started and finished. An attempt without a forecast has no model, dataset, configuration or commit.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "${env}"
@@ -781,7 +899,7 @@
     "x": 0,
     "y": 14,
     "w": 24,
-    "h": 8
+    "h": 14
    },
    "targets": [
     {
@@ -790,7 +908,7 @@
       "type": "grafana-postgresql-datasource",
       "uid": "${env}"
      },
-     "rawSql": "SELECT n.date, n.status, n.seconds, n.error, CASE WHEN n.link != '' THEN 'logs' END AS prefect, substr(n.flow_run_id, 1, 8) AS run, substr(f.git_head, 1, 7) AS \"commit\", substr(f.config_sha256, 1, 8) AS config, (SELECT substr(r.value ->> 'data_sha256', 1, 8) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'releases'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'releases'))::jsonb ELSE '[]'::jsonb END) AS r(value) WHERE r.value ->> 'at' <= f.issued_at ORDER BY r.value ->> 'at' DESC LIMIT 1) AS data, n.link FROM ( SELECT forecast_date AS date, status_now AS status, seconds, COALESCE(error_class || ': ' || error_message, error_class, '') AS error, CASE WHEN '__PREFECT_URL__' = '' OR NOT '${env}'::text = 'bloodcast-prod' OR flow_run_id IS NULL OR flow_run_id = '' THEN '' ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS link, rowid AS id, forecast_date, flow_run_id FROM (SELECT night_runs.*, CASE WHEN status = 'started' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.rowid > night_runs.rowid) THEN 'interrupted' WHEN status = 'started' THEN 'running' ELSE status END AS status_now FROM night_runs) attempts WHERE EXTRACT(EPOCH FROM (forecast_date)::date)::bigint BETWEEN $__from / 1000 AND $__to / 1000) n LEFT JOIN (SELECT DISTINCT target_date, git_head, config_sha256, issued_at, flow_run_id FROM forecasts WHERE role = 'champion') f ON f.target_date = n.forecast_date AND n.status = 'ok' AND f.flow_run_id IS NOT DISTINCT FROM n.flow_run_id ORDER BY CASE n.status WHEN 'failed' THEN 0 WHEN 'interrupted' THEN 1 ELSE 2 END, n.forecast_date DESC, n.id DESC",
+     "rawSql": "SELECT n.forecast_date AS day, n.status_now AS status, COALESCE('v' || f.model_version, '') AS model, CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(COALESCE(v.dvc_md5, d.data_seen_sha256), 1, 8) || COALESCE(' · to ' || CASE WHEN v.last_data_date IS NOT NULL THEN LEAST(v.last_data_date, ((n.forecast_date)::date + (-1)::int)::text) ELSE (SELECT MAX(o.observed_date) FROM night_details o WHERE o.forecast_date <= n.forecast_date AND o.observed_value IS NOT NULL) END, ''), 'not recorded') END AS dataset, CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(COALESCE((SELECT (c.value ->> 'name') || ' · ' FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'configurations'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'configurations'))::jsonb ELSE '[]'::jsonb END) AS c(value) WHERE c.value ->> 'sha256' = f.config_sha256), '') || substr(f.config_sha256, 1, 8), 'not recorded') END AS configuration, CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(f.git_head, 1, 7), 'not recorded') END AS \"commit\", n.seconds, COALESCE(n.runner, CASE WHEN COALESCE(n.flow_run_id, '') != '' THEN 'flow run' ELSE 'attempt' END) || ' …' || right(COALESCE(n.runner_id, NULLIF(n.flow_run_id, ''), n.attempt_id), 8) || CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'run_mode'))::jsonb #>> '{}'), 'replay') = 'live' THEN ' · ' || to_char((n.started_at)::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || COALESCE(' – ' || to_char((n.finished_at)::timestamptz AT TIME ZONE 'UTC', 'HH24:MI:SS'), ', end not recorded') || ' UTC' ELSE '' END AS run, CASE WHEN n.log != '' THEN 'open' ELSE '' END AS log, COALESCE(n.error_class || ': ' || n.error_message, n.error_class, '') AS error, CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT '${env}'::text = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/models/' || (((SELECT value FROM state WHERE key = 'registered_model'))::jsonb #>> '{}') || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link, CASE WHEN '__MLFLOW_URL__' = '' OR (((SELECT value FROM state WHERE key = 'runs'))::jsonb -> f.model_version ->> 'run_id') IS NULL OR NOT '${env}'::text = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || (((SELECT value FROM state WHERE key = 'runs'))::jsonb -> f.model_version ->> 'experiment_id') || '/runs/' || (((SELECT value FROM state WHERE key = 'runs'))::jsonb -> f.model_version ->> 'run_id') || '/artifacts/config.yaml' END AS configuration_link, n.log AS log_link FROM (SELECT night_runs.*, rowid AS id, CASE WHEN COALESCE(log_url, '') != '' THEN log_url WHEN '__PREFECT_URL__' = '' OR NOT '${env}'::text = 'bloodcast-prod' OR COALESCE(flow_run_id, '') = '' OR COALESCE(runner, 'Prefect') != 'Prefect' THEN '' ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS log, CASE WHEN status = 'started' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.rowid > night_runs.rowid) THEN 'interrupted' WHEN status = 'started' THEN 'running' ELSE status END AS status_now FROM night_runs WHERE EXTRACT(EPOCH FROM (forecast_date)::date)::bigint BETWEEN $__from / 1000 AND $__to / 1000) n LEFT JOIN forecasts f ON f.role = 'champion' AND f.target_date = n.forecast_date AND n.status_now = 'ok' LEFT JOIN data_versions v ON v.forecast_date = n.forecast_date AND n.status_now = 'ok' LEFT JOIN night_details d ON d.forecast_date = n.forecast_date AND n.status_now = 'ok' ORDER BY CASE n.status_now WHEN 'failed' THEN 0 WHEN 'interrupted' THEN 1 ELSE 2 END, n.forecast_date DESC, n.id DESC",
      "rawQuery": true,
      "editorMode": "code",
      "format": "table"
@@ -814,7 +932,7 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "link"
+       "options": "model_link"
       },
       "properties": [
        {
@@ -826,19 +944,31 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "date"
+       "options": "configuration_link"
       },
       "properties": [
        {
-        "id": "custom.width",
-        "value": 105
+        "id": "custom.hidden",
+        "value": true
        }
       ]
      },
      {
       "matcher": {
        "id": "byName",
-       "options": "status"
+       "options": "log_link"
+      },
+      "properties": [
+       {
+        "id": "custom.hidden",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "day"
       },
       "properties": [
        {
@@ -850,43 +980,7 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "seconds"
-      },
-      "properties": [
-       {
-        "id": "custom.width",
-        "value": 80
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "prefect"
-      },
-      "properties": [
-       {
-        "id": "custom.width",
-        "value": 70
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "run"
-      },
-      "properties": [
-       {
-        "id": "custom.width",
-        "value": 90
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "commit"
+       "options": "status"
       },
       "properties": [
        {
@@ -898,34 +992,121 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "config"
+       "options": "model"
       },
       "properties": [
        {
         "id": "custom.width",
-        "value": 90
+        "value": 70
        }
       ]
      },
      {
       "matcher": {
        "id": "byName",
-       "options": "data"
+       "options": "dataset"
       },
       "properties": [
        {
         "id": "custom.width",
-        "value": 90
+        "value": 190
        }
       ]
      },
      {
       "matcher": {
        "id": "byName",
-       "options": "prefect"
+       "options": "configuration"
       },
       "properties": [
-       {"id": "links", "value": [{"title": "Prefect", "url": "${__data.fields.link}", "targetBlank": true}]}
+       {
+        "id": "custom.width",
+        "value": 280
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "commit"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 80
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "seconds"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 75
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "run"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 230
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "log"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 60
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "model"
+      },
+      "properties": [
+       {"id": "links", "value": [{"title": "MLflow", "url": "${__data.fields.model_link}", "targetBlank": true}]}
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "configuration"
+      },
+      "properties": [
+       {"id": "links", "value": [{"title": "MLflow", "url": "${__data.fields.configuration_link}", "targetBlank": true}]}
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "log"
+      },
+      "properties": [
+       {"id": "links", "value": [{"title": "Log", "url": "${__data.fields.log_link}", "targetBlank": true}]}
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "log"
+      },
+      "properties": [
+       {"id": "custom.hidden", "value": true, "title": "NoLog"}
       ]
      },
      {
@@ -977,16 +1158,655 @@
   },
   {
    "id": 12,
+   "type": "row",
+   "title": "Shadow model: ${shadow}",
+   "collapsed": true,
+   "gridPos": {
+    "x": 0,
+    "y": 28,
+    "w": 24,
+    "h": 1
+   },
+   "panels": [
+    {
+     "id": 20,
+     "type": "table",
+     "title": "Shadow · who",
+     "description": "The candidate and the version in service beside each other. inputs and settings are those each was trained with.",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${env}"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 29,
+      "w": 12,
+      "h": 8
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${env}"
+       },
+       "rawSql": "SELECT (r.value ->> 'what') AS \"what\", (r.value ->> 'candidate') AS \"candidate\", (r.value ->> 'in service') AS \"in service\", (r.value ->> 'differs') AS \"differs\" FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'who')::jsonb) = 'array' THEN ((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'who')::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY r.key",
+       "rawQuery": true,
+       "editorMode": "code",
+       "format": "table"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "noValue": "—",
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        }
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "what"
+        },
+        "properties": [
+         {
+          "id": "custom.width",
+          "value": 130
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "differs"
+        },
+        "properties": [
+         {
+          "id": "custom.width",
+          "value": 70
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 21,
+     "type": "table",
+     "title": "Shadow · progress and rule",
+     "description": "The trial that runs on the day shown, otherwise the last finished one. Nights without a real number are left out of both sides.",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${env}"
+     },
+     "gridPos": {
+      "x": 12,
+      "y": 29,
+      "w": 12,
+      "h": 8
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${env}"
+       },
+       "rawSql": "SELECT (r.value ->> 'what') AS \"what\", (r.value ->> 'said') AS \"said\" FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'progress')::jsonb) = 'array' THEN ((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'progress')::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY r.key",
+       "rawQuery": true,
+       "editorMode": "code",
+       "format": "table"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "noValue": "—",
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        }
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "what"
+        },
+        "properties": [
+         {
+          "id": "custom.width",
+          "value": 150
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 22,
+     "type": "table",
+     "title": "Shadow · performance on the same nights",
+     "description": "Both forecast the same nights, only the version in service was used. Range: as shown to readers. The decision compares the mean pinball loss.",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${env}"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 37,
+      "w": 12,
+      "h": 9
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${env}"
+       },
+       "rawSql": "SELECT (r.value ->> 'measure') AS \"measure\", (r.value ->> 'candidate') AS \"candidate\", (r.value ->> 'in service') AS \"in service\", (r.value ->> 'difference') AS \"difference\", (r.value ->> 'better') AS \"better\" FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'performance')::jsonb) = 'array' THEN ((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'performance')::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY r.key",
+       "rawQuery": true,
+       "editorMode": "code",
+       "format": "table"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "noValue": "—",
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        }
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "measure"
+        },
+        "properties": [
+         {
+          "id": "custom.width",
+          "value": 250
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 23,
+     "type": "timeseries",
+     "title": "Shadow · running difference in pinball loss",
+     "description": "Sum over the nights so far of the loss of the candidate minus the loss of the version in service. Below zero the candidate is ahead.",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${env}"
+     },
+     "gridPos": {
+      "x": 12,
+      "y": 37,
+      "w": 12,
+      "h": 9
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${env}"
+       },
+       "rawSql": "SELECT EXTRACT(EPOCH FROM ((r.value ->> 'day'))::date)::bigint AS time, (r.value ->> 'running')::float8 AS running, 0 AS zero FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'nights')::jsonb) = 'array' THEN ((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'nights')::jsonb ELSE '[]'::jsonb END) AS r(value) ORDER BY 1",
+       "rawQuery": true,
+       "editorMode": "code",
+       "format": "time_series"
+      }
+     ],
+     "options": {
+      "legend": {
+       "displayMode": "list",
+       "placement": "bottom",
+       "showLegend": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "none"
+      }
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "lineWidth": 2,
+        "showPoints": "never",
+        "spanNulls": null,
+        "fillOpacity": 0,
+        "axisSoftMin": null,
+        "axisPlacement": "left"
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "running"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "candidate minus in service"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "purple"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 2
+         },
+         {
+          "id": "custom.showPoints",
+          "value": "always"
+         },
+         {
+          "id": "custom.pointSize",
+          "value": 7
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "zero"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "equal"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "gray"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 1
+         },
+         {
+          "id": "custom.lineStyle",
+          "value": {
+           "fill": "dash",
+           "dash": [
+            8,
+            6
+           ]
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 24,
+     "type": "timeseries",
+     "title": "Shadow · real demand and both forecasts",
+     "description": "Real demand of each night of the trial, the middle forecast of both, and their ranges as thin lines.",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${env}"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 46,
+      "w": 24,
+      "h": 9
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${env}"
+       },
+       "rawSql": "SELECT EXTRACT(EPOCH FROM ((r.value ->> 'day'))::date)::bigint AS time, (r.value ->> 'real')::float8 AS real, (r.value ->> 'candidate')::float8 AS candidate, (r.value ->> 'c_lower')::float8 AS c_lower, (r.value ->> 'c_upper')::float8 AS c_upper, (r.value ->> 'in_service')::float8 AS in_service, (r.value ->> 'a_lower')::float8 AS a_lower, (r.value ->> 'a_upper')::float8 AS a_upper FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'nights')::jsonb) = 'array' THEN ((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'nights')::jsonb ELSE '[]'::jsonb END) AS r(value) ORDER BY 1",
+       "rawQuery": true,
+       "editorMode": "code",
+       "format": "time_series"
+      }
+     ],
+     "options": {
+      "legend": {
+       "displayMode": "list",
+       "placement": "bottom",
+       "showLegend": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "none"
+      }
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "lineWidth": 2,
+        "showPoints": "never",
+        "spanNulls": null,
+        "fillOpacity": 0,
+        "axisSoftMin": null,
+        "axisPlacement": "left"
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "real"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "real demand"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "text"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 2
+         },
+         {
+          "id": "custom.showPoints",
+          "value": "always"
+         },
+         {
+          "id": "custom.pointSize",
+          "value": 7
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "candidate"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "candidate"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "purple"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 2
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "c_lower"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "candidate, low end"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "purple"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 1
+         },
+         {
+          "id": "custom.lineStyle",
+          "value": {
+           "fill": "dash",
+           "dash": [
+            8,
+            6
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "c_upper"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "candidate, high end"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "purple"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 1
+         },
+         {
+          "id": "custom.lineStyle",
+          "value": {
+           "fill": "dash",
+           "dash": [
+            8,
+            6
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "in_service"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "in service"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "blue"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 2
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "a_lower"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "in service, low end"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "blue"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 1
+         },
+         {
+          "id": "custom.lineStyle",
+          "value": {
+           "fill": "dash",
+           "dash": [
+            8,
+            6
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "a_upper"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "in service, high end"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "blue"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 1
+         },
+         {
+          "id": "custom.lineStyle",
+          "value": {
+           "fill": "dash",
+           "dash": [
+            8,
+            6
+           ]
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 25,
+     "type": "table",
+     "title": "Shadow · nights",
+     "description": "Every night both are compared on. error: distance of the middle forecast from the real demand.",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "${env}"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 55,
+      "w": 24,
+      "h": 10
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${env}"
+       },
+       "rawSql": "SELECT (r.value ->> 'day') AS \"day\", (r.value ->> 'real')::float8 AS \"real\", (r.value ->> 'candidate')::float8 AS \"candidate\", (r.value ->> 'in_service')::float8 AS \"in_service\", (r.value ->> 'error_candidate')::float8 AS \"error_candidate\", (r.value ->> 'error_in_service')::float8 AS \"error_in_service\", (r.value ->> 'pinball_candidate')::float8 AS \"pinball_candidate\", (r.value ->> 'pinball_in_service')::float8 AS \"pinball_in_service\", (r.value ->> 'closer') AS \"closer\" FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'nights')::jsonb) = 'array' THEN ((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'nights')::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY r.key",
+       "rawQuery": true,
+       "editorMode": "code",
+       "format": "table"
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "noValue": "—",
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        }
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byRegexp",
+         "options": "candidate|in_service|error_.*|pinball_.*"
+        },
+        "properties": [
+         {
+          "id": "decimals",
+          "value": 2
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": 13,
    "type": "timeseries",
-   "title": "MAE${window}",
-   "description": "Mean absolute error of the middle forecast, in the unit of demand, over the last window of scored nights (line) and each day (points). It explains the pinball loss and has no limit of its own: no alert uses it. A window not yet full has no value.",
+   "title": "Average error (MAE), last ${window} at each date",
+   "description": "Mean absolute error of the middle forecast, in the unit of demand. Each point of the line is the mean over the ${window} that end on that date; the dots are single nights. No alert uses it, so it has no limit. The line starts when the first window is full.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "${env}"
    },
    "gridPos": {
     "x": 0,
-    "y": 22,
+    "y": 29,
     "w": 8,
     "h": 8
    },
@@ -1033,6 +1853,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "one night"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1060,6 +1884,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "mean of the last ${window}"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1076,17 +1904,17 @@
    }
   },
   {
-   "id": 13,
+   "id": 14,
    "type": "timeseries",
-   "title": "Pinball loss${window}",
-   "description": "Pinball loss weights underestimates by the forecast quantile and overestimates by its complement. Lower is better. Points average the quantiles each day. The line averages a full window. Reference comes from validation. An absent limit is unset in this store or, for warning, unreachable because critical applies first. Symmetric log scale.",
+   "title": "Pinball loss, last ${window} at each date",
+   "description": "Pinball loss scores the middle forecast and both ends of the range. Lower is better. Each point of the line is the mean over the ${window} that end on that date; the dots are single nights. Reference comes from the year before operation. An absent limit is not set in this store, or cannot be reached because critical applies first. Symmetric log scale. Orange shade: an alert about this measure was open; point at it for the dates and the limit. A gap in the line is a night without a real number. Blue dashed line: another version went into service. Grey dashed line: a candidate was discarded.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "${env}"
    },
    "gridPos": {
     "x": 8,
-    "y": 22,
+    "y": 29,
     "w": 8,
     "h": 8
    },
@@ -1138,6 +1966,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "one night"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1164,6 +1996,10 @@
        "options": "rolling"
       },
       "properties": [
+       {
+        "id": "displayName",
+        "value": "mean of the last ${window}"
+       },
        {
         "id": "color",
         "value": {
@@ -1213,6 +2049,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "warning above"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1242,6 +2082,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "critical above"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1268,17 +2112,17 @@
    }
   },
   {
-   "id": 14,
+   "id": 15,
    "type": "timeseries",
-   "title": "Coverage${window}",
-   "description": "Coverage is the share of scored days inside the interval. Raw uses the model output. Served uses what users saw after any adjustment. Limits apply to raw coverage. A missing limit line means the store has no such limit.",
+   "title": "Nights inside the range, last ${window} at each date",
+   "description": "Share of the ${window} that end on each date whose real demand was inside the range. Served is what readers saw after the adjustment, raw is the model alone. Limits apply to raw. A missing limit line means the store has no such limit. Orange shade: an alert about this measure was open; point at it for the dates and the limit. A gap in the line is a night without a real number. Blue dashed line: another version went into service. Grey dashed line: a candidate was discarded.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "${env}"
    },
    "gridPos": {
     "x": 16,
-    "y": 22,
+    "y": 29,
     "w": 8,
     "h": 8
    },
@@ -1289,7 +2133,7 @@
       "type": "grafana-postgresql-datasource",
       "uid": "${env}"
      },
-     "rawSql": "SELECT EXTRACT(EPOCH FROM (date)::date)::bigint AS time, served_rolling_coverage AS served, rolling_coverage AS raw, (((SELECT value FROM state WHERE key = 'nominal_coverage'))::jsonb #>> '{}')::float8 AS target, (((SELECT value FROM state WHERE key = 'reference_coverage'))::jsonb #>> '{}')::float8 - (((SELECT value FROM state WHERE key = 'rule_thresholds'))::jsonb #>> '{coverage_drop}')::float8 AS \"warning (raw)\", (((SELECT value FROM state WHERE key = 'reference_coverage'))::jsonb #>> '{}')::float8 - (((SELECT value FROM state WHERE key = 'rule_thresholds'))::jsonb #>> '{coverage_drop_critical}')::float8 AS \"critical (raw)\" FROM monitoring WHERE EXTRACT(EPOCH FROM (date)::date)::bigint BETWEEN $__from / 1000 AND $__to / 1000 ORDER BY date",
+     "rawSql": "SELECT EXTRACT(EPOCH FROM (date)::date)::bigint AS time, COALESCE(served_rolling_coverage, rolling_coverage) AS served, rolling_coverage AS raw, (((SELECT value FROM state WHERE key = 'nominal_coverage'))::jsonb #>> '{}')::float8 AS target, (((SELECT value FROM state WHERE key = 'reference_coverage'))::jsonb #>> '{}')::float8 - (((SELECT value FROM state WHERE key = 'rule_thresholds'))::jsonb #>> '{coverage_drop}')::float8 AS \"warning (raw)\", (((SELECT value FROM state WHERE key = 'reference_coverage'))::jsonb #>> '{}')::float8 - (((SELECT value FROM state WHERE key = 'rule_thresholds'))::jsonb #>> '{coverage_drop_critical}')::float8 AS \"critical (raw)\" FROM monitoring WHERE EXTRACT(EPOCH FROM (date)::date)::bigint BETWEEN $__from / 1000 AND $__to / 1000 ORDER BY date",
      "rawQuery": true,
      "editorMode": "code",
      "format": "time_series"
@@ -1326,6 +2170,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "served range"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1344,6 +2192,10 @@
        "options": "raw"
       },
       "properties": [
+       {
+        "id": "displayName",
+        "value": "raw range"
+       },
        {
         "id": "color",
         "value": {
@@ -1393,6 +2245,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "warning below (raw)"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1422,6 +2278,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "critical below (raw)"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1448,17 +2308,17 @@
    }
   },
   {
-   "id": 15,
+   "id": 16,
    "type": "timeseries",
-   "title": "Miss above / below${window}",
-   "description": "Days in the last window of scored nights with the actual above the served upper bound or below the lower bound, and the alert limits. A missing limit line means the store has no such limit. A window not yet full has no value.",
+   "title": "Nights outside the range, in the last ${window} at each date",
+   "description": "How many of the ${window} that end on each date had a real demand above or below the served range. Example with 28 nights: the point at 2019-11-06 counts the nights 2019-10-10 to 2019-11-06, so 6 above means six of them. A missing limit line means the store has no such limit. Orange shade: the alert for nights above was open. Yellow shade: the one for nights below. Point at a shade for its dates and limit. A gap in the line is a night without a real number.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "${env}"
    },
    "gridPos": {
     "x": 0,
-    "y": 30,
+    "y": 37,
     "w": 12,
     "h": 7
    },
@@ -1506,6 +2366,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "nights above the range (last ${window})"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1532,6 +2396,10 @@
        "options": "below"
       },
       "properties": [
+       {
+        "id": "displayName",
+        "value": "nights below the range (last ${window})"
+       },
        {
         "id": "color",
         "value": {
@@ -1570,6 +2438,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "${limit_above}"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1599,10 +2471,14 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "${limit_below}"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
-         "fixedColor": "orange"
+         "fixedColor": "yellow"
         }
        },
        {
@@ -1625,17 +2501,17 @@
    }
   },
   {
-   "id": 16,
+   "id": 17,
    "type": "timeseries",
-   "title": "PSI demand${psi_window}",
-   "description": "Population stability index (PSI) compares the shares of demand in each band of the training reference with the recent window, which can include days before the first forecast. Larger values mean a bigger shift. A missing limit line means the store has no such limit.",
+   "title": "Shift of demand (PSI), last ${psi_window} at each date",
+   "description": "Population stability index: how differently the ${psi_window} that end on each date are spread over the demand bands of the training data. Larger means a bigger shift. Checked once a week. A missing limit line means the store has no such limit. Orange shade: an alert about this measure was open; point at it for the dates and the limit. A gap in the line is a night without a real number. Blue dashed line: another version went into service. Grey dashed line: a candidate was discarded.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "${env}"
    },
    "gridPos": {
     "x": 12,
-    "y": 30,
+    "y": 37,
     "w": 12,
     "h": 7
    },
@@ -1682,6 +2558,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "PSI"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1708,6 +2588,10 @@
        "options": "warning"
       },
       "properties": [
+       {
+        "id": "displayName",
+        "value": "warning above"
+       },
        {
         "id": "color",
         "value": {
@@ -1738,6 +2622,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "critical above"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1764,17 +2652,17 @@
    }
   },
   {
-   "id": 17,
+   "id": 18,
    "type": "timeseries",
    "title": "Night duration (s)",
-   "description": "Seconds each nightly run took, by forecast date. Crosses are failed attempts (at the time they ran) and interrupted attempts (at 0).",
+   "description": "Real seconds each nightly run took, by the day it forecasts. Red: failed attempts, at the time they ran. Orange: interrupted attempts, drawn at 0 because their end is unknown.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "${env}"
    },
    "gridPos": {
     "x": 0,
-    "y": 37,
+    "y": 44,
     "w": 24,
     "h": 6
    },
@@ -1900,19 +2788,19 @@
    }
   },
   {
-   "id": 18,
+   "id": 19,
    "type": "table",
    "title": "Decisions",
-   "description": "Model decisions, newest first. Delta compares candidate mean pinball with the champion on the same days. Negative is better. A slightly worse candidate can pass within the configured tolerance and enter shadow evaluation. A pass alone does not promote it. Markers show promotions, rejections, failed gates and rollbacks.",
+   "description": "One row per decision about a model, newest first, from the check of the candidate to its promotion or end, as known after the last night. A discarded candidate is a normal result, not a failed job. Differences are the pinball loss of the candidate against the version in service: negative is better. A slightly worse candidate may pass the quality check within the tolerance and go on trial. candidate is empty when no model was proposed; compared with is empty for the first model; in service is empty for a candidate that was never used. steps: the stored events. candidate opens the version in MLflow; the same record is a run of the experiment decisions there.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "${env}"
    },
    "gridPos": {
     "x": 0,
-    "y": 43,
+    "y": 50,
     "w": 24,
-    "h": 10
+    "h": 11
    },
    "targets": [
     {
@@ -1921,7 +2809,7 @@
       "type": "grafana-postgresql-datasource",
       "uid": "${env}"
      },
-     "rawSql": "SELECT date, event, version, CASE WHEN link != '' THEN 'open' END AS mlflow, delta, candidate, champion, days, operator, trigger, link FROM ( SELECT e.date AS date, e.rowid AS id, CASE e.event WHEN 'gate_pass' THEN 'Gate pass' WHEN 'gate_fail' THEN 'Gate fail' WHEN 'promote' THEN 'Promote' WHEN 'reject' THEN 'Reject' WHEN 'rollback' THEN 'Rollback' WHEN 'pause' THEN 'Pause' WHEN 'resume' THEN 'Resume' WHEN 'shadow_abort' THEN 'Shadow abort' ELSE e.event END AS event, CASE WHEN v.version IS NULL THEN '—' ELSE 'v' || v.version || COALESCE(' ← v' || (e.details::jsonb ->> 'replaced'), '') END AS version, CASE WHEN (e.details::jsonb ->> 'champion_pinball')::float8 > 0 THEN COALESCE((e.details::jsonb ->> 'candidate_pinball'), (e.details::jsonb ->> 'challenger_pinball'))::float8 / (e.details::jsonb ->> 'champion_pinball')::float8 - 1 END AS delta, COALESCE((e.details::jsonb ->> 'candidate_pinball'), (e.details::jsonb ->> 'challenger_pinball'))::float8 AS candidate, (e.details::jsonb ->> 'champion_pinball')::float8 AS champion, COALESCE((e.details::jsonb ->> 'gate_days'), (e.details::jsonb ->> 'shadow_days'))::float8 AS days, COALESCE((e.details::jsonb ->> 'operator'), '') AS operator, CASE WHEN e.event IN ('rollback', 'pause', 'resume') THEN 'manual' || COALESCE(' · ' || (e.details::jsonb ->> 'reason'), '') WHEN r.reason LIKE 'alert:%' THEN CASE WHEN (e.details::jsonb ->> 'retry') = 'true' THEN 'retry · ' ELSE '' END || substr(r.reason, 7) WHEN r.reason LIKE 'initial%' THEN 'initial' ELSE COALESCE(r.reason, '') END AS trigger, CASE WHEN v.version IS NULL OR '__MLFLOW_URL__' = '' OR NOT '${env}'::text = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/models/' || (((SELECT value FROM state WHERE key = 'registered_model'))::jsonb #>> '{}') || '/versions/' || v.version || '?workflowType=machine_learning' END AS link FROM model_events e LEFT JOIN (SELECT g.rowid AS id, CASE WHEN g.event = 'gate_pass' THEN (SELECT t.model_version FROM model_events t WHERE t.event = 'train' AND t.date = g.date AND t.rowid > g.rowid ORDER BY t.rowid LIMIT 1) WHEN g.event IN ('gate_fail') THEN NULL WHEN g.model_version ~ '^[0-9]' THEN g.model_version END AS version FROM model_events g) v ON v.id = e.rowid LEFT JOIN (SELECT p.rowid AS id, COALESCE((p.details::jsonb ->> 'reason'), (SELECT (t.details::jsonb ->> 'reason') FROM model_events t WHERE t.event = 'train' AND t.model_version = p.model_version AND t.rowid < p.rowid ORDER BY t.rowid DESC LIMIT 1)) AS reason FROM model_events p) r ON r.id = e.rowid WHERE e.event NOT IN ('train', 'value_confirmed') AND e.date <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD')) decisions ORDER BY date DESC, id DESC",
+     "rawSql": "SELECT r.value ->> 'started' AS \"started\", r.value ->> 'candidate' AS \"candidate\", r.value ->> 'why' AS \"why\", r.value ->> 'compared with' AS \"compared with\", r.value ->> 'quality check' AS \"quality check\", r.value ->> 'shadow trial' AS \"shadow trial\", r.value ->> 'outcome' AS \"outcome\", r.value ->> 'in service' AS \"in service\", r.value ->> 'dataset' AS \"dataset\", r.value ->> 'steps' AS \"steps\", CASE WHEN '__MLFLOW_URL__' = '' OR r.value ->> 'version' IS NULL OR NOT '${env}'::text = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/models/' || (((SELECT value FROM state WHERE key = 'registered_model'))::jsonb #>> '{}') || '/versions/' || (r.value ->> 'version') || '?workflowType=machine_learning' END AS candidate_link FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'decision_records'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'decision_records'))::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) WHERE r.value ->> 'started' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY r.key",
      "rawQuery": true,
      "editorMode": "code",
      "format": "table"
@@ -1945,7 +2833,7 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "link"
+       "options": "candidate_link"
       },
       "properties": [
        {
@@ -1957,60 +2845,21 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "date"
+       "options": "candidate"
       },
       "properties": [
-       {
-        "id": "custom.width",
-        "value": 105
-       }
+       {"id": "links", "value": [{"title": "MLflow", "url": "${__data.fields.candidate_link}", "targetBlank": true}]}
       ]
      },
      {
       "matcher": {
        "id": "byName",
-       "options": "event"
+       "options": "started"
       },
       "properties": [
        {
         "id": "custom.width",
-        "value": 130
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "version"
-      },
-      "properties": [
-       {
-        "id": "custom.width",
-        "value": 90
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "mlflow"
-      },
-      "properties": [
-       {
-        "id": "custom.width",
-        "value": 70
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "delta"
-      },
-      "properties": [
-       {
-        "id": "custom.width",
-        "value": 75
+        "value": 95
        }
       ]
      },
@@ -2022,92 +2871,91 @@
       "properties": [
        {
         "id": "custom.width",
-        "value": 90
+        "value": 150
        }
       ]
      },
      {
       "matcher": {
        "id": "byName",
-       "options": "champion"
+       "options": "why"
       },
       "properties": [
        {
         "id": "custom.width",
-        "value": 90
+        "value": 230
        }
       ]
      },
      {
       "matcher": {
        "id": "byName",
-       "options": "days"
+       "options": "compared with"
       },
       "properties": [
        {
         "id": "custom.width",
-        "value": 60
+        "value": 110
        }
       ]
      },
      {
       "matcher": {
        "id": "byName",
-       "options": "operator"
+       "options": "quality check"
       },
       "properties": [
        {
         "id": "custom.width",
-        "value": 90
+        "value": 200
        }
       ]
      },
      {
       "matcher": {
        "id": "byName",
-       "options": "mlflow"
-      },
-      "properties": [
-       {"id": "links", "value": [{"title": "MLflow", "url": "${__data.fields.link}", "targetBlank": true}]}
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "delta"
+       "options": "shadow trial"
       },
       "properties": [
        {
-        "id": "unit",
-        "value": "percentunit"
-       },
-       {
-        "id": "decimals",
-        "value": 1
+        "id": "custom.width",
+        "value": 170
        }
       ]
      },
      {
       "matcher": {
        "id": "byName",
-       "options": "candidate"
+       "options": "outcome"
       },
       "properties": [
        {
-        "id": "decimals",
-        "value": 3
+        "id": "custom.width",
+        "value": 190
        }
       ]
      },
      {
       "matcher": {
        "id": "byName",
-       "options": "champion"
+       "options": "in service"
       },
       "properties": [
        {
-        "id": "decimals",
-        "value": 3
+        "id": "custom.width",
+        "value": 230
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "dataset"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 190
        }
       ]
      }

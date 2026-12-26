@@ -27,7 +27,7 @@ from fastapi.testclient import TestClient
 
 from bloodcast import api as api_mod
 from bloodcast.ops.daily import bootstrap, load_context, run_day
-from bloodcast.ops import database
+from bloodcast.ops import database, decisions
 from bloodcast.ops.store import Store, copy_to_postgres, night_finished, night_started
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -38,7 +38,9 @@ GRAFANA = ROOT / "docker" / "grafana"
 def _load(name):
     board = json.loads((GRAFANA / "dashboards" / name).read_text(encoding="utf-8"))
     board["rows"] = [p for p in board["panels"] if p["type"] == "row"]
-    board["panels"] = [p for p in board["panels"] if p["type"] != "row"]
+    board["texts"] = [p for p in board["panels"] if p["type"] == "text"]
+    board["trial"] = [p for q in board["panels"] for p in q.get("panels", [])]
+    board["panels"] = [p for p in board["panels"] if p["type"] not in ("row", "text")]
     return board
 
 
@@ -151,6 +153,14 @@ def same_on_postgres(db, original, fill, rows):
             assert a[key] == (pytest.approx(b[key], rel=1e-9, abs=1e-12) if isinstance(b[key], float) else b[key]), (key, a, b)
 
 
+def refreshed(db):
+    """What a night writes after it is committed (ops/decisions.py)."""
+    store_ = Store(db)
+    records = decisions.store_records(store_)
+    store_.close()
+    return records
+
+
 def edited(db, tmp_path, **state):
     """A copy of the store with some state values replaced."""
     copy = tmp_path / "copy.db"
@@ -195,7 +205,7 @@ def test_the_real_nights_produced_what_the_dashboard_must_show(store):
 # ---------------------------------------------------------------- time series, against pandas
 
 def test_pinball_is_the_stored_rolling_mean_with_gaps_before_the_window_is_full(store):
-    got = run(store, sql_of("Pinball loss${window}"))
+    got = run(store, sql_of("Pinball loss, last ${window} at each date"))
     mon = monitoring(store)
     expected = mon["score"].rolling(WINDOW, min_periods=WINDOW).mean()
     assert list(got["time"]) == [stamp(d) for d in mon["date"].dt.date.astype(str)]
@@ -210,7 +220,7 @@ def test_pinball_is_the_stored_rolling_mean_with_gaps_before_the_window_is_full(
 
 
 def test_mae_is_the_mean_absolute_error_of_the_window(store):
-    got = run(store, sql_of("MAE${window}"))
+    got = run(store, sql_of("Average error (MAE), last ${window} at each date"))
     mon = monitoring(store)
     error = (mon["actual"] - mon["forecast"]).abs()
     assert list(got["time"]) == [stamp(d) for d in mon["date"].dt.date.astype(str)]
@@ -220,7 +230,7 @@ def test_mae_is_the_mean_absolute_error_of_the_window(store):
 
 
 def test_coverage_shows_served_and_raw_with_target_and_limits_from_the_state(store):
-    got = run(store, sql_of("Coverage${window}"))
+    got = run(store, sql_of("Nights inside the range, last ${window} at each date"))
     mon = monitoring(store)
     pd.testing.assert_series_equal(got["served"], mon["served_rolling_coverage"].rename("served"), check_names=False)
     pd.testing.assert_series_equal(got["raw"], mon["rolling_coverage"].rename("raw"), check_names=False)
@@ -231,7 +241,7 @@ def test_coverage_shows_served_and_raw_with_target_and_limits_from_the_state(sto
 
 
 def test_misses_count_rows_of_the_window_and_stay_empty_until_it_is_full(store):
-    got = run(store, sql_of("Miss above / below${window}"))
+    got = run(store, sql_of("Nights outside the range, in the last ${window} at each date"))
     mon = monitoring(store)
     above = (mon["actual"] > mon["served_upper"].fillna(mon["upper"])).astype(float)
     below = (mon["actual"] < mon["served_lower"].fillna(mon["lower"])).astype(float)
@@ -245,14 +255,14 @@ def test_a_day_without_a_scored_night_is_a_gap_not_a_zero(store, tmp_path):
     copy = edited(store, tmp_path)
     with sqlite3.connect(copy) as conn:
         conn.execute("DELETE FROM monitoring WHERE date = '2019-02-05'")
-    got = run(copy, sql_of("Pinball loss${window}"))
+    got = run(copy, sql_of("Pinball loss, last ${window} at each date"))
     assert stamp("2019-02-05") not in set(got["time"])  # no row, so no point; the line breaks over the gap
     panel = next(p for p in OPS["panels"] if p["title"].startswith("Pinball"))
     assert 86400000 < panel["fieldConfig"]["defaults"]["custom"]["spanNulls"] < 172800000
 
 
 def test_psi_is_the_weekly_check_with_limits_from_the_policy(store):
-    got = run(store, sql_of("PSI demand${psi_window}"))
+    got = run(store, sql_of("Shift of demand (PSI), last ${psi_window} at each date"))
     with connect(store) as conn:
         rows = pd.read_sql("SELECT psi_checked_date, psi_demand FROM incident_history WHERE psi_demand IS NOT NULL", conn)
     expected = rows.drop_duplicates("psi_checked_date")
@@ -278,17 +288,17 @@ def annotation(name):
 
 def test_shading_starts_on_the_day_the_plotted_value_crosses_the_plotted_limit(store):
     plotted = {
-        "error_too_high": (run(store, sql_of("Pinball loss${window}")), "rolling", ["warning", "critical"], lambda v, l: v > l),
-        "coverage_too_low": (run(store, sql_of("Coverage${window}")), "raw", ["warning (raw)", "critical (raw)"], lambda v, l: v < l),
-        "upper_misses": (run(store, sql_of("Miss above / below${window}")), "above", ["limit above"], lambda v, l: v >= l),
+        "error_too_high": (run(store, sql_of("Pinball loss, last ${window} at each date")), "rolling", ["warning", "critical"], lambda v, l: v > l),
+        "coverage_too_low": (run(store, sql_of("Nights inside the range, last ${window} at each date")), "raw", ["warning (raw)", "critical (raw)"], lambda v, l: v < l),
+        "upper_misses": (run(store, sql_of("Nights outside the range, in the last ${window} at each date")), "above", ["limit above"], lambda v, l: v >= l),
     }
     seen = set()
-    for name, family in (("Alert: pinball", "error_too_high"), ("Alert: coverage", "coverage_too_low"), ("Alert: misses", "upper_misses")):
+    for name, family in (("Alert: pinball", "error_too_high"), ("Alert: coverage", "coverage_too_low"), ("Alert: misses above", "upper_misses")):
         regions = run(store, annotation(name))
         if regions.empty:
             continue
         frame, column, limits, crosses = plotted[family]
-        for _, region in regions[regions["text"] == family].iterrows():
+        for _, region in regions[regions["tags"] == family].iterrows():
             seen.add(family)
             at = frame[frame["time"] == region["time"]]
             assert len(at) == 1, f"{family}: a region starts on a day that is not plotted"
@@ -304,30 +314,38 @@ def test_alert_regions_cover_the_open_days_and_say_which_rule(store):
     with connect(store) as conn:
         spans = pd.read_sql("SELECT forecast_date, incidents FROM incident_history", conn)
     for _, region in regions.iterrows():
-        assert region["text"] == "demand_drift" and region["timeEnd"] > region["time"]
+        assert region["tags"] == "demand_drift" and region["timeEnd"] > region["time"] and region["text"].startswith("Alert open ") and "PSI above 0." in region["text"]
     opened = {i["first_seen"] for incidents in spans["incidents"] for i in json.loads(incidents) if i["rule"] == "demand_drift"}
     assert {pd.Timestamp(stamp_, unit="s").strftime("%Y-%m-%d") for stamp_ in regions["time"]} == opened
 
 
 # ---------------------------------------------------------------- status row and tables
 
-def test_pipeline_state_follows_the_clock_the_schedule_and_the_last_attempt(store, tmp_path):
+def test_pipeline_state(store, tmp_path):
     now = pd.Timestamp.now(tz="UTC")
-    with sqlite3.connect(store) as conn:  # the fixture ends with an ok attempt
-        assert conn.execute("SELECT status FROM night_runs ORDER BY rowid DESC LIMIT 1").fetchone()[0] == "ok"
-    assert value(store, "Pipeline") == "unknown"  # nothing stored about a schedule: nothing guessed
-    cases = {
-        "on time": dict(schedule={"every_seconds": 86400}, last_run_at=now.isoformat()),
-        "late": dict(schedule={"every_seconds": 86400}, last_run_at=(now - pd.Timedelta(days=4)).isoformat()),
-        "late ": dict(schedule={"cron": "0 2 * * *"}, last_run_at=(now - pd.Timedelta(hours=27)).isoformat()),
-        "on time ": dict(schedule={"cron": "0 2 * * *"}, last_run_at=(now - pd.Timedelta(hours=25)).isoformat()),
-        "finished": dict(schedule={"every_seconds": 86400}, last_run_at=(now - pd.Timedelta(days=40)).isoformat(), replay_completed=True),
-    }
-    for want, state in cases.items():
-        assert value(edited(store, tmp_path, **state), "Pipeline") == want.strip(), want
-    failing = edited(store, tmp_path, schedule={"every_seconds": 86400}, last_run_at=now.isoformat())
+    assert value(store, "Pipeline") == "no schedule stored"  # nothing guessed
+    fast, daily = {"every_seconds": 86400}, {"cron": "0 2 * * *"}
+    for want, hours, state in (
+        ("on time", 1, dict(schedule=fast)), ("late", 96, dict(schedule=fast)), ("on time", 25, dict(schedule=daily)), ("late", 27, dict(schedule=daily)),
+        ("period finished", 960, dict(schedule=fast, replay_completed=True)),
+    ):
+        assert value(edited(store, tmp_path, last_run_at=(now - pd.Timedelta(hours=hours)).isoformat(), **state), "Pipeline") == want
+    failing = edited(store, tmp_path, schedule=fast, last_run_at=now.isoformat())
     night_finished(failing, night_started(failing, "2019-03-01"), RuntimeError("boom"))
     assert value(failing, "Pipeline") == "failed"
+
+
+def variable(db, name):
+    return run(db, next(v for v in OPS["templating"]["list"] if v["name"] == name)["query"]).iloc[0, 0]
+
+
+def test_the_screens_behave_as_if_the_simulated_day_were_today(store, tmp_path):
+    past = edited(store, tmp_path, run_mode="replay", last_run_at="2026-12-23T09:13:30+00:00")
+    assert value(past, "Last run") == f"night of {state_of(store)['last_run_day']} · day {NIGHTS} of 365" and variable(past, "real_clock") == "2026-12-23 09:13 UTC"
+    assert not run(past, sql_of("Flow runs"))["run"].str.contains("UTC").any()
+    assert not re.search(r"\b(replay|demo|simulated)\b", " ".join(p["title"] + p["description"] for p in OPS["panels"] + OPS["trial"]), re.I)
+    live = edited(store, tmp_path, run_mode="live", last_run_at="2026-12-23T09:13:30+00:00")
+    assert value(live, "Last run").endswith("finished 2026-12-23 09:13 UTC") and run(live, sql_of("Flow runs"))["run"].str.contains(r" · \d{4}-\d\d-\d\d .* UTC$").all()
 
 
 def test_champion_forecast_date_and_last_run(store):
@@ -338,13 +356,13 @@ def test_champion_forecast_date_and_last_run(store):
     assert value(store, "Environment") == f"Prod · {newest}"  # the range ends later: the tile names the last forecast day
 
 
-def test_challenger_shows_day_count_and_both_running_pinballs(store, tmp_path):
-    copy = edited(store, tmp_path, challenger="9", shadow_days=14, shadow_scores=[[4.0, 3.0], [5.0, 4.0], [3.0, 2.0]])
-    assert value(copy, "Challenger") == "v9 · day 3/14 · 3.000 / 4.000"
-    idle = edited(store, tmp_path, challenger=None, shadow_scores=[])
-    assert value(idle, "Challenger") == "—"
-    started = edited(store, tmp_path, challenger="9", shadow_days=14, shadow_scores=[])
-    assert value(started, "Challenger").startswith("v9 · day 0/14")
+def test_the_shadow_flag_says_yes_or_no_and_why(store, tmp_path):
+    assert re.match(r"(yes · v\d+ against v\d+, night \d+ of 5|no · no candidate on trial; last trial v\d+, .+)$", value(store, "Shadow active"))
+    copy = edited(store, tmp_path, shadow_days=None, challenger=None)
+    with sqlite3.connect(copy) as conn:
+        conn.execute("DELETE FROM model_events WHERE event != 'train' OR model_version != '1'")
+    refreshed(copy)
+    assert value(copy, "Shadow active") == "no · this setup does not use shadow trials"
 
 
 def test_next_review_is_not_a_date_while_paused_or_in_shadow(store, tmp_path):
@@ -374,45 +392,17 @@ def test_open_alerts_table_has_value_limit_since_and_the_next_action(store, tmp_
     ]
     policy = {**state_of(store)["policy"], "trigger_rules": ["upper_misses"], "schedule_days": 30, "min_days_between": 7, "retry_while_open": False}
     base = dict(incidents=incidents, policy=policy, last_train="2019-03-01", last_run_day="2019-03-05", automation_paused=None, challenger=None)
-    rows = run(edited(store, tmp_path, **base), sql_of("Open alerts"))
+    rows = run(edited(store, tmp_path, **base), sql_of("Forecast quality alerts"))
     assert list(rows.columns)[:3] == ["rule", "value / limit", "action"]  # what matters most comes first
     assert list(rows["rule"]) == ["demand_drift", "upper_misses", "coverage_too_low"]  # critical first
     assert list(rows["severity"]) == ["critical", "warning", "warning"]
     assert list(rows["value / limit"]) == ["0.310 > 0.250", "4 >= 3", "50.0% < 60.0%"]
     assert list(rows["since"]) == ["2019-03-01", "2019-03-02", "2019-03-03"]
     assert list(rows["action"]) == ["Monitor only", "Retrain 2019-03-31", "Monitor only"]
-    assert list(run(edited(store, tmp_path, **{**base, "challenger": "9"}), sql_of("Open alerts"))["action"])[1] == "Blocked: shadow"
+    assert list(run(edited(store, tmp_path, **{**base, "challenger": "9"}), sql_of("Forecast quality alerts"))["action"])[1] == "Blocked: shadow"
     held = edited(store, tmp_path, **{**base, "automation_paused": {"since": "2019-03-01", "reason": "x", "operator": "Lan"}})
-    assert list(run(held, sql_of("Open alerts"))["action"])[1] == "Blocked: paused"
-    assert run(edited(store, tmp_path, **{**base, "incidents": []}), sql_of("Open alerts"))["rule"].tolist() == ["None open"]
-
-
-def test_decision_log_is_newest_first_with_numbers_trigger_and_operator(store, tmp_path):
-    got = run(store, sql_of("Decisions"))
-    assert list(got.columns)[:3] == ["date", "event", "version"] and "delta" in got.columns
-    assert list(got["date"]) == sorted(got["date"], reverse=True)
-    assert "Train" not in set(got["event"])
-    assert not got.isna().any().any() or set(got.columns[got.isna().any()]) <= {"candidate", "champion", "delta", "days"}
-    gated = got[got["event"] == "Gate pass"]
-    if len(gated):
-        row = gated.iloc[0]
-        assert row["version"].startswith("v") and row["link"].startswith("http://mlflow.test/#/models/t_forecast/versions/")
-        assert run(store, sql_of("Decisions"), mlflow="")["link"].eq("").all()  # no address: nothing to link to
-        assert row["delta"] == pytest.approx(row["candidate"] / row["champion"] - 1)
-    manual = edited(store, tmp_path)
-    with sqlite3.connect(manual) as conn:
-        conn.execute("INSERT INTO model_events (date, event, model_version, details) VALUES ('2019-12-30', 'rollback', '1', ?)",
-                     (json.dumps({"replaced": "3", "reason": "bad data", "operator": "Minh"}),))
-        conn.execute("INSERT INTO model_events (date, event, model_version, details) VALUES ('2019-12-31', 'gate_fail', 'candidate', ?)",
-                     (json.dumps({"reason": "alert:upper_misses", "retry": True, "candidate_pinball": 4.2, "champion_pinball": 4.0, "gate_days": 28}),))
-        conn.execute("INSERT INTO model_events (date, event, model_version, details) VALUES ('2019-12-31', 'value_confirmed', '1', '{}')")
-    log = run(manual, sql_of("Decisions"))
-    assert "value_confirmed" not in set(log["event"])
-    fail, rollback = log.iloc[0], log.iloc[1]
-    assert (fail["event"], fail["version"], fail["trigger"], fail["days"]) == ("Gate fail", "—", "retry · upper_misses", 28)
-    assert fail["delta"] == pytest.approx(0.05)
-    assert (rollback["event"], rollback["version"], rollback["trigger"], rollback["operator"]) == (
-        "Rollback", "v1 ← v3", "manual · bad data", "Minh")
+    assert list(run(held, sql_of("Forecast quality alerts"))["action"])[1] == "Blocked: paused"
+    assert run(edited(store, tmp_path, **{**base, "incidents": []}), sql_of("Forecast quality alerts"))["rule"].tolist() == ["None open"]
 
 
 # ---------------------------------------------------------------- which store, which date
@@ -424,8 +414,8 @@ def test_one_tile_says_which_environment_and_which_day(store):
 
 
 def test_the_current_status_has_its_own_row_apart_from_the_days_viewed():
-    now, viewed = sorted(OPS["rows"], key=lambda r: r["gridPos"]["y"])
-    assert now["title"].startswith("Now") and viewed["title"].startswith("Days in the time range")
+    now, viewed, trial = sorted(OPS["rows"], key=lambda r: r["gridPos"]["y"])
+    assert now["title"].startswith("Now") and viewed["title"].startswith("Days in the time range") and trial["title"].startswith("Shadow model: ") and trial["collapsed"]
     for panel in OPS["panels"]:
         assert (panel["gridPos"]["y"] < viewed["gridPos"]["y"]) == panel["title"].endswith(LATEST), panel["title"]
 
@@ -436,9 +426,8 @@ def test_dev_has_its_own_dashboard_without_the_panels_it_cannot_fill():
     assert prod_titles - dev_titles == {"Pipeline" + LATEST, "Last run" + LATEST, "Night duration (s)", "Flow runs"} and dev_titles < prod_titles
     env = next(v for v in dev["templating"]["list"] if v["name"] == "env")
     assert env["current"]["value"] == "bloodcast-dev" and re.fullmatch(env["regex"].strip("/"), "Development store")
-    decisions = next(p for p in dev["panels"] if p["title"] == "Decisions")
-    assert any(o["matcher"]["options"] == "mlflow" and {"id": "custom.hidden", "value": True} in o["properties"] for o in decisions["fieldConfig"]["overrides"])
-    cells = [(x, y) for p in dev["panels"] + dev["rows"] for g in [p["gridPos"]]
+    assert '"title": "MLflow"' not in (GRAFANA / "dashboards/operations-dev.json").read_text(encoding="utf-8")  # Dev models are not there
+    cells = [(x, y) for p in dev["panels"] + dev["rows"] + dev["texts"] for g in [p["gridPos"]]
              for x in range(g["x"], g["x"] + g["w"]) for y in range(g["y"], g["y"] + g["h"])]
     assert len(cells) == len(set(cells)) and max(x for x, _ in cells) == 23
     ids = {p["id"] for p in dev["panels"]}
@@ -462,7 +451,7 @@ def test_the_dev_dashboard_exists_only_where_the_dev_store_is_shown(tmp_path):
 
 def test_tiles_that_know_only_the_last_night_say_so_and_the_others_follow_the_range_end():
     titles = {p["title"] for p in OPS["panels"] if p["type"] == "stat"}
-    assert {"Pipeline" + LATEST, "Last run" + LATEST, "Challenger" + LATEST, "Next review" + LATEST, "Auto" + LATEST} <= titles
+    assert {"Pipeline" + LATEST, "Last run" + LATEST, "Shadow active" + LATEST, "Next review" + LATEST, "Auto" + LATEST} <= titles
     assert {"Environment", "Champion"} <= titles
     for title in titles:
         assert ("$__to" in sql_of(title.removesuffix(LATEST))) == (not title.endswith(LATEST)), title  # exactly the tiles not marked latest follow the range
@@ -474,105 +463,105 @@ def test_day_champion_alerts_and_decisions_follow_the_day_viewed(store):
     with connect(store) as conn:
         served = conn.execute("SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date = ?", (day,)).fetchone()[0]
         seen = conn.execute("SELECT incidents FROM incident_history WHERE forecast_date = ?", (day,)).fetchone()[0]
-        newest_decision = conn.execute("SELECT MAX(date) FROM model_events WHERE event != 'train' AND date <= ?", (day,)).fetchone()[0]
+        newest_decision = max(r["started"] for r in state_of(store)["decision_records"] if r["started"] <= day)
     assert value(store, "Environment", last=day) == f"Prod · {day}" and value(store, "Environment") > f"Prod · {day}"
     assert value(store, "Champion", last=day).startswith(f"v{served}")
-    alerts = run(store, sql_of("Open alerts"), last=day)
+    alerts = run(store, sql_of("Forecast quality alerts"), last=day)
     assert list(alerts["rule"]) == [i["rule"] for i in sorted(json.loads(seen), key=lambda i: (i["level"] != "CRITICAL", i["first_seen"]))]
     log = run(store, sql_of("Decisions"), last=day)
-    assert log["date"].max() == newest_decision and (log["date"] <= day).all()
+    assert log["started"].max() == newest_decision and (log["started"] <= day).all()
     assert len(run(store, sql_of("Decisions"))) > len(log)
 
 
 def test_the_next_action_of_an_alert_is_shown_only_for_the_latest_night(store):
     day = monitoring(store)["date"].iloc[12].strftime("%Y-%m-%d")
-    past = run(store, sql_of("Open alerts"), last=day)
+    past = run(store, sql_of("Forecast quality alerts"), last=day)
     assert len(past) and set(past["action"]) == {"—"}
-    assert "—" not in set(run(store, sql_of("Open alerts"))["action"])
+    assert "—" not in set(run(store, sql_of("Forecast quality alerts"))["action"])
 
 
 # ---------------------------------------------------------------- reasons and links
 
-def test_a_promotion_states_the_trigger_that_started_the_candidate(store, tmp_path):
-    db = edited(store, tmp_path)
-    with sqlite3.connect(db) as conn:
-        conn.execute("DELETE FROM model_events WHERE date >= '2019-12-01'")
-        for day, event, version, details in (
-            ("2019-12-01", "gate_pass", "candidate", {"reason": "alert:upper_misses", "retry": True, "candidate_pinball": 4.0, "champion_pinball": 4.2, "gate_days": 28}),
-            ("2019-12-01", "train", "7", {"reason": "alert:upper_misses", "role": "challenger (shadow)"}),
-            ("2019-12-15", "promote", "7", {"replaced": "6", "shadow_days": 14, "challenger_pinball": 3.9, "champion_pinball": 4.1}),
-            ("2019-12-20", "train", "8", {"reason": "schedule", "role": "challenger (shadow)"}),
-            ("2019-12-31", "reject", "8", {"shadow_days": 14, "challenger_pinball": 4.5, "champion_pinball": 4.1}),
-        ):
-            conn.execute("INSERT INTO model_events (date, event, model_version, details) VALUES (?, ?, ?, ?)", (day, event, version, json.dumps(details)))
-    log = run(db, sql_of("Decisions"))
-    promote = log[log["version"] == "v7 ← v6"].iloc[0]
-    assert (promote["event"], promote["trigger"], promote["days"]) == ("Promote", "upper_misses", 14)
-    assert log[log["event"] == "Reject"].iloc[0]["trigger"] == "schedule"
-    assert log[log["event"] == "Gate pass"].iloc[0]["trigger"] == "retry · upper_misses"
-    initial = run(store, sql_of("Decisions")).query("event == 'Promote'").iloc[-1]
-    assert initial["trigger"] == "initial"
-
-
-def test_decision_reasons_are_the_last_visible_column_and_take_the_remaining_width():
-    panel = next(p for p in OPS["panels"] if p["title"] == "Decisions")
-    names = re.findall(r'\bAS ("?[a-z /]+"?)(?:,|\s+FROM)', panel["targets"][0]["rawQueryText"].split("LEFT JOIN")[0])
-    assert [n.strip('"') for n in names][-2:] == ["trigger", "link"], names
-    widths = {o["matcher"]["options"] for o in panel["fieldConfig"]["overrides"] if any(p["id"] == "custom.width" for p in o["properties"])}
-    assert "trigger" not in widths  # no fixed width: it takes what is left of the row
-
-
 def test_decisions_link_to_production_mlflow_only_from_the_production_store(store):
     log = run(store, sql_of("Decisions"))
-    assert log["link"].str.startswith("http://mlflow.test/#/models/").any()
-    assert run(store, sql_of("Decisions"), env="bloodcast-dev")["link"].eq("").all()  # the Dev model is not in Production MLflow
-    shown = run(store, sql_of("Decisions"))
-    assert set(shown.loc[shown["link"] == "", "mlflow"].dropna()) == set() and set(shown.loc[shown["link"] != "", "mlflow"]) == {"open"}
-    version = next(o for o in next(p for p in OPS["panels"] if p["title"] == "Decisions")["fieldConfig"]["overrides"] if o["matcher"]["options"] == "version")
-    assert not any(p["id"] in ("links", "@@LINKS@@") or p == "@@LINKS@@" for p in version["properties"])  # the version text is never a link
+    assert log["candidate_link"].str.startswith("http://mlflow.test/#/models/").any()
+    for other in ({"env": "bloodcast-dev"}, {"mlflow": ""}):  # the Dev model is not in Production MLflow; no address, nothing to link to
+        assert run(store, sql_of("Decisions"), **other)["candidate_link"].eq("").all()
 
 
-def test_flow_runs_open_the_prefect_run_only_when_there_is_one(store, tmp_path):
+FLOWS = dict(first="2019-02-01", last="2019-02-28")
+
+
+def test_flow_runs_offer_a_log_only_where_there_is_one(store, tmp_path):
     db = edited(store, tmp_path)
     with sqlite3.connect(db) as conn:
-        conn.execute("UPDATE night_runs SET flow_run_id = 'run-' || status WHERE status IN ('failed', 'ok') AND rowid % 2 = 0")
-    panel = next(p for p in OPS["panels"] if p["title"] == "Flow runs")
-    assert "night_runs" in panel["targets"][0]["rawQueryText"] and panel["type"] == "table"
-    assert "Night" not in panel["title"] and "Pinball" not in panel["title"]  # the annotation filters pick panels by title
-    rows = run(db, panel["targets"][0]["rawQueryText"], first="2019-02-01", last="2019-02-28")
-    assert list(rows.columns)[:4] == ["date", "status", "seconds", "error"]
+        conn.execute("UPDATE night_runs SET flow_run_id = 'run-' || status, runner = 'Prefect', runner_id = 'run-' || status WHERE status IN ('failed', 'ok') AND rowid % 2 = 0")
+    rows = run(db, sql_of("Flow runs"), **FLOWS)
+    assert list(rows.columns)[:6] == ["day", "status", "model", "dataset", "configuration", "commit"]
     assert rows.iloc[0]["status"] == "failed" and "source unreachable" in rows.iloc[0]["error"]  # failures first
-    got = rows[rows["link"] != ""]
-    assert len(got) and got["link"].str.fullmatch(r"http://prefect\.test/runs/flow-run/run-(failed|ok)\?tab=Logs").all()
-    assert (rows["link"] == "").any()  # a night without a flow run id has no link
-    assert rows.loc[rows["link"] == "", "prefect"].isna().all() and (rows.loc[rows["link"] != "", "prefect"] == "logs").all()
-    assert run(db, panel["targets"][0]["rawQueryText"], env="bloodcast-dev", first="2019-02-01", last="2019-02-28")["link"].eq("").all()
-    assert run(db, panel["targets"][0]["rawQueryText"], prefect="", first="2019-02-01", last="2019-02-28")["link"].eq("").all()
-    assert any(p.get("id") == "links" and p["value"][0]["title"] == "Prefect" for o in panel["fieldConfig"]["overrides"]
-               if o["matcher"]["options"] == "prefect" for p in o["properties"] if isinstance(p, dict))
+    got = rows[rows["log_link"] != ""]
+    assert len(got) and got["log_link"].str.fullmatch(r"http://prefect\.test/runs/flow-run/run-(failed|ok)\?tab=Logs").all() and set(got["log"]) == {"open"}
+    assert set(rows.loc[rows["log_link"] == "", "log"]) == {""}
+    for other in ({"env": "bloodcast-dev"}, {"prefect": ""}):
+        assert run(db, sql_of("Flow runs"), **other, **FLOWS)["log_link"].eq("").all()
+    assert not rows["run"].str.contains("None").any() and rows["run"].str.contains(" …").all()  # never blank
 
 
 def test_flow_runs_say_what_produced_the_forecast(store, tmp_path):
-    db = edited(store, tmp_path, releases=[
-        {"at": "2020-01-01T00:00:00+00:00", "data_sha256": "d" * 64}, {"at": "2020-06-01T00:00:00+00:00", "data_sha256": "e" * 64}])
+    db = edited(store, tmp_path, configurations=[{"sha256": "c" * 64, "name": "ops.yaml"}])
     with sqlite3.connect(db) as conn:
-        conn.execute("UPDATE night_runs SET flow_run_id = '0123456789ab-' || rowid")
-        ok = {d: i for d, i in conn.execute("SELECT forecast_date, flow_run_id FROM night_runs WHERE status = 'ok'")}
-        for day, issued in (("2019-02-10", "2020-02-01T00:00:00+00:00"), ("2019-02-12", "2020-07-01T00:00:00+00:00")):
-            conn.execute("UPDATE forecasts SET flow_run_id = ?, git_head = ?, config_sha256 = ?, issued_at = ? WHERE target_date = ?",
-                         (ok[day], "a" * 40, "c" * 64, issued, day))
-    rows = run(db, sql_of("Flow runs"), first="2019-02-01", last="2019-02-28").set_index("date")
-    assert rows.loc["2019-02-10", ["run", "commit", "config", "data"]].tolist() == ["01234567", "a" * 7, "c" * 8, "d" * 8]
-    assert rows.loc["2019-02-12", "data"] == "e" * 8  # the data of the release that was running then
-    failed = rows[rows["status"] == "failed"].iloc[0]
-    assert failed["run"] == "01234567" and failed[["commit", "config", "data"]].isna().all()  # it made no forecast
+        conn.execute("UPDATE forecasts SET git_head = ?, config_sha256 = ?", ("a" * 40, "c" * 64))
+        for day, last in (("2019-02-10", "2019-02-09"), ("2019-02-12", "2019-12-31")):  # a night fed day by day, and one whose file holds the year
+            conn.execute("INSERT INTO data_versions (forecast_date, dvc_md5, last_data_date) VALUES (?, ?, ?)", (day, day[-2:] * 16, last))
+        seen = conn.execute("SELECT data_seen_sha256 FROM night_details WHERE forecast_date = '2019-02-13'").fetchone()
+        served = dict(conn.execute("SELECT target_date, model_version FROM forecasts WHERE role = 'champion'"))
+    rows = run(db, sql_of("Flow runs"), **FLOWS).query("status == 'ok'").set_index("day")
+    assert rows.loc["2019-02-10", ["model", "dataset", "configuration", "commit"]].tolist() == [f"v{served['2019-02-10']}", "10101010 · to 2019-02-09", "ops.yaml · cccccccc", "a" * 7]
+    assert rows.loc["2019-02-12", "dataset"] == "12121212 · to 2019-02-11"  # never a day the night did not know
+    assert rows.loc["2019-02-13", "dataset"] == f"{seen[0][:8]} · to 2019-02-12"  # no version kept: the hash of the rows it knew
+    assert rows.loc["2019-02-10", "model_link"].endswith(f"/versions/{served['2019-02-10']}?workflowType=machine_learning")
+    assert rows.loc["2019-02-10", "configuration_link"].endswith("/artifacts/config.yaml")
+    failed = run(db, sql_of("Flow runs"), **FLOWS).iloc[0]
+    assert failed[["model", "dataset", "configuration", "commit"]].tolist() == [""] * 4  # it made no forecast
+    with sqlite3.connect(db) as conn:
+        conn.execute("DELETE FROM data_versions")
+        conn.execute("UPDATE night_details SET data_seen_sha256 = NULL")
+        conn.execute("UPDATE forecasts SET git_head = NULL, config_sha256 = NULL")
+    rows = run(db, sql_of("Flow runs"), first="2019-02-01", last="2019-02-14").query("status == 'ok'")
+    assert set(rows["dataset"]) == set(rows["configuration"]) == set(rows["commit"]) == {"not recorded"}
+
+
+def test_a_night_on_aws_names_its_task_and_its_log(store, tmp_path, monkeypatch):
+    """No Prefect there: the ECS task is what runs the night, and CloudWatch keeps its log."""
+    import urllib.request
+
+    from bloodcast import cloud
+
+    about = {"Labels": {"com.amazonaws.ecs.task-arn": "arn:aws:ecs:x:1:task/bloodcast/0123456789abcdef"},
+             "LogOptions": {"awslogs-group": "/ecs/bloodcast", "awslogs-region": "ap-southeast-1", "awslogs-stream": "nightly/nightly/0123456789abcdef"}}
+    monkeypatch.setenv("ECS_CONTAINER_METADATA_URI_V4", "http://169.254.170.2/v4/x")
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: io.BytesIO(json.dumps(about).encode()))
+    for name, text in cloud._who_runs().items():
+        monkeypatch.setenv(name, text)
+    db = edited(store, tmp_path)
+    night_finished(db, night_started(db, "2019-02-25", "prefect-inside-the-task"), None)
+    row = run(db, sql_of("Flow runs"), prefect="", first="2019-02-25", last="2019-02-25").iloc[0]
+    assert row["run"] == "ECS task …89abcdef" and row["log"] == "open"
+    assert row["log_link"] == ("https://ap-southeast-1.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-1#logsV2:log-groups/log-group/"
+                               "$252Fecs$252Fbloodcast/log-events/nightly$252Fnightly$252F0123456789abcdef")
+
+    def silent(*a, **k):
+        raise OSError("no answer")
+
+    monkeypatch.setattr(urllib.request, "urlopen", silent)
+    assert cloud._who_runs() == {}  # the night goes on
 
 
 # ---------------------------------------------------------------- the dashboard cannot write or read the wrong store
 
 def test_every_query_reads_only_and_leaves_the_store_directory_untouched(store):
     before = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in store.parent.iterdir()}
-    queries = [p["targets"][0]["rawQueryText"] for p in OPS["panels"]] + [a["target"]["rawQueryText"] for a in OPS["annotations"]["list"]]
+    queries = [p["targets"][0]["rawQueryText"] for p in OPS["panels"] + OPS["trial"]] + [a["target"]["rawQueryText"] for a in OPS["annotations"]["list"]]
     queries += [v["query"] for v in OPS["templating"]["list"] if v["type"] == "query"]
     for sql in queries:
         run(store, sql)
@@ -607,7 +596,7 @@ def test_dashboard_defaults_and_english_text():
     assert OPS["time"] == {"from": "__TIME_FROM__", "to": "__TIME_TO__"}
     assert not re.search(r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]",
                          (GRAFANA / "dashboards" / "operations.json").read_text(encoding="utf-8"), re.I)
-    assert [a["name"] for a in OPS["annotations"]["list"]][-1] == "Model decisions"
+    assert [a["name"] for a in OPS["annotations"]["list"] if not a["hide"]] == ["Show changes of the version in service", "Show discarded candidates"]
     assert all(a["enable"] for a in OPS["annotations"]["list"])
 
 
@@ -622,7 +611,7 @@ def test_the_image_pins_the_plugin_by_checksum_and_downloads_nothing_at_start():
 # ---------------------------------------------------------------- empty and young stores
 
 def all_queries():
-    return ([p["targets"][0]["rawQueryText"] for p in OPS["panels"]] + [a["target"]["rawQueryText"] for a in OPS["annotations"]["list"]]
+    return ([p["targets"][0]["rawQueryText"] for p in OPS["panels"] + OPS["trial"]] + [a["target"]["rawQueryText"] for a in OPS["annotations"]["list"]]
             + [v["query"] for v in OPS["templating"]["list"] if v["type"] == "query"])
 
 
@@ -636,20 +625,20 @@ def test_no_panel_errors_on_an_empty_store_or_one_without_a_champion(tmp_path):
     for db in (empty, young):
         for sql in all_queries():
             run(db, sql)  # raises on any SQL error
-    assert value(empty, "Pipeline") == "unknown" and value(empty, "Champion") is None
-    assert value(empty, "Challenger") == "—" and value(empty, "Auto") == "on" and value(empty, "Next review") == "—"
-    assert run(empty, sql_of("Open alerts"))["rule"].tolist() == ["Nothing recorded"] and run(empty, sql_of("Decisions")).empty
+    assert value(empty, "Pipeline") == "no night yet" and value(empty, "Champion") is None
+    assert value(empty, "Shadow active") == "not recorded" and value(empty, "Auto") == "on" and value(empty, "Next review") == "—"
+    assert run(empty, sql_of("Forecast quality alerts"))["rule"].tolist() == ["Nothing recorded"] and run(empty, sql_of("Decisions")).empty
 
 
 def test_a_store_made_before_the_policy_recorded_its_windows_still_draws_the_window(store, tmp_path):
     old = edited(store, tmp_path)
     with sqlite3.connect(old) as conn:
         conn.execute("UPDATE state SET value = json_remove(value, '$.window_days', '$.psi_window_days', '$.psi_warning', '$.psi_critical') WHERE key = 'policy'")
-    assert run(old, next(v for v in OPS["templating"]["list"] if v["name"] == "window")["query"]).iloc[0, 0] == f", {WINDOW}d"  # counted from the stored rows
-    assert "limits not recorded" in run(old, next(v for v in OPS["templating"]["list"] if v["name"] == "psi_window")["query"]).iloc[0, 0]
-    got = run(old, sql_of("Miss above / below${window}"))
+    assert run(old, next(v for v in OPS["templating"]["list"] if v["name"] == "window")["query"]).iloc[0, 0] == f"{WINDOW} nights"  # counted from the stored rows
+    assert "days of demand" == run(old, next(v for v in OPS["templating"]["list"] if v["name"] == "psi_window")["query"]).iloc[0, 0]
+    got = run(old, sql_of("Nights outside the range, in the last ${window} at each date"))
     assert got["above"].notna().sum() == len(got) - (WINDOW - 1)
-    assert got["limit above"].iloc[0] == 3 and run(old, sql_of("PSI demand${psi_window}"))["warning"].isna().all()
+    assert got["limit above"].iloc[0] == 3 and run(old, sql_of("Shift of demand (PSI), last ${psi_window} at each date"))["warning"].isna().all()
 
 
 # ---------------------------------------------------------------- image start-up
@@ -680,12 +669,12 @@ def test_start_up_without_settings_shows_the_last_year_and_plain_text_versions(t
 def test_start_up_takes_the_prefect_address_from_the_environment_and_drops_the_link_without_one(tmp_path):
     dash, text = render(tmp_path, BLOODCAST_PREFECT_URL="https://prefect.example/")
     assert "https://prefect.example/runs/flow-run/" in text and not re.search(r"__PREFECT_URL__", text)
-    assert text.count('"title": "Prefect"') == 1
+    assert text.count('"title": "Log"') == 1 and '"title": "NoLog"' not in text
     dash, text = render(tmp_path / "b", BLOODCAST_PREFECT_URL="javascript:alert(1)")
-    assert '"title": "Prefect"' not in text and "__PREFECT_URL__" not in text and "alert(1)" not in text
+    assert '"title": "Log"' not in text and '"title": "NoLog"' in text and "__PREFECT_URL__" not in text and "alert(1)" not in text
     assert '"title": "MLflow"' not in text  # the MLflow switch is independent of this one
     dash, text = render(tmp_path / "c", BLOODCAST_MLFLOW_URL="https://mlflow.example/")
-    assert '"title": "MLflow"' in text and '"title": "Prefect"' not in text
+    assert '"title": "MLflow"' in text and '"title": "Log"' not in text
     assert any(p["title"] == "Flow runs" for p in dash["panels"])
 
 
@@ -710,8 +699,8 @@ def test_colour_carries_meaning_only():
                 if prop["id"] == "color":
                     colours[override["matcher"]["options"]] = prop["value"]["fixedColor"]
     assert colours["above"] not in ("red", "orange") and colours["below"] not in ("red", "orange") and colours["above"] != colours["below"]
-    assert colours["limit above"] == colours["limit below"] == "orange" and colours["critical"] == "red"
-    severity = next(p for p in OPS["panels"] if p["title"] == "Open alerts")["fieldConfig"]["overrides"][0]["properties"]
+    assert colours["limit above"] == "orange" and colours["limit below"] == "yellow" and colours["critical"] == "red"
+    severity = next(p for p in OPS["panels"] if p["title"] == "Forecast quality alerts")["fieldConfig"]["overrides"][0]["properties"]
     assert {"critical": "red", "warning": "orange"} == {k: v["color"] for k, v in severity[1]["value"][0]["options"].items()}
 
 
@@ -860,16 +849,18 @@ def test_prefect_opens_without_its_promotional_dialog():
 @pytest.mark.parametrize("critical", [1.41, 1.5, None])
 def test_pinball_has_no_warning_when_only_critical_can_fire(store, tmp_path, critical):
     db = edited(store, tmp_path, reference_score=4, rule_thresholds={"score_ratio_warning": 1.5, "score_ratio_critical": critical})
-    got = run(db, sql_of("Pinball loss${window}"))
+    got = run(db, sql_of("Pinball loss, last ${window} at each date"))
     assert got["warning"].isna().all()
     assert got["critical"].iloc[0] == pytest.approx(4 * (critical or 1.5))
 
 
 def test_run_history_and_explanations():
     panels = {p["title"]: p for p in OPS["panels"]}
-    alerts, runs = (panels[k]["gridPos"] for k in ("Open alerts", "Flow runs"))
-    assert alerts["y"] + alerts["h"] == runs["y"] < panels["MAE${window}"]["gridPos"]["y"]
-    for title, text in [("Open alerts", "before it became critical"), ("Decisions", "tolerance"),
-                        ("Pinball loss${window}", "quantile"), ("Coverage${window}", "after any adjustment"),
-                        ("PSI demand${psi_window}", "bigger shift")]:
+    alerts, runs = (panels[k]["gridPos"] for k in ("Forecast quality alerts", "Flow runs"))
+    for title, panel in panels.items():  # a bare "28d" was read as a period
+        assert not re.search(r"\$\{(psi_)?window\}(?! at each date)", title), title
+    assert alerts["y"] + alerts["h"] == runs["y"] < panels["Average error (MAE), last ${window} at each date"]["gridPos"]["y"]
+    for title, text in [("Forecast quality alerts", "before it became critical"), ("Decisions", "tolerance"),
+                        ("Pinball loss, last ${window} at each date", "both ends of the range"), ("Nights inside the range, last ${window} at each date", "after the adjustment"),
+                        ("Shift of demand (PSI), last ${psi_window} at each date", "bigger shift")]:
         assert text in panels[title]["description"]

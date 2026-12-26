@@ -275,10 +275,9 @@ def test_grafana_prometheus_and_english_ops_ui_consistency():
                 )
 
     joined = "\n".join(all_exprs)
-    assert "bloodcast_served_rolling_coverage" in joined
-    assert "bloodcast_rolling_coverage" in joined
-    assert "bloodcast_score_warning_threshold" in joined
-    assert "bloodcast_score_critical_threshold" in joined
+    # Only what is live: the quality of the forecasts belongs to a forecast day and is on the operations board.
+    assert "bloodcast_http_requests_total" in joined and "bloodcast_store_up" in joined
+    assert not re.search(r"bloodcast_(rolling|served|score|forecast|champion|alerts|last_run)", joined)
 
     rules = {r["alert"]: r for r in alerts["groups"][0]["rules"]}
     assert "bloodcast_replay_completed == 0" in rules["NightlyRunMissing"]["expr"]

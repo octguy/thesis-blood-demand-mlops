@@ -20,11 +20,13 @@ if date_ok "${BLOODCAST_PERIOD_START:-}" && date_ok "${BLOODCAST_PERIOD_END:-}";
 else
   from="now-1y"; to="now"
 fi
-# Without an address the links (each one line, marked "title": "MLflow", "Prefect", "Maintenance" and "Workbench") are dropped;
+# Without an address the links (each one line, marked "title": "MLflow", "Log", "Maintenance" and "Workbench") are dropped;
 # "Workbench" is the last link, so dropping it also removes the comma after "Maintenance".
 drop='/^$/d'
 [ -n "$mlflow" ] || drop="$drop; "'/"title": "MLflow"/d'
-[ -n "$prefect" ] || drop="$drop; "'/"title": "Prefect"/d; /"title": "Maintenance"/d'
+[ -n "$prefect" ] || drop="$drop; "'/"title": "Maintenance"/d'
+# Logs: of Prefect, or where the nights store their own address (BLOODCAST_RUN_LOGS, on AWS). Without either the column is not there.
+if [ -n "$prefect${BLOODCAST_RUN_LOGS:-}" ]; then drop="$drop; "'/"title": "NoLog"/d'; else drop="$drop; "'/"title": "Log"/d'; fi
 [ -n "$bench" ] || drop="$drop; "'/"title": "Workbench"/d; /"title": "Maintenance"/s/,$//'
 for file in "$src"/*.json; do
   name=$(basename "$file")

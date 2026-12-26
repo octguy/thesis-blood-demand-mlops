@@ -34,6 +34,20 @@
     "options": []
    },
    {
+    "name": "real_clock",
+    "type": "query",
+    "hide": 2,
+    "datasource": {
+     "type": "frser-sqlite-datasource",
+     "uid": "${env}"
+    },
+    "refresh": 2,
+    "query": "SELECT COALESCE(strftime('%Y-%m-%d %H:%M', json_extract((SELECT value FROM state WHERE key = 'last_run_at'), '$')) || ' UTC', 'not recorded') AS value",
+    "current": {},
+    "options": [],
+    "definition": "SELECT COALESCE(strftime('%Y-%m-%d %H:%M', json_extract((SELECT value FROM state WHERE key = 'last_run_at'), '$')) || ' UTC', 'not recorded') AS value"
+   },
+   {
     "name": "window",
     "type": "query",
     "hide": 2,
@@ -42,10 +56,10 @@
      "uid": "${env}"
     },
     "refresh": 2,
-    "query": "SELECT COALESCE(', ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || 'd', '') AS value",
+    "query": "SELECT COALESCE(COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights', 'nights of a full window') AS value",
     "current": {},
     "options": [],
-    "definition": "SELECT COALESCE(', ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || 'd', '') AS value"
+    "definition": "SELECT COALESCE(COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights', 'nights of a full window') AS value"
    },
    {
     "name": "psi_window",
@@ -56,10 +70,52 @@
      "uid": "${env}"
     },
     "refresh": 2,
-    "query": "SELECT COALESCE(', ' || json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_window_days') || 'd', '') || CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_warning') IS NULL THEN ' (limits not recorded)' ELSE '' END AS value",
+    "query": "SELECT COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_window_days') || ' days of demand', 'days of demand') AS value",
     "current": {},
     "options": [],
-    "definition": "SELECT COALESCE(', ' || json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_window_days') || 'd', '') || CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_warning') IS NULL THEN ' (limits not recorded)' ELSE '' END AS value"
+    "definition": "SELECT COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_window_days') || ' days of demand', 'days of demand') AS value"
+   },
+   {
+    "name": "limit_above",
+    "type": "query",
+    "hide": 2,
+    "datasource": {
+     "type": "frser-sqlite-datasource",
+     "uid": "${env}"
+    },
+    "refresh": 2,
+    "query": "SELECT COALESCE('alert from ' || json_extract((SELECT value FROM state WHERE key = 'policy'), '$.upper_misses') || ' nights above', 'no alert limit above') AS value",
+    "current": {},
+    "options": [],
+    "definition": "SELECT COALESCE('alert from ' || json_extract((SELECT value FROM state WHERE key = 'policy'), '$.upper_misses') || ' nights above', 'no alert limit above') AS value"
+   },
+   {
+    "name": "limit_below",
+    "type": "query",
+    "hide": 2,
+    "datasource": {
+     "type": "frser-sqlite-datasource",
+     "uid": "${env}"
+    },
+    "refresh": 2,
+    "query": "SELECT COALESCE('alert from ' || json_extract((SELECT value FROM state WHERE key = 'policy'), '$.lower_misses') || ' nights below', 'no alert limit below') AS value",
+    "current": {},
+    "options": [],
+    "definition": "SELECT COALESCE('alert from ' || json_extract((SELECT value FROM state WHERE key = 'policy'), '$.lower_misses') || ' nights below', 'no alert limit below') AS value"
+   },
+   {
+    "name": "shadow",
+    "type": "query",
+    "hide": 2,
+    "datasource": {
+     "type": "frser-sqlite-datasource",
+     "uid": "${env}"
+    },
+    "refresh": 2,
+    "query": "SELECT COALESCE(json_extract((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.title'), json_extract((SELECT value FROM state WHERE key = 'shadow_flag'), '$.text'), 'no trial recorded') AS value",
+    "current": {},
+    "options": [],
+    "definition": "SELECT COALESCE(json_extract((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.title'), json_extract((SELECT value FROM state WHERE key = 'shadow_flag'), '$.text'), 'no trial recorded') AS value"
    }
   ]
  },
@@ -68,7 +124,8 @@
    {
     "name": "Alert: pinball",
     "enable": true,
-    "iconColor": "rgba(160,160,160,0.28)",
+    "hide": true,
+    "iconColor": "rgba(255,152,48,0.20)",
     "datasource": {
      "type": "frser-sqlite-datasource",
      "uid": "${env}"
@@ -76,33 +133,8 @@
     "target": {
      "refId": "Anno",
      "queryType": "table",
-     "rawQueryText": "SELECT CAST(strftime('%s', first_seen) AS INTEGER) AS time, CAST(strftime('%s', last_seen) AS INTEGER) + 86400 AS timeEnd, rule AS text, rule AS tags FROM ( SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen FROM incident_history, json_each(incidents) j GROUP BY rule, first_seen) WHERE rule IN ('error_too_high')",
-     "queryText": "SELECT CAST(strftime('%s', first_seen) AS INTEGER) AS time, CAST(strftime('%s', last_seen) AS INTEGER) + 86400 AS timeEnd, rule AS text, rule AS tags FROM ( SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen FROM incident_history, json_each(incidents) j GROUP BY rule, first_seen) WHERE rule IN ('error_too_high')",
-     "timeColumns": [
-      "time",
-      "timeEnd"
-     ]
-    },
-    "filter": {
-     "exclude": false,
-     "ids": [
-      13
-     ]
-    }
-   },
-   {
-    "name": "Alert: coverage",
-    "enable": true,
-    "iconColor": "rgba(160,160,160,0.28)",
-    "datasource": {
-     "type": "frser-sqlite-datasource",
-     "uid": "${env}"
-    },
-    "target": {
-     "refId": "Anno",
-     "queryType": "table",
-     "rawQueryText": "SELECT CAST(strftime('%s', first_seen) AS INTEGER) AS time, CAST(strftime('%s', last_seen) AS INTEGER) + 86400 AS timeEnd, rule AS text, rule AS tags FROM ( SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen FROM incident_history, json_each(incidents) j GROUP BY rule, first_seen) WHERE rule IN ('coverage_too_low')",
-     "queryText": "SELECT CAST(strftime('%s', first_seen) AS INTEGER) AS time, CAST(strftime('%s', last_seen) AS INTEGER) + 86400 AS timeEnd, rule AS text, rule AS tags FROM ( SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen FROM incident_history, json_each(incidents) j GROUP BY rule, first_seen) WHERE rule IN ('coverage_too_low')",
+     "rawQueryText": "SELECT CAST(strftime('%s', first_seen) AS INTEGER) AS time, CAST(strftime('%s', last_seen) AS INTEGER) + 86400 AS timeEnd, 'Alert open ' || first_seen || ' to ' || last_seen || ': ' || CASE rule WHEN 'upper_misses' THEN CAST(threshold AS INTEGER) || ' or more nights above the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'lower_misses' THEN CAST(threshold AS INTEGER) || ' or more nights below the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'error_too_high' THEN 'pinball loss over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights above ' || printf('%.3f', threshold) WHEN 'coverage_too_low' THEN 'share inside the range over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights below ' || printf('%.1f%%', threshold * 100) ELSE 'demand of the last ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_window_days') || ' ', '') || 'days differs from the training data, PSI above ' || printf('%.2f', threshold) END AS text, rule AS tags FROM ( SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen, MIN(json_extract(j.value, '$.threshold')) AS threshold FROM incident_history, json_each(incidents) j GROUP BY json_extract(j.value, '$.rule'), json_extract(j.value, '$.first_seen')) WHERE rule IN ('error_too_high')",
+     "queryText": "SELECT CAST(strftime('%s', first_seen) AS INTEGER) AS time, CAST(strftime('%s', last_seen) AS INTEGER) + 86400 AS timeEnd, 'Alert open ' || first_seen || ' to ' || last_seen || ': ' || CASE rule WHEN 'upper_misses' THEN CAST(threshold AS INTEGER) || ' or more nights above the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'lower_misses' THEN CAST(threshold AS INTEGER) || ' or more nights below the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'error_too_high' THEN 'pinball loss over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights above ' || printf('%.3f', threshold) WHEN 'coverage_too_low' THEN 'share inside the range over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights below ' || printf('%.1f%%', threshold * 100) ELSE 'demand of the last ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_window_days') || ' ', '') || 'days differs from the training data, PSI above ' || printf('%.2f', threshold) END AS text, rule AS tags FROM ( SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen, MIN(json_extract(j.value, '$.threshold')) AS threshold FROM incident_history, json_each(incidents) j GROUP BY json_extract(j.value, '$.rule'), json_extract(j.value, '$.first_seen')) WHERE rule IN ('error_too_high')",
      "timeColumns": [
       "time",
       "timeEnd"
@@ -116,9 +148,10 @@
     }
    },
    {
-    "name": "Alert: misses",
+    "name": "Alert: coverage",
     "enable": true,
-    "iconColor": "rgba(160,160,160,0.28)",
+    "hide": true,
+    "iconColor": "rgba(255,152,48,0.20)",
     "datasource": {
      "type": "frser-sqlite-datasource",
      "uid": "${env}"
@@ -126,8 +159,8 @@
     "target": {
      "refId": "Anno",
      "queryType": "table",
-     "rawQueryText": "SELECT CAST(strftime('%s', first_seen) AS INTEGER) AS time, CAST(strftime('%s', last_seen) AS INTEGER) + 86400 AS timeEnd, rule AS text, rule AS tags FROM ( SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen FROM incident_history, json_each(incidents) j GROUP BY rule, first_seen) WHERE rule IN ('upper_misses', 'lower_misses')",
-     "queryText": "SELECT CAST(strftime('%s', first_seen) AS INTEGER) AS time, CAST(strftime('%s', last_seen) AS INTEGER) + 86400 AS timeEnd, rule AS text, rule AS tags FROM ( SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen FROM incident_history, json_each(incidents) j GROUP BY rule, first_seen) WHERE rule IN ('upper_misses', 'lower_misses')",
+     "rawQueryText": "SELECT CAST(strftime('%s', first_seen) AS INTEGER) AS time, CAST(strftime('%s', last_seen) AS INTEGER) + 86400 AS timeEnd, 'Alert open ' || first_seen || ' to ' || last_seen || ': ' || CASE rule WHEN 'upper_misses' THEN CAST(threshold AS INTEGER) || ' or more nights above the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'lower_misses' THEN CAST(threshold AS INTEGER) || ' or more nights below the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'error_too_high' THEN 'pinball loss over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights above ' || printf('%.3f', threshold) WHEN 'coverage_too_low' THEN 'share inside the range over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights below ' || printf('%.1f%%', threshold * 100) ELSE 'demand of the last ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_window_days') || ' ', '') || 'days differs from the training data, PSI above ' || printf('%.2f', threshold) END AS text, rule AS tags FROM ( SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen, MIN(json_extract(j.value, '$.threshold')) AS threshold FROM incident_history, json_each(incidents) j GROUP BY json_extract(j.value, '$.rule'), json_extract(j.value, '$.first_seen')) WHERE rule IN ('coverage_too_low')",
+     "queryText": "SELECT CAST(strftime('%s', first_seen) AS INTEGER) AS time, CAST(strftime('%s', last_seen) AS INTEGER) + 86400 AS timeEnd, 'Alert open ' || first_seen || ' to ' || last_seen || ': ' || CASE rule WHEN 'upper_misses' THEN CAST(threshold AS INTEGER) || ' or more nights above the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'lower_misses' THEN CAST(threshold AS INTEGER) || ' or more nights below the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'error_too_high' THEN 'pinball loss over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights above ' || printf('%.3f', threshold) WHEN 'coverage_too_low' THEN 'share inside the range over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights below ' || printf('%.1f%%', threshold * 100) ELSE 'demand of the last ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_window_days') || ' ', '') || 'days differs from the training data, PSI above ' || printf('%.2f', threshold) END AS text, rule AS tags FROM ( SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen, MIN(json_extract(j.value, '$.threshold')) AS threshold FROM incident_history, json_each(incidents) j GROUP BY json_extract(j.value, '$.rule'), json_extract(j.value, '$.first_seen')) WHERE rule IN ('coverage_too_low')",
      "timeColumns": [
       "time",
       "timeEnd"
@@ -141,9 +174,10 @@
     }
    },
    {
-    "name": "Alert: PSI",
+    "name": "Alert: misses above",
     "enable": true,
-    "iconColor": "rgba(160,160,160,0.28)",
+    "hide": true,
+    "iconColor": "rgba(255,152,48,0.20)",
     "datasource": {
      "type": "frser-sqlite-datasource",
      "uid": "${env}"
@@ -151,8 +185,8 @@
     "target": {
      "refId": "Anno",
      "queryType": "table",
-     "rawQueryText": "SELECT CAST(strftime('%s', first_seen) AS INTEGER) AS time, CAST(strftime('%s', last_seen) AS INTEGER) + 86400 AS timeEnd, rule AS text, rule AS tags FROM ( SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen FROM incident_history, json_each(incidents) j GROUP BY rule, first_seen) WHERE rule IN ('demand_drift')",
-     "queryText": "SELECT CAST(strftime('%s', first_seen) AS INTEGER) AS time, CAST(strftime('%s', last_seen) AS INTEGER) + 86400 AS timeEnd, rule AS text, rule AS tags FROM ( SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen FROM incident_history, json_each(incidents) j GROUP BY rule, first_seen) WHERE rule IN ('demand_drift')",
+     "rawQueryText": "SELECT CAST(strftime('%s', first_seen) AS INTEGER) AS time, CAST(strftime('%s', last_seen) AS INTEGER) + 86400 AS timeEnd, 'Alert open ' || first_seen || ' to ' || last_seen || ': ' || CASE rule WHEN 'upper_misses' THEN CAST(threshold AS INTEGER) || ' or more nights above the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'lower_misses' THEN CAST(threshold AS INTEGER) || ' or more nights below the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'error_too_high' THEN 'pinball loss over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights above ' || printf('%.3f', threshold) WHEN 'coverage_too_low' THEN 'share inside the range over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights below ' || printf('%.1f%%', threshold * 100) ELSE 'demand of the last ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_window_days') || ' ', '') || 'days differs from the training data, PSI above ' || printf('%.2f', threshold) END AS text, rule AS tags FROM ( SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen, MIN(json_extract(j.value, '$.threshold')) AS threshold FROM incident_history, json_each(incidents) j GROUP BY json_extract(j.value, '$.rule'), json_extract(j.value, '$.first_seen')) WHERE rule IN ('upper_misses')",
+     "queryText": "SELECT CAST(strftime('%s', first_seen) AS INTEGER) AS time, CAST(strftime('%s', last_seen) AS INTEGER) + 86400 AS timeEnd, 'Alert open ' || first_seen || ' to ' || last_seen || ': ' || CASE rule WHEN 'upper_misses' THEN CAST(threshold AS INTEGER) || ' or more nights above the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'lower_misses' THEN CAST(threshold AS INTEGER) || ' or more nights below the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'error_too_high' THEN 'pinball loss over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights above ' || printf('%.3f', threshold) WHEN 'coverage_too_low' THEN 'share inside the range over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights below ' || printf('%.1f%%', threshold * 100) ELSE 'demand of the last ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_window_days') || ' ', '') || 'days differs from the training data, PSI above ' || printf('%.2f', threshold) END AS text, rule AS tags FROM ( SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen, MIN(json_extract(j.value, '$.threshold')) AS threshold FROM incident_history, json_each(incidents) j GROUP BY json_extract(j.value, '$.rule'), json_extract(j.value, '$.first_seen')) WHERE rule IN ('upper_misses')",
      "timeColumns": [
       "time",
       "timeEnd"
@@ -166,8 +200,61 @@
     }
    },
    {
-    "name": "Model decisions",
+    "name": "Alert: misses below",
     "enable": true,
+    "hide": true,
+    "iconColor": "rgba(242,204,12,0.20)",
+    "datasource": {
+     "type": "frser-sqlite-datasource",
+     "uid": "${env}"
+    },
+    "target": {
+     "refId": "Anno",
+     "queryType": "table",
+     "rawQueryText": "SELECT CAST(strftime('%s', first_seen) AS INTEGER) AS time, CAST(strftime('%s', last_seen) AS INTEGER) + 86400 AS timeEnd, 'Alert open ' || first_seen || ' to ' || last_seen || ': ' || CASE rule WHEN 'upper_misses' THEN CAST(threshold AS INTEGER) || ' or more nights above the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'lower_misses' THEN CAST(threshold AS INTEGER) || ' or more nights below the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'error_too_high' THEN 'pinball loss over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights above ' || printf('%.3f', threshold) WHEN 'coverage_too_low' THEN 'share inside the range over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights below ' || printf('%.1f%%', threshold * 100) ELSE 'demand of the last ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_window_days') || ' ', '') || 'days differs from the training data, PSI above ' || printf('%.2f', threshold) END AS text, rule AS tags FROM ( SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen, MIN(json_extract(j.value, '$.threshold')) AS threshold FROM incident_history, json_each(incidents) j GROUP BY json_extract(j.value, '$.rule'), json_extract(j.value, '$.first_seen')) WHERE rule IN ('lower_misses')",
+     "queryText": "SELECT CAST(strftime('%s', first_seen) AS INTEGER) AS time, CAST(strftime('%s', last_seen) AS INTEGER) + 86400 AS timeEnd, 'Alert open ' || first_seen || ' to ' || last_seen || ': ' || CASE rule WHEN 'upper_misses' THEN CAST(threshold AS INTEGER) || ' or more nights above the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'lower_misses' THEN CAST(threshold AS INTEGER) || ' or more nights below the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'error_too_high' THEN 'pinball loss over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights above ' || printf('%.3f', threshold) WHEN 'coverage_too_low' THEN 'share inside the range over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights below ' || printf('%.1f%%', threshold * 100) ELSE 'demand of the last ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_window_days') || ' ', '') || 'days differs from the training data, PSI above ' || printf('%.2f', threshold) END AS text, rule AS tags FROM ( SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen, MIN(json_extract(j.value, '$.threshold')) AS threshold FROM incident_history, json_each(incidents) j GROUP BY json_extract(j.value, '$.rule'), json_extract(j.value, '$.first_seen')) WHERE rule IN ('lower_misses')",
+     "timeColumns": [
+      "time",
+      "timeEnd"
+     ]
+    },
+    "filter": {
+     "exclude": false,
+     "ids": [
+      16
+     ]
+    }
+   },
+   {
+    "name": "Alert: PSI",
+    "enable": true,
+    "hide": true,
+    "iconColor": "rgba(255,152,48,0.20)",
+    "datasource": {
+     "type": "frser-sqlite-datasource",
+     "uid": "${env}"
+    },
+    "target": {
+     "refId": "Anno",
+     "queryType": "table",
+     "rawQueryText": "SELECT CAST(strftime('%s', first_seen) AS INTEGER) AS time, CAST(strftime('%s', last_seen) AS INTEGER) + 86400 AS timeEnd, 'Alert open ' || first_seen || ' to ' || last_seen || ': ' || CASE rule WHEN 'upper_misses' THEN CAST(threshold AS INTEGER) || ' or more nights above the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'lower_misses' THEN CAST(threshold AS INTEGER) || ' or more nights below the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'error_too_high' THEN 'pinball loss over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights above ' || printf('%.3f', threshold) WHEN 'coverage_too_low' THEN 'share inside the range over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights below ' || printf('%.1f%%', threshold * 100) ELSE 'demand of the last ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_window_days') || ' ', '') || 'days differs from the training data, PSI above ' || printf('%.2f', threshold) END AS text, rule AS tags FROM ( SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen, MIN(json_extract(j.value, '$.threshold')) AS threshold FROM incident_history, json_each(incidents) j GROUP BY json_extract(j.value, '$.rule'), json_extract(j.value, '$.first_seen')) WHERE rule IN ('demand_drift')",
+     "queryText": "SELECT CAST(strftime('%s', first_seen) AS INTEGER) AS time, CAST(strftime('%s', last_seen) AS INTEGER) + 86400 AS timeEnd, 'Alert open ' || first_seen || ' to ' || last_seen || ': ' || CASE rule WHEN 'upper_misses' THEN CAST(threshold AS INTEGER) || ' or more nights above the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'lower_misses' THEN CAST(threshold AS INTEGER) || ' or more nights below the range within ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights' WHEN 'error_too_high' THEN 'pinball loss over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights above ' || printf('%.3f', threshold) WHEN 'coverage_too_low' THEN 'share inside the range over ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || ' nights below ' || printf('%.1f%%', threshold * 100) ELSE 'demand of the last ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_window_days') || ' ', '') || 'days differs from the training data, PSI above ' || printf('%.2f', threshold) END AS text, rule AS tags FROM ( SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen, MIN(json_extract(j.value, '$.threshold')) AS threshold FROM incident_history, json_each(incidents) j GROUP BY json_extract(j.value, '$.rule'), json_extract(j.value, '$.first_seen')) WHERE rule IN ('demand_drift')",
+     "timeColumns": [
+      "time",
+      "timeEnd"
+     ]
+    },
+    "filter": {
+     "exclude": false,
+     "ids": [
+      17
+     ]
+    }
+   },
+   {
+    "name": "Show changes of the version in service",
+    "enable": true,
+    "hide": false,
     "iconColor": "rgba(120,120,255,0.8)",
     "datasource": {
      "type": "frser-sqlite-datasource",
@@ -176,8 +263,8 @@
     "target": {
      "refId": "Anno",
      "queryType": "table",
-     "rawQueryText": "SELECT CAST(strftime('%s', date) AS INTEGER) AS time, CASE event WHEN 'promote' THEN 'Promote v' || model_version || ' ← v' || json_extract(details, '$.replaced') WHEN 'reject' THEN 'Reject v' || model_version WHEN 'gate_fail' THEN 'Gate fail' ELSE 'Rollback to v' || model_version END AS text, 'decision' AS tags FROM model_events WHERE event IN ('promote', 'reject', 'gate_fail', 'rollback') AND NOT (event = 'promote' AND json_extract(details, '$.replaced') IS NULL)",
-     "queryText": "SELECT CAST(strftime('%s', date) AS INTEGER) AS time, CASE event WHEN 'promote' THEN 'Promote v' || model_version || ' ← v' || json_extract(details, '$.replaced') WHEN 'reject' THEN 'Reject v' || model_version WHEN 'gate_fail' THEN 'Gate fail' ELSE 'Rollback to v' || model_version END AS text, 'decision' AS tags FROM model_events WHERE event IN ('promote', 'reject', 'gate_fail', 'rollback') AND NOT (event = 'promote' AND json_extract(details, '$.replaced') IS NULL)",
+     "rawQueryText": "SELECT CAST(strftime('%s', json_extract(r.value, '$.from')) AS INTEGER) AS time, 'v' || json_extract(r.value, '$.version') || ' goes into service' || COALESCE(', replaces ' || NULLIF(json_extract(r.value, '$.\"compared with\"'), ''), '') || ' (' || json_extract(r.value, '$.why') || ')' AS text, 'decision' AS tags FROM json_each((SELECT value FROM state WHERE key = 'decision_records')) r WHERE json_extract(r.value, '$.from') IS NOT NULL AND json_extract(r.value, '$.version') IS NOT NULL AND json_extract(r.value, '$.\"compared with\"') != ''",
+     "queryText": "SELECT CAST(strftime('%s', json_extract(r.value, '$.from')) AS INTEGER) AS time, 'v' || json_extract(r.value, '$.version') || ' goes into service' || COALESCE(', replaces ' || NULLIF(json_extract(r.value, '$.\"compared with\"'), ''), '') || ' (' || json_extract(r.value, '$.why') || ')' AS text, 'decision' AS tags FROM json_each((SELECT value FROM state WHERE key = 'decision_records')) r WHERE json_extract(r.value, '$.from') IS NOT NULL AND json_extract(r.value, '$.version') IS NOT NULL AND json_extract(r.value, '$.\"compared with\"') != ''",
      "timeColumns": [
       "time"
      ]
@@ -185,11 +272,40 @@
     "filter": {
      "exclude": false,
      "ids": [
-      12,
       13,
       14,
       15,
-      16
+      16,
+      17
+     ]
+    }
+   },
+   {
+    "name": "Show discarded candidates",
+    "enable": true,
+    "hide": false,
+    "iconColor": "rgba(150,150,150,0.5)",
+    "datasource": {
+     "type": "frser-sqlite-datasource",
+     "uid": "${env}"
+    },
+    "target": {
+     "refId": "Anno",
+     "queryType": "table",
+     "rawQueryText": "SELECT CAST(strftime('%s', json_extract(r.value, '$.on')) AS INTEGER) AS time, COALESCE('v' || json_extract(r.value, '$.version'), 'a candidate') || ': ' || json_extract(r.value, '$.outcome') AS text, 'discarded' AS tags FROM json_each((SELECT value FROM state WHERE key = 'decision_records')) r WHERE json_extract(r.value, '$.status') IN ('discarded', 'stopped') AND json_extract(r.value, '$.on') IS NOT NULL",
+     "queryText": "SELECT CAST(strftime('%s', json_extract(r.value, '$.on')) AS INTEGER) AS time, COALESCE('v' || json_extract(r.value, '$.version'), 'a candidate') || ': ' || json_extract(r.value, '$.outcome') AS text, 'discarded' AS tags FROM json_each((SELECT value FROM state WHERE key = 'decision_records')) r WHERE json_extract(r.value, '$.status') IN ('discarded', 'stopped') AND json_extract(r.value, '$.on') IS NOT NULL",
+     "timeColumns": [
+      "time"
+     ]
+    },
+    "filter": {
+     "exclude": false,
+     "ids": [
+      13,
+      14,
+      15,
+      16,
+      17
      ]
     }
    }
@@ -351,8 +467,8 @@
   {
    "id": 7,
    "type": "stat",
-   "title": "Challenger · latest",
-   "description": "Shadow progress now: version, days scored / shadow days, running mean pinball of challenger / champion.",
+   "title": "Shadow active · latest",
+   "description": "Whether a candidate forecasts beside the version in service without being used: its version, the nights done and planned, and what it is compared with. If not, why not.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
@@ -360,7 +476,7 @@
    "gridPos": {
     "x": 0,
     "y": 1,
-    "w": 8,
+    "w": 12,
     "h": 3
    },
    "targets": [
@@ -371,8 +487,8 @@
       "uid": "${env}"
      },
      "queryType": "table",
-     "rawQueryText": "SELECT CASE WHEN json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') IS NULL THEN '—' ELSE 'v' || json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') || ' · day ' || COUNT(s.value) || '/' || json_extract((SELECT value FROM state WHERE key = 'shadow_days'), '$') || COALESCE(' · ' || printf('%.3f', AVG(json_extract(s.value, '$[1]'))) || ' / ' || printf('%.3f', AVG(json_extract(s.value, '$[0]'))), '') END AS value FROM (SELECT 1) LEFT JOIN json_each((SELECT value FROM state WHERE key = 'shadow_scores')) s",
-     "queryText": "SELECT CASE WHEN json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') IS NULL THEN '—' ELSE 'v' || json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') || ' · day ' || COUNT(s.value) || '/' || json_extract((SELECT value FROM state WHERE key = 'shadow_days'), '$') || COALESCE(' · ' || printf('%.3f', AVG(json_extract(s.value, '$[1]'))) || ' / ' || printf('%.3f', AVG(json_extract(s.value, '$[0]'))), '') END AS value FROM (SELECT 1) LEFT JOIN json_each((SELECT value FROM state WHERE key = 'shadow_scores')) s",
+     "rawQueryText": "SELECT COALESCE(json_extract((SELECT value FROM state WHERE key = 'shadow_flag'), '$.text'), 'not recorded') AS value",
+     "queryText": "SELECT COALESCE(json_extract((SELECT value FROM state WHERE key = 'shadow_flag'), '$.text'), 'not recorded') AS value",
      "timeColumns": []
     }
    ],
@@ -388,7 +504,7 @@
     "graphMode": "none",
     "wideLayout": true,
     "text": {
-     "valueSize": 16
+     "valueSize": 13
     }
    },
    "fieldConfig": {
@@ -406,7 +522,18 @@
        }
       ]
      },
-     "mappings": []
+     "mappings": [
+      {
+       "type": "regex",
+       "options": {
+        "pattern": "^(yes.*)$",
+        "result": {
+         "text": "$1",
+         "color": "purple"
+        }
+       }
+      }
+     ]
     },
     "overrides": []
    }
@@ -415,13 +542,13 @@
    "id": 8,
    "type": "stat",
    "title": "Next review · latest",
-   "description": "Next scheduled quality-gate review, and the first day a new alert may start one (alert:); not a date while automation is paused or a shadow runs.",
+   "description": "Next scheduled quality check of a new candidate, and the first day an alert may start one (alert:). Not a date while automatic changes are paused or a trial runs.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
    },
    "gridPos": {
-    "x": 8,
+    "x": 12,
     "y": 1,
     "w": 8,
     "h": 3
@@ -451,7 +578,7 @@
     "graphMode": "none",
     "wideLayout": true,
     "text": {
-     "valueSize": 16
+     "valueSize": 14
     }
    },
    "fieldConfig": {
@@ -484,9 +611,9 @@
     "uid": "${env}"
    },
    "gridPos": {
-    "x": 16,
+    "x": 20,
     "y": 1,
-    "w": 8,
+    "w": 4,
     "h": 3
    },
    "targets": [
@@ -550,8 +677,8 @@
   {
    "id": 10,
    "type": "table",
-   "title": "Open alerts",
-   "description": "Forecast quality alerts at the last night up to the day shown. Since is when the alert first opened, possibly before it became critical. Value, limit and severity are from the night shown. Action is known only for the latest night. Monitor only means this rule does not trigger retraining, even with Auto on.",
+   "title": "Forecast quality alerts",
+   "description": "Open at the last night up to the day shown. They are not system faults: the nightly run works. Since is when the alert first opened, possibly before it became critical. Value, limit and severity are from the night shown. Action is known only for the latest night. Monitor only means this rule does not start a retraining, even with Auto on.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
@@ -629,16 +756,667 @@
   },
   {
    "id": 12,
+   "type": "row",
+   "title": "Shadow model: ${shadow}",
+   "collapsed": true,
+   "gridPos": {
+    "x": 0,
+    "y": 14,
+    "w": 24,
+    "h": 1
+   },
+   "panels": [
+    {
+     "id": 20,
+     "type": "table",
+     "title": "Shadow · who",
+     "description": "The candidate and the version in service beside each other. inputs and settings are those each was trained with.",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "${env}"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 15,
+      "w": 12,
+      "h": 8
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "${env}"
+       },
+       "queryType": "table",
+       "rawQueryText": "SELECT json_extract(r.value, '$.\"what\"') AS \"what\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"in service\"') AS \"in service\", json_extract(r.value, '$.\"differs\"') AS \"differs\" FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.who') r ORDER BY r.key",
+       "queryText": "SELECT json_extract(r.value, '$.\"what\"') AS \"what\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"in service\"') AS \"in service\", json_extract(r.value, '$.\"differs\"') AS \"differs\" FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.who') r ORDER BY r.key",
+       "timeColumns": [
+        "time"
+       ]
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "noValue": "—",
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        }
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "what"
+        },
+        "properties": [
+         {
+          "id": "custom.width",
+          "value": 130
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "differs"
+        },
+        "properties": [
+         {
+          "id": "custom.width",
+          "value": 70
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 21,
+     "type": "table",
+     "title": "Shadow · progress and rule",
+     "description": "The trial that runs on the day shown, otherwise the last finished one. Nights without a real number are left out of both sides.",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "${env}"
+     },
+     "gridPos": {
+      "x": 12,
+      "y": 15,
+      "w": 12,
+      "h": 8
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "${env}"
+       },
+       "queryType": "table",
+       "rawQueryText": "SELECT json_extract(r.value, '$.\"what\"') AS \"what\", json_extract(r.value, '$.\"said\"') AS \"said\" FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.progress') r ORDER BY r.key",
+       "queryText": "SELECT json_extract(r.value, '$.\"what\"') AS \"what\", json_extract(r.value, '$.\"said\"') AS \"said\" FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.progress') r ORDER BY r.key",
+       "timeColumns": [
+        "time"
+       ]
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "noValue": "—",
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        }
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "what"
+        },
+        "properties": [
+         {
+          "id": "custom.width",
+          "value": 150
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 22,
+     "type": "table",
+     "title": "Shadow · performance on the same nights",
+     "description": "Both forecast the same nights, only the version in service was used. Range: as shown to readers. The decision compares the mean pinball loss.",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "${env}"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 23,
+      "w": 12,
+      "h": 9
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "${env}"
+       },
+       "queryType": "table",
+       "rawQueryText": "SELECT json_extract(r.value, '$.\"measure\"') AS \"measure\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"in service\"') AS \"in service\", json_extract(r.value, '$.\"difference\"') AS \"difference\", json_extract(r.value, '$.\"better\"') AS \"better\" FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.performance') r ORDER BY r.key",
+       "queryText": "SELECT json_extract(r.value, '$.\"measure\"') AS \"measure\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"in service\"') AS \"in service\", json_extract(r.value, '$.\"difference\"') AS \"difference\", json_extract(r.value, '$.\"better\"') AS \"better\" FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.performance') r ORDER BY r.key",
+       "timeColumns": [
+        "time"
+       ]
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "noValue": "—",
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        }
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "measure"
+        },
+        "properties": [
+         {
+          "id": "custom.width",
+          "value": 250
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 23,
+     "type": "timeseries",
+     "title": "Shadow · running difference in pinball loss",
+     "description": "Sum over the nights so far of the loss of the candidate minus the loss of the version in service. Below zero the candidate is ahead.",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "${env}"
+     },
+     "gridPos": {
+      "x": 12,
+      "y": 23,
+      "w": 12,
+      "h": 9
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "${env}"
+       },
+       "queryType": "time series",
+       "rawQueryText": "SELECT CAST(strftime('%s', json_extract(r.value, '$.day')) AS INTEGER) AS time, json_extract(r.value, '$.running') AS running, 0 AS zero FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.nights') r ORDER BY 1",
+       "queryText": "SELECT CAST(strftime('%s', json_extract(r.value, '$.day')) AS INTEGER) AS time, json_extract(r.value, '$.running') AS running, 0 AS zero FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.nights') r ORDER BY 1",
+       "timeColumns": [
+        "time"
+       ]
+      }
+     ],
+     "options": {
+      "legend": {
+       "displayMode": "list",
+       "placement": "bottom",
+       "showLegend": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "none"
+      }
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "lineWidth": 2,
+        "showPoints": "never",
+        "spanNulls": null,
+        "fillOpacity": 0,
+        "axisSoftMin": null,
+        "axisPlacement": "left"
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "running"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "candidate minus in service"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "purple"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 2
+         },
+         {
+          "id": "custom.showPoints",
+          "value": "always"
+         },
+         {
+          "id": "custom.pointSize",
+          "value": 7
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "zero"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "equal"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "gray"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 1
+         },
+         {
+          "id": "custom.lineStyle",
+          "value": {
+           "fill": "dash",
+           "dash": [
+            8,
+            6
+           ]
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 24,
+     "type": "timeseries",
+     "title": "Shadow · real demand and both forecasts",
+     "description": "Real demand of each night of the trial, the middle forecast of both, and their ranges as thin lines.",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "${env}"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 26,
+      "w": 24,
+      "h": 9
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "${env}"
+       },
+       "queryType": "time series",
+       "rawQueryText": "SELECT CAST(strftime('%s', json_extract(r.value, '$.day')) AS INTEGER) AS time, json_extract(r.value, '$.real') AS real, json_extract(r.value, '$.candidate') AS candidate, json_extract(r.value, '$.c_lower') AS c_lower, json_extract(r.value, '$.c_upper') AS c_upper, json_extract(r.value, '$.in_service') AS in_service, json_extract(r.value, '$.a_lower') AS a_lower, json_extract(r.value, '$.a_upper') AS a_upper FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.nights') r ORDER BY 1",
+       "queryText": "SELECT CAST(strftime('%s', json_extract(r.value, '$.day')) AS INTEGER) AS time, json_extract(r.value, '$.real') AS real, json_extract(r.value, '$.candidate') AS candidate, json_extract(r.value, '$.c_lower') AS c_lower, json_extract(r.value, '$.c_upper') AS c_upper, json_extract(r.value, '$.in_service') AS in_service, json_extract(r.value, '$.a_lower') AS a_lower, json_extract(r.value, '$.a_upper') AS a_upper FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.nights') r ORDER BY 1",
+       "timeColumns": [
+        "time"
+       ]
+      }
+     ],
+     "options": {
+      "legend": {
+       "displayMode": "list",
+       "placement": "bottom",
+       "showLegend": true
+      },
+      "tooltip": {
+       "mode": "multi",
+       "sort": "none"
+      }
+     },
+     "fieldConfig": {
+      "defaults": {
+       "custom": {
+        "lineWidth": 2,
+        "showPoints": "never",
+        "spanNulls": null,
+        "fillOpacity": 0,
+        "axisSoftMin": null,
+        "axisPlacement": "left"
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "real"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "real demand"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "text"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 2
+         },
+         {
+          "id": "custom.showPoints",
+          "value": "always"
+         },
+         {
+          "id": "custom.pointSize",
+          "value": 7
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "candidate"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "candidate"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "purple"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 2
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "c_lower"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "candidate, low end"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "purple"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 1
+         },
+         {
+          "id": "custom.lineStyle",
+          "value": {
+           "fill": "dash",
+           "dash": [
+            8,
+            6
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "c_upper"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "candidate, high end"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "purple"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 1
+         },
+         {
+          "id": "custom.lineStyle",
+          "value": {
+           "fill": "dash",
+           "dash": [
+            8,
+            6
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "in_service"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "in service"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "blue"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 2
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "a_lower"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "in service, low end"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "blue"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 1
+         },
+         {
+          "id": "custom.lineStyle",
+          "value": {
+           "fill": "dash",
+           "dash": [
+            8,
+            6
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "a_upper"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "in service, high end"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "blue"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 1
+         },
+         {
+          "id": "custom.lineStyle",
+          "value": {
+           "fill": "dash",
+           "dash": [
+            8,
+            6
+           ]
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "id": 25,
+     "type": "table",
+     "title": "Shadow · nights",
+     "description": "Every night both are compared on. error: distance of the middle forecast from the real demand.",
+     "datasource": {
+      "type": "frser-sqlite-datasource",
+      "uid": "${env}"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 35,
+      "w": 24,
+      "h": 10
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "${env}"
+       },
+       "queryType": "table",
+       "rawQueryText": "SELECT json_extract(r.value, '$.\"day\"') AS \"day\", json_extract(r.value, '$.\"real\"') AS \"real\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"in_service\"') AS \"in_service\", json_extract(r.value, '$.\"error_candidate\"') AS \"error_candidate\", json_extract(r.value, '$.\"error_in_service\"') AS \"error_in_service\", json_extract(r.value, '$.\"pinball_candidate\"') AS \"pinball_candidate\", json_extract(r.value, '$.\"pinball_in_service\"') AS \"pinball_in_service\", json_extract(r.value, '$.\"closer\"') AS \"closer\" FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.nights') r ORDER BY r.key",
+       "queryText": "SELECT json_extract(r.value, '$.\"day\"') AS \"day\", json_extract(r.value, '$.\"real\"') AS \"real\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"in_service\"') AS \"in_service\", json_extract(r.value, '$.\"error_candidate\"') AS \"error_candidate\", json_extract(r.value, '$.\"error_in_service\"') AS \"error_in_service\", json_extract(r.value, '$.\"pinball_candidate\"') AS \"pinball_candidate\", json_extract(r.value, '$.\"pinball_in_service\"') AS \"pinball_in_service\", json_extract(r.value, '$.\"closer\"') AS \"closer\" FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.nights') r ORDER BY r.key",
+       "timeColumns": [
+        "time"
+       ]
+      }
+     ],
+     "options": {
+      "showHeader": true,
+      "cellHeight": "sm"
+     },
+     "fieldConfig": {
+      "defaults": {
+       "noValue": "—",
+       "custom": {
+        "align": "auto",
+        "cellOptions": {
+         "type": "auto"
+        }
+       }
+      },
+      "overrides": [
+       {
+        "matcher": {
+         "id": "byRegexp",
+         "options": "candidate|in_service|error_.*|pinball_.*"
+        },
+        "properties": [
+         {
+          "id": "decimals",
+          "value": 2
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": 13,
    "type": "timeseries",
-   "title": "MAE${window}",
-   "description": "Mean absolute error of the middle forecast, in the unit of demand, over the last window of scored nights (line) and each day (points). It explains the pinball loss and has no limit of its own: no alert uses it. A window not yet full has no value.",
+   "title": "Average error (MAE), last ${window} at each date",
+   "description": "Mean absolute error of the middle forecast, in the unit of demand. Each point of the line is the mean over the ${window} that end on that date; the dots are single nights. No alert uses it, so it has no limit. The line starts when the first window is full.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
    },
    "gridPos": {
     "x": 0,
-    "y": 14,
+    "y": 15,
     "w": 8,
     "h": 8
    },
@@ -687,6 +1465,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "one night"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -714,6 +1496,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "mean of the last ${window}"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -730,17 +1516,17 @@
    }
   },
   {
-   "id": 13,
+   "id": 14,
    "type": "timeseries",
-   "title": "Pinball loss${window}",
-   "description": "Pinball loss weights underestimates by the forecast quantile and overestimates by its complement. Lower is better. Points average the quantiles each day. The line averages a full window. Reference comes from validation. An absent limit is unset in this store or, for warning, unreachable because critical applies first. Symmetric log scale.",
+   "title": "Pinball loss, last ${window} at each date",
+   "description": "Pinball loss scores the middle forecast and both ends of the range. Lower is better. Each point of the line is the mean over the ${window} that end on that date; the dots are single nights. Reference comes from the year before operation. An absent limit is not set in this store, or cannot be reached because critical applies first. Symmetric log scale. Orange shade: an alert about this measure was open; point at it for the dates and the limit. A gap in the line is a night without a real number. Blue dashed line: another version went into service. Grey dashed line: a candidate was discarded.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
    },
    "gridPos": {
     "x": 8,
-    "y": 14,
+    "y": 15,
     "w": 8,
     "h": 8
    },
@@ -794,6 +1580,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "one night"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -820,6 +1610,10 @@
        "options": "rolling"
       },
       "properties": [
+       {
+        "id": "displayName",
+        "value": "mean of the last ${window}"
+       },
        {
         "id": "color",
         "value": {
@@ -869,6 +1663,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "warning above"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -898,6 +1696,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "critical above"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -924,17 +1726,17 @@
    }
   },
   {
-   "id": 14,
+   "id": 15,
    "type": "timeseries",
-   "title": "Coverage${window}",
-   "description": "Coverage is the share of scored days inside the interval. Raw uses the model output. Served uses what users saw after any adjustment. Limits apply to raw coverage. A missing limit line means the store has no such limit.",
+   "title": "Nights inside the range, last ${window} at each date",
+   "description": "Share of the ${window} that end on each date whose real demand was inside the range. Served is what readers saw after the adjustment, raw is the model alone. Limits apply to raw. A missing limit line means the store has no such limit. Orange shade: an alert about this measure was open; point at it for the dates and the limit. A gap in the line is a night without a real number. Blue dashed line: another version went into service. Grey dashed line: a candidate was discarded.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
    },
    "gridPos": {
     "x": 16,
-    "y": 14,
+    "y": 15,
     "w": 8,
     "h": 8
    },
@@ -946,8 +1748,8 @@
       "uid": "${env}"
      },
      "queryType": "time series",
-     "rawQueryText": "SELECT CAST(strftime('%s', date) AS INTEGER) AS time, served_rolling_coverage AS served, rolling_coverage AS raw, json_extract((SELECT value FROM state WHERE key = 'nominal_coverage'), '$') AS target, json_extract((SELECT value FROM state WHERE key = 'reference_coverage'), '$') - json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.coverage_drop') AS \"warning (raw)\", json_extract((SELECT value FROM state WHERE key = 'reference_coverage'), '$') - json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.coverage_drop_critical') AS \"critical (raw)\" FROM monitoring WHERE CAST(strftime('%s', date) AS INTEGER) BETWEEN $__from / 1000 AND $__to / 1000 ORDER BY date",
-     "queryText": "SELECT CAST(strftime('%s', date) AS INTEGER) AS time, served_rolling_coverage AS served, rolling_coverage AS raw, json_extract((SELECT value FROM state WHERE key = 'nominal_coverage'), '$') AS target, json_extract((SELECT value FROM state WHERE key = 'reference_coverage'), '$') - json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.coverage_drop') AS \"warning (raw)\", json_extract((SELECT value FROM state WHERE key = 'reference_coverage'), '$') - json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.coverage_drop_critical') AS \"critical (raw)\" FROM monitoring WHERE CAST(strftime('%s', date) AS INTEGER) BETWEEN $__from / 1000 AND $__to / 1000 ORDER BY date",
+     "rawQueryText": "SELECT CAST(strftime('%s', date) AS INTEGER) AS time, COALESCE(served_rolling_coverage, rolling_coverage) AS served, rolling_coverage AS raw, json_extract((SELECT value FROM state WHERE key = 'nominal_coverage'), '$') AS target, json_extract((SELECT value FROM state WHERE key = 'reference_coverage'), '$') - json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.coverage_drop') AS \"warning (raw)\", json_extract((SELECT value FROM state WHERE key = 'reference_coverage'), '$') - json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.coverage_drop_critical') AS \"critical (raw)\" FROM monitoring WHERE CAST(strftime('%s', date) AS INTEGER) BETWEEN $__from / 1000 AND $__to / 1000 ORDER BY date",
+     "queryText": "SELECT CAST(strftime('%s', date) AS INTEGER) AS time, COALESCE(served_rolling_coverage, rolling_coverage) AS served, rolling_coverage AS raw, json_extract((SELECT value FROM state WHERE key = 'nominal_coverage'), '$') AS target, json_extract((SELECT value FROM state WHERE key = 'reference_coverage'), '$') - json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.coverage_drop') AS \"warning (raw)\", json_extract((SELECT value FROM state WHERE key = 'reference_coverage'), '$') - json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.coverage_drop_critical') AS \"critical (raw)\" FROM monitoring WHERE CAST(strftime('%s', date) AS INTEGER) BETWEEN $__from / 1000 AND $__to / 1000 ORDER BY date",
      "timeColumns": [
       "time"
      ]
@@ -984,6 +1786,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "served range"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1002,6 +1808,10 @@
        "options": "raw"
       },
       "properties": [
+       {
+        "id": "displayName",
+        "value": "raw range"
+       },
        {
         "id": "color",
         "value": {
@@ -1051,6 +1861,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "warning below (raw)"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1080,6 +1894,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "critical below (raw)"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1106,17 +1924,17 @@
    }
   },
   {
-   "id": 15,
+   "id": 16,
    "type": "timeseries",
-   "title": "Miss above / below${window}",
-   "description": "Days in the last window of scored nights with the actual above the served upper bound or below the lower bound, and the alert limits. A missing limit line means the store has no such limit. A window not yet full has no value.",
+   "title": "Nights outside the range, in the last ${window} at each date",
+   "description": "How many of the ${window} that end on each date had a real demand above or below the served range. Example with 28 nights: the point at 2019-11-06 counts the nights 2019-10-10 to 2019-11-06, so 6 above means six of them. A missing limit line means the store has no such limit. Orange shade: the alert for nights above was open. Yellow shade: the one for nights below. Point at a shade for its dates and limit. A gap in the line is a night without a real number.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
    },
    "gridPos": {
     "x": 0,
-    "y": 22,
+    "y": 23,
     "w": 12,
     "h": 7
    },
@@ -1166,6 +1984,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "nights above the range (last ${window})"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1192,6 +2014,10 @@
        "options": "below"
       },
       "properties": [
+       {
+        "id": "displayName",
+        "value": "nights below the range (last ${window})"
+       },
        {
         "id": "color",
         "value": {
@@ -1230,6 +2056,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "${limit_above}"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1259,10 +2089,14 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "${limit_below}"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
-         "fixedColor": "orange"
+         "fixedColor": "yellow"
         }
        },
        {
@@ -1285,17 +2119,17 @@
    }
   },
   {
-   "id": 16,
+   "id": 17,
    "type": "timeseries",
-   "title": "PSI demand${psi_window}",
-   "description": "Population stability index (PSI) compares the shares of demand in each band of the training reference with the recent window, which can include days before the first forecast. Larger values mean a bigger shift. A missing limit line means the store has no such limit.",
+   "title": "Shift of demand (PSI), last ${psi_window} at each date",
+   "description": "Population stability index: how differently the ${psi_window} that end on each date are spread over the demand bands of the training data. Larger means a bigger shift. Checked once a week. A missing limit line means the store has no such limit. Orange shade: an alert about this measure was open; point at it for the dates and the limit. A gap in the line is a night without a real number. Blue dashed line: another version went into service. Grey dashed line: a candidate was discarded.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
    },
    "gridPos": {
     "x": 12,
-    "y": 22,
+    "y": 23,
     "w": 12,
     "h": 7
    },
@@ -1344,6 +2178,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "PSI"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1370,6 +2208,10 @@
        "options": "warning"
       },
       "properties": [
+       {
+        "id": "displayName",
+        "value": "warning above"
+       },
        {
         "id": "color",
         "value": {
@@ -1400,6 +2242,10 @@
       },
       "properties": [
        {
+        "id": "displayName",
+        "value": "critical above"
+       },
+       {
         "id": "color",
         "value": {
          "mode": "fixed",
@@ -1426,19 +2272,19 @@
    }
   },
   {
-   "id": 18,
+   "id": 19,
    "type": "table",
    "title": "Decisions",
-   "description": "Model decisions, newest first. Delta compares candidate mean pinball with the champion on the same days. Negative is better. A slightly worse candidate can pass within the configured tolerance and enter shadow evaluation. A pass alone does not promote it. Markers show promotions, rejections, failed gates and rollbacks.",
+   "description": "One row per decision about a model, newest first, from the check of the candidate to its promotion or end, as known after the last night. A discarded candidate is a normal result, not a failed job. Differences are the pinball loss of the candidate against the version in service: negative is better. A slightly worse candidate may pass the quality check within the tolerance and go on trial. candidate is empty when no model was proposed; compared with is empty for the first model; in service is empty for a candidate that was never used. steps: the stored events. candidate opens the version in MLflow; the same record is a run of the experiment decisions there.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
    },
    "gridPos": {
     "x": 0,
-    "y": 29,
+    "y": 30,
     "w": 24,
-    "h": 10
+    "h": 11
    },
    "targets": [
     {
@@ -1448,8 +2294,8 @@
       "uid": "${env}"
      },
      "queryType": "table",
-     "rawQueryText": "SELECT date, event, version, CASE WHEN link != '' THEN 'open' END AS mlflow, delta, candidate, champion, days, operator, trigger, link FROM ( SELECT e.date AS date, e.rowid AS id, CASE e.event WHEN 'gate_pass' THEN 'Gate pass' WHEN 'gate_fail' THEN 'Gate fail' WHEN 'promote' THEN 'Promote' WHEN 'reject' THEN 'Reject' WHEN 'rollback' THEN 'Rollback' WHEN 'pause' THEN 'Pause' WHEN 'resume' THEN 'Resume' WHEN 'shadow_abort' THEN 'Shadow abort' ELSE e.event END AS event, CASE WHEN v.version IS NULL THEN '—' ELSE 'v' || v.version || COALESCE(' ← v' || json_extract(e.details, '$.replaced'), '') END AS version, CASE WHEN json_extract(e.details, '$.champion_pinball') > 0 THEN COALESCE(json_extract(e.details, '$.candidate_pinball'), json_extract(e.details, '$.challenger_pinball')) / json_extract(e.details, '$.champion_pinball') - 1 END AS delta, COALESCE(json_extract(e.details, '$.candidate_pinball'), json_extract(e.details, '$.challenger_pinball')) AS candidate, json_extract(e.details, '$.champion_pinball') AS champion, COALESCE(json_extract(e.details, '$.gate_days'), json_extract(e.details, '$.shadow_days')) AS days, COALESCE(json_extract(e.details, '$.operator'), '') AS operator, CASE WHEN e.event IN ('rollback', 'pause', 'resume') THEN 'manual' || COALESCE(' · ' || json_extract(e.details, '$.reason'), '') WHEN r.reason LIKE 'alert:%' THEN CASE WHEN json_extract(e.details, '$.retry') THEN 'retry · ' ELSE '' END || substr(r.reason, 7) WHEN r.reason LIKE 'initial%' THEN 'initial' ELSE COALESCE(r.reason, '') END AS trigger, CASE WHEN v.version IS NULL OR '__MLFLOW_URL__' = '' OR NOT '${env}' = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract((SELECT value FROM state WHERE key = 'registered_model'), '$') || '/versions/' || v.version || '?workflowType=machine_learning' END AS link FROM model_events e LEFT JOIN (SELECT g.rowid AS id, CASE WHEN g.event = 'gate_pass' THEN (SELECT t.model_version FROM model_events t WHERE t.event = 'train' AND t.date = g.date AND t.rowid > g.rowid ORDER BY t.rowid LIMIT 1) WHEN g.event IN ('gate_fail') THEN NULL WHEN g.model_version GLOB '[0-9]*' THEN g.model_version END AS version FROM model_events g) v ON v.id = e.rowid LEFT JOIN (SELECT p.rowid AS id, COALESCE(json_extract(p.details, '$.reason'), (SELECT json_extract(t.details, '$.reason') FROM model_events t WHERE t.event = 'train' AND t.model_version = p.model_version AND t.rowid < p.rowid ORDER BY t.rowid DESC LIMIT 1)) AS reason FROM model_events p) r ON r.id = e.rowid WHERE e.event NOT IN ('train', 'value_confirmed') AND e.date <= date($__to / 1000, 'unixepoch')) ORDER BY date DESC, id DESC",
-     "queryText": "SELECT date, event, version, CASE WHEN link != '' THEN 'open' END AS mlflow, delta, candidate, champion, days, operator, trigger, link FROM ( SELECT e.date AS date, e.rowid AS id, CASE e.event WHEN 'gate_pass' THEN 'Gate pass' WHEN 'gate_fail' THEN 'Gate fail' WHEN 'promote' THEN 'Promote' WHEN 'reject' THEN 'Reject' WHEN 'rollback' THEN 'Rollback' WHEN 'pause' THEN 'Pause' WHEN 'resume' THEN 'Resume' WHEN 'shadow_abort' THEN 'Shadow abort' ELSE e.event END AS event, CASE WHEN v.version IS NULL THEN '—' ELSE 'v' || v.version || COALESCE(' ← v' || json_extract(e.details, '$.replaced'), '') END AS version, CASE WHEN json_extract(e.details, '$.champion_pinball') > 0 THEN COALESCE(json_extract(e.details, '$.candidate_pinball'), json_extract(e.details, '$.challenger_pinball')) / json_extract(e.details, '$.champion_pinball') - 1 END AS delta, COALESCE(json_extract(e.details, '$.candidate_pinball'), json_extract(e.details, '$.challenger_pinball')) AS candidate, json_extract(e.details, '$.champion_pinball') AS champion, COALESCE(json_extract(e.details, '$.gate_days'), json_extract(e.details, '$.shadow_days')) AS days, COALESCE(json_extract(e.details, '$.operator'), '') AS operator, CASE WHEN e.event IN ('rollback', 'pause', 'resume') THEN 'manual' || COALESCE(' · ' || json_extract(e.details, '$.reason'), '') WHEN r.reason LIKE 'alert:%' THEN CASE WHEN json_extract(e.details, '$.retry') THEN 'retry · ' ELSE '' END || substr(r.reason, 7) WHEN r.reason LIKE 'initial%' THEN 'initial' ELSE COALESCE(r.reason, '') END AS trigger, CASE WHEN v.version IS NULL OR '__MLFLOW_URL__' = '' OR NOT '${env}' = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract((SELECT value FROM state WHERE key = 'registered_model'), '$') || '/versions/' || v.version || '?workflowType=machine_learning' END AS link FROM model_events e LEFT JOIN (SELECT g.rowid AS id, CASE WHEN g.event = 'gate_pass' THEN (SELECT t.model_version FROM model_events t WHERE t.event = 'train' AND t.date = g.date AND t.rowid > g.rowid ORDER BY t.rowid LIMIT 1) WHEN g.event IN ('gate_fail') THEN NULL WHEN g.model_version GLOB '[0-9]*' THEN g.model_version END AS version FROM model_events g) v ON v.id = e.rowid LEFT JOIN (SELECT p.rowid AS id, COALESCE(json_extract(p.details, '$.reason'), (SELECT json_extract(t.details, '$.reason') FROM model_events t WHERE t.event = 'train' AND t.model_version = p.model_version AND t.rowid < p.rowid ORDER BY t.rowid DESC LIMIT 1)) AS reason FROM model_events p) r ON r.id = e.rowid WHERE e.event NOT IN ('train', 'value_confirmed') AND e.date <= date($__to / 1000, 'unixepoch')) ORDER BY date DESC, id DESC",
+     "rawQueryText": "SELECT json_extract(r.value, '$.\"started\"') AS \"started\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"why\"') AS \"why\", json_extract(r.value, '$.\"compared with\"') AS \"compared with\", json_extract(r.value, '$.\"quality check\"') AS \"quality check\", json_extract(r.value, '$.\"shadow trial\"') AS \"shadow trial\", json_extract(r.value, '$.\"outcome\"') AS \"outcome\", json_extract(r.value, '$.\"in service\"') AS \"in service\", json_extract(r.value, '$.\"dataset\"') AS \"dataset\", json_extract(r.value, '$.\"steps\"') AS \"steps\", CASE WHEN '__MLFLOW_URL__' = '' OR json_extract(r.value, '$.version') IS NULL OR NOT '${env}' = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract((SELECT value FROM state WHERE key = 'registered_model'), '$') || '/versions/' || json_extract(r.value, '$.version') || '?workflowType=machine_learning' END AS candidate_link FROM json_each((SELECT value FROM state WHERE key = 'decision_records')) r WHERE json_extract(r.value, '$.started') <= date($__to / 1000, 'unixepoch') ORDER BY r.key",
+     "queryText": "SELECT json_extract(r.value, '$.\"started\"') AS \"started\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"why\"') AS \"why\", json_extract(r.value, '$.\"compared with\"') AS \"compared with\", json_extract(r.value, '$.\"quality check\"') AS \"quality check\", json_extract(r.value, '$.\"shadow trial\"') AS \"shadow trial\", json_extract(r.value, '$.\"outcome\"') AS \"outcome\", json_extract(r.value, '$.\"in service\"') AS \"in service\", json_extract(r.value, '$.\"dataset\"') AS \"dataset\", json_extract(r.value, '$.\"steps\"') AS \"steps\", CASE WHEN '__MLFLOW_URL__' = '' OR json_extract(r.value, '$.version') IS NULL OR NOT '${env}' = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract((SELECT value FROM state WHERE key = 'registered_model'), '$') || '/versions/' || json_extract(r.value, '$.version') || '?workflowType=machine_learning' END AS candidate_link FROM json_each((SELECT value FROM state WHERE key = 'decision_records')) r WHERE json_extract(r.value, '$.started') <= date($__to / 1000, 'unixepoch') ORDER BY r.key",
      "timeColumns": [
       "time"
      ]
@@ -1473,7 +2319,7 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "link"
+       "options": "candidate_link"
       },
       "properties": [
        {
@@ -1485,48 +2331,12 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "date"
+       "options": "started"
       },
       "properties": [
        {
         "id": "custom.width",
-        "value": 105
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "event"
-      },
-      "properties": [
-       {
-        "id": "custom.width",
-        "value": 130
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "version"
-      },
-      "properties": [
-       {
-        "id": "custom.width",
-        "value": 90
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "delta"
-      },
-      "properties": [
-       {
-        "id": "custom.width",
-        "value": 75
+        "value": 95
        }
       ]
      },
@@ -1538,95 +2348,91 @@
       "properties": [
        {
         "id": "custom.width",
-        "value": 90
+        "value": 150
        }
       ]
      },
      {
       "matcher": {
        "id": "byName",
-       "options": "champion"
+       "options": "why"
       },
       "properties": [
        {
         "id": "custom.width",
-        "value": 90
+        "value": 230
        }
       ]
      },
      {
       "matcher": {
        "id": "byName",
-       "options": "days"
+       "options": "compared with"
       },
       "properties": [
        {
         "id": "custom.width",
-        "value": 60
+        "value": 110
        }
       ]
      },
      {
       "matcher": {
        "id": "byName",
-       "options": "operator"
+       "options": "quality check"
       },
       "properties": [
        {
         "id": "custom.width",
-        "value": 90
+        "value": 200
        }
       ]
      },
      {
       "matcher": {
        "id": "byName",
-       "options": "delta"
+       "options": "shadow trial"
       },
       "properties": [
        {
-        "id": "unit",
-        "value": "percentunit"
-       },
-       {
-        "id": "decimals",
-        "value": 1
+        "id": "custom.width",
+        "value": 170
        }
       ]
      },
      {
       "matcher": {
        "id": "byName",
-       "options": "candidate"
+       "options": "outcome"
       },
       "properties": [
        {
-        "id": "decimals",
-        "value": 3
+        "id": "custom.width",
+        "value": 190
        }
       ]
      },
      {
       "matcher": {
        "id": "byName",
-       "options": "champion"
+       "options": "in service"
       },
       "properties": [
        {
-        "id": "decimals",
-        "value": 3
+        "id": "custom.width",
+        "value": 230
        }
       ]
      },
      {
       "matcher": {
        "id": "byName",
-       "options": "mlflow"
+       "options": "dataset"
       },
       "properties": [
        {
-        "id": "custom.hidden",
-        "value": true
+        "id": "custom.width",
+        "value": 190
        }
       ]
      }

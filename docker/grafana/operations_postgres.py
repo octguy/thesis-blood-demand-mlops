@@ -65,17 +65,30 @@ def within(column):
     return f"{epoch(column)} BETWEEN $__from / 1000 AND $__to / 1000"
 
 
+LIVE = f"COALESCE({text(state('run_mode'))}, 'replay') = 'live'"
+FIRST_DAY, END_DAY, RAN_AT = text(state("ops_start")), text(state("ops_end")), text(state("last_run_at"))
+NIGHT_OF = f"(({LAST_DAY})::date - ({FIRST_DAY})::date + 1) || COALESCE(' of ' || (({END_DAY})::date - ({FIRST_DAY})::date + 1), '')"
+OVERDUE = (f"EXTRACT(EPOCH FROM now()) - EXTRACT(EPOCH FROM {RAN_AT}::timestamptz) > CASE WHEN {num(state('schedule'), 'every_seconds')} IS NULL THEN 93600 "
+           f"ELSE GREATEST(900, 3 * {num(state('schedule'), 'every_seconds')}) END")
+
+
+def clock(value, form="YYYY-MM-DD HH24:MI"):
+    return f"to_char(({value})::timestamptz AT TIME ZONE 'UTC', '{form}')"
+
+
 PIPELINE = f"""
 SELECT CASE
   WHEN (SELECT status FROM night_runs ORDER BY rowid DESC LIMIT 1) = 'failed' THEN 'failed'
-  WHEN {true(state('replay_completed'))} THEN 'finished'
-  WHEN {state('schedule')} IS NULL OR {state('last_run_at')} IS NULL THEN 'unknown'
-  WHEN EXTRACT(EPOCH FROM now()) - EXTRACT(EPOCH FROM {text(state('last_run_at'))}::timestamptz)
-       > CASE WHEN {num(state('schedule'), 'every_seconds')} IS NULL THEN 93600
-              ELSE GREATEST(900, 3 * {num(state('schedule'), 'every_seconds')}) END THEN 'late'
-  ELSE 'on time' END AS value
+  WHEN {true(state('replay_completed'))} THEN 'period finished'
+  WHEN {LAST_DAY} IS NULL THEN 'no night yet'
+  WHEN {state('schedule')} IS NULL OR {RAN_AT} IS NULL THEN 'no schedule stored'
+  WHEN {OVERDUE} THEN 'late' ELSE 'on time' END AS value
 """
-LAST_RUN = f"SELECT EXTRACT(EPOCH FROM {text(state('last_run_at'))}::timestamptz)::bigint * 1000 AS value"
+LAST_RUN = f"""
+SELECT CASE WHEN {LAST_DAY} IS NULL THEN 'no night yet'
+  ELSE 'night of ' || {LAST_DAY} || ' · ' || CASE WHEN {LIVE} THEN 'finished ' || COALESCE({clock(RAN_AT)} || ' UTC', 'at an unknown time') ELSE 'day ' || {NIGHT_OF} END END AS value
+"""
+REAL_CLOCK = f"SELECT COALESCE({clock(RAN_AT)} || ' UTC', 'not recorded') AS value"
 ENVIRONMENT = f"""
 SELECT CASE {ENV} WHEN 'bloodcast-prod' THEN 'Prod' WHEN 'bloodcast-dev' THEN 'Dev' ELSE {ENV} END || ' · ' ||
   COALESCE((SELECT MAX(target_date) FROM forecasts WHERE role = 'champion' AND target_date <= {ASOF}), '—') AS value
@@ -85,13 +98,7 @@ SELECT (SELECT 'v' || f.model_version || COALESCE(' since ' || (
   SELECT MAX(date) FROM model_events WHERE event IN ('promote', 'rollback') AND model_version = f.model_version AND date <= {ASOF}), '')
   FROM (SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date <= {ASOF} ORDER BY target_date DESC LIMIT 1) f) AS value
 """
-CHALLENGER = f"""
-SELECT CASE WHEN {CHALLENGER_VERSION} IS NULL THEN '—' ELSE
-  'v' || {CHALLENGER_VERSION} || ' · day ' || COUNT(s.value) || '/' || {text(state('shadow_days'))}
-  || COALESCE(' · ' || {fixed("COALESCE(AVG((s.value ->> 1)::float8), 0)", 3)} || ' / ' || {fixed("COALESCE(AVG((s.value ->> 0)::float8), 0)", 3)}, '')
-  END AS value
-FROM (SELECT 1) one LEFT JOIN LATERAL {each(state('shadow_scores'))} AS s(value) ON true
-"""
+CHALLENGER = f"SELECT COALESCE({text(state('shadow_flag'), 'text')}, 'not recorded') AS value"
 NEXT_REVIEW = f"""
 WITH p AS (
   SELECT {LAST_TRAIN} AS trained, {LAST_DAY} AS day,
@@ -164,7 +171,7 @@ SELECT {epoch('date')} AS time, rolling_score AS rolling, score AS daily,
 FROM monitoring WHERE {within('date')} ORDER BY date
 """
 COVERAGE = f"""
-SELECT {epoch('date')} AS time, served_rolling_coverage AS served, rolling_coverage AS raw,
+SELECT {epoch('date')} AS time, COALESCE(served_rolling_coverage, rolling_coverage) AS served, rolling_coverage AS raw,
   {num(state('nominal_coverage'))} AS target,
   {num(state('reference_coverage'))} - {th('coverage_drop')} AS "warning (raw)",
   {num(state('reference_coverage'))} - {th('coverage_drop_critical')} AS "critical (raw)"
@@ -199,75 +206,86 @@ SELECT {epoch('forecast_date')} AS time,
   CASE WHEN status = 'interrupted' THEN 0 END AS interrupted
 FROM n WHERE status != 'started' AND {within('forecast_date')} ORDER BY forecast_date, id
 """
+TRAINING_RUN = f"(({state('runs')})::jsonb -> f.model_version ->> 'run_id')"
 FLOW_RUNS = f"""
-SELECT n.date, n.status, n.seconds, n.error, CASE WHEN n.link != '' THEN 'logs' END AS prefect, substr(n.flow_run_id, 1, 8) AS run,
-  substr(f.git_head, 1, 7) AS "commit", substr(f.config_sha256, 1, 8) AS config,
-  (SELECT substr(r.value ->> 'data_sha256', 1, 8) FROM {each(state('releases'))} AS r(value)
-    WHERE r.value ->> 'at' <= f.issued_at ORDER BY r.value ->> 'at' DESC LIMIT 1) AS data, n.link FROM (
-  SELECT forecast_date AS date, status_now AS status, seconds, COALESCE(error_class || ': ' || error_message, error_class, '') AS error,
-    CASE WHEN '__PREFECT_URL__' = '' OR NOT {PROD} OR flow_run_id IS NULL OR flow_run_id = '' THEN ''
-         ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS link, rowid AS id, forecast_date, flow_run_id
-  FROM (SELECT night_runs.*,
-          CASE WHEN status = 'started' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.rowid > night_runs.rowid) THEN 'interrupted'
-               WHEN status = 'started' THEN 'running' ELSE status END AS status_now FROM night_runs) attempts
-  WHERE {within('forecast_date')}) n
-LEFT JOIN (SELECT DISTINCT target_date, git_head, config_sha256, issued_at, flow_run_id FROM forecasts WHERE role = 'champion') f
-  ON f.target_date = n.forecast_date AND n.status = 'ok' AND f.flow_run_id IS NOT DISTINCT FROM n.flow_run_id
-ORDER BY CASE n.status WHEN 'failed' THEN 0 WHEN 'interrupted' THEN 1 ELSE 2 END, n.forecast_date DESC, n.id DESC
+SELECT n.forecast_date AS day, n.status_now AS status, COALESCE('v' || f.model_version, '') AS model,
+  CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(COALESCE(v.dvc_md5, d.data_seen_sha256), 1, 8) || COALESCE(' · to ' || CASE WHEN v.last_data_date IS NOT NULL
+    THEN LEAST(v.last_data_date, {later('n.forecast_date', -1)}) ELSE (SELECT MAX(o.observed_date) FROM night_details o WHERE o.forecast_date <= n.forecast_date AND o.observed_value IS NOT NULL) END, ''), 'not recorded') END AS dataset,
+  CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(COALESCE((SELECT (c.value ->> 'name') || ' · ' FROM {each(state('configurations'))} AS c(value)
+    WHERE c.value ->> 'sha256' = f.config_sha256), '') || substr(f.config_sha256, 1, 8), 'not recorded') END AS configuration,
+  CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(f.git_head, 1, 7), 'not recorded') END AS "commit", n.seconds,
+  COALESCE(n.runner, CASE WHEN COALESCE(n.flow_run_id, '') != '' THEN 'flow run' ELSE 'attempt' END) || ' …' ||
+    right(COALESCE(n.runner_id, NULLIF(n.flow_run_id, ''), n.attempt_id), 8)
+    || CASE WHEN {LIVE} THEN ' · ' || {clock('n.started_at', 'YYYY-MM-DD HH24:MI:SS')} || COALESCE(' – ' || {clock('n.finished_at', 'HH24:MI:SS')}, ', end not recorded') || ' UTC' ELSE '' END AS run,
+  CASE WHEN n.log != '' THEN 'open' ELSE '' END AS log, COALESCE(n.error_class || ': ' || n.error_message, n.error_class, '') AS error,
+  CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || {text(state('registered_model'))} || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link,
+  CASE WHEN '__MLFLOW_URL__' = '' OR {TRAINING_RUN} IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || (({state('runs')})::jsonb -> f.model_version ->> 'experiment_id') || '/runs/' || {TRAINING_RUN} || '/artifacts/config.yaml' END AS configuration_link,
+  n.log AS log_link
+FROM (SELECT night_runs.*, rowid AS id,
+    CASE WHEN COALESCE(log_url, '') != '' THEN log_url WHEN '__PREFECT_URL__' = '' OR NOT {PROD} OR COALESCE(flow_run_id, '') = '' OR COALESCE(runner, 'Prefect') != 'Prefect' THEN ''
+         ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS log,
+    CASE WHEN status = 'started' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.rowid > night_runs.rowid) THEN 'interrupted'
+         WHEN status = 'started' THEN 'running' ELSE status END AS status_now FROM night_runs WHERE {within('forecast_date')}) n
+LEFT JOIN forecasts f ON f.role = 'champion' AND f.target_date = n.forecast_date AND n.status_now = 'ok'
+LEFT JOIN data_versions v ON v.forecast_date = n.forecast_date AND n.status_now = 'ok'
+LEFT JOIN night_details d ON d.forecast_date = n.forecast_date AND n.status_now = 'ok'
+ORDER BY CASE n.status_now WHEN 'failed' THEN 0 WHEN 'interrupted' THEN 1 ELSE 2 END, n.forecast_date DESC, n.id DESC
 """
-
-
-def detail(key, row="e"):
-    return f"({row}.details::jsonb ->> '{key}')"
-
-
-LINK = (f"CASE WHEN v.version IS NULL OR '__MLFLOW_URL__' = '' OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || {text(state('registered_model'))} "
-        "|| '/versions/' || v.version || '?workflowType=machine_learning' END")
-CANDIDATE = f"COALESCE({detail('candidate_pinball')}, {detail('challenger_pinball')})::float8"
+SHOWN = ("started", "candidate", "why", "compared with", "quality check", "shadow trial", "outcome", "in service", "dataset", "steps")
 DECISIONS = f"""
-SELECT date, event, version, CASE WHEN link != '' THEN 'open' END AS mlflow, delta, candidate, champion, days, operator, trigger, link FROM (
-SELECT e.date AS date, e.rowid AS id,
-  CASE e.event WHEN 'gate_pass' THEN 'Gate pass' WHEN 'gate_fail' THEN 'Gate fail' WHEN 'promote' THEN 'Promote' WHEN 'reject' THEN 'Reject'
-    WHEN 'rollback' THEN 'Rollback' WHEN 'pause' THEN 'Pause' WHEN 'resume' THEN 'Resume' WHEN 'shadow_abort' THEN 'Shadow abort' ELSE e.event END AS event,
-  CASE WHEN v.version IS NULL THEN '—' ELSE 'v' || v.version || COALESCE(' ← v' || {detail('replaced')}, '') END AS version,
-  CASE WHEN {detail('champion_pinball')}::float8 > 0 THEN {CANDIDATE} / {detail('champion_pinball')}::float8 - 1 END AS delta,
-  {CANDIDATE} AS candidate,
-  {detail('champion_pinball')}::float8 AS champion,
-  COALESCE({detail('gate_days')}, {detail('shadow_days')})::float8 AS days,
-  COALESCE({detail('operator')}, '') AS operator,
-  CASE WHEN e.event IN ('rollback', 'pause', 'resume') THEN 'manual' || COALESCE(' · ' || {detail('reason')}, '')
-       WHEN r.reason LIKE 'alert:%' THEN CASE WHEN {detail('retry')} = 'true' THEN 'retry · ' ELSE '' END || substr(r.reason, 7)
-       WHEN r.reason LIKE 'initial%' THEN 'initial'
-       ELSE COALESCE(r.reason, '') END AS trigger,
-  {LINK} AS link
-FROM model_events e
-LEFT JOIN (SELECT g.rowid AS id,
-    CASE WHEN g.event = 'gate_pass' THEN (SELECT t.model_version FROM model_events t WHERE t.event = 'train' AND t.date = g.date AND t.rowid > g.rowid ORDER BY t.rowid LIMIT 1)
-         WHEN g.event IN ('gate_fail') THEN NULL
-         WHEN g.model_version ~ '^[0-9]' THEN g.model_version END AS version FROM model_events g) v ON v.id = e.rowid
-LEFT JOIN (SELECT p.rowid AS id, COALESCE({detail('reason', 'p')},
-    (SELECT {detail('reason', 't')} FROM model_events t WHERE t.event = 'train' AND t.model_version = p.model_version AND t.rowid < p.rowid ORDER BY t.rowid DESC LIMIT 1)) AS reason
-  FROM model_events p) r ON r.id = e.rowid
-WHERE e.event NOT IN ('train', 'value_confirmed') AND e.date <= {ASOF}) decisions
-ORDER BY date DESC, id DESC
+SELECT {", ".join(f"""r.value ->> '{n}' AS "{n}\"""" for n in SHOWN)},
+  CASE WHEN '__MLFLOW_URL__' = '' OR r.value ->> 'version' IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || {text(state('registered_model'))}
+    || '/versions/' || (r.value ->> 'version') || '?workflowType=machine_learning' END AS candidate_link
+FROM {each(state('decision_records'))} WITH ORDINALITY AS r(value, key) WHERE r.value ->> 'started' <= {ASOF} ORDER BY r.key
 """
+TRIAL = f"(SELECT t.value FROM {each(state('shadow_trials'))} AS t(value) WHERE t.value ->> 'from' <= {ASOF} ORDER BY t.value ->> 'from' DESC LIMIT 1)"
+NUMBERS = ("real", "error_candidate", "error_in_service", "pinball_candidate", "pinball_in_service")
+
+
+def of_trial(part, names):
+    value = lambda n: f"(r.value ->> '{n}')" + ("::float8" if part == "nights" and n in (*NUMBERS, "candidate", "in_service") else "")  # noqa: E731
+    return f"""SELECT {", ".join(f'{value(n)} AS "{n}"' for n in names)} FROM {each(f"{TRIAL} -> '{part}'")} WITH ORDINALITY AS r(value, key) ORDER BY r.key"""
+
+
+def trial_line(names):
+    return (f"SELECT {epoch("(r.value ->> 'day')")} AS time, " + ", ".join(f"(r.value ->> '{n}')::float8 AS {n}" for n in names)
+            + f" FROM {each(f"{TRIAL} -> 'nights'")} AS r(value) ORDER BY 1")
+
+
+SHADOW_TITLE = f"SELECT COALESCE({TRIAL} ->> 'title', {text(state('shadow_flag'), 'text')}, 'no trial recorded') AS value"
+WHO = of_trial("who", ("what", "candidate", "in service", "differs"))
+PROGRESS = of_trial("progress", ("what", "said"))
+PERFORMANCE = of_trial("performance", ("measure", "candidate", "in service", "difference", "better"))
+TRIAL_DEMAND = trial_line(("real", "candidate", "c_lower", "c_upper", "in_service", "a_lower", "a_upper"))
+TRIAL_RUNNING = trial_line(("running", "zero")).replace("(r.value ->> 'zero')::float8 AS zero", "0 AS zero")
+TRIAL_NIGHTS = of_trial("nights", ("day", "real", "candidate", "in_service", "error_candidate", "error_in_service", "pinball_candidate", "pinball_in_service", "closer"))
 
 
 def spans(rules):
     names = ", ".join(f"'{r}'" for r in rules)
     return f"""
-SELECT {epoch('first_seen')} AS time, {epoch('last_seen')} + {DAY} AS "timeEnd", rule AS text, rule AS tags FROM (
-  SELECT j.value ->> 'rule' AS rule, j.value ->> 'first_seen' AS first_seen, MAX(forecast_date) AS last_seen
+SELECT {epoch('first_seen')} AS time, {epoch('last_seen')} + {DAY} AS "timeEnd",
+  'Alert open ' || first_seen || ' to ' || last_seen || ': ' || CASE rule
+    WHEN 'upper_misses' THEN trunc(threshold) || ' or more nights above the range within ' || {WINDOW_DAYS} || ' nights'
+    WHEN 'lower_misses' THEN trunc(threshold) || ' or more nights below the range within ' || {WINDOW_DAYS} || ' nights'
+    WHEN 'error_too_high' THEN 'pinball loss over ' || {WINDOW_DAYS} || ' nights above ' || {fixed('threshold', 3)}
+    WHEN 'coverage_too_low' THEN 'share inside the range over ' || {WINDOW_DAYS} || ' nights below ' || {fixed('threshold * 100', 1)} || '%'
+    ELSE 'demand of the last ' || COALESCE({policy('psi_window_days')} || ' ', '') || 'days differs from the training data, PSI above ' || {fixed('threshold', 2)} END AS text, rule AS tags FROM (
+  SELECT j.value ->> 'rule' AS rule, j.value ->> 'first_seen' AS first_seen, MAX(forecast_date) AS last_seen, MIN((j.value ->> 'threshold')::float8) AS threshold
   FROM incident_history, LATERAL {each('incidents')} AS j(value) GROUP BY 1, 2) seen WHERE rule IN ({names})
 """
 
 
-MARKS = f"""
-SELECT {epoch('e.date')} AS time, CASE event WHEN 'promote' THEN 'Promote v' || model_version || ' ← v' || {detail('replaced')}
-  WHEN 'reject' THEN 'Reject v' || model_version WHEN 'gate_fail' THEN 'Gate fail' ELSE 'Rollback to v' || model_version END AS text,
-  'decision' AS tags FROM model_events e
-WHERE event IN ('promote', 'reject', 'gate_fail', 'rollback') AND NOT (event = 'promote' AND {detail('replaced')} IS NULL)
+SWITCHES = f"""
+SELECT {epoch("(r.value ->> 'from')")} AS time, 'v' || (r.value ->> 'version') || ' goes into service' || COALESCE(', replaces ' || NULLIF(r.value ->> 'compared with', ''), '')
+  || ' (' || (r.value ->> 'why') || ')' AS text, 'decision' AS tags
+FROM {each(state('decision_records'))} AS r(value) WHERE r.value ->> 'from' IS NOT NULL AND r.value ->> 'version' IS NOT NULL AND r.value ->> 'compared with' != ''
 """
-WINDOW = f"SELECT COALESCE(', ' || {WINDOW_DAYS} || 'd', '') AS value"
-PSI_WINDOW = (f"SELECT COALESCE(', ' || {policy('psi_window_days')} || 'd', '') || "
-              f"CASE WHEN {policy('psi_warning')} IS NULL THEN ' (limits not recorded)' ELSE '' END AS value")
+DISCARDS = f"""
+SELECT {epoch("(r.value ->> 'on')")} AS time, COALESCE('v' || (r.value ->> 'version'), 'a candidate') || ': ' || (r.value ->> 'outcome') AS text, 'discarded' AS tags
+FROM {each(state('decision_records'))} AS r(value) WHERE r.value ->> 'status' IN ('discarded', 'stopped') AND r.value ->> 'on' IS NOT NULL
+"""
+WINDOW = f"SELECT COALESCE({WINDOW_DAYS} || ' nights', 'nights of a full window') AS value"
+PSI_WINDOW = f"SELECT COALESCE({policy('psi_window_days')} || ' days of demand', 'days of demand') AS value"
+LIMIT_ABOVE = f"SELECT COALESCE('alert from ' || {policy('upper_misses')} || ' nights above', 'no alert limit above') AS value"
+LIMIT_BELOW = f"SELECT COALESCE('alert from ' || {policy('lower_misses')} || ' nights below', 'no alert limit below') AS value"

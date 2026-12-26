@@ -12,5 +12,5 @@ cp -R docker/navbar/shell docker/navbar/bar-headers.conf "$out/navbar/"
 sed -e "s|/usr/share/bloodcast-bar|$out/navbar/shell|" -e "s|/etc/nginx/bar-headers.conf|$out/navbar/bar-headers.conf|" \
   docker/navbar/default.conf.template > "$out/navbar/templates/default.conf.template"
 sed "s|/tmp/dashboards|$out/dashboards|" docker/grafana/provisioning/dashboards/bloodcast.yml > "$out/provisioning/dashboards/bloodcast.yml"
-BLOODCAST_STORE_POSTGRES=1 BLOODCAST_RENDER_ONLY=1 BLOODCAST_DASHBOARD_SRC=docker/grafana/dashboards \
+BLOODCAST_STORE_POSTGRES=1 BLOODCAST_RUN_LOGS=1 BLOODCAST_RENDER_ONLY=1 BLOODCAST_DASHBOARD_SRC=docker/grafana/dashboards \
   BLOODCAST_DASHBOARD_OUT="$out/dashboards" sh docker/grafana/entrypoint.sh
