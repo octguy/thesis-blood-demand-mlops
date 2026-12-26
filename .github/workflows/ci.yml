@@ -175,12 +175,14 @@ jobs:
           one() {
             local name began=$SECONDS code=0
             name=$(basename "$1" .py)
-            python -m pytest -q --durations=5 -o tmp_path_retention_policy=failed "$1" > "$LOGS/$name.log" 2>&1 || code=$?
+            # A folder per file, removed after it: tests of one file may share what the first of them made.
+            python -m pytest -q --durations=5 --basetemp="$TMPDIR/$name" "$1" > "$LOGS/$name.log" 2>&1 || code=$?
+            rm -rf -- "${TMPDIR:?}/$name"
             echo "$code $((SECONDS - began))s $1 $(tail -n 1 "$LOGS/$name.log")" | tee -a "$LOGS/results"
           }
           export -f one
           { printf '%s\n' "${mine[@]}"
-            # LC_ALL=C: machines with another language sort names differently, and then a file is in two parts or in none.
+            # Sorted the same way on every machine: each part counts for itself, and must not miss or repeat a file.
             printf '%s\n' tests/test_*.py | LC_ALL=C sort | grep -vxFf <(printf '%s\n' "${listed[@]}") | awk -v part="$PART" 'NR % 5 == part - 1'; } > "$LOGS/files"
           xargs -P "$AT_ONCE" -I{} bash -c 'one "$1"' _ {} < "$LOGS/files"
           echo "Longest:"; sort -k2,2nr "$LOGS/results" | sed -n 1,8p
