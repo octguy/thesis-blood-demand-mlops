@@ -116,9 +116,10 @@ def _chart(panel: dict, rows: list[dict], spans: list[dict], marks: list[dict], 
         if start <= m["time"] <= end:
             out.append(f'<line class="decision" x1="{x(m["time"]):.1f}" x2="{x(m["time"]):.1f}" y1="{TOP}" y2="{HEIGHT - BOTTOM}" stroke="{m["color"]}" stroke-dasharray="3 3"/>')
     half = (WIDTH - LEFT - RIGHT) * DAY / max(end - start, 1) / 2
+    shown = {n: panel["series"].get(n, {}).get("shown") or n for n in names}
     for r in rows:  # the browser shows <title> on hover
         notes = [s["text"] for s in spans if s["time"] <= r["time"] < s["timeEnd"]] + [m["text"] for m in marks if m["time"] == r["time"]]
-        tip = "\n".join([_day(r["time"]), *(f"{panel["series"].get(n, {}).get("shown") or n}: {_number(r[n], unit)}" for n in names if r[n] is not None), *map(str, notes)])
+        tip = "\n".join([_day(r["time"]), *(f"{shown[n]}: {_number(r[n], unit)}" for n in names if r[n] is not None), *map(str, notes)])
         out.append(f'<rect x="{x(r["time"]) - half:.1f}" y="{TOP}" width="{max(2 * half, 1):.1f}" height="{HEIGHT - TOP - BOTTOM}" fill="transparent"><title>{escape(tip)}</title></rect>')
     return "".join(out) + f'</svg><div class="legend">{"".join(legend)}</div>'
 
@@ -185,6 +186,8 @@ def render(query, env: str, start: date | None, end: date | None, dialect: str =
             titles["${" + name + "}"] = str(next(iter(run(sql[dialect])[0].values())))
         except sqlite3.Error:
             titles["${" + name + "}"] = ""
+    done = query("SELECT value FROM state WHERE key = 'replay_completed'", env=env)
+    again = "" if done and done[0]["value"] == "true" else '<meta http-equiv="refresh" content="60">'  # nothing new can come
     parts, trial, heading = {"stat": [], "timeseries": [], "table": []}, [], ""
     for panel in board["panels"]:
         original, panel = panel["title"], _filled(panel, titles)
@@ -229,11 +232,11 @@ def render(query, env: str, start: date | None, end: date | None, dialect: str =
     shadow = (f'<details class="block" open><summary><b>{escape(heading)}</b></summary><div class="charts">{"".join(trial)}</div></details>'
               if has_trial else f'<p class="block">{escape(heading)}</p>')
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="60"><title>Operations · {env.capitalize()}</title><style>{STYLE}</style></head><body>
+{again}<title>Operations · {env.capitalize()}</title><style>{STYLE}</style></head><body>
 <header><h1>Operations · {env.capitalize()}</h1><span>{anchors}</span></header>
 <form method="get"><input type="hidden" name="env" value="{env}"><label>From <input type="date" name="start" value="{start}" required></label>
 <label>Day shown <input type="date" name="end" value="{end}" required></label><button>Show</button><a href="?{everything}">Latest year</a>
-<span class="note">Tiles marked latest are the state now. Reloads every minute.</span></form>
+<span class="note">Tiles marked latest are the state now.</span></form>
 <div class="tiles">{"".join(parts["stat"])}</div>
 {"".join(f'<div class="block">{t}</div>' for t in parts["table"][:-1])}{shadow}<div class="charts">{"".join(parts["timeseries"])}</div>
 {"".join(f'<div class="block">{t}</div>' for t in parts["table"][-1:])}</body></html>"""

@@ -17,7 +17,7 @@ from mlflow.entities import LoggedModelOutput, Metric, Param, RunTag
 
 from .. import development
 from ..tracking import declare_source
-from . import evidence, explained, lineage, records, shadow
+from . import evidence, explained, lineage, notes, records, shadow
 
 KEY = "decision_key"  # the same decision of the same history; a history that starts over has other times
 
@@ -35,7 +35,7 @@ def refresh(ctx) -> None:
 def store_records(store) -> list[dict]:
     built = lineage.build(store)
     found = shadow.trials(store, built)
-    store.set_state({"shadow_trials": found, "shadow_flag": shadow.flag(store.get_state(), built, found)})
+    store.set_state({"shadow_trials": found, "shadow_flag": shadow.flag(store.get_state(), built, found), "notes": notes.build(store.get_state())})
     store.set_state({"decision_records": [{**lineage.shown(r), "version": r["versions"][-1] if r["versions"] else None, "status": r["status"], "on": r["on"],
                                            "from": r["service"].get("from"), "rows": r["rows"]} for r in built]})
     return built

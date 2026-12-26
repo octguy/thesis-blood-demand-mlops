@@ -91,7 +91,7 @@ def test_the_usual_loop(store, tmp_path):  # noqa: F811
     paused, failed = new[0], new[1]
     assert (paused["outcome"], paused["why"], lineage.shown(paused)["candidate"]) == ("automatic changes paused", "manual · Lan · holiday", "")
     shown = lineage.shown(failed)
-    assert shown["outcome"] == "discarded at the quality check" and shown["candidate"] == "not registered · ridge" and shown["quality check"] == "failed · +5.0 % · 28 nights"
+    assert shown["outcome"] == "discarded at the quality check" and shown["candidate"] == "not registered · ridge" and shown["quality check"] == "failed · +5.0 % · 28 nights before it"
     assert shown["why"].startswith("alert: upper_misses, tried again after the decision of 2019-")
     decisions.store_records(kept)
     kept.close()

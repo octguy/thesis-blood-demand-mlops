@@ -14,6 +14,9 @@ escape() { printf '%s' "$1" | sed 's/[\\&|]/\\&/g'; }
 case "${BLOODCAST_MLFLOW_URL:-}" in http://*|https://*) mlflow=$(escape "${BLOODCAST_MLFLOW_URL%/}") ;; *) mlflow= ;; esac
 case "${BLOODCAST_PREFECT_URL:-}" in http://*|https://*) prefect=$(escape "${BLOODCAST_PREFECT_URL%/}") ;; *) prefect= ;; esac
 case "${BLOODCAST_MLFLOW_DEV_URL:-}" in http://*|https://*) bench=$(escape "${BLOODCAST_MLFLOW_DEV_URL%/}") ;; *) bench= ;; esac
+# How often an open dashboard asks again. `off` for a period that is finished: nothing new can come.
+refresh=${BLOODCAST_DASHBOARD_REFRESH:-10s}
+case "$refresh" in off) refresh= ;; *[!0-9smh]*) refresh=10s ;; esac
 date_ok() { printf '%s' "$1" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; }
 if date_ok "${BLOODCAST_PERIOD_START:-}" && date_ok "${BLOODCAST_PERIOD_END:-}"; then
   from="${BLOODCAST_PERIOD_START}T00:00:00.000Z"; to="${BLOODCAST_PERIOD_END}T23:59:59.000Z"
@@ -36,7 +39,7 @@ for file in "$src"/*.json; do
   else
     case "$name" in *-postgres.json) continue ;; *-dev.json) [ -n "${BLOODCAST_DEV_DASHBOARD:-}" ] || continue ;; esac  # Dev: only where its store is mounted
   fi
-  sed "$drop; s|__MLFLOW_URL__|$mlflow|g; s|__PREFECT_URL__|$prefect|g; s|__MLFLOW_DEV_URL__|$bench|g; s|__TIME_FROM__|$from|g; s|__TIME_TO__|$to|g" "$file" > "$out/$name"
+  sed "$drop; s|__MLFLOW_URL__|$mlflow|g; s|__PREFECT_URL__|$prefect|g; s|__MLFLOW_DEV_URL__|$bench|g; s|__REFRESH__|$refresh|g; s|__TIME_FROM__|$from|g; s|__TIME_TO__|$to|g" "$file" > "$out/$name"
 done
 [ -n "${BLOODCAST_RENDER_ONLY:-}" ] && exit 0
 # Grafana would otherwise start with the well-known password admin.

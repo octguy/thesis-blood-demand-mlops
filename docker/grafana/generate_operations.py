@@ -18,6 +18,11 @@ DS = {"type": "frser-sqlite-datasource", "uid": "${env}"}
 DAY = 86400
 
 
+def fields(names):
+    """The named values of one item of a JSON list, each as a column of the same name."""
+    return ", ".join('json_extract(r.value, \'$."{0}"\') AS "{0}"'.format(n) for n in names)
+
+
 def state(key):
     return f"(SELECT value FROM state WHERE key = '{key}')"
 
@@ -136,13 +141,14 @@ SELECT json_extract(i.value, '$.rule') AS rule,
     ELSE 'Monitor only' END AS action,
   CASE json_extract(i.value, '$.level') WHEN 'CRITICAL' THEN 'critical' ELSE 'warning' END AS severity,
   json_extract(i.value, '$.first_seen') AS since,
-  json_extract(i.value, '$.last_checked') AS measured
+  json_extract(i.value, '$.last_checked') AS measured,
+  COALESCE(json_extract({state('notes')}, '$.rules.' || json_extract(i.value, '$.rule')), '') AS "what it measures"
 FROM h, json_each(h.incidents) i
 )
 SELECT * FROM active
 UNION ALL
 SELECT CASE WHEN EXISTS (SELECT 1 FROM h) THEN 'None open' ELSE 'Nothing recorded' END,
-       NULL, NULL, NULL, NULL, NULL
+       NULL, NULL, NULL, NULL, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM active)
 ORDER BY severity, since
 """
@@ -178,7 +184,7 @@ WITH r AS (
 SELECT {epoch('a.date')} AS time,
   CASE WHEN COUNT(*) = n.n THEN SUM(b.above) END AS above,
   CASE WHEN COUNT(*) = n.n THEN SUM(b.below) END AS below,
-  {policy('upper_misses')} AS "limit above", {policy('lower_misses')} AS "limit below"
+  {policy('upper_misses')} AS "limit above", NULLIF({policy('lower_misses')}, {policy('upper_misses')}) AS "limit below"
 FROM r a JOIN r b ON b.rn BETWEEN a.rn - (SELECT n FROM n) + 1 AND a.rn, n
 WHERE {within('a.date')} GROUP BY a.rn ORDER BY a.date
 """
@@ -205,7 +211,7 @@ FROM n WHERE status != 'started' AND {within('forecast_date')} ORDER BY forecast
 # neighbours. Each *_link is empty where the deployment has no such address. (No SQL comments in a query: it is one line.)
 TRAINING_RUN = f"json_extract({state('runs')}, '$.\"' || f.model_version || '\".run_id')"
 FLOW_RUNS = f"""
-SELECT n.forecast_date AS day, n.status_now AS status, COALESCE('v' || f.model_version, '') AS model,
+SELECT n.forecast_date AS day, n.status_now || COALESCE(' · ' || n.error_class || COALESCE(': ' || n.error_message, ''), '') AS status, COALESCE('v' || f.model_version, '') AS model,
   CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(COALESCE(v.dvc_md5, d.data_seen_sha256), 1, 8) || COALESCE(' · to ' || CASE WHEN v.last_data_date IS NOT NULL
     THEN MIN(v.last_data_date, date(n.forecast_date, '-1 day')) ELSE (SELECT MAX(o.observed_date) FROM night_details o WHERE o.forecast_date <= n.forecast_date AND o.observed_value IS NOT NULL) END, ''), 'not recorded') END AS dataset,
   CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(COALESCE((SELECT json_extract(c.value, '$.name') || ' · ' FROM json_each({state('configurations')}) c
@@ -214,7 +220,7 @@ SELECT n.forecast_date AS day, n.status_now AS status, COALESCE('v' || f.model_v
   COALESCE(n.runner, CASE WHEN COALESCE(n.flow_run_id, '') != '' THEN 'flow run' ELSE 'attempt' END) || ' …' ||
     substr(COALESCE(n.runner_id, NULLIF(n.flow_run_id, ''), n.attempt_id), -8)
     || CASE WHEN {LIVE} THEN ' · ' || strftime('%Y-%m-%d %H:%M:%S', n.started_at) || COALESCE(' – ' || strftime('%H:%M:%S', n.finished_at), ', end not recorded') || ' UTC' ELSE '' END AS run,
-  CASE WHEN n.log != '' THEN 'open' ELSE '' END AS log, COALESCE(n.error_class || ': ' || n.error_message, n.error_class, '') AS error,
+  CASE WHEN n.log != '' THEN 'open' ELSE '' END AS log,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract({state('registered_model')}, '$') || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link,
   CASE WHEN '__MLFLOW_URL__' = '' OR {TRAINING_RUN} IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || json_extract({state('runs')}, '$."' || f.model_version || '".experiment_id') || '/runs/' || {TRAINING_RUN} || '/artifacts/config.yaml' END AS configuration_link,
   n.log AS log_link
@@ -231,7 +237,7 @@ ORDER BY CASE n.status_now WHEN 'failed' THEN 0 WHEN 'interrupted' THEN 1 ELSE 2
 # One row per decision, the same records as the runs of the MLflow experiment `decisions`, as known after the last night.
 SHOWN = ("started", "candidate", "why", "compared with", "quality check", "shadow trial", "outcome", "in service", "dataset", "steps")
 DECISIONS = f"""
-SELECT {", ".join(f"""json_extract(r.value, '$."{n}"') AS "{n}\"""" for n in SHOWN)},
+SELECT {fields(SHOWN)},
   CASE WHEN '__MLFLOW_URL__' = '' OR json_extract(r.value, '$.version') IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract({state('registered_model')}, '$')
     || '/versions/' || json_extract(r.value, '$.version') || '?workflowType=machine_learning' END AS candidate_link
 FROM json_each({state('decision_records')}) r WHERE json_extract(r.value, '$.started') <= {ASOF} ORDER BY r.key
@@ -244,11 +250,12 @@ TRIAL = (f"(SELECT t.value FROM json_each({state('shadow_trials')}) t WHERE json
 
 
 def of_trial(part, names):
-    return f"""SELECT {", ".join(f"""json_extract(r.value, '$."{n}"') AS "{n}\"""" for n in names)} FROM json_each({TRIAL}, '$.{part}') r ORDER BY r.key"""
+    return f"""SELECT {fields(names)} FROM json_each({TRIAL}, '$.{part}') r ORDER BY r.key"""
 
 
 def trial_line(names):
-    return (f"SELECT {epoch("json_extract(r.value, '$.day')")} AS time, " + ", ".join(f"json_extract(r.value, '$.{n}') AS {n}" for n in names)
+    day = epoch("json_extract(r.value, '$.day')")
+    return (f"SELECT {day} AS time, " + ", ".join(f"json_extract(r.value, '$.{n}') AS {n}" for n in names)
             + f" FROM json_each({TRIAL}, '$.nights') r ORDER BY 1")
 
 
@@ -263,22 +270,27 @@ TRIAL_NIGHTS = of_trial("nights", ("day", "real", "candidate", "in_service", "er
 
 WINDOW = f"SELECT COALESCE({WINDOW_DAYS} || ' nights', 'nights of a full window') AS value"
 PSI_WINDOW = f"SELECT COALESCE({policy('psi_window_days')} || ' days of demand', 'days of demand') AS value"
-LIMIT_ABOVE = f"SELECT COALESCE('alert from ' || {policy('upper_misses')} || ' nights above', 'no alert limit above') AS value"
+LIMIT_ABOVE = f"SELECT COALESCE('alert from ' || {policy('upper_misses')} || CASE WHEN {policy('upper_misses')} = {policy('lower_misses')} THEN ' nights, above or below' ELSE ' nights above' END, 'no alert limit above') AS value"
+NOTES = {k: f"SELECT COALESCE(json_extract({state('notes')}, '$.{k}'), '') AS value" for k in ("unit", "pinball", "coverage", "psi", "misses", "rule")}
 LIMIT_BELOW = f"SELECT COALESCE('alert from ' || {policy('lower_misses')} || ' nights below', 'no alert limit below') AS value"
 
 
-def spans(rules):
+def spans(rules, level=""):
+    """The days on which an alert of these rules was open. A night for day D reviews the day before it, so the last shaded day
+    is the day before the last night that still had the alert."""
     names = ", ".join(f"'{r}'" for r in rules)
     return f"""
-SELECT {epoch('first_seen')} AS time, {epoch('last_seen')} + {DAY} AS timeEnd,
-  'Alert open ' || first_seen || ' to ' || last_seen || ': ' || CASE rule
+SELECT {epoch('first_day')} AS time, {epoch('last_day')} + {DAY} AS timeEnd,
+  CASE level WHEN 'CRITICAL' THEN 'Critical alert' ELSE 'Alert' END || ' open ' || first_day || ' to ' || last_day || ': ' || CASE rule
     WHEN 'upper_misses' THEN CAST(threshold AS INTEGER) || ' or more nights above the range within ' || {WINDOW_DAYS} || ' nights'
     WHEN 'lower_misses' THEN CAST(threshold AS INTEGER) || ' or more nights below the range within ' || {WINDOW_DAYS} || ' nights'
-    WHEN 'error_too_high' THEN 'pinball loss over ' || {WINDOW_DAYS} || ' nights above ' || printf('%.3f', threshold)
-    WHEN 'coverage_too_low' THEN 'share inside the range over ' || {WINDOW_DAYS} || ' nights below ' || printf('%.1f%%', threshold * 100)
+    WHEN 'error_too_high' THEN 'pinball loss over ' || {WINDOW_DAYS} || ' nights above ' || printf('%.2f', threshold)
+    WHEN 'coverage_too_low' THEN 'share inside the range over ' || {WINDOW_DAYS} || ' nights below ' || printf('%.1f', threshold * 100) || '%'
     ELSE 'demand of the last ' || COALESCE({policy('psi_window_days')} || ' ', '') || 'days differs from the training data, PSI above ' || printf('%.2f', threshold) END AS text, rule AS tags FROM (
-  SELECT json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.first_seen') AS first_seen, MAX(forecast_date) AS last_seen, MIN(json_extract(j.value, '$.threshold')) AS threshold
-  FROM incident_history, json_each(incidents) j GROUP BY json_extract(j.value, '$.rule'), json_extract(j.value, '$.first_seen')) WHERE rule IN ({names})
+  SELECT rule, level, MIN(threshold) AS threshold, date(MIN(forecast_date), '-1 day') AS first_day, date(MAX(forecast_date), '-1 day') AS last_day FROM (
+    SELECT rule, level, threshold, forecast_date, julianday(forecast_date) - ROW_NUMBER() OVER (PARTITION BY rule, first_seen, level ORDER BY forecast_date) AS island FROM (
+      SELECT forecast_date, json_extract(j.value, '$.rule') AS rule, json_extract(j.value, '$.level') AS level, json_extract(j.value, '$.first_seen') AS first_seen, json_extract(j.value, '$.threshold') AS threshold FROM incident_history, json_each(incidents) j) a) b
+  GROUP BY rule, level, island) c WHERE rule IN ({names}) {"AND level = '" + level + "'" if level else ""} ORDER BY 1
 """
 
 
@@ -326,15 +338,15 @@ def begins(**by):
     return [{"type": "regex", "options": {"pattern": f"^({k}.*)$", "result": {"text": "$1", "color": c}}} for k, c in by.items()]
 
 
-def timeseries(title, description, sql, x, y, w, h, unit=None, overrides=(), span=129600000, minimum=None, symlog=False):
+def timeseries(title, description, sql, x, y, w, h, unit=None, overrides=(), span=129600000, minimum=None, symlog=False, axis=None):
     """spanNulls is a time threshold: a gap longer than 36 hours (a day with no scored night) breaks the line."""
-    custom = {"lineWidth": 2, "showPoints": "never", "spanNulls": span, "fillOpacity": 0, "axisSoftMin": minimum, "axisPlacement": "left"}
+    custom = {"lineWidth": 2, "showPoints": "never", "spanNulls": span, "fillOpacity": 0, "axisSoftMin": minimum, "axisPlacement": "left", **({"axisLabel": axis} if axis else {})}
     if symlog:  # one extreme day must not flatten the rolling line against its limits
         custom["scaleDistribution"] = {"type": "symlog", "log": 2, "linearThreshold": 1}
     defaults = {"custom": custom, **({"unit": unit} if unit else {})}
     return {"id": next(_id), "type": "timeseries", "title": title, "description": description, "datasource": DS,
             "gridPos": {"x": x, "y": y, "w": w, "h": h}, "targets": [target(sql, "time series")],
-            "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": True}, "tooltip": {"mode": "multi", "sort": "none"}},
+            "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": True}, "tooltip": {"mode": "multi", "sort": "none", "maxWidth": 380, "maxHeight": 420}},
             "fieldConfig": {"defaults": defaults, "overrides": list(overrides)}}
 
 
@@ -379,8 +391,8 @@ def annotation(name, sql, color, ids, columns=("time", "timeEnd"), switch=False)
 LATEST = " · latest"
 RED, ORANGE, BLUE, GRAY, GREEN, PURPLE, TEAL = "red", "orange", "blue", "gray", "green", "purple", "dark-green"
 W, PW = "${window}", "${psi_window}"
-ABOVE, BELOW, OPEN = "rgba(255,152,48,0.20)", "rgba(242,204,12,0.20)", "rgba(255,152,48,0.20)"  # faint: the time an alert was open
-SHADE = "Orange shade: an alert about this measure was open; point at it for the dates and the limit. A gap in the line is a night without a real number. Blue dashed line: another version went into service. Grey dashed line: a candidate was discarded."
+ABOVE, BELOW, OPEN, BAD = "rgba(255,152,48,0.20)", "rgba(242,204,12,0.20)", "rgba(255,152,48,0.18)", "rgba(224,47,68,0.18)"  # faint: the time an alert was open
+SHADE = "Shade: an alert about this measure was open, orange for a warning, red for critical; point at its top edge for the dates and the limit. A gap in the line is a night without a real number. Blue dashed line: another version went into service. Grey dashed line: a candidate was discarded."
 ALERTS_TITLE, SHADOW = "Forecast quality alerts", "Shadow model"
 _id = iter(range(1, 100))
 
@@ -399,20 +411,20 @@ panels = [
          mappings=colors(on=GREEN)),
 ]
 panels += [
-    table(ALERTS_TITLE, "Open at the last night up to the day shown. They are not system faults: the nightly run works. Since is when the alert first opened, possibly before it became critical. Value, limit and severity are from the night shown. Action is known only for the latest night. Monitor only means this rule does not start a retraining, even with Auto on.", ALERTS, 8, 24, 6, overrides=[
+    table(ALERTS_TITLE, "Open at the last night up to the day shown. They are not system faults: the nightly run works. Since is when the alert first opened, possibly before it became critical. Value, limit and severity are from the night shown. Action is known only for the latest night. Monitor only means this rule does not start a retraining, even with Auto on. The last column says what the rule measures and which chart shows it.", ALERTS, 8, 24, 6, overrides=[
         {"matcher": {"id": "byName", "options": "severity"}, "properties": [
             {"id": "custom.cellOptions", "value": {"type": "color-text"}},
             {"id": "mappings", "value": colors(critical=RED, warning=ORANGE)}]}]),
     table("Flow runs", "One row per attempt of a night, failed first, then interrupted, then newest. day: the day it forecasts. model: the version in service. dataset: the version of the data this night used and the last day in it; a corrected or typed-in day gives another version. model and configuration open the page in MLflow that explains them. run: what started it and the end of its id there, and in live operation the times it started and finished. An attempt without a forecast has no model, dataset, configuration or commit.",
           FLOW_RUNS, 14, 24, 14, overrides=[
               *(hide(f"{n}_link") for n in ("model", "configuration", "log")),
-              *widths(day=100, status=85, model=70, dataset=190, configuration=280, commit=80, seconds=75, run=230, log=60),
+              *widths(day=100, status=130, model=70, dataset=190, configuration=280, commit=80, seconds=75, run=230, log=60),
               opens("model", "MLflow"), opens("configuration", "MLflow"), opens("log", "Log"),
               {"matcher": {"id": "byName", "options": "log"}, "properties": ["@@NOLOG@@"]},
               {"matcher": {"id": "byName", "options": "seconds"}, "properties": [{"id": "decimals", "value": 1}]},
               {"matcher": {"id": "byName", "options": "status"}, "properties": [
                   {"id": "custom.cellOptions", "value": {"type": "color-text"}},
-                  {"id": "mappings", "value": colors(failed=RED, interrupted=ORANGE)}]}]),
+                  {"id": "mappings", "value": begins(failed=RED, interrupted=ORANGE)}]}]),
 ]
 # The trial of a candidate, closed unless a reader opens it: its title already says who, when and how it stands, and a store
 # that never had a trial shows this one line and no empty panels.
@@ -434,28 +446,28 @@ trial["panels"] = [
 C = Y + 1
 panels += [
     trial,
-    timeseries(f"Average error (MAE), last {W} at each date", f"Mean absolute error of the middle forecast, in the unit of demand. Each point of the line is the mean over the {W} that end on that date; the dots are single nights. No alert uses it, so it has no limit. The line starts when the first window is full.",
-               MAE, 0, C, 8, 8, minimum=0, overrides=[line("daily", GRAY, points=True, hidden_line=True, shown="one night"), line("rolling", BLUE, shown=f"mean of the last {W}")]),
-    timeseries(f"Pinball loss, last {W} at each date", f"Pinball loss scores the middle forecast and both ends of the range. Lower is better. Each point of the line is the mean over the {W} that end on that date; the dots are single nights. Reference comes from the year before operation. An absent limit is not set in this store, or cannot be reached because critical applies first. Symmetric log scale. {SHADE}",
-               PINBALL, 8, C, 8, 8, symlog=True, overrides=[
+    timeseries(f"Average error (MAE), last {W} at each date", f"Mean absolute error of the middle forecast (the median), in ${{note_unit}}. Each point of the line is the mean over the {W} that end on that date; the dots are single nights. No alert uses it, so it has no limit. The line starts when the first window is full.",
+               MAE, 0, C, 8, 8, minimum=0, axis="${note_unit}", overrides=[line("daily", GRAY, points=True, hidden_line=True, shown="one night"), line("rolling", BLUE, shown=f"mean of the last {W}")]),
+    timeseries(f"Pinball loss, last {W} at each date", f"Pinball loss scores the middle forecast and both ends of the range. Lower is better. ${{note_pinball}} Each point of the line is the mean over the {W} that end on that date; the dots are single nights. The axis is compressed upwards (equal steps mean doubling), so that one extreme night does not flatten the line. {SHADE}",
+               PINBALL, 8, C, 8, 8, symlog=True, axis="${note_unit}", overrides=[
                    line("daily", GRAY, points=True, hidden_line=True, shown="one night"), line("rolling", BLUE, shown=f"mean of the last {W}"), line("reference", GRAY, dash=True, width=1),
                    line("warning", ORANGE, dash=True, width=1, shown="warning above"), line("critical", RED, dash=True, width=1, shown="critical above")]),
-    timeseries(f"Nights inside the range, last {W} at each date", f"Share of the {W} that end on each date whose real demand was inside the range. Served is what readers saw after the adjustment, raw is the model alone. Limits apply to raw. A missing limit line means the store has no such limit. {SHADE}",
+    timeseries(f"Nights inside the range, last {W} at each date", f"Share of the {W} that end on each date whose real demand was inside the range. Served is what readers saw, raw is the model before the adjustment; limits apply to raw. ${{note_coverage}} {SHADE}",
                COVERAGE, 16, C, 8, 8, unit="percentunit", overrides=[
                    line("served", BLUE, shown="served range"), line("raw", GRAY, shown="raw range"), line("target", GRAY, dash=True, width=1),
                    line("warning (raw)", ORANGE, dash=True, width=1, shown="warning below (raw)"), line("critical (raw)", RED, dash=True, width=1, shown="critical below (raw)")]),
-    timeseries(f"Nights outside the range, in the last {W} at each date", f"How many of the {W} that end on each date had a real demand above or below the served range. Example with 28 nights: the point at 2019-11-06 counts the nights 2019-10-10 to 2019-11-06, so 6 above means six of them. A missing limit line means the store has no such limit. Orange shade: the alert for nights above was open. Yellow shade: the one for nights below. Point at a shade for its dates and limit. A gap in the line is a night without a real number.",
+    timeseries(f"Nights outside the range, in the last {W} at each date", f"How many of the {W} that end on each date had a real demand above or below the served range. Example with 28 nights: the point at 2019-11-06 counts the nights 2019-10-10 to 2019-11-06, so 6 above means six of them. ${{note_misses}} Orange shade: the alert for nights above was open. Yellow shade: the one for nights below. Point at a shade for its dates and limit. A gap in the line is a night without a real number.",
                MISSES, 0, C + 8, 12, 7, unit="none", minimum=0, overrides=[
                    line("above", PURPLE, points=True, shown=f"nights above the range (last {W})"), line("below", TEAL, dash=True, points=True, shown=f"nights below the range (last {W})"),
                    line("limit above", ORANGE, dash=True, width=1, shown="${limit_above}"), line("limit below", "yellow", dash=True, width=1, shown="${limit_below}")]),
-    timeseries(f"Shift of demand (PSI), last {PW} at each date", f"Population stability index: how differently the {PW} that end on each date are spread over the demand bands of the training data. Larger means a bigger shift. Checked once a week. A missing limit line means the store has no such limit. {SHADE}",
+    timeseries(f"Shift of demand (PSI), last {PW} at each date", f"Population stability index: how differently the {PW} that end on each date are spread over the demand bands of the training data. Larger means a bigger shift. ${{note_psi}} {SHADE}",
                PSI, 12, C + 8, 12, 7, span=None, overrides=[
                    line("psi", BLUE, points=True, shown="PSI"), line("warning", ORANGE, dash=True, width=1, shown="warning above"), line("critical", RED, dash=True, width=1, shown="critical above")]),
     timeseries("Night duration (s)", "Real seconds each nightly run took, by the day it forecasts. Red: failed attempts, at the time they ran. Orange: interrupted attempts, drawn at 0 because their end is unknown.",
                NIGHTS, 0, C + 15, 24, 6, unit="suffix: s", minimum=0, span=None, overrides=[
                    line("ok", BLUE, points=True, hidden_line=True), line("failed", RED, points=True, hidden_line=True), line("interrupted", ORANGE, points=True, hidden_line=True)]),
-    table("Decisions", "One row per decision about a model, newest first, from the check of the candidate to its promotion or end, as known after the last night. A discarded candidate is a normal result, not a failed job. Differences are the pinball loss of the candidate against the version in service: negative is better. A slightly worse candidate may pass the quality check within the tolerance and go on trial. candidate is empty when no model was proposed; compared with is empty for the first model; in service is empty for a candidate that was never used. steps: the stored events. candidate opens the version in MLflow; the same record is a run of the experiment decisions there.",
-          DECISIONS, C + 21, 24, 11, overrides=[
+    table("Decisions", "One row per decision about a model, newest first, from the check of the candidate to its promotion or end, as known after the last night. A discarded candidate is a normal result, not a failed job. Differences are the pinball loss of the candidate against the version in service: negative is better. ${note_rule} The nights of the quality check lie before the decision, so its numbers differ from the charts on that day. A slightly worse candidate may pass the quality check within the tolerance and go on trial. candidate is empty when no model was proposed; compared with is empty for the first model; in service is empty for a candidate that was never used. steps: the stored events. candidate opens the version in MLflow; the same record is a run of the experiment decisions there.",
+          DECISIONS, C + 21, 24, 18, overrides=[
               hide("candidate_link"), opens("candidate", "MLflow"),
               *widths(started=95, candidate=150, why=230, compared_with=110, quality_check=200, shadow_trial=170, outcome=190, in_service=230, dataset=190)]),
 ]
@@ -470,18 +482,18 @@ ENV_VAR = {"name": "env", "label": "Store", "type": "datasource", "query": "frse
            "refresh": 1, "regex": "/^Production store$/", "current": {"text": "Production store", "value": "bloodcast-prod"}, "options": []}
 QUERY_VAR = lambda name, sql: {"name": name, "type": "query", "hide": 2, "datasource": DS, "refresh": 2, "query": " ".join(sql.split()),
                                "current": {}, "options": [], "definition": " ".join(sql.split())}
-VARIABLES = {"real_clock": REAL_CLOCK, "window": WINDOW, "psi_window": PSI_WINDOW, "limit_above": LIMIT_ABOVE, "limit_below": LIMIT_BELOW, "shadow": SHADOW_TITLE}
+VARIABLES = {"real_clock": REAL_CLOCK, "window": WINDOW, "psi_window": PSI_WINDOW, "limit_above": LIMIT_ABOVE, "limit_below": LIMIT_BELOW, "shadow": SHADOW_TITLE, **{f"note_{k}": sql for k, sql in NOTES.items()}}
 dashboard = {
     "uid": "bloodcast-operations", "title": "Operations · Prod", "tags": ["bloodcast"], "timezone": "utc", "schemaVersion": 39, "version": 1,
-    "refresh": "10s", "time": {"from": "__TIME_FROM__", "to": "__TIME_TO__"},
+    "refresh": "__REFRESH__", "time": {"from": "__TIME_FROM__", "to": "__TIME_TO__"},
     "graphTooltip": 1, "editable": False, "links": ["@@MAINTENANCE@@", "@@WORKBENCH@@"],
     "templating": {"list": [ENV_VAR, *(QUERY_VAR(name, sql) for name, sql in VARIABLES.items())]},
     "annotations": {"list": [
-        annotation("Alert: pinball", spans(["error_too_high"]), OPEN, on("Pinball")),
-        annotation("Alert: coverage", spans(["coverage_too_low"]), OPEN, on("Nights inside")),
+        *(annotation(f"Alert: {name}, {level.lower()}", spans([rule], level), color, on(chart)) for name, rule, chart in (
+            ("pinball", "error_too_high", "Pinball"), ("coverage", "coverage_too_low", "Nights inside"), ("PSI", "demand_drift", "Shift"))
+          for level, color in (("WARNING", OPEN), ("CRITICAL", BAD))),
         annotation("Alert: misses above", spans(["upper_misses"]), ABOVE, on("Nights outside")),
         annotation("Alert: misses below", spans(["lower_misses"]), BELOW, on("Nights outside")),
-        annotation("Alert: PSI", spans(["demand_drift"]), OPEN, on("Shift")),
         annotation("Show changes of the version in service", SWITCHES, "rgba(120,120,255,0.8)", charts, columns=("time",), switch=True),
         annotation("Show discarded candidates", DISCARDS, "rgba(150,150,150,0.5)", charts, columns=("time",), switch=True),
     ]},
@@ -519,9 +531,10 @@ def one_line(sql):
 NAMES = ("PIPELINE", "LAST_RUN", "REAL_CLOCK", "ENVIRONMENT", "CHAMPION", "CHALLENGER", "NEXT_REVIEW", "AUTOMATION", "ALERTS", "MAE", "PINBALL", "COVERAGE",
          "MISSES", "PSI", "NIGHTS", "FLOW_RUNS", "DECISIONS", "SWITCHES", "DISCARDS", "WINDOW", "PSI_WINDOW", "LIMIT_ABOVE", "LIMIT_BELOW",
          "SHADOW_TITLE", "WHO", "PROGRESS", "PERFORMANCE", "TRIAL_DEMAND", "TRIAL_RUNNING", "TRIAL_NIGHTS")
-RULES = (["error_too_high"], ["coverage_too_low"], ["upper_misses"], ["lower_misses"], ["demand_drift"])
+RULES = (*((r, level) for r in (["error_too_high"], ["coverage_too_low"], ["demand_drift"]) for level in ("WARNING", "CRITICAL")), (["upper_misses"], ""), (["lower_misses"], ""))
 TO_POSTGRES = {one_line(globals()[n]): one_line(getattr(postgres, n)) for n in NAMES}
-TO_POSTGRES.update({one_line(spans(r)): one_line(postgres.spans(r)) for r in RULES})
+TO_POSTGRES.update({one_line(NOTES[k]): one_line(postgres.NOTES[k]) for k in NOTES})
+TO_POSTGRES.update({one_line(spans(r, level)): one_line(postgres.spans(r, level)) for r, level in RULES})
 POSTGRES = "grafana-postgresql-datasource"
 
 

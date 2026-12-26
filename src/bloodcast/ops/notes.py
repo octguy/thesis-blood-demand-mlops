@@ -1,0 +1,57 @@
+"""What the measures and limits of one store mean, in one line each, for the operations board.
+
+Every number comes from the stored state, which holds what the configuration and the reference year gave. A limit that the
+store does not have is not mentioned.
+"""
+
+from __future__ import annotations
+
+
+def build(state: dict) -> dict:
+    policy, limits = state.get("policy") or {}, state.get("rule_thresholds") or {}
+    unit = (state.get("display") or {}).get("unit") or "units"
+    unit = "bags" if unit == "túi" else unit
+    known = state.get("configurations") or []
+    first = (known[0]["settings"]["operations"].get("initial_validation") or {}) if known else {}
+    year = f"the check on {first['start']} to {first['end']}" if first.get("start") and first.get("end") else "the check before operation"
+    window, q = policy.get("window_days"), state.get("quantiles") or []
+    shares = ", ".join(f"{100 * v:g} %" for v in q[:-1]) + f" and {100 * q[-1]:g} %" if len(q) > 1 else "the forecast quantiles"
+    reference, base = state.get("reference_score"), state.get("reference_coverage")
+    warning, critical = limits.get("score_ratio_warning"), limits.get("score_ratio_critical")
+    pinball = [f"Mean over the quantiles {shares}; the middle one is the median, which is the middle forecast. Unit: {unit}."]
+    if reference is not None:
+        pinball.append(f"Reference {reference:.2f}: the mean loss in {year}.")
+        if critical is not None:
+            pinball.append(f"Critical above {reference * critical:.2f} = {critical:.2f} times the reference" + (f"; warning would begin at {warning:g} times, which is higher, so it is never drawn" if warning and warning >= critical else "") + ".")
+        if warning is not None and (critical is None or warning < critical):
+            pinball.append(f"Warning above {reference * warning:.2f} = {warning:g} times the reference.")
+    coverage = ["Served is the raw range of the model, widened or narrowed every night by how far recent real numbers fell outside it." if state.get("cal_scores")
+                else "This setup shows the raw range of the model without adjustment, so both lines are the same."]
+    if state.get("nominal_coverage") is not None:
+        coverage.append(f"Target {100 * state['nominal_coverage']:.0f} % of the nights.")
+    if base is not None and limits.get("coverage_drop") is not None:
+        coverage.append(f"The raw range covered {100 * base:.0f} % in {year}; warning below {100 * (base - limits['coverage_drop']):.0f} %"
+                        + (f", critical below {100 * (base - limits['coverage_drop_critical']):.0f} %" if limits.get("coverage_drop_critical") is not None else "") + ".")
+    psi_days, reference_days = policy.get("psi_window_days"), policy.get("psi_reference_days") or 365
+    psi = [f"Compares the last {psi_days} days of demand with the {reference_days} days before the model in service was trained. Measured every {policy.get('psi_every_days') or 7} nights."]
+    if policy.get("psi_warning") is not None:
+        psi.append(f"Warning above {policy['psi_warning']:g}, critical above {policy['psi_critical']:g}: the usual limits for PSI, not proven for blood demand.")
+    else:
+        psi.append("This setup only measures it: no limit and no alert.")
+    nights = f"in the last {window} nights" if window else "in the last nights"
+    margin = policy.get("margin_percent")
+    return {
+        "unit": unit, "pinball": " ".join(pinball), "coverage": " ".join(coverage), "psi": " ".join(psi),
+        "misses": " ".join(f"Alert from {policy[k]} nights {side} {nights}{act}." for k, side, act in (
+            ("upper_misses", "above", ", which also starts a check of a new model" if "upper_misses" in (policy.get("trigger_rules") or ["upper_misses"]) else ""),
+            ("lower_misses", "below", ", for information only")) if policy.get(k) is not None) or "This setup has no alert for it.",
+        "rule": f"The candidate must be better by at least {margin:g} %." if margin else "The candidate must be better." if margin == 0
+                else "The rule is \"not worse\", so a difference of 0.0 % is promoted: the candidate has learned from newer data.",
+        "rules": {
+            "error_too_high": f"mean pinball loss {nights}, in {unit} · chart Pinball loss",
+            "coverage_too_low": f"share of nights inside the raw range {nights} · chart Nights inside the range",
+            "upper_misses": f"nights with demand above the range {nights} · chart Nights outside the range",
+            "lower_misses": f"nights with demand below the range {nights} · chart Nights outside the range",
+            "demand_drift": f"PSI of the last {psi_days} days of demand, no unit · chart Shift of demand",
+        },
+    }

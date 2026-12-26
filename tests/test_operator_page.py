@@ -248,7 +248,8 @@ def test_misses_count_rows_of_the_window_and_stay_empty_until_it_is_full(store):
     np.testing.assert_allclose(got["above"].iloc[WINDOW - 1:], above.rolling(WINDOW).sum().iloc[WINDOW - 1:])
     np.testing.assert_allclose(got["below"].iloc[WINDOW - 1:], below.rolling(WINDOW).sum().iloc[WINDOW - 1:])
     assert got["above"].iloc[:WINDOW - 1].isna().all() and got["below"].iloc[:WINDOW - 1].isna().all()
-    assert got["limit above"].iloc[0] == 3 and got["limit below"].iloc[0] == 3
+    assert got["limit above"].iloc[0] == 3 and got["limit below"].isna().all()  # the same limit: one line, not two on each other
+    assert variable(store, "limit_above") == "alert from 3 nights, above or below"
 
 
 def test_a_day_without_a_scored_night_is_a_gap_not_a_zero(store, tmp_path):
@@ -286,37 +287,35 @@ def annotation(name):
     return next(a for a in OPS["annotations"]["list"] if a["name"] == name)["target"]["rawQueryText"]
 
 
-def test_shading_starts_on_the_day_the_plotted_value_crosses_the_plotted_limit(store):
-    plotted = {
-        "error_too_high": (run(store, sql_of("Pinball loss, last ${window} at each date")), "rolling", ["warning", "critical"], lambda v, l: v > l),
-        "coverage_too_low": (run(store, sql_of("Nights inside the range, last ${window} at each date")), "raw", ["warning (raw)", "critical (raw)"], lambda v, l: v < l),
-        "upper_misses": (run(store, sql_of("Nights outside the range, in the last ${window} at each date")), "above", ["limit above"], lambda v, l: v >= l),
-    }
-    seen = set()
-    for name, family in (("Alert: pinball", "error_too_high"), ("Alert: coverage", "coverage_too_low"), ("Alert: misses above", "upper_misses")):
-        regions = run(store, annotation(name))
-        if regions.empty:
+def test_shaded_days_are_exactly_the_days_the_alert_was_open(store):
+    """A night for day D reviews the day before: that is the day drawn. Each night of each rule and level is covered once, and
+    nothing lies after the last night."""
+    with connect(store) as conn:
+        history = pd.read_sql("SELECT forecast_date, incidents FROM incident_history", conn)
+    wanted, seen = {}, set()
+    for _, night in history.iterrows():
+        for i in json.loads(night["incidents"]):
+            wanted.setdefault((i["rule"], i["level"]), set()).add(stamp(pd.Timestamp(night["forecast_date"]) - pd.Timedelta(days=1)))
+    for a in OPS["annotations"]["list"]:
+        if not a["name"].startswith("Alert: "):
             continue
-        frame, column, limits, crosses = plotted[family]
-        for _, region in regions[regions["tags"] == family].iterrows():
-            seen.add(family)
-            at = frame[frame["time"] == region["time"]]
-            assert len(at) == 1, f"{family}: a region starts on a day that is not plotted"
-            assert any(crosses(at.iloc[0][column], at.iloc[0][limit]) for limit in limits), family
-            before = frame[frame["time"] < region["time"]].tail(1)
-            if len(before) and not before.iloc[0][column] != before.iloc[0][column]:
-                assert not any(crosses(before.iloc[0][column], before.iloc[0][limit]) for limit in limits), family
+        regions, drawn = run(store, a["target"]["rawQueryText"]), []
+        for _, r in regions.iterrows():
+            drawn += list(range(int(r["time"]), int(r["timeEnd"]), 86400))
+            assert re.match(r"(Critical a|A)lert open \d{4}-\d\d-\d\d to \d{4}-\d\d-\d\d: ", r["text"]) and r["timeEnd"] <= stamp(history["forecast_date"].max())
+            seen.add(r["tags"])
+        rule = {"pinball": "error_too_high", "coverage": "coverage_too_low", "PSI": "demand_drift", "misses above": "upper_misses", "misses below": "lower_misses"}[a["name"][7:].split(",")[0]]
+        levels = [a["name"].split(", ")[1].upper()] if ", " in a["name"] else ["WARNING", "CRITICAL"]
+        assert sorted(drawn) == sorted(d for level in levels for d in wanted.get((rule, level), ())), a["name"]
     assert seen, "the synthetic shift must open at least one alert"
 
 
-def test_alert_regions_cover_the_open_days_and_say_which_rule(store):
-    regions = run(store, annotation("Alert: PSI"))
-    with connect(store) as conn:
-        spans = pd.read_sql("SELECT forecast_date, incidents FROM incident_history", conn)
-    for _, region in regions.iterrows():
-        assert region["tags"] == "demand_drift" and region["timeEnd"] > region["time"] and region["text"].startswith("Alert open ") and "PSI above 0." in region["text"]
-    opened = {i["first_seen"] for incidents in spans["incidents"] for i in json.loads(incidents) if i["rule"] == "demand_drift"}
-    assert {pd.Timestamp(stamp_, unit="s").strftime("%Y-%m-%d") for stamp_ in regions["time"]} == opened
+def test_every_limit_is_explained_from_the_stored_policy(store):
+    st_ = state_of(store)
+    assert f"Reference {st_['reference_score']:.2f}" in st_["notes"]["pinball"] and "10 %, 50 % and 90 %" in st_["notes"]["pinball"]
+    assert "Alert from 3 nights above in the last 7 nights" in st_["notes"]["misses"] and "Warning above 0.1, critical above 0.25" in st_["notes"]["psi"]
+    alerts = run(store, sql_of("Forecast quality alerts"))
+    assert alerts["what it measures"].str.contains(" · chart ").all()
 
 
 # ---------------------------------------------------------------- status row and tables
@@ -498,7 +497,7 @@ def test_flow_runs_offer_a_log_only_where_there_is_one(store, tmp_path):
         conn.execute("UPDATE night_runs SET flow_run_id = 'run-' || status, runner = 'Prefect', runner_id = 'run-' || status WHERE status IN ('failed', 'ok') AND rowid % 2 = 0")
     rows = run(db, sql_of("Flow runs"), **FLOWS)
     assert list(rows.columns)[:6] == ["day", "status", "model", "dataset", "configuration", "commit"]
-    assert rows.iloc[0]["status"] == "failed" and "source unreachable" in rows.iloc[0]["error"]  # failures first
+    assert rows.iloc[0]["status"] == "failed · RuntimeError: source unreachable"  # failures first
     got = rows[rows["log_link"] != ""]
     assert len(got) and got["log_link"].str.fullmatch(r"http://prefect\.test/runs/flow-run/run-(failed|ok)\?tab=Logs").all() and set(got["log"]) == {"open"}
     assert set(rows.loc[rows["log_link"] == "", "log"]) == {""}
@@ -592,7 +591,7 @@ def test_the_production_dashboard_reads_only_the_production_store():
 
 
 def test_dashboard_defaults_and_english_text():
-    assert OPS["refresh"] == "10s" and OPS["graphTooltip"] == 1
+    assert OPS["refresh"] == "__REFRESH__" and OPS["graphTooltip"] == 1
     assert OPS["time"] == {"from": "__TIME_FROM__", "to": "__TIME_TO__"}
     assert not re.search(r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]",
                          (GRAFANA / "dashboards" / "operations.json").read_text(encoding="utf-8"), re.I)
@@ -661,7 +660,8 @@ def test_start_up_takes_the_period_and_the_mlflow_address_from_the_environment(t
 
 def test_start_up_without_settings_shows_the_last_year_and_plain_text_versions(tmp_path):
     dash, text = render(tmp_path, BLOODCAST_PERIOD_START="not a date", BLOODCAST_MLFLOW_URL="javascript:alert(1)")
-    assert dash["time"] == {"from": "now-1y", "to": "now"}
+    assert dash["time"] == {"from": "now-1y", "to": "now"} and dash["refresh"] == "10s"
+    assert render(tmp_path / "done", BLOODCAST_DASHBOARD_REFRESH="off")[0]["refresh"] == ""
     assert '"title": "MLflow"' not in text and "__MLFLOW_URL__" not in text and "alert(1)" not in text
     assert any(p["title"] == "Decisions" for p in dash["panels"])
 
@@ -861,6 +861,6 @@ def test_run_history_and_explanations():
         assert not re.search(r"\$\{(psi_)?window\}(?! at each date)", title), title
     assert alerts["y"] + alerts["h"] == runs["y"] < panels["Average error (MAE), last ${window} at each date"]["gridPos"]["y"]
     for title, text in [("Forecast quality alerts", "before it became critical"), ("Decisions", "tolerance"),
-                        ("Pinball loss, last ${window} at each date", "both ends of the range"), ("Nights inside the range, last ${window} at each date", "after the adjustment"),
+                        ("Pinball loss, last ${window} at each date", "both ends of the range"), ("Nights inside the range, last ${window} at each date", "before the adjustment"),
                         ("Shift of demand (PSI), last ${psi_window} at each date", "bigger shift")]:
         assert text in panels[title]["description"]

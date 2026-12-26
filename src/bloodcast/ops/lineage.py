@@ -117,7 +117,7 @@ def _check(first: str, events: list[dict], details: dict[str, dict]) -> dict:
     d, train = details[first], details.get("train", {})
     if first in ("gate_pass", "gate_fail"):
         verdict, change = "passed" if first == "gate_pass" else "failed", percent(d.get("candidate_pinball"), d.get("champion_pinball"))
-        return {"verdict": verdict, "difference": change, "nights": d.get("gate_days"), "text": " · ".join(filter(None, (verdict, signed(change), f"{d.get('gate_days')} nights")))}
+        return {"verdict": verdict, "difference": change, "nights": d.get("gate_days"), "text": " · ".join(filter(None, (verdict, signed(change), f"{d.get('gate_days')} nights before it" + (f" ({d['gate_start']} to {d['gate_end']})" if d.get("gate_end") else ""))))}
     if first == "comparison":
         scores, active = d["scores"], d["active_model"]
         others = {m: v for m, v in scores.items() if m != active}
