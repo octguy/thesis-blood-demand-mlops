@@ -32,8 +32,9 @@ flowchart LR
 
 ## Everyday use
 
+- **Documents only:** a change of `docs/`, `report/`, `README.md`, `CLAUDE.md`, `thesis-decisions.md` or `infra/ecs/*.md` runs just the privacy, secret and lint checks (under a minute). It runs no tests, builds no image and does not touch AWS. Two exceptions run everything, because a test or a study script reads them: this file and `docs/giao-thuc-*.md`.
 - **Merging:** by squash only. The commit on `main` gets the title and description of the pull request, so write the title as a Conventional Commit. **Never put `[skip ci]` in either:** GitHub then starts no CI for that commit, so nothing is checked or published. This happened with #19.
-- **Several merges in a row:** each merge cancels the run of the one before, whose changes it contains. Only the newest commit is checked to the end and published.
+- **Several merges in a row:** each merge cancels the run of the one before, whose changes it contains. Only the newest commit is checked to the end and published. A document merged right after code is safe: `main` is compared with its last **green** run, so the code is still tested and released.
 - **Branch without a pull request:** a push starts nothing. Use Actions → ci → Run workflow.
 - **Publish again:** open the `ci` run of that push to `main` and choose Re-run all jobs. A run started by hand never publishes. This also moves `:main` back to that commit, so deploy by digest.
 - **New test file:** nothing to do. The job `test` has five parts on five machines. Add a slow file to one of the lists `FIRST_1` to `FIRST_5` in `ci.yml` so that it starts early; one that needs PostgreSQL or Terraform must be in `FIRST_1`.
@@ -48,9 +49,10 @@ flowchart LR
 | yes | succeeds | passes, if every other job succeeded |
 | yes | fails, is cancelled or is skipped | **fails** |
 | no | skipped on purpose | passes, if every other job succeeded |
+| only documents changed | skipped on purpose, like the tests | passes, if every other job succeeded |
 | the comparison itself fails | skipped | **fails** |
 
-The job `changes` in `ci.yml` holds the list of image inputs. A test fails if a file copied by `docker/Dockerfile` is missing from it.
+The job `changes` in `ci.yml` holds the list of documents and the list of image inputs. A file on neither list counts as code, so the tests run. A test fails if a file copied by `docker/Dockerfile` is missing from it.
 
 The gate is named after the target branch. Runs by hand and runs of `main` report `ci summary (...)` instead, so they can never count as a pass.
 
