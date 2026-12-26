@@ -229,7 +229,7 @@ SELECT n.forecast_date AS day, n.status_now || COALESCE(' · ' || n.error_class 
   COALESCE(n.runner, CASE WHEN COALESCE(n.flow_run_id, '') != '' THEN 'flow run' ELSE 'attempt' END) || ' …' ||
     right(COALESCE(n.runner_id, NULLIF(n.flow_run_id, ''), n.attempt_id), 8)
     || CASE WHEN {LIVE} THEN ' · ' || {clock('n.started_at', 'YYYY-MM-DD HH24:MI:SS')} || COALESCE(' – ' || {clock('n.finished_at', 'HH24:MI:SS')}, ', end not recorded') || ' UTC' ELSE '' END AS run,
-  CASE WHEN n.log != '' THEN 'open' ELSE '' END AS log,
+  CASE WHEN n.log != '' THEN 'open' ELSE 'not recorded' END AS log,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || {text(state('registered_model'))} || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.config_sha256 IS NULL OR {TRAINING_RUN} IS NULL OR {TRAINING_EXP} IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || {TRAINING_EXP} || '/runs/' || {TRAINING_RUN} || '/artifacts/config.yaml' END AS configuration_link,
   n.log AS log_link

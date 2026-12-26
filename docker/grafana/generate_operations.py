@@ -225,7 +225,7 @@ SELECT n.forecast_date AS day, n.status_now || COALESCE(' · ' || n.error_class 
   COALESCE(n.runner, CASE WHEN COALESCE(n.flow_run_id, '') != '' THEN 'flow run' ELSE 'attempt' END) || ' …' ||
     substr(COALESCE(n.runner_id, NULLIF(n.flow_run_id, ''), n.attempt_id), -8)
     || CASE WHEN {LIVE} THEN ' · ' || strftime('%Y-%m-%d %H:%M:%S', n.started_at) || COALESCE(' – ' || strftime('%H:%M:%S', n.finished_at), ', end not recorded') || ' UTC' ELSE '' END AS run,
-  CASE WHEN n.log != '' THEN 'open' ELSE '' END AS log,
+  CASE WHEN n.log != '' THEN 'open' ELSE 'not recorded' END AS log,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract({state('registered_model')}, '$') || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.config_sha256 IS NULL OR {TRAINING_RUN} IS NULL OR {TRAINING_EXP} IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || {TRAINING_EXP} || '/runs/' || {TRAINING_RUN} || '/artifacts/config.yaml' END AS configuration_link,
   n.log AS log_link
@@ -440,10 +440,10 @@ panels += [
         {"matcher": {"id": "byName", "options": "severity"}, "properties": [
             {"id": "custom.cellOptions", "value": {"type": "color-text"}},
             {"id": "mappings", "value": colors(critical=RED, warning=ORANGE)}]}]),
-    table("Flow runs", "One row per attempt of a night, failed first, then interrupted, then newest. day: the day it forecasts. model: the version in service. dataset: the version of the data this night used and the last day in it; a corrected or typed-in day gives another version. model and configuration open the page in MLflow that explains them. run: what started it and the end of its id there, and in live operation the times it started and finished. An attempt without a forecast has no model, dataset, configuration or commit.",
+    table("Flow runs", "One row per attempt of a night, failed first, then interrupted, then newest. day: the day it forecasts. model: the version in service. dataset: the version of the data this night used and the last day in it; a corrected or typed-in day gives another version. model and configuration open the page in MLflow that explains them. run: what started it and the end of its id there, and in live operation the times it started and finished. log: not recorded for a night that ran before log addresses were kept. An attempt without a forecast has no model, dataset, configuration or commit.",
           FLOW_RUNS, 14, 24, 14, overrides=[
               *(hide(f"{n}_link") for n in ("model", "configuration", "log")),
-              *widths(day=100, status=130, model=70, dataset=190, configuration=280, commit=80, seconds=75, run=230, log=60),
+              *widths(day=100, status=130, model=70, dataset=190, configuration=280, commit=80, seconds=75, run=230, log=100),
               opens("model", "MLflow"), opens("configuration", "MLflow"), opens("log", "Log"),
               {"matcher": {"id": "byName", "options": "log"}, "properties": ["@@NOLOG@@"]},
               {"matcher": {"id": "byName", "options": "seconds"}, "properties": [{"id": "decimals", "value": 1}]},
@@ -459,20 +459,20 @@ trial["collapsed"] = True
 trial["panels"] = [
     table("Shadow · who", "The candidate and the version in service beside each other. inputs and settings are those each was trained with.", WHO, Y + 1, 12, 12, x=0, overrides=[*widths(what=115, differs=70), *wraps("candidate", "in service")]),
     table("Shadow · progress and rule", "The trial that runs on the day shown, otherwise the last finished one. Nights without a real number are left out of both sides.", PROGRESS, Y + 1, 12, 12, x=12, overrides=[*widths(what=150), *wraps("said")]),
-    table("Shadow · performance on the same nights", "Both forecast the same nights, only the version in service was used. Range: as shown to readers; narrower is better when as many nights are inside. The decision compares the mean pinball loss.", PERFORMANCE, Y + 13, 12, 9, x=0, overrides=[*widths(measure=210, candidate=78, in_service=78, difference=78), {"matcher": {"id": "byName", "options": "7-day average"}, "properties": [{"id": "custom.width", "value": 100}]}, *wraps("measure", "better")]),
-    by_night("Shadow · running difference in pinball loss", "Sum over the nights so far of the loss of the candidate minus the loss of the version in service. Below zero the candidate is ahead.", TRIAL_RUNNING, 12, Y + 13, 12, 9, overrides=[
+    table("Shadow · performance on the same nights", "Both forecast the same nights, only the version in service was used. Range: as shown to readers; narrower is better when as many nights are inside. The decision compares the mean pinball loss.", PERFORMANCE, Y + 13, 12, 12, x=0, overrides=[*widths(measure=165, candidate=85, in_service=88, difference=90), {"matcher": {"id": "byName", "options": "7-day average"}, "properties": [{"id": "custom.width", "value": 118}]}, *wraps("measure", "better")]),
+    by_night("Shadow · running difference in pinball loss", "Sum over the nights so far of the loss of the candidate minus the loss of the version in service. Below zero the candidate is ahead.", TRIAL_RUNNING, 12, Y + 13, 12, 12, overrides=[
         line("running", PURPLE, points=True, shown="candidate minus in service"), line("zero", GRAY, dash=True, width=1, shown="equal")]),
-    by_night("Shadow · real demand and both forecasts", "Real demand of each night of the trial, the middle forecast of both, and their ranges as thin lines.", TRIAL_DEMAND, 0, Y + 22, 24, 9, axis="${note_unit}", overrides=[
+    by_night("Shadow · real demand and both forecasts", "Real demand of each night of the trial, the middle forecast of both, and their ranges as thin lines.", TRIAL_DEMAND, 0, Y + 25, 24, 9, axis="${note_unit}", overrides=[
         line("real", "text", points=True, shown="real demand"), line("candidate", PURPLE, shown="candidate"), line("c_lower", PURPLE, dash=True, width=1, shown="candidate, low end"), line("c_upper", PURPLE, dash=True, width=1, shown="candidate, high end"),
         line("in_service", BLUE, shown="in service"), line("a_lower", BLUE, dash=True, width=1, shown="in service, low end"), line("a_upper", BLUE, dash=True, width=1, shown="in service, high end")]),
-    table("Shadow · nights", "Every night both are compared on. error: distance of the middle forecast from the real demand.", TRIAL_NIGHTS, Y + 31, 24, 15, overrides=[
+    table("Shadow · nights", "Every night both are compared on. error: distance of the middle forecast from the real demand.", TRIAL_NIGHTS, Y + 34, 24, 15, overrides=[
         *({"matcher": {"id": "byName", "options": n}, "properties": [{"id": "displayName", "value": n.replace("_", " ")}]} for n in ("in_service", "error_candidate", "error_in_service", "pinball_candidate", "pinball_in_service")),
         {"matcher": {"id": "byRegexp", "options": "candidate|in_service|error_.*|pinball_.*"}, "properties": [{"id": "decimals", "value": 2}]}]),
 ]
 C = Y + 1
 panels += [
     trial,
-    timeseries(f"Average error (MAE), last {W} at each date", f"Mean absolute error of the middle forecast (the median), in ${{note_unit}}. Each point of the line is the mean over the {W} that end on that date; the dots are single nights. No alert uses it, so it has no limit. The line starts when the first window is full.",
+    timeseries(f"Average error, last {W} at each date", f"Mean absolute error (MAE) of the middle forecast (the median), in ${{note_unit}}. Each point of the line is the mean over the {W} that end on that date; the dots are single nights. No alert uses it, so it has no limit. The line starts when the first window is full.",
                MAE, 0, C, 8, 8, minimum=0, axis="${note_unit}", overrides=[line("daily", GRAY, points=True, hidden_line=True, shown="one night"), line("rolling", BLUE, shown=f"mean of the last {W}")]),
     timeseries(f"Pinball loss, last {W} at each date", f"Pinball loss scores the middle forecast and both ends of the range. Lower is better. ${{note_pinball}} Each point of the line is the mean over the {W} that end on that date; the dots are single nights. The axis is compressed upwards (equal steps mean doubling), so that one extreme night does not flatten the line. {SHADE}",
                PINBALL, 8, C, 8, 8, symlog=True, axis="${note_unit}", overrides=[
@@ -493,9 +493,9 @@ panels += [
                NIGHTS, 0, C + 15, 24, 6, unit="suffix: s", minimum=0, span=None, overrides=[
                    line("ok", BLUE, points=True, hidden_line=True), line("failed", RED, points=True, hidden_line=True), line("interrupted", ORANGE, points=True, hidden_line=True)]),
     table("Decisions", "One row per decision about a model, newest first, from the check of the candidate to its promotion or end, as known after the last night. A discarded candidate is a normal result, not a failed job. Differences are the pinball loss of the candidate against the version in service: negative is better. ${note_rule} The nights of the quality check lie before the decision, so its numbers differ from the charts on that day. A slightly worse candidate may pass the quality check within the tolerance and go on trial. candidate is empty when no model was proposed; compared with is empty for the first model; in service is empty for a candidate that was never used. steps: the stored events. candidate opens the version in MLflow; the same record is a run of the experiment decisions there.",
-          DECISIONS, C + 21, 24, 20, overrides=[
+          DECISIONS, C + 21, 24, 30, overrides=[
               hide("candidate_link"), opens("candidate", "MLflow"),
-              *widths(started=95, candidate=120, why=130, compared_with=110, quality_check=230, shadow_trial=190, outcome=110, in_service=125, dataset=115),
+              *widths(started=95, candidate=115, why=130, compared_with=126, quality_check=205, shadow_trial=170, outcome=110, in_service=125, dataset=115),
               *wraps("why", "quality check", "shadow trial", "outcome", "in service", "dataset", "steps")]),
 ]
 nested = [p for q in panels for p in q.get("panels", [])]

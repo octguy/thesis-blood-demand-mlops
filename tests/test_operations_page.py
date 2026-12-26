@@ -77,7 +77,7 @@ def test_every_panel_shows_its_rows(client, env):
     assert 'name="start" value="2019-01-01"' in r.text and 'name="end" value="2019-04-10"' in r.text  # the days that exist
     assert r.text.count("<section") == len(page.BOARDS[env]["panels"]) - (0 if "<details" in r.text else -6) == (22 if env == "prod" else 18)
     assert "v2 since 2019-02-20" in _section(r.text, "Champion")
-    assert "Average error (MAE), last 28 nights at each date" in r.text and "Pinball loss, last 28 nights at each date" in r.text and "last 56 days of demand at each date" in r.text
+    assert "Average error, last 28 nights at each date" in r.text and "Pinball loss, last 28 nights at each date" in r.text and "last 56 days of demand at each date" in r.text
     alerts = _section(r.text, "Forecast quality alerts")
     assert "7 &gt;= 6" in alerts and "critical" in alerts and "Retrain 2019-04-11" not in alerts
     assert "−10.0 %" in _section(r.text, "Decisions") and "v2 beside v1" in r.text

@@ -1073,3 +1073,22 @@ def test_retry_while_open_reviews_again_only_when_enabled(ops_config, retry):
     decided = {r["date"] for r in ctx.store.query("SELECT date FROM model_events WHERE event IN ('promote','reject')")}
     assert not decided & {g["date"] for g in gates[1:]}  # no retry on the night a shadow was decided
     ctx.store.close()
+
+
+def test_an_error_in_the_served_range_stops_the_night_and_one_in_the_words_does_not(ops_config, monkeypatch):
+    """The range is made once, where a failure is seen; only the description of the trace may fail quietly."""
+    from bloodcast.ops import calibration, daily
+
+    ctx = _traced(ops_config[0], monkeypatch, inference_sample_rate=1.0, retention_days=None)
+    bootstrap(ctx, "2019-01-01")
+    calls, serve = [], calibration.serve
+    monkeypatch.setattr(calibration, "serve", lambda *a: calls.append(a) or serve(*a))
+    with monkeypatch.context() as patch:
+        patch.setattr(daily, "describe_trace", lambda *a: 1 / 0)
+        run_day(ctx, "2019-01-01")
+    assert len(calls) == 1 and ctx.store.query("SELECT served_lower FROM forecasts")[0]["served_lower"] is not None
+    monkeypatch.setattr(calibration, "serve", lambda *a: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        run_day(ctx, "2019-01-02")
+    assert len(ctx.store.query("SELECT 1 FROM forecasts")) == 1
+    ctx.store.close()

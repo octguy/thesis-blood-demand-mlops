@@ -133,7 +133,7 @@ def _table(panel: dict, rows: list[dict]) -> str:
     if not rows:
         return '<p class="note">Nothing to show.</p>'
     # Without any log address in this deployment the column is not there, rather than empty.
-    names = [k for k in rows[0] if k not in panel["hidden"] and not k.endswith("_link") and not (k == "log" and not any(r["log"] for r in rows))]
+    names = [k for k in rows[0] if k not in panel["hidden"] and not k.endswith("_link") and not (k == "log" and not any(r.get("log_link") for r in rows))]
     body = []
     for r in rows:
         cells = []

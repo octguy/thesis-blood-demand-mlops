@@ -220,7 +220,7 @@ def test_pinball_is_the_stored_rolling_mean_with_gaps_before_the_window_is_full(
 
 
 def test_mae_is_the_mean_absolute_error_of_the_window(store):
-    got = run(store, sql_of("Average error (MAE), last ${window} at each date"))
+    got = run(store, sql_of("Average error, last ${window} at each date"))
     mon = monitoring(store)
     error = (mon["actual"] - mon["forecast"]).abs()
     assert list(got["time"]) == [stamp(d) for d in mon["date"].dt.date.astype(str)]
@@ -500,7 +500,7 @@ def test_flow_runs_offer_a_log_only_where_there_is_one(store, tmp_path):
     assert rows.iloc[0]["status"] == "failed · RuntimeError: source unreachable"  # failures first
     got = rows[rows["log_link"] != ""]
     assert len(got) and got["log_link"].str.fullmatch(r"http://prefect\.test/runs/flow-run/run-(failed|ok)\?tab=Logs").all() and set(got["log"]) == {"open"}
-    assert set(rows.loc[rows["log_link"] == "", "log"]) == {""}
+    assert set(rows.loc[rows["log_link"] == "", "log"]) == {"not recorded"}
     for other in ({"env": "bloodcast-dev"}, {"prefect": ""}):
         assert run(db, sql_of("Flow runs"), **other, **FLOWS)["log_link"].eq("").all()
     assert not rows["run"].str.contains("None").any() and rows["run"].str.contains(" …").all()  # never blank
@@ -859,7 +859,7 @@ def test_run_history_and_explanations():
     alerts, runs = (panels[k]["gridPos"] for k in ("Forecast quality alerts", "Flow runs"))
     for title, panel in panels.items():  # a bare "28d" was read as a period
         assert not re.search(r"\$\{(psi_)?window\}(?! at each date)", title), title
-    assert alerts["y"] + alerts["h"] == runs["y"] < panels["Average error (MAE), last ${window} at each date"]["gridPos"]["y"]
+    assert alerts["y"] + alerts["h"] == runs["y"] < panels["Average error, last ${window} at each date"]["gridPos"]["y"]
     for title, text in [("Forecast quality alerts", "before it became critical"), ("Decisions", "tolerance"),
                         ("Pinball loss, last ${window} at each date", "both ends of the range"), ("Inside the range, last ${window} at each date", "before the adjustment"),
                         ("Shift of demand (PSI), last ${psi_window} at each date", "bigger shift")]:

@@ -1494,30 +1494,22 @@ def _run_day(ctx: Context, T) -> dict:
                 model=lambda: registry.model_id(version),
             ) as span:
                 lo, mid, hi = (float(v) for v in registry.predict(version, row)[0])
+                if ctx.ops.get("policy") and not policies.valid([lo, mid, hi]):  # a refit was only checked on its own day
+                    raise policies.InvalidForecast(f"{T.date()}: version {version} ({role}) gives {[lo, mid, hi]}, not three finite "
+                                                   "quantiles in increasing order. No forecast was issued")
+                out[role] = {"lower": lo, "forecast": mid, "upper": hi, "served_lower": None, "served_upper": None}
+                if cal:
+                    alpha, scores = cal_state[role]
+                    q_cal = calibration.conformal_q(scores, alpha)
+                    used_calibration[role] = {"alpha": alpha, "q": q_cal, "scores": len(scores)}
+                    out[role]["served_lower"], out[role]["served_upper"] = calibration.serve(lo, mid, hi, q_cal)
                 if span is not None and evidence.public(ctx):
-                    with suppress(Exception):  # words for a reader of the trace; the forecast itself is made and stored below
-                        low, high = calibration.serve(lo, mid, hi, calibration.conformal_q(*cal_state[role][::-1])) if cal else (lo, hi)
+                    with suppress(Exception):  # only the words for a reader of the trace may fail quietly
+                        low, high = (out[role]["served_lower"], out[role]["served_upper"]) if cal else (lo, hi)
                         describe_trace(span, {k: float(v) for k, v in row[registry.columns(version)].iloc[0].items()},
-                                       {"lower": lo, "forecast": mid, "upper": hi, "served_lower": low, "served_upper": high},
+                                       {**out[role], "served_lower": low, "served_upper": high},
                                        f"{T.date()} · v{version} · dữ liệu đến {records.known_through(ctx, T)}",
                                        f"{mid:.0f} {ctx.scorer.unit}, từ {low:.0f} đến {high:.0f}")
-            if ctx.ops.get("policy") and not policies.valid([lo, mid, hi]):  # a refit was only checked on its own day
-                raise policies.InvalidForecast(f"{T.date()}: version {version} ({role}) gives {[lo, mid, hi]}, not three finite "
-                                               "quantiles in increasing order. No forecast was issued")
-            out[role] = {
-                "lower": lo,
-                "forecast": mid,
-                "upper": hi,
-                "served_lower": None,
-                "served_upper": None,
-            }
-            if cal:
-                alpha, scores = cal_state[role]
-                q_cal = calibration.conformal_q(scores, alpha)
-                used_calibration[role] = {"alpha": alpha, "q": q_cal, "scores": len(scores)}
-                out[role]["served_lower"], out[role]["served_upper"] = (
-                    calibration.serve(lo, mid, hi, q_cal)
-                )
 
             store.insert(
                 "forecasts",

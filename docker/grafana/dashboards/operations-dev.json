@@ -1199,7 +1199,7 @@
       "x": 0,
       "y": 27,
       "w": 12,
-      "h": 9
+      "h": 12
      },
      "targets": [
       {
@@ -1238,7 +1238,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 210
+          "value": 165
          }
         ]
        },
@@ -1250,7 +1250,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 78
+          "value": 85
          }
         ]
        },
@@ -1262,7 +1262,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 78
+          "value": 88
          }
         ]
        },
@@ -1274,7 +1274,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 78
+          "value": 90
          }
         ]
        },
@@ -1286,7 +1286,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 100
+          "value": 118
          }
         ]
        },
@@ -1344,7 +1344,7 @@
       "x": 12,
       "y": 27,
       "w": 12,
-      "h": 9
+      "h": 12
      },
      "targets": [
       {
@@ -1495,7 +1495,7 @@
      },
      "gridPos": {
       "x": 0,
-      "y": 30,
+      "y": 33,
       "w": 24,
       "h": 9
      },
@@ -1794,7 +1794,7 @@
      },
      "gridPos": {
       "x": 0,
-      "y": 39,
+      "y": 42,
       "w": 24,
       "h": 15
      },
@@ -1907,8 +1907,8 @@
   {
    "id": 13,
    "type": "timeseries",
-   "title": "Average error (MAE), last ${window} at each date",
-   "description": "Mean absolute error of the middle forecast (the median), in ${note_unit}. Each point of the line is the mean over the ${window} that end on that date; the dots are single nights. No alert uses it, so it has no limit. The line starts when the first window is full.",
+   "title": "Average error, last ${window} at each date",
+   "description": "Mean absolute error (MAE) of the middle forecast (the median), in ${note_unit}. Each point of the line is the mean over the ${window} that end on that date; the dots are single nights. No alert uses it, so it has no limit. The line starts when the first window is full.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
@@ -2895,7 +2895,7 @@
     "x": 0,
     "y": 30,
     "w": 24,
-    "h": 20
+    "h": 30
    },
    "targets": [
     {
@@ -2958,7 +2958,7 @@
       "properties": [
        {
         "id": "custom.width",
-        "value": 120
+        "value": 115
        }
       ]
      },
@@ -2982,7 +2982,7 @@
       "properties": [
        {
         "id": "custom.width",
-        "value": 110
+        "value": 126
        }
       ]
      },
@@ -2994,7 +2994,7 @@
       "properties": [
        {
         "id": "custom.width",
-        "value": 230
+        "value": 205
        }
       ]
      },
@@ -3006,7 +3006,7 @@
       "properties": [
        {
         "id": "custom.width",
-        "value": 190
+        "value": 170
        }
       ]
      },
