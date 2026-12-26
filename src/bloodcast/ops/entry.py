@@ -180,11 +180,11 @@ class Desk:
         total, _, frame = daily._demand_frame(data, self.ops["target_series"], pcfg["features"])
         # The first days of the data have no usual level: there only 0 is unusual.
         seen = SimpleNamespace(ops={"policy": {"extreme_value_ratio": ratio}}, pcfg=pcfg, total=total, frame=frame.reindex(total.index))
-        units = data.demand.pivot(index="date", columns="series", values="y")
+        units = received.both_numbers(self.source, data.demand)
         found = {}
         for day in days:
             if odd := policies.beyond(seen, day):
-                value = tuple(int(units.at[day, f"platelet_{k}"]) for k in ("emergency", "regular"))
+                value = tuple(int(units.at[day, k]) for k in ("emergency", "regular"))
                 found[day] = f"{_vn(day)}: {_said(value)}. Bằng 0, hoặc cao hơn {ratio:g} lần mức nền {odd[1]:.1f}."
         return found
 
@@ -209,7 +209,10 @@ class Desk:
     def cells(self, entries: dict) -> dict[pd.Timestamp, tuple]:
         """Emergency and regular units of every row up to today, None where the row has no number."""
         header, rows = received.merged(self.source, entries)
-        names = header.decode("utf-8-sig").strip().split(",")
+        names = [n.strip() for n in header.decode("utf-8-sig").strip().split(",")]
+        if self.source["name"] == received.TOTALS:
+            totals = {d: _units(line.decode().strip("\r\n").split(",")[names.index(self.source["column"])]) for d, line in rows.items() if d <= self.today}
+            return {d: (None if n is None else 0, n) for d, n in totals.items()}
         at = names.index("D1"), names.index("D2")
         return {d: tuple(_units(line.decode().strip().split(",")[i]) for i in at) for d, line in rows.items() if d <= self.today}
 

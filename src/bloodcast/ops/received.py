@@ -31,6 +31,7 @@ from ..pipeline import _file_sha256
 from ..validate import DataValidationError
 from .store import Store, _now
 
+TOTALS = "hospital_daily"  # the source with one dated line and one number per day (sources.load_hospital_daily)
 CONFIRMED = "confirm"  # the action of an entry that only says: the value of this day is right
 
 
@@ -173,9 +174,11 @@ def refuse_later(source: dict, last) -> None:
 def merged(source: dict, entries: dict[str, tuple]) -> tuple[bytes, dict[pd.Timestamp, bytes]]:
     """The header and {day: line} of the upstream file with the entered days in place. The upstream file is only read.
     The last entry of a day stands, also when the upstream file has another value for it."""
-    if source["name"] != "zenodo_platelet":
-        raise ValueError("daily_feed needs a source with one line per day (zenodo_platelet)")
+    if source["name"] not in ("zenodo_platelet", TOTALS):
+        raise ValueError(f"daily_feed needs a source with one line per day (zenodo_platelet, {TOTALS})")
     header, *lines = Path(source["path"]).read_bytes().splitlines(keepends=True)
+    if source["name"] == TOTALS:
+        return header, _merged_totals(source, header, lines, entries)
     rows = dict(zip(sources.load(source).exog.index, lines))  # one entry per line, in file order
     names = header.decode("utf-8-sig").strip().split(",")
     end = b"\r\n" if header.endswith(b"\r\n") else b"\n"
@@ -196,6 +199,32 @@ def merged(source: dict, entries: dict[str, tuple]) -> tuple[bytes, dict[pd.Time
     return header, dict(sorted(rows.items()))
 
 
+def _merged_totals(source: dict, header: bytes, lines: list[bytes], entries: dict[str, tuple]) -> dict[pd.Timestamp, bytes]:
+    """`merged` for a table of daily totals. An entry has two numbers; this table knows only their sum, so the first is 0."""
+    names = [n.strip() for n in header.decode("utf-8-sig").strip().split(",")]
+    rows = dict(zip(sources.load(source).demand["date"], lines))
+    end = b"\r\n" if header.endswith(b"\r\n") else b"\n"
+    for text, (emergency, total) in entries.items():
+        day = pd.Timestamp(text)
+        if emergency is None:
+            rows.pop(day, None)
+            continue
+        if emergency:
+            raise ValueError("nguồn này chỉ có tổng số mỗi ngày: nhập tổng vào ô thường, và 0 vào ô cấp cứu.")
+        cells = rows[day].rstrip(b"\r\n").decode().split(",") if day in rows else [""] * len(names)
+        cells[names.index("date")], cells[names.index(source["column"])] = str(day.date()), str(total)
+        rows[day] = ",".join(cells).encode() + end
+    return dict(sorted(rows.items()))
+
+
+def both_numbers(source: dict, demand: pd.DataFrame) -> pd.DataFrame:
+    """The two numbers of an entry, as the columns `emergency` and `regular`, for every day of the source."""
+    units = demand.pivot(index="date", columns="series", values="y")
+    if source["name"] == TOTALS:
+        return pd.DataFrame({"emergency": units[source["series"]] * 0, "regular": units[source["series"]]})
+    return units[["platelet_emergency", "platelet_regular"]].set_axis(["emergency", "regular"], axis=1)
+
+
 def read(source: dict, content: bytes) -> sources.SourceData:
     """What the loader of the nightly run makes of this content."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -205,17 +234,17 @@ def read(source: dict, content: bytes) -> sources.SourceData:
 
 
 def _read_back(source: dict, content: bytes, days: list[pd.Timestamp], entries: dict[str, tuple]) -> None:
-    """The file has no dates: the loader counts them from the weekdays. Refuse a file that it reads as other days."""
+    """The public file has no dates: the loader counts them from the weekdays. Refuse a file that it reads as other days."""
     if (most := source.get("nrows")) and len(days) > most:
         raise ValueError(f"cấu hình chỉ đọc {most} dòng (source_nrows, nrows), tệp sẽ có {len(days)} dòng.")
     before = [pd.Timestamp(source["start_date"]) - pd.Timedelta(days=1), *days]
-    if gap := next(((a, b) for a, b in zip(before, days) if (b - a).days > 7), None):
+    if source["name"] != TOTALS and (gap := next(((a, b) for a, b in zip(before, days) if (b - a).days > 7), None)):
         first, last = (d.strftime("%d/%m/%Y") for d in (gap[0] + pd.Timedelta(days=1), gap[1] - pd.Timedelta(days=1)))
         raise ValueError(f"không có số từ {first} đến {last}. Tệp chỉ ghi thứ, tháng và năm, nên thiếu từ 7 ngày liền thì các ngày sau "
                          "bị đọc sai ngày. Nhập ít nhất một ngày ở giữa trước, hoặc nhập cùng một bảng.")
-    units = read(source, content).demand.pivot(index="date", columns="series", values="y")
+    units = both_numbers(source, read(source, content).demand)
     typed = {pd.Timestamp(d): v for d, v in entries.items() if pd.Timestamp(d) in units.index}
-    if list(units.index) != days or any(tuple(units.loc[d, ["platelet_emergency", "platelet_regular"]]) != v for d, v in typed.items()):
+    if list(units.index) != days or any(tuple(units.loc[d]) != v for d, v in typed.items()):
         raise ValueError("đọc lại tệp không ra đúng các ngày và số đã nhập.")
 
 

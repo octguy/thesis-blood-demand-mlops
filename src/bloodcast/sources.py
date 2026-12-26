@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+import numpy as np
 import pandas as pd
 
 
@@ -176,4 +177,42 @@ def load_hospital_log(cfg: dict) -> SourceData:
     demand = to_demand(daily_counts(events, cfg["metadata"]), cfg["measure"])
     return SourceData(
         demand=demand, notes=notes + [f"Giá trị dự báo: {cfg['measure']}."]
+    )
+
+
+@register("hospital_daily")
+def load_hospital_daily(cfg: dict) -> SourceData:
+    """The hospital's own table of daily totals: one line per day with its date, one column per product.
+
+    Not a public source, so results may only be written under data/private_reports/.
+    cfg: path, series (the name of the forecast series), column (its column in the file), start_date, and optionally
+    weather: {path, columns: {name used by the features: column of the weather file}}.
+    An empty cell or a day without a line is unknown, never 0. A day may be missing for as long as it takes: the lines
+    have dates, so nothing has to be counted from the weekdays.
+    """
+    raw = pd.read_csv(Path(cfg["path"]), dtype=str, keep_default_na=False, encoding="utf-8-sig")
+    raw.columns = [c.strip() for c in raw.columns]
+    if missing := [c for c in ("date", cfg["column"]) if c not in raw.columns]:
+        raise ValueError(f"Bảng số ngày thiếu cột {missing}")
+    text, units = raw["date"].str.strip(), raw[cfg["column"]].str.strip()
+    dates = pd.DatetimeIndex(pd.to_datetime(text, format="%Y-%m-%d", errors="coerce"), name="date")
+    if (bad := dates.isna() | ~text.str.fullmatch(r"\d{4}-\d{2}-\d{2}").to_numpy()).any():
+        raise ValueError(f"{int(bad.sum())} ngày không đúng dạng YYYY-MM-DD, đầu tiên ở dòng {int(bad.argmax()) + 2}")
+    if not dates.is_monotonic_increasing or not dates.is_unique:
+        raise ValueError("Các ngày phải tăng dần và mỗi ngày chỉ có một dòng")
+    if (bad := ~units.str.fullmatch(r"\d*").to_numpy()).any():
+        raise ValueError(f"{int(bad.sum())} số không phải số nguyên từ 0 trở lên hay ô trống, đầu tiên ở dòng {int(bad.argmax()) + 2}")
+    start = pd.Timestamp(cfg["start_date"])
+    if len(dates) and dates[0] < start:
+        raise ValueError(f"Bảng có ngày trước start_date {start.date()}")
+    y = pd.to_numeric(units.where(units != "")).to_numpy(dtype=float)
+    exog = pd.DataFrame()
+    if weather := cfg.get("weather"):
+        table = pd.read_csv(Path(weather["path"]), parse_dates=["date"]).set_index("date")[list(weather["columns"].values())]
+        # Only up to the last day of the table: a night must not see the weather of days that have not come.
+        exog = table.set_axis(list(weather["columns"]), axis=1).astype(float).loc[start:dates[-1]]
+    listed = pd.date_range(start, dates[-1])
+    return SourceData(
+        demand=pd.DataFrame({"date": dates, "series": cfg["series"], "y": y}), exog=exog,
+        notes=[f"Bảng số ngày {dates[0].date()} → {dates[-1].date()}: {len(dates)} dòng, {len(listed) - int(np.isfinite(y).sum())} ngày không biết số."],
     )
