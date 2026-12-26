@@ -390,7 +390,7 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
         text += " Không được dùng, vì dự báo đầu tiên của nó không hợp lệ."
     text = "\n\n".join(filter(None, [text, _results(ctx, status, promoted, live, bool(replaced) and not promoted)]))
     runs = ctx.store.get_state().get("runs", {})
-    known, old = (runs.get(str(v), {}).get("learned") for v in (version, replaced or decision.get("kept") or trained.get("replaced")))
+    known, old = (runs.get(str(v), {}).get("learned") for v in (version, replaced or decision.get("kept") or trained.get("replaced") or params.get("champion_version")))
     learned = f"\n\nĐã học: {registry.in_words(known, old)}. Dự báo = intercept + tổng (hệ số × đầu vào), rồi cộng phân vị sai số cũ." if known else ""
     on_run = {**tags, NOTE: explained.noted(ctx, text + learned, params.get("config_sha256")), **({"replaces_version": replaced} if replaced else {})}
     if "status" not in stored.tags:  # the first time

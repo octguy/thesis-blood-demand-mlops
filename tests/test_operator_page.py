@@ -700,7 +700,7 @@ def test_colour_carries_meaning_only():
                     colours[override["matcher"]["options"]] = prop["value"]["fixedColor"]
     assert colours["above"] not in ("red", "orange") and colours["below"] not in ("red", "orange") and colours["above"] != colours["below"]
     assert colours["limit above"] == "orange" and colours["limit below"] == "yellow" and colours["critical"] == "red"
-    severity = next(p for p in OPS["panels"] if p["title"] == "Forecast quality alerts")["fieldConfig"]["overrides"][0]["properties"]
+    severity = next(o for o in next(p for p in OPS["panels"] if p["title"] == "Forecast quality alerts")["fieldConfig"]["overrides"] if len(o["properties"]) > 1)["properties"]
     assert {"critical": "red", "warning": "orange"} == {k: v["color"] for k, v in severity[1]["value"][0]["options"].items()}
 
 
