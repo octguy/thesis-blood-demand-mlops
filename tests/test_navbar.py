@@ -78,6 +78,12 @@ def test_what_the_mlflow_screens_read_is_allowed():
 
 def test_grafana_only_shows_dashboards():
     allowed = _allowed("grafana_allowed")
+    dto = "/grafana/apis/dashboard.grafana.app/v1beta1/namespaces/default/dashboards/bloodcast-operations/dto"
+    assert allowed("GET", dto)
+    assert not allowed("GET", dto.removesuffix("/dto"))
+    assert not allowed("GET", dto.replace("/default/", "/other/"))
+    for method in ("PUT", "POST", "PATCH", "DELETE"):
+        assert not allowed(method, dto)
     assert allowed("GET", "/grafana/d/bloodcast-operations/operations") and allowed("POST", "/grafana/api/ds/query")
     for method, path in [
         ("GET", "/grafana/login"), ("POST", "/grafana/login"), ("GET", "/grafana/api/admin/settings"), ("POST", "/grafana/api/dashboards/db"),

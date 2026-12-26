@@ -38,6 +38,7 @@ map $request_method:$uri $grafana_allowed {
     "~^(GET|HEAD):/grafana/public/[\w./@+-]+$" 1;
     "~^GET:/grafana/api/health$" 1;
     "~^GET:/grafana/api/(dashboards/uid|folders)/[\w-]+$" 1;
+    "~^GET:/grafana/apis/dashboard\.grafana\.app/v1beta1/namespaces/default/dashboards/[\w-]+/dto$" 1;
     "~^GET:/grafana/api/annotations$" 1;
     "~^GET:/grafana/api/prometheus/grafana/api/v1/rules$" 1;
     "~^GET:/grafana/api/plugins/[\w-]+/settings$" 1;
