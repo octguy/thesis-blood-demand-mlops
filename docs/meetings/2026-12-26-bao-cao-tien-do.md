@@ -17,12 +17,12 @@ Bảng 2019: TR/R2019/P, F15, F1, F8, F22, table (chạy một lần, mã 87f873
 | Vấn đề | Báo cáo trước | Hiện nay | Vì sao đổi |
 |---|-----|-----|----|
 | Mô hình khởi đầu | Ridge | Quantile regression | Chọn lại sau khi đổi cách tạo biến (Mục 3.1) |
-| Mô hình tuyến tính và mô hình cây | Đủ căn cứ để chọn nhóm tuyến tính; cả ba mô hình cây kém `MA7 + ResQ` | Không còn đủ căn cứ. So với mô hình khởi đầu chỉ LightGBM kém rõ ràng; HistGBDT và XGBoost chưa phân biệt được | Sau khi đổi biến và thông số, mô hình cây giảm sai số nhiều nhất (Bảng 3.1) |
+| Mô hình tuyến tính và mô hình cây | Đủ căn cứ để chọn nhóm tuyến tính; cả ba mô hình cây kém `MA7 + ResQ` | Không còn đủ căn cứ. So với mô hình khởi đầu chỉ LightGBM kém rõ ràng; HistGBDT và XGBoost chưa phân biệt được | Sau khi đổi biến và thông số, mô hình cây giảm sai số nhiều nhất (Hình 4) |
 | Biến thời tiết | Bỏ, 0/7 mô hình chọn | Dùng lại, 5/7 mô hình chọn, gồm mô hình khởi đầu | Chọn lại với cách tạo biến mới |
 | MLOps có ích gì | Mới chỉ xét độ chính xác, chưa chứng minh được lợi ích | Có lợi ích đo được: chặn dữ liệu sai trước khi có dự báo. Độ chính xác vẫn chưa chứng minh được | Thêm phép thử đưa lỗi vào (Mục 2.2) |
 | Cấu hình khuyên dùng | Adaptive 6 | S1: mô hình cố định, kiểm tra số liệu tự động mỗi đêm | Chỉ phần này cho thấy lợi ích trên cả 2017 và 2018 (Mục 2.3) |
 | Hiệu chỉnh khoảng | Cải thiện độ phủ, không cải thiện pinball | Pinball kém rõ ràng năm 2018; chưa phân biệt được năm 2019 | Tách riêng để so (S2 với S1) |
-| Độ phủ năm 2019 | 78,8%, gần mục tiêu 80% | Cấu hình khuyên dùng S1 chỉ đạt 72,3% [67,0; 77,7]; có hiệu chỉnh thì 79,7% | S1 không hiệu chỉnh khoảng |
+| Độ phủ năm 2019 | 78,8%, gần mục tiêu 80% | Cấu hình khuyên dùng S1 chỉ đạt 72,3% [67,0; 77,7]; có hiệu chỉnh thì 79,7% (Hình 6) | S1 không hiệu chỉnh khoảng |
 | So với phương pháp thống kê cổ điển | Chưa so | Chưa phân biệt được với ARIMA, ở cả hai năm | Thêm ARIMA làm mốc (Mục 2.4) |
 | Quay về mô hình trước | Có lệnh `rollback` | Lệnh này **chưa chạy được** với hai cách huấn luyện lại mới (B, C) | Quy trình huấn luyện lại đã đổi |
 
@@ -59,6 +59,12 @@ Trang có thêm: sai số trung bình 28 ngày tính bằng túi, nhu cầu gầ
 
 <!-- docs/giao-thuc-do-tin-cay.md, phần I; TR/page_periods_first/days.csv -->
 
+![Năm 2019: nhu cầu, dự báo và ngày trang cảnh báo](../figures/bao-cao-2026-12-26/nam-2019.png)
+
+*Hình 2. Năm 2019 với cấu hình S1. Nền vàng là những ngày trang ghi "Cần kiểm tra thêm". Đường sai số tính trên 28 ngày gần nhất có số thật.*
+
+<!-- Hình 2 đến 6: TR/figs_26_12.py; Hình 7: TR/fig_two_years.py -->
+
 **Bảng 2.1c. Câu kết luận trên trang trong năm 2019 (S1):**
 
 | Trang ghi | Số ngày (số đợt) | MAE (túi) | Số ngày vượt mức cao |
@@ -69,7 +75,7 @@ Trang có thêm: sai số trung bình 28 ngày tính bằng túi, nhu cầu gầ
 <!-- TR/label_2019.csv, dòng S1 (tools/page_label_check.py). Không tính 01/01 và 02/03 ("Chưa có kết luận") và 01/03 -->
 
 - **Chưa mức nào báo trước được một ngày vượt mức cao.** Câu kết luận chỉ kể điều đã xảy ra.
-- **Chưa đủ bằng chứng rằng cảnh báo có ích.** Ngày có cảnh báo sai nhiều hơn 11,6 túi, nhưng khoảng tin cậy [−0,6; 24,0] còn chứa 0 và 44/54 ngày nằm trong hai đợt.
+- **Chưa đủ bằng chứng rằng cảnh báo có ích.** Ngày có cảnh báo sai nhiều hơn 11,6 túi, nhưng khoảng tin cậy [−0,6; 24,0] còn chứa 0 và 44/54 ngày nằm trong hai đợt. Sai số 28 ngày vẫn cao đến đầu tháng 3, trong khi cảnh báo đã tắt từ 06/02 (Hình 2).
 - **Số cảnh báo nhiều là do khoảng của S1 quá hẹp.** Khi có hiệu chỉnh khoảng (S2), trang chỉ cảnh báo 7 ngày, và MAE những ngày đó còn thấp hơn ngày thường (7,7 so với 14,5 túi). <!-- TR/label_2019.csv, dòng S2 -->
 - **Trang không khuyên dùng con số khác.** Sau khi dự báo thua `MA7` trong 7, 28 hoặc 90 ngày, người chuyển sang `MA7` sẽ sai nhiều hơn 0,96; 0,99 và 2,03 túi mỗi ngày, đều rõ ràng.
 - **Ý kiến ban đầu:** Một điều dưỡng xem trang và cho là đủ tốt. Đây là nhận xét của một người, được kể lại, không phải đánh giá người dùng.
@@ -86,17 +92,14 @@ Báo cáo trước so bốn lịch huấn luyện lại. Báo cáo này so năm 
 | **B** | S2, thêm huấn luyện lại mỗi 90 ngày, có cổng chặn |
 | **C** | B, thêm cảnh báo; khi cảnh báo mở thì so bảy mô hình, chạy shadow, tốt hơn thì tự thay |
 
-**Bảng 2.2. Chín khía cạnh, B và C so với A.** "Lệch" là số dự báo sai hoặc thiếu trong cả năm sau 12 lần đưa lỗi vào.
+**Bảng 2.2. Chín khía cạnh, B và C so với A.**
 
 | Khía cạnh | 2018 | 2019 |
 |---|----|----|
 | 1. Độ chính xác | **Chưa đủ bằng chứng** (Bảng 4b) | **Chưa đủ bằng chứng** (Bảng 4b) |
 | 2. Độ phủ gần 80% hơn | **Chưa đủ bằng chứng**: 3,0 điểm [−10,4; 10,4] | **Chưa đủ bằng chứng**: B 7,0 [−2,6; 17,4]; C 7,4 [−1,8; 18,8] điểm |
-| 3. Thiếu ngày | **Tốt hơn**: lệch 0; A lệch 46 | **Tốt hơn**: lệch 0; A lệch 48 |
-| 3. Trùng ngày | **Tốt hơn**: lệch 0; A lệch 34 | **Tốt hơn**: lệch 0; A lệch 36 |
-| 3. Số âm | **Tốt hơn**: lệch 0; A lệch 46 | **Tốt hơn**: lệch 0; A lệch 48 |
-| 3. Ghi 0 thay ô trống | **Tốt hơn**: lệch 0; A lệch 46 | **Tốt hơn**: lệch 0; A lệch 48 |
-| 3. Gõ thừa một số 0 | **Mỗi chỉ số một hướng**: lệch 319 lần, tổng 91 túi; A lệch 132 lần, tổng 4.328 túi | **Tốt hơn**: lệch 0; A lệch 48 lần, tổng 5.212 túi |
+| 3. Dữ liệu sai: thiếu ngày, trùng ngày, số âm, ghi 0 thay ô trống | **Tốt hơn** ở cả 4 loại lỗi (Hình 3) | **Tốt hơn** ở cả 4 loại lỗi (Hình 3) |
+| 3. Dữ liệu sai: gõ thừa một số 0 | **Mỗi chỉ số một hướng**: nhiều dự báo bị lệch hơn A, nhưng tổng số túi lệch ít hơn hẳn | **Tốt hơn** |
 | 4a. Dữ liệu sai, người của B và C đến thứ Hai mới xử lý | **Mỗi chỉ số một hướng** ở cả 5 loại lỗi | **Mỗi chỉ số một hướng** ở cả 5 loại lỗi |
 | 4b. Dữ liệu sai, người của A kiểm tra mỗi tối | **Không khác** ở 4 loại; **kém hơn** khi gõ thừa một số 0 | **Không khác** ở cả 5 loại lỗi |
 | 5. Hệ thống ngừng giữa đêm | **Không khác** | **Không khác** |
@@ -107,6 +110,11 @@ Báo cáo trước so bốn lịch huấn luyện lại. Báo cáo này so năm 
 
 <!-- TR/R2018_paid_table/aspects.md, TR/R2019/table/aspects.md (tools/engineer_table.py --recommended S1) -->
 
+![Ảnh hưởng của dữ liệu sai đến dự báo](../figures/bao-cao-2026-12-26/du-lieu-sai.png)
+
+*Hình 3. Khía cạnh 3: dự báo bị lệch sau 12 lần đưa mỗi loại lỗi vào, một lần mỗi tháng.*
+
+- **Lỗi gõ thừa số 0 năm 2018 lọt qua 1/12 lần** (4 gõ thành 40, trông vẫn bình thường). B và C học từ số này nên lệch rất nhỏ nhưng kéo dài đến hết năm.
 - **Lợi ích ở khía cạnh 3 phụ thuộc vào người sửa.** Nếu người của B và C đến thứ Hai mới xử lý, hệ thống không đưa ra dự báo sai nhưng để thiếu dự báo: năm 2019 thiếu 48 đêm cho mỗi loại lỗi. Nếu người của A kiểm tra mỗi tối thì hai bên như nhau, trừ lỗi gõ thừa số 0 năm 2018.
 - **Không dừng nhầm đêm nào.** Lần dừng duy nhất ngoài các lỗi đưa vào là ngày 01/03/2019, thật sự thiếu trong tệp gốc.
 - **Truy vết:** Cả 365 đêm mỗi năm của B và C đều truy lại được dữ liệu, mã nguồn và mô hình. Làm lại hai đêm mỗi năm ra đúng con số cũ. A không có khả năng này.
@@ -147,22 +155,13 @@ Khuyến nghị được khóa trước khi chạy 2019 nên không đổi theo 
 
 <!-- reports/thesis_study/1_selected_predictors.yaml -->
 
-**Bảng 3.1. Raw pinball và MAE trên năm 2018, trước và sau.** Cùng 365 ngày, cùng nhịp huấn luyện lại 30 ngày.
+![Bảy mô hình trước và sau](../figures/bao-cao-2026-12-26/bay-mo-hinh.png)
 
-| Mô hình | Raw pinball: trước → nay | Thay đổi | MAE: trước → nay |
-|----|---|---:|---|
-| Quantile regression | 3,990 → **3,916** | −1,9% | 12,37 → 12,21 |
-| Lasso + ResQ | 3,991 → 3,942 | −1,2% | 12,40 → 12,27 |
-| Ridge + ResQ | 3,976 → 3,952 | −0,6% | 12,37 → 12,29 |
-| HistGBDT | 4,256 → 3,977 | −6,6% | 13,19 → 12,42 |
-| ElasticNet + ResQ | 3,987 → 3,980 | −0,2% | 12,39 → 12,38 |
-| XGBoost | 4,261 → 4,018 | −5,7% | 12,99 → 12,50 |
-| LightGBM | 4,273 → 4,026 | −5,8% | 13,13 → 12,50 |
-| `MA7 + ResQ` *(mốc)* | 4,228 → 4,219 | −0,2% | 13,17 → 13,18 |
+*Hình 4. Raw pinball của bảy mô hình năm 2018, trước và sau. Cùng 365 ngày, cùng nhịp huấn luyện lại 30 ngày. Mốc `MA7 + ResQ` là số hiện nay; báo cáo trước là 4,228.*
 
 <!-- Trước: báo cáo 20/12, Phụ lục A. Nay: reports/thesis_study/2_model_trials.csv, step = score -->
 
-- **Cả bảy mô hình đều có sai số thấp hơn, mô hình cây giảm nhiều nhất.** Biến và thông số cùng đổi nên chưa tách được phần của từng thay đổi. Mức giảm này chưa được tính khoảng tin cậy.
+- **Cả bảy mô hình đều có sai số thấp hơn, mô hình cây giảm nhiều nhất** (5,7–6,5%). Biến và thông số cùng đổi nên chưa tách được phần của từng thay đổi. Mức giảm này chưa được tính khoảng tin cậy.
 - **Nhu cầu hôm trước là biến quan trọng:** bỏ đi thì pinball tăng 3,6% và cả bảy mô hình đều kém đi.
 - **Thời tiết giúp ít:** trên 2017, thêm nhóm này làm giảm pinball rõ ràng ở mô hình khởi đầu, chưa phân biệt được ở bốn mô hình kia. Đánh đổi: phải thu thập thêm một nguồn dữ liệu.
 - **Thứ hạng không ổn định:** Quantile regression đứng cuối trong bảy mô hình khi chấm trên 2017 và đứng đầu trên 2018.
@@ -180,6 +179,14 @@ Khuyến nghị được khóa trước khi chạy 2019 nên không đổi theo 
 | Quality gate cho phép kém 5% | Có | Bỏ | Mô hình mới nay phải tốt hơn |
 | Bảy cảnh báo chỉ để xem | Có | Bỏ | Sáu loại không được theo sau bởi giai đoạn dự báo kém đi rõ ràng; PSI 0,25 mở quá ít lần để kết luận |
 | Căn cứ của từng con số | Một số chưa có | Mỗi con số có một dòng trong [sổ quyết định](../so-can-cu.md) | Phần lớn được giữ vì không giá trị nào khác tốt hơn rõ ràng |
+
+![Căn cứ của ba ngưỡng](../figures/bao-cao-2026-12-26/ba-nguong.png)
+
+*Hình 5. Căn cứ của ba con số đang dùng (in đậm), thử trên năm 2018. Thấp hơn là tốt hơn. Trục pinball không bắt đầu từ 0.*
+
+- **Nhịp 90 ngày:** các nhịp gần như ngang nhau. Chỉ hơn "không huấn luyện lại" 0,0009 [−0,0160; 0,0135].
+- **Mức cảnh báo 7/28:** tốt hơn không cảnh báo 0,042 [0,008; 0,090], nhưng các mức bên cạnh không cho kết quả tương tự, nên căn cứ yếu.
+- **Shadow 28 ngày:** có shadow thì tốt hơn hẳn. Từ 21 ngày trở lên, kéo dài thêm chỉ giảm ít.
 
 Trang dự báo mới đã mở công khai. Các phần còn lại mới chạy trong công cụ nghiên cứu; bản trình diễn (Grafana, MLflow Production) vẫn theo quy tắc cũ.
 
@@ -207,6 +214,10 @@ Năm 2019 chạy một lần theo giao thức khóa trước, không phần nào
 
 Dòng "Báo cáo trước" chỉ để tham khảo: chưa tính khoảng tin cậy cho chênh lệch với hệ thống mới, và cả hai năm đều đã được xem trước.
 
+![Độ phủ của khoảng dự báo](../figures/bao-cao-2026-12-26/do-phu.png)
+
+*Hình 6. Độ phủ của khoảng 80%, năm 2018 và 2019.*
+
 **Bảng 4b. Sáu phép so served pinball đã định trước:**
 
 | Cặp so sánh | 2018 | 2019 |
@@ -222,7 +233,7 @@ Dòng "Báo cáo trước" chỉ để tham khảo: chưa tính khoảng tin c�
 
 ![So hai năm 2018 và 2019](../figures/bao-cao-2026-12-26/hai-nam.png)
 
-*Hình 2. Pinball giảm bao nhiêu phần trăm, năm 2018 và 2019. Vạch cắt số 0 nghĩa là chưa phân biệt được. "Mô hình" là mô hình của A. Dấu \*: `MA7 + ResQ`.*
+*Hình 7. Pinball giảm bao nhiêu phần trăm, năm 2018 và 2019. Vạch cắt số 0 nghĩa là chưa phân biệt được. "Mô hình" là mô hình của A. Dấu \*: `MA7 + ResQ`.*
 
 - **Mô hình tốt hơn `MA7 + ResQ` ở cả hai năm:** pinball giảm 7,4% năm 2018 và 12,5% năm 2019, đều rõ ràng, dù không huấn luyện lại.
 - **Đổi mô hình tự động chưa thấy lợi ích.** Năm 2019, C đổi hai lần. Lần đầu (20/09, sang Lasso) tốt hơn 2,0% trong shadow nhưng kém 0,7% trong 90 ngày sau đó. Lần hai (19/12, sang Ridge) chỉ có 13 ngày để theo dõi.
@@ -250,5 +261,4 @@ Dòng "Báo cáo trước" chỉ để tham khảo: chưa tính khoảng tin c�
 
 1. Đưa kết quả mới vào chương 6 và 7 của khóa luận, slide và kịch bản.
 2. Chuyển bản trình diễn sang mô hình và quy tắc mới.
-3. Sửa `rollback` cho B và C.
-4. Chạy lại toàn bộ bộ kiểm thử trên commit cuối.
+3. Sửa `rollback` cho B và C, rồi chạy lại toàn bộ bộ kiểm thử trên commit cuối.
