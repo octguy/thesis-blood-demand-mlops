@@ -13,7 +13,7 @@
 
 ```mermaid
 flowchart LR
-    PR["Pull request"] --> CI["ci.yml<br/>privacy, secrets, lint, 4 test groups"]
+    PR["Pull request"] --> CI["ci.yml<br/>privacy, secrets, lint, 5 test groups"]
     CI -->|"pull request with changed image inputs, or manual run<br/>read-only token"| IMG
     WK["Every Monday"] --> CHK["docker-check.yml<br/>read-only token"]
     CHK --> IMG["docker.yml, once per image<br/>build, smoke test, scan"]
@@ -76,20 +76,20 @@ For the last case, the job `changes` ties the merge commit to the event: its tar
 
 - **Branch without a pull request:** a push no longer starts CI. Use Actions → ci → Run workflow and choose the branch.
 - **Publish again:** open the `ci` run of that push to `main` and choose Re-run all jobs. This also moves `:main` back to that commit if a newer one was published, so deploy by digest. A manual run never publishes.
-- **New test file:** nothing to do, it runs in the `rest` group. To move a slow file to its own group, edit `env` of the `test` job in `ci.yml`; `rest` excludes it automatically.
+- **Infrastructure tests:** `tests/test_aws_*.py` run in the group `infra`, the only one that installs Terraform (pinned version and SHA-256 in `ci.yml`; change both together). On a laptop they are skipped when Terraform or Docker Compose is missing. On GitHub Actions a skipped one **fails**, so the check cannot be green without having run them.
+- **New test file:** nothing to do, it runs in the `rest` group. A new `test_aws_*.py` must be added to `infra`; a test says so. To move a slow file to its own group, edit `env` of the `test` job in `ci.yml`; `rest` excludes it automatically.
 - **Vulnerability scan:** a fixable CRITICAL or HIGH finding fails the check of that image and stops its release. For the application it also blocks the merge. There is no ignore list. So does an operating system that is out of support, or one that the pinned Trivy does not know. The scan also runs after a failed smoke test, so one run shows both results. On 25/12/2026 the newest SQLite plugin (4.1.3) had four such HIGH findings, CVE-2026-97044, -97048, -97049 and -97053, so **the weekly Grafana check is expected to fail until a fixed plugin is released**. Its binaries cannot be removed one by one: Grafana then rejects the plugin's signature.
 - **Pinned versions:** actions, base images and tools are updated by hand; nothing proposes updates. Check them monthly, because a pinned digest receives no security patches.
 
 ## Deploy or roll back an image
 
-Every published image has an artifact, `release-app-<commit>` or `release-grafana-<commit>`, with one line in `release.env` (kept 90 days; the same text is in the run summary):
+Every published image has an artifact with one line in `release.env` (kept 90 days; the same text is in the run summary). Today that is only `release-app-<commit>`:
 
 ```
 BLOODCAST_IMAGE=ghcr.io/<owner>/<repo>@sha256:...
-BLOODCAST_GRAFANA_IMAGE=ghcr.io/<owner>/<repo>-grafana@sha256:...
 ```
 
-The two lines may come from different commits: when Grafana was not released, keep the line that the server already has. If no Grafana image was ever released, there is none to deploy; do not replace it with an unscanned one. The dashboards and the data source settings are read from the repository folder, so after an update of the application check that the Grafana in use still shows them.
+If Grafana is released again, its artifact is `release-grafana-<commit>` with `BLOODCAST_GRAFANA_IMAGE=ghcr.io/<owner>/<repo>-grafana@sha256:...`. The two lines may then come from different commits: when Grafana was not released, keep the line that the server already has. If no Grafana image was ever released, there is none to deploy; do not replace it with an unscanned one. The dashboards and the data source settings are read from the repository folder, so after an update of the application check that the Grafana in use still shows them.
 
 Copy the lines into the settings file on the server, then run `docker compose pull` and `docker compose up -d --no-build`. To roll back, use the lines of earlier releases. This changes the code only: follow [van-hanh.md](van-hanh.md) for pausing the schedule and backing up data first.
 
@@ -132,15 +132,8 @@ Private repositories pay for runner minutes beyond the plan's allowance, and eac
 - **Main:** the application is built once, by the publish job. Each build is kept as an artifact for one day until both CPU types of that image have passed; only then does its release job push them, so a failed build leaves nothing of that image in GHCR. To repeat a release more than a day later, re-run all jobs, not only the failed one. The artifacts count towards the storage of the plan; their size is not measured yet. This repeats the pull request build on purpose: the merged commit is a different one, and a pull request may not publish.
 - **To spend less:** build only amd64 on pull requests. An arm64-only failure would then appear on `main`, where it stops publishing but no longer blocks the merge.
 
-## Remaining steps for AWS
+## AWS
 
-None of these exist yet. The Terraform and Compose files for the replay demo are in pull request 12.
+Nothing deploys to AWS yet. The configuration for the replay demo on Amazon ECS is in [infra/ecs](../infra/ecs/README.md); the stages, conditions and open decisions are in [ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md) (both Vietnamese). The first deployment is made by hand: it copies the digest that `ci.yml` released to ECR and compares it. A deployment workflow follows only after that deployment works.
 
-1. **Update pull request 12 to this flow.** Its guide starts the `docker` workflow by hand to publish; that is no longer needed, since each commit on `main` publishes after its checks. If several merges land while a run is in progress, GitHub keeps only the newest waiting run: re-run the cancelled run of the wanted commit if it was skipped. Its guide also builds Grafana on the server and uses one ECR repository; the published Grafana image can replace that, with a second repository.
-2. **ECR:** two repositories with immutable tags, copied from GHCR **by digest** with `docker buildx imagetools create`, then compare the digests.
-3. **OIDC role:** trust limited to this repository and one GitHub environment; permission limited to pushing to the two ECR repositories and starting the deployment on one instance.
-4. **GitHub environment** with a required reviewer, if the plan supports it on private repositories.
-5. **Deployment workflow,** started by hand with a commit: read `release.env`, copy to ECR, then on the server through SSM: pause the schedule, back up, pull, start, check health, resume; restore the earlier digests on failure.
-6. **Server secrets** in SSM Parameter Store or Secrets Manager. None in GitHub, none in the repository.
-7. **Terraform checks in CI** (`fmt -check`, `validate`) once `infra/` is on `main`; remote state before more than one person applies.
-8. **Rehearse** on public Zenodo data. Hospital data must not go to this environment.
+Not covered: `terraform validate` in CI, because it downloads the AWS provider (178 MB) in every run, and remote Terraform state, needed before more than one person applies. Hospital data must not go to this environment.
