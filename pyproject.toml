@@ -35,7 +35,7 @@ ops = ["prefect==3.9.6", "streamlit==1.68.0"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-bloodcast = ["operations_panels.json", "tour.js"]
+bloodcast = ["months.js", "operations_panels.json", "tour.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

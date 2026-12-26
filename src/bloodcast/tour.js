@@ -3,7 +3,6 @@
 // survive a rerun is kept here. Nothing on the page is changed: the ring is drawn over it, wherever it is now.
 const SEEN = "bloodcast-tour-seen";
 let step = -1; // -1: closed
-let spot = 0; // which place of this step is shown
 let seen = false;
 let ending = 0;
 
@@ -16,6 +15,22 @@ function remember() {
   try { localStorage.setItem(SEEN, "1"); } catch { /* no storage: remembered until the page is loaded again */ }
 }
 
+// A section that is opened comes to the top of the screen, once its content is there; the reader's own scrolling ends that.
+let opened = null;
+function lift() {
+  if (!opened?.section.isConnected || !opened.section.open || performance.now() > opened.until) return;
+  if (Math.abs(opened.section.getBoundingClientRect().top - 12) > 4) opened.section.scrollIntoView({ block: "start" });
+  setTimeout(lift, 100);
+}
+document.addEventListener("click", event => {
+  const section = event.target.closest?.("summary")?.parentElement;
+  if (!section) return;
+  opened = { section, until: performance.now() + 2500 };
+  section.style.scrollMarginTop = "12px";
+  setTimeout(lift, 100);
+});
+for (const own of ["wheel", "touchmove", "keydown", "pointerdown"]) document.addEventListener(own, () => { opened = null; }, { passive: true, capture: true });
+
 export default function ({ data, parentElement }) {
   const find = name => parentElement.querySelector("." + name);
   const [start, offer, skip, layer, ring, panel] = ["start", "offer", "skip", "layer", "ring", "panel"].map(find);
@@ -26,7 +41,7 @@ export default function ({ data, parentElement }) {
 
   // One box around everything this place names, or null while Streamlit is drawing it again.
   function box() {
-    const found = steps[step].spots[spot].map(where => document.querySelector(where)).filter(Boolean)
+    const found = steps[step].places.map(where => document.querySelector(where)).filter(Boolean)
       .map(element => element.getBoundingClientRect()).filter(area => area.width && area.height);
     if (!found.length) return null;
     return {
@@ -52,7 +67,7 @@ export default function ({ data, parentElement }) {
   }
 
   function bring() {
-    const place = steps[step].spots[spot].map(where => document.querySelector(where)).filter(Boolean).pop();
+    const place = steps[step].places.map(where => document.querySelector(where)).filter(Boolean).pop();
     place?.scrollIntoView({ block: "center" });
   }
 
@@ -61,23 +76,7 @@ export default function ({ data, parentElement }) {
     start.setAttribute("aria-expanded", String(step >= 0));
     if (step < 0) return;
     count.textContent = `${step + 1}/${steps.length}`;
-    // A part of the sentence that names another place is a button that shows it. Drawn again only when it changed, to keep the focus.
-    const drawn = JSON.stringify([step, steps[step].text]);
-    if (text.dataset.drawn !== drawn) {
-      text.dataset.drawn = drawn;
-      text.replaceChildren(...steps[step].text.map(part => {
-        if (typeof part === "string") return document.createTextNode(part);
-        const link = document.createElement("button");
-        link.type = "button";
-        link.textContent = part.say;
-        link.dataset.spot = part.spot;
-        return link;
-      }));
-    }
-    for (const link of text.querySelectorAll("button")) {
-      link.onclick = () => { spot = Number(link.dataset.spot); draw(); bring(); };
-      link.setAttribute("aria-pressed", String(Number(link.dataset.spot) === spot));
-    }
+    if (text.textContent !== steps[step].text) text.textContent = steps[step].text;
     back.hidden = step === 0;
     next.textContent = step === steps.length - 1 ? "Xong" : "Tiếp";
   }
@@ -90,7 +89,6 @@ export default function ({ data, parentElement }) {
 
   function go(to) {
     step = to;
-    spot = 0;
     draw();
     show();
     bring();

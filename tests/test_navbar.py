@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 
+import pandas as pd
 import pytest
 import yaml
 
@@ -168,7 +169,7 @@ def test_the_replay_control_under_the_bar(monkeypatch, environments):
     state = {"target_series": "platelet_total", "run_mode": "demo", "ops_end": "2018-12-31", "last_run_day": "2018-10-01",
              "display": {"data_source": "Zenodo 14651033"}}
     forecast = {"d": "2018-10-01", "f": 70, "lo": 60, "hi": 80}
-    recording = {"meta": {"target_series": "platelet_total", "data_source": "Zenodo 14651033"}, "forecasts": [forecast],
+    recording = {"meta": {"target_series": "platelet_total", "data_source": "Zenodo 14651033"}, "forecasts": [{**forecast, "d": "2018-09-30"}, forecast],
                  "monitoring": [], "alerts": []}
     answers = {"/state": state, "/replay/bundle": recording,
                "/snapshot": {"state": state, "latest": {"target_date": "2018-10-01", "forecast": 70, "lower": 60, "upper": 80}}}
@@ -178,9 +179,11 @@ def test_the_replay_control_under_the_bar(monkeypatch, environments):
     monkeypatch.setenv("BLOODCAST_GRAFANA_URL", "https://grafana.example")
     app = AppTest.from_string("from bloodcast.dashboard import page\npage()").run()
     assert app.expander[0].label == "Xem ngày khác"
-    next(button for button in app.button if button.label == "Xem lại từng ngày").click().run()
+    app.session_state["bc_clock"] = True
+    app.run()
+    app.date_input[0].set_value(pd.Timestamp("2018-09-30").date()).run()
     assert not app.exception
     where = "Prod tại " if len(environments) > 1 else ""
-    assert f"Đang xem lại {where}dự báo ngày 01/10/2018." in [info.value for info in app.info]
+    assert f"Đang xem lại {where}dự báo ngày 30/09/2018." in [info.value for info in app.info]
     shown = " ".join(text.value for text in [*app.markdown, *app.caption])
     assert "Vận hành" not in shown and "Zenodo" not in shown

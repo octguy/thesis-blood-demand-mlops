@@ -44,11 +44,11 @@ def test_the_settings_are_the_locked_ones_and_the_level_is_the_one_of_the_system
 
 # ---------------------------------------------------------------- the three conclusions, their order and the two reasons to warn
 
-def test_usable_is_what_is_left():
-    assert say(days(400)).conclusion == rel.USABLE
+def test_no_warning_is_what_is_left():
+    assert say(days(400)).conclusion == rel.CALM
 
 
-@pytest.mark.parametrize(("above", "conclusion"), [(6, rel.USABLE), (7, rel.CHECK)])
+@pytest.mark.parametrize(("above", "conclusion"), [(6, rel.CALM), (7, rel.CHECK)])
 def test_the_warning_starts_at_seven_of_the_last_28_days(above, conclusion):
     seen = say(days(60, above=above))
     assert (seen.above, seen.conclusion) == (above, conclusion)
@@ -63,7 +63,7 @@ def test_days_before_the_window_do_not_count():
     assert say(rows).above == 1
 
 
-@pytest.mark.parametrize(("compared", "conclusion"), [(364, rel.USABLE), (365, rel.CHECK)])
+@pytest.mark.parametrize(("compared", "conclusion"), [(364, rel.CALM), (365, rel.CHECK)])
 def test_the_warning_about_a_worse_year_needs_365_compared_days(compared, conclusion):
     seen = say(days(compared + 7, error=40.0))  # the first 7 days have no average of 7 days before them
     assert (seen.compared_days, seen.conclusion) == (compared, conclusion)
@@ -71,13 +71,13 @@ def test_the_warning_about_a_worse_year_needs_365_compared_days(compared, conclu
     assert seen.error_year > seen.average_error_year
 
 
-def test_worse_but_not_clearly_is_still_usable():
+def test_worse_but_not_clearly_is_no_warning():
     rows = days(400)
     plain = rows["actual"].rolling(7).mean().shift(1)
     size = (plain - rows["actual"]).abs()
     rows["forecast"] = rows["actual"] + size + np.where(np.arange(400) % 60 < 30, 9.0, -8.9).clip(-size)
     seen = say(rows)
-    assert seen.error_year > seen.average_error_year and (seen.conclusion, seen.warnings) == (rel.USABLE, ())
+    assert seen.error_year > seen.average_error_year and (seen.conclusion, seen.warnings) == (rel.CALM, ())
 
 
 def test_both_reasons_are_kept_and_no_conclusion_comes_before_them():
@@ -108,13 +108,13 @@ def test_the_first_day_of_operation():
     for rows in (pd.DataFrame(), None, days(3).assign(actual=None)):
         seen = say(rows)
         assert (seen.conclusion, seen.missing) == (rel.NONE, "yesterday")
-        assert (seen.forecast, seen.lower, seen.upper) == (80.0, 55.5, 98.4)
+        assert (seen.forecast, seen.lower, seen.upper) == (80.0, 56, 98)
         assert (seen.error, seen.last_seven, seen.last_week, seen.same_weekday, seen.days, seen.compared_days) == (None, None, None, None, (), 0)
 
 
 def test_a_few_days_are_counted_as_they_are():
     seen = say(days(3))
-    assert (len(seen.days), seen.compared_days, seen.conclusion) == (3, 0, rel.USABLE)
+    assert (len(seen.days), seen.compared_days, seen.conclusion) == (3, 0, rel.CALM)
     assert seen.error == 5.0 and seen.last_seven is None and seen.error_year is None
 
 
@@ -122,7 +122,7 @@ def test_without_a_forecast_for_tomorrow_there_is_no_conclusion():
     assert (say(days(60), None).conclusion, say(days(60), None).missing) == (rel.NONE, "forecast")
     late = say(days(60, above=9), today="2019-01-01")
     assert (late.conclusion, late.missing, late.forecast) == (rel.NONE, "forecast", 80.0)
-    assert say(days(60), today="2018-12-31").conclusion == rel.USABLE
+    assert say(days(60), today="2018-12-31").conclusion == rel.CALM
 
 
 @pytest.mark.parametrize("name", ["forecast", "lower", "served_upper"])
@@ -150,6 +150,7 @@ def test_a_missing_day_is_not_scored_and_the_window_goes_one_day_further_back():
     seen = say(without(rows, "2018-12-20"))
     assert len(seen.days) == 28 and pd.Timestamp("2018-12-20") not in [d.date for d in seen.days]
     assert (seen.days[0].date, seen.days[-1].date) == (pd.Timestamp("2018-12-02"), pd.Timestamp("2018-12-30"))
+    assert seen.skipped == (pd.Timestamp("2018-12-20"),) and say(rows).skipped == ()
     empty = rows.assign(actual=rows["actual"].where(rows["date"] != "2018-12-20"))
     assert say(empty) == seen  # no row and a row without a number are the same
 
@@ -178,7 +179,7 @@ def test_a_demand_equal_to_a_bound_is_inside_and_the_largest_excess_is_kept():
     rows["actual"], rows["served_lower"], rows["served_upper"] = 80.0, 80.0, 80.0
     rows.loc[rows.index[3], "actual"], rows.loc[rows.index[5], "actual"], rows.loc[rows.index[9], "actual"] = 91.5, 83.0, 70.0
     seen = say(rows)
-    assert (seen.inside, seen.above, seen.below, seen.largest_above) == (25, 2, 1, 11.5)
+    assert (seen.inside, seen.above, seen.below, seen.largest_above) == (25, 2, 1, 12)
     assert [d.where for d in seen.days].index(rel.ABOVE) == 3
 
 
@@ -189,6 +190,39 @@ def test_the_raw_range_is_used_where_no_served_one_was_stored():
     assert (say(rows, {**FORECAST, "served_lower": None, "served_upper": None}).lower) == 60.0
 
 
+def test_the_error_alert_of_the_system_is_a_reason_of_its_own():
+    assert say(days(60), alerts={"demand_drift", "coverage_too_low"}).conclusion == rel.CALM
+    seen = say(days(60, above=7), alerts={rel.ERROR_ALERT})
+    assert (seen.conclusion, seen.warnings) == (rel.CHECK, (rel.OFTEN_ABOVE, rel.HIGH_ERROR))
+    assert say(days(60), alerts=[rel.ERROR_ALERT]).warnings == (rel.HIGH_ERROR,)
+    assert say(without(days(60), "2018-12-30"), alerts={rel.ERROR_ALERT}).conclusion == rel.NONE
+
+
+def test_the_shown_whole_numbers_and_the_count_never_disagree():
+    """Whatever the limits: a whole number of bags is outside exactly when it is outside the numbers on the page. For whole
+    bags that is also the comparison with the exact limits, as long as the range holds a whole number."""
+    draw = np.random.default_rng(1)
+    middle, below, above = draw.uniform(0, 150, 20000), draw.gamma(1, 20, 20000), draw.gamma(1, 20, 20000)
+    exact = pd.DataFrame({"lower": middle - below, "forecast": middle, "upper": middle + above})
+    exact = pd.concat([exact, exact.round()], ignore_index=True)  # limits that are whole numbers themselves
+    low, high = rel.served_range(exact)
+    assert (low == low.round()).all() and (high == high.round()).all() and (low >= 0).all() and (low <= high).all()
+    demand = pd.Series(np.maximum(0, np.where(draw.random(40000) < 0.5, np.rint(exact["upper"]), np.rint(exact["lower"])) + draw.integers(-1, 2, 40000)))
+    said = rel.where(demand, low, high)
+    shown_low, shown_high = (pd.Series([int(f"{v:.0f}") for v in side]) for side in (low, high))
+    assert ((said == rel.ABOVE) == (demand > shown_high)).all() and ((said == rel.BELOW) == (demand < shown_low)).all()
+    holds = np.ceil(exact["lower"]) <= np.floor(exact["upper"])
+    assert holds.mean() > 0.9
+    assert ((said == rel.ABOVE) == (demand > exact["upper"]))[holds].all() and ((said == rel.BELOW) == (demand < exact["lower"]))[holds].all()
+    bags = rel.whole_forecast(exact["forecast"], low, high)
+    assert ((bags >= low) & (bags <= high))[holds].all() and (np.abs(bags - exact["forecast"]) < 1).all()
+
+
+def test_119_bags_against_118_and_a_part_is_above_and_the_page_says_118():
+    low, high = rel.served_range(pd.DataFrame({"lower": [66.5], "upper": [118.7]}))
+    assert (low[0], high[0]) == (67, 118) and rel.where(119, 67, 118) == rel.ABOVE and rel.where(118, 67, 118) == rel.INSIDE
+
+
 # ---------------------------------------------------------------- 2018, policy B: the numbers of the approved sketch
 
 DAILY = Path("/home/ubuntu/thesis-runs/trial_49_54/whole/daily_scores.csv")
@@ -196,7 +230,7 @@ DAILY = Path("/home/ubuntu/thesis-runs/trial_49_54/whole/daily_scores.csv")
 
 @pytest.mark.skipif(not os.access(DAILY, os.R_OK), reason="the daily table of the 2018 trial is only on the machine that ran it")
 @pytest.mark.parametrize(("day", "numbers", "history", "counts", "conclusion"), [
-    ("2018-10-15", (58, 41, 79, 12.5), (66, 66, 60), (22, 3, 3), rel.USABLE),
+    ("2018-10-15", (58, 41, 78, 12.5), (66, 66, 60), (22, 3, 3), rel.CALM),
     ("2018-12-31", (79, 56, 98, 13.8), (84, 84, 89), (19, 8, 1), rel.CHECK),
 ])
 def test_the_numbers_of_2018(day, numbers, history, counts, conclusion):
@@ -210,7 +244,7 @@ def test_the_numbers_of_2018(day, numbers, history, counts, conclusion):
     assert seen.conclusion == conclusion and seen.error_year < seen.average_error_year
 
 
-def test_month_uses_only_prior_actuals_and_unrounded_served_limits():
+def test_month_uses_only_prior_actuals_and_the_shown_limits():
     rows = pd.DataFrame({
         "date": ["2019-02-28", "2019-03-01", "2019-03-02", "2019-03-04", "2019-03-05"],
         "actual": [50, None, 85, 70, 999], "forecast": [50, 69, 80.5, 72, 1],

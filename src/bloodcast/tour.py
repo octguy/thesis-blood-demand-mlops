@@ -13,7 +13,6 @@ import streamlit as st
 from bloodcast import reliability as rel
 
 BUTTON = "Hướng dẫn nhanh"
-IN_RANGE = "khoảng 8 trong 10 ngày nằm trong mức này"
 HTML = f"""
 <div class="bar"><button type="button" class="start" aria-haspopup="dialog" aria-expanded="false">{BUTTON}</button>
 <span class="offer" hidden>Lần đầu xem trang này? Có 4 bước ngắn.<button type="button" class="skip">Bỏ qua</button></span></div>
@@ -38,26 +37,25 @@ border:1px solid var(--st-border-color);border-radius:12px;background:var(--st-b
 .head,.move{display:flex;justify-content:space-between;align-items:center}
 .head .close{border:0;margin-right:-10px;padding:6px 10px}
 .text{margin:2px 0 12px}
-.text button{display:inline;min-height:0;padding:0;border:0;border-radius:3px;text-align:left;text-decoration:underline}
 .next{margin-left:auto;background:var(--st-text-color);color:var(--st-background-color)}
 """
 
 
 def steps(seen: rel.Reliability, day: str) -> list[dict]:
-    """The sentences, with the numbers now on the page. A string in spots is a place on the page; {say, spot} in a text names one."""
+    """The sentences, with the numbers now on the page, and the places they talk about."""
     n = len(seen.days)
     error = f"{seen.error:.1f}".replace(".", ",") if n else ""
+    limits = f"{seen.lower:.0f}\u00a0–\u00a0{seen.upper:.0f}"
     return [
-        {"spots": [[".bc .when", ".bc .f"]],
-         "text": [f"Đây là số túi dự kiến sẽ dùng trong ngày ghi ở đầu thẻ: {seen.forecast:.0f} túi cho {day}."]},
-        {"spots": [[".bc .range"]],
-         "text": [f"Khoảng 8 trong 10 ngày, số túi thật sự dùng nằm trong mức {seen.lower:.0f}\u00a0–\u00a0{seen.upper:.0f}; những ngày còn lại có thể thấp hơn hoặc cao hơn."]},
-        {"spots": [[".bc .error"]],
-         "text": [f"Dự báo thường lệch khoảng {error} túi, cao hơn hoặc thấp hơn; đây là trung bình của {n} ngày gần nhất đã có số thật."
-                  if n else "Ô này cho biết dự báo thường lệch bao nhiêu túi; hiện chưa có ngày nào có số thật để tính."]},
-        {"spots": [[".st-key-bc_month"], [".st-key-bc_entry"]],
-         "text": ["Muốn xem một ngày đã qua, mở ", {"say": "Xem theo tháng", "spot": 0},
-                  "; số túi đã dùng thì nhập ở trang riêng, xem ", {"say": "dòng ở phía trên thẻ", "spot": 1}, "."]},
+        {"places": [".bc .when", ".bc .f"],
+         "text": f"Đây là số túi dự kiến sẽ dùng trong ngày ghi ở đầu thẻ: {seen.bags:.0f} túi cho {day}."},
+        {"places": [".bc .range"],
+         "text": f"Mức {limits} đặt ra để khoảng 8 trong 10 ngày số túi thật sự dùng nằm trong đó; gần đây có thể không đạt được như vậy." if seen.warnings
+         else f"Khoảng 8 trong 10 ngày, số túi thật sự dùng nằm trong mức {limits}; những ngày còn lại có thể thấp hơn hoặc cao hơn."},
+        {"places": [".bc .error"],
+         "text": f"Dự báo thường lệch khoảng {error} túi, cao hơn hoặc thấp hơn; đây là trung bình của {n} ngày gần nhất."
+         if n else "Ô này cho biết dự báo thường lệch bao nhiêu túi; hiện chưa có ngày nào để tính."},
+        {"places": [".st-key-bc_month"], "text": "Muốn xem lịch sử dự đoán, mở Xem theo tháng."},
     ]
 
 
@@ -65,4 +63,4 @@ _component = st.components.v2.component("bloodcast_tour", html=HTML, css=CSS, js
 
 
 def show(seen: rel.Reliability, day: str) -> None:
-    _component(key="bc_tour", data={"steps": steps(seen, day)})
+    _component(key="bc_tour", data={"steps": steps(seen, day)}, width="content")

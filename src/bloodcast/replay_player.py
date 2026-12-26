@@ -379,11 +379,13 @@ def _clear_timeline():
 
 
 def _transport_controls(bundle, frame, direction):
+    """The calendar and the player. Until a day is picked or played, the page itself stays on the current forecast."""
     state = st.session_state
     last = len(bundle["forecasts"]) - 1
     days = [row["d"] for row in bundle["forecasts"]]
 
     def seek(index):
+        state["bc_bundle"] = bundle
         state["bc_frame"] = min(last, max(0, index))
         state.pop("bc_transport", None)
 
@@ -423,6 +425,7 @@ def _transport_controls(bundle, frame, direction):
         if direction:
             seek(frame)
         else:
+            state["bc_bundle"] = bundle
             state["bc_transport"] = (0 if frame == last else frame, monotonic(), state.get("bc_speed", 1))
         st.rerun()
 
@@ -441,9 +444,9 @@ def _transport_controls(bundle, frame, direction):
 
 
 def _describe_clock(state) -> str:
-    year = str(state.get("last_run_day") or state.get("ops_start") or "")[:4]
     if state.get("replay_completed"):
-        return f"Hệ thống đã chạy hết dữ liệu thật của năm {year}."
+        return ""  # the calendar shows the last day by itself
+    year = str(state.get("last_run_day") or state.get("ops_start") or "")[:4]
     seconds = int(os.getenv("DEMO_SECONDS_PER_DAY", "20"))
     pace = f"{seconds // 60} phút" if seconds % 60 == 0 else f"{seconds} giây"
     return f"Hệ thống tự chạy trên dữ liệu thật năm {year}. Mỗi {pace} tương ứng một ngày."
@@ -506,7 +509,7 @@ def show_overlay(get, render_live, render_snapshot, client):
                 icon=":material/schedule:",
                 key="bc_clock",
                 on_change="rerun",
-            ),
+            ) as panel,
         ):
             env = st.radio(
                 "Môi trường",
@@ -519,32 +522,24 @@ def show_overlay(get, render_live, render_snapshot, client):
             if state.get("bc_view_env", "prod") != env:
                 state["bc_view_env"] = env
                 st.rerun()
-            if not bundle:
-                try:
-                    about = get("/state", env=env)
-                except httpx.HTTPError:
-                    about = {}
-                    st.caption("Mất kết nối API.")
-                if env == "prod" and about:
-                    st.caption(_describe_clock(about))
             if bundle:
                 if st.button("Mới nhất"):
                     _clear_timeline()
                     st.rerun()
                 _transport_controls(bundle, frame, direction)
-            else:
-                if st.button("Xem lại từng ngày"):
-                    try:
-                        recording = get("/replay/bundle", env=env, timeout=15.0)
-                    except httpx.HTTPError:
-                        st.warning("Chưa tải được bản ghi.")
+            elif panel.open:
+                try:
+                    about = get("/state", env=env)
+                    recording = get("/replay/bundle", env=env, timeout=15.0)
+                except httpx.HTTPError:
+                    st.caption("Chưa tải được các ngày đã qua.")
+                else:
+                    if env == "prod" and _describe_clock(about):
+                        st.caption(_describe_clock(about))
+                    if recording.get("forecasts"):
+                        _transport_controls(recording, len(recording["forecasts"]) - 1, 0)
                     else:
-                        if recording.get("forecasts"):
-                            _clear_timeline()
-                            state["bc_bundle"] = recording
-                            st.rerun()
-                        else:
-                            st.info("Chưa có dự báo để phát lại.")
+                        st.info("Chưa có dự báo nào.")
                 if env == "dev":
                     if state.get("demo_error"):
                         st.error(state.pop("demo_error"))
