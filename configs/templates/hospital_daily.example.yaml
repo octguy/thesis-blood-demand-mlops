@@ -1,0 +1,19 @@
+# Template for tools/run_private_policy.py: one policy, night by night, on the hospital's table of daily totals.
+#   cp configs/templates/hospital_daily.example.yaml configs/hospital_NAME.yaml   # git ignores configs/hospital*.yaml
+# Every other setting is the locked one of the public study, so nothing here is chosen on the hospital's data.
+policy: C                         # A, S1, S2, B or C (configs/public/policy_study.yaml)
+start: "YYYY-MM-DD"               # first forecast day; the table needs about 8 months before it
+end: "YYYY-MM-DD"
+untouched_from: "YYYY-MM-DD"      # first day kept for a later test: the run refuses to reach it. null: none is kept
+target_series: RBC_ALL
+source:
+  name: hospital_daily            # private: results only under data/private_reports/
+  path: /absolute/path/table.csv  # one line per day: date (YYYY-MM-DD) and a column per product; empty = unknown, not 0
+  series: RBC_ALL
+  column: COLUMN
+  start_date: "YYYY-MM-DD"
+  weather:                        # left: the names the locked models use; right: the columns of the weather file
+    path: /absolute/path/weather.csv
+    columns: {max_temp: temp_max, min_temp: temp_min, rainy: is_rainy}
+holidays_file: configs/holidays_vn.yaml
+output: data/private_reports/NAME

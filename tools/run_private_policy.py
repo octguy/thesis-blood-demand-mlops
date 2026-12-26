@@ -1,0 +1,98 @@
+"""Run one operating policy night by night on a private source, with every setting as it was locked for the public study.
+
+    python tools/run_private_policy.py --config configs/hospital_rbc.yaml
+
+Nothing is chosen on the private data: models, predictors, cadence, alert, gate and shadow come from reports/thesis_study/
+through run_policy_study.resolve. The configuration (configs/templates/hospital_daily.example.yaml) names only the
+source, the period, the policy and the holidays. Each night reads the table as it stood the evening before, and a
+question of the night about real data is answered as in the public study: the value is right, or the day is unknown.
+The output folder must lie under data/private_reports/. A run that was stopped goes on where it was.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import run_policy_study as study  # first: it sets the thread limits and the path to src
+
+import numpy as np
+import pandas as pd
+import yaml
+
+from bloodcast import privacy, sources
+from bloodcast.ops import received
+
+WANTED = {"policy", "start", "end", "untouched_from", "source", "target_series", "holidays_file", "output"}
+
+
+def settings(private: dict) -> dict:
+    """The locked values with the private source and period in place of the public ones."""
+    if set(private) != WANTED:
+        raise SystemExit(f"Configuration: missing {sorted(WANTED - set(private))}, unknown {sorted(set(private) - WANTED)}")
+    if private["untouched_from"] and pd.Timestamp(private["end"]) >= pd.Timestamp(private["untouched_from"]):
+        raise SystemExit(f"The period runs into the days kept untouched (from {private['untouched_from']})")
+    plan = study.read(study.CONFIG)
+    locked = study.resolve(2018, plan, study.read(study.study.CONFIG), study.read(study.THRESHOLDS), {**study.study.data_version()})
+    return {**locked, **{k: str(private[k]) for k in ("start", "end")}, "source": private["source"], "target_series": private["target_series"],
+            "holidays_file": str(Path(private["holidays_file"]).resolve()), "source_rows": None}
+
+
+def prepare(home: Path, s: dict, name: str) -> Path:
+    config = study.write_config(home, name, s)
+    ops = study.read(config)
+    del ops["source_nrows"]  # a limit of the public file only
+    study.write(config, yaml.safe_dump(ops, sort_keys=False, allow_unicode=True))
+    return config
+
+
+def summary(config: Path, s: dict, commit: str) -> tuple[pd.DataFrame, dict]:
+    """What was forecast each day, and how it did next to the mean of the 7 days before. Unknown days are not scored."""
+    table, events = study.loop_results(config)
+    y = sources.load(s["source"]).demand.set_index("date")["y"]
+    table["y_true"], table["average_7"] = y.reindex(table.index), y.asfreq("D").shift().rolling(7).mean().reindex(table.index)
+    scored = table.dropna(subset=["y_true", "average_7"])
+    error = lambda column: float((scored[column] - scored["y_true"]).abs().mean())  # noqa: E731
+    inside = lambda kind: float(scored["y_true"].between(scored[f"{kind}_lower"], scored[f"{kind}_upper"]).mean())  # noqa: E731
+    return table, {
+        "commit": commit, "policy": study.read(config)["policy"]["kind"], "start": s["start"], "end": s["end"], "nights": len(table), "scored_days": len(scored),
+        "mean_demand": float(scored["y_true"].mean()), "mae": error("served_median"), "mae_average_7": error("average_7"),
+        "coverage_raw": inside("raw"), "coverage_served": inside("served"), "nominal_coverage": float(np.ptp([s["quantiles"][0], s["quantiles"][-1]])),
+        "models_used": {k: int(v) for k, v in table["model"].value_counts().items()}, "nights_with_an_open_alert": int(table["alert_open"].sum()),
+        "events": {k: int(v) for k, v in events["event"].value_counts().items()},
+    }
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--config", type=Path, required=True)
+    args = ap.parse_args()
+    private = study.read(args.config)
+    s, name = settings(private), private["policy"]
+    home = Path(private["output"]).resolve() / name
+    privacy.check_output_dir(home, s["source"], str(args.config))
+    commit = study.subprocess.run(["git", "rev-parse", "HEAD"], cwd=study.ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    if changed := study.subprocess.run(["git", "status", "--porcelain", "--", *study.CODE], cwd=study.ROOT, capture_output=True, text=True, check=True).stdout.strip():
+        raise SystemExit(f"Commit the code first, so that the run can be repeated:\n{changed}")
+    config = home / "ops.yaml"
+    if not config.exists():
+        prepare(home, s, name)
+    evening = lambda day: (home / "data.csv").write_bytes(received.file_until(s["source"], {}, day))  # noqa: E731
+    begins, ends = pd.Timestamp(s["start"]), pd.Timestamp(s["end"])
+    if not study.store_state(config):
+        evening(begins)
+    done = study.begin(config)["last_run_day"]
+    for day in pd.date_range(begins if done is None else pd.Timestamp(done) + pd.Timedelta(days=1), ends):
+        evening(day)
+        study.confirmed_night(config, day)
+        if day.is_month_end:
+            print(f"{name}: {day.date()}", flush=True)
+    table, found = summary(config, s, commit)
+    table.to_csv(home / "nights.csv")
+    (home / "summary.json").write_text(json.dumps(found, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(json.dumps(found, indent=1, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
