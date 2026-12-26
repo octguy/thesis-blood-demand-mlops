@@ -138,6 +138,8 @@ Trace của một dự báo có thêm:
 
 **Tên lượt chạy** luôn theo một thứ tự: ngày mô phỏng · loại · phiên bản · kết quả hoặc lý do. Ví dụ `2019-12-20 · train · v7 · alert: demand often above the range`, `2019-12-20 · gate · v7 · pass`, `2019-12-20 → 2019-12-30 · monitoring · v7 · shadow`, `2019-12-05 · decision · v6 · discarded on 2019-12-19`.
 
+**Mở nhầm trang "Send your first trace".** MLflow 3.18 không xem thẻ `mlflow.experimentKind` khi chọn trang mở đầu mà xem lựa chọn lưu trong trình duyệt (`mlflow.workflowType`), mặc định là GenAI. Thanh điều hướng đã đặt sẵn lựa chọn này. Mở thẳng cổng của MLflow thì bấm **Model training** ở góc trên bên trái một lần, trình duyệt sẽ nhớ.
+
 **Tên cảnh báo** giống nhau ở MLflow, Grafana và trang vận hành. Mã của quy tắc chỉ dùng trong cấu hình.
 
 | Mã | Trong tên, thẻ và bảng | Trong câu |

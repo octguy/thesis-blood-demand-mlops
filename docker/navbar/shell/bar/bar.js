@@ -4,13 +4,15 @@
 const CHECK_EVERY = 15000, GIVE_UP = 10000, SLOW = 12000;
 const TRAINING = "workflowType=machine_learning";
 
-// MLflow reads these before it draws anything: no assistant panel, no advert for the registry page (the new page itself
+// MLflow reads these before it draws anything: no assistant panel, no advert for the registry page or for
+// "Detect Issues" (it is modal: hidden by a style only, it would still block the page) (the new page itself
 // stays on, it is the one that shows aliases), light like the other parts.
 const MLFLOW_SETTINGS = {
   "mlflow.assistant.fab.autoOpenedOnFirstLoad_v1": "true",
   "mlflow.assistant.panelOpen_v1": "false",
   "_mlflow_model_registry_promo_modal_dismissed_v1": "true",
   "_mlflow_dark_mode_toggle_enabled": "false",
+  "mlflow.detectIssues.guidanceShown_v1": "true",
   "mlflow.workflowType_v1": '"machine_learning"',
 };
 
