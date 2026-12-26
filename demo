@@ -40,10 +40,11 @@ Dùng: ./demo LỆNH [đối số]
       ./demo staging LỆNH [đối số]   cùng lệnh trên bản diễn tập 2018 riêng, không đụng Production
 
 Bắt đầu và theo dõi
-  up [--dirty] [--release "lý do"] [--seconds GIÂY] [--image ID --grafana-image ID]
+  up [--development] [--dirty] [--release "lý do"] [--seconds GIÂY] [--image ID --grafana-image ID]
                          tải dữ liệu nếu thiếu, build, khởi động, tự kiểm tra, in địa chỉ
                          (từ chối image build từ thay đổi chưa commit, và cấu hình/dữ liệu khác với lịch sử
-                         Production đã có; --dirty để diễn tập từ working tree, --release để ghi một bản phát hành có chủ ý;
+                         Production đã có; --dirty để diễn tập từ working tree,
+                         --development để tắt mọi chốt chặn bằng chứng (mọi thứ được ghi "development, not evidence"), --release để ghi một bản phát hành có chủ ý;
                          --seconds: số giây cho một đêm; --image: chạy đúng hai image đã có, không build)
   open                   in địa chỉ các giao diện (dashboard đầu tiên)
   status                 một màn hình: đêm gần nhất, model, shadow, cảnh báo, lịch, dịch vụ
@@ -66,6 +67,7 @@ Xem và kiểm tra
   study                  chạy lại các nghiên cứu Dev 2018 vào MLflow bàn làm việc
 
 Dữ liệu
+  entry on TÊN | off     bật trang nhập số liệu cho một người (hỏi mật khẩu), hoặc tắt; mặc định tắt
   backup [TỆP]           sao lưu nhất quán: kho SQLite, MLflow, Prefect + SHA-256 (data/backups/)
   restore TỆP            khôi phục từ bản sao lưu: đủ mọi phần hoặc không gì cả (hỏi xác nhận; --yes)
   key                    in khóa điều khiển Dev cho người trình bày
@@ -93,6 +95,7 @@ compose() {
     BLOODCAST_STORE_NAME="$(store_name)" COMPOSE_PROFILES=grafana \
     BLOODCAST_GIT_DIR="$(cd "$(git rev-parse --git-common-dir)" && pwd)" \
     docker compose --project-name "$PROJECT" --env-file "$SETTINGS" \
+    $([ -z "$(setting BLOODCAST_ENTRY_USERS)" ] || echo --profile entry) \
     -f docker-compose.yml -f docker-compose.demo.yml -f docker/compose.presenter.yml "$@"
 }
 
@@ -558,7 +561,8 @@ do_seal() {
   need_running scheduler
   say "Kiểm tra lịch sử đã đủ chưa"
   if missing=$(compose exec -T scheduler python -m bloodcast.flows ready); then
-    missing=""
+    # Chế độ phát triển không kiểm tra và không chặn, nhưng gói vẫn phải mang nhãn "development, not evidence".
+    missing=$(printf '%s' "$missing" | tail -n 1 | python3 -I -c 'import json,sys; print("\n".join(json.load(sys.stdin)["missing"]))')
   else
     missing=$(printf '%s' "$missing" | tail -n 1 | python3 -I -c 'import json,sys; print("\n".join(json.load(sys.stdin)["missing"]))' 2>/dev/null \
       || echo "không đọc được kết quả, xem ./demo logs scheduler")
@@ -601,7 +605,7 @@ do_restore() {
   compose run --rm --no-deps -T maintenance python -m bloodcast.ops.store verify <"$file" \
     || fail "Bản sao lưu không hợp lệ. Chưa thay đổi gì."
   confirm co "Sẽ DỪNG mọi dịch vụ rồi THAY toàn bộ Production, Dev, MLflow và Prefect bằng bản sao lưu này.
-Dữ liệu hiện có bị ghi đè (muốn giữ thì chạy ./demo backup trước). Nếu bước thay thế lỗi, dữ liệu hiện có được giữ nguyên."
+Dữ liệu hiện có bị ghi đè (muốn giữ thì chạy ./demo backup trước). Nếu bước thay thế báo lỗi, dữ liệu cũ được đưa về chỗ cũ, trừ khi tiến trình bị ngắt giữa chừng."
   save_logs
   remember_running
   trap restart_stopped EXIT
@@ -609,7 +613,7 @@ Dữ liệu hiện có bị ghi đè (muốn giữ thì chạy ./demo backup tr�
   stop_running
   compose run --rm --no-deps -T maintenance python -m bloodcast.ops.store restore \
     --part ops=/ops --part mlflow=/mlflow --part mlflow-dev=/mlflow-dev --part prefect=/prefect <"$file" \
-    || fail "Khôi phục thất bại. Dữ liệu hiện có được giữ nguyên."
+    || fail "Khôi phục thất bại. Xem lỗi ở trên. Nếu tiến trình bị ngắt giữa chừng, dữ liệu có thể đã đổi một phần: tìm thư mục .restore-old trước khi chạy lại."
   say "Đã khôi phục. Khởi động lại"
   STOPPED=(); SCHEDULE_WAS=none
   trap - EXIT INT TERM HUP
@@ -634,16 +638,17 @@ case "$CMD" in
   "") usage ;;
   up)
     need_docker
-    DIRTY=0; NOTE=""; IMAGE=""; GRAFANA=""; PACE=""
+    DIRTY=0; DEVELOPMENT=""; NOTE=""; IMAGE=""; GRAFANA=""; PACE=""
     while [ $# -gt 0 ]; do
       case "$1" in
         --dirty) DIRTY=1 ;;
+        --development) DIRTY=1; DEVELOPMENT=1 ;;
         --release) shift; NOTE=${1:-}; [ -n "${NOTE// /}" ] || fail "--release cần một lý do." ;;
         --image) shift; IMAGE=${1:-}; [ -n "$IMAGE" ] || fail "--image cần một ID." ;;
         --grafana-image) shift; GRAFANA=${1:-}; [ -n "$GRAFANA" ] || fail "--grafana-image cần một ID." ;;
         --seconds) shift; PACE=${1:-}
           [[ "$PACE" =~ ^[0-9]+$ ]] && [ "$PACE" -ge 1 ] && [ "$PACE" -lt 900 ] || fail "--seconds cần số nguyên từ 1 đến 899." ;;
-        *) fail "Không hiểu '$1'. Dùng: ./demo up [--dirty] [--release \"lý do\"] [--seconds GIÂY] [--image ID --grafana-image ID]" ;;
+        *) fail "Không hiểu '$1'. Dùng: ./demo up [--development] [--dirty] [--release \"lý do\"] [--seconds GIÂY] [--image ID --grafana-image ID]" ;;
       esac
       shift
     done
@@ -661,6 +666,7 @@ Commit trước (code và cấu hình), rồi chạy lại ./demo up. Để di�
     check_prod_config
     save_logs
     set_setting ALLOW_DIRTY "$([ "$DIRTY" = 1 ] && echo 1 || true)"
+    set_setting BLOODCAST_DEVELOPMENT_MODE "$DEVELOPMENT"
     [ -z "$PACE" ] || set_setting DEMO_SECONDS_PER_DAY "$PACE"
     export BLOODCAST_RELEASE_NOTE="$NOTE"
     if [ -n "$IMAGE" ]; then
@@ -778,6 +784,27 @@ if n not in c or c[n].get('status') != 'approved':
   study)
     need_docker; need_settings; need_running mlflow-dev
     compose run --rm --no-deps -T api python tools/run_development_studies.py --tracking-uri http://mlflow-dev:5000
+    ;;
+  entry)
+    need_docker; need_settings
+    case "${1:-}" in
+      on)
+        [ -n "${2:-}" ] || fail "Dùng: ./demo entry on TÊN"
+        read -r -s -p "Mật khẩu cho $2 (ít nhất 10 ký tự): " PASSWORD; echo
+        LINE=$(printf '%s\n' "$PASSWORD" | compose run --rm --no-deps -T maintenance python -m bloodcast.ops.entry password "$2" | tail -n 1) \
+          || fail "Chưa bật trang nhập số liệu."
+        set_setting BLOODCAST_ENTRY_USERS "$LINE"
+        [ -n "$(setting ENTRY_PORT)" ] || set_setting ENTRY_PORT "$(( $(setting API_PORT) + 600 ))"
+        compose up -d --no-build --no-deps entry
+        wait_healthy entry || fail "Trang nhập số liệu chưa chạy. Xem ./demo logs entry."
+        echo "Trang nhập số liệu: http://127.0.0.1:$(setting ENTRY_PORT) (chỉ trên máy này; tắt bằng ./demo entry off)"
+        ;;
+      off)
+        compose rm --stop --force entry
+        set_setting BLOODCAST_ENTRY_USERS ""
+        ;;
+      *) fail "Dùng: ./demo entry on TÊN | off" ;;
+    esac
     ;;
   backup) need_docker; need_settings; do_backup "${1:-}" ;;
   seal) need_docker; need_settings; do_seal "$@" ;;

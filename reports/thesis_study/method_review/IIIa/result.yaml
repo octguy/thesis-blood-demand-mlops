@@ -1,0 +1,75 @@
+rises: 7
+rises_with_every_day: 6
+pinball_over_rises_with_every_day:
+  mean_of_all_starting_models:
+    pinball_b: 3.981656263068164
+    pinball_c: 3.9715355193415527
+  starting_model_in_use:
+    pinball_b: 3.9645126336844867
+    pinball_c: 3.9645126336844867
+largest_rise_by_chance_percent:
+  median: 31.109481971400278
+  95th percentile: 43.028876781855004
+chosen: chưa đủ bằng chứng
+note: 'Reported only: seven real rises never support a clear conclusion alone.'
+deciding_comparisons: 0
+runs_end:
+  '2017': '2018-01-02'
+  '2018': '2018-12-31'
+notes:
+- 'Số gộp hai năm gồm hai cấu hình hơi khác nhau: 2017 dùng G0, 2018 dùng G2, vì mức
+  cho phép đã lấy từ 2017.'
+- 'Kết quả là tạm: G2 mới có trong bản phát lại, chưa có trong vòng lặp hằng đêm.
+  Phải đưa vào vòng lặp và chạy thử 2018 cho thấy vòng lặp trùng bản phát lại.'
+not_available: []
+part: IIIa
+study:
+  commit: ef8ede4c056dff63601bdd3da1acf90f19f92579
+  data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+  data_dvc_folder_md5: a3bf643ace785c68f205602a09e70adc.dir
+  data_sha256: 31bb59b343dd6d01cebfa683be6de87e9adb14b0ed59d0aade4806ed0d80b6d4
+  code_sha256: 1a008c7ff9780eeff1de23cb8ff83436d70be2291a97ecb8b5c6d00beab49373
+  settings_sha256: 8b245078b9c402a2ce4d6287ae52023ff1fbed7ce044dc9270904263024ce761
+  holidays_sha256: c4cd855fa846da566688b7c3fc3b0d5e087d54ff5e574303ee950851c2347a85
+  features:
+    lags:
+    - 1
+    - 2
+    - 3
+    - 7
+    - 14
+    - 28
+    rolling_windows:
+    - 7
+    - 28
+    rolling_sums:
+    - 7
+    level_window: 90
+    level_min_periods: 28
+    weekday_indicators: true
+    holiday_indicators: true
+    allow_holiday_window_overlap: true
+    holiday_window_days: 14
+    same_day_exogenous: false
+    exogenous:
+    - max_temp
+    - min_temp
+    - rainy
+    holidays: c4cd855fa846da566688b7c3fc3b0d5e087d54ff5e574303ee950851c2347a85
+  review_settings_sha256: f5144921d83f8a5a7e36fd6cc5deeafb908620cae10684d41ed4e2d4e90ef3cc
+  policy_sha256: b28a1410c9a9fbc42533dda688f1dea2e89f94e98ce0965fbcbf7fdb3c1f1ba3
+  model_order:
+  - ridge
+  - lasso
+  - elasticnet
+  - quantile_regression
+  - hist_gbdt
+  - lightgbm
+  - xgboost
+made_from:
+  I: 31ceff54e4e882866295dadd49004b329d6d339c0e3c6f02a30c3ae9be207692
+  II: c7ffa899268296ebe779aeff0ffa943af4d2dfa532bfbabf1c5280b5c1897a08
+start:
+  folder: /home/thinh0704hcm/bloodcast-run/M2026
+  reason: null
+  earlier_folders: []

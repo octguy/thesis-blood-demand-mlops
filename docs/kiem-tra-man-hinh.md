@@ -60,7 +60,7 @@ Kho Dev dừng ở 25/04/2018 vì Dev được bước bằng tay, không có l�
 
 | Trang | Đã thấy |
 |---|---|
-| Trang dự báo (Streamlit) | Dự báo 31/12/2019: 85.9, khoảng 56.9–120.3; biểu đồ, sổ đối chiếu, tải CSV, liên kết Grafana |
+| Trang dự báo (Streamlit) | Dự báo 31/12/2019: 85.9, khoảng 56.9–120.3; biểu đồ, sổ đối chiếu, tải CSV, liên kết Grafana. Đây là trang cũ; trang mới (25/12/2026) xem [hướng dẫn vận hành](van-hanh.md#trang-dự-báo) |
 | MLflow Production | 7 bản ghi huấn luyện, 7 bản ghi đánh giá, 19 bản ghi quyết định và điểm hằng ngày, đều `FINISHED`; phiên bản 1 đến 7, `champion` là v5, `challenger` là v7 |
 | MLflow Production, dấu vết | 447 dấu vết dự báo cho 447 dự báo trong gói (365 champion, 82 challenger). Cột Input và Output trống có chủ ý: hệ thống chỉ ghi ngày, vai trò, phiên bản và mã lượt chạy, không ghi dữ liệu đầu vào hay đầu ra (quyết định D16 trong `docs/mlflow-plan.md`) |
 | MLflow bàn làm việc 2018 | Các nghiên cứu 2018 đều có bản ghi. Lượt lỗi hoặc bị dừng được giữ lại và ghi đúng trạng thái |

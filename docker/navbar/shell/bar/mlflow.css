@@ -1,0 +1,31 @@
+/* Added to MLflow when it is shown under the bar. Appearance only: what may be changed is decided by the proxy.
+   Controls that write are hidden because the proxy refuses them; the names are those of MLflow 3.18, and a name that a
+   later version drops only makes its button visible again. */
+
+/* :root twice, to win over MLflow's own "!important" rules. */
+:root:root :is(
+/* The assistant needs a program on the viewer's own computer. */
+[data-assistant-ui],
+/* "You're viewing a shared view": the bar opens that view on purpose. */
+[data-component-id="mlflow.experiment_page.shared_view.banner"],
+[data-component-id*="modelsnextuitoggleswitch"],
+label:has(+ [data-component-id*="modelsnextuitoggleswitch"]),
+[data-testid="descriptionEditButton"],
+[data-testid="experiment-metadata-editor-edit-button"],
+[data-testid^="editable-table-button-"],
+form:has([data-testid="add-tag-button"]),
+[data-component-id*="promotemodelbutton"],
+[data-component-id*="aliases_modelversionviewaliaseditor"],
+[data-component-id*="aliases_modelversiontablealiasescell"]:is(button),
+[data-component-id*="keyvaluetagseditorcell"]:is(button),
+[data-component-id*="runviewdescriptionbox"]:is(button),
+[data-component-id="mlflow.run_details.overview.tags.edit_button"],
+[data-component-id*="experimentviewrunscontrolsfilters.tsx_415"]
+) { display: none !important; }
+
+/* On a phone the side menu takes half of the screen; the bar and the links at the top of each page lead everywhere. */
+@media (max-width: 600px) {
+  :root:root aside:has([data-component-id="mlflow_header.toggle_sidebar_button"]) { display: none !important; }
+  /* Wide enough to show every column; the table then scrolls sideways inside the page. */
+  :root:root [role="table"]:has([data-component-id*="modelview"], [href*="/versions/"]) { min-width: 900px; }
+}

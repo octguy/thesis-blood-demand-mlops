@@ -232,7 +232,7 @@ def load(address: str, replace: bool = False) -> None:
         for path in (store, mlflow_db, source / Path(ops["source_path"]).name):
             if not path.is_file():
                 raise CloudError(f"The archive has no {path.relative_to(work / 'history')}")
-        _check_source(store, source / Path(ops["source_path"]).name)
+        _check_source(ops, store, source / Path(ops["source_path"]).name)
         if database.exists(place) and _state(place):
             if not replace:
                 raise CloudError("The operational store already has a history; nothing was loaded")
@@ -257,12 +257,27 @@ def _state(place) -> dict:
         store.conn.close()
 
 
-def _check_source(store: Path, data: Path) -> None:
+def _check_source(ops: dict, store: Path, data: Path) -> None:
+    """A history with a daily feed names the shorter file it began with, so there every day it received is compared."""
     from .flows import _sha256
 
     expected = (_state(store).get("release") or {}).get("data_sha256")
-    if expected and expected != _sha256(str(data)):
-        raise CloudError("The source data in the archive is not the data this history was made from")
+    if not expected or expected == _sha256(str(data)):
+        return
+    if ops.get("daily_feed"):
+        from . import sources
+        from .ops import received
+
+        source = yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))["source"]
+        received.limit_rows(ops, source)
+        history = Store(store, readonly=True)
+        try:
+            found = received.changes(history, received.day_digests(sources.load({**source, "path": str(data)})))
+        finally:
+            history.conn.close()
+        if found is not None and not (found["changed"] or found["removed"]):
+            return
+    raise CloudError("The source data in the archive is not the data this history was made from")
 
 
 def save() -> str:

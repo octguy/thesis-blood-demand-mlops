@@ -46,9 +46,11 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY src ./src
 COPY configs ./configs
+COPY reports/thesis_study/basis/verdicts.yaml ./reports/thesis_study/basis/
+COPY reports/thesis_study/4_selected_thresholds.yaml ./reports/thesis_study/
 COPY tools/init_demo_env.py tools/check_demo.py tools/track_zenodo.py tools/run_development_studies.py \
      tools/verify_production.py tools/reproduce_run.py tools/evaluate_production.py tools/make_bundle.py \
-     tools/compare_servers.py ./tools/
+     tools/compare_servers.py tools/restore_night.py ./tools/
 # Cấu hình Prometheus và Grafana: trên AWS (infra/ecs) một container chép chúng từ đây sang hai image gốc.
 COPY docker/prometheus/prometheus.yml docker/prometheus/alerts.yml ./docker/prometheus/
 COPY docker/grafana ./docker/grafana

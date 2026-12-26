@@ -98,7 +98,8 @@ jobs:
       # Started first, because they take longest. EVERY other file follows, so a new test file always runs.
       slow: >-
         tests/test_verification_evidence.py tests/test_daily.py tests/test_demo_controls.py tests/test_bundle.py
-        tests/test_evaluate_production.py tests/test_controls.py
+        tests/test_fault_study.py tests/test_refit_gate.py tests/test_entry.py tests/test_organize_mlflow.py
+        tests/test_growing_data.py tests/test_feed_faults.py tests/test_evaluate_production.py tests/test_controls.py
       AT_ONCE: 4 # test files side by side: one per core; each needs up to about 1 GB of memory
       PG: bloodcast-ci-${{ github.run_id }}-${{ github.run_attempt }} # the network, and the first part of every container name
     steps:
@@ -121,9 +122,14 @@ jobs:
           VERSION: 1.17.3
           SHA256: c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
         run: |
-          zip="$RUNNER_TEMP/terraform.zip"
-          curl -fsSL --retry 3 -o "$zip" "https://releases.hashicorp.com/terraform/$VERSION/terraform_${VERSION}_linux_amd64.zip"
-          echo "$SHA256  $zip" | sha256sum --check --strict -
+          # Kept on the server, because this download takes minutes from there. The checksum is verified every time.
+          zip="$HOME/.cache/bloodcast-ci/terraform_${VERSION}_linux_amd64.zip"
+          mkdir -p "$(dirname "$zip")"
+          if ! echo "$SHA256  $zip" | sha256sum --check --status -; then
+            curl -fsSL --retry 3 -o "$zip.part" "https://releases.hashicorp.com/terraform/$VERSION/terraform_${VERSION}_linux_amd64.zip"
+            echo "$SHA256  $zip.part" | sha256sum --check --strict -
+            mv "$zip.part" "$zip"
+          fi
           unzip -q "$zip" terraform -d "$RUNNER_TEMP/terraform-bin"
           echo "$RUNNER_TEMP/terraform-bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/terraform-bin/terraform" version
@@ -140,14 +146,14 @@ jobs:
       - name: Unit + integration test (dữ liệu giả)
         # One pytest process per file. A file that fails, or finds no test, fails the job after all of them have run.
         run: |
-          export LOGS="$RUNNER_TEMP/tests"
-          mkdir -p "$LOGS"
+          export LOGS="$RUNNER_TEMP/tests" TMPDIR="$RUNNER_TEMP/files" # not /tmp: that would stay on the server and fill its disk
+          mkdir -p "$LOGS" "$TMPDIR"
           read -ra slow <<< "$slow"
           ls "${slow[@]}" > /dev/null # a renamed file must not drop out of the list unnoticed
           one() {
             local name began=$SECONDS code=0
             name=$(basename "$1" .py)
-            python -m pytest -q --durations=5 "$1" > "$LOGS/$name.log" 2>&1 || code=$?
+            python -m pytest -q --durations=5 -o tmp_path_retention_policy=failed "$1" > "$LOGS/$name.log" 2>&1 || code=$?
             echo "$code $((SECONDS - began))s $1 $(tail -n 1 "$LOGS/$name.log")" | tee -a "$LOGS/results"
           }
           export -f one
@@ -205,6 +211,7 @@ jobs:
             rc=0
             git diff --quiet --no-renames HEAD^1 HEAD -- \
               src configs tools ':(glob)notebooks/*.py' docker .dockerignore pyproject.toml requirements.lock.txt \
+              reports/thesis_study/basis/verdicts.yaml reports/thesis_study/4_selected_thresholds.yaml \
               .github/workflows/ci.yml .github/workflows/docker.yml || rc=$?
             case "$rc" in
               0) image=false ;;

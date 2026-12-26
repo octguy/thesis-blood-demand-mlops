@@ -1,0 +1,47 @@
+# So sánh các chính sách qua vòng lặp hằng đêm thật (docs/giao-thuc-2019-v2.md, tools/run_policy_study.py).
+# Tệp này chỉ giữ những số chưa có ở nơi khác. Mô hình, nhịp huấn luyện lại và các ngưỡng đọc từ reports/thesis_study/;
+# bộ biến và bootstrap từ thesis_study.yaml; độ dài khởi động và số ngày nhìn tiếp sau khi thay từ threshold_study.yaml.
+# Giá trị đã đọc được chép vào ops.yaml và study.yaml của từng lần chạy.
+study_version: v2
+# source_rows: số ngày theo lịch từ 01/01/2016, giới hạn trên khi đọc tệp. Bốn số sau là lịch viết trước của năm (giao thức,
+# thay đổi 36): số liệu được đối chiếu trước khi chạy, kết quả được đối chiếu ở cuối, khác thì dừng. real_rows: số dòng
+# thật trong tệp; months: số tháng, tức số lần đưa mỗi lỗi vào. Hệ thống hằng đêm không nhận được những số này.
+years:
+  2018: {start: "2018-01-01", end: "2018-12-31", source_rows: 1096, required_tag: null,
+         forecast_days: 365, missing_dates: [], scored_days: 365, real_rows: 1096, months: 12}
+  2019: {start: "2019-01-01", end: "2019-12-31", source_rows: 1461, required_tag: prod2019-protocol-v2,
+         forecast_days: 365, missing_dates: ["2019-03-01"], scored_days: 364, real_rows: 1460, months: 12}
+# A, B và C là phần chính. S1 và S2 là hai bậc ở giữa, chỉ để giải thích (giao thức, thay đổi 56): S1 thêm kiểm tra dữ liệu vào A,
+# S2 thêm chỉnh khoảng vào S1, B thêm huấn luyện lại vào S2.
+policies: {A: once, S1: checked, S2: adjusted, B: scheduled, C: pool}
+comparisons: [[C, A], [B, A], [C, B], [S1, A], [S2, S1], [B, S2]]     # [chính sách, so với]; ba phép đầu dùng cho thay đổi 46
+# Ba ngày lỗi phụ (1, 8, 22) chỉ hỏi kết luận về B và C so với A có phụ thuộc vào ngày trong tháng không, nên không chạy S1 và S2
+# (giao thức, thay đổi 58). Ngày chính 15 chạy đủ năm chính sách. Chỉ tools/run_fault_study.py đọc mục này.
+secondary_fault_day_policies: [A, B, C]
+
+# Mỗi số của chính sách lấy từ mục nào của 4_selected_thresholds.yaml. Cửa sổ đếm ngày vượt khoảng và cửa sổ so mô hình
+# là hai số riêng, hiện cùng lấy một mục.
+thresholds:
+  alert_level: alert_level
+  miss_window_days: monitor_days
+  comparison_days: monitor_days
+  recheck_days: recheck_days
+  shadow_days: shadow_days
+  margin_percent: minimum_margin_percent
+  calibration_days: calibration_window_days
+# Đêm của B và C dừng khi số liệu mới nhất bằng 0 hoặc cao hơn mức nền số lần này (giao thức, thay đổi 1). Mức nền là
+# level_window của thesis_study.yaml. Đọc mục "chosen" trong tệp kết quả của phép so F.1; chưa có thì không chạy.
+extreme_value_ratio: {file: basis/verdicts.yaml, value: extreme_value_ratio}
+# Cổng chặn một lần huấn luyện lại theo lịch ở B và C (giao thức, thay đổi 60). Mức cho phép đọc từ kết quả đợt rà soát phương
+# pháp, cửa sổ xét đọc từ part_II của method_review.yaml. Tệp kết quả chọn cổng khác, dữ liệu khác hay nhịp khác thì không chạy.
+refit_gate: {file: method_review/II/result.yaml, gate: G2, cadence_file: method_review/I/result.yaml}
+calibration_gamma: 0.0                    # giao-thuc-nguong.md, "Chỉnh khoảng"
+
+agreement_tolerance: 1.0e-8               # giao thức, mục 2.1: vòng lặp và bản phát lại
+fill_from_days_before: 7                  # giao thức, mục 1: ngày thiếu lấy số của 7 ngày trước; ở B và C chỉ sau khi có người ghi "chưa biết" (thay đổi 11)
+
+# Bảng phụ, tính sau vòng lặp (giao thức, thay đổi 49 đến 51; tools/usage_tables.py). Không đổi dự báo hay kết luận chính.
+plain_average_days: 7                     # trung bình 7 ngày thuần túy, mốc của người dùng ở bệnh viện
+independence: {permutations: 10000, seed: 42}   # các ngày vượt khoảng có dồn vào nhau không
+arima: {season_days: 7, skipped_days: 28}       # skipped_days: số ngày đầu tập học không dùng để lấy phân vị sai số
+refit_comparison_days: 28                 # đoạn giữa hai lần huấn luyện lại ngắn hơn số này chỉ báo số, không khoảng tin cậy

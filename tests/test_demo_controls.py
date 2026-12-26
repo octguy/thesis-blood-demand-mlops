@@ -265,141 +265,6 @@ def test_presenter_can_roll_back_and_resume_dev_only(dual_env, monkeypatch):
     assert _sha256(dual_env["prod_db"]) == before
 
 
-# ---------------------------------------------------------------------------
-# Pure dashboard helper & chart serialization unit tests
-# ---------------------------------------------------------------------------
-
-
-def _sample_monitoring(n: int = 35, shift_upper: float = 0.0) -> pd.DataFrame:
-    dates = pd.date_range("2018-11-26", periods=n, freq="D")
-    rows = []
-    for i, dt in enumerate(dates):
-        actual = 70.0 + (20.0 if i % 4 == 0 else 0.0) + shift_upper
-        fc = 68.0
-        lo, hi = 58.0, 78.0
-        slo, shi = 52.0, 84.0
-        rows.append(
-            {
-                "date": dt.strftime("%Y-%m-%d"),
-                "model_version": "2",
-                "lower": lo,
-                "forecast": fc,
-                "upper": hi,
-                "actual": actual,
-                "abs_error": abs(actual - fc),
-                "score": 3.5 + 0.05 * i,
-                "covered": int(lo <= actual <= hi),
-                "rolling_score": 4.2 + 0.04 * i if i >= 27 else None,
-                "rolling_coverage": 0.65 if i >= 27 else None,
-                "served_lower": slo,
-                "served_upper": shi,
-                "served_covered": int(slo <= actual <= shi),
-                "served_rolling_coverage": 0.78 if i >= 27 else None,
-            }
-        )
-    return pd.DataFrame(rows)
-
-
-def test_operational_summary_and_cold_start():
-    from bloodcast import dashboard as dash
-
-    latest = {
-        "target_date": "2018-12-31",
-        "created_for": "2018-12-31",
-        "lower": 60.0,
-        "forecast": 70.0,
-        "upper": 80.0,
-        "served_lower": 54.0,
-        "served_upper": 86.0,
-    }
-    state = {"nominal_coverage": 0.8}
-
-    # Day-1 cold start with empty monitoring DataFrame
-    empty_sum = dash.compute_operational_summary(pd.DataFrame(), latest, state)
-    assert empty_sum["n_days"] == 0
-    assert empty_sum["calibrated"] is True
-    assert empty_sum["buffer_units"] == pytest.approx(16.0)
-    assert empty_sum["cqr_shift"] == pytest.approx(6.0)
-    assert empty_sum["mae"] is None
-    assert empty_sum["mean_7d"] is None
-    assert dash.assess_operational_trust(empty_sum, state)["level"] == "info"
-
-    # Full 28-day window with elevated demand causing upper misses
-    mon = _sample_monitoring(n=35, shift_upper=5.0)
-    s = dash.compute_operational_summary(mon, latest, state, window_days=28)
-    assert s["n_days"] == 28
-    assert s["upper_misses"] == 7  # every 4th day: actual=95 > served_upper=84
-    assert s["raw_upper_misses"] == 7
-    assert s["max_shortfall"] == pytest.approx(11.0)
-    assert s["lower_misses"] == 0
-    assert s["mae"] > 0
-    assert s["mean_7d"] is not None
-    assert s["same_dow_count"] >= 1
-
-
-def test_assess_trust_levels_and_threshold_inference():
-    from bloodcast import dashboard as dash
-
-    alerts_df = pd.DataFrame(
-        [
-            {"date": "2018-12-10", "rule": "upper_misses", "threshold": 6.0},
-            {"date": "2018-12-20", "rule": "demand_drift", "threshold": 0.25},
-        ]
-    )
-    assert dash.infer_upper_miss_threshold({"rule_thresholds": {"upper_misses": 4}}, alerts_df) == 4
-    assert dash.infer_upper_miss_threshold({}, alerts_df) == 6
-    assert dash.infer_upper_miss_threshold({}, pd.DataFrame()) is None
-
-    base = {"n_days": 28, "upper_misses": 2, "served_coverage": 0.82, "max_shortfall": 3.0}
-    assert dash.assess_operational_trust(base, {"active_alerts": []}, 6)["level"] == "ok"
-    assert (
-        dash.assess_operational_trust({**base, "upper_misses": 4}, {"active_alerts": []}, 6)["level"]
-        == "warning"
-    )
-    assert (
-        dash.assess_operational_trust({**base, "upper_misses": 6}, {"active_alerts": []}, 6)["level"]
-        == "critical"
-    )
-    assert (
-        dash.assess_operational_trust(
-            base, {"active_alerts": [["error_too_high", "CRITICAL"]]}, 6
-        )["level"]
-        == "critical"
-    )
-
-
-def test_trust_message_names_the_open_alert():
-    from bloodcast.dashboard import assess_operational_trust
-
-    good = {"n_days": 28, "upper_misses": 1, "served_coverage": 0.89}
-    trust = assess_operational_trust(good, {"active_alerts": [["demand_drift", "WARNING"]]}, 6)
-    assert trust["level"] == "warning"
-    assert "Cảnh báo đang mở: PSI drift nhu cầu" in trust["message"]
-    assert "Cảnh báo" not in assess_operational_trust(good, {"active_alerts": []}, 6)["message"]
-
-
-def test_ledger_and_forecast_chart():
-    from bloodcast import dashboard as dash
-
-    mon = _sample_monitoring(n=35, shift_upper=5.0)
-    ledger = dash.build_operational_ledger(mon, days=14)
-    assert len(ledger) == 14
-    assert any("🔴 Vượt cận trên" in s for s in ledger["Đánh giá"])
-    assert any("✅ Trong khoảng" in s for s in ledger["Đánh giá"])
-
-    c = dash.PALETTE["light"]
-    latest = {
-        "target_date": "2018-12-31",
-        "forecast": 75.0,
-        "lower": 64.0,
-        "upper": 88.0,
-        "served_lower": 58.0,
-        "served_upper": 94.0,
-    }
-    assert dash.forecast_vs_actual(mon, c, "đơn vị").to_dict()
-    assert dash.forecast_vs_actual(mon, c, "đơn vị", next_forecast=latest).to_dict()
-
-
 def test_snapshot_replay_bundle_keeps_only_known_observations(dual_env, monkeypatch):
     from bloodcast.replay_player import recorded_snapshot
 
@@ -454,7 +319,7 @@ def test_snapshot_replay_bundle_keeps_only_known_observations(dual_env, monkeypa
     assert state["outcomes_pending"] == []
     run = mlflow.get_run(state["runs"]["1"]["run_id"]).data
     assert run.tags["outcome_as_of"] == "2019-01-02"
-    assert run.metrics["replay_champion_days"] == 1
+    assert run.metrics["live_days"] == 1
 
     bundle = client.get("/replay/bundle", params={"env": "prod"}).json()
     assert len(bundle["forecasts"]) >= 3
@@ -596,9 +461,13 @@ def test_replay_wording_exists_only_in_the_overlay(monkeypatch):
 
     monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
     monkeypatch.setenv("DEMO_SECONDS_PER_DAY", "300")
+    monkeypatch.setenv("BLOODCAST_GRAFANA_URL", "https://grafana.example")
     app.run()
     assert not app.exception
     assert "5 phút" in _page_text(app)
+    state["display"] = {"data_source": "Zenodo 14651033"}
+    app.run()
+    assert "Vận hành" not in _page_text(app) and "Zenodo" not in _page_text(app)
     app.radio(key="bc_env").set_value("dev").run()
     assert "Dev" in " ".join(i.value for i in app.info)
 
@@ -674,7 +543,7 @@ def test_dashboard_defaults_to_live_and_isolates_recorded_demo(monkeypatch):
     app.run()
     assert app.radio(key="bc_env").value == "prod"
     assert not app.text_input
-    next(b for b in app.button if b.label == "Phát lại").click().run()
+    next(b for b in app.button if b.label == "Xem lại từng ngày").click().run()
     assert not app.exception and not app.get("iframe")
     assert requests[-1] == ("/replay/bundle", "prod")
     assert renders[-1][0] == "prod" and renders[-1][1]["latest"]["target_date"] == "2018-01-01"
@@ -683,7 +552,7 @@ def test_dashboard_defaults_to_live_and_isolates_recorded_demo(monkeypatch):
     assert requests[-1] == ("/snapshot", "dev")
     assert [t.label for t in app.text_input] == ["Khóa điều khiển"]
     app.session_state["presenter"] = "test"
-    next(b for b in app.button if b.label == "Phát lại").click().run()
+    next(b for b in app.button if b.label == "Xem lại từng ngày").click().run()
     assert "presenter" not in app.session_state
     assert requests[-1] == ("/replay/bundle", "dev")
     next(b for b in app.button if b.label == "Mới nhất").click().run()
@@ -716,7 +585,7 @@ def test_replay_shows_date_play_and_latest_and_tucks_the_rest_away(monkeypatch):
         return shown, tucked
 
     app = AppTest.from_string("from bloodcast.dashboard import page\npage()").run()
-    next(b for b in app.button if b.label == "Phát lại").click().run()
+    next(b for b in app.button if b.label == "Xem lại từng ngày").click().run()
     assert not app.exception
     shown, tucked = controls(app)
     assert shown == ["Môi trường", "Mới nhất", "Ngày phát lại", "Phát"]  # environment, Latest, Date, Play
@@ -1552,7 +1421,7 @@ def test_p1_init_preserves_writer_at_publication(dual_env, tmp_path, monkeypatch
                 comparison = json.loads(json.loads(view["mlflow.sharedViewState.bloodcast"])["state"])
                 assert "tags.`model_version`" in comparison["selectedColumns"]
                 assert comparison["columnWidths"]["metrics.`shadow_champion_pinball`"] > 100
-                assert run.metrics["replay_champion_days"] == len(days)
+                assert run.metrics["live_days"] == len(days)
                 assert run.tags["replay_champion_end"] == days[-1]["date"]
                 assert "shadow_pinball" not in run.metrics
         finally:

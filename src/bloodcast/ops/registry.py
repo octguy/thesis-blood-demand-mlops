@@ -14,6 +14,7 @@ chuỗi y từ lúc train tới ngày dự báo, không chỉ một dòng featur
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import mlflow
@@ -22,6 +23,7 @@ from mlflow import MlflowClient
 from mlflow.models import infer_signature
 from mlflow.utils.mlflow_tags import MLFLOW_MODEL_VERSIONS
 
+from .. import development
 from ..artifacts import csv_bytes, json_bytes, publish
 from ..features import feature_columns
 from ..models import GradientBoostingModel, StatsModel, make_model
@@ -30,10 +32,11 @@ from ..tracking import runtime, trace_work
 
 def _split_usage(model) -> dict:
     """Count distinct inputs used in fitted trees, separate from the serving schema."""
+    inner = getattr(model, "inner", model)
     used = set()
     counts = {}
     for q, member in zip(
-        getattr(model, "quantiles", []), getattr(model, "members", [])
+        getattr(inner, "quantiles", []), getattr(inner, "members", [])
     ):
         if not isinstance(member, GradientBoostingModel):
             return {}
@@ -60,7 +63,7 @@ def _split_usage(model) -> dict:
     return {
         **counts,
         "n_split_features": len(used),
-        "unused_in_splits": ",".join(sorted(set(model.required_columns) - used))
+        "unused_in_splits": ",".join(sorted(set(inner.required_columns) - used))
         or "(none)",
     }
 
@@ -123,6 +126,7 @@ class Registry:
         self.client = MlflowClient()
         self._cache: dict[str, FeatureModel] = {}
         self.run_metadata: dict[str, dict] = {}
+        self.fit_seconds: dict[str, float] = {}  # versions fitted by this process
         self.trace_enabled = False
 
     def train_and_register(
@@ -133,7 +137,7 @@ class Registry:
         tags: dict,
         metrics: dict[str, float] | None = None,
         evidence=None,
-        dataset_input: bool = False,
+        datasets=(),
     ) -> str:
         """Train model trên `train` (đã bỏ dòng thiếu y), log lên MLflow, đăng ký phiên bản mới."""
         if not FeatureModel.__module__.startswith("bloodcast."):
@@ -144,7 +148,7 @@ class Registry:
         with mlflow.start_run(
             run_name=f"{as_of} · {model_kind} · {tags.get('reason', 'train')}",
             nested=mlflow.active_run() is not None,
-            tags={"origin": "training", "mlflow.note.content":
+            tags={**development.tags(), "origin": "training", "mlflow.note.content":
                   "Train before as_of. Backtest on held-out dates. Shadow scores compare matching days before a promotion decision."},
         ) as run:
             mlflow.log_params(
@@ -159,6 +163,7 @@ class Registry:
                     "quantiles": ",".join(str(q) for q in spec.get("quantiles", [])),
                     **{f"hp_{k}": v for k, v in (inner.get("params") or {}).items()},
                     **({"lookback_days": spec["lookback_days"]} if "lookback_days" in spec else {}),
+                    **({"target_anchor": spec["target_anchor"]} if spec.get("target_anchor") else {}),
                 }
             )
             with trace_work("operational training", enabled=self.trace_enabled, run_id=run.info.run_id):
@@ -167,7 +172,9 @@ class Registry:
                     raise ValueError(
                         f"Model {spec.get('kind')} (ETS/ARIMA) chưa dùng được trong vòng lặp vận hành"
                     )
+                began = time.perf_counter()
                 model.fit(train)
+                seconds = time.perf_counter() - began
             used_cols = list(getattr(model, "required_columns", feature_columns(train)))
             wrapper = FeatureModel(model, columns=used_cols)
             sig_X = train[used_cols] if used_cols else train[feature_columns(train)]
@@ -185,23 +192,21 @@ class Registry:
                 signature=signature,
                 input_example=sig_X.head(1) if evidence else None,
                 code_paths=[str(Path(__file__).resolve().parents[1])],
-                registered_model_name=self.name,
             )
             if metrics:
                 mlflow.log_metrics(metrics, model_id=info.model_id)
-            mlflow.set_tag("model_version", str(info.registered_model_version))
-            if dataset_input:  # Zenodo only: the dataset record names that source
-                from ..tracking import log_dataset
-
-                log_dataset(train, name="training data", context="training")
+            if datasets:  # Zenodo only: the dataset record names that source
+                self.client.log_inputs(run.info.run_id, list(datasets))
             if evidence:
                 publish(self.client, run.info.run_id, {
                     **evidence, "training.csv": csv_bytes(train.rename_axis("date"), index=True),
                     "model.json": json_bytes({"model_id": info.model_id, "uri":f"models:/{info.model_id}",
                                                "signature":signature.to_dict(), "specification":spec}),
                 })
+            # Last: a run that stops before this line leaves no version, so no version lacks its files.
+            version = str(mlflow.register_model(f"models:/{info.model_id}", self.name).version)
+            mlflow.set_tag("model_version", version)
 
-        version = str(info.registered_model_version)
         if not self.client.get_registered_model(self.name).description:
             self.client.update_registered_model(
                 self.name,
@@ -210,16 +215,9 @@ class Registry:
                     "Operational versions use champion and challenger aliases."
                 ),
             )
-        self.client.set_model_version_tag(self.name, version, "as_of", str(as_of))
-        self.client.set_model_version_tag(self.name, version, "model_kind", model_kind)
-        self.client.update_model_version(
-            self.name, version,
-            description=f"Training run {run.info.run_id}. Reason: {tags.get('reason', 'train')}.",
-        )
-        self.client.set_model_version_tag(
-            self.name, version, "selected_columns", cols_tag
-        )
-
+        # What it was trained on is in the parameters of its run. For public data, ops/records.py says more after the night.
+        self.client.update_model_version(self.name, version, description=f"Reason: {tags.get('reason', 'train')}.")
+        self.fit_seconds[version] = seconds
         self.run_metadata[version] = {
             "experiment_id": run.info.experiment_id,
             "run_id": run.info.run_id,

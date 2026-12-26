@@ -2,6 +2,7 @@
 
 import pandas as pd
 
+from .. import development
 from ..tracking import production_experiment_name, trace_gaps
 from .evidence import trace_policy
 
@@ -37,6 +38,8 @@ def missing_evidence(store, client, ops) -> list[str]:
     if not state:
         return ["the store is empty"]
     missing = []
+    if state.get("evidence"):
+        missing.append(f"{development.MARK}: at least one night was made in development mode")
     if state["last_run_day"] != state["ops_end"] or not state.get("replay_completed"):
         missing.append(f"the replay is not finished: last night {state['last_run_day']}, planned end {state['ops_end']}")
     missing += [f"{key} is not empty: MLflow is behind" for key in sorted(state) if key.endswith("_pending") and state[key]]

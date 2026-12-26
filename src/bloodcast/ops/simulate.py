@@ -28,6 +28,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from .. import development
 from ..artifacts import configuration, csv_bytes, json_bytes, publish
 from ..pipeline import _file_sha256, _git_commit, _resolve_config
 from ..privacy import PrivacyError, check_output_dir, is_private
@@ -56,7 +57,7 @@ def run(config_path: str) -> dict:
     ctx = load_context(
         config_path, reset=True
     )  # mỗi lần replay bắt đầu từ kho và registry trống
-    with mlflow.start_run(run_name="replay") as replay:
+    with mlflow.start_run(run_name="replay", tags=development.tags()) as replay:
         mlflow.log_params(
             {
                 "sim_start": sim["start"],

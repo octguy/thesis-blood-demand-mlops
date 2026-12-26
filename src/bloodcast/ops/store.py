@@ -13,9 +13,12 @@ Bảng:
 - alerts:        cảnh báo sinh ra bởi các quy tắc giám sát
 - incident_history: trạng thái cảnh báo đang mở tại thời điểm phát hành từng dự báo
 - model_events:  train, quality gate, chạy shadow, promote, reject, và can thiệp thủ công (rollback, pause, resume)
+                 khi cấu hình có `policy` (ops/policies.py): thêm comparison, proposal, refit_invalid, refit_blocked
 - night_runs:    siêu dữ liệu vận hành: mỗi lần chạy một đêm (giờ thật, số giây, ok / failed, lớp lỗi); không ảnh hưởng quyết định nào
 - night_details: đầu vào của mỗi đêm (số dòng nguồn đã thấy, SHA-256 của chúng, ngày vừa nhận, có phải điền không,
                  toàn bộ đặc trưng), hiệu chỉnh và số giây từng bước; ghi trong cùng giao dịch của đêm
+- received_days: SHA-256 của mỗi ngày dữ liệu đã nhận, để biết ngày nào mới, đến muộn hay bị sửa
+- data_versions: phiên bản dữ liệu (DVC) của mỗi đêm, công thức chạy lại đêm đó và lần chạy MLflow của nó
 - state:         trạng thái vận hành giữa các đêm (champion, challenger, shadow, lần train cuối...),
                  để mỗi đêm là một lần chạy độc lập do scheduler gọi
 recorded_at: giờ thật (UTC) lúc ghi dòng. Dòng có từ trước khi thêm các cột này để trống, không đoán giá trị.
@@ -43,6 +46,9 @@ from . import database
 # A second process (a manual control behind the nightly run, the API reading) waits this long for the lock
 # instead of failing at once with "database is locked".
 BUSY_TIMEOUT_SECONDS = 120
+# Scored days that one snapshot may hold. The forecast page compares a year, and needs the 7 days before it and one more day for
+# each day that cannot be compared because a number is missing: two years leave room for that.
+SNAPSHOT_DAYS = 2 * 366
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS forecasts (
@@ -80,7 +86,15 @@ CREATE TABLE IF NOT EXISTS night_details (
     forecast_date TEXT PRIMARY KEY, flow_run_id TEXT,
     rows_seen INTEGER, rows_new INTEGER, observed_date TEXT, observed_value REAL, data_seen_sha256 TEXT,
     imputed INTEGER, imputed_value REAL, impute_rule TEXT, impute_reason TEXT,
-    features TEXT, calibration TEXT, step_seconds TEXT, recorded_at TEXT
+    features TEXT, calibration TEXT, step_seconds TEXT, recorded_at TEXT, evidence TEXT
+);
+CREATE TABLE IF NOT EXISTS received_days (
+    date TEXT PRIMARY KEY, sha256 TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS data_versions (
+    forecast_date TEXT PRIMARY KEY, dvc_md5 TEXT, file_sha256 TEXT, last_data_date TEXT, row_count INTEGER,
+    late_days TEXT, changed_days TEXT, removed_days TEXT, recipe TEXT, mlflow_run_id TEXT, evidence TEXT,
+    recorded_at TEXT
 );
 CREATE TABLE IF NOT EXISTS night_runs (
     attempt_id TEXT PRIMARY KEY, forecast_date TEXT, started_at TEXT, finished_at TEXT, seconds REAL,
@@ -90,10 +104,12 @@ CREATE TABLE IF NOT EXISTS night_runs (
 
 # Columns added after the first release: a store made before them gets them when it is next opened for writing.
 # Rows already there stay empty in these columns; nothing is guessed.
-RECORDED = ("actuals", "monitoring", "alerts", "incident_history", "model_events", "night_details")
+RECORDED = ("actuals", "monitoring", "alerts", "incident_history", "model_events", "night_details",
+            "data_versions")
 ADDED_COLUMNS = {
     "forecasts": ("issued_at", "git_head", "config_sha256", "flow_run_id", "trace_id"),
     **{table: ("recorded_at",) for table in RECORDED},
+    "night_details": ("recorded_at", "evidence"),
 }
 
 
@@ -101,7 +117,7 @@ ADDED_COLUMNS = {
 KEYS = {
     "forecasts": ("target_date", "series", "role"), "actuals": ("date", "series"), "monitoring": ("date",),
     "incident_history": ("forecast_date",), "gate_evidence": ("event_row",), "state": ("key",),
-    "night_details": ("forecast_date",), "night_runs": ("attempt_id",),
+    "night_details": ("forecast_date",), "received_days": ("date",), "data_versions": ("forecast_date",), "night_runs": ("attempt_id",),
 }
 
 
@@ -130,7 +146,8 @@ def _missing_columns(conn) -> list[tuple[str, str]]:
 def _ensure_schema(conn) -> None:
     """Create missing tables and add missing columns."""
     if isinstance(conn, database.Postgres):
-        if not conn.has_table("night_runs"):  # the last table; the role that runs a night need not own the schema
+        # The last tables of the first and of the later schema; the role that runs a night need not own the schema.
+        if not (conn.has_table("night_runs") and conn.has_table("data_versions")):
             conn.execute("BEGIN IMMEDIATE")  # two processes may start on an empty database
             with conn:
                 conn.script(f'CREATE SCHEMA IF NOT EXISTS "{conn.schema or "public"}"')
@@ -380,8 +397,39 @@ SIDECARS = ("-wal", "-shm", "-journal")
 RESTORE_NEW, RESTORE_OLD = ".restore-new", ".restore-old"
 
 
+def target_coverage(state: dict) -> float | None:
+    """The share of days the interval aims at, as stored; else from the stored quantiles; else unknown."""
+    if state.get("nominal_coverage") is not None:
+        return float(state["nominal_coverage"])
+    quantiles = state.get("quantiles")
+    return round(float(quantiles[-1]) - float(quantiles[0]), 4) if quantiles else None
+
+
+def reported_days(store, days: int | None = None) -> list[dict]:
+    """The error to report for each day, oldest first: the champion forecast that was issued against the latest value
+    received for that day. `scored` says how the day got its value:
+    - on time:   the night after it, as in `monitoring`
+    - late:      the value came after that night. The forecast is scored all the same, so a day when the data feed
+                 failed is not left out of the MAE. It has no pinball score or rolling value.
+    - corrected: the value was changed later. `actual` is the new value, `first_actual` the one the night used.
+    `monitoring` itself is never rewritten: alerts, shadow decisions and calibration used the values known then.
+    """
+    rows = store.query(
+        """SELECT f.target_date AS date, f.model_version, f.lower, f.forecast, f.upper, a.y AS actual,
+                  ABS(f.forecast - a.y) AS abs_error, m.score, m.covered, m.rolling_score, m.rolling_coverage,
+                  f.served_lower, f.served_upper, m.served_covered, m.served_rolling_coverage, m.recorded_at,
+                  m.actual AS first_actual,
+                  CASE WHEN m.date IS NULL THEN 'late' WHEN m.actual <> a.y THEN 'corrected' ELSE 'on time' END AS scored
+           FROM forecasts f JOIN actuals a ON a.date = f.target_date AND a.series = f.series
+           LEFT JOIN monitoring m ON m.date = f.target_date
+           WHERE f.role = 'champion' ORDER BY f.target_date DESC LIMIT ?""",
+        (10**9 if days is None else days,),  # all of them: a negative limit means that in SQLite only
+    )
+    return rows[::-1]
+
+
 EXPORT_TABLES = ("forecasts", "actuals", "monitoring", "alerts", "incident_history", "model_events", "night_runs",
-                 "night_details")
+                 "night_details", "data_versions")
 
 
 def export_zip(path: str | Path) -> bytes:
@@ -531,6 +579,7 @@ def create_backup(parts: dict[str, Path], target: Path) -> dict:
     for part, root in parts.items():
         if not root.is_dir():
             raise BackupError(f"Part {part!r}: {root} is not a directory")
+        (target / part).mkdir()  # an empty part is still a part
         for path, rel in _files(root):
             out = target / part / rel
             if path.suffix in SQLITE_SUFFIXES:
@@ -575,15 +624,19 @@ def verify_backup(source: Path) -> dict:
 
 
 def restore_backup(source: Path, parts: dict[str, Path]) -> list[str]:
-    """Replace the content of every part, or leave all of them untouched.
+    """Replace the content of every part, or leave all of them untouched. The backup and `parts` must name the same
+    parts: restoring some of them would mix two points in time.
 
     Order: verify the backup, copy everything into a staging folder beside the live content and verify the copies,
-    move the live content aside, move the staged content in. A failure while moving puts the old content back.
+    move the live content aside, move the staged content in. A failure while moving puts the old content back. Once
+    everything has moved the restore is done: old content that cannot be deleted is reported, not raised.
     """
     manifest = verify_backup(source)
     missing = sorted(set(manifest["parts"]) - set(parts))
     if missing:
         raise BackupError(f"The backup has parts with no destination: {missing}")
+    if extra := sorted(set(parts) - set(manifest["parts"])):
+        raise BackupError(f"The backup does not contain {extra}; restoring the rest would mix two points in time")
     for part in manifest["parts"]:
         if not parts[part].is_dir():
             raise BackupError(f"Destination {parts[part]} for part {part!r} does not exist")
@@ -595,7 +648,10 @@ def restore_backup(source: Path, parts: dict[str, Path]) -> list[str]:
         for part in manifest["parts"]:
             new = parts[part] / RESTORE_NEW
             staged.append(part)
-            shutil.copytree(source / part, new)
+            if (source / part).is_dir():
+                shutil.copytree(source / part, new)
+            else:  # an empty part in a backup written before empty parts had a folder
+                new.mkdir()
             for name, expected in manifest["files"].items():
                 if name.startswith(part + "/") and _sha256(new / name.removeprefix(part + "/")) != expected["sha256"]:
                     raise BackupError(f"Copy of {name} differs from the backup")
@@ -626,9 +682,11 @@ def restore_backup(source: Path, parts: dict[str, Path]) -> list[str]:
             shutil.rmtree(parts[part] / RESTORE_OLD, ignore_errors=True)
         raise
     for part in manifest["parts"]:
-        (parts[part] / RESTORE_NEW).rmdir()
-    for part in manifest["parts"]:
-        shutil.rmtree(parts[part] / RESTORE_OLD)
+        for stale in (parts[part] / RESTORE_NEW, parts[part] / RESTORE_OLD):
+            try:
+                shutil.rmtree(stale)
+            except OSError as exc:
+                print(f"Restored, but {stale} was not deleted ({exc}); delete it by hand", file=sys.stderr)
     return list(manifest["parts"])
 
 

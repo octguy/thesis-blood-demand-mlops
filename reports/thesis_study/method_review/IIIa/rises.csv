@@ -1,0 +1,50 @@
+rise,percent,start,in_use,whole_period,days,alert_open_the_night_before,alert_opened,days_until_alert,switches,switched_to,pinball_b,pinball_c,same_forecasts,conclusion
+2017-02-24,38.94668400520156,quantile_regression,True,True,56,False,False,,0,,2.9984982124353485,2.9984982124353485,True,không có khác biệt nào xảy ra
+2017-02-24,38.94668400520156,ridge,False,True,56,False,False,,0,,3.0343192622732533,3.0343192622732533,True,không có khác biệt nào xảy ra
+2017-02-24,38.94668400520156,lasso,False,True,56,False,False,,0,,2.9192525576788606,2.9192525576788606,True,không có khác biệt nào xảy ra
+2017-02-24,38.94668400520156,elasticnet,False,True,56,False,False,,0,,3.04188783275469,3.04188783275469,True,không có khác biệt nào xảy ra
+2017-02-24,38.94668400520156,hist_gbdt,False,True,56,False,False,,0,,3.0950722910609625,3.0950722910609625,True,không có khác biệt nào xảy ra
+2017-02-24,38.94668400520156,lightgbm,False,True,56,False,False,,0,,3.1531704141580335,3.1531704141580335,True,không có khác biệt nào xảy ra
+2017-02-24,38.94668400520156,xgboost,False,True,56,False,False,,1,2017-02-26 quantile_regression,3.133527973722648,3.004478683737184,False,chưa đủ bằng chứng
+2017-07-05,13.13416009019166,quantile_regression,True,True,56,False,False,,0,,4.772923856968674,4.772923856968674,True,không có khác biệt nào xảy ra
+2017-07-05,13.13416009019166,ridge,False,True,56,False,False,,0,,4.576142789484136,4.576142789484136,True,không có khác biệt nào xảy ra
+2017-07-05,13.13416009019166,lasso,False,True,56,False,False,,0,,4.818577599275256,4.818577599275256,True,không có khác biệt nào xảy ra
+2017-07-05,13.13416009019166,elasticnet,False,True,56,False,False,,0,,4.517631528569569,4.517631528569569,True,không có khác biệt nào xảy ra
+2017-07-05,13.13416009019166,hist_gbdt,False,True,56,False,False,,0,,4.514401215676778,4.514401215676778,True,không có khác biệt nào xảy ra
+2017-07-05,13.13416009019166,lightgbm,False,True,56,False,False,,0,,4.548306241361059,4.548306241361059,True,không có khác biệt nào xảy ra
+2017-07-05,13.13416009019166,xgboost,False,True,56,False,False,,0,,4.434868899856759,4.772923856968674,False,chưa đủ bằng chứng
+2017-11-08,18.547486033519544,quantile_regression,True,True,56,False,False,,0,,3.2682640229059388,3.2682640229059388,True,không có khác biệt nào xảy ra
+2017-11-08,18.547486033519544,ridge,False,True,56,False,False,,0,,3.4125063766359323,3.344689356415209,False,chưa đủ bằng chứng
+2017-11-08,18.547486033519544,lasso,False,True,56,False,False,,0,,3.3759982298778013,3.3759982298778013,True,không có khác biệt nào xảy ra
+2017-11-08,18.547486033519544,elasticnet,False,True,56,False,False,,0,,3.403607122118864,3.403607122118864,True,không có khác biệt nào xảy ra
+2017-11-08,18.547486033519544,hist_gbdt,False,True,56,False,True,11.0,0,,3.3166532860815443,3.3166532860815443,True,không có khác biệt nào xảy ra
+2017-11-08,18.547486033519544,lightgbm,False,True,56,False,False,,0,,3.344689356415209,3.344689356415209,True,không có khác biệt nào xảy ra
+2017-11-08,18.547486033519544,xgboost,False,True,56,False,False,,0,,3.334507912779818,3.2682640229059388,False,chưa đủ bằng chứng
+2018-01-05,25.515151515151512,quantile_regression,True,True,56,False,False,,0,,4.896650486527683,4.896650486527683,True,không có khác biệt nào xảy ra
+2018-01-05,25.515151515151512,ridge,False,True,56,False,False,,0,,4.919698528116597,4.919698528116597,True,không có khác biệt nào xảy ra
+2018-01-05,25.515151515151512,lasso,False,True,56,False,False,,0,,4.966028821632008,4.966028821632008,True,không có khác biệt nào xảy ra
+2018-01-05,25.515151515151512,elasticnet,False,True,56,False,False,,0,,4.890392065649203,4.890392065649203,True,không có khác biệt nào xảy ra
+2018-01-05,25.515151515151512,hist_gbdt,False,True,56,False,True,24.0,0,,4.6817923778517825,4.6817923778517825,True,không có khác biệt nào xảy ra
+2018-01-05,25.515151515151512,lightgbm,False,True,56,False,False,,0,,4.770898958748396,4.770898958748396,True,không có khác biệt nào xảy ra
+2018-01-05,25.515151515151512,xgboost,False,True,56,False,True,24.0,0,,4.709392476279741,4.709392476279741,True,không có khác biệt nào xảy ra
+2018-03-15,53.77984084880636,quantile_regression,True,True,56,False,False,,0,,4.017259053001124,4.017259053001124,True,không có khác biệt nào xảy ra
+2018-03-15,53.77984084880636,ridge,False,True,56,False,True,28.0,0,,4.162292600314008,4.162292600314008,True,không có khác biệt nào xảy ra
+2018-03-15,53.77984084880636,lasso,False,True,56,False,False,,0,,4.087150948391459,4.087150948391459,True,không có khác biệt nào xảy ra
+2018-03-15,53.77984084880636,elasticnet,False,True,56,False,True,27.0,1,2018-05-09 quantile_regression,4.239704185894535,4.235024674347661,False,chưa đủ bằng chứng
+2018-03-15,53.77984084880636,hist_gbdt,False,True,56,False,False,,0,,4.01666073108867,4.01666073108867,True,không có khác biệt nào xảy ra
+2018-03-15,53.77984084880636,lightgbm,False,True,56,False,True,27.0,1,2018-05-09 quantile_regression,4.1959304777778765,4.195022560480778,False,chưa đủ bằng chứng
+2018-03-15,53.77984084880636,xgboost,False,True,56,False,True,27.0,1,2018-05-09 quantile_regression,4.171798089996729,4.1699196788982835,False,chưa đủ bằng chứng
+2018-05-16,12.291870714985297,quantile_regression,True,True,56,False,False,,0,,3.8334801702681482,3.8334801702681482,True,không có khác biệt nào xảy ra
+2018-05-16,12.291870714985297,ridge,False,True,56,False,False,,0,,3.862848581474821,3.8334801702681482,False,chưa đủ bằng chứng
+2018-05-16,12.291870714985297,lasso,False,True,56,False,False,,0,,3.8605718494597716,3.8605718494597716,True,không có khác biệt nào xảy ra
+2018-05-16,12.291870714985297,elasticnet,False,True,56,False,False,,0,,3.8910984805996613,3.8334801702681482,False,chưa đủ bằng chứng
+2018-05-16,12.291870714985297,hist_gbdt,False,True,56,False,False,,0,,3.9685834110942944,3.9685834110942944,True,không có khác biệt nào xảy ra
+2018-05-16,12.291870714985297,lightgbm,False,True,56,False,False,,0,,3.989408638208356,3.8334801702681482,False,chưa đủ bằng chứng
+2018-05-16,12.291870714985297,xgboost,False,True,56,False,False,,0,,4.0831151343968815,3.8334801702681482,False,chưa đủ bằng chứng
+2018-11-30,28.51260936695832,quantile_regression,True,False,32,False,True,21.0,0,,4.305471865341294,4.305471865341294,True,chưa đủ ngày
+2018-11-30,28.51260936695832,ridge,False,False,32,False,True,21.0,0,,4.302365888596837,4.305471865341294,False,chưa đủ ngày
+2018-11-30,28.51260936695832,lasso,False,False,32,False,True,21.0,0,,4.1985996608306015,4.1985996608306015,True,chưa đủ ngày
+2018-11-30,28.51260936695832,elasticnet,False,False,32,False,True,21.0,0,,4.593358138038629,4.305471865341294,False,chưa đủ ngày
+2018-11-30,28.51260936695832,hist_gbdt,False,False,32,False,True,21.0,0,,4.561380795240689,4.561380795240689,True,chưa đủ ngày
+2018-11-30,28.51260936695832,lightgbm,False,False,32,False,True,21.0,0,,4.68329461460246,4.305471865341294,False,chưa đủ ngày
+2018-11-30,28.51260936695832,xgboost,False,False,32,False,True,21.0,0,,4.991469280692939,4.305471865341294,False,chưa đủ ngày

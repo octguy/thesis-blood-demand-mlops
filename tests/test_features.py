@@ -126,3 +126,30 @@ def test_optional_calendar_and_rolling_sum_features_are_opt_in_and_leak_free():
     pd.testing.assert_series_equal(
         extended.loc[t].drop("y"), extended2.loc[t].drop("y")
     )
+
+
+def test_level_window_and_deviations_are_opt_in_leak_free_and_shift_invariant():
+    y = _series(120) + 50.0
+    legacy = build_features(y, None, CFG)
+    assert "level_90" not in legacy.columns
+    assert "dev_lag_1" not in legacy.columns
+
+    cfg = {**CFG, "rolling_windows": [7, 28], "level_window": 90, "level_min_periods": 28}
+    f = build_features(y, None, cfg)
+    t = f.index[0]
+    assert f.loc[t, "level_90"] == y.loc[: t - pd.Timedelta(days=1)].tail(90).mean()
+    assert f.loc[t, "dev_lag_1"] == f.loc[t, "lag_1"] - f.loc[t, "level_90"]
+    assert f.loc[t, "dev_roll_mean_7"] == f.loc[t, "roll_mean_7"] - f.loc[t, "level_90"]
+
+    # Mutating today's y cannot change today's level or deviations
+    y_mut = y.copy()
+    y_mut[t] = 9999.0
+    pd.testing.assert_series_equal(
+        f.loc[t].drop("y"), build_features(y_mut, None, cfg).loc[t].drop("y")
+    )
+
+    # Adding a constant level shift moves level_90 by +C while leaving all deviations identical
+    f_shifted = build_features(y + 200.0, None, cfg)
+    np.testing.assert_allclose(f_shifted["level_90"], f["level_90"] + 200.0)
+    dev_cols = [c for c in f.columns if c.startswith("dev_")]
+    pd.testing.assert_frame_equal(f_shifted[dev_cols], f[dev_cols])

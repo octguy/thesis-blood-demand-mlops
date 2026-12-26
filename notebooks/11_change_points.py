@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from bloodcast import sources
+from bloodcast import development, sources
 from bloodcast.pipeline import _resolve_config, _series_frame, source_identity
 
 CONFIG = "configs/public/ops_zenodo_dev2018.yaml"
@@ -152,7 +152,7 @@ def main():
     year = 2019 if args.bundle else 2018
     mlflow.set_tracking_uri(args.tracking_uri)
     mlflow.set_experiment("zenodo-change-points")
-    with mlflow.start_run(run_name=f"PELT to {year}"):
+    with mlflow.start_run(run_name=f"PELT to {year}", tags=development.tags()):
         mlflow.log_params({**source_identity(CONFIG, ops["pipeline_config"], data=str(source) if source else None),
                            "c": c, "shortest_segment_weeks": SHORTEST, "simulations": SIMULATIONS, "seed": SEED,
                            "weeks": len(ordinary), "imputed_days": len(imputed)})

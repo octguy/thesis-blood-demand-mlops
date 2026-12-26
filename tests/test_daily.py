@@ -6,7 +6,6 @@ cache trong bộ nhớ) phải cho kết quả GIỐNG HỆT chạy liền một
 
 import json
 import sqlite3
-from types import SimpleNamespace
 
 import mlflow
 import numpy as np
@@ -649,7 +648,8 @@ def test_forecast_after_last_observation(ops_config):
     assert result["forecasts"]["champion"]["forecast"] >= 0
     assert pd.isna(ctx.frame.at[tomorrow, "y"])
     assert ctx.frame.at[tomorrow, "lag_1"] == ctx.total.iloc[-1]
-    with pytest.raises(ValueError, match="forecast"):
+    # The day after may run only when a missing day is allowed (tests/test_growing_data.py); here none is.
+    with pytest.raises(DataValidationError, match=str((tomorrow + pd.Timedelta(days=1)).date())):
         run_day(ctx, tomorrow + pd.Timedelta(days=1))
     assert not ctx.store.query("SELECT * FROM actuals")
     ctx.store.close()
@@ -754,14 +754,18 @@ def test_gate_scores_only_days_the_champion_did_not_train_on(ops_config):
     assert "backtest_served_coverage" not in candidate.metrics
 
 
-def test_live_mode_cannot_go_past_the_end_of_a_finished_source():
-    """Why the demo on AWS is a replay: the last day that can be forecast is the day after the last row."""
-    ctx = SimpleNamespace(
-        store=SimpleNamespace(get_state=lambda: {"ops_start": "2019-01-01", "last_run_day": "2020-01-01"}),
-        frame=pd.DataFrame({"y": 1.0}, index=pd.date_range("2019-12-01", "2020-01-01")),
-    )
-    with pytest.raises(ValueError, match="2020-01-02"):
-        daily._run_day(ctx, "2020-01-02")
+@pytest.mark.parametrize("missing_before", [False, True])
+def test_live_mode_cannot_go_past_the_end_of_a_finished_source(ops_config, missing_before):
+    """Why the demo on AWS is a replay: the last day that can be forecast is the day after the last row. A day that has not
+    arrived counts as missing, and the public data has already used the one missing day it is allowed."""
+    cfg, tmp = ops_config
+    ctx = load_context(cfg, reset=True, store_path=tmp / "end.db")
+    if missing_before:
+        ctx.pcfg["validation"] = {"max_missing_days": 1}
+        ctx.data.demand = ctx.data.demand[ctx.data.demand["date"] != "2019-03-01"]
+    ctx.store.get_state = lambda: {"ops_start": "2019-01-01", "last_run_day": "2019-07-01"}  # the source ends on 30 June
+    with pytest.raises(DataValidationError, match="2019-07-02"):
+        daily._run_day(ctx, "2019-07-02")
 
 
 def test_run_day_refuses_skipped_or_repeated_days(ops_config):
@@ -988,7 +992,7 @@ def test_private_bundles_are_skipped_when_only_evaluations_are_outside(book_ops_
         ctx.store.close()
 
 
-@pytest.mark.parametrize("fixture, sources", [("book_ops_config", 0), ("ops_config", 1)])
+@pytest.mark.parametrize("fixture, sources", [("book_ops_config", 0), ("ops_config", 2)])  # the days it learned from, and those it was tried on
 def test_only_zenodo_training_names_the_zenodo_dataset(request, fixture, sources):
     ctx = load_context(request.getfixturevalue(fixture)[0])
     try:
@@ -1014,8 +1018,8 @@ def test_every_registered_version_records_its_source_and_code(ops_config):
         bootstrap(ctx, "2019-01-01")
         run_id = ctx.registry.client.get_model_version("t_forecast", "1").run_id
         params = ctx.registry.client.get_run(run_id).data.params
-        assert len(params["source_sha256"]) == len(params["code_sha256"]) == 64
-        assert params["git_commit"]
+        assert len(params["data_sha256"]) == len(params["code_sha256"]) == 64
+        assert params["git_head"] and not {"source_sha256", "git_commit"} & set(params)  # each said once
         # Evaluations are recorded whether or not tracing is switched on.
         assert ctx.registry.client.get_experiment_by_name("ops-test-evaluations") is not None
     finally:

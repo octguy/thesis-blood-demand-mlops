@@ -1,0 +1,67 @@
+decision,option,chosen,verdict,usual_chosen,usual_verdict,changed
+level_window,90,90,practical choice,90,practical choice,False
+level_window,95,90,practical choice,90,practical choice,False
+level_window,99,90,practical choice,90,practical choice,False
+level_min_periods,90,28,kept,28,kept,False
+level_min_periods,95,28,kept,28,kept,False
+level_min_periods,99,28,kept,28,kept,False
+recent_mean_days,90,7,practical choice,7,practical choice,False
+recent_mean_days,95,7,practical choice,7,practical choice,False
+recent_mean_days,99,7,practical choice,7,practical choice,False
+short_lags,90,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,95,"[2, 3]",kept,"[2, 3]",kept,False
+short_lags,99,"[2, 3]",kept,"[2, 3]",kept,False
+medium_lags,90,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,95,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+medium_lags,99,"[7, 14, 28]",no effect,"[7, 14, 28]",no effect,False
+holiday_side_days,90,7,kept,7,kept,False
+holiday_side_days,95,7,kept,7,kept,False
+holiday_side_days,99,7,kept,7,kept,False
+stage_1_settings,90,base,kept,base,kept,False
+stage_1_settings,95,base,kept,base,kept,False
+stage_1_settings,99,base,kept,base,kept,False
+interval_percent,90,80,kept,80,kept,False
+interval_percent,95,80,kept,80,kept,False
+interval_percent,99,80,kept,80,kept,False
+grid_edge_elasticnet,90,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,95,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_elasticnet,99,"alpha=1, l1_ratio=0.2",kept,"alpha=1, l1_ratio=0.2",kept,False
+grid_edge_hist_gbdt,90,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,95,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_hist_gbdt,99,max_iter=300,kept,max_iter=300,kept,False
+grid_edge_xgboost,90,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,95,n_estimators=300,kept,n_estimators=300,kept,False
+grid_edge_xgboost,99,n_estimators=300,kept,n_estimators=300,kept,False
+calibration_days,90,56,practical choice,56,practical choice,False
+calibration_days,95,56,practical choice,56,practical choice,False
+calibration_days,99,56,practical choice,56,practical choice,False
+calibration_gamma,90,0,kept,0,kept,False
+calibration_gamma,95,0,kept,0,kept,False
+calibration_gamma,99,0,kept,0,kept,False
+monitor_days,90,28,kept,28,kept,False
+monitor_days,95,28,kept,28,kept,False
+monitor_days,99,28,kept,28,kept,False
+compare_days,90,28,kept,28,kept,False
+compare_days,95,28,kept,28,kept,False
+compare_days,99,28,kept,28,kept,False
+recheck_days,90,28,no effect,28,no effect,False
+recheck_days,95,28,no effect,28,no effect,False
+recheck_days,99,28,no effect,28,no effect,False
+cadence_days,90,90,,90,,False
+cadence_days,95,90,,90,,False
+cadence_days,99,90,,90,,False
+alert_level,90,7,keep,7,keep,False
+alert_level,95,7,keep,7,keep,False
+alert_level,99,7,practical choice,7,keep,True
+alert_level_rechecked_every_14_days,90,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,95,7,keep,7,keep,False
+alert_level_rechecked_every_14_days,99,7,practical choice,7,keep,True
+minimum_margin_percent,90,0,dropped,0,dropped,False
+minimum_margin_percent,95,0,dropped,0,dropped,False
+minimum_margin_percent,99,0,dropped,0,dropped,False
+shadow_days,90,28,keep,28,keep,False
+shadow_days,95,28,keep,28,keep,False
+shadow_days,99,21,keep,28,keep,True
+shadow_days_without_missing_level,90,28,keep,28,keep,False
+shadow_days_without_missing_level,95,28,keep,28,keep,False
+shadow_days_without_missing_level,99,21,keep,28,keep,True

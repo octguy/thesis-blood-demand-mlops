@@ -60,6 +60,17 @@ def build_features(y: pd.Series, exog: pd.DataFrame | None, cfg: dict) -> pd.Dat
     for w in sum_windows:
         f[f"roll_sum_{w}"] = past.rolling(w).sum()
 
+    level_window = cfg.get("level_window")
+    if level_window:
+        lw = int(level_window)
+        min_periods = int(cfg.get("level_min_periods", min(lw, 28)))
+        level = past.rolling(lw, min_periods=min_periods).mean()
+        f[f"level_{lw}"] = level
+        for k in lags:
+            f[f"dev_lag_{k}"] = f[f"lag_{k}"] - level
+        for w in windows:
+            f[f"dev_roll_mean_{w}"] = f[f"roll_mean_{w}"] - level
+
     idx = y.index
     f["dow"] = idx.day_of_week
     f["is_weekend"] = (idx.day_of_week >= 5).astype(int)

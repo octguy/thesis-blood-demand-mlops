@@ -49,6 +49,7 @@ def configuration(config):
             "quantiles",
             "monitoring",
             "retraining",
+            "policy",
             "initial_validation",
             "simulation",
             "calibration",

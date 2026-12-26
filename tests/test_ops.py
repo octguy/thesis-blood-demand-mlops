@@ -84,6 +84,10 @@ def _seed(path):
             "created_for": "2019-01-02",
         },
     )
+    # A scored day has its forecast and its actual, as every night writes them.
+    s.insert("forecasts", {"target_date": "2019-01-01", "series": "platelet_total", "role": "champion",
+                           "model_version": "1", "lower": 58.0, "forecast": 71.0, "upper": 83.0})
+    s.insert("actuals", {"date": "2019-01-01", "series": "platelet_total", "y": 70.0})
     s.insert(
         "monitoring",
         {
@@ -120,7 +124,7 @@ def test_api_reads_store(tmp_path, monkeypatch):
                 "/forecasts", params={"start": "2019-01-01", "end": "2019-01-31"}
             ).json()
         )
-        == 1
+        == 2
     )
     assert c.get("/monitoring").json()[0]["covered"] == 1
     assert c.get("/models/events").json()[0]["event"] == "promote"

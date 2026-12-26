@@ -142,7 +142,8 @@ def test_the_same_nights_leave_the_same_rows(both):
             continue
         a, b = (plain(rows(both[k][0], table)) for k in ("sqlite", "postgres"))
         assert a == b, table
-        assert a or table == "night_runs", f"{table} is empty, so nothing was compared"
+        # The last three are written by the nightly flow, not by run_day: test_the_daily_feed_goes_on_from_a_new_machine_every_night.
+        assert a or table in ("night_runs", "received_days", "data_versions"), f"{table} is empty, so nothing was compared"
     a, b = ({r["key"]: without_clock(json.loads(r["value"])) for r in rows(both[k][0], "state") if not r["key"].endswith("_at")} for k in ("sqlite", "postgres"))
     assert a == b
     evidence = [rows(both[k][0], "gate_evidence") for k in ("sqlite", "postgres")]
@@ -449,3 +450,89 @@ def test_source_data_that_does_not_belong_to_the_history_is_refused(aws, tmp_pat
     monkeypatch.setattr(cloud, "_state", lambda p: {"release": {"data_sha256": "0" * 64}})
     assert cloud.main(["load", str(archive)]) == 1
     assert "not the data this history was made from" in capsys.readouterr().out and not s3.root.exists()
+
+
+def test_every_table_of_the_schema_is_copied_and_can_be_replaced_by_key():
+    from bloodcast.ops.store import KEYS, SCHEMA
+
+    tables = {line.split()[5] for line in SCHEMA.splitlines() if line.startswith("CREATE TABLE")}
+    assert tables == set(KEYS_AND_LOGS)
+    assert {"received_days", "data_versions"} <= set(KEYS)
+
+
+def test_the_files_of_a_night_never_take_the_address_of_the_database_for_a_folder(monkeypatch, tmp_path):
+    from bloodcast.ops import received
+
+    monkeypatch.setenv("BLOODCAST_STORE_DIR", str(tmp_path))
+    assert received.folder("postgresql://host:5432/bloodcast#prod_2019") == tmp_path / "prod_2019-data"
+
+
+def _feed_config(tmp, name):
+    """A configuration like the one on AWS: a daily feed and the usual gate, on invented data."""
+    _fake_zenodo(tmp / "fake.csv", end="2019-03-31")
+    (tmp / "pipe.yaml").write_text(yaml.safe_dump({
+        "models": [], "source": {"name": "zenodo_platelet", "path": str(tmp / "fake.csv"), "start_date": "2017-01-01"},
+        "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": [], "same_day_exogenous": False}}))
+    ops = {
+        "pipeline_config": str(tmp / "pipe.yaml"), "target_series": "platelet_total", "quantiles": [0.1, 0.5, 0.9], "experiment": "feed", "store_name": name, "daily_feed": True,
+        "model": {"kind": "gradient_boosting", "params": {"max_iter": 5, "random_state": 0}},
+        "initial_validation": {"start": "2018-12-25", "end": "2018-12-31"}, "simulation": {"start": "2019-01-01", "end": "2019-03-31"},
+        "monitoring": {"window_days": 7, "psi_window_days": 14, "psi_bins": 5, "psi_reference_days": 90, "psi_every_days": 7,
+                       "rules": {"score_ratio_warning": 1.3, "coverage_drop": 0.1, "psi_warning": 0.1, "psi_critical": 0.25}},
+        "retraining": {"schedule_days": 100, "min_days_between": 7, "trigger_rules": [], "gate": {"days": 7, "refit_days": 7, "tolerance": 0.5}, "shadow_days": 4},
+        "calibration": {"window_days": 7, "gamma": 0.01}, "registered_model": "feed", "store_dir": str(tmp / "ops"), "mlflow_tracking_uri": f"sqlite:///{tmp / 'mlflow.db'}",
+    }
+    (tmp / "ops.yaml").write_text(yaml.safe_dump(ops))
+    return str(tmp / "ops.yaml"), ops
+
+
+@needs_postgres
+def test_the_daily_feed_goes_on_from_a_new_machine_every_night(tmp_path, monkeypatch):
+    """On AWS each night starts on an empty machine and only the database remembers. The forecasts are those of a SQLite store
+    on one machine, and the history still fits its source data, unless a past day was changed."""
+    from bloodcast import cloud, flows
+    from bloodcast.ops import entry
+
+    monkeypatch.setenv("BLOODCAST_ALLOW_DIRTY", "1")
+    old, seen, name = mlflow.get_tracking_uri(), {}, f"f_{uuid.uuid4().hex[:12]}"
+    try:
+        for kind in ("sqlite", "postgres"):
+            home = tmp_path / kind
+            home.mkdir()
+            config, ops = _feed_config(home, name)
+            monkeypatch.setenv("BLOODCAST_STORE_URL", URL if kind == "postgres" else "")
+            mlflow.set_tracking_uri(ops["mlflow_tracking_uri"])
+            mlflow.create_experiment("feed", artifact_location=str(home / "artifacts"))
+            for n in range(-1, 4):
+                monkeypatch.setenv("BLOODCAST_STORE_DIR", str(home / (f"machine{n}" if kind == "postgres" else "ops")))
+                day = pd.Timestamp("2019-01-01") + pd.Timedelta(days=max(n, 0))
+                ctx = flows._load.fn(config, reset=n < 0, before=day)
+                try:
+                    if n < 0:
+                        bootstrap(ctx, day)
+                    flows._release_gate(ctx, ctx.store.get_state(), config, bootstrapping=n < 0)
+                    if n >= 0:
+                        flows.night.fn(ctx, str(day.date()))
+                finally:
+                    ctx.store.close()
+            store = Store(database.configured(ops), readonly=True)
+            assert not store.get_state().get("outcomes_pending"), kind  # the results of each model reached MLflow
+            seen[kind] = [store.query(q) for q in (
+                "SELECT target_date, role, forecast, lower, upper, served_lower, served_upper FROM forecasts ORDER BY target_date, role",
+                "SELECT date, sha256 FROM received_days ORDER BY date", "SELECT forecast_date, dvc_md5, last_data_date FROM data_versions ORDER BY forecast_date")]
+            store.conn.close()
+        assert seen["postgres"] == seen["sqlite"] and [len(rows) for rows in seen["sqlite"]] == [4, 733, 4]
+        with pytest.raises(entry.Refused, match="PostgreSQL"):
+            entry.Desk(config)
+        full = tmp_path / "sqlite/fake.csv"
+        cloud._check_source(ops, tmp_path / f"sqlite/ops/{name}.db", full)
+        lines = full.read_text().splitlines()
+        lines[100] = lines[100].rsplit(",", 1)[0] + ",999"
+        full.write_text("\n".join(lines) + "\n")
+        with pytest.raises(cloud.CloudError, match="not the data"):
+            cloud._check_source(ops, tmp_path / f"sqlite/ops/{name}.db", full)
+    finally:
+        mlflow.set_tracking_uri(old)
+        conn = database.connect(f"{URL}#{name}", 10)
+        conn.script(f'DROP SCHEMA IF EXISTS "{name}" CASCADE')
+        conn.close()

@@ -37,6 +37,15 @@ Hai hành vi của chính sách Production, thêm sau rà soát thiết kế tr�
 
 Mọi thông số (hiệu chỉnh khoảng, ngưỡng giám sát, lịch train lại, chính sách Adaptive 6) được chọn trên 2018. Năm 2019 **không phải tập kiểm tra chưa từng thấy**: ngày 06/12/2026 đã chạy một backtest và một lượt replay 2019 với chính sách cũ hơn (commit `bebdd04`, `bb19072`, `7d37a41`). Vì vậy đây là một lượt chạy Production theo giao thức đã đóng băng trước khi chạy. Không chỉnh bất cứ thứ gì theo kết quả 2019. Muốn đổi thông số thì chọn lại trên 2018 và ghi lý do.
 
+## Trang dự báo
+
+Trang dành cho nhân viên bệnh viện, chỉ đọc. Nội dung, câu chữ và quy tắc: [giao thức độ tin cậy](giao-thuc-do-tin-cay.md), phần I. Phần tính nằm trong `src/bloodcast/reliability.py`, phần hiển thị trong `src/bloodcast/dashboard.py`, các con số trong `configs/public/forecast_page.yaml`.
+
+- **Ba câu kết luận,** xét theo thứ tự: "Chưa có kết luận" (thiếu số thật của hôm qua, hoặc chưa có dự báo cho ngày mai), "Cần kiểm tra thêm", "Có thể tham khảo". Trang không khuyên dùng một con số khác.
+- **Hai lý do cảnh báo:** từ 7 trên 28 ngày gần nhất có nhu cầu cao hơn mức đã báo; hoặc 365 ngày gần nhất kém hơn trung bình 7 ngày rõ ràng. Có cả hai thì ghi cả hai.
+- **Ngày chưa có số thật** không được chấm và không được điền. 28 và 365 ngày là những ngày gần nhất *có số thật*, nên có thể trải dài hơn 28 hay 365 ngày trên lịch. Một ngày chỉ so được với trung bình 7 ngày khi cả 7 ngày trước nó đều có số thật; vì vậy 7 ngày đầu sau khi bắt đầu vận hành chưa so được.
+- Biểu đồ, cảnh báo của hệ thống và chi tiết từng ngày nằm ở Grafana, không ở trang này.
+
 ## Ai dùng địa chỉ nào
 
 | Địa chỉ (`./demo open`) | Dùng để | Ai |
@@ -57,7 +66,29 @@ Ngoài `./demo`, Grafana là tùy chọn: đặt `GRAFANA_ADMIN_PASSWORD` trong 
 
 Liên kết Grafana trên trang dự báo mở đúng dashboard (**Operations · Prod** hoặc **Operations · Dev**) và đúng khoảng ngày đang xem. Hàng **Now** (các ô có `latest` ở tiêu đề) luôn là trạng thái hiện tại, không theo ngày.
 
-**Cảnh báo bảo mật:** các máy chủ này không có đăng nhập và chỉ nghe trên `127.0.0.1`. Ai mở được Grafana đều truy vấn được toàn bộ kho vận hành (chỉ đọc), và ai tới được cổng API đều đọc được `/export.zip`. Giữ chúng ở `127.0.0.1`, hoặc đặt sau một lớp đăng nhập nếu mở ra ngoài.
+**Cảnh báo bảo mật:** các máy chủ này (trừ trang nhập số liệu, mặc định tắt) không có đăng nhập và chỉ nghe trên `127.0.0.1`. Ai mở được Grafana đều truy vấn được toàn bộ kho vận hành (chỉ đọc), và ai tới được cổng API đều đọc được `/export.zip`. Giữ chúng ở `127.0.0.1`, hoặc đặt sau một lớp đăng nhập nếu mở ra ngoài.
+
+### Một địa chỉ chung (tùy chọn)
+
+Lớp phủ `docker-compose.navbar.yml` thêm một dịch vụ `navbar` (nginx) và gộp các giao diện vào một địa chỉ có thanh **Bloodcast | Dự báo | Vận hành | Mô hình**. Không dùng tệp này thì hệ thống chạy như cũ.
+
+```bash
+# trong .env (tên trong MLflow, không phải mã số; để trống thì mở danh sách):
+#   BLOODCAST_BAR_MODEL=platelet_total_forecast_prod
+#   BLOODCAST_BAR_DECISIONS=ops-public-zenodo-prod-production
+#   BLOODCAST_BAR_URL=https://...        # chỉ khi mở qua tên miền; mặc định http://127.0.0.1:8500
+C="docker compose -f docker-compose.yml -f docker-compose.navbar.yml"
+$C up -d navbar grafana                  # bật: http://127.0.0.1:8500 (đổi cổng bằng BAR_PORT)
+$C rm -sf navbar && docker compose up -d grafana   # tắt và quay lại như trước
+```
+
+- **Chỉ đọc.** MLflow không có đăng nhập và nhận lệnh ghi, nên proxy chỉ cho qua các yêu cầu có trong danh sách của `docker/navbar/default.conf.template`; còn lại trả 403. Danh sách này không bảo vệ các cổng riêng 5000, 5001, 3300: vẫn giữ chúng ở `127.0.0.1`.
+- **Nâng cấp MLflow hoặc Grafana:** chạy `tests/test_navbar.py`. Nếu một màn hình thiếu dữ liệu, tìm dòng 403 trong `$C logs navbar`, và chỉ thêm yêu cầu đó vào danh sách khi nó không ghi gì.
+- **Đổi kho MLflow:** đổi hai tên ở trên rồi chạy lại lệnh bật.
+- **Tab "Thử nghiệm"** (bàn làm việc MLflow) chỉ hiện khi đặt `BLOODCAST_BAR_MLFLOW_DEV=mlflow-dev:5000`. Tab này cũng chỉ đọc.
+- Grafana là dịch vụ có sẵn duy nhất bị đổi: khi bật, địa chỉ cũ của nó tự chuyển về địa chỉ chung. Trình duyệt nhớ lần chuyển này (301), nên sau khi tắt, máy đã mở địa chỉ cũ có thể phải xóa bộ nhớ đệm.
+- `navbar` nối cả ba mạng `front`, `prod`, `bench` vì phải tới được cả Grafana lẫn hai MLflow.
+- Một phần bị dừng hoặc chậm chỉ hiện thông báo trong khung của nó; các tab khác vẫn dùng được.
 
 ## Muốn làm gì → làm ở đâu
 
@@ -102,7 +133,87 @@ Không có model, run hay mục registry nào được chép từ bàn làm vi�
 4. Build bản phát hành: `./demo up` (từ chối nếu có thay đổi chưa commit).
 5. `./demo propose TÊN` gửi ứng viên đó vào gate rồi shadow của Production.
 
-`./demo up` từ chối khởi động hoặc tiếp tục Production khi image build từ thay đổi chưa commit, hoặc khi cấu hình/dữ liệu khác với lịch sử Production đã có. Một commit mới với cùng cấu hình và dữ liệu được ghi lại tự động trong state (`releases`). Đổi cấu hình hoặc dữ liệu có chủ ý: `./demo up --release "lý do"`. Diễn tập từ working tree: `./demo up --dirty` (các lượt chạy ghi cờ dirty).
+`./demo up` từ chối khởi động hoặc tiếp tục Production khi image build từ thay đổi chưa commit, hoặc khi cấu hình hay dữ liệu **quá khứ** khác với lịch sử Production đã có. Ngày mới và ngày đến trễ được nhận bình thường (xem [Dữ liệu lớn dần](#dữ-liệu-lớn-dần-mỗi-đêm)). Một commit mới với cùng cấu hình được ghi lại tự động trong state (`releases`). Đổi cấu hình hoặc dữ liệu có chủ ý: `./demo up --release "lý do"`. Diễn tập từ working tree: `./demo up --dirty` (các lượt chạy ghi cờ dirty).
+
+### Dữ liệu lớn dần mỗi đêm
+
+Với `daily_feed: true` (cấu hình Production và diễn tập 2018), mỗi đêm hệ thống nhận thêm dữ liệu đến hết ngày hôm trước, kiểm tra, lưu tệp thành một phiên bản DVC, dự báo, rồi ghi vào MLflow (thí nghiệm `<experiment>-nights`): mã DVC, SHA-256 của tệp, ngày dữ liệu cuối và số dòng. Phiên bản nằm trên máy, trong `<kho>-data/` cạnh kho vận hành; không có remote và không tải lên đâu. `./demo backup` chép cả thư mục này.
+
+| Tình huống | Hệ thống làm gì |
+|---|---|
+| Ngày mới | Nhận |
+| Ngày mới nhất chưa có | Điền tạm và vẫn dự báo, trong giới hạn `max_missing_days`; quá giới hạn thì dừng |
+| Ngày đến trễ | Nhận; các đêm sau dùng số thực. Dự báo đã phát hành cho ngày đó được chấm và đánh dấu `late` |
+| Ngày quá khứ bị sửa hoặc bị xóa | Dừng, cho đến khi có người chấp nhận bằng `./demo up --release "lý do"` |
+| Cấu hình bị đổi | Dừng, như trên |
+
+**Quy tắc cho MAE báo cáo:** so dự báo đã phát hành với giá trị mới nhất nhận được. Ngày đến trễ và ngày được sửa đều được tính và có nhãn (`late`, `corrected`); giá trị đầu tiên vẫn được giữ. Bảng `monitoring` giữ nguyên những gì từng đêm đã thấy, nên cảnh báo và quyết định cũ không đổi. Màn phát lại lịch sử cũng hiện giá trị của đêm đó, nên có thể khác MAE báo cáo ở những ngày này.
+
+**Tên và mô tả của các thí nghiệm** (chỉ dữ liệu công khai có mô tả). Mặc định các thí nghiệm mang tên `<experiment>-nights`, `-decisions`, `-evaluations` và `-comparisons`. Muốn tên hay mô tả khác thì thêm vào tệp cấu hình vận hành trước đêm đầu tiên; đổi tên giữa chừng sẽ mở một thí nghiệm mới:
+
+```yaml
+mlflow_experiments:
+  nights: {name: platelet-demand-nightly}
+  training: {description: "Dòng đầu viết chữ thường, không dùng Markdown."}
+```
+
+**Khôi phục một đêm** từ mã lượt chạy MLflow, rồi dự báo lại và so với bản đã phát hành:
+
+```bash
+python tools/restore_night.py --run-id MÃ_LƯỢT_CHẠY
+```
+
+Mã thoát: 0 là giống, 1 là khác, 2 là không khôi phục được (có nêu lý do).
+
+**Giới hạn của bộ kiểm tra độc lập:** `tools/verify_production.py` dựng lại tệp của từng đêm từ một tệp nguồn. Lịch sử có ngày đến trễ hoặc bị sửa không dựng lại được theo cách đó, nên bộ kiểm tra báo `FAIL` và nêu đêm đầu tiên, không cho qua.
+
+### Nhập số liệu bằng tay
+
+Dùng khi một ngày chưa có số liệu, hoặc số liệu của một ngày bị sai. Trang này **mặc định tắt**, chạy riêng, phải đăng nhập và chỉ nghe trên `127.0.0.1`. Trang dự báo và Grafana không đổi, vẫn chỉ đọc.
+
+```bash
+./demo entry on TÊN
+```
+
+Lệnh hỏi mật khẩu (chỉ lưu mã băm trong `.env.demo`) và in địa chỉ. Mỗi lần bật chỉ có một người dùng. Tắt bằng `./demo entry off`; số liệu đã nhập được giữ.
+
+| Nhập gì | Hệ thống làm gì |
+|---|---|
+| Ngày mới hoặc ngày còn thiếu | Lưu, tạo phiên bản DVC, báo có kịp dự báo tiếp theo không |
+| "Chưa biết" | Lưu là ngày thiếu, **khác** với số 0; quá `max_missing_days` thì đêm sau dừng, trang báo trước |
+| Số khác thường | Hỏi xác nhận với mọi cấu hình và mọi ngày được nhập hay sửa: tổng bằng 0, hoặc cao hơn `extreme_value_ratio` lần mức nền. Cấu hình không ghi tỉ lệ này thì lấy số đã chọn trong `reports/thesis_study/basis/verdicts.yaml`. Chỉ với chính sách B và C, số chưa xác nhận của ngày mới nhất mới làm đêm dừng |
+| Số đã có làm đêm dừng (chính sách B, C) | Trang hiện số đó với nút **Số này đúng**. Bấm là xong, không phải nhập lại |
+| Sửa một ngày đã có | Phải chọn lý do; giá trị cũ được giữ trong nhật ký |
+| Ngày mà tệp nguồn chỉ có một trong hai số | Tính là ngày chưa có số liệu. Nhập đủ hai số, không cần lý do; số đã có được ghi trong nhật ký |
+| Ngày tương lai, số âm, không phải số nguyên, trùng ngày | Từ chối |
+| Nhiều ngày một lần (dán hoặc chọn tệp CSV) | Kiểm tra từng dòng như trên. Có dòng sai thì không lưu dòng nào và nêu số dòng, lý do. Các dòng khác thường được liệt kê rồi xác nhận chung một lần |
+
+Tệp CSV là UTF-8, tối đa 32 KB, ngăn cách bằng dấu phẩy, chấm phẩy hoặc tab. Hai cột cuối có thể bỏ. `chua_biet` ghi `x` khi chưa có số; `ly_do` ghi như trong danh sách trên trang.
+
+```csv
+ngay,cap_cuu,thuong,chua_biet,ly_do
+10/01/2018,3,64,,
+11/01/2018,,,x,
+09/01/2018,2,58,,Nhập nhầm số
+```
+
+Mỗi lần lưu ghi lại ai, lúc nào, số cũ, số mới, lý do và phiên bản DVC. Nhật ký chỉ thêm, không sửa, nằm trong `<kho>-data/entries.db` và có trong `./demo backup`. Không nhập thông tin người bệnh; trang không có ô ghi chú tự do.
+
+- **Dự báo đã phát hành không bao giờ đổi.** Nếu lượt chạy đêm đã đọc dữ liệu, số vừa nhập dành cho đêm sau và trang ghi "KHÔNG KỊP".
+- **Sửa một ngày mà đêm trước đã dùng** là đổi dữ liệu quá khứ: đêm sau dừng cho đến khi kỹ sư chấp nhận bằng `./demo up --release "lý do"`.
+- **Một lần xác nhận** chỉ dùng cho đúng người đó và đúng các số đang hiện. Nếu có ai lưu gì khác trước đó, trang hỏi lại, kể cả khi số đó không còn khác thường. Số đã xác nhận trên trang thì đêm không hỏi nữa.
+- **Sửa một ngày thành "chưa biết"** thì ngày đó không còn trong sai số và số ngày đã đối chiếu, tính từ đêm sau. Cảnh báo cũ và nhật ký giữ nguyên.
+- **Thiếu từ 7 ngày liền:** tệp nguồn không ghi ngày, nên các ngày sau khoảng trống sẽ bị đọc sai ngày. Trang từ chối và nêu khoảng còn thiếu. Nhập ít nhất một ngày ở giữa trước, hoặc nhập cả khoảng trong một bảng.
+- **Đêm đã dừng hoặc bị ngắt giữa chừng:** nhập hoặc sửa số rồi chạy lại. Số nhập sau khi đêm đó đọc dữ liệu vẫn được dùng cho lần chạy lại. Nhật ký thêm một dòng về lần khôi phục (bảng `recoveries`), các dòng cũ giữ nguyên.
+- **Mỗi lúc chỉ một lượt chạy đêm** cho một kho (khóa `<kho>-data/night.lock`). Lượt thứ hai bị từ chối. Dịch vụ khởi động lại, tạm dừng hay quay về trong lúc đó không động đến dữ liệu lượt đang chạy đã đọc.
+- **Tải tệp lên** mà tệp trống hoặc bị đứt giữa chừng thì không lưu gì, kể cả bảng đang dán.
+- Số nhập tay được ưu tiên hơn tệp nguồn. Nếu tệp nguồn về sau có thêm thông tin cho ngày đó (ví dụ thời tiết), ngày đó được tính là đã đổi.
+
+Dòng lệnh dùng cùng một đoạn mã với trang: `python -m bloodcast.ops.entry add --help`. Với số khác thường, lệnh hiện số đó và một mã; chạy lại với `--confirm MÃ` để lưu. Lệnh `confirm` cho số đã có cũng vậy.
+
+### Chế độ phát triển
+
+`BLOODCAST_DEVELOPMENT_MODE=1` (hoặc `./demo up --development`) tắt kiểm tra bản phát hành, kiểm tra niêm phong và quy tắc giao thức đóng băng. Mọi lượt chạy khi đó mang nhãn `development, not evidence` trong kho và MLflow. Nhãn ở lại với kho kể cả khi tắt chế độ này: kho đó không niêm phong được và không qua được bộ kiểm tra. Muốn có bằng chứng thì bắt đầu kho mới. Mặc định là tắt.
 
 ## Vận hành hằng ngày
 
@@ -230,3 +341,12 @@ docker compose --project-name TEN_RIENG exec scheduler python -m bloodcast.flows
 Đặt `OPS_CONFIG` tới cấu hình nguồn và `OPS_MODE=live` để chạy theo lịch hằng đêm (`--mode` của dòng lệnh mặc định theo `OPS_MODE`). Các cổng chỉ mở trên `127.0.0.1`: dashboard 8501, API 8000, MLflow 5000, Prefect 4200, Grafana 3300, Prometheus 9090; đổi bằng các biến `*_PORT`, các liên kết trên dashboard theo đúng các cổng đó. Prometheus ghim theo digest; Grafana dựng từ `docker/grafana` (image gốc ghim digest, plugin SQLite kiểm tra SHA-256).
 
 Với dữ liệu bệnh viện, dùng `configs/hospital*.yaml` và kho MLflow cục bộ. Code từ chối ghi kết quả ra ngoài `data/private_reports/` và từ chối máy chủ MLflow từ xa.
+
+Chạy cả Dev và vận hành trên một chế phẩm khác, với bảng tổng theo ngày (mẫu: `configs/templates/hospital_daily.example.yaml`):
+
+```bash
+.venv/bin/python tools/run_private_dev.py --config configs/hospital_TEN.yaml      # chọn biến, thông số, mô hình khởi đầu và nhịp huấn luyện từ đầu
+.venv/bin/python tools/run_private_policy.py --config configs/hospital_TEN.yaml   # vận hành từng đêm; bị dừng thì chạy lại lệnh này để đi tiếp
+```
+
+Dev chỉ đọc các ngày trước ngày vận hành đầu tiên và chỉ chạy một lần cho mỗi thư mục kết quả. Ngưỡng cảnh báo, shadow và cổng huấn luyện lại giữ theo nghiên cứu công khai.

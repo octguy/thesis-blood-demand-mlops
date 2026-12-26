@@ -1,0 +1,60 @@
+# Rà soát phương pháp trước năm 2019 (khóa: docs/giao-thuc-phuong-phap.md, tools/run_method_review.py).
+# Mỗi giá trị ghi kèm mục đã đặt ra nó. Đổi giá trị nào = một nghiên cứu mới.
+study_version: v2
+experiment: method-review
+
+# Giá trị đang dùng, được đối chiếu với reports/thesis_study/{2,3,4}_selected_*.yaml trước khi chạy
+current: {starting_model: quantile_regression, cadence_days: 90, alert_level: 7}
+
+# Quy ước chung, "Hai lần chạy riêng" và "Mốc". Mốc 2017 = mốc 2018 lùi 365 ngày, như year_before() của phép thử bổ sung
+years:
+  2017: {warm_up: {start: "2016-09-11", end: "2016-12-31"}, period: {start: "2017-01-01", end: "2017-12-31"}, origins: {start: "2017-01-29", end: "2017-11-19"}}
+  2018: {warm_up: {start: "2017-09-11", end: "2017-12-31"}, period: {start: "2018-01-01", end: "2018-12-31"}, origins: {start: "2018-01-29", end: "2018-11-19"}}
+judge_on: 2017                  # mục I: phải tốt hơn rõ trên năm này
+must_not_lose_on: 2018          # mục I: pinball không được cao hơn trên năm này
+origins: {every_days: 7, per_year: 43}
+
+# Quy ước chung: khối 14, kèm 7 và 28; 10.000 lần; hạt giống 42; khoảng danh nghĩa 95%
+bootstrap: {block_days: 14, sensitivity_block_days: [7, 28], draws: 10000, seed: 42, confidence_percent: 95}
+
+# "Đúng hệ thống cuối cùng" (mục I); các cửa sổ 28 ngày từ threshold_study.yaml; 56 ngày và gamma 0 giữ như giao thức ngưỡng
+policy: {shadow_days: 28, margin_percent: 0, gate: better, recheck_days: 28, monitor_days: 28, calibration_days: 56, calibration_gamma: 0.0}
+
+part_I:
+  model_cadence_days: 30              # "ở nhịp 30 ngày như lúc chọn ban đầu"
+  cadences: [1, 3, 7, 30, 90]
+  no_refit: 0                         # chỉ là mốc so (0 = không huấn luyện lại, như thesis_study.yaml)
+  alert_levels: [4, 5, 6, 7, 8]
+
+part_II:
+  tolerance_year: 2017                # mức cho phép lấy từ các lần huấn luyện bình thường của năm này
+  test_year: 2018
+  window_days: 28                     # cửa sổ xét T-28 .. T-1; bản thử học đến T-29
+  tolerance_percentile: 95            # nội suy tuyến tính
+  accepted_false_block_percent: 5     # mức do nhóm chấp nhận
+  score_days: 28
+  long_score_days: 90                 # báo kèm
+  long_origins: 36                    # số mốc còn đủ 90 ngày
+  origin_block: 8
+  model_defects: {shift_percent: [-40, -20, -10, -5, -2.5, 2.5, 5, 10, 20, 40], half_interval: true}   # như phép thử shadow
+  data_defects: {days: 28, factors: [0.5, 2]}
+  live_defects: {one_day_late: true, missing_level: true}   # báo riêng, không dùng để chọn
+  least_work_first: [G2, G1, G3]
+
+part_IIIa:
+  first_day: "2017-01-01"
+  last_day: "2018-12-31"
+  window_days: 28
+  apart_days: 56
+  least_rise_percent: 10              # chỉ để giới hạn độ dài bảng
+  watch_days: 56
+  shuffles: 2000                      # xáo trộn thứ tự các tuần
+  week_days: 7
+
+part_IV:
+  coverage: 0.8
+  fault_year: 2018                    # lỗi vào ngày 15 mỗi tháng của 2018
+  fault_day_of_month: 15
+
+# Chỉ dùng để đối chiếu với kết quả 2018 đã biết (--part known), không quyết định gì
+known: {year: 2018, alert_shadow_days: 14, stored_decimals: 6, tolerance: 1.0e-8}
