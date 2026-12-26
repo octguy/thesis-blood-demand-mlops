@@ -823,6 +823,8 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         from . import policies
 
         policies.check(ctx.ops, start)
+    if start > ctx.frame.index[-1]:  # the days right before operation have no number: missing days like any other
+        _wait_no_longer(ctx, start)
     retraining = policy or ctx.ops["retraining"]
     iv = ctx.ops["initial_validation"]
     began = time.perf_counter()

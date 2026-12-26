@@ -78,6 +78,18 @@ def test_a_missing_month_stops_policy_c_until_each_day_is_marked_unknown(hospita
     run(0)
 
 
+def test_operation_can_begin_right_after_a_missing_month(hospital):
+    """Learn from the days before the gap, operate from the first day after it: the table ends when the gap begins."""
+    y, gap = demand(LAST), pd.date_range(day(-31), day(-1))
+    run = hospital("pool", y, "t", missing=gap)
+    with pytest.raises(policies.UnknownDays) as stop:
+        run(0)
+    assert stop.value.days == list(gap)
+    for d in gap:
+        entry.save(run.path, d.date(), unknown=True, by="lan")
+    run(0), run(1)
+
+
 def test_a_total_can_be_entered_and_corrected_but_not_split(hospital):
     run = hospital("pool", demand(LAST), "t", missing=[day(0)])
     run(0)
