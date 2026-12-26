@@ -1,6 +1,7 @@
 """The data a night received: bring in the new day, notice changes to past days, keep each version with DVC.
 
-Each store has its own folder next to it, `<store_name>-data/`:
+With PostgreSQL the entry log and night lock live in the database. Only the local DVC cache holds the files.
+With SQLite each store has its own folder next to it, `<store_name>-data/`:
 - `received.csv`    the data file as it stood that night (written here when the configuration has `daily_feed: true`)
 - `entries.db`      the days entered or corrected by hand, never edited (ops/entry.py)
 - `night.lock`      held by the process that runs the nights (`owned`)
@@ -30,7 +31,7 @@ from .. import hospital, privacy, sources
 from ..pipeline import _file_sha256
 from ..validate import DataValidationError
 from . import database
-from .store import Store, _now
+from .store import Store, _now, ensure_entry_schema
 
 TOTALS = "hospital_daily"  # the source with one dated line and one number per day (sources.load_hospital_daily)
 CONFIRMED = "confirm"  # the action of an entry that only says: the value of this day is right
@@ -82,9 +83,11 @@ def upstream(config: str | Path) -> tuple[dict, dict, Path | str]:
 
 @contextlib.contextmanager
 def owned(store_path: str | Path):
-    """Yields whether this process is now the only one that runs nights on the store, until the block ends. It is SQLite's
-    lock on an empty file, which the system takes back from a process that dies. So a night that is not finished is dead
-    if this yields True."""
+    """Try to own the night until this connection closes, even if the process dies."""
+    if database.is_postgres(store_path):
+        with contextlib.closing(database.connect(store_path, timeout=10)) as con:
+            yield bool(con.execute("SELECT pg_try_advisory_lock(?, hashtext(?))", (database.NIGHT_LOCK, con.schema)).fetchone()[0])
+        return
     home = folder(store_path)
     home.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(home / "night.lock", timeout=0, isolation_level=None)
@@ -101,58 +104,63 @@ def owned(store_path: str | Path):
         con.close()
 
 
-def entry_log(home: Path) -> sqlite3.Connection:
-    """The days entered by hand (ops/entry.py writes them). A NULL value means unknown, 0 is zero. `reads` says which
-    entries a night could see when it read its data, `recoveries` which of these nights made no forecast (give_up). Rows
-    are only ever added, in all three."""
-    home.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(home / "entries.db", timeout=60, isolation_level=None)
-    con.row_factory = sqlite3.Row
-    con.execute("""CREATE TABLE IF NOT EXISTS entries (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, action TEXT NOT NULL,
-        emergency INTEGER, regular INTEGER, old_known INTEGER NOT NULL, old_emergency INTEGER, old_regular INTEGER,
-        reason TEXT, confirmed INTEGER NOT NULL, entered_by TEXT NOT NULL, entered_at TEXT NOT NULL,
-        dvc_md5 TEXT NOT NULL, file_sha256 TEXT NOT NULL, used_from TEXT NOT NULL)""")
-    con.execute("CREATE TABLE IF NOT EXISTS reads (id INTEGER PRIMARY KEY, night TEXT NOT NULL, last_entry INTEGER NOT NULL)")
-    con.execute("""CREATE TABLE IF NOT EXISTS recoveries (
-        id INTEGER PRIMARY KEY, last_read INTEGER NOT NULL, night TEXT, after_entry INTEGER, last_entry INTEGER, at TEXT NOT NULL)""")
-    return con
+def entry_log(home: Path | str):
+    """Append-only entries, reads and recoveries in the data folder or the PostgreSQL store.
+    NULL is unknown, 0 is zero. A read records the last entry visible to a night, a recovery a night with no forecast.
+    """
+    if database.is_postgres(home):
+        con = database.connect(home, timeout=60)
+        # Saves read committed store state while the night holds the store writer lock.
+        con.write_lock = database.ENTRY_LOCK
+    else:
+        home.mkdir(parents=True, exist_ok=True)
+        con = sqlite3.connect(home / "entries.db", timeout=60, isolation_level=None)
+        con.row_factory = sqlite3.Row
+    try:
+        ensure_entry_schema(con)
+        return con
+    except BaseException:
+        con.close()
+        raise
+
+
+def log_for(store_path: str | Path):
+    return contextlib.closing(entry_log(store_path if database.is_postgres(store_path) else folder(store_path)))
 
 
 # The entries with `first_night`, the first forecast that may use each. That is `used_from` as it was saved. But if the
 # night that was reading then made no forecast, what was saved for the night after it is in time for its next attempt.
 ENTRIES = """(SELECT e.*, COALESCE((SELECT r.night FROM recoveries r WHERE r.night = date(e.used_from, '-1 day') AND e.day < r.night
-    AND e.id > r.after_entry AND e.id <= r.last_entry LIMIT 1), e.used_from) AS first_night FROM entries e)"""
+    AND e.id > r.after_entry AND e.id <= r.last_entry LIMIT 1), e.used_from) AS first_night FROM entries e) AS eligible"""
 # The reads that no recovery has settled.
-OPEN_READS = "(SELECT * FROM reads WHERE id > (SELECT COALESCE(MAX(last_read), 0) FROM recoveries))"
+OPEN_READS = "(SELECT * FROM reads WHERE id > (SELECT COALESCE(MAX(last_read), 0) FROM recoveries)) AS unsettled"
 
 
-def reading(con: sqlite3.Connection, following: pd.Timestamp) -> pd.Timestamp | None:
+def reading(con, following: pd.Timestamp) -> pd.Timestamp | None:
     """The night that has read its data and whose forecast is not out yet. `following`: the next forecast."""
     night = con.execute(f"SELECT MAX(night) FROM {OPEN_READS}").fetchone()[0]
     return pd.Timestamp(night) if night and pd.Timestamp(night) >= following else None
 
 
-def latest_entries(con: sqlite3.Connection, night=None) -> dict[str, tuple]:
+def latest_entries(con, night=None) -> dict[str, tuple]:
     """{day: (emergency, regular)} from the last entry of each day that the forecast for `night` may use, or simply the
     last one; (None, None) is a day marked unknown. An entry saved after a night read its data is not for that night, also when
     the night is run again or the whole history is replayed from the start. A confirmation enters nothing: the day keeps
     coming from the upstream file, or from the entry before it."""
-    rows = con.execute(f"SELECT * FROM {ENTRIES} WHERE first_night <= ? AND action <> ? ORDER BY id",
-                       ("9999" if night is None else str(pd.Timestamp(night).date()), CONFIRMED))
+    rows = database.query(con, f"SELECT * FROM {ENTRIES} WHERE first_night <= ? AND action <> ? ORDER BY id",
+                          ("9999" if night is None else str(pd.Timestamp(night).date()), CONFIRMED))
     return {r["day"]: (r["emergency"], r["regular"]) for r in rows}
 
 
 def confirmation(store_path: str | Path, day, night) -> dict | None:
     """The person's word that the value of `day` is right, if the last thing they said about that day, in time for
     `night`, was a confirmation: of the value already there (entry.confirm) or of an unusual one as it was typed."""
-    home = folder(store_path)
-    if not (home / "entries.db").exists():
+    if not database.is_postgres(store_path) and not (folder(store_path) / "entries.db").exists():
         return None
-    with contextlib.closing(entry_log(home)) as con:
-        row = con.execute(f"SELECT * FROM {ENTRIES} WHERE day = ? AND first_night <= ? ORDER BY id DESC LIMIT 1",
-                          (str(pd.Timestamp(day).date()), str(pd.Timestamp(night).date()))).fetchone()
-    return dict(row) if row and row["confirmed"] else None
+    with log_for(store_path) as con:
+        rows = database.query(con, f"SELECT * FROM {ENTRIES} WHERE day = ? AND first_night <= ? ORDER BY id DESC LIMIT 1",
+                              (str(pd.Timestamp(day).date()), str(pd.Timestamp(night).date())))
+    return rows[0] if rows and rows[0]["confirmed"] else None
 
 
 def asks(ops: dict) -> bool:
@@ -162,12 +170,12 @@ def asks(ops: dict) -> bool:
 
 def marked_unknown(store_path: str | Path, night) -> dict[str, dict]:
     """{day: entry} for every day whose last entry, in time for `night`, says that its number is unknown."""
-    home = folder(store_path)
-    if not (home / "entries.db").exists():
+    if not database.is_postgres(store_path) and not (folder(store_path) / "entries.db").exists():
         return {}
-    with contextlib.closing(entry_log(home)) as con:
-        rows = con.execute(f"SELECT * FROM {ENTRIES} WHERE first_night <= ? AND action <> ? ORDER BY id", (str(pd.Timestamp(night).date()), CONFIRMED))
-        last = {r["day"]: dict(r) for r in rows}
+    with log_for(store_path) as con:
+        rows = database.query(con, f"SELECT * FROM {ENTRIES} WHERE first_night <= ? AND action <> ? ORDER BY id",
+                              (str(pd.Timestamp(night).date()), CONFIRMED))
+        last = {r["day"]: r for r in rows}
     return {day: row for day, row in last.items() if row["emergency"] is None}
 
 
@@ -269,11 +277,12 @@ def file_until(source: dict, entries: dict[str, tuple], before) -> bytes:
     return content
 
 
-def receive(source: dict, target: Path, before, night: bool = False, restart: bool = False) -> None:
+def receive(source: dict, target: Path, before, night: bool = False, restart: bool = False, *, store_path=None) -> None:
     """Write what is known on the evening before `before`: the upstream file and the days entered by hand.
     `night`: the forecast for `before` is about to be made from it; entries saved later are not in it.
     `restart`: the store starts again, so no night has read anything yet. The entries stay."""
-    with contextlib.closing(entry_log(target.parent)) as con:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with contextlib.closing(entry_log(store_path if database.is_postgres(store_path) else target.parent)) as con:
         con.execute("BEGIN IMMEDIATE")  # an entry is either saved before this, or knows that it came after
         if restart:
             con.execute("INSERT INTO recoveries (last_read, at) SELECT id, ? FROM reads ORDER BY id DESC LIMIT 1", (_now(),))
@@ -308,7 +317,7 @@ def give_up(store_path: str | Path) -> None:
     """The nights that read their data and made no forecast, stopped or killed: they have to read again. What was entered
     since then for the night after is in time after all. Only for whoever ran these nights, or holds the store (`owned`)."""
     issued = next_night(store_path)
-    with contextlib.closing(entry_log(folder(store_path))) as con:
+    with log_for(store_path) as con:
         con.execute("BEGIN IMMEDIATE")
         con.execute(f"""INSERT INTO recoveries (last_read, night, after_entry, last_entry, at)
             SELECT (SELECT MAX(id) FROM reads), night, MIN(last_entry), (SELECT COALESCE(MAX(id), 0) FROM entries), ?

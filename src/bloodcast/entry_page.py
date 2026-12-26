@@ -9,7 +9,6 @@ save goes through ops.entry: save for one day, as on the command line, and save_
 
 from __future__ import annotations
 
-import contextlib
 import hmac
 import os
 import secrets
@@ -211,7 +210,7 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
         desk = entry.Desk(CONFIG)
     except entry.Refused as exc:
         return _page("Nhập số liệu", "<h1>Nhập số liệu nhu cầu tiểu cầu</h1>" + _note("bad", "Chưa nhập được", str(exc)), 503)
-    with contextlib.closing(received.entry_log(desk.home)) as log:
+    with received.log_for(desk.store) as log:
         entries, reading = desk.entries(log)
         waiting = desk.waiting(log, session["name"])
     missing = desk.missing(entries)

@@ -82,17 +82,17 @@ def _load(config: str, reset: bool = False, before=None, arrived=None, recover: 
     if arrived is not None and received.asks(ops):
         received.refuse_later(source, arrived)
     if before is not None:
-        received.receive(source, path, before, night=not reset, restart=reset)
+        received.receive(source, path, before, night=not reset, restart=reset, store_path=store)
     elif recover and (following := received.next_night(store)) is not None:
         received.give_up(store)
         try:
-            received.receive(source, path, following)
+            received.receive(source, path, following, store_path=store)
         except ValueError:  # an unreadable source stops the night, not the start of the services
             if not path.exists():
                 raise
             logging.getLogger("bloodcast.night").exception("The source cannot be read: starting with the data of the last night")
     elif not path.exists():
-        received.receive(source, path, received.next_night(store) or ops["simulation"]["start"])
+        received.receive(source, path, received.next_night(store) or ops["simulation"]["start"], store_path=store)
     return load_context(config, reset=reset, source_path=path)
 
 
