@@ -207,7 +207,7 @@ flowchart TB
   3. `lint`: chạy `ruff==0.17.6` (`--select E9,F`) trên `src tests tools notebooks` + chạy `promtool test rules` (`prom/prometheus:v2.55.1`) kiểm thử `docker/prometheus/tests/alerts_test.yml`.
   4. `test` (phụ thuộc `privacy`): Python 3.12, cài đúng `requirements.lock.txt` + `docker/requirements.services.txt`, chạy `pytest -q` (37 file test dùng hoàn toàn dữ liệu giả).
 - **`.github/workflows/docker.yml`** (chạy khi sửa `src/**`, `configs/**`, `docker/**`, `.dockerignore`, `pyproject.toml`, `requirements.lock.txt`, `docker.yml`):
-  - Build native không giả lập trên hai máy chủ của nhóm: `paid-vps` (`amd64`) và `oracle-vps` (`arm64`), dùng GHA buildx cache. Chi tiết: `docs/ci-cd.md`, mục Runners.
+  - Build native không giả lập trên máy của GitHub: `ubuntu-24.04` (`amd64`) và `ubuntu-24.04-arm` (`arm64`), dùng GHA buildx cache. Chi tiết: `docs/ci-cd.md`, mục Runners.
   - Tự kiểm tra `/app/data/external` rỗng và không có file `hospital` trong `/app/configs`.
   - Quét lỗ hổng bằng `aquasecurity/trivy-action@v0.36.0` (`severity: CRITICAL,HIGH`, `ignore-unfixed: true`, fail build nếu có lỗ hổng có bản vá).
   - Trên PR: chỉ build + scan. Trên `push` nhánh `main`: khi cả hai loại CPU đều đạt, job `release` push tag `:<sha>-amd64`, `:<sha>-arm64` rồi gộp thành multi-arch manifest `ghcr.io/octguy/thesis-blood-demand-mlops:<sha>` và `:main`, xuất `digest` bất biến.
