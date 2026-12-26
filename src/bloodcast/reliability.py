@@ -101,6 +101,28 @@ def served_range(rows: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
     return side("lower"), side("upper")
 
 
+def monthly_history(rows: pd.DataFrame, target: pd.Timestamp) -> pd.DataFrame:
+    """Calendar days up to yesterday, including gaps. Never substitute a filled value for actual use."""
+    if rows.empty:
+        return rows
+    history = rows.set_index(pd.to_datetime(rows["date"])).sort_index()
+    history = history[history.index < target]
+    if history.empty:
+        return history
+    history = history.reindex(pd.date_range(history.index[0].replace(day=1), target - DAY))
+    history["lower"], history["upper"] = served_range(history)
+    if "actual" not in history:
+        history["actual"] = np.nan
+    history["error"] = (history["actual"] - history["forecast"]).abs()
+    return history
+
+
+def month_totals(days: pd.DataFrame) -> tuple[float | None, float | None, int]:
+    scored = days.dropna(subset=["actual", "lower", "upper"])
+    outside = ~scored["actual"].between(scored["lower"], scored["upper"])
+    return number(days["actual"].sum(min_count=1)), number(days["error"].mean()), int(outside.sum())
+
+
 def extra_error(ours: pd.Series, average: pd.Series, boot: dict) -> tuple[float, float]:
     """The interval of how much larger our error is than the one of the plain average: paired blocks of days that never cross
     a missing day. The same draws, digit for digit, as `compare` of tools/run_thesis_study.py."""

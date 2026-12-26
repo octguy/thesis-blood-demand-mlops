@@ -208,3 +208,17 @@ def test_the_numbers_of_2018(day, numbers, history, counts, conclusion):
     assert (round(seen.last_seven), round(seen.last_week), round(seen.same_weekday)) == history
     assert (seen.inside, seen.above, seen.below) == counts
     assert seen.conclusion == conclusion and seen.error_year < seen.average_error_year
+
+
+def test_month_uses_only_prior_actuals_and_unrounded_served_limits():
+    rows = pd.DataFrame({
+        "date": ["2019-02-28", "2019-03-01", "2019-03-02", "2019-03-04", "2019-03-05"],
+        "actual": [50, None, 85, 70, 999], "forecast": [50, 69, 80.5, 72, 1],
+        "lower": 71, "upper": 90, "served_lower": 70, "served_upper": 84.9,
+    })
+    history = rel.monthly_history(rows, pd.Timestamp("2019-03-05"))
+    march = history.loc["2019-03"]
+    assert list(march.index.day) == [1, 2, 3, 4]
+    assert march.forecast.iloc[0] == 69 and march.actual.isna().tolist() == [True, False, True, False]
+    assert rel.month_totals(march) == (155, 3.25, 1)
+    assert rel.month_totals(march.iloc[:1]) == (None, None, 0)

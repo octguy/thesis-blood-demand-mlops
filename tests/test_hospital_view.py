@@ -189,3 +189,18 @@ def test_one_snapshot_holds_the_year_and_the_days_before_it(monkeypatch):
     dash._render_live("prod")
     rules = dash._rules()
     assert asked["days"] == SNAPSHOT_DAYS >= rules.comparison_days + rules.plain_average_days + 1
+
+
+def test_month_choice_and_missing_days():
+    app = show(scored([50] * 10 + [None, 115] + [70] * 28))
+    panel = next(e for e in app.expander if e.label == "Xem theo tháng")
+    assert not app.dataframe
+    app.session_state[panel.proto.id] = True
+    app.run()
+    assert not app.exception
+    assert app.selectbox[0].options == ["12/2018", "11/2018"]
+    assert any("không tính vào tổng" in c.value and "01/12" in c.value for c in app.caption)
+    assert any("2075 túi" in m.value and "1 ngày" in m.value for m in app.markdown)
+    assert list(app.dataframe[0].value.iloc[0]) == ["01/12", "chưa có", "69", "44 – 109", "—"]
+    app.selectbox[0].select("11/2018").run()
+    assert any("500 túi" in m.value for m in app.markdown)

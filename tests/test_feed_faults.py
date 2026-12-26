@@ -259,6 +259,7 @@ def test_after_the_only_scored_day_is_withdrawn_no_error_and_no_last_day_is_give
     from bloodcast.api import app
 
     snapshot = TestClient(app).get("/snapshot").json()
+    assert [r["date"] for r in snapshot["unscored"]] == ["2019-01-02", "2019-01-01"]
     assert (snapshot["last_scored_date"], snapshot["n_scored"], snapshot["monitoring"]) == (None, 0, [])
 
 

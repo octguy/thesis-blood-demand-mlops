@@ -448,6 +448,14 @@ def snapshot(
         n_scored, mon = len(reported), reported[-days:]
         last_scored_date = reported[-1]["date"] if reported else None
 
+        # A day without an observation still has an issued forecast for the monthly table.
+        unscored = s.query(
+            """SELECT f.target_date AS date, f.forecast, f.lower, f.upper, f.served_lower, f.served_upper
+               FROM forecasts f LEFT JOIN actuals a ON a.date = f.target_date AND a.series = f.series
+               WHERE f.role = 'champion' AND f.target_date < ? AND f.target_date >= ? AND a.date IS NULL
+               ORDER BY f.target_date DESC LIMIT ?""",
+            (latest["target_date"], mon[0]["date"] if n_scored > days else "", days),
+        ) if latest else []
         alerts_rows = s.query("SELECT * FROM alerts ORDER BY date DESC, rowid DESC LIMIT 200")
         events_rows = s.query("SELECT * FROM model_events ORDER BY date, rowid")
 
@@ -478,6 +486,7 @@ def snapshot(
         "n_forecasts": n_forecasts,
         "n_scored": n_scored,
         "monitoring": mon,
+        "unscored": unscored,
         "alerts": alerts_rows,
         "events": events_rows,
         "shadow_champion": shadow_champ,

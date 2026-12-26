@@ -745,8 +745,8 @@ def test_toolbar_is_hidden_for_viewers():
     assert 'toolbarMode = "minimal"' in config.read_text()
 
 
-def test_the_page_has_no_widget_tour_or_second_table():
-    """The page is the one card of docs/giao-thuc-do-tin-cay.md: nothing to operate, no ledger, chart or stock comparison."""
+def test_monthly_table_is_collapsed_by_default():
+    """The monthly details should not load until requested."""
     from streamlit.testing.v1 import AppTest
 
     app = AppTest.from_string("""
@@ -762,7 +762,8 @@ _render_dashboard_body("prod", {"state": {"run_mode": "demo"}, "latest": {"targe
             walk(child)
 
     walk(app.main)
-    assert blocks.count("html") == 1 and set(blocks) <= {"subheader", "caption", "html", "markdown"}
+    assert blocks.count("html") == 1 and set(blocks) <= {"subheader", "caption", "html", "markdown", "expander"}
+    assert "Xem theo tháng" in [e.label for e in app.expander]
 
 
 # ---------------------------------------------------------------- export

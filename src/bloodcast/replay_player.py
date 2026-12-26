@@ -328,6 +328,11 @@ def recorded_snapshot(bundle, frame):
         for row in bundle["monitoring"]
         if row["d"] < day
     ]
+    scored = {row["date"] for row in monitoring}
+    unscored = [
+        {"date": row["d"], **{key: row.get(field) for field, key in _FORECAST_FIELDS.items()}}
+        for row in bundle["forecasts"][:frame] if row["d"] not in scored
+    ]
     alerts = [
         {
             "date": row["d"],
@@ -369,6 +374,7 @@ def recorded_snapshot(bundle, frame):
         "state": state,
         "latest": latest,
         "monitoring": monitoring,
+        "unscored": unscored,
         "alerts": alerts,
         "last_scored_date": monitoring[-1]["date"] if monitoring else None,
     }

@@ -161,6 +161,34 @@ def _mode() -> str:
         return "light"
 
 
+def _monthly(snap: dict, target: pd.Timestamp) -> None:
+    with st.expander("Xem theo tháng", on_change="rerun") as panel:
+        if not panel.open:
+            return
+        rows = pd.DataFrame([*(snap.get("monitoring") or []), *(snap.get("unscored") or [])])
+        history = rel.monthly_history(rows, target)
+        if history.empty:
+            st.caption("Chưa có ngày nào trước ngày dự báo.")
+            return
+        months = history.index.strftime("%m/%Y")
+        month = st.selectbox("Tháng", months.unique()[::-1])
+        days = history[months == month]
+        total, error, outside = rel.month_totals(days)
+        mae = "chưa có" if error is None else f"{_decimal(error)} {UNIT}"
+        st.write(f"Từ {days.index[0]:%d/%m} đến {days.index[-1]:%d/%m} · Đã dùng **{_bags(total)}** · "
+                 f"Sai số trung bình **{mae}** · Ngoài mức đã báo **{outside} ngày**")
+        missing = days.index[days["actual"].isna()]
+        if len(missing):
+            st.caption("Chưa có số thật, không tính vào tổng và sai số: " + ", ".join(missing.strftime("%d/%m")) + ".")
+        st.dataframe({
+            "Ngày": days.index.strftime("%d/%m"),
+            "Đã dùng": days.actual.map(lambda n: "chưa có" if pd.isna(n) else f"{n:.0f}"),
+            "Dự báo": days.forecast.map(lambda n: "—" if pd.isna(n) else f"{n:.0f}"),
+            "Mức đã báo": [f"{lo:.0f} – {hi:.0f}" if pd.notna(lo) and pd.notna(hi) else "—" for lo, hi in zip(days.lower, days.upper)],
+            "Sai số": days.error.map(lambda n: "—" if pd.isna(n) else _decimal(n)),
+        }, hide_index=True)
+
+
 def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
     state, latest = snap.get("state") or {}, snap.get("latest")
     rows = pd.DataFrame(snap.get("monitoring") or [])
@@ -174,6 +202,7 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
     st.subheader(f"Dự báo nhu cầu {'tiểu cầu' if target == 'platelet_total' else show.get('series_label') or target or 'máu'}")
     st.caption("Dự báo nhu cầu, không phải số lượng cần đặt hàng.")
     st.html(card(seen, _mode()))
+    _monthly(snap, seen.target)
 
 
 def _render_live(env: str) -> None:
