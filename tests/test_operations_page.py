@@ -67,9 +67,9 @@ def test_every_panel_shows_its_rows(client, env):
     r = client.get("/operations", params={"env": env})
     assert r.status_code == 200 and "Query failed" not in r.text and "$_" not in r.text and "${" not in r.text and "__" not in r.text
     assert 'name="start" value="2019-01-01"' in r.text and 'name="end" value="2019-04-10"' in r.text  # the days that exist
-    assert r.text.count("<section") == len(page.BOARDS[env]["panels"]) == (15 if env == "prod" else 11)
+    assert r.text.count("<section") == len(page.BOARDS[env]["panels"]) == (16 if env == "prod" else 12)
     assert "v2 since 2019-02-20" in _section(r.text, "Champion")
-    assert "Pinball loss, 28d" in r.text and "PSI demand, 56d" in r.text
+    assert "MAE, 28d" in r.text and "Pinball loss, 28d" in r.text and "PSI demand, 56d" in r.text
     alerts = _section(r.text, "Open alerts")
     assert "7 &gt;= 6" in alerts and "critical" in alerts and "Retrain 2019-04-11" not in alerts
     assert "-10.0%" in _section(r.text, "Decisions")

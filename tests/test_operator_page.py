@@ -184,6 +184,16 @@ def test_pinball_is_the_stored_rolling_mean_with_gaps_before_the_window_is_full(
     assert got["critical"].iloc[0] == pytest.approx(st_["reference_score"] * ratios["score_ratio_critical"])
 
 
+def test_mae_is_the_mean_absolute_error_of_the_window(store):
+    got = run(store, sql_of("MAE${window}"))
+    mon = monitoring(store)
+    error = (mon["actual"] - mon["forecast"]).abs()
+    assert list(got["time"]) == [stamp(d) for d in mon["date"].dt.date.astype(str)]
+    np.testing.assert_allclose(got["daily"], error)
+    assert got["rolling"].iloc[:WINDOW - 1].isna().all()
+    np.testing.assert_allclose(got["rolling"].iloc[WINDOW - 1:], error.rolling(WINDOW).mean().iloc[WINDOW - 1:])
+
+
 def test_coverage_shows_served_and_raw_with_target_and_limits_from_the_state(store):
     got = run(store, sql_of("Coverage${window}"))
     mon = monitoring(store)
