@@ -45,6 +45,7 @@ from ..features import build_features
 from ..models import quantile_model_spec
 from ..pipeline import _resolve_config, _series_frame, source_identity
 from ..privacy import check_output_dir, check_store_url, check_tracking_uri, is_private
+from ..run_tags import HIDDEN
 from ..tracking import (
     FINISHED,
     SHADOW_EVENTS,
@@ -57,10 +58,9 @@ from ..tracking import (
     trace_work,
 )
 from ..validate import DataValidationError, validate
-from . import calibration, database, evidence, received, records
+from . import baseline, calibration, database, evidence, received, records
 from .candidates import validate_candidate
 from .lineage import Decisions
-from . import baseline
 from .monitor import PSI, evaluate_rules, psi
 from .registry import Registry
 from .scoring import QuantileScore
@@ -458,7 +458,7 @@ def _publish_nights(ctx: Context, lineage: Decisions) -> None:
         key = f"{digest}@{row['recorded_at']}"
         if ctx.store.get_state().get("nights_experiment") != exp:
             ctx.store.set_state({"nights_experiment": exp})  # the operations board links a night to its run
-        found = client.search_runs([exp], f"tags.night_key = '{key}' AND {FINISHED}", max_results=1)
+        found = client.search_runs([exp], f"tags.`{HIDDEN}night_key` = '{key}' AND {FINISHED}", max_results=1)
         if found:
             run_id = found[0].info.run_id
         else:
@@ -466,10 +466,10 @@ def _publish_nights(ctx: Context, lineage: Decisions) -> None:
             run_id = client.create_run(exp, run_name=records.run_name(row["forecast_date"], "night", recipe["models"]["champion"]["version"], "forecast issued"), tags={
                 **records.labels(ctx, "night", row["forecast_date"], version=recipe["models"]["champion"]["version"], trigger="schedule", outcome="forecast issued",
                                  decision=lineage.of_version.get(recipe["models"]["champion"]["version"], "")),
-                "night_key": key, "origin": "night", "registered_model": ctx.registry.name,
+                HIDDEN + "night_key": key, "origin": "night", "registered_model": ctx.registry.name,
                 **({development.TAG: row["evidence"]} if row["evidence"] else {}),
-                "mlflow.note.content": "One night: the data version it used and the forecast it made. Restore and "
-                "rerun it: python tools/restore_night.py --run-id <this run>", **tags,
+                "mlflow.note.content": "Một đêm: phiên bản dữ liệu đã dùng và dự báo đã đưa ra. Để làm lại đêm này, chạy "
+                "`tools/restore_night.py --run-id` với mã của lượt này.", **tags,
             }).info.run_id
             params = {
                 "forecast_date": row["forecast_date"], "data_dvc_md5": row["dvc_md5"],
@@ -1439,7 +1439,7 @@ def _run_day(ctx: Context, T) -> dict:
             },
             candidate_spec=champion_spec,
             gate_days=len(cand),
-            **_beside(ctx, cand, champ_pred),
+            tolerance=g["tolerance"], **_beside(ctx, cand, champ_pred),
             gate_start=str(cand.index.min().date()),
             gate_end=str(cand.index.max().date()),
         )
@@ -1684,7 +1684,7 @@ def propose_challenger(
         },
         candidate_spec=candidate_model,
         gate_days=len(cand),
-        **_beside(ctx, cand, champ_pred),
+        tolerance=g["tolerance"], **_beside(ctx, cand, champ_pred),
         gate_start=str(cand.index.min().date()),
         gate_end=str(cand.index.max().date()),
     )

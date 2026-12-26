@@ -29,10 +29,10 @@ WIDTH, HEIGHT, LEFT, RIGHT, TOP, BOTTOM = 640, 220, 52, 8, 8, 24
 STYLE = """
 body{font:14px/1.45 system-ui,sans-serif;margin:0 auto;max-width:1400px;padding:16px;color:#1f2937;background:#fff}
 h1{font-size:20px;margin:0}h2{font-size:14px;margin:0 0 6px}header,form,.tiles,.legend{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:end}
-form{margin:12px 0}.tiles>section{flex:1 1 170px}section{border:1px solid #d1d5db;border-radius:6px;padding:10px;min-width:0}
+form{margin:12px 0}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));align-items:stretch}section{border:1px solid #d1d5db;border-radius:6px;padding:10px;min-width:0}
 .value{font-size:18px;font-weight:600;overflow-wrap:anywhere}.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:12px}
 .block{margin:12px 0}.scroll{overflow:auto;max-height:420px}table{border-collapse:collapse;width:100%}
-th,td{text-align:left;padding:4px 8px;border-bottom:1px solid #e5e7eb;white-space:nowrap}td.long{white-space:normal;min-width:220px}
+th,td{text-align:left;padding:4px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top}th,td.short{white-space:nowrap}td.long{min-width:150px}.last .scroll{max-height:none}.wide{grid-column:1/-1}
 .error{color:#c4162a;font-weight:600}.note{color:#4b5563}svg{width:100%;height:auto;display:block}svg text{font-size:11px;fill:#4b5563}
 """
 
@@ -138,14 +138,15 @@ def _table(panel: dict, rows: list[dict]) -> str:
     for r in rows:
         cells = []
         for n in names:
-            text, link = _number(r[n]) if r[n] is not None else "", str(r.get(f"{n}_link") or "")
+            text, link = ("" if r[n] is None else f"{r[n]:.{panel['decimals'][n]}f}" if n in panel["decimals"] and isinstance(r[n], (int, float)) else _number(r[n])), str(r.get(f"{n}_link") or "")
             if link.startswith(("http://", "https://")) and text:
-                cells.append(f'<td><a href="{escape(link, True)}" target="_blank" rel="noopener noreferrer">{escape(text)}</a></td>')
+                cells.append(f'<td class=short><a href="{escape(link, True)}" target="_blank" rel="noopener noreferrer">{escape(text)}</a></td>')
                 continue
             color = _color(panel["colors"].get(n, {}), text)
-            cells.append(f'<td{" class=long" if len(text) > 40 else ""}{f" style=color:{color}" if color else ""}>{escape(text)}</td>')
+            cells.append(f'<td{" class=long" if len(text) > 40 else " class=short" if len(text) < 24 else ""}{f" style=color:{color}" if color else ""}>{escape(text)}</td>')
         body.append(f"<tr>{''.join(cells)}</tr>")
-    return f'<div class="scroll"><table><thead><tr>{"".join(f"<th>{escape(n)}</th>" for n in names)}</tr></thead><tbody>{"".join(body)}</tbody></table></div>'
+    heads = [panel["names"].get(n, n) for n in names]
+    return f'<div class="scroll"><table><thead><tr>{"".join(f"<th>{escape(n)}</th>" for n in heads)}</tr></thead><tbody>{"".join(body)}</tbody></table></div>'
 
 
 def _filled(value, words: dict):
@@ -214,7 +215,7 @@ def render(query, env: str, start: date | None, end: date | None, dialect: str =
             body = f'<p class="error">Query failed: {escape(str(exc))}</p>'
         if panel["section"]:
             heading = panel["section"]
-        (trial if panel["section"] else parts[panel["type"]]).append(f'<section title="{escape(panel["description"], True)}"><h2>{escape(title)}</h2>{body}</section>')
+        (trial if panel["section"] else parts[panel["type"]]).append(f'<section{" class=wide" if panel["wide"] and panel["section"] else ""} title="{escape(panel["description"], True)}"><h2>{escape(title)}</h2>{body}</section>')
 
     links = []
     prometheus = _http("BLOODCAST_PROMETHEUS_URL")
@@ -241,7 +242,7 @@ def render(query, env: str, start: date | None, end: date | None, dialect: str =
 <span class="note">Tiles marked latest are the state now.</span></form>
 <div class="tiles">{"".join(parts["stat"])}</div>
 {"".join(f'<div class="block">{t}</div>' for t in parts["table"][:-1])}{shadow}<div class="charts">{"".join(parts["timeseries"])}</div>
-{"".join(f'<div class="block">{t}</div>' for t in parts["table"][-1:])}</body></html>"""
+{"".join(f'<div class="block last">{t}</div>' for t in parts["table"][-1:])}</body></html>"""
 
 
 def router(query, dialect=lambda env: "sql") -> APIRouter:

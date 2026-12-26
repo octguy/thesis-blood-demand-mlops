@@ -80,7 +80,7 @@ def _side_by_side(state: dict, record: dict, version: str, against: str) -> list
     kinds[version] = record["kind"]
     lines = []
     for what, value in (
-        ("version", lambda v, r: f"v{v}"), ("model kind", lambda v, r: r.get("model_kind") or kinds.get(v)), ("inputs", lambda v, r: r.get("columns")),
+        ("version", lambda v, r: f"v{v}"), ("model kind", lambda v, r: lineage._name({"model_kind": r.get("model_kind") or kinds.get(v)})), ("inputs", lambda v, r: r.get("columns")),
         ("settings", lambda v, r: r.get("settings")), ("trained on", lambda v, r: f"{r['train_start']} to {r['train_end']}" if r.get("train_end") else None),
         ("learned", lambda v, r: registry.in_words(r.get("learned")) or "no plain coefficients"),
         ("dataset version", lambda v, r: r.get("data_version")),
@@ -154,7 +154,10 @@ def trials(store, records: list[dict] | None = None) -> list[dict]:
             "progress": [{"what": k, "said": v} for k, v in (
                 ("status", "running" if running else "finished"), ("nights compared", f"{len(nights)} of {planned}" + (f", {left_out} without a real number left out of both sides" if left_out else "")),
                 ("started", begun), ("decision expected" if running else "decided", str(due)), ("why it started", r["why"]), ("decision record", r["id"]),
-                ("rule", says), ("where it stands" if running else "result", stand), ("how certain", baseline.said(sure) or "no night scored yet"))],
+                ("rule", says), ("where it stands" if running else "result", stand), ("how certain", baseline.said(sure, means and means[1]) or "no night scored yet"))],
+            # Every planned night, so that the axis of a chart shows whole nights from the first day of a trial on.
+            "axis": [{"day": str((pd.Timestamp(begun) + pd.Timedelta(days=i)).date())} | next((x for x in line if x["day"] == str((pd.Timestamp(begun) + pd.Timedelta(days=i)).date())), {})
+                     for i in range(max((pd.Timestamp(last) - pd.Timestamp(begun)).days + 1, int(planned or 0)))],
             "performance": _performance(nights, unit, _simple_rows(store, nights)) if nights else [], "nights": line})
     return out
 

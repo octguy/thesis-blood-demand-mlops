@@ -75,13 +75,13 @@ def test_status_follows_a_promotion_and_a_refit_the_same_night(make):  # noqa: F
         run = client.get_run(v.run_id).data
         assert run.tags["mlflow.note.content"].startswith(v.description + "\n\n**Cấu hình") and "*" not in v.description and not HEX.search(v.description) and v.run_id not in v.description
         assert f"{run.params['train_start']} đến {run.params['train_end']} ({run.params['n_train']} ngày)" in v.description
-        assert {"stage", "trigger", "algorithm", "trained_through", "data_version", "model_version"} <= set(run.tags)
+        assert {"stage", "trigger", "algorithm", "data_through", "data_id", "model_version"} <= set(run.tags)
         assert not {"operational_status", "outcome_as_of", "shadow_decision"} & set(run.tags)
         assert not [m for m in run.metrics if m.startswith(("replay_", "shadow_"))]
         served = [r for r in ctx.store.query("SELECT * FROM monitoring WHERE actual IS NOT NULL") if r["model_version"] == str(v.version)]
         if served:
             assert run.metrics["live_days"] == len(served) and run.metrics["live_pinball"] == pytest.approx(sum(r["score"] for r in served) / len(served))
-            assert f"{len(served)} ngày: pinball {records.number(run.metrics['live_pinball'])}, MAE {records.number(run.metrics['live_mae'])} túi" in v.description
+            assert f"{len(served)} ngày đã có số thật: pinball {records.number(run.metrics['live_pinball'])}, MAE {records.number(run.metrics['live_mae'])} túi" in v.description
     said = {client.get_run(v.run_id).data.tags["trigger"] for v in client.search_model_versions("name='t'")}
     assert said == {"initial", "schedule", "alert"}
 
@@ -183,7 +183,7 @@ def test_each_run_names_the_days_it_used(make):  # noqa: F811
         schema = json.loads(d.schema)
         assert [c["name"] for c in schema["mlflow_colspec"]] == ["date", "demand", "D1", "D2", "MaxTemp", "MinTemp", "rainy"] and "10.5281/zenodo.14651033" in d.source
     assert "chỉ học từ dữ liệu trước đợt đó" in first.data.tags["mlflow.note.content"]
-    assert first.data.tags["data_version"] == whole[:8]
+    assert first.data.tags["data_id"].endswith(whole[:8])
     (check,) = runs(client, "t-evaluations")
     assert [i.tags[0].value for i in check.inputs.dataset_inputs] == ["evaluation"] and check.data.tags["stage"] == "validation"
 
@@ -194,7 +194,7 @@ def test_without_a_dvc_version_the_file_hash_names_the_data(ops_config):  # noqa
     run = ctx.registry.client.get_run(ctx.store.get_state()["runs"]["1"]["run_id"])
     digest = ctx.identity["data_sha256"]
     assert all(i.dataset.digest.startswith(digest[:8]) and json.loads(i.dataset.profile)["sha256"] == digest for i in run.inputs.dataset_inputs)
-    assert run.data.tags["data_version"] == digest[:8] and run.data.tags["operational_status"] == "champion_awaiting_actuals"  # the older reviews read it
+    assert run.data.tags["data_id"].endswith(digest[:8]) and run.data.tags["operational_status"] == "champion_awaiting_actuals"  # the older reviews read it
     ctx.store.close()
 
 
@@ -210,7 +210,7 @@ def assert_nothing_new(client, model):
             assert not re.search("Học dữ liệu|Kết quả|Đêm trước|pinball \\d", run.data.tags.get("mlflow.note.content", ""))
     assert client.get_registered_model(model).tags == {} and "túi" not in client.get_registered_model(model).description and "Zenodo" not in client.get_registered_model(model).description
     for v in client.search_model_versions(f"name='{model}'"):
-        assert v.tags == {} and v.description.startswith("Reason: ")
+        assert v.tags == {} and v.description.startswith("Bản này học từ")
 
 
 def test_nothing_of_this_is_written_for_hospital_data(book_ops_config):  # noqa: F811
@@ -258,8 +258,8 @@ def test_a_night_names_its_model_and_its_data(evenings, monkeypatch):  # noqa: F
     assert [bool(r.inputs.dataset_inputs) for r in found] == [False, True, True] and len(set(version.values())) == 3
     for r in found:
         date, tags = r.data.params["forecast_date"], r.data.tags
-        assert {k: tags[k] for k in ("stage", "model_version", "month", "data_problem", "data_version")} == {
-            "stage": "nightly forecast", "model_version": "1", "month": date[:7], "data_problem": "none", "data_version": version[date][:8]}
+        assert {k: tags[k] for k in ("stage", "model_version", "month", "data_problem", "data_id")} == {
+            "stage": "nightly forecast", "model_version": "1", "month": date[:7], "data_problem": "none", "data_id": f"Zenodo 14651033 · {version[date][:8]}"}
         for given in r.inputs.dataset_inputs:
             profile = json.loads(given.dataset.profile)
             assert given.tags[0].value == "inference" and profile["dvc_md5"] == version[date] and given.dataset.digest == version[date][:8]
@@ -287,7 +287,7 @@ def test_the_card_of_the_older_loop_and_of_a_direct_switch(ops_config):  # noqa:
     ops = yaml.safe_load(open(ops_config[0]))
     old = ops["retraining"]
     text = records.changes_when(ops)
-    assert f"tối đa {100 * old['gate']['tolerance']:g}%" in text
+    assert f"tối đa {100 * old['gate']['tolerance']:g} %" in text
     assert (f"mỗi {old['schedule_days']} ngày" in text) == (old["schedule_days"] is not None) and f"song song {old['shadow_days']} ngày" in text
     pool = {**ops, "monitoring": {"window_days": 28, "rules": {"upper_misses": 7}}, "calibration": None,
             "policy": {"kind": "pool", "cadence_days": 90, "comparison_days": 28, "shadow_days": 0, "margin_percent": 0, "models": dict.fromkeys(range(7))}}

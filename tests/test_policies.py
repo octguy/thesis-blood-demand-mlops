@@ -276,7 +276,7 @@ def test_scheduled_refits_exactly_on_the_calendar_and_trains_on_every_scored_day
     assert int(trained[2]["n_train"]) - int(trained[1]["n_train"]) == 9  # nights 9 to 17
     flush_run_outcomes(ctx, strict=True)
     version = ctx.registry.client.get_model_version("t", fits[1][2]["version"])
-    assert version.tags["data_version"] == "d" * 8 and trained[1]["data_dvc_md5"] == "d" * 32
+    assert version.tags["data_id"].endswith("d" * 8) and trained[1]["data_dvc_md5"] == "d" * 32
     used = {r["target_date"]: r["model_version"] for r in ctx.store.query("SELECT * FROM forecasts")}
     assert [used[str(day(n).date())] for n in (8, 9, 17, 18)] == [fits[i][2]["version"] for i in (0, 1, 1, 2)]
     assert_equal_to_replay(ctx)
@@ -525,7 +525,7 @@ def test_the_usual_loop_never_enters_the_policy_step(tmp_path, monkeypatch):
     ctx.ops["retraining"]["gate"]["tolerance"] = 50.0
     version = propose_challenger(ctx, {**ctx.ops["model"], "columns": ["lag_1", "lag_7"]})["challenger"]
     params = ctx.registry.client.get_run(ctx.store.get_state()["runs"][version]["run_id"]).data.params
-    assert params["data_dvc_md5"] == "e" * 32 and ctx.registry.client.get_model_version(ctx.registry.name, version).tags["data_version"] == "e" * 8
+    assert params["data_dvc_md5"] == "e" * 32 and ctx.registry.client.get_model_version(ctx.registry.name, version).tags["data_id"].endswith("e" * 8)
     ctx.store.close()
     next(started, None)
 

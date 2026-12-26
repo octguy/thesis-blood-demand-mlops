@@ -62,7 +62,7 @@ def test_the_pool_policy_tells_one_story(make, changed):  # noqa: F811
     refit = next(r for r in records if r["why"] == "schedule")
     assert refit["versions"] and refit["compared_with"] and refit["trial"]["text"] == "not used for a refit"
     compared = next(r for r in records if r["steps"][0].endswith("comparison v1") or "comparison" in r["steps"][0])
-    assert compared["why"].startswith("alert: upper_misses since ")
+    assert compared["why"].startswith("alert: demand often above the range since ")
     tried = next(r for r in records if "nights" in r["trial"] and r["status"] != "trial")
     assert "proposal" in "".join(tried["steps"]) and tried["check"]["difference"] < 0
 
@@ -107,7 +107,7 @@ def test_private_records_hold_no_number(make, monkeypatch):  # noqa: F811
         for run in runs:
             assert not set(run_tags.COMMON) - set(run.data.tags), (name, run.info.run_name)
             if run.data.tags["run_type"] == "decision":
-                assert not re.search(r"\d [%]|pinball \d|misses", json.dumps([run.data.tags, run.data.params], ensure_ascii=False))
+                assert not re.search(r"\d [%]|pinball \d|misses", json.dumps([{k: v.partition("**Cấu hình")[0] for k, v in run.data.tags.items()}, run.data.params], ensure_ascii=False))  # settings are no data
                 assert not run.inputs.dataset_inputs
 
 

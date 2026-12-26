@@ -989,7 +989,7 @@ def test_a_history_of_the_version_before_goes_on_by_itself(aws, tmp_path, monkey
             store.conn.close()
 
     [night] = board(operations_postgres.FLOW_RUNS)
-    assert (night["run"], night["log"]) == ("flow run …12345678", "not recorded") and night["dataset"].endswith("2019-01-04")
+    assert (night["run"], night["log"]) == ("attempt …a", "not recorded") and night["dataset"].endswith("2019-01-04")
     assert board(operations_postgres.DECISIONS) == [] and board(operations_postgres.CHALLENGER)[0]["value"] == "not recorded"
 
     ops = {**yaml.safe_load(Path(os.environ["OPS_CONFIG"]).read_text()), "experiment": "training", "registered_model": "platelet-demand"}

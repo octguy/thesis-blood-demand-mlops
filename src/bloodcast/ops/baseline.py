@@ -54,12 +54,14 @@ def certainty(days, candidate, active) -> dict:
     return {**found, "low": low, "high": high, "verdict": CLEARLY["better" if high < 0 else "worse" if low > 0 else "open"]}
 
 
-def said(found: dict | None) -> str:
+def said(found: dict | None, base: float | None) -> str:
+    """The interval in percent of the same loss as the difference beside it (`base`: that of the version in service)."""
     if not found:
         return ""
-    if found["low"] is None:
-        return f"{found['verdict']}: {found['nights']} nights are too few for an interval"
-    return f"{found['verdict']}: 95 % interval {found['low']:+.2f} to {found['high']:+.2f}".replace("-", "−")
+    if found["low"] is None or not base:
+        return f"{found['nights']} nights are too few for an interval: {found['verdict']}"
+    low, high = (f"{100 * found[k] / base:+.1f} %".replace("-", "−") for k in ("low", "high"))
+    return f"95 % interval {low} to {high}: {found['verdict']}"
 
 
 def flat(found: dict) -> dict:

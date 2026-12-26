@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import operations_postgres as postgres  # noqa: E402
+from operations_postgres import rule_names  # noqa: E402
 
 DS = {"type": "frser-sqlite-datasource", "uid": "${env}"}
 DAY = 86400
@@ -108,6 +109,7 @@ NEXT_REFIT = (f"date({LAST_DAY}, '+' || (1 + ({policy('cadence_days')} - CAST(ju
               f"% {policy('cadence_days')}) || ' days')")
 NEXT_COMPARISON = (f"date({LAST_DAY}, '+' || MAX(1, {policy('comparison_days')} - {numbers_since(FIRST_DAY)}, "
                    f"CASE WHEN {LAST_COMPARISON} IS NULL THEN 1 ELSE {policy('recheck_days')} - {numbers_since(LAST_COMPARISON)} END) || ' days')")
+TRIAL_ENDS = f"COALESCE(date({LAST_DAY}, '+' || MAX(1, json_extract({state('shadow_days')}, '$') - COALESCE(json_array_length({state('shadow_scores')}), 0)) || ' days') || ' · ', '') || 'trial of v' || json_extract({state('challenger')}, '$') || ' ends'"
 NEXT_REVIEW = f"""
 WITH p AS (
   SELECT json_extract({state('last_train')}, '$') AS trained, {LAST_DAY} AS day,
@@ -124,17 +126,17 @@ SELECT CASE
   WHEN {KIND} IN ('once', 'checked', 'adjusted') THEN 'none: this setup keeps its first model'
   WHEN {KIND} IN ('scheduled', 'pool') THEN COALESCE('refit ' || {NEXT_REFIT}, 'not known before the first night') || CASE
     WHEN {KIND} = 'scheduled' OR day IS NULL THEN ''
-    WHEN json_extract({state('challenger')}, '$') IS NOT NULL THEN ' · trial runs'
+    WHEN json_extract({state('challenger')}, '$') IS NOT NULL THEN ' · ' || {TRIAL_ENDS}
     WHEN open_triggers > 0 THEN ' · comparison ' || {NEXT_COMPARISON}
     ELSE ' · on an alert: comparison from ' || {NEXT_COMPARISON} END
-  WHEN json_extract({state('challenger')}, '$') IS NOT NULL THEN 'shadow'
+  WHEN json_extract({state('challenger')}, '$') IS NOT NULL THEN {TRIAL_ENDS}
   WHEN retry AND open_triggers > 0 AND eligible IS NOT NULL THEN MIN(eligible, COALESCE(scheduled, eligible)) || ' · retry'
   WHEN scheduled IS NOT NULL THEN scheduled || COALESCE(' · alert: ' || eligible, '')
   WHEN eligible IS NOT NULL THEN 'alert: ' || eligible
   ELSE '—' END AS value FROM d
 """
 AUTOMATION = f"""
-SELECT CASE WHEN {state('automation_paused')} IS NULL OR {state('automation_paused')} = 'null' THEN 'on'
+SELECT CASE WHEN {state('automation_paused')} IS NULL OR {state('automation_paused')} = 'null' THEN CASE WHEN {KIND} IN ('once', 'checked', 'adjusted') THEN 'not used here' ELSE 'automatic' END
   ELSE 'paused · ' || json_extract({state('automation_paused')}, '$.operator') || ' · since ' || json_extract({state('automation_paused')}, '$.since') END AS value
 """
 
@@ -144,7 +146,7 @@ ALERTS = f"""
 WITH h AS (
   SELECT incidents, forecast_date = (SELECT MAX(forecast_date) FROM incident_history) AS newest FROM incident_history
   WHERE forecast_date = (SELECT MAX(forecast_date) FROM incident_history WHERE forecast_date <= {ASOF})), active AS (
-SELECT json_extract(i.value, '$.rule') AS rule,
+SELECT {rule_names("json_extract(i.value, '$.rule')")} AS alert,
   CASE json_extract(i.value, '$.rule')
     WHEN 'coverage_too_low' THEN printf('%.1f%% < %.1f%%', json_extract(i.value, '$.value') * 100, json_extract(i.value, '$.threshold') * 100)
     WHEN 'upper_misses' THEN printf('%d >= %d', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold'))
@@ -165,7 +167,7 @@ SELECT json_extract(i.value, '$.rule') AS rule,
   CASE json_extract(i.value, '$.level') WHEN 'CRITICAL' THEN 'critical' ELSE 'warning' END AS severity,
   json_extract(i.value, '$.first_seen') AS since,
   json_extract(i.value, '$.last_checked') AS measured,
-  COALESCE(json_extract({state('notes')}, '$.rules.' || json_extract(i.value, '$.rule')), '') AS "what it measures"
+  COALESCE(json_extract({state('notes')}, '$.rules.' || json_extract(i.value, '$.rule')), '') || ' · rule ' || (json_extract(i.value, '$.rule')) AS "what it measures"
 FROM h, json_each(h.incidents) i
 )
 SELECT * FROM active
@@ -254,17 +256,16 @@ SELECT n.forecast_date AS day, n.status_now || COALESCE(' · ' || n.error_class 
   CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(COALESCE((SELECT json_extract(c.value, '$.name') || ' · ' FROM json_each({state('configurations')}) c
     WHERE json_extract(c.value, '$.sha256') = f.config_sha256 LIMIT 1), '') || substr(f.config_sha256, 1, 8), 'not recorded') END AS configuration,
   CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(f.git_head, 1, 7), 'not recorded') END AS "commit", n.seconds,
-  COALESCE(n.by_whom, CASE WHEN COALESCE(n.flow_run_id, '') != '' THEN 'flow run' ELSE 'attempt' END) || ' …' ||
-    substr(COALESCE(n.their_id, NULLIF(n.flow_run_id, ''), n.attempt_id), -8)
+  CASE WHEN v.mlflow_run_id IS NOT NULL THEN 'night …' || substr(v.mlflow_run_id, -8) ELSE 'attempt …' || substr(n.attempt_id, -8) END
     || CASE WHEN {LIVE} THEN ' · ' || strftime('%Y-%m-%d %H:%M:%S', n.started_at) || COALESCE(' – ' || strftime('%H:%M:%S', n.finished_at), ', end not recorded') || ' UTC' ELSE '' END AS run,
   CASE WHEN n.log != '' THEN 'open' ELSE 'not recorded' END AS log,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract({state('registered_model')}, '$') || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.config_sha256 IS NULL OR NOT {PROD} THEN ''
     WHEN {TRAINED_WITH} = f.config_sha256 AND {TRAINING_RUN} IS NOT NULL AND {TRAINING_EXP} IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || {TRAINING_EXP} || '/runs/' || {TRAINING_RUN} || '/artifacts/config.yaml'
     WHEN v.mlflow_run_id IS NOT NULL AND {NIGHTS_EXPERIMENT} IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || {NIGHTS_EXPERIMENT} || '/runs/' || v.mlflow_run_id || '/artifacts/config.yaml' ELSE '' END AS configuration_link,
+  CASE WHEN '__MLFLOW_URL__' = '' OR v.mlflow_run_id IS NULL OR {NIGHTS_EXPERIMENT} IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || {NIGHTS_EXPERIMENT} || '/runs/' || v.mlflow_run_id || '?workflowType=machine_learning' END AS run_link,
   n.log AS log_link
 FROM (SELECT attempt_id, forecast_date, started_at, finished_at, seconds, status, error_class, error_message, flow_run_id, rowid AS id,
-    {RUNNER} AS by_whom, {later_column('runner_id')} AS their_id,
     CASE WHEN COALESCE({LOG_URL}, '') != '' THEN {LOG_URL} WHEN '__PREFECT_URL__' = '' OR NOT {PROD} OR COALESCE(flow_run_id, '') = '' OR COALESCE({RUNNER}, 'Prefect') != 'Prefect' THEN ''
          ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS log,
     CASE WHEN status = 'started' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.rowid > night_runs.rowid) THEN 'interrupted'
@@ -275,7 +276,7 @@ LEFT JOIN night_details d ON d.forecast_date = n.forecast_date AND n.status_now 
 ORDER BY CASE n.status_now WHEN 'failed' THEN 0 WHEN 'interrupted' THEN 1 ELSE 2 END, n.forecast_date DESC, n.id DESC
 """
 # One row per decision, the same records as the runs of the MLflow experiment `decisions`, as known after the last night.
-SHOWN = ("started", "candidate", "why", "compared with", "quality check", "shadow trial", "outcome", "in service", "dataset", "steps")
+SHOWN = ("started", "candidate", "why", "compared with", "quality check", "shadow trial", "outcome", "in service", "dataset")
 DECISIONS = f"""
 SELECT {fields(SHOWN)},
   CASE WHEN '__MLFLOW_URL__' = '' OR json_extract(r.value, '$.version') IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract({state('registered_model')}, '$')
@@ -296,7 +297,7 @@ def of_trial(part, names):
 def trial_line(names):
     """By night of the trial, so that 14 nights fill the chart whatever period the page shows. `day` names each night."""
     return ("SELECT r.key + 1 AS night, json_extract(r.value, '$.day') AS day, " + ", ".join(f"json_extract(r.value, '$.{n}') AS {n}" for n in names)
-            + f" FROM json_each({TRIAL}, '$.nights') r ORDER BY 1")
+            + f" FROM json_each({TRIAL}, '$.axis') r ORDER BY 1")
 
 
 SHADOW_TITLE = f"SELECT COALESCE(json_extract({TRIAL}, '$.title'), json_extract({state('shadow_flag')}, '$.text'), 'no trial recorded') AS value"
@@ -304,7 +305,7 @@ WHO = of_trial("who", ("what", "candidate", "in service", "differs"))
 PROGRESS = of_trial("progress", ("what", "said"))
 PERFORMANCE = of_trial("performance", ("measure", "candidate", "in service", "7-day average", "difference", "better"))
 TRIAL_DEMAND = trial_line(("real", "candidate", "c_lower", "c_upper", "in_service", "a_lower", "a_upper"))
-TRIAL_RUNNING = trial_line(("running", "zero")).replace("json_extract(r.value, '$.zero') AS zero", "0 AS zero")
+TRIAL_RUNNING = trial_line(("running",))
 TRIAL_NIGHTS = of_trial("nights", ("day", "real", "candidate", "in_service", "error_candidate", "error_in_service", "pinball_candidate", "pinball_in_service", "closer"))
 
 
@@ -430,6 +431,18 @@ def by_night(title, description, sql, x, y, w, h, overrides=(), axis=None):
     return made
 
 
+def by_day(title, description, sql, x, y, w, h):
+    """One bar for each night of a trial, named by its day."""
+    return {"id": next(_id), "type": "barchart", "title": title, "description": description, "datasource": DS,
+            "gridPos": {"x": x, "y": y, "w": w, "h": h}, "targets": [target(sql, columns=())],
+            "options": {"xField": "day", "legend": {"showLegend": False}, "tooltip": {"mode": "single"}, "xTickLabelRotation": -45, "showValue": "never"},
+            "fieldConfig": {"defaults": {"decimals": 1, "custom": {"axisSoftMin": 0}, "color": {"mode": "fixed", "fixedColor": PURPLE}}, "overrides": [hide_viz("night"), line("running", PURPLE, shown="candidate minus in service")]}}
+
+
+def hide_viz(name):
+    return {"matcher": {"id": "byName", "options": name}, "properties": [{"id": "custom.hideFrom", "value": {"legend": True, "tooltip": True, "viz": True}}]}
+
+
 def opens(name, title):
     """The cell opens the address in the hidden column `<name>_link`. The line of the link is on its own, so that the image's
     entrypoint can drop it where the deployment has no such address: the cell is then plain text."""
@@ -463,23 +476,23 @@ panels = [
     stat("Pipeline" + LATEST, "State of the nightly run. late: the next night did not come within 15 minutes or 3 intervals (26 h for a daily schedule). failed: the last attempt failed. period finished: every planned night is done.", PIPELINE, 0, 4, y=1,
          mappings=[*colors(**{"on time": GREEN, "late": ORANGE, "failed": RED, "period finished": BLUE})]),
     stat("Last run" + LATEST, "The night that ran last, by the day it forecasts, and how far the planned period is. On the clock of the server it ended at ${real_clock}.", LAST_RUN, 4, 5, y=1),
-    stat("Shadow active" + LATEST, "Whether a candidate forecasts beside the version in service without being used: its version, the nights done and planned, and what it is compared with. If not, why not.", CHALLENGER, 9, 6, y=1,
+    stat("Shadow active" + LATEST, "Whether a candidate forecasts beside the version in service without being used: its version, the nights done and planned, and what it is compared with. If not, why not.", CHALLENGER, 9, 5, y=1,
          mappings=begins(yes=PURPLE), size=13),
-    stat("Next review" + LATEST, "What happens to the models next. refit: the next day of the fixed calendar. comparison: the first day on which an open alert has enough real numbers for one. A single date: the next scheduled quality check; alert: the first day an alert may start one. shadow: a trial runs, so nothing else starts.", NEXT_REVIEW, 15, 5, y=1, size=14),
-    stat("Auto" + LATEST, "Whether the system may change models by itself, now.", AUTOMATION, 20, 4, y=1,
-         mappings=colors(on=GREEN)),
+    stat("Next step" + LATEST, "What happens to the models next. refit: the next day of the fixed calendar. comparison: the first day on which an open alert has enough real numbers for one. A single date: the next scheduled quality check; alert: the first day an alert may start one. trial: the day on which the running trial is decided.", NEXT_REVIEW, 14, 5, y=1, size=14),
+    stat("Model changes" + LATEST, "Automatic: checks, trials and changes of the model in service run by themselves. Paused: a person stopped them; forecasts go on.", AUTOMATION, 19, 5, y=1,
+         mappings=[*colors(automatic=GREEN), *begins(paused=ORANGE)], size=14),
 ]
 panels += [
-    table(ALERTS_TITLE, "Open at the last night up to the day shown. They are not system faults: the nightly run works. Since is when the alert first opened, possibly before it became critical. Value, limit and severity are from the night shown. Action is known only for the latest night. Monitor only means this rule does not start a retraining, even with Auto on. The last column says what the rule measures and which chart shows it.", ALERTS, 8, 24, 6, overrides=[
-        *widths(rule=140, action=150, severity=80, since=100, measured=100), {"matcher": {"id": "byName", "options": "value / limit"}, "properties": [{"id": "custom.width", "value": 130}]},
+    table(ALERTS_TITLE, "Open at the last night up to the day shown. They are not system faults: the nightly run works. Since is when the alert first opened, possibly before it became critical. Value, limit and severity are from the night shown. Action is known only for the latest night. Monitor only means this rule does not start a retraining, even when models change automatically. The last column says what is measured, which chart shows it, and the code of the rule in the configuration.", ALERTS, 8, 24, 6, overrides=[
+        *wraps("what it measures"), *widths(alert=205, action=150, severity=80, since=100, measured=100), {"matcher": {"id": "byName", "options": "value / limit"}, "properties": [{"id": "custom.width", "value": 130}]},
         {"matcher": {"id": "byName", "options": "severity"}, "properties": [
             {"id": "custom.cellOptions", "value": {"type": "color-text"}},
             {"id": "mappings", "value": colors(critical=RED, warning=ORANGE)}]}]),
-    table("Flow runs", "One row per attempt of a night, failed first, then interrupted, then newest. day: the day it forecasts. model: the version in service. dataset: the version of the data this night used and the last day in it; a corrected or typed-in day gives another version. model and configuration open the page in MLflow that explains them. run: what started it and the end of its id there, and in live operation the times it started and finished. log: not recorded for a night that ran before log addresses were kept. An attempt without a forecast has no model, dataset, configuration or commit.",
+    table("Flow runs", "One row per attempt of a night, failed first, then interrupted, then newest. day: the day it forecasts. model: the version in service. dataset: the version of the data this night used and the last day in it; a corrected or typed-in day gives another version. model and configuration open the page in MLflow that explains them. run: opens the record of the night in MLflow (experiment nightly), and in live operation shows the times it started and finished. log: not recorded for a night that ran before log addresses were kept. An attempt without a forecast has no model, dataset, configuration or commit.",
           FLOW_RUNS, 14, 24, 14, overrides=[
-              *(hide(f"{n}_link") for n in ("model", "configuration", "log")),
-              *widths(day=100, status=130, model=70, dataset=190, configuration=280, commit=80, seconds=75, run=230, log=100),
-              opens("model", "MLflow"), opens("configuration", "MLflow"), opens("log", "Log"),
+              *(hide(f"{n}_link") for n in ("model", "configuration", "run", "log")),
+              *widths(day=100, status=130, model=80, dataset=210, commit=90, seconds=90, log=110),
+              opens("model", "MLflow"), opens("configuration", "MLflow"), opens("run", "MLflow"), opens("log", "Log"),
               {"matcher": {"id": "byName", "options": "log"}, "properties": ["@@NOLOG@@"]},
               {"matcher": {"id": "byName", "options": "seconds"}, "properties": [{"id": "decimals", "value": 1}]},
               {"matcher": {"id": "byName", "options": "status"}, "properties": [
@@ -492,17 +505,17 @@ Y = 28
 trial = row(f"{SHADOW}: ${{shadow}}", Y)
 trial["collapsed"] = True
 trial["panels"] = [
-    table("Shadow · who", "The candidate and the version in service beside each other. inputs and settings are those each was trained with.", WHO, Y + 1, 12, 12, x=0, overrides=[*widths(what=115, differs=70), *wraps("candidate", "in service")]),
-    table("Shadow · progress and rule", "The trial that runs on the day shown, otherwise the last finished one. Nights without a real number are left out of both sides.", PROGRESS, Y + 1, 12, 12, x=12, overrides=[*widths(what=150), *wraps("said")]),
-    table("Shadow · performance on the same nights", "Both forecast the same nights, only the version in service was used. Range: as shown to readers; narrower is better when as many nights are inside. The decision compares the mean pinball loss.", PERFORMANCE, Y + 13, 12, 12, x=0, overrides=[*widths(measure=165, candidate=85, in_service=88, difference=90), {"matcher": {"id": "byName", "options": "7-day average"}, "properties": [{"id": "custom.width", "value": 118}]}, *wraps("measure", "better")]),
-    by_night("Shadow · running difference in pinball loss", "Sum over the nights so far of the loss of the candidate minus the loss of the version in service. Below zero the candidate is ahead.", TRIAL_RUNNING, 12, Y + 13, 12, 12, overrides=[
-        line("running", PURPLE, points=True, shown="candidate minus in service"), line("zero", GRAY, dash=True, width=1, shown="equal")]),
-    by_night("Shadow · real demand and both forecasts", "Real demand of each night of the trial, the middle forecast of both, and their ranges as thin lines.", TRIAL_DEMAND, 0, Y + 25, 24, 9, axis="${note_unit}", overrides=[
+    table("Shadow · who", "The candidate and the version in service beside each other. inputs and settings are those each was trained with.", WHO, Y + 1, 12, 14, x=0, overrides=[*widths(what=115, differs=70), *wraps("candidate", "in service")]),
+    table("Shadow · progress and rule", "The trial that runs on the day shown, otherwise the last finished one. Nights without a real number are left out of both sides.", PROGRESS, Y + 1, 12, 14, x=12, overrides=[*widths(what=150), *wraps("said")]),
+    table("Shadow · performance on the same nights", "Both forecast the same nights, only the version in service was used. Range: as shown to readers; narrower is better when as many nights are inside. The decision compares the mean pinball loss.", PERFORMANCE, Y + 15, 16, 12, x=8, overrides=[*widths(measure=230, candidate=85, in_service=88, difference=90), {"matcher": {"id": "byName", "options": "7-day average"}, "properties": [{"id": "custom.width", "value": 118}]}, *wraps("measure", "better")]),
+    by_day("Shadow · running difference in pinball loss", "Sum over the nights so far of the loss of the candidate minus the loss of the version in service. Below zero the candidate is ahead.", TRIAL_RUNNING, 0, Y + 27, 24, 9),
+    by_night("Shadow · demand and both forecasts", "Real demand of each night of the trial, the middle forecast of both, and their ranges as thin lines. The axis shows every planned night.", TRIAL_DEMAND, 0, Y + 15, 8, 12, axis="${note_unit}", overrides=[
         line("real", "text", points=True, shown="real demand"), line("candidate", PURPLE, shown="candidate"), line("c_lower", PURPLE, dash=True, width=1, shown="candidate, low end"), line("c_upper", PURPLE, dash=True, width=1, shown="candidate, high end"),
         line("in_service", BLUE, shown="in service"), line("a_lower", BLUE, dash=True, width=1, shown="in service, low end"), line("a_upper", BLUE, dash=True, width=1, shown="in service, high end")]),
-    table("Shadow · nights", "Every night both are compared on. error: distance of the middle forecast from the real demand.", TRIAL_NIGHTS, Y + 34, 24, 15, overrides=[
-        *({"matcher": {"id": "byName", "options": n}, "properties": [{"id": "displayName", "value": n.replace("_", " ")}]} for n in ("in_service", "error_candidate", "error_in_service", "pinball_candidate", "pinball_in_service")),
-        {"matcher": {"id": "byRegexp", "options": "candidate|in_service|error_.*|pinball_.*"}, "properties": [{"id": "decimals", "value": 2}]}]),
+    table("Shadow · nights", "Every night both are compared on. error: distance of the middle forecast from the real demand.", TRIAL_NIGHTS, Y + 36, 24, 16, overrides=[
+        *widths(day=100),
+        *({"matcher": {"id": "byName", "options": n}, "properties": [{"id": "displayName", "value": n.replace("_", " ")}, {"id": "decimals", "value": 1}]}
+          for n in ("real", "candidate", "in_service", "error_candidate", "error_in_service", "pinball_candidate", "pinball_in_service"))]),
 ]
 C = Y + 1
 panels += [
@@ -527,11 +540,11 @@ panels += [
     timeseries("Night duration (s)", "Real seconds each nightly run took, by the day it forecasts. Red: failed attempts, at the time they ran. Orange: interrupted attempts, drawn at 0 because their end is unknown.",
                NIGHTS, 0, C + 15, 24, 6, unit="suffix: s", minimum=0, span=None, overrides=[
                    line("ok", BLUE, points=True, hidden_line=True), line("failed", RED, points=True, hidden_line=True), line("interrupted", ORANGE, points=True, hidden_line=True)]),
-    table("Decisions", "One row per decision about a model, newest first, from the check of the candidate to its promotion or end, as known after the last night. A discarded candidate is a normal result, not a failed job. Differences are the pinball loss of the candidate against the version in service: negative is better. ${note_rule} The nights of the quality check lie before the decision, so its numbers differ from the charts on that day. A slightly worse candidate may pass the quality check within the tolerance and go on trial. candidate is empty when no model was proposed; compared with is empty for the first model; in service is empty for a candidate that was never used. steps: the stored events. candidate opens the version in MLflow; the same record is a run of the experiment decisions there.",
-          DECISIONS, C + 21, 24, 30, overrides=[
+    table("Decisions", "One row per decision about a model, newest first, from the check of the candidate to its promotion or end, as known after the last night. A discarded candidate is a normal result, not a failed job. Differences are the pinball loss of the candidate against the version in service: negative is better. ${note_rule} The nights of the quality check lie before the decision, so its numbers differ from the charts on that day. A slightly worse candidate may pass the quality check within the tolerance and go on trial. candidate is empty when no model was proposed; compared with is empty for the first model; The 95 % interval is in percent of the same loss as the difference beside it. candidate opens the version in MLflow; the same record is a run of the experiment decisions there.",
+          DECISIONS, C + 21, 24, 26, overrides=[
               hide("candidate_link"), opens("candidate", "MLflow"),
-              *widths(started=95, candidate=115, why=130, compared_with=126, quality_check=205, shadow_trial=170, outcome=110, in_service=125, dataset=115),
-              *wraps("why", "quality check", "shadow trial", "outcome", "in service", "dataset", "steps")]),
+              *widths(started=95, candidate=115, why=150, compared_with=126, quality_check=235, shadow_trial=205, outcome=110, in_service=130),
+              *wraps("why", "quality check", "shadow trial", "outcome", "in service", "dataset")]),
 ]
 nested = [p for q in panels for p in q.get("panels", [])]
 for i, p in enumerate([*panels, *nested]):
@@ -653,10 +666,12 @@ def page_board(board):
         values.update({"value": base["mappings"]} if base.get("mappings") else {})
         custom = base.get("custom", {})
         panels.append({
-            "type": "timeseries" if p["type"] == "trend" else p["type"], "title": p["title"], "section": section, "description": p["description"], "sql": p["targets"][0]["queryText"], "postgres": TO_POSTGRES[p["targets"][0]["queryText"]], "unit": base.get("unit"),
+            "type": "timeseries" if p["type"] in ("trend", "barchart") else p["type"], "wide": p["type"] == "table" and p["gridPos"]["w"] >= 16,
+            "names": {o["matcher"]["options"]: q["value"] for o in over for q in o["properties"] if isinstance(q, dict) and q["id"] == "displayName" and o["matcher"]["id"] == "byName"},
+            "decimals": {o["matcher"]["options"]: q["value"] for o in over for q in o["properties"] if isinstance(q, dict) and q["id"] == "decimals" and o["matcher"]["id"] == "byName"}, "title": p["title"], "section": section, "description": p["description"], "sql": p["targets"][0]["queryText"], "postgres": TO_POSTGRES[p["targets"][0]["queryText"]], "unit": base.get("unit"),
             "colors": {n: shades(ms) for n, ms in values.items()},
             "hidden": [o["matcher"]["options"] for o in over if {"id": "custom.hidden", "value": True} in o["properties"]],
-            "series": {o["matcher"]["options"]: look(o) for o in over if any(q["id"] == "color" for q in o["properties"] if isinstance(q, dict))} if p["type"] in ("timeseries", "trend") else {},
+            "series": {o["matcher"]["options"]: look(o) for o in over if any(q["id"] == "color" for q in o["properties"] if isinstance(q, dict))} if p["type"] in ("timeseries", "trend", "barchart") else {},
             "gap": (custom.get("spanNulls") or 0) // 1000, "minimum": custom.get("axisSoftMin"), "symlog": "scaleDistribution" in custom})
     names = {p["id"]: p["title"] for p in board["panels"]}
     return {"panels": panels, "variables": {v["name"]: {"sql": v["query"], "postgres": TO_POSTGRES[v["query"]]} for v in board["templating"]["list"] if v["type"] == "query"},

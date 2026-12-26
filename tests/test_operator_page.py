@@ -26,6 +26,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from bloodcast import api as api_mod
+from bloodcast import run_tags
 from bloodcast.ops.daily import bootstrap, load_context, run_day
 from bloodcast.ops import database, decisions
 from bloodcast.ops.store import Store, copy_to_postgres, night_finished, night_started
@@ -315,7 +316,7 @@ def test_every_limit_is_explained_from_the_stored_policy(store):
     assert f"Reference {st_['reference_score']:.2f}" in st_["notes"]["pinball"] and "10 %, 50 % and 90 %" in st_["notes"]["pinball"]
     assert "Alert from 3 nights above in the last 7 nights" in st_["notes"]["misses"] and "Warning above 0.1, critical above 0.25" in st_["notes"]["psi"]
     alerts = run(store, sql_of("Forecast quality alerts"))
-    assert alerts["what it measures"].str.contains(" · chart ").all()
+    assert alerts["what it measures"].str.contains(r" · chart .+ · rule [a-z_]+$").all()
 
 
 # ---------------------------------------------------------------- status row and tables
@@ -366,21 +367,21 @@ def test_the_shadow_flag_says_yes_or_no_and_why(store, tmp_path):
 
 def test_next_review_is_not_a_date_while_paused_or_in_shadow(store, tmp_path):
     paused = {"since": "2019-03-01", "reason": "x", "operator": "Lan"}
-    assert value(edited(store, tmp_path, automation_paused=paused, challenger=None), "Next review") == "paused"
-    assert value(edited(store, tmp_path, automation_paused=None, challenger="9"), "Next review") == "shadow"
+    assert value(edited(store, tmp_path, automation_paused=paused, challenger=None), "Next step") == "paused"
+    assert value(edited(store, tmp_path, automation_paused=None, challenger="9"), "Next step").endswith("trial of v9 ends")
     plain = edited(store, tmp_path, automation_paused=None, challenger=None, incidents=[], last_train="2019-03-01",
                    last_run_day="2019-03-05", policy={**state_of(store)["policy"], "schedule_days": 30, "min_days_between": 7})
-    assert value(plain, "Next review") == "2019-03-31 · alert: 2019-03-08"
+    assert value(plain, "Next step") == "2019-03-31 · alert: 2019-03-08"
     retry = edited(store, tmp_path, automation_paused=None, challenger=None, last_train="2019-03-01", last_run_day="2019-03-05",
                    incidents=[{"rule": "upper_misses", "level": "WARNING", "value": 3, "threshold": 3, "first_seen": "2019-03-04", "last_checked": "2019-03-05"}],
                    policy={**state_of(store)["policy"], "schedule_days": 30, "min_days_between": 7, "retry_while_open": True})
-    assert value(retry, "Next review") == "2019-03-08 · retry"
+    assert value(retry, "Next step") == "2019-03-08 · retry"
 
 
 def test_automation_says_who_paused_and_since_when(store, tmp_path):
-    assert value(edited(store, tmp_path, automation_paused=None), "Auto") == "on"
+    assert value(edited(store, tmp_path, automation_paused=None), "Model changes") == "automatic"
     paused = edited(store, tmp_path, automation_paused={"since": "2019-03-01", "reason": "check", "operator": "Lan"})
-    assert value(paused, "Auto") == "paused · Lan · since 2019-03-01"
+    assert value(paused, "Model changes") == "paused · Lan · since 2019-03-01"
 
 
 def test_open_alerts_table_has_value_limit_since_and_the_next_action(store, tmp_path):
@@ -392,8 +393,8 @@ def test_open_alerts_table_has_value_limit_since_and_the_next_action(store, tmp_
     policy = {**state_of(store)["policy"], "trigger_rules": ["upper_misses"], "schedule_days": 30, "min_days_between": 7, "retry_while_open": False}
     base = dict(incidents=incidents, policy=policy, last_train="2019-03-01", last_run_day="2019-03-05", automation_paused=None, challenger=None)
     rows = run(edited(store, tmp_path, **base), sql_of("Forecast quality alerts"))
-    assert list(rows.columns)[:3] == ["rule", "value / limit", "action"]  # what matters most comes first
-    assert list(rows["rule"]) == ["demand_drift", "upper_misses", "coverage_too_low"]  # critical first
+    assert list(rows.columns)[:3] == ["alert", "value / limit", "action"]  # what matters most comes first
+    assert list(rows["alert"]) == ["demand has shifted", "demand often above the range", "too few nights inside the range"]  # critical first
     assert list(rows["severity"]) == ["critical", "warning", "warning"]
     assert list(rows["value / limit"]) == ["0.310 > 0.250", "4 >= 3", "50.0% < 60.0%"]
     assert list(rows["since"]) == ["2019-03-01", "2019-03-02", "2019-03-03"]
@@ -401,7 +402,7 @@ def test_open_alerts_table_has_value_limit_since_and_the_next_action(store, tmp_
     assert list(run(edited(store, tmp_path, **{**base, "challenger": "9"}), sql_of("Forecast quality alerts"))["action"])[1] == "Blocked: shadow"
     held = edited(store, tmp_path, **{**base, "automation_paused": {"since": "2019-03-01", "reason": "x", "operator": "Lan"}})
     assert list(run(held, sql_of("Forecast quality alerts"))["action"])[1] == "Blocked: paused"
-    assert run(edited(store, tmp_path, **{**base, "incidents": []}), sql_of("Forecast quality alerts"))["rule"].tolist() == ["None open"]
+    assert run(edited(store, tmp_path, **{**base, "incidents": []}), sql_of("Forecast quality alerts"))["alert"].tolist() == ["None open"]
 
 
 # ---------------------------------------------------------------- which store, which date
@@ -450,7 +451,7 @@ def test_the_dev_dashboard_exists_only_where_the_dev_store_is_shown(tmp_path):
 
 def test_tiles_that_know_only_the_last_night_say_so_and_the_others_follow_the_range_end():
     titles = {p["title"] for p in OPS["panels"] if p["type"] == "stat"}
-    assert {"Pipeline" + LATEST, "Last run" + LATEST, "Shadow active" + LATEST, "Next review" + LATEST, "Auto" + LATEST} <= titles
+    assert {"Pipeline" + LATEST, "Last run" + LATEST, "Shadow active" + LATEST, "Next step" + LATEST, "Model changes" + LATEST} <= titles
     assert {"Environment", "Champion"} <= titles
     for title in titles:
         assert ("$__to" in sql_of(title.removesuffix(LATEST))) == (not title.endswith(LATEST)), title  # exactly the tiles not marked latest follow the range
@@ -466,7 +467,7 @@ def test_day_champion_alerts_and_decisions_follow_the_day_viewed(store):
     assert value(store, "Environment", last=day) == f"Prod · {day}" and value(store, "Environment") > f"Prod · {day}"
     assert value(store, "Champion", last=day).startswith(f"v{served}")
     alerts = run(store, sql_of("Forecast quality alerts"), last=day)
-    assert list(alerts["rule"]) == [i["rule"] for i in sorted(json.loads(seen), key=lambda i: (i["level"] != "CRITICAL", i["first_seen"]))]
+    assert list(alerts["alert"]) == [run_tags.RULES[i["rule"]][0] for i in sorted(json.loads(seen), key=lambda i: (i["level"] != "CRITICAL", i["first_seen"]))]
     log = run(store, sql_of("Decisions"), last=day)
     assert log["started"].max() == newest_decision and (log["started"] <= day).all()
     assert len(run(store, sql_of("Decisions"))) > len(log)
@@ -507,11 +508,11 @@ def test_flow_runs_offer_a_log_only_where_there_is_one(store, tmp_path):
 
 
 def test_flow_runs_say_what_produced_the_forecast(store, tmp_path):
-    db = edited(store, tmp_path, configurations=[{"sha256": "c" * 64, "name": "ops.yaml"}])
+    db = edited(store, tmp_path, nights_experiment="6", configurations=[{"sha256": "c" * 64, "name": "ops.yaml"}])
     with sqlite3.connect(db) as conn:
         conn.execute("UPDATE forecasts SET git_head = ?, config_sha256 = ?", ("a" * 40, "c" * 64))
         for day, last in (("2019-02-10", "2019-02-09"), ("2019-02-12", "2019-12-31")):  # a night fed day by day, and one whose file holds the year
-            conn.execute("INSERT INTO data_versions (forecast_date, dvc_md5, last_data_date) VALUES (?, ?, ?)", (day, day[-2:] * 16, last))
+            conn.execute("INSERT INTO data_versions (forecast_date, dvc_md5, last_data_date, mlflow_run_id) VALUES (?, ?, ?, ?)", (day, day[-2:] * 16, last, "abcdefgh12345678"))
         seen = conn.execute("SELECT data_seen_sha256 FROM night_details WHERE forecast_date = '2019-02-13'").fetchone()
         served = dict(conn.execute("SELECT target_date, model_version FROM forecasts WHERE role = 'champion'"))
     rows = run(db, sql_of("Flow runs"), **FLOWS).query("status == 'ok'").set_index("day")
@@ -520,6 +521,7 @@ def test_flow_runs_say_what_produced_the_forecast(store, tmp_path):
     assert rows.loc["2019-02-13", "dataset"] == f"{seen[0][:8]} · to 2019-02-12"  # no version kept: the hash of the rows it knew
     assert rows.loc["2019-02-10", "model_link"].endswith(f"/versions/{served['2019-02-10']}?workflowType=machine_learning")
     assert rows.loc["2019-02-10", "configuration_link"].endswith("/artifacts/config.yaml")
+    assert rows.loc["2019-02-10", "run"] == "night …12345678" and rows.loc["2019-02-10", "run_link"].endswith("/#/experiments/6/runs/abcdefgh12345678?workflowType=machine_learning")
     failed = run(db, sql_of("Flow runs"), **FLOWS).iloc[0]
     assert failed[["model", "dataset", "configuration", "commit"]].tolist() == [""] * 4  # it made no forecast
     with sqlite3.connect(db) as conn:
@@ -545,7 +547,7 @@ def test_a_night_on_aws_names_its_task_and_its_log(store, tmp_path, monkeypatch)
     db = edited(store, tmp_path)
     night_finished(db, night_started(db, "2019-02-25", "prefect-inside-the-task"), None)
     row = run(db, sql_of("Flow runs"), prefect="", first="2019-02-25", last="2019-02-25").iloc[0]
-    assert row["run"] == "ECS task …89abcdef" and row["log"] == "open"
+    assert row["run"].startswith("attempt …") and row["log"] == "open"  # no scheduler named: the record of the night, and its log
     assert row["log_link"] == ("https://ap-southeast-1.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-1#logsV2:log-groups/log-group/"
                                "$252Fecs$252Fbloodcast/log-events/nightly$252Fnightly$252F0123456789abcdef")
 
@@ -625,8 +627,8 @@ def test_no_panel_errors_on_an_empty_store_or_one_without_a_champion(tmp_path):
         for sql in all_queries():
             run(db, sql)  # raises on any SQL error
     assert value(empty, "Pipeline") == "no night yet" and value(empty, "Champion") is None
-    assert value(empty, "Shadow active") == "not recorded" and value(empty, "Auto") == "on" and value(empty, "Next review") == "—"
-    assert run(empty, sql_of("Forecast quality alerts"))["rule"].tolist() == ["Nothing recorded"] and run(empty, sql_of("Decisions")).empty
+    assert value(empty, "Shadow active") == "not recorded" and value(empty, "Model changes") == "automatic" and value(empty, "Next step") == "—"
+    assert run(empty, sql_of("Forecast quality alerts"))["alert"].tolist() == ["Nothing recorded"] and run(empty, sql_of("Decisions")).empty
 
 
 def test_a_store_made_before_the_policy_recorded_its_windows_still_draws_the_window(store, tmp_path):
@@ -700,7 +702,7 @@ def test_colour_carries_meaning_only():
                     colours[override["matcher"]["options"]] = prop["value"]["fixedColor"]
     assert colours["above"] not in ("red", "orange") and colours["below"] not in ("red", "orange") and colours["above"] != colours["below"]
     assert colours["limit above"] == "orange" and colours["limit below"] == "yellow" and colours["critical"] == "red"
-    severity = next(o for o in next(p for p in OPS["panels"] if p["title"] == "Forecast quality alerts")["fieldConfig"]["overrides"] if len(o["properties"]) > 1)["properties"]
+    severity = next(o for o in next(p for p in OPS["panels"] if p["title"] == "Forecast quality alerts")["fieldConfig"]["overrides"] if o["matcher"]["options"] == "severity" and len(o["properties"]) > 1)["properties"]
     assert {"critical": "red", "warning": "orange"} == {k: v["color"] for k, v in severity[1]["value"][0]["options"].items()}
 
 

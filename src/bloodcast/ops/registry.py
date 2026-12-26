@@ -93,14 +93,22 @@ def flat(known: dict) -> dict[str, float]:
             **{f"learned_added_q{k.removesuffix(' %')}": v for k, v in known["added"].items()}}
 
 
-def in_words(known: dict | None, before: dict | None = None) -> str:
-    """`[anchor level_90 · ]alpha 10 · roll_sum_7 0.132 (was 0.129) · ...`, four digits: the full numbers are in learned.json."""
+def in_words(known: dict | None, before: dict | None = None, vietnamese: bool = False) -> str:
+    """`alpha 10 · roll_sum_7 0.132 · added at 10 % −16.8 ...`, four digits: the full numbers are in learned.json."""
     if not known:
         return ""
-    parts = {"alpha": known["alpha"], "intercept": known["intercept"], **known["coefficients"], **{f"{k} end": v for k, v in known["added"].items()}}
-    old = {} if not before else {"alpha": before["alpha"], "intercept": before["intercept"], **before["coefficients"], **{f"{k} end": v for k, v in before["added"].items()}}
+    added, was = ("cộng thêm ở mức", "bản trước") if vietnamese else ("added at", "was")
+
+    def shown(value):
+        text = f"{value:.4g}".replace("-", "−")
+        return text.replace(".", ",") if vietnamese else text
+
+    def parts(d):
+        return {"alpha": d["alpha"], "intercept": d["intercept"], **d["coefficients"], **{f"{added} {k}": v for k, v in d["added"].items()}}
+
+    old = {k: shown(v) for k, v in parts(before).items()} if before else {}
     prefix = f"anchor {known['anchor']} · " if known.get("anchor") else ""
-    return prefix + " · ".join(f"{k} {v:.4g}" + (f" (was {old[k]:.4g})" if k in old and f"{old[k]:.4g}" != f"{v:.4g}" else "") for k, v in parts.items())
+    return prefix + " · ".join(f"{k} {shown(v)}" + (f" ({was} {old[k]})" if k in old and old[k] != shown(v) else "") for k, v in parts(known).items())
 
 
 class FeatureModel(mlflow.pyfunc.PythonModel):
@@ -183,10 +191,10 @@ class Registry:
             raise RuntimeError(f"bloodcast was imported as {FeatureModel.__module__}; refusing to register a model")
         inner = spec.get("model", spec)  # quantile_set: tham số nằm ở model bên trong
         model_kind = str(inner.get("kind", inner.get("name", spec.get("kind"))))
-        note = "Train before as_of. Shadow scores compare matching days before a promotion decision."
+        note = "Bản này học từ những ngày trước ngày được dùng. Điểm chạy thử so hai bản trên cùng những ngày."
         if tags.get("evaluation"):
-            note += (" Training and evaluation dates can overlap. The backtest used separate models fitted only on data "
-                     "before each test block. This version was fitted afterwards.")
+            note += (" Ngày kiểm tra có thể trùng với ngày học: mỗi đợt kiểm tra dùng một mô hình riêng, chỉ học từ dữ liệu "
+                     "trước đợt đó, còn bản này được huấn luyện sau khi kiểm tra.")
         day = (labels or {}).get("decision_date", as_of)
         with mlflow.start_run(
             run_name=run_name(day, "train", "", "not registered"),
@@ -256,12 +264,11 @@ class Registry:
             self.client.update_registered_model(
                 self.name,
                 description=(
-                    "Bloodcast demand forecast. Each version links to its training evidence. "
-                    "Operational versions use champion and challenger aliases."
+                    "Dự báo nhu cầu của ngày mai. `@champion` là bản đang dùng, `@challenger` là bản đang chạy thử."
                 ),
             )
         # What it was trained on is in the parameters of its run. For public data, ops/records.py says more after the night.
-        self.client.update_model_version(self.name, version, description=f"Reason: {tags.get('reason', 'train')}. {note}")
+        self.client.update_model_version(self.name, version, description=note)
         self.fit_seconds[version] = seconds
         self.run_metadata[version] = {
             "experiment_id": run.info.experiment_id,

@@ -44,7 +44,7 @@ Mọi thông số (hiệu chỉnh khoảng, ngưỡng giám sát, lịch train l
 Trang dành cho nhân viên bệnh viện, chỉ đọc. Nội dung, câu chữ và quy tắc: [giao thức độ tin cậy](giao-thuc-do-tin-cay.md), phần I. Phần tính nằm trong `src/bloodcast/reliability.py`, phần hiển thị trong `src/bloodcast/dashboard.py`, các con số trong `configs/public/forecast_page.yaml`.
 
 - **Bốn câu nhận xét,** xét theo thứ tự: "Chưa có kết luận" (thiếu số của hôm qua, hoặc chưa có dự báo cho ngày mai), "Cần kiểm tra thêm", "Chưa đủ ngày để nhận xét" (dưới 7 ngày), "Chưa có cảnh báo". Trang không khuyên dùng một con số khác.
-- **Ba lý do cảnh báo:** hệ thống đang mở cảnh báo `upper_misses`; hệ thống đang mở cảnh báo `error_too_high`; hoặc 365 ngày gần nhất kém hơn trung bình 7 ngày rõ ràng. Hệ thống không có mức `upper_misses` thì trang tự đếm từ 7 trên 28 ngày.
+- **Ba lý do cảnh báo:** hệ thống đang mở cảnh báo nhu cầu hay vượt mức cao (`upper_misses`); hệ thống đang mở cảnh báo sai số quá cao (`error_too_high`); hoặc 365 ngày gần nhất kém hơn trung bình 7 ngày rõ ràng. Hệ thống không có mức `upper_misses` thì trang tự đếm từ 7 trên 28 ngày.
 - **Ngày chưa có số** không được chấm và không được điền; trang nêu tên ngày đó.
 - **Xem theo tháng** so các tháng với nhau và liệt kê mọi ngày của tháng được chọn, đến hết hôm trước.
 - **Hướng dẫn nhanh** chỉ vào từng chỗ trên trang trong bốn bước, mở lại lúc nào cũng được (`src/bloodcast/tour.py`, `tour.js`). **Định nghĩa kỹ thuật** chỉ hiện trong demo (`BLOODCAST_DEMO_OVERLAY=1`).
@@ -251,7 +251,7 @@ Production chạy theo lịch mỗi đêm; không có nút chạy tay và ngư�
 | Nhật ký một đêm lỗi | Grafana, bảng **Flow runs** (đêm lỗi xếp đầu), cột `log` mở thẳng lượt Prefect đó; hoặc `./demo open` → Prefect → Runs → lượt `nightly` → tab Logs |
 | Nhật ký dòng lệnh của scheduler | `./demo logs scheduler` |
 
-Cột `log` chỉ có cho Production khi lượt chạy có địa chỉ nhật ký (qua `BLOODCAST_PREFECT_URL` với Prefect, `BLOODCAST_RUN_LOGS` hoặc `log_url` CloudWatch trên AWS); lượt không có mã hoặc địa chỉ lượt chạy thì không có liên kết. Dashboard Dev không có bảng này vì Dev không chạy theo lịch.
+Cột `run` mở lượt MLflow của đêm đó. Cột `log` chỉ có cho Production khi lượt chạy có địa chỉ nhật ký (qua `BLOODCAST_PREFECT_URL` với Prefect, `BLOODCAST_RUN_LOGS` hoặc `log_url` CloudWatch trên AWS); lượt không có mã hoặc địa chỉ lượt chạy thì không có liên kết. Dashboard Dev không có bảng này vì Dev không chạy theo lịch.
 
 Chi tiết ba lệnh đầu:
 

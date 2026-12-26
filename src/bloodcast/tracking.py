@@ -16,7 +16,7 @@ from importlib.metadata import PackageNotFoundError, distributions, version
 from pathlib import Path
 
 from . import development
-from .run_tags import COMMON, INFERENCE, experiment_name
+from .run_tags import COMMON, HIDDEN, INFERENCE, experiment_name
 
 # Keep comparable units together. A gate is an evaluation, even when training stops.
 VIEWS = {
@@ -715,7 +715,7 @@ def record(
     digest = hashlib.sha256(payload.encode()).hexdigest()
     found = client.search_runs(
         [experiment_id],
-        f"tags.evidence_sha256 = '{digest}' AND attributes.status = 'FINISHED'",
+        f"tags.`{HIDDEN}evidence_sha256` = '{digest}' AND attributes.status = 'FINISHED'",
         max_results=1,
     )
     if artifacts is not None and evidence is not None:
@@ -732,7 +732,7 @@ def record(
 
     params = {**source_identity(), **params}
     run = client.create_run(
-        experiment_id, run_name=shown or name, tags={"evidence_sha256": digest, **development.tags(), **(labels or {})}
+        experiment_id, run_name=shown or name, tags={HIDDEN + "evidence_sha256": digest, **development.tags(), **(labels or {})}
     )
     run_id = run.info.run_id
     try:
@@ -766,8 +766,7 @@ def production_view_tags(start: str, end: str):
         "params.decision_date params.reason metrics.gate_days metrics.candidate_pinball metrics.champion_pinball "
         "metrics.delta_pct metrics.shadow_days",
         "Mỗi lượt là một lần kiểm tra, một kết quả chạy thử, hoặc điểm từng ngày của một phiên bản. Kết luận nằm ở decisions.\n\n"
-        f"Nights of {year}. One run per check, per finished trial and per version with its daily measures. Metric step = operating day (0 is the first night); the metric timestamp is the "
-        "real time it was written. Lower pinball is better. The gate allows a relative increase up to tolerance_pct.",
+        f"Các đêm của {year}. Bước của biểu đồ là ngày vận hành, 0 là đêm đầu tiên. Pinball càng thấp càng tốt.",
         key="production",
         charts=(
             _line("daily_pinball", "daily_average_pinball", title="Pinball loss of each night in service, beside the 7-day average"),
@@ -878,9 +877,8 @@ def publish_gates(client, environment, state, events, *, files=None, production=
                 "origin": "committed_gate",
                 "verdict": verdict,
                 "mlflow.note.content": (
-                    f"The gate allows candidate mean pinball up to {metrics['tolerance_pct']:g}% above the champion on the same days. "
-                    "Passing starts shadow evaluation only. Separate candidate models were fitted on earlier data for each test block. "
-                    "The later training period for a registered version can include those test dates."
+                    f"Vòng kiểm tra cho phép pinball trung bình của ứng viên cao hơn bản đang dùng tối đa {metrics['tolerance_pct']:g} % trên cùng những ngày. "
+                    "Đạt thì ứng viên chỉ được chạy thử, chưa được dùng. Mỗi đợt kiểm tra dùng một mô hình riêng, chỉ học từ dữ liệu trước đợt đó."
                 ),
                 "initial_run": state["runs"][state["initial_version"]]["run_id"],
             },
@@ -928,7 +926,7 @@ def publish_shadow_decisions(client, environment, state, events, *, production, 
             {
                 "origin": "shadow_decision",
                 "verdict": event["event"],
-                "mlflow.note.content": "Committed shadow decision. Promote needs the challenger mean pinball not above the champion's on the same days.",
+                "mlflow.note.content": "Kết luận của một lần chạy thử. Ứng viên chỉ được dùng khi pinball trung bình của nó không cao hơn bản đang dùng trên cùng những ngày.",
             },
             artifacts={"shadow_days.csv": table} if table else None,
             data_sha256=(identity or {}).get("data_sha256"),
@@ -974,8 +972,7 @@ def publish_version_days(client, state, days, *, production, identity=None, labe
                     "production_version": str(number),
                     "registered_model": state["registered_model"],
                     "source_run_id": state.get("runs", {}).get(number, {}).get("run_id", ""),
-                    "mlflow.note.content": "Daily measures of this version. Step = operating day since ops_start; "
-                    "the timestamp is when the value was written.",
+                    "mlflow.note.content": "Điểm từng ngày của phiên bản này. Bước 0 là đêm vận hành đầu tiên; giờ ghi trong biểu đồ là giờ máy đã ghi số, không phải ngày của dự báo.",
                     **development.tags(),
                 },
             )

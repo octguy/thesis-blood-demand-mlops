@@ -21,7 +21,7 @@ import pandas as pd
 from ..tracking import (
     COMPARED, FINISHED, ZENODO_SOURCE, _bar, algorithm, in_words, model_name, model_tags, saved_view, write_compared_models,
 )
-from ..run_tags import COMMON as EACH, SHORT, common, experiment_name, labelled, release, run_name, source_name, version as shown_version, why  # noqa: F401 - names for the callers
+from ..run_tags import COMMON as EACH, HIDDEN, SHORT, common, experiment_name, labelled, release, run_name, source_name, version as shown_version, why  # noqa: F401 - names for the callers
 from . import received
 
 DATASET, UNIT, BAGS, LICENCE = "platelet_demand_daily", "bags", "túi", "CC BY 4.0"
@@ -30,7 +30,7 @@ NOTE = "mlflow.note.content"
 COLUMNS = {"max_temp": "MaxTemp", "min_temp": "MinTemp", "rainy": "rainy"}  # as the file names them
 SERIES = {"platelet_total": "D1 + D2", "platelet_emergency": "D1", "platelet_regular": "D2"}
 POLICIES = {"once": "A", "checked": "S1", "adjusted": "S2", "scheduled": "B", "pool": "C"}  # the letters of the protocol
-ON_VERSIONS = ("status", "role", "trigger", "trained_through", "data_version")  # the rest is on the run
+ON_VERSIONS = ("status", "role", "trigger", "data_through", "data_id")  # the rest is on the run
 SUFFIXES = ("decisions", "evaluations", "nights", "comparisons")
 
 
@@ -194,7 +194,7 @@ def page(ops: dict, part: str) -> dict[str, str]:
             "training", "Mỗi lượt là một lần huấn luyện cho hệ thống đang chạy.\n\nXem `trigger` để biết vì sao huấn luyện, "
             "`status` để biết bản đó đang ở đâu.",
             "tags.status tags.role tags.trigger tags.algorithm metrics.live_pinball metrics.live_mae metrics.live_coverage_80 "
-            "metrics.live_days tags.trained_through", {"status": 75, "role": 85, "trigger": 75, "algorithm": 140, "live_mae": 80, "live_coverage_80": 130, "trained_through": 120}),
+            "metrics.live_days tags.data_through", {"status": 75, "role": 85, "trigger": 75, "algorithm": 140, "live_mae": 80, "live_coverage_80": 130, "data_through": 120}),
         "decisions": (
             "decision", "Mỗi lượt là một quyết định trọn vẹn: kiểm tra ứng viên, chạy thử song song, dùng hoặc loại.\n\n"
             "Các bước của nó nằm trong thí nghiệm huấn luyện và kiểm tra; lọc theo `decision_id` để thấy tất cả. "
@@ -253,7 +253,7 @@ def changes_when(ops: dict) -> str:
         old = ops["retraining"]
         when = [f"mỗi {old['schedule_days']} ngày"] * (old.get("schedule_days") is not None) + ["khi có cảnh báo"] * bool(old.get("trigger_rules"))
         return (f"huấn luyện lại {' hoặc '.join(when)}; " if when else "") + (
-            f"vòng kiểm tra cho phép pinball trung bình cao hơn bản đang dùng tối đa {100 * old['gate']['tolerance']:g}%. "
+            f"vòng kiểm tra cho phép pinball trung bình cao hơn bản đang dùng tối đa {100 * old['gate']['tolerance']:g} %. "
             f"Bản mới còn phải chạy song song {old['shadow_days']} ngày không kém bản đang dùng rồi mới thay")
     if policy["kind"] == "once":
         return "không bao giờ, bản đầu tiên được dùng mãi"
@@ -345,7 +345,7 @@ def _results(ctx, status: str, promoted: bool, live: dict, refit: bool) -> str:
             said.append(f"MAE {number(live['live_mae'])} {BAGS}")
         if (inside := live.get(coverage_key(ctx))) is not None:
             said.append(f"{100 * inside:.0f}% số ngày nằm trong khoảng")
-        return f"Kết quả trong thời gian dùng, {n} ngày: {', '.join(said)}."
+        return f"Kết quả trong thời gian dùng, {n} ngày đã có số thật: {', '.join(said)}."
     both = " (tính cả những ngày của bản trước, cùng mô hình)" if refit and status != "replaced" else ""
     text = f"Kết quả khi chạy song song, {n} ngày{both}: pinball {number(loss)}, bản đang dùng {number(other)}."
     return text + {"shadow": f" Cần đủ {needed} ngày mới quyết định.", "rejected": " Không được đưa vào dùng.",
@@ -370,14 +370,14 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
     refused = blocked or decision.get("event") == "refit_invalid"
     promoted = switched or (bool(trained) and not refused and "challenger" not in trained.get("role", "challenger"))
     replaced = None if refused else decision.get("replaced") if switched and decision.get("replaced") else trained.get("replaced")
-    tags = {"status": status, "role": "champion" if promoted else "challenger", "trigger": trigger(reason), "trained_through": params["train_end"],
-            "data_version": (params.get("data_dvc_md5") or params.get("data_sha256", "unknown"))[:SHOWN]}
+    tags = {"status": status, "role": "champion" if promoted else "challenger", "trigger": trigger(reason), "data_through": params["train_end"],
+            "data_id": labelled(source_name(ctx.pcfg["source"]), params.get("data_dvc_md5") or params.get("data_sha256")) or "not recorded"}
     text = f"{_why(ctx.ops, reason)}. Học dữ liệu từ {params['train_start']} đến {params['train_end']} ({params['n_train']} ngày)."
     if params.get("evaluation"):
         text += (" Ngày kiểm tra có thể trùng với ngày học của bản này. Mỗi đợt kiểm tra dùng một mô hình riêng, "
                  "chỉ học từ dữ liệu trước đợt đó. Bản này được huấn luyện sau khi kiểm tra.")
     if params.get("evaluation") == "quality_gate":
-        text += f" Vòng kiểm tra cho phép pinball trung bình cao hơn bản đang dùng tối đa {100 * ctx.ops['retraining']['gate']['tolerance']:g}%."
+        text += f" Vòng kiểm tra cho phép pinball trung bình cao hơn bản đang dùng tối đa {100 * ctx.ops['retraining']['gate']['tolerance']:g} %."
     if switched and replaced:
         text += f" Thay bản {replaced} từ ngày {decision['date']}."
     elif replaced:
@@ -392,7 +392,7 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
     runs = ctx.store.get_state().get("runs", {})
     known, old = (runs.get(str(v), {}).get("learned") for v in (version, replaced or decision.get("kept") or trained.get("replaced") or params.get("champion_version")))
     formula = f"{known['anchor']} + intercept + tổng (hệ số × đầu vào)" if known and known.get("anchor") else "intercept + tổng (hệ số × đầu vào)"
-    learned = f"\n\nĐã học: {registry.in_words(known, old)}. Dự báo = {formula}, rồi cộng phân vị sai số cũ." if known else ""
+    learned = f"\n\nĐã học: {registry.in_words(known, old, vietnamese=True)}. Dự báo = {formula}, rồi cộng phân vị sai số cũ." if known else ""
     on_run = {**tags, NOTE: explained.noted(ctx, text + learned, params.get("config_sha256"), trained.get("date") or params.get("as_of")), **({"replaces_version": replaced} if replaced else {})}
     if "status" not in stored.tags:  # the first time
         model = algorithm(params["model_kind"], trained.get("model"))
@@ -414,7 +414,7 @@ def night(ctx, row: dict, recipe: dict) -> tuple[dict, list]:
     """Tags and dataset of the run of one night. `row`: its line in data_versions."""
     day = pd.Timestamp(row["forecast_date"])
     problem = recipe["observed_day_missing"] or any(json.loads(row[f"{k}_days"]) for k in ("late", "changed", "removed"))
-    tags = {"stage": "nightly forecast", "model_version": recipe["models"]["champion"]["version"], "data_version": row["dvc_md5"][:SHOWN],
+    tags = {"stage": "nightly forecast", "model_version": recipe["models"]["champion"]["version"],
             "month": f"{day:%Y-%m}", "data_problem": "yes" if problem else "none",
             NOTE: f"**Đêm trước ngày {day.date()}.** Dữ liệu đến {row['last_data_date']}. Để làm lại đêm này, chạy `tools/restore_night.py` với mã của lượt này."}
     last = min(pd.Timestamp(row["last_data_date"]), day - pd.Timedelta(days=1))
@@ -457,7 +457,6 @@ def decision(ctx, row: dict, d: dict) -> tuple[str, dict, dict, list]:
         "promote": "model replaced", "reject": "model kept", "refit_invalid": "version not used", "refit_blocked": "version not used"}[event]
     reason = _training(ctx, row["model_version"]).get("reason", "") if event in ("refit_invalid", "refit_blocked") else "alert"
     tags = {"stage": "decision", "decision_type": event, "trigger": trigger(reason), "outcome": outcome, "model_in_use": old, "candidate": new,
-            "data_version": d["data_dvc_md5"][:SHOWN] if "data_dvc_md5" in d else "unknown",
             NOTE: _decision_text(ctx, event, d, row["model_version"], old, new)}
     metrics = {}
     if new in scores and old in scores:
@@ -480,16 +479,16 @@ def compared_models(ctx, experiment_id: str, key: str, row: dict, d: dict, tags:
     write_compared_models(client, experiment_id, {
         model: ({"pinball": loss, "better_than_in_use": scores[old] - loss},
                 {"decision": "in use" if model == old else "proposed" if better and model == tags["candidate"] else "not chosen",
-                 "stage": "model comparison", "data_version": tags["data_version"],
+                 "stage": "model comparison",
                  **labels(ctx, "comparison", row["date"], trigger="alert", decision=decision,
                           outcome="in use" if model == old else "proposed" if better and model == tags["candidate"] else "not chosen")})
         for model, loss in scores.items()
-    }, tags={"comparison": row["date"], "policy_event": key}, name=lambda model, own: f"{row['date']} · comparison · {model_name(model)} · {own['outcome']}",
+    }, tags={"comparison": row["date"], HIDDEN + "policy_event": key}, name=lambda model, own: f"{row['date']} · comparison · {model_name(model)} · {own['outcome']}",
         params={"first_day": d["first_day"], "last_day": d["last_day"], "evaluated_days": ctx.ops["policy"]["comparison_days"]}, datasets=inputs)
     day = pd.Timestamp(row["date"])
     for tag, value in saved_view(
         f"compare-{row['date']}", f"{COMPARED} {day:%d/%m/%Y}", "tags.decision metrics.better_than_in_use metrics.pinball", order="pinball",
-        search_filter=f"tags.policy_event = '{key}'",
+        search_filter=f"tags.`{HIDDEN}policy_event` = '{key}'",
         sections=(("Mô hình nào tốt hơn mô hình đang dùng?", (
             _bar("better_than_in_use", "Tốt hơn mô hình đang dùng (pinball)"),
             _bar("pinball", f"Pinball, {ctx.ops['policy']['comparison_days']} ngày"))),),

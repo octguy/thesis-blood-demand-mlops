@@ -136,7 +136,17 @@ Trace của một dự báo có thêm:
 | `role` | champion (đang dùng) hoặc challenger (chạy thử) |
 | `flow_run_id` | Mã lượt chạy của đêm đó |
 
-**Tên lượt chạy** luôn theo một thứ tự: ngày mô phỏng · loại · phiên bản · kết quả hoặc lý do. Ví dụ `2019-12-20 · train · v7 · alert: upper_misses`, `2019-12-20 · gate · v7 · pass`, `2019-12-20 → 2019-12-30 · monitoring · v7 · shadow`, `2019-12-05 · decision · v6 · discarded on 2019-12-19`.
+**Tên lượt chạy** luôn theo một thứ tự: ngày mô phỏng · loại · phiên bản · kết quả hoặc lý do. Ví dụ `2019-12-20 · train · v7 · alert: demand often above the range`, `2019-12-20 · gate · v7 · pass`, `2019-12-20 → 2019-12-30 · monitoring · v7 · shadow`, `2019-12-05 · decision · v6 · discarded on 2019-12-19`.
+
+**Tên cảnh báo** giống nhau ở MLflow, Grafana và trang vận hành. Mã của quy tắc chỉ dùng trong cấu hình.
+
+| Mã | Trong tên, thẻ và bảng | Trong câu |
+|---|---|---|
+| `upper_misses` | demand often above the range | nhu cầu hay vượt mức cao |
+| `lower_misses` | demand often below the range | nhu cầu hay thấp hơn mức thấp |
+| `error_too_high` | forecast error too high | sai số dự báo cao bất thường |
+| `coverage_too_low` | too few nights inside the range | quá ít ngày nằm trong khoảng dự báo |
+| `demand_drift` | demand has shifted | nhu cầu đã khác dữ liệu học |
 
 **Một quyết định là một lượt** trong thí nghiệm `decisions` (hoặc `...-decisions` nếu cấu hình đặt tên thí nghiệm riêng), mở khi bắt đầu kiểm tra ứng viên và cập nhật đến khi ứng viên được dùng hoặc bị loại. Bảng **Decisions** của Grafana dùng đúng các bản ghi này. Lọc `tags.decision_id = '...'` để thấy lượt kiểm tra, huấn luyện và chạy thử của cùng quyết định.
 

@@ -92,8 +92,8 @@ def test_the_usual_loop(store, tmp_path):  # noqa: F811
     paused, failed = new[0], new[1]
     assert (paused["outcome"], paused["why"], lineage.shown(paused)["candidate"]) == ("automatic changes paused", "manual · Lan · holiday", "")
     shown = lineage.shown(failed)
-    assert shown["outcome"] == "discarded at the quality check" and shown["candidate"] == "not registered · ridge" and shown["quality check"] == "failed · +5.0 % · 28 nights before it"
-    assert shown["why"].startswith("alert: upper_misses, tried again after the decision of 2019-")
+    assert shown["outcome"] == "discarded at the quality check" and shown["candidate"] == "not registered · Ridge" and shown["quality check"] == "failed, limit +50 % · +5.0 % · 28 nights before it"
+    assert shown["why"].startswith("alert: demand often above the range, tried again after the decision of 2019-")
     decisions.store_records(kept)
     kept.close()
     assert run(copy, sql_of("Decisions")).iloc[0]["outcome"] == "automatic changes paused"
@@ -107,7 +107,8 @@ def test_the_section_shows_the_trial_of_the_day_viewed(store):  # noqa: F811
     for t in trials:
         assert run(store, title, last=t["to"]).iloc[0, 0] == t["title"]
         rows = {p["title"]: run(store, p["targets"][0]["rawQueryText"], last=t["to"]) for p in OPS["trial"]}
-        assert len(rows["Shadow · nights"]) == len(t["nights"]) == len(rows["Shadow · real demand and both forecasts"])
+        assert len(rows["Shadow · nights"]) == len(t["nights"])
+        assert len(rows["Shadow · demand and both forecasts"]) == len(t["axis"]) >= len(t["nights"])  # every planned night
         assert rows["Shadow · performance on the same nights"]["measure"].is_unique and not pd.isna(rows["Shadow · who"]).any().any()
     first = min(t["from"] for t in trials)
     before = str((pd.Timestamp(first) - pd.Timedelta(days=1)).date())
@@ -123,8 +124,9 @@ def test_a_difference_is_only_called_clear_when_enough_nights_say_so():
     assert baseline.certainty(days, active - 1 + noise, active)["verdict"] == "clearly better" and baseline.certainty(days, active + 1 + noise, active)["verdict"] == "clearly worse"
     same = baseline.certainty(days, active + noise, active)
     assert same["verdict"] == "not certain" and same["low"] < 0 < same["high"]
+    assert re.fullmatch(r"95 % interval −\d\.\d % to \+\d\.\d %: not certain", baseline.said(same, 5.0))  # in percent, as the difference beside it
     few = baseline.certainty(days[:14], (active - 1)[:14], active[:14])
-    assert few["low"] is None and baseline.said(few) == "not certain: 14 nights are too few for an interval"
+    assert few["low"] is None and baseline.said(few, 5.0) == "14 nights are too few for an interval: not certain"
 
 
 def test_the_simple_average_uses_only_the_days_before():
@@ -165,19 +167,23 @@ def test_what_a_linear_model_learned_gives_back_its_forecast():
     by_hand = known["intercept"] + sum(known["coefficients"][c] * train[c] for c in ("a", "b"))
     np.testing.assert_allclose(model.predict(train)[:, 1], by_hand + known["added"]["50 %"], rtol=1e-9)
     assert " · a 0.49" in registry.in_words(known) and "(was" in registry.in_words(known, {**known, "alpha": 99.0})
+    assert "," in registry.in_words(known, vietnamese=True) and "." not in registry.in_words(known, vietnamese=True)
 
 
 # --- what is announced for the next nights is what then happens ---------------------------------------------------------------
+ABOVE = "demand often above the range"
+
+
 def announced(ctx, kind):
     """(next refit, next comparison or None) as the tile and the table of alerts show them after a night, on both databases."""
-    said = run(ctx.store.path, sql_of("Next review")).iloc[0, 0]
+    said = run(ctx.store.path, sql_of("Next step")).iloc[0, 0]
     refit = re.search(r"^refit (\S+)", said).group(1)
     comparison = re.search(r"comparison (?:from )?(\S+)", said)
-    alerts = run(ctx.store.path, sql_of("Forecast quality alerts"), last="2030-01-01").set_index("rule")["action"]
+    alerts = run(ctx.store.path, sql_of("Forecast quality alerts"), last="2030-01-01").set_index("alert")["action"]
     assert not alerts.astype(str).str.contains("Retrain").any()  # neither policy retrains because of an alert
-    if kind == "pool" and "upper_misses" in alerts:
+    if kind == "pool" and ABOVE in alerts:
         blocked = ctx.store.get_state()["challenger"]
-        assert alerts["upper_misses"] == ("Blocked: shadow" if blocked else f"Compare models {comparison.group(1)}")
+        assert alerts[ABOVE] == ("Blocked: shadow" if blocked else f"Compare models {comparison.group(1)}")
     return refit, comparison and comparison.group(1), "on an alert" in said
 
 
@@ -244,3 +250,13 @@ def test_the_configuration_cell_opens_what_it_names(store, tmp_path):  # noqa: F
     shown = run(db, sql_of("Flow runs"), first="2019-02-10", last="2019-02-13").query("status == 'ok'").set_index("day")["configuration_link"]
     assert f"/runs/{trained}/" in shown["2019-02-10"] and "/experiments/6/runs/nightrun/artifacts/config.yaml" in shown["2019-02-12"]
     assert shown["2019-02-13"] == ""  # neither run is there: plain text, never another configuration
+
+
+def test_the_description_of_a_decision_is_one_language(make):  # noqa: F811
+    ctx = make("pool", LONG)
+    nights(ctx, LONG)
+    for r in decisions.records_of(ctx.store)[0]:
+        words = decisions.sentences(r)
+        assert not re.search(r"\b(passed|failed|nights?|not certain|clearly|interval|average|better|alert|schedule|promoted|discarded)\b", " ".join(words.values()))
+        assert not re.search(r"\d\.\d", " ".join(words.values()))  # one decimal sign: the comma
+        assert "_" not in lineage.shown(r)["why"]

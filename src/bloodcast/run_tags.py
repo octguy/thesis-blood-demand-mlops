@@ -37,6 +37,16 @@ INFERENCE = {
 TRAINING = "training"
 EXPERIMENTS = {"training": TRAINING, "decisions": "decisions", "nights": "nightly", "evaluations": "evaluations",
                "comparisons": "comparisons", "inference": "inference", "production": "monitoring"}
+# What an alert is called wherever people read it: (English, for names, tags and tables; Vietnamese, for sentences). The code
+# of the rule stands only beside its definition.
+RULES = {
+    "upper_misses": ("demand often above the range", "nhu cầu hay vượt mức cao"),
+    "lower_misses": ("demand often below the range", "nhu cầu hay thấp hơn mức thấp"),
+    "error_too_high": ("forecast error too high", "sai số dự báo cao bất thường"),
+    "coverage_too_low": ("too few nights inside the range", "quá ít ngày nằm trong khoảng dự báo"),
+    "demand_drift": ("demand has shifted", "nhu cầu đã khác dữ liệu học"),
+}
+HIDDEN = "mlflow.bloodcast."  # MLflow's pages do not list a tag that begins with "mlflow.": for keys that only the code needs
 NONE = "none"  # the name has no meaning for this record
 UNKNOWN = "not recorded"  # it has one, and nobody stored it
 SHORT = 8
@@ -85,4 +95,8 @@ def why(reason: str) -> str:
     """The stored reason in words: `alert:upper_misses` -> `alert: upper_misses`."""
     kind, _, rule = str(reason or "").partition(":")
     kind = {"calendar": "schedule", "initial": "first model"}.get(kind, kind)
-    return f"{kind}: {rule}" if rule else kind
+    return f"{kind}: {rule_words(rule)}" if rule else kind
+
+
+def rule_words(rules: str, language: int = 0) -> str:
+    return ", ".join(RULES[r][language] if r in RULES else r for r in rules.split(","))

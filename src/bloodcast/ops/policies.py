@@ -42,6 +42,7 @@ from mlflow.entities import Metric, Param
 from .. import development
 from ..models import make_model
 from ..policy import ROUNDING, beyond_rounding, lowest
+from ..run_tags import HIDDEN
 from ..tracking import FINISHED
 from ..validate import DataValidationError
 from . import baseline, evidence, received, records
@@ -452,7 +453,7 @@ def publish(ctx, lineage, runs) -> None:
         if "decision" not in details:  # the first model, which nobody had to choose
             continue
         exp, key = evidence.auxiliary_experiment(ctx, "decisions"), f"{row['rowid']}@{row['recorded_at']}"
-        if client.search_runs([exp], f"tags.policy_event = '{key}' AND {FINISHED}", max_results=1):
+        if client.search_runs([exp], f"tags.`{HIDDEN}policy_event` = '{key}' AND {FINISHED}", max_results=1):
             continue
         name, inputs, said = f"{row['date']} · {row['event']} · {records.shown_version(row['model_version'])} · {details['model']}", [], lineage.id[row["rowid"]]
         reason = lineage.reason.get(row["model_version"], "") if row["event"] != "comparison" else "alert"
@@ -465,7 +466,7 @@ def publish(ctx, lineage, runs) -> None:
         else:
             numbers = {f"pinball_{m}": v for m, v in details.pop("scores", {}).items()}
         run = client.create_run(exp, run_name=name, tags={
-            "policy_event": key, **development.tags(),
+            HIDDEN + "policy_event": key, **development.tags(),
             **({"mlflow.parentRunId": runs[said]} if said in runs else {}),
             **records.labels(ctx, "decision step", row["date"], version=row["model_version"], trigger=records.trigger(reason), outcome=row["event"], decision=said), **tags}).info.run_id
         numbers |= {k: details.pop(k) for k in list(details) if isinstance(details[k], (int, float))}

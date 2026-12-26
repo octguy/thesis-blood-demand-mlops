@@ -61,10 +61,10 @@ def summary(known: list[dict], digest: str, day=None, *, stored: bool = True) ->
         "Mô hình": " · ".join(filter(None, (str(inner.get("kind") or inner.get("name")), f"khoảng dự báo lấy từ sai số của {model['lookback_days']} ngày học gần nhất" if model.get("lookback_days") else ""))),
         "Đầu vào": ", ".join(model["columns"]) if model.get("columns") else "mọi biến của pipeline",
         "Đổi mô hình": records.changes_when(ops),
-        "Kiểm tra ứng viên": f"{gate['days']} ngày gần nhất, được kém tối đa {100 * gate['tolerance']:g}%" if gate and not policy else "theo chính sách ở dòng trên",
+        "Kiểm tra ứng viên": f"{gate['days']} ngày gần nhất, được kém tối đa {100 * gate['tolerance']:g} %" if gate and not policy else "theo chính sách ở dòng trên",
         "Chạy thử song song": f"{shadow} ngày" if shadow else "không dùng",
-        "Khoảng dự báo": f"phân vị {ops['quantiles'][0]:g} đến {ops['quantiles'][-1]:g}" + (f", chỉnh theo {ops['calibration']['window_days']} ngày gần nhất" if ops.get("calibration") else ", không chỉnh"),
-        "Cảnh báo": f"xét {monitoring['window_days']} ngày gần nhất: " + ("; ".join(f"{RULES.get(k, k)} {MEASURED.get(v, v)}" for k, v in (monitoring.get("rules") or {}).items() if v is not None) or "không có"),
+        "Khoảng dự báo": f"mức {100 * ops['quantiles'][0]:g} % đến {100 * ops['quantiles'][-1]:g} %" + (f", chỉnh theo {ops['calibration']['window_days']} ngày gần nhất" if ops.get("calibration") else ", không chỉnh"),
+        "Cảnh báo": f"xét {monitoring['window_days']} ngày gần nhất: " + ("; ".join(f"{RULES.get(k, k)} {MEASURED.get(v) or str(v).replace('.', ',')}" for k, v in (monitoring.get("rules") or {}).items() if v is not None) or "không có"),
     }
     if at:
         diff = changes(known[at - 1]["settings"], known[at]["settings"])

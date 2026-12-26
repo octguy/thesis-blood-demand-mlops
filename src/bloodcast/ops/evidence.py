@@ -117,7 +117,7 @@ def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None, *
     common = records.labels(ctx, "evaluation", day, trigger="initial" if first else "", outcome="scored")
     about = {}
     if public(ctx):  # hospital runs carry none of this
-        about = {"stage": "validation", "data_version": records.short(records.data_version(ctx)), **model_tags(algorithm(spec.get("kind"), spec.get("name")))}
+        about = {"stage": "validation", **model_tags(algorithm(spec.get("kind"), spec.get("name")))}
     with (
         mlflow.start_run(
             experiment_id=auxiliary_experiment(ctx, "evaluations"), run_name=records.run_name(day, "evaluation", "candidate", "reference year" if first else "scored"),

@@ -4,8 +4,19 @@ SQLite reads a JSON number as a number and `MAX(a, NULL)` as NULL; PostgreSQL gi
 number is cast and every GREATEST guards its NULL. tests/test_postgres_store.py runs both sets on the same store and
 compares the rows. No SQL comments in a query: the dashboard stores it on one line.
 """
+import importlib.util
+from pathlib import Path
+
 
 DAY = 86400
+
+
+def rule_names(column):
+    """What an alert is called (bloodcast.run_tags.RULES), as an expression over the code of its rule."""
+    spec = importlib.util.spec_from_file_location("run_tags", Path(__file__).parents[2] / "src/bloodcast/run_tags.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return f"CASE {column} " + " ".join(f"WHEN '{code}' THEN '{words}'" for code, (words, _) in module.RULES.items()) + f" ELSE {column} END"
 
 
 def fields(names):
@@ -121,6 +132,7 @@ def whole(key):
 NEXT_REFIT = later(LAST_DAY, f"1 + ({whole('cadence_days')} - (({LAST_DAY})::date - ({FIRST_DAY})::date + 1) % {whole('cadence_days')}) % {whole('cadence_days')}")
 NEXT_COMPARISON = later(LAST_DAY, f"GREATEST(1, {whole('comparison_days')} - {numbers_since(FIRST_DAY)}, "
                         f"CASE WHEN {LAST_COMPARISON} IS NULL THEN 1 ELSE {whole('recheck_days')} - {numbers_since(LAST_COMPARISON)} END)")
+TRIAL_ENDS = f"COALESCE((({LAST_DAY})::date + GREATEST(1, ({text(state('shadow_days'))})::numeric::int - (SELECT COUNT(*) FROM {each(state('shadow_scores'))})::int))::text || ' · ', '') || 'trial of v' || {CHALLENGER_VERSION} || ' ends'"
 NEXT_REVIEW = f"""
 WITH p AS (
   SELECT {LAST_TRAIN} AS trained, {LAST_DAY} AS day,
@@ -139,17 +151,17 @@ SELECT CASE
   WHEN {KIND} IN ('once', 'checked', 'adjusted') THEN 'none: this setup keeps its first model'
   WHEN {KIND} IN ('scheduled', 'pool') THEN COALESCE('refit ' || {NEXT_REFIT}, 'not known before the first night') || CASE
     WHEN {KIND} = 'scheduled' OR day IS NULL THEN ''
-    WHEN {CHALLENGER_VERSION} IS NOT NULL THEN ' · trial runs'
+    WHEN {CHALLENGER_VERSION} IS NOT NULL THEN ' · ' || {TRIAL_ENDS}
     WHEN open_triggers > 0 THEN ' · comparison ' || {NEXT_COMPARISON}
     ELSE ' · on an alert: comparison from ' || {NEXT_COMPARISON} END
-  WHEN {CHALLENGER_VERSION} IS NOT NULL THEN 'shadow'
+  WHEN {CHALLENGER_VERSION} IS NOT NULL THEN {TRIAL_ENDS}
   WHEN retry AND open_triggers > 0 AND eligible IS NOT NULL THEN LEAST(eligible, scheduled) || ' · retry'
   WHEN scheduled IS NOT NULL THEN scheduled || COALESCE(' · alert: ' || eligible, '')
   WHEN eligible IS NOT NULL THEN 'alert: ' || eligible
   ELSE '—' END AS value FROM d
 """
 AUTOMATION = f"""
-SELECT CASE WHEN NOT {PAUSED} THEN 'on'
+SELECT CASE WHEN NOT {PAUSED} THEN CASE WHEN {KIND} IN ('once', 'checked', 'adjusted') THEN 'not used here' ELSE 'automatic' END
   ELSE 'paused · ' || {text(state('automation_paused'), 'operator')} || ' · since ' || {text(state('automation_paused'), 'since')} END AS value
 """
 VALUE, LIMIT = "(i.value ->> 'value')::float8", "(i.value ->> 'threshold')::float8"
@@ -157,7 +169,7 @@ ALERTS = f"""
 WITH h AS (
   SELECT incidents, forecast_date = (SELECT MAX(forecast_date) FROM incident_history) AS newest FROM incident_history
   WHERE forecast_date = (SELECT MAX(forecast_date) FROM incident_history WHERE forecast_date <= {ASOF})), active AS (
-SELECT i.value ->> 'rule' AS rule,
+SELECT {rule_names("(i.value ->> 'rule')")} AS alert,
   CASE
     WHEN i.value ->> 'rule' = 'coverage_too_low' THEN {fixed(f"{VALUE} * 100", 1)} || '% < ' || {fixed(f"{LIMIT} * 100", 1)} || '%'
     WHEN i.value ->> 'rule' IN ('upper_misses', 'lower_misses') THEN trunc({VALUE}) || ' >= ' || trunc({LIMIT})
@@ -176,7 +188,7 @@ SELECT i.value ->> 'rule' AS rule,
   CASE i.value ->> 'level' WHEN 'CRITICAL' THEN 'critical' ELSE 'warning' END AS severity,
   i.value ->> 'first_seen' AS since,
   i.value ->> 'last_checked' AS measured,
-  COALESCE({text(state('notes'), 'rules')}::jsonb ->> (i.value ->> 'rule'), '') AS "what it measures"
+  COALESCE({text(state('notes'), 'rules')}::jsonb ->> (i.value ->> 'rule'), '') || ' · rule ' || (i.value ->> 'rule') AS "what it measures"
 FROM h, LATERAL {each('h.incidents')} AS i(value)
 )
 SELECT * FROM active
@@ -256,17 +268,16 @@ SELECT n.forecast_date AS day, n.status_now || COALESCE(' · ' || n.error_class 
   CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(COALESCE((SELECT (c.value ->> 'name') || ' · ' FROM {each(state('configurations'))} AS c(value)
     WHERE c.value ->> 'sha256' = f.config_sha256 LIMIT 1), '') || substr(f.config_sha256, 1, 8), 'not recorded') END AS configuration,
   CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(f.git_head, 1, 7), 'not recorded') END AS "commit", n.seconds,
-  COALESCE(n.by_whom, CASE WHEN COALESCE(n.flow_run_id, '') != '' THEN 'flow run' ELSE 'attempt' END) || ' …' ||
-    right(COALESCE(n.their_id, NULLIF(n.flow_run_id, ''), n.attempt_id), 8)
+  CASE WHEN v.mlflow_run_id IS NOT NULL THEN 'night …' || right(v.mlflow_run_id, 8) ELSE 'attempt …' || right(n.attempt_id, 8) END
     || CASE WHEN {LIVE} THEN ' · ' || {clock('n.started_at', 'YYYY-MM-DD HH24:MI:SS')} || COALESCE(' – ' || {clock('n.finished_at', 'HH24:MI:SS')}, ', end not recorded') || ' UTC' ELSE '' END AS run,
   CASE WHEN n.log != '' THEN 'open' ELSE 'not recorded' END AS log,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || {text(state('registered_model'))} || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.config_sha256 IS NULL OR NOT {PROD} THEN ''
     WHEN {TRAINED_WITH} = f.config_sha256 AND {TRAINING_RUN} IS NOT NULL AND {TRAINING_EXP} IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || {TRAINING_EXP} || '/runs/' || {TRAINING_RUN} || '/artifacts/config.yaml'
     WHEN v.mlflow_run_id IS NOT NULL AND {NIGHTS_EXPERIMENT} IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || {NIGHTS_EXPERIMENT} || '/runs/' || v.mlflow_run_id || '/artifacts/config.yaml' ELSE '' END AS configuration_link,
+  CASE WHEN '__MLFLOW_URL__' = '' OR v.mlflow_run_id IS NULL OR {NIGHTS_EXPERIMENT} IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || {NIGHTS_EXPERIMENT} || '/runs/' || v.mlflow_run_id || '?workflowType=machine_learning' END AS run_link,
   n.log AS log_link
 FROM (SELECT attempt_id, forecast_date, started_at, finished_at, seconds, status, error_class, error_message, flow_run_id, rowid AS id,
-    {RUNNER} AS by_whom, {later_column('runner_id')} AS their_id,
     CASE WHEN COALESCE({LOG_URL}, '') != '' THEN {LOG_URL} WHEN '__PREFECT_URL__' = '' OR NOT {PROD} OR COALESCE(flow_run_id, '') = '' OR COALESCE({RUNNER}, 'Prefect') != 'Prefect' THEN ''
          ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS log,
     CASE WHEN status = 'started' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.rowid > night_runs.rowid) THEN 'interrupted'
@@ -276,7 +287,7 @@ LEFT JOIN data_versions v ON v.forecast_date = n.forecast_date AND n.status_now 
 LEFT JOIN night_details d ON d.forecast_date = n.forecast_date AND n.status_now = 'ok'
 ORDER BY CASE n.status_now WHEN 'failed' THEN 0 WHEN 'interrupted' THEN 1 ELSE 2 END, n.forecast_date DESC, n.id DESC
 """
-SHOWN = ("started", "candidate", "why", "compared with", "quality check", "shadow trial", "outcome", "in service", "dataset", "steps")
+SHOWN = ("started", "candidate", "why", "compared with", "quality check", "shadow trial", "outcome", "in service", "dataset")
 DECISIONS = f"""
 SELECT {fields(SHOWN)},
   CASE WHEN '__MLFLOW_URL__' = '' OR r.value ->> 'version' IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || {text(state('registered_model'))}
@@ -295,7 +306,7 @@ def of_trial(part, names):
 
 def trial_line(names):
     """By night of the trial, so that 14 nights fill the chart whatever period the page shows. `day` names each night."""
-    rows = each(f"{TRIAL} -> 'nights'")
+    rows = each(f"{TRIAL} -> 'axis'")
     return "SELECT r.key::int AS night, r.value ->> 'day' AS day, " + ", ".join(f"(r.value ->> '{n}')::float8 AS {n}" for n in names) + f" FROM {rows} WITH ORDINALITY AS r(value, key) ORDER BY 1"
 
 
@@ -304,7 +315,7 @@ WHO = of_trial("who", ("what", "candidate", "in service", "differs"))
 PROGRESS = of_trial("progress", ("what", "said"))
 PERFORMANCE = of_trial("performance", ("measure", "candidate", "in service", "7-day average", "difference", "better"))
 TRIAL_DEMAND = trial_line(("real", "candidate", "c_lower", "c_upper", "in_service", "a_lower", "a_upper"))
-TRIAL_RUNNING = trial_line(("running", "zero")).replace("(r.value ->> 'zero')::float8 AS zero", "0 AS zero")
+TRIAL_RUNNING = trial_line(("running",))
 TRIAL_NIGHTS = of_trial("nights", ("day", "real", "candidate", "in_service", "error_candidate", "error_in_service", "pinball_candidate", "pinball_in_service", "closer"))
 
 
