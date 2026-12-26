@@ -182,6 +182,7 @@ def test_each_run_names_the_days_it_used(make):  # noqa: F811
         assert profile == {"num_rows": len(days) - 1, "first_day": params[a], "last_day": params[b], "days_without_demand": 1, "unit": "bags", "dvc_md5": whole}
         schema = json.loads(d.schema)
         assert [c["name"] for c in schema["mlflow_colspec"]] == ["date", "demand", "D1", "D2", "MaxTemp", "MinTemp", "rainy"] and "10.5281/zenodo.14651033" in d.source
+    assert "chỉ học từ dữ liệu trước đợt đó" in first.data.tags["mlflow.note.content"]
     assert first.data.tags["data_version"] == whole[:8]
     (check,) = runs(client, "t-evaluations")
     assert [i.tags[0].value for i in check.inputs.dataset_inputs] == ["evaluation"] and check.data.tags["stage"] == "validation"
@@ -286,6 +287,7 @@ def test_the_card_of_the_older_loop_and_of_a_direct_switch(ops_config):  # noqa:
     ops = yaml.safe_load(open(ops_config[0]))
     old = ops["retraining"]
     text = records.changes_when(ops)
+    assert f"tối đa {100 * old['gate']['tolerance']:g}%" in text
     assert (f"mỗi {old['schedule_days']} ngày" in text) == (old["schedule_days"] is not None) and f"song song {old['shadow_days']} ngày" in text
     pool = {**ops, "monitoring": {"window_days": 28, "rules": {"upper_misses": 7}}, "calibration": None,
             "policy": {"kind": "pool", "cadence_days": 90, "comparison_days": 28, "shadow_days": 0, "margin_percent": 0, "models": dict.fromkeys(range(7))}}

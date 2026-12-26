@@ -294,7 +294,7 @@ def study_view_tags(group):
             "available on 1 December. See the versions experiment for lifecycle and training evidence."
         ),
         "versions": "Training, serving and shadow evidence by policy and version. Compare shadow scores only on matching dates.",
-        "gates": "Rolling candidate and champion scores on matching dates. A pass only authorizes shadow evaluation.",
+        "gates": "Compare mean pinball on matching dates. A candidate within tolerance_pct can enter shadow evaluation even if slightly worse.",
     }
     score = {"selection": "pinball", "policies": "served_pinball"}.get(group)
     charts = {
@@ -746,7 +746,7 @@ def production_view_tags(start: str, end: str):
         "metrics.delta_pct metrics.shadow_days",
         f"Production {year}, Zenodo 14651033. Gate decisions, shadow decisions and one run per model version "
         "with its daily measures. Metric step = operating day (0 is the first night); the metric timestamp is the "
-        "real time it was written. Lower pinball is better.",
+        "real time it was written. Lower pinball is better. The gate allows a relative increase up to tolerance_pct.",
         key="production",
         charts=(
             _line("daily_pinball", title="Daily pinball while champion"),
@@ -853,7 +853,11 @@ def publish_gates(client, environment, state, events, *, files=None, production=
             {
                 "origin": "committed_gate",
                 "verdict": verdict,
-                "mlflow.note.content": "Committed rolling gate. Lower pinball wins. A pass only authorizes shadow evaluation.",
+                "mlflow.note.content": (
+                    f"The gate allows candidate mean pinball up to {metrics['tolerance_pct']:g}% above the champion on the same days. "
+                    "Passing starts shadow evaluation only. Separate candidate models were fitted on earlier data for each test block. "
+                    "The later training period for a registered version can include those test dates."
+                ),
                 "initial_run": state["runs"][state["initial_version"]]["run_id"],
             },
             artifacts=artifacts,

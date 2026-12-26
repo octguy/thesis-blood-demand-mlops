@@ -145,11 +145,14 @@ class Registry:
             raise RuntimeError(f"bloodcast was imported as {FeatureModel.__module__}; refusing to register a model")
         inner = spec.get("model", spec)  # quantile_set: tham số nằm ở model bên trong
         model_kind = str(inner.get("kind", inner.get("name", spec.get("kind"))))
+        note = "Train before as_of. Shadow scores compare matching days before a promotion decision."
+        if tags.get("evaluation"):
+            note += (" Training and evaluation dates can overlap. The backtest used separate models fitted only on data "
+                     "before each test block. This version was fitted afterwards.")
         with mlflow.start_run(
             run_name=f"{as_of} · {model_kind} · {tags.get('reason', 'train')}",
             nested=mlflow.active_run() is not None,
-            tags={**development.tags(), "origin": "training", "mlflow.note.content":
-                  "Train before as_of. Backtest on held-out dates. Shadow scores compare matching days before a promotion decision."},
+            tags={**development.tags(), "origin": "training", "mlflow.note.content": note},
         ) as run:
             mlflow.log_params(
                 {
@@ -216,7 +219,7 @@ class Registry:
                 ),
             )
         # What it was trained on is in the parameters of its run. For public data, ops/records.py says more after the night.
-        self.client.update_model_version(self.name, version, description=f"Reason: {tags.get('reason', 'train')}.")
+        self.client.update_model_version(self.name, version, description=f"Reason: {tags.get('reason', 'train')}. {note}")
         self.fit_seconds[version] = seconds
         self.run_metadata[version] = {
             "experiment_id": run.info.experiment_id,

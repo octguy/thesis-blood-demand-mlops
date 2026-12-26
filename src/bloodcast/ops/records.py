@@ -168,7 +168,8 @@ def changes_when(ops: dict) -> str:
         old = ops["retraining"]
         when = [f"mỗi {old['schedule_days']} ngày"] * (old.get("schedule_days") is not None) + ["khi có cảnh báo"] * bool(old.get("trigger_rules"))
         return (f"huấn luyện lại {' hoặc '.join(when)}; " if when else "") + (
-            f"bản mới phải qua vòng kiểm tra và chạy song song {old['shadow_days']} ngày không kém bản đang dùng rồi mới thay")
+            f"vòng kiểm tra cho phép pinball trung bình cao hơn bản đang dùng tối đa {100 * old['gate']['tolerance']:g}%. "
+            f"Bản mới còn phải chạy song song {old['shadow_days']} ngày không kém bản đang dùng rồi mới thay")
     if policy["kind"] == "once":
         return "không bao giờ, bản đầu tiên được dùng mãi"
     if policy["kind"] in ("checked", "adjusted"):
@@ -282,6 +283,11 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
     tags = {"status": status, "role": "champion" if promoted else "challenger", "trigger": trigger(reason), "trained_through": params["train_end"],
             "data_version": (params.get("data_dvc_md5") or params.get("data_sha256", "unknown"))[:SHOWN]}
     text = f"{_why(ctx.ops, reason)}. Học dữ liệu từ {params['train_start']} đến {params['train_end']} ({params['n_train']} ngày)."
+    if params.get("evaluation"):
+        text += (" Ngày kiểm tra có thể trùng với ngày học của bản này. Mỗi đợt kiểm tra dùng một mô hình riêng, "
+                 "chỉ học từ dữ liệu trước đợt đó. Bản này được huấn luyện sau khi kiểm tra.")
+    if params.get("evaluation") == "quality_gate":
+        text += f" Vòng kiểm tra cho phép pinball trung bình cao hơn bản đang dùng tối đa {100 * ctx.ops['retraining']['gate']['tolerance']:g}%."
     if switched and replaced:
         text += f" Thay bản {replaced} từ ngày {decision['date']}."
     elif replaced:
