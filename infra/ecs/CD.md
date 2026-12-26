@@ -48,7 +48,7 @@ Các trang phải đang chạy.
 | Việc | Cách làm |
 |---|---|
 | Bản mới | Merge vào `main` |
-| Quay về bản cũ, hoặc chạy lại | Actions → deploy-aws → Run workflow, nhập SHA đầy đủ của commit. Digest được giữ 90 ngày |
+| Quay về bản cũ, hoặc chạy lại | Actions → deploy-aws → Run workflow, nhập SHA đầy đủ của commit. Commit chỉ sửa tài liệu không có bản phát hành: chọn commit có code gần nhất trước nó. Digest được giữ 90 ngày |
 | Bản mới cố ý đổi cấu hình hoặc dữ liệu | Chạy tay như trên và điền `note`; không điền thì đêm đầu tiên dừng lại và báo lỗi |
 | Tạm tắt, ví dụ gần ngày bảo vệ | `gh variable set AWS_DEPLOY_ENABLED --body false` |
 | Thu hồi hẳn | `github_subject = ""` rồi `apply` |

@@ -1,5 +1,6 @@
 # CI: checks every pull request and every change to main. A pull request that changes an image input also builds, tests and
 # scans the images, with a read-only token. A push to main publishes them after all checks pass.
+# A change of documents only skips the tests, the images and the release (job `changes`).
 # A manual run checks everything, images included, and never publishes.
 # Chỉ dùng dữ liệu sinh ra trong test (dữ liệu giả), KHÔNG tải dữ liệu nào và KHÔNG có dữ liệu bệnh viện.
 # For a branch without a pull request, use the Run workflow button. Operations guide: docs/ci-cd.md
@@ -92,7 +93,8 @@ jobs:
   # In five parts at the same time, each on a machine of its own: one machine alone needs about 50 minutes.
   test:
     name: test (${{ matrix.part }})
-    needs: [privacy]
+    needs: [privacy, changes]
+    if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false # one run shows every failure
       matrix:
@@ -202,31 +204,58 @@ jobs:
           docker ps -aq --filter "name=^$PG-" | xargs -r docker rm -f -v
           docker network rm "$PG" || true
 
-  # Decides whether the image check is needed. A path filter on a separate workflow could not be required for merging:
+  # Decides whether the tests and the image check are needed. A path filter on a separate workflow could not be required for merging:
   # when it does not start, its check stays pending forever; when it is not required, its failure blocks nothing.
   changes:
-    name: image inputs changed?
+    name: what changed?
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      actions: read # the last green run of main
+      contents: read
     outputs:
+      code: ${{ steps.diff.outputs.code }}
       image: ${{ steps.diff.outputs.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # a pull request is checked out as a merge commit; the target branch is needed to verify it
           persist-credentials: false
-      - name: Compare with the target branch
+      - name: Compare with the target branch, or on main with its last green run
         id: diff
         env:
+          GH_TOKEN: ${{ github.token }}
           BASE_REF: ${{ github.base_ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        # The list is everything that the two Dockerfiles copy into an image, and the workflows that build it.
+        # `image`: everything that the two Dockerfiles copy into an image, and the workflows that build it.
+        # `code`: everything that is not a document. A new kind of file counts as code until it is listed here.
         run: |
+          differs() { # prints true or false; no answer is not "unchanged"
+            local rc=0
+            git diff --quiet --no-renames "$@" || rc=$?
+            case "$rc" in 0) echo false ;; 1) echo true ;; *) return "$rc" ;; esac
+          }
+          code_differs() {
+            local other tested
+            other=$(differs "$1" HEAD -- . ':(exclude)docs' ':(exclude)report' ':(exclude)README.md' ':(exclude)CLAUDE.md' \
+              ':(exclude)thesis-decisions.md' ':(exclude,glob)infra/ecs/*.md') || return
+            # Documents that a test or a study script reads.
+            tested=$(differs "$1" HEAD -- docs/ci-cd.md ':(glob)docs/giao-thuc-*.md') || return
+            if [[ "$other$tested" == falsefalse ]]; then echo false; else echo true; fi
+          }
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             image=false # only main gets here, and its publish job builds, tests and scans the same image
+            # Not the commit before: its run may have failed, or been cancelled by this one, and then nobody tested or released it.
+            green=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // ""') || green=""
+            if [[ -n "$green" ]] && git merge-base --is-ancestor "$green" HEAD; then
+              code=$(code_differs "$green")
+            else
+              code=true # nothing to compare with
+            fi
           elif [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
-            image=true # a manual run checks everything
+            image=true code=true # a manual run checks everything
           else
             # GitHub prepares the merge commit in the background, so just after a change of the target it can still be the
             # merge with the old one. Every job of this run uses that same commit, so the run must not pass.
@@ -239,18 +268,13 @@ jobs:
               echo "::error::This run did not get the merge of the pull request into $BASE_REF. Close and reopen the pull request."
               exit 1
             fi
-            rc=0
-            git diff --quiet --no-renames HEAD^1 HEAD -- \
+            code=$(code_differs HEAD^1)
+            image=$(differs HEAD^1 HEAD -- \
               src configs tools ':(glob)notebooks/*.py' docker .dockerignore pyproject.toml requirements.lock.txt \
               reports/thesis_study/basis/verdicts.yaml reports/thesis_study/4_selected_thresholds.yaml \
-              .github/workflows/ci.yml .github/workflows/docker.yml || rc=$?
-            case "$rc" in
-              0) image=false ;;
-              1) image=true ;;
-              *) exit "$rc" ;; # no answer is not "unchanged"
-            esac
+              .github/workflows/ci.yml .github/workflows/docker.yml)
           fi
-          echo "image=$image" | tee -a "$GITHUB_OUTPUT"
+          printf '%s\n' "code=$code" "image=$image" | tee -a "$GITHUB_OUTPUT"
 
   app-image:
     name: app image
@@ -275,17 +299,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Every job must succeed; images may be skipped only when their inputs did not change
+      - name: Every job must succeed; tests and images may be skipped only when nothing they check has changed
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           jq -e '
-            {"true": "success", "false": "skipped"}[.changes.outputs.image] as $image
-            | (del(.["app-image"]) | all(.[]; .result == "success"))
+            {"true": "success", "false": "skipped"} as $expected
+            | $expected[.changes.outputs.image] as $image | $expected[.changes.outputs.code] as $code
+            | (del(.["app-image"], .test) | all(.[]; .result == "success"))
             and $image != null and .["app-image"].result == $image
+            and $code != null and .test.result == $code
           ' <<< "$RESULTS"
 
   # Not after `passed`: after a push its image job is skipped, and GitHub also skips jobs that come after a skipped one.
+  # That is wanted for `test`: when only documents changed, there is nothing to release or deploy.
   publish-app:
     name: publish app
     needs: [privacy, secrets, lint, test]

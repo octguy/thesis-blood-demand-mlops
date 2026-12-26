@@ -35,14 +35,22 @@ def _sha(repo, rev):
     return subprocess.run(["git", "-C", str(repo), "rev-parse", rev], capture_output=True, text=True).stdout.strip()
 
 
-def _image_needed(repo, event="pull_request", ref="refs/pull/1/merge", base="main", head=None, base_sha=None):
+def _changes(repo, event="pull_request", ref="refs/pull/1/merge", base="main", head=None, base_sha=None, green=""):
+    """Runs the real script of the job `changes`. `green`: what GitHub answers for the last green run of main; None: no answer."""
     out = repo.parent / "output"
     out.write_text("")
+    _fake(repo.parent / "bin", "gh", "exit 1" if green is None else f"echo '{green}'")
     r = subprocess.run(["bash", "-e", "-c", _script("changes")], cwd=repo, capture_output=True, text=True,
-                       env={**os.environ, "GITHUB_EVENT_NAME": event, "GITHUB_REF": ref, "GITHUB_OUTPUT": str(out),
+                       env={**os.environ, "PATH": f"{repo.parent / 'bin'}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "o/r",
+                            "GITHUB_EVENT_NAME": event, "GITHUB_REF": ref, "GITHUB_OUTPUT": str(out),
                             "BASE_REF": base, "HEAD_SHA": head or _sha(repo, "HEAD^2"),
                             "BASE_SHA": _sha(repo, f"refs/remotes/origin/{base}") if base_sha is None else base_sha})
-    return r.returncode, out.read_text().strip()
+    return r.returncode, dict(line.split("=") for line in out.read_text().split())
+
+
+def _image_needed(*args, **kwargs):
+    code, output = _changes(*args, **kwargs)
+    return code, f"image={output['image']}" if output else ""
 
 
 @pytest.fixture
@@ -98,6 +106,44 @@ def test_an_unrelated_change_skips_the_image_check(pull_request, name):
 @pytest.mark.parametrize("edit", [lambda repo: (repo / "src/a.py").unlink(), lambda repo: (repo / "src/a.py").rename(repo / "docs/a.py")])
 def test_removing_or_moving_away_an_image_input_needs_the_image_check(pull_request, edit):
     assert _image_needed(pull_request(edit)) == (0, "image=true")
+
+
+@pytest.mark.parametrize("name, code", [
+    ("docs/b.md", "false"), ("docs/figures/a.png", "false"), ("README.md", "false"), ("report/src/a.tex", "false"), ("infra/ecs/CD.md", "false"),
+    ("docs/ci-cd.md", "true"), ("docs/giao-thuc-nguong.md", "true"),  # read by a test, or by a study script
+    ("infra/ecs/pages.tf", "true"), ("infra/ecs/task/a.md", "true"), ("tests/test_x.py", "true"), ("src/b.md", "true"),
+    (".github/workflows/ci.yml", "true"), ("requirements.txt", "true"), ("demo", "true"), ("a-new-kind-of-file", "true")])
+def test_only_a_change_of_documents_skips_the_tests(pull_request, name, code):
+    repo = pull_request(_write(name))
+    assert _changes(repo)[1]["code"] == code
+    assert _changes(repo, "push", MAIN, green=_sha(repo, "HEAD^1"))[1] == {"code": code, "image": "false"}
+    assert _changes(repo, "workflow_dispatch", MAIN)[1] == {"code": "true", "image": "true"}
+
+
+def test_a_document_next_to_code_or_code_moved_into_docs_runs_the_tests(pull_request):
+    def edit(repo):
+        _write("docs/b.md")(repo)
+        (repo / "src/a.py").rename(repo / "docs/a.py")
+    assert _changes(pull_request(edit))[1]["code"] == "true"
+
+
+def test_a_document_merged_after_code_that_never_got_green_still_tests_and_releases_that_code(pull_request):
+    """The run of the code was cancelled by the merge of the document, or failed: GitHub names an older green commit."""
+    repo = pull_request(_write("docs/b.md"))  # HEAD^1 changed src/, HEAD^1^1 is the commit before
+    assert _changes(repo, "push", MAIN, green=_sha(repo, "HEAD^1"))[1]["code"] == "false"
+    assert _changes(repo, "push", MAIN, green=_sha(repo, "HEAD^1^1"))[1]["code"] == "true"
+
+
+def test_without_a_green_run_to_compare_with_everything_runs(pull_request):
+    repo = pull_request(_write("docs/b.md"))
+    _git(repo, "checkout", "-q", "--orphan", "elsewhere")
+    _git(repo, "commit", "-qm", "not in the history of main")
+    foreign = _sha(repo, "HEAD")
+    _git(repo, "checkout", "-q", "main")
+    for green in (None, "", "0" * 40, foreign):
+        assert _changes(repo, "push", MAIN, green=green) == (0, {"code": "true", "image": "false"})
+    script = _script("changes")
+    assert "branch=main&event=push&status=success&per_page=1" in script  # a green pull request or manual run releases nothing
 
 
 NO_IMAGES = {"app-image": "skipped"}  # no image input changed
@@ -332,9 +378,9 @@ def test_a_comparison_that_cannot_be_made_is_an_error(tmp_path):
     assert code != 0 and output == ""
 
 
-def _gate(image="true", **results):
+def _gate(image="true", code="true", **results):
     needs = {job: {"result": "success", "outputs": {}} for job in _load("ci.yml")[0]["jobs"]["passed"]["needs"]}
-    needs["changes"]["outputs"] = {"image": image} if image is not None else {}
+    needs["changes"]["outputs"] = {k: v for k, v in (("image", image), ("code", code)) if v is not None}
     for job, result in results.items():
         needs[job]["result"] = result
     return subprocess.run(["bash", "-e", "-c", _script("passed")], capture_output=True, env={**os.environ, "RESULTS": json.dumps(needs)}).returncode == 0
@@ -346,6 +392,14 @@ def _gate(image="true", **results):
     (None, "skipped", False), ("", "skipped", False)])
 def test_the_gate_accepts_a_skipped_image_check_only_when_nothing_changed(image, result, ok):
     assert _gate(image, **{"app-image": result}) is ok
+
+
+@pytest.mark.parametrize("code, result, ok", [
+    ("true", "success", True), ("true", "failure", False), ("true", "cancelled", False), ("true", "skipped", False),
+    ("false", "skipped", True), ("false", "failure", False), ("false", "cancelled", False),
+    (None, "skipped", False), ("", "skipped", False), (None, "success", False)])
+def test_the_gate_accepts_skipped_tests_only_when_documents_alone_changed(code, result, ok):
+    assert _gate("false", code, test=result, **NO_IMAGES) is ok
 
 
 def test_grafana_takes_no_part_in_ci_and_is_still_checked_every_week():
@@ -386,7 +440,9 @@ def test_images_are_published_only_after_every_check_on_main():
     assert set(jobs["passed"]["needs"]) == set(jobs) - {"passed", "publish-app", "deploy-app"}
     # The image jobs are skipped on main, and GitHub skips whatever depends on a skipped job, even indirectly.
     assert set(jobs["publish-app"]["needs"]) == set(jobs["passed"]["needs"]) - {"changes", *NO_IMAGES}
-    assert not any("if" in jobs[j] for j in jobs["publish-app"]["needs"])
+    # Only the tests may be skipped, for documents, and then nothing is published: no status function overrides that.
+    assert {j: jobs[j]["if"] for j in jobs["publish-app"]["needs"] if "if" in jobs[j]} == {"test": "needs.changes.outputs.code == 'true'"}
+    assert "changes" in jobs["test"]["needs"] and not any(f in jobs["publish-app"]["if"] for f in ("always()", "cancelled()", "failure()"))
     assert set(_load("docker.yml")[1]) == {"workflow_call"}
 
 
@@ -521,6 +577,7 @@ def test_only_the_publishing_job_can_write_packages():
     assert not any("permissions" in j for j in check["jobs"].values())
     assert {n: j["permissions"] for n, j in ci["jobs"].items() if "permissions" in j} == {
         **dict.fromkeys(NO_IMAGES, {"contents": "read"}),
+        "changes": {"actions": "read", "contents": "read"},
         "publish-app": {"contents": "read", "packages": "write"}, "deploy-app": {"actions": "write"}}
     assert [n for f in (check, ci) for n, j in f["jobs"].items() if j.get("with", {}).get("publish")] == ["publish-app"]
     assert _load("docker.yml")[1]["workflow_call"]["inputs"]["publish"]["default"] is False
