@@ -20,7 +20,7 @@ def _default_artifacts_in_tmp(tmp_path_factory):
 def pytest_runtest_makereport(item):
     """A missing tool may skip an infrastructure test on a laptop. On GitHub Actions that would be a green check of nothing."""
     report = yield
-    if report.skipped and item.path.name.startswith("test_aws_") and os.environ.get("GITHUB_ACTIONS") == "true":
+    if report.skipped and item.path.name.startswith(("test_aws_", "test_postgres_")) and os.environ.get("GITHUB_ACTIONS") == "true":
         report.outcome = "failed"
         report.longrepr = f"skipped on CI, which counts as a failure: {report.longrepr}"
     return report

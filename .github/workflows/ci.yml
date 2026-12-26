@@ -94,13 +94,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [evidence, nightly, demo, infra, rest]
+        group: [evidence, nightly, demo, infra, postgres, rest]
     env:
       # The slowest files run in their own groups. `rest` is EVERY other file, so a new test file always runs.
       evidence: tests/test_verification_evidence.py
       nightly: tests/test_bundle.py tests/test_controls.py tests/test_daily.py
       demo: tests/test_demo_controls.py tests/test_demo_script.py tests/test_evaluate_production.py tests/test_extra_2018.py
       infra: tests/test_aws_ecs.py tests/test_aws_verify.py # the only group with Terraform
+      postgres: tests/test_postgres_store.py tests/test_operator_page.py # the only group with a PostgreSQL server
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -130,11 +131,20 @@ jobs:
           unzip -q "$zip" terraform -d "$RUNNER_TEMP/terraform-bin"
           echo "$RUNNER_TEMP/terraform-bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/terraform-bin/terraform" version
+      # The same major version as the RDS database (infra/ecs). An empty throwaway server without a password, on this runner only.
+      - name: Start PostgreSQL
+        if: matrix.group == 'postgres'
+        run: |
+          docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5432:5432 \
+            postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+          for _ in $(seq 60); do docker exec pg pg_isready -q -h 127.0.0.1 -U postgres && break; sleep 1; done
+          docker exec pg pg_isready -h 127.0.0.1 -U postgres
+          echo "BLOODCAST_TEST_POSTGRES=postgresql://postgres@127.0.0.1:5432/postgres" >> "$GITHUB_ENV"
       - name: Unit + integration test (dữ liệu giả)
         env:
           GROUP: ${{ matrix.group }}
         run: |
-          read -ra slow <<< "$evidence $nightly $demo $infra"
+          read -ra slow <<< "$evidence $nightly $demo $infra $postgres"
           if [[ "$GROUP" == rest ]]; then
             files=(tests "${slow[@]/#/--ignore=}")
           else

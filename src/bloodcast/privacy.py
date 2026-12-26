@@ -45,6 +45,12 @@ def check_output_dir(
         )
 
 
+def check_store_url(url: str, source_cfg: dict, *config_paths: str) -> None:
+    """Private runs keep their operational store in a file on this machine, never in a database server."""
+    if url and is_private(source_cfg, *config_paths):
+        raise PrivacyError("Private inputs require a local SQLite store; unset BLOODCAST_STORE_URL")
+
+
 def check_tracking_uri(uri: str, source_cfg: dict, *config_paths: str) -> None:
     """Private runs may only go to an MLflow store on this machine."""
     if is_private(source_cfg, *config_paths) and urlsplit(uri).scheme not in ("", "file", "sqlite"):

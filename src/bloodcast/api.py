@@ -32,7 +32,8 @@ from prometheus_client import (
 from prometheus_client.core import GaugeMetricFamily
 
 from . import operations_page
-from .ops.store import Store, export_zip
+from .ops import database
+from .ops.store import Store, export_zip, has_table
 
 app = FastAPI(
     title="bloodcast API",
@@ -68,8 +69,11 @@ async def _count(request: Request, call_next):
     return response
 
 
-def _db_path(env: str = "prod") -> Path:
+def _db_path(env: str = "prod") -> Path | str:
+    """A SQLite file, or the PostgreSQL store of the Production configuration (a string)."""
     if env == "prod":
+        if os.environ.get("BLOODCAST_STORE_URL", "").strip():
+            return database.configured(yaml.safe_load(Path(os.environ["OPS_CONFIG"]).read_text(encoding="utf-8")))
         raw = os.environ.get("BLOODCAST_DB", "").strip()
         if raw:
             return Path(raw)
@@ -138,7 +142,10 @@ def _demo_controller():
             503,
             "Demo controller requires BLOODCAST_DEV_DB and BLOODCAST_DEV_CONFIG.",
         )
-    prod_resolved = _db_path("prod").resolve()
+    prod = _db_path("prod")
+    if database.is_postgres(prod):
+        raise HTTPException(503, "Demo controls need the Production store to be a file on this machine.")
+    prod_resolved = prod.resolve()
     dev_resolved = Path(dev_db).resolve()
     seed_resolved = Path(seed_db).resolve() if seed_db else None
     if dev_resolved == prod_resolved:
@@ -178,22 +185,31 @@ def _demo_controller():
         return ctrl
 
 
-def _query(sql: str, params: tuple = (), env: str = "prod") -> list[dict]:
-    """Open the SQLite store read-only per request so writes from another process stay isolated."""
+def _existing(env: str) -> Path | str:
     path = _db_path(env)
-    if not path.exists():
+    try:
+        found = database.exists(path)
+    except sqlite3.Error as exc:
+        raise HTTPException(503, f"Operational store ({env}) cannot be reached.") from exc
+    if not found:
         raise HTTPException(
             503,
             f"Operational store ({env}) not found: {path}. Run bootstrap or bloodcast.ops.simulate first.",
         )
-    s = Store(path, readonly=True)
+    return path
+
+
+def _query(sql: str, params: tuple = (), env: str = "prod") -> list[dict]:
+    """Open the store read-only per request so writes from another process stay isolated."""
+    s = Store(_existing(env), readonly=True)
     try:
         return s.query(sql, params)
     finally:
         s.conn.close()
 
 
-app.include_router(operations_page.router(_query))
+app.include_router(operations_page.router(
+    _query, lambda env: "postgres" if database.is_postgres(_db_path(env)) else "sql"))
 
 
 def _read_state(env: str = "prod") -> dict:
@@ -205,18 +221,19 @@ def _read_state(env: str = "prod") -> dict:
 
 
 _CACHE_LOCK = threading.Lock()
-_SNAPSHOT_CACHE: dict[tuple[str, int], tuple[tuple[int, int, int, int], dict]] = {}
-_BUNDLE_CACHE: dict[str, tuple[tuple[int, int, int, int], dict]] = {}
+_SNAPSHOT_CACHE: dict[tuple[str, int], tuple[tuple, dict]] = {}
+_BUNDLE_CACHE: dict[str, tuple[tuple, dict]] = {}
 
 
-def _db_sig(env: str) -> tuple[Path, tuple[int, int, int, int]]:
-    """Return `(path, (mtime_ns, size, wal_mtime_ns, wal_size))` for cache invalidation."""
-    path = _db_path(env)
-    if not path.exists():
-        raise HTTPException(
-            503,
-            f"Operational store ({env}) not found: {path}. Run bootstrap or bloodcast.ops.simulate first.",
-        )
+def _db_sig(env: str) -> tuple[Path | str, tuple]:
+    """Return `(path, (mtime_ns, size, wal_mtime_ns, wal_size))` for cache invalidation; a content mark on PostgreSQL."""
+    path = _existing(env)
+    if database.is_postgres(path):  # every committed night or decision changes the state or adds one of these rows
+        marks = _query(
+            "SELECT (SELECT md5(string_agg(key || value, ',' ORDER BY key)) FROM state) AS state, "
+            "(SELECT COUNT(*) FROM forecasts) AS forecasts, (SELECT COUNT(*) FROM monitoring) AS monitoring, "
+            "(SELECT COUNT(*) FROM alerts) AS alerts, (SELECT COALESCE(MAX(rowid), 0) FROM model_events) AS events", env=env)[0]
+        return path, tuple(marks.values())
     st = path.stat()
     wal = Path(f"{path}-wal")
     if wal.exists():
@@ -283,6 +300,13 @@ def _is_replay_completed(st: dict) -> bool:
     return bool(ops_end and last_run and str(last_run) >= str(ops_end))
 
 
+def _available(path) -> bool:
+    try:
+        return database.exists(path)
+    except sqlite3.Error:
+        return False
+
+
 @app.get("/envs")
 def environments() -> dict:
     """List configured operational environments (`prod` read-only, optional `dev` interactive sandbox)."""
@@ -292,7 +316,7 @@ def environments() -> dict:
             "id": "prod",
             "label": "Production",
             "readonly": True,
-            "available": prod_path.exists(),
+            "available": _available(prod_path),
         }
     ]
     dev_raw = os.environ.get("BLOODCAST_DEV_DB", "").strip()
@@ -502,7 +526,7 @@ def replay_bundle(
         st = {r["key"]: json.loads(r["value"]) for r in st_rows}
 
         history = {}
-        if s.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='incident_history'"):
+        if has_table(s.conn, "incident_history"):
             history = {
                 row["forecast_date"]: json.loads(row["incidents"])
                 for row in s.query("SELECT forecast_date, incidents FROM incident_history")
@@ -763,11 +787,13 @@ def _last_success_timestamp(path) -> float:
         row = {"ok": None, "first": None}
     # No success yet: count from the first attempt, so a pipeline that never succeeds goes stale too.
     since = row["ok"] or row["first"]
-    return datetime.fromisoformat(since).timestamp() if since else path.stat().st_mtime
+    if since:
+        return datetime.fromisoformat(since).timestamp()
+    return 0.0 if database.is_postgres(path) else path.stat().st_mtime
 
 
 class _OpsCollector:
-    """Reads operational SQLite state on each Prometheus scrape; reports bloodcast_store_up = 0 if unavailable."""
+    """Reads operational state on each Prometheus scrape; reports bloodcast_store_up = 0 if unavailable."""
 
     def collect(self):
         path = _db_path()
@@ -786,7 +812,7 @@ class _OpsCollector:
                 env="prod",
             )
             al = _query(
-                "SELECT level, COUNT(*) AS n FROM alerts GROUP BY level", env="prod"
+                "SELECT level, COUNT(*) AS n FROM alerts GROUP BY level ORDER BY level", env="prod"
             )
             st = _read_state("prod")
             last_success = _last_success_timestamp(path)

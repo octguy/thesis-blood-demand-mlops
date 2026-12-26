@@ -43,7 +43,7 @@ from ..backtest import rolling_origin_quantiles
 from ..features import build_features
 from ..models import quantile_model_spec
 from ..pipeline import _file_sha256, _git_commit, _resolve_config, _series_frame, source_identity
-from ..privacy import check_output_dir, check_tracking_uri, is_private
+from ..privacy import check_output_dir, check_store_url, check_tracking_uri, is_private
 from ..tracking import (
     SHADOW_EVENTS,
     production_experiment_name,
@@ -54,7 +54,7 @@ from ..tracking import (
     trace_work,
 )
 from ..validate import validate
-from . import calibration, evidence
+from . import calibration, database, evidence
 from .candidates import validate_candidate
 from .monitor import evaluate_rules, psi
 from .registry import Registry
@@ -419,11 +419,13 @@ def load_context(
             "quantiles phải là 3 phân vị tăng dần: [cận dưới, dự báo chính, cận trên]"
         )
 
-    store_dir = Path(os.environ.get("BLOODCAST_STORE_DIR", ops["store_dir"]))
-    db = Path(store_path or store_dir / f"{ops['store_name']}.db")
-    check_output_dir(
-        db.resolve().parent, pcfg["source"], config_path, ops["pipeline_config"]
-    )
+    db = Path(store_path) if store_path else database.configured(ops)
+    if database.is_postgres(db):
+        check_store_url(db, pcfg["source"], config_path, ops["pipeline_config"])
+    else:
+        check_output_dir(
+            db.resolve().parent, pcfg["source"], config_path, ops["pipeline_config"]
+        )
     # Trong Docker Compose, biến môi trường trỏ tới MLflow server và volume của kho vận hành.
     tracking_uri = os.environ.get("MLFLOW_TRACKING_URI", ops["mlflow_tracking_uri"])
     configs = (config_path, ops["pipeline_config"])
@@ -913,7 +915,7 @@ def _run_day(ctx: Context, T) -> dict:
     if cal and challenger and cal_state["challenger"][0] is None:
         # An existing shadow may predate per-version calibration.
         cal_state["challenger"] = (target_alpha, [])
-    events_before = store.query("SELECT COUNT(*) AS n FROM model_events")[0]["n"]
+    events_before = store.query("SELECT COALESCE(MAX(rowid), 0) AS n FROM model_events")[0]["n"]
 
     y_day = T - pd.Timedelta(days=1)
     todays_alerts, new_incidents = [], []

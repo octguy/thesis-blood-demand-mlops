@@ -56,7 +56,7 @@ from prefect.states import Completed
 
 from . import privacy
 from .artifacts import json_bytes
-from .ops import controls
+from .ops import controls, database
 from .ops.candidates import candidate_from_config
 from .ops.daily import bootstrap, flush_run_outcomes, load_context, propose_challenger, publish_aliases, run_day
 from .ops.evidence import trace_policy
@@ -104,8 +104,8 @@ def _store_schedule(config: str, schedule: dict) -> None:
 
     with open(config, encoding="utf-8") as stream:
         ops = yaml.safe_load(stream)
-    path = os.path.join(os.environ.get("BLOODCAST_STORE_DIR", ops["store_dir"]), f"{ops['store_name']}.db")
-    if not os.path.exists(path):
+    path = database.configured(ops)
+    if not database.exists(path):
         return
     store = Store(path)
     try:
@@ -851,9 +851,9 @@ def status(config: str, mode: str) -> int:
 
     with open(config, encoding="utf-8") as stream:
         ops = yaml.safe_load(stream)
-    path = os.path.join(os.environ.get("BLOODCAST_STORE_DIR", ops["store_dir"]), f"{ops['store_name']}.db")
-    out: dict[str, Any] = {"config": config, "store": path, "mode": mode, "now": datetime.now(UTC).isoformat()}
-    if os.path.exists(path):
+    path = database.configured(ops)
+    out: dict[str, Any] = {"config": config, "store": str(path), "mode": mode, "now": datetime.now(UTC).isoformat()}
+    if database.exists(path):
         store = Store(path, readonly=True)
         try:
             state = store.get_state()
@@ -917,7 +917,7 @@ def ready(config: str, mode: str) -> int:
 
     with open(config, encoding="utf-8") as stream:
         ops = yaml.safe_load(stream)
-    path = os.path.join(os.environ.get("BLOODCAST_STORE_DIR", ops["store_dir"]), f"{ops['store_name']}.db")
+    path = database.configured(ops)
     store = Store(path, readonly=True)
     try:
         missing = missing_evidence(store, MlflowClient(os.environ["MLFLOW_TRACKING_URI"]), ops)

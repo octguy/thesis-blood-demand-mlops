@@ -140,8 +140,8 @@ def _table(panel: dict, rows: list[dict]) -> str:
     return f'<div class="scroll"><table><thead><tr>{"".join(f"<th>{escape(n)}</th>" for n in names)}</tr></thead><tbody>{"".join(body)}</tbody></table></div>'
 
 
-def render(query, env: str, start: date | None, end: date | None) -> str:
-    """`query(sql, env=...)` returns the rows of a read-only store as dicts."""
+def render(query, env: str, start: date | None, end: date | None, dialect: str = "sql") -> str:
+    """`query(sql, env=...)` returns the rows of a read-only store as dicts. `dialect`: "sql" (SQLite) or "postgres"."""
     board = BOARDS[env]
     days = query("SELECT MIN(target_date) AS first, MAX(target_date) AS last FROM forecasts WHERE role = 'champion'", env=env)[0]
     if end is None:
@@ -164,7 +164,7 @@ def render(query, env: str, start: date | None, end: date | None) -> str:
     titles = {}
     for name, sql in board["variables"].items():
         try:
-            titles["${" + name + "}"] = str(next(iter(run(sql)[0].values())))
+            titles["${" + name + "}"] = str(next(iter(run(sql[dialect])[0].values())))
         except sqlite3.Error:
             titles["${" + name + "}"] = ""
     parts = {"stat": [], "timeseries": [], "table": []}
@@ -173,7 +173,7 @@ def render(query, env: str, start: date | None, end: date | None) -> str:
         for name, value in titles.items():
             title = title.replace(name, value)
         try:
-            rows = run(panel["sql"])
+            rows = run(panel[dialect])
             if panel["type"] == "stat":
                 value = rows[0]["value"] if rows else None
                 if panel["unit"] == "dateTimeAsIso" and value is not None:
@@ -183,7 +183,7 @@ def render(query, env: str, start: date | None, end: date | None) -> str:
             elif panel["type"] == "table":
                 body = _table(panel, rows)
             else:
-                notes = [(a["span"], run(a["sql"])) for a in board["annotations"] if panel["title"] in a["panels"]]
+                notes = [(a["span"], run(a[dialect])) for a in board["annotations"] if panel["title"] in a["panels"]]
                 body = _chart({**panel, "title": title}, rows, [r for span, rs in notes if span for r in rs],
                               [r for span, rs in notes if not span for r in rs], _ms(start) // 1000, _ms(end, True) // 1000)
         except sqlite3.Error as exc:  # an unreadable panel must look broken, not empty
@@ -214,12 +214,12 @@ def render(query, env: str, start: date | None, end: date | None) -> str:
 {"".join(f'<div class="block">{t}</div>' for t in parts["table"][1:])}</body></html>"""
 
 
-def router(query) -> APIRouter:
+def router(query, dialect=lambda env: "sql") -> APIRouter:
     routes = APIRouter()
 
     @routes.get("/operations", response_class=HTMLResponse, include_in_schema=False)
     def operations(env: str = Query("prod", pattern="^(prod|dev)$"), start: date | None = None, end: date | None = None) -> HTMLResponse:
-        return HTMLResponse(render(query, env, start, end), headers={
+        return HTMLResponse(render(query, env, start, end, dialect(env)), headers={
             "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
             "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff"})
 
