@@ -342,6 +342,8 @@ module "task" {
   db_host      = aws_db_instance.main.address
   host_ip      = local.host_ip
   secrets      = module.iam.parameters
+  web          = var.web_enabled
+  address      = var.web_enabled ? aws_cloudfront_distribution.web[0].domain_name : ""
 }
 
 resource "aws_ecs_task_definition" "service" {

@@ -574,7 +574,7 @@ def test_the_part_with_the_tools_has_every_file_that_needs_them():
     listed = [f for names in lists for f in names]
     assert len(set(listed)) == len(listed) and all((ROOT / f).is_file() for f in listed)
     here = {f"tests/{p.name}" for p in (ROOT / "tests").glob("test_*.py") if p.name.startswith(("test_aws_", "test_postgres_"))}
-    assert here <= set(lists[0]) and len(here) == 2
+    assert here <= set(lists[0]) and len(here) == 3
     assert all(s.get("if", "").endswith("matrix.part == 1") for s in job["steps"] if "docker" in s.get("run", "") or "terraform_" in s.get("run", "") or "smoke_aws" in s.get("run", ""))
 
 
@@ -600,7 +600,7 @@ def test_throwaway_services_are_closed_to_the_internet_and_always_removed():
     smoke = (ROOT / "tools/smoke_aws_pages.py").read_text(encoding="utf-8")
     assert '"host"' not in smoke and "--network host" not in start["run"]
     published = re.findall(r'(?:-p |"-p", ")([^ "]+)', start["run"] + smoke)
-    assert len(published) == 3 and all(p.startswith("127.0.0.1::") for p in published), published
+    assert len(published) == 4 and all(p.startswith("127.0.0.1::") for p in published), published
 
 
 @pytest.mark.parametrize("on_ci", [True, False])

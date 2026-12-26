@@ -72,7 +72,7 @@ jobs:
           docker run --rm --network none -e SHELLCHECK_OPTS=--severity=warning -v "$PWD":/repo:ro -w /repo
           rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
       - name: Shell scripts (errors only)
-        run: shellcheck --severity=error demo docker/grafana/entrypoint.sh docker/grafana/aws/render.sh infra/ecs/job.sh infra/ecs/make-history.sh .githooks/pre-commit
+        run: shellcheck --severity=error demo docker/grafana/entrypoint.sh docker/grafana/aws/render.sh infra/ecs/job.sh infra/ecs/make-history.sh infra/ecs/web-user.sh .githooks/pre-commit
       - name: Compose files are valid (dummy values, not secrets)
         env:
           GRAFANA_ADMIN_PASSWORD: ci-only
@@ -102,9 +102,10 @@ jobs:
     env:
       PART: ${{ matrix.part }}
       # The files that take longest, started first and spread so that the parts end together, and in part 1 those that need
-      # PostgreSQL or Terraform. EVERY other file goes to one of the parts, so a new test file always runs.
+      # PostgreSQL, Terraform or Node. EVERY other file goes to one of the parts, so a new test file always runs.
       FIRST_1: >-
         tests/test_fault_study.py tests/test_postgres_store.py tests/test_selection.py tests/test_aws_ecs.py
+        tests/test_aws_web.py
       FIRST_2: >-
         tests/test_verification_evidence.py tests/test_daily.py tests/test_feed_faults.py
       FIRST_3: >-

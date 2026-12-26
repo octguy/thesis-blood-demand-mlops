@@ -17,7 +17,7 @@ Không dùng policy có sẵn của AWS, không có access key, không có IAM u
 | Role | Ai dùng | Được làm gì |
 |---|---|---|
 | `bloodcast-host` | Máy EC2 | Vào cluster này, báo trạng thái task, mở phiên SSM. **Không** đọc S3, không đọc mật khẩu |
-| `bloodcast-execution` | ECS, lúc khởi động task | Kéo image từ repository `bloodcast`, ghi một log group, đọc đúng ba mật khẩu trong SSM |
+| `bloodcast-execution` | ECS, lúc khởi động task | Kéo image từ repository `bloodcast`, ghi một log group, đọc đúng ba mật khẩu và khóa `web-key` trong SSM |
 | `bloodcast-service` | Container của task 24/7 | Đọc và ghi `mlflow/*` trên S3 |
 | `bloodcast-nightly` | Container `nightly` | Đọc `mlflow`, `source`, `versions`, `history`, `backups`; ghi `mlflow`, `source`, `versions`, `backups` |
 | `bloodcast-scheduler` | EventBridge Scheduler | Chạy đúng task `bloodcast-nightly` trong cluster này, và giao hai role mà task đó cần |
@@ -35,6 +35,8 @@ Ba role của container và role của Scheduler chỉ dùng được từ chín
 
 Mật khẩu nằm ở SSM Parameter Store (`/bloodcast/...`), do người vận hành tự tạo. Terraform đọc mật khẩu database kiểu `ephemeral` và ghi kiểu `write-only`, nên không có trong state hay plan.
 
+
+`web-key` là khóa giữa CloudFront và nginx trên máy EC2. `web-user.sh` chép nó, khóa ký phiên và bản băm mật khẩu người xem vào kho khóa của CloudFront; cả ba không nằm trong state của Terraform.
 Đổi mật khẩu: ghi giá trị mới vào SSM, tăng `db_password_version`, `apply`, rồi cho service chạy lại. Mật khẩu của `bloodcast_reader` chỉ được đặt lại khi chạy `job.sh load`.
 
 ## Policy `bloodcast-viewer` (người xem; không gắn cho ai)

@@ -38,15 +38,25 @@ def _evaluate(folder, expression, variables):
     return json.loads(base64.b64decode(done.stdout.strip().strip('"')))
 
 
-@pytest.fixture(scope="module")
-def task(tmp_path_factory):
-    root = tmp_path_factory.mktemp("task")
+def _task(root, web):
     shutil.copytree(ECS / "task", root / "infra/ecs/task", ignore=shutil.ignore_patterns(".terraform*"))
     shutil.copytree(ROOT / "configs/public", root / "configs/public")
     out = _evaluate(root / "infra/ecs/task", "{containers = local.containers, ports = local.ports, host_ports = local.host_ports, config = local.config}", {
         "app_image": APP, "release_note": "", "region": "test-1", "log_group": "/ecs/demo", "bucket": "demo-files", "db_host": "db.invalid",
-        "host_ip": "10.40.0.10", "secrets": {"writer": "arn:writer", "reader": "arn:reader", "grafana": "arn:grafana"}})
+        "host_ip": "10.40.0.10", "secrets": {"writer": "arn:writer", "reader": "arn:reader", "grafana": "arn:grafana", "web": "arn:web"},
+        "web": web, "address": "demo.cloudfront.invalid" if web else ""})
     return {**out, "service": {c["name"]: c for c in out["containers"]["service"]}, "nightly": out["containers"]["nightly"][0]}
+
+
+@pytest.fixture(scope="module")
+def task(tmp_path_factory):
+    return _task(tmp_path_factory.mktemp("task"), web=False)
+
+
+@pytest.fixture(scope="module")
+def public(tmp_path_factory):
+    """The same with the public address turned on."""
+    return _task(tmp_path_factory.mktemp("public"), web=True)
 
 
 def _env(container):
@@ -121,7 +131,30 @@ def test_the_task_respects_ecs_rules(task):
     assert {n for n, c in task["service"].items() if c["essential"]} == {"mlflow", "api"}
     assert "extraHosts" not in task["nightly"] and not task["nightly"]["mountPoints"]  # Fargate allows neither here
     ports = [p["hostPort"] for c in task["service"].values() for p in c["portMappings"]]
-    assert sorted(ports) == sorted(task["host_ports"].values()) and len(set(ports)) == len(ports)
+    assert sorted(ports) == sorted(p for n, p in task["host_ports"].items() if n != "navbar") and len(set(ports)) == len(ports)
+
+
+def test_the_public_address_adds_one_container_and_changes_only_grafana_and_links(task, public):
+    assert set(public["service"]) == {*task["service"], "navbar"} and public["nightly"] == task["nightly"]
+    assert sum(c["memoryReservation"] for c in public["service"].values()) <= 1870 - 384
+    bar, env = public["service"]["navbar"], _env(public["service"]["navbar"])
+    compose = yaml.safe_load((ROOT / "docker-compose.navbar.yml").read_text(encoding="utf-8"))["services"]["navbar"]
+    assert bar["image"] == compose["image"] and not bar["essential"] and _secrets(bar) == {"BLOODCAST_BAR_ORIGIN_KEY": "arn:web"}
+    assert {*env, "BLOODCAST_BAR_ORIGIN_KEY", "NGINX_ENVSUBST_TEMPLATE_DIR"} == {*compose["environment"], "NGINX_ENVSUBST_TEMPLATE_DIR"}
+    ports = public["host_ports"]
+    assert (env["BLOODCAST_BAR_FORECAST"], env["BLOODCAST_BAR_GRAFANA"], env["BLOODCAST_BAR_MLFLOW"]) == tuple(f"10.40.0.10:{ports[n]}" for n in ("dashboard", "grafana", "mlflow"))
+    mlflow = public["service"]["mlflow"]["command"]
+    assert env["BLOODCAST_BAR_MLFLOW"] in mlflow[mlflow.index("--allowed-hosts") + 1].split(",")  # nginx sends this name
+    ops = yaml.safe_load((ROOT / public["config"]).read_text(encoding="utf-8"))
+    assert env["BLOODCAST_BAR_MODEL"] == ops["registered_model"] and env["BLOODCAST_BAR_DECISIONS"] == f"{ops['experiment']}-production"
+    assert "mlflow_experiments" not in ops  # it could name that experiment otherwise (records.experiment_name)
+    grafana = _env(public["service"]["grafana"])
+    # The edge has asked for a login; a visitor is a Viewer, and the bar lets no other request through.
+    assert grafana["GF_AUTH_ANONYMOUS_ENABLED"] == "true" and grafana["GF_AUTH_ANONYMOUS_ORG_ROLE"] == "Viewer"
+    assert grafana["GF_SERVER_ROOT_URL"] == "https://demo.cloudfront.invalid/grafana/" and grafana["GF_SERVER_SERVE_FROM_SUB_PATH"] == "true"
+    assert _env(public["service"]["config"])["BLOODCAST_MLFLOW_URL"] == "https://demo.cloudfront.invalid/mlflow"
+    changed = {n for n in task["service"] if task["service"][n] != public["service"][n]}
+    assert changed == {"config", "api", "dashboard", "grafana"}
 
 
 def test_containers_call_each_other_through_the_fixed_address(task):
@@ -144,10 +177,14 @@ def test_the_settings_of_grafana_and_prometheus_are_made_from_the_image(task, tm
     env = {**os.environ, **_env(task["service"]["config"])}
     subprocess.run(["sh", "docker/grafana/aws/render.sh", str(out)], cwd=ROOT, env=env, check=True)
     assert sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()) == [
-        "dashboards/bloodcast.json", "dashboards/operations.json", "prometheus/alerts.yml", "prometheus/prometheus.yml",
+        "dashboards/bloodcast.json", "dashboards/operations.json", "navbar/bar-headers.conf",
+        *sorted("navbar/" + p.relative_to(ROOT / "docker/navbar").as_posix() for p in (ROOT / "docker/navbar/shell").rglob("*") if p.is_file()),
+        "navbar/templates/default.conf.template", "prometheus/alerts.yml", "prometheus/prometheus.yml",
         "provisioning/dashboards/bloodcast.yml", "provisioning/datasources/datasources.yml"]
     board = (out / "dashboards/operations.json").read_text(encoding="utf-8")
     assert "grafana-postgresql-datasource" in board and "sqlite" not in board and "2019-01-01T00:00:00" in board and "127.0.0.1:15000" in board
+    bar = (out / "navbar/templates/default.conf.template").read_text(encoding="utf-8")
+    assert "/etc/nginx" not in bar and "/usr/share" not in bar and f"root {out}/navbar/shell;" in bar and f"include {out}/navbar/bar-headers.conf;" in bar
     prometheus = yaml.safe_load((out / "prometheus/prometheus.yml").read_text(encoding="utf-8"))
     assert prometheus["rule_files"] == [f"{out}/prometheus/alerts.yml"]
     assert yaml.safe_load((out / "provisioning/dashboards/bloodcast.yml").read_text(encoding="utf-8"))["providers"][0]["options"]["path"] == f"{out}/dashboards"
@@ -158,6 +195,7 @@ def test_the_settings_of_grafana_and_prometheus_are_made_from_the_image(task, tm
 # --- Network, database, schedule and alarms: the text of main.tf ----------------------------------------------------------
 
 def test_nothing_accepts_a_connection_from_the_internet():
+    """With the public address on, CloudFront does; see test_aws_web.py."""
     ingress = re.findall(r'resource "aws_vpc_security_group_ingress_rule" "(\w+)" \{(.*?)\n\}', MAIN, re.S)
     assert [name for name, _ in ingress] == ["inside"] and "cidr" not in ingress[0][1]
     flows = re.findall(r'\{ from = "(\w+)", to = "(\w+)", port = ([\w.]+) \}', MAIN)
@@ -199,7 +237,7 @@ def test_unsafe_values_are_refused(tmp_path, name, value, accepted):
 def test_nothing_starts_or_loses_its_protection_by_default(tmp_path):
     shutil.copy(ECS / "variables.tf", tmp_path)
     values = {"app_digest": "sha256:" + "a" * 64, "alert_email": "a@example.invalid"}
-    assert _evaluate(tmp_path, "[var.service_enabled, var.nightly_enabled, var.db_protected, var.db_multi_az]", values) == [False, False, True, False]
+    assert _evaluate(tmp_path, "[var.service_enabled, var.nightly_enabled, var.web_enabled, var.db_protected, var.db_multi_az]", values) == [False, False, False, True, False]
 
 
 def test_the_boot_script_renders_to_valid_bash(tmp_path):
@@ -270,10 +308,10 @@ def test_the_night_can_do_what_the_program_does_and_mlflow_only_its_own_files(ia
     assert on("service", "s3:PutObject") == on("service", "s3:GetObject") == {"/mlflow/*"}
 
 
-def test_the_execution_role_writes_one_log_and_reads_the_three_passwords(iam):
+def test_the_execution_role_writes_one_log_and_reads_the_passwords_and_the_web_key(iam):
     logs = "arn:aws:logs:test-1:111122223333:log-group:/ecs/demo:log-stream:*"
     pull = {(a, "arn:aws:ecr:test-1:111122223333:repository/images") for a in ("ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer")}
-    secrets = {f"arn:aws:ssm:test-1:111122223333:parameter/demo/{n}" for n in ("db-password", "db-reader-password", "grafana-password")}
+    secrets = {f"arn:aws:ssm:test-1:111122223333:parameter/demo/{n}" for n in ("db-password", "db-reader-password", "grafana-password", "web-key")}
     assert set(iam["parameters"].values()) == secrets
     assert _allowed(iam["policies"]["execution"]) == pull | {("ssm:GetParameters", s) for s in secrets} | {
         ("ecr:GetAuthorizationToken", "*"), ("logs:CreateLogStream", logs), ("logs:PutLogEvents", logs)}
