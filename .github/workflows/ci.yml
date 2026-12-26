@@ -178,7 +178,9 @@ jobs:
           one() {
             local name began=$SECONDS code=0
             name=$(basename "$1" .py)
-            python -m pytest -q --durations=5 -o tmp_path_retention_policy=failed "$1" > "$LOGS/$name.log" 2>&1 || code=$?
+            # A folder per file, removed after it: tests of one file may share what the first of them made.
+            python -m pytest -q --durations=5 --basetemp="$TMPDIR/$name" "$1" > "$LOGS/$name.log" 2>&1 || code=$?
+            rm -rf -- "${TMPDIR:?}/$name"
             echo "$code $((SECONDS - began))s $1 $(tail -n 1 "$LOGS/$name.log")" | tee -a "$LOGS/results"
           }
           export -f one
