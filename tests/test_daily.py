@@ -6,7 +6,6 @@ cache trong bộ nhớ) phải cho kết quả GIỐNG HỆT chạy liền một
 
 import json
 import sqlite3
-from types import SimpleNamespace
 
 import mlflow
 import numpy as np
@@ -755,14 +754,18 @@ def test_gate_scores_only_days_the_champion_did_not_train_on(ops_config):
     assert "backtest_served_coverage" not in candidate.metrics
 
 
-def test_live_mode_cannot_go_past_the_end_of_a_finished_source():
-    """Why the demo on AWS is a replay: the last day that can be forecast is the day after the last row."""
-    ctx = SimpleNamespace(
-        store=SimpleNamespace(get_state=lambda: {"ops_start": "2019-01-01", "last_run_day": "2020-01-01"}),
-        frame=pd.DataFrame({"y": 1.0}, index=pd.date_range("2019-12-01", "2020-01-01")),
-    )
-    with pytest.raises(ValueError, match="2020-01-02"):
-        daily._run_day(ctx, "2020-01-02")
+@pytest.mark.parametrize("missing_before", [False, True])
+def test_live_mode_cannot_go_past_the_end_of_a_finished_source(ops_config, missing_before):
+    """Why the demo on AWS is a replay: the last day that can be forecast is the day after the last row. A day that has not
+    arrived counts as missing, and the public data has already used the one missing day it is allowed."""
+    cfg, tmp = ops_config
+    ctx = load_context(cfg, reset=True, store_path=tmp / "end.db")
+    if missing_before:
+        ctx.pcfg["validation"] = {"max_missing_days": 1}
+        ctx.data.demand = ctx.data.demand[ctx.data.demand["date"] != "2019-03-01"]
+    ctx.store.get_state = lambda: {"ops_start": "2019-01-01", "last_run_day": "2019-07-01"}  # the source ends on 30 June
+    with pytest.raises(DataValidationError, match="2019-07-02"):
+        daily._run_day(ctx, "2019-07-02")
 
 
 def test_run_day_refuses_skipped_or_repeated_days(ops_config):
