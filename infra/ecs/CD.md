@@ -1,6 +1,6 @@
 # Tự triển khai bản mới (CD)
 
-**Trạng thái (27/12/2026): đã viết, chưa chạy với AWS thật.** Test (`tests/test_aws_deploy.py`) chạy đúng script này với `aws`, `gh`, `docker` giả.
+**Trạng thái (27/12/2026): đang bật.** Lần đầu chạy ngày 27/12/2026 mất khoảng 4 phút, gồm cả chép image. Trường hợp lỗi và quay về bản trước mới được thử với `aws`, `gh`, `docker` giả (`tests/test_aws_deploy.py`), chưa thử trên AWS thật.
 
 | Thuật ngữ | Nghĩa |
 |---|---|

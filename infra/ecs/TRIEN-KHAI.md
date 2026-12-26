@@ -1,6 +1,6 @@
 # Lần triển khai đầu tiên
 
-**Trạng thái (26/12/2026): bước 1–7 đã chạy.** Làm theo đúng thứ tự. Chỗ ghi **DUYỆT** cần một người đồng ý rõ ràng trước khi đi tiếp. Thuật ngữ nằm ở đầu [README](README.md).
+**Trạng thái (27/12/2026): đã chạy hết, trừ bước 8 (lịch mỗi đêm).** Dùng lại tài liệu này khi dựng từ đầu. Làm theo đúng thứ tự. Chỗ ghi **DUYỆT** cần một người đồng ý rõ ràng trước khi đi tiếp. Thuật ngữ nằm ở đầu [README](README.md).
 
 | Thuật ngữ mới | Nghĩa |
 |---|---|
@@ -34,7 +34,7 @@ gh run download --name "release-app-<SHA>" --dir /tmp/release   # có dòng BLOO
 docker buildx imagetools create --tag "<ECR>/bloodcast:<SHA>" "<BLOODCAST_IMAGE>"
 ```
 
-Digest trên ECR phải trùng digest của GHCR.
+Digest trên ECR phải trùng digest của GHCR. Image hơn 1 GB cho cả hai loại CPU, nên mạng chậm dễ bị đứt giữa chừng; chạy lại lệnh đó thì phần đã gửi không phải gửi lại.
 
 ### 2. Lịch sử 2019 (máy cá nhân, chạy một lần)
 
@@ -95,7 +95,7 @@ aws ecs describe-tasks --cluster bloodcast --tasks $(aws ecs list-tasks --cluste
   --query 'tasks[0].containers[].[name,lastStatus,healthStatus]' --output table
 ```
 
-Phải thấy `1`, và năm container `RUNNING` (`config` đã `STOPPED` là đúng). Mở dashboard và Grafana theo [README](README.md#xem-các-trang).
+Phải thấy `1`, và năm container `RUNNING` (`config` đã `STOPPED` là đúng). Mở dashboard và Grafana theo [README](README.md#xem-các-trang-qua-ssm).
 
 ### 7. Chạy thử một đêm
 
@@ -129,6 +129,10 @@ Cần một tên miền ở Cloudflare, và một token có quyền sửa Tunnel
    ```
 
 Phải thấy: chưa đăng nhập thì địa chỉ nào cũng dẫn tới trang của Cloudflare; đăng nhập rồi thì cả ba tab mở được.
+
+### 10. Bật CD
+
+Làm theo [CD.md](CD.md#bật-làm-một-lần). Từ đây không cần chép image bằng tay nữa.
 
 ## Kiểm tra sau khi bật
 

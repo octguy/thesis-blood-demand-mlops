@@ -1,6 +1,8 @@
 # Bằng chứng cũ cần làm lại
 
-Lập ngày 23/12/2026. Đây chỉ là danh sách; chưa làm lại mục nào.
+Lập ngày 23/12/2026, trước khi làm lại mục nào.
+
+**Cập nhật 27/12/2026.** Đã có [giao thức mới](giao-thuc-2019-v2.md) và đã chạy lại cả 2018 lẫn 2019: xem [báo cáo tiến độ 24/12 – 26/12](meetings/2026-12-26-bao-cao-tien-do.md). Trong báo cáo khóa luận, các bảng 2018 đã sinh lại ngày 25/12; các tệp `report/generated/2019-*` vẫn từ lần chạy cũ. Slide và kịch bản chưa được rà lại theo danh sách này.
 
 Mọi kết quả có trước nhánh `fix/daily-data-feed`, kể cả lần chạy 2019 đã niêm phong, được coi là **bản nháp**. Lý do chính: các lần chạy đó đọc một tệp dữ liệu đầy đủ, không đổi, còn hệ thống nay nhận dữ liệu từng ngày, lưu phiên bản mỗi đêm và chấm cả ngày đến trễ. Số liệu mới có thể giống hoặc khác số cũ; không được giả định trước.
 
@@ -18,10 +20,9 @@ Không xóa hay ghi đè bản cũ. Tag `prod2019-protocol-v1`, `prod2019-result
 | Tệp | Phần dựa vào bằng chứng cũ | Việc cần làm |
 |---|---|---|
 | `docs/giao-thuc-2019.md` | Toàn bộ: cấu hình, mã băm dữ liệu, căn cứ chọn thông số từ 2018, quy tắc chạy một lần | Viết giao thức mới, giữ tệp này làm lưu trữ |
-| `docs/nhat-ky-2019.md` | Toàn bộ: 365 đêm, 19 trên 19 phép kiểm tra, giờ chạy, tái lập | Mở nhật ký mới cho lần chạy mới |
+| `docs/luu-tru/nhat-ky-2019.md` | Toàn bộ: 365 đêm, 19 trên 19 phép kiểm tra, giờ chạy, tái lập | Mở nhật ký mới cho lần chạy mới |
 | `docs/tai-lap.md` | Lệnh trỏ vào gói 2019; mục "Kết quả tái lập từ gói" | Làm lại trên gói mới, thêm bước khôi phục từng đêm |
-| `docs/kiem-tra-man-hinh.md` | Mọi giá trị đã đối chiếu trên trang Prod 2019 và Dev 2018 | Kiểm tra lại từng ô |
-| `docs/nghiem-thu-viec-2-21.md` | Mục "Từng việc" (bằng chứng của từng việc) và "Nghiên cứu 2018 đã chạy lại với Ridge" | Nghiệm thu lại phần có số liệu |
+| `docs/luu-tru/kiem-tra-man-hinh.md` | Mọi giá trị đã đối chiếu trên trang Prod 2019 và Dev 2018 | Kiểm tra lại từng ô |
 
 ## B. Nghiên cứu trên năm 2018
 
@@ -36,7 +37,7 @@ Các nghiên cứu này phát lại cả tệp bằng cấu hình Dev, đường
 | `reports/zenodo_extra_2018/`, `reports/zenodo_change_points/` | Bốn phân tích bổ sung | `docs/phan-tich-bo-sung-2018.md`; báo cáo, mục Phân tích bổ sung |
 | `reports/zenodo_change_points_2019/` | Điểm thay đổi có dữ liệu 2019 | Chưa thấy tài liệu nào trích trực tiếp |
 
-Các bảng kê đi kèm cần cập nhật mã lượt chạy: `docs/mlflow-study-inventory.md`, `docs/mlflow-plan.md`, `docs/nghien-cuu.md`.
+Các bảng kê đi kèm cần cập nhật mã lượt chạy: `docs/luu-tru/mlflow-study-inventory.md`, `docs/mlflow-plan.md`, `docs/nghien-cuu.md`.
 
 ## C. Lịch sử vận hành
 
@@ -71,9 +72,9 @@ Lần thử 30 đêm của nhánh này **không phải bằng chứng**: chạy 
 | Độ phủ thấp hơn mức 80% và sai số tăng vào tháng 12 | Báo cáo, hai chương kết quả; báo cáo tiến độ, 3.6 |
 | Số cảnh báo, số lần gate, promote, reject và ứng viên đang chờ | Báo cáo, mục Cảnh báo và quyết định mô hình; báo cáo tiến độ, 3.5 và Phụ lục B |
 | Pinball, MAE và bias 2018, 2019 của bốn phương án; độ phủ và số ngày vượt khoảng năm 2019; so sánh cách đổi loại mô hình trên 2018 | `docs/meetings/2026-12-23-de-xuat-thi-nghiem.md`, cả ba câu hỏi |
-| 365 trên 365 đêm thành công; đạt 19 trên 19 phép; tái lập được trên ARM và x86-64 | Tóm tắt, mục Kiểm chứng và gói bằng chứng, Kết luận; `docs/nhat-ky-2019.md` |
+| 365 trên 365 đêm thành công; đạt 19 trên 19 phép; tái lập được trên ARM và x86-64 | Tóm tắt, mục Kiểm chứng và gói bằng chứng, Kết luận; `docs/luu-tru/nhat-ky-2019.md` |
 | "Chạy đúng một lần, không chỉnh theo kết quả 2019" | README, `docs/van-hanh.md` (mục Về năm 2019), báo cáo, mục Tính chất của lần chạy |
-| Mô tả hệ thống chưa có dữ liệu lớn dần, phiên bản mỗi đêm và cách chấm ngày trễ | Báo cáo, mục Vòng lặp hằng đêm, Giám sát, Tái lập, Hạn chế; `docs/ban-giao-devops.md`, mục 4.5 |
+| Mô tả hệ thống chưa có dữ liệu lớn dần, phiên bản mỗi đêm và cách chấm ngày trễ | Báo cáo, mục Vòng lặp hằng đêm, Giám sát, Tái lập, Hạn chế; `docs/kien-truc.md` |
 | Dự báo 31/12/2019 (85,9; khoảng 56,9–120,3) dùng để trình diễn | Báo cáo tiến độ, phần Minh họa; kịch bản |
 
 Câu "chạy đúng một lần" cần được viết lại trung thực: năm 2019 đã được xem nhiều lần, nên lần chạy mới cũng không phải là kiểm tra trên dữ liệu chưa từng thấy.
@@ -84,6 +85,6 @@ Trang công khai (dự báo, Grafana, MLflow, Prefect) là bản sao của lần
 
 ## Không cần làm lại
 
-- Trích dẫn và cơ sở lý thuyết (`report/kiem-tra-trich-dan.md`, `docs/notes/`).
+- Trích dẫn và cơ sở lý thuyết (`report/kiem-tra-trich-dan.md`, `docs/co-so-ly-thuyet.md`).
 - Sơ đồ kiến trúc, trừ khi thêm bước phiên bản dữ liệu vào hình.
 - Tài liệu và dữ liệu thời tiết không có trong mô hình.

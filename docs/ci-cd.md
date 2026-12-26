@@ -1,149 +1,112 @@
-# CI/CD: how it works, how to run it, and the path to AWS
+# CI/CD
+
+From a pull request to the running version on AWS.
 
 | Term | Meaning |
 |---|---|
 | GHCR | GitHub Container Registry, where the images are stored |
-| ECR | Elastic Container Registry, the AWS equivalent |
 | Digest | SHA-256 of an image. A tag can be moved to other content, a digest cannot |
 | Reusable workflow | A workflow that only runs when another workflow calls it |
-| OIDC | Lets a GitHub Actions run obtain short-lived AWS credentials, so no AWS key is stored in GitHub |
-| Environment | A GitHub setting that can hold a deployment until someone approves it |
+| Gate | The one check that says whether a pull request may be merged |
 
 ## Flow
 
 ```mermaid
 flowchart LR
     PR["Pull request"] --> CI["ci.yml<br/>privacy, secrets, lint, tests"]
-    CI -->|"pull request with changed image inputs, or manual run<br/>read-only token"| IMG
-    WK["Every Monday"] --> CHK["docker-check.yml<br/>read-only token"]
-    CHK --> IMG["docker.yml, once per image<br/>build, smoke test, scan"]
     MAIN["Push to main"] --> CI
-    CI -->|"push to main, all checks passed"| IMG
-    IMG -->|"publish: true"| REG["GHCR<br/>:commit, :main, release.env"]
-    REG -->|"release on main, when switched on"| AWS["deploy-aws.yml<br/>AWS, through a one-hour role"]
+    CI -->|"image inputs changed"| IMG["docker.yml<br/>build, smoke test, scan"]
+    WK["Every Monday"] --> CHK["docker-check.yml"] --> IMG
+    IMG -->|"main only"| REG["GHCR<br/>:commit, :main, release.env"]
+    REG -->|"image has new content"| AWS["deploy-aws.yml<br/>AWS"]
 ```
 
-| Workflow | Runs on | Token | Publishes |
-|---|---|---|---|
-| `ci.yml` | pull request, push to `main`, by hand | read; `packages: write` only for the release job inside `publish-app` | only after a push to `main`, once privacy, secrets, lint and tests pass |
-| `docker-check.yml` | Mondays 08:00 (Vietnam), by hand | read | never |
-| `docker.yml` | only when called by the two above | builds: read; release job: what the caller grants | only with `publish: true` after a push to `main` |
-| `deploy-aws.yml` | started by `ci.yml` after a release, by hand | read; `id-token: write` to sign in to AWS | never; it moves AWS to a released image |
+| Workflow | Runs on | Publishes |
+|---|---|---|
+| `ci.yml` | pull request, push to `main`, by hand | only after a push to `main`, once every check passed |
+| `docker.yml` | only when called by `ci.yml` or `docker-check.yml` | only when `ci.yml` asks for it on `main` |
+| `docker-check.yml` | Mondays 08:00 (Vietnam), by hand | never |
+| `deploy-aws.yml` | started by `ci.yml` after a release, or by hand | never; it moves AWS to a released image |
 
-## Runners
+`deploy-aws.yml` runs apart from `ci.yml`: a newer commit cancels `ci.yml`, but must not cut off a deployment. How it works, how to switch it off and how to go back: [CD.md](../infra/ecs/CD.md) (Vietnamese).
 
-Everything runs on GitHub's own machines, which are free for a public repository: `ubuntu-24.04`, and `ubuntu-24.04-arm` for the arm64 image. Each job gets a new machine that is thrown away afterwards, so nothing stays between jobs except the build cache and pip's cache.
+## Everyday use
 
-**Never connect a server of ours as a runner.** The repository is public: a pull request from a stranger can change a workflow, and a runner does whatever the workflow says. A test fails if a workflow asks for a runner of ours or uses an event such as `pull_request_target`, which gives a stranger's pull request the rights of this repository.
+- **Merging:** by squash only. The commit on `main` gets the title and description of the pull request, so write the title as a Conventional Commit. **Never put `[skip ci]` in either:** GitHub then starts no CI for that commit, so nothing is checked or published. This happened with #19.
+- **Several merges in a row:** each merge cancels the run of the one before, whose changes it contains. Only the newest commit is checked to the end and published.
+- **Branch without a pull request:** a push starts nothing. Use Actions → ci → Run workflow.
+- **Publish again:** open the `ci` run of that push to `main` and choose Re-run all jobs. A run started by hand never publishes. This also moves `:main` back to that commit, so deploy by digest.
+- **New test file:** nothing to do. The job `test` has five parts on five machines. Add a slow file to one of the lists `FIRST_1` to `FIRST_5` in `ci.yml` so that it starts early; one that needs PostgreSQL or Terraform must be in `FIRST_1`.
+- **Infrastructure tests:** `tests/test_aws_*.py` need Terraform and Docker Compose. A laptop without them skips these tests; on GitHub a skipped one **fails**.
+- **Vulnerability scan:** a fixable CRITICAL or HIGH finding in the application image blocks the merge and the release. There is no ignore list.
+- **Pinned versions:** actions, base images and tools are updated by hand. Check them monthly, because a pinned digest receives no security patches.
 
-## The merge gate: `merge checks passed for main`
+## The gate: `merge checks passed for main`
 
 | Image inputs changed? | Image check | The gate |
 |---|---|---|
 | yes | succeeds | passes, if every other job succeeded |
 | yes | fails, is cancelled or is skipped | **fails** |
 | no | skipped on purpose | passes, if every other job succeeded |
-| the comparison itself fails, or the run got the merge with another target | skipped | **fails** |
+| the comparison itself fails | skipped | **fails** |
 
-The job `changes` compares the pull request with its target branch. The list of image inputs is in that job in `ci.yml`; a test fails if a file copied by `docker/Dockerfile` is missing from it. A path filter on a separate workflow would not work as a gate: a required workflow that does not start stays pending forever.
+The job `changes` in `ci.yml` holds the list of image inputs. A test fails if a file copied by `docker/Dockerfile` is missing from it.
 
-| How `ci` started | Image check | Publishes |
-|---|---|---|
-| Pull request | if an image input changed | never |
-| Push to `main` | inside the publish job | yes, after the other checks pass |
-| By hand, any branch including `main` | always | never |
+The gate is named after the target branch. Runs by hand and runs of `main` report `ci summary (...)` instead, so they can never count as a pass.
 
-### Grafana is outside this flow
-
-Grafana is optional since the API has its own operations page, so pull requests do not build it and `main` does not publish it. The full check (smoke test and scan) still runs every Monday in `docker-check.yml`, or by hand; it stays red for as long as the plugin has a fixable HIGH finding. A pull request that changes `docker/grafana` is therefore not tested automatically: run `docker-check` on its branch.
-
-To release Grafana again, add a job like `publish-app` with `image: grafana` to `ci.yml`. `docker.yml` has no switch for the scan, so nothing is pushed until both CPU types pass.
-
-### Which result counts
-
-The gate is named after the target branch, for example `merge checks passed for main`. Manual and push runs report `ci summary (...)` instead, so they can never count as a pass.
-
-| What happens | Effect on `merge checks passed for main` |
+| What happens | What to do |
 |---|---|
-| The target changes to `main` | The result for the old target has another name. No run starts by itself: use "Update branch", or close and reopen the pull request |
-| The title or description is edited, or the pull request is merged or closed | Nothing runs for the pull request. A merge starts the run of `main` |
-| A manual run on the commit of an open pull request | It cannot allow a merge, but it can block one: GitHub [evaluates only the newest run of each workflow](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks), so an earlier pass may no longer count. Close and reopen the pull request for a new run. To check only the images, run `docker-check` instead |
-| GitHub hands the run a merge with the old target | The run fails. Close and reopen the pull request; "Re-run jobs" would use the same merge |
+| The target of the pull request changes to `main` | No run starts by itself: use "Update branch", or close and reopen the pull request |
+| A manual run on the commit of an open pull request | It cannot allow a merge, but it can block one: GitHub [evaluates only the newest run of each workflow](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks). Close and reopen the pull request. To check only the images, run `docker-check` instead |
+| "This run did not get the merge of the pull request" | GitHub handed the run a merge with the old target. Close and reopen the pull request; re-running uses the same merge |
+| The gate stays pending | A merge conflict or `[skip ci]` kept CI from starting |
 
-For the last case, the job `changes` ties the merge commit to the event: its target side must contain the target commit named in the event and must itself be on the target branch, and its other side must be the head commit named in the event. Requiring the target side to *equal* the event's commit would fail good runs when the target advances around the time of the event.
+**Nothing enforces the gate today.** `main` has no protection rule (checked on 27/12/2026), and a merge now also changes the version on AWS. To enforce it: Settings → Branches → add a rule for `main`, require **only** `merge checks passed for main`, require branches to be up to date, and leave the merge queue off, because `ci.yml` does not run for it.
 
-### What this cannot prevent
+Even then, a pull request that edits `ci.yml` can change the gate itself. Review changes to `.github/` with care.
 
-- **An older result for the same target.** After `main` → other → `main` on one commit, or after `main` has advanced, the earlier result for `main` still counts until the new one is reported. Requiring branches to be up to date closes this.
-- **A wrong event.** The check trusts the target name and commit that GitHub puts in the event. If that commit lags behind the branch, a merge that is equally behind is accepted; requiring up-to-date branches covers this as well.
-- **No run at all.** A pull request with merge conflicts, a commit message with `[skip ci]`, or a target changed by a workflow using the built-in token starts nothing. Without an earlier result for this commit and target the gate stays pending, which blocks merging; an earlier one keeps counting.
-- **A pull request that edits `ci.yml`,** which can change the gate itself.
+## Runners
 
-## Everyday use
+Everything runs on GitHub's own machines, which are free for a public repository. Each job gets a new machine that is thrown away afterwards.
 
-- **Merging:** only by squash, and the commit on `main` gets the title and the description of the pull request. Write the title as a Conventional Commit. Never put `[skip ci]` in a title or description: GitHub then starts no CI for that commit on `main`, so it is not checked there and no image is published. This happened with #19, when the setting still joined the messages of all commits. The next merge publishes the missing changes too.
-- **Branch without a pull request:** a push no longer starts CI. Use Actions → ci → Run workflow and choose the branch.
-- **Publish again:** open the `ci` run of that push to `main` and choose Re-run all jobs. This also moves `:main` back to that commit if a newer one was published, so deploy by digest. A manual run never publishes.
-- **Infrastructure tests:** `tests/test_aws_*.py` need Terraform, which the job `test` installs (pinned version and SHA-256 in `ci.yml`; change both together). On a laptop they are skipped when Terraform or Docker Compose is missing. On GitHub Actions a skipped one **fails**, so the check cannot be green without having run them.
-- **New test file:** nothing to do. The job `test` has five parts on five machines, and each `tests/test_*.py` runs in one of them, in its own process, one per core. Add a slow file to one of the lists `FIRST_1` to `FIRST_5` in `ci.yml`, so that it starts early; one that needs PostgreSQL or Terraform must be in `FIRST_1`. The log shows one line per file, the slowest tests, and the full output of the files that failed.
-- **Fast tests:** `tests/conftest.py` leaves out waiting that tests nothing: SQLite does not wait for the disk, MLflow builds one empty database and copies it, looks for packages once per kind of model, and writes traces at once. A test that waits for a time limit should set a short one.
-- **Vulnerability scan:** a fixable CRITICAL or HIGH finding fails the check of that image and stops its release. For the application it also blocks the merge. There is no ignore list. So does an operating system that is out of support, or one that the pinned Trivy does not know. The scan also runs after a failed smoke test, so one run shows both results. On 25/12/2026 the newest SQLite plugin (4.1.3) had four such HIGH findings, CVE-2026-97044, -97048, -97049 and -97053, so **the weekly Grafana check is expected to fail until a fixed plugin is released**. Its binaries cannot be removed one by one: Grafana then rejects the plugin's signature.
-- **Pinned versions:** actions, base images and tools are updated by hand; nothing proposes updates. Check them monthly, because a pinned digest receives no security patches.
+**Never connect a server of ours as a runner.** The repository is public: a pull request from a stranger can change a workflow, and a runner does whatever the workflow says. A test fails if a workflow asks for a runner of ours, or uses an event such as `pull_request_target` that gives a stranger's pull request the rights of this repository.
 
-## Deploy or roll back an image
+## Deploy or roll back an image on another server
 
-Every published image has an artifact with one line in `release.env` (kept 90 days; the same text is in the run summary). Today that is only `release-app-<commit>`:
+AWS does this by itself. For a server with Docker Compose, every release has an artifact `release-app-<commit>` with one line, kept for 90 days:
 
 ```
 BLOODCAST_IMAGE=ghcr.io/<owner>/<repo>@sha256:...
 ```
 
-If Grafana is released again, its artifact is `release-grafana-<commit>` with `BLOODCAST_GRAFANA_IMAGE=ghcr.io/<owner>/<repo>-grafana@sha256:...`. The two lines may then come from different commits: when Grafana was not released, keep the line that the server already has. If no Grafana image was ever released, there is none to deploy; do not replace it with an unscanned one. The dashboards and the data source settings are read from the repository folder, so after an update of the application check that the Grafana in use still shows them.
+Copy it into the settings file on the server, then run `docker compose pull` and `docker compose up -d --no-build`. To roll back, use the line of an earlier release. This changes the code only: pause the schedule and back up the data first, as in [van-hanh.md](van-hanh.md).
 
-Copy the lines into the settings file on the server, then run `docker compose pull` and `docker compose up -d --no-build`. To roll back, use the lines of earlier releases. This changes the code only: follow [van-hanh.md](van-hanh.md) for pausing the schedule and backing up data first.
+The package is private (checked on 27/12/2026), so the server must sign in to GHCR.
 
-## Upgrade Grafana or its SQLite plugin
+## Grafana
+
+Our Grafana image is optional and **not released**. AWS runs the stock image instead, and the job `test` asks every dashboard query on it. A pull request that changes `docker/grafana` is not tested automatically: run `docker-check` on its branch.
+
+`docker-check` is expected to stay red for Grafana until its SQLite plugin is fixed: on 25/12/2026 the newest version (4.1.3) had four HIGH findings, CVE-2026-97044, -97048, -97049 and -97053.
+
+To release it again, add a job like `publish-app` with `image: grafana` to `ci.yml`. Both CPU types must pass the scan first.
+
+### Upgrade Grafana or its plugin
 
 Change the tag and digest in `docker/grafana/Dockerfile`, or `PLUGIN_VERSION` and `PLUGIN_SHA256`. Stay on 12.4 (supported until 24/05/2027): version 13 moves dashboards to a new storage, and its guide warns of "database is locked" with SQLite.
 
-`tools/smoke_grafana.py` then checks the built image on both CPU types: versions, plugin signature, both stores (and that no query can write to them, even without the read-only mount), every SQL query of the dashboards, that viewers cannot save, and that nothing is downloaded at start. It cannot check these, so do them by hand once per minor version:
+`tools/smoke_grafana.py` checks the built image. Two things need a person:
 
-1. **Appearance:** open the three dashboards in the old and the new version, on the same store. Compare colours, thresholds, dates, titles with a window, and the links to MLflow and Prefect. Look at the Prometheus panels too.
-2. **The existing volume:** Grafana upgrades its database in `grafana-data` at the first start, and going back needs a copy from before. `./demo backup` does not include this volume. Add the `--project-name` and `-f` options of the deployment:
+1. **Appearance:** open the three dashboards in both versions, on the same store, and compare.
+2. **The existing volume:** Grafana upgrades `grafana-data` at the first start, and `./demo backup` does not include it. Copy it first; to go back, restore the copy **and** the earlier digest together. This has not been rehearsed yet.
 
    ```bash
    docker compose stop grafana
    docker compose cp grafana:/var/lib/grafana ./data/backups/grafana-before-upgrade
    ```
 
-   To go back, restore this copy **and** the earlier image digest together. Rehearse both directions on a copy of the volume first; this has not been done yet. Data sources and dashboards come from the repository, so the volume holds only accounts, preferences and anything made by hand.
+## Not covered
 
-## Before relying on it
-
-1. After the first publish, open both packages on GitHub and check that they are **private** and linked to this repository. The workflow does not set visibility.
-2. **Protect `main`; until then nothing blocks a merge.** On 25/12/2026 it had no protection rule. GitHub offers a check for selection only if it succeeded in this repository within the last seven days, so first let `ci` pass once on a pull request to `main`. Then in Settings → Branches, add a rule for `main`:
-   - Require a pull request before merging.
-   - Require status checks to pass before merging: only **`merge checks passed for main`**, with GitHub Actions as the source. Not `ci summary`, not single jobs.
-   - Require branches to be up to date before merging: **on**. It closes the stale-result cases above.
-   - Do not allow bypassing the above settings: on. Allow force pushes and deletions: off.
-   - Leave the merge queue off: `ci.yml` does not run for it, so merging would wait forever.
-3. Another protected branch needs its own rule with its own name, such as `merge checks passed for release`.
-4. Review pull requests that change `.github/` with care.
-
-## Cost
-
-Runs of a public repository use no paid minutes. What remains is time:
-
-- **Every push to a pull request** repeats everything and cancels its run in progress.
-- **Up-to-date branches:** after each merge to `main`, every other open pull request needs an update and a full run before it can merge.
-- **Several merges in a row:** only the newest commit on `main` is checked to the end and published. A newer merge cancels the run of the older one, whose changes it contains. `:main` stays on the last finished release until then. Re-running an old run also cancels a newer one that is still going.
-- **Main:** the application is built again by the publish job, on purpose: the merged commit is a different one, and a pull request may not publish. Each checked image is kept as an artifact for one day and is pushed only after both CPU types have passed. If one push fails, the other may leave a `:<commit>-<cpu>` tag behind, but `:<commit>` and `:main` do not move.
-- **Storage on GitHub:** only the build cache and the small `release.env`.
-
-## AWS
-
-The system runs on Amazon ECS with one EC2 machine, Fargate nights and RDS PostgreSQL: [infra/ecs](../infra/ecs/README.md); the decisions are in [ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md) (both Vietnamese). The first deployment was made by hand. After that, `deploy-aws.yml` moves AWS to every release on `main` whose image has new content, while the repository variable `AWS_DEPLOY_ENABLED` is `true`: [CD.md](../infra/ecs/CD.md). It runs apart from `ci.yml`, because a newer commit cancels `ci.yml` but must not cut off a deployment. It never changes the infrastructure; that stays with `terraform apply` by hand.
-
-AWS runs the stock Grafana image, not the one of this repository. The job `test` starts a throwaway PostgreSQL, asks every dashboard query on the stock Grafana with it, and prints how much memory Grafana and Prometheus use.
-
-Not covered: `terraform validate` in CI, because it downloads the AWS provider (178 MB) in every run, and remote Terraform state, needed before more than one person applies. Hospital data must not go to this environment.
+- `terraform validate` in CI: it would download the AWS provider (178 MB) in every run.
+- Shared Terraform state, needed before more than one person applies.
+- Hospital data, which must not go to any of these environments.

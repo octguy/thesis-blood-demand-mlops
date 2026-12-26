@@ -2,6 +2,8 @@
 
 Dành cho người trình bày demo và người trực hệ thống. Mọi thao tác dùng một lệnh: `./demo`. Chạy `./demo` không đối số để xem danh sách.
 
+Tài liệu này nói về bản chạy bằng Docker Compose. Bản trên AWS: [infra/ecs](../infra/ecs/README.md).
+
 ## Bắt đầu
 
 ```bash
@@ -230,7 +232,7 @@ Người giám sát chỉ quan sát; kỹ sư chỉ can thiệp khi có cảnh b
 | `NightlyRunMissing` | Chưa ghi nhận đêm mới trong 15 phút (chế độ replay; 26 giờ khi chạy thật) | Mở Prefect, xem lượt `nightly` bị lỗi. Lượt chạy sau tự bù những ngày còn thiếu. Giữ `./demo speed` dưới 900 giây |
 | `ForecastScoreTooHigh` | Sai số trung bình vượt ngưỡng | Đối chiếu số thực trước. Nếu dữ liệu đúng, xem quyết định gần nhất của gate và báo kỹ sư cân nhắc `./demo rollback` |
 
-Prometheus chỉ hiển thị cảnh báo; hệ thống chưa gửi email hay tin nhắn.
+Prometheus chỉ hiển thị cảnh báo; bản này chưa gửi email hay tin nhắn. Bản trên AWS thì [có gửi email](../infra/ecs/README.md#khi-có-thư-cảnh-báo).
 
 ## Bảo trì (chỉ kỹ sư, khi có sự cố)
 

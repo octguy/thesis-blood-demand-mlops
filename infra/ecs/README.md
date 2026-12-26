@@ -1,6 +1,6 @@
 # Bloodcast trên AWS
 
-**Trạng thái (26/12/2026): đang chạy trên AWS.** Lịch sử đến 30/11/2019 đã nạp; một đêm chạy tay trên Fargate và bản sao lưu của nó đã được kiểm tra. Trang công khai (`web_domain`) và lịch mỗi đêm (`nightly_enabled`) được bật riêng.
+**Trạng thái (27/12/2026): đang chạy.** Trang công khai có đăng nhập, và bản mới tự lên sau mỗi lần merge ([CD.md](CD.md)). Lịch mỗi đêm (`nightly_enabled`) **chưa bật**.
 
 Lần đầu triển khai: làm theo [TRIEN-KHAI.md](TRIEN-KHAI.md). Quyền của từng thành phần: [IAM.md](IAM.md). Tự triển khai bản mới: [CD.md](CD.md). Chỉ dùng dữ liệu công khai Zenodo; chương trình từ chối dữ liệu bệnh viện.
 
@@ -56,6 +56,24 @@ flowchart LR
 | Không ALB, không NAT gateway | Hai khoản này tính tiền theo giờ dù không ai dùng |
 | Lịch sử chạy sẵn đến 30/11/2019 | Dữ liệu hết ngày 31/12/2019. Chừa lại tháng 12 thì có 31 đêm chạy thật, mỗi ngày thật một đêm |
 
+### Phương án đã bỏ
+
+| Phương án | Vì sao bỏ |
+|---|---|
+| Một máy 8 GB chạy mọi thứ, SQLite | Khoảng 97 USD/tháng; máy phải đủ lớn cho lúc train dù chỉ train vài phút |
+| Tất cả trên Fargate | Đắt hơn cho các trang 24/7 |
+| Kubernetes (EKS) | Riêng phần điều khiển đã khoảng 73 USD/tháng |
+| ALB và Cognito để đăng nhập | Khoảng 26 USD/tháng, trong khi Cloudflare không tốn thêm |
+
+### Mở rộng sau này
+
+| Khi cần | Đổi gì |
+|---|---|
+| Nhiều người xem hơn | `instance_type` lớn hơn |
+| Database không được ngừng | `db_multi_az = true`, giá RDS gấp đôi |
+| Nhiều bệnh viện | Mỗi nơi một schema và một lịch riêng, chung RDS và MLflow |
+| Dữ liệu bệnh viện | Chưa được phép. Quyết định về pháp lý và bảo mật trước, rồi mới sửa code |
+
 Lịch chạy mỗi đêm một ngày kế tiếp của năm 2019. Hết 31/12/2019, lượt chạy vẫn báo thành công nhưng không tạo dự báo mới.
 
 ### Một đêm diễn ra thế nào
@@ -97,7 +115,9 @@ Giá Singapore tra ngày 26/12/2026, chưa thuế, 730 giờ mỗi tháng:
 
 `t4g.small` có thể tính thêm tiền CPU nếu chạy nặng liên tục nhiều giờ. AWS Budgets gửi thư ở 50%, 80% và 100% của `budget_usd`, nhưng **không tự tắt gì**. Gói Free hết hạn hay hết credit thì AWS đóng tài khoản, nên phải tải bản sao lưu về trước đó.
 
-### Bộ nhớ, đo trên máy cá nhân
+### Bộ nhớ
+
+Trên AWS, ngày 27/12/2026, sáu giờ đầu gần như chưa có người xem: các trang 24/7 dùng trung bình 72%, cao nhất 75% phần bộ nhớ được cấp. Đo trên máy cá nhân, để biết thành phần nào nặng:
 
 | Thành phần | Đỉnh hoặc mức dùng | Trần |
 |---|---|---|
@@ -108,7 +128,7 @@ Giá Singapore tra ngày 26/12/2026, chưa thuế, 730 giờ mỗi tháng:
 | `nightly`, đêm có train (đo ở thiết kế cũ) | 846 MB | 2048 MB |
 | Prometheus, Grafana | CI in ra ở job `test`, bước "The pages of the AWS deployment" | 384 MB, 512 MB |
 
-Số liệu trên là ước lượng, **chưa đo trên AWS**. Nếu máy 2 GB thiếu RAM, đổi `instance_type = "c7i-flex.large"` (4 GB, đắt hơn khoảng 56 USD/tháng); không phải sửa gì khác.
+Chưa đo khi nhiều người mở trang cùng lúc. Nếu máy 2 GB thiếu RAM, đổi `instance_type = "c7i-flex.large"` (4 GB, đắt hơn khoảng 56 USD/tháng); không phải sửa gì khác.
 
 ## Vận hành
 
@@ -202,7 +222,7 @@ git fetch origin && python3 deploy.py --repo octguy/thesis-blood-demand-mlops --
 1. Tải bản sao lưu cuối về và kiểm tra như trên.
 2. Đặt `db_protected = false`, `service_enabled = false`, `nightly_enabled = false`, rồi `apply`.
 3. Xóa nội dung bucket, gồm cả phiên bản cũ, rồi `terraform destroy`.
-4. Còn tính tiền: bản cuối của RDS (`bloodcast-final`), image trên ECR, bốn tham số SSM (miễn phí). Ở Cloudflare: xóa Tunnel `bloodcast-aws`, bản ghi DNS và ứng dụng Access.
+4. Còn tính tiền: bản cuối của RDS (`bloodcast-final`), image trên ECR, các mật khẩu trong SSM (miễn phí). Ở Cloudflare: xóa Tunnel `bloodcast-aws`, bản ghi DNS và ứng dụng Access.
 
 ## Giới hạn
 

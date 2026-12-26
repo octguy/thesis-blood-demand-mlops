@@ -53,9 +53,12 @@ Production chỉ tiến lên theo lịch của Prefect; người giám sát ch�
 |---|---|
 | Trình bày demo, vận hành hằng ngày, quay về model trước, xử lý cảnh báo | [Hướng dẫn vận hành](docs/van-hanh.md) |
 | Chạy lại thí nghiệm, chọn biến, so sánh chính sách | [Chạy lại nghiên cứu mô hình](docs/nghien-cuu.md) |
-| Kiểm tra bằng chứng và khả năng tái lập trong MLflow | [Danh mục nghiên cứu MLflow](docs/mlflow-study-inventory.md) |
-| CI/CD, image releases, path to AWS | [CI/CD guide](docs/ci-cd.md) |
-| Quyết định và kết quả đến 23/12/2026 | [Báo cáo tiến độ](docs/meetings/2026-12-20-bao-cao-tien-do.md) |
+| Tìm một thí nghiệm hoặc bằng chứng trong MLflow | [Hướng dẫn MLflow](docs/mlflow-huong-dan.md) |
+| Hiểu kiến trúc và những điều không được phá vỡ | [Kiến trúc hệ thống](docs/kien-truc.md) |
+| CI, phát hành image | [CI/CD](docs/ci-cd.md) (tiếng Anh) |
+| Bản đang chạy trên AWS, tự triển khai | [infra/ecs](infra/ecs/README.md) |
+| Kết quả mới nhất | [Báo cáo tiến độ 24/12 – 26/12](docs/meetings/2026-12-26-bao-cao-tien-do.md) |
+| Mọi tài liệu khác | [Bản đồ tài liệu](docs/README.md) |
 
 ## Phạm vi dự báo
 
@@ -80,6 +83,8 @@ thesis-blood-demand-mlops/
 │   ├── hospital_demand.dvc   # Con trỏ DVC cho bộ dữ liệu phát máu 22 tháng (ẩn danh, đối chiếu tổng 100%)
 │   ├── external/             # Bài báo gốc (papers/) và bộ dữ liệu công khai (Zenodo, Malaysia, Ghana)
 │   └── raw/ & demand/        # Dữ liệu bệnh viện gốc (chỉ lưu cục bộ, không đẩy lên cloud/Git)
+├── docs/                     # Tài liệu; bản đồ ở docs/README.md
+├── infra/ecs/                # Hạ tầng AWS (Terraform) và script triển khai
 ├── docs/references/          # Sách & tài liệu tham khảo gốc (PDF bản quyền, lưu cục bộ)
 └── report/                   # Báo cáo khóa luận cuối cùng
 ```

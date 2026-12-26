@@ -1,16 +1,16 @@
-# 03 — Cơ sở học thuật nền tảng về MLOps & Vòng đời Mô hình AI (Knowledge Base)
+# Cơ sở lý thuyết: 15 bài báo cho khóa luận
 
 > Tổng hợp các bài báo bình duyệt chuẩn **SCImago Q1 (đúng chuyên ngành)** hoặc **CORE A\*** phục vụ Chương 1 (Đặt vấn đề), Chương 2 (Cơ sở lý thuyết), Chương 3 (Kiến trúc hệ thống DevOps/MLOps), Chương 4 (Thực nghiệm ML) và Chương 5 (Đánh giá & Hạn chế) của khóa luận.
-> Tài liệu này tổng hợp trọn bộ 3 đợt tài liệu đã đọc & xác nhận (15 bài báo chuẩn **SCImago Q1 đúng chuyên ngành** hoặc **CORE / ICORE A\***):
-> - **Đợt 1 (Ngày 1 — đã hoàn tất):** 3 bài trụ cột DevOps/MLOps (`Sculley et al. 2015`, `Paleyes et al. 2022`, `Amershi et al. 2019`) + 1 bài bổ trợ quản trị dữ liệu (`Polyzotis et al. 2017`).
-> - **Đợt 2 (Ngày 2 — đã hoàn tất):** 5 bài Q1 về chọn đặc trưng, đa cộng tuyến và đánh giá chuỗi thời gian (`Meinshausen & Bühlmann 2010`, `Zou & Hastie 2005`, `Bergmeir et al. 2018`, `Tashman 2000`, `Künsch 1989`).
-> - **Đợt 3 (Ngày 3 — đã hoàn tất):** 6 bài Q1/A\* về chấm điểm xác suất, hiệu chỉnh trực tuyến, benchmark dự báo bất định và miền nhu cầu máu (`Gneiting & Raftery 2007`, `Romano et al. 2019`, `Gibbs & Candès 2021`, `Chernozhukov et al. 2010`, `Makridakis et al. 2022`, `Motamedi et al. 2025`).
+> Gồm 3 đợt đọc (15 bài báo chuẩn **SCImago Q1 đúng chuyên ngành** hoặc **CORE / ICORE A\***):
+> - **Đợt 1:** 3 bài trụ cột DevOps/MLOps (`Sculley et al. 2015`, `Paleyes et al. 2022`, `Amershi et al. 2019`) + 1 bài bổ trợ quản trị dữ liệu (`Polyzotis et al. 2017`).
+> - **Đợt 2:** 5 bài Q1 về chọn đặc trưng, đa cộng tuyến và đánh giá chuỗi thời gian (`Meinshausen & Bühlmann 2010`, `Zou & Hastie 2005`, `Bergmeir et al. 2018`, `Tashman 2000`, `Künsch 1989`).
+> - **Đợt 3:** 6 bài Q1/A\* về chấm điểm xác suất, hiệu chỉnh trực tuyến, benchmark dự báo bất định và miền nhu cầu máu (`Gneiting & Raftery 2007`, `Romano et al. 2019`, `Gibbs & Candès 2021`, `Chernozhukov et al. 2010`, `Makridakis et al. 2022`, `Motamedi et al. 2025`).
 >
 > **Bảo mật:** tài liệu chỉ chứa kiến thức học thuật và ánh xạ kiến trúc mã nguồn, không ghi bất kỳ số liệu nào sinh ra từ dữ liệu bệnh viện.
 
 ---
 
-## 📖 Thuật ngữ trong tài liệu này
+## Thuật ngữ trong tài liệu này
 
 > Chỉ gồm các từ **mới** chưa được giải thích ở các tài liệu trước.
 
@@ -50,7 +50,7 @@
 
 ---
 
-## 0. Tóm tắt nhanh & Bảng đối chiếu xếp hạng SCImago / ICORE (Trọn bộ Ngày 1–3)
+## 0. Tóm tắt nhanh & Bảng đối chiếu xếp hạng SCImago / ICORE
 
 > **Lưu ý về hệ thống xếp hạng:** SCImago (SJR) chỉ gán phân vị **Q1–Q4** cho **tạp chí** (*Journals*); với **hội nghị Khoa học Máy tính** (*Conferences and Proceedings*), chuẩn quốc tế tương đương là **ICORE / CORE** (**A\*** = hạng cao nhất, hội nghị đầu ngành), đi kèm chỉ số SJR / H-index của kỷ yếu hội nghị trên Scopus/SCImago.
 
@@ -93,9 +93,9 @@
 
 | Nguồn nợ kỹ thuật (`Sculley et al., 2015`) | Rủi ro cụ thể trong bài toán dự báo nhu cầu máu | Cách `bloodcast` xử lý (hoặc tự nhận diện hạn chế) |
 |---|---|---|
-| **1. Ràng buộc ranh giới & Nguyên lý CACE** (*Entanglement*) | Nhồi thêm biến nhiễu (như thời tiết không liên quan) làm thay đổi hành vi toàn bộ mô hình và tăng bề mặt lỗi mà không cải thiện dự báo | Tách nhóm đặc trưng tường minh trong `src/bloodcast/selection.py`; kiểm chứng từng nhóm bằng ablation có khoảng tin cậy và tự động loại nguồn nhiễu qua cổng chất lượng |
+| **1. Ràng buộc ranh giới & Nguyên lý CACE** (*Entanglement*) | Nhồi thêm biến nhiễu (như thời tiết không liên quan) làm thay đổi hành vi toàn bộ mô hình và tăng bề mặt lỗi mà không cải thiện dự báo | Tách nhóm đặc trưng tường minh trong `notebooks/_selection_core.py`; kiểm chứng từng nhóm bằng ablation có khoảng tin cậy và tự động loại nguồn nhiễu qua cổng chất lượng |
 | **2. Rối phụ thuộc dữ liệu** (*Unstable / Underutilized data dependencies*) | Nguồn dữ liệu ngoại sinh bên ngoài (API thời tiết, hệ thống bệnh viện) có thể ngắt quãng, đổi đơn vị hoặc thiếu cả tháng | Đóng băng phiên bản dữ liệu bằng DVC + SHA-256; không lấp ghép giả qua khoảng trống dữ liệu; tách bảng 7 ngày và 28 ngày để không lãng phí dữ liệu vì lag không sinh lợi |
-| **3. Mã keo dính & Rừng đường ống** (*Glue code & Pipeline jungle*) | Viết riêng 1 bộ tạo feature trong notebook huấn luyện và 1 bộ khác ở API phục vụ dễ gây *training-serving skew* | Dùng duy nhất một bộ tạo feature chuẩn hóa (`src/bloodcast/features.py` & `src/bloodcast/selection.py`) cho cả backtest, huấn luyện và phục vụ hằng đêm |
+| **3. Mã keo dính & Rừng đường ống** (*Glue code & Pipeline jungle*) | Viết riêng 1 bộ tạo feature trong notebook huấn luyện và 1 bộ khác ở API phục vụ dễ gây *training-serving skew* | Dùng duy nhất một bộ tạo feature chuẩn hóa (`src/bloodcast/features.py` & `notebooks/_selection_core.py`) cho cả backtest, huấn luyện và phục vụ hằng đêm |
 | **4. Bên tiêu thụ không khai báo** (*Undeclared consumers*) | Ứng dụng khác đọc trực tiếp file CSV/SQLite nội bộ, gây lỗi dây chuyền khi đổi cấu trúc lưu trữ | Tách rạch ròi bằng `FastAPI` chỉ đọc (`mode=ro`, `src/bloodcast/api.py`); dashboard Streamlit chỉ đọc qua HTTP API chuẩn |
 | **5. Nợ cấu hình** (*Configuration debt*) | Sửa tay YAML giữa môi trường công khai và môi trường bệnh viện làm lệch siêu tham số hoặc quy tắc chấm điểm | Kiểm tra cấu hình tự động bằng `bloodcast.profiles check` + kiểm thử đơn vị (`tests/test_profiles.py`) + GitOps Argo CD khóa trạng thái triển khai theo Git |
 | **6. Ngưỡng cố định trong thế giới biến đổi & Thiếu giám sát** | Đặt ngưỡng cảnh báo cứng theo cảm tính gây báo động giả liên tục hoặc bỏ sót suy giảm mô hình | Ngưỡng `CRITICAL` hiệu chỉnh từ dao động năm validation (`validation_max`); theo dõi `pinball loss`, độ phủ 80%, PSI và xuất cảnh báo qua Prometheus/Grafana |
@@ -164,7 +164,7 @@
   - Việc chọn tham số phạt $\lambda$ của Lasso bằng cross-validation tối ưu hóa **sai số dự báo**, không tối ưu hóa **khôi phục tập biến thật** (*support recovery*). Hệ quả là `LassoCV` thuần thường chọn $\lambda$ quá nhỏ và giữ lại nhiều **biến nhiễu** (*false positives*).
   - **Stability selection** khắc phục bằng cách lặp lại quá trình chọn biến trên nhiều mẫu con (*subsampling / resampling*) và chỉ giữ những biến có xác suất được chọn vượt ngưỡng ổn định $\pi_{\text{thr}}$ — qua đó thiết lập **cận trên hữu hạn mẫu cho số biến nhiễu chọn nhầm kỳ vọng** (*expected number of falsely selected variables*) và giảm hẳn độ nhạy với việc chọn đúng một giá trị $\lambda$ duy nhất.
 - **Ánh xạ thẳng vào `bloodcast`:**
-  - Là cơ sở trực tiếp để phản biện quy tắc "hệ số `LassoCV` khác 0 là biến quan trọng" trong bài benchmark Motamedi et al. (2024): thực nghiệm hiệu chuẩn nhiễu (`run_noise_calibration` trong `src/bloodcast/selection.py`) chứng minh `LassoCV` thuần giữ tỷ lệ cao các cột nhiễu dịch thời gian, trong khi kết hợp lọc độ ổn định bằng khoảng tin cậy 95% block-bootstrap (`select_lasso_bootstrap`) triệt tiêu gần như hoàn toàn dương tính giả.
+  - Là cơ sở trực tiếp để phản biện quy tắc "hệ số `LassoCV` khác 0 là biến quan trọng" trong bài benchmark Motamedi et al. (2024): thực nghiệm hiệu chuẩn nhiễu (`run_noise_calibration` trong `notebooks/_selection_core.py`) chứng minh `LassoCV` thuần giữ tỷ lệ cao các cột nhiễu dịch thời gian, trong khi kết hợp lọc độ ổn định bằng khoảng tin cậy 95% block-bootstrap (`select_lasso_bootstrap`) triệt tiêu gần như hoàn toàn dương tính giả.
 
 ---
 
@@ -189,7 +189,7 @@
   - Bài báo chứng minh rằng với các mô hình **thuần tự hồi quy** (*purely autoregressive*) đã đặc tả đủ lag sao cho **phần dư không còn tự tương quan**, K-fold CV tiêu chuẩn có thể hợp lệ về mặt thống kê và cho phương sai thấp hơn chia một lần.
   - Tuy nhiên, giả định này **không còn tự động đúng** khi chuỗi có phần dư vẫn còn tự tương quan, có xu hướng/biến đổi phân phối, có khoảng trống thời gian hoặc khi bước tiền xử lý (như chuẩn hóa `StandardScaler`) được khớp trên toàn bộ tập dữ liệu trước khi chia fold.
 - **Ánh xạ thẳng vào `bloodcast`:**
-  - Cho câu trả lời cân bằng, chặt chẽ trước hội đồng: không bác bỏ cực đoan K-fold của Motamedi et al. (2024), nhưng chọn thiết kế **an toàn hơn về nhân quả thời gian** trong `src/bloodcast/selection.py` — đặt `StandardScaler` vào bên trong `Pipeline` kèm `TimeSeriesSplit(5)` cho `LassoResQModel`, và dùng **khối kiểm định theo ranh giới ngày lịch (`calendar_cv_blocks`)** cho `select_group_tscv` để không bao giờ kéo giãn một fold vượt qua tháng bị thiếu dữ liệu.
+  - Cho câu trả lời cân bằng, chặt chẽ trước hội đồng: không bác bỏ cực đoan K-fold của Motamedi et al. (2024), nhưng chọn thiết kế **an toàn hơn về nhân quả thời gian** trong `notebooks/_selection_core.py` — đặt `StandardScaler` vào bên trong `Pipeline` kèm `TimeSeriesSplit(5)` cho `LassoResQModel`, và dùng **khối kiểm định theo ranh giới ngày lịch (`calendar_cv_blocks`)** cho `select_group_tscv` để không bao giờ kéo giãn một fold vượt qua tháng bị thiếu dữ liệu.
 
 ---
 
@@ -198,11 +198,11 @@
 - **[S4] Tashman, L. J. (2000).** *Out-of-sample tests of forecasting accuracy: an analysis and review*. International Journal of Forecasting, 16(4), pp. 437–450. DOI: [10.1016/s0169-2070(00)00065-0](https://doi.org/10.1016/s0169-2070(00)00065-0).
   - **Độ uy tín xác thực:** **SCImago Q1** (*Decision Sciences* / *Business, Management and Accounting*) · **SJR ≈ 2.27**, **H-index = 135**, ISSN `0169-2070` ([SCImago](https://www.scimagojr.com/journalsearch.php?q=0169-2070)).
   - **Đóng góp cốt lõi:** Khẳng định việc đánh giá trên một gốc chia duy nhất (*fixed-origin split*) dễ bị chi phối bởi biến cố cục bộ của đúng giai đoạn đó; chuẩn mực cho dự báo là **đánh giá trượt gốc thời gian** (*rolling-origin / recalibration evaluation*) cập nhật mốc dự báo liên tiếp theo cửa sổ mở rộng (*expanding*) hoặc cửa sổ trượt (*sliding*) để phản ánh đúng vận hành thực tế.
-  - **Ánh xạ vào `bloodcast`:** Nền tảng của `src/bloodcast/backtest.py`, `expanding_origins` trong `notebooks/predictor_selection.ipynb` và chu trình `replay_selection_cycle` trong `src/bloodcast/selection.py` (cửa sổ mở rộng bảo toàn đầy đủ mùa lễ/Tết khi lịch sử còn ngắn).
+  - **Ánh xạ vào `bloodcast`:** Nền tảng của `src/bloodcast/backtest.py`, `expanding_origins` trong `notebooks/predictor_selection.ipynb` và chu trình `replay_selection_cycle` trong `notebooks/_selection_core.py` (cửa sổ mở rộng bảo toàn đầy đủ mùa lễ/Tết khi lịch sử còn ngắn).
 - **[S5] Künsch, H. R. (1989).** *The Jackknife and the Bootstrap for General Stationary Observations*. The Annals of Statistics, 17(3), pp. 1217–1241. DOI: [10.1214/aos/1176347265](https://doi.org/10.1214/aos/1176347265).
   - **Độ uy tín xác thực:** **SCImago Q1** (*Statistics and Probability*; *Statistics, Probability and Uncertainty*) · **SJR ≈ 3.70**, **H-index = 213**, ISSN `0090-5364` / `2168-8966` ([SCImago](https://www.scimagojr.com/journalsearch.php?q=0090-5364)).
   - **Đóng góp cốt lõi:** Đề xuất **moving-block bootstrap**: thay vì lấy mẫu lặp từng quan sát độc lập (làm vỡ cấu trúc tự tương quan và khiến khoảng tin cậy bị hẹp giả tạo), ta lấy mẫu lặp các **khối liên tiếp độ dài $l$** để bảo toàn cấu trúc phụ thuộc ngắn hạn của chuỗi thời gian.
-  - **Ánh xạ vào `bloodcast`:** Nền tảng toán học trực tiếp của `contiguous_block_indices` và `paired_metric_gain` (`src/bloodcast/selection.py`) — lấy mẫu lặp theo cặp các khối 7 ngày liên tục (trọn 1 tuần) **nằm trọn bên trong từng đoạn ngày không đứt quãng** (không vòng nối cuối-về-đầu và không bắc cầu qua tháng bị thiếu dữ liệu), thay thế cho kiểm định t-test trên phần dư trung bình vốn chỉ đo độ lệch (*bias*) chứ không đo độ chính xác.
+  - **Ánh xạ vào `bloodcast`:** Nền tảng toán học trực tiếp của `contiguous_block_indices` và `paired_metric_gain` (`src/bloodcast/evaluate.py`, `notebooks/_selection_core.py`) — lấy mẫu lặp theo cặp các khối 7 ngày liên tục (trọn 1 tuần) **nằm trọn bên trong từng đoạn ngày không đứt quãng** (không vòng nối cuối-về-đầu và không bắc cầu qua tháng bị thiếu dữ liệu), thay thế cho kiểm định t-test trên phần dư trung bình vốn chỉ đo độ lệch (*bias*) chứ không đo độ chính xác.
 
 ---
 
@@ -216,7 +216,7 @@
   - **Interval Score (§6.2):** với khoảng dự báo mức $(1 - \alpha)$ là $[l, u]$ (tại 80% thì $\alpha = 0{,}2$, $[l, u] = [q_{0{,}1}, q_{0{,}9}]$):
     $$S_{\alpha}^{\text{int}}(l, u; y) = (u - l) + \frac{2}{\alpha}(l - y)\,\mathbb{I}\{y < l\} + \frac{2}{\alpha}(y - u)\,\mathbb{I}\{y > u\}$$
     Trong khoảng vẫn bị phạt theo **độ rộng** $(u - l)$; rơi ra ngoài bị phạt **nặng hơn** theo tuyến tính của khoảng cách trượt ($2/\alpha = 10\times$ ở mức 80%), nhờ đó trượt nhẹ 1 túi không bị coi tệ ngang trượt 15 túi.
-- **Cầu nối đại số trực tiếp vào `bloodcast` (`src/bloodcast/ops/scoring.py` & `src/bloodcast/selection.py`):**
+- **Cầu nối đại số trực tiếp vào `bloodcast` (`src/bloodcast/ops/scoring.py` & `notebooks/_selection_core.py`):**
   - Tổng hai hàm pinball tại $q_{0{,}1}$ và $q_{0{,}9}$ bằng đúng $\frac{\alpha}{2} S_{\alpha}^{\text{int}} = 0{,}1 \cdot S_{0{,}2}^{\text{int}}$, nên **Pinball trung bình trên `[0.1, 0.5, 0.9]`** bằng chính xác:
     $$\text{Mean Pinball}(q_{0{,}1}, q_{0{,}5}, q_{0{,}9}; y) = \frac{1}{3}\Big(0{,}1 \cdot S_{0{,}2}^{\text{int}}(q_{0{,}1}, q_{0{,}9}; y) + 0{,}5\,|y - q_{0{,}5}|\Big)$$
   - Nhờ đó, một thước đo duy nhất (đọc được trực tiếp theo đơn vị túi máu) đánh giá đồng thời **Interval Score chuẩn 80%** và **sai số tuyệt đối của trung vị $q_{0{,}5}$**.
@@ -462,11 +462,3 @@
   doi       = {10.1016/j.ejor.2025.07.009}
 }
 ```
-
----
-
-## 14. Tiến độ cập nhật Knowledge Base
-
-- [x] **Ngày 1 — Nền tảng DevOps & MLOps (đã hoàn tất):** Sculley et al. (2015, NeurIPS A\*), Paleyes et al. (2022, ACM CSUR Q1), Amershi et al. (2019, ICSE A\*), Polyzotis et al. (2017, SIGMOD A\*).
-- [x] **Ngày 2 — Chọn đặc trưng & Đánh giá chuỗi thời gian (đã hoàn tất):** Meinshausen & Bühlmann (2010, JRSS-B Q1), Zou & Hastie (2005, JRSS-B Q1), Bergmeir et al. (2018, CSDA Q1), Tashman (2000, IJF Q1), Künsch (1989, Annals of Statistics Q1).
-- [x] **Ngày 3 — Dự báo phân vị, Hiệu chỉnh trực tuyến & Miền nhu cầu máu (đã hoàn tất):** Gneiting & Raftery (2007, JASA Q1), Romano et al. (2019, NeurIPS A\*), Gibbs & Candès (2021, NeurIPS A\*), Chernozhukov et al. (2010, Econometrica Q1), Makridakis et al. (2022, IJF Q1), Motamedi, Li, & Down (2025, EJOR Q1 / ABDC A\*).
