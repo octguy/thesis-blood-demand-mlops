@@ -882,8 +882,17 @@ class _OpsCollector:
                 "Validation reference mean pinball loss",
                 ref_score,
             )
-            ratio = (st.get("rule_thresholds") or {}).get("score_ratio_warning")
-            if ratio is not None:
+            limits = st.get("rule_thresholds") or {}
+            ratio = limits.get("score_ratio_warning")
+            critical = limits.get("score_ratio_critical")
+            # evaluate_rules checks critical first and treats a single limit as critical.
+            if critical is not None or ratio is not None:
+                yield g(
+                    "bloodcast_score_critical_threshold",
+                    "Critical threshold for rolling pinball loss",
+                    float(ref_score) * float(critical if critical is not None else ratio),
+                )
+            if ratio is not None and critical is not None and float(ratio) < float(critical):
                 yield g(
                     "bloodcast_score_warning_threshold",
                     "Warning threshold for rolling pinball loss",

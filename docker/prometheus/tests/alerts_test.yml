@@ -50,3 +50,27 @@ tests:
       - {series: 'bloodcast_last_run_timestamp_seconds{instance="api:8000"}', values: '0x200'}
     alert_rule_test:
       - {eval_time: 27h, alertname: NightlyRunMissing, exp_alerts: []}
+  - name: pinball uses only reachable limits and never invents a warning
+    interval: 1m
+    input_series:
+      - {series: 'bloodcast_rolling_score{instance="critical-only"}', values: '7x3'}
+      - {series: 'bloodcast_reference_score{instance="critical-only"}', values: '4x3'}
+      - {series: 'bloodcast_score_critical_threshold{instance="critical-only"}', values: '5.64x3'}
+      - {series: 'bloodcast_rolling_score{instance="two-limits"}', values: '6 7 9'}
+      - {series: 'bloodcast_score_warning_threshold{instance="two-limits"}', values: '6x3'}
+      - {series: 'bloodcast_score_critical_threshold{instance="two-limits"}', values: '8x3'}
+    alert_rule_test:
+      - {eval_time: 0m, alertname: ForecastScoreTooHigh, exp_alerts: []}
+      - eval_time: 1m
+        alertname: ForecastScoreTooHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: two-limits}
+            exp_annotations: {summary: "Rolling mean pinball loss exceeded warning threshold"}
+      - {eval_time: 2m, alertname: ForecastScoreTooHigh, exp_alerts: []}
+      - eval_time: 2m
+        alertname: ForecastScoreCritical
+        exp_alerts:
+          - exp_labels: {severity: critical, instance: critical-only}
+            exp_annotations: {summary: "Rolling mean pinball loss exceeded critical threshold"}
+          - exp_labels: {severity: critical, instance: two-limits}
+            exp_annotations: {summary: "Rolling mean pinball loss exceeded critical threshold"}
