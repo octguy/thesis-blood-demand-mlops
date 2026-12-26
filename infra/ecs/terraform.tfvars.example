@@ -4,3 +4,4 @@ alert_email = "" # bắt buộc: để trống thì plan dừng
 
 service_enabled = false # true sau khi `job.sh load` báo LOADED
 nightly_enabled = false # true sau khi các trang đã xem được
+web_enabled     = false # true để mở Dự báo công khai qua CloudFront sau khi tạo web-key
