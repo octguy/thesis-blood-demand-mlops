@@ -8,6 +8,5 @@ label{display:block;margin-bottom:14px;font-weight:600}
 input{display:block;width:100%;margin-top:4px;padding:9px 10px;font:inherit;font-weight:400;border:1px solid #b9c0ca;border-radius:8px}
 button{width:100%;padding:10px;font:inherit;font-weight:600;color:#fff;background:#c62828;border:0;border-radius:8px;cursor:pointer}
 button:disabled{opacity:.6;cursor:default}
-input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #2457a6;outline-offset:2px}
-.error{min-height:1.5em;margin:12px 0 8px;color:#b3261e}
-a{color:#2457a6}
+input:focus-visible,button:focus-visible{outline:2px solid #2457a6;outline-offset:2px}
+.error{min-height:1.5em;margin:12px 0 0;color:#b3261e}

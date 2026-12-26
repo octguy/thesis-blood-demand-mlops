@@ -122,7 +122,7 @@ Mọi lệnh chạy ở `infra/ecs`, sau khi [mở phiên đăng nhập](TRIEN-K
 
 ### Trang công khai
 
-`terraform output web_address` cho địa chỉ. Trang **Dự báo** ai cũng xem được. **Vận hành** (Grafana) và **Mô hình** (MLflow) cần đăng nhập, và chỉ để xem.
+`terraform output web_address` cho địa chỉ. Trang nào cũng cần đăng nhập, kể cả Dự báo; người chưa đăng nhập chỉ thấy trang đăng nhập. Grafana và MLflow ở đây chỉ để xem.
 
 ```bash
 ./web-user.sh add an       # tạo, hoặc cấp mật khẩu mới; mật khẩu hiện một lần

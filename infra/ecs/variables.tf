@@ -68,7 +68,7 @@ variable "nightly_enabled" {
 }
 
 variable "web_enabled" {
-  description = "Mở trang công khai qua CloudFront. Trang dự báo ai cũng xem được; phần còn lại cần đăng nhập (web-user.sh)"
+  description = "Mở trang công khai qua CloudFront. Trang nào cũng cần đăng nhập; người dùng tạo bằng web-user.sh"
   type        = bool
   default     = false
 }

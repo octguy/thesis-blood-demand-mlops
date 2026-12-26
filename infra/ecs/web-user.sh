@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Người được xem phần Vận hành và Mô hình của trang công khai. Chạy trong terminal của bạn: mật khẩu chỉ hiện ở đó, một lần.
+# Người được xem trang công khai. Chạy trong terminal của bạn: mật khẩu chỉ hiện ở đó, một lần.
 #   ./web-user.sh add TÊN       tạo người dùng, hoặc cấp mật khẩu mới (phiên cũ hết hiệu lực)
 #   ./web-user.sh remove TÊN
 #   ./web-user.sh list

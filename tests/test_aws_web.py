@@ -70,13 +70,16 @@ def _passed(answer):
     return "uri" in answer  # the request itself goes on to the machine; anything else is an answer of the edge
 
 
-@pytest.mark.parametrize("uri", ["/", "/bar/bar.js", "/bar/config.json", "/bar/login.html", "/forecast/", "/forecast/_stcore/stream", "/forecast/static/js/index.CbQtRkVt.js", "/healthz"])
-def test_the_forecast_is_open_to_everyone(uri):
+@pytest.mark.parametrize("uri", ["/bar/login.html", "/bar/login.css", "/bar/login.js", "/bar/icon.svg"])
+def test_only_the_login_page_is_open(uri):
     answer = _run(READY, {"uri": uri})[1]
     assert _passed(answer) and answer["headers"]["x-bloodcast-origin"]["value"] == "the-origin-key"
+    page = (ROOT / "docker/navbar/shell/bar/login.html").read_text(encoding="utf-8")
+    assert set(re.findall(r'(?:href|src)="([^"]+)"', page)) == {"/bar/icon.svg", "/bar/login.css", "/bar/login.js"}  # it needs nothing else
 
 
 @pytest.mark.parametrize("uri", [
+    "/", "/forecast/", "/forecast/_stcore/stream", "/forecast/static/js/index.CbQtRkVt.js", "/healthz", "/bar/bar.js", "/bar/config.json", "/bar/", "/bar/login.html/", "/bar/loginxhtml",
     "/van-hanh", "/mo-hinh", "/mo-hinh/quyet-dinh", "/grafana/d/bloodcast-operations/operations", "/grafana/api/ds/query", "/mlflow/", "/mlflow/graphql", "/mlflow-dev/", "/unknown",
     # nginx would turn these into /grafana/ or /mlflow/ after the check
     "/bar/../grafana/api/health", "/bar/%2e%2e/grafana/api/health", "/forecast/%2E%2E/mlflow/", "/forecast/..%2fmlflow/", "//grafana/", "/bar//../mlflow/", "/forecast/..", "/bar/..\\mlflow/",
@@ -127,10 +130,10 @@ def test_a_session_ends_after_its_time_or_when_the_user_changes(change):
 
 def test_an_empty_store_closes_everything():
     """Right after the first apply, before web-user.sh has run."""
-    assert [a["statusCode"] for a in _run({"uri": "/"}, {"uri": "/mlflow/"}, _basic())] == [503, 401, 401]
+    assert [a["statusCode"] for a in _run({"uri": "/bar/login.html"}, {"uri": "/"}, {"uri": "/mlflow/"}, _basic())] == [503, 401, 401, 401]
 
 
-@pytest.mark.parametrize(("asked", "next_page"), [("/van-hanh", "/van-hanh"), ("/mo-hinh/quyet-dinh", "/mo-hinh/quyet-dinh"), ("//evil.example", "/"), ("/a:b", "/")])
+@pytest.mark.parametrize(("asked", "next_page"), [("/", "/"), ("/van-hanh", "/van-hanh"), ("/mo-hinh/quyet-dinh", "/mo-hinh/quyet-dinh"), ("//evil.example", "/"), ("/a:b", "/")])
 def test_after_the_login_the_browser_stays_on_this_site(asked, next_page):
     from urllib.parse import quote
 
