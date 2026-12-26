@@ -1215,6 +1215,7 @@ def test_p1_committed_reset_survives_sqlite_failure(dual_env, monkeypatch, fault
         if dst != dev:
             return
         if fault == "lock":
+            patch.setattr("bloodcast.ops.store.BUSY_TIMEOUT_SECONDS", 1)  # the lock is held to the end: no use waiting longer
             lock = sqlite3.connect(dev, check_same_thread=False)
             lock.execute("BEGIN EXCLUSIVE")
             triggered = True

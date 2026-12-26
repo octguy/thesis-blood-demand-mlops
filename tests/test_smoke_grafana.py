@@ -24,7 +24,8 @@ def folder(tmp_path_factory):
 
 def grafana(folder, change=lambda path, body, reply: reply, mode="ro"):
     version, plugin = smoke.pinned()
-    boards = {b["uid"]: b for b in (json.loads(p.read_text(encoding="utf-8")) for p in (smoke.GRAFANA / "dashboards").glob("*.json"))}
+    boards = {b["uid"]: b for b in (json.loads(p.read_text(encoding="utf-8")) for p in (smoke.GRAFANA / "dashboards").glob("*.json")
+                                  if p.name != "operations-postgres.json")}  # it has the uid of operations.json, for the stock Grafana on AWS
 
     def answer(path, body):
         if path == "/api/health":

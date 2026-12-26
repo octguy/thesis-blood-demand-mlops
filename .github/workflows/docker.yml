@@ -1,11 +1,11 @@
 # Builds, smoke-tests and scans ONE image: the application (docker/Dockerfile) or Grafana (docker/grafana), each for amd64
-# and arm64 on our own server of that CPU type (no emulation). One call per image; every call runs the full
+# and arm64 on a machine of GitHub with that CPU type (no emulation). One call per image; every call runs the full
 # scan. Reusable only. The builds always get a read-only token; the push and release jobs get what the caller grants.
 # - Checks (ci.yml on a pull request that changes an image input, docker-check.yml weekly): nothing is pushed.
 # - ci.yml, after a push to main and every check passed: publish: true. Only when both builds
-#   passed, each server pushes the image that it checked to the GitHub Container Registry (GHCR). The release job joins them
+#   passed, the push jobs send the checked images to the GitHub Container Registry (GHCR). The release job joins them
 #   as :<commit> and :main and records the digest in release.env (an artifact of the run). Deploy by that digest; see
-#   docs/ci-cd.md. The checked image waits in Docker on its server, so there must be one runner per CPU type.
+#   docs/ci-cd.md. A checked image waits as an artifact of the run for at most one day.
 # The images hold only code and public configuration (.dockerignore is an allow list), never data.
 name: docker
 
@@ -31,10 +31,10 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            cpu: X64
+            runner: ubuntu-24.04
           - arch: arm64
-            cpu: ARM64
-    runs-on: [self-hosted, Linux, "${{ matrix.cpu }}"]
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - name: Only the two known images
@@ -53,7 +53,7 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
-          # Docker Hub reaches paid-vps at 0.04 MB/s, this public copy of it at 20. What it does not have comes from Docker Hub.
+          # Docker Hub limits downloads without a login; this public copy of it does not. What it lacks comes from Docker Hub.
           # The base images are pinned by digest, so the content is the same from either.
           buildkitd-config-inline: |
             [registry."docker.io"]
@@ -134,15 +134,23 @@ jobs:
           jq -e '.Metadata.OS | .Family and .Name' report.json
           if grep -F "not on the EOL list" trivy.log; then echo "::error::Update the Trivy version above."; exit 1; fi
 
-      # Nothing is pushed here: one failed build of the two must leave the registry untouched. A checked image that will be
-      # published waits in Docker for the job `push`; everything else is removed, because the disk is shared.
-      - name: Remove the image unless the push job needs it
-        if: always()
-        env:
-          KEEP: ${{ inputs.publish && github.event_name == 'push' && github.ref == 'refs/heads/main' && job.status == 'success' }}
+      # Nothing is pushed here: one failed build of the two must leave the registry untouched.
+      - name: Keep the checked image for the push job
+        if: inputs.publish && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          if [[ "$KEEP" == true ]]; then echo "Kept for the push: $IMAGE"; exit 0; fi
-          docker image rm -f "$IMAGE" || true # not there when the build failed
+          set -o pipefail
+          docker save "$IMAGE" | zstd -T0 -q -o image.tar.zst
+
+      - name: Hand it over
+        if: inputs.publish && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ inputs.image }}-${{ matrix.arch }}
+          path: image.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
 
   push:
     name: push ${{ inputs.image }} (${{ matrix.arch }})
@@ -153,10 +161,10 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            cpu: X64
+            runner: ubuntu-24.04
           - arch: arm64
-            cpu: ARM64
-    runs-on: [self-hosted, Linux, "${{ matrix.cpu }}"]
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - name: Đăng nhập GHCR
@@ -166,7 +174,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push the checked image of this server
+      - name: Get the checked image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-${{ inputs.image }}-${{ matrix.arch }}
+
+      - name: Push the checked image
         env:
           IMAGE_KIND: ${{ inputs.image }}
           ARCH: ${{ matrix.arch }}
@@ -175,16 +188,16 @@ jobs:
           image="ghcr.io/$(tr '[:upper:]' '[:lower:]' <<< "$GITHUB_REPOSITORY")"
           if [[ "$IMAGE_KIND" == grafana ]]; then image+=-grafana; fi
           image+=":$GITHUB_SHA-$ARCH"
-          found=$(docker image inspect --format '{{.Architecture}}' "$image") || { echo "::error::The checked image is not on this server. Re-run all jobs."; exit 1; }
+          zstd -dc image.tar.zst | docker load
+          found=$(docker image inspect --format '{{.Architecture}}' "$image") || { echo "::error::The artifact holds another image."; exit 1; }
           [[ "$found" == "$ARCH" ]] || { echo "::error::$image is for $found"; exit 1; }
           docker push "$image"
-          docker image rm "$image"
 
   release:
     # The only job that names a release. It runs after both images were pushed.
     needs: [push]
     if: inputs.publish && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Đăng nhập GHCR

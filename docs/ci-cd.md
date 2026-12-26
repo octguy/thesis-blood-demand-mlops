@@ -31,18 +31,9 @@ flowchart LR
 
 ## Runners
 
-Everything runs on two servers of ours, so it uses no paid GitHub minutes. Each has one runner, which takes one job at a time.
+Everything runs on GitHub's own machines, which are free for a public repository: `ubuntu-24.04`, and `ubuntu-24.04-arm` for the arm64 image. Each job gets a new machine that is thrown away afterwards, so nothing stays between jobs except the build cache and pip's cache.
 
-| Runner | Labels | Machine | Takes |
-|---|---|---|---|
-| `paid-vps` | `self-hosted, Linux, X64` | 4 cores, 8 GB | every job except the arm64 image |
-| `oracle-vps` | `self-hosted, Linux, ARM64` | 4 cores, 24 GB; also serves the public site | only the arm64 image |
-
-- **Needed on both:** Docker with Compose and Buildx, git, jq, curl. On `paid-vps` also Python 3.12 with venv, unzip and shellcheck.
-- **State stays between jobs.** A job installs only into `$RUNNER_TEMP`, which the runner empties, and removes its own containers and images. Only downloads are kept: pip's cache and Terraform in `~/.cache/bloodcast-ci`, whose checksum is verified every time. A checked image that will be published waits in Docker on its server for the job `push`, so keep one runner per CPU type.
-- **Docker Hub is very slow from `paid-vps`,** so its Docker (`/etc/docker/daemon.json`) and the image builds take images from the public copy `mirror.gcr.io` first. Images are pinned by digest.
-- **A server that is off:** its jobs wait up to 24 hours, then fail. Status: Settings → Actions → Runners, or `systemctl status 'actions.runner.*'` on the server.
-- **Trust.** A workflow can do anything that the user `github-runner` can, and membership of the group `docker` amounts to root. Keep the repository private, do not run pull requests from forks, and give that user no `sudo`.
+**Never connect a server of ours as a runner.** The repository is public: a pull request from a stranger can change a workflow, and a runner does whatever the workflow says. A test fails if a workflow asks for a runner of ours or uses an event such as `pull_request_target`, which gives a stranger's pull request the rights of this repository.
 
 ## The merge gate: `merge checks passed for main`
 
@@ -92,7 +83,8 @@ For the last case, the job `changes` ties the merge commit to the event: its tar
 - **Branch without a pull request:** a push no longer starts CI. Use Actions → ci → Run workflow and choose the branch.
 - **Publish again:** open the `ci` run of that push to `main` and choose Re-run all jobs. This also moves `:main` back to that commit if a newer one was published, so deploy by digest. A manual run never publishes.
 - **Infrastructure tests:** `tests/test_aws_*.py` need Terraform, which the job `test` installs (pinned version and SHA-256 in `ci.yml`; change both together). On a laptop they are skipped when Terraform or Docker Compose is missing. On GitHub Actions a skipped one **fails**, so the check cannot be green without having run them.
-- **New test file:** nothing to do. The job `test` runs every `tests/test_*.py`, each in its own process, four at a time. Add a slow one to `slow` in `ci.yml`, so that it starts early. The log shows one line per file and the full output of those that failed.
+- **New test file:** nothing to do. The job `test` has five parts on five machines, and each `tests/test_*.py` runs in one of them, in its own process, one per core. Add a slow file to one of the lists `FIRST_1` to `FIRST_5` in `ci.yml`, so that it starts early; one that needs PostgreSQL or Terraform must be in `FIRST_1`. The log shows one line per file, the slowest tests, and the full output of the files that failed.
+- **Fast tests:** `tests/conftest.py` leaves out waiting that tests nothing: SQLite does not wait for the disk, MLflow builds one empty database and copies it, looks for packages once per kind of model, and writes traces at once. A test that waits for a time limit should set a short one.
 - **Vulnerability scan:** a fixable CRITICAL or HIGH finding fails the check of that image and stops its release. For the application it also blocks the merge. There is no ignore list. So does an operating system that is out of support, or one that the pinned Trivy does not know. The scan also runs after a failed smoke test, so one run shows both results. On 25/12/2026 the newest SQLite plugin (4.1.3) had four such HIGH findings, CVE-2026-97044, -97048, -97049 and -97053, so **the weekly Grafana check is expected to fail until a fixed plugin is released**. Its binaries cannot be removed one by one: Grafana then rejects the plugin's signature.
 - **Pinned versions:** actions, base images and tools are updated by hand; nothing proposes updates. Check them monthly, because a pinned digest receives no security patches.
 
@@ -138,11 +130,11 @@ Change the tag and digest in `docker/grafana/Dockerfile`, or `PLUGIN_VERSION` an
 
 ## Cost
 
-Jobs on our own servers use no GitHub minutes. What remains is time, because each server takes one job at a time:
+Runs of a public repository use no paid minutes. What remains is time:
 
 - **Every push to a pull request, and every edit of its title or description,** repeats everything and cancels the run in progress. Finish the text before opening the pull request.
 - **Up-to-date branches:** after each merge to `main`, every other open pull request needs an update and a full run before it can merge.
-- **Main:** the application is built again by the publish job, on purpose: the merged commit is a different one, and a pull request may not publish. Images are not kept as artifacts; each server pushes its own only after both CPU types have passed. If one push fails, the other may leave a `:<commit>-<cpu>` tag behind, but `:<commit>` and `:main` do not move.
+- **Main:** the application is built again by the publish job, on purpose: the merged commit is a different one, and a pull request may not publish. Each checked image is kept as an artifact for one day and is pushed only after both CPU types have passed. If one push fails, the other may leave a `:<commit>-<cpu>` tag behind, but `:<commit>` and `:main` do not move.
 - **Storage on GitHub:** only the build cache and the small `release.env`.
 
 ## AWS

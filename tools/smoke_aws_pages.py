@@ -84,7 +84,8 @@ def main(admin_url, network):
                        env={**os.environ, "BLOODCAST_PERIOD_START": "2019-01-01", "BLOODCAST_PERIOD_END": "2019-12-31"})
         for file in config.rglob("*.yml"):  # rendered for this folder, but mounted at /config
             file.write_text(file.read_text(encoding="utf-8").replace(str(config), "/config"), encoding="utf-8")
-        docker("run", "--rm", "-v", f"{work}:/work", "--entrypoint", "chmod", images["prometheus"], "-R", "a+rX", "/work/config")
+        for path in (config, *config.rglob("*")):  # the containers run as other users
+            path.chmod(path.stat().st_mode | (0o555 if path.is_dir() else 0o444))
         common = ["-d", "--network", network, "-v", f"{config}:/config:ro"]
         env = {"BLOODCAST_DB_HOST": "db", "BLOODCAST_DB_SSLMODE": "disable", "GF_PATHS_PROVISIONING": "/config/provisioning",
                "GF_SECURITY_ADMIN_PASSWORD": PASSWORD, "BLOODCAST_READER_PASSWORD": PASSWORD, "GF_PLUGINS_PREINSTALL_DISABLED": "true",
