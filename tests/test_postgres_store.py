@@ -162,7 +162,12 @@ def test_the_api_answers_the_same(both, monkeypatch):
         pages = {p: client.get(p) for p in ("/health", "/envs", "/operations", "/metrics", "/export.zip")}
         assert {p: r.status_code for p, r in pages.items()} == dict.fromkeys(pages, 200)
         assert "Query failed" not in pages["/operations"].text and "bloodcast_store_up 1.0" in pages["/metrics"].text
-        answers.append([line for line in pages["/metrics"].text.splitlines()
+        every = [p for p, methods in client.get("/openapi.json").json()["paths"].items() if "get" in methods and "{" not in p]
+        assert "/monitoring" in every
+        assert {p: s for p in every if (s := client.get(p, params={"start": "2019-01-01", "end": "2019-01-31"} if p == "/forecasts" else {}).status_code) != 200} == {}
+        scored = [{k: v for k, v in r.items() if k not in CLOCK} for r in client.get("/monitoring").json()]
+        assert scored
+        answers.append(scored + [line for line in pages["/metrics"].text.splitlines()
                         if line.startswith("bloodcast_") and "timestamp" not in line and "request" not in line])
     assert answers[0] == answers[1] and len(answers[0]) > 8
 
