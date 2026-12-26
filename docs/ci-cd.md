@@ -91,7 +91,9 @@ For the last case, the job `changes` ties the merge commit to the event: its tar
 
 ## Deploy or roll back an image
 
-Every published image has an artifact with one line in `release.env` (kept 90 days; the same text is in the run summary). Today that is only `release-app-<commit>`:
+**The GHCR package is private by design.** Anyone can read the source. An anonymous pull can return 401. Ask the package owner to grant your GitHub account Read access to the package. Sign in with `docker login ghcr.io -u YOUR_GITHUB_USERNAME` and paste a personal access token (classic) with `read:packages` at the password prompt. Keep it out of the settings file. See [GitHub’s registry authentication guide](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry).
+
+Sign in to GitHub, open the successful push to `main` in Actions → ci and download `release-app-<commit>` (kept 90 days). The publish job also writes the digest to its step summary. If the artifact and summary are unavailable, ask the release owner for the pinned line from `release.env`. Knowing the digest alone does not grant access.
 
 ```
 BLOODCAST_IMAGE=ghcr.io/<owner>/<repo>@sha256:...
