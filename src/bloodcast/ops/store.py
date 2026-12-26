@@ -540,6 +540,23 @@ def sqlite_snapshot(source: Path, target: Path) -> None:
         src.close()
 
 
+def _attach_entries(store: Store, *, create: bool) -> bool:
+    """Keep the SQLite log beside its store. ATTACH lets the two files share a transaction."""
+    from .received import folder
+
+    path = folder(store.path) / "entries.db"
+    if create:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.exists():
+            raise BackupError("Đã có nhật ký nhập tay ở nơi nhận. Hãy chọn thư mục trống.")
+    elif not path.exists():
+        return False
+    store.conn.execute("ATTACH DATABASE ? AS log", (str(path),))
+    if create:
+        store.conn.executescript(ENTRY_SCHEMA.replace("IF NOT EXISTS ", "IF NOT EXISTS log."))
+    return True
+
+
 def copy_to_postgres(source: Path, target: str) -> dict[str, int]:
     """Load a finished SQLite store into an empty PostgreSQL store, in one transaction. Returns the rows per table.
 
@@ -548,20 +565,26 @@ def copy_to_postgres(source: Path, target: str) -> dict[str, int]:
     old = Store(source, readonly=True)
     new = Store(target)
     try:
+        has_log = _attach_entries(old, create=False)
+        old.conn.execute("BEGIN")
         with new.write():
+            new.conn.lock(database.ENTRY_LOCK)
             tables = [name for name in KEYS_AND_LOGS if has_table(old.conn, name)]
-            filled = [name for name in tables if new.query(f"SELECT 1 FROM {name} LIMIT 1")]
+            if has_log:
+                tables.extend(ENTRY_TABLES)
+            filled = [name for name in (*KEYS_AND_LOGS, *ENTRY_TABLES) if new.query(f"SELECT 1 FROM {name} LIMIT 1")]
             if filled:
                 raise BackupError(f"The target already has rows in {', '.join(filled)}; nothing was loaded")
             counts = {}
             for name in tables:
-                rows = old.query(f"SELECT rowid AS rowid, * FROM {name}")
+                key = "id" if name in ENTRY_TABLES else "rowid"
+                rows = old.query(f"SELECT * FROM log.{name}" if name in ENTRY_TABLES else f"SELECT rowid AS rowid, * FROM {name}")
                 for row in rows:
                     new.conn.execute(
                         f"INSERT INTO {name} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
                 new.conn.execute(
-                    f"SELECT setval(pg_get_serial_sequence('{name}', 'rowid'), "
-                    f"(SELECT COALESCE(MAX(rowid), 0) + 1 FROM {name}), false)")
+                    f"SELECT setval(pg_get_serial_sequence('{name}', '{key}'), "
+                    f"(SELECT COALESCE(MAX({key}), 0) + 1 FROM {name}), false)")
                 counts[name] = len(rows)
                 if new.query(f"SELECT COUNT(*) AS n FROM {name}")[0]["n"] != len(rows):
                     raise BackupError(f"{name}: the row count differs after loading")
@@ -578,14 +601,23 @@ def copy_from_postgres(source: str, target: Path) -> dict[str, int]:
     counts = {}
     try:
         old.conn.execute("BEGIN")  # one snapshot for all tables
+        tables = list(KEYS_AND_LOGS)
+        if any(has_table(old.conn, name) for name in ENTRY_TABLES):
+            _attach_entries(new, create=True)
+            tables.extend(ENTRY_TABLES)
         with new.write():
-            for name in KEYS_AND_LOGS:
-                rows = old.query(f"SELECT rowid AS rowid, * FROM {name} ORDER BY rowid")
+            for name in tables:
+                if name in ENTRY_TABLES:
+                    rows = old.query(f"SELECT * FROM {name} ORDER BY id")
+                    dest = f"log.{name}"
+                else:
+                    rows = old.query(f"SELECT rowid AS rowid, * FROM {name} ORDER BY rowid")
+                    dest = name
                 for row in rows:
                     if name == "gate_evidence":  # its key is the rowid in SQLite
                         row.pop("rowid")
                     new.conn.execute(
-                        f"INSERT INTO {name} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
+                        f"INSERT INTO {dest} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
                 counts[name] = len(rows)
     finally:
         old.conn.close()
