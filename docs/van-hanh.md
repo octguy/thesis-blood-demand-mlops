@@ -341,3 +341,12 @@ docker compose --project-name TEN_RIENG exec scheduler python -m bloodcast.flows
 Đặt `OPS_CONFIG` tới cấu hình nguồn và `OPS_MODE=live` để chạy theo lịch hằng đêm (`--mode` của dòng lệnh mặc định theo `OPS_MODE`). Các cổng chỉ mở trên `127.0.0.1`: dashboard 8501, API 8000, MLflow 5000, Prefect 4200, Grafana 3300, Prometheus 9090; đổi bằng các biến `*_PORT`, các liên kết trên dashboard theo đúng các cổng đó. Prometheus ghim theo digest; Grafana dựng từ `docker/grafana` (image gốc ghim digest, plugin SQLite kiểm tra SHA-256).
 
 Với dữ liệu bệnh viện, dùng `configs/hospital*.yaml` và kho MLflow cục bộ. Code từ chối ghi kết quả ra ngoài `data/private_reports/` và từ chối máy chủ MLflow từ xa.
+
+Chạy cả Dev và vận hành trên một chế phẩm khác, với bảng tổng theo ngày (mẫu: `configs/templates/hospital_daily.example.yaml`):
+
+```bash
+.venv/bin/python tools/run_private_dev.py --config configs/hospital_TEN.yaml      # chọn biến, thông số, mô hình khởi đầu và nhịp huấn luyện từ đầu
+.venv/bin/python tools/run_private_policy.py --config configs/hospital_TEN.yaml   # vận hành từng đêm; bị dừng thì chạy lại lệnh này để đi tiếp
+```
+
+Dev chỉ đọc các ngày trước ngày vận hành đầu tiên và chỉ chạy một lần cho mỗi thư mục kết quả. Ngưỡng cảnh báo, shadow và cổng huấn luyện lại giữ theo nghiên cứu công khai.
