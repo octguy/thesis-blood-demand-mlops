@@ -67,14 +67,8 @@ variable "nightly_enabled" {
   default     = false
 }
 
-variable "web_enabled" {
-  description = "Mở trang công khai qua CloudFront. Trang nào cũng cần đăng nhập; người dùng tạo bằng web-user.sh"
-  type        = bool
-  default     = false
-}
-
 variable "web_domain" {
-  description = "Tên miền riêng cho trang công khai, ví dụ bloodcast.example.com. Để trống: dùng địa chỉ *.cloudfront.net"
+  description = "Tên miền của trang công khai, ví dụ bloodcast.example.com, đi qua Cloudflare Tunnel (tunnel.sh). Để trống: không có trang công khai"
   type        = string
   default     = ""
   validation {

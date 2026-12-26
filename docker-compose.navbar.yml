@@ -11,7 +11,6 @@ services:
     logging: {driver: json-file, options: {max-size: 50m, max-file: "10"}}
     environment:
       NGINX_ENVSUBST_FILTER: ^BLOODCAST_BAR_
-      BLOODCAST_BAR_ORIGIN_KEY: ""   # chỉ dùng trên AWS, sau CloudFront
       BLOODCAST_BAR_FORECAST: dashboard:8501
       BLOODCAST_BAR_GRAFANA: grafana:3000
       BLOODCAST_BAR_MLFLOW: mlflow:5000

@@ -19,9 +19,10 @@ const config = fetch("/bar/config.json").then((answer) => answer.json());
 class Missing extends Error {}
 
 async function ask(url) {
-  const answer = await fetch(url, { signal: AbortSignal.timeout(GIVE_UP), cache: "no-store" });
-  if (answer.status === 401) {  // only at the public address, where the edge asks for a login
-    location.replace(`/bar/login.html?next=${encodeURIComponent(location.pathname)}`);
+  // With this header Cloudflare Access answers 401 once the login has expired; without it, a redirect that a script cannot follow.
+  const answer = await fetch(url, { signal: AbortSignal.timeout(GIVE_UP), cache: "no-store", headers: { "X-Requested-With": "XMLHttpRequest" } });
+  if (answer.status === 401) {
+    location.reload();  // the page itself is redirected to the login
     return new Promise(() => {});
   }
   if (!answer.ok) throw Object.assign(new Error(url), { status: answer.status });

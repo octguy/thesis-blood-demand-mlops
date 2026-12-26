@@ -43,8 +43,8 @@ def _task(root, web):
     shutil.copytree(ROOT / "configs/public", root / "configs/public")
     out = _evaluate(root / "infra/ecs/task", "{containers = local.containers, ports = local.ports, host_ports = local.host_ports, config = local.config}", {
         "app_image": APP, "release_note": "", "region": "test-1", "log_group": "/ecs/demo", "bucket": "demo-files", "db_host": "db.invalid",
-        "host_ip": "10.40.0.10", "secrets": {"writer": "arn:writer", "reader": "arn:reader", "grafana": "arn:grafana", "web": "arn:web"},
-        "web": web, "address": "demo.cloudfront.invalid" if web else ""})
+        "host_ip": "10.40.0.10", "secrets": {"writer": "arn:writer", "reader": "arn:reader", "grafana": "arn:grafana", "tunnel": "arn:tunnel"},
+        "address": "demo.invalid" if web else ""})
     return {**out, "service": {c["name"]: c for c in out["containers"]["service"]}, "nightly": out["containers"]["nightly"][0]}
 
 
@@ -134,13 +134,16 @@ def test_the_task_respects_ecs_rules(task):
     assert sorted(ports) == sorted(p for n, p in task["host_ports"].items() if n != "navbar") and len(set(ports)) == len(ports)
 
 
-def test_the_public_address_adds_one_container_and_changes_only_grafana_and_links(task, public):
-    assert set(public["service"]) == {*task["service"], "navbar"} and public["nightly"] == task["nightly"]
+def test_the_public_address_adds_two_containers_and_changes_only_grafana_and_links(task, public):
+    assert set(public["service"]) == {*task["service"], "navbar", "tunnel"} and public["nightly"] == task["nightly"]
     assert sum(c["memoryReservation"] for c in public["service"].values()) <= 1870 - 384
     bar, env = public["service"]["navbar"], _env(public["service"]["navbar"])
     compose = yaml.safe_load((ROOT / "docker-compose.navbar.yml").read_text(encoding="utf-8"))["services"]["navbar"]
-    assert bar["image"] == compose["image"] and not bar["essential"] and _secrets(bar) == {"BLOODCAST_BAR_ORIGIN_KEY": "arn:web"}
-    assert {*env, "BLOODCAST_BAR_ORIGIN_KEY", "NGINX_ENVSUBST_TEMPLATE_DIR"} == {*compose["environment"], "NGINX_ENVSUBST_TEMPLATE_DIR"}
+    assert bar["image"] == compose["image"] and not bar["essential"] and not _secrets(bar)
+    tunnel = public["service"]["tunnel"]
+    assert _secrets(tunnel) == {"TUNNEL_TOKEN": "arn:tunnel"} and not tunnel["portMappings"] and not tunnel["essential"]
+    assert re.fullmatch(r"cloudflare/cloudflared:[\d.]+@sha256:[0-9a-f]{64}", tunnel["image"]) and tunnel["command"] == ["tunnel", "run"]
+    assert {*env, "NGINX_ENVSUBST_TEMPLATE_DIR"} == {*compose["environment"], "NGINX_ENVSUBST_TEMPLATE_DIR"}
     ports = public["host_ports"]
     assert (env["BLOODCAST_BAR_FORECAST"], env["BLOODCAST_BAR_GRAFANA"], env["BLOODCAST_BAR_MLFLOW"]) == tuple(f"10.40.0.10:{ports[n]}" for n in ("dashboard", "grafana", "mlflow"))
     mlflow = public["service"]["mlflow"]["command"]
@@ -149,10 +152,10 @@ def test_the_public_address_adds_one_container_and_changes_only_grafana_and_link
     assert env["BLOODCAST_BAR_MODEL"] == ops["registered_model"] and env["BLOODCAST_BAR_DECISIONS"] == f"{ops['experiment']}-production"
     assert "mlflow_experiments" not in ops  # it could name that experiment otherwise (records.experiment_name)
     grafana = _env(public["service"]["grafana"])
-    # The edge has asked for a login; a visitor is a Viewer, and the bar lets no other request through.
+    # Cloudflare has asked for a login; a visitor is a Viewer, and the bar lets no other request through.
     assert grafana["GF_AUTH_ANONYMOUS_ENABLED"] == "true" and grafana["GF_AUTH_ANONYMOUS_ORG_ROLE"] == "Viewer"
-    assert grafana["GF_SERVER_ROOT_URL"] == "https://demo.cloudfront.invalid/grafana/" and grafana["GF_SERVER_SERVE_FROM_SUB_PATH"] == "true"
-    assert _env(public["service"]["config"])["BLOODCAST_MLFLOW_URL"] == "https://demo.cloudfront.invalid/mlflow"
+    assert grafana["GF_SERVER_ROOT_URL"] == "https://demo.invalid/grafana/" and grafana["GF_SERVER_SERVE_FROM_SUB_PATH"] == "true"
+    assert _env(public["service"]["config"])["BLOODCAST_MLFLOW_URL"] == "https://demo.invalid/mlflow"
     changed = {n for n in task["service"] if task["service"][n] != public["service"][n]}
     assert changed == {"config", "api", "dashboard", "grafana"}
 
@@ -195,7 +198,8 @@ def test_the_settings_of_grafana_and_prometheus_are_made_from_the_image(task, tm
 # --- Network, database, schedule and alarms: the text of main.tf ----------------------------------------------------------
 
 def test_nothing_accepts_a_connection_from_the_internet():
-    """With the public address on, CloudFront does; see test_aws_web.py."""
+    """Not even with the public address on: the machine connects to Cloudflare, not the other way round."""
+    assert "ingress" not in "".join(p.read_text(encoding="utf-8") for p in ECS.rglob("*.tf") if p != ECS / "main.tf" and ".terraform" not in p.parts)
     ingress = re.findall(r'resource "aws_vpc_security_group_ingress_rule" "(\w+)" \{(.*?)\n\}', MAIN, re.S)
     assert [name for name, _ in ingress] == ["inside"] and "cidr" not in ingress[0][1]
     flows = re.findall(r'\{ from = "(\w+)", to = "(\w+)", port = ([\w.]+) \}', MAIN)
@@ -237,7 +241,7 @@ def test_unsafe_values_are_refused(tmp_path, name, value, accepted):
 def test_nothing_starts_or_loses_its_protection_by_default(tmp_path):
     shutil.copy(ECS / "variables.tf", tmp_path)
     values = {"app_digest": "sha256:" + "a" * 64, "alert_email": "a@example.invalid"}
-    assert _evaluate(tmp_path, "[var.service_enabled, var.nightly_enabled, var.web_enabled, var.db_protected, var.db_multi_az]", values) == [False, False, False, True, False]
+    assert _evaluate(tmp_path, "[var.service_enabled, var.nightly_enabled, var.web_domain, var.db_protected, var.db_multi_az]", values) == [False, False, "", True, False]
 
 
 def test_the_boot_script_renders_to_valid_bash(tmp_path):
@@ -308,10 +312,10 @@ def test_the_night_can_do_what_the_program_does_and_mlflow_only_its_own_files(ia
     assert on("service", "s3:PutObject") == on("service", "s3:GetObject") == {"/mlflow/*"}
 
 
-def test_the_execution_role_writes_one_log_and_reads_the_passwords_and_the_web_key(iam):
+def test_the_execution_role_writes_one_log_and_reads_the_passwords_and_the_tunnel_key(iam):
     logs = "arn:aws:logs:test-1:111122223333:log-group:/ecs/demo:log-stream:*"
     pull = {(a, "arn:aws:ecr:test-1:111122223333:repository/images") for a in ("ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer")}
-    secrets = {f"arn:aws:ssm:test-1:111122223333:parameter/demo/{n}" for n in ("db-password", "db-reader-password", "grafana-password", "web-key")}
+    secrets = {f"arn:aws:ssm:test-1:111122223333:parameter/demo/{n}" for n in ("db-password", "db-reader-password", "grafana-password", "tunnel-token")}
     assert set(iam["parameters"].values()) == secrets
     assert _allowed(iam["policies"]["execution"]) == pull | {("ssm:GetParameters", s) for s in secrets} | {
         ("ecr:GetAuthorizationToken", "*"), ("logs:CreateLogStream", logs), ("logs:PutLogEvents", logs)}

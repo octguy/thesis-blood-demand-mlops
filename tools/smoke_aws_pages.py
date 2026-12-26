@@ -28,7 +28,6 @@ from bloodcast import cloud  # noqa: E402
 from bloodcast.ops import database  # noqa: E402
 from bloodcast.ops.store import Store, copy_to_postgres  # noqa: E402
 
-ORIGIN_KEY = "ci-only-origin"
 PASSWORD = "ci-only"  # of containers and a database that are thrown away; not a secret
 STORE = "prod_zenodo_2019"
 
@@ -39,9 +38,9 @@ def docker(*args):
     return done.stdout + done.stderr
 
 
-def http(url, body=None, key=None):
-    """As the administrator of Grafana, or with `key` as a visitor whose request came through CloudFront."""
-    who = {"Authorization": "Basic " + b64encode(f"admin:{PASSWORD}".encode()).decode()} if key is None else {"X-Bloodcast-Origin": key}
+def http(url, body=None, visitor=False):
+    """As the administrator of Grafana, or as a visitor of the public address, who has no password there."""
+    who = {"Authorization": "Basic " + b64encode(f"admin:{PASSWORD}".encode()).decode()} if not visitor else {}
     request = urllib.request.Request(url, headers={"Content-Type": "application/json", **who},
                                      data=None if body is None else json.dumps(body).encode())
     try:
@@ -96,7 +95,7 @@ def main(admin_url, network):
                "GF_ANALYTICS_REPORTING_ENABLED": "false", "GF_ANALYTICS_CHECK_FOR_UPDATES": "false", "GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES": "false",
                "GF_AUTH_ANONYMOUS_ENABLED": "true", "GF_AUTH_ANONYMOUS_ORG_ROLE": "Viewer", "GF_SERVER_ROOT_URL": "https://demo.invalid/grafana/",
                "GF_SERVER_SERVE_FROM_SUB_PATH": "true"}
-        bar_env = {"NGINX_ENVSUBST_FILTER": "^BLOODCAST_BAR_", "NGINX_ENVSUBST_TEMPLATE_DIR": "/config/navbar/templates", "BLOODCAST_BAR_ORIGIN_KEY": ORIGIN_KEY,
+        bar_env = {"NGINX_ENVSUBST_FILTER": "^BLOODCAST_BAR_", "NGINX_ENVSUBST_TEMPLATE_DIR": "/config/navbar/templates",
                    "BLOODCAST_BAR_GRAFANA": f"{names[0]}:3000", "BLOODCAST_BAR_RUNS": "[]",
                    **{f"BLOODCAST_BAR_{n}": "" for n in ("FORECAST", "MLFLOW", "MLFLOW_DEV", "DASHBOARD", "MODEL", "DECISIONS", "CREDIT")}}
         try:
@@ -142,18 +141,15 @@ def main(admin_url, network):
             print(f"{count} queries without error on the stock Grafana")
 
             question = {"from": str(smoke.FROM_MS), "to": str(smoke.TO_MS), "queries": [{"refId": "A", "datasource": {"uid": "bloodcast-prod"}, "rawSql": "SELECT 1 AS one", "rawQuery": True, "format": "table"}]}
-            wait("The bar", lambda: http(f"{bar}/bar/config.json", key=ORIGIN_KEY)[0] == 200)
-            assert http(f"{bar}/grafana/api/health", key=ORIGIN_KEY)[0] == 200
+            wait("The bar", lambda: http(f"{bar}/bar/config.json", visitor=True)[0] == 200)
+            assert http(f"{bar}/grafana/api/health", visitor=True)[0] == 200
             opened = f"{bar}/grafana/apis/dashboard.grafana.app/v1beta1/namespaces/default/dashboards/bloodcast-operations/dto"
-            assert http(opened, key=ORIGIN_KEY)[0] == 200, "the browser could not open the dashboard"
-            status, reply = http(f"{bar}/grafana/api/ds/query", question, key=ORIGIN_KEY)
+            assert http(opened, visitor=True)[0] == 200, "the browser could not open the dashboard"
+            status, reply = http(f"{bar}/grafana/api/ds/query", question, visitor=True)
             assert status == 200 and reply["results"]["A"]["frames"][0]["data"]["values"] == [[1]], f"a visitor gets {status}: {reply}"
-            for path in ("/", "/bar/config.json", "/grafana/api/health", "/healthz"):
-                for wrong in ("", "another"):
-                    assert http(bar + path, key=wrong)[0] == 403, f"{path} answers without the key of CloudFront"
             for path, body in {"/grafana/api/dashboards/db": {}, "/grafana/api/datasources": None, "/grafana/api/admin/settings": None, "/grafana/login": {}}.items():
-                assert http(bar + path, body, key=ORIGIN_KEY)[0] == 403, f"a visitor reaches {path}"
-            assert http(f"{base}/api/dashboards/db", {"dashboard": {"title": "x"}}, key="none")[0] in (401, 403), "a visitor could write"
+                assert http(bar + path, body, visitor=True)[0] == 403, f"a visitor reaches {path}"
+            assert http(f"{base}/api/dashboards/db", {"dashboard": {"title": "x"}}, visitor=True)[0] in (401, 403), "a visitor could write"
             print("the bar shows Grafana to a visitor, and changes nothing")
             print(docker("stats", "--no-stream", "--format", "{{.Name}} {{.MemUsage}}", *names))
         except Exception:

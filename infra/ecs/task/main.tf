@@ -17,15 +17,11 @@ variable "host_ip" {
   type        = string
 }
 variable "secrets" {
-  description = "ARN tham số SSM: ba mật khẩu writer, reader, grafana và khóa web giữa CloudFront với máy EC2"
-  type        = object({ writer = string, reader = string, grafana = string, web = string })
-}
-variable "web" {
-  description = "Có trang công khai qua CloudFront hay không. Biến riêng vì lần apply đầu chưa biết address"
-  type        = bool
+  description = "ARN tham số SSM: ba mật khẩu writer, reader, grafana và khóa của Cloudflare Tunnel"
+  type        = object({ writer = string, reader = string, grafana = string, tunnel = string })
 }
 variable "address" {
-  description = "Tên miền của CloudFront; để trống khi web = false"
+  description = "Tên miền của trang công khai; để trống thì không có"
   type        = string
 }
 
@@ -38,6 +34,7 @@ locals {
   # Image gốc, ghim digest (danh sách manifest: chạy được cả arm64 và amd64). Cùng digest với docker-compose.yml và
   # docker/grafana/Dockerfile. Grafana ở đây không cần plugin SQLite nên không cần image tự dựng.
   prometheus_image = "prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3"
+  tunnel_image     = "cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4"
   navbar_image     = "nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce"
   grafana_image    = "grafana/grafana:12.4.18@sha256:89a5cff883122647a8e6bedd628d747264cc657c0bdedc04e9e281388bff8dcc"
 
@@ -48,19 +45,19 @@ locals {
   # Cổng trên máy người xem sau khi chuyển tiếp qua SSM. MLflow dùng 15000 vì macOS thường chiếm 5000.
   ports = { grafana = 3300, dashboard = 8501, mlflow = 15000 }
   links_env = {
-    BLOODCAST_MLFLOW_URL  = var.web ? "https://${var.address}/mlflow" : "http://127.0.0.1:${local.ports.mlflow}"
-    BLOODCAST_GRAFANA_URL = var.web ? "https://${var.address}/grafana" : "http://127.0.0.1:${local.ports.grafana}"
+    BLOODCAST_MLFLOW_URL  = var.address != "" ? "https://${var.address}/mlflow" : "http://127.0.0.1:${local.ports.mlflow}"
+    BLOODCAST_GRAFANA_URL = var.address != "" ? "https://${var.address}/grafana" : "http://127.0.0.1:${local.ports.grafana}"
   }
 
-  # Sau CloudFront, Grafana nằm dưới /grafana/ và không hỏi lại mật khẩu: CloudFront đã bắt đăng nhập, và cổng chung chỉ
+  # Ở trang công khai, Grafana nằm dưới /grafana/ và không hỏi lại mật khẩu: Cloudflare đã bắt đăng nhập, và cổng chung chỉ
   # cho xem. Cổng riêng của Grafana trên máy vẫn chỉ tới được qua SSM.
   grafana_web_env = { for k, v in {
-    GF_AUTH_ANONYMOUS_ENABLED     = tostring(var.web)
+    GF_AUTH_ANONYMOUS_ENABLED     = tostring(var.address != "")
     GF_AUTH_ANONYMOUS_ORG_ROLE    = "Viewer"
     GF_SERVER_ROOT_URL            = "https://${var.address}/grafana/"
     GF_SERVER_SERVE_FROM_SUB_PATH = "true"
     GF_LIVE_MAX_CONNECTIONS       = "0"
-  } : k => v if var.web || k == "GF_AUTH_ANONYMOUS_ENABLED" }
+  } : k => v if var.address != "" || k == "GF_AUTH_ANONYMOUS_ENABLED" }
 
   # Địa chỉ database không chứa mật khẩu: libpq đọc PGPASSWORD, do ECS đưa vào từ SSM. `require`: luôn mã hóa đường truyền.
   db_env  = { PGSSLMODE = "require" }
@@ -149,7 +146,7 @@ locals {
     }
   }
 
-  # Cổng chung chỉ đọc: thanh điều hướng, trang dự báo, Grafana, MLflow. Là thứ duy nhất CloudFront tới được.
+  # Cổng chung chỉ đọc: thanh điều hướng, trang dự báo, Grafana, MLflow. Là thứ duy nhất Tunnel dẫn tới.
   navbar = {
     reserve = 24, limit = 128
     image   = local.navbar_image
@@ -166,13 +163,23 @@ locals {
       BLOODCAST_BAR_CREDIT        = ""
       BLOODCAST_BAR_RUNS          = "[]"
     }
-    secrets  = { BLOODCAST_BAR_ORIGIN_KEY = var.secrets.web }
     mounts   = { config = ["/config", true] }
     port     = 8080
     after    = { config = "SUCCESS" }
     optional = true
   }
-  service = merge(local.pages, { for k, v in { navbar = local.navbar } : k => v if var.web })
+
+  # Tự nối ra Cloudflare rồi nhận yêu cầu qua đường đó, nên máy không mở cổng nào. Chỉ nhận người đã qua Cloudflare Access.
+  # http2: một cổng TCP (7844) là đủ, không cần UDP.
+  tunnel = {
+    reserve  = 32, limit = 128
+    image    = local.tunnel_image
+    command  = ["tunnel", "run"]
+    env      = { NO_AUTOUPDATE = "true", TUNNEL_TRANSPORT_PROTOCOL = "http2" }
+    secrets  = { TUNNEL_TOKEN = var.secrets.tunnel }
+    optional = true
+  }
+  service = merge(local.pages, { for k, v in { navbar = local.navbar, tunnel = local.tunnel } : k => v if var.address != "" })
 
   nightly = {
     limit   = 2048
