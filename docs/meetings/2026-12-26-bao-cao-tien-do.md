@@ -134,6 +134,11 @@ Gộp năm 2017 và 2018, quy tắc viết trước, chạy một lần.
 
 Vì vậy nhóm khuyên dùng S1, tức A thêm kiểm tra số liệu mỗi đêm. Khuyến nghị được khóa trước khi chạy 2019 nên không đổi theo năm 2019. Tuy vậy, độ phủ 72,3% của S1 là lý do mạnh nhất để xem lại bước hiệu chỉnh khoảng khi có thêm dữ liệu.
 
+**Phạm vi của khuyến nghị.** Khuyến nghị này dựa trên dữ liệu của một bệnh viện; bệnh viện khác cần thử lại trên số liệu của mình. B và C chưa được khuyên dùng vì chưa đủ bằng chứng, không phải vì đã chứng minh là vô ích. Theo nhận định của nhóm (chưa được kiểm chứng), nên xem lại:
+
+- **B (huấn luyện lại):** khi nhu cầu đổi mức lâu dài và mô hình cố định ngày càng sai nhiều hơn.
+- **C (cảnh báo và đổi mô hình):** khi có đủ đợt nhu cầu thay đổi thật để thử. Hai năm 2017 và 2018 chỉ có bảy đợt tăng từ 10% trở lên, và năm 2019 chỉ có hai lần đổi mô hình (Mục 4).
+
 ### 2.4. So với ARIMA
 
 | Raw pinball | Mô hình (B) | ARIMA | Chênh lệch | Kết luận |
