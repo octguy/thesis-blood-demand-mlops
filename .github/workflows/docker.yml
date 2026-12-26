@@ -52,6 +52,12 @@ jobs:
           persist-credentials: false
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # Docker Hub reaches paid-vps at 0.04 MB/s, this public copy of it at 20. What it does not have comes from Docker Hub.
+          # The base images are pinned by digest, so the content is the same from either.
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Tên image (chữ thường, theo yêu cầu của GHCR)
         env:
