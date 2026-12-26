@@ -1,5 +1,7 @@
 """The navigation bar (docker/navbar): what its proxy lets through, and where its links lead."""
 
+import hashlib
+import json
 import re
 from pathlib import Path
 
@@ -92,6 +94,25 @@ def test_the_bar_credits_the_public_data_as_its_licence_asks():
     assert "CC BY 4.0" in credit and "https://creativecommons.org/licenses/by/4.0/" in credit
     assert credit.count("<a ") == credit.count('target="_blank" rel="noopener')  # these leave the bar, so they open a new tab
     assert "link.origin !== location.origin" in SCRIPT  # the bar does not take them for its own parts
+
+
+@pytest.mark.parametrize("name", ["bar.js", "bar.css"])
+def test_a_changed_file_of_the_bar_gets_a_new_address(name):
+    """Cloudflare tells browsers to keep these files for hours, whatever nginx says: an old script on the new page
+    left the selector of runs hidden. The page itself is always asked for again, so it carries the version."""
+    version = hashlib.md5((BAR / "shell/bar" / name).read_bytes()).hexdigest()[:8]
+    assert f'"/bar/{name}?v={version}"' in (BAR / "shell/index.html").read_text(encoding="utf-8")
+
+
+def test_the_selector_of_runs_is_empty_until_it_is_configured():
+    """The names and addresses of the runs come from the deployment, so no private run is named in the repository."""
+    bar = yaml.safe_load((ROOT / "docker-compose.navbar.yml").read_text(encoding="utf-8"))["services"]["navbar"]
+    assert bar["environment"]["BLOODCAST_BAR_RUNS"] == "${BLOODCAST_BAR_RUNS:-[]}"
+    page = (BAR / "shell/index.html").read_text(encoding="utf-8")
+    assert re.search(r'<select class="runs" aria-label="[^"]+" hidden></select>', page)
+    answer = re.search(r"location = /bar/config\.json \{.*?return 200 '(.*?)';", CONF, re.S).group(1)
+    filled = re.sub(r'\$\{BLOODCAST_BAR_RUNS\}', '[{"name":"A","url":"https://a.example"}]', answer)
+    assert json.loads(re.sub(r"\$\{\w+\}", "x", filled))["runs"] == [{"name": "A", "url": "https://a.example"}]
 
 
 def test_every_link_of_the_bar_is_an_address_that_can_be_opened():

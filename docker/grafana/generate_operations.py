@@ -135,6 +135,13 @@ FROM h, json_each(h.incidents) i
 ORDER BY json_extract(i.value, '$.level') != 'CRITICAL', since
 """
 
+# Mean absolute error of the middle forecast over the last `window_days` scored nights; a partial window shows nothing.
+MAE = f"""
+WITH r AS (SELECT date, abs_error, ROW_NUMBER() OVER (ORDER BY date) AS rn FROM monitoring), n AS (SELECT {WINDOW_DAYS} AS n)
+SELECT {epoch('a.date')} AS time, CASE WHEN COUNT(*) = n.n THEN AVG(b.abs_error) END AS rolling, a.abs_error AS daily
+FROM r a JOIN r b ON b.rn BETWEEN a.rn - (SELECT n FROM n) + 1 AND a.rn, n
+WHERE {within('a.date')} GROUP BY a.rn ORDER BY a.date
+"""
 PINBALL = f"""
 SELECT {epoch('date')} AS time, rolling_score AS rolling, score AS daily,
   json_extract({state('reference_score')}, '$') AS reference,
@@ -348,12 +355,14 @@ panels += [
         {"matcher": {"id": "byName", "options": "severity"}, "properties": [
             {"id": "custom.cellOptions", "value": {"type": "color-text"}},
             {"id": "mappings", "value": colors(critical=RED, warning=ORANGE)}]}]),
+    timeseries(f"MAE{W}", "Mean absolute error of the middle forecast, in the unit of demand, over the last window of scored nights (line) and each day (points). It explains the pinball loss and has no limit of its own: no alert uses it. A window not yet full has no value.",
+               MAE, 0, 14, 8, 8, minimum=0, overrides=[line("daily", GRAY, points=True, hidden_line=True), line("rolling", BLUE)]),
     timeseries(f"Pinball loss{W}", "Mean pinball loss of the champion over the last window of scored nights (line), each day (points), the reference measured at validation and the warning / critical limits. Symmetric log scale. A window not yet full has no value.",
-               PINBALL, 0, 14, 12, 8, symlog=True, overrides=[
+               PINBALL, 8, 14, 8, 8, symlog=True, overrides=[
                    line("daily", GRAY, points=True, hidden_line=True), line("rolling", BLUE), line("reference", GRAY, dash=True, width=1),
                    line("warning", ORANGE, dash=True, width=1), line("critical", RED, dash=True, width=1)]),
     timeseries(f"Coverage{W}", "Share of days the actual lay inside the interval, over the last window of scored nights: served (calibrated) and raw (model) interval, the target, and the raw-interval limits.",
-               COVERAGE, 12, 14, 12, 8, unit="percentunit", overrides=[
+               COVERAGE, 16, 14, 8, 8, unit="percentunit", overrides=[
                    line("served", BLUE), line("raw", GRAY), line("target", GRAY, dash=True, width=1),
                    line("warning (raw)", ORANGE, dash=True, width=1), line("critical (raw)", RED, dash=True, width=1)]),
     timeseries(f"Miss above / below{W}", "Days in the last window of scored nights with the actual above the served upper bound or below the lower bound, and the alert limits. A window not yet full has no value.",
@@ -389,7 +398,7 @@ panels += [
 for p, (i, _) in zip(panels, enumerate(panels)):
     p["id"] = i + 1
 ids = {p["title"]: p["id"] for p in panels}
-charts = [ids[t] for t in ids if "Pinball" in t or "Coverage" in t or "Miss" in t or "PSI" in t or "Night" in t]
+charts = [ids[t] for t in ids if "MAE" in t or "Pinball" in t or "Coverage" in t or "Miss" in t or "PSI" in t or "Night" in t]
 
 ENV_VAR = {"name": "env", "label": "Store", "type": "datasource", "query": "frser-sqlite-datasource", "hide": 2, "includeAll": False, "multi": False,
            "refresh": 1, "regex": "/^Production store$/", "current": {"text": "Production store", "value": "bloodcast-prod"}, "options": []}
@@ -440,7 +449,7 @@ def one_line(sql):
     return " ".join(sql.split())
 
 
-NAMES = ("PIPELINE", "LAST_RUN", "ENVIRONMENT", "CHAMPION", "CHALLENGER", "NEXT_REVIEW", "AUTOMATION", "ALERTS", "PINBALL", "COVERAGE",
+NAMES = ("PIPELINE", "LAST_RUN", "ENVIRONMENT", "CHAMPION", "CHALLENGER", "NEXT_REVIEW", "AUTOMATION", "ALERTS", "MAE", "PINBALL", "COVERAGE",
          "MISSES", "PSI", "NIGHTS", "FLOW_RUNS", "DECISIONS", "MARKS", "WINDOW", "PSI_WINDOW")
 RULES = (["error_too_high"], ["coverage_too_low"], ["upper_misses", "lower_misses"], ["demand_drift"])
 TO_POSTGRES = {one_line(globals()[n]): one_line(getattr(postgres, n)) for n in NAMES}

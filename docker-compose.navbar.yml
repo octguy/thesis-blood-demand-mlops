@@ -20,6 +20,10 @@ services:
       # Tên trong MLflow (không phải mã số). Trống: mở danh sách mô hình hoặc danh sách thí nghiệm.
       BLOODCAST_BAR_MODEL: ${BLOODCAST_BAR_MODEL:-}
       BLOODCAST_BAR_DECISIONS: ${BLOODCAST_BAR_DECISIONS:-}
+      # none: không ghi nguồn Zenodo trên thanh, khi lần chạy không dùng dữ liệu đó.
+      BLOODCAST_BAR_CREDIT: ${BLOODCAST_BAR_CREDIT:-}
+      # Danh sách chọn lần chạy ở góc phải, JSON: [{"name":"Tiểu cầu","url":"https://..."}, ...]. Dưới hai mục thì không hiện.
+      BLOODCAST_BAR_RUNS: ${BLOODCAST_BAR_RUNS:-[]}
     ports: ["127.0.0.1:${BAR_PORT:-8500}:8080"]
     volumes:
       - ./docker/navbar/default.conf.template:/etc/nginx/templates/default.conf.template:ro
