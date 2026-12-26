@@ -260,7 +260,7 @@ def test_the_night_can_do_what_the_program_does_and_mlflow_only_its_own_files(ia
         return {r.removeprefix("arn:aws:s3:::demo-files") for a, r in _allowed(iam["policies"][name]) if a == action}
 
     assert on("nightly", "s3:PutObject") == {f"/{p}/*" for p in (cloud.ARTIFACTS.split("/")[0], cloud.SOURCE, cloud.BACKUPS)}
-    assert on("nightly", "s3:GetObject") == {"/mlflow/*", f"/{cloud.SOURCE}/*", "/history/*"}
+    assert on("nightly", "s3:GetObject") == {"/mlflow/*", f"/{cloud.SOURCE}/*", "/history/*", f"/{cloud.BACKUPS}/*"}
     listed = next(s for s in iam["policies"]["nightly"]["Statement"] if s["Action"] == "s3:ListBucket")["Condition"]["StringLike"]["s3:prefix"]
     assert set(listed) == {"mlflow/*", "source/*"}  # download() lists "mlflow/artifacts/" and "source/"
     assert on("service", "s3:PutObject") == on("service", "s3:GetObject") == {"/mlflow/*"}

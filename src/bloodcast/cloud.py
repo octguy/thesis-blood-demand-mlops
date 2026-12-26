@@ -123,7 +123,7 @@ def _alembic(conn) -> list:
     return sorted(conn.execute(sqlalchemy.text("SELECT version_num FROM alembic_version")).scalars())
 
 
-def copy_mlflow(source: str, target: str) -> dict[str, int]:
+def copy_mlflow(source: str, target: str, replace: bool = False) -> dict[str, int]:
     """Copy every row of one MLflow database into another without runs. MLflow's own table definitions convert the types."""
     import sqlalchemy
     from mlflow.store.db.utils import _safe_initialize_tables
@@ -141,7 +141,7 @@ def copy_mlflow(source: str, target: str) -> dict[str, int]:
                        if reader.execute(sqlalchemy.text(f'SELECT 1 FROM "{name}" LIMIT 1')).first()]
             if unknown:
                 raise CloudError(f"MLflow tables this version does not know: {', '.join(sorted(unknown))}")
-            if writer.execute(sqlalchemy.text("SELECT 1 FROM runs LIMIT 1")).first():
+            if not replace and writer.execute(sqlalchemy.text("SELECT 1 FROM runs LIMIT 1")).first():
                 raise CloudError("The target MLflow already has runs; nothing was loaded")
             for table in reversed(tables):  # a new server has already written its default experiment
                 writer.execute(table.delete())
@@ -211,8 +211,11 @@ def _grant_reader(place: str) -> None:
         conn.close()
 
 
-def load(address: str) -> None:
-    """Fill an empty deployment from an archive in S3 or on disk. Refuses when anything is already there."""
+def load(address: str, replace: bool = False) -> None:
+    """Fill an empty deployment from an archive in S3 or on disk. Refuses when anything is already there.
+
+    `replace` goes back to a backup: everything is checked and the present state saved before anything is removed.
+    """
     ops, bucket, s3 = _ops(), _files_bucket(), _s3()
     place = database.configured(ops)
     with tempfile.TemporaryDirectory() as tmp:
@@ -231,12 +234,16 @@ def load(address: str) -> None:
                 raise CloudError(f"The archive has no {path.relative_to(work / 'history')}")
         _check_source(store, source / Path(ops["source_path"]).name)
         if database.exists(place) and _state(place):
-            raise CloudError("The operational store already has a history; nothing was loaded")
+            if not replace:
+                raise CloudError("The operational store already has a history; nothing was loaded")
+            _say("replacing the present history; it is saved first")
+            save()
+            Store(place, reset=True).close()  # empty from here on: an interrupted load is visible, and can be repeated
         # Files first: a database that points at missing files would look complete.
         _say(f"archive of {manifest['created_at']}, {len(manifest['files'])} files, checksums match")
         _say(f"artifacts: {upload(s3, work / 'history/mlflow/artifacts', bucket, ARTIFACTS)} files")
         _say(f"source data: {upload(s3, source, bucket, SOURCE)} files")
-        _say(f"MLflow: {copy_mlflow(f'sqlite:///{mlflow_db}', os.environ['MLFLOW_BACKEND_STORE_URI'])}")
+        _say(f"MLflow: {copy_mlflow(f'sqlite:///{mlflow_db}', os.environ['MLFLOW_BACKEND_STORE_URI'], replace)}")
         _say(f"store: {copy_to_postgres(store, place)}")  # last: its state marks the deployment as loaded
     _grant_reader(place)
     _say(f"LOADED, last night {_state(place).get('last_run_day')}")
@@ -273,7 +280,7 @@ def save() -> str:
         manifest = create_backup(parts, work / "backup")
         verify_backup(work / "backup")
         now = datetime.now(UTC)
-        key = f"{BACKUPS}/{now:%Y-%m-%d}/{now:%H%M%S}.tar"
+        key = f"{BACKUPS}/{now:%Y-%m-%d}/{now:%H%M%S-%f}.tar"
         with tarfile.open(work / "backup.tar", "w") as tar:
             tar.add(work / "backup", arcname=".")
         s3.upload_file(str(work / "backup.tar"), bucket, key)
@@ -350,14 +357,16 @@ def run(arguments: list[str]) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bloodcast.cloud", description=__doc__.split("\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("load").add_argument("address")
+    loading = commands.add_parser("load")
+    loading.add_argument("address")
+    loading.add_argument("--replace", action="store_true", help="save the present history, then replace it")
     commands.add_parser("save")
     commands.add_parser("night").add_argument("--cron", default="0 20 * * *", help="stored for the pages; it schedules nothing")
     commands.add_parser("run").add_argument("arguments", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     try:
         if args.command == "load":
-            load(args.address)
+            load(args.address, args.replace)
         elif args.command == "save":
             save()
         elif args.command == "night":

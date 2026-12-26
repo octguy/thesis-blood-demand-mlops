@@ -384,6 +384,22 @@ def test_a_history_loads_and_comes_back_as_a_backup(aws, tmp_path, capsys):
 
 
 @needs_postgres
+def test_going_back_to_a_backup_saves_the_present_first(aws, capsys):
+    cloud, s3, archive, place, original = aws
+    assert cloud.main(["load", str(archive)]) == 0
+    store = Store(place)
+    store.event("2019-12-01", "pause", 1)
+    store.commit()
+    store.close()
+    assert cloud.main(["load", str(archive), "--replace"]) == 0, capsys.readouterr().out
+    assert rows(place, "model_events") == rows(original, "model_events")
+    assert len(s3.keys("files", "backups/")) == 1
+    s3.root.joinpath("files", s3.keys("files", "backups/")[0]).rename(archive)
+    assert cloud.main(["load", str(archive), "--replace"]) == 0
+    assert rows(place, "model_events")[-1]["event"] == "pause"
+
+
+@needs_postgres
 def test_the_server_can_add_runs_after_a_load(aws):
     """The sequences continue after the copied rows; otherwise the first new experiment would fail."""
     cloud, _, archive, _, _ = aws

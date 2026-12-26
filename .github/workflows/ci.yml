@@ -69,7 +69,7 @@ jobs:
           docker run --rm --network none -e SHELLCHECK_OPTS=--severity=warning -v "$PWD":/repo:ro -w /repo
           rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
       - name: Shell scripts (errors only)
-        run: shellcheck --severity=error demo docker/grafana/entrypoint.sh docker/grafana/aws/render.sh infra/ecs/job.sh .githooks/pre-commit
+        run: shellcheck --severity=error demo docker/grafana/entrypoint.sh docker/grafana/aws/render.sh infra/ecs/job.sh infra/ecs/make-history.sh .githooks/pre-commit
       - name: Compose files are valid (dummy values, not secrets)
         env:
           GRAFANA_ADMIN_PASSWORD: ci-only
