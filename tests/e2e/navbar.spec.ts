@@ -123,6 +123,30 @@ for (const [path, name, address, health] of [
   });
 }
 
+for (const [width, workbench] of [[360, ''], [390, ''], [390, 'mlflow-dev:5000']] as const) test(`the run can be chosen at ${width} px ${workbench ? 'beside four tabs' : ''}`, async ({ page, backend }) => {
+  backend.config.workbench = workbench;
+  await page.setViewportSize({ width, height: 800 });
+  await page.goto('/');
+  await expectPart(page, 'Dự báo', forecast);
+  const inSight = async (what: ReturnType<typeof link>) => {
+    const box = (await what.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    return box;
+  };
+  await expect(selector(page)).toBeVisible();
+  await inSight(selector(page));
+  if (!workbench) for (const name of ['Dự báo', 'Vận hành', 'Mô hình']) {
+    const tab = await inSight(link(page, name));
+    expect(tab.x + tab.width).toBeLessThanOrEqual((await selector(page).boundingBox())!.x); // nothing lies under the selector
+  } else { // the fourth tab is brought into view beside the selector, not under it
+    await page.goto('/thu-nghiem');
+    await expect(link(page, 'Thử nghiệm')).toHaveAttribute('aria-current', 'page');
+    await expect(async () => expect((await inSight(link(page, 'Thử nghiệm'))).x + (await link(page, 'Thử nghiệm').boundingBox())!.width)
+      .toBeLessThanOrEqual((await inSight(selector(page))).x)).toPass({ timeout: 3000 });
+  }
+});
+
 test('disabled workbench, private data and a single run hide their controls', async ({ page, backend }) => {
   backend.config.workbench = '';
   backend.config.credit = 'none';

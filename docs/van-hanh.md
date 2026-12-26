@@ -43,12 +43,12 @@ Mọi thông số (hiệu chỉnh khoảng, ngưỡng giám sát, lịch train l
 
 Trang dành cho nhân viên bệnh viện, chỉ đọc. Nội dung, câu chữ và quy tắc: [giao thức độ tin cậy](giao-thuc-do-tin-cay.md), phần I. Phần tính nằm trong `src/bloodcast/reliability.py`, phần hiển thị trong `src/bloodcast/dashboard.py`, các con số trong `configs/public/forecast_page.yaml`.
 
-- **Bốn câu nhận xét,** xét theo thứ tự: "Chưa có kết luận" (thiếu số của hôm qua, hoặc chưa có dự báo cho ngày mai), "Cần kiểm tra thêm", "Chưa đủ ngày để nhận xét" (dưới 7 ngày), "Chưa có cảnh báo". Trang không khuyên dùng một con số khác.
+- **Bốn câu nhận xét,** xét theo thứ tự: "Cần kiểm tra thêm" (kể cả khi thiếu số của hôm qua), "Chưa đủ ngày để nhận xét" (hệ thống chưa đủ 28 ngày để xét cảnh báo), "Chưa có kết luận" (thiếu số của hôm qua, hoặc chưa có dự báo cho ngày mai), "Chưa có cảnh báo sai số". Trang không khuyên dùng một con số khác.
 - **Ba lý do cảnh báo:** hệ thống đang mở cảnh báo nhu cầu hay vượt mức cao (`upper_misses`); hệ thống đang mở cảnh báo sai số quá cao (`error_too_high`); hoặc 365 ngày gần nhất kém hơn trung bình 7 ngày rõ ràng. Hệ thống không có mức `upper_misses` thì trang tự đếm từ 7 trên 28 ngày.
-- **Ngày chưa có số** không được chấm và không được điền; trang nêu tên ngày đó.
+- **Ngày chưa có số** không được chấm và không được điền; trang nêu tên ngày đó. Thiếu quá 7 ngày thì ghi "không có số" thay cho "chưa có".
 - **Xem theo tháng** so các tháng với nhau và liệt kê mọi ngày của tháng được chọn, đến hết hôm trước.
 - **Hướng dẫn nhanh** chỉ vào từng chỗ trên trang trong bốn bước, mở lại lúc nào cũng được (`src/bloodcast/tour.py`, `tour.js`). **Định nghĩa kỹ thuật** chỉ hiện trong demo (`BLOODCAST_DEMO_OVERLAY=1`).
-- Trong demo, **Xem ngày khác** cho chọn hoặc gõ ngày rồi nhấn Enter, và có nút đến ngày bắt đầu cảnh báo hoặc đổi mô hình. Số thực của ngày đó được ghi riêng vì chỉ biết sau khi đã dự báo.
+- Trong demo, **Xem ngày khác** cho chọn hoặc gõ ngày rồi nhấn Enter, và có nút đến ngày có cảnh báo mới hoặc đổi mô hình. Số thực của ngày đó được ghi riêng vì chỉ biết sau khi đã dự báo.
 
 ## Ai dùng địa chỉ nào
 

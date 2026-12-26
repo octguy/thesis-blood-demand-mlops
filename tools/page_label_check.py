@@ -11,7 +11,7 @@ Those alerts are stored in the operations store, night by night, so "level" and 
 Reads the forecasts, demand and alerts of one store (a copy), or daily_scores.csv of one finished policy study, and asks the page itself (`bloodcast.reliability.assess`) what it would have
 said every morning, from the first day of the study on, as after a new installation: days before the study are not known to it.
 Writes one line per policy and conclusion: number of days and of separate episodes, mean error in bags, and the share of days with
-demand above the range. For the marked days also the difference to the "Chưa có cảnh báo" days with its interval: whole blocks of
+demand above the range. For the marked days also the difference to the "Chưa có cảnh báo sai số" days with its interval: whole blocks of
 days are drawn from the year (settings of the page); draws without a day of both kinds say nothing and are counted.
 A day without a real number gets its label like every other morning, but no error: `scored_days` are the days the means are over.
 It describes only. Rule "new" was written after the 2019 results were seen, so 2019 is no test of it.

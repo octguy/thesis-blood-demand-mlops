@@ -3,7 +3,7 @@ import { expect, test, type FrameLocator, type Page } from '@playwright/test';
 import { serve } from './serve';
 
 const shots = process.env.TOUR_SHOTS; // a folder for a picture of every step
-const places = ['.bc .f', '.bc .range', '.bc .error', '.st-key-bc_month'];
+const places = ['.bc .f', '.bc .error', '.bc .range', '.st-key-bc_month'];
 type Where = Page | FrameLocator;
 
 const startButton = (on: Where) => on.getByRole('button', { name: 'Hướng dẫn nhanh' });

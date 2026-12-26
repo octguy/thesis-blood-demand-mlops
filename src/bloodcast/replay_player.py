@@ -301,7 +301,8 @@ def recorded_snapshot(bundle, frame):
     day = forecast["d"]
     # Observations and alerts from the target day were unknown when it was issued.
     monitoring = [
-        {key: row.get(field) for field, key in _SCORE_FIELDS.items()}
+        # Without rolling values in the recording the page counts the days itself, so their absence must stay visible.
+        {key: row.get(field) for field, key in _SCORE_FIELDS.items() if field != "rs" or field in row}
         for row in bundle["monitoring"]
         if row["d"] < day
     ]
@@ -358,16 +359,19 @@ def recorded_snapshot(bundle, frame):
 
 
 def _next_event(bundle, frame, rules):
-    """The next day on which something begins that a reader sees: the page gives a warning it did not give the day before, or
-    another model takes over. Returns the day and what it is, or None."""
+    """The next day on which something begins that a reader sees: the page gives a reason to check it did not give the day
+    before, or another model takes over. Returns the day and what it is, or None."""
+    from bloodcast.dashboard import reasons  # that page imports this module
+
     def warnings(index):
-        return set(rel.assess_snapshot(recorded_snapshot(bundle, index), rules).warnings)
+        seen = rel.assess_snapshot(recorded_snapshot(bundle, index), rules)
+        return dict(zip(seen.warnings, reasons(seen)))
 
     days, before = bundle["forecasts"], warnings(frame)
     for index in range(frame + 1, len(days)):
         now, said = warnings(index), []
-        if now - before:
-            said.append("trang bắt đầu có cảnh báo")
+        if new := [text[0].lower() + text[1:] for why, text in now.items() if why not in before]:
+            said.append(f"trang {'có thêm một lý do cảnh báo' if before else 'bắt đầu cảnh báo'}: {' và '.join(new)}")
         if str(days[index].get("v")) != str(days[index - 1].get("v")):
             said.append(f"mô hình v{days[index]['v']} thay v{days[index - 1]['v']}")
         if said:
@@ -438,7 +442,7 @@ def _transport_controls(bundle, frame, direction):
             state["bc_seek_changed"] = True
 
     if direction:
-        st.progress(frame / last, text=days[frame])
+        st.progress(frame / last, text=f"{date.fromisoformat(days[frame]):%d/%m/%Y}")
     if last:
         chosen = st.date_input(
             "Ngày muốn xem",
@@ -469,7 +473,9 @@ def _transport_controls(bundle, frame, direction):
             "Tốc độ", _SPEEDS, key="bc_speed", on_change=change_speed,
             format_func=lambda n: f"{n} ngày/s",
         )
-        if st.button("Đến ngày bắt đầu cảnh báo hoặc đổi mô hình", disabled=frame == last):
+        if frame == last:
+            st.caption("Đang ở ngày cuối, không còn ngày nào sau đó. Chọn một ngày sớm hơn để dùng nút dưới.")
+        if st.button("Đến ngày có cảnh báo mới hoặc đổi mô hình", disabled=frame == last):
             found = _next_event(bundle, frame, rel.load_rules())
             if found:
                 seek(found[0])

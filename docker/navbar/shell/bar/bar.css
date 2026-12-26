@@ -29,4 +29,5 @@ main{position:relative;flex:1;min-height:0}
 .message{margin:0;padding:48px 20px;text-align:center;color:var(--muted)}
 .message.over{padding:8px 20px;background:#fdf0d5;color:#7a4200}
 .message button{display:block;margin:14px auto 0;padding:7px 16px;font:inherit;color:var(--text);background:#fff;border:1px solid var(--line);border-radius:8px;cursor:pointer}
-@media(max-width:480px){.bar .credit{order:1;margin-left:0}.bar .credit:not([hidden])+.runs{margin-left:9px}.bar{padding:0 8px;gap:0}.bar .name{margin:0 6px}.bar a{padding:2px 9px 0}.sub{padding:0 3px}}
+/* On a phone the tabs scroll, the chosen run stays in sight at the right, and a tab brought into view does not stop under it. */
+@media(max-width:480px){.bar .name{display:none}.bar{scroll-padding-right:120px}.bar .runs{position:sticky;right:0;max-width:112px;box-shadow:-8px 0 8px #fff}.bar .credit{order:1;margin-left:0}.bar .credit:not([hidden])+.runs{margin-left:9px}.bar{padding:0 8px;gap:0}.bar a{padding:2px 9px 0}.sub{padding:0 3px}}
