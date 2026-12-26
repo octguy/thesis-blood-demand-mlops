@@ -74,6 +74,7 @@ def test_every_panel_shows_its_rows(client, env):
     assert "7 &gt;= 6" in alerts and "critical" in alerts and "Retrain 2019-04-11" not in alerts
     assert "-10.0%" in _section(r.text, "Decisions")
     if env == "prod":
+        assert r.text.index("<h2>Open alerts") < r.text.index("<h2>Flow runs") < r.text.index("<h2>MAE")
         assert "failed" in _section(r.text, "Pipeline") and "2019-04-10 01:02 UTC" in _section(r.text, "Last run")
         assert _section(r.text, "Flow runs").index("failed") < _section(r.text, "Flow runs").index(">ok<")
 
@@ -88,7 +89,7 @@ def test_annotations_are_on_the_charts_that_grafana_marks(client):
 def test_the_page_follows_the_day_shown(client):
     html = client.get("/operations", params={"start": "2019-01-01", "end": "2019-02-01"}).text
     assert "Prod · 2019-02-01" in html and "v1" in _section(html, "Champion")
-    assert "Nothing to show" in _section(html, "Open alerts") and "Nothing to show" in _section(html, "Decisions")
+    assert "None open" in _section(html, "Open alerts") and "Nothing to show" in _section(html, "Decisions")
 
 
 @pytest.mark.parametrize("query, code", [("env=other", 422), ("env=prod'--", 422), ("end=2019-02-01'", 422), ("start=2019-03-01&end=2019-02-01", 400)])

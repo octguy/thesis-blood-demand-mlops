@@ -110,7 +110,7 @@ SELECT CASE WHEN {state('automation_paused')} IS NULL OR {state('automation_paus
 ALERTS = f"""
 WITH h AS (
   SELECT incidents, forecast_date = (SELECT MAX(forecast_date) FROM incident_history) AS newest FROM incident_history
-  WHERE forecast_date = (SELECT MAX(forecast_date) FROM incident_history WHERE forecast_date <= {ASOF}))
+  WHERE forecast_date = (SELECT MAX(forecast_date) FROM incident_history WHERE forecast_date <= {ASOF})), active AS (
 SELECT json_extract(i.value, '$.rule') AS rule,
   CASE json_extract(i.value, '$.rule')
     WHEN 'coverage_too_low' THEN printf('%.1f%% < %.1f%%', json_extract(i.value, '$.value') * 100, json_extract(i.value, '$.threshold') * 100)
@@ -132,7 +132,13 @@ SELECT json_extract(i.value, '$.rule') AS rule,
   json_extract(i.value, '$.first_seen') AS since,
   json_extract(i.value, '$.last_checked') AS measured
 FROM h, json_each(h.incidents) i
-ORDER BY json_extract(i.value, '$.level') != 'CRITICAL', since
+)
+SELECT * FROM active
+UNION ALL
+SELECT CASE WHEN EXISTS (SELECT 1 FROM h) THEN 'None open' ELSE 'Nothing recorded' END,
+       NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM active)
+ORDER BY severity, since
 """
 
 # Mean absolute error of the middle forecast over the last `window_days` scored nights; a partial window shows nothing.
@@ -145,8 +151,9 @@ WHERE {within('a.date')} GROUP BY a.rn ORDER BY a.date
 PINBALL = f"""
 SELECT {epoch('date')} AS time, rolling_score AS rolling, score AS daily,
   json_extract({state('reference_score')}, '$') AS reference,
-  json_extract({state('reference_score')}, '$') * {th('score_ratio_warning')} AS warning,
-  json_extract({state('reference_score')}, '$') * {th('score_ratio_critical')} AS critical
+  json_extract({state('reference_score')}, '$') * CASE WHEN {th('score_ratio_warning')} < {th('score_ratio_critical')}
+    THEN {th('score_ratio_warning')} END AS warning,
+  json_extract({state('reference_score')}, '$') * COALESCE({th('score_ratio_critical')}, {th('score_ratio_warning')}) AS critical
 FROM monitoring WHERE {within('date')} ORDER BY date
 """
 COVERAGE = f"""
@@ -240,7 +247,7 @@ LEFT JOIN (SELECT g.rowid AS id,
 LEFT JOIN (SELECT p.rowid AS id, COALESCE(json_extract(p.details, '$.reason'),
     (SELECT json_extract(t.details, '$.reason') FROM model_events t WHERE t.event = 'train' AND t.model_version = p.model_version AND t.rowid < p.rowid ORDER BY t.rowid DESC LIMIT 1)) AS reason
   FROM model_events p) r ON r.id = e.rowid
-WHERE e.event != 'train' AND e.date <= {ASOF})
+WHERE e.event NOT IN ('train', 'value_confirmed') AND e.date <= {ASOF})
 ORDER BY date DESC, id DESC
 """
 
@@ -351,41 +358,12 @@ panels = [
          mappings=colors(on=GREEN)),
 ]
 panels += [
-    table("Open alerts", "Open incidents on the last night up to the day shown. value / limit is the measurement that night; since is the first day it crossed the limit; action is what the system will do about it, known only for the last night (a dash before).", ALERTS, 8, 24, 6, overrides=[
+    table("Open alerts", "Forecast quality alerts at the last night up to the day shown. Since is when the alert first opened, possibly before it became critical. Value, limit and severity are from the night shown. Action is known only for the latest night. Monitor only means this rule does not trigger retraining, even with Auto on.", ALERTS, 8, 24, 6, overrides=[
         {"matcher": {"id": "byName", "options": "severity"}, "properties": [
             {"id": "custom.cellOptions", "value": {"type": "color-text"}},
             {"id": "mappings", "value": colors(critical=RED, warning=ORANGE)}]}]),
-    timeseries(f"MAE{W}", "Mean absolute error of the middle forecast, in the unit of demand, over the last window of scored nights (line) and each day (points). It explains the pinball loss and has no limit of its own: no alert uses it. A window not yet full has no value.",
-               MAE, 0, 14, 8, 8, minimum=0, overrides=[line("daily", GRAY, points=True, hidden_line=True), line("rolling", BLUE)]),
-    timeseries(f"Pinball loss{W}", "Mean pinball loss of the champion over the last window of scored nights (line), each day (points), the reference measured at validation and the warning / critical limits. Symmetric log scale. A window not yet full has no value.",
-               PINBALL, 8, 14, 8, 8, symlog=True, overrides=[
-                   line("daily", GRAY, points=True, hidden_line=True), line("rolling", BLUE), line("reference", GRAY, dash=True, width=1),
-                   line("warning", ORANGE, dash=True, width=1), line("critical", RED, dash=True, width=1)]),
-    timeseries(f"Coverage{W}", "Share of days the actual lay inside the interval, over the last window of scored nights: served (calibrated) and raw (model) interval, the target, and the raw-interval limits.",
-               COVERAGE, 16, 14, 8, 8, unit="percentunit", overrides=[
-                   line("served", BLUE), line("raw", GRAY), line("target", GRAY, dash=True, width=1),
-                   line("warning (raw)", ORANGE, dash=True, width=1), line("critical (raw)", RED, dash=True, width=1)]),
-    timeseries(f"Miss above / below{W}", "Days in the last window of scored nights with the actual above the served upper bound or below the lower bound, and the alert limits. A window not yet full has no value.",
-               MISSES, 0, 22, 12, 7, unit="none", minimum=0, overrides=[
-                   line("above", PURPLE, points=True), line("below", TEAL, dash=True, points=True),
-                   line("limit above", ORANGE, dash=True, width=1), line("limit below", ORANGE, dash=True, width=1)]),
-    timeseries("PSI demand${psi_window}", "Population stability index of the last window of demand against the training reference, at each weekly check, and the warning / critical limits.",
-               PSI, 12, 22, 12, 7, span=None, overrides=[
-                   line("psi", BLUE, points=True), line("warning", ORANGE, dash=True, width=1), line("critical", RED, dash=True, width=1)]),
-    timeseries("Night duration (s)", "Seconds each nightly run took, by forecast date. Crosses are failed attempts (at the time they ran) and interrupted attempts (at 0).",
-               NIGHTS, 0, 29, 24, 6, unit="suffix: s", minimum=0, span=None, overrides=[
-                   line("ok", BLUE, points=True, hidden_line=True), line("failed", RED, points=True, hidden_line=True), line("interrupted", ORANGE, points=True, hidden_line=True)]),
-    table("Decisions", "Model decisions up to the day shown, newest first. candidate / champion are mean pinball over the days scored; delta is the candidate against the champion (negative is better). trigger is what started the candidate (alert rule, schedule) or the manual reason.",
-          DECISIONS, 35, 24, 10, overrides=[
-              hide("link"),
-              *({"matcher": {"id": "byName", "options": name}, "properties": [{"id": "custom.width", "value": width}]}
-                for name, width in (("date", 105), ("event", 130), ("version", 90), ("mlflow", 70), ("delta", 75), ("candidate", 90), ("champion", 90), ("days", 60), ("operator", 90))),
-              {"matcher": {"id": "byName", "options": "mlflow"}, "properties": ["@@LINKS@@"]},
-              {"matcher": {"id": "byName", "options": "delta"}, "properties": [{"id": "unit", "value": "percentunit"}, {"id": "decimals", "value": 1}]},
-              {"matcher": {"id": "byName", "options": "candidate"}, "properties": [{"id": "decimals", "value": 3}]},
-              {"matcher": {"id": "byName", "options": "champion"}, "properties": [{"id": "decimals", "value": 3}]}]),
     table("Flow runs", "Nightly flow runs in the time range, failed first, then interrupted, then newest. logs opens the Prefect run with its log (Production only, when the run has an id). commit, config and data are the code, configuration and source file (SHA-256) behind the forecast of that run.",
-          FLOW_RUNS, 45, 24, 8, overrides=[
+          FLOW_RUNS, 14, 24, 8, overrides=[
               hide("link"),
               *({"matcher": {"id": "byName", "options": name}, "properties": [{"id": "custom.width", "value": width}]}
                 for name, width in (("date", 105), ("status", 100), ("seconds", 80), ("prefect", 70), ("run", 90), ("commit", 85), ("config", 90), ("data", 90))),
@@ -394,6 +372,35 @@ panels += [
               {"matcher": {"id": "byName", "options": "status"}, "properties": [
                   {"id": "custom.cellOptions", "value": {"type": "color-text"}},
                   {"id": "mappings", "value": colors(failed=RED, interrupted=ORANGE)}]}]),
+    timeseries(f"MAE{W}", "Mean absolute error of the middle forecast, in the unit of demand, over the last window of scored nights (line) and each day (points). It explains the pinball loss and has no limit of its own: no alert uses it. A window not yet full has no value.",
+               MAE, 0, 22, 8, 8, minimum=0, overrides=[line("daily", GRAY, points=True, hidden_line=True), line("rolling", BLUE)]),
+    timeseries(f"Pinball loss{W}", "Pinball loss weights underestimates by the forecast quantile and overestimates by its complement. Lower is better. Points average the quantiles each day. The line averages a full window. Reference comes from validation. An absent limit is unset in this store or, for warning, unreachable because critical applies first. Symmetric log scale.",
+               PINBALL, 8, 22, 8, 8, symlog=True, overrides=[
+                   line("daily", GRAY, points=True, hidden_line=True), line("rolling", BLUE), line("reference", GRAY, dash=True, width=1),
+                   line("warning", ORANGE, dash=True, width=1), line("critical", RED, dash=True, width=1)]),
+    timeseries(f"Coverage{W}", "Coverage is the share of scored days inside the interval. Raw uses the model output. Served uses what users saw after any adjustment. Limits apply to raw coverage. A missing limit line means the store has no such limit.",
+               COVERAGE, 16, 22, 8, 8, unit="percentunit", overrides=[
+                   line("served", BLUE), line("raw", GRAY), line("target", GRAY, dash=True, width=1),
+                   line("warning (raw)", ORANGE, dash=True, width=1), line("critical (raw)", RED, dash=True, width=1)]),
+    timeseries(f"Miss above / below{W}", "Days in the last window of scored nights with the actual above the served upper bound or below the lower bound, and the alert limits. A missing limit line means the store has no such limit. A window not yet full has no value.",
+               MISSES, 0, 30, 12, 7, unit="none", minimum=0, overrides=[
+                   line("above", PURPLE, points=True), line("below", TEAL, dash=True, points=True),
+                   line("limit above", ORANGE, dash=True, width=1), line("limit below", ORANGE, dash=True, width=1)]),
+    timeseries("PSI demand${psi_window}", "Population stability index (PSI) compares the shares of demand in each band of the training reference with the recent window, which can include days before the first forecast. Larger values mean a bigger shift. A missing limit line means the store has no such limit.",
+               PSI, 12, 30, 12, 7, span=None, overrides=[
+                   line("psi", BLUE, points=True), line("warning", ORANGE, dash=True, width=1), line("critical", RED, dash=True, width=1)]),
+    timeseries("Night duration (s)", "Seconds each nightly run took, by forecast date. Crosses are failed attempts (at the time they ran) and interrupted attempts (at 0).",
+               NIGHTS, 0, 37, 24, 6, unit="suffix: s", minimum=0, span=None, overrides=[
+                   line("ok", BLUE, points=True, hidden_line=True), line("failed", RED, points=True, hidden_line=True), line("interrupted", ORANGE, points=True, hidden_line=True)]),
+    table("Decisions", "Model decisions, newest first. Delta compares candidate mean pinball with the champion on the same days. Negative is better. A slightly worse candidate can pass within the configured tolerance and enter shadow evaluation. A pass alone does not promote it. Markers show promotions, rejections, failed gates and rollbacks.",
+          DECISIONS, 43, 24, 10, overrides=[
+              hide("link"),
+              *({"matcher": {"id": "byName", "options": name}, "properties": [{"id": "custom.width", "value": width}]}
+                for name, width in (("date", 105), ("event", 130), ("version", 90), ("mlflow", 70), ("delta", 75), ("candidate", 90), ("champion", 90), ("days", 60), ("operator", 90))),
+              {"matcher": {"id": "byName", "options": "mlflow"}, "properties": ["@@LINKS@@"]},
+              {"matcher": {"id": "byName", "options": "delta"}, "properties": [{"id": "unit", "value": "percentunit"}, {"id": "decimals", "value": 1}]},
+              {"matcher": {"id": "byName", "options": "candidate"}, "properties": [{"id": "decimals", "value": 3}]},
+              {"matcher": {"id": "byName", "options": "champion"}, "properties": [{"id": "decimals", "value": 3}]}]),
 ]
 for p, (i, _) in zip(panels, enumerate(panels)):
     p["id"] = i + 1
@@ -430,13 +437,13 @@ def dev_board():
     board["time"] = {"from": "2018-01-01T00:00:00.000Z", "to": "2018-12-31T23:59:59.000Z"}  # ops_zenodo_dev2018.yaml, not the Production period
     env = board["templating"]["list"][0]
     env.update(regex="/^Development store$/", current={"text": "Development store", "value": "bloodcast-dev"})
-    night = next(p for p in board["panels"] if p["title"] == "Night duration (s)")["gridPos"]
+    gaps = [p["gridPos"] for p in board["panels"] if p["title"] in ("Night duration (s)", "Flow runs")]
     board["panels"] = [p for p in board["panels"] if p["title"] not in SCHEDULE_ONLY]
     for n, tile in enumerate(p for p in board["panels"] if p["title"].endswith(LATEST)):
         tile["gridPos"].update(x=8 * n, w=8)
     for panel in board["panels"]:
-        if panel["gridPos"]["y"] > night["y"]:
-            panel["gridPos"]["y"] -= night["h"]
+        grid = panel["gridPos"]
+        grid["y"] -= sum(g["h"] for g in gaps if g["y"] < grid["y"])
         if panel["title"] == "Decisions":  # Dev models are not in the Production MLflow
             panel["fieldConfig"]["overrides"] = [o for o in panel["fieldConfig"]["overrides"] if o["matcher"]["options"] != "mlflow"] + [hide("mlflow")]
     kept = {p["id"] for p in board["panels"]}

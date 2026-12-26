@@ -384,7 +384,7 @@ def test_open_alerts_table_has_value_limit_since_and_the_next_action(store, tmp_
     assert list(run(edited(store, tmp_path, **{**base, "challenger": "9"}), sql_of("Open alerts"))["action"])[1] == "Blocked: shadow"
     held = edited(store, tmp_path, **{**base, "automation_paused": {"since": "2019-03-01", "reason": "x", "operator": "Lan"}})
     assert list(run(held, sql_of("Open alerts"))["action"])[1] == "Blocked: paused"
-    assert run(edited(store, tmp_path, **{**base, "incidents": []}), sql_of("Open alerts")).empty
+    assert run(edited(store, tmp_path, **{**base, "incidents": []}), sql_of("Open alerts"))["rule"].tolist() == ["None open"]
 
 
 def test_decision_log_is_newest_first_with_numbers_trigger_and_operator(store, tmp_path):
@@ -405,7 +405,9 @@ def test_decision_log_is_newest_first_with_numbers_trigger_and_operator(store, t
                      (json.dumps({"replaced": "3", "reason": "bad data", "operator": "Minh"}),))
         conn.execute("INSERT INTO model_events (date, event, model_version, details) VALUES ('2019-12-31', 'gate_fail', 'candidate', ?)",
                      (json.dumps({"reason": "alert:upper_misses", "retry": True, "candidate_pinball": 4.2, "champion_pinball": 4.0, "gate_days": 28}),))
+        conn.execute("INSERT INTO model_events (date, event, model_version, details) VALUES ('2019-12-31', 'value_confirmed', '1', '{}')")
     log = run(manual, sql_of("Decisions"))
+    assert "value_confirmed" not in set(log["event"])
     fail, rollback = log.iloc[0], log.iloc[1]
     assert (fail["event"], fail["version"], fail["trigger"], fail["days"]) == ("Gate fail", "—", "retry · upper_misses", 28)
     assert fail["delta"] == pytest.approx(0.05)
@@ -636,7 +638,7 @@ def test_no_panel_errors_on_an_empty_store_or_one_without_a_champion(tmp_path):
             run(db, sql)  # raises on any SQL error
     assert value(empty, "Pipeline") == "unknown" and value(empty, "Champion") is None
     assert value(empty, "Challenger") == "—" and value(empty, "Auto") == "on" and value(empty, "Next review") == "—"
-    assert run(empty, sql_of("Open alerts")).empty and run(empty, sql_of("Decisions")).empty
+    assert run(empty, sql_of("Open alerts"))["rule"].tolist() == ["Nothing recorded"] and run(empty, sql_of("Decisions")).empty
 
 
 def test_a_store_made_before_the_policy_recorded_its_windows_still_draws_the_window(store, tmp_path):
@@ -854,3 +856,20 @@ def test_production_dashboard_links_to_the_engineers_workbench_when_there_is_one
 def test_prefect_opens_without_its_promotional_dialog():
     base = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]["prefect-server"]["environment"]
     assert base["PREFECT_SERVER_UI_SHOW_PROMOTIONAL_CONTENT"] == "false"
+
+@pytest.mark.parametrize("critical", [1.41, 1.5, None])
+def test_pinball_has_no_warning_when_only_critical_can_fire(store, tmp_path, critical):
+    db = edited(store, tmp_path, reference_score=4, rule_thresholds={"score_ratio_warning": 1.5, "score_ratio_critical": critical})
+    got = run(db, sql_of("Pinball loss${window}"))
+    assert got["warning"].isna().all()
+    assert got["critical"].iloc[0] == pytest.approx(4 * (critical or 1.5))
+
+
+def test_run_history_and_explanations():
+    panels = {p["title"]: p for p in OPS["panels"]}
+    alerts, runs = (panels[k]["gridPos"] for k in ("Open alerts", "Flow runs"))
+    assert alerts["y"] + alerts["h"] == runs["y"] < panels["MAE${window}"]["gridPos"]["y"]
+    for title, text in [("Open alerts", "before it became critical"), ("Decisions", "tolerance"),
+                        ("Pinball loss${window}", "quantile"), ("Coverage${window}", "after any adjustment"),
+                        ("PSI demand${psi_window}", "bigger shift")]:
+        assert text in panels[title]["description"]

@@ -121,7 +121,7 @@ VALUE, LIMIT = "(i.value ->> 'value')::float8", "(i.value ->> 'threshold')::floa
 ALERTS = f"""
 WITH h AS (
   SELECT incidents, forecast_date = (SELECT MAX(forecast_date) FROM incident_history) AS newest FROM incident_history
-  WHERE forecast_date = (SELECT MAX(forecast_date) FROM incident_history WHERE forecast_date <= {ASOF}))
+  WHERE forecast_date = (SELECT MAX(forecast_date) FROM incident_history WHERE forecast_date <= {ASOF})), active AS (
 SELECT i.value ->> 'rule' AS rule,
   CASE
     WHEN i.value ->> 'rule' = 'coverage_too_low' THEN {fixed(f"{VALUE} * 100", 1)} || '% < ' || {fixed(f"{LIMIT} * 100", 1)} || '%'
@@ -141,7 +141,13 @@ SELECT i.value ->> 'rule' AS rule,
   i.value ->> 'first_seen' AS since,
   i.value ->> 'last_checked' AS measured
 FROM h, LATERAL {each('h.incidents')} AS i(value)
-ORDER BY (i.value ->> 'level') != 'CRITICAL', since
+)
+SELECT * FROM active
+UNION ALL
+SELECT CASE WHEN EXISTS (SELECT 1 FROM h) THEN 'None open' ELSE 'Nothing recorded' END,
+       NULL, NULL, NULL, NULL, NULL
+WHERE NOT EXISTS (SELECT 1 FROM active)
+ORDER BY severity, since
 """
 MAE = f"""
 WITH r AS (SELECT date, abs_error, ROW_NUMBER() OVER (ORDER BY date) AS rn FROM monitoring), n AS (SELECT {WINDOW_DAYS} AS n)
@@ -152,8 +158,9 @@ WHERE {within('a.date')} GROUP BY a.rn, a.date, a.abs_error, n.n ORDER BY a.date
 PINBALL = f"""
 SELECT {epoch('date')} AS time, rolling_score AS rolling, score AS daily,
   {num(state('reference_score'))} AS reference,
-  {num(state('reference_score'))} * {th('score_ratio_warning')} AS warning,
-  {num(state('reference_score'))} * {th('score_ratio_critical')} AS critical
+  {num(state('reference_score'))} * CASE WHEN {th('score_ratio_warning')} < {th('score_ratio_critical')}
+    THEN {th('score_ratio_warning')} END AS warning,
+  {num(state('reference_score'))} * COALESCE({th('score_ratio_critical')}, {th('score_ratio_warning')}) AS critical
 FROM monitoring WHERE {within('date')} ORDER BY date
 """
 COVERAGE = f"""
@@ -241,7 +248,7 @@ LEFT JOIN (SELECT g.rowid AS id,
 LEFT JOIN (SELECT p.rowid AS id, COALESCE({detail('reason', 'p')},
     (SELECT {detail('reason', 't')} FROM model_events t WHERE t.event = 'train' AND t.model_version = p.model_version AND t.rowid < p.rowid ORDER BY t.rowid DESC LIMIT 1)) AS reason
   FROM model_events p) r ON r.id = e.rowid
-WHERE e.event != 'train' AND e.date <= {ASOF}) decisions
+WHERE e.event NOT IN ('train', 'value_confirmed') AND e.date <= {ASOF}) decisions
 ORDER BY date DESC, id DESC
 """
 

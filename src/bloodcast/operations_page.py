@@ -98,6 +98,8 @@ def _chart(panel: dict, rows: list[dict], spans: list[dict], marks: list[dict], 
         look = panel["series"].get(name, {})
         color = COLORS.get(look.get("color"), COLORS["blue"])
         points = [(r["time"], r[name]) for r in rows if r[name] is not None]
+        if not points:
+            continue
         if look.get("line", True):
             path, last = [], None
             for t, v in points:
@@ -210,8 +212,8 @@ def render(query, env: str, start: date | None, end: date | None, dialect: str =
 <label>Day shown <input type="date" name="end" value="{end}" required></label><button>Show</button><a href="?{everything}">Latest year</a>
 <span class="note">Tiles marked latest are the state now. Times are UTC. Reloads every minute.</span></form>
 <div class="tiles">{"".join(parts["stat"])}</div>
-<div class="block">{parts["table"][0]}</div><div class="charts">{"".join(parts["timeseries"])}</div>
-{"".join(f'<div class="block">{t}</div>' for t in parts["table"][1:])}</body></html>"""
+{"".join(f'<div class="block">{t}</div>' for t in parts["table"][:-1])}<div class="charts">{"".join(parts["timeseries"])}</div>
+{"".join(f'<div class="block">{t}</div>' for t in parts["table"][-1:])}</body></html>"""
 
 
 def router(query, dialect=lambda env: "sql") -> APIRouter:

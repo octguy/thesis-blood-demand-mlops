@@ -86,7 +86,7 @@
     "filter": {
      "exclude": false,
      "ids": [
-      12
+      13
      ]
     }
    },
@@ -111,7 +111,7 @@
     "filter": {
      "exclude": false,
      "ids": [
-      13
+      14
      ]
     }
    },
@@ -136,7 +136,7 @@
     "filter": {
      "exclude": false,
      "ids": [
-      14
+      15
      ]
     }
    },
@@ -161,7 +161,7 @@
     "filter": {
      "exclude": false,
      "ids": [
-      15
+      16
      ]
     }
    },
@@ -185,11 +185,11 @@
     "filter": {
      "exclude": false,
      "ids": [
-      11,
       12,
       13,
       14,
-      15
+      15,
+      16
      ]
     }
    }
@@ -551,7 +551,7 @@
    "id": 10,
    "type": "table",
    "title": "Open alerts",
-   "description": "Open incidents on the last night up to the day shown. value / limit is the measurement that night; since is the first day it crossed the limit; action is what the system will do about it, known only for the last night (a dash before).",
+   "description": "Forecast quality alerts at the last night up to the day shown. Since is when the alert first opened, possibly before it became critical. Value, limit and severity are from the night shown. Action is known only for the latest night. Monitor only means this rule does not trigger retraining, even with Auto on.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
@@ -570,8 +570,8 @@
       "uid": "${env}"
      },
      "queryType": "table",
-     "rawQueryText": "WITH h AS ( SELECT incidents, forecast_date = (SELECT MAX(forecast_date) FROM incident_history) AS newest FROM incident_history WHERE forecast_date = (SELECT MAX(forecast_date) FROM incident_history WHERE forecast_date <= date($__to / 1000, 'unixepoch'))) SELECT json_extract(i.value, '$.rule') AS rule, CASE json_extract(i.value, '$.rule') WHEN 'coverage_too_low' THEN printf('%.1f%% < %.1f%%', json_extract(i.value, '$.value') * 100, json_extract(i.value, '$.threshold') * 100) WHEN 'upper_misses' THEN printf('%d >= %d', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) WHEN 'lower_misses' THEN printf('%d >= %d', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) WHEN 'demand_drift' THEN printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) ELSE printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) END AS \"value / limit\", CASE WHEN NOT h.newest THEN '—' WHEN NOT EXISTS (SELECT 1 FROM json_each(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.trigger_rules')) t WHERE t.value = json_extract(i.value, '$.rule')) THEN 'Monitor only' WHEN (SELECT value FROM state WHERE key = 'automation_paused') IS NOT NULL AND (SELECT value FROM state WHERE key = 'automation_paused') != 'null' THEN 'Blocked: paused' WHEN json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') IS NOT NULL THEN 'Blocked: shadow' WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.retry_while_open') AND json_extract((SELECT value FROM state WHERE key = 'last_train'), '$') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+1 day'), date(json_extract((SELECT value FROM state WHERE key = 'last_train'), '$'), '+' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.min_days_between'), 0) || ' days')) WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+1 day'), date(json_extract((SELECT value FROM state WHERE key = 'last_train'), '$'), '+' || json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') || ' days')) ELSE 'Monitor only' END AS action, CASE json_extract(i.value, '$.level') WHEN 'CRITICAL' THEN 'critical' ELSE 'warning' END AS severity, json_extract(i.value, '$.first_seen') AS since, json_extract(i.value, '$.last_checked') AS measured FROM h, json_each(h.incidents) i ORDER BY json_extract(i.value, '$.level') != 'CRITICAL', since",
-     "queryText": "WITH h AS ( SELECT incidents, forecast_date = (SELECT MAX(forecast_date) FROM incident_history) AS newest FROM incident_history WHERE forecast_date = (SELECT MAX(forecast_date) FROM incident_history WHERE forecast_date <= date($__to / 1000, 'unixepoch'))) SELECT json_extract(i.value, '$.rule') AS rule, CASE json_extract(i.value, '$.rule') WHEN 'coverage_too_low' THEN printf('%.1f%% < %.1f%%', json_extract(i.value, '$.value') * 100, json_extract(i.value, '$.threshold') * 100) WHEN 'upper_misses' THEN printf('%d >= %d', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) WHEN 'lower_misses' THEN printf('%d >= %d', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) WHEN 'demand_drift' THEN printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) ELSE printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) END AS \"value / limit\", CASE WHEN NOT h.newest THEN '—' WHEN NOT EXISTS (SELECT 1 FROM json_each(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.trigger_rules')) t WHERE t.value = json_extract(i.value, '$.rule')) THEN 'Monitor only' WHEN (SELECT value FROM state WHERE key = 'automation_paused') IS NOT NULL AND (SELECT value FROM state WHERE key = 'automation_paused') != 'null' THEN 'Blocked: paused' WHEN json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') IS NOT NULL THEN 'Blocked: shadow' WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.retry_while_open') AND json_extract((SELECT value FROM state WHERE key = 'last_train'), '$') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+1 day'), date(json_extract((SELECT value FROM state WHERE key = 'last_train'), '$'), '+' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.min_days_between'), 0) || ' days')) WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+1 day'), date(json_extract((SELECT value FROM state WHERE key = 'last_train'), '$'), '+' || json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') || ' days')) ELSE 'Monitor only' END AS action, CASE json_extract(i.value, '$.level') WHEN 'CRITICAL' THEN 'critical' ELSE 'warning' END AS severity, json_extract(i.value, '$.first_seen') AS since, json_extract(i.value, '$.last_checked') AS measured FROM h, json_each(h.incidents) i ORDER BY json_extract(i.value, '$.level') != 'CRITICAL', since",
+     "rawQueryText": "WITH h AS ( SELECT incidents, forecast_date = (SELECT MAX(forecast_date) FROM incident_history) AS newest FROM incident_history WHERE forecast_date = (SELECT MAX(forecast_date) FROM incident_history WHERE forecast_date <= date($__to / 1000, 'unixepoch'))), active AS ( SELECT json_extract(i.value, '$.rule') AS rule, CASE json_extract(i.value, '$.rule') WHEN 'coverage_too_low' THEN printf('%.1f%% < %.1f%%', json_extract(i.value, '$.value') * 100, json_extract(i.value, '$.threshold') * 100) WHEN 'upper_misses' THEN printf('%d >= %d', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) WHEN 'lower_misses' THEN printf('%d >= %d', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) WHEN 'demand_drift' THEN printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) ELSE printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) END AS \"value / limit\", CASE WHEN NOT h.newest THEN '—' WHEN NOT EXISTS (SELECT 1 FROM json_each(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.trigger_rules')) t WHERE t.value = json_extract(i.value, '$.rule')) THEN 'Monitor only' WHEN (SELECT value FROM state WHERE key = 'automation_paused') IS NOT NULL AND (SELECT value FROM state WHERE key = 'automation_paused') != 'null' THEN 'Blocked: paused' WHEN json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') IS NOT NULL THEN 'Blocked: shadow' WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.retry_while_open') AND json_extract((SELECT value FROM state WHERE key = 'last_train'), '$') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+1 day'), date(json_extract((SELECT value FROM state WHERE key = 'last_train'), '$'), '+' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.min_days_between'), 0) || ' days')) WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+1 day'), date(json_extract((SELECT value FROM state WHERE key = 'last_train'), '$'), '+' || json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') || ' days')) ELSE 'Monitor only' END AS action, CASE json_extract(i.value, '$.level') WHEN 'CRITICAL' THEN 'critical' ELSE 'warning' END AS severity, json_extract(i.value, '$.first_seen') AS since, json_extract(i.value, '$.last_checked') AS measured FROM h, json_each(h.incidents) i ) SELECT * FROM active UNION ALL SELECT CASE WHEN EXISTS (SELECT 1 FROM h) THEN 'None open' ELSE 'Nothing recorded' END, NULL, NULL, NULL, NULL, NULL WHERE NOT EXISTS (SELECT 1 FROM active) ORDER BY severity, since",
+     "queryText": "WITH h AS ( SELECT incidents, forecast_date = (SELECT MAX(forecast_date) FROM incident_history) AS newest FROM incident_history WHERE forecast_date = (SELECT MAX(forecast_date) FROM incident_history WHERE forecast_date <= date($__to / 1000, 'unixepoch'))), active AS ( SELECT json_extract(i.value, '$.rule') AS rule, CASE json_extract(i.value, '$.rule') WHEN 'coverage_too_low' THEN printf('%.1f%% < %.1f%%', json_extract(i.value, '$.value') * 100, json_extract(i.value, '$.threshold') * 100) WHEN 'upper_misses' THEN printf('%d >= %d', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) WHEN 'lower_misses' THEN printf('%d >= %d', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) WHEN 'demand_drift' THEN printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) ELSE printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) END AS \"value / limit\", CASE WHEN NOT h.newest THEN '—' WHEN NOT EXISTS (SELECT 1 FROM json_each(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.trigger_rules')) t WHERE t.value = json_extract(i.value, '$.rule')) THEN 'Monitor only' WHEN (SELECT value FROM state WHERE key = 'automation_paused') IS NOT NULL AND (SELECT value FROM state WHERE key = 'automation_paused') != 'null' THEN 'Blocked: paused' WHEN json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') IS NOT NULL THEN 'Blocked: shadow' WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.retry_while_open') AND json_extract((SELECT value FROM state WHERE key = 'last_train'), '$') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+1 day'), date(json_extract((SELECT value FROM state WHERE key = 'last_train'), '$'), '+' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.min_days_between'), 0) || ' days')) WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+1 day'), date(json_extract((SELECT value FROM state WHERE key = 'last_train'), '$'), '+' || json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') || ' days')) ELSE 'Monitor only' END AS action, CASE json_extract(i.value, '$.level') WHEN 'CRITICAL' THEN 'critical' ELSE 'warning' END AS severity, json_extract(i.value, '$.first_seen') AS since, json_extract(i.value, '$.last_checked') AS measured FROM h, json_each(h.incidents) i ) SELECT * FROM active UNION ALL SELECT CASE WHEN EXISTS (SELECT 1 FROM h) THEN 'None open' ELSE 'Nothing recorded' END, NULL, NULL, NULL, NULL, NULL WHERE NOT EXISTS (SELECT 1 FROM active) ORDER BY severity, since",
      "timeColumns": [
       "time"
      ]
@@ -628,7 +628,7 @@
    }
   },
   {
-   "id": 11,
+   "id": 12,
    "type": "timeseries",
    "title": "MAE${window}",
    "description": "Mean absolute error of the middle forecast, in the unit of demand, over the last window of scored nights (line) and each day (points). It explains the pinball loss and has no limit of its own: no alert uses it. A window not yet full has no value.",
@@ -730,10 +730,10 @@
    }
   },
   {
-   "id": 12,
+   "id": 13,
    "type": "timeseries",
    "title": "Pinball loss${window}",
-   "description": "Mean pinball loss of the champion over the last window of scored nights (line), each day (points), the reference measured at validation and the warning / critical limits. Symmetric log scale. A window not yet full has no value.",
+   "description": "Pinball loss weights underestimates by the forecast quantile and overestimates by its complement. Lower is better. Points average the quantiles each day. The line averages a full window. Reference comes from validation. An absent limit is unset in this store or, for warning, unreachable because critical applies first. Symmetric log scale.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
@@ -752,8 +752,8 @@
       "uid": "${env}"
      },
      "queryType": "time series",
-     "rawQueryText": "SELECT CAST(strftime('%s', date) AS INTEGER) AS time, rolling_score AS rolling, score AS daily, json_extract((SELECT value FROM state WHERE key = 'reference_score'), '$') AS reference, json_extract((SELECT value FROM state WHERE key = 'reference_score'), '$') * json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.score_ratio_warning') AS warning, json_extract((SELECT value FROM state WHERE key = 'reference_score'), '$') * json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.score_ratio_critical') AS critical FROM monitoring WHERE CAST(strftime('%s', date) AS INTEGER) BETWEEN $__from / 1000 AND $__to / 1000 ORDER BY date",
-     "queryText": "SELECT CAST(strftime('%s', date) AS INTEGER) AS time, rolling_score AS rolling, score AS daily, json_extract((SELECT value FROM state WHERE key = 'reference_score'), '$') AS reference, json_extract((SELECT value FROM state WHERE key = 'reference_score'), '$') * json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.score_ratio_warning') AS warning, json_extract((SELECT value FROM state WHERE key = 'reference_score'), '$') * json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.score_ratio_critical') AS critical FROM monitoring WHERE CAST(strftime('%s', date) AS INTEGER) BETWEEN $__from / 1000 AND $__to / 1000 ORDER BY date",
+     "rawQueryText": "SELECT CAST(strftime('%s', date) AS INTEGER) AS time, rolling_score AS rolling, score AS daily, json_extract((SELECT value FROM state WHERE key = 'reference_score'), '$') AS reference, json_extract((SELECT value FROM state WHERE key = 'reference_score'), '$') * CASE WHEN json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.score_ratio_warning') < json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.score_ratio_critical') THEN json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.score_ratio_warning') END AS warning, json_extract((SELECT value FROM state WHERE key = 'reference_score'), '$') * COALESCE(json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.score_ratio_critical'), json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.score_ratio_warning')) AS critical FROM monitoring WHERE CAST(strftime('%s', date) AS INTEGER) BETWEEN $__from / 1000 AND $__to / 1000 ORDER BY date",
+     "queryText": "SELECT CAST(strftime('%s', date) AS INTEGER) AS time, rolling_score AS rolling, score AS daily, json_extract((SELECT value FROM state WHERE key = 'reference_score'), '$') AS reference, json_extract((SELECT value FROM state WHERE key = 'reference_score'), '$') * CASE WHEN json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.score_ratio_warning') < json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.score_ratio_critical') THEN json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.score_ratio_warning') END AS warning, json_extract((SELECT value FROM state WHERE key = 'reference_score'), '$') * COALESCE(json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.score_ratio_critical'), json_extract((SELECT value FROM state WHERE key = 'rule_thresholds'), '$.score_ratio_warning')) AS critical FROM monitoring WHERE CAST(strftime('%s', date) AS INTEGER) BETWEEN $__from / 1000 AND $__to / 1000 ORDER BY date",
      "timeColumns": [
       "time"
      ]
@@ -924,10 +924,10 @@
    }
   },
   {
-   "id": 13,
+   "id": 14,
    "type": "timeseries",
    "title": "Coverage${window}",
-   "description": "Share of days the actual lay inside the interval, over the last window of scored nights: served (calibrated) and raw (model) interval, the target, and the raw-interval limits.",
+   "description": "Coverage is the share of scored days inside the interval. Raw uses the model output. Served uses what users saw after any adjustment. Limits apply to raw coverage. A missing limit line means the store has no such limit.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
@@ -1106,10 +1106,10 @@
    }
   },
   {
-   "id": 14,
+   "id": 15,
    "type": "timeseries",
    "title": "Miss above / below${window}",
-   "description": "Days in the last window of scored nights with the actual above the served upper bound or below the lower bound, and the alert limits. A window not yet full has no value.",
+   "description": "Days in the last window of scored nights with the actual above the served upper bound or below the lower bound, and the alert limits. A missing limit line means the store has no such limit. A window not yet full has no value.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
@@ -1285,10 +1285,10 @@
    }
   },
   {
-   "id": 15,
+   "id": 16,
    "type": "timeseries",
    "title": "PSI demand${psi_window}",
-   "description": "Population stability index of the last window of demand against the training reference, at each weekly check, and the warning / critical limits.",
+   "description": "Population stability index (PSI) compares the shares of demand in each band of the training reference with the recent window, which can include days before the first forecast. Larger values mean a bigger shift. A missing limit line means the store has no such limit.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
@@ -1426,10 +1426,10 @@
    }
   },
   {
-   "id": 17,
+   "id": 18,
    "type": "table",
    "title": "Decisions",
-   "description": "Model decisions up to the day shown, newest first. candidate / champion are mean pinball over the days scored; delta is the candidate against the champion (negative is better). trigger is what started the candidate (alert rule, schedule) or the manual reason.",
+   "description": "Model decisions, newest first. Delta compares candidate mean pinball with the champion on the same days. Negative is better. A slightly worse candidate can pass within the configured tolerance and enter shadow evaluation. A pass alone does not promote it. Markers show promotions, rejections, failed gates and rollbacks.",
    "datasource": {
     "type": "frser-sqlite-datasource",
     "uid": "${env}"
@@ -1448,8 +1448,8 @@
       "uid": "${env}"
      },
      "queryType": "table",
-     "rawQueryText": "SELECT date, event, version, CASE WHEN link != '' THEN 'open' END AS mlflow, delta, candidate, champion, days, operator, trigger, link FROM ( SELECT e.date AS date, e.rowid AS id, CASE e.event WHEN 'gate_pass' THEN 'Gate pass' WHEN 'gate_fail' THEN 'Gate fail' WHEN 'promote' THEN 'Promote' WHEN 'reject' THEN 'Reject' WHEN 'rollback' THEN 'Rollback' WHEN 'pause' THEN 'Pause' WHEN 'resume' THEN 'Resume' WHEN 'shadow_abort' THEN 'Shadow abort' ELSE e.event END AS event, CASE WHEN v.version IS NULL THEN '—' ELSE 'v' || v.version || COALESCE(' ← v' || json_extract(e.details, '$.replaced'), '') END AS version, CASE WHEN json_extract(e.details, '$.champion_pinball') > 0 THEN COALESCE(json_extract(e.details, '$.candidate_pinball'), json_extract(e.details, '$.challenger_pinball')) / json_extract(e.details, '$.champion_pinball') - 1 END AS delta, COALESCE(json_extract(e.details, '$.candidate_pinball'), json_extract(e.details, '$.challenger_pinball')) AS candidate, json_extract(e.details, '$.champion_pinball') AS champion, COALESCE(json_extract(e.details, '$.gate_days'), json_extract(e.details, '$.shadow_days')) AS days, COALESCE(json_extract(e.details, '$.operator'), '') AS operator, CASE WHEN e.event IN ('rollback', 'pause', 'resume') THEN 'manual' || COALESCE(' · ' || json_extract(e.details, '$.reason'), '') WHEN r.reason LIKE 'alert:%' THEN CASE WHEN json_extract(e.details, '$.retry') THEN 'retry · ' ELSE '' END || substr(r.reason, 7) WHEN r.reason LIKE 'initial%' THEN 'initial' ELSE COALESCE(r.reason, '') END AS trigger, CASE WHEN v.version IS NULL OR '__MLFLOW_URL__' = '' OR NOT '${env}' = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract((SELECT value FROM state WHERE key = 'registered_model'), '$') || '/versions/' || v.version || '?workflowType=machine_learning' END AS link FROM model_events e LEFT JOIN (SELECT g.rowid AS id, CASE WHEN g.event = 'gate_pass' THEN (SELECT t.model_version FROM model_events t WHERE t.event = 'train' AND t.date = g.date AND t.rowid > g.rowid ORDER BY t.rowid LIMIT 1) WHEN g.event IN ('gate_fail') THEN NULL WHEN g.model_version GLOB '[0-9]*' THEN g.model_version END AS version FROM model_events g) v ON v.id = e.rowid LEFT JOIN (SELECT p.rowid AS id, COALESCE(json_extract(p.details, '$.reason'), (SELECT json_extract(t.details, '$.reason') FROM model_events t WHERE t.event = 'train' AND t.model_version = p.model_version AND t.rowid < p.rowid ORDER BY t.rowid DESC LIMIT 1)) AS reason FROM model_events p) r ON r.id = e.rowid WHERE e.event != 'train' AND e.date <= date($__to / 1000, 'unixepoch')) ORDER BY date DESC, id DESC",
-     "queryText": "SELECT date, event, version, CASE WHEN link != '' THEN 'open' END AS mlflow, delta, candidate, champion, days, operator, trigger, link FROM ( SELECT e.date AS date, e.rowid AS id, CASE e.event WHEN 'gate_pass' THEN 'Gate pass' WHEN 'gate_fail' THEN 'Gate fail' WHEN 'promote' THEN 'Promote' WHEN 'reject' THEN 'Reject' WHEN 'rollback' THEN 'Rollback' WHEN 'pause' THEN 'Pause' WHEN 'resume' THEN 'Resume' WHEN 'shadow_abort' THEN 'Shadow abort' ELSE e.event END AS event, CASE WHEN v.version IS NULL THEN '—' ELSE 'v' || v.version || COALESCE(' ← v' || json_extract(e.details, '$.replaced'), '') END AS version, CASE WHEN json_extract(e.details, '$.champion_pinball') > 0 THEN COALESCE(json_extract(e.details, '$.candidate_pinball'), json_extract(e.details, '$.challenger_pinball')) / json_extract(e.details, '$.champion_pinball') - 1 END AS delta, COALESCE(json_extract(e.details, '$.candidate_pinball'), json_extract(e.details, '$.challenger_pinball')) AS candidate, json_extract(e.details, '$.champion_pinball') AS champion, COALESCE(json_extract(e.details, '$.gate_days'), json_extract(e.details, '$.shadow_days')) AS days, COALESCE(json_extract(e.details, '$.operator'), '') AS operator, CASE WHEN e.event IN ('rollback', 'pause', 'resume') THEN 'manual' || COALESCE(' · ' || json_extract(e.details, '$.reason'), '') WHEN r.reason LIKE 'alert:%' THEN CASE WHEN json_extract(e.details, '$.retry') THEN 'retry · ' ELSE '' END || substr(r.reason, 7) WHEN r.reason LIKE 'initial%' THEN 'initial' ELSE COALESCE(r.reason, '') END AS trigger, CASE WHEN v.version IS NULL OR '__MLFLOW_URL__' = '' OR NOT '${env}' = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract((SELECT value FROM state WHERE key = 'registered_model'), '$') || '/versions/' || v.version || '?workflowType=machine_learning' END AS link FROM model_events e LEFT JOIN (SELECT g.rowid AS id, CASE WHEN g.event = 'gate_pass' THEN (SELECT t.model_version FROM model_events t WHERE t.event = 'train' AND t.date = g.date AND t.rowid > g.rowid ORDER BY t.rowid LIMIT 1) WHEN g.event IN ('gate_fail') THEN NULL WHEN g.model_version GLOB '[0-9]*' THEN g.model_version END AS version FROM model_events g) v ON v.id = e.rowid LEFT JOIN (SELECT p.rowid AS id, COALESCE(json_extract(p.details, '$.reason'), (SELECT json_extract(t.details, '$.reason') FROM model_events t WHERE t.event = 'train' AND t.model_version = p.model_version AND t.rowid < p.rowid ORDER BY t.rowid DESC LIMIT 1)) AS reason FROM model_events p) r ON r.id = e.rowid WHERE e.event != 'train' AND e.date <= date($__to / 1000, 'unixepoch')) ORDER BY date DESC, id DESC",
+     "rawQueryText": "SELECT date, event, version, CASE WHEN link != '' THEN 'open' END AS mlflow, delta, candidate, champion, days, operator, trigger, link FROM ( SELECT e.date AS date, e.rowid AS id, CASE e.event WHEN 'gate_pass' THEN 'Gate pass' WHEN 'gate_fail' THEN 'Gate fail' WHEN 'promote' THEN 'Promote' WHEN 'reject' THEN 'Reject' WHEN 'rollback' THEN 'Rollback' WHEN 'pause' THEN 'Pause' WHEN 'resume' THEN 'Resume' WHEN 'shadow_abort' THEN 'Shadow abort' ELSE e.event END AS event, CASE WHEN v.version IS NULL THEN '—' ELSE 'v' || v.version || COALESCE(' ← v' || json_extract(e.details, '$.replaced'), '') END AS version, CASE WHEN json_extract(e.details, '$.champion_pinball') > 0 THEN COALESCE(json_extract(e.details, '$.candidate_pinball'), json_extract(e.details, '$.challenger_pinball')) / json_extract(e.details, '$.champion_pinball') - 1 END AS delta, COALESCE(json_extract(e.details, '$.candidate_pinball'), json_extract(e.details, '$.challenger_pinball')) AS candidate, json_extract(e.details, '$.champion_pinball') AS champion, COALESCE(json_extract(e.details, '$.gate_days'), json_extract(e.details, '$.shadow_days')) AS days, COALESCE(json_extract(e.details, '$.operator'), '') AS operator, CASE WHEN e.event IN ('rollback', 'pause', 'resume') THEN 'manual' || COALESCE(' · ' || json_extract(e.details, '$.reason'), '') WHEN r.reason LIKE 'alert:%' THEN CASE WHEN json_extract(e.details, '$.retry') THEN 'retry · ' ELSE '' END || substr(r.reason, 7) WHEN r.reason LIKE 'initial%' THEN 'initial' ELSE COALESCE(r.reason, '') END AS trigger, CASE WHEN v.version IS NULL OR '__MLFLOW_URL__' = '' OR NOT '${env}' = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract((SELECT value FROM state WHERE key = 'registered_model'), '$') || '/versions/' || v.version || '?workflowType=machine_learning' END AS link FROM model_events e LEFT JOIN (SELECT g.rowid AS id, CASE WHEN g.event = 'gate_pass' THEN (SELECT t.model_version FROM model_events t WHERE t.event = 'train' AND t.date = g.date AND t.rowid > g.rowid ORDER BY t.rowid LIMIT 1) WHEN g.event IN ('gate_fail') THEN NULL WHEN g.model_version GLOB '[0-9]*' THEN g.model_version END AS version FROM model_events g) v ON v.id = e.rowid LEFT JOIN (SELECT p.rowid AS id, COALESCE(json_extract(p.details, '$.reason'), (SELECT json_extract(t.details, '$.reason') FROM model_events t WHERE t.event = 'train' AND t.model_version = p.model_version AND t.rowid < p.rowid ORDER BY t.rowid DESC LIMIT 1)) AS reason FROM model_events p) r ON r.id = e.rowid WHERE e.event NOT IN ('train', 'value_confirmed') AND e.date <= date($__to / 1000, 'unixepoch')) ORDER BY date DESC, id DESC",
+     "queryText": "SELECT date, event, version, CASE WHEN link != '' THEN 'open' END AS mlflow, delta, candidate, champion, days, operator, trigger, link FROM ( SELECT e.date AS date, e.rowid AS id, CASE e.event WHEN 'gate_pass' THEN 'Gate pass' WHEN 'gate_fail' THEN 'Gate fail' WHEN 'promote' THEN 'Promote' WHEN 'reject' THEN 'Reject' WHEN 'rollback' THEN 'Rollback' WHEN 'pause' THEN 'Pause' WHEN 'resume' THEN 'Resume' WHEN 'shadow_abort' THEN 'Shadow abort' ELSE e.event END AS event, CASE WHEN v.version IS NULL THEN '—' ELSE 'v' || v.version || COALESCE(' ← v' || json_extract(e.details, '$.replaced'), '') END AS version, CASE WHEN json_extract(e.details, '$.champion_pinball') > 0 THEN COALESCE(json_extract(e.details, '$.candidate_pinball'), json_extract(e.details, '$.challenger_pinball')) / json_extract(e.details, '$.champion_pinball') - 1 END AS delta, COALESCE(json_extract(e.details, '$.candidate_pinball'), json_extract(e.details, '$.challenger_pinball')) AS candidate, json_extract(e.details, '$.champion_pinball') AS champion, COALESCE(json_extract(e.details, '$.gate_days'), json_extract(e.details, '$.shadow_days')) AS days, COALESCE(json_extract(e.details, '$.operator'), '') AS operator, CASE WHEN e.event IN ('rollback', 'pause', 'resume') THEN 'manual' || COALESCE(' · ' || json_extract(e.details, '$.reason'), '') WHEN r.reason LIKE 'alert:%' THEN CASE WHEN json_extract(e.details, '$.retry') THEN 'retry · ' ELSE '' END || substr(r.reason, 7) WHEN r.reason LIKE 'initial%' THEN 'initial' ELSE COALESCE(r.reason, '') END AS trigger, CASE WHEN v.version IS NULL OR '__MLFLOW_URL__' = '' OR NOT '${env}' = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract((SELECT value FROM state WHERE key = 'registered_model'), '$') || '/versions/' || v.version || '?workflowType=machine_learning' END AS link FROM model_events e LEFT JOIN (SELECT g.rowid AS id, CASE WHEN g.event = 'gate_pass' THEN (SELECT t.model_version FROM model_events t WHERE t.event = 'train' AND t.date = g.date AND t.rowid > g.rowid ORDER BY t.rowid LIMIT 1) WHEN g.event IN ('gate_fail') THEN NULL WHEN g.model_version GLOB '[0-9]*' THEN g.model_version END AS version FROM model_events g) v ON v.id = e.rowid LEFT JOIN (SELECT p.rowid AS id, COALESCE(json_extract(p.details, '$.reason'), (SELECT json_extract(t.details, '$.reason') FROM model_events t WHERE t.event = 'train' AND t.model_version = p.model_version AND t.rowid < p.rowid ORDER BY t.rowid DESC LIMIT 1)) AS reason FROM model_events p) r ON r.id = e.rowid WHERE e.event NOT IN ('train', 'value_confirmed') AND e.date <= date($__to / 1000, 'unixepoch')) ORDER BY date DESC, id DESC",
      "timeColumns": [
       "time"
      ]
