@@ -19,9 +19,9 @@
 
 ### 1.2. Những gì đã có sẵn vs. Những gì DevOps cần hoàn thiện
 - **Đã hoàn thiện ở mức ứng dụng & single-host:**
-  - Stack Docker Compose đầy đủ (`docker-compose.yml`) gồm 10 service (MLflow Prod, MLflow Workbench, Prefect, Bootstrap, Scheduler, Verifier, API, Dashboard, Prometheus, Grafana) + 1 container `maintenance`.
+  - Đối chiếu ngày 26/12/2026, `docker-compose.yml` khai báo 12 dịch vụ trên 4 mạng, gồm 9 dịch vụ mặc định (kể cả `bootstrap` chạy một lần) và 3 dịch vụ theo profile (`grafana`, `entry`, `maintenance`). Lớp phủ `docker-compose.navbar.yml` thêm `navbar`. Khi bật cả Grafana, trang nhập và thanh điều hướng, có 9 cổng trên máy chủ.
   - Tách biệt hoàn toàn sản phẩm lõi (`docker-compose.yml`) với lớp phủ demo/diễn tập (`docker-compose.demo.yml`, `docker/compose.presenter.yml`, script `./demo`).
-  - CI trên GitHub Actions (`.github/workflows/ci.yml`): kiểm tra bảo mật dữ liệu y tế, quét secret (`gitleaks`), lint (`ruff`), unit test luật cảnh báo (`promtool`), và 37 file pytest.
+  - CI trên GitHub Actions (`.github/workflows/ci.yml`): kiểm tra bảo mật dữ liệu y tế, quét secret (`gitleaks`), lint (`ruff`), unit test luật cảnh báo (`promtool`), và các tệp pytest.
   - Build & Scan image đa kiến trúc (`linux/amd64`, `linux/arm64`) lên GHCR (`.github/workflows/docker.yml`) với base image ghim digest, lockfile kiểm tra SHA-256 (`--require-hashes`), và quét Trivy.
   - Backup/Restore nhất quán một thời điểm (atomic swap + kiểm tra SHA-256) và bộ công cụ kiểm chứng tái lập độc lập (`tools/verify_production.py`, `tools/make_bundle.py`).
 - **Phần DevOps cần hoàn thiện để lên Production chuẩn:**
@@ -39,11 +39,12 @@
 
 ### 2.1. Sơ đồ kiến trúc & phân vùng mạng Docker
 
-Hệ thống tách thành **3 mạng Docker độc lập** trong `docker-compose.yml` để thực thi nguyên tắc đặc quyền tối thiểu:
+Hệ thống tách thành **4 mạng Docker** trong `docker-compose.yml` để thực thi nguyên tắc đặc quyền tối thiểu:
 - **`prod`:** Đường chạy Production (`mlflow`, `prefect-server`, `bootstrap`, `scheduler`, `verifier`).
-- **`bench`:** Bàn làm việc ML (`mlflow-dev`, kết nối thêm từ `api` khi chạy chế độ demo).
+- **`bench`:** Bàn làm việc ML (`mlflow-dev` và `api`).
 - **`front`:** Lớp hiển thị & giám sát (`api`, `dashboard`, `prometheus`, `grafana`).
-- Container `maintenance` (profile `maintenance`, không chạy thường trực) là thành phần duy nhất thấy cả 3 mạng và 4 volume dữ liệu để phục vụ backup/restore/kiểm tra chéo.
+- **`entry`** chỉ có trang nhập số đã dùng, cần đăng nhập. Trang này ghi vào nhật ký nhập liệu trên `ops-data`.
+- `maintenance` nối với `prod`, `bench`, `front` và gắn 4 volume để sao lưu và khôi phục. `navbar` tùy chọn nối cùng ba mạng đó. Cả hai không nối mạng `entry`.
 
 ```mermaid
 flowchart TB
@@ -59,6 +60,13 @@ flowchart TB
         PROM["prometheus (:9090, scrape 15s)"]
         GRAF["grafana (:3300 -> 3000, SQLite plugin)"]
     end
+
+    subgraph EntryNet["Mạng entry"]
+        FORM["entry (:8600, cần đăng nhập)"]
+    end
+    U1 --> FORM
+    FORM -->|Nhật ký nhập liệu| VOPS
+    FORM -->|Đọc nguồn| SRC
 
     subgraph BenchNet["Mạng bench"]
         MLDEV["mlflow-dev (:5001, Workbench)"]
@@ -129,7 +137,10 @@ flowchart TB
 | `dashboard` | `bloodcast` | `8501:8501` | `front` | — | Streamlit 1.68.0 chỉ đọc, gọi `http://api:8000`. Tự poll `/snapshot` mỗi `DASHBOARD_REFRESH` (`10s`). |
 | `prometheus` | `prom/prometheus:v2.55.1@sha256:2659f4c2...` | `9090:9090` | `front` | `prometheus-data:/prometheus`, `prometheus.yml`, `alerts.yml` (`:ro`) | Scrape `api:8000/metrics` mỗi 15s, giữ dữ liệu 15 ngày (`--storage.tsdb.retention.time=15d`). |
 | `grafana` | `bloodcast-grafana` (`docker/grafana/Dockerfile`) | `3300:3000` | `front` | `grafana-data:/var/lib/grafana`, `ops-data:/ops:ro`, provisioning & dashboards (`:ro`) | Grafana 12.4.18 (ghim digest) + plugin `frser-sqlite-datasource` 4.1.3 tích hợp sẵn. Đọc Prometheus và đọc trực tiếp SQLite `mode=ro`. |
+| `entry` | `bloodcast` | `8600:8600` | `entry` | `ops-data:/ops` (RW), CSV (`:ro`) | Profile `entry`, tắt mặc định. Cần `BLOODCAST_ENTRY_USERS` và đăng nhập. |
 | `maintenance` | `bloodcast` | — | `prod`, `bench`, `front` | `ops-data`, `mlflow-data`, `mlflow-dev-data`, `prefect-data` (RW) | Thuộc `profiles: ["maintenance"]`, không chạy cùng `up`. Dùng cho `store backup/verify/restore` và `tools/check_demo.py`. |
+
+Lớp phủ [thanh điều hướng](../docker-compose.navbar.yml) thêm `navbar` (Nginx, `8500:8080`). Mở Grafana qua lớp phủ tại `http://127.0.0.1:8500/grafana/`. Không có lớp phủ thì địa chỉ mặc định khi bật Grafana là `http://127.0.0.1:3300`.
 
 ### 2.3. Phân biệt Sản phẩm lõi vs. Lớp phủ Demo
 - **Sản phẩm lõi (`docker-compose.yml`):** Đủ chạy production thực tế mà không cần file overlay nào khác. Mặc định tắt toàn bộ đường dẫn demo (`/demo/*`, `/replay/bundle`), tắt nút điều khiển presenter, và tắt liên kết trỏ tới Prefect (`BLOODCAST_PREFECT_URL` trống).
@@ -205,7 +216,7 @@ flowchart TB
   1. `privacy`: chạy `python3 tools/check_privacy.py --tracked` (chặn commit `data/*`, `models/*`, `mlruns/*`, `*private_reports*`, `configs/hospital*`, `*.env`, `*.db`, `*.sqlite*`, `*.xlsx`, `*.heic`, ảnh ngoài thư mục báo cáo).
   2. `secrets`: chạy `zricethezav/gitleaks:v8.18.4` quét toàn bộ lịch sử commit (`fetch-depth: 0`).
   3. `lint`: chạy `ruff==0.17.6` (`--select E9,F`) trên `src tests tools notebooks` + chạy `promtool test rules` (`prom/prometheus:v2.55.1`) kiểm thử `docker/prometheus/tests/alerts_test.yml`.
-  4. `test` (phụ thuộc `privacy`): Python 3.12, cài đúng `requirements.lock.txt` + `docker/requirements.services.txt`, chạy `pytest -q` (37 file test dùng hoàn toàn dữ liệu giả).
+  4. `test` (phụ thuộc `privacy`): Python 3.12, cài đúng `requirements.lock.txt` + `docker/requirements.services.txt`, chạy `pytest -q` theo từng tệp.
 - **`.github/workflows/docker.yml`** (chạy khi sửa `src/**`, `configs/**`, `docker/**`, `.dockerignore`, `pyproject.toml`, `requirements.lock.txt`, `docker.yml`):
   - Build native không giả lập trên máy của GitHub: `ubuntu-24.04` (`amd64`) và `ubuntu-24.04-arm` (`arm64`), dùng GHA buildx cache. Chi tiết: `docs/ci-cd.md`, mục Runners.
   - Tự kiểm tra `/app/data/external` rỗng và không có file `hospital` trong `/app/configs`.
@@ -218,7 +229,7 @@ flowchart TB
 
 | Nhóm | Biến môi trường | Giá trị mặc định / Mẫu | Ghi chú bảo mật & vận hành |
 |---|---|---|---|
-| **Bắt buộc / Secret** | `GRAFANA_ADMIN_PASSWORD` | *(bắt buộc, không có mặc định)* | Thiếu biến này `docker compose` sẽ báo lỗi ngay. Cần quản lý qua Secrets Manager. |
+| **Bắt buộc / Secret** | `GRAFANA_ADMIN_PASSWORD` | *(bắt buộc, không có mặc định)* | Chỉ cần khi bật Grafana. Nếu thiếu, Grafana từ chối khởi động. Cần quản lý qua Secrets Manager. |
 | **Bắt buộc / Secret (tùy chọn R2/S3)** | `MLFLOW_ARTIFACTS_DEST`, `MLFLOW_S3_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION` | Local `/mlflow/artifacts`; S3 mẫu `s3://thesis-blood-demand-private/mlflow`, region `auto` | Bật khi đẩy artifact MLflow (dữ liệu công khai) lên Cloudflare R2 / MinIO. Cũng có thể cấu hình riêng `MLFLOW_DEV_ARTIFACTS_DEST` cho Workbench. |
 | **Vận hành Production** | `OPS_CONFIG` | `configs/public/ops_zenodo_dev2018.yaml` (nên đặt tường minh `ops_zenodo_prod2019.yaml` hoặc config live) | Đường dẫn file YAML cấu hình vòng lặp vận hành. |
 | | `OPS_MODE` | `replay` (Production thật đặt **`live`**; dữ liệu Zenodo chỉ dùng `replay`) | `live`: chạy cron hằng đêm (`0 20 * * *`, có thể chỉnh `--cron`). `replay`: phát lại từng ngày theo `DEMO_SECONDS_PER_DAY`. |
@@ -230,11 +241,13 @@ flowchart TB
 | | `BLOODCAST_IMAGE_ID`, `BLOODCAST_DOCKER_SERVER` | *(trống nếu không truyền)* | Ghi nhận danh tính image & Docker engine vào metadata. |
 | | `BLOODCAST_RELEASE_NOTE` | *(trống)* | Bắt buộc truyền lý do khi cố ý đổi `OPS_CONFIG`, `pipeline_config` hoặc file dữ liệu nguồn. |
 | | `BLOODCAST_ALLOW_DIRTY` | *(trống)* | **KHÔNG bật trên Production.** Chỉ đặt `1` khi diễn tập từ working tree chưa commit. |
-| **URL & Cổng** | `DASHBOARD_PORT`, `API_PORT`, `MLFLOW_PORT`, `MLFLOW_DEV_PORT`, `PREFECT_PORT`, `GRAFANA_PORT`, `PROMETHEUS_PORT` | `8501`, `8000`, `5000`, `5001`, `4200`, `3300`, `9090` | Cổng publish trên host (`127.0.0.1`). |
-| | `BLOODCAST_GRAFANA_URL`, `BLOODCAST_MLFLOW_URL`, `BLOODCAST_MLFLOW_DEV_URL`, `BLOODCAST_PREFECT_URL` | `http://127.0.0.1:<port>` (Prefect mặc định trống) | URL trình duyệt mở được để render liên kết trên Dashboard & Grafana. Đổi sang URL HTTPS public khi có reverse proxy. |
+| **URL & Cổng** | `DASHBOARD_PORT`, `API_PORT`, `MLFLOW_PORT`, `MLFLOW_DEV_PORT`, `PREFECT_PORT`, `GRAFANA_PORT`, `PROMETHEUS_PORT` | `8501`, `8000`, `5000`, `5001`, `4200`, `3300`, `9090` | Sáu cổng mặc định và cổng Grafana tùy chọn, chỉ trên `127.0.0.1`. |
+| | `ENTRY_PORT`, `BAR_PORT` | `8600`, `8500` | Hai cổng tùy chọn cho trang nhập và thanh điều hướng. |
+| | `BLOODCAST_ENTRY_URL` | Trống | Địa chỉ trang nhập mà nhân viên mở được từ trình duyệt. Chỉ cung cấp liên kết, không bật dịch vụ. |
+| | `BLOODCAST_GRAFANA_URL`, `BLOODCAST_MLFLOW_URL`, `BLOODCAST_MLFLOW_DEV_URL`, `BLOODCAST_PREFECT_URL` | Grafana và Prefect trống ở bản gốc. Demo dùng `http://127.0.0.1:<port>` | URL trình duyệt mở được để render liên kết trên Dashboard & Grafana. Đổi sang URL HTTPS public khi có reverse proxy. |
 | | `BLOODCAST_PERIOD_START`, `BLOODCAST_PERIOD_END` | *(trống = 1 năm gần nhất)* | Khoảng thời gian mặc định trên Grafana (`YYYY-MM-DD`). Với Production `live`, để trống để luôn hiển thị `now-1y` → `now`. |
 | | `DASHBOARD_REFRESH` | `10s` | Chu kỳ Streamlit poll `/snapshot` (Production `live` có thể tăng lên `60s`–`300s`). |
-| **Chỉ dùng Demo (TẮT ở Prod)** | `BLOODCAST_DEMO_OVERLAY`, `BLOODCAST_DEMO_CONTROLS`, `BLOODCAST_PRESENTER_KEY` (hoặc `BLOODCAST_PRESENTER_KEY_FILE`), `BLOODCAST_DEV_DB`, `BLOODCAST_DEV_SEED_DB`, `BLOODCAST_DEV_CONFIG`, `BLOODCAST_DEV_DASHBOARD`, `DEMO_SECONDS_PER_DAY` | Tắt hết ở `docker-compose.yml` | Tuyệt đối không bật trên Production thật. |
+| **Chỉ dùng Demo (TẮT ở Prod)** | `BLOODCAST_DEMO_OVERLAY`, `BLOODCAST_DEMO_CONTROLS`, `BLOODCAST_PRESENTER_KEY` (hoặc `BLOODCAST_PRESENTER_KEY_FILE`), `BLOODCAST_DEV_DB`, `BLOODCAST_DEV_SEED_DB`, `BLOODCAST_DEV_CONFIG`, `BLOODCAST_DEV_DASHBOARD` | Tắt hết ở `docker-compose.yml` | Tuyệt đối không bật trên Production thật. |
 
 ### 4.4. Bề mặt API (`src/bloodcast/api.py`)
 
@@ -262,23 +275,24 @@ flowchart TB
 
 ### 4.6. Giám sát & Cảnh báo hiện có
 - **Prometheus (`docker/prometheus/prometheus.yml` & `alerts.yml`):**
-  - 4 luật cảnh báo hiện tại (đã có unit test `promtool` trong CI):
+  - 5 luật cảnh báo hiện tại (đã có unit test `promtool` trong CI):
     - `ApiDown` (`critical`, `for: 2m`): `up{job="bloodcast-api"} == 0`.
     - `OpsStoreUnreadable` (`critical`, `for: 2m`): `bloodcast_store_up == 0`.
     - `NightlyRunMissing` (`warning`): quá `15 phút` không có đêm mới ở chế độ `replay`/`demo` hoặc quá `26 giờ` ở chế độ `live` (khi chưa kết thúc replay).
-    - `ForecastScoreTooHigh` (`warning`): `bloodcast_rolling_score > bloodcast_score_warning_threshold`.
+    - `ForecastScoreTooHigh` (`warning`): pinball vượt ngưỡng cảnh báo nhưng chưa vượt ngưỡng nghiêm trọng.
+    - `ForecastScoreCritical` (`critical`) khi pinball vượt ngưỡng nghiêm trọng. Nếu ngưỡng này bằng hoặc thấp hơn ngưỡng cảnh báo thì chỉ có mức nghiêm trọng.
   - **Hạn chế:** Chưa có `Alertmanager` nên Prometheus chỉ hiện alert trên UI, chưa gửi thông báo tới người trực.
 - **Grafana (`docker/grafana/`):**
   - Provisioning 100% dạng code (datasources + 3 dashboards JSON):
-    - `Operations · Prod` (`operations.json`, 17 panels, nguồn SQLite `bloodcast-prod` — màn hình mặc định): trạng thái pipeline, đêm gần nhất, champion/challenger/shadow, open alerts, pinball loss, coverage, upper/lower misses, PSI drift, thời gian chạy từng đêm (`night_runs`), lịch sử quyết định (`model_events`), bảng `Flow runs` (có link log Prefect).
-    - `Operations · Dev` (`operations-dev.json`, 13 panels, nguồn SQLite `bloodcast-dev` — chỉ render khi `BLOODCAST_DEV_DASHBOARD=1`).
+    - `Operations · Prod` (`operations.json`, 18 panels, nguồn SQLite `bloodcast-prod` — màn hình mặc định): trạng thái pipeline, đêm gần nhất, champion/challenger/shadow, open alerts, pinball loss, coverage, upper/lower misses, PSI drift, thời gian chạy từng đêm (`night_runs`), lịch sử quyết định (`model_events`), bảng `Flow runs` (có link log Prefect).
+    - `Operations · Dev` (`operations-dev.json`, 14 panels, nguồn SQLite `bloodcast-dev` — chỉ render khi `BLOODCAST_DEV_DASHBOARD=1`).
     - `Service` (`bloodcast.json`, 11 panels, nguồn Prometheus): forecast mới nhất, rolling pinball/coverage, thời gian từ lần ghi DB gần nhất, API RPS & p95 latency theo route.
   - Sửa bố cục dashboard phải sửa `docker/grafana/generate_operations.py` rồi sinh lại JSON (không sửa tay trên Grafana UI vì sẽ mất khi rebuild).
 
 ### 4.7. Lịch chạy Prefect (`src/bloodcast/flows.py`)
 | Deployment | Lịch mặc định | Runner | Mục đích |
 |---|---|---|---|
-| `nightly-live` / `nightly-replay` | Live: cron `0 20 * * *` (20:00 mỗi tối); Replay: mỗi `DEMO_SECONDS_PER_DAY` giây | `scheduler` (`limit=1`) | Chạy đêm vận hành, tự động bù (`catch_up`) các ngày bị lỡ nếu downtime; mỗi ngày là 1 task có `retries=2, retry_delay_seconds=10`. |
+| `nightly-live` / `nightly-replay` | Live: cron `0 20 * * *` (20:00 mỗi tối); Replay: mỗi `DEMO_SECONDS_PER_DAY` giây (mặc định 20) | `scheduler` (`limit=1`) | Chạy đêm vận hành, tự động bù (`catch_up`) các ngày bị lỡ nếu downtime; mỗi ngày là 1 task có `retries=2, retry_delay_seconds=10`. |
 | `trace-retention` | Cron `30 3 * * *` (03:30 hằng ngày) | `scheduler` | Xóa inference trace quá 30 ngày (tự bỏ qua nếu config đặt `tracing.retention_days: null`). |
 | `rollback` / `pause` / `resume` | Chạy tay khi có sự cố | `scheduler` | Can thiệp vận hành có ghi nhận lý do & tên người trực vào `model_events`. |
 | `challenger` | Chạy tay khi đề xuất model mới | `scheduler` | Gửi ứng viên đã `approved` trong image qua Quality Gate → Shadow. |
@@ -297,7 +311,7 @@ Phần này chia thành **3 mức độ ưu tiên** để kỹ sư DevOps lập 
 ### 5.1. Ưu tiên P0 — Bắt buộc trước khi vận hành Production thật
 
 #### [P0-1] Reverse Proxy, TLS/HTTPS & Phân quyền truy cập (AuthN/AuthZ)
-- **Hiện trạng:** Mọi dịch vụ đều không có đăng nhập (`Grafana` bật `GF_AUTH_ANONYMOUS_ENABLED=true`), chỉ bảo vệ bằng cách bind `127.0.0.1` và truy cập qua SSH tunnel.
+- **Hiện trạng:** Trang `entry` cần tài khoản và mật khẩu. Các trang xem không yêu cầu đăng nhập mặc định (Grafana cho xem ẩn danh). Thao tác điều khiển Dev yêu cầu khóa riêng. Các cổng chỉ mở trên `127.0.0.1`.
 - **Cần hoàn thiện:**
   - Triển khai Reverse Proxy (Nginx / Caddy / Traefik hoặc Cloudflare Zero Trust / VPN nội bộ WireGuard/Tailscale) kết thúc TLS 1.3 (Let's Encrypt / Internal CA bệnh viện).
   - Tắt `GF_AUTH_ANONYMOUS_ENABLED` trên Production (`false`) và tích hợp SSO/OIDC hoặc tài khoản phân quyền (`Viewer` cho người giám sát, `Admin` cho SRE).
@@ -311,7 +325,7 @@ Phần này chia thành **3 mức độ ưu tiên** để kỹ sư DevOps lập 
     - `BLOODCAST_GRAFANA_URL`, `BLOODCAST_MLFLOW_URL`, `BLOODCAST_MLFLOW_DEV_URL`, `BLOODCAST_PREFECT_URL` khớp domain ngoài.
 
 #### [P0-2] Hoàn thiện Hệ thống Cảnh báo (Alertmanager + Host/Container Monitoring)
-- **Hiện trạng:** Prometheus có 4 rule nhưng không có Alertmanager; chưa giám sát tài nguyên host (CPU, RAM, Disk, OOM) và chưa báo lỗi tức thời khi một lượt `nightly` thất bại.
+- **Hiện trạng:** Prometheus có 5 rule nhưng không có Alertmanager; chưa giám sát tài nguyên host (CPU, RAM, Disk, OOM) và chưa báo lỗi tức thời khi một lượt `nightly` thất bại.
 - **Cần hoàn thiện:**
   - Thêm `prom/alertmanager` (ghim digest) vào stack và khai báo `alerting.alertmanagers` trong `docker/prometheus/prometheus.yml`.
   - Cấu hình routing thông báo (Slack / Telegram / Email / PagerDuty):
