@@ -1,45 +1,86 @@
-"""tools/run_private_policy.py: what it takes from the public study and what it may choose. Made-up numbers only."""
+"""tools/run_private_dev.py and tools/run_private_policy.py: Dev from scratch on a private source, and what operation takes
+from it. Made-up numbers only."""
 
+import copy
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
+import yaml
+from test_hospital_daily import source
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
 
+import run_private_dev as dev  # noqa: E402
 import run_private_policy as tool  # noqa: E402
 
-PRIVATE = {"policy": "C", "choose_starting_model": True, "start": "2025-11-01", "end": "2025-12-31", "untouched_from": None, "source": {}, "target_series": "RBC_ALL",
-           "holidays_file": "configs/holidays_vn.yaml", "output": "x"}
-
-
-def test_the_period_may_not_reach_the_days_kept_untouched():
-    with pytest.raises(SystemExit, match="kept untouched"):
-        tool.settings({**PRIVATE, "untouched_from": "2025-12-31"})
-    with pytest.raises(SystemExit, match="missing"):
-        tool.settings({k: v for k, v in PRIVATE.items() if k != "policy"})
+CFG = yaml.safe_load(dev.study.CONFIG.read_text(encoding="utf-8"))
 
 
 def table(path, after):
     """A weekly pattern up to 30 September, a missing October, and `after` from 1 November on."""
     days = pd.date_range("2025-01-01", "2025-12-31")
-    y = pd.Series(20 + 10 * (days.day_of_week < 5) + np.random.default_rng(1).integers(0, 3, len(days)), days)
+    y = pd.Series(20 + 12 * (days.day_of_week < 5) + np.random.default_rng(1).integers(0, 3, len(days)), days)
     y[y.index >= "2025-11-01"] = after
     y = y[y.index.month != 10]
-    pd.DataFrame({"date": y.index.strftime("%Y-%m-%d"), "red": y.to_numpy()}).to_csv(path, index=False)
+    pd.DataFrame({"date": y.index.strftime("%Y-%m-%d"), "red": y.to_numpy(), "plasma": 1}).to_csv(path, index=False)
 
 
-def test_dev_uses_the_known_days_before_operation_and_nothing_after(tmp_path):
-    spec = lambda base: {"name": base, "kind": "quantile_set", "model": {"kind": "residual_quantile", "base": base, "lookback_days": None}, "quantiles": [0.1, 0.5, 0.9]}  # noqa: E731
-    s = {"start": "2025-11-01", "warm_up_days": 112, "cadence_days": 90, "quantiles": [0.1, 0.5, 0.9], "target_series": "RBC_ALL",
-         "holidays_file": str(tool.study.ROOT / "configs/holidays_vn.yaml"), "features": {"lags": [1, 7], "rolling_windows": [7], "exogenous": []},
-         "specs": {"average": spec("moving_average_7"), "weekly": spec("seasonal_naive")},
-         "source": {"name": "hospital_daily", "path": str(tmp_path / "t.csv"), "start_date": "2025-01-01", "series": "RBC_ALL", "column": "red"}}
+@pytest.fixture
+def private(tmp_path):
     table(tmp_path / "t.csv", 25)
-    found = tool.score_on_dev(s)
-    assert found["model"].tolist() == ["weekly", "average"]  # the pattern is weekly
-    assert set(found["days"]) == {81} and str(found["first"].iloc[0]) == "2025-07-12" and str(found["last"].iloc[0]) == "2025-09-30"
+    return {"policy": "C", "dev": {"choose_from": "2025-04-01", "score_from": "2025-07-01", "end": "2025-09-30"}, "start": "2025-11-01", "end": "2025-12-31", "untouched_from": None,
+            "source": source(tmp_path / "t.csv"), "target_series": "RBC_ALL", "holidays_file": str(dev.study.ROOT / "configs/holidays_vn.yaml"), "output": str(tmp_path / "out")}
+
+
+@pytest.fixture
+def small():
+    """The public study with two models, three settings each and no weather."""
+    cfg = copy.deepcopy(CFG)
+    cfg["features"]["exogenous"], cfg["windows"], cfg["bootstrap"]["draws"] = [], [30, 90, 0], 200
+    cfg["predictors"]["candidates"] = {k: cfg["predictors"]["candidates"][k] for k in ("weekday", "short_lags")}
+    cfg["models"] = {"ridge": {**cfg["models"]["ridge"], "grid": {"alpha": [1, 100, 1000]}}, "lasso": {**cfg["models"]["lasso"], "grid": {"alpha": [0.1, 1, 5]}}}
+    return cfg
+
+
+def test_dev_chooses_from_scratch_and_reads_nothing_of_the_operation(private, small, tmp_path):
+    def once():
+        with ThreadPoolExecutor(2) as pool:
+            run = dev.Trials(pool, dev.load_frame(private, small), small["quantiles"])
+            return dev.choose(run, small, private), pd.DataFrame(run.rows)
+
+    found, rows = once()
+    assert all("weekday_Monday" in v["columns"] for v in found["pool"].values())  # the pattern is weekly
+    assert found["starting_model"] in small["models"] and found["cadence_days"] in (30, 90)
+    assert rows[rows["stage"] == "2 tuning"].groupby("model").size().tolist() == [3, 3]
+    assert set(rows[rows["stage"].isin(["1 predictors", "2 tuning"])]["to"]) == {"2025-06-30"} and rows["to"].max() == "2025-09-30"
     table(tmp_path / "t.csv", 900)
-    pd.testing.assert_frame_equal(found, tool.score_on_dev(s))
+    again, _ = once()
+    assert again == found
+
+
+def test_dev_must_lie_before_the_operation(private, small):
+    with pytest.raises(SystemExit, match="before the first day"):
+        dev.load_frame({**private, "start": "2025-09-30"}, small)
+
+
+def test_operation_takes_what_dev_chose_and_refuses_another_table(private, tmp_path):
+    pool = {m: {"columns": ["dev_lag_1"], "params": dev.study.settings_grid(v["grid"])[0]} for m, v in CFG["models"].items()}
+    (tmp_path / "out/dev").mkdir(parents=True)
+    chosen = {"table_sha256": tool._file_sha256(private["source"]["path"]), "series": "RBC_ALL", "dev": private["dev"], "starting_model": "lasso", "cadence_days": 30, "pool": pool}
+    (tmp_path / "out/dev/selected.yaml").write_text(yaml.safe_dump(chosen))
+    s = tool.from_dev({"start": private["start"], "alert_level": 7}, private)
+    assert (s["starting_model"], s["cadence_days"], s["alert_level"], set(s["specs"])) == ("lasso", 30, 7, set(CFG["models"]))
+    table(tmp_path / "t.csv", 26)
+    with pytest.raises(SystemExit, match="another table_sha256"):
+        tool.from_dev(s, private)
+
+
+def test_the_period_may_not_reach_the_days_kept_untouched(private):
+    with pytest.raises(SystemExit, match="kept untouched"):
+        tool.settings({**private, "untouched_from": "2025-12-31"})
+    with pytest.raises(SystemExit, match="missing"):
+        tool.settings({k: v for k, v in private.items() if k != "policy"})

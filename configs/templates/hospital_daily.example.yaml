@@ -1,19 +1,31 @@
-# Template for tools/run_private_policy.py: one policy, night by night, on the hospital's table of daily totals.
+# Template for one operating policy, night by night, on the hospital's table of daily totals.
 #   cp configs/templates/hospital_daily.example.yaml configs/hospital_NAME.yaml   # git ignores configs/hospital*.yaml
-# Every other setting is the locked one of the public study.
+#   python tools/run_private_dev.py --config configs/hospital_NAME.yaml           # Dev, from scratch
+#   python tools/run_private_policy.py --config configs/hospital_NAME.yaml        # operation
 policy: C                         # A, S1, S2, B or C (configs/public/policy_study.yaml)
-choose_starting_model: true       # Dev: the best of the locked models on the 112 days before start. false: the locked one
-start: "YYYY-MM-DD"               # first forecast day; the table needs about 8 months before it
+dev:                              # null: take the models of the public study and skip Dev
+  choose_from: "YYYY-MM-DD"       # until here the models only learn; from here predictors and settings are chosen
+  score_from: "YYYY-MM-DD"        # from here the tuned models are scored: the starting model and the cadence
+  end: "YYYY-MM-DD"               # before `start`
+start: "YYYY-MM-DD"               # first day of operation
 end: "YYYY-MM-DD"
-untouched_from: "YYYY-MM-DD"      # first day kept for a later test: the run refuses to reach it. null: none is kept
-target_series: RBC_ALL
+untouched_from: null              # or the first day kept for a later test: the run refuses to reach it
+target_series: RBC_ALL            # <product>_ALL
 source:
   name: hospital_daily            # private: results only under data/private_reports/
-  path: /absolute/path/table.csv  # one line per day: date (YYYY-MM-DD) and a column per product; empty = unknown, not 0
-  series: RBC_ALL
-  column: COLUMN
-  start_date: "YYYY-MM-DD"
-  weather:                        # left: the names the locked models use; right: the columns of the weather file
+  path: /absolute/path/table.csv  # one line per day; an empty cell or an absent day is unknown, not 0
+  product: RBC
+  start_date: "YYYY-MM-DD"        # the same as coverage_start
+  metadata:                       # data contract 0.4 (src/bloodcast/hospital.py)
+    contract_version: "0.4"
+    layout: daily_totals
+    counts: issued                # issued or net: what the numbers are
+    day_cutoff_local: unknown     # HH:MM once the hospital has confirmed when its day begins
+    coverage_start: "YYYY-MM-DD"
+    coverage_end: "YYYY-MM-DD"
+    columns: {COLUMN: RBC}
+    not_used: []                  # every other column of the file
+  weather:                        # left: the names the models use; right: the columns of the weather file
     path: /absolute/path/weather.csv
     columns: {max_temp: temp_max, min_temp: temp_min, rainy: is_rainy}
 holidays_file: configs/holidays_vn.yaml
