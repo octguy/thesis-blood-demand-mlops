@@ -209,7 +209,8 @@ def test_month_choice_and_missing_days():
     assert any("2075 túi" in m.value and "1 ngày" in m.value for m in app.markdown)
     assert list(app.dataframe[0].value.iloc[0]) == ["01/12", "chưa có", "69", "44 – 109", "—"]
     app.selectbox[0].select("11/2018").run()
-    assert any("500 túi" in m.value for m in app.markdown)
+    assert any("Từ 21/11 đến 30/11" in m.value and "500 túi" in m.value for m in app.markdown)
+    assert not any("không tính vào tổng" in c.value for c in app.caption)
 
 
 @pytest.mark.parametrize(("actual", "message"), [

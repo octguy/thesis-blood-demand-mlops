@@ -109,7 +109,7 @@ def monthly_history(rows: pd.DataFrame, target: pd.Timestamp) -> pd.DataFrame:
     history = history[history.index < target]
     if history.empty:
         return history
-    history = history.reindex(pd.date_range(history.index[0].replace(day=1), target - DAY))
+    history = history.reindex(pd.date_range(history.index[0], target - DAY))
     history["lower"], history["upper"] = served_range(history)
     if "actual" not in history:
         history["actual"] = np.nan
