@@ -577,9 +577,9 @@ def test_replay_shows_date_play_and_latest_and_tucks_the_rest_away(monkeypatch):
 
         def walk(node, inside):
             for child in getattr(node, "children", {}).values():
-                if child.type in ("button", "select_slider", "selectbox", "radio"):
+                if child.type in ("button", "date_input", "selectbox", "radio"):
                     (tucked if inside else shown).append(child.label)
-                walk(child, inside or child.type == "expander")
+                walk(child, inside or (child.type == "expander" and child.label == "Thêm điều khiển"))
 
         walk(app.main, False)
         return shown, tucked
@@ -588,9 +588,11 @@ def test_replay_shows_date_play_and_latest_and_tucks_the_rest_away(monkeypatch):
     next(b for b in app.button if b.label == "Xem lại từng ngày").click().run()
     assert not app.exception
     shown, tucked = controls(app)
-    assert shown == ["Môi trường", "Mới nhất", "Ngày phát lại", "Phát"]  # environment, Latest, Date, Play
-    assert tucked == ["Tốc độ", "Sự kiện kế"]  # the timeline already goes to any day
+    assert shown == ["Môi trường", "Mới nhất", "Ngày muốn xem", "Phát"]  # environment, Latest, Date, Play
+    assert tucked == ["Tốc độ", "Đến cảnh báo hoặc quyết định tiếp theo"]  # the timeline already goes to any day
     assert "Hướng dẫn phát lại" not in [e.label for e in app.expander]  # no tutorial text
+    app.date_input[0].set_value(pd.Timestamp("2018-01-03").date()).run()
+    assert app.session_state["bc_frame"] == 2
     next(b for b in app.button if b.label == "Phát").click().run()
     assert controls(app)[0][-1] == "Tạm dừng"
     app.selectbox[0].set_value(5).run()  # changing the speed while playing takes effect at once
@@ -612,7 +614,7 @@ def test_running_timeline_leaves_seek_widget_stable():
         app.session_state["frame"] = frame
         app.run()
         assert not app.exception
-        assert app.select_slider[0].value == "2018-01-01"
+        assert app.date_input[0].value.isoformat() == "2018-01-01"
 
 
 # ---------------------------------------------------------------------------

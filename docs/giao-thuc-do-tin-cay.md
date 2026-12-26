@@ -8,6 +8,8 @@ Pinball, bootstrap theo cặp (khối 14 ngày, kèm 7 và 28; 10.000 lần; h�
 
 ### Trang dự báo hiển thị gì
 
+**Sửa ngày 26/12/2026 sau khi đã thấy kết quả.** "Xem ngày khác" dùng lịch thay thanh trượt. Khi xem lại, ghi riêng số thực tế biết sau khi dự báo và đối chiếu với mức đã báo, hoặc ghi nguồn chưa có số. Số này không tham gia đánh giá của ngày đó.
+
 **Sửa ngày 26/12/2026 sau khi đã thấy kết quả.** Trang dự báo vẫn chỉ đọc. Thêm liên kết đến trang nhập số đã dùng riêng, cần đăng nhập. Khi không có địa chỉ thì báo chưa bật nhập liệu.
 
 **Sửa ngày 26/12/2026 sau khi đã thấy kết quả.** Thêm mục thu gọn "Xem theo tháng". Chỉ tính đến hết ngày trước ngày dự báo đang xem, kể cả khi xem lại. Bảng ghi số đã dùng, dự báo, mức đã báo và sai số tuyệt đối từng ngày. Tổng, sai số trung bình và số ngày ngoài mức chỉ dùng số thật. Ghi rõ các ngày bị bỏ ra, không điền thay. Giữ nguyên quy tắc cảnh báo và kết quả đã ghi.
@@ -20,7 +22,7 @@ Pinball, bootstrap theo cặp (khối 14 ngày, kèm 7 và 28; 10.000 lần; h�
 
 **Bố cục:** ô dự báo rộng hơn hai ô bên cạnh để câu cảnh báo ít xuống dòng; chữ trong ô thẳng lề trái với các tiêu đề bên dưới, kể cả khi ô có nền; nhãn của ba con số lịch sử nằm dưới con số. Trên điện thoại, ô dự báo chiếm trọn một hàng.
 
-**Trang là bản mô phỏng đúng như khi vận hành thật,** không phải bản trình diễn: không có dòng ghi chú "dữ liệu mẫu", và mọi con số chỉ dùng những gì đã biết trước ngày dự báo.
+**Trang là bản mô phỏng đúng như khi vận hành thật,** không phải bản trình diễn: không có dòng ghi chú "dữ liệu mẫu", và mọi con số trên thẻ dự báo chỉ dùng những gì đã biết trước ngày dự báo.
 
 Xét từ trên xuống, dòng đầu tiên đúng là câu được hiện:
 
@@ -49,7 +51,7 @@ Câu kết luận nói về **dự báo nhu cầu**, không phải số túi c�
 - Ngày vận hành đầu tiên chưa có số thật nào trong hệ thống, nên trang ghi "Chưa có kết luận".
 - Khi chạy theo lịch thật mà chưa có dự báo mới, trang giữ con số cũ, ghi rõ nó là của ngày nào, và ghi "Chưa có kết luận".
 
-**Nguồn dữ liệu và liên kết vận hành** không hiện trên trang và cũng không hiện trong bảng "Phát lại" của bản mô phỏng (theo ý người làm khóa luận, 26/12/2026).
+**Nguồn dữ liệu và liên kết vận hành** không hiện trên trang và cũng không hiện trong bảng "Xem ngày khác" của bản mô phỏng (theo ý người làm khóa luận, 26/12/2026).
 
 ### Hai phép so trên 2017 và 2018
 

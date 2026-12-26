@@ -206,6 +206,13 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
     target, show = state.get("target_series"), state.get("display") or {}
     st.subheader(f"Dự báo nhu cầu {'tiểu cầu' if target == 'platelet_total' else show.get('series_label') or target or 'máu'}")
     st.caption("Dự báo nhu cầu, không phải số lượng cần đặt hàng.")
+    if "review_actual" in snap:
+        actual = snap["review_actual"]
+        if actual is None:
+            st.write(f"Nguồn chưa có số thực tế ngày {seen.target:%d/%m/%Y}.")
+        else:
+            where = "cao hơn" if actual > seen.upper else "thấp hơn" if actual < seen.lower else "trong"
+            st.write(f"**Thực tế ngày {seen.target:%d/%m} (biết sau khi dự báo): {_bags(actual)}**, {where} mức đã báo.")
     st.html(card(seen, _mode()))
     _monthly(snap, seen.target)
 

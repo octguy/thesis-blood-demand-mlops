@@ -20,14 +20,14 @@ def scored(actual, end="2018-12-30", forecast=69.0):
                          "lower": 50.0, "upper": 90.0, "served_lower": 43.9, "served_upper": 108.6})
 
 
-def show(rows, state=DEMO, latest=LATEST):
+def show(rows, state=DEMO, latest=LATEST, **extra):
     from streamlit.testing.v1 import AppTest
 
     def page(snap):
         from bloodcast.dashboard import _render_dashboard_body
         _render_dashboard_body("prod", snap)
 
-    snap = {"state": state, "latest": latest, "monitoring": rows.astype(object).where(rows.notna(), None).to_dict("records")}
+    snap = {**extra, "state": state, "latest": latest, "monitoring": rows.astype(object).where(rows.notna(), None).to_dict("records")}
     app = AppTest.from_function(page, kwargs={"snap": snap}).run(timeout=60)
     assert not app.exception
     return app
@@ -210,3 +210,15 @@ def test_month_choice_and_missing_days():
     assert list(app.dataframe[0].value.iloc[0]) == ["01/12", "chưa có", "69", "44 – 109", "—"]
     app.selectbox[0].select("11/2018").run()
     assert any("500 túi" in m.value for m in app.markdown)
+
+@pytest.mark.parametrize(("actual", "message"), [
+    (None, "Nguồn chưa có số thực tế ngày 01/03/2019"),
+    (98, "98 túi**, trong mức đã báo"),
+    (99, "99 túi**, cao hơn mức đã báo"),
+])
+def test_outcome_is_separate_from_the_forecast(actual, message):
+    latest = {**LATEST, "target_date": "2019-03-01"}
+    rows = scored(NORMAL, end="2019-02-28")
+    app = show(rows, latest=latest, review_actual=actual)
+    assert any(message in m.value for m in app.markdown)
+    assert read(app).text == read(show(rows, latest=latest)).text

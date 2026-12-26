@@ -157,9 +157,8 @@ def test_the_overlay_adds_the_bar_and_changes_only_grafana():
     assert wanted == {key for key in bar["environment"] if key.startswith("BLOODCAST_BAR_")}
 
 
-@pytest.mark.parametrize("in_bar", [False, True])
 @pytest.mark.parametrize("environments", [["prod"], ["prod", "dev"]])
-def test_the_replay_control_under_the_bar(monkeypatch, in_bar, environments):
+def test_the_replay_control_under_the_bar(monkeypatch, environments):
     from streamlit.testing.v1 import AppTest
 
     from bloodcast import dashboard, replay_player
@@ -173,10 +172,10 @@ def test_the_replay_control_under_the_bar(monkeypatch, in_bar, environments):
                "/snapshot": {"state": state, "latest": {"target_date": "2018-10-01", "forecast": 70, "lower": 60, "upper": 80}}}
     monkeypatch.setattr(dashboard, "get", lambda path, **kw: answers[path])
     monkeypatch.setattr(replay_player, "_fetch_envs", lambda get: {"environments": [{"id": name} for name in environments]})
-    monkeypatch.setattr(replay_player, "_under_the_bar", lambda: in_bar)
     monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
     monkeypatch.setenv("BLOODCAST_GRAFANA_URL", "https://grafana.example")
     app = AppTest.from_string("from bloodcast.dashboard import page\npage()").run()
+    assert app.expander[0].label == "Xem ngày khác"
     next(button for button in app.button if button.label == "Xem lại từng ngày").click().run()
     assert not app.exception
     where = "Prod tại " if len(environments) > 1 else ""

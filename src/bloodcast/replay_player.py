@@ -264,30 +264,6 @@ def _render_lab_controls(get, client, rules, demo_controls: bool) -> None:
                 st.rerun()
 
 
-_TIMELINE_STYLE = """
-<style>
-[data-testid="stLayoutWrapper"]:has(> .st-key-bc_overlay) {
-    position: fixed;
-    top: 4.25rem;
-    right: 0.875rem;
-    width: max-content;
-    z-index: 1000;
-    background: var(--st-background-color, Canvas);
-    border-radius: 0.5rem;
-}
-/* Remove the empty layout wrappers when the fragment renders only the overlay. */
-[data-testid="stLayoutWrapper"]:has(> [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:only-child > .st-key-bc_overlay),
-[data-testid="stVerticalBlock"]:has(> [data-testid="stLayoutWrapper"]:only-child > .st-key-bc_overlay) {
-    display: contents;
-}
-</style>
-"""
-# Under the navigation bar the control has its own line at the top right of the page instead of floating over it.
-_TIMELINE_STYLE_IN_BAR = """
-<style>
-.st-key-bc_overlay { align-items: flex-end; }
-</style>
-"""
 _SPEEDS = (1, 5, 15, 30, 60)
 _MILESTONES = {
     "01/01/2018 · Đầu năm (ngày 1)": None,
@@ -383,7 +359,7 @@ def recorded_snapshot(bundle, frame):
 def _next_event(bundle, frame):
     days = [row["d"] for row in bundle["forecasts"]]
     upcoming = [bisect_right(days, row["d"]) for row in bundle["alerts"]]
-    event_days = {event["d"] for event in bundle.get("events", [])}
+    event_days = {event["d"] for event in bundle.get("events", []) if event["ev"] != "value_confirmed"}
     upcoming.extend(i for i, day in enumerate(days) if day in event_days)
     return min((i for i in upcoming if frame < i < len(days)), default=len(days) - 1)
 
@@ -419,7 +395,10 @@ def _transport_controls(bundle, frame, direction):
     seek_key = f"bc_seek_{origin}"
 
     def scrub():
-        target = days.index(state[seek_key])
+        chosen = state[seek_key]
+        if not chosen or chosen.isoformat() not in days:
+            return
+        target = days.index(chosen.isoformat())
         if state.get("bc_seek_origin") == origin and target != origin:
             seek(target)
             state["bc_seek_changed"] = True
@@ -427,13 +406,17 @@ def _transport_controls(bundle, frame, direction):
     if direction:
         st.progress(frame / last, text=days[frame])
     if last:
-        st.select_slider(
-            "Ngày phát lại",
-            options=days,
-            value=days[origin],
+        chosen = st.date_input(
+            "Ngày muốn xem",
+            value=date.fromisoformat(days[origin]),
+            min_value=date.fromisoformat(days[0]),
+            max_value=date.fromisoformat(days[-1]),
+            format="DD/MM/YYYY",
             key=seek_key,
             on_change=scrub,
         )
+        if chosen and chosen.isoformat() not in days:
+            st.warning("Không có dự báo cho ngày đã chọn. Trang vẫn hiện ngày trước khi chọn.")
         if state.pop("bc_seek_changed", False):
             st.rerun()
     if st.button("Tạm dừng" if direction else "Phát", disabled=not last):
@@ -452,7 +435,7 @@ def _transport_controls(bundle, frame, direction):
             "Tốc độ", _SPEEDS, key="bc_speed", on_change=change_speed,
             format_func=lambda n: f"{n} ngày/s",
         )
-        if st.button("Sự kiện kế", disabled=frame == last):
+        if st.button("Đến cảnh báo hoặc quyết định tiếp theo", disabled=frame == last):
             seek(_next_event(bundle, frame))
             st.rerun()
 
@@ -461,18 +444,12 @@ def _describe_clock(state) -> str:
     year = str(state.get("last_run_day") or state.get("ops_start") or "")[:4]
     if state.get("replay_completed"):
         return f"Hệ thống đã chạy hết dữ liệu thật của năm {year}."
-    seconds = int(os.getenv("DEMO_SECONDS_PER_DAY", "300"))
+    seconds = int(os.getenv("DEMO_SECONDS_PER_DAY", "20"))
     pace = f"{seconds // 60} phút" if seconds % 60 == 0 else f"{seconds} giây"
     return f"Hệ thống tự chạy trên dữ liệu thật năm {year}. Mỗi {pace} tương ứng một ngày."
 
 
-def _under_the_bar() -> bool:
-    """Whether the page is shown inside the navigation bar (docker/navbar), which opens it with ?embed=true."""
-    return bool(st.context.is_embedded)
-
-
 def show_overlay(get, render_live, render_snapshot, client):
-    st.html(_TIMELINE_STYLE_IN_BAR if _under_the_bar() else _TIMELINE_STYLE)
     try:
         info = _fetch_envs(get)
     except httpx.HTTPError:
@@ -494,7 +471,7 @@ def show_overlay(get, render_live, render_snapshot, client):
 
     @st.fragment(run_every=interval)
     def overlay():
-        control = st.container(key="bc_overlay")  # first, so that it stands above the page when it does not float
+        control = st.container()
         bundle = state.get("bc_bundle")
         if bundle:
             transport = state.get("bc_transport")
@@ -517,12 +494,15 @@ def show_overlay(get, render_live, render_snapshot, client):
                 f"Đang xem lại {where}dự báo ngày "
                 f"{date.fromisoformat(str(snapshot['latest']['target_date'])[:10]):%d/%m/%Y}."
             )
-            render_snapshot(state.get("bc_env", "prod"), snapshot)
+            # Keep the outcome outside the snapshot used to assess the forecast.
+            day = snapshot["latest"]["target_date"]
+            actual = next((r["a"] for r in bundle["monitoring"] if r["d"] == day), None)
+            render_snapshot(state.get("bc_env", "prod"), {**snapshot, "review_actual": actual})
 
         with (
             control,
-            st.popover(
-                "Phát lại",
+            st.expander(
+                "Xem ngày khác",
                 icon=":material/schedule:",
                 key="bc_clock",
                 on_change="rerun",
