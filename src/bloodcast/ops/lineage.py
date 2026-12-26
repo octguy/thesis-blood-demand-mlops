@@ -131,7 +131,7 @@ def _check(first: str, events: list[dict], details: dict[str, dict]) -> dict:
     if first in ("gate_pass", "gate_fail"):
         verdict, change = "passed" if first == "gate_pass" else "failed", percent(d.get("candidate_pinball"), d.get("champion_pinball"))
         simple, words = _simple(d.get("average_pinball"), d.get("champion_pinball"))
-        return {"verdict": verdict, "difference": change, "nights": d.get("gate_days"), "certainty": baseline.of_event(d, change), "average": simple, "text": " · ".join(filter(None, (verdict, _sure(change, d), f"{d.get('gate_days')} nights before it" + (f" ({d['gate_start']} to {d['gate_end']})" if d.get("gate_end") else ""), words)))}
+        return {"verdict": verdict, "difference": change, "nights": d.get("gate_days"), "first_day": d.get("gate_start"), "last_day": d.get("gate_end"), "certainty": baseline.of_event(d, change), "average": simple, "text": " · ".join(filter(None, (verdict, _sure(change, d), f"{d.get('gate_days')} nights before it" + (f" ({d['gate_start']} to {d['gate_end']})" if d.get("gate_end") else ""), words)))}
     if first == "comparison":
         scores, active = d["scores"], d["active_model"]
         others = {m: v for m, v in scores.items() if m != active}

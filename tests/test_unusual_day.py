@@ -75,7 +75,7 @@ def test_an_unusual_value_stops_the_night_until_a_person_confirms_it(evenings, m
     y.loc[day(1)] = 0 if value == "zero" else np.ceil(RATIO * usual_level(y, day(1)))
     run = evenings(kind, y, "seen")
     run(0), run(1)
-    kept = "SELECT * FROM state WHERE key NOT LIKE '%_pending' ORDER BY key"  # what MLflow still lacks is not a decision
+    kept = "SELECT * FROM state WHERE key NOT LIKE '%_pending' AND key != 'decision_runs' ORDER BY key"  # what MLflow has or lacks is not a decision
     before = rows(run, kept)
     with pytest.raises(policies.UnusualValue) as stop:
         run(2)

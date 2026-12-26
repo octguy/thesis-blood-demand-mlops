@@ -675,20 +675,27 @@ def test_a_journal_is_only_for_its_own_store(lab, tmp_path):
 
 
 def test_a_registry_that_does_not_answer_is_a_refusal(lab, monkeypatch):
-    def broken(self, name):
+    def broken(self, *_, **__):
         raise mlflow.exceptions.MlflowException("no answer")
-    monkeypatch.setattr(mlflow.MlflowClient, "get_registered_model", broken)
+    monkeypatch.setattr(mlflow.MlflowClient, "search_experiments", broken)
     with pytest.raises(SystemExit, match="does not say whether it holds"):
         lab.run()
 
 
 def test_production_is_refused(lab):
+    """The workbench and Production share the generic names, so a name alone refuses nothing that belongs to the workbench."""
+    from bloodcast.ops.records import system
+
     production = yaml.safe_load(tool.track_zenodo.PRODUCTION_CONFIG.read_text(encoding="utf-8"))
+    dev = lab.client.create_experiment(production["experiment"])
     lab.client.create_registered_model(production["registered_model"])
+    lab.client.set_experiment_tag(dev, "mlflow.note.content", system({**production, "tracking_role": "development"}))
+    tool.track_zenodo.refuse_production(lab.uri)
+    lab.client.set_experiment_tag(dev, "mlflow.note.content", system(production))
     with pytest.raises(SystemExit, match="holds Production"):
         lab.run()
-    lab.client.delete_registered_model(production["registered_model"])
-    lab.client.create_experiment(production["experiment"])
+    lab.client.delete_experiment_tag(dev, "mlflow.note.content")
+    lab.client.create_experiment("monitoring")
     with pytest.raises(SystemExit, match="holds Production"):
         lab.run()
 
