@@ -298,6 +298,12 @@ def built():
 
 
 @pytest.fixture
+def tmp_path(tmp_path, tmp_path_factory, request):
+    """CI removes the folder of a test that passed (tmp_path_retention_policy). The store of `behind` is used by later tests too."""
+    return tmp_path_factory.mktemp("behind") if "behind" in request.fixturenames else tmp_path
+
+
+@pytest.fixture
 def behind(built, request):
     """The same, for tests that run no further night: entering days only adds to the log, so one store serves them all
     and only the log starts again. Building a store takes far longer than any of these tests."""
