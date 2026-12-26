@@ -44,7 +44,8 @@ Trang dành cho nhân viên bệnh viện, chỉ đọc. Nội dung, câu chữ 
 - **Ba câu kết luận,** xét theo thứ tự: "Chưa có kết luận" (thiếu số thật của hôm qua, hoặc chưa có dự báo cho ngày mai), "Cần kiểm tra thêm", "Có thể tham khảo". Trang không khuyên dùng một con số khác.
 - **Hai lý do cảnh báo:** từ 7 trên 28 ngày gần nhất có nhu cầu cao hơn mức đã báo; hoặc 365 ngày gần nhất kém hơn trung bình 7 ngày rõ ràng. Có cả hai thì ghi cả hai.
 - **Ngày chưa có số thật** không được chấm và không được điền. 28 và 365 ngày là những ngày gần nhất *có số thật*, nên có thể trải dài hơn 28 hay 365 ngày trên lịch. Một ngày chỉ so được với trung bình 7 ngày khi cả 7 ngày trước nó đều có số thật; vì vậy 7 ngày đầu sau khi bắt đầu vận hành chưa so được.
-- **Xem theo tháng** cho biết tổng đã dùng, sai số và số ngày ngoài mức đã báo, đến hết hôm trước. **Cách đọc** giải thích các con số và màu cảnh báo.
+- **Xem theo tháng** cho biết tổng đã dùng, sai số và số ngày ngoài mức đã báo, đến hết hôm trước.
+- **Hướng dẫn nhanh** chỉ vào từng chỗ trên trang trong bốn bước, mở lại lúc nào cũng được (`src/bloodcast/tour.py`, `tour.js`). **Định nghĩa kỹ thuật** chỉ hiện trong demo (`BLOODCAST_DEMO_OVERLAY=1`).
 - Trong demo, **Xem ngày khác** cho chọn ngày trên lịch. Số thực của ngày đó được ghi riêng vì chỉ biết sau khi đã dự báo.
 
 ## Ai dùng địa chỉ nào
