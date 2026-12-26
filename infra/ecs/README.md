@@ -18,7 +18,7 @@ Lần đầu triển khai: làm theo [TRIEN-KHAI.md](TRIEN-KHAI.md). Quyền c�
 
 ```mermaid
 flowchart LR
-  U[Người xem] -- HTTPS --> F[CloudFront<br/>bắt đăng nhập] --> B
+  U[Người xem] -- HTTPS --> F[CloudFront<br/>đăng nhập khi xem Vận hành và Mô hình] --> B
   O[Người vận hành] -- SSM --> H
   C[EventBridge Scheduler<br/>20:00 mỗi ngày] --> N
   subgraph AWS
@@ -132,7 +132,7 @@ Mọi lệnh chạy ở `infra/ecs`, sau khi [mở phiên đăng nhập](TRIEN-K
 
 | Lớp | Chặn gì |
 |---|---|
-| [`web/login.js`](web/login.js), chạy tại CloudFront | Ai chưa đăng nhập. Mật khẩu và cookie bị bỏ khỏi yêu cầu trước khi đi tiếp. Phiên hết hạn sau 12 giờ, khi đóng trình duyệt, hoặc khi người dùng bị xóa hay đổi mật khẩu |
+| [`web/login.js`](web/login.js), chạy tại CloudFront | Yêu cầu vào Vận hành và Mô hình khi chưa đăng nhập. Mật khẩu và cookie bị bỏ khỏi yêu cầu trước khi đi tiếp. Phiên hết hạn sau 12 giờ, khi đóng trình duyệt, hoặc khi người dùng bị xóa hay đổi mật khẩu |
 | Luật mạng | Mọi địa chỉ không phải của CloudFront |
 | Khóa `web-key` mà nginx đòi | CloudFront của người khác |
 | Danh sách cho phép của nginx (`docker/navbar`) | Mọi yêu cầu ghi vào Grafana hoặc MLflow |
@@ -157,6 +157,12 @@ Dashboard ở http://127.0.0.1:8501. Grafana: thay cả hai số bằng `3300`, 
 aws ssm start-session --target "$(terraform output -raw instance_id)" \
   --document-name AWS-StartPortForwardingSession --parameters portNumber=5000,localPortNumber=15000
 ```
+
+### Giám sát dự báo
+
+Trên Grafana, bảng **Flow runs** ngay dưới **Open alerts** của **Operations · Prod** đọc lịch sử từ PostgreSQL. Xem log trong CloudWatch, nhóm `/ecs/bloodcast`, tiền tố `nightly`. AWS không chạy Prefect nên bảng không có liên kết tới log Prefect.
+
+Dashboard **Service** đọc Prometheus. Khi pinball trung bình vượt ngưỡng nghiêm trọng, `ForecastScoreCritical` thay cho `ForecastScoreTooHigh`. Nếu ngưỡng cảnh báo bằng hoặc cao hơn ngưỡng nghiêm trọng thì chỉ có mức nghiêm trọng. Các luật Prometheus này không gửi thư qua CloudWatch.
 
 ### Khi có thư cảnh báo
 
@@ -209,7 +215,7 @@ docker run --rm -i <IMAGE> python -m bloodcast.ops.store verify < <TỆP>.tar
 - Trang công khai cần cả CloudFront lẫn máy EC2; máy hỏng thì địa chỉ vẫn còn nhưng báo lỗi.
 - Một máy, một database, một zone: máy hay zone hỏng thì các trang ngừng cho đến khi thay. `db_multi_az = true` thêm database dự phòng, giá RDS gấp đôi.
 - Phiên bản DVC và công thức của từng đêm nằm trong thư mục `versions/` trên S3 và trong mỗi bản sao lưu. Muốn dựng lại một đêm thì mở bản sao lưu trên máy cá nhân rồi chạy `tools/restore_night.py` với `--data-folder <THƯ MỤC>/ops/prod_zenodo_2019-data`.
-- Nhật ký nhập số liệu bằng tay dùng được với PostgreSQL và nằm trong mỗi bản sao lưu, nhưng trang nhập chưa được triển khai trên AWS.
+- Nhật ký nhập số liệu bằng tay dùng được với PostgreSQL và nằm trong mỗi bản sao lưu, nhưng ECS không chạy trang nhập. Để trống `BLOODCAST_ENTRY_URL` để trang dự báo không hiện liên kết nhập liệu.
 - Trace MLflow cũ hơn 30 ngày không được tự xóa trên AWS như ở bản chạy bằng Prefect.
 - `terraform.tfstate` chỉ nằm trên máy của người chạy `apply`. Mất tệp này thì Terraform không còn biết mình đã tạo gì.
 - Bộ kiểm tra độc lập (`verify`) chưa chạy trên AWS; muốn dùng thì tải bản sao lưu về máy cá nhân.

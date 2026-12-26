@@ -20,7 +20,7 @@ flowchart LR
     MAIN["Push to main"] --> CI
     CI -->|"push to main, all checks passed"| IMG
     IMG -->|"publish: true"| REG["GHCR<br/>:commit, :main, release.env"]
-    REG -.->|"not built yet"| AWS["AWS deployment"]
+    REG -.->|"manual copy to ECR and Terraform apply"| AWS["AWS deployment"]
 ```
 
 | Workflow | Runs on | Token | Publishes |
@@ -143,7 +143,7 @@ Runs of a public repository use no paid minutes. What remains is time:
 
 ## AWS
 
-Nothing deploys to AWS yet. The configuration (Amazon ECS with one EC2 machine, Fargate nights and RDS PostgreSQL) is in [infra/ecs](../infra/ecs/README.md); the decisions are in [ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md) (both Vietnamese). The first deployment is made by hand: it copies the digest that `ci.yml` released to ECR and compares it. A deployment workflow follows only after that deployment works.
+GitHub Actions publishes to GHCR. The operator copies the released image to ECR, verifies the digest and updates [ECS](../infra/ecs/README.md) with Terraform. See the [deployment steps](../infra/ecs/TRIEN-KHAI.md) and [design decisions](ke-hoach-aws-ecs.md) in Vietnamese.
 
 AWS runs the stock Grafana image, not the one of this repository. The job `test` starts a throwaway PostgreSQL, asks every dashboard query on the stock Grafana with it, and prints how much memory Grafana and Prometheus use.
 

@@ -67,11 +67,13 @@ Ngoài `./demo`, Grafana là tùy chọn: đặt `GRAFANA_ADMIN_PASSWORD` trong 
 
 Mở Grafana theo địa chỉ do `./demo open` in ra, chọn **Operations · Prod** hoặc **Operations · Dev** và khoảng ngày muốn xem. Hàng **Now** (các ô có `latest` ở tiêu đề) luôn là trạng thái hiện tại, không theo ngày.
 
-**Cảnh báo bảo mật:** các máy chủ này (trừ trang nhập số liệu, mặc định tắt) không có đăng nhập và chỉ nghe trên `127.0.0.1`. Ai mở được Grafana đều truy vấn được toàn bộ kho vận hành (chỉ đọc), và ai tới được cổng API đều đọc được `/export.zip`. Giữ chúng ở `127.0.0.1`, hoặc đặt sau một lớp đăng nhập nếu mở ra ngoài.
+**Trên máy chạy Compose**, các máy chủ này (trừ trang nhập số liệu, mặc định tắt) không có đăng nhập và chỉ nghe trên `127.0.0.1`. Ai mở được Grafana đều truy vấn được toàn bộ kho vận hành (chỉ đọc), và ai tới được cổng API đều đọc được `/export.zip`. Giữ chúng ở `127.0.0.1`, hoặc đặt sau một lớp đăng nhập nếu mở ra ngoài.
 
 ### Một địa chỉ chung (tùy chọn)
 
 Lớp phủ `docker-compose.navbar.yml` thêm một dịch vụ `navbar` (nginx) và gộp các giao diện vào một địa chỉ có thanh **Bloodcast | Dự báo | Vận hành | Mô hình**. Không dùng tệp này thì hệ thống chạy như cũ.
+
+Trên [AWS](../infra/ecs/README.md#trang-công-khai), CloudFront cho xem **Dự báo** công khai và yêu cầu đăng nhập để xem **Vận hành** và **Mô hình**. AWS không chạy trang nhập số liệu hay bàn làm việc.
 
 ```bash
 # trong .env (tên trong MLflow, không phải mã số; để trống thì mở danh sách):
@@ -89,7 +91,7 @@ $C rm -sf navbar && docker compose up -d grafana   # tắt và quay lại như t
 - **Danh sách chọn lần chạy** (góc phải) chỉ hiện khi `BLOODCAST_BAR_RUNS` có từ hai mục, ví dụ `[{"name":"Tiểu cầu","url":"https://a.example"},{"name":"Hồng cầu","url":"https://b.example"}]`. Mỗi lần chạy là một địa chỉ riêng. Lần chạy dùng dữ liệu bệnh viện phải nằm sau lớp đăng nhập, và đặt `BLOODCAST_BAR_CREDIT=none` vì nó không dùng bộ Zenodo.
 - **Tab "Thử nghiệm"** (bàn làm việc MLflow) chỉ hiện khi đặt `BLOODCAST_BAR_MLFLOW_DEV=mlflow-dev:5000`. Tab này cũng chỉ đọc.
 - Grafana là dịch vụ có sẵn duy nhất bị đổi: khi bật, địa chỉ cũ của nó tự chuyển về địa chỉ chung. Trình duyệt nhớ lần chuyển này (301), nên sau khi tắt, máy đã mở địa chỉ cũ có thể phải xóa bộ nhớ đệm.
-- `navbar` nối cả ba mạng `front`, `prod`, `bench` vì phải tới được cả Grafana lẫn hai MLflow.
+- `navbar` nối ba trong bốn mạng Compose (`front`, `prod`, `bench`) vì phải tới được cả Grafana lẫn hai MLflow.
 - Một phần bị dừng hoặc chậm chỉ hiện thông báo trong khung của nó; các tab khác vẫn dùng được.
 
 ## Muốn làm gì → làm ở đâu

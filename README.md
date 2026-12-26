@@ -4,9 +4,11 @@
 
 [Cài đặt để phát triển và lấy dữ liệu không cần Docker](#cài-đặt-để-phát-triển) · [Báo cáo ngày 26/12/2026](docs/meetings/2026-12-26-bao-cao-tien-do.md)
 
+[Bản AWS trên ECS](infra/ecs/README.md) dùng dữ liệu Zenodo. Khi bật CloudFront, ai cũng xem được **Dự báo**. **Vận hành** và **Mô hình** cần đăng nhập và chỉ cho xem. AWS không có trang nhập số liệu.
+
 ## Chạy demo
 
-Cần Docker (kèm Compose v2), Python 3 và kết nối mạng trong lần chạy đầu. Chỉ dùng dữ liệu công khai Zenodo.
+Trên máy cá nhân cần Docker (kèm Compose v2), Python 3 và kết nối mạng trong lần chạy đầu. Chỉ dùng dữ liệu công khai Zenodo.
 
 ```bash
 ./demo up        # lần đầu mất vài phút: tải dữ liệu, kiểm tra SHA-256, build, khởi tạo, kiểm tra

@@ -130,4 +130,4 @@ Phải thấy: trang dự báo mở được khi chưa đăng nhập; Vận hàn
 | Tự hồi phục | Trong console EC2, khởi động lại máy | Các trang tự trở lại, dữ liệu còn nguyên |
 | Sao lưu dùng được | README, mục Sao lưu | `verify` báo `OK` |
 | Không vào thẳng máy được | `curl -m 5 http://<IP CỦA MÁY>:8500/` từ máy cá nhân | Hết giờ chờ |
-| Không có cổng vào | `aws ec2 describe-security-groups --filters Name=group-name,Values='bloodcast-*' --query 'SecurityGroups[].IpPermissions[].IpRanges'` | Rỗng |
+| Không cấp quyền vào trực tiếp theo dải IPv4 | `aws ec2 describe-security-groups --filters Name=group-name,Values='bloodcast-*' --query 'SecurityGroups[].IpPermissions[].IpRanges'` | Rỗng |

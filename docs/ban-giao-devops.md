@@ -15,7 +15,7 @@
 1. **Ingest & Validate:** Nhận số thực tế ngày `T-1`, kiểm tra dữ liệu thiếu/lỗi theo contract.
 2. **Scoring & Monitoring:** Chấm điểm dự báo đã phát hành (`pinball loss`, độ phủ khoảng `coverage`, số lần vượt cận `upper_misses` / `lower_misses`, độ trôi phân phối `PSI`).
 3. **Lifecycle tự động (Champion / Challenger):** Khi đến lịch (90 ngày) hoặc kích hoạt cảnh báo (`upper_misses`), hệ thống train ứng viên mới → kiểm tra qua **Quality Gate** (28 ngày, sai số không tệ hơn champion quá 5%) → chạy song song **Shadow** (14 ngày) → tự động **Promote** hoặc **Reject**.
-4. **Phát hành dự báo & Phục vụ chỉ đọc:** Dự báo ngày `T` được ghi vào kho vận hành **SQLite**; API FastAPI và Dashboard Streamlit chỉ đọc từ kho này (không chạy suy luận theo từng HTTP request).
+4. **Phát hành dự báo & Phục vụ chỉ đọc:** Dự báo ngày `T` được ghi vào kho vận hành **SQLite** trên Compose hoặc **PostgreSQL** trên AWS; API FastAPI và Dashboard Streamlit chỉ đọc từ kho này (không chạy suy luận theo từng HTTP request).
 
 ### 1.2. Những gì đã có sẵn vs. Những gì DevOps cần hoàn thiện
 - **Đã hoàn thiện ở mức ứng dụng & single-host:**
@@ -140,7 +140,7 @@ flowchart TB
 | `entry` | `bloodcast` | `8600:8600` | `entry` | `ops-data:/ops` (RW), CSV (`:ro`) | Profile `entry`, tắt mặc định. Cần `BLOODCAST_ENTRY_USERS` và đăng nhập. |
 | `maintenance` | `bloodcast` | — | `prod`, `bench`, `front` | `ops-data`, `mlflow-data`, `mlflow-dev-data`, `prefect-data` (RW) | Thuộc `profiles: ["maintenance"]`, không chạy cùng `up`. Dùng cho `store backup/verify/restore` và `tools/check_demo.py`. |
 
-Lớp phủ [thanh điều hướng](../docker-compose.navbar.yml) thêm `navbar` (Nginx, `8500:8080`). Mở Grafana qua lớp phủ tại `http://127.0.0.1:8500/grafana/`. Không có lớp phủ thì địa chỉ mặc định khi bật Grafana là `http://127.0.0.1:3300`.
+Lớp phủ [thanh điều hướng](../docker-compose.navbar.yml) thêm `navbar` (Nginx, `8500:8080`). Mở Grafana qua lớp phủ tại `http://127.0.0.1:8500/van-hanh`. Không có lớp phủ thì địa chỉ mặc định khi bật Grafana là `http://127.0.0.1:3300`.
 
 ### 2.3. Phân biệt Sản phẩm lõi vs. Lớp phủ Demo
 - **Sản phẩm lõi (`docker-compose.yml`):** Đủ chạy production thực tế mà không cần file overlay nào khác. Mặc định tắt toàn bộ đường dẫn demo (`/demo/*`, `/replay/bundle`), tắt nút điều khiển presenter, và tắt liên kết trỏ tới Prefect (`BLOODCAST_PREFECT_URL` trống).
@@ -150,7 +150,7 @@ Lớp phủ [thanh điều hướng](../docker-compose.navbar.yml) thêm `navbar
   - Script `./demo` quản lý 2 project Compose tách biệt trên cùng máy: `bloodcast-demo` (cổng gốc hoặc `+10000`) và `bloodcast-staging` (cổng `+20000` hoặc `+30000`, chạy `configs/public/ops_zenodo_rehearsal2018.yaml`).
 - **Yêu cầu cho DevOps:** Môi trường Production thực tế **CHỈ** triển khai từ `docker-compose.yml` (hoặc manifest tương đương) với `OPS_MODE=live`, tuyệt đối **không** gắn `docker-compose.demo.yml` hay `compose.presenter.yml`.
 - **Ngoại lệ, dữ liệu Zenodo:** không dùng `OPS_MODE=live` với các cấu hình `ops_zenodo_*`. Dữ liệu hết ngày 31/12/2019 nên bản live chạy bù cả năm rồi lỗi từ đêm 02/01/2020. Bản trên AWS cũng chạy `replay`, mỗi ngày thật một đêm.
-- **Hướng AWS: Amazon ECS, chưa triển khai.** Kế hoạch và các quyết định: [ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md). Mã ECS ở [infra/ecs](../infra/ecs/README.md).
+- **Bản AWS đang chạy trên Amazon ECS.** Kế hoạch và các quyết định: [ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md). Mã ECS ở [infra/ecs](../infra/ecs/README.md).
 
 ---
 
@@ -278,16 +278,17 @@ Lớp phủ [thanh điều hướng](../docker-compose.navbar.yml) thêm `navbar
   - 5 luật cảnh báo hiện tại (đã có unit test `promtool` trong CI):
     - `ApiDown` (`critical`, `for: 2m`): `up{job="bloodcast-api"} == 0`.
     - `OpsStoreUnreadable` (`critical`, `for: 2m`): `bloodcast_store_up == 0`.
-    - `NightlyRunMissing` (`warning`): quá `15 phút` không có đêm mới ở chế độ `replay`/`demo` hoặc quá `26 giờ` ở chế độ `live` (khi chưa kết thúc replay).
+    - `NightlyRunMissing` (`warning`): quá `15 phút` không có đêm mới ở chế độ `replay`/`demo` hoặc quá `26 giờ` ở chế độ `live` hoặc `replay-daily` (AWS). Replay đã kết thúc không báo trễ.
     - `ForecastScoreTooHigh` (`warning`): pinball vượt ngưỡng cảnh báo nhưng chưa vượt ngưỡng nghiêm trọng.
     - `ForecastScoreCritical` (`critical`) khi pinball vượt ngưỡng nghiêm trọng. Nếu ngưỡng này bằng hoặc thấp hơn ngưỡng cảnh báo thì chỉ có mức nghiêm trọng.
   - **Hạn chế:** Chưa có `Alertmanager` nên Prometheus chỉ hiện alert trên UI, chưa gửi thông báo tới người trực.
 - **Grafana (`docker/grafana/`):**
-  - Provisioning 100% dạng code (datasources + 3 dashboards JSON):
+  - Trên Compose, cấu hình nguồn dữ liệu và tối đa 3 dashboard bằng tệp:
     - `Operations · Prod` (`operations.json`, 18 panels, nguồn SQLite `bloodcast-prod` — màn hình mặc định): trạng thái pipeline, đêm gần nhất, champion/challenger/shadow, open alerts, pinball loss, coverage, upper/lower misses, PSI drift, thời gian chạy từng đêm (`night_runs`), lịch sử quyết định (`model_events`), bảng `Flow runs` (có link log Prefect).
     - `Operations · Dev` (`operations-dev.json`, 14 panels, nguồn SQLite `bloodcast-dev` — chỉ render khi `BLOODCAST_DEV_DASHBOARD=1`).
     - `Service` (`bloodcast.json`, 11 panels, nguồn Prometheus): forecast mới nhất, rolling pinball/coverage, thời gian từ lần ghi DB gần nhất, API RPS & p95 latency theo route.
-  - Sửa bố cục dashboard phải sửa `docker/grafana/generate_operations.py` rồi sinh lại JSON (không sửa tay trên Grafana UI vì sẽ mất khi rebuild).
+  - Trên ECS, `docker/grafana/aws/render.sh` tạo hai dashboard từ image ứng dụng. `Service` đọc Prometheus. `Operations · Prod` dùng `operations-postgres.json` và tài khoản chỉ đọc trên RDS. Bảng `Flow runs` nằm ngay dưới `Open alerts`. Xem log trong CloudWatch vì AWS không chạy Prefect.
+  - Sửa bố cục dashboard Operations phải sửa `docker/grafana/generate_operations.py` rồi sinh lại JSON (không sửa tay trên Grafana UI vì sẽ mất khi rebuild).
 
 ### 4.7. Lịch chạy Prefect (`src/bloodcast/flows.py`)
 | Deployment | Lịch mặc định | Runner | Mục đích |
@@ -311,7 +312,8 @@ Phần này chia thành **3 mức độ ưu tiên** để kỹ sư DevOps lập 
 ### 5.1. Ưu tiên P0 — Bắt buộc trước khi vận hành Production thật
 
 #### [P0-1] Reverse Proxy, TLS/HTTPS & Phân quyền truy cập (AuthN/AuthZ)
-- **Hiện trạng:** Trang `entry` cần tài khoản và mật khẩu. Các trang xem không yêu cầu đăng nhập mặc định (Grafana cho xem ẩn danh). Thao tác điều khiển Dev yêu cầu khóa riêng. Các cổng chỉ mở trên `127.0.0.1`.
+- **Trên Compose:** Trang `entry` cần tài khoản và mật khẩu. Các trang xem không yêu cầu đăng nhập mặc định (Grafana cho xem ẩn danh). Thao tác điều khiển Dev yêu cầu khóa riêng. Các cổng chỉ mở trên `127.0.0.1`.
+- **Trên [ECS](../infra/ecs/README.md#trang-công-khai):** Khi bật `web_enabled`, CloudFront cho xem Dự báo công khai, yêu cầu đăng nhập vào Vận hành và Mô hình. ECS không có trang nhập nên để trống `BLOODCAST_ENTRY_URL`.
 - **Cần hoàn thiện:**
   - Triển khai Reverse Proxy (Nginx / Caddy / Traefik hoặc Cloudflare Zero Trust / VPN nội bộ WireGuard/Tailscale) kết thúc TLS 1.3 (Let's Encrypt / Internal CA bệnh viện).
   - Tắt `GF_AUTH_ANONYMOUS_ENABLED` trên Production (`false`) và tích hợp SSO/OIDC hoặc tài khoản phân quyền (`Viewer` cho người giám sát, `Admin` cho SRE).
@@ -329,7 +331,7 @@ Phần này chia thành **3 mức độ ưu tiên** để kỹ sư DevOps lập 
 - **Cần hoàn thiện:**
   - Thêm `prom/alertmanager` (ghim digest) vào stack và khai báo `alerting.alertmanagers` trong `docker/prometheus/prometheus.yml`.
   - Cấu hình routing thông báo (Slack / Telegram / Email / PagerDuty):
-    - `severity: critical` (`ApiDown`, `OpsStoreUnreadable`, Host Disk > 85%, Container OOM/Restart loop) → báo ngay lập tức kèm chính sách repeat/escalation.
+    - `severity: critical` (`ApiDown`, `OpsStoreUnreadable`, `ForecastScoreCritical`, Host Disk > 85%, Container OOM/Restart loop) → báo ngay lập tức kèm chính sách repeat/escalation.
     - `severity: warning` (`NightlyRunMissing`, `ForecastScoreTooHigh`) → gửi kênh vận hành theo dõi.
   - Bổ sung `node-exporter` và `cAdvisor` vào Prometheus scrape config để giám sát đĩa, RAM/swap, CPU, restart count của từng container.
   - Bổ sung cảnh báo sớm khi lượt chạy đêm thất bại (ví dụ: Prefect webhook/automation khi flow `nightly` rơi vào trạng thái `Failed`/`Crashed`, hoặc xuất thêm metric Prometheus từ bảng `night_runs` khi trạng thái gần nhất là `failed` — hiện `NightlyRunMissing` ở chế độ `live` phải đợi 26 giờ mới kêu).
@@ -337,7 +339,7 @@ Phần này chia thành **3 mức độ ưu tiên** để kỹ sư DevOps lập 
 #### [P0-3] Bổ sung Build/Scan/Push cho `bloodcast-grafana` trong CI
 > **Update 25/12/2026:** implemented in the workflows. A fixable CRITICAL or HIGH finding in the Grafana image blocks the release. See [ci-cd.md](ci-cd.md).
 
-- **Hiện trạng:** `.github/workflows/docker.yml` chỉ build/scan/push `bloodcast`, chưa xử lý `docker/grafana/Dockerfile`. Khi triển khai ở server vẫn phải build local Grafana.
+- **Hiện trạng:** `.github/workflows/docker.yml` chỉ build/scan/push `bloodcast`, chưa xử lý `docker/grafana/Dockerfile`. Compose cần build Grafana với plugin SQLite. ECS dùng image Grafana gốc.
 - **Cần hoàn thiện:**
   - Thêm job build multi-arch (`amd64`, `arm64`) + Trivy scan (`CRITICAL,HIGH`) + push lên GHCR (`ghcr.io/<owner>/<repo>-grafana:<sha>` và `:main`) kèm manifest digest trong `.github/workflows/docker.yml`.
   - Đảm bảo Production triển khai 100% bằng `docker compose pull && docker compose up -d --no-build` với cả hai image đều ghim `@sha256:...`.
