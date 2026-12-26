@@ -122,6 +122,7 @@ KEYS = {
 
 
 KEYS_AND_LOGS = (*KEYS, "alerts", "model_events")  # every table
+LATER_TABLES = ("received_days", "data_versions")  # a PostgreSQL store from before them gets them when a night opens it
 
 
 def _columns(conn, table: str) -> set[str]:
@@ -552,6 +553,8 @@ def copy_from_postgres(source: str, target: Path) -> dict[str, int]:
         old.conn.execute("BEGIN")  # one snapshot for all tables
         with new.write():
             for name in KEYS_AND_LOGS:
+                if name in LATER_TABLES and not has_table(old.conn, name):
+                    continue
                 rows = old.query(f"SELECT rowid AS rowid, * FROM {name} ORDER BY rowid")
                 for row in rows:
                     if name == "gate_evidence":  # its key is the rowid in SQLite

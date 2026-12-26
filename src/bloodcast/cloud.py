@@ -6,7 +6,7 @@
     python -m bloodcast.cloud save                                # a backup now
 
 A backup and a history to load are the same thing: the archive of `python -m bloodcast.ops.store backup` with the parts
-`ops` (the operational store as SQLite), `mlflow` (mlflow.db and artifacts/) and, here, `source` (the public input data).
+`ops` (the operational store as SQLite, and the data version and recipe of every night), `mlflow` (mlflow.db and artifacts/) and, here, `source` (the public input data).
 So a history made on a laptop loads on AWS, and a backup made on AWS opens on a laptop.
 
 Environment: OPS_CONFIG, BLOODCAST_STORE_URL and MLFLOW_BACKEND_STORE_URI (PostgreSQL, without a password: libpq reads
@@ -33,7 +33,7 @@ import yaml
 from .ops import database
 from .ops.store import Store, copy_from_postgres, copy_to_postgres, create_backup, verify_backup
 
-ARTIFACTS, SOURCE, BACKUPS = "mlflow/artifacts", "source", "backups"
+ARTIFACTS, SOURCE, VERSIONS, BACKUPS = "mlflow/artifacts", "source", "versions", "backups"
 READER = "bloodcast_reader"  # the API and Grafana sign in with this role; it can only read the operational store
 CLAIM = "scheduled_night_at"
 ONE_NIGHT_PER = timedelta(hours=12)  # the scheduler may deliver one tick twice; a second night would skip a day ahead
@@ -89,11 +89,30 @@ def download(s3, bucket: str, prefix: str, target: Path) -> int:
     return count
 
 
-def upload(s3, source: Path, bucket: str, prefix: str) -> int:
-    files = [p for p in sorted(source.rglob("*")) if p.is_file()]
-    for path in files:
-        s3.upload_file(str(path), bucket, f"{prefix}/{path.relative_to(source).as_posix()}")
-    return len(files)
+def upload(s3, source: Path, bucket: str, prefix: str, but: frozenset = frozenset()) -> int:
+    """`but`: names to leave out, relative to `source`."""
+    names = {p.relative_to(source).as_posix(): p for p in sorted(source.rglob("*")) if p.is_file()}
+    wanted = [name for name in names if name not in but]
+    for name in wanted:
+        s3.upload_file(str(names[name]), bucket, f"{prefix}/{name}")
+    return len(wanted)
+
+
+def _versions(store) -> Path:
+    from .ops.received import folder  # loads the whole pipeline, which a test of the AWS files does without
+
+    return folder(store)
+
+
+def _keep_versions(s3, bucket: str, home: Path) -> int:
+    """The data versions (DVC) and recipes of the nights this machine ran. The machine is gone after the night, so they
+    are added to those of earlier nights in S3. One that is there already has the same content: its name is its hash."""
+    if not home.is_dir():
+        return 0
+    there = {item["Key"].removeprefix(VERSIONS + "/") for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=VERSIONS + "/")
+             for item in page.get("Contents", [])}
+    passing = {"night.lock", *(p.relative_to(home).as_posix() for p in (home / ".dvc" / "tmp").rglob("*"))}
+    return upload(s3, home, bucket, VERSIONS, frozenset({n for n in there if n.startswith((".dvc/cache/", "nights/"))} | passing))
 
 
 # --- MLflow's database -----------------------------------------------------------------------------------------------
@@ -205,7 +224,9 @@ def _grant_reader(place: str) -> None:
             schema, role = sql.Identifier(conn.schema), sql.Identifier(READER)
             for text in ("{verb} ROLE {role} LOGIN PASSWORD {password}", "ALTER ROLE {role} SET default_transaction_read_only = on",
                          "ALTER ROLE {role} SET search_path = {schema}",  # Grafana cannot name a schema itself
-                         "GRANT USAGE ON SCHEMA {schema} TO {role}", "GRANT SELECT ON ALL TABLES IN SCHEMA {schema} TO {role}"):
+                         "GRANT USAGE ON SCHEMA {schema} TO {role}", "GRANT SELECT ON ALL TABLES IN SCHEMA {schema} TO {role}",
+                         # and on the tables a later version adds (store._ensure_schema)
+                         "ALTER DEFAULT PRIVILEGES IN SCHEMA {schema} GRANT SELECT ON TABLES TO {role}"):
                 conn.script(sql.SQL(text).format(verb=sql.SQL(verb), role=role, schema=schema, password=sql.Literal(password)))
     finally:
         conn.close()
@@ -243,6 +264,7 @@ def load(address: str, replace: bool = False) -> None:
         _say(f"archive of {manifest['created_at']}, {len(manifest['files'])} files, checksums match")
         _say(f"artifacts: {upload(s3, work / 'history/mlflow/artifacts', bucket, ARTIFACTS)} files")
         _say(f"source data: {upload(s3, source, bucket, SOURCE)} files")
+        _say(f"data versions and recipes: {_keep_versions(s3, bucket, _versions(store))} files")
         _say(f"MLflow: {copy_mlflow(f'sqlite:///{mlflow_db}', os.environ['MLFLOW_BACKEND_STORE_URI'], replace)}")
         _say(f"store: {copy_to_postgres(store, place)}")  # last: its state marks the deployment as loaded
     _grant_reader(place)
@@ -292,6 +314,8 @@ def save() -> str:
         copy_mlflow(os.environ["MLFLOW_BACKEND_STORE_URI"], f"sqlite:///{parts['mlflow'] / 'mlflow.db'}")
         download(s3, bucket, ARTIFACTS, parts["mlflow"] / "artifacts")
         download(s3, bucket, SOURCE, parts["source"])
+        _keep_versions(s3, bucket, _versions(database.configured(ops)))
+        download(s3, bucket, VERSIONS, _versions(parts["ops"] / f"{ops['store_name']}.db"))
         manifest = create_backup(parts, work / "backup")
         verify_backup(work / "backup")
         now = datetime.now(UTC)
@@ -347,12 +371,18 @@ def night(cron: str) -> int:
     if not (database.exists(place) and _state(place)):
         raise CloudError("The operational store is empty; load a history first")
     _prepare(ops)
+    before = _state(place).get("last_run_day")
     if not _claim(place, datetime.now(UTC)):
         _say("A scheduled night already ran in the last 12 hours; this tick does nothing")
         return 0
     if code := _flows("night", "--mode", "replay", "--cron", cron, "--store-schedule"):
-        _release_claim(place)  # so the night can be started again by hand today
-        _say(f"NIGHT FAILED, exit code {code}")
+        saved = _state(place).get("last_run_day")
+        if saved == before:
+            _release_claim(place)  # so the night can be started again by hand today
+            _say(f"NIGHT FAILED, exit code {code}")
+        else:  # the forecast of this evening is there: started again today, the command would go on to the next day
+            _say(f"NIGHT FAILED after the forecast of {saved} was saved, exit code {code}; do not start it again today")
+            save()
         return code
     state = _state(place)
     # The metric filter in infra/ecs/main.tf counts this line; without it for 26 hours an alarm goes out.

@@ -432,6 +432,74 @@ def test_one_tick_is_one_night(aws, monkeypatch, capsys):
 
 
 @needs_postgres
+def test_a_night_that_fails_after_its_forecast_is_not_started_again_the_same_evening(aws, monkeypatch, capsys):
+    cloud, s3, archive, place, _ = aws
+    assert cloud.main(["load", str(archive)]) == 0
+    calls = []
+
+    def flows(*arguments):
+        calls.append(arguments)
+        store = Store(place)
+        store.set_state({"last_run_day": "2019-01-25"})
+        store.close()
+        return 1  # the report could not be stored, for example
+
+    monkeypatch.setattr(cloud, "_flows", flows)
+    assert cloud.main(["night"]) == 1
+    said = capsys.readouterr().out
+    assert "NIGHT FAILED after the forecast of 2019-01-25 was saved" in said and "NIGHT OK" not in said
+    assert len(s3.keys("files", "backups/")) == 1  # the new forecast is in a backup all the same
+    assert cloud.main(["night"]) == 0 and "does nothing" in capsys.readouterr().out and len(calls) == 1
+
+
+@needs_postgres
+def test_every_backup_holds_the_data_versions_of_all_nights(aws, tmp_path, monkeypatch):
+    """Each night runs on a machine of its own. The versions of all of them come together in S3 and in the backup."""
+    cloud, s3, archive, place, original = aws
+    from bloodcast.ops import received
+
+    assert cloud.main(["load", str(archive)]) == 0
+    for n in (1, 2):
+        monkeypatch.setenv("BLOODCAST_STORE_DIR", str(tmp_path / f"machine{n}"))
+        home = received.folder(place)
+        for name in (f".dvc/cache/files/md5/aa/{n}", f"nights/{n}.json", "received.csv", "night.lock", ".dvc/tmp/lock"):
+            (home / name).parent.mkdir(parents=True, exist_ok=True)
+            (home / name).write_text(str(n))
+        address = cloud.save()
+    wanted = {".dvc/cache/files/md5/aa/1": "1", ".dvc/cache/files/md5/aa/2": "2", "nights/1.json": "1", "nights/2.json": "2", "received.csv": "2"}
+    work = tmp_path / "again"
+    with tarfile.open(s3.root / "files" / address.removeprefix("s3://files/")) as tar:
+        tar.extractall(work, filter="data")
+    home = received.folder(work / "ops" / original.name)  # where a laptop looks for them
+    assert {p.relative_to(home).as_posix(): p.read_text() for p in home.rglob("*") if p.is_file()} == wanted
+    shutil.rmtree(s3.root / "files/versions")
+    with tarfile.open(tmp_path / "again.tar", "w") as tar:
+        tar.add(work, arcname=".")
+    monkeypatch.setenv("BLOODCAST_STORE_DIR", str(tmp_path / "machine3"))
+    assert cloud.main(["load", str(tmp_path / "again.tar"), "--replace"]) == 0
+    assert s3.keys("files", "versions/") == sorted(f"versions/{name}" for name in wanted)
+
+
+@needs_postgres
+def test_a_store_from_before_the_later_tables_can_be_saved_upgraded_and_read(aws, monkeypatch):
+    from bloodcast.ops.store import LATER_TABLES
+
+    cloud, s3, archive, place, _ = aws
+    monkeypatch.setenv("BLOODCAST_READER_PASSWORD", "x")
+    assert cloud.main(["load", str(archive)]) == 0
+    old = database.connect(place, 10)
+    for table in LATER_TABLES:
+        old.script(f"DROP TABLE {table}")
+    old.script("ALTER TABLE night_details DROP COLUMN evidence")
+    old.close()
+    assert cloud.main(["save"]) == 0 and len(s3.keys("files", "backups/")) == 1
+    Store(place).close()  # as the first night of the new version does
+    reader = place.replace("postgres@", f"{cloud.READER}@")
+    assert [rows(reader, table) for table in LATER_TABLES] == [[], []]
+    assert len(export_zip(reader)) > 1000
+
+
+@needs_postgres
 def test_the_reader_reads_the_store_and_nothing_else(aws, monkeypatch):
     cloud, _, archive, place, _ = aws
     monkeypatch.setenv("BLOODCAST_READER_PASSWORD", "it's %s a \"test\"")
