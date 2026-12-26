@@ -18,15 +18,6 @@ provider "aws" {
   }
 }
 
-# CloudFront chỉ nhận chứng chỉ ở vùng này.
-provider "aws" {
-  alias  = "global"
-  region = "us-east-1"
-  default_tags {
-    tags = { Project = var.name }
-  }
-}
-
 data "aws_caller_identity" "current" {}
 
 locals {
@@ -163,6 +154,17 @@ resource "aws_vpc_security_group_egress_rule" "https" {
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443
+}
+
+# Đường ra của Cloudflare Tunnel, tới đúng hai dải địa chỉ mà Cloudflare công bố. Không có luật vào: máy tự nối ra.
+resource "aws_vpc_security_group_egress_rule" "tunnel" {
+  for_each          = toset(var.web_domain == "" ? [] : ["198.41.192.0/24", "198.41.200.0/24"])
+  description       = "Cloudflare Tunnel"
+  security_group_id = aws_security_group.all["host"].id
+  cidr_ipv4         = each.key
+  ip_protocol       = "tcp"
+  from_port         = 7844
+  to_port           = 7844
 }
 
 # --- Database: một RDS PostgreSQL cho cả kho vận hành (schema riêng) và MLflow (schema public) ----------------------
@@ -351,8 +353,7 @@ module "task" {
   db_host      = aws_db_instance.main.address
   host_ip      = local.host_ip
   secrets      = module.iam.parameters
-  web          = var.web_enabled
-  address      = local.web_address
+  address      = var.web_domain
 }
 
 resource "aws_ecs_task_definition" "service" {
