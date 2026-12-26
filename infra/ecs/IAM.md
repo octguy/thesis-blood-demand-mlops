@@ -19,7 +19,7 @@ Không dùng policy có sẵn của AWS, không có access key, không có IAM u
 | `bloodcast-host` | Máy EC2 | Vào cluster này, báo trạng thái task, mở phiên SSM. **Không** đọc S3, không đọc mật khẩu |
 | `bloodcast-execution` | ECS, lúc khởi động task | Kéo image từ repository `bloodcast`, ghi một log group, đọc đúng ba mật khẩu trong SSM |
 | `bloodcast-service` | Container của task 24/7 | Đọc và ghi `mlflow/*` trên S3 |
-| `bloodcast-nightly` | Container `nightly` | Đọc `mlflow`, `source`, `history`, `backups`; ghi `mlflow`, `source`, `backups` |
+| `bloodcast-nightly` | Container `nightly` | Đọc `mlflow`, `source`, `versions`, `history`, `backups`; ghi `mlflow`, `source`, `versions`, `backups` |
 | `bloodcast-scheduler` | EventBridge Scheduler | Chạy đúng task `bloodcast-nightly` trong cluster này, và giao hai role mà task đó cần |
 
 Ba role của container và role của Scheduler chỉ dùng được từ chính tài khoản này (`aws:SourceAccount`).

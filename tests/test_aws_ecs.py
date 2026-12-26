@@ -260,10 +260,13 @@ def test_the_night_can_do_what_the_program_does_and_mlflow_only_its_own_files(ia
     def on(name, action):
         return {r.removeprefix("arn:aws:s3:::demo-files") for a, r in _allowed(iam["policies"][name]) if a == action}
 
-    assert on("nightly", "s3:PutObject") == {f"/{p}/*" for p in (cloud.ARTIFACTS.split("/")[0], cloud.SOURCE, cloud.BACKUPS)}
-    assert on("nightly", "s3:GetObject") == {"/mlflow/*", f"/{cloud.SOURCE}/*", "/history/*", f"/{cloud.BACKUPS}/*"}
+    assert on("nightly", "s3:PutObject") == {f"/{p}/*" for p in ("mlflow", cloud.SOURCE, cloud.VERSIONS, cloud.BACKUPS)}
+    assert on("nightly", "s3:GetObject") == {f"/{p}/*" for p in ("mlflow", cloud.SOURCE, cloud.VERSIONS, "history", cloud.BACKUPS)}
     listed = next(s for s in iam["policies"]["nightly"]["Statement"] if s["Action"] == "s3:ListBucket")["Condition"]["StringLike"]["s3:prefix"]
-    assert set(listed) == {"mlflow/*", "source/*"}  # download() lists "mlflow/artifacts/" and "source/"
+    assert set(listed) == {f"{p}/*" for p in ("mlflow", cloud.SOURCE, cloud.VERSIONS)}  # download() and _keep_versions() list these
+    # The first load on AWS failed on a folder that only the program knew. Every folder named there must be in the list above.
+    line = next(x for x in (ROOT / "src/bloodcast/cloud.py").read_text(encoding="utf-8").splitlines() if x.startswith("ARTIFACTS, "))
+    assert line.split(" = ")[0].split(", ") == ["ARTIFACTS", "SOURCE", "VERSIONS", "BACKUPS"]
     assert on("service", "s3:PutObject") == on("service", "s3:GetObject") == {"/mlflow/*"}
 
 
