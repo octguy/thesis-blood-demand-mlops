@@ -456,6 +456,8 @@ def _publish_nights(ctx: Context, lineage: Decisions) -> None:
         exp = evidence.auxiliary_experiment(ctx, "nights")
         # The time of the night tells this run from the same night of an earlier history (reset, same inputs).
         key = f"{digest}@{row['recorded_at']}"
+        if ctx.store.get_state().get("nights_experiment") != exp:
+            ctx.store.set_state({"nights_experiment": exp})  # the operations board links a night to its run
         found = client.search_runs([exp], f"tags.night_key = '{key}' AND {FINISHED}", max_results=1)
         if found:
             run_id = found[0].info.run_id
@@ -1014,8 +1016,6 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
             "policy": {
                 **retraining,
                 **({
-                    "schedule_days": retraining.get("cadence_days"),
-                    "min_days_between": retraining.get("recheck_days"),
                     "trigger_rules": ["upper_misses"] if retraining.get("kind") == "pool" else [],
                     "retry_while_open": retraining.get("kind") == "pool",
                 } if policy else {

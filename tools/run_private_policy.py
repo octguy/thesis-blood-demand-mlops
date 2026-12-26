@@ -25,6 +25,7 @@ import yaml
 
 from bloodcast import privacy, sources
 from bloodcast.ops import received
+from bloodcast.hospital import PRODUCTS
 from bloodcast.pipeline import _file_sha256
 
 WANTED = {"policy", "dev", "start", "end", "untouched_from", "source", "target_series", "holidays_file", "output"}
@@ -57,11 +58,8 @@ def from_dev(s: dict, private: dict) -> dict:
     return {**s, "specs": specs, "starting_model": found["starting_model"], "cadence_days": found["cadence_days"]}
 
 
-PRODUCTS = {
-    "RBC": ("red-cell-demand", "khối hồng cầu"),
-    "PLT": ("platelet-demand", "tiểu cầu"),
-    "FFP": ("plasma-demand", "huyết tương"),
-}
+MODEL_NAMES = {"RBC": "red-cell-demand", "WB": "whole-blood-demand", "FFP": "plasma-demand", "CRYO": "cryoprecipitate-demand",
+               "PLT_APH": "apheresis-platelet-demand", "PLT_POOL": "pooled-platelet-demand"}  # a name for every code of hospital.PRODUCTS
 
 
 def prepare(home: Path, s: dict, name: str) -> Path:
@@ -70,7 +68,8 @@ def prepare(home: Path, s: dict, name: str) -> Path:
     config = study.write_config(home, name, s)
     ops = study.read(config)
     del ops["source_nrows"]  # a limit of the public file only
-    model_name, series_label = PRODUCTS.get(s["source"].get("product"), (f"{s['target_series'].lower()}-demand", s["target_series"]))
+    product = s["source"]["product"]
+    model_name, series_label = MODEL_NAMES[product], PRODUCTS[product][:1].lower() + PRODUCTS[product][1:]
     ops["experiment"] = "training"
     ops["registered_model"] = model_name
     ops["tracking_role"] = "production"

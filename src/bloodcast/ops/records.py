@@ -329,8 +329,8 @@ def _why(ops: dict, reason: str) -> str:
 
 def _training(ctx, version: str) -> dict:
     """The `train` event of a version; empty for one of a night that was lost."""
-    found = ctx.store.query("SELECT details FROM model_events WHERE event = 'train' AND model_version = ? ORDER BY rowid LIMIT 1", (version,))
-    return json.loads(found[0]["details"]) if found else {}
+    found = ctx.store.query("SELECT date, details FROM model_events WHERE event = 'train' AND model_version = ? ORDER BY rowid LIMIT 1", (version,))
+    return {"date": found[0]["date"], **json.loads(found[0]["details"])} if found else {}
 
 
 def _results(ctx, status: str, promoted: bool, live: dict, refit: bool) -> str:
@@ -393,7 +393,7 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
     known, old = (runs.get(str(v), {}).get("learned") for v in (version, replaced or decision.get("kept") or trained.get("replaced") or params.get("champion_version")))
     formula = f"{known['anchor']} + intercept + tổng (hệ số × đầu vào)" if known and known.get("anchor") else "intercept + tổng (hệ số × đầu vào)"
     learned = f"\n\nĐã học: {registry.in_words(known, old)}. Dự báo = {formula}, rồi cộng phân vị sai số cũ." if known else ""
-    on_run = {**tags, NOTE: explained.noted(ctx, text + learned, params.get("config_sha256")), **({"replaces_version": replaced} if replaced else {})}
+    on_run = {**tags, NOTE: explained.noted(ctx, text + learned, params.get("config_sha256"), trained.get("date") or params.get("as_of")), **({"replaces_version": replaced} if replaced else {})}
     if "status" not in stored.tags:  # the first time
         model = algorithm(params["model_kind"], trained.get("model"))
         on_run |= {"stage": "training", **model_tags(model)}

@@ -31,7 +31,7 @@ def remember(ctx, day) -> None:
     """Keep each configuration this history used, in order, in the state. Called in the transaction of a night."""
     digest = (ctx.identity or {}).get("config_sha256")
     known = ctx.store.get_state().get("configurations", [])
-    if digest and digest not in [c["sha256"] for c in known]:
+    if digest and digest != (known[-1]["sha256"] if known else None):  # also when an earlier one comes back
         ctx.store.set_state({"configurations": [*known, {"sha256": digest, "name": ctx.config_file, "since": str(day), "settings": settings(ctx)}]})
 
 
@@ -46,8 +46,10 @@ def changes(before: dict, after: dict) -> list[str]:
     return [f"{k.partition('.')[2]}: {a.get(k, 'không có')} → {b.get(k, 'không có')}" for k in sorted({*a, *b}) if a.get(k) != b.get(k)]
 
 
-def summary(known: list[dict], digest: str, *, stored: bool = True) -> str:
-    at = next((i for i, c in enumerate(known) if c["sha256"] == digest), None)
+def summary(known: list[dict], digest: str, day=None, *, stored: bool = True) -> str:
+    """`day`: of the record. One configuration can be used in more than one period; what changed depends on the period."""
+    used = [i for i, c in enumerate(known) if c["sha256"] == digest]
+    at = next((i for i in reversed(used) if day is None or known[i]["since"] <= str(day)), used[0] if used else None)
     if at is None:
         return f"{HEAD}:** không được lưu lại."
     ops, model = known[at]["settings"]["operations"], known[at]["settings"]["operations"].get("model") or {}
@@ -73,17 +75,18 @@ def summary(known: list[dict], digest: str, *, stored: bool = True) -> str:
     return f"{HEAD}** `{known[at]['name']}`{where}:\n\n" + "\n".join(f"- {k}: {v}" for k, v in lines.items())
 
 
-def noted(ctx, text: str, digest: str | None = None) -> str:
+def noted(ctx, text: str, digest: str | None = None, day=None) -> str:
     """A description with the summary of the configuration below it."""
     known = ctx.store.get_state().get("configurations", [])
     target = digest or (ctx.identity or {}).get("config_sha256")
-    return f"{text}\n\n{summary(known, target, stored=bool(ctx.save_bundles and any(c['sha256'] == target for c in known)))}"
+    return f"{text}\n\n{summary(known, target, day, stored=bool(ctx.save_bundles and any(c['sha256'] == target for c in known)))}"
 
 
 def complete_runs(ctx) -> int:
     """Write the file and the summary of every run that still waits for them."""
     client, known = ctx.registry.client, ctx.store.get_state().get("configurations", [])
-    texts = {c["sha256"]: f"# {c['name']} · SHA-256 {c['sha256']}\n# used from {c['since']}\n" + yaml.safe_dump(c["settings"], allow_unicode=True, sort_keys=False) for c in known}
+    used = {c["sha256"]: ", ".join(k["since"] for k in known if k["sha256"] == c["sha256"]) for c in known}
+    texts = {c["sha256"]: f"# {c['name']} · SHA-256 {c['sha256']}\n# used from {used[c['sha256']]}\n" + yaml.safe_dump(c["settings"], allow_unicode=True, sort_keys=False) for c in known}
     names = {records.experiment_name(ctx.ops, part) for part in records.ABOUT}
     ids = [e.experiment_id for e in (client.get_experiment_by_name(n) for n in names) if e is not None and e.lifecycle_stage == "active"]
     done, token = 0, None
@@ -95,7 +98,8 @@ def complete_runs(ctx) -> int:
             if stored:  # private values never enter a server whose files are not private
                 client.log_text(run.info.run_id, texts[digest], DONE)
             if HEAD not in (note := tags.get(records.NOTE, "")):
-                client.set_tag(run.info.run_id, records.NOTE, f"{note}\n\n{summary(known, digest, stored=stored)}".strip())
+                about = summary(known, digest, tags.get("decision_date"), stored=stored)
+                client.set_tag(run.info.run_id, records.NOTE, f"{note}\n\n{about}".strip())
             tag = DONE if stored else ("not stored for private data" if not ctx.save_bundles else run_tags.UNKNOWN)
             client.set_tag(run.info.run_id, FILE, tag)
             done += 1

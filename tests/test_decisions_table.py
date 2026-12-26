@@ -3,6 +3,7 @@ nights on synthetic demand: the pool policy with a refit, an alert that proposes
 better model, and the usual loop with its gate, trials and an operator."""
 
 import json
+import re
 
 import numpy as np
 import pandas as pd
@@ -164,3 +165,82 @@ def test_what_a_linear_model_learned_gives_back_its_forecast():
     by_hand = known["intercept"] + sum(known["coefficients"][c] * train[c] for c in ("a", "b"))
     np.testing.assert_allclose(model.predict(train)[:, 1], by_hand + known["added"]["50 %"], rtol=1e-9)
     assert " · a 0.49" in registry.in_words(known) and "(was" in registry.in_words(known, {**known, "alpha": 99.0})
+
+
+# --- what is announced for the next nights is what then happens ---------------------------------------------------------------
+def announced(ctx, kind):
+    """(next refit, next comparison or None) as the tile and the table of alerts show them after a night, on both databases."""
+    said = run(ctx.store.path, sql_of("Next review")).iloc[0, 0]
+    refit = re.search(r"^refit (\S+)", said).group(1)
+    comparison = re.search(r"comparison (?:from )?(\S+)", said)
+    alerts = run(ctx.store.path, sql_of("Forecast quality alerts"), last="2030-01-01").set_index("rule")["action"]
+    assert not alerts.astype(str).str.contains("Retrain").any()  # neither policy retrains because of an alert
+    if kind == "pool" and "upper_misses" in alerts:
+        blocked = ctx.store.get_state()["challenger"]
+        assert alerts["upper_misses"] == ("Blocked: shadow" if blocked else f"Compare models {comparison.group(1)}")
+    return refit, comparison and comparison.group(1), "on an alert" in said
+
+
+@pytest.mark.parametrize("kind, refuse", [("scheduled", False), ("scheduled", True), ("pool", False), ("pool", True)])
+def test_the_next_dates_shown_are_the_ones_the_policy_keeps(make, monkeypatch, kind, refuse):  # noqa: F811
+    """Night by night: before any comparison, after one, inside a trial, and after a refit that was refused."""
+    from bloodcast.ops import policies
+
+    ctx, seen = make(kind, LONG), []
+    if refuse:
+        ctx.ops["policy"]["refit_gate"] = {"window_days": 4, "tolerance": 0.0}
+        monkeypatch.setattr(policies, "_blocked", lambda *_: True)
+    for n in range(LONG):
+        nights(ctx, n + 1, since=n)
+        seen.append((str(day(n).date()), *announced(ctx, kind)))
+    events = [(e["date"], e["event"], json.loads(e["details"])) for e in ctx.store.query("SELECT * FROM model_events ORDER BY rowid")]
+    refits = sorted({d for d, e, x in events if e == "train" and x["reason"] == "calendar"})
+    compared = [d for d, e, _ in events if e == "comparison"]
+    assert len(refits) >= 2 and (not refuse or any(e == "refit_blocked" for _, e, _ in events))
+    for tonight, refit, *_ in seen:  # what is shown after each night is the next refit that really came
+        assert refit == next((d for d in refits if d > tonight), refit) and refit > tonight
+    if kind == "scheduled":
+        return
+    assert len(compared) >= 2
+    for (tonight, _, first, waiting), later in zip(seen, seen[1:]):
+        if first is None:
+            continue
+        assert first > tonight and not [d for d in compared if tonight < d < first]  # never earlier than announced
+        if first == later[0] and not waiting:  # announced for the next night, with the alert open
+            still = "upper_misses" in {i["rule"] for i in json.loads(ctx.store.query("SELECT incidents FROM incident_history WHERE forecast_date = ?", (later[0],))[0]["incidents"])}
+            assert (later[0] in compared) == still
+
+
+def test_a_configuration_that_comes_back_is_a_period_of_its_own():
+    from types import SimpleNamespace
+
+    from bloodcast.ops import explained
+
+    kept = {}
+    ctx = SimpleNamespace(store=SimpleNamespace(get_state=lambda: kept, set_state=kept.update), pcfg={}, config_file="ops.yaml", save_bundles=True,
+                          ops={"quantiles": [0.1, 0.5, 0.9], "monitoring": {"window_days": 28, "rules": {}}, "policy": {"kind": "once"}, "model": {"kind": "ridge_resq"}})
+    for since, digest, window in (("2025-01-01", "a", 28), ("2025-01-02", "a", 28), ("2025-02-01", "b", 56), ("2025-03-01", "a", 28)):
+        ctx.identity = {"config_sha256": digest}
+        ctx.ops["monitoring"] = {"window_days": window, "rules": {}}
+        explained.remember(ctx, since)
+    assert [(c["since"], c["sha256"]) for c in kept["configurations"]] == [("2025-01-01", "a"), ("2025-02-01", "b"), ("2025-03-01", "a")]
+    told = {day_: explained.summary(kept["configurations"], digest, day_) for day_, digest in (("2025-01-20", "a"), ("2025-02-20", "b"), ("2025-03-20", "a"))}
+    assert "đầu tiên" in told["2025-01-20"] and "28 → 56" in told["2025-02-20"] and "56 → 28" in told["2025-03-20"]
+
+
+def test_the_configuration_cell_opens_what_it_names(store, tmp_path):  # noqa: F811
+    """After a change of configuration the model in service was still trained with the one before."""
+    import shutil
+    import sqlite3
+
+    db = shutil.copy(store, tmp_path / "copy.db")
+    with sqlite3.connect(db) as conn:
+        served = conn.execute("SELECT model_version FROM forecasts WHERE target_date = '2019-02-10' AND role = 'champion'").fetchone()[0]
+        conn.execute("UPDATE forecasts SET config_sha256 = 'aaaa'")
+        conn.execute("UPDATE forecasts SET config_sha256 = 'bbbb' WHERE target_date IN ('2019-02-12', '2019-02-13')")
+        conn.execute("INSERT INTO data_versions (forecast_date, dvc_md5, last_data_date, mlflow_run_id) VALUES ('2019-02-12', 'x', '2019-02-11', 'nightrun')")
+        conn.execute("INSERT OR REPLACE INTO state VALUES ('nights_experiment', '\"6\"')")
+        trained = json.loads(conn.execute("SELECT value FROM state WHERE key = 'runs'").fetchone()[0])[served]["run_id"]
+    shown = run(db, sql_of("Flow runs"), first="2019-02-10", last="2019-02-13").query("status == 'ok'").set_index("day")["configuration_link"]
+    assert f"/runs/{trained}/" in shown["2019-02-10"] and "/experiments/6/runs/nightrun/artifacts/config.yaml" in shown["2019-02-12"]
+    assert shown["2019-02-13"] == ""  # neither run is there: plain text, never another configuration

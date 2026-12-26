@@ -91,16 +91,28 @@ SELECT (SELECT 'v' || f.model_version || COALESCE(' since ' || (
 """
 # Written after every night by ops/decisions.py from the stored rows (ops/lineage.py, ops/shadow.py).
 CHALLENGER = f"SELECT COALESCE(json_extract({state('shadow_flag')}, '$.text'), 'not recorded') AS value"
-# Next review, as ops/daily.py allows it: never a date while paused or while a shadow runs.
-SCHEDULE_DAYS = f"COALESCE({policy('schedule_days')}, {policy('cadence_days')})"
-MIN_GAP = f"COALESCE({policy('min_days_between')}, {policy('recheck_days')})"
-TRIGGER_RULES = f"COALESCE({policy('trigger_rules')}, CASE WHEN {policy('kind')} = 'pool' THEN '[\"upper_misses\"]' ELSE '[]' END)"
-RETRY_OPEN = f"(COALESCE({policy('retry_while_open')}, 0) != 0 OR COALESCE({policy('kind')} = 'pool', 0) != 0)"
+# When the models are looked at next. The usual loop counts from its last training (ops/daily.py, step 4). The policies have
+# clocks of their own (ops/policies.py): refits lie on a calendar that starts on the first day of operation (refit_day), and an
+# alert starts a comparison once enough real numbers came in since the last comparison and since operation began (_compare).
+# Night D knows the numbers up to D-1, so night D+n knows n more: the dates below hold while every day brings its number.
+KIND = policy("kind")
+TRIGGER_RULES = f"COALESCE({policy('trigger_rules')}, CASE WHEN {KIND} = 'pool' THEN '[\"upper_misses\"]' ELSE '[]' END)"
+LAST_COMPARISON = f"json_extract({state('last_comparison')}, '$')"
+
+
+def numbers_since(day):
+    return f"(SELECT COUNT(*) FROM actuals WHERE series = json_extract({state('target_series')}, '$') AND date >= {day})"
+
+
+NEXT_REFIT = (f"date({LAST_DAY}, '+' || (1 + ({policy('cadence_days')} - CAST(julianday({LAST_DAY}) - julianday({FIRST_DAY}) + 1 AS INTEGER) % {policy('cadence_days')}) "
+              f"% {policy('cadence_days')}) || ' days')")
+NEXT_COMPARISON = (f"date({LAST_DAY}, '+' || MAX(1, {policy('comparison_days')} - {numbers_since(FIRST_DAY)}, "
+                   f"CASE WHEN {LAST_COMPARISON} IS NULL THEN 1 ELSE {policy('recheck_days')} - {numbers_since(LAST_COMPARISON)} END) || ' days')")
 NEXT_REVIEW = f"""
 WITH p AS (
-  SELECT json_extract({state('last_train')}, '$') AS trained, json_extract({state('last_run_day')}, '$') AS day,
-         {SCHEDULE_DAYS} AS schedule_days, {MIN_GAP} AS gap,
-         json_array_length({TRIGGER_RULES}) AS triggers, {RETRY_OPEN} AS retry,
+  SELECT json_extract({state('last_train')}, '$') AS trained, {LAST_DAY} AS day,
+         {policy('schedule_days')} AS schedule_days, {policy('min_days_between')} AS gap,
+         json_array_length({TRIGGER_RULES}) AS triggers, {policy('retry_while_open')} AS retry,
          (SELECT COUNT(*) FROM json_each({state('incidents')}) i, json_each({TRIGGER_RULES}) t
            WHERE json_extract(i.value, '$.rule') = t.value) AS open_triggers
 ), d AS (
@@ -109,6 +121,12 @@ WITH p AS (
 )
 SELECT CASE
   WHEN {state('automation_paused')} IS NOT NULL AND {state('automation_paused')} != 'null' THEN 'paused'
+  WHEN {KIND} IN ('once', 'checked', 'adjusted') THEN 'none: this setup keeps its first model'
+  WHEN {KIND} IN ('scheduled', 'pool') THEN COALESCE('refit ' || {NEXT_REFIT}, 'not known before the first night') || CASE
+    WHEN {KIND} = 'scheduled' OR day IS NULL THEN ''
+    WHEN json_extract({state('challenger')}, '$') IS NOT NULL THEN ' · trial runs'
+    WHEN open_triggers > 0 THEN ' · comparison ' || {NEXT_COMPARISON}
+    ELSE ' · on an alert: comparison from ' || {NEXT_COMPARISON} END
   WHEN json_extract({state('challenger')}, '$') IS NOT NULL THEN 'shadow'
   WHEN retry AND open_triggers > 0 AND eligible IS NOT NULL THEN MIN(eligible, COALESCE(scheduled, eligible)) || ' · retry'
   WHEN scheduled IS NOT NULL THEN scheduled || COALESCE(' · alert: ' || eligible, '')
@@ -138,10 +156,11 @@ SELECT json_extract(i.value, '$.rule') AS rule,
     WHEN NOT EXISTS (SELECT 1 FROM json_each({TRIGGER_RULES}) t WHERE t.value = json_extract(i.value, '$.rule')) THEN 'Monitor only'
     WHEN {state('automation_paused')} IS NOT NULL AND {state('automation_paused')} != 'null' THEN 'Blocked: paused'
     WHEN json_extract({state('challenger')}, '$') IS NOT NULL THEN 'Blocked: shadow'
-    WHEN {RETRY_OPEN} AND json_extract({state('last_train')}, '$') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract({state('last_run_day')}, '$'), '+1 day'),
-         date(json_extract({state('last_train')}, '$'), '+' || COALESCE({MIN_GAP}, 0) || ' days'))
-    WHEN {SCHEDULE_DAYS} IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract({state('last_run_day')}, '$'), '+1 day'),
-         date(json_extract({state('last_train')}, '$'), '+' || {SCHEDULE_DAYS} || ' days'))
+    WHEN {KIND} = 'pool' THEN 'Compare models ' || {NEXT_COMPARISON}
+    WHEN {policy('retry_while_open')} AND json_extract({state('last_train')}, '$') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract({state('last_run_day')}, '$'), '+1 day'),
+         date(json_extract({state('last_train')}, '$'), '+' || COALESCE({policy('min_days_between')}, 0) || ' days'))
+    WHEN {policy('schedule_days')} IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract({state('last_run_day')}, '$'), '+1 day'),
+         date(json_extract({state('last_train')}, '$'), '+' || {policy('schedule_days')} || ' days'))
     ELSE 'Monitor only' END AS action,
   CASE json_extract(i.value, '$.level') WHEN 'CRITICAL' THEN 'critical' ELSE 'warning' END AS severity,
   json_extract(i.value, '$.first_seen') AS since,
@@ -216,6 +235,11 @@ FROM n WHERE status != 'started' AND {within('forecast_date')} ORDER BY forecast
 TRAINING_RUN = f"json_extract({state('runs')}, '$.\"' || f.model_version || '\".run_id')"
 TRAINING_EXP = f"json_extract({state('runs')}, '$.\"' || f.model_version || '\".experiment_id')"
 
+# The configuration cell opens a run with exactly the configuration it names: the training of the model in service if that night
+# still ran on the same one (a version forecasts first in the night it was trained), else the run of the night itself.
+TRAINED_WITH = "(SELECT t.config_sha256 FROM forecasts t WHERE t.model_version = f.model_version ORDER BY t.target_date LIMIT 1)"
+NIGHTS_EXPERIMENT = f"json_extract({state('nights_experiment')}, '$')"
+
 
 def later_column(name):
     """A column of night_runs that a store of an older version does not have yet: the name then means the NULL outside."""
@@ -228,14 +252,16 @@ SELECT n.forecast_date AS day, n.status_now || COALESCE(' · ' || n.error_class 
   CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(COALESCE(v.dvc_md5, d.data_seen_sha256), 1, 8) || COALESCE(' · to ' || CASE WHEN v.last_data_date IS NOT NULL
     THEN MIN(v.last_data_date, date(n.forecast_date, '-1 day')) ELSE (SELECT MAX(o.observed_date) FROM night_details o WHERE o.forecast_date <= n.forecast_date AND o.observed_value IS NOT NULL) END, ''), 'not recorded') END AS dataset,
   CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(COALESCE((SELECT json_extract(c.value, '$.name') || ' · ' FROM json_each({state('configurations')}) c
-    WHERE json_extract(c.value, '$.sha256') = f.config_sha256), '') || substr(f.config_sha256, 1, 8), 'not recorded') END AS configuration,
+    WHERE json_extract(c.value, '$.sha256') = f.config_sha256 LIMIT 1), '') || substr(f.config_sha256, 1, 8), 'not recorded') END AS configuration,
   CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(f.git_head, 1, 7), 'not recorded') END AS "commit", n.seconds,
   COALESCE(n.by_whom, CASE WHEN COALESCE(n.flow_run_id, '') != '' THEN 'flow run' ELSE 'attempt' END) || ' …' ||
     substr(COALESCE(n.their_id, NULLIF(n.flow_run_id, ''), n.attempt_id), -8)
     || CASE WHEN {LIVE} THEN ' · ' || strftime('%Y-%m-%d %H:%M:%S', n.started_at) || COALESCE(' – ' || strftime('%H:%M:%S', n.finished_at), ', end not recorded') || ' UTC' ELSE '' END AS run,
   CASE WHEN n.log != '' THEN 'open' ELSE 'not recorded' END AS log,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract({state('registered_model')}, '$') || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link,
-  CASE WHEN '__MLFLOW_URL__' = '' OR f.config_sha256 IS NULL OR {TRAINING_RUN} IS NULL OR {TRAINING_EXP} IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || {TRAINING_EXP} || '/runs/' || {TRAINING_RUN} || '/artifacts/config.yaml' END AS configuration_link,
+  CASE WHEN '__MLFLOW_URL__' = '' OR f.config_sha256 IS NULL OR NOT {PROD} THEN ''
+    WHEN {TRAINED_WITH} = f.config_sha256 AND {TRAINING_RUN} IS NOT NULL AND {TRAINING_EXP} IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || {TRAINING_EXP} || '/runs/' || {TRAINING_RUN} || '/artifacts/config.yaml'
+    WHEN v.mlflow_run_id IS NOT NULL AND {NIGHTS_EXPERIMENT} IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || {NIGHTS_EXPERIMENT} || '/runs/' || v.mlflow_run_id || '/artifacts/config.yaml' ELSE '' END AS configuration_link,
   n.log AS log_link
 FROM (SELECT attempt_id, forecast_date, started_at, finished_at, seconds, status, error_class, error_message, flow_run_id, rowid AS id,
     {RUNNER} AS by_whom, {later_column('runner_id')} AS their_id,
@@ -439,7 +465,7 @@ panels = [
     stat("Last run" + LATEST, "The night that ran last, by the day it forecasts, and how far the planned period is. On the clock of the server it ended at ${real_clock}.", LAST_RUN, 4, 5, y=1),
     stat("Shadow active" + LATEST, "Whether a candidate forecasts beside the version in service without being used: its version, the nights done and planned, and what it is compared with. If not, why not.", CHALLENGER, 9, 6, y=1,
          mappings=begins(yes=PURPLE), size=13),
-    stat("Next review" + LATEST, "Next scheduled quality check of a new candidate, and the first day an alert may start one (alert:). Not a date while automatic changes are paused or a trial runs.", NEXT_REVIEW, 15, 5, y=1, size=14),
+    stat("Next review" + LATEST, "What happens to the models next. refit: the next day of the fixed calendar. comparison: the first day on which an open alert has enough real numbers for one. A single date: the next scheduled quality check; alert: the first day an alert may start one. shadow: a trial runs, so nothing else starts.", NEXT_REVIEW, 15, 5, y=1, size=14),
     stat("Auto" + LATEST, "Whether the system may change models by itself, now.", AUTOMATION, 20, 4, y=1,
          mappings=colors(on=GREEN)),
 ]

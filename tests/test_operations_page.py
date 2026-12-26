@@ -175,22 +175,6 @@ def test_grafana_is_optional_and_never_starts_with_a_default_password(tmp_path):
     assert r.returncode == 1 and "GRAFANA_ADMIN_PASSWORD" in r.stderr
 
 
-@pytest.mark.parametrize(("kind", "extra", "next_review", "alert_action"), [
-    ("scheduled", {"cadence_days": 90}, "2019-05-11", "Monitor only"),
-    ("pool", {"cadence_days": 90, "recheck_days": 14, "upper_misses": 6}, "2019-04-11 · retry", "Retrain 2019-04-11"),
-])
-def test_policy_b_and_c_stores_show_next_review_and_alert_action(client, kind, extra, next_review, alert_action):
-    from bloodcast.ops import notes
-
-    store = Store(client.app.state.folder / "prod.db")
-    store.set_state({"policy": {"kind": kind, "window_days": 28, "retry_while_open": False, **extra}})
-    store.set_state({"notes": notes.build(store.get_state())})
-    store.close()
-    html = client.get("/operations").text
-    assert next_review in _section(html, "Next review")
-    assert alert_action in _section(html, "Forecast quality alerts")
-
-
 def test_notes_respects_explicit_empty_trigger_rules():
     from bloodcast.ops import notes
 

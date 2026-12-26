@@ -79,7 +79,7 @@ def _wanted(ctx, r: dict, key: str) -> dict:
         "training_run": ctx.store.get_state().get("runs", {}).get(r["versions"][-1], {}).get("run_id", "none") if r["versions"] else "none",
     }
     tags.pop("config_file")  # `write` says it once, when the run is made
-    tags[records.NOTE] = explained.noted(ctx, describe(r, public), tags["config_sha256"])
+    tags[records.NOTE] = explained.noted(ctx, describe(r, public), tags["config_sha256"], r["started"])
     return {"params": params, "metrics": {k: float(v) for k, v in metrics.items() if v is not None}, "tags": tags}
 
 

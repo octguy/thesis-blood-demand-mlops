@@ -86,7 +86,14 @@ def test_the_period_may_not_reach_the_days_kept_untouched(private):
         tool.settings({k: v for k, v in private.items() if k != "policy"})
 
 
-def test_prepare_uses_production_mlflow_and_display_names(private, tmp_path):
+def test_every_product_has_a_readable_model_name():
+    assert set(tool.MODEL_NAMES) == set(tool.PRODUCTS) and all(n.endswith("-demand") and n == n.lower() and "_" not in n for n in tool.MODEL_NAMES.values())
+
+
+def test_prepare_uses_production_mlflow_and_display_names(private, tmp_path, monkeypatch):
+    # The locked values name the version of the public file, which is not in git. A private run puts its own source in its place.
+    locked = yaml.safe_load((tool.study.study.ROOT / "reports/thesis_study/2_selected_models.yaml").read_text(encoding="utf-8"))
+    monkeypatch.setattr(tool.study.study, "data_version", lambda: {"data_dvc_md5": locked["data_dvc_md5"], "data_dvc_folder_md5": "0" * 32, "data_sha256": "0" * 64})
     s = tool.settings(private)
     home = tmp_path / "run_c"
     config = tool.prepare(home, s, "C")
