@@ -24,7 +24,7 @@ locals {
   topic      = "arn:aws:sns:${local.here}:${var.name}-alerts"
   bucket     = "arn:aws:s3:::${var.bucket}"
   nightly    = "arn:aws:ecs:${local.here}:task-definition/${var.name}-nightly"
-  parameters = { for k, v in { writer = "db-password", reader = "db-reader-password", grafana = "grafana-password" } :
+  parameters = { for k, v in { writer = "db-password", reader = "db-reader-password", grafana = "grafana-password", web = "web-key" } :
   k => "arn:aws:ssm:${local.here}:parameter/${trim(var.secrets_prefix, "/")}/${v}" }
   roles  = { for r in ["host", "execution", "service", "nightly", "scheduler"] : r => "arn:aws:iam::${var.account}:role/${var.name}-${r}" }
   viewer = "^(${join("|", var.viewer_ports)})$"

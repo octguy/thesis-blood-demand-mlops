@@ -1,6 +1,6 @@
 # Bloodcast trên AWS
 
-**Trạng thái (26/12/2026): chưa tạo gì trên AWS cho thiết kế này.** Đã kiểm tra trên máy cá nhân với dữ liệu bịa; `terraform validate` qua. Chưa `plan`, chưa `apply`.
+**Trạng thái (26/12/2026): đang chạy trên AWS.** Lịch sử đến 30/11/2019 đã nạp; một đêm chạy tay trên Fargate và bản sao lưu của nó đã được kiểm tra. Trang công khai (`web_enabled`) và lịch mỗi đêm (`nightly_enabled`) được bật riêng.
 
 Lần đầu triển khai: làm theo [TRIEN-KHAI.md](TRIEN-KHAI.md). Quyền của từng thành phần: [IAM.md](IAM.md). Chỉ dùng dữ liệu công khai Zenodo; chương trình từ chối dữ liệu bệnh viện.
 
@@ -11,16 +11,19 @@ Lần đầu triển khai: làm theo [TRIEN-KHAI.md](TRIEN-KHAI.md). Quyền c�
 | RDS | Database do AWS vận hành: tự vá lỗi, tự sao lưu |
 | EventBridge Scheduler | Đồng hồ hẹn giờ của AWS |
 | SSM | AWS Systems Manager: xem trang nội bộ qua chuyển tiếp cổng, không mở cổng nào ra internet |
+| CloudFront | Mạng phân phối của AWS: cấp một địa chỉ HTTPS và đứng giữa người xem với máy EC2 |
 | Digest | Mã SHA-256 của image; không thể trỏ sang nội dung khác như tag |
 
 ## Kiến trúc
 
 ```mermaid
 flowchart LR
-  U[Người xem] -- SSM --> H
+  U[Người xem] -- HTTPS --> F[CloudFront<br/>bắt đăng nhập] --> B
+  O[Người vận hành] -- SSM --> H
   C[EventBridge Scheduler<br/>20:00 mỗi ngày] --> N
   subgraph AWS
     subgraph H[Máy 1: EC2 t4g.small, 24/7]
+      B[Cổng chung chỉ đọc]
       M[MLflow]
       A[FastAPI]
       D[Dashboard]
@@ -36,6 +39,7 @@ flowchart LR
   N --> S
   M --> R
   M --> S
+  B --> D & G & M
   A -- chỉ đọc --> R
   G -- chỉ đọc --> R
 ```
@@ -46,6 +50,7 @@ flowchart LR
 | RDS PostgreSQL | Hai nơi cùng đọc và ghi, nên tệp SQLite trên một máy không dùng được nữa |
 | Máy EC2 không giữ dữ liệu cần sao lưu | Hỏng thì tạo máy mới. Chỉ mất số đo Prometheus và tài khoản tạo thêm trong Grafana |
 | Không có Prefect | Trên AWS chỉ có một việc mỗi ngày, EventBridge Scheduler làm đủ. Bản chạy ở máy cá nhân vẫn dùng Prefect |
+| CloudFront trước cổng chung | Có sẵn địa chỉ HTTPS cố định, không cần tên miền hay chứng chỉ, gần như không tốn tiền |
 | Không ALB, không NAT gateway | Hai khoản này tính tiền theo giờ dù không ai dùng |
 | Lịch sử chạy sẵn đến 30/11/2019 | Dữ liệu hết ngày 31/12/2019. Chừa lại tháng 12 thì có 31 đêm chạy thật, mỗi ngày thật một đêm |
 
@@ -64,11 +69,12 @@ Gọi trùng hai lần trong 12 giờ thì lần sau tự bỏ qua, nên không 
 | Từ | Tới | Cổng |
 |---|---|---|
 | Internet | bất cứ đâu | **không có** |
+| CloudFront | cổng chung trên máy EC2 | 8500, chỉ khi `web_enabled = true` |
 | `nightly` | MLflow trên máy EC2 | 5000 |
 | `nightly`, máy EC2 | RDS | 5432, bắt buộc mã hóa |
 | `nightly`, máy EC2 | AWS, Docker Hub | 443, chỉ chiều đi |
 
-Máy EC2 và Fargate có IP công khai, nhưng chỉ để đi ra. Database nằm ở subnet không có đường ra internet.
+Máy EC2 và Fargate có IP công khai. Fargate chỉ dùng để đi ra; máy EC2 chỉ nhận kết nối từ CloudFront. Database nằm ở subnet không có đường ra internet.
 
 Kết nối tới RDS được mã hóa (`sslmode=require`) nhưng chưa kiểm tra chứng chỉ của máy chủ. Chấp nhận được vì cả hai đầu ở trong cùng VPC; muốn chặt hơn thì đưa chứng chỉ gốc của RDS vào image và đổi sang `verify-full`.
 
@@ -114,7 +120,28 @@ Mọi lệnh chạy ở `infra/ecs`, sau khi [mở phiên đăng nhập](TRIEN-K
 | Sao lưu ngay | `./job.sh save` |
 | Dừng hẳn lịch mỗi đêm | `nightly_enabled = false`, rồi `apply` |
 
-### Xem các trang
+### Trang công khai
+
+`terraform output web_address` cho địa chỉ. Trang **Dự báo** ai cũng xem được. **Vận hành** (Grafana) và **Mô hình** (MLflow) cần đăng nhập, và chỉ để xem.
+
+```bash
+./web-user.sh add an       # tạo, hoặc cấp mật khẩu mới; mật khẩu hiện một lần
+./web-user.sh remove an
+./web-user.sh list
+```
+
+| Lớp | Chặn gì |
+|---|---|
+| [`web/login.js`](web/login.js), chạy tại CloudFront | Ai chưa đăng nhập. Mật khẩu và cookie bị bỏ khỏi yêu cầu trước khi đi tiếp. Phiên hết hạn sau 12 giờ, khi đóng trình duyệt, hoặc khi người dùng bị xóa hay đổi mật khẩu |
+| Luật mạng | Mọi địa chỉ không phải của CloudFront |
+| Khóa `web-key` mà nginx đòi | CloudFront của người khác |
+| Danh sách cho phép của nginx (`docker/navbar`) | Mọi yêu cầu ghi vào Grafana hoặc MLflow |
+
+- Đoạn từ CloudFront tới máy đi bằng HTTP, chưa mã hóa. Chấp nhận được vì trang chỉ để xem, dữ liệu công khai, và không có mật khẩu trong đó. Dữ liệu bệnh viện thì **không** dùng cách này.
+- CloudFront không giới hạn số lần thử mật khẩu. Vì vậy mật khẩu do script tạo (96 bit ngẫu nhiên), không tự đặt.
+- Tắt: `web_enabled = false`, rồi `apply`. Bật lại thì địa chỉ và người dùng đều mới.
+
+### Xem các trang qua SSM
 
 Mở một cửa sổ terminal cho mỗi trang và giữ nó mở:
 
@@ -124,7 +151,7 @@ aws ssm start-session --target "$(terraform output -raw instance_id)" \
   --parameters portNumber=8501,localPortNumber=8501
 ```
 
-Dashboard ở http://127.0.0.1:8501. Grafana: thay cả hai số bằng `3300`, tài khoản `admin`. MLflow không có đăng nhập nên chỉ dành cho người vận hành:
+Dashboard ở http://127.0.0.1:8501. Grafana: thay cả hai số bằng `3300`, tài khoản `admin`; khi có trang công khai thì mở http://127.0.0.1:3300/grafana/login. MLflow không có đăng nhập nên chỉ dành cho người vận hành:
 
 ```bash
 aws ssm start-session --target "$(terraform output -raw instance_id)" \
@@ -175,10 +202,11 @@ docker run --rm -i <IMAGE> python -m bloodcast.ops.store verify < <TỆP>.tar
 1. Tải bản sao lưu cuối về và kiểm tra như trên.
 2. Đặt `db_protected = false`, `service_enabled = false`, `nightly_enabled = false`, rồi `apply`.
 3. Xóa nội dung bucket, gồm cả phiên bản cũ, rồi `terraform destroy`.
-4. Còn tính tiền: bản cuối của RDS (`bloodcast-final`), image trên ECR, ba tham số SSM (miễn phí).
+4. Còn tính tiền: bản cuối của RDS (`bloodcast-final`), image trên ECR, bốn tham số SSM (miễn phí).
 
 ## Giới hạn
 
+- Trang công khai cần cả CloudFront lẫn máy EC2; máy hỏng thì địa chỉ vẫn còn nhưng báo lỗi.
 - Một máy, một database, một zone: máy hay zone hỏng thì các trang ngừng cho đến khi thay. `db_multi_az = true` thêm database dự phòng, giá RDS gấp đôi.
 - Phiên bản DVC và công thức của từng đêm nằm trong thư mục `versions/` trên S3 và trong mỗi bản sao lưu. Muốn dựng lại một đêm thì mở bản sao lưu trên máy cá nhân rồi chạy `tools/restore_night.py` với `--data-folder <THƯ MỤC>/ops/prod_zenodo_2019-data`.
 - Nhật ký nhập số liệu bằng tay dùng được với PostgreSQL và nằm trong mỗi bản sao lưu, nhưng trang nhập chưa được triển khai trên AWS.

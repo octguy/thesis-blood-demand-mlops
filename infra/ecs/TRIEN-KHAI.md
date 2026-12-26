@@ -1,6 +1,6 @@
 # Lần triển khai đầu tiên
 
-**Trạng thái: chưa chạy bước nào.** Làm theo đúng thứ tự. Chỗ ghi **DUYỆT** cần một người đồng ý rõ ràng trước khi đi tiếp. Thuật ngữ nằm ở đầu [README](README.md).
+**Trạng thái (26/12/2026): bước 1–7 đã chạy.** Làm theo đúng thứ tự. Chỗ ghi **DUYỆT** cần một người đồng ý rõ ràng trước khi đi tiếp. Thuật ngữ nằm ở đầu [README](README.md).
 
 | Thuật ngữ mới | Nghĩa |
 |---|---|
@@ -44,12 +44,12 @@ Digest trên ECR phải trùng digest của GHCR.
 
 Phải thấy dòng `Xong`. Ở máy phát triển, 20 đêm mất khoảng một phút, nên 334 đêm mất khoảng 20 phút, chưa tính các đêm có train.
 
-### 3. Ba mật khẩu
+### 3. Ba mật khẩu và một khóa
 
 Tạo ngẫu nhiên, đi thẳng vào SSM, không hiện ra màn hình:
 
 ```bash
-for name in db-password db-reader-password grafana-password; do
+for name in db-password db-reader-password grafana-password web-key; do
   aws ssm put-parameter --name "/bloodcast/$name" --type SecureString --value "$(openssl rand -hex 24)" --query Version
 done
 ```
@@ -109,6 +109,17 @@ Phải thấy `NIGHT OK, last forecast 2019-12-01` rồi `BACKUP OK`. Dashboard 
 
 **DUYỆT:** từ đây mỗi ngày dùng mất một ngày của tháng 12/2019. Đặt `nightly_enabled = true` rồi `plan`, `apply`.
 
+### 9. Mở trang công khai
+
+**DUYỆT:** từ đây ai có địa chỉ cũng xem được trang dự báo. Image phải có thư mục `docker/navbar`. Đặt `web_enabled = true` rồi `plan`, `apply`; CloudFront mất khoảng 5 phút. Sau đó:
+
+```bash
+./web-user.sh add <TÊN>            # chạy trước khi mở trang: chưa có khóa thì mọi trang trả 503
+terraform output -raw web_address
+```
+
+Phải thấy: trang dự báo mở được khi chưa đăng nhập; Vận hành và Mô hình đòi đăng nhập, rồi mở được.
+
 ## Kiểm tra sau khi bật
 
 | Việc | Cách làm | Đạt khi |
@@ -118,4 +129,5 @@ Phải thấy `NIGHT OK, last forecast 2019-12-01` rồi `BACKUP OK`. Dashboard 
 | Đủ bộ nhớ | `aws cloudwatch get-metric-statistics` cho `AWS/ECS` `MemoryUtilization`, hoặc xem trong console | Dưới 85% khi đang mở mọi trang |
 | Tự hồi phục | Trong console EC2, khởi động lại máy | Các trang tự trở lại, dữ liệu còn nguyên |
 | Sao lưu dùng được | README, mục Sao lưu | `verify` báo `OK` |
+| Không vào thẳng máy được | `curl -m 5 http://<IP CỦA MÁY>:8500/` từ máy cá nhân | Hết giờ chờ |
 | Không có cổng vào | `aws ec2 describe-security-groups --filters Name=group-name,Values='bloodcast-*' --query 'SecurityGroups[].IpPermissions[].IpRanges'` | Rỗng |

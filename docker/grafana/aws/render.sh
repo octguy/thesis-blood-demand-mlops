@@ -1,13 +1,16 @@
 #!/bin/sh
-# Copies the settings of Prometheus and Grafana from the application image into a volume that both read (infra/ecs).
+# Copies the settings of Prometheus, Grafana and the navigation bar from the application image into a volume that all three read (infra/ecs).
 # So the stock images run, and their settings always belong to the deployed commit.
 set -eu
 out=${1:-/config}
 rm -rf "${out:?}"/*
-mkdir -p "$out/prometheus" "$out/provisioning/datasources" "$out/provisioning/dashboards" "$out/dashboards"
+mkdir -p "$out/prometheus" "$out/provisioning/datasources" "$out/provisioning/dashboards" "$out/dashboards" "$out/navbar/templates"
 cp docker/prometheus/prometheus.yml docker/prometheus/alerts.yml "$out/prometheus/"
 sed "s|/etc/prometheus/|$out/prometheus/|" docker/prometheus/prometheus.yml > "$out/prometheus/prometheus.yml"
 cp docker/grafana/aws/datasources.yml "$out/provisioning/datasources/"
+cp -R docker/navbar/shell docker/navbar/bar-headers.conf "$out/navbar/"
+sed -e "s|/usr/share/bloodcast-bar|$out/navbar/shell|" -e "s|/etc/nginx/bar-headers.conf|$out/navbar/bar-headers.conf|" \
+  docker/navbar/default.conf.template > "$out/navbar/templates/default.conf.template"
 sed "s|/tmp/dashboards|$out/dashboards|" docker/grafana/provisioning/dashboards/bloodcast.yml > "$out/provisioning/dashboards/bloodcast.yml"
 BLOODCAST_STORE_POSTGRES=1 BLOODCAST_RENDER_ONLY=1 BLOODCAST_DASHBOARD_SRC=docker/grafana/dashboards \
   BLOODCAST_DASHBOARD_OUT="$out/dashboards" sh docker/grafana/entrypoint.sh
