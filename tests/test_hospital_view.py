@@ -160,10 +160,9 @@ def test_entry_is_separate_and_off_by_default(monkeypatch):
     app = show(scored(NORMAL), {**DEMO, "display": {"data_source": "Zenodo 14651033"}})
     assert [c.value for c in app.caption] == ["Không phải số lượng cần đặt hàng."]
     assert "Zenodo" not in str(app.caption) and "grafana.example" not in str(app)
-    assert not app.get("link_button")
+    assert "desk.example" not in str(app) and not any("Nhập số túi" in m.value for m in app.markdown)
     monkeypatch.setenv("BLOODCAST_ENTRY_URL", "https://desk.example/")
-    link = show(pd.DataFrame(), latest=None).get("link_button")[0].proto
-    assert link.url == "https://desk.example/" and link.label == "Nhập số túi đã dùng"
+    assert "[Nhập số túi đã dùng](<https://desk.example/>)" in [m.value for m in show(pd.DataFrame(), latest=None).markdown]
 
 
 def test_without_any_forecast_the_page_says_so():

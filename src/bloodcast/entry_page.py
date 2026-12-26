@@ -9,10 +9,13 @@ save goes through ops.entry: save for one day, as on the command line, and save_
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import hmac
 import os
 import secrets
 import time
+from datetime import datetime, timedelta, timezone
 from html import escape
 from urllib.parse import parse_qs
 
@@ -52,11 +55,21 @@ FAILED: list[float] = []
 app = FastAPI(title="Bloodcast data entry", docs_url=None, redoc_url=None, openapi_url=None)
 
 
+# The browser writes its own file button in its own language. Without scripts that one stays.
+# The policy below lets this one script run and no other, by its hash.
+PICK = """
+const file = document.getElementById("file"), chosen = document.getElementById("chosen");
+file.className = "own"; document.querySelector(".pick").hidden = chosen.hidden = false;
+const show = () => { chosen.textContent = file.files.length ? file.files[0].name : "Chưa chọn tệp nào"; };
+file.addEventListener("change", show); show();
+"""
+
+
 @app.middleware("http")
 async def _headers(request: Request, call_next):
     response = await call_next(request)
     response.headers.update({
-        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+        "Content-Security-Policy": "default-src 'none'; script-src 'sha256-" + base64.b64encode(hashlib.sha256(PICK.encode()).digest()).decode() + "'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
         "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin"})
     return response
 
@@ -124,7 +137,10 @@ button.quiet{background:#fff;color:#1f5fae}:focus-visible{outline:3px solid #f0a
 .ok{border-color:#1d7a46}.late,.ask{border-color:#b86e00}.bad{border-color:#b3261e}.note p{margin:4px 0}
 .table{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;background:#fff}
 th,td{text-align:left;padding:8px;border-bottom:1px solid #d9dee6;vertical-align:top}td.n{white-space:nowrap}
-code{font-size:13px}a{color:#1f5fae}
+code{font-size:13px}summary{cursor:pointer;font-weight:600;color:#1f5fae;text-decoration:underline}details[open] summary{margin-bottom:16px}
+.pick{display:inline-block;margin-top:4px;padding:8px 14px;border:1px solid #1f5fae;border-radius:6px;color:#1f5fae;cursor:pointer}
+.own{position:absolute;width:1px;height:1px;opacity:0}.own:focus-visible+.pick{outline:3px solid #f0a92b;outline-offset:2px}[hidden]{display:none!important}
+a{color:#1f5fae}
 @media(max-width:480px){.pair{grid-template-columns:1fr}}
 """
 
@@ -151,6 +167,11 @@ def _ask(what: str, button: str) -> str:
 
 def _day(day) -> str:
     return pd.Timestamp(day).strftime("%d/%m/%Y")
+
+
+def _local(moment: str) -> str:
+    """A stored time (UTC) as the clock of the hospital shows it: seven hours ahead all year."""
+    return datetime.fromisoformat(moment).astimezone(timezone(timedelta(hours=7))).strftime("%d/%m/%Y %H:%M")
 
 
 def _units(emergency, regular) -> str:
@@ -226,9 +247,9 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
                 f"Lượt dự báo cho {_day(reading)} đang chạy. Số lưu bây giờ được dùng từ dự báo {_day(first)}.")
     value = {k: escape(form.get(k, ""), quote=True) for k in ("emergency", "regular")}
     logged = "".join(
-        f"<tr><td class=n>{escape(r['entered_at'][:16].replace('T', ' '))}</td><td>{escape(r['entered_by'])}</td><td class=n>{_day(r['day'])}</td>"
+        f"<tr><td class=n>{_local(r['entered_at'])}</td><td>{escape(r['entered_by'])}</td><td class=n>{_day(r['day'])}</td>"
         f"<td class=n>{_units(r['old_emergency'], r['old_regular']) if r['old_known'] or r['old_emergency'] is not None or r['old_regular'] is not None else 'chưa có'}</td><td class=n>{_units(r['emergency'], r['regular'])}</td>"
-        f"<td>{escape(entry.REASONS.get(r['reason'], 'Xác nhận số đúng' if r['confirmed'] else ''))}</td><td class=n>{_day(r['first_night'])}</td><td><code title=\"{r['dvc_md5']}\">{r['dvc_md5'][:8]}</code></td></tr>"
+        f"<td>{escape(entry.REASONS.get(r['reason'], 'Xác nhận số đúng' if r['confirmed'] else ''))}</td><td class=n>{_day(r['first_night'])}</td></tr>"
         for r in recent)
     # The box to tick belongs to the form that asked: `rows` is the table, None when it was the one-day form.
     tick = (f'<label class="choice" style="margin-bottom:16px"><input type="checkbox" name="confirm" value="{escape(key, quote=True)}"> '
@@ -254,19 +275,19 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
 {tick if rows is None else ""}
 <button>Lưu</button>
 <p class="hint">Chỉ nhập tổng số túi trong ngày. Không nhập thông tin người bệnh.</p></form>
-<h2>Nhập nhiều ngày</h2>
-<form class="card" method="post" action="save-days" enctype="multipart/form-data">{token}
+<details class="card"{" open" if rows is not None else ""}><summary>Nhập nhiều ngày cùng lúc từ một bảng</summary>
+<form method="post" action="save-days" enctype="multipart/form-data">{token}
 <div class="field"><label for="rows">Dán bảng CSV</label><textarea id="rows" name="rows" rows="8" spellcheck="false" placeholder="{",".join(entry.COLUMNS)}">
 {escape(rows or "")}</textarea>
 <p class="hint">Cột: <code>{", ".join(entry.COLUMNS)}</code>. Ngày dd/mm/yyyy; <code>chua_biet</code>: x hoặc trống; <code>ly_do</code>: như danh sách trên, hoặc trống.</p></div>
-<div class="field"><label for="file">Hoặc chọn tệp CSV (UTF-8, tối đa {entry.MAX_CSV // 1024} KB)</label><br><input id="file" name="file" type="file" accept=".csv,text/csv">
+<div class="field"><label for="file">Hoặc chọn tệp CSV (UTF-8, tối đa {entry.MAX_CSV // 1024} KB)</label><br><input id="file" name="file" type="file" accept=".csv,text/csv"><label class="pick" for="file" hidden>Chọn tệp</label> <span id="chosen" aria-live="polite" hidden>Chưa chọn tệp nào</span>
 <p class="hint">Có tệp thì chỉ dùng tệp.</p></div>
 {tick if rows is not None else ""}
-<button>Lưu tất cả</button></form>
-<h2>Nhật ký nhập ({len(recent)} lần gần nhất)</h2>
-<div class="table"><table><thead><tr><th>Lúc (UTC)</th><th>Người nhập</th><th>Ngày</th><th>Số cũ</th><th>Số mới</th><th>Lý do</th><th>Dùng từ dự báo</th><th>Phiên bản DVC</th></tr></thead>
-<tbody>{logged or '<tr><td colspan="8">Chưa có lần nhập nào.</td></tr>'}</tbody></table></div>
-<p class="hint">Trong ngoặc: cấp cứu + thường.</p>""", status)
+<button>Lưu tất cả</button></form></details>
+<h2>Nhật ký nhập{f" ({len(recent)} lần gần nhất)" if recent else ""}</h2>
+<div class="table"><table><thead><tr><th>Lúc</th><th>Người nhập</th><th>Ngày</th><th>Số cũ</th><th>Số mới</th><th>Lý do</th><th>Dùng từ dự báo</th></tr></thead>
+<tbody>{logged or '<tr><td colspan="7">Chưa có lần nhập nào.</td></tr>'}</tbody></table></div>
+<p class="hint">Trong ngoặc: cấp cứu + thường.</p><script>{PICK}</script>""", status)
 
 
 @app.get("/")
@@ -296,7 +317,8 @@ def save(request: Request, form: dict = Depends(_form)) -> Response:
 
 
 def _saved(session: dict, saved: dict) -> Response:
-    session["said"] = _note("ok" if saved["in_time"] else "late", "Đã lưu, kịp cho dự báo tiếp theo" if saved["in_time"] else "Đã lưu, không kịp cho dự báo đang chạy", saved["message"])
+    title = "Đã lưu, chờ người phụ trách duyệt" if saved.get("waits") else "Đã lưu, kịp cho dự báo tiếp theo" if saved["in_time"] else "Đã lưu, không kịp cho dự báo đang chạy"
+    session["said"] = _note("ok" if saved["in_time"] and not saved.get("waits") else "late", title, saved["message"])
     return RedirectResponse("./", 303)  # reloading the page does not send the entry again
 
 
@@ -322,7 +344,7 @@ def save_days(request: Request, form: dict | str = Depends(_upload)) -> Response
     if not session:
         return _login_page("Phiên đăng nhập đã hết. Đăng nhập lại rồi nhập lại số liệu; lần vừa rồi chưa được lưu.", 401)
     if isinstance(form, str):
-        return _entry_page(session, {}, _note("bad", "Chưa lưu dòng nào", form), status=422)
+        return _entry_page(session, {}, _note("bad", "Chưa lưu dòng nào", form), rows="", status=422)
     table = form.get("file", form.get("rows", "").encode())
     rows = table.decode("utf-8-sig", "replace")
     if not _sent_by(session, form):

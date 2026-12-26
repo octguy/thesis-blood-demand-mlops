@@ -3,6 +3,7 @@ Synthetic data in the format of the Zenodo file."""
 
 import contextlib
 import importlib
+import re
 import subprocess
 import sys
 
@@ -83,7 +84,7 @@ def test_without_a_policy_an_unusual_value_is_asked_about_but_stops_no_night(des
     client = signed_in(page(desk, monkeypatch))
     for value in (0, int(limit) + 1):
         ask = post(client, day="01/01/2019", emergency="0", regular=str(value))
-        assert ask.status_code == 422 and f"{ratio:g} lần mức nền" in ask.text and "dừng" not in ask.text.lower()
+        assert ask.status_code == 422 and f"{ratio:g} lần mức thường ngày" in ask.text and "dừng" not in ask.text.lower()
     assert log(desk) == []
     key = ask.text.split('type="checkbox" name="confirm" value="')[1].split('"')[0]
     assert post(client, day="01/01/2019", emergency="0", regular=str(value), confirm=key).status_code == 303
@@ -102,10 +103,11 @@ def test_a_value_that_reached_the_file_unasked_stops_nothing_without_a_policy(de
     assert run(desk) == ["2019-01-02"]
 
 
-def test_without_the_comparison_that_chose_the_ratio_nothing_is_saved(desk, monkeypatch, tmp_path):
+def test_without_the_comparison_that_chose_the_ratio_nothing_is_saved(desk, monkeypatch, tmp_path, caplog):
     monkeypatch.setattr(entry, "RATIO", tmp_path / "none.yaml")
-    with pytest.raises(entry.Refused, match="none.yaml"):
+    with pytest.raises(entry.Refused, match="chưa lưu gì"):
         entry.save(desk.cfg, "2019-01-01", *usual(desk, "2019-01-01"), by="lan")
+    assert "none.yaml" in caplog.text  # for the engineer
     assert log(desk) == []
 
 
@@ -133,6 +135,8 @@ def test_a_correction_needs_a_reason_keeps_the_old_value_and_stops_until_it_is_a
     row = log(desk)[0]
     assert (row["old_emergency"], row["old_regular"], row["reason"]) == (int(old[-2]), int(old[-1]), "typing")
     assert saved["needs_release"] and "DỪNG" in saved["message"] and "giữ nguyên" in saved["message"]
+    assert saved["waits"] and "Bạn không cần nhập lại" in saved["message"] and "KỊP" not in saved["message"]
+    assert not re.search(r"\./|--|\w_\w|\.py|\.ya?ml|release", saved["message"])  # nothing an engineer would type
     with pytest.raises(RuntimeError, match="changed past days: 2018-12-31"):
         run(desk)
     assert desk.rows("SELECT * FROM forecasts") == issued
@@ -251,11 +255,12 @@ def test_the_page_says_what_happened(desk, monkeypatch):
     assert "Nhật ký" not in client.get("/").text
 
 
-def test_entry_reports_the_missing_year_column_in_vietnamese(desk, monkeypatch):
+def test_a_file_that_cannot_take_the_day_saves_nothing_and_the_log_says_why(desk, monkeypatch, caplog):
     data = pd.read_csv(desk.path).drop(columns="Y2019")
     data.to_csv(desk.path, index=False)
     answer = post(signed_in(page(desk, monkeypatch)), day="01/01/2019", emergency=7, regular=20)
-    assert answer.status_code == 422 and "Tệp thiếu cột Y2019 để ghi ngày 01/01/2019" in answer.text
+    assert answer.status_code == 422 and "chưa lưu gì" in answer.text and "Y2019" not in answer.text
+    assert "Tệp thiếu cột Y2019 để ghi ngày 01/01/2019" in caplog.text
     assert log(desk) == []
 
 
@@ -396,7 +401,7 @@ def test_corrections_in_a_file_need_a_reason_and_keep_the_old_values(behind):
 
 
 @pytest.mark.parametrize("published", [False, True])
-def test_a_failure_inside_dvc_leaves_nothing_that_was_not_saved(behind, monkeypatch, published):
+def test_a_failure_inside_dvc_leaves_nothing_that_was_not_saved(behind, monkeypatch, published, caplog):
     home, real = received.folder(behind.db), received._dvc
 
     def broken(*args):
@@ -407,8 +412,9 @@ def test_a_failure_inside_dvc_leaves_nothing_that_was_not_saved(behind, monkeypa
     files = lambda: {p: p.read_bytes() for p in home.rglob("*") if p.is_file() and not {"cache", "tmp"} & {*p.parts}}  # noqa: E731
     before = files()
     monkeypatch.setattr(received, "_dvc", broken)
-    with pytest.raises(entry.Refused, match="chưa lưu gì.*disk full"):
+    with pytest.raises(entry.Refused, match="chưa lưu gì"):
         entry.save_csv(behind.cfg, HEAD + two_days(behind), by="lan")
+    assert "disk full" in caplog.text
     assert log(behind) == [] and files() == before
     monkeypatch.setattr(received, "_dvc", real)
     entry.save_csv(behind.cfg, HEAD + two_days(behind), by="lan")
@@ -534,3 +540,21 @@ def test_a_day_entered_for_the_night_after_is_still_known_once_that_read_is_gone
     received.give_up(store)
     with pytest.raises(entry.BadRows, match="đã được ghi đúng như vậy"):
         entry.save_csv(behind.cfg, HEAD + two_days(behind), by="lan")
+
+
+def test_the_page_speaks_to_the_staff(desk, monkeypatch):
+    client = signed_in(page(desk, monkeypatch))
+    empty = client.get("/").text
+    assert "<h2>Nhật ký nhập</h2>" in empty and "UTC)" not in empty and "DVC" not in empty
+    assert '<details class="card"><summary>' in empty and 'type="file"' in empty  # the table for a technician is closed
+    policy = client.get("/").headers["content-security-policy"]
+    assert "script-src 'sha256-" in policy and "unsafe-inline'; script" not in policy and "script-src 'unsafe" not in policy
+    refused = send(client, HEAD + "01/01/2019,-1,2,,")
+    assert refused.status_code == 422 and '<details class="card" open>' in refused.text
+    a, b = usual(desk, "2018-12-31")
+    entry.save(desk.cfg, "2019-01-01", a, b, by="lan")
+    with contextlib.closing(received.entry_log(received.folder(desk.db))) as con:
+        con.execute("UPDATE entries SET entered_at = '2026-12-26T18:05:00+00:00'")
+        con.commit()
+    kept = client.get("/").text
+    assert "27/12/2026 01:05" in kept and "(1 lần gần nhất)" in kept and log(desk)[0]["dvc_md5"][:8] not in kept

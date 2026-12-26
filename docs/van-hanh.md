@@ -210,7 +210,7 @@ Mỗi lần lưu ghi lại ai, lúc nào, số cũ, số mới, lý do và phiê
 - Với PostgreSQL, nhật ký nằm trong cùng kho với dự báo. Khi chuyển máy, hệ thống ghép lại số đã nhập với tệp nguồn. Bản sao lưu trên đám mây giữ nhật ký, mã kiểm tra và tệp dữ liệu của các phiên bản mà máy chạy đêm đã tạo.
 
 - **Dự báo đã phát hành không bao giờ đổi.** Nếu lượt chạy đêm đã đọc dữ liệu, số vừa nhập dành cho đêm sau và trang ghi "KHÔNG KỊP".
-- **Sửa một ngày mà đêm trước đã dùng** là đổi dữ liệu quá khứ: đêm sau dừng cho đến khi kỹ sư chấp nhận bằng `./demo up --release "lý do"`.
+- **Sửa một ngày mà đêm trước đã dùng** là đổi dữ liệu quá khứ: đêm sau dừng cho đến khi kỹ sư chấp nhận bằng `./demo up --release "lý do"`. Trang chỉ báo nhân viên rằng số đã lưu và đang chờ duyệt. Phiên bản DVC và giờ UTC của mỗi lần nhập không hiện trên trang; xem bằng `python -m bloodcast.ops.entry history --config <cấu hình>`.
 - **Một lần xác nhận** chỉ dùng cho đúng người đó và đúng các số đang hiện. Nếu có ai lưu gì khác trước đó, trang hỏi lại, kể cả khi số đó không còn khác thường. Số đã xác nhận trên trang thì đêm không hỏi nữa.
 - **Sửa một ngày thành "chưa biết"** thì ngày đó không còn trong sai số và số ngày đã đối chiếu, tính từ đêm sau. Cảnh báo cũ và nhật ký giữ nguyên.
 - **Thiếu từ 7 ngày liền:** tệp nguồn không ghi ngày, nên các ngày sau khoảng trống sẽ bị đọc sai ngày. Trang từ chối và nêu khoảng còn thiếu. Nhập ít nhất một ngày ở giữa trước, hoặc nhập cả khoảng trong một bảng.

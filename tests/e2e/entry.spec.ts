@@ -87,6 +87,8 @@ test('a bad CSV row rolls back the batch, a corrected file overrides pasted text
   await login(page, desk);
   const csv = 'ngay,cap_cuu,thuong,chua_biet,ly_do\n02/01/2019,6,22,,\n03/01/2019,-1,20,,';
   const save = page.getByRole('button', { name: 'Lưu tất cả' });
+  await expect(page.getByLabel('Dán bảng CSV')).toBeHidden();
+  await page.getByText('Nhập nhiều ngày cùng lúc').click();
   await page.getByLabel('Dán bảng CSV').fill(csv);
   await save.click();
   await expect(page.getByText('Chưa lưu dòng nào')).toBeVisible();
@@ -95,6 +97,7 @@ test('a bad CSV row rolls back the batch, a corrected file overrides pasted text
   await page.getByLabel(/Hoặc chọn tệp CSV/).setInputFiles({
     name: 'days.csv', mimeType: 'text/csv', buffer: Buffer.from('\uFEFF' + csv.replace('-1', '7')),
   });
+  await expect(page.getByText('days.csv')).toBeVisible();
   await save.click();
   await expect(page.getByText(/Đã lưu, kịp/)).toBeVisible();
   await page.reload();
@@ -102,9 +105,6 @@ test('a bad CSV row rolls back the batch, a corrected file overrides pasted text
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(1)).toContainText('27 (7 + 20)');
   await expect(rows.nth(2)).toContainText('28 (6 + 22)');
-  const version = await rows.nth(1).locator('code').getAttribute('title');
-  expect(version).toMatch(/^[a-f0-9]{32}$/);
-  await expect(rows.nth(2).locator('code')).toHaveAttribute('title', version!);
 });
 
 test('unknown stays missing, zero needs confirmation tied to the submitted values', async ({ page, desk }) => {

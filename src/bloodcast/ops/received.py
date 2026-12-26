@@ -37,6 +37,10 @@ TOTALS = "hospital_daily"  # the source with one dated line and one number per d
 CONFIRMED = "confirm"  # the action of an entry that only says: the value of this day is right
 
 
+class NotAccepted(ValueError):
+    """What the person who enters numbers can understand and act on. Any other error is for the log."""
+
+
 class LaterRow(DataValidationError):
     """The file has rows for days that cannot have arrived yet."""
 
@@ -226,7 +230,7 @@ def _merged_totals(source: dict, header: bytes, lines: list[bytes], entries: dic
             rows.pop(day, None)
             continue
         if emergency:
-            raise ValueError("nguồn này chỉ có tổng số mỗi ngày: nhập tổng vào ô thường, và 0 vào ô cấp cứu.")
+            raise NotAccepted("Ở đây chỉ ghi tổng số mỗi ngày: nhập tổng vào ô thường, và 0 vào ô cấp cứu.")
         cells = rows[day].rstrip(b"\r\n").decode().split(",") if day in rows else [""] * len(names)
         cells[names.index("date")], cells[names.index(hospital.daily_column(source))] = str(day.date()), str(total)
         rows[day] = ",".join(cells).encode() + end
@@ -252,12 +256,12 @@ def read(source: dict, content: bytes) -> sources.SourceData:
 def _read_back(source: dict, content: bytes, days: list[pd.Timestamp], entries: dict[str, tuple]) -> None:
     """The public file has no dates: the loader counts them from the weekdays. Refuse a file that it reads as other days."""
     if (most := source.get("nrows")) and len(days) > most:
-        raise ValueError(f"cấu hình chỉ đọc {most} dòng (source_nrows, nrows), tệp sẽ có {len(days)} dòng.")
+        raise NotAccepted(f"Hệ thống chỉ được đặt để đọc {most} ngày, nên chưa nhận thêm ngày mới. Hãy báo người phụ trách hệ thống.")  # source_nrows
     before = [pd.Timestamp(source["start_date"]) - pd.Timedelta(days=1), *days]
     if source["name"] != TOTALS and (gap := next(((a, b) for a, b in zip(before, days) if (b - a).days > 7), None)):
         first, last = (d.strftime("%d/%m/%Y") for d in (gap[0] + pd.Timedelta(days=1), gap[1] - pd.Timedelta(days=1)))
-        raise ValueError(f"không có số từ {first} đến {last}. Tệp chỉ ghi thứ, tháng và năm, nên thiếu từ 7 ngày liền thì các ngày sau "
-                         "bị đọc sai ngày. Nhập ít nhất một ngày ở giữa trước, hoặc nhập cùng một bảng.")
+        raise NotAccepted(f"Chưa có số từ {first} đến {last}. Thiếu từ 7 ngày liền thì hệ thống không biết chắc các số sau đó là của ngày nào. "
+                          "Nhập ít nhất một ngày ở giữa trước, hoặc nhập cùng một bảng.")
     units = both_numbers(source, read(source, content).demand)
     typed = {pd.Timestamp(d): v for d, v in entries.items() if pd.Timestamp(d) in units.index}
     if list(units.index) != days or any(tuple(units.loc[d]) != v for d, v in typed.items()):

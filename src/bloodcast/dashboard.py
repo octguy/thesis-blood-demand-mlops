@@ -321,7 +321,7 @@ Trên thẻ là 28 ngày gần nhất có cả số đã dùng và dự báo; ng
 def _entry_link(env: str) -> None:
     url = os.getenv("BLOODCAST_ENTRY_URL", "").strip() if env == "prod" else ""
     if url.startswith(("https://", "http://")):
-        st.link_button("Nhập số túi đã dùng", url, type="tertiary")
+        st.markdown(f"[Nhập số túi đã dùng](<{url}>)")
 
 
 def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:

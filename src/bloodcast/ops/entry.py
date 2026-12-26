@@ -27,6 +27,7 @@ import csv
 import getpass
 import hashlib
 import io
+import logging
 import math
 import os
 import re
@@ -94,6 +95,16 @@ def _said(value: tuple) -> str:
     return f"chưa đủ ({parts})" if None in value else f"{sum(value)} ({parts})"
 
 
+def _comma(number: str) -> str:
+    return number.replace(".", ",")
+
+
+def _trouble(what: str) -> Refused:
+    """An error only an engineer can repair: the log says what, the person who enters numbers says that it happened."""
+    logging.getLogger(__name__).exception("nothing was saved: %s", what)
+    return Refused("Hệ thống gặp lỗi nên chưa lưu gì. Hãy thử lại sau ít phút; nếu vẫn lỗi, báo người phụ trách hệ thống.")
+
+
 def _units(cell: str) -> int | None:
     try:
         return int(float(cell))
@@ -119,9 +130,9 @@ class Desk:
         ops, self.source, self.store = received.upstream(config)
         self.ops = ops
         if not ops.get("daily_feed"):
-            raise Refused("Cấu hình này không nhận dữ liệu từng ngày (daily_feed).")
+            raise Refused("Hệ thống này không nhận số liệu nhập từng ngày. Hãy báo người phụ trách hệ thống.")
         if not database.exists(self.store):
-            raise Refused("Kho vận hành chưa được khởi tạo.")
+            raise Refused("Hệ thống chưa chạy lần đầu nên chưa nhận số liệu. Hãy báo người phụ trách hệ thống.")
         store = Store(self.store, readonly=True)
         try:
             state = store.get_state()
@@ -129,7 +140,7 @@ class Desk:
         finally:
             store.conn.close()
         if not state:
-            raise Refused("Kho vận hành chưa được khởi tạo.")
+            raise Refused("Hệ thống chưa chạy lần đầu nên chưa nhận số liệu. Hãy báo người phụ trách hệ thống.")
         self.start = pd.Timestamp(state["ops_start"])
         self.issued = pd.Timestamp(state["last_run_day"]) if state.get("last_run_day") else None  # last forecast day
         self.next = self.start if self.issued is None else self.issued + pd.Timedelta(days=1)
@@ -153,8 +164,10 @@ class Desk:
     def file(self, entries: dict) -> bytes:
         try:
             return received.file_until(self.source, entries, self.today + pd.Timedelta(days=1))
+        except received.NotAccepted as exc:
+            raise Refused(str(exc)) from exc
         except ValueError as exc:
-            raise Refused(f"Tệp dữ liệu không nhận được: {exc}") from exc
+            raise _trouble("the data file cannot take the entries") from exc
 
     def unusual(self, content: bytes, days: list) -> dict[pd.Timestamp, str]:
         """{day: why} for the values of `days` that are unusual by the check of the nights. A night looks at the newest day
@@ -175,7 +188,7 @@ class Desk:
             if any(type(n) is not int or n < 1 for k in ("level_window", "level_min_periods") if (n := pcfg["features"].get(k)) is not None):
                 raise ValueError("level_window, level_min_periods")
         except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError) as exc:
-            raise Refused(f"Không đọc được mức để nhận ra số khác thường nên chưa lưu gì: {exc}") from exc
+            raise _trouble("the level of an unusual value cannot be read") from exc
         data = received.read(self.source, content)
         total, _, frame = daily._demand_frame(data, self.ops["target_series"], pcfg["features"])
         # The first days of the data have no usual level: there only 0 is unusual.
@@ -185,7 +198,7 @@ class Desk:
         for day in days:
             if odd := policies.beyond(seen, day):
                 value = tuple(int(units.at[day, k]) for k in ("emergency", "regular"))
-                found[day] = f"{_vn(day)}: {_said(value)}. Bằng 0, hoặc cao hơn {ratio:g} lần mức nền {odd[1]:.1f}."
+                found[day] = f"{_vn(day)}: {_said(value)}. Bằng 0, hoặc cao hơn {_comma(f'{ratio:g}')} lần mức thường ngày ({_comma(f'{odd[1]:.1f}')} túi)."
         return found
 
     def waiting(self, log, by: str) -> list[tuple[pd.Timestamp, str, str]]:
@@ -252,7 +265,7 @@ def _fields(day, emergency, regular, unknown: bool, reason: str) -> tuple[pd.Tim
     try:
         day = pd.Timestamp(datetime.strptime(str(day).strip(), "%Y-%m-%d"))
     except ValueError:
-        raise Refused("Ngày không hợp lệ. Nhập theo dạng ngày/tháng/năm, ví dụ 09/01/2018 (trên dòng lệnh: 2018-01-09).") from None
+        raise Refused("Ngày không hợp lệ. Nhập theo dạng ngày/tháng/năm, ví dụ 09/01/2018.") from None
     if unknown and (str(emergency or "").strip() or str(regular or "").strip()):
         raise Refused("Đã chọn \"Chưa biết\" thì để trống các ô số.")
     value = (None, None) if unknown else (_number(emergency, "cấp cứu"), _number(regular, "thường"))
@@ -343,7 +356,7 @@ def _table(table: str | bytes) -> list[tuple[int, dict | str]]:
     try:
         lines = [(reader.line_num, [c.strip() for c in cells]) for cells in reader if any(c.strip() for c in cells)]
     except csv.Error as exc:
-        raise Refused(f"Dòng {reader.line_num} không đọc được: {exc}.") from None
+        raise Refused(f"Dòng {reader.line_num} không đọc được. Kiểm tra dấu ngoặc kép và dấu ngăn cách các ô.") from exc
     if not lines:
         raise Refused("Bảng trống.")
     names = [n.lower() for n in lines[0][1]]
@@ -389,7 +402,7 @@ def _version(desk: Desk, content: bytes) -> dict:
             return received.add_version(Path(tmp) / "version", path, hashlib.sha256(content).hexdigest(),
                                            cache=desk.home / ".dvc" / "cache")
         except RuntimeError as exc:
-            raise Refused(f"Không tạo được phiên bản dữ liệu nên chưa lưu gì. {exc}") from exc
+            raise _trouble("no version of the data file could be made") from exc
 
 
 def _write(desk: Desk, log, after: dict, content: bytes, reading: pd.Timestamp | None, rows: list[tuple], by: str) -> dict:
@@ -410,6 +423,7 @@ def _write(desk: Desk, log, after: dict, content: bytes, reading: pd.Timestamp |
 
     late = [day for day, *_ in rows if reading is not None and day < reading]  # a forecast never uses its own day or later
     needs_release = any(str(day.date()) in desk.used for day, *_ in rows)
+    waits = needs_release and not development.enabled()  # the night stops until an engineer accepts it (docs/van-hanh.md)
     first_day, value, _, old, _ = rows[0]
     first = max(start, first_day + pd.Timedelta(days=1))
     if len(rows) == 1:
@@ -420,7 +434,7 @@ def _write(desk: Desk, log, after: dict, content: bytes, reading: pd.Timestamp |
         what = "Số này" if len(rows) == 1 else f"Số của {len(late)}/{len(rows)} ngày"
         said.append(f"KHÔNG KỊP cho dự báo {_vn(reading)}: lượt dự báo đó đã đọc dữ liệu trước khi bạn lưu. "
                     f"{what} được dùng từ dự báo {_vn(first)}.")
-    else:
+    elif not waits:
         said.append(f"KỊP cho dự báo tiếp theo ({_vn(first)}).")
     if desk.issued is not None and first_day < desk.issued:
         since = max(first_day + pd.Timedelta(days=1), desk.start)
@@ -432,11 +446,12 @@ def _write(desk: Desk, log, after: dict, content: bytes, reading: pd.Timestamp |
     if not desk.fills and (gaps := (desk.today - days.min()).days + 1 - len(days)) > desk.allowed_gaps:
         said.append(f"Hiện có {gaps} ngày chưa có số liệu, hệ thống chỉ cho phép {desk.allowed_gaps}: lần chạy tiếp theo "
                     "sẽ DỪNG cho đến khi điền đủ.")
-    if needs_release and not development.enabled():
-        said.append("Số cũ đã được dùng trong các dự báo trước, nên lần chạy tiếp theo sẽ DỪNG cho đến khi người phụ trách "
-                    "chấp nhận thay đổi (./demo up --release \"lý do\").")
+    if waits:
+        said.append("Số cũ đã được dùng để tính các dự báo trước, nên hệ thống tạm DỪNG ra dự báo mới cho đến khi người phụ trách "
+                    f"hệ thống duyệt số vừa sửa. Sau khi duyệt, số mới được dùng từ dự báo {_vn(first)}. "
+                    "Bạn không cần nhập lại; hãy báo người phụ trách hệ thống.")
     # `row` is the last day saved: the only one when a single day is entered.
-    return {**row, "in_time": not late, "needs_release": needs_release, "message": " ".join(said)}
+    return {**row, "in_time": not late, "needs_release": needs_release, "waits": waits, "message": " ".join(said)}
 
 
 def confirm(config: str | Path, day, *, by: str, confirmed: str | None = None) -> dict:

@@ -201,7 +201,7 @@ def test_rows_that_source_nrows_would_cut_off_are_refused(store):
     ops = yaml.safe_load(open(store.path))
     with open(store.path, "w") as file:
         yaml.safe_dump({**ops, "source_nrows": (day(0) - FIRST).days + 1}, file)
-    with pytest.raises(entry.Refused, match="source_nrows"):
+    with pytest.raises(entry.Refused, match="chưa nhận thêm ngày mới. Hãy báo người phụ trách"):
         entry.save(store.path, day(1).date(), 0, 60, by="lan")
     assert log(store) == []
 
