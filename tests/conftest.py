@@ -8,6 +8,9 @@ import sys
 
 # One thread per fit, as in the Docker image: with small data, several OpenMP threads are over 10x slower.
 os.environ.setdefault("OMP_NUM_THREADS", "1")
+# Emptying MLflow's queue of traces takes up to 3 seconds each time, and a night does it once. Here a trace is written at once;
+# test_every_forecast_has_a_trace_that_can_be_read_back uses the queue, as Production does.
+os.environ.setdefault("MLFLOW_ENABLE_ASYNC_TRACE_LOGGING", "false")
 
 import pytest  # noqa: E402
 
