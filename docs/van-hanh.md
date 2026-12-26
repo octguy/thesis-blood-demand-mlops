@@ -41,11 +41,12 @@ Mọi thông số (hiệu chỉnh khoảng, ngưỡng giám sát, lịch train l
 
 Trang dành cho nhân viên bệnh viện, chỉ đọc. Nội dung, câu chữ và quy tắc: [giao thức độ tin cậy](giao-thuc-do-tin-cay.md), phần I. Phần tính nằm trong `src/bloodcast/reliability.py`, phần hiển thị trong `src/bloodcast/dashboard.py`, các con số trong `configs/public/forecast_page.yaml`.
 
-- **Ba câu kết luận,** xét theo thứ tự: "Chưa có kết luận" (thiếu số thật của hôm qua, hoặc chưa có dự báo cho ngày mai), "Cần kiểm tra thêm", "Có thể tham khảo". Trang không khuyên dùng một con số khác.
-- **Hai lý do cảnh báo:** từ 7 trên 28 ngày gần nhất có nhu cầu cao hơn mức đã báo; hoặc 365 ngày gần nhất kém hơn trung bình 7 ngày rõ ràng. Có cả hai thì ghi cả hai.
-- **Ngày chưa có số thật** không được chấm và không được điền. 28 và 365 ngày là những ngày gần nhất *có số thật*, nên có thể trải dài hơn 28 hay 365 ngày trên lịch. Một ngày chỉ so được với trung bình 7 ngày khi cả 7 ngày trước nó đều có số thật; vì vậy 7 ngày đầu sau khi bắt đầu vận hành chưa so được.
-- **Xem theo tháng** cho biết tổng đã dùng, sai số và số ngày ngoài mức đã báo, đến hết hôm trước. **Cách đọc** giải thích các con số và màu cảnh báo.
-- Trong demo, **Xem ngày khác** cho chọn ngày trên lịch. Số thực của ngày đó được ghi riêng vì chỉ biết sau khi đã dự báo.
+- **Bốn câu nhận xét,** xét theo thứ tự: "Chưa có kết luận" (thiếu số của hôm qua, hoặc chưa có dự báo cho ngày mai), "Cần kiểm tra thêm", "Chưa đủ ngày để nhận xét" (dưới 7 ngày), "Chưa có cảnh báo". Trang không khuyên dùng một con số khác.
+- **Ba lý do cảnh báo:** hệ thống đang mở cảnh báo `upper_misses`; hệ thống đang mở cảnh báo `error_too_high`; hoặc 365 ngày gần nhất kém hơn trung bình 7 ngày rõ ràng. Hệ thống không có mức `upper_misses` thì trang tự đếm từ 7 trên 28 ngày.
+- **Ngày chưa có số** không được chấm và không được điền; trang nêu tên ngày đó.
+- **Xem theo tháng** so các tháng với nhau và liệt kê mọi ngày của tháng được chọn, đến hết hôm trước.
+- **Hướng dẫn nhanh** chỉ vào từng chỗ trên trang trong bốn bước, mở lại lúc nào cũng được (`src/bloodcast/tour.py`, `tour.js`). **Định nghĩa kỹ thuật** chỉ hiện trong demo (`BLOODCAST_DEMO_OVERLAY=1`).
+- Trong demo, **Xem ngày khác** cho chọn hoặc gõ ngày rồi nhấn Enter, và có nút đến ngày bắt đầu cảnh báo hoặc đổi mô hình. Số thực của ngày đó được ghi riêng vì chỉ biết sau khi đã dự báo.
 
 ## Ai dùng địa chỉ nào
 

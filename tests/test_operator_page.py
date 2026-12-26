@@ -753,7 +753,7 @@ _render_dashboard_body("prod", {"state": {"run_mode": "demo"}, "latest": {"targe
             walk(child)
 
     walk(app.main)
-    assert blocks.count("html") == 1 and set(blocks) <= {"subheader", "caption", "html", "markdown", "expander"}
+    assert blocks.count("html") == 1 and set(blocks) <= {"subheader", "caption", "html", "markdown", "expander", "flex_container", "bidi_component"}
     assert "Xem theo tháng" in [e.label for e in app.expander]
 
 

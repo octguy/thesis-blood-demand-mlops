@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import os
 from datetime import date
-from bisect import bisect_right
 from time import monotonic
 from typing import Any
 
 import httpx
 import streamlit as st
+
+from bloodcast import reliability as rel
 
 RULE = {
     "error_too_high": "Pinball loss cao",
@@ -356,12 +357,23 @@ def recorded_snapshot(bundle, frame):
     }
 
 
-def _next_event(bundle, frame):
-    days = [row["d"] for row in bundle["forecasts"]]
-    upcoming = [bisect_right(days, row["d"]) for row in bundle["alerts"]]
-    event_days = {event["d"] for event in bundle.get("events", []) if event["ev"] != "value_confirmed"}
-    upcoming.extend(i for i, day in enumerate(days) if day in event_days)
-    return min((i for i in upcoming if frame < i < len(days)), default=len(days) - 1)
+def _next_event(bundle, frame, rules):
+    """The next day on which something begins that a reader sees: the page gives a warning it did not give the day before, or
+    another model takes over. Returns the day and what it is, or None."""
+    def warnings(index):
+        return set(rel.assess_snapshot(recorded_snapshot(bundle, index), rules).warnings)
+
+    days, before = bundle["forecasts"], warnings(frame)
+    for index in range(frame + 1, len(days)):
+        now, said = warnings(index), []
+        if now - before:
+            said.append("trang bắt đầu có cảnh báo")
+        if str(days[index].get("v")) != str(days[index - 1].get("v")):
+            said.append(f"mô hình v{days[index]['v']} thay v{days[index - 1]['v']}")
+        if said:
+            return index, " và ".join(said)
+        before = now
+    return None
 
 
 def _clear_timeline():
@@ -371,6 +383,7 @@ def _clear_timeline():
         "bc_transport",
         "bc_seek_origin",
         "bc_seek_changed",
+        "bc_stopped",
         "presenter",
         "demo_notice",
         "demo_error",
@@ -378,14 +391,35 @@ def _clear_timeline():
         st.session_state.pop(key, None)
 
 
+# Streamlit takes a typed date only when the field is left with its calendar closed, so Enter does both for the reader.
+_enter = st.components.v2.component("bloodcast_enter", js="""
+export default function () {
+  const take = event => {
+    const field = event.key === "Enter" && event.target.closest?.("[data-testid=stDateInputField]");
+    if (!field) return;
+    event.target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    setTimeout(() => {
+      if (!field.contains(document.activeElement)) field.querySelector("[role=spinbutton]").focus();
+      document.activeElement.blur();
+    }, 150);
+  };
+  document.addEventListener("keydown", take, true);
+  return () => document.removeEventListener("keydown", take, true);
+}
+""")
+
+
 def _transport_controls(bundle, frame, direction):
+    """The calendar and the player. Until a day is picked or played, the page itself stays on the current forecast."""
     state = st.session_state
     last = len(bundle["forecasts"]) - 1
     days = [row["d"] for row in bundle["forecasts"]]
 
     def seek(index):
+        state["bc_bundle"] = bundle
         state["bc_frame"] = min(last, max(0, index))
         state.pop("bc_transport", None)
+        state.pop("bc_stopped", None)
 
     # Keep the seek widget stable while the date advances. Updating its value
     # on timer ticks can echo a stale browser widget state as a scrub action.
@@ -415,14 +449,14 @@ def _transport_controls(bundle, frame, direction):
             key=seek_key,
             on_change=scrub,
         )
+        _enter(key="bc_enter", height=1)
         if chosen and chosen.isoformat() not in days:
             st.warning("Không có dự báo cho ngày đã chọn. Trang vẫn hiện ngày trước khi chọn.")
-        if state.pop("bc_seek_changed", False):
-            st.rerun()
     if st.button("Tạm dừng" if direction else "Phát", disabled=not last):
         if direction:
             seek(frame)
         else:
+            state["bc_bundle"] = bundle
             state["bc_transport"] = (0 if frame == last else frame, monotonic(), state.get("bc_speed", 1))
         st.rerun()
 
@@ -435,15 +469,19 @@ def _transport_controls(bundle, frame, direction):
             "Tốc độ", _SPEEDS, key="bc_speed", on_change=change_speed,
             format_func=lambda n: f"{n} ngày/s",
         )
-        if st.button("Đến cảnh báo hoặc quyết định tiếp theo", disabled=frame == last):
-            seek(_next_event(bundle, frame))
-            st.rerun()
+        if st.button("Đến ngày bắt đầu cảnh báo hoặc đổi mô hình", disabled=frame == last):
+            found = _next_event(bundle, frame, rel.load_rules())
+            if found:
+                seek(found[0])
+                state["bc_stopped"] = (found[0], f"Dừng ở ngày này vì {found[1]}.")
+                st.rerun()
+            st.info("Từ đây đến ngày cuối không có cảnh báo mới và không đổi mô hình.")
 
 
 def _describe_clock(state) -> str:
-    year = str(state.get("last_run_day") or state.get("ops_start") or "")[:4]
     if state.get("replay_completed"):
-        return f"Hệ thống đã chạy hết dữ liệu thật của năm {year}."
+        return ""  # the calendar shows the last day by itself
+    year = str(state.get("last_run_day") or state.get("ops_start") or "")[:4]
     seconds = int(os.getenv("DEMO_SECONDS_PER_DAY", "20"))
     pace = f"{seconds // 60} phút" if seconds % 60 == 0 else f"{seconds} giây"
     return f"Hệ thống tự chạy trên dữ liệu thật năm {year}. Mỗi {pace} tương ứng một ngày."
@@ -471,6 +509,8 @@ def show_overlay(get, render_live, render_snapshot, client):
 
     @st.fragment(run_every=interval)
     def overlay():
+        if state.pop("bc_seek_changed", False):  # before anything is drawn: never two pages at once
+            st.rerun()
         control = st.container()
         bundle = state.get("bc_bundle")
         if bundle:
@@ -494,6 +534,9 @@ def show_overlay(get, render_live, render_snapshot, client):
                 f"Đang xem lại {where}dự báo ngày "
                 f"{date.fromisoformat(str(snapshot['latest']['target_date'])[:10]):%d/%m/%Y}."
             )
+            stopped = state.get("bc_stopped")
+            if stopped and stopped[0] == frame:
+                st.info(stopped[1])
             # Keep the outcome outside the snapshot used to assess the forecast.
             day = snapshot["latest"]["target_date"]
             actual = next((r["a"] for r in bundle["monitoring"] if r["d"] == day), None)
@@ -506,7 +549,7 @@ def show_overlay(get, render_live, render_snapshot, client):
                 icon=":material/schedule:",
                 key="bc_clock",
                 on_change="rerun",
-            ),
+            ) as panel,
         ):
             env = st.radio(
                 "Môi trường",
@@ -519,32 +562,24 @@ def show_overlay(get, render_live, render_snapshot, client):
             if state.get("bc_view_env", "prod") != env:
                 state["bc_view_env"] = env
                 st.rerun()
-            if not bundle:
-                try:
-                    about = get("/state", env=env)
-                except httpx.HTTPError:
-                    about = {}
-                    st.caption("Mất kết nối API.")
-                if env == "prod" and about:
-                    st.caption(_describe_clock(about))
             if bundle:
                 if st.button("Mới nhất"):
                     _clear_timeline()
                     st.rerun()
                 _transport_controls(bundle, frame, direction)
-            else:
-                if st.button("Xem lại từng ngày"):
-                    try:
-                        recording = get("/replay/bundle", env=env, timeout=15.0)
-                    except httpx.HTTPError:
-                        st.warning("Chưa tải được bản ghi.")
+            elif panel.open:
+                try:
+                    about = get("/state", env=env)
+                    recording = get("/replay/bundle", env=env, timeout=15.0)
+                except httpx.HTTPError:
+                    st.caption("Chưa tải được các ngày đã qua.")
+                else:
+                    if env == "prod" and _describe_clock(about):
+                        st.caption(_describe_clock(about))
+                    if recording.get("forecasts"):
+                        _transport_controls(recording, len(recording["forecasts"]) - 1, 0)
                     else:
-                        if recording.get("forecasts"):
-                            _clear_timeline()
-                            state["bc_bundle"] = recording
-                            st.rerun()
-                        else:
-                            st.info("Chưa có dự báo để phát lại.")
+                        st.info("Chưa có dự báo nào.")
                 if env == "dev":
                     if state.get("demo_error"):
                         st.error(state.pop("demo_error"))

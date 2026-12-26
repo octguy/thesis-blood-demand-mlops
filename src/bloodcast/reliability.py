@@ -18,8 +18,10 @@ import yaml
 from .evaluate import contiguous_block_indices
 
 SETTINGS = Path("configs/public/forecast_page.yaml")
-NONE, CHECK, USABLE = "none", "check", "usable"  # the three conclusions, in the order they are looked at
-OFTEN_ABOVE, WORSE_YEAR = "often above", "worse year"  # the two reasons to check, in the order they are shown
+NONE, CHECK, FEW, CALM = "none", "check", "few days", "no warning"  # the conclusions, in the order they are looked at
+OFTEN_ABOVE, HIGH_ERROR, WORSE_YEAR = "often above", "high error", "worse year"  # the reasons to check, in the order they are shown
+ABOVE_ALERT, ERROR_ALERT = "upper_misses", "error_too_high"  # the rules of the system whose open alerts are the first two reasons
+ENOUGH_DAYS = 7  # with fewer scored days the page gives no verdict: one day is not an average
 INSIDE, ABOVE, BELOW = "inside", "above", "below"
 DAY = pd.Timedelta(days=1)
 
@@ -64,20 +66,27 @@ class Reliability:
     warnings: tuple[str, ...] = ()  # why the forecast has to be checked
     target: pd.Timestamp | None = None
     forecast: float | None = None
-    lower: float | None = None
+    lower: float | None = None  # the smallest and the largest whole number of bags inside the range
     upper: float | None = None
     error: float | None = None  # mean of |forecast - demand| over `days`
     last_seven: float | None = None  # mean demand of the 7 days before the forecast day
     last_week: float | None = None  # of the calendar week before the one of the forecast day, Monday to Sunday
     same_weekday: float | None = None  # demand exactly 7 days before
     days: tuple[Day, ...] = ()
+    skipped: tuple[pd.Timestamp, ...] = ()  # days from the first of `days` to yesterday that have no number
     largest_above: float = 0.0
     compared_days: int = 0  # days with a number, a forecast and a plain average
     error_year: float | None = None  # over the compared days
     average_error_year: float | None = None
+    extra: tuple[float, float] | None = None  # interval of our error minus that of the plain average, over the compared days
 
     def count(self, where: str) -> int:
         return sum(day.where == where for day in self.days)
+
+    @property
+    def bags(self) -> float:
+        """The forecast in whole bags."""
+        return float(whole_forecast(self.forecast, self.lower, self.upper))
 
     @property
     def inside(self) -> int:
@@ -93,12 +102,33 @@ class Reliability:
 
 
 def served_range(rows: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
-    """The range people saw: the adjusted one, or the one of the model where none was stored."""
+    """The range people saw, in whole bags: the adjusted one, or the one of the model where none was stored."""
     def side(name):
         raw = pd.to_numeric(rows[name])
         return pd.to_numeric(rows[f"served_{name}"]).fillna(raw) if f"served_{name}" in rows else raw
 
-    return side("lower"), side("upper")
+    return whole_range(side("lower"), side("upper"))
+
+
+def whole_range(lower: pd.Series, upper: pd.Series) -> tuple[pd.Series, pd.Series]:
+    """Demand is counted in whole bags, so the range is shown and compared as the smallest and largest whole number inside it.
+    119 bags against a limit of 118.7 is above, and the page then says 118. A range too narrow to hold a whole number becomes
+    the nearest one."""
+    low, high = np.ceil(lower).clip(lower=0), np.floor(upper).clip(lower=0)
+    nearest = np.rint((lower + upper) / 2).clip(lower=0)
+    return low.where(~(low > high), nearest), high.where(~(low > high), nearest)
+
+
+def whole_forecast(forecast, lower, upper):
+    """Rounded, but never to the bag just outside a range that holds the forecast itself."""
+    near = np.clip(np.rint(forecast), lower, upper)
+    return np.where(np.abs(near - forecast) < 1, near, np.rint(forecast))
+
+
+def where(actual, lower, upper) -> np.ndarray:
+    """Each day against the numbers that are shown for it."""
+    bags = np.rint(actual)
+    return np.select([bags > upper, bags < lower], [ABOVE, BELOW], INSIDE)
 
 
 def monthly_history(rows: pd.DataFrame, target: pd.Timestamp) -> pd.DataFrame:
@@ -114,13 +144,14 @@ def monthly_history(rows: pd.DataFrame, target: pd.Timestamp) -> pd.DataFrame:
     if "actual" not in history:
         history["actual"] = np.nan
     history["error"] = (history["actual"] - history["forecast"]).abs()
+    history["where"] = np.where(history[["actual", "lower", "upper"]].notna().all(axis=1),
+                                where(history["actual"], history["lower"], history["upper"]), "")
     return history
 
 
 def month_totals(days: pd.DataFrame) -> tuple[float | None, float | None, int]:
-    scored = days.dropna(subset=["actual", "lower", "upper"])
-    outside = ~scored["actual"].between(scored["lower"], scored["upper"])
-    return number(days["actual"].sum(min_count=1)), number(days["error"].mean()), int(outside.sum())
+    """Demand, mean error (before rounding) and days outside the range."""
+    return number(days["actual"].sum(min_count=1)), number(days["error"].mean()), int(days["where"].isin([ABOVE, BELOW]).sum())
 
 
 def extra_error(ours: pd.Series, average: pd.Series, boot: dict) -> tuple[float, float]:
@@ -133,10 +164,12 @@ def extra_error(ours: pd.Series, average: pd.Series, boot: dict) -> tuple[float,
     return float(low), float(high)
 
 
-def assess(rows: pd.DataFrame | None, latest: dict | None, rules: Rules, today=None) -> Reliability:
+def assess(rows: pd.DataFrame | None, latest: dict | None, rules: Rules, today=None, alerts=(), system_counts=False, interval=False) -> Reliability:
     """What the page shows. rows: one row per served day (date, actual, forecast, lower, upper, served_lower, served_upper).
     latest: the forecast to show. today: only where forecast days follow the calendar; an older forecast is then not the one
-    for tomorrow, and there is no conclusion."""
+    for tomorrow, and there is no conclusion. alerts: the rules of the system that were open when this forecast was made.
+    system_counts: the system has its own level for days above the range, so its alert is the first reason; else the page counts
+    by its own settings. interval: always work out `extra`, not only when it is needed for the conclusion."""
     if not latest:
         return Reliability(NONE, "forecast")
     target = pd.Timestamp(latest["target_date"]).normalize()
@@ -160,12 +193,13 @@ def assess(rows: pd.DataFrame | None, latest: dict | None, rules: Rules, today=N
     week = demand.loc[monday : monday + 6 * DAY]
     window = scored.tail(rules.window_days)
     low, high = served_range(window)
-    where = np.select([window["actual"] > high, window["actual"] < low], [ABOVE, BELOW], INSIDE)
+    places = where(window["actual"], low, high)
     shown |= {
         "error": float((window["forecast"] - window["actual"]).abs().mean()),
         "last_seven": number(average[target]), "last_week": number(week.mean(skipna=False)), "same_weekday": number(demand[target - 7 * DAY]),
-        "days": tuple(Day(date, float(y), str(w)) for date, y, w in zip(window.index, window["actual"], where)),
-        "largest_above": float((window["actual"] - high).clip(lower=0).max()),
+        "days": tuple(Day(date, float(y), str(w)) for date, y, w in zip(window.index, window["actual"], places)),
+        "skipped": tuple(pd.date_range(window.index[0], target - DAY).difference(window.index)),
+        "largest_above": float((np.rint(window["actual"]) - high).clip(lower=0).max()),
     }
 
     plain = average.reindex(scored.index).dropna().tail(rules.comparison_days)
@@ -174,13 +208,28 @@ def assess(rows: pd.DataFrame | None, latest: dict | None, rules: Rules, today=N
     clearly_worse = False
     if len(plain):
         shown |= {"compared_days": len(plain), "error_year": float(ours.mean()), "average_error_year": float(simple.mean())}
-        clearly_worse = len(plain) == rules.comparison_days and ours.mean() > simple.mean() and extra_error(ours, simple, rules.bootstrap)[0] > 0
+        may_warn = len(plain) == rules.comparison_days and ours.mean() > simple.mean()
+        if may_warn or interval:
+            shown["extra"] = extra_error(ours, simple, rules.bootstrap)
+            clearly_worse = may_warn and shown["extra"][0] > 0
 
     if late or pd.isna(demand[target - DAY]):
         return Reliability(NONE, "forecast" if late else "yesterday", **shown)
-    found = {OFTEN_ABOVE: (where == ABOVE).sum() >= rules.alert_level, WORSE_YEAR: clearly_worse}
+    often = ABOVE_ALERT in alerts if system_counts else (places == ABOVE).sum() >= rules.alert_level
+    found = {OFTEN_ABOVE: often, HIGH_ERROR: ERROR_ALERT in alerts, WORSE_YEAR: clearly_worse}
     warnings = tuple(reason for reason, holds in found.items() if holds)
-    return Reliability(CHECK if warnings else USABLE, warnings=warnings, **shown)
+    return Reliability(CHECK if warnings else FEW if len(window) < ENOUGH_DAYS else CALM, warnings=warnings, **shown)
+
+
+def assess_snapshot(snap: dict, rules: Rules, today=None, interval=False) -> Reliability:
+    """The same for a snapshot of the API or a recorded day: both carry the alerts that were open for the forecast shown."""
+    state = snap.get("state") or {}
+    return assess(pd.DataFrame(snap.get("monitoring") or []), snap.get("latest"), rules, today, interval=interval,
+                  alerts={rule for rule, _ in state.get("active_alerts") or []}, system_counts=system_counts(state.get("policy")))
+
+
+def system_counts(policy: dict | None) -> bool:
+    return (policy or {}).get(ABOVE_ALERT) is not None
 
 
 def last_monday(target: pd.Timestamp) -> pd.Timestamp:

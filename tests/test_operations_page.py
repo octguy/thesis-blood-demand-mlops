@@ -155,8 +155,11 @@ def test_the_panels_are_those_of_the_grafana_dashboards():
     assert page.BOARDS == json.loads(json.dumps({"prod": module.page_board(module.dashboard), "dev": module.page_board(module.dev_board())}))
 
 
-def test_the_installed_package_contains_the_panels():
-    assert 'bloodcast = ["operations_panels.json"]' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+def test_the_installed_package_contains_the_panels_and_the_tour():
+    import tomllib
+
+    package = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["package-data"]
+    assert {"months.js", "operations_panels.json", "tour.js"} <= set(package["bloodcast"])
 
 
 def test_grafana_is_optional_and_never_starts_with_a_default_password(tmp_path):
