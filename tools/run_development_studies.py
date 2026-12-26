@@ -168,7 +168,7 @@ def run_policies(uri: str, work: Path) -> None:
 
     from bloodcast.ops.compare import compare
 
-    for name in ("MLFLOW_TRACKING_URI", "MLFLOW_REGISTRY_URI", "MLFLOW_RUN_ID", "BLOODCAST_STORE_DIR"):
+    for name in ("MLFLOW_TRACKING_URI", "MLFLOW_REGISTRY_URI", "MLFLOW_RUN_ID", "BLOODCAST_STORE_DIR", "BLOODCAST_STORE_URL"):
         os.environ.pop(name, None)  # compare needs an isolated store
     out = work / "policies"
     summary = compare(out)
@@ -192,7 +192,7 @@ def run_recovered(uri: str, work: Path) -> None:
 
     from bloodcast.ops import simulate
 
-    for name in ("MLFLOW_TRACKING_URI", "MLFLOW_REGISTRY_URI", "MLFLOW_RUN_ID", "BLOODCAST_STORE_DIR"):
+    for name in ("MLFLOW_TRACKING_URI", "MLFLOW_REGISTRY_URI", "MLFLOW_RUN_ID", "BLOODCAST_STORE_DIR", "BLOODCAST_STORE_URL"):
         os.environ.pop(name, None)
     ops = yaml.safe_load((ROOT / "configs/public/ops_zenodo_dev2018.yaml").read_text(encoding="utf-8"))
     # Derived configuration: results, store and MLflow all outside the tracked tree; own model name in the workbench.

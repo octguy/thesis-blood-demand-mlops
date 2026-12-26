@@ -41,7 +41,7 @@ BLOCK_DAYS = (14, 7, 28)  # 14 is the planned interval, 7 and 28 show how much i
 RESAMPLES, SEED = 2000, 42
 MA7 = {"kind": "residual_quantile", "base": "moving_average_7"}
 MA7_REFIT_DAYS = 30
-OVERRIDES = ("MLFLOW_TRACKING_URI", "MLFLOW_REGISTRY_URI", "MLFLOW_RUN_ID", "BLOODCAST_STORE_DIR")
+OVERRIDES = ("MLFLOW_TRACKING_URI", "MLFLOW_REGISTRY_URI", "MLFLOW_RUN_ID", "BLOODCAST_STORE_DIR", "BLOODCAST_STORE_URL")
 ISSUED = ["lower", "forecast", "upper", "served_lower", "served_upper"]
 
 

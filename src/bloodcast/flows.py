@@ -58,7 +58,7 @@ from prefect.states import Completed
 
 from . import development, privacy
 from .artifacts import json_bytes
-from .ops import controls, received
+from .ops import controls, database, received
 from .ops.candidates import candidate_from_config
 from .ops.daily import bootstrap, flush_run_outcomes, load_context, propose_challenger, publish_aliases, run_day
 from .ops.evidence import trace_policy
@@ -74,7 +74,7 @@ def _load(config: str, reset: bool = False, before=None, arrived=None, recover: 
     `arrived`: the newest day that can be in the file by now. Policies B and C stop on a later row. Not known in a
     replay, whose file already holds the whole year."""
     ops, source, store = received.upstream(config)
-    if recover and store.exists():
+    if recover and database.exists(store):
         close_stale_attempts(store)  # also after the last night, when no new attempt would settle them
     if not ops.get("daily_feed"):
         return load_context(config, reset=reset)
@@ -133,8 +133,8 @@ def _store_schedule(config: str, schedule: dict) -> None:
 
     with open(config, encoding="utf-8") as stream:
         ops = yaml.safe_load(stream)
-    path = os.path.join(os.environ.get("BLOODCAST_STORE_DIR", ops["store_dir"]), f"{ops['store_name']}.db")
-    if not os.path.exists(path):
+    path = database.configured(ops)
+    if not database.exists(path):
         return
     store = Store(path)
     try:
@@ -435,8 +435,11 @@ def _nights(config: str, mode: str, until: str | None, schedule: dict | None) ->
                 _release_gate(ctx, ctx.store.get_state(), config)
                 results.append(night(ctx, str(d.date())))
             except Exception:
-                received.give_up(ctx.store.path)
-                with contextlib.suppress(sqlite3.ProgrammingError):  # closed already when the data could not be read
+                # Neither may hide the error that stopped the night. The store is closed already when the data could not be
+                # read, and the next start gives the night up again.
+                with contextlib.suppress(sqlite3.Error):
+                    received.give_up(ctx.store.path)
+                with contextlib.suppress(sqlite3.Error):
                     ctx.store.close()
                 raise
         else:
@@ -573,7 +576,7 @@ VERIFIER = "tools/verify_production.py"
 RELEASE_GIT_DIR = "/release.git"  # mounted read-only by docker-compose.demo.yml
 
 
-def _verification_snapshot(store: str) -> bytes:
+def _verification_snapshot(store: str | Path) -> bytes:
     # A night commits SQLite before publishing its MLflow evidence and recording the finished attempt.
     deadline = time.monotonic() + 60
     while True:
@@ -605,7 +608,7 @@ def verify_flow():
         if (ops.get("tracking_role") != "production" or source["name"] != "zenodo_platelet"
                 or privacy.is_private(source, pipeline, config)):
             raise RuntimeError("Verification requires a public Zenodo Production configuration.")
-        store = os.path.join(os.environ["BLOODCAST_STORE_DIR"], f"{ops['store_name']}.db")
+        store = database.configured(ops)
         with tempfile.TemporaryDirectory() as tmp:
             history = Path(tmp) / "export.zip"
             history.write_bytes(_verification_snapshot(store))
@@ -952,9 +955,9 @@ def status(config: str, mode: str) -> int:
 
     with open(config, encoding="utf-8") as stream:
         ops = yaml.safe_load(stream)
-    path = os.path.join(os.environ.get("BLOODCAST_STORE_DIR", ops["store_dir"]), f"{ops['store_name']}.db")
-    out: dict[str, Any] = {"config": config, "store": path, "mode": mode, "now": datetime.now(UTC).isoformat()}
-    if os.path.exists(path):
+    path = database.configured(ops)
+    out: dict[str, Any] = {"config": config, "store": str(path), "mode": mode, "now": datetime.now(UTC).isoformat()}
+    if database.exists(path):
         store = Store(path, readonly=True)
         try:
             state = store.get_state()
@@ -1022,7 +1025,7 @@ def ready(config: str, mode: str) -> int:
 
     with open(config, encoding="utf-8") as stream:
         ops = yaml.safe_load(stream)
-    path = os.path.join(os.environ.get("BLOODCAST_STORE_DIR", ops["store_dir"]), f"{ops['store_name']}.db")
+    path = database.configured(ops)
     store = Store(path, readonly=True)
     try:
         missing = missing_evidence(store, MlflowClient(os.environ["MLFLOW_TRACKING_URI"]), ops)
@@ -1105,6 +1108,9 @@ def main() -> None:
         default="0 20 * * *",
         help="live: nightly cron schedule (default 20:00)",
     )
+    p.add_argument("--store-schedule", action="store_true",
+                   help="night: an outside scheduler starts this command at --cron; record that for the pages")
+    p.add_argument("--until", default=None, metavar="YYYY-MM-DD", help="night: run every night up to this forecast date")
     p.add_argument(
         "--if-empty",
         action="store_true",
@@ -1130,7 +1136,7 @@ def main() -> None:
     if a.command == "bootstrap":
         bootstrap_flow(**params, if_empty=a.if_empty)
     elif a.command == "night":
-        nightly_flow(**params, mode=a.mode)
+        nightly_flow(**params, mode=a.mode, until=a.until, schedule={"cron": a.cron} if a.store_schedule else None)
     elif a.command == "challenger":
         # Local development only; the Production deployment takes a catalog name and nothing else.
         with open(a.candidate_config, encoding="utf-8") as stream:

@@ -27,8 +27,14 @@ drop='/^$/d'
 [ -n "$prefect" ] || drop="$drop; "'/"title": "Prefect"/d; /"title": "Maintenance"/d'
 [ -n "$bench" ] || drop="$drop; "'/"title": "Workbench"/d; /"title": "Maintenance"/s/,$//'
 for file in "$src"/*.json; do
-  case "$file" in *-dev.json) [ -n "${BLOODCAST_DEV_DASHBOARD:-}" ] || continue ;; esac  # only where the Dev store is mounted
-  sed "$drop; s|__MLFLOW_URL__|$mlflow|g; s|__PREFECT_URL__|$prefect|g; s|__MLFLOW_DEV_URL__|$bench|g; s|__TIME_FROM__|$from|g; s|__TIME_TO__|$to|g" "$file" > "$out/$(basename "$file")"
+  name=$(basename "$file")
+  # The operations dashboard exists once per database. Only the one for this store is shown, under one name.
+  if [ -n "${BLOODCAST_STORE_POSTGRES:-}" ]; then
+    case "$name" in operations-postgres.json) name=operations.json ;; operations*.json) continue ;; esac
+  else
+    case "$name" in *-postgres.json) continue ;; *-dev.json) [ -n "${BLOODCAST_DEV_DASHBOARD:-}" ] || continue ;; esac  # Dev: only where its store is mounted
+  fi
+  sed "$drop; s|__MLFLOW_URL__|$mlflow|g; s|__PREFECT_URL__|$prefect|g; s|__MLFLOW_DEV_URL__|$bench|g; s|__TIME_FROM__|$from|g; s|__TIME_TO__|$to|g" "$file" > "$out/$name"
 done
 [ -n "${BLOODCAST_RENDER_ONLY:-}" ] && exit 0
 # Grafana would otherwise start with the well-known password admin.

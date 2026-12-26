@@ -210,7 +210,17 @@ def _shadow(ctx, day):
     assert ctx.store.get_state()["challenger"] is not None
 
 
-def test_every_forecast_has_a_trace_that_can_be_read_back(ops_config, monkeypatch):
+@pytest.fixture
+def trace_queue(monkeypatch):
+    """As in Production: traces go through MLflow's queue. The other tests write them at once (conftest.py)."""
+    with monkeypatch.context() as patch:
+        patch.setenv("MLFLOW_ENABLE_ASYNC_TRACE_LOGGING", "true")
+        mlflow.tracing.reset()
+        yield
+    mlflow.tracing.reset()
+
+
+def test_every_forecast_has_a_trace_that_can_be_read_back(ops_config, monkeypatch, trace_queue):
     from bloodcast.tracking import trace_gaps
 
     ctx = _traced(ops_config[0], monkeypatch, inference_sample_rate=1.0, retention_days=None)

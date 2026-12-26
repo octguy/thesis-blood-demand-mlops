@@ -7,7 +7,11 @@ the day viewed: the tiles and tables that can be computed for a day follow it, t
 """
 import copy
 import json
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import operations_postgres as postgres  # noqa: E402
 
 DS = {"type": "frser-sqlite-datasource", "uid": "${env}"}
 DAY = 86400
@@ -241,6 +245,10 @@ ORDER BY date DESC, id DESC
 """
 
 
+WINDOW = f"SELECT COALESCE(', ' || {WINDOW_DAYS} || 'd', '') AS value"
+PSI_WINDOW = f"SELECT COALESCE(', ' || {policy('psi_window_days')} || 'd', '') || CASE WHEN {policy('psi_warning')} IS NULL THEN ' (limits not recorded)' ELSE '' END AS value"
+
+
 def spans(rules):
     names = ", ".join(f"'{r}'" for r in rules)
     return f"""
@@ -402,8 +410,7 @@ dashboard = {
     "graphTooltip": 1, "editable": False, "links": ["@@MAINTENANCE@@", "@@WORKBENCH@@"],
     "templating": {"list": [
         ENV_VAR,
-        QUERY_VAR("window", f"SELECT COALESCE(', ' || {WINDOW_DAYS} || 'd', '')"),
-        QUERY_VAR("psi_window", f"SELECT COALESCE(', ' || {policy('psi_window_days')} || 'd', '') || CASE WHEN {policy('psi_warning')} IS NULL THEN ' (limits not recorded)' ELSE '' END")]},
+        QUERY_VAR("window", WINDOW), QUERY_VAR("psi_window", PSI_WINDOW)]},
     "annotations": {"list": [
         annotation("Alert: pinball", spans(["error_too_high"]), "rgba(160,160,160,0.28)", [ids[t] for t in ids if "Pinball" in t]),
         annotation("Alert: coverage", spans(["coverage_too_low"]), "rgba(160,160,160,0.28)", [ids[t] for t in ids if "Coverage" in t]),
@@ -438,6 +445,47 @@ def dev_board():
     return board
 
 
+def one_line(sql):
+    return " ".join(sql.split())
+
+
+NAMES = ("PIPELINE", "LAST_RUN", "ENVIRONMENT", "CHAMPION", "CHALLENGER", "NEXT_REVIEW", "AUTOMATION", "ALERTS", "PINBALL", "COVERAGE",
+         "MISSES", "PSI", "NIGHTS", "FLOW_RUNS", "DECISIONS", "MARKS", "WINDOW", "PSI_WINDOW")
+RULES = (["error_too_high"], ["coverage_too_low"], ["upper_misses", "lower_misses"], ["demand_drift"])
+TO_POSTGRES = {one_line(globals()[n]): one_line(getattr(postgres, n)) for n in NAMES}
+TO_POSTGRES.update({one_line(spans(r)): one_line(postgres.spans(r)) for r in RULES})
+POSTGRES = "grafana-postgresql-datasource"
+
+
+def postgres_board(board):
+    """The same dashboard for a store in PostgreSQL. A query without a translation is a KeyError here."""
+    board = copy.deepcopy(board)
+
+    def convert(node):
+        if isinstance(node, list):
+            for item in node:
+                convert(item)
+        elif isinstance(node, dict):
+            if node.get("type") == DS["type"] and "uid" in node:
+                node["type"] = POSTGRES
+            if "queryText" in node:
+                series = node.pop("queryType") == "time series"
+                sql = TO_POSTGRES[node.pop("queryText")]
+                for name in ("rawQueryText", "timeColumns"):
+                    node.pop(name)
+                node.update(rawSql=sql, rawQuery=True, editorMode="code", format="time_series" if series else "table")
+            for item in list(node.values()):
+                convert(item)
+
+    convert(board)
+    for variable in board["templating"]["list"]:
+        if variable["type"] == "query":
+            variable["query"] = variable["definition"] = TO_POSTGRES[variable["query"]]
+        elif variable["query"] == DS["type"]:
+            variable["query"] = POSTGRES
+    return board
+
+
 def page_board(board):
     """What src/bloodcast/operations_page.py needs of a dashboard: the same SQL and looks, without Grafana's format."""
     def look(override):
@@ -454,14 +502,14 @@ def page_board(board):
         values.update({"value": base["mappings"]} if base.get("mappings") else {})
         custom = base.get("custom", {})
         panels.append({
-            "type": p["type"], "title": p["title"], "description": p["description"], "sql": p["targets"][0]["queryText"], "unit": base.get("unit"),
+            "type": p["type"], "title": p["title"], "description": p["description"], "sql": p["targets"][0]["queryText"], "postgres": TO_POSTGRES[p["targets"][0]["queryText"]], "unit": base.get("unit"),
             "colors": {n: {k: v["color"] for m in ms for k, v in m["options"].items()} for n, ms in values.items()},
             "hidden": [o["matcher"]["options"] for o in over if {"id": "custom.hidden", "value": True} in o["properties"]],
             "series": {o["matcher"]["options"]: look(o) for o in over} if p["type"] == "timeseries" else {},
             "gap": (custom.get("spanNulls") or 0) // 1000, "minimum": custom.get("axisSoftMin"), "symlog": "scaleDistribution" in custom})
     names = {p["id"]: p["title"] for p in board["panels"]}
-    return {"panels": panels, "variables": {v["name"]: v["query"] for v in board["templating"]["list"] if v["type"] == "query"},
-            "annotations": [{"sql": a["target"]["queryText"], "span": "timeEnd" in a["target"]["timeColumns"],
+    return {"panels": panels, "variables": {v["name"]: {"sql": v["query"], "postgres": TO_POSTGRES[v["query"]]} for v in board["templating"]["list"] if v["type"] == "query"},
+            "annotations": [{"sql": a["target"]["queryText"], "postgres": TO_POSTGRES[a["target"]["queryText"]], "span": "timeEnd" in a["target"]["timeColumns"],
                              "panels": [names[i] for i in a["filter"]["ids"]]} for a in board["annotations"]["list"]]}
 
 
@@ -476,7 +524,7 @@ if __name__ == "__main__":
                               "tooltip": "Open Prefect Deployments", "targetBlank": True})
     workbench = json.dumps({"title": "Workbench", "type": "link", "icon": "external link", "url": "__MLFLOW_DEV_URL__/#/experiments?workflowType=machine_learning",
                             "tooltip": "Open the MLflow workbench", "targetBlank": True})
-    for name, board in (("operations.json", dashboard), ("operations-dev.json", dev_board())):
+    for name, board in (("operations.json", dashboard), ("operations-dev.json", dev_board()), ("operations-postgres.json", postgres_board(dashboard))):
         out = Path(__file__).parent / "dashboards" / name
         text = json.dumps(board, indent=1, ensure_ascii=False).replace('"@@LINKS@@"', links).replace('"@@PREFECT@@"', prefect).replace('"@@MAINTENANCE@@"', maintenance).replace('"@@WORKBENCH@@"', workbench)
         out.write_text(text + "\n", encoding="utf-8")

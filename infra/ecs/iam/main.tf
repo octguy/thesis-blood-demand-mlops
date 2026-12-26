@@ -11,10 +11,7 @@ variable "name" { type = string }
 variable "repository" { type = string }
 variable "bucket" { type = string }
 variable "log_group" { type = string }
-variable "password_parameter" {
-  description = "Để trống: không cấp quyền đọc mật khẩu"
-  type        = string
-}
+variable "secrets_prefix" { type = string }
 variable "viewer_ports" {
   description = "Các cổng trên máy mà người xem được chuyển tiếp tới"
   type        = list(number)
@@ -25,24 +22,23 @@ locals {
   cluster    = "arn:aws:ecs:${local.here}:cluster/${var.name}"
   repository = "arn:aws:ecr:${local.here}:repository/${var.repository}"
   topic      = "arn:aws:sns:${local.here}:${var.name}-alerts"
-  parameter  = "arn:aws:ssm:${local.here}:parameter/${trimprefix(var.password_parameter, "/")}"
-  roles      = { for r in ["host", "execution"] : r => "arn:aws:iam::${var.account}:role/${var.name}-${r}" }
-  viewer     = "^(${join("|", var.viewer_ports)})$"
-  pull       = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
+  bucket     = "arn:aws:s3:::${var.bucket}"
+  nightly    = "arn:aws:ecs:${local.here}:task-definition/${var.name}-nightly"
+  parameters = { for k, v in { writer = "db-password", reader = "db-reader-password", grafana = "grafana-password" } :
+  k => "arn:aws:ssm:${local.here}:parameter/${trim(var.secrets_prefix, "/")}/${v}" }
+  roles  = { for r in ["host", "execution", "service", "nightly", "scheduler"] : r => "arn:aws:iam::${var.account}:role/${var.name}-${r}" }
+  viewer = "^(${join("|", var.viewer_ports)})$"
+  pull   = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
 
-  trust = {
-    host = {
-      Version   = "2012-10-17"
-      Statement = [{ Effect = "Allow", Action = "sts:AssumeRole", Principal = { Service = "ec2.amazonaws.com" } }]
-    }
-    execution = {
-      Version = "2012-10-17"
-      Statement = [{
-        Effect    = "Allow", Action = "sts:AssumeRole", Principal = { Service = "ecs-tasks.amazonaws.com" }
-        Condition = { StringEquals = { "aws:SourceAccount" = var.account } }
-      }]
-    }
-  }
+  # host: máy EC2. execution: ECS dùng để kéo image, đọc mật khẩu, mở nhật ký. service và nightly: quyền của chính ứng dụng.
+  trusted = { host = "ec2", execution = "ecs-tasks", service = "ecs-tasks", nightly = "ecs-tasks", scheduler = "scheduler" }
+  trust = { for role, service in local.trusted : role => {
+    Version = "2012-10-17"
+    Statement = [merge(
+      { Effect = "Allow", Action = "sts:AssumeRole", Principal = { Service = "${service}.amazonaws.com" } },
+      role == "host" ? {} : { Condition = { StringEquals = { "aws:SourceAccount" = var.account } } },
+    )]
+  } }
 
   policies = {
     # Thay cho AmazonEC2ContainerServiceforEC2Role và AmazonSSMManagedInstanceCore, vốn cho phép trên mọi tài nguyên.
@@ -63,24 +59,55 @@ locals {
           Resource  = "arn:aws:ecs:${local.here}:container-instance/${var.name}/*"
           Condition = { ArnEquals = { "ecs:cluster" = local.cluster } }
         },
-        # Chỉ cho lệnh backup và restore, khi image đã bị dọn khỏi máy. Task kéo image bằng execution role.
-        { Sid = "EcrLogin", Effect = "Allow", Action = "ecr:GetAuthorizationToken", Resource = "*" },
-        { Sid = "EcrPull", Effect = "Allow", Action = local.pull, Resource = local.repository },
-        { Sid = "Releases", Effect = "Allow", Action = "s3:GetObject", Resource = "arn:aws:s3:::${var.bucket}/releases/*" },
-        # Không có quyền xóa: bucket giữ phiên bản cũ nên máy bị chiếm cũng không hủy được bản sao lưu.
-        { Sid = "Backups", Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload"], Resource = "arn:aws:s3:::${var.bucket}/backups/*" },
-        { Sid = "Alert", Effect = "Allow", Action = "sns:Publish", Resource = local.topic },
       ]
     }
     execution = {
       Version = "2012-10-17"
-      Statement = concat([
+      Statement = [
         { Sid = "EcrLogin", Effect = "Allow", Action = "ecr:GetAuthorizationToken", Resource = "*" },
         { Sid = "EcrPull", Effect = "Allow", Action = local.pull, Resource = local.repository },
         { Sid = "Logs", Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = "arn:aws:logs:${local.here}:log-group:${var.log_group}:log-stream:*" },
-        ], var.password_parameter == "" ? [] : [
-        { Sid = "GrafanaPassword", Effect = "Allow", Action = "ssm:GetParameters", Resource = local.parameter },
-      ])
+        { Sid = "Passwords", Effect = "Allow", Action = "ssm:GetParameters", Resource = values(local.parameters) },
+      ]
+    }
+    # MLflow giữ tệp model và báo cáo trên S3. Không có quyền xóa.
+    service = {
+      Version = "2012-10-17"
+      Statement = [
+        { Sid = "Artifacts", Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload"], Resource = "${local.bucket}/mlflow/*" },
+        { Sid = "ListArtifacts", Effect = "Allow", Action = "s3:ListBucket", Resource = local.bucket, Condition = { StringLike = { "s3:prefix" = "mlflow/*" } } },
+      ]
+    }
+    # Không có quyền xóa: bucket giữ phiên bản cũ nên một lượt chạy hỏng cũng không hủy được bản sao lưu.
+    nightly = {
+      Version = "2012-10-17"
+      Statement = [
+        { Sid = "Read", Effect = "Allow", Action = "s3:GetObject", Resource = [for p in ["mlflow", "source", "history", "backups"] : "${local.bucket}/${p}/*"] },
+        { Sid = "Write", Effect = "Allow", Action = ["s3:PutObject", "s3:AbortMultipartUpload"], Resource = [for p in ["mlflow", "source", "backups"] : "${local.bucket}/${p}/*"] },
+        { Sid = "List", Effect = "Allow", Action = "s3:ListBucket", Resource = local.bucket, Condition = { StringLike = { "s3:prefix" = ["mlflow/*", "source/*"] } } },
+      ]
+    }
+    scheduler = {
+      Version = "2012-10-17"
+      Statement = [
+        { Sid       = "RunTheNight", Effect = "Allow", Action = "ecs:RunTask", Resource = "${local.nightly}:*"
+          Condition = { ArnEquals = { "ecs:cluster" = local.cluster } }
+        },
+        { Sid       = "WithItsRoles", Effect = "Allow", Action = "iam:PassRole", Resource = [local.roles.execution, local.roles.nightly]
+          Condition = { StringEquals = { "iam:PassedToService" = "ecs-tasks.amazonaws.com" } }
+        },
+      ]
+    }
+    # Policy của chủ đề SNS, không phải của role. Câu cho EventBridge theo đúng mẫu của AWS, vốn không kèm điều kiện.
+    topic = {
+      Version = "2012-10-17"
+      Statement = [
+        { Sid       = "Alarms", Effect = "Allow", Action = "sns:Publish", Resource = local.topic
+          Principal = { Service = "cloudwatch.amazonaws.com" }
+          Condition = { StringEquals = { "aws:SourceAccount" = var.account } }
+        },
+        { Sid = "FailedTasks", Effect = "Allow", Action = "sns:Publish", Resource = local.topic, Principal = { Service = "events.amazonaws.com" } },
+      ]
     }
     # Không gắn cho ai. Máy được nhận ra qua tag vì mã máy chỉ có sau khi tạo.
     viewer = {
@@ -107,8 +134,11 @@ locals {
         { Sid       = "HostToEc2", Effect = "Allow", Action = "iam:PassRole", Resource = local.roles.host
           Condition = { StringEquals = { "iam:PassedToService" = "ec2.amazonaws.com" } }
         },
-        { Sid       = "ExecutionToEcs", Effect = "Allow", Action = "iam:PassRole", Resource = local.roles.execution
+        { Sid       = "TaskRolesToEcs", Effect = "Allow", Action = "iam:PassRole", Resource = [local.roles.execution, local.roles.service, local.roles.nightly]
           Condition = { StringEquals = { "iam:PassedToService" = "ecs-tasks.amazonaws.com" } }
+        },
+        { Sid       = "SchedulerRole", Effect = "Allow", Action = "iam:PassRole", Resource = local.roles.scheduler
+          Condition = { StringEquals = { "iam:PassedToService" = "scheduler.amazonaws.com" } }
         },
         { Sid       = "FirstUseOfEcs", Effect = "Allow", Action = "iam:CreateServiceLinkedRole"
           Resource  = "arn:aws:iam::${var.account}:role/aws-service-role/ecs.amazonaws.com/AWSServiceRoleForECS"
@@ -118,7 +148,7 @@ locals {
     }
   }
 
-  # Người xem chỉ tới được dashboard (và Grafana nếu bật), không tới Prefect và MLflow (không đăng nhập mà thao tác được).
+  # Người xem chỉ tới được dashboard và Grafana, không tới MLflow (không đăng nhập mà thao tác được).
   viewer_document = {
     schemaVersion = "1.0"
     description   = "Port forwarding to the viewer pages only"
@@ -134,4 +164,4 @@ locals {
 output "trust" { value = { for k, v in local.trust : k => jsonencode(v) } }
 output "policies" { value = { for k, v in local.policies : k => jsonencode(v) } }
 output "viewer_document" { value = jsonencode(local.viewer_document) }
-output "password_parameter_arn" { value = local.parameter }
+output "parameters" { value = local.parameters }

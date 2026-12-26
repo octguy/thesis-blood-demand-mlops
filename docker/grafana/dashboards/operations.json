@@ -45,10 +45,10 @@
      "uid": "${env}"
     },
     "refresh": 2,
-    "query": "SELECT COALESCE(', ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || 'd', '')",
+    "query": "SELECT COALESCE(', ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || 'd', '') AS value",
     "current": {},
     "options": [],
-    "definition": "SELECT COALESCE(', ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || 'd', '')"
+    "definition": "SELECT COALESCE(', ' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.window_days'), (SELECT COUNT(*) FROM monitoring WHERE date <= (SELECT MIN(date) FROM monitoring WHERE rolling_score IS NOT NULL))) || 'd', '') AS value"
    },
    {
     "name": "psi_window",
@@ -59,10 +59,10 @@
      "uid": "${env}"
     },
     "refresh": 2,
-    "query": "SELECT COALESCE(', ' || json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_window_days') || 'd', '') || CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_warning') IS NULL THEN ' (limits not recorded)' ELSE '' END",
+    "query": "SELECT COALESCE(', ' || json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_window_days') || 'd', '') || CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_warning') IS NULL THEN ' (limits not recorded)' ELSE '' END AS value",
     "current": {},
     "options": [],
-    "definition": "SELECT COALESCE(', ' || json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_window_days') || 'd', '') || CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_warning') IS NULL THEN ' (limits not recorded)' ELSE '' END"
+    "definition": "SELECT COALESCE(', ' || json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_window_days') || 'd', '') || CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.psi_warning') IS NULL THEN ' (limits not recorded)' ELSE '' END AS value"
    }
   ]
  },

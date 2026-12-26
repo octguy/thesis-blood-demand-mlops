@@ -29,6 +29,19 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, instance: "api:8000"}
             exp_annotations: {summary: "No new operational night recorded for 1d 3h 0m 0s"}
+  - name: a replay with one night per real day is late only after 26 hours
+    interval: 10m
+    input_series:
+      - {series: 'bloodcast_info{instance="api:8000",run_mode="replay-daily"}', values: '1x200'}
+      - {series: 'bloodcast_replay_completed{instance="api:8000"}', values: '0x200'}
+      - {series: 'bloodcast_last_run_timestamp_seconds{instance="api:8000"}', values: '0x200'}
+    alert_rule_test:
+      - {eval_time: 25h, alertname: NightlyRunMissing, exp_alerts: []}
+      - eval_time: 27h
+        alertname: NightlyRunMissing
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: "api:8000"}
+            exp_annotations: {summary: "No new operational night recorded for 1d 3h 0m 0s"}
   - name: a completed replay is never late
     interval: 10m
     input_series:
