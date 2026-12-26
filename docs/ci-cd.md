@@ -13,7 +13,7 @@
 
 ```mermaid
 flowchart LR
-    PR["Pull request"] --> CI["ci.yml<br/>privacy, secrets, lint, 5 test groups"]
+    PR["Pull request"] --> CI["ci.yml<br/>privacy, secrets, lint, tests"]
     CI -->|"pull request with changed image inputs, or manual run<br/>read-only token"| IMG
     WK["Every Monday"] --> CHK["docker-check.yml<br/>read-only token"]
     CHK --> IMG["docker.yml, once per image<br/>build, smoke test, scan"]
@@ -28,6 +28,20 @@ flowchart LR
 | `ci.yml` | pull request, push to `main`, by hand | read; `packages: write` only for the release job inside `publish-app` | only after a push to `main`, once privacy, secrets, lint and tests pass |
 | `docker-check.yml` | Mondays 08:00 (Vietnam), by hand | read | never |
 | `docker.yml` | only when called by the two above | builds: read; release job: what the caller grants | only with `publish: true` after a push to `main` |
+
+## Runners
+
+Everything runs on two servers of ours, so it uses no paid GitHub minutes. Each has one runner, which takes one job at a time.
+
+| Runner | Labels | Machine | Takes |
+|---|---|---|---|
+| `paid-vps` | `self-hosted, Linux, X64` | 4 cores, 8 GB | every job except the arm64 image |
+| `oracle-vps` | `self-hosted, Linux, ARM64` | 4 cores, 24 GB; also serves the public site | only the arm64 image |
+
+- **Needed on both:** Docker with Compose and Buildx, git, jq, curl. On `paid-vps` also Python 3.12 with venv, unzip and shellcheck.
+- **State stays between jobs.** A job installs only into `$RUNNER_TEMP`, which the runner empties, and removes its own containers and images. A checked image that will be published waits in Docker on its server for the job `push`, so keep one runner per CPU type.
+- **A server that is off:** its jobs wait up to 24 hours, then fail. Status: Settings → Actions → Runners, or `systemctl status 'actions.runner.*'` on the server.
+- **Trust.** A workflow can do anything that the user `github-runner` can, and membership of the group `docker` amounts to root. Keep the repository private, do not run pull requests from forks, and give that user no `sudo`.
 
 ## The merge gate: `merge checks passed for main`
 
@@ -76,8 +90,8 @@ For the last case, the job `changes` ties the merge commit to the event: its tar
 
 - **Branch without a pull request:** a push no longer starts CI. Use Actions → ci → Run workflow and choose the branch.
 - **Publish again:** open the `ci` run of that push to `main` and choose Re-run all jobs. This also moves `:main` back to that commit if a newer one was published, so deploy by digest. A manual run never publishes.
-- **Infrastructure tests:** `tests/test_aws_*.py` run in the group `infra`, the only one that installs Terraform (pinned version and SHA-256 in `ci.yml`; change both together). On a laptop they are skipped when Terraform or Docker Compose is missing. On GitHub Actions a skipped one **fails**, so the check cannot be green without having run them.
-- **New test file:** nothing to do, it runs in the `rest` group. A new `test_aws_*.py` must be added to `infra`; a test says so. To move a slow file to its own group, edit `env` of the `test` job in `ci.yml`; `rest` excludes it automatically.
+- **Infrastructure tests:** `tests/test_aws_*.py` need Terraform, which the job `test` installs (pinned version and SHA-256 in `ci.yml`; change both together). On a laptop they are skipped when Terraform or Docker Compose is missing. On GitHub Actions a skipped one **fails**, so the check cannot be green without having run them.
+- **New test file:** nothing to do. The job `test` runs every `tests/test_*.py`, each in its own process, four at a time. Add a slow one to `slow` in `ci.yml`, so that it starts early. The log shows one line per file and the full output of those that failed.
 - **Vulnerability scan:** a fixable CRITICAL or HIGH finding fails the check of that image and stops its release. For the application it also blocks the merge. There is no ignore list. So does an operating system that is out of support, or one that the pinned Trivy does not know. The scan also runs after a failed smoke test, so one run shows both results. On 25/12/2026 the newest SQLite plugin (4.1.3) had four such HIGH findings, CVE-2026-97044, -97048, -97049 and -97053, so **the weekly Grafana check is expected to fail until a fixed plugin is released**. Its binaries cannot be removed one by one: Grafana then rejects the plugin's signature.
 - **Pinned versions:** actions, base images and tools are updated by hand; nothing proposes updates. Check them monthly, because a pinned digest receives no security patches.
 
@@ -123,19 +137,17 @@ Change the tag and digest in `docker/grafana/Dockerfile`, or `PLUGIN_VERSION` an
 
 ## Cost
 
-Private repositories pay for runner minutes beyond the plan's allowance, and each job is rounded up to a whole minute.
+Jobs on our own servers use no GitHub minutes. What remains is time, because each server takes one job at a time:
 
-- **Pull request that changes an image input:** two image jobs for every push, one per CPU type. The application took about 7 minutes on amd64 and 9.5 on arm64 on 23/12; the Grafana jobs took about 2.5 minutes with version 11.3.1 on 25/12. These run beside the tests, which took 47 minutes in total.
-- **Other pull requests:** about one extra minute, for the comparison.
-- **Every edit of a title or description:** a full run again, about 55 job minutes without images and 75 or more with them, roughly $0.35 to $0.45 at the [listed prices](https://docs.github.com/en/billing/reference/actions-runner-pricing) ($0.006 per minute for amd64, $0.005 for arm64) once the included minutes are used up. It also cancels a run in progress. Finish the text before opening the pull request.
+- **Every push to a pull request, and every edit of its title or description,** repeats everything and cancels the run in progress. Finish the text before opening the pull request.
 - **Up-to-date branches:** after each merge to `main`, every other open pull request needs an update and a full run before it can merge.
-- **Main:** the application is built once, by the publish job. Each build is kept as an artifact for one day until both CPU types of that image have passed; only then does its release job push them, so a failed build leaves nothing of that image in GHCR. To repeat a release more than a day later, re-run all jobs, not only the failed one. The artifacts count towards the storage of the plan; their size is not measured yet. This repeats the pull request build on purpose: the merged commit is a different one, and a pull request may not publish.
-- **To spend less:** build only amd64 on pull requests. An arm64-only failure would then appear on `main`, where it stops publishing but no longer blocks the merge.
+- **Main:** the application is built again by the publish job, on purpose: the merged commit is a different one, and a pull request may not publish. Images are not kept as artifacts; each server pushes its own only after both CPU types have passed. If one push fails, the other may leave a `:<commit>-<cpu>` tag behind, but `:<commit>` and `:main` do not move.
+- **Storage on GitHub:** only the build cache and the small `release.env`.
 
 ## AWS
 
 Nothing deploys to AWS yet. The configuration (Amazon ECS with one EC2 machine, Fargate nights and RDS PostgreSQL) is in [infra/ecs](../infra/ecs/README.md); the decisions are in [ke-hoach-aws-ecs.md](ke-hoach-aws-ecs.md) (both Vietnamese). The first deployment is made by hand: it copies the digest that `ci.yml` released to ECR and compares it. A deployment workflow follows only after that deployment works.
 
-AWS runs the stock Grafana image, not the one of this repository. The test group `postgres` in `ci.yml` asks every dashboard query on the stock Grafana with a real PostgreSQL, and prints how much memory Grafana and Prometheus use.
+AWS runs the stock Grafana image, not the one of this repository. The job `test` starts a throwaway PostgreSQL, asks every dashboard query on the stock Grafana with it, and prints how much memory Grafana and Prometheus use.
 
 Not covered: `terraform validate` in CI, because it downloads the AWS provider (178 MB) in every run, and remote Terraform state, needed before more than one person applies. Hospital data must not go to this environment.

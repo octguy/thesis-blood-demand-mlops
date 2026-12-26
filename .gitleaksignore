@@ -1,0 +1,4 @@
+# False positives: SHA-256 checksums of copies of src/bloodcast/api.py. The rule reads the "api" in the file name as an API key.
+0ae8f9fe7ce04f9e3fd968e48dc9341355e5634f:reports/thesis_study/method_review/IV/seal.json:generic-api-key:759
+0ae8f9fe7ce04f9e3fd968e48dc9341355e5634f:reports/thesis_study/method_review/IV/seal.json:generic-api-key:1567
+0ae8f9fe7ce04f9e3fd968e48dc9341355e5634f:reports/thesis_study/method_review/IV/seal.json:generic-api-key:2375

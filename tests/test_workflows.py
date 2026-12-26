@@ -108,10 +108,8 @@ def _publishes(event, ref, publish=True):
     """Evaluates the real `if` conditions: the publish job of ci.yml, then everything in docker.yml that leads to a push."""
     context = {"github": SimpleNamespace(event_name=event, ref=ref), "inputs": SimpleNamespace(publish=publish)}
     docker = _load("docker.yml")[0]["jobs"]
-    kept = [s for s in docker["image"]["steps"] if "docker save" in s.get("run", "") or "upload-artifact" in s.get("uses", "")]
-    assert len(kept) == 2
     caller, *inner = (bool(eval(job["if"].replace("&&", "and"), {}, context))
-                      for job in (_load("ci.yml")[0]["jobs"]["publish-app"], *kept, docker["release"]))
+                      for job in (_load("ci.yml")[0]["jobs"]["publish-app"], docker["push"], docker["release"]))
     assert len(set(inner)) == 1
     return caller, inner[0]
 
@@ -361,7 +359,7 @@ def test_no_caller_can_switch_off_the_scan_or_the_smoke_test_of_grafana():
     assert set(_load("docker.yml")[1]["workflow_call"]["inputs"]) == {"image", "publish"}
     assert _step("image", "Smoke test Grafana")["if"] == "inputs.image == 'grafana'"
     assert "inputs" not in _step("image", "trivy-action")["if"]
-    assert _load("docker.yml")[0]["jobs"]["release"]["needs"] == ["image"]
+    assert _load("docker.yml")[0]["jobs"]["push"]["needs"] == ["image"] and _load("docker.yml")[0]["jobs"]["release"]["needs"] == ["push"]
 
 
 @pytest.mark.parametrize("job", ["privacy", "secrets", "lint", "test", "changes"])
@@ -406,10 +404,17 @@ def test_a_failed_smoke_test_does_not_hide_the_scan_and_still_fails_the_build():
     steps = _load("docker.yml")[0]["jobs"]["image"]["steps"]
     assert not any("continue-on-error" in s for s in steps)
     assert _step("image", "trivy-action")["if"] == "${{ !cancelled() && steps.build.outcome == 'success' }}"
-    # Without a status function a condition holds only if every earlier step succeeded: so it is for what is handed over.
-    kept = [s for s in steps if "docker save" in s.get("run", "") or "upload-artifact" in s.get("uses", "")]
-    assert len(kept) == 2 and kept == steps[-2:]
-    assert not any(f in s["if"] for s in kept for f in ("always()", "cancelled()", "failure()"))
+    last = steps[-1]
+    assert [s for s in steps if s.get("if") == "always()"] == [last] and "job.status == 'success'" in last["env"]["KEEP"]
+
+
+@pytest.mark.parametrize("keep", ["true", "false"])
+def test_only_a_checked_image_that_will_be_published_stays_on_the_server(tmp_path, keep):
+    last = _load("docker.yml")[0]["jobs"]["image"]["steps"][-1]
+    _fake(tmp_path / "bin", "docker", 'echo "$@" >> asked; exit 1')
+    r = subprocess.run(["bash", "-e", "-c", last["run"]], cwd=tmp_path, capture_output=True,
+                       env={**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "IMAGE": "x", "KEEP": keep})
+    assert r.returncode == 0 and (tmp_path / "asked").exists() is (keep == "false")
 
 
 def _fake(folder, name, body):
@@ -430,30 +435,32 @@ def test_an_os_that_the_scanner_does_not_know_fails(tmp_path, trivy, ok):
     assert (r.returncode == 0) is ok
 
 
+@pytest.mark.parametrize("found, ok", [("arm64", True), ("amd64", False), ("", False)])
+@pytest.mark.parametrize("image, suffix", [("app", ""), ("grafana", "-grafana")])
+def test_a_server_pushes_only_the_image_it_checked(tmp_path, image, suffix, found, ok):
+    _fake(tmp_path / "bin", "docker", f"""case "$*" in *inspect*) echo "{found}"; [ -n "{found}" ];; *) echo "$@" >> pushed;; esac""")
+    r = subprocess.run(["bash", "-e", "-c", _step("push", "Push the checked image")["run"]], cwd=tmp_path, capture_output=True, text=True,
+                       env={**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "Owner/Repo", "GITHUB_SHA": "abc", "IMAGE_KIND": image, "ARCH": "arm64"})
+    name = f"ghcr.io/owner/repo{suffix}:abc-arm64"
+    assert (r.returncode == 0) is ok
+    assert (tmp_path / "pushed").exists() is ok and (not ok or (tmp_path / "pushed").read_text() == f"push {name}\nimage rm {name}\n")
+
+
 @pytest.mark.parametrize("image, suffix, variable", [("app", "", "BLOODCAST_IMAGE"), ("grafana", "-grafana", "BLOODCAST_GRAFANA_IMAGE")])
-@pytest.mark.parametrize("missing, platforms", [(None, "amd64 arm64"), ("arm64", "amd64 arm64"), (None, "amd64")])
-def test_a_release_pushes_only_its_own_image_and_not_yet_main(tmp_path, image, suffix, variable, missing, platforms):
-    (tmp_path / "images").mkdir()
-    for arch in ("amd64", "arm64"):
-        if arch != missing:
-            (tmp_path / "images" / f"{image}-{arch}.tar.zst").write_text(arch)
+@pytest.mark.parametrize("platforms", ["amd64 arm64", "amd64"])
+def test_a_release_joins_only_its_own_image_and_not_yet_main(tmp_path, image, suffix, variable, platforms):
     index = json.dumps({"digest": "sha256:1", "manifests": [{"platform": {"os": "linux", "architecture": a}} for a in platforms.split()]})
-    _fake(tmp_path / "bin", "zstd", 'cat "$2"')
-    _fake(tmp_path / "bin", "docker", f"""case "$*" in load) cat > /dev/null;; *inspect*) echo '{index}';; *) echo "$@" >> pushed;; esac""")
-    r = subprocess.run(["bash", "-e", "-c", _step("release", "Push both builds")["run"]], cwd=tmp_path, capture_output=True, text=True,
+    _fake(tmp_path / "bin", "docker", f"""case "$*" in *inspect*) echo '{index}';; *) echo "$@" >> pushed;; esac""")
+    r = subprocess.run(["bash", "-e", "-c", _step("release", "Join both images")["run"]], cwd=tmp_path, capture_output=True, text=True,
                        env={**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "Owner/Repo", "GITHUB_SHA": "abc",
                             "IMAGE_KIND": image, "GITHUB_OUTPUT": str(tmp_path / "output")})
-    pushed = (tmp_path / "pushed").read_text().split("\n")[:-1] if (tmp_path / "pushed").exists() else []
-    if missing:
-        assert (r.returncode, r.stderr, pushed) == (1, "", [])  # stopped by the check of the files, not by an error
-        return
-    img, join = f"ghcr.io/owner/repo{suffix}", "buildx imagetools create -t"
-    steps = [f"push {img}:abc-amd64", f"push {img}:abc-arm64", f"{join} {img}:abc {img}:abc-amd64 {img}:abc-arm64"]
+    img = f"ghcr.io/owner/repo{suffix}"
+    assert (tmp_path / "pushed").read_text() == f"buildx imagetools create -t {img}:abc {img}:abc-amd64 {img}:abc-arm64\n"
     if platforms == "amd64":
-        assert r.returncode == 1 and pushed == steps and not (tmp_path / "output").exists()
+        assert r.returncode == 1 and not (tmp_path / "output").exists() and not (tmp_path / "release.env").exists()
         return
     assert r.returncode == 0, r.stderr
-    assert pushed == steps and (tmp_path / "output").read_text() == f"img={img}\n"
+    assert (tmp_path / "output").read_text() == f"img={img}\n"
     assert (tmp_path / "release.env").read_text() == f"# Commit abc, {image} only\n{variable}={img}@sha256:1\n"
 
 
@@ -467,11 +474,11 @@ def test_an_unknown_image_stops_before_anything_is_built(tmp_path, name, ok):
 
 def test_main_moves_last_and_only_after_release_env_is_saved(tmp_path):
     steps = _load("docker.yml")[0]["jobs"]["release"]["steps"]
-    push, save, move = steps[-3:]
-    assert push["id"] == "push" and save["with"]["path"] == "release.env" and save["with"]["if-no-files-found"] == "error"
+    join, save, move = steps[-3:]
+    assert join["id"] == "join" and save["with"]["path"] == "release.env" and save["with"]["if-no-files-found"] == "error"
     assert not any("if" in s or "continue-on-error" in s for s in steps)  # each step needs every earlier one
     assert [":main" in s.get("run", "") for s in steps] == [False] * (len(steps) - 1) + [True]
-    assert move["env"] == {"IMAGE_KIND": "${{ inputs.image }}", "IMG": "${{ steps.push.outputs.img }}"}
+    assert move["env"] == {"IMAGE_KIND": "${{ inputs.image }}", "IMG": "${{ steps.join.outputs.img }}"}
     (tmp_path / "release.env").write_text("X=1\n")
     for code in (0, 1):
         _fake(tmp_path / "bin", "docker", f'echo "$@" >> pushed; exit {code}')
@@ -483,18 +490,28 @@ def test_main_moves_last_and_only_after_release_env_is_saved(tmp_path):
     assert set((tmp_path / "pushed").read_text().splitlines()) == {"buildx imagetools create -t ghcr.io/o/r:main ghcr.io/o/r:abc"}
 
 
-def test_only_the_release_job_after_all_builds_touches_the_registry():
+def test_only_the_jobs_after_all_builds_touch_the_registry():
     jobs = _load("docker.yml")[0]["jobs"]
-    assert jobs["release"]["needs"] == ["image"]
-    assert set(jobs) == {"image", "release"}
+    assert set(jobs) == {"image", "push", "release"} and jobs["push"]["needs"] == ["image"] and jobs["release"]["needs"] == ["push"]
     text = json.dumps(jobs["image"])
     assert "docker push" not in text and "login-action" not in text and "imagetools" not in text and "push" not in _step("image", "build-push-action")["with"]
+
+
+def test_every_job_runs_on_our_own_servers_and_only_the_arm64_image_on_the_one_with_the_public_site():
+    for file in WORKFLOWS.glob("*.yml"):
+        for name, job in _load(file.name)[0]["jobs"].items():
+            if "uses" in job:
+                continue
+            assert job["runs-on"][:2] == ["self-hosted", "Linux"], f"{file.name}: {name}"
+            assert job["runs-on"][2] == ("${{ matrix.cpu }}" if name in ("image", "push") else "X64"), f"{file.name}: {name}"
+            if name in ("image", "push"):
+                assert job["strategy"]["matrix"] == {"include": [{"arch": "amd64", "cpu": "X64"}, {"arch": "arm64", "cpu": "ARM64"}]}
 
 
 def test_only_the_publishing_job_can_write_packages():
     """The builds in docker.yml are read-only; its release job gets exactly the token of the job that calls it."""
     docker, check, ci = (_load(f)[0] for f in ("docker.yml", "docker-check.yml", "ci.yml"))
-    assert "permissions" not in docker and "permissions" not in docker["jobs"]["release"]
+    assert "permissions" not in docker and not any("permissions" in docker["jobs"][j] for j in ("push", "release"))
     assert docker["jobs"]["image"]["permissions"] == {"contents": "read"}
     assert check["permissions"] == ci["permissions"] == {"contents": "read"}
     assert not any("permissions" in j for j in check["jobs"].values())
@@ -510,14 +527,48 @@ def test_a_pull_request_builds_the_images_once():
     assert started == ["ci.yml"]
 
 
-def test_every_test_group_exists():
-    job = _load("ci.yml")[0]["jobs"]["test"]
-    groups = job["strategy"]["matrix"]["group"]
-    assert set(groups) == {*job["env"], "rest"}
-    for files in job["env"].values():
-        assert all((ROOT / f).is_file() for f in files.split())
-    run = next(s["run"] for s in job["steps"] if "pytest" in s.get("run", ""))
-    assert set(re.search(r'<<< "(.*)"', run)[1].split()) == {f"${name}" for name in job["env"]}  # `rest` leaves out every other group
+def _run_tests(tmp_path, python, files=("test_a.py", "test_b.py", "test_c.py"), slow="tests/test_b.py"):
+    """Runs the real test step with a stand-in for pytest. Returns the process and the files in the order they were started."""
+    (tmp_path / "tests").mkdir()
+    for f in files:
+        (tmp_path / "tests" / f).write_text("")
+    _fake(tmp_path / "bin", "python", f'for f; do :; done; echo "$f" >> "{tmp_path}/started"\n{python}')
+    run = next(s["run"] for s in _load("ci.yml")[0]["jobs"]["test"]["steps"] if "pytest" in s.get("run", ""))
+    r = subprocess.run(["bash", "-e", "-c", run], cwd=tmp_path, capture_output=True, text=True,
+                       env={**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "RUNNER_TEMP": str(tmp_path), "slow": slow, "AT_ONCE": "1"})
+    return r, (tmp_path / "started").read_text().split() if (tmp_path / "started").exists() else []
+
+
+def test_every_test_file_runs_once_and_the_slow_ones_first(tmp_path):
+    r, started = _run_tests(tmp_path, "echo 3 passed")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert started == ["tests/test_b.py", "tests/test_a.py", "tests/test_c.py"]
+    listed = _load("ci.yml")[0]["jobs"]["test"]["env"]["slow"].split()
+    assert len(set(listed)) == len(listed) and all((ROOT / f).is_file() for f in listed)
+
+
+@pytest.mark.parametrize("code", [1, 2, 5])  # failed, stopped, no test found
+def test_one_failing_test_file_fails_the_job_after_all_have_run(tmp_path, code):
+    r, started = _run_tests(tmp_path, f'echo "why it failed"; [[ "$f" != tests/test_a.py ]] || exit {code}')
+    assert r.returncode == 1 and len(started) == 3 and "::error::Failed: tests/test_a.py" in r.stdout and "why it failed" in r.stdout
+
+
+def test_a_slow_file_that_was_renamed_is_noticed(tmp_path):
+    r, started = _run_tests(tmp_path, "echo 3 passed", slow="tests/test_gone.py")
+    assert r.returncode != 0 and not started
+
+
+def test_throwaway_services_are_closed_to_the_internet_and_always_removed():
+    """The runner is a server of ours with a public address, and it keeps what a job leaves behind."""
+    steps = _load("ci.yml")[0]["jobs"]["test"]["steps"]
+    names = [s.get("name", "") for s in steps]
+    start, last = steps[names.index("Start PostgreSQL")], steps[-1]
+    assert names.index("Start PostgreSQL") < next(i for i, s in enumerate(steps) if "pytest" in s.get("run", ""))
+    assert last["if"] == "always()" and "docker rm -f -v" in last["run"] and "docker network rm" in last["run"]
+    smoke = (ROOT / "tools/smoke_aws_pages.py").read_text(encoding="utf-8")
+    assert '"host"' not in smoke and "--network host" not in start["run"]
+    published = re.findall(r'(?:-p |"-p", ")([^ "]+)', start["run"] + smoke)
+    assert len(published) == 3 and all(p.startswith("127.0.0.1::") for p in published), published
 
 
 @pytest.mark.parametrize("on_ci", [True, False])
@@ -530,13 +581,13 @@ def test_infrastructure_tests_cannot_be_skipped_on_ci(tmp_path, on_ci):
     assert ("skipped on CI" in r.stdout) is on_ci and (" skipped" in r.stdout.splitlines()[-1]) is not on_ci, r.stdout
 
 
-def test_every_infrastructure_test_runs_in_the_group_with_terraform():
+def test_terraform_is_there_for_every_infrastructure_test():
     job = _load("ci.yml")[0]["jobs"]["test"]
-    assert set(job["env"]["infra"].split()) == {f"tests/{f.name}" for f in (ROOT / "tests").glob("test_aws_*.py")}
+    names = [s.get("name", "") for s in job["steps"]]
     install = next(s for s in job["steps"] if "Terraform" in s.get("name", ""))
-    assert install["if"] == "matrix.group == 'infra'" and "continue-on-error" not in install
+    assert "if" not in install and "continue-on-error" not in install and names.index(install["name"]) < len(names) - 1
     needs = {f.name for f in (ROOT / "tests").glob("test_*.py") if re.search(r"""\[\s*["']terraform["']""", f.read_text(encoding="utf-8"))}
-    assert needs and all(n.startswith("test_aws_") for n in needs)
+    assert needs and all(n.startswith("test_aws_") for n in needs)  # tests/conftest.py refuses a skip only in these files
 
 
 @pytest.mark.parametrize("genuine", [True, False])

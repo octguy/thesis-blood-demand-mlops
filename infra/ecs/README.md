@@ -98,7 +98,7 @@ Giá Singapore tra ngày 26/12/2026, chưa thuế, 730 giờ mỗi tháng:
 | Dashboard | 47 MB (chưa có người xem) | 512 MB |
 | `nightly`, đêm không train | 614 MB | 2048 MB |
 | `nightly`, đêm có train (đo ở thiết kế cũ) | 846 MB | 2048 MB |
-| Prometheus, Grafana | CI in ra ở bước "pages of the AWS deployment" | 384 MB, 512 MB |
+| Prometheus, Grafana | CI in ra ở job `test`, bước "The pages of the AWS deployment" | 384 MB, 512 MB |
 
 Số liệu trên là ước lượng, **chưa đo trên AWS**. Nếu máy 2 GB thiếu RAM, đổi `instance_type = "c7i-flex.large"` (4 GB, đắt hơn khoảng 56 USD/tháng); không phải sửa gì khác.
 

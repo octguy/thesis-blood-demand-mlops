@@ -1,8 +1,9 @@
 """Starts the stock Grafana and Prometheus of the AWS deployment against a real PostgreSQL and asks every dashboard query.
 
-    python tools/smoke_aws_pages.py postgresql://postgres@127.0.0.1:5432/postgres
+    python tools/smoke_aws_pages.py postgresql://postgres@127.0.0.1:PORT/postgres NETWORK
 
-Needs Docker and an empty throwaway PostgreSQL without a password on 127.0.0.1:5432; creates the database `bloodcast` in it.
+Needs Docker and an empty throwaway PostgreSQL without a password, which is called `db` in the Docker network NETWORK; creates the
+database `bloodcast` in it. Grafana and Prometheus join that network and are reachable only from this machine, on free ports.
 The images, commands and variables come from infra/ecs/task/main.tf, the settings from docker/grafana/aws/render.sh, the rows are invented.
 Not covered: what the panels look like, and AWS itself.
 """
@@ -64,13 +65,13 @@ def queries(board):
     yield from ((v["name"], fill(v["query"]), "table") for v in board["templating"]["list"] if v["type"] == "query")
 
 
-def main(admin_url):
+def main(admin_url, network):
     conn = database.connect(admin_url, 10)
     conn.script("CREATE DATABASE bloodcast")
     conn.close()
     place = f"{admin_url.rpartition('/')[0]}/bloodcast#{STORE}"
     images = dict(re.findall(r'(\w+)_image\s+= "([^"]+)"', (ROOT / "infra/ecs/task/main.tf").read_text(encoding="utf-8")))
-    names = ("aws-grafana", "aws-prometheus")
+    names = (f"{network}-grafana", f"{network}-prometheus")
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         smoke.make_stores(work)
@@ -84,17 +85,18 @@ def main(admin_url):
         for file in config.rglob("*.yml"):  # rendered for this folder, but mounted at /config
             file.write_text(file.read_text(encoding="utf-8").replace(str(config), "/config"), encoding="utf-8")
         docker("run", "--rm", "-v", f"{work}:/work", "--entrypoint", "chmod", images["prometheus"], "-R", "a+rX", "/work/config")
-        common = ["-d", "--network", "host", "--add-host", "prometheus:127.0.0.1", "--add-host", "api:127.0.0.1", "-v", f"{config}:/config:ro"]
-        env = {"BLOODCAST_DB_HOST": "127.0.0.1", "BLOODCAST_DB_SSLMODE": "disable", "GF_PATHS_PROVISIONING": "/config/provisioning",
+        common = ["-d", "--network", network, "-v", f"{config}:/config:ro"]
+        env = {"BLOODCAST_DB_HOST": "db", "BLOODCAST_DB_SSLMODE": "disable", "GF_PATHS_PROVISIONING": "/config/provisioning",
                "GF_SECURITY_ADMIN_PASSWORD": PASSWORD, "BLOODCAST_READER_PASSWORD": PASSWORD, "GF_PLUGINS_PREINSTALL_DISABLED": "true",
                "GF_ANALYTICS_REPORTING_ENABLED": "false", "GF_ANALYTICS_CHECK_FOR_UPDATES": "false", "GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES": "false"}
         try:
-            docker("run", "--name", names[0], "-m", "512m", *common, *(a for k, v in env.items() for a in ("-e", f"{k}={v}")), images["grafana"])
-            docker("run", "--name", names[1], "-m", "384m", *common, images["prometheus"], "--config.file=/config/prometheus/prometheus.yml",
+            docker("run", "--name", names[0], "-m", "512m", "-p", "127.0.0.1::3000", *common, *(a for k, v in env.items() for a in ("-e", f"{k}={v}")), images["grafana"])
+            docker("run", "--name", names[1], "-m", "384m", "-p", "127.0.0.1::9090", "--network-alias", "prometheus", *common, images["prometheus"], "--config.file=/config/prometheus/prometheus.yml",
                    "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=90d", "--storage.tsdb.retention.size=2GB")
-            base = "http://127.0.0.1:3000"
+            base = "http://" + docker("port", names[0], "3000/tcp").strip()
+            prometheus = "http://" + docker("port", names[1], "9090/tcp").strip()
             wait("Grafana", lambda: {b["uid"] for b in http(f"{base}/api/search?type=dash-db")[1] if isinstance(b, dict)} == {"bloodcast", "bloodcast-operations"})
-            wait("Prometheus", lambda: len(http("http://127.0.0.1:9090/api/v1/rules")[1].get("data", {}).get("groups", [])) == 1)
+            wait("Prometheus", lambda: len(http(f"{prometheus}/api/v1/rules")[1].get("data", {}).get("groups", [])) == 1)
             for uid in ("bloodcast-prod", "prometheus"):
                 status, health = http(f"{base}/api/datasources/uid/{uid}/health")
                 assert status == 200 and health.get("status") == "OK", f"{uid}: {health}"
@@ -136,4 +138,4 @@ def main(admin_url):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])
