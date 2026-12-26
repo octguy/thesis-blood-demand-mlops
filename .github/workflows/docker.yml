@@ -1,10 +1,11 @@
 # Builds, smoke-tests and scans ONE image: the application (docker/Dockerfile) or Grafana (docker/grafana), each for amd64
-# and arm64 on a runner of that CPU type (no emulation). One call per image; every call runs the full
-# scan. Reusable only. The builds always get a read-only token; the release job gets what the caller grants.
+# and arm64 on our own server of that CPU type (no emulation). One call per image; every call runs the full
+# scan. Reusable only. The builds always get a read-only token; the push and release jobs get what the caller grants.
 # - Checks (ci.yml on a pull request that changes an image input, docker-check.yml weekly): nothing is pushed.
-# - ci.yml, after a push to main and every check passed: publish: true. The release job starts only when both builds
-#   passed. It pushes them to the GitHub Container Registry (GHCR), joins them as :<commit> and :main and records the
-#   digest in release.env (an artifact of the run). Deploy by that digest; see docs/ci-cd.md.
+# - ci.yml, after a push to main and every check passed: publish: true. Only when both builds
+#   passed, each server pushes the image that it checked to the GitHub Container Registry (GHCR). The release job joins them
+#   as :<commit> and :main and records the digest in release.env (an artifact of the run). Deploy by that digest; see
+#   docs/ci-cd.md. The checked image waits in Docker on its server, so there must be one runner per CPU type.
 # The images hold only code and public configuration (.dockerignore is an allow list), never data.
 name: docker
 
@@ -30,11 +31,11 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-24.04
+            cpu: X64
           - arch: arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+            cpu: ARM64
+    runs-on: [self-hosted, Linux, "${{ matrix.cpu }}"]
+    timeout-minutes: 60
     steps:
       - name: Only the two known images
         # Any other name would build the application and skip both smoke tests.
@@ -66,6 +67,7 @@ jobs:
           file: ${{ inputs.image == 'grafana' && 'docker/grafana/Dockerfile' || 'docker/Dockerfile' }}
           load: true
           pull: true
+          provenance: false # one plain image per CPU type; an attestation would be a third entry in the joined release
           # Always fetch the Debian packages of the application (libgomp1, git), never from cache.
           no-cache-filters: ${{ inputs.image == 'app' && 'runtime' || '' }}
           build-args: ${{ inputs.image == 'app' && format('BLOODCAST_SOURCE_REVISION={0}', github.sha) || '' }}
@@ -74,7 +76,7 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           tags: ${{ env.IMAGE }}
           cache-from: type=gha,scope=${{ inputs.image }}-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=${{ inputs.image }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,ignore-error=true,scope=${{ inputs.image }}-${{ matrix.arch }}
 
       - name: Kiểm tra image không chứa dữ liệu
         if: inputs.image == 'app'
@@ -89,14 +91,15 @@ jobs:
             test "$(id -u)" != 0
             test "$BLOODCAST_SOURCE_REVISION" = "$EXPECTED"
             python -c "import bloodcast.flows, bloodcast.api, mlflow, streamlit"'
-          docker run -d --name smoke --network none "$IMAGE" uvicorn bloodcast.api:app --host 127.0.0.1 --port 8000
+          smoke=$(docker run -d --network none "$IMAGE" uvicorn bloodcast.api:app --host 127.0.0.1 --port 8000)
+          trap 'docker rm -f "$smoke" > /dev/null' EXIT
           for _ in $(seq 30); do
-            if docker exec smoke python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/openapi.json', timeout=2)" 2>/dev/null; then
-              echo "The API answers."; docker rm -f smoke; exit 0
+            if docker exec "$smoke" python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/openapi.json', timeout=2)" 2>/dev/null; then
+              echo "The API answers."; exit 0
             fi
             sleep 2
           done
-          docker logs smoke; exit 1
+          docker logs "$smoke"; exit 1
 
       - name: Smoke test Grafana (no network, invented rows)
         if: inputs.image == 'grafana'
@@ -125,42 +128,31 @@ jobs:
           jq -e '.Metadata.OS | .Family and .Name' report.json
           if grep -F "not on the EOL list" trivy.log; then echo "::error::Update the Trivy version above."; exit 1; fi
 
-      # Nothing is pushed here: one failed build of the two must leave the registry untouched.
-      - name: Keep the checked image for the release job
-        if: inputs.publish && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      # Nothing is pushed here: one failed build of the two must leave the registry untouched. A checked image that will be
+      # published waits in Docker for the job `push`; everything else is removed, because the disk is shared.
+      - name: Remove the image unless the push job needs it
+        if: always()
         env:
-          FILE: ${{ inputs.image }}-${{ matrix.arch }}.tar.zst
+          KEEP: ${{ inputs.publish && github.event_name == 'push' && github.ref == 'refs/heads/main' && job.status == 'success' }}
         run: |
-          set -o pipefail
-          docker save "$IMAGE" | zstd -T0 -q -o "$FILE"
+          if [[ "$KEEP" == true ]]; then echo "Kept for the push: $IMAGE"; exit 0; fi
+          docker image rm -f "$IMAGE" || true # not there when the build failed
 
-      - name: Hand it over
-        if: inputs.publish && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: image-${{ inputs.image }}-${{ matrix.arch }}
-          path: ${{ inputs.image }}-${{ matrix.arch }}.tar.zst
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
-          overwrite: true
-
-  release:
-    # The only job that pushes. It runs after the builds for both CPU types were smoke-tested and scanned.
+  push:
+    name: push ${{ inputs.image }} (${{ matrix.arch }})
+    # Runs after the builds for BOTH CPU types were smoke-tested and scanned.
     needs: [image]
     if: inputs.publish && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            cpu: X64
+          - arch: arm64
+            cpu: ARM64
+    runs-on: [self-hosted, Linux, "${{ matrix.cpu }}"]
     timeout-minutes: 30
     steps:
-      - name: Get the two checked images
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: image-${{ inputs.image }}-*
-          path: images
-          merge-multiple: true
-
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
       - name: Đăng nhập GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -168,21 +160,43 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push both builds, join them, record the digest
-        id: push
+      - name: Push the checked image of this server
+        env:
+          IMAGE_KIND: ${{ inputs.image }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/$(tr '[:upper:]' '[:lower:]' <<< "$GITHUB_REPOSITORY")"
+          if [[ "$IMAGE_KIND" == grafana ]]; then image+=-grafana; fi
+          image+=":$GITHUB_SHA-$ARCH"
+          found=$(docker image inspect --format '{{.Architecture}}' "$image") || { echo "::error::The checked image is not on this server. Re-run all jobs."; exit 1; }
+          [[ "$found" == "$ARCH" ]] || { echo "::error::$image is for $found"; exit 1; }
+          docker push "$image"
+          docker image rm "$image"
+
+  release:
+    # The only job that names a release. It runs after both images were pushed.
+    needs: [push]
+    if: inputs.publish && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 15
+    steps:
+      - name: Đăng nhập GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Join both images, record the digest
+        id: join
         env:
           IMAGE_KIND: ${{ inputs.image }}
         run: |
           set -euo pipefail
-          for arch in amd64 arm64; do test -s "images/$IMAGE_KIND-$arch.tar.zst"; done
           img="ghcr.io/$(tr '[:upper:]' '[:lower:]' <<< "$GITHUB_REPOSITORY")"
           variable=BLOODCAST_IMAGE # the name that Compose reads
           if [[ "$IMAGE_KIND" == grafana ]]; then img+=-grafana; variable=BLOODCAST_GRAFANA_IMAGE; fi
-          for arch in amd64 arm64; do
-            zstd -dc "images/$IMAGE_KIND-$arch.tar.zst" | docker load
-            rm "images/$IMAGE_KIND-$arch.tar.zst" # the disk of the runner is small
-            docker push "$img:$GITHUB_SHA-$arch"
-          done
           docker buildx imagetools create -t "$img:$GITHUB_SHA" "$img:$GITHUB_SHA-amd64" "$img:$GITHUB_SHA-arm64"
           manifest=$(docker buildx imagetools inspect "$img:$GITHUB_SHA" --format '{{json .Manifest}}')
           platforms=$(jq -r '[.manifests[].platform | "\(.os)/\(.architecture)"] | sort | join(",")' <<< "$manifest")
@@ -205,7 +219,7 @@ jobs:
       - name: Move the tag main to this release
         env:
           IMAGE_KIND: ${{ inputs.image }}
-          IMG: ${{ steps.push.outputs.img }}
+          IMG: ${{ steps.join.outputs.img }}
         run: |
           set -euo pipefail
           docker buildx imagetools create -t "$IMG:main" "$IMG:$GITHUB_SHA"
