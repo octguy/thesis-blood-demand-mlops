@@ -16,6 +16,7 @@ PGPASSWORD), MLFLOW_TRACKING_URI (the MLflow server), BLOODCAST_FILES (s3://buck
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -26,7 +27,7 @@ import urllib.request
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import yaml
 
@@ -389,9 +390,30 @@ def _claim(place: str, now: datetime) -> bool:
         store.close()
 
 
+def _who_runs() -> dict[str, str]:
+    """This ECS task and its log stream, for `night_runs`. The container agent answers on the machine itself (a link-local
+    address), so no AWS service is asked. Without an answer the night goes on and only says less about itself."""
+    address = os.environ.get("ECS_CONTAINER_METADATA_URI_V4", "")
+    if not address:
+        return {}
+    try:
+        with urllib.request.urlopen(address, timeout=2) as reply:
+            about = json.loads(reply.read())
+        said = {"BLOODCAST_RUNNER": "ECS task", "BLOODCAST_RUNNER_ID": about["Labels"]["com.amazonaws.ecs.task-arn"].rsplit("/", 1)[1]}
+        log = about.get("LogOptions") or {}
+        group, stream, region = (log.get(f"awslogs-{k}") for k in ("group", "stream", "region"))
+        if group and stream and region:
+            code = lambda text: quote(quote(text, safe=""), safe="").replace("%", "$")  # noqa: E731 - as the console writes it
+            said["BLOODCAST_RUNNER_LOG"] = f"https://{region}.console.aws.amazon.com/cloudwatch/home?region={region}#logsV2:log-groups/log-group/{code(group)}/log-events/{code(stream)}"
+        return said
+    except Exception as exc:  # noqa: BLE001 - a night never depends on what it says about itself
+        _say(f"The task does not know its own name ({type(exc).__name__}); the night goes on")
+        return {}
+
+
 def _flows(*arguments: str) -> int:
     """In a process of its own, so its memory is free again before the backup starts."""
-    return subprocess.run([sys.executable, "-m", "bloodcast.flows", *arguments], check=False).returncode
+    return subprocess.run([sys.executable, "-m", "bloodcast.flows", *arguments], check=False, env={**os.environ, **_who_runs()}).returncode
 
 
 def night(cron: str) -> int:
