@@ -609,3 +609,28 @@ def test_the_daily_feed_goes_on_from_a_new_machine_every_night(tmp_path, monkeyp
         conn = database.connect(f"{URL}#{name}", 10)
         conn.script(f'DROP SCHEMA IF EXISTS "{name}" CASCADE')
         conn.close()
+
+
+@needs_postgres
+def test_a_study_never_empties_the_store_of_a_deployment(both, monkeypatch):
+    path, config = both["postgres"]
+    monkeypatch.setenv("BLOODCAST_STORE_URL", URL)
+    before, old = rows(path, "forecasts"), mlflow.get_tracking_uri()
+    try:
+        with pytest.raises(RuntimeError, match="is not emptied"):
+            load_context(str(config), reset=True)
+        assert rows(path, "forecasts") == before != []
+        assert mlflow.MlflowClient(yaml.safe_load(config.read_text())["mlflow_tracking_uri"]).get_registered_model("both")
+    finally:
+        mlflow.set_tracking_uri(old)
+
+
+def test_the_studies_refuse_the_address_of_a_deployment(monkeypatch, tmp_path):
+    from bloodcast.ops.compare import compare
+
+    for name in ("MLFLOW_TRACKING_URI", "MLFLOW_REGISTRY_URI", "MLFLOW_RUN_ID", "BLOODCAST_STORE_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("BLOODCAST_STORE_URL", "postgresql://db.test/bloodcast")
+    with pytest.raises(ValueError, match="store overrides"):
+        compare(tmp_path / "out")
+    assert not (tmp_path / "out").exists()

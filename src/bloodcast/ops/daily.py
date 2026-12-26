@@ -525,6 +525,20 @@ def _commit(ctx: Context, aliases_changed: bool, previous=()) -> None:
         flush_run_outcomes(ctx)
 
 
+def _refuse_to_empty(place: str) -> None:
+    """A study or a bootstrap started where BLOODCAST_STORE_URL is set must not remove the history of the deployment."""
+    if not database.exists(place):
+        return
+    store = Store(place, readonly=True)
+    try:
+        if store.get_state():
+            raise RuntimeError(
+                "The PostgreSQL store already has a history and is not emptied. For a study unset BLOODCAST_STORE_URL; to "
+                "replace the history use `python -m bloodcast.cloud load ADDRESS --replace`, which saves it first.")
+    finally:
+        store.conn.close()
+
+
 def load_context(
     config_path: str,
     reset: bool = False,
@@ -559,6 +573,8 @@ def load_context(
     db = Path(store_path) if store_path else database.configured(ops)
     if database.is_postgres(db):
         check_store_url(db, pcfg["source"], config_path, ops["pipeline_config"])
+        if reset:
+            _refuse_to_empty(db)
     else:
         check_output_dir(
             db.resolve().parent, pcfg["source"], config_path, ops["pipeline_config"]
