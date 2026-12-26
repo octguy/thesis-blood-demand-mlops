@@ -155,7 +155,18 @@ Không bắt buộc. Tên miền có thể nằm ở bất kỳ nhà cung cấp 
 
 3. `apply` xong thì thêm CNAME từ tên miền tới `terraform output -raw web_target`.
 
-Ở Cloudflare, cả hai bản ghi để **DNS only** (đám mây xám): CloudFront đã lo HTTPS, qua thêm một lớp nữa chỉ khó tìm lỗi hơn.
+Bản ghi xác nhận luôn để **DNS only** (đám mây xám). CNAME ở bước 3 cũng vậy, trừ khi dùng Cloudflare Access dưới đây.
+
+### Đăng nhập bằng mã gửi qua email (Cloudflare Access)
+
+Dùng khi tên miền ở Cloudflare. Người xem nhập email, nhận mã; danh sách email được vào nằm ở Cloudflare, không phải tạo mật khẩu.
+
+1. Trong Cloudflare Zero Trust, tạo ứng dụng Access cho tên miền, với các email được vào.
+2. `set -a; . ../../.env; set +a; ./web-user.sh cloudflare <TÊN MIỀN>`. Lệnh này tạo khóa để CloudFront nhận ra Cloudflare, và bắt Cloudflare kiểm tra chứng chỉ của CloudFront.
+3. Đổi CNAME của tên miền sang **Proxied** (đám mây cam).
+
+- Ai gọi thẳng địa chỉ `*.cloudfront.net` thì không có khóa, nên vẫn gặp trang đăng nhập bằng mật khẩu. Không tạo người dùng nào thì không ai vào được lối đó.
+- Tắt hay xóa ứng dụng Access thì trang đóng lại, không mở ra cho mọi người.
 
 ### Xem các trang qua SSM
 

@@ -70,6 +70,37 @@ def _passed(answer):
     return "uri" in answer  # the request itself goes on to the machine; anything else is an answer of the edge
 
 
+ACCESS = {"store": {**READY["store"], "access-key": "k" * 64, "access-aud": "our-app"}}
+
+
+def _through_access(key="k" * 64, aud=("our-app",), ahead=3600, uri="/van-hanh"):
+    import time
+
+    claims = b64encode(json.dumps({"aud": list(aud), "exp": int(time.time()) + ahead}).encode()).decode().translate(str.maketrans("+/", "-_")).rstrip("=")
+    return {"uri": uri, "headers": {"x-bloodcast-access": key, "cf-access-jwt-assertion": f"head.{claims}.signature", "cf-access-authenticated-user-email": "a@example.invalid"}}
+
+
+def test_who_signed_in_at_cloudflare_needs_no_password():
+    for answer in _run(ACCESS, *[_through_access(uri=u) for u in ("/", "/van-hanh", "/grafana/", "/mlflow/")])[1:]:
+        assert _passed(answer)
+        assert set(answer["headers"]) == {"x-bloodcast-origin"}  # neither the key nor the session crosses the plain HTTP hop
+
+
+def test_cloudflare_alone_is_not_enough():
+    no_session, no_key = _through_access(), _through_access()
+    del no_session["headers"]["cf-access-jwt-assertion"], no_key["headers"]["x-bloodcast-access"]
+    broken = _through_access()
+    broken["headers"]["cf-access-jwt-assertion"] = "nonsense"
+    asked = [no_session, no_key, broken, _through_access(key="x" * 64), _through_access(key=""), _through_access(aud=["another-app"]), _through_access(aud=[]), _through_access(ahead=-5)]
+    assert [a["statusCode"] for a in _run(ACCESS, *asked)[1:]] == [401] * len(asked)
+    assert _run(READY, _through_access())[1]["statusCode"] == 401  # not set up
+    assert _run({"store": {**ACCESS["store"], "access-key": ""}}, _through_access(key=""))[1]["statusCode"] == 401
+
+
+def test_a_password_session_still_works_beside_cloudflare():
+    assert _passed(_run(ACCESS, _basic(), {"uri": "/mlflow/", "cookie": 1})[2])
+
+
 @pytest.mark.parametrize("uri", ["/bar/login.html", "/bar/login.css", "/bar/login.js", "/bar/icon.svg"])
 def test_only_the_login_page_is_open(uri):
     answer = _run(READY, {"uri": uri})[1]
@@ -180,3 +211,66 @@ def test_no_password_or_key_is_written_down():
     script = (ECS / "web-user.sh").read_text(encoding="utf-8")
     assert "origin-key" not in WEB and "custom_header" not in WEB  # both would put the key into the state
     assert "file:///dev/stdin" in script and not re.search(r'--(?:value|puts)\b', script)  # nor on a command line
+
+
+# Stand-ins for the real tools: nothing here reaches AWS or Cloudflare. Every call and what it sent are written to a log.
+AWS = r"""#!/usr/bin/env bash
+case "$*" in
+  *list-keys*) echo '{"Items": []}' ;;
+  *describe-key-value-store*) echo '{"ETag": "e1"}' ;;
+  *get-parameter*) echo the-origin-key ;;
+  *update-keys*) jq -c '{kvs: .}' >> "$LOG"; echo '{}' ;;
+esac
+"""
+CURL = r"""#!/usr/bin/env bash
+method="" sent=null url="${*: -1}"
+while [ $# -gt 0 ]; do case "$1" in -X) method=$2 ;; -K) grep -q 'Bearer made-up-token' "$2" || exit 9 ;; --data-binary) sent=$(cat) ;; esac; shift; done
+jq -nc --arg m "$method" --arg u "${url#https://api.cloudflare.com/client/v4}" --argjson b "$sent" '{method: $m, url: $u, body: $b}' >> "$LOG"
+case "$method $url" in
+  *"/zones?"*) r='[{"id": "z0", "name": "ample.com"}, {"id": "z1", "name": "example.com"}]' ;;
+  *"/access/apps?"*) r=$APPS ;;
+  "GET "*/rulesets) r='[{"id": "managed", "kind": "managed", "phase": "http_request_late_transform"}, {"id": "s1", "kind": "zone", "phase": "http_request_late_transform"}]' ;;
+  "GET "*/rulesets/s1) r=$RULES ;;
+  *) r='{}' ;;
+esac
+jq -nc --argjson r "$r" '{success: true, result: $r}'
+"""
+OURS = {"domain": "a.example.com", "aud": "our-app"}
+
+
+def _cloudflare(tmp_path, apps=(OURS,), rules=({"id": "other", "description": "someone else"},), host="a.example.com"):
+    for name, text in {"aws": AWS, "curl": CURL, "terraform": "#!/usr/bin/env bash\necho store\n"}.items():
+        (tmp_path / name).write_text(text)
+        (tmp_path / name).chmod(0o755)
+    log = tmp_path / "log"
+    log.write_text("")
+    env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "LOG": str(log), "APPS": json.dumps(apps), "RULES": json.dumps({"rules": rules}), "CLOUDFLARE_API_TOKEN": "made-up-token", "CLOUDFLARE_ACCOUNT_ID": "acc"}
+    done = subprocess.run(["bash", str(ECS / "web-user.sh"), "cloudflare", host], env=env, capture_output=True, text=True, check=False)
+    return done, [json.loads(line) for line in log.read_text().splitlines()]
+
+
+def test_cloudflare_gets_the_same_key_as_cloudfront_and_keeps_its_other_rules(tmp_path):
+    done, calls = _cloudflare(tmp_path)
+    assert done.returncode == 0, done.stderr
+    stored = {p["Key"]: p["Value"] for c in calls if "kvs" in c for p in c["kvs"]["Puts"]}
+    assert stored["access-aud"] == "our-app" and stored["origin-key"] == "the-origin-key" and re.fullmatch(r"[0-9a-f]{64}", stored["access-key"])
+    first, second = [c for c in calls if c.get("method") not in (None, "GET")]
+    assert (first["method"], first["url"]) == ("PUT", "/zones/z1/rulesets/phases/http_config_settings/entrypoint")  # there was none
+    assert first["body"]["rules"][0]["action_parameters"]["ssl"] == "strict"
+    assert (second["method"], second["url"]) == ("POST", "/zones/z1/rulesets/s1/rules")  # added beside the others
+    assert second["body"]["action_parameters"]["headers"]["x-bloodcast-access"]["value"] == stored["access-key"]
+    assert {r["expression"] for r in (first["body"]["rules"][0], second["body"])} == {'http.host eq "a.example.com"'}
+    assert stored["access-key"] not in done.stdout + done.stderr
+
+
+def test_running_it_again_replaces_only_our_rule(tmp_path):
+    done, calls = _cloudflare(tmp_path, rules=[{"id": "other", "description": "someone else"}, {"id": "ours", "description": "bloodcast aws a.example.com"}])
+    assert done.returncode == 0, done.stderr
+    assert [(c["method"], c["url"]) for c in calls if c.get("method") not in (None, "GET")][1] == ("PATCH", "/zones/z1/rulesets/s1/rules/ours")
+
+
+@pytest.mark.parametrize(("apps", "host"), [([], "a.example.com"), ([{"domain": "b.example.com", "aud": "x"}], "a.example.com"), ([OURS], "a.example.org"), ([OURS], "https://a.example.com")])
+def test_without_a_login_in_front_nothing_is_changed(tmp_path, apps, host):
+    done, calls = _cloudflare(tmp_path, apps=apps, host=host)
+    assert done.returncode != 0
+    assert all(c.get("method") == "GET" for c in calls)

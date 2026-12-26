@@ -4,6 +4,7 @@
 //   origin-key   máy EC2 chỉ trả lời yêu cầu có khóa này, nên không đi vòng qua CloudFront được
 //   session-key  ký cookie đăng nhập
 //   user.<tên>   "<muối>:<sha256(muối + mật khẩu)>"
+//   access-key, access-aud   chỉ khi tên miền đứng sau Cloudflare Access: người đã đăng nhập ở đó không phải đăng nhập nữa
 // Lỗi hay thiếu khóa thì từ chối, không cho qua.
 import cf from 'cloudfront';
 const crypto = require('crypto');
@@ -66,11 +67,29 @@ async function signedIn(request) {
   return known !== null && same(await sign(parts[0], parts[1], known), parts[2]);
 }
 
+// Cloudflare tự gắn access-key vào yêu cầu nó chuyển tới, ghi đè giá trị người xem gửi; ai gọi thẳng CloudFront thì không có.
+// Phiên của Access được xem thêm (đúng ứng dụng, còn hạn) để lỡ Access bị tắt thì trang đóng lại chứ không mở ra. Chữ ký của
+// phiên không kiểm tra được ở đây (CloudFront không có RSA), nên một mình phiên không bao giờ đủ.
+async function throughAccess(request) {
+  const key = request.headers['x-bloodcast-access'];
+  const session = request.headers['cf-access-jwt-assertion'];
+  if (!key || !session || !(await store.exists('access-key')) || !(await store.exists('access-aud'))) return false;
+  const wanted = await store.get('access-key');
+  if (wanted.length < 32 || !same(key.value, wanted)) return false;
+  let claims;
+  try {
+    claims = JSON.parse(Buffer.from(session.value.split('.')[1], 'base64url').toString('utf8'));
+  } catch (error) {
+    return false;
+  }
+  return [].concat(claims.aud).indexOf(await store.get('access-aud')) >= 0 && claims.exp * 1000 > Date.now();
+}
+
 async function handler(event) {
   const request = event.request;
   try {
     if (request.uri === '/bar/login') return await login(request);
-    if (!OPEN.test(request.uri) && !(await signedIn(request))) {
+    if (!OPEN.test(request.uri) && !(await throughAccess(request)) && !(await signedIn(request))) {
       const to = request.headers['sec-fetch-dest'];
       if (request.method === 'GET' && to && to.value === 'document') {
         const next = /^\/[\w\/-]*$/.test(request.uri) && request.uri.indexOf('//') < 0 ? request.uri : '/';
@@ -79,7 +98,8 @@ async function handler(event) {
       return answer(401, 'Unauthorized', { message: 'Cần đăng nhập.' });
     }
     delete request.cookies[COOKIE];
-    delete request.headers.authorization;
+    delete request.cookies.CF_Authorization;
+    ['authorization', 'x-bloodcast-access', 'cf-access-jwt-assertion', 'cf-access-authenticated-user-email'].forEach((name) => { delete request.headers[name]; });
     request.headers['x-bloodcast-origin'] = { value: await store.get('origin-key') };
     return request;
   } catch (error) {
