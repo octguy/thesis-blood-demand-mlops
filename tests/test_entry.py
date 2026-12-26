@@ -252,7 +252,15 @@ def test_the_page_says_what_happened(desk, monkeypatch):
 
 def test_the_public_api_has_no_way_to_enter_data():
     from bloodcast import api
-    assert not any("entry" in r.path or r.path in ("/save", "/save-days", "/confirm", "/login", "/logout") for r in api.app.routes)
+
+    def addresses(routes):
+        for r in routes:  # an included router (the operations page) is one entry that holds its own routes
+            inner = getattr(r, "original_router", None)
+            yield from addresses(inner.routes) if inner else [r.path]
+
+    found = set(addresses(api.app.routes))
+    assert "/operations" in found and "/snapshot" in found
+    assert not any("entry" in path or path in ("/save", "/save-days", "/confirm", "/login", "/logout") for path in found)
 
 
 def test_the_page_is_a_separate_service_that_is_off_by_default():
