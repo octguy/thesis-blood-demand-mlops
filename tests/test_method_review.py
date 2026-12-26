@@ -26,6 +26,14 @@ DAYS = {y: pd.date_range(f"{y}-01-01", f"{y}-12-31") for y in (2017, 2018)}
 YEARS = {"boot": BOOT, "judge_on": 2017, "must_not_lose_on": 2018}
 
 
+@pytest.fixture(autouse=True)
+def recorded_data_version(monkeypatch):
+    """Without the public dataset, which is not in the repository, its version is the one that the committed results name."""
+    if not study.DATA.is_file():
+        named = tool.read(study.OUT / "2_selected_models.yaml")["data_dvc_md5"]
+        monkeypatch.setattr(study, "data_version", lambda: {"data_dvc_md5": named, "data_dvc_folder_md5": named, "data_sha256": named})
+
+
 def loss(y, mean, unsure=0.0):
     """`unsure` moves the two halves of the year apart, so a small gain is not clear."""
     n = len(DAYS[y])
