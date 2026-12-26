@@ -135,6 +135,7 @@ Runs of a public repository use no paid minutes. What remains is time:
 
 - **Every push to a pull request, and every edit of its title or description,** repeats everything and cancels the run in progress. Finish the text before opening the pull request.
 - **Up-to-date branches:** after each merge to `main`, every other open pull request needs an update and a full run before it can merge.
+- **Several merges in a row:** only the newest commit on `main` is checked to the end and published. A newer merge cancels the run of the older one, whose changes it contains. `:main` stays on the last finished release until then. Re-running an old run also cancels a newer one that is still going.
 - **Main:** the application is built again by the publish job, on purpose: the merged commit is a different one, and a pull request may not publish. Each checked image is kept as an artifact for one day and is pushed only after both CPU types have passed. If one push fails, the other may leave a `:<commit>-<cpu>` tag behind, but `:<commit>` and `:main` do not move.
 - **Storage on GitHub:** only the build cache and the small `release.env`.
 

@@ -134,7 +134,9 @@ def test_a_manual_run_cannot_replace_or_cancel_a_waiting_release():
     flow, on = _load("ci.yml")
     assert on["push"] == {"branches": ["main"]}
     assert flow["concurrency"] == {"group": "ci-${{ github.event_name }}-${{ github.ref }}",
-                                   "cancel-in-progress": "${{ github.event_name != 'push' }}"}
+                                   "cancel-in-progress": True}
+    # A newer commit may cut off the release of an older one, because the tag `main` moves last.
+    assert "Move the tag main" in _load("docker.yml")[0]["jobs"]["release"]["steps"][-1]["name"]
 
 
 @pytest.fixture
