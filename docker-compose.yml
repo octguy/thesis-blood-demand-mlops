@@ -180,6 +180,7 @@ services:
       MLFLOW_TRACKING_URI: http://mlflow-dev:5000
       BLOODCAST_MLFLOW_DEV_URL: ${BLOODCAST_MLFLOW_DEV_URL:-http://127.0.0.1:${MLFLOW_DEV_PORT:-5001}}
       BLOODCAST_API_URL: http://api:8000
+      BLOODCAST_ENTRY_URL: ${BLOODCAST_ENTRY_URL:-}
       # Địa chỉ mà trình duyệt mở được (theo các cổng *_PORT), dùng cho các liên kết trên dashboard.
       BLOODCAST_PREFECT_URL: ${BLOODCAST_PREFECT_URL:-}
       BLOODCAST_GRAFANA_URL: ${BLOODCAST_GRAFANA_URL:-}   # trống: không có liên kết (Grafana là tùy chọn)

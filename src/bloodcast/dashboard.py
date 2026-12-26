@@ -194,6 +194,11 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
     rows = pd.DataFrame(snap.get("monitoring") or [])
     today = pd.Timestamp.today() if follows_calendar(state) else None
     seen = rel.assess(rows, latest, _rules(), today)
+    url = os.getenv("BLOODCAST_ENTRY_URL", "").strip() if env == "prod" else ""
+    if url.startswith(("https://", "http://")):
+        st.link_button("Nhập số túi đã dùng hôm nay ở trang riêng (cần đăng nhập)", url)
+    else:
+        st.caption("Bản này chỉ để xem. Trang riêng để nhập số túi đã dùng chưa được bật ở đây.")
     if seen.target is None:
         st.info(f"{CONCLUSION[seen.conclusion]}: {reason(seen)[0].lower()}{reason(seen)[1:]}.")
         return

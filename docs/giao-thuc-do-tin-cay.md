@@ -8,6 +8,8 @@ Pinball, bootstrap theo cặp (khối 14 ngày, kèm 7 và 28; 10.000 lần; h�
 
 ### Trang dự báo hiển thị gì
 
+**Sửa ngày 26/12/2026 sau khi đã thấy kết quả.** Trang dự báo vẫn chỉ đọc. Thêm liên kết đến trang nhập số đã dùng riêng, cần đăng nhập. Khi không có địa chỉ thì báo chưa bật nhập liệu.
+
 **Sửa ngày 26/12/2026 sau khi đã thấy kết quả.** Thêm mục thu gọn "Xem theo tháng". Chỉ tính đến hết ngày trước ngày dự báo đang xem, kể cả khi xem lại. Bảng ghi số đã dùng, dự báo, mức đã báo và sai số tuyệt đối từng ngày. Tổng, sai số trung bình và số ngày ngoài mức chỉ dùng số thật. Ghi rõ các ngày bị bỏ ra, không điền thay. Giữ nguyên quy tắc cảnh báo và kết quả đã ghi.
 
 1. **Dự báo nhu cầu,** và **"Có thể thấp đến – cao đến"**, viết "56 – 98 túi" kèm ngày được dự báo. Trang không dùng chữ "khoảng dự báo", "chứa số thực" hay "cận trên". Ba con số này làm tròn đến túi nguyên khi hiển thị; mọi phép tính vẫn dùng số chưa làm tròn. Trang không ghi mục tiêu "8 trên 10 ngày", theo ý người làm khóa luận: dải 28 ngày cho thấy điều thật sự đã xảy ra. Mục tiêu 80% vẫn được nêu trong báo cáo và phần của kỹ sư.

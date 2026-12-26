@@ -131,11 +131,17 @@ def test_a_late_forecast_gives_no_conclusion_and_names_its_day():
     assert "Chưa có kết luận Chưa có dự báo cho ngày mai. Dự báo mới nhất là cho ngày 31/12/2018" in page.text
 
 
-def test_nothing_stands_below_the_forecast(monkeypatch):
+def test_entry_is_separate_and_off_by_default(monkeypatch):
     """Where the data comes from and where operations are shown is said by the sandbox, not by the page."""
+    monkeypatch.delenv("BLOODCAST_ENTRY_URL", raising=False)
     monkeypatch.setenv("BLOODCAST_GRAFANA_URL", "https://grafana.example")
     app = show(scored(NORMAL), {**DEMO, "display": {"data_source": "Zenodo 14651033"}})
-    assert [c.value for c in app.caption] == ["Dự báo nhu cầu, không phải số lượng cần đặt hàng."] and not app.markdown
+    assert "chỉ để xem" in app.caption[0].value and "chưa được bật" in app.caption[0].value
+    assert "Zenodo" not in str(app.caption) and "grafana.example" not in str(app)
+    assert not app.get("link_button")
+    monkeypatch.setenv("BLOODCAST_ENTRY_URL", "https://desk.example/")
+    link = show(pd.DataFrame(), latest=None).get("link_button")[0].proto
+    assert link.url == "https://desk.example/" and "cần đăng nhập" in link.label
 
 
 def test_without_any_forecast_the_page_says_so():
