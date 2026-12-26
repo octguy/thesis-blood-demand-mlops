@@ -69,7 +69,7 @@ jobs:
           docker run --rm --network none -e SHELLCHECK_OPTS=--severity=warning -v "$PWD":/repo:ro -w /repo
           rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
       - name: Shell scripts (errors only)
-        run: shellcheck --severity=error demo docker/grafana/entrypoint.sh .githooks/pre-commit
+        run: shellcheck --severity=error demo docker/grafana/entrypoint.sh docker/grafana/aws/render.sh infra/ecs/job.sh .githooks/pre-commit
       - name: Compose files are valid (dummy values, not secrets)
         env:
           GRAFANA_ADMIN_PASSWORD: ci-only
@@ -100,7 +100,7 @@ jobs:
       evidence: tests/test_verification_evidence.py
       nightly: tests/test_bundle.py tests/test_controls.py tests/test_daily.py
       demo: tests/test_demo_controls.py tests/test_demo_script.py tests/test_evaluate_production.py tests/test_extra_2018.py
-      infra: tests/test_aws_ecs.py tests/test_aws_verify.py # the only group with Terraform
+      infra: tests/test_aws_ecs.py # the only group with Terraform
       postgres: tests/test_postgres_store.py tests/test_operator_page.py # the only group with a PostgreSQL server
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -151,6 +151,9 @@ jobs:
             read -ra files <<< "${!GROUP}"
           fi
           python -m pytest -q --durations=15 "${files[@]}"
+      - name: The pages of the AWS deployment on stock Grafana and Prometheus (invented rows)
+        if: matrix.group == 'postgres'
+        run: python tools/smoke_aws_pages.py "$BLOODCAST_TEST_POSTGRES"
 
   # Decides whether the image check is needed. A path filter on a separate workflow could not be required for merging:
   # when it does not start, its check stays pending forever; when it is not required, its failure blocks nothing.

@@ -1,0 +1,20 @@
+# Data sources of the AWS deployment (infra/ecs), where the operational store is in PostgreSQL. The role can only read it.
+apiVersion: 1
+datasources:
+  - name: Production store
+    uid: bloodcast-prod
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: $BLOODCAST_DB_HOST:5432
+    user: bloodcast_reader
+    jsonData:
+      database: bloodcast
+      sslmode: $BLOODCAST_DB_SSLMODE
+      maxOpenConns: 5
+    secureJsonData:
+      password: $BLOODCAST_READER_PASSWORD
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    url: http://prometheus:9090
+    isDefault: true

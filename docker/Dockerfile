@@ -49,6 +49,9 @@ COPY configs ./configs
 COPY tools/init_demo_env.py tools/check_demo.py tools/track_zenodo.py tools/run_development_studies.py \
      tools/verify_production.py tools/reproduce_run.py tools/evaluate_production.py tools/make_bundle.py \
      tools/compare_servers.py ./tools/
+# Cấu hình Prometheus và Grafana: trên AWS (infra/ecs) một container chép chúng từ đây sang hai image gốc.
+COPY docker/prometheus/prometheus.yml docker/prometheus/alerts.yml ./docker/prometheus/
+COPY docker/grafana ./docker/grafana
 # Nghiên cứu 2018 (tools/run_development_studies.py) cần các script chọn biến; không đưa notebook .ipynb vào image.
 COPY notebooks/freeze_predictors.py notebooks/_fit_tracking.py notebooks/_selection_core.py \
      notebooks/_selection_study.py notebooks/_study_sources.py notebooks/_recovered.py \
@@ -60,8 +63,8 @@ RUN pip wheel --no-deps -w dist . \
     && pip check \
     && python -c "import lightgbm, xgboost" \
     && useradd --create-home --uid 1000 app \
-    && mkdir -p /ops /mlflow /app/data/external \
-    && chown -R app:app /ops /mlflow /app
+    && mkdir -p /ops /mlflow /config /app/data/external \
+    && chown -R app:app /ops /mlflow /config /app
 
 ARG BLOODCAST_SOURCE_REVISION
 ENV BLOODCAST_SOURCE_REVISION=$BLOODCAST_SOURCE_REVISION

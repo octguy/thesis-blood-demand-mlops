@@ -524,7 +524,7 @@ def test_every_test_group_exists():
 def test_infrastructure_tests_cannot_be_skipped_on_ci(tmp_path, on_ci):
     """Without the tools: skipped on a laptop, red on GitHub Actions."""
     env = {**os.environ, "PATH": str(tmp_path), "GITHUB_ACTIONS": "true" if on_ci else "", "PYTHONDONTWRITEBYTECODE": "1"}
-    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_aws_ecs.py", "-k", "without_grafana"],
+    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_aws_ecs.py", "-k", "boot_script"],
                        cwd=ROOT, env=env, capture_output=True, text=True)
     assert (r.returncode == 1) is on_ci, r.stdout
     assert ("skipped on CI" in r.stdout) is on_ci and (" skipped" in r.stdout.splitlines()[-1]) is not on_ci, r.stdout

@@ -204,6 +204,7 @@ def _grant_reader(place: str) -> None:
             verb = "ALTER" if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = ?", (READER,)).fetchone() else "CREATE"
             schema, role = sql.Identifier(conn.schema), sql.Identifier(READER)
             for text in ("{verb} ROLE {role} LOGIN PASSWORD {password}", "ALTER ROLE {role} SET default_transaction_read_only = on",
+                         "ALTER ROLE {role} SET search_path = {schema}",  # Grafana cannot name a schema itself
                          "GRANT USAGE ON SCHEMA {schema} TO {role}", "GRANT SELECT ON ALL TABLES IN SCHEMA {schema} TO {role}"):
                 conn.script(sql.SQL(text).format(verb=sql.SQL(verb), role=role, schema=schema, password=sql.Literal(password)))
     finally:
