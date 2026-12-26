@@ -31,17 +31,18 @@ flowchart LR
 
 ## Runners
 
-Everything runs on two servers of ours, so it uses no paid GitHub minutes. Each has one runner, which takes one job at a time.
+Everything runs on our own machines, so it uses no paid GitHub minutes. A runner takes one job at a time.
 
 | Runner | Labels | Machine | Takes |
 |---|---|---|---|
 | `paid-vps` | `self-hosted, Linux, X64` | 4 cores, 8 GB | every job except the arm64 image |
 | `oracle-vps` | `self-hosted, Linux, ARM64` | 4 cores, 24 GB; also serves the public site | only the arm64 image |
+| `thinh-vps`, `home-pc` | `bloodcast-test` | | parts 2 and 3 of the job `test` |
 
-- **Needed on both:** Docker with Compose and Buildx, git, jq, curl. On `paid-vps` also Python 3.12 with venv, unzip and shellcheck.
+- **Needed on the servers:** Docker with Compose and Buildx, git, jq, curl. On `paid-vps` also Python 3.12 with venv, unzip and shellcheck. A runner with the label `bloodcast-test` needs only git and Python 3.12 with venv.
 - **State stays between jobs.** A job installs only into `$RUNNER_TEMP`, which the runner empties, and removes its own containers and images. Only downloads are kept: pip's cache and Terraform in `~/.cache/bloodcast-ci`, whose checksum is verified every time. A checked image that will be published waits in Docker on its server for the job `push`, so keep one runner per CPU type.
 - **Docker Hub is very slow from `paid-vps`,** so its Docker (`/etc/docker/daemon.json`) and the image builds take images from the public copy `mirror.gcr.io` first. Images are pinned by digest.
-- **A server that is off:** its jobs wait up to 24 hours, then fail. Status: Settings → Actions → Runners, or `systemctl status 'actions.runner.*'` on the server.
+- **A server that is off:** its jobs wait up to 24 hours, then fail. With one `bloodcast-test` runner off, the other does both parts, one after the other. Status: Settings → Actions → Runners, or `systemctl status 'actions.runner.*'` on the server.
 - **Trust.** A workflow can do anything that the user `github-runner` can, and membership of the group `docker` amounts to root. Keep the repository private, do not run pull requests from forks, and give that user no `sudo`.
 
 ## The merge gate: `merge checks passed for main`
@@ -92,7 +93,8 @@ For the last case, the job `changes` ties the merge commit to the event: its tar
 - **Branch without a pull request:** a push no longer starts CI. Use Actions → ci → Run workflow and choose the branch.
 - **Publish again:** open the `ci` run of that push to `main` and choose Re-run all jobs. This also moves `:main` back to that commit if a newer one was published, so deploy by digest. A manual run never publishes.
 - **Infrastructure tests:** `tests/test_aws_*.py` need Terraform, which the job `test` installs (pinned version and SHA-256 in `ci.yml`; change both together). On a laptop they are skipped when Terraform or Docker Compose is missing. On GitHub Actions a skipped one **fails**, so the check cannot be green without having run them.
-- **New test file:** nothing to do. The job `test` runs every `tests/test_*.py`, each in its own process, four at a time. Add a slow one to `slow` in `ci.yml`, so that it starts early. The log shows one line per file and the full output of those that failed.
+- **New test file:** nothing to do. The job `test` has three parts on three machines, and each `tests/test_*.py` runs in one of them, in its own process, one per core. Add a slow file to `FIRST_1`, `FIRST_2` or `FIRST_3` in `ci.yml`, so that it starts early; one that needs Docker or Terraform must be in `FIRST_1`. The log shows one line per file, the slowest tests, and the full output of the files that failed.
+- **Fast tests:** `tests/conftest.py` leaves out waiting that tests nothing: SQLite does not wait for the disk, MLflow builds one empty database and copies it, looks for packages once per kind of model, and writes traces at once. A test that waits for a time limit should set a short one.
 - **Vulnerability scan:** a fixable CRITICAL or HIGH finding fails the check of that image and stops its release. For the application it also blocks the merge. There is no ignore list. So does an operating system that is out of support, or one that the pinned Trivy does not know. The scan also runs after a failed smoke test, so one run shows both results. On 25/12/2026 the newest SQLite plugin (4.1.3) had four such HIGH findings, CVE-2026-97044, -97048, -97049 and -97053, so **the weekly Grafana check is expected to fail until a fixed plugin is released**. Its binaries cannot be removed one by one: Grafana then rejects the plugin's signature.
 - **Pinned versions:** actions, base images and tools are updated by hand; nothing proposes updates. Check them monthly, because a pinned digest receives no security patches.
 

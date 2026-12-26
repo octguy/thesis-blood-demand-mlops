@@ -502,6 +502,10 @@ def test_every_job_runs_on_our_own_servers_and_only_the_arm64_image_on_the_one_w
         for name, job in _load(file.name)[0]["jobs"].items():
             if "uses" in job:
                 continue
+            if name == "test":  # Docker and Terraform are only on the servers with the label X64
+                assert job["runs-on"] == "${{ matrix.runner }}"
+                assert [m["runner"] for m in job["strategy"]["matrix"]["include"]] == [["self-hosted", "Linux", "X64"], ["bloodcast-test"], ["bloodcast-test"]]
+                continue
             assert job["runs-on"][:2] == ["self-hosted", "Linux"], f"{file.name}: {name}"
             assert job["runs-on"][2] == ("${{ matrix.cpu }}" if name in ("image", "push") else "X64"), f"{file.name}: {name}"
             if name in ("image", "push"):
@@ -527,35 +531,55 @@ def test_a_pull_request_builds_the_images_once():
     assert started == ["ci.yml"]
 
 
-def _run_tests(tmp_path, python, files=("test_a.py", "test_b.py", "test_c.py"), slow="tests/test_b.py"):
-    """Runs the real test step with a stand-in for pytest. Returns the process and the files in the order they were started."""
-    (tmp_path / "tests").mkdir()
+def _run_tests(tmp_path, python, part=1, files="abcdefgh", first=("b", "h", "e")):
+    """Runs the real test step of one part with a stand-in for pytest. Returns the process and the files in the order they were started."""
+    (tmp_path / "tests").mkdir(exist_ok=True)
     for f in files:
-        (tmp_path / "tests" / f).write_text("")
-    _fake(tmp_path / "bin", "python", f'for f; do :; done; echo "$f" >> "{tmp_path}/started"\n{python}')
+        (tmp_path / f"tests/test_{f}.py").write_text("")
+    home = tmp_path / f"part{part}"
+    home.mkdir()
+    _fake(home / "bin", "python", f'for f; do :; done; echo "$f" >> "{home}/started"\n{python}')
     run = next(s["run"] for s in _load("ci.yml")[0]["jobs"]["test"]["steps"] if "pytest" in s.get("run", ""))
+    lists = {f"FIRST_{n}": " ".join(f"tests/test_{f}.py" for f in names) for n, names in enumerate(first, 1)}
     r = subprocess.run(["bash", "-e", "-c", run], cwd=tmp_path, capture_output=True, text=True,
-                       env={**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "RUNNER_TEMP": str(tmp_path), "slow": slow, "AT_ONCE": "1"})
-    return r, (tmp_path / "started").read_text().split() if (tmp_path / "started").exists() else []
+                       env={**os.environ, "PATH": f"{home / 'bin'}:{os.environ['PATH']}", "RUNNER_TEMP": str(home), "PART": str(part), **lists, "AT_ONCE": "1"})
+    return r, [Path(f).stem.removeprefix("test_") for f in (home / "started").read_text().split()] if (home / "started").exists() else []
 
 
-def test_every_test_file_runs_once_and_the_slow_ones_first(tmp_path):
-    r, started = _run_tests(tmp_path, "echo 3 passed")
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert started == ["tests/test_b.py", "tests/test_a.py", "tests/test_c.py"]
-    listed = _load("ci.yml")[0]["jobs"]["test"]["env"]["slow"].split()
+def test_the_parts_run_every_test_file_once_and_the_slow_ones_first(tmp_path):
+    job = _load("ci.yml")[0]["jobs"]["test"]
+    parts = [m["part"] for m in job["strategy"]["matrix"]["include"]]
+    assert parts == [1, 2, 3]  # the step counts to 3 and knows three lists
+    ran = []
+    for part in parts:
+        r, started = _run_tests(tmp_path, "echo 3 passed", part)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert started[0] == "bhe"[part - 1] and len(started) in (2, 3)
+        ran += started
+    assert sorted(ran) == list("abcdefgh")
+
+
+def test_the_part_with_the_tools_has_every_file_that_needs_them():
+    """A skipped infrastructure test fails on CI (tests/conftest.py), so in another part these files would fail."""
+    job = _load("ci.yml")[0]["jobs"]["test"]
+    lists = [job["env"][f"FIRST_{n}"].split() for n in (1, 2, 3)]
+    listed = [f for names in lists for f in names]
     assert len(set(listed)) == len(listed) and all((ROOT / f).is_file() for f in listed)
+    here = {f"tests/{p.name}" for p in (ROOT / "tests").glob("test_*.py") if p.name.startswith(("test_aws_", "test_postgres_"))}
+    assert here | {"tests/test_workflows.py"} <= set(lists[0]) and len(here) == 2
+    assert all(s.get("if", "").endswith("matrix.part == 1") for s in job["steps"] if "docker" in s.get("run", "") or "terraform_" in s.get("run", "") or "smoke_aws" in s.get("run", ""))
 
 
 @pytest.mark.parametrize("code", [1, 2, 5])  # failed, stopped, no test found
 def test_one_failing_test_file_fails_the_job_after_all_have_run(tmp_path, code):
-    r, started = _run_tests(tmp_path, f'echo "why it failed"; [[ "$f" != tests/test_a.py ]] || exit {code}')
-    assert r.returncode == 1 and len(started) == 3 and "::error::Failed: tests/test_a.py" in r.stdout and "why it failed" in r.stdout
+    r, started = _run_tests(tmp_path, f'echo "why it failed"; [[ "$f" != tests/test_b.py ]] || exit {code}')
+    assert r.returncode == 1 and started == ["b", "d"] and "::error::Failed: tests/test_b.py" in r.stdout and "why it failed" in r.stdout
 
 
-def test_a_slow_file_that_was_renamed_is_noticed(tmp_path):
-    r, started = _run_tests(tmp_path, "echo 3 passed", slow="tests/test_gone.py")
-    assert r.returncode != 0 and not started
+def test_a_listed_file_that_was_renamed_is_noticed(tmp_path):
+    for part in (1, 2):  # by every part, not only by the one that should run it
+        r, started = _run_tests(tmp_path, "echo 3 passed", part, first=("b", "h", "gone"))
+        assert r.returncode != 0 and not started
 
 
 def test_throwaway_services_are_closed_to_the_internet_and_always_removed():
@@ -564,7 +588,7 @@ def test_throwaway_services_are_closed_to_the_internet_and_always_removed():
     names = [s.get("name", "") for s in steps]
     start, last = steps[names.index("Start PostgreSQL")], steps[-1]
     assert names.index("Start PostgreSQL") < next(i for i, s in enumerate(steps) if "pytest" in s.get("run", ""))
-    assert last["if"] == "always()" and "docker rm -f -v" in last["run"] and "docker network rm" in last["run"]
+    assert last["if"] == "always() && matrix.part == 1" and "docker rm -f -v" in last["run"] and "docker network rm" in last["run"]
     smoke = (ROOT / "tools/smoke_aws_pages.py").read_text(encoding="utf-8")
     assert '"host"' not in smoke and "--network host" not in start["run"]
     published = re.findall(r'(?:-p |"-p", ")([^ "]+)', start["run"] + smoke)
@@ -585,7 +609,7 @@ def test_terraform_is_there_for_every_infrastructure_test():
     job = _load("ci.yml")[0]["jobs"]["test"]
     names = [s.get("name", "") for s in job["steps"]]
     install = next(s for s in job["steps"] if "Terraform" in s.get("name", ""))
-    assert "if" not in install and "continue-on-error" not in install and names.index(install["name"]) < len(names) - 1
+    assert install["if"] == "matrix.part == 1" and "continue-on-error" not in install and names.index(install["name"]) < len(names) - 1
     needs = {f.name for f in (ROOT / "tests").glob("test_*.py") if re.search(r"""\[\s*["']terraform["']""", f.read_text(encoding="utf-8"))}
     assert needs and all(n.startswith("test_aws_") for n in needs)  # tests/conftest.py refuses a skip only in these files
 
