@@ -596,7 +596,7 @@ def test_replay_shows_date_play_and_latest_and_tucks_the_rest_away(monkeypatch):
     app.date_input[0].set_value(pd.Timestamp("2018-01-02").date()).run()
     shown, tucked = controls(app)
     assert shown == ["Môi trường", "Mới nhất", "Ngày muốn xem", "Phát"]  # environment, Latest, Date, Play
-    assert tucked == ["Tốc độ", "Đến ngày bắt đầu cảnh báo hoặc đổi mô hình"]  # the timeline already goes to any day
+    assert tucked == ["Tốc độ", "Đến ngày có cảnh báo mới hoặc đổi mô hình"]  # the timeline already goes to any day
     assert "Hướng dẫn phát lại" not in [e.label for e in app.expander]  # no tutorial text
     app.date_input[0].set_value(pd.Timestamp("2018-01-03").date()).run()
     assert app.session_state["bc_frame"] == 2
@@ -1102,9 +1102,39 @@ def test_the_jump_stops_where_the_page_begins_to_warn_or_another_model_takes_ove
               "monitoring": [{"d": d, "f": 50, "lo": 40, "hi": 60, "a": 50} for d in days],
               "incidents": {d: [{"rule": "upper_misses", "level": "WARNING"}] for d in days[10:15]}}
     rules = load_rules()
-    assert _next_event(bundle, 0, rules) == (10, "trang bắt đầu có cảnh báo")  # not day 5: that alert is not on the page
+    assert _next_event(bundle, 0, rules) == (10, "trang bắt đầu cảnh báo: gần đây nhu cầu hay cao hơn mức đã báo")  # not day 5: that alert is not on the page
     assert _next_event(bundle, 10, rules) == (30, "mô hình v2 thay v1")
     assert _next_event(bundle, 30, rules) is None
+
+
+def test_the_jump_says_when_a_warning_was_open_already_and_a_missing_number_ends_none():
+    """02/02/2019: the error warning was open, and days above the range became the second reason."""
+    from bloodcast.replay_player import _next_event
+    from bloodcast.reliability import load_rules
+
+    days = pd.date_range("2019-01-01", periods=40).strftime("%Y-%m-%d")
+    high, often = {"rule": "error_too_high", "level": "CRITICAL"}, {"rule": "upper_misses", "level": "WARNING"}
+    bundle = {"meta": {"policy": {"upper_misses": 6}}, "alerts": [], "forecasts": [{"d": d, "f": 50, "lo": 40, "hi": 60, "v": "1"} for d in days],
+              "monitoring": [{"d": d, "f": 50, "lo": 40, "hi": 60, "a": 50} for d in days if d != days[34]],
+              "incidents": {d: [high, often] if n >= 32 else [high] for n, d in enumerate(days) if n >= 28}}
+    rules = load_rules()
+    assert _next_event(bundle, 0, rules) == (28, "trang bắt đầu cảnh báo: 28 ngày gần nhất dự báo sai nhiều hơn bình thường")
+    assert _next_event(bundle, 28, rules) == (32, "trang có thêm một lý do cảnh báo: gần đây nhu cầu hay cao hơn mức đã báo")
+    assert _next_event(bundle, 32, rules) is None  # day 34 has no number: nothing ends there and nothing begins again the day after
+
+
+def test_the_disabled_jump_says_why():
+    from streamlit.testing.v1 import AppTest
+
+    app = AppTest.from_string(
+        "import streamlit as st\n"
+        "from bloodcast.replay_player import _transport_controls\n"
+        "_transport_controls({'forecasts': [{'d': f'2018-01-0{i}'} for i in range(1, 5)]}, st.session_state['frame'], 0)\n")
+    for frame, disabled in ((3, True), (1, False)):
+        app.session_state["frame"] = frame
+        app.run()
+        assert not app.exception and app.button[1].disabled == disabled
+        assert any("Đang ở ngày cuối" in c.value for c in app.caption) == disabled
 
 
 def test_p1_reset_post_swap_mlflow_outage_returns_committed_state_and_recovers(dual_env, monkeypatch):

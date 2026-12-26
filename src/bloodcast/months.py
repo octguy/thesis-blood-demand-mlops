@@ -1,4 +1,4 @@
-"""The list of all months on the forecast page. A tap on a row, or a choice in the list, opens that month.
+"""The list of all months on the forecast page. A row opens that month below the list.
 
 A Streamlit component like the tour (tour.py): made of local files only, in the page itself, all of it in Vietnamese.
 """
@@ -11,7 +11,6 @@ import streamlit as st
 
 HTML = """
 <table><thead><tr><th scope="col">Tháng</th><th scope="col">Đã dùng (túi)</th><th scope="col">Sai số trung bình (túi)</th><th scope="col">Ngày ngoài mức</th></tr></thead><tbody></tbody></table>
-<label>Mở tháng <select></select></label>
 """
 CSS = """
 *{box-sizing:border-box}
@@ -20,13 +19,13 @@ table{width:100%;border-collapse:collapse;margin-bottom:12px}
 th,td{padding:0 4px;height:40px;border-bottom:1px solid var(--st-border-color);text-align:right;font-weight:400}
 thead th{font-size:13px;vertical-align:bottom;padding-bottom:6px;opacity:.75}
 th:first-child{text-align:left}
+tbody td{white-space:nowrap}
 tbody tr{cursor:pointer}
 @media(hover:hover){tbody tr:hover{background:var(--st-secondary-background-color)}}
 tr[aria-current] td,tr[aria-current] button{font-weight:700}
 small{display:inline-block;width:100%;font-size:12px;opacity:.75;text-decoration:none}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;min-height:40px;width:100%;text-align:left;text-decoration:underline;cursor:pointer}
-select{font:inherit;font-size:16px;color:inherit;background:var(--st-background-color);border:1px solid var(--st-border-color);border-radius:8px;min-height:44px;padding:4px 10px;margin-left:8px}
-button:focus-visible,select:focus-visible{outline:3px solid #2f80ed;outline-offset:2px}
+button:focus-visible{outline:3px solid #2f80ed;outline-offset:2px}
 """
 CHOSEN = "bc_month_chosen"
 

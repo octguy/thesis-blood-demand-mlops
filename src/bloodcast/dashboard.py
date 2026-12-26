@@ -27,7 +27,7 @@ CONCLUSION = {
     rel.NONE: "Chưa có kết luận",
     rel.CHECK: "Cần kiểm tra thêm",
     rel.FEW: "Chưa đủ ngày để nhận xét",
-    rel.CALM: "Chưa có cảnh báo",
+    rel.CALM: "Chưa có cảnh báo sai số",
 }
 WHERE = {rel.INSIDE: "trong mức", rel.ABOVE: "cao hơn", rel.BELOW: "thấp hơn"}
 MARK = {rel.INSIDE: "✓", rel.ABOVE: "▲", rel.BELOW: "▼"}
@@ -58,24 +58,32 @@ STYLE = """
 .bc .m{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:16px;margin-bottom:18px;font-size:13px;color:var(--muted)}
 .bc .w{white-space:nowrap}
 .bc .m b{display:block;font-size:18px;line-height:1.3;color:var(--text)}
-.bc .p{display:flex;gap:3px;height:42px;align-items:center}.bc .p u{flex:1}.bc .p i{flex:1;height:12px;border-radius:2px;background:var(--inside)}
+.bc .s{position:relative}.bc .p{display:flex;height:42px}.bc .p label,.bc .p u{flex:1;display:flex;align-items:center;padding:0 1.5px;margin:0}.bc .p label{cursor:pointer}
+.bc .p input{position:absolute;appearance:none;width:0;height:0;margin:0;border:0;outline:0}
+.bc .p label *{pointer-events:none}
+.bc .p i{flex:1;height:12px;border-radius:2px;background:var(--inside)}
+.bc .p :focus-visible+i,.bc .p :checked+i,.bc .p label:hover i{outline:2px solid var(--text);outline-offset:1px}
+.bc .t,.bc .q{font-size:13px;min-height:1.4em}.bc .q{color:var(--muted)}
+.bc .t{display:none;position:absolute;left:0;right:0;bottom:0;background:var(--card)}
+.bc .p :focus-visible~.t,.bc .p :checked~.t{display:block}.bc .p label:hover .t{display:block;z-index:1}
 .bc .p i.above{background:var(--above);transform:translateY(-13px)}.bc .p i.below{background:var(--below);transform:translateY(13px)}
-.bc .a{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin:3px 0 8px}
-.bc .p i.empty{background:none;border:1px dashed var(--below)}
-.bc .k{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px}
-.bc .k s{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--inside)}
+.bc .a{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin:3px 0 4px}
+.bc .empty{background:none!important;border:1px dashed var(--below)}
+.bc .k{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;margin-top:8px}
+.bc .k s,.bc .skip s{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--inside)}.bc s.empty{border-radius:2px}
 .bc .k s.above{background:var(--above)}.bc .k s.below{background:var(--below)}
 .bc .skip{font-size:13px;color:var(--muted);margin-top:6px}
 .bm{color:var(--text);font-size:14px;line-height:1.35}
 .bm .d{font-weight:600;font-size:17px;margin-bottom:8px}
-.bm dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:0 0 12px;padding:0}.bm dt,.bm dd{margin:0;padding:0;font-size:14px;line-height:1.4}.bm dt{color:var(--muted);font-weight:400}.bm dd{font-weight:600}
+.bm .d:focus:not(:focus-visible){outline:0}.bm .note{font-size:13px;color:var(--muted);margin-bottom:8px}
 .bm table{width:100%;border-collapse:collapse}
-.bm th,.bm td{padding:6px 4px;border:0;border-bottom:1px solid var(--border);text-align:right;vertical-align:top}
-.bm th{font-size:13px;font-weight:400;color:var(--muted);vertical-align:bottom}.bm tbody th{font-size:14px;color:var(--text)}
-.bm th:first-child,.bm td.r,.bm th.r{text-align:left}.bm td.w{white-space:nowrap}.bm td.r{padding-left:14px}
-.bm .out td,.bm .out th{background:var(--warning-surface);color:var(--warning-text);font-weight:600}
+.bm th,.bm td{padding:6px 4px;border:0;border-bottom:1px solid var(--border);text-align:right;vertical-align:baseline;font-variant-numeric:tabular-nums}
+.bm th{font-size:13px;font-weight:400;color:var(--muted)}.bm tbody th{font-size:14px;color:var(--text)}.bm td,.bm tbody th{white-space:nowrap}
+.bm th:first-child,.bm .r{text-align:left}.bm .r{padding-left:32px}
 .bm .r i{display:inline-block;width:1.2em;font-style:normal}
-@media(max-width:560px){.bc .g{grid-template-columns:1fr 1fr;gap:8px 16px}.bc .f{grid-column:1/-1}.bc .m{grid-template-columns:1fr 1fr 1fr;gap:10px}.bc .n{font-size:22px}.bc{padding:16px 14px 14px}.bm{font-size:13px}.bm tbody th{font-size:13px}.bm th,.bm td{padding:6px 2px}.bm td.r{padding-left:8px}}
+.bm .inside i{color:var(--inside)}.bm .above,.bm .below{font-weight:600}.bm .above{color:var(--above)}.bm .below{color:var(--below)}.bm .none{color:var(--muted)}
+@media(max-width:700px){.bc .g .l{display:flex;align-items:flex-end;min-height:2.8em}}
+@media(max-width:560px){.bc .g{grid-template-columns:1fr 1fr;gap:8px 16px}.bc .f{grid-column:1/-1}.bc .g .f .l{min-height:0}.bc .m{grid-template-columns:1fr 1fr 1fr;gap:10px}.bc .n{font-size:22px}.bc{padding:16px 14px 14px}.bm,.bm tbody th{font-size:13px}.bm th,.bm td{padding:6px 2px}.bm .r{padding-left:14px}.bc .t,.bc .q{min-height:2.8em}}
 """.replace("SIGN", SIGN)
 
 
@@ -99,33 +107,47 @@ def _bags(value: float | None) -> str:
     return "chưa có" if value is None else f"{value:,.0f} {UNIT}".replace(",", ".")
 
 
-def _dates(days) -> str:
-    """01/03, 05/03–09/03: neighbours are one stretch."""
+def _stretches(days) -> list[list[pd.Timestamp]]:
+    """Neighbouring days together."""
     stretches: list[list[pd.Timestamp]] = []
     for day in days:
         if stretches and day - stretches[-1][-1] == rel.DAY:
             stretches[-1].append(day)
         else:
             stretches.append([day])
-    return ", ".join(f"{s[0]:%d/%m}" + (f"–{s[-1]:%d/%m}" if len(s) > 1 else "") for s in stretches)
+    return stretches
 
 
-def _left_out(days) -> str:
-    return f"Không tính {_dates(days)} vì chưa có số."
+def _dates(days) -> str:
+    """01/03, 05/03–09/03"""
+    return ", ".join(f"{s[0]:%d/%m}" + (f"–{s[-1]:%d/%m}" if len(s) > 1 else "") for s in _stretches(days))
 
 
-def reason(seen: rel.Reliability) -> str:
-    """Why the page says what it says; nothing more to say without a warning."""
+def _no_number(day: pd.Timestamp, target: pd.Timestamp) -> str:
+    return "chưa có" if rel.awaited(day, target) else "không có số"
+
+
+def _left_out(days, target: pd.Timestamp) -> str:
+    gone, late = [d for d in days if not rel.awaited(d, target)], [d for d in days if rel.awaited(d, target)]
+    return "Không tính " + ", ".join([f"{_dates(gone)} vì không có số"] * bool(gone) + [f"{_dates(late)} vì chưa có số"] * bool(late)) + "."
+
+
+def reasons(seen: rel.Reliability) -> list[str]:
+    """The open warnings in words, in the order of `seen.warnings`."""
     said = {rel.OFTEN_ABOVE: "Gần đây nhu cầu hay cao hơn mức đã báo",
             rel.HIGH_ERROR: f"{len(seen.days)} ngày gần nhất dự báo sai nhiều hơn bình thường",
             rel.WORSE_YEAR: f"Trong {seen.compared_days} ngày so được, dự báo sai nhiều hơn cách lấy trung bình 7 ngày"}
-    if seen.warnings:
-        return "<br>".join(said[why] for why in seen.warnings)
+    return [said[why] for why in seen.warnings]
+
+
+def reason(seen: rel.Reliability) -> str:
+    """Why the page says what it says: every open warning, and what is missing."""
+    said = reasons(seen)
     if seen.missing == "yesterday":
-        return f"Chưa có số của hôm qua ({seen.target - rel.DAY:%d/%m})"
+        said.append(f"Chưa có số của hôm qua ({seen.target - rel.DAY:%d/%m})")
     if seen.missing == "forecast":
-        return "Chưa có dự báo cho ngày mai" + (f". Dự báo mới nhất là cho ngày {seen.target:%d/%m/%Y}" if seen.target is not None else "")
-    return ""
+        said.append("Chưa có dự báo cho ngày mai" + (f". Dự báo mới nhất là cho ngày {seen.target:%d/%m/%Y}" if seen.target is not None else ""))
+    return "<br>".join(said)
 
 
 def against_the_average(seen: rel.Reliability) -> str:
@@ -155,22 +177,25 @@ def _strip(seen: rel.Reliability) -> str:
     if not n:
         return '<div class="h" role="heading" aria-level="3">Nhu cầu thật có nằm trong mức đã báo không?</div><div class="x">Chưa có ngày nào để so.</div>'
     first, last, empty = seen.days[0].date, seen.days[-1].date, max(0, _rules().window_days - n)
-    cells, before = '<i class="empty"></i>' * empty, first - rel.DAY
-    for day in seen.days:
-        cells += "<u></u>" if day.date - before > rel.DAY else ""  # a skipped day leaves a gap
-        cells += f'<i class="{day.where}" title="{day.date:%d/%m}: {day.demand:.0f} {UNIT}, {WHERE[day.where]}"></i>'
-        before = day.date
-    left, right = f"{first:%d/%m}", f"{last:%d/%m}"
+    cells = ['<u><i class="empty"></i></u>'] * empty
+    marks = [(day.date, day.where, f"{day.date:%d/%m}: đã dùng {day.demand:.0f} {UNIT}, dự kiến {day.forecast:.0f}, mức {day.lower:.0f} – {day.upper:.0f}, {WHERE[day.where]}")
+             for day in seen.days]
+    for stretch in _stretches(seen.skipped):  # a long outage is one mark, or the days with a number would have no room
+        for days in [stretch] if len(stretch) > 7 else [[day] for day in stretch]:
+            marks.append((days[0], "empty", f"{_dates(days)}: {_no_number(days[-1], seen.target).replace('chưa có', 'chưa có số')}"))
+    for _, kind, text in sorted(marks):
+        cells.append(f'<label><input type="radio" name="bc-day" aria-label="{text}"><i class="{kind}"></i><span class="t" aria-hidden="true">{text}</span></label>')
+    left, right = f"{first:%d/%m}", f"{max(last, *seen.skipped):%d/%m}" if seen.skipped else f"{last:%d/%m}"
     if empty:
-        left, right = "ô trống: chưa có ngày", left if n == 1 else f"{left} – {right}"
+        left, right = "Ô trống: chưa có ngày", left if left == right else f"{left}–{right}"
     most = ""
     if seen.above:
         most = f", vượt mức cao đã báo nhiều nhất {seen.largest_above:.0f} {UNIT}"
-    skipped = f'<div class="skip">{_left_out(seen.skipped)}</div>' if seen.skipped else ""
+    skipped = f'<div class="skip"><s class="empty"></s>{_left_out(seen.skipped, seen.target)}</div>' if seen.skipped else ""
     spoken = f"Từ {first:%d/%m} đến {last:%d/%m}: {seen.inside} ngày trong mức, {seen.above} ngày cao hơn, {seen.below} ngày thấp hơn"
     return f"""<div class="h" role="heading" aria-level="3">{n} ngày gần nhất, nhu cầu thật có nằm trong mức đã báo không?</div>
-<div class="p" role="img" aria-label="{spoken}">{cells}</div>
-<div class="a"><span>{left}</span><span>{right}</span></div>
+<div class="s"><div class="p" role="radiogroup" aria-label="{spoken}">{"".join(cells)}</div>
+<div class="a"><span>{left}</span><span>{right}</span></div><div class="q">Chỉ vào hoặc chạm một ô để xem số của ngày đó.</div></div>
 <div class="k"><span><s class="inside"></s>Trong mức: <b>{seen.inside} ngày</b></span><span><s class="above"></s>Cao hơn: <b>{seen.above} ngày</b>{most}</span><span><s class="below"></s>Thấp hơn: <b>{seen.below} ngày</b></span></div>{skipped}"""
 
 
@@ -183,16 +208,16 @@ def card(seen: rel.Reliability, mode: str = "light") -> str:
     warned, day, n = bool(seen.warnings), seen.target, len(seen.days)
     weekday, monday = WEEKDAYS[day.day_of_week], rel.last_monday(day)
     sign = '<span class="sign" role="img" aria-label="Cảnh báo"></span>' if warned else ""
-    over = "&nbsp;" if not n else f"mới có {n} ngày" if n < rel.ENOUGH_DAYS else f"{n} ngày gần nhất"
+    over = "&nbsp;" if not n else f"Mới có {n} ngày" if n < rel.ENOUGH_DAYS else f"{n} ngày gần nhất"
     box = "f warning" if warned else "f"
-    often = "mục tiêu: 8 trong 10 ngày nằm trong mức này" if warned else "khoảng 8 trong 10 ngày nằm trong mức này"
+    often = "Mục tiêu: 8 trong 10 ngày nằm trong mức này" if warned else "Khoảng 8 trong 10 ngày nằm trong mức này"
     error = "chưa có" if seen.error is None else f"{_decimal(seen.error)} <span>{UNIT}</span>"
     return f"""<style>{STYLE}</style><div class="bc" style="{_colours(mode)}">
 <div class="d" role="heading" aria-level="2"><span class="when">{weekday}, {day:%d/%m/%Y}</span></div><div class="g">
 <div class="{box}"><div class="l">Dự kiến dùng</div><div class="n">{sign}{seen.bags:.0f} <span>{UNIT}</span></div><div class="x"><b>{CONCLUSION[seen.conclusion]}</b>{reason(seen)}</div></div>
 <div class="error"><div class="l">Sai số trung bình</div><div class="n">{error}</div><div class="x">{over}</div></div>
 <div class="range"><div class="l">Có thể thấp đến – cao đến</div><div class="n">{seen.lower:.0f} – {seen.upper:.0f} <span>{UNIT}</span></div><div class="x">{often}</div></div></div>
-<div class="h" role="heading" aria-level="3">Lịch sử nhu cầu gần nhất</div><div class="m"><div><b>{_bags(seen.last_seven)}</b>Trung bình 7 ngày qua</div><div><b>{_bags(seen.last_week)}</b>Trung bình tuần trước <span class="w">({monday:%d/%m}–{monday + 6 * rel.DAY:%d/%m})</span></div><div><b>{_bags(seen.same_weekday)}</b>{weekday} tuần trước ({day - 7 * rel.DAY:%d/%m})</div></div>
+<div class="h" role="heading" aria-level="3">Lịch sử nhu cầu gần nhất</div><div class="m"><div><b>{_bags(seen.last_seven)}</b>Trung bình 7 ngày qua <span class="w">({_dates([day - 7 * rel.DAY + k * rel.DAY for k in range(7)])})</span></div><div><b>{_bags(seen.last_week)}</b>Trung bình tuần trước <span class="w">({monday:%d/%m}–{monday + 6 * rel.DAY:%d/%m})</span></div><div><b>{_bags(seen.same_weekday)}</b>{weekday} tuần trước ({day - 7 * rel.DAY:%d/%m})</div></div>
 {_strip(seen)}
 </div>"""
 
@@ -216,29 +241,27 @@ def _mode() -> str:
         return "light"
 
 
-def _days_table(days: pd.DataFrame) -> str:
+def _days_table(days: pd.DataFrame, target: pd.Timestamp) -> str:
     """Every day of the month. All numbers of a row are whole bags, so the reader can check one against the other."""
     lines = []
     for date, day in days.iterrows():
         known, issued, place = pd.notna(day["actual"]), pd.notna(day[["forecast", "lower", "upper"]]).all(), day["where"]
-        used = forecast = said = missed = "chưa có"
-        if known:
-            used = f"{day['actual']:.0f}"
+        used = f"{day['actual']:.0f}" if known else "–"
+        forecast = said = "–"
         if issued:
-            bags = rel.whole_forecast(day["forecast"], day["lower"], day["upper"])
-            forecast, said = f"{bags:.0f}", f"{day['lower']:.0f} – {day['upper']:.0f}"
-        if place and issued:
-            missed = str(abs(int(used) - int(forecast)))
-        result = f'<i aria-hidden="true">{MARK[place]}</i>{WHERE[place]}' if place else "không tính"
-        outside = ' class="out"' if place in (rel.ABOVE, rel.BELOW) else ""
-        lines.append(f'<tr{outside}><th scope="row">{date:%d/%m}</th><td>{used}</td><td>{forecast}</td><td class="w">{said}</td>'
-                     f'<td class="r">{result}</td><td>{missed if place and issued else "–"}</td></tr>')
+            forecast = f"{rel.whole_forecast(day['forecast'], day['lower'], day['upper']):.0f}"
+            said = f"{day['lower']:.0f} – {day['upper']:.0f}"
+        if place:
+            result = f'<td class="r {place}"><i aria-hidden="true">{MARK[place]}</i>{WHERE[place]}</td><td>{_signed(int(used) - int(forecast))}</td>'
+        else:
+            result = f'<td class="r none" colspan="2">{"không có dự báo" if known else _no_number(date, target)}</td>'
+        lines.append(f'<tr><th scope="row">{date:%d/%m}</th><td>{used}</td><td>{forecast}</td><td>{said}</td>{result}</tr>')
     return ('<table><thead><tr><th scope="col">Ngày</th><th scope="col">Đã dùng</th><th scope="col">Dự kiến</th><th scope="col">Mức đã báo</th>'
             f'<th scope="col" class="r">Kết quả</th><th scope="col">Lệch</th></tr></thead><tbody>{"".join(lines)}</tbody></table>')
 
 
-def _counted(days: pd.DataFrame) -> str:
-    return f"{int(days['actual'].notna().sum())}/{len(days)} ngày có số"
+def _signed(bags: int) -> str:
+    return f"{bags:+d}".replace("-", "−") if bags else "0"
 
 
 def _short_of_a_month(days: pd.DataFrame) -> str:
@@ -248,17 +271,15 @@ def _short_of_a_month(days: pd.DataFrame) -> str:
     return ", ".join(notes + [f"thiếu {days['actual'].isna().sum()} ngày"] * bool(days["actual"].isna().any()))
 
 
-def month_page(name: str, days: pd.DataFrame, mode: str = "light") -> str:
-    total, error, outside = rel.month_totals(days)
+def month_page(name: str, days: pd.DataFrame, target: pd.Timestamp, mode: str = "light") -> str:
+    """The days of one month. Its totals are in the list above and are not said again."""
     first, last = days.index[0], days.index[-1]
-    part = "" if first.is_month_start and last.is_month_end else f" (từ {first:%d/%m} đến {last:%d/%m})"
+    part = "" if first.is_month_start and last.is_month_end else f" ({_dates(days.index)})"
     missing = days.index[days["actual"].isna()]
-    mae = "chưa có" if error is None else f"{_decimal(error)} {UNIT}"
-    counted = _counted(days) + (f". {_left_out(missing)}" if len(missing) else "")
+    note = f"Thiếu số ngày {_dates(missing)}. Thiếu quá {rel.LATE_DAYS} ngày thì ghi “không có số”.<br>" if len(missing) else ""
     return f"""<style>{STYLE}</style><div class="bm" style="{_colours(mode)}"><div class="d" role="heading" aria-level="3">Tháng {name}{part}</div>
-<dl><dt>Đã dùng</dt><dd>{_bags(total)}</dd><dt>Sai số trung bình trong tháng</dt><dd>{mae}</dd>
-<dt>Ngoài mức đã báo</dt><dd>{outside} ngày</dd><dt>Số liệu</dt><dd>{counted}</dd></dl>
-{_days_table(days)}</div>"""
+<div class="note">{note}Lệch: số đã dùng trừ số dự kiến.</div>
+{_days_table(days, target)}</div>"""
 
 
 def _monthly(snap: dict, target: pd.Timestamp) -> None:
@@ -275,11 +296,12 @@ def _monthly(snap: dict, target: pd.Timestamp) -> None:
         overview = []
         for name, days in by_month.items():
             total, error, outside = rel.month_totals(days)
-            overview.append({"month": name, "note": _short_of_a_month(days), "used": _bags(total).removesuffix(f" {UNIT}"),
-                             "error": "chưa có" if error is None else _decimal(error), "outside": outside})
+            none = _no_number(days.index[-1], target)
+            overview.append({"month": name, "note": _short_of_a_month(days), "used": none if total is None else _bags(total).removesuffix(f" {UNIT}"),
+                             "error": none if error is None else _decimal(error), "outside": none if outside is None else outside})
         chosen = months.choose(overview)
         with st.container(key="bc_month_days"):
-            st.html(month_page(chosen, by_month[chosen], _mode()))
+            st.html(month_page(chosen, by_month[chosen], target, _mode()))
 
 
 def overlay_on() -> bool:
@@ -287,35 +309,42 @@ def overlay_on() -> bool:
     return os.getenv("BLOODCAST_DEMO_OVERLAY") == "1"
 
 
-def _definitions(seen: rel.Reliability, policy: dict) -> None:
-    rules = _rules()
-    often = f"ít nhất {rules.alert_level} ngày vượt mức cao trong {rules.window_days} ngày vừa chấm"
+def _definitions(seen: rel.Reliability, state: dict) -> None:
+    """Only what holds for this system: a reason to check that it cannot give is not explained."""
+    rules, policy = _rules(), state.get("policy") or {}
+    window, level = rules.window_days, rules.alert_level
     if rel.system_counts(policy):
-        often = (f"hệ thống đang mở cảnh báo vượt mức cao (`{rel.ABOVE_ALERT}`) khi ra dự báo này: ít nhất {policy[rel.ABOVE_ALERT]} ngày trong "
-                 f"{policy.get('window_days', rules.window_days)} ngày vừa chấm, theo cấu hình của hệ thống")
+        window, level = policy.get("window_days", window), policy[rel.ABOVE_ALERT]
+    why = [f"- nhu cầu cao hơn mức đã báo ít nhất {level} ngày trong {window} ngày gần nhất;"]
+    limits = [v for k, v in (state.get("rule_thresholds") or {}).items() if k in ("score_ratio_warning", "score_ratio_critical") and v is not None]
+    if limits:
+        why.append(f"- sai số trung bình {window} ngày, tính chung cho cả số dự kiến, mức thấp và mức cao, lớn hơn {_decimal(min(limits), 2)} lần so với lúc kiểm tra mô hình trước khi vận hành;")
+    if seen.compared_days >= rules.comparison_days:
+        why.append(f"- trong {rules.comparison_days} ngày so được, dự báo sai nhiều hơn rõ ràng so với cách lấy trung bình 7 ngày: cả khoảng tin cậy 95% của phần chênh lệch nằm trên 0;")
+    why[-1] = why[-1][:-1] + "."
     with st.expander("Định nghĩa kỹ thuật"):
-        st.markdown("""
+        st.markdown(f"""
 **Dự kiến dùng** là trung vị nhu cầu ước tính cho ngày ghi trên thẻ, dùng thông tin đến hết hôm trước.
 
 **Mức thấp – cao** đi từ phân vị 10% đến phân vị 90% của nhu cầu, tức là đặt ra để khoảng 8 trong 10 ngày nằm trong mức này.
-Nhu cầu được so với mức chưa làm tròn. Trang ghi số nguyên nhỏ nhất và lớn nhất nằm trong mức đó; vì nhu cầu là số túi nguyên nên so với hai số đang hiện cũng cho cùng kết quả.
 
 **Dự báo đầu tiên** đến từ mô hình huấn luyện bằng số liệu có trước ngày bắt đầu vận hành. Sai số và số ngày trong mức chỉ tính từ ngày bắt đầu, nên lúc đầu còn ít ngày.
 
 **Sai số trung bình** là trung bình số túi chênh lệch giữa dự báo và thực tế, dù cao hay thấp, tính trước khi làm tròn.
-Trên thẻ là 28 ngày gần nhất có cả số đã dùng và dự báo; ngày thiếu bị bỏ qua, nên 28 ô có thể kéo dài hơn 28 ngày lịch. Trong "Xem theo tháng" là các ngày của tháng đó. Cột "Lệch" lấy từ hai số đã làm tròn trong cùng hàng.
+Trên thẻ là {rules.window_days} ngày gần nhất có cả số đã dùng và dự báo; ngày thiếu bị bỏ qua, nên dải ô có thể kéo dài hơn {rules.window_days} ngày lịch. Trong "Xem theo tháng" là các ngày của tháng đó.
 
 **Cần kiểm tra thêm** hiện khi có ít nhất một lý do:
-- {often};
-- hệ thống đang mở cảnh báo sai số (`error_too_high`) khi ra dự báo này: pinball trung bình của cửa sổ giám sát vượt ngưỡng trong cấu hình. Cấu hình không có ngưỡng này thì lý do này không bao giờ hiện;
-- đã so đủ 365 ngày và dự báo sai nhiều hơn rõ ràng so với cách lấy trung bình 7 ngày: toàn bộ khoảng tin cậy 95% của phần sai số tăng thêm nằm trên 0.
+{chr(10).join(why)}
 
-**Chưa có cảnh báo** chỉ có nghĩa là không có lý do nào ở trên, không có nghĩa là dự báo sẽ đúng. **Chưa đủ ngày để nhận xét** là mới có dưới 7 ngày để chấm. **Chưa có kết luận** là thiếu dự báo hoặc thiếu số của hôm qua.
+**Chưa có cảnh báo sai số** chỉ có nghĩa là không có lý do nào ở trên, không có nghĩa là dự báo sẽ đúng. Thay đổi của nhu cầu được theo dõi riêng, không báo trên trang này.
+**Chưa đủ ngày để nhận xét** là hệ thống chưa có đủ {window} ngày để xét cảnh báo lần đầu. **Chưa có kết luận** là không có cảnh báo nào nhưng thiếu dự báo hoặc thiếu số của hôm qua.
 
 **Ngày thiếu số:** để tính dự báo cho các ngày sau, mô hình dùng tạm số của cùng thứ tuần trước; nếu số đó cũng thiếu thì dùng số của ngày liền trước. Số tạm không dùng để huấn luyện hay chấm điểm, và không hiện trên trang.
 
-**So với trung bình 7 ngày** chỉ tính ngày có đủ số của cả 7 ngày liền trước. {difference}
-""".format(often=often, difference=against_the_average(seen)))
+##### So với cách lấy trung bình 7 ngày
+
+Chỉ tính ngày có đủ số của cả 7 ngày liền trước. {against_the_average(seen)}
+""")
 
 
 def _entry_link(env: str) -> None:
@@ -348,7 +377,7 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
     st.html(card(seen, _mode()))
     _entry_link(env)
     if overlay_on():
-        _definitions(seen, state.get("policy") or {})
+        _definitions(seen, state)
     with st.container(key="bc_month"):
         _monthly(snap, seen.target)
 

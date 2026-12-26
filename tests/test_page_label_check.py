@@ -28,7 +28,7 @@ def year(demand):
 def test_a_day_is_marked_only_from_what_was_known_before_it():
     told = check.conclusions(year([50] * 30 + [90] * 7 + [50] * 40), RULES)
     said = told["conclusion"].tolist()
-    assert said[0] == rel.NONE and set(said[1:7]) == {rel.FEW} and set(said[7:37]) == {rel.CALM}  # the seventh high day itself comes too late for its own morning
+    assert set(said[:28]) == {rel.FEW} and set(said[28:37]) == {rel.CALM}  # the seventh high day itself comes too late for its own morning
     assert said[37] == rel.CHECK and said[37 + 21] == rel.CHECK and said[37 + 22] == rel.CALM
     assert told["reasons"].iloc[37] == rel.OFTEN_ABOVE
 
@@ -49,7 +49,7 @@ def test_a_year_without_marked_days_has_no_difference():
 
 def test_a_day_without_a_number_keeps_its_label_and_leaves_the_interval_alone():
     days = year([50] * 30 + [90] * 14 + [50] * 40)
-    days.loc[10, "y_true"] = np.nan
+    days.loc[29, "y_true"] = np.nan
     made = check.table(days, ["B"], RULES).set_index("conclusion")
     assert made.loc[rel.CALM, "days"] == made.loc[rel.CALM, "scored_days"] + 1
     assert np.isfinite(made.loc[rel.CHECK, ["error_more", "error_more_low", "error_more_high"]].astype(float)).all()

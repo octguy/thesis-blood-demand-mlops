@@ -43,18 +43,18 @@ border:1px solid var(--st-border-color);border-radius:12px;background:var(--st-b
 
 def steps(seen: rel.Reliability, day: str) -> list[dict]:
     """The sentences, with the numbers now on the page, and the places they talk about."""
-    n = len(seen.days)
+    n, bags = len(seen.days), "\u00a0túi"
     error = f"{seen.error:.1f}".replace(".", ",") if n else ""
-    limits = f"{seen.lower:.0f}\u00a0–\u00a0{seen.upper:.0f}"
+    limits = f"{seen.lower:.0f}\u00a0–\u00a0{seen.upper:.0f}{bags}"
     return [
         {"places": [".bc .when", ".bc .f"],
-         "text": f"Đây là số túi dự kiến sẽ dùng trong ngày ghi ở đầu thẻ: {seen.bags:.0f} túi cho {day}."},
-        {"places": [".bc .range"],
-         "text": f"Mức {limits} đặt ra để khoảng 8 trong 10 ngày số túi thật sự dùng nằm trong đó; gần đây có thể không đạt được như vậy." if seen.warnings
-         else f"Khoảng 8 trong 10 ngày, số túi thật sự dùng nằm trong mức {limits}; những ngày còn lại có thể thấp hơn hoặc cao hơn."},
+         "text": f"Đây là số túi dự kiến sẽ dùng trong ngày ghi ở đầu thẻ: {seen.bags:.0f}{bags} cho {day}."
+         + (" Ô màu vàng: lý do ghi ngay dưới con số." if seen.warnings else "")},
         {"places": [".bc .error"],
-         "text": f"Dự báo thường lệch khoảng {error} túi, cao hơn hoặc thấp hơn; đây là trung bình của {n} ngày gần nhất."
-         if n else "Ô này cho biết dự báo thường lệch bao nhiêu túi; hiện chưa có ngày nào để tính."},
+         "text": f"Trong {n} ngày gần nhất, dự báo lệch trung bình {error}{bags}, cao hơn hoặc thấp hơn."
+         if n else "Ô này cho biết dự báo lệch trung bình bao nhiêu túi; hiện chưa có ngày nào để tính."},
+        {"places": [".bc .range"],
+         "text": f"Mức {limits} đặt ra để khoảng 8 trong 10 ngày số túi thật sự dùng nằm trong đó." + (f" {n} ngày gần nhất: {seen.inside} ngày." if n else "")},
         {"places": [".st-key-bc_month"], "text": "Muốn xem lịch sử dự đoán, mở Xem theo tháng."},
     ]
 

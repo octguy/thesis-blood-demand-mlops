@@ -80,12 +80,14 @@ def test_worse_but_not_clearly_is_no_warning():
     assert seen.error_year > seen.average_error_year and (seen.conclusion, seen.warnings) == (rel.CALM, ())
 
 
-def test_both_reasons_are_kept_and_no_conclusion_comes_before_them():
+def test_both_reasons_are_kept_and_a_missing_number_never_hides_them():
     bad = days(400, above=10, error=40.0)
-    assert (say(bad).conclusion, say(bad).warnings) == (rel.CHECK, (rel.OFTEN_ABOVE, rel.WORSE_YEAR))
-    for rows in (bad, days(60, above=10)):
+    assert (say(bad).conclusion, say(bad).warnings, say(bad).missing) == (rel.CHECK, (rel.OFTEN_ABOVE, rel.WORSE_YEAR), None)
+    for rows, warnings in ((bad, (rel.OFTEN_ABOVE, rel.WORSE_YEAR)), (days(60, above=10), (rel.OFTEN_ABOVE,))):
         seen = say(without(rows, "2018-12-30"))
-        assert (seen.conclusion, seen.warnings) == (rel.NONE, ())
+        assert (seen.conclusion, seen.warnings, seen.missing) == (rel.CHECK, warnings, "yesterday")
+    calm = say(without(days(60), "2018-12-30"))
+    assert (calm.conclusion, calm.missing) == (rel.NONE, "yesterday")
 
 
 def test_the_interval_is_the_one_of_the_studies():
@@ -105,9 +107,10 @@ def test_a_later_day_changes_nothing():
 
 
 def test_the_first_day_of_operation():
-    for rows in (pd.DataFrame(), None, days(3).assign(actual=None)):
+    nothing_came = days(3).assign(actual=None)  # there were forecasts, so the number of yesterday is really missing
+    for rows, missing in ((pd.DataFrame(), None), (None, None), (nothing_came, "yesterday"), (nothing_came.drop(columns="actual"), "yesterday")):
         seen = say(rows)
-        assert (seen.conclusion, seen.missing) == (rel.NONE, "yesterday")
+        assert (seen.conclusion, seen.missing) == (rel.FEW, missing)
         assert (seen.forecast, seen.lower, seen.upper) == (80.0, 56, 98)
         assert (seen.error, seen.last_seven, seen.last_week, seen.same_weekday, seen.days, seen.compared_days) == (None, None, None, None, (), 0)
 
@@ -115,14 +118,15 @@ def test_the_first_day_of_operation():
 def test_a_few_days_are_counted_as_they_are():
     seen = say(days(3))
     assert (len(seen.days), seen.compared_days, seen.conclusion) == (3, 0, rel.FEW)
-    assert (say(days(6)).conclusion, say(days(7)).conclusion) == (rel.FEW, rel.CALM)  # one day is not an average
+    assert (say(days(7)).conclusion, say(days(27)).conclusion, say(days(28)).conclusion) == (rel.FEW, rel.FEW, rel.CALM)
     assert seen.error == 5.0 and seen.last_seven is None and seen.error_year is None
 
 
 def test_without_a_forecast_for_tomorrow_there_is_no_conclusion():
     assert (say(days(60), None).conclusion, say(days(60), None).missing) == (rel.NONE, "forecast")
     late = say(days(60, above=9), today="2019-01-01")
-    assert (late.conclusion, late.missing, late.forecast) == (rel.NONE, "forecast", 80.0)
+    assert (late.conclusion, late.missing, late.forecast) == (rel.CHECK, "forecast", 80.0)  # the open warning stays
+    assert say(days(60), today="2019-01-01").conclusion == rel.NONE
     assert say(days(60), today="2018-12-31").conclusion == rel.CALM
 
 
@@ -196,7 +200,21 @@ def test_the_error_alert_of_the_system_is_a_reason_of_its_own():
     seen = say(days(60, above=7), alerts={rel.ERROR_ALERT})
     assert (seen.conclusion, seen.warnings) == (rel.CHECK, (rel.OFTEN_ABOVE, rel.HIGH_ERROR))
     assert say(days(60), alerts=[rel.ERROR_ALERT]).warnings == (rel.HIGH_ERROR,)
-    assert say(without(days(60), "2018-12-30"), alerts={rel.ERROR_ALERT}).conclusion == rel.NONE
+    assert say(without(days(60), "2018-12-30"), alerts={rel.ERROR_ALERT}).conclusion == rel.CHECK
+
+
+def test_no_warning_is_said_only_after_the_night_that_really_looked():
+    """The nights store a rolling score from the first one that evaluates the rules. A number that came late is scored for the
+    page but was not there for the rules, so counting days would be a night too early."""
+    rows = days(40).assign(rolling_score=None)
+    assert say(rows).conclusion == rel.FEW
+    rows.loc[rows.index[-1], "rolling_score"] = 4.0
+    assert say(rows).conclusion == rel.CALM
+
+
+def test_every_day_of_the_strip_carries_the_numbers_that_were_shown():
+    day = say(days(28)).days[-1]
+    assert (day.forecast, day.lower, day.upper) == (day.demand + 5, day.demand - 20, day.demand + 20)
 
 
 def test_the_alert_of_the_system_replaces_the_level_of_the_page_where_there_is_one():
@@ -276,7 +294,7 @@ def test_month_uses_only_prior_actuals_and_the_shown_limits():
     assert list(march.index.day) == [1, 2, 3, 4]
     assert march.forecast.iloc[0] == 69 and march.actual.isna().tolist() == [True, False, True, False]
     assert rel.month_totals(march) == (155, 3.25, 1)
-    assert rel.month_totals(march.iloc[:1]) == (None, None, 0)
+    assert rel.month_totals(march.iloc[:1]) == (None, None, None)
 
 
 def test_month_table_handles_null_forecast_without_crashing():
@@ -290,5 +308,5 @@ def test_month_table_handles_null_forecast_without_crashing():
     })
     history = rel.monthly_history(rows, pd.Timestamp("2019-03-03"))
     assert history["where"].tolist() == ["", rel.INSIDE]
-    html = dashboard._days_table(history)
-    assert "không tính" in html and "trong mức" in html
+    html = dashboard._days_table(history, pd.Timestamp("2019-03-03"))
+    assert "không có dự báo" in html and "trong mức" in html

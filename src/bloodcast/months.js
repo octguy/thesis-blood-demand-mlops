@@ -1,12 +1,14 @@
-// The list of all months: a row or the list tells Streamlit which month to open. Texts and numbers come from months.py.
+// The list of all months: a row tells Streamlit which month to open. Texts and numbers come from months.py.
 let wanted = null; // the month just picked: its days come into view once they are drawn
+let placed = null; // the month whose heading was given the focus: once for each choice, so it is never taken back from the reader
 let timer = 0;
 for (const own of ["wheel", "touchmove", "keydown", "pointerdown"]) document.addEventListener(own, () => { wanted = null; }, { passive: true, capture: true });
 
 export default function ({ data, parentElement, setTriggerValue }) {
-  const body = parentElement.querySelector("tbody"), list = parentElement.querySelector("select");
+  const body = parentElement.querySelector("tbody");
   const open = month => {
     wanted = month;
+    placed = null;
     if (month === data.chosen) bring(); else setTriggerValue("month", month);
   };
 
@@ -18,6 +20,8 @@ export default function ({ data, parentElement, setTriggerValue }) {
       if (left > 800) until = performance.now() + 800;
       days.style.scrollMarginTop = "12px";
       if (Math.abs(days.getBoundingClientRect().top - 12) > 4) days.scrollIntoView({ block: "start" });
+      const heading = days.querySelector(".bm .d"); // the keyboard and a screen reader go on from the days, not from the list
+      if (heading && placed !== wanted) { placed = wanted; heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
     }
     clearTimeout(timer);
     timer = setTimeout(bring, 100, until);
@@ -37,9 +41,7 @@ export default function ({ data, parentElement, setTriggerValue }) {
       row.append(head, ...[used, error, outside].map(value => Object.assign(document.createElement("td"), { textContent: value })));
       return row;
     }));
-    list.replaceChildren(...data.months.map(({ month }) => new Option(month, month, false, month === data.chosen)));
   }
   [...body.rows].forEach((row, n) => { row.onclick = () => open(data.months[n].month); });
-  list.onchange = () => open(list.value);
   if (wanted === data.chosen) bring();
 }
