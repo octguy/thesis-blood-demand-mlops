@@ -1,0 +1,131 @@
+import { expect, test as base, type Page } from '@playwright/test';
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { resolve, delimiter } from 'node:path';
+import { createInterface } from 'node:readline';
+
+const test = base.extend<{ desk: string }>({
+  desk: async ({ page }, use) => {
+    const password = randomUUID();
+    const server = spawn(process.env.PYTHON || 'python3', ['tests/e2e/entry_server.py'], {
+      cwd: resolve(__dirname, '../..'),
+      env: { ...process.env, TEST_PASSWORD: password, PYTHONPATH: ['src', 'tests'].join(delimiter),
+        OMP_NUM_THREADS: '1', OPENBLAS_NUM_THREADS: '1', MLFLOW_DISABLE_TELEMETRY: 'true', MLFLOW_DISABLE_AGENT_HINT: '1' },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    const closed = once(server, 'close');
+    try {
+      const lines = createInterface({ input: server.stdout });
+      const { value: port } = await lines[Symbol.asyncIterator]().next();
+      expect(port).toMatch(/^\d+$/);
+      await page.goto('http://127.0.0.1:' + port);
+      await use(password);
+    } finally {
+      server.kill();
+      await closed;
+    }
+  },
+});
+
+async function login(page: Page, password: string) {
+  await page.getByLabel('Tên đăng nhập').fill('lan');
+  await page.getByLabel('Mật khẩu').fill(password);
+  await page.getByRole('button', { name: 'Đăng nhập' }).click();
+}
+async function enter(page: Page, emergency: string, regular: string) {
+  await page.getByLabel('Cấp cứu (túi)').fill(emergency);
+  await page.getByLabel('Thường (túi)').fill(regular);
+  await page.getByRole('button', { name: 'Lưu', exact: true }).click();
+}
+
+test('sign-in, logout and reload protect the entry log', async ({ page, desk }) => {
+  await login(page, 'wrong');
+  await expect(page.getByText(/Tên hoặc mật khẩu không đúng/)).toBeVisible();
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await login(page, desk);
+  await expect(page.getByRole('table')).toBeVisible();
+  await page.getByRole('button', { name: /Đăng xuất/ }).click();
+  await page.reload();
+  await expect(page.getByLabel('Mật khẩu')).toBeVisible();
+  await expect(page.getByRole('table')).toHaveCount(0);
+});
+
+test('save, reject duplicate, require correction reason and preserve history', async ({ page, desk }) => {
+  await login(page, desk);
+  await expect(page.getByLabel('Ngày (ngày/tháng/năm)')).toHaveValue('03/01/2019');
+  await enter(page, '7', '20');
+  const rows = page.getByRole('table').getByRole('row');
+  await expect(page.getByText(/Đã lưu, kịp/)).toBeVisible();
+  await expect(rows).toHaveCount(2);
+  await page.reload();
+  await expect(rows.nth(1)).toContainText('27 (7 + 20)');
+  await enter(page, '7', '20');
+  await expect(page.getByText(/Không lưu thêm/)).toBeVisible();
+  await enter(page, '7', '21');
+  await expect(page.getByText(/hãy chọn lý do sửa/)).toBeVisible();
+  await expect(rows).toHaveCount(2);
+  await page.getByLabel('Lý do sửa').selectOption('typing');
+  await enter(page, '7', '21');
+  await expect(page.getByText(/Đã lưu, kịp/)).toBeVisible();
+  await page.reload();
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(1).getByRole('cell')).toContainText(['lan', '03/01/2019', '27 (7 + 20)', '28 (7 + 21)', 'Nhập nhầm số', '04/01/2019']);
+  await expect(rows.nth(2)).toContainText('27 (7 + 20)');
+});
+
+test('a refused entry still links to the missing days', async ({ page, desk }) => {
+  await login(page, desk);
+  await enter(page, '-1', '20');
+  await expect(page.getByRole('alert')).toContainText('không được âm');
+  await page.getByRole('link', { name: '02/01/2019' }).click();
+  await expect(page.getByLabel('Ngày (ngày/tháng/năm)')).toHaveValue('02/01/2019');
+  await expect(page.getByText('Chưa có lần nhập nào.')).toBeVisible();
+});
+
+test('a bad CSV row rolls back the batch, a corrected file overrides pasted text', async ({ page, desk }) => {
+  await login(page, desk);
+  const csv = 'ngay,cap_cuu,thuong,chua_biet,ly_do\n02/01/2019,6,22,,\n03/01/2019,-1,20,,';
+  const save = page.getByRole('button', { name: 'Lưu tất cả' });
+  await page.getByLabel('Dán bảng CSV').fill(csv);
+  await save.click();
+  await expect(page.getByText('Chưa lưu dòng nào')).toBeVisible();
+  await expect(page.getByText('Chưa có lần nhập nào.')).toBeVisible();
+  await expect(page.getByLabel('Dán bảng CSV')).toHaveValue(csv);
+  await page.getByLabel(/Hoặc chọn tệp CSV/).setInputFiles({
+    name: 'days.csv', mimeType: 'text/csv', buffer: Buffer.from('\uFEFF' + csv.replace('-1', '7')),
+  });
+  await save.click();
+  await expect(page.getByText(/Đã lưu, kịp/)).toBeVisible();
+  await page.reload();
+  const rows = page.getByRole('row');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(1)).toContainText('27 (7 + 20)');
+  await expect(rows.nth(2)).toContainText('28 (6 + 22)');
+  const version = await rows.nth(1).locator('code').getAttribute('title');
+  expect(version).toMatch(/^[a-f0-9]{32}$/);
+  await expect(rows.nth(2).locator('code')).toHaveAttribute('title', version!);
+});
+
+test('unknown stays missing, zero needs confirmation tied to the submitted values', async ({ page, desk }) => {
+  await login(page, desk);
+  await page.getByLabel(/Chưa biết/).check();
+  await enter(page, '', '');
+  await expect(page.getByRole('cell', { name: 'chưa biết', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: '03/01/2019' }).click();
+  await enter(page, '0', '0');
+  const confirm = page.getByRole('checkbox', { name: /Tôi đã kiểm tra lại/ });
+  await confirm.check();
+  await enter(page, '7', '20');
+  await expect(page.getByText(/Số liệu đã đổi/)).toBeVisible();
+  await expect(page.getByRole('row')).toHaveCount(2);
+  await expect(confirm).not.toBeChecked();
+  await enter(page, '0', '0');
+  await confirm.check();
+  await enter(page, '0', '0');
+  await expect(page.getByText(/Đã lưu, kịp/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('link', { name: '03/01/2019' })).toHaveCount(0);
+  await expect(page.getByRole('row').nth(1)).toContainText('0 (0 + 0)');
+  await expect(page.getByRole('row').nth(2)).toContainText('chưa biết');
+});
