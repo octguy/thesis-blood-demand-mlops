@@ -127,7 +127,14 @@ def copy_image(source, repository, commit):
     if tags(repository, digest) is None:
         password = run("aws", "ecr", "get-login-password")
         run("docker", "login", "--username", "AWS", "--password-stdin", repository.split("/")[0], stdin=password)
-        run("docker", "buildx", "imagetools", "create", "--tag", f"{repository}:{commit}", source)
+        for tries_left in (2, 1, 0):  # a long upload can break off; what has arrived is not sent again
+            try:
+                run("docker", "buildx", "imagetools", "create", "--tag", f"{repository}:{commit}", source)
+                break
+            except Stop:
+                if not tries_left:
+                    raise
+                time.sleep(POLL)
         if tags(repository, digest) is None:
             raise Stop("the copy on ECR has another digest than the image CI checked")
     return f"{repository}@{digest}"

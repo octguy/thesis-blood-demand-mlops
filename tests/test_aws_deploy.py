@@ -32,6 +32,8 @@ if tool == "gh":
     Path(option("--dir"), "release.env").write_text(world["released"]); done()
 if tool == "docker":
     if a[0] == "login": assert sys.stdin.read().strip().startswith("made-up")
+    if a[0] == "buildx" and world["broken_uploads"] > 0:
+        world["broken_uploads"] -= 1; (home / "world.json").write_text(json.dumps(world)); sys.exit("stream error")
     if a[0] == "buildx": world["images"][world["arrives"]] = [option("--tag").split(":")[1]]
     done()
 call = a[1]
@@ -95,7 +97,7 @@ def cloud(tmp_path):
     first = commit("src/app.py")
     stock = {"name": "grafana", "image": "grafana/grafana:1@sha256:" + "c" * 64, "environment": []}
     world = {
-        "released": "", "arrives": NEW, "images": {OLD: [first]}, "service": f"{ARN}service:3", "wanted": 1, "rollout": "COMPLETED", "after": "COMPLETED", "nights": 0, "recorded": None, "newest": f"{ARN}nightly:3",
+        "released": "", "arrives": NEW, "images": {OLD: [first]}, "service": f"{ARN}service:3", "wanted": 1, "rollout": "COMPLETED", "after": "COMPLETED", "nights": 0, "broken_uploads": 0, "recorded": None, "newest": f"{ARN}nightly:3",
         "containers": [{"name": "api", "lastStatus": "RUNNING"}, {"name": "config", "lastStatus": "STOPPED", "exitCode": 0}],
         "tasks": {f"{ARN}service:3": _task("service", [{"name": "api", "image": f"{ECR}@{OLD}", "secrets": [{"name": "PGPASSWORD", "valueFrom": "arn:reader"}]}, stock]),
                   f"{ARN}nightly:3": _task("nightly", [{"name": "nightly", "image": f"{ECR}@{OLD}", "environment": [
@@ -186,6 +188,12 @@ def test_a_container_that_is_down_makes_the_run_red(cloud):
 def test_without_a_release_or_running_pages_nothing_is_changed(cloud, wrong):
     done, changing, _ = cloud(cloud.commit("src/new.py"), **wrong)
     assert done.returncode == 1 and changing == [] and "::error::" in done.stdout
+
+
+@pytest.mark.parametrize(("times", "code"), [(2, 0), (3, 1)])
+def test_an_upload_that_breaks_off_is_tried_again(cloud, times, code):
+    done, changing, world = cloud(cloud.commit("src/new.py"), broken_uploads=times)
+    assert done.returncode == code and changing[:4] == ["login", "buildx", "buildx", "buildx"] and (world["recorded"] == NEW) == (code == 0)
 
 
 def test_a_copy_with_another_digest_is_not_used(cloud):
