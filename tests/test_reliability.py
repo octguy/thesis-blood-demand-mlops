@@ -1,5 +1,6 @@
 """What the forecast page says about the forecast (docs/giao-thuc-do-tin-cay.md, part I). Made-up numbers, except the last test."""
 
+import os
 import sys
 from pathlib import Path
 
@@ -193,7 +194,7 @@ def test_the_raw_range_is_used_where_no_served_one_was_stored():
 DAILY = Path("/home/ubuntu/thesis-runs/trial_49_54/whole/daily_scores.csv")
 
 
-@pytest.mark.skipif(not DAILY.exists(), reason="the daily table of the 2018 trial is only on the machine that ran it")
+@pytest.mark.skipif(not os.access(DAILY, os.R_OK), reason="the daily table of the 2018 trial is only on the machine that ran it")
 @pytest.mark.parametrize(("day", "numbers", "history", "counts", "conclusion"), [
     ("2018-10-15", (58, 41, 79, 12.5), (66, 66, 60), (22, 3, 3), rel.USABLE),
     ("2018-12-31", (79, 56, 98, 13.8), (84, 84, 89), (19, 8, 1), rel.CHECK),
