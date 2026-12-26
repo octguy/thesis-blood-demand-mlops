@@ -765,8 +765,8 @@ def production_view_tags(start: str, end: str):
         "params.environment tags.origin tags.verdict params.model_version params.champion_version params.model_kind "
         "params.decision_date params.reason metrics.gate_days metrics.candidate_pinball metrics.champion_pinball "
         "metrics.delta_pct metrics.shadow_days",
-        f"Production {year}, Zenodo 14651033. Gate decisions, shadow decisions and one run per model version "
-        "with its daily measures. Metric step = operating day (0 is the first night); the metric timestamp is the "
+        "Mỗi lượt là một lần kiểm tra, một kết quả chạy thử, hoặc điểm từng ngày của một phiên bản. Kết luận nằm ở decisions.\n\n"
+        f"Nights of {year}. One run per check, per finished trial and per version with its daily measures. Metric step = operating day (0 is the first night); the metric timestamp is the "
         "real time it was written. Lower pinball is better. The gate allows a relative increase up to tolerance_pct.",
         key="production",
         charts=(

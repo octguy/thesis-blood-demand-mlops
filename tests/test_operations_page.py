@@ -90,8 +90,8 @@ def test_every_panel_shows_its_rows(client, env):
 def test_annotations_are_on_the_charts_that_grafana_marks(client):
     html = client.get("/operations").text
     assert 'class="alert"' in _section(html, "Nights outside") and "6 or more nights above the range within 28 nights" in _section(html, "Nights outside")
-    assert 'class="alert"' not in _section(html, "Nights inside")
-    assert all('class="decision"' in _section(html, t) and "v2 goes into service, replaces v1" in _section(html, t) for t in ("Pinball", "Nights inside", "Nights outside", "Shift") if t != "Shift")
+    assert 'class="alert"' not in _section(html, "Inside the range")
+    assert all('class="decision"' in _section(html, t) and "v2 goes into service, replaces v1" in _section(html, t) for t in ("Pinball", "Inside the range", "Nights outside", "Shift") if t != "Shift")
 
 
 def test_the_page_follows_the_day_shown(client):

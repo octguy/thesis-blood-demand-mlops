@@ -58,7 +58,7 @@ def _wanted(ctx, r: dict, key: str) -> dict:
     public, check, trial, service = evidence.public(ctx), r["check"], r["trial"], r["service"]
     version = r["versions"][-1] if r["versions"] else r["compared_with"] or ""
     settled = r["status"] != "trial"
-    period = f"{service['from']} – {'now' if service['current'] else service['to']}" if service else "never"
+    period = f"{service['from']} – {'now' if service['current'] else service['to']}" if service else "not yet" if r["status"] == "trial" else "never"
     params = {
         "started": r["started"], "trigger": r["why"] if public else r["trigger"], "compared_with": f"v{r['compared_with']}" if r["compared_with"] else "none",
         "model_kind": r["kind"] or "none", "quality_check": check["verdict"], "check_certainty": (check.get("certainty") or {}).get("verdict", "not used"), "check_days": " to ".join(filter(None, (check.get("first_day"), check.get("last_day")))) or "see the gate run",

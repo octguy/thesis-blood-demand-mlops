@@ -254,8 +254,8 @@ def of_trial(part, names):
 
 
 def trial_line(names):
-    day = epoch("json_extract(r.value, '$.day')")
-    return (f"SELECT {day} AS time, " + ", ".join(f"json_extract(r.value, '$.{n}') AS {n}" for n in names)
+    """By night of the trial, so that 14 nights fill the chart whatever period the page shows. `day` names each night."""
+    return ("SELECT r.key + 1 AS night, json_extract(r.value, '$.day') AS day, " + ", ".join(f"json_extract(r.value, '$.{n}') AS {n}" for n in names)
             + f" FROM json_each({TRIAL}, '$.nights') r ORDER BY 1")
 
 
@@ -347,7 +347,7 @@ def timeseries(title, description, sql, x, y, w, h, unit=None, overrides=(), spa
     return {"id": next(_id), "type": "timeseries", "title": title, "description": description, "datasource": DS,
             "gridPos": {"x": x, "y": y, "w": w, "h": h}, "targets": [target(sql, "time series")],
             "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": True}, "tooltip": {"mode": "multi", "sort": "none", "maxWidth": 380, "maxHeight": 420}},
-            "fieldConfig": {"defaults": defaults, "overrides": list(overrides)}}
+            "fieldConfig": {"defaults": defaults, "overrides": [*overrides, EMPTY_LINES]}}
 
 
 def line(name, color, dash=False, points=False, width=2, hidden_line=False, shown=None):
@@ -364,11 +364,30 @@ def table(title, description, sql, y, w, h, overrides=(), x=0):
     return {"id": next(_id), "type": "table", "title": title, "description": description, "datasource": DS,
             "gridPos": {"x": x, "y": y, "w": w, "h": h}, "targets": [target(sql)],
             "options": {"showHeader": True, "cellHeight": "sm"},
-            "fieldConfig": {"defaults": {"noValue": "—", "custom": {"align": "auto", "cellOptions": {"type": "auto"}}}, "overrides": list(overrides)}}
+            "fieldConfig": {"defaults": {"custom": {"align": "auto", "cellOptions": {"type": "auto"}}}, "overrides": list(overrides)}}
 
 
 def widths(**by):
     return [{"matcher": {"id": "byName", "options": name.replace("_", " ")}, "properties": [{"id": "custom.width", "value": width}]} for name, width in by.items()]
+
+
+def wraps(*names):
+    """Long words go on in the next line, so that nothing is cut off."""
+    return [{"matcher": {"id": "byName", "options": n}, "properties": [{"id": "custom.cellOptions", "value": {"type": "auto", "wrapText": True}}, {"id": "custom.wrapText", "value": True}]} for n in names]
+
+
+EMPTY_LINES = {"matcher": {"id": "byValue", "options": {"reducer": "allIsNull", "op": "gte", "value": 1}},
+               "properties": [{"id": "custom.hideFrom", "value": {"legend": True, "tooltip": True, "viz": True}}]}  # a limit this store does not have
+
+
+def by_night(title, description, sql, x, y, w, h, overrides=(), axis=None):
+    """A line chart over the nights of a trial."""
+    made = timeseries(title, description, sql, x, y, w, h, span=None, overrides=overrides, axis=axis)
+    made.update(type="trend")
+    made["targets"] = [target(sql, columns=())]
+    made["options"]["xField"] = "night"
+    made["fieldConfig"]["overrides"].append({"matcher": {"id": "byName", "options": "night"}, "properties": [{"id": "custom.axisLabel", "value": "night of the trial"}, {"id": "decimals", "value": 0}]})
+    return made
 
 
 def opens(name, title):
@@ -401,17 +420,18 @@ panels = [
     row("Days in the time range", 4),
     stat("Environment", "Store shown and the last forecast day in the time range. The tiles, tables and charts below follow that day.", ENVIRONMENT, 0, 12, y=5, size=22),
     stat("Champion", "Version serving the forecast on the day shown, and the date it started serving.", CHAMPION, 12, 12, y=5),
-    stat("Pipeline" + LATEST, "State of the nightly run. late: the next night did not come within 15 minutes or 3 intervals (26 h for a daily schedule). failed: the last attempt failed. period finished: every planned night is done.", PIPELINE, 0, 5, y=1,
+    stat("Pipeline" + LATEST, "State of the nightly run. late: the next night did not come within 15 minutes or 3 intervals (26 h for a daily schedule). failed: the last attempt failed. period finished: every planned night is done.", PIPELINE, 0, 4, y=1,
          mappings=[*colors(**{"on time": GREEN, "late": ORANGE, "failed": RED, "period finished": BLUE})]),
-    stat("Last run" + LATEST, "The night that ran last, by the day it forecasts, and how far the planned period is. On the clock of the server it ended at ${real_clock}.", LAST_RUN, 5, 6, y=1),
-    stat("Shadow active" + LATEST, "Whether a candidate forecasts beside the version in service without being used: its version, the nights done and planned, and what it is compared with. If not, why not.", CHALLENGER, 11, 7, y=1,
+    stat("Last run" + LATEST, "The night that ran last, by the day it forecasts, and how far the planned period is. On the clock of the server it ended at ${real_clock}.", LAST_RUN, 4, 5, y=1),
+    stat("Shadow active" + LATEST, "Whether a candidate forecasts beside the version in service without being used: its version, the nights done and planned, and what it is compared with. If not, why not.", CHALLENGER, 9, 7, y=1,
          mappings=begins(yes=PURPLE), size=13),
-    stat("Next review" + LATEST, "Next scheduled quality check of a new candidate, and the first day an alert may start one (alert:). Not a date while automatic changes are paused or a trial runs.", NEXT_REVIEW, 18, 4, y=1, size=14),
-    stat("Auto" + LATEST, "Whether the system may change models by itself, now.", AUTOMATION, 22, 2, y=1,
+    stat("Next review" + LATEST, "Next scheduled quality check of a new candidate, and the first day an alert may start one (alert:). Not a date while automatic changes are paused or a trial runs.", NEXT_REVIEW, 16, 5, y=1, size=14),
+    stat("Auto" + LATEST, "Whether the system may change models by itself, now.", AUTOMATION, 21, 3, y=1,
          mappings=colors(on=GREEN)),
 ]
 panels += [
     table(ALERTS_TITLE, "Open at the last night up to the day shown. They are not system faults: the nightly run works. Since is when the alert first opened, possibly before it became critical. Value, limit and severity are from the night shown. Action is known only for the latest night. Monitor only means this rule does not start a retraining, even with Auto on. The last column says what the rule measures and which chart shows it.", ALERTS, 8, 24, 6, overrides=[
+        *widths(rule=140, action=150, severity=80, since=100, measured=100), {"matcher": {"id": "byName", "options": "value / limit"}, "properties": [{"id": "custom.width", "value": 130}]},
         {"matcher": {"id": "byName", "options": "severity"}, "properties": [
             {"id": "custom.cellOptions", "value": {"type": "color-text"}},
             {"id": "mappings", "value": colors(critical=RED, warning=ORANGE)}]}]),
@@ -432,15 +452,16 @@ Y = 28
 trial = row(f"{SHADOW}: ${{shadow}}", Y)
 trial["collapsed"] = True
 trial["panels"] = [
-    table("Shadow · who", "The candidate and the version in service beside each other. inputs and settings are those each was trained with.", WHO, Y + 1, 12, 8, x=0, overrides=widths(what=130, differs=70)),
-    table("Shadow · progress and rule", "The trial that runs on the day shown, otherwise the last finished one. Nights without a real number are left out of both sides.", PROGRESS, Y + 1, 12, 8, x=12, overrides=widths(what=150)),
-    table("Shadow · performance on the same nights", "Both forecast the same nights, only the version in service was used. Range: as shown to readers. The decision compares the mean pinball loss.", PERFORMANCE, Y + 9, 12, 9, x=0, overrides=widths(measure=250)),
-    timeseries("Shadow · running difference in pinball loss", "Sum over the nights so far of the loss of the candidate minus the loss of the version in service. Below zero the candidate is ahead.", TRIAL_RUNNING, 12, Y + 9, 12, 9, span=None, overrides=[
+    table("Shadow · who", "The candidate and the version in service beside each other. inputs and settings are those each was trained with.", WHO, Y + 1, 12, 12, x=0, overrides=[*widths(what=115, differs=70), *wraps("candidate", "in service")]),
+    table("Shadow · progress and rule", "The trial that runs on the day shown, otherwise the last finished one. Nights without a real number are left out of both sides.", PROGRESS, Y + 1, 12, 12, x=12, overrides=[*widths(what=150), *wraps("said")]),
+    table("Shadow · performance on the same nights", "Both forecast the same nights, only the version in service was used. Range: as shown to readers; narrower is better when as many nights are inside. The decision compares the mean pinball loss.", PERFORMANCE, Y + 13, 12, 9, x=0, overrides=[*widths(measure=230, candidate=85, in_service=85, difference=85), {"matcher": {"id": "byName", "options": "7-day average"}, "properties": [{"id": "custom.width", "value": 110}]}]),
+    by_night("Shadow · running difference in pinball loss", "Sum over the nights so far of the loss of the candidate minus the loss of the version in service. Below zero the candidate is ahead.", TRIAL_RUNNING, 12, Y + 13, 12, 9, overrides=[
         line("running", PURPLE, points=True, shown="candidate minus in service"), line("zero", GRAY, dash=True, width=1, shown="equal")]),
-    timeseries("Shadow · real demand and both forecasts", "Real demand of each night of the trial, the middle forecast of both, and their ranges as thin lines.", TRIAL_DEMAND, 0, Y + 18, 24, 9, span=None, overrides=[
+    by_night("Shadow · real demand and both forecasts", "Real demand of each night of the trial, the middle forecast of both, and their ranges as thin lines.", TRIAL_DEMAND, 0, Y + 22, 24, 9, axis="${note_unit}", overrides=[
         line("real", "text", points=True, shown="real demand"), line("candidate", PURPLE, shown="candidate"), line("c_lower", PURPLE, dash=True, width=1, shown="candidate, low end"), line("c_upper", PURPLE, dash=True, width=1, shown="candidate, high end"),
         line("in_service", BLUE, shown="in service"), line("a_lower", BLUE, dash=True, width=1, shown="in service, low end"), line("a_upper", BLUE, dash=True, width=1, shown="in service, high end")]),
-    table("Shadow · nights", "Every night both are compared on. error: distance of the middle forecast from the real demand.", TRIAL_NIGHTS, Y + 27, 24, 10, overrides=[
+    table("Shadow · nights", "Every night both are compared on. error: distance of the middle forecast from the real demand.", TRIAL_NIGHTS, Y + 31, 24, 15, overrides=[
+        *({"matcher": {"id": "byName", "options": n}, "properties": [{"id": "displayName", "value": n.replace("_", " ")}]} for n in ("in_service", "error_candidate", "error_in_service", "pinball_candidate", "pinball_in_service")),
         {"matcher": {"id": "byRegexp", "options": "candidate|in_service|error_.*|pinball_.*"}, "properties": [{"id": "decimals", "value": 2}]}]),
 ]
 C = Y + 1
@@ -452,7 +473,7 @@ panels += [
                PINBALL, 8, C, 8, 8, symlog=True, axis="${note_unit}", overrides=[
                    line("daily", GRAY, points=True, hidden_line=True, shown="one night"), line("rolling", BLUE, shown=f"mean of the last {W}"), line("reference", GRAY, dash=True, width=1),
                    line("warning", ORANGE, dash=True, width=1, shown="warning above"), line("critical", RED, dash=True, width=1, shown="critical above")]),
-    timeseries(f"Nights inside the range, last {W} at each date", f"Share of the {W} that end on each date whose real demand was inside the range. Served is what readers saw, raw is the model before the adjustment; limits apply to raw. ${{note_coverage}} {SHADE}",
+    timeseries(f"Inside the range, last {W} at each date", f"Share of the {W} that end on each date whose real demand was inside the range. Served is what readers saw, raw is the model before the adjustment; limits apply to raw. ${{note_coverage}} {SHADE}",
                COVERAGE, 16, C, 8, 8, unit="percentunit", overrides=[
                    line("served", BLUE, shown="served range"), line("raw", GRAY, shown="raw range"), line("target", GRAY, dash=True, width=1),
                    line("warning (raw)", ORANGE, dash=True, width=1, shown="warning below (raw)"), line("critical (raw)", RED, dash=True, width=1, shown="critical below (raw)")]),
@@ -467,15 +488,16 @@ panels += [
                NIGHTS, 0, C + 15, 24, 6, unit="suffix: s", minimum=0, span=None, overrides=[
                    line("ok", BLUE, points=True, hidden_line=True), line("failed", RED, points=True, hidden_line=True), line("interrupted", ORANGE, points=True, hidden_line=True)]),
     table("Decisions", "One row per decision about a model, newest first, from the check of the candidate to its promotion or end, as known after the last night. A discarded candidate is a normal result, not a failed job. Differences are the pinball loss of the candidate against the version in service: negative is better. ${note_rule} The nights of the quality check lie before the decision, so its numbers differ from the charts on that day. A slightly worse candidate may pass the quality check within the tolerance and go on trial. candidate is empty when no model was proposed; compared with is empty for the first model; in service is empty for a candidate that was never used. steps: the stored events. candidate opens the version in MLflow; the same record is a run of the experiment decisions there.",
-          DECISIONS, C + 21, 24, 18, overrides=[
+          DECISIONS, C + 21, 24, 20, overrides=[
               hide("candidate_link"), opens("candidate", "MLflow"),
-              *widths(started=95, candidate=150, why=230, compared_with=110, quality_check=200, shadow_trial=170, outcome=190, in_service=230, dataset=190)]),
+              *widths(started=95, candidate=120, why=130, compared_with=110, quality_check=230, shadow_trial=190, outcome=110, in_service=125, dataset=115),
+              *wraps("why", "quality check", "shadow trial", "outcome", "in service", "dataset", "steps")]),
 ]
 nested = [p for q in panels for p in q.get("panels", [])]
 for i, p in enumerate([*panels, *nested]):
     p["id"] = i + 1
 ids = {p["title"]: p["id"] for p in panels}
-charts = [ids[t] for t in ids if t.startswith(("Average", "Pinball", "Nights inside", "Nights outside", "Shift", "Night duration"))]
+charts = [ids[t] for t in ids if t.startswith(("Average", "Pinball", "Inside", "Nights outside", "Shift", "Night duration"))]
 on = lambda *names: [ids[t] for t in ids if t.startswith(names)]  # noqa: E731
 
 ENV_VAR = {"name": "env", "label": "Store", "type": "datasource", "query": "frser-sqlite-datasource", "hide": 2, "includeAll": False, "multi": False,
@@ -490,7 +512,7 @@ dashboard = {
     "templating": {"list": [ENV_VAR, *(QUERY_VAR(name, sql) for name, sql in VARIABLES.items())]},
     "annotations": {"list": [
         *(annotation(f"Alert: {name}, {level.lower()}", spans([rule], level), color, on(chart)) for name, rule, chart in (
-            ("pinball", "error_too_high", "Pinball"), ("coverage", "coverage_too_low", "Nights inside"), ("PSI", "demand_drift", "Shift"))
+            ("pinball", "error_too_high", "Pinball"), ("coverage", "coverage_too_low", "Inside"), ("PSI", "demand_drift", "Shift"))
           for level, color in (("WARNING", OPEN), ("CRITICAL", BAD))),
         annotation("Alert: misses above", spans(["upper_misses"]), ABOVE, on("Nights outside")),
         annotation("Alert: misses below", spans(["lower_misses"]), BELOW, on("Nights outside")),
@@ -591,10 +613,10 @@ def page_board(board):
         values.update({"value": base["mappings"]} if base.get("mappings") else {})
         custom = base.get("custom", {})
         panels.append({
-            "type": p["type"], "title": p["title"], "section": section, "description": p["description"], "sql": p["targets"][0]["queryText"], "postgres": TO_POSTGRES[p["targets"][0]["queryText"]], "unit": base.get("unit"),
+            "type": "timeseries" if p["type"] == "trend" else p["type"], "title": p["title"], "section": section, "description": p["description"], "sql": p["targets"][0]["queryText"], "postgres": TO_POSTGRES[p["targets"][0]["queryText"]], "unit": base.get("unit"),
             "colors": {n: shades(ms) for n, ms in values.items()},
             "hidden": [o["matcher"]["options"] for o in over if {"id": "custom.hidden", "value": True} in o["properties"]],
-            "series": {o["matcher"]["options"]: look(o) for o in over} if p["type"] == "timeseries" else {},
+            "series": {o["matcher"]["options"]: look(o) for o in over if any(q["id"] == "color" for q in o["properties"] if isinstance(q, dict))} if p["type"] in ("timeseries", "trend") else {},
             "gap": (custom.get("spanNulls") or 0) // 1000, "minimum": custom.get("axisSoftMin"), "symlog": "scaleDistribution" in custom})
     names = {p["id"]: p["title"] for p in board["panels"]}
     return {"panels": panels, "variables": {v["name"]: {"sql": v["query"], "postgres": TO_POSTGRES[v["query"]]} for v in board["templating"]["list"] if v["type"] == "query"},

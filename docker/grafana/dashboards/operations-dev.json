@@ -872,7 +872,6 @@
    },
    "fieldConfig": {
     "defaults": {
-     "noValue": "—",
      "custom": {
       "align": "auto",
       "cellOptions": {
@@ -881,6 +880,78 @@
      }
     },
     "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "rule"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 140
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "action"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 150
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "severity"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 80
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "since"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 100
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "measured"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 100
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "value / limit"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 130
+       }
+      ]
+     },
      {
       "matcher": {
        "id": "byName",
@@ -941,7 +1012,7 @@
       "x": 0,
       "y": 15,
       "w": 12,
-      "h": 8
+      "h": 12
      },
      "targets": [
       {
@@ -964,7 +1035,6 @@
      },
      "fieldConfig": {
       "defaults": {
-       "noValue": "—",
        "custom": {
         "align": "auto",
         "cellOptions": {
@@ -981,7 +1051,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 130
+          "value": 115
          }
         ]
        },
@@ -994,6 +1064,44 @@
          {
           "id": "custom.width",
           "value": 70
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "candidate"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "auto",
+           "wrapText": true
+          }
+         },
+         {
+          "id": "custom.wrapText",
+          "value": true
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "in service"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "auto",
+           "wrapText": true
+          }
+         },
+         {
+          "id": "custom.wrapText",
+          "value": true
          }
         ]
        }
@@ -1013,7 +1121,7 @@
       "x": 12,
       "y": 15,
       "w": 12,
-      "h": 8
+      "h": 12
      },
      "targets": [
       {
@@ -1036,7 +1144,6 @@
      },
      "fieldConfig": {
       "defaults": {
-       "noValue": "—",
        "custom": {
         "align": "auto",
         "cellOptions": {
@@ -1056,6 +1163,25 @@
           "value": 150
          }
         ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "said"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "auto",
+           "wrapText": true
+          }
+         },
+         {
+          "id": "custom.wrapText",
+          "value": true
+         }
+        ]
        }
       ]
      }
@@ -1064,14 +1190,14 @@
      "id": 22,
      "type": "table",
      "title": "Shadow · performance on the same nights",
-     "description": "Both forecast the same nights, only the version in service was used. Range: as shown to readers. The decision compares the mean pinball loss.",
+     "description": "Both forecast the same nights, only the version in service was used. Range: as shown to readers; narrower is better when as many nights are inside. The decision compares the mean pinball loss.",
      "datasource": {
       "type": "frser-sqlite-datasource",
       "uid": "${env}"
      },
      "gridPos": {
       "x": 0,
-      "y": 23,
+      "y": 27,
       "w": 12,
       "h": 9
      },
@@ -1096,7 +1222,6 @@
      },
      "fieldConfig": {
       "defaults": {
-       "noValue": "—",
        "custom": {
         "align": "auto",
         "cellOptions": {
@@ -1113,7 +1238,55 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 250
+          "value": 230
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "candidate"
+        },
+        "properties": [
+         {
+          "id": "custom.width",
+          "value": 85
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "in service"
+        },
+        "properties": [
+         {
+          "id": "custom.width",
+          "value": 85
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "difference"
+        },
+        "properties": [
+         {
+          "id": "custom.width",
+          "value": 85
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "7-day average"
+        },
+        "properties": [
+         {
+          "id": "custom.width",
+          "value": 110
          }
         ]
        }
@@ -1122,7 +1295,7 @@
     },
     {
      "id": 23,
-     "type": "timeseries",
+     "type": "trend",
      "title": "Shadow · running difference in pinball loss",
      "description": "Sum over the nights so far of the loss of the candidate minus the loss of the version in service. Below zero the candidate is ahead.",
      "datasource": {
@@ -1131,7 +1304,7 @@
      },
      "gridPos": {
       "x": 12,
-      "y": 23,
+      "y": 27,
       "w": 12,
       "h": 9
      },
@@ -1142,12 +1315,10 @@
         "type": "frser-sqlite-datasource",
         "uid": "${env}"
        },
-       "queryType": "time series",
-       "rawQueryText": "SELECT CAST(strftime('%s', json_extract(r.value, '$.day')) AS INTEGER) AS time, json_extract(r.value, '$.running') AS running, 0 AS zero FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.nights') r ORDER BY 1",
-       "queryText": "SELECT CAST(strftime('%s', json_extract(r.value, '$.day')) AS INTEGER) AS time, json_extract(r.value, '$.running') AS running, 0 AS zero FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.nights') r ORDER BY 1",
-       "timeColumns": [
-        "time"
-       ]
+       "queryType": "table",
+       "rawQueryText": "SELECT r.key + 1 AS night, json_extract(r.value, '$.day') AS day, json_extract(r.value, '$.running') AS running, 0 AS zero FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.nights') r ORDER BY 1",
+       "queryText": "SELECT r.key + 1 AS night, json_extract(r.value, '$.day') AS day, json_extract(r.value, '$.running') AS running, 0 AS zero FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.nights') r ORDER BY 1",
+       "timeColumns": []
       }
      ],
      "options": {
@@ -1161,7 +1332,8 @@
        "sort": "none",
        "maxWidth": 380,
        "maxHeight": 420
-      }
+      },
+      "xField": "night"
      },
      "fieldConfig": {
       "defaults": {
@@ -1238,13 +1410,49 @@
           }
          }
         ]
+       },
+       {
+        "matcher": {
+         "id": "byValue",
+         "options": {
+          "reducer": "allIsNull",
+          "op": "gte",
+          "value": 1
+         }
+        },
+        "properties": [
+         {
+          "id": "custom.hideFrom",
+          "value": {
+           "legend": true,
+           "tooltip": true,
+           "viz": true
+          }
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "night"
+        },
+        "properties": [
+         {
+          "id": "custom.axisLabel",
+          "value": "night of the trial"
+         },
+         {
+          "id": "decimals",
+          "value": 0
+         }
+        ]
        }
       ]
      }
     },
     {
      "id": 24,
-     "type": "timeseries",
+     "type": "trend",
      "title": "Shadow · real demand and both forecasts",
      "description": "Real demand of each night of the trial, the middle forecast of both, and their ranges as thin lines.",
      "datasource": {
@@ -1253,7 +1461,7 @@
      },
      "gridPos": {
       "x": 0,
-      "y": 26,
+      "y": 30,
       "w": 24,
       "h": 9
      },
@@ -1264,12 +1472,10 @@
         "type": "frser-sqlite-datasource",
         "uid": "${env}"
        },
-       "queryType": "time series",
-       "rawQueryText": "SELECT CAST(strftime('%s', json_extract(r.value, '$.day')) AS INTEGER) AS time, json_extract(r.value, '$.real') AS real, json_extract(r.value, '$.candidate') AS candidate, json_extract(r.value, '$.c_lower') AS c_lower, json_extract(r.value, '$.c_upper') AS c_upper, json_extract(r.value, '$.in_service') AS in_service, json_extract(r.value, '$.a_lower') AS a_lower, json_extract(r.value, '$.a_upper') AS a_upper FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.nights') r ORDER BY 1",
-       "queryText": "SELECT CAST(strftime('%s', json_extract(r.value, '$.day')) AS INTEGER) AS time, json_extract(r.value, '$.real') AS real, json_extract(r.value, '$.candidate') AS candidate, json_extract(r.value, '$.c_lower') AS c_lower, json_extract(r.value, '$.c_upper') AS c_upper, json_extract(r.value, '$.in_service') AS in_service, json_extract(r.value, '$.a_lower') AS a_lower, json_extract(r.value, '$.a_upper') AS a_upper FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.nights') r ORDER BY 1",
-       "timeColumns": [
-        "time"
-       ]
+       "queryType": "table",
+       "rawQueryText": "SELECT r.key + 1 AS night, json_extract(r.value, '$.day') AS day, json_extract(r.value, '$.real') AS real, json_extract(r.value, '$.candidate') AS candidate, json_extract(r.value, '$.c_lower') AS c_lower, json_extract(r.value, '$.c_upper') AS c_upper, json_extract(r.value, '$.in_service') AS in_service, json_extract(r.value, '$.a_lower') AS a_lower, json_extract(r.value, '$.a_upper') AS a_upper FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.nights') r ORDER BY 1",
+       "queryText": "SELECT r.key + 1 AS night, json_extract(r.value, '$.day') AS day, json_extract(r.value, '$.real') AS real, json_extract(r.value, '$.candidate') AS candidate, json_extract(r.value, '$.c_lower') AS c_lower, json_extract(r.value, '$.c_upper') AS c_upper, json_extract(r.value, '$.in_service') AS in_service, json_extract(r.value, '$.a_lower') AS a_lower, json_extract(r.value, '$.a_upper') AS a_upper FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.nights') r ORDER BY 1",
+       "timeColumns": []
       }
      ],
      "options": {
@@ -1283,7 +1489,8 @@
        "sort": "none",
        "maxWidth": 380,
        "maxHeight": 420
-      }
+      },
+      "xField": "night"
      },
      "fieldConfig": {
       "defaults": {
@@ -1293,7 +1500,8 @@
         "spanNulls": null,
         "fillOpacity": 0,
         "axisSoftMin": null,
-        "axisPlacement": "left"
+        "axisPlacement": "left",
+        "axisLabel": "${note_unit}"
        }
       },
       "overrides": [
@@ -1505,6 +1713,42 @@
           }
          }
         ]
+       },
+       {
+        "matcher": {
+         "id": "byValue",
+         "options": {
+          "reducer": "allIsNull",
+          "op": "gte",
+          "value": 1
+         }
+        },
+        "properties": [
+         {
+          "id": "custom.hideFrom",
+          "value": {
+           "legend": true,
+           "tooltip": true,
+           "viz": true
+          }
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "night"
+        },
+        "properties": [
+         {
+          "id": "custom.axisLabel",
+          "value": "night of the trial"
+         },
+         {
+          "id": "decimals",
+          "value": 0
+         }
+        ]
        }
       ]
      }
@@ -1520,9 +1764,9 @@
      },
      "gridPos": {
       "x": 0,
-      "y": 35,
+      "y": 39,
       "w": 24,
-      "h": 10
+      "h": 15
      },
      "targets": [
       {
@@ -1545,7 +1789,6 @@
      },
      "fieldConfig": {
       "defaults": {
-       "noValue": "—",
        "custom": {
         "align": "auto",
         "cellOptions": {
@@ -1554,6 +1797,66 @@
        }
       },
       "overrides": [
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "in_service"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "in service"
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "error_candidate"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "error candidate"
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "error_in_service"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "error in service"
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "pinball_candidate"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "pinball candidate"
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "pinball_in_service"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "pinball in service"
+         }
+        ]
+       },
        {
         "matcher": {
          "id": "byRegexp",
@@ -1678,6 +1981,26 @@
        {
         "id": "custom.lineWidth",
         "value": 2
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byValue",
+       "options": {
+        "reducer": "allIsNull",
+        "op": "gte",
+        "value": 1
+       }
+      },
+      "properties": [
+       {
+        "id": "custom.hideFrom",
+        "value": {
+         "legend": true,
+         "tooltip": true,
+         "viz": true
+        }
        }
       ]
      }
@@ -1893,6 +2216,26 @@
         }
        }
       ]
+     },
+     {
+      "matcher": {
+       "id": "byValue",
+       "options": {
+        "reducer": "allIsNull",
+        "op": "gte",
+        "value": 1
+       }
+      },
+      "properties": [
+       {
+        "id": "custom.hideFrom",
+        "value": {
+         "legend": true,
+         "tooltip": true,
+         "viz": true
+        }
+       }
+      ]
      }
     ]
    }
@@ -1900,7 +2243,7 @@
   {
    "id": 15,
    "type": "timeseries",
-   "title": "Nights inside the range, last ${window} at each date",
+   "title": "Inside the range, last ${window} at each date",
    "description": "Share of the ${window} that end on each date whose real demand was inside the range. Served is what readers saw, raw is the model before the adjustment; limits apply to raw. ${note_coverage} Shade: an alert about this measure was open, orange for a warning, red for critical; point at its top edge for the dates and the limit. A gap in the line is a night without a real number. Blue dashed line: another version went into service. Grey dashed line: a candidate was discarded.",
    "datasource": {
     "type": "frser-sqlite-datasource",
@@ -2090,6 +2433,26 @@
           8,
           6
          ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byValue",
+       "options": {
+        "reducer": "allIsNull",
+        "op": "gte",
+        "value": 1
+       }
+      },
+      "properties": [
+       {
+        "id": "custom.hideFrom",
+        "value": {
+         "legend": true,
+         "tooltip": true,
+         "viz": true
         }
        }
       ]
@@ -2290,6 +2653,26 @@
         }
        }
       ]
+     },
+     {
+      "matcher": {
+       "id": "byValue",
+       "options": {
+        "reducer": "allIsNull",
+        "op": "gte",
+        "value": 1
+       }
+      },
+      "properties": [
+       {
+        "id": "custom.hideFrom",
+        "value": {
+         "legend": true,
+         "tooltip": true,
+         "viz": true
+        }
+       }
+      ]
      }
     ]
    }
@@ -2445,6 +2828,26 @@
         }
        }
       ]
+     },
+     {
+      "matcher": {
+       "id": "byValue",
+       "options": {
+        "reducer": "allIsNull",
+        "op": "gte",
+        "value": 1
+       }
+      },
+      "properties": [
+       {
+        "id": "custom.hideFrom",
+        "value": {
+         "legend": true,
+         "tooltip": true,
+         "viz": true
+        }
+       }
+      ]
      }
     ]
    }
@@ -2462,7 +2865,7 @@
     "x": 0,
     "y": 30,
     "w": 24,
-    "h": 18
+    "h": 20
    },
    "targets": [
     {
@@ -2485,7 +2888,6 @@
    },
    "fieldConfig": {
     "defaults": {
-     "noValue": "—",
      "custom": {
       "align": "auto",
       "cellOptions": {
@@ -2526,7 +2928,7 @@
       "properties": [
        {
         "id": "custom.width",
-        "value": 150
+        "value": 120
        }
       ]
      },
@@ -2538,7 +2940,7 @@
       "properties": [
        {
         "id": "custom.width",
-        "value": 230
+        "value": 130
        }
       ]
      },
@@ -2562,7 +2964,7 @@
       "properties": [
        {
         "id": "custom.width",
-        "value": 200
+        "value": 230
        }
       ]
      },
@@ -2574,7 +2976,7 @@
       "properties": [
        {
         "id": "custom.width",
-        "value": 170
+        "value": 190
        }
       ]
      },
@@ -2586,7 +2988,7 @@
       "properties": [
        {
         "id": "custom.width",
-        "value": 190
+        "value": 110
        }
       ]
      },
@@ -2598,7 +3000,7 @@
       "properties": [
        {
         "id": "custom.width",
-        "value": 230
+        "value": 125
        }
       ]
      },
@@ -2610,7 +3012,140 @@
       "properties": [
        {
         "id": "custom.width",
-        "value": 190
+        "value": 115
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "why"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "auto",
+         "wrapText": true
+        }
+       },
+       {
+        "id": "custom.wrapText",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "quality check"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "auto",
+         "wrapText": true
+        }
+       },
+       {
+        "id": "custom.wrapText",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "shadow trial"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "auto",
+         "wrapText": true
+        }
+       },
+       {
+        "id": "custom.wrapText",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "outcome"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "auto",
+         "wrapText": true
+        }
+       },
+       {
+        "id": "custom.wrapText",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "in service"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "auto",
+         "wrapText": true
+        }
+       },
+       {
+        "id": "custom.wrapText",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "dataset"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "auto",
+         "wrapText": true
+        }
+       },
+       {
+        "id": "custom.wrapText",
+        "value": true
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "steps"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "auto",
+         "wrapText": true
+        }
+       },
+       {
+        "id": "custom.wrapText",
+        "value": true
        }
       ]
      }

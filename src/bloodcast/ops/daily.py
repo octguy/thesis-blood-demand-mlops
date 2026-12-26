@@ -390,6 +390,8 @@ def _labels(ctx: Context, lineage: Decisions, event: dict, details: dict) -> dic
     version = lineage.version.get(said, "") if gate else event["model_version"]
     reason = "manual" if event["event"] == "rollback" else details.get("reason", "") if gate else lineage.reason.get(version, "")
     kind, outcome = ("gate", event["event"].removeprefix("gate_")) if gate else ("shadow", event["event"])
+    if event["event"] == "promote" and lineage.reason.get(version) == "initial":  # nobody was there to have a trial beside
+        kind, outcome = "monitoring", "first model in service"
     return {"labels": records.labels(ctx, kind, event["date"], version=version, trigger=records.trigger(reason), outcome=outcome, decision=said),
             "shown": records.run_name(event["date"], kind, version, outcome)}
 

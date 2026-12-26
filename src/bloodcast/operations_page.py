@@ -203,6 +203,7 @@ def render(query, env: str, start: date | None, end: date | None, dialect: str =
             else:
                 notes = [(a["span"], [{**r, "color": a["color"]} for r in run(a[dialect])]) for a in board["annotations"] if original in a["panels"]]
                 if panel["section"] and rows:  # a trial has its own days
+                    rows = [{"time": _ms(date.fromisoformat(r["day"])) // 1000, **{k: v for k, v in r.items() if k not in ("day", "night")}} for r in rows]
                     first_night, last_night = rows[0]["time"], rows[-1]["time"] + DAY
                     body = _chart(panel, rows, [], [], first_night, last_night)
                 else:

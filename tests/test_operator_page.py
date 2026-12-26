@@ -230,7 +230,7 @@ def test_mae_is_the_mean_absolute_error_of_the_window(store):
 
 
 def test_coverage_shows_served_and_raw_with_target_and_limits_from_the_state(store):
-    got = run(store, sql_of("Nights inside the range, last ${window} at each date"))
+    got = run(store, sql_of("Inside the range, last ${window} at each date"))
     mon = monitoring(store)
     pd.testing.assert_series_equal(got["served"], mon["served_rolling_coverage"].rename("served"), check_names=False)
     pd.testing.assert_series_equal(got["raw"], mon["rolling_coverage"].rename("raw"), check_names=False)
@@ -861,6 +861,6 @@ def test_run_history_and_explanations():
         assert not re.search(r"\$\{(psi_)?window\}(?! at each date)", title), title
     assert alerts["y"] + alerts["h"] == runs["y"] < panels["Average error (MAE), last ${window} at each date"]["gridPos"]["y"]
     for title, text in [("Forecast quality alerts", "before it became critical"), ("Decisions", "tolerance"),
-                        ("Pinball loss, last ${window} at each date", "both ends of the range"), ("Nights inside the range, last ${window} at each date", "before the adjustment"),
+                        ("Pinball loss, last ${window} at each date", "both ends of the range"), ("Inside the range, last ${window} at each date", "before the adjustment"),
                         ("Shift of demand (PSI), last ${psi_window} at each date", "bigger shift")]:
         assert text in panels[title]["description"]

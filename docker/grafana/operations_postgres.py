@@ -254,9 +254,9 @@ def of_trial(part, names):
 
 
 def trial_line(names):
-    day, rows = epoch("(r.value ->> 'day')"), each(f"{TRIAL} -> 'nights'")
-    return (f"SELECT {day} AS time, " + ", ".join(f"(r.value ->> '{n}')::float8 AS {n}" for n in names)
-            + f" FROM {rows} AS r(value) ORDER BY 1")
+    """By night of the trial, so that 14 nights fill the chart whatever period the page shows. `day` names each night."""
+    rows = each(f"{TRIAL} -> 'nights'")
+    return "SELECT r.key::int AS night, r.value ->> 'day' AS day, " + ", ".join(f"(r.value ->> '{n}')::float8 AS {n}" for n in names) + f" FROM {rows} WITH ORDINALITY AS r(value, key) ORDER BY 1"
 
 
 SHADOW_TITLE = f"SELECT COALESCE({TRIAL} ->> 'title', {text(state('shadow_flag'), 'text')}, 'no trial recorded') AS value"

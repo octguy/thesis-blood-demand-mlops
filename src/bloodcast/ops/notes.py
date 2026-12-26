@@ -49,7 +49,7 @@ def build(state: dict) -> dict:
                 else "The rule is \"not worse\", so a difference of 0.0 % is promoted: the candidate has learned from newer data.",
         "rules": {
             "error_too_high": f"mean pinball loss {nights}, in {unit} · chart Pinball loss",
-            "coverage_too_low": f"share of nights inside the raw range {nights} · chart Nights inside the range",
+            "coverage_too_low": f"share of nights inside the raw range {nights} · chart Inside the range",
             "upper_misses": f"nights with demand above the range {nights} · chart Nights outside the range",
             "lower_misses": f"nights with demand below the range {nights} · chart Nights outside the range",
             "demand_drift": f"PSI of the last {psi_days} days of demand, no unit · chart Shift of demand",

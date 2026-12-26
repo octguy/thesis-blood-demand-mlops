@@ -1,6 +1,8 @@
 # Kiểm tra từng ô trên các trang
 
 Kiểm tra ngày 23/12/2026, sau khi lần chạy 2019 kết thúc và được niêm phong, trên đúng hệ thống đã chạy năm 2019 (`46280f9`). Không chạy lại đêm nào và không ghi gì vào kho vận hành.
+> Từ 27/12/2026 bảng vận hành được dựng lại: tên ô, cột và cách tính vùng tô khác với bảng dưới đây (xem [ban-giao-devops.md](ban-giao-devops.md), mục Grafana). Tệp này giữ nguyên làm biên bản của lần kiểm tra cũ.
+
 
 **Cách làm.** Gửi truy vấn của từng ô qua chính Grafana (`/api/ds/query`) với khoảng ngày mặc định của trang, rồi đếm số dòng và số giá trị khác rỗng. Với trang Production, các đường theo ngày được so với tệp `export.zip` trong gói 2019 đã niêm phong. Sau đó mở từng trang bằng trình duyệt và xem ảnh chụp.
 

@@ -223,8 +223,8 @@ services:
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /tmp/dashboards/operations.json
       BLOODCAST_MLFLOW_URL: ${BLOODCAST_MLFLOW_URL:-http://127.0.0.1:${MLFLOW_PORT:-5000}}
       BLOODCAST_MLFLOW_DEV_URL: ${BLOODCAST_MLFLOW_DEV_URL:-}   # bàn làm việc MLflow; trống: không có liên kết
-      # Liên kết từ bảng lượt chạy sang Prefect: mặc định tắt như trên dashboard; lớp phủ demo bật.
       BLOODCAST_DASHBOARD_REFRESH: ${BLOODCAST_DASHBOARD_REFRESH:-10s}  # off: khi kỳ chạy đã xong
+      # Liên kết từ bảng lượt chạy sang Prefect: mặc định tắt như trên dashboard; lớp phủ demo bật.
       BLOODCAST_PREFECT_URL: ${BLOODCAST_PREFECT_URL:-}
       # Khoảng thời gian mặc định của dashboard (năm vận hành trong cấu hình; ./demo tự điền). Trống: một năm gần nhất.
       # `store_name` của cấu hình vận hành (./demo tự điền); mặc định khớp với OPS_CONFIG mặc định.
