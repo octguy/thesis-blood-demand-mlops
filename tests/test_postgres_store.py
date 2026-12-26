@@ -54,6 +54,8 @@ CLOCK = {"recorded_at", "issued_at", "started_at", "finished_at", "seconds", "at
 def place():
     schema = f"t_{uuid.uuid4().hex}"
     yield f"{URL}#{schema}"
+    if not URL:  # the SQLite half of a test runs without a PostgreSQL server, and then there is no schema to drop
+        return
     conn = database.connect(f"{URL}#{schema}", 10)
     conn.script(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
     conn.close()
