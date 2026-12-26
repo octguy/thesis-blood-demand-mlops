@@ -449,7 +449,7 @@ def one_line(sql):
     return " ".join(sql.split())
 
 
-NAMES = ("PIPELINE", "LAST_RUN", "ENVIRONMENT", "CHAMPION", "CHALLENGER", "NEXT_REVIEW", "AUTOMATION", "ALERTS", "PINBALL", "COVERAGE",
+NAMES = ("PIPELINE", "LAST_RUN", "ENVIRONMENT", "CHAMPION", "CHALLENGER", "NEXT_REVIEW", "AUTOMATION", "ALERTS", "MAE", "PINBALL", "COVERAGE",
          "MISSES", "PSI", "NIGHTS", "FLOW_RUNS", "DECISIONS", "MARKS", "WINDOW", "PSI_WINDOW")
 RULES = (["error_too_high"], ["coverage_too_low"], ["upper_misses", "lower_misses"], ["demand_drift"])
 TO_POSTGRES = {one_line(globals()[n]): one_line(getattr(postgres, n)) for n in NAMES}

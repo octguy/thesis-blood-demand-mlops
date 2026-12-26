@@ -143,6 +143,12 @@ SELECT i.value ->> 'rule' AS rule,
 FROM h, LATERAL {each('h.incidents')} AS i(value)
 ORDER BY (i.value ->> 'level') != 'CRITICAL', since
 """
+MAE = f"""
+WITH r AS (SELECT date, abs_error, ROW_NUMBER() OVER (ORDER BY date) AS rn FROM monitoring), n AS (SELECT {WINDOW_DAYS} AS n)
+SELECT {epoch('a.date')} AS time, CASE WHEN COUNT(*) = n.n THEN AVG(b.abs_error) END AS rolling, a.abs_error AS daily
+FROM n, r a JOIN r b ON b.rn BETWEEN a.rn - (SELECT n FROM n) + 1 AND a.rn
+WHERE {within('a.date')} GROUP BY a.rn, a.date, a.abs_error, n.n ORDER BY a.date
+"""
 PINBALL = f"""
 SELECT {epoch('date')} AS time, rolling_score AS rolling, score AS daily,
   {num(state('reference_score'))} AS reference,
