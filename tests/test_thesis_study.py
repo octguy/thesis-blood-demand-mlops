@@ -9,6 +9,8 @@ import pandas as pd
 import pytest
 import yaml
 
+from test_daily import _fake_zenodo
+
 from bloodcast.models import make_model
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,7 +57,14 @@ def test_a_stored_forecast_scores_exactly_as_it_did(name, tmp_path):
     assert study.score(study.read_forecasts(tmp_path / "f.csv"), Q) == study.score(made, Q)
 
 
-def test_locked_settings_are_even_and_use_known_columns():
+@pytest.fixture
+def invented_file(tmp_path, monkeypatch):
+    """Invented demand in the format and on the days of the public file, which is not in the repository."""
+    _fake_zenodo(tmp_path / "fake.csv", start="2016-01-01", end="2018-12-31")
+    monkeypatch.setattr(study, "DATA", tmp_path / "fake.csv")
+
+
+def test_locked_settings_are_even_and_use_known_columns(invented_file):
     assert {np.prod([len(v) for v in m["grid"].values()]) for m in CFG["models"].values()} == {12}
     assert {m["base"].get("target_anchor") for m in CFG["models"].values()} == {CFG["target_anchor"]}
     assert CFG["lookback_days"] is None
@@ -122,7 +131,7 @@ def test_settings_grid_and_edges():
     assert study.at_edge({"a": 2, "b": 0}, grid) == []
 
 
-def test_average_yardstick_uses_only_the_past_week():
+def test_average_yardstick_uses_only_the_past_week(invented_file):
     frame = study.load_frame(CFG).loc[:"2017-01-31"]
     made = study.fit_trial({"frame": frame, "spec": study.average_spec(Q), "start": "2017-01-01", "end": "2017-01-31", "refit_days": 30})["forecasts"]
     centre = frame["y"].shift(1).rolling(7).mean().loc[made.index]
