@@ -1,10 +1,10 @@
 # Kết quả kiểm tra độ bền của phương pháp
 
-Các phép thử dự báo ngoài T10 dùng chuỗi nhu cầu tiểu cầu hằng ngày của Zenodo 14651033. Nhóm đã biết kết quả chính của tiểu cầu năm 2018 và 2019 trước khi viết [giao thức kiểm tra độ bền](giao-thuc-kiem-tra-do-ben.md). Các phép thử này không thay đổi cấu hình vận hành.
+Các phép thử dự báo ngoài T10 dùng chuỗi nhu cầu tiểu cầu hằng ngày của Zenodo 14651033. Nhóm đã biết kết quả chính của tiểu cầu năm 2018 và 2019 trước khi viết [giao thức kiểm tra độ bền](giao-thuc-kiem-tra-do-ben.md). Nhóm giữ nguyên các lựa chọn dự báo. Sau diễn tập O2, nhóm đã sửa cách xử lý lượt chạy bị ngắt.
 
 ## 1. Tóm tắt
 
-**Chỉ T5 còn rõ sau hiệu chỉnh Holm.** Trên hai mô hình dự báo tiểu cầu được thử, huấn luyện lại giúp nhiều hơn khi dự báo thẳng nhu cầu. Khi dự báo phần lệch so với trung bình 90 ngày, lợi ích của huấn luyện lại chưa rõ.
+**Trong sáu phép chính ★, chỉ T5 còn rõ sau hiệu chỉnh Holm.** Trên hai mô hình dự báo tiểu cầu được thử, huấn luyện lại giúp nhiều hơn khi dự báo thẳng nhu cầu. Khi dự báo phần lệch so với trung bình 90 ngày, lợi ích của huấn luyện lại chưa rõ.
 
 | Câu hỏi | Kết quả |
 | --- | --- |
@@ -16,12 +16,15 @@ Các phép thử dự báo ngoài T10 dùng chuỗi nhu cầu tiểu cầu hằn
 | T5. Mức nền có vai trò gì? | Lợi ích của huấn luyện lại giảm 0,100 túi khi có mức nền. |
 | T6. Nghiên cứu phát hiện được khác biệt cỡ nào? | Năm 2019, mức giảm có thể phát hiện với xác suất 80% là 3,0–3,7% khi so với A và 0,8–1,7% cho C so với B hoặc B so với S2. |
 | T7. Nếu lỗi dữ liệu hiếm thì sao? | Trong kịch bản không lỗi năm 2019, C bớt 51 thao tác so với A kiểm tra hằng tuần. |
-| T8. Lỗi phần mềm được bắt ở đâu? | Đang thử lỗi phần mềm. Chưa có kết luận về nơi phát hiện lỗi. |
+| T8. Lỗi phần mềm được bắt ở đâu? | Trong 24 lỗi đã cài, kiểm thử hành vi phát hiện trước tiên 19 lỗi, đối chiếu cấu hình phát hiện 4 lỗi và kiểm tra trong đêm phát hiện 1 lỗi (F10). |
 | T9. Khoảng dự báo có đáng tin? | Năm 2019, độ phủ của A là 72,3%, của C là 79,7%. Độ phủ không đều giữa các ngày trong tuần. |
-| T10. Có cần huấn luyện lại với hồng cầu? | Huấn luyện lại giảm rõ pinball. Chưa đủ bằng chứng về độ phủ. Không xảy ra lần đổi mô hình nào. |
+| T10. Có cần huấn luyện lại với hồng cầu? | Huấn luyện lại giảm rõ pinball. Chưa đủ bằng chứng về tác động riêng của huấn luyện lại lên độ phủ. Không xảy ra lần đổi mô hình nào. |
 | T11. Phản ứng nhanh hơn có giúp không? | Chưa thấy lợi ích rõ của việc cảnh báo sớm hơn hoặc huấn luyện lại ngay. |
 | T12. Có nên chọn lại biến? | Bộ biến phụ thuộc mạnh vào năm chọn. Khi lấy mẫu lại năm 2017, tỷ lệ chọn đúng bộ đang dùng chỉ từ 8,5% đến 34,2% tùy mô hình. Không thêm chức năng chọn lại biến theo cảnh báo, kể cả ở trạng thái tắt. Không khuyến nghị bật. |
-| O2. Mất bao lâu để phục hồi? | Chưa có báo cáo hoàn chỉnh về thời gian phục hồi. |
+| O1. Các đêm trên AWS có đúng giờ? | Nhật ký AWS còn được thu thập đến hết 26/01/2027. Chưa kết luận về độ ổn định. |
+| O2. Mất bao lâu để phục hồi? | Trên bản sao, sau khi sửa và đợi đủ 15 phút từ lúc nhận lượt, 3/3 lần thử cho dự báo khớp sau 16,609–22,108 giây kể từ lúc gọi lại. Trên AWS vẫn cần người gọi lại trong đêm. |
+| O3. Chỉ đọc hướng dẫn có đủ để tái lập? | Cả hai tác nhân đều cho rằng hướng dẫn cũ chưa đủ. Cả hai tái lập được năm 2018. Chỉ một tác nhân tái lập được năm 2019 sau khi tự tạo tag. |
+| O3. Hồ sơ nào giúp truy vết tốt hơn? | Hai bên hòa, mỗi bên đúng 14/15 câu. Chỉ dùng tệp của A tốn ít bước và ít thời gian hơn. Hệ thống lưu thêm bằng chứng theo đêm. |
 
 **Kết luận chung có thể bảo vệ.** Lợi ích của huấn luyện lại phụ thuộc vào chuỗi. Trên tiểu cầu, khi đã có mức nền tự cập nhật thì lợi ích tăng thêm chưa rõ. Trên hồng cầu tại bệnh viện, pinball giảm rõ. Hệ thống cần đo liên tục hiệu quả từng bước.
 
@@ -29,7 +32,7 @@ Các phép thử dự báo ngoài T10 dùng chuỗi nhu cầu tiểu cầu hằn
 
 Giao thức được khóa lúc 14:48 UTC ngày 27/12/2026 sau hai lượt rà soát độc lập (28 điểm rồi 8 điểm, theo giao thức). Nhóm đã sửa nguy cơ dùng dữ liệu tương lai và một phép so thiên vị cho C trước khi chạy.
 
-Nhóm phát lại năm cách vận hành trên 2018 và 2019. Sai lệch lớn nhất so với dự báo đã lưu là 2,84e-14 túi. Ngày 01/03/2019 thiếu số thật. Giá trị của tuần trước chỉ dùng để tạo biến cho ngày sau. Ngày khuyết bị loại khi học, chỉnh khoảng, chấm và đếm ngày.
+Trong bản phát lại dùng để phân tích thống kê, nhóm chạy năm cách vận hành trên 2018 và 2019. Sai lệch lớn nhất so với dự báo đã lưu là 2,84e-14 túi. Ngày 01/03/2019 thiếu số thật. Giá trị của tuần trước chỉ dùng để tạo biến cho ngày sau. Ngày khuyết không được dùng để học, chỉnh khoảng hay tính số ngày có điểm. Hệ thống vẫn phát dự báo cho ngày đó.
 
 - **A** giữ nguyên mô hình, không chỉnh khoảng. **S1** thêm kiểm tra dữ liệu. **S2** thêm chỉnh khoảng dựa trên 56 sai số gần nhất.
 - **B** thêm huấn luyện lại mỗi 90 ngày. **C** còn theo dõi số ngày vượt cận trên. Khi có ít nhất 7 ngày vượt cận trong 28 ngày, hệ thống có thể so bảy mô hình. Ứng viên phải qua 28 ngày chạy thử song song trước khi thay mô hình đang dùng.
@@ -224,7 +227,7 @@ Trung bình đều có pinball 3,957 năm 2018 và 4,725 năm 2019. Độ phủ 
 
 Nhóm chỉ có dữ liệu học từ 30/01 đến 31/12/2016 cho lần đầu. Năm 2017 đã dùng để chọn biến và thông số. Khi bước sang 2018, C giữ lịch sử điều chỉnh và mô hình đã chọn.
 
-C đổi mô hình 17 lần trong 6 đợt độc lập. Có 4/10 lần và 2/4 đợt đủ ngày đi đúng hướng. Cổng kiểm tra sẽ chặn 3/84 lần huấn luyện lại.
+C đổi mô hình 17 lần trong 6 đợt. Có 4/10 lần và 2/4 đợt đủ ngày đi đúng hướng. Cổng kiểm tra sẽ chặn 3/84 lần huấn luyện lại.
 
 **Câu có thể dùng.** Sau hiệu chỉnh, chưa phân biệt được B với S2 hoặc C với B khi gộp hai năm cuối. Không chỉnh khoảng thì độ phủ giảm qua các năm. Tuổi mô hình tăng cùng năm lịch nên chưa thể tách hai tác động. Trong phép so mô tả, B học trên toàn bộ quá khứ có lợi rõ so với chỉ học 337 ngày gần nhất.
 
@@ -408,7 +411,33 @@ S1, B và C kiểm tra và chặn năm loại lỗi dữ liệu theo cùng quy t
 
 ### T8. Lỗi trong phần mềm được bắt ở đâu?
 
-> **Chưa có kết quả.**
+**Câu hỏi.** Lỗi nào lọt qua kiểm thử trước khi phát hành và lớp nào phát hiện tiếp?
+
+**Cách làm.** Một mô hình ngôn ngữ đã đọc mã nguồn nhưng chưa xem kiểm thử chọn 24 lỗi. Nhóm khóa danh sách bằng mã băm rồi cài từng lỗi vào một bản sao riêng. Chỉ thử kịch bản phát hành ngày 01/07/2019, từ cùng trạng thái cuối tháng 6. Mỗi bản chạy trực tiếp với SQLite và MLflow cục bộ đến hết năm hoặc khi bị chặn.
+
+**Bảng T8. Số lỗi phát hiện theo lớp**
+
+| Lớp | Phát hiện đầu tiên | Kể cả lỗi lớp khác đã bắt |
+| --- | ---: | --- |
+| Kiểm thử hành vi | 19 | 19 |
+| Đối chiếu cấu hình | 4 | 4 |
+| Kiểm tra hoặc dừng trong đêm | 1 | 7 |
+| Cổng huấn luyện lại | 0 | 1 |
+| So sánh và chạy thử song song | 0 | Không có lỗi riêng của ứng viên |
+| Cảnh báo mới cho người trong 28 đêm đầu | 0 | 2 |
+| Kiểm chứng độc lập có huấn luyện lại | 0 | 19 |
+
+**Cách đọc.** Cột “Phát hiện đầu tiên” chỉ tính mỗi lỗi một lần theo thứ tự lớp trong bảng. Cột cuối có thể trùng. Ở F21–F24, đối chiếu cấu hình là bằng chứng yếu hơn kiểm thử hành vi vì chỉ cho biết giá trị khác lựa chọn đã khóa. Chưa thể kết luận dự báo sai. Chỉ tính sai khác mới so với đối chứng vì chính đối chứng đã có lỗi thứ tự thời gian trong bước kiểm chứng.
+
+F10 ghi nhiệt độ cao nhất vào cột nhiệt độ thấp nhất. Cả 85 mục kiểm tra trước phát hành đã chạy đều qua. Ngay đêm đầu, hệ thống từ chối chạy vì dữ liệu cũ thay đổi. Nếu bỏ phần kiểm tra trước phát hành, các lớp sau không phát hiện thêm gì ở F02, F19. Với F03, chương trình kiểm chứng dừng vì lỗi trước khi kết luận.
+
+Trong T8, nhóm không chạy các kiểm tra cần Docker, PostgreSQL hoặc Terraform. Một đêm dừng vì lỗi cũng được ghi nhận, dù thông báo có thể chưa chỉ đúng nguyên nhân.
+
+**Câu có thể dùng.** Trong 24 lỗi đã định trước, 23 lỗi được phát hiện trước phát hành, trong đó 4 lỗi nhờ đối chiếu cấu hình. Lỗi còn lại khiến đêm đầu tiên từ chối chạy. Không lỗi nào trong danh sách lọt qua tất cả các lớp đã chạy.
+
+**Không được viết.** “Kiểm thử hành vi bắt được mọi lỗi trước phát hành” hoặc “Hệ thống phát hiện được mọi lỗi phần mềm”.
+
+*Tệp:* `t8_faults.csv`.
 
 ### T9. Khoảng dự báo đáng tin đến đâu?
 
@@ -473,7 +502,7 @@ Các lượt chạy hằng đêm bắt đầu trước khi khóa giao thức. Ph
 
 ### T11. Phát hiện và phản ứng nhanh hơn có giúp dự báo tiểu cầu không?
 
-C chỉ đếm ngày vượt cận trên. Trong khi ứng viên đang chạy thử, cảnh báo có thể mở lại nhưng không bắt đầu phép so mới. Bản nhạy hơn cho phép so lại sau 7 ngày. Bản huấn luyện ngay giữ nguyên loại mô hình. Hai lần học do cảnh báo phải cách nhau ít nhất 28 ngày.
+Để mở phép so mô hình, C chỉ đếm ngày vượt cận trên. Trong khi ứng viên đang chạy thử, cảnh báo có thể mở lại nhưng không bắt đầu phép so mới. Bản nhạy hơn cho phép so lại sau 7 ngày. Bản huấn luyện ngay giữ nguyên loại mô hình. Hai lần học do cảnh báo phải cách nhau ít nhất 28 ngày.
 
 **Bảng T11a. Chênh lệch với B, trừ dòng cuối** (trung bình bảy mô hình)
 
@@ -641,15 +670,92 @@ Mỗi lượt chọn xét cả bảy mô hình. Cột bộ đổi đếm các b�
 
 ### O1. Nhật ký vận hành trên Amazon Web Services (AWS)
 
-> **Chưa có kết quả.**
+**Đang theo dõi.** Nhật ký AWS còn được thu thập đến hết 26/01/2027. Chưa kết luận về độ ổn định. Nhóm sẽ báo số đêm đúng giờ, số đêm lỗi và thời gian mỗi đêm.
 
 ### O2. Diễn tập phục hồi trên bản sao
 
-> **Chưa có kết quả.**
+**Câu hỏi.** Khi xảy ra sự cố, người vận hành phải làm gì và mất bao lâu để đọc lại được dự báo đúng?
+
+**Cách làm.** Từ cùng bản lưu đến hết 30/11/2019, nhóm diễn tập 6 tình huống, mỗi tình huống 3 lần trên một máy chủ dùng PostgreSQL và kho mô phỏng S3. Riêng tình huống ngắt tiến trình được thử lại sau khi sửa. Đồng hồ chạy từ lúc ngắt hoặc từ lệnh đầu tiên đến khi đọc được dự báo chính trong PostgreSQL. Người thực hiện biết trước các bước. Khi cần chạy đêm kế tiếp, nhóm lùi mốc nhận lượt để chạy ngay.
+
+**Bảng O2. Thời gian tính bằng giây, theo thứ tự lần thử.** Hai cột thời gian cùng tính từ đầu. Dấu gạch ngang chỉ tình huống không cần chạy đêm kế tiếp.
+
+| Thao tác | Đến dự báo đầu | Đến dự báo kế tiếp | Lượt khớp |
+| --- | --- | --- | --- |
+| Nối lại PostgreSQL rồi chạy lại | 24,591 / 19,935 / 19,603 | – | 3/3 |
+| Ngắt trước khi ghi, xóa dấu nhận lượt bằng SQL rồi chạy lại (trước sửa) | 21,399 / 19,771 / 19,526 | – | 3/3 |
+| Ngắt trước khi ghi, đợi rồi gọi lại (sau sửa) | 908,876 / 902,430 / 903,537 | – | 3/3 |
+| Quay từ mô hình 5 về mô hình 4 | 67,318 / 67,150 / 70,854 | – | 3/3 |
+| Tạm dừng rồi bật lại tự đổi mô hình | 68,206 / 65,324 / 62,380 | 180,547 / 174,183 / 167,487 | 3/3 |
+| Nạp bản sao lưu vào hai kho trống | 53,649 / 51,894 / 52,914 | – | 3/3 |
+| Lùi phiên bản phần mềm rồi đổi lại | 53,883 / 63,809 / 56,784 | 136,989 / 152,335 / 142,779 | 3/3 |
+
+**Cách đọc.** Khớp nghĩa là đúng theo mô hình cần dùng. Khi quay về mô hình 4, nhóm đối chiếu với phép tính riêng của mô hình này nên dự báo khác lần chạy bình thường của mô hình 5. Phép thử không đo sai số so với nhu cầu thật.
+
+**Ngắt ngay trước khi ghi dự báo.** Gọi lại ngay trả mã thành công nhưng không làm gì. Trước sửa, muốn chạy lại ngay phải kiểm tra kho rồi xóa dấu nhận lượt bằng SQL. Sau sửa, khi đủ 15 phút từ lúc nhận lượt và tiến trình cũ đã nhả khóa, người vận hành có thể gọi lại mà không cần SQL. Tính riêng từ lần gọi lại đó đến khi có dự báo mất 22,108 / 16,609 / 17,127 giây. Thời gian từ lúc ngắt trong bảng bao gồm cả thời gian chờ thực.
+
+Bản sửa [PR #43](https://github.com/octguy/thesis-blood-demand-mlops/pull/43) đã được hợp nhất và triển khai trên AWS. Lịch chỉ khởi chạy tác vụ một lần mỗi ngày lúc 20 giờ Việt Nam. Nếu tiến trình bị ngắt, muốn có lại dự báo trong đêm đó, người vận hành vẫn phải gọi lại.
+
+**Câu có thể dùng.** Trên bản sao, cả 21 lượt đều cho dự báo khớp theo mô hình cần dùng và giữ nguyên 372 dự báo cũ. Phép đo không bao gồm thời gian phát hiện và chẩn đoán sự cố bất ngờ, cũng không đợi sao lưu xong.
+
+**Không được viết.** “AWS tự khôi phục sau 15 phút” hoặc “Mọi bản sao lưu đều nguyên vẹn”. Chỉ thử ngắt trước lúc ghi. Ở lần cuối sau sửa, PostgreSQL có đủ dấu vết của cả hai mô hình nhưng thiếu tệp truy vết riêng của mô hình chạy thử trong bản sao lưu mới.
+
+*Tệp:* `o2_drills.csv`, `o2_drill2_fixed.csv`.
 
 ### O3. Tái lập và truy vết bởi tác nhân phần mềm
 
-> **Chưa có kết quả.**
+#### O3a. Chỉ đọc hướng dẫn có đủ để tái lập?
+
+**Cách làm.** Giao thức dự kiến ba tác nhân. Nhóm có kết quả của hai tác nhân bắt đầu từ bản công khai `34d65e2` và dữ liệu Zenodo. Với năm cách vận hành và mốc MA7 + ResQ, nhóm đối chiếu pinball, sai số tuyệt đối trung bình và độ phủ. Với từng cặp, nhóm so chênh lệch và hai đầu khoảng tin cậy theo [bảng 4a và 4b](meetings/2026-12-26-bao-cao-tien-do.md). Tính khớp đến chữ số đã công bố. Riêng repro-2 tự đối chiếu năm cách vận hành. Nhóm kiểm tra thêm mốc dự báo và các cặp so từ tệp tác nhân để lại.
+
+**Bảng O3a. Kết quả sau khi tác nhân đọc thêm mã nguồn**
+
+| Tác nhân | Năm | Chỉ số khớp | Cặp so khớp |
+| --- | ---: | --- | --- |
+| repro-1 | 2018 | 18/18 | 6/6 |
+| repro-1 | 2019 | 18/18 | 6/6 |
+| repro-2 | 2018 | 18/18 | 6/6 |
+| repro-2 | 2019 | Dừng vì thiếu tag | – |
+
+**Nhận xét của cả hai tác nhân.** Hướng dẫn lúc đó chưa đủ để làm lại nghiên cứu. Cả hai phải tìm lệnh chạy trong mã nguồn và xử lý hai đường dẫn khác nhau đến tệp Zenodo. Kho công khai còn thiếu tag `prod2019-protocol-v2`. Tác nhân repro-2 dừng phép so năm 2019 tại đây. Tác nhân repro-1 tự tạo tag cục bộ ở bản đang có. Lượt này cho số khớp nhưng dùng commit khác bản khóa.
+
+**Bảng O3b. Kiểm chứng lịch sử do từng tác nhân tự dựng và so với cách C**
+
+| Tác nhân | Lịch sử | Đêm | Kiểm tra đạt | Ngày chấm | Độ lệch dự báo lớn nhất (túi) |
+| --- | --- | --- | --- | ---: | ---: |
+| repro-1 | Production 2019 | 365/365 | 19/19 | 364 | 0 |
+| repro-2 | Staging 2018 | 365/365 | 19/19 | 365 | 0 |
+
+**Cách đọc.** Repro-1 phải tìm cách ghi phiên bản mã, xuất kho và kiểm chứng có huấn luyện lại. Năm 2019 có dự báo cho cả ngày thiếu số thật nhưng ngày đó không được chấm. Độ lệch trong bảng đo giữa lịch sử mới và kết quả nghiên cứu do cùng tác nhân tính. Gói bằng chứng Production gốc chưa công khai.
+
+**Câu có thể dùng.** Cả hai tác nhân đều cho rằng hướng dẫn cũ chưa đủ. Cả hai tái lập được năm 2018. Chỉ một tác nhân tái lập được năm 2019 sau khi tự tạo tag. Sau phép thử, nhóm đã công bố tag gốc, tệp ZIP kết quả và [hướng dẫn mới](tai-lap.md). Các lượt trên chưa đánh giá hướng dẫn mới.
+
+**Không được viết.** “Chỉ cần làm theo hướng dẫn cũ là tái lập được cả hai năm” hoặc “Đã kiểm chứng độc lập gói Production gốc”.
+
+*Tệp:* `o3_reproduction.csv` (cột `repro_2` để trống năm 2019 vì chưa chạy được), `o3_verification.csv`.
+
+#### O3b. Hồ sơ nào giúp trả lời câu hỏi truy vết?
+
+**Cách làm.** Nhóm mở 6 phiên mới của cùng mô hình Gemini 4 Neon để đọc hồ sơ dự báo năm 2019. Khác với thiết kế ghép cặp ban đầu, không phiên nào làm cả hai bộ. Mỗi phiên chỉ nhận một bộ hồ sơ và trả lời năm câu về mô hình, dữ liệu, thay đổi, sự cố và tính lại dự báo. Cách A có cả sổ kiểm tra tuần được dựng theo quy trình. Mô hình soạn đáp án cũng là mô hình làm bài. Một mô hình khác kiểm tra lại đáp án. Hai biến thể đề được phân không đều giữa hai bên.
+
+**Bảng O3c. Điểm theo quy tắc đã định và tổng công việc của từng bên**
+
+| Hồ sơ | Phiên | Đúng | Đúng một phần | Sai | Bước | Giây |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Chỉ tệp của A | 3 | 14 | 0 | 1 | 58 | 738 |
+| Hệ thống | 3 | 14 | 0 | 1 | 83 | 1225 |
+
+**Cách đọc.** Hai bên hòa, mỗi bên đúng 14/15 câu. Chỉ dùng tệp của A tốn ít bước và ít thời gian hơn. Hệ thống lưu thêm bằng chứng theo đêm. Mỗi bước là một mục được đánh số, có thể gồm nhiều lệnh. Nhóm cộng thời gian tự ghi của từng phiên, kể cả chuẩn bị và kết thúc. Một số phiên dùng hệ thống còn thử huấn luyện lại ngoài yêu cầu.
+
+Cả hai câu sai đều ở câu hỏi về sự cố ngày 09/03. Một phiên của A suy từ thiếu nhật ký ra không ai can thiệp. Một phiên dùng hệ thống phủ nhận mọi sự kiện trong tháng dù có bản ghi xác nhận ngày thiếu.
+
+**Mô tả bổ sung, không phải thước đo định trước.** Quy tắc chấm tính đúng cả câu trả lời “không thể biết” nếu tác nhân trả lời đủ phần kiểm tra được và chỉ ra bằng chứng thiếu. Ở câu 2 (dữ liệu có bị sửa hoặc xóa về sau) và câu 5 (căn cứ xác nhận dữ liệu và mã gốc), A trả lời như vậy cho phần này 6/6 lần. Hệ thống cung cấp bằng chứng 6/6 lần qua bản chụp DVC và mã băm gói phần mềm lưu cùng mô hình. Phạm vi xác nhận chỉ gồm các mốc và gói mã đã lưu.
+
+**Câu có thể dùng.** Hai cách hòa điểm và đều tính lại được dự báo đã phát hành. Chỉ dùng tệp của A cần ít bước hơn trong các phiên này, còn hồ sơ hệ thống cho phép kiểm tra thêm nguồn gốc dự báo.
+
+**Không được viết.** “Hai bộ hồ sơ có khả năng kiểm toán như nhau” hoặc “Nhân viên bệnh viện thao tác nhanh hơn với A”. Đây là các phiên của một mô hình, không có người dùng tham gia. Nhật ký do tác nhân tự ghi. Các phiên của A có tạo rồi xóa tệp đệm. Không có bản ghi công cụ độc lập để xác nhận mọi thao tác và việc cách ly.
+
+*Tệp:* `o3_tracing.csv`. Các cột `run_*` chỉ tính một lần mỗi phiên.
 
 ## 4. Trả lời ngắn cho hội đồng
 
@@ -664,16 +770,21 @@ Mỗi lượt chọn xét cả bảy mô hình. Cột bộ đổi đếm các b�
 | Nếu không có lỗi thì còn lợi ích gì? | Năm 2019 trên tiểu cầu, C bớt 51 thao tác so với kiểm tra tay hằng tuần. | T7 |
 | Cảnh báo sớm hơn có giúp không? | Chưa thấy lợi ích rõ trên chuỗi tiểu cầu. | T11 |
 | Bộ biến có ổn định không? | Bộ biến phụ thuộc mạnh vào năm chọn. Khi lấy mẫu lại năm 2017, tỷ lệ chọn đúng bộ đang dùng chỉ từ 8,5% đến 34,2% tùy mô hình. Không thêm chức năng chọn lại biến theo cảnh báo, kể cả ở trạng thái tắt. Không khuyến nghị bật. | T12 |
-| Đã đo khả năng bắt lỗi phần mềm và phục hồi chưa? | Đang thử lỗi phần mềm. Chưa có kết luận về nơi phát hiện lỗi. Chưa có báo cáo hoàn chỉnh về thời gian phục hồi. | T8, O2 |
+| Có lỗi nào qua hết kiểm thử trước phát hành? | Trong 24 lỗi đã cài, kiểm thử hành vi phát hiện trước tiên 19 lỗi, đối chiếu cấu hình phát hiện 4 lỗi và kiểm tra trong đêm phát hiện 1 lỗi (F10). | T8 |
+| Đã đo độ ổn định trên AWS chưa? | Nhật ký AWS còn được thu thập đến hết 26/01/2027. Chưa kết luận về độ ổn định. | O1 |
+| Đêm bị ngắt có tự chạy lại không? | Không. Trên bản sao, sau khi sửa và đợi đủ 15 phút từ lúc nhận lượt, 3/3 lần thử cho dự báo khớp sau 16,609–22,108 giây kể từ lúc gọi lại. Trên AWS vẫn cần người gọi lại trong đêm. | O2 |
+| Hướng dẫn cũ có đủ để tái lập? | Cả hai tác nhân đều cho rằng hướng dẫn cũ chưa đủ. Cả hai tái lập được năm 2018. Chỉ một tác nhân tái lập được năm 2019 sau khi tự tạo tag. | O3a |
+| Hệ thống có giúp trả lời đúng nhiều câu hơn? | Hai bên hòa, mỗi bên đúng 14/15 câu. Chỉ dùng tệp của A tốn ít bước và ít thời gian hơn. Hệ thống lưu thêm bằng chứng theo đêm. | O3b |
 
 ## 5. Hạn chế phải nêu cùng kết quả
 
 - Các phép ★ xét chuỗi tiểu cầu công khai. Nhóm đã xem cả hai năm. Trước khi viết T5, nhóm đã thấy dự báo của mô hình cây thay đổi nhiều hơn mô hình tuyến tính khi huấn luyện lại trên năm 2018.
 - Khoảng tin cậy theo ngày phụ thuộc vào những đợt đổi đã xảy ra. Số đợt ít nên khoảng có thể quá hẹp. Thử nghiệm trước trong giao thức cho độ bao phủ khoảng 92–94% với khối 14 ngày. Mức ý nghĩa 5% chỉ gần đúng.
-- Bảy mô hình là một tập cố định. Bản phát lại không thực thi cổng chặn huấn luyện lại. T3 và T4 đếm riêng các lần cổng sẽ chặn.
+- Bảy mô hình là một tập cố định. Bản phát lại thống kê ở T3 và T4 chỉ đếm các lần cổng sẽ chặn huấn luyện lại. Khi thử lỗi phần mềm ở T8, cổng thực sự hoạt động.
 - T12 dùng cả các đối chiếu biết trước kết quả. Không dùng chúng để dự báo lợi ích khi vận hành. Sự khác nhau về thứ tự cột cũng ảnh hưởng việc chọn biến.
 - Với hồng cầu, các lượt chạy bắt đầu trước khi khóa giao thức. Phép so theo quy tắc đã khóa chỉ xét chuỗi ở bệnh viện này. Người đọc không thể kiểm tra số liệu riêng.
-- T8 và O2 chưa có kết quả hoàn chỉnh. Chưa thể suy ra khả năng bắt lỗi phần mềm hay thời gian phục hồi thực tế.
+- T8 chỉ xét danh sách lỗi đã chọn và đợt phát hành tháng 7. O2 diễn tập theo kịch bản trên bản sao, chưa đo thời gian phục hồi trên AWS. Nhật ký AWS còn được thu thập đến hết 26/01/2027. Chưa kết luận về độ ổn định.
+- O3 chỉ có hai lượt tái lập, đều cần đọc mã nguồn. Điểm truy vết chấp nhận câu trả lời có căn cứ về thiếu bằng chứng. Các phiên của cùng mô hình không cho biết người dùng sẽ làm nhanh hay chính xác đến đâu.
 
 ## 6. Đưa vào khóa luận ở đâu?
 
@@ -683,13 +794,15 @@ Mỗi lượt chọn xét cả bảy mô hình. Cột bộ đổi đếm các b�
 | Lưới thiết lập (T1), mức nền trên tiểu cầu (T5), độ ổn định bộ biến (T12) | Chương 5, phần kiểm tra độ bền |
 | Thành phần của C, cách lấy trung bình, tuổi mô hình, thao tác, độ phủ và phản ứng nhanh (T2–T4, T7, T9, T11) | Chương 6, phần vận hành |
 | Đối chiếu bằng lời với hồng cầu tại bệnh viện | Phần thảo luận và hạn chế |
-| Lỗi phần mềm, diễn tập và tái lập (T8, O2, O3) | Phần vận hành khi có kết quả |
+| Lỗi phần mềm và diễn tập phục hồi (T8, O2) | Chương 6, phần kiểm soát lỗi và khôi phục |
+| Tái lập và truy vết (O3) | Chương 6, phần bằng chứng vận hành. Đưa bảng chi tiết vào phụ lục. |
+| Nhật ký AWS (O1) | Bổ sung vào chương 6 sau khi kết thúc theo dõi |
 
 ## 7. Chạy lại
 
 Để dựng lại tài liệu từ các bảng công khai đã lưu, chạy `python tools/write_robustness_results.py` ở thư mục gốc. Phần T10 chỉ chứa lời kết luận đã được phép công bố.
 
-Để chạy lại các phép tính công khai, cần dữ liệu Zenodo, các dự báo và bằng chứng của nghiên cứu gốc. Chạy phần tập tin cậy mô hình và đối chiếu biến đã dò thông số trên máy giữ dự báo của T3 và T12.
+Các lệnh dưới đây ghi lại cách nhóm tính các bảng thống kê. Ngoài dữ liệu Zenodo, chúng cần tag khóa giao thức độ bền không công khai, dự báo và bằng chứng của nghiên cứu gốc. Phần tập tin cậy mô hình và đối chiếu biến đã dò thông số cần dự báo của T3 và T12. Các lệnh này không cài lại lỗi T8, diễn tập O2 hay chạy các phiên O3.
 
 ```bash
 python tools/run_robustness_study.py --stage all --workers 5 --references ~/thesis-runs
