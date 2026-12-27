@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { serve } from './serve';
 
-// A copy of the public platelet store of 2019; those tests are skipped without it.
+// A copy of the public model pool store of 2019; those tests are skipped without it.
 const store = process.env.STAFF_STORE;
 
 const press = (page: Page, what: ReturnType<Page['locator']>, touch: boolean) => (touch ? what.tap() : what.click());
@@ -16,7 +16,7 @@ const top = (page: Page, where: string) => page.locator(where).evaluate(e => e.g
 async function firstScreen(page: Page) {
   for (const place of ['.bc .f', '.bc .error', '.bc .range']) await expect(page.locator(place)).toBeInViewport({ ratio: 1 });
   const lines = await page.locator('.bc .range .n').evaluate(e => { const r = document.createRange(); r.selectNodeContents(e.firstChild!); return r.getClientRects().length; });
-  expect(lines).toBe(1); // "57 – 120" never breaks
+  expect(lines).toBe(1); // the range never breaks
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 }
 
@@ -152,7 +152,9 @@ test.describe('platelets 2019', () => {
     await page.goto(at.page);
     await firstScreen(page);
     await expect(page.locator('.bc .f')).toContainText('28 ngày gần nhất dự báo sai nhiều hơn bình thường');
-    await expect(page.locator('.bc .range .n')).toHaveText('57 – 120 túi');
+    await expect(page.locator('.bc .f .n')).toHaveText('91 túi');
+    await expect(page.locator('.bc .range .n')).toHaveText('59 – 124 túi');
+    await expect(page.locator('.bc .error .n')).toHaveText('26,8 túi');
     await openMonths(page, !!hasTouch);
     await page.setViewportSize({ width: 320, height: 720 });
     const overflow = () => page.locator('.bm').evaluate(month => month.querySelector('table')!.scrollWidth - month.clientWidth);
@@ -164,13 +166,13 @@ test.describe('platelets 2019', () => {
     await press(page, page.getByRole('button', { name: /^02\/2019/ }), !!hasTouch);
     await expect(page.locator('.bm')).toContainText('Tháng 02/2019');
     await expect(page.locator('.bm .note')).toContainText('số dự kiến đã làm tròn');
-    await expect(page.locator('.st-key-bc_month tr', { hasText: '02/2019' }).locator('td').nth(1)).toHaveText('23,5');
-    for (const [month, day, cells] of [['11/2019', '22/11', ['119', '90', '67 – 118', '▲cao hơn', '+29']], ['08/2019', '15/08', ['112', '78', '62 – 98', '▲cao hơn', '+34']],
-      ['07/2019', '15/07', ['62', '75', '63 – 91', '▼thấp hơn', '−13']]] as const) {
+    await expect(page.locator('.st-key-bc_month tr', { hasText: '02/2019' }).locator('td').nth(1)).toHaveText('22,7');
+    for (const [month, day, cells] of [['11/2019', '22/11', ['119', '95', '72 – 119', '✓trong mức', '+24']], ['08/2019', '15/08', ['112', '83', '61 – 101', '▲cao hơn', '+29']],
+      ['07/2019', '24/07', ['64', '86', '65 – 103', '▼thấp hơn', '−22']]] as const) {
       await press(page, page.getByRole('button', { name: new RegExp('^' + month) }), !!hasTouch);
       await expect(page.locator('.bm')).toContainText('Tháng ' + month);
       await expect(page.locator('.bm tr', { hasText: day }).locator('td')).toHaveText([...cells]);
-      if (month === '11/2019') await expect(page.locator('.st-key-bc_month tr', { hasText: month }).locator('td')).toHaveText(['2.947', '13,6', '6']);
+      if (month === '11/2019') await expect(page.locator('.st-key-bc_month tr', { hasText: month }).locator('td')).toHaveText(['2.947', '13,7', '6']);
     }
   });
 });
@@ -199,6 +201,6 @@ test.describe('platelets 2019, presenter', () => {
   test('31/07 does not warn', async ({ page }) => {
     await pick(page, '31072019');
     await expect(page.locator('.bc .f')).toContainText('Chưa có cảnh báo');
-    await expect(page.locator('.bc .error')).toContainText('8,5');
+    await expect(page.locator('.bc .error')).toContainText('9,0');
   });
 });
