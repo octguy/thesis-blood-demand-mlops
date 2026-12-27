@@ -1,0 +1,15 @@
+commit: 9d10670dfe1cf6bb2e3403feb30d81ec65381116
+protocol_commit: f16549e330778950dab9fecc2137f4ffcfee4c05
+data_dvc_md5: 9f043561ec5c17a809c1238e0172e3fc
+data_dvc_folder_md5: a3bf643ace785c68f205602a09e70adc.dir
+data_sha256: 31bb59b343dd6d01cebfa683be6de87e9adb14b0ed59d0aade4806ed0d80b6d4
+cache: 89aed25267d27cff0678e1a780083800114394a1a2b5c2fcd042d8f926521147
+command: /home/thinh0704hcm/bloodcast-robustness/src/../.venv/bin/python tools/run_robustness_study.py
+  --stage all --workers 5 --references ../refs
+stage: T12
+inference: descriptive, unadjusted
+combinations: 64
+alert_version_may_be_added_switched_off: false
+alert_version_recommended: false
+note: 'The hindsight minimum uses future data. The condition for adding the alert
+  version is easy: without any benefit it is met in about 25 to 50 of 100 cases.'

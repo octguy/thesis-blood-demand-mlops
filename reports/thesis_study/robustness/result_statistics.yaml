@@ -1,0 +1,105 @@
+protocol_commit: f16549e330778950dab9fecc2137f4ffcfee4c05
+tables:
+  t6_pairs.csv: /home/ubuntu/thesis-blood-demand-mlops/.venv/bin/python tools/robustness_statistics.py
+    --stage statistics
+  t7_scenarios.csv: /home/ubuntu/thesis-blood-demand-mlops/.venv/bin/python tools/robustness_statistics.py
+    --stage statistics
+  t9_calibration.csv: /home/ubuntu/thesis-blood-demand-mlops/.venv/bin/python tools/robustness_statistics.py
+    --stage statistics
+  t6_previous.csv: /home/ubuntu/thesis-blood-demand-mlops/.venv/bin/python tools/robustness_statistics.py
+    --stage statistics
+  t6_events.csv: /home/ubuntu/thesis-blood-demand-mlops/.venv/bin/python tools/robustness_statistics.py
+    --stage statistics
+  t6_switches.csv: /home/ubuntu/thesis-blood-demand-mlops/.venv/bin/python tools/robustness_statistics.py
+    --stage statistics
+  t6_mcs_2018.csv: /home/thinh0704hcm/bloodcast-robustness/src/../.venv/bin/python
+    tools/robustness_statistics.py --stage mcs
+  t6_mcs_2019.csv: /home/thinh0704hcm/bloodcast-robustness/src/../.venv/bin/python
+    tools/robustness_statistics.py --stage mcs
+inference: Descriptive only. T6.4 adjusts each prior decision family separately (Holm
+  and BH at 5%, 50,000 draws).
+bootstrap:
+  draws: 10000
+  draws_p: 50000
+  seed: 42
+  blocks:
+  - 14
+  - 7
+  - 28
+  pooling: Resampled separately per year and averaged by scored days; blocks never
+    cross a year or missing day.
+T6: Ex-post directional MDE from centred bootstrap quantiles (q0.975 - q0.20 and q0.80
+  - q0.025) beside 2.8 SD, in bags and % of pair reference pinball. HLN horizon-1
+  Student-t DM with Bartlett HAC lags 13 (main), 6, 27 by calendar day (assumes stationarity,
+  which regime-switching pairs violate). 90% MCS (T_R main, T_max) at block 14 on
+  90-day adjusted models.
+events: 2018 alert level 7, C vs B, 28-day shadow (main) and 14-day shadow. No event
+  resampling; recomputed without switches from alerts opened in April 2018, with 7-model
+  day-block intervals.
+T7: Additive impacts c0 + k*c1 against A (monthly, weekly, daily) with all 12 months
+  and without December; outage kept apart from the five data faults (where S1, B and
+  C act identically, so the benefit belongs to data checks). The thesis author reported
+  rare faults on 2026-12-27 (verbal report, no measured count).
+T9: y <= q at each quantile. Inclusive coverage. Monday = 1. Tertiles of A's median
+  forecast in that year (ties by date). Longest streak above upper bound and outside
+  range; missing days break a streak.
+historical:
+  recomputed: 34
+  unavailable: 59
+  by_family:
+    predictors_2018:
+      m: 7
+      holm_005: 0
+      bh_005: 0
+    cadence_2018:
+      m: 5
+      holm_005: 0
+      bh_005: 0
+    alert_level_2018_shadow14:
+      m: 5
+      holm_005: 0
+      bh_005: 0
+    alert_level_2018_shadow28:
+      m: 5
+      holm_005: 0
+      bh_005: 0
+    policies_2018:
+      m: 6
+      holm_005: 0
+      bh_005: 0
+    policies_2019:
+      m: 6
+      holm_005: 0
+      bh_005: 0
+t6_mcs_2018:
+  T_R:
+  - lightgbm
+  - xgboost
+  - elasticnet
+  - hist_gbdt
+  - lasso
+  - ridge
+  - quantile_regression
+  T_max:
+  - xgboost
+  - lightgbm
+  - elasticnet
+  - hist_gbdt
+  - lasso
+  - ridge
+  - quantile_regression
+t6_mcs_2019:
+  T_R:
+  - elasticnet
+  - lasso
+  - ridge
+  - quantile_regression
+  - lightgbm
+  - hist_gbdt
+  T_max:
+  - xgboost
+  - lasso
+  - ridge
+  - quantile_regression
+  - lightgbm
+  - hist_gbdt
