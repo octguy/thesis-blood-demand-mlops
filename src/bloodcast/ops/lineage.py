@@ -2,7 +2,8 @@
 
 A decision begins with a quality check (gate), a comparison of models, a refit by the calendar, the first model, or a person.
 Everything that follows for its candidate belongs to it: the training, the trial beside the model in use, the promotion or
-the rejection. A refit of a candidate during its trial goes on with the same decision. docker/grafana holds the same rule in
+the rejection. A refit of a candidate during its trial goes on with the same decision, unless that refit was refused: then the
+trial goes on with the version it had, and the refused one is a decision of its own. docker/grafana holds the same rule in
 SQL, and tests/test_decisions_table.py compares the two.
 """
 
@@ -21,6 +22,7 @@ MANUAL = ("rollback", "pause", "resume")
 def starts(events: list[dict]) -> dict[int, int]:
     """rowid of an event -> rowid of the event its decision began with. `events`: all rows of the store, oldest first."""
     found, by_version, before, proposed = {}, {}, None, None
+    refused = {e["model_version"] for e in events if e["event"] in ("refit_invalid", "refit_blocked")}
     for e in events:
         row, name, version = e["rowid"], e["event"], e["model_version"]
         if name in DATA_EVENTS:
@@ -30,13 +32,15 @@ def starts(events: list[dict]) -> dict[int, int]:
         if name == "train":
             if before and before["event"] in ("gate_pass", "comparison") and before["date"] == e["date"] and d.get("reason") not in ("calendar", "initial"):
                 start = found[before["rowid"]]
-            elif d.get("reason") == "calendar" and "challenger" in d.get("role", "") and proposed is not None:
+            elif d.get("reason") == "calendar" and "challenger" in d.get("role", "") and proposed is not None and version not in refused:
                 start = proposed
             by_version[version] = start
         elif name not in ("gate_pass", "gate_fail", "comparison", *MANUAL):
             start = by_version.get(version, row)
             if name == "proposal":
                 proposed = start
+            elif name in ("promote", "reject", "shadow_abort"):
+                proposed = None  # its trial is over
         found[row], before = start, e
     return found
 

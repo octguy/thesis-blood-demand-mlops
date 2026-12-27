@@ -8,7 +8,7 @@ import re
 import numpy as np
 import pandas as pd
 import pytest
-from test_operator_page import OPS, edited, run, sql_of, store  # noqa: F401
+from test_operator_page import GRAFANA, OPS, edited, run, sql_of, store  # noqa: F401
 from test_policies import LONG, day, empty_mlflow, make, nights  # noqa: F401
 from test_run_tags import assert_one_story
 
@@ -46,6 +46,31 @@ def test_pool(make, changed, outcome):  # noqa: F811
     kept = table[table["outcome"].str.startswith("kept v")]
     assert len(kept) and set(kept["candidate"]) == {"none"} and kept["quality check"].str.startswith("none better").all() and kept["why"].str.startswith("alert: ").all()
     assert (table[table["why"] == "schedule"]["shadow trial"] == "not used for a refit").any()
+
+
+def test_a_refused_refit_of_a_candidate_leaves_its_trial_with_the_version_that_forecast(make):  # noqa: F811
+    ctx = make("pool", LONG, refit_gate={"window_days": 4, "tolerance": 0.0})  # no refit is close enough
+    nights(ctx, LONG)
+    records, events = lineage.build(ctx.store), ctx.store.query("SELECT event, model_version, details FROM model_events ORDER BY rowid")
+    assert_one_story(ctx, records)
+    refused = {e["model_version"]: json.loads(e["details"]) for e in events if e["event"] == "refit_blocked"}
+    assert any("challenger" in d["role"] for d in refused.values())
+    by_version = {v: r for r in records for v in r["versions"]}
+    for version, d in refused.items():
+        assert by_version[version]["versions"] == [version] and by_version[version]["compared_with"] == d["kept"]
+        assert by_version[version]["outcome"] == "discarded at the quality check" and not by_version[version]["service"]
+    ended = [e["model_version"] for e in events if e["event"] in ("promote", "reject") and "shadow_days" in json.loads(e["details"])]
+    assert ended and all(by_version[v]["versions"] == [v] and by_version[v]["check"]["verdict"] == "passed" for v in ended)
+
+
+def test_the_first_model_replaces_nothing_on_the_charts(make, monkeypatch):  # noqa: F811
+    monkeypatch.syspath_prepend(str(GRAFANA))
+    import generate_operations  # noqa: PLC0415
+
+    ctx = make("pool", LONG)
+    nights(ctx, LONG)
+    text = run(ctx.store.path, generate_operations.SWITCHES, last="2030-01-01")["text"]
+    assert len(text) and not text.str.contains("first model|no version|none").any() and text.str.match(r"v\d+ goes into service, replaces v\d+ \(").all()
 
 
 @pytest.mark.parametrize("kind", ["once", "checked", "scheduled"])
