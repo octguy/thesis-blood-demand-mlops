@@ -609,3 +609,22 @@ def test_deadline_uses_the_stored_schedule_and_current_read(behind, monkeypatch)
     received.receive(source, received.folder(store) / "received.csv", "2019-01-03", night=True)
     body = client.get("/").text
     assert "19:05" not in body and "đã đọc số liệu" in body and "dùng từ dự báo 04/01/2019" in body
+
+
+def test_date_and_log_distinguish_first_unknown_and_confirmed_correction(behind, monkeypatch):
+    client = signed_in(page(behind, monkeypatch))
+    assert 'aria-describedby="saved"' in client.get("/").text
+    assert post(client, day="01/01/2019", known="no").status_code == 303
+    assert '>Đã ghi “Chưa biết”.</div>' in client.get("/?day=01/01/2019").text
+    assert post(client, day="01/01/2019", emergency="5", regular="53").status_code == 303
+    body = client.get("/?day=01/01/2019").text
+    assert ">Đã có: 58 (cấp cứu 5, thường 53).</div>" in body
+    question = post(client, day="01/01/2019", emergency="0", regular="0", reason="typing")
+    key = question.text.split('type="checkbox" name="confirm" value="')[1].split('"')[0]
+    assert post(client, day="01/01/2019", emergency="0", regular="0", reason="typing", confirm=key).status_code == 303
+    body = client.get("/").text
+    assert "Lúc nhập (giờ máy, UTC+7)" in body and "Ngày dùng túi" in body
+    zero, filled, first = body.split('<table class="log">')[1].split("<tbody>")[1].split("</tr>")[:3]
+    assert "Nhập nhầm số" in zero and "Xác nhận số đúng" in zero and "0 (0 + 0)" in zero
+    assert 'data-label="Số cũ">chưa biết' in filled and "Bổ sung số" in filled
+    assert 'data-label="Số cũ">chưa có' in first and "Nhập lần đầu" in first

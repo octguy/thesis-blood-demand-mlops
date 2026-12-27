@@ -60,6 +60,10 @@ test('save, reject duplicate, require correction reason and preserve history', a
   await expect(rows).toHaveCount(2);
   await page.reload();
   await expect(rows.nth(1)).toContainText('27 (7 + 20)');
+  await expect(page.locator('#saved')).toContainText('27 (cấp cứu 7, thường 20)');
+  await page.getByLabel('Ngày (ngày/tháng/năm)').fill('2/1/2019');
+  await expect(page.locator('#saved')).toHaveText('Chưa nhập.');
+  await page.getByLabel('Ngày (ngày/tháng/năm)').fill('03/01/2019');
   await enter(page, '7', '20');
   await expect(page.getByText(/Không lưu thêm/)).toBeVisible();
   await enter(page, '7', '21');
@@ -72,6 +76,12 @@ test('save, reject duplicate, require correction reason and preserve history', a
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(1).getByRole('cell')).toContainText(['lan', '03/01/2019', '27 (7 + 20)', '28 (7 + 21)', 'Nhập nhầm số', '04/01/2019']);
   await expect(rows.nth(2)).toContainText('27 (7 + 20)');
+  await page.setViewportSize({ width: 375, height: 700 });
+  for (const cell of await rows.nth(1).getByRole('cell').all()) {
+    const box = await cell.boundingBox();
+    expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+  }
+  expect(await rows.nth(1).evaluate(row => row.scrollWidth <= row.clientWidth)).toBe(true);
 });
 
 test('a refused entry still links to the missing days', async ({ page, desk }) => {

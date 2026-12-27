@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
@@ -28,7 +29,7 @@ from python_multipart.multipart import parse_options_header
 from starlette.formparsers import MultiPartException, MultiPartParser
 
 from .hospital import product_name
-from .ops import entry, received
+from .ops import database, entry, received
 
 CONFIG = os.environ.get("OPS_CONFIG", "configs/public/ops_zenodo_prod2019.yaml")
 COOKIE = "bloodcast_entry"
@@ -63,7 +64,7 @@ app = FastAPI(title="Bloodcast data entry", docs_url=None, redoc_url=None, opena
 
 # The browser writes its own file button in its own language. Without scripts that one stays.
 # The policy below lets this one script run and no other, by its hash.
-PICK = """
+PICK = r"""
 const file = document.getElementById("file"), chosen = document.getElementById("chosen");
 file.className = "own"; document.querySelector(".pick").hidden = chosen.hidden = false;
 const show = () => { chosen.textContent = file.files.length ? file.files[0].name : "Chưa chọn tệp nào"; };
@@ -76,6 +77,14 @@ const updateReason = () => {
 };
 document.querySelectorAll('[name=known]').forEach(input => input.addEventListener("change", updateReason));
 updateReason();
+const date = document.getElementById("day"), saved = document.getElementById("saved");
+const days = JSON.parse(saved.dataset.days);
+date.addEventListener("input", () => {
+    const match = date.value.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (!match) { saved.textContent = ""; return; }
+    const key = [match[3], match[2].padStart(2, "0"), match[1].padStart(2, "0")].join("-");
+    saved.textContent = days[key] || "";
+});
 """
 
 
@@ -155,6 +164,18 @@ code{font-size:13px}summary{cursor:pointer;font-weight:600;color:#1f5fae;text-de
 .pick{display:inline-block;margin-top:4px;padding:8px 14px;border:1px solid #1f5fae;border-radius:6px;color:#1f5fae;cursor:pointer}
 .own{position:absolute;width:1px;height:1px;opacity:0}.own:focus-visible+.pick{outline:3px solid #f0a92b;outline-offset:2px}[hidden]{display:none!important}
 a{color:#1f5fae}
+#saved{margin-top:6px;color:#214d7a;font-weight:600}
+.log td,.note,#chosen{overflow-wrap:anywhere}
+@media(max-width:800px){
+.log,.log tbody,.log tr{display:block}
+.log thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.log tr{margin:0 0 14px;border:1px solid #d9dee6;border-radius:8px;background:#fff;padding:8px 12px}
+.log{background:none}
+.log td{display:grid;grid-template-columns:42% 1fr;gap:8px;padding:6px 0}
+.log td:last-child{border:0}
+.log td[data-label]::before{content:attr(data-label);font-weight:600}
+.log td[colspan]{display:block}
+}
 @media(max-width:480px){.pair{grid-template-columns:1fr}}
 """
 
@@ -190,6 +211,29 @@ def _local(moment: str) -> str:
 
 def _units(emergency, regular) -> str:
     return entry._said((emergency, regular)) if None in (emergency, regular) else f"{emergency + regular} ({emergency} + {regular})"
+
+
+def _saved_values(desk: entry.Desk, cells: dict, entries: dict, day: str) -> str:
+    days = {str(d.date()): "Chưa nhập." for d in pd.date_range(desk.first, desk.today)}
+    days.update({str(d.date()): "Đã có: " + entry._said(pair) + "." for d, pair in cells.items()})
+    days.update({d: "Đã ghi “Chưa biết”." for d, pair in entries.items() if d in days and pair == (None, None)})
+    text = days.get(entry.iso(day), "")
+    return f'<div id="saved" aria-live="polite" data-days="{escape(json.dumps(days, ensure_ascii=False))}">{escape(text)}</div>'
+
+
+def _log(recent: list[dict]) -> str:
+    labels = ("Lúc nhập (giờ máy, UTC+7)", "Người nhập", "Ngày dùng túi", "Số cũ", "Số mới", "Lý do", "Xác nhận", "Dùng từ dự báo")
+    header = "".join(f'<th scope="col">{label}</th>' for label in labels)
+    rows = []
+    for r in recent:
+        old = (r["old_emergency"], r["old_regular"])
+        previous = _units(*old) if r["had_entry"] or old != (None, None) else "chưa có"
+        action = "Chỉ xác nhận" if r["action"] == received.CONFIRMED else "Bổ sung số" if r["had_entry"] else "Nhập lần đầu"
+        values = (_local(r["entered_at"]), r["entered_by"], _day(r["day"]), previous, _units(r["emergency"], r["regular"]),
+                  entry.REASONS.get(r["reason"], action), "Xác nhận số đúng" if r["confirmed"] else "—", _day(r["first_night"]))
+        rows.append("<tr>" + "".join(f'<td data-label="{label}">{escape(value)}</td>' for label, value in zip(labels, values)) + "</tr>")
+    body = "".join(rows) or f'<tr><td colspan="{len(labels)}">Chưa có lần nhập nào.</td></tr>'
+    return f'<table class="log"><thead><tr>{header}</tr></thead><tbody>{body}</tbody></table>'
 
 
 # --- Sign in --------------------------------------------------------------------------------------------------------
@@ -268,23 +312,21 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
     except entry.Refused as exc:
         return _page(TITLE, f"<h1>{escape(TITLE)}</h1>" + _note("bad", "Chưa nhập được", str(exc)), 503)
     with received.log_for(desk.store) as log:
+        log.execute("BEGIN")
         entries, reading = desk.entries(log)
+        recent = database.query(log, f"""
+            SELECT eligible.*, EXISTS (SELECT 1 FROM entries p WHERE p.day = eligible.day AND p.id < eligible.id) AS had_entry
+            FROM {received.ENTRIES} ORDER BY id DESC LIMIT 30""")
         waiting = desk.waiting(log, session["name"])
     cells = desk.cells(entries)
     gaps = _gaps(desk, entries, cells)
     if pending := desk.awaiting_release(entries):
         gaps += _note("late", "Dự báo tạm dừng để duyệt số đã sửa", "Báo người phụ trách duyệt ngày " + ", ".join(map(_day, pending)) + ". Không cần nhập lại.")
-    recent = entry.history(CONFIG)
     token = f'<input type="hidden" name="token" value="{session["token"]}">'
     day = form.get("day") or _day(desk.today)
     unknown = form.get("known") == "no"
     reasons = "".join(f'<option value="{k}"{" selected" if form.get("reason") == k else ""}>{escape(v)}</option>' for k, v in entry.REASONS.items())
     value = {k: escape(form.get(k, ""), quote=True) for k in ("emergency", "regular")}
-    logged = "".join(
-        f"<tr><td class=n>{_local(r['entered_at'])}</td><td>{escape(r['entered_by'])}</td><td class=n>{_day(r['day'])}</td>"
-        f"<td class=n>{_units(r['old_emergency'], r['old_regular']) if r['old_known'] or r['old_emergency'] is not None or r['old_regular'] is not None else 'chưa có'}</td><td class=n>{_units(r['emergency'], r['regular'])}</td>"
-        f"<td>{escape(entry.REASONS.get(r['reason'], 'Xác nhận số đúng' if r['confirmed'] else ''))}</td><td class=n>{_day(r['first_night'])}</td></tr>"
-        for r in recent)
     # The box to tick belongs to the form that asked: `rows` is the table, None when it was the one-day form.
     tick = (f'<label class="choice" style="margin-bottom:16px"><input type="checkbox" name="confirm" value="{escape(key, quote=True)}"> '
             f'Tôi đã kiểm tra lại, số đúng</label>') if key else ""
@@ -298,7 +340,8 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
 <div class="card"><p style="margin-top:0">Hôm nay của hệ thống: <strong>{_day(desk.today)}</strong>. {_deadline(desk, reading)}</p>{gaps}</div>
 {asked}
 <form class="card" method="post" action="save">{token}
-<div class="field"><label for="day">Ngày (ngày/tháng/năm)</label><input id="day" name="day" type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" value="{escape(day, quote=True)}" required></div>
+<div class="field"><label for="day">Ngày (ngày/tháng/năm)</label><input id="day" name="day" type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" value="{escape(day, quote=True)}" aria-describedby="saved" required>
+{_saved_values(desk, cells, entries, day)}</div>
 <fieldset><legend>Số liệu của ngày này</legend>
 <label class="choice"><input type="radio" name="known" value="yes"{"" if unknown else " checked"}> Đã có số (nhập 0 nếu không dùng túi nào)</label>
 <label class="choice"><input type="radio" name="known" value="no"{" checked" if unknown else ""}> Chưa biết (để trống hai ô dưới)</label></fieldset>
@@ -319,8 +362,7 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
 {tick if rows is not None else ""}
 <button>Lưu tất cả</button></form></details>
 <h2>Nhật ký nhập{f" ({len(recent)} lần gần nhất)" if recent else ""}</h2>
-<div class="table"><table><thead><tr><th>Lúc</th><th>Người nhập</th><th>Ngày</th><th>Số cũ</th><th>Số mới</th><th>Lý do</th><th>Dùng từ dự báo</th></tr></thead>
-<tbody>{logged or '<tr><td colspan="7">Chưa có lần nhập nào.</td></tr>'}</tbody></table></div>
+{_log(recent)}
 <p class="hint">Trong ngoặc: cấp cứu + thường.</p><script>{PICK}</script>""", status)
 
 
@@ -347,13 +389,13 @@ def save(request: Request, form: dict = Depends(_form)) -> Response:
         return _entry_page(session, form, _ask(str(exc), "Lưu"), exc.key, status=422)
     except entry.Refused as exc:
         return _entry_page(session, form, _note("bad", "Chưa lưu", str(exc)), status=422)
-    return _saved(session, saved)
+    return _saved(session, saved, day=saved["day"])
 
 
-def _saved(session: dict, saved: dict) -> Response:
+def _saved(session: dict, saved: dict, day: str = "") -> Response:
     message = saved.get("receipt", saved["message"])
     session["said"] = f'<div class="note" role="status"><strong>{escape(message)}</strong></div>'
-    return RedirectResponse("./", 303)  # reloading the page does not send the entry again
+    return RedirectResponse(f"./?day={_day(day)}" if day else "./", 303)  # reloading the page does not send the entry again
 
 
 @app.post("/confirm")
