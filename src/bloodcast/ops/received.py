@@ -28,7 +28,6 @@ import pandas as pd
 import yaml
 
 from .. import hospital, privacy, sources
-from ..pipeline import _file_sha256
 from ..validate import DataValidationError
 from . import database
 from .store import Store, _now, ensure_entry_schema
@@ -156,6 +155,22 @@ def latest_entries(con, night=None) -> dict[str, tuple]:
     return {r["day"]: (r["emergency"], r["regular"]) for r in rows}
 
 
+def pending_totals(store_path, issued: str) -> list[dict]:
+    """Only the latest daily totals entered since the forecast. Never open a log for writing or expose its audit fields."""
+    postgres = database.is_postgres(store_path)
+    path = store_path if postgres else folder(store_path) / "entries.db"
+    if not postgres and not path.is_file():
+        return []
+    with contextlib.closing(database.connect(path, timeout=5, readonly=True)) as log:
+        if postgres and not log.columns("entries"):  # the cloud reader has no access to the log
+            return []
+        return database.query(log, f"""
+            SELECT day, emergency + regular AS total, first_night FROM {ENTRIES}
+            WHERE first_night > ? AND day <= ? AND id IN
+                (SELECT MAX(id) FROM entries WHERE action <> ? GROUP BY day)
+            ORDER BY day DESC""", (issued, issued, CONFIRMED))
+
+
 def confirmation(store_path: str | Path, day, night) -> dict | None:
     """The person's word that the value of `day` is right, if the last thing they said about that day, in time for
     `night`, was a confirmation: of the value already there (entry.confirm) or of an unusual one as it was typed."""
@@ -165,6 +180,11 @@ def confirmation(store_path: str | Path, day, night) -> dict | None:
         rows = database.query(con, f"SELECT * FROM {ENTRIES} WHERE day = ? AND first_night <= ? ORDER BY id DESC LIMIT 1",
                               (str(pd.Timestamp(day).date()), str(pd.Timestamp(night).date())))
     return rows[0] if rows and rows[0]["confirmed"] else None
+
+
+def allowed_gaps(ops: dict, pcfg: dict) -> int | None:
+    """Policies have no number of days that may be missing: they fill every gap (A) or ask about each one (B, C)."""
+    return None if ops.get("policy") else pcfg.get("validation", {}).get("max_missing_days", 0)
 
 
 def asks(ops: dict) -> bool:
@@ -400,6 +420,8 @@ def _cached(cache: Path, md5: str) -> Path:
 def add_version(home: Path, path: str | Path, sha256: str, cache: Path | None = None) -> dict:
     """Store the file a night is about to use as a DVC version. The same content is the same version.
     `cache`: keep it among the versions of another folder."""
+    from ..pipeline import _file_sha256
+
     path, home = Path(path), Path(home)
     _repository(home, cache)
     (home / ".gitignore").write_text("*\n", encoding="utf-8")  # the project's rules let *.dvc files through
@@ -418,6 +440,8 @@ def add_version(home: Path, path: str | Path, sha256: str, cache: Path | None = 
 
 def restore_version(home: Path, version: dict, target: Path) -> Path:
     """Bring one version back with `dvc checkout`, in a folder of its own, and check its SHA-256."""
+    from ..pipeline import _file_sha256
+
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         _repository(work, cache=Path(home) / ".dvc" / "cache")

@@ -6,6 +6,7 @@ import importlib
 import re
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -68,6 +69,7 @@ def test_the_command_line_and_the_page_write_through_the_same_function(desk, mon
 @pytest.mark.parametrize(("day", "emergency", "regular", "says"), [
     ("2019-01-02", 1, 2, "tương lai"), ("2016-12-31", 1, 2, "trước ngày đầu tiên"), ("31/12/2018", 1, 2, "Ngày không hợp lệ"),
     ("2019-01-01", -1, 2, "không được âm"), ("2019-01-01", "abc", 2, "số nguyên"), ("2019-01-01", "1.5", 2, "số nguyên"),
+    ("2019-01-01", "0000000", 2, "tối đa 6 chữ số"), ("2019-01-01", 2, "1234567", "tối đa 6 chữ số"),
     ("2019-01-01", "", 2, "Chưa nhập số cấp cứu"), ("2018-12-31", 1, 2, "đã có số liệu"),
 ])
 def test_wrong_input_is_refused_and_leaves_no_trace(desk, day, emergency, regular, says):
@@ -84,7 +86,10 @@ def test_without_a_policy_an_unusual_value_is_asked_about_but_stops_no_night(des
     client = signed_in(page(desk, monkeypatch))
     for value in (0, int(limit) + 1):
         ask = post(client, day="01/01/2019", emergency="0", regular=str(value))
-        assert ask.status_code == 422 and f"{ratio:g} lần mức thường ngày" in ask.text and "dừng" not in ask.text.lower()
+        assert ask.status_code == 422 and "dừng" not in ask.text.lower()
+        assert ("Tổng bằng 0 túi" in ask.text) == (value == 0)
+        assert (f"cao hơn {ratio:g} lần mức thường ngày" in ask.text) == (value > 0)
+        assert f"Trung bình 90 ngày trước đó: {sum(y[-90:]) / 90:.1f} túi/ngày".replace(".", ",") in ask.text
     assert log(desk) == []
     key = ask.text.split('type="checkbox" name="confirm" value="')[1].split('"')[0]
     assert post(client, day="01/01/2019", emergency="0", regular=str(value), confirm=key).status_code == 303
@@ -137,11 +142,14 @@ def test_a_correction_needs_a_reason_keeps_the_old_value_and_stops_until_it_is_a
     assert saved["needs_release"] and "DỪNG" in saved["message"] and "giữ nguyên" in saved["message"]
     assert saved["waits"] and "Bạn không cần nhập lại" in saved["message"] and "KỊP" not in saved["message"]
     assert not re.search(r"\./|--|\w_\w|\.py|\.ya?ml|release", saved["message"])  # nothing an engineer would type
+    client = signed_in(page(desk, monkeypatch))
+    assert "Báo người phụ trách duyệt ngày 31/12/2018" in client.get("/").text
     with pytest.raises(RuntimeError, match="changed past days: 2018-12-31"):
         run(desk)
     assert desk.rows("SELECT * FROM forecasts") == issued
     monkeypatch.setenv("BLOODCAST_RELEASE_NOTE", "corrected by hand")
     assert run(desk) == ["2019-01-02"]
+    assert "Báo người phụ trách" not in client.get("/").text
     assert desk.rows("SELECT * FROM forecasts WHERE target_date = '2019-01-01'") == issued
 
 
@@ -250,7 +258,7 @@ def test_the_page_says_what_happened(desk, monkeypatch):
     assert bad.status_code == 422 and "số nguyên" in bad.text and "<b>x" not in bad.text
     assert 'href="./?day=01/01/2019"' in bad.text
     assert post(client, day="01/01/2019", emergency=a, regular=b).status_code == 303
-    assert "kịp cho dự báo tiếp theo" in client.get("/").text
+    assert "Đã lưu 01/01/2019" in client.get("/").text
     client.post("/logout", data={"token": client.get("/").text.split('name="token" value="')[1].split('"')[0]})
     assert "Nhật ký" not in client.get("/").text
 
@@ -558,3 +566,104 @@ def test_the_page_speaks_to_the_staff(desk, monkeypatch):
         con.commit()
     kept = client.get("/").text
     assert "27/12/2026 01:05" in kept and "(1 lần gần nhất)" in kept and log(desk)[0]["dvc_md5"][:8] not in kept
+
+
+def test_an_unreliable_number_can_only_be_replaced_by_unknown(behind, monkeypatch):
+    client = signed_in(page(behind, monkeypatch))
+    reason = entry.REASONS["unreliable"]
+    for response in (post(client, day="31/12/2018", emergency=12, regular=56, reason="unreliable"),
+                     send(client, HEAD + f'31/12/2018,12,56,,"{reason}"\n01/01/2019,0,60,,\n')):
+        assert response.status_code == 422 and "chỉ dùng khi chọn “Chưa biết”" in response.text
+    assert log(behind) == []
+    assert post(client, day="31/12/2018", known="no", reason="unreliable").status_code == 303
+
+
+def test_entry_heading_uses_the_configured_product(behind, monkeypatch, tmp_path):
+    assert "Nhập số túi tiểu cầu đã dùng" in page(behind, monkeypatch).get("/").text
+    with open(behind.cfg) as config:
+        ops = yaml.safe_load(config)
+    cfg = tmp_path / "red.yaml"
+    cfg.write_text(yaml.safe_dump({**ops, "display": {"series_label": "khối hồng cầu"}}))
+    client = page(SimpleNamespace(cfg=cfg), monkeypatch)
+    for response in (client.get("/"), signed_in(client).get("/")):
+        assert "<h1>Nhập số túi khối hồng cầu đã dùng</h1>" in response.text
+
+
+def test_the_gap_limit_outlasts_a_save_and_clears_when_enough_days_arrive(behind, monkeypatch):
+    client = signed_in(page(behind, monkeypatch))
+    assert post(client, day="01/01/2019", known="no").status_code == 303
+    saved, reopened = client.get("/").text, client.get("/?day=01/01/2019").text
+    assert "Đã lưu 01/01/2019" in saved and "Đã lưu" not in reopened
+    for body in (saved, reopened):
+        assert "Dự báo sẽ dừng" in body and "Cần nhập số cho ít nhất 1 ngày" in body
+        assert "kịp" not in body.lower() and "Đã ghi “Chưa biết”" in body
+        assert "Lưu trước lượt dự báo tối nay" in body
+    assert post(client, day="02/01/2019", emergency=5, regular=56).status_code == 303
+    assert "Dự báo sẽ dừng" not in client.get("/").text
+
+
+def test_deadline_uses_the_stored_schedule_and_current_read(behind, monkeypatch):
+    client = signed_in(page(behind, monkeypatch))
+    schedule = {"cron": "5 19 * * *"}
+    monkeypatch.setattr(entry.Store, "get_state", lambda self: {**behind.state(), "schedule": schedule})
+    assert "Lưu trước 19:05 theo lịch" in client.get("/").text
+    schedule["cron"] = "0 19 * * 1"
+    assert "Lưu trước lượt dự báo tiếp theo" in client.get("/").text
+    schedule["cron"] = "5 19 * * *"
+    _, source, store = received.upstream(behind.cfg)
+    received.receive(source, received.folder(store) / "received.csv", "2019-01-03", night=True)
+    body = client.get("/").text
+    assert "19:05" not in body and "đang chạy và đã đọc số liệu" in body and "dùng từ dự báo 04/01/2019" in body
+
+
+def test_date_and_log_distinguish_first_unknown_and_confirmed_correction(behind, monkeypatch):
+    client = signed_in(page(behind, monkeypatch))
+    assert 'aria-describedby="saved"' in client.get("/").text
+    assert post(client, day="01/01/2019", known="no").status_code == 303
+    assert '>Đã ghi “Chưa biết”.</div>' in client.get("/?day=01/01/2019").text
+    assert post(client, day="01/01/2019", emergency="5", regular="53").status_code == 303
+    body = client.get("/?day=01/01/2019").text
+    assert ">Đã có: 58 (cấp cứu 5, thường 53).</div>" in body
+    question = post(client, day="01/01/2019", emergency="0", regular="0", reason="typing")
+    key = question.text.split('type="checkbox" name="confirm" value="')[1].split('"')[0]
+    assert post(client, day="01/01/2019", emergency="0", regular="0", reason="typing", confirm=key).status_code == 303
+    body = client.get("/").text
+    assert "Lúc nhập (giờ máy, UTC+7)" in body and "Ngày dùng túi" in body
+    zero, filled, first = body.split('<table class="log">')[1].split("<tbody>")[1].split("</tr>")[:3]
+    assert "Nhập nhầm số" in zero and "Xác nhận số đúng" in zero and "0 (0 + 0)" in zero
+    assert 'data-label="Số cũ">chưa biết' in filled and "Bổ sung số" in filled
+    assert 'data-label="Số cũ">chưa có' in first and "Nhập lần đầu" in first
+
+
+def test_csv_example_and_feedback_belong_to_the_table(behind, monkeypatch):
+    client = page(behind, monkeypatch)
+    assert client.get("/template.csv").status_code == 401
+    sample = signed_in(client).get("/template.csv")
+    assert sample.headers["content-disposition"].startswith("attachment")
+    assert f'"{entry.REASONS["unreliable"]}"' in sample.content.decode("utf-8-sig")
+    assert entry._table(sample.content)[-1][1]["chua_biet"] == "x"
+    for reply, message in ((send(client, HEAD + "01/01/2019,-1,2,,"), "Chưa lưu dòng nào"),
+                           (send(client, HEAD + "01/01/2019,0,0,,"), "Cần xác nhận, chưa lưu")):
+        before, table = reply.text.split('<details class="card" open>')
+        assert message not in before and message in table.split("</details>")[0]
+    assert send(client, HEAD + two_days(behind)).status_code == 303
+    assert "Đã lưu 2 ngày" in client.get("/").text.split('<details class="card" open>')[1]
+
+
+def test_snapshot_separates_late_totals_from_issued_forecasts_even_on_a_cache_hit(fresh_behind, monkeypatch):
+    from bloodcast import api
+
+    monkeypatch.setenv("BLOODCAST_DB", str(fresh_behind.db))
+    client = TestClient(api.app)
+    before = client.get("/snapshot").json()
+    assert "pending_totals" not in before and before["unscored"][0]["date"] == "2019-01-01"
+    entry.save(fresh_behind.cfg, "2019-01-01", unknown=True, by="lan")
+    assert client.get("/snapshot").json()["pending_totals"][0]["total"] is None
+    entry.save(fresh_behind.cfg, "2019-01-01", 12, 55, by="lan")
+    after = client.get("/snapshot").json()
+    assert after.pop("pending_totals") == [{"day": "2019-01-01", "total": 67, "first_night": "2019-01-03"}]
+    assert before == after
+    assert run(fresh_behind) == ["2019-01-03"]
+    settled = client.get("/snapshot").json()
+    assert "pending_totals" not in settled
+    assert settled["monitoring"][0]["actual"] == 67

@@ -89,6 +89,15 @@ class ContractError(Exception):
         )
 
 
+def product_name(settings: dict) -> str:
+    """Short product name on the forecast and entry pages, from the same display settings."""
+    label = (settings.get("display") or {}).get("series_label")
+    target = settings.get("target_series") or ""
+    if label:
+        return label.removesuffix(" (tổng cấp cứu + thường)")
+    return "tiểu cầu" if target == "platelet_total" else PRODUCTS.get(target.removesuffix("_ALL"), "máu").lower()
+
+
 def _date(value) -> pd.Timestamp | None:
     s = str(value)
     return (

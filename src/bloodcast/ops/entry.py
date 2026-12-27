@@ -118,6 +118,8 @@ def _number(text, name: str) -> int:
         raise Refused(f"Chưa nhập số {name}. Nhập 0 nếu không có túi nào; chọn \"Chưa biết\" nếu chưa có số liệu.")
     if re.fullmatch(r"-\s*[0-9]+([.,][0-9]+)?", text):
         raise Refused(f"Số {name} không được âm.")
+    if re.fullmatch(r"[0-9]{7,}", text):
+        raise Refused(f"Số {name} chỉ được có tối đa 6 chữ số (0 đến 999999).")
     if not re.fullmatch(r"[0-9]{1,6}", text):
         raise Refused(f"Số {name} phải là số nguyên, chỉ gồm chữ số.")
     return int(text)
@@ -136,7 +138,7 @@ class Desk:
         store = Store(self.store, readonly=True)
         try:
             state = store.get_state()
-            self.used = {r["date"] for r in store.query("SELECT date FROM received_days")}
+            self.used = {r["date"]: r["sha256"] for r in store.query("SELECT date, sha256 FROM received_days")}
         finally:
             store.conn.close()
         if not state:
@@ -150,8 +152,11 @@ class Desk:
         self.home = received.folder(self.store)
         self.pipeline = yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))
         self.first = pd.Timestamp(self.source["start_date"])  # also when the source has lost that day
-        self.asks, self.fills = received.asks(ops), bool(ops.get("policy"))
-        self.allowed_gaps = (self.pipeline.get("validation") or {}).get("max_missing_days", 0)
+        self.asks = received.asks(ops)
+        self.allowed_gaps = received.allowed_gaps(ops, self.pipeline)
+        self.schedule = state.get("schedule") or {}
+        self.release = state.get("release") or {}
+        self.accepted = (state.get("releases") or [{}])[-1].get("accepted") or {}
 
     def entries(self, log) -> tuple[dict, pd.Timestamp | None]:
         """The last entry of every day, and the night that has already read its data, if its forecast is not out yet."""
@@ -198,7 +203,13 @@ class Desk:
         for day in days:
             if odd := policies.beyond(seen, day):
                 value = tuple(int(units.at[day, k]) for k in ("emergency", "regular"))
-                found[day] = f"{_vn(day)}: {_said(value)}. Bằng 0, hoặc cao hơn {_comma(f'{ratio:g}')} lần mức thường ngày ({_comma(f'{odd[1]:.1f}')} túi)."
+                why = "Tổng bằng 0 túi." if odd[0] == 0 else f"Tổng cao hơn {_comma(f'{ratio:g}')} lần mức thường ngày."
+                if math.isfinite(odd[1]):
+                    window = min(pcfg["features"]["level_window"], (day - total.index[0]).days)
+                    why += f" Trung bình {window} ngày trước đó: {_comma(f'{odd[1]:.1f}')} túi/ngày."
+                else:
+                    why += " Chưa đủ ngày để tính mức trung bình."
+                found[day] = f"{_vn(day)}: {_said(value)}. {why}"
         return found
 
     def waiting(self, log, by: str) -> list[tuple[pd.Timestamp, str, str]]:
@@ -235,10 +246,33 @@ class Desk:
         known = {d: pair for d, pair in self.cells(entries).items() if None not in pair}
         return pd.DataFrame.from_dict(known, orient="index", columns=["emergency", "regular"])
 
-    def missing(self, entries: dict, back: int = 60) -> list[str]:
-        known = self.values(entries).index
-        first = max(self.first, self.today - pd.Timedelta(days=back))
-        return [str(d.date()) for d in pd.date_range(first, self.today) if d not in known]
+    def gaps(self, entries: dict, cells: dict) -> tuple[list, list, str]:
+        """Days needing numbers, days already marked unknown, and what still blocks a night."""
+        absent = [d for d in pd.date_range(self.first, self.today) if d not in cells or None in cells[d]]
+        marked = [d for d in absent if entries.get(str(d.date())) == (None, None)]
+        left = [d for d in absent if d not in marked]
+        if self.asks and left:
+            return left, marked, f"Còn {len(left)} ngày chưa nhập. Nhập số hoặc chọn “Chưa biết” cho từng ngày."
+        if self.allowed_gaps is not None:
+            # validate() starts at the first row in the file, including a row with a blank number.
+            first = min(cells, default=self.first)
+            count = sum(d >= first for d in absent)
+            if count > self.allowed_gaps:
+                return left, marked, (f"Còn thiếu {count} ngày, chỉ được thiếu {self.allowed_gaps}. "
+                                      f"Cần nhập số cho ít nhất {count - self.allowed_gaps} ngày. “Chưa biết” vẫn tính là thiếu.")
+        return left, marked, ""
+
+    def awaiting_release(self, entries: dict, content: bytes | None = None) -> list[str]:
+        """A past day still differs from the received version and has not been released (flows._release_gate)."""
+        past = self.used.keys() & entries.keys()
+        if not past or not self.release or development.enabled() or os.environ.get("BLOODCAST_RELEASE_NOTE", "").strip():
+            return []
+        content = content or self.file(entries)
+        if (self.accepted.get("past") and self.accepted.get("last_run_day") == (str(self.issued.date()) if self.issued is not None else None)
+                and self.release["data_sha256"] == hashlib.sha256(content).hexdigest()):
+            return []
+        now = received.day_digests(received.read(self.source, content))
+        return sorted(day for day in past if self.used[day] != now.get(day))
 
 
 def _key(log, by: str, rows: list[tuple], whys: list[str]) -> str:
@@ -271,6 +305,8 @@ def _fields(day, emergency, regular, unknown: bool, reason: str) -> tuple[pd.Tim
     value = (None, None) if unknown else (_number(emergency, "cấp cứu"), _number(regular, "thường"))
     if reason and reason not in REASONS:
         raise Refused("Lý do không có trong danh sách.")
+    if reason == "unreliable" and not unknown:
+        raise Refused('Lý do “Số cũ không đáng tin, chưa có số đúng” chỉ dùng khi chọn “Chưa biết”. Đã có số đúng thì chọn lý do khác.')
     return day, value, reason
 
 
@@ -423,35 +459,33 @@ def _write(desk: Desk, log, after: dict, content: bytes, reading: pd.Timestamp |
 
     late = [day for day, *_ in rows if reading is not None and day < reading]  # a forecast never uses its own day or later
     needs_release = any(str(day.date()) in desk.used for day, *_ in rows)
-    waits = needs_release and not development.enabled()  # the night stops until an engineer accepts it (docs/van-hanh.md)
+    waits = bool(desk.awaiting_release(after, content))
+    left, _, warning = desk.gaps(after, desk.cells(after))
     first_day, value, _, old, _ = rows[0]
     first = max(start, first_day + pd.Timedelta(days=1))
     if len(rows) == 1:
         said = [f"Đã lưu {_vn(first_day)}: {_said(value)}." + ("" if old == (None, None) else f" Số cũ: {_said(old)}.")]
     else:
         said = [f"Đã lưu {len(rows)} ngày, từ {_vn(first_day)} đến {_vn(rows[-1][0])}."]
+    receipt = said[0]
     if late:
         what = "Số này" if len(rows) == 1 else f"Số của {len(late)}/{len(rows)} ngày"
         said.append(f"KHÔNG KỊP cho dự báo {_vn(reading)}: lượt dự báo đó đã đọc dữ liệu trước khi bạn lưu. "
                     f"{what} được dùng từ dự báo {_vn(first)}.")
-    elif not waits:
+        receipt += f" Dùng từ dự báo {_vn(first)}."
+    elif not waits and not warning:
         said.append(f"KỊP cho dự báo tiếp theo ({_vn(first)}).")
     if desk.issued is not None and first_day < desk.issued:
         since = max(first_day + pd.Timedelta(days=1), desk.start)
         said.append(f"Các dự báo đã phát hành cho {_vn(since)}" + (f" đến {_vn(desk.issued)}" if since < desk.issued else "") + " giữ nguyên.")
-    days = desk.values(after).index
-    if desk.asks and (left := [d for d in pd.date_range(desk.first, desk.today) if d not in days and after.get(str(d.date())) != (None, None)]):
-        said.append(f"Còn {len(left)} ngày chưa có số liệu và chưa ghi \"chưa biết\": lần chạy tiếp theo sẽ DỪNG cho đến khi từng ngày được "
-                    f"nhập hoặc ghi \"chưa biết\" ({', '.join(_vn(d) for d in left)}).")
-    if not desk.fills and (gaps := (desk.today - days.min()).days + 1 - len(days)) > desk.allowed_gaps:
-        said.append(f"Hiện có {gaps} ngày chưa có số liệu, hệ thống chỉ cho phép {desk.allowed_gaps}: lần chạy tiếp theo "
-                    "sẽ DỪNG cho đến khi điền đủ.")
+    if warning:
+        said.append("Dự báo sẽ DỪNG. " + warning + " " + ", ".join(_vn(d) for d in left))
     if waits:
         said.append("Số cũ đã được dùng để tính các dự báo trước, nên hệ thống tạm DỪNG ra dự báo mới cho đến khi người phụ trách "
                     f"hệ thống duyệt số vừa sửa. Sau khi duyệt, số mới được dùng từ dự báo {_vn(first)}. "
                     "Bạn không cần nhập lại; hãy báo người phụ trách hệ thống.")
     # `row` is the last day saved: the only one when a single day is entered.
-    return {**row, "in_time": not late, "needs_release": needs_release, "waits": waits, "message": " ".join(said)}
+    return {**row, "in_time": not late, "needs_release": needs_release, "waits": waits, "receipt": receipt, "message": " ".join(said)}
 
 
 def confirm(config: str | Path, day, *, by: str, confirmed: str | None = None) -> dict:
