@@ -288,18 +288,32 @@ SELECT {fields(SHOWN)},
     || '/versions/' || (r.value ->> 'version') || '?workflowType=machine_learning' END AS candidate_link
 FROM {each(state('decision_records'))} WITH ORDINALITY AS r(value, key) WHERE r.value ->> 'started' <= {ASOF} ORDER BY r.key
 """
-TRIAL = f"(SELECT t.value FROM {each(state('shadow_trials'))} AS t(value) WHERE t.value ->> 'from' <= {ASOF} ORDER BY t.value ->> 'from' DESC LIMIT 1)"
+TRIAL = (f"(SELECT t.value FROM {each(state('shadow_trials'))} AS t(value) WHERE t.value ->> 'from' <= {ASOF} "
+         f"AND CASE WHEN (t.value ->> 'running')::boolean THEN {LAST_DAY} ELSE t.value ->> 'to' END >= {ASOF.replace('$__to', '$__from')} "
+         "ORDER BY t.value ->> 'from' DESC LIMIT 1)")
 NO_TRIAL = (f"CASE WHEN COALESCE({text(state('shadow_flag'), 'text')}, '') LIKE '%does not use%' THEN 'This system does not use shadow trials' "
-            f"WHEN NOT EXISTS (SELECT 1 FROM {each(state('shadow_trials'))}) THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END")
+            f"WHEN NOT EXISTS (SELECT 1 FROM {each(state('shadow_trials'))}) THEN 'No candidate has been on trial yet' ELSE 'No trial in this range' END")
 SHADOW_NONE = f"SELECT CASE WHEN {TRIAL} IS NULL THEN ' · ' || {NO_TRIAL} ELSE '' END AS value"
 NUMBERS = ("real", "error_candidate", "error_in_service", "pinball_candidate", "pinball_in_service")
+
+
+def performance(sql):
+    """Old stores ranked width even when the ranges covered different numbers of nights."""
+    return f"""
+SELECT measure, candidate, "in service", "7-day average", difference,
+  CASE WHEN measure LIKE 'average width%' AND MAX(CASE WHEN measure = 'nights inside the range' THEN difference END) OVER () != '0'
+       THEN 'not comparable' ELSE better END AS better
+FROM ({sql}) scores ORDER BY position
+"""
 
 
 def of_trial(part, names):
     value = lambda n: f"(r.value ->> '{n}')" + ("::float8" if part == "nights" and n in (*NUMBERS, "candidate", "in_service") else "")  # noqa: E731
     columns = ", ".join(f'{value(n)} AS "{n}"' for n in names)
     rows = each(f"CASE WHEN {TRIAL} IS NULL THEN jsonb_build_array(jsonb_build_object('{names[0]}', {NO_TRIAL})) ELSE {TRIAL} -> '{part}' END")
-    return f"""SELECT {columns} FROM {rows} WITH ORDINALITY AS r(value, key) ORDER BY r.key"""
+    if part == "performance":
+        return performance(f"SELECT r.key AS position, {columns} FROM {rows} WITH ORDINALITY AS r(value, key)")
+    return f"SELECT {columns} FROM {rows} WITH ORDINALITY AS r(value, key) ORDER BY r.key" + (" DESC" if part == "nights" else "")
 
 
 def trial_line(names):
@@ -308,7 +322,7 @@ def trial_line(names):
     return "SELECT r.key::int AS night, r.value ->> 'day' AS day, " + ", ".join(f"(r.value ->> '{n}')::float8 AS {n}" for n in names) + f" FROM {rows} WITH ORDINALITY AS r(value, key) ORDER BY 1"
 
 
-SHADOW_TITLE = f"SELECT COALESCE({TRIAL} ->> 'title', {text(state('shadow_flag'), 'text')}, 'no trial recorded') AS value"
+SHADOW_TITLE = f"SELECT COALESCE({TRIAL} ->> 'title', {NO_TRIAL}) AS value"
 WHO = of_trial("who", ("what", "candidate", "in service", "differs"))
 PROGRESS = of_trial("progress", ("what", "said"))
 PERFORMANCE = of_trial("performance", ("measure", "candidate", "in service", "7-day average", "difference", "better"))

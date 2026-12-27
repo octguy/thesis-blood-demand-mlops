@@ -24,6 +24,7 @@
     "name": "env",
     "label": "Store",
     "type": "datasource",
+    "skipUrlSync": true,
     "query": "grafana-postgresql-datasource",
     "hide": 2,
     "includeAll": false,
@@ -40,6 +41,7 @@
     "name": "real_clock",
     "type": "query",
     "hide": 2,
+    "skipUrlSync": true,
     "datasource": {
      "type": "grafana-postgresql-datasource",
      "uid": "${env}"
@@ -54,6 +56,7 @@
     "name": "window",
     "type": "query",
     "hide": 2,
+    "skipUrlSync": true,
     "datasource": {
      "type": "grafana-postgresql-datasource",
      "uid": "${env}"
@@ -68,6 +71,7 @@
     "name": "psi_window",
     "type": "query",
     "hide": 2,
+    "skipUrlSync": true,
     "datasource": {
      "type": "grafana-postgresql-datasource",
      "uid": "${env}"
@@ -82,6 +86,7 @@
     "name": "limit_above",
     "type": "query",
     "hide": 2,
+    "skipUrlSync": true,
     "datasource": {
      "type": "grafana-postgresql-datasource",
      "uid": "${env}"
@@ -96,6 +101,7 @@
     "name": "limit_below",
     "type": "query",
     "hide": 2,
+    "skipUrlSync": true,
     "datasource": {
      "type": "grafana-postgresql-datasource",
      "uid": "${env}"
@@ -110,34 +116,37 @@
     "name": "shadow",
     "type": "query",
     "hide": 2,
+    "skipUrlSync": true,
     "datasource": {
      "type": "grafana-postgresql-datasource",
      "uid": "${env}"
     },
     "refresh": 2,
-    "query": "SELECT COALESCE((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) ->> 'title', (((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), 'no trial recorded') AS value",
+    "query": "SELECT COALESCE((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) ->> 'title', CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial in this range' END) AS value",
     "current": {},
     "options": [],
-    "definition": "SELECT COALESCE((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) ->> 'title', (((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), 'no trial recorded') AS value"
+    "definition": "SELECT COALESCE((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) ->> 'title', CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial in this range' END) AS value"
    },
    {
     "name": "shadow_none",
     "type": "query",
     "hide": 2,
+    "skipUrlSync": true,
     "datasource": {
      "type": "grafana-postgresql-datasource",
      "uid": "${env}"
     },
     "refresh": 2,
-    "query": "SELECT CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN ' · ' || CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END ELSE '' END AS value",
+    "query": "SELECT CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN ' · ' || CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial in this range' END ELSE '' END AS value",
     "current": {},
     "options": [],
-    "definition": "SELECT CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN ' · ' || CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END ELSE '' END AS value"
+    "definition": "SELECT CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN ' · ' || CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial in this range' END ELSE '' END AS value"
    },
    {
     "name": "note_unit",
     "type": "query",
     "hide": 2,
+    "skipUrlSync": true,
     "datasource": {
      "type": "grafana-postgresql-datasource",
      "uid": "${env}"
@@ -152,6 +161,7 @@
     "name": "note_pinball",
     "type": "query",
     "hide": 2,
+    "skipUrlSync": true,
     "datasource": {
      "type": "grafana-postgresql-datasource",
      "uid": "${env}"
@@ -166,6 +176,7 @@
     "name": "note_coverage",
     "type": "query",
     "hide": 2,
+    "skipUrlSync": true,
     "datasource": {
      "type": "grafana-postgresql-datasource",
      "uid": "${env}"
@@ -180,6 +191,7 @@
     "name": "note_psi",
     "type": "query",
     "hide": 2,
+    "skipUrlSync": true,
     "datasource": {
      "type": "grafana-postgresql-datasource",
      "uid": "${env}"
@@ -194,6 +206,7 @@
     "name": "note_misses",
     "type": "query",
     "hide": 2,
+    "skipUrlSync": true,
     "datasource": {
      "type": "grafana-postgresql-datasource",
      "uid": "${env}"
@@ -208,6 +221,7 @@
     "name": "note_rule",
     "type": "query",
     "hide": 2,
+    "skipUrlSync": true,
     "datasource": {
      "type": "grafana-postgresql-datasource",
      "uid": "${env}"
@@ -1470,7 +1484,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "${env}"
        },
-       "rawSql": "SELECT (r.value ->> 'what') AS \"what\", (r.value ->> 'candidate') AS \"candidate\", (r.value ->> 'in service') AS \"in service\", (r.value ->> 'differs') AS \"differs\" FROM jsonb_array_elements(CASE WHEN jsonb_typeof((CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN jsonb_build_array(jsonb_build_object('what', CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END)) ELSE (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'who' END)::jsonb) = 'array' THEN (CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN jsonb_build_array(jsonb_build_object('what', CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END)) ELSE (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'who' END)::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY r.key",
+       "rawSql": "SELECT (r.value ->> 'what') AS \"what\", (r.value ->> 'candidate') AS \"candidate\", (r.value ->> 'in service') AS \"in service\", (r.value ->> 'differs') AS \"differs\" FROM jsonb_array_elements(CASE WHEN jsonb_typeof((CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN jsonb_build_array(jsonb_build_object('what', CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial in this range' END)) ELSE (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'who' END)::jsonb) = 'array' THEN (CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN jsonb_build_array(jsonb_build_object('what', CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial in this range' END)) ELSE (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'who' END)::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY r.key",
        "rawQuery": true,
        "editorMode": "code",
        "format": "table"
@@ -1594,7 +1608,7 @@
      "id": 21,
      "type": "table",
      "title": "Shadow · progress and rule",
-     "description": "The trial that runs on the day shown, otherwise the last finished one. Nights without a real number are left out of both sides.",
+     "description": "The full trial that started most recently among those in this range. Nights without a real number are left out of both sides.",
      "datasource": {
       "type": "grafana-postgresql-datasource",
       "uid": "${env}"
@@ -1612,7 +1626,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "${env}"
        },
-       "rawSql": "SELECT (r.value ->> 'what') AS \"what\", (r.value ->> 'said') AS \"said\" FROM jsonb_array_elements(CASE WHEN jsonb_typeof((CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN jsonb_build_array(jsonb_build_object('what', CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END)) ELSE (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'progress' END)::jsonb) = 'array' THEN (CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN jsonb_build_array(jsonb_build_object('what', CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END)) ELSE (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'progress' END)::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY r.key",
+       "rawSql": "SELECT (r.value ->> 'what') AS \"what\", (r.value ->> 'said') AS \"said\" FROM jsonb_array_elements(CASE WHEN jsonb_typeof((CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN jsonb_build_array(jsonb_build_object('what', CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial in this range' END)) ELSE (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'progress' END)::jsonb) = 'array' THEN (CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN jsonb_build_array(jsonb_build_object('what', CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial in this range' END)) ELSE (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'progress' END)::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY r.key",
        "rawQuery": true,
        "editorMode": "code",
        "format": "table"
@@ -1704,8 +1718,8 @@
     {
      "id": 22,
      "type": "table",
-     "title": "Shadow · performance on the same nights",
-     "description": "Both forecast the same nights, only the version in service was used. Range: as shown to readers; narrower is better when as many nights are inside. The decision compares the mean pinball loss.",
+     "title": "Shadow · performance on the same nights (${note_unit})",
+     "description": "Both forecast the same nights, only the version in service was used. Range: as shown to readers; narrower is better when as many nights are inside. The decision compares mean pinball loss in ${note_unit}.",
      "datasource": {
       "type": "grafana-postgresql-datasource",
       "uid": "${env}"
@@ -1723,7 +1737,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "${env}"
        },
-       "rawSql": "SELECT (r.value ->> 'measure') AS \"measure\", (r.value ->> 'candidate') AS \"candidate\", (r.value ->> 'in service') AS \"in service\", (r.value ->> '7-day average') AS \"7-day average\", (r.value ->> 'difference') AS \"difference\", (r.value ->> 'better') AS \"better\" FROM jsonb_array_elements(CASE WHEN jsonb_typeof((CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN jsonb_build_array(jsonb_build_object('measure', CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END)) ELSE (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'performance' END)::jsonb) = 'array' THEN (CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN jsonb_build_array(jsonb_build_object('measure', CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END)) ELSE (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'performance' END)::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY r.key",
+       "rawSql": "SELECT measure, candidate, \"in service\", \"7-day average\", difference, CASE WHEN measure LIKE 'average width%' AND MAX(CASE WHEN measure = 'nights inside the range' THEN difference END) OVER () != '0' THEN 'not comparable' ELSE better END AS better FROM (SELECT r.key AS position, (r.value ->> 'measure') AS \"measure\", (r.value ->> 'candidate') AS \"candidate\", (r.value ->> 'in service') AS \"in service\", (r.value ->> '7-day average') AS \"7-day average\", (r.value ->> 'difference') AS \"difference\", (r.value ->> 'better') AS \"better\" FROM jsonb_array_elements(CASE WHEN jsonb_typeof((CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN jsonb_build_array(jsonb_build_object('measure', CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial in this range' END)) ELSE (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'performance' END)::jsonb) = 'array' THEN (CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN jsonb_build_array(jsonb_build_object('measure', CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial in this range' END)) ELSE (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'performance' END)::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key)) scores ORDER BY position",
        "rawQuery": true,
        "editorMode": "code",
        "format": "table"
@@ -1751,7 +1765,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 230
+          "value": 176
          }
         ]
        },
@@ -1763,7 +1777,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 85
+          "value": 90
          }
         ]
        },
@@ -1775,7 +1789,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 88
+          "value": 92
          }
         ]
        },
@@ -1787,7 +1801,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 90
+          "value": 95
          }
         ]
        },
@@ -1799,7 +1813,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 118
+          "value": 125
          }
         ]
        },
@@ -1862,7 +1876,7 @@
     },
     {
      "id": 23,
-     "type": "barchart",
+     "type": "trend",
      "title": "Shadow · running difference in pinball loss${shadow_none}",
      "description": "Sum over the nights so far of the loss of the candidate minus the loss of the version in service. Below zero the candidate is ahead.",
      "datasource": {
@@ -1882,39 +1896,78 @@
         "type": "grafana-postgresql-datasource",
         "uid": "${env}"
        },
-       "rawSql": "SELECT r.key::int AS night, r.value ->> 'day' AS day, (r.value ->> 'running')::float8 AS running FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'axis')::jsonb) = 'array' THEN ((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'axis')::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY 1",
+       "rawSql": "SELECT r.key::int AS night, r.value ->> 'day' AS day, (r.value ->> 'running')::float8 AS running FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'axis')::jsonb) = 'array' THEN ((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'axis')::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY 1",
        "rawQuery": true,
        "editorMode": "code",
        "format": "table"
       }
      ],
      "options": {
-      "xField": "day",
       "legend": {
-       "showLegend": false
+       "displayMode": "list",
+       "placement": "bottom",
+       "showLegend": true
       },
       "tooltip": {
-       "mode": "single"
+       "mode": "multi",
+       "sort": "none",
+       "maxWidth": 380,
+       "maxHeight": 420
       },
-      "xTickLabelRotation": -45,
-      "showValue": "never"
+      "xField": "night"
      },
      "fieldConfig": {
       "defaults": {
-       "decimals": 1,
        "custom": {
-        "axisSoftMin": 0
-       },
-       "color": {
-        "mode": "fixed",
-        "fixedColor": "purple"
+        "lineWidth": 2,
+        "showPoints": "never",
+        "spanNulls": null,
+        "fillOpacity": 0,
+        "axisSoftMin": null,
+        "axisPlacement": "left",
+        "axisLabel": "candidate minus in service · above 0 = candidate worse"
        }
       },
       "overrides": [
        {
         "matcher": {
          "id": "byName",
-         "options": "night"
+         "options": "running"
+        },
+        "properties": [
+         {
+          "id": "displayName",
+          "value": "cumulative difference (${note_unit})"
+         },
+         {
+          "id": "color",
+          "value": {
+           "mode": "fixed",
+           "fixedColor": "purple"
+          }
+         },
+         {
+          "id": "custom.lineWidth",
+          "value": 2
+         },
+         {
+          "id": "custom.showPoints",
+          "value": "always"
+         },
+         {
+          "id": "custom.pointSize",
+          "value": 7
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byValue",
+         "options": {
+          "reducer": "allIsNull",
+          "op": "gte",
+          "value": 1
+         }
         },
         "properties": [
          {
@@ -1930,23 +1983,27 @@
        {
         "matcher": {
          "id": "byName",
-         "options": "running"
+         "options": "night"
         },
         "properties": [
          {
-          "id": "displayName",
-          "value": "candidate minus in service"
+          "id": "custom.axisLabel",
+          "value": "night of the trial"
          },
          {
-          "id": "color",
-          "value": {
-           "mode": "fixed",
-           "fixedColor": "purple"
-          }
-         },
-         {
-          "id": "custom.lineWidth",
-          "value": 2
+          "id": "mappings",
+          "value": [
+           {
+            "type": "regex",
+            "options": {
+             "pattern": "^\\d+[.,]\\d+$",
+             "result": {
+              "text": " ",
+              "index": 0
+             }
+            }
+           }
+          ]
          }
         ]
        }
@@ -1975,7 +2032,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "${env}"
        },
-       "rawSql": "SELECT r.key::int AS night, r.value ->> 'day' AS day, (r.value ->> 'real')::float8 AS real, (r.value ->> 'candidate')::float8 AS candidate, (r.value ->> 'c_lower')::float8 AS c_lower, (r.value ->> 'c_upper')::float8 AS c_upper, (r.value ->> 'in_service')::float8 AS in_service, (r.value ->> 'a_lower')::float8 AS a_lower, (r.value ->> 'a_upper')::float8 AS a_upper FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'axis')::jsonb) = 'array' THEN ((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'axis')::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY 1",
+       "rawSql": "SELECT r.key::int AS night, r.value ->> 'day' AS day, (r.value ->> 'real')::float8 AS real, (r.value ->> 'candidate')::float8 AS candidate, (r.value ->> 'c_lower')::float8 AS c_lower, (r.value ->> 'c_upper')::float8 AS c_upper, (r.value ->> 'in_service')::float8 AS in_service, (r.value ->> 'a_lower')::float8 AS a_lower, (r.value ->> 'a_upper')::float8 AS a_upper FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'axis')::jsonb) = 'array' THEN ((SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'axis')::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY 1",
        "rawQuery": true,
        "editorMode": "code",
        "format": "table"
@@ -2270,7 +2327,7 @@
     {
      "id": 25,
      "type": "table",
-     "title": "Shadow · nights",
+     "title": "Shadow · nights (${note_unit})",
      "description": "Every night both are compared on. error: distance of the middle forecast from the real demand.",
      "datasource": {
       "type": "grafana-postgresql-datasource",
@@ -2289,7 +2346,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "${env}"
        },
-       "rawSql": "SELECT (r.value ->> 'day') AS \"day\", (r.value ->> 'real')::float8 AS \"real\", (r.value ->> 'candidate')::float8 AS \"candidate\", (r.value ->> 'in_service')::float8 AS \"in_service\", (r.value ->> 'error_candidate')::float8 AS \"error_candidate\", (r.value ->> 'error_in_service')::float8 AS \"error_in_service\", (r.value ->> 'pinball_candidate')::float8 AS \"pinball_candidate\", (r.value ->> 'pinball_in_service')::float8 AS \"pinball_in_service\", (r.value ->> 'closer') AS \"closer\" FROM jsonb_array_elements(CASE WHEN jsonb_typeof((CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN jsonb_build_array(jsonb_build_object('day', CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END)) ELSE (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'nights' END)::jsonb) = 'array' THEN (CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN jsonb_build_array(jsonb_build_object('day', CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END)) ELSE (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'nights' END)::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY r.key",
+       "rawSql": "SELECT (r.value ->> 'day') AS \"day\", (r.value ->> 'real')::float8 AS \"real\", (r.value ->> 'candidate')::float8 AS \"candidate\", (r.value ->> 'in_service')::float8 AS \"in_service\", (r.value ->> 'error_candidate')::float8 AS \"error_candidate\", (r.value ->> 'error_in_service')::float8 AS \"error_in_service\", (r.value ->> 'pinball_candidate')::float8 AS \"pinball_candidate\", (r.value ->> 'pinball_in_service')::float8 AS \"pinball_in_service\", (r.value ->> 'closer') AS \"closer\" FROM jsonb_array_elements(CASE WHEN jsonb_typeof((CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN jsonb_build_array(jsonb_build_object('day', CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial in this range' END)) ELSE (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'nights' END)::jsonb) = 'array' THEN (CASE WHEN (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) IS NULL THEN jsonb_build_array(jsonb_build_object('day', CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'shadow_flag'))::jsonb #>> '{text}'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END)) THEN 'No candidate has been on trial yet' ELSE 'No trial in this range' END)) ELSE (SELECT t.value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'shadow_trials'))::jsonb ELSE '[]'::jsonb END) AS t(value) WHERE t.value ->> 'from' <= to_char(to_timestamp($__to / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AND CASE WHEN (t.value ->> 'running')::boolean THEN (((SELECT value FROM state WHERE key = 'last_run_day'))::jsonb #>> '{}') ELSE t.value ->> 'to' END >= to_char(to_timestamp($__from / 1000) AT TIME ZONE 'UTC', 'YYYY-MM-DD') ORDER BY t.value ->> 'from' DESC LIMIT 1) -> 'nights' END)::jsonb ELSE '[]'::jsonb END) WITH ORDINALITY AS r(value, key) ORDER BY r.key DESC",
        "rawQuery": true,
        "editorMode": "code",
        "format": "table"

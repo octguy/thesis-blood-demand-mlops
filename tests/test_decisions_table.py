@@ -107,16 +107,25 @@ def test_the_section_shows_the_trial_of_the_day_viewed(store):  # noqa: F811
     for t in trials:
         assert run(store, title, last=t["to"]).iloc[0, 0] == t["title"]
         rows = {p["title"]: run(store, p["targets"][0]["rawQueryText"], last=t["to"]) for p in OPS["trial"]}
-        assert len(rows["Shadow · nights"]) == len(t["nights"])
+        assert len(rows["Shadow · nights (${note_unit})"]) == len(t["nights"])
         assert len(rows["Shadow · demand and both forecasts${shadow_none}"]) == len(t["axis"]) >= len(t["nights"])  # every planned night
-        assert rows["Shadow · performance on the same nights"]["measure"].is_unique and not pd.isna(rows["Shadow · who"]).any().any()
+        assert rows["Shadow · performance on the same nights (${note_unit})"]["measure"].is_unique and not pd.isna(rows["Shadow · who"]).any().any()
+        if t["nights"]:
+            assert rows["Shadow · nights (${note_unit})"]["day"].is_monotonic_decreasing
+            scores = rows["Shadow · performance on the same nights (${note_unit})"].set_index("measure")
+            if scores.loc["nights inside the range", "difference"] != "0":
+                assert scores.loc[scores.index.str.startswith("average width"), "better"].item() == "not comparable"
+    assert all(v["skipUrlSync"] for v in OPS["templating"]["list"])
+    day = str((pd.Timestamp(trials[0]["to"]) + pd.Timedelta(days=1)).date())
+    if day < trials[1]["from"]:
+        assert run(store, title, first=day, last=day).iloc[0, 0] == "No trial in this range"
     first = min(t["from"] for t in trials)
     before = str((pd.Timestamp(first) - pd.Timedelta(days=1)).date())
     none = next(v for v in OPS["templating"]["list"] if v["name"] == "shadow_none")["query"]
-    assert run(store, none, last=trials[-1]["to"]).iloc[0, 0] == "" and run(store, none, last=before).iloc[0, 0] == " · No trial had started by the day shown"
+    assert run(store, none, last=trials[-1]["to"]).iloc[0, 0] == "" and run(store, none, last=before).iloc[0, 0] == " · No trial in this range"
     for p in OPS["trial"]:  # a table says in its first cell why it is empty, and has nothing in the others
         said = run(store, p["targets"][0]["rawQueryText"], last=before)
-        assert said.empty if p["type"] != "table" else said.iloc[0, 0] == "No trial had started by the day shown" and said.iloc[0, 1:].isna().all() and len(said) == 1
+        assert said.empty if p["type"] != "table" else said.iloc[0, 0] == "No trial in this range" and said.iloc[0, 1:].isna().all() and len(said) == 1
 
 
 @pytest.mark.parametrize("flag, says", [("no · this system does not use shadow trials", "This system does not use shadow trials"), ("no · this setup does not use shadow trials", "This system does not use shadow trials"),

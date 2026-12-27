@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import operations_postgres as postgres  # noqa: E402
-from operations_postgres import rule_names  # noqa: E402
+from operations_postgres import performance, rule_names  # noqa: E402
 
 DS = {"type": "frser-sqlite-datasource", "uid": "${env}"}
 DAY = 86400
@@ -275,18 +275,22 @@ FROM json_each({state('decision_records')}) r WHERE json_extract(r.value, '$.sta
 
 # --- the trial of the day viewed ---------------------------------------------------------------------------------
 TRIAL = (f"(SELECT t.value FROM json_each({state('shadow_trials')}) t WHERE json_extract(t.value, '$.from') <= {ASOF} "
+         f"AND CASE WHEN json_extract(t.value, '$.running') THEN {LAST_DAY} ELSE json_extract(t.value, '$.to') END >= date($__from / 1000, 'unixepoch') "
          "ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1)")
 
 
 # Why the section is empty. A table says it in its only row, whose empty columns are hidden; the charts say it in their titles.
 NO_TRIAL = (f"CASE WHEN COALESCE(json_extract({state('shadow_flag')}, '$.text'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' "
-            f"WHEN COALESCE(json_array_length({state('shadow_trials')}), 0) = 0 THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END")
+            f"WHEN COALESCE(json_array_length({state('shadow_trials')}), 0) = 0 THEN 'No candidate has been on trial yet' ELSE 'No trial in this range' END")
 SHADOW_NONE = f"SELECT CASE WHEN {TRIAL} IS NULL THEN ' · ' || {NO_TRIAL} ELSE '' END AS value"
 
 
 def of_trial(part, names):
     rows = f"CASE WHEN {TRIAL} IS NULL THEN json_array(json_object('{names[0]}', {NO_TRIAL})) ELSE json_extract({TRIAL}, '$.{part}') END"
-    return f"""SELECT {fields(names)} FROM json_each({rows}) r ORDER BY r.key"""
+    columns = fields(names)
+    if part == "performance":
+        return performance(f"SELECT r.key AS position, {columns} FROM json_each({rows}) r")
+    return f"SELECT {columns} FROM json_each({rows}) r ORDER BY r.key" + (" DESC" if part == "nights" else "")
 
 
 def trial_line(names):
@@ -295,7 +299,7 @@ def trial_line(names):
             + f" FROM json_each({TRIAL}, '$.axis') r ORDER BY 1")
 
 
-SHADOW_TITLE = f"SELECT COALESCE(json_extract({TRIAL}, '$.title'), json_extract({state('shadow_flag')}, '$.text'), 'no trial recorded') AS value"
+SHADOW_TITLE = f"SELECT COALESCE(json_extract({TRIAL}, '$.title'), {NO_TRIAL}) AS value"
 WHO = of_trial("who", ("what", "candidate", "in service", "differs"))
 PROGRESS = of_trial("progress", ("what", "said"))
 PERFORMANCE = of_trial("performance", ("measure", "candidate", "in service", "7-day average", "difference", "better"))
@@ -432,18 +436,6 @@ def by_night(title, description, sql, x, y, w, h, overrides=(), axis=None):
     return made
 
 
-def by_day(title, description, sql, x, y, w, h):
-    """One bar for each night of a trial, named by its day."""
-    return {"id": next(_id), "type": "barchart", "title": title, "description": description, "datasource": DS,
-            "gridPos": {"x": x, "y": y, "w": w, "h": h}, "targets": [target(sql, columns=())],
-            "options": {"xField": "day", "legend": {"showLegend": False}, "tooltip": {"mode": "single"}, "xTickLabelRotation": -45, "showValue": "never"},
-            "fieldConfig": {"defaults": {"decimals": 1, "custom": {"axisSoftMin": 0}, "color": {"mode": "fixed", "fixedColor": PURPLE}}, "overrides": [hide_viz("night"), line("running", PURPLE, shown="candidate minus in service")]}}
-
-
-def hide_viz(name):
-    return {"matcher": {"id": "byName", "options": name}, "properties": [{"id": "custom.hideFrom", "value": {"legend": True, "tooltip": True, "viz": True}}]}
-
-
 def opens(name, title):
     """The cell opens the address in the hidden column `<name>_link`. The line of the link is on its own, so that the image's
     entrypoint can drop it where the deployment has no such address: the cell is then plain text."""
@@ -505,13 +497,14 @@ trial = row(f"{SHADOW}: ${{shadow}}", Y)
 trial["collapsed"] = True
 trial["panels"] = [
     table("Shadow · who", "The candidate and the version in service beside each other. inputs and settings are those each was trained with. learned: one number a row, as forecast = intercept + sum of number times input; a tree model has none. Scroll for more.", WHO, Y + 1, 24, 13, x=0, overrides=[*widths(what=230, differs=110), *wraps("what", "candidate", "in service"), one_sentence()]),
-    table("Shadow · progress and rule", "The trial that runs on the day shown, otherwise the last finished one. Nights without a real number are left out of both sides.", PROGRESS, Y + 14, 12, 14, x=0, overrides=[*widths(what=150), *wraps("what", "said"), one_sentence()]),
-    table("Shadow · performance on the same nights", "Both forecast the same nights, only the version in service was used. Range: as shown to readers; narrower is better when as many nights are inside. The decision compares the mean pinball loss.", PERFORMANCE, Y + 14, 12, 14, x=12, overrides=[*widths(measure=230, candidate=85, in_service=88, difference=90), {"matcher": {"id": "byName", "options": "7-day average"}, "properties": [{"id": "custom.width", "value": 118}]}, *wraps("measure", "better"), one_sentence()]),
-    by_day("Shadow · running difference in pinball loss${shadow_none}", "Sum over the nights so far of the loss of the candidate minus the loss of the version in service. Below zero the candidate is ahead.", TRIAL_RUNNING, 12, Y + 28, 12, 12),
+    table("Shadow · progress and rule", "The full trial that started most recently among those in this range. Nights without a real number are left out of both sides.", PROGRESS, Y + 14, 12, 14, x=0, overrides=[*widths(what=150), *wraps("what", "said"), one_sentence()]),
+    table("Shadow · performance on the same nights (${note_unit})", "Both forecast the same nights, only the version in service was used. Range: as shown to readers; narrower is better when as many nights are inside. The decision compares mean pinball loss in ${note_unit}.", PERFORMANCE, Y + 14, 12, 14, x=12, overrides=[*widths(measure=176, candidate=90, in_service=92, difference=95), {"matcher": {"id": "byName", "options": "7-day average"}, "properties": [{"id": "custom.width", "value": 125}]}, *wraps("measure", "better"), one_sentence()]),
+    by_night("Shadow · running difference in pinball loss${shadow_none}", "Sum over the nights so far of the loss of the candidate minus the loss of the version in service. Below zero the candidate is ahead.", TRIAL_RUNNING, 12, Y + 28, 12, 12,
+             axis="candidate minus in service · above 0 = candidate worse", overrides=[line("running", PURPLE, points=True, shown="cumulative difference (${note_unit})")]),
     by_night("Shadow · demand and both forecasts${shadow_none}", "Real demand of each night of the trial, the middle forecast of both, and their ranges as thin lines. The axis shows every planned night.", TRIAL_DEMAND, 0, Y + 28, 12, 12, axis="${note_unit}", overrides=[
         line("real", "text", points=True, shown="real demand"), line("candidate", PURPLE, shown="candidate"), line("c_lower", PURPLE, dash=True, width=1, shown="candidate, low end"), line("c_upper", PURPLE, dash=True, width=1, shown="candidate, high end"),
         line("in_service", BLUE, shown="in service"), line("a_lower", BLUE, dash=True, width=1, shown="in service, low end"), line("a_upper", BLUE, dash=True, width=1, shown="in service, high end")]),
-    table("Shadow · nights", "Every night both are compared on. error: distance of the middle forecast from the real demand.", TRIAL_NIGHTS, Y + 40, 24, 16, overrides=[
+    table("Shadow · nights (${note_unit})", "Every night both are compared on. error: distance of the middle forecast from the real demand.", TRIAL_NIGHTS, Y + 40, 24, 16, overrides=[
         *widths(day=100), one_sentence(),
         *({"matcher": {"id": "byName", "options": n}, "properties": [{"id": "displayName", "value": n.replace("_", " ")}, {"id": "decimals", "value": 1}]}
           for n in ("real", "candidate", "in_service", "error_candidate", "error_in_service", "pinball_candidate", "pinball_in_service"))]),
@@ -552,9 +545,9 @@ ids = {p["title"]: p["id"] for p in panels}
 charts = [ids[t] for t in ids if t.startswith(("Average", "Pinball", "Inside", "Nights outside", "Shift", "Night duration"))]
 on = lambda *names: [ids[t] for t in ids if t.startswith(names)]  # noqa: E731
 
-ENV_VAR = {"name": "env", "label": "Store", "type": "datasource", "query": "frser-sqlite-datasource", "hide": 2, "includeAll": False, "multi": False,
+ENV_VAR = {"name": "env", "label": "Store", "type": "datasource", "skipUrlSync": True, "query": "frser-sqlite-datasource", "hide": 2, "includeAll": False, "multi": False,
            "refresh": 1, "regex": "/^Production store$/", "current": {"text": "Production store", "value": "bloodcast-prod"}, "options": []}
-QUERY_VAR = lambda name, sql: {"name": name, "type": "query", "hide": 2, "datasource": DS, "refresh": 2, "query": " ".join(sql.split()),
+QUERY_VAR = lambda name, sql: {"name": name, "type": "query", "hide": 2, "skipUrlSync": True, "datasource": DS, "refresh": 2, "query": " ".join(sql.split()),
                                "current": {}, "options": [], "definition": " ".join(sql.split())}
 VARIABLES = {"real_clock": REAL_CLOCK, "window": WINDOW, "psi_window": PSI_WINDOW, "limit_above": LIMIT_ABOVE, "limit_below": LIMIT_BELOW, "shadow": SHADOW_TITLE, "shadow_none": SHADOW_NONE, **{f"note_{k}": sql for k, sql in NOTES.items()}}
 dashboard = {
@@ -665,12 +658,12 @@ def page_board(board):
         values.update({"value": base["mappings"]} if base.get("mappings") else {})
         custom = base.get("custom", {})
         panels.append({
-            "type": "timeseries" if p["type"] in ("trend", "barchart") else p["type"], "wide": p["type"] == "table" and p["gridPos"]["w"] >= 16,
+            "type": "timeseries" if p["type"] == "trend" else p["type"], "wide": p["type"] == "table" and p["gridPos"]["w"] >= 16,
             "names": {o["matcher"]["options"]: q["value"] for o in over for q in o["properties"] if isinstance(q, dict) and q["id"] == "displayName" and o["matcher"]["id"] == "byName"},
             "decimals": {o["matcher"]["options"]: q["value"] for o in over for q in o["properties"] if isinstance(q, dict) and q["id"] == "decimals" and o["matcher"]["id"] == "byName"}, "title": p["title"], "section": section, "description": p["description"], "sql": p["targets"][0]["queryText"], "postgres": TO_POSTGRES[p["targets"][0]["queryText"]], "unit": base.get("unit"),
             "colors": {n: found for n, ms in values.items() if (found := shades(ms))},
             "hidden": [o["matcher"]["options"] for o in over if {"id": "custom.hidden", "value": True} in o["properties"]],
-            "series": {o["matcher"]["options"]: look(o) for o in over if any(q["id"] == "color" for q in o["properties"] if isinstance(q, dict))} if p["type"] in ("timeseries", "trend", "barchart") else {},
+            "series": {o["matcher"]["options"]: look(o) for o in over if any(q["id"] == "color" for q in o["properties"] if isinstance(q, dict))} if p["type"] in ("timeseries", "trend") else {},
             "gap": (custom.get("spanNulls") or 0) // 1000, "minimum": custom.get("axisSoftMin"), "symlog": "scaleDistribution" in custom})
     names = {p["id"]: p["title"] for p in board["panels"]}
     return {"panels": panels, "variables": {v["name"]: {"sql": v["query"], "postgres": TO_POSTGRES[v["query"]]} for v in board["templating"]["list"] if v["type"] == "query"},
