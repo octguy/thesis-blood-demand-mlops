@@ -49,7 +49,7 @@ Ngày 01/03/2019 thật sự không có trong tệp nguồn, nên đêm chuẩn 
 | Xem ở đâu | Thấy gì |
 |---|---|
 | Grafana và `/operations`, bảng **Flow runs** | Ngày 2019-03-02 có hai dòng: một dòng `failed · UnknownDays: Chưa có số liệu và chưa ai xác nhận: 2019-03-01...`, xếp ở đầu bảng, và một dòng `ok` |
-| Trang dự báo, ngày 02/03 | "Chưa có số của hôm qua (01/03)"; trong **Xem theo tháng**, ngày 01/03 ghi "không có số" |
+| Trang dự báo, ngày 02/03 | "Chưa có số của hôm qua (01/03)"; trong **Xem theo tháng**, ngày 01/03 ghi "chưa có" trong 7 ngày đầu, về sau là "không có số" |
 | Trang nhập số liệu, và `python -m bloodcast.ops.entry history` | Ngày 01/03/2019, chưa biết, người nhập `scripted-operator` |
 | MLflow, thí nghiệm `nightly` | Lượt của đêm 2019-03-02 có `data_problem = yes` |
 
