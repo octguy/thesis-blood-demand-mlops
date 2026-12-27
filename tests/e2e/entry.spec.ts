@@ -89,7 +89,7 @@ test('save, reject duplicate, require correction reason and preserve history', a
   }
   expect(await rows.nth(1).evaluate(row => row.scrollWidth <= row.clientWidth)).toBe(true);
   await page.getByLabel('Ngày (ngày/tháng/năm)').fill('02/01/2019');
-  await rows.nth(2).getByRole('link', { name: '03/01/2019' }).click();
+  await rows.nth(2).getByRole('link', { name: '03/01/2019', exact: true }).click();
   await expect(page.getByLabel('Thường (túi)')).toHaveValue('21');
 });
 
@@ -97,7 +97,7 @@ test('a refused entry still links to the missing days', async ({ page, desk }) =
   await login(page, desk);
   await enter(page, '-1', '20');
   await expect(page.getByRole('alert')).toContainText('không được âm');
-  await page.getByRole('link', { name: '02/01/2019' }).click();
+  await page.getByRole('link', { name: '02/01/2019', exact: true }).click();
   await expect(page.getByLabel('Ngày (ngày/tháng/năm)')).toHaveValue('02/01/2019');
   await expect(page.getByText('Chưa có lần nhập nào.')).toBeVisible();
 });
@@ -148,7 +148,7 @@ test('unknown stays missing, zero needs confirmation tied to the submitted value
   await page.getByRole('button', { name: 'Lưu', exact: true }).click();
   await expect(page.getByRole('cell', { name: /^(Số mới )?chưa biết$/ })).toBeVisible();
   await expect(page.getByLabel(/Chưa biết/)).toBeChecked();  // what was saved, not an empty form
-  await page.getByRole('link', { name: '03/01/2019' }).first().click();
+  await page.getByRole('link', { name: '03/01/2019', exact: true }).first().click();
   await page.getByLabel(/Đã có số/).check();
   await enter(page, '0', '0');
   const confirm = page.getByRole('checkbox', { name: /Tôi đã kiểm tra lại/ });
@@ -162,7 +162,7 @@ test('unknown stays missing, zero needs confirmation tied to the submitted value
   await enter(page, '0', '0');
   await expect(page.getByText(/^Đã lưu /)).toBeVisible();
   await page.reload();
-  await expect(page.locator('.card').first().getByRole('link', { name: '03/01/2019' })).toHaveCount(0);
+  await expect(page.locator('.card').first().getByRole('link', { name: '03/01/2019', exact: true })).toHaveCount(0);
   await expect(page.getByRole('row').nth(1)).toContainText('0 (0 + 0)');
   await expect(page.getByRole('row').nth(2)).toContainText('chưa biết');
 });

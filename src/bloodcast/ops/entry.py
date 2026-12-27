@@ -508,6 +508,7 @@ def _write(desk: Desk, log, after: dict, content: bytes, reading: pd.Timestamp |
         receipt += " Dự báo vẫn chạy, tạm lấy số của tuần trước thay cho ngày chưa biết. Khi có số, nhập lại ngày đó."
     if desk.issued is not None and first_day < desk.issued:
         since = max(first_day + pd.Timedelta(days=1), desk.start)
+        receipt += f" Dự báo ngày {_vn(desk.issued)} đã phát hành, không đổi."
         said.append(f"Các dự báo đã phát hành cho {_vn(since)}" + (f" đến {_vn(desk.issued)}" if since < desk.issued else "") + " giữ nguyên.")
     if warning:
         said.append("Dự báo sẽ DỪNG. " + warning + " " + ", ".join(_vn(d) for d in left))

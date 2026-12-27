@@ -82,7 +82,7 @@ const reason = document.getElementById("reason"), unknown = document.querySelect
 const updateReason = () => {
     const option = reason.querySelector('[value=unreliable]');
     if (!unknown.checked && option.selected) reason.value = "";
-    option.disabled = !unknown.checked;
+    option.disabled = option.hidden = !unknown.checked;
 };
 document.querySelectorAll('[name=known]').forEach(input => input.addEventListener("change", updateReason));
 updateReason();
@@ -183,7 +183,7 @@ input:disabled{background:#e9ecf1;border-color:#c3cad4;cursor:not-allowed}ul.hin
 button{font:inherit;font-weight:600;padding:10px 18px;border-radius:6px;border:1px solid #1f5fae;background:#1f5fae;color:#fff;cursor:pointer}
 button.quiet{background:#fff;color:#1f5fae}:focus-visible{outline:3px solid #f0a92b;outline-offset:2px}
 .note{border-left:5px solid;border-radius:6px;padding:12px 16px;margin:16px 0;background:#fff}
-.late,.ask{border-color:#b86e00}.bad{border-color:#b3261e}.note p{margin:4px 0}
+.late,.ask{border-color:#b86e00}.remind{border-color:#1f5fae}.done{border-color:#2e7d32}.bad{border-color:#b3261e}.note p{margin:4px 0}
 .table{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;background:#fff}
 th,td{text-align:left;padding:8px;border-bottom:1px solid #d9dee6;vertical-align:top}td.n{white-space:nowrap}
 code{font-size:13px}summary{cursor:pointer;font-weight:600;color:#1f5fae;text-decoration:underline}details[open] summary{margin-bottom:16px}
@@ -277,7 +277,7 @@ def _login_page(problem: str = "", status: int = 200) -> HTMLResponse:
     return _page(f"Đăng nhập · {TITLE}", f"""
 <h1>{escape(TITLE)}</h1>
 {_note("bad", "Chưa đăng nhập được", problem) if problem else ""}
-<form class="card" method="post" action="login">
+<form class="card" method="post" action="login" novalidate>
 <div class="field"><label for="name">Tên đăng nhập</label><input id="name" name="name" type="text" autocomplete="username" required></div>
 <div class="field"><label for="password">Mật khẩu</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
 <button>Đăng nhập</button></form>""", status)
@@ -343,6 +343,10 @@ def _gaps(desk: entry.Desk, entries: dict, cells: dict) -> str:
         links = [f'<a href="./?day={_day(d)}">{_day(d)}</a>' for d in days if warning or (desk.today - d).days < 60]
         if links:
             lines.append(f'{name}: {", ".join(links)}.')
+    if warning and desk.asks and len(left) == 1:  # the usual evening: a reminder about one day, not a fault of what somebody is doing
+        day = _day(left[0])
+        return _note("remind", f"Nhớ nhập ngày {day}{' (hôm nay)' if left[0] == desk.today else ''}",
+                     f"Chưa nhập thì dự báo ngày {_day(desk.next)} sẽ dừng. Chưa có số thì chọn “Chưa biết”.") + "<br>".join(lines)
     if warning:
         return _note("late", "Dự báo sẽ dừng nếu chưa bổ sung", warning + " Vẫn sửa được các ngày khác.") + "<br>".join(lines)
     return "<br>".join(lines) or "60 ngày gần đây đều đã có số liệu."
@@ -382,16 +386,17 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
 {note if rows is None else ""}
 <div class="card"><p style="margin-top:0">Hôm nay của hệ thống: <strong>{_day(desk.today)}</strong>. {_deadline(desk, reading)}</p>{"" if desk.live else REPLAY}{gaps}</div>
 {asked}
-<form class="card" method="post" action="save">{token}
+<form class="card" method="post" action="save" novalidate>{token}
 <div class="field"><label for="day">Ngày (ngày/tháng/năm)</label><input id="day" name="day" type="text" inputmode="numeric" autocomplete="off" placeholder="ví dụ 09/01/2018" value="{escape(day, quote=True)}" aria-describedby="saved" required>
-{_saved_values(desk, cells, entries, day, typed="known" in form)}</div>
+{_saved_values(desk, cells, entries, day, typed="known" in form)}
+<p class="hint">Mở nhanh: <a href="./?day={_day(desk.today)}">hôm nay {_day(desk.today)}</a> · <a href="./?day={_day(desk.today - timedelta(days=1))}">hôm qua {_day(desk.today - timedelta(days=1))}</a></p></div>
 <fieldset><legend>Số liệu của ngày này</legend>
 <label class="choice"><input type="radio" name="known" value="yes"{"" if unknown else " checked"}> Đã có số (nhập 0 nếu không dùng túi nào)</label>
 <label class="choice"><input type="radio" name="known" value="no"{" checked" if unknown else ""}> Chưa biết (để trống hai ô dưới)</label></fieldset>
 <div class="pair"><div class="field"><label for="emergency">Cấp cứu (túi)</label><input id="emergency" name="emergency" type="text" inputmode="numeric" autocomplete="off" value="{value["emergency"]}"></div>
 <div class="field"><label for="regular">Thường (túi)</label><input id="regular" name="regular" type="text" inputmode="numeric" autocomplete="off" value="{value["regular"]}"></div></div>
-<div class="field" id="correct"><label for="reason">Lý do sửa</label><select id="reason" name="reason"><option value="">Không phải sửa số cũ</option>{reasons}</select>
-<p class="hint">Chỉ chọn khi ngày này đã có số và số đó sai. Số cũ vẫn được giữ trong nhật ký.</p></div>
+<div class="field" id="correct"><label for="reason">Lý do sửa</label><select id="reason" name="reason"><option value="">Chọn lý do</option>{reasons}</select>
+<p class="hint">Chỉ cần khi sửa số đã có của ngày này. Số cũ vẫn được giữ trong nhật ký.</p></div>
 {tick if rows is None else ""}
 <button>Lưu</button>
 <p class="hint">Chỉ nhập tổng số túi trong ngày. Không nhập thông tin người bệnh.</p></form>
@@ -444,7 +449,7 @@ def save(request: Request, form: dict = Depends(_form)) -> Response:
 def _saved(session: dict, saved: dict, day: str = "", table: bool = False) -> Response:
     session["table"] = table
     message = saved.get("receipt", saved["message"])
-    session["said"] = f'<div class="note" role="status"><strong>{escape(message)}</strong></div>'
+    session["said"] = f'<div class="note done" role="status"><strong>{escape(message)}</strong></div>'
     return RedirectResponse(f"./?day={_day(day)}" if day else "./", 303)  # reloading the page does not send the entry again
 
 
