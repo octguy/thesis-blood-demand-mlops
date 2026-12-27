@@ -203,7 +203,7 @@ def _paired(ctx, run_id, r, before):
     """Keep the exact matched scores with the decision, including a refit during the trial."""
     import pandas as pd
 
-    rows, _ = shadow._nights(ctx.store, r["versions"], ctx.quantiles, r["trial"]["nights"])
+    rows, _, _ = shadow._nights(ctx.store, r["versions"], ctx.quantiles, r["trial"]["nights"])
     if not rows:
         return
     columns = {"day": "date", "actual": "actual"}
