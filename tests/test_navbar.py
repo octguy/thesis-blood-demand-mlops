@@ -105,12 +105,12 @@ def test_the_bar_credits_the_public_data_as_its_licence_asks():
     assert "link.origin !== location.origin" in SCRIPT  # the bar does not take them for its own parts
 
 
-@pytest.mark.parametrize("name", ["bar.js", "bar.css", "mlflow.css"])
+@pytest.mark.parametrize("name", ["bar.js", "bar.css", "mlflow.css", "mlflow.js"])
 def test_a_changed_file_of_the_bar_gets_a_new_address(name):
     """Cloudflare tells browsers to keep these files for hours, whatever nginx says: an old script on the new page
     left the selector of runs hidden. The page itself is always asked for again, so it carries the version."""
     version = hashlib.md5((BAR / "shell/bar" / name).read_bytes()).hexdigest()[:8]
-    target = CONF if name == "mlflow.css" else (BAR / "shell/index.html").read_text(encoding="utf-8")
+    target = CONF if name.startswith("mlflow.") else (BAR / "shell/index.html").read_text(encoding="utf-8")
     assert f'"/bar/{name}?v={version}"' in target
 
 

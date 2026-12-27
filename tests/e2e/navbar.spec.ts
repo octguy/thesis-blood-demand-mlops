@@ -79,11 +79,13 @@ const selector = (page: Page) => page.getByRole('combobox', { name: 'Chọn lầ
 const frame = (page: Page, name: string) => page.getByTitle(name, { exact: true });
 
 async function expectPart(page: Page, name: string, address: string) {
-  const isModel = ['Phiên bản đang dùng', 'Lịch sử quyết định'].includes(name);
-  await expect(page).toHaveTitle(`${isModel ? 'Mô hình: ' + name.toLowerCase() : name} · Bloodcast`);
+  const isModel = ['Các phiên bản', 'Lịch sử quyết định', 'Mô hình'].includes(name);
+  const hasSubpage = isModel && name !== 'Mô hình';
+  await expect(page).toHaveTitle(`${hasSubpage ? 'Mô hình: ' + name.toLowerCase() : name} · Bloodcast`);
   await expect(bar(page).locator('[aria-current="page"]')).toHaveText(isModel ? 'Mô hình' : name);
   await expect(sub(page)).toBeVisible({ visible: isModel });
-  if (isModel) await expect(sub(page).locator('[aria-current="page"]')).toHaveText(name);
+  if (hasSubpage) await expect(sub(page).locator('[aria-current="page"]')).toHaveText(name);
+  else if (isModel) await expect(sub(page).locator('[aria-current]')).toHaveCount(0);
   await expect(page.getByRole('region')).toHaveAccessibleName(name);
   await expect(frame(page, name)).toBeVisible();
   await expect(page.locator('iframe:visible')).toHaveCount(1);
@@ -103,7 +105,7 @@ for (const [path, name, address, health] of [
   ['/', 'Dự báo', forecast, forecastHealth],
   ['/van-hanh?from=now-7d&orgId=9&theme=dark&kiosk=0&var-shadow=stale&var-shadow_none=old', 'Vận hành',
     operations + '?from=now-7d&orgId=1&theme=light&kiosk=1', grafanaHealth],
-  ['/mo-hinh', 'Phiên bản đang dùng', modelHome, '/mlflow/health'],
+  ['/mo-hinh', 'Các phiên bản', modelHome, '/mlflow/health'],
   ['/mo-hinh/quyet-dinh', 'Lịch sử quyết định', '', '/mlflow/health'],
   ['/thu-nghiem', 'Thử nghiệm', `/mlflow-dev/#/experiments?${training}`, '/mlflow-dev/health'],
 ]) {
@@ -136,6 +138,8 @@ for (const [width, workbench] of [[360, ''], [390, ''], [390, 'mlflow-dev:5000']
   };
   await expect(selector(page)).toBeVisible();
   await inSight(selector(page));
+  for (const name of ['Liang và cộng sự, Zenodo', 'CC BY 4.0'])
+    await expect(link(page, name)).toBeInViewport({ ratio: 1 });
   if (!workbench) for (const name of ['Dự báo', 'Vận hành', 'Mô hình']) {
     const tab = await inSight(link(page, name));
     expect(tab.x + tab.width).toBeLessThanOrEqual((await selector(page).boundingBox())!.x); // nothing lies under the selector
@@ -152,7 +156,7 @@ test('disabled workbench, private data and a single run hide their controls', as
   backend.config.credit = 'none';
   backend.config.runs.length = 1;
   await page.goto('/mo-hinh');
-  await expectPart(page, 'Phiên bản đang dùng', modelHome);
+  await expectPart(page, 'Các phiên bản', modelHome);
   await expect(bar(page).getByRole('link')).toHaveText(['Dự báo', 'Vận hành', 'Mô hình']);
   await expect(selector(page)).toBeHidden();
 });
@@ -166,9 +170,9 @@ test('keyboard focus follows the tab order and Enter activates both navigation l
     await expect(link(page, name)).toHaveCSS('outline-style', 'solid');
   }
   await page.keyboard.press('Enter');
-  await expectPart(page, 'Phiên bản đang dùng', modelHome);
+  await expectPart(page, 'Các phiên bản', modelHome);
   await expect(link(page, 'Mô hình')).toBeFocused();
-  await link(page, 'Phiên bản đang dùng').focus();
+  await link(page, 'Các phiên bản').focus();
   await page.keyboard.press('Tab');
   await expect(link(page, 'Lịch sử quyết định')).toBeFocused();
   await page.keyboard.press('Enter');
@@ -182,15 +186,15 @@ test('Back, Forward and returning to Models preserve the last subpage and indepe
   const filter = (name: string) => frame(page, name).contentFrame().getByRole('textbox');
   await filter('Dự báo').fill('forecast filter');
   await link(page, 'Mô hình').click();
-  await expectPart(page, 'Phiên bản đang dùng', modelHome);
-  await filter('Phiên bản đang dùng').fill('model filter');
+  await expectPart(page, 'Các phiên bản', modelHome);
+  await filter('Các phiên bản').fill('model filter');
   await link(page, 'Lịch sử quyết định').click();
   await expectPart(page, 'Lịch sử quyết định', decisionsHome(page));
   await expect(filter('Lịch sử quyết định')).toHaveValue('');
   await page.goBack();
   await expect(page).toHaveURL('/mo-hinh');
-  await expectPart(page, 'Phiên bản đang dùng', modelHome);
-  await expect(filter('Phiên bản đang dùng')).toHaveValue('model filter');
+  await expectPart(page, 'Các phiên bản', modelHome);
+  await expect(filter('Các phiên bản')).toHaveValue('model filter');
   await page.goForward();
   await expect(page).toHaveURL('/mo-hinh/quyet-dinh');
   await expectPart(page, 'Lịch sử quyết định', decisionsHome(page));
@@ -220,8 +224,15 @@ test('MLflow links synchronize both ways, survive reload and reset on the active
 test('a model version bookmark stays on the registry', async ({ page }) => {
   const version = `/models/${model}/versions/7?${training}`;
   await page.goto('/mo-hinh#' + version);
-  await expectPart(page, 'Phiên bản đang dùng', '/mlflow/#' + version);
+  await expectPart(page, 'Các phiên bản', '/mlflow/#' + version);
   await expect(page).toHaveURL('/mo-hinh#' + version);
+});
+
+test('a night has no decision highlight and the bar follows internal MLflow links', async ({ page }) => {
+  await page.goto('/mo-hinh#/experiments/63/runs/night');
+  await expectPart(page, 'Mô hình', `/mlflow/#/experiments/63/runs/night?${training}`);
+  await frame(page, 'Mô hình').contentFrame().getByRole('link', { name: 'Run details' }).click();
+  await expect(sub(page).locator('[aria-current]')).toHaveText('Lịch sử quyết định');
 });
 
 test('a run bookmark opens Decisions, switching runs keeps only the section and isolates storage', async ({ page, baseURL }) => {
@@ -258,14 +269,14 @@ test('unnamed MLflow resources open their lists without discovery', async ({ pag
   backend.config.model = '';
   backend.config.decisions = '';
   await page.goto('/mo-hinh');
-  await expectPart(page, 'Phiên bản đang dùng', `/mlflow/#/models?${training}`);
+  await expectPart(page, 'Các phiên bản', `/mlflow/#/models?${training}`);
   await link(page, 'Lịch sử quyết định').click();
-  await expectPart(page, 'Lịch sử quyết định', `/mlflow/#/experiments?${training}`);
+  await expectPart(page, 'Mô hình', `/mlflow/#/experiments?${training}`);
   expect(backend.requests.filter(url => url.includes('/ajax-api/'))).toEqual([]);
 });
 
 for (const [path, lookup, name, message] of [
-  ['/mo-hinh', registry, 'Phiên bản đang dùng', 'Chưa có mô hình nào được đăng ký.'],
+  ['/mo-hinh', registry, 'Các phiên bản', 'Chưa có mô hình nào được đăng ký.'],
   ['/mo-hinh/quyet-dinh', experiment, 'Lịch sử quyết định', 'Chưa có quyết định nào được ghi lại.'],
 ]) {
   test(`missing ${name} has its own empty state and retries discovery`, async ({ page }) => {
@@ -290,7 +301,7 @@ test('a discovery outage is distinct from an empty registry and leaves other tab
   await link(page, 'Dự báo').click();
   await expectPart(page, 'Dự báo', forecast);
   await link(page, 'Mô hình').click();
-  await expectPart(page, 'Phiên bản đang dùng', modelHome);
+  await expectPart(page, 'Các phiên bản', modelHome);
 });
 
 async function pauseClock(page: Page) {
