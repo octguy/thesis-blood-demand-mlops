@@ -55,6 +55,16 @@ def test_mlflow_graphql_changes_nothing():
     assert set(schema.graphql_schema.mutation_type.fields) == {"testMutation", "mlflowSearchRuns", "mlflowSearchDatasets"}
 
 
+def test_the_file_viewer_is_told_to_read_files_the_usual_way():
+    """Files kept in a folder: the viewer asks for a direct address first and falls back to /get-artifact only after a 501."""
+    block = re.search(r"location ~ (\S*presigned-download-url\$) \{(.*?)\n    \}", CONF, re.S)
+    assert re.search(block.group(1), "/mlflow/ajax-api/2.0/mlflow/artifacts/presigned-download-url")
+    assert not re.search(block.group(1), "/mlflow/ajax-api/2.0/mlflow/artifacts/presigned-upload-url")
+    assert "return 501" in block.group(2) and "proxy_pass" not in block.group(2)  # answered here: no such address is ever made
+    allowed = _allowed("mlflow_allowed")
+    assert allowed("GET", "/mlflow/get-artifact") and not allowed("POST", "/mlflow/ajax-api/2.0/mlflow/artifacts/presigned-download-url")
+
+
 @pytest.mark.parametrize("path", [
     "/mlflow/api/2.0/mlflow/runs/search", "/mlflow/ajax-api/2.0/mlflow/gateway-proxy", "/mlflow/ajax-api/3.0/mlflow/assistant/config",
     "/mlflow/ajax-api/2.0/mlflow-artifacts/artifacts", "/mlflow/api/2.0/mlflow-artifacts/artifacts/x", "/mlflow/ajax-api/2.0/mlflow/runs/get/../delete", "/mlflow/metrics", "/mlflowx/",
