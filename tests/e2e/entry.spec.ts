@@ -86,6 +86,7 @@ test('save, reject duplicate, require correction reason and preserve history', a
   for (const cell of await rows.nth(1).getByRole('cell').all()) {
     const box = await cell.boundingBox();
     expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+    expect(await cell.evaluate(e => getComputedStyle(e, '::before').whiteSpace)).toBe('normal'); // a long name wraps instead of covering the value
   }
   expect(await rows.nth(1).evaluate(row => row.scrollWidth <= row.clientWidth)).toBe(true);
   await page.getByLabel('Ngày (ngày/tháng/năm)').fill('02/01/2019');

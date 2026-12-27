@@ -200,7 +200,7 @@ a{color:#1f5fae}
 .log{background:none}
 .log td{display:grid;grid-template-columns:42% 1fr;gap:8px;padding:6px 0}
 .log td:last-child{border:0}
-.log td[data-label]::before{content:attr(data-label);font-weight:600}
+.log td[data-label]::before{content:attr(data-label);font-weight:600;white-space:normal}
 .log td[colspan]{display:block}
 }
 @media(max-width:480px){.pair{grid-template-columns:1fr}}
