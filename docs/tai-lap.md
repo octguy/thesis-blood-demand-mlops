@@ -2,6 +2,12 @@
 
 ## Tự tính bảng 4a và 4b cho năm 2018 và 2019
 
+Để xem ngay kết quả, [tải tám tệp CSV của hai năm](https://github.com/octguy/thesis-blood-demand-mlops/releases/download/prod2019-protocol-v2/bloodcast-ket-qua-2018-2019.zip). Chạy lệnh sau trong thư mục vừa tải trước khi giải nén. Gói này chỉ gồm kết quả nghiên cứu và hướng dẫn kiểm tra, không chứa lịch sử Production hay hai dòng “Báo cáo trước” trong bảng 4a.
+
+```bash
+echo "dfb8f6018480fbdf059410bcc5caf42a09246c274732b36e17275db8a9a635b0  bloodcast-ket-qua-2018-2019.zip" | sha256sum -c -
+```
+
 Từ thư mục trống, dùng Bash trên Linux (x86_64 hoặc aarch64, glibc), Git, curl, Python 3.12 có venv và libgomp. Không cần Docker, máy chủ MLflow hay quyền truy cập DVC. Giữ hướng dẫn này ở cửa sổ khác vì bước sau chuyển về mã đã khóa.
 
 Dự trù 4 GB RAM và khoảng một giờ mỗi năm. Trên Core i3-10100F, cả năm cách mất 56 phút cho 2018 và 32 phút cho 2019. Trên ARM, riêng cách A năm 2019 mất 8 phút và dùng khoảng 0,5 GB RAM lúc cao nhất.
@@ -30,7 +36,7 @@ Dùng đúng bản khóa ở commit trên (NumPy 2.4.6, pandas 3.1.2, scikit-lea
 .venv/bin/python tools/run_policy_study.py --year 2018 --output ../study-2018
 ```
 
-**Riêng 2019** cần tag gốc `prod2019-protocol-v2` trỏ đúng vào HEAD. Nếu lệnh fetch báo không tìm thấy tag trên GitHub, chỉ chạy được 2018. Cần chờ chủ kho công bố tag, không tự tạo tag hoặc sửa cấu hình.
+**Riêng 2019** cần tag gốc `prod2019-protocol-v2` trỏ đúng vào HEAD. Giữ nguyên commit đã chọn ở trên và tải tag từ GitHub.
 
 ```bash
 git fetch origin tag prod2019-protocol-v2
@@ -50,7 +56,7 @@ Trong `../study-2018` và `../study-2019`, `differences.csv` chỉ có tiêu đ�
 
 **`comparisons.csv`** (bảng 4b) có sáu cặp. Mức giảm pinball từ A sang C (`gain`) và khoảng tin cậy 95% là −0,013 (từ −0,040 đến 0,014) năm 2018 và 0,005 (từ −0,062 đến 0,132) năm 2019.
 
-**Không cần gói của nhóm** để tính các bảng trên. Để kiểm tra độc lập lịch sử của chính mình, dùng [demo](van-hanh.md) trong một bản sao riêng của `main`. Chạy `./demo up`, đợi hết năm 2019 rồi chạy [`./demo verify`](nghien-cuu.md#kiểm-tra-một-lịch-sử-production). Gói gốc chưa có đường tải công khai nên bạn chưa thể kiểm chứng từng dự báo, phiên bản và quyết định trong lịch sử Production của nhóm.
+**Bạn có thể tự tính cả hai bảng mà không tải tệp ZIP.** Để kiểm tra độc lập lịch sử của chính mình, dùng [demo](van-hanh.md) trong một bản sao riêng của `main`. Chạy `./demo up`, đợi hết năm 2019 rồi chạy [`./demo verify`](nghien-cuu.md#kiểm-tra-một-lịch-sử-production). Gói bằng chứng Production gốc chưa có đường tải công khai nên bạn chưa thể kiểm chứng từng dự báo, phiên bản và quyết định trong lịch sử Production của nhóm.
 
 ## Kiểm tra lịch sử Production khi đã có gói bằng chứng
 
