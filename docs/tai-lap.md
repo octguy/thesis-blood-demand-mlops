@@ -74,7 +74,7 @@ Các biên trên áp dụng khi dùng đúng phiên bản thư viện trong `req
 | x86_64, Intel Xeon Platinum 8171M | 5,7e-14 | 0 | 0 |
 | x86_64, Intel Core i7-5500U | 8,5e-14 | 0 | 0 |
 
-Phép đo này chỉ dùng năm 2018 và model Ridge. Với model khác hoặc thư viện khác thì chưa đo.
+Phép đo này chỉ dùng năm 2018 và model Ridge, của thiết kế trước (`ops_zenodo_rehearsal2018.yaml` ở commit `6a2819f`). Tệp `reports/zenodo_reference_2018.csv` thuộc thiết kế đó: muốn so với nó thì chạy lại từ commit ấy. Từ 27/12/2026 cấu hình diễn tập chạy bảy mô hình, nên so với tệp này sẽ khác. Với bảy mô hình, bằng chứng tương đương là lượt chạy 2019 qua đường hằng đêm trùng với nghiên cứu (`tools/compare_with_study.py`).
 
 ### Kết quả tái lập từ gói
 

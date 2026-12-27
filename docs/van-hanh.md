@@ -15,8 +15,8 @@ Ví dụ `./demo status` (giá trị minh họa):
 
 ```
 Production prod_zenodo_2019.db · chế độ replay
-  Đêm gần nhất   2019-03-14 (ghi lúc 2026-12-23 09:12:03 UTC) · sai số ngày gần nhất 3.912
-  Model          champion v2 · shadow v3 ngày 5/14
+  Đêm gần nhất   2019-08-28 (ghi lúc 2026-12-23 09:12:03 UTC) · sai số ngày gần nhất 3.912
+  Model          champion v3 · shadow v4 ngày 5/28
   Cảnh báo mở    không
   Tự động        đang bật (train lại, đổi model)
   Lịch           đang chạy, 20 giây mỗi đêm · đêm tới 2026-12-23 09:12:23 UTC
@@ -26,25 +26,43 @@ Production prod_zenodo_2019.db · chế độ replay
 
 ## Bạn thấy gì
 
-- **Production** là năm 2019, chạy từ kho trống. Bootstrap đo mức tham chiếu trên 2018, rồi **mỗi đêm là một lượt `nightly` của Prefect**: nạp số thực, kiểm tra dữ liệu, chấm dự báo cũ, phát hành dự báo mới, cập nhật cảnh báo, và khi đủ điều kiện thì train, chạy shadow, thay hoặc giữ champion. Mặc định 20 giây thực là một đêm (cả năm khoảng 2 giờ nếu chạy kịp lịch). Hết 31/12/2019 thì dừng.
-- **Dev** là năm 2018 đã phát lại đến 25/04/2018, để thử mà không đụng Production. Điều khiển Dev cần khóa (`./demo key`).
+- **Production** là năm 2019, chạy từ kho trống. Bootstrap đo mức tham chiếu trên 112 ngày cuối năm 2018, rồi **mỗi đêm là một lượt `nightly` của Prefect**: nạp số thực, kiểm tra dữ liệu, chấm dự báo cũ, cập nhật cảnh báo, làm phần việc với mô hình ở bảng dưới, phát hành dự báo mới. Mặc định 20 giây thực là một đêm (cả năm khoảng 2 giờ nếu chạy kịp lịch). Hết 31/12/2019 thì dừng.
+- **Dev** là năm 2018 đã phát lại đến 25/04/2018, để thử mà không đụng Production. Dev vẫn chạy vòng lặp của **thiết kế trước** (chỉ Ridge, vòng kiểm tra rồi chạy thử), vì các nghiên cứu cũ và notebook 06 đến 12 dựa vào nó. Muốn thử đúng cách Production chạy thì dùng [bản diễn tập 2018](#chạy-thử-không-đụng-2019). Điều khiển Dev cần khóa (`./demo key`).
 - Cấu hình Production là tệp đọc được `configs/public/ops_zenodo_prod2019.yaml`. Thời gian ghi của mỗi lượt chạy là giờ thật; chỉ các ngày của 2019 là phát lại từ dữ liệu có sẵn.
 
-Hai hành vi của chính sách Production, thêm sau rà soát thiết kế trên dữ liệu 2018:
+### Production làm gì với các mô hình
 
-- `retry_while_open`: cảnh báo kích hoạt còn mở được xét lại sau mỗi 14 ngày khi không còn shadow hay tạm dừng chặn, kể cả sau khi ứng viên trước trượt gate. Trên 2018 quy tắc này chưa kích hoạt lần nào, nên chưa có bằng chứng nó làm dự báo tốt hơn hay kém đi.
-- `lower_misses`: khi thực tế thấp hơn khoảng phục vụ ít nhất 6 trong 28 ngày, người trực nhận cảnh báo sớm; quy tắc này không bao giờ kích hoạt train lại.
+| Khi nào | Hệ thống làm gì |
+|---|---|
+| Ngày thiếu số, số bằng 0, hoặc cao hơn 5 lần mức thường ngày | **Dừng và hỏi người**, chưa đưa ra dự báo. Người trả lời ở [trang nhập số liệu](#nhập-số-liệu-bằng-tay), rồi đêm chạy lại |
+| Mỗi 90 ngày, tính từ 01/01 | Huấn luyện lại mô hình đang dùng (và mô hình đang chạy thử, nếu có). Bản mới được dùng ngay, trừ khi dự báo của nó cho 28 ngày gần nhất lệch bản trước trung bình quá 2,6 túi: khi đó giữ bản trước |
+| 7 trong 28 đêm gần nhất vượt mức cao đã báo (`upper_misses`) | So cả bảy loại mô hình trên 28 ngày gần nhất. Mô hình tốt nhất, nếu tốt hơn bản đang dùng, bắt đầu chạy thử song song. Lần so sau cách ít nhất 28 ngày |
+| Chạy thử đủ 28 đêm | Thay nếu mô hình mới vẫn tốt hơn hẳn; bằng nhau hoặc kém thì giữ bản đang dùng |
+| Sai số cao, độ phủ thấp, nhu cầu dưới mức thấp 6 trong 28 đêm, nhu cầu lệch (PSI) | **Chỉ báo người.** Các cảnh báo này tả những tuần vừa qua. Trong nghiên cứu, những ngày sau khi chúng mở không được dự báo tệ hơn rõ ràng, nên chúng không báo trước điều gì và không làm hệ thống đổi gì |
+
+Mô hình khởi đầu là hồi quy phân vị. Căn cứ của từng con số: [so-can-cu.md](so-can-cu.md). Trước ngày 27/12/2026 Production chạy "Adaptive 6" (chỉ Ridge, xét lại khi 6 trong 28 đêm vượt mức cao hoặc mỗi 90 ngày, chạy thử 14 đêm, ứng viên được kém tối đa 5 %); xem nó trong git ở commit `6a2819f` và trong [báo cáo ngày 20/12/2026](meetings/2026-12-20-bao-cao-tien-do.md).
+
+### Đêm 02/03/2019 dừng lại
+
+Ngày 01/03/2019 thật sự không có trong tệp nguồn, nên đêm chuẩn bị cho ngày 02/03 dừng và hỏi. Khi phát lại một năm đã qua thì không có người trực, nên câu trả lời được viết sẵn trong cấu hình (`simulation.answers`: chưa biết, ghi dưới tên `scripted-operator`). Nó chỉ được dùng **sau** khi đêm đã dừng thật, và đi qua đúng đường mà mọi người nhập đều đi. Hệ thống chạy thật (`OPS_MODE=live`) không đọc mục này.
+
+| Xem ở đâu | Thấy gì |
+|---|---|
+| Grafana và `/operations`, bảng **Flow runs** | Ngày 2019-03-02 có hai dòng: một dòng `failed · UnknownDays: Chưa có số liệu và chưa ai xác nhận: 2019-03-01...`, xếp ở đầu bảng, và một dòng `ok` |
+| Trang dự báo, ngày 02/03 | "Chưa có số của hôm qua (01/03)"; trong **Xem theo tháng**, ngày 01/03 ghi "không có số" |
+| Trang nhập số liệu, và `python -m bloodcast.ops.entry history` | Ngày 01/03/2019, chưa biết, người nhập `scripted-operator` |
+| MLflow, thí nghiệm `nightly` | Lượt của đêm 2019-03-02 có `data_problem = yes` |
 
 ### Về năm 2019, nói thẳng
 
-Mọi thông số (hiệu chỉnh khoảng, ngưỡng giám sát, lịch train lại, chính sách Adaptive 6) được chọn trên 2018. Năm 2019 **không phải tập kiểm tra chưa từng thấy**: ngày 06/12/2026 đã chạy một backtest và một lượt replay 2019 với chính sách cũ hơn (commit `bebdd04`, `bb19072`, `7d37a41`). Vì vậy đây là một lượt chạy Production theo giao thức đã đóng băng trước khi chạy. Không chỉnh bất cứ thứ gì theo kết quả 2019. Muốn đổi thông số thì chọn lại trên 2018 và ghi lý do. Ngày 27/12/2026, sau khi đã biết kết quả, tên các thí nghiệm và mô hình trong cấu hình Production 2019 cùng cách ghi bản ghi đã được đổi; chạy lại cả năm từ kho trống cho đúng 447 dự báo, 22 cảnh báo và 19 sự kiện mô hình như cũ (chênh lệch lớn nhất 1,4 × 10⁻¹³ túi).
+Mọi thông số được chọn trên 2017 và 2018. Năm 2019 **không phải tập kiểm tra chưa từng thấy**: ngày 06/12/2026 đã chạy một backtest và một lượt replay 2019 với chính sách cũ hơn (commit `bebdd04`, `bb19072`, `7d37a41`), sau đó còn các lần chạy của hai giao thức. Cách vận hành đang chạy được người làm khóa luận chọn ngày 27/12/2026, **sau** khi đã biết kết quả của nó trên 2019: pinball 4,78, thiết kế trước 5,06, trên cùng 363 ngày. Chưa phân biệt được nó với các cách đơn giản hơn (A, S1, S2, B), và [báo cáo ngày 26/12/2026](meetings/2026-12-26-bao-cao-tien-do.md) khuyên dùng S1. Không chỉnh bất cứ thứ gì theo kết quả 2019. Muốn đổi thông số thì chọn lại trên 2018 và ghi lý do.
 
 ## Trang dự báo
 
 Trang dành cho nhân viên bệnh viện, chỉ đọc. Nội dung, câu chữ và quy tắc: [giao thức độ tin cậy](giao-thuc-do-tin-cay.md), phần I. Phần tính nằm trong `src/bloodcast/reliability.py`, phần hiển thị trong `src/bloodcast/dashboard.py`, các con số trong `configs/public/forecast_page.yaml`.
 
 - **Bốn câu nhận xét,** xét theo thứ tự: "Cần kiểm tra thêm" (kể cả khi thiếu số của hôm qua), "Chưa đủ ngày để nhận xét" (hệ thống chưa đủ 28 ngày để xét cảnh báo), "Chưa có kết luận" (thiếu số của hôm qua, hoặc chưa có dự báo cho ngày mai), "Chưa có cảnh báo sai số". Trang không khuyên dùng một con số khác.
-- **Ba lý do cảnh báo:** hệ thống đang mở cảnh báo nhu cầu hay vượt mức cao (`upper_misses`); hệ thống đang mở cảnh báo sai số quá cao (`error_too_high`); hoặc 365 ngày gần nhất kém hơn trung bình 7 ngày rõ ràng. Hệ thống không có mức `upper_misses` thì trang tự đếm từ 7 trên 28 ngày.
+- **Ba lý do cảnh báo:** hệ thống đang mở cảnh báo nhu cầu hay vượt mức cao (`upper_misses`); hệ thống đang mở cảnh báo sai số quá cao (`error_too_high`, chỉ báo người); hoặc 365 ngày gần nhất kém hơn trung bình 7 ngày rõ ràng. Hệ thống không có mức `upper_misses` thì trang tự đếm từ 7 trên 28 ngày. Hệ thống không theo dõi sai số thì trang không ghi "Chưa có cảnh báo sai số", mà để trống.
 - **Ngày chưa có số** không được chấm và không được điền; trang nêu tên ngày đó. Thiếu quá 7 ngày thì ghi "không có số" thay cho "chưa có".
 - **Xem theo tháng** so các tháng với nhau và liệt kê mọi ngày của tháng được chọn, đến hết hôm trước.
 - **Hướng dẫn nhanh** chỉ vào từng chỗ trên trang trong bốn bước, mở lại lúc nào cũng được (`src/bloodcast/tour.py`, `tour.js`). **Định nghĩa kỹ thuật** chỉ hiện trong demo (`BLOODCAST_DEMO_OVERLAY=1`).
@@ -135,10 +153,9 @@ Hai máy chủ có kho và volume riêng, không dùng chung gì. Container Dev 
 Không có model, run hay mục registry nào được chép từ bàn làm việc sang Production. Thứ duy nhất đi qua là một commit git (mã và cấu hình) được build thành image. Production tự train model từ bản phát hành đó, trên dữ liệu của mình, và gate cùng shadow của chính nó quyết định. Train lại tự động hằng đêm không đổi.
 
 1. Phát triển và thử trên bàn làm việc (Dev, 2018).
-2. Commit mã và tệp đặc tả ứng viên. Ứng viên mới chỉ vào Production dưới dạng một mục trong `configs/public/zenodo_candidates.yaml` (đặt `status: approved` sau khi xem xét; có thể ghi chú run bàn làm việc đã gợi ý ra nó, chỉ để người đọc).
+2. Commit mã và cấu hình. Mô hình mới chỉ vào Production dưới dạng một mục trong `policy.models` của cấu hình Production, sau khi một nghiên cứu đã chọn biến và thông số cho nó.
 3. CI chạy test; diễn tập 2018 trên staging (`./demo staging up`, xem [Chạy thử](#chạy-thử-không-đụng-2019)).
-4. Build bản phát hành: `./demo up` (từ chối nếu có thay đổi chưa commit).
-5. `./demo propose TÊN` gửi ứng viên đó vào gate rồi shadow của Production.
+4. Build bản phát hành. Thêm hay bớt một loại mô hình là một **thiết kế khác**: Production cần một lịch sử mới (xem dưới).
 
 `./demo up` từ chối khởi động hoặc tiếp tục Production khi image build từ thay đổi chưa commit, hoặc khi cấu hình hay dữ liệu **quá khứ** khác với lịch sử Production đã có. Ngày mới và ngày đến trễ được nhận bình thường (xem [Dữ liệu lớn dần](#dữ-liệu-lớn-dần-mỗi-đêm)). Một commit mới với cùng cấu hình được ghi lại tự động trong state (`releases`). Đổi cấu hình hoặc dữ liệu có chủ ý: `./demo up --release "lý do"`. Diễn tập từ working tree: `./demo up --dirty` (các lượt chạy ghi cờ dirty).
 
@@ -149,10 +166,12 @@ Với `daily_feed: true` (cấu hình Production và diễn tập 2018), mỗi �
 | Tình huống | Hệ thống làm gì |
 |---|---|
 | Ngày mới | Nhận |
-| Ngày mới nhất chưa có | Điền tạm và vẫn dự báo, trong giới hạn `max_missing_days`; quá giới hạn thì dừng |
+| Có ngày chưa có số | Dừng và hỏi, cho đến khi có số hoặc có người ghi "chưa biết"; khi đó mới điền tạm và dự báo. Dev (thiết kế trước) điền tạm trong giới hạn `max_missing_days` |
+| Số mới nhất bằng 0 hoặc cao hơn 5 lần mức thường ngày | Dừng và hỏi, cho đến khi số được sửa hoặc được xác nhận là đúng |
 | Ngày đến trễ | Nhận; các đêm sau dùng số thực. Dự báo đã phát hành cho ngày đó được chấm và đánh dấu `late` |
 | Ngày quá khứ bị sửa hoặc bị xóa | Dừng, cho đến khi có người chấp nhận bằng `./demo up --release "lý do"` |
 | Cấu hình bị đổi | Dừng, như trên |
+| Kho thuộc một thiết kế khác (khác chính sách, danh sách mô hình hay tên mô hình) | Dừng trước khi ghi gì, **kể cả khi có lý do**. Các trang vẫn hiện lịch sử cũ. Thay bằng lịch sử mới: `./demo backup`, `./demo reset`, `./demo up`; muốn quay lại thì `./demo restore TỆP` cùng bản image cũ |
 
 **Quy tắc cho MAE báo cáo:** so dự báo đã phát hành với giá trị mới nhất nhận được. Ngày đến trễ và ngày được sửa đều được tính và có nhãn (`late`, `corrected`); giá trị đầu tiên vẫn được giữ. Bảng `monitoring` giữ nguyên những gì từng đêm đã thấy, nên cảnh báo và quyết định cũ không đổi. Màn phát lại lịch sử cũng hiện giá trị của đêm đó, nên có thể khác MAE báo cáo ở những ngày này.
 
@@ -187,9 +206,9 @@ Lệnh hỏi mật khẩu (chỉ lưu mã băm trong `.env.demo`) và in địa 
 | Nhập gì | Hệ thống làm gì |
 |---|---|
 | Ngày mới hoặc ngày còn thiếu | Lưu, tạo phiên bản DVC, báo có kịp dự báo tiếp theo không |
-| "Chưa biết" | Lưu là ngày thiếu, **khác** với số 0; quá `max_missing_days` thì đêm sau dừng, trang báo trước |
-| Số khác thường | Hỏi xác nhận với mọi cấu hình và mọi ngày được nhập hay sửa: tổng bằng 0, hoặc cao hơn `extreme_value_ratio` lần mức nền. Cấu hình không ghi tỉ lệ này thì lấy số đã chọn trong `reports/thesis_study/basis/verdicts.yaml`. Chỉ với chính sách B và C, số chưa xác nhận của ngày mới nhất mới làm đêm dừng |
-| Số đã có làm đêm dừng (chính sách B, C) | Trang hiện số đó với nút **Số này đúng**. Bấm là xong, không phải nhập lại |
+| "Chưa biết" | Lưu là ngày thiếu, **khác** với số 0; đêm sau không còn hỏi về ngày đó |
+| Số khác thường | Hỏi xác nhận với mọi cấu hình và mọi ngày được nhập hay sửa: tổng bằng 0, hoặc cao hơn `extreme_value_ratio` lần mức nền. Cấu hình không ghi tỉ lệ này thì lấy số đã chọn trong `reports/thesis_study/basis/verdicts.yaml`. Ở Production, số chưa xác nhận của ngày mới nhất làm đêm dừng; ở Dev thì không |
+| Số đã có làm đêm dừng | Trang hiện số đó với nút **Số này đúng**. Bấm là xong, không phải nhập lại |
 | Sửa một ngày đã có | Phải chọn lý do; giá trị cũ được giữ trong nhật ký |
 | Ngày mà tệp nguồn chỉ có một trong hai số | Tính là ngày chưa có số liệu. Nhập đủ hai số, không cần lý do; số đã có được ghi trong nhật ký |
 | Ngày tương lai, số âm, không phải số nguyên, trùng ngày | Từ chối |
@@ -233,8 +252,8 @@ Người giám sát chỉ quan sát; kỹ sư chỉ can thiệp khi có cảnh b
 |---|---|---|
 | `ApiDown` | API không trả lời quá 2 phút | `./demo logs api`, rồi khởi động lại dịch vụ |
 | `OpsStoreUnreadable` | API không đọc được kho SQLite | Kiểm tra volume và quyền ghi; kiểm tra bootstrap đã chạy (`./demo logs bootstrap`) |
-| `NightlyRunMissing` | Chưa ghi nhận đêm mới trong 15 phút (chế độ replay; 26 giờ khi chạy thật) | Mở Prefect, xem lượt `nightly` bị lỗi. Lượt chạy sau tự bù những ngày còn thiếu. Giữ `./demo speed` dưới 900 giây |
-| `ForecastScoreTooHigh` hoặc `ForecastScoreCritical` | Pinball trung bình vượt ngưỡng cảnh báo hoặc nghiêm trọng. Ưu tiên mức nghiêm trọng khi vượt cả hai | Đối chiếu số thực trước. Nếu dữ liệu đúng, xem quyết định gần nhất của gate và báo kỹ sư cân nhắc `./demo rollback` |
+| `NightlyRunMissing` | Chưa ghi nhận đêm mới trong 15 phút (chế độ replay; 26 giờ khi chạy thật) | Mở Prefect, xem lượt `nightly` bị lỗi. Lỗi `UnknownDays` hoặc `UnusualValue` là hệ thống đang chờ người trả lời về số liệu: xem [Nhập số liệu bằng tay](#nhập-số-liệu-bằng-tay). Lượt chạy sau tự bù những ngày còn thiếu. Giữ `./demo speed` dưới 900 giây |
+| `ForecastScoreTooHigh` hoặc `ForecastScoreCritical` | Pinball trung bình vượt ngưỡng cảnh báo hoặc nghiêm trọng. Ưu tiên mức nghiêm trọng khi vượt cả hai | Đối chiếu số thực trước. Nếu dữ liệu đúng, xem bảng **Decisions** có vừa thay mô hình không, rồi báo kỹ sư cân nhắc `./demo rollback` |
 
 Prometheus chỉ hiển thị cảnh báo; bản này chưa gửi email hay tin nhắn. Bản trên AWS thì [có gửi email](../infra/ecs/README.md#khi-có-thư-cảnh-báo).
 
@@ -264,15 +283,15 @@ Chi tiết ba lệnh đầu:
 
 Không nhập lý do hoặc tên thì lệnh hỏi. Cả ba đi qua Prefect (các deployment `rollback`, `pause`, `resume`): nếu một đêm đang chạy thì lệnh xếp hàng sau đó, rồi in kết quả. Lý do và người thực hiện được lưu trong nhật ký sự kiện.
 
-- **Quay về** đưa lại champion ngay trước đó, dừng shadow đang chạy, tính lại hiệu chỉnh khoảng và **tạm dừng tự động**. Có hiệu lực từ dự báo kế tiếp; dự báo đã phát hành giữ nguyên. Lệnh nêu rõ điều này và hỏi xác nhận (`--yes` để bỏ qua).
+- **Quay về** đưa lại bản ngay trước đó (bản trước lần thay mô hình, hoặc trước lần huấn luyện lại gần nhất), dừng lượt chạy thử đang có, tính lại hiệu chỉnh khoảng và **tạm dừng tự động**. Có hiệu lực từ dự báo kế tiếp; dự báo đã phát hành giữ nguyên. Lệnh nêu rõ điều này và hỏi xác nhận (`--yes` để bỏ qua).
 - **Tạm dừng** ngừng train lại và thay model. Dự báo và giám sát vẫn chạy mỗi đêm.
-- **Bật lại** cho phép tự động hoạt động từ đêm kế tiếp. Nếu cảnh báo kích hoạt vẫn còn mở và đã đủ 14 ngày kể từ lượt xét gần nhất, hệ thống tự xét lại.
+- **Bật lại** cho phép tự động hoạt động từ đêm kế tiếp. Nếu cảnh báo vượt mức cao vẫn còn mở và đã đủ 28 ngày kể từ lần so gần nhất, hệ thống so lại các mô hình. Lần huấn luyện lại theo lịch rơi vào lúc tạm dừng thì bị bỏ qua, chờ lịch kế tiếp.
 
 Không sửa alias trực tiếp trên MLflow. SQLite quyết định model đang chạy, alias được đồng bộ lại từ SQLite.
 
 ### Đề xuất model mới
 
-`./demo propose TÊN` gửi ứng viên TÊN trong `configs/public/zenodo_candidates.yaml` qua quality gate; nếu đạt thì chạy shadow. Chỉ ứng viên có sẵn trong image đang chạy và `status: approved` được nhận; không nhận đường dẫn hay nội dung gõ vào. Mặc định các mục đều là `proposed`. Muốn thêm ứng viên: sửa tệp, commit, diễn tập 2018, rồi build bản phát hành (mục trên).
+Production tự so bảy mô hình của mình khi có cảnh báo và **không nhận ứng viên từ ngoài**: `./demo propose` trên Production báo lỗi rõ ràng và không đổi gì. Muốn thêm một mô hình: chọn biến và thông số cho nó bằng một nghiên cứu, thêm vào `policy.models`, diễn tập 2018, rồi nạp một lịch sử mới. Trên Dev (thiết kế trước), bảng điều khiển của người trình bày vẫn đề xuất được ứng viên trong `configs/public/zenodo_candidates.yaml`.
 
 ## Sao lưu và khôi phục
 

@@ -62,13 +62,18 @@ Mức 7 và cửa sổ 28 ngày vẫn được dùng vì quy tắc chọn đã k
 
 | Đã bỏ | Vì sao |
 |---|---|
-| Bảy cảnh báo chỉ để báo cho người: sai số cao (hai mức), độ phủ thấp (hai mức), nhu cầu dưới cận dưới, PSI (hai mức) | Sáu loại không được theo sau bởi 28 ngày kém hơn rõ ràng; PSI 0,25 mở quá ít lần để kết luận. Chưa thử khả năng phát hiện số liệu gõ sai của chúng |
 | Mức thắng tối thiểu 1%, 2%, 5% khi thay mô hình | Không mức nào tốt hơn 0% rõ ràng |
 | Cho phép mô hình mới kém hơn tối đa 5% | Mô hình mới phải tốt hơn, nên mức này không còn tác dụng |
 | Cho phép sẵn một ngày thiếu | Không phân biệt được ngày nào thiếu. Nay người dùng phải xác nhận từng ngày |
 | Hỏi lại khi số nằm ngoài khoảng của 365 ngày trước | Không có căn cứ và khác với quy tắc của lượt chạy đêm |
 
-## 7. Dữ liệu này không trả lời được
+## 7. Chỉ để báo người, không thuộc chính sách
+
+Bảy cảnh báo khác: sai số cao (hai mức), độ phủ thấp (hai mức), nhu cầu dưới cận dưới, PSI (hai mức). Nghiên cứu **không giữ** chúng làm quy tắc: sau khi sáu loại mở, 28 ngày tiếp theo không kém hơn rõ ràng; PSI 0,25 mở quá ít lần để kết luận. Chưa thử khả năng phát hiện số liệu gõ sai của chúng.
+
+Production vẫn đo và hiện chúng, vì người xem cần biết những tuần vừa qua ra sao. Chúng tả điều đã xảy ra, **không** báo trước điều sắp xảy ra, và không bao giờ mở, chặn hay đổi một lần so sánh, huấn luyện lại, chạy thử hay thay mô hình (`tests/test_policies.py` kiểm tra điều này). Mức nghiêm trọng của sai số và độ phủ được đo từ giai đoạn khởi động của chính hệ thống.
+
+## 8. Dữ liệu này không trả lời được
 
 - Bệnh viện chấp nhận sai số bao nhiêu, và cần khoảng 80% hay mức khác.
 - Người của quy trình truyền thống kiểm tra số liệu bao lâu một lần. Nhóm giả định mỗi tuần, và báo kèm mỗi ngày và mỗi tháng.

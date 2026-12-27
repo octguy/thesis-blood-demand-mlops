@@ -7,19 +7,31 @@ Cho người sắp sửa code hoặc hạ tầng. Lệnh hằng ngày ở [van-h
 | `nightly` | Lượt chạy mỗi đêm: nhận số thật, chấm dự báo cũ, phát hành dự báo mới |
 | Kho vận hành (ops store) | Database giữ dự báo, số thật, cảnh báo và model đang dùng |
 | Champion, challenger | Model đang phục vụ, và model đang chờ thay |
-| Gate, shadow | Phép kiểm tra chất lượng, rồi giai đoạn chạy song song trước khi thay model |
+| So sánh, chạy thử (shadow) | Khi có cảnh báo, bảy loại model được chấm trên cùng những ngày gần nhất; model tốt hơn bản đang dùng chạy song song 28 đêm trước khi được thay |
+| Cổng chặn (gate) | Phép so một bản vừa huấn luyện lại theo lịch với bản trước nó; hai bản dự báo quá khác nhau thì giữ bản trước |
 | Single-writer | Mỗi lúc chỉ một tiến trình được ghi vào kho |
 
 ## Một đêm
 
 ```mermaid
 flowchart LR
-  A[Nhận số thật] --> B[Kiểm tra dữ liệu] --> C[Chấm dự báo cũ] --> D{Đến lịch hoặc<br/>có cảnh báo?}
-  D -- có --> E[Train, gate, shadow]
-  D -- không --> F[Phát hành dự báo ngày mai]
-  E --> F --> G[(Kho vận hành)]
+  A[Nhận số thật] --> B{Thiếu số hoặc<br/>số bất thường?}
+  B -- có --> X[Dừng và hỏi người]
+  B -- không --> C[Chấm dự báo cũ, xét cảnh báo]
+  C --> D{Chạy thử đủ<br/>28 đêm?}
+  D -- có --> P[Thay nếu tốt hơn, nếu không thì giữ]
+  D -- không --> E{Cảnh báo<br/>vượt mức cao mở?}
+  P --> E
+  E -- có --> S[So bảy model, model tốt hơn vào chạy thử]
+  E -- không --> R{Đến lịch<br/>90 ngày?}
+  S --> R
+  R -- có --> T[Huấn luyện lại, qua cổng chặn]
+  R -- không --> F[Phát hành dự báo ngày mai]
+  T --> F --> G[(Kho vận hành)]
   G --> H[API, dashboard, Grafana chỉ đọc]
 ```
+
+Quy tắc nằm trong `src/bloodcast/ops/policies.py` (`policy.kind: pool`), con số nằm trong [cấu hình Production](../configs/public/ops_zenodo_prod2019.yaml), căn cứ nằm ở [sổ quyết định](so-can-cu.md). Chỉ cảnh báo `upper_misses` làm hệ thống hành động; các cảnh báo về sai số, độ phủ, nhu cầu thấp và PSI chỉ báo người. Trước 27/12/2026 Production chạy một thiết kế khác, "Adaptive 6" (chỉ Ridge); cấu hình Dev 2018 vẫn giữ vòng lặp của thiết kế đó để chạy lại các nghiên cứu cũ.
 
 Người xem mở trang thì hệ thống chỉ đọc kho, không chạy model. Vì vậy các trang nhẹ và không làm chậm `nightly`.
 
@@ -66,6 +78,7 @@ Mọi cổng chỉ mở trên `127.0.0.1`. Mọi dịch vụ Python dùng chung 
 ### Phát hành
 - Chuyển mã, **không chuyển model** từ bàn làm việc sang Production. Production tự train lại trên dữ liệu của nó.
 - Image phải được build từ commit sạch, có `BLOODCAST_SOURCE_REVISION`. Đổi cấu hình vận hành hoặc dữ liệu quá khứ mà không có `BLOODCAST_RELEASE_NOTE` thì `nightly` từ chối chạy. Sửa một dòng chú thích trong tệp cấu hình đó cũng tính là đổi.
+- **Hai thiết kế không bao giờ nối tiếp nhau trong một kho.** Khác chính sách, khác danh sách model hay khác tên mô hình thì `nightly` dừng trước khi ghi gì, kể cả khi có lý do (`src/bloodcast/ops/design.py`); các trang vẫn hiện lịch sử cũ. Phải [nạp một lịch sử mới](../infra/ecs/CD.md#khi-đổi-thiết-kế).
 - Triển khai bằng digest, không bằng tag.
 
 ### Tái lập

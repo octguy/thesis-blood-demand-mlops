@@ -48,7 +48,7 @@ Trang 6 và 7 được nhập từ thư mục kết quả. Giờ của lượt c
 | Dữ liệu thay đổi gì? | Mỗi bản dữ liệu mà mô hình đã học, đặt cạnh bản trước |
 | Đêm nào có vấn đề? | Chuyện gì xảy ra và hệ thống đưa ra dự báo nào |
 
-Mỗi bản mô hình của C là một lượt "C · bản …", và cũng nằm ở mục Models với tên như `policy-C-2018`. Phần mô tả có đoạn code để tải mô hình và lệnh dự báo lại. Lệnh đó so với dự báo đã lưu và không huấn luyện. Đây là bản sao để xem và dùng thử; hệ thống đang chạy không lấy mô hình ở đây.
+Mỗi bản mô hình của C là một lượt "C · bản …", và cũng nằm ở mục Models với tên như `policy-C-2018`. Phần mô tả có đoạn code để tải mô hình và lệnh dự báo lại. Lệnh đó so với dự báo đã lưu và không huấn luyện. Đây là bản sao để xem và dùng thử. Hệ thống đang chạy dùng cùng cách C nhưng tự huấn luyện mô hình của mình; chúng nằm ở máy chủ MLflow Production, dưới tên `platelet-demand`.
 
 ## Kho lưu trữ
 
