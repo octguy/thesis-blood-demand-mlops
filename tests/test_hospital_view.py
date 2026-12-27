@@ -65,7 +65,7 @@ NORMAL = [70] * 16 + [40] + [70] * 11
 def test_a_usual_day_shows_the_five_parts_in_bags():
     page = read(show(scored(NORMAL)))
     for part in ("Thứ Hai, 31/12/2018", "Dự kiến dùng 79 túi Chưa có cảnh báo sai số", "Sai số trung bình 2,0 túi 28 ngày gần nhất",
-                 "Có thể thấp đến – cao đến 56 – 98 túi Khoảng 8 trong 10 ngày nằm trong mức này", "70 túi Trung bình 7 ngày qua (24/12–30/12)", "70 túi Trung bình tuần trước (24/12–30/12)",
+                 "Có thể thấp đến – cao đến 56 – 98 túi Khoảng 8 trong 10 ngày nằm trong mức này", "70 túi Trung bình 7 ngày qua (24/12–30/12)",
                  "70 túi Thứ Hai tuần trước (24/12)", "28 ngày gần nhất, nhu cầu thật có nằm trong mức đã báo không?", "03/12 30/12",
                  "Trong mức: 27 ngày Cao hơn: 0 ngày Thấp hơn: 1 ngày"):
         assert part in page.text, part
@@ -73,6 +73,20 @@ def test_a_usual_day_shows_the_five_parts_in_bags():
     assert page.labels[1] == "03/12: đã dùng 70 túi, dự kiến 69, mức 44 – 108, trong mức" and len(page.labels) == 29
     assert page.labels[17] == "19/12: đã dùng 40 túi, dự kiến 69, mức 44 – 108, thấp hơn"
     assert page.classes.count("f") == 1 and "31/12" not in page.text.split("Lịch sử")[0].replace("Thứ Hai, 31/12/2018", "") and not any("warning" in (c or "") for c in page.classes)
+
+
+def test_the_same_seven_days_are_named_once():
+    monday, tuesday = (read(show(scored(NORMAL, end=end), latest={**LATEST, "target_date": day})).text for end, day in (("2018-12-30", "2018-12-31"), ("2018-12-31", "2019-01-01")))
+    assert "Trung bình 7 ngày qua (24/12–30/12)" in monday and "Trung bình tuần trước" not in monday
+    assert "Trung bình 7 ngày qua (25/12–31/12)" in tuesday and "Trung bình tuần trước (24/12–30/12)" in tuesday
+
+
+@pytest.mark.parametrize("outside, aim", [(5, False), (6, True)])
+def test_the_range_claims_nothing_that_the_strip_denies(outside, aim):
+    """23 of 28 days are more than 8 in 10, 22 are fewer; no warning is open in either case."""
+    page = read(show(scored([70] * (28 - outside) + [40] * outside)))
+    assert "f warning" not in page.classes and f"Trong mức: {28 - outside} ngày" in page.text
+    assert ("Mục tiêu: 8 trong 10 ngày nằm trong mức này" in page.text) == aim and ("Khoảng 8 trong 10 ngày nằm trong mức này" in page.text) != aim
 
 
 def test_a_warning_colours_one_box_and_has_a_sign_and_a_reason():
@@ -145,7 +159,7 @@ def test_the_first_day_shows_the_forecast_and_what_is_not_there_yet(monkeypatch)
     page = read(show(pd.DataFrame()))
     assert "79 túi Chưa đủ ngày để nhận xét Sai số" in page.text and "hôm qua" not in page.text
     assert "f" in page.classes and "f warning" not in page.classes
-    assert page.text.count("chưa có") == 4  # the error and the three numbers of recent demand
+    assert page.text.count("chưa có") == 3  # the error and the two numbers of recent demand, on a Monday
     assert "Chưa có ngày nào để so." in page.text and "Chưa có ngày nào so được" in show(pd.DataFrame()).markdown[-1].value
 
 
