@@ -99,6 +99,9 @@ def check(ops: dict, start=None) -> None:
     known |= {*CRITICAL} if "score_ratio_warning" in rules else set()
     if extra := [*(k for k in monitoring if k not in ("window_days", "rules", *PSI)), *(f"rules.{k}" for k in sorted(rules - known))]:
         raise ValueError(f"monitoring: policy {policy['kind']} has no use for {', '.join(extra)}")
+    for said in ops["simulation"].get("answers") or []:
+        if set(said) != {"day", "unknown", "by"} or said["unknown"] is not True or not str(said["by"]).strip():
+            raise ValueError("simulation.answers: each answer needs a day, `unknown: true` and the name (`by`) it is given under")
     days = len(pd.date_range(warm_up["start"], warm_up["end"]))
     if pd.Timestamp(warm_up["end"]) + pd.Timedelta(days=1) != begins or (start is not None and pd.Timestamp(start) != begins):
         raise ValueError("Operation must begin on simulation.start, the day after the warm-up ends")

@@ -238,6 +238,11 @@ def test_an_alert_is_given_whole_or_refused(make, kind):
             policies.check(with_rules(**unknown))
     with pytest.raises(ValueError, match="another_window"):
         policies.check({**ops, "monitoring": {**ops["monitoring"], "another_window": 7}})
+    answers = lambda *given: {**ops, "simulation": {**ops["simulation"], "answers": [*given]}}  # noqa: E731
+    policies.check(answers({"day": "2018-07-01", "unknown": True, "by": "lan"}))
+    for wrong in ({"day": "2018-07-01", "unknown": True}, {"day": "2018-07-01", "unknown": False, "by": "lan"}, {"day": "2018-07-01", "unknown": True, "by": " "}):
+        with pytest.raises(ValueError, match="simulation.answers"):
+            policies.check(answers(wrong))
 
 
 def test_equal_up_to_rounding_is_a_tie():
