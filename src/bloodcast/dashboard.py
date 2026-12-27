@@ -89,9 +89,9 @@ STYLE = """
 @media(max-width:700px){.bc .g .l{display:flex;align-items:flex-end;min-height:2.8em}}
 @media(max-width:560px){.bc .g{grid-template-columns:1fr 1fr;gap:8px 16px}.bc .f{grid-column:1/-1}.bc .g .f .l{min-height:0}.bc .m{grid-template-columns:1fr 1fr 1fr;gap:10px}.bc .n{font-size:22px}.bc{padding:16px 14px 14px}.bm,.bm tbody th{font-size:13px}.bm th,.bm td{padding:6px 0 6px 10px}.bm th:first-child{padding-left:0}.bm .r{padding-left:12px}.bc .t,.bc .q{min-height:2.8em}}
 @media(max-width:560px){
-.bc .p{display:grid;grid-template-columns:repeat(7,1fr);height:auto}
-.bc .p label,.bc .p u{height:60px;flex-direction:column;justify-content:center}
-.bc .p i{flex:none;width:100%;margin:15px 0}
+.bc .p{display:grid;grid-template-columns:repeat(7,1fr);row-gap:20px;height:auto}
+.bc .p label,.bc .p u{height:50px;flex-direction:column;justify-content:center}
+.bc .p i{flex:none;width:100%;margin:10px 0}.bc .p i.above{transform:translateY(-8px)}.bc .p i.below{transform:translateY(8px)}
 .bc .p label::after,.bc .p u::after{content:attr(data-date);height:18px;font-size:12px;color:var(--muted)}
 .bc .p:not(:has(u))+.a{display:none}
 }

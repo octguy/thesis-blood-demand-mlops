@@ -104,6 +104,17 @@ test.describe('months', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   });
 
+  test('on a phone every bar is nearer to its own date than to the date of the week before', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'one row on a wide screen');
+    await page.goto(at.page);
+    await expect(page.locator('.bc .p label')).toHaveCount(28);
+    const places = await page.locator('.bc .p label').evaluateAll(days => days.map(day => {
+      const [bar, box] = [day.querySelector('i')!.getBoundingClientRect(), day.getBoundingClientRect()];
+      return { above: bar.top, below: box.bottom - 18 - bar.bottom, end: box.bottom };
+    }));
+    for (const [n, day] of places.entries()) if (n >= 7) expect(day.above - places[n - 7].end).toBeGreaterThan(day.below);
+  });
+
   test('a day of the strip shows its numbers when pointed at, tapped or reached with the keys', async ({ page, hasTouch }) => {
     await page.goto(at.page);
     const days = page.locator('.bc .p label'), said = page.locator('.bc .t:visible');
