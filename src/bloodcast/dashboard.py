@@ -28,6 +28,7 @@ CONCLUSION = {
     rel.CHECK: "Cần kiểm tra thêm",
     rel.FEW: "Chưa đủ ngày để nhận xét",
     rel.CALM: "Chưa có cảnh báo sai số",
+    rel.SILENT: "",  # this system does not watch its error, so the page says nothing about it
 }
 WHERE = {rel.INSIDE: "trong mức", rel.ABOVE: "cao hơn", rel.BELOW: "thấp hơn"}
 MARK = {rel.INSIDE: "✓", rel.ABOVE: "▲", rel.BELOW: "▼"}
@@ -339,7 +340,7 @@ Trên thẻ là {rules.window_days} ngày gần nhất có cả số đã dùng 
 **Chưa có cảnh báo sai số** chỉ có nghĩa là không có lý do nào ở trên, không có nghĩa là dự báo sẽ đúng. Thay đổi của nhu cầu được theo dõi riêng, không báo trên trang này.
 **Chưa đủ ngày để nhận xét** là hệ thống chưa có đủ {window} ngày để xét cảnh báo lần đầu. **Chưa có kết luận** là không có cảnh báo nào nhưng thiếu dự báo hoặc thiếu số của hôm qua.
 
-**Ngày thiếu số:** để tính dự báo cho các ngày sau, mô hình dùng tạm số của cùng thứ tuần trước; nếu số đó cũng thiếu thì dùng số của ngày liền trước. Số tạm không dùng để huấn luyện hay chấm điểm, và không hiện trên trang.
+**Ngày thiếu số:** để tính dự báo cho các ngày sau, mô hình dùng tạm số của cùng thứ tuần trước; nếu số đó cũng thiếu thì dùng số của ngày liền trước. Số tạm không dùng để huấn luyện hay chấm điểm, và không hiện trên trang.{" Trước đó hệ thống dừng lại và hỏi; chỉ khi có người ghi là chưa biết thì mới dự báo tiếp." if (policy.get("extreme_value_ratio") is not None) else ""}
 
 ##### So với cách lấy trung bình 7 ngày
 

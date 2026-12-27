@@ -18,7 +18,7 @@ import yaml
 from .evaluate import contiguous_block_indices
 
 SETTINGS = Path("configs/public/forecast_page.yaml")
-CHECK, NONE, FEW, CALM = "check", "none", "few days", "no warning"  # the conclusions
+CHECK, NONE, FEW, CALM, SILENT = "check", "none", "few days", "no warning", "error not watched"  # the conclusions
 OFTEN_ABOVE, HIGH_ERROR, WORSE_YEAR = "often above", "high error", "worse year"  # the reasons to check, in the order they are shown
 ABOVE_ALERT, ERROR_ALERT = "upper_misses", "error_too_high"  # the rules of the system whose open alerts are the first two reasons
 ENOUGH_DAYS = 7  # below this the page says "only N days so far" under the mean error
@@ -174,7 +174,7 @@ def extra_error(ours: pd.Series, average: pd.Series, boot: dict) -> tuple[float,
     return float(low), float(high)
 
 
-def assess(rows: pd.DataFrame | None, latest: dict | None, rules: Rules, today=None, alerts=(), system_counts=False, interval=False) -> Reliability:
+def assess(rows: pd.DataFrame | None, latest: dict | None, rules: Rules, today=None, alerts=(), system_counts=False, interval=False, error_watched=True) -> Reliability:
     """What the page shows. rows: one row per served day (date, actual, forecast, lower, upper, served_lower, served_upper), also
     those without a number: before the first served day nothing is missing. An open warning is said whatever else is not there.
     "No warning" is said only once the rules of the system have been looked at, which needs a full window of scored days: the
@@ -182,7 +182,8 @@ def assess(rows: pd.DataFrame | None, latest: dict | None, rules: Rules, today=N
     latest: the forecast to show. today: only where forecast days follow the calendar; an older forecast is then not the one
     for tomorrow, and there is no conclusion. alerts: the rules of the system that were open when this forecast was made.
     system_counts: the system has its own level for days above the range, so its alert is the first reason; else the page counts
-    by its own settings. interval: always work out `extra`, not only when it is needed for the conclusion."""
+    by its own settings. error_watched: the system has an alert for a high error; without one nobody can say that there is no
+    warning about the error, so nothing is said. interval: always work out `extra`, not only when it is needed for the conclusion."""
     if not latest:
         return Reliability(NONE, "forecast")
     target = pd.Timestamp(latest["target_date"]).normalize()
@@ -234,7 +235,7 @@ def assess(rows: pd.DataFrame | None, latest: dict | None, rules: Rules, today=N
     often = ABOVE_ALERT in alerts if system_counts else (places == ABOVE).sum() >= rules.alert_level
     found = {OFTEN_ABOVE: often, HIGH_ERROR: ERROR_ALERT in alerts, WORSE_YEAR: clearly_worse}
     warnings = tuple(reason for reason, holds in found.items() if holds)
-    conclusion = CHECK if warnings else NONE if late else FEW if not judged else NONE if missing else CALM
+    conclusion = CHECK if warnings else NONE if late else FEW if not judged else NONE if missing else CALM if error_watched else SILENT
     return Reliability(conclusion, missing, warnings=warnings, **shown)
 
 
@@ -242,11 +243,16 @@ def assess_snapshot(snap: dict, rules: Rules, today=None, interval=False) -> Rel
     """The same for a snapshot of the API or a recorded day: both carry the alerts that were open for the forecast shown."""
     state = snap.get("state") or {}
     return assess(pd.DataFrame([*(snap.get("monitoring") or []), *(snap.get("unscored") or [])]), snap.get("latest"), rules, today, interval=interval,
-                  alerts={rule for rule, _ in state.get("active_alerts") or []}, system_counts=system_counts(state.get("policy")))
+                  alerts={rule for rule, _ in state.get("active_alerts") or []}, system_counts=system_counts(state.get("policy")), error_watched=error_watched(state))
 
 
 def system_counts(policy: dict | None) -> bool:
     return (policy or {}).get(ABOVE_ALERT) is not None
+
+
+def error_watched(state: dict) -> bool:
+    """Whether the system has a limit for its own error (rule `error_too_high`). A store that does not say has the usual rules."""
+    return "rule_thresholds" not in state or state["rule_thresholds"].get("score_ratio_warning") is not None
 
 
 def last_monday(target: pd.Timestamp) -> pd.Timestamp:
