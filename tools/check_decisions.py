@@ -13,11 +13,13 @@ One entry per number, or per list of numbers, named by its place in the file (bo
   A comparison also has `if_changed`: one sentence that says how much the result moves. "no effect" may rest on a test
   instead, source {test: "<file>::<function>"}, which shows that the forecasts are the same with other values.
 - paper: source is {work, locator}, where the locator is the page or section that holds the conclusion.
-- consequence: source names what it follows from, and the note gives the calculation. Two kinds are checked here instead:
+- consequence: source names what it follows from, and the note gives the calculation. Three kinds are checked here instead:
   - a copy: `copy_of: "<file>: <path>"` names the entry it repeats. The value must equal that one, or be a part of that list.
     The basis is then the one of the original, which must not be a copy itself.
   - a list of values to choose from: `source: {file, at}`, or a list of them when several models choose from it, says where
     the chosen value is written. It must stand inside the list (rule K of docs/giao-thuc-can-cu-bo-sung.md, see `place`), or `settled` says why no further value is needed.
+  - a value that was chosen elsewhere: `source: {file, at}` of a number says where. It must be the same number.
+`compared: {file, row}` names a result about a value whose basis is another one; the row must exist.
 - open: nothing supports the value yet. The note may say which comparison is planned; a plan is not a basis.
 Constants that decide something but stand in the code are listed under `code:`, each with the file and the symbol that holds
 it, and its number as `value` when it is one. The check fails when the file no longer defines that symbol with that number; it
@@ -41,7 +43,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "configs/public/decisions.yaml"
-CONFIGS = ("thesis_study.yaml", "threshold_study.yaml", "basis_study.yaml", "policy_study.yaml", "extra_basis_study.yaml", "forecast_page.yaml")
+CONFIGS = ("thesis_study.yaml", "threshold_study.yaml", "basis_study.yaml", "policy_study.yaml", "extra_basis_study.yaml", "forecast_page.yaml", "ops_zenodo_prod2019.yaml")
 EXTRA_NAMES = {"fill_from_days_before": "missing_day_fill", "missing_day.options": "missing_day_fill", "schedule_start.offset_days": "schedule_start", "features.lags": "lag_1", "missing_day.median_of": "missing_day_median_of", "missing_day.score_days": "missing_day_score_days", "equal weights of the three quantiles": "quantile_weights"}
 SEALED = "sealed"  # the section of the registry for values that only a finished run used
 CODE = "code"  # the section of the registry for constants that are in no settings file
@@ -124,6 +126,15 @@ def place_problems(where: str, value, entry: dict, source: dict, root: Path) -> 
     except (OSError, KeyError, IndexError, TypeError, ValueError) as problem:
         return [f"{where}: the value chosen from this list cannot be found: {problem!r}"]
     return [f"{where}: {chosen} was chosen, at the end of the list {value}"] if stands == "end" and not entry.get("settled") else []
+
+
+def chosen_problems(where: str, value, entry: dict, root: Path) -> list[str]:
+    source = entry["source"]
+    try:
+        there = dig(load(root / source["file"]), source["at"])
+    except (OSError, KeyError, IndexError, TypeError, ValueError) as problem:
+        return [f"{where}: the value it was taken from cannot be found: {problem!r}"]
+    return [] if value == there else [f"{where} = {value}, but {source['file']} chose {there}"]
 
 
 def result_files(entry: dict) -> list[dict]:
@@ -272,8 +283,12 @@ def problems(configs: dict[str, dict], registry: dict[str, dict], strict: bool =
                 out += copy_problems(where, values[path], entry["copy_of"], every, registry)
             elif entry.get("basis") == "consequence" and path in values and isinstance(values[path], list) and all(isinstance(s, dict) for s in result_files(entry)):
                 out += list_problems(where, values[path], entry, root)
+            elif entry.get("basis") == "consequence" and path in values and isinstance(entry.get("source"), dict) and "at" in entry["source"]:
+                out += chosen_problems(where, values[path], entry, root)
             else:
                 out += basis_problems(where, entry, strict, root, values.get(path))
+            if "compared" in entry:
+                out += missing_rows(where, {"source": entry["compared"]}, root)
     out += link_problems(registry)
     out += [x for name, entry in (registry.get(SEALED) or {}).items() for x in sealed_problems(name, entry or {}, every, root)]
     for name, entry in (registry.get(CODE) or {}).items():

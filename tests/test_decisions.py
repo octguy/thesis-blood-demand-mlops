@@ -193,18 +193,34 @@ def test_a_list_needs_a_chosen_value_that_is_not_at_its_end(tmp_path):
     assert "cannot be found" in decisions.problems(SETTINGS, registry, root=tmp_path)[0]
 
 
-def test_the_new_policies_hold_none_of_the_sealed_numbers(tmp_path):
+def test_the_study_acts_on_none_of_the_alerts_for_people(tmp_path):
+    """They stand in the running configuration as information, and their entries say so with what the study found about them."""
     import inspect
 
     import run_policy_study as tool
 
-    sealed = {name.partition(": ")[2] for name in decisions.load(decisions.REGISTRY)[decisions.SEALED]}
-    assert sealed and "ops_zenodo" not in inspect.getsource(tool)
+    entries = decisions.load(decisions.REGISTRY)["ops_zenodo_prod2019.yaml"]
+    told = {name: e for name, e in entries.items() if "compared" in e}
+    assert {n.rpartition(".")[2] for n in told} == {"psi_window_days", "psi_bins", "psi_reference_days", "psi_every_days", "score_ratio_warning", "coverage_drop", "psi_warning", "psi_critical", "lower_misses"}
+    assert all(e["basis"] == "no effect" and "does not predict worse days" in e["note"] for e in told.values())
+    assert "ops_zenodo" not in inspect.getsource(tool)
     fixed = {"features": {}, **dict.fromkeys(("source_rows", "quantiles", "holidays_file", "target_series", "calibration_days", "calibration_gamma"), 1), "source": {}, "policies": {"C": "pool", "B": "scheduled"}, "specs": {"m": {"name": "m"}}, "starting_model": "m",
              "warm_up_days": 5, "start": "2018-01-01", "end": "2018-12-31", "alert_level": 3, "miss_window_days": 19, **dict.fromkeys(("cadence_days", "comparison_days", "recheck_days", "shadow_days", "margin_percent", "extreme_value_ratio"), 2)}
     for policy in "BC":
         written = yaml.safe_load(tool.write_config(tmp_path / "x", policy, fixed).read_text())
-        assert written["monitoring"]["window_days"] == 19 and not sealed & set(decisions.numbers(written))
+        assert written["monitoring"]["window_days"] == 19 and not set(told) & set(decisions.numbers(written))
+
+
+def test_a_number_taken_from_a_result_must_be_the_one_there(tmp_path):
+    (tmp_path / "made.yaml").write_text("found: {days: 28}\n")
+    (tmp_path / "made.csv").write_text("value,role\nalert_limit,decision\n")
+    settings, entry = {"a.yaml": {"days": 28}}, {"basis": "consequence", "source": {"file": "made.yaml", "at": "found.days"}, "note": "why"}
+    find = lambda days=28, **changed: decisions.problems({"a.yaml": {"days": days}}, {"a.yaml": {"days": {**entry, **changed}}}, root=tmp_path)  # noqa: E731
+    assert find() == [] and settings["a.yaml"]["days"] == 28
+    assert find(14) == ["a.yaml: days = 14, but made.yaml chose 28"]
+    assert "cannot be found" in find(source={"file": "made.yaml", "at": "found.weeks"})[0]
+    assert find(compared={"file": "made.csv", "row": {"value": "alert_limit"}}) == []
+    assert "has no row with" in find(compared={"file": "made.csv", "row": {"value": "other"}})[0]
 
 
 def test_a_sealed_number_is_the_one_that_was_compared_and_is_read_by_nothing_new(tmp_path):
