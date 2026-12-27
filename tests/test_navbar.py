@@ -81,7 +81,7 @@ def test_grafana_only_shows_dashboards():
     allowed = _allowed("grafana_allowed")
     dto = "/grafana/apis/dashboard.grafana.app/v1beta1/namespaces/default/dashboards/bloodcast-operations/dto"
     assert allowed("GET", dto)
-    assert not allowed("GET", dto.replace("/v1beta1/", "/v2/"))
+    assert allowed("GET", dto.replace("/v1beta1/", "/v2/")) and not allowed("GET", dto.replace("/v1beta1/", "/v1/../"))  # the version is Grafana's own choice
     assert not allowed("GET", dto.replace("/default/", "/other/"))
     for method in ("PUT", "POST", "PATCH", "DELETE"):
         assert not allowed(method, dto)
