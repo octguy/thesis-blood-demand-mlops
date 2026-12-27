@@ -42,7 +42,7 @@ def build(state: dict) -> dict:
         elif critical is not None:
             pinball.append(f"Critical above {reference * critical:.2f} = {critical:.2f} times the reference" + (f"; warning would begin at {warning:g} times, which is higher, so it is never drawn" if warning and warning >= critical else "") + ".")
         if warning is not None and (critical is None or warning < critical):
-            pinball.append(f"Warning above {reference * warning:.2f} = {warning:g} times the reference.")
+            pinball.append(f"{'Alert' if critical is None else 'Warning'} above {reference * warning:.2f} = {warning:g} times the reference.")
     coverage = ["Served is the raw range of the model, widened or narrowed every night by how far recent real numbers fell outside it." if state.get("cal_scores")
                 else "This setup shows the raw range of the model without adjustment, so both lines are the same."]
     if state.get("nominal_coverage") is not None:
@@ -51,8 +51,8 @@ def build(state: dict) -> dict:
     if base is not None and low is None and lowest is not None:
         coverage.append(f"The raw range covered {100 * base:.0f} % in {year}; alert below {100 * (base - lowest):.0f} %, the lowest share of {window} nights in that check.")
     elif base is not None and low is not None:
-        coverage.append(f"The raw range covered {100 * base:.0f} % in {year}; warning below {100 * (base - limits['coverage_drop']):.0f} %"
-                        + (f", critical below {100 * (base - limits['coverage_drop_critical']):.0f} %" if limits.get("coverage_drop_critical") is not None else "") + ".")
+        said = [f"alert below {100 * (base - low):.0f} %"] if lowest is None else [f"warning below {100 * (base - low):.0f} %"] * (low < lowest) + [f"critical below {100 * (base - lowest):.0f} %"]
+        coverage.append(f"The raw range covered {100 * base:.0f} % in {year}; {', '.join(said)}.")
     psi_days, reference_days = policy.get("psi_window_days"), policy.get("psi_reference_days") or 365
     psi = [f"Compares the last {psi_days} days of demand with the {reference_days} days before the model in service was trained. Measured every {policy.get('psi_every_days') or 7} nights."]
     if policy.get("psi_warning") is not None:

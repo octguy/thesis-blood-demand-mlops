@@ -269,8 +269,9 @@ PINBALL = daily_chart(PINBALL, ("rolling", "daily"), f"""
   {num(state('reference_score'))} * COALESCE({th('score_ratio_critical')}, {th('score_ratio_warning')}) AS critical""")
 COVERAGE = daily_chart(COVERAGE, ("served", "raw"), f"""
   {num(state('nominal_coverage'))} AS target,
-  {num(state('reference_coverage'))} - {th('coverage_drop')} AS "warning (raw)",
-  {num(state('reference_coverage'))} - {th('coverage_drop_critical')} AS "critical (raw)" """)
+  {num(state('reference_coverage'))} - CASE WHEN {th('coverage_drop')} < {th('coverage_drop_critical')}
+    THEN {th('coverage_drop')} END AS "warning (raw)",
+  {num(state('reference_coverage'))} - COALESCE({th('coverage_drop_critical')}, {th('coverage_drop')}) AS "critical (raw)" """)
 MISSES = daily_chart(MISSES, ("above", "below"), f"""
   {policy('upper_misses')} AS "limit above", NULLIF({policy('lower_misses')}, {policy('upper_misses')}) AS "limit below" """)
 PSI = daily_chart(PSI, ("psi",), f"""
@@ -402,9 +403,9 @@ SELECT {epoch('first_day')} AS time, {epoch('last_day')} + {DAY - 1} AS "timeEnd
 
 
 SWITCHES = f"""
-SELECT {epoch("(r.value ->> 'from')")} AS time, 'v' || (r.value ->> 'version') || ' goes into service' || COALESCE(', replaces ' || NULLIF(r.value ->> 'compared with', ''), '')
+SELECT {epoch("(r.value ->> 'from')")} AS time, 'v' || (r.value ->> 'version') || ' goes into service' || COALESCE(', replaces ' || NULLIF(r.value ->> 'compared with', 'no version'), '')
   || ' (' || (r.value ->> 'why') || ')' AS text
-FROM {each(state('decision_records'))} AS r(value) WHERE r.value ->> 'from' IS NOT NULL AND r.value ->> 'version' IS NOT NULL AND r.value ->> 'compared with' != ''
+FROM {each(state('decision_records'))} AS r(value) WHERE r.value ->> 'from' IS NOT NULL AND r.value ->> 'version' IS NOT NULL AND r.value ->> 'compared with' NOT IN ('', 'none, first model')
 """
 DISCARDS = f"""
 SELECT {epoch("(r.value ->> 'on')")} AS time, COALESCE('v' || (r.value ->> 'version'), 'a candidate') || ': ' || (r.value ->> 'outcome') AS text

@@ -227,8 +227,9 @@ PINBALL = daily_chart(PINBALL, ("rolling", "daily"), f"""
   json_extract({state('reference_score')}, '$') * COALESCE({th('score_ratio_critical')}, {th('score_ratio_warning')}) AS critical""")
 COVERAGE = daily_chart(COVERAGE, ("served", "raw"), f"""
   json_extract({state('nominal_coverage')}, '$') AS target,
-  json_extract({state('reference_coverage')}, '$') - {th('coverage_drop')} AS "warning (raw)",
-  json_extract({state('reference_coverage')}, '$') - {th('coverage_drop_critical')} AS "critical (raw)" """)
+  json_extract({state('reference_coverage')}, '$') - CASE WHEN {th('coverage_drop')} < {th('coverage_drop_critical')}
+    THEN {th('coverage_drop')} END AS "warning (raw)",
+  json_extract({state('reference_coverage')}, '$') - COALESCE({th('coverage_drop_critical')}, {th('coverage_drop')}) AS "critical (raw)" """)
 MISSES = daily_chart(MISSES, ("above", "below"), f"""
   {policy('upper_misses')} AS "limit above", NULLIF({policy('lower_misses')}, {policy('upper_misses')}) AS "limit below" """)
 PSI = daily_chart(PSI, ("psi",), f"""
@@ -359,9 +360,9 @@ SELECT {epoch('first_day')} AS time, {epoch('last_day')} + {DAY - 1} AS timeEnd,
 
 # A line where the version in service changes, and a lighter one for a candidate that was not used.
 SWITCHES = f"""
-SELECT {epoch("json_extract(r.value, '$.from')")} AS time, 'v' || json_extract(r.value, '$.version') || ' goes into service' || COALESCE(', replaces ' || NULLIF(json_extract(r.value, '$."compared with"'), ''), '')
+SELECT {epoch("json_extract(r.value, '$.from')")} AS time, 'v' || json_extract(r.value, '$.version') || ' goes into service' || COALESCE(', replaces ' || NULLIF(json_extract(r.value, '$."compared with"'), 'no version'), '')
   || ' (' || json_extract(r.value, '$.why') || ')' AS text
-FROM json_each({state('decision_records')}) r WHERE json_extract(r.value, '$.from') IS NOT NULL AND json_extract(r.value, '$.version') IS NOT NULL AND json_extract(r.value, '$."compared with"') != ''
+FROM json_each({state('decision_records')}) r WHERE json_extract(r.value, '$.from') IS NOT NULL AND json_extract(r.value, '$.version') IS NOT NULL AND json_extract(r.value, '$."compared with"') NOT IN ('', 'none, first model')
 """
 DISCARDS = f"""
 SELECT {epoch("json_extract(r.value, '$.on')")} AS time, COALESCE('v' || json_extract(r.value, '$.version'), 'a candidate') || ': ' || json_extract(r.value, '$.outcome') AS text

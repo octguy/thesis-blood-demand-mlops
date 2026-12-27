@@ -241,6 +241,13 @@ def test_coverage_shows_served_and_raw_with_target_and_limits_from_the_state(sto
     assert got["critical (raw)"].iloc[0] == pytest.approx(st_["reference_coverage"] - st_["rule_thresholds"]["coverage_drop_critical"])
 
 
+@pytest.mark.parametrize("critical", [0.1, 0.05, None])
+def test_coverage_has_no_warning_when_only_critical_can_fire(store, tmp_path, critical):
+    db = edited(store, tmp_path, reference_coverage=0.8, rule_thresholds={"coverage_drop": 0.1, "coverage_drop_critical": critical})
+    got = run(db, sql_of("Inside the range, last ${window} at each date"))
+    assert got["warning (raw)"].isna().all() and got["critical (raw)"].iloc[0] == pytest.approx(0.8 - (critical or 0.1))
+
+
 def test_misses_count_rows_of_the_window_and_stay_empty_until_it_is_full(store):
     got = run(store, sql_of("Nights outside the range, in the last ${window} at each date"))
     mon = monitoring(store)
