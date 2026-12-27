@@ -56,7 +56,7 @@ def steps(seen: rel.Reliability, day: str) -> list[dict]:
          if n else "Ô này cho biết dự báo lệch trung bình bao nhiêu túi; hiện chưa có ngày nào để tính."},
         {"places": [".bc .range"],
          "text": f"Ngày {seen.target:%d/%m} có thể dùng {limits}. {history}Mục tiêu là 8 trong 10 ngày."},
-        {"places": [".st-key-bc_month"], "text": "Muốn xem lịch sử dự đoán, mở Xem theo tháng."},
+        {"places": [".st-key-bc_month summary"], "text": "Muốn xem lịch sử dự đoán, mở Xem theo tháng."},
     ]
 
 

@@ -369,7 +369,7 @@ def test_the_tour_points_only_at_places_that_are_on_the_page():
     source = Path(dash.__file__).read_text(encoding="utf-8")
     for step in tour.steps(rel.assess(scored(NORMAL), LATEST, dash._rules()), ""):
         for where in step["places"]:
-            name = where.split(".")[-1]
+            name = where.split()[0].split(".")[-1]
             assert name in classes or f'key="{name.removeprefix("st-key-")}"' in source, where
 
 
