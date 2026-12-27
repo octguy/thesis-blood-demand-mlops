@@ -78,9 +78,9 @@ pages:
       |---|---|---|
       {rows}
 
-      **Đọc một trang.** Trang 1 đến 5 mở ở khung nhìn "{decisions}"; khung nhìn khác ở nút Views. Mỗi câu hỏi là một dòng; bấm tên lượt để xem các lượt thử ở mục Child runs. Nếu thấy màn hình "Send your first trace", hãy bấm **Model training** ở góc trên bên trái.
+      **Đọc một trang.** Trang 1 đến 5 mở ở khung nhìn "{decisions}"; khung nhìn khác ở nút Views. Mỗi câu hỏi là một dòng; bấm tên lượt để xem các lượt thử ở mục Child runs. Thấy "Send your first trace" thì bấm **Model training** ở góc trên bên trái.
 
-      **Kho lưu trữ.** {archived_count} thí nghiệm của các thiết kế cũ đã được cất đi, không bị xóa. [Mở danh sách và đường dẫn đến từng thí nghiệm]({archive_link}).
+      **Kho lưu trữ.** {archived_count} thí nghiệm của các thiết kế cũ đã được cất đi, không bị xóa. [Mở danh sách]({archive_link}).
 
       Hướng dẫn: `docs/mlflow-huong-dan.md`.
   predictors:
