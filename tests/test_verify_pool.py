@@ -49,17 +49,19 @@ PEOPLE = {"lower_misses": 2, "score_ratio_critical": "validation_max", "coverage
 
 
 @pytest.fixture
-def history(make, monkeypatch, tmp_path):  # noqa: F811
-    """(export, configuration, data file) of nights with comparisons, a trial, a switch, and accepted and blocked refits."""
+def history(make, monkeypatch, tmp_path, request):  # noqa: F811
+    """(export, configuration, data file) of nights with comparisons, a trial, a switch, and accepted and blocked refits.
+    With the parameter "no limits" the configuration has no alert that only tells people, and no numbers for the shift of demand."""
+    bare = getattr(request, "param", None) == "no limits"
     monkeypatch.setattr(flows, "get_run_logger", lambda: logging.getLogger("test"))
     monkeypatch.setattr(flows, "create_markdown_artifact", lambda **_: None)
     monkeypatch.setattr(received, "add_version", lambda home, path, sha, cache=None: {"dvc_md5": sha[:32], "size": 1, "sha256": sha, "file": "f"})
     monkeypatch.setenv("BLOODCAST_SOURCE_REVISION", _git_head() or "a" * 40)  # the release and the nights name the same commit
-    config = Path(make.config("pool", NIGHTS, people=PEOPLE, models=MODELS, cadence_days=5, comparison_days=7, recheck_days=7, shadow_days=5, margin_percent=0, extreme_value_ratio=50))
+    config = Path(make.config("pool", NIGHTS, people={} if bare else PEOPLE, models=MODELS, cadence_days=5, comparison_days=7, recheck_days=7, shadow_days=5, margin_percent=0, extreme_value_ratio=50))
     ops = yaml.safe_load(config.read_text())
     ops |= {"model": MODELS["quantile_regression"], "daily_feed": True}
     ops["policy"]["refit_gate"] = {"tolerance": 0.35, "window_days": 6}
-    ops["monitoring"] |= {"psi_window_days": 14, "psi_bins": 5, "psi_reference_days": 60, "psi_every_days": 7}
+    ops["monitoring"] |= {} if bare else {"psi_window_days": 14, "psi_bins": 5, "psi_reference_days": 60, "psi_every_days": 7}
     config.write_text(yaml.safe_dump(ops, sort_keys=False))
     pipe = yaml.safe_load(Path(ops["pipeline_config"]).read_text())
     pipe["features"]["weekday_indicators"] = True
@@ -105,6 +107,16 @@ def details(event, **new):
         frame.loc[row, "details"] = json.dumps({**json.loads(frame.loc[row, "details"]), **new})
         return frame
     return edit
+
+
+@pytest.mark.parametrize("history", ["no limits"], indirect=True)
+def test_the_checker_reads_a_configuration_without_the_optional_limits(history, monkeypatch, capsys):
+    status, told = check(history, monkeypatch, capsys)
+    assert {k: v for k, v in told.items() if v[0] == "FAIL"} == {} and status == 3
+    store = Store(history[1].parent / "t.db", readonly=True)
+    measured, rules = store.get_state()["psi_demand"], {r["rule"] for r in store.query("SELECT DISTINCT rule FROM alerts")}
+    store.conn.close()
+    assert measured is not None and rules == {"upper_misses"}
 
 
 def test_the_checker_works_out_the_history_of_a_pool_by_itself(history, monkeypatch, capsys, tmp_path):

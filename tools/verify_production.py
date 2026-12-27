@@ -51,6 +51,7 @@ import pandas as pd
 import yaml
 
 TOL = 1e-9  # relative and absolute tolerance for recomputed numbers (CSV round-trip, float order)
+PSI = {"psi_every_days": 7, "psi_window_days": 56, "psi_reference_days": 365, "psi_bins": 5}  # where a policy leaves them out (docs/van-hanh.md)
 REFIT_TOL = 1e-8  # tolerance for retrained forecasts, as agreed
 AUTO_REASONS = ("schedule", "alert:")  # reasons written by the nightly loop; anything else is a manual proposal
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -424,9 +425,9 @@ def evaluate_rules(date, stats, rules):
         out.append(dict(date=str(date), rule="lower_misses", level="WARNING", value=m, threshold=rules["lower_misses"]))
     p = stats.get("psi_demand")
     if p is not None:
-        if p > rules["psi_critical"]:
+        if rules.get("psi_critical") is not None and p > rules["psi_critical"]:
             out.append(dict(date=str(date), rule="demand_drift", level="CRITICAL", value=p, threshold=rules["psi_critical"]))
-        elif p > rules["psi_warning"]:
+        elif rules.get("psi_warning") is not None and p > rules["psi_warning"]:
             out.append(dict(date=str(date), rule="demand_drift", level="WARNING", value=p, threshold=rules["psi_warning"]))
     return out
 
@@ -1227,7 +1228,7 @@ class Replay:
         R, st = self.R, self.state
         self.index_tables()
         q, mon_cfg, rt = self.q, self.mon_cfg, self.rt
-        window = mon_cfg["window_days"]
+        window, psi_cfg = mon_cfg["window_days"], {**PSI, **{k: mon_cfg[k] for k in PSI if k in mon_cfg}}
         rules = {**mon_cfg["rules"], **st.get("rule_thresholds", {}),
                  "reference_score": st["reference_score"], "reference_coverage": st["reference_coverage"]}
         target_alpha = 1 - st["nominal_coverage"]
@@ -1359,10 +1360,10 @@ class Replay:
                 if full and rules.get("lower_misses") is not None:
                     lower = f.served_lower if nn(f.served_lower) is not None else f.lower
                     stats["lower_misses"] = sum(r["lower_miss"] for r in recent) + int(y < lower)
-                if (T - self.start).days % mon_cfg["psi_every_days"] == 0 and full:
-                    ref = self.total[self.total.index < trained_until].iloc[-mon_cfg["psi_reference_days"]:]
-                    cur = self.total[self.total.index <= y_day].iloc[-mon_cfg["psi_window_days"]:]
-                    stats["psi_demand"] = psi(ref.to_numpy(), cur.to_numpy(), mon_cfg["psi_bins"])
+                if (T - self.start).days % psi_cfg["psi_every_days"] == 0 and full:
+                    ref = self.total[self.total.index < trained_until].iloc[-psi_cfg["psi_reference_days"]:]
+                    cur = self.total[self.total.index <= y_day].iloc[-psi_cfg["psi_window_days"]:]
+                    stats["psi_demand"] = psi(ref.to_numpy(), cur.to_numpy(), psi_cfg["psi_bins"])
                     last_psi, psi_date = stats["psi_demand"], yd
                 fired = evaluate_rules(yd, stats, rules)
                 checked = {"error_too_high", "coverage_too_low", "upper_misses", "lower_misses"} | (
@@ -2148,9 +2149,9 @@ def main():
         R.fail(CHECKS[13], f"state.psi_demand: stored {st.get('psi_demand')}, replayed {f['psi']}")
     shown = st.get("policy", {})  # display copies of the limits; absent in older histories
     mc = ops["monitoring"]
-    for key, want in (("window_days", mc["window_days"]), ("psi_window_days", mc["psi_window_days"]),
-                      ("psi_reference_days", mc["psi_reference_days"]),
-                      ("psi_warning", mc["rules"]["psi_warning"]), ("psi_critical", mc["rules"]["psi_critical"])):
+    for key, want in (("window_days", mc["window_days"]), ("psi_window_days", mc.get("psi_window_days", PSI["psi_window_days"])),
+                      ("psi_reference_days", mc.get("psi_reference_days", PSI["psi_reference_days"])),
+                      ("psi_warning", mc["rules"].get("psi_warning")), ("psi_critical", mc["rules"].get("psi_critical"))):
         if key in shown and shown[key] != want:
             R.fail(CHECKS[13], f"state.policy.{key}: stored {shown[key]!r}, configuration says {want!r}")
     nr = data.get("night_runs")
