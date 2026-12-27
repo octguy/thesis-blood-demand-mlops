@@ -63,7 +63,7 @@ test.describe('months', () => {
     await expect(page.locator('.bm .d')).toBeFocused();
   });
 
-  for (const width of [360, 390, 1440]) test(`every day is one line at ${width} px, and the tiles stand level`, async ({ page, hasTouch }) => {
+  for (const width of [320, 360, 390, 1440]) test(`every day is one line at ${width} px, and the tiles stand level`, async ({ page, hasTouch }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(at.page);
     await openMonths(page, !!hasTouch);
@@ -75,13 +75,18 @@ test.describe('months', () => {
       return {
         lines: Math.max(...rows.flat().map(box => box.height)), wide: month.querySelector('table')!.scrollWidth - month.clientWidth,
         uneven: Math.max(...rows.map(row => Math.max(...row.map(box => box.bottom)) - Math.min(...row.map(box => box.bottom)))),
+        numbers: Math.min(...rows.flatMap(row => [row[2].left - row[1].right, row[3].left - row[2].right])),
         gap: Math.min(...rows.map(row => row[4].left - row[3].right)),
       };
     });
     expect(seen.lines).toBeLessThan(24); // one line of text
     expect(seen.uneven).toBeLessThan(4);
+    expect(seen.numbers).toBeGreaterThanOrEqual(8);
     expect(seen.gap).toBeGreaterThanOrEqual(12);
     expect(seen.wide).toBeLessThanOrEqual(0);
+    await page.keyboard.press('PageDown');
+    await expect.poll(() => top(page, '.bm tbody')).toBeLessThan(0);
+    await expect(page.locator('.bm thead')).toBeInViewport({ ratio: 1 });
     const [error, range] = await page.locator('.bc .error .n, .bc .range .n').evaluateAll(tiles => tiles.map(e => e.getBoundingClientRect().top));
     expect(Math.abs(error - range)).toBeLessThan(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);

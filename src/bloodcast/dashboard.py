@@ -77,13 +77,15 @@ STYLE = """
 .bm .d{font-weight:600;font-size:17px;margin-bottom:8px}
 .bm .d:focus:not(:focus-visible){outline:0}.bm .note{font-size:13px;color:var(--muted);margin-bottom:8px}
 .bm table{width:100%;border-collapse:collapse}
+.bm thead{position:sticky;top:0;background:var(--card);box-shadow:0 1px var(--border)}
 .bm th,.bm td{padding:6px 4px;border:0;border-bottom:1px solid var(--border);text-align:right;vertical-align:baseline;font-variant-numeric:tabular-nums}
 .bm th{font-size:13px;font-weight:400;color:var(--muted)}.bm tbody th{font-size:14px;color:var(--text)}.bm td,.bm tbody th{white-space:nowrap}
 .bm th:first-child,.bm .r{text-align:left}.bm .r{padding-left:32px}
 .bm .r i{display:inline-block;width:1.2em;font-style:normal}
 .bm .inside i{color:var(--inside)}.bm .above,.bm .below{font-weight:600}.bm .above{color:var(--above)}.bm .below{color:var(--below)}.bm .none{color:var(--muted)}
 @media(max-width:700px){.bc .g .l{display:flex;align-items:flex-end;min-height:2.8em}}
-@media(max-width:560px){.bc .g{grid-template-columns:1fr 1fr;gap:8px 16px}.bc .f{grid-column:1/-1}.bc .g .f .l{min-height:0}.bc .m{grid-template-columns:1fr 1fr 1fr;gap:10px}.bc .n{font-size:22px}.bc{padding:16px 14px 14px}.bm,.bm tbody th{font-size:13px}.bm th,.bm td{padding:6px 2px}.bm .r{padding-left:14px}.bc .t,.bc .q{min-height:2.8em}}
+@media(max-width:560px){.bc .g{grid-template-columns:1fr 1fr;gap:8px 16px}.bc .f{grid-column:1/-1}.bc .g .f .l{min-height:0}.bc .m{grid-template-columns:1fr 1fr 1fr;gap:10px}.bc .n{font-size:22px}.bc{padding:16px 14px 14px}.bm,.bm tbody th{font-size:13px}.bm th,.bm td{padding:6px 0 6px 10px}.bm th:first-child{padding-left:0}.bm .r{padding-left:12px}.bc .t,.bc .q{min-height:2.8em}}
+@media(max-width:390px){.bm{margin-inline:-12px}}
 """.replace("SIGN", SIGN)
 
 
