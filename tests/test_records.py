@@ -405,9 +405,12 @@ def test_the_card_of_the_model_says_each_thing_once_and_the_same_as_the_workbenc
     assert "Thử nghiệm, trang models;" in card and "MLflow Development" not in card and "](" not in card
     monkeypatch.setenv("BLOODCAST_MLFLOW_DEV_URL", "https://bench.example/mlflow-dev/")
     assert "[Thử nghiệm, trang models](https://bench.example/mlflow-dev/#/experiments?workflowType=machine_learning)" in records.model_card(ops, {})
-    # what it says of the later comparison is what that comparison found
+    # what it says of the comparison is what that comparison found, and it never calls this way of working the best one
     chosen = yaml.safe_load(open("reports/thesis_study/2_selected_models.yaml"))["starting_model"]
-    ridge = next(r for r in csv.DictReader(open("reports/thesis_study/2_model_trials.csv")) if r["step"] == "score" and r["model"] == "ridge")
-    assert chosen == "quantile_regression" and "chọn hồi quy phân vị" in card and "not told apart from the starting" in ridge["outcome"] and "chưa đưa vào vận hành" in card
-    other = records.model_card({**ops, "model": {"kind": "quantile_regression"}}, {})
-    assert "Ridge có sai số" not in other and "Quantile regression là mô hình khởi đầu" in other
+    scored = [r for r in csv.DictReader(open("reports/thesis_study/2_model_trials.csv")) if r["step"] == "score" and r["model"] in ops["policy"]["models"]]
+    assert min(scored, key=lambda r: float(r["pinball"]))["model"] == chosen == ops["model"]["name"] and "Quantile regression là mô hình khởi đầu, vì có sai số thấp nhất" in card
+    assert sum("not told apart from the starting" in r["outcome"] for r in scored) > len(scored) / 2 and "cả bảy loại" in card
+    assert "chưa phân biệt được với các cách vận hành đơn giản hơn" in card and "một năm đã xem trước" in card
+    assert not [w for w in ("tốt nhất", "đã chứng minh", "chưa đưa vào vận hành", "Adaptive", "policy-C", "pool-2019") if w in card]
+    other = records.model_card({**ops, "policy": {**ops["policy"], "kind": "scheduled"}}, {})
+    assert "Ridge" not in other and "Quantile regression là mô hình khởi đầu" in other

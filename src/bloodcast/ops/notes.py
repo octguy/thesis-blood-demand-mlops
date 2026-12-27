@@ -46,7 +46,7 @@ def build(state: dict) -> dict:
     return {
         "unit": unit, "pinball": " ".join(pinball), "coverage": " ".join(coverage), "psi": " ".join(psi),
         "misses": " ".join(f"Alert from {policy[k]} nights {side} {nights}{act}." for k, side, act in (
-            ("upper_misses", "above", ", which also starts a check of a new model" if "upper_misses" in triggers else ""),
+            ("upper_misses", "above", ", which starts a comparison of all models" if policy.get("kind") == "pool" else ", which also starts a check of a new model" if "upper_misses" in triggers else ""),
             ("lower_misses", "below", ", for information only")) if policy.get(k) is not None) or "This setup has no alert for it.",
         "rule": f"The candidate must be better by at least {margin:g} %." if margin else "The candidate must be better." if margin == 0
                 else "The rule is \"not worse\", so a difference of 0.0 % is promoted: the candidate has learned from newer data.",

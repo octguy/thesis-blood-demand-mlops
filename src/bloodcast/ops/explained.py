@@ -20,7 +20,7 @@ RULES = {
     "psi_critical": "nhu cầu lệch (PSI), nghiêm trọng", "upper_misses": "số ngày vượt mức cao", "lower_misses": "số ngày dưới mức thấp"}
 
 
-MEASURED = {"validation_max": "(mức xấu nhất trong năm kiểm tra)", "validation_p95": "(mức mà 95 % năm kiểm tra không vượt)"}
+MEASURED = {"validation_max": "(mức xấu nhất trong giai đoạn kiểm tra trước khi vận hành)", "validation_p95": "(mức mà 95 % giai đoạn kiểm tra trước khi vận hành không vượt)"}
 
 
 def settings(ctx) -> dict:
@@ -57,14 +57,17 @@ def summary(known: list[dict], digest: str, day=None, *, stored: bool = True) ->
     policy = ops.get("policy") or {}
     shadow = policy.get("shadow_days") if policy else (ops.get("retraining") or {}).get("shadow_days")
     inner = model.get("model") or model
+    acts = lambda k: " (mở thì so các mô hình)" if k == "upper_misses" else " (chỉ báo người)"  # noqa: E731
+    said = lambda k, v: f"{RULES.get(k, k)} {MEASURED.get(v) or str(v).replace('.', ',')}" + (acts(k) if policy else "")  # noqa: E731
     lines = {
         "Mô hình": " · ".join(filter(None, (str(inner.get("kind") or inner.get("name")), f"khoảng dự báo lấy từ sai số của {model['lookback_days']} ngày học gần nhất" if model.get("lookback_days") else ""))),
         "Đầu vào": ", ".join(model["columns"]) if model.get("columns") else "mọi biến của pipeline",
+        **({"Mô hình được so khi có cảnh báo": ", ".join(policy["models"])} if policy.get("models") else {}),
         "Đổi mô hình": records.changes_when(ops),
         "Kiểm tra ứng viên": f"{gate['days']} ngày gần nhất, được kém tối đa {100 * gate['tolerance']:g} %" if gate and not policy else "theo chính sách ở dòng trên",
         "Chạy thử song song": f"{shadow} ngày" if shadow else "không dùng",
         "Khoảng dự báo": f"mức {100 * ops['quantiles'][0]:g} % đến {100 * ops['quantiles'][-1]:g} %" + (f", chỉnh theo {ops['calibration']['window_days']} ngày gần nhất" if ops.get("calibration") else ", không chỉnh"),
-        "Cảnh báo": f"xét {monitoring['window_days']} ngày gần nhất: " + ("; ".join(f"{RULES.get(k, k)} {MEASURED.get(v) or str(v).replace('.', ',')}" for k, v in (monitoring.get("rules") or {}).items() if v is not None) or "không có"),
+        "Cảnh báo": f"xét {monitoring['window_days']} ngày gần nhất: " + ("; ".join(said(k, v) for k, v in (monitoring.get("rules") or {}).items() if v is not None) or "không có"),
     }
     if at:
         diff = changes(known[at - 1]["settings"], known[at]["settings"])

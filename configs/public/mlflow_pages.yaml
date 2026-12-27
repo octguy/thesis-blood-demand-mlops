@@ -18,13 +18,9 @@ models:
   lightgbm: LightGBM
   xgboost: XGBoost
   ma7: trung bình 7 ngày + sai số quá khứ
-columns:                      # biến mà cấu hình Production có thể dùng
-  roll_sum_7: tổng nhu cầu 7 ngày trước
-  holiday_x_weekday: ngày lễ rơi vào ngày làm việc
 production:                   # cấu hình Production được đọc từ tệp, không gõ ở đây; mô hình đã đăng ký nói cùng một chuyện (ops/records.py)
-  differs: "Production vẫn chạy bộ quy tắc của vòng chọn trước. Các lựa chọn của nghiên cứu này **chưa đưa vào vận hành**; chúng mới được chạy bằng công cụ nghiên cứu."
   same: "Production đang dùng đúng các lựa chọn này."
-  model: "Ridge được chọn ở vòng so đầu tiên trên năm 2018, khi đó có sai số thấp nhất. Vòng so ở đây dùng các biến đầu vào mới."
+  differs: "Cấu hình Production **khác** các lựa chọn này; bảng ở trang 0 cho biết khác ở đâu."
 verdicts:                     # nhãn của các phép so tìm căn cứ
   kept: giữ, không mức nào khác tốt hơn rõ ràng
   practical choice: lựa chọn thực dụng
@@ -63,7 +59,7 @@ pages:
 
       **Nghiên cứu đã chọn gì, và Production đang dùng gì**
 
-      {relation} Chỗ nào hai cột giống nhau là vì vòng trước cũng chọn như vậy.
+      {relation} Đây là cách vận hành đầy đủ (C): cả {pool_count} mô hình, theo quyết định của người làm khóa luận ngày 27/12/2026. Năm 2019 đã được xem trước, và trên năm đó cách này chưa phân biệt được với các cách đơn giản hơn; [báo cáo ngày 26/12/2026]({report}) khuyên dùng một cách đơn giản hơn (S1). Trước đó Production chạy một thiết kế cũ, chỉ dùng Ridge.
 
       | Phần | Nghiên cứu chọn | Production đang dùng | Lựa chọn của nghiên cứu chắc đến đâu |
       |---|---|---|---|
@@ -130,7 +126,7 @@ pages:
 
       **Trả lời.** {start_model_name} (`{start_model}`) có sai số thấp nhất năm 2018: {start_pinball}. Chưa phân biệt được với nó: {tied_names}. Cả {pool_count} mô hình được giữ lại để so khi có cảnh báo.
 
-      **Production đang dùng:** {production_model}. {production_story} {relation}
+      **Production đang dùng:** {production_model} khi bắt đầu; sau đó có thể đổi sang mô hình khác trong {pool_count} mô hình khi có cảnh báo. Bản đang dùng: tab Mô hình. {relation}
 
       [Lượt chốt mô hình khởi đầu]({run_link}) · [{decisions}]({decision_link}) · [{trials}]({trial_link})
 
@@ -252,7 +248,7 @@ pages:
     name: 7. Thử cuối 2019
     title: 7. Thử cuối 2019
     question: Kết quả có giữ được sang năm 2019 không?
-    pending: "Đã chạy xong một lần theo giao thức đã khóa, chưa nhập vào MLflow. [Kết quả trong báo cáo ngày 26/12/2026, mục 4]({report}). Lượt Production năm 2019 ở tab Mô hình là hệ thống theo quy tắc trước, không phải phép so này"
+    pending: "Đã chạy xong một lần theo giao thức đã khóa, chưa nhập vào MLflow. [Kết quả trong báo cáo ngày 26/12/2026, mục 4]({report}). Lượt Production năm 2019 ở tab Mô hình chạy cách C qua đường chạy hằng đêm thật, và cho cùng dự báo và cùng quyết định với cách C của phép so này"
     note: |
       7 · Năm 2019: {answer}. Bấm mũi tên để xem thêm.
 
