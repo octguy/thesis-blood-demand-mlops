@@ -22,7 +22,6 @@ CHECK, NONE, FEW, CALM = "check", "none", "few days", "no warning"  # the conclu
 OFTEN_ABOVE, HIGH_ERROR, WORSE_YEAR = "often above", "high error", "worse year"  # the reasons to check, in the order they are shown
 ABOVE_ALERT, ERROR_ALERT = "upper_misses", "error_too_high"  # the rules of the system whose open alerts are the first two reasons
 ENOUGH_DAYS = 7  # below this the page says "only N days so far" under the mean error
-LATE_DAYS = 7  # a number missing for longer than this is no longer awaited: "there is no number", not "no number yet"
 INSIDE, ABOVE, BELOW = "inside", "above", "below"
 DAY = pd.Timedelta(days=1)
 
@@ -157,11 +156,6 @@ def month_totals(days: pd.DataFrame) -> tuple[float | None, float | None, int | 
     """Demand, mean error (before rounding) and days outside the range. Without a scored day none was outside or inside."""
     outside = int(days["where"].isin([ABOVE, BELOW]).sum()) if (days["where"] != "").any() else None
     return number(days["actual"].sum(min_count=1)), number(days["error"].mean()), outside
-
-
-def awaited(day: pd.Timestamp, target: pd.Timestamp) -> bool:
-    """Whether a missing number may still come."""
-    return day >= target - LATE_DAYS * DAY
 
 
 def extra_error(ours: pd.Series, average: pd.Series, boot: dict) -> tuple[float, float]:

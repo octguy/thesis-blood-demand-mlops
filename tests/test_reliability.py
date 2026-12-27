@@ -308,5 +308,5 @@ def test_month_table_handles_null_forecast_without_crashing():
     })
     history = rel.monthly_history(rows, pd.Timestamp("2019-03-03"))
     assert history["where"].tolist() == ["", rel.INSIDE]
-    html = dashboard._days_table(history, pd.Timestamp("2019-03-03"))
-    assert "không có dự báo" in html and "trong mức" in html
+    html = dashboard._days_table(history)
+    assert "chưa có dự báo" in html and "trong mức" in html

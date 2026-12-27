@@ -44,8 +44,8 @@ test.describe('months', () => {
     await expect.poll(() => top(page, '.bm')).toBeLessThan(40);
     expect(await top(page, '.bm')).toBeGreaterThanOrEqual(0);
     await expect(page.locator('.bm tbody tr')).toHaveCount(31);
-    await expect(page.locator('.bm')).toContainText('Thiếu số ngày 01/03.');
-    await expect(page.locator('.bm tr', { hasText: '01/03' }).locator('td')).toHaveText(['–', '71', '44 – 108', 'không có số']);
+    await expect(page.locator('.bm')).toContainText('Chưa có số ngày 01/03.');
+    await expect(page.locator('.bm tr', { hasText: '01/03' }).locator('td')).toHaveText(['–', '71', '44 – 108', 'chưa có số', '–']);
     await expect(page.locator('.bm .d')).toBeFocused();
     const cut = await page.locator('.bm table').evaluate(table => {
       for (let e: HTMLElement | null = table as HTMLElement; e && e.dataset.testid !== 'stMain'; e = e.parentElement)
@@ -97,6 +97,7 @@ test.describe('months', () => {
     await expect(page.locator('.bm .d')).toBeFocused();
     await page.mouse.wheel(0, 400);
     await expect.poll(() => top(page, '.bm tbody')).toBeLessThan(0);
+    await expect(page.locator('.bm thead')).toContainText('Đã dùng (túi)');
     await expect(page.locator('.bm thead')).toBeInViewport({ ratio: 1 });
     const [error, range] = await page.locator('.bc .error .n, .bc .range .n').evaluateAll(tiles => tiles.map(e => e.getBoundingClientRect().top));
     expect(Math.abs(error - range)).toBeLessThan(1);
