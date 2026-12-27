@@ -186,6 +186,7 @@ test.describe('platelets 2019, presenter', () => {
     await page.keyboard.type(day);
     await page.keyboard.press('Enter');
     await expect(page.locator('.bc .when', { hasText: `${day.slice(0, 2)}/${day.slice(2, 4)}/${day.slice(4)}` })).toBeVisible();
+    await expect(page.locator('.bc')).toHaveCount(1); // the page of the current day is gone
   }
 
   for (const [day, says] of [['01012019', 'Chưa đủ ngày để nhận xét'], ['28012019', 'Chưa đủ ngày để nhận xét'], ['15112019', 'Chưa có cảnh báo sai số'],
@@ -197,7 +198,6 @@ test.describe('platelets 2019, presenter', () => {
 
   test('31/07 does not warn', async ({ page }) => {
     await pick(page, '31072019');
-    await expect(page.locator('.bc')).toHaveCount(1); // the page of the current day is gone
     await expect(page.locator('.bc .f')).toContainText('Chưa có cảnh báo');
     await expect(page.locator('.bc .error')).toContainText('8,5');
   });
