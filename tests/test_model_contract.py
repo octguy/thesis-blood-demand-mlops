@@ -66,7 +66,7 @@ def test_named_contract_requires_approval_and_preserves_legacy_specs():
 def test_proposal_rejects_invalid_columns_before_gate(columns):
     from types import SimpleNamespace
 
-    ctx = SimpleNamespace(frame=pd.DataFrame(columns=["lag_1", "y"]))
+    ctx = SimpleNamespace(ops={}, frame=pd.DataFrame(columns=["lag_1", "y"]))
     spec = {"kind": "xgboost"}
     if columns is not None:
         spec["columns"] = columns

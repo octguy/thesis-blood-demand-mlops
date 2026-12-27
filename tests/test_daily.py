@@ -677,7 +677,6 @@ def test_restart_gives_identical_results(ops_config):
     one_go = _dump(a.store)
 
     b = load_context(cfg, reset=True, store_path=tmp / "b.db")
-    b.registry.name = "b_model"
     bootstrap(b, days[0])
     for T in days[:30]:
         run_day(b, T)
@@ -685,7 +684,6 @@ def test_restart_gives_identical_results(ops_config):
     b2 = load_context(
         cfg, store_path=tmp / "b.db"
     )  # "tiến trình mới": không còn cache, đọc lại state
-    b2.registry.name = "b_model"
     catch_up(b2, days[-1])
     restarted = _dump(b2.store)
 
@@ -914,7 +912,6 @@ def test_book_log_loop_restarts_identically(book_ops_config):
     one_go = _dump(a.store)
 
     b = load_context(cfg, reset=True, store_path=tmp / "b.db")
-    b.registry.name = "b_model"
     bootstrap(b, days[0])
     for T in days[:25]:
         run_day(b, T)
@@ -922,7 +919,6 @@ def test_book_log_loop_restarts_identically(book_ops_config):
     b2 = load_context(
         cfg, store_path=tmp / "b.db"
     )  # tiến trình mới: model load lại từ registry (pyfunc)
-    b2.registry.name = "b_model"
     catch_up(b2, days[-1])
     restarted = _dump(b2.store)
 
