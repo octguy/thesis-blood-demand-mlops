@@ -83,6 +83,7 @@ const PARTS = {
     name: "Vận hành", health: "/grafana/api/health",
     start: async () => {
       const asked = new URLSearchParams(location.search);
+      for (const key of [...asked.keys()]) if (key.startsWith("var-")) asked.delete(key);
       asked.set("orgId", "1"); asked.set("theme", "light"); asked.set("kiosk", "1");
       return `/grafana/d/${(await config).dashboard}/operations?${asked}`;
     },

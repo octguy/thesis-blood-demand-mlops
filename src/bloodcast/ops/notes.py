@@ -16,6 +16,8 @@ def _check(policy: dict, unit: str) -> str:
         return "This setup keeps its first model."
     refit = "A refit by the calendar has no trial. It is used the same night" + (
         f", unless its forecasts of the {gate['window_days']} days before it differ from those of the version before by more than {gate['tolerance']:.2f} {unit} on average." if gate else ".")
+    if kind == "pool" and not all(policy.get(k) is not None for k in ("models", "comparison_days", "shadow_days")):
+        return "The check compares the models in the pool. " + refit
     return refit if kind == "scheduled" else (
         f"While the alert for nights above the range is open, the quality check compares all {len(policy.get('models') or {})} kinds of model on the same last {policy['comparison_days']} days; "
         f"only one that is better than the version in service goes on trial, for {policy['shadow_days']} nights. {refit}")

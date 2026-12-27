@@ -42,8 +42,9 @@ def test_pool(make, changed, outcome):  # noqa: F811
     assert outcome in {e["event"] for e in against_the_decisions(ctx.store, found, records)}
     table = run(ctx.store.path, sql_of("Decisions"), last="2030-01-01")
     assert list(table["started"]) == [r["started"] for r in records] and "—" not in table.to_numpy()
+    assert not table["quality check"].str.contains("too few for an interval").any()
     kept = table[table["outcome"].str.startswith("kept v")]
-    assert len(kept) and set(kept["candidate"]) == {""} and kept["quality check"].str.startswith("none better").all() and kept["why"].str.startswith("alert: ").all()
+    assert len(kept) and set(kept["candidate"]) == {"none"} and kept["quality check"].str.startswith("none better").all() and kept["why"].str.startswith("alert: ").all()
     assert (table[table["why"] == "schedule"]["shadow trial"] == "not used for a refit").any()
 
 
@@ -90,7 +91,7 @@ def test_the_usual_loop(store, tmp_path):  # noqa: F811
     new = lineage.build(kept)
     assert len(new) == len(records) + 2
     paused, failed = new[0], new[1]
-    assert (paused["outcome"], paused["why"], lineage.shown(paused)["candidate"]) == ("automatic changes paused", "manual · Lan · holiday", "")
+    assert (paused["outcome"], paused["why"], lineage.shown(paused)["candidate"]) == ("automatic changes paused", "manual · Lan · holiday", "none")
     shown = lineage.shown(failed)
     assert shown["outcome"] == "discarded at the quality check" and shown["candidate"] == "not registered · Ridge" and shown["quality check"] == "failed, limit +50 % · +5.0 % · 28 nights before it"
     assert shown["why"].startswith("alert: demand often above the range, tried again after the decision of 2019-")
@@ -107,16 +108,25 @@ def test_the_section_shows_the_trial_of_the_day_viewed(store):  # noqa: F811
     for t in trials:
         assert run(store, title, last=t["to"]).iloc[0, 0] == t["title"]
         rows = {p["title"]: run(store, p["targets"][0]["rawQueryText"], last=t["to"]) for p in OPS["trial"]}
-        assert len(rows["Shadow · nights"]) == len(t["nights"])
+        assert len(rows["Shadow · nights (${note_unit})"]) == len(t["nights"])
         assert len(rows["Shadow · demand and both forecasts${shadow_none}"]) == len(t["axis"]) >= len(t["nights"])  # every planned night
-        assert rows["Shadow · performance on the same nights"]["measure"].is_unique and not pd.isna(rows["Shadow · who"]).any().any()
+        assert rows["Shadow · performance on the same nights (${note_unit})"]["measure"].is_unique and not pd.isna(rows["Shadow · who"]).any().any()
+        if t["nights"]:
+            assert rows["Shadow · nights (${note_unit})"]["day"].is_monotonic_decreasing
+            scores = rows["Shadow · performance on the same nights (${note_unit})"].set_index("measure")
+            if scores.loc["nights inside the range", "difference"] != "0":
+                assert scores.loc[scores.index.str.startswith("average width"), "better"].item() == "not comparable"
+    assert all(v["skipUrlSync"] for v in OPS["templating"]["list"])
+    day = str((pd.Timestamp(trials[0]["to"]) + pd.Timedelta(days=1)).date())
+    if day < trials[1]["from"]:
+        assert run(store, title, first=day, last=day).iloc[0, 0] == "No trial in this range"
     first = min(t["from"] for t in trials)
     before = str((pd.Timestamp(first) - pd.Timedelta(days=1)).date())
     none = next(v for v in OPS["templating"]["list"] if v["name"] == "shadow_none")["query"]
-    assert run(store, none, last=trials[-1]["to"]).iloc[0, 0] == "" and run(store, none, last=before).iloc[0, 0] == " · No trial had started by the day shown"
+    assert run(store, none, last=trials[-1]["to"]).iloc[0, 0] == "" and run(store, none, last=before).iloc[0, 0] == " · No trial in this range"
     for p in OPS["trial"]:  # a table says in its first cell why it is empty, and has nothing in the others
         said = run(store, p["targets"][0]["rawQueryText"], last=before)
-        assert said.empty if p["type"] != "table" else said.iloc[0, 0] == "No trial had started by the day shown" and said.iloc[0, 1:].isna().all() and len(said) == 1
+        assert said.empty if p["type"] != "table" else said.iloc[0, 0] == "No trial in this range" and said.iloc[0, 1:].isna().all() and len(said) == 1
 
 
 @pytest.mark.parametrize("flag, says", [("no · this system does not use shadow trials", "This system does not use shadow trials"), ("no · this setup does not use shadow trials", "This system does not use shadow trials"),
@@ -267,14 +277,13 @@ def test_the_configuration_cell_opens_what_it_names(store, tmp_path):  # noqa: F
 
     db = shutil.copy(store, tmp_path / "copy.db")
     with sqlite3.connect(db) as conn:
-        served = conn.execute("SELECT model_version FROM forecasts WHERE target_date = '2019-02-10' AND role = 'champion'").fetchone()[0]
+        conn.execute("INSERT INTO data_versions (forecast_date, mlflow_run_id) VALUES ('2019-02-10', 'sameconfig')")
         conn.execute("UPDATE forecasts SET config_sha256 = 'aaaa'")
         conn.execute("UPDATE forecasts SET config_sha256 = 'bbbb' WHERE target_date IN ('2019-02-12', '2019-02-13')")
         conn.execute("INSERT INTO data_versions (forecast_date, dvc_md5, last_data_date, mlflow_run_id) VALUES ('2019-02-12', 'x', '2019-02-11', 'nightrun')")
         conn.execute("INSERT OR REPLACE INTO state VALUES ('nights_experiment', '\"6\"')")
-        trained = json.loads(conn.execute("SELECT value FROM state WHERE key = 'runs'").fetchone()[0])[served]["run_id"]
     shown = run(db, sql_of("Flow runs"), first="2019-02-10", last="2019-02-13").query("status == 'ok'").set_index("day")["configuration_link"]
-    assert f"/runs/{trained}/" in shown["2019-02-10"] and "/experiments/6/runs/nightrun/artifacts/config.yaml" in shown["2019-02-12"]
+    assert "/experiments/6/runs/sameconfig/artifacts/config.yaml" in shown["2019-02-10"] and "/experiments/6/runs/nightrun/artifacts/config.yaml" in shown["2019-02-12"]
     assert shown["2019-02-13"] == ""  # neither run is there: plain text, never another configuration
 
 
@@ -283,6 +292,9 @@ def test_the_description_of_a_decision_is_one_language(make):  # noqa: F811
     nights(ctx, LONG)
     for r in decisions.records_of(ctx.store)[0]:
         words = decisions.sentences(r)
+        # The test pool has a model literally named "average".
+        if r["check"].get("ranked"):
+            words["Kiểm tra"] = re.sub(r"\baverage(?= \d+,\d{2}|\. Đã so)", "M", words["Kiểm tra"])
         assert not re.search(r"\b(passed|failed|nights?|not certain|clearly|interval|average|better|alert|schedule|promoted|discarded)\b", " ".join(words.values()))
         assert not re.search(r"\d\.\d", " ".join(words.values()))  # one decimal sign: the comma
         assert "_" not in lineage.shown(r)["why"]

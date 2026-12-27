@@ -114,11 +114,11 @@ def connect(db):
     return conn
 
 
-LATEST = " · latest"
+CHAMPION = "Champion (version in service)"
 
 
 def sql_of(title):
-    panel = next(p for p in OPS["panels"] if p["title"].removesuffix(LATEST) == title)
+    panel = next(p for p in OPS["panels"] if p["title"] == title)
     return panel["targets"][0]["rawQueryText"]
 
 
@@ -274,6 +274,19 @@ def test_psi_is_the_weekly_check_with_limits_from_the_policy(store):
     assert len(got) >= 3
 
 
+def test_single_days_show_one_reading_and_full_width_limits(store):
+    mon = monitoring(store).dropna(subset=["rolling_coverage"])
+    day = mon.iloc[-1]["date"].strftime("%Y-%m-%d")
+    rows = run(store, sql_of("Inside the range, last ${window} at each date"), first=day, last=day)
+    assert list(rows["time"]) == [stamp(day) + offset for offset in (0, 43200, 86399)]
+    assert rows["raw"].dropna().tolist() == [mon.iloc[-1]["rolling_coverage"]]
+    assert rows["target"].notna().all() and rows["critical (raw)"].notna().all()
+    status = next(v for v in OPS["templating"]["list"] if v["name"] == "availability")["query"]
+    assert "Waiting for actual demand" in run(store, status, first="2019-02-14", last="2019-02-14").iloc[0, 0]
+    early = run(store, status, last="2019-01-05").iloc[0, 0]
+    assert "7 scored nights" in early and "14 days of demand" in early
+
+
 def test_night_duration_marks_failed_and_interrupted_attempts(store):
     got = run(store, sql_of("Night duration (s)"))
     assert got["failed"].notna().sum() == 1 and got["interrupted"].notna().sum() == 1
@@ -303,8 +316,9 @@ def test_shaded_days_are_exactly_the_days_the_alert_was_open(store):
         regions, drawn = run(store, a["target"]["rawQueryText"]), []
         for _, r in regions.iterrows():
             drawn += list(range(int(r["time"]), int(r["timeEnd"]), 86400))
-            assert re.match(r"(Critical a|A)lert open \d{4}-\d\d-\d\d to \d{4}-\d\d-\d\d: ", r["text"]) and r["timeEnd"] <= stamp(history["forecast_date"].max())
-            seen.add(r["tags"])
+            assert re.match(r"(Critical|Warning) alert open \d{4}-\d\d-\d\d to \d{4}-\d\d-\d\d: ", r["text"]) and r["timeEnd"] <= stamp(history["forecast_date"].max())
+            assert "tags" not in r and int(r["timeEnd"]) % 86400 == 86399
+            seen.add(r["text"])
         rule = {"pinball": "error_too_high", "coverage": "coverage_too_low", "PSI": "demand_drift", "misses above": "upper_misses", "misses below": "lower_misses"}[a["name"][7:].split(",")[0]]
         levels = [a["name"].split(", ")[1].upper()] if ", " in a["name"] else ["WARNING", "CRITICAL"]
         assert sorted(drawn) == sorted(d for level in levels for d in wanted.get((rule, level), ())), a["name"]
@@ -316,22 +330,18 @@ def test_every_limit_is_explained_from_the_stored_policy(store):
     assert f"Reference {st_['reference_score']:.2f}" in st_["notes"]["pinball"] and "10 %, 50 % and 90 %" in st_["notes"]["pinball"]
     assert "Alert from 3 nights above in the last 7 nights" in st_["notes"]["misses"] and "Warning above 0.1, critical above 0.25" in st_["notes"]["psi"]
     alerts = run(store, sql_of("Forecast quality alerts"))
-    assert alerts["what it measures"].str.contains(r" · chart .+ · rule [a-z_]+$").all()
+    assert alerts["what it measures"].str.contains(r" · chart .+$").all() and not alerts["what it measures"].str.contains(" · rule ").any()
 
 
 # ---------------------------------------------------------------- status row and tables
 
 def test_pipeline_state(store, tmp_path):
-    now = pd.Timestamp.now(tz="UTC")
-    assert value(store, "Pipeline") == "no schedule stored"  # nothing guessed
-    fast, daily = {"every_seconds": 86400}, {"cron": "0 2 * * *"}
-    for want, hours, state in (
-        ("on time", 1, dict(schedule=fast)), ("late", 96, dict(schedule=fast)), ("on time", 25, dict(schedule=daily)), ("late", 27, dict(schedule=daily)),
-        ("period finished", 960, dict(schedule=fast, replay_completed=True)),
-    ):
-        assert value(edited(store, tmp_path, last_run_at=(now - pd.Timedelta(hours=hours)).isoformat(), **state), "Pipeline") == want
-    failing = edited(store, tmp_path, schedule=fast, last_run_at=now.isoformat())
-    night_finished(failing, night_started(failing, "2019-03-01"), RuntimeError("boom"))
+    assert value(store, "Pipeline") == "ok"
+    failing = edited(store, tmp_path, replay_completed=True)
+    assert value(failing, "Pipeline") == "ok"
+    attempt = night_started(failing, "2019-03-01")
+    assert value(failing, "Pipeline") == "running"
+    night_finished(failing, attempt, RuntimeError("boom"))
     assert value(failing, "Pipeline") == "failed"
 
 
@@ -341,19 +351,26 @@ def variable(db, name):
 
 def test_the_screens_behave_as_if_the_simulated_day_were_today(store, tmp_path):
     past = edited(store, tmp_path, run_mode="replay", last_run_at="2026-12-23T09:13:30+00:00")
-    assert value(past, "Last run") == f"night of {state_of(store)['last_run_day']} · day {NIGHTS} of 365" and variable(past, "real_clock") == "2026-12-23 09:13 UTC"
+    assert re.fullmatch(r"night of 2019-02-20 · \d+\.\d s", value(past, "Last run")) and variable(past, "real_clock") == "2026-12-23 09:13 UTC"
     assert not run(past, sql_of("Flow runs"))["run"].str.contains("UTC").any()
     assert not re.search(r"\b(replay|demo|simulated)\b", " ".join(p["title"] + p["description"] for p in OPS["panels"] + OPS["trial"]), re.I)
     live = edited(store, tmp_path, run_mode="live", last_run_at="2026-12-23T09:13:30+00:00")
-    assert value(live, "Last run").endswith("finished 2026-12-23 09:13 UTC") and run(live, sql_of("Flow runs"))["run"].str.contains(r" · \d{4}-\d\d-\d\d .* UTC$").all()
+    assert value(live, "Last run") == value(past, "Last run") and run(live, sql_of("Flow runs"))["run"].str.contains(r" · \d{4}-\d\d-\d\d .* UTC$").all()
 
 
 def test_champion_forecast_date_and_last_run(store):
     st_ = state_of(store)
-    assert value(store, "Champion").startswith(f"v{st_['champion']}")
+    assert value(store, CHAMPION).startswith(f"v{st_['champion']}")
     with connect(store) as conn:
         newest = conn.execute("SELECT MAX(target_date) FROM forecasts WHERE role = 'champion'").fetchone()[0]
     assert value(store, "Environment") == f"Prod · {newest}"  # the range ends later: the tile names the last forecast day
+
+
+def test_champion_since_a_refit_uses_the_first_served_forecast(store, tmp_path):
+    db = edited(store, tmp_path)
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE forecasts SET model_version = '99' WHERE role = 'champion' AND target_date >= '2019-02-01'")
+    assert value(db, CHAMPION, last="2019-02-03") == "v99 since 2019-02-01"
 
 
 def test_the_shadow_flag_says_yes_or_no_and_why(store, tmp_path):
@@ -414,16 +431,17 @@ def test_one_tile_says_which_environment_and_which_day(store):
 
 
 def test_the_current_status_has_its_own_row_apart_from_the_days_viewed():
-    now, viewed, trial = sorted(OPS["rows"], key=lambda r: r["gridPos"]["y"])
+    now, viewed, trial, history = sorted(OPS["rows"], key=lambda r: r["gridPos"]["y"])
+    assert history["title"].startswith("Full history")
     assert now["title"].startswith("Now") and viewed["title"].startswith("Days in the time range") and trial["title"].startswith("Shadow model: ") and trial["collapsed"]
     for panel in OPS["panels"]:
-        assert (panel["gridPos"]["y"] < viewed["gridPos"]["y"]) == panel["title"].endswith(LATEST), panel["title"]
+        assert (panel["gridPos"]["y"] < viewed["gridPos"]["y"]) == ("$__to" not in panel["targets"][0]["queryText"] and panel["type"] == "stat"), panel["title"]
 
 
 def test_dev_has_its_own_dashboard_without_the_panels_it_cannot_fill():
     dev = _load("operations-dev.json")
     prod_titles, dev_titles = [{p["title"] for p in d["panels"]} for d in (OPS, dev)]
-    assert prod_titles - dev_titles == {"Pipeline" + LATEST, "Last run" + LATEST, "Night duration (s)", "Flow runs"} and dev_titles < prod_titles
+    assert prod_titles - dev_titles == {"Pipeline", "Last run", "Night duration (s)", "Flow runs"} and dev_titles < prod_titles
     env = next(v for v in dev["templating"]["list"] if v["name"] == "env")
     assert env["current"]["value"] == "bloodcast-dev" and re.fullmatch(env["regex"].strip("/"), "Development store")
     assert '"title": "MLflow"' not in (GRAFANA / "dashboards/operations-dev.json").read_text(encoding="utf-8")  # Dev models are not there
@@ -451,39 +469,43 @@ def test_the_dev_dashboard_exists_only_where_the_dev_store_is_shown(tmp_path):
 
 def test_tiles_that_know_only_the_last_night_say_so_and_the_others_follow_the_range_end():
     titles = {p["title"] for p in OPS["panels"] if p["type"] == "stat"}
-    assert {"Pipeline" + LATEST, "Last run" + LATEST, "Shadow active" + LATEST, "Next step" + LATEST, "Model changes" + LATEST} <= titles
-    assert {"Environment", "Champion"} <= titles
+    assert {"Pipeline", "Last run", "Shadow active", "Next step", "Model changes"} <= titles
+    assert {"Environment", CHAMPION} <= titles
     for title in titles:
-        assert ("$__to" in sql_of(title.removesuffix(LATEST))) == (not title.endswith(LATEST)), title  # exactly the tiles not marked latest follow the range
+        assert ("$__to" in sql_of(title)) == (title in {"Environment", CHAMPION}), title
 
 
-def test_day_champion_alerts_and_decisions_follow_the_day_viewed(store):
+def test_champion_and_alerts_follow_the_day_but_decisions_show_the_whole_history(store):
     mon = monitoring(store)
     day = mon["date"].iloc[12].strftime("%Y-%m-%d")
     with connect(store) as conn:
         served = conn.execute("SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date = ?", (day,)).fetchone()[0]
-        seen = conn.execute("SELECT incidents FROM incident_history WHERE forecast_date = ?", (day,)).fetchone()[0]
-        newest_decision = max(r["started"] for r in state_of(store)["decision_records"] if r["started"] <= day)
+        seen = conn.execute("SELECT incidents FROM incident_history WHERE forecast_date = date(?, '+1 day')", (day,)).fetchone()[0]
     assert value(store, "Environment", last=day) == f"Prod · {day}" and value(store, "Environment") > f"Prod · {day}"
-    assert value(store, "Champion", last=day).startswith(f"v{served}")
+    assert run(store, sql_of(CHAMPION), last=day).iloc[0]["value_link"].endswith(f"/versions/{served}?workflowType=machine_learning")
+    assert value(store, CHAMPION, last=day).startswith(f"v{served}")
     alerts = run(store, sql_of("Forecast quality alerts"), last=day)
     assert list(alerts["alert"]) == [run_tags.RULES[i["rule"]][0] for i in sorted(json.loads(seen), key=lambda i: (i["level"] != "CRITICAL", i["first_seen"]))]
     log = run(store, sql_of("Decisions"), last=day)
-    assert log["started"].max() == newest_decision and (log["started"] <= day).all()
-    assert len(run(store, sql_of("Decisions"))) > len(log)
+    assert log["started"].max() > day and log.equals(run(store, sql_of("Decisions")))
+    assert log["compared with"].iloc[-1] == "none, first model"
+    assert not log["shadow trial"].str.contains("too few").any()
 
 
-def test_the_next_action_of_an_alert_is_shown_only_for_the_latest_night(store):
+def test_past_alerts_show_the_recorded_action_or_monitor_only(store):
     day = monitoring(store)["date"].iloc[12].strftime("%Y-%m-%d")
     past = run(store, sql_of("Forecast quality alerts"), last=day)
-    assert len(past) and set(past["action"]) == {"—"}
+    assert len(past) and set(past["action"]) <= {"Monitor only", "No new check", "Check passed", "Check failed", "Compared models"}
     assert "—" not in set(run(store, sql_of("Forecast quality alerts"))["action"])
 
 
 # ---------------------------------------------------------------- reasons and links
 
-def test_decisions_link_to_production_mlflow_only_from_the_production_store(store):
+def test_decisions_link_to_production_mlflow_only_from_the_production_store(store, tmp_path):
+    runs = {r["decision"]: {"run": f"run{i}"} for i, r in enumerate(state_of(store)["decision_records"])}
+    store = edited(store, tmp_path, decision_runs=runs)
     log = run(store, sql_of("Decisions"))
+    assert list(log["started_link"]) == [f"http://mlflow.test/#/runs/run{i}?workflowType=machine_learning&startTimeLabel=ALL" for i in range(len(runs))]
     assert log["candidate_link"].str.startswith("http://mlflow.test/#/models/").any()
     for other in ({"env": "bloodcast-dev"}, {"mlflow": ""}):  # the Dev model is not in Production MLflow; no address, nothing to link to
         assert run(store, sql_of("Decisions"), **other)["candidate_link"].eq("").all()
@@ -528,10 +550,10 @@ def test_flow_runs_say_what_produced_the_forecast(store, tmp_path):
     assert rows.loc["2019-02-12", "dataset"] == "12121212 · to 2019-02-11"  # never a day the night did not know
     assert rows.loc["2019-02-13", "dataset"] == f"{seen[0][:8]} · to 2019-02-12"  # no version kept: the hash of the rows it knew
     assert rows.loc["2019-02-10", "model_link"].endswith(f"/versions/{served['2019-02-10']}?workflowType=machine_learning")
-    assert rows.loc["2019-02-10", "configuration_link"].endswith("/artifacts/config.yaml")
-    assert rows.loc["2019-02-10", "run"] == "night …12345678" and rows.loc["2019-02-10", "run_link"].endswith("/#/experiments/6/runs/abcdefgh12345678?workflowType=machine_learning")
+    assert rows.loc["2019-02-10", "configuration_link"].endswith("/#/experiments/6/runs/abcdefgh12345678/artifacts/config.yaml")
+    assert rows.loc["2019-02-10", "run"] == "night …12345678" and rows.loc["2019-02-10", "run_link"].endswith("/#/experiments/6/runs/abcdefgh12345678?workflowType=machine_learning&startTimeLabel=ALL")
     failed = run(db, sql_of("Flow runs"), **FLOWS).iloc[0]
-    assert failed[["model", "dataset", "configuration", "commit"]].tolist() == [""] * 4  # it made no forecast
+    assert failed[["model", "dataset", "configuration", "commit"]].tolist() == ["none"] + ["no forecast"] * 3  # it made no forecast
     with sqlite3.connect(db) as conn:
         conn.execute("DELETE FROM data_versions")
         conn.execute("UPDATE night_details SET data_seen_sha256 = NULL")
@@ -646,7 +668,7 @@ def test_dashboard_defaults_and_english_text():
     assert OPS["time"] == {"from": "__TIME_FROM__", "to": "__TIME_TO__"}
     assert not re.search(r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]",
                          (GRAFANA / "dashboards" / "operations.json").read_text(encoding="utf-8"), re.I)
-    assert [a["name"] for a in OPS["annotations"]["list"] if not a["hide"]] == ["Show changes of the version in service", "Show discarded candidates"]
+    assert [a["name"] for a in OPS["annotations"]["list"] if not a["hide"]] == ["Blue · version changes", "Grey · discarded candidates"]
     assert all(a["enable"] for a in OPS["annotations"]["list"])
 
 
@@ -675,7 +697,7 @@ def test_no_panel_errors_on_an_empty_store_or_one_without_a_champion(tmp_path):
     for db in (empty, young):
         for sql in all_queries():
             run(db, sql)  # raises on any SQL error
-    assert value(empty, "Pipeline") == "no night yet" and value(empty, "Champion") is None
+    assert value(empty, "Pipeline") == "no night yet" and value(empty, CHAMPION) is None
     assert value(empty, "Shadow active") == "not recorded" and value(empty, "Model changes") == "automatic" and value(empty, "Next step") == "—"
     assert run(empty, sql_of("Forecast quality alerts"))["alert"].tolist() == ["Nothing recorded"] and run(empty, sql_of("Decisions")).empty
 
@@ -706,6 +728,11 @@ def render(tmp_path, **env):
 def test_start_up_takes_the_period_and_the_mlflow_address_from_the_environment(tmp_path):
     dash, text = render(tmp_path, BLOODCAST_PERIOD_START="2018-01-01", BLOODCAST_PERIOD_END="2018-12-31", BLOODCAST_MLFLOW_URL="https://mlflow.example/")
     assert dash["time"] == {"from": "2018-01-01T00:00:00.000Z", "to": "2018-12-31T23:59:59.000Z"}
+    for board in (dash, _load("operations-dev.json")):
+        ranges = board["timepicker"]["quick_ranges"]
+        assert [r["display"] for r in ranges] == ["Whole period", "Last 90 days", "Last 28 days", "Last 7 days", "Last day"]
+        assert {r["to"] for r in ranges} == {board["time"]["to"]}
+        assert [(pd.Timestamp(r["to"]) - pd.Timestamp(r["from"])).days + 1 for r in ranges] == [365, 90, 28, 7, 1]
     assert "https://mlflow.example/#/models/" in text and '"title": "MLflow"' in text and not re.search(r"__(MLFLOW_URL|TIME_FROM|TIME_TO)__", text)
 
 
@@ -911,7 +938,7 @@ def test_run_history_and_explanations():
     for title, panel in panels.items():  # a bare "28d" was read as a period
         assert not re.search(r"\$\{(psi_)?window\}(?! at each date)", title), title
     assert alerts["y"] + alerts["h"] == runs["y"] < panels["Average error, last ${window} at each date"]["gridPos"]["y"]
-    for title, text in [("Forecast quality alerts", "before it became critical"), ("Decisions", "tolerance"),
+    for title, text in [("Forecast quality alerts", "before it became critical"), ("Decisions", "${note_check}"),
                         ("Pinball loss, last ${window} at each date", "both ends of the range"), ("Inside the range, last ${window} at each date", "before the adjustment"),
                         ("Shift of demand (PSI), last ${psi_window} at each date", "bigger shift")]:
         assert text in panels[title]["description"]

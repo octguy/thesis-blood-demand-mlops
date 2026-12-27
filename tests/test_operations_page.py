@@ -97,7 +97,7 @@ def test_annotations_are_on_the_charts_that_grafana_marks(client):
 def test_the_page_follows_the_day_shown(client):
     html = client.get("/operations", params={"start": "2019-01-01", "end": "2019-02-01"}).text
     assert "Prod · 2019-02-01" in html and "v1" in _section(html, "Champion")
-    assert "No alert is open" in (alerts := _section(html, "Forecast quality alerts")) and alerts.count("<th>") == 1 and _section(html, "Decisions").count("<tr>") == 2
+    assert "No alert is open" in (alerts := _section(html, "Forecast quality alerts")) and alerts.count("<th>") == 1 and _section(html, "Decisions").count("<tr>") == 3 and "Full history" in html
 
 
 @pytest.mark.parametrize("query, code", [("env=other", 422), ("env=prod'--", 422), ("end=2019-02-01'", 422), ("start=2019-03-01&end=2019-02-01", 400)])
@@ -181,7 +181,7 @@ def test_notes_respects_explicit_empty_trigger_rules():
     built = notes.build({"policy": {"window_days": 28, "upper_misses": 6, "trigger_rules": []}})
     assert "starts a check" not in built["misses"]
     built_pool = notes.build({"policy": {"kind": "pool", "window_days": 28, "upper_misses": 6}})
-    assert "starts a check" in built_pool["misses"]
+    assert "starts a comparison of all models" in built_pool["misses"]
 
 
 def test_learned_anchor_explained_baseline_and_shadow_tie():
