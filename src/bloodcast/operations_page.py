@@ -249,7 +249,7 @@ def render(query, env: str, start: date | None, end: date | None, dialect: str =
 <h2>Days in the time range</h2>
 <div class="tiles">{"".join(parts["stat"])}</div>
 {"".join(f'<div class="block">{t}</div>' for t in parts["table"][:-1])}{shadow}<div class="charts">{"".join(parts["timeseries"])}</div>
-{"".join(f'<div class="block last">{t}</div>' for t in parts["table"][-1:])}</body></html>"""
+<h2>Full history · all dates</h2>{"".join(f'<div class="block last">{t}</div>' for t in parts["table"][-1:])}</body></html>"""
 
 
 def router(query, dialect=lambda env: "sql") -> APIRouter:

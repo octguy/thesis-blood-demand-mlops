@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import operations_postgres as postgres  # noqa: E402
-from operations_postgres import performance, rule_names  # noqa: E402
+from operations_postgres import SHOWN, decision_rows, performance, rule_names  # noqa: E402
 
 DS = {"type": "frser-sqlite-datasource", "uid": "${env}"}
 DAY = 86400
@@ -136,12 +136,11 @@ SELECT CASE WHEN {state('automation_paused')} IS NULL OR {state('automation_paus
   ELSE 'paused · ' || json_extract({state('automation_paused')}, '$.operator') || ' · since ' || json_extract({state('automation_paused')}, '$.since') END AS value
 """
 
-# The open alerts of the last night up to the day viewed (the history row of that night). What the system will do about
-# them is known only for the last night, so an earlier day shows a dash.
+# Each night reviews the preceding demand day, also used by the charts and shaded regions.
 ALERTS = f"""
 WITH h AS (
-  SELECT incidents, forecast_date = (SELECT MAX(forecast_date) FROM incident_history) AS newest FROM incident_history
-  WHERE forecast_date = (SELECT MAX(forecast_date) FROM incident_history WHERE forecast_date <= {ASOF})), active AS (
+  SELECT incidents, forecast_date, forecast_date = (SELECT MAX(forecast_date) FROM incident_history) AS newest FROM incident_history
+  WHERE forecast_date = (SELECT MAX(forecast_date) FROM incident_history WHERE forecast_date <= date({ASOF}, '+1 day'))), active AS (
 SELECT {rule_names("json_extract(i.value, '$.rule')")} AS alert,
   CASE json_extract(i.value, '$.rule')
     WHEN 'coverage_too_low' THEN printf('%.1f%% < %.1f%%', json_extract(i.value, '$.value') * 100, json_extract(i.value, '$.threshold') * 100)
@@ -150,8 +149,10 @@ SELECT {rule_names("json_extract(i.value, '$.rule')")} AS alert,
     WHEN 'demand_drift' THEN printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold'))
     ELSE printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) END AS "value / limit",
   CASE
-    WHEN NOT h.newest THEN '—'
     WHEN NOT EXISTS (SELECT 1 FROM json_each({TRIGGER_RULES}) t WHERE t.value = json_extract(i.value, '$.rule')) THEN 'Monitor only'
+    WHEN NOT h.newest THEN COALESCE((SELECT CASE event WHEN 'comparison' THEN 'Compared models' WHEN 'gate_pass' THEN 'Check passed'
+         WHEN 'gate_fail' THEN 'Check failed' END FROM model_events WHERE date = h.forecast_date AND
+         (event = 'comparison' OR (event IN ('gate_pass', 'gate_fail') AND json_extract(details, '$.reason') LIKE 'alert:%' || json_extract(i.value, '$.rule') || '%')) ORDER BY rowid LIMIT 1), 'No new check')
     WHEN {state('automation_paused')} IS NOT NULL AND {state('automation_paused')} != 'null' THEN 'Blocked: paused'
     WHEN json_extract({state('challenger')}, '$') IS NOT NULL THEN 'Blocked: shadow'
     WHEN {KIND} = 'pool' THEN 'Compare models ' || {NEXT_COMPARISON}
@@ -163,7 +164,7 @@ SELECT {rule_names("json_extract(i.value, '$.rule')")} AS alert,
   CASE json_extract(i.value, '$.level') WHEN 'CRITICAL' THEN 'critical' ELSE 'warning' END AS severity,
   json_extract(i.value, '$.first_seen') AS since,
   json_extract(i.value, '$.last_checked') AS measured,
-  COALESCE(json_extract({state('notes')}, '$.rules.' || json_extract(i.value, '$.rule')), '') || ' · rule ' || (json_extract(i.value, '$.rule')) AS "what it measures"
+  COALESCE(json_extract({state('notes')}, '$.rules.' || json_extract(i.value, '$.rule')), 'Details unavailable') AS "what it measures"
 FROM h, json_each(h.incidents) i
 )
 SELECT * FROM active
@@ -265,12 +266,14 @@ LEFT JOIN night_details d ON d.forecast_date = n.forecast_date AND n.status_now 
 ORDER BY CASE WHEN n.repaired THEN 2 WHEN n.status_now = 'failed' THEN 0 WHEN n.status_now = 'interrupted' THEN 1 ELSE 2 END, n.forecast_date DESC, n.id DESC
 """
 # One row per decision, the same records as the runs of the MLflow experiment `decisions`, as known after the last night.
-SHOWN = ("started", "candidate", "why", "compared with", "quality check", "shadow trial", "outcome", "in service", "dataset")
 DECISIONS = f"""
-SELECT {fields(SHOWN)},
+WITH records AS (
+SELECT r.key AS sequence, {fields(SHOWN)},
+  CASE WHEN '__MLFLOW_URL__' != '' AND {PROD} THEN json_extract({state('decision_runs')}, '$."' || json_extract(r.value, '$.decision') || '".run') END AS decision_run,
   CASE WHEN '__MLFLOW_URL__' = '' OR json_extract(r.value, '$.version') IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract({state('registered_model')}, '$')
     || '/versions/' || json_extract(r.value, '$.version') || '?workflowType=machine_learning' END AS candidate_link
-FROM json_each({state('decision_records')}) r WHERE json_extract(r.value, '$.started') <= {ASOF} ORDER BY r.key
+FROM json_each({state('decision_records')}) r)
+{decision_rows("instr")}
 """
 
 
@@ -476,7 +479,7 @@ panels = [
 ]
 panels[-1]["fieldConfig"]["overrides"] = [opens("value", "MLflow")]
 panels += [
-    table(ALERTS_TITLE, "Open at the last night up to the day shown. They are not system faults: the nightly run works. Since is when the alert first opened, possibly before it became critical. Value, limit and severity are from the night shown. Action is known only for the latest night. Monitor only means this rule does not start a retraining, even when models change automatically. The last column says what is measured, which chart shows it, and the code of the rule in the configuration.", ALERTS, 8, 24, 6, overrides=[
+    table(ALERTS_TITLE, "Open alerts through the selected demand day. The next night checks each day. Measured gives the last check, since the first breach, possibly before it became critical. Action shows the check made that night or the next step for the latest night. Monitor only means the rule cannot start a check. Rule IDs in the configuration are error_too_high (pinball), coverage_too_low (coverage), upper_misses and lower_misses (outside), demand_drift (PSI).", ALERTS, 8, 24, 6, overrides=[
         *wraps("what it measures"), *widths(alert=205, action=150, severity=80, since=100, measured=100), {"matcher": {"id": "byName", "options": "value / limit"}, "properties": [{"id": "custom.width", "value": 130}]},
         {"matcher": {"id": "byName", "options": "severity"}, "properties": [
             {"id": "custom.cellOptions", "value": {"type": "color-text"}},
@@ -533,11 +536,12 @@ panels += [
     timeseries("Night duration (s)", "Real seconds each nightly run took, by the day it forecasts. Red points show failed attempts on the forecast day. Orange: interrupted attempts, drawn at 0 because their end is unknown.",
                NIGHTS, 0, C + 15, 24, 6, unit="suffix: s", minimum=0, span=None, overrides=[
                    line("ok", BLUE, points=True, hidden_line=True), line("failed", RED, points=True, hidden_line=True), line("interrupted", ORANGE, points=True, hidden_line=True)]),
-    table("Decisions", "One row per decision about a model, newest first, from the check of the candidate to its promotion or end, as known after the last night. A discarded candidate is a normal result, not a failed job. Differences are the pinball loss of the candidate against the version in service: negative is better. ${note_rule} The nights of the quality check lie before the decision, so its numbers differ from the charts on that day. A slightly worse candidate may pass the quality check within the tolerance and go on trial. candidate is empty when no model was proposed; compared with is empty for the first model; The 95 % interval is in percent of the same loss as the difference beside it. candidate opens the version in MLflow; the same record is a run of the experiment decisions there.",
-          DECISIONS, C + 21, 24, 26, overrides=[
-              hide("candidate_link"), opens("candidate", "MLflow"),
-              *widths(started=95, candidate=115, why=150, compared_with=126, quality_check=235, shadow_trial=205, outcome=110, in_service=130),
-              *wraps("why", "quality check", "shadow trial", "outcome", "in service", "dataset")]),
+    row("Full history · all dates", C + 21),
+    table("Decisions", "All decisions through the latest night, newest first. Started opens the decision run in MLflow. Candidate opens its version. Differences compare candidate pinball loss with the version in service. Negative is better. ${note_rule} The quality check uses earlier nights and can allow a small loss within tolerance. A discarded candidate is a normal outcome. The 95% interval uses the same percentage scale. With fewer than 28 nights or no 14 consecutive nights, the trial has too few observations for an interval and the result is not certain.",
+          DECISIONS, C + 22, 24, 26, overrides=[
+              hide("started_link"), opens("started", "MLflow"), hide("candidate_link"), opens("candidate", "MLflow"),
+              *widths(started=102, candidate=125, why=150, compared_with=135, quality_check=235, shadow_trial=205, outcome=110, in_service=130),
+              *wraps("candidate", "compared with", "why", "quality check", "shadow trial", "outcome", "in service", "dataset")]),
 ]
 nested = [p for q in panels for p in q.get("panels", [])]
 for i, p in enumerate([*panels, *nested]):

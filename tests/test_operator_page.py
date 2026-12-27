@@ -316,7 +316,7 @@ def test_every_limit_is_explained_from_the_stored_policy(store):
     assert f"Reference {st_['reference_score']:.2f}" in st_["notes"]["pinball"] and "10 %, 50 % and 90 %" in st_["notes"]["pinball"]
     assert "Alert from 3 nights above in the last 7 nights" in st_["notes"]["misses"] and "Warning above 0.1, critical above 0.25" in st_["notes"]["psi"]
     alerts = run(store, sql_of("Forecast quality alerts"))
-    assert alerts["what it measures"].str.contains(r" · chart .+ · rule [a-z_]+$").all()
+    assert alerts["what it measures"].str.contains(r" · chart .+$").all() and not alerts["what it measures"].str.contains(" · rule ").any()
 
 
 # ---------------------------------------------------------------- status row and tables
@@ -410,7 +410,8 @@ def test_one_tile_says_which_environment_and_which_day(store):
 
 
 def test_the_current_status_has_its_own_row_apart_from_the_days_viewed():
-    now, viewed, trial = sorted(OPS["rows"], key=lambda r: r["gridPos"]["y"])
+    now, viewed, trial, history = sorted(OPS["rows"], key=lambda r: r["gridPos"]["y"])
+    assert history["title"].startswith("Full history")
     assert now["title"].startswith("Now") and viewed["title"].startswith("Days in the time range") and trial["title"].startswith("Shadow model: ") and trial["collapsed"]
     for panel in OPS["panels"]:
         assert (panel["gridPos"]["y"] < viewed["gridPos"]["y"]) == ("$__to" not in panel["targets"][0]["queryText"] and panel["type"] == "stat"), panel["title"]
@@ -453,34 +454,37 @@ def test_tiles_that_know_only_the_last_night_say_so_and_the_others_follow_the_ra
         assert ("$__to" in sql_of(title)) == (title in {"Environment", CHAMPION}), title
 
 
-def test_day_champion_alerts_and_decisions_follow_the_day_viewed(store):
+def test_champion_and_alerts_follow_the_day_but_decisions_show_the_whole_history(store):
     mon = monitoring(store)
     day = mon["date"].iloc[12].strftime("%Y-%m-%d")
     with connect(store) as conn:
         served = conn.execute("SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date = ?", (day,)).fetchone()[0]
-        seen = conn.execute("SELECT incidents FROM incident_history WHERE forecast_date = ?", (day,)).fetchone()[0]
-        newest_decision = max(r["started"] for r in state_of(store)["decision_records"] if r["started"] <= day)
+        seen = conn.execute("SELECT incidents FROM incident_history WHERE forecast_date = date(?, '+1 day')", (day,)).fetchone()[0]
     assert value(store, "Environment", last=day) == f"Prod · {day}" and value(store, "Environment") > f"Prod · {day}"
     assert run(store, sql_of(CHAMPION), last=day).iloc[0]["value_link"].endswith(f"/versions/{served}?workflowType=machine_learning")
     assert value(store, CHAMPION, last=day).startswith(f"v{served}")
     alerts = run(store, sql_of("Forecast quality alerts"), last=day)
     assert list(alerts["alert"]) == [run_tags.RULES[i["rule"]][0] for i in sorted(json.loads(seen), key=lambda i: (i["level"] != "CRITICAL", i["first_seen"]))]
     log = run(store, sql_of("Decisions"), last=day)
-    assert log["started"].max() == newest_decision and (log["started"] <= day).all()
-    assert len(run(store, sql_of("Decisions"))) > len(log)
+    assert log["started"].max() > day and log.equals(run(store, sql_of("Decisions")))
+    assert log["compared with"].iloc[-1] == "none, first model"
+    assert not log["shadow trial"].str.contains("too few").any()
 
 
-def test_the_next_action_of_an_alert_is_shown_only_for_the_latest_night(store):
+def test_past_alerts_show_the_recorded_action_or_monitor_only(store):
     day = monitoring(store)["date"].iloc[12].strftime("%Y-%m-%d")
     past = run(store, sql_of("Forecast quality alerts"), last=day)
-    assert len(past) and set(past["action"]) == {"—"}
+    assert len(past) and set(past["action"]) <= {"Monitor only", "No new check", "Check passed", "Check failed", "Compared models"}
     assert "—" not in set(run(store, sql_of("Forecast quality alerts"))["action"])
 
 
 # ---------------------------------------------------------------- reasons and links
 
-def test_decisions_link_to_production_mlflow_only_from_the_production_store(store):
+def test_decisions_link_to_production_mlflow_only_from_the_production_store(store, tmp_path):
+    runs = {r["decision"]: {"run": f"run{i}"} for i, r in enumerate(state_of(store)["decision_records"])}
+    store = edited(store, tmp_path, decision_runs=runs)
     log = run(store, sql_of("Decisions"))
+    assert list(log["started_link"]) == [f"http://mlflow.test/#/runs/run{i}?workflowType=machine_learning&startTimeLabel=ALL" for i in range(len(runs))]
     assert log["candidate_link"].str.startswith("http://mlflow.test/#/models/").any()
     for other in ({"env": "bloodcast-dev"}, {"mlflow": ""}):  # the Dev model is not in Production MLflow; no address, nothing to link to
         assert run(store, sql_of("Decisions"), **other)["candidate_link"].eq("").all()

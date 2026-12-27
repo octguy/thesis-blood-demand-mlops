@@ -166,16 +166,18 @@ SELECT CASE WHEN NOT {PAUSED} THEN CASE WHEN {KIND} IN ('once', 'checked', 'adju
 VALUE, LIMIT = "(i.value ->> 'value')::float8", "(i.value ->> 'threshold')::float8"
 ALERTS = f"""
 WITH h AS (
-  SELECT incidents, forecast_date = (SELECT MAX(forecast_date) FROM incident_history) AS newest FROM incident_history
-  WHERE forecast_date = (SELECT MAX(forecast_date) FROM incident_history WHERE forecast_date <= {ASOF})), active AS (
+  SELECT incidents, forecast_date, forecast_date = (SELECT MAX(forecast_date) FROM incident_history) AS newest FROM incident_history
+  WHERE forecast_date = (SELECT MAX(forecast_date) FROM incident_history WHERE forecast_date <= {later(ASOF, 1)})), active AS (
 SELECT {rule_names("(i.value ->> 'rule')")} AS alert,
   CASE
     WHEN i.value ->> 'rule' = 'coverage_too_low' THEN {fixed(f"{VALUE} * 100", 1)} || '% < ' || {fixed(f"{LIMIT} * 100", 1)} || '%'
     WHEN i.value ->> 'rule' IN ('upper_misses', 'lower_misses') THEN trunc({VALUE}) || ' >= ' || trunc({LIMIT})
     ELSE {fixed(VALUE, 3)} || ' > ' || {fixed(LIMIT, 3)} END AS "value / limit",
   CASE
-    WHEN NOT h.newest THEN '—'
     WHEN NOT EXISTS (SELECT 1 FROM jsonb_array_elements({TRIGGER_RULES}) AS t(value) WHERE t.value #>> '{{}}' = i.value ->> 'rule') THEN 'Monitor only'
+    WHEN NOT h.newest THEN COALESCE((SELECT CASE event WHEN 'comparison' THEN 'Compared models' WHEN 'gate_pass' THEN 'Check passed'
+         WHEN 'gate_fail' THEN 'Check failed' END FROM model_events WHERE date = h.forecast_date AND
+         (event = 'comparison' OR (event IN ('gate_pass', 'gate_fail') AND details::jsonb ->> 'reason' LIKE 'alert:%' || (i.value ->> 'rule') || '%')) ORDER BY rowid LIMIT 1), 'No new check')
     WHEN {PAUSED} THEN 'Blocked: paused'
     WHEN {CHALLENGER_VERSION} IS NOT NULL THEN 'Blocked: shadow'
     WHEN {KIND} = 'pool' THEN 'Compare models ' || {NEXT_COMPARISON}
@@ -187,7 +189,7 @@ SELECT {rule_names("(i.value ->> 'rule')")} AS alert,
   CASE i.value ->> 'level' WHEN 'CRITICAL' THEN 'critical' ELSE 'warning' END AS severity,
   i.value ->> 'first_seen' AS since,
   i.value ->> 'last_checked' AS measured,
-  COALESCE({text(state('notes'), 'rules')}::jsonb ->> (i.value ->> 'rule'), '') || ' · rule ' || (i.value ->> 'rule') AS "what it measures"
+  COALESCE({text(state('notes'), 'rules')}::jsonb ->> (i.value ->> 'rule'), 'Details unavailable') AS "what it measures"
 FROM h, LATERAL {each('h.incidents')} AS i(value)
 )
 SELECT * FROM active
@@ -281,12 +283,29 @@ LEFT JOIN data_versions v ON v.forecast_date = n.forecast_date AND n.status_now 
 LEFT JOIN night_details d ON d.forecast_date = n.forecast_date AND n.status_now = 'ok'
 ORDER BY CASE WHEN n.repaired THEN 2 WHEN n.status_now = 'failed' THEN 0 WHEN n.status_now = 'interrupted' THEN 1 ELSE 2 END, n.forecast_date DESC, n.id DESC
 """
+def decision_rows(position):
+    """Keep recorded intervals intact. Short trials already give their night count before the explanation."""
+    cut = position + """("shadow trial", ' nights · ')"""
+    return f"""
+SELECT started, COALESCE(NULLIF(candidate, ''), 'none') AS candidate, why,
+  COALESCE(NULLIF("compared with", ''), CASE WHEN why = 'first model' THEN 'none, first model' ELSE 'none' END) AS "compared with",
+  "quality check", CASE WHEN "shadow trial" LIKE '% nights · % nights are too few for an interval: %'
+    THEN substr("shadow trial", 1, {cut} - 1) || ' nights · ' || substr("shadow trial", {position}("shadow trial", 'are too few for an interval: ') + length('are too few for an interval: '))
+    ELSE "shadow trial" END AS "shadow trial", outcome, COALESCE(NULLIF("in service", ''), 'not applicable') AS "in service", dataset,
+  candidate_link, COALESCE('__MLFLOW_URL__/#/runs/' || decision_run || '?workflowType=machine_learning&startTimeLabel=ALL', '') AS started_link
+FROM records ORDER BY sequence
+"""
+
+
 SHOWN = ("started", "candidate", "why", "compared with", "quality check", "shadow trial", "outcome", "in service", "dataset")
 DECISIONS = f"""
-SELECT {fields(SHOWN)},
+WITH records AS (
+SELECT r.key AS sequence, {fields(SHOWN)},
+  CASE WHEN '__MLFLOW_URL__' != '' AND {PROD} THEN ({state('decision_runs')})::jsonb -> (r.value ->> 'decision') ->> 'run' END AS decision_run,
   CASE WHEN '__MLFLOW_URL__' = '' OR r.value ->> 'version' IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || {text(state('registered_model'))}
     || '/versions/' || (r.value ->> 'version') || '?workflowType=machine_learning' END AS candidate_link
-FROM {each(state('decision_records'))} WITH ORDINALITY AS r(value, key) WHERE r.value ->> 'started' <= {ASOF} ORDER BY r.key
+FROM {each(state('decision_records'))} WITH ORDINALITY AS r(value, key))
+{decision_rows("strpos")}
 """
 TRIAL = (f"(SELECT t.value FROM {each(state('shadow_trials'))} AS t(value) WHERE t.value ->> 'from' <= {ASOF} "
          f"AND CASE WHEN (t.value ->> 'running')::boolean THEN {LAST_DAY} ELSE t.value ->> 'to' END >= {ASOF.replace('$__to', '$__from')} "
