@@ -65,7 +65,7 @@ NORMAL = [70] * 16 + [40] + [70] * 11
 def test_a_usual_day_shows_the_five_parts_in_bags():
     page = read(show(scored(NORMAL)))
     for part in ("Thứ Hai, 31/12/2018", "Dự kiến dùng 79 túi Chưa có cảnh báo sai số", "Sai số trung bình 2,0 túi 28 ngày gần nhất",
-                 "Có thể thấp đến – cao đến 56 – 98 túi Khoảng 8 trong 10 ngày nằm trong mức này", "70 túi Trung bình 7 ngày qua (24/12–30/12)",
+                 "Có thể thấp đến – cao đến 56 – 98 túi Khoảng 8 trong 10 ngày nằm trong mức đã báo", "70 túi Trung bình 7 ngày qua (24/12–30/12)",
                  "70 túi Thứ Hai tuần trước (24/12)", "28 ngày gần nhất, nhu cầu thật có nằm trong mức đã báo không?", "03/12 30/12",
                  "Trong mức: 27 ngày Cao hơn: 0 ngày Thấp hơn: 1 ngày"):
         assert part in page.text, part
@@ -89,11 +89,19 @@ def test_the_range_claims_nothing_that_the_strip_denies(outside, aim):
     assert ("Mục tiêu: 8 trong 10 ngày nằm trong mức này" in page.text) == aim and ("Khoảng 8 trong 10 ngày nằm trong mức này" in page.text) != aim
 
 
+def test_the_usual_error_is_the_initial_validation_mae_even_without_a_warning():
+    state = {**DEMO, "reference_score": 3.2}
+    assert "Bình thường khoảng" not in read(show(scored(NORMAL), state)).text
+    for alerts in ([], [["error_too_high", "CRITICAL"]]):
+        page = read(show(scored(NORMAL), {**state, "reference_mae": 12.34, "active_alerts": alerts}))
+        assert "28 ngày gần nhất Bình thường khoảng 12,3 túi" in page.text
+
+
 def test_a_warning_colours_one_box_and_has_a_sign_and_a_reason():
     page = read(show(scored([70] * 21 + [150] * 7)))
     assert "Cần kiểm tra thêm Gần đây nhu cầu hay cao hơn mức đã báo" in page.text
     assert "Cao hơn: 7 ngày , vượt mức cao đã báo nhiều nhất 42 túi" in page.text
-    assert "Mục tiêu: 8 trong 10 ngày nằm trong mức này" in page.text and "Khoảng 8 trong" not in page.text
+    assert "Mục tiêu: 8 trong 10 ngày nằm trong mức đã báo" in page.text and "Khoảng 8 trong" not in page.text
     assert page.classes.count("f warning") == 1 and page.labels[0] == "Cảnh báo"
     assert sum("warning" in (c or "") for c in page.classes) == 1
 
@@ -114,10 +122,10 @@ def test_the_strip_always_has_28_places_and_a_dashed_mark_for_a_skipped_day():
     assert len(places) == 29 and places.count('i class="empty"') == 1 and places[-7] == 'i class="empty"'
     page = read(show(gone))
     assert "24/12: chưa có số" in page.labels and "Không tính 24/12 vì chưa có số." in page.text
-    gone.loc[gone["date"].between("2018-12-05", "2018-12-20"), "actual"] = None  # a long outage is one mark, and nobody waits for it any more
+    gone.loc[gone["date"].between("2018-12-05", "2018-12-20"), "actual"] = None  # a long outage is one mark, regardless of its age
     page = read(show(gone))
-    assert strip(gone).count('i class="empty"') == 5 + 2 and "05/12–20/12: không có số" in page.labels
-    assert "Không tính 05/12–20/12 vì không có số, 24/12 vì chưa có số." in page.text
+    assert strip(gone).count('i class="empty"') == 5 + 2 and "05/12–20/12: chưa có số" in page.labels
+    assert "Không tính 05/12–20/12, 24/12 vì chưa có số." in page.text
 
 
 def test_the_smallest_excess_is_one_bag():
@@ -167,7 +175,7 @@ def test_a_missing_day_is_said_and_never_filled():
     rows = scored(NORMAL)
     rows.loc[rows["date"] == "2018-12-24", "actual"] = None
     page = read(show(rows))
-    assert "chưa có Trung bình 7 ngày qua" in page.text and "chưa có Thứ Hai tuần trước (24/12)" in page.text
+    assert "chưa có số Trung bình 7 ngày qua" in page.text and "chưa có số Thứ Hai tuần trước (24/12)" in page.text
     assert "27 ngày gần nhất, nhu cầu thật" in page.text and "Không tính 24/12 vì chưa có số." in page.text
     assert "Không tính" not in read(show(scored(NORMAL))).text and "có số thật" not in page.text
 
@@ -258,16 +266,16 @@ def test_a_month_shows_every_day_and_names_the_days_without_a_number():
     app.run()
     assert not app.exception and not app.dataframe
     page = month(app)
-    assert ("Tháng 12/2018 (01/12–30/12) Thiếu số ngày 01/12. "
-            "Lệch: số đã dùng trừ số dự kiến. Ngày") in page.text
+    assert ("Tháng 12/2018 (01/12–30/12) Chưa có số ngày 01/12. "
+            "Lệch: số đã dùng trừ số dự kiến đã làm tròn. Ngày") in page.text
     assert "2.075" not in page.text  # the totals are in the list of the months, once
     assert len(page.rows) == 30
-    assert page.rows[0] == ["01/12", "–", "69", "44 – 108", "không có số"]
+    assert page.rows[0] == ["01/12", "–", "69", "44 – 108", "chưa có số", "–"]
     assert page.rows[1] == ["02/12", "115", "69", "44 – 108", "▲cao hơn", "+46"]
     assert page.rows[2] == ["03/12", "70", "69", "44 – 108", "✓trong mức", "+1"]
     app.session_state["bc_month_chosen"] = "11/2018"
     app.run()
-    assert "Tháng 11/2018 (21/11–30/11) Lệch:" in month(app).text and "Thiếu số" not in month(app).text
+    assert "Tháng 11/2018 (21/11–30/11) Lệch:" in month(app).text and "Chưa có số" not in month(app).text
 
 
 def test_a_month_without_a_scored_day_has_no_days_outside():
@@ -279,23 +287,24 @@ def test_a_month_without_a_scored_day_has_no_days_outside():
     with patch.object(months, "choose", lambda overview: given.update({m["month"]: m for m in overview}) or overview[0]["month"]), patch.object(dash.st, "expander") as panel:
         panel.return_value.__enter__.return_value.open = True
         empty = scored([None] * 30, end="2019-03-31")
-        for days, target, none in ((rows, "2019-03-02", "chưa có"), (pd.concat([rows, empty]), "2019-04-20", "không có số")):
+        for days, target in ((rows, "2019-03-02"), (pd.concat([rows, empty]), "2019-04-20")):
             dash._monthly({"monitoring": days.to_dict("records")}, pd.Timestamp(target))
-            assert [given["03/2019"][name] for name in ("used", "error", "outside")] == [none] * 3
+            assert [given["03/2019"][name] for name in ("used", "error", "outside")] == ["–"] * 3
+            assert "ngày chưa có số" in given["03/2019"]["note"]
     assert given["02/2019"]["outside"] == 0
 
 
-@pytest.mark.parametrize(("gone", "says"), [("2018-12-24", "chưa có"), ("2018-12-23", "không có số")])
-def test_a_number_that_is_missing_for_more_than_seven_days_is_not_awaited(gone, says):
+@pytest.mark.parametrize("gone", ["2018-12-24", "2018-12-23"])
+def test_missing_numbers_keep_the_same_wording_after_seven_days(gone):
     rows = scored([70] * 30)
     rows.loc[rows["date"] == gone, "actual"] = None
     target = pd.Timestamp("2018-12-31")
-    assert f'colspan="2">{says}</td>' in dash._days_table(rel.monthly_history(rows, target), target)
+    assert 'chưa có số</td><td>–</td>' in dash._days_table(rel.monthly_history(rows, target))
 
 
 def test_colour_stands_only_at_the_result_and_means_the_same_as_in_the_strip():
     target = pd.Timestamp("2018-12-31")
-    table = dash._days_table(rel.monthly_history(scored([70, 150, 10]), target), target)
+    table = dash._days_table(rel.monthly_history(scored([70, 150, 10]), target))
     assert re.findall(r'<td class="r (\w+)"><i aria-hidden="true">(.)</i>([^<]+)</td><td>([^<]+)', table) == [
         ("inside", "✓", "trong mức", "+1"), ("above", "▲", "cao hơn", "+81"), ("below", "▼", "thấp hơn", "−59")]
     assert "<tr class" not in table
@@ -310,7 +319,7 @@ def test_the_numbers_of_every_row_agree_with_each_other():
     rows = scored(draw.integers(0, 160, 60), forecast=draw.uniform(60, 90, 60))
     rows["served_lower"], rows["served_upper"] = rows["forecast"] - draw.gamma(1, 25, 60), rows["forecast"] + draw.gamma(1, 25, 60)
     days = rel.monthly_history(rows, pd.Timestamp("2018-12-31"))
-    cells = [[re.sub("<.*?>", "", cell) for cell in re.findall(r"<t[hd].*?</t[hd]>", row)] for row in re.findall(r"<tr.*?</tr>", dash._days_table(days, pd.Timestamp("2018-12-31")))][1:]
+    cells = [[re.sub("<.*?>", "", cell) for cell in re.findall(r"<t[hd].*?</t[hd]>", row)] for row in re.findall(r"<tr.*?</tr>", dash._days_table(days))][1:]
     assert len(cells) == 60
     for _, used, forecast, limits, result, missed in cells:
         used, forecast, low, high = int(used), int(forecast), *map(int, limits.split(" – "))
@@ -331,7 +340,7 @@ def test_outcome_is_separate_from_the_forecast(actual, message):
     assert read(app).text == read(show(rows, latest=latest)).text
 
 
-DEFINED = ("trung vị", "hôm trước", "8 trong 10", "chênh lệch", "28 ngày lịch", "10%", "90%", "Dự báo đầu tiên", "ít nhất 7 ngày", "##### So với cách lấy trung bình 7 ngày", "ngày so được")
+DEFINED = ("trung vị", "hôm trước", "8 trong 10", "chênh lệch", "28 ngày lịch", "nằm trong mức đã báo", "10%", "90%", "Dự báo đầu tiên", "ít nhất 7 ngày", "##### So với cách lấy trung bình 7 ngày", "ngày so được")
 
 
 def test_only_the_presenter_sees_the_technical_definitions(monkeypatch):
@@ -362,7 +371,7 @@ def test_the_tour_says_four_plain_sentences_with_the_numbers_of_the_card():
     assert [step["text"] for step in steps] == [
         "Đây là số túi dự kiến sẽ dùng trong ngày ghi ở đầu thẻ: 79\u00a0túi cho Thứ Hai, 31/12/2018.",
         "Trong 28 ngày gần nhất, dự báo lệch trung bình 2,0\u00a0túi, cao hơn hoặc thấp hơn.",
-        "Mức 56\u00a0–\u00a098\u00a0túi đặt ra để khoảng 8 trong 10 ngày số túi thật sự dùng nằm trong đó. 28 ngày gần nhất có 27 ngày như vậy.",
+        "Ngày 31/12 có thể dùng 56\u00a0–\u00a098\u00a0túi. 27 trong 28 ngày gần nhất nằm trong mức đã báo cho từng ngày. Mục tiêu là 8 trong 10 ngày.",
         "Muốn xem lịch sử dự đoán, mở Xem theo tháng.",
     ]
     for word in ("trung vị", "sai số", "tin cậy", "xác suất", "%", "dự báo điểm"):
@@ -375,7 +384,7 @@ def test_the_tour_points_only_at_places_that_are_on_the_page():
     source = Path(dash.__file__).read_text(encoding="utf-8")
     for step in tour.steps(rel.assess(scored(NORMAL), LATEST, dash._rules()), ""):
         for where in step["places"]:
-            name = where.split(".")[-1]
+            name = where.split()[0].split(".")[-1]
             assert name in classes or f'key="{name.removeprefix("st-key-")}"' in source, where
 
 

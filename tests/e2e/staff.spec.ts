@@ -44,8 +44,8 @@ test.describe('months', () => {
     await expect.poll(() => top(page, '.bm')).toBeLessThan(40);
     expect(await top(page, '.bm')).toBeGreaterThanOrEqual(0);
     await expect(page.locator('.bm tbody tr')).toHaveCount(31);
-    await expect(page.locator('.bm')).toContainText('Thiếu số ngày 01/03.');
-    await expect(page.locator('.bm tr', { hasText: '01/03' }).locator('td')).toHaveText(['–', '71', '44 – 108', 'không có số']);
+    await expect(page.locator('.bm')).toContainText('Chưa có số ngày 01/03.');
+    await expect(page.locator('.bm tr', { hasText: '01/03' }).locator('td')).toHaveText(['–', '71', '44 – 108', 'chưa có số', '–']);
     await expect(page.locator('.bm .d')).toBeFocused();
     const cut = await page.locator('.bm table').evaluate(table => {
       for (let e: HTMLElement | null = table as HTMLElement; e && e.dataset.testid !== 'stMain'; e = e.parentElement)
@@ -63,9 +63,19 @@ test.describe('months', () => {
     await expect(page.locator('.bm .d')).toBeFocused();
   });
 
-  for (const width of [360, 390, 1440]) test(`every day is one line at ${width} px, and the tiles stand level`, async ({ page, hasTouch }) => {
+  for (const width of [320, 360, 390, 1440]) test(`every day is one line at ${width} px, and the tiles stand level`, async ({ page, hasTouch }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(at.page);
+    const days = page.locator('.bc .p label');
+    await expect(days).toHaveCount(28);
+    const boxes = await days.evaluateAll(labels => labels.map(label => label.getBoundingClientRect()));
+    if (width < 560) {
+      expect(Math.min(...boxes.map(box => box.width))).toBeGreaterThanOrEqual(32);
+      expect(boxes[7].top).toBeGreaterThan(boxes[6].top);
+      await expect(days.nth(7)).toHaveAttribute('data-date', '10/12');
+      await press(page, days.nth(7), !!hasTouch);
+      await expect(page.locator('.bc .t:visible')).toContainText('10/12: đã dùng');
+    } else expect(boxes[27].top).toBe(boxes[0].top);
     await openMonths(page, !!hasTouch);
     await press(page, page.getByRole('button', { name: /^03\/2018/ }), !!hasTouch);
     await expect(page.locator('.bm')).toContainText('Tháng 03/2018');
@@ -75,13 +85,20 @@ test.describe('months', () => {
       return {
         lines: Math.max(...rows.flat().map(box => box.height)), wide: month.querySelector('table')!.scrollWidth - month.clientWidth,
         uneven: Math.max(...rows.map(row => Math.max(...row.map(box => box.bottom)) - Math.min(...row.map(box => box.bottom)))),
+        numbers: Math.min(...rows.flatMap(row => [row[2].left - row[1].right, row[3].left - row[2].right])),
         gap: Math.min(...rows.map(row => row[4].left - row[3].right)),
       };
     });
     expect(seen.lines).toBeLessThan(24); // one line of text
     expect(seen.uneven).toBeLessThan(4);
+    expect(seen.numbers).toBeGreaterThanOrEqual(8);
     expect(seen.gap).toBeGreaterThanOrEqual(12);
     expect(seen.wide).toBeLessThanOrEqual(0);
+    await expect(page.locator('.bm .d')).toBeFocused();
+    await page.mouse.wheel(0, 400);
+    await expect.poll(() => top(page, '.bm tbody')).toBeLessThan(0);
+    await expect(page.locator('.bm thead')).toContainText('Đã dùng (túi)');
+    await expect(page.locator('.bm thead')).toBeInViewport({ ratio: 1 });
     const [error, range] = await page.locator('.bc .error .n, .bc .range .n').evaluateAll(tiles => tiles.map(e => e.getBoundingClientRect().top));
     expect(Math.abs(error - range)).toBeLessThan(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
@@ -137,6 +154,17 @@ test.describe('platelets 2019', () => {
     await expect(page.locator('.bc .f')).toContainText('28 ngày gần nhất dự báo sai nhiều hơn bình thường');
     await expect(page.locator('.bc .range .n')).toHaveText('57 – 120 túi');
     await openMonths(page, !!hasTouch);
+    await page.setViewportSize({ width: 320, height: 720 });
+    const overflow = () => page.locator('.bm').evaluate(month => month.querySelector('table')!.scrollWidth - month.clientWidth);
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    await press(page, page.getByRole('button', { name: /^03\/2019/ }), !!hasTouch);
+    await expect(page.locator('.bm')).toContainText('Tháng 03/2019');
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    await expect(page.getByText('Sai số trung bình tính theo dự báo trước khi làm tròn.')).toBeVisible();
+    await press(page, page.getByRole('button', { name: /^02\/2019/ }), !!hasTouch);
+    await expect(page.locator('.bm')).toContainText('Tháng 02/2019');
+    await expect(page.locator('.bm .note')).toContainText('số dự kiến đã làm tròn');
+    await expect(page.locator('.st-key-bc_month tr', { hasText: '02/2019' }).locator('td').nth(1)).toHaveText('23,5');
     for (const [month, day, cells] of [['11/2019', '22/11', ['119', '90', '67 – 118', '▲cao hơn', '+29']], ['08/2019', '15/08', ['112', '78', '62 – 98', '▲cao hơn', '+34']],
       ['07/2019', '15/07', ['62', '75', '63 – 91', '▼thấp hơn', '−13']]] as const) {
       await press(page, page.getByRole('button', { name: new RegExp('^' + month) }), !!hasTouch);
@@ -158,6 +186,7 @@ test.describe('platelets 2019, presenter', () => {
     await page.keyboard.type(day);
     await page.keyboard.press('Enter');
     await expect(page.locator('.bc .when', { hasText: `${day.slice(0, 2)}/${day.slice(2, 4)}/${day.slice(4)}` })).toBeVisible();
+    await expect(page.locator('.bc')).toHaveCount(1); // the page of the current day is gone
   }
 
   for (const [day, says] of [['01012019', 'Chưa đủ ngày để nhận xét'], ['28012019', 'Chưa đủ ngày để nhận xét'], ['15112019', 'Chưa có cảnh báo sai số'],
@@ -169,7 +198,6 @@ test.describe('platelets 2019, presenter', () => {
 
   test('31/07 does not warn', async ({ page }) => {
     await pick(page, '31072019');
-    await expect(page.locator('.bc')).toHaveCount(1); // the page of the current day is gone
     await expect(page.locator('.bc .f')).toContainText('Chưa có cảnh báo');
     await expect(page.locator('.bc .error')).toContainText('8,5');
   });
