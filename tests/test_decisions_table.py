@@ -69,7 +69,7 @@ def test_the_first_model_replaces_nothing_on_the_charts(make, monkeypatch):  # n
 
     ctx = make("pool", LONG)
     nights(ctx, LONG)
-    text = run(ctx.store.path, generate_operations.SWITCHES, last="2030-01-01")["text"]
+    text = run(ctx.store.path, generate_operations.one_line(generate_operations.SWITCHES), last="2030-01-01")["text"]
     assert len(text) and not text.str.contains("first model|no version|none").any() and text.str.match(r"v\d+ goes into service, replaces v\d+ \(").all()
 
 
