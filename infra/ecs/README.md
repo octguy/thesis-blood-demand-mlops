@@ -31,6 +31,10 @@ Các số trong hình được giải thích ở [README chính](../../README.md
 | Không ALB, không NAT gateway | Hai khoản này tính tiền theo giờ dù không ai dùng |
 | Lịch sử chạy sẵn đến 30/11/2019 | Dữ liệu hết ngày 31/12/2019. Chừa lại tháng 12 thì có 31 đêm chạy thật, mỗi ngày thật một đêm |
 
+`bloodcast.cloud` đặt `BLOODCAST_DIRECT=1` cho tiến trình chạy `bloodcast.flows`. `make-history.sh` cũng đặt biến này. Cả hai chạy trực tiếp, không nạp Prefect hay khởi động máy chủ tạm. Khi mất kết nối, đêm thử lại tối đa hai lần, mỗi lần cách 10 giây. Khi cần người kiểm tra dữ liệu, đêm dừng ngay. Mỗi lần thử vẫn ghi một dòng vào `night_runs`. Trên AWS, xem nhật ký trong CloudWatch (`NIGHT OK` hoặc `NIGHT FAILED`).
+
+Image dùng chung vẫn có Prefect để Docker Compose và `./demo` chạy như cũ. Có thể triển khai image mới trước khi chạy `terraform apply`. Hai biến cũ `PREFECT_HOME` và `PREFECT_LOGGING_EXTRA_LOGGERS` trong task không ảnh hưởng đến tiến trình chạy trực tiếp.
+
 ### Phương án đã bỏ
 
 | Phương án | Vì sao bỏ |

@@ -75,7 +75,7 @@ def test_the_machine_runs_the_pages_and_fargate_runs_the_night(task):
     assert task["nightly"]["command"] == ["python", "-m", "bloodcast.cloud", "night"]
     assert "restartPolicy" not in task["nightly"]  # a failed night is reported, not repeated blindly
     everything = json.dumps(task["containers"])
-    assert "prefect server" not in everything and "PREFECT_API_URL" not in everything and "sqlite" not in everything
+    assert "prefect server" not in everything and "PREFECT_" not in everything and "sqlite" not in everything
     assert all("@sha256:" in c["image"] for c in [*task["service"].values(), task["nightly"]])
 
 
