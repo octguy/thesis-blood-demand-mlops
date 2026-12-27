@@ -5,7 +5,7 @@ MLflow ở đây là bàn làm việc của kỹ sư: nơi giữ bằng chứng 
 ## Bắt đầu
 
 1. Mở MLflow, bấm **Experiments**, chọn **0. Bắt đầu ở đây**.
-2. Nếu thấy màn hình "Send your first trace", bấm **Model training** ở góc trên bên trái. MLflow mở như vậy với mọi thí nghiệm và không cho lưu cách mở khác.
+2. Nếu thấy màn hình "Send your first trace", bấm **Model training** ở góc trên bên trái. Chỉ cần làm một lần khi mở thẳng cổng của MLflow (xem mục "Mở nhầm trang" bên dưới).
 3. Bấm mũi tên ở cuối dòng mô tả. Trang này nói nghiên cứu đã chọn gì, Production đang dùng gì (đọc từ `configs/public/ops_zenodo_prod2019.yaml`), chắc đến đâu, và có đường dẫn đến từng trang bên dưới.
 
 | Muốn biết | Mở |
@@ -48,7 +48,7 @@ Trang 6 và 7 được nhập từ thư mục kết quả. Giờ của lượt c
 | Dữ liệu thay đổi gì? | Mỗi bản dữ liệu mà mô hình đã học, đặt cạnh bản trước |
 | Đêm nào có vấn đề? | Chuyện gì xảy ra và hệ thống đưa ra dự báo nào |
 
-Mỗi bản mô hình của C là một lượt "C · bản …", và cũng nằm ở mục Models với tên như `policy-C-2018`. Phần mô tả có đoạn code để tải mô hình và lệnh dự báo lại. Lệnh đó so với dự báo đã lưu và không huấn luyện. Đây là bản sao để xem và dùng thử; hệ thống đang chạy không lấy mô hình ở đây.
+Mỗi bản mô hình của C là một lượt "C · bản …", và cũng nằm ở mục Models với tên như `platelet-demand-policy-study-2018`. Phần mô tả có đoạn code để tải mô hình và lệnh dự báo lại. Lệnh đó so với dự báo đã lưu và không huấn luyện. Đây là bản sao để xem và dùng thử; hệ thống đang chạy không lấy mô hình ở đây.
 
 ## Kho lưu trữ
 
@@ -63,10 +63,7 @@ Mang một thí nghiệm trở lại (`NHAT_KY` là tệp `.undo.json` được 
 
 Nên dùng cách này thay cho lệnh `mlflow experiments restore`: lệnh đó mang về cả những lượt đã bị xóa riêng từ trước.
 
-Hai việc cần mang thí nghiệm cũ trở lại trước:
-
-- Chạy lại môi trường Dev bằng `configs/public/ops_zenodo_dev2018.yaml` cần ba thí nghiệm `ops-public-zenodo-dev2018`, `-inference` và `-evaluations`. MLflow không ghi được vào thí nghiệm đã cất.
-- `tools/check_demo.py` tìm `zenodo-2018-policies` và `zenodo-2018-selection`.
+Một việc cần mang thí nghiệm cũ trở lại trước: `tools/check_demo.py` tìm `zenodo-2018-policies` và `zenodo-2018-selection`. Chạy lại môi trường Dev thì không cần: cấu hình của nó ghi vào `training`, `evaluations` và các thí nghiệm cùng bộ tên.
 
 `Default` cũng được cất. Vì vậy một lệnh ghi vào MLflow mà quên chọn thí nghiệm sẽ báo lỗi, thay vì lặng lẽ ghi vào `Default`. Các mô hình đã đăng ký vẫn tải được bình thường.
 
@@ -97,7 +94,7 @@ Hoàn tác tất cả: `--undo BAN_SAO.sha256.undo.json --apply`. Nhãn và mô 
 Nếu ai đó đã sửa một mô tả, hoặc đã sửa hay thêm lượt chạy vào một trang do công cụ tạo, công cụ báo `CONFLICT` và giữ nguyên chỗ đó. Hai thứ không trả lại được là giờ "Last modified" và giờ xóa mà MLflow tự ghi.
 
 - Khi nhập kết quả chính sách, công cụ tải các bản mô hình của C và kiểm tra rằng chúng cho lại đúng từng dự báo đã lưu. Nếu không, công cụ dừng. Thêm `--without-versions` để nhập phần còn lại mà không có các bản mô hình.
-- Hoàn tác xóa mô hình đã đăng ký `policy-C-…` do công cụ tạo ra, vì MLflow không có kho lưu trữ cho mô hình. Tệp của mô hình vẫn nằm trong các lượt đã cất, nên chạy lại công cụ thì có lại. Nếu có người đã sửa mô tả hoặc thêm alias thì công cụ để nguyên và báo.
+- Hoàn tác xóa mô hình đã đăng ký `platelet-demand-policy-study-…` do công cụ tạo ra, vì MLflow không có kho lưu trữ cho mô hình. Tệp của mô hình vẫn nằm trong các lượt đã cất, nên chạy lại công cụ thì có lại. Nếu có người đã sửa mô tả hoặc thêm alias thì công cụ để nguyên và báo.
 
 **Phần ở lại sau khi hoàn tác.** MLflow không cho xóa số đo và tệp đã ghi vào một lượt chạy. Với mỗi lượt được so ở trang 2 và 3 (50 lượt), những thứ sau ở lại:
 
@@ -114,13 +111,13 @@ Mọi lượt chạy, thí nghiệm và trace của hệ thống vận hành có
 
 | Thẻ | Nghĩa |
 |---|---|
-| `run_type` | Loại bản ghi: training, evaluation, gate, shadow, monitoring, night, decision, comparison, inference, replay, backtest |
+| `run_type` | Loại bản ghi: training, evaluation, gate, shadow, monitoring, night, decision, comparison, inference |
 | `series` | Chuỗi số liệu được dự báo |
 | `registered_model` | Tên mô hình trong Model Registry |
 | `model_version` | Phiên bản mô hình mà bản ghi nói tới |
 | `trigger` | Vì sao có bản ghi: initial, schedule, alert, manual |
 | `outcome` | Kết quả: đang dùng, bị loại, đạt, không đạt... |
-| `decision_date` | Ngày mô phỏng (YYYY-MM-DD): đêm dự báo cho ngày này |
+| `decision_date` | Ngày (YYYY-MM-DD): đêm dự báo cho ngày này |
 | `decision_id` | Mã của quyết định; lọc theo mã này thấy trọn câu chuyện của một ứng viên |
 | `data_through` | Ngày cuối cùng đã có số liệu vào tối hôm đó |
 | `data_id` | Nguồn dữ liệu · 8 ký tự đầu của phiên bản (mã DVC, hoặc SHA-256 của tệp khi không có DVC) |
@@ -138,7 +135,7 @@ Trace của một dự báo có thêm:
 | `role` | champion (đang dùng) hoặc challenger (chạy thử) |
 | `flow_run_id` | Mã lượt chạy của đêm đó |
 
-**Tên lượt chạy** luôn theo một thứ tự: ngày mô phỏng · loại · phiên bản · kết quả hoặc lý do. Ví dụ `2019-12-20 · train · v7 · alert: demand often above the range`, `2019-12-20 · gate · v7 · pass`, `2019-12-20 → 2019-12-30 · monitoring · v7 · shadow`, `2019-12-05 · decision · v6 · discarded on 2019-12-19`.
+**Tên lượt chạy** luôn theo một thứ tự: ngày · loại · phiên bản · kết quả hoặc lý do. Ví dụ `2019-12-20 · train · v7 · alert: demand often above the range`, `2019-12-20 · gate · v7 · pass`, `2019-12-20 → 2019-12-30 · monitoring · v7 · shadow`, `2019-12-05 · decision · v6 · discarded on 2019-12-19`.
 
 **Mở nhầm trang "Send your first trace".** MLflow 3.18 không xem thẻ `mlflow.experimentKind` khi chọn trang mở đầu mà xem lựa chọn lưu trong trình duyệt (`mlflow.workflowType`), mặc định là GenAI. Thanh điều hướng đã đặt sẵn lựa chọn này. Mở thẳng cổng của MLflow thì bấm **Model training** ở góc trên bên trái một lần, trình duyệt sẽ nhớ.
 

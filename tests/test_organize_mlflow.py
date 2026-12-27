@@ -307,6 +307,20 @@ def test_a_store_with_the_old_names_gets_the_plain_ones_and_nothing_else_changes
     assert lab.dump() == older
 
 
+def test_undo_without_apply_already_says_what_somebody_changed(lab, capsys):
+    accepted = lab.runs("cadence")["cadence decision"].info.run_id
+    lab.client.set_tag(accepted, "thesis.accepted", "yes")
+    journal = lab.apply()
+    lab.client.set_tag(accepted, tool.ACCEPTED, "changed by a person")
+    before = lab.dump()
+    for args in ((), ("--apply",)):
+        capsys.readouterr()
+        with pytest.raises(SystemExit) as stopped:
+            lab.run("--undo", journal, *args)
+        assert stopped.value.code == 1 and f"somebody changed {tool.ACCEPTED} of run {accepted}" in capsys.readouterr().out
+        assert args or lab.dump() == before
+
+
 def test_two_experiments_for_one_page_stop_the_tool(lab):
     lab.client.create_experiment("thesis-v2-2-models")
     with pytest.raises(SystemExit, match="both 'thesis-v2-2-models' and 'models'"):
@@ -498,7 +512,7 @@ def test_the_runners_decide_what_is_a_finished_study(lab, ran, tmp_path, monkeyp
 def test_the_versions_of_c_come_with_their_models_and_go_again(lab, ran, tmp_path, monkeypatch, capsys):  # noqa: F811
     """A small study that was really run: its saved models, imported, loaded from MLflow, and taken back."""
     policy, _ = whole(ran, tmp_path, monkeypatch)
-    page, name, args = "6. Chính sách và lỗi 2018", "policy-C-2018", ["--policy-study", policy]
+    page, name, args = "6. Chính sách và lỗi 2018", "platelet-demand-policy-study-2018", ["--policy-study", policy]
     before = lab.dump()
     journal = lab.apply(*args)
     runs, versions = lab.runs(page), {v.version: v for v in lab.client.search_model_versions(f"name = '{name}'")}

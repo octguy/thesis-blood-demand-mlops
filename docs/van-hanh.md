@@ -144,7 +144,7 @@ Không có model, run hay mục registry nào được chép từ bàn làm vi�
 
 ### Dữ liệu lớn dần mỗi đêm
 
-Với `daily_feed: true` (cấu hình Production và diễn tập 2018), mỗi đêm hệ thống nhận thêm dữ liệu đến hết ngày hôm trước, kiểm tra, lưu tệp thành một phiên bản DVC, dự báo, rồi ghi vào MLflow (thí nghiệm `<experiment>-nights`): mã DVC, SHA-256 của tệp, ngày dữ liệu cuối và số dòng. Phiên bản nằm trên máy, trong `<kho>-data/` cạnh kho vận hành; không có remote và không tải lên đâu. `./demo backup` chép cả thư mục này.
+Với `daily_feed: true` (cấu hình Production và diễn tập 2018), mỗi đêm hệ thống nhận thêm dữ liệu đến hết ngày hôm trước, kiểm tra, lưu tệp thành một phiên bản DVC, dự báo, rồi ghi vào MLflow (thí nghiệm `nightly`): mã DVC, SHA-256 của tệp, ngày dữ liệu cuối và số dòng. Phiên bản nằm trên máy, trong `<kho>-data/` cạnh kho vận hành; không có remote và không tải lên đâu. `./demo backup` chép cả thư mục này.
 
 | Tình huống | Hệ thống làm gì |
 |---|---|
@@ -156,7 +156,7 @@ Với `daily_feed: true` (cấu hình Production và diễn tập 2018), mỗi �
 
 **Quy tắc cho MAE báo cáo:** so dự báo đã phát hành với giá trị mới nhất nhận được. Ngày đến trễ và ngày được sửa đều được tính và có nhãn (`late`, `corrected`); giá trị đầu tiên vẫn được giữ. Bảng `monitoring` giữ nguyên những gì từng đêm đã thấy, nên cảnh báo và quyết định cũ không đổi. Màn phát lại lịch sử cũng hiện giá trị của đêm đó, nên có thể khác MAE báo cáo ở những ngày này.
 
-**Tên và mô tả của các thí nghiệm** (chỉ dữ liệu công khai có mô tả). Mặc định các thí nghiệm mang tên `<experiment>-nights`, `-decisions`, `-evaluations` và `-comparisons`. Muốn tên hay mô tả khác thì thêm vào tệp cấu hình vận hành trước đêm đầu tiên; đổi tên giữa chừng sẽ mở một thí nghiệm mới:
+**Tên và mô tả của các thí nghiệm** (chỉ dữ liệu công khai có mô tả). Mặc định các thí nghiệm mang tên `training`, `decisions`, `nightly`, `evaluations`, `comparisons`, `inference` và `monitoring`. Muốn tên hay mô tả khác thì thêm vào tệp cấu hình vận hành trước đêm đầu tiên; đổi tên giữa chừng sẽ mở một thí nghiệm mới:
 
 ```yaml
 mlflow_experiments:

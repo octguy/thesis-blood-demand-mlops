@@ -651,7 +651,7 @@ def version_runs(s: Study, page: str, words: dict, uri: str) -> list[Wanted]:
     if not (f := s.past):
         return []
     text, day, c, key = words["versions"], lambda d: pd.Timestamp(d).strftime("%d/%m/%Y"), f.policy, f"policy/{s.content[:12]}"
-    model_of, registered = {v.number: capital(words["models"].get(v.model, v.model)) for v in f.versions}, f"policy-{f.policy}-{s.year}"
+    model_of, registered = {v.number: capital(words["models"].get(v.model, v.model)) for v in f.versions}, f"platelet-demand-policy-study-{s.year}"
     verdict = {**words["comparison_verdicts"], past.TOO_SHORT: text["too_short"]}
     ask = lambda name, note, answer, made: Wanted(page, f"{key}/{name}", f"{c} · {text[name]['question']}", note, {**s.tags, "kind": "question", "policy": c, questions.QUESTION: text[name]["question"], questions.ANSWER: answer, questions.TOPIC: text["topic"]}, made=made)
 
@@ -1474,7 +1474,7 @@ def undo(store: Store, book: Journal, only: str | None, do: bool) -> int:
             back = []
             for c in x["changes"]:
                 now = tags_of(c).get(c["new"])
-                if now is not None and now != c["value"] and do:
+                if now is not None and now != c["value"]:
                     kept.append(f"{c['new']} of {c['what']} {c['id']}")
                 elif now is not None:
                     back.append(c)

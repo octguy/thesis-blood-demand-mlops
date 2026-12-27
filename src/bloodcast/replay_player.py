@@ -74,7 +74,7 @@ def _fetch_presets(client, token: str) -> list[dict[str, Any]]:
 def _summarize_step_feedback(res: dict[str, Any], rules) -> str:
     n = res.get("days_stepped", 0)
     if n == 0:
-        return "Replay đã tới ngày cuối cùng."
+        return "Đã tới ngày cuối cùng của lịch sử."
     parts = [f"Đã chạy **+{n} ngày** (tới `{res.get('to_date')}`)."]
     evs = res.get("events") or []
     als = res.get("alerts") or []

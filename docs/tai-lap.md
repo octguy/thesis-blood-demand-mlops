@@ -16,7 +16,7 @@ export NGUON="$(find "$GOI/data" -name 'All16-19_feature+demand.csv')"
 **Một model** (huấn luyện lại từ dữ liệu đã ghi trong lượt chạy đó):
 
 ```bash
-.venv/bin/python tools/reproduce_run.py --bundle "$GOI" --model platelet_total_forecast_prod --version 1
+.venv/bin/python tools/reproduce_run.py --bundle "$GOI" --model platelet-demand --version 1
 ```
 
 **Một quality gate** (lấy mã lượt chạy đầu tiên tên `quality_gate` trong `runs.json`):
