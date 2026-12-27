@@ -162,7 +162,7 @@ test.describe('platelets 2019', () => {
     await press(page, page.getByRole('button', { name: /^03\/2019/ }), !!hasTouch);
     await expect(page.locator('.bm')).toContainText('Tháng 03/2019');
     expect(await overflow()).toBeLessThanOrEqual(0);
-    await expect(page.getByText('Sai số trung bình tính theo dự báo trước khi làm tròn.')).toBeVisible();
+    await expect(page.getByText('Sai số tính riêng cho từng tháng, từ số chưa làm tròn.')).toBeVisible();
     await press(page, page.getByRole('button', { name: /^02\/2019/ }), !!hasTouch);
     await expect(page.locator('.bm')).toContainText('Tháng 02/2019');
     await expect(page.locator('.bm .note')).toContainText('số dự kiến đã làm tròn');

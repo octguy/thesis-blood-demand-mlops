@@ -64,10 +64,11 @@ STYLE = """
 .bc .p input{position:absolute;appearance:none;width:0;height:0;margin:0;border:0;outline:0}
 .bc .p label *{pointer-events:none}
 .bc .p i{flex:1;height:12px;border-radius:2px;background:var(--inside)}
-.bc .p :focus-visible+i,.bc .p :checked+i,.bc .p label:hover i{outline:2px solid var(--text);outline-offset:1px}
+.bc .p :focus-visible+i,.bc .p :checked+i{outline:2px solid var(--text);outline-offset:1px}
+@media(hover:hover){.bc .p label:hover i{outline:2px solid var(--text);outline-offset:1px}.bc .p label:hover .t{display:block;z-index:1}}
 .bc .t,.bc .q{font-size:13px;min-height:1.4em}.bc .q{color:var(--muted)}
 .bc .t{display:none;position:absolute;left:0;right:0;bottom:0;background:var(--card)}
-.bc .p :focus-visible~.t,.bc .p :checked~.t{display:block}.bc .p label:hover .t{display:block;z-index:1}
+.bc .p :focus-visible~.t,.bc .p :checked~.t{display:block}
 .bc .p i.above{background:var(--above);transform:translateY(-13px)}.bc .p i.below{background:var(--below);transform:translateY(13px)}
 .bc .a{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin:3px 0 4px}
 .bc .empty{background:none!important;border:1px dashed var(--below)}
@@ -199,7 +200,7 @@ def _strip(seen: rel.Reliability) -> str:
     return f"""<div class="h" role="heading" aria-level="3">{n} ngày gần nhất, nhu cầu thật có nằm trong mức đã báo không?</div>
 <div class="s"><div class="p" role="radiogroup" aria-label="{spoken}">{"".join(cells)}</div>
 <div class="a"><span>{left}</span><span>{right}</span></div><div class="q">Chỉ vào hoặc chạm một ô để xem số của ngày đó.</div></div>
-<div class="k"><span><s class="inside"></s>Trong mức: <b>{seen.inside} ngày</b></span><span><s class="above"></s>Cao hơn: <b>{seen.above} ngày</b>{most}</span><span><s class="below"></s>Thấp hơn: <b>{seen.below} ngày</b></span></div>{skipped}"""
+<div class="k"><span><s class="inside"></s>Trong mức: <b>{seen.inside} trên {n} ngày</b></span><span><s class="above"></s>Cao hơn: <b>{seen.above} ngày</b>{most}</span><span><s class="below"></s>Thấp hơn: <b>{seen.below} ngày</b></span></div>{skipped}"""
 
 
 def _colours(mode: str) -> str:
@@ -218,9 +219,14 @@ def card(seen: rel.Reliability, mode: str = "light", reference_mae: float | None
         return "—" if start < first else _bags(value)
 
     sign = '<span class="sign" role="img" aria-label="Cảnh báo"></span>' if warned else ""
-    over = "&nbsp;" if not n else f"Mới có {n} ngày" if n < rel.ENOUGH_DAYS else f"{n} ngày gần nhất"
-    if reference_mae is not None:
-        over = (over + "<br>" if n else "") + f"Bình thường khoảng {_decimal(reference_mae)} {UNIT}"
+    # The days stand in the name: under "Sai số trung bình" the error of these days was read as the usual one.
+    named = f"Sai số {n} ngày gần nhất" if n else "Sai số trung bình"
+    over = f"Mới có {n} ngày<br>" if 0 < n < rel.ENOUGH_DAYS else ""
+    over = over + f"<b>Bình thường khoảng {_decimal(reference_mae)} {UNIT}</b>" if reference_mae is not None else over
+    # With the warning on, readers asked whether it is still going on. Days inside the range do not answer that: the range itself had grown.
+    if seen.warnings and n > rel.ENOUGH_DAYS:
+        over += f"Riêng {rel.ENOUGH_DAYS} ngày gần nhất: {_decimal(seen.error_week)} {UNIT}"
+    over = over or "&nbsp;"
     box = "f warning" if warned else "f"
     # The strip below counts the same days: where fewer than 8 in 10 were inside, the page names the aim and claims nothing.
     often = "Khoảng 8 trong 10 ngày nằm trong mức đã báo" if n and not warned and 10 * seen.inside >= 8 * n else "Mục tiêu: 8 trong 10 ngày nằm trong mức đã báo"
@@ -230,7 +236,7 @@ def card(seen: rel.Reliability, mode: str = "light", reference_mae: float | None
     return f"""<style>{STYLE}</style><div class="bc" style="{_colours(mode)}">
 <div class="d" role="heading" aria-level="2"><span class="when">{weekday}, {day:%d/%m/%Y}</span></div><div class="g">
 <div class="{box}"><div class="l">Dự kiến dùng</div><div class="n">{sign}{seen.bags:.0f} <span>{UNIT}</span></div><div class="x"><b>{CONCLUSION[seen.conclusion]}</b>{reason(seen)}</div></div>
-<div class="error"><div class="l">Sai số trung bình</div><div class="n">{error}</div><div class="x">{over}</div></div>
+<div class="error"><div class="l">{named}</div><div class="n">{error}</div><div class="x">{over}</div></div>
 <div class="range"><div class="l">Có thể thấp đến – cao đến</div><div class="n">{seen.lower:.0f} – {seen.upper:.0f} <span>{UNIT}</span></div><div class="x">{often}</div></div></div>
 <div class="h" role="heading" aria-level="3">Lịch sử nhu cầu gần nhất{since}</div><div class="m"><div><b>{history(seen.last_seven, day - 7 * rel.DAY)}</b>Trung bình 7 ngày qua <span class="w">({_dates([day - 7 * rel.DAY + k * rel.DAY for k in range(7)])})</span></div>{last_week}<div><b>{history(seen.same_weekday, day - 7 * rel.DAY)}</b>{weekday} tuần trước ({day - 7 * rel.DAY:%d/%m})</div></div>
 {_strip(seen)}
@@ -316,7 +322,7 @@ def _monthly(snap: dict, target: pd.Timestamp) -> None:
             total, error, outside = rel.month_totals(days)
             overview.append({"month": name, "note": _short_of_a_month(days), "used": MISSING if total is None else _bags(total).removesuffix(f" {UNIT}"),
                              "error": MISSING if error is None else _decimal(error), "outside": MISSING if outside is None else outside})
-        st.caption("Sai số trung bình tính theo dự báo trước khi làm tròn.")
+        st.caption("Sai số tính riêng cho từng tháng, từ số chưa làm tròn.")
         chosen = months.choose(overview)
         with st.container(key="bc_month_days"):
             st.html(month_page(chosen, by_month[chosen], _mode()))
@@ -383,7 +389,7 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
 
     with st.container(horizontal=True, vertical_alignment="center", gap="small", key="bc_title"):
         st.subheader(f"Dự báo nhu cầu {product}", anchor=False, width="content")
-        tour.show(seen, f"{WEEKDAYS[seen.target.day_of_week]}, {seen.target:%d/%m/%Y}")
+        tour.show(seen, f"{WEEKDAYS[seen.target.day_of_week]}, {seen.target:%d/%m/%Y}", state.get("reference_mae"))
     st.caption("Không phải số lượng cần đặt hàng.")
     if "review_actual" in snap:
         actual = snap["review_actual"]

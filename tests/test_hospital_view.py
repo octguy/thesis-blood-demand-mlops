@@ -64,10 +64,10 @@ NORMAL = [70] * 16 + [40] + [70] * 11
 
 def test_a_usual_day_shows_the_five_parts_in_bags():
     page = read(show(scored(NORMAL)))
-    for part in ("Thứ Hai, 31/12/2018", "Dự kiến dùng 79 túi Chưa có cảnh báo sai số", "Sai số trung bình 2,0 túi 28 ngày gần nhất",
+    for part in ("Thứ Hai, 31/12/2018", "Dự kiến dùng 79 túi Chưa có cảnh báo sai số", "Sai số 28 ngày gần nhất 2,0 túi",
                  "Có thể thấp đến – cao đến 56 – 98 túi Khoảng 8 trong 10 ngày nằm trong mức đã báo", "70 túi Trung bình 7 ngày qua (24/12–30/12)",
                  "70 túi Thứ Hai tuần trước (24/12)", "28 ngày gần nhất, nhu cầu thật có nằm trong mức đã báo không?", "03/12 30/12",
-                 "Trong mức: 27 ngày Cao hơn: 0 ngày Thấp hơn: 1 ngày"):
+                 "Trong mức: 27 trên 28 ngày Cao hơn: 0 ngày Thấp hơn: 1 ngày"):
         assert part in page.text, part
     assert page.labels[0] == "Từ 03/12 đến 30/12: 27 ngày trong mức, 0 ngày cao hơn, 1 ngày thấp hơn"
     assert page.labels[1] == "03/12: đã dùng 70 túi, dự kiến 69, mức 44 – 108, trong mức" and len(page.labels) == 29
@@ -85,7 +85,7 @@ def test_the_same_seven_days_are_named_once():
 def test_the_range_claims_nothing_that_the_strip_denies(outside, aim):
     """23 of 28 days are more than 8 in 10, 22 are fewer; no warning is open in either case."""
     page = read(show(scored([70] * (28 - outside) + [40] * outside)))
-    assert "f warning" not in page.classes and f"Trong mức: {28 - outside} ngày" in page.text
+    assert "f warning" not in page.classes and f"Trong mức: {28 - outside} trên 28 ngày" in page.text
     assert ("Mục tiêu: 8 trong 10 ngày nằm trong mức đã báo" in page.text) == aim and ("Khoảng 8 trong 10 ngày nằm trong mức đã báo" in page.text) != aim
 
 
@@ -94,7 +94,7 @@ def test_the_usual_error_is_the_initial_validation_mae_even_without_a_warning():
     assert "Bình thường khoảng" not in read(show(scored(NORMAL), state)).text
     for alerts in ([], [["error_too_high", "CRITICAL"]]):
         page = read(show(scored(NORMAL), {**state, "reference_mae": 12.34, "active_alerts": alerts}))
-        assert "28 ngày gần nhất Bình thường khoảng 12,3 túi" in page.text
+        assert "túi Bình thường khoảng 12,3 túi" in page.text
 
 
 def test_a_warning_colours_one_box_and_has_a_sign_and_a_reason():
@@ -158,7 +158,7 @@ OFTEN, WORSE = "Gần đây nhu cầu hay cao hơn mức đã báo", "Trong 365 
 def test_a_clearly_worse_year_is_a_reason_to_warn_after_the_first_one(actual, says):
     """The same box and sign, and the page names no other number to use."""
     page = read(show(scored(actual, forecast=200.0)))
-    assert f"Cần kiểm tra thêm {says} Sai số trung bình" in page.text
+    assert f"Cần kiểm tra thêm {says} Sai số 28 ngày gần nhất" in page.text
     assert page.classes.count("f warning") == 1 and page.labels[0] == "Cảnh báo"
 
 
@@ -379,6 +379,15 @@ def test_the_tour_says_four_plain_sentences_with_the_numbers_of_the_card():
     ]
     for word in ("trung vị", "sai số", "tin cậy", "xác suất", "%", "dự báo điểm"):
         assert word not in " ".join(step["text"] for step in steps).lower()
+
+
+def test_with_a_warning_the_page_gives_the_error_of_the_last_week_too():
+    """Two nurses took the warning for "bad right up to today"; a third took twelve blocks inside a wide range for precision."""
+    seen = lambda rows, **kw: rel.assess(scored(rows), LATEST, dash._rules(), **kw)  # noqa: E731
+    text = dash.card(seen([160] * 21 + [72] * 7, alerts={rel.ERROR_ALERT}), reference_mae=12.3)
+    assert "<b>Bình thường khoảng 12,3 túi</b>Riêng 7 ngày gần nhất: 3,0 túi" in text and "Trong mức: <b>7 trên 28 ngày</b>" in text
+    assert "Riêng 7 ngày" not in dash.card(seen(NORMAL)) and "Riêng 7 ngày" not in dash.card(seen([160] * 7, alerts={rel.ERROR_ALERT}))
+    assert "Bình thường khoảng 12,3\u00a0túi." in tour.steps(seen(NORMAL), "", 12.3)[1]["text"]
 
 
 def test_the_tour_points_only_at_places_that_are_on_the_page():

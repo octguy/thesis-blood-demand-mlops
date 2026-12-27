@@ -72,6 +72,7 @@ class Reliability:
     lower: float | None = None  # the smallest and the largest whole number of bags inside the range
     upper: float | None = None
     error: float | None = None  # mean of |forecast - demand| over `days`
+    error_week: float | None = None  # the same over the last 7 of them
     last_seven: float | None = None  # mean demand of the 7 days before the forecast day
     last_week: float | None = None  # of the calendar week before the one of the forecast day, Monday to Sunday
     same_weekday: float | None = None  # demand exactly 7 days before
@@ -223,6 +224,7 @@ def assess(rows: pd.DataFrame | None, latest: dict | None, rules: Rules, today=N
     places = where(window["actual"], low, high)
     shown |= {
         "error": float((window["forecast"] - window["actual"]).abs().mean()),
+        "error_week": float((window["forecast"] - window["actual"]).abs().iloc[-ENOUGH_DAYS:].mean()),
         "last_seven": number(average[target]), "last_week": number(week.mean(skipna=False)), "same_weekday": number(demand[target - 7 * DAY]),
         "days": tuple(Day(date, float(y), str(w), float(f), float(a), float(b)) for date, y, w, f, a, b in
                       zip(window.index, window["actual"], places, whole_forecast(window["forecast"], low, high), low, high)),

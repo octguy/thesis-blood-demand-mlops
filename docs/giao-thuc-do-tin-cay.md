@@ -13,7 +13,7 @@ Câu chữ và quy tắc nhãn dưới đây được sửa ngày 26/12/2026, **
 Nhân viên chỉ thấy trang này, chỉ để đọc. Mọi con số trên thẻ chỉ dùng những gì đã biết trước ngày dự báo.
 
 1. **"Dự kiến dùng",** kèm một câu nhận xét và lý do (bảng dưới). Dưới tiêu đề trang có dòng "Không phải số lượng cần đặt hàng."
-2. **"Sai số trung bình",** tính bằng túi: trung bình của |dự báo − thực tế| trên 28 ngày gần nhất có số, tính trước khi làm tròn. Dưới 7 ngày thì ghi "Mới có N ngày".
+2. **"Sai số 28 ngày gần nhất",** tính bằng túi, kèm mức bình thường lúc kiểm tra mô hình; khi trang đang cảnh báo thì kèm sai số riêng của 7 ngày gần nhất: trung bình của |dự báo − thực tế| trên 28 ngày gần nhất có số, tính trước khi làm tròn. Dưới 7 ngày thì ghi "Mới có N ngày".
 3. **"Có thể thấp đến – cao đến",** ví dụ "57 – 120 túi", từ phân vị 10% đến 90%, kèm dòng "Khoảng 8 trong 10 ngày nằm trong mức này". Khi trang đang cảnh báo, hoặc khi trong dải ô bên dưới có ít hơn 8 trong 10 ngày nằm trong mức, dòng này đổi thành "Mục tiêu: 8 trong 10 ngày nằm trong mức này".
 4. **"Lịch sử nhu cầu gần nhất":** trung bình 7 ngày qua, trung bình tuần lịch trước (thứ Hai đến Chủ Nhật), và nhu cầu đúng 7 ngày trước. Thiếu số thì ghi "chưa có", không điền thay.
 5. **Dải 28 ô:** mỗi ô một ngày, trong mức, cao hơn hoặc thấp hơn, kèm số ngày mỗi loại và lần vượt mức cao nhiều nhất. Dải luôn có 28 chỗ; chưa đủ ngày thì chỗ thừa để trống. Ngày bị bỏ qua là một ô viền đứt và được nêu tên: "Không tính 01/03 vì chưa có số." Chỉ vào, chạm hoặc dùng phím mũi tên thì trang ghi số đã dùng, số dự kiến và mức đã báo của ngày đó.

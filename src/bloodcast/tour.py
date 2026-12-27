@@ -41,10 +41,11 @@ border:1px solid var(--st-border-color);border-radius:12px;background:var(--st-b
 """
 
 
-def steps(seen: rel.Reliability, day: str) -> list[dict]:
+def steps(seen: rel.Reliability, day: str, reference_mae: float | None = None) -> list[dict]:
     """The sentences, with the numbers now on the page, and the places they talk about."""
     n, bags = len(seen.days), "\u00a0túi"
     error = f"{seen.error:.1f}".replace(".", ",") if n else ""
+    usual = "" if reference_mae is None else f" Bình thường khoảng {reference_mae:.1f}".replace(".", ",") + f"{bags}."
     limits = f"{seen.lower:.0f}\u00a0–\u00a0{seen.upper:.0f}{bags}"
     history = f"{seen.inside} trong {n} ngày gần nhất nằm trong mức đã báo cho từng ngày. " if n else ""
     return [
@@ -52,7 +53,7 @@ def steps(seen: rel.Reliability, day: str) -> list[dict]:
          "text": f"Đây là số túi dự kiến sẽ dùng trong ngày ghi ở đầu thẻ: {seen.bags:.0f}{bags} cho {day}."
          + (" Ô màu vàng: lý do ghi ngay dưới con số." if seen.warnings else "")},
         {"places": [".bc .error"],
-         "text": f"Trong {n} ngày gần nhất, dự báo lệch trung bình {error}{bags}, cao hơn hoặc thấp hơn."
+         "text": f"Trong {n} ngày gần nhất, dự báo lệch trung bình {error}{bags}, cao hơn hoặc thấp hơn.{usual}"
          if n else "Ô này cho biết dự báo lệch trung bình bao nhiêu túi; hiện chưa có ngày nào để tính."},
         {"places": [".bc .range"],
          "text": f"Ngày {seen.target:%d/%m} có thể dùng {limits}. {history}Mục tiêu là 8 trong 10 ngày."},
@@ -63,5 +64,5 @@ def steps(seen: rel.Reliability, day: str) -> list[dict]:
 _component = st.components.v2.component("bloodcast_tour", html=HTML, css=CSS, js=Path(__file__).with_name("tour.js").read_text(encoding="utf-8"))
 
 
-def show(seen: rel.Reliability, day: str) -> None:
-    _component(key="bc_tour", data={"steps": steps(seen, day)}, width="content")
+def show(seen: rel.Reliability, day: str, reference_mae: float | None = None) -> None:
+    _component(key="bc_tour", data={"steps": steps(seen, day, reference_mae)}, width="content")
