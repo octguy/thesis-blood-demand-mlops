@@ -65,7 +65,7 @@ NORMAL = [70] * 16 + [40] + [70] * 11
 def test_a_usual_day_shows_the_five_parts_in_bags():
     page = read(show(scored(NORMAL)))
     for part in ("Thứ Hai, 31/12/2018", "Dự kiến dùng 79 túi Chưa có cảnh báo sai số", "Sai số trung bình 2,0 túi 28 ngày gần nhất",
-                 "Có thể thấp đến – cao đến 56 – 98 túi Khoảng 8 trong 10 ngày nằm trong mức này", "70 túi Trung bình 7 ngày qua (24/12–30/12)", "70 túi Trung bình tuần trước (24/12–30/12)",
+                 "Có thể thấp đến – cao đến 56 – 98 túi Khoảng 8 trong 10 ngày nằm trong mức đã báo", "70 túi Trung bình 7 ngày qua (24/12–30/12)", "70 túi Trung bình tuần trước (24/12–30/12)",
                  "70 túi Thứ Hai tuần trước (24/12)", "28 ngày gần nhất, nhu cầu thật có nằm trong mức đã báo không?", "03/12 30/12",
                  "Trong mức: 27 ngày Cao hơn: 0 ngày Thấp hơn: 1 ngày"):
         assert part in page.text, part
@@ -87,7 +87,7 @@ def test_a_warning_colours_one_box_and_has_a_sign_and_a_reason():
     page = read(show(scored([70] * 21 + [150] * 7)))
     assert "Cần kiểm tra thêm Gần đây nhu cầu hay cao hơn mức đã báo" in page.text
     assert "Cao hơn: 7 ngày , vượt mức cao đã báo nhiều nhất 42 túi" in page.text
-    assert "Mục tiêu: 8 trong 10 ngày nằm trong mức này" in page.text and "Khoảng 8 trong" not in page.text
+    assert "Mục tiêu: 8 trong 10 ngày nằm trong mức đã báo" in page.text and "Khoảng 8 trong" not in page.text
     assert page.classes.count("f warning") == 1 and page.labels[0] == "Cảnh báo"
     assert sum("warning" in (c or "") for c in page.classes) == 1
 
@@ -325,7 +325,7 @@ def test_outcome_is_separate_from_the_forecast(actual, message):
     assert read(app).text == read(show(rows, latest=latest)).text
 
 
-DEFINED = ("trung vị", "hôm trước", "8 trong 10", "chênh lệch", "28 ngày lịch", "10%", "90%", "Dự báo đầu tiên", "ít nhất 7 ngày", "##### So với cách lấy trung bình 7 ngày", "ngày so được")
+DEFINED = ("trung vị", "hôm trước", "8 trong 10", "chênh lệch", "28 ngày lịch", "nằm trong mức đã báo", "10%", "90%", "Dự báo đầu tiên", "ít nhất 7 ngày", "##### So với cách lấy trung bình 7 ngày", "ngày so được")
 
 
 def test_only_the_presenter_sees_the_technical_definitions(monkeypatch):
@@ -356,7 +356,7 @@ def test_the_tour_says_four_plain_sentences_with_the_numbers_of_the_card():
     assert [step["text"] for step in steps] == [
         "Đây là số túi dự kiến sẽ dùng trong ngày ghi ở đầu thẻ: 79\u00a0túi cho Thứ Hai, 31/12/2018.",
         "Trong 28 ngày gần nhất, dự báo lệch trung bình 2,0\u00a0túi, cao hơn hoặc thấp hơn.",
-        "Mức 56\u00a0–\u00a098\u00a0túi đặt ra để khoảng 8 trong 10 ngày số túi thật sự dùng nằm trong đó. 28 ngày gần nhất có 27 ngày như vậy.",
+        "Ngày 31/12 có thể dùng 56\u00a0–\u00a098\u00a0túi. 27 trong 28 ngày gần nhất nằm trong mức đã báo cho từng ngày. Mục tiêu là 8 trong 10 ngày.",
         "Muốn xem lịch sử dự đoán, mở Xem theo tháng.",
     ]
     for word in ("trung vị", "sai số", "tin cậy", "xác suất", "%", "dự báo điểm"):

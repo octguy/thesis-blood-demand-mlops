@@ -46,6 +46,7 @@ def steps(seen: rel.Reliability, day: str) -> list[dict]:
     n, bags = len(seen.days), "\u00a0túi"
     error = f"{seen.error:.1f}".replace(".", ",") if n else ""
     limits = f"{seen.lower:.0f}\u00a0–\u00a0{seen.upper:.0f}{bags}"
+    history = f"{seen.inside} trong {n} ngày gần nhất nằm trong mức đã báo cho từng ngày. " if n else ""
     return [
         {"places": [".bc .when", ".bc .f"],
          "text": f"Đây là số túi dự kiến sẽ dùng trong ngày ghi ở đầu thẻ: {seen.bags:.0f}{bags} cho {day}."
@@ -54,7 +55,7 @@ def steps(seen: rel.Reliability, day: str) -> list[dict]:
          "text": f"Trong {n} ngày gần nhất, dự báo lệch trung bình {error}{bags}, cao hơn hoặc thấp hơn."
          if n else "Ô này cho biết dự báo lệch trung bình bao nhiêu túi; hiện chưa có ngày nào để tính."},
         {"places": [".bc .range"],
-         "text": f"Mức {limits} đặt ra để khoảng 8 trong 10 ngày số túi thật sự dùng nằm trong đó." + (f" {n} ngày gần nhất có {seen.inside} ngày như vậy." if n else "")},
+         "text": f"Ngày {seen.target:%d/%m} có thể dùng {limits}. {history}Mục tiêu là 8 trong 10 ngày."},
         {"places": [".st-key-bc_month"], "text": "Muốn xem lịch sử dự đoán, mở Xem theo tháng."},
     ]
 

@@ -212,7 +212,7 @@ def card(seen: rel.Reliability, mode: str = "light", reference_mae: float | None
     if reference_mae is not None:
         over = (over + "<br>" if n else "") + f"Bình thường khoảng {_decimal(reference_mae)} {UNIT}"
     box = "f warning" if warned else "f"
-    often = "Mục tiêu: 8 trong 10 ngày nằm trong mức này" if warned else "Khoảng 8 trong 10 ngày nằm trong mức này"
+    often = "Mục tiêu: 8 trong 10 ngày nằm trong mức đã báo" if warned else "Khoảng 8 trong 10 ngày nằm trong mức đã báo"
     error = "chưa có" if seen.error is None else f"{_decimal(seen.error)} <span>{UNIT}</span>"
     return f"""<style>{STYLE}</style><div class="bc" style="{_colours(mode)}">
 <div class="d" role="heading" aria-level="2"><span class="when">{weekday}, {day:%d/%m/%Y}</span></div><div class="g">
@@ -328,7 +328,7 @@ def _definitions(seen: rel.Reliability, state: dict) -> None:
         st.markdown(f"""
 **Dự kiến dùng** là trung vị nhu cầu ước tính cho ngày ghi trên thẻ, dùng thông tin đến hết hôm trước.
 
-**Mức thấp – cao** đi từ phân vị 10% đến phân vị 90% của nhu cầu, tức là đặt ra để khoảng 8 trong 10 ngày nằm trong mức này.
+**Mức thấp – cao** đi từ phân vị 10% đến phân vị 90% của nhu cầu, tức là đặt ra để khoảng 8 trong 10 ngày nằm trong mức đã báo.
 
 **Dự báo đầu tiên** đến từ mô hình huấn luyện bằng số liệu có trước ngày bắt đầu vận hành. Sai số và số ngày trong mức chỉ tính từ ngày bắt đầu, nên lúc đầu còn ít ngày.
 
