@@ -155,7 +155,7 @@ server {
         proxy_set_header Origin "";
         # Kiểu hiển thị khi nằm dưới thanh; chèn ngay từ đầu để bảng không bị vẽ lại.
         proxy_set_header Accept-Encoding "";
-        sub_filter '</head>' '<link rel="stylesheet" href="/bar/mlflow.css?v=fbb4ed9b"></head>';
+        sub_filter '</head>' '<link rel="stylesheet" href="/bar/mlflow.css?v=3c6fa0ab"><script src="/bar/mlflow.js?v=e8364df2"></script></head>';
         proxy_set_header Upgrade "";
         proxy_set_header Connection "";
         proxy_hide_header X-Frame-Options;

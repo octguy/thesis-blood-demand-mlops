@@ -87,7 +87,7 @@ const PARTS = {
       return `/grafana/d/${(await config).dashboard}/operations?${asked}`;
     },
   },
-  "/mo-hinh": { name: "Phiên bản đang dùng", tab: "Mô hình", health: "/mlflow/health", mlflow: "/mlflow/", start: modelPage },
+  "/mo-hinh": { name: "Các phiên bản", tab: "Mô hình", health: "/mlflow/health", mlflow: "/mlflow/", start: modelPage },
   "/mo-hinh/quyet-dinh": { name: "Lịch sử quyết định", tab: "Mô hình", health: "/mlflow/health", mlflow: "/mlflow/", start: decisionsPage },
   "/thu-nghiem": { name: "Thử nghiệm", health: "/mlflow-dev/health", mlflow: "/mlflow-dev/", start: () => `/experiments?${TRAINING}` },
 };
@@ -150,9 +150,24 @@ const training = (address) => (address.includes("workflowType=") ? address : `${
 const insideOf = (part) => part.frame.contentWindow.location.hash.slice(1);
 const pageOf = (address) => address.split("?")[0].replace(/\/$/, "");
 
+function markModelPage(address) {
+  const decisions = PARTS["/mo-hinh/quyet-dinh"].home;
+  const page = pageOf(address);
+  const current = /^\/models(?:\/|$)/.test(page) ? "/mo-hinh"
+    : decisions && page.startsWith("/experiments/") && page.split("/")[2] === decisions.split("/")[2] ? "/mo-hinh/quyet-dinh" : null;
+  for (const link of sub.querySelectorAll("a")) mark(link, link.pathname === current);
+  const name = current ? PARTS[current].name : "Mô hình";
+  const title = current ? `Mô hình: ${name.toLowerCase()} · Bloodcast` : "Mô hình · Bloodcast";
+  if (document.title !== title) document.title = title;
+  if (shown.frame.title !== name) {
+    shown.frame.title = name;
+    shown.section.setAttribute("aria-label", name);
+  }
+}
+
 function show() {
   let path = location.pathname;
-  // A link to a run or an experiment arrives at /mo-hinh; it belongs to the decisions, not to the versions.
+  // The second frame hosts all experiments. Only the decisions experiment gets a highlight.
   if (path === "/mo-hinh" && /^#\/(?!models)/.test(location.hash)) {
     path = "/mo-hinh/quyet-dinh";
     history.replaceState(null, "", path + location.hash);
@@ -164,7 +179,7 @@ function show() {
   document.title = `${part.tab ? `${part.tab}: ${part.name.toLowerCase()}` : part.name} · Bloodcast`;
   sub.hidden = tabOf(path) !== "/mo-hinh";
   for (const link of bar.querySelectorAll("a")) mark(link, link.pathname === tabOf(path));
-  for (const link of sub.querySelectorAll("a")) mark(link, link.pathname === path);
+  for (const link of sub.querySelectorAll("a")) mark(link, !location.hash && link.pathname === path);
   if (!part.section) {
     part.section = document.createElement("section");
     part.section.className = "part";
@@ -214,10 +229,7 @@ setInterval(() => {
   const inside = insideOf(shown);
   const hash = !inside || pageOf(inside) === pageOf(shown.home) ? "" : `#${inside}`;
   if (location.hash !== hash) history.replaceState(null, "", location.pathname + hash);
-  if (shown.tab && inside) {  // the marked tab is the one of the page MLflow shows, whichever link led there
-    const models = inside.startsWith("/models");
-    for (const link of sub.querySelectorAll("a")) mark(link, (link.pathname === "/mo-hinh") === models);
-  }
+  if (shown.tab && inside) markModelPage(inside);
 }, 500);
 
 // A part that stops answering while it is open, or that was away, is watched only while it is on the screen.
