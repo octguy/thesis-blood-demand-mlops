@@ -28,8 +28,8 @@ fi
 drop='/^$/d'
 [ -n "$mlflow" ] || drop="$drop; "'/"title": "MLflow"/d'
 [ -n "$prefect" ] || drop="$drop; "'/"title": "Maintenance"/d'
-# Logs: of Prefect, or where the nights store their own address (BLOODCAST_RUN_LOGS, on AWS). Without either the column is not there.
-if [ -n "$prefect${BLOODCAST_RUN_LOGS:-}" ]; then drop="$drop; "'/"title": "NoLog"/d'; else drop="$drop; "'/"title": "Log"/d'; fi
+# Logs: of Prefect, or where the nights store their own address (BLOODCAST_RUN_LOGS, on AWS). Without either the status is plain text.
+[ -n "$prefect${BLOODCAST_RUN_LOGS:-}" ] || drop="$drop; "'/"title": "Log"/d'
 [ -n "$bench" ] || drop="$drop; "'/"title": "Workbench"/d; /"title": "Maintenance"/s/,$//'
 for file in "$src"/*.json; do
   name=$(basename "$file")

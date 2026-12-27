@@ -162,7 +162,7 @@ aws ssm start-session --target "$(terraform output -raw instance_id)" \
 
 ### Một đêm trên Grafana
 
-Bảng **Flow runs** của **Operations · Prod** có mỗi đêm một dòng: phiên bản mô hình, phiên bản dữ liệu và ngày cuối trong đó, cấu hình, commit. Cột `run` mở lượt MLflow của đêm đó, cột `log` mở đúng luồng nhật ký CloudWatch (cần đăng nhập AWS). Đêm nạp từ lịch sử không có địa chỉ nhật ký nên ghi `not recorded`. Task đọc tên của mình từ địa chỉ nội bộ của ECS, không gọi dịch vụ AWS nào; không đọc được thì đêm vẫn chạy.
+Bảng **Flow runs** của **Operations · Prod** có mỗi đêm một dòng: phiên bản mô hình, phiên bản dữ liệu và ngày cuối trong đó, cấu hình, commit. Cột `run` mở lượt MLflow của đêm đó, ô trạng thái mở đúng luồng nhật ký CloudWatch (cần đăng nhập AWS). Đêm nạp từ lịch sử không có địa chỉ nhật ký nên chỉ hiện trạng thái. Task đọc tên của mình từ địa chỉ nội bộ của ECS, không gọi dịch vụ AWS nào; không đọc được thì đêm vẫn chạy.
 
 ### Khi có thư cảnh báo
 

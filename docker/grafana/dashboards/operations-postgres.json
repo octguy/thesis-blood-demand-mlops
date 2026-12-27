@@ -1143,7 +1143,7 @@
    "id": 11,
    "type": "table",
    "title": "Flow runs",
-   "description": "One row per attempt of a night, failed first, then interrupted, then newest. day: the day it forecasts. model: the version in service. dataset: the version of the data this night used and the last day in it; a corrected or typed-in day gives another version. model and configuration open the page in MLflow that explains them. run: opens the record of the night in MLflow (experiment nightly), and in live operation shows the times it started and finished. log: not recorded for a night that ran before log addresses were kept. An attempt without a forecast has no model, dataset, configuration or commit.",
+   "description": "One row per attempt of a night, failed first, then interrupted, then newest. day: the day it forecasts. model: the version in service. dataset: the version of the data this night used and the last day in it; a corrected or typed-in day gives another version. model and configuration open the page in MLflow that explains them. run: opens the record of the night in MLflow (experiment nightly), and in live operation shows the times it started and finished. status: opens the log of the night where its address was kept; without an address it is plain text. An attempt without a forecast has no model, dataset, configuration or commit.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "${env}"
@@ -1161,7 +1161,7 @@
       "type": "grafana-postgresql-datasource",
       "uid": "${env}"
      },
-     "rawSql": "SELECT n.forecast_date AS day, n.status_now || COALESCE(' · ' || n.error_class || COALESCE(': ' || n.error_message, ''), '') AS status, COALESCE('v' || f.model_version, '') AS model, CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(COALESCE(v.dvc_md5, d.data_seen_sha256), 1, 8) || COALESCE(' · to ' || CASE WHEN v.last_data_date IS NOT NULL THEN LEAST(v.last_data_date, ((n.forecast_date)::date + (-1)::int)::text) ELSE (SELECT MAX(o.observed_date) FROM night_details o WHERE o.forecast_date <= n.forecast_date AND o.observed_value IS NOT NULL) END, ''), 'not recorded') END AS dataset, CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(COALESCE((SELECT (c.value ->> 'name') || ' · ' FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'configurations'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'configurations'))::jsonb ELSE '[]'::jsonb END) AS c(value) WHERE c.value ->> 'sha256' = f.config_sha256 LIMIT 1), '') || substr(f.config_sha256, 1, 8), 'not recorded') END AS configuration, CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(f.git_head, 1, 7), 'not recorded') END AS \"commit\", n.seconds, CASE WHEN v.mlflow_run_id IS NOT NULL THEN 'night …' || right(v.mlflow_run_id, 8) ELSE 'attempt …' || right(n.attempt_id, 8) END || CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'run_mode'))::jsonb #>> '{}'), 'replay') = 'live' THEN ' · ' || to_char((n.started_at)::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || COALESCE(' – ' || to_char((n.finished_at)::timestamptz AT TIME ZONE 'UTC', 'HH24:MI:SS'), ', end not recorded') || ' UTC' ELSE '' END AS run, CASE WHEN n.log != '' THEN 'open' ELSE 'not recorded' END AS log, CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT '${env}'::text = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/models/' || (((SELECT value FROM state WHERE key = 'registered_model'))::jsonb #>> '{}') || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link, CASE WHEN '__MLFLOW_URL__' = '' OR f.config_sha256 IS NULL OR NOT '${env}'::text = 'bloodcast-prod' THEN '' WHEN (SELECT t.config_sha256 FROM forecasts t WHERE t.model_version = f.model_version ORDER BY t.target_date LIMIT 1) = f.config_sha256 AND (((SELECT value FROM state WHERE key = 'runs'))::jsonb -> f.model_version ->> 'run_id') IS NOT NULL AND (((SELECT value FROM state WHERE key = 'runs'))::jsonb -> f.model_version ->> 'experiment_id') IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || (((SELECT value FROM state WHERE key = 'runs'))::jsonb -> f.model_version ->> 'experiment_id') || '/runs/' || (((SELECT value FROM state WHERE key = 'runs'))::jsonb -> f.model_version ->> 'run_id') || '/artifacts/config.yaml' WHEN v.mlflow_run_id IS NOT NULL AND (((SELECT value FROM state WHERE key = 'nights_experiment'))::jsonb #>> '{}') IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || (((SELECT value FROM state WHERE key = 'nights_experiment'))::jsonb #>> '{}') || '/runs/' || v.mlflow_run_id || '/artifacts/config.yaml' ELSE '' END AS configuration_link, CASE WHEN '__MLFLOW_URL__' = '' OR v.mlflow_run_id IS NULL OR (((SELECT value FROM state WHERE key = 'nights_experiment'))::jsonb #>> '{}') IS NULL OR NOT '${env}'::text = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || (((SELECT value FROM state WHERE key = 'nights_experiment'))::jsonb #>> '{}') || '/runs/' || v.mlflow_run_id || '?workflowType=machine_learning' END AS run_link, n.log AS log_link FROM (SELECT attempt_id, forecast_date, started_at, finished_at, seconds, status, error_class, error_message, flow_run_id, rowid AS id, CASE WHEN COALESCE((SELECT (SELECT log_url FROM night_runs x WHERE x.rowid = night_runs.rowid) FROM (SELECT NULL::text AS log_url) absent), '') != '' THEN (SELECT (SELECT log_url FROM night_runs x WHERE x.rowid = night_runs.rowid) FROM (SELECT NULL::text AS log_url) absent) WHEN '__PREFECT_URL__' = '' OR NOT '${env}'::text = 'bloodcast-prod' OR COALESCE(flow_run_id, '') = '' OR COALESCE((SELECT (SELECT runner FROM night_runs x WHERE x.rowid = night_runs.rowid) FROM (SELECT NULL::text AS runner) absent), 'Prefect') != 'Prefect' THEN '' ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS log, CASE WHEN status = 'started' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.rowid > night_runs.rowid) THEN 'interrupted' WHEN status = 'started' THEN 'running' ELSE status END AS status_now FROM night_runs WHERE EXTRACT(EPOCH FROM (forecast_date)::date)::bigint BETWEEN $__from / 1000 AND $__to / 1000) n LEFT JOIN forecasts f ON f.role = 'champion' AND f.target_date = n.forecast_date AND n.status_now = 'ok' LEFT JOIN data_versions v ON v.forecast_date = n.forecast_date AND n.status_now = 'ok' LEFT JOIN night_details d ON d.forecast_date = n.forecast_date AND n.status_now = 'ok' ORDER BY CASE n.status_now WHEN 'failed' THEN 0 WHEN 'interrupted' THEN 1 ELSE 2 END, n.forecast_date DESC, n.id DESC",
+     "rawSql": "SELECT n.forecast_date AS day, n.status_now || COALESCE(' · ' || n.error_class || COALESCE(': ' || n.error_message, ''), '') AS status, COALESCE('v' || f.model_version, '') AS model, CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(COALESCE(v.dvc_md5, d.data_seen_sha256), 1, 8) || COALESCE(' · to ' || CASE WHEN v.last_data_date IS NOT NULL THEN LEAST(v.last_data_date, ((n.forecast_date)::date + (-1)::int)::text) ELSE (SELECT MAX(o.observed_date) FROM night_details o WHERE o.forecast_date <= n.forecast_date AND o.observed_value IS NOT NULL) END, ''), 'not recorded') END AS dataset, CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(COALESCE((SELECT (c.value ->> 'name') || ' · ' FROM jsonb_array_elements(CASE WHEN jsonb_typeof(((SELECT value FROM state WHERE key = 'configurations'))::jsonb) = 'array' THEN ((SELECT value FROM state WHERE key = 'configurations'))::jsonb ELSE '[]'::jsonb END) AS c(value) WHERE c.value ->> 'sha256' = f.config_sha256 LIMIT 1), '') || substr(f.config_sha256, 1, 8), 'not recorded') END AS configuration, CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(f.git_head, 1, 7), 'not recorded') END AS \"commit\", n.seconds, CASE WHEN v.mlflow_run_id IS NOT NULL THEN 'night …' || right(v.mlflow_run_id, 8) ELSE 'attempt …' || right(n.attempt_id, 8) END || CASE WHEN COALESCE((((SELECT value FROM state WHERE key = 'run_mode'))::jsonb #>> '{}'), 'replay') = 'live' THEN ' · ' || to_char((n.started_at)::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') || COALESCE(' – ' || to_char((n.finished_at)::timestamptz AT TIME ZONE 'UTC', 'HH24:MI:SS'), ', end not recorded') || ' UTC' ELSE '' END AS run, CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT '${env}'::text = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/models/' || (((SELECT value FROM state WHERE key = 'registered_model'))::jsonb #>> '{}') || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link, CASE WHEN '__MLFLOW_URL__' = '' OR f.config_sha256 IS NULL OR NOT '${env}'::text = 'bloodcast-prod' THEN '' WHEN (SELECT t.config_sha256 FROM forecasts t WHERE t.model_version = f.model_version ORDER BY t.target_date LIMIT 1) = f.config_sha256 AND (((SELECT value FROM state WHERE key = 'runs'))::jsonb -> f.model_version ->> 'run_id') IS NOT NULL AND (((SELECT value FROM state WHERE key = 'runs'))::jsonb -> f.model_version ->> 'experiment_id') IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || (((SELECT value FROM state WHERE key = 'runs'))::jsonb -> f.model_version ->> 'experiment_id') || '/runs/' || (((SELECT value FROM state WHERE key = 'runs'))::jsonb -> f.model_version ->> 'run_id') || '/artifacts/config.yaml' WHEN v.mlflow_run_id IS NOT NULL AND (((SELECT value FROM state WHERE key = 'nights_experiment'))::jsonb #>> '{}') IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || (((SELECT value FROM state WHERE key = 'nights_experiment'))::jsonb #>> '{}') || '/runs/' || v.mlflow_run_id || '/artifacts/config.yaml' ELSE '' END AS configuration_link, CASE WHEN '__MLFLOW_URL__' = '' OR v.mlflow_run_id IS NULL OR (((SELECT value FROM state WHERE key = 'nights_experiment'))::jsonb #>> '{}') IS NULL OR NOT '${env}'::text = 'bloodcast-prod' THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || (((SELECT value FROM state WHERE key = 'nights_experiment'))::jsonb #>> '{}') || '/runs/' || v.mlflow_run_id || '?workflowType=machine_learning' END AS run_link, n.log AS status_link FROM (SELECT attempt_id, forecast_date, started_at, finished_at, seconds, status, error_class, error_message, flow_run_id, rowid AS id, CASE WHEN COALESCE((SELECT (SELECT log_url FROM night_runs x WHERE x.rowid = night_runs.rowid) FROM (SELECT NULL::text AS log_url) absent), '') != '' THEN (SELECT (SELECT log_url FROM night_runs x WHERE x.rowid = night_runs.rowid) FROM (SELECT NULL::text AS log_url) absent) WHEN '__PREFECT_URL__' = '' OR NOT '${env}'::text = 'bloodcast-prod' OR COALESCE(flow_run_id, '') = '' OR COALESCE((SELECT (SELECT runner FROM night_runs x WHERE x.rowid = night_runs.rowid) FROM (SELECT NULL::text AS runner) absent), 'Prefect') != 'Prefect' THEN '' ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS log, CASE WHEN status = 'started' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.rowid > night_runs.rowid) THEN 'interrupted' WHEN status = 'started' THEN 'running' ELSE status END AS status_now FROM night_runs WHERE EXTRACT(EPOCH FROM (forecast_date)::date)::bigint BETWEEN $__from / 1000 AND $__to / 1000) n LEFT JOIN forecasts f ON f.role = 'champion' AND f.target_date = n.forecast_date AND n.status_now = 'ok' LEFT JOIN data_versions v ON v.forecast_date = n.forecast_date AND n.status_now = 'ok' LEFT JOIN night_details d ON d.forecast_date = n.forecast_date AND n.status_now = 'ok' ORDER BY CASE n.status_now WHEN 'failed' THEN 0 WHEN 'interrupted' THEN 1 ELSE 2 END, n.forecast_date DESC, n.id DESC",
      "rawQuery": true,
      "editorMode": "code",
      "format": "table"
@@ -1181,6 +1181,18 @@
      }
     },
     "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "status_link"
+      },
+      "properties": [
+       {
+        "id": "custom.hidden",
+        "value": true
+       }
+      ]
+     },
      {
       "matcher": {
        "id": "byName",
@@ -1209,18 +1221,6 @@
       "matcher": {
        "id": "byName",
        "options": "run_link"
-      },
-      "properties": [
-       {
-        "id": "custom.hidden",
-        "value": true
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "log_link"
       },
       "properties": [
        {
@@ -1304,18 +1304,6 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "log"
-      },
-      "properties": [
-       {
-        "id": "custom.width",
-        "value": 110
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
        "options": "model"
       },
       "properties": [
@@ -1343,19 +1331,10 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "log"
+       "options": "status"
       },
       "properties": [
-       {"id": "links", "value": [{"title": "Log", "url": "${__data.fields.log_link}", "targetBlank": true}]}
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "log"
-      },
-      "properties": [
-       {"id": "custom.hidden", "value": true, "title": "NoLog"}
+       {"id": "links", "value": [{"title": "Log", "url": "${__data.fields.status_link}", "targetBlank": true}]}
       ]
      },
      {

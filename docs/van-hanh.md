@@ -248,10 +248,10 @@ Production chạy theo lịch mỗi đêm; không có nút chạy tay và ngư�
 | Quay về model trước | `./demo rollback "lý do" "tên"` |
 | Sao lưu / khôi phục | `./demo backup` · `./demo restore TỆP` |
 | Tính lại độc lập toàn bộ lịch sử từ dữ liệu gốc | Grafana → **Maintenance** → Prefect: `verify` → Quick run; báo cáo ở tab Artifacts của lượt chạy. Hoặc `./demo verify` |
-| Nhật ký một đêm lỗi | Grafana, bảng **Flow runs** (đêm lỗi xếp đầu), cột `log` mở thẳng lượt Prefect đó; hoặc `./demo open` → Prefect → Runs → lượt `nightly` → tab Logs |
+| Nhật ký một đêm lỗi | Grafana, bảng **Flow runs** (đêm lỗi xếp đầu), bấm vào trạng thái để mở thẳng lượt Prefect đó; hoặc `./demo open` → Prefect → Runs → lượt `nightly` → tab Logs |
 | Nhật ký dòng lệnh của scheduler | `./demo logs scheduler` |
 
-Cột `run` mở lượt MLflow của đêm đó. Cột `log` chỉ có cho Production khi lượt chạy có địa chỉ nhật ký (qua `BLOODCAST_PREFECT_URL` với Prefect, `BLOODCAST_RUN_LOGS` hoặc `log_url` CloudWatch trên AWS); lượt không có mã hoặc địa chỉ lượt chạy thì không có liên kết. Dashboard Dev không có bảng này vì Dev không chạy theo lịch.
+Cột `run` mở lượt MLflow của đêm đó. Ô trạng thái mở nhật ký của đêm khi lượt chạy có địa chỉ nhật ký (qua `BLOODCAST_PREFECT_URL` với Prefect, `BLOODCAST_RUN_LOGS` hoặc `log_url` CloudWatch trên AWS); lượt không có địa chỉ thì chỉ hiện trạng thái. Dashboard Dev không có bảng này vì Dev không chạy theo lịch.
 
 Chi tiết ba lệnh đầu:
 

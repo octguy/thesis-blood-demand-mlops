@@ -132,17 +132,16 @@ def _color(colors: dict, text: str) -> str | None:
 def _table(panel: dict, rows: list[dict]) -> str:
     if not rows:
         return '<p class="note">Nothing to show.</p>'
-    # Without any log address in this deployment the column is not there, rather than empty.
-    names = [k for k in rows[0] if k not in panel["hidden"] and not k.endswith("_link") and not (k == "log" and not any(r.get("log_link") for r in rows))]
+    names = [k for k in rows[0] if k not in panel["hidden"] and not k.endswith("_link")]
     body = []
     for r in rows:
         cells = []
         for n in names:
             text, link = ("" if r[n] is None else f"{r[n]:.{panel['decimals'][n]}f}" if n in panel["decimals"] and isinstance(r[n], (int, float)) else _number(r[n])), str(r.get(f"{n}_link") or "")
-            if link.startswith(("http://", "https://")) and text:
-                cells.append(f'<td class=short><a href="{escape(link, True)}" target="_blank" rel="noopener noreferrer">{escape(text)}</a></td>')
-                continue
             color = _color(panel["colors"].get(n, {}), text)
+            if link.startswith(("http://", "https://")) and text:
+                cells.append(f'<td class={"long" if len(text) > 40 else "short"}><a href="{escape(link, True)}" target="_blank" rel="noopener noreferrer"{f" style=color:{color}" if color else ""}>{escape(text)}</a></td>')
+                continue
             cells.append(f'<td{" class=long" if len(text) > 40 else " class=short" if len(text) < 24 else ""}{f" style=color:{color}" if color else ""}>{escape(text)}</td>')
         body.append(f"<tr>{''.join(cells)}</tr>")
     heads = [panel["names"].get(n, n) for n in names]

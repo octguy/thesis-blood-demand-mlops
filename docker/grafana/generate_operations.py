@@ -258,13 +258,12 @@ SELECT n.forecast_date AS day, n.status_now || COALESCE(' · ' || n.error_class 
   CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(f.git_head, 1, 7), 'not recorded') END AS "commit", n.seconds,
   CASE WHEN v.mlflow_run_id IS NOT NULL THEN 'night …' || substr(v.mlflow_run_id, -8) ELSE 'attempt …' || substr(n.attempt_id, -8) END
     || CASE WHEN {LIVE} THEN ' · ' || strftime('%Y-%m-%d %H:%M:%S', n.started_at) || COALESCE(' – ' || strftime('%H:%M:%S', n.finished_at), ', end not recorded') || ' UTC' ELSE '' END AS run,
-  CASE WHEN n.log != '' THEN 'open' ELSE 'not recorded' END AS log,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract({state('registered_model')}, '$') || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.config_sha256 IS NULL OR NOT {PROD} THEN ''
     WHEN {TRAINED_WITH} = f.config_sha256 AND {TRAINING_RUN} IS NOT NULL AND {TRAINING_EXP} IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || {TRAINING_EXP} || '/runs/' || {TRAINING_RUN} || '/artifacts/config.yaml'
     WHEN v.mlflow_run_id IS NOT NULL AND {NIGHTS_EXPERIMENT} IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || {NIGHTS_EXPERIMENT} || '/runs/' || v.mlflow_run_id || '/artifacts/config.yaml' ELSE '' END AS configuration_link,
   CASE WHEN '__MLFLOW_URL__' = '' OR v.mlflow_run_id IS NULL OR {NIGHTS_EXPERIMENT} IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/experiments/' || {NIGHTS_EXPERIMENT} || '/runs/' || v.mlflow_run_id || '?workflowType=machine_learning' END AS run_link,
-  n.log AS log_link
+  n.log AS status_link
 FROM (SELECT attempt_id, forecast_date, started_at, finished_at, seconds, status, error_class, error_message, flow_run_id, rowid AS id,
     CASE WHEN COALESCE({LOG_URL}, '') != '' THEN {LOG_URL} WHEN '__PREFECT_URL__' = '' OR NOT {PROD} OR COALESCE(flow_run_id, '') = '' OR COALESCE({RUNNER}, 'Prefect') != 'Prefect' THEN ''
          ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS log,
@@ -488,12 +487,11 @@ panels += [
         {"matcher": {"id": "byName", "options": "severity"}, "properties": [
             {"id": "custom.cellOptions", "value": {"type": "color-text"}},
             {"id": "mappings", "value": colors(critical=RED, warning=ORANGE)}]}]),
-    table("Flow runs", "One row per attempt of a night, failed first, then interrupted, then newest. day: the day it forecasts. model: the version in service. dataset: the version of the data this night used and the last day in it; a corrected or typed-in day gives another version. model and configuration open the page in MLflow that explains them. run: opens the record of the night in MLflow (experiment nightly), and in live operation shows the times it started and finished. log: not recorded for a night that ran before log addresses were kept. An attempt without a forecast has no model, dataset, configuration or commit.",
+    table("Flow runs", "One row per attempt of a night, failed first, then interrupted, then newest. day: the day it forecasts. model: the version in service. dataset: the version of the data this night used and the last day in it; a corrected or typed-in day gives another version. model and configuration open the page in MLflow that explains them. run: opens the record of the night in MLflow (experiment nightly), and in live operation shows the times it started and finished. status: opens the log of the night where its address was kept; without an address it is plain text. An attempt without a forecast has no model, dataset, configuration or commit.",
           FLOW_RUNS, 14, 24, 14, overrides=[
-              *(hide(f"{n}_link") for n in ("model", "configuration", "run", "log")),
-              *widths(day=100, status=130, model=80, dataset=210, commit=90, seconds=90, log=110),
-              opens("model", "MLflow"), opens("configuration", "MLflow"), opens("run", "MLflow"), opens("log", "Log"),
-              {"matcher": {"id": "byName", "options": "log"}, "properties": ["@@NOLOG@@"]},
+              *(hide(f"{n}_link") for n in ("status", "model", "configuration", "run")),
+              *widths(day=100, status=130, model=80, dataset=210, commit=90, seconds=90),
+              opens("model", "MLflow"), opens("configuration", "MLflow"), opens("run", "MLflow"), opens("status", "Log"),
               {"matcher": {"id": "byName", "options": "seconds"}, "properties": [{"id": "decimals", "value": 1}]},
               {"matcher": {"id": "byName", "options": "status"}, "properties": [
                   {"id": "custom.cellOptions", "value": {"type": "color-text"}},
@@ -683,7 +681,7 @@ if __name__ == "__main__":
     page = Path(__file__).parents[2] / "src/bloodcast/operations_panels.json"
     page.write_text(json.dumps({"prod": page_board(dashboard), "dev": page_board(dev_board())}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     # Each of these sits alone on one line, so the image's entrypoint can drop it when its address is not configured
-    # (`"title": "MLflow"`, `"title": "Log"`), or when there is one (`"title": "NoLog"`, which hides the column).
+    # (`"title": "MLflow"`, `"title": "Log"`).
     def link(found):
         return json.dumps({"id": "links", "value": [{"title": found[2], "url": f"${{__data.fields.{found[1]}_link}}", "targetBlank": True}]})
 
@@ -694,6 +692,6 @@ if __name__ == "__main__":
     for name, board in (("operations.json", dashboard), ("operations-dev.json", dev_board()), ("operations-postgres.json", postgres_board(dashboard))):
         out = Path(__file__).parent / "dashboards" / name
         text = json.dumps(board, indent=1, ensure_ascii=False)
-        text = re.sub(r'"@@LINK:([a-z]+):([A-Za-z]+)@@"', link, text).replace('"@@NOLOG@@"', json.dumps({"id": "custom.hidden", "value": True, "title": "NoLog"})).replace('"@@MAINTENANCE@@"', maintenance).replace('"@@WORKBENCH@@"', workbench)
+        text = re.sub(r'"@@LINK:([a-z]+):([A-Za-z]+)@@"', link, text).replace('"@@MAINTENANCE@@"', maintenance).replace('"@@WORKBENCH@@"', workbench)
         out.write_text(text + "\n", encoding="utf-8")
         print(out, len(board["panels"]), "panels")

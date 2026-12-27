@@ -499,11 +499,12 @@ def test_flow_runs_offer_a_log_only_where_there_is_one(store, tmp_path):
     rows = run(db, sql_of("Flow runs"), **FLOWS)
     assert list(rows.columns)[:6] == ["day", "status", "model", "dataset", "configuration", "commit"]
     assert rows.iloc[0]["status"] == "failed · RuntimeError: source unreachable"  # failures first
-    got = rows[rows["log_link"] != ""]
-    assert len(got) and got["log_link"].str.fullmatch(r"http://prefect\.test/runs/flow-run/run-(failed|ok)\?tab=Logs").all() and set(got["log"]) == {"open"}
-    assert set(rows.loc[rows["log_link"] == "", "log"]) == {"not recorded"}
+    assert "log" not in rows.columns  # a column of its own said "not recorded" on every row of a history without logs
+    got = rows[rows["status_link"] != ""]
+    assert len(got) and got["status_link"].str.fullmatch(r"http://prefect\.test/runs/flow-run/run-(failed|ok)\?tab=Logs").all() and got["status"].str.startswith("failed").any()
+    assert (rows["status_link"] == "").any() and (rows["status"] != "").all()
     for other in ({"env": "bloodcast-dev"}, {"prefect": ""}):
-        assert run(db, sql_of("Flow runs"), **other, **FLOWS)["log_link"].eq("").all()
+        assert run(db, sql_of("Flow runs"), **other, **FLOWS)["status_link"].eq("").all()
     assert not rows["run"].str.contains("None").any() and rows["run"].str.contains(" …").all()  # never blank
 
 
@@ -547,8 +548,8 @@ def test_a_night_on_aws_names_its_task_and_its_log(store, tmp_path, monkeypatch)
     db = edited(store, tmp_path)
     night_finished(db, night_started(db, "2019-02-25", "prefect-inside-the-task"), None)
     row = run(db, sql_of("Flow runs"), prefect="", first="2019-02-25", last="2019-02-25").iloc[0]
-    assert row["run"].startswith("attempt …") and row["log"] == "open"  # no scheduler named: the record of the night, and its log
-    assert row["log_link"] == ("https://ap-southeast-1.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-1#logsV2:log-groups/log-group/"
+    assert row["run"].startswith("attempt …")  # no scheduler named: the record of the night
+    assert row["status_link"] == ("https://ap-southeast-1.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-1#logsV2:log-groups/log-group/"
                                "$252Fecs$252Fbloodcast/log-events/nightly$252Fnightly$252F0123456789abcdef")
 
     def silent(*a, **k):
@@ -671,9 +672,9 @@ def test_start_up_without_settings_shows_the_last_year_and_plain_text_versions(t
 def test_start_up_takes_the_prefect_address_from_the_environment_and_drops_the_link_without_one(tmp_path):
     dash, text = render(tmp_path, BLOODCAST_PREFECT_URL="https://prefect.example/")
     assert "https://prefect.example/runs/flow-run/" in text and not re.search(r"__PREFECT_URL__", text)
-    assert text.count('"title": "Log"') == 1 and '"title": "NoLog"' not in text
+    assert text.count('"title": "Log"') == 1
     dash, text = render(tmp_path / "b", BLOODCAST_PREFECT_URL="javascript:alert(1)")
-    assert '"title": "Log"' not in text and '"title": "NoLog"' in text and "__PREFECT_URL__" not in text and "alert(1)" not in text
+    assert '"title": "Log"' not in text and "__PREFECT_URL__" not in text and "alert(1)" not in text
     assert '"title": "MLflow"' not in text  # the MLflow switch is independent of this one
     dash, text = render(tmp_path / "c", BLOODCAST_MLFLOW_URL="https://mlflow.example/")
     assert '"title": "MLflow"' in text and '"title": "Log"' not in text

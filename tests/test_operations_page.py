@@ -212,3 +212,13 @@ def test_learned_anchor_explained_baseline_and_shadow_tie():
              "c_forecast": 9.0 + 1e-12, "c_lower": 8.0, "c_upper": 12.0, "c_served_lower": None, "c_served_upper": None, "c_score": 0.5}]
     closer = next(r for r in shadow._performance(rows, "bags", None) if r["measure"] == "nights it was closer")
     assert closer["candidate"] == "0" and closer["in service"] == "0"
+
+
+def test_a_status_opens_its_log_only_where_there_is_one():
+    from bloodcast import operations_page as page
+
+    panel = next(p for p in page.BOARDS["prod"]["panels"] if p["title"] == "Flow runs")
+    row = {"day": "2019-04-10", "status": "failed · RuntimeError: source unreachable", "status_link": "https://log.example/1"}
+    html = page._table(panel, [row, {**row, "status": "ok", "status_link": ""}])
+    assert re.search(r'<a href="https://log.example/1"[^>]*style=color:[^>]*>failed · RuntimeError', html) and html.count("<a ") == 1
+    assert ">ok</td>" in html and "<th>log</th>" not in html and "status_link" not in html
