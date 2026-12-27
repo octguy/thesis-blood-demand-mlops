@@ -66,6 +66,16 @@ test.describe('months', () => {
   for (const width of [320, 360, 390, 1440]) test(`every day is one line at ${width} px, and the tiles stand level`, async ({ page, hasTouch }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(at.page);
+    const days = page.locator('.bc .p label');
+    await expect(days).toHaveCount(28);
+    const boxes = await days.evaluateAll(labels => labels.map(label => label.getBoundingClientRect()));
+    if (width < 560) {
+      expect(Math.min(...boxes.map(box => box.width))).toBeGreaterThanOrEqual(32);
+      expect(boxes[7].top).toBeGreaterThan(boxes[6].top);
+      await expect(days.nth(7)).toHaveAttribute('data-date', '10/12');
+      await press(page, days.nth(7), !!hasTouch);
+      await expect(page.locator('.bc .t:visible')).toContainText('10/12: đã dùng');
+    } else expect(boxes[27].top).toBe(boxes[0].top);
     await openMonths(page, !!hasTouch);
     await press(page, page.getByRole('button', { name: /^03\/2018/ }), !!hasTouch);
     await expect(page.locator('.bm')).toContainText('Tháng 03/2018');
@@ -84,7 +94,8 @@ test.describe('months', () => {
     expect(seen.numbers).toBeGreaterThanOrEqual(8);
     expect(seen.gap).toBeGreaterThanOrEqual(12);
     expect(seen.wide).toBeLessThanOrEqual(0);
-    await page.keyboard.press('PageDown');
+    await expect(page.locator('.bm .d')).toBeFocused();
+    await page.mouse.wheel(0, 400);
     await expect.poll(() => top(page, '.bm tbody')).toBeLessThan(0);
     await expect(page.locator('.bm thead')).toBeInViewport({ ratio: 1 });
     const [error, range] = await page.locator('.bc .error .n, .bc .range .n').evaluateAll(tiles => tiles.map(e => e.getBoundingClientRect().top));

@@ -85,6 +85,13 @@ STYLE = """
 .bm .inside i{color:var(--inside)}.bm .above,.bm .below{font-weight:600}.bm .above{color:var(--above)}.bm .below{color:var(--below)}.bm .none{color:var(--muted)}
 @media(max-width:700px){.bc .g .l{display:flex;align-items:flex-end;min-height:2.8em}}
 @media(max-width:560px){.bc .g{grid-template-columns:1fr 1fr;gap:8px 16px}.bc .f{grid-column:1/-1}.bc .g .f .l{min-height:0}.bc .m{grid-template-columns:1fr 1fr 1fr;gap:10px}.bc .n{font-size:22px}.bc{padding:16px 14px 14px}.bm,.bm tbody th{font-size:13px}.bm th,.bm td{padding:6px 0 6px 10px}.bm th:first-child{padding-left:0}.bm .r{padding-left:12px}.bc .t,.bc .q{min-height:2.8em}}
+@media(max-width:560px){
+.bc .p{display:grid;grid-template-columns:repeat(7,1fr);height:auto}
+.bc .p label,.bc .p u{height:60px;flex-direction:column;justify-content:center}
+.bc .p i{flex:none;width:100%;margin:15px 0}
+.bc .p label::after,.bc .p u::after{content:attr(data-date);height:18px;font-size:12px;color:var(--muted)}
+.bc .p:not(:has(u))+.a{display:none}
+}
 @media(max-width:390px){.bm{margin-inline:-12px}}
 """.replace("SIGN", SIGN)
 
@@ -185,8 +192,8 @@ def _strip(seen: rel.Reliability) -> str:
     for stretch in _stretches(seen.skipped):  # a long outage is one mark, or the days with a number would have no room
         for days in [stretch] if len(stretch) > 7 else [[day] for day in stretch]:
             marks.append((days[0], "empty", f"{_dates(days)}: {_no_number(days[-1], seen.target).replace('chưa có', 'chưa có số')}"))
-    for _, kind, text in sorted(marks):
-        cells.append(f'<label><input type="radio" name="bc-day" aria-label="{text}"><i class="{kind}"></i><span class="t" aria-hidden="true">{text}</span></label>')
+    for date, kind, text in sorted(marks):
+        cells.append(f'<label data-date="{date:%d/%m}"><input type="radio" name="bc-day" aria-label="{text}"><i class="{kind}"></i><span class="t" aria-hidden="true">{text}</span></label>')
     left, right = f"{first:%d/%m}", f"{max(last, *seen.skipped):%d/%m}" if seen.skipped else f"{last:%d/%m}"
     if empty:
         left, right = "Ô trống: chưa có ngày", left if left == right else f"{left}–{right}"
