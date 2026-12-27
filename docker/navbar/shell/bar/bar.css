@@ -11,6 +11,7 @@ a:focus-visible,button:focus-visible{outline:2px solid #2457a6;outline-offset:-3
 .bar,.sub{display:flex;align-items:stretch;overflow-x:auto;white-space:nowrap;border-bottom:1px solid var(--line);scrollbar-width:none}
 .bar{height:48px;padding:0 14px;gap:4px}
 .bar .name{align-self:center;font-size:15px;font-weight:700;margin-right:14px}
+.bar .version{align-self:center;margin:2px 10px 0 -8px;font-size:12px;color:var(--muted)}
 .bar a{display:flex;align-items:center;padding:2px 12px 0;border-bottom:2px solid transparent}
 .bar a[aria-current]{border-color:var(--accent)}
 .bar .credit{align-self:center;margin-left:auto;padding-left:16px;font-size:12px;color:var(--muted)}
@@ -29,4 +30,4 @@ main{position:relative;flex:1;min-height:0}
 .message{margin:0;padding:48px 20px;text-align:center;color:var(--muted)}
 .message.over{padding:8px 20px;background:#fdf0d5;color:#7a4200}
 .message button{display:block;margin:14px auto 0;padding:7px 16px;font:inherit;color:var(--text);background:#fff;border:1px solid var(--line);border-radius:8px;cursor:pointer}
-@media(max-width:480px){.bar .credit{order:1;margin-left:0}.bar .credit:not([hidden])+.runs{margin-left:9px}.bar{padding:0 8px;gap:0}.bar .name{margin:0 6px}.bar a{padding:2px 9px 0}.sub{padding:0 3px}}
+@media(max-width:480px){.bar .version{display:none}.bar .credit{order:1;margin-left:0}.bar .credit:not([hidden])+.runs{margin-left:9px}.bar{padding:0 8px;gap:0}.bar .name{margin:0 6px}.bar a{padding:2px 9px 0}.sub{padding:0 3px}}
