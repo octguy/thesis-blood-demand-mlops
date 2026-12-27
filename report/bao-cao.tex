@@ -374,16 +374,20 @@ C chứa toàn bộ phần kiểm tra số liệu của S1. Chọn C thay cho S1
 \end{itemize}
 
 \subsection{Phần C thêm và cái giá}
+Bảng~\ref{tab:c-them} ghi, cho từng phần C thêm so với S1, bằng chứng đã có và những điểm bất lợi hoặc chưa chứng minh được. Số liệu nằm ở Chương~\ref{ch:2018} và~\ref{ch:2019}.
 \begin{table}[H]\caption{Các phần C thêm so với S1}\label{tab:c-them}\small
-\begin{tabularx}{\linewidth}{@{}P{3.3cm} Y Y@{}}\toprule
-Phần thêm & Việc nó làm & Cái giá\\\midrule
-Chỉnh khoảng mỗi đêm & Dời hai cận theo sai số của \so{nc/chinh} ngày gần nhất có số thật & Pinball kém rõ khi gộp năm 2017 và 2018\\[3pt]
-Huấn luyện lại theo lịch, qua cổng & Đưa dữ liệu mới vào mô hình; giữ bản trước nếu bản mới lệch quá ngưỡng & Thêm giờ máy. Cổng chỉ đo độ lệch, không chọn được bản chính xác hơn\\[3pt]
-Cảnh báo vượt cận trên & Mở việc so mô hình khi có nhiều ngày vượt cận trên & Mức cảnh báo chỉ dựa trên một đợt trong năm 2018 (Mục~\ref{sec:nguong})\\[3pt]
-So bảy mô hình & Chấm cả bảy loại trên cùng những ngày gần nhất & Huấn luyện thêm nhiều bản; phải duy trì bảy bộ biến và thông số\\[3pt]
-Chạy song song rồi tự thay & Thử mô hình mới trên ngày thật trước khi dùng & Hai dự báo mỗi đêm; thay chậm ít nhất \so{nc/song-song} ngày; không có người duyệt\\\bottomrule
-\end{tabularx}\nguon{tổng hợp từ mã nguồn, Bảng~\ref{tab:nc-quyet-dinh} và \code{docs/giao-thuc-2019-v2.md}}\end{table}
-C dùng nhiều giờ máy hơn A và S1, và có nhiều phần phải kiểm thử và bảo trì hơn. Số liệu về giờ máy nằm ở Chương~\ref{ch:2018} và~\ref{ch:2019}.
+\begin{tabularx}{\linewidth}{@{}P{3.4cm} Y Y@{}}\toprule
+Phần thêm & Bằng chứng đã có & Điểm bất lợi hoặc chưa chứng minh\\\midrule
+Chỉnh khoảng mỗi đêm, theo sai số của \so{nc/chinh} ngày gần nhất & Độ phủ gần 80\% hơn A ở cả năm 2018 và năm 2019 & Mức gần hơn này chưa đủ bằng chứng khi so với A. Pinball kém rõ khi gộp năm 2017 và 2018\\[3pt]
+Huấn luyện lại \so{nc/nhip} ngày một lần, qua cổng kiểm tra độ lệch & Cổng chặn phần lớn các bản bị cố ý làm hỏng, và hiếm khi chặn nhầm bản bình thường & Chưa thấy dự báo chính xác hơn rõ. Cổng để lọt phần lớn các bản chỉ lệch ít, và không chọn được bản chính xác hơn\\[3pt]
+Cảnh báo vượt cận trên, rồi so bảy mô hình & Trong phép thử năm 2018, cảnh báo giúp khi hệ thống bắt đầu bằng một mô hình kém hơn & Kết quả đó chỉ đến từ một đợt cảnh báo, và không lặp lại với mô hình khởi đầu đang dùng (Mục~\ref{sec:nguong}). Phải duy trì bảy bộ biến và thông số\\[3pt]
+Chạy song song \so{nc/song-song} ngày, rồi tự thay & Mô hình bị cố ý làm hỏng lọt qua ít hơn hẳn so với khi không chạy song song & Lần thay đầu tiên trong năm 2019 có pinball cao hơn một chút trong 90 ngày sau đó. Chưa có khoảng tin cậy cho chênh lệch này, nên chưa kết luận được theo hướng nào. Lần thứ hai chưa đủ ngày theo dõi\\\bottomrule
+\end{tabularx}\nguon{tổng hợp từ \code{reports/thesis\_study}, \code{docs/giao-thuc-2019-v2.md} và báo cáo tiến độ ngày 26/12/2026}\end{table}
+Các mô hình hỏng trong phép thử do nhóm tạo ra. Phép thử cho biết hai bước kiểm soát chặn được gì, không cho biết mô hình hỏng xuất hiện thường đến đâu khi vận hành thật.
+
+Khả năng truy vết từng đêm không phải phần riêng của C. Trong nghiên cứu, mọi đêm của S1, B và C đều tìm lại được số liệu, mã nguồn và mô hình (Chương~\ref{ch:2018} và~\ref{ch:2019}); quy trình đơn giản của A không lưu các thông tin này.
+
+Về chi phí, C dùng nhiều giờ máy hơn A và S1, và có nhiều phần phải kiểm thử và bảo trì hơn. Chưa có bằng chứng rằng dự báo của C chính xác hơn.
 
 \subsection{Thời điểm và căn cứ của lựa chọn}
 Cách C được chọn cho Production ngày 27/12/2026. Lúc đó kết quả năm 2019 và khuyến nghị S1 đều đã được biết. Vì vậy lựa chọn này không phải kết quả của nghiên cứu, và không chứng minh điều gì về C.
@@ -433,7 +437,9 @@ Các dòng trong bảng không có cùng mức căn cứ:
 \item \textbf{Chỉ dựa trên một đợt cảnh báo:} mức \so{nc/canh-bao} ngày trong 28 ngày, và cửa sổ 28 ngày để so bảy mô hình.
 \item \textbf{Quy ước:} khoảng dự báo 80\%, khoảng cách 28 ngày giữa hai lần so, khối \so{nc/khoi} ngày, \so{nc/mau} lần lấy mẫu, mức tin cậy danh nghĩa 95\%.
 \end{itemize}
-Với phần lớn giá trị, giá trị đang dùng được giữ vì không giá trị nào khác tốt hơn rõ. Điều này không chứng minh giá trị đang dùng là tốt nhất.
+Với phần lớn giá trị, giá trị đang dùng được giữ vì không giá trị nào khác tốt hơn rõ. Điều này không chứng minh giá trị đang dùng là tốt nhất. Các giá trị được chọn lần lượt, không phải bằng cách thử mọi tổ hợp, nên cũng không thể nói đây là tổ hợp tốt nhất.
+
+Nhịp huấn luyện lại là một ví dụ. Nhịp \so{nc/nhip} ngày là nhịp dài nhất trong các nhịp đã thử mà không kém rõ nhịp tốt nhất. Chưa phân biệt được nó với việc không huấn luyện lại. Kết quả này không có nghĩa là huấn luyện lại vô ích. Nó chỉ cho thấy ít lợi ích thêm khi mức nền đã được cập nhật mỗi đêm: cả bảy mô hình dự báo phần lệch so với trung bình 90 ngày trước ngày dự báo (Mục~\ref{sec:mucnen}), nên dự báo có thể đi theo mức nhu cầu mới dù mô hình chưa được huấn luyện lại. Mối liên hệ giữa hai điều này là một cách giải thích, chưa được thử riêng.
 
 \subsection{Lựa chọn về cấu trúc}
 Các lựa chọn ở Bảng~\ref{tab:cautruc} không được chọn bằng phép so số liệu. Chúng dựa trên lập luận.
@@ -575,7 +581,7 @@ Phép chỉnh khoảng dùng sai số của \so{nc/chinh} ngày gần nhất có
 \end{figure}
 
 \subsection{Huấn luyện lại theo lịch (B và C)}
-Cứ \so{nc/nhip} ngày, tính từ ngày bắt đầu, hệ thống huấn luyện lại mô hình đang dùng và mô hình đang chạy song song nếu có. Loại mô hình, biến và thông số giữ nguyên.
+Cứ \so{nc/nhip} ngày, tính từ ngày bắt đầu, hệ thống huấn luyện lại mô hình đang dùng và mô hình đang chạy song song nếu có. Loại mô hình, biến và thông số giữ nguyên. Căn cứ của nhịp này nằm ở Mục~\ref{sec:quyetdinh}.
 
 Cấu hình Production cho bản cũ và bản mới cùng dự báo lại 28 ngày lịch gần nhất. Hệ thống lấy trung bình độ lệch tuyệt đối giữa hai bản trên cả ba phân vị trước khi chỉnh khoảng. Nếu độ lệch vượt ngưỡng khoảng 2.6 túi thì giữ bản cũ. Nếu dự báo hợp lệ và không vượt ngưỡng thì dùng bản mới ngay, không đợi chạy song song. Phép kiểm tra này đo mức thay đổi, không so với nhu cầu thật, nên không cho biết bản nào chính xác hơn. Mục~\ref{sec:cu-moi} so độ chính xác sau đó.
 
@@ -1334,6 +1340,7 @@ Bảng~\ref{tab:tham-so-them} bổ sung các giá trị của Production mà B�
 \begin{table}[H]\caption{Giá trị vận hành bổ sung, đọc từ cấu hình Production}\label{tab:tham-so-them}\small
 \begin{tabularx}{\linewidth}{@{}P{4.6cm} P{3.4cm} Y@{}}\toprule
 Tham số & Giá trị & Căn cứ hoặc cách hiểu\\\midrule
+Nhịp huấn luyện lại (ngày) & \so{nc/nhip} & Nhịp dài nhất đã thử mà không kém rõ nhịp tốt nhất. Chưa phân biệt được với không huấn luyện lại\\[3pt]
 Ngưỡng của cổng huấn luyện lại (túi) & 2.5958 & Phân vị 95 của độ lệch giữa các lần huấn luyện bình thường trong năm 2017. Độ lệch là trung bình tuyệt đối trên ba phân vị, trước khi chỉnh khoảng\\[3pt]
 Số ngày cổng dự báo lại & 28 ngày lịch & Đặt trước khi thử\\[3pt]
 Ngày trong cửa sổ cảnh báo, so mô hình, chạy song song và chỉnh khoảng & Ngày có số thật & Ngày điền tạm không được tính, nên cửa sổ có thể dài hơn trên lịch\\[3pt]
