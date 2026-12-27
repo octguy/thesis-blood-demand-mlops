@@ -193,6 +193,7 @@ def test_a_store_started_again_does_not_show_early_nights_what_was_entered_later
 
 
 def test_a_night_with_entered_days_can_be_brought_back(desk, monkeypatch, capsys):
+    monkeypatch.setenv("BLOODCAST_STORE_DIR", str(desk.db.parent))
     a, b = usual(desk, "2019-01-01")
     entry.save(desk.cfg, "2019-01-01", a, b, by="lan")
     run(desk)
