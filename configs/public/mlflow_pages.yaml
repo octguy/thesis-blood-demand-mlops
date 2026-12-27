@@ -59,7 +59,7 @@ pages:
 
       **Nghiên cứu đã chọn gì, và Production đang dùng gì**
 
-      {relation} Đây là cách vận hành đầy đủ (C): cả {pool_count} mô hình, theo quyết định của người làm khóa luận ngày 27/12/2026. Năm 2019 đã được xem trước, và trên năm đó cách này chưa phân biệt được với các cách đơn giản hơn; [báo cáo ngày 26/12/2026]({report}) khuyên dùng một cách đơn giản hơn (S1). Trước đó Production chạy một thiết kế cũ, chỉ dùng Ridge.
+      {relation} Đây là cách C, dùng cả {pool_count} mô hình, theo quyết định của người làm khóa luận ngày 27/12/2026. Năm 2019 đã được xem trước, và cách này chưa phân biệt được với các cách đơn giản hơn; [báo cáo ngày 26/12/2026]({report}) khuyên dùng một cách đơn giản hơn (S1). Trước đó Production chỉ dùng Ridge.
 
       | Phần | Nghiên cứu chọn | Production đang dùng | Lựa chọn của nghiên cứu chắc đến đâu |
       |---|---|---|---|
@@ -78,7 +78,7 @@ pages:
       |---|---|---|
       {rows}
 
-      **Đọc một trang.** Mỗi trang 1 đến 5 mở ở khung nhìn "{decisions}"; các khung nhìn khác nằm ở nút Views. Mỗi câu hỏi là một dòng; bấm vào tên lượt để xem các lượt thử của nó ở mục Child runs. Nếu thấy màn hình "Send your first trace", hãy bấm **Model training** ở góc trên bên trái.
+      **Đọc một trang.** Trang 1 đến 5 mở ở khung nhìn "{decisions}"; khung nhìn khác ở nút Views. Mỗi câu hỏi là một dòng; bấm tên lượt để xem các lượt thử ở mục Child runs. Nếu thấy màn hình "Send your first trace", hãy bấm **Model training** ở góc trên bên trái.
 
       **Kho lưu trữ.** {archived_count} thí nghiệm của các thiết kế cũ đã được cất đi, không bị xóa. [Mở danh sách và đường dẫn đến từng thí nghiệm]({archive_link}).
 
