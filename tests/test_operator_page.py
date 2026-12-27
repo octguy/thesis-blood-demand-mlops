@@ -550,7 +550,7 @@ def test_flow_runs_say_what_produced_the_forecast(store, tmp_path):
     assert rows.loc["2019-02-12", "dataset"] == "12121212 · to 2019-02-11"  # never a day the night did not know
     assert rows.loc["2019-02-13", "dataset"] == f"{seen[0][:8]} · to 2019-02-12"  # no version kept: the hash of the rows it knew
     assert rows.loc["2019-02-10", "model_link"].endswith(f"/versions/{served['2019-02-10']}?workflowType=machine_learning")
-    assert rows.loc["2019-02-10", "configuration_link"].endswith("/artifacts/config.yaml")
+    assert rows.loc["2019-02-10", "configuration_link"].endswith("/#/experiments/6/runs/abcdefgh12345678/artifacts/config.yaml")
     assert rows.loc["2019-02-10", "run"] == "night …12345678" and rows.loc["2019-02-10", "run_link"].endswith("/#/experiments/6/runs/abcdefgh12345678?workflowType=machine_learning&startTimeLabel=ALL")
     failed = run(db, sql_of("Flow runs"), **FLOWS).iloc[0]
     assert failed[["model", "dataset", "configuration", "commit"]].tolist() == ["none"] + ["no forecast"] * 3  # it made no forecast
