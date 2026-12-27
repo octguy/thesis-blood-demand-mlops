@@ -1,0 +1,48 @@
+% Thư mục R2018_paid_F15, mã băm chung 300ab3e24345369dcf1b9002ccec99c936359d56fdbbf36f8ca4ee7bbc3be849. Sinh bởi tools/report_locked_metrics.py, không sửa tay.
+% R2018_paid_F15: study.yaml SHA-256 8ec6ed88762296fb1f0cd027eb6379014cabde8fb652c1d72605120f0e72fbb4
+% R2018_paid_F15: cases.csv SHA-256 bd870682e32879aec2ed8ab51f281851dc66facce9b89b70fd0b32d4a569cd98
+% R2018_paid_F15: summary.csv SHA-256 fc2edb417bad89a6678abab425de54308cf1d8c789fde47d2876eb2a5256b258
+% R2018_paid_F15: verdicts.csv SHA-256 7bc451f2bf9dcaaa9c11e4848ed31fb31524849d315e2d63b5ba9bcfdd1577ed
+% R2018_paid_F15: criteria.csv SHA-256 39817c3bc32eea0b972acebe403962ccb3cd55b1da09a44a12adf5c733a10432
+% R2018_paid_F15: false_stops.csv SHA-256 d59e740d4c743d48b5ae461c7639145bccba2fa7c3d37fd465b204d2ab47c991
+% R2018_paid_F15: script_time.csv SHA-256 db33f3bdc34e3cfe86f941bcb151ae8c2ddad50fa717e9a3650fce9e1aa788dd
+{\small\begin{longtable}{@{}p{2.9cm} l r r r r r r@{}}
+\caption{Kết quả khi đưa lỗi vào năm 2018, tính trên mọi lần đưa lỗi}\label{tab:vh2018-chot-loi-bang}\\\toprule
+Lỗi & Cách & Chặn được & Khôi phục & Dự báo sai & Dự báo thiếu & Tổng độ lệch & Thao tác\\\midrule\endfirsthead
+\toprule Lỗi & Cách & Chặn được & Khôi phục & Dự báo sai & Dự báo thiếu & Tổng độ lệch & Thao tác\\\midrule\endhead\bottomrule\endfoot
+Thiếu một ngày & A & 0/12 & 12/12 & 46 & 0 & 140 & 24\\
+ & S1 & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & S2 & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & B & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & C & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+Trùng một ngày & A & 0/12 & 12/12 & 34 & 0 & 239 & 24\\
+ & S1 & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & S2 & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & B & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & C & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+Số âm & A & 0/12 & 12/12 & 46 & 0 & 939 & 24\\
+ & S1 & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & S2 & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & B & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & C & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+Số 0 thay cho ô trống & A & 0/12 & 12/12 & 46 & 0 & 479 & 24\\
+ & S1 & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & S2 & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & B & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & C & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+Gõ thừa một số 0 & A & 0/12 & 11/12 & 132 & 0 & 4328 & 22\\
+ & S1 & 11/12 & 11/12 & 90 & 0 & 36 & 33\\
+ & S2 & 11/12 & 11/12 & 109 & 0 & 36 & 33\\
+ & B & 11/12 & 11/12 & 319 & 0 & 91 & 33\\
+ & C & 11/12 & 11/12 & 319 & 0 & 91 & 33\\
+Ngắt giữa đêm & A &  & 12/12 & 0 & 12 & 0 & 2\\
+ & S1 &  & 12/12 & 0 & 12 & 0 & 0\\
+ & S2 &  & 12/12 & 0 & 12 & 0 & 0\\
+ & B &  & 12/12 & 0 & 12 & 0 & 0\\
+ & C &  & 12/12 & 0 & 12 & 0 & 0\\
+\textbf{Cộng} & A &  & 71/72 & 304 & 12 & 6125 & 120\\
+ & S1 &  & 71/72 & 90 & 12 & 36 & 177\\
+ & S2 &  & 71/72 & 109 & 12 & 36 & 177\\
+ & B &  & 71/72 & 319 & 12 & 91 & 177\\
+ & C &  & 71/72 & 319 & 12 & 91 & 177\\
+\end{longtable}\vspace{-10pt}\nguon{\code{R2018\_paid\_F15}, mã băm 300ab3e24345. A: một mô hình, người kiểm tra hằng tuần; S1: như A, thêm kiểm tra số liệu mỗi đêm; S2: như S1, thêm chỉnh khoảng mỗi đêm; B: huấn luyện lại theo lịch; C: theo lịch, thêm cảnh báo và so bảy mô hình}\par}

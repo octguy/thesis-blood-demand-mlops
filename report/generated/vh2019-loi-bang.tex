@@ -1,0 +1,48 @@
+% Thư mục F15, mã băm chung 247152024ec0f85036375d30a6bd1f25939bbae78289f55d8c8371ee3b39ec97. Sinh bởi tools/report_study_tables.py, không sửa tay.
+% F15: study.yaml SHA-256 432f12ee245c61377e2c59a006f07116bdd5e9431dd649ed8f8de7afd97575fb
+% F15: cases.csv SHA-256 2636ec985834abd46cb77feaca1d7e72b8909e252e9362e8a10ac316752e3916
+% F15: summary.csv SHA-256 536a3a110a6c7de37cafb1eb4535cad1455c29d8d318f6ab2ce1acb90ba209b8
+% F15: verdicts.csv SHA-256 d94adfa861eeff21d5f2ddb176276f32c732598af910a6046ab339c1c49a32bb
+% F15: criteria.csv SHA-256 642825bc256eee073fbc5d119183622f50838ab7a4266fafe11a46d5451e2bca
+% F15: false_stops.csv SHA-256 7062d62629dd365c6380cc3f419fd5f91a0ffe0cc2b06eaf585ae82fa93dc441
+% F15: script_time.csv SHA-256 afeff3bbcc283f92217b5205483ef9be89981b4b9ed56657e4f753e66df72f98
+{\small\begin{longtable}{@{}p{2.9cm} l r r r r r r@{}}
+\caption{Kết quả khi đưa lỗi vào năm 2019, tính trên mọi lần đưa lỗi}\label{tab:vh2019-loi-bang}\\\toprule
+Lỗi & Cách & Chặn được & Khôi phục & Dự báo sai & Dự báo thiếu & Tổng độ lệch & Thao tác\\\midrule\endfirsthead
+\toprule Lỗi & Cách & Chặn được & Khôi phục & Dự báo sai & Dự báo thiếu & Tổng độ lệch & Thao tác\\\midrule\endhead\bottomrule\endfoot
+Thiếu một ngày & A & 0/12 & 12/12 & 48 & 0 & 195 & 24\\
+ & S1 & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & S2 & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & B & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & C & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+Trùng một ngày & A & 0/12 & 12/12 & 36 & 0 & 450 & 24\\
+ & S1 & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & S2 & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & B & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & C & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+Số âm & A & 0/12 & 12/12 & 48 & 0 & 1151 & 24\\
+ & S1 & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & S2 & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & B & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & C & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+Số 0 thay cho ô trống & A & 0/12 & 12/12 & 48 & 0 & 597 & 24\\
+ & S1 & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & S2 & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & B & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & C & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+Gõ thừa một số 0 & A & 0/12 & 12/12 & 48 & 0 & 5212 & 24\\
+ & S1 & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & S2 & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & B & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+ & C & 12/12 & 12/12 & 0 & 0 & 0 & 36\\
+Ngắt giữa đêm & A &  & 12/12 & 0 & 12 & 0 & 2\\
+ & S1 &  & 12/12 & 0 & 12 & 0 & 0\\
+ & S2 &  & 12/12 & 0 & 12 & 0 & 0\\
+ & B &  & 12/12 & 0 & 12 & 0 & 0\\
+ & C &  & 12/12 & 0 & 12 & 0 & 0\\
+\textbf{Cộng} & A &  & 72/72 & 228 & 12 & 7605 & 122\\
+ & S1 &  & 72/72 & 0 & 12 & 0 & 180\\
+ & S2 &  & 72/72 & 0 & 12 & 0 & 180\\
+ & B &  & 72/72 & 0 & 12 & 0 & 180\\
+ & C &  & 72/72 & 0 & 12 & 0 & 180\\
+\end{longtable}\vspace{-10pt}\nguon{\code{F15}, mã băm 247152024ec0. A: một mô hình, người kiểm tra hằng tuần; S1: như A, thêm kiểm tra số liệu mỗi đêm; S2: như S1, thêm chỉnh khoảng mỗi đêm; B: huấn luyện lại theo lịch; C: theo lịch, thêm cảnh báo và so bảy mô hình}\par}

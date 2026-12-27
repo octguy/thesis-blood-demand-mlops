@@ -10,6 +10,7 @@ those. A folder without all its evidence is refused before anything is written, 
 numbers no longer support. Without --fault-study the fault tables of that year are removed, so that none outlives its run.
 --engineer-table is the output of tools/engineer_table.py on the same two folders; a trial is refused. --other-day is a fault
 study of another day of the month: it may hold fewer policies, and each day stands by itself, never added to the main one.
+--sealed-summary accepts exports that retain the seal and every top-level file, with nested files omitted.
 The thesis reads inline numbers as \\so{nc/...} and \\so{vh2018/...}.
 
 Exit status: 0 written, 2 refused.
@@ -36,7 +37,7 @@ AVERAGE, OLD_AVERAGE = "average of 7 days plus past errors", "average of 7 days"
 NO_DIFFERENCE = "không có khác biệt nào xảy ra"  # both policies gave the same forecast on every day (protocol, change 54)
 # The verdicts of comparisons.csv: how the report prints each, and whether an interval may carry it.
 VERDICT = {"clearly better": ("tốt hơn rõ", lambda r: r.gain_low > 0), "clearly worse": ("kém rõ", lambda r: r.gain_high < 0),
-           "not told apart": ("chưa phân biệt", lambda r: r.gain_low <= 0 <= r.gain_high), NO_DIFFERENCE: (NO_DIFFERENCE, lambda r: max(abs(r.gain), abs(r.gain_low), abs(r.gain_high)) < 1e-8)}
+           "not told apart": ("chưa phân biệt được", lambda r: r.gain_low <= 0 <= r.gain_high), NO_DIFFERENCE: (NO_DIFFERENCE, lambda r: max(abs(r.gain), abs(r.gain_low), abs(r.gain_high)) < 1e-8)}
 FAULT = {"missing day": "Thiếu một ngày", "duplicated day": "Trùng một ngày", "negative number": "Số âm", "zero instead of empty": "Số 0 thay cho ô trống",
          "one zero too many": "Gõ thừa một số 0", "outage": "Ngắt giữa đêm"}
 CHECK = {"daily": "mỗi ngày", "weekly": "mỗi tuần", "monthly": "mỗi tháng"}
@@ -63,6 +64,19 @@ def content_hash(folder):
     digests = {name: hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(folder.rglob("*"))
                if path.is_file() and (name := path.relative_to(folder).as_posix()) not in outside}
     return hashlib.sha256(json.dumps(digests).encode()).hexdigest()
+
+
+def summary_hash(folder):
+    """Check every retained file against the manifest before using the original content identity."""
+    sealed = json.loads((folder / "seal.json").read_text(encoding="utf-8"))
+    files = {p.relative_to(folder).as_posix(): p for p in folder.rglob("*") if p.is_file()}
+    for name in ("seal.json", "seal.json.part", "sessions.log"):
+        files.pop(name, None)
+    need(sealed and {n for n in sealed if "/" not in n} <= files.keys() <= sealed.keys(),
+         f"{folder}: files differ from the sealed summary")
+    for name, path in files.items():
+        need(sha256(path) == sealed[name], f"{folder}: {name} disagrees with the seal")
+    return hashlib.sha256(json.dumps(sealed).encode()).hexdigest()
 
 
 def p3(x):
@@ -357,12 +371,12 @@ def study(folder):
 
 
 # --- 2. one year through the nightly loop ------------------------------------------------------------------------------
-def policies(folder, chosen):
+def policies(folder, chosen, prefix=None):
     b = Source(folder, POLICY_FILES, "vh")
     s = b.yaml("study.yaml")
     v, m = s["values"], b.csv("metrics.csv").set_index("policy")
     b.year, b.values = pd.Timestamp(v["start"]).year, v
-    b.prefix, year = f"vh{b.year}", b.year
+    b.prefix, year = prefix or f"vh{b.year}", b.year
     need(not len(b.csv("differences.csv")), f"{folder}: the loop and the replay disagree")
     need(OLD_AVERAGE not in m.index, f"{folder} is from before protocol change 54: its metrics.csv says {OLD_AVERAGE!r} instead of {AVERAGE!r}, and its comparisons.csv cannot say that no difference occurred. "
          "Run tools/run_policy_study.py again, then the fault study on it")
@@ -415,13 +429,13 @@ def policies(folder, chosen):
 
 
 # --- 3. faults put into that year ----------------------------------------------------------------------------------------
-def faults(folder, run):
+def faults(folder, run, policy_hash):
     b = Source(folder, FAULT_FILES, f"{run.prefix}-loi")
     s, criteria = b.yaml("study.yaml"), b.csv("criteria.csv")
     last = criteria.iloc[-1]
     need(last["goal"] == "Cả bảng" and last["result"] in ("passed", "failed"), f"{folder} is not marked complete: the last row of criteria.csv says {last['goal']!r}, {last['result']!r}")
     need(str(s["day_of_the_month"]).startswith("main"), f"{folder} is not the main fault study: {s['day_of_the_month']}")
-    need(s["policy_study"]["content_sha256"] == content_hash(run.folder), f"{folder} was not made from {run.folder} as it is now")
+    need(s["policy_study"]["content_sha256"] == policy_hash, f"{folder} was not made from {run.folder} as it is now")
     n, table, kinds = b.numbers, b.csv("summary.csv"), run.values["policies"]
     once, others = next(p for p, k in kinds.items() if k == "once"), [p for p, k in kinds.items() if k != "once"]
     led = [p for p, k in kinds.items() if k in ("scheduled", "pool")]  # B and C: the sentences of the report speak of these two
@@ -466,7 +480,11 @@ def faults(folder, run):
         at = g.set_index("policy")
         rows.append((tex(goal), *(f"{int(at.loc[p, 'hits'])}/{int(at.loc[p, 'of'])}, {RESULT[at.loc[p, 'result']]}" if p in at.index else "không xét" for p in kinds)))
     b.table("tieu-chi", f"Các tiêu chí có đạt hoặc không đạt, năm {run.year}", "Y " + "p{1.9cm} " * len(kinds), "Tiêu chí & " + " & ".join(kinds), rows)
-    n |= {"tieu-chi": f"{int(last['hits'])}/{int(last['of'])}", "tieu-chi/ket-luan": RESULT[last["result"]], "bao-nham": len(b.csv("false_stops.csv")), "lan-dua": int(main.xs(once, level="policy")["injected"].sum())}
+    stops = b.csv("false_stops.csv")
+    gap = stops["why"].eq("real gap")
+    n |= {"tieu-chi": f"{int(last['hits'])}/{int(last['of'])}", "tieu-chi/ket-luan": RESULT[last["result"]],
+          "bao-nham": stops.loc[~gap, "night"].nunique(), "thieu-that": stops.loc[gap, "day"].nunique(),
+          "lan-dua": int(main.xs(once, level="policy")["injected"].sum())}
     cases = b.csv("cases.csv")
     missed = cases[(cases["policy"] == led[-1]) & (cases["fault"] == "one zero too many") & cases["blocked"].ne(True) & cases["not_injected"].isna()].drop_duplicates("fault_day")
     n["lot"] = len(missed)
@@ -498,7 +516,7 @@ def faults(folder, run):
     return b
 
 
-def other_days(folders, run):
+def other_days(folders, run, policy_hash):
     """The same faults on other days of the month: a table of its own, one column per day. Nothing is added up over days."""
     found = {}
     for folder in folders:
@@ -506,7 +524,7 @@ def other_days(folders, run):
         s, last = b.yaml("study.yaml"), b.csv("criteria.csv").iloc[-1]
         need(last["goal"] == "Cả bảng" and last["result"] in ("passed", "failed"), f"{folder} is not marked complete: the last row of criteria.csv says {last['goal']!r}, {last['result']!r}")
         need(str(s["day_of_the_month"]).startswith("secondary"), f"{folder} is not a fault study of another day: {s['day_of_the_month']}")
-        need(s["policy_study"]["content_sha256"] == content_hash(run.folder), f"{folder} was not made from {run.folder} as it is now")
+        need(s["policy_study"]["content_sha256"] == policy_hash, f"{folder} was not made from {run.folder} as it is now")
         day = int(s["fault_day_of_month"])
         need(day not in found, f"two fault studies of day {day}")
         found[day] = b
@@ -557,12 +575,35 @@ def engineers(folder, run, fault_run):
         amount = "" if pd.isna(r["gain"]) else f" ${r['gain']:.3f}$" + ("" if pd.isna(r["gain_low"]) else f" $[{r['gain_low']:.3f};\\,{r['gain_high']:.3f}]$")
         return f"\\textbf{{{tex(r['conclusion'])}}}{away}{amount}"
 
+    def compact(group, p):
+        mine = group[group["policy"] == p]
+        r = mine.iloc[0]
+        if mine["fault"].ne("").any():
+            conclusions = mine.groupby("conclusion", sort=False)["fault"].agg(list)
+            return "; ".join(tex(f"{verdict} ({', '.join(names)})" if len(conclusions) > 1 and len(names) == 1
+                                 else f"{verdict} ({len(names)} loại lỗi)") for verdict, names in conclusions.items())
+        value, base = json.loads(r[p]), json.loads(r[once])
+        if r["row"] in ("8", "9"):
+            unit = " giây" if r["row"] == "9" else ""
+            pair = [" / ".join(shown(x) for x in d.values()) + unit for d in (value, base)]
+            return f"{tex(r['conclusion'])}. {pair[0]} so với {pair[1]}"
+        activity = f". {int(value['cảnh báo'])} cảnh báo, {int(value['đổi'])} lần đổi" if r["row"] == "7" and p == led[-1] else ""
+        return judged(r) + activity
+
+    conditions = {"3": "khi sửa ngay trong tối", "4a": "khi B và C chờ đến sáng thứ Hai", "4b": "khi A kiểm tra mỗi tối",
+                  "8": "khi dữ liệu đúng / do lỗi; A kiểm tra hằng tuần"}
+    b.table("tom-tat", f"Chín khía cạnh khi so B và C với A, năm {run.year}", "p{4cm} Y Y",
+            "Khía cạnh & " + " & ".join(led),
+            [(tex(f"{key}. {group['aspect'].iloc[0]}" + (f" ({conditions[key]})" if key in conditions else "")),
+              *(compact(group, p) for p in led)) for key, group in aspects.groupby("row", sort=False)],
+            ". Số dương: cách nêu trước tốt hơn. Mức gần độ phủ 80\\% tính bằng điểm phần trăm. Khoảng tin cậy 95\\%")
+
     rows = []
     for k in keys:
         first = at.loc[(*k, led[0])]
         cells = ["; ".join(f"{tex(name)} {shown(v)}" for name, v in json.loads(first[p]).items()) or "không có số" for p in (once, *led)]
         rows.append((aspect(k), *cells, *(judged(at.loc[(*k, p)]) for p in led)))
-    b.table("bang", f"MLOps so với cách làm đơn giản theo từng khía cạnh, năm {run.year}", "p{2.1cm}p{2.2cm}p{2.2cm}p{2.2cm}p{2.3cm}p{2.3cm}", "Khía cạnh & " + " & ".join((once, *led)) + " & " + " & ".join(f"{p} so với {once}" for p in led), rows,
+    b.table("bang", f"MLOps so với cách làm đơn giản theo từng khía cạnh, năm {run.year}", "p{2.1cm}p{2.0cm}p{2.1cm}p{2.1cm}p{2.5cm}p{2.5cm}", "Khía cạnh & " + " & ".join((once, *led)) + " & " + " & ".join(f"{p} so với {once}" for p in led), rows,
             ". Số dương: tốt hơn bên được so. Trong ngoặc vuông: khoảng tin cậy 95\\%. Khoảng dự báo tính bằng điểm phần trăm gần mức 80\\% hơn, thời gian máy bằng giây", long=True)
     b.table("dieu-kien", "Kết luận của từng khía cạnh đúng trong điều kiện nào và do phần nào tạo ra", "p{4.0cm}p{5.6cm}p{5.0cm}", "Khía cạnh & Điều kiện & Phần tạo ra",
             [tuple(tex(x) for x in r) for r in aspects.drop_duplicates("row")[["aspect", "condition", "part"]].itertuples(index=False)], long=True)
@@ -641,6 +682,7 @@ def main():
     ap.add_argument("--fault-study", type=Path)
     ap.add_argument("--engineer-table", type=Path)
     ap.add_argument("--other-day", type=Path, action="append", default=[])
+    ap.add_argument("--sealed-summary", action="store_true")
     ap.add_argument("--out", required=True, type=Path)
     args = ap.parse_args()
     if (args.engineer_table or args.other_day) and not args.fault_study:
@@ -649,12 +691,19 @@ def main():
         choices = study(args.thesis_study.resolve())
         run = policies(args.policy_study.resolve(), choices.chosen)
         sources = [choices, run]
+        if args.sealed_summary:
+            policy_hash = summary_hash(run.folder)
+            for folder in (args.fault_study, *args.other_day):
+                if folder:
+                    summary_hash(folder.resolve())
+        elif args.fault_study:
+            policy_hash = content_hash(run.folder)
         if args.fault_study:
-            sources.append(faults(args.fault_study.resolve(), run))
+            sources.append(faults(args.fault_study.resolve(), run, policy_hash))
         if args.engineer_table:
             sources.append(engineers(args.engineer_table.resolve(), run, sources[-1]))
         if args.other_day:
-            sources.append(other_days([p.resolve() for p in args.other_day], run))
+            sources.append(other_days([p.resolve() for p in args.other_day], run, policy_hash))
     except (Refused, OSError, KeyError, IndexError, TypeError, ValueError) as exc:
         print(f"refused: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
