@@ -58,6 +58,35 @@ Trong `../study-2018` và `../study-2019`, `differences.csv` chỉ có tiêu đ�
 
 **Bạn có thể tự tính cả hai bảng mà không tải tệp ZIP.** Để kiểm tra độc lập lịch sử của chính mình, dùng [demo](van-hanh.md) trong một bản sao riêng của `main`. Chạy `./demo up`, đợi hết năm 2019 rồi chạy [`./demo verify`](nghien-cuu.md#kiểm-tra-một-lịch-sử-production). Gói bằng chứng Production gốc chưa có đường tải công khai nên bạn chưa thể kiểm chứng từng dự báo, phiên bản và quyết định trong lịch sử Production của nhóm.
 
+## Tự dựng lịch sử Production năm 2019 không cần Docker
+
+Sau khi chạy xong nghiên cứu ở trên, giữ thư mục `../study-2019` và tệp Zenodo đã kiểm tra. Trong cùng bản sao sạch, chuyển sang bản công khai đã dùng để tái lập. Bản ở tag nghiên cứu vẫn chạy thiết kế Production cũ. Bản dưới đây chạy cách C với bảy mô hình. Dùng kho vận hành và MLflow mới, không dùng chung với demo.
+
+```bash
+set -e
+git switch --detach 34d65e20f84390c2ada009addd98d017e1d6deaa
+.venv/bin/pip install --require-hashes --no-deps -r requirements.lock.txt
+.venv/bin/pip install --no-deps -e .
+export BLOODCAST_DIRECT=1 BLOODCAST_TRACE_PUBLIC=1
+export BLOODCAST_SOURCE_REVISION="$(git rev-parse HEAD)"
+cfg=configs/public/ops_zenodo_prod2019.yaml
+.venv/bin/python -m bloodcast.flows bootstrap --config "$cfg" --if-empty
+.venv/bin/python -m bloodcast.flows night --config "$cfg" --mode replay --until 2019-12-31
+.venv/bin/python - <<'PYTHON'
+from pathlib import Path
+from bloodcast.ops.store import export_zip
+Path("export.zip").write_bytes(export_zip("data/ops/prod_zenodo_2019.db"))
+PYTHON
+.venv/bin/python tools/verify_production.py --export export.zip \
+  --source data/external/All16-19_feature+demand.csv --config "$cfg" \
+  --mlflow-uri sqlite:///mlflow-prod.db --git-dir .git --refit
+.venv/bin/python tools/compare_with_study.py --store data/ops/prod_zenodo_2019.db --study ../study-2019
+```
+
+`BLOODCAST_SOURCE_REVISION` ghi commit vào hồ sơ phát hành. Nếu bỏ biến này, chương trình coi nguồn là không xác định và từ chối chạy. `export.zip` chứa các bảng, trạng thái và danh mục kiểm tra của kho vừa dựng. Giữ cả cơ sở dữ liệu và tệp của MLflow để kiểm chứng.
+
+Khi đủ năm, tìm `COMPLETE` với 19/19 phép kiểm tra đạt trên 365 đêm, rồi `THE SAME AS THE STUDY` khi so với cách C. Nếu chỉ thử đến `2019-01-03`, chương trình kiểm chứng báo `INCOMPLETE` (mã 3) vì mới có ba đêm. Chỉ so với nghiên cứu khi đã chạy hết năm. Kết quả này kiểm tra lịch sử vừa tạo, không xác nhận lịch sử gốc của nhóm.
+
 ## Kiểm tra lịch sử Production khi đã có gói bằng chứng
 
 Phần sau dùng gói của lần chạy cũ. Bảng `fixed`, `scheduled` và phép thử Ridge bên dưới thuộc thiết kế trước.

@@ -20,7 +20,7 @@ Muốn chạy thử ngay thì đọc [README](../README.md) ở thư mục gốc
 | Tìm một thí nghiệm trong MLflow | [mlflow-huong-dan.md](mlflow-huong-dan.md); các quyết định: [mlflow-plan.md](mlflow-plan.md) |
 | Đọc kết quả kiểm tra độ bền và các giới hạn khi diễn giải | [ket-qua-kiem-tra-do-ben.md](ket-qua-kiem-tra-do-ben.md) |
 | Chạy lại các nghiên cứu | [nghien-cuu.md](nghien-cuu.md) |
-| Tự tính bảng 4a và 4b cho 2018 và 2019, hoặc kiểm tra gói bằng chứng nếu có | [tai-lap.md](tai-lap.md) |
+| Tự tính bảng 4a và 4b, dựng năm Production không cần Docker hoặc kiểm tra gói bằng chứng | [tai-lap.md](tai-lap.md) |
 
 ## Giao thức
 
