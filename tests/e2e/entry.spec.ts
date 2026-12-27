@@ -134,7 +134,7 @@ test('unknown stays missing, zero needs confirmation tied to the submitted value
   await expect(page.getByLabel('Lý do sửa')).toHaveValue('');
   await page.getByLabel(/Chưa biết/).check();
   await enter(page, '', '');
-  await expect(page.getByRole('cell', { name: 'chưa biết', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: /^(Số mới )?chưa biết$/ })).toBeVisible();
   await page.getByRole('link', { name: '03/01/2019' }).click();
   await enter(page, '0', '0');
   const confirm = page.getByRole('checkbox', { name: /Tôi đã kiểm tra lại/ });
