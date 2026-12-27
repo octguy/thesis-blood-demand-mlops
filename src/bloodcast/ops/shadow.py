@@ -31,13 +31,14 @@ def _simple_rows(store, nights: list[dict]) -> list[dict] | None:
              "s_score": float(pinball_daily(np.array([n["actual"]], dtype=float), np.array([kept[n["day"]]], dtype=float), np.array(n["q"]))[0])} for n in nights]
 
 
-def _nights(store, versions: list[str], quantiles: list[float], limit: int | None) -> tuple[list[dict], int]:
-    """(nights with a real number, count of nights without one). As the decision counts them: the first `limit` with a score."""
+def _nights(store, versions: list[str], quantiles: list[float], limit: int | None) -> tuple[list[dict], int, list[tuple[str, str]]]:
+    """(scored nights, missing nights, pairs that issued forecasts together). As the decision counts them: the first `limit` with a score."""
     marks = ", ".join("?" * len(versions))
     rows = store.query(
-        f"""SELECT f.target_date AS day, m.actual, m.score, m.lower, m.forecast, m.upper, m.served_lower, m.served_upper, m.model_version AS version,
+        f"""SELECT f.target_date AS day, m.actual, m.score, m.lower, m.forecast, m.upper, m.served_lower, m.served_upper, a.model_version AS version,
                    f.lower AS c_lower, f.forecast AS c_forecast, f.upper AS c_upper, f.served_lower AS c_served_lower, f.served_upper AS c_served_upper, f.model_version AS c_version
-            FROM forecasts f LEFT JOIN monitoring m ON m.date = f.target_date
+            FROM forecasts f JOIN forecasts a ON a.target_date = f.target_date AND a.role = 'champion'
+            LEFT JOIN monitoring m ON m.date = f.target_date
             WHERE f.role = 'challenger' AND f.model_version IN ({marks}) ORDER BY f.target_date""", tuple(versions))
     last = store.query("SELECT MAX(target_date) AS day FROM forecasts WHERE role = 'champion'")[0]["day"]
     scored = [r for r in rows if r["actual"] is not None and r["score"] is not None][:limit]
@@ -45,7 +46,9 @@ def _nights(store, versions: list[str], quantiles: list[float], limit: int | Non
     for r in scored:
         r["q"] = quantiles
         r["c_score"] = float(pinball_daily(np.array([r["actual"]], dtype=float), np.array([[r["c_lower"], r["c_forecast"], r["c_upper"]]], dtype=float), np.asarray(quantiles))[0])
-    return scored, sum(1 for r in rows if (r["actual"] is None or r["score"] is None) and r["day"] < end)
+    # A refit can replace either side before its first new forecast has a score.
+    pairs = list(dict.fromkeys((r["c_version"], r["version"]) for r in rows if r["day"] <= end))
+    return scored, sum(1 for r in rows if (r["actual"] is None or r["score"] is None) and r["day"] < end), pairs
 
 
 def _side(rows: list[dict], p: str) -> dict:
@@ -134,8 +137,8 @@ def trials(store, records: list[dict] | None = None) -> list[dict]:
         if "nights" not in r["trial"]:
             continue
         running = r["status"] == "trial"
-        nights, left_out = _nights(store, r["versions"], state["quantiles"], None if running else r["trial"]["nights"])
-        version, against = r["versions"][-1], r["compared_with"]
+        nights, left_out, pairs = _nights(store, r["versions"], state["quantiles"], None if running else r["trial"]["nights"])
+        version, against = pairs[-1] if pairs else (r["versions"][-1], r["compared_with"])
         begun = r["trial"].get("from") or r["started"]
         last = nights[-1]["day"] if nights else begun
         margin, says = rule(state)
@@ -149,6 +152,8 @@ def trials(store, records: list[dict] | None = None) -> list[dict]:
         else:
             head = f"v{version} beside v{against}, {begun} to {last}, {r['outcome']}"
             stand = f"{r['outcome']}: pinball {lineage.signed(change)}" if means else r["outcome"]
+        if len(pairs) > 1:
+            head += "; earlier " + ", ".join(f"v{c} beside v{a}" for c, a in pairs[:-1])
         sure = baseline.certainty([n["day"] for n in nights], [n["c_score"] for n in nights], [n["score"] for n in nights]) if nights else None
         due = str((pd.Timestamp(begun) + pd.Timedelta(days=int(planned) + left_out)).date()) if running and planned else r["on"]
         total, line = 0.0, []

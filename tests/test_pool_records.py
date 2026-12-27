@@ -89,3 +89,18 @@ def test_the_board_has_one_limit_for_the_error_and_for_the_coverage():
     assert "compares all 2 kinds of model on the same last 28 days" in check and "for 21 nights" in check and "of the 14 days before it" in check and "more than 2.60 bags" in check
     assert "within the tolerance" in notes.build({**state, "policy": {"schedule_days": 90}})["check"]
     assert "alert below 64 %, the lowest share of 28 nights in that check." in said["coverage"] and "arning" not in said["coverage"]
+
+
+def test_trial_pairs_the_versions_that_forecast_together_after_a_refit(make):  # noqa: F811
+    ctx = make("pool", 65, shadow_days=28)
+    nights(ctx, 35)
+    state = ctx.store.get_state()
+    trial = state["shadow_trials"][-1]
+    assert state["challenger"] == "4" and state["champion"] == "3"
+    assert "v4 on trial beside v3" in trial["title"] and "v4 against v3" in state["shadow_flag"]["text"]
+    assert trial["against"] == "3" and trial["who"][0] == {"what": "version", "candidate": "v4", "in service": "v3", "differs": "yes"}
+    assert "earlier v2 beside v1" in trial["title"]
+    nights(ctx, 65, since=35)
+    finished = ctx.store.get_state()["shadow_trials"][0]
+    assert not finished["running"] and "v4 beside v3" in finished["title"]
+    assert len(finished["nights"]) == 28
