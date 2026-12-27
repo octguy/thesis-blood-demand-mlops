@@ -336,7 +336,7 @@ def _definitions(seen: rel.Reliability, state: dict) -> None:
     why = [f"- nhu cầu cao hơn mức đã báo ít nhất {level} ngày trong {window} ngày gần nhất;"]
     limits = [v for k, v in (state.get("rule_thresholds") or {}).items() if k in ("score_ratio_warning", "score_ratio_critical") and v is not None]
     if limits:
-        why.append(f"- sai số trung bình {window} ngày, tính chung cho cả số dự kiến, mức thấp và mức cao, lớn hơn {_decimal(min(limits), 2)} lần so với lúc kiểm tra mô hình trước khi vận hành;")
+        why.append(f"- điểm phạt dự báo (pinball) trung bình trong {window} ngày, tính chung cho số dự kiến, mức thấp và mức cao, lớn hơn {_decimal(min(limits), 2)} lần so với lúc kiểm tra mô hình trước khi vận hành;")
     if seen.compared_days >= rules.comparison_days:
         why.append(f"- trong {rules.comparison_days} ngày so được, dự báo sai nhiều hơn rõ ràng so với cách lấy trung bình 7 ngày: cả khoảng tin cậy 95% của phần chênh lệch nằm trên 0;")
     why[-1] = why[-1][:-1] + "."

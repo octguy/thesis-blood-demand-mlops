@@ -86,7 +86,7 @@ def test_the_range_claims_nothing_that_the_strip_denies(outside, aim):
     """23 of 28 days are more than 8 in 10, 22 are fewer; no warning is open in either case."""
     page = read(show(scored([70] * (28 - outside) + [40] * outside)))
     assert "f warning" not in page.classes and f"Trong mức: {28 - outside} ngày" in page.text
-    assert ("Mục tiêu: 8 trong 10 ngày nằm trong mức này" in page.text) == aim and ("Khoảng 8 trong 10 ngày nằm trong mức này" in page.text) != aim
+    assert ("Mục tiêu: 8 trong 10 ngày nằm trong mức đã báo" in page.text) == aim and ("Khoảng 8 trong 10 ngày nằm trong mức đã báo" in page.text) != aim
 
 
 def test_the_usual_error_is_the_initial_validation_mae_even_without_a_warning():
@@ -363,6 +363,7 @@ def test_the_definitions_explain_only_the_reasons_this_system_can_give(monkeypat
     monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
     said = lambda rows, **state: " ".join(m.value for m in show(rows, {**DEMO, **state}).expander[0].markdown)  # noqa: E731
     limits = {"score_ratio_warning": 1.5, "score_ratio_critical": 1.41}
+    assert "điểm phạt dự báo (pinball) trung bình trong 28 ngày" in said(scored(NORMAL), rule_thresholds=limits)
     assert "lớn hơn 1,41 lần so với lúc kiểm tra mô hình" in said(scored(NORMAL), rule_thresholds=limits)
     assert "trong 365 ngày so được, dự báo sai nhiều hơn rõ ràng" in said(scored([60, 80] * 190))
 
