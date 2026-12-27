@@ -296,10 +296,10 @@ def logout(request: Request, form: dict = Depends(_form)) -> Response:
 
 def _deadline(desk: entry.Desk, reading) -> str:
     if reading is not None:
-        return f"Lượt dự báo {_day(reading)} đã đọc số liệu. Số lưu bây giờ dùng từ dự báo {_day(desk.usable(reading))}."
-    cron = re.fullmatch(r"([0-5]?[0-9])\s+([01]?[0-9]|2[0-3])\s+\*\s+\*\s+\*", desk.schedule.get("cron", ""))
+        return f"Lượt dự báo {_day(reading)} đang chạy và đã đọc số liệu. Số lưu bây giờ dùng từ dự báo {_day(desk.usable(reading))}."
+    cron = re.fullmatch(r"([0-5]?[0-9])\s+([01]?[0-9]|2[0-3])\s+\*\s+\*\s+\*", desk.schedule.get("cron") or "")
     when = f"{int(cron[2]):02d}:{int(cron[1]):02d} theo lịch" if cron else "lượt dự báo tối nay"
-    if desk.schedule.get("every_seconds"):
+    if desk.schedule.get("every_seconds") or (desk.schedule.get("cron") and not cron):
         when = "lượt dự báo tiếp theo"
     return f"Lưu trước {when} để dùng cho dự báo ngày {_day(desk.next)}."
 

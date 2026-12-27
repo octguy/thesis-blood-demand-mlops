@@ -604,12 +604,16 @@ def test_the_gap_limit_outlasts_a_save_and_clears_when_enough_days_arrive(behind
 
 def test_deadline_uses_the_stored_schedule_and_current_read(behind, monkeypatch):
     client = signed_in(page(behind, monkeypatch))
-    monkeypatch.setattr(entry.Store, "get_state", lambda self: {**behind.state(), "schedule": {"cron": "5 19 * * *"}})
+    schedule = {"cron": "5 19 * * *"}
+    monkeypatch.setattr(entry.Store, "get_state", lambda self: {**behind.state(), "schedule": schedule})
     assert "Lưu trước 19:05 theo lịch" in client.get("/").text
+    schedule["cron"] = "0 19 * * 1"
+    assert "Lưu trước lượt dự báo tiếp theo" in client.get("/").text
+    schedule["cron"] = "5 19 * * *"
     _, source, store = received.upstream(behind.cfg)
     received.receive(source, received.folder(store) / "received.csv", "2019-01-03", night=True)
     body = client.get("/").text
-    assert "19:05" not in body and "đã đọc số liệu" in body and "dùng từ dự báo 04/01/2019" in body
+    assert "19:05" not in body and "đang chạy và đã đọc số liệu" in body and "dùng từ dự báo 04/01/2019" in body
 
 
 def test_date_and_log_distinguish_first_unknown_and_confirmed_correction(behind, monkeypatch):

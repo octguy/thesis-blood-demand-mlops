@@ -268,7 +268,7 @@ class Desk:
         if not past or not self.release or development.enabled() or os.environ.get("BLOODCAST_RELEASE_NOTE", "").strip():
             return []
         content = content or self.file(entries)
-        if (self.accepted.get("past") and self.accepted["last_run_day"] == str(self.issued.date())
+        if (self.accepted.get("past") and self.accepted.get("last_run_day") == (str(self.issued.date()) if self.issued is not None else None)
                 and self.release["data_sha256"] == hashlib.sha256(content).hexdigest()):
             return []
         now = received.day_digests(received.read(self.source, content))
@@ -472,7 +472,7 @@ def _write(desk: Desk, log, after: dict, content: bytes, reading: pd.Timestamp |
         what = "Số này" if len(rows) == 1 else f"Số của {len(late)}/{len(rows)} ngày"
         said.append(f"KHÔNG KỊP cho dự báo {_vn(reading)}: lượt dự báo đó đã đọc dữ liệu trước khi bạn lưu. "
                     f"{what} được dùng từ dự báo {_vn(first)}.")
-        receipt += f" Lượt dự báo {_vn(reading)} đã đọc số liệu. Dùng từ dự báo {_vn(first)}."
+        receipt += f" Dùng từ dự báo {_vn(first)}."
     elif not waits and not warning:
         said.append(f"KỊP cho dự báo tiếp theo ({_vn(first)}).")
     if desk.issued is not None and first_day < desk.issued:
