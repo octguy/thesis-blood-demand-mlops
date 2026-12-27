@@ -19,6 +19,7 @@ from test_refit_gate import databases, quick, ran  # noqa: F401  (fixtures)
 from bloodcast import flows
 from bloodcast.ops import received
 from bloodcast.ops.store import Store, export_zip
+from bloodcast.pipeline import _git_head
 
 ROOT = Path(__file__).resolve().parents[1]
 NIGHTS = 45
@@ -53,7 +54,7 @@ def history(make, monkeypatch, tmp_path):  # noqa: F811
     monkeypatch.setattr(flows, "get_run_logger", lambda: logging.getLogger("test"))
     monkeypatch.setattr(flows, "create_markdown_artifact", lambda **_: None)
     monkeypatch.setattr(received, "add_version", lambda home, path, sha, cache=None: {"dvc_md5": sha[:32], "size": 1, "sha256": sha, "file": "f"})
-    monkeypatch.setenv("BLOODCAST_SOURCE_REVISION", "a" * 40)
+    monkeypatch.setenv("BLOODCAST_SOURCE_REVISION", _git_head() or "a" * 40)  # the release and the nights name the same commit
     config = Path(make.config("pool", NIGHTS, people=PEOPLE, models=MODELS, cadence_days=5, comparison_days=7, recheck_days=7, shadow_days=5, margin_percent=0, extreme_value_ratio=50))
     ops = yaml.safe_load(config.read_text())
     ops |= {"model": MODELS["quantile_regression"], "daily_feed": True}
@@ -130,7 +131,8 @@ def test_the_checker_works_out_the_history_of_a_pool_by_itself(history, monkeypa
         (drop("refit_blocked"), 9, "and was used"),
         (drop("train"), 8, "the calendar asks for a refit"),
     ):
-        status, told = check(changed(history, tmp_path, "model_events", edit), monkeypatch, capsys, "--refit")
+        training = ["--refit"] if check_ == 15 else []  # only what these find needs models trained again
+        status, told = check(changed(history, tmp_path, "model_events", edit), monkeypatch, capsys, *training)
         assert status == 1 and told[verify.CHECKS[check_]][0] == "FAIL" and says in told[verify.CHECKS[check_]][1], (says, told[verify.CHECKS[check_]])
     status, told = check(history, monkeypatch, capsys)  # without training: what depends on it is said to be open
     assert status == 3 and "FAIL" not in {v[0] for v in told.values()} and told[verify.CHECKS[15]][0] == "SKIP"
@@ -142,7 +144,12 @@ def test_a_history_is_held_against_the_finished_study(ran, tmp_path):  # noqa: F
     import sqlite3
 
     out, s, _ = ran
-    report = compare.compare(out / "runs/C/C.db", out, "C")
+    done = tmp_path / "study"  # as main() leaves a finished study
+    done.mkdir()
+    for name in ("daily_scores.csv", "events.csv", "metrics.csv"):
+        shutil.copyfile(out / name, done / name)
+    (done / "study.yaml").write_text(yaml.safe_dump({"values": s}))
+    report = compare.compare(out / "runs/C/C.db", done, "C")
     assert report["same"] and report["differences"] == [] and report["days"] == 40 and report["blocked_refits"] > 0 and report["comparisons"] > 0
     assert report["largest_difference"] <= report["tolerance"] == s["agreement_tolerance"]
     for sql, says in (("UPDATE forecasts SET forecast = forecast + 1e-7 WHERE role = 'champion' AND target_date = '2018-06-10'", "2018-06-10: raw_median"),
@@ -152,7 +159,7 @@ def test_a_history_is_held_against_the_finished_study(ran, tmp_path):  # noqa: F
         shutil.copyfile(out / "runs/C/C.db", tmp_path / "c.db")
         with sqlite3.connect(tmp_path / "c.db") as con:
             con.execute(sql)
-        found = compare.compare(tmp_path / "c.db", out, "C")
+        found = compare.compare(tmp_path / "c.db", done, "C")
         assert not found["same"] and any(says in d for d in found["differences"]), (says, found["differences"][:3])
     with pytest.raises(ValueError, match="no policy X"):
-        compare.compare(out / "runs/C/C.db", out, "X")
+        compare.compare(out / "runs/C/C.db", done, "X")

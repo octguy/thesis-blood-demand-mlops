@@ -1653,8 +1653,8 @@ class Replay:
                     R.fail(CHECKS[15], f"{ts}: v{v} is stored as {apart} away from v{before}, retrained models give {mine}")
             if (held is not None) != self.too_far(apart):
                 R.fail(CHECKS[9], f"{ts}: v{v} is {apart} away from v{before} with a limit of {gate['tolerance']}, and was {'held back' if held else 'used'}")
-        kept = d.get("kept" if held else "replaced")
-        if kept != before:
+        kept = held["det"].get("kept") if held else d.get("replaced")
+        if kept != before or (held and d.get("kept") != before):
             R.fail(CHECKS[12], f"{ts}: the refit v{v} names v{kept}, the version before it is v{before}")
         return held is None
 
