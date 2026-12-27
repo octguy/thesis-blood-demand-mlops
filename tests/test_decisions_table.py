@@ -42,6 +42,7 @@ def test_pool(make, changed, outcome):  # noqa: F811
     assert outcome in {e["event"] for e in against_the_decisions(ctx.store, found, records)}
     table = run(ctx.store.path, sql_of("Decisions"), last="2030-01-01")
     assert list(table["started"]) == [r["started"] for r in records] and "—" not in table.to_numpy()
+    assert not table["quality check"].str.contains("too few for an interval").any()
     kept = table[table["outcome"].str.startswith("kept v")]
     assert len(kept) and set(kept["candidate"]) == {"none"} and kept["quality check"].str.startswith("none better").all() and kept["why"].str.startswith("alert: ").all()
     assert (table[table["why"] == "schedule"]["shadow trial"] == "not used for a refit").any()

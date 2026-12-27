@@ -366,6 +366,13 @@ def test_champion_forecast_date_and_last_run(store):
     assert value(store, "Environment") == f"Prod · {newest}"  # the range ends later: the tile names the last forecast day
 
 
+def test_champion_since_a_refit_uses_the_first_served_forecast(store, tmp_path):
+    db = edited(store, tmp_path)
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE forecasts SET model_version = '99' WHERE role = 'champion' AND target_date >= '2019-02-01'")
+    assert value(db, CHAMPION, last="2019-02-03") == "v99 since 2019-02-01"
+
+
 def test_the_shadow_flag_says_yes_or_no_and_why(store, tmp_path):
     assert re.match(r"(yes · v\d+ against v\d+, night \d+ of 5|no · no candidate on trial; last trial v\d+, .+)$", value(store, "Shadow active"))
     copy = edited(store, tmp_path, shadow_days=None, challenger=None)

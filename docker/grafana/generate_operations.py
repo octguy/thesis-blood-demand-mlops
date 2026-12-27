@@ -78,8 +78,9 @@ SELECT CASE {ENV} WHEN 'bloodcast-prod' THEN 'Prod' WHEN 'bloodcast-dev' THEN 'D
   COALESCE((SELECT MAX(target_date) FROM forecasts WHERE role = 'champion' AND target_date <= {ASOF}), '—') AS value
 """
 CHAMPION = f"""
-SELECT 'v' || f.model_version || COALESCE(' since ' || (
-  SELECT MAX(date) FROM model_events WHERE event IN ('promote', 'rollback') AND model_version = f.model_version AND date <= {ASOF}), '')
+SELECT 'v' || f.model_version || ' since ' || COALESCE(
+  (SELECT MAX(date) FROM model_events WHERE event IN ('promote', 'rollback') AND model_version = f.model_version AND date <= {ASOF}),
+  (SELECT MIN(target_date) FROM forecasts WHERE role = 'champion' AND model_version = f.model_version))
   AS value, CASE WHEN '__MLFLOW_URL__' = '' OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract({state('registered_model')}, '$')
   || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS value_link
 FROM (SELECT (SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date <= {ASOF} ORDER BY target_date DESC LIMIT 1) AS model_version) f
@@ -499,7 +500,7 @@ panels = [
     stat("Model changes", "Automatic: checks, trials and changes of the model in service run by themselves. Paused: a person stopped them; forecasts go on.", AUTOMATION, 19, 5, y=1,
          mappings=[*colors(automatic=GREEN), *begins(paused=ORANGE)], size=14),
     row("Days in the time range", 4),
-    stat("Environment", "Store shown and the last forecast day in the time range. The tiles, tables and charts below follow that day.", ENVIRONMENT, 0, 12, y=5, size=22),
+    stat("Environment", "Store shown and the last forecast day in the time range. The champion and open alerts follow that day.", ENVIRONMENT, 0, 12, y=5, size=22),
     stat("Champion (version in service)", "Version serving the forecast on the day shown, and the date it started serving.", CHAMPION, 12, 12, y=5, size=22),
 ]
 panels[-1]["fieldConfig"]["overrides"] = [opens("value", "MLflow")]
@@ -565,7 +566,7 @@ panels += [
                NIGHTS, 0, C + 15, 24, 6, unit="suffix: s", minimum=0, span=None, overrides=[
                    line("ok", BLUE, points=True, hidden_line=True), line("failed", RED, points=True, hidden_line=True), line("interrupted", ORANGE, points=True, hidden_line=True)]),
     row("Full history · all dates", C + 21),
-    table("Decisions", "All decisions through the latest night, newest first. Started opens the decision run in MLflow. Candidate opens its version. Differences compare candidate pinball loss with the version in service. Negative is better. ${note_rule} The quality check uses earlier nights and can allow a small loss within tolerance. A discarded candidate is a normal outcome. The 95% interval uses the same percentage scale. With fewer than 28 nights or no 14 consecutive nights, the trial has too few observations for an interval and the result is not certain.",
+    table("Decisions", "All decisions through the latest night, newest first. Started opens the decision run in MLflow. Candidate opens its version. Differences compare candidate pinball loss with the version in service. Negative is better. ${note_rule} The quality check uses earlier nights and can allow a small loss within tolerance. A discarded candidate is a normal outcome. The 95% interval uses the same percentage scale. With fewer than 28 nights or no 14 consecutive nights, there are too few observations for an interval and the result is not certain.",
           DECISIONS, C + 22, 24, 26, overrides=[
               hide("started_link"), opens("started", "MLflow"), hide("candidate_link"), opens("candidate", "MLflow"),
               *widths(started=102, candidate=125, why=150, compared_with=135, quality_check=235, shadow_trial=205, outcome=110, in_service=130),

@@ -119,8 +119,9 @@ SELECT CASE {ENV} WHEN 'bloodcast-prod' THEN 'Prod' WHEN 'bloodcast-dev' THEN 'D
   COALESCE((SELECT MAX(target_date) FROM forecasts WHERE role = 'champion' AND target_date <= {ASOF}), '—') AS value
 """
 CHAMPION = f"""
-SELECT 'v' || f.model_version || COALESCE(' since ' || (
-  SELECT MAX(date) FROM model_events WHERE event IN ('promote', 'rollback') AND model_version = f.model_version AND date <= {ASOF}), '')
+SELECT 'v' || f.model_version || ' since ' || COALESCE(
+  (SELECT MAX(date) FROM model_events WHERE event IN ('promote', 'rollback') AND model_version = f.model_version AND date <= {ASOF}),
+  (SELECT MIN(target_date) FROM forecasts WHERE role = 'champion' AND model_version = f.model_version))
   AS value, CASE WHEN '__MLFLOW_URL__' = '' OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || {text(state('registered_model'))}
   || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS value_link
 FROM (SELECT (SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date <= {ASOF} ORDER BY target_date DESC LIMIT 1) AS model_version) f
@@ -319,7 +320,8 @@ def decision_rows(position):
     return f"""
 SELECT started, COALESCE(NULLIF(candidate, ''), 'none') AS candidate, why,
   COALESCE(NULLIF("compared with", ''), CASE WHEN why = 'first model' THEN 'none, first model' ELSE 'none' END) AS "compared with",
-  "quality check", CASE WHEN "shadow trial" LIKE '% nights · % nights are too few for an interval: %'
+  replace("quality check", ' nights are too few for an interval: not certain', ' nights, not certain') AS "quality check",
+  CASE WHEN "shadow trial" LIKE '% nights · % nights are too few for an interval: %'
     THEN substr("shadow trial", 1, {cut} - 1) || ' nights · ' || substr("shadow trial", {position}("shadow trial", 'are too few for an interval: ') + length('are too few for an interval: '))
     ELSE "shadow trial" END AS "shadow trial", outcome, COALESCE(NULLIF("in service", ''), 'not applicable') AS "in service", dataset,
   candidate_link, COALESCE('__MLFLOW_URL__/#/runs/' || decision_run || '?workflowType=machine_learning&startTimeLabel=ALL', '') AS started_link
