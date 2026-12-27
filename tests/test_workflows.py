@@ -589,13 +589,16 @@ def test_only_a_release_on_main_starts_a_deployment_that_nothing_cuts_off():
     assert [s["run"] for s in start["steps"]] == ['gh workflow run deploy-aws.yml --repo "$GITHUB_REPOSITORY" --ref main -f commit="$GITHUB_SHA" -f only_if_changed=true']
     flow, on = _load("deploy-aws.yml")
     assert set(on) == {"workflow_dispatch"} and flow["concurrency"] == {"group": "deploy-aws", "cancel-in-progress": False} and flow["permissions"] == {}
-    job = flow["jobs"]["deploy"]
-    assert job["if"] == "github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ENABLED == 'true'"
-    assert job["permissions"] == {"actions": "read", "contents": "read", "id-token": "write", "packages": "read"}
-    aws = next(s["with"] for s in job["steps"] if "configure-aws-credentials" in s.get("uses", ""))
-    assert aws["mask-aws-account-id"] is True and "aws-access-key-id" not in aws and job["timeout-minutes"] * 60 < aws["role-duration-seconds"]
-    # What a person types reaches the shell only as a variable, never as text of the script.
-    assert not any("${{" in s.get("run", "") for s in job["steps"])
+    first, *later = flow["jobs"].values()
+    assert first["if"] == "github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ENABLED == 'true'" and all("check" in j["needs"] for j in later)
+    needed = {"contents": "read", "id-token": "write"}
+    assert {n: j["permissions"] for n, j in flow["jobs"].items()} == {
+        "check": {**needed, "actions": "read"}, "copy": {**needed, "packages": "read"}, "pages": needed, "night": needed, "verify": needed}
+    for job in flow["jobs"].values():
+        aws = next(s["with"] for s in job["steps"] if "configure-aws-credentials" in s.get("uses", ""))
+        assert aws["mask-aws-account-id"] is True and "aws-access-key-id" not in aws and job["timeout-minutes"] * 60 < aws["role-duration-seconds"]
+        # What a person types reaches the shell only as a variable, never as text of the script.
+        assert not any("${{" in s.get("run", "") for s in job["steps"])
     assert not any("id-token" in (j.get("permissions") or {}) for f in WORKFLOWS.glob("*.yml") if f.name != "deploy-aws.yml" for j in _load(f.name)[0]["jobs"].values())
 
 

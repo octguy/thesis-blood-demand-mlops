@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Moves AWS to the application image that CI released for one commit. Called by .github/workflows/deploy-aws.yml; see CD.md.
 
-    deploy.py --repo OWNER/NAME --commit SHA [--only-if-changed] [--note TEXT]
+    deploy.py --repo OWNER/NAME --commit SHA [--only-if-changed] [--note TEXT] [--step NAME --digest SHA256]
 
 Terraform owns the infrastructure; this changes only the version. It copies the running task definitions and replaces the image in
 them, so a change in infra/ecs itself still needs `terraform apply`. The nights follow only after the pages work with the new
@@ -61,7 +61,7 @@ def released_image(repo, commit):
     with tempfile.TemporaryDirectory() as folder:
         run("gh", "run", "download", str(runs[0]["id"]), "--repo", repo, "--name", f"release-app-{commit}", "--dir", folder)
         text = (Path(folder) / "release.env").read_text(encoding="utf-8")
-    found = re.fullmatch(rf"# Commit {commit}, app only\nBLOODCAST_IMAGE=(ghcr\.io/{re.escape(repo.lower())}@sha256:[0-9a-f]{{64}})\n", text)
+    found = re.fullmatch(rf"# Commit {commit}, app only\nBLOODCAST_IMAGE=({re.escape(ghcr(repo))}@sha256:[0-9a-f]{{64}})\n", text)
     if not found:
         raise Stop("release.env does not describe the image of this commit")
     return found[1]
@@ -149,10 +149,12 @@ def commit_of(image):
 
 
 def wait(what, ready, minutes):
-    end = time.monotonic() + minutes * 60
+    start = time.monotonic()
     while not ready():
-        if time.monotonic() > end:
-            raise Stop(f"{what}: not within {minutes} minutes")
+        passed = time.monotonic() - start
+        if passed > minutes * 60:
+            raise Stop(f"{what}: gave up after {minutes} minutes")
+        print(f"{passed:4.0f} s: {what}", flush=True)
         time.sleep(POLL)
 
 
@@ -175,32 +177,66 @@ def broken_containers():
     return sorted(c["name"] for t in found for c in t["containers"] if c["lastStatus"] != "RUNNING" and c.get("exitCode") != 0)
 
 
-def deploy(repo, commit, only_if_changed, note):
-    source = released_image(repo, commit)
-    service = service_state()
-    pages, night = definition(service["taskDefinition"]), definition(f"{NAME}-nightly")
-    running = app_image(pages)
-    digest = source.split("@")[1]
-    if running.endswith(digest) and app_image(night).endswith(digest):
-        return say(f"Already running {commit[:7]}.")
+def ghcr(repo):
+    return f"ghcr.io/{repo.lower()}"
+
+
+def repository():
+    """Our repository on ECR, as the running pages name it."""
+    return app_image(definition(service_state()["taskDefinition"])).split("@")[0]
+
+
+# --- the steps. In GitHub Actions each one is a job on a machine of its own, so each asks AWS again what is running. ---
+def check(args):
+    """Is there anything to deploy? Returns the digest, or None. Changes nothing."""
+    digest = released_image(args.repo, args.commit).split("@")[1]
+    running, night = app_image(definition(service_state()["taskDefinition"])), app_image(definition(f"{NAME}-nightly"))
+    if running.endswith(digest) and night.endswith(digest):
+        return say(f"Already running {args.commit[:7]}.")
     before = commit_of(running)
-    if only_if_changed and before and app_image(night) == running and not changed(before, commit, *image_inputs()):
+    if args.only_if_changed and before and night == running and not changed(before, args.commit, *image_inputs()):
         return say(f"Not deployed: nothing in the image changed since {before[:7]}, which keeps running.")
-    if before and changed(before, commit, "infra/ecs/*.tf", "infra/ecs/task", "infra/ecs/iam"):
+    if before and changed(before, args.commit, "infra/ecs/*.tf", "infra/ecs/task", "infra/ecs/iam"):
         say("::warning::infra/ecs changed since the running version. This run does not change the infrastructure: compare with `terraform plan`.")
-    image = copy_image(source, running.split("@")[0], commit)
+    say(f"To deploy: {args.commit[:7]}. Running now: {before[:7] if before else 'unknown'}.")
+    return digest
+
+
+def copy(args):
+    copy_image(f"{ghcr(args.repo)}@{args.digest}", repository(), args.commit)
+    say("The image is on ECR.")
+
+
+def pages(args):
     wait("a night is still running", no_night_is_running, 30)  # it needs MLflow, which is about to restart
-    if not running.endswith(digest):
-        revision = register(pages, image, note)
-        aws("ecs", "update-service", "--cluster", NAME, "--service", NAME, "--task-definition", revision)
-        wait("the new version", switched_to(revision), 25)
-    register(night, image, note)  # the schedule always starts the newest revision
-    aws("ssm", "put-parameter", "--name", f"/{NAME}/app-digest", "--value", digest, "--type", "String", "--overwrite")  # for Terraform
-    say(f"Deployed {commit[:7]} (before: {before[:7] if before else 'unknown'}). The pages and the nights use the new image.")
+    task = definition(service_state()["taskDefinition"])
+    running = app_image(task)
+    if running.endswith(args.digest):
+        return say("The pages already use this image.")
+    revision = register(task, f"{running.split('@')[0]}@{args.digest}", args.note)
+    aws("ecs", "update-service", "--cluster", NAME, "--service", NAME, "--task-definition", revision)
+    wait("the new version is not healthy yet", switched_to(revision), 25)
+    say("The pages use the new image.")
+
+
+def night(args):
+    image = app_image(definition(service_state()["taskDefinition"]))
+    if not image.endswith(args.digest):  # for example a job of an old run that is started again
+        raise Stop("the pages run another version, so the nights were not changed")
+    register(definition(f"{NAME}-nightly"), image, args.note)  # the schedule always starts the newest revision
+    aws("ssm", "put-parameter", "--name", f"/{NAME}/app-digest", "--value", args.digest, "--type", "String", "--overwrite")  # for Terraform
+    say("The nights use the new image, and it is recorded for Terraform.")
+
+
+def verify(args):
     time.sleep(POLL)
     broken = broken_containers()
     if broken:
         raise Stop(f"deployed, but these containers are not running: {', '.join(broken)}")
+    say(f"Deployed {args.commit[:7]}. Every container is running.")
+
+
+STEPS = {"copy": copy, "pages": pages, "night": night, "verify": verify}  # after `check`, in this order
 
 
 def main():
@@ -209,9 +245,21 @@ def main():
     parser.add_argument("--commit", required=True)
     parser.add_argument("--only-if-changed", action="store_true", help="do nothing when the image has the same content")
     parser.add_argument("--note", default="", help="reason, when the configuration or the data changed on purpose")
+    parser.add_argument("--step", choices=["check", *STEPS], help="only this step; without it, all of them")
+    parser.add_argument("--digest", default="", help="what the step `check` found; needed by the later steps")
     args = parser.parse_args()
     try:
-        deploy(args.repo, args.commit, args.only_if_changed, args.note)
+        if args.step in STEPS:
+            if not re.fullmatch(r"sha256:[0-9a-f]{64}", args.digest):
+                raise Stop("this step needs the digest that the step `check` found")
+            return STEPS[args.step](args)
+        args.digest = check(args)
+        if args.step:  # for the next jobs; an empty digest skips them. Never the address on ECR: it holds the account number
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                output.write(f"digest={args.digest or ''}\n")
+        elif args.digest:
+            for step in STEPS.values():
+                step(args)
     except Stop as reason:
         say(f"::error::{reason}")
         sys.exit(1)

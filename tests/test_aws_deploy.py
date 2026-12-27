@@ -1,4 +1,5 @@
-"""infra/ecs/deploy.py, run for real in a made-up repository against stand-ins for GitHub, AWS and Docker."""
+"""infra/ecs/deploy.py, run for real in a made-up repository against stand-ins for GitHub, AWS and Docker. Every test runs it
+twice: in one go, as from a laptop, and as the jobs of deploy-aws.yml."""
 
 import json
 import shutil
@@ -7,6 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 ECR = "111122223333.dkr.ecr.test-1.amazonaws.com/images"
@@ -68,8 +70,32 @@ def _task(family, containers):
             "registeredBy": "someone", "executionRoleArn": "arn:execution", "containerDefinitions": containers}
 
 
-@pytest.fixture
-def cloud(tmp_path):
+def _jobs():
+    return yaml.safe_load((ROOT / ".github/workflows/deploy-aws.yml").read_text(encoding="utf-8"))["jobs"]
+
+
+def _as_jobs(commit, args, repo, env):
+    """What GitHub does with deploy-aws.yml: the real command of every job, in order, until one fails or there is nothing to deploy."""
+    note = args[args.index("--note") + 1] if "--note" in args else ""
+    env = {**env, "PATH": f"{env['PATH']}:{Path(sys.executable).parent}:/usr/bin:/bin", "GITHUB_REPOSITORY": "Me/App", "COMMIT": commit, "NOTE": note, "ONLY": "--only-if-changed" if "--only-if-changed" in args else ""}
+    out, digest = "", ""
+    for name, job in _jobs().items():
+        output = Path(env["HOME"]) / f"output-{name}"
+        output.write_text("")
+        command = job["steps"][-1]["run"].replace("python3 ", f"'{sys.executable}' ", 1)
+        done = subprocess.run(["bash", "-e", "-c", command], cwd=repo, env={**env, "DIGEST": digest, "GITHUB_OUTPUT": str(output)}, capture_output=True, text=True, check=False)
+        assert "Traceback" not in done.stderr, done.stderr
+        out += done.stdout
+        if name == "check":
+            digest = output.read_text().strip().removeprefix("digest=")
+            assert ECR.split(".")[0] not in output.read_text()  # GitHub drops an output that holds the masked account number
+        if done.returncode or not digest:
+            break
+    return subprocess.CompletedProcess([], done.returncode, out, done.stderr)
+
+
+@pytest.fixture(params=["in one go", "as jobs"])
+def cloud(tmp_path, request):
     repo, home = tmp_path / "repo", tmp_path / "bin"
     home.mkdir()
     (home / "fake.py").write_text(FAKE)
@@ -109,7 +135,10 @@ def cloud(tmp_path):
         (home / "world.json").write_text(json.dumps(world))
         (home / "log").write_text("")
         env = {"PATH": str(home), "HOME": str(tmp_path), "FAKE": str(home), "DEPLOY_POLL": "0"}
-        done = subprocess.run([sys.executable, "infra/ecs/deploy.py", "--repo", "Me/App", "--commit", target, *args], cwd=repo, env=env, capture_output=True, text=True, check=False)
+        if request.param == "as jobs" and "--step" not in args:
+            done = _as_jobs(target, args, repo, env)
+        else:
+            done = subprocess.run([sys.executable, "infra/ecs/deploy.py", "--repo", "Me/App", "--commit", target, *args], cwd=repo, env=env, capture_output=True, text=True, check=False)
         assert "Traceback" not in done.stderr, done.stderr
         calls = [json.loads(line) for line in (home / "log").read_text().splitlines()]
         assert "made-up-password" not in json.dumps(calls) + done.stdout
@@ -167,6 +196,26 @@ def test_an_interrupted_deployment_is_finished_without_restarting_the_pages(clou
     half = {f"{ARN}{n}:3": _task(n, [{"name": n, "image": f"{ECR}@{d}"}]) for n, d in (("service", NEW), ("nightly", OLD))}
     _, changing, _ = cloud(target, "--only-if-changed", tasks=half, images={OLD: [], NEW: [target]})
     assert changing == ["register-task-definition", "put-parameter"]
+
+
+def test_the_nights_never_get_a_version_that_the_pages_do_not_run(cloud):
+    """A job of an old run that is started again after a newer deployment."""
+    done, changing, _ = cloud(cloud.commit("src/new.py"), "--step", "night", "--digest", NEW)
+    assert done.returncode == 1 and changing == [] and "the pages run another version" in done.stdout
+
+
+@pytest.mark.parametrize("step", ["copy", "pages", "night", "verify"])
+def test_a_later_step_does_nothing_without_the_digest_of_the_check(cloud, step):
+    done, changing, _ = cloud(cloud.commit("src/new.py"), "--step", step)
+    assert done.returncode == 1 and changing == []
+
+
+def test_every_step_is_one_job_and_each_waits_for_the_one_before():
+    jobs = _jobs()
+    assert list(jobs) == ["check", "copy", "pages", "night", "verify"]
+    assert [j.get("needs") for j in jobs.values()] == [None, ["check"], ["check", "copy"], ["check", "pages"], ["check", "night"]]
+    assert jobs["copy"]["if"] == "needs.check.outputs.digest != ''" and not any("if" in jobs[j] for j in ("pages", "night", "verify"))  # skipped or failed: the rest does not start
+    assert all(f"--step {name} " in job["steps"][-1]["run"] for name, job in jobs.items())
 
 
 def test_it_waits_for_a_running_night(cloud):
