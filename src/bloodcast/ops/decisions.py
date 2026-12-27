@@ -17,7 +17,7 @@ from mlflow.entities import LoggedModelOutput, Metric, Param, RunTag
 
 from .. import development
 from ..run_tags import HIDDEN, rule_words
-from ..tracking import declare_source
+from ..tracking import declare_source, in_words, model_name
 from . import baseline, evidence, explained, lineage, notes, records, shadow
 
 KEY = HIDDEN + "decision_key"  # the same decision of the same history; a history that starts over has other times
@@ -110,7 +110,12 @@ def sentences(r: dict) -> dict[str, str]:
     if check.get("limit") is not None:
         verdict += f" (được kém tối đa {check['limit']:g} %)".replace(".", ",")
     if check.get("distance") is not None:
-        verdict += f", dự báo khác bản trước trung bình {check['distance']:.2f} túi".replace(".", ",")
+        gate = check.get("gate") or {}
+        verdict += (f", dự báo {'cho ' + str(gate['window_days']) + ' ngày trước đó ' if gate.get('window_days') else ''}khác bản trước trung bình {check['distance']:.2f} túi"
+                    + (f", mức cho phép {gate['tolerance']:.2f}" if gate else "")).replace(".", ",")
+    if check.get("ranked"):
+        verdict += (f", đề xuất {model_name(check['proposed'])}" if check["proposed"] else "") + f". Đã so {in_words(check['models'])} mô hình (pinball): " + "; ".join(
+            f"{model_name(m)} {v:.2f}".replace(".", ",") for m, v in check["ranked"])
     days = f"trên {check['first_day']} – {check['last_day']}" if check.get("last_day") else ""
     reason = {"initial": "mô hình đầu tiên", "schedule": "đến lịch", "manual": "người vận hành yêu cầu"}.get(r["trigger"]) or f"cảnh báo {rule_words(r['rule'], 1)}"
     if r["follows"]:
@@ -127,7 +132,7 @@ def sentences(r: dict) -> dict[str, str]:
 
 def describe(r: dict, public: bool = True) -> str:
     said, words, service = lineage.shown(r), sentences(r), r["service"]
-    lines = {"Bắt đầu": said["started"], "Ứng viên": said["candidate"].replace("not registered", "không đăng ký") or "không có", "So với": said["compared with"] or "không có",
+    lines = {"Bắt đầu": said["started"], "Ứng viên": "không có" if said["candidate"] == "none" else said["candidate"].replace("not registered", "không đăng ký"), "So với": f"v{r['compared_with']}" if r["compared_with"] else "không có",
              **{k: v for k, v in words.items() if public or k == "Quyết định"},
              "Thời gian dùng": f"{service['from']} đến {'nay' if service['current'] else service['to']}, {service['nights']} đêm" if service else "chưa dùng"}
     return ("Một quyết định, từ lúc kiểm tra ứng viên đến khi dùng hoặc loại.\n\n" + "\n".join(f"- **{a}:** {b}" for a, b in lines.items())

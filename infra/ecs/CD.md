@@ -86,7 +86,7 @@ Làm ở `infra/ecs`, trong [phiên đăng nhập](TRIEN-KHAI.md#mở-phiên-đ�
    ```
 
    Phải thấy `BACKUP OK s3://...` rồi `LOADED, last night 2019-11-30`.
-5. Mở lại các trang. Bảng **Decisions** phải có các dòng "best of 7 models". Chạy thử một đêm: `./job.sh night` phải in `NIGHT OK, last forecast 2019-12-01`.
+5. Mở lại các trang. Bảng **Decisions** phải có các dòng "7 models compared". Chạy thử một đêm: `./job.sh night` phải in `NIGHT OK, last forecast 2019-12-01`.
 
 ### Quay về thiết kế cũ
 

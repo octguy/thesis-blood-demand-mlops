@@ -103,7 +103,7 @@ def make(tmp_path, empty_mlflow, monkeypatch):
             "initial_validation": {"start": str(day(-WARM_UP).date()), "end": str(day(-1).date()), "refit_every_days": WARM_UP if once else numbers["cadence_days"]},
             "calibration": None if kind in policies.RAW else {"window_days": ERRORS, "gamma": 0.0},
             "monitoring": {"window_days": WINDOW, "rules": {**({"upper_misses": LEVEL} if kind == "pool" else {}), **(people or {})}},
-            "policy": {"kind": kind, **{k: numbers[k] for k in policies.NUMBERS[kind]}},
+            "policy": {"kind": kind, **{k: numbers[k] for k in policies.NUMBERS[kind]}, **{k: v for k, v in changed.items() if k == "refit_gate"}},
         }
         path = home / "ops.yaml"
         path.write_text(yaml.safe_dump(ops, sort_keys=False))

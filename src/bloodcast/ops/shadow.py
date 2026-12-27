@@ -73,16 +73,19 @@ def _performance(rows: list[dict], unit: str, simple: list[dict] | None) -> list
     return out
 
 
-def _side_by_side(state: dict, record: dict, version: str, against: str) -> list[dict]:
+TREES = {"HistGBDT", "LightGBM", "XGBoost"}
+
+
+def _side_by_side(state: dict, record: dict, version: str, against: str, models: dict[str, str]) -> list[dict]:
     runs, kinds = state.get("runs", {}), {}
     if state.get("champion") == against:
         kinds[against] = (state.get("champion_spec") or {}).get("kind")
     kinds[version] = record["kind"]
     lines = []
     for what, value in (
-        ("version", lambda v, r: f"v{v}"), ("model kind", lambda v, r: lineage._name({"model_kind": r.get("model_kind") or kinds.get(v)})), ("inputs", lambda v, r: r.get("columns")),
+        ("version", lambda v, r: f"v{v}"), ("model kind", lambda v, r: models.get(v) or lineage._name({"model_kind": r.get("model_kind") or kinds.get(v)})), ("inputs", lambda v, r: r.get("columns")),
         ("settings", lambda v, r: r.get("settings")), ("trained on", lambda v, r: f"{r['train_start']} to {r['train_end']}" if r.get("train_end") else None),
-        ("learned", lambda v, r: registry.in_words(r.get("learned")) or "no plain coefficients"),
+        ("learned", lambda v, r: registry.in_words(r.get("learned")) or ("trees, which have no coefficients" if models.get(v) in TREES else "no plain coefficients")),
         ("dataset version", lambda v, r: r.get("data_version")),
     ):
         mine, theirs = (value(v, runs.get(v, {})) or "not recorded" for v in (version, against))
@@ -116,6 +119,9 @@ def trials(store, records: list[dict] | None = None) -> list[dict]:
     unit = (state.get("display") or {}).get("unit", "units")
     unit = "bags" if unit == "túi" else unit
     planned = state.get("shadow_days")
+    # A pool names each of its models; two of them can be of one kind.
+    trained = ((e["model_version"], json.loads(e["details"])) for e in store.query("SELECT model_version, details FROM model_events WHERE event = 'train'"))
+    models = {v: lineage._name(d) for v, d in trained if d.get("model")}
     for r in reversed(records if records is not None else lineage.build(store)):
         if "nights" not in r["trial"]:
             continue
@@ -150,7 +156,7 @@ def trials(store, records: list[dict] | None = None) -> list[dict]:
         out.append({
             "id": r["id"], "from": begun, "to": last, "running": running, "version": version, "against": against, "title": head,
             "means": means, "certainty": sure, "average": _average(simple_scores(store, state["quantiles"]), nights), "would_win": bool(would) if means else None,
-            "who": [*_side_by_side(state, r, version, against)],
+            "who": [*_side_by_side(state, r, version, against, models)],
             "progress": [{"what": k, "said": v} for k, v in (
                 ("status", "running" if running else "finished"), ("nights compared", f"{len(nights)} of {planned}" + (f", {left_out} without a real number left out of both sides" if left_out else "")),
                 ("started", begun), ("decision expected" if running else "decided", str(due)), ("why it started", r["why"]), ("decision record", r["id"]),

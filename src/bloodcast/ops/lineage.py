@@ -129,7 +129,7 @@ def _name(d: dict) -> str:
     return model_name(algorithm(name)) if name else ""
 
 
-def _check(first: str, events: list[dict], details: dict[str, dict], tolerance: float | None = None) -> dict:
+def _check(first: str, events: list[dict], details: dict[str, dict], tolerance: float | None = None, refit_gate: dict | None = None) -> dict:
     """The quality check before a candidate may forecast anything beside the version in service."""
     d, train = details[first], details.get("train", {})
     if first in ("gate_pass", "gate_fail"):
@@ -147,10 +147,12 @@ def _check(first: str, events: list[dict], details: dict[str, dict], tolerance: 
         change = percent(others.get(best), scores[active])
         simple, words = _simple(d.get("average_pinball"), scores[active])
         verdict = "passed" if proposed else "none better"
+        ranked = [(m, scores[m]) for m in sorted(scores, key=scores.get)]
+        compared = f"{len(scores)} models compared: " + ", ".join(f"{model_name(m)} {v:.2f}" + (" (in service)" if m == active else "") for m, v in ranked)
         if "refit_invalid" in details:
             verdict = "failed, first forecast not valid"
-        return {"verdict": verdict, "difference": change, "nights": None, "first_day": d["first_day"], "last_day": d["last_day"], "best": best, "models": len(scores), "certainty": baseline.of_event(d, change), "base": scores[active], "average": simple,
-                "text": " · ".join(filter(None, (verdict, f"best of {len(scores)} models: {model_name(best)} {_sure(change, d, scores[active])}", f"{d['first_day']} to {d['last_day']}", words)))}
+        return {"verdict": verdict, "difference": change, "nights": None, "first_day": d["first_day"], "last_day": d["last_day"], "best": best, "proposed": proposed, "models": len(scores), "ranked": ranked, "certainty": baseline.of_event(d, change), "base": scores[active], "average": simple,
+                "text": " · ".join(filter(None, (verdict, f"{model_name(best)} {'proposed' if proposed else 'is the best of the others'}: {_sure(change, d, scores[active])}", compared, f"{d['first_day']} to {d['last_day']}", words)))}
     if train.get("reason") == "initial":
         p = details.get("promote", {})
         simple, words = _simple(p.get("average_pinball"), p.get("reference_pinball"))
@@ -162,9 +164,10 @@ def _check(first: str, events: list[dict], details: dict[str, dict], tolerance: 
         return {"verdict": "failed", "text": "failed · first forecast not valid"}
     if train.get("distance") is not None:
         verdict = "failed" if "refit_blocked" in details else "passed"
-        limit = details.get("refit_blocked", {}).get("tolerance")
-        return {"verdict": verdict, "distance": train["distance"],
-                "text": f"{verdict} · forecasts {train['distance']:.2f} apart from the version before" + (f", limit {limit:g}" if limit is not None else "")}
+        gate = details.get("refit_blocked") or refit_gate or {}
+        limit, days = gate.get("tolerance"), gate.get("window_days")
+        return {"verdict": verdict, "distance": train["distance"], "gate": {"tolerance": limit, "window_days": days} if limit is not None else None,
+                "text": f"{verdict} · forecasts {'of the ' + str(days) + ' days before it are ' if days else ''}{train['distance']:.2f} apart from the version before" + (f", limit {limit:.2f}" if limit is not None else "")}
     return {"verdict": "passed", "text": "passed · first forecast valid, not compared"}
 
 
@@ -194,7 +197,7 @@ def build(store) -> list[dict]:
         against = head.get("champion_version") or (events[0]["model_version"] if first == "comparison" else None) or lead.get("replaced") or lead.get("kept") or (
             head.get("replaced") if manual else None)
         used = [n for n in ("refit_invalid", "refit_blocked") if n in details and len(versions) <= 1]
-        check = _check(first, events, details, tolerance(state, day))
+        check = _check(first, events, details, tolerance(state, day), (state.get("policy") or {}).get("refit_gate"))
         promote, ended = details.get("promote"), next((e for e in events if e["event"] in ("reject", "shadow_abort")), None)
         promoted_on = next((e["date"] for e in events if e["event"] == "promote"), None)
         trial, status, on, outcome = {"text": NOT_USED}, "kept", None, ""
@@ -252,13 +255,13 @@ def build(store) -> list[dict]:
 
 
 def shown(record: dict) -> dict[str, str]:
-    """The words of one record, as the table shows them. An empty cell has no meaning for that kind of decision."""
+    """The words of one record, as the table shows them. No cell is empty: what a kind of decision cannot have is said."""
     service, versions = record["service"], " → ".join(f"v{v}" for v in record["versions"])
-    never = "" if record["manual"] or not record["versions"] else "not yet" if record["status"] == "trial" else "never"
+    never = "no change of model" if record["manual"] or not record["versions"] else "not yet" if record["status"] == "trial" else "never"
     kind = record["kind"] if record["status"] != "kept" else ""
     return {
-        "started": record["started"], "candidate": " · ".join(filter(None, (versions or ("" if record["manual"] or not kind else "not registered"), kind))),
-        "why": record["why"], "compared with": f"v{record['compared_with']}" if record["compared_with"] else "",
+        "started": record["started"], "candidate": " · ".join(filter(None, (versions or ("none" if record["manual"] or not kind else "not registered"), kind))),
+        "why": record["why"], "compared with": f"v{record['compared_with']}" if record["compared_with"] else "nothing before it" if record["initial"] else "no version",
         "quality check": record["check"]["text"], "shadow trial": record["trial"]["text"], "outcome": record["outcome"],
         "in service": f"{service['from']} – {'now' if service['current'] else service['to']} · {service['nights']} nights served" if service else never,
         "dataset": f"{record['dataset'][:8]}{' · to ' + record['through'] if record['through'] else ''}" if record["dataset"] else "not recorded",
