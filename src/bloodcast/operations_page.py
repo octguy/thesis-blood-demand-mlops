@@ -132,7 +132,9 @@ def _color(colors: dict, text: str) -> str | None:
 def _table(panel: dict, rows: list[dict]) -> str:
     if not rows:
         return '<p class="note">Nothing to show.</p>'
-    names = [k for k in rows[0] if k not in panel["hidden"] and not k.endswith("_link")]
+    # A table with nothing to list says so in one cell, and its columns without any value are not shown.
+    said = len(rows) > 1 or list(rows[0].values()).count(None) < len(rows[0]) - 1
+    names = [k for k in rows[0] if k not in panel["hidden"] and not k.endswith("_link") and (said or rows[0][k] is not None)]
     body = []
     for r in rows:
         cells = []
@@ -230,7 +232,7 @@ def render(query, env: str, start: date | None, end: date | None, dialect: str =
     anchors = " · ".join(f'<a href="{escape(u, True)}" target="_blank" rel="noopener noreferrer">{t}</a>' for t, u in links)
     everything = urlencode({"env": env})
     # Closed to one line when this store never had a trial.
-    has_trial = any("<tr><td" in t for t in trial)
+    has_trial = not titles.get("${shadow_none}")
     shadow = (f'<details class="block" open><summary><b>{escape(heading)}</b></summary><div class="charts">{"".join(trial)}</div></details>'
               if has_trial else f'<p class="block">{escape(heading)}</p>')
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

@@ -130,9 +130,14 @@ def whole(key):
 
 
 NEXT_REFIT = later(LAST_DAY, f"1 + ({whole('cadence_days')} - (({LAST_DAY})::date - ({FIRST_DAY})::date + 1) % {whole('cadence_days')}) % {whole('cadence_days')}")
-NEXT_COMPARISON = later(LAST_DAY, f"GREATEST(1, {whole('comparison_days')} - {numbers_since(FIRST_DAY)}, "
-                        f"CASE WHEN {LAST_COMPARISON} IS NULL THEN 1 ELSE {whole('recheck_days')} - {numbers_since(LAST_COMPARISON)} END)")
-TRIAL_ENDS = f"COALESCE((({LAST_DAY})::date + GREATEST(1, ({text(state('shadow_days'))})::numeric::int - (SELECT COUNT(*) FROM {each(state('shadow_scores'))})::int))::text || ' · ', '') || 'trial of v' || {CHALLENGER_VERSION} || ' ends'"
+# GREATEST ignores a NULL where MAX of SQLite gives NULL, so what may be missing is added once more, times zero.
+ENOUGH_DAYS = f"({whole('comparison_days')} - {numbers_since(FIRST_DAY)})"
+SINCE_LAST = f"(CASE WHEN {LAST_COMPARISON} IS NULL THEN 1 ELSE {whole('recheck_days')} - {numbers_since(LAST_COMPARISON)} END)"
+NEXT_COMPARISON = later(LAST_DAY, f"GREATEST(1, {ENOUGH_DAYS}, {SINCE_LAST}) + 0 * ({ENOUGH_DAYS} + {SINCE_LAST})")
+# GREATEST ignores a NULL, so a trial of unknown length is asked for first.
+SHADOW_NIGHTS = text(state("shadow_days"))
+TRIAL_ENDS = (f"CASE WHEN {SHADOW_NIGHTS} IS NULL OR {LAST_DAY} IS NULL THEN '' ELSE COALESCE((GREATEST(({LAST_DAY})::date, COALESCE({text(state('shadow_start'))}, {LAST_DAY})::date) + "
+              f"GREATEST(1, ({SHADOW_NIGHTS})::numeric::int - (SELECT COUNT(*) FROM {each(state('shadow_scores'))})::int))::text || ' · ', '') END || 'trial of v' || {CHALLENGER_VERSION} || ' ends'")
 NEXT_REVIEW = f"""
 WITH p AS (
   SELECT {LAST_TRAIN} AS trained, {LAST_DAY} AS day,
@@ -193,7 +198,7 @@ FROM h, LATERAL {each('h.incidents')} AS i(value)
 )
 SELECT * FROM active
 UNION ALL
-SELECT CASE WHEN EXISTS (SELECT 1 FROM h) THEN 'None open' ELSE 'Nothing recorded' END,
+SELECT CASE WHEN EXISTS (SELECT 1 FROM h) THEN 'No alert is open' ELSE 'Nothing recorded' END,
        NULL, NULL, NULL, NULL, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM active)
 ORDER BY severity, since
@@ -262,7 +267,7 @@ def later_column(name):
 
 LOG_URL, RUNNER = later_column("log_url"), later_column("runner")
 FLOW_RUNS = f"""
-SELECT n.forecast_date AS day, n.status_now || COALESCE(' · ' || n.error_class || COALESCE(': ' || n.error_message, ''), '') AS status, COALESCE('v' || f.model_version, '') AS model,
+SELECT n.forecast_date AS day, CASE WHEN n.repaired THEN 'repaired later · ' ELSE '' END || n.status_now || COALESCE(' · ' || n.error_class || COALESCE(': ' || n.error_message, ''), '') AS status, COALESCE('v' || f.model_version, '') AS model,
   CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(substr(COALESCE(v.dvc_md5, d.data_seen_sha256), 1, 8) || COALESCE(' · to ' || CASE WHEN v.last_data_date IS NOT NULL
     THEN LEAST(v.last_data_date, {later('n.forecast_date', -1)}) ELSE (SELECT MAX(o.observed_date) FROM night_details o WHERE o.forecast_date <= n.forecast_date AND o.observed_value IS NOT NULL) END, ''), 'not recorded') END AS dataset,
   CASE WHEN f.target_date IS NULL THEN '' ELSE COALESCE(COALESCE((SELECT (c.value ->> 'name') || ' · ' FROM {each(state('configurations'))} AS c(value)
@@ -279,12 +284,13 @@ SELECT n.forecast_date AS day, n.status_now || COALESCE(' · ' || n.error_class 
 FROM (SELECT attempt_id, forecast_date, started_at, finished_at, seconds, status, error_class, error_message, flow_run_id, rowid AS id,
     CASE WHEN COALESCE({LOG_URL}, '') != '' THEN {LOG_URL} WHEN '__PREFECT_URL__' = '' OR NOT {PROD} OR COALESCE(flow_run_id, '') = '' OR COALESCE({RUNNER}, 'Prefect') != 'Prefect' THEN ''
          ELSE '__PREFECT_URL__/runs/flow-run/' || flow_run_id || '?tab=Logs' END AS log,
+    status != 'ok' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.forecast_date = night_runs.forecast_date AND m.rowid > night_runs.rowid AND m.status = 'ok') AS repaired,
     CASE WHEN status = 'started' AND EXISTS (SELECT 1 FROM night_runs m WHERE m.rowid > night_runs.rowid) THEN 'interrupted'
          WHEN status = 'started' THEN 'running' ELSE status END AS status_now FROM night_runs WHERE {within('forecast_date')}) n
 LEFT JOIN forecasts f ON f.role = 'champion' AND f.target_date = n.forecast_date AND n.status_now = 'ok'
 LEFT JOIN data_versions v ON v.forecast_date = n.forecast_date AND n.status_now = 'ok'
 LEFT JOIN night_details d ON d.forecast_date = n.forecast_date AND n.status_now = 'ok'
-ORDER BY CASE n.status_now WHEN 'failed' THEN 0 WHEN 'interrupted' THEN 1 ELSE 2 END, n.forecast_date DESC, n.id DESC
+ORDER BY CASE WHEN n.repaired THEN 2 WHEN n.status_now = 'failed' THEN 0 WHEN n.status_now = 'interrupted' THEN 1 ELSE 2 END, n.forecast_date DESC, n.id DESC
 """
 SHOWN = ("started", "candidate", "why", "compared with", "quality check", "shadow trial", "outcome", "in service", "dataset")
 DECISIONS = f"""
@@ -294,12 +300,16 @@ SELECT {fields(SHOWN)},
 FROM {each(state('decision_records'))} WITH ORDINALITY AS r(value, key) WHERE r.value ->> 'started' <= {ASOF} ORDER BY r.key
 """
 TRIAL = f"(SELECT t.value FROM {each(state('shadow_trials'))} AS t(value) WHERE t.value ->> 'from' <= {ASOF} ORDER BY t.value ->> 'from' DESC LIMIT 1)"
+NO_TRIAL = (f"CASE WHEN COALESCE({text(state('shadow_flag'), 'text')}, '') LIKE '%does not use%' THEN 'This system does not use shadow trials' "
+            f"WHEN NOT EXISTS (SELECT 1 FROM {each(state('shadow_trials'))}) THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END")
+SHADOW_NONE = f"SELECT CASE WHEN {TRIAL} IS NULL THEN ' · ' || {NO_TRIAL} ELSE '' END AS value"
 NUMBERS = ("real", "error_candidate", "error_in_service", "pinball_candidate", "pinball_in_service")
 
 
 def of_trial(part, names):
     value = lambda n: f"(r.value ->> '{n}')" + ("::float8" if part == "nights" and n in (*NUMBERS, "candidate", "in_service") else "")  # noqa: E731
-    columns, rows = ", ".join(f'{value(n)} AS "{n}"' for n in names), each(f"{TRIAL} -> '{part}'")
+    columns = ", ".join(f'{value(n)} AS "{n}"' for n in names)
+    rows = each(f"CASE WHEN {TRIAL} IS NULL THEN jsonb_build_array(jsonb_build_object('{names[0]}', {NO_TRIAL})) ELSE {TRIAL} -> '{part}' END")
     return f"""SELECT {columns} FROM {rows} WITH ORDINALITY AS r(value, key) ORDER BY r.key"""
 
 

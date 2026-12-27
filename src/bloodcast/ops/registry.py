@@ -93,6 +93,14 @@ def flat(known: dict) -> dict[str, float]:
             **{f"learned_added_q{k.removesuffix(' %')}": v for k, v in known["added"].items()}}
 
 
+def numbers(known: dict | None) -> dict[str, str]:
+    """{name: number as text}, four digits, in the order of the sum. Empty for a model that has no such numbers."""
+    if not known:
+        return {}
+    found = {"alpha": known["alpha"], "intercept": known["intercept"], **known["coefficients"], **{f"added at {k}": v for k, v in known["added"].items()}}
+    return ({"starts from": known["anchor"]} if known.get("anchor") else {}) | {k: f"{v:.4g}".replace("-", "−") for k, v in found.items()}
+
+
 def in_words(known: dict | None, before: dict | None = None, vietnamese: bool = False) -> str:
     """`alpha 10 · roll_sum_7 0.132 · added at 10 % −16.8 ...`, four digits: the full numbers are in learned.json."""
     if not known:

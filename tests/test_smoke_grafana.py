@@ -60,7 +60,7 @@ def test_every_panel_annotation_and_variable_is_asked(folder):
     count = smoke.check(grafana(folder, lambda path, body, reply: (asked.append(body), reply)[1]), folder)
     boards = [json.loads((smoke.GRAFANA / "dashboards" / f).read_text()) for f in ("operations.json", "operations-dev.json")]
     assert count == sum(len(p.get("targets", [])) for b in boards for q in b["panels"] for p in (q, *q.get("panels", []))) + sum(
-        len(b["annotations"]["list"]) + sum(v["type"] == "query" for v in b["templating"]["list"]) for b in boards) == 84
+        len(b["annotations"]["list"]) + sum(v["type"] == "query" for v in b["templating"]["list"]) for b in boards) == 86
     sent = json.dumps([b for b in asked if b and "queries" in b])
     assert "${env}" not in sent and "$__from" not in sent and "$__to" not in sent
 

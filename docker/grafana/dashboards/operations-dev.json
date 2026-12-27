@@ -118,6 +118,20 @@
     "definition": "SELECT COALESCE(json_extract((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.title'), json_extract((SELECT value FROM state WHERE key = 'shadow_flag'), '$.text'), 'no trial recorded') AS value"
    },
    {
+    "name": "shadow_none",
+    "type": "query",
+    "hide": 2,
+    "datasource": {
+     "type": "frser-sqlite-datasource",
+     "uid": "${env}"
+    },
+    "refresh": 2,
+    "query": "SELECT CASE WHEN (SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1) IS NULL THEN ' · ' || CASE WHEN COALESCE(json_extract((SELECT value FROM state WHERE key = 'shadow_flag'), '$.text'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_trials')), 0) = 0 THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END ELSE '' END AS value",
+    "current": {},
+    "options": [],
+    "definition": "SELECT CASE WHEN (SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1) IS NULL THEN ' · ' || CASE WHEN COALESCE(json_extract((SELECT value FROM state WHERE key = 'shadow_flag'), '$.text'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_trials')), 0) = 0 THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END ELSE '' END AS value"
+   },
+   {
     "name": "note_unit",
     "type": "query",
     "hide": 2,
@@ -723,8 +737,8 @@
       "uid": "${env}"
      },
      "queryType": "table",
-     "rawQueryText": "WITH p AS ( SELECT json_extract((SELECT value FROM state WHERE key = 'last_train'), '$') AS trained, json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') AS day, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') AS schedule_days, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.min_days_between') AS gap, json_array_length(COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.trigger_rules'), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'pool' THEN '[\"upper_misses\"]' ELSE '[]' END)) AS triggers, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.retry_while_open') AS retry, (SELECT COUNT(*) FROM json_each((SELECT value FROM state WHERE key = 'incidents')) i, json_each(COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.trigger_rules'), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'pool' THEN '[\"upper_misses\"]' ELSE '[]' END)) t WHERE json_extract(i.value, '$.rule') = t.value) AS open_triggers ), d AS ( SELECT *, CASE WHEN schedule_days IS NOT NULL THEN MAX(date(day, '+1 day'), date(trained, '+' || schedule_days || ' days')) END AS scheduled, CASE WHEN triggers > 0 THEN MAX(date(day, '+1 day'), date(trained, '+' || COALESCE(gap, 0) || ' days')) END AS eligible FROM p ) SELECT CASE WHEN (SELECT value FROM state WHERE key = 'automation_paused') IS NOT NULL AND (SELECT value FROM state WHERE key = 'automation_paused') != 'null' THEN 'paused' WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') IN ('once', 'checked', 'adjusted') THEN 'none: this setup keeps its first model' WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') IN ('scheduled', 'pool') THEN COALESCE('refit ' || date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || (1 + (json_extract((SELECT value FROM state WHERE key = 'policy'), '$.cadence_days') - CAST(julianday(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$')) - julianday(json_extract((SELECT value FROM state WHERE key = 'ops_start'), '$')) + 1 AS INTEGER) % json_extract((SELECT value FROM state WHERE key = 'policy'), '$.cadence_days')) % json_extract((SELECT value FROM state WHERE key = 'policy'), '$.cadence_days')) || ' days'), 'not known before the first night') || CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'scheduled' OR day IS NULL THEN '' WHEN json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') IS NOT NULL THEN ' · ' || COALESCE(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'shadow_days'), '$') - COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_scores')), 0)) || ' days') || ' · ', '') || 'trial of v' || json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') || ' ends' WHEN open_triggers > 0 THEN ' · comparison ' || date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.comparison_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'ops_start'), '$')), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$') IS NULL THEN 1 ELSE json_extract((SELECT value FROM state WHERE key = 'policy'), '$.recheck_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$')) END) || ' days') ELSE ' · on an alert: comparison from ' || date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.comparison_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'ops_start'), '$')), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$') IS NULL THEN 1 ELSE json_extract((SELECT value FROM state WHERE key = 'policy'), '$.recheck_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$')) END) || ' days') END WHEN json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') IS NOT NULL THEN COALESCE(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'shadow_days'), '$') - COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_scores')), 0)) || ' days') || ' · ', '') || 'trial of v' || json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') || ' ends' WHEN retry AND open_triggers > 0 AND eligible IS NOT NULL THEN MIN(eligible, COALESCE(scheduled, eligible)) || ' · retry' WHEN scheduled IS NOT NULL THEN scheduled || COALESCE(' · alert: ' || eligible, '') WHEN eligible IS NOT NULL THEN 'alert: ' || eligible ELSE '—' END AS value FROM d",
-     "queryText": "WITH p AS ( SELECT json_extract((SELECT value FROM state WHERE key = 'last_train'), '$') AS trained, json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') AS day, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') AS schedule_days, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.min_days_between') AS gap, json_array_length(COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.trigger_rules'), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'pool' THEN '[\"upper_misses\"]' ELSE '[]' END)) AS triggers, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.retry_while_open') AS retry, (SELECT COUNT(*) FROM json_each((SELECT value FROM state WHERE key = 'incidents')) i, json_each(COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.trigger_rules'), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'pool' THEN '[\"upper_misses\"]' ELSE '[]' END)) t WHERE json_extract(i.value, '$.rule') = t.value) AS open_triggers ), d AS ( SELECT *, CASE WHEN schedule_days IS NOT NULL THEN MAX(date(day, '+1 day'), date(trained, '+' || schedule_days || ' days')) END AS scheduled, CASE WHEN triggers > 0 THEN MAX(date(day, '+1 day'), date(trained, '+' || COALESCE(gap, 0) || ' days')) END AS eligible FROM p ) SELECT CASE WHEN (SELECT value FROM state WHERE key = 'automation_paused') IS NOT NULL AND (SELECT value FROM state WHERE key = 'automation_paused') != 'null' THEN 'paused' WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') IN ('once', 'checked', 'adjusted') THEN 'none: this setup keeps its first model' WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') IN ('scheduled', 'pool') THEN COALESCE('refit ' || date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || (1 + (json_extract((SELECT value FROM state WHERE key = 'policy'), '$.cadence_days') - CAST(julianday(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$')) - julianday(json_extract((SELECT value FROM state WHERE key = 'ops_start'), '$')) + 1 AS INTEGER) % json_extract((SELECT value FROM state WHERE key = 'policy'), '$.cadence_days')) % json_extract((SELECT value FROM state WHERE key = 'policy'), '$.cadence_days')) || ' days'), 'not known before the first night') || CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'scheduled' OR day IS NULL THEN '' WHEN json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') IS NOT NULL THEN ' · ' || COALESCE(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'shadow_days'), '$') - COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_scores')), 0)) || ' days') || ' · ', '') || 'trial of v' || json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') || ' ends' WHEN open_triggers > 0 THEN ' · comparison ' || date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.comparison_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'ops_start'), '$')), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$') IS NULL THEN 1 ELSE json_extract((SELECT value FROM state WHERE key = 'policy'), '$.recheck_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$')) END) || ' days') ELSE ' · on an alert: comparison from ' || date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.comparison_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'ops_start'), '$')), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$') IS NULL THEN 1 ELSE json_extract((SELECT value FROM state WHERE key = 'policy'), '$.recheck_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$')) END) || ' days') END WHEN json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') IS NOT NULL THEN COALESCE(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'shadow_days'), '$') - COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_scores')), 0)) || ' days') || ' · ', '') || 'trial of v' || json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') || ' ends' WHEN retry AND open_triggers > 0 AND eligible IS NOT NULL THEN MIN(eligible, COALESCE(scheduled, eligible)) || ' · retry' WHEN scheduled IS NOT NULL THEN scheduled || COALESCE(' · alert: ' || eligible, '') WHEN eligible IS NOT NULL THEN 'alert: ' || eligible ELSE '—' END AS value FROM d",
+     "rawQueryText": "WITH p AS ( SELECT json_extract((SELECT value FROM state WHERE key = 'last_train'), '$') AS trained, json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') AS day, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') AS schedule_days, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.min_days_between') AS gap, json_array_length(COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.trigger_rules'), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'pool' THEN '[\"upper_misses\"]' ELSE '[]' END)) AS triggers, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.retry_while_open') AS retry, (SELECT COUNT(*) FROM json_each((SELECT value FROM state WHERE key = 'incidents')) i, json_each(COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.trigger_rules'), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'pool' THEN '[\"upper_misses\"]' ELSE '[]' END)) t WHERE json_extract(i.value, '$.rule') = t.value) AS open_triggers ), d AS ( SELECT *, CASE WHEN schedule_days IS NOT NULL THEN MAX(date(day, '+1 day'), date(trained, '+' || schedule_days || ' days')) END AS scheduled, CASE WHEN triggers > 0 THEN MAX(date(day, '+1 day'), date(trained, '+' || COALESCE(gap, 0) || ' days')) END AS eligible FROM p ) SELECT CASE WHEN (SELECT value FROM state WHERE key = 'automation_paused') IS NOT NULL AND (SELECT value FROM state WHERE key = 'automation_paused') != 'null' THEN 'paused' WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') IN ('once', 'checked', 'adjusted') THEN 'none: this setup keeps its first model' WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') IN ('scheduled', 'pool') THEN COALESCE('refit ' || date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || (1 + (json_extract((SELECT value FROM state WHERE key = 'policy'), '$.cadence_days') - CAST(julianday(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$')) - julianday(json_extract((SELECT value FROM state WHERE key = 'ops_start'), '$')) + 1 AS INTEGER) % json_extract((SELECT value FROM state WHERE key = 'policy'), '$.cadence_days')) % json_extract((SELECT value FROM state WHERE key = 'policy'), '$.cadence_days')) || ' days'), 'not known before the first night') || CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'scheduled' OR day IS NULL THEN '' WHEN json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') IS NOT NULL THEN ' · ' || COALESCE(date(MAX(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), COALESCE(json_extract((SELECT value FROM state WHERE key = 'shadow_start'), '$'), json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'))), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'shadow_days'), '$') - COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_scores')), 0)) || ' days') || ' · ', '') || 'trial of v' || json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') || ' ends' WHEN open_triggers > 0 THEN ' · comparison ' || date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.comparison_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'ops_start'), '$')), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$') IS NULL THEN 1 ELSE json_extract((SELECT value FROM state WHERE key = 'policy'), '$.recheck_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$')) END) || ' days') ELSE ' · on an alert: comparison from ' || date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.comparison_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'ops_start'), '$')), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$') IS NULL THEN 1 ELSE json_extract((SELECT value FROM state WHERE key = 'policy'), '$.recheck_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$')) END) || ' days') END WHEN json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') IS NOT NULL THEN COALESCE(date(MAX(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), COALESCE(json_extract((SELECT value FROM state WHERE key = 'shadow_start'), '$'), json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'))), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'shadow_days'), '$') - COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_scores')), 0)) || ' days') || ' · ', '') || 'trial of v' || json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') || ' ends' WHEN retry AND open_triggers > 0 AND eligible IS NOT NULL THEN MIN(eligible, COALESCE(scheduled, eligible)) || ' · retry' WHEN scheduled IS NOT NULL THEN scheduled || COALESCE(' · alert: ' || eligible, '') WHEN eligible IS NOT NULL THEN 'alert: ' || eligible ELSE '—' END AS value FROM d",
+     "queryText": "WITH p AS ( SELECT json_extract((SELECT value FROM state WHERE key = 'last_train'), '$') AS trained, json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$') AS day, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') AS schedule_days, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.min_days_between') AS gap, json_array_length(COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.trigger_rules'), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'pool' THEN '[\"upper_misses\"]' ELSE '[]' END)) AS triggers, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.retry_while_open') AS retry, (SELECT COUNT(*) FROM json_each((SELECT value FROM state WHERE key = 'incidents')) i, json_each(COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.trigger_rules'), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'pool' THEN '[\"upper_misses\"]' ELSE '[]' END)) t WHERE json_extract(i.value, '$.rule') = t.value) AS open_triggers ), d AS ( SELECT *, CASE WHEN schedule_days IS NOT NULL THEN MAX(date(day, '+1 day'), date(trained, '+' || schedule_days || ' days')) END AS scheduled, CASE WHEN triggers > 0 THEN MAX(date(day, '+1 day'), date(trained, '+' || COALESCE(gap, 0) || ' days')) END AS eligible FROM p ) SELECT CASE WHEN (SELECT value FROM state WHERE key = 'automation_paused') IS NOT NULL AND (SELECT value FROM state WHERE key = 'automation_paused') != 'null' THEN 'paused' WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') IN ('once', 'checked', 'adjusted') THEN 'none: this setup keeps its first model' WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') IN ('scheduled', 'pool') THEN COALESCE('refit ' || date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || (1 + (json_extract((SELECT value FROM state WHERE key = 'policy'), '$.cadence_days') - CAST(julianday(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$')) - julianday(json_extract((SELECT value FROM state WHERE key = 'ops_start'), '$')) + 1 AS INTEGER) % json_extract((SELECT value FROM state WHERE key = 'policy'), '$.cadence_days')) % json_extract((SELECT value FROM state WHERE key = 'policy'), '$.cadence_days')) || ' days'), 'not known before the first night') || CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'scheduled' OR day IS NULL THEN '' WHEN json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') IS NOT NULL THEN ' · ' || COALESCE(date(MAX(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), COALESCE(json_extract((SELECT value FROM state WHERE key = 'shadow_start'), '$'), json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'))), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'shadow_days'), '$') - COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_scores')), 0)) || ' days') || ' · ', '') || 'trial of v' || json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') || ' ends' WHEN open_triggers > 0 THEN ' · comparison ' || date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.comparison_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'ops_start'), '$')), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$') IS NULL THEN 1 ELSE json_extract((SELECT value FROM state WHERE key = 'policy'), '$.recheck_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$')) END) || ' days') ELSE ' · on an alert: comparison from ' || date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.comparison_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'ops_start'), '$')), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$') IS NULL THEN 1 ELSE json_extract((SELECT value FROM state WHERE key = 'policy'), '$.recheck_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$')) END) || ' days') END WHEN json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') IS NOT NULL THEN COALESCE(date(MAX(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), COALESCE(json_extract((SELECT value FROM state WHERE key = 'shadow_start'), '$'), json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'))), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'shadow_days'), '$') - COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_scores')), 0)) || ' days') || ' · ', '') || 'trial of v' || json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') || ' ends' WHEN retry AND open_triggers > 0 AND eligible IS NOT NULL THEN MIN(eligible, COALESCE(scheduled, eligible)) || ' · retry' WHEN scheduled IS NOT NULL THEN scheduled || COALESCE(' · alert: ' || eligible, '') WHEN eligible IS NOT NULL THEN 'alert: ' || eligible ELSE '—' END AS value FROM d",
      "timeColumns": []
     }
    ],
@@ -869,8 +883,8 @@
       "uid": "${env}"
      },
      "queryType": "table",
-     "rawQueryText": "WITH h AS ( SELECT incidents, forecast_date = (SELECT MAX(forecast_date) FROM incident_history) AS newest FROM incident_history WHERE forecast_date = (SELECT MAX(forecast_date) FROM incident_history WHERE forecast_date <= date($__to / 1000, 'unixepoch'))), active AS ( SELECT CASE json_extract(i.value, '$.rule') WHEN 'upper_misses' THEN 'demand often above the range' WHEN 'lower_misses' THEN 'demand often below the range' WHEN 'error_too_high' THEN 'forecast error too high' WHEN 'coverage_too_low' THEN 'too few nights inside the range' WHEN 'demand_drift' THEN 'demand has shifted' ELSE json_extract(i.value, '$.rule') END AS alert, CASE json_extract(i.value, '$.rule') WHEN 'coverage_too_low' THEN printf('%.1f%% < %.1f%%', json_extract(i.value, '$.value') * 100, json_extract(i.value, '$.threshold') * 100) WHEN 'upper_misses' THEN printf('%d >= %d', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) WHEN 'lower_misses' THEN printf('%d >= %d', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) WHEN 'demand_drift' THEN printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) ELSE printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) END AS \"value / limit\", CASE WHEN NOT h.newest THEN '—' WHEN NOT EXISTS (SELECT 1 FROM json_each(COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.trigger_rules'), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'pool' THEN '[\"upper_misses\"]' ELSE '[]' END)) t WHERE t.value = json_extract(i.value, '$.rule')) THEN 'Monitor only' WHEN (SELECT value FROM state WHERE key = 'automation_paused') IS NOT NULL AND (SELECT value FROM state WHERE key = 'automation_paused') != 'null' THEN 'Blocked: paused' WHEN json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') IS NOT NULL THEN 'Blocked: shadow' WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'pool' THEN 'Compare models ' || date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.comparison_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'ops_start'), '$')), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$') IS NULL THEN 1 ELSE json_extract((SELECT value FROM state WHERE key = 'policy'), '$.recheck_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$')) END) || ' days') WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.retry_while_open') AND json_extract((SELECT value FROM state WHERE key = 'last_train'), '$') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+1 day'), date(json_extract((SELECT value FROM state WHERE key = 'last_train'), '$'), '+' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.min_days_between'), 0) || ' days')) WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+1 day'), date(json_extract((SELECT value FROM state WHERE key = 'last_train'), '$'), '+' || json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') || ' days')) ELSE 'Monitor only' END AS action, CASE json_extract(i.value, '$.level') WHEN 'CRITICAL' THEN 'critical' ELSE 'warning' END AS severity, json_extract(i.value, '$.first_seen') AS since, json_extract(i.value, '$.last_checked') AS measured, COALESCE(json_extract((SELECT value FROM state WHERE key = 'notes'), '$.rules.' || json_extract(i.value, '$.rule')), '') || ' · rule ' || (json_extract(i.value, '$.rule')) AS \"what it measures\" FROM h, json_each(h.incidents) i ) SELECT * FROM active UNION ALL SELECT CASE WHEN EXISTS (SELECT 1 FROM h) THEN 'None open' ELSE 'Nothing recorded' END, NULL, NULL, NULL, NULL, NULL, NULL WHERE NOT EXISTS (SELECT 1 FROM active) ORDER BY severity, since",
-     "queryText": "WITH h AS ( SELECT incidents, forecast_date = (SELECT MAX(forecast_date) FROM incident_history) AS newest FROM incident_history WHERE forecast_date = (SELECT MAX(forecast_date) FROM incident_history WHERE forecast_date <= date($__to / 1000, 'unixepoch'))), active AS ( SELECT CASE json_extract(i.value, '$.rule') WHEN 'upper_misses' THEN 'demand often above the range' WHEN 'lower_misses' THEN 'demand often below the range' WHEN 'error_too_high' THEN 'forecast error too high' WHEN 'coverage_too_low' THEN 'too few nights inside the range' WHEN 'demand_drift' THEN 'demand has shifted' ELSE json_extract(i.value, '$.rule') END AS alert, CASE json_extract(i.value, '$.rule') WHEN 'coverage_too_low' THEN printf('%.1f%% < %.1f%%', json_extract(i.value, '$.value') * 100, json_extract(i.value, '$.threshold') * 100) WHEN 'upper_misses' THEN printf('%d >= %d', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) WHEN 'lower_misses' THEN printf('%d >= %d', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) WHEN 'demand_drift' THEN printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) ELSE printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) END AS \"value / limit\", CASE WHEN NOT h.newest THEN '—' WHEN NOT EXISTS (SELECT 1 FROM json_each(COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.trigger_rules'), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'pool' THEN '[\"upper_misses\"]' ELSE '[]' END)) t WHERE t.value = json_extract(i.value, '$.rule')) THEN 'Monitor only' WHEN (SELECT value FROM state WHERE key = 'automation_paused') IS NOT NULL AND (SELECT value FROM state WHERE key = 'automation_paused') != 'null' THEN 'Blocked: paused' WHEN json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') IS NOT NULL THEN 'Blocked: shadow' WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'pool' THEN 'Compare models ' || date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.comparison_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'ops_start'), '$')), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$') IS NULL THEN 1 ELSE json_extract((SELECT value FROM state WHERE key = 'policy'), '$.recheck_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$')) END) || ' days') WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.retry_while_open') AND json_extract((SELECT value FROM state WHERE key = 'last_train'), '$') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+1 day'), date(json_extract((SELECT value FROM state WHERE key = 'last_train'), '$'), '+' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.min_days_between'), 0) || ' days')) WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+1 day'), date(json_extract((SELECT value FROM state WHERE key = 'last_train'), '$'), '+' || json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') || ' days')) ELSE 'Monitor only' END AS action, CASE json_extract(i.value, '$.level') WHEN 'CRITICAL' THEN 'critical' ELSE 'warning' END AS severity, json_extract(i.value, '$.first_seen') AS since, json_extract(i.value, '$.last_checked') AS measured, COALESCE(json_extract((SELECT value FROM state WHERE key = 'notes'), '$.rules.' || json_extract(i.value, '$.rule')), '') || ' · rule ' || (json_extract(i.value, '$.rule')) AS \"what it measures\" FROM h, json_each(h.incidents) i ) SELECT * FROM active UNION ALL SELECT CASE WHEN EXISTS (SELECT 1 FROM h) THEN 'None open' ELSE 'Nothing recorded' END, NULL, NULL, NULL, NULL, NULL, NULL WHERE NOT EXISTS (SELECT 1 FROM active) ORDER BY severity, since",
+     "rawQueryText": "WITH h AS ( SELECT incidents, forecast_date = (SELECT MAX(forecast_date) FROM incident_history) AS newest FROM incident_history WHERE forecast_date = (SELECT MAX(forecast_date) FROM incident_history WHERE forecast_date <= date($__to / 1000, 'unixepoch'))), active AS ( SELECT CASE json_extract(i.value, '$.rule') WHEN 'upper_misses' THEN 'demand often above the range' WHEN 'lower_misses' THEN 'demand often below the range' WHEN 'error_too_high' THEN 'forecast error too high' WHEN 'coverage_too_low' THEN 'too few nights inside the range' WHEN 'demand_drift' THEN 'demand has shifted' ELSE json_extract(i.value, '$.rule') END AS alert, CASE json_extract(i.value, '$.rule') WHEN 'coverage_too_low' THEN printf('%.1f%% < %.1f%%', json_extract(i.value, '$.value') * 100, json_extract(i.value, '$.threshold') * 100) WHEN 'upper_misses' THEN printf('%d >= %d', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) WHEN 'lower_misses' THEN printf('%d >= %d', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) WHEN 'demand_drift' THEN printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) ELSE printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) END AS \"value / limit\", CASE WHEN NOT h.newest THEN '—' WHEN NOT EXISTS (SELECT 1 FROM json_each(COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.trigger_rules'), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'pool' THEN '[\"upper_misses\"]' ELSE '[]' END)) t WHERE t.value = json_extract(i.value, '$.rule')) THEN 'Monitor only' WHEN (SELECT value FROM state WHERE key = 'automation_paused') IS NOT NULL AND (SELECT value FROM state WHERE key = 'automation_paused') != 'null' THEN 'Blocked: paused' WHEN json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') IS NOT NULL THEN 'Blocked: shadow' WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'pool' THEN 'Compare models ' || date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.comparison_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'ops_start'), '$')), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$') IS NULL THEN 1 ELSE json_extract((SELECT value FROM state WHERE key = 'policy'), '$.recheck_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$')) END) || ' days') WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.retry_while_open') AND json_extract((SELECT value FROM state WHERE key = 'last_train'), '$') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+1 day'), date(json_extract((SELECT value FROM state WHERE key = 'last_train'), '$'), '+' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.min_days_between'), 0) || ' days')) WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+1 day'), date(json_extract((SELECT value FROM state WHERE key = 'last_train'), '$'), '+' || json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') || ' days')) ELSE 'Monitor only' END AS action, CASE json_extract(i.value, '$.level') WHEN 'CRITICAL' THEN 'critical' ELSE 'warning' END AS severity, json_extract(i.value, '$.first_seen') AS since, json_extract(i.value, '$.last_checked') AS measured, COALESCE(json_extract((SELECT value FROM state WHERE key = 'notes'), '$.rules.' || json_extract(i.value, '$.rule')), '') || ' · rule ' || (json_extract(i.value, '$.rule')) AS \"what it measures\" FROM h, json_each(h.incidents) i ) SELECT * FROM active UNION ALL SELECT CASE WHEN EXISTS (SELECT 1 FROM h) THEN 'No alert is open' ELSE 'Nothing recorded' END, NULL, NULL, NULL, NULL, NULL, NULL WHERE NOT EXISTS (SELECT 1 FROM active) ORDER BY severity, since",
+     "queryText": "WITH h AS ( SELECT incidents, forecast_date = (SELECT MAX(forecast_date) FROM incident_history) AS newest FROM incident_history WHERE forecast_date = (SELECT MAX(forecast_date) FROM incident_history WHERE forecast_date <= date($__to / 1000, 'unixepoch'))), active AS ( SELECT CASE json_extract(i.value, '$.rule') WHEN 'upper_misses' THEN 'demand often above the range' WHEN 'lower_misses' THEN 'demand often below the range' WHEN 'error_too_high' THEN 'forecast error too high' WHEN 'coverage_too_low' THEN 'too few nights inside the range' WHEN 'demand_drift' THEN 'demand has shifted' ELSE json_extract(i.value, '$.rule') END AS alert, CASE json_extract(i.value, '$.rule') WHEN 'coverage_too_low' THEN printf('%.1f%% < %.1f%%', json_extract(i.value, '$.value') * 100, json_extract(i.value, '$.threshold') * 100) WHEN 'upper_misses' THEN printf('%d >= %d', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) WHEN 'lower_misses' THEN printf('%d >= %d', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) WHEN 'demand_drift' THEN printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) ELSE printf('%.3f > %.3f', json_extract(i.value, '$.value'), json_extract(i.value, '$.threshold')) END AS \"value / limit\", CASE WHEN NOT h.newest THEN '—' WHEN NOT EXISTS (SELECT 1 FROM json_each(COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.trigger_rules'), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'pool' THEN '[\"upper_misses\"]' ELSE '[]' END)) t WHERE t.value = json_extract(i.value, '$.rule')) THEN 'Monitor only' WHEN (SELECT value FROM state WHERE key = 'automation_paused') IS NOT NULL AND (SELECT value FROM state WHERE key = 'automation_paused') != 'null' THEN 'Blocked: paused' WHEN json_extract((SELECT value FROM state WHERE key = 'challenger'), '$') IS NOT NULL THEN 'Blocked: shadow' WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.kind') = 'pool' THEN 'Compare models ' || date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+' || MAX(1, json_extract((SELECT value FROM state WHERE key = 'policy'), '$.comparison_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'ops_start'), '$')), CASE WHEN json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$') IS NULL THEN 1 ELSE json_extract((SELECT value FROM state WHERE key = 'policy'), '$.recheck_days') - (SELECT COUNT(*) FROM actuals WHERE series = json_extract((SELECT value FROM state WHERE key = 'target_series'), '$') AND date >= json_extract((SELECT value FROM state WHERE key = 'last_comparison'), '$')) END) || ' days') WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.retry_while_open') AND json_extract((SELECT value FROM state WHERE key = 'last_train'), '$') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+1 day'), date(json_extract((SELECT value FROM state WHERE key = 'last_train'), '$'), '+' || COALESCE(json_extract((SELECT value FROM state WHERE key = 'policy'), '$.min_days_between'), 0) || ' days')) WHEN json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') IS NOT NULL THEN 'Retrain ' || MAX(date(json_extract((SELECT value FROM state WHERE key = 'last_run_day'), '$'), '+1 day'), date(json_extract((SELECT value FROM state WHERE key = 'last_train'), '$'), '+' || json_extract((SELECT value FROM state WHERE key = 'policy'), '$.schedule_days') || ' days')) ELSE 'Monitor only' END AS action, CASE json_extract(i.value, '$.level') WHEN 'CRITICAL' THEN 'critical' ELSE 'warning' END AS severity, json_extract(i.value, '$.first_seen') AS since, json_extract(i.value, '$.last_checked') AS measured, COALESCE(json_extract((SELECT value FROM state WHERE key = 'notes'), '$.rules.' || json_extract(i.value, '$.rule')), '') || ' · rule ' || (json_extract(i.value, '$.rule')) AS \"what it measures\" FROM h, json_each(h.incidents) i ) SELECT * FROM active UNION ALL SELECT CASE WHEN EXISTS (SELECT 1 FROM h) THEN 'No alert is open' ELSE 'Nothing recorded' END, NULL, NULL, NULL, NULL, NULL, NULL WHERE NOT EXISTS (SELECT 1 FROM active) ORDER BY severity, since",
      "timeColumns": [
       "time"
      ]
@@ -1012,6 +1026,22 @@
         ]
        }
       ]
+     },
+     {
+      "matcher": {
+       "id": "byValue",
+       "options": {
+        "reducer": "lastNotNull",
+        "op": "eq",
+        "value": null
+       }
+      },
+      "properties": [
+       {
+        "id": "custom.hidden",
+        "value": true
+       }
+      ]
      }
     ]
    }
@@ -1032,7 +1062,7 @@
      "id": 20,
      "type": "table",
      "title": "Shadow · who",
-     "description": "The candidate and the version in service beside each other. inputs and settings are those each was trained with.",
+     "description": "The candidate and the version in service beside each other. inputs and settings are those each was trained with. learned: one number a row, as forecast = intercept + sum of number times input; a tree model has none. Scroll for more.",
      "datasource": {
       "type": "frser-sqlite-datasource",
       "uid": "${env}"
@@ -1040,8 +1070,8 @@
      "gridPos": {
       "x": 0,
       "y": 15,
-      "w": 12,
-      "h": 14
+      "w": 24,
+      "h": 13
      },
      "targets": [
       {
@@ -1051,8 +1081,8 @@
         "uid": "${env}"
        },
        "queryType": "table",
-       "rawQueryText": "SELECT json_extract(r.value, '$.\"what\"') AS \"what\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"in service\"') AS \"in service\", json_extract(r.value, '$.\"differs\"') AS \"differs\" FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.who') r ORDER BY r.key",
-       "queryText": "SELECT json_extract(r.value, '$.\"what\"') AS \"what\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"in service\"') AS \"in service\", json_extract(r.value, '$.\"differs\"') AS \"differs\" FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.who') r ORDER BY r.key",
+       "rawQueryText": "SELECT json_extract(r.value, '$.\"what\"') AS \"what\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"in service\"') AS \"in service\", json_extract(r.value, '$.\"differs\"') AS \"differs\" FROM json_each(CASE WHEN (SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1) IS NULL THEN json_array(json_object('what', CASE WHEN COALESCE(json_extract((SELECT value FROM state WHERE key = 'shadow_flag'), '$.text'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_trials')), 0) = 0 THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END)) ELSE json_extract((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.who') END) r ORDER BY r.key",
+       "queryText": "SELECT json_extract(r.value, '$.\"what\"') AS \"what\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"in service\"') AS \"in service\", json_extract(r.value, '$.\"differs\"') AS \"differs\" FROM json_each(CASE WHEN (SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1) IS NULL THEN json_array(json_object('what', CASE WHEN COALESCE(json_extract((SELECT value FROM state WHERE key = 'shadow_flag'), '$.text'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_trials')), 0) = 0 THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END)) ELSE json_extract((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.who') END) r ORDER BY r.key",
        "timeColumns": [
         "time"
        ]
@@ -1080,7 +1110,7 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 115
+          "value": 230
          }
         ]
        },
@@ -1092,7 +1122,26 @@
         "properties": [
          {
           "id": "custom.width",
-          "value": 70
+          "value": 110
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
+         "options": "what"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "auto",
+           "wrapText": true
+          }
+         },
+         {
+          "id": "custom.wrapText",
+          "value": true
          }
         ]
        },
@@ -1133,6 +1182,22 @@
           "value": true
          }
         ]
+       },
+       {
+        "matcher": {
+         "id": "byValue",
+         "options": {
+          "reducer": "lastNotNull",
+          "op": "eq",
+          "value": null
+         }
+        },
+        "properties": [
+         {
+          "id": "custom.hidden",
+          "value": true
+         }
+        ]
        }
       ]
      }
@@ -1147,8 +1212,8 @@
       "uid": "${env}"
      },
      "gridPos": {
-      "x": 12,
-      "y": 15,
+      "x": 0,
+      "y": 28,
       "w": 12,
       "h": 14
      },
@@ -1160,8 +1225,8 @@
         "uid": "${env}"
        },
        "queryType": "table",
-       "rawQueryText": "SELECT json_extract(r.value, '$.\"what\"') AS \"what\", json_extract(r.value, '$.\"said\"') AS \"said\" FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.progress') r ORDER BY r.key",
-       "queryText": "SELECT json_extract(r.value, '$.\"what\"') AS \"what\", json_extract(r.value, '$.\"said\"') AS \"said\" FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.progress') r ORDER BY r.key",
+       "rawQueryText": "SELECT json_extract(r.value, '$.\"what\"') AS \"what\", json_extract(r.value, '$.\"said\"') AS \"said\" FROM json_each(CASE WHEN (SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1) IS NULL THEN json_array(json_object('what', CASE WHEN COALESCE(json_extract((SELECT value FROM state WHERE key = 'shadow_flag'), '$.text'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_trials')), 0) = 0 THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END)) ELSE json_extract((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.progress') END) r ORDER BY r.key",
+       "queryText": "SELECT json_extract(r.value, '$.\"what\"') AS \"what\", json_extract(r.value, '$.\"said\"') AS \"said\" FROM json_each(CASE WHEN (SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1) IS NULL THEN json_array(json_object('what', CASE WHEN COALESCE(json_extract((SELECT value FROM state WHERE key = 'shadow_flag'), '$.text'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_trials')), 0) = 0 THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END)) ELSE json_extract((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.progress') END) r ORDER BY r.key",
        "timeColumns": [
         "time"
        ]
@@ -1196,6 +1261,25 @@
        {
         "matcher": {
          "id": "byName",
+         "options": "what"
+        },
+        "properties": [
+         {
+          "id": "custom.cellOptions",
+          "value": {
+           "type": "auto",
+           "wrapText": true
+          }
+         },
+         {
+          "id": "custom.wrapText",
+          "value": true
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byName",
          "options": "said"
         },
         "properties": [
@@ -1208,6 +1292,22 @@
          },
          {
           "id": "custom.wrapText",
+          "value": true
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byValue",
+         "options": {
+          "reducer": "lastNotNull",
+          "op": "eq",
+          "value": null
+         }
+        },
+        "properties": [
+         {
+          "id": "custom.hidden",
           "value": true
          }
         ]
@@ -1225,10 +1325,10 @@
       "uid": "${env}"
      },
      "gridPos": {
-      "x": 8,
-      "y": 29,
-      "w": 16,
-      "h": 12
+      "x": 12,
+      "y": 28,
+      "w": 12,
+      "h": 14
      },
      "targets": [
       {
@@ -1238,8 +1338,8 @@
         "uid": "${env}"
        },
        "queryType": "table",
-       "rawQueryText": "SELECT json_extract(r.value, '$.\"measure\"') AS \"measure\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"in service\"') AS \"in service\", json_extract(r.value, '$.\"7-day average\"') AS \"7-day average\", json_extract(r.value, '$.\"difference\"') AS \"difference\", json_extract(r.value, '$.\"better\"') AS \"better\" FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.performance') r ORDER BY r.key",
-       "queryText": "SELECT json_extract(r.value, '$.\"measure\"') AS \"measure\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"in service\"') AS \"in service\", json_extract(r.value, '$.\"7-day average\"') AS \"7-day average\", json_extract(r.value, '$.\"difference\"') AS \"difference\", json_extract(r.value, '$.\"better\"') AS \"better\" FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.performance') r ORDER BY r.key",
+       "rawQueryText": "SELECT json_extract(r.value, '$.\"measure\"') AS \"measure\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"in service\"') AS \"in service\", json_extract(r.value, '$.\"7-day average\"') AS \"7-day average\", json_extract(r.value, '$.\"difference\"') AS \"difference\", json_extract(r.value, '$.\"better\"') AS \"better\" FROM json_each(CASE WHEN (SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1) IS NULL THEN json_array(json_object('measure', CASE WHEN COALESCE(json_extract((SELECT value FROM state WHERE key = 'shadow_flag'), '$.text'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_trials')), 0) = 0 THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END)) ELSE json_extract((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.performance') END) r ORDER BY r.key",
+       "queryText": "SELECT json_extract(r.value, '$.\"measure\"') AS \"measure\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"in service\"') AS \"in service\", json_extract(r.value, '$.\"7-day average\"') AS \"7-day average\", json_extract(r.value, '$.\"difference\"') AS \"difference\", json_extract(r.value, '$.\"better\"') AS \"better\" FROM json_each(CASE WHEN (SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1) IS NULL THEN json_array(json_object('measure', CASE WHEN COALESCE(json_extract((SELECT value FROM state WHERE key = 'shadow_flag'), '$.text'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_trials')), 0) = 0 THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END)) ELSE json_extract((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.performance') END) r ORDER BY r.key",
        "timeColumns": [
         "time"
        ]
@@ -1356,6 +1456,22 @@
           "value": true
          }
         ]
+       },
+       {
+        "matcher": {
+         "id": "byValue",
+         "options": {
+          "reducer": "lastNotNull",
+          "op": "eq",
+          "value": null
+         }
+        },
+        "properties": [
+         {
+          "id": "custom.hidden",
+          "value": true
+         }
+        ]
        }
       ]
      }
@@ -1363,17 +1479,17 @@
     {
      "id": 23,
      "type": "barchart",
-     "title": "Shadow · running difference in pinball loss",
+     "title": "Shadow · running difference in pinball loss${shadow_none}",
      "description": "Sum over the nights so far of the loss of the candidate minus the loss of the version in service. Below zero the candidate is ahead.",
      "datasource": {
       "type": "frser-sqlite-datasource",
       "uid": "${env}"
      },
      "gridPos": {
-      "x": 0,
-      "y": 35,
-      "w": 24,
-      "h": 9
+      "x": 12,
+      "y": 36,
+      "w": 12,
+      "h": 12
      },
      "targets": [
       {
@@ -1456,7 +1572,7 @@
     {
      "id": 24,
      "type": "trend",
-     "title": "Shadow · demand and both forecasts",
+     "title": "Shadow · demand and both forecasts${shadow_none}",
      "description": "Real demand of each night of the trial, the middle forecast of both, and their ranges as thin lines. The axis shows every planned night.",
      "datasource": {
       "type": "frser-sqlite-datasource",
@@ -1464,8 +1580,8 @@
      },
      "gridPos": {
       "x": 0,
-      "y": 29,
-      "w": 8,
+      "y": 36,
+      "w": 12,
       "h": 12
      },
      "targets": [
@@ -1746,6 +1862,21 @@
          {
           "id": "custom.axisLabel",
           "value": "night of the trial"
+         },
+         {
+          "id": "mappings",
+          "value": [
+           {
+            "type": "regex",
+            "options": {
+             "pattern": "^\\d+[.,]\\d+$",
+             "result": {
+              "text": " ",
+              "index": 0
+             }
+            }
+           }
+          ]
          }
         ]
        }
@@ -1763,7 +1894,7 @@
      },
      "gridPos": {
       "x": 0,
-      "y": 44,
+      "y": 48,
       "w": 24,
       "h": 16
      },
@@ -1775,8 +1906,8 @@
         "uid": "${env}"
        },
        "queryType": "table",
-       "rawQueryText": "SELECT json_extract(r.value, '$.\"day\"') AS \"day\", json_extract(r.value, '$.\"real\"') AS \"real\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"in_service\"') AS \"in_service\", json_extract(r.value, '$.\"error_candidate\"') AS \"error_candidate\", json_extract(r.value, '$.\"error_in_service\"') AS \"error_in_service\", json_extract(r.value, '$.\"pinball_candidate\"') AS \"pinball_candidate\", json_extract(r.value, '$.\"pinball_in_service\"') AS \"pinball_in_service\", json_extract(r.value, '$.\"closer\"') AS \"closer\" FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.nights') r ORDER BY r.key",
-       "queryText": "SELECT json_extract(r.value, '$.\"day\"') AS \"day\", json_extract(r.value, '$.\"real\"') AS \"real\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"in_service\"') AS \"in_service\", json_extract(r.value, '$.\"error_candidate\"') AS \"error_candidate\", json_extract(r.value, '$.\"error_in_service\"') AS \"error_in_service\", json_extract(r.value, '$.\"pinball_candidate\"') AS \"pinball_candidate\", json_extract(r.value, '$.\"pinball_in_service\"') AS \"pinball_in_service\", json_extract(r.value, '$.\"closer\"') AS \"closer\" FROM json_each((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.nights') r ORDER BY r.key",
+       "rawQueryText": "SELECT json_extract(r.value, '$.\"day\"') AS \"day\", json_extract(r.value, '$.\"real\"') AS \"real\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"in_service\"') AS \"in_service\", json_extract(r.value, '$.\"error_candidate\"') AS \"error_candidate\", json_extract(r.value, '$.\"error_in_service\"') AS \"error_in_service\", json_extract(r.value, '$.\"pinball_candidate\"') AS \"pinball_candidate\", json_extract(r.value, '$.\"pinball_in_service\"') AS \"pinball_in_service\", json_extract(r.value, '$.\"closer\"') AS \"closer\" FROM json_each(CASE WHEN (SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1) IS NULL THEN json_array(json_object('day', CASE WHEN COALESCE(json_extract((SELECT value FROM state WHERE key = 'shadow_flag'), '$.text'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_trials')), 0) = 0 THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END)) ELSE json_extract((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.nights') END) r ORDER BY r.key",
+       "queryText": "SELECT json_extract(r.value, '$.\"day\"') AS \"day\", json_extract(r.value, '$.\"real\"') AS \"real\", json_extract(r.value, '$.\"candidate\"') AS \"candidate\", json_extract(r.value, '$.\"in_service\"') AS \"in_service\", json_extract(r.value, '$.\"error_candidate\"') AS \"error_candidate\", json_extract(r.value, '$.\"error_in_service\"') AS \"error_in_service\", json_extract(r.value, '$.\"pinball_candidate\"') AS \"pinball_candidate\", json_extract(r.value, '$.\"pinball_in_service\"') AS \"pinball_in_service\", json_extract(r.value, '$.\"closer\"') AS \"closer\" FROM json_each(CASE WHEN (SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1) IS NULL THEN json_array(json_object('day', CASE WHEN COALESCE(json_extract((SELECT value FROM state WHERE key = 'shadow_flag'), '$.text'), '') LIKE '%does not use%' THEN 'This system does not use shadow trials' WHEN COALESCE(json_array_length((SELECT value FROM state WHERE key = 'shadow_trials')), 0) = 0 THEN 'No candidate has been on trial yet' ELSE 'No trial had started by the day shown' END)) ELSE json_extract((SELECT t.value FROM json_each((SELECT value FROM state WHERE key = 'shadow_trials')) t WHERE json_extract(t.value, '$.from') <= date($__to / 1000, 'unixepoch') ORDER BY json_extract(t.value, '$.from') DESC LIMIT 1), '$.nights') END) r ORDER BY r.key",
        "timeColumns": [
         "time"
        ]
@@ -1805,6 +1936,22 @@
          {
           "id": "custom.width",
           "value": 100
+         }
+        ]
+       },
+       {
+        "matcher": {
+         "id": "byValue",
+         "options": {
+          "reducer": "lastNotNull",
+          "op": "eq",
+          "value": null
+         }
+        },
+        "properties": [
+         {
+          "id": "custom.hidden",
+          "value": true
          }
         ]
        },

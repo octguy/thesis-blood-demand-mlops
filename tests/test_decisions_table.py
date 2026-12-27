@@ -8,7 +8,7 @@ import re
 import numpy as np
 import pandas as pd
 import pytest
-from test_operator_page import OPS, run, sql_of, store  # noqa: F401
+from test_operator_page import OPS, edited, run, sql_of, store  # noqa: F401
 from test_policies import LONG, day, empty_mlflow, make, nights  # noqa: F401
 from test_run_tags import assert_one_story
 
@@ -53,7 +53,7 @@ def test_policies_without_a_trial(make, kind):  # noqa: F811
     nights(ctx, 40)
     records = lineage.build(ctx.store)
     assert_one_story(ctx, records)
-    assert shadow.trials(ctx.store, records) == [] and ctx.store.get_state()["shadow_flag"]["text"] == "no · this setup does not use shadow trials"
+    assert shadow.trials(ctx.store, records) == [] and ctx.store.get_state()["shadow_flag"]["text"] == "no · this system does not use shadow trials"
     assert (len(records) == 1) == (kind != "scheduled")
 
 
@@ -108,11 +108,37 @@ def test_the_section_shows_the_trial_of_the_day_viewed(store):  # noqa: F811
         assert run(store, title, last=t["to"]).iloc[0, 0] == t["title"]
         rows = {p["title"]: run(store, p["targets"][0]["rawQueryText"], last=t["to"]) for p in OPS["trial"]}
         assert len(rows["Shadow · nights"]) == len(t["nights"])
-        assert len(rows["Shadow · demand and both forecasts"]) == len(t["axis"]) >= len(t["nights"])  # every planned night
+        assert len(rows["Shadow · demand and both forecasts${shadow_none}"]) == len(t["axis"]) >= len(t["nights"])  # every planned night
         assert rows["Shadow · performance on the same nights"]["measure"].is_unique and not pd.isna(rows["Shadow · who"]).any().any()
     first = min(t["from"] for t in trials)
     before = str((pd.Timestamp(first) - pd.Timedelta(days=1)).date())
-    assert run(store, OPS["trial"][0]["targets"][0]["rawQueryText"], last=before).empty
+    none = next(v for v in OPS["templating"]["list"] if v["name"] == "shadow_none")["query"]
+    assert run(store, none, last=trials[-1]["to"]).iloc[0, 0] == "" and run(store, none, last=before).iloc[0, 0] == " · No trial had started by the day shown"
+    for p in OPS["trial"]:  # a table says in its first cell why it is empty, and has nothing in the others
+        said = run(store, p["targets"][0]["rawQueryText"], last=before)
+        assert said.empty if p["type"] != "table" else said.iloc[0, 0] == "No trial had started by the day shown" and said.iloc[0, 1:].isna().all() and len(said) == 1
+
+
+@pytest.mark.parametrize("flag, says", [("no · this system does not use shadow trials", "This system does not use shadow trials"), ("no · this setup does not use shadow trials", "This system does not use shadow trials"),
+                                        ("no · no candidate has been on trial yet", "No candidate has been on trial yet")])
+def test_a_system_without_trials_says_so_in_every_panel(store, tmp_path, flag, says):  # noqa: F811
+    db = edited(store, tmp_path, shadow_trials=[], shadow_flag={"active": False, "text": flag})
+    for p in OPS["trial"]:
+        said = run(db, p["targets"][0]["rawQueryText"])
+        assert (said.iloc[0, 0] == says) if p["type"] == "table" else (said.empty and p["title"].endswith("${shadow_none}"))
+
+
+def test_what_a_model_learned_is_one_number_a_row():
+    inputs = [f"input_{n}" for n in range(21)]
+    ridge = {"alpha": 300.0, "intercept": -0.4, "coefficients": dict.fromkeys(inputs, 0.012345), "added": {"10 %": -16.8, "50 %": 0.5, "90 %": 17.3}, "anchor": "level_90"}
+    state = lambda mine, theirs: {"champion": "1", "runs": {"1": {"learned": theirs}, "2": {"learned": mine}}}  # noqa: E731
+    rows = lambda *sides: [r for r in shadow._side_by_side(state(*sides), {"kind": "x"}, "2", "1") if r["what"].startswith("learned")]  # noqa: E731
+    both = rows(ridge, {**ridge, "alpha": 10.0, "coefficients": {"input_0": 0.5}})
+    assert len(both) == 3 + 21 + 3 and all(len(r[side]) < 25 for r in both for side in ("candidate", "in service"))
+    assert both[1] == {"what": "learned · alpha", "candidate": "300", "in service": "10", "differs": "yes"} and both[4]["in service"] == "not an input"
+    tree = rows(None, ridge)  # HistGBDT, LightGBM, XGBoost and quantile regression keep no such numbers
+    assert len(tree) == 27 and {r["candidate"] for r in tree} == {shadow.NO_NUMBERS}
+    assert rows(None, None) == [{"what": "learned", "candidate": shadow.NO_NUMBERS, "in service": shadow.NO_NUMBERS, "differs": "not compared"}]
 
 
 def test_a_difference_is_only_called_clear_when_enough_nights_say_so():

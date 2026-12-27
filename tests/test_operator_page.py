@@ -362,7 +362,7 @@ def test_the_shadow_flag_says_yes_or_no_and_why(store, tmp_path):
     with sqlite3.connect(copy) as conn:
         conn.execute("DELETE FROM model_events WHERE event != 'train' OR model_version != '1'")
     refreshed(copy)
-    assert value(copy, "Shadow active") == "no · this setup does not use shadow trials"
+    assert value(copy, "Shadow active") == "no · this system does not use shadow trials"
 
 
 def test_next_review_is_not_a_date_while_paused_or_in_shadow(store, tmp_path):
@@ -402,7 +402,7 @@ def test_open_alerts_table_has_value_limit_since_and_the_next_action(store, tmp_
     assert list(run(edited(store, tmp_path, **{**base, "challenger": "9"}), sql_of("Forecast quality alerts"))["action"])[1] == "Blocked: shadow"
     held = edited(store, tmp_path, **{**base, "automation_paused": {"since": "2019-03-01", "reason": "x", "operator": "Lan"}})
     assert list(run(held, sql_of("Forecast quality alerts"))["action"])[1] == "Blocked: paused"
-    assert run(edited(store, tmp_path, **{**base, "incidents": []}), sql_of("Forecast quality alerts"))["alert"].tolist() == ["None open"]
+    assert run(edited(store, tmp_path, **{**base, "incidents": []}), sql_of("Forecast quality alerts"))["alert"].tolist() == ["No alert is open"]
 
 
 # ---------------------------------------------------------------- which store, which date
@@ -500,6 +500,13 @@ def test_flow_runs_offer_a_log_only_where_there_is_one(store, tmp_path):
     assert list(rows.columns)[:6] == ["day", "status", "model", "dataset", "configuration", "commit"]
     assert rows.iloc[0]["status"] == "failed · RuntimeError: source unreachable"  # failures first
     assert "log" not in rows.columns  # a column of its own said "not recorded" on every row of a history without logs
+    # A night that a later attempt repaired is no news: it stands at its own day and says so. One that nobody repaired is on top.
+    with sqlite3.connect(db) as conn:
+        conn.execute("DELETE FROM night_runs WHERE forecast_date > '2019-02-14'")
+    night_finished(db, night_started(db, "2019-02-11"), None)
+    later = run(db, sql_of("Flow runs"), **FLOWS)
+    assert later["day"].is_monotonic_decreasing and later["status"].iloc[0] == "ok"
+    assert later[later["day"] == "2019-02-11"]["status"].tolist() == ["ok", "repaired later · failed · RuntimeError: source unreachable"]
     got = rows[rows["status_link"] != ""]
     assert len(got) and got["status_link"].str.fullmatch(r"http://prefect\.test/runs/flow-run/run-(failed|ok)\?tab=Logs").all() and got["status"].str.startswith("failed").any()
     assert (rows["status_link"] == "").any() and (rows["status"] != "").all()
@@ -531,6 +538,47 @@ def test_flow_runs_say_what_produced_the_forecast(store, tmp_path):
         conn.execute("UPDATE forecasts SET git_head = NULL, config_sha256 = NULL")
     rows = run(db, sql_of("Flow runs"), first="2019-02-01", last="2019-02-14").query("status == 'ok'")
     assert set(rows["dataset"]) == set(rows["configuration"]) == set(rows["commit"]) == {"not recorded"}
+
+
+PLANNED = {"last_run_day": "2019-02-01", "challenger": "9", "shadow_start": "2019-02-02", "shadow_scores": [], "shadow_days": 14}
+
+
+@pytest.mark.parametrize("change, shown", [
+    ({}, "2019-02-16 · trial of v9 ends"),  # proposed for the night to come: as Shadow · progress says
+    ({"last_run_day": "2019-02-02"}, "2019-02-16 · trial of v9 ends"), ({"last_run_day": "2019-02-05", "shadow_scores": [[1, 2]] * 3}, "2019-02-16 · trial of v9 ends"),
+    ({"shadow_days": 28}, "2019-03-02 · trial of v9 ends"), ({"last_run_day": "2019-02-20", "shadow_scores": [[1, 2]] * 14}, "2019-02-21 · trial of v9 ends"),
+    ({"shadow_days": None}, "trial of v9 ends"), ({"shadow_start": None}, "2019-02-15 · trial of v9 ends")])
+def test_the_next_step_names_the_day_a_trial_ends(store, tmp_path, change, shown):
+    for policy in ({"schedule_days": 90}, {"kind": "pool", "cadence_days": 90, "comparison_days": 28, "recheck_days": 28}):
+        said = value(edited(store, tmp_path, automation_paused=None, policy=policy, **{**PLANNED, **change}), "Next step")
+        assert said == shown if "kind" not in policy else said.startswith("refit ") and said.endswith(f" · {shown}")
+
+
+def test_every_date_of_the_next_step_is_the_same_on_both_databases(store, tmp_path):
+    """The expressions alone, so that a CASE around them hides no difference. Without a value both say nothing."""
+    if not os.environ.get("BLOODCAST_TEST_POSTGRES"):
+        pytest.skip("BLOODCAST_TEST_POSTGRES is not set")
+    sys.path.insert(0, str(GRAFANA))
+    import generate_operations as lite
+    import operations_postgres as post
+
+    pool = {"kind": "pool", "cadence_days": 90, "comparison_days": 28, "recheck_days": 28}
+    cases = [{}, {"policy": None}, {"policy": {}}, {"last_run_day": None}, {"last_comparison": "2019-01-20"}, {"last_comparison": None}, {"shadow_days": None}, {"shadow_start": None},
+             {"shadow_scores": None}, {"challenger": None}, {"shadow_days": 28}, {"policy": {**pool, "cadence_days": None}}, {"policy": {**pool, "comparison_days": None}}]
+    for n, change in enumerate(cases):
+        db = edited(store, tmp_path, **{"policy": pool, **PLANNED, **change})
+        place = f"{os.environ['BLOODCAST_TEST_POSTGRES']}#next_{n}_{hashlib.sha256(Path(db).read_bytes()).hexdigest()[:12]}"
+        if not database.exists(place):
+            copy_to_postgres(Path(db), place)
+        reader = Store(place, readonly=True)
+        try:
+            for name in ("NEXT_REFIT", "NEXT_COMPARISON", "TRIAL_ENDS"):
+                with connect(db) as conn:
+                    expected = conn.execute(f"SELECT {getattr(lite, name)} AS value").fetchone()["value"]
+                assert reader.query(f"SELECT {getattr(post, name)} AS value")[0]["value"] == expected, (name, change)
+            run(db, sql_of("Next step"))
+        finally:
+            reader.conn.close()
 
 
 def test_a_night_on_aws_names_its_task_and_its_log(store, tmp_path, monkeypatch):

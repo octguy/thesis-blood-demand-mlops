@@ -73,6 +73,9 @@ def _performance(rows: list[dict], unit: str, simple: list[dict] | None) -> list
     return out
 
 
+NO_NUMBERS = "no plain coefficients"
+
+
 def _side_by_side(state: dict, record: dict, version: str, against: str) -> list[dict]:
     runs, kinds = state.get("runs", {}), {}
     if state.get("champion") == against:
@@ -82,11 +85,17 @@ def _side_by_side(state: dict, record: dict, version: str, against: str) -> list
     for what, value in (
         ("version", lambda v, r: f"v{v}"), ("model kind", lambda v, r: lineage._name({"model_kind": r.get("model_kind") or kinds.get(v)})), ("inputs", lambda v, r: r.get("columns")),
         ("settings", lambda v, r: r.get("settings")), ("trained on", lambda v, r: f"{r['train_start']} to {r['train_end']}" if r.get("train_end") else None),
-        ("learned", lambda v, r: registry.in_words(r.get("learned")) or "no plain coefficients"),
         ("dataset version", lambda v, r: r.get("data_version")),
     ):
         mine, theirs = (value(v, runs.get(v, {})) or "not recorded" for v in (version, against))
         lines.append({"what": what, "candidate": str(mine), "in service": str(theirs), "differs": "yes" if mine != theirs else "same"})
+    # What each learned, one number a row: a model may have more than twenty, too many for one cell.
+    mine, theirs = (registry.numbers(runs.get(v, {}).get("learned")) for v in (version, against))
+    if not mine and not theirs:
+        return [*lines, {"what": "learned", "candidate": NO_NUMBERS, "in service": NO_NUMBERS, "differs": "not compared"}]
+    for name in [*mine, *(n for n in theirs if n not in mine)]:
+        a, b = (side.get(name, "not an input" if side else NO_NUMBERS) for side in (mine, theirs))
+        lines.append({"what": f"learned · {name}", "candidate": a, "in service": b, "differs": "yes" if a != b else "same"})
     return lines
 
 
@@ -167,7 +176,7 @@ def flag(state: dict, records: list[dict], found: list[dict]) -> dict:
     if found and found[-1]["running"]:
         return {"active": True, "text": f"yes · {found[-1]['title'].replace(' on trial beside ', ' against ')}"}
     if not state.get("shadow_days"):
-        return {"active": False, "text": "no · this setup does not use shadow trials"}
+        return {"active": False, "text": "no · this system does not use shadow trials"}
     if not found:
         return {"active": False, "text": "no · no candidate has been on trial yet"}
     last = next(r for r in records if r["id"] == found[-1]["id"])
