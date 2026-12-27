@@ -267,6 +267,8 @@ def sync_run_outcomes(ctx: Context, versions, lineage: Decisions | None = None) 
             status = records.REJECTED if refused or (lost and not mine) else records.REPLACED
         if public:
             tags |= records.describe_version(ctx, version, run_id, status, metrics, {**detail, **decision})
+        else:  # no text and no number about private data, but the list says which version served when
+            records.tag_private(ctx, version, run_id, status)
         said, reason = (lineage := lineage or Decisions(ctx.store)).of_version.get(version, ""), lineage.reason.get(version, "")
         tags |= {"decision_id": said or "none", "outcome": status}
         if reason:

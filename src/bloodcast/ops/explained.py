@@ -60,7 +60,7 @@ def summary(known: list[dict], digest: str, day=None, *, stored: bool = True) ->
     acts = lambda k: " (mở thì so các mô hình)" if k == "upper_misses" else " (chỉ báo người)"  # noqa: E731
     said = lambda k, v: f"{RULES.get(k, k)} {MEASURED.get(v) or str(v).replace('.', ',')}" + (acts(k) if policy else "")  # noqa: E731
     lines = {
-        "Mô hình": " · ".join(filter(None, (records.model_name(records.algorithm(inner.get("kind"), inner.get("name"))), f"khoảng dự báo lấy từ sai số của {model['lookback_days']} ngày học gần nhất" if model.get("lookback_days") else ""))),
+        "Mô hình khởi đầu" if policy.get("models") else "Mô hình": " · ".join(filter(None, (records.model_name(records.algorithm(inner.get("kind"), inner.get("name"))), f"khoảng dự báo lấy từ sai số của {model['lookback_days']} ngày học gần nhất" if model.get("lookback_days") else ""))),
         "Đầu vào": ", ".join(model["columns"]) if model.get("columns") else "mọi biến của pipeline",
         **({"Mô hình được so khi có cảnh báo": ", ".join(policy["models"])} if policy.get("models") else {}),
         "Đổi mô hình": records.changes_when(ops),

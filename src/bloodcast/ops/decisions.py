@@ -80,9 +80,11 @@ def _wanted(ctx, r: dict, key: str) -> dict:
             if e["event"] in ("promote", "reject", "shadow_abort"):
                 detail = json.loads(e["details"])
                 metrics.update({k: detail[k] for k in ("champion_pinball", "challenger_pinball") if k in detail})
+    # Begun on one day and settled on another: with the first day alone, "2019-11-21 · v6 · promoted" was read as the day of the switch.
+    days = f"{r['started']} → {r['on']}" if r["on"] and r["on"] != r["started"] else r["started"]
     tags = {
         **records.labels(ctx, "decision", r["started"], trigger=r["trigger"], outcome=outcome, decision=r["id"]),
-        "mlflow.runName": records.run_name(r["started"], version, outcome), KEY: key, "in_service": period, **({"decided_on": r["on"]} if r["on"] else {}),
+        "mlflow.runName": records.run_name(days, version, outcome), KEY: key, "in_service": period, **({"decided_on": r["on"]} if r["on"] else {}),
         "replaces": f"v{r['compared_with']}" if service and r["compared_with"] else "none", "steps": "; ".join(r["steps"]),
         "training_run": ctx.store.get_state().get("runs", {}).get(r["versions"][-1], {}).get("run_id", "none") if r["versions"] else "none",
     }

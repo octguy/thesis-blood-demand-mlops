@@ -66,9 +66,10 @@ def follow(ctx, until, since=0):
 def test_status_follows_a_promotion_and_a_refit_the_same_night(make):  # noqa: F811
     ctx = make("pool", 45, cadence_days=9)
     found, client = follow(ctx, 45), ctx.registry.client
-    (_, _, won), *_ = happened(ctx, "promote")[1:]
+    (_, night, won), *_ = happened(ctx, "promote")[1:]
     version = client.get_model_version("t", won["version"])
-    assert set(version.tags) == set(records.ON_VERSIONS)
+    assert set(version.tags) == {*records.ON_VERSIONS, *records.OF_SERVICE}
+    assert version.tags["learned_through"] < version.tags["in_service"][:10] and version.tags["in_service"].split(" – ")[0] == str(day(night).date())
     assert version.tags["outcome"] == found[won["version"]][0] and client.get_run(version.run_id).data.tags["replaces"] == "v" + won["replaced"]
     assert f"Thay bản {won['replaced']} từ ngày" in version.description and found[won["replaced"]][0] == "replaced"
     for v in client.search_model_versions("name='t'"):
@@ -210,7 +211,7 @@ def assert_nothing_new(client, model):
             assert not re.search("Học dữ liệu|Kết quả|Đêm trước|pinball \\d", run.data.tags.get("mlflow.note.content", ""))
     assert client.get_registered_model(model).tags == {} and "túi" not in client.get_registered_model(model).description and "Zenodo" not in client.get_registered_model(model).description
     for v in client.search_model_versions(f"name='{model}'"):
-        assert v.tags == {} and v.description.startswith("Bản này học từ")
+        assert set(v.tags) == {"outcome", *records.OF_SERVICE} and v.description.startswith("Bản này học từ")
 
 
 def test_nothing_of_this_is_written_for_hospital_data(book_ops_config):  # noqa: F811
@@ -403,7 +404,7 @@ def test_the_card_of_the_model_says_each_thing_once_and_the_same_as_the_workbenc
     monkeypatch.delenv("BLOODCAST_MLFLOW_DEV_URL", raising=False)
     card = records.model_card(ops, {"start_date": "2016-01-01"})
     assert card.count(records.changes_when(ops)) == 1 and "Hệ thống: Production" in card
-    assert "Thử nghiệm, trang models;" in card and "MLflow Development" not in card and "](" not in card
+    assert "Thử nghiệm" not in card and "MLflow Development" not in card and card.count("](") == 1 and "/blob/main/docs/so-can-cu.md)" in card
     monkeypatch.setenv("BLOODCAST_MLFLOW_DEV_URL", "https://bench.example/mlflow-dev/")
     assert "[Thử nghiệm, trang models](https://bench.example/mlflow-dev/#/experiments?workflowType=machine_learning)" in records.model_card(ops, {})
     # what it says of the comparison is what that comparison found, and it never calls this way of working the best one

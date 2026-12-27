@@ -34,7 +34,10 @@ NOTE = "mlflow.note.content"
 COLUMNS = {"max_temp": "MaxTemp", "min_temp": "MinTemp", "rainy": "rainy"}  # as the file names them
 SERIES = {"platelet_total": "D1 + D2", "platelet_emergency": "D1", "platelet_regular": "D2"}
 POLICIES = {"once": "A", "checked": "S1", "adjusted": "S2", "scheduled": "B", "pool": "C"}  # the letters of the protocol
-ON_VERSIONS = ("outcome", "trigger", "data_through", "data_id")  # the rest is on the run
+ON_VERSIONS = ("outcome", "trigger", "data_id")  # the rest is on the run
+# Only on the version, so that the list of versions says which one served on a day. The last day it learned from has a name of its
+# own: a decision names the same data with a later day, up to which the candidates were compared.
+OF_SERVICE = ("model_kind", "in_service", "learned_through")
 SUFFIXES = ("decisions", "evaluations", "nights", "comparisons")
 
 
@@ -212,8 +215,8 @@ def page(ops: dict, part: str) -> dict[str, str]:
     fields, widths = {
         "training": ("params.day metrics.version tags.outcome tags.trigger params.model_kind metrics.nights_served metrics.nights_with_real_number "
                      "metrics.live_pinball metrics.live_mae metrics.live_coverage_80 metrics.trial_nights_with_real_number metrics.trial_pinball", {"model_kind": 140, "nights_with_real_number": 190, "live_coverage_80": 130}),
-        "decisions": ("params.day metrics.version tags.outcome tags.trigger params.model_kind params.compared_with metrics.check_difference_pct metrics.trial_difference_pct "
-                      "metrics.trial_nights_with_real_number metrics.nights_served tags.in_service", {"outcome": 210, "trigger": 150, "model_kind": 140, "check_difference_pct": 160, "trial_difference_pct": 150, "in_service": 190}),
+        "decisions": ("params.day metrics.version tags.outcome tags.in_service tags.trigger params.model_kind params.compared_with metrics.check_difference_pct metrics.trial_difference_pct "
+                      "metrics.trial_nights_with_real_number metrics.nights_served", {"outcome": 110, "trigger": 150, "model_kind": 140, "check_difference_pct": 160, "trial_difference_pct": 150, "in_service": 190}),
         "evaluations": ("params.day metrics.version tags.outcome params.model_kind metrics.pinball metrics.champion_pinball metrics.days params.evaluation_start", {"model_kind": 140, "champion_pinball": 140, "evaluation_start": 130}),
         "nights": (f"params.day metrics.version metrics.champion_forecast metrics.champion_{served}lower metrics.champion_{served}upper tags.data_problem",
                    {f"champion_{served}{side}": 172 for side in ("lower", "upper")} | {"champion_forecast": 135, "data_problem": 95}),
@@ -222,7 +225,7 @@ def page(ops: dict, part: str) -> dict[str, str]:
     given = (ops.get("mlflow_experiments") or {}).get(part) or {}
     return {NOTE: given.get("description") or ABOUT[part],
             **saved_view("overview", "Overview", fields, widths={f.split(".")[1]: 90 for f in fields.split()} | widths, order="params.`day`", ascending=False,
-                         search_filter=f"{FINISHED} AND tags.run_type = 'decision'" if part == "decisions" else FINISHED)}
+                         search_filter="attributes.status != 'FAILED' AND tags.run_type = 'decision'" if part == "decisions" else FINISHED)}
 
 
 def complete(client, experiment, wanted: dict) -> None:
@@ -275,17 +278,17 @@ def changes_when(ops: dict) -> str:
 def chosen_because(ops: dict) -> str:
     """Why the model in use is this one. The workbench tells the same story (configs/public/mlflow_pages.yaml, `production`)."""
     bench = os.environ.get("BLOODCAST_MLFLOW_DEV_URL", "").strip().rstrip("/")
-    place = "Thử nghiệm, trang models"
-    if bench.startswith(("http://", "https://")):
-        place = f"[{place}]({bench}/#/experiments?workflowType=machine_learning)"
+    where = [f"Bảng so sánh: [Thử nghiệm, trang models]({bench}/#/experiments?workflowType=machine_learning)"] if bench.startswith(("http://", "https://")) else []
+    where.append("lập luận: [docs/so-can-cu.md](https://github.com/octguy/thesis-blood-demand-mlops/blob/main/docs/so-can-cu.md)")
     kind = algorithm(ops["model"]["kind"], ops["model"].get("name"))
     if (ops.get("policy") or {}).get("kind") == "pool":
         why_ = (f"{model_name(kind)} là mô hình khởi đầu, vì có sai số thấp nhất khi so trên năm 2018, dù chưa phân biệt được với phần lớn các mô hình còn lại. "
                 f"Vì vậy cả {in_words(len(ops['policy']['models']))} loại được giữ để so khi có cảnh báo, và bản đang dùng có thể là một loại khác. Trên năm 2019, một năm đã xem trước, "
-                "cách này sai ít hơn thiết kế trước (chỉ dùng Ridge), nhưng chưa phân biệt được với các cách vận hành đơn giản hơn; báo cáo ngày 26/12/2026 khuyên dùng một cách đơn giản hơn")
+                "cách này sai ít hơn thiết kế trước (chỉ dùng Ridge), nhưng chưa phân biệt được với các cách vận hành đơn giản hơn; báo cáo của nghiên cứu khuyên dùng một cách đơn giản hơn")
     else:
         why_ = f"{model_name(kind)} là mô hình khởi đầu trong cấu hình của hệ thống này. Bảy loại mô hình và trung bình 7 ngày đã được so trên năm 2018"
-    return f"{why_}. Bảng so sánh: {place}; lập luận: `docs/so-can-cu.md`"
+    text = "; ".join(where)
+    return f"{why_}. {text[0].upper()}{text[1:]}"
 
 
 def model_card(ops: dict, source: dict) -> str:
@@ -422,13 +425,33 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
         hide_empty_default(client)
     if stored.description != text + learned:
         client.update_model_version(name, version, description=text + learned)
+    tag_service(ctx, version, algorithm(params["model_kind"], trained.get("model")), params["train_end"], stored)
     # `outcome` comes last: as long as it is missing, all of this is written again.
     for key in reversed(ON_VERSIONS):
         if stored.tags.get(key) != tags[key]:
             client.set_model_version_tag(name, version, key, tags[key])
-    for key in {"status", "role"} & stored.tags.keys():  # their names until 27/12/2026
+    for key in {"status", "role", "data_through"} & stored.tags.keys():  # their names until 27/12/2026
         client.delete_model_version_tag(name, version, key)
     return on_run
+
+
+def tag_service(ctx, version: str, kind: str, learned: str, stored=None) -> None:
+    """What the list of versions needs to answer "which model served on that day": its kind and its days. Dates only."""
+    from .lineage import service_periods
+
+    client, name = ctx.registry.client, ctx.registry.name
+    stored = stored or client.get_model_version(name, version)
+    days = [f"{p['from']} – {'now' if p['current'] else p['to']}" for p in service_periods(ctx.store) if p["version"] == str(version)]
+    for key, value in zip(OF_SERVICE, (model_name(kind), ", ".join(days) or "never", learned), strict=True):
+        if stored.tags.get(key) != value:
+            client.set_model_version_tag(name, version, key, value)
+
+
+def tag_private(ctx, version: str, run_id: str, status: str) -> None:
+    client, params, trained = ctx.registry.client, _params(ctx.registry.client, run_id), _training(ctx, version)
+    if "model_kind" in params and "train_end" in params:
+        tag_service(ctx, version, algorithm(params["model_kind"], trained.get("model")), params["train_end"])
+    client.set_model_version_tag(ctx.registry.name, version, "outcome", status)
 
 
 # --- the nights and the decisions -----------------------------------------------------------------------------------
@@ -458,7 +481,7 @@ def night(ctx, row: dict, recipe: dict) -> tuple[dict, list]:
                      f"{said(f['forecast'], low, high, ctx.scorer.unit)}{link}")
     tags = {"data_problem": "yes" if problem else "none",
             NOTE: f"**Dự báo cho ngày {day.date()}.** Dữ liệu đến {known_through(ctx, day)}.\n\n" + "\n".join(lines)
-            + "\n\nGiờ ghi ở lượt này là lúc ghi hồ sơ, không phải thời gian chạy của cả đêm. Làm lại đêm này: `tools/restore_night.py`."}
+            + "\n\nGiờ ghi ở lượt này là lúc ghi hồ sơ, không phải thời gian chạy của cả đêm. Làm lại đêm này: [tools/restore_night.py](https://github.com/octguy/thesis-blood-demand-mlops/blob/main/tools/restore_night.py)."}
     last = min(pd.Timestamp(row["last_data_date"]), day - pd.Timedelta(days=1))
     return tags, earlier_dataset(ctx, row["dvc_md5"], "inference", last=None if last == pd.Timestamp(row["last_data_date"]) else last)
 

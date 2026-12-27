@@ -52,7 +52,9 @@ class Decisions:
         self.events = store.query("SELECT rowid, date, event, model_version, details FROM model_events ORDER BY rowid")
         self.start = starts(self.events)
         day = {e["rowid"]: e["date"] for e in self.events}
-        self.id = {row: f"{day[start]}/{start}" for row, start in self.start.items()}
+        # Counted one by one. With the row of the event (/1, /10, /11) readers looked for the decisions in between.
+        number = {start: n for n, start in enumerate(sorted(set(self.start.values())), 1)}
+        self.id = {row: f"{day[start]}/{number[start]}" for row, start in self.start.items()}
         self.of_version = {e["model_version"]: self.id[e["rowid"]] for e in self.events if e["event"] == "train"}
         self.reason = {e["model_version"]: json.loads(e["details"]).get("reason", "") for e in self.events if e["event"] == "train"}
         self.trained_on = {e["model_version"]: e["date"] for e in self.events if e["event"] == "train"}
@@ -119,7 +121,7 @@ def _why(first: str, d: dict, follows: str | None) -> str:
 def _simple(average, active) -> tuple[float | None, str]:
     """The 7-day average on the same nights, against the version in service."""
     change = percent(average, active)
-    return change, "" if change is None else f"{baseline.NAME} {signed(change)}"
+    return change, "" if change is None else f"{baseline.NAME}: loss {signed(change)}, {'worse' if change >= 0.05 else 'better' if change <= -0.05 else 'the same'}"
 
 
 def _sure(change: float | None, d: dict, base: float | None) -> str:
