@@ -138,4 +138,4 @@ Tính dự báo cuốn chiếu cho **mọi** tổ hợp của sáu nhóm biến 
 
 ## Thay đổi
 
-(chưa có)
+- **27/12/2026, sau khi chạy, trước khi công khai:** bỏ số đêm của lượt chạy hồng cầu khỏi mục T10, vì con số đó đến từ dữ liệu riêng của bệnh viện. Không quy tắc nào đổi. Kết quả ghi mã bản khóa gốc `f16549e`, chỉ lưu ở máy của nhóm; bản công khai tương ứng là `659d584`, chỉ khác đúng con số này.
