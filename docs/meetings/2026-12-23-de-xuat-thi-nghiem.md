@@ -102,7 +102,7 @@ Cả ba bắt đầu với cùng mô hình, nhận cùng dữ liệu vào cùng 
 
 Cảnh báo chỉ mở một cuộc so sánh, không tự thay mô hình. Khi sai số tăng, thường mọi mô hình cùng kém đi. Lịch huấn luyện lại vẫn chạy như ở B trong lúc shadow.
 
-Nhóm chọn cách theo cảnh báo thay vì so cả danh sách liên tục vì đơn giản hơn. Phép thử nhanh năm 2018 cho hai cách kết quả gần nhau ([hồ sơ các phép thử](../luu-tru/kiem-ke-so-lieu.md)).
+Nhóm chọn cách theo cảnh báo thay vì so cả danh sách liên tục vì đơn giản hơn. Phép thử nhanh năm 2018 cho hai cách kết quả gần nhau (hồ sơ các phép thử lưu trong lịch sử git).
 
 | Phần | Đã có | Cần thêm |
 |---|---|---|
@@ -147,7 +147,7 @@ Các số này đến từ **hệ thống cũ**: MLOps khi đó huấn luyện l
 
 ## Câu hỏi 3: Các ngưỡng có căn cứ không?
 
-Nhóm đã [liệt kê 43 giá trị tự chọn](../luu-tru/kiem-ke-so-lieu.md). Trong 37 giá trị không thuộc phần vận hành, 14 giá trị vẫn chưa từng được so với cách khác. Mỗi giá trị quan trọng được so với việc **không có nó**, rồi với mức chặt hơn và lỏng hơn, trên năm 2018:
+Nhóm đã liệt kê 43 giá trị tự chọn (bảng kiểm kê cũ lưu trong lịch sử git). Trong 37 giá trị không thuộc phần vận hành, 14 giá trị vẫn chưa từng được so với cách khác. Mỗi giá trị quan trọng được so với việc **không có nó**, rồi với mức chặt hơn và lỏng hơn, trên năm 2018:
 
 | Giá trị | Căn cứ hiện có | Cần thử |
 |---|---|---|
