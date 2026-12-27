@@ -101,7 +101,7 @@ function decisionsHome(page: Page) {
 
 for (const [path, name, address, health] of [
   ['/', 'Dự báo', forecast, forecastHealth],
-  ['/van-hanh?from=now-7d&orgId=9&theme=dark&kiosk=0', 'Vận hành',
+  ['/van-hanh?from=now-7d&orgId=9&theme=dark&kiosk=0&var-shadow=stale&var-shadow_none=old', 'Vận hành',
     operations + '?from=now-7d&orgId=1&theme=light&kiosk=1', grafanaHealth],
   ['/mo-hinh', 'Phiên bản đang dùng', modelHome, '/mlflow/health'],
   ['/mo-hinh/quyet-dinh', 'Lịch sử quyết định', '', '/mlflow/health'],
