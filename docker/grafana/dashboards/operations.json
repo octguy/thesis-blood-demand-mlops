@@ -1609,7 +1609,7 @@
      "id": 22,
      "type": "table",
      "title": "Shadow · who",
-     "description": "The candidate and the version in service beside each other. inputs and settings are those each was trained with. learned: one number a row, as forecast = intercept + sum of number times input; a tree model has none. Scroll for more.",
+     "description": "The candidate and the version in service beside each other. inputs and settings are those each was trained with. learned: one number a row, as forecast = recent average (level_90, only in a model that starts from it) + intercept + sum of number times input, then 'added at' gives the ends of the range; a tree model has none. Scroll for more.",
      "datasource": {
       "type": "frser-sqlite-datasource",
       "uid": "${env}"
