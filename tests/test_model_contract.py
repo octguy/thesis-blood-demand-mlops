@@ -66,7 +66,7 @@ def test_named_contract_requires_approval_and_preserves_legacy_specs():
 def test_proposal_rejects_invalid_columns_before_gate(columns):
     from types import SimpleNamespace
 
-    ctx = SimpleNamespace(frame=pd.DataFrame(columns=["lag_1", "y"]))
+    ctx = SimpleNamespace(ops={}, frame=pd.DataFrame(columns=["lag_1", "y"]))
     spec = {"kind": "xgboost"}
     if columns is not None:
         spec["columns"] = columns
@@ -316,7 +316,8 @@ def test_registry_enforces_narrow_column_contract_after_mlflow_reload(tmp_path, 
         )
         mv = reg.client.get_model_version("contract_model", ver)
         params = reg.client.get_run(mv.run_id).data.params
-        assert (params["model_kind"], params["selected_columns"]) == (kind, ",".join(cols))
+        from bloodcast.tracking import algorithm, model_name
+        assert (params["model_kind"], params["selected_columns"]) == (model_name(algorithm(kind)), ",".join(cols))
 
         pred_mem = reg.predict(ver, te)
         assert pred_mem.shape == (len(te), 3)
@@ -483,10 +484,10 @@ def test_heterogeneous_challenger_shadow_promotion_and_restart(tmp_path, kind):
         assert len(shadow["shadow_scores"]) == 6
         run_id = shadow["runs"][res["challenger"]]["run_id"]
         partial = ctx2.registry.client.get_run(run_id).data
-        assert partial.tags["operational_status"] == "shadow"
-        assert partial.tags["shadow_decision"] == "pending"
-        assert partial.metrics["shadow_days"] == 6
-        assert partial.metrics["shadow_pinball"] == pytest.approx(
+        assert partial.tags["outcome"] == "on trial"
+        assert partial.tags["decision_id"] in shadow["decision_runs"]
+        assert partial.metrics["trial_nights_with_real_number"] == 6
+        assert partial.metrics["trial_pinball"] == pytest.approx(
             sum(pair[1] for pair in shadow["shadow_scores"]) / 6
         )
         assert len(shadow["challenger_cal_scores"]) == res["gate_days"] + 6
@@ -498,10 +499,11 @@ def test_heterogeneous_challenger_shadow_promotion_and_restart(tmp_path, kind):
         assert st["champion"] == res["challenger"]
         assert st["champion_spec"] == challenger_cfg
         decided = ctx2.registry.client.get_run(run_id).data
-        assert decided.tags["shadow_decision"] == "promote"
-        assert decided.tags["shadow_decision_date"] == "2019-01-19"
-        assert decided.tags["shadow_end"] == "2019-01-18"
-        assert decided.metrics["shadow_days"] == 7
+        assert decided.tags["outcome"] == "in service"
+        decision = ctx2.registry.client.get_run(st["decision_runs"][decided.tags["decision_id"]]["run"]).data
+        assert decision.tags["outcome"] == "promoted" and decision.tags["decided_on"] == "2019-01-19"
+        assert st["shadow_trials"][-1]["to"] == "2019-01-18"
+        assert decision.metrics["trial_nights_with_real_number"] == 7
         assert st["cal_scores"][:-1] == shadow["challenger_cal_scores"]
         assert not st["challenger_cal_scores"]
         assert ctx2.registry.version_of("champion") == res["challenger"]

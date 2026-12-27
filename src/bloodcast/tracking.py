@@ -7,6 +7,7 @@ import json
 import math
 import os
 import platform
+import re
 import subprocess
 import time
 from contextlib import contextmanager, suppress
@@ -15,6 +16,7 @@ from importlib.metadata import PackageNotFoundError, distributions, version
 from pathlib import Path
 
 from . import development
+from .run_tags import HIDDEN, JOB, TRACE_BASE, VERSION, experiment_name, run_name
 
 # Keep comparable units together. A gate is an evaluation, even when training stops.
 VIEWS = {
@@ -54,16 +56,12 @@ PILOT_VIEW_KEY = "bloodcast-pilot"
 
 
 OPERATING_EXPERIMENTS = {
-    "ops-public-zenodo-prod": "Huấn luyện Prod",
-    "ops-public-zenodo-dev2018-prod-adaptive6": "Huấn luyện Prod",  # earlier stores
-    "ops-public-zenodo-dev2018": "Huấn luyện Dev",
+    "training": "Huấn luyện",
 }
 WORKFLOWS = {
     "zenodo-2018-selection": "Model selection",
     "zenodo-2018-policies": "Policy comparison",
-    "ops-public-zenodo-dev2018": "Dev operations",
-    "ops-public-zenodo-prod": "Prod operations",
-    "ops-public-zenodo-dev2018-prod-adaptive6": "Prod operations",  # earlier stores
+    "training": "Operations",
 }
 FINISHED = "attributes.status = 'FINISHED'"
 
@@ -83,8 +81,11 @@ MODELS = {
 
 
 def algorithm(kind, name=None):
-    """The model's name in the configuration, else the one that its kind stands for."""
-    return name or {"gradient_boosting": "hist_gbdt"}.get(kind, str(kind).removesuffix("_resq"))
+    """The model's name in the configuration, else the one that its kind stands for. Also from the readable name on a run."""
+    if name and name != "forecast_model":
+        return name
+    known = next((k for k, (shown, _) in MODELS.items() if kind == shown), None)
+    return known or {"gradient_boosting": "hist_gbdt"}.get(kind, str(kind).removesuffix("_resq"))
 
 
 def in_words(n):
@@ -98,8 +99,8 @@ def model_name(model):
 
 
 def model_tags(model):
-    """Tags that name a model and give its runs their colour."""
-    return {"algorithm": model, **({"mlflow.runColor": MODELS[model][1]} if model in MODELS else {})}
+    """The colour of the runs of a model. Its name is the parameter `model_kind`."""
+    return {"mlflow.runColor": MODELS[model][1]} if model in MODELS else {}
 
 
 def saved_view(key, label, fields, *, widths=None, order=None, ascending=True, sections=(), search_filter=FINISHED):
@@ -111,7 +112,7 @@ def saved_view(key, label, fields, *, widths=None, order=None, ascending=True, s
         "searchFilter": search_filter, "runsHiddenMode": "SHOW_ALL",
     }
     if order:
-        state.update(orderByKey=f"metrics.`{order}`", orderByAsc=ascending)
+        state.update(orderByKey=order if "`" in order else f"metrics.`{order}`", orderByAsc=ascending)
     if sections:
         state.update(
             isAccordionReordered=True,
@@ -121,7 +122,7 @@ def saved_view(key, label, fields, *, widths=None, order=None, ascending=True, s
             } for i, (title, charts) in enumerate(sections)],
             compareRunCharts=[{
                 **chart, "uuid": f"{key}-chart-{i}-{j}", "metricSectionId": f"{key}-section-{i}",
-                "runsCountToCompare": 20, "deleted": False, "isGenerated": False,
+                "runsCountToCompare": chart.get("runsCountToCompare", 20), "deleted": False, "isGenerated": False,
             } for i, (_, charts) in enumerate(sections) for j, chart in enumerate(charts)],
         )
     return {
@@ -144,7 +145,7 @@ def _view_tags(label, fields, note, *, key="bloodcast", order=None, charts=(),
     return {
         **saved_view(key, label, fields, widths={n: wide.get(n) or max(110, len(n) * 8 + 24) for n in names},
                      order=order, sections=tuple(sections.items()), search_filter=search_filter),
-        "mlflow.note.content": f"{note}\n\nOpen **Views → {label}**."
+        "mlflow.note.content": note if key == "production" else f"{note}\n\nOpen **Views → {label}**."
         + (" Switch to **Chart view** for the charts." if charts else ""),
     }
 
@@ -162,22 +163,23 @@ def _scatter(x, y, title=None):
     }
 
 
-def write_compared_models(client, experiment_id, models, *, tags=None, params=None, datasets=()):
+def write_compared_models(client, experiment_id, models, *, tags=None, params=None, datasets=(), name=None):
     """One finished run per compared model, best pinball first: {model: (metrics, tags)}. A model that already has a
-    finished run with the same `tags` is left alone, so a retry after an outage adds nothing twice."""
+    finished run with the same `tags` is left alone, so a retry after an outage adds nothing twice. `name(model, its tags)`: the
+    name of its run; without it, the name of the model."""
     from mlflow.entities import Metric, Param
 
     tags = {k: str(v) for k, v in (tags or {}).items()}
     same = " AND ".join([FINISHED, *(f"tags.`{k}` = '{v}'" for k, v in tags.items())])
-    there = {r.data.tags.get("algorithm") for r in client.search_runs([experiment_id], same, max_results=1000)}
+    there = {r.data.params.get("model_kind") or model_name(r.data.tags.get("algorithm")) for r in client.search_runs([experiment_id], same, max_results=1000)}
     for model, (metrics, own) in sorted(models.items(), key=lambda m: m[1][0]["pinball"]):
-        if model in there:
+        if model_name(model) in there:
             continue
-        run = client.create_run(experiment_id, run_name=model_name(model),
-                                tags={**development.tags(), **tags, **model_tags(model), **own}).info.run_id
+        run = client.create_run(experiment_id, run_name=name(model, own) if name else model_name(model),
+                                tags={**development.tags(), **tags, **model_tags(model), **({"algorithm": model} if not name else {}), **own}).info.run_id
         now = time.time_ns() // 1_000_000
         client.log_batch(run, metrics=[Metric(k, float(v), now, 0) for k, v in metrics.items()],
-                         params=[Param(k, str(v)) for k, v in (params or {}).items()])
+                         params=[Param(k, str(v)) for k, v in {**({"model_kind": model_name(model)} if name else {}), **(params or {})}.items()])
         if datasets:
             client.log_inputs(run, list(datasets))
         client.set_terminated(run)
@@ -294,7 +296,7 @@ def study_view_tags(group):
             "available on 1 December. See the versions experiment for lifecycle and training evidence."
         ),
         "versions": "Training, serving and shadow evidence by policy and version. Compare shadow scores only on matching dates.",
-        "gates": "Rolling candidate and champion scores on matching dates. A pass only authorizes shadow evaluation.",
+        "gates": "Compare mean pinball on matching dates. A candidate within tolerance_pct can enter shadow evaluation even if slightly worse.",
     }
     score = {"selection": "pinball", "policies": "served_pinball"}.get(group)
     charts = {
@@ -320,12 +322,10 @@ def study_view_tags(group):
 def training_view_tags(label):
     return _view_tags(
         label,
-        "params.as_of params.model_kind params.selected_columns params.reason tags.model_version "
-        "tags.operational_status tags.shadow_decision tags.shadow_start tags.shadow_end tags.shadow_decision_date tags.outcome_as_of metrics.backtest_pinball metrics.gate_champion_pinball "
-        "metrics.shadow_days metrics.shadow_pinball metrics.shadow_champion_pinball metrics.live_days "
-        "metrics.live_pinball metrics.live_mae metrics.live_coverage_80",
-        "Public 2018 replay. Open the training runs for feature sets, validation evidence and "
-        "model artifacts. Use the Model Registry for version lineage and promotion outcomes.",
+        "params.day metrics.version tags.outcome tags.trigger params.model_kind params.selected_columns "
+        "metrics.backtest_pinball metrics.gate_champion_pinball metrics.nights_served metrics.nights_with_real_number "
+        "metrics.live_pinball metrics.trial_champion_pinball metrics.live_mae metrics.live_coverage_80",
+        "Mỗi lượt là một lần huấn luyện một phiên bản.",
         charts=(
             _line("daily_pinball", title="Raw daily pinball"),
             _line("daily_coverage", title="Served daily interval coverage"),
@@ -333,7 +333,7 @@ def training_view_tags(label):
             _line("daily_shadow_pinball_challenger", "daily_shadow_pinball_champion",
                   title="Matched daily shadow pinball"),
         ),
-        search_filter=f"tags.origin = 'training' AND {FINISHED}",
+        search_filter=FINISHED,
     )
 
 
@@ -446,8 +446,11 @@ def _cohort_view(client, exp, tags):
 
 
 @contextmanager
-def trace_work(name, *, enabled, run_id=None, attributes=None, destination=None):
-    """Record explicit metadata. Keep exceptions out of MLflow's automatic capture."""
+def trace_work(name, *, enabled, run_id=None, attributes=None, destination=None, tags=None, model=None):
+    """Record explicit metadata. Keep exceptions out of MLflow's automatic capture.
+
+    `tags`, `model`: functions that give the common tags (run_tags.py) and the id of the logged model. MLflow reads the commit
+    from a .git folder, which the image does not have, so its own field is filled from the tags."""
     if not enabled:
         yield None
         return
@@ -462,6 +465,12 @@ def trace_work(name, *, enabled, run_id=None, attributes=None, destination=None)
     except Exception:  # noqa: BLE001 - optional tracing cannot fail the workload
         yield None
         return
+    with suppress(Exception):
+        said = {k: str(v) for k, v in (tags() if tags else {}).items()}
+        commit, model_id = said.get("git_head", ""), model() if model else None
+        mlflow.update_current_trace(
+            tags=said, metadata={**(JOB if tags else {}), **({"mlflow.source.git.commit": commit} if re.fullmatch(r"[0-9a-f]{40}(-dirty)?", commit) else {})} or None,
+            **({"model_id": model_id} if model_id else {}))
     try:
         yield span
     except BaseException:
@@ -473,10 +482,28 @@ def trace_work(name, *, enabled, run_id=None, attributes=None, destination=None)
             span_context.__exit__(None, None, None)
 
 
+def describe_trace(span, inputs, outputs, asked, answered):
+    """The values of one public forecast on its trace, and the two short texts of the list of traces. Never for private data."""
+    import mlflow
+
+    with suppress(Exception):
+        span.set_inputs(inputs)
+        span.set_outputs(outputs)
+        mlflow.update_current_trace(request_preview=asked, response_preview=answered)
+
+
+def _trace_tags(tags, row):
+    expected = TRACE_BASE | {"model_version", "role", "flow_run_id"}
+    if "target_date" in tags:
+        return expected <= tags.keys() and all(tags[k] == str(row[k]) for k in ("target_date", "model_version", "role"))
+    legacy = (expected - {"git_head"}) | {"run_type", "git_commit", "decision_date", "config_file", "trigger", "outcome"}
+    return legacy <= tags.keys() and tags["decision_date"] == str(row["target_date"])
+
+
 def _traces_forecast(trace, row):
     """Whether this stored trace is the inference that issued this forecast row."""
     spans = [s for s in trace.data.spans if s.name == "forecast inference"]
-    if len(spans) != 1 or spans[0].status.status_code == "ERROR":
+    if len(spans) != 1 or spans[0].status.status_code == "ERROR" or not _trace_tags(trace.info.tags, row):
         return False
     seen = spans[0].attributes
     keys = ["target_date", "role", "model_version"]
@@ -530,7 +557,7 @@ def prune_inference_traces(client, name, *, apply=False):
     if experiment is not None and experiment.tags.get("bloodcast.trace_retention") == "keep":
         return None, 0
     if (
-        not name.endswith("-inference")
+        not name.endswith("inference")
         or experiment is None
         or experiment.tags.get("bloodcast.trace_retention") != "inference-30d"
     ):
@@ -673,9 +700,12 @@ def _hashes(identity):
 
 
 def record(
-    client, experiment_id, name, params, metrics, tags, *, evidence=None, artifacts=None, data_sha256=None
+    client, experiment_id, name, params, metrics, tags, *, evidence=None, artifacts=None, data_sha256=None, labels=None, shown=None
 ):
-    """Retry a report import or committed gate without duplicating finished evidence."""
+    """Retry a report import or committed gate without duplicating finished evidence.
+
+    `labels`: more tags, and `shown`: the name of the run. Neither is part of the evidence, so an older run of the same
+    evidence is found again whatever it was called."""
     from mlflow.entities import Metric, Param, RunTag
 
     from .artifacts import json_bytes, publish
@@ -694,7 +724,7 @@ def record(
     digest = hashlib.sha256(payload.encode()).hexdigest()
     found = client.search_runs(
         [experiment_id],
-        f"tags.evidence_sha256 = '{digest}' AND attributes.status = 'FINISHED'",
+        f"tags.`{HIDDEN}evidence_sha256` = '{digest}' AND attributes.status = 'FINISHED'",
         max_results=1,
     )
     if artifacts is not None and evidence is not None:
@@ -711,7 +741,7 @@ def record(
 
     params = {**source_identity(), **params}
     run = client.create_run(
-        experiment_id, run_name=name, tags={"evidence_sha256": digest, **development.tags()}
+        experiment_id, run_name=shown or name, tags={HIDDEN + "evidence_sha256": digest, **development.tags(), **(labels or {})}
     )
     run_id = run.info.run_id
     try:
@@ -740,29 +770,18 @@ def production_view_tags(start: str, end: str):
     first, last = str(start)[:4], str(end)[:4]
     year = first if first == last else f"{first}–{last}"
     return _view_tags(
-        f"Production {year}",
-        "params.environment tags.origin tags.verdict params.model_version params.champion_version params.model_kind "
-        "params.decision_date params.reason metrics.gate_days metrics.candidate_pinball metrics.champion_pinball "
-        "metrics.delta_pct metrics.shadow_days",
-        f"Production {year}, Zenodo 14651033. Gate decisions, shadow decisions and one run per model version "
-        "with its daily measures. Metric step = operating day (0 is the first night); the metric timestamp is the "
-        "real time it was written. Lower pinball is better.",
-        key="production",
-        charts=(
-            _line("daily_pinball", title="Daily pinball while champion"),
-            _line("daily_shadow_pinball_challenger", "daily_shadow_pinball_champion",
-                  title="Matched daily shadow pinball"),
-            _line("daily_abs_error", title="Daily absolute error"),
-            _line("daily_calibration_offset", title="Interval offset added by calibration"),
-            _line("daily_psi", title="Demand PSI on the days it is measured"),
-            _line("daily_open_alerts", title="Open alerts"),
-        ),
-        search_filter=FINISHED,
+        f"Production {year}", "params.day tags.served_to metrics.version tags.outcome params.model_kind",
+        "Mỗi lượt là điểm từng ngày của một phiên bản trong một thời gian dùng.", key="production", order="params.`day`",
+        charts=tuple({**_line(*keys, title=title), "xAxisKey": "time", "useGlobalXaxisKey": False, "runsCountToCompare": 100} for title, keys in (  # by date, and every version
+            ("Pinball loss of each night in service, beside the 7-day average", ("daily_pinball", "daily_average_pinball")),
+            ("Daily absolute error (bags)", ("daily_abs_error",)), ("Interval offset added by calibration (bags)", ("daily_calibration_offset",)),
+            ("Demand PSI on the days it is measured", ("daily_psi",)), ("Open alerts", ("daily_open_alerts",)))),
+        search_filter=f"{FINISHED} AND tags.run_type = 'monitoring'",
     )
 
 
 def production_experiment(client, name, start, end):
-    """Experiment for Production decisions (gates, shadow decisions, daily scores by version)."""
+    """Experiment for the daily scores of every version in service."""
     from mlflow.exceptions import MlflowException
 
     existing = client.get_experiment_by_name(name)
@@ -773,7 +792,9 @@ def production_experiment(client, name, start, end):
             existing = client.get_experiment_by_name(name)
             if not existing:
                 raise
-    apply_view_tags(client, existing, production_view_tags(start, end))
+    for key, value in production_view_tags(start, end).items():
+        if key not in existing.tags:  # what somebody wrote there stays
+            client.set_experiment_tag(existing.experiment_id, key, value)
     return existing.experiment_id
 
 
@@ -791,16 +812,13 @@ def _gate_champion(event, details, files):
     return None
 
 
-def publish_gates(client, environment, state, events, *, files=None, production=None, identity=None):
-    """Record the observed comparison separately from any registered training run.
-
-    `production`: name of the Production experiment when the store has the Production role (all its gates go there,
-    whatever the year); otherwise the decisions go to the development gates experiment (2018 dates only).
-    """
+def publish_gates(client, environment, state, events, *, files=None, identity=None):
+    """The gates of the development replay of 2018, beside the studies of that year. Production has them on the evaluation run
+    (ops/evidence.py) and on the run of the decision."""
     gates = [
         e
         for e in events
-        if e["event"] in ("gate_pass", "gate_fail") and (production or e["date"].startswith("2018-"))
+        if e["event"] in ("gate_pass", "gate_fail") and e["date"].startswith("2018-")
     ]
     exp = {}
     for event in gates:
@@ -808,10 +826,7 @@ def publish_gates(client, environment, state, events, *, files=None, production=
         if not d.get("gate_start") or not d.get("gate_end"):
             continue  # Legacy events do not establish the evaluation window.
         if not exp:
-            exp[0] = (
-                production_experiment(client, production, *_operating_period(state))
-                if production else experiment(client, "gates")
-            )
+            exp[0] = experiment(client, "gates")
         candidate, champion = d["candidate_pinball"], d["champion_pinball"]
         metrics = {
             "candidate_pinball": candidate,
@@ -853,7 +868,10 @@ def publish_gates(client, environment, state, events, *, files=None, production=
             {
                 "origin": "committed_gate",
                 "verdict": verdict,
-                "mlflow.note.content": "Committed rolling gate. Lower pinball wins. A pass only authorizes shadow evaluation.",
+                "mlflow.note.content": (
+                    f"Vòng kiểm tra cho phép pinball trung bình của ứng viên cao hơn bản đang dùng tối đa {metrics['tolerance_pct']:g} % trên cùng những ngày. "
+                    "Đạt thì ứng viên chỉ được chạy thử, chưa được dùng. Mỗi đợt kiểm tra dùng một mô hình riêng, chỉ học từ dữ liệu trước đợt đó."
+                ),
                 "initial_run": state["runs"][state["initial_version"]]["run_id"],
             },
             artifacts=artifacts,
@@ -861,128 +879,60 @@ def publish_gates(client, environment, state, events, *, files=None, production=
         )
 
 
-SHADOW_EVENTS = ("promote", "reject", "shadow_abort", "rollback")
-
-
-def publish_shadow_decisions(client, environment, state, events, *, production, identity=None, days=None):
-    """Record each shadow decision (promote, reject, abort) and rollback of a Production store, one run each.
-
-    `days(event, details)`: CSV bytes of the matched days the decision was taken on, or None without a shadow.
-    """
-    exp = None
-    for event in events:
-        if event["event"] not in SHADOW_EVENTS:
-            continue
-        d = json.loads(event["details"])
-        exp = exp or production_experiment(client, production, *_operating_period(state))
-        table = days(event, d) if days else None
-        metrics = {"shadow_days": float(d.get("shadow_days", 0))}
-        for key in ("challenger_pinball", "champion_pinball"):
-            if isinstance(d.get(key), (int, float)):
-                metrics[key] = float(d[key])
-        record(
-            client,
-            exp,
-            f"{event['date']} · {environment} · {event['event']} v{event['model_version']}",
-            {
-                "environment": environment,
-                "decision_date": event["date"],
-                "model_version": event["model_version"],
-                **_hashes(identity),
-                **{
-                    k: d[k]
-                    for k in ("reason", "model_kind", "shadow_start", "shadow_end", "replaced", "operator")
-                    if k in d
-                },
-            },
-            metrics,
-            {
-                "origin": "shadow_decision",
-                "verdict": event["event"],
-                "mlflow.note.content": "Committed shadow decision. Promote needs the challenger mean pinball not above the champion's on the same days.",
-            },
-            artifacts={"shadow_days.csv": table} if table else None,
-            data_sha256=(identity or {}).get("data_sha256"),
-        )
-
-
 DAILY_MEASURES = {
     k: f"daily_{k}"
-    for k in ("pinball", "abs_error", "covered", "served_covered", "psi", "calibration_offset", "open_alerts")
+    for k in ("pinball", "abs_error", "covered", "served_covered", "psi", "calibration_offset", "open_alerts", "average_pinball")
 }
 
 
-def publish_version_days(client, state, days, *, production, identity=None):
-    """Daily measures per model version as metric steps.
+def publish_version_days(client, state, days, *, production, about):
+    """The daily measures of every version in service, one run for each period it served, as metric steps.
 
-    `days`: dicts with version, role (champion|shadow), date, pinball and, for shadow rows, champion_pinball.
-    A champion row may also hold the other DAILY_MEASURES; one that is absent or None is not logged.
-    Step is the operating day (0 = first night). The timestamp is the real time of writing, never a data date.
+    `days`: dicts with version, period (first and last day served, and whether it is the current one), date, and those of
+    DAILY_MEASURES that the day has. Step is the operating day (0 = first night) and the time is the date, so that a chart can
+    show the year by date. `about(version, period)`: (tags, parameters, dataset inputs, model kind) of the run.
     Rows at or before the stored receipt are skipped, so a retry after an outage adds nothing twice.
     """
     from mlflow.entities import Metric, Param, RunTag
 
     if not days:
         return
-    exp = production_experiment(client, production, *_operating_period(state))
-    start = pd_timestamp(state["ops_start"])
-    for number in sorted({d["version"] for d in days}, key=int):
-        rows = [d for d in days if d["version"] == number]
-        found = client.search_runs(
-            [exp], f"tags.production_version = '{number}' AND tags.registered_model = '{state['registered_model']}'",
-            max_results=1,
-        )
+    exp, start = production_experiment(client, production, *_operating_period(state)), pd_timestamp(state["ops_start"])
+    mine = f"tags.registered_model = '{state['registered_model']}'"
+    first_of = {}  # an older history has one run for a version, with its trial: its first period goes on in it
+    for number, (first, last, current) in sorted({(d["version"], d["period"]) for d in days}, key=lambda k: k[1][0]):
+        rows, key = [d for d in days if (d["version"], d["period"]) == (number, (first, last, current))], f"{number}@{first}"
+        found = client.search_runs([exp], f"tags.`{HIDDEN}period` = '{key}' AND {mine}", max_results=1)
+        if first_of.setdefault(number, first) == first and not found:
+            found = client.search_runs([exp], f"tags.production_version = '{number}' AND {mine}", max_results=1)
+        tags, params, inputs, kind = about(number, (first, last, current))
+        wanted = {**tags, HIDDEN + "period": key, "outcome": "in service" if current else "replaced", "served_to": last,
+                  "mlflow.runName": run_name(f"{first} → {last}", number, "in service" if current else "replaced")}
         if found:
             run = found[0]
         else:
-            run = client.create_run(
-                exp,
-                run_name=f"v{number} · daily pinball",
-                tags={
-                    "origin": "version_daily",
-                    "production_version": str(number),
-                    "registered_model": state["registered_model"],
-                    "source_run_id": state.get("runs", {}).get(number, {}).get("run_id", ""),
-                    "mlflow.note.content": "Daily measures of this version. Step = operating day since ops_start; "
-                    "the timestamp is when the value was written.",
-                    **development.tags(),
-                },
-            )
-            client.log_batch(run.info.run_id, params=[
-                Param("model_version", str(number)), Param("ops_start", state["ops_start"]),
-                Param("registered_model", state["registered_model"]),
-                *(Param(k, v) for k, v in _hashes(identity).items()),
-            ])
-            if (identity or {}).get("data_sha256"):
-                declare_source(client, run.info.run_id, identity["data_sha256"], context="monitoring")
+            run = client.create_run(exp, run_name=wanted["mlflow.runName"], tags={**development.tags(), **wanted})
+            client.log_batch(run.info.run_id, params=[Param(k, str(v)) for k, v in {**params, "model_kind": kind, "ops_start": state["ops_start"]}.items()],
+                             metrics=[Metric(VERSION, int(number), time.time_ns() // 1_000_000, 0)] if str(number).isdigit() else [])
+            if inputs:
+                client.log_inputs(run.info.run_id, inputs)
             client.set_terminated(run.info.run_id)
-        run_id = run.info.run_id
-        now = time.time_ns() // 1_000_000
-        for role, keys in (
-            ("champion", DAILY_MEASURES),
-            ("shadow", {"pinball": "daily_shadow_pinball_challenger", "champion_pinball": "daily_shadow_pinball_champion"}),
-        ):
-            receipt = f"bloodcast.daily_through.{role}"
-            through = client.get_run(run_id).data.tags.get(receipt, "")
-            new = sorted(
-                (d for d in rows if d["role"] == role and d["date"] > through), key=lambda d: d["date"]
-            )
-            # MLflow takes at most 1000 metrics per call. Each call carries its own receipt.
-            for at in range(0, len(new), 100):
-                part = new[at:at + 100]
-                client.log_batch(
-                    run_id,
-                    metrics=[
-                        Metric(name, float(d[field]), now, (pd_timestamp(d["date"]) - start).days)
-                        for d in part for field, name in keys.items() if d.get(field) is not None
-                    ],
-                    tags=[RunTag(receipt, part[-1]["date"])],
-                )
+        run_id, there = run.info.run_id, client.get_run(run.info.run_id).data.tags
+        receipt = HIDDEN + "daily_through"
+        through = there.get(receipt) or there.get("bloodcast.daily_through.champion", "")
+        new = sorted((d for d in rows if d["date"] > through), key=lambda d: d["date"])
+        for at in range(0, len(new), 100):  # MLflow takes at most 1000 metrics per call; each call carries its own receipt
+            part = new[at:at + 100]
+            client.log_batch(run_id, tags=[RunTag(receipt, part[-1]["date"])], metrics=[
+                Metric(name, float(d[field]), int(pd_timestamp(d["date"]).timestamp() * 1000), (pd_timestamp(d["date"]) - start).days)
+                for d in part for field, name in DAILY_MEASURES.items() if d.get(field) is not None])
+        if changed := {k: v for k, v in wanted.items() if k != "config_file" and there.get(k) != str(v)}:
+            client.log_batch(run_id, tags=[RunTag(k, str(v)) for k, v in changed.items()])
 
 
 def production_experiment_name(ops):
     """Name of the Production decisions experiment, from the operations configuration, never from a year."""
-    return ops.get("production_experiment") or f"{ops['experiment']}-production"
+    return experiment_name(ops, "production")
 
 
 def pd_timestamp(value):

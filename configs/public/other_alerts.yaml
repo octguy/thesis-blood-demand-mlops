@@ -1,0 +1,18 @@
+# Các mức cảnh báo mà nghiên cứu bổ sung đã so (tools/run_extra_basis_study.py, stage alerts), chép nguyên khối monitoring của cấu hình
+# Production lúc đó. window_days và upper_misses được thay bằng giá trị của nghiên cứu. Hệ thống đang chạy không đọc tệp này; mức nó dùng nằm
+# trong ops_zenodo_prod2019.yaml. Đổi giá trị nào = một nghiên cứu mới.
+monitoring:
+  window_days: 28
+  psi_window_days: 56
+  psi_bins: 5
+  psi_reference_days: 365
+  psi_every_days: 7
+  rules:
+    score_ratio_warning: 1.5
+    score_ratio_critical: validation_max
+    coverage_drop: 0.15
+    coverage_drop_critical: validation_max
+    psi_warning: 0.1
+    psi_critical: 0.25
+    lower_misses: 6
+    upper_misses: 6

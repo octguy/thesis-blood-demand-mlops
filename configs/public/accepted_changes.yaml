@@ -1,0 +1,5 @@
+# Thay đổi cấu hình đã được chấp nhận khi duyệt code, để bản tự triển khai không dừng đêm đầu tiên (flows._release_gate).
+# Mỗi mục nối đúng hai mã băm (cấu hình vận hành + pipeline, `config_bundle_sha256` trong kho): {from: ..., to: ..., reason: "..."}.
+# Mã khác vẫn phải có người ghi lý do. Đổi thiết kế (chính sách, danh sách mô hình) hay tên mô hình thì không chấp nhận ở đây được:
+# phải nạp một lịch sử mới (ops/design.py, infra/ecs/CD.md).
+[]

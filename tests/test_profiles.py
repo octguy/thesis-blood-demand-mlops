@@ -82,8 +82,8 @@ def test_dev_config_differs_only_in_years_and_names():
         "simulation.start",
         "simulation.end",
         "source_nrows",
-        "experiment",
-        "registered_model",
+        "tracking_role",
+        "mlflow_tracking_uri",
         "store_name",
         "output_dir",
     }, diff

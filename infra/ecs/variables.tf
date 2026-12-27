@@ -128,7 +128,7 @@ variable "db_password_version" {
 }
 
 variable "secrets_prefix" {
-  description = "Thư mục SSM chứa ba tham số SecureString tự tạo bằng tay: db-password, db-reader-password, grafana-password"
+  description = "Thư mục SSM chứa các tham số SecureString db-password, db-reader-password, grafana-password và web-key cho CloudFront"
   type        = string
   default     = "/bloodcast"
 }

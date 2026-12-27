@@ -2,7 +2,7 @@
 
 **Viết ngày 24/12/2026, trước khi chạy phép so nào dưới đây.** Phần này bổ sung [giao thức tìm căn cứ](giao-thuc-can-cu.md) cho những giá trị chưa có phép so và chưa có bài báo. Lúc viết đã thấy kết quả năm 2017 của phần A (mức nền, các nhóm biến, thông số bước 1, khoảng 80%), chưa thấy kết quả thử ngưỡng nào.
 
-Quy tắc chung không đổi: so trên trung bình bảy mô hình; chỉ đổi khi mức khác tốt hơn rõ ràng (khoảng tin cậy 95%, khối 14 ngày); không tốt hơn "không có" thì ghi là lựa chọn thực dụng. **Không dùng năm 2019.** Mọi lần chạy ghi vào MLflow `thesis-v2-basis`.
+Quy tắc chung không đổi: so trên trung bình bảy mô hình; chỉ đổi khi mức khác tốt hơn rõ ràng (khoảng tin cậy 95%, khối 14 ngày); không tốt hơn "không có" thì ghi là lựa chọn thực dụng. **Không dùng năm 2019.** Mọi lần chạy ghi vào MLflow `basis`.
 
 **Mỗi giá trị trong sổ căn cứ trả lời ba câu:** lấy từ đâu, đã so với mức nào, và nếu đổi thì kết quả thay đổi bao nhiêu. Câu thứ ba lấy từ nhận xét phản biện của một khóa luận trước ([ghi chú](tham-khao-khoa-luan-truoc.md)).
 

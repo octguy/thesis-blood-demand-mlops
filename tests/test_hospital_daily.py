@@ -94,7 +94,7 @@ def test_operation_can_begin_right_after_a_missing_month(hospital):
 def test_a_total_can_be_entered_and_corrected_but_not_split(hospital):
     run = hospital("pool", demand(LAST), "t", missing=[day(0)])
     run(0)
-    with pytest.raises(entry.Refused, match="chỉ có tổng"):
+    with pytest.raises(entry.Refused, match="chỉ ghi tổng số"):
         entry.save(run.path, day(0).date(), 3, 60, by="lan")
     assert entry.save(run.path, day(0).date(), 0, 63, by="lan")["regular"] == 63
     assert entry.save(run.path, day(0).date(), 0, 64, by="lan", reason="typing")["old_regular"] == 63

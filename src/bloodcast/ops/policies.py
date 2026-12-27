@@ -10,6 +10,8 @@ The `policy` block of the operations configuration switches this on, and replace
 With `refit_gate` (optional; protocol, change 60) a scheduled refit replaces the copy before it only if both forecast the
 `window_days` days before it alike: a mean distance over the quantiles above `tolerance` keeps the old copy until the next
 refit. That holds for the model in use, the one in shadow and every model of a comparison, as if each had been in use all year.
+The alerts that only tell people (INFORMATION: error, coverage, low demand, shift of demand) may stand beside it. They never
+start, block or change a comparison, a refit, a trial or a switch.
 `run_day` still scores, raises alerts, adjusts the interval, forecasts and writes. The numbers come from the
 configuration only: the block above, `monitoring` (window and level of the alert), `calibration` and
 `initial_validation`, which is the warm-up: its first day starts the refit calendar used before operation begins.
@@ -42,9 +44,11 @@ from mlflow.entities import Metric, Param
 from .. import development
 from ..models import make_model
 from ..policy import ROUNDING, beyond_rounding, lowest
+from ..run_tags import HIDDEN
 from ..tracking import FINISHED
 from ..validate import DataValidationError
-from . import evidence, received, records
+from . import baseline, evidence, received, records
+from .monitor import PSI
 from .daily import _challenger_calibration, _data_tag, _identity_tags, _remember_version, _train, model_spec
 
 NUMBERS = {
@@ -57,7 +61,11 @@ NUMBERS = {
 FIXED, RAW = ("once", "checked", "adjusted"), ("once", "checked")  # kinds that never fit again, and that serve the raw interval
 # Settings of the usual retraining, gate and shadow that never start any of them.
 NO_REVIEW = {"schedule_days": None, "trigger_rules": [], "shadow_days": math.inf}
-ALERT = "upper_misses"
+ALERT = "upper_misses"  # the only alert that a policy acts on: it opens a comparison
+# Alerts that only tell people (optional). Nothing in this module acts on them. The error and the coverage have one level or two.
+LEVELS = {"error": ("score_ratio_warning", "score_ratio_critical"), "coverage": ("coverage_drop", "coverage_drop_critical")}
+SHIFT = ("psi_warning", "psi_critical")  # both or neither
+INFORMATION = {*LEVELS["error"], *LEVELS["coverage"], *SHIFT, "lower_misses"}
 RECORDED = ("comparison", "proposal", "promote", "reject", "refit_invalid", "refit_blocked")  # a training run already records each fit
 
 
@@ -83,10 +91,20 @@ def check(ops: dict, start=None) -> None:
         missing.append(f"monitoring.rules.{ALERT}")
     if missing:
         raise ValueError(f"Missing in the configuration: {', '.join(missing)}")
-    # The only alert of a policy is the one that opens a comparison: none only tells people, and PSI is not computed.
-    monitoring = ops["monitoring"]
-    if extra := [*(k for k in monitoring if k not in ("window_days", "rules")), *(f"rules.{k}" for k in monitoring["rules"] if policy["kind"] != "pool" or k != ALERT)]:
+    monitoring, rules = ops["monitoring"], {k for k, v in ops["monitoring"]["rules"].items() if v is not None}
+    known = INFORMATION | ({ALERT} if policy["kind"] == "pool" else set())
+    if len(rules & {*SHIFT}) == 1:
+        raise ValueError(f"monitoring.rules: the alert about the shift of demand needs both {' and '.join(SHIFT)}")
+    for name, pair in LEVELS.items():
+        first, second = (monitoring["rules"].get(k) for k in pair)
+        # A level that lies beyond the critical one can never be seen, and of one that is measured nobody knows where it will lie.
+        if None not in (first, second) and (isinstance(first, str) or isinstance(second, str) or first >= second):
+            raise ValueError(f"monitoring.rules: {pair[0]} of the {name} may never be reached before {pair[1]}. Give one of the two")
+    if extra := [*(k for k in monitoring if k not in ("window_days", "rules", *PSI)), *(f"rules.{k}" for k in sorted(rules - known))]:
         raise ValueError(f"monitoring: policy {policy['kind']} has no use for {', '.join(extra)}")
+    for said in ops["simulation"].get("answers") or []:
+        if set(said) != {"day", "unknown", "by"} or said["unknown"] is not True or not str(said["by"]).strip():
+            raise ValueError("simulation.answers: each answer needs a day, `unknown: true` and the name (`by`) it is given under")
     days = len(pd.date_range(warm_up["start"], warm_up["end"]))
     if pd.Timestamp(warm_up["end"]) + pd.Timedelta(days=1) != begins or (start is not None and pd.Timestamp(start) != begins):
         raise ValueError("Operation must begin on simulation.start, the day after the warm-up ends")
@@ -320,9 +338,11 @@ def _register(ctx, T, spec: dict, as_of, reason: str, role: str, replaces: str |
     evaluation that came before that one (protocol, change 47)."""
     train = _train(ctx, as_of)
     version = ctx.registry.train_and_register(
-        train, model_spec(ctx, spec), as_of.date(), {"reason": reason, **_identity_tags(ctx)},
+        train, model_spec(ctx, spec), as_of.date(), {"day": str(T.date()), "reason": reason, **_identity_tags(ctx)},
         evidence=evidence.origin(ctx, spec, as_of - pd.Timedelta(days=1), as_of=str(as_of.date()), reason=reason) if ctx.save_bundles else None,
         datasets=[records.dataset(ctx, ctx.data, records.data_version(ctx), "training", train.index[0], train.index[-1])] if evidence.public(ctx) else (),
+        labels=records.labels(ctx, "training", pd.Timestamp(T).date(), trigger=records.trigger(reason), outcome="registered")
+        | {"data_through": str(train.index[-1].date())},  # a candidate can be fitted as of an earlier refit day
     )
     _remember_version(ctx, version)
     forecast = np.asarray(ctx.registry.predict(version, ctx.frame.loc[[T]]), dtype=float).ravel()
@@ -382,6 +402,10 @@ def _compare(ctx, T, s: InUse, alert: dict, target_alpha: float) -> None:
     better = best is not None and lower(scores[best], scores[active])
     found = {"active_model": active, "scores": scores, "misses": alert["value"], "alert_level": alert["threshold"],
              "alert_since": alert["first_seen"], "first_day": str(days[0].date()), "last_day": str(days[-1].date()), **_data_tag(ctx)}
+    if best is not None:
+        y = ctx.total.reindex(days)
+        found |= baseline.flat(baseline.certainty(days, *(ctx.scorer._loss(y, forecasts[m].reindex(days).to_numpy(dtype=float)) for m in (best, active))))
+    found["average_pinball"] = baseline.score(ctx, days)
     ctx.store.event(T.date(), "comparison", s.champion, model=active, decision=f"propose {best}" if better else "no better model",
                     **found, **cost)
     if not better:
@@ -434,8 +458,9 @@ def step(ctx, T, s: InUse, incidents: list[dict], target_alpha: float) -> InUse:
     return s
 
 
-def publish(ctx) -> None:
-    """One MLflow run per committed decision, refused proposals included. What MLflow missed is published later."""
+def publish(ctx, lineage, runs) -> None:
+    """One MLflow run per step of a decision, below the run of that decision (ops/decisions.py). `runs`: decision id -> its run.
+    What MLflow missed is published later."""
     client = ctx.registry.client
     rows = ctx.store.query(
         f"SELECT rowid, * FROM model_events WHERE rowid > ? AND event IN ({','.join('?' * len(RECORDED))}) ORDER BY rowid",
@@ -446,23 +471,28 @@ def publish(ctx) -> None:
         if "decision" not in details:  # the first model, which nobody had to choose
             continue
         exp, key = evidence.auxiliary_experiment(ctx, "decisions"), f"{row['rowid']}@{row['recorded_at']}"
-        if client.search_runs([exp], f"tags.policy_event = '{key}' AND {FINISHED}", max_results=1):
+        if client.search_runs([exp], f"tags.`{HIDDEN}policy_event` = '{key}' AND {FINISHED}", max_results=1):
             continue
-        name, inputs = f"{row['date']} · {row['event']} · {details['model']}", []
-        tags = {"event": row["event"], "decision": details["decision"], "registered_model": ctx.registry.name}
+        inputs, said = [], lineage.id[row["rowid"]]
+        reason = lineage.reason.get(row["model_version"], "") if row["event"] != "comparison" else "alert"
+        tags = {"decision_type": row["event"]}
         if evidence.public(ctx):
             whole = dict(details)
             name, tags, numbers, inputs = records.decision(ctx, row, details)
             if row["event"] == "comparison":  # before the decision run: that one says that all of this is written
-                records.compared_models(ctx, evidence.auxiliary_experiment(ctx, "comparisons"), key, row, whole, tags, inputs)
+                records.compared_models(ctx, evidence.auxiliary_experiment(ctx, "comparisons"), key, row, whole, said)
         else:
+            name = records.run_name(row["date"], row["model_version"], row["event"])
             numbers = {f"pinball_{m}": v for m, v in details.pop("scores", {}).items()}
-        run = client.create_run(exp, run_name=name, tags={"policy_event": key, **development.tags(), **tags}).info.run_id
+        run = client.create_run(exp, run_name=name, tags={
+            HIDDEN + "policy_event": key, **development.tags(),
+            **({"mlflow.parentRunId": runs[said]} if said in runs else {}),
+            **records.labels(ctx, "decision step", row["date"], trigger=records.trigger(reason), outcome=row["event"], decision=said), **tags}).info.run_id
+        numbers["version"] = int(row["model_version"])
         numbers |= {k: details.pop(k) for k in list(details) if isinstance(details[k], (int, float))}
         client.log_batch(
             run, metrics=[Metric(k, float(v), time.time_ns() // 1_000_000, 0) for k, v in numbers.items()],
-            params=[Param(k, str(v)) for k, v in {"forecast_date": row["date"], "model_version": row["model_version"], **details,
-                                                  **(ctx.identity or {})}.items()],
+            params=[Param(k, str(v)) for k, v in {**details, **records.fixed(ctx, row["date"])}.items()],
         )
         if inputs:
             client.log_inputs(run, inputs)

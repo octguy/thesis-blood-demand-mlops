@@ -124,7 +124,7 @@ def dual_env(tmp_path, monkeypatch):
 
     # Bootstrap once into seed.db, clone into dev.db and prod.db (prod advanced 3 days)
     ctx = load_context(str(cfg_path), reset=True, store_path=seed_db)
-    bootstrap(ctx, "2019-01-01")
+    validation = bootstrap(ctx, "2019-01-01")
     ctx.store.close()
 
     shutil.copy2(seed_db, dev_db)
@@ -139,6 +139,7 @@ def dual_env(tmp_path, monkeypatch):
     try:
         yield {
             "cfg": cfg_path,
+            "validation_mae": validation.loc[0, "mae_point"],
             "seed_db": seed_db,
             "dev_db": dev_db,
             "prod_db": prod_db,
@@ -318,8 +319,8 @@ def test_snapshot_replay_bundle_keeps_only_known_observations(dual_env, monkeypa
     assert state["policy"]["gate"]["tolerance"] == 0.5
     assert state["outcomes_pending"] == []
     run = mlflow.get_run(state["runs"]["1"]["run_id"]).data
-    assert run.tags["outcome_as_of"] == "2019-01-02"
-    assert run.metrics["live_days"] == 1
+    assert run.tags["served_to"] == "2019-01-02"
+    assert run.metrics["nights_with_real_number"] == 1
 
     bundle = client.get("/replay/bundle", params={"env": "prod"}).json()
     assert len(bundle["forecasts"]) >= 3
@@ -327,6 +328,8 @@ def test_snapshot_replay_bundle_keeps_only_known_observations(dual_env, monkeypa
         {"d": "2019-01-02", "r": "upper_misses", "lvl": "WARNING", "val": 6, "th": 6}
     )
     first = recorded_snapshot(bundle, 0)
+    assert first["state"]["reference_mae"] == d1["state"]["reference_mae"] == dual_env["validation_mae"]
+    assert first["state"]["ops_start"] == d1["state"]["ops_start"] == "2019-01-01"
     assert not first["monitoring"] and not first["alerts"]
     second = recorded_snapshot(bundle, 1)
     assert second["latest"]["target_date"] == "2019-01-02"
@@ -415,7 +418,7 @@ def test_planner_keeps_forecast_framing():
     dash_src = Path("src/bloodcast/dashboard.py").read_text(encoding="utf-8")
     for forbidden in ("rủi ro thiếu", "Mức dự trữ an toàn", "đệm an toàn", "Dự báo ngày mai"):
         assert forbidden not in dash_src
-    assert "không phải số lượng cần đặt hàng" in dash_src
+    assert "Không phải số lượng cần đặt hàng" in dash_src
 
 
 def test_live_run_with_simulation_cutoff_still_checks_freshness():
@@ -446,7 +449,7 @@ def test_replay_wording_exists_only_in_the_overlay(monkeypatch):
     }
     monkeypatch.setattr(
         dashboard, "get",
-        lambda path, **kw: state if path == "/state" else {"state": state, "latest": forecast},
+        lambda path, **kw: {"/state": state, "/replay/bundle": {"forecasts": []}}.get(path, {"state": state, "latest": forecast}),
     )
     monkeypatch.setattr(replay_player, "_fetch_envs", lambda get: {
         "environments": [{"id": "prod"}, {"id": "dev"}], "demo_controls": True,
@@ -462,6 +465,7 @@ def test_replay_wording_exists_only_in_the_overlay(monkeypatch):
     monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
     monkeypatch.setenv("DEMO_SECONDS_PER_DAY", "300")
     monkeypatch.setenv("BLOODCAST_GRAFANA_URL", "https://grafana.example")
+    app.session_state["bc_clock"] = True
     app.run()
     assert not app.exception
     assert "5 phút" in _page_text(app)
@@ -517,7 +521,7 @@ def test_dashboard_defaults_to_live_and_isolates_recorded_demo(monkeypatch):
     requests = []
     renders = []
     bundle = {
-        "forecasts": [{"d": "2018-01-01", "v": "1"}],
+        "forecasts": [{"d": "2018-01-01", "v": "1"}, {"d": "2018-01-02", "v": "1"}],
         "meta": {},
         "monitoring": [],
         "alerts": [],
@@ -543,18 +547,21 @@ def test_dashboard_defaults_to_live_and_isolates_recorded_demo(monkeypatch):
     app.run()
     assert app.radio(key="bc_env").value == "prod"
     assert not app.text_input
-    next(b for b in app.button if b.label == "Xem lại từng ngày").click().run()
+    assert not app.date_input
+    app.session_state["bc_clock"] = True
+    app.run()
+    assert ("/replay/bundle", "prod") in requests and app.date_input[0].value.isoformat() == "2018-01-02"
+    assert requests[-1] == ("/snapshot", "prod") and not app.info  # the page stays on the current day until one is picked
+    app.date_input[0].set_value(pd.Timestamp("2018-01-01").date()).run()
     assert not app.exception and not app.get("iframe")
-    assert requests[-1] == ("/replay/bundle", "prod")
     assert renders[-1][0] == "prod" and renders[-1][1]["latest"]["target_date"] == "2018-01-01"
 
     app.radio(key="bc_env").set_value("dev").run()
     assert requests[-1] == ("/snapshot", "dev")
     assert [t.label for t in app.text_input] == ["Khóa điều khiển"]
     app.session_state["presenter"] = "test"
-    next(b for b in app.button if b.label == "Xem lại từng ngày").click().run()
-    assert "presenter" not in app.session_state
-    assert requests[-1] == ("/replay/bundle", "dev")
+    app.date_input[0].set_value(pd.Timestamp("2018-01-01").date()).run()
+    assert renders[-1][0] == "dev" and renders[-1][1]["latest"]["target_date"] == "2018-01-01"
     next(b for b in app.button if b.label == "Mới nhất").click().run()
     assert requests[-1] == ("/snapshot", "dev")
     assert not app.exception
@@ -577,20 +584,25 @@ def test_replay_shows_date_play_and_latest_and_tucks_the_rest_away(monkeypatch):
 
         def walk(node, inside):
             for child in getattr(node, "children", {}).values():
-                if child.type in ("button", "select_slider", "selectbox", "radio"):
+                if child.type in ("button", "date_input", "selectbox", "radio"):
                     (tucked if inside else shown).append(child.label)
-                walk(child, inside or child.type == "expander")
+                walk(child, inside or (child.type == "expander" and child.label == "Thêm điều khiển"))
 
         walk(app.main, False)
         return shown, tucked
 
     app = AppTest.from_string("from bloodcast.dashboard import page\npage()").run()
-    next(b for b in app.button if b.label == "Xem lại từng ngày").click().run()
+    app.session_state["bc_clock"] = True
+    app.run()
     assert not app.exception
+    assert controls(app)[0] == ["Môi trường", "Ngày muốn xem", "Phát"]  # the calendar at once, without a second button
+    app.date_input[0].set_value(pd.Timestamp("2018-01-02").date()).run()
     shown, tucked = controls(app)
-    assert shown == ["Môi trường", "Mới nhất", "Ngày phát lại", "Phát"]  # environment, Latest, Date, Play
-    assert tucked == ["Tốc độ", "Sự kiện kế"]  # the timeline already goes to any day
+    assert shown == ["Môi trường", "Mới nhất", "Ngày muốn xem", "Phát"]  # environment, Latest, Date, Play
+    assert tucked == ["Tốc độ", "Đến ngày có cảnh báo mới hoặc đổi mô hình"]  # the timeline already goes to any day
     assert "Hướng dẫn phát lại" not in [e.label for e in app.expander]  # no tutorial text
+    app.date_input[0].set_value(pd.Timestamp("2018-01-03").date()).run()
+    assert app.session_state["bc_frame"] == 2
     next(b for b in app.button if b.label == "Phát").click().run()
     assert controls(app)[0][-1] == "Tạm dừng"
     app.selectbox[0].set_value(5).run()  # changing the speed while playing takes effect at once
@@ -612,7 +624,7 @@ def test_running_timeline_leaves_seek_widget_stable():
         app.session_state["frame"] = frame
         app.run()
         assert not app.exception
-        assert app.select_slider[0].value == "2018-01-01"
+        assert app.date_input[0].value.isoformat() == "2018-01-01"
 
 
 # ---------------------------------------------------------------------------
@@ -1063,9 +1075,8 @@ def test_p2_controller_creation_serialization_and_consistent_snapshot_reads(dual
     assert all(f["d"] != "2019-01-05" for f in bundle["forecasts"])
 
 
-def test_p2_replay_bundle_version_kinds_and_causal_next_event(dual_env, monkeypatch):
+def test_p2_replay_bundle_version_kinds_and_store(dual_env, monkeypatch):
     from bloodcast.ops.store import Store
-    from bloodcast.replay_player import _next_event
 
     monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
 
@@ -1082,7 +1093,51 @@ def test_p2_replay_bundle_version_kinds_and_causal_next_event(dual_env, monkeypa
     assert vk["1"] == "gradient_boosting"
     assert vk["2"] == "ridge_resq"
 
-    assert _next_event(bundle, 0) == 1
+
+
+def test_the_jump_stops_where_the_page_begins_to_warn_or_another_model_takes_over():
+    from bloodcast.replay_player import _next_event
+    from bloodcast.reliability import load_rules
+
+    days = pd.date_range("2019-01-01", periods=40).strftime("%Y-%m-%d")
+    bundle = {"meta": {"policy": {"upper_misses": 6}}, "alerts": [{"d": days[5], "r": "demand_drift", "lvl": "CRITICAL", "val": 1, "th": 1}],
+              "forecasts": [{"d": d, "f": 50, "lo": 40, "hi": 60, "v": "1" if n < 30 else "2"} for n, d in enumerate(days)],
+              "monitoring": [{"d": d, "f": 50, "lo": 40, "hi": 60, "a": 50} for d in days],
+              "incidents": {d: [{"rule": "upper_misses", "level": "WARNING"}] for d in days[10:15]}}
+    rules = load_rules()
+    assert _next_event(bundle, 0, rules) == (10, "trang bắt đầu cảnh báo: gần đây nhu cầu hay cao hơn mức đã báo")  # not day 5: that alert is not on the page
+    assert _next_event(bundle, 10, rules) == (30, "mô hình v2 thay v1")
+    assert _next_event(bundle, 30, rules) is None
+
+
+def test_the_jump_says_when_a_warning_was_open_already_and_a_missing_number_ends_none():
+    """02/02/2019: the error warning was open, and days above the range became the second reason."""
+    from bloodcast.replay_player import _next_event
+    from bloodcast.reliability import load_rules
+
+    days = pd.date_range("2019-01-01", periods=40).strftime("%Y-%m-%d")
+    high, often = {"rule": "error_too_high", "level": "CRITICAL"}, {"rule": "upper_misses", "level": "WARNING"}
+    bundle = {"meta": {"policy": {"upper_misses": 6}}, "alerts": [], "forecasts": [{"d": d, "f": 50, "lo": 40, "hi": 60, "v": "1"} for d in days],
+              "monitoring": [{"d": d, "f": 50, "lo": 40, "hi": 60, "a": 50} for d in days if d != days[34]],
+              "incidents": {d: [high, often] if n >= 32 else [high] for n, d in enumerate(days) if n >= 28}}
+    rules = load_rules()
+    assert _next_event(bundle, 0, rules) == (28, "trang bắt đầu cảnh báo: 28 ngày gần nhất dự báo sai nhiều hơn bình thường")
+    assert _next_event(bundle, 28, rules) == (32, "trang có thêm một lý do cảnh báo: gần đây nhu cầu hay cao hơn mức đã báo")
+    assert _next_event(bundle, 32, rules) is None  # day 34 has no number: nothing ends there and nothing begins again the day after
+
+
+def test_the_disabled_jump_says_why():
+    from streamlit.testing.v1 import AppTest
+
+    app = AppTest.from_string(
+        "import streamlit as st\n"
+        "from bloodcast.replay_player import _transport_controls\n"
+        "_transport_controls({'forecasts': [{'d': f'2018-01-0{i}'} for i in range(1, 5)]}, st.session_state['frame'], 0)\n")
+    for frame, disabled in ((3, True), (1, False)):
+        app.session_state["frame"] = frame
+        app.run()
+        assert not app.exception and app.button[1].disabled == disabled
+        assert any("Đang ở ngày cuối" in c.value for c in app.caption) == disabled
 
 
 def test_p1_reset_post_swap_mlflow_outage_returns_committed_state_and_recovers(dual_env, monkeypatch):
@@ -1417,13 +1472,13 @@ def test_p1_init_preserves_writer_at_publication(dual_env, tmp_path, monkeypatch
                 links = json.loads(logged.tags["mlflow.modelVersions"])
                 assert {"name": state["registered_model"], "version": "1"} in links
                 assert all(not link["name"].startswith("bloodcast_init_") for link in links)
-                assert run.tags["operational_status"] == "champion"
+                assert run.tags["outcome"] == "in service"
                 view = writer.get_experiment(state["runs"]["1"]["experiment_id"]).tags
                 comparison = json.loads(json.loads(view["mlflow.sharedViewState.bloodcast"])["state"])
-                assert "tags.`model_version`" in comparison["selectedColumns"]
-                assert comparison["columnWidths"]["metrics.`shadow_champion_pinball`"] > 100
-                assert run.metrics["live_days"] == len(days)
-                assert run.tags["replay_champion_end"] == days[-1]["date"]
+                assert "metrics.`version`" in comparison["selectedColumns"]
+                assert comparison["columnWidths"]["metrics.`trial_champion_pinball`"] > 100
+                assert run.metrics["nights_with_real_number"] == len(days)
+                assert run.tags["served_to"] == state["last_run_day"] and run.metrics["nights_served"] == len(days) + 1
                 assert "shadow_pinball" not in run.metrics
         finally:
             store.close()
@@ -1581,4 +1636,4 @@ def test_the_overlay_names_the_year_of_the_history_it_shows(monkeypatch):
     monkeypatch.setenv("DEMO_SECONDS_PER_DAY", "60")
     assert "2019" in replay_player._describe_clock({"last_run_day": "2019-03-01"})
     done = replay_player._describe_clock({"last_run_day": "2019-12-31", "replay_completed": True})
-    assert "2019" in done and "2018" not in done
+    assert done == ""  # the calendar itself stands on the last day

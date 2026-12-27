@@ -159,7 +159,7 @@ locals {
       BLOODCAST_BAR_MLFLOW_DEV    = ""
       BLOODCAST_BAR_DASHBOARD     = "bloodcast-operations"
       BLOODCAST_BAR_MODEL         = local.ops.registered_model
-      BLOODCAST_BAR_DECISIONS     = "${local.ops.experiment}-production"
+      BLOODCAST_BAR_DECISIONS     = "decisions"
       BLOODCAST_BAR_CREDIT        = ""
       BLOODCAST_BAR_RUNS          = "[]"
     }

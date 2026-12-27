@@ -3,6 +3,7 @@
 #   ./make-history.sh IMAGE [NGÀY_CUỐI] [TỆP_RA]
 #   ./make-history.sh ghcr.io/.../bloodcast@sha256:... 2019-11-30 ~/bloodcast-history.tar
 # Dừng ở 30/11/2019 để còn 31 đêm của tháng 12 chạy thật trên AWS. Chỉ dùng dữ liệu công khai Zenodo trong data/external.
+# Đêm 02/03/2019 dừng vì ngày 01/03 không có trong tệp nguồn; câu trả lời viết sẵn trong cấu hình (simulation.answers) được ghi rồi đêm chạy lại.
 # Không đụng tới bản ./demo đang chạy: container này có MLflow và kho riêng, xong là xóa.
 set -euo pipefail
 image=${1:?Cần image}; until=${2:-2019-11-30}; out=${3:-$HOME/bloodcast-history.tar}

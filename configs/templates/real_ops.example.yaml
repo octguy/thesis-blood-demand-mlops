@@ -87,8 +87,8 @@ retraining:
   # là đúng khi so hai model trên 90 ngày sau đó (quyết định 10/11 chỉ có 52 ngày trong 2018). Chưa so với độ dài khác.
   shadow_days: 14
 
-experiment: ops-hospital
-registered_model: hospital_rbc_all_forecast
+experiment: training
+registered_model: red-cell-demand
 store_dir: data/private_reports/ops      # kho vận hành chứa số thật theo ngày: chỉ ở đây
 store_name: hospital
 output_dir: data/private_reports/ops-log

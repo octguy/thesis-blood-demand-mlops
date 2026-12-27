@@ -13,6 +13,11 @@ from __future__ import annotations
 import numpy as np
 
 
+# How PSI is measured where a configuration does not say it: the settings of configs/public/ops_zenodo_prod2019.yaml, which
+# give the reasons. They change no forecast and no decision.
+PSI = {"psi_every_days": 7, "psi_window_days": 56, "psi_reference_days": 365, "psi_bins": 5}
+
+
 def psi(reference: np.ndarray, current: np.ndarray, bins: int = 10) -> float:
     """Population Stability Index. < 0,1 ổn định; 0,1–0,25 thay đổi vừa; > 0,25 thay đổi lớn
     (ngưỡng quy ước, không xét cỡ mẫu: Potgieter và cộng sự 2023, arXiv 2307.11878; không riêng cho nhu cầu máu).
@@ -39,7 +44,7 @@ def evaluate_rules(date, stats: dict, rules: dict) -> list[dict]:
 
     Hai mức cho sai số và độ phủ (tùy chọn): nếu cấu hình có score_ratio_critical / coverage_drop_critical thì
     vượt ngưỡng thường là WARNING (đủ để kích hoạt train lại), vượt ngưỡng critical mới là CRITICAL (báo người).
-    Không có ngưỡng critical thì vượt ngưỡng thường là CRITICAL như trước.
+    Chỉ có một ngưỡng, dù là ngưỡng nào, thì vượt nó là CRITICAL.
     """
     alerts = []
 
@@ -61,7 +66,7 @@ def evaluate_rules(date, stats: dict, rules: dict) -> list[dict]:
         crit = rules.get("score_ratio_critical")
         for ratio, level in (
             (crit, "CRITICAL"),
-            (rules["score_ratio_warning"], "WARNING" if crit is not None else "CRITICAL"),
+            (rules.get("score_ratio_warning"), "WARNING" if crit is not None else "CRITICAL"),
         ):
             if ratio is not None and score is not None and score > ratio * ref:
                 label = rules.get("score_label", "điểm")
@@ -78,7 +83,7 @@ def evaluate_rules(date, stats: dict, rules: dict) -> list[dict]:
         crit = rules.get("coverage_drop_critical")
         for drop, level in (
             (crit, "CRITICAL"),
-            (rules["coverage_drop"], "WARNING" if crit is not None else "CRITICAL"),
+            (rules.get("coverage_drop"), "WARNING" if crit is not None else "CRITICAL"),
         ):
             low = None if drop is None else rules["reference_coverage"] - drop
             if low is not None and cov is not None and cov < low:

@@ -89,7 +89,7 @@ store_name() { sed -n 's/^store_name: *\([A-Za-z0-9_-]*\).*/\1/p' "$(prod_config
 
 # Shell variables would override the settings file, for example a tracking URI from another deployment.
 compose() {
-  env -u COMPOSE_FILE -u COMPOSE_PROFILES -u OPS_CONFIG -u OPS_MODE -u BLOODCAST_DB -u MLFLOW_ARTIFACTS_DEST \
+  env -u BLOODCAST_ENTRY_URL -u BLOODCAST_FORECAST_URL -u COMPOSE_FILE -u COMPOSE_PROFILES -u OPS_CONFIG -u OPS_MODE -u BLOODCAST_DB -u MLFLOW_ARTIFACTS_DEST \
     -u PROD_CONFIG -u DEMO_SECONDS_PER_DAY -u BLOODCAST_IMAGE_ID -u BLOODCAST_DOCKER_SERVER \
     BLOODCAST_PERIOD_START="$(period start)" BLOODCAST_PERIOD_END="$(period end)" \
     BLOODCAST_STORE_NAME="$(store_name)" COMPOSE_PROFILES=grafana \
@@ -795,13 +795,20 @@ if n not in c or c[n].get('status') != 'approved':
           || fail "Chưa bật trang nhập số liệu."
         set_setting BLOODCAST_ENTRY_USERS "$LINE"
         [ -n "$(setting ENTRY_PORT)" ] || set_setting ENTRY_PORT "$(( $(setting API_PORT) + 600 ))"
+        PAGE_PORT=$(setting DASHBOARD_PORT)  # như mặc định của docker-compose.yml
+        set_setting BLOODCAST_FORECAST_URL "http://127.0.0.1:${PAGE_PORT:-8501}"
         compose up -d --no-build --no-deps entry
         wait_healthy entry || fail "Trang nhập số liệu chưa chạy. Xem ./demo logs entry."
-        echo "Trang nhập số liệu: http://127.0.0.1:$(setting ENTRY_PORT) (chỉ trên máy này; tắt bằng ./demo entry off)"
+        set_setting BLOODCAST_ENTRY_URL "http://127.0.0.1:$(setting ENTRY_PORT)"
+        if running dashboard; then compose up -d --no-build --no-deps dashboard; fi
+        echo "Trang nhập số liệu: $(setting BLOODCAST_ENTRY_URL) (chỉ trên máy này; tắt bằng ./demo entry off)"
         ;;
       off)
         compose rm --stop --force entry
         set_setting BLOODCAST_ENTRY_USERS ""
+        set_setting BLOODCAST_ENTRY_URL ""
+        set_setting BLOODCAST_FORECAST_URL ""
+        if running dashboard; then compose up -d --no-build --no-deps dashboard; fi
         ;;
       *) fail "Dùng: ./demo entry on TÊN | off" ;;
     esac

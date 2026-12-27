@@ -142,10 +142,10 @@ def test_the_version_that_was_blocked_is_kept_in_mlflow_with_its_reason(ran):
     client = mlflow.MlflowClient(tracking_uri=f"sqlite:///{config.parent / 'mlflow.db'}")
     e = tool.query(config, "SELECT * FROM model_events WHERE event = 'refit_blocked' ORDER BY rowid")[0]
     d, known = json.loads(e["details"]), client.get_model_version("policy-C", e["model_version"])
-    assert known.tags["status"] == "rejected" and known.tags["role"] == "challenger" and f"Bản {d['kept']} được giữ" in known.description and "quá mức cho phép 0,15" in known.description
+    assert known.tags["outcome"] == "rejected" and "role" not in known.tags and f"Bản {d['kept']} được giữ" in known.description and "quá mức cho phép 0,15" in known.description
     text = " ".join(r.data.tags.get("mlflow.note.content", "") for x in client.search_experiments() for r in client.search_runs([x.experiment_id], "tags.decision_type = 'refit_blocked'"))
     assert text.count("bị giữ lại") == results["metrics"].set_index("policy").at["C", "blocked_refits"]
-    assert client.get_model_version("policy-C", tool.store_state(config)["champion"]).tags["status"] == "in use"
+    assert client.get_model_version("policy-C", tool.store_state(config)["champion"]).tags["outcome"] == "in service"
 
 
 def test_the_pages_never_show_a_blocked_version_as_one_that_was_used(ran):

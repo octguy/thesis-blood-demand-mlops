@@ -10,7 +10,7 @@ Các quy tắc chi tiết ở đây do Claude soạn khi được giao lập k�
 2. **Pinball quyết định** với cảnh báo và mức thắng tối thiểu: khoảng tin cậy 95% của mức giảm nằm hoàn toàn trên 0 (bootstrap theo cặp, khối 14 ngày, 10.000 lần, kèm khối 7 và 28 ngày). Pinball ở đây tính trên khoảng người dùng thấy, tức sau khi chỉnh mỗi đêm; bản trước khi chỉnh được báo kèm.
 3. **Shadow được xét theo số mô hình kém lọt qua**, vì nó được đặt ra để chặn mô hình kém. Số mô hình tốt bị từ chối nhầm được báo kèm.
 4. **Chỉnh khoảng được xét theo độ phủ**, mục tiêu 80%.
-5. Chỉ dùng dữ liệu đến 31/12/2018. Mọi phép thử được lưu trong MLflow (`thesis-v2-4-thresholds`), kể cả phép không được chọn.
+5. Chỉ dùng dữ liệu đến 31/12/2018. Mọi phép thử được lưu trong MLflow (`thresholds`), kể cả phép không được chọn.
 
 ## Chính sách C được mô phỏng như thế nào
 

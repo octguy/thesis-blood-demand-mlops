@@ -31,6 +31,12 @@ groups:
 
       # Rolling mean pinball loss over the monitoring window (matches error_too_high warning threshold; lower is better).
       - alert: ForecastScoreTooHigh
-        expr: bloodcast_rolling_score > (bloodcast_score_warning_threshold or (1.5 * bloodcast_reference_score))
+        expr: |
+          (bloodcast_rolling_score > bloodcast_score_warning_threshold)
+          unless (bloodcast_rolling_score > bloodcast_score_critical_threshold)
         labels: {severity: warning}
         annotations: {summary: "Rolling mean pinball loss exceeded warning threshold"}
+      - alert: ForecastScoreCritical
+        expr: bloodcast_rolling_score > bloodcast_score_critical_threshold
+        labels: {severity: critical}
+        annotations: {summary: "Rolling mean pinball loss exceeded critical threshold"}

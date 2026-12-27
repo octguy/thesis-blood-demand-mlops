@@ -17,7 +17,7 @@ from test_daily import _dump
 
 from bloodcast import policy as reference
 from bloodcast.backtest import rolling_origin_quantiles
-from bloodcast.ops import policies, registry
+from bloodcast.ops import lineage, policies, registry
 from bloodcast.ops.daily import bootstrap, flush_run_outcomes, load_context, model_spec, propose_challenger, run_day
 from bloodcast.sources import MONTHS, WEEKDAYS
 
@@ -85,7 +85,7 @@ def make(tmp_path, empty_mlflow, monkeypatch):
     # MLflow loads each model in another process to list its packages: ten seconds a version, and nothing here reads it.
     monkeypatch.setattr("mlflow.utils.environment._infer_requirements", lambda *a, **k: ["mlflow"])
 
-    def config(kind, nights, *, missing=(), name="t", y=None, **changed):
+    def config(kind, nights, *, missing=(), name="t", y=None, people=None, **changed):
         home = tmp_path / name
         home.mkdir()
         shutil.copyfile(empty_mlflow, home / "m.db")
@@ -102,8 +102,8 @@ def make(tmp_path, empty_mlflow, monkeypatch):
             "model": copy.deepcopy(POOL["weekly"]), "simulation": {"start": str(START.date()), "end": str(day(nights - 1).date())},
             "initial_validation": {"start": str(day(-WARM_UP).date()), "end": str(day(-1).date()), "refit_every_days": WARM_UP if once else numbers["cadence_days"]},
             "calibration": None if kind in policies.RAW else {"window_days": ERRORS, "gamma": 0.0},
-            "monitoring": {"window_days": WINDOW, "rules": {"upper_misses": LEVEL} if kind == "pool" else {}},
-            "policy": {"kind": kind, **{k: numbers[k] for k in policies.NUMBERS[kind]}},
+            "monitoring": {"window_days": WINDOW, "rules": {**({"upper_misses": LEVEL} if kind == "pool" else {}), **(people or {})}},
+            "policy": {"kind": kind, **{k: numbers[k] for k in policies.NUMBERS[kind]}, **{k: v for k, v in changed.items() if k == "refit_gate"}},
         }
         path = home / "ops.yaml"
         path.write_text(yaml.safe_dump(ops, sort_keys=False))
@@ -201,19 +201,51 @@ def test_no_number_is_guessed(make):
             policies.check({**good, "policy": {**good["policy"], "extreme_value_ratio": ratio}})
 
 
+PEOPLE = {"lower_misses": 1, "score_ratio_critical": 1.01, "coverage_drop_critical": "validation_max", "psi_warning": 0.01, "psi_critical": 0.02}  # so tight that every one of them opens
+
+
 @pytest.mark.parametrize("kind", list(policies.NUMBERS))
-def test_a_policy_has_no_alert_that_only_tells_people_and_no_psi(make, monkeypatch, kind):
+def test_alerts_for_people_change_no_forecast_and_no_decision(make, kind):
+    n, seen = 60 if kind == "pool" else 25, []
+    for name, people in (("without", {}), ("with", PEOPLE)):
+        ctx = make(kind, n, name=name, people=people)
+        nights(ctx, n)
+        seen.append([ctx.store.query(q) for q in (
+            "SELECT target_date, role, model_version, lower, forecast, upper, served_lower, served_upper FROM forecasts ORDER BY target_date, role",
+            "SELECT date, event, model_version FROM model_events ORDER BY rowid", "SELECT date, level, value FROM alerts WHERE rule = 'upper_misses'")])
+        opened = {r["rule"] for r in ctx.store.query("SELECT rule FROM alerts")} - {policies.ALERT}
+        state = ctx.store.get_state()
+        assert ("error_too_high" in opened) == bool(people) and ("score_ratio_critical" in state["rule_thresholds"]) == bool(people)
+        assert state["policy"].get("psi_warning") == people.get("psi_warning") and state["policy"]["trigger_rules"] == (["upper_misses"] if kind == "pool" else [])
+        assert opened == ({"error_too_high", "coverage_too_low", "lower_misses", "demand_drift"} & opened if people else set())
+    assert seen[0] == seen[1]
+    if kind == "pool":
+        assert {"comparison", "proposal"} <= {e["event"] for e in seen[0][1]}
+
+
+@pytest.mark.parametrize("kind", list(policies.NUMBERS))
+def test_an_alert_is_given_whole_or_refused(make, kind):
     ops = yaml.safe_load(open(make.config(kind, 1, name="refused")))
-    for extra in ({"score_ratio_warning": 1.5}, {"coverage_drop": 0.15}, {"lower_misses": 6}, {"psi_warning": 0.1}):
+    with_rules = lambda **extra: {**ops, "monitoring": {**ops["monitoring"], "rules": {**ops["monitoring"]["rules"], **extra}}}  # noqa: E731
+    policies.check(with_rules(**PEOPLE))
+    policies.check(with_rules(lower_misses=6))
+    policies.check(with_rules(score_ratio_warning=1.2, score_ratio_critical=1.5, coverage_drop=0.1))
+    with pytest.raises(ValueError, match="needs both psi_warning and psi_critical"):
+        policies.check(with_rules(psi_warning=0.1))
+    # No level that can never be seen: today's warning at 1.5 times lay above the critical level that was measured.
+    for pair in ({"score_ratio_warning": 1.5, "score_ratio_critical": "validation_max"}, {"score_ratio_warning": 1.5, "score_ratio_critical": 1.4}, {"coverage_drop": "validation_p95", "coverage_drop_critical": 0.2}):
+        with pytest.raises(ValueError, match="may never be reached"):
+            policies.check(with_rules(**pair))
+    for unknown in ({"another": 1}, *([] if kind == "pool" else [{"upper_misses": 7}])):
         with pytest.raises(ValueError, match="has no use for"):
-            policies.check({**ops, "monitoring": {**ops["monitoring"], "rules": {**ops["monitoring"]["rules"], **extra}}})
-    with pytest.raises(ValueError, match="psi_every_days"):
-        policies.check({**ops, "monitoring": {**ops["monitoring"], "psi_every_days": 7}})
-    monkeypatch.setattr("bloodcast.ops.daily.psi", lambda *a: pytest.fail("PSI was computed"))
-    ctx = make(kind, 25)
-    nights(ctx, 25)
-    assert {r["rule"] for r in ctx.store.query("SELECT rule FROM alerts")} == ({policies.ALERT} if kind == "pool" else set())
-    assert ctx.store.query("SELECT COUNT(*) AS n FROM incident_history WHERE psi_demand IS NOT NULL") == [{"n": 0}]
+            policies.check(with_rules(**unknown))
+    with pytest.raises(ValueError, match="another_window"):
+        policies.check({**ops, "monitoring": {**ops["monitoring"], "another_window": 7}})
+    answers = lambda *given: {**ops, "simulation": {**ops["simulation"], "answers": [*given]}}  # noqa: E731
+    policies.check(answers({"day": "2018-07-01", "unknown": True, "by": "lan"}))
+    for wrong in ({"day": "2018-07-01", "unknown": True}, {"day": "2018-07-01", "unknown": False, "by": "lan"}, {"day": "2018-07-01", "unknown": True, "by": " "}):
+        with pytest.raises(ValueError, match="simulation.answers"):
+            policies.check(answers(wrong))
 
 
 def test_equal_up_to_rounding_is_a_tie():
@@ -278,7 +310,7 @@ def test_scheduled_refits_exactly_on_the_calendar_and_trains_on_every_scored_day
     assert int(trained[2]["n_train"]) - int(trained[1]["n_train"]) == 9  # nights 9 to 17
     flush_run_outcomes(ctx, strict=True)
     version = ctx.registry.client.get_model_version("t", fits[1][2]["version"])
-    assert version.tags["data_version"] == "d" * 8 and trained[1]["data_dvc_md5"] == "d" * 32
+    assert version.tags["data_id"].endswith("d" * 8) and trained[1]["data_dvc_md5"] == "d" * 32
     used = {r["target_date"]: r["model_version"] for r in ctx.store.query("SELECT * FROM forecasts")}
     assert [used[str(day(n).date())] for n in (8, 9, 17, 18)] == [fits[i][2]["version"] for i in (0, 1, 1, 2)]
     assert_equal_to_replay(ctx)
@@ -340,7 +372,7 @@ def test_a_registered_version_always_has_its_files(make, monkeypatch, stops_at):
     assert set(versions()) == {"1", "2", "3"} and all({"manifest.json", "training.csv", "configuration.json"} <= files for files in versions().values())
     assert not ctx.store.get_state().get("abandoned_versions")
     for v in client().search_model_versions("name='t'"):  # what log_model did before, when it registered the model itself
-        assert v.source.startswith("models:/m-") and client().get_run(v.run_id).data.tags["model_version"] == str(v.version)
+        assert v.source.startswith("models:/m-") and client().get_run(v.run_id).data.metrics["version"] == int(v.version)
         links = json.loads(client().get_logged_model(v.source.removeprefix("models:/")).tags["mlflow.modelVersions"])
         assert [str(x["version"]) for x in links] == [str(v.version)]
 
@@ -413,14 +445,15 @@ def test_pool_equals_the_replay_over_several_switches_and_records_each_decision(
 
     flush_run_outcomes(ctx, strict=True)
     client = ctx.registry.client
-    runs = client.search_runs([client.get_experiment_by_name("t-decisions").experiment_id], max_results=1000)
+    everything = client.search_runs([client.get_experiment_by_name("t-decisions").experiment_id], max_results=1000)
+    runs = [r for r in everything if r.data.tags["run_type"] == "decision step"]
     assert len(runs) == len(mine)
     look = next(r for r in runs if r.data.tags["decision_type"] == "comparison")
     assert {"pinball_in_use", "pinball_candidate", "misses", "alert_level", "fits"} <= set(look.data.metrics)
     assert look.data.params["data_dvc_md5"] == "d" * 32 and look.data.tags["outcome"].endswith(("proposed", "better model"))
     ctx.store.set_state({"last_policy_row": 0})  # a crash before the last commit publishes nothing twice
-    policies.publish(ctx)
-    assert len(client.search_runs(runs[0].info.experiment_id, max_results=1000)) == len(mine)
+    policies.publish(ctx, lineage.Decisions(ctx.store), {})
+    assert len(client.search_runs(runs[0].info.experiment_id, max_results=1000)) == len(everything)
 
 
 @pytest.mark.parametrize("gap", [22, 40])
@@ -526,6 +559,24 @@ def test_the_usual_loop_never_enters_the_policy_step(tmp_path, monkeypatch):
     ctx.ops["retraining"]["gate"]["tolerance"] = 50.0
     version = propose_challenger(ctx, {**ctx.ops["model"], "columns": ["lag_1", "lag_7"]})["challenger"]
     params = ctx.registry.client.get_run(ctx.store.get_state()["runs"][version]["run_id"]).data.params
-    assert params["data_dvc_md5"] == "e" * 32 and ctx.registry.client.get_model_version(ctx.registry.name, version).tags["data_version"] == "e" * 8
+    assert params["data_dvc_md5"] == "e" * 32 and ctx.registry.client.get_model_version(ctx.registry.name, version).tags["data_id"].endswith("e" * 8)
     ctx.store.close()
     next(started, None)
+
+
+@pytest.mark.parametrize("kind", ["once", "checked", "scheduled", "pool"])
+def test_every_policy_measures_the_shift_of_demand_without_acting_on_it(make, monkeypatch, kind):
+    """PSI is stored once a week. Whatever it is, forecasts, decisions and alerts stay the same."""
+    from bloodcast.ops import daily
+
+    seen = []
+    for name, found in (("a", 0.5), ("b", 99.0)):
+        monkeypatch.setattr(daily, "psi", lambda *_, found=found: found)
+        ctx = make(kind, 40, name=name)
+        nights(ctx, 40)
+        checks = ctx.store.query("SELECT DISTINCT psi_checked_date, psi_demand FROM incident_history WHERE psi_demand IS NOT NULL")
+        assert len(checks) >= 3 and {c["psi_demand"] for c in checks} == {found}
+        seen.append([ctx.store.query(q) for q in (
+            "SELECT target_date, role, lower, forecast, upper, served_lower, served_upper FROM forecasts ORDER BY target_date, role",
+            "SELECT date, event, model_version FROM model_events ORDER BY rowid", "SELECT date, rule, level FROM alerts", "SELECT incidents FROM incident_history ORDER BY forecast_date")])
+    assert seen[0] == seen[1]

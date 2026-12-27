@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 
+import pandas as pd
 import pytest
 import yaml
 
@@ -56,7 +57,7 @@ def test_mlflow_graphql_changes_nothing():
 
 @pytest.mark.parametrize("path", [
     "/mlflow/api/2.0/mlflow/runs/search", "/mlflow/ajax-api/2.0/mlflow/gateway-proxy", "/mlflow/ajax-api/3.0/mlflow/assistant/config",
-    "/mlflow/ajax-api/2.0/mlflow-artifacts/artifacts/x", "/mlflow/ajax-api/2.0/mlflow/runs/get/../delete", "/mlflow/metrics", "/mlflowx/",
+    "/mlflow/ajax-api/2.0/mlflow-artifacts/artifacts", "/mlflow/api/2.0/mlflow-artifacts/artifacts/x", "/mlflow/ajax-api/2.0/mlflow/runs/get/../delete", "/mlflow/metrics", "/mlflowx/",
 ])
 def test_reads_the_screens_do_not_need_are_refused_too(path):
     assert not _allowed("mlflow_allowed")("GET", path)
@@ -69,7 +70,7 @@ def test_ready_made_answers_are_for_reading_only():
 
 def test_what_the_mlflow_screens_read_is_allowed():
     allowed = _allowed("mlflow_allowed")
-    for path in ("/", "/static-files/static/js/main.00d66947.js", "/get-artifact", "/ajax-api/2.0/mlflow/registered-models/get",
+    for path in ("/", "/static-files/static/js/main.00d66947.js", "/get-artifact", "/ajax-api/2.0/mlflow-artifacts/artifacts/1/0a1b/artifacts/model.json", "/ajax-api/2.0/mlflow/registered-models/get",
                  "/ajax-api/2.0/mlflow/experiments/get-by-name", "/ajax-api/2.0/mlflow/logged-models/m-0a1b", "/ajax-api/3.0/mlflow/server-info"):
         assert allowed("GET", "/mlflow" + path), path
     for path in SEARCHES:
@@ -78,11 +79,16 @@ def test_what_the_mlflow_screens_read_is_allowed():
 
 def test_grafana_only_shows_dashboards():
     allowed = _allowed("grafana_allowed")
+    dto = "/grafana/apis/dashboard.grafana.app/v1beta1/namespaces/default/dashboards/bloodcast-operations/dto"
+    assert allowed("GET", dto)
+    assert allowed("GET", dto.replace("/v1beta1/", "/v2/")) and not allowed("GET", dto.replace("/v1beta1/", "/v1/../"))  # the version is Grafana's own choice
+    assert not allowed("GET", dto.replace("/default/", "/other/"))
+    for method in ("PUT", "POST", "PATCH", "DELETE"):
+        assert not allowed(method, dto)
     assert allowed("GET", "/grafana/d/bloodcast-operations/operations") and allowed("POST", "/grafana/api/ds/query")
-    opened = "/grafana/apis/dashboard.grafana.app/v1beta1/namespaces/default/dashboards/bloodcast-operations"
-    assert allowed("GET", opened + "/dto")
+    opened = dto.removesuffix("/dto")
     for method, path in [
-        ("GET", opened), ("PUT", opened), ("DELETE", opened), ("POST", opened + "/dto"), ("GET", "/grafana/apis/dashboard.grafana.app/v1beta1/namespaces/default/dashboards"),
+        ("GET", opened), ("PUT", opened), ("DELETE", opened), ("GET", opened.rsplit("/", 1)[0]),
         ("GET", "/grafana/login"), ("POST", "/grafana/login"), ("GET", "/grafana/api/admin/settings"), ("POST", "/grafana/api/dashboards/db"),
         ("DELETE", "/grafana/api/dashboards/uid/bloodcast-operations"), ("POST", "/grafana/api/annotations"), ("PUT", "/grafana/api/user/password"),
         ("GET", "/grafana/api/datasources"), ("POST", "/grafana/api/snapshots"), ("GET", "/grafana/explore"), ("GET", "/grafana/api/live/ws"),
@@ -99,12 +105,13 @@ def test_the_bar_credits_the_public_data_as_its_licence_asks():
     assert "link.origin !== location.origin" in SCRIPT  # the bar does not take them for its own parts
 
 
-@pytest.mark.parametrize("name", ["bar.js", "bar.css"])
+@pytest.mark.parametrize("name", ["bar.js", "bar.css", "mlflow.css", "mlflow.js"])
 def test_a_changed_file_of_the_bar_gets_a_new_address(name):
     """Cloudflare tells browsers to keep these files for hours, whatever nginx says: an old script on the new page
     left the selector of runs hidden. The page itself is always asked for again, so it carries the version."""
     version = hashlib.md5((BAR / "shell/bar" / name).read_bytes()).hexdigest()[:8]
-    assert f'"/bar/{name}?v={version}"' in (BAR / "shell/index.html").read_text(encoding="utf-8")
+    target = CONF if name.startswith("mlflow.") else (BAR / "shell/index.html").read_text(encoding="utf-8")
+    assert f'"/bar/{name}?v={version}"' in target
 
 
 def test_the_selector_of_runs_is_empty_until_it_is_configured():
@@ -134,7 +141,7 @@ def test_every_link_of_the_bar_is_an_address_that_can_be_opened():
 def test_mlflow_is_opened_by_name_in_training_mode():
     assert 'TRAINING = "workflowType=machine_learning"' in SCRIPT
     assert not re.search(r"experiments/\d", SCRIPT)  # never a fixed number: another store has others
-    assert "experiments/get-by-name?experiment_name=" in SCRIPT and "registered-models/get?name=" in SCRIPT
+    assert "experiments/get-by-name?experiment_name=" in SCRIPT and "registered-models/search?" in SCRIPT
     # This one turns off the registry page that shows aliases; the advert has its own setting.
     assert "dismiss_next_model_registry_ui" not in SCRIPT and "_mlflow_model_registry_promo_modal_dismissed_v1" in SCRIPT
 
@@ -154,9 +161,8 @@ def test_the_overlay_adds_the_bar_and_changes_only_grafana():
     assert wanted == {key for key in bar["environment"] if key.startswith("BLOODCAST_BAR_")}
 
 
-@pytest.mark.parametrize("in_bar", [False, True])
 @pytest.mark.parametrize("environments", [["prod"], ["prod", "dev"]])
-def test_the_replay_control_under_the_bar(monkeypatch, in_bar, environments):
+def test_the_replay_control_under_the_bar(monkeypatch, environments):
     from streamlit.testing.v1 import AppTest
 
     from bloodcast import dashboard, replay_player
@@ -164,19 +170,21 @@ def test_the_replay_control_under_the_bar(monkeypatch, in_bar, environments):
     state = {"target_series": "platelet_total", "run_mode": "demo", "ops_end": "2018-12-31", "last_run_day": "2018-10-01",
              "display": {"data_source": "Zenodo 14651033"}}
     forecast = {"d": "2018-10-01", "f": 70, "lo": 60, "hi": 80}
-    recording = {"meta": {"target_series": "platelet_total", "data_source": "Zenodo 14651033"}, "forecasts": [forecast],
+    recording = {"meta": {"target_series": "platelet_total", "data_source": "Zenodo 14651033"}, "forecasts": [{**forecast, "d": "2018-09-30"}, forecast],
                  "monitoring": [], "alerts": []}
     answers = {"/state": state, "/replay/bundle": recording,
                "/snapshot": {"state": state, "latest": {"target_date": "2018-10-01", "forecast": 70, "lower": 60, "upper": 80}}}
     monkeypatch.setattr(dashboard, "get", lambda path, **kw: answers[path])
     monkeypatch.setattr(replay_player, "_fetch_envs", lambda get: {"environments": [{"id": name} for name in environments]})
-    monkeypatch.setattr(replay_player, "_under_the_bar", lambda: in_bar)
     monkeypatch.setenv("BLOODCAST_DEMO_OVERLAY", "1")
     monkeypatch.setenv("BLOODCAST_GRAFANA_URL", "https://grafana.example")
     app = AppTest.from_string("from bloodcast.dashboard import page\npage()").run()
-    next(button for button in app.button if button.label == "Xem lại từng ngày").click().run()
+    assert app.expander[0].label == "Xem ngày khác"
+    app.session_state["bc_clock"] = True
+    app.run()
+    app.date_input[0].set_value(pd.Timestamp("2018-09-30").date()).run()
     assert not app.exception
     where = "Prod tại " if len(environments) > 1 else ""
-    assert f"Đang xem lại {where}dự báo ngày 01/10/2018." in [info.value for info in app.info]
+    assert f"Đang xem lại {where}dự báo ngày 30/09/2018." in [info.value for info in app.info]
     shown = " ".join(text.value for text in [*app.markdown, *app.caption])
     assert "Vận hành" not in shown and "Zenodo" not in shown

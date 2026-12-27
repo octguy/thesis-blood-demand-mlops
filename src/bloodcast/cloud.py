@@ -3,6 +3,8 @@
     python -m bloodcast.cloud load s3://bucket/history/2019.tar   # once: fill the empty database and artifact store
     python -m bloodcast.cloud night                               # every evening: one night, then a backup
     python -m bloodcast.cloud run rollback --reason "..." --by "..."  # a command of bloodcast.flows, then a backup
+    python -m bloodcast.cloud answer add --day ... --unknown --by NAME  # what a night that stopped asked about, then a backup
+    python -m bloodcast.cloud upgrade                             # a store of an older version gets the columns the pages read
     python -m bloodcast.cloud save                                # a backup now
 
 A backup and a history to load are the same thing: the archive of `python -m bloodcast.ops.store backup` with the parts
@@ -16,6 +18,7 @@ PGPASSWORD), MLFLOW_TRACKING_URI (the MLflow server), BLOODCAST_FILES (s3://buck
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -26,11 +29,11 @@ import urllib.request
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import yaml
 
-from .ops import database
+from .ops import database, design
 from .ops.store import ENTRY_TABLES, KEYS_AND_LOGS, BackupError, Store, copy_from_postgres, copy_to_postgres, create_backup, has_table, verify_backup
 
 ARTIFACTS, SOURCE, VERSIONS, BACKUPS = "mlflow/artifacts", "source", "versions", "backups"
@@ -254,6 +257,7 @@ def load(address: str, replace: bool = False) -> None:
         for path in (store, mlflow_db, source / Path(ops["source_path"]).name):
             if not path.is_file():
                 raise CloudError(f"The archive has no {path.relative_to(work / 'history')}")
+        design.check(store, ops, "The history in the archive")
         _check_source(ops, store, source / Path(ops["source_path"]).name)
         if database.exists(place) and _has_rows(place):
             if not replace:
@@ -366,6 +370,26 @@ def _prepare(ops: dict) -> None:
     _wait_for_mlflow()
 
 
+def upgrade() -> None:
+    """Give a store of an older version the columns this one reads, and work out its decision records, so that the pages show it
+    whole. Also a store of another design, which no night continues. Nothing in MLflow is touched."""
+    from .ops import decisions, received
+
+    place = database.configured(_ops())
+    if not (database.exists(place) and _state(place)):
+        raise CloudError("The operational store is empty; load a history first")
+    with received.owned(place) as mine:
+        if not mine:
+            raise CloudError("A night is running on this store. Wait until it ends")
+        store = Store(place)  # opening it for writing adds the columns
+        try:
+            with store.write():
+                decisions.store_records(store)
+        finally:
+            store.close()
+    _say("The store has the columns and the decision records of this version")
+
+
 def _release_claim(place: str) -> None:
     store = Store(place)
     try:
@@ -389,9 +413,30 @@ def _claim(place: str, now: datetime) -> bool:
         store.close()
 
 
+def _who_runs() -> dict[str, str]:
+    """This ECS task and its log stream, for `night_runs`. The container agent answers on the machine itself (a link-local
+    address), so no AWS service is asked. Without an answer the night goes on and only says less about itself."""
+    address = os.environ.get("ECS_CONTAINER_METADATA_URI_V4", "")
+    if not address:
+        return {}
+    try:
+        with urllib.request.urlopen(address, timeout=2) as reply:
+            about = json.loads(reply.read())
+        said = {"BLOODCAST_RUNNER": "ECS task", "BLOODCAST_RUNNER_ID": about["Labels"]["com.amazonaws.ecs.task-arn"].rsplit("/", 1)[1]}
+        log = about.get("LogOptions") or {}
+        group, stream, region = (log.get(f"awslogs-{k}") for k in ("group", "stream", "region"))
+        if group and stream and region:
+            code = lambda text: quote(quote(text, safe=""), safe="").replace("%", "$")  # noqa: E731 - as the console writes it
+            said["BLOODCAST_RUNNER_LOG"] = f"https://{region}.console.aws.amazon.com/cloudwatch/home?region={region}#logsV2:log-groups/log-group/{code(group)}/log-events/{code(stream)}"
+        return said
+    except Exception as exc:  # noqa: BLE001 - a night never depends on what it says about itself
+        _say(f"The task does not know its own name ({type(exc).__name__}); the night goes on")
+        return {}
+
+
 def _flows(*arguments: str) -> int:
     """In a process of its own, so its memory is free again before the backup starts."""
-    return subprocess.run([sys.executable, "-m", "bloodcast.flows", *arguments], check=False).returncode
+    return subprocess.run([sys.executable, "-m", "bloodcast.flows", *arguments], check=False, env={**os.environ, **_who_runs()}).returncode
 
 
 def night(cron: str) -> int:
@@ -399,6 +444,7 @@ def night(cron: str) -> int:
     place = database.configured(ops)
     if not (database.exists(place) and _state(place)):
         raise CloudError("The operational store is empty; load a history first")
+    design.check(place, ops)
     _prepare(ops)
     before = _state(place).get("last_run_day")
     if not _claim(place, datetime.now(UTC)):
@@ -421,9 +467,25 @@ def night(cron: str) -> int:
 
 
 def run(arguments: list[str]) -> int:
-    _prepare(_ops())
+    ops = _ops()
+    design.check(database.configured(ops), ops)
+    _prepare(ops)
     code = _flows(*arguments)
     if code == 0:
+        save()
+    return code
+
+
+def answer(arguments: list[str]) -> int:
+    """What a person says to a night that stopped to ask about its data: the command of ops/entry.py on this deployment."""
+    ops = _ops()
+    design.check(database.configured(ops), ops)
+    _prepare(ops)
+    from .ops import entry
+
+    verb, *rest = arguments or ["--help"]
+    code = entry.main([verb, "--config", os.environ["OPS_CONFIG"], *rest] if verb in ("add", "confirm", "history") else ["--help"])
+    if code == 0 and verb != "history":
         save()
     return code
 
@@ -435,16 +497,23 @@ def main(argv: list[str] | None = None) -> int:
     loading.add_argument("address")
     loading.add_argument("--replace", action="store_true", help="save the present history, then replace it")
     commands.add_parser("save")
+    commands.add_parser("upgrade", help="add what the pages of this version read to a store of an older one, then a backup")
     commands.add_parser("night").add_argument("--cron", default="0 20 * * *", help="stored for the pages; it schedules nothing")
     commands.add_parser("run").add_argument("arguments", nargs=argparse.REMAINDER)
+    commands.add_parser("answer").add_argument("arguments", nargs=argparse.REMAINDER, help="add, confirm or history, as in bloodcast.ops.entry")
     args = parser.parse_args(argv)
     try:
         if args.command == "load":
             load(args.address, args.replace)
+        elif args.command == "upgrade":
+            upgrade()
+            save()
         elif args.command == "save":
             save()
         elif args.command == "night":
             return night(args.cron)
+        elif args.command == "answer":
+            return answer(args.arguments)
         else:
             return run(args.arguments)
     except (CloudError, BackupError, OSError, RuntimeError) as exc:

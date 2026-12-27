@@ -45,7 +45,7 @@ Thời gian đo ngày 22/12/2026 trên máy ARM 4 nhân dùng chung, khi máy c�
 | Nhịp huấn luyện lại 1/7/90 ngày, chỉnh trung vị, cảnh báo theo độ lớn (`reports/zenodo_extra_2018/`) | `.venv/bin/python notebooks/12_extra_2018.py --tracking-uri "$TRACKING" --out reports/zenodo_extra_2018` |
 | Mô hình thí điểm chín ứng viên | `notebooks/track_model_pilot.py --wheelhouse ... --workspace ...` |
 
-Mỗi lần chạy ở `mlflow-dev` ghi tham số `candidate_spec`: JSON đầy đủ của ứng viên (loại model, tham số, cột đầu vào, các phân vị). Kỹ sư chép nó vào tệp cấu hình rồi commit; Production không đọc `mlflow-dev` và không nhận model hay run từ đó (D20 trong [mlflow-plan.md](mlflow-plan.md)).
+Mỗi lần chạy ở `mlflow-dev` ghi tham số `candidate_spec`: JSON đầy đủ của ứng viên (loại model, tham số, cột đầu vào, các phân vị). Kỹ sư chép nó vào cấu hình Dev rồi commit. Production không đọc `mlflow-dev` và không nhận model hay run từ đó (D20 trong [mlflow-plan.md](mlflow-plan.md)).
 
 ## Năm nghiên cứu khôi phục từ lịch sử git
 
@@ -94,7 +94,7 @@ Mỗi dòng dữ liệu công khai được ghi vào run bằng dataset input g�
 
 ## Kiểm tra một lịch sử Production
 
-`tools/verify_production.py` là bộ kiểm tra độc lập: chỉ dùng thư viện chuẩn, numpy, pandas, yaml và scikit-learn (cho `--refit`), không import `bloodcast`. Nó viết lại từng quy tắc từ định nghĩa, nên lỗi thiết kế của hệ thống hiện ra thành chênh lệch thay vì bị lặp lại.
+`tools/verify_production.py` là bộ kiểm tra độc lập: chỉ dùng thư viện chuẩn, numpy, pandas, yaml, và cho `--refit` thêm scikit-learn, LightGBM, XGBoost; không import `bloodcast`. Nó viết lại từng quy tắc từ định nghĩa, nên lỗi thiết kế của hệ thống hiện ra thành chênh lệch thay vì bị lặp lại.
 
 ```bash
 .venv/bin/python tools/verify_production.py --export export.zip \
@@ -103,6 +103,14 @@ Mỗi dòng dữ liệu công khai được ghi vào run bằng dataset input g�
 ```
 
 `export.zip` lấy từ API của Production. `--mlflow-uri` là MLflow Production (không bao giờ là `mlflow-dev`). `./demo verify` chạy đúng lệnh này với đủ tham số. Dòng cuối là kết luận: `COMPLETE` (mã thoát 0) chỉ khi mọi kiểm tra đều chạy, đều đúng và lịch sử đủ số đêm đã định; `FAILED` (1) khi có kiểm tra sai; `INCOMPLETE` (3) khi có kiểm tra bị bỏ qua hoặc lịch sử dừng trước ngày cuối kỳ. Các kiểm tra: băm tệp trong manifest; số thực tế bằng tệp gốc; mỗi ngày đúng một dự báo champion, không thiếu, không trùng; điểm pinball, sai số, độ phủ và giá trị trượt tính lại; khoảng phục vụ tính lại chỉ từ điểm quá khứ; cảnh báo và lịch sử sự cố tính lại, không thiếu, không thừa (kể cả `upper_misses` và `lower_misses`); khoảng cách và lịch train lại, cơ chế thử lại khi cảnh báo còn mở, cửa sổ gate; kết luận gate theo ngưỡng; quyết định shadow, promote, reject; can thiệp thủ công (rollback, pause, resume, đề xuất); trạng thái cuối; mỗi lần train, gate và quyết định trong lịch sử có đúng run MLflow của nó (theo ngày, phiên bản, kết quả và điểm), run không khớp sự kiện nào thì không tính là bằng chứng; commit của các run có thật trong git, sạch, là bản phát hành kho đã ghi, và chứa đúng các tệp cấu hình đang dùng; thiếu băm cấu hình hoặc dữ liệu là lỗi. `--refit` train lại từng model từ dữ liệu thô đến mốc cắt của nó và so dự báo ở 1e-8; việc này cũng chứng minh không rò rỉ dữ liệu tương lai. Nếu mã đang checkout khác mã của bản phát hành đã tạo lịch sử, báo cáo nói rõ thay vì kết luận model sai.
+
+Với cách vận hành bảy mô hình, cùng các mục đó nghĩa là: mỗi lần so mô hình có đúng lúc không, đúng 28 ngày không và kết luận có theo đúng điểm không; mỗi lần chạy thử đủ 28 đêm và thay hay giữ đúng theo điểm; mỗi lần huấn luyện lại rơi đúng lịch 90 ngày và được dùng hay bị giữ lại đúng theo khoảng cách với bản trước. `--refit` huấn luyện lại cả bảy loại mô hình, nên cũng tính lại điểm của từng mô hình trong mỗi lần so.
+
+So lịch sử của đường chạy hằng đêm với nghiên cứu đã xong, từng ngày một (dự báo, khoảng, phiên bản, cảnh báo, mọi quyết định và con số của nó):
+
+```bash
+.venv/bin/python tools/compare_with_study.py --store prod_zenodo_2019.db --study THƯ_MỤC_NGHIÊN_CỨU_2019
+```
 
 Điều bộ kiểm tra không chứng minh được: giờ phát hành trong kho là giờ của lần phát lại, nên nó cho thấy thứ tự các đêm chứ không cho thấy dự báo có từ trước ngày thật; cách dựng ngày từ tệp Zenodo (cột thứ lệch một ngày) dùng cùng suy luận với hệ thống và chỉ được đối chiếu với cột tháng và năm.
 

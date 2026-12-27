@@ -195,15 +195,16 @@ def init_demo_env(
                     "run_mode": "replay",
                     "ops_end": sim_end,
                     "replay_completed": False,
-                    "registered_model": dev_model_name,
                 }
             )
             dctx.store.commit()
+            # The copy is still trained under the staging name until publication.
+            shutil.copy2(seed_db, dev_db)
+            dctx.store.set_state({"registered_model": dev_model_name})
         finally:
             dctx.store.close()
 
         # 2. Dev interactive replay store cloned from seed and optionally fast-forwarded
-        shutil.copy2(seed_db, dev_db)
         rctx = load_context(str(cfg), store_path=dev_db)
         try:
             rctx.defer_outcomes = True
@@ -216,6 +217,7 @@ def init_demo_env(
                     "run_mode": "replay",
                     "ops_end": sim_end,
                     "replay_completed": target >= pd.Timestamp(sim_end),
+                    "registered_model": dev_model_name,
                 }
             )
             rctx.store.commit()

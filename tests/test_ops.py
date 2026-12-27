@@ -207,7 +207,7 @@ def test_metrics_expose_model_contract_shadow_and_replay_state(tmp_path, monkeyp
             "shadow_scores": [[2.0, 1.8], [2.1, 1.9]],
             "reference_score": 4.0,
             "nominal_coverage": 0.8,
-            "rule_thresholds": {"score_ratio_warning": 1.5},
+            "rule_thresholds": {"score_ratio_warning": 1.5, "score_ratio_critical": 2.0},
             "ops_start": "2019-01-01",
             "ops_end": "2019-12-31",
             "last_run_day": "2019-12-31",
@@ -229,15 +229,19 @@ def test_metrics_expose_model_contract_shadow_and_replay_state(tmp_path, monkeyp
     assert "bloodcast_shadow_days_completed 2.0" in text
     assert "bloodcast_shadow_days_required 14.0" in text
     assert "bloodcast_score_warning_threshold 6.0" in text
+    assert "bloodcast_score_critical_threshold 8.0" in text
     assert "bloodcast_nominal_coverage 0.8" in text
     assert "bloodcast_replay_completed 1.0" in text
 
     s = Store(db)
-    s.set_state({"run_mode": "live", "replay_completed": False})
+    s.set_state({"run_mode": "live", "replay_completed": False,
+                 "rule_thresholds": {"score_ratio_warning": 1.5, "score_ratio_critical": 1.41}})
     s.commit()
     s.close()
     live_text = TestClient(app).get("/metrics").text
     assert "bloodcast_replay_completed 0.0" in live_text
+    assert "bloodcast_score_warning_threshold" not in live_text
+    assert "bloodcast_score_critical_threshold 5.64" in live_text
 
 
 def test_grafana_prometheus_and_english_ops_ui_consistency():
@@ -271,9 +275,9 @@ def test_grafana_prometheus_and_english_ops_ui_consistency():
                 )
 
     joined = "\n".join(all_exprs)
-    assert "bloodcast_served_rolling_coverage" in joined
-    assert "bloodcast_rolling_coverage" in joined
-    assert "bloodcast_score_warning_threshold" in joined
+    # Only what is live: the quality of the forecasts belongs to a forecast day and is on the operations board.
+    assert "bloodcast_http_requests_total" in joined and "bloodcast_store_up" in joined
+    assert not re.search(r"bloodcast_(rolling|served|score|forecast|champion|alerts|last_run)", joined)
 
     rules = {r["alert"]: r for r in alerts["groups"][0]["rules"]}
     assert "bloodcast_replay_completed == 0" in rules["NightlyRunMissing"]["expr"]

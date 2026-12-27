@@ -34,6 +34,7 @@ x-app: &app
     MLFLOW_TRACKING_URI: http://mlflow:5000
     PREFECT_API_URL: http://prefect-server:4200/api
     BLOODCAST_STORE_DIR: /ops
+    BLOODCAST_MLFLOW_DEV_URL: ${BLOODCAST_MLFLOW_DEV_URL:-}  # phần mô tả của mô hình dẫn tới bàn làm việc này; trống: chỉ ghi tên trang
     OPS_CONFIG: ${OPS_CONFIG:-configs/public/ops_zenodo_dev2018.yaml}
     BLOODCAST_DB: ${BLOODCAST_DB:-}
     # Trace mọi lần train/đánh giá và 5% lượt dự báo. Code chỉ trace nguồn công khai, không trace dữ liệu bệnh viện.
@@ -180,6 +181,7 @@ services:
       MLFLOW_TRACKING_URI: http://mlflow-dev:5000
       BLOODCAST_MLFLOW_DEV_URL: ${BLOODCAST_MLFLOW_DEV_URL:-http://127.0.0.1:${MLFLOW_DEV_PORT:-5001}}
       BLOODCAST_API_URL: http://api:8000
+      BLOODCAST_ENTRY_URL: ${BLOODCAST_ENTRY_URL:-}
       # Địa chỉ mà trình duyệt mở được (theo các cổng *_PORT), dùng cho các liên kết trên dashboard.
       BLOODCAST_PREFECT_URL: ${BLOODCAST_PREFECT_URL:-}
       BLOODCAST_GRAFANA_URL: ${BLOODCAST_GRAFANA_URL:-}   # trống: không có liên kết (Grafana là tùy chọn)
@@ -222,6 +224,7 @@ services:
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /tmp/dashboards/operations.json
       BLOODCAST_MLFLOW_URL: ${BLOODCAST_MLFLOW_URL:-http://127.0.0.1:${MLFLOW_PORT:-5000}}
       BLOODCAST_MLFLOW_DEV_URL: ${BLOODCAST_MLFLOW_DEV_URL:-}   # bàn làm việc MLflow; trống: không có liên kết
+      BLOODCAST_DASHBOARD_REFRESH: ${BLOODCAST_DASHBOARD_REFRESH:-10s}  # off: khi kỳ chạy đã xong
       # Liên kết từ bảng lượt chạy sang Prefect: mặc định tắt như trên dashboard; lớp phủ demo bật.
       BLOODCAST_PREFECT_URL: ${BLOODCAST_PREFECT_URL:-}
       # Khoảng thời gian mặc định của dashboard (năm vận hành trong cấu hình; ./demo tự điền). Trống: một năm gần nhất.
@@ -251,6 +254,7 @@ services:
       OPS_CONFIG: ${OPS_CONFIG:-configs/public/ops_zenodo_dev2018.yaml}
       OPS_MODE: ${OPS_MODE:-replay}
       BLOODCAST_ENTRY_USERS: ${BLOODCAST_ENTRY_USERS:-}   # trống: dịch vụ không khởi động
+      BLOODCAST_FORECAST_URL: ${BLOODCAST_FORECAST_URL:-}   # địa chỉ trang dự báo trong trình duyệt; trống: không có liên kết
     ports: ["127.0.0.1:${ENTRY_PORT:-8600}:8600"]
     volumes:
       - ops-data:/ops

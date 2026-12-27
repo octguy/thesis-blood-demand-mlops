@@ -234,6 +234,9 @@ def test_every_forecast_has_a_trace_that_can_be_read_back(ops_config, monkeypatc
     assert len({r["trace_id"] for r in rows}) == 3 and trace_gaps(ctx.registry.client, rows) == []
     trace = ctx.registry.client.get_trace(rows[0]["trace_id"], display=False)
     assert trace.data.spans[0].attributes["flow_run_id"] == "flow-1"
+    trial = ctx.registry.client.get_trace(rows[1]["trace_id"], display=False)
+    assert "chạy thử, không được dùng" in trial.info.request_preview
+    assert "đang dùng" in trace.info.request_preview
     experiment = ctx.registry.client.get_experiment_by_name("ops-test-inference")
     assert experiment.tags["bloodcast.trace_retention"] == "keep"
     lost = [{**rows[0], "trace_id": "tr-" + "0" * 32}, {**rows[1], "trace_id": None}, rows[2]]
@@ -533,16 +536,16 @@ def test_traced_validation_and_gate_have_distinct_linked_runs(ops_config, monkey
         assert {run.data.tags["phase"] for run in runs} == {"initial_validation", "quality_gate"}
         assert all(run.info.status == "FINISHED" and run.data.metrics["days"] > 0 for run in runs)
         gate = next(run for run in runs if run.data.tags["phase"] == "quality_gate")
-        assert gate.data.params["registered_model"] == "t_forecast"
-        assert gate.data.tags["gate_outcome"] in {"gate_pass", "gate_fail"}
-        assert gate.data.tags["simulated_date"] == "2019-01-08"
+        assert gate.data.tags["registered_model"] == "t_forecast"
+        assert gate.data.tags["outcome"] in {"passed", "failed"}
+        assert gate.data.params["day"] == "2019-01-08"
         assert {
             "decision.json", "fold-models.zip", "predictions.csv", "manifest.json"
         } <= {artifact.path for artifact in client.list_artifacts(gate.info.run_id)}
         assert ctx.store.query("SELECT * FROM gate_evidence") == []
         mlflow.flush_trace_async_logging()
         traces = client.search_traces(locations=[evaluations.experiment_id])
-        assert all(any(run.info.run_id in trace.to_json() for trace in traces) for run in runs)
+        assert not traces and not client.search_traces(locations=[client.get_experiment_by_name(ctx.ops["experiment"]).experiment_id])
     finally:
         ctx.store.conn.close()
 
@@ -677,7 +680,6 @@ def test_restart_gives_identical_results(ops_config):
     one_go = _dump(a.store)
 
     b = load_context(cfg, reset=True, store_path=tmp / "b.db")
-    b.registry.name = "b_model"
     bootstrap(b, days[0])
     for T in days[:30]:
         run_day(b, T)
@@ -685,7 +687,6 @@ def test_restart_gives_identical_results(ops_config):
     b2 = load_context(
         cfg, store_path=tmp / "b.db"
     )  # "tiến trình mới": không còn cache, đọc lại state
-    b2.registry.name = "b_model"
     catch_up(b2, days[-1])
     restarted = _dump(b2.store)
 
@@ -758,6 +759,8 @@ def test_gate_scores_only_days_the_champion_did_not_train_on(ops_config):
     assert candidate.params["evaluation"] == "quality_gate"
     assert candidate.params["evaluation_start"] == "2019-01-15"
     assert candidate.params["evaluation_end"] == "2019-01-20"
+    note = candidate.tags["mlflow.note.content"]
+    assert "kiểm tra có thể trùng" in note and f"tối đa {100 * ctx.ops['retraining']['gate']['tolerance']:g} %" in note
     assert candidate.metrics["backtest_days"] == 6
     assert candidate.metrics["backtest_pinball"] == details["candidate_pinball"]
     assert candidate.metrics["gate_champion_pinball"] == details["champion_pinball"]
@@ -912,7 +915,6 @@ def test_book_log_loop_restarts_identically(book_ops_config):
     one_go = _dump(a.store)
 
     b = load_context(cfg, reset=True, store_path=tmp / "b.db")
-    b.registry.name = "b_model"
     bootstrap(b, days[0])
     for T in days[:25]:
         run_day(b, T)
@@ -920,7 +922,6 @@ def test_book_log_loop_restarts_identically(book_ops_config):
     b2 = load_context(
         cfg, store_path=tmp / "b.db"
     )  # tiến trình mới: model load lại từ registry (pyfunc)
-    b2.registry.name = "b_model"
     catch_up(b2, days[-1])
     restarted = _dump(b2.store)
 
@@ -1070,4 +1071,23 @@ def test_retry_while_open_reviews_again_only_when_enabled(ops_config, retry):
     assert all((b - a).days >= 7 for a, b in zip(days, days[1:]))
     decided = {r["date"] for r in ctx.store.query("SELECT date FROM model_events WHERE event IN ('promote','reject')")}
     assert not decided & {g["date"] for g in gates[1:]}  # no retry on the night a shadow was decided
+    ctx.store.close()
+
+
+def test_an_error_in_the_served_range_stops_the_night_and_one_in_the_words_does_not(ops_config, monkeypatch):
+    """The range is made once, where a failure is seen; only the description of the trace may fail quietly."""
+    from bloodcast.ops import calibration, daily
+
+    ctx = _traced(ops_config[0], monkeypatch, inference_sample_rate=1.0, retention_days=None)
+    bootstrap(ctx, "2019-01-01")
+    calls, serve = [], calibration.serve
+    monkeypatch.setattr(calibration, "serve", lambda *a: calls.append(a) or serve(*a))
+    with monkeypatch.context() as patch:
+        patch.setattr(daily, "describe_trace", lambda *a: 1 / 0)
+        run_day(ctx, "2019-01-01")
+    assert len(calls) == 1 and ctx.store.query("SELECT served_lower FROM forecasts")[0]["served_lower"] is not None
+    monkeypatch.setattr(calibration, "serve", lambda *a: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        run_day(ctx, "2019-01-02")
+    assert len(ctx.store.query("SELECT 1 FROM forecasts")) == 1
     ctx.store.close()

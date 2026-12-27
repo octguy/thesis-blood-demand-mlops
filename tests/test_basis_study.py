@@ -383,9 +383,9 @@ def finished(tmp_path_factory):
     uri, frame, asked = f"sqlite:///{tmp / 'm.db'}", study.load_frame(cfg), []
     real = basis.sources.load
     with ThreadPoolExecutor(1) as pool:
-        study.stage_cadence(pool, study.Book(uri, "thesis-v2-3-cadence", identity, cfg, frame), cfg, frame)
-        thresholds.run_study(pool, thresholds.ThresholdBook(uri, "thesis-v2-4-thresholds", identity, cfg, frame), cfg, rules, frame)
-        ctx = basis.make_context(pool, basis.BasisBook(uri, "thesis-v2-basis", identity, cfg, None), cfg, small, rules)
+        study.stage_cadence(pool, study.Book(uri, "cadence", identity, cfg, frame), cfg, frame)
+        thresholds.run_study(pool, thresholds.ThresholdBook(uri, "thresholds", identity, cfg, frame), cfg, rules, frame)
+        ctx = basis.make_context(pool, basis.BasisBook(uri, "basis", identity, cfg, None), cfg, small, rules)
         written = lambda: set(yaml.safe_load(p.read_text())["values"]) if (p := basis.OUT / "verdicts.yaml").is_file() else set()  # noqa: E731
         patch.setattr(basis.sources, "load", lambda c: asked.append((c["nrows"], written())) or real(c))
         for stage in basis.STAGES:

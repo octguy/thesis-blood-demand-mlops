@@ -32,7 +32,7 @@ from prometheus_client import (
 from prometheus_client.core import GaugeMetricFamily
 
 from . import operations_page
-from .ops import database
+from .ops import database, received
 from .ops.store import SNAPSHOT_DAYS, Store, export_zip, has_table, reported_days, target_coverage
 
 app = FastAPI(
@@ -420,6 +420,16 @@ def snapshot(
 ) -> dict:
     """Batched read-only dashboard snapshot (single SQLite read transaction, DB/WAL-invalidated cache)."""
     path, sig_before = _db_sig(env)
+    payload = _issued_snapshot(path, sig_before, env, days)
+    # The entry log changes independently of the forecast database and its cache.
+    if env == "prod" and payload["latest"]:
+        pending = received.pending_totals(path, payload["latest"]["target_date"])
+        if pending:
+            return {**payload, "pending_totals": pending}
+    return payload
+
+
+def _issued_snapshot(path, sig_before, env: str, days: int) -> dict:
     key = (env, int(days))
     with _CACHE_LOCK:
         hit = _SNAPSHOT_CACHE.get(key)
@@ -448,6 +458,14 @@ def snapshot(
         n_scored, mon = len(reported), reported[-days:]
         last_scored_date = reported[-1]["date"] if reported else None
 
+        # A day without an observation still has an issued forecast for the monthly table.
+        unscored = s.query(
+            """SELECT f.target_date AS date, f.forecast, f.lower, f.upper, f.served_lower, f.served_upper
+               FROM forecasts f LEFT JOIN actuals a ON a.date = f.target_date AND a.series = f.series
+               WHERE f.role = 'champion' AND f.target_date < ? AND f.target_date >= ? AND a.date IS NULL
+               ORDER BY f.target_date DESC LIMIT ?""",
+            (latest["target_date"], mon[0]["date"] if n_scored > days else "", days),
+        ) if latest else []
         alerts_rows = s.query("SELECT * FROM alerts ORDER BY date DESC, rowid DESC LIMIT 200")
         events_rows = s.query("SELECT * FROM model_events ORDER BY date, rowid")
 
@@ -478,6 +496,7 @@ def snapshot(
         "n_forecasts": n_forecasts,
         "n_scored": n_scored,
         "monitoring": mon,
+        "unscored": unscored,
         "alerts": alerts_rows,
         "events": events_rows,
         "shadow_champion": shadow_champ,
@@ -584,8 +603,9 @@ def replay_bundle(
             "target_series": str(st.get("target_series") or ""),
             "nominal_coverage": target_coverage(st),
             "reference_score": _round_opt(st.get("reference_score"), 3),
+            "reference_mae": st.get("reference_mae"),
             "reference_coverage": _round_opt(st.get("reference_coverage"), 3),
-            "score_ratio_warning": _round_opt(rules.get("score_ratio_warning", 1.5), 2) or 1.5,
+            "score_ratio_warning": _round_opt(rules.get("score_ratio_warning"), 2),
             "shadow_days": int(st.get("shadow_days") or 14),
             "ops_start": str(st.get("ops_start") or ""),
             "ops_end": str(st.get("ops_end") or ""),
@@ -873,8 +893,17 @@ class _OpsCollector:
                 "Validation reference mean pinball loss",
                 ref_score,
             )
-            ratio = (st.get("rule_thresholds") or {}).get("score_ratio_warning")
-            if ratio is not None:
+            limits = st.get("rule_thresholds") or {}
+            ratio = limits.get("score_ratio_warning")
+            critical = limits.get("score_ratio_critical")
+            # evaluate_rules checks critical first and treats a single limit as critical.
+            if critical is not None or ratio is not None:
+                yield g(
+                    "bloodcast_score_critical_threshold",
+                    "Critical threshold for rolling pinball loss",
+                    float(ref_score) * float(critical if critical is not None else ratio),
+                )
+            if ratio is not None and critical is not None and float(ratio) < float(critical):
                 yield g(
                     "bloodcast_score_warning_threshold",
                     "Warning threshold for rolling pinball loss",

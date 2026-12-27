@@ -28,13 +28,16 @@ import pandas as pd
 import yaml
 
 from .. import hospital, privacy, sources
-from ..pipeline import _file_sha256
 from ..validate import DataValidationError
 from . import database
 from .store import Store, _now, ensure_entry_schema
 
 TOTALS = "hospital_daily"  # the source with one dated line and one number per day (sources.load_hospital_daily)
 CONFIRMED = "confirm"  # the action of an entry that only says: the value of this day is right
+
+
+class NotAccepted(ValueError):
+    """What the person who enters numbers can understand and act on. Any other error is for the log."""
 
 
 class LaterRow(DataValidationError):
@@ -152,6 +155,22 @@ def latest_entries(con, night=None) -> dict[str, tuple]:
     return {r["day"]: (r["emergency"], r["regular"]) for r in rows}
 
 
+def pending_totals(store_path, issued: str) -> list[dict]:
+    """Only the latest daily totals entered since the forecast. Never open a log for writing or expose its audit fields."""
+    postgres = database.is_postgres(store_path)
+    path = store_path if postgres else folder(store_path) / "entries.db"
+    if not postgres and not path.is_file():
+        return []
+    with contextlib.closing(database.connect(path, timeout=5, readonly=True)) as log:
+        if postgres and not log.columns("entries"):  # the cloud reader has no access to the log
+            return []
+        return database.query(log, f"""
+            SELECT day, emergency + regular AS total, first_night FROM {ENTRIES}
+            WHERE first_night > ? AND day <= ? AND id IN
+                (SELECT MAX(id) FROM entries WHERE action <> ? GROUP BY day)
+            ORDER BY day DESC""", (issued, issued, CONFIRMED))
+
+
 def confirmation(store_path: str | Path, day, night) -> dict | None:
     """The person's word that the value of `day` is right, if the last thing they said about that day, in time for
     `night`, was a confirmation: of the value already there (entry.confirm) or of an unusual one as it was typed."""
@@ -161,6 +180,11 @@ def confirmation(store_path: str | Path, day, night) -> dict | None:
         rows = database.query(con, f"SELECT * FROM {ENTRIES} WHERE day = ? AND first_night <= ? ORDER BY id DESC LIMIT 1",
                               (str(pd.Timestamp(day).date()), str(pd.Timestamp(night).date())))
     return rows[0] if rows and rows[0]["confirmed"] else None
+
+
+def allowed_gaps(ops: dict, pcfg: dict) -> int | None:
+    """Policies have no number of days that may be missing: they fill every gap (A) or ask about each one (B, C)."""
+    return None if ops.get("policy") else pcfg.get("validation", {}).get("max_missing_days", 0)
 
 
 def asks(ops: dict) -> bool:
@@ -207,8 +231,8 @@ def merged(source: dict, entries: dict[str, tuple]) -> tuple[bytes, dict[pd.Time
             cells = rows[day].rstrip(b"\r\n").decode().split(",")
         else:  # the weather is not known here and stays empty; a model that uses it gets that of the last day that has it
             marks = {sources.WEEKDAYS[(day.day_of_week + 1) % 7], sources.MONTHS[day.month - 1], f"Y{day.year}"}
-            if not marks <= set(names):
-                raise ValueError(f"The data file has no column for the year {day.year}")
+            if missing := marks.difference(names):
+                raise ValueError(f"Tệp thiếu cột {', '.join(sorted(missing))} để ghi ngày {day:%d/%m/%Y}.")
             cells = ["" if n in ("MaxTemp", "MinTemp", "rainy") else str(int(n in marks)) for n in names]
         cells[names.index("D1")], cells[names.index("D2")] = str(emergency), str(regular)
         rows[day] = ",".join(cells).encode() + end
@@ -226,7 +250,7 @@ def _merged_totals(source: dict, header: bytes, lines: list[bytes], entries: dic
             rows.pop(day, None)
             continue
         if emergency:
-            raise ValueError("nguồn này chỉ có tổng số mỗi ngày: nhập tổng vào ô thường, và 0 vào ô cấp cứu.")
+            raise NotAccepted("Ở đây chỉ ghi tổng số mỗi ngày: nhập tổng vào ô thường, và 0 vào ô cấp cứu.")
         cells = rows[day].rstrip(b"\r\n").decode().split(",") if day in rows else [""] * len(names)
         cells[names.index("date")], cells[names.index(hospital.daily_column(source))] = str(day.date()), str(total)
         rows[day] = ",".join(cells).encode() + end
@@ -252,12 +276,12 @@ def read(source: dict, content: bytes) -> sources.SourceData:
 def _read_back(source: dict, content: bytes, days: list[pd.Timestamp], entries: dict[str, tuple]) -> None:
     """The public file has no dates: the loader counts them from the weekdays. Refuse a file that it reads as other days."""
     if (most := source.get("nrows")) and len(days) > most:
-        raise ValueError(f"cấu hình chỉ đọc {most} dòng (source_nrows, nrows), tệp sẽ có {len(days)} dòng.")
+        raise NotAccepted(f"Hệ thống chỉ được đặt để đọc {most} ngày, nên chưa nhận thêm ngày mới. Hãy báo người phụ trách hệ thống.")  # source_nrows
     before = [pd.Timestamp(source["start_date"]) - pd.Timedelta(days=1), *days]
     if source["name"] != TOTALS and (gap := next(((a, b) for a, b in zip(before, days) if (b - a).days > 7), None)):
         first, last = (d.strftime("%d/%m/%Y") for d in (gap[0] + pd.Timedelta(days=1), gap[1] - pd.Timedelta(days=1)))
-        raise ValueError(f"không có số từ {first} đến {last}. Tệp chỉ ghi thứ, tháng và năm, nên thiếu từ 7 ngày liền thì các ngày sau "
-                         "bị đọc sai ngày. Nhập ít nhất một ngày ở giữa trước, hoặc nhập cùng một bảng.")
+        raise NotAccepted(f"Chưa có số từ {first} đến {last}. Thiếu từ 7 ngày liền thì hệ thống không biết chắc các số sau đó là của ngày nào. "
+                          "Nhập ít nhất một ngày ở giữa trước, hoặc nhập cùng một bảng.")
     units = both_numbers(source, read(source, content).demand)
     typed = {pd.Timestamp(d): v for d, v in entries.items() if pd.Timestamp(d) in units.index}
     if list(units.index) != days or any(tuple(units.loc[d]) != v for d, v in typed.items()):
@@ -396,6 +420,8 @@ def _cached(cache: Path, md5: str) -> Path:
 def add_version(home: Path, path: str | Path, sha256: str, cache: Path | None = None) -> dict:
     """Store the file a night is about to use as a DVC version. The same content is the same version.
     `cache`: keep it among the versions of another folder."""
+    from ..pipeline import _file_sha256
+
     path, home = Path(path), Path(home)
     _repository(home, cache)
     (home / ".gitignore").write_text("*\n", encoding="utf-8")  # the project's rules let *.dvc files through
@@ -414,6 +440,8 @@ def add_version(home: Path, path: str | Path, sha256: str, cache: Path | None = 
 
 def restore_version(home: Path, version: dict, target: Path) -> Path:
     """Bring one version back with `dvc checkout`, in a folder of its own, and check its SHA-256."""
+    from ..pipeline import _file_sha256
+
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         _repository(work, cache=Path(home) / ".dvc" / "cache")

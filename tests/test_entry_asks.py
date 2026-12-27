@@ -46,8 +46,9 @@ def test_the_question_is_the_one_of_the_night(store):
     limit = RULES["extreme_value_ratio"] * usual_level(Y, day(1))
     for value in (0, int(limit) + 1):
         assert f"{value} (cấp cứu 0, thường {value})" in str(asked(store, day(1).date(), 0, value))
-    # Outside everything of the last year, and still below the limit: the night would go on, so nobody is asked.
-    assert entry.save(store.path, day(1).date(), int(limit), 0, by="lan")["confirmed"] == 0
+    # Below the limit the night would go on. Whoever types a value that no day of the window had is still asked, once.
+    key = asked(store, day(1).date(), int(limit), 0).key
+    assert entry.save(store.path, day(1).date(), int(limit), 0, by="lan", confirmed=key)["confirmed"] == 1
     store(2)
     # A night looks at the newest day only; a wrong number typed for an earlier day is asked about as well.
     asked(store, day(-30).date(), 0, HIGH, reason="typing")
@@ -201,7 +202,7 @@ def test_rows_that_source_nrows_would_cut_off_are_refused(store):
     ops = yaml.safe_load(open(store.path))
     with open(store.path, "w") as file:
         yaml.safe_dump({**ops, "source_nrows": (day(0) - FIRST).days + 1}, file)
-    with pytest.raises(entry.Refused, match="source_nrows"):
+    with pytest.raises(entry.Refused, match="chưa nhận thêm ngày mới. Hãy báo người phụ trách"):
         entry.save(store.path, day(1).date(), 0, 60, by="lan")
     assert log(store) == []
 
@@ -209,7 +210,31 @@ def test_rows_that_source_nrows_would_cut_off_are_refused(store):
 def test_the_first_day_can_be_marked_unknown_and_filled_again(store):
     entry.save(store.path, FIRST.date(), unknown=True, by="lan", reason="unreliable")
     assert "2 ngày" not in entry.save(store.path, day(1).date(), 0, 60, by="lan")["message"]
-    asked(store, FIRST.date(), 0, 0)  # no days before it to compare with: only 0 is unusual
+    assert "Chưa đủ ngày" in str(asked(store, FIRST.date(), 0, 0))
     entry.save(store.path, FIRST.date(), 0, 61, by="lan")
     with pytest.raises(entry.Refused, match="trước ngày đầu tiên"):
         entry.save(store.path, (FIRST - pd.Timedelta(days=1)).date(), 0, 61, by="lan")
+
+
+def test_pool_requires_only_unmarked_days_and_accepts_unknown(arriving, monkeypatch):  # noqa: F811
+    run = arriving("pool", {day(1): 0})
+    run(0), run(1)
+    client = signed_in(page(SimpleNamespace(cfg=run.path), monkeypatch))
+    assert "Chưa có số thì chọn “Chưa biết”" in client.get("/").text
+    assert post(client, day=vn(1), known="no").status_code == 303
+    body = client.get("/").text
+    assert "Dự báo sẽ dừng" not in body and "Đã ghi “Chưa biết”" in body
+    run(2)
+
+
+def test_one_missing_day_reads_as_a_reminder_and_the_page_opens_today_and_yesterday(store, monkeypatch):
+    """Two nurses who came to correct yesterday took the warning about today for a block of what they were doing."""
+    client = signed_in(page(store, monkeypatch))
+    today, before, coming = "02/06/2018", "01/06/2018", "03/06/2018"
+    a = int(Y[day(0)])
+    assert post(client, day=before, emergency=a - 1, regular=0, reason="typing").status_code == 303
+    body = client.get("/").text
+    assert f"Nhớ nhập ngày {today} (hôm nay)" in body and f"dự báo ngày {coming} sẽ dừng" in body and "nếu chưa bổ sung" not in body
+    assert f'<a href="./?day={today}">hôm nay {today}</a> · <a href="./?day={before}">hôm qua {before}</a>' in body
+    said = body.split('class="note done"')[1].split("</div>")[0]
+    assert f"Dự báo ngày {today} đã phát hành, không đổi." in said

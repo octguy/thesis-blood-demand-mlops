@@ -51,7 +51,7 @@ from bloodcast.ops import daily, monitor, scoring
 study, thresholds, NONE = basis.study, basis.thresholds, basis.NONE
 CONFIG = ROOT / "configs/public/extra_basis_study.yaml"
 PLAN = ROOT / "configs/public/policy_study.yaml"
-OTHER_ALERTS = ROOT / "configs/public/ops_zenodo_prod2019.yaml"  # the other alerts were compared with the levels of the sealed run
+OTHER_ALERTS = ROOT / "configs/public/other_alerts.yaml"  # the levels that were compared, as Production had them then
 PROTOCOL = ROOT / "docs/giao-thuc-can-cu-bo-sung.md"
 OUT = basis.OUT
 CODE = [*thresholds.POLICY_CODE, Path(basis.__file__).resolve(), Path(monitor.__file__), Path(scoring.__file__), Path(__file__).resolve()]
@@ -814,7 +814,7 @@ def alert_rows(ctx: Context, forecasts: dict, rules: dict, monitoring: dict, ref
             days[a].append(tidy(flags, later, a, year=year, model=m))
             origins[a].append(tidy(flags.loc[wins.index], wins, a, year=year, model=m, origin_number=range(len(wins))))
         n = {f"{k}_{a}": int(v) for a in ALERTS for k, v in (("openings", days[a][-1]["began"].sum()), ("days_open", flags[a].sum()))}
-        ctx.book.replayed(f"alerts · {m} in use · {year}", "extra alerts", {"model": m, "year": year, "refit_days": refit_days, "calibration_days": calibration_days, "calibration_gamma": ctx.plan["calibration_gamma"], "quantiles": q, "score_days": ahead,
+        ctx.book.replayed(f"alerts · with {m} · {year}", "extra alerts", {"model": m, "year": year, "refit_days": refit_days, "calibration_days": calibration_days, "calibration_gamma": ctx.plan["calibration_gamma"], "quantiles": q, "score_days": ahead,
                            "monitoring": json.dumps(monitoring), "threshold_statistics": THRESHOLD_STATISTICS, **{f"{k}_{x}": v for k in ("warm_up", "period", "origins") for x, v in rules[k].items()}, "natural_truth_days": rules["natural_truth_days"], "comparison_window_days": rules["monitor_days"]}, n,
                           {"daily.csv": flags.assign(pinball=loss, pinball_after=later).to_csv(index_label="date"), "origins.csv": wins.to_csv()})
     return {a: (pd.concat(days[a], ignore_index=True), pd.concat(origins[a], ignore_index=True)) for a in ALERTS}
@@ -1010,7 +1010,7 @@ def main():
     monitoring, holidays = yaml.safe_load(OTHER_ALERTS.read_text(encoding="utf-8"))["monitoring"], study.file_hash(study.HOLIDAYS)
     identity = {"commit": commit, **study.data_version(), "code_sha256": study.code_version(), "settings_sha256": study.file_hash(study.CONFIG), "holidays_sha256": holidays, "features": {**cfg["features"], "holidays": holidays},
                 "threshold_settings_sha256": study.file_hash(thresholds.CONFIG), "basis_settings_sha256": study.file_hash(basis.CONFIG), "extra_settings_sha256": study.file_hash(CONFIG), "policy_sha256": code_version()}
-    book, began = ExtraBook(args.tracking_uri, f"{cfg['experiment_prefix']}-{basis.EXPERIMENT}", identity, cfg, None), time.perf_counter()
+    book, began = ExtraBook(args.tracking_uri, study.experiment_name(study.connect(args.tracking_uri), cfg, basis.EXPERIMENT), identity, cfg, None), time.perf_counter()
     with ProcessPoolExecutor(args.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
         run_stage(make_context(pool, book, cfg, basis_rules, rules, extra, plan, monitoring), args.stage)
     print(f"done in {time.perf_counter() - began:.0f} s")

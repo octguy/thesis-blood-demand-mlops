@@ -23,11 +23,12 @@ def _published_days(client, ops, state):
     experiment = client.get_experiment_by_name(production_experiment_name(ops))
     if experiment is None:
         return set()
-    runs = client.search_runs([experiment.experiment_id], "tags.origin = 'version_daily'", max_results=1000)
+    runs = client.search_runs([experiment.experiment_id], "attributes.status = 'FINISHED'", max_results=1000)
     start = pd.Timestamp(state["ops_start"])
     return {
-        (run.data.tags["production_version"], str((start + pd.Timedelta(days=point.step)).date()))
-        for run in runs if run.data.tags["registered_model"] == state["registered_model"]
+        (run.data.tags.get("production_version") or str(int(run.data.metrics["version"])), str((start + pd.Timedelta(days=point.step)).date()))
+        for run in runs if run.data.tags.get("registered_model") == state["registered_model"]
+        and (run.data.tags.get("run_type") == "monitoring" or run.data.tags.get("origin") == "version_daily")
         for point in client.get_metric_history(run.info.run_id, "daily_pinball")
     }
 

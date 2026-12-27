@@ -18,6 +18,9 @@ models:
   lightgbm: LightGBM
   xgboost: XGBoost
   ma7: trung bình 7 ngày + sai số quá khứ
+production:                   # cấu hình Production được đọc từ tệp, không gõ ở đây; mô hình đã đăng ký nói cùng một chuyện (ops/records.py)
+  same: "Production đang dùng đúng các lựa chọn này."
+  differs: "Cấu hình Production **khác** các lựa chọn này; bảng ở trang 0 cho biết khác ở đâu."
 verdicts:                     # nhãn của các phép so tìm căn cứ
   kept: giữ, không mức nào khác tốt hơn rõ ràng
   practical choice: lựa chọn thực dụng
@@ -44,6 +47,8 @@ faults:
   zero instead of empty: ghi 0 thay vì để trống
   outage: máy ngắt giữa chừng
 
+report: https://github.com/octguy/thesis-blood-demand-mlops/blob/main/docs/meetings/2026-12-26-bao-cao-tien-do.md
+
 pages:
   start:
     name: 0. Bắt đầu ở đây
@@ -52,17 +57,20 @@ pages:
 
       **Hệ thống làm gì.** Mỗi tối, hệ thống dự báo tổng nhu cầu tiểu cầu của ngày hôm sau cho một bệnh viện, gồm một số giữa và một khoảng {interval}%. Kho này giữ bằng chứng cho từng lựa chọn. Nhân viên bệnh viện dùng trang dự báo và Grafana, không dùng MLflow.
 
-      **Đã chọn gì**
+      **Nghiên cứu đã chọn gì, và Production đang dùng gì**
 
-      | Phần | Đang dùng | Chắc đến đâu |
-      |---|---|---|
-      | Mô hình khởi đầu | {start_model_name} | Sai số thấp nhất năm 2018, nhưng {tied_count} mô hình khác chưa phân biệt được với nó |
-      | Huấn luyện lại | {cadence} ngày một lần | Chưa phân biệt được với không huấn luyện lại |
-      | Cảnh báo | {alert} trong {monitor} ngày vượt cận trên | Chưa phải mức tối ưu; mô hình khởi đầu không được lợi gì trong năm 2018 |
-      | Chạy song song trước khi thay (shadow) | {shadow} ngày | Rõ ràng hơn không chạy; độ dài chính xác thì chưa chắc |
-      | Mức thắng tối thiểu để thay | {margin}% | Không mức cao hơn nào tốt hơn rõ ràng |
-      | Chỉnh khoảng dự báo | theo {calibration} ngày | Độ phủ gần {interval}% hơn, chưa rõ ràng |
-      | So lại sau khi giữ mô hình cũ | ít nhất {recheck} ngày | Không ảnh hưởng đến kết quả 2018 |
+      {relation} Đây là cách C, dùng cả {pool_count} mô hình, theo quyết định của người làm khóa luận ngày 27/12/2026. Năm 2019 đã được xem trước, và cách này chưa phân biệt được với các cách đơn giản hơn; [báo cáo ngày 26/12/2026]({report}) khuyên dùng một cách đơn giản hơn (S1). Trước đó Production chỉ dùng Ridge.
+
+      | Phần | Nghiên cứu chọn | Production đang dùng | Lựa chọn của nghiên cứu chắc đến đâu |
+      |---|---|---|---|
+      | Biến đầu vào | {start_groups} | {production_columns} | Chọn trên một năm của một bệnh viện |
+      | Mô hình khởi đầu | {start_model_name} | {production_model} | Sai số thấp nhất năm 2018, nhưng {tied_count} mô hình khác chưa phân biệt được với nó |
+      | Huấn luyện lại | {cadence} ngày một lần | {production_cadence} | Chưa phân biệt được với không huấn luyện lại |
+      | Cảnh báo | {alert} trong {monitor} ngày vượt cận trên | {production_alert} | Chưa phải mức tối ưu; mô hình khởi đầu không được lợi gì trong năm 2018 |
+      | Chạy song song trước khi thay (shadow) | {shadow} ngày | {production_shadow} | Rõ ràng hơn không chạy; độ dài chính xác thì chưa chắc |
+      | Điều kiện để thay | phải tốt hơn (mức tối thiểu {margin}%) | {production_margin} | Không mức cao hơn nào tốt hơn rõ ràng |
+      | Chỉnh khoảng dự báo | theo {calibration} ngày | {production_calibration} | Độ phủ gần {interval}% hơn, chưa rõ ràng |
+      | So lại sau khi giữ mô hình cũ | ít nhất {recheck} ngày | {production_recheck} | Không ảnh hưởng đến kết quả 2018 |
 
       **Xem câu hỏi nào ở đâu** (sai số là pinball, thấp hơn là tốt hơn)
 
@@ -70,13 +78,14 @@ pages:
       |---|---|---|
       {rows}
 
-      **Đọc một trang.** Mỗi trang 1 đến 5 mở ở khung nhìn "{decisions}"; các khung nhìn khác nằm ở nút Views. Mỗi câu hỏi là một dòng; bấm vào tên lượt để xem các lượt thử của nó ở mục Child runs. Nếu thấy màn hình "Send your first trace", hãy bấm **Model training** ở góc trên bên trái.
+      **Đọc một trang.** Trang 1 đến 5 mở ở khung nhìn "{decisions}"; khung nhìn khác ở nút Views. Mỗi câu hỏi là một dòng; bấm tên lượt để xem các lượt thử ở mục Child runs. Thấy "Send your first trace" thì bấm **Model training** ở góc trên bên trái.
 
-      **Kho lưu trữ.** {archived_count} thí nghiệm của các thiết kế cũ đã được cất đi, không bị xóa. [Mở danh sách và đường dẫn đến từng thí nghiệm]({archive_link}).
+      **Kho lưu trữ.** {archived_count} thí nghiệm của các thiết kế cũ đã được cất đi, không bị xóa. [Mở danh sách]({archive_link}).
 
       Hướng dẫn: `docs/mlflow-huong-dan.md`.
   predictors:
-    name: thesis-v2-1-predictors
+    name: predictors
+    old_name: thesis-v2-1-predictors
     title: 1. Biến đầu vào
     question: Mỗi mô hình nên dùng những biến nào?
     answer: "{start_model_name} dùng {start_groups}"
@@ -92,6 +101,8 @@ pages:
       |---|---|
       {group_rows}
 
+      **Production đang dùng:** {production_columns}. {relation}
+
       [Lượt chốt bộ biến]({run_link}) · [{decisions}]({decision_link}) · [{trials}]({trial_link})
 
       **Cách chọn.** Thêm từng nhóm biến, chấm trên năm 2017. Mỗi vòng có một lượt quyết định.
@@ -102,7 +113,8 @@ pages:
 
       **Chạy lại.** `.venv/bin/python tools/run_thesis_study.py --stage predictors --tracking-uri URI`
   models:
-    name: thesis-v2-2-models
+    name: models
+    old_name: thesis-v2-2-models
     title: 2. Mô hình khởi đầu
     question: Bắt đầu bằng mô hình nào?
     answer: "{start_model_name}, sai số {start_pinball}; {tied_count} mô hình khác chưa phân biệt được với nó"
@@ -113,6 +125,8 @@ pages:
       **Câu hỏi.** {question}
 
       **Trả lời.** {start_model_name} (`{start_model}`) có sai số thấp nhất năm 2018: {start_pinball}. Chưa phân biệt được với nó: {tied_names}. Cả {pool_count} mô hình được giữ lại để so khi có cảnh báo.
+
+      **Production đang dùng:** {production_model} khi bắt đầu; sau đó có thể đổi sang mô hình khác trong {pool_count} mô hình khi có cảnh báo. Bản đang dùng: tab Mô hình. {relation}
 
       [Lượt chốt mô hình khởi đầu]({run_link}) · [{decisions}]({decision_link}) · [{trials}]({trial_link})
 
@@ -126,7 +140,8 @@ pages:
 
       **Chạy lại.** `.venv/bin/python tools/run_thesis_study.py --stage models --tracking-uri URI`
   cadence:
-    name: thesis-v2-3-cadence
+    name: cadence
+    old_name: thesis-v2-3-cadence
     title: 3. Nhịp huấn luyện lại
     question: Bao lâu huấn luyện lại một lần?
     answer: "{cadence} ngày; chưa phân biệt được với không huấn luyện lại"
@@ -137,6 +152,8 @@ pages:
       **Câu hỏi.** {question}
 
       **Trả lời.** {cadence} ngày, tức {cadence_fits} lần học trong năm 2018. Sai số {cadence_pinball}, so với {no_retrain_pinball} khi không huấn luyện lại. Chênh lệch {cadence_gain} (khoảng tin cậy 95% từ {cadence_low} đến {cadence_high}), nên **chưa phân biệt được**.
+
+      **Production đang dùng:** {production_cadence}. {relation}
 
       [Lượt chốt nhịp]({run_link}) · [{decisions}]({decision_link}) · [{trials}]({trial_link})
 
@@ -150,7 +167,8 @@ pages:
 
       **Chạy lại.** `.venv/bin/python tools/run_thesis_study.py --stage cadence --tracking-uri URI`
   thresholds:
-    name: thesis-v2-4-thresholds
+    name: thresholds
+    old_name: thesis-v2-4-thresholds
     title: 4. Ngưỡng thay mô hình
     question: Khi nào cảnh báo, và khi nào mới thay mô hình?
     answer: "Cảnh báo khi {alert} trong {monitor} ngày vượt cận trên, chạy song song {shadow} ngày; không giúp gì cho mô hình khởi đầu trong năm 2018"
@@ -169,6 +187,8 @@ pages:
       | [5. Chỉnh khoảng]({calibration_link}) | {calibration} ngày | Độ phủ {coverage_with} khi có chỉnh, {coverage_without} khi không |
       | [6. Thử lại mức cảnh báo]({recheck_link}) | vẫn là {recheck_alert} | Đổi khoảng cách giữa hai lần so không làm đổi lựa chọn |
 
+      **Production đang dùng:** cảnh báo {production_alert}; chạy song song {production_shadow}; điều kiện để thay: {production_margin}. {relation}
+
       [{decisions}]({decision_link}) · [{trials}]({trial_link})
 
       **Giới hạn, phải đọc.**
@@ -181,9 +201,10 @@ pages:
 
       **Chạy lại.** `.venv/bin/python tools/run_threshold_study.py --tracking-uri URI`
   basis:
-    name: thesis-v2-basis
+    name: basis
+    old_name: thesis-v2-basis
     title: 5. Căn cứ của các giá trị còn lại
-    question: Vì sao dùng từng con số còn lại trong cấu hình?
+    question: Vì sao nghiên cứu dùng từng con số còn lại trong cấu hình của mình?
     answer: "{basis_total} phép so. {kept_count} giá trị được giữ vì không mức nào khác tốt hơn rõ ràng, {changed_count} giá trị đã đổi; phần còn lại xem trong trang"
     decision_order: name
     note: |
@@ -191,7 +212,7 @@ pages:
 
       **Câu hỏi.** {question}
 
-      **Trả lời.** Mỗi con số có một lượt quyết định, tên bắt đầu bằng tên của con số trong cấu hình.
+      **Trả lời.** Mỗi con số có một lượt quyết định, tên bắt đầu bằng tên của con số trong cấu hình của nghiên cứu. {relation}
 
       | Kết luận | Số phép so |
       |---|---|
@@ -210,6 +231,7 @@ pages:
     name: 6. Chính sách và lỗi 2018
     title: 6. Chính sách và lỗi 2018
     question: Cả hệ thống có hơn cách làm thường không?
+    pending: "Đã chạy xong, chưa nhập vào MLflow. [Kết quả trong báo cáo ngày 26/12/2026, mục 4]({report})"
     note: |
       6 · Năm 2018: {answer}. Bấm mũi tên để xem thêm.
 
@@ -226,6 +248,7 @@ pages:
     name: 7. Thử cuối 2019
     title: 7. Thử cuối 2019
     question: Kết quả có giữ được sang năm 2019 không?
+    pending: "Đã chạy xong một lần theo giao thức đã khóa, chưa nhập vào MLflow. [Kết quả trong báo cáo ngày 26/12/2026, mục 4]({report}). Lượt Production năm 2019 ở tab Mô hình chạy cách C qua đường chạy hằng đêm thật, và cho cùng dự báo và cùng quyết định với cách C của phép so này"
     note: |
       7 · Năm 2019: {answer}. Bấm mũi tên để xem thêm.
 
@@ -246,7 +269,7 @@ generations:
     replaced_by: các trang 0 đến 7
   thesis_v1:
     label: Thế hệ 2, bản đầu (v1) của nghiên cứu khóa luận
-    replaced_by: các thí nghiệm thesis-v2
+    replaced_by: các trang 1 đến 5
 archive:
   first:
     Default: Thí nghiệm trống mà MLflow tự tạo

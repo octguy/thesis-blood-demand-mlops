@@ -49,7 +49,7 @@ def test_the_smaller_limit_holds_for_entry_receipt_and_the_night(desk, of_pipeli
     source = yaml.safe_load(open(pipeline(desk.cfg)))["source"]
     edit(pipeline(desk.cfg), source={**source, "nrows": of_pipeline})
     edit(desk.cfg, source_nrows=of_ops)
-    with pytest.raises(entry.Refused, match="730 dòng"):
+    with pytest.raises(entry.Refused, match="chỉ được đặt để đọc 730 ngày"):
         entry.save(desk.cfg, "2019-01-01", *usual(desk, "2019-01-01"), by="lan")
     assert table(desk.db, "entries") == []
     ctx = load_context(desk.cfg)
@@ -167,7 +167,10 @@ def test_a_key_is_refused_when_the_value_is_no_longer_unusual(evenings):  # noqa
         return stop.value
 
     old = ask()
-    entry.save(run_.path, day(0).date(), 0, value - 60, by="minh", reason="typing")  # raises the usual level
+    higher = dict(by="minh", reason="typing")  # raises the usual level, and is itself above the value: that one is ordinary now
+    with pytest.raises(entry.NeedsConfirmation) as stop:
+        entry.save(run_.path, day(0).date(), 0, value + 60, **higher)
+    entry.save(run_.path, day(0).date(), 0, value + 60, **higher, confirmed=stop.value.key)
     again = ask(old.key)
     assert str(value) in str(again) and again.key != old.key
     text = HEAD + f"{day(1):%d/%m/%Y},0,{value},,typing\n"
@@ -251,14 +254,15 @@ def test_after_the_only_scored_day_is_withdrawn_no_error_and_no_last_day_is_give
     two_marks(feed)
     monkeypatch.setattr(mlflow.MlflowClient, "log_batch", lambda self, run_id, metrics=(), *a, **kw: logged.extend(metrics) or real(self, run_id, metrics, *a, **kw))
     feed.night("2019-01-03")
-    said = {m.key: m.value for m in logged if m.key.startswith("live_")}
-    assert said == {"live_days": 0} and not any(math.isnan(m.value) for m in logged)
+    said = {m.key: m.value for m in logged if m.key.startswith(("live_", "nights_with"))}
+    assert said == {"nights_with_real_number": 0} and not any(math.isnan(m.value) for m in logged)
     left = [r.data for r in mlflow.search_runs(search_all_experiments=True, output_format="list") if "live_mae" in r.data.metrics]
-    assert left and all(r.metrics["live_days"] == 0 and "replay_champion_end" not in r.tags for r in left)
+    assert left and all(r.metrics["nights_with_real_number"] == 0 and r.tags["served_to"] == "2019-01-03" and r.metrics["nights_served"] == 3 for r in left)
     monkeypatch.setenv("BLOODCAST_DB", str(feed.db))
     from bloodcast.api import app
 
     snapshot = TestClient(app).get("/snapshot").json()
+    assert [r["date"] for r in snapshot["unscored"]] == ["2019-01-02", "2019-01-01"]
     assert (snapshot["last_scored_date"], snapshot["n_scored"], snapshot["monitoring"]) == (None, 0, [])
 
 

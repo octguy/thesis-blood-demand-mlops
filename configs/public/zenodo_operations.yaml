@@ -1,0 +1,23 @@
+# Nguồn và biến đầu vào của hệ thống đang chạy (ops_zenodo_prod2019.yaml và bản diễn tập ops_zenodo_rehearsal2018.yaml).
+# Khối features chép nguyên từ thesis_study.yaml, nơi các mô hình được chọn; tests/test_operations.py kiểm tra hai bên giống nhau.
+# zenodo_daily.yaml là bộ biến của thiết kế trước (không thời tiết, không mức nền) và của các nghiên cứu cũ; Production không đọc nó nữa.
+
+source:
+  name: zenodo_platelet
+  path: data/external/zenodo_procurement/extracted/data+code/All16-19_feature+demand.csv
+  start_date: "2016-01-01"
+
+# Không có số ngày thiếu cho phép: mọi ngày thiếu đều dừng đêm cho đến khi có người trả lời (ops/policies.py).
+features:
+  lags: [1, 2, 3, 7, 14, 28]
+  rolling_windows: [7, 28]
+  rolling_sums: [7]
+  level_window: 90
+  level_min_periods: 28
+  weekday_indicators: true
+  holiday_indicators: true
+  allow_holiday_window_overlap: true
+  holiday_window_days: 14
+  same_day_exogenous: false
+  exogenous: [max_temp, min_temp, rainy]
+  holidays_file: configs/holidays_cn.yaml   # bệnh viện ở Nam Ninh, Trung Quốc

@@ -14,6 +14,8 @@ map $request_method:$uri $mlflow_allowed {
     "~^(GET|HEAD):/mlflow(-dev)?/static-files/[\w./-]+$" 1;
     "~^GET:/mlflow(-dev)?/ajax-api/2\.0/mlflow/experiments/(get|get-by-name|search)$" 1;
     "~^GET:/mlflow(-dev)?/ajax-api/2\.0/mlflow/(runs/get|artifacts/list|get-trace-artifact)$" 1;
+    # The viewer of the files of a run asks here when the server keeps them (mlflow-artifacts:/). GET only: PUT and DELETE exist too.
+    "~^GET:/mlflow(-dev)?/ajax-api/2\.0/mlflow-artifacts/artifacts/[\w./@=+ -]+$" 1;
     "~^GET:/mlflow(-dev)?/ajax-api/2\.0/mlflow/metrics/(get-history|get-history-bulk|get-history-bulk-interval)$" 1;
     "~^GET:/mlflow(-dev)?/ajax-api/2\.0/mlflow/registered-models/(get|search|alias|get-latest-versions)$" 1;
     "~^GET:/mlflow(-dev)?/ajax-api/2\.0/mlflow/model-versions/(get|search|get-download-uri)$" 1;
@@ -153,7 +155,7 @@ server {
         proxy_set_header Origin "";
         # Kiểu hiển thị khi nằm dưới thanh; chèn ngay từ đầu để bảng không bị vẽ lại.
         proxy_set_header Accept-Encoding "";
-        sub_filter '</head>' '<link rel="stylesheet" href="/bar/mlflow.css"></head>';
+        sub_filter '</head>' '<link rel="stylesheet" href="/bar/mlflow.css?v=8c374eb5"><script src="/bar/mlflow.js?v=e8364df2"></script></head>';
         proxy_set_header Upgrade "";
         proxy_set_header Connection "";
         proxy_hide_header X-Frame-Options;

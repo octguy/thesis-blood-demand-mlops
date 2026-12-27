@@ -22,6 +22,8 @@ import pytest
 import yaml
 
 from bloodcast import flows
+from bloodcast.features import build_features
+from bloodcast.ops import policies
 from bloodcast.ops import store as store_mod
 from bloodcast.ops.store import (
     BackupError,
@@ -46,54 +48,60 @@ def _load(path):
 # --- Production configuration ------------------------------------------------------------------------------------
 
 
-def test_prod_config_differs_from_dev_only_in_the_intended_keys():
-    diff = _diff(_load(DEV), _load(PROD), set())
-    assert set(diff) == {
-        "display.data_source",
-        "initial_validation.start",
-        "initial_validation.end",
-        "simulation.start",
-        "simulation.end",
-        "source_nrows",
-        "daily_feed",  # Production receives one day per night; Dev replays the whole file
-        "monitoring.rules.upper_misses",  # Adaptive 6
-        "monitoring.rules.lower_misses",  # warning only
-        "retraining.retry_while_open",
-        "retraining.trigger_rules",  # Adaptive 6
-        "experiment",
-        "tracking_role",  # selects the Production records; absent in Dev
-        "tracing",  # every Production forecast is traced and the traces are kept; Dev samples 5 % for 30 days
-        "registered_model",
-        "store_name",
-        "output_dir",
-        "mlflow_tracking_uri",
-    }, diff
-    prod = _load(PROD)
-    assert prod["monitoring"]["rules"]["upper_misses"] == 6
-    assert prod["retraining"]["trigger_rules"] == ["upper_misses"]
-    assert prod["retraining"]["retry_while_open"] is True and prod["monitoring"]["rules"]["lower_misses"] == 6
-    assert (prod["retraining"]["min_days_between"], prod["retraining"]["schedule_days"]) == (14, 90)
-    assert prod["initial_validation"] == {"start": "2018-01-01", "end": "2018-12-31", "refit_every_days": 30}
-    assert prod["simulation"] == {"start": "2019-01-01", "end": "2019-12-31"}
-    assert prod["registered_model"] == "platelet_total_forecast_prod"
-    assert prod["experiment"] == "ops-public-zenodo-prod"
+def _resolved(monkeypatch, tmp_path, year):
+    """Policy C of the study as the study itself writes its configuration, with every number read from where it was decided."""
+    monkeypatch.syspath_prepend(str(ROOT / "tools"))
+    import run_policy_study as tool
+
+    # The values name the version of the public file, which is not in git.
+    known = _load(ROOT / "reports/thesis_study/2_selected_models.yaml")
+    identity = {"data_dvc_md5": known["data_dvc_md5"], "data_dvc_folder_md5": "0" * 32, "data_sha256": "0" * 64}
+    values = tool.resolve(year, tool.read(tool.CONFIG), tool.read(tool.study.CONFIG), tool.read(tool.THRESHOLDS), identity)
+    config = tool.write_config(tmp_path / str(year), "C", values)
+    return _load(config), _load(config.with_name("pipeline.yaml"))
+
+
+@pytest.mark.parametrize(("path", "year"), [(PROD, 2019), (PROD.with_name("ops_zenodo_rehearsal2018.yaml"), 2018)])
+def test_production_and_its_rehearsal_are_the_pool_of_the_study_and_choose_nothing_themselves(monkeypatch, tmp_path, path, year):
+    running, (study, inputs) = _load(path), _resolved(monkeypatch, tmp_path, year)
+    names = {"pipeline_config", "experiment", "registered_model", "store_dir", "store_name", "mlflow_tracking_uri"}
+    ours = {k: running[k] for k in study if k not in (*names, "monitoring", "simulation")}
+    assert ours == {k: v for k, v in study.items() if k in ours} and set(study) - set(ours) == {*names, "monitoring", "simulation"}
+    assert [*running["policy"]["models"]] == [*study["policy"]["models"]]  # of two equal models the first one wins
+    assert {k: running["simulation"][k] for k in ("start", "end")} == study["simulation"]
+    # The one alert that acts is the one of the study. The others only tell people (tests/test_policies.py).
+    assert running["monitoring"]["window_days"] == study["monitoring"]["window_days"] and running["monitoring"]["rules"]["upper_misses"] == study["monitoring"]["rules"]["upper_misses"]
+    policies.check(running)
+    pipeline = _load(ROOT / running["pipeline_config"])
+    assert {**pipeline["features"], "holidays_file": Path(pipeline["features"]["holidays_file"]).name} == {**inputs["features"], "holidays_file": Path(inputs["features"]["holidays_file"]).name}
+    assert pipeline["source"]["start_date"] == inputs["source"]["start_date"] and "validation" not in pipeline
+    used = {c for spec in running["policy"]["models"].values() for c in [*spec["columns"], spec["target_anchor"]]}
+    days = pd.date_range("2016-01-01", periods=200)
+    made = build_features(pd.Series(50.0, days), pd.DataFrame(1.0, days, pipeline["features"]["exogenous"]), {**pipeline["features"], "holidays": _load(ROOT / pipeline["features"]["holidays_file"])["holidays"]})
+    assert used <= set(made.columns)  # every predictor of every model is made each night
+
+
+def test_production_has_its_own_store_and_generic_names():
+    prod, dev = _load(PROD), _load(DEV)
+    assert (prod["registered_model"], prod["experiment"], prod["store_name"]) == ("platelet-demand", "training", "prod_zenodo_2019")
     assert prod["tracing"] == {"inference_sample_rate": 1.0, "retention_days": None}
-    assert prod["tracking_role"] == "production" and "tracking_role" not in _load(DEV)
-    assert prod["store_name"] == "prod_zenodo_2019"
-    assert prod["mlflow_tracking_uri"] == "sqlite:///mlflow-prod.db" != _load(DEV)["mlflow_tracking_uri"]
-    # Production and Dev never share a store, a model name or an experiment.
-    dev = _load(DEV)
-    for key in ("store_name", "registered_model", "experiment", "output_dir"):
+    assert prod["tracking_role"] == "production" and dev["tracking_role"] == "development"
+    # Production and Dev never share a store or an MLflow server, so their experiments and models have the same names.
+    for key in ("store_name", "mlflow_tracking_uri", "output_dir"):
         assert prod[key] != dev[key]
+    # The day the source lacks is answered in writing, never let through by a number of allowed gaps.
+    assert prod["simulation"]["answers"] == [{"day": "2019-03-01", "unknown": True, "by": "scripted-operator"}]
 
 
-def test_every_public_run_starts_from_the_approved_ridge_without_weather():
+def test_dev_and_the_earlier_studies_start_from_the_approved_ridge_without_weather():
     public = ROOT / "configs/public"
     catalog = _load(public / "zenodo_candidates.yaml")
     ridge = catalog["candidates"]["ridge_resq"]
     assert ridge["status"] == "approved" and ridge["columns"] == ["roll_sum_7", "holiday_x_weekday"]
-    for path in public.glob("ops_*.yaml"):
-        assert _load(path)["model"] == ridge, path.name
+    earlier = [path.name for path in sorted(public.glob("ops_*.yaml")) if not _load(path).get("policy")]
+    assert earlier == ["ops_zenodo_daily.yaml", "ops_zenodo_dev2018.yaml"]
+    for name in earlier:
+        assert _load(public / name)["model"] == ridge, name
     pipeline = _load(public / "zenodo_daily.yaml")
     for features in (pipeline["features"], catalog["features"]):
         assert features["exogenous"] == []
@@ -702,9 +710,10 @@ def test_the_rehearsal_is_production_on_another_year():
     prod = _load(PROD)
     assert set(_diff(prod, rehearsal, set())) == {
         "display.data_source", "source_nrows", "initial_validation.start", "initial_validation.end",
-        "simulation.start", "simulation.end", "experiment", "registered_model", "store_name", "output_dir",
+        "simulation.start", "simulation.end", "simulation.answers", "store_name", "output_dir",
         "mlflow_tracking_uri",
     }
+    assert "answers" not in rehearsal["simulation"]  # 2018 lacks no day
     assert rehearsal["source_nrows"] == 1096  # cannot read 2019
 
 
@@ -1001,3 +1010,14 @@ def test_the_image_has_git_for_the_release_check():
     """Without git the checker skips the release check, and a full, correct year could never be COMPLETE."""
     runtime = (ROOT / "docker/Dockerfile").read_text(encoding="utf-8").rsplit("\nFROM ", 1)[1]
     assert re.search(r"apt-get install [^&]*\bgit\b", runtime)
+
+
+def test_a_reviewed_change_needs_no_note_and_any_other_does(tmp_path, monkeypatch):
+    """An automatic deployment to AWS has no note, so a change that was reviewed as code is listed beside the configuration."""
+    assert (yaml.safe_load((ROOT / flows.ACCEPTED_CHANGES).read_text(encoding="utf-8")) or []) == []  # a change of design is never one of them
+    monkeypatch.chdir(tmp_path)
+    listed = tmp_path / flows.ACCEPTED_CHANGES
+    listed.parent.mkdir(parents=True)
+    listed.write_text(yaml.safe_dump([{"from": "a" * 64, "to": "b" * 64, "reason": "only the names changed"}]))
+    assert flows._accepted_change("a" * 64, "b" * 64) == "only the names changed"
+    assert flows._accepted_change("0" * 64, "b" * 64) == flows._accepted_change("b" * 64, "a" * 64) == flows._accepted_change("b" * 64, "b" * 64) == ""

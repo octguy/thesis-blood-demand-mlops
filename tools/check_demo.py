@@ -15,6 +15,7 @@ from statistics import mean
 import httpx
 import yaml
 
+from bloodcast.run_tags import EXPERIMENTS
 from bloodcast.tracking import ARTIFACT_TAG, view_url
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,6 +93,8 @@ def verify_snapshot(environment, snapshot, first="2018-01-01", last="2018-12-31"
 
 
 def missing_days_allowed(ops):
+    if ops.get("policy"):  # no number is allowed for: each missing day stops the night until it is answered
+        return len((ops.get("simulation") or {}).get("answers") or [])
     pipeline = yaml.safe_load((ROOT / ops["pipeline_config"]).read_text(encoding="utf-8"))
     return (pipeline.get("validation") or {}).get("max_missing_days", 0)
 
@@ -125,7 +128,7 @@ def wait_for_schedule(client, prefect, api, attempts=45):
 def verify_mlflow_split(client, api, mlflow, mlflow_dev, prod):
     """Production's MLflow holds only Production's experiments and model, the workbench holds none of them, and
     every model version the Production store points at exists in Production's MLflow."""
-    experiment, model = prod["experiment"], prod["registered_model"]
+    model = prod["registered_model"]
 
     def experiments(root):
         reply = client.post(f"{root.rstrip('/')}/api/2.0/mlflow/experiments/search", json={"max_results": 1000, "view_type": "ALL"})
@@ -135,10 +138,11 @@ def verify_mlflow_split(client, api, mlflow, mlflow_dev, prod):
         reply = client.get(f"{root.rstrip('/')}/api/2.0/mlflow/registered-models/search", params={"max_results": 1000})
         return [m["name"] for m in reply.raise_for_status().json().get("registered_models", [])]
 
-    foreign = [n for n in experiments(mlflow) if n != "Default" and not n.startswith(experiment)]
+    foreign = sorted(set(experiments(mlflow)) - {"Default", *EXPERIMENTS.values()})
     if foreign or models(mlflow) != [model]:
         raise ValueError(f"Production MLflow holds more than Production: experiments {foreign}, models {models(mlflow)}")
-    leaked = [n for n in experiments(mlflow_dev) if n.startswith(experiment)] + [n for n in models(mlflow_dev) if n == model]
+    # Both use the same names. The decisions and the monitoring of a Production are never on the workbench.
+    leaked = [n for n in experiments(mlflow_dev) if n == EXPERIMENTS["production"]]
     if leaked:
         raise ValueError(f"The workbench MLflow holds Production items: {leaked}")
     state = client.get(f"{api.rstrip('/')}/state", params={"env": "prod"}).raise_for_status().json()
@@ -147,7 +151,7 @@ def verify_mlflow_split(client, api, mlflow, mlflow_dev, prod):
         client.get(
             f"{mlflow.rstrip('/')}/api/2.0/mlflow/model-versions/get", params={"name": model, "version": version}
         ).raise_for_status()
-    print(f"MLflow split · Production holds only {experiment}* and {model}; workbench holds none; {len(versions)} versions resolve")
+    print(f"MLflow split · Production holds only its own experiments and {model}; workbench holds none; {len(versions)} versions resolve")
 
 
 SQLITE = "frser-sqlite-datasource"

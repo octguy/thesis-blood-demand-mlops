@@ -1,6 +1,6 @@
 """Model registry trên MLflow: đăng ký phiên bản model và gắn alias.
 
-- Mỗi lần train tạo một phiên bản mới của registered model (ví dụ `platelet_total_forecast`).
+- Mỗi lần train tạo một phiên bản mới của registered model (ví dụ `platelet-demand`).
   Một phiên bản gồm cả bộ model phân vị (trung vị + hai cận của khoảng dự báo), xem models.QuantileSetModel.
 - Alias `champion`: phiên bản đang dùng thật.
 - Alias `challenger`: phiên bản mới đang chạy shadow, chưa được dùng thật.
@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 import mlflow
+import numpy as np
 import pandas as pd
 from mlflow import MlflowClient
 from mlflow.models import infer_signature
@@ -26,8 +27,9 @@ from mlflow.utils.mlflow_tags import MLFLOW_MODEL_VERSIONS
 from .. import development
 from ..artifacts import csv_bytes, json_bytes, publish
 from ..features import feature_columns
-from ..models import GradientBoostingModel, StatsModel, make_model
-from ..tracking import runtime, trace_work
+from ..models import GradientBoostingModel, LinearQuantileModel, StatsModel, make_model
+from ..run_tags import DAY, VERSION, run_name, version as shown_version, why
+from ..tracking import algorithm, model_name
 
 
 def _split_usage(model) -> dict:
@@ -66,6 +68,73 @@ def _split_usage(model) -> dict:
         "unused_in_splits": ",".join(sorted(set(inner.required_columns) - used))
         or "(none)",
     }
+
+
+def learned(model) -> dict | None:
+    """What a linear model learned, in the units of its inputs: forecast = [anchor +] intercept + sum of coefficient times input, then the
+    added quantiles of its past errors. A quantile regression has such a line for each quantile (`lines`) and adds nothing; its
+    `intercept` and `coefficients` are those of the middle one. None for a model that has no such numbers, one of trees for example."""
+    anchor = getattr(model, "anchor", None)
+    inner = getattr(model, "inner", model)
+    if (members := getattr(inner, "members", None)) and all(isinstance(m, LinearQuantileModel) and hasattr(m.model[-1], "coef_") for m in members):
+        lines = {}
+        for q, member in zip(inner.quantiles, members, strict=True):
+            scaler, fitted = member.model.named_steps["scaler"], member.model[-1]
+            plain = np.asarray(fitted.coef_, dtype=float) / scaler.scale_
+            lines[f"{100 * q:g} %"] = {"intercept": float(fitted.intercept_ - (plain * scaler.mean_).sum()), "coefficients": {str(c): float(v) for c, v in zip(member.columns, plain, strict=True)}}
+        return {"kind": "quantile_regression", "alpha": float(members[0].model[-1].alpha), **lines[f"{100 * inner.quantiles[len(members) // 2]:g} %"], "added": {}, "lines": lines,
+                **({"anchor": str(anchor)} if anchor else {})}
+    pipe, coefficients = getattr(inner, "pipe_", None), getattr(inner, "coef_", None)
+    if pipe is None or coefficients is None or not len(coefficients) or not hasattr(inner, "offsets_"):
+        return None
+    scaler, fitted = pipe.named_steps["scaler"], pipe[-1]
+    plain = np.asarray(fitted.coef_, dtype=float) / scaler.scale_
+    out = {"kind": str(inner.kind), "alpha": float(inner.alpha_), "intercept": float(fitted.intercept_ - (plain * scaler.mean_).sum()),
+           "coefficients": {str(c): float(v) for c, v in zip(inner.columns, plain, strict=True)},
+           "added": {f"{100 * q:g} %": float(v) for q, v in zip(inner.quantiles, inner.offsets_, strict=True)}}
+    if anchor:
+        out["anchor"] = str(anchor)
+    return out
+
+
+def flat(known: dict) -> dict[str, float]:
+    return {"learned_alpha": known["alpha"], "learned_intercept": known["intercept"], **{f"learned_coef_{k}": v for k, v in known["coefficients"].items()},
+            **{f"learned_added_q{k.removesuffix(' %')}": v for k, v in known["added"].items()},
+            **{f"learned_q{q.removesuffix(' %')}_{name}": v for q, line in known.get("lines", {}).items()
+               for name, v in {"intercept": line["intercept"], **{f"coef_{k}": v for k, v in line["coefficients"].items()}}.items()}}
+
+
+def numbers(known: dict | None) -> dict[str, str]:
+    """{name: number as text}, four digits, in the order of the sum. Empty for a model that has no such numbers."""
+    if not known:
+        return {}
+    found = {"alpha": known["alpha"], "intercept": known["intercept"], **known["coefficients"], **{f"added at {k}": v for k, v in known["added"].items()}}
+    return ({"starts from": known["anchor"]} if known.get("anchor") else {}) | {k: f"{v:.4g}".replace("-", "−") for k, v in found.items()}
+
+
+def in_words(known: dict | None, before: dict | None = None, vietnamese: bool = False, before_is: str = "") -> str:
+    """`before_is`: which version the numbers in brackets are of. `alpha 10 · roll_sum_7 0.132 · added at 10 % −16.8 ...`, four digits: the full numbers are in learned.json."""
+    if not known:
+        return ""
+    added, was = ("cộng thêm ở mức", before_is or "bản trước") if vietnamese else ("added at", before_is or "was")
+
+    def shown(value):
+        text = f"{value:.4g}".replace("-", "−")
+        return text.replace(".", ",") if vietnamese else text
+
+    def parts(d):
+        return {"alpha": d["alpha"], "intercept": d["intercept"], **d["coefficients"], **{f"{added} {k}": v for k, v in d["added"].items()}}
+
+    # Numbers of two kinds of model are no change of one another. An older store does not name the kind.
+    old = {k: shown(v) for k, v in parts(before).items()} if before and before.get("kind", known.get("kind")) == known.get("kind", before.get("kind")) else {}
+    prefix = f"anchor {known['anchor']} · " if known.get("anchor") else ""
+    now, middle = parts(known), ""
+    if lines := known.get("lines"):  # most inputs have no weight in a line; all numbers of all lines are in learned.json
+        idle = [k for k in known["coefficients"] if abs(known["coefficients"][k]) < 1e-9]
+        now, at = {k: v for k, v in now.items() if k not in idle}, next(k for k, line in lines.items() if line["coefficients"] == known["coefficients"])
+        middle = (f" · {len(idle)} đầu vào có hệ số 0 · đây là đường của mức {at}; mỗi mức khác có đường riêng, trong learned.json" if vietnamese
+                  else f" · {len(idle)} inputs with weight 0 · this is the line of the {at} level; each other level has its own, in learned.json")
+    return prefix + " · ".join(f"{k} {shown(v)}" + (f" ({was} {old[k]})" if k in old and old[k] != shown(v) else "") for k, v in now.items()) + middle
 
 
 class FeatureModel(mlflow.pyfunc.PythonModel):
@@ -125,6 +194,7 @@ class Registry:
         self.name = model_name
         self.client = MlflowClient()
         self._cache: dict[str, FeatureModel] = {}
+        self._ids: dict[str, str | None] = {}
         self.run_metadata: dict[str, dict] = {}
         self.fit_seconds: dict[str, float] = {}  # versions fitted by this process
         self.trace_enabled = False
@@ -138,43 +208,52 @@ class Registry:
         metrics: dict[str, float] | None = None,
         evidence=None,
         datasets=(),
+        labels: dict | None = None,
     ) -> str:
-        """Train model trên `train` (đã bỏ dòng thiếu y), log lên MLflow, đăng ký phiên bản mới."""
+        """Train model trên `train` (đã bỏ dòng thiếu y), log lên MLflow, đăng ký phiên bản mới.
+        `labels`: bộ thẻ chung của run_tags.py; số phiên bản được điền sau khi đăng ký."""
         if not FeatureModel.__module__.startswith("bloodcast."):
             # The model is pickled under this name; outside this process nobody could load it.
             raise RuntimeError(f"bloodcast was imported as {FeatureModel.__module__}; refusing to register a model")
         inner = spec.get("model", spec)  # quantile_set: tham số nằm ở model bên trong
         model_kind = str(inner.get("kind", inner.get("name", spec.get("kind"))))
+        note = "Bản này học từ những ngày trước ngày được dùng. Điểm chạy thử so hai bản trên cùng những ngày."
+        if tags.get("evaluation"):
+            note += (" Ngày kiểm tra có thể trùng với ngày học: mỗi đợt kiểm tra dùng một mô hình riêng, chỉ học từ dữ liệu "
+                     "trước đợt đó, còn bản này được huấn luyện sau khi kiểm tra.")
+        given = dict(tags)
+        day = given.pop(DAY, str(as_of))
+        if day != str(as_of):
+            given["fit_as_of"] = str(as_of)
+        reason, against, evaluation = given.pop("reason", ""), given.pop("champion_version", None), given.pop("gate_id", None)
+        given = {DAY: day, **({"compared_with": shown_version(against)} if against else {}),
+                 **({"evaluation_run": evaluation} if evaluation else {}), **given}
         with mlflow.start_run(
-            run_name=f"{as_of} · {model_kind} · {tags.get('reason', 'train')}",
+            run_name=run_name(day, "", "not registered"),
             nested=mlflow.active_run() is not None,
-            tags={**development.tags(), "origin": "training", "mlflow.note.content":
-                  "Train before as_of. Backtest on held-out dates. Shadow scores compare matching days before a promotion decision."},
+            tags={**development.tags(), "mlflow.note.content": note, **(labels or {})},
         ) as run:
             mlflow.log_params(
                 {
-                    "as_of": str(as_of),
-                    "runtime": runtime(),
                     "train_start": str(train.index[0].date()),
                     "train_end": str(train.index[-1].date()),
                     "n_train": len(train),
-                    **tags,
-                    "model_kind": model_kind,
+                    **given,
+                    "model_kind": model_name(algorithm(model_kind, spec.get("name"))),
                     "quantiles": ",".join(str(q) for q in spec.get("quantiles", [])),
                     **{f"hp_{k}": v for k, v in (inner.get("params") or {}).items()},
-                    **({"lookback_days": spec["lookback_days"]} if "lookback_days" in spec else {}),
+                    **({"quantile_window_days": spec["lookback_days"]} if "lookback_days" in spec else {}),
                     **({"target_anchor": spec["target_anchor"]} if spec.get("target_anchor") else {}),
                 }
             )
-            with trace_work("operational training", enabled=self.trace_enabled, run_id=run.info.run_id):
-                model = make_model(spec)
-                if isinstance(model, StatsModel):
-                    raise ValueError(
-                        f"Model {spec.get('kind')} (ETS/ARIMA) chưa dùng được trong vòng lặp vận hành"
-                    )
-                began = time.perf_counter()
-                model.fit(train)
-                seconds = time.perf_counter() - began
+            model = make_model(spec)
+            if isinstance(model, StatsModel):
+                raise ValueError(
+                    f"Model {spec.get('kind')} (ETS/ARIMA) chưa dùng được trong vòng lặp vận hành"
+                )
+            began = time.perf_counter()
+            model.fit(train)
+            seconds = time.perf_counter() - began
             used_cols = list(getattr(model, "required_columns", feature_columns(train)))
             wrapper = FeatureModel(model, columns=used_cols)
             sig_X = train[used_cols] if used_cols else train[feature_columns(train)]
@@ -193,6 +272,10 @@ class Registry:
                 input_example=sig_X.head(1) if evidence else None,
                 code_paths=[str(Path(__file__).resolve().parents[1])],
             )
+            known = learned(model)
+            if known:
+                mlflow.log_metrics(flat(known))
+                mlflow.log_dict(known, "learned.json")
             if metrics:
                 mlflow.log_metrics(metrics, model_id=info.model_id)
             if datasets:  # Zenodo only: the dataset record names that source
@@ -205,18 +288,18 @@ class Registry:
                 })
             # Last: a run that stops before this line leaves no version, so no version lacks its files.
             version = str(mlflow.register_model(f"models:/{info.model_id}", self.name).version)
-            mlflow.set_tag("model_version", version)
+            mlflow.log_metric(VERSION, int(version))
+            mlflow.set_tag("mlflow.runName", run_name(day, version, why(reason)))
 
         if not self.client.get_registered_model(self.name).description:
             self.client.update_registered_model(
                 self.name,
                 description=(
-                    "Bloodcast demand forecast. Each version links to its training evidence. "
-                    "Operational versions use champion and challenger aliases."
+                    "Dự báo nhu cầu của ngày mai. `@champion` là bản đang dùng, `@challenger` là bản đang chạy thử."
                 ),
             )
         # What it was trained on is in the parameters of its run. For public data, ops/records.py says more after the night.
-        self.client.update_model_version(self.name, version, description=f"Reason: {tags.get('reason', 'train')}.")
+        self.client.update_model_version(self.name, version, description=note)
         self.fit_seconds[version] = seconds
         self.run_metadata[version] = {
             "experiment_id": run.info.experiment_id,
@@ -224,9 +307,24 @@ class Registry:
             "n_features": len(used_cols),
             "n_split_features": usage.get("n_split_features"),
             "as_of": str(as_of),
+            # What the comparison of two versions shows beside each other (ops/shadow.py).
+            "model_kind": model_kind, "columns": ", ".join(used_cols) if len(used_cols) <= 12 else f"{len(used_cols)} columns",
+            "settings": ", ".join(f"{k}={v}" for k, v in {**(inner.get("params") or {}), **({"quantile_window_days": spec["lookback_days"]} if "lookback_days" in spec else {})}.items()) or "none",
+            "learned": known, "train_start": str(train.index[0].date()), "train_end": str(train.index[-1].date()),
+            "data_version": ((labels or {}).get("data_id") or "").rpartition(" · ")[2] or None,
         }
         self._cache[version] = wrapper
         return version
+
+    def model_id(self, version: str) -> str | None:
+        """MLflow's own id of the logged model behind a version, for links between records."""
+        if version not in self._ids:
+            source = self.client.get_model_version(self.name, version).source or ""
+            self._ids[version] = source.removeprefix("models:/") if source.startswith("models:/m-") else None
+        return self._ids[version]
+
+    def columns(self, version: str) -> list[str]:
+        return list(self._cache[version].columns) if version in self._cache else []
 
     def set_alias(self, alias: str, version: str) -> None:
         self.client.set_registered_model_alias(self.name, alias, version)

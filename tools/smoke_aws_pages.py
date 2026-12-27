@@ -62,7 +62,7 @@ def wait(what, ready, seconds=90):
 def queries(board):
     """(where, SQL, format) for every panel, annotation and variable, filled in as the browser does."""
     fill = lambda sql: sql.replace("${env}", "bloodcast-prod").replace("$__from", str(smoke.FROM_MS)).replace("$__to", str(smoke.TO_MS))
-    for panel in board["panels"]:
+    for panel in [p for q in board["panels"] for p in (q, *q.get("panels", []))]:  # also inside a closed row
         yield from ((panel["title"], fill(t["rawSql"]), t["format"]) for t in panel.get("targets", []))
     yield from ((a["name"], fill(a["target"]["rawSql"]), "table") for a in board["annotations"]["list"] if a.get("target", {}).get("rawSql"))
     yield from ((v["name"], fill(v["query"]), "table") for v in board["templating"]["list"] if v["type"] == "query")

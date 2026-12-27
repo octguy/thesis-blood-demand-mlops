@@ -27,6 +27,7 @@ import csv
 import getpass
 import hashlib
 import io
+import logging
 import math
 import os
 import re
@@ -50,7 +51,7 @@ REASONS = {
     "late_paper": "Có thêm phiếu của ngày đó",
     "double": "Đã đếm trùng",
     "source": "Nguồn số liệu đã đính chính",
-    "unreliable": "Số cũ không đáng tin, chưa có số đúng",
+    "unreliable": "Số cũ không đáng tin (chưa có số đúng)",
 }
 COLUMNS = ("ngay", "cap_cuu", "thuong", "chua_biet", "ly_do")  # the fields of the one-day form; the last two are optional
 # Where the numbers of that check are defined, for a configuration that has none of its own: the comparison that chose
@@ -94,6 +95,16 @@ def _said(value: tuple) -> str:
     return f"chưa đủ ({parts})" if None in value else f"{sum(value)} ({parts})"
 
 
+def _comma(number: str) -> str:
+    return number.replace(".", ",")
+
+
+def _trouble(what: str) -> Refused:
+    """An error only an engineer can repair: the log says what, the person who enters numbers says that it happened."""
+    logging.getLogger(__name__).exception("nothing was saved: %s", what)
+    return Refused("Hệ thống gặp lỗi nên chưa lưu gì. Hãy thử lại sau ít phút; nếu vẫn lỗi, báo người phụ trách hệ thống.")
+
+
 def _units(cell: str) -> int | None:
     try:
         return int(float(cell))
@@ -104,12 +115,31 @@ def _units(cell: str) -> int | None:
 def _number(text, name: str) -> int:
     text = str(text if text is not None else "").strip()
     if not text:
-        raise Refused(f"Chưa nhập số {name}. Nhập 0 nếu không có túi nào; chọn \"Chưa biết\" nếu chưa có số liệu.")
+        raise Refused(f"Chưa nhập số {name}. Nhập 0 nếu không có túi nào; chọn “Chưa biết” nếu chưa có số liệu.")
     if re.fullmatch(r"-\s*[0-9]+([.,][0-9]+)?", text):
         raise Refused(f"Số {name} không được âm.")
+    if re.fullmatch(r"[0-9]{7,}", text):
+        raise Refused(f"Số {name} chỉ được có tối đa 6 chữ số (0 đến 999999).")
     if not re.fullmatch(r"[0-9]{1,6}", text):
         raise Refused(f"Số {name} phải là số nguyên, chỉ gồm chữ số.")
     return int(text)
+
+
+# The same refusals for somebody who writes a table: there is nothing to choose there, only columns to fill in.
+IN_A_TABLE = {
+    "Nếu muốn sửa, hãy chọn lý do sửa.": f"Nếu muốn sửa, ghi lý do vào cột ly_do, ví dụ: {REASONS['typing']}.",
+    "Bỏ chọn lý do rồi lưu lại.": "Để trống cột ly_do.",
+    'chọn “Chưa biết” nếu chưa có số liệu.': "ghi x vào cột chua_biet nếu chưa có số liệu.",
+    'Đã chọn “Chưa biết” thì để trống các ô số.': "Đã ghi x ở cột chua_biet thì để trống hai ô số.",
+    "Lý do không có trong danh sách.": "Cột ly_do chỉ nhận: " + "; ".join(REASONS.values()) + ".",
+    "chỉ dùng khi chọn “Chưa biết”. Đã có số đúng thì chọn lý do khác.": "chỉ dùng khi cột chua_biet ghi x. Đã có số đúng thì ghi lý do khác.",
+}
+
+
+def _in_a_table(why: str) -> str:
+    for form, table in IN_A_TABLE.items():
+        why = why.replace(form, table)
+    return why
 
 
 class Desk:
@@ -119,28 +149,31 @@ class Desk:
         ops, self.source, self.store = received.upstream(config)
         self.ops = ops
         if not ops.get("daily_feed"):
-            raise Refused("Cấu hình này không nhận dữ liệu từng ngày (daily_feed).")
+            raise Refused("Hệ thống này không nhận số liệu nhập từng ngày. Hãy báo người phụ trách hệ thống.")
         if not database.exists(self.store):
-            raise Refused("Kho vận hành chưa được khởi tạo.")
+            raise Refused("Hệ thống chưa chạy lần đầu nên chưa nhận số liệu. Hãy báo người phụ trách hệ thống.")
         store = Store(self.store, readonly=True)
         try:
             state = store.get_state()
-            self.used = {r["date"] for r in store.query("SELECT date FROM received_days")}
+            self.used = {r["date"]: r["sha256"] for r in store.query("SELECT date, sha256 FROM received_days")}
         finally:
             store.conn.close()
         if not state:
-            raise Refused("Kho vận hành chưa được khởi tạo.")
+            raise Refused("Hệ thống chưa chạy lần đầu nên chưa nhận số liệu. Hãy báo người phụ trách hệ thống.")
         self.start = pd.Timestamp(state["ops_start"])
         self.issued = pd.Timestamp(state["last_run_day"]) if state.get("last_run_day") else None  # last forecast day
         self.next = self.start if self.issued is None else self.issued + pd.Timedelta(days=1)
-        live = (state.get("run_mode") or os.environ.get("OPS_MODE")) == "live"
+        self.live = live = (state.get("run_mode") or os.environ.get("OPS_MODE")) == "live"
         # In a replay the clock is the evening before the next forecast, not the real date.
         self.today = pd.Timestamp(date.today()) if live else self.next - pd.Timedelta(days=1)
         self.home = received.folder(self.store)
         self.pipeline = yaml.safe_load(Path(ops["pipeline_config"]).read_text(encoding="utf-8"))
         self.first = pd.Timestamp(self.source["start_date"])  # also when the source has lost that day
-        self.asks, self.fills = received.asks(ops), bool(ops.get("policy"))
-        self.allowed_gaps = (self.pipeline.get("validation") or {}).get("max_missing_days", 0)
+        self.asks = received.asks(ops)
+        self.allowed_gaps = received.allowed_gaps(ops, self.pipeline)
+        self.schedule = state.get("schedule") or {}
+        self.release = state.get("release") or {}
+        self.accepted = (state.get("releases") or [{}])[-1].get("accepted") or {}
 
     def entries(self, log) -> tuple[dict, pd.Timestamp | None]:
         """The last entry of every day, and the night that has already read its data, if its forecast is not out yet."""
@@ -153,12 +186,16 @@ class Desk:
     def file(self, entries: dict) -> bytes:
         try:
             return received.file_until(self.source, entries, self.today + pd.Timedelta(days=1))
+        except received.NotAccepted as exc:
+            raise Refused(str(exc)) from exc
         except ValueError as exc:
-            raise Refused(f"Tệp dữ liệu không nhận được: {exc}") from exc
+            raise _trouble("the data file cannot take the entries") from exc
 
-    def unusual(self, content: bytes, days: list) -> dict[pd.Timestamp, str]:
+    def unusual(self, content: bytes, days: list, typed: bool = False) -> dict[pd.Timestamp, str]:
         """{day: why} for the values of `days` that are unusual by the check of the nights. A night looks at the newest day
-        only; a value typed for an earlier day can be just as wrong, so that is asked about too."""
+        only; a value typed for an earlier day can be just as wrong, so that is asked about too.
+        `typed`: somebody is typing them now, so also ask about a value below or above every day of the window before it. The
+        nights never stop on that: it only catches slips of the hand. On the public data that is about eleven questions a year."""
         if not days:
             return {}
         from ..pipeline import _resolve_config  # these bring in MLflow, which nothing else here needs
@@ -175,7 +212,7 @@ class Desk:
             if any(type(n) is not int or n < 1 for k in ("level_window", "level_min_periods") if (n := pcfg["features"].get(k)) is not None):
                 raise ValueError("level_window, level_min_periods")
         except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError) as exc:
-            raise Refused(f"Không đọc được mức để nhận ra số khác thường nên chưa lưu gì: {exc}") from exc
+            raise _trouble("the level of an unusual value cannot be read") from exc
         data = received.read(self.source, content)
         total, _, frame = daily._demand_frame(data, self.ops["target_series"], pcfg["features"])
         # The first days of the data have no usual level: there only 0 is unusual.
@@ -183,9 +220,20 @@ class Desk:
         units = received.both_numbers(self.source, data.demand)
         found = {}
         for day in days:
+            before = total[total.index < day].iloc[-pcfg["features"]["level_window"]:]
             if odd := policies.beyond(seen, day):
                 value = tuple(int(units.at[day, k]) for k in ("emergency", "regular"))
-                found[day] = f"{_vn(day)}: {_said(value)}. Bằng 0, hoặc cao hơn {ratio:g} lần mức nền {odd[1]:.1f}."
+                why = "Tổng bằng 0 túi." if odd[0] == 0 else f"Tổng cao hơn {_comma(f'{ratio:g}')} lần mức thường ngày."
+                if math.isfinite(odd[1]):
+                    window = min(pcfg["features"]["level_window"], (day - total.index[0]).days)
+                    why += f" Trung bình {window} ngày trước đó: {_comma(f'{odd[1]:.1f}')} túi/ngày."
+                else:
+                    why += " Chưa đủ ngày để tính mức trung bình."
+                found[day] = f"{_vn(day)}: {_said(value)}. {why}"
+            elif typed and len(before) >= pcfg["features"]["level_min_periods"] and not before.min() <= total[day] <= before.max():
+                value = tuple(int(units.at[day, k]) for k in ("emergency", "regular"))
+                side = "Thấp hơn" if total[day] < before.min() else "Cao hơn"
+                found[day] = f"{_vn(day)}: {_said(value)}. {side} mọi ngày trong {len(before)} ngày trước đó ({before.min():.0f} đến {before.max():.0f} túi)."
         return found
 
     def waiting(self, log, by: str) -> list[tuple[pd.Timestamp, str, str]]:
@@ -222,10 +270,33 @@ class Desk:
         known = {d: pair for d, pair in self.cells(entries).items() if None not in pair}
         return pd.DataFrame.from_dict(known, orient="index", columns=["emergency", "regular"])
 
-    def missing(self, entries: dict, back: int = 60) -> list[str]:
-        known = self.values(entries).index
-        first = max(self.first, self.today - pd.Timedelta(days=back))
-        return [str(d.date()) for d in pd.date_range(first, self.today) if d not in known]
+    def gaps(self, entries: dict, cells: dict) -> tuple[list, list, str]:
+        """Days needing numbers, days already marked unknown, and what still blocks a night."""
+        absent = [d for d in pd.date_range(self.first, self.today) if d not in cells or None in cells[d]]
+        marked = [d for d in absent if entries.get(str(d.date())) == (None, None)]
+        left = [d for d in absent if d not in marked]
+        if self.asks and left:
+            return left, marked, f"Còn {len(left)} ngày chưa nhập. Nhập số hoặc chọn “Chưa biết” cho từng ngày."
+        if self.allowed_gaps is not None:
+            # validate() starts at the first row in the file, including a row with a blank number.
+            first = min(cells, default=self.first)
+            count = sum(d >= first for d in absent)
+            if count > self.allowed_gaps:
+                return left, marked, (f"Còn thiếu {count} ngày, chỉ được thiếu {self.allowed_gaps}. "
+                                      f"Cần nhập số cho ít nhất {count - self.allowed_gaps} ngày. “Chưa biết” vẫn tính là thiếu.")
+        return left, marked, ""
+
+    def awaiting_release(self, entries: dict, content: bytes | None = None) -> list[str]:
+        """A past day still differs from the received version and has not been released (flows._release_gate)."""
+        past = self.used.keys() & entries.keys()
+        if not past or not self.release or development.enabled() or os.environ.get("BLOODCAST_RELEASE_NOTE", "").strip():
+            return []
+        content = content or self.file(entries)
+        if (self.accepted.get("past") and self.accepted.get("last_run_day") == (str(self.issued.date()) if self.issued is not None else None)
+                and self.release["data_sha256"] == hashlib.sha256(content).hexdigest()):
+            return []
+        now = received.day_digests(received.read(self.source, content))
+        return sorted(day for day in past if self.used[day] != now.get(day))
 
 
 def _key(log, by: str, rows: list[tuple], whys: list[str]) -> str:
@@ -252,12 +323,14 @@ def _fields(day, emergency, regular, unknown: bool, reason: str) -> tuple[pd.Tim
     try:
         day = pd.Timestamp(datetime.strptime(str(day).strip(), "%Y-%m-%d"))
     except ValueError:
-        raise Refused("Ngày không hợp lệ. Nhập theo dạng ngày/tháng/năm, ví dụ 09/01/2018 (trên dòng lệnh: 2018-01-09).") from None
+        raise Refused("Ngày không hợp lệ. Nhập theo dạng ngày/tháng/năm, ví dụ 09/01/2018.") from None
     if unknown and (str(emergency or "").strip() or str(regular or "").strip()):
-        raise Refused("Đã chọn \"Chưa biết\" thì để trống các ô số.")
+        raise Refused("Đã chọn “Chưa biết” thì để trống các ô số.")
     value = (None, None) if unknown else (_number(emergency, "cấp cứu"), _number(regular, "thường"))
     if reason and reason not in REASONS:
         raise Refused("Lý do không có trong danh sách.")
+    if reason == "unreliable" and not unknown:
+        raise Refused('Lý do “Số cũ không đáng tin (chưa có số đúng)” chỉ dùng khi chọn “Chưa biết”. Đã có số đúng thì chọn lý do khác.')
     return day, value, reason
 
 
@@ -298,7 +371,7 @@ def save_csv(config: str | Path, table: str | bytes, *, by: str, confirmed: str 
                 raise Refused(f"{_vn(row[0])} đã có ở dòng {first}.")
             good.append((line, *row))
         except Refused as exc:
-            bad.append((line, str(exc)))
+            bad.append((line, _in_a_table(str(exc))))
     return _save(config, good, bad, _name(by), confirmed)
 
 
@@ -314,13 +387,13 @@ def _save(config: str | Path, wanted: list[tuple], bad: list[tuple], by: str, co
             except Refused as exc:
                 if line is None:
                     raise
-                bad.append((line, str(exc)))
+                bad.append((line, _in_a_table(str(exc))))
         if bad:
             raise BadRows(sorted(bad))
         rows.sort(key=lambda r: r[0])
         after = {**entries, **{str(day.date()): value for day, value, *_ in rows}}
         content = desk.file(after)
-        odd = desk.unusual(content, [day for day, value, *_ in rows if value[0] is not None])
+        odd = desk.unusual(content, [day for day, value, *_ in rows if value[0] is not None], typed=True)
         # A key that comes back was given for something unusual. If nothing is any more, the numbers are shown once again.
         shown = odd or {day: f"{_vn(day)}: {_said(value)}. Số liệu đã đổi từ lần hỏi trước, số này không còn khác thường." for day, value, *_ in rows if confirmed}
         if shown and confirmed != (key := _key(log, by, rows, list(shown.values()))):
@@ -336,14 +409,14 @@ def _table(table: str | bytes) -> list[tuple[int, dict | str]]:
     try:
         text = table.decode("utf-8-sig").replace("\r\n", "\n")
     except UnicodeDecodeError:
-        raise Refused("Tệp không phải CSV dạng UTF-8.") from None
+        raise Refused("Không đọc được chữ trong tệp. Trong Excel, lưu lại bằng Lưu dưới dạng, loại “CSV UTF-8”.") from None
     head = text.lstrip("\n").split("\n", 1)[0]
     separator = next((c for c in ";\t" if c in head), ",")  # a spreadsheet with Vietnamese settings writes ; and pastes tabs
     reader = csv.reader(io.StringIO(text, newline=""), delimiter=separator, strict=True)
     try:
         lines = [(reader.line_num, [c.strip() for c in cells]) for cells in reader if any(c.strip() for c in cells)]
     except csv.Error as exc:
-        raise Refused(f"Dòng {reader.line_num} không đọc được: {exc}.") from None
+        raise Refused(f"Dòng {reader.line_num} không đọc được. Kiểm tra dấu ngoặc kép và dấu ngăn cách các ô.") from exc
     if not lines:
         raise Refused("Bảng trống.")
     names = [n.lower() for n in lines[0][1]]
@@ -389,7 +462,7 @@ def _version(desk: Desk, content: bytes) -> dict:
             return received.add_version(Path(tmp) / "version", path, hashlib.sha256(content).hexdigest(),
                                            cache=desk.home / ".dvc" / "cache")
         except RuntimeError as exc:
-            raise Refused(f"Không tạo được phiên bản dữ liệu nên chưa lưu gì. {exc}") from exc
+            raise _trouble("no version of the data file could be made") from exc
 
 
 def _write(desk: Desk, log, after: dict, content: bytes, reading: pd.Timestamp | None, rows: list[tuple], by: str) -> dict:
@@ -410,33 +483,41 @@ def _write(desk: Desk, log, after: dict, content: bytes, reading: pd.Timestamp |
 
     late = [day for day, *_ in rows if reading is not None and day < reading]  # a forecast never uses its own day or later
     needs_release = any(str(day.date()) in desk.used for day, *_ in rows)
+    waits = bool(desk.awaiting_release(after, content))
+    left, _, warning = desk.gaps(after, desk.cells(after))
     first_day, value, _, old, _ = rows[0]
     first = max(start, first_day + pd.Timedelta(days=1))
     if len(rows) == 1:
         said = [f"Đã lưu {_vn(first_day)}: {_said(value)}." + ("" if old == (None, None) else f" Số cũ: {_said(old)}.")]
     else:
-        said = [f"Đã lưu {len(rows)} ngày, từ {_vn(first_day)} đến {_vn(rows[-1][0])}."]
+        whole = (rows[-1][0] - first_day).days == len(rows) - 1  # no day left out in between
+        which = f"từ {_vn(first_day)} đến {_vn(rows[-1][0])}" if whole or len(rows) > 5 else ", ".join(_vn(day) for day, *_ in rows)
+        said = [f"Đã lưu {len(rows)} ngày: {which}."]
+    receipt = said[0]
     if late:
         what = "Số này" if len(rows) == 1 else f"Số của {len(late)}/{len(rows)} ngày"
         said.append(f"KHÔNG KỊP cho dự báo {_vn(reading)}: lượt dự báo đó đã đọc dữ liệu trước khi bạn lưu. "
                     f"{what} được dùng từ dự báo {_vn(first)}.")
-    else:
+        receipt += f" Dùng từ dự báo {_vn(first)}."
+    elif not waits and not warning:
         said.append(f"KỊP cho dự báo tiếp theo ({_vn(first)}).")
+        receipt += f" {'Kịp cho' if first_day >= desk.today else 'Dùng từ'} dự báo ngày {_vn(first)}."
+    elif warning and not waits:
+        receipt += f" Dùng từ dự báo ngày {_vn(first)}, khi đã bổ sung các ngày còn thiếu."
+    if not warning and not waits and any(value[0] is None for _, value, *_ in rows):
+        receipt += " Dự báo vẫn chạy, tạm lấy số của tuần trước thay cho ngày chưa biết. Khi có số, nhập lại ngày đó."
     if desk.issued is not None and first_day < desk.issued:
         since = max(first_day + pd.Timedelta(days=1), desk.start)
+        receipt += f" Dự báo ngày {_vn(desk.issued)} đã phát hành, không đổi."
         said.append(f"Các dự báo đã phát hành cho {_vn(since)}" + (f" đến {_vn(desk.issued)}" if since < desk.issued else "") + " giữ nguyên.")
-    days = desk.values(after).index
-    if desk.asks and (left := [d for d in pd.date_range(desk.first, desk.today) if d not in days and after.get(str(d.date())) != (None, None)]):
-        said.append(f"Còn {len(left)} ngày chưa có số liệu và chưa ghi \"chưa biết\": lần chạy tiếp theo sẽ DỪNG cho đến khi từng ngày được "
-                    f"nhập hoặc ghi \"chưa biết\" ({', '.join(_vn(d) for d in left)}).")
-    if not desk.fills and (gaps := (desk.today - days.min()).days + 1 - len(days)) > desk.allowed_gaps:
-        said.append(f"Hiện có {gaps} ngày chưa có số liệu, hệ thống chỉ cho phép {desk.allowed_gaps}: lần chạy tiếp theo "
-                    "sẽ DỪNG cho đến khi điền đủ.")
-    if needs_release and not development.enabled():
-        said.append("Số cũ đã được dùng trong các dự báo trước, nên lần chạy tiếp theo sẽ DỪNG cho đến khi người phụ trách "
-                    "chấp nhận thay đổi (./demo up --release \"lý do\").")
+    if warning:
+        said.append("Dự báo sẽ DỪNG. " + warning + " " + ", ".join(_vn(d) for d in left))
+    if waits:
+        said.append("Số cũ đã được dùng để tính các dự báo trước, nên hệ thống tạm DỪNG ra dự báo mới cho đến khi người phụ trách "
+                    f"hệ thống duyệt số vừa sửa. Sau khi duyệt, số mới được dùng từ dự báo {_vn(first)}. "
+                    "Bạn không cần nhập lại; hãy báo người phụ trách hệ thống.")
     # `row` is the last day saved: the only one when a single day is entered.
-    return {**row, "in_time": not late, "needs_release": needs_release, "message": " ".join(said)}
+    return {**row, "in_time": not late, "needs_release": needs_release, "waits": waits, "receipt": receipt, "message": " ".join(said)}
 
 
 def confirm(config: str | Path, day, *, by: str, confirmed: str | None = None) -> dict:

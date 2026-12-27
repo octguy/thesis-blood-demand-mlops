@@ -4,13 +4,15 @@
 const CHECK_EVERY = 15000, GIVE_UP = 10000, SLOW = 12000;
 const TRAINING = "workflowType=machine_learning";
 
-// MLflow reads these before it draws anything: no assistant panel, no advert for the registry page (the new page itself
+// MLflow reads these before it draws anything: no assistant panel, no advert for the registry page or for
+// "Detect Issues" (it is modal: hidden by a style only, it would still block the page) (the new page itself
 // stays on, it is the one that shows aliases), light like the other parts.
 const MLFLOW_SETTINGS = {
   "mlflow.assistant.fab.autoOpenedOnFirstLoad_v1": "true",
   "mlflow.assistant.panelOpen_v1": "false",
   "_mlflow_model_registry_promo_modal_dismissed_v1": "true",
   "_mlflow_dark_mode_toggle_enabled": "false",
+  "mlflow.detectIssues.guidanceShown_v1": "true",
   "mlflow.workflowType_v1": '"machine_learning"',
 };
 
@@ -41,20 +43,36 @@ async function named(url, what) {
 async function modelPage() {
   const { model } = await config;
   if (!model) return `/models?${TRAINING}`;
-  const name = encodeURIComponent(model);
-  await named(`/mlflow/ajax-api/2.0/mlflow/registered-models/get?name=${name}`, "Chưa có mô hình nào được đăng ký.");
+  // A server holds one model. Its name can change with a release before this setting does, so it is asked for.
+  const { registered_models: known = [] } = await named("/mlflow/ajax-api/2.0/mlflow/registered-models/search?max_results=10", "Chưa có mô hình nào được đăng ký.");
+  if (!known.length) throw new Missing("Chưa có mô hình nào được đăng ký.");
+  const name = encodeURIComponent((known.find((one) => one.name === model) || known[0]).name);
   return `/models/${name}?${TRAINING}`;
+}
+
+// Where MLflow keeps the table a reader left. Only written when there is none yet, so nobody loses what they chose.
+function rememberColumns(experiment) {
+  const place = `MLflowLocalStorage-1.1-ExperimentPage-${JSON.stringify([experiment])}-ReactComponentState`;
+  const columns = ["tags.`outcome`", "tags.`decision_date`", "tags.`trigger`", "tags.`model_version`"];
+  try {
+    if (localStorage.getItem(place)) return;
+    localStorage.setItem(place, JSON.stringify({ selectedColumns: columns, columnOrder: columns, columnWidths: { [columns[0]]: 230 }, runsHiddenMode: "SHOW_ALL" }));
+  } catch { /* storage is off: MLflow's own columns */ }
 }
 
 async function decisionsPage() {
   const { decisions } = await config;
   if (!decisions) return `/experiments?${TRAINING}`;
-  const found = await named(`/mlflow/ajax-api/2.0/mlflow/experiments/get-by-name?experiment_name=${encodeURIComponent(decisions)}`,
+  const byName = (name) => named(`/mlflow/ajax-api/2.0/mlflow/experiments/get-by-name?experiment_name=${encodeURIComponent(name)}`,
     "Chưa có quyết định nào được ghi lại.");
-  // The columns that matter are saved with the experiment as a shared view; without one MLflow shows its own columns.
+  // The name after a release that this setting does not know yet.
+  const found = await byName(decisions).catch((error) => { if (error instanceof Missing && decisions !== "decisions") return byName("decisions"); throw error; });
+  // The columns that matter are saved with the experiment as a shared view. A store without one gets the few that every
+  // decision has: MLflow's own columns are mostly empty here and leave no room for the name, which ends with the outcome.
   // Not on a phone: there MLflow puts the names of the runs behind all columns of the view.
   const prefix = "mlflow.sharedViewState.";
   const view = innerWidth >= 600 && (found.experiment.tags || []).find((tag) => tag.key.startsWith(prefix));
+  if (!view && innerWidth >= 600) rememberColumns(found.experiment.experiment_id);
   return `/experiments/${found.experiment.experiment_id}/runs?${TRAINING}${view ? `&viewStateShareKey=${encodeURIComponent(view.key.slice(prefix.length))}` : ""}`;
 }
 
@@ -65,11 +83,12 @@ const PARTS = {
     name: "Vận hành", health: "/grafana/api/health",
     start: async () => {
       const asked = new URLSearchParams(location.search);
+      for (const key of [...asked.keys()]) if (key.startsWith("var-")) asked.delete(key);
       asked.set("orgId", "1"); asked.set("theme", "light"); asked.set("kiosk", "1");
       return `/grafana/d/${(await config).dashboard}/operations?${asked}`;
     },
   },
-  "/mo-hinh": { name: "Phiên bản đang dùng", tab: "Mô hình", health: "/mlflow/health", mlflow: "/mlflow/", start: modelPage },
+  "/mo-hinh": { name: "Các phiên bản", tab: "Mô hình", health: "/mlflow/health", mlflow: "/mlflow/", start: modelPage },
   "/mo-hinh/quyet-dinh": { name: "Lịch sử quyết định", tab: "Mô hình", health: "/mlflow/health", mlflow: "/mlflow/", start: decisionsPage },
   "/thu-nghiem": { name: "Thử nghiệm", health: "/mlflow-dev/health", mlflow: "/mlflow-dev/", start: () => `/experiments?${TRAINING}` },
 };
@@ -132,9 +151,24 @@ const training = (address) => (address.includes("workflowType=") ? address : `${
 const insideOf = (part) => part.frame.contentWindow.location.hash.slice(1);
 const pageOf = (address) => address.split("?")[0].replace(/\/$/, "");
 
+function markModelPage(address) {
+  const decisions = PARTS["/mo-hinh/quyet-dinh"].home;
+  const page = pageOf(address);
+  const current = /^\/models(?:\/|$)/.test(page) ? "/mo-hinh"
+    : decisions && page.startsWith("/experiments/") && page.split("/")[2] === decisions.split("/")[2] ? "/mo-hinh/quyet-dinh" : null;
+  for (const link of sub.querySelectorAll("a")) mark(link, link.pathname === current);
+  const name = current ? PARTS[current].name : "Mô hình";
+  const title = current ? `Mô hình: ${name.toLowerCase()} · Bloodcast` : "Mô hình · Bloodcast";
+  if (document.title !== title) document.title = title;
+  if (shown.frame.title !== name) {
+    shown.frame.title = name;
+    shown.section.setAttribute("aria-label", name);
+  }
+}
+
 function show() {
   let path = location.pathname;
-  // A link to a run or an experiment arrives at /mo-hinh; it belongs to the decisions, not to the versions.
+  // The second frame hosts all experiments. Only the decisions experiment gets a highlight.
   if (path === "/mo-hinh" && /^#\/(?!models)/.test(location.hash)) {
     path = "/mo-hinh/quyet-dinh";
     history.replaceState(null, "", path + location.hash);
@@ -146,7 +180,7 @@ function show() {
   document.title = `${part.tab ? `${part.tab}: ${part.name.toLowerCase()}` : part.name} · Bloodcast`;
   sub.hidden = tabOf(path) !== "/mo-hinh";
   for (const link of bar.querySelectorAll("a")) mark(link, link.pathname === tabOf(path));
-  for (const link of sub.querySelectorAll("a")) mark(link, link.pathname === path);
+  for (const link of sub.querySelectorAll("a")) mark(link, !location.hash && link.pathname === path);
   if (!part.section) {
     part.section = document.createElement("section");
     part.section.className = "part";
@@ -163,6 +197,7 @@ function show() {
 }
 
 function mark(link, current) {
+  if (link.hasAttribute("aria-current") === current) return;
   if (current) {
     link.setAttribute("aria-current", "page");
     link.scrollIntoView({ block: "nearest", inline: "nearest" });  // four tabs are wider than a phone
@@ -181,6 +216,8 @@ document.querySelector("header").addEventListener("click", (event) => {
   if (here) return;
   history.pushState(null, "", inBar && link.pathname === "/mo-hinh" ? lastModelPath : link.pathname);
   show();
+  // A name below "Mô hình" means its own first page, not the run that was opened from there earlier.
+  if (!inBar && shown.mlflow && shown.state === "open" && pageOf(insideOf(shown)) !== pageOf(shown.home)) shown.frame.contentWindow.location.hash = shown.home;
 });
 addEventListener("popstate", show);
 addEventListener("hashchange", () => {  // an address typed by hand
@@ -195,6 +232,7 @@ setInterval(() => {
   const inside = insideOf(shown);
   const hash = !inside || pageOf(inside) === pageOf(shown.home) ? "" : `#${inside}`;
   if (location.hash !== hash) history.replaceState(null, "", location.pathname + hash);
+  if (shown.tab && inside) markModelPage(inside);
 }, 500);
 
 // A part that stops answering while it is open, or that was away, is watched only while it is on the screen.
@@ -231,5 +269,10 @@ runs.addEventListener("change", () => { location.href = new URL(location.pathnam
 addEventListener("pageshow", (event) => {  // back from another run: the list says again which one this is
   if (event.persisted) runs.value = [...runs.options].find((option) => new URL(option.value).origin === location.origin)?.value;
 });
-config.then(({ workbench }) => { bar.querySelector('a[href="/thu-nghiem"]').hidden = !workbench; });
+config.then(({ workbench }) => {
+  const link = bar.querySelector('a[href="/thu-nghiem"]');
+  link.hidden = !workbench;
+  // A direct visit marked this tab while it was still hidden and could not scroll.
+  if (workbench && link.hasAttribute("aria-current")) link.scrollIntoView({ block: "nearest", inline: "nearest" });
+});
 show();

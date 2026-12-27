@@ -166,7 +166,7 @@ def test_a_late_day_is_used_next_and_scored_without_touching_what_was_decided(fe
     seed = feed.state()["runs"]["1"]["run_id"]
     metrics = mlflow.MlflowClient().get_run(seed).data.metrics
     reported = [r["abs_error"] for r in reported_days(Store(feed.db, readonly=True))]
-    assert len(reported) == metrics["live_days"] == 9
+    assert len(reported) == metrics["nights_with_real_number"] == 9
     assert metrics["live_mae"] == pytest.approx(sum(reported) / 9)
 
 
@@ -243,16 +243,18 @@ def restore(monkeypatch, *args):
 
 
 def test_every_night_logs_its_data_and_can_be_brought_back(three_nights, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BLOODCAST_STORE_DIR", str(three_nights.db.parent))
     rows = three_nights.rows("SELECT * FROM data_versions ORDER BY forecast_date")
     assert [r["forecast_date"] for r in rows] == ["2019-01-01", "2019-01-02", "2019-01-03"]
     client = mlflow.MlflowClient()
     for i, row in enumerate(rows):
         data = b"".join(three_nights.lines[: 731 + i])  # header, 2017 and 2018, then one more day per night
         run = client.get_run(row["mlflow_run_id"]).data
-        assert run.params["data_file_sha256"] == hashlib.sha256(data).hexdigest()
+        assert run.params["data_sha256"] == hashlib.sha256(data).hexdigest()
         assert run.params["data_dvc_md5"] == hashlib.md5(data).hexdigest()
         assert run.params["data_row_count"] == str(730 + i)
-        assert run.params["data_last_date"] == str((pd.Timestamp("2018-12-31") + pd.Timedelta(days=i)).date())
+        assert run.tags["data_through"] == str((pd.Timestamp("2018-12-31") + pd.Timedelta(days=i)).date())
+        assert "data_folder" not in run.params and str(tmp_path) not in str(run.params)
         assert development.TAG not in run.tags
         assert restore(monkeypatch, "--run-id", row["mlflow_run_id"], "--out", tmp_path / str(i)) == 0
         assert (tmp_path / str(i) / "received.csv").read_bytes() == data
@@ -262,6 +264,7 @@ def test_every_night_logs_its_data_and_can_be_brought_back(three_nights, tmp_pat
 
 def test_a_night_that_cannot_be_brought_back_says_so(three_nights, monkeypatch, capsys):
     row = three_nights.rows("SELECT * FROM data_versions WHERE forecast_date = '2019-01-01'")[0]
+    monkeypatch.setenv("BLOODCAST_STORE_DIR", str(three_nights.db.parent))
     night, home = row["mlflow_run_id"], three_nights.db.parent / "t-data"
     assert restore(monkeypatch, "--run-id", three_nights.state()["runs"]["1"]["run_id"]) == 2
     assert "not the run of a night" in capsys.readouterr().err
@@ -285,7 +288,7 @@ def test_a_night_while_mlflow_is_down_is_logged_by_the_next_one(feed, monkeypatc
     feed.until("2019-01-02")
     flows.bootstrap_flow.fn(feed.cfg)
     publish = daily._publish_nights
-    monkeypatch.setattr(daily, "_publish_nights", lambda ctx: (_ for _ in ()).throw(mlflow.MlflowException("down")))
+    monkeypatch.setattr(daily, "_publish_nights", lambda *_: (_ for _ in ()).throw(mlflow.MlflowException("down")))
     feed.night("2019-01-01")
     assert feed.rows("SELECT mlflow_run_id FROM data_versions") == [{"mlflow_run_id": None}]
     monkeypatch.setattr(daily, "_publish_nights", publish)
@@ -299,7 +302,8 @@ def test_a_private_night_logs_no_forecast_values(feed, monkeypatch):
     flows.bootstrap_flow.fn(feed.cfg)
     feed.night("2019-01-01")
     run = mlflow.MlflowClient().get_run(feed.rows("SELECT mlflow_run_id FROM data_versions")[0]["mlflow_run_id"])
-    assert run.data.metrics == {} and "forecasts" not in json.dumps(run.data.params)
+    assert run.data.metrics == {"version": 1} and "forecasts" not in json.dumps(run.data.params)
+    assert "forecast.json" not in {a.path for a in mlflow.MlflowClient().list_artifacts(run.info.run_id)}
 
 
 # --- The development setting ----------------------------------------------------------------------------------------

@@ -47,7 +47,7 @@ def make_stores(folder):
 def sqlite_queries(board, uid):
     """(where, query) for every panel, annotation and variable, with the variables filled in as the browser does."""
     fill = lambda sql: sql.replace("${env}", uid).replace("$__from", str(FROM_MS)).replace("$__to", str(TO_MS))
-    found = [(p["title"], t) for p in board["panels"] for t in p.get("targets", [])]
+    found = [(p["title"], t) for q in board["panels"] for p in (q, *q.get("panels", [])) for t in p.get("targets", [])]  # also inside a closed row
     found += [(a["name"], a["target"]) for a in board["annotations"]["list"] if a.get("target", {}).get("rawQueryText")]
     found += [(v["name"], {"queryType": "table", "timeColumns": [], "queryText": v["query"]})
               for v in board["templating"]["list"] if v["type"] == "query"]

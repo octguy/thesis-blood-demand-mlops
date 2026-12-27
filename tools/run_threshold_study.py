@@ -124,10 +124,10 @@ def load_forecasts(pool, book: ThresholdBook, cfg: dict, rules: dict, frame: pd.
         raise SystemExit("The threshold settings are for another study version or another year than the study settings")
     chosen, cadence = upstream(book, cfg)
     book.rules = {**book.rules, "thresholds": rules}
-    year = dict(zip(cfg["models"], stored(book, study.experiment_name(cfg, "cadence"), [pool_job(cfg, chosen, frame, m, rules["period"], cadence, "2018") for m in cfg["models"]])))
+    year = dict(zip(cfg["models"], stored(book, study.experiment_name(book.client, cfg, "cadence"), [pool_job(cfg, chosen, frame, m, rules["period"], cadence, "2018") for m in cfg["models"]])))
     jobs = [pool_job(cfg, chosen, frame, m, rules["warm_up"], cadence, "warm-up") for m in cfg["models"]]
     if pool is None:
-        warm = dict(zip(cfg["models"], stored(book, f"{cfg['experiment_prefix']}-{EXPERIMENT}", jobs)))
+        warm = dict(zip(cfg["models"], stored(book, study.experiment_name(book.client, cfg, "thresholds"), jobs)))
     else:
         for j, r in zip(jobs, study.run_jobs(pool, book, jobs)):
             book.trial(j, r, study.score(r["forecasts"], cfg["quantiles"]), None, {"stage": EXPERIMENT, "test": "warm-up"})
@@ -531,7 +531,7 @@ def main():
                 "features": {**cfg["features"], "holidays": holidays}, "threshold_settings_sha256": study.file_hash(CONFIG),
                 "policy_sha256": policy_version()}
     frame, began = study.load_frame(cfg), time.perf_counter()
-    book = ThresholdBook(args.tracking_uri, f"{cfg['experiment_prefix']}-{EXPERIMENT}", identity, cfg, frame)
+    book = ThresholdBook(args.tracking_uri, study.experiment_name(study.connect(args.tracking_uri), cfg, "thresholds"), identity, cfg, frame)
     with ProcessPoolExecutor(args.workers, mp_context=multiprocessing.get_context("spawn")) as pool:
         print(json.dumps(run_study(pool, book, cfg, rules, frame), indent=1, ensure_ascii=False))
     print(f"done in {time.perf_counter() - began:.0f} s")

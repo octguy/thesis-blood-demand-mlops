@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from bloodcast import operations_page as page
+from bloodcast.ops import decisions
 from bloodcast.ops.store import Store, night_finished, night_started
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,6 +34,13 @@ def invent(path):
                            (day, json.dumps([incident] if i >= 80 else []), i / 500, day if i % 7 == 0 else None))
     store.conn.execute("INSERT INTO model_events (date, event, model_version, details) VALUES (?, 'promote', '2', ?)",
                        (days[50], json.dumps({"replaced": "1", "champion_pinball": 2.0, "challenger_pinball": 1.8, "shadow_days": 14})))
+    store.event(days[0], "train", "1", reason="initial")
+    store.conn.execute("INSERT INTO model_events (rowid, date, event, model_version, details) VALUES (-1, ?, 'gate_pass', 'candidate', '{\"champion_version\": \"1\", \"reason\": \"schedule\"}')", (days[36],))
+    store.conn.execute("INSERT INTO model_events (rowid, date, event, model_version, details) VALUES (0, ?, 'train', '2', '{\"reason\": \"schedule\"}')", (days[36],))
+    store.set_state({"quantiles": [0.1, 0.5, 0.9], "shadow_days": 14, "ops_start": days[0]})
+    for day in days[36:50]:
+        store.conn.execute("INSERT INTO forecasts (target_date, series, role, model_version, lower, forecast, upper) VALUES (?, 's', 'challenger', '2', 22, 31, 41)", (day,))
+    decisions.store_records(store)
     store.close()
     night_finished(path, night_started(path, days[-2]), None)
     night_finished(path, night_started(path, days[-1]), RuntimeError("<script>alert(1)</script>"))
@@ -67,28 +75,29 @@ def test_every_panel_shows_its_rows(client, env):
     r = client.get("/operations", params={"env": env})
     assert r.status_code == 200 and "Query failed" not in r.text and "$_" not in r.text and "${" not in r.text and "__" not in r.text
     assert 'name="start" value="2019-01-01"' in r.text and 'name="end" value="2019-04-10"' in r.text  # the days that exist
-    assert r.text.count("<section") == len(page.BOARDS[env]["panels"]) == (16 if env == "prod" else 12)
+    assert r.text.count("<section") == len(page.BOARDS[env]["panels"]) - (0 if "<details" in r.text else -6) == (22 if env == "prod" else 18)
     assert "v2 since 2019-02-20" in _section(r.text, "Champion")
-    assert "MAE, 28d" in r.text and "Pinball loss, 28d" in r.text and "PSI demand, 56d" in r.text
-    alerts = _section(r.text, "Open alerts")
+    assert "Average error, last 28 nights at each date" in r.text and "Pinball loss, last 28 nights at each date" in r.text and "last 56 days of demand at each date" in r.text
+    alerts = _section(r.text, "Forecast quality alerts (not job failures)")
     assert "7 &gt;= 6" in alerts and "critical" in alerts and "Retrain 2019-04-11" not in alerts
-    assert "-10.0%" in _section(r.text, "Decisions")
+    assert "−10.0 %" in _section(r.text, "Decisions") and "v2 beside v1" in r.text
     if env == "prod":
-        assert "failed" in _section(r.text, "Pipeline") and "2019-04-10 01:02 UTC" in _section(r.text, "Last run")
+        assert r.text.index("<h2>Forecast quality alerts") < r.text.index("<h2>Flow runs") < r.text.index("<h2>Average error")
+        assert "failed" in _section(r.text, "Pipeline") and "night of 2019-04-10" in _section(r.text, "Last run") and "2019-04-10 01:02 UTC" in r.text
         assert _section(r.text, "Flow runs").index("failed") < _section(r.text, "Flow runs").index(">ok<")
 
 
 def test_annotations_are_on_the_charts_that_grafana_marks(client):
     html = client.get("/operations").text
-    assert 'class="alert"' in _section(html, "Miss above") and "upper_misses" in _section(html, "Miss above")
-    assert 'class="alert"' not in _section(html, "Coverage")
-    assert all('class="decision"' in _section(html, t) and "Promote v2 ← v1" in _section(html, t) for t in ("Pinball", "Coverage", "Miss above", "PSI") if t != "PSI")
+    assert 'class="alert"' in _section(html, "Nights outside") and "6 or more nights above the range within 28 nights" in _section(html, "Nights outside")
+    assert 'class="alert"' not in _section(html, "Inside the range")
+    assert all('class="decision"' in _section(html, t) and "v2 goes into service, replaces v1" in _section(html, t) for t in ("Pinball", "Inside the range", "Nights outside", "Shift") if t != "Shift")
 
 
 def test_the_page_follows_the_day_shown(client):
     html = client.get("/operations", params={"start": "2019-01-01", "end": "2019-02-01"}).text
     assert "Prod · 2019-02-01" in html and "v1" in _section(html, "Champion")
-    assert "Nothing to show" in _section(html, "Open alerts") and "Nothing to show" in _section(html, "Decisions")
+    assert "No alert is open" in (alerts := _section(html, "Forecast quality alerts (not job failures)")) and alerts.count("<th>") == 1 and _section(html, "Decisions").count("<tr>") == 3 and "Full history" in html
 
 
 @pytest.mark.parametrize("query, code", [("env=other", 422), ("env=prod'--", 422), ("end=2019-02-01'", 422), ("start=2019-03-01&end=2019-02-01", 400)])
@@ -118,7 +127,7 @@ def test_a_panel_that_cannot_be_read_looks_broken(client):
     store.conn.execute("DROP TABLE incident_history")
     store.close()
     html = client.get("/operations").text
-    assert "Query failed" in _section(html, "Open alerts") and "Query failed" not in _section(html, "Champion")
+    assert "Query failed" in _section(html, "Forecast quality alerts (not job failures)") and "Query failed" not in _section(html, "Champion")
 
 
 def test_an_empty_store_has_a_page(client):
@@ -138,7 +147,7 @@ def test_the_panels_are_those_of_the_grafana_dashboards():
     """One source: docker/grafana/generate_operations.py. Run it again after changing a query."""
     for env, name in (("prod", "operations.json"), ("dev", "operations-dev.json")):
         board = json.loads((ROOT / "docker/grafana/dashboards" / name).read_text(encoding="utf-8"))
-        grafana = [(p["title"], p["targets"][0]["queryText"]) for p in board["panels"] if p["type"] != "row"]
+        grafana = [(p["title"], p["targets"][0]["queryText"]) for q in board["panels"] for p in (q, *q.get("panels", [])) if p["type"] not in ("row", "text")]
         assert [(p["title"], p["sql"]) for p in page.BOARDS[env]["panels"]] == grafana
     spec = importlib.util.spec_from_file_location("generate_operations", ROOT / "docker/grafana/generate_operations.py")
     module = importlib.util.module_from_spec(spec)
@@ -146,8 +155,11 @@ def test_the_panels_are_those_of_the_grafana_dashboards():
     assert page.BOARDS == json.loads(json.dumps({"prod": module.page_board(module.dashboard), "dev": module.page_board(module.dev_board())}))
 
 
-def test_the_installed_package_contains_the_panels():
-    assert 'bloodcast = ["operations_panels.json"]' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+def test_the_installed_package_contains_the_panels_and_the_tour():
+    import tomllib
+
+    package = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["package-data"]
+    assert {"months.js", "operations_panels.json", "tour.js"} <= set(package["bloodcast"])
 
 
 def test_grafana_is_optional_and_never_starts_with_a_default_password(tmp_path):
@@ -161,3 +173,52 @@ def test_grafana_is_optional_and_never_starts_with_a_default_password(tmp_path):
     r = subprocess.run(["sh", str(ROOT / "docker/grafana/entrypoint.sh")], capture_output=True, text=True, env={
         "PATH": os.environ["PATH"], "GF_SECURITY_ADMIN_PASSWORD": "", "BLOODCAST_DASHBOARD_SRC": str(ROOT / "docker/grafana/dashboards"), "BLOODCAST_DASHBOARD_OUT": str(tmp_path)})
     assert r.returncode == 1 and "GRAFANA_ADMIN_PASSWORD" in r.stderr
+
+
+def test_notes_respects_explicit_empty_trigger_rules():
+    from bloodcast.ops import notes
+
+    built = notes.build({"policy": {"window_days": 28, "upper_misses": 6, "trigger_rules": []}})
+    assert "starts a check" not in built["misses"]
+    built_pool = notes.build({"policy": {"kind": "pool", "window_days": 28, "upper_misses": 6}})
+    assert "starts a comparison of all models" in built_pool["misses"]
+
+
+def test_learned_anchor_explained_baseline_and_shadow_tie():
+    import numpy as np
+    import pandas as pd
+
+    from bloodcast.models import make_model
+    from bloodcast.ops import baseline, explained, registry, shadow
+
+    days = pd.date_range("2025-01-01", periods=60)
+    frame = pd.DataFrame({"y": 50 + np.arange(60) * 0.2, "level_90": 50.0, "dev_lag_1": np.arange(60) * 0.1}, index=days)
+    model = make_model({"name": "ridge", "kind": "ridge_resq", "params": {"n_alphas": 1, "alpha_min": 1.0, "alpha_max": 1.0, "cv_splits": 2},
+                        "columns": ["dev_lag_1"], "quantiles": [0.1, 0.5, 0.9], "target_anchor": "level_90"}).fit(frame)
+    known = registry.learned(model)
+    assert known and known["anchor"] == "level_90"
+    assert registry.in_words(known).startswith("anchor level_90 · ")
+
+    cfg_entry = [{"sha256": "a" * 64, "name": "ops.yaml", "since": "2025-01-01",
+                  "settings": {"operations": {"quantiles": [0.1, 0.5, 0.9], "monitoring": {"window_days": 28, "rules": {}},
+                                              "policy": {"kind": "once"}, "model": {"kind": "ridge_resq"}}}}]
+    assert "config.yaml" in explained.summary(cfg_entry, "a" * 64, stored=True)
+    assert "config.yaml" not in explained.summary(cfg_entry, "a" * 64, stored=False)
+
+    empty = baseline.forecasts(pd.Series(dtype=float), set(), [pd.Timestamp("2025-01-01")], [0.1, 0.5, 0.9])
+    assert empty.isna().all().all() and list(empty.columns) == [0.1, 0.5, 0.9]
+
+    rows = [{"actual": 10.0, "forecast": 9.0, "lower": 8.0, "upper": 12.0, "served_lower": None, "served_upper": None, "score": 0.5,
+             "c_forecast": 9.0 + 1e-12, "c_lower": 8.0, "c_upper": 12.0, "c_served_lower": None, "c_served_upper": None, "c_score": 0.5}]
+    closer = next(r for r in shadow._performance(rows, "bags", None) if r["measure"] == "nights it was closer")
+    assert closer["candidate"] == "0" and closer["in service"] == "0"
+
+
+def test_a_status_opens_its_log_only_where_there_is_one():
+    from bloodcast import operations_page as page
+
+    panel = next(p for p in page.BOARDS["prod"]["panels"] if p["title"] == "Flow runs")
+    row = {"day": "2019-04-10", "status": "failed · RuntimeError: source unreachable", "status_link": "https://log.example/1"}
+    html = page._table(panel, [row, {**row, "status": "ok", "status_link": ""}])
+    assert re.search(r'<a href="https://log.example/1"[^>]*style=color:[^>]*>failed · RuntimeError', html) and html.count("<a ") == 1
+    assert ">ok</td>" in html and "<th>log</th>" not in html and "status_link" not in html

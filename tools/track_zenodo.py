@@ -22,32 +22,32 @@ from bloodcast import pipeline, sources
 from bloodcast.artifacts import archive_package, configuration, csv_bytes, json_bytes
 from bloodcast.evaluate import pinball_daily
 from bloodcast.privacy import is_private
+from bloodcast.run_tags import EXPERIMENTS
 from bloodcast.tracking import experiment, record, study_inventory
 
 
 PRODUCTION_CONFIG = Path(__file__).resolve().parents[1] / "configs/public/ops_zenodo_prod2019.yaml"
 
 
+OLD_PRODUCTION = ("ops-public-zenodo-prod", "ops-public-zenodo-prod-evaluations", "ops-public-zenodo-prod-inference")  # before 27/12/2026
+
+
 def refuse_production(uri):
-    """The workbench is not Production. Refuse a store that already holds the Production experiment or model."""
+    """The workbench is not Production. Both use the same generic names, so Production is known by what only it has: the
+    experiment of its monitoring, or a description that says which system the server holds (ops/records.py, system)."""
     if not PRODUCTION_CONFIG.is_file():
         return
-    prod = yaml.safe_load(PRODUCTION_CONFIG.read_text(encoding="utf-8"))
     client = mlflow.MlflowClient(tracking_uri=uri, registry_uri=uri)
-    found = [
-        f"experiment {name!r}"
-        for name in (prod["experiment"], prod["experiment"] + "-evaluations", prod["experiment"] + "-inference")
-        if client.get_experiment_by_name(name) is not None
-    ]
     try:
-        client.get_registered_model(prod["registered_model"])
-        found.append(f"registered model {prod['registered_model']!r}")
-    except mlflow.exceptions.MlflowException as error:
-        if error.error_code != "RESOURCE_DOES_NOT_EXIST":  # no answer is not the answer "no"
-            raise SystemExit(f"Refused: {uri} does not say whether it holds {prod['registered_model']!r} ({error.error_code})") from error
+        found = [
+            f"experiment {e.name!r}" for e in client.search_experiments()
+            if e.name in (EXPERIMENTS["production"], *OLD_PRODUCTION) or "Hệ thống: Production" in e.tags.get("mlflow.note.content", "")
+        ]
+    except mlflow.exceptions.MlflowException as error:  # no answer is not the answer "no"
+        raise SystemExit(f"Refused: {uri} does not say whether it holds Production ({error.error_code})") from error
     if found:
         raise SystemExit(
-            f"Refused: {uri} holds Production ({', '.join(found)}, named in {PRODUCTION_CONFIG.name}). "
+            f"Refused: {uri} holds Production ({', '.join(found)}). "
             "Studies go to the engineer's workbench MLflow (mlflow-dev), never to the Production server."
         )
 

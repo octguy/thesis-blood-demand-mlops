@@ -76,6 +76,8 @@ def test_gate_retry_and_missing_metrics(tmp_path):
         publish_gates(client, "dev", state, events)
     exp = client.get_experiment_by_name("zenodo-2018-gates")
     (run,) = client.search_runs([exp.experiment_id])
+    note = run.data.tags["mlflow.note.content"]
+    assert "tối đa 5 %" in note and "chỉ học từ dữ liệu trước" in note and "chỉ được chạy thử" in note
     assert run.data.metrics["delta_pct"] == 12.5
     assert run.data.params["tolerance"] == "0.05"
     assert run.data.tags["verdict"] == "fail"

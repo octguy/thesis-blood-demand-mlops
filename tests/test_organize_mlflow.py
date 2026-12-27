@@ -6,6 +6,7 @@ import csv
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import sys
@@ -276,6 +277,63 @@ def test_apply_twice_is_stable_and_undo_gives_back_the_same_store(lab, studies, 
     assert len(lab.runs("6. Chính sách và lỗi 2018")) == 1 + 4 + 1 + len(FAULTS)
 
 
+def test_a_store_with_the_old_names_gets_the_plain_ones_and_nothing_else_changes(lab, studies, capsys):
+    lab.apply(*studies)
+    wanted, back = lab.dump(), {new: old for old, new in tool.OLD_KEYS.items()}
+    pages = [p for p in CONFIG["pages"].values() if "old_name" in p]
+    assert [p["name"] for p in pages] == ["predictors", "models", "cadence", "thresholds", "basis"]
+    for p in pages:  # as an older version of the tool left it
+        lab.client.rename_experiment(lab.experiment(p["name"]).experiment_id, p["old_name"])
+    with closing(sqlite3.connect(lab.db)) as db:
+        for table_ in ("experiment_tags", "tags", "registered_model_tags", "model_version_tags"):
+            for new, old in back.items():
+                db.execute(f"UPDATE {table_} SET key = ? WHERE key = ?", (old, new))
+        db.commit()
+    older = lab.dump()
+    assert "thesis.page" in str(older) and not any(r.startswith("('workbench.") for t in ("experiment tags", "run tags", "model tags") for r in older[t])
+    capsys.readouterr()
+    lab.run(*studies)
+    planned = capsys.readouterr().out
+    assert "rename the experiment 'thesis-v2-2-models' to 'models'" in planned and "Names: 6" in planned
+    assert lab.dump() == older
+    journal = lab.apply(*studies)
+    plain = lambda dump: {k: sorted(re.sub(r"thesis\.(?=page|org|imp|acc|gen|pur|rep|evi)", "workbench.", r) for r in v) for k, v in dump.items()}  # noqa: E731
+    assert plain(lab.dump()) == plain(wanted)
+    for e in lab.client.search_experiments(ViewType.ALL):  # the archive cannot be changed, and is read as it is
+        assert any(k.startswith("thesis.") for k in e.tags) == (e.lifecycle_stage == "deleted" and tool.PURPOSE.split(".")[1] in str(e.tags))
+    lab.run(*studies)
+    assert "already in order" in capsys.readouterr().out
+    lab.run("--undo", journal, "--apply")
+    assert lab.dump() == older
+
+
+def test_undo_without_apply_already_says_what_somebody_changed(lab, capsys):
+    accepted = lab.runs("cadence")["cadence decision"].info.run_id
+    lab.client.set_tag(accepted, "thesis.accepted", "yes")
+    journal = lab.apply()
+    lab.client.set_tag(accepted, tool.ACCEPTED, "changed by a person")
+    before = lab.dump()
+    for args in ((), ("--apply",)):
+        capsys.readouterr()
+        with pytest.raises(SystemExit) as stopped:
+            lab.run("--undo", journal, *args)
+        assert stopped.value.code == 1 and f"somebody changed {tool.ACCEPTED} of run {accepted}" in capsys.readouterr().out
+        assert args or lab.dump() == before
+
+
+def test_two_experiments_for_one_page_stop_the_tool(lab):
+    lab.client.create_experiment("thesis-v2-2-models")
+    with pytest.raises(SystemExit, match="both 'thesis-v2-2-models' and 'models'"):
+        lab.run()
+
+
+def test_a_journal_with_the_old_tags_is_left_to_the_version_that_wrote_it(lab):
+    journal = lab.apply()
+    journal.write_text(json.dumps({k: v for k, v in json.loads(journal.read_text()).items() if k != "tag_keys"}))
+    with pytest.raises(SystemExit, match="older version of this tool"):
+        lab.run("--undo", journal)
+
+
 def test_undo_keeps_what_somebody_wrote_since_and_can_bring_back_one_experiment(lab, capsys):
     journal = lab.apply()
     lab.run("--undo", journal, "--only", OLD, "--apply")
@@ -303,6 +361,47 @@ def test_pages_say_what_the_decisions_say(lab, studies):
         view = json.loads(json.loads(tags["mlflow.sharedViewState.decisions"])["state"])
         assert "tags.kind = 'decision'" in json.dumps(view) and "mlflow.sharedViewState.trials" in tags and "**Giới hạn" in tags[NOTE]
     assert "không được chứng minh là tối ưu" in lab.note(CURRENT[3]) and "Chưa phân biệt được".lower() in lab.note(CURRENT[2])
+
+
+def test_the_pages_say_what_production_uses_and_read_it_from_its_configuration(lab, studies, tmp_path, monkeypatch):
+    def table(note):
+        return {c[1].strip(): [x.strip() for x in c[2:4]] for line in note.splitlines() if len(c := line.split("|")) == 6 and not set(c[1].strip()) <= set("-")}
+
+    lab.apply()
+    start = lab.note("0. Bắt đầu ở đây")
+    ops, rows = tool.read(tool.track_zenodo.PRODUCTION_CONFIG), table(start)
+    policy, same = ops["policy"], "Production đang dùng đúng các lựa chọn này"
+    assert rows["Phần"] == ["Nghiên cứu chọn", "Production đang dùng"] and len(rows) == 9
+    assert [k for k, (study, now) in rows.items() if study != now] == ["Phần"]  # this is the design that the study chose
+    assert rows["Mô hình khởi đầu"] == ["hồi quy phân vị"] * 2 and rows["Chạy song song trước khi thay (shadow)"][1] == f"{policy['shadow_days']} ngày"
+    assert same in start and "Chưa có kết quả" not in start and start.count("/blob/main/docs/meetings/2026-12-26") == 3
+    assert "chưa phân biệt được với các cách đơn giản hơn" in start and "khuyên dùng một cách đơn giản hơn (S1)" in start
+    for name in ("0. Bắt đầu ở đây", *CURRENT):
+        assert same in lab.note(name) and "chưa đưa vào vận hành" not in lab.note(name)
+    assert "**Production đang dùng:** hồi quy phân vị khi bắt đầu" in lab.note("models")
+    # another configuration, another text; and one the texts do not fit stops the tool
+    other = tmp_path / "production.yaml"
+    ops["monitoring"]["rules"]["upper_misses"], policy["shadow_days"] = 9, 21
+    other.write_text(yaml.safe_dump(ops))
+    monkeypatch.setattr(tool.track_zenodo, "PRODUCTION_CONFIG", other)
+    lab.apply()
+    start = lab.note("0. Bắt đầu ở đây")
+    assert table(start)["Cảnh báo"][1].startswith("9 trong 28") and table(start)["Chạy song song trước khi thay (shadow)"][1] == "21 ngày"
+    assert same not in start and "Cấu hình Production **khác** các lựa chọn này" in start
+    for change, why in (({"policy": {"kind": "scheduled"}}, "another policy"), ({"model": {**ops["model"], "columns": ops["model"]["columns"][:-1]}}, "not whole groups")):
+        other.write_text(yaml.safe_dump({**ops, **change}))
+        with pytest.raises(SystemExit, match=why):
+            lab.run()
+
+
+def test_a_trial_does_not_say_that_its_model_is_in_use(lab):
+    basis = lab.experiment("basis").experiment_id
+    run = finished(lab.client, basis, "alerts · ridge in use · 2017", {"kind": "trial", "test": "extra alerts"})
+    journal = lab.apply()
+    said = lab.client.get_run(run)
+    assert said.info.run_name == "alerts · with ridge · 2017" and said.data.tags[tool.OLD_NAME] == "alerts · ridge in use · 2017"
+    lab.run("--undo", journal, "--apply")
+    assert lab.client.get_run(run).info.run_name == "alerts · ridge in use · 2017"
 
 
 def test_pages_come_first_in_the_list_in_their_order(lab, studies):
@@ -416,7 +515,7 @@ def test_the_runners_decide_what_is_a_finished_study(lab, ran, tmp_path, monkeyp
 def test_the_versions_of_c_come_with_their_models_and_go_again(lab, ran, tmp_path, monkeypatch, capsys):  # noqa: F811
     """A small study that was really run: its saved models, imported, loaded from MLflow, and taken back."""
     policy, _ = whole(ran, tmp_path, monkeypatch)
-    page, name, args = "6. Chính sách và lỗi 2018", "policy-C-2018", ["--policy-study", policy]
+    page, name, args = "6. Chính sách và lỗi 2018", "platelet-demand-policy-study-2018", ["--policy-study", policy]
     before = lab.dump()
     journal = lab.apply(*args)
     runs, versions = lab.runs(page), {v.version: v for v in lab.client.search_model_versions(f"name = '{name}'")}
@@ -547,6 +646,9 @@ def test_the_2019_page_with_an_invented_study(lab, monkeypatch):
 
 def test_apply_waits_for_the_locked_year(lab, studies, monkeypatch, capsys):
     monkeypatch.setattr(tool, "final_year", FINAL_YEAR)
+    lab.run(*studies)
+    assert "would be refused" not in capsys.readouterr().out  # a copy in a file may be put in order at any time
+    monkeypatch.setattr(tool, "WORKBENCH", lab.uri)
     before = lab.dump()
     lab.run(*studies)
     assert "--apply would be refused: the finished policy study of 2019" in capsys.readouterr().out
@@ -675,20 +777,27 @@ def test_a_journal_is_only_for_its_own_store(lab, tmp_path):
 
 
 def test_a_registry_that_does_not_answer_is_a_refusal(lab, monkeypatch):
-    def broken(self, name):
+    def broken(self, *_, **__):
         raise mlflow.exceptions.MlflowException("no answer")
-    monkeypatch.setattr(mlflow.MlflowClient, "get_registered_model", broken)
+    monkeypatch.setattr(mlflow.MlflowClient, "search_experiments", broken)
     with pytest.raises(SystemExit, match="does not say whether it holds"):
         lab.run()
 
 
 def test_production_is_refused(lab):
+    """The workbench and Production share the generic names, so a name alone refuses nothing that belongs to the workbench."""
+    from bloodcast.ops.records import system
+
     production = yaml.safe_load(tool.track_zenodo.PRODUCTION_CONFIG.read_text(encoding="utf-8"))
+    dev = lab.client.create_experiment(production["experiment"])
     lab.client.create_registered_model(production["registered_model"])
+    lab.client.set_experiment_tag(dev, "mlflow.note.content", system({**production, "tracking_role": "development"}))
+    tool.track_zenodo.refuse_production(lab.uri)
+    lab.client.set_experiment_tag(dev, "mlflow.note.content", system(production))
     with pytest.raises(SystemExit, match="holds Production"):
         lab.run()
-    lab.client.delete_registered_model(production["registered_model"])
-    lab.client.create_experiment(production["experiment"])
+    lab.client.delete_experiment_tag(dev, "mlflow.note.content")
+    lab.client.create_experiment("monitoring")
     with pytest.raises(SystemExit, match="holds Production"):
         lab.run()
 

@@ -4,6 +4,7 @@ Dữ liệu GIẢ có ngày năm 2019, không dùng dòng 2019 của file Zenodo
 """
 
 import json
+import re
 import sqlite3
 import subprocess
 import sys
@@ -130,26 +131,27 @@ def test_2019_production_decisions_reach_mlflow_with_daily_steps(history):
     assert "zenodo-2018-gates" not in names  # a Production decision is never filed in the development gates
     exp = client.get_experiment_by_name(PRODUCTION_EXPERIMENT)
     runs = client.search_runs([exp.experiment_id], max_results=500)
-    origins = {r.data.tags.get("origin") for r in runs}
-    assert {"committed_gate", "shadow_decision", "version_daily"} <= origins
-    gate = next(r for r in runs if r.data.tags.get("origin") == "committed_gate")
-    assert gate.data.params["champion_version"] and gate.data.params["environment"] == "production"
+    assert {r.data.tags["run_type"] for r in runs} == {"monitoring"}
+    periods = sorted((r.data.params["day"], r.data.tags["served_to"]) for r in runs)
+    assert all(a[1] < b[0] for a, b in zip(periods, periods[1:]))
+    assert all(not any(k.startswith("daily_shadow") for k in r.data.metrics) for r in runs)
+    gate = _production_runs(history, "evaluation")[0]
+    assert gate.data.params["compared_with"].startswith("v") and gate.data.tags["phase"] == "quality_gate"
     assert len(gate.data.params["git_head"]) in (40, 7) or gate.data.params["git_head"] == "unknown"
-    version = next(r for r in runs if r.data.tags.get("origin") == "version_daily"
-                   and r.data.tags["production_version"] == history["state"]["initial_version"])
+    version = next(r for r in runs if r.data.metrics["version"] == int(history["state"]["initial_version"]))
     points = client.get_metric_history(version.info.run_id, "daily_pinball")
     assert len(points) > 20
     start = pd.Timestamp("2019-01-01")
     steps = sorted(p.step for p in points)
     assert steps[0] >= 0 and steps == sorted(set(steps))
-    # The timestamp is the real time of writing, never a 2019 data date.
-    assert all(started * 1000 - 5000 <= p.timestamp <= finished * 1000 + 5000 for p in points)
+    assert all(pd.Timestamp(p.timestamp, unit="ms") == start + pd.Timedelta(days=p.step) for p in points)
+    assert all(started * 1000 - 5000 <= r.info.start_time <= finished * 1000 + 5000 for r in runs)
     # The step is the operating day: the monitored day's index since the first night.
     monitored = sqlite3.connect(history["tmp"] / "ops" / "t.db").execute(
         "SELECT date FROM monitoring WHERE model_version = ? ORDER BY date", (history["state"]["initial_version"],)
     ).fetchall()
     assert steps == [(pd.Timestamp(d) - start).days for (d,) in monitored]
-    shadow = [r for r in runs if client.get_metric_history(r.info.run_id, "daily_shadow_pinball_challenger")]
+    shadow = [r for r in _production_runs(history, "decision") if client.get_metric_history(r.info.run_id, "daily_shadow_pinball_challenger")]
     assert shadow, "a shadow ran, so some version has matched shadow steps"
     one = shadow[0]
     a = client.get_metric_history(one.info.run_id, "daily_shadow_pinball_challenger")
@@ -159,7 +161,7 @@ def test_2019_production_decisions_reach_mlflow_with_daily_steps(history):
 
 def test_identity_is_recorded_on_training_and_gate_evaluations(history):
     client = history["client"]
-    train = client.search_runs([client.get_experiment_by_name("ops-prod-test").experiment_id], "tags.origin = 'training'")
+    train = client.search_runs([client.get_experiment_by_name("ops-prod-test").experiment_id], "tags.run_type = 'training'")
     assert train
     for run in train:
         params = run.data.params
@@ -167,7 +169,7 @@ def test_identity_is_recorded_on_training_and_gate_evaluations(history):
         assert params["config_sha256"] == sha256(Path(history["cfg"]).read_bytes()).hexdigest()
     gate_runs = client.search_runs(
         [client.get_experiment_by_name("ops-prod-test-evaluations").experiment_id], "tags.phase = 'quality_gate'")
-    assert gate_runs and all(r.data.params.get("champion_version") for r in gate_runs)
+    assert gate_runs and all(r.data.params.get("compared_with") for r in gate_runs)
 
 
 def test_decision_scores_are_stored_unrounded(history):
@@ -177,8 +179,10 @@ def test_decision_scores_are_stored_unrounded(history):
     assert history["state"]["score_precision"] == "full"
     client = history["client"]
     exp = client.get_experiment_by_name("ops-prod-test-evaluations")
-    evaluated = {(r.data.tags.get("simulated_date"), r.data.metrics["pinball"])
+    evaluated = {(r.data.params["day"], r.data.metrics["pinball"])
                  for r in client.search_runs([exp.experiment_id], max_results=500)}
+    for run in client.search_runs([e.experiment_id for e in client.search_experiments()], max_results=2000):  # names a reader sees
+        assert not [k for k in (*run.data.tags, *run.data.metrics, *run.data.params) if re.search("replay|demo|simulat", k)]
     gates = con.execute("SELECT date, details FROM model_events WHERE event LIKE 'gate_%'").fetchall()
     assert gates and all((g["date"], json.loads(g["details"])["candidate_pinball"]) in evaluated for g in gates)
     actual = dict(con.execute("SELECT date, y FROM actuals").fetchall())
@@ -196,10 +200,11 @@ def test_decision_scores_are_stored_unrounded(history):
             assert d[f"{role}_pinball"] == pytest.approx(np.mean(loss), abs=1e-12)
 
 
-def _production_runs(history, origin):
+def _production_runs(history, kind):
     client = history["client"]
-    exp = client.get_experiment_by_name(PRODUCTION_EXPERIMENT)
-    runs = client.search_runs([exp.experiment_id], f"tags.origin = '{origin}'", max_results=500)
+    exp = client.get_experiment_by_name(PRODUCTION_EXPERIMENT if kind == "monitoring" else f"ops-prod-test-{kind}s")
+    query = f"tags.run_type = '{kind}'" + (" AND tags.phase = 'quality_gate'" if kind == "evaluation" else "")
+    runs = client.search_runs([exp.experiment_id], query, max_results=500)
     assert runs
     return runs
 
@@ -209,12 +214,12 @@ def test_daily_record_of_a_version_holds_every_night_measure(history):
     con = sqlite3.connect(history["tmp"] / "ops" / "t.db")
     con.row_factory = sqlite3.Row
     start, seen = pd.Timestamp("2019-01-01"), {k: 0 for k in ("daily_psi", "daily_open_alerts")}
-    for run in _production_runs(history, "version_daily"):
+    for run in _production_runs(history, "monitoring"):
         def points(name):
             return {p.step: p.value for p in client.get_metric_history(run.info.run_id, name)}
 
         rows = con.execute("SELECT * FROM monitoring WHERE model_version = ? AND actual IS NOT NULL",
-                           (run.data.tags["production_version"],)).fetchall()
+                           (str(int(run.data.metrics["version"])),)).fetchall()
         step = {r["date"]: (pd.Timestamp(r["date"]) - start).days for r in rows}
         for metric, column in (("daily_pinball", "score"), ("daily_abs_error", "abs_error"),
                                ("daily_covered", "covered"), ("daily_served_covered", "served_covered")):
@@ -236,13 +241,13 @@ def test_daily_record_of_a_version_holds_every_night_measure(history):
 def test_shadow_decision_keeps_the_days_it_was_taken_on(history, tmp_path):
     client = history["client"]
     checked = 0
-    for run in _production_runs(history, "shadow_decision"):
+    for run in _production_runs(history, "decision"):
         for key, path in (("data_sha256", history["tmp"] / "fake.csv"), ("config_sha256", history["cfg"])):
             assert run.data.params[key] == sha256(Path(path).read_bytes()).hexdigest()
-        if not run.data.metrics["shadow_days"]:
+        if not run.data.metrics["trial_nights_with_real_number"]:
             continue
         days = pd.read_csv(client.download_artifacts(run.info.run_id, "shadow_days.csv", str(tmp_path)))
-        assert len(days) == run.data.metrics["shadow_days"]
+        assert len(days) == run.data.metrics["trial_nights_with_real_number"]
         for role in ("champion", "challenger"):
             loss = [np.mean([max(q * (r.actual - v), (q - 1) * (r.actual - v)) for q, v in zip(
                 (0.1, 0.5, 0.9), (r[f"{role}_lower"], r[f"{role}_forecast"], r[f"{role}_upper"]))])
@@ -255,10 +260,11 @@ def test_shadow_decision_keeps_the_days_it_was_taken_on(history, tmp_path):
 
 def test_production_runs_declare_their_source(history):
     digest = sha256((history["tmp"] / "fake.csv").read_bytes()).hexdigest()
-    for origin in ("version_daily", "shadow_decision", "committed_gate"):
+    for origin in ("monitoring", "decision", "evaluation"):
         for run in _production_runs(history, origin):
             (item,) = run.inputs.dataset_inputs
-            assert digest.startswith(item.dataset.digest) and len(item.dataset.digest) >= 32
+            assert item.dataset.digest.startswith(digest[:8]) and json.loads(item.dataset.profile)["sha256"] == digest
+            assert item.dataset.name == "platelet_demand_daily"
             assert "zenodo.14651033" in item.dataset.source
 
 
@@ -281,6 +287,10 @@ def test_production_view_names_the_configured_year(start, end, year):
     from bloodcast.tracking import production_view_tags
 
     text = json.dumps(production_view_tags(start, end), ensure_ascii=False)
+    view = json.loads(production_view_tags(start, end)["mlflow.sharedViewState.production"])
+    state = json.loads(view["state"])
+    assert state["runsHiddenMode"] == "SHOW_ALL"
+    assert all(c["xAxisKey"] == "time" and not c["useGlobalXaxisKey"] for c in state["compareRunCharts"])
     assert f"Production {year}" in text
     assert ("2019" in text) == ("2019" in year)
 
@@ -292,11 +302,11 @@ def test_a_long_outage_is_caught_up_in_batches_mlflow_accepts(tmp_path):
 
     client = MlflowClient(f"sqlite:///{tmp_path / 'm.db'}")
     names = ("pinball", "abs_error", "covered", "served_covered", "calibration_offset", "open_alerts")
-    days = [{"version": "1", "role": "champion", "date": str(d.date()), **{k: 1.0 for k in names}}
+    days = [{"version": "1", "period": ("2018-01-01", "2018-12-31", True), "date": str(d.date()), **{k: 1.0 for k in names}}
             for d in pd.date_range("2018-01-01", "2018-12-31")]
     state = {"ops_start": "2018-01-01", "ops_end": "2018-12-31", "registered_model": "m"}
     for _ in range(2):  # the second call must add nothing
-        publish_version_days(client, state, days, production="p")
+        publish_version_days(client, state, days, production="p", about=lambda *_: ({"registered_model": "m"}, {"day": "2018-01-01"}, [], "Ridge"))
     (run,) = client.search_runs([client.get_experiment_by_name("p").experiment_id])
     assert len(client.get_metric_history(run.info.run_id, "daily_open_alerts")) == 365
 
@@ -305,9 +315,9 @@ def test_every_training_and_gate_run_keeps_its_environment(history, tmp_path):
     from bloodcast.tracking import environment_snapshot
 
     client = history["client"]
-    train = client.search_runs([client.get_experiment_by_name("ops-prod-test").experiment_id], "tags.origin = 'training'")
+    train = client.search_runs([client.get_experiment_by_name("ops-prod-test").experiment_id], "tags.run_type = 'training'")
     assert train
-    for run in [*train, *_production_runs(history, "committed_gate")]:
+    for run in [*train, *_production_runs(history, "evaluation")]:
         got = json.loads(Path(client.download_artifacts(run.info.run_id, "environment.json", str(tmp_path))).read_text())
         assert got == json.loads(json.dumps(environment_snapshot()))
 
@@ -506,8 +516,9 @@ def test_a_2018_rehearsal_with_the_production_role_makes_the_same_kinds_of_recor
         names = {e.name for e in client.search_experiments()}
         assert PRODUCTION_EXPERIMENT in names and "zenodo-2018-gates" not in names
         exp = client.get_experiment_by_name(PRODUCTION_EXPERIMENT)
-        origins = {r.data.tags.get("origin") for r in client.search_runs([exp.experiment_id], max_results=500)}
-        assert {"committed_gate", "shadow_decision", "version_daily"} <= origins
+        assert {r.data.tags["run_type"] for r in client.search_runs([exp.experiment_id])} == {"monitoring"}
+        for part in ("decisions", "evaluations"):
+            assert client.search_runs([client.get_experiment_by_name("ops-prod-test-" + part).experiment_id])
         ctx.store.close()
     finally:
         mlflow.set_tracking_uri(old)

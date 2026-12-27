@@ -4,15 +4,35 @@
 
 /* :root twice, to win over MLflow's own "!important" rules. */
 :root:root :is(
+[data-bc-hidden],
+aside:has([data-component-id="mlflow_header.toggle_sidebar_button"]) > div:has(> [role="button"] + [role="button"]),
+section:has([data-component-id="mlflow.home.demo-banner.launch"]),
+[data-testid="create-model-button"],
+[data-component-id="mlflow.logged_models.list.show_example_code"],
+[data-component-id*="components_registermodel.tsx"],
+[data-component-id="mlflow.logged_models.details.description.edit"],
 /* The assistant needs a program on the viewer's own computer. */
 [data-assistant-ui],
 /* "You're viewing a shared view": the bar opens that view on purpose. */
 [data-component-id="mlflow.experiment_page.shared_view.banner"],
 [data-component-id*="modelsnextuitoggleswitch"],
 label:has(+ [data-component-id*="modelsnextuitoggleswitch"]),
+/* Nothing of this system is there, or the proxy refuses it. Traces stay: every forecast is one. */
+li:has(> a[href^="#/prompts"]),
+li:has(> a[href^="#/settings"]),
+[data-component-id="mlflow.traces-v4.detect-issues-button"],
+[data-component-id="mlflow.detect_issues.guidance"],
+[data-testid="key-value-Registered prompts"],
+[data-component-id="mlflow.experiment_list_table.create_experiment"],
+[data-component-id="mlflow.home.experiments.create"],
+[data-component-id="mlflow.experiment_list_view.new_experiment_button"],
+[data-component-id="mlflow.experiment.list.tag.add"],
+[data-component-id="mlflow.experiment_list_view.bulk_delete_button"],
+[data-component-id="mlflow.logged_model.details.delete_button"],
 [data-testid="descriptionEditButton"],
 [data-testid="experiment-metadata-editor-edit-button"],
-[data-testid^="editable-table-button-"],
+[data-testid="editable-table-button-edit"],
+[data-testid="editable-table-button-delete"],
 form:has([data-testid="add-tag-button"]),
 [data-component-id*="promotemodelbutton"],
 [data-component-id*="aliases_modelversionviewaliaseditor"],
@@ -23,9 +43,23 @@ form:has([data-testid="add-tag-button"]),
 [data-component-id*="experimentviewrunscontrolsfilters.tsx_415"]
 ) { display: none !important; }
 
+/* A bookmark can still point to an empty experiment. Keep the filters, skip the setup wizard. */
+[data-testid="traces-v4-drawer-scope"] div:has(> h2):has([data-component-id="mlflow.traces.onboarding.trace_with_agent.tabs"]) > * {
+  display: none !important;
+}
+[data-testid="traces-v4-drawer-scope"] div:has(> h2):has([data-component-id="mlflow.traces.onboarding.trace_with_agent.tabs"])::before {
+  content: "No traces recorded";
+}
+
+[role="table"] [data-bc-outcome] { flex: 0 0 94px !important; min-width: 94px; }
+[data-bc-outcome] > span { display: none; }
+[data-bc-outcome]::before { content: attr(data-bc-outcome); }
+
 /* On a phone the side menu takes half of the screen; the bar and the links at the top of each page lead everywhere. */
 @media (max-width: 600px) {
   :root:root aside:has([data-component-id="mlflow_header.toggle_sidebar_button"]) { display: none !important; }
   /* Wide enough to show every column; the table then scrolls sideways inside the page. */
   :root:root [role="table"]:has([data-component-id*="modelview"], [href*="/versions/"]) { min-width: 900px; }
 }
+/* The fade over a shortened description lay on its links, so that a click on them did nothing. */
+[data-testid="truncation-gradient"]{pointer-events:none}

@@ -84,3 +84,31 @@ def test_the_period_may_not_reach_the_days_kept_untouched(private):
         tool.settings({**private, "untouched_from": "2025-12-31"})
     with pytest.raises(SystemExit, match="missing"):
         tool.settings({k: v for k, v in private.items() if k != "policy"})
+
+
+def test_every_product_has_a_readable_model_name():
+    assert set(tool.MODEL_NAMES) == set(tool.PRODUCTS) and all(n.endswith("-demand") and n == n.lower() and "_" not in n for n in tool.MODEL_NAMES.values())
+
+
+def test_prepare_uses_production_mlflow_and_display_names(private, tmp_path, monkeypatch):
+    # The locked values name the version of the public file, which is not in git. A private run puts its own source in its place.
+    locked = yaml.safe_load((tool.study.study.ROOT / "reports/thesis_study/2_selected_models.yaml").read_text(encoding="utf-8"))
+    monkeypatch.setattr(tool.study.study, "data_version", lambda: {"data_dvc_md5": locked["data_dvc_md5"], "data_dvc_folder_md5": "0" * 32, "data_sha256": "0" * 64})
+    s = tool.settings(private)
+    home = tmp_path / "run_c"
+    config = tool.prepare(home, s, "C")
+    ops = yaml.safe_load(config.read_text(encoding="utf-8"))
+    assert ops["experiment"] == "training"
+    assert ops["registered_model"] == "red-cell-demand"
+    assert ops["tracking_role"] == "production"
+    assert ops["tracing"] == {"inference_sample_rate": 1.0, "retention_days": None}
+    assert ops["display"]["series_label"] == "khối hồng cầu" and ops["display"]["unit"] == "túi"
+    assert "source_nrows" not in ops
+    # the same alerts for people as the public Production, beside the one alert that the policy acts on
+    public = yaml.safe_load(tool.PRODUCTION.read_text(encoding="utf-8"))["monitoring"]
+    assert ops["monitoring"] == {**public, "window_days": s["miss_window_days"], "rules": {**public["rules"], "upper_misses": s["alert_level"]}}
+    tool.policies.check(ops)
+    for name in "ABS":
+        quiet = tool.study.read(tool.prepare(tmp_path / f"run_{name}", s, {"S": "S1"}.get(name, name)))
+        tool.policies.check(quiet)
+        assert set(quiet["monitoring"]["rules"]) == set(public["rules"]) - {"upper_misses"}

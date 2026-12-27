@@ -489,13 +489,15 @@ def test_one_unrelated_run_with_an_invented_commit_is_not_evidence(clean, tmp_pa
     ("invented commit", "UPDATE params SET value = '" + "a" * 40 + "' WHERE key = 'git_head'", "commit"),
     ("missing data hash", "DELETE FROM params WHERE key = 'data_sha256'", "data_sha256"),
     ("missing configuration hash", "DELETE FROM params WHERE key = 'config_sha256'", "config_sha256"),
+    ("altered fit date", "INSERT INTO params (run_uuid, key, value) SELECT run_uuid, 'fit_as_of', '2000-01-01' "
+     "FROM tags WHERE key = 'run_type' AND value = 'training'", "trained"),
     ("deleted training run", "UPDATE runs SET lifecycle_stage = 'deleted' WHERE run_uuid IN "
-     "(SELECT run_uuid FROM tags WHERE key = 'origin' AND value = 'training')", "training run"),
+     "(SELECT run_uuid FROM tags WHERE key = 'run_type' AND value = 'training')", "training run"),
     ("deleted gate record", "UPDATE runs SET lifecycle_stage = 'deleted' WHERE run_uuid IN "
-     "(SELECT run_uuid FROM tags WHERE key = 'origin' AND value = 'committed_gate')", "gate"),
+     "(SELECT run_uuid FROM tags WHERE key = 'phase' AND value = 'quality_gate')", "gate"),
     ("deleted shadow record", "UPDATE runs SET lifecycle_stage = 'deleted' WHERE run_uuid IN "
-     "(SELECT run_uuid FROM tags WHERE key = 'origin' AND value = 'shadow_decision')", "decision"),
-    ("altered gate score", "UPDATE latest_metrics SET value = value + 1 WHERE key = 'candidate_pinball'", "candidate_pinball"),
+     "(SELECT run_uuid FROM tags WHERE key = 'run_type' AND value = 'decision')", "decision"),
+    ("altered gate score", "UPDATE latest_metrics SET value = value + 1 WHERE key = 'pinball'", "pinball"),
 ])
 def test_mlflow_evidence_must_cover_and_match_the_history(clean, name, sql, says):
     with sqlite3.connect(clean.db) as con:
@@ -505,12 +507,12 @@ def test_mlflow_evidence_must_cover_and_match_the_history(clean, name, sql, says
     assert r.returncode == 1 and line.startswith("FAIL") and says in line, (name, line)
 
 
-@pytest.mark.parametrize("origin, key", [("committed_gate", "candidate_pinball"), ("shadow_decision", "champion_pinball")])
+@pytest.mark.parametrize("origin, key", [("evaluation", "pinball"), ("decision", "champion_pinball")])
 @pytest.mark.parametrize("value", ["9e999", "value + 0.001", "value + 0.0004"])
 def test_a_score_in_mlflow_must_be_the_stored_one(clean, origin, key, value):
     with sqlite3.connect(clean.db) as con:
         assert con.execute(f"UPDATE latest_metrics SET value = {value} WHERE key = ? AND run_uuid IN "
-                           "(SELECT run_uuid FROM tags WHERE key = 'origin' AND value = ?)", (key, origin)).rowcount > 0
+                           "(SELECT run_uuid FROM tags WHERE key = 'run_type' AND value = ?)", (key, origin)).rowcount > 0
     line = _line(clean.check(), RELEASE)
     assert line.startswith("FAIL") and key in line, line
 
@@ -518,14 +520,14 @@ def test_a_score_in_mlflow_must_be_the_stored_one(clean, origin, key, value):
 def test_one_mlflow_run_must_match_every_score_of_a_decision(clean):
     """Two runs that each match one of the two scores are not a record of the decision."""
     with sqlite3.connect(clean.db) as con:
-        (rid,) = con.execute("SELECT run_uuid FROM tags WHERE key = 'origin' AND value = 'committed_gate'").fetchone()
+        (rid,) = con.execute("SELECT run_uuid FROM tags WHERE key = 'phase' AND value = 'quality_gate'").fetchone()
         for table in ("runs", "params", "tags", "latest_metrics"):
             columns = [c[1] for c in con.execute(f"PRAGMA table_info({table})")]
             picked = ", ".join("'copy'" if c == "run_uuid" else c for c in columns)
             con.execute(f"INSERT INTO {table} ({', '.join(columns)}) SELECT {picked} FROM {table} WHERE run_uuid = ?", (rid,))
     assert _line(clean.check(), RELEASE).startswith("PASS")  # a faithful second record is harmless
     with sqlite3.connect(clean.db) as con:
-        for run, key in ((rid, "candidate_pinball"), ("copy", "champion_pinball")):
+        for run, key in ((rid, "pinball"), ("copy", "champion_pinball")):
             con.execute("UPDATE latest_metrics SET value = value + 1 WHERE run_uuid = ? AND key = ?", (run, key))
     line = _line(clean.check(), RELEASE)
     assert line.startswith("FAIL") and "gate" in line, line

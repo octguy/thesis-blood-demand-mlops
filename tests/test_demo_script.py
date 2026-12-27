@@ -439,10 +439,15 @@ def test_the_entry_page_is_off_until_it_is_switched_on_and_off_again(demo):
     assert r.returncode == 0, r.stdout + r.stderr
     assert demo.setting("BLOODCAST_ENTRY_USERS") == "lan:salt:hash-of-18" and demo.setting("ENTRY_PORT") == "8600"
     assert demo.world["services"]["entry"] == "running" and "http://127.0.0.1:8600" in r.stdout
+    assert demo.setting("BLOODCAST_ENTRY_URL") == "http://127.0.0.1:8600"
+    assert demo.setting("BLOODCAST_FORECAST_URL") == "http://127.0.0.1:8501"
+    assert demo.calls[-1].endswith("up -d --no-build --no-deps dashboard")
     assert not [c for c in demo.calls if "only-for-this-test" in c]  # never on a command line
     assert "only-for-this-test" not in r.stdout + r.stderr
     r = demo.run("entry", "off")
     assert r.returncode == 0, r.stdout + r.stderr
+    assert demo.setting("BLOODCAST_ENTRY_URL") == demo.setting("BLOODCAST_FORECAST_URL") == ""
+    assert demo.calls[-1].endswith("up -d --no-build --no-deps dashboard")
     assert demo.setting("BLOODCAST_ENTRY_USERS") == "" and demo.world["services"]["entry"] == "gone"
     before = len(demo.calls)
     demo.run("check")

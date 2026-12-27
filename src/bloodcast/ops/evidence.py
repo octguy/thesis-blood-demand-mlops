@@ -20,8 +20,9 @@ from ..artifacts import (
 )
 from ..pipeline import _file_sha256, _git_commit
 from .. import development, privacy
-from ..tracking import algorithm, environment_snapshot, model_tags, trace_work
-from . import records
+from ..run_tags import VERSION
+from ..tracking import algorithm, environment_snapshot, model_name, model_tags
+from . import baseline, records
 
 
 def public(ctx):
@@ -108,17 +109,16 @@ def auxiliary_experiment(ctx, suffix):
         return experiment.experiment_id
 
 
-def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None, *, phase="quality_gate", champion=None):
+def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None, *, day, phase="quality_gate", champion=None):
     """Record every rolling evaluation as its own MLflow run, including candidates that fail."""
     stream, spec = BytesIO(), model_cfg or ctx.ops["model"]
     begins, ends = pd.Timestamp(start), pd.Timestamp(end) if end is not None else hist.index[-1]
-    about = {}
-    if public(ctx):  # hospital runs carry none of this
-        about = {"stage": "validation", "data_version": records.short(records.data_version(ctx)), **model_tags(algorithm(spec.get("kind"), spec.get("name")))}
+    first = phase == "initial_validation"
+    common, kind = records.labels(ctx, "evaluation", day, trigger="initial" if first else "", outcome="scored"), algorithm(spec.get("kind"), spec.get("name"))
     with (
         mlflow.start_run(
-            experiment_id=auxiliary_experiment(ctx, "evaluations"), run_name=phase,
-            nested=mlflow.active_run() is not None, tags={"phase": phase, **about, **development.tags()},
+            experiment_id=auxiliary_experiment(ctx, "evaluations"), run_name=records.run_name(day, "candidate", "reference year" if first else "scored"),
+            nested=mlflow.active_run() is not None, tags={"phase": phase, **(model_tags(kind) if public(ctx) else {}), **development.tags(), **common},
         ) as run,
         FoldArchive(stream) as capture,
     ):
@@ -126,16 +126,16 @@ def evaluate(ctx, backtest, hist, start, refit_days, end=None, model_cfg=None, *
         if public(ctx):  # hospital runs carry no dataset input
             ctx.registry.client.log_inputs(attempt_id, [records.dataset(ctx, ctx.data, records.data_version(ctx), "evaluation", begins, ends)])
         mlflow.log_params({
-            "evaluation_start": str(pd.Timestamp(start).date()),
-            "refit_days": refit_days,
+            "evaluation_start": str(begins.date()), "evaluation_end": str(ends.date()),
+            "refit_days": refit_days, "score_precision": "full",
             "model_spec": json_bytes(spec).decode(),
-            "registered_model": ctx.registry.name,
-            **({"champion_version": champion} if champion else {}),
-            **(getattr(ctx, "identity", None) or {}),
+            "model_kind": model_name(kind),
+            **({"compared_with": records.shown_version(champion)} if champion else {}),
+            **records.fixed(ctx, day), **(getattr(ctx, "identity", None) or {}),
         })
-        with trace_work(phase, enabled=ctx.registry.trace_enabled, run_id=attempt_id):
-            preds = backtest(ctx, hist, start, refit_days, end, model_cfg, capture=capture)
-        mlflow.log_metrics({"pinball": ctx.scorer.period(preds[ctx.quantiles]), "days": len(preds)})
+        preds = backtest(ctx, hist, start, refit_days, end, model_cfg, capture=capture)
+        simple = baseline.score(ctx, preds.index)
+        mlflow.log_metrics({"pinball": ctx.scorer.period(preds[ctx.quantiles]), "days": len(preds), **({} if simple is None else {"average_pinball": simple})})
     if not ctx.save_bundles:
         return preds, {}
     return preds, {
@@ -220,13 +220,23 @@ def gate_files(row):
         return {f: archive.read(f) for f in archive.namelist()}
 
 
-def publish_gate_attempts(ctx, gates):
-    """Attach committed decisions and fold evidence to the actual evaluation runs."""
+def publish_gate_attempts(ctx, gates, decisions):
+    """Attach committed decisions and fold evidence to the actual evaluation runs. `decisions`: lineage.Decisions."""
     for gate in gates:
         files = gate_files(gate)
         if files is None or "evaluation-attempt.json" not in files:
             continue
-        run_id = json.loads(files["evaluation-attempt.json"])["run_id"]
-        ctx.registry.client.set_tag(run_id, "gate_outcome", gate["event"])
-        ctx.registry.client.set_tag(run_id, "simulated_date", gate["date"])
+        client, run_id = ctx.registry.client, json.loads(files["evaluation-attempt.json"])["run_id"]
+        said, d = decisions.id[gate["rowid"]], json.loads(gate["details"])
+        version, verdict = decisions.version.get(said, d.get("champion_version", "")), "passed" if gate["event"] == "gate_pass" else "failed"
+        for key, value in {**records.labels(ctx, "evaluation", gate["date"], trigger=records.trigger(d.get("reason", "")), outcome=verdict, decision=said),
+                           "mlflow.runName": records.run_name(gate["date"], version, verdict if verdict == "passed" else "kept, candidate failed"),
+                           "mlflow.note.content": "Đạt thì ứng viên mới được chạy thử, chưa được dùng. Mỗi đợt kiểm tra dùng một mô hình riêng, chỉ học từ dữ liệu trước đợt đó."}.items():
+            if key != "config_file":
+                client.set_tag(run_id, key, value)
+        numbers = {"champion_pinball": d.get("champion_pinball"), "tolerance_pct": None if (limit := d.get("tolerance")) is None else 100 * limit,
+                   VERSION: int(version) if str(version).isdigit() else None}
+        for key, value in numbers.items():
+            if value is not None:
+                client.log_metric(run_id, key, float(value))
         publish(ctx.registry.client, run_id, files)

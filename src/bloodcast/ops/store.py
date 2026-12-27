@@ -14,7 +14,7 @@ Bảng:
 - incident_history: trạng thái cảnh báo đang mở tại thời điểm phát hành từng dự báo
 - model_events:  train, quality gate, chạy shadow, promote, reject, và can thiệp thủ công (rollback, pause, resume)
                  khi cấu hình có `policy` (ops/policies.py): thêm comparison, proposal, refit_invalid, refit_blocked
-- night_runs:    siêu dữ liệu vận hành: mỗi lần chạy một đêm (giờ thật, số giây, ok / failed, lớp lỗi); không ảnh hưởng quyết định nào
+- night_runs:    (runner, runner_id, log_url: cái gì đã chạy đêm đó, mã của nó, chỗ xem nhật ký) siêu dữ liệu vận hành: mỗi lần chạy một đêm (giờ thật, số giây, ok / failed, lớp lỗi); không ảnh hưởng quyết định nào
 - night_details: đầu vào của mỗi đêm (số dòng nguồn đã thấy, SHA-256 của chúng, ngày vừa nhận, có phải điền không,
                  toàn bộ đặc trưng), hiệu chỉnh và số giây từng bước; ghi trong cùng giao dịch của đêm
 - received_days: SHA-256 của mỗi ngày dữ liệu đã nhận, để biết ngày nào mới, đến muộn hay bị sửa
@@ -31,6 +31,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 import shutil
 import sqlite3
 import sys
@@ -86,7 +87,7 @@ CREATE TABLE IF NOT EXISTS night_details (
     forecast_date TEXT PRIMARY KEY, flow_run_id TEXT,
     rows_seen INTEGER, rows_new INTEGER, observed_date TEXT, observed_value REAL, data_seen_sha256 TEXT,
     imputed INTEGER, imputed_value REAL, impute_rule TEXT, impute_reason TEXT,
-    features TEXT, calibration TEXT, step_seconds TEXT, recorded_at TEXT, evidence TEXT
+    features TEXT, calibration TEXT, step_seconds TEXT, recorded_at TEXT, evidence TEXT, baseline TEXT
 );
 CREATE TABLE IF NOT EXISTS received_days (
     date TEXT PRIMARY KEY, sha256 TEXT NOT NULL
@@ -98,7 +99,7 @@ CREATE TABLE IF NOT EXISTS data_versions (
 );
 CREATE TABLE IF NOT EXISTS night_runs (
     attempt_id TEXT PRIMARY KEY, forecast_date TEXT, started_at TEXT, finished_at TEXT, seconds REAL,
-    status TEXT, error_class TEXT, error_message TEXT, flow_run_id TEXT
+    status TEXT, error_class TEXT, error_message TEXT, flow_run_id TEXT, runner TEXT, runner_id TEXT, log_url TEXT
 );
 """
 
@@ -109,7 +110,8 @@ RECORDED = ("actuals", "monitoring", "alerts", "incident_history", "model_events
 ADDED_COLUMNS = {
     "forecasts": ("issued_at", "git_head", "config_sha256", "flow_run_id", "trace_id"),
     **{table: ("recorded_at",) for table in RECORDED},
-    "night_details": ("recorded_at", "evidence"),
+    "night_details": ("recorded_at", "evidence", "baseline"),
+    "night_runs": ("runner", "runner_id", "log_url"),
 }
 
 
@@ -333,6 +335,15 @@ def close_stale_attempts(path: str | Path) -> int:
         return 0
 
 
+def started_by(attempt: str, flow_run_id: str | None) -> tuple[str, str, str | None]:
+    """(what started this attempt, its own id there, where its log is). A deployment without Prefect says it in the environment
+    (cloud._who_runs); a command by hand has only the id of the attempt. The address of a Prefect belongs to the reader, not to
+    the store, so the dashboard adds it."""
+    if runner := os.environ.get("BLOODCAST_RUNNER"):
+        return runner, os.environ.get("BLOODCAST_RUNNER_ID") or attempt, os.environ.get("BLOODCAST_RUNNER_LOG") or None
+    return ("Prefect", flow_run_id, None) if flow_run_id else ("command", attempt, None)
+
+
 def night_started(path: str | Path, forecast_date: str, flow_run_id: str | None = None) -> tuple:
     """Record the start and return what `night_finished` needs. If the store is locked by another writer the start
     row cannot be written; the finishing call then writes the whole row, so a night that fails on the lock is seen."""
@@ -348,9 +359,9 @@ def night_started(path: str | Path, forecast_date: str, flow_run_id: str | None 
             with conn:
                 _close_stale(conn)
                 conn.execute(
-                    "INSERT INTO night_runs (attempt_id, forecast_date, started_at, status, flow_run_id)"
-                    " VALUES (?, ?, ?, 'started', ?)",
-                    (attempt, str(forecast_date), began, flow_run_id),
+                    "INSERT INTO night_runs (attempt_id, forecast_date, started_at, status, flow_run_id, runner, runner_id, log_url)"
+                    " VALUES (?, ?, ?, 'started', ?, ?, ?, ?)",
+                    (attempt, str(forecast_date), began, flow_run_id, *started_by(attempt, flow_run_id)),
                 )
         finally:
             conn.close()
@@ -370,8 +381,8 @@ def night_committed(store: Store, started: tuple) -> None:
     )
     if done.rowcount == 0:  # the start row could not be written
         store.conn.execute(
-            "INSERT INTO night_runs (attempt_id, forecast_date, started_at, status, error_message, flow_run_id)"
-            " VALUES (?, ?, ?, 'ok', ?, ?)", (attempt, forecast_date, began, note, flow_run_id),
+            "INSERT INTO night_runs (attempt_id, forecast_date, started_at, status, error_message, flow_run_id, runner, runner_id, log_url)"
+            " VALUES (?, ?, ?, 'ok', ?, ?, ?, ?, ?)", (attempt, forecast_date, began, note, flow_run_id, *started_by(attempt, flow_run_id)),
         )
 
 
@@ -404,8 +415,8 @@ def night_finished(path: str | Path, started: tuple | None, error: BaseException
                 if done.rowcount == 0:  # the start row could not be written
                     conn.execute(
                         "INSERT INTO night_runs (attempt_id, forecast_date, started_at, finished_at, seconds, status,"
-                        " error_class, error_message, flow_run_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (attempt, forecast_date, began, *values, flow_run_id),
+                        " error_class, error_message, flow_run_id, runner, runner_id, log_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (attempt, forecast_date, began, *values, flow_run_id, *started_by(attempt, flow_run_id)),
                     )
         finally:
             conn.close()

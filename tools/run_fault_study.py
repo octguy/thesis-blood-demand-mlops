@@ -85,6 +85,7 @@ import json
 import multiprocessing
 import os
 import pickle
+import re
 import shutil
 import signal
 import sqlite3
@@ -443,7 +444,7 @@ ATTEMPT_LOG, LOST_FITS = "night_runs", "abandoned_versions"
 # the value, but where one has a value the other has one too. A link to MLflow must also lead to a run there.
 LINKS, NO_RUN = {"mlflow_run_id", "run_id"}, "a run that MLflow does not have"
 OWN = LINKS | {"recorded_at", "issued_at", "trace_id", "flow_run_id", "experiment_id", "at", "step_seconds", "fit_seconds", "gate_fit_seconds", "warm_up_seconds", "config_sha256", "pipeline_config_sha256", "path", "entered_at"}
-VERSIONS = {"model_version", "version", "champion", "challenger", "replaced", "kept", "replaces", "active_version", "initial_version"}
+VERSIONS = {"model_version", "version", "champion", "challenger", "against", "replaced", "kept", "replaces", "active_version", "initial_version"}
 
 
 def store_content(config: Path, same_run: bool) -> dict[str, list[str]]:
@@ -471,13 +472,41 @@ def store_content(config: Path, same_run: bool) -> dict[str, list[str]]:
     def own(key, value):
         return value if value in (None, "") else NO_RUN if key in LINKS and value not in in_mlflow else "filled"
 
+    version_token = re.compile(r"\bv(\d+)\b")
+
+    def remap_versions(value):
+        if isinstance(value, str):
+            return version_token.sub(lambda m: f"v[{models[m.group(1)]}]" if m.group(1) in models else m.group(0), value)
+        if isinstance(value, list):
+            return [remap_versions(v) for v in value]
+        if isinstance(value, dict):
+            return {k: remap_versions(v) for k, v in value.items()}
+        return value
+
     def plain(value, key=None):
         if isinstance(value, str) and value[:1] in ("{", "["):
             value = json.loads(value)
         if isinstance(value, dict):
+            if key == "configurations":
+                return {k: own("config_sha256", v) if k == "sha256" else plain(v, k) for k, v in value.items()}
+            if key == "decision_runs":
+                return {k: plain(v, "decision_run") for k, v in value.items()}
+            if key == "decision_run":
+                return {k: own("run_id", v) if k == "run" else own("config_sha256", v) if k in ("key", "sha256") else models.get(v, v) if k == "linked" else plain(v, k) for k, v in value.items()}
             return {models.get(k, k) if key == "runs" else k: own(k, v) if k in OWN else plain(v, k) for k, v in value.items()}
         if isinstance(value, list):
-            return [plain(v) for v in value]
+            items = [plain(v, key) for v in value]
+            if key == "configurations":
+                # Moving a copied store to another folder changes only paths inside ops.yaml (and thus its sha256),
+                # which appends a consecutive entry with identical settings; collapse adjacent identical settings only.
+                kept, last_sig = [], None
+                for item in items:
+                    sig = json.dumps({k: v for k, v in item.items() if k != "since"}, sort_keys=True, ensure_ascii=False)
+                    if sig != last_sig:
+                        kept.append(item)
+                        last_sig = sig
+                return kept
+            return items
         if isinstance(value, bytes):
             return hashlib.sha256(value).hexdigest()
         return models.get(value, value) if key in VERSIONS else value
@@ -485,7 +514,16 @@ def store_content(config: Path, same_run: bool) -> dict[str, list[str]]:
     for r in tables.get("entries", ()):  # as it was saved, it also says whether a night was open just then
         del r["used_from"]
     tables[ATTEMPT_LOG] = [{"forecast_date": r["forecast_date"], "status": r["status"]} for r in tables[ATTEMPT_LOG]]
-    tables["state"] = [{"key": r["key"], "value": plain({r["key"]: json.loads(r["value"])})} for r in tables["state"] if r["key"] != LOST_FITS]
+    tables["state"] = [
+        {
+            "key": r["key"],
+            "value": remap_versions(plain({r["key"]: json.loads(r["value"])}))
+            if r["key"] in ("decision_records", "shadow_trials", "shadow_flag")
+            else plain({r["key"]: json.loads(r["value"])}),
+        }
+        for r in tables["state"]
+        if r["key"] != LOST_FITS
+    ]
     return {name: sorted(json.dumps(plain(r), sort_keys=True, ensure_ascii=False) for r in found) for name, found in tables.items()}
 
 
@@ -507,8 +545,8 @@ def in_mlflow(config: Path) -> tuple[set, dict[str, dict]]:
     """The finished runs, and what the runs of the nights say about themselves."""
     with contextlib.closing(sqlite3.connect(f"file:{config.parent / 'mlflow.db'}?mode=ro", uri=True)) as con:
         done, said = {r[0] for r in con.execute("SELECT run_uuid FROM runs WHERE lifecycle_stage = 'active' AND status = 'FINISHED'")}, {}
-        for run, key, value in con.execute("SELECT p.run_uuid, p.key, p.value FROM params p JOIN tags t ON t.run_uuid = p.run_uuid AND t.key = 'origin' AND t.value = 'night'"):
-            said.setdefault(run, {})[key] = value
+        for run, key, value in con.execute("SELECT p.run_uuid, p.key, p.value FROM params p JOIN tags t ON t.run_uuid = p.run_uuid AND t.key IN ('run_type', 'origin') AND t.value = 'night'"):
+            said.setdefault(run, {})[{"forecast_date": "day", "data_file_sha256": "data_sha256"}.get(key, key)] = value
     return done, said
 
 
@@ -516,7 +554,7 @@ def own_run(row: dict, commit: str | None, done: set, said: dict) -> str:
     """Is the MLflow run that the store names for a night finished, and is it the run of this very night: its date, commit,
     data and recipe? `commit` None: the one of the recipe."""
     commit = commit or json.loads(row["recipe"])["identity"].get("git_head")
-    wanted = {"forecast_date": row["forecast_date"], "data_dvc_md5": row["dvc_md5"], "data_file_sha256": row["file_sha256"], "git_head": commit,
+    wanted = {"day": row["forecast_date"], "data_dvc_md5": row["dvc_md5"], "data_sha256": row["file_sha256"], "git_head": commit,
               "night_recipe_sha256": hashlib.sha256(row["recipe"].encode()).hexdigest()}
     run = row["mlflow_run_id"]
     return "" if run in done and all(wanted.values()) and {k: said.get(run, {}).get(k) for k in wanted} == wanted else "MLflow does not have the run of this night, or says something else"

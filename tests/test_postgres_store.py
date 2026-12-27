@@ -47,13 +47,15 @@ from test_daily import _fake_zenodo  # noqa: E402
 URL = os.environ.get("BLOODCAST_TEST_POSTGRES", "")
 needs_postgres = pytest.mark.skipif(not URL, reason="BLOODCAST_TEST_POSTGRES is not set")
 NIGHTS = 24
-CLOCK = {"recorded_at", "issued_at", "started_at", "finished_at", "seconds", "attempt_id", "trace_id", "flow_run_id", "run_id", "step_seconds"}
+CLOCK = {"recorded_at", "issued_at", "started_at", "finished_at", "seconds", "attempt_id", "trace_id", "flow_run_id", "run_id", "step_seconds", "decision_runs", "configurations", "runner_id"}
 
 
 @pytest.fixture
 def place():
     schema = f"t_{uuid.uuid4().hex}"
     yield f"{URL}#{schema}"
+    if not URL:  # the SQLite half of a test runs without a PostgreSQL server, and then there is no schema to drop
+        return
     conn = database.connect(f"{URL}#{schema}", 10)
     conn.script(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
     conn.close()
@@ -147,7 +149,7 @@ def test_the_same_nights_leave_the_same_rows(both):
         assert a == b, table
         # The last three are written by the nightly flow, not by run_day: test_the_daily_feed_goes_on_from_a_new_machine_every_night.
         assert a or table in ("night_runs", "received_days", "data_versions"), f"{table} is empty, so nothing was compared"
-    a, b = ({r["key"]: without_clock(json.loads(r["value"])) for r in rows(both[k][0], "state") if not r["key"].endswith("_at")} for k in ("sqlite", "postgres"))
+    a, b = ({r["key"]: without_clock(json.loads(r["value"])) for r in rows(both[k][0], "state") if not r["key"].endswith("_at") and r["key"] not in CLOCK} for k in ("sqlite", "postgres"))
     assert a == b
     evidence = [rows(both[k][0], "gate_evidence") for k in ("sqlite", "postgres")]
     assert [r["event_row"] for r in evidence[0]] == [r["event_row"] for r in evidence[1]]
@@ -358,7 +360,8 @@ def aws(both, tmp_path, monkeypatch):
     monkeypatch.setattr(cloud, "_s3", lambda: s3)
     monkeypatch.setattr(cloud, "_wait_for_mlflow", lambda: None)
     for key, value in {"OPS_CONFIG": str(config), "BLOODCAST_STORE_URL": url, "BLOODCAST_FILES": "s3://files",
-                       "MLFLOW_BACKEND_STORE_URI": url.replace("postgresql:", "postgresql+psycopg:")}.items():
+                       "MLFLOW_BACKEND_STORE_URI": url.replace("postgresql:", "postgresql+psycopg:"),
+                       "MLFLOW_TRACKING_URI": url.replace("postgresql:", "postgresql+psycopg:")}.items():
         monkeypatch.setenv(key, value)
     monkeypatch.setattr(database, "READER", f"reader_{name}")
     yield cloud, s3, archive, f"{url}#{path.stem}", path
@@ -881,7 +884,7 @@ def test_an_mlflow_error_does_not_keep_the_store_locked(kind, place, tmp_path, m
     store.set_state({"outcomes_pending": ["1"]})
     store.commit()
 
-    def publish(ctx, versions):
+    def publish(ctx, versions, lineage):
         ctx.store.set_state({"reached_mlflow": True})
         raise mlflow.exceptions.MlflowException("stopped answering")
 
@@ -950,3 +953,136 @@ def test_the_studies_refuse_the_address_of_a_deployment(monkeypatch, tmp_path):
     with pytest.raises(ValueError, match="store overrides"):
         compare(tmp_path / "out")
     assert not (tmp_path / "out").exists()
+
+
+@needs_postgres
+def test_an_old_design_is_shown_and_refused_until_the_new_history_is_loaded(aws, tmp_path, monkeypatch, capsys):
+    """What a deployment meets on AWS when the design changed: the pages show the old history at once, the night refuses it before
+    anything is written, `upgrade` completes the old store for the pages only, `load --replace` brings the new history, and
+    the next night goes on with that one."""
+    import json
+    import logging
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "docker/grafana"))
+    import operations_postgres
+
+    from bloodcast import flows
+
+    cloud, s3, archive, place, _ = aws
+    old_config = Path(os.environ["OPS_CONFIG"])
+    assert cloud.main(["load", str(archive)]) == 0
+    conn = database.connect(place, 10)  # as a store from before these columns and records
+    for column in ("runner", "runner_id", "log_url"):
+        conn.script(f"ALTER TABLE night_runs DROP COLUMN {column}")
+    conn.script("ALTER TABLE night_details DROP COLUMN baseline")
+    conn.script("DELETE FROM state WHERE key IN ('decision_records', 'decision_runs', 'shadow_trials', 'shadow_flag', 'notes', 'configurations')")
+    conn.script("INSERT INTO night_runs (attempt_id, forecast_date, started_at, status, flow_run_id) VALUES ('a', '2019-01-05', '2026-12-26T00:00:00+00:00', 'ok', 'flow-12345678')")
+    conn.close()
+
+    # The new design: a policy, another name of the model, the same store name.
+    before = yaml.safe_load(old_config.read_text())
+    models = {n: {"name": n, "kind": "residual_quantile", "base": b, "lookback_days": None} for n, b in (("weekly", "seasonal_naive"), ("average", "moving_average_7"))}
+    pipe = yaml.safe_load(Path(before["pipeline_config"]).read_text())
+    pipe["features"] |= {"level_window": 30, "level_min_periods": 10}
+    home = tmp_path / "new"
+    home.mkdir()
+    (home / "pipe.yaml").write_text(yaml.safe_dump(pipe))
+    ops = {k: v for k, v in before.items() if k not in ("retraining", "experiment", "registered_model")} | {
+        "pipeline_config": str(home / "pipe.yaml"), "daily_feed": True, "experiment": "training", "registered_model": "platelet-demand", "model": models["weekly"],
+        "policy": {"kind": "pool", "cadence_days": 7, "extreme_value_ratio": 50, "comparison_days": 7, "recheck_days": 7, "shadow_days": 3, "margin_percent": 0, "models": models},
+        "initial_validation": {**before["initial_validation"], "refit_every_days": 7}, "store_dir": str(home / "ops"), "mlflow_tracking_uri": f"sqlite:///{home / 'mlflow.db'}"}
+    config = home / "ops.yaml"
+    config.write_text(yaml.safe_dump(ops, sort_keys=False))
+    monkeypatch.setenv("OPS_CONFIG", str(config))
+    monkeypatch.setenv("BLOODCAST_SOURCE_REVISION", "b" * 40)
+    monkeypatch.setattr(flows, "get_run_logger", lambda: logging.getLogger("test"))
+    monkeypatch.setattr(flows, "create_markdown_artifact", lambda **_: None)
+    # Every job runs in this process, on the machine-local folder of this deployment.
+    monkeypatch.setenv("BLOODCAST_STORE_DIR", str(tmp_path / "machine"))
+    monkeypatch.setattr(cloud, "_flows", lambda *a: 0 if flows.nightly_flow.fn(str(config), "replay") else 1)
+    monkeypatch.setattr(cloud, "_prepare", lambda ops: None)
+
+    def board(sql):
+        store = Store(place, readonly=True)
+        try:
+            return store.query(sql.replace("$__from", "0").replace("$__to", "9999999999999").replace("${env}", "bloodcast-prod").replace("__MLFLOW_URL__", "http://m").replace("__PREFECT_URL__", ""))
+        finally:
+            store.conn.close()
+
+    def tracked():
+        """Every row that MLflow keeps."""
+        admin = database.connect(place.partition("#")[0] + "#public", 10)
+        try:
+            names = [r[0] for r in admin.execute("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name")]
+            return {n: sorted(map(repr, admin.execute(f'SELECT t::text FROM public."{n}" t').fetchall())) for n in names}
+        finally:
+            admin.close()
+
+    [night] = board(operations_postgres.FLOW_RUNS)
+    assert (night["run"], night["status_link"]) == ("attempt …a", "") and "log" not in night and night["dataset"].endswith("2019-01-04")
+    assert board(operations_postgres.DECISIONS) == [] and board(operations_postgres.CHALLENGER)[0]["value"] == "not recorded"
+
+    kept, files = tracked(), s3.keys("files", "")
+    stored = {t: rows(place, t) for t in ("forecasts", "model_events", "state", "night_runs")}
+    monkeypatch.setenv("BLOODCAST_RELEASE_NOTE", "a reason does not make two designs one")
+    for command in (["night"], ["run", "pause", "--reason", "x", "--by", "y"], ["answer", "add", "--day", "2019-01-24", "--unknown", "--by", "y"]):
+        assert cloud.main(command) == 1
+        said = capsys.readouterr().out
+        assert "was made by another design" in said and "./job.sh load s3://BUCKET/history/2019.tar --replace" in said and "platelet-demand" in said
+    assert cloud.main(["load", str(archive), "--replace"]) == 1 and "The history in the archive was made by another design" in capsys.readouterr().out
+    assert tracked() == kept and s3.keys("files", "") == files and {t: rows(place, t) for t in stored} == stored
+    monkeypatch.delenv("BLOODCAST_RELEASE_NOTE")
+
+    with received.owned(place) as mine:
+        assert mine and cloud.main(["upgrade"]) == 1 and "A night is running" in capsys.readouterr().out
+    assert cloud.main(["upgrade"]) == 0  # for the pages: the old store gets its columns and its records, MLflow nothing
+    told = board(operations_postgres.DECISIONS)
+    assert told and told[-1]["why"] == "first model" and "/#/models/both/versions/1" in told[-1]["candidate_link"]
+    assert tracked() == kept and rows(place, "forecasts") == stored["forecasts"]
+    capsys.readouterr()
+
+    # The new history, made elsewhere in files, as infra/ecs/make-history.sh does.
+    with monkeypatch.context() as local:
+        for name in ("BLOODCAST_STORE_URL", "MLFLOW_TRACKING_URI", "BLOODCAST_STORE_DIR"):
+            local.delenv(name)
+        mlflow.set_tracking_uri(ops["mlflow_tracking_uri"])
+        for name in ("training", "evaluations", "nights"):
+            mlflow.create_experiment({"nights": "nightly"}.get(name, name), artifact_location=str(home / "artifacts" / name))
+        flows.bootstrap_flow.fn(str(config))
+        for _ in range(12):
+            flows.nightly_flow.fn(str(config), "replay")
+    parts = {"ops": home / "ops", "mlflow": home / "mlflow", "source": home / "source"}
+    for folder in ("mlflow", "source"):
+        parts[folder].mkdir()
+    shutil.copyfile(home / "mlflow.db", parts["mlflow"] / "mlflow.db")
+    shutil.copytree(home / "artifacts", parts["mlflow"] / "artifacts")
+    shutil.copyfile(pipe["source"]["path"], parts["source"] / "fake.csv")
+    from bloodcast.ops.store import create_backup
+
+    create_backup(parts, home / "backup")
+    with tarfile.open(home / "new.tar", "w") as tar:
+        tar.add(home / "backup", arcname=".")
+    assert cloud.main(["load", str(home / "new.tar")]) == 1 and "already has a history" in capsys.readouterr().out
+    assert cloud.main(["load", str(home / "new.tar"), "--replace"]) == 0, capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "BACKUP OK" in said and "LOADED, last night 2019-01-12" in said
+    old = mlflow.get_tracking_uri()
+    try:
+        assert cloud.main(["night"]) == 0, capsys.readouterr().out
+        assert "NIGHT OK, last forecast 2019-01-13" in capsys.readouterr().out
+        store = Store(place, readonly=True)
+        state, versions = store.get_state(), {r["model_version"] for r in store.query("SELECT DISTINCT model_version FROM forecasts")}
+        store.conn.close()
+        assert (state["policy"]["kind"], state["registered_model"], state["outcomes_pending"]) == ("pool", "platelet-demand", [])
+        client = mlflow.MlflowClient(os.environ["MLFLOW_TRACKING_URI"])
+        assert [m.name for m in client.search_registered_models()] == ["platelet-demand"] and versions <= {str(v.version) for v in client.search_model_versions("name='platelet-demand'")}
+        assert not [e.name for e in client.search_experiments() if e.name.startswith("both")]
+    finally:
+        mlflow.set_tracking_uri(old)
+    assert json.loads(json.dumps(state["decision_runs"]))
+
+
+@needs_postgres
+def test_upgrade_refuses_an_empty_store(aws, capsys):
+    cloud, *_ = aws
+    assert cloud.main(["upgrade"]) == 1 and "load a history first" in capsys.readouterr().out
