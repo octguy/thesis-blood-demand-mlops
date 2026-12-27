@@ -18,7 +18,7 @@
 - Số đo chính: pinball trung bình ba phân vị 0,1, 0,5, 0,9 của khoảng **người dùng thấy**, trừ T5. Kèm theo MAE, độ phủ, độ rộng khoảng. Chênh lệch dương là phương án nêu trước tốt hơn.
 - Khoảng tin cậy 95%: bootstrap theo cặp, khối 14 ngày (kèm 7 và 28), 10.000 lần, hạt giống 42. Khối không vắt qua hai lần chạy riêng. Trung bình bảy mô hình: lấy trung bình theo ngày trước, rồi mới lấy mẫu lại ngày.
 - Bốn cách kết luận như cũ: có lợi rõ; kém rõ; không có khác biệt nào xảy ra; chưa đủ bằng chứng.
-- **Năm phép so chính** (đánh dấu ★) được hiệu chỉnh chung bằng Holm ở mức 5%, với p hai phía từ chính bootstrap khối 14. Các phép còn lại chỉ để mô tả, không hiệu chỉnh, và phải ghi như vậy.
+- **Sáu phép so chính** (đánh dấu ★) được hiệu chỉnh chung bằng Holm ở mức 5%, với p hai phía từ chính bootstrap khối 14. Các phép còn lại chỉ để mô tả, không hiệu chỉnh, và phải ghi như vậy.
 - Ngày 01/03/2019 không có số thật: điền bằng số của 7 ngày trước cho đầu vào, không chấm.
 - Chính sách được phát lại bằng `bloodcast.policy.replay` từ dự báo cuốn chiếu. Bản phát lại **không** gồm cổng chặn huấn luyện lại; trên dữ liệu đúng, cổng không chặn lần nào trong 2019.
 - Bản phát lại với thiết lập đang dùng phải trùng dự báo đã lưu của nghiên cứu 2018 và 2019 (sai lệch không quá 1e-8). Không trùng thì dừng, không báo kết quả.
@@ -97,6 +97,18 @@ Câu hỏi của người làm khóa luận ngày 27/12/2026: vì sao có ít c�
 2. **Phản ứng nhanh:** cảnh báo 4 trong 28 ngày, so mô hình trên 14 ngày, shadow 7 ngày, hai lần so cách nhau 7 ngày; so với thiết lập đang dùng và với B.
 3. **Cảnh báo thì huấn luyện lại ngay:** khi cảnh báo mức 7 mở, mô hình đang dùng được học lại đến hết ngày hôm trước và dùng ngay, rồi đếm lại 90 ngày từ đó; không so mô hình khác, không shadow; hai lần cách nhau ít nhất 28 ngày. So với B.
 4. **Độ trễ:** với mỗi đợt tăng thật đã liệt kê trong `reports/thesis_study/method_review/IIIa/rises.csv` và các đợt tăng của 2019 tìm bằng đúng quy tắc đó: số ngày từ lúc bắt đầu tăng đến khi cảnh báo mở, và phần tăng đã nằm trong mức nền 90 ngày và trong bước chỉnh khoảng vào lúc đó.
+
+## T12. Cách chọn biến có phụ thuộc quá nhiều vào năm dùng để chọn không?
+
+Câu hỏi của người làm khóa luận ngày 27/12/2026. Đã biết: nhóm biến được chọn trên riêng năm 2017, chỉ cần pinball giảm là được thêm, không cần giảm rõ; trên 2018 chỉ một trong bảy mô hình được lợi rõ; bộ biến không bao giờ được chọn lại khi vận hành.
+
+Tính dự báo cuốn chiếu cho **mọi** tổ hợp của sáu nhóm biến (64 tổ hợp, luôn kèm hai biến ban đầu), bảy mô hình, ba năm 2017, 2018, 2019, huấn luyện lại mỗi 30 ngày, thông số của bước 1 (thông số dùng khi chọn biến lần đầu), pinball trước khi chỉnh khoảng, như [giao thức so sánh](giao-thuc-so-sanh.md).
+
+1. **Bảng chuyển năm:** chạy đúng quy tắc chọn cũ trên từng năm, rồi chấm bộ được chọn trên hai năm còn lại, cạnh hai mốc: chỉ hai biến ban đầu, và cả sáu nhóm.
+2. ★ Bộ chọn trên 2017 so với hai biến ban đầu, chấm trên **2019**, trung bình bảy mô hình.
+3. **Độ ổn định:** lấy mẫu lại các khối 14 ngày của năm 2017 1.000 lần (cùng các khối cho mọi tổ hợp và mô hình) và chọn lại mỗi lần. Báo tỷ lệ mỗi nhóm được chọn và tỷ lệ ra đúng bộ đang dùng.
+4. **Cái giá của việc chọn sai:** trên 2019, chênh lệch giữa bộ đang dùng và bộ tốt nhất của chính 2019. Đây là mức trần, dùng thông tin tương lai.
+5. **Có nên chọn lại biến khi vận hành không:** bộ chọn trên 2018 so với bộ chọn trên 2017, cùng chấm trên 2019. Chỉ mô tả.
 
 ## Vận hành và kiểm tra bởi agent
 
