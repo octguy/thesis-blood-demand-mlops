@@ -290,7 +290,7 @@ def test_a_store_with_the_old_names_gets_the_plain_ones_and_nothing_else_changes
                 db.execute(f"UPDATE {table_} SET key = ? WHERE key = ?", (old, new))
         db.commit()
     older = lab.dump()
-    assert "thesis.page" in str(older) and "workbench." not in str(older["experiment tags"] + older["run tags"])
+    assert "thesis.page" in str(older) and not any(r.startswith("('workbench.") for t in ("experiment tags", "run tags", "model tags") for r in older[t])
     capsys.readouterr()
     lab.run(*studies)
     planned = capsys.readouterr().out
