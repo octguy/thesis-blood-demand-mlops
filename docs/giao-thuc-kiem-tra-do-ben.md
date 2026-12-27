@@ -89,6 +89,15 @@ Mô tả, không kiểm định, cho A, S2, B, C, hai năm: tỷ lệ thực t�
 
 Chỉ chạy ở nơi được phép và chỉ báo kết luận bằng chữ. Đã biết C tốt hơn S1 rõ, nhưng chưa tách được phần nào tạo ra. Chạy thêm S2 và B trên cùng các đêm, cùng thiết lập. Không con số nào ra khỏi `data/private_reports/`.
 
+## T11. Phát hiện và phản ứng nhanh hơn có giúp không?
+
+Câu hỏi của người làm khóa luận ngày 27/12/2026: vì sao có ít cảnh báo giữa hai lần huấn luyện lại, và MLOps không phải nên phản ứng nhanh hơn sao? Trung bình bảy mô hình khởi đầu, năm 2018 và 2019, chỉ để mô tả.
+
+1. **Mức trần:** nếu biết trước tương lai và mỗi khối 28 ngày dùng mô hình tốt nhất của chính khối đó, pinball thấp hơn B bao nhiêu? Đây là phần lợi lớn nhất mà việc đổi giữa bảy mô hình có thể đem lại. Nó dùng thông tin tương lai, nên không phải một chính sách, và phải được ghi như vậy.
+2. **Phản ứng nhanh:** cảnh báo 4 trong 28 ngày, so mô hình trên 14 ngày, shadow 7 ngày, hai lần so cách nhau 7 ngày; so với thiết lập đang dùng và với B.
+3. **Cảnh báo thì huấn luyện lại ngay:** khi cảnh báo mức 7 mở, mô hình đang dùng được học lại đến hết ngày hôm trước và dùng ngay, rồi đếm lại 90 ngày từ đó; không so mô hình khác, không shadow; hai lần cách nhau ít nhất 28 ngày. So với B.
+4. **Độ trễ:** với mỗi đợt tăng thật đã liệt kê trong `reports/thesis_study/method_review/IIIa/rises.csv` và các đợt tăng của 2019 tìm bằng đúng quy tắc đó: số ngày từ lúc bắt đầu tăng đến khi cảnh báo mở, và phần tăng đã nằm trong mức nền 90 ngày và trong bước chỉnh khoảng vào lúc đó.
+
 ## Vận hành và kiểm tra bởi agent
 
 - **O1.** Nhật ký vận hành trên AWS đến ngày 26/01/2027: đêm đúng giờ, đêm lỗi, thời gian mỗi đêm.
