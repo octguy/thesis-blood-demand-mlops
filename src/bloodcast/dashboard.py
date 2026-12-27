@@ -203,24 +203,31 @@ def _colours(mode: str) -> str:
     return ";".join(f"--{name}:{value}" for name, value in COLOURS[mode].items())
 
 
-def card(seen: rel.Reliability, mode: str = "light") -> str:
+def card(seen: rel.Reliability, mode: str = "light", *, ops_start=None) -> str:
     """The page itself. Every value is a number or a date, so nothing from the store can become markup."""
     warned, day, n = bool(seen.warnings), seen.target, len(seen.days)
     weekday, monday = WEEKDAYS[day.day_of_week], rel.last_monday(day)
+
+    first = pd.Timestamp(ops_start) if ops_start else pd.NaT
+    since = f" · tính từ dự báo đầu tiên ngày {first:%d/%m}" if first > monday else ""
+
+    def history(value, start):
+        return "—" if start < first else _bags(value)
+
     sign = '<span class="sign" role="img" aria-label="Cảnh báo"></span>' if warned else ""
     over = "&nbsp;" if not n else f"Mới có {n} ngày" if n < rel.ENOUGH_DAYS else f"{n} ngày gần nhất"
     box = "f warning" if warned else "f"
     # The strip below counts the same days: where fewer than 8 in 10 were inside, the page names the aim and claims nothing.
     often = "Khoảng 8 trong 10 ngày nằm trong mức này" if n and not warned and 10 * seen.inside >= 8 * n else "Mục tiêu: 8 trong 10 ngày nằm trong mức này"
     # On a Monday the last week is the last seven days: one number, said once.
-    last_week = "" if monday == day - 7 * rel.DAY else f'<div><b>{_bags(seen.last_week)}</b>Trung bình tuần trước <span class="w">({monday:%d/%m}–{monday + 6 * rel.DAY:%d/%m})</span></div>'
+    last_week = "" if monday == day - 7 * rel.DAY else f'<div><b>{history(seen.last_week, monday)}</b>Trung bình tuần trước <span class="w">({monday:%d/%m}–{monday + 6 * rel.DAY:%d/%m})</span></div>'
     error = "chưa có" if seen.error is None else f"{_decimal(seen.error)} <span>{UNIT}</span>"
     return f"""<style>{STYLE}</style><div class="bc" style="{_colours(mode)}">
 <div class="d" role="heading" aria-level="2"><span class="when">{weekday}, {day:%d/%m/%Y}</span></div><div class="g">
 <div class="{box}"><div class="l">Dự kiến dùng</div><div class="n">{sign}{seen.bags:.0f} <span>{UNIT}</span></div><div class="x"><b>{CONCLUSION[seen.conclusion]}</b>{reason(seen)}</div></div>
 <div class="error"><div class="l">Sai số trung bình</div><div class="n">{error}</div><div class="x">{over}</div></div>
 <div class="range"><div class="l">Có thể thấp đến – cao đến</div><div class="n">{seen.lower:.0f} – {seen.upper:.0f} <span>{UNIT}</span></div><div class="x">{often}</div></div></div>
-<div class="h" role="heading" aria-level="3">Lịch sử nhu cầu gần nhất</div><div class="m"><div><b>{_bags(seen.last_seven)}</b>Trung bình 7 ngày qua <span class="w">({_dates([day - 7 * rel.DAY + k * rel.DAY for k in range(7)])})</span></div>{last_week}<div><b>{_bags(seen.same_weekday)}</b>{weekday} tuần trước ({day - 7 * rel.DAY:%d/%m})</div></div>
+<div class="h" role="heading" aria-level="3">Lịch sử nhu cầu gần nhất{since}</div><div class="m"><div><b>{history(seen.last_seven, day - 7 * rel.DAY)}</b>Trung bình 7 ngày qua <span class="w">({_dates([day - 7 * rel.DAY + k * rel.DAY for k in range(7)])})</span></div>{last_week}<div><b>{history(seen.same_weekday, day - 7 * rel.DAY)}</b>{weekday} tuần trước ({day - 7 * rel.DAY:%d/%m})</div></div>
 {_strip(seen)}
 </div>"""
 
@@ -290,7 +297,7 @@ def _monthly(snap: dict, target: pd.Timestamp) -> None:
         if not panel.open:
             return
         rows = pd.DataFrame([*(snap.get("monitoring") or []), *(snap.get("unscored") or [])])
-        history = rel.monthly_history(rows, target)
+        history = rel.monthly_history(rows, target, snap.get("pending_totals", ()))
         if history.empty:
             st.caption("Chưa có ngày nào trước ngày dự báo.")
             return
@@ -377,7 +384,12 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
         else:
             where = {rel.INSIDE: "trong", rel.ABOVE: "cao hơn", rel.BELOW: "thấp hơn"}[str(rel.where(actual, seen.lower, seen.upper))]
             st.write(f"**Thực tế ngày {seen.target:%d/%m} (biết sau khi dự báo): {_bags(actual)}**, {where} mức đã báo.")
-    st.html(card(seen, _mode()))
+    if snap.get("pending_totals"):
+        st.caption(f"Thẻ này dùng số liệu lúc lập dự báo ngày {seen.target:%d/%m/%Y}.")
+    st.html(card(seen, _mode(), ops_start=state.get("ops_start")))
+    for item in snap.get("pending_totals", ()):
+        value = "ghi “Chưa biết”" if item["total"] is None else f"nhập {_bags(item['total'])}"
+        st.write(f"**{pd.Timestamp(item['day']):%d/%m}** đã {value}, dùng từ dự báo ngày {pd.Timestamp(item['first_night']):%d/%m/%Y}.")
     _entry_link(env, product)
     if overlay_on():
         _definitions(seen, state)

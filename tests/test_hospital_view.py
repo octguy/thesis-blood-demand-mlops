@@ -436,3 +436,21 @@ def test_the_definitions_name_the_level_that_is_in_force(monkeypatch):
 def test_the_difference_is_given_with_its_interval_in_both_directions(low, high, says):
     seen = rel.Reliability(rel.CALM, compared_days=365, error_year=13.0, average_error_year=14.0, extra=(low, high))
     assert says in dash.against_the_average(seen) and "95%" in dash.against_the_average(seen)
+
+
+def test_demand_before_the_first_forecast_and_later_entries_are_labelled_separately():
+    rows = scored([40, 70, 70, 90], end="2018-04-23")
+    missed = scored([None], end="2018-04-24").to_dict("records")
+    pending = [{"day": "2018-04-24", "total": 67, "first_night": "2018-04-26"}]
+    app = show(rows, {**DEMO, "ops_start": "2018-04-20"}, {**LATEST, "target_date": "2018-04-25"},
+               unscored=missed, pending_totals=pending)
+    assert "tính từ dự báo đầu tiên ngày 20/04" in read(app).text
+    assert "— Thứ Tư tuần trước (18/04)" in read(app).text
+    assert any("lúc lập dự báo ngày 25/04/2018" in c.value for c in app.caption)
+    assert any("24/04** đã nhập 67 túi, dùng từ dự báo ngày 26/04/2018" in m.value for m in app.markdown)
+    monthly = rel.monthly_history(pd.concat([rows, pd.DataFrame(missed)]), pd.Timestamp("2018-04-25"), pending)
+    assert rel.month_totals(monthly)[0] == 337
+    assert len(monthly) == 5 and len(rows) == 4
+    changes = [{"day": "2018-04-20", "total": None}, {"day": "2018-04-23", "total": 0}]
+    corrected = rel.monthly_history(rows, pd.Timestamp("2018-04-25"), changes)
+    assert rel.month_totals(corrected)[0] == 140 and rows.actual.sum() == 270

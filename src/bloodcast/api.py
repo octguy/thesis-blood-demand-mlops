@@ -32,7 +32,7 @@ from prometheus_client import (
 from prometheus_client.core import GaugeMetricFamily
 
 from . import operations_page
-from .ops import database
+from .ops import database, received
 from .ops.store import SNAPSHOT_DAYS, Store, export_zip, has_table, reported_days, target_coverage
 
 app = FastAPI(
@@ -420,6 +420,16 @@ def snapshot(
 ) -> dict:
     """Batched read-only dashboard snapshot (single SQLite read transaction, DB/WAL-invalidated cache)."""
     path, sig_before = _db_sig(env)
+    payload = _issued_snapshot(path, sig_before, env, days)
+    # The entry log changes independently of the forecast database and its cache.
+    if env == "prod" and payload["latest"]:
+        pending = received.pending_totals(path, payload["latest"]["target_date"])
+        if pending:
+            return {**payload, "pending_totals": pending}
+    return payload
+
+
+def _issued_snapshot(path, sig_before, env: str, days: int) -> dict:
     key = (env, int(days))
     with _CACHE_LOCK:
         hit = _SNAPSHOT_CACHE.get(key)

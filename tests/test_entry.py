@@ -644,3 +644,22 @@ def test_csv_example_and_feedback_belong_to_the_table(behind, monkeypatch):
         assert message not in before and message in table.split("</details>")[0]
     assert send(client, HEAD + two_days(behind)).status_code == 303
     assert "Đã lưu 2 ngày" in client.get("/").text.split('<details class="card" open>')[1]
+
+
+def test_snapshot_separates_late_totals_from_issued_forecasts_even_on_a_cache_hit(fresh_behind, monkeypatch):
+    from bloodcast import api
+
+    monkeypatch.setenv("BLOODCAST_DB", str(fresh_behind.db))
+    client = TestClient(api.app)
+    before = client.get("/snapshot").json()
+    assert "pending_totals" not in before and before["unscored"][0]["date"] == "2019-01-01"
+    entry.save(fresh_behind.cfg, "2019-01-01", unknown=True, by="lan")
+    assert client.get("/snapshot").json()["pending_totals"][0]["total"] is None
+    entry.save(fresh_behind.cfg, "2019-01-01", 12, 55, by="lan")
+    after = client.get("/snapshot").json()
+    assert after.pop("pending_totals") == [{"day": "2019-01-01", "total": 67, "first_night": "2019-01-03"}]
+    assert before == after
+    assert run(fresh_behind) == ["2019-01-03"]
+    settled = client.get("/snapshot").json()
+    assert "pending_totals" not in settled
+    assert settled["monitoring"][0]["actual"] == 67

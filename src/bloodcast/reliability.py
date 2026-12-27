@@ -135,7 +135,7 @@ def where(actual, lower, upper) -> np.ndarray:
     return np.select([bags > upper, bags < lower], [ABOVE, BELOW], INSIDE)
 
 
-def monthly_history(rows: pd.DataFrame, target: pd.Timestamp) -> pd.DataFrame:
+def monthly_history(rows: pd.DataFrame, target: pd.Timestamp, pending=()) -> pd.DataFrame:
     """Calendar days up to yesterday, including gaps. Never substitute a filled value for actual use."""
     if rows.empty:
         return rows
@@ -145,8 +145,12 @@ def monthly_history(rows: pd.DataFrame, target: pd.Timestamp) -> pd.DataFrame:
         return history
     history = history.reindex(pd.date_range(history.index[0], target - DAY))
     history["lower"], history["upper"] = served_range(history)
-    if "actual" not in history:
-        history["actual"] = np.nan
+    history["actual"] = pd.to_numeric(history.get("actual", np.nan))
+    # Staff can reconcile the latest totals without changing the assessment at issue time.
+    for item in pending:
+        day = pd.Timestamp(item["day"])
+        if day in history.index:
+            history.at[day, "actual"] = item["total"]
     history["error"] = (history["actual"] - history["forecast"]).abs()
     history["where"] = np.where(history[["actual", "forecast", "lower", "upper"]].notna().all(axis=1),
                                 where(history["actual"], history["lower"], history["upper"]), "")
