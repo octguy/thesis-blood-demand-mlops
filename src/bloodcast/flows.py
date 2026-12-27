@@ -1,4 +1,4 @@
-"""Prefect orchestration for the nightly blood-demand MLOps loop (`ops/daily.py`).
+"""Nightly blood-demand MLOps loop (`ops/daily.py`), run by Prefect or directly in a one-off job.
 
 Flows:
 - `bootstrap_flow`:  runs once before operations (computes validation reference, trains initial champion).
@@ -51,10 +51,6 @@ from zipfile import ZipFile
 import pandas as pd
 import yaml
 from mlflow import MlflowClient
-from prefect import flow, get_run_logger, task
-from prefect.artifacts import create_markdown_artifact
-from prefect.cache_policies import NO_CACHE
-from prefect.states import Completed
 
 from . import development, privacy
 from .artifacts import json_bytes
@@ -66,6 +62,15 @@ from .ops.store import close_stale_attempts, export_zip, night_finished, night_s
 from .run_tags import experiment_name
 from .tracking import environment_snapshot, prune_inference_traces
 from .validate import DataValidationError
+
+DIRECT = os.environ.get("BLOODCAST_DIRECT") == "1"
+if DIRECT:
+    from .direct import NO_CACHE, Completed, create_markdown_artifact, flow, get_run_logger, runtime, task
+else:
+    from prefect import flow, get_run_logger, runtime, task
+    from prefect.artifacts import create_markdown_artifact
+    from prefect.cache_policies import NO_CACHE
+    from prefect.states import Completed
 
 
 @task(cache_policy=NO_CACHE)
@@ -120,9 +125,7 @@ def night(ctx, day: str) -> dict:
     path = getattr(ctx.store, "path", None)
     attempt = None
     try:
-        from prefect.runtime import flow_run
-
-        run_id = flow_run.id
+        run_id = runtime.flow_run.id
     except Exception:  # noqa: BLE001
         run_id = None
     ctx.flow_run_id = run_id
@@ -796,9 +799,7 @@ def _before_serving() -> bool:
 
 
 def _own_deployment() -> str | None:
-    from prefect.runtime import deployment
-
-    return deployment.id
+    return runtime.deployment.id
 
 
 def _stop_own_schedule(log) -> None:
@@ -1134,13 +1135,14 @@ def deployments(config: str, mode: str, stored: dict, paused: bool = False) -> l
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(
-        description="Run or schedule the bloodcast operational loop with Prefect"
-    )
-    p.add_argument("command", choices=[
-        "bootstrap", "night", "challenger", "rollback", "pause", "resume", "serve", "serve-verify",
-        "submit", "status", "quiesce", "schedule", "ready",
-    ])
+    p = argparse.ArgumentParser(description="Run or schedule the bloodcast operational loop")
+    commands = ["bootstrap", "night", "challenger", "rollback", "pause", "resume"]
+    if DIRECT:
+        logging.basicConfig(format="%(message)s")
+        logging.getLogger("bloodcast").setLevel(logging.INFO)
+    else:
+        commands.extend(["serve", "serve-verify", "submit", "status", "quiesce", "schedule", "ready"])
+    p.add_argument("command", choices=commands)
     p.add_argument("target", nargs="?", help="submit: deployment name (nightly, rollback, pause, resume, challenger...)")
     p.add_argument("--param", action="append", default=[], metavar="KEY=VALUE", help="submit: flow parameter")
     p.add_argument("--timeout", type=float, default=1800, help="submit, quiesce: seconds to wait")

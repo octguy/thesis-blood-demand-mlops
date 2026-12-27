@@ -14,7 +14,7 @@ data="$PWD/${BLOODCAST_SOURCE_DIR:-data/external/zenodo_procurement/extracted/da
 
 # Mã trong container: một dịch vụ MLflow, bootstrap, chạy lần lượt mọi đêm, rồi sao lưu ra stdout (kèm checksum từng tệp).
 docker run --rm -i --network none -v "$data:/source:ro" -e UNTIL="$until" -e BLOODCAST_IMAGE_ID="${image##*@}" \
-  -e OPS_CONFIG=configs/public/ops_zenodo_prod2019.yaml -e BLOODCAST_STORE_DIR=/ops -e BLOODCAST_TRACE_PUBLIC=1 \
+  -e OPS_CONFIG=configs/public/ops_zenodo_prod2019.yaml -e BLOODCAST_STORE_DIR=/ops -e BLOODCAST_TRACE_PUBLIC=1 -e BLOODCAST_DIRECT=1 \
   -e BLOODCAST_ALLOW_DIRTY="${BLOODCAST_ALLOW_DIRTY:-}" -e MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false \
   -e MLFLOW_TRACKING_URI=http://127.0.0.1:5000 "$image" bash -s >"$out.part" <<'JOB'
 set -euo pipefail
