@@ -167,7 +167,10 @@ def test_a_key_is_refused_when_the_value_is_no_longer_unusual(evenings):  # noqa
         return stop.value
 
     old = ask()
-    entry.save(run_.path, day(0).date(), 0, value - 60, by="minh", reason="typing")  # raises the usual level
+    higher = dict(by="minh", reason="typing")  # raises the usual level, and is itself above the value: that one is ordinary now
+    with pytest.raises(entry.NeedsConfirmation) as stop:
+        entry.save(run_.path, day(0).date(), 0, value + 60, **higher)
+    entry.save(run_.path, day(0).date(), 0, value + 60, **higher, confirmed=stop.value.key)
     again = ask(old.key)
     assert str(value) in str(again) and again.key != old.key
     text = HEAD + f"{day(1):%d/%m/%Y},0,{value},,typing\n"
