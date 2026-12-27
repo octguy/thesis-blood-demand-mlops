@@ -154,6 +154,12 @@ test.describe('platelets 2019', () => {
     await expect(page.locator('.bc .f')).toContainText('28 ngày gần nhất dự báo sai nhiều hơn bình thường');
     await expect(page.locator('.bc .range .n')).toHaveText('57 – 120 túi');
     await openMonths(page, !!hasTouch);
+    await page.setViewportSize({ width: 320, height: 720 });
+    const overflow = () => page.locator('.bm').evaluate(month => month.querySelector('table')!.scrollWidth - month.clientWidth);
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    await press(page, page.getByRole('button', { name: /^03\/2019/ }), !!hasTouch);
+    await expect(page.locator('.bm')).toContainText('Tháng 03/2019');
+    expect(await overflow()).toBeLessThanOrEqual(0);
     await expect(page.getByText('Sai số trung bình tính theo dự báo trước khi làm tròn.')).toBeVisible();
     await press(page, page.getByRole('button', { name: /^02\/2019/ }), !!hasTouch);
     await expect(page.locator('.bm')).toContainText('Tháng 02/2019');

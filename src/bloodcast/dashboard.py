@@ -94,6 +94,7 @@ STYLE = """
 .bc .p:not(:has(u))+.a{display:none}
 }
 @media(max-width:390px){.bm{margin-inline:-12px}}
+@media(max-width:359px){.bm th,.bm td{padding-left:8px}.bm .r i{width:1em}}
 """.replace("SIGN", SIGN)
 
 
