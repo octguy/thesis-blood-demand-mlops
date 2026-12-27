@@ -261,7 +261,7 @@ def shown(record: dict) -> dict[str, str]:
     kind = record["kind"] if record["status"] != "kept" else ""
     return {
         "started": record["started"], "candidate": " · ".join(filter(None, (versions or ("none" if record["manual"] or not kind else "not registered"), kind))),
-        "why": record["why"], "compared with": f"v{record['compared_with']}" if record["compared_with"] else "nothing before it" if record["initial"] else "no version",
+        "why": record["why"], "compared with": f"v{record['compared_with']}" if record["compared_with"] else "none, first model" if record["initial"] else "no version",
         "quality check": record["check"]["text"], "shadow trial": record["trial"]["text"], "outcome": record["outcome"],
         "in service": f"{service['from']} – {'now' if service['current'] else service['to']} · {service['nights']} nights served" if service else never,
         "dataset": f"{record['dataset'][:8]}{' · to ' + record['through'] if record['through'] else ''}" if record["dataset"] else "not recorded",
