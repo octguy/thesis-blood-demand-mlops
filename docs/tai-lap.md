@@ -1,4 +1,53 @@
-# Tái lập lần phát lại 2019 từ gói bằng chứng
+# Tái lập kết quả trên dữ liệu tiểu cầu Zenodo
+
+## Tự tính bảng 4a và 4b cho năm 2018 và 2019
+
+Từ thư mục trống, dùng Bash trên Linux (x86_64 hoặc aarch64, glibc), Git, curl, Python 3.12 có venv và libgomp. Dành khoảng 4 GB RAM và một giờ mỗi năm (Core i3-10100F mất 56 phút cho 2018, 32 phút cho 2019). Không cần Docker, máy chủ MLflow hay quyền truy cập DVC. Giữ hướng dẫn này ở cửa sổ khác vì bước sau chuyển về mã đã khóa.
+
+```bash
+set -e
+git clone https://github.com/octguy/thesis-blood-demand-mlops.git bloodcast
+cd bloodcast
+git switch --detach 87f873049fdd9eb3d91cd8189fbe1173381d3e32
+python3.12 -m venv .venv
+.venv/bin/pip install --require-hashes --no-deps -r requirements.lock.txt
+.venv/bin/pip install --no-deps -e .
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+d=data/external/zenodo_procurement
+mkdir -p "$d"
+curl -fL --retry 3 'https://zenodo.org/records/14651033/files/data%2Bcode.zip?download=1' -o "$d/data+code.zip"
+echo "020019181ef072f9e0b2547f6c2fefa1bc4ebfa9c3489a7c3ae92916e87b9d97  $d/data+code.zip" | sha256sum -c -
+.venv/bin/python -m zipfile -e "$d/data+code.zip" "$d/extracted"
+ln -s zenodo_procurement/extracted/data+code/All16-19_feature+demand.csv data/external/
+echo "31bb59b343dd6d01cebfa683be6de87e9adb14b0ed59d0aade4806ed0d80b6d4  data/external/All16-19_feature+demand.csv" | sha256sum -c -
+```
+
+Dùng đúng bản khóa ở commit trên (NumPy 2.4.6, pandas 3.1.2, scikit-learn 1.9.1, LightGBM 4.7.0, XGBoost CPU 3.4.1, MLflow 3.18.0). Hai năm chạy độc lập, dùng sẵn các lựa chọn trong `reports/thesis_study/`. Giữ cây mã sạch và bỏ các biến `MLFLOW_*`, `BLOODCAST_*` nếu có.
+
+```bash
+.venv/bin/python tools/run_policy_study.py --year 2018 --output ../study-2018
+```
+
+**Riêng 2019** cần tag gốc `prod2019-protocol-v2` trỏ đúng vào HEAD. Nếu lệnh fetch báo không tìm thấy tag trên GitHub, chỉ chạy được 2018. Cần chờ chủ kho công bố tag, không tự tạo tag hoặc sửa cấu hình.
+
+```bash
+git fetch origin tag prod2019-protocol-v2
+.venv/bin/python tools/run_policy_study.py --year 2019 --output ../study-2019
+```
+
+Trong mỗi thư mục `../study-2018`, `../study-2019`, mở `metrics.csv` và `comparisons.csv` để đối chiếu [bảng 4a và 4b](meetings/2026-12-26-bao-cao-tien-do.md). Vòng lặp và bản phát lại phải khớp cả 365 ngày ở cả năm cách (`differences.csv` chỉ có tiêu đề). Không chấm ngày thiếu 01/03/2019.
+
+| Năm | Ngày chấm | Pinball A và S1 | S2 | B | C | Mức giảm từ A sang C và khoảng tin cậy 95% |
+|---|---:|---:|---:|---:|---:|---:|
+| 2018 | 365 | 3,906 | 3,932 | 3,918 | 3,918 | −0,013 [−0,040, 0,014] |
+| 2019 | 364 | 4,777 | 4,742 | 4,760 | 4,772 | 0,005 [−0,062, 0,132] |
+
+**Không cần gói của nhóm** để tính các bảng trên. Bạn cũng có thể [tự phát lại bằng demo](van-hanh.md) trên bản `main` hiện hành rồi chạy `./demo verify` để [kiểm tra độc lập](nghien-cuu.md#kiểm-tra-một-lịch-sử-production) lịch sử mình vừa tạo. Gói gốc chưa có đường tải công khai nên bạn chưa thể xác nhận từng dự báo, phiên bản và quyết định trong lịch sử Production của nhóm.
+
+## Kiểm tra lịch sử Production khi đã có gói bằng chứng
+
+Phần sau dùng gói của lần chạy cũ. Bảng `fixed`, `scheduled` và phép thử Ridge bên dưới thuộc thiết kế trước.
+
 
 Chỉ cần gói `bundle-…` (thư mục do `./demo seal` tạo), Linux, Python 3.12 và Git. Không cần máy chủ nào của nhóm. Bước cài thư viện cần mạng; các bước sau không cần.
 
@@ -48,7 +97,7 @@ for f in daily summary pairs; do cmp "$GOI/evaluation/$f.csv" "../danh-gia/$f.cs
 
 Trên cùng loại máy, ba tệp giống hệt từng byte. Nếu khác, so từng số theo bảng dưới.
 
-## Khi nào coi là khớp
+### Khi nào coi là khớp
 
 `a` là số đã lưu, `b` là số tính lại.
 
