@@ -46,7 +46,7 @@
 {\small Phần học máy và vòng đời mô hình: \todo{họ tên}. Hạ tầng: \todo{họ tên thành viên phụ trách}.}
 \end{frame}
 
-\begin{frame}{Người dùng bệnh viện chỉ thấy dự báo}\nguon{ảnh chụp sau đêm cuối của lần chạy 2019, 23/12/2026}
+\begin{frame}{Trang dự báo trong lượt phát lại với Ridge}\nguon{ảnh chụp sau đêm cuối của lần chạy 2019, 23/12/2026}
 \begin{columns}[c,onlytextwidth]\column{.34\textwidth}
 \begin{itemize}\setlength{\itemsep}{7pt}
 \item Trung vị và khoảng 80\%
@@ -58,15 +58,16 @@
 \column{.64\textwidth}\centering\anh[width=.97\linewidth]{web-du-bao}\end{columns}
 \end{frame}
 
-\begin{frame}{Bốn vai trò, bốn giao diện}\nguon{mã nguồn và cấu hình Docker Compose}
+\begin{frame}{Năm vai trò trong bản Docker Compose}\nguon{mã nguồn và cấu hình Docker Compose}
 \centering\vspace{.2cm}\small
 \begin{tabular}{@{}p{3.7cm}p{4.1cm}p{5.6cm}@{}}\toprule
 Vai trò & Giao diện & Việc chính\\\midrule
 Người dùng bệnh viện & Trang web & xem dự báo, đối chiếu\\[3pt]
+Người nhập số liệu & Trang nhập số liệu & nhập, sửa, xác nhận số liệu\\[3pt]
 Người giám sát MLOps & Grafana, chỉ đọc & xem chất lượng, cảnh báo, quyết định\\[3pt]
 Kỹ sư học máy & MLflow Dev và Production & so thí nghiệm, xem hồ sơ mô hình\\[3pt]
 Người bảo trì & Prefect, lệnh \texttt{./demo} & nhật ký, tạm dừng, quay về, kiểm chứng\\\bottomrule
-\end{tabular}\par\vspace{.6cm}\raggedright\normalsize
+\end{tabular}\par\vspace{.35cm}\raggedright\normalsize
 SQLite giữ lịch sử chính thức. Giao diện hiển thị không ghi vào lịch sử dự báo.\par\vspace{.15cm}
 Chuyển sang Production bằng mã nguồn và cấu hình, không chuyển mô hình.
 \end{frame}
@@ -74,34 +75,34 @@ Chuyển sang Production bằng mã nguồn và cấu hình, không chuyển mô
 \begin{frame}{Mỗi đêm là một giao dịch dữ liệu}\nguon{mã nguồn, ops/daily.py}
 \centering\vspace{.3cm}
 \begin{tikzpicture}[node distance=.3cm,b/.style={draw=black!30,rounded corners=2pt,align=center,minimum height=1.7cm,text width=2.05cm,font=\footnotesize,fill=lam!7},>={Latex}]
-\node[b](a){Nhận số thực\\hôm qua};
+\node[b](a){Nhận và kiểm tra số liệu};
 \node[b,right=of a](c){Chấm điểm, hiệu chỉnh, cảnh báo};
-\node[b,right=of c](d){Kết thúc chạy song song};
-\node[b,right=of d](e){Xét huấn luyện lại};
+\node[b,right=of c](d){Xét kết quả chạy song song};
+\node[b,right=of d](e){So mô hình nếu cần, xét lịch huấn luyện};
 \node[b,right=of e](f){Phát hành dự báo\\hôm nay};
 \draw[->](a)--(c);\draw[->](c)--(d);\draw[->](d)--(e);\draw[->](e)--(f);
 \end{tikzpicture}\par\vspace{.7cm}\raggedright
 \begin{itemize}\setlength{\itemsep}{6pt}
-\item Lỗi giữa chừng thì cả đêm không được ghi, rồi chạy lại.
+\item Thiếu số hay số khác thường thì dừng, hỏi lại rồi chạy tiếp.
 \item Đêm bị lỡ được chạy bù theo đúng thứ tự.
 \item Vai trò phiên bản và bản ghi MLflow được đồng bộ sau khi SQLite đã ghi xong.
 \end{itemize}
 \end{frame}
 
-\begin{frame}{Mô hình mới phải qua hai bước so sánh}\nguon{mã nguồn; các ngưỡng 5\% và khoảng cách 14 ngày chưa có căn cứ thống kê}
+\begin{frame}{Cách C trong cấu hình Production}\nguon{configs/public/ops\_zenodo\_prod2019.yaml và ops/policies.py, 27/12/2026}
 \centering\vspace{.1cm}
-\begin{tikzpicture}[node distance=.45cm,b/.style={draw=black!30,rounded corners=2pt,align=center,minimum height=1.45cm,text width=3cm,font=\footnotesize},>={Latex}]
-\node[b](a){Ứng viên học\\thêm dữ liệu mới};
-\node[b,right=of a,fill=lam!10](g){\textbf{Cổng chất lượng}\\28 ngày, dung sai 5\%};
-\node[b,right=of g,fill=lam!10](s){\textbf{Chạy song song}\\14 ngày};
-\node[b,right=of s,fill=green!12](p){\textbf{Thay mô hình}\\nếu không kém hơn};
+\begin{tikzpicture}[node distance=.4cm,b/.style={draw=black!30,rounded corners=2pt,align=center,minimum height=1.45cm,text width=3cm,font=\footnotesize},>={Latex}]
+\node[b](a){Vượt cận trên\\ít nhất 7 trong\\28 ngày};
+\node[b,right=of a,fill=lam!10](g){\textbf{So 7 mô hình}\\trên 28 ngày\\có số thật};
+\node[b,right=of g,fill=lam!10](s){\textbf{Chạy song song}\\28 ngày nếu có\\ứng viên tốt hơn};
+\node[b,right=of s,fill=green!12](p){\textbf{Thay mô hình}\\nếu pinball\\vẫn thấp hơn};
 \draw[->](a)--(g);\draw[->](g)--(s);\draw[->](s)--(p);
 \end{tikzpicture}\par\vspace{.55cm}\raggedright
-\textbf{Khi nào xét ứng viên} (Adaptive 6 có thử lại):
+\textbf{Khởi đầu bằng hồi quy phân vị tuyến tính.}
 \begin{itemize}\setlength{\itemsep}{4pt}
-\item đủ 90 ngày kể từ lần xét trước; hoặc
-\item 6 trong 28 ngày vượt cận trên, và đủ 14 ngày kể từ lần xét trước;
-\item cảnh báo còn mở thì xét lại sau mỗi 14 ngày.
+\item Hai lần so cách nhau ít nhất 28 ngày có số thật. Hòa thì giữ mô hình cũ.
+\item Mỗi 90 ngày huấn luyện lại theo lịch. Giữ bản cũ nếu độ lệch trung bình trên 28 ngày vượt ngưỡng khoảng 2,6 túi.
+\item Các cảnh báo khác, kể cả PSI, chỉ báo cho người giám sát.
 \end{itemize}
 \end{frame}
 
@@ -110,13 +111,13 @@ Chuyển sang Production bằng mã nguồn và cấu hình, không chuyển mô
 \begin{tikzpicture}[every node/.style={align=center}]
 \fill[lam!15] (0,0) rectangle (7.6,1.5);\fill[do!10] (7.6,0) rectangle (13,1.5);
 \draw[very thick,ink] (7.6,-.3)--(7.6,1.8);
-\node at (3.8,.75){\textbf{Dev, đến hết 31/12/2018}\\\small chọn biến, mô hình, chính sách, diễn tập};
+\node at (3.8,.75){\textbf{Phát triển đến hết 31/12/2018}\\\small chọn biến, mô hình và thông số};
 \node at (10.3,.75){\textbf{Production, năm 2019}\\\small phát lại theo giao thức cố định};
 \end{tikzpicture}\par\vspace{.6cm}\raggedright
 \begin{itemize}\setlength{\itemsep}{6pt}
 \item Năm 2019 \textbf{không phải} tập kiểm tra chưa từng thấy. Một backtest và một lượt phát lại với chính sách cũ đã được xem ngày 06/12/2026.
 \item Dữ liệu là của một bệnh viện ở Nam Ninh, Trung Quốc, không phải bệnh viện của đề tài.
-\item Các mức quyết định 1\%, 2\% và 8 trên 12 tháng được đặt theo quy ước.
+\item Nhóm chọn C để trình diễn sau khi biết kết quả năm 2019. Chưa có bằng chứng C dự báo tốt hơn các cách đơn giản hơn. Đến 27/12/2026, bản trên AWS chưa chuyển sang C.
 \end{itemize}
 \end{frame}
 
@@ -133,7 +134,7 @@ Chuyển sang Production bằng mã nguồn và cấu hình, không chuyển mô
 \column{.37\textwidth}{\small Pinball, thấp hơn là tốt hơn}\par\vspace{.3cm}
 Hệ thống bắt đầu bằng gradient boosting, một lựa chọn chủ quan.\par\vspace{.3cm}
 Mô hình tuyến tính tốt hơn mô hình cây. \textbf{Bốn mô hình tuyến tính gần như ngang nhau.}\par\vspace{.3cm}
-Nay dùng Ridge + phân vị phần dư, hai biến, không có thời tiết.
+Lần đó nhóm chọn Ridge kèm phân vị phần dư, hai biến, không có thời tiết.
 \end{columns}
 \end{frame}
 
@@ -158,7 +159,7 @@ Chính sách với Ridge & Pinball phục vụ & Độ phủ (\%) & Ngày vượ
 Giữ nguyên mô hình & 4.022 & 79.7 & 52\\
 Theo lịch 90 ngày & 3.984 & 79.2 & 46\\
 Lịch + 4 ngày vượt & 3.971 & 79.2 & 46\\
-Lịch + 6 ngày vượt (đang dùng) & 3.976 & 80.0 & 42\\\bottomrule
+Lịch + 6 ngày vượt (Adaptive 6) & 3.976 & 80.0 & 42\\\bottomrule
 \end{tabular}\par\vspace{.35cm}\raggedright\normalsize
 \begin{itemize}\setlength{\itemsep}{3pt}
 \item Adaptive 6 so với lịch (số âm: tốt hơn): $-0.008$, khoảng tin cậy 95\% $[-0.023,\,0.003]$, \textbf{có chứa 0}.
@@ -168,11 +169,11 @@ Lịch + 6 ngày vượt (đang dùng) & 3.976 & 80.0 & 42\\\bottomrule
 {\small\coso{2018}{Diễn tập 2018: \kq{2018/nights} trên \kq{2018/planned} đêm, \kq{2018/failed} lần lỗi và \kq{2018/interrupted} lần bị ngắt đã được chạy lại, kiểm chứng \texttt{COMPLETE}, đạt \kq{2018/pass} phép.}{\cho{diễn tập 2018: số đêm, lần thử lại, kết luận kiểm chứng}}}
 \end{frame}
 
-\begin{frame}{Kết quả phát lại Production 2019}\nguon{\coso{2019}{gói 2019, mã băm \kq{2019/seal}}{sẽ sinh từ gói kết quả đã kiểm chứng}}
+\begin{frame}{Phát lại Production 2019 với Ridge ngày 23/12/2026}\nguon{\coso{2019}{gói 2019, mã băm \kq{2019/seal}}{sẽ sinh từ gói kết quả đã kiểm chứng}}
 \vspace{.1cm}
 \coso{2019}{{\centering\small\begin{tabular}{@{}lrrrr@{}}\toprule
 Phương án & Pinball phục vụ & MAE & Độ phủ (\%) & Ngày vượt cận trên\\\midrule
-Adaptive 6 có thử lại (đang dùng) & \kq{2019/adaptive_6_retry/pinball} & \kq{2019/adaptive_6_retry/mae} & \kq{2019/adaptive_6_retry/coverage} & \kq{2019/adaptive_6_retry/above}\\
+Adaptive 6 có thử lại & \kq{2019/adaptive_6_retry/pinball} & \kq{2019/adaptive_6_retry/mae} & \kq{2019/adaptive_6_retry/coverage} & \kq{2019/adaptive_6_retry/above}\\
 Theo lịch 90 ngày & \kq{2019/scheduled/pinball} & \kq{2019/scheduled/mae} & \kq{2019/scheduled/coverage} & \kq{2019/scheduled/above}\\
 Giữ nguyên mô hình & \kq{2019/fixed/pinball} & \kq{2019/fixed/mae} & \kq{2019/fixed/coverage} & \kq{2019/fixed/above}\\
 MA7 kèm phân vị phần dư & \kq{2019/ma7/pinball} & \kq{2019/ma7/mae} & \kq{2019/ma7/coverage} & \kq{2019/ma7/above}\\\bottomrule
@@ -183,7 +184,7 @@ Cả hai khoảng tin cậy đều chứa 0. \textbf{Lượt cũ bằng gradient
 {\small Đây là phát lại nhanh, không phải một năm hoạt động thật.}
 \end{frame}
 
-\begin{frame}{Lịch sử có thể được kiểm tra lại từ dữ liệu gốc}\nguon{tools/verify\_production.py, tools/reproduce\_run.py}
+\begin{frame}{Kiểm chứng hai gói bằng chứng dùng Ridge}\nguon{tools/verify\_production.py, tools/reproduce\_run.py}
 \begin{columns}[t,onlytextwidth]\column{.31\textwidth}
 \textbf{Bằng chứng}\par\vspace{.2cm}{\small Mỗi đêm lưu đầu vào, đặc trưng, phân vị, điểm, quyết định, commit và mã băm.}
 \column{.31\textwidth}
@@ -192,27 +193,27 @@ Cả hai khoảng tin cậy đều chứa 0. \textbf{Lượt cũ bằng gradient
 \textbf{Tái lập}\par\vspace{.2cm}{\small Huấn luyện lại từ dữ liệu gốc rồi so với số đã lưu, biên $10^{-8}$.}
 \end{columns}\vspace{.8cm}
 \coso{2018}{Diễn tập 2018: \texttt{COMPLETE}, đạt \kq{2018/pass} phép.}{\cho{kết luận kiểm chứng 2018}} \coso{2019}{Năm 2019: \texttt{COMPLETE}, đạt \kq{2019/pass} phép.}{\cho{kết luận kiểm chứng 2019}}\par\vspace{.35cm}
-{\small Cả hai gói 2018 và 2019 đã được tái lập trên ARM và x86-64, đủ 19 phép. Tái lập được không có nghĩa là dự báo đủ tin cậy cho bệnh viện.}
+{\small Hai gói đã được tái lập trên ARM và x86-64, đủ 19 phép. Kết quả này không xác nhận một lượt chạy với C. Tái lập được không có nghĩa là dự báo đủ tin cậy cho bệnh viện.}
 \end{frame}
 
 \begin{frame}{Hạn chế}\nguon{báo cáo, Chương 7}
 \begin{itemize}\setlength{\itemsep}{8pt}
 \item Một chuỗi dữ liệu, của một bệnh viện ở Nam Ninh. Năm 2019 đã được xem một phần.
-\item Biến và mô hình được chọn trên năm 2018. Thứ tự mô hình không lặp lại trên năm 2019.
-\item Cổng chất lượng nghiêng về ứng viên. Bước chạy song song 14 ngày nhiễu.
-\item Một số ngưỡng được đặt theo quy ước.
-\item Cảnh báo chỉ hiện trên màn hình. Chưa có đăng nhập.
+\item Ở lượt cũ, biến và mô hình được chọn trên năm 2018. Thứ tự mô hình không lặp lại trên năm 2019.
+\item Với Adaptive 6, cổng chất lượng nghiêng về ứng viên. Bước chạy song song 14 ngày nhiễu.
+\item Các mức 1\%, 2\% và 8 trên 12 tháng của nghiên cứu cũ là quy ước.
+\item Cảnh báo chỉ hiện trên màn hình. Trong bản Compose, chỉ trang nhập số liệu yêu cầu đăng nhập.
 \item Chưa có đánh giá của người dùng.
 \end{itemize}
 \end{frame}
 
 \begin{frame}{Kết luận và hướng phát triển}\nguon{báo cáo, Chương 7}
-Quy trình chạy trọn hai năm dữ liệu, kiểm chứng và tái lập được. Lợi ích của huấn luyện lại thích ứng chưa được chứng minh ở cả hai năm. Ridge tốt hơn gradient boosting trên năm 2018, nhưng không tốt hơn trên năm 2019.\par\vspace{.25cm}
+Hai lượt phát lại với Ridge đã được kiểm chứng và tái lập. Lợi ích của huấn luyện lại thích ứng chưa được chứng minh ở cả hai năm. Ridge tốt hơn gradient boosting trên năm 2018, nhưng không tốt hơn trên năm 2019.\par\vspace{.25cm}
 \textbf{Đã thử thêm trên năm 2018, không đổi hệ thống:} {\small huấn luyện lại mỗi 1, 7, 90 ngày không khác nhau rõ; cộng sai lệch trung vị 14 ngày làm dự báo kém đi; cảnh báo theo độ lớn không mở lần nào; mốc do PELT tìm thấy thay đổi khi thêm dữ liệu.}\par\vspace{.25cm}
 \textbf{Việc tiếp theo}
 \begin{enumerate}\setlength{\itemsep}{3pt}
 \item So sánh hai loại mô hình trên nhiều năm. Tìm cách phản ứng với đợt tăng tháng 12.
-\item Cổng chất lượng cân bằng hơn; gửi cảnh báo; phân quyền.
+\item Đánh giá thêm cách C, gửi cảnh báo và phân quyền.
 \item Đánh giá trên dữ liệu và với người dùng của bệnh viện trong đề tài.
 \end{enumerate}\vspace{.2cm}
 {\large\bfseries Cảm ơn. Mời hội đồng đặt câu hỏi.}
