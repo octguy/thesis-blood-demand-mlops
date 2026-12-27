@@ -631,7 +631,7 @@ def test_date_and_log_distinguish_first_unknown_and_confirmed_correction(behind,
     key = question.text.split('type="checkbox" name="confirm" value="')[1].split('"')[0]
     assert post(client, day="01/01/2019", emergency="0", regular="0", reason="typing", confirm=key).status_code == 303
     body = client.get("/").text
-    assert "Lúc nhập (giờ Việt Nam)" in body and "—</td>" not in body and "Ngày dùng túi" in body
+    assert "Lúc nhập (giờ thật)" in body and "—</td>" not in body and "Ngày dùng túi" in body
     zero, filled, first = body.split('<table class="log">')[1].split("<tbody>")[1].split("</tr>")[:3]
     assert "Nhập nhầm số" in zero and "Xác nhận số đúng" in zero and "0 (0 + 0)" in zero
     assert 'data-label="Số cũ">chưa biết' in filled and "Bổ sung số" in filled
@@ -672,7 +672,7 @@ def test_csv_example_and_feedback_belong_to_the_table(behind, monkeypatch):
     assert client.get("/template.csv").status_code == 401
     sample = signed_in(client).get("/template.csv")
     assert sample.headers["content-disposition"].startswith("attachment")
-    assert f'"{entry.REASONS["unreliable"]}"' in sample.content.decode("utf-8-sig")
+    assert entry.REASONS["unreliable"] in sample.content.decode("utf-8-sig") and not any("," in reason for reason in entry.REASONS.values())  # nobody has to quote one
     assert entry._table(sample.content)[-1][1]["chua_biet"] == "x"
     for reply, message in ((send(client, HEAD + "01/01/2019,-1,2,,"), "Chưa lưu dòng nào"),
                            (send(client, HEAD + "01/01/2019,0,0,,"), "Cần xác nhận, chưa lưu")):

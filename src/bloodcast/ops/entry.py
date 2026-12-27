@@ -51,7 +51,7 @@ REASONS = {
     "late_paper": "Có thêm phiếu của ngày đó",
     "double": "Đã đếm trùng",
     "source": "Nguồn số liệu đã đính chính",
-    "unreliable": "Số cũ không đáng tin, chưa có số đúng",
+    "unreliable": "Số cũ không đáng tin (chưa có số đúng)",
 }
 COLUMNS = ("ngay", "cap_cuu", "thuong", "chua_biet", "ly_do")  # the fields of the one-day form; the last two are optional
 # Where the numbers of that check are defined, for a configuration that has none of its own: the comparison that chose
@@ -330,7 +330,7 @@ def _fields(day, emergency, regular, unknown: bool, reason: str) -> tuple[pd.Tim
     if reason and reason not in REASONS:
         raise Refused("Lý do không có trong danh sách.")
     if reason == "unreliable" and not unknown:
-        raise Refused('Lý do “Số cũ không đáng tin, chưa có số đúng” chỉ dùng khi chọn “Chưa biết”. Đã có số đúng thì chọn lý do khác.')
+        raise Refused('Lý do “Số cũ không đáng tin (chưa có số đúng)” chỉ dùng khi chọn “Chưa biết”. Đã có số đúng thì chọn lý do khác.')
     return day, value, reason
 
 
@@ -501,7 +501,7 @@ def _write(desk: Desk, log, after: dict, content: bytes, reading: pd.Timestamp |
         receipt += f" Dùng từ dự báo {_vn(first)}."
     elif not waits and not warning:
         said.append(f"KỊP cho dự báo tiếp theo ({_vn(first)}).")
-        receipt += f" Kịp cho dự báo ngày {_vn(first)}."
+        receipt += f" {'Kịp cho' if first_day >= desk.today else 'Dùng từ'} dự báo ngày {_vn(first)}."
     elif warning and not waits:
         receipt += f" Dùng từ dự báo ngày {_vn(first)}, khi đã bổ sung các ngày còn thiếu."
     if not warning and not waits and any(value[0] is None for _, value, *_ in rows):

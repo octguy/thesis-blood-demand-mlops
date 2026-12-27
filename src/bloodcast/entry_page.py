@@ -253,8 +253,9 @@ def _saved_values(desk: entry.Desk, cells: dict, entries: dict, day: str, typed:
             f'{" data-typed" if typed else ""}>{escape(text)}</div>')
 
 
-def _log(recent: list[dict]) -> str:
-    labels = ("Lúc nhập (giờ Việt Nam)", "Người nhập", "Ngày dùng túi", "Số cũ", "Số mới", "Lý do", "Xác nhận số bất thường", "Dùng từ dự báo")
+def _log(recent: list[dict], live: bool) -> str:
+    # In a replay the clock of the computer stands beside days of another year.
+    labels = ("Lúc nhập" if live else "Lúc nhập (giờ thật)", "Người nhập", "Ngày dùng túi", "Số cũ", "Số mới", "Lý do", "Xác nhận số bất thường", "Dùng từ dự báo")
     header = "".join(f'<th scope="col">{label}</th>' for label in labels)
     rows = []
     for r in recent:
@@ -265,7 +266,7 @@ def _log(recent: list[dict]) -> str:
                   entry.REASONS.get(r["reason"], action), "Xác nhận số đúng" if r["confirmed"] else "Không cần", _day(r["first_night"]))
         shown = [escape(value) for value in values]
         shown[2] = f'<a href="./?day={values[2]}">{values[2]}</a>'
-        rows.append("<tr>" + "".join(f'<td{" class=n" if label in ("Số cũ", "Số mới") else ""} data-label="{label}">{value}</td>' for label, value in zip(labels, shown)) + "</tr>")
+        rows.append("<tr>" + "".join(f'<td{"" if label in ("Người nhập", "Lý do") else " class=n"} data-label="{label}">{value}</td>' for label, value in zip(labels, shown)) + "</tr>")
     body = "".join(rows) or f'<tr><td colspan="{len(labels)}">Chưa có lần nhập nào.</td></tr>'
     return f'<table class="log"><thead><tr>{header}</tr></thead><tbody>{body}</tbody></table>'
 
@@ -318,9 +319,6 @@ def logout(request: Request, form: dict = Depends(_form)) -> Response:
 # --- Enter a day ----------------------------------------------------------------------------------------------------
 
 
-REPLAY = '<p class="hint">Hệ thống đang chạy lại dữ liệu cũ, nên ngày này khác ngày trên lịch.</p>'
-
-
 def _forecast_link() -> str:
     url = os.environ.get("BLOODCAST_FORECAST_URL", "").strip()
     return f'<a href="{escape(url, quote=True)}">Xem trang dự báo</a>' if url.startswith(("https://", "http://")) else ""
@@ -342,7 +340,7 @@ def _gaps(desk: entry.Desk, entries: dict, cells: dict) -> str:
     for name, days in (("Chưa nhập", left), ("Đã ghi “Chưa biết”", marked)):
         links = [f'<a href="./?day={_day(d)}">{_day(d)}</a>' for d in days if warning or (desk.today - d).days < 60]
         if links:
-            lines.append(f'{name}: {", ".join(links)}.')
+            lines.append(f'{name}{"" if warning or name == "Chưa nhập" else " trong 60 ngày gần đây"}: {", ".join(links)}.')
     if warning and desk.asks and len(left) == 1:  # the usual evening: a reminder about one day, not a fault of what somebody is doing
         day = _day(left[0])
         return _note("remind", f"Nhớ nhập ngày {day}{' (hôm nay)' if left[0] == desk.today else ''}",
@@ -384,7 +382,7 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
 <header><h1>{escape(TITLE)}</h1>{_forecast_link()}
 <form method="post" action="logout">{token}<button class="quiet">Đăng xuất ({escape(session["name"])})</button></form></header>
 {note if rows is None else ""}
-<div class="card"><p style="margin-top:0">Hôm nay của hệ thống: <strong>{_day(desk.today)}</strong>. {_deadline(desk, reading)}</p>{"" if desk.live else REPLAY}{gaps}</div>
+<div class="card"><p style="margin-top:0">Hôm nay của hệ thống: <strong>{_day(desk.today)}</strong>. {_deadline(desk, reading)}</p>{gaps}</div>
 {asked}
 <form class="card" method="post" action="save" novalidate>{token}
 <div class="field"><label for="day">Ngày (ngày/tháng/năm)</label><input id="day" name="day" type="text" inputmode="numeric" autocomplete="off" placeholder="ví dụ 09/01/2018" value="{escape(day, quote=True)}" aria-describedby="saved" required>
@@ -404,7 +402,7 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
 <form method="post" action="save-days" enctype="multipart/form-data">{token}
 <a href="template.csv" download>Tải bảng mẫu CSV</a>
 <p class="hint">Ghi ngày theo dạng ngày/tháng/năm, ví dụ 09/01/2018. Khi chưa biết số, ghi <code>x</code> vào cột <code>chua_biet</code> và để trống hai ô số. Có số thì để trống cột này.</p>
-<p class="hint">Chỉ ghi <code>ly_do</code> khi sửa số đã có, đúng một trong các lý do sau. Lý do có dấu phẩy thì đặt trong dấu ngoặc kép.</p>
+<p class="hint">Chỉ ghi <code>ly_do</code> khi sửa số đã có, đúng một trong các lý do sau.</p>
 <ul class="hint">{"".join(f"<li>{escape(v)}</li>" for v in entry.REASONS.values())}</ul>
 {feedback if not key else ""}
 <div class="field"><label for="rows">Dán bảng CSV</label><textarea id="rows" name="rows" rows="8" spellcheck="false" placeholder="{",".join(entry.COLUMNS)}">
@@ -416,7 +414,7 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
 {tick if rows is not None else ""}
 <button>Lưu tất cả</button></form></details>
 <h2>Nhật ký nhập{f" ({len(recent)} lần gần nhất)" if recent else ""}</h2>
-{_log(recent)}
+{_log(recent, desk.live)}
 <p class="hint">Trong ngoặc: cấp cứu + thường. Bấm vào ngày dùng túi để sửa số của ngày đó.</p><script>{PICK}</script>""", status)
 
 
