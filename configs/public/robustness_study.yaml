@@ -6,3 +6,5 @@ holm_alpha: 0.05
 fast: {alert_level: 4, monitor_days: 28, compare_days: 14, shadow_days: 7, recheck_days: 7}
 selection_draws: 1000
 selection_window: 365
+short_history_days: 337   # length of the first training period of T4, 2016-01-30 to 2016-12-31
+main_draws: 50000

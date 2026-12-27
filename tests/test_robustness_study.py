@@ -111,9 +111,10 @@ def test_all_checks_on_small_bank(tmp_path, monkeypatch):
            "predictors": {"initial": ["dev_lag_1"], "candidates": {"a": ["dev_lag_7"]}, "selection_rule": "min_pinball",
                           "start": "2014-12-01", "end": "2014-12-31"},
            "models": {m: {"base": {"kind": "quantile_regression", "params": {"alpha": .01}}} for m in MODELS}}
-    options = {**tool.read(tool.CONFIG), "selection_window": 15, "selection_draws": 5}
-    rules = {"alert": {"levels": [2]}, "shadow": {"days": [0, 4]}}
-    workers = SimpleNamespace(map=map)
+    options = {**tool.read(tool.CONFIG), "selection_window": 15, "selection_draws": 5, "main_draws": 200, "continuous_start": "2014-12-01"}
+    rules = {"alert": {"levels": [2, 3]}, "shadow": {"days": [0, 4]}}
+    monkeypatch.setattr(tool, "gate_log", lambda home, run: {})
+    workers = SimpleNamespace(map=lambda f, work, chunksize=1: map(f, work))
 
     def fake(cache, name, spec, periods, frame, gaps, *args):
         index = pd.date_range(periods[0][0], periods[-1][1])
@@ -124,16 +125,67 @@ def test_all_checks_on_small_bank(tmp_path, monkeypatch):
     monkeypatch.setattr(study, "OUT", tmp_path)
     tool.write(tmp_path / "1_selected_predictors.yaml", "models: {quantile_regression: {added: []}, lightgbm: {added: [a]}}")
     tool.write(tmp_path / "method_review/IIIa/rises.csv", "rise\n2015-01-01\n")
-    assert tool.t1(tmp_path / "T1", runs, cfg, rules, workers)["distinct_cells"] == 6
+    assert tool.t1(tmp_path / "T1", runs, cfg, rules, workers)["distinct_cells"] == 10
     tool.t2(tmp_path / "T2", runs)
     tool.t3(tmp_path / "T3", runs, options)
-    tool.t4(tmp_path / "T4", continuous)
+    tool.t4(tmp_path / "T4", continuous, options)
     tool.t5(tmp_path / "T5", runs, options)
     tool.t11(tmp_path / "T11", runs, options)
     tool.t12(tmp_path / "T12", runs, cfg, options, workers)
     assert tool.stars(tmp_path / "stars", runs, cfg, options)["comparisons"] == 6
     assert "2016-01-03" not in (tmp_path / "T5/daily_losses.csv").read_text()
     assert len(pd.read_csv(tmp_path / "T12/stability.csv")) == 2
+    assert set(pd.read_csv(tmp_path / "T12/operational.csv").policy) == {"C", "scheduled", "alert"}
+    assert pd.read_csv(tmp_path / "T1/anova.csv").groupby("year").share.sum().round(9).eq(1).all()
+
+
+def test_years_are_resampled_apart_and_p_is_centred():
+    days = pd.date_range("2015-12-01", "2016-02-10")
+    apart = pd.Series(np.where(days.year == 2015, 5., -5.), days)
+    assert np.ptp(tool.resampled(apart, 3, 50, 1)) == pytest.approx(0)  # a mixture of the years would vary
+    assert np.ptp(tool.resampled(apart, 3, 50, 1, tool.circle)) == pytest.approx(0)
+    noise = pd.Series(np.random.default_rng(3).normal(size=len(days)), days)
+    found = tool.compare(noise + 2, BOOT, 500)
+    assert found["p"] == pytest.approx(1 / 501) and found["p_circular"] == pytest.approx(1 / 501)
+    assert tool.compare(noise * 0, BOOT, 500)["p"] == 1
+
+
+def test_equal_cells_take_the_least_work():
+    cells = pd.Series(1., pd.MultiIndex.from_tuples([(90, 7, 28), (0, 7, 14), (0, 8, 42), (0, 0, 0), (1, 4, 0)]))
+    assert tool.least(cells) == (0, 0, 0)
+    assert tool.least(cells.drop((0, 0, 0))) == (0, 8, 42)
+    cells[(90, 7, 28)] = .5
+    assert tool.least(cells) == (90, 7, 28)
+
+
+def test_short_history_ignores_what_is_older_than_its_window(tmp_path):
+    days = pd.date_range(end="2016-01-31", periods=160)
+    y = pd.Series(np.random.default_rng(5).integers(1, 30, len(days)).astype(float), days)
+    run = synthetic(tmp_path / "a", 2016, y)
+    frame, spec = run.frame, run.s["specs"][tool.QR]
+    first = tool.last_days(40)(frame, spec, "2016-01-01", 10, "2016-01-31", ())
+    older = frame.copy()
+    older.loc[:pd.Timestamp("2016-01-01") - pd.Timedelta(days=41), "y"] += 500
+    pd.testing.assert_frame_equal(first, tool.last_days(40)(older, spec, "2016-01-01", 10, "2016-01-31", ()))
+    assert len(first) == 31 and first.index.is_unique
+
+
+def test_the_choice_on_an_alert_ends_before_the_days_compared(tmp_path):
+    days = pd.date_range(end="2016-01-31", periods=72)
+    y = pd.Series(10., days)
+    y.loc["2016-01-01":] = 40. + np.arange(31)
+    run = synthetic(tmp_path, 2016, y, ["2016-01-06"])
+    pool = {m: {g: pd.DataFrame({.1: v - 1, .5: v, .9: v + 1, "y_true": y}, index=days[-41:]) for g, v in ((frozenset(), 10), (frozenset("a"), 55))} for m in MODELS}
+    asked = []
+
+    def choose(before):
+        asked.append(before)
+        return dict.fromkeys(MODELS, frozenset("a"))
+
+    table, rounds, switches = tool.alert_selection(run, tool.QR, dict.fromkeys(MODELS, frozenset()), choose, pool)
+    opened, scored = rounds[0][0], table.index
+    assert asked[0] == scored[scored.get_loc(opened) - run.s["comparison_days"]]
+    assert switches >= 1 and table[.5].iloc[-1] == 55  # the same kind of model with other predictors is a candidate
 
 
 def test_alert_selection_reduces_to_replay_with_constant_predictors(tmp_path):
@@ -146,5 +198,5 @@ def test_alert_selection_reduces_to_replay_with_constant_predictors(tmp_path):
     stored = {m: {initial[m]: f} for m, f in pool.items()}
     table, events = run.replay(pool, tool.QR, nightly.settings(run.s, "pool"))
     assert any(e["event"] == "switch" for e in events)
-    actual, _ = tool.alert_selection(run, tool.QR, initial, lambda day: initial, stored)
+    actual, _, _ = tool.alert_selection(run, tool.QR, initial, lambda day: initial, stored)
     pd.testing.assert_frame_equal(actual, nightly.views(table, Q)["served"], check_names=False, check_freq=False, check_dtype=False)
