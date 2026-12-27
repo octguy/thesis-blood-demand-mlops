@@ -26,7 +26,7 @@ import tarfile
 import tempfile
 import time
 import urllib.request
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -38,6 +38,8 @@ from .ops.store import ENTRY_TABLES, KEYS_AND_LOGS, BackupError, Store, copy_fro
 
 ARTIFACTS, SOURCE, VERSIONS, BACKUPS = "mlflow/artifacts", "source", "versions", "backups"
 CLAIM = "scheduled_night_at"
+CLAIM_START = "scheduled_night_start"
+RETRY_AFTER = timedelta(minutes=15)
 ONE_NIGHT_PER = timedelta(hours=12)  # the scheduler may deliver one tick twice; a second night would skip a day ahead
 
 
@@ -390,27 +392,30 @@ def upgrade() -> None:
     _say("The store has the columns and the decision records of this version")
 
 
-def _release_claim(place: str) -> None:
-    store = Store(place)
-    try:
-        with store.write():
-            store.set_state({CLAIM: None})
-    finally:
-        store.close()
+def _release_claim(place: str, claimed_at: datetime) -> None:
+    with closing(Store(place)) as store, store.write():
+        if store.get_state().get(CLAIM) == claimed_at.isoformat(timespec="seconds"):
+            store.set_state({CLAIM: None, CLAIM_START: None})
 
 
 def _claim(place: str, now: datetime) -> bool:
-    """True when no scheduled night has started in the last hours. Two ticks at once: the write lock lets one win."""
-    store = Store(place)
-    try:
-        with store.write():
-            earlier = store.get_state().get(CLAIM)
-            if earlier and now - datetime.fromisoformat(earlier) < ONE_NIGHT_PER:
+    """Retry a lost worker only if the forecast and last_run_day have not committed."""
+    from .ops import received
+
+    with closing(Store(place)) as store, store.write():
+        state = store.get_state()
+        earlier, day = state.get(CLAIM), state.get("last_run_day")
+        if earlier and (age := now - datetime.fromisoformat(earlier)) < ONE_NIGHT_PER:
+            # Older images write only the timestamp. Never reuse a snapshot from a different claim.
+            start = {"at": earlier, "last_run_day": day}
+            if age < RETRY_AFTER or state.get(CLAIM_START) != start or state.get("replay_completed"):
                 return False
-            store.set_state({CLAIM: now.isoformat(timespec="seconds")})
+        with received.owned(place) as mine:
+            if not mine:
+                return False
+            stamp = now.isoformat(timespec="seconds")
+            store.set_state({CLAIM: stamp, CLAIM_START: {"at": stamp, "last_run_day": day}})
             return True
-    finally:
-        store.close()
 
 
 def _who_runs() -> dict[str, str]:
@@ -448,13 +453,14 @@ def night(cron: str) -> int:
     design.check(place, ops)
     _prepare(ops)
     before = _state(place).get("last_run_day")
-    if not _claim(place, datetime.now(UTC)):
-        _say("A scheduled night already ran in the last 12 hours; this tick does nothing")
+    claimed_at = datetime.now(UTC)
+    if not _claim(place, claimed_at):
+        _say("A night is running or already claimed; this tick does nothing")
         return 0
     if code := _flows("night", "--mode", "replay", "--cron", cron, "--store-schedule"):
         saved = _state(place).get("last_run_day")
         if saved == before:
-            _release_claim(place)  # so the night can be started again by hand today
+            _release_claim(place, claimed_at)  # so the night can be started again by hand today
             _say(f"NIGHT FAILED, exit code {code}")
         else:  # the forecast of this evening is there: started again today, the command would go on to the next day
             _say(f"NIGHT FAILED after the forecast of {saved} was saved, exit code {code}; do not start it again today")

@@ -15,6 +15,8 @@ import tarfile
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import mlflow
@@ -421,6 +423,54 @@ def test_the_server_can_add_runs_after_a_load(aws):
     client = mlflow.MlflowClient(os.environ["MLFLOW_BACKEND_STORE_URI"])
     known = {e.experiment_id for e in client.search_experiments()}
     assert client.create_experiment("new", artifact_location="/tmp/none") not in known
+
+
+@needs_postgres
+def test_only_one_tick_can_retry_a_killed_night(place):
+    from bloodcast import cloud
+
+    now = datetime.now(UTC).replace(microsecond=0)
+    store = Store(place)
+    store.set_state({"last_run_day": None})
+    store.close()
+    assert cloud._claim(place, now)
+    assert not cloud._claim(place, now + timedelta(minutes=14))
+    retry = now + timedelta(minutes=15)
+    with received.owned(place) as mine:
+        assert mine and not cloud._claim(place, retry)
+        assert not cloud._claim(place, now + timedelta(hours=13))
+    # The worker died without saving its first forecast or releasing its claim.
+    together = threading.Barrier(2)
+
+    def tick(_):
+        together.wait(timeout=10)
+        return cloud._claim(place, retry)
+
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(tick, range(2))) == [False, True]
+    cloud._release_claim(place, now)  # a late exit must not clear the winner's claim
+    assert not cloud._claim(place, retry + timedelta(minutes=1))
+
+
+@needs_postgres
+def test_old_and_new_schedulers_share_the_timestamp(place):
+    from bloodcast import cloud
+
+    now = datetime.now(UTC).replace(microsecond=0)
+    store = Store(place)
+    try:
+        store.set_state({cloud.CLAIM: now.isoformat(), "last_run_day": None})
+        store.commit()
+        assert not cloud._claim(place, now + timedelta(hours=11))
+        later = now + timedelta(hours=12)
+        assert cloud._claim(place, later)
+        # On rollback the old scheduler reads and writes only this timestamp.
+        assert datetime.fromisoformat(store.get_state()[cloud.CLAIM]) == later
+        store.set_state({cloud.CLAIM: (later + timedelta(days=1)).isoformat()})
+        store.commit()
+        assert not cloud._claim(place, later + timedelta(days=1, hours=1))
+    finally:
+        store.close()
 
 
 @needs_postgres
