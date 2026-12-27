@@ -33,6 +33,7 @@ Mỗi giao thức được khóa **trước** khi chạy thí nghiệm, để k�
 | [giao-thuc-phuong-phap.md](giao-thuc-phuong-phap.md) | Rà soát phương pháp trước năm 2019 |
 | [giao-thuc-2019-v2.md](giao-thuc-2019-v2.md) | So ba chính sách trên năm 2019 |
 | [giao-thuc-do-tin-cay.md](giao-thuc-do-tin-cay.md) | Trang dự báo, và câu hỏi MLOps có ích gì |
+| [giao-thuc-kiem-tra-do-ben.md](giao-thuc-kiem-tra-do-ben.md) | Kiểm tra độ bền: tổ hợp thiết lập, từng phần của C, mô hình để lâu, sức phát hiện khác biệt |
 | [giao-thuc-2019.md](giao-thuc-2019.md), [phan-tich-bo-sung-2018.md](phan-tich-bo-sung-2018.md) | Lần chạy 2019 đầu tiên; báo cáo khóa luận còn dẫn tới |
 
 ## Viết khóa luận
