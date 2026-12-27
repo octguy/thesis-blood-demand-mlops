@@ -94,7 +94,9 @@ def test_without_a_policy_an_unusual_value_is_asked_about_but_stops_no_night(des
     key = ask.text.split('type="checkbox" name="confirm" value="')[1].split('"')[0]
     assert post(client, day="01/01/2019", emergency="0", regular=str(value), confirm=key).status_code == 303
     assert "Cần xác nhận" not in client.get("/").text
-    assert entry.save(desk.cfg, "2019-01-01", 0, int(limit), by="lan", reason="typing")["confirmed"] == 0
+    with pytest.raises(entry.NeedsConfirmation, match="Cao hơn mọi ngày trong 90 ngày"):  # below that limit, and still a likely slip
+        entry.save(desk.cfg, "2019-01-01", 0, int(limit), by="lan", reason="typing")
+    assert entry.save(desk.cfg, "2019-01-01", 0, max(y[-90:]), by="lan", reason="typing")["confirmed"] == 0
 
 
 def test_a_value_that_reached_the_file_unasked_stops_nothing_without_a_policy(desk, monkeypatch, capsys):
@@ -296,7 +298,7 @@ def test_the_page_is_a_separate_service_that_is_off_by_default():
 def test_development_mode_accepts_a_correction_and_marks_the_night(desk, monkeypatch):
     monkeypatch.setenv(development.SETTING, "1")
     a, b = usual(desk, "2018-12-31")
-    saved = entry.save(desk.cfg, "2018-12-31", a, b + 1, by="lan", reason="source")
+    saved = entry.save(desk.cfg, "2018-12-31", a, b - 1, by="lan", reason="source")
     assert "DỪNG" not in saved["message"]
     assert run(desk) == ["2019-01-02"]
     assert desk.state()["evidence"] == development.MARK
@@ -522,7 +524,7 @@ def test_a_store_that_stopped_on_its_data_starts_again_once_the_data_is_repaired
 
 def test_a_changed_past_day_stops_the_night_but_not_the_start_of_the_services(desk):
     a, b = usual(desk, "2018-12-31")
-    entry.save(desk.cfg, "2018-12-31", a, b + 1, by="lan", reason="typing")
+    entry.save(desk.cfg, "2018-12-31", a, b - 1, by="lan", reason="typing")
     releases = desk.state()["releases"]
     flows.bootstrap_flow.fn(desk.cfg, if_empty=True)
     assert desk.state()["releases"] == releases
@@ -599,7 +601,7 @@ def test_the_gap_limit_outlasts_a_save_and_clears_when_enough_days_arrive(behind
         assert "Dự báo sẽ dừng" in body and "Cần nhập số cho ít nhất 1 ngày" in body
         assert "kịp" not in body.lower() and "Đã ghi “Chưa biết”" in body
         assert "Lưu trước lượt dự báo tối nay" in body
-    assert post(client, day="02/01/2019", emergency=5, regular=56).status_code == 303
+    assert post(client, day="02/01/2019", emergency=5, regular=26).status_code == 303
     assert "Dự báo sẽ dừng" not in client.get("/").text
 
 
@@ -622,9 +624,9 @@ def test_date_and_log_distinguish_first_unknown_and_confirmed_correction(behind,
     assert 'aria-describedby="saved"' in client.get("/").text
     assert post(client, day="01/01/2019", known="no").status_code == 303
     assert '>Đã ghi “Chưa biết”.</div>' in client.get("/?day=01/01/2019").text
-    assert post(client, day="01/01/2019", emergency="5", regular="53").status_code == 303
+    assert post(client, day="01/01/2019", emergency="5", regular="23").status_code == 303
     body = client.get("/?day=01/01/2019").text
-    assert ">Đã có: 58 (cấp cứu 5, thường 53).</div>" in body
+    assert ">Đã có: 28 (cấp cứu 5, thường 23).</div>" in body
     question = post(client, day="01/01/2019", emergency="0", regular="0", reason="typing")
     key = question.text.split('type="checkbox" name="confirm" value="')[1].split('"')[0]
     assert post(client, day="01/01/2019", emergency="0", regular="0", reason="typing", confirm=key).status_code == 303
@@ -689,11 +691,26 @@ def test_snapshot_separates_late_totals_from_issued_forecasts_even_on_a_cache_hi
     assert "pending_totals" not in before and before["unscored"][0]["date"] == "2019-01-01"
     entry.save(fresh_behind.cfg, "2019-01-01", unknown=True, by="lan")
     assert client.get("/snapshot").json()["pending_totals"][0]["total"] is None
-    entry.save(fresh_behind.cfg, "2019-01-01", 12, 55, by="lan")
+    entry.save(fresh_behind.cfg, "2019-01-01", 12, 15, by="lan")
     after = client.get("/snapshot").json()
-    assert after.pop("pending_totals") == [{"day": "2019-01-01", "total": 67, "first_night": "2019-01-03"}]
+    assert after.pop("pending_totals") == [{"day": "2019-01-01", "total": 27, "first_night": "2019-01-03"}]
     assert before == after
     assert run(fresh_behind) == ["2019-01-03"]
     settled = client.get("/snapshot").json()
     assert "pending_totals" not in settled
-    assert settled["monitoring"][0]["actual"] == 67
+    assert settled["monitoring"][0]["actual"] == 27
+
+
+def test_a_slip_of_the_hand_is_asked_about_and_stops_no_night(desk, monkeypatch):
+    """1 bag, or five times too many, was saved without a word: the check of the nights only knows 0 and extreme values."""
+    client = signed_in(page(desk, monkeypatch))
+    a, b = usual(desk, "2019-01-01")
+    for units, says in (((0, 1), "Thấp hơn mọi ngày trong"), ((a, 4 * b), "Cao hơn mọi ngày trong")):
+        asked = post(client, day="01/01/2019", emergency=units[0], regular=units[1])
+        assert asked.status_code == 422 and says in asked.text and log(desk) == []
+    key = asked.text.split('type="checkbox" name="confirm" value="')[1].split('"')[0]
+    assert post(client, day="01/01/2019", emergency=a, regular=4 * b, confirm=key).status_code == 303
+    received_desk = entry.Desk(desk.cfg)
+    with received.log_for(received_desk.store) as con:
+        assert received_desk.unusual(received_desk.file(received_desk.entries(con)[0]), [pd.Timestamp("2019-01-01")]) == {}
+    assert run(desk) == ["2019-01-02"]

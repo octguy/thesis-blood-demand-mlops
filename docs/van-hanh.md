@@ -210,6 +210,7 @@ Lệnh hỏi mật khẩu (chỉ lưu mã băm trong `.env.demo`) và in địa 
 | Ngày mới hoặc ngày còn thiếu | Lưu, tạo phiên bản DVC, báo có kịp dự báo tiếp theo không |
 | "Chưa biết" | Lưu là ngày thiếu, **khác** với số 0; đêm sau không còn hỏi về ngày đó |
 | Số khác thường | Hỏi xác nhận với mọi cấu hình và mọi ngày được nhập hay sửa: tổng bằng 0, hoặc cao hơn `extreme_value_ratio` lần mức nền. Cấu hình không ghi tỉ lệ này thì lấy số đã chọn trong `reports/thesis_study/basis/verdicts.yaml`. Ở Production, số chưa xác nhận của ngày mới nhất làm đêm dừng; ở Dev thì không |
+| Số thấp hơn hoặc cao hơn **mọi** ngày trong 90 ngày trước đó | Hỏi xác nhận ngay lúc nhập, để bắt lỗi gõ nhầm. Đêm chạy không dừng vì số này. Trên dữ liệu công khai năm 2017 đến 2019: 10 đến 12 lần hỏi mỗi năm |
 | Số đã có làm đêm dừng | Trang hiện số đó với nút **Số này đúng**. Bấm là xong, không phải nhập lại |
 | Sửa một ngày đã có | Phải chọn lý do; giá trị cũ được giữ trong nhật ký |
 | Ngày mà tệp nguồn chỉ có một trong hai số | Tính là ngày chưa có số liệu. Nhập đủ hai số, không cần lý do; số đã có được ghi trong nhật ký |

@@ -190,7 +190,7 @@ code{font-size:13px}summary{cursor:pointer;font-weight:600;color:#1f5fae;text-de
 .pick{display:inline-block;margin-top:4px;padding:8px 14px;border:1px solid #1f5fae;border-radius:6px;color:#1f5fae;cursor:pointer}
 .own{position:absolute;width:1px;height:1px;opacity:0}.own:focus-visible+.pick{outline:3px solid #f0a92b;outline-offset:2px}[hidden]{display:none!important}
 a{color:#1f5fae}
-#feedback{scroll-margin-top:12px;margin-bottom:12px}
+#feedback{scroll-margin-top:12px;margin-bottom:12px}#feedback:focus{outline:none}
 #saved{margin-top:6px;color:#214d7a;font-weight:600}
 .log td,.note,#chosen{overflow-wrap:anywhere}
 @media(max-width:800px){
@@ -218,9 +218,9 @@ def _note(kind: str, title: str, text: str) -> str:
     return f'<div class="note {kind}" role="{"alert" if kind == "bad" else "status"}"><strong>{escape(title)}</strong><p>{escape(text)}</p></div>'
 
 
-def _lines(rows: list[tuple[int, str]]) -> str:
+def _lines(rows: list[tuple[int, str]], head: str) -> str:
     cells = "".join(f"<tr><td class=n>{line}</td><td>{escape(why)}</td></tr>" for line, why in rows)
-    return f'<div class="table"><table><thead><tr><th>Dòng</th><th>Lý do</th></tr></thead><tbody>{cells}</tbody></table></div>'
+    return f'<div class="table"><table><thead><tr><th>Dòng</th><th>{head}</th></tr></thead><tbody>{cells}</tbody></table></div>'
 
 
 def _ask(what: str, button: str) -> str:
@@ -383,7 +383,7 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
 <div class="card"><p style="margin-top:0">Hôm nay của hệ thống: <strong>{_day(desk.today)}</strong>. {_deadline(desk, reading)}</p>{"" if desk.live else REPLAY}{gaps}</div>
 {asked}
 <form class="card" method="post" action="save">{token}
-<div class="field"><label for="day">Ngày (ngày/tháng/năm)</label><input id="day" name="day" type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" value="{escape(day, quote=True)}" aria-describedby="saved" required>
+<div class="field"><label for="day">Ngày (ngày/tháng/năm)</label><input id="day" name="day" type="text" inputmode="numeric" autocomplete="off" placeholder="ví dụ 09/01/2018" value="{escape(day, quote=True)}" aria-describedby="saved" required>
 {_saved_values(desk, cells, entries, day, typed="known" in form)}</div>
 <fieldset><legend>Số liệu của ngày này</legend>
 <label class="choice"><input type="radio" name="known" value="yes"{"" if unknown else " checked"}> Đã có số (nhập 0 nếu không dùng túi nào)</label>
@@ -398,7 +398,7 @@ def _entry_page(session: dict, form: dict, note: str = "", key: str = "", rows: 
 <details class="card"{" open" if rows is not None else ""}><summary>Nhập nhiều ngày cùng lúc từ một bảng</summary>
 <form method="post" action="save-days" enctype="multipart/form-data">{token}
 <a href="template.csv" download>Tải bảng mẫu CSV</a>
-<p class="hint">Ghi ngày theo dạng dd/mm/yyyy. Khi chưa biết số, ghi <code>x</code> vào cột <code>chua_biet</code> và để trống hai ô số. Có số thì để trống cột này.</p>
+<p class="hint">Ghi ngày theo dạng ngày/tháng/năm, ví dụ 09/01/2018. Khi chưa biết số, ghi <code>x</code> vào cột <code>chua_biet</code> và để trống hai ô số. Có số thì để trống cột này.</p>
 <p class="hint">Chỉ ghi <code>ly_do</code> khi sửa số đã có, đúng một trong các lý do sau. Lý do có dấu phẩy thì đặt trong dấu ngoặc kép.</p>
 <ul class="hint">{"".join(f"<li>{escape(v)}</li>" for v in entry.REASONS.values())}</ul>
 {feedback if not key else ""}
@@ -489,10 +489,10 @@ def save_days(request: Request, form: dict | str = Depends(_upload)) -> Response
     try:
         saved = entry.save_csv(CONFIG, table, by=session["name"], confirmed=form.get("confirm", ""))
     except entry.NeedsConfirmation as exc:
-        return _entry_page(session, {}, _ask(f"{len(exc.rows)} dòng.", "Lưu tất cả") + _lines(exc.rows), exc.key, rows, status=422)
+        return _entry_page(session, {}, _ask(f"{len(exc.rows)} dòng.", "Lưu tất cả") + _lines(exc.rows, "Cần kiểm tra lại"), exc.key, rows, status=422)
     except entry.BadRows as exc:
         note = _note("bad", "Chưa lưu dòng nào", f"{len(exc.rows)} dòng cần sửa.")
-        return _entry_page(session, {}, note + _lines(exc.rows), rows=rows, status=422)
+        return _entry_page(session, {}, note + _lines(exc.rows, "Lỗi"), rows=rows, status=422)
     except entry.Refused as exc:
         return _entry_page(session, {}, _note("bad", "Chưa lưu dòng nào", str(exc)), rows=rows, status=422)
     return _saved(session, saved, table=True)

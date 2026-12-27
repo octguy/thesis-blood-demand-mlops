@@ -46,8 +46,9 @@ def test_the_question_is_the_one_of_the_night(store):
     limit = RULES["extreme_value_ratio"] * usual_level(Y, day(1))
     for value in (0, int(limit) + 1):
         assert f"{value} (cấp cứu 0, thường {value})" in str(asked(store, day(1).date(), 0, value))
-    # Outside everything of the last year, and still below the limit: the night would go on, so nobody is asked.
-    assert entry.save(store.path, day(1).date(), int(limit), 0, by="lan")["confirmed"] == 0
+    # Below the limit the night would go on. Whoever types a value that no day of the window had is still asked, once.
+    key = asked(store, day(1).date(), int(limit), 0).key
+    assert entry.save(store.path, day(1).date(), int(limit), 0, by="lan", confirmed=key)["confirmed"] == 1
     store(2)
     # A night looks at the newest day only; a wrong number typed for an earlier day is asked about as well.
     asked(store, day(-30).date(), 0, HIGH, reason="typing")

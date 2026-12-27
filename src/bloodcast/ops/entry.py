@@ -115,7 +115,7 @@ def _units(cell: str) -> int | None:
 def _number(text, name: str) -> int:
     text = str(text if text is not None else "").strip()
     if not text:
-        raise Refused(f"Chưa nhập số {name}. Nhập 0 nếu không có túi nào; chọn \"Chưa biết\" nếu chưa có số liệu.")
+        raise Refused(f"Chưa nhập số {name}. Nhập 0 nếu không có túi nào; chọn “Chưa biết” nếu chưa có số liệu.")
     if re.fullmatch(r"-\s*[0-9]+([.,][0-9]+)?", text):
         raise Refused(f"Số {name} không được âm.")
     if re.fullmatch(r"[0-9]{7,}", text):
@@ -129,8 +129,8 @@ def _number(text, name: str) -> int:
 IN_A_TABLE = {
     "Nếu muốn sửa, hãy chọn lý do sửa.": f"Nếu muốn sửa, ghi lý do vào cột ly_do, ví dụ: {REASONS['typing']}.",
     "Bỏ chọn lý do rồi lưu lại.": "Để trống cột ly_do.",
-    'chọn "Chưa biết" nếu chưa có số liệu.': "ghi x vào cột chua_biet nếu chưa có số liệu.",
-    'Đã chọn "Chưa biết" thì để trống các ô số.': "Đã ghi x ở cột chua_biet thì để trống hai ô số.",
+    'chọn “Chưa biết” nếu chưa có số liệu.': "ghi x vào cột chua_biet nếu chưa có số liệu.",
+    'Đã chọn “Chưa biết” thì để trống các ô số.': "Đã ghi x ở cột chua_biet thì để trống hai ô số.",
     "Lý do không có trong danh sách.": "Cột ly_do chỉ nhận: " + "; ".join(REASONS.values()) + ".",
     "chỉ dùng khi chọn “Chưa biết”. Đã có số đúng thì chọn lý do khác.": "chỉ dùng khi cột chua_biet ghi x. Đã có số đúng thì ghi lý do khác.",
 }
@@ -191,9 +191,11 @@ class Desk:
         except ValueError as exc:
             raise _trouble("the data file cannot take the entries") from exc
 
-    def unusual(self, content: bytes, days: list) -> dict[pd.Timestamp, str]:
+    def unusual(self, content: bytes, days: list, typed: bool = False) -> dict[pd.Timestamp, str]:
         """{day: why} for the values of `days` that are unusual by the check of the nights. A night looks at the newest day
-        only; a value typed for an earlier day can be just as wrong, so that is asked about too."""
+        only; a value typed for an earlier day can be just as wrong, so that is asked about too.
+        `typed`: somebody is typing them now, so also ask about a value below or above every day of the window before it. The
+        nights never stop on that: it only catches slips of the hand. On the public data that is about eleven questions a year."""
         if not days:
             return {}
         from ..pipeline import _resolve_config  # these bring in MLflow, which nothing else here needs
@@ -218,6 +220,7 @@ class Desk:
         units = received.both_numbers(self.source, data.demand)
         found = {}
         for day in days:
+            before = total[total.index < day].iloc[-pcfg["features"]["level_window"]:]
             if odd := policies.beyond(seen, day):
                 value = tuple(int(units.at[day, k]) for k in ("emergency", "regular"))
                 why = "Tổng bằng 0 túi." if odd[0] == 0 else f"Tổng cao hơn {_comma(f'{ratio:g}')} lần mức thường ngày."
@@ -227,6 +230,10 @@ class Desk:
                 else:
                     why += " Chưa đủ ngày để tính mức trung bình."
                 found[day] = f"{_vn(day)}: {_said(value)}. {why}"
+            elif typed and len(before) >= pcfg["features"]["level_min_periods"] and not before.min() <= total[day] <= before.max():
+                value = tuple(int(units.at[day, k]) for k in ("emergency", "regular"))
+                side = "Thấp hơn" if total[day] < before.min() else "Cao hơn"
+                found[day] = f"{_vn(day)}: {_said(value)}. {side} mọi ngày trong {len(before)} ngày trước đó ({before.min():.0f} đến {before.max():.0f} túi)."
         return found
 
     def waiting(self, log, by: str) -> list[tuple[pd.Timestamp, str, str]]:
@@ -318,7 +325,7 @@ def _fields(day, emergency, regular, unknown: bool, reason: str) -> tuple[pd.Tim
     except ValueError:
         raise Refused("Ngày không hợp lệ. Nhập theo dạng ngày/tháng/năm, ví dụ 09/01/2018.") from None
     if unknown and (str(emergency or "").strip() or str(regular or "").strip()):
-        raise Refused("Đã chọn \"Chưa biết\" thì để trống các ô số.")
+        raise Refused("Đã chọn “Chưa biết” thì để trống các ô số.")
     value = (None, None) if unknown else (_number(emergency, "cấp cứu"), _number(regular, "thường"))
     if reason and reason not in REASONS:
         raise Refused("Lý do không có trong danh sách.")
@@ -386,7 +393,7 @@ def _save(config: str | Path, wanted: list[tuple], bad: list[tuple], by: str, co
         rows.sort(key=lambda r: r[0])
         after = {**entries, **{str(day.date()): value for day, value, *_ in rows}}
         content = desk.file(after)
-        odd = desk.unusual(content, [day for day, value, *_ in rows if value[0] is not None])
+        odd = desk.unusual(content, [day for day, value, *_ in rows if value[0] is not None], typed=True)
         # A key that comes back was given for something unusual. If nothing is any more, the numbers are shown once again.
         shown = odd or {day: f"{_vn(day)}: {_said(value)}. Số liệu đã đổi từ lần hỏi trước, số này không còn khác thường." for day, value, *_ in rows if confirmed}
         if shown and confirmed != (key := _key(log, by, rows, list(shown.values()))):
@@ -483,7 +490,9 @@ def _write(desk: Desk, log, after: dict, content: bytes, reading: pd.Timestamp |
     if len(rows) == 1:
         said = [f"Đã lưu {_vn(first_day)}: {_said(value)}." + ("" if old == (None, None) else f" Số cũ: {_said(old)}.")]
     else:
-        said = [f"Đã lưu {len(rows)} ngày, từ {_vn(first_day)} đến {_vn(rows[-1][0])}."]
+        whole = (rows[-1][0] - first_day).days == len(rows) - 1  # no day left out in between
+        which = f"từ {_vn(first_day)} đến {_vn(rows[-1][0])}" if whole or len(rows) > 5 else ", ".join(_vn(day) for day, *_ in rows)
+        said = [f"Đã lưu {len(rows)} ngày: {which}."]
     receipt = said[0]
     if late:
         what = "Số này" if len(rows) == 1 else f"Số của {len(late)}/{len(rows)} ngày"
