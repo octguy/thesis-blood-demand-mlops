@@ -40,15 +40,6 @@ Các số trong hình được giải thích ở [README chính](../../README.md
 | Kubernetes (EKS) | Riêng phần điều khiển đã khoảng 73 USD/tháng |
 | ALB và Cognito để đăng nhập | Khoảng 26 USD/tháng, trong khi Cloudflare không tốn thêm |
 
-<details>
-<summary>Hình của phương án một máy, <b>không còn đúng</b> với hệ thống đang chạy</summary>
-
-![Thiết kế cũ: một máy EC2 chạy mọi thứ](../../docs/figures/2026-12-26-fig-aws-architecture.png)
-
-[Bản SVG](../../docs/figures/2026-12-26-fig-aws-architecture.svg)
-
-</details>
-
 ### Mở rộng sau này
 
 | Khi cần | Đổi gì |
