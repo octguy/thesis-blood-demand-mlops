@@ -296,7 +296,7 @@ SELECT n.forecast_date AS day, CASE WHEN n.repaired THEN 'repaired later · ' EL
     WHERE c.value ->> 'sha256' = f.config_sha256 LIMIT 1), '') || substr(f.config_sha256, 1, 8), 'not recorded') END AS configuration,
   CASE WHEN f.target_date IS NULL THEN 'no forecast' ELSE COALESCE(substr(f.git_head, 1, 7), 'not recorded') END AS "commit", n.seconds,
   CASE WHEN v.mlflow_run_id IS NOT NULL THEN 'night …' || right(v.mlflow_run_id, 8) ELSE 'attempt …' || right(n.attempt_id, 8) END
-    || CASE WHEN {LIVE} THEN ' · ' || {clock('n.started_at', 'YYYY-MM-DD HH24:MI:SS')} || COALESCE(' – ' || {clock('n.finished_at', 'HH24:MI:SS')}, ', end not recorded') || ' UTC' ELSE '' END AS run,
+    AS run, CASE WHEN {LIVE} THEN {clock('n.started_at', 'YYYY-MM-DD ')} ELSE '' END || {clock('n.started_at', 'HH24:MI:SS')} || COALESCE(' – ' || {clock('n.finished_at', 'HH24:MI:SS')}, ', end not recorded') AS "started – ended (UTC)",
   CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || {text(state('registered_model'))} || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.config_sha256 IS NULL OR NOT {PROD} THEN ''
     WHEN v.mlflow_run_id IS NOT NULL AND {NIGHTS_EXPERIMENT} IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || {NIGHTS_EXPERIMENT} || '/runs/' || v.mlflow_run_id || '/artifacts/config.yaml' ELSE '' END AS configuration_link,

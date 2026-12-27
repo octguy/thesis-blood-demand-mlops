@@ -78,7 +78,7 @@ def test_every_panel_shows_its_rows(client, env):
     assert r.text.count("<section") == len(page.BOARDS[env]["panels"]) - (0 if "<details" in r.text else -6) == (22 if env == "prod" else 18)
     assert "v2 since 2019-02-20" in _section(r.text, "Champion")
     assert "Average error, last 28 nights at each date" in r.text and "Pinball loss, last 28 nights at each date" in r.text and "last 56 days of demand at each date" in r.text
-    alerts = _section(r.text, "Forecast quality alerts")
+    alerts = _section(r.text, "Forecast quality alerts (not job failures)")
     assert "7 &gt;= 6" in alerts and "critical" in alerts and "Retrain 2019-04-11" not in alerts
     assert "−10.0 %" in _section(r.text, "Decisions") and "v2 beside v1" in r.text
     if env == "prod":
@@ -97,7 +97,7 @@ def test_annotations_are_on_the_charts_that_grafana_marks(client):
 def test_the_page_follows_the_day_shown(client):
     html = client.get("/operations", params={"start": "2019-01-01", "end": "2019-02-01"}).text
     assert "Prod · 2019-02-01" in html and "v1" in _section(html, "Champion")
-    assert "No alert is open" in (alerts := _section(html, "Forecast quality alerts")) and alerts.count("<th>") == 1 and _section(html, "Decisions").count("<tr>") == 3 and "Full history" in html
+    assert "No alert is open" in (alerts := _section(html, "Forecast quality alerts (not job failures)")) and alerts.count("<th>") == 1 and _section(html, "Decisions").count("<tr>") == 3 and "Full history" in html
 
 
 @pytest.mark.parametrize("query, code", [("env=other", 422), ("env=prod'--", 422), ("end=2019-02-01'", 422), ("start=2019-03-01&end=2019-02-01", 400)])
@@ -127,7 +127,7 @@ def test_a_panel_that_cannot_be_read_looks_broken(client):
     store.conn.execute("DROP TABLE incident_history")
     store.close()
     html = client.get("/operations").text
-    assert "Query failed" in _section(html, "Forecast quality alerts") and "Query failed" not in _section(html, "Champion")
+    assert "Query failed" in _section(html, "Forecast quality alerts (not job failures)") and "Query failed" not in _section(html, "Champion")
 
 
 def test_an_empty_store_has_a_page(client):

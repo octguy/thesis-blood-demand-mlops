@@ -240,7 +240,7 @@ def announced(ctx, kind):
     said = run(ctx.store.path, sql_of("Next step")).iloc[0, 0]
     refit = re.search(r"^refit (\S+)", said).group(1)
     comparison = re.search(r"comparison (?:from )?(\S+)", said)
-    alerts = run(ctx.store.path, sql_of("Forecast quality alerts"), last="2030-01-01").set_index("alert")["action"]
+    alerts = run(ctx.store.path, sql_of("Forecast quality alerts (not job failures)"), last="2030-01-01").set_index("alert")["action"]
     assert not alerts.astype(str).str.contains("Retrain").any()  # neither policy retrains because of an alert
     if kind == "pool" and ABOVE in alerts:
         blocked = ctx.store.get_state()["challenger"]

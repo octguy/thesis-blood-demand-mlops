@@ -336,7 +336,7 @@ def test_every_limit_is_explained_from_the_stored_policy(store):
     st_ = state_of(store)
     assert f"Reference {st_['reference_score']:.2f}" in st_["notes"]["pinball"] and "10 %, 50 % and 90 %" in st_["notes"]["pinball"]
     assert "Alert from 3 nights above in the last 7 nights" in st_["notes"]["misses"] and "Warning above 0.1, critical above 0.25" in st_["notes"]["psi"]
-    alerts = run(store, sql_of("Forecast quality alerts"))
+    alerts = run(store, sql_of("Forecast quality alerts (not job failures)"))
     assert alerts["what it measures"].str.contains(r" · chart .+$").all() and not alerts["what it measures"].str.contains(" · rule ").any()
 
 
@@ -359,10 +359,11 @@ def variable(db, name):
 def test_the_screens_behave_as_if_the_simulated_day_were_today(store, tmp_path):
     past = edited(store, tmp_path, run_mode="replay", last_run_at="2026-12-23T09:13:30+00:00")
     assert re.fullmatch(r"night of 2019-02-20 · \d+\.\d s", value(past, "Last run")) and variable(past, "real_clock") == "2026-12-23 09:13 UTC"
-    assert not run(past, sql_of("Flow runs"))["run"].str.contains("UTC").any()
+    when = "started – ended (UTC)"  # the times always, a date only where it is the real one
+    assert run(past, sql_of("Flow runs"))[when].str.fullmatch(r"\d\d:\d\d:\d\d( – \d\d:\d\d:\d\d|, end not recorded)").all()
     assert not re.search(r"\b(replay|demo|simulated)\b", " ".join(p["title"] + p["description"] for p in OPS["panels"] + OPS["trial"]), re.I)
     live = edited(store, tmp_path, run_mode="live", last_run_at="2026-12-23T09:13:30+00:00")
-    assert value(live, "Last run") == value(past, "Last run") and run(live, sql_of("Flow runs"))["run"].str.contains(r" · \d{4}-\d\d-\d\d .* UTC$").all()
+    assert value(live, "Last run") == value(past, "Last run") and run(live, sql_of("Flow runs"))[when].str.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d").all()
 
 
 def test_champion_forecast_date_and_last_run(store):
@@ -416,17 +417,17 @@ def test_open_alerts_table_has_value_limit_since_and_the_next_action(store, tmp_
     ]
     policy = {**state_of(store)["policy"], "trigger_rules": ["upper_misses"], "schedule_days": 30, "min_days_between": 7, "retry_while_open": False}
     base = dict(incidents=incidents, policy=policy, last_train="2019-03-01", last_run_day="2019-03-05", automation_paused=None, challenger=None)
-    rows = run(edited(store, tmp_path, **base), sql_of("Forecast quality alerts"))
+    rows = run(edited(store, tmp_path, **base), sql_of("Forecast quality alerts (not job failures)"))
     assert list(rows.columns)[:3] == ["alert", "value / limit", "action"]  # what matters most comes first
     assert list(rows["alert"]) == ["demand has shifted", "demand often above the range", "too few nights inside the range"]  # critical first
     assert list(rows["severity"]) == ["critical", "warning", "warning"]
     assert list(rows["value / limit"]) == ["0.310 > 0.250", "4 >= 3", "50.0% < 60.0%"]
     assert list(rows["since"]) == ["2019-03-01", "2019-03-02", "2019-03-03"]
     assert list(rows["action"]) == ["Monitor only", "Retrain 2019-03-31", "Monitor only"]
-    assert list(run(edited(store, tmp_path, **{**base, "challenger": "9"}), sql_of("Forecast quality alerts"))["action"])[1] == "Blocked: shadow"
+    assert list(run(edited(store, tmp_path, **{**base, "challenger": "9"}), sql_of("Forecast quality alerts (not job failures)"))["action"])[1] == "Blocked: shadow"
     held = edited(store, tmp_path, **{**base, "automation_paused": {"since": "2019-03-01", "reason": "x", "operator": "Lan"}})
-    assert list(run(held, sql_of("Forecast quality alerts"))["action"])[1] == "Blocked: paused"
-    assert run(edited(store, tmp_path, **{**base, "incidents": []}), sql_of("Forecast quality alerts"))["alert"].tolist() == ["No alert is open"]
+    assert list(run(held, sql_of("Forecast quality alerts (not job failures)"))["action"])[1] == "Blocked: paused"
+    assert run(edited(store, tmp_path, **{**base, "incidents": []}), sql_of("Forecast quality alerts (not job failures)"))["alert"].tolist() == ["No alert is open"]
 
 
 # ---------------------------------------------------------------- which store, which date
@@ -491,7 +492,7 @@ def test_champion_and_alerts_follow_the_day_but_decisions_show_the_whole_history
     assert value(store, "Environment", last=day) == f"Prod · {day}" and value(store, "Environment") > f"Prod · {day}"
     assert run(store, sql_of(CHAMPION), last=day).iloc[0]["value_link"].endswith(f"/versions/{served}?workflowType=machine_learning")
     assert value(store, CHAMPION, last=day).startswith(f"v{served}")
-    alerts = run(store, sql_of("Forecast quality alerts"), last=day)
+    alerts = run(store, sql_of("Forecast quality alerts (not job failures)"), last=day)
     assert list(alerts["alert"]) == [run_tags.RULES[i["rule"]][0] for i in sorted(json.loads(seen), key=lambda i: (i["level"] != "CRITICAL", i["first_seen"]))]
     log = run(store, sql_of("Decisions"), last=day)
     assert log["started"].max() > day and log.equals(run(store, sql_of("Decisions")))
@@ -501,9 +502,9 @@ def test_champion_and_alerts_follow_the_day_but_decisions_show_the_whole_history
 
 def test_past_alerts_show_the_recorded_action_or_monitor_only(store):
     day = monitoring(store)["date"].iloc[12].strftime("%Y-%m-%d")
-    past = run(store, sql_of("Forecast quality alerts"), last=day)
+    past = run(store, sql_of("Forecast quality alerts (not job failures)"), last=day)
     assert len(past) and set(past["action"]) <= {"Monitor only", "No new check", "Check passed", "Check failed", "Compared models"}
-    assert "—" not in set(run(store, sql_of("Forecast quality alerts"))["action"])
+    assert "—" not in set(run(store, sql_of("Forecast quality alerts (not job failures)"))["action"])
 
 
 # ---------------------------------------------------------------- reasons and links
@@ -706,7 +707,7 @@ def test_no_panel_errors_on_an_empty_store_or_one_without_a_champion(tmp_path):
             run(db, sql)  # raises on any SQL error
     assert value(empty, "Pipeline") == "no night yet" and value(empty, CHAMPION) is None
     assert value(empty, "Shadow active") == "not recorded" and value(empty, "Model changes") == "automatic" and value(empty, "Next step") == "—"
-    assert run(empty, sql_of("Forecast quality alerts"))["alert"].tolist() == ["Nothing recorded"] and run(empty, sql_of("Decisions")).empty
+    assert run(empty, sql_of("Forecast quality alerts (not job failures)"))["alert"].tolist() == ["Nothing recorded"] and run(empty, sql_of("Decisions")).empty
 
 
 def test_a_store_made_before_the_policy_recorded_its_windows_still_draws_the_window(store, tmp_path):
@@ -785,7 +786,7 @@ def test_colour_carries_meaning_only():
                     colours[override["matcher"]["options"]] = prop["value"]["fixedColor"]
     assert colours["above"] not in ("red", "orange") and colours["below"] not in ("red", "orange") and colours["above"] != colours["below"]
     assert colours["limit above"] == "orange" and colours["limit below"] == "yellow" and colours["critical"] == "red"
-    severity = next(o for o in next(p for p in OPS["panels"] if p["title"] == "Forecast quality alerts")["fieldConfig"]["overrides"] if o["matcher"]["options"] == "severity" and len(o["properties"]) > 1)["properties"]
+    severity = next(o for o in next(p for p in OPS["panels"] if p["title"] == "Forecast quality alerts (not job failures)")["fieldConfig"]["overrides"] if o["matcher"]["options"] == "severity" and len(o["properties"]) > 1)["properties"]
     assert {"critical": "red", "warning": "orange"} == {k: v["color"] for k, v in severity[1]["value"][0]["options"].items()}
 
 
@@ -941,11 +942,11 @@ def test_pinball_has_no_warning_when_only_critical_can_fire(store, tmp_path, cri
 
 def test_run_history_and_explanations():
     panels = {p["title"]: p for p in OPS["panels"]}
-    alerts, runs = (panels[k]["gridPos"] for k in ("Forecast quality alerts", "Flow runs"))
+    alerts, runs = (panels[k]["gridPos"] for k in ("Forecast quality alerts (not job failures)", "Flow runs"))
     for title, panel in panels.items():  # a bare "28d" was read as a period
         assert not re.search(r"\$\{(psi_)?window\}(?! at each date)", title), title
     assert alerts["y"] + alerts["h"] == runs["y"] < panels["Average error, last ${window} at each date"]["gridPos"]["y"]
-    for title, text in [("Forecast quality alerts", "before it became critical"), ("Decisions", "${note_check}"),
+    for title, text in [("Forecast quality alerts (not job failures)", "before it became critical"), ("Decisions", "${note_check}"),
                         ("Pinball loss, last ${window} at each date", "both ends of the range"), ("Inside the range, last ${window} at each date", "before the adjustment"),
                         ("Shift of demand (PSI), last ${psi_window} at each date", "bigger shift")]:
         assert text in panels[title]["description"]

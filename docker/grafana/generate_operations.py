@@ -257,7 +257,7 @@ SELECT n.forecast_date AS day, CASE WHEN n.repaired THEN 'repaired later · ' EL
     WHERE json_extract(c.value, '$.sha256') = f.config_sha256 LIMIT 1), '') || substr(f.config_sha256, 1, 8), 'not recorded') END AS configuration,
   CASE WHEN f.target_date IS NULL THEN 'no forecast' ELSE COALESCE(substr(f.git_head, 1, 7), 'not recorded') END AS "commit", n.seconds,
   CASE WHEN v.mlflow_run_id IS NOT NULL THEN 'night …' || substr(v.mlflow_run_id, -8) ELSE 'attempt …' || substr(n.attempt_id, -8) END
-    || CASE WHEN {LIVE} THEN ' · ' || strftime('%Y-%m-%d %H:%M:%S', n.started_at) || COALESCE(' – ' || strftime('%H:%M:%S', n.finished_at), ', end not recorded') || ' UTC' ELSE '' END AS run,
+    AS run, CASE WHEN {LIVE} THEN strftime('%Y-%m-%d ', n.started_at) ELSE '' END || strftime('%H:%M:%S', n.started_at) || COALESCE(' – ' || strftime('%H:%M:%S', n.finished_at), ', end not recorded') AS "started – ended (UTC)",
   CASE WHEN '__MLFLOW_URL__' = '' OR f.model_version IS NULL OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract({state('registered_model')}, '$') || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS model_link,
   CASE WHEN '__MLFLOW_URL__' = '' OR f.config_sha256 IS NULL OR NOT {PROD} THEN ''
     WHEN v.mlflow_run_id IS NOT NULL AND {NIGHTS_EXPERIMENT} IS NOT NULL THEN '__MLFLOW_URL__/#/experiments/' || {NIGHTS_EXPERIMENT} || '/runs/' || v.mlflow_run_id || '/artifacts/config.yaml' ELSE '' END AS configuration_link,
@@ -488,7 +488,7 @@ RED, ORANGE, BLUE, GRAY, GREEN, PURPLE, TEAL = "red", "orange", "blue", "gray", 
 W, PW = "${window}", "${psi_window}"
 OPEN, BAD = "rgba(255,152,48,0.18)", "rgba(224,47,68,0.18)"  # faint: the time an alert was open
 SHADE = "Shade: an alert about this measure was open, orange for a warning, red for critical; point at the coloured strip below the plot (above it on a single day) for the dates and the limit. A gap in the line is a night without a real number. Blue dashed line: another version went into service. Grey dashed line: a candidate was discarded."
-ALERTS_TITLE, SHADOW = "Forecast quality alerts", "Shadow model"
+ALERTS_TITLE, SHADOW = "Forecast quality alerts (not job failures)", "Shadow model"
 _id = iter(range(1, 100))
 
 panels = [
@@ -511,7 +511,7 @@ panels += [
         {"matcher": {"id": "byName", "options": "severity"}, "properties": [
             {"id": "custom.cellOptions", "value": {"type": "color-text"}},
             {"id": "mappings", "value": colors(critical=RED, warning=ORANGE)}]}, one_sentence()]),
-    table("Flow runs", "One row per attempt, newest first. Unresolved failures and interruptions come first. Repaired later means a retry succeeded. Day is the forecast date. Dataset gives the data version and its last day. Seconds covers the whole night. MLflow Duration covers only writing the record. Open the model version, that night’s config.yaml or the nightly run in MLflow. Status opens the log when available.",
+    table("Flow runs", "One row per attempt, newest first. Unresolved failures and interruptions come first. Repaired later means a retry succeeded. Day is the forecast date. Dataset gives the data version and its last day. Started, ended and seconds cover the whole night, by the clock of the computer. MLflow Duration covers only writing the record. Open the model version, that night’s config.yaml or the nightly run in MLflow. Status is a link where logs are kept.",
           FLOW_RUNS, 14, 24, 14, overrides=[
               *(hide(f"{n}_link") for n in ("status", "model", "configuration", "run")),
               *widths(day=100, status=250, model=80, dataset=210, commit=90, seconds=90),

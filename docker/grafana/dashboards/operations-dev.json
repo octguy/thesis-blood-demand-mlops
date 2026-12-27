@@ -988,7 +988,7 @@
   {
    "id": 10,
    "type": "table",
-   "title": "Forecast quality alerts",
+   "title": "Forecast quality alerts (not job failures)",
    "description": "Open alerts through the selected demand day. The next night checks each day. Measured gives the last check, since the first breach, possibly before it became critical. Action shows the check made that night or the next step for the latest night. Monitor only means the rule cannot start a check. Rule IDs in the configuration are error_too_high (pinball), coverage_too_low (coverage), upper_misses and lower_misses (outside), demand_drift (PSI).",
    "datasource": {
     "type": "frser-sqlite-datasource",
