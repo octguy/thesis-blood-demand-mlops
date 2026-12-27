@@ -124,7 +124,7 @@ def dual_env(tmp_path, monkeypatch):
 
     # Bootstrap once into seed.db, clone into dev.db and prod.db (prod advanced 3 days)
     ctx = load_context(str(cfg_path), reset=True, store_path=seed_db)
-    bootstrap(ctx, "2019-01-01")
+    validation = bootstrap(ctx, "2019-01-01")
     ctx.store.close()
 
     shutil.copy2(seed_db, dev_db)
@@ -139,6 +139,7 @@ def dual_env(tmp_path, monkeypatch):
     try:
         yield {
             "cfg": cfg_path,
+            "validation_mae": validation.loc[0, "mae_point"],
             "seed_db": seed_db,
             "dev_db": dev_db,
             "prod_db": prod_db,
@@ -327,6 +328,7 @@ def test_snapshot_replay_bundle_keeps_only_known_observations(dual_env, monkeypa
         {"d": "2019-01-02", "r": "upper_misses", "lvl": "WARNING", "val": 6, "th": 6}
     )
     first = recorded_snapshot(bundle, 0)
+    assert first["state"]["reference_mae"] == d1["state"]["reference_mae"] == dual_env["validation_mae"]
     assert not first["monitoring"] and not first["alerts"]
     second = recorded_snapshot(bundle, 1)
     assert second["latest"]["target_date"] == "2019-01-02"

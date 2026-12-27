@@ -75,6 +75,14 @@ def test_a_usual_day_shows_the_five_parts_in_bags():
     assert page.classes.count("f") == 1 and "31/12" not in page.text.split("Lịch sử")[0].replace("Thứ Hai, 31/12/2018", "") and not any("warning" in (c or "") for c in page.classes)
 
 
+def test_the_usual_error_is_the_initial_validation_mae_even_without_a_warning():
+    state = {**DEMO, "reference_score": 3.2}
+    assert "Bình thường khoảng" not in read(show(scored(NORMAL), state)).text
+    for alerts in ([], [["error_too_high", "CRITICAL"]]):
+        page = read(show(scored(NORMAL), {**state, "reference_mae": 12.34, "active_alerts": alerts}))
+        assert "28 ngày gần nhất Bình thường khoảng 12,3 túi" in page.text
+
+
 def test_a_warning_colours_one_box_and_has_a_sign_and_a_reason():
     page = read(show(scored([70] * 21 + [150] * 7)))
     assert "Cần kiểm tra thêm Gần đây nhu cầu hay cao hơn mức đã báo" in page.text

@@ -991,6 +991,7 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
             "last_run_day": None,
             "quantiles": ctx.quantiles,
             "reference_score": float(row[f"{ctx.scorer.key}_per_day"]),
+            "reference_mae": float(row["mae_point"]),
             "reference_coverage": float(row["coverage"]),
             "nominal_coverage": float(row["nominal_coverage"]),
             "scorer": ctx.scorer.name,

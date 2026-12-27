@@ -203,12 +203,14 @@ def _colours(mode: str) -> str:
     return ";".join(f"--{name}:{value}" for name, value in COLOURS[mode].items())
 
 
-def card(seen: rel.Reliability, mode: str = "light") -> str:
+def card(seen: rel.Reliability, mode: str = "light", reference_mae: float | None = None) -> str:
     """The page itself. Every value is a number or a date, so nothing from the store can become markup."""
     warned, day, n = bool(seen.warnings), seen.target, len(seen.days)
     weekday, monday = WEEKDAYS[day.day_of_week], rel.last_monday(day)
     sign = '<span class="sign" role="img" aria-label="Cảnh báo"></span>' if warned else ""
     over = "&nbsp;" if not n else f"Mới có {n} ngày" if n < rel.ENOUGH_DAYS else f"{n} ngày gần nhất"
+    if reference_mae is not None:
+        over = (over + "<br>" if n else "") + f"Bình thường khoảng {_decimal(reference_mae)} {UNIT}"
     box = "f warning" if warned else "f"
     often = "Mục tiêu: 8 trong 10 ngày nằm trong mức này" if warned else "Khoảng 8 trong 10 ngày nằm trong mức này"
     error = "chưa có" if seen.error is None else f"{_decimal(seen.error)} <span>{UNIT}</span>"
@@ -374,7 +376,7 @@ def _render_dashboard_body(env: str, snap: dict[str, Any]) -> None:
         else:
             where = {rel.INSIDE: "trong", rel.ABOVE: "cao hơn", rel.BELOW: "thấp hơn"}[str(rel.where(actual, seen.lower, seen.upper))]
             st.write(f"**Thực tế ngày {seen.target:%d/%m} (biết sau khi dự báo): {_bags(actual)}**, {where} mức đã báo.")
-    st.html(card(seen, _mode()))
+    st.html(card(seen, _mode(), state.get("reference_mae")))
     _entry_link(env)
     if overlay_on():
         _definitions(seen, state)
