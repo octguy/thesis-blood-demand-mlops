@@ -81,6 +81,8 @@ CHAMPION = f"""
 SELECT 'v' || f.model_version || ' since ' || COALESCE(
   (SELECT MAX(date) FROM model_events WHERE event IN ('promote', 'rollback') AND model_version = f.model_version AND date <= {ASOF}),
   (SELECT MIN(target_date) FROM forecasts WHERE role = 'champion' AND model_version = f.model_version))
+  || COALESCE((SELECT CASE WHEN json_extract(details, '$.reason') = 'calendar' THEN ' · scheduled refit, needs no trial' ELSE '' END
+    FROM model_events WHERE event = 'train' AND model_version = f.model_version ORDER BY rowid DESC LIMIT 1), '')
   AS value, CASE WHEN '__MLFLOW_URL__' = '' OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || json_extract({state('registered_model')}, '$')
   || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS value_link
 FROM (SELECT (SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date <= {ASOF} ORDER BY target_date DESC LIMIT 1) AS model_version) f
@@ -125,7 +127,7 @@ SELECT CASE
     WHEN {KIND} = 'scheduled' OR day IS NULL THEN ''
     WHEN json_extract({state('challenger')}, '$') IS NOT NULL THEN ' · ' || {TRIAL_ENDS}
     WHEN open_triggers > 0 THEN ' · comparison ' || {NEXT_COMPARISON}
-    ELSE ' · on an alert: comparison from ' || {NEXT_COMPARISON} END
+    ELSE ' · models are compared only after ' || {policy('upper_misses')} || ' of ' || {policy('window_days')} || ' nights above the range, from ' || {NEXT_COMPARISON} || ' on' END
   WHEN json_extract({state('challenger')}, '$') IS NOT NULL THEN {TRIAL_ENDS}
   WHEN retry AND open_triggers > 0 AND eligible IS NOT NULL THEN MIN(eligible, COALESCE(scheduled, eligible)) || ' · retry'
   WHEN scheduled IS NOT NULL THEN scheduled || COALESCE(' · alert: ' || eligible, '')
@@ -163,7 +165,7 @@ SELECT {rule_names("json_extract(i.value, '$.rule')")} AS alert,
          date(json_extract({state('last_train')}, '$'), '+' || {policy('schedule_days')} || ' days'))
     ELSE 'Monitor only' END AS action,
   CASE json_extract(i.value, '$.level') WHEN 'CRITICAL' THEN 'critical' ELSE 'warning' END AS severity,
-  json_extract(i.value, '$.first_seen') AS since,
+  json_extract(i.value, '$.first_seen') AS "open since",
   json_extract(i.value, '$.last_checked') AS measured,
   COALESCE(json_extract({state('notes')}, '$.rules.' || json_extract(i.value, '$.rule')), 'Details unavailable') AS "what it measures"
 FROM h, json_each(h.incidents) i
@@ -173,7 +175,7 @@ UNION ALL
 SELECT CASE WHEN EXISTS (SELECT 1 FROM h) THEN 'No alert is open' ELSE 'Nothing recorded' END,
        NULL, NULL, NULL, NULL, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM active)
-ORDER BY severity, since
+ORDER BY severity, "open since"
 """
 
 # Mean absolute error of the middle forecast over the last `window_days` scored nights; a partial window shows nothing.
@@ -507,7 +509,7 @@ panels = [
 panels[-1]["fieldConfig"]["overrides"] = [opens("value", "MLflow")]
 panels += [
     table(ALERTS_TITLE, "Open alerts through the selected demand day. The next night checks each day. Measured gives the last check, since the first breach, possibly before it became critical. Action shows the check made that night or the next step for the latest night. Monitor only means the rule cannot start a check. Rule IDs in the configuration are error_too_high (pinball), coverage_too_low (coverage), upper_misses and lower_misses (outside), demand_drift (PSI).", ALERTS, 8, 24, 6, overrides=[
-        *wraps("what it measures"), *widths(alert=250, action=150, severity=80, since=100, measured=100), {"matcher": {"id": "byName", "options": "value / limit"}, "properties": [{"id": "custom.width", "value": 130}]},
+        *wraps("what it measures"), *widths(alert=250, action=150, severity=80, open_since=110, measured=100), {"matcher": {"id": "byName", "options": "value / limit"}, "properties": [{"id": "custom.width", "value": 130}]},
         {"matcher": {"id": "byName", "options": "severity"}, "properties": [
             {"id": "custom.cellOptions", "value": {"type": "color-text"}},
             {"id": "mappings", "value": colors(critical=RED, warning=ORANGE)}]}, one_sentence()]),
@@ -567,7 +569,7 @@ panels += [
                NIGHTS, 0, C + 15, 24, 6, unit="suffix: s", minimum=0, span=None, overrides=[
                    line("ok", BLUE, points=True, hidden_line=True), line("failed", RED, points=True, hidden_line=True), line("interrupted", ORANGE, points=True, hidden_line=True)]),
     row("Full history · all dates", C + 21),
-    table("Decisions", "All decisions through the latest night, newest first. Started opens the decision run in MLflow. Candidate opens its version. Differences compare candidate pinball loss with the version in service. Negative is better. ${note_rule} The quality check uses earlier nights. ${note_check} A discarded candidate is a normal outcome. The 95% interval uses the same percentage scale. With fewer than 28 nights or no 14 consecutive nights, there are too few observations for an interval and the result is not certain.",
+    table("Decisions", "All decisions through the latest night, newest first. Dataset is the data known when the decision began. A candidate can have learned only up to an earlier refit day. Started opens the decision run in MLflow. Candidate opens its version. Differences compare candidate pinball loss with the version in service. Negative is better. ${note_rule} The quality check uses earlier nights. ${note_check} A discarded candidate is a normal outcome. The 95% interval uses the same percentage scale. With fewer than 28 nights or no 14 consecutive nights, there are too few observations for an interval and the result is not certain.",
           DECISIONS, C + 22, 24, 26, overrides=[
               hide("started_link"), opens("started", "MLflow"), hide("candidate_link"), opens("candidate", "MLflow"),
               *widths(started=102, candidate=125, why=150, compared_with=135, quality_check=235, shadow_trial=205, outcome=110, in_service=130),

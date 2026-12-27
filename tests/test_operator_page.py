@@ -422,7 +422,7 @@ def test_open_alerts_table_has_value_limit_since_and_the_next_action(store, tmp_
     assert list(rows["alert"]) == ["demand has shifted", "demand often above the range", "too few nights inside the range"]  # critical first
     assert list(rows["severity"]) == ["critical", "warning", "warning"]
     assert list(rows["value / limit"]) == ["0.310 > 0.250", "4 >= 3", "50.0% < 60.0%"]
-    assert list(rows["since"]) == ["2019-03-01", "2019-03-02", "2019-03-03"]
+    assert list(rows["open since"]) == ["2019-03-01", "2019-03-02", "2019-03-03"]
     assert list(rows["action"]) == ["Monitor only", "Retrain 2019-03-31", "Monitor only"]
     assert list(run(edited(store, tmp_path, **{**base, "challenger": "9"}), sql_of("Forecast quality alerts (not job failures)"))["action"])[1] == "Blocked: shadow"
     held = edited(store, tmp_path, **{**base, "automation_paused": {"since": "2019-03-01", "reason": "x", "operator": "Lan"}})

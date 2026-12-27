@@ -122,6 +122,8 @@ CHAMPION = f"""
 SELECT 'v' || f.model_version || ' since ' || COALESCE(
   (SELECT MAX(date) FROM model_events WHERE event IN ('promote', 'rollback') AND model_version = f.model_version AND date <= {ASOF}),
   (SELECT MIN(target_date) FROM forecasts WHERE role = 'champion' AND model_version = f.model_version))
+  || COALESCE((SELECT CASE WHEN details::jsonb ->> 'reason' = 'calendar' THEN ' · scheduled refit, needs no trial' ELSE '' END
+    FROM model_events WHERE event = 'train' AND model_version = f.model_version ORDER BY rowid DESC LIMIT 1), '')
   AS value, CASE WHEN '__MLFLOW_URL__' = '' OR NOT {PROD} THEN '' ELSE '__MLFLOW_URL__/#/models/' || {text(state('registered_model'))}
   || '/versions/' || f.model_version || '?workflowType=machine_learning' END AS value_link
 FROM (SELECT (SELECT model_version FROM forecasts WHERE role = 'champion' AND target_date <= {ASOF} ORDER BY target_date DESC LIMIT 1) AS model_version) f
@@ -171,7 +173,7 @@ SELECT CASE
     WHEN {KIND} = 'scheduled' OR day IS NULL THEN ''
     WHEN {CHALLENGER_VERSION} IS NOT NULL THEN ' · ' || {TRIAL_ENDS}
     WHEN open_triggers > 0 THEN ' · comparison ' || {NEXT_COMPARISON}
-    ELSE ' · on an alert: comparison from ' || {NEXT_COMPARISON} END
+    ELSE ' · models are compared only after ' || {policy('upper_misses')} || ' of ' || {policy('window_days')} || ' nights above the range, from ' || {NEXT_COMPARISON} || ' on' END
   WHEN {CHALLENGER_VERSION} IS NOT NULL THEN {TRIAL_ENDS}
   WHEN retry AND open_triggers > 0 AND eligible IS NOT NULL THEN LEAST(eligible, scheduled) || ' · retry'
   WHEN scheduled IS NOT NULL THEN scheduled || COALESCE(' · alert: ' || eligible, '')
@@ -206,7 +208,7 @@ SELECT {rule_names("(i.value ->> 'rule')")} AS alert,
       THEN 'Retrain ' || GREATEST({later(LAST_DAY, 1)}, {later(LAST_TRAIN, policy('schedule_days'))})
     ELSE 'Monitor only' END AS action,
   CASE i.value ->> 'level' WHEN 'CRITICAL' THEN 'critical' ELSE 'warning' END AS severity,
-  i.value ->> 'first_seen' AS since,
+  i.value ->> 'first_seen' AS "open since",
   i.value ->> 'last_checked' AS measured,
   COALESCE({text(state('notes'), 'rules')}::jsonb ->> (i.value ->> 'rule'), 'Details unavailable') AS "what it measures"
 FROM h, LATERAL {each('h.incidents')} AS i(value)
@@ -216,7 +218,7 @@ UNION ALL
 SELECT CASE WHEN EXISTS (SELECT 1 FROM h) THEN 'No alert is open' ELSE 'Nothing recorded' END,
        NULL, NULL, NULL, NULL, NULL, NULL
 WHERE NOT EXISTS (SELECT 1 FROM active)
-ORDER BY severity, since
+ORDER BY severity, "open since"
 """
 MAE = f"""
 WITH r AS (SELECT date, abs_error, ROW_NUMBER() OVER (ORDER BY date) AS rn FROM monitoring), n AS (SELECT {WINDOW_DAYS} AS n)
