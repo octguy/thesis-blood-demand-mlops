@@ -110,6 +110,11 @@ Tính dự báo cuốn chiếu cho **mọi** tổ hợp của sáu nhóm biến 
 4. **Cái giá của việc chọn sai:** trên 2019, chênh lệch giữa bộ đang dùng và bộ tốt nhất của chính 2019. Đây là mức trần, dùng thông tin tương lai.
 5. **Có nên chọn lại biến khi vận hành không:** bộ chọn trên 2018 so với bộ chọn trên 2017, cùng chấm trên 2019. Chỉ mô tả.
 
+6. **Nếu đưa việc chọn biến vào hệ thống thì sao?** Phát lại hai cách trên 2018 và 2019, từ bảy mô hình khởi đầu, chỉ dùng dữ liệu đến hết $T-1$ ở mỗi lần chọn:
+   - **C+lịch:** ở mỗi lần huấn luyện lại 90 ngày, chạy lại quy tắc chọn trên 365 ngày ngoài mẫu gần nhất cho từng mô hình, rồi dùng bộ mới từ lần huấn luyện đó. Năm 2018 dùng 365 ngày của 2017 và phần đã qua của 2018.
+   - **C+cảnh báo:** chỉ khi cảnh báo mở, bảy ứng viên được chọn lại biến như trên rồi mới so và chạy shadow. Mô hình đang dùng giữ bộ biến của nó cho đến khi bị thay.
+   So từng cách với C trên cùng dự báo cuốn chiếu nhịp 30 ngày của mục này. Báo thêm số lần bộ biến đổi, số bộ bị thay rồi quay lại, và số lần huấn luyện cần thêm. Chỉ mô tả. Hệ thống chỉ được thêm chức năng này, ở trạng thái tắt, nếu có một cách không kém C ở cả hai năm và tốt hơn C ở ít nhất một năm (theo giá trị trung bình); nếu không thì báo cáo ghi là đã thử và không đưa vào.
+
 ## Vận hành và kiểm tra bởi agent
 
 - **O1.** Nhật ký vận hành trên AWS đến ngày 26/01/2027: đêm đúng giờ, đêm lỗi, thời gian mỗi đêm.
