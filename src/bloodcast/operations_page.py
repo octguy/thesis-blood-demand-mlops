@@ -93,8 +93,9 @@ def _chart(panel: dict, rows: list[dict], spans: list[dict], marks: list[dict], 
         out.append(f'<line x1="{LEFT}" x2="{WIDTH - RIGHT}" y1="{y(level):.1f}" y2="{y(level):.1f}" stroke="#e5e7eb"/>'
                    f'<text x="{LEFT - 4}" y="{y(level) + 4:.1f}" text-anchor="end">{escape(_number(level, unit))}</text>')
         t = start + (end - start) * i / 4
-        out.append(f'<text x="{x(t):.1f}" y="{HEIGHT - 6}" text-anchor="{("start", "middle", "middle", "middle", "end")[i]}">{_day(t)}</text>')
-    legend = []
+        if i == 0 or _day(t) != _day(start + (end - start) * (i - 1) / 4):
+            out.append(f'<text x="{x(t):.1f}" y="{HEIGHT - 6}" text-anchor="{("start", "middle", "middle", "middle", "end")[i]}">{_day(t)}</text>')
+    legend = ["Logarithmic scale"] if panel["symlog"] else []
     for name in names:
         look = panel["series"].get(name, {})
         color = COLORS.get(look.get("color"), COLORS["blue"])
@@ -248,7 +249,7 @@ def render(query, env: str, start: date | None, end: date | None, dialect: str =
 <h2>Now</h2><div class="tiles">{"".join(parts["now"])}</div>
 <h2>Days in the time range</h2>
 <div class="tiles">{"".join(parts["stat"])}</div>
-{"".join(f'<div class="block">{t}</div>' for t in parts["table"][:-1])}{shadow}<div class="charts">{"".join(parts["timeseries"])}</div>
+{"".join(f'<div class="block">{t}</div>' for t in parts["table"][:-1])}{shadow}<p><b>{escape(titles["${availability}"])}</b> {escape(board["key"])}</p><div class="charts">{"".join(parts["timeseries"])}</div>
 <h2>Full history · all dates</h2>{"".join(f'<div class="block last">{t}</div>' for t in parts["table"][-1:])}</body></html>"""
 
 

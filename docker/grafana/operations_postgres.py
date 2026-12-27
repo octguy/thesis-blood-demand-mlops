@@ -11,6 +11,22 @@ from pathlib import Path
 DAY = 86400
 
 
+def daily_chart(sql, values, limits=""):
+    """Centre a single day and extend only limits to its edges, even before the actual arrives."""
+    single = "$__to - $__from < 86400000"
+    if not limits:
+        return f"""
+SELECT CASE WHEN {single} THEN $__from / 1000 + 43200 ELSE time END AS time, {', '.join(values)}
+FROM (SELECT 1) anchor LEFT JOIN ({sql}) points ON true WHERE time IS NOT NULL OR {single} ORDER BY 1
+"""
+    readings = ", ".join(f"CASE WHEN offset_s = 0 THEN {v} END AS {v}" for v in values)
+    return f"""
+SELECT CASE WHEN {single} THEN $__from / 1000 + 43200 + offset_s ELSE time END AS time, {readings}, {limits}
+FROM (SELECT -43200 AS offset_s UNION ALL SELECT 0 UNION ALL SELECT 43199) edges
+LEFT JOIN ({sql}) points ON true WHERE (time IS NOT NULL AND offset_s = 0) OR {single} ORDER BY 1
+"""
+
+
 def rule_names(column):
     """What an alert is called (bloodcast.run_tags.RULES), as an expression over the code of its rule."""
     spec = importlib.util.spec_from_file_location("run_tags", Path(__file__).parents[2] / "src/bloodcast/run_tags.py")
@@ -82,6 +98,8 @@ def within(column):
 
 LIVE = f"COALESCE({text(state('run_mode'))}, 'replay') = 'live'"
 FIRST_DAY, RAN_AT = text(state("ops_start")), text(state("last_run_at"))
+
+
 def clock(value, form="YYYY-MM-DD HH24:MI"):
     return f"to_char(({value})::timestamptz AT TIME ZONE 'UTC', '{form}')"
 
@@ -206,18 +224,11 @@ FROM n, r a JOIN r b ON b.rn BETWEEN a.rn - (SELECT n FROM n) + 1 AND a.rn
 WHERE {within('a.date')} GROUP BY a.rn, a.date, a.abs_error, n.n ORDER BY a.date
 """
 PINBALL = f"""
-SELECT {epoch('date')} AS time, rolling_score AS rolling, score AS daily,
-  {num(state('reference_score'))} AS reference,
-  {num(state('reference_score'))} * CASE WHEN {th('score_ratio_warning')} < {th('score_ratio_critical')}
-    THEN {th('score_ratio_warning')} END AS warning,
-  {num(state('reference_score'))} * COALESCE({th('score_ratio_critical')}, {th('score_ratio_warning')}) AS critical
+SELECT {epoch('date')} AS time, rolling_score AS rolling, score AS daily
 FROM monitoring WHERE {within('date')} ORDER BY date
 """
 COVERAGE = f"""
-SELECT {epoch('date')} AS time, COALESCE(served_rolling_coverage, rolling_coverage) AS served, rolling_coverage AS raw,
-  {num(state('nominal_coverage'))} AS target,
-  {num(state('reference_coverage'))} - {th('coverage_drop')} AS "warning (raw)",
-  {num(state('reference_coverage'))} - {th('coverage_drop_critical')} AS "critical (raw)"
+SELECT {epoch('date')} AS time, COALESCE(served_rolling_coverage, rolling_coverage) AS served, rolling_coverage AS raw
 FROM monitoring WHERE {within('date')} ORDER BY date
 """
 MISSES = f"""
@@ -227,14 +238,12 @@ WITH r AS (
 ), n AS (SELECT {WINDOW_DAYS} AS n)
 SELECT {epoch('a.date')} AS time,
   CASE WHEN COUNT(*) = n.n THEN SUM(b.above) END AS above,
-  CASE WHEN COUNT(*) = n.n THEN SUM(b.below) END AS below,
-  {policy('upper_misses')} AS "limit above", NULLIF({policy('lower_misses')}, {policy('upper_misses')}) AS "limit below"
+  CASE WHEN COUNT(*) = n.n THEN SUM(b.below) END AS below
 FROM n, r a JOIN r b ON b.rn BETWEEN a.rn - (SELECT n FROM n) + 1 AND a.rn
 WHERE {within('a.date')} GROUP BY a.rn, a.date, n.n ORDER BY a.date
 """
 PSI = f"""
-SELECT DISTINCT ON (psi_checked_date) {epoch('psi_checked_date')} AS time, psi_demand AS psi,
-  {policy('psi_warning')} AS warning, {policy('psi_critical')} AS critical
+SELECT DISTINCT ON (psi_checked_date) {epoch('psi_checked_date')} AS time, psi_demand AS psi
 FROM incident_history WHERE psi_demand IS NOT NULL AND psi_checked_date IS NOT NULL AND {within('psi_checked_date')}
 ORDER BY psi_checked_date, forecast_date
 """
@@ -249,6 +258,25 @@ SELECT {epoch('forecast_date')} AS time,
   CASE WHEN status = 'interrupted' THEN 0 END AS interrupted
 FROM n WHERE status != 'started' AND {within('forecast_date')} ORDER BY forecast_date, id
 """
+
+
+MAE = daily_chart(MAE, ("rolling", "daily"))
+PINBALL = daily_chart(PINBALL, ("rolling", "daily"), f"""
+  {num(state('reference_score'))} AS reference,
+  {num(state('reference_score'))} * CASE WHEN {th('score_ratio_warning')} < {th('score_ratio_critical')}
+    THEN {th('score_ratio_warning')} END AS warning,
+  {num(state('reference_score'))} * COALESCE({th('score_ratio_critical')}, {th('score_ratio_warning')}) AS critical""")
+COVERAGE = daily_chart(COVERAGE, ("served", "raw"), f"""
+  {num(state('nominal_coverage'))} AS target,
+  {num(state('reference_coverage'))} - {th('coverage_drop')} AS "warning (raw)",
+  {num(state('reference_coverage'))} - {th('coverage_drop_critical')} AS "critical (raw)" """)
+MISSES = daily_chart(MISSES, ("above", "below"), f"""
+  {policy('upper_misses')} AS "limit above", NULLIF({policy('lower_misses')}, {policy('upper_misses')}) AS "limit below" """)
+PSI = daily_chart(PSI, ("psi",), f"""
+  {policy('psi_warning')} AS warning, {policy('psi_critical')} AS critical""")
+NIGHTS = daily_chart(NIGHTS, ("ok", "failed", "interrupted"))
+
+
 NIGHTS_EXPERIMENT = text(state("nights_experiment"))
 
 
@@ -283,6 +311,8 @@ LEFT JOIN data_versions v ON v.forecast_date = n.forecast_date AND n.status_now 
 LEFT JOIN night_details d ON d.forecast_date = n.forecast_date AND n.status_now = 'ok'
 ORDER BY CASE WHEN n.repaired THEN 2 WHEN n.status_now = 'failed' THEN 0 WHEN n.status_now = 'interrupted' THEN 1 ELSE 2 END, n.forecast_date DESC, n.id DESC
 """
+
+
 def decision_rows(position):
     """Keep recorded intervals intact. Short trials already give their night count before the explanation."""
     cut = position + """("shadow trial", ' nights · ')"""
@@ -355,28 +385,39 @@ def spans(rules, level=""):
     is the day before the last night that still had the alert."""
     names = ", ".join(f"'{r}'" for r in rules)
     return f"""
-SELECT {epoch('first_day')} AS time, {epoch('last_day')} + {DAY} AS "timeEnd",
-  CASE level WHEN 'CRITICAL' THEN 'Critical alert' ELSE 'Alert' END || ' open ' || first_day || ' to ' || last_day || ': ' || CASE rule
+SELECT {epoch('first_day')} AS time, {epoch('last_day')} + {DAY - 1} AS "timeEnd",
+  CASE level WHEN 'CRITICAL' THEN 'Critical alert' ELSE 'Warning alert' END || ' open ' || first_day || ' to ' || last_day || ': ' || CASE rule
     WHEN 'upper_misses' THEN trunc(threshold) || ' or more nights above the range within ' || {WINDOW_DAYS} || ' nights'
     WHEN 'lower_misses' THEN trunc(threshold) || ' or more nights below the range within ' || {WINDOW_DAYS} || ' nights'
     WHEN 'error_too_high' THEN 'pinball loss over ' || {WINDOW_DAYS} || ' nights above ' || {fixed('threshold', 2)}
     WHEN 'coverage_too_low' THEN 'share inside the range over ' || {WINDOW_DAYS} || ' nights below ' || {fixed('threshold * 100', 1)} || '%'
-    ELSE 'demand of the last ' || COALESCE({policy('psi_window_days')} || ' ', '') || 'days differs from the training data, PSI above ' || {fixed('threshold', 2)} END AS text, rule AS tags FROM (
+    ELSE 'demand of the last ' || COALESCE({policy('psi_window_days')} || ' ', '') || 'days differs from the training data, PSI above ' || {fixed('threshold', 2)} END AS text FROM (
   SELECT rule, level, MIN(threshold) AS threshold, {later('MIN(forecast_date)', -1)} AS first_day, {later('MAX(forecast_date)', -1)} AS last_day FROM (
-    SELECT rule, level, threshold, forecast_date, forecast_date::date - (ROW_NUMBER() OVER (PARTITION BY rule, first_seen, level ORDER BY forecast_date))::int AS island FROM (
+    SELECT rule, first_seen, level, threshold, forecast_date, forecast_date::date - (ROW_NUMBER() OVER (PARTITION BY rule, first_seen, level ORDER BY forecast_date))::int AS island FROM (
       SELECT forecast_date, j.value ->> 'rule' AS rule, j.value ->> 'level' AS level, j.value ->> 'first_seen' AS first_seen, (j.value ->> 'threshold')::float8 AS threshold FROM incident_history, LATERAL {each('incidents')} AS j(value)) a) b
-  GROUP BY rule, level, island) c WHERE rule IN ({names}) {"AND level = '" + level + "'" if level else ""} ORDER BY 1
+  GROUP BY rule, first_seen, level, island) c WHERE rule IN ({names}) {"AND level = '" + level + "'" if level else ""} ORDER BY 1
 """
 
 
 SWITCHES = f"""
 SELECT {epoch("(r.value ->> 'from')")} AS time, 'v' || (r.value ->> 'version') || ' goes into service' || COALESCE(', replaces ' || NULLIF(r.value ->> 'compared with', ''), '')
-  || ' (' || (r.value ->> 'why') || ')' AS text, 'decision' AS tags
+  || ' (' || (r.value ->> 'why') || ')' AS text
 FROM {each(state('decision_records'))} AS r(value) WHERE r.value ->> 'from' IS NOT NULL AND r.value ->> 'version' IS NOT NULL AND r.value ->> 'compared with' != ''
 """
 DISCARDS = f"""
-SELECT {epoch("(r.value ->> 'on')")} AS time, COALESCE('v' || (r.value ->> 'version'), 'a candidate') || ': ' || (r.value ->> 'outcome') AS text, 'discarded' AS tags
+SELECT {epoch("(r.value ->> 'on')")} AS time, COALESCE('v' || (r.value ->> 'version'), 'a candidate') || ': ' || (r.value ->> 'outcome') AS text
 FROM {each(state('decision_records'))} AS r(value) WHERE r.value ->> 'status' IN ('discarded', 'stopped') AND r.value ->> 'on' IS NOT NULL
+"""
+AVAILABILITY = f"""
+SELECT CASE WHEN $__to - $__from < 86400000 THEN {ASOF} ELSE 'Forecast quality' END ||
+  CASE WHEN NOT EXISTS (SELECT 1 FROM monitoring WHERE {within('date')}) THEN ' · Waiting for actual demand. Forecast scores are unavailable.'
+       ELSE CASE WHEN NOT EXISTS (SELECT 1 FROM monitoring WHERE rolling_score IS NOT NULL AND {within('date')})
+            THEN ' · Rolling measures need ' || {WINDOW_DAYS} || ' scored nights.' ELSE '' END ||
+            CASE WHEN EXISTS (SELECT 1 FROM incident_history WHERE psi_demand IS NOT NULL AND {within('psi_checked_date')}) THEN ''
+                 WHEN {ASOF} < COALESCE((SELECT MIN(psi_checked_date) FROM incident_history WHERE psi_demand IS NOT NULL), '9999-12-31')
+                 THEN ' · PSI needs ' || COALESCE({policy('psi_window_days')} || ' days of demand.', 'a full window.')
+                 ELSE ' · No PSI check on these dates.' END
+  END AS value
 """
 WINDOW = f"SELECT COALESCE({WINDOW_DAYS} || ' nights', 'nights of a full window') AS value"
 PSI_WINDOW = f"SELECT COALESCE({policy('psi_window_days')} || ' days of demand', 'days of demand') AS value"

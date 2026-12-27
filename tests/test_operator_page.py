@@ -274,6 +274,19 @@ def test_psi_is_the_weekly_check_with_limits_from_the_policy(store):
     assert len(got) >= 3
 
 
+def test_single_days_show_one_reading_and_full_width_limits(store):
+    mon = monitoring(store).dropna(subset=["rolling_coverage"])
+    day = mon.iloc[-1]["date"].strftime("%Y-%m-%d")
+    rows = run(store, sql_of("Inside the range, last ${window} at each date"), first=day, last=day)
+    assert list(rows["time"]) == [stamp(day) + offset for offset in (0, 43200, 86399)]
+    assert rows["raw"].dropna().tolist() == [mon.iloc[-1]["rolling_coverage"]]
+    assert rows["target"].notna().all() and rows["critical (raw)"].notna().all()
+    status = next(v for v in OPS["templating"]["list"] if v["name"] == "availability")["query"]
+    assert "Waiting for actual demand" in run(store, status, first="2019-02-14", last="2019-02-14").iloc[0, 0]
+    early = run(store, status, last="2019-01-05").iloc[0, 0]
+    assert "7 scored nights" in early and "14 days of demand" in early
+
+
 def test_night_duration_marks_failed_and_interrupted_attempts(store):
     got = run(store, sql_of("Night duration (s)"))
     assert got["failed"].notna().sum() == 1 and got["interrupted"].notna().sum() == 1
@@ -303,8 +316,9 @@ def test_shaded_days_are_exactly_the_days_the_alert_was_open(store):
         regions, drawn = run(store, a["target"]["rawQueryText"]), []
         for _, r in regions.iterrows():
             drawn += list(range(int(r["time"]), int(r["timeEnd"]), 86400))
-            assert re.match(r"(Critical a|A)lert open \d{4}-\d\d-\d\d to \d{4}-\d\d-\d\d: ", r["text"]) and r["timeEnd"] <= stamp(history["forecast_date"].max())
-            seen.add(r["tags"])
+            assert re.match(r"(Critical|Warning) alert open \d{4}-\d\d-\d\d to \d{4}-\d\d-\d\d: ", r["text"]) and r["timeEnd"] <= stamp(history["forecast_date"].max())
+            assert "tags" not in r and int(r["timeEnd"]) % 86400 == 86399
+            seen.add(r["text"])
         rule = {"pinball": "error_too_high", "coverage": "coverage_too_low", "PSI": "demand_drift", "misses above": "upper_misses", "misses below": "lower_misses"}[a["name"][7:].split(",")[0]]
         levels = [a["name"].split(", ")[1].upper()] if ", " in a["name"] else ["WARNING", "CRITICAL"]
         assert sorted(drawn) == sorted(d for level in levels for d in wanted.get((rule, level), ())), a["name"]
@@ -647,7 +661,7 @@ def test_dashboard_defaults_and_english_text():
     assert OPS["time"] == {"from": "__TIME_FROM__", "to": "__TIME_TO__"}
     assert not re.search(r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]",
                          (GRAFANA / "dashboards" / "operations.json").read_text(encoding="utf-8"), re.I)
-    assert [a["name"] for a in OPS["annotations"]["list"] if not a["hide"]] == ["Show changes of the version in service", "Show discarded candidates"]
+    assert [a["name"] for a in OPS["annotations"]["list"] if not a["hide"]] == ["Blue · version changes", "Grey · discarded candidates"]
     assert all(a["enable"] for a in OPS["annotations"]["list"])
 
 
