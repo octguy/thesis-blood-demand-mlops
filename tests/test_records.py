@@ -11,7 +11,7 @@ from test_daily import book_ops_config, ops_config  # noqa: F401
 from test_policies import LEVEL, POOL, RULES, WARM_UP, WINDOW, day, demand, empty_mlflow, happened, make, nights  # noqa: F401
 from test_unusual_day import evenings  # noqa: F401
 
-from bloodcast import run_tags, tracking
+from bloodcast import tracking
 from bloodcast.ops import evidence, received, records
 from bloodcast.ops.daily import bootstrap, flush_run_outcomes, load_context, run_day
 
@@ -39,7 +39,7 @@ def live(ctx, until, since=0):
 def statuses(ctx):
     """version -> (status of the version, of its run), which must be the same."""
     client = ctx.registry.client
-    return {str(v.version): (v.tags.get("status"), client.get_run(v.run_id).data.tags.get("status")) for v in client.search_model_versions(f"name='{ctx.registry.name}'")}
+    return {str(v.version): (v.tags.get("outcome"), client.get_run(v.run_id).data.tags.get("outcome")) for v in client.search_model_versions(f"name='{ctx.registry.name}'")}
 
 
 def until_a_shadow(ctx):
@@ -56,9 +56,9 @@ def follow(ctx, until, since=0):
     """Every night: one version in use, the one in shadow marked so, and no version that says something else than its run."""
     for _ in live(ctx, until, since):
         state, found = ctx.store.get_state(), statuses(ctx)
-        assert all(a == b in ("in use", "shadow", "replaced", "rejected") for a, b in found.values()), found
-        assert [v for v, s in found.items() if s[0] == "in use"] == [state["champion"]]
-        assert [v for v, s in found.items() if s[0] == "shadow"] == [v for v in [state["challenger"]] if v]
+        assert all(a == b in ("in service", "on trial", "replaced", "rejected") for a, b in found.values()), found
+        assert [v for v, s in found.items() if s[0] == "in service"] == [state["champion"]]
+        assert [v for v, s in found.items() if s[0] == "on trial"] == [v for v in [state["challenger"]] if v]
     return found
 
 
@@ -69,19 +69,19 @@ def test_status_follows_a_promotion_and_a_refit_the_same_night(make):  # noqa: F
     (_, _, won), *_ = happened(ctx, "promote")[1:]
     version = client.get_model_version("t", won["version"])
     assert set(version.tags) == set(records.ON_VERSIONS)
-    assert version.tags["role"] == "champion" and client.get_run(version.run_id).data.tags["replaces_version"] == won["replaced"]
+    assert version.tags["outcome"] == found[won["version"]][0] and client.get_run(version.run_id).data.tags["replaces"] == "v" + won["replaced"]
     assert f"Thay bản {won['replaced']} từ ngày" in version.description and found[won["replaced"]][0] == "replaced"
     for v in client.search_model_versions("name='t'"):
         run = client.get_run(v.run_id).data
         assert run.tags["mlflow.note.content"].startswith(v.description + "\n\n**Cấu hình") and "*" not in v.description and not HEX.search(v.description) and v.run_id not in v.description
         assert f"{run.params['train_start']} đến {run.params['train_end']} ({run.params['n_train']} ngày)" in v.description
-        assert {"stage", "trigger", "algorithm", "data_through", "data_id", "model_version"} <= set(run.tags)
+        assert {"run_type", "trigger", "data_through", "data_id"} <= set(run.tags) and run.metrics["version"] == int(v.version) and run.params["model_kind"]
         assert not {"operational_status", "outcome_as_of", "shadow_decision"} & set(run.tags)
         assert not [m for m in run.metrics if m.startswith(("replay_", "shadow_"))]
         served = [r for r in ctx.store.query("SELECT * FROM monitoring WHERE actual IS NOT NULL") if r["model_version"] == str(v.version)]
         if served:
-            assert run.metrics["live_days"] == len(served) and run.metrics["live_pinball"] == pytest.approx(sum(r["score"] for r in served) / len(served))
-            assert f"{len(served)} ngày đã có số thật: pinball {records.number(run.metrics['live_pinball'])}, MAE {records.number(run.metrics['live_mae'])} túi" in v.description
+            assert run.metrics["nights_with_real_number"] == len(served) and run.metrics["live_pinball"] == pytest.approx(sum(r["score"] for r in served) / len(served))
+            assert f"{int(run.metrics['nights_served'])} đêm, {len(served)} đêm đã có số thật; pinball {records.number(run.metrics['live_pinball'])}, MAE {records.number(run.metrics['live_mae'])} túi" in v.description
     said = {client.get_run(v.run_id).data.tags["trigger"] for v in client.search_model_versions("name='t'")}
     assert said == {"initial", "schedule", "alert"}
 
@@ -93,8 +93,8 @@ def test_a_rejected_candidate_says_so(make):  # noqa: F811
     (_, _, lost), = happened(ctx, "reject")
     assert found[lost["version"]][0] == "rejected" and "Không được đưa vào dùng." in ctx.registry.client.get_model_version("t", lost["version"]).description
     run = ctx.registry.client.get_run(ctx.store.get_state()["runs"][lost["version"]]["run_id"]).data
-    assert (run.metrics["live_days"], run.metrics["live_pinball"]) == (lost["shadow_days"], lost["challenger_pinball"]) and run.tags["role"] == "challenger"
-    kept = next(r for r in runs(ctx.registry.client, "t-decisions") if r.data.tags["decision_type"] == "reject").data
+    assert (run.metrics["trial_nights_with_real_number"], run.metrics["trial_pinball"]) == (lost["shadow_days"], lost["challenger_pinball"]) and run.tags["outcome"] == "rejected"
+    kept = next(r for r in runs(ctx.registry.client, "t-decisions") if r.data.tags.get("decision_type") == "reject").data
     assert kept.tags["outcome"] == "model kept" and kept.metrics["pinball_candidate"] == lost["challenger_pinball"] and "95%" in kept.tags["mlflow.note.content"]
 
 
@@ -103,7 +103,7 @@ def test_a_refused_refit_and_a_lost_night_are_never_said_to_be_in_use(make, monk
     predict, publish = ctx.registry.predict, ctx.store.insert
     monkeypatch.setattr(ctx.registry, "predict", lambda v, f: predict(v, f)[:, ::-1] + [2, 1, 0] if v == "2" else predict(v, f))
     list(live(ctx, 4))
-    assert statuses(ctx) == {"1": ("in use",) * 2, "2": ("rejected",) * 2}
+    assert statuses(ctx) == {"1": ("in service",) * 2, "2": ("rejected",) * 2}
     assert "không hợp lệ" in ctx.registry.client.get_model_version("t", "2").description
 
     def stops(table, *args, **kwargs):
@@ -117,7 +117,7 @@ def test_a_refused_refit_and_a_lost_night_are_never_said_to_be_in_use(make, monk
         run_day(ctx, day(6))
     monkeypatch.setattr(ctx.store, "insert", publish)
     list(live(ctx, 7, since=6))
-    assert statuses(ctx) == {"1": ("replaced",) * 2, "2": ("rejected",) * 2, "3": ("rejected",) * 2, "4": ("in use",) * 2}
+    assert statuses(ctx) == {"1": ("replaced",) * 2, "2": ("rejected",) * 2, "3": ("rejected",) * 2, "4": ("in service",) * 2}
     assert "dừng giữa chừng" in ctx.registry.client.get_model_version("t", "3").description
 
 
@@ -143,7 +143,7 @@ def test_an_outage_is_made_up_for_without_writing_twice(make, monkeypatch):  # n
     flush_run_outcomes(ctx, strict=True)
     client, looks, asked = ctx.registry.client, happened(ctx, "comparison"), happened(ctx, "comparison", "proposal")
     compared = [r for r in runs(client, "t-comparisons") if r.info.status == "FINISHED"]
-    assert sorted((r.data.tags["comparison"], r.data.tags["algorithm"]) for r in compared) == sorted((str(day(n).date()), m) for _, n, _ in looks for m in POOL)
+    assert sorted((r.data.params["day"], r.data.params["model_kind"]) for r in compared) == sorted((str(day(n).date()), m) for _, n, _ in looks for m in POOL)
     assert len([r for r in runs(client, "t-decisions") if r.info.status == "FINISHED" and r.data.tags["run_type"] == "decision step"]) == len(asked)
 
 
@@ -162,8 +162,8 @@ def test_the_averages_of_a_version_are_a_line_over_the_year(make):  # noqa: F811
             assert pd.Timestamp(m.timestamp, unit="ms") == day(step)  # a chart over time shows the day itself
             before = [r["score"] for r in scores if pd.Timestamp(r["date"]) < day(step)]
             assert m.value == pytest.approx(sum(before) / len(before))
-        assert len(client.get_metric_history(made[version]["run_id"], "live_days")) == len({m.step for m in client.get_metric_history(made[version]["run_id"], "live_days")})
-        assert client.get_run(made[version]["run_id"]).data.metrics["live_days"] == len(scores)
+        assert len(client.get_metric_history(made[version]["run_id"], "nights_with_real_number")) == len({m.step for m in client.get_metric_history(made[version]["run_id"], "nights_with_real_number")})
+        assert client.get_run(made[version]["run_id"]).data.metrics["nights_with_real_number"] == len(scores)
 
 
 # --- the data --------------------------------------------------------------------------------------------------------
@@ -185,7 +185,7 @@ def test_each_run_names_the_days_it_used(make):  # noqa: F811
     assert "chỉ học từ dữ liệu trước đợt đó" in first.data.tags["mlflow.note.content"]
     assert first.data.tags["data_id"].endswith(whole[:8])
     (check,) = runs(client, "t-evaluations")
-    assert [i.tags[0].value for i in check.inputs.dataset_inputs] == ["evaluation"] and check.data.tags["stage"] == "validation"
+    assert [i.tags[0].value for i in check.inputs.dataset_inputs] == ["evaluation"] and check.data.tags["phase"] == "initial_validation" and check.data.metrics["version"] == 1
 
 
 def test_without_a_dvc_version_the_file_hash_names_the_data(ops_config):  # noqa: F811
@@ -194,14 +194,14 @@ def test_without_a_dvc_version_the_file_hash_names_the_data(ops_config):  # noqa
     run = ctx.registry.client.get_run(ctx.store.get_state()["runs"]["1"]["run_id"])
     digest = ctx.identity["data_sha256"]
     assert all(i.dataset.digest.startswith(digest[:8]) and json.loads(i.dataset.profile)["sha256"] == digest for i in run.inputs.dataset_inputs)
-    assert run.data.tags["data_id"].endswith(digest[:8]) and run.data.tags["operational_status"] == "champion_awaiting_actuals"  # the older reviews read it
+    assert run.data.tags["data_id"].endswith(digest[:8]) and run.data.tags["outcome"] == "in service" and not run.data.metrics.get("nights_served")
     ctx.store.close()
 
 
 def assert_nothing_new(client, model):
     """No dataset, no result in a tag or in words, no page, no comparison. The common tags name versions and days only."""
     for experiment in client.search_experiments():
-        assert set(experiment.tags) <= {evidence.RETENTION_TAG, records.NOTE, *run_tags.COMMON}, experiment.name
+        assert set(experiment.tags) <= {evidence.RETENTION_TAG, records.NOTE, "series", "registered_model", "mlflow.experimentKind", "mlflow.sharedViewState.overview"}, experiment.name
         assert "Zenodo" not in str(experiment.tags) and "túi" not in str(experiment.tags)
         assert not experiment.name.endswith("-comparisons")
         for run in client.search_runs([experiment.experiment_id]):
@@ -231,7 +231,7 @@ def test_nothing_of_this_is_written_for_a_policy_on_private_data(make, monkeypat
     list(live(ctx, 33))
     assert happened(ctx, "comparison")
     assert_nothing_new(ctx.registry.client, "t")
-    told = next(r for r in runs(ctx.registry.client, "t-decisions") if r.data.tags.get("event") == "comparison")
+    told = next(r for r in runs(ctx.registry.client, "t-decisions") if r.data.tags.get("decision_type") == "comparison")
     assert {f"pinball_{m}" for m in POOL} <= set(told.data.metrics)  # what it said before
 
 
@@ -254,12 +254,13 @@ def test_a_night_names_its_model_and_its_data(evenings, monkeypatch):  # noqa: F
     ctx = load_context(run.path)  # each night is written by the one after it, from the version that it used itself
     flush_run_outcomes(ctx, strict=True)
     version = {r["forecast_date"]: r["dvc_md5"] for r in ctx.store.query("SELECT * FROM data_versions")}
-    found = sorted(runs(ctx.registry.client, "s-nights"), key=lambda r: r.data.params["forecast_date"])
+    found = sorted(runs(ctx.registry.client, "s-nights"), key=lambda r: r.data.params["day"])
     assert [bool(r.inputs.dataset_inputs) for r in found] == [False, True, True] and len(set(version.values())) == 3
     for r in found:
-        date, tags = r.data.params["forecast_date"], r.data.tags
-        assert {k: tags[k] for k in ("stage", "model_version", "month", "data_problem", "data_id")} == {
-            "stage": "nightly forecast", "model_version": "1", "month": date[:7], "data_problem": "none", "data_id": f"Zenodo 14651033 · {version[date][:8]}"}
+        date, tags = r.data.params["day"], r.data.tags
+        assert tags["run_type"] == "night" and r.data.metrics["version"] == 1
+        assert tags["data_problem"] == "none" and tags["data_id"] == f"Zenodo 14651033 · {version[date][:8]}"
+        assert tags["data_through"] == str((pd.Timestamp(date) - pd.Timedelta(days=1)).date())
         for given in r.inputs.dataset_inputs:
             profile = json.loads(given.dataset.profile)
             assert given.tags[0].value == "inference" and profile["dvc_md5"] == version[date] and given.dataset.digest == version[date][:8]
@@ -311,7 +312,7 @@ def test_experiments_keep_their_names_unless_the_configuration_gives_others(make
     client.set_experiment_tag(names["n"].experiment_id, "mlflow.note.content", "Sửa tay.")
     for e in names.values():
         columns = state_of(e, "overview")["selectedColumns"]
-        assert columns and ("tags.`algorithm`" in columns or "tags.`outcome`" in columns)
+        assert columns and ("params.`model_kind`" in columns and "tags.`outcome`" in columns)
     ctx.store.close()
     for wrong in ({"inference": {"name": "x"}}, {"training": {"name": "x"}}, {"nights": {"note": "x"}}):
         with pytest.raises(ValueError, match="mlflow_experiments"):
@@ -342,11 +343,11 @@ def test_every_compared_model_is_a_run_that_a_chart_can_show(make):  # noqa: F81
     night, d = next((n, d) for _, n, d in happened(ctx, "comparison") if d["decision"].startswith("propose"))
     date = str(day(night).date())
     experiment = client.get_experiment_by_name("t-comparisons")
-    found = {r.data.tags["algorithm"]: r for r in runs(client, "t-comparisons") if r.data.tags["comparison"] == date}
+    found = {r.data.params["model_kind"]: r for r in runs(client, "t-comparisons") if r.data.params["day"] == date}
     assert {m: r.data.metrics["pinball"] for m, r in found.items()} == d["scores"]
     assert {m: r.data.metrics["better_than_in_use"] for m, r in found.items()} == {m: d["scores"]["weekly"] - v for m, v in d["scores"].items()}
     best = d["decision"].removeprefix("propose ")
-    assert {m: r.data.tags["decision"] for m, r in found.items()} == {m: "in use" if m == "weekly" else "proposed" if m == best else "not chosen" for m in POOL}
+    assert {m: r.data.tags["outcome"] for m, r in found.items()} == {m: "in service" if m == "weekly" else "proposed" if m == best else "not chosen" for m in POOL}
     for r in found.values():
         (used,) = r.inputs.dataset_inputs
         assert used.tags[0].value == "evaluation" and (r.data.params["first_day"], r.data.params["last_day"]) == (d["first_day"], d["last_day"])
@@ -356,10 +357,10 @@ def test_every_compared_model_is_a_run_that_a_chart_can_show(make):  # noqa: F81
     assert {r.info.run_id for r in shown} == {r.info.run_id for r in found.values()}
     assert (state["orderByKey"], state["orderByAsc"]) == ("metrics.`pinball`", True) and [s["name"][-1] for s in state["compareRunSections"]] == ["?"]
     assert [c["metricKey"] for c in state["compareRunCharts"]] == ["better_than_in_use", "pinball"]
-    assert "không chứng minh" in experiment.tags["mlflow.note.content"]
-    told = next(r for r in runs(client, "t-decisions") if (r.data.tags["decision_type"], r.data.tags["mlflow.runName"][:10]) == ("comparison", date)).data
+    assert experiment.tags["mlflow.note.content"] == records.ABOUT["comparisons"]
+    told = next(r for r in runs(client, "t-decisions") if (r.data.tags.get("decision_type"), r.data.tags["mlflow.runName"][:10]) == ("comparison", date)).data
     assert told.tags["outcome"] == f"{best} proposed" and told.tags["model_in_use"] == "weekly" and told.metrics["pinball_candidate"] == d["scores"][best]
-    assert f"{d['misses']:g} trong {WINDOW} ngày" in told.tags["mlflow.note.content"] and not HEX.search(told.tags["mlflow.note.content"])
+    assert f"{d['misses']:g} trong {WINDOW} ngày" in told.tags["mlflow.note.content"] and not HEX.search(told.tags["mlflow.note.content"].partition("**Cấu hình")[0])
 
 
 def test_a_policy_without_an_alert_has_no_comparison_page(make):  # noqa: F811
@@ -425,3 +426,12 @@ def test_the_descriptions_say_which_days_a_history_covers_and_what_created_means
     assert not [w for w in ("mô phỏng", "phát lại", "replay", "simulat") if w in (said + card).lower()]
     monkeypatch.setenv("OPS_MODE", "live")
     assert "Created" not in records.system(ops)
+
+
+def test_display_rounds_inwards_and_keeps_raw_forecasts():
+    from bloodcast.reliability import said
+
+    raw = {"forecast": 82.3, "lower": 54.9, "upper": 120.1, "served_lower": 55.1, "served_upper": 118.9}
+    assert records.rounded(raw) == {"forecast": 82, "lower": 55, "upper": 120, "served_lower": 56, "served_upper": 118}
+    assert said(82.3, 55.1, 118.9) == "82 túi, từ 56 đến 118"
+    assert raw["served_lower"] == 55.1

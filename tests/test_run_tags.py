@@ -1,4 +1,4 @@
-"""One tag set on every run and experiment, one naming rule, one record per decision (run_tags.py, ops/lineage.py, ops/decisions.py)."""
+"""One schema on every run, one naming rule, one record per decision (run_tags.py, ops/lineage.py, ops/decisions.py)."""
 
 import json
 import re
@@ -14,7 +14,7 @@ from bloodcast.ops import decisions, evidence, lineage
 from bloodcast.ops.daily import flush_run_outcomes, run_day
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = re.compile(r"^\d{4}-\d\d-\d\d( → \d{4}-\d\d-\d\d)? · [a-z_ ]+ · ")
+NAME = re.compile(r"^\d{4}-\d\d-\d\d( → \d{4}-\d\d-\d\d)? · [^·]+ · ")
 
 
 def everything(client):
@@ -24,13 +24,21 @@ def everything(client):
 def assert_labelled(client):
     kinds = set()
     for name, (experiment, runs) in everything(client).items():
-        assert not set(run_tags.COMMON) - set(experiment.tags), name
+        assert {"series", "registered_model", "mlflow.note.content"} <= experiment.tags.keys(), name
+        assert "\n" not in experiment.tags["mlflow.note.content"]
+        if runs:
+            view = json.loads(json.loads(experiment.tags["mlflow.sharedViewState.overview"])["state"])
+            assert {"params.`day`", "metrics.`version`"} <= set(view["selectedColumns"])
         for run in runs:
-            assert not set(run_tags.COMMON) - set(run.data.tags), (name, run.info.run_name)
-            assert not {"policy", "environment"} & set(run.data.tags)
+            assert not set(run_tags.TAGS) - set(run.data.tags), (name, run.info.run_name)
+            params, metrics, tags = run.data.params, run.data.metrics, run.data.tags
+            assert set(run_tags.FIXED) <= params.keys() and metrics["version"] >= 1
+            assert run.info.user_id == tags["mlflow.user"] == "nightly job"
+            assert not (params.keys() & metrics.keys() or params.keys() & tags.keys() or metrics.keys() & tags.keys())
+            assert not {"policy", "environment", "origin", "stage", "algorithm", "operational_status", "role", "status", "model_version", "decision_date"} & set(tags)
             assert NAME.match(run.info.run_name), run.info.run_name
-            assert run.data.tags["config_id"].startswith("ops.yaml · ") and run.data.tags["config_sha256"].startswith(run.data.tags["config_id"][-8:])
-            assert run.data.tags["decision_date"] in run.info.run_name
+            assert run.data.tags["config_id"].startswith("ops.yaml · ") and run.data.params["config_sha256"].startswith(run.data.tags["config_id"][-8:])
+            assert run.data.params["day"] in run.info.run_name
             kinds.add(run.data.tags["run_type"])
     return kinds
 
@@ -73,15 +81,18 @@ def test_the_pool_policy_tells_one_story(make, changed):  # noqa: F811
     assert set(told) == {r["id"] for r in records}
     for r in records:
         run = told[r["id"]]
-        assert run.data.tags["outcome"] == r["outcome"] and run.info.run_name.endswith(r["outcome"])
-        assert run.data.metrics["service_nights"] == r["service"].get("nights", 0)
+        outcome = {"trial": "on trial", "discarded": "rejected", "promoted": "promoted"}.get(r["status"], r["outcome"])
+        assert run.data.tags["outcome"] == outcome and run.info.run_name.endswith(outcome)
+        assert run.data.tags.get("decided_on") == r["on"]
+        assert run.data.metrics["trial_nights_with_real_number"] == r["trial"].get("nights", 0)
+        assert run.data.metrics["nights_served"] == r["service"].get("nights", 0)
         if r["versions"]:
             assert run.outputs.model_outputs and run.inputs.dataset_inputs
-    columns = [set(r.data.params) | set(r.data.metrics) - {"check_nights", "check_distance"} for r in told.values() if not r.data.tags["outcome"].startswith("on trial")]
+    columns = [set(r.data.params) for r in told.values() if not r.data.tags["outcome"].startswith("on trial")]
     assert all(c == columns[0] for c in columns)
     steps = [r for r in everything(client)["t-decisions"][1] if r.data.tags["run_type"] == "decision step"]
     assert steps and all(r.data.tags["mlflow.parentRunId"] == told[r.data.tags["decision_id"]].info.run_id for r in steps)
-    trained = {r.data.tags["model_version"]: r.data.tags["decision_id"] for r in everything(client)["t"][1] if r.data.tags["run_type"] == "training"}
+    trained = {str(int(r.data.metrics["version"])): r.data.tags["decision_id"] for r in everything(client)["t"][1] if r.data.tags["run_type"] == "training"}
     assert trained == {v: r["id"] for r in records for v in r["versions"]}
 
     before = len(told)  # what is written already is not written twice, also after a lost note
@@ -109,7 +120,7 @@ def test_private_records_hold_no_number(make, monkeypatch):  # noqa: F811
         assert ("outcome" in view) if name == "decisions" else "selectedColumns" in view
     for name, (_, runs) in everything(ctx.registry.client).items():
         for run in runs:
-            assert not set(run_tags.COMMON) - set(run.data.tags), (name, run.info.run_name)
+            assert not set(run_tags.TAGS) - set(run.data.tags), (name, run.info.run_name)
             if run.data.tags["run_type"] == "decision":
                 assert not re.search(r"\d [%]|pinball \d|misses", json.dumps([{k: v.partition("**Cấu hình")[0] for k, v in run.data.tags.items()}, run.data.params], ensure_ascii=False))  # settings are no data
                 assert not run.inputs.dataset_inputs
@@ -117,7 +128,7 @@ def test_private_records_hold_no_number(make, monkeypatch):  # noqa: F811
 
 def test_the_docs_list_every_tag():
     text = (ROOT / "docs/mlflow-huong-dan.md").read_text(encoding="utf-8")
-    for name, meaning in {**run_tags.COMMON, **run_tags.INFERENCE}.items():
+    for name, meaning in {**run_tags.FIXED, **run_tags.TAGS, **run_tags.TRACE}.items():
         assert f"| `{name}` | {meaning} |" in text, name
 
 
@@ -139,6 +150,7 @@ def test_a_forecast_says_in_its_trace_what_made_it(ops_config, monkeypatch):  # 
     open(config, "w").write(yaml.safe_dump(text))
     ctx = load_context(config)
     ctx.identity["git_head"] = "a" * 40
+    ctx.data_version = {"dvc_md5": "d" * 32, "size": 1, "sha256": ctx.identity["data_sha256"], "file": "f"}
     bootstrap(ctx, "2019-01-01")
     for n in (1, 2):
         run_day(ctx, f"2019-01-0{n}")
@@ -146,15 +158,23 @@ def test_a_forecast_says_in_its_trace_what_made_it(ops_config, monkeypatch):  # 
     for row in rows:
         trace = client.get_trace(row["trace_id"], display=False)
         said, info = trace.info.tags, trace.info
-        assert not {*run_tags.COMMON, *run_tags.INFERENCE} - set(said)
-        assert (said["decision_date"], said["model_version"], said["role"], said["run_type"]) == (row["target_date"], row["model_version"], row["role"], "inference")
+        assert not {*run_tags.TRACE_BASE, *run_tags.TRACE} - set(said)
+        assert (said["target_date"], said["model_version"], said["role"]) == (row["target_date"], row["model_version"], row["role"])
+        assert "decision_date" not in said and "config_file" not in said
+        night = client.get_run(said["night_run"]).data
+        assert night.params["day"] == row["target_date"] and night.tags["config_file"] == "config.yaml"
+        assert night.tags["decision_id"] == said["decision_id"] == "2019-01-01/1"
+        note = night.tags["mlflow.note.content"]
+        assert f"/traces/{row['trace_id']}" in note and "/models/t_forecast/versions/1" in note and info.response_preview in note
+        assert trace.data.spans[0].inputs and trace.data.spans[0].outputs["forecast"] == row["forecast"]
+        assert json.loads(Path(client.download_artifacts(said["night_run"], "forecast.json")).read_text())["champion"]["forecast"] == row["forecast"]
         assert said["config_sha256"] == row["config_sha256"] and said["data_through"] < row["target_date"]
         assert info.trace_metadata["mlflow.source.git.commit"].startswith("a" * 40) and info.trace_metadata["mlflow.modelId"].startswith("m-")
         assert f"{row['forecast']:.0f}" in info.response_preview and row["target_date"] in info.request_preview
     assert trace_gaps(client, rows) == []
-    for experiment in client.search_experiments():  # the traces of training and evaluation too
-        for trace in client.search_traces(locations=[experiment.experiment_id]):
-            assert not set(run_tags.COMMON) - set(trace.info.tags), trace.info.request_id
+    for experiment in client.search_experiments():
+        traces = client.search_traces(locations=[experiment.experiment_id])
+        assert len(traces) == (len(rows) if experiment.name.endswith("-inference") else 0)
     client.delete_trace_tag(rows[0]["trace_id"], "data_id")
     assert trace_gaps(client, rows) == [(rows[0]["target_date"], "champion")]
     ctx.store.close()
@@ -176,6 +196,6 @@ def test_every_run_answers_which_configuration_and_what_changed(make):  # noqa: 
             text = client.download_artifacts(run.info.run_id, "config.yaml")
             assert yaml.safe_load(open(text))["operations"]["policy"]["kind"] == "scheduled"
             seen.add("đây là cấu hình đầu tiên" in note)
-            if run.data.tags["config_sha256"] == "f" * 64:
+            if run.data.params["config_sha256"] == "f" * 64:
                 assert "monitoring.window_days:" in note and "→ 99" in note and "later.yaml" in note
     assert seen == {True, False}

@@ -39,19 +39,20 @@ from mlflow import MlflowClient
 from mlflow.entities import Metric, MlflowExperimentLocation, Param, RunTag
 
 from .. import development, sources
-from ..artifacts import configuration, csv_bytes
+from ..artifacts import configuration
 from ..backtest import rolling_origin_quantiles
 from ..features import build_features
 from ..models import quantile_model_spec
 from ..pipeline import _resolve_config, _series_frame, source_identity
 from ..privacy import check_output_dir, check_store_url, check_tracking_uri, is_private
-from ..run_tags import HIDDEN
+from ..reliability import said
+from ..run_tags import HIDDEN, VERSION
 from ..tracking import (
     FINISHED,
-    SHADOW_EVENTS,
+    algorithm,
+    model_name,
     production_experiment_name,
     publish_gates,
-    publish_shadow_decisions,
     publish_version_days,
     trace_gaps,
     describe_trace,
@@ -60,7 +61,7 @@ from ..tracking import (
 from ..validate import DataValidationError, validate
 from . import baseline, calibration, database, design, evidence, received, records
 from .candidates import validate_candidate
-from .lineage import Decisions
+from .lineage import Decisions, service_periods
 from .monitor import PSI, evaluate_rules, psi
 from .registry import Registry
 from .scoring import QuantileScore
@@ -185,18 +186,11 @@ def publish_aliases(ctx: Context) -> None:
     if not state.get("aliases_pending"):
         return
     try:
-        with trace_work(
-            "publish committed registry aliases", enabled=ctx.registry.trace_enabled, tags=lambda: records.labels(
-                ctx, "alias", state["last_run_day"] or state["ops_start"], version=state["champion"], outcome="published",
-                decision=Decisions(ctx.store).of_version.get(state["champion"], "")),
-            run_id=state.get("runs", {}).get(state["champion"], {}).get("run_id"),
-            attributes={"champion": state["champion"], "challenger": state["challenger"]},
-        ):
-            ctx.registry.set_alias("champion", state["champion"])
-            if state["challenger"]:
-                ctx.registry.set_alias("challenger", state["challenger"])
-            else:
-                ctx.registry.delete_alias("challenger")
+        ctx.registry.set_alias("champion", state["champion"])
+        if state["challenger"]:
+            ctx.registry.set_alias("challenger", state["challenger"])
+        else:
+            ctx.registry.delete_alias("challenger")
     except (mlflow.exceptions.MlflowException, OSError):
         logging.getLogger(__name__).exception(
             "MLflow alias sync pending, SQLite committed"
@@ -209,17 +203,15 @@ def publish_aliases(ctx: Context) -> None:
 def sync_run_outcomes(ctx: Context, versions, lineage: Decisions | None = None) -> None:
     """Publish dated evidence from committed observations, including partial shadows.
 
-    `live_*` are the days a version was in use. A public store with a policy says the same of a version in shadow, next to
-    `live_pinball_of_model_in_use` of those days, and puts the rest in words (records.describe_version). The review of the older
-    stores (study_review.py, tools/compare_servers.py) reads the tags and `shadow_*` instead, so every other store keeps them.
+    `live_*` covers service only. `trial_*` keeps matched trial scores even after promotion. `nights_served` counts what was forecast, `nights_with_real_number` what could be scored. What the trial decided
+    stands on the run of the decision (ops/decisions.py).
     """
     if ctx.store.conn.in_transaction:
         raise RuntimeError("Cannot publish uncommitted outcomes")
     state = ctx.store.get_state()
     client = ctx.registry.client
     runs = state.get("runs", {})
-    public = evidence.public(ctx)
-    plain = public and bool(ctx.ops.get("policy"))
+    public, periods = evidence.public(ctx), service_periods(ctx.store)
     for version in versions:
         run_id = runs.get(version, {}).get("run_id")
         lost = next((a["run_id"] for a in state.get("abandoned_versions", []) if a["version"] == version), None)
@@ -231,29 +223,19 @@ def sync_run_outcomes(ctx: Context, versions, lineage: Decisions | None = None) 
         if not run_id:
             raise ValueError(f"No MLflow run for {ctx.registry.name} v{version}")
 
-        tags = {"outcome_as_of": state["last_run_day"] or state["ops_start"]}
-        metrics = {}
-        # Counts, dates and errors are of the same days: also those whose value came late, none that was withdrawn. A late
-        # day has no pinball score and no coverage.
-        served = [r for r in reported_days(ctx.store) if r["model_version"] == version]
+        tags, metrics = {}, {}
+        # Counts and errors are of the same days: also those whose value came late, none that was withdrawn. A late day has no
+        # pinball score and no coverage.
+        served, mine = [r for r in reported_days(ctx.store) if r["model_version"] == version], [p for p in periods if p["version"] == version]
+        if mine:
+            tags.update(served_from=mine[0]["from"], served_to=mine[-1]["to"])
+            metrics.update(nights_served=sum(p["nights"] for p in mine), nights_with_real_number=len(served))
         if served:
-            metrics.update(live_days=len(served), live_mae=np.mean([r["abs_error"] for r in served]))
-            tags.update(served_from=served[0]["date"], served_to=served[-1]["date"])
+            metrics["live_mae"] = np.mean([r["abs_error"] for r in served])
             if on_time := [r for r in served if r["score"] is not None]:
                 metrics.update({
                     "live_pinball": np.mean([r["score"] for r in on_time]),
                     records.coverage_key(ctx): np.mean([r["covered"] if r["served_covered"] is None else r["served_covered"] for r in on_time])})
-
-        elif ctx.store.query("SELECT 1 FROM forecasts WHERE role = 'champion' AND model_version = ? AND target_date < ? LIMIT 1",
-                             (version, state["last_run_day"])):
-            # Its days have passed and none has a value (any more). MLflow keeps the averages sent earlier: a count of 0
-            # says that they no longer hold.
-            metrics["live_days"] = 0
-            for tag in {"served_from", "served_to"} & set(client.get_run(run_id).data.tags):
-                client.delete_tag(run_id, tag)
-        elif version == state["champion"]:
-            # The seed run can have observations from a previous replay. Retain their dates.
-            metrics["live_days"] = 0
 
         active = version == state.get("challenger")
         decisions = ctx.store.query(
@@ -263,71 +245,32 @@ def sync_run_outcomes(ctx: Context, versions, lineage: Decisions | None = None) 
         )
         decision = decisions[0] if decisions else {}
         detail = json.loads(decision.get("details", "{}"))
-        if plain:
-            days = None
-            if active:
-                days = [tuple(pair) for pair in state["shadow_scores"]]
-            elif not served and not decision and version != state["champion"]:  # refitted during its shadow
-                days = [(r["champion_pinball"], r["challenger_pinball"]) for r in _matched_days(ctx, version)]
-            if days is not None:
-                metrics["live_days"] = len(days)
-                if days:
-                    metrics["live_pinball_of_model_in_use"], metrics["live_pinball"] = np.mean(days, axis=0)
-            elif decision.get("event") in ("reject", "shadow_abort") and detail.get("shadow_days"):
-                metrics.update(live_days=detail["shadow_days"], live_pinball=detail["challenger_pinball"],
-                               live_pinball_of_model_in_use=detail["champion_pinball"])
-        elif active or "shadow_days" in detail:
-            tags.update(
-                shadow_required_days=state["shadow_days"],
-                shadow_decision="pending" if active else decision["event"],
-            )
-            if active:
-                pairs = state["shadow_scores"]
-                metrics["shadow_days"] = len(pairs)
-                if pairs:
-                    metrics["shadow_champion_pinball"], metrics["shadow_pinball"] = np.mean(pairs, axis=0)
-            else:
-                tags["shadow_decision_date"] = decision["date"]
-                metrics["shadow_days"] = detail["shadow_days"]
-                if detail["shadow_days"]:
-                    metrics.update(
-                        shadow_pinball=detail["challenger_pinball"],
-                        shadow_champion_pinball=detail["champion_pinball"],
-                    )
-            if metrics["shadow_days"]:
-                span = ctx.store.query(
-                    """SELECT MIN(date) AS first, MAX(date) AS last
-                       FROM forecasts f JOIN monitoring m ON f.target_date=m.date
-                       WHERE f.role='challenger' AND f.model_version=? AND m.actual IS NOT NULL""",
-                    (version,),
-                )[0]
-                if span["first"]:  # else: refitted during its shadow, and this version has no scored day yet
-                    tags.update(shadow_start=span["first"], shadow_end=span["last"])
+        days = None
+        if active:
+            days = [tuple(pair) for pair in state["shadow_scores"]]
+        elif not mine and not decision and version != state["champion"]:  # refitted during its shadow
+            days = [(r["champion_pinball"], r["challenger_pinball"]) for r in _matched_days(ctx, version)]
+        if days is not None:
+            metrics["trial_nights_with_real_number"] = len(days)
+            if days:
+                metrics["trial_champion_pinball"], metrics["trial_pinball"] = np.mean(days, axis=0)
+        elif detail.get("shadow_days"):
+            metrics.update(trial_nights_with_real_number=detail["shadow_days"], trial_pinball=detail["challenger_pinball"],
+                           trial_champion_pinball=detail["champion_pinball"])
 
         if active:
-            status = "shadow"
+            status = records.ON_TRIAL
         elif version == state["champion"]:
-            status = "champion" if served else "champion_awaiting_actuals"
-        else:
-            restored = ctx.store.query(
-                """SELECT 1 FROM model_events WHERE event='rollback'
-                   AND json_extract(details, '$.replaced')=? LIMIT 1""",
-                (version,),
-            )
-            status = "rolled_back" if restored else {
-                "reject": "rejected", "shadow_abort": "shadow_aborted", "refit_invalid": "rejected", "refit_blocked": "rejected",
-            }.get(decision.get("event"), "rejected" if lost else "replaced")
-        tags = {} if plain else {**tags, "operational_status": status}
+            status = records.IN_SERVICE
+        else:  # after a rollback the version that was taken out is `replaced`; the run of that decision says by whom and why
+            refused = decision.get("event") in ("reject", "shadow_abort", "refit_invalid", "refit_blocked")
+            status = records.REJECTED if refused or (lost and not mine) else records.REPLACED
         if public:
-            shadow = {"live_days": "shadow_days", "live_pinball": "shadow_pinball", "live_pinball_of_model_in_use": "shadow_champion_pinball"}
-            seen = metrics if plain or served else {new: metrics[old] for new, old in shadow.items() if old in metrics} or metrics
-            tags |= records.describe_version(ctx, version, run_id, {
-                "champion": "in use", "champion_awaiting_actuals": "in use", "shadow": "shadow", "rejected": "rejected",
-                "shadow_aborted": "rejected"}.get(status, "replaced"), seen, {**detail, **decision})
+            tags |= records.describe_version(ctx, version, run_id, status, metrics, {**detail, **decision})
         said, reason = (lineage := lineage or Decisions(ctx.store)).of_version.get(version, ""), lineage.reason.get(version, "")
-        tags |= {"decision_id": said or "none", "outcome": {"champion_awaiting_actuals": "in use", "champion": "in use"}.get(status, status.replace("_", " "))}
+        tags |= {"decision_id": said or "none", "outcome": status}
         if reason:
-            tags["mlflow.runName"] = records.run_name(lineage.trained_on[version], "train", version, records.why(reason))
+            tags["mlflow.runName"] = records.run_name(lineage.trained_on[version], version, records.why(reason))
         # With a policy the averages are a line over the year: step = operating day since the first one, time = its date.
         # An older store can go back to an earlier day with the same runs, where the highest step would show a value that no
         # longer holds: step zero keeps the latest one. Its line by day is in the daily evidence.
@@ -370,43 +313,14 @@ def _matched_days(ctx: Context, version: str | None = None) -> list[dict]:
     return rows
 
 
-def _shadow_days(ctx: Context, event: dict, details: dict) -> bytes | None:
-    """The matched days of one decision. A later day of the same version (published late) is left out."""
-    count = int(details.get("shadow_days") or 0)
-    if not count or event["event"] == "rollback":
-        return None
-    rows = _matched_days(ctx, event["model_version"])[:count]
-    return csv_bytes(pd.DataFrame(rows).drop(columns="model_version"))
-
-
-def _labels(ctx: Context, lineage: Decisions, event: dict, details: dict) -> dict:
-    """Common tags and name of the run of one committed gate, promotion, rejection or rollback."""
-    said, gate = lineage.id[event["rowid"]], event["event"].startswith("gate_")
-    version = lineage.version.get(said, "") if gate else event["model_version"]
-    reason = "manual" if event["event"] == "rollback" else details.get("reason", "") if gate else lineage.reason.get(version, "")
-    kind, outcome = ("gate", event["event"].removeprefix("gate_")) if gate else ("shadow", event["event"])
-    if event["event"] == "promote" and lineage.reason.get(version) == "initial":  # nobody was there to have a trial beside
-        kind, outcome = "monitoring", "first model in service"
-    return {"labels": records.labels(ctx, kind, event["date"], version=version, trigger=records.trigger(reason), outcome=outcome, decision=said),
-            "shown": records.run_name(event["date"], kind, version, outcome)}
-
-
-def _publish_production(ctx: Context, env: str, state: dict, production: str, lineage: Decisions) -> None:
+def _publish_production(ctx: Context, state: dict, production: str, lineage: Decisions) -> None:
+    """Production role: the daily scores of every version in service. Checks and trials are on the runs of evaluations and decisions."""
     from . import shadow
 
-    """Production role: shadow decisions, and the daily pinball of every version as metric steps."""
-    client = ctx.registry.client
-    decisions = ctx.store.query(
-        f"""SELECT rowid, date, event, model_version, details FROM model_events
-            WHERE rowid > ? AND event IN ({",".join("?" * len(SHADOW_EVENTS))}) ORDER BY rowid""",
-        (state.get("last_decision_row", 0), *SHADOW_EVENTS),
-    )
-    if decisions:
-        publish_shadow_decisions(
-            client, env, state, decisions, production=production, identity=ctx.identity, labels=lambda event, details: _labels(ctx, lineage, event, details),
-            days=lambda event, details: _shadow_days(ctx, event, details),
-        )
-        ctx.store.set_state({"last_decision_row": decisions[-1]["rowid"]})
+    client, period_of = ctx.registry.client, {}
+    for p in service_periods(ctx.store):
+        for d in pd.date_range(p["from"], p["to"]):
+            period_of[str(d.date())] = (p["from"], p["to"], p["current"])
     offsets = {
         r["forecast_date"]: json.loads(r["calibration"] or "{}").get("champion", {}).get("q")
         for r in ctx.store.query("SELECT forecast_date, calibration FROM night_details")
@@ -421,24 +335,23 @@ def _publish_production(ctx: Context, env: str, state: dict, production: str, li
     simple = shadow.simple_scores(ctx.store, state["quantiles"])
     days = [
         {
-            "version": r["model_version"], "role": "champion", "date": r["date"], "pinball": r["score"],
+            "version": r["model_version"], "period": period_of[r["date"]], "date": r["date"], "pinball": r["score"],
             "abs_error": r["abs_error"], "covered": r["covered"], "served_covered": r["served_covered"],
             "psi": psi_days.get(r["date"]), "open_alerts": alerts.get(r["date"]),
             "calibration_offset": offsets.get(r["date"]), "average_pinball": simple.get(r["date"]),
         }
-        for r in ctx.store.query("SELECT * FROM monitoring WHERE actual IS NOT NULL AND score IS NOT NULL")
+        for r in ctx.store.query("SELECT * FROM monitoring WHERE actual IS NOT NULL AND score IS NOT NULL") if r["date"] in period_of
     ]
-    days += [
-        {
-            "version": r["model_version"], "role": "shadow", "date": r["date"],
-            "pinball": r["challenger_pinball"], "champion_pinball": r["champion_pinball"],
-        }
-        for r in _matched_days(ctx)
-    ]
-    publish_version_days(client, state, days, production=production, identity=ctx.identity, labels=lambda version, first, last, role: {
-        "labels": records.labels(ctx, "monitoring", last, version=version, trigger=records.trigger(lineage.reason.get(version, "")), outcome=role,
-                                 decision=lineage.of_version.get(version, "")),
-        "shown": records.run_name(f"{first} → {last}", "monitoring", version, role)})
+
+    def about(version, period):
+        first, last, _ = period
+        md5 = next((r["dvc_md5"] for r in ctx.store.query("SELECT dvc_md5 FROM data_versions WHERE forecast_date = ?", (first,))), None)
+        trained = records._training(ctx, version)
+        kind = algorithm(trained.get("model_kind") or ctx.ops["model"]["kind"], trained.get("model"))
+        return (records.labels(ctx, "monitoring", first, trigger=records.trigger(lineage.reason.get(version, "")), decision=lineage.of_version.get(version, "")),
+                records.fixed(ctx, first), records.inputs(ctx, md5, "monitoring"), model_name(kind))
+
+    publish_version_days(client, state, days, production=production, about=about)
 
 
 def _publish_nights(ctx: Context, lineage: Decisions) -> None:
@@ -458,31 +371,31 @@ def _publish_nights(ctx: Context, lineage: Decisions) -> None:
             run_id = found[0].info.run_id
         else:
             tags, inputs = records.night(ctx, row, recipe) if evidence.public(ctx) else ({}, [])
-            run_id = client.create_run(exp, run_name=records.run_name(row["forecast_date"], "night", recipe["models"]["champion"]["version"], "forecast issued"), tags={
-                **records.labels(ctx, "night", row["forecast_date"], version=recipe["models"]["champion"]["version"], trigger="schedule", outcome="forecast issued",
-                                 decision=lineage.of_version.get(recipe["models"]["champion"]["version"], "")),
-                HIDDEN + "night_key": key, "origin": "night", "registered_model": ctx.registry.name,
-                **({development.TAG: row["evidence"]} if row["evidence"] else {}),
-                "mlflow.note.content": "Một đêm: phiên bản dữ liệu đã dùng và dự báo đã đưa ra. Để làm lại đêm này, chạy "
-                "`tools/restore_night.py --run-id` với mã của lượt này.", **tags,
+            version, day = recipe["models"]["champion"]["version"], row["forecast_date"]
+            run_id = client.create_run(exp, run_name=records.run_name(day, version, "forecast issued"), tags={
+                **records.labels(ctx, "night", day, trigger="schedule", outcome="forecast issued", decision=lineage.of_version.get(version, "")),
+                HIDDEN + "night_key": key, **({development.TAG: row["evidence"]} if row["evidence"] else {}),
+                "mlflow.note.content": "Một đêm: phiên bản dữ liệu đã dùng và dự báo đã đưa ra. Làm lại đêm này: `tools/restore_night.py`.", **tags,
             }).info.run_id
             params = {
-                "forecast_date": row["forecast_date"], "data_dvc_md5": row["dvc_md5"],
-                "data_file_sha256": row["file_sha256"], "data_last_date": row["last_data_date"],
-                "data_row_count": row["row_count"], "data_folder": str(home.resolve()), "night_recipe_sha256": digest,
+                **records.fixed(ctx, day), **recipe["identity"], "data_sha256": row["file_sha256"], "data_dvc_md5": row["dvc_md5"],
+                "store_name": ctx.ops["store_name"], "data_row_count": row["row_count"], "night_recipe_sha256": digest,
                 **{k: ",".join(json.loads(row[k])) or "(none)" for k in ("late_days", "changed_days", "removed_days")},
                 "observed_day_missing": recipe["observed_day_missing"],
-                **{f"{role}_version": m["version"] for role, m in recipe["models"].items()},
-                # The hash of the data file is there already, as data_file_sha256.
-                **{k: v for k, v in recipe["identity"].items() if k != "data_sha256"},
+                **({"trial_version": records.shown_version(trial["version"])} if (trial := recipe["models"].get("challenger")) else {}),
             }
             values = recipe["forecasts"] if evidence.public(ctx) else {}
             now = time.time_ns() // 1_000_000
-            client.log_batch(
+            client.log_batch(  # rounded for a reader; forecast.json and the recipe of the night hold every digit
                 run_id, params=[Param(k, str(v)[:6000]) for k, v in params.items()],
-                metrics=[Metric(f"{role}_{k}", v, now, 0) for role, f in values.items()
-                         for k, v in f.items() if v is not None],
+                metrics=[*(Metric(f"{role}_{k}", v, now, 0) for role, f in values.items() for k, v in records.rounded(f).items()),
+                         *([Metric(VERSION, int(version), now, 0)] if str(version).isdigit() else [])],
             )
+            if values:
+                client.log_dict(run_id, values, "forecast.json")
+                for r in ctx.store.query("SELECT trace_id FROM forecasts WHERE target_date = ? AND trace_id IS NOT NULL", (day,)):
+                    with suppress(mlflow.exceptions.MlflowException):  # a trace that was not kept
+                        client.set_trace_tag(r["trace_id"], "night_run", run_id)
             if inputs:
                 client.log_inputs(run_id, inputs)
             client.set_terminated(run_id)
@@ -498,12 +411,11 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
         retired = state.get("retired_runs_pending", [])
         if pending or retired:
             for run_id in retired:
-                ctx.registry.client.set_tag(run_id, "operational_status", "replaced")
+                ctx.registry.client.set_tag(run_id, "outcome", records.REPLACED)
             lineage = Decisions(ctx.store)
             sync_run_outcomes(ctx, sorted({*pending, *_unmentioned(ctx, state)}), lineage)
             # Only the two public demo stores share the gate experiment.
             production = production_experiment_name(ctx.ops) if ctx.ops.get("tracking_role") == "production" else None
-            env = {"production": "production", "development": "dev"}.get(ctx.ops.get("tracking_role"))
             if ctx.save_bundles:
                 gates = ctx.store.query(
                     """SELECT e.rowid, e.date, e.event, e.details, a.files FROM model_events e
@@ -512,14 +424,13 @@ def flush_run_outcomes(ctx: Context, *, strict=False) -> None:
                     (state.get("last_gate_row", 0),),
                 )
                 if gates:
-                    if env and evidence.public(ctx):
-                        publish_gates(ctx.registry.client, env, state, gates, files=evidence.gate_files, production=production, identity=ctx.identity,
-                                      labels=lambda event, details: _labels(ctx, lineage, event, details))
+                    if ctx.ops.get("tracking_role") == "development" and evidence.public(ctx):
+                        publish_gates(ctx.registry.client, "dev", state, gates, files=evidence.gate_files, identity=ctx.identity)
                     evidence.publish_gate_attempts(ctx, gates, lineage)
                     ctx.store.conn.execute("DELETE FROM gate_evidence WHERE event_row <= ?", (gates[-1]["rowid"],))
                     ctx.store.set_state({"last_gate_row": gates[-1]["rowid"]})
             if production and evidence.public(ctx):
-                _publish_production(ctx, env, state, production, lineage)
+                _publish_production(ctx, state, production, lineage)
             _publish_nights(ctx, lineage)
             from . import decisions, explained
 
@@ -743,7 +654,8 @@ def _abandoned_before(ctx: Context, version: str) -> list[dict]:
     for number in range(max(known) + 1, int(version)):
         try:
             left = client.get_model_version(ctx.registry.name, str(number))
-            as_of = client.get_run(left.run_id).data.params.get("as_of")
+            run = client.get_run(left.run_id).data
+            as_of = run.params.get("day") or run.tags.get("decision_date") or run.params.get("as_of")
         except mlflow.exceptions.MlflowException as exc:
             if exc.error_code != "RESOURCE_DOES_NOT_EXIST":
                 raise
@@ -893,7 +805,7 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         iv["start"],
         iv.get("refit_every_days", 30),
         iv["end"],
-        phase="initial_validation",
+        phase="initial_validation", day=start.date(),
     )
     warm_up_seconds = time.perf_counter() - began
     preds = val[ctx.quantiles]
@@ -956,14 +868,6 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         served=row.get("served_coverage"),
         files={**files, "predictions.csv": evidence.scores(ctx, preds, served=served)} if files else None,
     )
-    trained = ctx.registry.run_metadata.get(champion)
-    if files and trained:  # the evaluation run keeps no inputs of its own: they are in the training run it led to
-        attempt = json.loads(files["evaluation-attempt.json"])["run_id"]
-        ctx.registry.client.set_tag(attempt, "evidence_run_id", trained["run_id"])
-    if files:
-        attempt = json.loads(files["evaluation-attempt.json"])["run_id"]
-        ctx.registry.client.set_tag(attempt, "model_version", champion)
-        ctx.registry.client.set_tag(attempt, "mlflow.runName", records.run_name(start.date(), "evaluation", champion, "first model"))
     champ_kind = ctx.ops["model"].get("kind")
     ctx.store.event(
         start.date(), "train", champion, reason="initial", model_kind=champ_kind,
@@ -979,6 +883,14 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
         first_day=str(preds.index.min().date()), last_day=str(preds.index.max().date()),
     )
 
+    if files:  # the first evaluation keeps its fold evidence on the training run
+        attempt = json.loads(files["evaluation-attempt.json"])["run_id"]
+        if trained := ctx.registry.run_metadata.get(champion):
+            ctx.registry.client.set_tag(attempt, "evidence_run_id", trained["run_id"])
+        ctx.registry.client.log_metric(attempt, VERSION, int(champion))
+        ctx.registry.client.set_tag(attempt, "outcome", "first model")
+        ctx.registry.client.set_tag(attempt, "mlflow.runName", records.run_name(start.date(), champion, "first model"))
+        ctx.registry.client.set_tag(attempt, "decision_id", Decisions(ctx.store).of_version[champion])
     available_features = [c for c in ctx.frame.columns if c != "y"]
     ops_end = (ctx.ops.get("simulation") or {}).get("end")
     ctx.store.set_state(
@@ -1409,7 +1321,7 @@ def _run_day(ctx: Context, T) -> dict:
         gate_start = max(T - pd.Timedelta(days=g["days"]), champion_trained_until)
         candidate, files = evidence.evaluate(
             ctx, _backtest, hist, gate_start, g["refit_days"], model_cfg=champion_spec,
-            champion=champion,
+            champion=champion, day=T.date(),
         )
         cand = candidate[ctx.quantiles]
         champ_pred = pd.DataFrame(
@@ -1483,10 +1395,8 @@ def _run_day(ctx: Context, T) -> dict:
                     "model_version": version, "role": role, "target_date": str(T.date()),
                     "flow_run_id": ctx.flow_run_id or "", "attempt_id": ctx.attempt[0] if ctx.attempt else "",
                 },
-                tags=lambda: {
-                    **records.labels(ctx, "inference", str(T.date()), version=version, trigger="schedule", outcome="forecast issued", decision=lineage.of_version.get(version, "")),
-                    "role": role, "flow_run_id": ctx.flow_run_id or "none"},
-                model=lambda: registry.model_id(version),
+                tags=lambda version=version, role=role: records.on_trace(ctx, str(T.date()), version, role, lineage.of_version.get(version, "")),
+                model=lambda version=version: registry.model_id(version),
             ) as span:
                 lo, mid, hi = (float(v) for v in registry.predict(version, row)[0])
                 if ctx.ops.get("policy") and not policies.valid([lo, mid, hi]):  # a refit was only checked on its own day
@@ -1503,8 +1413,8 @@ def _run_day(ctx: Context, T) -> dict:
                         low, high = (out[role]["served_lower"], out[role]["served_upper"]) if cal else (lo, hi)
                         describe_trace(span, {k: float(v) for k, v in row[registry.columns(version)].iloc[0].items()},
                                        {**out[role], "served_lower": low, "served_upper": high},
-                                       f"{T.date()} · v{version} · dữ liệu đến {records.known_through(ctx, T)}",
-                                       f"{mid:.0f} {ctx.scorer.unit}, từ {low:.0f} đến {high:.0f}")
+                                       f"{T.date()} · v{version} · {'đang dùng' if role == 'champion' else 'chạy thử, không được dùng'} · dữ liệu đến {records.known_through(ctx, T)}",
+                                       said(mid, low, high, ctx.scorer.unit))
 
             store.insert(
                 "forecasts",
@@ -1658,7 +1568,7 @@ def propose_challenger(
 
     candidate, files = evidence.evaluate(
         ctx, _backtest, hist, gate_start, g["refit_days"], model_cfg=candidate_model,
-        champion=champion,
+        champion=champion, day=T.date(),
     )
     cand = candidate[ctx.quantiles]
     champ_pred = pd.DataFrame(

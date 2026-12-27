@@ -338,7 +338,7 @@ def _register(ctx, T, spec: dict, as_of, reason: str, role: str, replaces: str |
     evaluation that came before that one (protocol, change 47)."""
     train = _train(ctx, as_of)
     version = ctx.registry.train_and_register(
-        train, model_spec(ctx, spec), as_of.date(), {"reason": reason, **_identity_tags(ctx)},
+        train, model_spec(ctx, spec), as_of.date(), {"day": str(T.date()), "reason": reason, **_identity_tags(ctx)},
         evidence=evidence.origin(ctx, spec, as_of - pd.Timedelta(days=1), as_of=str(as_of.date()), reason=reason) if ctx.save_bundles else None,
         datasets=[records.dataset(ctx, ctx.data, records.data_version(ctx), "training", train.index[0], train.index[-1])] if evidence.public(ctx) else (),
         labels=records.labels(ctx, "training", pd.Timestamp(T).date(), trigger=records.trigger(reason), outcome="registered"),
@@ -472,25 +472,26 @@ def publish(ctx, lineage, runs) -> None:
         exp, key = evidence.auxiliary_experiment(ctx, "decisions"), f"{row['rowid']}@{row['recorded_at']}"
         if client.search_runs([exp], f"tags.`{HIDDEN}policy_event` = '{key}' AND {FINISHED}", max_results=1):
             continue
-        name, inputs, said = f"{row['date']} · {row['event']} · {records.shown_version(row['model_version'])} · {details['model']}", [], lineage.id[row["rowid"]]
+        inputs, said = [], lineage.id[row["rowid"]]
         reason = lineage.reason.get(row["model_version"], "") if row["event"] != "comparison" else "alert"
-        tags = {"event": row["event"], "decision": details["decision"], "registered_model": ctx.registry.name}
+        tags = {"decision_type": row["event"]}
         if evidence.public(ctx):
             whole = dict(details)
             name, tags, numbers, inputs = records.decision(ctx, row, details)
             if row["event"] == "comparison":  # before the decision run: that one says that all of this is written
-                records.compared_models(ctx, evidence.auxiliary_experiment(ctx, "comparisons"), key, row, whole, tags, inputs, said)
+                records.compared_models(ctx, evidence.auxiliary_experiment(ctx, "comparisons"), key, row, whole, said)
         else:
+            name = records.run_name(row["date"], row["model_version"], row["event"])
             numbers = {f"pinball_{m}": v for m, v in details.pop("scores", {}).items()}
         run = client.create_run(exp, run_name=name, tags={
             HIDDEN + "policy_event": key, **development.tags(),
             **({"mlflow.parentRunId": runs[said]} if said in runs else {}),
-            **records.labels(ctx, "decision step", row["date"], version=row["model_version"], trigger=records.trigger(reason), outcome=row["event"], decision=said), **tags}).info.run_id
+            **records.labels(ctx, "decision step", row["date"], trigger=records.trigger(reason), outcome=row["event"], decision=said), **tags}).info.run_id
+        numbers["version"] = int(row["model_version"])
         numbers |= {k: details.pop(k) for k in list(details) if isinstance(details[k], (int, float))}
         client.log_batch(
             run, metrics=[Metric(k, float(v), time.time_ns() // 1_000_000, 0) for k, v in numbers.items()],
-            params=[Param(k, str(v)) for k, v in {"forecast_date": row["date"], "model_version": row["model_version"], **details,
-                                                  **(ctx.identity or {})}.items()],
+            params=[Param(k, str(v)) for k, v in {**details, **records.fixed(ctx, row["date"])}.items()],
         )
         if inputs:
             client.log_inputs(run, inputs)

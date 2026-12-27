@@ -122,6 +122,17 @@ def whole_range(lower: pd.Series, upper: pd.Series) -> tuple[pd.Series, pd.Serie
     return low.where(~(low > high), nearest), high.where(~(low > high), nearest)
 
 
+def whole_bags(forecast: float, lower: float, upper: float):
+    """The scalar equivalent of the forecast page's whole-bag columns."""
+    low, high = (float(v.iloc[0]) for v in whole_range(pd.Series([lower]), pd.Series([upper])))
+    return low, float(whole_forecast(forecast, low, high)), high
+
+
+def said(forecast: float, lower: float, upper: float, unit: str = "túi") -> str:
+    low, middle, high = whole_bags(forecast, lower, upper)
+    return f"{middle:.0f} {unit}, từ {low:.0f} đến {high:.0f}"
+
+
 def whole_forecast(forecast, lower, upper):
     """Rounded, but never to the bag just outside a range that holds the forecast itself."""
     near = np.clip(np.rint(forecast), lower, upper)

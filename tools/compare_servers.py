@@ -38,10 +38,19 @@ def load(uri: str, server: str) -> pd.DataFrame:
             for run in page:
                 p, m, t = run.data.params, run.data.metrics, run.data.tags
                 row = {"server": server, "experiment": exp.name, "run_id": run.info.run_id, "name": run.info.run_name,
-                       "kind": t.get("origin") or t.get("phase") or t.get("study_role") or "",
-                       "verdict": t.get("verdict", ""), "status": run.info.status}
+                       "kind": t.get("run_type") or t.get("origin") or t.get("phase") or t.get("study_role") or "",
+                       "verdict": t.get("outcome", t.get("verdict", "")), "status": run.info.status}
                 row.update({k: p[k] for k in KEEP_PARAMS if k in p})
                 row.update({k: m[k] for k in KEEP_METRICS if k in m})
+                if "day" in p:
+                    row["as_of" if row["kind"] == "training" else "decision_date"] = p["day"]
+                    if "version" in m:
+                        row["model_version"] = str(int(m["version"]))
+                    if t.get("phase") == "quality_gate":
+                        row["candidate_pinball"] = m.get("pinball")
+                    if "compared_with" in p:
+                        row["champion_version"] = p["compared_with"].removeprefix("v")
+                    row["reason"] = p.get("why") or t.get("trigger")
                 rows.append(row)
             token = page.token
             if not token:
@@ -56,7 +65,7 @@ def plots(table: pd.DataFrame, out: Path) -> list[str]:
     import matplotlib.pyplot as plt
 
     made = []
-    gates = table[table.get("candidate_pinball").notna() & table.get("champion_pinball").notna()] if "candidate_pinball" in table else table.iloc[0:0]
+    gates = table[table.get("candidate_pinball").notna() & table.get("champion_pinball").notna()] if {"candidate_pinball", "champion_pinball"} <= set(table) else table.iloc[0:0]
     if len(gates):
         fig, ax = plt.subplots(figsize=(7, 4))
         for server, g in gates.groupby("server"):

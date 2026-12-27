@@ -217,6 +217,7 @@ def reproduce_model_run(client, run, folder, name=None, version=None, bundle=Non
     need(target, "training.csv has no target column (y)")
     params = parse_params(p)
     kind = p.get("model_kind", "gradient_boosting")
+    kind = {"Ridge": "ridge_resq", "HistGBDT": "gradient_boosting"}.get(kind, kind)
     need(kind in KINDS, f"model kind {kind!r}: only {' and '.join(KINDS)} are rebuilt here")
     need(params, "the run has no hp_* params")
     window = p.get("quantile_window_days") or p.get("lookback_days")  # its name in runs before 27/12/2026

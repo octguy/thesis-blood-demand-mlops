@@ -189,6 +189,8 @@ mlflow_experiments:
 python tools/restore_night.py --run-id MÃ_LƯỢT_CHẠY
 ```
 
+Lượt mới chỉ ghi tên kho. Công cụ tìm bản lưu ở `$BLOODCAST_STORE_DIR/<tên kho>-data` (mặc định trong `data/ops`). Nếu lưu ở nơi khác, thêm `--data-folder THƯ_MỤC` trỏ tới thư mục chứa công thức và bộ nhớ đệm DVC. Lượt cũ vẫn dùng được đường dẫn đã ghi.
+
 Mã thoát: 0 là giống, 1 là khác, 2 là không khôi phục được (có nêu lý do).
 
 **Giới hạn của bộ kiểm tra độc lập:** `tools/verify_production.py` dựng lại tệp của từng đêm từ một tệp nguồn. Lịch sử có ngày đến trễ hoặc bị sửa không dựng lại được theo cách đó, nên bộ kiểm tra báo `FAIL` và nêu đêm đầu tiên, không cho qua.

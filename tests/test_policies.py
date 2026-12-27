@@ -372,7 +372,7 @@ def test_a_registered_version_always_has_its_files(make, monkeypatch, stops_at):
     assert set(versions()) == {"1", "2", "3"} and all({"manifest.json", "training.csv", "configuration.json"} <= files for files in versions().values())
     assert not ctx.store.get_state().get("abandoned_versions")
     for v in client().search_model_versions("name='t'"):  # what log_model did before, when it registered the model itself
-        assert v.source.startswith("models:/m-") and client().get_run(v.run_id).data.tags["model_version"] == str(v.version)
+        assert v.source.startswith("models:/m-") and client().get_run(v.run_id).data.metrics["version"] == int(v.version)
         links = json.loads(client().get_logged_model(v.source.removeprefix("models:/")).tags["mlflow.modelVersions"])
         assert [str(x["version"]) for x in links] == [str(v.version)]
 

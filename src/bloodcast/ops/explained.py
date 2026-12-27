@@ -60,7 +60,7 @@ def summary(known: list[dict], digest: str, day=None, *, stored: bool = True) ->
     acts = lambda k: " (mở thì so các mô hình)" if k == "upper_misses" else " (chỉ báo người)"  # noqa: E731
     said = lambda k, v: f"{RULES.get(k, k)} {MEASURED.get(v) or str(v).replace('.', ',')}" + (acts(k) if policy else "")  # noqa: E731
     lines = {
-        "Mô hình": " · ".join(filter(None, (str(inner.get("kind") or inner.get("name")), f"khoảng dự báo lấy từ sai số của {model['lookback_days']} ngày học gần nhất" if model.get("lookback_days") else ""))),
+        "Mô hình": " · ".join(filter(None, (records.model_name(records.algorithm(inner.get("kind"), inner.get("name"))), f"khoảng dự báo lấy từ sai số của {model['lookback_days']} ngày học gần nhất" if model.get("lookback_days") else ""))),
         "Đầu vào": ", ".join(model["columns"]) if model.get("columns") else "mọi biến của pipeline",
         **({"Mô hình được so khi có cảnh báo": ", ".join(policy["models"])} if policy.get("models") else {}),
         "Đổi mô hình": records.changes_when(ops),
@@ -96,12 +96,12 @@ def complete_runs(ctx) -> int:
     while True:
         page = client.search_runs(ids, f"tags.{FILE} = '{WAITING}'", max_results=500, page_token=token) if ids else []
         for run in page:
-            digest, tags = run.data.tags.get("config_sha256"), run.data.tags
+            digest, tags = run.data.params.get("config_sha256") or run.data.tags.get("config_sha256"), run.data.tags
             stored = bool(ctx.save_bundles and digest in texts)
             if stored:  # private values never enter a server whose files are not private
                 client.log_text(run.info.run_id, texts[digest], DONE)
             if HEAD not in (note := tags.get(records.NOTE, "")):
-                about = summary(known, digest, tags.get("decision_date"), stored=stored)
+                about = summary(known, digest, run.data.params.get("day") or tags.get("decision_date"), stored=stored)
                 client.set_tag(run.info.run_id, records.NOTE, f"{note}\n\n{about}".strip())
             tag = DONE if stored else ("not stored for private data" if not ctx.save_bundles else run_tags.UNKNOWN)
             client.set_tag(run.info.run_id, FILE, tag)

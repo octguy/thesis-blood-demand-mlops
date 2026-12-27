@@ -107,35 +107,44 @@ Tên trang, lời giải thích và danh sách thí nghiệm cũ nằm trong `co
 
 ## Thẻ và tên của mọi bản ghi
 
-Mọi lượt chạy, thí nghiệm và trace của hệ thống vận hành có cùng một bộ thẻ, cùng tên, dựng bởi một hàm (`src/bloodcast/run_tags.py`). `none` nghĩa là thẻ không áp dụng cho bản ghi đó, `not recorded` nghĩa là không ai lưu, `see runs` ở thí nghiệm nghĩa là xem từng lượt. Chính sách và môi trường không nằm trong thẻ: mỗi hệ thống có máy chủ MLflow riêng, và mô tả của thí nghiệm, của mô hình đã nói điều đó một lần.
+Mỗi lượt có tham số `day` và số đo `version` để sắp theo ngày hoặc số phiên bản. Phiên bản là bản được đăng ký, hoặc bản đang dùng nếu so sánh nhiều mô hình hay ứng viên không được đăng ký. `fit_as_of` ghi ngày mốc học khi khác ngày đăng ký. Tên lượt gồm ngày, phiên bản và kết quả hoặc lý do. `none` nghĩa là không áp dụng, `not recorded` nghĩa là không lưu.
 
-| Thẻ | Nghĩa |
+**Tham số cố định**
+
+| Tên | Nghĩa |
 |---|---|
-| `run_type` | Loại bản ghi: training, evaluation, gate, shadow, monitoring, night, decision, comparison, inference |
+| `day` | Ngày của bản ghi (YYYY-MM-DD): đêm dự báo cho ngày này, hoặc ngày một quyết định hay một thời gian dùng bắt đầu |
+| `data_sha256` | SHA-256 đầy đủ của tệp dữ liệu |
+| `config_sha256` | SHA-256 đầy đủ của tệp cấu hình |
+| `git_dirty` | Mã nguồn có thay đổi chưa commit hay không |
+| `git_head` | Commit đầy đủ của mã đã chạy |
+
+**Thẻ của lượt**
+
+| Tên | Nghĩa |
+|---|---|
+| `run_type` | Loại bản ghi: training, evaluation, monitoring, night, decision, decision step, comparison |
 | `series` | Chuỗi số liệu được dự báo |
 | `registered_model` | Tên mô hình trong Model Registry |
-| `model_version` | Phiên bản mô hình mà bản ghi nói tới |
 | `trigger` | Vì sao có bản ghi: initial, schedule, alert, manual |
-| `outcome` | Kết quả: đang dùng, bị loại, đạt, không đạt... |
-| `decision_date` | Ngày được dự báo (YYYY-MM-DD) của đêm đó |
+| `outcome` | Trạng thái hoặc kết quả: in service, on trial, replaced, rejected, passed, failed... |
 | `decision_id` | Mã của quyết định; lọc theo mã này thấy trọn câu chuyện của một ứng viên |
 | `data_through` | Ngày cuối cùng đã có số liệu vào tối hôm đó |
 | `data_id` | Nguồn dữ liệu · 8 ký tự đầu của phiên bản (mã DVC, hoặc SHA-256 của tệp khi không có DVC) |
-| `data_sha256` | SHA-256 đầy đủ của tệp dữ liệu |
 | `config_id` | Tên tệp cấu hình · 8 ký tự đầu của SHA-256 |
-| `config_sha256` | SHA-256 đầy đủ của tệp cấu hình |
-| `config_file` | Tệp cấu hình đọc được, ở tab Artifacts của lượt chạy |
-| `git_commit` | Commit đầy đủ của mã đã chạy |
 | `release` | Bản phát hành: commit · image |
 
-Trace của một dự báo có thêm:
+**Trace dự báo** có thông tin về dữ liệu, cấu hình, mã nguồn và `decision_id`. Ngày ở đầu mã này là ngày mở quyết định. `target_date` là ngày cần dự báo. Với kho ghi từng đêm, `night_run` dẫn tới lượt có tệp `config.yaml`. Mô tả lượt liên kết tới phiên bản và trace. Khoảng hiển thị lấy cận dưới làm tròn lên và cận trên làm tròn xuống. Tệp `forecast.json` giữ nguyên các số gốc.
 
-| Thẻ | Nghĩa |
+| Tên | Nghĩa |
 |---|---|
-| `role` | champion (đang dùng) hoặc challenger (chạy thử) |
+| `target_date` | Ngày được dự báo (YYYY-MM-DD) |
+| `model_version` | Phiên bản mô hình đã dự báo |
+| `role` | champion (đang dùng) hoặc challenger (chạy thử, không được dùng) |
 | `flow_run_id` | Mã lượt chạy của đêm đó |
+| `night_run` | Mã lượt ở thí nghiệm nightly của đêm đó: ở đó có tệp cấu hình đầy đủ |
 
-**Tên lượt chạy** luôn theo một thứ tự: ngày được dự báo · loại · phiên bản · kết quả hoặc lý do. Ví dụ `2019-12-20 · train · v7 · alert: demand often above the range`, `2019-12-20 · gate · v7 · pass`, `2019-12-20 → 2019-12-30 · monitoring · v7 · shadow`, `2019-12-05 · decision · v6 · discarded on 2019-12-19`.
+**Thời gian dùng.** `nights_served` đếm các đêm đã phát dự báo, `nights_with_real_number` đếm các đêm đã có số thật. `trial_nights_with_real_number` chỉ đếm các đêm chạy thử có điểm của cả hai bản. Thí nghiệm `monitoring` ghi riêng từng đợt dùng liên tục. Biểu đồ Production dùng ngày dự báo làm trục thời gian và hiển thị mọi đợt. Thời điểm mở lượt vẫn là lúc ghi hồ sơ. Điểm kiểm tra nằm ở `evaluations`, còn điểm chạy thử và tệp `shadow_days.csv` của từng quyết định nằm ở `decisions`.
 
 **Mở nhầm trang "Send your first trace".** MLflow 3.18 không xem thẻ `mlflow.experimentKind` khi chọn trang mở đầu mà xem lựa chọn lưu trong trình duyệt (`mlflow.workflowType`), mặc định là GenAI. Thanh điều hướng đã đặt sẵn lựa chọn này. Mở thẳng cổng của MLflow thì bấm **Model training** ở góc trên bên trái một lần, trình duyệt sẽ nhớ.
 
@@ -153,6 +162,6 @@ Trace của một dự báo có thêm:
 
 **Đọc một con số.** Lượt kiểm tra, quyết định và điểm từng đêm luôn có thêm điểm của **trung bình 7 ngày** trên đúng những đêm đó: không hơn được mốc này thì con số không chứng minh gì. Mỗi chênh lệch có khoảng tin cậy 95 % (khối 14 đêm liền nhau) và một câu: `clearly better`, `not certain` hoặc `clearly worse`. Dưới 28 đêm thì không tính khoảng và ghi rõ là quá ít đêm. Quy tắc quyết định **không** dùng khoảng này.
 
-**Mô hình đã học gì.** Mỗi phiên bản có `learned.json` và một dòng trong mô tả: alpha, hệ số theo đơn vị của biến, intercept và phân vị sai số cộng thêm, cùng giá trị của phiên bản trước.
+**Mô hình đã học gì.** Mỗi phiên bản có `learned.json` và một dòng trong mô tả: alpha, hệ số theo đơn vị của biến, intercept và phân vị sai số cộng thêm, cùng giá trị của phiên bản được đem ra so sánh.
 
 **Cấu hình.** Mỗi lượt có tệp `config.yaml` và phần tóm tắt trong mô tả, kèm những gì khác với cấu hình trước.

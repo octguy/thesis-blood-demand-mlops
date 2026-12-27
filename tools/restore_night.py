@@ -7,7 +7,7 @@
 2. Builds the features again from that file and that night's settings, loads the model version the night used, applies
    the interval offset of that night, and compares every number with the forecast that was issued.
 The model is loaded, not trained again, and the offset is read from the night's recipe, not recalculated.
-`--out` keeps the restored file. `--data-folder` is for a store that has moved since the night (default: as recorded).
+`--out` keeps the restored file. `--data-folder` is the directory containing the recipes and DVC cache (default: BLOODCAST_STORE_DIR/<store>-data).
 
 Exit status: 0 same data and same forecast, 1 the forecast differs, 2 the night could not be restored.
 """
@@ -55,17 +55,25 @@ def main() -> int:
     mlflow.set_tracking_uri(a.mlflow_uri)
     try:
         run = mlflow.MlflowClient().get_run(a.run_id).data
-        if run.tags.get("origin") != "night":
+        if run.tags.get("run_type", run.tags.get("origin")) != "night":
             raise RuntimeError(f"{a.run_id} is not the run of a night")
-        home = a.data_folder or Path(run.params["data_folder"])
+        home = a.data_folder
+        if home is None:
+            if "data_folder" in run.params:  # older runs
+                home = Path(run.params["data_folder"])
+            else:
+                name = run.params["store_name"]
+                if not name or name != Path(name).name:
+                    raise ValueError("Invalid store name")
+                home = Path(os.environ.get("BLOODCAST_STORE_DIR", "data/ops")) / f"{name}-data"
         recipe = received.read_recipe(home, run.params["night_recipe_sha256"])
         version = recipe["data"]
-        if (version["dvc_md5"], version["sha256"]) != (run.params["data_dvc_md5"], run.params["data_file_sha256"]):
+        if (version["dvc_md5"], version["sha256"]) != (run.params["data_dvc_md5"], run.params.get("data_sha256", run.params.get("data_file_sha256"))):
             raise RuntimeError("The run and the recipe name different data")
         with tempfile.TemporaryDirectory() as tmp:
             path = received.restore_version(home, version, (a.out or Path(tmp)) / version["file"])
             print(f"Night {recipe['forecast_date']}: data restored, SHA-256 {version['sha256']} (DVC {version['dvc_md5']}), "
-                  f"{run.params['data_row_count']} days to {run.params['data_last_date']}"
+                  f"{run.params['data_row_count']} days to {run.tags.get('data_through', run.params.get('data_last_date'))}"
                   + (f", in {path}" if a.out else ""))
             again = forecast_again(recipe, path)
     except Exception as exc:  # noqa: BLE001 - one line instead of a traceback, and a status of its own

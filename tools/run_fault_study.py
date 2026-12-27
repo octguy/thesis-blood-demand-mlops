@@ -545,8 +545,8 @@ def in_mlflow(config: Path) -> tuple[set, dict[str, dict]]:
     """The finished runs, and what the runs of the nights say about themselves."""
     with contextlib.closing(sqlite3.connect(f"file:{config.parent / 'mlflow.db'}?mode=ro", uri=True)) as con:
         done, said = {r[0] for r in con.execute("SELECT run_uuid FROM runs WHERE lifecycle_stage = 'active' AND status = 'FINISHED'")}, {}
-        for run, key, value in con.execute("SELECT p.run_uuid, p.key, p.value FROM params p JOIN tags t ON t.run_uuid = p.run_uuid AND t.key = 'origin' AND t.value = 'night'"):
-            said.setdefault(run, {})[key] = value
+        for run, key, value in con.execute("SELECT p.run_uuid, p.key, p.value FROM params p JOIN tags t ON t.run_uuid = p.run_uuid AND t.key IN ('run_type', 'origin') AND t.value = 'night'"):
+            said.setdefault(run, {})[{"forecast_date": "day", "data_file_sha256": "data_sha256"}.get(key, key)] = value
     return done, said
 
 
@@ -554,7 +554,7 @@ def own_run(row: dict, commit: str | None, done: set, said: dict) -> str:
     """Is the MLflow run that the store names for a night finished, and is it the run of this very night: its date, commit,
     data and recipe? `commit` None: the one of the recipe."""
     commit = commit or json.loads(row["recipe"])["identity"].get("git_head")
-    wanted = {"forecast_date": row["forecast_date"], "data_dvc_md5": row["dvc_md5"], "data_file_sha256": row["file_sha256"], "git_head": commit,
+    wanted = {"day": row["forecast_date"], "data_dvc_md5": row["dvc_md5"], "data_sha256": row["file_sha256"], "git_head": commit,
               "night_recipe_sha256": hashlib.sha256(row["recipe"].encode()).hexdigest()}
     run = row["mlflow_run_id"]
     return "" if run in done and all(wanted.values()) and {k: said.get(run, {}).get(k) for k in wanted} == wanted else "MLflow does not have the run of this night, or says something else"

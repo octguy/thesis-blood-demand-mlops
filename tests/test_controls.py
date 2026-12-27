@@ -69,8 +69,8 @@ def test_rollback_restores_the_previous_model_and_its_settings(promoted):
     event = _events(ctx, "rollback")[0]
     assert (event["model_version"], event["details"]["replaced"]) == ("1", "2")
     assert (event["details"]["reason"], event["details"]["operator"]) == ("forecasts too low", "Lan")
-    assert _run_tags(ctx, "2")["operational_status"] == "rolled_back"
-    assert _run_tags(ctx, "1")["operational_status"] == "champion"
+    assert _run_tags(ctx, "2")["outcome"] == "replaced"
+    assert _run_tags(ctx, "1")["outcome"] == "in service"
 
 
 def test_night_after_rollback_uses_restored_model_without_mixing_calibration(promoted):
@@ -99,7 +99,9 @@ def test_rollback_stops_a_running_shadow(promoted):
     aborted = _events(ctx, "shadow_abort")[0]
     assert (aborted["model_version"], aborted["details"]["shadow_days"]) == ("3", 1)
     tags = _run_tags(ctx, "3")
-    assert (tags["operational_status"], tags["shadow_decision"]) == ("shadow_aborted", "shadow_abort")
+    assert tags["outcome"] == "rejected"
+    run = ctx.registry.client.get_run(state["decision_runs"][tags["decision_id"]]["run"])
+    assert run.data.tags["outcome"] == "stopped on 2019-01-13" and "shadow_abort" in run.data.tags["steps"]
     run_day(ctx, "2019-01-13")  # The old challenger forecast must not break the next night.
 
 

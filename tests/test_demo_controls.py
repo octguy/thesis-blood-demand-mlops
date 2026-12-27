@@ -319,8 +319,8 @@ def test_snapshot_replay_bundle_keeps_only_known_observations(dual_env, monkeypa
     assert state["policy"]["gate"]["tolerance"] == 0.5
     assert state["outcomes_pending"] == []
     run = mlflow.get_run(state["runs"]["1"]["run_id"]).data
-    assert run.tags["outcome_as_of"] == "2019-01-02"
-    assert run.metrics["live_days"] == 1
+    assert run.tags["served_to"] == "2019-01-02"
+    assert run.metrics["nights_with_real_number"] == 1
 
     bundle = client.get("/replay/bundle", params={"env": "prod"}).json()
     assert len(bundle["forecasts"]) >= 3
@@ -1472,13 +1472,13 @@ def test_p1_init_preserves_writer_at_publication(dual_env, tmp_path, monkeypatch
                 links = json.loads(logged.tags["mlflow.modelVersions"])
                 assert {"name": state["registered_model"], "version": "1"} in links
                 assert all(not link["name"].startswith("bloodcast_init_") for link in links)
-                assert run.tags["operational_status"] == "champion"
+                assert run.tags["outcome"] == "in service"
                 view = writer.get_experiment(state["runs"]["1"]["experiment_id"]).tags
                 comparison = json.loads(json.loads(view["mlflow.sharedViewState.bloodcast"])["state"])
-                assert "tags.`model_version`" in comparison["selectedColumns"]
-                assert comparison["columnWidths"]["metrics.`shadow_champion_pinball`"] > 100
-                assert run.metrics["live_days"] == len(days)
-                assert run.tags["served_to"] == days[-1]["date"]
+                assert "metrics.`version`" in comparison["selectedColumns"]
+                assert comparison["columnWidths"]["metrics.`trial_champion_pinball`"] > 100
+                assert run.metrics["nights_with_real_number"] == len(days)
+                assert run.tags["served_to"] == state["last_run_day"] and run.metrics["nights_served"] == len(days) + 1
                 assert "shadow_pinball" not in run.metrics
         finally:
             store.close()

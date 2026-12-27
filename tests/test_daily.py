@@ -234,6 +234,9 @@ def test_every_forecast_has_a_trace_that_can_be_read_back(ops_config, monkeypatc
     assert len({r["trace_id"] for r in rows}) == 3 and trace_gaps(ctx.registry.client, rows) == []
     trace = ctx.registry.client.get_trace(rows[0]["trace_id"], display=False)
     assert trace.data.spans[0].attributes["flow_run_id"] == "flow-1"
+    trial = ctx.registry.client.get_trace(rows[1]["trace_id"], display=False)
+    assert "chạy thử, không được dùng" in trial.info.request_preview
+    assert "đang dùng" in trace.info.request_preview
     experiment = ctx.registry.client.get_experiment_by_name("ops-test-inference")
     assert experiment.tags["bloodcast.trace_retention"] == "keep"
     lost = [{**rows[0], "trace_id": "tr-" + "0" * 32}, {**rows[1], "trace_id": None}, rows[2]]
@@ -533,16 +536,16 @@ def test_traced_validation_and_gate_have_distinct_linked_runs(ops_config, monkey
         assert {run.data.tags["phase"] for run in runs} == {"initial_validation", "quality_gate"}
         assert all(run.info.status == "FINISHED" and run.data.metrics["days"] > 0 for run in runs)
         gate = next(run for run in runs if run.data.tags["phase"] == "quality_gate")
-        assert gate.data.params["registered_model"] == "t_forecast"
-        assert gate.data.tags["gate_outcome"] in {"gate_pass", "gate_fail"}
-        assert gate.data.tags["decision_date"] == "2019-01-08"
+        assert gate.data.tags["registered_model"] == "t_forecast"
+        assert gate.data.tags["outcome"] in {"passed", "failed"}
+        assert gate.data.params["day"] == "2019-01-08"
         assert {
             "decision.json", "fold-models.zip", "predictions.csv", "manifest.json"
         } <= {artifact.path for artifact in client.list_artifacts(gate.info.run_id)}
         assert ctx.store.query("SELECT * FROM gate_evidence") == []
         mlflow.flush_trace_async_logging()
         traces = client.search_traces(locations=[evaluations.experiment_id])
-        assert all(any(run.info.run_id in trace.to_json() for trace in traces) for run in runs)
+        assert not traces and not client.search_traces(locations=[client.get_experiment_by_name(ctx.ops["experiment"]).experiment_id])
     finally:
         ctx.store.conn.close()
 

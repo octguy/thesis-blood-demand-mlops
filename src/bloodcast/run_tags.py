@@ -1,38 +1,49 @@
-"""The one tag set of every MLflow run, experiment and trace of the operating system, and the one rule for run names.
+"""Which facts every MLflow record of the operating system holds, where each stands, and the one rule for run names.
 
-Every list in MLflow can then be sorted and filtered by the same names, whatever wrote the record. `common` is the only
-place that builds the set; docs/mlflow-huong-dan.md holds the table of it, and tests/test_run_tags.py fails when a run
-type, an experiment or a trace misses a name, or when the table does.
+One fact, one place, one name, whatever wrote the record:
+- a parameter of the run (FIXED): what never changes and what MLflow can sort by. `day` is the ISO day of the record.
+- the metric `version`: the number of the model version, so that lists sort by it as a number.
+- a tag (TAGS): what may change later, or what only names something.
+MLflow sorts by parameters and metrics, never by tags. A trace has neither, so all of its facts are tags (TRACE).
+docs/mlflow-huong-dan.md holds the table; tests/test_run_tags.py fails when a record misses a name or the table does.
 
 The set says who, when and from what: versions, days and hashes. It never holds a number of a hospital, so it is the same
-for private data. The policy and the environment are not in it: each has its own MLflow server, which says so once, in the
-descriptions of the experiments and of the registered model.
+for private data. The policy and the environment are not in it: each has its own MLflow server.
 """
 
 from __future__ import annotations
 
-COMMON = {
-    "run_type": "Loại bản ghi: training, evaluation, gate, shadow, monitoring, night, decision, comparison, inference",
+DAY, VERSION = "day", "version"
+FIXED = {
+    DAY: "Ngày của bản ghi (YYYY-MM-DD): đêm dự báo cho ngày này, hoặc ngày một quyết định hay một thời gian dùng bắt đầu",
+    "data_sha256": "SHA-256 đầy đủ của tệp dữ liệu",
+    "config_sha256": "SHA-256 đầy đủ của tệp cấu hình",
+    "git_dirty": "Mã nguồn có thay đổi chưa commit hay không",
+    "git_head": "Commit đầy đủ của mã đã chạy",
+}
+TAGS = {
+    "run_type": "Loại bản ghi: training, evaluation, monitoring, night, decision, decision step, comparison",
     "series": "Chuỗi số liệu được dự báo",
     "registered_model": "Tên mô hình trong Model Registry",
-    "model_version": "Phiên bản mô hình mà bản ghi nói tới",
     "trigger": "Vì sao có bản ghi: initial, schedule, alert, manual",
-    "outcome": "Kết quả: đang dùng, bị loại, đạt, không đạt...",
-    "decision_date": "Ngày được dự báo (YYYY-MM-DD) của đêm đó",
+    "outcome": "Trạng thái hoặc kết quả: in service, on trial, replaced, rejected, passed, failed...",
     "decision_id": "Mã của quyết định; lọc theo mã này thấy trọn câu chuyện của một ứng viên",
     "data_through": "Ngày cuối cùng đã có số liệu vào tối hôm đó",
     "data_id": "Nguồn dữ liệu · 8 ký tự đầu của phiên bản (mã DVC, hoặc SHA-256 của tệp khi không có DVC)",
-    "data_sha256": "SHA-256 đầy đủ của tệp dữ liệu",
     "config_id": "Tên tệp cấu hình · 8 ký tự đầu của SHA-256",
-    "config_sha256": "SHA-256 đầy đủ của tệp cấu hình",
-    "config_file": "Tệp cấu hình đọc được, ở tab Artifacts của lượt chạy",
-    "git_commit": "Commit đầy đủ của mã đã chạy",
     "release": "Bản phát hành: commit · image",
 }
-INFERENCE = {
-    "role": "champion (đang dùng) hoặc challenger (chạy thử)",
+TRACE_BASE = {"series", "registered_model", "decision_id", "data_through", "data_id", "config_id", "release", "data_sha256", "config_sha256", "git_head"}
+TRACE = {
+    "target_date": "Ngày được dự báo (YYYY-MM-DD)",
+    "model_version": "Phiên bản mô hình đã dự báo",
+    "role": "champion (đang dùng) hoặc challenger (chạy thử, không được dùng)",
     "flow_run_id": "Mã lượt chạy của đêm đó",
+    "night_run": "Mã lượt ở thí nghiệm nightly của đêm đó: ở đó có tệp cấu hình đầy đủ",
 }
+# States of a version, the same words on the version, on its training run and in the store of decisions.
+IN_SERVICE, ON_TRIAL, REPLACED, REJECTED = "in service", "on trial", "replaced", "rejected"
+JOB = {"mlflow.user": "nightly job", "mlflow.source.name": "bloodcast.flows", "mlflow.source.type": "JOB"}  # not the Linux user of a container
 # The names of the experiments, the same on every server: a server holds one system, so its name says nothing about which.
 TRAINING = "training"
 EXPERIMENTS = {"training": TRAINING, "decisions": "decisions", "nights": "nightly", "evaluations": "evaluations",
@@ -52,11 +63,10 @@ UNKNOWN = "not recorded"  # it has one, and nobody stored it
 SHORT = 8
 
 
-def common(*, run_type, series, registered_model, model_version, trigger, outcome, decision_date, decision_id,
-           data_through, data_id, data_sha256, config_id, config_sha256, config_file, git_commit, release) -> dict[str, str]:
+def common(*, run_type, series, registered_model, trigger, outcome, decision_id, data_through, data_id, config_id, release) -> dict[str, str]:
     """Every argument is required: a caller must say that something is unknown (None) or has no meaning ("")."""
     given = locals()
-    return {name: UNKNOWN if given[name] is None else str(given[name]) or NONE for name in COMMON}
+    return {name: UNKNOWN if given[name] is None else str(given[name]) or NONE for name in TAGS}
 
 
 def experiment_name(ops: dict, part: str) -> str:
@@ -86,9 +96,9 @@ def version(number) -> str:
     return f"v{number}" if str(number or "").isdigit() else str(number or "no version")
 
 
-def run_name(day, run_type: str, number, outcome) -> str:
-    """Simulated day · run type · version · outcome or trigger, in every list."""
-    return " · ".join(filter(None, (str(day), run_type, version(number), str(outcome or ""))))
+def run_name(day, number, outcome) -> str:
+    """Day · version · outcome or trigger, in every list. The experiment already says what kind of record it is."""
+    return " · ".join(filter(None, (str(day), version(number), str(outcome or ""))))
 
 
 def why(reason: str) -> str:

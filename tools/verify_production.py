@@ -807,23 +807,32 @@ def check_release(R, runs, registry, names, data, state, cfg_files, source, comm
     used = {}
     by_id = {r["run_id"]: r for r in runs}
 
-    def made_by(what, version, day, stored):
+    def made_by(what, version, day, stored, fit_day=None):
         """The registry's own run for this version, after checking that it is a training run of that date."""
         rid = registry.get(version)
         if not rid:
             return fail(f"{what}: MLflow has no v{version} of {model}")
         r = by_id.get(rid)
-        if r is None or r["experiment"] != names[0] or r["tags"].get("origin") != "training":
+        if r is None or r["experiment"] != names[0] or said(r).get("run_type") != "training":
             return fail(f"{what}: MLflow registered v{version} from run {rid[:8]}, which is not an active training run")
-        if r["params"].get("as_of") != day:
-            return fail(f"{what}: MLflow trained v{version} as of {r['params'].get('as_of')}, the history says {day}")
+        recorded = said(r)
+        if recorded["day"] != day:
+            return fail(f"{what}: MLflow registered v{version} as of {recorded['day']}, the history says {day}")
+        fit = recorded.get("fit_as_of", recorded.get("as_of", recorded["day"]))
+        if fit_day is not None and fit != fit_day:
+            return fail(f"{what}: MLflow trained v{version} as of {fit}, the history says {fit_day}")
         if stored and stored != rid:
             return fail(f"{what}: the store names run {str(stored)[:8]}, MLflow registered v{version} from run {rid[:8]}")
         return rid
 
     def said(r):
-        """Parameters and tags. Until 27/12/2026 a gate evaluation had its day only in the tag simulated_date."""
-        return {**({"decision_date": r["tags"]["simulated_date"]} if "simulated_date" in r["tags"] else {}), **r["params"], **r["tags"]}
+        """Read older histories too. Version is numeric on new runs, day is an ISO parameter."""
+        values = {**r["tags"], **r["params"]}
+        values.setdefault("run_type", values.get("origin"))
+        values.setdefault("day", values.get("decision_date") or values.get("as_of") or values.get("simulated_date"))
+        if "version" in r["metrics"]:
+            values["model_version"] = str(r["metrics"]["version"]).removesuffix(".0")
+        return values
 
     def find(what, experiment, need_hashes, metrics=(), run_id=None, **keys):
         found = [r for r in runs if r["experiment"] == experiment and run_id in (None, r["run_id"])
@@ -847,27 +856,40 @@ def check_release(R, runs, registry, names, data, state, cfg_files, source, comm
     events = [dict(e, det=json_object(e["details"]) or {})
               for e in data["model_events"].to_dict("records")]
     find("initial validation", names[1], True, phase="initial_validation", registered_model=model)
-    trained = {str(state["initial_version"]): state["ops_start"],
-               **{str(e["model_version"]): e["date"] for e in events if e["event"] == "train"}}
-    for version, day in trained.items():
+    # A pool challenger can have been fitted at the previous calendar refit.
+    trained = {str(state["initial_version"]): (state["ops_start"], state["ops_start"]),
+               **{str(e["model_version"]): (e["date"], e["det"].get("as_of", e["date"]))
+                  for e in events if e["event"] == "train"}}
+    for version, (day, fit_day) in trained.items():
         what = f"{day} training run of v{version}"
-        rid = made_by(what, version, day, state.get("runs", {}).get(version, {}).get("run_id"))
+        rid = made_by(what, version, day, state.get("runs", {}).get(version, {}).get("run_id"), fit_day)
         if rid:
-            find(what, names[0], True, run_id=rid, origin="training", model_version=version, as_of=day)
+            find(what, names[0], True, run_id=rid, run_type="training", model_version=version, day=day)
     for e in events:
         kind, day, version = e["event"], e["date"], str(e["model_version"])
         if kind in ("gate_pass", "gate_fail"):
             scores = decision_scores(f"{day} gate record", e["det"], ("candidate_pinball", "champion_pinball"), True)
-            find(f"{day} gate evaluation", names[1], True, phase="quality_gate", gate_outcome=kind, decision_date=day)
-            find(f"{day} gate record", names[2], False, scores, origin="committed_gate",
-                 verdict=kind.removeprefix("gate_"), decision_date=day)
+            if any(r["experiment"] == names[1] and "day" in r["params"] and said(r)["day"] == day for r in runs):
+                scores = [("pinball" if k == "candidate_pinball" else k, v) for k, v in scores]
+                find(f"{day} gate evaluation", names[1], True, scores, phase="quality_gate", day=day,
+                     outcome="passed" if kind == "gate_pass" else "failed", registered_model=model)
+            else:
+                find(f"{day} gate evaluation", names[1], True, phase="quality_gate", gate_outcome=kind, day=day)
+                find(f"{day} gate record", names[2], False, scores, origin="committed_gate",
+                     verdict=kind.removeprefix("gate_"), day=day)
         elif kind in ("promote", "reject", "shadow_abort", "rollback"):
             # An operator may stop a shadow before it has any score; the first champion never had a rival.
             required = kind in ("promote", "reject") and not is_initial_promotion(e, state)
             scores = decision_scores(f"{day} {kind} decision on v{version}", e["det"],
                                      ("challenger_pinball", "champion_pinball"), required)
-            find(f"{day} {kind} decision on v{version}", names[2], False, scores, origin="shadow_decision",
-                 verdict=kind, decision_date=day, model_version=version)
+            what = f"{day} {kind} decision on v{version}"
+            if any(r["experiment"] == names[3] and "day" in r["params"] and r["tags"].get("decided_on") == day for r in runs):
+                outcome = {"promote": "promoted", "reject": "rejected", "shadow_abort": f"stopped on {day}",
+                           "rollback": f"v{version} back in service"}[kind]
+                find(what, names[3], True, scores, run_type="decision", outcome=outcome,
+                     decided_on=day, model_version=version, registered_model=model)
+            else:
+                find(what, names[2], False, scores, origin="shadow_decision", verdict=kind, day=day, model_version=version)
 
     for version, left in abandoned_versions(state)[0].items():  # what is wrong with the list itself: the replay says
         made_by(f"abandoned v{version}", version, left["as_of"], left["run_id"])
@@ -880,12 +902,12 @@ def check_release(R, runs, registry, names, data, state, cfg_files, source, comm
         if not re.fullmatch(r"[0-9a-f]{40}", head):
             fail(f"{where}: git_head {head!r} is not a full commit")
             continue
-        heads.setdefault(head, p.get("as_of") or said(r).get("decision_date") or state["ops_start"])
+        heads.setdefault(head, said(r).get("day") or state["ops_start"])
         if p.get("git_dirty") != "false":
             fail(f"{where}: release {head[:12]} was not clean (git_dirty={p.get('git_dirty')!r})")
         for key, value in want.items():
             if key == "data_sha256" and received is not None and key in p:
-                day = p.get("as_of") or said(r).get("decision_date") or p.get("simulated_date") or state["ops_start"]
+                day = said(r).get("day") or p.get("simulated_date") or state["ops_start"]
                 if p[key] not in received:
                     fail(f"{where}: data_sha256 {p[key][:12]} is not the source given here up to any day")
                 elif received[p[key]][1] >= pd.Timestamp(day):
@@ -2168,6 +2190,7 @@ def main():
         base = ops["experiment"]
         own = ("evaluations", "monitoring") if base == "training" else (base + "-evaluations", base + "-production")
         names = [base, ((ops.get("mlflow_experiments") or {}).get("evaluations") or {}).get("name") or own[0], ops.get("production_experiment") or own[1]]
+        names.append(((ops.get("mlflow_experiments") or {}).get("decisions") or {}).get("name") or ("decisions" if base == "training" else base + "-decisions"))
         try:
             runs = production_runs(args.mlflow_uri, names)
             registry = registered_runs(args.mlflow_uri, state["registered_model"])

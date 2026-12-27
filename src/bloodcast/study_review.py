@@ -223,7 +223,7 @@ def _matching_gate(run, gates, initial_run):
         return None
     passed = [gate for gate in gates if gate.data.tags.get("verdict") == "pass"]
     source_gate = run.data.tags.get("source_gate_run_id")
-    gate_id = params.get("gate_id")
+    gate_id = params.get("evaluation_run") or params.get("gate_id")
     if source_gate or gate_id:
         matches = [
             gate for gate in passed
@@ -279,14 +279,14 @@ def _operations(client, snap, root, gates):
         p, m, t = run.data.params, run.data.metrics, run.data.tags
         # A later rollback overrides the shadow decision that promoted this version.
         rolled_back = t.get("operational_status") if t.get("operational_status") == "rolled_back" else None
-        outcome = rolled_back or t.get("shadow_decision") or t.get("operational_status") or "recorded training"
+        outcome = t.get("outcome") or rolled_back or t.get("shadow_decision") or t.get("operational_status") or "recorded training"
         version_url = f"{root.rstrip('/')}/#/models/{quote(registered, safe='')}/versions/{quote(version, safe='')}"
         verdict = {"promote": "Promoted", "reject": "Rejected", "pending": "Shadow in progress",
                    "shadow_abort": "Shadow stopped"}.get(
             outcome, outcome.replace("_", " ").capitalize()
         )
         notes = [f"**Verdict.** {verdict}. [Registry version {version}]({version_url})."]
-        gate = _matching_gate(run, gates.get((env, p.get("as_of")), ()), initial_run)
+        gate = _matching_gate(run, gates.get((env, p.get("day") or p.get("as_of")), ()), initial_run)
         if gate:
             scores = gate.data.metrics
             result = gate.data.tags.get("verdict", "recorded")

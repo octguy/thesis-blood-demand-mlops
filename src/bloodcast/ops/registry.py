@@ -28,8 +28,8 @@ from .. import development
 from ..artifacts import csv_bytes, json_bytes, publish
 from ..features import feature_columns
 from ..models import GradientBoostingModel, LinearQuantileModel, StatsModel, make_model
-from ..run_tags import run_name, why
-from ..tracking import trace_work
+from ..run_tags import DAY, VERSION, run_name, version as shown_version, why
+from ..tracking import algorithm, model_name
 
 
 def _split_usage(model) -> dict:
@@ -112,11 +112,11 @@ def numbers(known: dict | None) -> dict[str, str]:
     return ({"starts from": known["anchor"]} if known.get("anchor") else {}) | {k: f"{v:.4g}".replace("-", "−") for k, v in found.items()}
 
 
-def in_words(known: dict | None, before: dict | None = None, vietnamese: bool = False) -> str:
-    """`alpha 10 · roll_sum_7 0.132 · added at 10 % −16.8 ...`, four digits: the full numbers are in learned.json."""
+def in_words(known: dict | None, before: dict | None = None, vietnamese: bool = False, before_is: str = "") -> str:
+    """`before_is`: which version the numbers in brackets are of. `alpha 10 · roll_sum_7 0.132 · added at 10 % −16.8 ...`, four digits: the full numbers are in learned.json."""
     if not known:
         return ""
-    added, was = ("cộng thêm ở mức", "bản trước") if vietnamese else ("added at", "was")
+    added, was = ("cộng thêm ở mức", before_is or "bản trước") if vietnamese else ("added at", before_is or "was")
 
     def shown(value):
         text = f"{value:.4g}".replace("-", "−")
@@ -221,35 +221,39 @@ class Registry:
         if tags.get("evaluation"):
             note += (" Ngày kiểm tra có thể trùng với ngày học: mỗi đợt kiểm tra dùng một mô hình riêng, chỉ học từ dữ liệu "
                      "trước đợt đó, còn bản này được huấn luyện sau khi kiểm tra.")
-        day = (labels or {}).get("decision_date", as_of)
+        given = dict(tags)
+        day = given.pop(DAY, str(as_of))
+        if day != str(as_of):
+            given["fit_as_of"] = str(as_of)
+        reason, against, evaluation = given.pop("reason", ""), given.pop("champion_version", None), given.pop("gate_id", None)
+        given = {DAY: day, **({"compared_with": shown_version(against)} if against else {}),
+                 **({"evaluation_run": evaluation} if evaluation else {}), **given}
         with mlflow.start_run(
-            run_name=run_name(day, "train", "", "not registered"),
+            run_name=run_name(day, "", "not registered"),
             nested=mlflow.active_run() is not None,
-            tags={**development.tags(), "origin": "training", "mlflow.note.content": note, **(labels or {})},
+            tags={**development.tags(), "mlflow.note.content": note, **(labels or {})},
         ) as run:
             mlflow.log_params(
                 {
-                    "as_of": str(as_of),
                     "train_start": str(train.index[0].date()),
                     "train_end": str(train.index[-1].date()),
                     "n_train": len(train),
-                    **tags,
-                    "model_kind": model_kind,
+                    **given,
+                    "model_kind": model_name(algorithm(model_kind, spec.get("name"))),
                     "quantiles": ",".join(str(q) for q in spec.get("quantiles", [])),
                     **{f"hp_{k}": v for k, v in (inner.get("params") or {}).items()},
                     **({"quantile_window_days": spec["lookback_days"]} if "lookback_days" in spec else {}),
                     **({"target_anchor": spec["target_anchor"]} if spec.get("target_anchor") else {}),
                 }
             )
-            with trace_work("operational training", enabled=self.trace_enabled, run_id=run.info.run_id, tags=lambda: labels or {}):
-                model = make_model(spec)
-                if isinstance(model, StatsModel):
-                    raise ValueError(
-                        f"Model {spec.get('kind')} (ETS/ARIMA) chưa dùng được trong vòng lặp vận hành"
-                    )
-                began = time.perf_counter()
-                model.fit(train)
-                seconds = time.perf_counter() - began
+            model = make_model(spec)
+            if isinstance(model, StatsModel):
+                raise ValueError(
+                    f"Model {spec.get('kind')} (ETS/ARIMA) chưa dùng được trong vòng lặp vận hành"
+                )
+            began = time.perf_counter()
+            model.fit(train)
+            seconds = time.perf_counter() - began
             used_cols = list(getattr(model, "required_columns", feature_columns(train)))
             wrapper = FeatureModel(model, columns=used_cols)
             sig_X = train[used_cols] if used_cols else train[feature_columns(train)]
@@ -284,7 +288,8 @@ class Registry:
                 })
             # Last: a run that stops before this line leaves no version, so no version lacks its files.
             version = str(mlflow.register_model(f"models:/{info.model_id}", self.name).version)
-            mlflow.set_tags({"model_version": version, "mlflow.runName": run_name(day, "train", version, why(tags.get("reason", "")))})
+            mlflow.log_metric(VERSION, int(version))
+            mlflow.set_tag("mlflow.runName", run_name(day, version, why(reason)))
 
         if not self.client.get_registered_model(self.name).description:
             self.client.update_registered_model(

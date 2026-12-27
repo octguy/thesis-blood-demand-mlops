@@ -251,10 +251,10 @@ def test_after_the_only_scored_day_is_withdrawn_no_error_and_no_last_day_is_give
     two_marks(feed)
     monkeypatch.setattr(mlflow.MlflowClient, "log_batch", lambda self, run_id, metrics=(), *a, **kw: logged.extend(metrics) or real(self, run_id, metrics, *a, **kw))
     feed.night("2019-01-03")
-    said = {m.key: m.value for m in logged if m.key.startswith("live_")}
-    assert said == {"live_days": 0} and not any(math.isnan(m.value) for m in logged)
+    said = {m.key: m.value for m in logged if m.key.startswith(("live_", "nights_with"))}
+    assert said == {"nights_with_real_number": 0} and not any(math.isnan(m.value) for m in logged)
     left = [r.data for r in mlflow.search_runs(search_all_experiments=True, output_format="list") if "live_mae" in r.data.metrics]
-    assert left and all(r.metrics["live_days"] == 0 and "served_to" not in r.tags for r in left)
+    assert left and all(r.metrics["nights_with_real_number"] == 0 and r.tags["served_to"] == "2019-01-03" and r.metrics["nights_served"] == 3 for r in left)
     monkeypatch.setenv("BLOODCAST_DB", str(feed.db))
     from bloodcast.api import app
 

@@ -135,7 +135,7 @@ def archive_package(folder, output):
 
 
 def evaluation_plot(data, title=""):
-    """`title`: the name of the run, which says the day, the version and the outcome."""
+    """`title`: what stays true of the run whatever becomes of the model: the day of the check and the kind of the model."""
     from io import BytesIO
 
     import pandas as pd
@@ -167,13 +167,13 @@ def evaluation_plot(data, title=""):
         )
         show[1].plot(dates, frame[actual] - frame[point], color="#bb5522", linewidth=1)
         show[1].axhline(0, color="#52616b", linewidth=0.6)
-        show[1].set_ylabel("Real − forecast\n(units)")
+        show[1].set_ylabel("Real − forecast\n(bags)")
     elif {"lower", "upper"} <= set(frame):
         show[1].plot(dates, frame.upper - frame.lower, color="#52616b", linewidth=1)
-        show[1].set_ylabel("Width of range\n(units)")
-    show[0].set_ylabel("Demand (units per day)")
-    show[0].legend(loc="upper left", ncols=3, fontsize="small")
-    show[0].set_title(f"{title}\n{dates.min():%Y-%m-%d} to {dates.max():%Y-%m-%d}".strip(), fontsize="medium")
+        show[1].set_ylabel("Width of range\n(bags)")
+    show[0].set_ylabel("Demand (bags per day)")
+    figure.legend(loc="outside lower center", ncols=3, fontsize="small", frameon=False)  # below the axes, so it covers no line
+    show[0].set_title(f"{title}{' · ' if title else ''}{dates.min():%Y-%m-%d} to {dates.max():%Y-%m-%d}", fontsize="medium")
     places = AutoDateLocator(minticks=3, maxticks=8)
     show[1].xaxis.set_major_locator(places)
     show[1].xaxis.set_major_formatter(ConciseDateFormatter(places))
@@ -196,7 +196,8 @@ def publish(client, run_id, files):
     }
     if "predictions.csv" in files:
         data = files["predictions.csv"]
-        plot = evaluation_plot(data.read_bytes() if isinstance(data, Path) else data, run.info.run_name or "")
+        plot = evaluation_plot(data.read_bytes() if isinstance(data, Path) else data, " · ".join(
+            filter(None, (run.data.params.get("day"), run.data.params.get("model_kind") or run.data.params.get("model")))))
         if plot:
             files["evaluation.png"] = plot
     with TemporaryDirectory() as tmp:
@@ -226,6 +227,7 @@ def publish(client, run_id, files):
                     if k
                     in (
                         "origin",
+                        "run_type",
                         "git_commit",
                         "source_revision",
                         "source_sha256",
