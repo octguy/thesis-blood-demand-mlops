@@ -329,6 +329,7 @@ def test_snapshot_replay_bundle_keeps_only_known_observations(dual_env, monkeypa
     )
     first = recorded_snapshot(bundle, 0)
     assert first["state"]["reference_mae"] == d1["state"]["reference_mae"] == dual_env["validation_mae"]
+    assert first["state"]["ops_start"] == d1["state"]["ops_start"] == "2019-01-01"
     assert not first["monitoring"] and not first["alerts"]
     second = recorded_snapshot(bundle, 1)
     assert second["latest"]["target_date"] == "2019-01-02"

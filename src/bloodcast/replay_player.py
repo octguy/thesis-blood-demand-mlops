@@ -334,6 +334,7 @@ def recorded_snapshot(bundle, frame):
             field: meta.get(field) for field in ("series_label", "data_source", "unit")
         },
         "reference_mae": meta.get("reference_mae"),
+        "ops_start": meta.get("ops_start"),
         "nominal_coverage": meta.get("nominal_coverage"),
         "last_run_day": day,
         "run_mode": meta.get("run_mode"),
