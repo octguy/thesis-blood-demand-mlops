@@ -57,6 +57,9 @@ def check_inputs(args):
     if report.get("verdict") != "COMPLETE":
         raise Refused(f"the history is {report.get('verdict', 'not verified by this version')}, not COMPLETE")
     ops = yaml.safe_load(args.config.read_text(encoding="utf-8"))
+    if ops.get("policy"):
+        raise Refused("this comparison belongs to the earlier design, one kind of model with a retraining block. The policies of the present one "
+                      "are compared by tools/run_policy_study.py")
     pipeline = Path(ops["pipeline_config"]).resolve()
     given = {"export_sha256": args.export.read_bytes(), "data_sha256": args.source.read_bytes(),
              "config_sha256": args.config.read_bytes() + pipeline.read_bytes()}

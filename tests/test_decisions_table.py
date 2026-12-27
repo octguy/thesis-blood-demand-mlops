@@ -132,11 +132,11 @@ def test_what_a_model_learned_is_one_number_a_row():
     inputs = [f"input_{n}" for n in range(21)]
     ridge = {"alpha": 300.0, "intercept": -0.4, "coefficients": dict.fromkeys(inputs, 0.012345), "added": {"10 %": -16.8, "50 %": 0.5, "90 %": 17.3}, "anchor": "level_90"}
     state = lambda mine, theirs: {"champion": "1", "runs": {"1": {"learned": theirs}, "2": {"learned": mine}}}  # noqa: E731
-    rows = lambda *sides: [r for r in shadow._side_by_side(state(*sides), {"kind": "x"}, "2", "1") if r["what"].startswith("learned")]  # noqa: E731
+    rows = lambda *sides: [r for r in shadow._side_by_side(state(*sides), {"kind": "x"}, "2", "1", {}) if r["what"].startswith("learned")]  # noqa: E731
     both = rows(ridge, {**ridge, "alpha": 10.0, "coefficients": {"input_0": 0.5}})
     assert len(both) == 3 + 21 + 3 and all(len(r[side]) < 25 for r in both for side in ("candidate", "in service"))
     assert both[1] == {"what": "learned · alpha", "candidate": "300", "in service": "10", "differs": "yes"} and both[4]["in service"] == "not an input"
-    tree = rows(None, ridge)  # HistGBDT, LightGBM, XGBoost and quantile regression keep no such numbers
+    tree = rows(None, ridge)  # HistGBDT, LightGBM, XGBoost keep no such numbers
     assert len(tree) == 27 and {r["candidate"] for r in tree} == {shadow.NO_NUMBERS}
     assert rows(None, None) == [{"what": "learned", "candidate": shadow.NO_NUMBERS, "in service": shadow.NO_NUMBERS, "differs": "not compared"}]
 

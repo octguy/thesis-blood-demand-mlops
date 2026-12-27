@@ -321,7 +321,7 @@ TRIAL_NIGHTS = of_trial("nights", ("day", "real", "candidate", "in_service", "er
 WINDOW = f"SELECT COALESCE({WINDOW_DAYS} || ' nights', 'nights of a full window') AS value"
 PSI_WINDOW = f"SELECT COALESCE({policy('psi_window_days')} || ' days of demand', 'days of demand') AS value"
 LIMIT_ABOVE = f"SELECT COALESCE('alert from ' || {policy('upper_misses')} || CASE WHEN {policy('upper_misses')} = {policy('lower_misses')} THEN ' nights, above or below' ELSE ' nights above' END, 'no alert limit above') AS value"
-NOTES = {k: f"SELECT COALESCE(json_extract({state('notes')}, '$.{k}'), '') AS value" for k in ("unit", "pinball", "coverage", "psi", "misses", "rule")}
+NOTES = {k: f"SELECT COALESCE(json_extract({state('notes')}, '$.{k}'), '') AS value" for k in ("unit", "pinball", "coverage", "psi", "misses", "rule", "check")}
 LIMIT_BELOW = f"SELECT COALESCE('alert from ' || {policy('lower_misses')} || ' nights below', 'no alert limit below') AS value"
 
 
@@ -498,7 +498,7 @@ panels = [
          mappings=[*colors(automatic=GREEN), *begins(paused=ORANGE)], size=14),
 ]
 panels += [
-    table(ALERTS_TITLE, "Open at the last night up to the day shown. They are not system faults: the nightly run works. Since is when the alert first opened, possibly before it became critical. Value, limit and severity are from the night shown. Action is known only for the latest night. Monitor only means this rule does not start a retraining, even when models change automatically. The last column says what is measured, which chart shows it, and the code of the rule in the configuration.", ALERTS, 8, 24, 6, overrides=[
+    table(ALERTS_TITLE, "Open at the last night up to the day shown. They are not system faults: the nightly run works. Since is when the alert first opened, possibly before it became critical. Value, limit and severity are from the night shown. Action is known only for the latest night. Monitor only means that this rule starts nothing: it only tells people about the past weeks. The last column says what is measured, which chart shows it, and the code of the rule in the configuration.", ALERTS, 8, 24, 6, overrides=[
         *wraps("what it measures"), *widths(alert=205, action=150, severity=80, since=100, measured=100), {"matcher": {"id": "byName", "options": "value / limit"}, "properties": [{"id": "custom.width", "value": 130}]},
         {"matcher": {"id": "byName", "options": "severity"}, "properties": [
             {"id": "custom.cellOptions", "value": {"type": "color-text"}},
@@ -554,7 +554,7 @@ panels += [
     timeseries("Night duration (s)", "Real seconds each nightly run took, by the day it forecasts. Red: failed attempts, at the time they ran. Orange: interrupted attempts, drawn at 0 because their end is unknown.",
                NIGHTS, 0, C + 15, 24, 6, unit="suffix: s", minimum=0, span=None, overrides=[
                    line("ok", BLUE, points=True, hidden_line=True), line("failed", RED, points=True, hidden_line=True), line("interrupted", ORANGE, points=True, hidden_line=True)]),
-    table("Decisions", "One row per decision about a model, newest first, from the check of the candidate to its promotion or end, as known after the last night. A discarded candidate is a normal result, not a failed job. Differences are the pinball loss of the candidate against the version in service: negative is better. ${note_rule} The nights of the quality check lie before the decision, so its numbers differ from the charts on that day. A slightly worse candidate may pass the quality check within the tolerance and go on trial. candidate is empty when no model was proposed; compared with is empty for the first model; The 95 % interval is in percent of the same loss as the difference beside it. candidate opens the version in MLflow; the same record is a run of the experiment decisions there.",
+    table("Decisions", "One row per decision about a model, newest first, from the check of the candidate to its promotion or end, as known after the last night. A discarded candidate is a normal result, not a failed job. Differences are the pinball loss of the candidate against the version in service: negative is better. ${note_rule} The nights of the quality check lie before the decision, so its numbers differ from the charts on that day. ${note_check} The 95 % interval is in percent of the same loss as the difference beside it. candidate opens the version in MLflow; the same record is a run of the experiment decisions there.",
           DECISIONS, C + 21, 24, 26, overrides=[
               hide("candidate_link"), opens("candidate", "MLflow"),
               *widths(started=95, candidate=115, why=150, compared_with=126, quality_check=235, shadow_trial=205, outcome=110, in_service=130),

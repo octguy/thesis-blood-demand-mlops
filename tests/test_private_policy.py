@@ -104,3 +104,11 @@ def test_prepare_uses_production_mlflow_and_display_names(private, tmp_path, mon
     assert ops["tracing"] == {"inference_sample_rate": 1.0, "retention_days": None}
     assert ops["display"]["series_label"] == "khối hồng cầu" and ops["display"]["unit"] == "túi"
     assert "source_nrows" not in ops
+    # the same alerts for people as the public Production, beside the one alert that the policy acts on
+    public = yaml.safe_load(tool.PRODUCTION.read_text(encoding="utf-8"))["monitoring"]
+    assert ops["monitoring"] == {**public, "window_days": s["miss_window_days"], "rules": {**public["rules"], "upper_misses": s["alert_level"]}}
+    tool.policies.check(ops)
+    for name in "ABS":
+        quiet = tool.study.read(tool.prepare(tmp_path / f"run_{name}", s, {"S": "S1"}.get(name, name)))
+        tool.policies.check(quiet)
+        assert set(quiet["monitoring"]["rules"]) == set(public["rules"]) - {"upper_misses"}

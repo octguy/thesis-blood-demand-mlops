@@ -27,7 +27,7 @@ from mlflow.utils.mlflow_tags import MLFLOW_MODEL_VERSIONS
 from .. import development
 from ..artifacts import csv_bytes, json_bytes, publish
 from ..features import feature_columns
-from ..models import GradientBoostingModel, StatsModel, make_model
+from ..models import GradientBoostingModel, LinearQuantileModel, StatsModel, make_model
 from ..run_tags import run_name, why
 from ..tracking import trace_work
 
@@ -72,15 +72,24 @@ def _split_usage(model) -> dict:
 
 def learned(model) -> dict | None:
     """What a linear model learned, in the units of its inputs: forecast = [anchor +] intercept + sum of coefficient times input, then the
-    added quantiles of its past errors. None for a model that has no such numbers."""
+    added quantiles of its past errors. A quantile regression has such a line for each quantile (`lines`) and adds nothing; its
+    `intercept` and `coefficients` are those of the middle one. None for a model that has no such numbers, one of trees for example."""
     anchor = getattr(model, "anchor", None)
     inner = getattr(model, "inner", model)
+    if (members := getattr(inner, "members", None)) and all(isinstance(m, LinearQuantileModel) and hasattr(m.model[-1], "coef_") for m in members):
+        lines = {}
+        for q, member in zip(inner.quantiles, members, strict=True):
+            scaler, fitted = member.model.named_steps["scaler"], member.model[-1]
+            plain = np.asarray(fitted.coef_, dtype=float) / scaler.scale_
+            lines[f"{100 * q:g} %"] = {"intercept": float(fitted.intercept_ - (plain * scaler.mean_).sum()), "coefficients": {str(c): float(v) for c, v in zip(member.columns, plain, strict=True)}}
+        return {"kind": "quantile_regression", "alpha": float(members[0].model[-1].alpha), **lines[f"{100 * inner.quantiles[len(members) // 2]:g} %"], "added": {}, "lines": lines,
+                **({"anchor": str(anchor)} if anchor else {})}
     pipe, coefficients = getattr(inner, "pipe_", None), getattr(inner, "coef_", None)
     if pipe is None or coefficients is None or not len(coefficients) or not hasattr(inner, "offsets_"):
         return None
     scaler, fitted = pipe.named_steps["scaler"], pipe[-1]
     plain = np.asarray(fitted.coef_, dtype=float) / scaler.scale_
-    out = {"alpha": float(inner.alpha_), "intercept": float(fitted.intercept_ - (plain * scaler.mean_).sum()),
+    out = {"kind": str(inner.kind), "alpha": float(inner.alpha_), "intercept": float(fitted.intercept_ - (plain * scaler.mean_).sum()),
            "coefficients": {str(c): float(v) for c, v in zip(inner.columns, plain, strict=True)},
            "added": {f"{100 * q:g} %": float(v) for q, v in zip(inner.quantiles, inner.offsets_, strict=True)}}
     if anchor:
@@ -90,7 +99,9 @@ def learned(model) -> dict | None:
 
 def flat(known: dict) -> dict[str, float]:
     return {"learned_alpha": known["alpha"], "learned_intercept": known["intercept"], **{f"learned_coef_{k}": v for k, v in known["coefficients"].items()},
-            **{f"learned_added_q{k.removesuffix(' %')}": v for k, v in known["added"].items()}}
+            **{f"learned_added_q{k.removesuffix(' %')}": v for k, v in known["added"].items()},
+            **{f"learned_q{q.removesuffix(' %')}_{name}": v for q, line in known.get("lines", {}).items()
+               for name, v in {"intercept": line["intercept"], **{f"coef_{k}": v for k, v in line["coefficients"].items()}}.items()}}
 
 
 def numbers(known: dict | None) -> dict[str, str]:
@@ -114,9 +125,16 @@ def in_words(known: dict | None, before: dict | None = None, vietnamese: bool = 
     def parts(d):
         return {"alpha": d["alpha"], "intercept": d["intercept"], **d["coefficients"], **{f"{added} {k}": v for k, v in d["added"].items()}}
 
-    old = {k: shown(v) for k, v in parts(before).items()} if before else {}
+    # Numbers of two kinds of model are no change of one another. An older store does not name the kind.
+    old = {k: shown(v) for k, v in parts(before).items()} if before and before.get("kind", known.get("kind")) == known.get("kind", before.get("kind")) else {}
     prefix = f"anchor {known['anchor']} · " if known.get("anchor") else ""
-    return prefix + " · ".join(f"{k} {shown(v)}" + (f" ({was} {old[k]})" if k in old and old[k] != shown(v) else "") for k, v in parts(known).items())
+    now, middle = parts(known), ""
+    if lines := known.get("lines"):  # most inputs have no weight in a line; all numbers of all lines are in learned.json
+        idle = [k for k in known["coefficients"] if abs(known["coefficients"][k]) < 1e-9]
+        now, at = {k: v for k, v in now.items() if k not in idle}, next(k for k, line in lines.items() if line["coefficients"] == known["coefficients"])
+        middle = (f" · {len(idle)} đầu vào có hệ số 0 · đây là đường của mức {at}; mỗi mức khác có đường riêng, trong learned.json" if vietnamese
+                  else f" · {len(idle)} inputs with weight 0 · this is the line of the {at} level; each other level has its own, in learned.json")
+    return prefix + " · ".join(f"{k} {shown(v)}" + (f" ({was} {old[k]})" if k in old and old[k] != shown(v) else "") for k, v in now.items()) + middle
 
 
 class FeatureModel(mlflow.pyfunc.PythonModel):

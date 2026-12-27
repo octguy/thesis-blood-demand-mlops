@@ -58,7 +58,7 @@ from ..tracking import (
     trace_work,
 )
 from ..validate import DataValidationError, validate
-from . import baseline, calibration, database, evidence, received, records
+from . import baseline, calibration, database, design, evidence, received, records
 from .candidates import validate_candidate
 from .lineage import Decisions
 from .monitor import PSI, evaluate_rules, psi
@@ -621,6 +621,8 @@ def load_context(
         check_output_dir(
             db.resolve().parent, pcfg["source"], config_path, ops["pipeline_config"]
         )
+    if not reset:
+        design.check(db, ops)  # before anything is made in MLflow
     # Trong Docker Compose, biến môi trường trỏ tới MLflow server và volume của kho vận hành.
     tracking_uri = os.environ.get("MLFLOW_TRACKING_URI", ops["mlflow_tracking_uri"])
     configs = (config_path, ops["pipeline_config"])
@@ -1027,11 +1029,8 @@ def bootstrap(ctx: Context, start) -> pd.DataFrame:
                 # For display only (the page draws the limits). Decisions read the configuration, not these.
                 "window_days": ctx.ops["monitoring"]["window_days"],
                 "psi_window_days": ctx.ops["monitoring"].get("psi_window_days", PSI["psi_window_days"]),
-                **({} if policy else {
-                    "psi_reference_days": ctx.ops["monitoring"]["psi_reference_days"],
-                    "psi_warning": ctx.ops["monitoring"]["rules"]["psi_warning"],
-                    "psi_critical": ctx.ops["monitoring"]["rules"]["psi_critical"],
-                }),
+                "psi_reference_days": ctx.ops["monitoring"].get("psi_reference_days", PSI["psi_reference_days"]),
+                **{k: ctx.ops["monitoring"]["rules"][k] for k in ("psi_warning", "psi_critical") if not policy or ctx.ops["monitoring"]["rules"].get(k) is not None},
             },
             "incidents": [],
             "psi_demand": None,
@@ -1291,11 +1290,11 @@ def _run_day(ctx: Context, T) -> dict:
                     (c, scorer.day([ch["lower"], ch["forecast"], ch["upper"]], y_day))
                 )
 
-            stats = {} if ctx.ops.get("policy") else {  # a policy has no alert that only tells people
-                "rolling_score": float(np.mean(scores)) if full else None,
-                "rolling_coverage": float(np.mean(covs)) if full else None,
-                "psi_demand": None,
-            }
+            stats = {}  # a policy may be without the alerts that only tell people (policies.INFORMATION)
+            if not ctx.ops.get("policy") or any(rules_cfg.get(k) is not None for pair in policies.LEVELS.values() for k in pair):
+                stats |= {"rolling_score": float(np.mean(scores)) if full else None, "rolling_coverage": float(np.mean(covs)) if full else None}
+            if not ctx.ops.get("policy") or rules_cfg.get("psi_warning") is not None:
+                stats["psi_demand"] = None
             if full and "upper_misses" in rules_cfg:
                 upper = (
                     f["served_upper"] if f["served_upper"] is not None else f["upper"]
@@ -1306,7 +1305,7 @@ def _run_day(ctx: Context, T) -> dict:
             if full and rules_cfg.get("lower_misses") is not None:
                 lower = f["served_lower"] if f["served_lower"] is not None else f["lower"]
                 stats["lower_misses"] = sum(r["lower_miss"] for r in recent) + int(total[y_day] < lower)
-            # PSI is a measurement for every policy. Only the usual loop has limits for it, so only there it can open an alert.
+            # PSI is measured under every policy. It can open an alert only where the configuration has limits for it.
             by = {**PSI, **{k: mon[k] for k in PSI if k in mon}}
             if (T - start).days % by["psi_every_days"] == 0 and full:
                 ref = total[(total.index < champion_trained_until)].iloc[-by["psi_reference_days"] :]
@@ -1627,6 +1626,9 @@ def propose_challenger(
     và chạy shadow song song với champion trong các đêm `run_day` tiếp theo; nếu thắng shadow, `champion_spec`
     tự động cập nhật sang cấu hình mới.
     """
+    if ctx.ops.get("policy"):
+        raise RuntimeError("Hệ thống này tự so các mô hình trong cấu hình của nó khi có cảnh báo, nên không nhận ứng viên từ ngoài. "
+                           "Muốn thêm một mô hình thì chọn nó bằng một nghiên cứu, rồi đưa vào policy.models của cấu hình")
     validate_candidate(candidate_model, ctx.frame.columns)
     st = ctx.store.get_state()
     if not st:

@@ -594,7 +594,7 @@ def replay_bundle(
             "nominal_coverage": target_coverage(st),
             "reference_score": _round_opt(st.get("reference_score"), 3),
             "reference_coverage": _round_opt(st.get("reference_coverage"), 3),
-            "score_ratio_warning": _round_opt(rules.get("score_ratio_warning", 1.5), 2) or 1.5,
+            "score_ratio_warning": _round_opt(rules.get("score_ratio_warning"), 2),
             "shadow_days": int(st.get("shadow_days") or 14),
             "ops_start": str(st.get("ops_start") or ""),
             "ops_end": str(st.get("ops_end") or ""),

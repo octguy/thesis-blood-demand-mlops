@@ -75,7 +75,6 @@ import run_fault_study as faults
 import run_policy_study as nightly
 import run_thesis_study as study
 import track_zenodo
-from bloodcast.tracking import algorithm
 
 WORKBENCH = "http://127.0.0.1:15001"  # the only server this tool may change; besides it only a database file, for a trial
 NEEDED_TABLES = {"alembic_version", "experiments", "experiment_tags", "runs", "tags", "metrics", "latest_metrics", "params", "registered_models", "registered_model_tags", "registered_model_aliases", "model_versions"}
@@ -363,25 +362,30 @@ def the_row(table: str, **where) -> dict:
     return found[0]
 
 
+def groups_of(columns: list[str]) -> list[str]:
+    """The groups of predictors in these columns, in the order of the first column of each. Every model also has the initial ones."""
+    known = read(ROOT / "configs/public/thesis_study.yaml")["predictors"]
+    found = [g for g, members in known["candidates"].items() if set(members) <= set(columns)]
+    if set(columns) != {*known["initial"], *(c for g in found for c in known["candidates"][g])}:
+        stop(f"the predictors of the starting model in {track_zenodo.PRODUCTION_CONFIG.name} are not whole groups of thesis_study.yaml")
+    return sorted(found, key=lambda g: columns.index(known["candidates"][g][0]))
+
+
 def production(words: dict, chosen: dict) -> dict:
     """What Production runs, read from its own configuration, beside what the study chose (`chosen`, answers of `answers`)."""
     ops = read(track_zenodo.PRODUCTION_CONFIG)
-    if ops.get("policy"):
-        stop(f"{track_zenodo.PRODUCTION_CONFIG.name} has a policy now, and the texts about Production are written for the loop before it")
-    old, limits, model = ops["retraining"], ops["monitoring"], ops["model"]
-    kind = algorithm(model["kind"], model.get("name"))
-    if unknown := [c for c in model["columns"] if c not in words["columns"]] or [kind] * (kind not in words["models"]):
-        stop(f"{', '.join(unknown)} of {track_zenodo.PRODUCTION_CONFIG.name} has no words in {PAGES.name}")
-    alert = limits["rules"]["upper_misses"]
-    found = {"columns": ", ".join(words["columns"][c] for c in model["columns"]), "model": words["models"][kind],
-             "cadence": f"{old['schedule_days']} ngày một lần" + (", và khi có cảnh báo" if old["trigger_rules"] else ""),
-             "alert": f"{alert} trong {limits['window_days']} ngày vượt cận trên", "shadow": f"{old['shadow_days']} ngày",
-             "margin": f"được kém tối đa {vn(format(100 * old['gate']['tolerance'], 'g'))}% ở vòng kiểm tra, rồi không kém khi chạy song song",
-             "calibration": f"theo {ops['calibration']['window_days']} ngày", "recheck": f"ít nhất {old['min_days_between']} ngày"}
-    same = (kind, *map(str, (old["schedule_days"], alert, limits["window_days"], old["shadow_days"], ops["calibration"]["window_days"], old["min_days_between"])))
-    differs = same != tuple(chosen[k] for k in ("start_model", "cadence", "alert", "monitor", "shadow", "calibration", "recheck"))
-    return {**{f"production_{k}": v for k, v in found.items()}, "relation": words["production"]["differs" if differs else "same"],
-            "production_story": words["production"]["model"] if kind == "ridge" and differs else ""}
+    policy, limits, model = ops.get("policy") or {}, ops["monitoring"], ops["model"]
+    if policy.get("kind") != "pool":
+        stop(f"{track_zenodo.PRODUCTION_CONFIG.name} has another policy than a pool of models, and the texts about Production are written for that one")
+    if model["name"] not in words["models"]:
+        stop(f"{model['name']} of {track_zenodo.PRODUCTION_CONFIG.name} has no words in {PAGES.name}")
+    alert, margin = limits["rules"]["upper_misses"], policy["margin_percent"]
+    found = {"columns": ", ".join(words["groups"][g] for g in groups_of(model["columns"])), "model": words["models"][model["name"]],
+             "cadence": f"{policy['cadence_days']} ngày một lần", "alert": f"{alert} trong {limits['window_days']} ngày vượt cận trên", "shadow": f"{policy['shadow_days']} ngày",
+             "margin": f"phải tốt hơn (mức tối thiểu {vn(format(margin, 'g'))}%)", "calibration": f"theo {ops['calibration']['window_days']} ngày", "recheck": f"ít nhất {policy['recheck_days']} ngày"}
+    same = (found["columns"], model["name"], *map(str, (policy["cadence_days"], alert, limits["window_days"], policy["shadow_days"], margin, ops["calibration"]["window_days"], policy["recheck_days"])))
+    differs = same != tuple(str(chosen[k]) for k in ("start_groups", "start_model", "cadence", "alert", "monitor", "shadow", "margin", "calibration", "recheck"))
+    return {**{f"production_{k}": v for k, v in found.items()}, "relation": words["production"]["differs" if differs else "same"]}
 
 
 def answers(d: Decisions, words: dict) -> tuple[dict, dict]:
@@ -953,7 +957,7 @@ class Plan:
                 table.append(f"| [{p['title']}]({self.view(page, 'decisions')}) | {p['question']} | {capital(p['answer'].format_map(self.answers))} |")
         guide = self.kept("start").get("guide/archive", [])
         link = self.run_link(self.id_of("start"), guide[0].info.run_id if guide else NEW_RUN)
-        return self.pages["start"]["note"].format_map({**self.answers, "rows": "\n".join(table), "decisions": DECISIONS, "trials": TRIALS, "archived_count": sum(n in self.store.experiments for n in self.archive), "archive_link": link}).strip()
+        return self.pages["start"]["note"].format_map({**self.answers, "rows": "\n".join(table), "decisions": DECISIONS, "trials": TRIALS, "archived_count": sum(n in self.store.experiments for n in self.archive), "archive_link": link, "report": self.config["report"]}).strip()
 
     def sections(self, page: str) -> list[tuple[str, str, str | None]]:
         """(order, short text with a link to its tables, short answer) of every comparison run that the page has or will get."""

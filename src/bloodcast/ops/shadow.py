@@ -74,16 +74,17 @@ def _performance(rows: list[dict], unit: str, simple: list[dict] | None) -> list
 
 
 NO_NUMBERS = "no plain coefficients"
+TREES = {"HistGBDT", "LightGBM", "XGBoost"}
 
 
-def _side_by_side(state: dict, record: dict, version: str, against: str) -> list[dict]:
+def _side_by_side(state: dict, record: dict, version: str, against: str, models: dict[str, str]) -> list[dict]:
     runs, kinds = state.get("runs", {}), {}
     if state.get("champion") == against:
         kinds[against] = (state.get("champion_spec") or {}).get("kind")
     kinds[version] = record["kind"]
     lines = []
     for what, value in (
-        ("version", lambda v, r: f"v{v}"), ("model kind", lambda v, r: lineage._name({"model_kind": r.get("model_kind") or kinds.get(v)})), ("inputs", lambda v, r: r.get("columns")),
+        ("version", lambda v, r: f"v{v}"), ("model kind", lambda v, r: models.get(v) or lineage._name({"model_kind": r.get("model_kind") or kinds.get(v)})), ("inputs", lambda v, r: r.get("columns")),
         ("settings", lambda v, r: r.get("settings")), ("trained on", lambda v, r: f"{r['train_start']} to {r['train_end']}" if r.get("train_end") else None),
         ("dataset version", lambda v, r: r.get("data_version")),
     ):
@@ -91,10 +92,11 @@ def _side_by_side(state: dict, record: dict, version: str, against: str) -> list
         lines.append({"what": what, "candidate": str(mine), "in service": str(theirs), "differs": "yes" if mine != theirs else "same"})
     # What each learned, one number a row: a model may have more than twenty, too many for one cell.
     mine, theirs = (registry.numbers(runs.get(v, {}).get("learned")) for v in (version, against))
+    missing = ["tree model" if models.get(v) in TREES else NO_NUMBERS for v in (version, against)]
     if not mine and not theirs:
-        return [*lines, {"what": "learned", "candidate": NO_NUMBERS, "in service": NO_NUMBERS, "differs": "not compared"}]
+        return [*lines, {"what": "learned", "candidate": missing[0], "in service": missing[1], "differs": "not compared"}]
     for name in [*mine, *(n for n in theirs if n not in mine)]:
-        a, b = (side.get(name, "not an input" if side else NO_NUMBERS) for side in (mine, theirs))
+        a, b = (side.get(name, "not an input" if side else empty) for side, empty in zip((mine, theirs), missing))
         lines.append({"what": f"learned · {name}", "candidate": a, "in service": b, "differs": "yes" if a != b else "same"})
     return lines
 
@@ -125,6 +127,9 @@ def trials(store, records: list[dict] | None = None) -> list[dict]:
     unit = (state.get("display") or {}).get("unit", "units")
     unit = "bags" if unit == "túi" else unit
     planned = state.get("shadow_days")
+    # A pool names each of its models; two of them can be of one kind.
+    trained = ((e["model_version"], json.loads(e["details"])) for e in store.query("SELECT model_version, details FROM model_events WHERE event = 'train'"))
+    models = {v: lineage._name(d) for v, d in trained if d.get("model")}
     for r in reversed(records if records is not None else lineage.build(store)):
         if "nights" not in r["trial"]:
             continue
@@ -159,7 +164,7 @@ def trials(store, records: list[dict] | None = None) -> list[dict]:
         out.append({
             "id": r["id"], "from": begun, "to": last, "running": running, "version": version, "against": against, "title": head,
             "means": means, "certainty": sure, "average": _average(simple_scores(store, state["quantiles"]), nights), "would_win": bool(would) if means else None,
-            "who": [*_side_by_side(state, r, version, against)],
+            "who": [*_side_by_side(state, r, version, against, models)],
             "progress": [{"what": k, "said": v} for k, v in (
                 ("status", "running" if running else "finished"), ("nights compared", f"{len(nights)} of {planned}" + (f", {left_out} without a real number left out of both sides" if left_out else "")),
                 ("started", begun), ("decision expected" if running else "decided", str(due)), ("why it started", r["why"]), ("decision record", r["id"]),

@@ -7,6 +7,20 @@ store does not have is not mentioned.
 from __future__ import annotations
 
 
+def _check(policy: dict, unit: str) -> str:
+    """How a candidate comes to a trial, and what happens to a refit."""
+    kind, gate = policy.get("kind"), policy.get("refit_gate")
+    if kind is None:
+        return "A slightly worse candidate may pass the quality check within the tolerance and go on trial."
+    if kind not in ("scheduled", "pool"):
+        return "This setup keeps its first model."
+    refit = "A refit by the calendar has no trial. It is used the same night" + (
+        f", unless its forecasts of the {gate['window_days']} days before it differ from those of the version before by more than {gate['tolerance']:.2f} {unit} on average." if gate else ".")
+    return refit if kind == "scheduled" else (
+        f"While the alert for nights above the range is open, the quality check compares all {len(policy.get('models') or {})} kinds of model on the same last {policy['comparison_days']} days; "
+        f"only one that is better than the version in service goes on trial, for {policy['shadow_days']} nights. {refit}")
+
+
 def build(state: dict) -> dict:
     policy, limits = state.get("policy") or {}, state.get("rule_thresholds") or {}
     unit = (state.get("display") or {}).get("unit") or "units"
@@ -21,7 +35,9 @@ def build(state: dict) -> dict:
     pinball = [f"Mean over the quantiles {shares}; the middle one is the median, which is the middle forecast. Unit: {unit}."]
     if reference is not None:
         pinball.append(f"Reference {reference:.2f}: the mean loss in {year}.")
-        if critical is not None:
+        if critical is not None and warning is None:
+            pinball.append(f"Alert above {reference * critical:.2f} = {critical:.2f} times the reference: the highest mean of {window} nights in that check.")
+        elif critical is not None:
             pinball.append(f"Critical above {reference * critical:.2f} = {critical:.2f} times the reference" + (f"; warning would begin at {warning:g} times, which is higher, so it is never drawn" if warning and warning >= critical else "") + ".")
         if warning is not None and (critical is None or warning < critical):
             pinball.append(f"Warning above {reference * warning:.2f} = {warning:g} times the reference.")
@@ -29,7 +45,10 @@ def build(state: dict) -> dict:
                 else "This setup shows the raw range of the model without adjustment, so both lines are the same."]
     if state.get("nominal_coverage") is not None:
         coverage.append(f"Target {100 * state['nominal_coverage']:.0f} % of the nights.")
-    if base is not None and limits.get("coverage_drop") is not None:
+    low, lowest = limits.get("coverage_drop"), limits.get("coverage_drop_critical")
+    if base is not None and low is None and lowest is not None:
+        coverage.append(f"The raw range covered {100 * base:.0f} % in {year}; alert below {100 * (base - lowest):.0f} %, the lowest share of {window} nights in that check.")
+    elif base is not None and low is not None:
         coverage.append(f"The raw range covered {100 * base:.0f} % in {year}; warning below {100 * (base - limits['coverage_drop']):.0f} %"
                         + (f", critical below {100 * (base - limits['coverage_drop_critical']):.0f} %" if limits.get("coverage_drop_critical") is not None else "") + ".")
     psi_days, reference_days = policy.get("psi_window_days"), policy.get("psi_reference_days") or 365
@@ -46,10 +65,11 @@ def build(state: dict) -> dict:
     return {
         "unit": unit, "pinball": " ".join(pinball), "coverage": " ".join(coverage), "psi": " ".join(psi),
         "misses": " ".join(f"Alert from {policy[k]} nights {side} {nights}{act}." for k, side, act in (
-            ("upper_misses", "above", ", which also starts a check of a new model" if "upper_misses" in triggers else ""),
+            ("upper_misses", "above", ", which starts a comparison of all models" if policy.get("kind") == "pool" else ", which also starts a check of a new model" if "upper_misses" in triggers else ""),
             ("lower_misses", "below", ", for information only")) if policy.get(k) is not None) or "This setup has no alert for it.",
         "rule": f"The candidate must be better by at least {margin:g} %." if margin else "The candidate must be better." if margin == 0
                 else "The rule is \"not worse\", so a difference of 0.0 % is promoted: the candidate has learned from newer data.",
+        "check": _check(policy, unit),
         "rules": {
             "error_too_high": f"mean pinball loss {nights}, in {unit} · chart Pinball loss",
             "coverage_too_low": f"share of nights inside the raw range {nights} · chart Inside the range",

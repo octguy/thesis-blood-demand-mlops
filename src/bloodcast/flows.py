@@ -58,13 +58,14 @@ from prefect.states import Completed
 
 from . import development, privacy
 from .artifacts import json_bytes
-from .ops import controls, database, received
+from .ops import controls, database, design, received
 from .ops.candidates import candidate_from_config
 from .ops.daily import bootstrap, flush_run_outcomes, load_context, propose_challenger, publish_aliases, run_day
 from .ops.evidence import trace_policy
 from .ops.store import close_stale_attempts, export_zip, night_finished, night_started, reported_days
 from .run_tags import experiment_name
 from .tracking import environment_snapshot, prune_inference_traces
+from .validate import DataValidationError
 
 
 @task(cache_policy=NO_CACHE)
@@ -75,6 +76,8 @@ def _load(config: str, reset: bool = False, before=None, arrived=None, recover: 
     `arrived`: the newest day that can be in the file by now. Policies B and C stop on a later row. Not known in a
     replay, whose file already holds the whole year."""
     ops, source, store = received.upstream(config)
+    if not reset:
+        design.check(store, ops)  # before anything is written, also in the log of the nights
     if recover and database.exists(store):
         close_stale_attempts(store)  # also after the last night, when no new attempt would settle them
     if not ops.get("daily_feed"):
@@ -97,7 +100,18 @@ def _load(config: str, reset: bool = False, before=None, arrived=None, recover: 
     return load_context(config, reset=reset, source_path=path)
 
 
-@task(cache_policy=NO_CACHE, retries=2, retry_delay_seconds=10)
+def _may_pass(task, run, state) -> bool:
+    """A second attempt helps against a lost connection, not against data that a person has to look at first."""
+    try:
+        state.result()
+    except DataValidationError:
+        return False
+    except Exception:  # noqa: BLE001 - whatever it was, Prefect raises it again
+        return True
+    return True
+
+
+@task(cache_policy=NO_CACHE, retries=2, retry_delay_seconds=10, retry_condition_fn=_may_pass)
 def night(ctx, day: str) -> dict:
     """Execute one transactional operational night (safe to retry on transient failure).
 
@@ -313,6 +327,11 @@ def _bootstrap(config: str, start: str | None, if_empty: bool, mine: bool) -> di
     start = start or ops["simulation"]["start"]
 
     if if_empty:
+        try:
+            design.check(received.upstream(config)[2], ops)
+        except design.OtherDesign as other:  # the pages start and show it; every night refuses, with the same sentence
+            log.error("%s", other)
+            return {}
         ctx = _load(config, recover=mine)  # while a night runs the services start on the data it has read
         st = ctx.store.get_state()
         ctx.store.close()
@@ -368,6 +387,42 @@ def nightly_flow(
     """
     with _only_one(config):
         return _nights(config, _mode(mode), until, schedule)  # a deployment stored in Prefect can still carry the old name
+
+
+def _answer(config: str, ops: dict, stop: Exception) -> bool:
+    """In a replay nobody is there to answer a night that asks about its data, so the configuration may hold what the operator says
+    (`simulation.answers`). It is said only after the night has stopped and that stop is recorded, the way every person says
+    it (entry.save), and stays in the entry log under the name given there. Returns whether every question was answered."""
+    from .ops import entry, policies
+
+    if not isinstance(stop, policies.UnknownDays):
+        return False
+    given = {str(a["day"]): a["by"] for a in (ops.get("simulation") or {}).get("answers") or []}
+    asked = [str(day.date()) for day in stop.days]
+    if not {*asked} <= {*given}:
+        return False
+    for day in asked:
+        entry.save(config, day, unknown=True, by=given[day])
+        get_run_logger().warning("The night stopped: %s has no number. Answered as written in the configuration: unknown, by %s", day, given[day])
+    return True
+
+
+def _fed_night(config: str, place, day: pd.Timestamp, arrived: pd.Timestamp | None) -> tuple:
+    """One night on the data it receives first. Returns its context, still open, and its result."""
+    ctx = None
+    try:
+        ctx = _load(config, before=day, arrived=arrived)
+        _release_gate(ctx, ctx.store.get_state(), config)
+        return ctx, night(ctx, str(day.date()))
+    except Exception:
+        # Neither may hide the error that stopped the night. Without a context the data could not be read, and the next start
+        # gives the night up again.
+        with contextlib.suppress(sqlite3.Error):
+            received.give_up(place)
+        if ctx is not None:
+            with contextlib.suppress(sqlite3.Error):
+                ctx.store.close()
+        raise
 
 
 def _nights(config: str, mode: str, until: str | None, schedule: dict | None) -> list[dict]:
@@ -444,18 +499,14 @@ def _nights(config: str, mode: str, until: str | None, schedule: dict | None) ->
     for d in pd.date_range(nxt, pd.Timestamp(until), freq="D"):
         if fed:
             ctx.store.close()
+            arrived = pd.Timestamp(until) - pd.Timedelta(days=1) if mode == "live" else None
             try:
-                ctx = _load(config, before=d, arrived=pd.Timestamp(until) - pd.Timedelta(days=1) if mode == "live" else None)
-                _release_gate(ctx, ctx.store.get_state(), config)
-                results.append(night(ctx, str(d.date())))
-            except Exception:
-                # Neither may hide the error that stopped the night. The store is closed already when the data could not be
-                # read, and the next start gives the night up again.
-                with contextlib.suppress(sqlite3.Error):
-                    received.give_up(ctx.store.path)
-                with contextlib.suppress(sqlite3.Error):
-                    ctx.store.close()
-                raise
+                ctx, result = _fed_night(config, ctx.store.path, d, arrived)
+            except DataValidationError as stop:
+                if mode != "replay" or not _answer(config, ctx.ops, stop):
+                    raise
+                ctx, result = _fed_night(config, ctx.store.path, d, arrived)
+            results.append(result)
         else:
             results.append(night(ctx, str(d.date())))
 

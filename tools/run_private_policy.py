@@ -5,6 +5,8 @@
 With `dev`, the models, their predictors and settings, the starting model and the cadence are those that
 tools/run_private_dev.py chose from scratch on this source, before the first day of operation. With `dev: null` they are the
 ones of the public study. The alert, the gate and the shadow always are: they need more history than a short Dev has. The
+alerts that only tell people are those of the public Production (configs/public/ops_zenodo_prod2019.yaml), with the levels that
+are measured, not given, taken from this source's own warm-up. The
 configuration (configs/templates/hospital_daily.example.yaml) names the
 source, the period, the policy and the holidays. Each night reads the table as it stood the evening before, and a
 question of the night about real data is answered as in the public study: the value is right, or the day is unknown.
@@ -24,7 +26,8 @@ import pandas as pd
 import yaml
 
 from bloodcast import privacy, sources
-from bloodcast.ops import received
+from bloodcast.ops import policies, received
+from bloodcast.ops.monitor import PSI
 from bloodcast.hospital import PRODUCTS
 from bloodcast.pipeline import _file_sha256
 
@@ -62,6 +65,16 @@ MODEL_NAMES = {"RBC": "red-cell-demand", "WB": "whole-blood-demand", "FFP": "pla
                "PLT_APH": "apheresis-platelet-demand", "PLT_POOL": "pooled-platelet-demand"}  # a name for every code of hospital.PRODUCTS
 
 
+PRODUCTION = study.ROOT / "configs/public/ops_zenodo_prod2019.yaml"
+
+
+def for_people(monitoring: dict) -> dict:
+    """The monitoring of a policy with the alerts that only tell people beside its own: both products behave alike."""
+    public = study.read(PRODUCTION)["monitoring"]
+    told = {k: v for k, v in public["rules"].items() if k != policies.ALERT}
+    return {**{k: v for k, v in public.items() if k in PSI}, **monitoring, "rules": {**monitoring["rules"], **told}}
+
+
 def prepare(home: Path, s: dict, name: str) -> Path:
     import mlflow
 
@@ -73,6 +86,7 @@ def prepare(home: Path, s: dict, name: str) -> Path:
     ops["experiment"] = "training"
     ops["registered_model"] = model_name
     ops["tracking_role"] = "production"
+    ops["monitoring"] = for_people(ops["monitoring"])
     ops["tracing"] = {"inference_sample_rate": 1.0, "retention_days": None}
     ops["display"] = {"series_label": series_label, "unit": "túi", "data_source": "Bảng tổng theo ngày của bệnh viện"}
     study.write(config, yaml.safe_dump(ops, sort_keys=False, allow_unicode=True))

@@ -104,7 +104,8 @@ def system(ops: dict, when: bool = True) -> str:
     changes, unless the text around it says so already."""
     role = "Production" if ops.get("tracking_role") == "production" else "Development"
     period = ops.get("simulation") or {}
-    mode = f" Chạy mô phỏng từng đêm từ {period['start']} đến {period['end']}; mọi ngày trong tên và thẻ là ngày mô phỏng." if (
+    mode = (f" Lịch sử gồm từng đêm từ {period['start']} đến {period['end']}. Ngày trong tên và thẻ là ngày được dự báo; "
+            "giờ MLflow ghi (cột Created) là lúc bản ghi được viết.") if (
         period.get("end") and os.environ.get("OPS_MODE") != "live") else ""
     return f"Hệ thống: {role}, chuỗi {ops['target_series']}.{f' Khi nào đổi mô hình: {changes_when(ops)}.' if when else ''}{mode}"
 
@@ -281,9 +282,10 @@ def chosen_because(ops: dict) -> str:
     if bench.startswith(("http://", "https://")):
         place = f"[{place}]({bench}/#/experiments?workflowType=machine_learning)"
     kind = algorithm(ops["model"]["kind"], ops["model"].get("name"))
-    if kind == "ridge" and not ops.get("policy"):
-        why_ = ("Ridge có sai số thấp nhất ở vòng so đầu tiên trên năm 2018 (báo cáo ngày 20/12/2026). Vòng so sau dùng các biến đầu vào mới và chọn "
-                "hồi quy phân vị, nhưng chưa phân biệt được mô hình đó với Ridge. Lựa chọn sau **chưa đưa vào vận hành**")
+    if (ops.get("policy") or {}).get("kind") == "pool":
+        why_ = (f"{model_name(kind)} là mô hình khởi đầu, vì có sai số thấp nhất khi so trên năm 2018, dù chưa phân biệt được với phần lớn các mô hình còn lại. "
+                f"Vì vậy cả {in_words(len(ops['policy']['models']))} loại được giữ để so khi có cảnh báo, và bản đang dùng có thể là một loại khác. Trên năm 2019, một năm đã xem trước, "
+                "cách này sai ít hơn thiết kế trước (chỉ dùng Ridge), nhưng chưa phân biệt được với các cách vận hành đơn giản hơn; báo cáo ngày 26/12/2026 khuyên dùng một cách đơn giản hơn")
     else:
         why_ = f"{model_name(kind)} là mô hình khởi đầu trong cấu hình của hệ thống này. Bảy loại mô hình và trung bình 7 ngày đã được so trên năm 2018"
     return f"{why_}. Bảng so sánh: {place}; lập luận: `docs/so-can-cu.md`"
@@ -410,7 +412,7 @@ def describe_version(ctx, version: str, run_id: str, status: str, live: dict, de
     runs = ctx.store.get_state().get("runs", {})
     known, old = (runs.get(str(v), {}).get("learned") for v in (version, replaced or decision.get("kept") or trained.get("replaced") or params.get("champion_version")))
     formula = f"{known['anchor']} + intercept + tổng (hệ số × đầu vào)" if known and known.get("anchor") else "intercept + tổng (hệ số × đầu vào)"
-    learned = f"\n\nĐã học: {registry.in_words(known, old, vietnamese=True)}. Dự báo = {formula}, rồi cộng phân vị sai số cũ." if known else ""
+    learned = f"\n\nĐã học: {registry.in_words(known, old, vietnamese=True)}. Dự báo = {formula}, {'mỗi mức một đường riêng' if known.get('lines') else 'rồi cộng phân vị sai số cũ'}." if known else ""
     on_run = {**tags, NOTE: explained.noted(ctx, text + learned, params.get("config_sha256"), trained.get("date") or params.get("as_of")), **({"replaces_version": replaced} if replaced else {})}
     if "status" not in stored.tags:  # the first time
         model = algorithm(params["model_kind"], trained.get("model"))

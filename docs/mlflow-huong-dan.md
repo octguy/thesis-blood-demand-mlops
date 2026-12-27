@@ -48,7 +48,7 @@ Trang 6 và 7 được nhập từ thư mục kết quả. Giờ của lượt c
 | Dữ liệu thay đổi gì? | Mỗi bản dữ liệu mà mô hình đã học, đặt cạnh bản trước |
 | Đêm nào có vấn đề? | Chuyện gì xảy ra và hệ thống đưa ra dự báo nào |
 
-Mỗi bản mô hình của C là một lượt "C · bản …", và cũng nằm ở mục Models với tên như `platelet-demand-policy-study-2018`. Phần mô tả có đoạn code để tải mô hình và lệnh dự báo lại. Lệnh đó so với dự báo đã lưu và không huấn luyện. Đây là bản sao để xem và dùng thử; hệ thống đang chạy không lấy mô hình ở đây.
+Mỗi bản mô hình của C là một lượt "C · bản …", và cũng nằm ở mục Models với tên như `platelet-demand-policy-study-2018`. Phần mô tả có đoạn code để tải mô hình và lệnh dự báo lại. Lệnh đó so với dự báo đã lưu và không huấn luyện. Đây là bản sao để xem và dùng thử. Hệ thống đang chạy dùng cùng cách C nhưng tự huấn luyện mô hình của mình; chúng nằm ở máy chủ MLflow Production, dưới tên `platelet-demand`.
 
 ## Kho lưu trữ
 
@@ -117,7 +117,7 @@ Mọi lượt chạy, thí nghiệm và trace của hệ thống vận hành có
 | `model_version` | Phiên bản mô hình mà bản ghi nói tới |
 | `trigger` | Vì sao có bản ghi: initial, schedule, alert, manual |
 | `outcome` | Kết quả: đang dùng, bị loại, đạt, không đạt... |
-| `decision_date` | Ngày (YYYY-MM-DD): đêm dự báo cho ngày này |
+| `decision_date` | Ngày được dự báo (YYYY-MM-DD) của đêm đó |
 | `decision_id` | Mã của quyết định; lọc theo mã này thấy trọn câu chuyện của một ứng viên |
 | `data_through` | Ngày cuối cùng đã có số liệu vào tối hôm đó |
 | `data_id` | Nguồn dữ liệu · 8 ký tự đầu của phiên bản (mã DVC, hoặc SHA-256 của tệp khi không có DVC) |
@@ -135,7 +135,7 @@ Trace của một dự báo có thêm:
 | `role` | champion (đang dùng) hoặc challenger (chạy thử) |
 | `flow_run_id` | Mã lượt chạy của đêm đó |
 
-**Tên lượt chạy** luôn theo một thứ tự: ngày · loại · phiên bản · kết quả hoặc lý do. Ví dụ `2019-12-20 · train · v7 · alert: demand often above the range`, `2019-12-20 · gate · v7 · pass`, `2019-12-20 → 2019-12-30 · monitoring · v7 · shadow`, `2019-12-05 · decision · v6 · discarded on 2019-12-19`.
+**Tên lượt chạy** luôn theo một thứ tự: ngày được dự báo · loại · phiên bản · kết quả hoặc lý do. Ví dụ `2019-12-20 · train · v7 · alert: demand often above the range`, `2019-12-20 · gate · v7 · pass`, `2019-12-20 → 2019-12-30 · monitoring · v7 · shadow`, `2019-12-05 · decision · v6 · discarded on 2019-12-19`.
 
 **Mở nhầm trang "Send your first trace".** MLflow 3.18 không xem thẻ `mlflow.experimentKind` khi chọn trang mở đầu mà xem lựa chọn lưu trong trình duyệt (`mlflow.workflowType`), mặc định là GenAI. Thanh điều hướng đã đặt sẵn lựa chọn này. Mở thẳng cổng của MLflow thì bấm **Model training** ở góc trên bên trái một lần, trình duyệt sẽ nhớ.
 

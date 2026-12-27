@@ -93,6 +93,8 @@ def verify_snapshot(environment, snapshot, first="2018-01-01", last="2018-12-31"
 
 
 def missing_days_allowed(ops):
+    if ops.get("policy"):  # no number is allowed for: each missing day stops the night until it is answered
+        return len((ops.get("simulation") or {}).get("answers") or [])
     pipeline = yaml.safe_load((ROOT / ops["pipeline_config"]).read_text(encoding="utf-8"))
     return (pipeline.get("validation") or {}).get("max_missing_days", 0)
 
