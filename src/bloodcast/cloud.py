@@ -302,11 +302,11 @@ def _has_rows(place: str) -> bool:
 
 def _check_source(ops: dict, store: Path, data: Path) -> None:
     """A history with a daily feed names the shorter file it began with, so there every day it received is compared."""
-    from .flows import _sha256
+    from .ops.store import _sha256
 
     state = _state(store)
     expected = (state.get("release") or {}).get("data_sha256")
-    if not expected or expected == _sha256(str(data)):
+    if not expected or expected == _sha256(data):
         return
     if ops.get("daily_feed"):
         from . import sources
@@ -436,7 +436,8 @@ def _who_runs() -> dict[str, str]:
 
 def _flows(*arguments: str) -> int:
     """In a process of its own, so its memory is free again before the backup starts."""
-    return subprocess.run([sys.executable, "-m", "bloodcast.flows", *arguments], check=False, env={**os.environ, **_who_runs()}).returncode
+    env = {**os.environ, **_who_runs(), "BLOODCAST_DIRECT": "1"}
+    return subprocess.run([sys.executable, "-m", "bloodcast.flows", *arguments], check=False, env=env).returncode
 
 
 def night(cron: str) -> int:

@@ -185,15 +185,13 @@ locals {
     limit   = 2048
     command = ["python", "-m", "bloodcast.cloud", "night"]
     env = merge(local.app_env, local.db_env, {
-      BLOODCAST_STORE_URL           = "postgresql://bloodcast@${var.db_host}:5432/bloodcast"
-      MLFLOW_BACKEND_STORE_URI      = local.backend
-      MLFLOW_TRACKING_URI           = "http://${var.host_ip}:5000"
-      BLOODCAST_FILES               = "s3://${var.bucket}"
-      BLOODCAST_IMAGE_ID            = split("@", var.app_image)[1]
-      BLOODCAST_RELEASE_NOTE        = var.release_note
-      AWS_DEFAULT_REGION            = var.region
-      PREFECT_HOME                  = "/tmp/prefect"
-      PREFECT_LOGGING_EXTRA_LOGGERS = "bloodcast"
+      BLOODCAST_STORE_URL      = "postgresql://bloodcast@${var.db_host}:5432/bloodcast"
+      MLFLOW_BACKEND_STORE_URI = local.backend
+      MLFLOW_TRACKING_URI      = "http://${var.host_ip}:5000"
+      BLOODCAST_FILES          = "s3://${var.bucket}"
+      BLOODCAST_IMAGE_ID       = split("@", var.app_image)[1]
+      BLOODCAST_RELEASE_NOTE   = var.release_note
+      AWS_DEFAULT_REGION       = var.region
     })
     secrets = { PGPASSWORD = var.secrets.writer, BLOODCAST_READER_PASSWORD = var.secrets.reader }
   }
