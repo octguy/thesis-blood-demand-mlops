@@ -61,7 +61,8 @@ Lịch chạy mỗi đêm một ngày kế tiếp của năm 2019. Hết 31/12/2
 2. Task tải dữ liệu nguồn từ S3, chờ MLflow, rồi chạy đúng một đêm. Mã băm của dữ liệu phải khớp với lịch sử.
 3. Task ghi một bản sao lưu lên S3 rồi thoát.
 
-Gọi trùng hai lần trong 12 giờ thì lần sau tự bỏ qua, nên không bị nhảy ngày.
+Nếu đã lưu dự báo thì lần gọi trùng trong 12 giờ sẽ tự bỏ qua để không nhảy ngày.
+Nếu task bị dừng đột ngột trước khi lưu dự báo, có thể gọi lại sau 15 phút tính từ lúc nhận lượt chạy, khi không còn tiến trình giữ khóa đêm.
 
 ## Mạng
 
