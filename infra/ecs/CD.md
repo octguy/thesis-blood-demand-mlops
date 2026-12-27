@@ -1,6 +1,6 @@
 # Tự triển khai bản mới (CD)
 
-**Trạng thái (27/12/2026): đang bật.** Lần đầu chạy ngày 27/12/2026 mất khoảng 4 phút, gồm cả chép image. Trường hợp lỗi và quay về bản trước mới được thử với `aws`, `gh`, `docker` giả (`tests/test_aws_deploy.py`), chưa thử trên AWS thật.
+**Trạng thái (27/12/2026): đang bật.** Ngày 27/12/2026, một thay đổi của ứng dụng (`750cc55`) tự lên AWS 20 phút sau khi merge, không ai bấm gì; các trang gián đoạn khoảng 2 phút. Trường hợp lỗi và quay về bản trước mới được thử với `aws`, `gh`, `docker` giả (`tests/test_aws_deploy.py`), chưa thử trên AWS thật.
 
 | Thuật ngữ | Nghĩa |
 |---|---|
@@ -19,6 +19,16 @@ flowchart LR
   G -- lỗi --> H[ECS quay về bản trước]
   G -- khỏe --> I[Đổi bản cho nightly, ghi lại digest]
 ```
+
+Trong Actions → deploy-aws, mỗi bước là một job:
+
+| Job | Làm gì | Nếu lỗi |
+|---|---|---|
+| 1. is there a new image? | So bản CI phát hành với bản đang chạy. Không có gì mới thì các job sau hiện "skipped" | AWS chưa đổi gì |
+| 2. copy the image to AWS | Chép image từ GHCR sang ECR, thử tối đa 3 lần | Bản cũ vẫn chạy |
+| 3. switch the pages | Chờ đêm đang chạy xong, đổi bản, chờ tới khi khỏe | ECS quay về bản trước |
+| 4. switch the nightly job | Đổi `nightly` sang cùng image, ghi digest cho Terraform | Trang đã mới, `nightly` còn cũ: chọn "Re-run failed jobs" |
+| 5. are all containers running? | Xem từng container | Bản mới đã lên, nhưng một trang phụ hỏng |
 
 - **Chỉ đổi phiên bản ứng dụng.** Sửa trong `infra/ecs` vẫn phải `terraform apply` bằng tay. Lượt chạy có cảnh báo khi thấy commit sửa Terraform.
 - Các trang gián đoạn vài phút, vì chỉ có một máy.
@@ -104,7 +114,7 @@ Bản mới đọc được kho đó ngay: bảng **Flow runs** ghi `not recorde
 | Thông báo | Trạng thái | Làm gì |
 |---|---|---|
 | `did not become healthy` | Đã về bản trước, `nightly` chưa đổi | Đọc nhật ký `service` ở CloudWatch, sửa rồi merge |
-| `not within ... minutes` | Có thể đang đổi dở | Xem ECS → service → Events, rồi chạy lại cùng SHA |
+| `gave up after ... minutes` | Có thể đang đổi dở | Xem ECS → service → Events, rồi chạy lại cùng SHA |
 | `these containers are not running` | Bản mới đã lên, nhưng một trang phụ hỏng | Xem nhật ký của container đó |
 
 ## Rủi ro còn lại

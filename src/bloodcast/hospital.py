@@ -1,6 +1,6 @@
 """Data contract cho nhật ký cấp phát máu của bệnh viện (đã ẩn danh tại nguồn) và hàm đọc file đó.
 
-Mô tả đầy đủ và lý do từng quy tắc: docs/notes/11-hop-dong-du-lieu-benh-vien.md.
+Mẫu khai báo cho một file nhật ký: configs/templates/hospital_daily.example.yaml.
 Mọi vi phạm được gom lại và báo MỘT lần (ContractError), không sửa âm thầm.
 
 Đầu vào là NHẬT KÝ: mỗi dòng là một lần cấp phát (ISSUE) hoặc một lần trả về kho (RETURN), có thời điểm.
@@ -374,8 +374,8 @@ def to_demand(table: pd.DataFrame, measure: str) -> pd.DataFrame:
     """
     if measure not in MEASURES:
         raise ValueError(
-            f"measure phải là một trong {MEASURES}, nhận {measure!r} (target chưa được chốt: "
-            f"xem docs/notes/12-de-xuat-target-chu-ky-dat-mau.md)"
+            f"measure phải là một trong {MEASURES}, nhận {measure!r} "
+            "(target chưa được chốt với bệnh viện)"
         )
     y = table["issued"] - table["returned"] if measure == "net" else table[measure]
     t = table.assign(y=y)

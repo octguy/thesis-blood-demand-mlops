@@ -15,7 +15,7 @@ Mỗi đêm, hệ thống nhận số liệu của ngày vừa qua, kiểm tra d
 | Số | Việc |
 |---|---|
 | 1, 2 | Người xem đăng nhập ở Cloudflare, rồi đi qua Tunnel do chính máy EC2 mở ra. Máy không mở cổng nào ra internet |
-| 3 | Lịch 20:00 gọi `nightly`; máy Fargate chỉ tồn tại vài phút. Lịch này hiện **chưa bật** |
+| 3 | Lịch 20:00 gọi `nightly`; máy Fargate chỉ tồn tại vài phút. Bật từ 27/12/2026: mỗi đêm phát lại một ngày của tháng 12/2019 |
 | 4, 5, 6 | `nightly` ghi model vào MLflow, dự báo vào PostgreSQL, bản sao lưu lên S3 |
 | 7 | Một đêm lỗi, hoặc không có đêm nào xong, thì gửi email |
 | 8 | Merge vào `main` và CI xanh thì bản mới tự lên AWS |

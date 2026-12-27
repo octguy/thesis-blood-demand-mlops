@@ -41,13 +41,8 @@ Mỗi giao thức được khóa **trước** khi chạy thí nghiệm, để k�
 |---|---|
 | Xem kết quả mới nhất | [Báo cáo tiến độ 24/12 – 26/12](meetings/2026-12-26-bao-cao-tien-do.md) |
 | Xem các báo cáo trước | [07/12 – 23/12](meetings/2026-12-20-bao-cao-tien-do.md), [đề xuất thí nghiệm](meetings/2026-12-23-de-xuat-thi-nghiem.md) |
-| Biết phần nào của báo cáo còn dùng số cũ | [bang-chung-can-lam-lai.md](bang-chung-can-lam-lai.md) |
 | Tìm bài báo cho chương cơ sở lý thuyết | [co-so-ly-thuyet.md](co-so-ly-thuyet.md) |
 | Học từ các khóa luận trước | [tham-khao-khoa-luan-truoc.md](tham-khao-khoa-luan-truoc.md) |
-
-## Lưu trữ
-
-[luu-tru/](luu-tru/) giữ hồ sơ của lần chạy 2019 đầu tiên và các nghiên cứu cũ, để tra nguồn số liệu. Nội dung không còn đúng với hệ thống hiện tại và không được cập nhật nữa.
 
 ## Thêm tài liệu mới
 

@@ -195,6 +195,17 @@ def test_the_settings_of_grafana_and_prometheus_are_made_from_the_image(task, tm
     assert grafana["GF_PATHS_PROVISIONING"] == "/config/provisioning" and "--config.file=/config/prometheus/prometheus.yml" in server
 
 
+@pytest.mark.parametrize(("revision", "shown"), [("0a1b2c3" + "d" * 33, "bản 0a1b2c3"), ("", None), ("0a1b2c3-dirty", None), ("<b>x</b>", None)])
+def test_the_bar_names_the_commit_of_the_image_that_runs(task, tmp_path, revision, shown):
+    env = {**os.environ, **_env(task["service"]["config"]), "BLOODCAST_SOURCE_REVISION": revision}
+    subprocess.run(["sh", "docker/grafana/aws/render.sh", str(tmp_path / "config")], cwd=ROOT, env=env, check=True)
+    page = (tmp_path / "config/navbar/shell/index.html").read_text(encoding="utf-8")
+    original = (ROOT / "docker/navbar/shell/index.html").read_text(encoding="utf-8")
+    assert original.count('<span class="version" hidden></span>') == 1  # without a known commit nothing is shown
+    assert re.findall(r'<span class="version" title="[^"]+">(.*?)</span>', page) == ([shown] if shown else [])
+    assert shown or page == original
+
+
 # --- Network, database, schedule and alarms: the text of main.tf ----------------------------------------------------------
 
 def test_nothing_accepts_a_connection_from_the_internet():

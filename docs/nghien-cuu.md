@@ -43,7 +43,7 @@ Thời gian đo ngày 22/12/2026 trên máy ARM 4 nhân dùng chung, khi máy c�
 | Ảnh hưởng của cách điền ngày thiếu (`reports/zenodo_imputation_sensitivity.csv`) | `.venv/bin/python tools/imputation_sensitivity.py` |
 | Điểm đổi mức (`reports/zenodo_change_points/`) | `.venv/bin/python notebooks/11_change_points.py --tracking-uri "$TRACKING" --out reports/zenodo_change_points` |
 | Nhịp huấn luyện lại 1/7/90 ngày, chỉnh trung vị, cảnh báo theo độ lớn (`reports/zenodo_extra_2018/`) | `.venv/bin/python notebooks/12_extra_2018.py --tracking-uri "$TRACKING" --out reports/zenodo_extra_2018` |
-| Mô hình thí điểm chín ứng viên | `notebooks/track_model_pilot.py --wheelhouse ... --workspace ...` (xem [mlflow-study-inventory.md](luu-tru/mlflow-study-inventory.md)) |
+| Mô hình thí điểm chín ứng viên | `notebooks/track_model_pilot.py --wheelhouse ... --workspace ...` |
 
 Mỗi lần chạy ở `mlflow-dev` ghi tham số `candidate_spec`: JSON đầy đủ của ứng viên (loại model, tham số, cột đầu vào, các phân vị). Kỹ sư chép nó vào cấu hình Dev rồi commit. Production không đọc `mlflow-dev` và không nhận model hay run từ đó (D20 trong [mlflow-plan.md](mlflow-plan.md)).
 
@@ -72,7 +72,7 @@ Bản gốc của nghiên cứu cuối so quyết định 10/11/2018 trên 90 ng
 
 ## Điều không chạy lại được từ code hiện tại
 
-[mlflow-study-inventory.md](luu-tru/mlflow-study-inventory.md) ghi rằng các nghiên cứu lịch train lại, hiệu chỉnh khoảng và ngưỡng cảnh báo đã được tái lập. Trước 22/12/2026 các script của chúng chỉ nằm trong lịch sử git (`8f983a4`, bị xóa ở `d329509`). Nay chúng đã được khôi phục và chạy lại được (mục trên); chỉ bản replay gốc làm đầu vào là không còn, nên đầu vào được tạo lại bằng code hiện tại. Cũng không chạy lại được mà không thay code: phân tích EDA trong notebook `.ipynb`.
+Hồ sơ các lần chạy cũ (trong lịch sử git) ghi rằng các nghiên cứu lịch train lại, hiệu chỉnh khoảng và ngưỡng cảnh báo đã được tái lập. Trước 22/12/2026 các script của chúng chỉ nằm trong lịch sử git (`8f983a4`, bị xóa ở `d329509`). Nay chúng đã được khôi phục và chạy lại được (mục trên); chỉ bản replay gốc làm đầu vào là không còn, nên đầu vào được tạo lại bằng code hiện tại. Cũng không chạy lại được mà không thay code: phân tích EDA trong notebook `.ipynb`.
 
 ## Năm 2019 không phải tập giữ lại chưa từng xem
 
@@ -191,7 +191,7 @@ Mở `mlflow-dev` để xem các đường theo ngày. Nếu truy cập từ má
 
 Với kho đã có dữ liệu, xem trước cập nhật metadata bằng `.venv/bin/python tools/track_zenodo.py --tracking-uri "$TRACKING" --views`. Sau khi được duyệt, thêm `--apply-views` vào lệnh để cập nhật Views và mô tả thí nghiệm. Bước này giữ nguyên các lượt chạy, artifact và alias.
 
-Lệnh tạo đề xuất Zenodo mặc định ghi các lần fit vào MLflow cục bộ tại `data/private_reports/.selection_tracking`. Chế độ `--validate` chỉ kiểm tra trên dữ liệu giả. Quy trình [thử nghiệm chín mô hình và tái lập từ MLflow](luu-tru/mlflow-study-inventory.md) dùng kho riêng và giữ năm 2019 cho đánh giá cuối.
+Lệnh tạo đề xuất Zenodo mặc định ghi các lần fit vào MLflow cục bộ tại `data/private_reports/.selection_tracking`. Chế độ `--validate` chỉ kiểm tra trên dữ liệu giả. Quy trình thử nghiệm chín mô hình và tái lập từ MLflow dùng kho riêng và giữ năm 2019 cho đánh giá cuối.
 
 | Nhóm | Đơn vị so sánh |
 |---|---|

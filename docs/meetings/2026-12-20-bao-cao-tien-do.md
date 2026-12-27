@@ -177,7 +177,7 @@ Sau lần chạy 2019, PELT được chạy trên 2016–2019 với đúng tham 
 
 ### 3.5. Lần chạy 2019
 
-Giao thức được cố định trước đêm đầu tiên. Hệ thống chạy một lần ngày 23/12/2026, không ai can thiệp ([nhật ký](../luu-tru/nhat-ky-2019.md)). Năm 2019 **không phải tập kiểm tra chưa từng xem**: ngày 06/12/2026 nhóm đã chạy backtest và replay trên năm này.
+Giao thức được cố định trước đêm đầu tiên. Hệ thống chạy một lần ngày 23/12/2026, không ai can thiệp (nhật ký lưu trong lịch sử git). Năm 2019 **không phải tập kiểm tra chưa từng xem**: ngày 06/12/2026 nhóm đã chạy backtest và replay trên năm này.
 
 **Bảng 3.5. Chất lượng dự báo (364 ngày, năm 2019):**
 

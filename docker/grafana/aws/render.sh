@@ -9,6 +9,10 @@ cp docker/prometheus/prometheus.yml docker/prometheus/alerts.yml "$out/prometheu
 sed "s|/etc/prometheus/|$out/prometheus/|" docker/prometheus/prometheus.yml > "$out/prometheus/prometheus.yml"
 cp docker/grafana/aws/datasources.yml "$out/provisioning/datasources/"
 cp -R docker/navbar/shell docker/navbar/bar-headers.conf "$out/navbar/"
+# The bar names the commit this image was built from, so that everybody sees which version runs after a deployment.
+commit=$(printf %s "${BLOODCAST_SOURCE_REVISION:-}" | grep -E '^[0-9a-f]{40}$' | cut -c1-7) || commit=
+[ -z "$commit" ] || sed "s|<span class=\"version\" hidden></span>|<span class=\"version\" title=\"Phiên bản đang chạy (mã commit)\">bản $commit</span>|" \
+  docker/navbar/shell/index.html > "$out/navbar/shell/index.html"
 sed -e "s|/usr/share/bloodcast-bar|$out/navbar/shell|" -e "s|/etc/nginx/bar-headers.conf|$out/navbar/bar-headers.conf|" \
   docker/navbar/default.conf.template > "$out/navbar/templates/default.conf.template"
 sed "s|/tmp/dashboards|$out/dashboards|" docker/grafana/provisioning/dashboards/bloodcast.yml > "$out/provisioning/dashboards/bloodcast.yml"

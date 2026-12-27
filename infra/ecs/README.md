@@ -1,6 +1,6 @@
 # Bloodcast trên AWS
 
-**Trạng thái (27/12/2026): đang chạy.** Trang công khai có đăng nhập, và bản mới tự lên sau mỗi lần merge ([CD.md](CD.md)). Lịch mỗi đêm (`nightly_enabled`) **chưa bật**.
+**Trạng thái (27/12/2026): đang chạy.** Trang công khai có đăng nhập, và bản mới tự lên sau mỗi lần merge ([CD.md](CD.md)). Lịch mỗi đêm **bật từ 27/12/2026**; dữ liệu đủ cho 30 đêm, đến hết 25/01/2027.
 
 Lần đầu triển khai: làm theo [TRIEN-KHAI.md](TRIEN-KHAI.md). Quyền của từng thành phần: [IAM.md](IAM.md). Tự triển khai bản mới: [CD.md](CD.md). Chỉ dùng dữ liệu công khai Zenodo; chương trình từ chối dữ liệu bệnh viện.
 
@@ -39,15 +39,6 @@ Các số trong hình được giải thích ở [README chính](../../README.md
 | Tất cả trên Fargate | Đắt hơn cho các trang 24/7 |
 | Kubernetes (EKS) | Riêng phần điều khiển đã khoảng 73 USD/tháng |
 | ALB và Cognito để đăng nhập | Khoảng 26 USD/tháng, trong khi Cloudflare không tốn thêm |
-
-<details>
-<summary>Hình của phương án một máy, <b>không còn đúng</b> với hệ thống đang chạy</summary>
-
-![Thiết kế cũ: một máy EC2 chạy mọi thứ](../../docs/figures/2026-12-26-fig-aws-architecture.png)
-
-[Bản SVG](../../docs/figures/2026-12-26-fig-aws-architecture.svg)
-
-</details>
 
 ### Mở rộng sau này
 
